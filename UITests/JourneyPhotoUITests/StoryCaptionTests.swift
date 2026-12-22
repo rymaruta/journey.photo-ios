@@ -29,13 +29,9 @@ final class StoryCaptionTests: JPUITestCase {
         element.exists && element.frame.height > 1
     }
 
-    private static func waitUntil(timeout: TimeInterval, _ condition: () -> Bool) -> Bool {
-        let end = Date().addingTimeInterval(timeout)
-        repeat {
-            if condition() { return true }
-            Thread.sleep(forTimeInterval: 0.2)
-        } while Date() < end
-        return condition()
+    /// 写真の何も無い所を押す。上の ✕ より下、真ん中の曲の札より上
+    private func tapEmptyPhoto(_ app: XCUIApplication, x: CGFloat = 0.5) {
+        app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.2)).tap()
     }
 
     func testTappingThePhotoOrTheTextButtonStartsWriting() {
@@ -63,7 +59,7 @@ final class StoryCaptionTests: JPUITestCase {
             shoot(app, "文字（作る画面が開けない）")
             return
         }
-        Thread.sleep(forTimeInterval: 1)
+        waitUntilStill(sticker)
 
         // (1) 空で打っていない欄は見えない
         let caption = app.descendants(matching: .any)["story.caption"].firstMatch
@@ -74,8 +70,7 @@ final class StoryCaptionTests: JPUITestCase {
 
         // (2) 写真の何も無い所（上の ✕ より下、真ん中の曲の札より上）を押すと、すぐ打つ画面が開く
         let done = app.buttons["story.typing.done"].firstMatch
-        let photoTop = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2))
-        photoTop.tap()
+        tapEmptyPhoto(app)
         XCTAssertTrue(done.waitForExistence(timeout: 5), "写真を押しても打つ画面が開かない")
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "打つ画面が開いたのにキーボードが出ない")
         // 写真が1枚なので「すべてに入れる」は出ない
@@ -91,18 +86,18 @@ final class StoryCaptionTests: JPUITestCase {
         }
         app.typeText("Morning")
         done.tap()
-        XCTAssertTrue(Self.waitUntil(timeout: 6) { !app.keyboards.firstMatch.exists && !done.exists }, "「完了」で閉じない")
+        XCTAssertTrue(pollUntil(timeout: 6, what: "打つ画面が閉じる") { !app.keyboards.firstMatch.exists && !done.exists }, "「完了」で閉じない")
         shoot(app, "文字3（置いた）")
-        Thread.sleep(forTimeInterval: 0.5)
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.2)).tap()
+        let rail = app.buttons["story.rail.text"].firstMatch
+        XCTAssertTrue(rail.waitForExistence(timeout: 5))
+        waitUntilStill(rail, hittable: true)
+        tapEmptyPhoto(app, x: 0.15)
         XCTAssertFalse(done.waitForExistence(timeout: 2), "もう文字があるのに、写真を触るたびに打つ画面が開く")
 
         // (4) 右の「文字」→ すぐ打つ画面。「キャンセル」で閉じる
-        let rail = app.buttons["story.rail.text"].firstMatch
-        XCTAssertTrue(rail.waitForExistence(timeout: 5))
         rail.tap()
         XCTAssertTrue(done.waitForExistence(timeout: 5), "「文字」を押してもすぐ書けない")
         app.buttons["story.typing.cancel"].firstMatch.tap()
-        XCTAssertTrue(Self.waitUntil(timeout: 6) { !done.exists }, "「キャンセル」で閉じない")
+        XCTAssertTrue(waitUntilGone(done, timeout: 6), "「キャンセル」で閉じない")
     }
 }
