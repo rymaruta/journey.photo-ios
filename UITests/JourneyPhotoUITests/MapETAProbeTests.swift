@@ -7,7 +7,7 @@ import XCTest
 /// Mac のシミュレーターから Apple のサーバーに聞いて確かめる。公式の文書では「公共交通は所要時間の
 /// 見込みにだけ使える」までしか分からず、日本の区間で返るかは書いていない。
 ///
-/// **合否は付けない。** 返った秒数・距離・失敗の種類を 1 行ずつ（`ETA route=… mode=… seconds=…`）
+/// **合否は付けない。** 返った秒数・距離・失敗の種類（公共交通は、今の時刻と発車と到着の時刻も）を 1 行ずつ（`ETA route=… mode=… seconds=…`）
 /// ログと活動の名前（`XCTContext.runActivity`）に残すだけ。成果物 `build-logs` の `xcodebuild-full.log` で読む。
 /// **名指しした回だけ流れる**（`Tools/pick-ui-tests.py` の `ONLY_WHEN_NAMED`・`inputs[screens]=MapETAProbeTests`）。
 /// 位置は今いる場所を取らない（決めた 2 区間の座標だけを送る）
@@ -45,6 +45,13 @@ final class MapETAProbeTests: JPUITestCase {
                     let eta = try await MKDirections(request: request).calculateETA()
                     fields += " seconds=\(Int(eta.expectedTravelTime)) meters=\(Int(eta.distance))"
                         + " returnedMode=\(eta.transportType.rawValue)"
+                    // 公共交通の `expectedTravelTime` に、発車までの待ちが入っているか（`TravelEstimator.secondsUntilArrival`）
+                    if mode == .transit {
+                        let iso = ISO8601DateFormatter()
+                        fields += " now=\(iso.string(from: Date()))"
+                            + " departure=\(iso.string(from: eta.expectedDepartureDate))"
+                            + " arrival=\(iso.string(from: eta.expectedArrivalDate))"
+                    }
                 } catch {
                     let ns = error as NSError
                     fields += " error=\(ns.domain):\(ns.code)"

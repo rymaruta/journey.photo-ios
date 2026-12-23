@@ -122,7 +122,7 @@ final class TravelEstimator: ObservableObject {
         }
     }
 
-    /// `failedServer` は Apple の側の失敗。旅行プランでは「返らない」として扱い（今までどおり）、
+    /// `failedServer` は、通信のほかの失敗（Apple の側、現在地が取れないなど）。旅行プランでは「返らない」として扱い（今までどおり）、
     /// 経路の画面では「道が無い」と言わずに「もう一度」を出す
     enum Outcome: Equatable { case answer(Answer), throttled, failedNetwork, failedServer }
 
@@ -152,16 +152,32 @@ final class TravelEstimator: ObservableObject {
         await eta(from: .at(source), to: destination, mode: mode)
     }
 
-    static func eta(from origin: Origin, to destination: CLLocationCoordinate2D, mode: TripTravel.Mode) async -> Outcome {
+    /// - Parameter untilArrival: 移動の時間ではなく、**今から着くまで**の時間で返す（公共交通で、発車までの待ちを入れる）。
+    ///   経路の画面の「いま出ると 15:53 に着きます」だけが使う
+    static func eta(from origin: Origin, to destination: CLLocationCoordinate2D, mode: TripTravel.Mode,
+                    untilArrival: Bool = false) async -> Outcome {
         let request = MKDirections.Request()
         fill(request, from: origin, to: destination, mode: mode)
         do {
             let eta = try await MKDirections(request: request).calculateETA()
-            let seconds = Int(eta.expectedTravelTime)
+            let travel = eta.expectedTravelTime
+            let seconds = Int(untilArrival && mode == .transit
+                ? secondsUntilArrival(travel: travel, arrival: eta.expectedArrivalDate, now: Date()) : travel)
             return .answer(seconds > 0 ? .seconds(seconds) : .unavailable)
         } catch {
             return failure(error)
         }
+    }
+
+    /// 公共交通の、今から着くまでの秒。次の便の発車が今とは限らないので、着く時刻までの差のほうが長ければそちらを使う。
+    /// 差が負、または24時間を超えるときは、おかしな値として移動の時間のままにする。
+    ///
+    /// ⚠️ **本物の値は未確認**（2026-12-23）。`expectedTravelTime` に発車までの待ちが入っているかは Linux では分からない。
+    /// どちらでも正しくなる形にしてある。記録用の試験（`MapETAProbeTests`）で確かめる
+    nonisolated static func secondsUntilArrival(travel: TimeInterval, arrival: Date, now: Date) -> TimeInterval {
+        let wait = arrival.timeIntervalSince(now)
+        guard wait >= 0, wait <= 24 * 60 * 60 else { return travel }
+        return max(travel, wait)
     }
 
     /// 道すじを1回だけ聞く。2つ以上返っても1つ目だけ使う。公共交通は道すじが返らないので聞かない（`SpotRoute.drawsLine`）
@@ -192,16 +208,17 @@ final class TravelEstimator: ObservableObject {
         request.transportType = transport(mode)
     }
 
-    /// 失敗の読み分け
+    /// 失敗の読み分け。**「道が無い」と言うのは、Apple の地図がそう答えたときだけ**（道か地点が見つからない）。
+    /// ほかの失敗（MapKit が現在地を取れなかったときなど）は、経路の画面で「もう一度」を出せるように分ける
     nonisolated static func failure(_ error: Error) -> Outcome {
         if let mk = error as? MKError {
             switch mk.code {
             case .loadingThrottled: return .throttled
-            case .serverFailure: return .failedServer
-            default: return .answer(.unavailable)
+            case .directionsNotFound, .placemarkNotFound: return .answer(.unavailable)
+            default: return .failedServer
             }
         }
-        return (error as NSError).domain == NSURLErrorDomain ? .failedNetwork : .answer(.unavailable)
+        return (error as NSError).domain == NSURLErrorDomain ? .failedNetwork : .failedServer
     }
 
     nonisolated static func transport(_ mode: TripTravel.Mode) -> MKDirectionsTransportType {

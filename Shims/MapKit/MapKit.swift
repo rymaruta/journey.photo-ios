@@ -301,6 +301,8 @@ open class MKDirections: NSObject {
     }
     open class ETAResponse: NSObject {
         open var expectedTravelTime: TimeInterval { 0 }
+        open var expectedDepartureDate: Date { Date() }
+        open var expectedArrivalDate: Date { Date() }
         open var distance: Double { 0 }
         open var transportType: MKDirectionsTransportType { .automobile }
     }
@@ -337,6 +339,7 @@ public struct MKError: Error {
     public init(_ code: Code) { self.code = code }
     public static let loadingThrottled = Code.loadingThrottled
     public static let directionsNotFound = Code.directionsNotFound
+    public static let placemarkNotFound = Code.placemarkNotFound
 }
 
 /// 地点から `MKMapItem`（名前・住所・Apple の詳細カード用）を引く（iOS 18）

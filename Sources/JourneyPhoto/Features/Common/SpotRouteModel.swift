@@ -20,7 +20,7 @@ final class SpotRouteModel: ObservableObject {
             await SpotDirections.match(name: $0.name, coords: $0.coords)
         }
         var time: @MainActor (CLLocationCoordinate2D, SpotRoute.Mode) async -> TravelEstimator.Outcome = {
-            await TravelEstimator.eta(from: .here, to: $0, mode: $1)
+            await TravelEstimator.eta(from: .here, to: $0, mode: $1, untilArrival: true)
         }
         var line: @MainActor (CLLocationCoordinate2D, SpotRoute.Mode) async -> TravelEstimator.RouteOutcome = {
             await TravelEstimator.route(from: .here, to: $0, mode: $1)
@@ -52,6 +52,9 @@ final class SpotRouteModel: ObservableObject {
     /// 断られて待っている
     @Published private(set) var isWaiting = false
     @Published private(set) var isOpening = false
+    /// 時間を出したあとで位置の許可が無くなった（「1度だけ許可」が切れた、設定で切った）ときの、今の形（`.notAsked` か `.denied`）。
+    /// 出している時間は新しい間だけ残し、もう聞かない（Apple に聞いても、現在地が取れず失敗するだけ）
+    @Published private(set) var lost: SpotRoute.Place?
 
     /// 初めに聞いた時刻（控えの10分はここから数える）
     private var startedAt = Date()
@@ -121,14 +124,12 @@ final class SpotRouteModel: ObservableObject {
     var showsStraightLine: Bool {
         guard origin != nil, line == nil else { return false }
         guard stage == .times, let selected, SpotRoute.drawsLine(selected) else { return true }
-        return offline || failed.contains(selected) || results.askedLines.contains(selected)
+        return offline || lost != nil || failed.contains(selected) || results.askedLines.contains(selected)
             || results.answers[selected] == .unavailable
     }
 
-    /// 行き先の時刻帯の名前。国も時刻帯も分からない所（撮影地、地図で押した地点）は、Apple の地点のもの
-    var timeZoneName: String? {
-        target.timeZone ?? (target.country == nil ? found?.item.timeZone?.identifier : nil)
-    }
+    /// 着く時刻と光の一言の時刻帯（決まりは `SpotRoute.zone`）
+    var zone: TimeZone { SpotRoute.zone(target, found: found?.item.timeZone) }
 
     /// 見本の間は、時計も見本
     func now() -> Date { fixture?.now ?? Date() }
@@ -155,19 +156,65 @@ final class SpotRouteModel: ObservableObject {
             // 電波が戻ったら、読めなかった分から続ける
             if !nextOffline { failed = [] }
         }
-        // 取り直している間・取り直しに失敗したときは、出している時間を消さない
-        if case .at(let c) = next { start(from: c, now: now) } else if origin == nil, place != next { place = next }
+        switch next {
+        case .at(let c):
+            lost = nil
+            start(from: c, now: now)
+        case .notAsked, .denied:
+            if origin == nil {
+                if place != next { place = next }
+            } else if isStale(now: now) {
+                forget(next)
+            } else if lost != next {
+                lost = next
+            }
+        case .checking, .locating, .failed:
+            // 取り直している間・取り直しに失敗したときは、出している時間を消さない（許可はあるので、続きは聞いてよい）
+            if lost != nil { lost = nil }
+            if origin == nil, place != next { place = next }
+        }
+        forgetIfNothingToShow()
         refresh()
     }
 
     private func start(from next: Photo.Coords, now: Date) {
         let same = origin.map { Self.cell($0) == Self.cell(next) } ?? false
-        if same, !isStale(now: now) { return }
+        // 圏外の間は、古くなっても作り直さない（聞き直せず、出していた時間が消えるだけ）
+        if same, offline || !isStale(now: now) { return }
         place = .at(next)
         failed = []
-        let kept = Self.memo.entry(slug: target.key, origin: next, now: now)
+        let kept = usesMemo(from: next) ? Self.memo.entry(slug: target.key, origin: next, now: now) : nil
         results = kept?.value ?? SpotRoute.Results()
         startedAt = kept?.at ?? now
+    }
+
+    /// 控えを使うか。歩ける近さでは使わない（同じ約1kmの升目の中で歩いて近づいただけで、徒歩の時間が大きく替わる）
+    private func usesMemo(from origin: Photo.Coords) -> Bool {
+        TravelDistance.kilometers(from: origin, to: target.coords) > TripTravel.walkFirstKm
+    }
+
+    /// 出している時間を忘れて、「現在地を使う」か「設定を開く」の形へ移る。動いている問い合わせは止める
+    private func forget(_ next: SpotRoute.Place) {
+        loop?.cancel()
+        place = next
+        lost = nil
+        results = SpotRoute.Results()
+        failed = []
+    }
+
+    /// 許可が無くなっていて、選んだ手段の答えもまだ無い: もう聞けないので、札だけを残さない
+    private func forgetIfNothingToShow() {
+        guard let lost, stage == .times, let selected, results.answers[selected] == nil else { return }
+        forget(lost)
+    }
+
+    /// 控えの答えが別の座標あて（前の回は名前で探し直せず、丸めた座標あてに聞いた、またはその逆）なら、捨てて聞き直す。
+    /// 聞き直せない間（圏外、許可が無くなった）は、出している時間を残す
+    private func dropAnswersToElsewhere() {
+        guard searched, !offline, lost == nil, let to = results.askedTo, to != destination else { return }
+        results = SpotRoute.Results()
+        failed = []
+        startedAt = Date()
     }
 
     private static func cell(_ c: Photo.Coords) -> String { SpotArrival.DriveMemo.key(slug: "", origin: c) }
@@ -179,10 +226,13 @@ final class SpotRouteModel: ObservableObject {
 
     func pick(_ mode: SpotRoute.Mode) {
         picked = mode
+        forgetIfNothingToShow()
         refresh()
     }
 
     func retry() {
+        forgetIfNothingToShow()
+        guard lost == nil else { return }
         failed = []
         refresh()
     }
@@ -191,13 +241,15 @@ final class SpotRouteModel: ObservableObject {
 
     /// 聞くことが残っていれば続ける。もう動いていれば何もしない（動いている回が、次に聞くことを毎回見直す）
     private func refresh() {
-        guard fixture == nil, onScreen, loop == nil, !offline, !searched || nextAsk != nil else { return }
+        guard fixture == nil else { return }
+        dropAnswersToElsewhere()
+        guard onScreen, loop == nil, !offline, !searched || nextAsk != nil else { return }
         isAsking = true
         loop = Task { [weak self] in await self?.run() }
     }
 
     private var nextAsk: SpotRoute.Ask? {
-        guard stage == .times, !offline, let selected else { return nil }
+        guard stage == .times, !offline, lost == nil, let selected else { return nil }
         return SpotRoute.nextAsk(selected: selected, results: results, failed: failed)
     }
 
@@ -207,6 +259,7 @@ final class SpotRouteModel: ObservableObject {
             if !Task.isCancelled {
                 found = match
                 searched = true
+                dropAnswersToElsewhere()
             }
         }
         while !Task.isCancelled, let ask = nextAsk {
@@ -231,6 +284,7 @@ final class SpotRouteModel: ObservableObject {
     }
 
     private func answer(_ ask: SpotRoute.Ask, isCurrent: () -> Bool) async {
+        let destination = self.destination
         let to = CLLocationCoordinate2D(latitude: destination.lat, longitude: destination.lng)
         let asks = self.asks
         switch ask {
@@ -254,6 +308,7 @@ final class SpotRouteModel: ObservableObject {
                 take(outcome, mode: mode)
             }
         }
+        results.askedTo = destination
         remember()
     }
 
@@ -274,7 +329,7 @@ final class SpotRouteModel: ObservableObject {
     }
 
     private func remember() {
-        guard let origin else { return }
+        guard let origin, usesMemo(from: origin) else { return }
         Self.memo.store(results, slug: target.key, origin: origin, at: startedAt)
     }
 

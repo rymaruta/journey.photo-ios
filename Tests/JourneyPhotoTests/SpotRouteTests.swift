@@ -36,7 +36,12 @@ final class SpotRouteTests: XCTestCase {
         XCTAssertEqual(stage(near, offline: true, hasTimes: true), .times, "途中で圏外になって、出ていた時間が消える")
         guard case .offline(let km?) = stage(near, offline: true) else { return XCTFail("圏外の直線の距離が無い") }
         XCTAssertEqual(km, 40, accuracy: 3)
-        XCTAssertEqual(stage(.denied, offline: true), .offline(nil))
+        // 圏外でも、位置が無い人には「現在地を使う」「設定を開く」「もう一度」を出す。
+        // 「電波が戻ると出ます」とは言わない（電波が戻っても、位置が無ければ出ない）。許可して位置が取れれば、上の直線の距離に進む
+        XCTAssertEqual(stage(.notAsked, offline: true), .needsLocation(denied: false))
+        XCTAssertEqual(stage(.denied, offline: true), .needsLocation(denied: true))
+        XCTAssertEqual(stage(.failed, offline: true), .locationFailed)
+        XCTAssertEqual(stage(.locating, offline: true), .locating)
         // 海外から: 圏外でも電波があっても、聞かずに直線の距離
         let paris = SpotRoute.Place.at(Photo.Coords(lat: 48.86, lng: 2.35))
         for offline in [false, true] {
@@ -53,6 +58,67 @@ final class SpotRouteTests: XCTestCase {
         XCTAssertEqual(SpotRoute.place(access: .notAsked, state: .asking), .notAsked, "許可の窓の後ろで画面が替わる")
         XCTAssertEqual(SpotRoute.place(access: .allowed, state: .located(latitude: 1, longitude: 2)),
                        .at(Photo.Coords(lat: 1, lng: 2)))
+        XCTAssertEqual(SpotRoute.place(access: .allowed, state: .locating), .locating)
+        XCTAssertEqual(SpotRoute.place(access: .allowed, state: .failed), .failed)
+    }
+
+    /// 許可を先に見る。許可が無くなったら（「1度だけ許可」が切れた、設定で切った、設定で「次回確認」にした）、
+    /// 前に取れた位置や、前に断られた印が残っていても、今の許可の形にする
+    func testPlaceLooksAtPermissionFirst() {
+        let located = CurrentLocation.State.located(latitude: 1, longitude: 2)
+        // 「1度だけ許可」が切れた: 取れていた位置を使い続けない
+        XCTAssertEqual(SpotRoute.place(access: .notAsked, state: located), .notAsked)
+        XCTAssertEqual(SpotRoute.place(access: .notAsked, state: .locating), .notAsked)
+        XCTAssertEqual(SpotRoute.place(access: .notAsked, state: .failed), .notAsked)
+        // 断っていた人が設定で「次回確認」にして戻った: 「設定を開く」のままにしない（押すと許可の窓と設定が同時に開く）
+        XCTAssertEqual(SpotRoute.place(access: .notAsked, state: .denied), .notAsked)
+        // 設定で切った
+        XCTAssertEqual(SpotRoute.place(access: .denied, state: located), .denied)
+        XCTAssertEqual(SpotRoute.place(access: .denied, state: .failed), .denied)
+        XCTAssertEqual(SpotRoute.place(access: .denied, state: .denied), .denied)
+        // 許可の様子がまだ分からない間（知らせの前）は、今までどおり位置の様子で決める
+        XCTAssertEqual(SpotRoute.place(access: nil, state: located), .at(Photo.Coords(lat: 1, lng: 2)))
+        XCTAssertEqual(SpotRoute.place(access: nil, state: .denied), .denied)
+        XCTAssertEqual(SpotRoute.place(access: nil, state: .asking), .notAsked)
+    }
+
+    // MARK: - 時刻帯
+
+    /// 国の分からない行き先を日本と決めない: 時刻帯の名前 → 国の表 → （国が無ければ）Apple の地点 → 端末の時計
+    func testZoneNeverAssumesJapan() throws {
+        let paris = try XCTUnwrap(TimeZone(identifier: "Europe/Paris"))
+        let device = try XCTUnwrap(TimeZone(identifier: "Europe/London"))
+        func zone(country: String? = nil, name: String? = nil, found: TimeZone? = nil) -> String {
+            SpotRoute.zone(SpotRoute.Target(name: "x", coords: target, country: country, timeZone: name),
+                           found: found, device: device).identifier
+        }
+        XCTAssertEqual(zone(), "Europe/London", "国の分からない行き先を日本時間で言う")
+        XCTAssertEqual(zone(country: " "), "Europe/London")
+        XCTAssertEqual(zone(found: paris), "Europe/Paris")
+        XCTAssertEqual(zone(name: "America/New_York", found: paris), "America/New_York")
+        XCTAssertEqual(zone(name: "EST", found: paris), "Europe/Paris", "読めない名前で止まる")
+        // 国が分かれば今までどおり、国の表。Apple の地点の時刻帯は見ない
+        XCTAssertEqual(zone(country: "日本", found: paris), "Asia/Tokyo")
+        XCTAssertEqual(zone(country: "アメリカ", found: paris), "Europe/London")
+        XCTAssertEqual(zone(country: "アメリカ", name: "America/New_York"), "America/New_York")
+    }
+
+    /// 光の一言の帯も、着く時刻と同じ時刻帯から作る。国は分かるのに時刻帯が決まらない行き先には、今までどおり作らない
+    func testBandUsesTheSameZone() throws {
+        let now = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-12-07T09:00:00Z"))
+        let coords = Photo.Coords(lat: 48.86, lng: 2.35)
+        let paris = try XCTUnwrap(TimeZone(identifier: "Europe/Paris"))
+        let unknown = SpotRoute.Target(name: "x", coords: coords)
+        let band = try XCTUnwrap(SpotRoute.band(unknown, zone: paris, now: now))
+        XCTAssertEqual(band.timeZone, paris)
+        XCTAssertEqual(band.sunset / 60, 16, "日の入りが、その土地の時計でない")
+        // 名前が「地域/都市」でない時刻帯（端末の時計が GMT など）でも、日本に倒れない
+        let gmt = try XCTUnwrap(TimeZone(secondsFromGMT: 0))
+        XCTAssertEqual(SpotRoute.band(unknown, zone: gmt, now: now)?.timeZone, gmt)
+        XCTAssertNil(SpotRoute.band(SpotRoute.Target(name: "x", coords: coords, country: "アメリカ"), zone: paris, now: now))
+        let japan = SpotRoute.Target(name: "x", coords: target, country: "日本")
+        XCTAssertEqual(SpotRoute.band(japan, zone: tokyo, now: now),
+                       SpotDayBand.make(country: "日本", timeZone: nil, lat: target.lat, lng: target.lng, now: now))
     }
 
     // MARK: - 聞く順
@@ -142,7 +208,7 @@ final class SpotRouteTests: XCTestCase {
     /// 出せないときは、必ず何が分からないかと次の一手を言う。中黒を使わない
     func testEveryDeadEndSaysWhy() {
         let stages: [SpotRoute.Stage] = [.needsLocation(denied: false), .needsLocation(denied: true), .locationFailed,
-                                         .offline(58), .offline(nil), .far(9700)]
+                                         .offline(58), .far(9700)]
         var all = stages.compactMap { SpotRoute.words($0) }
         XCTAssertEqual(all.count, stages.count)
         for mode in SpotRoute.modes {

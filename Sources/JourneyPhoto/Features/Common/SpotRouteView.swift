@@ -73,17 +73,26 @@ struct SpotRouteView: View {
         .onDisappear { model.disappear() }
         .onChange(of: location.state) { _, _ in sync() }
         .onChange(of: location.access) { _, access in
-            // 設定で許可して戻ってきた
-            if access == .allowed { location.locateIfAllowed() }
+            // 設定で許可して戻ってきた。前に取れた位置が残っていても、古いことがあるので取り直す
+            if access == .allowed, model.origin == nil { location.relocateIfAllowed() }
+            refreshStale()
             sync()
         }
         .onChange(of: connectivity.isOffline) { _, _ in sync() }
         // 開いたまま置いて戻ってきた: 古い時間を出し続けない
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active, model.isStale(now: Date()) { location.locate(requestedByUser: false) }
+            guard phase == .active else { return }
+            refreshStale()
+            sync()
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("spotRoute")
+    }
+
+    /// 時間が古ければ、許可済みのときだけ位置を取り直す。**許可は尋ねない**（尋ねるのは「現在地を使う」を押したときだけ）。
+    /// 許可が無くなっていれば、続けて呼ぶ `sync()` で、モデルが古い時間を忘れて「現在地を使う」に戻る
+    private func refreshStale() {
+        if model.isStale(now: Date()) { location.relocateIfAllowed() }
     }
 
     private func sync() {
@@ -219,10 +228,9 @@ struct SpotRouteView: View {
     @ViewBuilder
     private func times(now: Date) -> some View {
         if let mode = model.selected, let seconds = model.results.seconds(mode) {
-            let target = model.target
-            let band = SpotDayBand.make(country: target.country, timeZone: model.timeZoneName,
-                                        lat: target.coords.lat, lng: target.coords.lng, now: now)
-            let arrival = SpotRoute.arrival(band: band, zone: band?.timeZone ?? target.zone ?? .current, now: now, seconds: seconds)
+            let zone = model.zone
+            let band = SpotRoute.band(model.target, zone: zone, now: now)
+            let arrival = SpotRoute.arrival(band: band, zone: zone, now: now, seconds: seconds)
             VStack(alignment: .leading, spacing: JPSpace.m) {
                 wordsView(SpotRoute.Words(headline: arrival.headline, detail: arrival.detail))
                 Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline).accessibilityHidden(true)
@@ -236,7 +244,8 @@ struct SpotRouteView: View {
                         row(SpotRoute.roadLine(meters: line.meters), symbol: "road.lanes")
                     } else if model.failed.contains(mode) {
                         row(SpotRoute.lineFailedNote, symbol: "exclamationmark.circle")
-                        retryButton
+                        // 許可が無くなっている間は、押しても聞けない
+                        if model.lost == nil { retryButton }
                     }
                     if model.searched, model.found == nil, model.fixture == nil {
                         row(SpotRoute.roughTargetNote, symbol: "mappin.circle")

@@ -23,6 +23,7 @@ extension CLLocationManager: LocationRequesting {}
 /// **構図を重ねて撮るカメラを開いたとき**（`locateIfAllowed`・尋ねない・この近くで前に撮った自分の写真を選ぶだけ・
 /// 2026-12-22 `AgainShot`）と、**経路の画面**（許可済みなら開いたとき、まだなら「現在地を使う」を押したとき・行き先が
 /// 近いか遠いかを決めるだけ・2026-12-23 `SpotRouteView`。時間と道すじを聞くときの出発点は MapKit が端末から取り、ここを通らない）。
+/// 経路の画面だけは、開いたまま10分を過ぎて戻ったときにもう1回取り直す（`relocateIfAllowed`・許可済みのときだけ・尋ねない）。
 ///
 /// 使い道は「地図をそこへ寄せる」と「近くの写真」の中心。**このクラスは
 /// 追跡しない・保存しない・送らない**——取った座標はカメラに渡して終わり。
@@ -166,6 +167,29 @@ final class CurrentLocation: NSObject, ObservableObject {
             // **まだ一度も取っていないときだけ**（取り終えた・取っている・失敗したあとは取り直さない）。
             // 一覧から詳細を開いて戻るたびに取り直すと、並びが目の前で動く（確かめ役の指摘・2026-11-11）
             guard state == .idle else { return }
+            requestedByUser = false
+            state = .locating
+            manager.requestLocation()
+        default:
+            break
+        }
+    }
+
+    /// **もう許されているときだけ**取り直す。尋ねない（ダイアログを出さない）。
+    /// 経路の画面を開いたまま置いて戻ったときに、古くなった時間を取り直すため（`SpotRouteView`）。
+    ///
+    /// 2026-12-23 判断: ここに `locate(requestedByUser: false)` を使わない。`locate` は未決定なら尋ねる口なので、
+    /// 「1度だけ許可」を選んだ人が Apple のマップから戻ると、何も押していないのに許可の窓が出ていた
+    /// （離れている間に、許可が未決定へ戻る）。尋ねるのは「現在地を使う」を押したときだけ。
+    ///
+    /// `locateIfAllowed` との違いは、取れたあと、失敗したあとでも取り直すこと。未決定、拒否、
+    /// 許可の様子がまだ分からない間（知らせの前。控えもしない）、取っている最中と尋ねている最中は何もしない
+    func relocateIfAllowed() {
+        guard let status = currentStatus else { return }
+        note(status)
+        switch status {
+        case .authorizedAlways, .authorizedWhenInUse:
+            guard state != .locating, state != .asking else { return }
             requestedByUser = false
             state = .locating
             manager.requestLocation()

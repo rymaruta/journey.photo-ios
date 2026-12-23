@@ -18,7 +18,7 @@ enum SpotRoute {
     struct Target: Equatable {
         let name: String
         let coords: Photo.Coords
-        /// 時刻帯を決める（`SunTimes.timeZone(named:country:)`）。分からなければ nil（光の一言を出さず、時刻は端末の時計）
+        /// 国と IANA の時刻帯の名前。分からなければ nil（時刻帯は `SpotRoute.zone` が決める。国が無くても日本と決めない）
         var country: String? = nil
         var timeZone: String? = nil
         /// 観光スポットの鍵（頁の「車 1時間12分」と時間をそろえる・`SpotDirections.noteDrive`）
@@ -27,7 +27,30 @@ enum SpotRoute {
         /// 控えの鍵
         var key: String { slug ?? "\(name)|\(coords.lat)|\(coords.lng)" }
 
-        var zone: TimeZone? { SunTimes.timeZone(named: timeZone, country: country) }
+        /// 国が分かっているか（撮影地、地図で押した地点、端末に保存した日程の行き先は分からない）
+        var hasCountry: Bool { !(country ?? "").trimmingCharacters(in: .whitespaces).isEmpty }
+
+        /// 行き先そのものから分かる時刻帯。国の表は、国が分かるときだけ引く（`SunTimes.timeZone(forCountry: nil)` は日本を返す）
+        var ownZone: TimeZone? {
+            SunTimes.timeZone(named: timeZone) ?? (hasCountry ? SunTimes.timeZone(forCountry: country) : nil)
+        }
+    }
+
+    // MARK: - 時刻帯
+
+    /// 着く時刻と光の一言の時刻帯。**決めるのはここだけ**: 行き先の時刻帯の名前 → 国の表 →
+    /// （国が無ければ）名前で見つかった Apple の地点の時刻帯 → 端末の時計。
+    ///
+    /// 2026-12-23 判断: 国の分からない行き先を日本と決めない。今いる場所から行ける距離の行き先なので、たいてい端末の時計と同じ
+    static func zone(_ target: Target, found: TimeZone?, device: TimeZone = .current) -> TimeZone {
+        target.ownZone ?? (target.hasCountry ? nil : found) ?? device
+    }
+
+    /// 光の一言の元の帯。着く時刻と同じ時刻帯（`zone`）で作る。
+    /// 国は分かるのに時刻帯が決まらない行き先（時刻帯が複数ある国など）は、観光スポットの頁と同じく帯を作らない
+    static func band(_ target: Target, zone: TimeZone, now: Date) -> SpotDayBand? {
+        guard !target.hasCountry || target.ownZone != nil else { return nil }
+        return SpotDayBand.make(in: zone, lat: target.coords.lat, lng: target.coords.lng, now: now)
     }
 
     // MARK: - 手段
@@ -69,7 +92,14 @@ enum SpotRoute {
         case at(Photo.Coords)
     }
 
+    /// **許可を先に見る。** 許可が無くなっても（「1度だけ許可」が切れた、設定で切った、設定で「次回確認」にした）
+    /// `state` には前に取れた位置や断られた印が残るので、位置の様子だけで決めない
     static func place(access: CurrentLocation.Access?, state: CurrentLocation.State) -> Place {
+        switch access {
+        case .notAsked?: return .notAsked
+        case .denied?: return .denied
+        case .allowed?, nil: break
+        }
         switch state {
         case .located(let lat, let lng): return .at(Photo.Coords(lat: lat, lng: lng))
         case .locating: return .locating
@@ -77,13 +107,7 @@ enum SpotRoute {
         case .denied: return .denied
         // 許可の窓が出ている間は、後ろの画面を替えない
         case .asking: return .notAsked
-        case .idle:
-            switch access {
-            case nil: return .checking
-            case .notAsked?: return .notAsked
-            case .denied?: return .denied
-            case .allowed?: return .locating
-            }
+        case .idle: return access == nil ? .checking : .locating
         }
     }
 
@@ -94,21 +118,22 @@ enum SpotRoute {
         case locating
         case needsLocation(denied: Bool)
         case locationFailed
-        /// 直線の距離（km）。今いる場所も分からなければ nil
+        /// 直線の距離（km）。nil は、選んだ手段だけ時間が無いときの説明（`words(_:mode:)`）
         case offline(Double?)
         /// 遠すぎるので聞かない
         case far(Double)
         case times
     }
 
+    /// 位置が分からない間は、圏外かどうかを見ない（電波が戻っても、位置が無ければ時間は出ない。先に要るのは位置）
     /// - Parameter hasTimes: もう時間が1つでも取れている（途中で圏外になっても、出した時間は消さない）
     static func stage(place: Place, offline: Bool, hasTimes: Bool, target: Photo.Coords) -> Stage {
         switch place {
         case .checking: return .checking
         case .locating: return .locating
-        case .notAsked: return offline ? .offline(nil) : .needsLocation(denied: false)
-        case .denied: return offline ? .offline(nil) : .needsLocation(denied: true)
-        case .failed: return offline ? .offline(nil) : .locationFailed
+        case .notAsked: return .needsLocation(denied: false)
+        case .denied: return .needsLocation(denied: true)
+        case .failed: return .locationFailed
         case .at(let origin):
             let km = TravelDistance.kilometers(from: origin, to: target)
             if km >= TripTravel.longKm { return .far(km) }
@@ -137,6 +162,8 @@ enum SpotRoute {
         var lines: [Mode: Line] = [:]
         /// 道すじを聞き終えた手段（返らなかったものも。同じことを聞き直さない）
         var askedLines: Set<Mode> = []
+        /// どの座標あてに聞いた答えか（名前で探し直した地点か、丸めた座標か）。まだ聞いていなければ nil
+        var askedTo: Photo.Coords?
 
         func seconds(_ mode: Mode) -> Int? {
             if case .seconds(let s)? = answers[mode] { return s }

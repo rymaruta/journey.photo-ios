@@ -13,10 +13,12 @@ final class SpotRouteModelTests: XCTestCase {
         var times: [SpotRoute.Mode: TravelEstimator.Outcome] = [
             .automobile: .answer(.seconds(600)), .transit: .answer(.seconds(900)), .walking: .answer(.seconds(7200))]
         var waits: [TimeInterval] = []
+        /// 名前で探し直した地点（nil なら見つからない）
+        var found: SpotDirections.Found?
 
         @MainActor var asks: SpotRouteModel.Asks {
             SpotRouteModel.Asks(
-                match: { _ in self.log.append("match"); return nil },
+                match: { _ in self.log.append("match"); return self.found },
                 time: { _, mode in self.log.append("time.\(mode)"); return self.times[mode] ?? .answer(.unavailable) },
                 line: { _, mode in
                     self.log.append("line.\(mode)")
@@ -186,12 +188,198 @@ final class SpotRouteModelTests: XCTestCase {
         XCTAssertEqual(model.tile(.automobile), .time(660))
     }
 
+    // MARK: - 許可が無くなったとき（「1度だけ許可」が切れた、設定で切った）
+
+    /// 時間が新しい間は残すが、もう聞かない。時間の無い手段を選ぶか「もう一度」を押したら、忘れて「現在地を使う」に戻る
+    func testKeepsFreshTimesButStopsAskingWhenPermissionIsLost() async {
+        for byRetry in [false, true] {
+            let maps = Maps()
+            maps.times[.walking] = .failedNetwork
+            let model = SpotRouteModel(target: target("lost-\(byRetry)"), asks: maps.asks)
+            model.appear()
+            model.update(place: .at(here), offline: false)
+            await settle(model)
+            let asked = maps.log.count
+            model.update(place: .notAsked, offline: false)
+            XCTAssertEqual(model.stage, .times, "まだ新しい時間を消した")
+            XCTAssertEqual(model.tile(.automobile), .time(660))
+            XCTAssertEqual(model.lost, .notAsked)
+            // 答えのある手段は選べる（電車）。道すじをまだ聞いていない手段は、聞かずに点線
+            model.pick(.transit)
+            XCTAssertEqual(model.stage, .times)
+            // 圏外から戻ると、読めなかった手段（徒歩）を聞き直す決まり。許可が無い間はそれも聞かない
+            model.update(place: .notAsked, offline: true)
+            model.update(place: .notAsked, offline: false)
+            await settle(model)
+            XCTAssertEqual(maps.log.count, asked, "許可が無いのに聞いた")
+            if byRetry {
+                model.pick(.automobile)
+                model.retry()
+                XCTAssertEqual(model.tile(.automobile), .time(660), "出している時間を「もう一度」が消した")
+            }
+            model.pick(.walking)
+            XCTAssertEqual(model.stage, .needsLocation(denied: false), "時間を出せないのに札だけが残る")
+            XCTAssertFalse(model.results.hasTimes)
+            await settle(model)
+            XCTAssertEqual(maps.log.count, asked)
+            // もう一度許可して位置が取れたら、いつもの形に戻る（控えの時間を使い、無い分だけ聞く）
+            maps.times[.walking] = .answer(.seconds(7200))
+            model.update(place: .at(here), offline: false)
+            await settle(model)
+            XCTAssertNil(model.lost)
+            XCTAssertEqual(model.stage, .times)
+            XCTAssertEqual(model.tile(.walking), .time(660), "許可が戻ったのに、徒歩の道すじを聞かない")
+        }
+    }
+
+    /// 時間が古ければ、許可が無くなった時に忘れる
+    func testForgetsStaleTimesWhenPermissionIsLost() async {
+        for (place, denied) in [(SpotRoute.Place.notAsked, false), (.denied, true)] {
+            let maps = Maps()
+            let t0 = Date()
+            let model = SpotRouteModel(target: target("stale-\(denied)"), asks: maps.asks)
+            model.appear()
+            model.update(place: .at(here), offline: false, now: t0)
+            await settle(model)
+            model.update(place: place, offline: false, now: t0.addingTimeInterval(601))
+            XCTAssertEqual(model.stage, .needsLocation(denied: denied), "10分前の時間を出し続ける")
+            XCTAssertNil(model.origin)
+            XCTAssertFalse(model.results.hasTimes)
+            XCTAssertNil(model.lost)
+        }
+    }
+
+    /// 新しいまま許可が戻ったら、残していた時間のまま続きを聞ける
+    func testPermissionComingBackResumes() async {
+        let maps = Maps()
+        maps.times[.walking] = .failedNetwork
+        let model = SpotRouteModel(target: target(), asks: maps.asks)
+        model.appear()
+        model.update(place: .at(here), offline: false)
+        await settle(model)
+        model.update(place: .denied, offline: false)
+        XCTAssertEqual(model.lost, .denied)
+        model.update(place: .at(here), offline: false)
+        XCTAssertNil(model.lost)
+        XCTAssertEqual(model.tile(.automobile), .time(660))
+        maps.times[.walking] = .answer(.seconds(7200))
+        model.retry()
+        await settle(model)
+        XCTAssertEqual(model.tile(.walking), .time(7200), "許可が戻ったのに聞かない")
+    }
+
+    /// 選んだ手段の答えを待っている間に許可が無くなった: 骨組みのまま残さない
+    func testDoesNotStayLoadingWhenPermissionIsLost() async {
+        let maps = Maps()
+        let model = SpotRouteModel(target: target(), asks: maps.asks)
+        model.appear()
+        model.update(place: .at(here), offline: false)
+        XCTAssertEqual(model.stage, .times)
+        model.update(place: .denied, offline: false)
+        XCTAssertEqual(model.stage, .needsLocation(denied: true), "答えの来ない骨組みが残る")
+        await settle(model)
+        XCTAssertFalse(maps.log.contains { $0 != "match" })
+    }
+
+    // MARK: - 圏外と、控え
+
+    /// 開いて10分を過ぎてから圏外になっても、同じ所にいる間は、出していた時間を消さない。別の所へ動いたら使わない
+    func testKeepsStaleTimesWhileOffline() async {
+        let maps = Maps()
+        let t0 = Date()
+        let model = SpotRouteModel(target: target(), asks: maps.asks)
+        model.appear()
+        model.update(place: .at(here), offline: false, now: t0)
+        await settle(model)
+        model.update(place: .at(here), offline: true, now: t0.addingTimeInterval(700))
+        XCTAssertEqual(model.stage, .times, "圏外になって、出していた時間が消えた")
+        XCTAssertEqual(model.tile(.automobile), .time(660))
+        model.update(place: .at(Photo.Coords(lat: 35.05, lng: 135.0)), offline: true, now: t0.addingTimeInterval(710))
+        XCTAssertFalse(model.results.hasTimes, "前の場所からの時間を出している")
+        guard case .offline = model.stage else { return XCTFail("圏外の形でない") }
+    }
+
+    /// 歩ける近さでは控えを使わない（同じ升目の中で歩いて近づくと、徒歩の時間が大きく替わる）
+    func testWalkableDistanceIsAskedAgain() async {
+        let maps = Maps()
+        maps.lines[.walking] = .route(TravelEstimator.Route(seconds: 900, meters: 1000, points: []))
+        let target = SpotRoute.Target(name: #function, coords: Photo.Coords(lat: 35.0, lng: 135.0135))
+        func open(_ at: Photo.Coords) async -> SpotRouteModel {
+            let model = SpotRouteModel(target: target, asks: maps.asks)
+            model.appear()
+            model.update(place: .at(at), offline: false)
+            await settle(model)
+            model.disappear()
+            return model
+        }
+        let first = await open(Photo.Coords(lat: 35.0, lng: 135.0))
+        XCTAssertEqual(first.tile(.walking), .time(900))
+        maps.lines[.walking] = .route(TravelEstimator.Route(seconds: 600, meters: 700, points: []))
+        // 前提: 同じ約1kmの升目
+        let closer = Photo.Coords(lat: 35.0, lng: 135.004)
+        XCTAssertEqual(SpotArrival.DriveMemo.key(slug: "", origin: closer), SpotArrival.DriveMemo.key(slug: "", origin: here))
+        let again = await open(closer)
+        XCTAssertEqual(again.tile(.walking), .time(600), "前の地点からの徒歩の時間が出る")
+    }
+
+    /// 丸めた座標あてに聞いた控えは、名前で探し直せた回には使わない。同じ座標あてなら使う
+    func testMemoForAnotherDestinationIsDropped() async {
+        let maps = Maps()
+        let target = target()
+        func open() async -> SpotRouteModel {
+            let model = SpotRouteModel(target: target, asks: maps.asks)
+            model.appear()
+            model.update(place: .at(here), offline: false)
+            await settle(model)
+            model.disappear()
+            return model
+        }
+        _ = await open()
+        maps.found = SpotDirections.Found(item: MKMapItem(placemark: MKPlacemark(
+            coordinate: CLLocationCoordinate2D(latitude: 35.104, longitude: 135.103))))
+        maps.lines[.automobile] = .route(TravelEstimator.Route(seconds: 780, meters: 6000, points: []))
+        maps.log = []
+        let found = await open()
+        XCTAssertEqual(maps.log, ["match", "line.automobile", "time.transit", "time.walking"])
+        XCTAssertEqual(found.tile(.automobile), .time(780), "丸めた座標あての時間を、探し直した地点の時間として出す")
+        maps.log = []
+        _ = await open()
+        XCTAssertEqual(maps.log, ["match"], "同じ座標あての控えを捨てた")
+    }
+
+    /// 国の分からない行き先は、名前で見つかった Apple の地点の時刻帯で時刻を出す
+    func testZoneComesFromTheFoundPlace() throws {
+        let item = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: 48.86, longitude: 2.35)))
+        item.timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/Paris"))
+        let target = SpotRoute.Target(name: #function, coords: Photo.Coords(lat: 48.86, lng: 2.35))
+        XCTAssertEqual(SpotRouteModel(target: target, found: .init(item: item)).zone.identifier, "Europe/Paris")
+        XCTAssertEqual(SpotRouteModel(target: target).zone, .current)
+    }
+
+    /// 公共交通の、今から着くまで: 発車までの待ちが長ければ入れる。もう入っているか、おかしな値なら移動の時間のまま
+    func testSecondsUntilArrivalIncludesTheWait() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        func seconds(_ arrivesIn: TimeInterval) -> TimeInterval {
+            TravelEstimator.secondsUntilArrival(travel: 1200, arrival: now.addingTimeInterval(arrivesIn), now: now)
+        }
+        XCTAssertEqual(seconds(3000), 3000, "発車までの30分が入らない")
+        XCTAssertEqual(seconds(1200), 1200)
+        XCTAssertEqual(seconds(900), 1200)
+        XCTAssertEqual(seconds(24 * 3600), 24 * 3600)
+        XCTAssertEqual(seconds(24 * 3600 + 1), 1200)
+        XCTAssertEqual(seconds(-60), 1200)
+    }
+
     /// 失敗の読み分け
     func testFailureKinds() {
         XCTAssertEqual(TravelEstimator.failure(MKError(.loadingThrottled)), .throttled)
         XCTAssertEqual(TravelEstimator.failure(MKError(.serverFailure)), .failedServer)
         XCTAssertEqual(TravelEstimator.failure(MKError(.directionsNotFound)), .answer(.unavailable))
         XCTAssertEqual(TravelEstimator.failure(NSError(domain: NSURLErrorDomain, code: -1009)), .failedNetwork)
+        XCTAssertEqual(TravelEstimator.failure(MKError(.placemarkNotFound)), .answer(.unavailable))
+        // 道が無いと分かったのではない失敗を、「道が見つかりません」と言わない
+        XCTAssertEqual(TravelEstimator.failure(MKError(.unknown)), .failedServer)
+        XCTAssertEqual(TravelEstimator.failure(NSError(domain: "kCLErrorDomain", code: 1)), .failedServer)
     }
 
     /// 見本は、見本の値のまま。通信もマップを開くこともしない
