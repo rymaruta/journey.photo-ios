@@ -67,7 +67,7 @@ final class ErgonomicsFollowupTests: XCTestCase {
             ("Features/Stories/StoryViewerView.swift", ".cornerTapArea(.topTrailing)", 1),       // ストーリーの ×
             ("Features/Profile/HighlightPlayerView.swift", ".cornerTapArea(.topTrailing)", 1),
             ("Features/Stories/YearAgoStoryView.swift", ".cornerTapArea(.topTrailing)", 1),
-            ("Features/Profile/MedalViewerView.swift", ".cornerTapArea(.topTrailing)", 1),
+            ("Features/Profile/MedalViewerParts.swift", ".cornerTapArea(corner)", 1),            // メダルの閉じる・共有
             ("Features/Trunk/TrunkSpinViewer.swift", ".cornerTapArea(.topTrailing)", 1),
             ("Features/Pro/SupporterCardView.swift", ".cornerTapArea(.topTrailing)", 1),
             ("Features/Pro/PaywallView.swift", ".cornerTapArea(.topTrailing)", 1),

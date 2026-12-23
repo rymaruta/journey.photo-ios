@@ -151,6 +151,13 @@ struct NameBadgeImage: View {
     }
 }
 
+extension Image {
+    /// メダルの大きい絵（`MedalArt`）。読めなければ資産目録の名前で引く
+    init(medal name: String) {
+        if let art = MedalArt.image(name) { self.init(uiImage: art) } else { self.init(name) }
+    }
+}
+
 /// 大きいメダルの絵を**表示の画素ちょうどに縮めて**、一辺 `side` pt の四角に出す（`NameBadgeRaster`）。
 ///
 /// 名前の横（`NameBadgeImage`）から切り出した（2026-10-09 判断: 名前の横の画面の2つの格子・棚の

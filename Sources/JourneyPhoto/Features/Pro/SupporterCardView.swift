@@ -82,7 +82,7 @@ struct SupporterCardView: View {
             SupporterCardViewer(face: face)
         }
         .fullScreenCover(item: $viewingYear) { badge in
-            MedalViewerView(badge: badge, ownerName: profile.name)
+            MedalViewerView(badge: badge, ownerName: profile.name, own: .init())
         }
     }
 

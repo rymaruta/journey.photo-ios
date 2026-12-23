@@ -6301,9 +6301,9 @@ final class ScreenshotTests: JPUITestCase {
     /// **メダルの浮き彫りと面取り**（2026-10-14 owner「回転した時に表と裏があまりにも凹凸感なさすぎて…
     /// ほんの少しだけ凹凸感欲しい」）。メダルを回す全画面の硬貨を、決まった角度で止めて撮る。
     ///
-    /// 硬貨はふだん勝手に回るので、`-JPPreviewMedalPoses`（Debug のみ・`PreviewSession.medalPoses`）で
+    /// 硬貨は開くと正面へ回って止まるので、`-JPPreviewMedalPoses`（Debug のみ・`PreviewSession.medalPoses`）で
     /// 最初の向きに止め、硬貨を押すたびに次の向きへ進める。並びは「横の回り:浮き彫りの強さ」:
-    /// 既定の強さ（2.5・owner が選んだ）で少し傾けた（約26°）・正面・大きく傾けた（約63°）、
+    /// 既定の強さ（1.2・2026-12-22 に弱めた）で少し傾けた（約26°）・正面・大きく傾けた（約63°）、
     /// 比べる用に少し傾けたまま強さ 0（前の作り）。メダルは段のある都道府県（銀）。
     ///
     /// 🔴 **浮き彫りを貼り終えた印を待ってから撮る**（run 427: 強さを変えた直後に撮り、2 と 0 が同じ絵だった）。
@@ -6317,7 +6317,7 @@ final class ScreenshotTests: JPUITestCase {
         app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
         app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
         app.launchArguments += ["-JPPreviewBadges", "prefectures:2,earlyUser:1"]
-        app.launchArguments += ["-JPPreviewMedalPoses", "0.45:2.5,0:2.5,1.1:2.5,0.45:0"]
+        app.launchArguments += ["-JPPreviewMedalPoses", "0.45:1.2,0:1.2,1.1:1.2,0.45:0"]
         app.launch()
 
         let agree = app.buttons["legal.agree"]
@@ -6336,9 +6336,9 @@ final class ScreenshotTests: JPUITestCase {
         let coin = app.descendants(matching: .any)["medalViewer.coin"].firstMatch
         guard coin.waitForExistence(timeout: 15) else { return unreached(app, "coin.waitForExistence(timeout: 15)") }
 
-        let names = ["85a-メダルの浮き彫り（少し傾けた・既定の強さ2.5）",
-                     "85b-メダルの浮き彫り（正面・既定の強さ2.5）",
-                     "85c-メダルの浮き彫り（大きく傾けた・既定の強さ2.5）",
+        let names = ["85a-メダルの浮き彫り（少し傾けた・既定の強さ1.2）",
+                     "85b-メダルの浮き彫り（正面・既定の強さ1.2）",
+                     "85c-メダルの浮き彫り（大きく傾けた・既定の強さ1.2）",
                      "85f-メダルの浮き彫り（少し傾けた・強さ0＝前の作り）"]
         for (index, name) in names.enumerated() {
             if index > 0 {

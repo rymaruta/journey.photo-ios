@@ -34,6 +34,9 @@ struct TravelSummaryCard: View {
     /// 読み直し（旅の記録の画面の「もう一度」）。読み直している間は `retrying`
     var retrying = false
     var retry: (() -> Void)?
+    /// 自分の写真（旅の記録の画面の「2026年の旅」を作る）と、公開一覧。人のページでは渡さない
+    var myPhotos: [Photo] = []
+    var publicPhotos: [Photo] = []
 
     @ObservedObject private var photoPrefectures = VisitedPhotoPrefectures.shared
     @EnvironmentObject private var environment: AppEnvironment
@@ -44,13 +47,15 @@ struct TravelSummaryCard: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     init(summary: ProfileTravelRecord.Summary?, failed: Bool = false, isMine: Bool, userId: String? = nil,
-         retrying: Bool = false, retry: (() -> Void)? = nil) {
+         retrying: Bool = false, retry: (() -> Void)? = nil, myPhotos: [Photo] = [], publicPhotos: [Photo] = []) {
         self.summary = summary
         self.failed = failed
         self.isMine = isMine
         self.userId = userId
         self.retrying = retrying
         self.retry = retry
+        self.myPhotos = myPhotos
+        self.publicPhotos = publicPhotos
         // 端末の記録は開いた時点で読む（0 から数に跳ねない）。人が替わったら `.task(id:)` で読み直す
         _stored = State(initialValue: isMine ? VisitedMapEntryCard.load(for: userId) : VisitedPrefectures())
     }
@@ -90,7 +95,8 @@ struct TravelSummaryCard: View {
             .navigationDestination(item: $opened) { destination in
                 switch destination {
                 case .record:
-                    TravelRecordScreen(summary: summary, failed: failed, isMine: isMine, retrying: retrying, retry: retry)
+                    TravelRecordScreen(summary: summary, failed: failed, isMine: isMine, retrying: retrying, retry: retry,
+                                       myPhotos: myPhotos, publicPhotos: publicPhotos)
                 case .visitedMap:
                     VisitedMapScreen()
                 }
@@ -363,6 +369,11 @@ struct TravelRecordScreen: View {
     let isMine: Bool
     var retrying = false
     var retry: (() -> Void)?
+    var myPhotos: [Photo] = []
+    var publicPhotos: [Photo] = []
+
+    /// その年のふり返り（写真が変わったときだけ数える）
+    @State private var recap: YearRecap.Summary?
 
     var body: some View {
         ScrollView {
@@ -384,7 +395,10 @@ struct TravelRecordScreen: View {
                 case .record(let shown):
                     TravelRecordSection(summary: shown, isMine: isMine)
                 }
-                if isMine { VisitedMapEntryCard() }
+                if isMine {
+                    if let recap { YearRecapEntryCard(summary: recap, publicPhotos: publicPhotos) }
+                    VisitedMapEntryCard()
+                }
             }
             .padding(.vertical, JPSpace.m)
             .padding(.bottom, JPSpace.screenEnd)
@@ -392,6 +406,10 @@ struct TravelRecordScreen: View {
         .webScreen()
         .navigationTitle(TravelRecordScreenText.title)
         .navigationBarTitleDisplayMode(.inline)
+        .task(id: myPhotos) {
+            guard isMine, let today = HomeTopCard.today(Date(), in: .current) else { return }
+            recap = YearRecap.latest(today: today, myPhotos: myPhotos, timeZone: .current)
+        }
     }
 }
 

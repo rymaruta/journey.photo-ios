@@ -76,7 +76,8 @@ struct ProfileService {
     /// 持っているバッジは公開プロフィールにも載るが、**進み具合は本人だけ**に返る
     /// （人の棚は持っているメダルだけを出す）
     func myBadges() async throws -> BadgeStatus {
-        try await api.authorized(.get, "/user/badges", as: BadgeStatus.self)
+        if let preview = PreviewSession.badgeStatus { return preview }
+        return try await api.authorized(.get, "/user/badges", as: BadgeStatus.self)
     }
 
     // MARK: - アイコンとカバー

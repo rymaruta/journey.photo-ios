@@ -31,10 +31,10 @@ final class MedalReliefTests: XCTestCase {
         let n = 64
         let map = MedalRelief.normalMap(luminance: [UInt8](repeating: 120, count: n * n), width: n, height: n,
                                         strength: MedalRelief.strength, dome: MedalRelief.dome)
-        XCTAssertLessThan(pixel(map, 2, n / 2, width: n).r, 110)
-        XCTAssertGreaterThan(pixel(map, n - 3, n / 2, width: n).r, 146)
-        XCTAssertGreaterThan(pixel(map, n / 2, 2, width: n).g, 146)
-        XCTAssertLessThan(pixel(map, n / 2, n - 3, width: n).g, 110)
+        XCTAssertLessThan(pixel(map, 2, n / 2, width: n).r, 118)
+        XCTAssertGreaterThan(pixel(map, n - 3, n / 2, width: n).r, 138)
+        XCTAssertGreaterThan(pixel(map, n / 2, 2, width: n).g, 138)
+        XCTAssertLessThan(pixel(map, n / 2, n - 3, width: n).g, 118)
         // 中心は真正面
         XCTAssertEqual(pixel(map, n / 2, n / 2, width: n).r, 128, accuracy: 4)
     }
@@ -76,11 +76,11 @@ final class MedalReliefTests: XCTestCase {
                                      bevelWidth: face.bevelWidth, bevelDepth: face.bevelDepth)
     }
 
-    /// 🔴 **強さは1つの定数で決まる。既定は 2.5**（owner が選んだ・Mac run 430。1 では前の作りと
-    /// 見分けがつかず（run 427）、4 からはにじみが出た）。
+    /// 🔴 **強さは1つの定数で決まる。既定は 1.2**（2026-12-22 owner「リアルすぎてちょっと気持ち悪い」で 2.5 から弱めた。
+    /// 4 からはにじみが出る・Mac run 430）。
     /// 浮き彫りと網目を捨てる幅は比例、傾きの上限と面取りは平方根に比例（強くしても急になりすぎない）
     func testSingleAmountScalesEverything() {
-        XCTAssertEqual(MedalRelief.amount, 2.5)
+        XCTAssertEqual(MedalRelief.amount, 1.2)
         XCTAssertGreaterThan(MedalRelief.faceRelief, 0, "表と裏に浮き彫りが無い（のっぺりに戻る）")
         let one = MedalRelief.face(amount: 1), four = MedalRelief.face(amount: 4)
         XCTAssertEqual(four.relief, one.relief * 4, accuracy: 1e-12)
@@ -122,8 +122,7 @@ final class MedalReliefTests: XCTestCase {
         var steepest = 0.0
         for y in 12..<(n - 12) { for x in 12..<(n - 12) { steepest = max(steepest, slope(pixel(map, x, y, width: n))) } }
         XCTAssertLessThanOrEqual(steepest, face.maxSlope + 0.03)
-        // 既定 2.5 ではこの 8px の帯は上限の約 0.69 倍まで傾く（4 のときは上限に届いていた）
-        XCTAssertGreaterThan(steepest, face.maxSlope * 0.6, "浮き彫りが弱すぎて見えない")
+        XCTAssertGreaterThan(steepest, face.maxSlope * 0.4, "浮き彫りが弱すぎて見えない")
     }
 
     /// 🔴 **細かい網目は盛り上げない**（1px の格子はぼかしで消える・10-09 の「気持ち悪い」の元）
@@ -158,7 +157,7 @@ final class MedalReliefTests: XCTestCase {
         XCTAssertGreaterThan(kept, 0.02, "比べる元の濃淡が弱すぎる")
         XCTAssertLessThan(dropped, kept * 0.4, "ゆるい濃淡が残っている")
         let edge = slope(pixel(map(step, floor: face.floor), 47, n / 2, width: n))
-        XCTAssertGreaterThan(edge, face.maxSlope * 0.7, "急な段まで消えている")
+        XCTAssertGreaterThan(edge, face.maxSlope * 0.5, "急な段まで消えている")
         XCTAssertEqual(MedalRelief.deadZone(0, 0, floor: 1).0, 0)
     }
 
@@ -264,7 +263,7 @@ final class MedalReliefTests: XCTestCase {
         XCTAssertTrue(source.contains("material.normal.contents = normal"))
         XCTAssertTrue(source.contains("edge.normal.contents = edgeMap"))
         XCTAssertTrue(source.contains("material.reflective.contents = reflection"))
-        XCTAssertTrue(source.contains("ambient.light?.intensity = 400"))
+        XCTAssertTrue(source.contains("ambient.light?.intensity = calm ? 620 : 400"), "カードと箱の光を変えた、または硬貨の光が落ち着いていない")
         XCTAssertTrue(source.contains("relief: face.relief"))
         XCTAssertTrue(source.contains("maxReliefSlope: face.maxSlope"))
         XCTAssertTrue(source.contains("bevelDepth: face.bevelDepth"))

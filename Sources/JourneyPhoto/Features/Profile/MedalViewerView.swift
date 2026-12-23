@@ -4,72 +4,94 @@ import UIKit
 import SceneKit
 #endif
 
-/// メダルを手に取って回す（板 Badge3D・2026-10-09）。全画面。
+/// メダルを手に取って回す（板 Md1New・Md2New・2026-12-22。前の版は板 Badge3D・2026-10-09）。全画面。
 ///
-/// SceneKit の円柱で硬貨を作る: 表＝メダルの絵、裏＝金属ごとの絞り羽根に**持ち主の名前と
-/// 受け取った日を重ねた絵**、縁＝金属ごとの細いギザの帯を円周に巻く。
-/// 表・裏は面を少しふくらませ（`MedalRelief`）、絵の大きな形をほんの少し浮き彫りにし、縁の内側に細い面取りを付け、
-/// 控えめな映り込みを付けて、回すと光と陰が流れる（2026-10-14）。指で横に払うと回り、
-/// 離すと惰性で少し回って止まる（止まりきったらゆっくり回り続ける）。
+/// SceneKit の円柱で硬貨を作る: 表＝メダルの絵、裏＝絞り羽根の絵に**持ち主の名前と受け取った日を重ねた絵**、
+/// 縁＝ギザの帯。払うと回り、表か裏の正面で止まる（`MedalSpin`）。勝手に回り続けず、止まっている間は描かない。
+/// 押すか、読み上げの「裏返す」でも表と裏が替わる。説明の字は置かない——開くと斜めから正面へ回って止まるので、
+/// 回せる物だと見て分かる
 ///
-/// **「視差効果を減らす」の人には勝手に回さない**（惰性も短くする・浮き彫りと映り込みも半分）。読み上げでは
-/// 「裏返す」の操作で表と裏を替えられる。
-///
-/// 初期ユーザー章の後光は硬貨に貼らない（硬貨は内側の円だけ）。代わりに後ろに真鍮の淡い光を敷く。
+/// 下は 名前 → 数えているものと今の数 → 段の並び → 「名前の横に飾る」。**人のメダル（`own` が nil）では、
+/// 名前だけを出す**（進み具合は本人にしか返らず、飾るのも本人だけ）。シェアも自分のメダルだけ
 struct MedalViewerView: View {
+
+    /// 自分のメダルとして開くときの値
+    struct Own: Equatable {
+        /// 次の段までの進み具合。nil ならこの画面で読む
+        var progress: BadgeProgress?
+        /// 名前の横に飾っているか。nil は飾る・外すのボタンを出さない（選んでいる途中の「名前の横」の画面から）
+        var decorated: Bool?
+    }
 
     let badge: EarnedBadge
     /// 裏に刻む名前（バッジの持ち主の表示名）
     let ownerName: String
+    /// 自分のメダルなら入れる。人のメダルは nil
+    var own: Own?
     /// 「行った県の地図を見る」（バッジ「都道府県」の詳細だけ・自分の棚だけ。札 #503）。nil なら出さない
     var onShowMap: (() -> Void)?
-    /// 「行った県の地図を見る」の上の一行（都道府県のメダルだけ・`VisitedMapText.badgeNote`）
-    var mapNote: String?
 
+    @EnvironmentObject private var environment: AppEnvironment
+    @EnvironmentObject private var auth: AuthStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var textures: MedalTextures.Faces?
     /// 読み上げの「裏返す」を押した回数（数の変化で裏返す）
     @State private var flips = 0
+    /// この画面で読んだ進み具合（`own.progress` が無いとき）
+    @State private var loadedProgress: BadgeProgress?
+    @StateObject private var decorator = MedalDecorator()
+    @State private var sharing: MedalShareItem?
     /// 画面写真のために止める向き（Debug の起動の鍵だけ・`PreviewSession.medalPoses`）
     private let previewPoses = PreviewSession.medalPoses
     /// 画面写真の向きの準備の具合（読み上げの値に出し、UI テストが待つ。止めていないときは空）
     @State private var poseMarker = ""
 
+    private var progress: BadgeProgress? { own?.progress ?? loadedProgress }
+
     var body: some View {
-        // 🔴 **組みは画面の大きさに固定し、× は画面の右上に重ねる**（2026-10-09 owner「メダル回す画面で
-        // 戻れない」）。初期ユーザーの後光（硬貨の 1.3 倍）が組みの幅に効いていて、組みが画面より広くなり、
-        // × が画面の外へ押し出されていた（説明の文も折り返さず右端で切れていた）。後光は硬貨の背景に置く
+        // 🔴 **組みは画面の大きさに固定し、閉じるとシェアは画面の角に重ねる**（2026-10-09 owner「メダル回す画面で
+        // 戻れない」）。初期ユーザーの後光（硬貨の 1.3 倍）が組みの幅に効いて、× が画面の外へ押し出されていた。
+        // 後光は硬貨の背景に置く
         GeometryReader { geo in
-            let coin = MedalTextureLayout.coinSide(screenWidth: Double(geo.size.width))
-            VStack(spacing: 20) {
-                Spacer(minLength: 0)
-                coinStage(coin)
-                captions
-                Spacer(minLength: 0)
+            let size = MedalViewerLayout.make(width: Double(geo.size.width), height: Double(geo.size.height),
+                                              showsMap: onShowMap != nil)
+            VStack(spacing: 0) {
+                coinStage(size.coin)
+                    .padding(.top, size.top)
+                ScrollView {
+                    details
+                        .padding(.horizontal, JPSpace.gutter)
+                        .padding(.top, JPSpace.m)
+                        .padding(.bottom, JPSpace.m)
+                        .frame(maxWidth: .infinity, minHeight: size.details, alignment: .bottom)
+                }
+                // ふつうの文字では収まるので動かない。大きな文字のときだけ送れる
+                .scrollBounceBehavior(.basedOnSize)
             }
-            .frame(width: geo.size.width, height: geo.size.height)
-            .overlay(alignment: .topTrailing) { closeButton }
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
+            .overlay(alignment: .topLeading) { closeButton }
+            .overlay(alignment: .topTrailing) { if own != nil { shareButton } }
         }
-        .background { background }
+        .background { MedalStage.background }
         .statusBarHidden(true)
         .task {
             guard textures == nil else { return }
-            // 1024px の貼り絵2枚は画面の処理の外で描く（開く瞬間に止まらない・できるまでは前と同じく大きい絵を出す・
-            // 2026-12-13 軽量化・札 #899）
+            // 1024px の貼り絵2枚は画面の処理の外で描く（開く瞬間に止まらない・2026-12-13 軽量化・札 #899）
             let badge = badge, ownerName = ownerName
             let made = await NameBadgeRaster.onRenderQueue {
                 MedalTextures.make(badge: badge, ownerName: ownerName)
             }
             if !Task.isCancelled { textures = made }
         }
-    }
-
-    /// 地（板: 左寄りに少し明るい丸いグラデーション）
-    private var background: some View {
-        RadialGradient(colors: [ProMarkColors.color(0x17181B), ProMarkColors.color(0x050505), Color.black],
-                       center: UnitPoint(x: 0.3, y: 0.45), startRadius: 0, endRadius: 520)
-            .ignoresSafeArea()
+        .task {
+            guard let own, own.progress == nil, loadedProgress == nil, BadgeGuide.counted(badge.key) != nil else { return }
+            loadedProgress = (try? await environment.profiles.myBadges())?.progress[badge.key]
+        }
+        .sheet(item: $sharing) { item in
+            ShareSheet(images: [item.data], text: "").ignoresSafeArea()
+        }
+        .sheetSwipeGuard(.busy(decorator.saving))
     }
 
     private func coinStage(_ coin: Double) -> some View {
@@ -78,7 +100,7 @@ struct MedalViewerView: View {
                       onPoseReady: previewPoses == nil ? nil : { poseMarker = $0 })
         .frame(width: coin, height: coin)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(L("\(BadgeCatalog.fullName(badge.key, tier: badge.tier)) のメダル",
+        .accessibilityLabel(L("\(BadgeCatalog.fullName(badge.key, tier: badge.tier))のメダル",
                               "\(BadgeCatalog.fullName(badge.key, tier: badge.tier)) medal"))
         .accessibilityAddTraits(.isImage)
         .accessibilityValue(poseMarker)
@@ -100,77 +122,92 @@ struct MedalViewerView: View {
         }
     }
 
-    private var captions: some View {
-        VStack(spacing: 8) {
-            Text(eyebrow: L("手に取って回す", "Turn it over"))
-                .jpEyebrow()
-                .foregroundStyle(WebTheme.accent)
-            Text(BadgeCatalog.fullName(badge.key, tier: badge.tier))
-                .font(JPFont.cardTitle)
-                .foregroundStyle(WebTheme.foreground)
-                .multilineTextAlignment(.center)
-            // 季節のメダルは名前が「秋 2026」だけで日付に見えるので、何のメダルかを1行添える（2026-12-21）
-            if let note = BadgeCatalog.seasonNote(badge.key) {
-                Text(note)
-                    .font(JPFont.footnote)
-                    .foregroundStyle(WebTheme.muted2)
-                    .multilineTextAlignment(.center)
-            }
-            if let date = BadgeCatalog.awardDate(badge.at) {
-                Text(L("\(date)に受け取りました", "Received \(date)"))
-                    .font(JPFont.mono(12))
-                    .foregroundStyle(WebTheme.muted2)
-            }
-            Text(L("横にスワイプすると裏返ります。裏には名前と日付が入っています。",
-                   "Swipe sideways to turn it over. Your name and the date are on the back."))
-                .font(.caption)
-                .foregroundStyle(WebTheme.faint)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 32)
-            if let mapNote {
-                Text(mapNote)
-                    .font(JPFont.footnote)
-                    .foregroundStyle(WebTheme.text2)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 32)
-                    .accessibilityIdentifier("medalViewer.mapNote")
-            } else if onShowMap != nil {
-                // 2026-12-18 判断（札 #572）: 読めるまで・読めなかったときも一行の場所を空けておく（下のボタンが飛ばない）
-                Text(BadgeShelfRules.progressPlaceholder)
-                    .font(JPFont.footnote)
-                    .multilineTextAlignment(.center)
-                    .opacity(0)
-                    .accessibilityHidden(true)
-            }
-            if let onShowMap {
-                Button(action: onShowMap) {
-                    Text(VisitedMapText.openFromBadge)
-                        .font(JPFont.body)
-                        .foregroundStyle(WebTheme.accent)
-                        .frame(minHeight: WebTheme.minTapTarget)
-                        .contentShape(Rectangle())
+    // MARK: 下の文と段
+
+    /// 名前の下に書く、受け取った日。自分の段のあるメダルは段の並びが言うので出さない
+    private var receivedDay: String? {
+        guard own == nil || !BadgeCatalog.hasTiers(badge.key) else { return nil }
+        return BadgeGuide.earnedDay(badge.at)
+    }
+
+    private var details: some View {
+        VStack(spacing: 18) {
+            VStack(spacing: JPSpace.xxs) {
+                Text(BadgeCatalog.name(badge.key))
+                    .font(JPFont.screenTitle)
+                    .foregroundStyle(WebTheme.foreground)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("medalViewer.title")
+                // 人のメダルは段の並びを出さないので、段を名前の下で言う
+                if own == nil, BadgeCatalog.hasTiers(badge.key) {
+                    Text(BadgeCatalog.tierWord(badge.key, badge.tier))
+                        .font(JPFont.footnote)
+                        .foregroundStyle(WebTheme.text2)
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("medalViewer.visitedMap")
+                // 季節のメダルは名前が「秋 2026」だけで日付に見えるので、何のメダルかを1行添える（2026-12-21）
+                if let note = BadgeCatalog.seasonNote(badge.key) {
+                    Text(note)
+                        .font(JPFont.footnote)
+                        .foregroundStyle(WebTheme.text2)
+                }
+                if own != nil, let counted = BadgeGuide.counted(badge.key) {
+                    countedLine(counted)
+                }
+                // 段の並びが無いメダルは、受け取った日をここで言う（段のあるメダルは並びの中）
+                if let day = receivedDay {
+                    Text(L("\(day)に受け取りました", "Received \(day)"))
+                        .font(JPFont.footnote.monospacedDigit())
+                        .foregroundStyle(WebTheme.text2)
+                }
             }
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            if own != nil {
+                let steps = BadgeGuide.steps(badge, progress: progress)
+                if !steps.isEmpty { MedalStepsRow(badgeKey: badge.key, steps: steps) }
+            }
+            if let onShowMap { mapButton(onShowMap) }
+            if let shown = decorator.decorated ?? own?.decorated { decorateButton(shown) }
+        }
+    }
+
+    /// 「日の入り前の1時間に撮った写真　128枚」。数を読むまでも行の場所は同じ（下の並びが飛ばない）
+    private func countedLine(_ counted: String) -> some View {
+        (Text(counted).foregroundStyle(WebTheme.text2)
+            + Text(progress.map { "\u{2002}" + BadgeGuide.amount(badge.key, $0.count) } ?? "")
+                .fontWeight(.semibold).foregroundStyle(WebTheme.foreground))
+            .font(JPFont.footnote.monospacedDigit())
+            .accessibilityIdentifier("medalViewer.count")
+    }
+
+    private func mapButton(_ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(VisitedMapText.openFromBadge)
+                .font(JPFont.body)
+                .foregroundStyle(WebTheme.accent)
+                .frame(minHeight: WebTheme.minTapTarget)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("medalViewer.visitedMap")
+    }
+
+    private func decorateButton(_ shown: Bool) -> some View {
+        MedalDecorateButton(decorated: shown, saving: decorator.saving, errorMessage: decorator.errorMessage) {
+            Task { await decorator.set(!shown, key: badge.key, profiles: environment.profiles, auth: auth) }
         }
     }
 
     private var closeButton: some View {
-        Button { dismiss() } label: {
-            Image(systemName: "xmark")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(Color.white)
-                .frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)
-                .jpGlass(in: Circle())
-                // 角の物は当たりを角の側へ 60pt 四方まで広げる（見た目はそのまま・`CornerTapArea`・2026-11-14）
-                .cornerTapArea(.topTrailing)
+        MedalCornerButton(symbol: "xmark", corner: .topLeading, label: Labels.Common.close,
+                          identifier: "medalViewer.close") { dismiss() }
+    }
+
+    private var shareButton: some View {
+        MedalCornerButton(symbol: "square.and.arrow.up", corner: .topTrailing, label: Labels.Common.share,
+                          identifier: "medalViewer.share") {
+            Task { sharing = await MedalShareItem.make(badge: badge, name: ownerName) }
         }
-        .buttonStyle(.plain)
-        .padding(.trailing, 12)
-        .padding(.top, 8)
-        .accessibilityLabel(Labels.Common.close)
-        .accessibilityIdentifier("medalViewer.close")
     }
 }
 
@@ -252,7 +289,8 @@ struct MedalCoinView: View {
 
 #if canImport(SceneKit)
 
-/// SceneKit で描く硬貨・カード。指で回す・惰性・自動で回る（「視差効果を減らす」では回さない）
+/// SceneKit で描く硬貨・カード・箱。硬貨の動きは `MedalSpin`（払うと回り、正面で止まる）、カードと箱は下の `tick`
+/// （カードは止まりきるとゆっくり回り続ける。「視差効果を減らす」では回さない）
 private struct MedalSceneView: UIViewRepresentable {
     let textures: MedalTextures.Faces?
     let reduceMotion: Bool
@@ -271,8 +309,8 @@ private struct MedalSceneView: UIViewRepresentable {
         view.antialiasingMode = .multisampling4X
         view.scene = context.coordinator.scene
         view.pointOfView = context.coordinator.cameraNode
-        // 角度は自前の表示の刻み（CADisplayLink）で書き換える。硬貨・カードは描き直しを毎回させる。
-        // 旅のトランクの箱は、角度・絵が変わったときだけ描く（`rendersContinuously(for:)`・2026-11-11 判断）
+        // 角度は自前の表示の刻み（CADisplayLink）で書き換える。カードは描き直しを毎回させる。
+        // 硬貨と旅のトランクの箱は、角度・絵が変わったときだけ描く（`rendersContinuously(for:)`・2026-11-11 判断）
         view.rendersContinuously = Self.rendersContinuously(for: shape)
         let pan = UIPanGestureRecognizer(target: context.coordinator,
                                          action: #selector(MedalCoinCoordinator.handlePan(_:)))
@@ -283,6 +321,11 @@ private struct MedalSceneView: UIViewRepresentable {
             context.coordinator.pose(poses)
             let tap = UITapGestureRecognizer(target: context.coordinator,
                                              action: #selector(MedalCoinCoordinator.handlePoseTap(_:)))
+            view.addGestureRecognizer(tap)
+        } else if shape == .coin {
+            // 押すと裏返る（払わなくても裏を見られる）
+            let tap = UITapGestureRecognizer(target: context.coordinator,
+                                             action: #selector(MedalCoinCoordinator.handleFlipTap(_:)))
             view.addGestureRecognizer(tap)
         }
         context.coordinator.reduceMotion = reduceMotion
@@ -308,9 +351,10 @@ private struct MedalSceneView: UIViewRepresentable {
 
     /// 描き続けるか（2026-11-11 判断・run 997）: 旅のトランクの箱は、止まっている間も毎秒 60 コマ描き続け、アプリの CPU が
     /// 16〜20% だった（動いている間だけ描くと 3.7%）。箱は角度（`applyAngles`）と絵が変わったときだけ描く——SceneKit は場面が
-    /// 変わると描き直す（run 997: 指で回す 12 秒で 547 コマ描いた）。硬貨は映り込みの光が回り続けるので今までどおり。
+    /// 変わると描き直す（run 997: 指で回す 12 秒で 547 コマ描いた）。2026-12-22 に硬貨も同じにした（勝手に回らなくなった）。
     /// 測定専用の `-JPPreviewTrunkDiag spincont`（Debug のみ）で前の作り（描き続ける）に戻す
     static func rendersContinuously(for shape: SpinShape) -> Bool {
+        if shape == .coin { return false }
         guard case .box = shape else { return true }
         return PreviewSession.trunkDiag.contains("spincont")
     }
@@ -395,7 +439,10 @@ final class MedalCoinCoordinator: NSObject {
     /// 画面写真の向きの準備ができたか（「pose-<番号>-ready」）を知らせる先。UI テストがこれを待ってから撮る
     var poseReady: ((String) -> Void)?
 
-    /// 横の回り（ラジアン）と、少しだけ傾ける縦の回り
+    /// 硬貨の回り（`MedalSpin`）。カードと箱では nil で、下の `yaw`・`pitch`・`velocity` を使う
+    private var spin: MedalSpin?
+
+    /// 横の回り（ラジアン）と、少しだけ傾ける縦の回り（カードと箱）
     private var yaw: Float = -0.35
     private var pitch: Float = MedalCoinCoordinator.restingPitch
     /// 横の回りの速さ（ラジアン/秒）
@@ -453,6 +500,11 @@ final class MedalCoinCoordinator: NSObject {
     init(shape: SpinShape = .coin) {
         self.shape = shape
         super.init()
+        if shape == .coin {
+            spin = MedalSpin()
+            // 貼り絵が届くまで出さない（白い円を見せない・`apply`）
+            coin.isHidden = true
+        }
         // 箱は少し上から見下ろして置く（板 TrunkSpin の rotateX(-16deg)＝上の面と持ち手が見える）
         if isBox {
             pitch = Self.boxRestingPitch
@@ -723,15 +775,19 @@ final class MedalCoinCoordinator: NSObject {
     private func addLightsAndCamera() {
         // 光（2026-10-09 立体感の見直し）: 環境光は控えめにし（強いと凹凸の陰が消えてのっぺりする）、
         // 左上手前の主な光・右の弱い補いの光・後ろ右の縁取りの光の3つで、回すと光と陰が面と縁を滑る
+        //
+        // 2026-12-22 判断（owner「リアルすぎてちょっと気持ち悪い」）: 硬貨は環境光を主にし、向きで明暗が大きく変わらない
+        // 落ち着いた絵にする。正面の明るさは前とほぼ同じ。カードと箱は前のまま
+        let calm = shape == .coin
         let ambient = SCNNode()
         ambient.light = SCNLight()
         ambient.light?.type = .ambient
-        ambient.light?.intensity = 400
+        ambient.light?.intensity = calm ? 620 : 400
         scene.rootNode.addChildNode(ambient)
         let key = MedalRelief.keyLight
-        for (position, intensity) in [(SCNVector3(Float(key.x), Float(key.y), Float(key.z)), CGFloat(800)),
-                                      (SCNVector3(3.5, 0.5, 3), CGFloat(240)),
-                                      (SCNVector3(2.5, 1.5, -4), CGFloat(360))] {
+        for (position, intensity) in [(SCNVector3(Float(key.x), Float(key.y), Float(key.z)), CGFloat(calm ? 520 : 800)),
+                                      (SCNVector3(3.5, 0.5, 3), CGFloat(calm ? 160 : 240)),
+                                      (SCNVector3(2.5, 1.5, -4), CGFloat(calm ? 200 : 360))] {
             let light = SCNNode()
             light.light = SCNLight()
             light.light?.type = .omni
@@ -754,6 +810,11 @@ final class MedalCoinCoordinator: NSObject {
         material.lightingModel = .blinn
         material.specular.contents = UIColor(white: 0.3, alpha: 1)
         material.shininess = 0.75
+        if shape == .coin {
+            // 硬貨は絵の質感を主にし、光の点は弱く広く（2026-12-22）
+            material.specular.contents = UIColor(white: 0.12, alpha: 1)
+            material.shininess = 0.3
+        }
         material.locksAmbientWithDiffuse = true
     }
 
@@ -777,7 +838,11 @@ final class MedalCoinCoordinator: NSObject {
             back.emission.intensity = 0.45
         }
         // 面のふくらみ・浮き彫り・面取り・縁のギザは硬貨の形に合わせた凹凸。サポーター証（カード）には貼らない
-        if case .coin = shape { applyRelief(textures) }
+        if case .coin = shape {
+            applyRelief(textures)
+            coin.isHidden = false
+            wake()
+        }
     }
 
     /// いまの浮き彫りの強さ。画面写真で止めているときはその向きの強さ、ふだんは既定
@@ -891,6 +956,7 @@ final class MedalCoinCoordinator: NSObject {
         guard poses.indices.contains(poseIndex) else { return }
         velocity = 0
         flipTarget = nil
+        if spin != nil { spin = MedalSpin(yaw: poses[poseIndex].yaw) }
         yaw = Float(poses[poseIndex].yaw)
         pitch = Self.restingPitch
         applyAngles()
@@ -902,6 +968,12 @@ final class MedalCoinCoordinator: NSObject {
         link.add(to: .main, forMode: .common)
         self.link = link
         velocity = reduceMotion || !poses.isEmpty ? 0 : restingSpin
+        guard spin != nil else { return }
+        // 開いたときの回りも「視差効果を減らす」では見せない。画面写真で止めているときは、その向きのまま
+        if reduceMotion, poses.isEmpty { spin = MedalSpin(yaw: 0) }
+        applyAngles()
+        // 貼り絵が届いてから回り始める（`apply` が起こす）
+        link.isPaused = !hasTextures || !poses.isEmpty
     }
 
     func stop() {
@@ -913,6 +985,11 @@ final class MedalCoinCoordinator: NSObject {
 
     /// 裏返す（読み上げの操作）。いまの向きから半周先の、表か裏の正面へ
     func flip() {
+        if spin != nil {
+            spin?.flip()
+            wake()
+            return
+        }
         // 決め方はきっぷと同じ1つ（`SpinMotion`・2026-10-16）
         flipTarget = Float(SpinMotion.flipTarget(from: Double(yaw)))
         // 向きのボタンの寄せ・止めと取り合わない（裏返すが勝つ）
@@ -922,12 +999,16 @@ final class MedalCoinCoordinator: NSObject {
         wake()
     }
 
+    /// 硬貨を押すと裏返る
+    @objc func handleFlipTap(_ gesture: UITapGestureRecognizer) { flip() }
+
     @objc func handlePan(_ gesture: UIPanGestureRecognizer) {
         // 画面写真で止めているときは払っても回さない（角度を決まったままにする）
         guard poses.isEmpty, let view = gesture.view else { return }
         let width = Float(max(1, view.bounds.width))
         let move = gesture.translation(in: view)
         gesture.setTranslation(.zero, in: view)
+        if spin != nil { return panCoin(gesture, move: move, width: Double(width)) }
         switch gesture.state {
         case .began:
             dragging = true
@@ -953,11 +1034,38 @@ final class MedalCoinCoordinator: NSObject {
         applyAngles()
     }
 
+    /// 硬貨の指の動き。触れている間は指が角度を決めるので刻みは止め、離したら起こす
+    private func panCoin(_ gesture: UIPanGestureRecognizer, move: CGPoint, width: Double) {
+        switch gesture.state {
+        case .began:
+            spin?.grab()
+            link?.isPaused = true
+        case .changed:
+            spin?.drag(dx: Double(move.x), dy: Double(move.y), width: width)
+        case .ended, .cancelled, .failed:
+            spin?.release(vx: Double(gesture.velocity(in: gesture.view).x), width: width, reduceMotion: reduceMotion)
+            wake()
+        default:
+            break
+        }
+        applyAngles()
+    }
+
     @objc private func tick(_ link: CADisplayLink) {
         let now = link.timestamp
         let dt = Float(lastTimestamp == 0 ? 0 : now - lastTimestamp)
         lastTimestamp = now
         guard dt > 0, dt < 0.1, !dragging, poses.isEmpty else { return }
+        if spin != nil {
+            spin?.step(Double(dt), reduceMotion: reduceMotion)
+            applyAngles()
+            // 正面で止まったら刻みも止める（指で触る・裏返すで `wake()` から起きる）
+            if spin?.isResting == true {
+                link.isPaused = true
+                lastTimestamp = 0
+            }
+            return
+        }
         // 止まっている箱（向きに着いた・惰性が止まった）は、表示の刻みも止める（毎コマ主スレッドを起こさない・2026-11-11 判断）。
         // 指で触る・向きのボタン・裏返すで `wake()` から再び動かす
         if isBox, aimTarget == nil, flipTarget == nil, aimHeld || velocity == 0, !PreviewSession.trunkDiag.contains("spinlink") {
@@ -1007,7 +1115,11 @@ final class MedalCoinCoordinator: NSObject {
 
     private func applyAngles() {
         guard isBox else {
-            coin.eulerAngles = SCNVector3(pitch, yaw, 0)
+            if let spin {
+                coin.eulerAngles = SCNVector3(Float(spin.pitch), Float(spin.yaw), 0)
+            } else {
+                coin.eulerAngles = SCNVector3(pitch, yaw, 0)
+            }
             return
         }
         // 箱は横に回してから画面の横の軸で傾ける（板 TrunkSpin と同じ順・`SpinMotion.boxOrientation`・#305）。
@@ -1021,8 +1133,9 @@ final class MedalCoinCoordinator: NSObject {
 
 /// 凹凸と映り込みの絵を作る（iOS だけ。数の計算は `MedalRelief`）
 enum MedalReliefImage {
-    /// 映り込みの強さ。**控えめ**（owner「光反射しすぎて少し嫌だ」で 0.32 から半分に）
-    static let reflectionIntensity: CGFloat = 0.16
+    /// 映り込みの強さ。**ごく控えめ**（owner「光反射しすぎて少し嫌だ」で 0.32 → 0.16、
+    /// 2026-12-22「リアルすぎてちょっと気持ち悪い」で 0.05）
+    static let reflectionIntensity: CGFloat = 0.05
 
     /// 絵の明るさ（灰色・上の行から）を読み、法線の絵にする
     static func normalMap(of image: UIImage, width: Int, height: Int,
@@ -1056,13 +1169,14 @@ enum MedalReliefImage {
         return UIImage(cgImage: normal)
     }
 
-    /// 金属ごとの映り込みの色（真鍮・銅は温かく、銀・白金は白に近く）
+    /// 金属ごとの映り込みの色（真鍮・銅・金は温かく、銀・虹は白に近く）
     static func tint(_ metal: BadgeCatalog.Metal) -> UIColor {
         switch metal {
         case .brass: return UIColor(red: 1.0, green: 0.86, blue: 0.62, alpha: 1)
         case .bronze: return UIColor(red: 1.0, green: 0.80, blue: 0.64, alpha: 1)
         case .silver: return UIColor(red: 0.94, green: 0.96, blue: 1.0, alpha: 1)
-        case .platinum: return UIColor(white: 1.0, alpha: 1)
+        case .gold: return UIColor(red: 1.0, green: 0.88, blue: 0.60, alpha: 1)
+        case .rainbow: return UIColor(white: 1.0, alpha: 1)
         }
     }
 
