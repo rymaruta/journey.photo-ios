@@ -252,15 +252,6 @@ enum VisitedMapText {
 
     static var openFromBadge: String { L("行った県の地図を見る", "See your prefecture map") }
 
-    /// バッジ「都道府県」の詳しい画面の一行（2026-11-29 判断（札 #763））。何で数えているかと、次の段までの数。
-    /// 「写真の撮影地で 13 県。銀まで、あと 17 県です。」。いちばん上の段なら数だけ
-    static func badgeNote(count: Int, nextTier: String?, remaining: Int?) -> String {
-        let base = L("写真の撮影地で\(count)県。", "\(count) prefectures from where your photos were taken.")
-        guard let nextTier, let remaining, remaining > 0 else { return base }
-        return L("\(base)\(nextTier)まで、あと\(remaining)県です。",
-                 "\(base) \(remaining) more for \(nextTier).")
-    }
-
     /// 禁止語（試験が全文言を走査する）
     static let forbiddenWords = ["撮りどき", "捨てる", "注目スポット", "撮影地ガイド", "ガイドを見る", "この場所"]
 }

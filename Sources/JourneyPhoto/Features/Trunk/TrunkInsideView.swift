@@ -353,7 +353,7 @@ struct TrunkInsideView: View {
         case .medal(let badge):
             let up = lifted == .medal(badge)
             Button { onPick(.medal(badge)) } label: {
-                Image(BadgeCatalog.largeImage(badge.key, tier: badge.tier))
+                Image(medal: BadgeCatalog.largeImage(badge.key, tier: badge.tier))
                     .resizable()
                     .interpolation(.high)
                     .aspectRatio(contentMode: .fit)

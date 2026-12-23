@@ -8,6 +8,7 @@ import Foundation
 /// 断られた回に嘘の状態を残さない）。
 ///
 /// **読んだ一覧の控えは端末に持たない。** 同じ端末を使う別の人に見えるため（Web も持たない）。
+/// 旅の本棚の白い本のためにメモリにだけ覚え、ログアウトで空にする（`TripPlanMemory`）。
 /// 端末に残すのは、まだ送れていない自分の直しだけ（`TripPlanUnsentCenter`・人ごと・2026-12-22）。
 struct TripPlanService {
 

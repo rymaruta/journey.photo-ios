@@ -1,9 +1,10 @@
 import SwiftUI
 
-/// バッジの棚（板 Shelf・2026-10-09）。
+/// バッジの棚（板 Bg1New・Bg2New・2026-12-22。前の版は板 Shelf・2026-10-09）。「投稿と旅」「光と季節」「行った場所」に分けて並べる。
 ///
 /// - **自分の棚**（お知らせの「NEW MEDAL」・名前の横の画面から）: 持っているメダル（色つき）と
-///   まだのメダル（色を抜いて暗く）、それぞれ「あと◯で次」。`GET /user/badges` を読む
+///   まだのメダル（色を抜いて暗く）、それぞれ「あと272枚で虹」。`GET /user/badges` を読む。
+///   まだのメダルを押すと、もらい方の札（`LockedBadgeSheet`）
 /// - **人の棚**（人の頁で名前の横のバッジを押す）: その人が持っているメダルだけ。
 ///   公開プロフィールの `badges` から作り、進み具合は出さない（本人にしか返らない）
 ///
@@ -30,6 +31,8 @@ struct BadgeShelfView: View {
     @State private var loading = false
     @State private var errorMessage: String?
     @State private var viewing: EarnedBadge?
+    /// 押した、まだのバッジ
+    @State private var asking: BadgeCatalog.ShelfItem?
     @State private var showNameSide = false
     /// バッジ「都道府県」の詳細から「行った県の地図を見る」を押した（札 #503・閉じたあとで地図の画面へ進む）
     @State private var wantsVisitedMap = false
@@ -87,10 +90,17 @@ struct BadgeShelfView: View {
                 showVisitedMap = true
             }
         }) { badge in
-            MedalViewerView(badge: badge, ownerName: profile?.name ?? "",
-                            onShowMap: isMine && badge.key == "prefectures" ? { wantsVisitedMap = true; viewing = nil } : nil,
-                            mapNote: isMine && badge.key == "prefectures" ? prefectureNote : nil)
+            MedalViewerView(badge: badge, ownerName: profile?.name ?? "", own: own(badge),
+                            onShowMap: isMine && badge.key == "prefectures" ? { wantsVisitedMap = true; viewing = nil } : nil)
         }
+        .sheet(item: $asking) { item in
+            LockedBadgeSheet(key: item.key, progress: status?.progress[item.key]) { place in
+                asking = nil
+                TabRouter.shared.openMap(place: place)
+            }
+        }
+        // メダルの全画面で飾った・外した（ほかの画面で変えたときも）: 上の札を読み直す
+        .onChange(of: auth.profileRevision) { _, _ in Task { await load() } }
         .navigationDestination(isPresented: $showVisitedMap) { VisitedMapScreen() }
         .sheet(isPresented: $showNameSide, onDismiss: { Task { await load() } }) {
             if let profile {
@@ -99,17 +109,16 @@ struct BadgeShelfView: View {
         }
     }
 
-    /// 都道府県のメダルの一行（2026-11-29 判断（札 #763））。進み具合が読めなければ出さない
-    private var prefectureNote: String? {
-        guard let progress = status?.progress["prefectures"] else { return nil }
-        let nextTier = progress.next.map { _ in BadgeCatalog.tierWord("prefectures", progress.tier + 1) }
-        return VisitedMapText.badgeNote(count: progress.count, nextTier: nextTier,
-                                        remaining: progress.next.map { $0 - progress.count })
+    /// メダルの全画面に渡す、自分のメダルとしての値（人の棚では nil）
+    private func own(_ badge: EarnedBadge) -> MedalViewerView.Own? {
+        guard isMine else { return nil }
+        return MedalViewerView.Own(progress: status?.progress[badge.key],
+                                   decorated: profile.map { $0.shownBadge?.key == badge.key })
     }
 
     // MARK: - 名前の横に飾る
 
-    /// 板 v2 Shelf: 上の札に**いま飾っているバッジ**（52pt の絵・「名前の横に飾る · 1つ（Pro でも1つ）」・名前）と、
+    /// 板 v2 Shelf: 上の札に**いま飾っているバッジ**（52pt の絵・「名前の横に飾る、1つ（Pro でも1つ）」・名前）と、
     /// 右に「変える」（線のボタン → 名前の横の画面）と「外す」（飾りを外す・資格は残る）。
     /// 何も飾っていなければ「まだ選んでいません」と「選ぶ」
     private func decorateSection(_ profile: UserProfile) -> some View {
@@ -200,126 +209,110 @@ struct BadgeShelfView: View {
 
     // MARK: - メダル
 
-    /// 板 v2 Shelf: 眉「獲得したメダル」と右に「7 / 12」（等幅・持っている数だけ白）、その下に
-    /// 真鍮の 2pt の進み線、3 列のメダル（84pt・札の地は敷かない・まだのものは色を抜いて 35%）
+    /// 板 Bg1New: 「投稿と旅」などの見出しと右に「4 / 6」、その下に3列のメダル。人の棚は、持っているものだけなので数は出さず、
+    /// 上に「◯◯のメダル」の眉を置く
+    @ViewBuilder
     private var medalsSection: some View {
         let shown = items
-        let count = BadgeCatalog.shelfCount(shown)
-        return VStack(alignment: .leading, spacing: JPSpace.xs) {
+        if !isMine {
+            Text(eyebrow: BadgeShelfRules.title(isMine: false, name: profile?.name))
+                .jpEyebrow()
+                .foregroundStyle(WebTheme.accent)
+                .lineLimit(1)
+                .accessibilityAddTraits(.isHeader)
+        }
+        if let errorMessage {
+            ErrorBanner(message: errorMessage, isBusy: loading) {
+                Task { await load() }
+            }
+        }
+        if waitingForStatus {
+            // 持ち物だけ先に並べると、読み終えたときに「まだ」のメダルが割り込んで並びが飛ぶ
+            JPLoadingState(kind: .rows)
+        } else if shown.isEmpty {
+            if loading {
+                JPLoadingState(kind: .rows)
+            } else if errorMessage == nil {
+                EmptyState(icon: nil, message: L("まだメダルはありません。", "No medals yet."))
+            }
+        } else {
+            ForEach(BadgeCatalog.sections(shown), id: \.section) { row in
+                shelfSection(row.section, row.items)
+            }
+        }
+    }
+
+    /// 自分の棚で、進み具合を読み終えるのを待っている間か（読めなかったら持ち物だけで出す）
+    private var waitingForStatus: Bool { isMine && auth.userId != nil && status == nil && errorMessage == nil }
+
+    private func shelfSection(_ section: BadgeCatalog.ShelfSection, _ items: [BadgeCatalog.ShelfItem]) -> some View {
+        let count = BadgeCatalog.shelfCount(items)
+        return VStack(alignment: .leading, spacing: JPSpace.xxs) {
             HStack(alignment: .firstTextBaseline) {
-                Text(eyebrow: BadgeShelfRules.title(isMine: isMine, name: profile?.name))
-                    .jpEyebrow()
-                    .foregroundStyle(WebTheme.accent)
-                    .lineLimit(1)
+                Text(section.title)
+                    .font(JPFont.bodyEmphasis)
+                    .foregroundStyle(WebTheme.foreground)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
-                // 2026-12-12 判断: 数と線は進み具合（`status`）を読めてから。持ち物だけで数えると「3 / 3」と満タンに見え、
-                // 読み終えて「3 / 12」に跳ねる。読めなかった間は出さない（下に失敗と「もう一度試す」）
-                if isMine, !shown.isEmpty, status != nil {
-                    HStack(spacing: 0) {
-                        Text("\(count.earned)").foregroundStyle(WebTheme.foreground)
-                            .font(JPFont.number(JPTypeScale.footnote, weight: .semibold, relativeTo: .footnote))
-                        Text(" / \(count.total)").foregroundStyle(WebTheme.text2)
-                    }
-                        .font(JPFont.mono(JPTypeScale.footnote, relativeTo: .footnote))
-                        .accessibilityElement(children: .ignore)
+                // 進み具合が読めなかった棚は持ち物だけなので「3 / 3」と満タンに見える。出さない
+                if isMine, status != nil {
+                    Text("\(count.earned) / \(count.total)")
+                        .font(JPFont.footnote.monospacedDigit())
+                        .foregroundStyle(WebTheme.text3)
                         .accessibilityLabel(L("\(count.total)個のうち\(count.earned)個", "\(count.earned) of \(count.total)"))
                 }
             }
-            if isMine, !shown.isEmpty, status != nil {
-                progressLine(earned: count.earned, total: count.total)
-            }
-            if let errorMessage {
-                ErrorBanner(message: errorMessage, isBusy: loading) {
-                    Task { await load() }
-                }
-            }
-            if shown.isEmpty {
-                if loading {
-                    JPLoadingState(kind: .rows)
-                } else if errorMessage == nil {
-                    EmptyState(icon: nil, message: L("まだメダルはありません。", "No medals yet."))
-                }
-            } else {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: JPSpace.xs), count: 3),
-                          spacing: JPSpace.xxs) {
-                    ForEach(shown) { item in
-                        tile(item)
-                    }
-                }
-                .padding(.top, 6)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: JPSpace.xs), count: 3),
+                      spacing: JPSpace.xxs) {
+                ForEach(items) { item in tile(item) }
             }
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("shelf.section.\(section.rawValue)")
     }
 
-    /// 獲得の進み線（板 v2 Shelf: 2pt・地は白 10%・持っている割合だけ真鍮）。数は上の「7 / 12」が言う
-    private func progressLine(earned: Int, total: Int) -> some View {
-        GeometryReader { proxy in
-            ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.1))
-                Capsule().fill(WebTheme.accent)
-                    .frame(width: proxy.size.width * BadgeShelfRules.progress(earned: earned, total: total))
-            }
-        }
-        .frame(height: JPStroke.emphasis)
-        .accessibilityHidden(true)
-    }
-
-    /// 進み具合の行の高さを取る見えない2行（`BadgeShelfRules.progressPlaceholder`）
+    /// 進み具合の行の高さを取る見えない1行（`BadgeShelfRules.progressPlaceholder`）
     private var reservedProgress: some View {
         Text(BadgeShelfRules.progressPlaceholder)
             .font(JPFont.caption.monospacedDigit())
-            .lineLimit(2)
             .opacity(0)
             .accessibilityHidden(true)
     }
 
-    @ViewBuilder
     private func tile(_ item: BadgeCatalog.ShelfItem) -> some View {
-        let content = VStack(spacing: JPSpace.xxs) {
-            Image(BadgeCatalog.largeImage(item.key, tier: item.tier))
-                .resizable()
-                .interpolation(.high)
-                .aspectRatio(contentMode: .fit)
-                .frame(width: BadgeShelfRules.medalSide, height: BadgeShelfRules.medalSide)
-                // 板: まだのものは色を抜いて 35%。持っているものは影で浮かせる
-                .grayscale(item.isEarned ? 0 : 1)
-                .opacity(item.isEarned ? 1 : 0.35)
-                .shadow(color: .black.opacity(item.isEarned ? 0.6 : 0), radius: 6, y: 6)
-            Text(BadgeCatalog.name(item.key))
-                .font(JPFont.footnote.weight(.semibold))
-                .foregroundStyle(item.isEarned ? WebTheme.foreground : WebTheme.text3)
-                .lineLimit(1)
-                .minimumScaleFactor(WebTheme.minimumScale(forTextSize: 13))
-            if let progress = item.progress {
-                ZStack(alignment: .top) {
-                    if BadgeShelfRules.reservesProgress(mode: mode) { reservedProgress }
+        Button {
+            if let earned = item.earned { viewing = earned } else { asking = item }
+        } label: {
+            VStack(spacing: JPSpace.xxs) {
+                // 表示の画素ちょうどに縮めた絵（780px の絵を23枚、画面の処理で開かない・2026-12-22）
+                RasterBadgeArt(image: BadgeCatalog.largeImage(item.key, tier: item.tier), side: Double(BadgeShelfRules.medalSide))
+                    // 板: まだのものは色を抜いて 35%。持っているものは影で浮かせる
+                    .grayscale(item.isEarned ? 0 : 1)
+                    .opacity(item.isEarned ? 1 : 0.35)
+                    .shadow(color: .black.opacity(item.isEarned ? 0.6 : 0), radius: 6, y: 6)
+                Text(BadgeCatalog.name(item.key))
+                    .font(JPFont.footnote.weight(.semibold))
+                    .foregroundStyle(item.isEarned ? WebTheme.foreground : WebTheme.text2)
+                    .lineLimit(1)
+                    .minimumScaleFactor(WebTheme.minimumScale(forTextSize: 13))
+                if let progress = item.progress {
                     Text(progress)
                         .font(JPFont.caption.monospacedDigit())
                         .foregroundStyle(WebTheme.text3)
                         .multilineTextAlignment(.center)
                         .lineLimit(2)
+                } else if BadgeShelfRules.reservesProgress(mode: mode) {
+                    reservedProgress
                 }
-            } else if BadgeShelfRules.reservesProgress(mode: mode) {
-                // 2026-12-18 判断（札 #572）: 進み具合が読めるまで・読めなかったときも、2行分の高さを空けておく
-                // （読めたあとに行が出て、棚が1行分押し下げられるのを防ぐ）
-                reservedProgress
             }
+            .padding(.vertical, JPSpace.xs)
+            .frame(maxWidth: .infinity, alignment: .top)
+            .contentShape(Rectangle())
         }
-        .padding(.vertical, JPSpace.xs)
-        .frame(maxWidth: .infinity, alignment: .top)
-
-        if let earned = item.earned {
-            Button { viewing = earned } label: { content.contentShape(Rectangle()) }
-                .buttonStyle(.plain)
-                .accessibilityLabel(BadgeShelfRules.label(item))
-                .accessibilityHint(L("手に取って回す", "Turn it in your hand"))
-                .accessibilityIdentifier("shelf.medal.\(item.key)")
-        } else {
-            content
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(BadgeShelfRules.label(item))
-        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(BadgeShelfRules.label(item))
+        .accessibilityHint(item.isEarned ? L("手に取って回す", "Turn it in your hand") : L("もらい方を見る", "See how to earn it"))
+        .accessibilityIdentifier("shelf.medal.\(item.key)")
     }
 
     // MARK: - 読み込み
@@ -337,7 +330,11 @@ struct BadgeShelfView: View {
             async let fetchedProfile = try? profiles.myProfile()
             let (newStatus, newProfile) = await (fetchedStatus, fetchedProfile)
             if let newProfile { profile = newProfile }
-            if let newStatus { status = newStatus }
+            if let newStatus {
+                status = newStatus
+                // 開いて数え直したことで上がった段も、1度だけ見せる
+                MedalEarnedCenter.shared.note(newStatus, for: auth.userId)
+            }
             // 進み具合が読めなくても、プロフィールの `badges` で持っているものは出す
             errorMessage = (newStatus == nil && status == nil)
                 ? L("進み具合を読み込めませんでした", "Couldn't load your progress")
@@ -358,11 +355,11 @@ struct BadgeShelfView: View {
 /// 棚の決まり（画面に依らない・テストで見張る）
 enum BadgeShelfRules {
 
-    /// メダルの絵の一辺（板 v2 Shelf: 84。v1 は 72 の札の中）
-    static let medalSide: CGFloat = 84
+    /// メダルの絵の一辺（板 Bg1New: 96。前の版は 84）
+    static let medalSide: CGFloat = 96
 
-    /// 進み具合の行が使う高さ（キャプション2行）を取る、見えない文字。1行だけの「達成」のときも高さを変えない
-    static let progressPlaceholder = " \n "
+    /// 進み具合の行が使う高さ（キャプション1行）を取る、見えない文字
+    static let progressPlaceholder = " "
 
     /// 進み具合の行の高さを先に取るか。自分の棚だけ（人の棚は進み具合を出さない）
     static func reservesProgress(mode: BadgeShelfView.Mode) -> Bool {
@@ -380,12 +377,6 @@ enum BadgeShelfRules {
         return L("\(name)のメダル", "\(name)'s medals")
     }
 
-    /// 進み線の割合（0〜1）。全部が 0 なら 0（0 で割らない）
-    static func progress(earned: Int, total: Int) -> CGFloat {
-        guard total > 0 else { return 0 }
-        return CGFloat(min(max(earned, 0), total)) / CGFloat(total)
-    }
-
     /// 棚に並べるもの。
     /// - 自分: `GET /user/badges` が読めればそれ（進み具合つき）。読めなければプロフィールの持ち物だけ
     /// - 人: プロフィールの持ち物だけ（進み具合なし）
@@ -401,7 +392,7 @@ enum BadgeShelfRules {
         }
     }
 
-    /// 読み上げ（「都道府県 · 銀、あと17で次」「夜の光、まだ持っていません、あと5枚」）
+    /// 読み上げ（「都道府県 銀、あと8県で金」「夜の光、まだ持っていません、あと5枚」）
     static func label(_ item: BadgeCatalog.ShelfItem) -> String {
         var parts: [String] = []
         if let earned = item.earned {

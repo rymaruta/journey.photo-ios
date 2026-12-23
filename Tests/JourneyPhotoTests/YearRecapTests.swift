@@ -89,6 +89,31 @@ final class YearRecapTests: XCTestCase {
         XCTAssertEqual(Set(summary.covers.map(\.id)).count, summary.covers.count)
     }
 
+    func testOnePhotoForEachMonthThatHasOne() throws {
+        let more = try year2026() + [photo("aprLiked", date: "2026-04-20", likes: 9), photo("apr0", date: "2026-04-25"),
+                                     photo("secretMay", date: "2026-05-01", likes: 99, audience: "friends")]
+        let summary = try XCTUnwrap(YearRecap.summary(year: 2026, myPhotos: more, timeZone: utc))
+        XCTAssertEqual(summary.months.map(\.month), [1, 4, 7, 8, 11, 12])
+        // いいねの多い1枚。公開範囲を絞った写真は、その月に1枚しかなくても出さない
+        XCTAssertEqual(summary.months.map(\.photo.id), ["jan", "aprLiked", "summer", "paris", "autumn", "dec"])
+        XCTAssertTrue(summary.showsMonths)
+    }
+
+    func testFewMonthsStaySeasons() throws {
+        let april = try (1...5).map { try photo("a\($0)", date: "2026-04-0\($0)") }
+        let summary = try XCTUnwrap(YearRecap.summary(year: 2026, myPhotos: april, timeZone: utc))
+        XCTAssertEqual(summary.months.map(\.photo.id).count, 1)
+        XCTAssertFalse(summary.showsMonths)
+    }
+
+    /// 旅の記録からは1年中開ける。その年の写真が足りないうちは前の年
+    func testLatestOpensAllYearAndFallsBackToLastYear() throws {
+        let photos = try year2026()
+        XCTAssertEqual(YearRecap.latest(today: day("2026-10-01"), myPhotos: photos, timeZone: utc)?.year, 2026)
+        XCTAssertEqual(YearRecap.latest(today: day("2027-02-10"), myPhotos: photos, timeZone: utc)?.year, 2026)
+        XCTAssertNil(YearRecap.latest(today: day("2028-02-10"), myPhotos: photos, timeZone: utc))
+    }
+
     func testHeadlineWords() throws {
         let summary = try XCTUnwrap(YearRecap.summary(year: 2026, myPhotos: try year2026(), timeZone: utc))
         XCTAssertEqual(summary.headline.0, L("5つの県と1つの国を", "5 prefectures and 1 countries"))

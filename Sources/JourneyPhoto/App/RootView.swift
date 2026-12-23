@@ -504,6 +504,8 @@ struct RootView: View {
                     auth.noteProfileChanged()
                 }
             }
+            // 新しい段のメダル（いちばん後ろ。投稿のあとの案内・お礼がどれも済んでから）
+            .modifier(MedalEarnedPresenter(mayShow: { PostModalGate.rewardMayShow(postModalSnapshot()) }))
     }
 
     /// 贈り物を決めて、起動のときの案内を決め終える（はじめての硬貨の案内はこのあと・`PostModalGate.welcomeMayShow`）
@@ -1035,7 +1037,8 @@ struct RootView: View {
                           // 枠が取られて次の起動へ回した案内は、待たせない（お礼の知らせを止めない・札 #628）
                           welcomePending: trunkWelcome.hasPending && launchSlot.mayShow(.trunkWelcome),
                           // 「投稿しました」も出ている間は、評価・届いた画面・案内を待たせる（札 #628）
-                          extrasShowing: rewardGrant != nil || coverOffer != nil || postedSummary.presented != nil)
+                          extrasShowing: rewardGrant != nil || coverOffer != nil || postedSummary.presented != nil
+                              || MedalEarnedCenter.shared.presented != nil)
     }
 
     /// 起動から1回だけ（閉じると下の画面が現れ直して `.task` が走り直す・`TrunkArrivals.claimPreviewOffer`）
@@ -1973,7 +1976,7 @@ struct RootView: View {
         .onChange(of: tabRouter.mapRequests) { _, _ in
             // 地図の札の中で詳細を積んだ所から語を持って来た回は、積み重ねを根まで戻す
             // （根の `onAppear` が預けた語を受け取る・`TabRouter.resetsMapStack`）
-            if TabRouter.resetsMapStack(hasQuery: tabRouter.pendingMapQuery != nil,
+            if TabRouter.resetsMapStack(hasQuery: tabRouter.hasPendingMapFilter,
                                         mapSelected: selection == .map,
                                         rootOnScreen: tabRouter.mapRootOnScreen) {
                 mapStackId += 1

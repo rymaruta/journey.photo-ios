@@ -823,7 +823,8 @@ struct MyPageView: View {
         // 読めなかった回は、押した先の旅の記録の画面に失敗の状態と「もう一度」（引き下げと同じ読み直し）
         return TravelSummaryCard(summary: summary, failed: model.photoCount == .failed,
                                  isMine: true, userId: auth.userId,
-                                 retrying: isReloading, retry: { Task { await reloadAll() } })
+                                 retrying: isReloading, retry: { Task { await reloadAll() } },
+                                 myPhotos: model.photos, publicPhotos: feed)
     }
 
     /// プロフィールのBGM（モック2-4）。
@@ -1364,7 +1365,8 @@ struct MyPageView: View {
             // 公開一覧に載っている写真だけ個別ページが在る（`LikedPhotos.fromPublicFeed`）
             MyPageTripsShelf(deviceTrips: deviceTrips, trips: PreviewSession.tripShelfSample(trips, photos: model.photos),
                              posted: posted,
-                             isPublic: LikedPhotos.fromPublicFeed(tabMemo.visibleFeed(feed, hidden: dropped)))
+                             isPublic: LikedPhotos.fromPublicFeed(tabMemo.visibleFeed(feed, hidden: dropped)),
+                             photos: model.photos, onNewTrip: { showWishlistCreate = true })
         }
     }
 
@@ -1668,6 +1670,10 @@ private struct MyPageTripsShelf: View {
     let trips: [TripBook.Trip]
     let posted: [LibraryTrips.PostedShot]
     let isPublic: (Photo) -> Bool
+    /// 自分の写真（旅の途中の旅行プランの背の写真）
+    let photos: [Photo]
+    /// 点線の背「旅を計画する」（行きたい場所から旅行プランを作る画面へ）
+    let onNewTrip: () -> Void
 
     /// 棚に出す端末の旅。見本の「旅が無いとき」と人の棚（`others`）では出さない（`PreviewSession.tripShelfSample`）
     static func shownDeviceBooks(_ store: DeviceTripShelfStore, posted: [LibraryTrips.PostedShot]) -> [LibraryTrip] {
@@ -1693,9 +1699,12 @@ private struct MyPageTripsShelf: View {
         VStack(alignment: .leading, spacing: 20) {
             // 背表紙の棚と、旅が無いときの1行は `TripShelfList`（旅の側の部品）
             // 見本の `others` だけ、人の棚として開く（UI テストで人の一冊を撮る・Release では必ず自分の棚）
-            TripShelfList(trips: trips, isPublic: isPublic, isMine: !PreviewSession.showsShelfAsOthers,
-                          deviceBooks: Self.shownDeviceBooks(deviceTrips, posted: posted), deviceNames: deviceTrips.names,
-                          sharedMemo: .mine)
+            // これからの旅行プラン（白い本）は、棚が出たあとに足す（`TripPlanShelfLoader`・2026-12-23）
+            TripPlanShelfLoader(photos: photos) { upcoming in
+                TripShelfList(trips: trips, isPublic: isPublic, isMine: !PreviewSession.showsShelfAsOthers,
+                              deviceBooks: Self.shownDeviceBooks(deviceTrips, posted: posted), deviceNames: deviceTrips.names,
+                              upcoming: upcoming, onNewTrip: onNewTrip, sharedMemo: .mine)
+            }
                 // 開いている一冊の表紙と見開き（`BookStageLayer`）を下の段より手前に描く
                 .zIndex(1)
             DeviceTripSection(store: deviceTrips)

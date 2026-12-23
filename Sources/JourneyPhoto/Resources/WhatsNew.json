@@ -2,6 +2,72 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.6.3",
+      "date": "2026-12-23",
+      "items": [
+        {
+          "symbol": "icloud.and.arrow.up",
+          "title": { "ja": "圏外で直しても消えない", "en": "Offline edits are kept" },
+          "detail": { "ja": "電波のない所で旅行プランを直しても、変えた分が iPhone に残ります。つながると自動で送ります。", "en": "Edit a trip plan with no signal and your changes stay on your iPhone, then send themselves when you're back online." },
+          "destination": "tripPlans"
+        },
+        {
+          "symbol": "clock.arrow.circlepath",
+          "title": { "ja": "着いた時刻で、このあとも変わる", "en": "Times follow your arrival" },
+          "detail": { "ja": "「旅のいま」で「着いた」を押すと、その時刻から残りの場所の目安を出し直します。日の入りに間に合わなくなりそうな場所も分かります。", "en": "Tap I'm here in Trip now and the rest of the day is worked out again from that time, with a note if you may miss the sunset." },
+          "destination": "tripPlans"
+        },
+        {
+          "symbol": "forward.end",
+          "title": { "ja": "行かない場所は「飛ばす」", "en": "Skip a stop" },
+          "detail": { "ja": "「旅のいま」で、行かないことにした場所を飛ばせます。気が変わったら、行を押すと戻せます。", "en": "Leave out a stop in Trip now. Changed your mind? Tap its row to bring it back." },
+          "destination": "tripPlans"
+        }
+      ]
+    },
+    {
+      "version": "1.6.2",
+      "date": "2026-12-23",
+      "items": [
+        {
+          "symbol": "medal",
+          "title": { "ja": "バッジに金と虹、新しい12種", "en": "Gold, rainbow and 12 new badges" },
+          "detail": { "ja": "銅、銀、金、虹の4段になり、投稿した写真、夕方の光、山や城など12種が増えました。まだのバッジを押すと、あといくつかが分かります。", "en": "Badges now go bronze, silver, gold and rainbow, with 12 new kinds such as photos posted, evening light, mountains and castles. Tap one you don't have to see how many are left." },
+          "destination": "mypage"
+        },
+        {
+          "symbol": "rotate.3d",
+          "title": { "ja": "メダルを指で回せる", "en": "Turn your medals" },
+          "detail": { "ja": "持っているメダルを開いて横になぞると、裏返ります。裏には名前と受け取った日が入っています。", "en": "Open a medal and flick it to turn it over. Your name and the date are on the back." },
+          "destination": "mypage"
+        },
+        {
+          "symbol": "calendar",
+          "title": { "ja": "1年のふり返りに、毎月の1枚", "en": "A photo for every month" },
+          "detail": { "ja": "「2026年の旅」に月ごとの1枚が並びます。マイページの旅した距離を押した先から、いつでも開けます。", "en": "Your year in travel now shows one photo a month. Open it anytime by tapping your distance on My Page." },
+          "destination": "mypage"
+        }
+      ]
+    },
+    {
+      "version": "1.6.1",
+      "date": "2026-12-23",
+      "items": [
+        {
+          "symbol": "books.vertical",
+          "title": { "ja": "これからの旅も本棚に", "en": "Upcoming trips on your shelf" },
+          "detail": { "ja": "マイページの「旅の記録」に、旅行プランが白い背表紙で並びます。帯には出発までの日数。旅から帰ると、写真の背表紙に変わります。", "en": "Trip plans stand on your shelf as white spines with a countdown. After the trip they turn into photo books." },
+          "destination": "mypage"
+        },
+        {
+          "symbol": "photo",
+          "title": { "ja": "カバーの写真が大きく", "en": "A taller cover photo" },
+          "detail": { "ja": "マイページのカバーが縦に広くなりました。左右が切れて見えるときは、編集で写真を選び直せます。", "en": "Your cover photo is now taller. If the sides look cropped, choose the photo again in Edit." },
+          "destination": "mypage"
+        }
+      ]
+    },
+    {
       "version": "1.6.0",
       "date": "2026-12-23",
       "items": [

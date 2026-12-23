@@ -40,13 +40,18 @@ enum OfficialPins {
     ///   - frame: いま見えている枠（「このエリアを検索」中はその枠）。nil なら置かない
     ///   - query: 検索窓の文字。空でなければ倍率を見ずに当たったものを出す
     ///   - aliases: slug → 別名（`OfficialSpotService.fetchAliases`）。「さがす」と同じ当て方にする
+    ///   - place: 場所のバッジが数える所だけにする（「近くの城を地図で見る」・2026-12-22）。数が少なく、近くに無いことも
+    ///     多いので、名前で絞ったときと同じく**倍率に関係なく**枠の中を先に、近い順に置く
     ///   - excluding: 置かない観光スポットの id（地図の「写真がまだ無い所」で、写真のある所を外す・頁29 案5）
     static func visible(_ spots: [OfficialSpot], frame: MapFraming.Frame?, query: String = "",
-                        aliases: [String: [String]] = [:], excluding: Set<String> = []) -> [Pin] {
-        let spots = excluding.isEmpty ? spots : spots.filter { !excluding.contains($0.spotId) }
-        if !MapSearch.fold(query).isEmpty {
+                        aliases: [String: [String]] = [:], place: BadgePlace? = nil,
+                        excluding: Set<String> = []) -> [Pin] {
+        var spots = excluding.isEmpty ? spots : spots.filter { !excluding.contains($0.spotId) }
+        if let place { spots = spots.filter(place.includes) }
+        let searching = !MapSearch.fold(query).isEmpty
+        if searching || place != nil {
             // 索引の側で名前の一致順（完全 → 前方 → 部分 → 地域）に並んでいる。座標の無い行は置けない
-            let matched = OfficialSpotIndex.matches(spots, query: query, aliases: aliases).compactMap(pin)
+            let matched = (searching ? OfficialSpotIndex.matches(spots, query: query, aliases: aliases) : spots).compactMap(pin)
             // 枠が無ければその並びのまま。あれば**枠の中を先に・近い順**
             guard let frame else { return Array(matched.prefix(limit)) }
             let center = Photo.Coords(lat: frame.latitude, lng: frame.longitude)
