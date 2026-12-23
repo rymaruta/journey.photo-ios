@@ -290,7 +290,7 @@ final class UsabilityWiringTests: XCTestCase {
         XCTAssertTrue(detail.contains("commentAuthorBlockedWhenReporting"),
                       "コメント通報のブロック後始末が無い")
         XCTAssertTrue(detail.contains("Task { await block(comment.uid) }"))
-        XCTAssertTrue(detail.contains("Text(LocationMatch.display(location))"), "撮影地の行が住所のまま")
+        XCTAssertTrue(detail.contains("placeName(LocationMatch.display(location))"), "撮影地の行が住所のまま")
     }
 
     /// ホームの♥: 知らせだけでなく「ログインする」

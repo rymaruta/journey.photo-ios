@@ -260,6 +260,34 @@ final class TripNowTests: XCTestCase {
                        L("次の場所、兼六園、11時ごろの予定", "Next stop, 兼六園, planned around 11:00"))
     }
 
+    /// 今日の予定の縦の線（2026-12-23・札 #1055）: 先頭の上と最後の下は無し。通り過ぎた場所（済、飛ばした）から出る線だけ色が替わり、
+    /// 前の行の下と次の行の上は同じ色
+    func testTimelineLinks() {
+        let marks: [TripNow.Mark] = [.done, .skipped, .next, .later]
+        let links = marks.indices.map { TripNow.links(marks, at: $0) }
+        XCTAssertEqual(links.map(\.above), [.none, .passed, .passed, .ahead])
+        XCTAssertEqual(links.map(\.below), [.passed, .passed, .ahead, .none])
+        XCTAssertEqual(TripNow.links([.next], at: 0), .init(above: .none, below: .none))
+    }
+
+    /// 「着いた」は「経路」の 1.3 倍の幅、高さは同じ。1つだけなら幅いっぱい。大きな文字では縦に積み「着いた」が上
+    func testActionRowWidths() {
+        let widths = TripNowActionRow.widths(count: 2, width: 330, spacing: 8, stacks: false)
+        XCTAssertEqual(widths.reduce(0, +) + 8, 330, accuracy: 0.01)
+        XCTAssertEqual(widths[1] / widths[0], 1.3, accuracy: 0.001)
+        let row = TripNowActionRow.arrange(widths: widths, heights: [44, 50], spacing: 8, stacks: false)
+        XCTAssertEqual(row.map(\.height), [50, 50])
+        XCTAssertEqual(row[1].maxX, 330, accuracy: 0.01)
+        XCTAssertEqual(TripNowActionRow.widths(count: 1, width: 330, spacing: 8, stacks: false), [330])
+        XCTAssertEqual(TripNowActionRow.widths(count: 0, width: 330, spacing: 8, stacks: false), [])
+
+        let stacked = TripNowActionRow.arrange(widths: TripNowActionRow.widths(count: 2, width: 330, spacing: 8, stacks: true),
+                                               heights: [60, 70], spacing: 8, stacks: true)
+        XCTAssertEqual(stacked.map(\.width), [330, 330])
+        XCTAssertEqual(stacked[1].minY, 0)
+        XCTAssertEqual(stacked[0].minY, 78)
+    }
+
     /// 画面の言葉の決まり（中黒で区切らない・「捨てる」「撮りどき」「この場所」を使わない）
     func testWordingRules() {
         let texts = [TripNow.doneTitle, TripNow.emptyTitle, TripNow.offlineNote, TripNow.estimateNote,

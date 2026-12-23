@@ -79,6 +79,13 @@ final class SNSMoreTests: XCTestCase {
                       "フォローしても上の段（フォロー中の人の新しい写真）へ送らない")
     }
 
+    /// UI テストの見本の通信: ブロックは受けたことにする（ブロックしている人のページを撮る）
+    func testPreviewAcceptsBlocking() async throws {
+        let block = await PreviewBackend.reply(method: "POST", route: ["users", "U1", "block"], body: nil, userId: "me",
+                                               publicLikes: { _ in nil })
+        XCTAssertEqual(block.status, 200)
+    }
+
     /// UI テストの見本の通信: `-JPPreviewFollowNone` で誰もフォローしていないことにし、フォローは受けたことにする
     func testPreviewFollowNoneAnswersAnEmptyFollowingList() async throws {
         let list = await PreviewBackend.reply(method: "GET", route: ["user", "following"], body: nil, userId: "me",

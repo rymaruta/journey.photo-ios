@@ -300,7 +300,7 @@ final class DesignFoundationTests: XCTestCase {
     // MARK: - 状態
 
     /// 空・失敗は同じ並び（明朝 20 の見出し → 15 の灰 → 一手）。空の一手は写真の無い画面の主ボタン
-    func testStatesShareTheV2Layout() throws {
+    @MainActor func testStatesShareTheV2Layout() throws {
         let states = try AppSources.code("Sources/JourneyPhoto/Features/Common/ErrorBanner.swift")
         // 2026-11-12（第2章）: 失敗は丸に「!」の印 → 見出し（必ず）→ 説明 → もう一度。空は印 → 見出し → 説明 → 一手
         assertInOrder(["StateLayout {", "JPStateIcon(symbol: JPStateIcon.failed)", "StateTitle(text: text.title)",
@@ -308,8 +308,9 @@ final class DesignFoundationTests: XCTestCase {
                       in: declaration("ErrorBanner", in: states), "失敗の表示")
         assertInOrder(["StateLayout {", "if let icon { JPStateIcon(symbol: icon) }",
                        "if let title { StateTitle(text: title) }", "StateMessage(text: message)",
-                       ".jpPillButton(.main(onPhoto: false))"],
+                       ".jpPillButton(actionLook)"],
                       in: declaration("EmptyState", in: states), "空の表示")
+        XCTAssertEqual(EmptyState(message: "").actionLook, .main(onPhoto: false))
         // 三角はマイページの「見た目を変えない」形（`.classic`）だけ。第2章の形に三角を戻さない
         let standard = declaration("ErrorBanner", in: states)
         let standardBranch = standard.components(separatedBy: "case .classic:").first ?? ""
