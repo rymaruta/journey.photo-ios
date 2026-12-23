@@ -475,6 +475,11 @@ final class AskEngine: ObservableObject {
         guard !backend.offline() else {
             return await tableAnswer(question, library: library, backend: backend, note: AskText.offlineLine, state: .offline)
         }
+        // 案内の文を読み切れず、出せる札も無い回は、AI に聞かず回数も使わない（「もう一度聞いてください」のとおり聞き直すたびに
+        // 回数が減っていた・2026-12-23 判断）
+        if library.brief.wantsSpots, library.brief.incomplete, library.brief.picks.isEmpty {
+            return await tableAnswer(question, library: library, backend: backend, note: nil, state: .answered)
+        }
         let onDevice = backend.deviceAI()
 
         // 5a. 端末の AI（0円）。2026-11-20 判断: **答えを画面に出す直前に1回取る**（reserve via device）。
@@ -693,10 +698,12 @@ final class AskEngine: ObservableObject {
         if brief.incomplete { answer.incomplete = true }
         // 答えのもと（時期と光の数字・2026-12-15 判断）。1つの所について「いつ」「何時」と聞いたときだけ
         answer.facts = AskFacts.sheet(question: question, picks: picks.map(\.spot), library: library)
-        if brief.noLocation { answer.note = answer.note ?? AskText.noLocationLine }
+        // 先に入る1行があっても、読み切れなかったことは隠さない
+        func first(_ line: String) -> String { brief.incomplete ? line + "\n" + brief.incompleteLine : line }
+        if brief.noLocation { answer.note = answer.note ?? first(AskText.noLocationLine) }
         // 週ごとの見頃は台帳に無い。答えのもとにみんなの写真の月の数があれば、そちらが答えになるので添え書きは出さない
         let hasSeasonFact = answer.facts?.rows.contains { $0.kind == .season } ?? false
-        if brief.season != nil, Self.asksWeekly(question), !hasSeasonFact { answer.note = answer.note ?? AskText.weeklyLine }
+        if brief.season != nil, Self.asksWeekly(question), !hasSeasonFact { answer.note = answer.note ?? first(AskText.weeklyLine) }
         // 外した条件と、情報に無いことは、AI の文が触れなくても必ず見せる
         answer.note = answer.note ?? brief.userNote
         guard !picks.isEmpty else {

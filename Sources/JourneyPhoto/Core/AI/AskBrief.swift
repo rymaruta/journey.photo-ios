@@ -22,10 +22,12 @@ struct AskBrief: Equatable, Sendable {
 
     /// 案内の文が時間内に届かなかった区分（県、国）
     var unread: Set<String> = []
-    /// 読み切れなかったので、合う所が無いとは言えない回。`relaxed`、`missing`、`partly` は空にし、確かめられなかった条件を `unchecked` に置く
+    /// 読み切れなかったので、合う所が無いとは言えない回。`relaxed`、`missing` は空にし、確かめられなかった条件を `unchecked` に置く
     /// （2026-12-23 判断: 読み込みの途中や圏外で、「合う所はありませんでした」と事実でないことを言っていた）
     var incomplete = false
     var unchecked: [String] = []
+    /// 条件の一部に合うことだけ分かり、案内の文が届いていないので、残りに合うか分からない所（`partly` には入れない）
+    var unsettled: Set<String> = []
     /// 圏外で探した回（文の言い方だけに使う）
     var offline = false
 
@@ -93,15 +95,19 @@ struct AskBrief: Equatable, Sendable {
         // 種類、季節、時間帯は索引の行だけで分かる。案内の文を見る条件のときだけ、届かなかった区分が結果に効く
         let unsure = !unread.isEmpty && conditions.readsGuides
         var c = conditions
-        // 読み切れていない間は、引き継いだ地名を「合う所が無い」として外さない
-        if unsure { c.placeInherited = false }
+        // 引き継いだ地名の中を読み切れていない間は、「合う所が無い」として地名を外さない（ほかの県が届かないだけなら、今までどおり外す）
+        if unsure, let place = c.place, rows.contains(where: { $0.shard.map(unread.contains) == true && place.contains($0) }) {
+            c.placeInherited = false
+        }
         var found = AskSearch.rank(rows, c, here: here)
         if unsure, found.picks.isEmpty || !found.relaxed.isEmpty || !found.missing.isEmpty || !found.partly.isEmpty {
             out.incomplete = true
             out.unchecked = found.relaxed + found.missing
             found.relaxed = []
             found.missing = []
-            found.partly = []
+            // 案内の文を読めた所は、一部だけに合うと分かっている
+            out.unsettled = Set(rows.filter { found.partly.contains($0.spotId) && $0.isIndexOnly }.map(\.spotId))
+            found.partly.subtract(out.unsettled)
         }
         out.relaxed = found.relaxed
         out.missing = found.missing
@@ -127,6 +133,7 @@ struct AskBrief: Equatable, Sendable {
         out.picks = Array(picks.prefix(count))
         let kept = Set(out.picks.map(\.spot.spotId))
         out.partly.formIntersection(kept)
+        out.unsettled.formIntersection(kept)
         out.notes = notes.filter { kept.contains($0.key) }
         return out
     }
@@ -241,6 +248,10 @@ struct AskBrief: Equatable, Sendable {
             let names = picks.filter { partly.contains($0.spot.spotId) }.map(\.spot.name)
             lines.append("\(names.joined(separator: "、"))は、条件の一部だけに合う。")
         }
+        if !unsettled.isEmpty {
+            let names = picks.filter { unsettled.contains($0.spot.spotId) }.map(\.spot.name)
+            lines.append("\(names.joined(separator: "、"))は、すべての条件に合うかは確かめられていない。")
+        }
         if let leftPlace { lines.append("\(leftPlace)には合う所が無く、ほかの地域から選んだ。") }
         if wantsSpots, !missing.isEmpty {
             lines.append("「\(missing.joined(separator: "」「"))」は、観光スポットの情報に出てこない。")
@@ -272,7 +283,10 @@ struct AskBrief: Equatable, Sendable {
         if let leftPlace {
             lines.append(L("\(leftPlace)には合う所が無かったので、ほかの地域から選びました", "Nothing matched in \(leftPlace), so these are elsewhere."))
         }
-        if wantsSpots, !partly.isEmpty {
+        if wantsSpots, !unsettled.isEmpty {
+            let sure = picks.count - partly.count - unsettled.count
+            lines.append(L("すべてに合うと分かっている所は\(sure)か所です", "\(sure) are known to match everything."))
+        } else if wantsSpots, !partly.isEmpty {
             lines.append(L("すべてに合う所は\(picks.count - partly.count)か所で、残りは一部だけ合う所です", "\(picks.count - partly.count) match everything; the rest match partly."))
         }
         let gaps = conditions.gaps
@@ -285,7 +299,7 @@ struct AskBrief: Equatable, Sendable {
         return lines.isEmpty ? nil : lines.joined(separator: L("。", " "))
     }
 
-    private var incompleteLine: String { offline ? AskText.unreadOfflineLine : AskText.stillLoadingLine }
+    var incompleteLine: String { offline ? AskText.unreadOfflineLine : AskText.stillLoadingLine }
 
     /// 読み取りの札に出す言葉（地名と近さは呼び手が先に出す）
     var chipLabels: [String] {

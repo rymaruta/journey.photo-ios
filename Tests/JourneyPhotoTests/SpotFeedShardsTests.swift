@@ -335,6 +335,53 @@ final class SpotFeedShardsTests: XCTestCase {
         XCTAssertEqual(StubProtocol.requests.count, 15, "索引1回と、区分ごとに1回")
     }
 
+    /// 「AI に聞く」が頼んだ多くの区分が並んでいても、画面が開いた1か所の区分を先に読む。同じ区分がもう並んでいるときも
+    func testOpenedSpotGoesAheadOfTheAskQueue() async throws {
+        for queued in [false, true] {
+            StubProtocol.reset()
+            let keys = (0..<20).map { String(format: "s%02d", $0) }
+            func rows(_ key: String) -> String { #"[{"spotId":"sp_\#(key)","slug":"\#(key)","name":"\#(key)","stage":"published","summary":"文。"}]"# }
+            let shards = keys.map { #"{"key":"\#($0)","count":1,"bytes":10,"hash":"\#(Self.hash(rows($0)))","spots":[{"spotId":"sp_\#($0)","slug":"\#($0)","name":"\#($0)","stage":"published"}]}"# }
+            StubProtocol.respond(path: "/app/data/spot-feed/index.json", status: 200, body: #"{"v":1,"shards":[\#(shards.joined(separator: ","))]}"#)
+            for key in keys { StubProtocol.respond(path: "/app/data/spot-feed/\(key).json", status: 200, body: rows(key)) }
+            let prefix = UUID().uuidString
+            snapshotNames += keys.map { "\(prefix)-\($0).json" }
+            // はじめの6つは返らない。そのうち1つだけが返って枠が1つ空く
+            let first = Gate(holds: 1), rest = Gate()
+            let turn = Asked()
+            let spots = service(prefix: prefix, budget: 0, beforeShardRequest: {
+                switch await turn.next() {
+                case 1: await first.wait()
+                case 2...6: await rest.wait()
+                default: break
+                }
+            })
+            let all = try await spots.fetchIndex()
+            // 6つの枠を埋めてから、「AI に聞く」が残りを頼み、待つのをやめる
+            _ = await spots.withDetails(all, for: Array(all.prefix(6)), within: 0.05)
+            await rest.untilWaiting(5, timeout: 5)
+            await first.untilWaiting(1, timeout: 5)
+            _ = await spots.withDetails(all, for: Array(all[6..<(queued ? 20 : 19)]), within: 0.05)
+            let before = await turn.count
+            XCTAssertEqual(before, 6)
+            let target = all[19]
+            let page = Task { await spots.withDetails([target], for: [target]) }
+            for _ in 0..<200 { await Task.yield() }
+            try? await Task.sleep(nanoseconds: 30_000_000)
+            await first.open()
+            let merged = await page.value
+            XCTAssertEqual(merged.first?.summary, "文。")
+            // 先に読み終えたのは、枠を空けた1つだけ
+            let order = StubProtocol.requests.filter { !$0.contains("index.json") }
+            let place = try XCTUnwrap(order.firstIndex(of: "GET /app/data/spot-feed/\(target.slug).json"))
+            XCTAssertEqual(place, 1, "開いた所が列の後ろに回った: \(order)")
+            // 残りも読み終えてから次へ（ほかの試験の要求の数に混ぜない）
+            await rest.open()
+            let done = await spots.withDetails(all, for: all)
+            XCTAssertEqual(done.filter(\.isIndexOnly).count, 0)
+        }
+    }
+
     // MARK: - レビュー（2026-10-07）で足した試験
 
     /// 🔴 404（分けた置き場を下げた）は索引の控えも消す——圏外で下げた索引を出し続けない

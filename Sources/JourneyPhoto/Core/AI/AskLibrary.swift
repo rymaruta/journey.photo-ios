@@ -144,6 +144,10 @@ struct AskLibrary {
             if let note = brief.notes[s.spotId] { line += " 案内:" + AskGuard.dataBlock(note, limit: 200) }
             return line
         }
+        // 読み切れていない回は、無いとは言わない（`about` と食い違う材料を渡さない）
+        if lines.isEmpty, brief.incomplete {
+            lines = [L("案内の文をまだ読み込めていないので、合う観光スポットがあるかは分からない。", "Spot notes haven't all loaded, so it is unknown whether any spot matches.")]
+        }
         if lines.isEmpty { lines = [L("合う観光スポットはありませんでした。", "No matching spots.")] }
         return lines.joined(separator: "\n")
     }
