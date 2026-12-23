@@ -383,6 +383,8 @@ extension View {
     /// 下へ払って閉じるのを止める（本物と同じ）
     public func interactiveDismissDisabled(_ isDisabled: Bool = true) -> ModifiedContent<Self, Mod.Style> { ModifiedContent() }
     /// スクロールでキーボードを下げる（本物と同じ）
+    /// 中身が枠に収まるときは弾ませない（iOS 16.4〜・メダルの全画面）
+    public func scrollBounceBehavior(_ behavior: ScrollBounceBehavior, axes: Axis.Set = [.vertical]) -> some View { self }
     public func scrollDismissesKeyboard(_ mode: ScrollDismissesKeyboardModeShim) -> ModifiedContent<Self, Mod.Style> { ModifiedContent() }
     public func focused(_ condition: Binding<Bool>) -> Self { self }
     /// どの欄に居るかを値で持つ（本物と同じ・`FocusState<V?>`）
@@ -846,4 +848,8 @@ extension NavigationTransition where Self == AutomaticNavigationTransition {
 public struct TextSelectability: Sendable {
     public static let enabled = TextSelectability()
     public static let disabled = TextSelectability()
+}
+
+public struct ScrollBounceBehavior: Sendable {
+    public static let automatic = ScrollBounceBehavior(), always = ScrollBounceBehavior(), basedOnSize = ScrollBounceBehavior()
 }

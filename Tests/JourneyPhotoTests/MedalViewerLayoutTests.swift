@@ -1,7 +1,7 @@
 import XCTest
 @testable import JourneyPhoto
 
-/// メダルを回す全画面で、右上の × が画面の外へ押し出されて戻れなかった（2026-10-09 owner の実機の絵:
+/// メダルを回す全画面で、× が画面の外へ押し出されて戻れなかった（2026-10-09 owner の実機の絵:
 /// 初期ユーザーのメダルで × が無く、中身が右へずれ、説明の1行が右端で切れていた）。
 ///
 /// 初期ユーザーの後光（硬貨の 1.3 倍）は**どの機種でも画面の幅を超える**。それが組みの大きさに効くと、
@@ -28,9 +28,9 @@ final class MedalViewerLayoutTests: XCTestCase {
 
     func testHaloAndCloseButtonDoNotWidenTheLayout() throws {
         let source = try AppSources.text("Sources/JourneyPhoto/Features/Profile/MedalViewerView.swift")
-        // 組みは画面の大きさに固定し、× は画面いっぱいの枠の右上に重ねる
-        XCTAssertTrue(source.contains(".frame(width: geo.size.width, height: geo.size.height)"))
-        XCTAssertTrue(source.contains(".overlay(alignment: .topTrailing) { closeButton }"))
+        // 組みは画面の大きさに固定し、× は画面いっぱいの枠の角に重ねる
+        XCTAssertTrue(source.contains(".frame(width: geo.size.width, height: geo.size.height, alignment: .top)"))
+        XCTAssertTrue(source.contains(".overlay(alignment: .topLeading) { closeButton }"))
         XCTAssertFalse(source.contains("ZStack(alignment: .topTrailing)"), "× を中身と並べて組まない")
         // 後光は硬貨の背景（組みの大きさに効かない）
         let background = try XCTUnwrap(source.range(of: ".background {\n            if badge.key == \"earlyUser\""))

@@ -35,7 +35,12 @@ final class FavoritesStore: ObservableObject {
         self.defaults = defaults
     }
 
-    private static let sharedKey = "photo-gallery-favorites"
+    private nonisolated static let sharedKey = "photo-gallery-favorites"
+
+    /// この端末に、だれかの（ログインした人の）控えがあるか（`SignInHistory.adoptEarlierUse`）
+    nonisolated static func hasAnyAccount(in defaults: UserDefaults) -> Bool {
+        defaults.dictionaryRepresentation().keys.contains { $0.hasPrefix(sharedKey + ":") }
+    }
 
     private func key(for userId: String?) -> String {
         guard let userId, !userId.isEmpty else { return Self.sharedKey }

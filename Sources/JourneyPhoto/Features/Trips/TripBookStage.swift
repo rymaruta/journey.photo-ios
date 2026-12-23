@@ -97,9 +97,9 @@ enum BookCoverCache {
     private static func sourceImage(_ book: TripBookshelf.Book) async -> UIImage? {
         let height = CGFloat(TripBookshelf.spineArtSize.height)
         switch book.source {
-        case .posted(let trip):
+        case .posted, .plan:
             // 縦の画素が背の絵の高さに届く大きさ（横長 3:2 で長い辺 990）
-            return await decoded(trip.cover?.gridImageURL, pixels: Int(height * 1.5))
+            return await decoded(book.postedCover?.gridImageURL, pixels: Int(height * 1.5))
         case .device(let trip):
             guard let id = trip.cover?.id else { return nil }
             return await LibraryThumbnails.shared.image(for: id, pixels: height, allowsNetwork: false)
@@ -144,8 +144,8 @@ enum BookCoverCache {
             if let key = key(book), memos.covers.value(for: key) == nil {
                 let image: UIImage?
                 switch book.source {
-                case .posted(let trip):
-                    image = await decoded(trip.cover?.gridImageURL, pixels: pixels)
+                case .posted, .plan:
+                    image = await decoded(book.postedCover?.gridImageURL, pixels: pixels)
                 case .device(let trip):
                     // 縦横どちらの写真でも短い辺が `pixels` の 2/3 になる（`LibraryThumbnails` は覆う大きさで返す）。開く表紙は iCloud からも落とす
                     if let coverId = trip.cover?.id {
@@ -170,14 +170,14 @@ enum BookCoverCache {
     /// 控えの鍵（投稿した旅は表紙の URL、端末の旅は写真の id）。表紙が無ければ nil
     private static func key(_ book: TripBookshelf.Book) -> String? {
         switch book.source {
-        case .posted(let trip): return trip.cover?.gridImageURL?.absoluteString
+        case .posted, .plan: return book.postedCover?.gridImageURL?.absoluteString
         case .device(let trip): return trip.cover.map { "device-\($0.id)" }
         }
     }
 
     /// 投稿した写真の主役の横の位置（持ち主が選んだ寄せ先・今の `gridAlignment` と同じ）。端末の写真は nil（Vision の注目点で探す）
     private static func postedFocusX(_ book: TripBookshelf.Book) -> Double? {
-        guard case .posted(let trip) = book.source, let cover = trip.cover else { return nil }
+        guard let cover = book.postedCover else { return nil }
         return TripBookshelf.focusX(cover.gridCrop)
     }
 
@@ -193,6 +193,12 @@ enum BookCoverCache {
         case .device(let trip):
             return trip.shots.map(\.id).filter { $0 != trip.cover?.id }.prefix(2).map { id in
                 ("device-\(id)", { await LibraryThumbnails.shared.image(for: id, pixels: CGFloat(side)) })
+            }
+        case .plan(let plan):
+            // 見開きの枠（横 140pt）に合わせて、格子の大きさの写真を縮めて使う
+            return plan.frames.compactMap { frame in
+                guard let url = frame.photo?.gridImageURL else { return nil }
+                return ("plan-\(url.absoluteString)", { await decoded(url, pixels: TripBookMotion.planThumbPixels) })
             }
         }
     }
@@ -347,21 +353,26 @@ final class BookStageModel: ObservableObject {
     }
 
     /// 見開きの真ん中（棚の座標）。見えている所の中央より少し上（`TripBookMotion.stageCenterRatio`）
-    func stageCenter() -> CGPoint {
+    /// - Parameter isPlan: 白い本の見開き（上に見出し、下にボタンが付く・`TripPlanShelf.stageCenter`）
+    func stageCenter(isPlan: Bool = false) -> CGPoint {
         let visible = visibleHeight > 0 ? Double(visibleHeight) : 760
+        if isPlan {
+            return CGPoint(x: shelfWidth / 2, y: CGFloat(TripPlanShelf.stageCenter(visibleHeight: visible)) - shelfInScroll.minY)
+        }
         let y = TripBookMotion.stageCenterY(visibleHeight: visible, shelfTopInScroll: Double(shelfInScroll.minY))
         return CGPoint(x: shelfWidth / 2, y: CGFloat(y))
     }
 
     /// 背表紙を離した。**すぐ**表紙が手前に大きくなり、最初の見開きに替わってから `push` で一冊の頁へ移る。
     /// 表紙は控えに在るもので描き始め、大きな表紙と小さな写真が届いたら重ねて替える（読めなくてもそのまま開く）。
-    /// `holds` が真なら見開きで止める（UI テストの見本だけ・`PreviewSession.holdsShelfSpread`）
-    func open(_ book: TripBookshelf.Book, holds: Bool = false, push: @escaping () -> Void) {
+    /// `holds` が真なら見開きで止める（旅行プランの白い本と、UI テストの見本 `PreviewSession.holdsShelfSpread`）
+    /// `animated` が偽なら動かさずに見開きを出す（白い本を、動きを減らす設定で開いたとき）
+    func open(_ book: TripBookshelf.Book, holds: Bool = false, animated: Bool = true, push: @escaping () -> Void) {
         guard task == nil, stage == nil else { return }
         let from = spineFrames[book.id] ?? CGRect(x: shelfWidth / 2 - 22, y: 0, width: 44, height: 200)
         let face = BookCoverCache.openingFace(for: book)
         stage = BookStageState(book: book, image: face.image, focusX: face.focusX, thumbs: BookCoverCache.pageThumbs(for: book),
-                               from: from, center: stageCenter(), visible: visibleRect())
+                               from: from, center: stageCenter(isPlan: book.isPlan), visible: visibleRect())
         hider.hide(book.id)
         // 大きな表紙と小さな写真が届いたら替える（動きは止めない）
         Task { [weak self] in
@@ -374,6 +385,11 @@ final class BookStageModel: ObservableObject {
             }
         }
         notePhase("shelved")
+        guard animated else {
+            stage?.phase = .spread
+            notePhase("spread")
+            return
+        }
         run { model, isCurrent in
             // 背の所で1度描いてから動かす。取り消された（閉じた・棚を離れた）ら、どの段階でも先へ進まない
             try? await Task.sleep(nanoseconds: 16_000_000)
@@ -447,6 +463,8 @@ struct BookStageLayer: View {
     let namespace: Namespace.ID
     /// 見開きで止めているときに、暗い所を押して棚へ戻す（UI テストの見本だけ）
     var onDismiss: () -> Void = {}
+    /// 白い本の見開きの「旅行プランを開く」
+    var onOpenPlan: (TripPlanShelf.Plan) -> Void = { _ in }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -454,21 +472,25 @@ struct BookStageLayer: View {
                 let phase = stage.phase
                 // 見えている所を暗くする（透明度だけ）。動いている間は棚を押せない
                 Color.black
-                    .opacity(phase == .shelved ? 0 : TripBookMotion.dim)
+                    .opacity(phase == .shelved ? 0 : (stage.book.isPlan ? TripPlanShelf.dim : TripBookMotion.dim))
                     .frame(width: stage.visible.width, height: stage.visible.height)
                     .offset(x: stage.visible.minX, y: stage.visible.minY)
                     .contentShape(Rectangle())
                     .onTapGesture { if !model.isBusy { onDismiss() } }
                     .accessibilityHidden(true)
-                let size = CGSize(width: TripBookMotion.spreadWidth, height: TripBookMotion.coverHeight)
-                BookSpread(book: stage.book, image: stage.image, focusX: stage.focusX, thumbs: stage.thumbs)
-                    // 一冊の頁はここから広がり、閉じるとここへ縮む（iOS 18・`TripBookOpening`）
-                    .bookZoomSource(id: stage.book.id, in: namespace)
-                    .scaleEffect(phase == .spread ? 1 : TripBookMotion.spreadFromScale)
-                    .opacity(phase == .spread ? 1 : 0)
-                    .offset(x: stage.center.x - size.width / 2, y: stage.center.y - size.height / 2)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
+                if let plan = stage.book.plan {
+                    PlanStage(plan: plan, stage: stage, close: { if !model.isBusy { onDismiss() } }, open: { onOpenPlan(plan) })
+                } else {
+                    let size = CGSize(width: TripBookMotion.spreadWidth, height: TripBookMotion.coverHeight)
+                    BookSpread(book: stage.book, image: stage.image, focusX: stage.focusX, thumbs: stage.thumbs)
+                        // 一冊の頁はここから広がり、閉じるとここへ縮む（iOS 18・`TripBookOpening`）
+                        .bookZoomSource(id: stage.book.id, in: namespace)
+                        .scaleEffect(phase == .spread ? 1 : TripBookMotion.spreadFromScale)
+                        .opacity(phase == .spread ? 1 : 0)
+                        .offset(x: stage.center.x - size.width / 2, y: stage.center.y - size.height / 2)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
                 BookCoverFace(book: stage.book, image: stage.image, focusX: stage.focusX)
                     .modifier(BookCoverPose(stage: stage))
                     .allowsHitTesting(false)
@@ -506,6 +528,14 @@ struct BookCoverFace: View {
     var focusX: Double = 0.5
 
     var body: some View {
+        if book.isPlan, image == nil {
+            PlanCoverFace(book: book)
+        } else {
+            photoCover
+        }
+    }
+
+    private var photoCover: some View {
         ZStack(alignment: .bottomLeading) {
             BookPhoto(image: image, focusX: focusX, monthColor: book.monthColor, size: Self.size)
             LinearGradient(stops: [.init(color: Color.black.opacity(0.6), location: 0),

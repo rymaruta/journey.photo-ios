@@ -15,47 +15,47 @@ final class TripNowGuideTests: XCTestCase {
     // MARK: - どの札を出すか
 
     /// `at` 番目に着いて `minutes` 分たったときの札
-    private func card(_ stops: [TripNow.Stop], arrived: Set<String>, hereAt at: Int?, after minutes: Double = 1,
+    private func card(_ stops: [TripNow.Stop], _ progress: TripNow.Progress, hereAt at: Int?, after minutes: Double = 1,
                       hasGuide: (TripNow.Stop) -> Bool = { _ in true }) -> TripNow.Card {
         let here = at.map { TripNow.Here(key: TripNow.arrivedKeys(stops)[$0], at: arrivedAt) }
-        return TripNow.card(stops, arrived: arrived, here: here, now: arrivedAt.addingTimeInterval(minutes * 60), hasGuide: hasGuide)
+        return TripNow.card(stops, progress, here: here, now: arrivedAt.addingTimeInterval(minutes * 60), hasGuide: hasGuide)
     }
 
     func testArrivingShowsWhereYouAre() {
-        XCTAssertEqual(card([], arrived: [], hereAt: nil), .empty)
-        XCTAssertEqual(card(day, arrived: [], hereAt: nil), .next(0))
-        let first = TripNow.arriving(at: 0, day, arrived: [])
-        XCTAssertEqual(card(day, arrived: first, hereAt: 0), .here(0))
-        XCTAssertEqual(TripNow.nextIndex(day, arrived: first), 1, "次の場所は、下の1行に残る")
+        XCTAssertEqual(card([], .init(), hereAt: nil), .empty)
+        XCTAssertEqual(card(day, .init(), hereAt: nil), .next(0))
+        let first = TripNow.arriving(at: 0, day, .init(), now: arrivedAt)
+        XCTAssertEqual(card(day, first, hereAt: 0), .here(0))
+        XCTAssertEqual(TripNow.nextIndex(day, first), 1, "次の場所は、下の1行に残る")
         // その日の最後の場所に着いても、いまの札のまま
-        let all = TripNow.arriving(at: 1, day, arrived: first)
-        XCTAssertEqual(card(day, arrived: all, hereAt: 1), .here(1))
-        XCTAssertNil(TripNow.nextIndex(day, arrived: all))
+        let all = TripNow.arriving(at: 1, day, first, now: arrivedAt)
+        XCTAssertEqual(card(day, all, hereAt: 1), .here(1))
+        XCTAssertNil(TripNow.nextIndex(day, all))
     }
 
     /// 台帳に無くて写真も無い撮影地は、今までどおり次の場所の札
     func testAPlaceWithNothingToShowMovesOn() {
-        let all = TripNow.arriving(at: 1, day, arrived: TripNow.arriving(at: 0, day, arrived: []))
-        XCTAssertEqual(card(day, arrived: TripNow.arriving(at: 0, day, arrived: []), hereAt: 0, hasGuide: { _ in false }), .next(1))
-        XCTAssertEqual(card(day, arrived: all, hereAt: 1, hasGuide: { $0.key != self.market.key }), .done)
+        let all = TripNow.arriving(at: 1, day, TripNow.arriving(at: 0, day, .init(), now: arrivedAt), now: arrivedAt)
+        XCTAssertEqual(card(day, TripNow.arriving(at: 0, day, .init(), now: arrivedAt), hereAt: 0, hasGuide: { _ in false }), .next(1))
+        XCTAssertEqual(card(day, all, hereAt: 1, hasGuide: { $0.key != self.market.key }), .done)
     }
 
     /// 着いてから3時間たったら、次の場所の札（全部着いていれば「今日はここまで」）に戻す
     func testTheCardGoesBackAfterThreeHours() {
-        let first = TripNow.arriving(at: 0, day, arrived: [])
-        XCTAssertEqual(card(day, arrived: first, hereAt: 0, after: 179), .here(0))
-        XCTAssertEqual(card(day, arrived: first, hereAt: 0, after: 180), .next(1))
-        let all = TripNow.arriving(at: 1, day, arrived: first)
-        XCTAssertEqual(card(day, arrived: all, hereAt: 1, after: 200), .done)
+        let first = TripNow.arriving(at: 0, day, .init(), now: arrivedAt)
+        XCTAssertEqual(card(day, first, hereAt: 0, after: 179), .here(0))
+        XCTAssertEqual(card(day, first, hereAt: 0, after: 180), .next(1))
+        let all = TripNow.arriving(at: 1, day, first, now: arrivedAt)
+        XCTAssertEqual(card(day, all, hereAt: 1, after: 200), .done)
     }
 
     /// 押し間違い: 着いた行を押して次に戻すと、いまの札も消える。日程から外した場所の札も出さない
     func testTakingBackAnArrivalRemovesTheCard() {
-        let first = TripNow.arriving(at: 0, day, arrived: [])
-        XCTAssertEqual(card(day, arrived: TripNow.makingNext(0, day, arrived: first), hereAt: 0), .next(0))
+        let first = TripNow.arriving(at: 0, day, .init(), now: arrivedAt)
+        XCTAssertEqual(card(day, TripNow.makingNext(0, day, first), hereAt: 0), .next(0))
         let here = TripNow.Here(key: TripNow.arrivedKeys(day)[0], at: arrivedAt)
-        XCTAssertNil(TripNow.hereIndex([market], arrived: first, here: here, now: arrivedAt), "日程から外した")
-        XCTAssertEqual(TripNow.hereIndex([market, garden], arrived: first, here: here, now: arrivedAt), 1, "並べ替えても同じ場所")
+        XCTAssertNil(TripNow.hereIndex([market], first, here: here, now: arrivedAt), "日程から外した")
+        XCTAssertEqual(TripNow.hereIndex([market, garden], first, here: here, now: arrivedAt), 1, "並べ替えても同じ場所")
     }
 
     /// 開き直しても、同じ日の同じ旅なら分かる。別の日と別の旅では出さない

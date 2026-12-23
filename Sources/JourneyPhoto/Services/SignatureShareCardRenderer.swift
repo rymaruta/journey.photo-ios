@@ -873,7 +873,7 @@ enum SignatureShareCardRenderer {
             advance()
         }
         if let badge = credit.badge, BadgeCatalog.isKnown(badge.key),
-           let image = UIImage(named: BadgeCatalog.nameSideImage(badge.key, tier: badge.tier)) {
+           let image = MedalArt.image(BadgeCatalog.nameSideImage(badge.key, tier: badge.tier)) {
             image.draw(in: CGRect(x: x, y: origin.y - 2, width: 30, height: 30))
         }
     }

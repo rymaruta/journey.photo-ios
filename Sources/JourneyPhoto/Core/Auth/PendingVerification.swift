@@ -80,8 +80,10 @@ struct PendingVerificationStore {
     }
 
     func remember(email: String, username: String, displayName: String? = nil, now: Date = Date()) {
-        let entry = Entry(username: username, savedAt: now,
-                          displayName: displayName?.isEmpty == true ? nil : displayName)
+        // 名前を入れずに登録し直した回は、前に預かった名前を残す（確認の前にアプリを閉じた人が、もう一度登録の側から
+        // メールとパスワードだけで進むと、名前が消えていた・2026-12-22）
+        let name = displayName?.isEmpty == false ? displayName : self.displayName(for: email, now: now)
+        let entry = Entry(username: username, savedAt: now, displayName: name)
         guard let data = try? JSONEncoder().encode(entry) else { return }
         // 前の形の鍵が残っていれば消す（メールアドレスを平文で残さない）
         defaults.removeObject(forKey: PendingVerification.legacyKey(for: email))

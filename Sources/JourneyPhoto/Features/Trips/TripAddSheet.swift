@@ -51,7 +51,8 @@ struct TripAddSheet: View {
             if auth.userId == nil {
                 // ログインの画面は前の形のまま（バーの左上の「閉じる」）。確認コードの段でバーを隠して「戻る」の丸だけにするので、
                 // 見出しの行を重ねると丸が2つ並ぶ（2026-12-06 確かめ役の指摘・札 #779）
-                SignInView(reason: L("旅行プランに入れるにはログインしてください", "Sign in to add this to a trip."))
+                SignInView(reason: L("旅行プランに入れるにはログインしてください", "Sign in to add this to a trip."),
+                           signUpReason: SignInPrompt.tripAddSignUp)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) { SheetCloseButton() }
                     }
@@ -86,6 +87,9 @@ struct TripAddSheet: View {
             }
         }
     }
+
+    /// 失敗の文の行（そこまで送る先）
+    private static let errorRow = "tripAdd.error"
 
     private var content: some View {
         ScrollView {
@@ -131,12 +135,15 @@ struct TripAddSheet: View {
                     Text(error)
                         .font(JPFont.footnote)
                         .foregroundStyle(WebTheme.danger)
+                        .id(Self.errorRow)
                 }
             }
             .padding(.horizontal, JPSpace.l)
             .padding(.top, JPSpace.xs)
             .padding(.bottom, JPSpace.xl)
         }
+        // 「入れる」は下に固定、失敗の文はプランの一覧の下。プランが多いと画面の外に出るので送る（2026-12-22 判断）
+        .jpScrolls(to: Self.errorRow, whenShown: error)
         .safeAreaInset(edge: .bottom) {
             if let plan = selectedPlan {
                 Button { add(to: plan) } label: {
