@@ -220,6 +220,7 @@ final class SignInLayoutTests: XCTestCase {
     // MARK: - 札 #1055 の行10
 
     /// 欄の縁を赤にするのは、ログインでメールアドレスかパスワードが違うときだけ
+    @MainActor
     func testMarksFieldsOnlyForWrongCredentials() {
         let wrong = AuthMessage.text(for: .notAuthorized)
         XCTAssertTrue(SignInLayout.marksFields(mode: .signIn, failure: .notAuthorized, message: wrong))
