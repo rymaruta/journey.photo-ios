@@ -623,11 +623,9 @@ enum MichiStampText {
         return L("\(year)年\(month)月に登録", "Registered \(TakenDay.monthName(month)) \(year)")
     }
     static var directions: String { L("経路", "Directions") }
-    static var opening: String { L("開いています…", "Opening…") }
     static func directionsAccessibility(_ station: MichiStation) -> String {
         L("\(station.inText)への経路", "Directions to \(station.inText)")
     }
-    static var opensInMaps: String { L("Apple のマップで開きます", "Opens in Apple Maps") }
     static func away(_ text: String) -> String { L("ここから \(text)", "\(text) away") }
     static var unknownDay: String { L("日付なし", "No date") }
 

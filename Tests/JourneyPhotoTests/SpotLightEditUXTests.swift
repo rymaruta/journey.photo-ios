@@ -69,14 +69,14 @@ final class SpotLightEditUXTests: XCTestCase {
         XCTAssertFalse(page.contains("Link(destination: url)"), "「地図で見る」がまだ Apple のマップへ飛ぶ")
         XCTAssertEqual(count("ShareLink(", in: page), 1, "シェアが頁に2つある")
         XCTAssertTrue(page.contains(#".accessibilityIdentifier("spot.official.share")"#))
-        XCTAssertTrue(page.contains("SpotDirections.openDirections(name: name, coords: coords, stillWanted: { onScreen })"),
-                      "経路が名前で探し直していない・頁を離れたあとでも開く")
+        XCTAssertTrue(page.contains("route = SpotRouteRequest(spot: shown, timeZone: spotBody?.timeZone)"), "「経路」が経路の画面を開いていない")
+        XCTAssertFalse(page.contains("openInMaps"), "頁からそのまま Apple のマップへ飛ぶ")
         XCTAssertTrue(page.contains(#".accessibilityIdentifier("spot.official.directions")"#))
 
         // 地図の画面: 同じピンの部品・経路は同じ口
         let map = try AppSources.code("Sources/JourneyPhoto/Features/Spots/OfficialSpotMapView.swift")
         XCTAssertTrue(map.contains("SpotMapMarker(photoURL: spot.photo?.smallURL"))
-        XCTAssertTrue(map.contains("SpotDirections.openDirections(name: name, coords: coords, stillWanted: { onScreen })"))
+        XCTAssertTrue(map.contains("route = SpotRouteRequest(spot: spot)"))
         XCTAssertFalse(map.contains("maps.apple.com"))
     }
 
@@ -93,15 +93,6 @@ final class SpotLightEditUXTests: XCTestCase {
                                  "開く前に取り消し・画面を離れたかを見ていない")
         let launch = try XCTUnwrap(open.range(of: "target.openInMaps("))
         XCTAssertLessThan(gate.lowerBound, launch.lowerBound, "関所が開いた後にある")
-    }
-
-    /// 経路を探している間も札の名前は「経路」のまま（「開いています…」は3つ並びの札で切れる）。輪を添える
-    func testDirectionsTileKeepsItsNameWhileOpening() async throws {
-        let page = try AppSources.code("Sources/JourneyPhoto/Features/Spots/OfficialSpotView.swift")
-        XCTAssertFalse(page.contains(#"L("開いています…", "Opening…")"#), "探している間に札の名前が替わる")
-        XCTAssertTrue(page.contains("filled: false, busy: openingDirections,"), "探している間の輪が無い")
-        let parts = try AppSources.code("Sources/JourneyPhoto/Features/Spots/SpotDetailParts.swift")
-        XCTAssertTrue(parts.contains("if busy {\n                ProgressView()"), "札に輪を出す口が無い")
     }
 
     /// 「この観光スポットから、次の一枚へ（見つける → 行く → 撮る → 残す）」の説明の帯は出さない
@@ -165,7 +156,7 @@ final class SpotLightEditUXTests: XCTestCase {
         XCTAssertTrue(view.contains(".accessibilityValue(opens ? LightForecastText.disclosureValue(isOpen: isOpen)"))
         XCTAssertTrue(view.contains("OfficialSpotView(spot: spot, spots: index, photos: [], photosKnown: false)"))
         XCTAssertTrue(view.contains(#".accessibilityIdentifier("lightForecast.openSpot")"#))
-        XCTAssertTrue(view.contains("SpotDirections.openDirections(name: name, coords: coords, stillWanted: { onScreen })"))
+        XCTAssertTrue(view.contains("SpotRouteRequest(spot: spot)"))
         XCTAssertTrue(view.contains(#".accessibilityIdentifier("lightForecast.directions")"#))
         // 出典（Apple が表示を求めている）
         XCTAssertTrue(view.contains("AppleWeatherAttributionRow(legalURL: forecast.attribution.legalURL)"))

@@ -17,7 +17,7 @@ import SwiftUI
 ///   2026-11-25 に注記の下の字のリンクから移した（審査 5.2.5・`attributionRow`）
 /// - 札を押すと、その場所の7日（朝焼け・夕焼け・夜景）を札の中に開く（応答は7日ぶん持っている）。
 ///   開閉の印（› 閉じている / ⌄ 開いている）を右端に置く（2026-10-11・押せると分からなかった）
-/// - 開いた中に「スポットを見る」（撮影スポットの頁）と「経路」（Apple のマップ）の行（2026-10-11・
+/// - 開いた中に「スポットを見る」（撮影スポットの頁）と「経路」（`SpotRouteView`）の行（2026-10-11・
 ///   以前は週の予報が開くだけの行き止まりだった）。撮影スポットは索引から slug で引く（`LightForecastText.spot`）
 /// - 空のとき（行きたい場所が無い／撮影スポットが無い）・読めなかったとき（Pro でない・予報を読めない・圏外）
 ///
@@ -29,7 +29,8 @@ import SwiftUI
 /// **v2（2026-10-14・板 LightAlert）**: 眉ラベルは真鍮＋消えていく線（`JPEyebrowLine`）。札は v2 の札の地
 /// （`WebTheme.card`）・角 14・内側 12、場所の名前は明朝（段の下限 18）、2行目に「いつ · 天気」（13・text-2・
 /// 等幅の数字）、3行目に見込みの札（見込み「高」は真鍮の塗りに墨、ほかは線）。開いた中の2つは
-/// 「撮影スポットを見る」（白 8% のカプセル）と「経路 ↗」（真鍮の線・外へ出る）。空・読めないは土台の
+/// 「撮影スポットを見る」（白 8% のカプセル）と「経路」。2026-12-23 から「経路」もアプリの中の画面を開くので、
+/// 外へ出る印（真鍮の線と ↗）をやめて同じカプセルにした。空・読めないは土台の
 /// 状態の型（`EmptyState`・`ErrorBanner`）
 struct LightForecastView: View {
 
@@ -52,11 +53,8 @@ struct LightForecastView: View {
     @State private var loadedAt = Date()
     /// 撮影スポットの索引（札の写真・「スポットを見る」「経路」に使う）。読めなければ空のまま（札は色の四角）
     @State private var index: [OfficialSpot] = []
-    /// 「経路」を探している札（連打で2つ開かない）・その仕事（画面を離れたら取り消す）
-    @State private var openingDirections: String?
-    @State private var directionsTask: Task<Void, Never>?
-    /// 画面が出ているか（「経路」を探している間に離れたら開かない。「スポットを見る」で積んだときも離れた扱い）
-    @State private var onScreen = false
+    /// 「経路」から開く画面
+    @State private var route: SpotRouteRequest?
 
     var body: some View {
         // 2026-12-10 判断（設定の案 A）: 題は設定の行と同じ名前の大見出し（設定の下の画面と同じ入れ物 `SettingsPage`）。
@@ -75,11 +73,7 @@ struct LightForecastView: View {
             await loadSpots(for: forecast)
         }
         .refreshable { await load(refreshing: true) }
-        .onAppear { onScreen = true }
-        .onDisappear {
-            onScreen = false
-            directionsTask?.cancel()
-        }
+        .spotRoute($route)
         .fullScreenCover(isPresented: $showPaywall, onDismiss: {
             // 案内で Pro になったら読み直す（`NameSideBadgeView` と同じ見分け方）
             guard store.deliveredRevision != deliveredAtPaywall else { return }
@@ -212,53 +206,41 @@ struct LightForecastView: View {
     }
 
     /// 開いた札の下の2つ（板 v2）: 「撮影スポットを見る」（頁へ積む・白 8% のカプセル）と
-    /// 「経路 ↗」（Apple のマップ・外へ出るリンクは真鍮の線と字）。経路は座標のあるスポットだけ。当たりは 44pt
+    /// 「経路」（`SpotRouteView`）。経路は座標のあるスポットだけ。当たりは 44pt
     private func spotLinks(_ spot: OfficialSpot, cardId: String) -> some View {
         HStack(spacing: JPSpace.xs) {
             NavigationLink {
                 // 写真の一覧はこの画面に無い。「この場所の写真（0）まだありません」を言わせない
                 OfficialSpotView(spot: spot, spots: index, photos: [], photosKnown: false)
             } label: {
-                linkPill(title: L("観光スポットを見る", "See photo spot"), outward: false)
+                linkPill(title: L("観光スポットを見る", "See photo spot"), fills: true)
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("lightForecast.openSpot")
-            if let coords = spot.coords {
-                Button {
-                    guard openingDirections == nil else { return }
-                    openingDirections = cardId
-                    let name = spot.name
-                    directionsTask = Task { @MainActor in
-                        defer { openingDirections = nil }
-                        await SpotDirections.openDirections(name: name, coords: coords, stillWanted: { onScreen })
-                    }
-                } label: {
-                    linkPill(title: openingDirections == cardId ? L("開いています…", "Opening…") : L("経路 ↗", "Directions ↗"),
-                             outward: true)
+            if let request = SpotRouteRequest(spot: spot) {
+                Button { route = request } label: {
+                    linkPill(title: L("経路", "Directions"), fills: false)
                 }
                 .buttonStyle(.plain)
-                .disabled(openingDirections != nil)
                 .accessibilityLabel(L("\(spot.name)への経路", "Directions to \(spot.name)"))
-                .accessibilityHint(L("Apple のマップで開きます", "Opens in Apple Maps"))
+                .accessibilityHint(SpotRoute.entryHint)
                 .accessibilityIdentifier("lightForecast.directions")
             }
         }
     }
 
-    /// 開いた札の中のカプセル（板 v2）。中へ進む方は白 8% の地に白の字、外へ出る方は真鍮 60% の線に真鍮の字。
+    /// 開いた札の中のカプセル（板 v2）。どちらもアプリの中へ進むので、白 8% の地に白の字。
     /// 板の見た目は 40 だが、押せるものは 44（`JPHeight.secondaryButton`）
-    private func linkPill(title: String, outward: Bool) -> some View {
+    private func linkPill(title: String, fills: Bool) -> some View {
         Text(title)
             .font(JPFont.bodyEmphasis)
-            .foregroundStyle(outward ? WebTheme.accent : WebTheme.text)
+            .foregroundStyle(WebTheme.text)
             .lineLimit(1)
             .minimumScaleFactor(WebTheme.minimumScale(forTextSize: 15))
             .padding(.horizontal, JPSpace.m)
-            .frame(maxWidth: outward ? nil : .infinity, minHeight: JPHeight.secondaryButton)
-            .frame(minWidth: outward ? LightForecastStyle.directionsMinWidth : nil)
-            .background(outward ? Color.clear : Color.white.opacity(0.08), in: Capsule())
-            .overlay(Capsule().strokeBorder(outward ? WebTheme.accent.opacity(0.6) : Color.clear,
-                                            lineWidth: JPStroke.hairline))
+            .frame(maxWidth: fills ? .infinity : nil, minHeight: JPHeight.secondaryButton)
+            .frame(minWidth: fills ? nil : LightForecastStyle.directionsMinWidth)
+            .background(Color.white.opacity(0.08), in: Capsule())
             .contentShape(Capsule())
     }
 
