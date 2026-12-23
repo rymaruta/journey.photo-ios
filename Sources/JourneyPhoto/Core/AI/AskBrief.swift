@@ -157,6 +157,8 @@ struct AskBrief: Equatable, Sendable {
         if AskQuery.asksHowToUse(question) || c.explains { return false }
         // 名指しの所が見つからないことを言う（札は0枚）
         if c.asksUnknownName { return true }
+        // 「歩いて行ける？」だけの質問は、所を探していない
+        if c.only == nil, !c.finds, AskQuery.asksOnlyWalk(text) { return false }
         if c.only != nil { return true }
         // 「おすすめのカメラは？」は、所を探していない
         if !AskQuery.mentionsSpot(text), !c.finds, ["カメラ", "レンズ", "三脚", "スマホ", "土産", "みやげ", "アプリ"].contains(where: { text.contains($0) }) { return false }

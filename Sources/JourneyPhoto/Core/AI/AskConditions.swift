@@ -171,15 +171,18 @@ struct AskConditions: Equatable, Sendable {
             .reduce(folded) { $0.replacingOccurrences(of: $1, with: " ") }
         let nameEnds = Set(named.map(\.range.upperBound))
         // 「徒歩で行ける美術館」は近さの話で、行き方の質問ではない
-        let phrases = AskQuery.nearPhrases(in: chars, after: nameEnds)
+        let inPlace = !places.isEmpty
+        let phrases = AskQuery.nearPhrases(in: chars, after: nameEnds, inPlace: inPlace)
         var still = chars
         for p in phrases { for i in p.range { still[i] = " " } }
         let unmoved = String(still)
         c.gaps = AskGap.allCases.filter { g in g.words.contains { (g == .weather ? dry : g == .access ? unmoved : folded).contains($0) } }
         for g in c.gaps { for w in g.words { for r in ranges(of: Array(w), in: chars) { use(r) } } }
         // 地名や探す言葉に使った字は見ない（「ひまわり」の「まわり」を「周り」と読まない）
-        let nearHit = !AskQuery.nearRanges(in: rest, after: nameEnds, sentence: folded).isEmpty
-        for r in AskQuery.nearRanges(in: chars, after: nameEnds, sentence: folded) { use(r) }
+        let nearHit = !AskQuery.nearRanges(in: rest, after: nameEnds, sentence: folded, inPlace: inPlace).isEmpty
+        for r in AskQuery.nearRanges(in: chars, after: nameEnds, sentence: folded, inPlace: inPlace) { use(r) }
+        // 「清水寺は歩いて行ける？」も、行き方の質問
+        if !nearHit, !c.gaps.contains(.access), folded.range(of: AskQuery.walkAccessPattern, options: .regularExpression) != nil { c.gaps.append(.access) }
 
         // 残りの字から、季節、時間帯、月、数、表に無い言葉を読む（今の言葉の表のまま）
         let reading = SearchSentence.readByTable(String(rest))
@@ -415,6 +418,8 @@ struct AskConditions: Equatable, Sendable {
     static let referPattern = "(?<!そこ)そこ(?!そこ)|それ(?!なら|で|じゃ|より|と|から|ぞれ|に加え)|その所|その場所|そちら|ここは|ここの"
     /// 「その近く」「そこの周辺」
     static let pointedNearPattern = "(その(所|場所)?|そこ|そちら|それら?)の?((近|ちか)く|近所|近辺|付近|周辺|周り|まわり|そば|辺|へん|あたり)"
+        // 「そこから歩いて行ける所は？」。「そこから歩いて行ける？」は、その所のこと
+        + "|(その(所|場所)|そこ|そちら)から(((歩いて|徒歩で|歩きで|すぐ)\\s*(行け|いけ)る|徒歩圏の?)(?!の?か?な?[?？。\\s]*$|の?か)|(一番|いちばん)?近い(所|ところ|場所|スポット|\\p{Han}))"
 
     /// 近くだけを聞く短い質問（「近くでは？」「近くに何かある？」「周りは？」）。「近くの観光スポットは？」「近くの温泉は？」は、現在地の近く
     static let bareNearPattern = "^(じゃあ|じゃ|では|それで|あと|ちなみに)?[、\\s]*((近|ちか)く|近所|近辺|周辺|周り|まわり|付近|あたり|辺り)(\\s|に|で|は|なら|だと|も|って)*"
@@ -511,6 +516,8 @@ struct AskConditions: Equatable, Sendable {
         let closer = q.contains("もっと近") || q.contains("より近") || q.contains("いちばん近") || q.contains("一番近")
         if let pointed = Self.pointed(q, talk), named == nil, viewOf == nil, !movesOn(q) {
             var next = self
+            next.near = false
+            next.radiusKm = nil
             next.only = pointed
             next.explains = Self.matches(q, Self.detailPattern)
             return next
@@ -522,6 +529,12 @@ struct AskConditions: Equatable, Sendable {
             next.explains = true
             return next
         }
+        // 「歩いて行ける？」「徒歩で何分？」だけなら、いま話している所への行き方
+        if !finds, !talk.about.isEmpty, AskQuery.asksOnlyWalk(q) {
+            var next = self
+            next.only = talk.about
+            return next
+        }
         // 「そこの近くの温泉は？」「その近くは？」は、前に出した所の近く
         if named == nil, !talk.about.isEmpty, Self.matches(q, Self.pointedNearPattern) || (near && Self.matches(q, Self.referPattern)) {
             var next = self
@@ -529,6 +542,7 @@ struct AskConditions: Equatable, Sendable {
             next.named = .around
             next.spotIds = talk.about
             next.spotName = L("前に出した所", "the earlier spots")
+            if Self.matches(q, "歩いて|徒歩|歩きで") { next.radiusKm = AskSearch.besideKm }
             return next
         }
         // 「角島大橋の見どころ教えて」→「近くでは？」は、角島大橋の近く

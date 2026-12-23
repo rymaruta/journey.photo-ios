@@ -88,8 +88,8 @@ enum AskQuery {
     /// 名前のすぐ後ろの「そば」は、食べる話（「深大寺そばはどこで食べられる？」）なら近くではない。
     /// `after`: 観光スポットの名前が終わる所
     /// `sentence`: 文の全部（`chars` は、ほかの言葉に使った字を空けてあることがある）
-    static func nearRanges(in chars: [Character], after nameEnds: Set<Int> = [], sentence: String? = nil) -> [Range<Int>] {
-        nearPhrases(in: sentence.map(Array.init) ?? chars, after: nameEnds).map(\.range) + nearWords.flatMap { word -> [Range<Int>] in
+    static func nearRanges(in chars: [Character], after nameEnds: Set<Int> = [], sentence: String? = nil, inPlace: Bool = false) -> [Range<Int>] {
+        nearPhrases(in: sentence.map(Array.init) ?? chars, after: nameEnds, inPlace: inPlace).map(\.range) + nearWords.flatMap { word -> [Range<Int>] in
             AskConditions.ranges(of: Array(word), in: chars).filter { r in
                 let after = String(chars[r.upperBound...].prefix(3))
                 if word == "周り" { return !["た", "ま", "方"].contains { after.hasPrefix($0) } }
@@ -106,15 +106,28 @@ enum AskQuery {
         }
     }
 
-    /// 現在地を言う言葉（「いまいるところ」「現在地」「ここ」）。「鹿がいるところから近い」のいるところは違う
-    private static let herePattern = "((今|いま)(い|居)る(ところ|とこ|所|場所|位置)|(?<![\\p{L}ー])いる(ところ|とこ|所|場所)|現在(地|位置)|今の(場所|位置)|ここ)"
-    /// 歩いて行ける近さ。「歩いて回れる町並み」「歩いて渡れる橋」「歩いて登る山」は、歩く楽しみのこと
-    private static let walkPattern = "((歩いて|あるいて|徒歩で)(すぐ)?\\s*(行け|いけ|着け)(?!な)|(歩|ある)ける(距離|範囲)|徒歩圏内?|徒歩(約|およそ)?[0-9一二三四五六七八九十]+分(以内|くらい|ぐらい|ほど)?"
-        + "|徒歩で(?!も?\\s*(行け|いけ|回|まわ|巡|めぐ|登|のぼ|上|渡|わた|越|散|周|楽)))"
+    /// 現在地を言う言葉（「いまいるところ」「現在地」「ここ」「私がいる場所」「家」）。「鹿がいるところから近い」のいるところは違う
+    private static let herePattern = "((今|いま)(い|居)る(ところ|とこ|所|場所|位置)|((?<![\\p{L}ー])|(私|わたし|僕|ぼく|俺|自分)(が|の))(い|居)る(ところ|とこ|所|場所)|現在(地|位置)|(今|いま)の(場所|位置)|ここ|(?<![\\p{L}ー])(家|自宅|うち)(?=から))"
+    /// 歩いて行ける近さ。「行ける」か、分と範囲が書かれているときだけ。
+    /// 2026-12-23 判断: 前は「徒歩で」だけでも近くと読み、「徒歩で入れる洞窟」「徒歩で京都を観光」「尾瀬は徒歩で何時間」を現在地から3kmに絞っていた。
+    /// 「歩いて行ける島」は、海を渡れる島のこと
+    private static let walkPattern = "((歩いて|あるいて|徒歩で|歩きで)(すぐ)?\\s*(行け|いけ|着け)(?!な|(る|ます)\\s*(無人|小)?(島|しま))|(歩|ある)ける(距離|範囲)|徒歩圏内?"
+        + "|徒歩(約|およそ)?[0-9一二三四五六七八九十]+分((以内|圏内?)|(くらい|ぐらい|ほど|程度)?(?=の|で(行|い|着)|に(あ|何|な))))"
+    /// 歩いて行けるかだけを聞く形（「歩いて行ける？」「徒歩で行けますか」）。後ろに探す物が無いので、近くの所を探していない
+    private static let walkQuestionEnd = "^(る|ます)?(の|ん)?(です)?(か|かな|かしら)?(ね)?[\\s?？。]*$"
+    /// 歩いて行けるか、何分かを聞く言い方（「清水寺は歩いて行ける？」「徒歩でどのくらい？」）。アクセスの質問
+    static let walkAccessPattern = "(歩いて|あるいて|徒歩で|歩きで|すぐ)も?\\s*((行|い|着)け(る|ます)(の|ん)?(です)?(か|かな|かしら)?ね?[\\s?？。]*$|(何|なん)(分|時間)|(どの|どれ)(くらい|ぐらい))"
+
+    /// 前に出した所へ歩いて行けるかだけの短い質問か（「歩いて行ける？」「徒歩で何分？」「徒歩での行き方」）
+    static func asksOnlyWalk(_ text: String) -> Bool {
+        text.range(of: "^\\s*(駅から)?(\(walkAccessPattern)|徒歩での行き(方|かた))[^、。]{0,6}$", options: .regularExpression) != nil
+    }
 
     /// 言葉の表に収まらない、現在地からの近さの言い方（「いまいるところから近い」「歩いて行けそうな」「すぐ行ける」）。`walks`: 歩いて行ける近さ。
-    /// 起点が書かれていれば、現在地の近くではない（「駅から歩いて行ける所」）。起点が観光スポットの名前なら、その所の近く
-    static func nearPhrases(in chars: [Character], after nameEnds: Set<Int> = []) -> [(range: Range<Int>, walks: Bool)] {
+    /// 起点が書かれていれば、現在地の近くではない（「駅から歩いて行ける所」）。起点が観光スポットの名前なら、その所の近く。
+    /// 名前があって、起点になっていなければ（「兼六園は徒歩で行ける？」）、その所への行き方の質問。
+    /// `inPlace`: 地名が書かれている（「京都で歩いて行けるお寺」）。歩く近さと「すぐ」は、現在地からとは限らないので読まない
+    static func nearPhrases(in chars: [Character], after nameEnds: Set<Int> = [], inPlace: Bool = false) -> [(range: Range<Int>, walks: Bool)] {
         let text = String(chars)
         func all(_ pattern: String) -> [Range<Int>] {
             var out: [Range<Int>] = []
@@ -128,21 +141,39 @@ enum AskQuery {
         }
         let most = "(一番|いちばん|最も|もっとも)"
         let here = all(herePattern + "(から|に|の)?[、\\s]*\(most)?[、\\s]*(近い|ちかい|近く|ちかく|近場|近所|(から|で)?\\s*(すぐ|\(walkPattern)|行け|いけ))")
+            + all("現在(地|位置)(?=(の|で|に)(?!(設定|使|許可|表示|出|オフ|オン|取|変|共有|公開|登録|更新)))")
         /// 「駅から」「空港から」「金沢から」のように、起点が現在地でないか
         func startsElsewhere(_ r: Range<Int>) -> Bool {
             if here.contains(where: { $0.overlaps(r) || $0.upperBound == r.lowerBound }) { return false }
             let before = String(chars[..<r.lowerBound])
+            // 「頂上まで歩いて行ける山」「子どもでも歩いて行ける滝」「潮が引くと歩いて行ける所」「車を降りてすぐ行ける所」は、所の特徴
+            if before.range(of: "(まで|までは|(子ども|こども|子供|誰|だれ|初心者|お年寄り|高齢者|老人)でも|とき|時|ときに|時に|頃|ころ|引くと|引けば|すると|(降り|おり|渡っ|着い|出)て)[、\\s]*$", options: .regularExpression) != nil { return true }
             if let from = before.range(of: "(から|より)(は|も|なら)?[、\\s]*$", options: .regularExpression) {
                 return !nameEnds.contains(before.distance(from: before.startIndex, to: from.lowerBound))
             }
             return before.range(of: "(駅|停|港|ホテル|宿|旅館|インター|ic)[^、。]{0,8}から[^、。]{0,6}$|駅(近|チカ)[^。]{0,4}$", options: .regularExpression) != nil
         }
-        let walks = all(walkPattern).filter { !startsElsewhere($0) }
-        let quick = all("すぐに?\\s*(行け|いけ)(る|そう)").filter { !startsElsewhere($0) }
-        // 「海に一番近い駅」「駅から一番近い」は、現在地からではない
-        let nearest = all("(?<![にらり])\(most)\\s*(近い|ちかい)(?!\\s*駅)") + all("^\\s*(近い|ちかい)(?=\\p{Han}|\\p{Katakana}|ところ|\\s)(?!(うち|内|将来|駅))")
-        let kana = all("(?<![ぁ-んー&&[^の]])ちかく(?=の|で|に(?!な)|は|なら|だと|[\\s、。?？]|$)")
-        return walks.map { ($0, true) } + (here + quick + nearest + kana).map { ($0, false) }
+        func onlyAsks(_ r: Range<Int>) -> Bool {
+            // 「どこか歩いて行ける？」は、所を探している
+            String(chars[r.upperBound...]).range(of: walkQuestionEnd, options: .regularExpression) != nil
+                && String(chars[..<r.lowerBound]).range(of: "(どこか?|いい所|いいところ|ここから)[、\\s]*$", options: .regularExpression) == nil
+        }
+        let walks = all(walkPattern).filter { !startsElsewhere($0) && !onlyAsks($0) }
+        let quick = all("(?<!もう)すぐに?\\s*(行け|いけ)(る|そう)").filter { !startsElsewhere($0) && !onlyAsks($0) }
+        // 「海に一番近い駅」「海が一番近い温泉」「見頃が一番近い桜」「本州で最も近い島」は、現在地からではない
+        let notPlace = "(?!\\s*(駅|空港|港|バス|インター|コンビニ|時期|うち|内|将来|日))"
+        let nearest = all("(?<![にらりが]|[州道県島国]で)\(most)\\s*(近い|ちかい)\(notPlace)") + all("^\\s*(近い|ちかい)(?=\\p{Han}|\\p{Katakana}|ところ|\\s)\(notPlace)")
+        let around = all("(?<![ぁ-んー&&[^の]])ちかく(?=の|で|に(?!な)|は|なら|だと|[\\s、。?？]|$)")
+            + all("(近場|ここらへん|ここら辺|ここいら)(?!な)|最寄り?の(?!\\s*(駅|バス|停|インター|空港|港|駐車|コンビニ|トイレ))")
+        let byFoot = (walks.map { ($0, true) } + quick.map { ($0, false) }).filter { r, _ in
+            if !nameEnds.isEmpty {
+                let before = String(chars[..<r.lowerBound])
+                guard let from = before.range(of: "から(も|は)?[、\\s]*$", options: .regularExpression) else { return false }
+                return nameEnds.contains(before.distance(from: before.startIndex, to: from.lowerBound))
+            }
+            return !inPlace || here.contains { $0.overlaps(r) || $0.upperBound == r.lowerBound }
+        }
+        return byFoot + (nameEnds.isEmpty ? here + nearest + around : around).map { ($0, false) }
     }
 
     static func mentionsNear(_ text: String) -> Bool { !nearRanges(in: Array(text)).isEmpty }
