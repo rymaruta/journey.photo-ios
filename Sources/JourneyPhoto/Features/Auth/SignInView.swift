@@ -79,6 +79,9 @@ struct SignInView: View {
     @State private var now = Date()
     /// 違うコードのたびに1つ増える（箱を揺らす合図）
     @State private var shakeCount = 0
+    /// 主ボタンで送っている間（ボタンの中に輪を出す・`primaryLabel`）。`auth.isWorking` は Apple と Google や
+    /// ほかのボタンの間も立つので、押していないボタンが回らないよう分けて持つ
+    @State private var isSending = false
     /// 再設定: 6桁そろったら新しいパスワードの欄を出す（一度出したら、コードを直しても消さない）
     @State private var resetPasswordShown = false
 
@@ -99,7 +102,17 @@ struct SignInView: View {
 
     /// 上に出す一言（いま居る側に合わせる）
     private var shownReason: String? {
-        mode == .signUp ? signUpReason ?? reason : reason
+        Self.shownReason(mode: mode, signIn: reason, signUp: signUpReason)
+    }
+
+    /// 再設定では出さない（「いいねするにはログインしてください」が残っていると、何の画面か迷う。
+    /// 2026-12-23 判断・札 #1055 の行10）
+    nonisolated static func shownReason(mode: Mode, signIn: String?, signUp: String?) -> String? {
+        switch mode {
+        case .signIn: return signIn
+        case .signUp: return signUp ?? signIn
+        case .resetRequested, .resetConfirm: return nil
+        }
     }
 
     /// UI テストだけ: 登録の確認コードの画面から開く（`PreviewSession.opensVerificationCode`・見本のメールとパスワード）。
@@ -370,18 +383,43 @@ struct SignInView: View {
         .accessibilityIdentifier(identifier)
     }
 
+    /// 主ボタンの字。送っている間は字の左に輪を出す（字は消さない＝何を待っているか分かる・高さは変わらない）
+    private func primaryLabel(_ title: String, style: JPPillStyle = SignInLayout.primaryStyle, height: CGFloat? = nil) -> some View {
+        HStack(spacing: JPSpace.xs) {
+            if isSending {
+                ProgressView()
+                    .controlSize(.small)
+                    .tint(WebTheme.accentText)
+                    .accessibilityHidden(true)
+            }
+            Text(title)
+        }
+        .jpPillButton(style, height: height)
+    }
+
+    /// 主ボタンの読み上げに足す言葉（輪は見えない人に届かない）
+    private var sendingValue: String { isSending ? L("送信中", "Sending") : "" }
+
+    /// ログインで打った中身が違っていたか（欄の縁を赤にし、欄の読み上げにも失敗の文を足す）
+    private var wrongCredentials: Bool {
+        SignInLayout.marksFields(mode: mode, failure: auth.lastFailure, message: auth.errorMessage)
+    }
+
+    /// 欄の読み上げに足す失敗の文（赤い縁は見えない人に届かない）
+    private var wrongHint: String { wrongCredentials ? auth.errorMessage ?? "" : "" }
+
     /// 欄（いちばん詰めた形では欄の名前の行を出さず、名前を欄の中の見本の字にする。読み上げの名前は同じ）
     @ViewBuilder
-    private func authField<Content: View>(_ title: String, group: String? = nil,
+    private func authField<Content: View>(_ title: String, group: String? = nil, isWrong: Bool = false,
                                           @ViewBuilder content: () -> Content) -> some View {
         Group {
             if metrics.fieldLabels {
-                JPField(title, height: metrics.field, content: content)
+                JPField(title, height: metrics.field, isWrong: isWrong, content: content)
             } else {
                 content()
                     .font(.subheadline)
                     .accessibilityLabel(title)
-                    .jpFieldBox(height: metrics.field)
+                    .jpFieldBox(height: metrics.field, isWrong: isWrong)
             }
         }
         // 欄のまとまり（欄の名前の行＋箱）の枠を UI テストが測る（失敗の文から欄の上端までの間・模型 NL2x の 12）。
@@ -407,7 +445,7 @@ struct SignInView: View {
             messages
             // **黒地では枠が要る。** 既定の入力欄は下線も背景も無く、
             // 黒の上では**どこを押すのか分からない**（実機の絵で確認）
-            authField(L("メールアドレス", "Email"), group: "signin.email.field") {
+            authField(L("メールアドレス", "Email"), group: "signin.email.field", isWrong: wrongCredentials) {
                 JPTextField(placeholder(L("メールアドレス", "Email"), regular: "you@example.com"), text: $email)
                     .keyboardType(.emailAddress)
                     // **`.username`（2026-11-24 判断・札 #661）。** iPhone に保存した journey-photo.com のパスワードを
@@ -423,8 +461,9 @@ struct SignInView: View {
                     .onSubmit { advance(from: .email) }
                     // UI テストが名指しで打つ（`CriticalFlowTests`・2026-10-22）
                     .accessibilityIdentifier("signin.email")
+                    .accessibilityHint(wrongHint)
             }
-            authField(L("パスワード", "Password")) {
+            authField(L("パスワード", "Password"), isWrong: wrongCredentials) {
                 JPSecureField(placeholder(L("パスワード", "Password"), regular: ""), text: $password)
                     .textContentType(mode == .signUp ? .newPassword : .password)
                     // ログインはここが最後の欄（右下のキーでログイン）。登録は表示名へ
@@ -432,6 +471,7 @@ struct SignInView: View {
                     .submitLabel(AuthFieldFlow.key(for: .password, in: flowForm).label)
                     .onSubmit { advance(from: .password) }
                     .accessibilityIdentifier("signin.password")
+                    .accessibilityHint(wrongHint)
             }
             if mode == .signUp {
                 authField(L("表示名（あとで変えられます）", "Display name (you can change it later)")) {
@@ -474,6 +514,7 @@ struct SignInView: View {
                 .buttonStyle(.plain)
                 // 送信中は押させない（あとから返った答えで画面が引き戻される）
                 .disabled(auth.isWorking)
+                .opacity(auth.isWorking ? 0.4 : 1)
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 // 当たりは 44pt のまま、見た目の間だけ詰める（板: 欄の下に margin-top -6）。
                 // 詰めないと欄と主ボタンの間が 29pt ずつ空き、ほかの間（9〜17pt）の倍近くになって主ボタンが離れて見えた（2026-11-24 実測）
@@ -493,12 +534,13 @@ struct SignInView: View {
                 focusedField = nil
                 Task { await submitCredentials() }
             } label: {
-                Text(mode == .signIn ? Labels.Navigation.login : L("登録する", "Create account"))
-                    .jpPillButton(SignInLayout.primaryStyle, height: metrics.primary)
+                primaryLabel(mode == .signIn ? Labels.Navigation.login : L("登録する", "Create account"),
+                             height: metrics.primary)
             }
             .buttonStyle(.plain)
-            .disabled(!canSubmit)
-            .opacity(canSubmit ? 1 : 0.4)
+            .disabled(!canSubmit || isSending)
+            .opacity(SignInLayout.primaryOpacity(enabled: canSubmit, sending: isSending))
+            .accessibilityValue(sendingValue)
             .accessibilityIdentifier("signin.submit")
             .id(SignInLayout.submitAnchor)
 
@@ -530,6 +572,7 @@ struct SignInView: View {
         }
         .buttonStyle(.plain)
         .disabled(auth.isWorking)
+        .opacity(auth.isWorking ? 0.4 : 1)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("signin.switch")
     }
@@ -724,6 +767,10 @@ struct SignInView: View {
     }
 
     private func submitCredentials() async {
+        // 二度押しの2本目が、送っている間の輪を先に消さない
+        guard !isSending else { return }
+        isSending = true
+        defer { isSending = false }
         clearMessages()
         if mode == .signIn {
             await auth.signIn(email: email, password: password)
@@ -913,7 +960,7 @@ struct SignInView: View {
                     codeBackButton
                         // 丸は画面の端から 12（本文は 24）
                         .padding(.leading, JPSpace.s - JPSpace.xl)
-                    Text(isResetCode ? L("パスワードを再設定", "Reset password") : L("確認コードを入力", "Enter the code"))
+                    Text(isResetCode ? Self.resetTitle : L("確認コードを入力", "Enter the code"))
                         .font(JPFont.screenTitle)
                         .foregroundStyle(WebTheme.foreground)
                         .accessibilityAddTraits(.isHeader)
@@ -936,11 +983,12 @@ struct SignInView: View {
                         Button {
                             Task { await sendNewCode() }
                         } label: {
-                            Text(VerificationCodeEntry.newCodeText).jpPillButton(VerificationCodeLayout.primaryStyle)
+                            primaryLabel(VerificationCodeEntry.newCodeText, style: VerificationCodeLayout.primaryStyle)
                         }
                         .buttonStyle(.plain)
                         .disabled(auth.isWorking)
-                        .opacity(auth.isWorking ? 0.4 : 1)
+                        .opacity(SignInLayout.primaryOpacity(enabled: !auth.isWorking, sending: isSending))
+                        .accessibilityValue(sendingValue)
                         .accessibilityIdentifier("signin.code.newCode")
                         .padding(.top, JPSpace.xxs)
                     }
@@ -1129,11 +1177,12 @@ struct SignInView: View {
             Button {
                 confirmReset()
             } label: {
-                Text(L("パスワードを変える", "Change password")).jpPillButton(VerificationCodeLayout.primaryStyle)
+                primaryLabel(L("パスワードを変える", "Change password"), style: VerificationCodeLayout.primaryStyle)
             }
             .buttonStyle(.plain)
-            .disabled(!canConfirmReset)
-            .opacity(canConfirmReset ? 1 : 0.4)
+            .disabled(!canConfirmReset || isSending)
+            .opacity(SignInLayout.primaryOpacity(enabled: canConfirmReset, sending: isSending))
+            .accessibilityValue(sendingValue)
             .accessibilityIdentifier("signin.reset.submit")
             .padding(.top, JPSpace.xxs)
         }
@@ -1230,7 +1279,9 @@ struct SignInView: View {
 
     /// 「コードを送り直す」「新しいコードを送る」。送れたら空の箱から、待ち時間を数え直す
     private func sendNewCode() async {
-        guard !auth.isWorking else { return }
+        guard !auth.isWorking, !isSending else { return }
+        isSending = true
+        defer { isSending = false }
         clearMessages()
         let sent: Bool
         if let username = pendingUsername {
@@ -1304,10 +1355,21 @@ struct SignInView: View {
 
     // MARK: - パスワードの再設定
 
+    /// 再設定の題（メールアドレスの画面とコードの画面で同じ言葉）
+    nonisolated static var resetTitle: String { L("パスワードを再設定", "Reset password") }
+
     /// 再設定のコードを送る前（メールアドレスの欄）。コードを送ったら確認コードの画面（`codeScreen`）へ
     private var resetSection: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            JPField(L("メールアドレス", "Email")) {
+        VStack(alignment: .leading, spacing: JPSpace.s) {
+            // 題（コードを入れる画面と同じ言葉・板 ForgotPassword の明朝 22）。前は無く、何の画面か分からなかった
+            // （2026-12-23 判断・札 #1055 の行10）
+            Text(Self.resetTitle)
+                .font(JPFont.cardTitle)
+                .foregroundStyle(WebTheme.foreground)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("signin.reset.title")
+            JPField(L("メールアドレス", "Email"), height: metrics.field) {
                 JPTextField("you@example.com", text: $email)
                     .keyboardType(.emailAddress)
                     // 保存したアカウントのメールを候補から選べる（ログインの欄と同じ `.username`・札 #661）
@@ -1328,11 +1390,13 @@ struct SignInView: View {
             Button {
                 requestReset()
             } label: {
-                Text(L("コードを送る", "Send code")).jpPillButton(SignInLayout.primaryStyle)
+                primaryLabel(L("コードを送る", "Send code"), height: metrics.primary)
             }
             .buttonStyle(.plain)
-            .disabled(auth.isWorking || email.isEmpty)
-            .opacity(auth.isWorking || email.isEmpty ? 0.4 : 1)
+            .disabled(auth.isWorking || isSending || email.isEmpty)
+            .opacity(SignInLayout.primaryOpacity(enabled: !auth.isWorking && !email.isEmpty, sending: isSending))
+            .accessibilityValue(sendingValue)
+            .accessibilityIdentifier("signin.reset.send")
 
             Button {
                 mode = .signIn
@@ -1344,13 +1408,16 @@ struct SignInView: View {
             }
             .buttonStyle(.plain)
             .disabled(auth.isWorking)
+            .opacity(auth.isWorking ? 0.4 : 1)
         }
     }
 
     /// 再設定: 確認コードを送る（ボタンと、メールの欄の右下のキー）
     private func requestReset() {
-        guard !auth.isWorking, !email.isEmpty else { return }
+        guard !auth.isWorking, !isSending, !email.isEmpty else { return }
+        isSending = true
         Task {
+            defer { isSending = false }
             clearMessages()
             if await auth.startPasswordReset(email: email) {
                 password = ""
@@ -1363,8 +1430,10 @@ struct SignInView: View {
 
     /// 再設定: 新しいパスワードに変えて、そのままログイン（ボタンと、新しいパスワードの欄の右下のキー）
     private func confirmReset() {
-        guard canConfirmReset, let sent = codeEntry.beginCheck() else { return }
+        guard canConfirmReset, !isSending, let sent = codeEntry.beginCheck() else { return }
+        isSending = true
         Task {
+            defer { isSending = false }
             clearMessages()
             let done = await auth.confirmPasswordReset(
                 email: email, code: sent, newPassword: password
@@ -1441,6 +1510,19 @@ struct SignInView: View {
 enum SignInLayout {
     /// 主ボタン: 写真のある画面なので白（CLAUDE.md の owner の好み。v2 の板の真鍮の案は取らない）
     static let primaryStyle = JPPillStyle.main(onPhoto: true)
+    /// 主ボタンの濃さ。送っている間は薄くしない（中の輪が見えるように。押せないのは `disabled` で止める）
+    static func primaryOpacity(enabled: Bool, sending: Bool) -> Double {
+        enabled || sending ? 1 : 0.4
+    }
+
+    /// 欄の縁を赤にするか。**ログインで、メールアドレスかパスワードが違うときだけ**——圏外、期限切れ、回数の上限、
+    /// Apple と Google の失敗は、欄を直しても変わらない。どちらが違うかは言わない（アカウントの有無が分かってしまう）ので両方の欄に付ける。
+    /// Apple と Google の失敗も種類は同じ `notAuthorized` になるので、出している文でも見分ける（`AuthStore.signInWithApple`）
+    static func marksFields(mode: SignInView.Mode, failure: AuthFailure, message: String?) -> Bool {
+        mode == .signIn && [.notAuthorized, .userNotFound].contains(failure)
+            && message == AuthMessage.text(for: .notAuthorized)
+    }
+
     /// 写真のタイル（板 v2: 4列×3段・1枚 120・隙間 3・-4°・左右に 20 はみ出し・上へ 30）
     static let tileColumns = 4
     static let tileRows = 3

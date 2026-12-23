@@ -228,8 +228,10 @@ final class SheetClosePlacementTests: XCTestCase {
             ("Features/Spots/CompositionPicker.swift",       // 構図（前は右の × の丸）
              ["SheetCloseButton(onContent: true)", "\"composition.close\"", "L(\"構図\"", "Spacer(minLength: 0)"]),
             ("Features/Profile/VisitedPrefectureCard.swift", // 行った県の札（前は右の真鍮の字）
-             ["SheetCloseButton(onContent: true, action: onClose)", "\"visitedMap.card.close\"",
-              "Text(prefecture)", "Spacer(minLength: 0)"]),
+             // 回数のボタンは見出しのすぐ下・スタンプより上、「＋1回」は真鍮の主ボタン（札 #1055 の行13）
+             ["header\n                        counter\n", "stampsBlock\n",
+              "SheetCloseButton(onContent: true, action: onClose)", "\"visitedMap.card.close\"",
+              "Text(prefecture)", "Spacer(minLength: 0)", ".jpOutlineButton(.confirm, tone: .accent, fullWidth: true)"]),
             ("Features/Trunk/TrunkWelcomeView.swift",        // はじめての硬貨・硬貨のお礼（前は右上の白の字）
              ["SheetCloseButton(onContent: true)", "\"\\(copy.id).close\"", "Spacer()"]),
             ("Features/Trunk/LabelArrivedView.swift",        // ラベルが届いた（投稿のお礼）

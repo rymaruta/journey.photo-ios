@@ -167,7 +167,8 @@ final class P2AccessibilityTests: XCTestCase {
         guard let start = parts.range(of: "struct JPField<Content: View>: View {"),
               let end = parts.range(of: "enum JPPillStyle") else { return XCTFail("JPField が無い") }
         let field = String(parts[start.lowerBound..<end.lowerBound])
-        XCTAssertTrue(field.contains(".strokeBorder(WebTheme.outline, lineWidth: 1)"), "見出し付きの欄の縁が薄い")
+        // 中身が違っていた欄だけ赤（札 #1055 の行10）。ふだんは outline
+        XCTAssertTrue(field.contains(".strokeBorder(isWrong ? WebTheme.danger : WebTheme.outline, lineWidth: 1)"), "見出し付きの欄の縁が薄い")
         XCTAssertFalse(field.contains("WebTheme.border"))
 
         let edit = try AppSources.code("Sources/JourneyPhoto/Features/Profile/EditPhotoView.swift")

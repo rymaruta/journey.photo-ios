@@ -400,9 +400,13 @@ extension NotificationsView {
         !BlockFilter.notifications([target], blocked: blocked).isEmpty
     }
 
-    /// 「通知をオンにする」の帯。写真の無い画面なので板（DesignSystem「黒塗りの真鍮」）どおり:
-    /// 案内の帯は accent-soft の地・合図のアイコンは真鍮（黒地の上）・文字は白・押す所は
-    /// 写真の無い画面の主ボタン＝真鍮の塗り（`accentFill`）に墨（`accentText`）。押せる所は 44pt
+    /// 「通知をオンにする」の帯の地（灰）
+    nonisolated static let pushBannerFill = BrandPalette.surface4
+
+    /// 「通知をオンにする」の帯。灰の地と細い縁、合図のアイコンと押す所の字は真鍮、文字は白。押せる所は 44pt。
+    ///
+    /// 2026-12-23 判断（札 #1055 の行11・板 NotificationsTop）: 前は真鍮の地に真鍮の塗りのボタンで、すぐ下の
+    /// 「コメントに続けて返す」（真鍮の地）と2つ続き、どちらが大事か分からなかった
     fileprivate func pushBanner(_ banner: ActivityPushBanner) -> some View {
         HStack(alignment: .center, spacing: 12) {
             Image(systemName: "bell.badge")
@@ -423,11 +427,8 @@ extension NotificationsView {
             Button { Task { await fixPush(banner) } } label: {
                 Text(banner.action)
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(WebTheme.accentText)
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: 34)
-                    .background(WebTheme.accentFill, in: Capsule())
-                    // 見た目は 34・当たりは 44（板: 当たり判定は 44・見た目は変えない）
+                    .foregroundStyle(WebTheme.accent)
+                    .padding(.horizontal, 10)
                     .frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)
                     .contentShape(Rectangle())
             }
@@ -438,10 +439,12 @@ extension NotificationsView {
             .accessibilityHint(banner.hint)
             .accessibilityIdentifier("notifications.pushBanner.action")
         }
-        .padding(.leading, 14)
-        .padding(.trailing, 8)
-        .padding(.vertical, 8)
-        .background(WebTheme.accentSoft, in: RoundedRectangle(cornerRadius: 14))
+        .padding(.leading, JPSpace.s)
+        .padding(.trailing, 6)
+        .padding(.vertical, 10)
+        .background(WebTheme.rgb(Self.pushBannerFill), in: RoundedRectangle(cornerRadius: JPRadius.field))
+        .overlay(RoundedRectangle(cornerRadius: JPRadius.field)
+            .strokeBorder(WebTheme.hairline, lineWidth: JPStroke.hairline))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("notifications.pushBanner")
     }
@@ -550,7 +553,12 @@ private struct NotificationRow: View {
                     (Text(line.who).bold().foregroundStyle(WebTheme.text)
                         + Text(line.rest).foregroundStyle(WebTheme.text2))
                         .font(JPFont.body)
-                        .lineLimit(line.lineLimit)
+                    if let quote = line.quote {
+                        Text(quote)
+                            .font(JPFont.body)
+                            .foregroundStyle(WebTheme.muted)
+                            .lineLimit(NotificationText.quoteLineLimit)
+                    }
                     if let first = entry.firstReaction {
                         Text(first.note)
                             .font(JPFont.caption)
