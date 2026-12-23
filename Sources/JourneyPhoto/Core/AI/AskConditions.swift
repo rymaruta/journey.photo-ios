@@ -22,6 +22,8 @@ struct AskConditions: Equatable, Sendable {
     var dayPart: ShootingTime.DayPart?
     var month: Int?
     var count: Int?
+    /// 穴場や、あまり知られていない所を聞いている（よく知られた所を下げて選ぶ）
+    var lesserKnown = false
     /// 現在地の近く
     var near = false
     /// 名前の書かれた観光スポット
@@ -63,7 +65,7 @@ struct AskConditions: Equatable, Sendable {
     /// 場所を選ぶ手がかりがあるか
     var finds: Bool {
         !topics.isEmpty || place != nil || season != nil || dayPart != nil || near || !spotIds.isEmpty || viewOf != nil
-            || !notPlaces.isEmpty || !notTopics.isEmpty || !notNames.isEmpty
+            || !notPlaces.isEmpty || !notTopics.isEmpty || !notNames.isEmpty || lesserKnown
     }
 
     // MARK: - 1つの質問を読む
@@ -78,6 +80,12 @@ struct AskConditions: Equatable, Sendable {
         + "|^と((?!は|で|から)[^、。,？?]){0,8}(撮れ|撮る|写る|写せ|(見え|見られ)(?!る?(の(?!は?どこ)|時|とき|頃|ころ|期間|季節|か|でしょ|[?？]|$)|ます)|望め|望む)"
         + "|^(も|まで)(よく|きれいに|綺麗に)?(見え|望め|望む|見渡せ)"
         + "|^(見え|バック|背景|ビュー)"
+    /// 穴場や、知られていない所を求める言い方。「人が少ない時間は？」「清水寺は空いてる？」は、所を探す言い方ではない
+    static let lesserKnownPattern = "(穴場|知る人ぞ知る|知られざる|隠れた名所)(?!の?(時|日|曜日|季節)|以外|じゃな|ではな)"
+        + "|(有名|メジャー|定番|王道)(な|の)?(所|ところ|とこ|場所|スポット|観光地|名所)?以外"
+        + "|((有名|メジャー|定番|王道)(じゃ|では?)な|知られて(い)?+な|マイナー(?=な)|(人|観光客)[がのは](あまり|あんまり|そんなに)?(少な|いな|居な|来な|こな)|混んで(い)?+な|混まな|混雑しな|(空|す)いて(い)?+(?=る))"
+        + "(い|くて|め|る)?+(?!の?(時|とき|頃|ころ|日|曜日|季節|月|の?は?いつ|の?か|です|かな|[?？]|$))"
+
     /// 表に無い言葉のうち、探す言葉ではないもの
     static let notKeywords: Set<String> = [
         "ひとり旅", "ふたり旅", "一緒", "両方", "以外", "今度", "週末", "来週", "今週", "明日", "今日", "明後日", "昨日", "来月", "今月", "今年", "来年", "施設",
@@ -126,6 +134,13 @@ struct AskConditions: Equatable, Sendable {
         var named: [(rows: [Int], range: Range<Int>)] = []
         var last: (topic: AskTopic, end: Int)?
         var subjectEnd = 0
+        var at = folded.startIndex
+        while let r = folded.range(of: Self.lesserKnownPattern, options: .regularExpression, range: at..<folded.endIndex) {
+            c.lesserKnown = true
+            let start = folded.distance(from: folded.startIndex, to: r.lowerBound)
+            use(start..<(start + folded.distance(from: r.lowerBound, to: r.upperBound)))
+            at = r.upperBound
+        }
         /// 台帳に無い地名など（「池袋」）。中の字を季節や話題に読まず、探す言葉にする
         var others: [String] = []
         let matches = index.matches(in: chars)
@@ -177,6 +192,8 @@ struct AskConditions: Equatable, Sendable {
                 if word != "梅雨" { others.append(word) }
             }
         }
+        // 「有名じゃない所」「有名な所以外」の「有名」を、定番の希望と読まない
+        if c.lesserKnown { c.topics.removeAll { $0.id == "famous" } }
         // 「お寺じゃなくて別のお寺」は、お寺を探している。「京都は去年行ったけど、京都の別の寺」も京都
         c.notTopics.removeAll { c.topics.contains($0) }
         c.notPlaces.removeAll { p in places.contains { $0.place == p } }
@@ -746,7 +763,7 @@ struct AskConditions: Equatable, Sendable {
                 next.topics = before.subjects + next.topics
                 next.either = before.either
             }
-            next.topics += before.wishes.filter { !next.topics.contains($0) }
+            next.keepWishes(before)
             if next.season == nil, next.month == nil { next.season = before.season; next.month = before.month }
             if next.dayPart == nil { next.dayPart = before.dayPart }
             if next.keywords.isEmpty { next.keywords = before.keywords }
@@ -771,7 +788,7 @@ struct AskConditions: Equatable, Sendable {
             next.topics = before.subjects.filter { !notTopics.contains($0) } + next.topics
             next.either = before.either
         }
-        next.topics += before.wishes.filter { !next.topics.contains($0) }
+        next.keepWishes(before)
         if next.season == nil, next.month == nil { next.season = before.season; next.month = before.month }
         if next.dayPart == nil { next.dayPart = before.dayPart }
         if next.keywords.isEmpty { next.keywords = before.keywords }
@@ -797,6 +814,13 @@ struct AskConditions: Equatable, Sendable {
             next = next.excluding(before, shown, repeating: unseen)
         }
         return next
+    }
+
+    /// 前の希望を引き継ぐ。「穴場は？」と「有名な所は？」は、後に聞いた方だけ
+    private mutating func keepWishes(_ before: AskConditions) {
+        let wantsFamous = topics.contains { $0.id == "famous" }
+        topics += before.wishes.filter { !topics.contains($0) && !(lesserKnown && $0.id == "famous") }
+        lesserKnown = lesserKnown || (before.lesserKnown && !wantsFamous)
     }
 
     /// 前に断られた所（「函館山はもう行った」）を、続きの質問でも外したままにする

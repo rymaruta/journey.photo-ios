@@ -8,7 +8,7 @@ import Foundation
 /// 1. **地名、近さ、前に出した所**で候補を決める（外さない。外すのは、続きの質問で引き継いだ地名だけ）
 /// 2. 見たいもの（`AskTopic`）、季節、時間帯がいくつ合うかを数え、**いちばん多く合う組だけ**を残す。全部は合わないとき、
 ///    どれを外したかを `relaxed` に書く
-/// 3. 組の中を、合い方の強さ、希望（子ども連れなど）、案内の厚さで並べ、同じ県、市、種類が続かないように選ぶ
+/// 3. 組の中を、合い方の強さ、希望（子ども連れなど）、知られ具合で並べ、同じ県、市、種類が続かないように選ぶ
 ///
 /// 通信もAIも使わない純粋な計算。詳細（案内の文）がまだ無い行は、種類と名前と、案内のある季節と時間帯だけで見る。
 /// 文まで見たい行は `needs` が選び、呼び手が詳細を重ねてからもう一度 `rank` に渡す。
@@ -19,6 +19,9 @@ enum AskSearch {
     static let wideAroundKm = 25.0
     /// 「海も温泉も」のように2つを求められたとき、まわりにあると言える近さ
     static let besideKm = 3.0
+
+    /// 知られ具合がこれ以上なら、よく知られた所と数える（公開の行の上から約1/6）
+    static let wellKnown = 6
 
     /// 全部に合う所がこれより少なければ、一部だけに合う所を足す
     static let fewest = 3
@@ -271,12 +274,27 @@ enum AskSearch {
         }
     }
 
-    /// 案内の厚さ（ほかの条件が同じときの並び）。写真があり、季節と時間帯の案内があり、よく知られた所を先に
-    private static func richness(_ s: OfficialSpot, texts: [String], position: Int) -> Double {
-        var v = s.hasPhoto ? 1.0 : 0
-        v += 0.12 * Double(min(s.seasonKeys.count, 4)) + 0.12 * Double(min(s.timeKeys.count, 4))
+    /// 並びの点のうち、合い方のほかの分: 知られ具合（索引の `fame`）、写真、案内、台帳の順。
+    /// 2026-12-23 判断: 前は案内の数だけで厚さを見て、案内の無いルーヴル美術館が「パリの美術館」に出なかった。
+    /// 知られ具合を足し、案内の数は、その季節か時間帯を聞かれたときだけ数える（全部の台帳で80問を流して決めた）。
+    /// `fits` = いちばんよく合う所の1つ。**知られ具合で、よく合う所を追い越させない**
+    private static func richness(_ s: OfficialSpot, _ c: AskConditions, texts: [String], position: Int, fits: Bool = true) -> Double {
+        var v = s.hasPhoto ? 0.5 : 0
+        let bySeason = c.season != nil || c.subjects.contains { $0.season != nil }
+        let byTime = c.dayPart != nil || c.subjects.contains { $0.dayPart != nil }
+        if bySeason { v += 0.12 * Double(min(s.seasonKeys.count, 4)) }
+        if byTime { v += 0.12 * Double(min(s.timeKeys.count, 4)) }
         if !(s.aliases?.value ?? []).isEmpty { v += 0.2 }
         if mentions(texts, ["国宝", "世界遺産", "特別名勝", "日本三", "100選", "百選", "観光名所", "代表する"]) { v += 0.5 }
+        let known = s.fame?.value ?? 0
+        // 台帳の順もよく知られた順なので、穴場を聞かれたときは使わない
+        if c.lesserKnown { return v - 0.6 * Double(max(0, known - 3)) }
+        // 「静かな所」では、よく知られた所を上げも下げもしない
+        if fits, !c.wishes.contains(where: { $0.id == "calm" }) {
+            // 桜や夜景の名所は、名前の知られた順とは違う（城や湖が、花見山や奥入瀬渓流を追い越していた）
+            let weight = bySeason || byTime ? 0.3 : c.wishes.contains { $0.id == "famous" } ? 0.9 : 0.6
+            v += weight * Double(known)
+        }
         return v + 2.5 / (1 + Double(position) / 8)
     }
 
@@ -327,7 +345,7 @@ enum AskSearch {
                     // 読みで聞かれたときは、読みがそのまま同じで、地名で区別していない名前（「播州 清水寺」より「清水寺」）
                     let read = row.spot.reading == c.spotName && !row.spot.name.contains { " 　（(".contains($0) }
                     let same = row.spot.name == c.spotName || read ? 10.0 : 0
-                    return (row, same + richness(row.spot, texts: texts(row.spot), position: row.position))
+                    return (row, same + richness(row.spot, c, texts: texts(row.spot), position: row.position))
                 }
                 sorted = ranked.sorted { $0.score > $1.score }.map(\.row)
             }
@@ -385,7 +403,6 @@ enum AskSearch {
             if let month = c.month, AskLibrary.mentions(cand.spot, month: month, season: c.season) { row.score += 2 }
             let season = c.season ?? c.subjects.compactMap(\.season).first
             if let season, closed(cand.spot, in: season) { row.score -= 3 }
-            row.score += richness(cand.spot, texts: body, position: cand.position)
             return row
         }
         if !around.isEmpty {
@@ -415,9 +432,16 @@ enum AskSearch {
                 for j in needs.indices where scored[i].met[j] { scored[i].level += 0.6 * (1 - Double(counts[j]) / most) }
             }
         }
+        let best = scored.map(\.level).max() ?? 0
+        let floor = best >= 1 ? best - 0.35 : best * 0.9
+        // 案内の厚さと知られ具合は、合い方の点を付け終えてから足す
+        let top = scored.filter { $0.level >= floor }.map(\.score).max() ?? 0
+        for i in scored.indices {
+            let r = scored[i]
+            scored[i].score += richness(r.c.spot, c, texts: texts(r.c.spot), position: r.c.position, fits: r.score >= top - 0.2)
+        }
         // いちばん多く合う組だけ
         if !needs.isEmpty {
-            let best = scored.map(\.level).max() ?? 0
             guard best > 0 else {
                 if c.named == .around, c.radiusKm == nil {
                     // すぐ近くに無ければ、少し広げて探し直す
@@ -429,7 +453,6 @@ enum AskSearch {
                 found.picks = []
                 return found
             }
-            let floor = best >= 1 ? best - 0.35 : best * 0.9
             let all = scored
             scored = scored.filter { $0.level >= floor }
             // 全部に合う所が1つか2つしか無ければ、見たいものには合う所を足して3つにする（どれが一部だけかは伝える）
@@ -460,10 +483,11 @@ enum AskSearch {
 
         let ordered: [Scored]
         if (c.near && here != nil) || c.named == .around {
-            // 近さで聞かれたら近い順（希望があれば、合う所を先に）
+            // 近さで聞かれたら近い順（希望があれば、合う所を先に。穴場なら、よく知られた所を後に）
             ordered = Array(scored.sorted { ($0.c.km ?? .infinity) - wishBonus($0) < ($1.c.km ?? .infinity) - wishBonus($1) }.prefix(limit(c)))
             func wishBonus(_ r: Scored) -> Double {
-                wishes.isEmpty ? 0 : wishes.reduce(0) { $0 + strength($1, r.c.spot, texts: texts(r.c.spot)) } * 3
+                let hidden = c.lesserKnown && (r.c.spot.fame?.value ?? 0) >= wellKnown ? -3.0 : 0
+                return hidden + (wishes.isEmpty ? 0 : wishes.reduce(0) { $0 + strength($1, r.c.spot, texts: texts(r.c.spot)) } * 3)
             }
         } else {
             // 海外の1つの都市の中では、市の欄の書き方（「パリ」「3区」、書いていない）の違いで順を変えない

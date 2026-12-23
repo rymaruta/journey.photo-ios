@@ -74,6 +74,9 @@ struct OfficialSpot: Decodable, Identifiable, Equatable {
     /// 索引の見どころ（`sakura`・`koyo`・`snow`・札 #797）。季節の案内の文から作る印で、配る側が載せたら読む。
     /// **今の索引には無い**（2026-12-02）。無い行は、詳細を重ねた後の季節の案内の文から読む（`SpotSight.sights(of:)`）
     var sightKinds: LenientStringList? = nil
+    /// 索引の「どれくらい知られた所か」（1〜9、大きいほど知られている。Wikipedia の言語版の数から配る側が作る・2026-12-23〜）。
+    /// 「AI に聞く」の並びだけが使う。点の付かない行と、古い索引の行には無い（nil）
+    var fame: LenientFame? = nil
     /// 詳細の区分（`/app/data/spot-feed/<shard>.json`）。**サービスが付ける**（JSON の鍵ではない）
     var shard: String? = nil
     /// **索引だけで読み、まだ詳細を重ねていない行。** 写真・概要・季節/時間帯の文・時刻帯が無い。
@@ -82,7 +85,7 @@ struct OfficialSpot: Decodable, Identifiable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case spotId, slug, name, nameEn, reading, region, coords, category, summary, stage,
-             draftedAt, verifiedAt, image, seasonalGuide, timeOfDayGuide, timeZone, hasImage, pagePhotos, aliases
+             draftedAt, verifiedAt, image, seasonalGuide, timeOfDayGuide, timeZone, hasImage, pagePhotos, aliases, fame
         case seasonKinds = "seasons"
         case timeKinds = "times"
         case sightKinds = "sights"
@@ -311,6 +314,15 @@ struct LenientFlag: Decodable, Equatable {
     init(from decoder: Decoder) throws {
         value = (try? Bool(from: decoder)) ?? false
     }
+}
+
+/// 知られ具合を**決して投げずに**読む入れ物（索引の `fame`）。整数でなければ 0、範囲の外は 0〜9 に収める
+struct LenientFame: Decodable, Equatable {
+    let value: Int
+
+    init(_ value: Int) { self.value = min(max(value, 0), 9) }
+
+    init(from decoder: Decoder) throws { self.init((try? Int(from: decoder)) ?? 0) }
 }
 
 /// 季節の案内の欄を**決して投げずに**読む入れ物（`LenientSpotImage` と同じ理由）。

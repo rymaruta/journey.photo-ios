@@ -194,7 +194,7 @@ struct AskBrief: Equatable, Sendable {
         // 「函館山ではなくて別のとこがいい」。「清水寺はもう行った」だけなら、別の所を求めていない
         if !c.notNames.isEmpty, AskConditions.asksForOthers(text) { return true }
         // 「雨の日の過ごし方は？」のように、場所の手がかりが天気だけの質問も
-        if c.place == nil, c.notTopics.isEmpty, c.notPlaces.isEmpty, c.season == nil, c.dayPart == nil, !c.near, c.named == nil, c.viewOf == nil, !text.contains("どこ"), c.topics.allSatisfy({ $0.kind == .setting }) { return false }
+        if c.place == nil, c.notTopics.isEmpty, c.notPlaces.isEmpty, c.season == nil, c.dayPart == nil, !c.near, c.named == nil, c.viewOf == nil, !c.lesserKnown, !text.contains("どこ"), c.topics.allSatisfy({ $0.kind == .setting }) { return false }
         return c.finds
     }
 
@@ -288,6 +288,7 @@ struct AskBrief: Equatable, Sendable {
         if wantsSpots, !picks.isEmpty, !guessed.isEmpty {
             lines.append("\(guessed.joined(separator: "、"))に向くかは、種類からの見立てで、確かめた情報ではない。")
         }
+        if wantsSpots, !picks.isEmpty, conditions.lesserKnown { lines.append("よく知られた所を避けて選んだ。人が少ないかは確かめていない。") }
         if noLocation { lines.append("利用者の現在地は分からない。近さは比べていない。") }
         let gaps = conditions.gaps.filter { $0 != .weather }
         let official = gaps.filter { ![.crowd, .food, .stay].contains($0) }
