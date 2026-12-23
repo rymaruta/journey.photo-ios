@@ -155,6 +155,8 @@ struct AskBrief: Equatable, Sendable {
         let intent = AskQuery.intent(question, reading: reading)
         let text = SearchSentence.fold(question).lowercased()
         if AskQuery.asksHowToUse(question) || c.explains { return false }
+        // 名指しの所が見つからないことを言う（札は0枚）
+        if c.asksUnknownName { return true }
         if c.only != nil { return true }
         // 「おすすめのカメラは？」は、所を探していない
         if !AskQuery.mentionsSpot(text), !c.finds, ["カメラ", "レンズ", "三脚", "スマホ", "土産", "みやげ", "アプリ"].contains(where: { text.contains($0) }) { return false }
@@ -168,7 +170,9 @@ struct AskBrief: Equatable, Sendable {
         if intent.howTo, !c.finds { return false }
         if intent.spots { return true }
         // 名前の書かれた所の由来や住所を聞く質問は、すすめる札を出さない（答えの材料には渡す・`searches`）
-        if c.named == .itself { return ["行きたい", "見たい", "撮りたい", "行くなら", "見え", "見られ", "望め", "撮れ"].contains { text.contains($0) } }
+        if c.named == .itself { return ["行きたい", "いきたい", "見たい", "撮りたい", "行くなら", "見え", "見られ", "望め", "撮れ"].contains { text.contains($0) } }
+        // 「函館山ではなくて別のとこがいい」。「清水寺はもう行った」だけなら、別の所を求めていない
+        if !c.notNames.isEmpty, AskConditions.asksForOthers(text) { return true }
         // 「雨の日の過ごし方は？」のように、場所の手がかりが天気だけの質問も
         if c.place == nil, c.season == nil, c.dayPart == nil, !c.near, c.viewOf == nil, !text.contains("どこ"), c.topics.allSatisfy({ $0.kind == .setting }) { return false }
         return c.finds
@@ -303,7 +307,7 @@ struct AskBrief: Equatable, Sendable {
 
     /// 読み取りの札に出す言葉（地名と近さは呼び手が先に出す）
     var chipLabels: [String] {
-        var out: [String] = (conditions.notPlaces.map(\.label) + conditions.notTopics.map(\.label)).map { L("\($0)以外", "Not \($0)") }
+        var out: [String] = (conditions.notPlaces.map(\.label) + conditions.notTopics.map(\.label) + conditions.notNames).map { L("\($0)以外", "Not \($0)") }
         // 「紅葉」の質問も秋の札を出す（札の案内の文は、この札の季節で選ぶ・`AskLibrary.season(fromChips:)`）
         if let s = season { out.append(s.label) }
         if let d = conditions.dayPart { out.append(d.phrase) }

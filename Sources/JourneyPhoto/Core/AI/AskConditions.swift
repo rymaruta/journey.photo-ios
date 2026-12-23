@@ -38,10 +38,15 @@ struct AskConditions: Equatable, Sendable {
     /// 「東京以外」「お寺以外」で外す地名と見たいもの（「兼六園以外」は `excluded`）
     var notPlaces: [AskPlace] = []
     var notTopics: [AskTopic] = []
+    /// 断られた観光スポット（「函館山じゃなくて」）の、打った名前と番号（`excluded` にも入れる）
+    var notNames: [String] = []
+    var notSpots: Set<String> = []
     /// 前に出した所を外す（「ほかには？」）
     var excluded: Set<String> = []
     /// 前に出した所の中だけ（「そこは」「2つ目は」）
     var only: [String]?
+    /// 名前を書いて「どんなところ？」「どこ？」と聞かれたのに、条件が1つも読めなかった（`keywords` にその名前を入れる）
+    var asksUnknownName = false
     /// 前に出した所の説明を求めている（「もっと詳しく教えて」）。材料に渡すが、札は出さない
     var explains = false
 
@@ -51,7 +56,7 @@ struct AskConditions: Equatable, Sendable {
     /// 場所を選ぶ手がかりがあるか
     var finds: Bool {
         !topics.isEmpty || place != nil || season != nil || dayPart != nil || near || !spotIds.isEmpty || viewOf != nil
-            || !notPlaces.isEmpty || !notTopics.isEmpty
+            || !notPlaces.isEmpty || !notTopics.isEmpty || !notNames.isEmpty
     }
 
     // MARK: - 1つの質問を読む
@@ -72,7 +77,7 @@ struct AskConditions: Equatable, Sendable {
         "何時", "初心者", "一人", "一人旅", "二人", "女子旅", "友達", "友人", "夫婦", "両親", "半日", "一日", "午前", "午後", "雰囲気", "情報", "一覧", "候補",
         "連休", "夏休", "冬休", "春休", "休日", "平日", "写真スポット", "カメラ", "スマホ", "以内", "程度",
         "最高", "最近", "本当", "全部", "素敵", "可愛", "写真映", "旅先", "行先", "行き先",
-        "観光名所", "エリア", "ところ", "コース", "ルート", "プラン", "見頃", "例年", "混", "名所", "スポット", "場合", "大丈夫", "可能",
+        "パス", "観光名所", "エリア", "ところ", "コース", "ルート", "プラン", "見頃", "例年", "混", "名所", "スポット", "場合", "大丈夫", "可能",
     ]
 
     /// 丸ごとその言葉のときだけ落とす（「日本三景」の「日本」は落とさない）
@@ -123,7 +128,9 @@ struct AskConditions: Equatable, Sendable {
                 switch m.hit {
                 case .place(let p): c.notPlaces.append(p)
                 case .topic(let t): if !c.notTopics.contains(t) { c.notTopics.append(t) }
-                case .spots(let rows): notRows += rows
+                case .spots(let rows):
+                    notRows += rows
+                    c.notNames.append(typed(m.range))
                 case .other: break
                 }
                 continue
@@ -150,7 +157,8 @@ struct AskConditions: Equatable, Sendable {
                 if word != "梅雨" { others.append(word) }
             }
         }
-        c.excluded = Set(notRows.map { spots[$0].spotId })
+        // 「お寺じゃなくて別のお寺」は、お寺を探している
+        c.notTopics.removeAll { c.topics.contains($0) }
         c.place = combined(places)
         if c.place == nil, folded.contains("日本以外") { c.place = AskPlace(label: L("海外", "abroad"), area: .abroad) }
         if c.place == nil, let t = c.topics.first(where: { !$0.countries.isEmpty }) {
@@ -179,8 +187,19 @@ struct AskConditions: Equatable, Sendable {
         c.count = reading.count.map { min(max($0, 1), AskLibrary.maxSpots) }
         var words = ([reading.text].compactMap { $0 } + reading.unused).compactMap(AskLibrary.keywordWord)
             .compactMap(bareKeyword)
-        words = (others.filter { w in !c.gaps.contains { $0.words.contains(w) } && w != "海外" } + words)
-            .filter { !folded.contains($0 + "以外") }
+        words = others.filter { w in !c.gaps.contains { $0.words.contains(w) } && w != "海外" } + words
+        // 「スカイツリー以外」「スカイツリーじゃなくて」。名前の一部で引けたら、その所を外す
+        words.removeAll { w in
+            guard let at = ranges(of: Array(w), in: chars).first(where: { turnsDown(String(chars[$0.upperBound...])) }) else { return false }
+            let rows = index.partial(w)
+            if !rows.isEmpty, rows.count <= 12 {
+                notRows += rows
+                c.notNames.append(typed(at))
+            }
+            return true
+        }
+        c.notSpots = Set(notRows.map { spots[$0].spotId })
+        c.excluded = c.notSpots
 
         // 表にも名前にも無い言葉は、名前の一部として引いてみる（「スカイツリー」）
         if named.isEmpty {
@@ -200,6 +219,20 @@ struct AskConditions: Equatable, Sendable {
             words.removeAll { $0 == w }
         }
         c.keywords = words.map { typed($0) }
+        // 「しらびそ高原ってどんなところ？」の高原は、名前の一部。台帳に無ければ、ほかの高原を並べない
+        if named.isEmpty, places.isEmpty, !nearHit, c.topics.count == 1, c.gaps.isEmpty, folded.range(of: "どんな|どういう", options: .regularExpression) != nil,
+           let name = askedName(folded), !name.contains("の"), let tail = c.topics[0].words.first(where: { name.hasSuffix($0) }),
+           name.count >= tail.count + 2, let before = name.dropLast(tail.count).last, !"いなるた ".contains(before) {
+            c.topics = []
+            c.season = nil
+            c.dayPart = nil
+            c.keywords = [typed(name)]
+        }
+        if named.isEmpty, !c.finds, !nearHit, c.gaps.isEmpty, c.month == nil, c.count == nil, let name = askedName(folded) {
+            // 読めない名前（「とうじんぽうってどんなところ？」）を黙って捨てると、関係のない所が並ぶ。探す言葉にして、無ければ「無い」と言う
+            c.asksUnknownName = c.keywords.isEmpty || c.keywords == [typed(name)]
+            if c.keywords.isEmpty { c.keywords = [typed(name)] }
+        }
 
         if let first = named.first {
             // 同じ名前の所が何か所もあるとき、地名が書いてあればその中
@@ -225,7 +258,35 @@ struct AskConditions: Equatable, Sendable {
         return c
     }
 
-    /// すぐ後ろに「以外」がある地名、見たいもの、所の名前の番号。「東京と神奈川以外」は両方
+    /// 「〇〇ってどんなところ？」「〇〇はどこ？」の〇〇。「おすすめの所はどこ？」「ここはどこ？」のように、名前ではないものは nil
+    static func askedName(_ question: String) -> String? {
+        let ask = "(って|とは|というのは|は)[、\\s]*(どんな|どういう|どこ(ですか|でしょうか|なの|だっけ|に(あ|在)[^、。]{0,6})?[?？。\\s]*$|(何|なに)(ですか)?[?？]*$)"
+        guard let r = question.range(of: ask, options: .regularExpression) else { return nil }
+        let name = String(question[..<r.lowerBound]).trimmingCharacters(in: CharacterSet(charactersIn: " 、。「」"))
+        let plain = "おすすめ|オススメ|人気|有名|きれい|綺麗|いい|良い|よい|所|ところ|とこ|場所|スポット|名所|見どころ|みどころ|観光|今日|明日|週末|きょう|あした|しゅうまつ|こんど|今度|次|つぎ"
+            + "|ここ|そこ|それ|これ|あれ|どれ|この|その|あの|わたし|私|みんな|ほか|他|一番|いちばん|駐車|トイレ|入口|出口|駅|店|宿|いま|最|さいきん|[のなたるいでを]$"
+        guard (3...20).contains(name.count), name.range(of: plain, options: .regularExpression) == nil else { return nil }
+        return name
+    }
+
+    /// 名前や地名のすぐ後ろが、それを外す言い方か（「〜以外」「〜じゃなくて」「〜を除いて」「〜はもう行った」）。
+    /// 「〜だけじゃなくて」は断っていない（すぐ後ろが「だけ」なので当たらない）。「京都ではなくなった？」「京都じゃない？」も違う
+    static func turnsDown(_ after: String) -> Bool {
+        func hit(_ pattern: String) -> Bool { after.range(of: "^[\\s、]*(\(pattern))", options: .regularExpression) != nil }
+        if hit("以外|いがい") { return true }
+        if hit("を?(除い|除き|除く|のぞい|のぞき|抜い|外し|はずし|避け|さけ)|(は|の)?(抜き|ぬき)(で|の|に|が|なら)") { return true }
+        if hit("(では|じゃ)なく(?!て?も|な[っるりれ])") { return true }
+        if hit("(では|じゃ)ない(?!の?(です|でしょ|だろ|だっ)?(か|よ|ね|けど|が)?([?？。、]|$)|か|ん|と|って|けど|なら|です|よ)") { return true }
+        if hit("は、?(もう)?(いいから|いいので|いいや|パス|嫌|いや(だ|で|な)|やめ(て|と|た)|避け|外し|はずし|抜い|除)") { return true }
+        // もう行った。「もう行ったほうがいい？」「行ったあとに寄れる所」「もう行ったことある？」は断っていない
+        let went = "(行った|いった|行きました|行ってきた|見た|みた)"
+        let other = "[^?？]*(別|ほか|他|違う|ちがう|以外|次)"
+        if hit("(は|には|へは|も|に)?、?((もう|すでに|前に|以前|この前|何度も|何度か|何回も|何回か|去年|昨日|一度)、?)+\(went)(?!方|ほう|後|あと|帰り|ついで|時|とき|ら|り|の?[?？]|か(?!ら)|こと(が|は|も)?(ある|あります|ありません|あった)(か|の)?[?？])") { return true }
+        if hit("(は|には|へは|も|に)?\(went)こと(が|は|も)?(ある|あります|あった)(の?(から|ので|んで|し)|[。、\\s]|$)") { return true }
+        return hit("(は|には|へは|も|に)?\(went)(こと(が|は|も)?(ある|あります|あった))?(から|ので|んで|んだけど|けど|し|んですが|んですけど)\(other)")
+    }
+
+    /// 外す地名、見たいもの、所の名前の番号（`turnsDown`）。「東京と神奈川以外」は両方
     static func exceptions(_ matches: [AskSpotIndex.Match], _ chars: [Character]) -> Set<Int> {
         func sameKind(_ a: AskSpotIndex.Hit, _ b: AskSpotIndex.Hit) -> Bool {
             switch (a, b) {
@@ -236,7 +297,20 @@ struct AskConditions: Equatable, Sendable {
         var out: Set<Int> = []
         for i in matches.indices.reversed() {
             let end = matches[i].range.upperBound
-            if String(chars[end...].prefix(2)) == "以外" { out.insert(i); continue }
+            let after = String(chars[end...])
+            // 向き不向きの希望（「有名じゃない所」）は、「以外」と書かれたときだけ外す
+            let isWish = { if case .topic(let t) = matches[i].hit { return t.kind != .subject }; return false }()
+            if isWish ? after.hasPrefix("以外") : turnsDown(after) {
+                // 「清水寺の紅葉じゃなくて別の紅葉」で断ったのは、清水寺
+                if case .topic = matches[i].hit, !after.hasPrefix("以外"), i > 0, case .spots = matches[i - 1].hit,
+                   String(chars[matches[i - 1].range.upperBound..<matches[i].range.lowerBound]) == "の",
+                   after.range(of: "別|ほか|他|違う", options: .regularExpression) != nil {
+                    out.insert(i - 1)
+                } else {
+                    out.insert(i)
+                }
+                continue
+            }
             guard out.contains(i + 1), sameKind(matches[i].hit, matches[i + 1].hit), end <= matches[i + 1].range.lowerBound,
                   ["と", "や", "、", "か", "とか"].contains(String(chars[end..<matches[i + 1].range.lowerBound])) else { continue }
             out.insert(i)
@@ -267,10 +341,10 @@ struct AskConditions: Equatable, Sendable {
         // 「兼六園は金沢駅から近い？」「兼六園に近い駐車場は？」は、その所のこと。別の所か見たいものを求めているときだけ近く。
         // 「兼六園に近い見どころは？」は近くの別の所なので、下の「見どころ」より先に見る
         if hit("^(に|から)(一番|いちばん)?近い") {
-            return subjectFollows || hit("^(に|から)(一番|いちばん)?近い[^。？?]{0,12}(見どころ|見処|\(wanted))")
+            return subjectFollows || hit("^(に|から)(一番|いちばん)?近い[^。？?]{0,12}(見どころ|みどころ|見処|\(wanted))")
         }
         // 「兼六園の紅葉の見所は？」「兼六園でおすすめの見どころは？」「兼六園のトイレの場所は？」
-        if hit("見所|見どころ|見処|^の?(見ごろ|見頃|場所(は|を|って|が|[?？]|$)|所在地)") { return false }
+        if hit("見所|見どころ|みどころ|見処|^の?(見ごろ|見頃|場所(は|を|って|が|[?？]|$)|所在地)") { return false }
         if hit("^の(?!おすすめ|オススメ|人気|有名|きれい|綺麗|素敵|静か|一番|いちばん|ほか|他)[^、。？?]{1,8}の場所(は|を|って|が|[?？]|$)") { return false }
         return hit("^(で|の)[^。？?]{0,12}\(wanted)") || hit("^で[^。？?]{0,6}観光(?!案内)")
             || hit("^(に行った|に行く|を見た)(後|あと|帰り|ついで|前)[^。？?]{0,12}\(wanted)")
@@ -435,7 +509,7 @@ struct AskConditions: Equatable, Sendable {
         let continues = (more || closer) && (before.near || before.named == .around)
         if near, named == nil, !continues {
             guard Self.isShortSwap(q) || closer else { return more ? excluding(before, shown) : self }
-            var next = self
+            var next = keepingTurnedDown(before)
             if next.subjects.isEmpty {
                 next.topics = before.subjects + next.topics
                 next.either = before.either
@@ -454,7 +528,7 @@ struct AskConditions: Equatable, Sendable {
         guard more || closer || (!complete && finds && q.count <= 24) else { return self }
         if complete && !closer { return more ? excluding(before, shown) : self }
 
-        var next = self
+        var next = keepingTurnedDown(before)
         if next.place == nil {
             if let old = before.place, !notPlaces.contains(where: { old.isInside($0) }) { next.place = old }
             next.notPlaces += before.notPlaces.filter { !next.notPlaces.contains($0) }
@@ -490,6 +564,15 @@ struct AskConditions: Equatable, Sendable {
         } else if more {
             next = next.excluding(before, shown)
         }
+        return next
+    }
+
+    /// 前に断られた所（「函館山はもう行った」）を、続きの質問でも外したままにする
+    private func keepingTurnedDown(_ before: AskConditions) -> AskConditions {
+        var next = self
+        next.notSpots.formUnion(before.notSpots.subtracting(spotIds))
+        next.notNames = SearchSentence.unique(notNames + (spotIds.isEmpty ? before.notNames : []))
+        next.excluded.formUnion(next.notSpots)
         return next
     }
 

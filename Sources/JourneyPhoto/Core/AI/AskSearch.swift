@@ -303,7 +303,9 @@ enum AskSearch {
             var sorted = pool
             if c.only == nil {
                 let ranked = pool.map { row -> (row: Candidate, score: Double) in
-                    let same = row.spot.name == c.spotName ? 10.0 : 0
+                    // 読みで聞かれたときは、読みがそのまま同じで、地名で区別していない名前（「播州 清水寺」より「清水寺」）
+                    let read = row.spot.reading == c.spotName && !row.spot.name.contains { " 　（(".contains($0) }
+                    let same = row.spot.name == c.spotName || read ? 10.0 : 0
                     return (row, same + richness(row.spot, texts: texts(row.spot), position: row.position))
                 }
                 sorted = ranked.sorted { $0.score > $1.score }.map(\.row)
