@@ -29,6 +29,8 @@ enum AskAbroad {
         var cityCount = 0
         /// 都市が県の欄に入っている行の「県|市」と、その県
         var metros: Set<String> = []
+        /// 名前だけがその都市の字で始まる所の「県|市」
+        var namesakes: Set<String> = []
         /// 県や州
         var provinces: Set<String> = []
         var provinceCount = 0
@@ -37,14 +39,16 @@ enum AskAbroad {
 
     /// 地名の字（`AskSpotIndex.key`）→ 場所
     static func places(_ spots: [OfficialSpot]) -> [String: AskPlace] {
-        var rows: [String: (region: OfficialSpot.Region, count: Int)] = [:]
+        var rows: [String: (region: OfficialSpot.Region, count: Int, names: [String])] = [:]
         for s in spots where s.isAbroad {
             guard let r = s.region else { continue }
-            rows["\(r.country ?? "")|\(AskPlace.cityKey(r))", default: (r, 0)].count += 1
+            let key = "\(r.country ?? "")|\(AskPlace.cityKey(r))"
+            rows[key, default: (r, 0, [])].count += 1
+            rows[key]?.names.append(s.name)
         }
         /// 字 → 国 → 行
         var seen: [String: [String: Seen]] = [:]
-        for (region, count) in rows.values {
+        for (region, count, _) in rows.values {
             let country = region.country ?? "", key = AskPlace.cityKey(region)
             // 市の欄と県の欄が同じ字（「パリ、パリ」）でも、1度だけ数える
             var counted = Set<String>()
@@ -70,28 +74,45 @@ enum AskAbroad {
             }
         }
 
+        // 市の欄が隣の市や郡でも、名前がその都市の字で始まる所（「チェンマイ動物園」「ソウル大公園」）。その都市に合う所が無いときだけ見る
+        for (region, _, names) in rows.values {
+            let country = region.country ?? ""
+            for word in namedCity(names, among: seen, in: country) { seen[word]?[country]?.namesakes.insert(AskPlace.cityKey(region)) }
+        }
+
         var out: [String: AskPlace] = [:]
         for (word, countries) in seen {
             // 同じ字の都市がいくつかの国にあれば、所のずっと多い国だけ（「バンクーバー」はカナダ）
             let most = countries.values.map(\.total).max() ?? 0
-            let kept = countries.values.filter { $0.total * 3 >= most }
+            var kept = countries.values.filter { $0.total * 3 >= most }
+            // 州や地方だけが残り、同じ字の都市が別の国にあれば、その都市も（カナダのビクトリア、イギリスのカンタベリー）
+            if kept.allSatisfy({ $0.cityCount == 0 }) { kept += countries.values.filter { $0.cityCount > 0 } }
             let all = kept.reduce(into: Seen()) { sum, s in
                 sum.cityKeys.formUnion(s.cityKeys)
                 sum.cityNames.formUnion(s.cityNames)
                 sum.metros.formUnion(s.metros)
+                sum.namesakes.formUnion(s.namesakes)
                 sum.provinces.formUnion(s.provinces)
                 sum.cityCount += s.cityCount
                 sum.provinceCount += s.provinceCount
             }
             // 都市の所が少なく、同じ名前の県や島に多ければ、広い方（「クスコ」「済州」「セブ」）
             if !all.provinces.isEmpty, all.cityCount < 5, all.provinceCount > all.cityCount {
+                // 同じ字の都市が、その州の外にもあれば両方（レオン県と、レオン市のレオン大聖堂）
+                let areas = all.provinces.union(all.metros), outside = all.cityKeys.filter { !areas.contains(AskPlace.prefecture(ofKey: $0)) }
+                guard outside.isEmpty else {
+                    out[word] = AskPlace(label: all.cityNames.first { AskSpotIndex.key($0) == word } ?? word, area: .any([.prefectures(areas), .cities(outside)]))
+                    continue
+                }
                 out[word] = AskPlace(label: all.provinces.count == 1 ? all.provinces.first!.replacingOccurrences(of: "特別自治道", with: "") : word, area: .prefectures(all.provinces.union(all.metros)))
             } else {
-                out[word] = AskPlace(label: all.cityNames.count == 1 ? all.cityNames.first! : word, area: .cities(all.cityKeys))
+                out[word] = AskPlace(label: all.cityNames.count == 1 ? all.cityNames.first! : word, area: .cities(all.cityKeys), namesakes: all.namesakes.subtracting(all.cityKeys))
             }
         }
         for (word, place) in out {
             let other = otherSpelling(word)
+            // 「ヴァレー」（スイスの州）は引くが、「バレー」は引かない
+            if ordinary.contains(other) { continue }
             if out[other] == nil { out[other] = place }
         }
         for (words, name) in otherNames {
@@ -99,6 +120,19 @@ enum AskAbroad {
             for w in words { out[w] = place }
         }
         return out
+    }
+
+    /// 名前が全部その都市の字で始まる都市（「ソウル大公園」のソウル）。`seen` にある字だけ
+    private static func namedCity(_ names: [String], among seen: [String: [String: Seen]], in country: String) -> [String] {
+        guard let first = names.first.map({ Array(AskSpotIndex.key($0)) }) else { return [] }
+        return (2..<max(2, min(first.count, 12))).compactMap { length in
+            // 片仮名の語の途中では切らない
+            if let end = first[length - 1].unicodeScalars.first, let next = first[length].unicodeScalars.first, SearchSentence.isKatakana(end), SearchSentence.isKatakana(next), first[length] != "\u{30FB}" { return nil }
+            let typed = String(first[..<length])
+            let words = [typed, typed.replacingOccurrences(of: "チェン", with: "チエン")]
+            guard let word = words.first(where: { seen[$0]?[country]?.cityKeys.isEmpty == false }) else { return nil }
+            return names.allSatisfy({ n in words.contains { AskSpotIndex.key(n).hasPrefix($0) } }) ? word : nil
+        }
     }
 
     /// 「ヴェ」と「ベ」、「チエンマイ」と「チェンマイ」
@@ -131,23 +165,29 @@ enum AskAbroad {
         return word.unicodeScalars.allSatisfy(SearchSentence.isKanji) && !knownWards.contains(word)
     }
 
-    private static let knownWards: Set<String> = ["淡水", "北投", "士林", "瑞芳", "平渓", "左営", "旗津", "東大門", "鍾路", "鐘路", "海雲台", "西貢", "油尖旺"]
+    private static let knownWards: Set<String> = ["淡水", "北投", "士林", "瑞芳", "平渓", "左営", "旗津", "東大門", "鍾路", "鐘路", "海雲台", "西貢", "油尖旺",
+                                                  "江南", "万華", "信義", "九龍城", "荃湾", "大埔", "麻浦", "烏来"]
 
     private static let ordinary: Set<String> = [
         // 食べ物、道具、言い方
         "イカ", "サバ", "ウバ", "コカ", "コーク", "ボル", "バール", "ゴール", "ガール", "メイン", "ノート", "ノール", "ロット", "ロム", "モン", "マク", "バイ", "アン", "レー", "リール", "カラク",
-        "コシ", "ホーラ", "ルスト", "ソコロ", "ツーク", "ヴァン", "バン", "コング", "ダービー", "ベーカー", "モービル", "サミ", "ムフ", "バム", "パロ", "マラ", "ミリ省", "エッセ", "ミッテ", "ラストン",
-        "観音区", "離島区", "江西", "河南", "山東", "山西", "易県", "代県", "天水", "江門", "梁山", "平昌", "公州", "安東", "順天", "光陽", "東陽", "水原",
+        "コシ", "ホーラ", "ルスト", "ソコロ", "ツーク", "ヴァン", "バン", "コング", "ダービー", "ベーカー", "モービル", "サミ", "ムフ", "バム", "パロ", "マラ", "エッセ", "ミッテ", "ラストン",
+        // 後ろの「省」「郡」「州」「地方」まで書けば当たる
+        "ミリ", "モノ", "ロリ", "ボー", "バレー", "エディ", "シャーロット",
+        "観音区", "離島区", "江西", "河南", "山東", "山西", "易県", "代県", "天水", "江門", "梁山", "東陽",
         // 日本にもある区
         "清水区", "城東区", "城北区", "緑区", "中央区", "大和区",
     ]
 
     /// 海外の地名を、その土地のことと読んでよいか。`isPlace`: ほかの字が地名か（「パリ・ロンドン」）
-    static func allows(_ chars: [Character], _ range: Range<Int>, isPlace: (String) -> Bool) -> Bool {
+    /// `isCountry`: 国の名前（「韓国料理のお店」は、今までどおり韓国の話）
+    static func allows(_ chars: [Character], _ range: Range<Int>, isCountry: Bool = false, isPlace: (String) -> Bool) -> Bool {
         let word = String(chars[range]), after = String(chars[range.upperBound...])
         func follows(_ pattern: String) -> Bool { after.range(of: "^(\(pattern))", options: .regularExpression) != nil }
         // 「パリみたいな町並み」「スイスのような景色」は、そこに似た所
         if follows("みたい[なに]|のよう[なに]|っぽ[いく]|風(の|な|に)|気分") { return false }
+        // 「四川料理のお店」「広東麺」は、食べる話
+        if !isCountry, follows("料理|ラーメン|麺|鍋|火鍋") { return false }
         // 「ロンドン・アイ」は1つの名前。「パリ・ロンドン・ローマ」は並べた地名
         let dot: Character = "\u{30FB}"
         func isKatakana(_ c: Character) -> Bool { c != dot && c.unicodeScalars.allSatisfy(SearchSentence.isKatakana) }
@@ -160,6 +200,7 @@ enum AskAbroad {
             if !last.isEmpty, !isPlace(last) { return false }
         }
         switch word {
+        case "順天": return !follows("堂")
         case "ローマ": return !follows("字|数字|風呂")
         case "淡水": return !follows("魚|湖|生|真珠|の?(魚|生き物|水族館)")
         // 使い捨てのカイロ

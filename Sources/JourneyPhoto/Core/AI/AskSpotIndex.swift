@@ -12,6 +12,8 @@ struct AskPlace: Equatable, Sendable {
         case domestic
         /// どれか（「東京と横浜」の、県と別の県の市）
         indirect case any([Area])
+        /// その国の中だけ（「カナダのビクトリア」。同じ字の州がオーストラリアにある）
+        indirect case within(Set<String>, Area)
 
         func contains(_ spot: OfficialSpot) -> Bool {
             let r = spot.region
@@ -22,12 +24,15 @@ struct AskPlace: Equatable, Sendable {
             case .abroad: return spot.isAbroad
             case .domestic: return !spot.isAbroad
             case .any(let areas): return areas.contains { $0.contains(spot) }
+            case .within(let names, let area): return names.contains(r?.country ?? "") && area.contains(spot)
             }
         }
     }
     /// 読み取りの札に出す字（台帳の綴り）
     let label: String
     let area: Area
+    /// 市の欄は違うが、名前がこの都市の字で始まる所の「県|市」。この都市に合う所が無いときだけ見る（`AskAbroad`）
+    var namesakes: Set<String> = []
 
     func contains(_ spot: OfficialSpot) -> Bool { area.contains(spot) }
 
@@ -275,7 +280,7 @@ struct AskSpotIndex: Sendable {
                         // 「浜松町」の「浜松」も（「松島町」のように、その名前の町があるときと、「高山町並み」「高山町歩き」は別）
                             || isOtherTown(chars, range, place)
                     }
-                    if !partOfName, abroad.contains(word) { partOfName = !AskAbroad.allows(chars, range) { places[Self.key($0)] != nil } }
+                    if !partOfName, abroad.contains(word) { partOfName = !AskAbroad.allows(chars, range, isCountry: { if case .countries = place.area { return true }; return false }()) { places[Self.key($0)] != nil } }
                     if !partOfName, Self.startsWord(chars, range) { found.append((Match(range: range, hit: .place(place)), rank)) }
                 }
                 if let rows = names[word], Self.nameAllowed(chars, range) {
@@ -349,6 +354,11 @@ struct AskSpotIndex: Sendable {
         guard range.lowerBound > 0 else { return true }
         // 「梅雨の時期」を「雨の時」と読まない（「梅雨でも」は、その形で表にある）
         if chars[range.lowerBound] == "雨", chars[range.lowerBound - 1] == "梅" { return false }
+        // 「今夜市内で」「深夜市街地の」の夜市は、夜と市
+        if String(chars[range]) == "夜市" {
+            if "今深昨毎".contains(chars[range.lowerBound - 1]) { return false }
+            if range.upperBound < chars.count, "内民長".contains(chars[range.upperBound]) { return false }
+        }
         let first = script(chars[range.lowerBound]), before = script(chars[range.lowerBound - 1])
         if first == .katakana { return before != .katakana }
         if first == .hiragana { return range.count >= 3 || before != .hiragana }

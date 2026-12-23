@@ -493,6 +493,9 @@ struct AskConditions: Equatable, Sendable {
         for (p, listed) in places.dropFirst() where p != out {
             let both = out.label + "、" + p.label
             switch (out.area, p.area) {
+            // 「カナダのビクトリア」。同じ字の州や都市がいくつかの国にあれば、書かれた国の中だけ
+            case (.countries(let names), .any) where !listed:
+                out = AskPlace(label: p.label, area: .within(names, p.area))
             case (.any(let list), _):
                 if listed, !list.contains(p.area) { out = AskPlace(label: both, area: .any(list + [p.area])) }
             case (.prefectures(let a), .cities(let b)), (.cities(let b), .prefectures(let a)):
