@@ -76,6 +76,15 @@ enum TripPlanFixture {
         #endif
     }
 
+    /// 共有の見本に、お金の記録も入れておくか（`-JPTripMoneyFixture YES`・2026-12-23。1人あたりと精算が出る姿を撮る）
+    static var money: Bool {
+        #if DEBUG
+        return shared && UserDefaults.standard.bool(forKey: "JPTripMoneyFixture")
+        #else
+        return false
+        #endif
+    }
+
     static func initialPlans(today: Date, soon: Bool = TripPlanFixture.soon) -> [TripPlan] {
         if none { return [] }
         let start = TripPlanText.calendar.date(byAdding: .day, value: 30, to: today) ?? today

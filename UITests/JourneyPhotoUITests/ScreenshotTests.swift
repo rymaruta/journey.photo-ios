@@ -6071,7 +6071,7 @@ final class ScreenshotTests: JPUITestCase {
     }
 
     func testCapturesTripShare() {
-        let app = launchTrunk(["-JPTripPlanFixture", "YES", "-JPTripShareFixture", "YES"])
+        let app = launchTrunk(["-JPTripPlanFixture", "YES", "-JPTripShareFixture", "YES", "-JPTripMoneyFixture", "YES"])
         guard openTripsRow(app, "trips.plans") else { return }
         let plan = app.descendants(matching: .any).matching(identifier: "trips.plan")
             .matching(NSPredicate(format: "label CONTAINS %@", "金沢")).firstMatch
@@ -6096,6 +6096,7 @@ final class ScreenshotTests: JPUITestCase {
             let add = app.buttons["tripMoney.add"].firstMatch
             XCTAssertTrue(per.waitForExistence(timeout: 10), "お金のメモに「1人あたり」が出ない")
             shoot(app, "66m-旅行プラン（お金のメモ）")
+            XCTAssertTrue(row.exists, "使ったお金の行が出ない")
             if per.exists, row.exists { XCTAssertLessThan(per.frame.maxY, row.frame.minY, "「1人あたり」が行より下") }
             XCTAssertTrue(add.isHittable, "「使ったお金を足す」が画面の中で押せない")
         }
@@ -6745,10 +6746,12 @@ final class ScreenshotTests: JPUITestCase {
         // 札の中の「元に戻す」と日付の行も、画面の上で 44pt を割らない（札 #763 見直し 1・2）
         let undoInCard = app.buttons["visitedMap.undo"].firstMatch
         XCTAssertTrue(undoInCard.waitForExistence(timeout: 3), "札の中に「元に戻す」が出ない")
+        // 帯は5秒で消える。ほかを待つ前に大きさを読む（run 51333586640: 日付の行を待つ間に消えた）
+        let undoHeight = undoInCard.frame.height
         let dateRow = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "visitedMap.card.date.")).firstMatch
         XCTAssertTrue(dateRow.waitForExistence(timeout: 3), "札に日付の行が無い")
-        print("measured [visited-card] undo=\(undoInCard.frame.height) dateRow=\(dateRow.frame.height) dateRowWidth=\(dateRow.frame.width)")
-        XCTAssertGreaterThanOrEqual(undoInCard.frame.height, 43.5, "札の中の「元に戻す」が画面の上で 44pt 未満")
+        print("measured [visited-card] undo=\(undoHeight) dateRow=\(dateRow.frame.height) dateRowWidth=\(dateRow.frame.width)")
+        XCTAssertGreaterThanOrEqual(undoHeight, 43.5, "札の中の「元に戻す」が画面の上で 44pt 未満")
         XCTAssertGreaterThanOrEqual(dateRow.frame.height, 43.5, "日付の行が画面の上で 44pt 未満")
         XCTAssertGreaterThan(dateRow.frame.width, card.frame.width * 0.6, "日付の行の押せる所が行の幅になっていない")
         XCTAssertTrue(minus.isEnabled, "2 回にしても「− 1 回」が押せない")
@@ -11236,8 +11239,15 @@ final class ScreenshotTests: JPUITestCase {
         defer { app.terminate() }
         guard app.tabBars.firstMatch.waitForExistence(timeout: 20) else { return XCTFail("タブが出ない") }
         guard openNewestAuthorPage(app, "フォローの失敗") else { return }
-        let more = app.descendants(matching: .any)["userProfile.more"].firstMatch
-        guard more.waitForExistence(timeout: 15) else { return XCTFail("人のページが開かない") }
+        // 上のバーの ⋯ は、目印（`userProfile.more`）でも名前でも見つからない回がある（run 1337、51333586640）。
+        // 見つからなければ、上のバーのいちばん右の押せるものを使う（写真の詳細の「戻る」は左）
+        let marked = app.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier == %@ OR label == %@", "userProfile.more", "この人の操作")).firstMatch
+        _ = marked.waitForExistence(timeout: 8)
+        let bar = app.navigationBars.buttons.allElementsBoundByIndex.filter { $0.isHittable }
+        print("[userPage] 上のバー: \(bar.map { "\($0.identifier)|\($0.label)|\($0.frame)" })")
+        guard let more = marked.exists ? marked : bar.max(by: { $0.frame.maxX < $1.frame.maxX }),
+              more.frame.midX > app.frame.midX else { return XCTFail("人のページの上のバーに ⋯ が無い") }
         // 写真の詳細の作者の行にも「フォローする」がある。押せる方（前の画面ではない方）を選ぶ
         let follows = app.buttons.matching(NSPredicate(format: "label == %@", "フォローする"))
         _ = follows.firstMatch.waitForExistence(timeout: 10)
@@ -11249,7 +11259,7 @@ final class ScreenshotTests: JPUITestCase {
         guard retry.waitForExistence(timeout: 15) else { return XCTFail("フォローできなかった帯が出ない") }
         waitUntilStill(retry)
         shoot(app, "21c-人のページ（フォローできなかった）")
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "フォローできませんでした")).firstMatch.exists,
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "フォローできませんでした")).firstMatch.exists,
                       "何ができなかったかの文が無い")
         XCTAssertGreaterThanOrEqual(retry.frame.height, 43.9, "「もう一度」の当たりが 44pt 未満")
         XCTAssertGreaterThanOrEqual(retry.frame.midY, follow.frame.maxY, "帯がボタンの下に無い")

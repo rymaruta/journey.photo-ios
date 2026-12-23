@@ -1744,7 +1744,7 @@ final class CriticalFlowTests: JPUITestCase {
         XCTAssertTrue(europe.isSelected, "開いたときにヨーロッパのチップに印が無い")
         let france = app.buttons["countries.tile.フランス"].firstMatch
         XCTAssertTrue(france.waitForExistence(timeout: 10), "フランスの札が無い")
-        XCTAssertTrue(france.label.hasPrefix("フランス、観光スポット") && france.label.hasSuffix("件"), "札の読み上げ: \(france.label)")
+        XCTAssertTrue(france.label.hasPrefix("フランス、観光スポット") && france.label.hasSuffix("か所"), "札の読み上げ: \(france.label)")
         attach(app, "海外-国の一覧")
 
         let asia = app.buttons["countries.jump.アジア"].firstMatch
