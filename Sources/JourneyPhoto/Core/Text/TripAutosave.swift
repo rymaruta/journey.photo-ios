@@ -8,8 +8,9 @@ import Foundation
 /// - 送るのは今と同じ口（`TripPlanService.update`・変えた項目だけ）。プランの形もサーバーも変えない
 /// - **送る前に読み直し、別の端末で変わっていたら知らせて止める**（`conflicted`）。日程は丸ごと送るので、
 ///   黙って送ると別の端末の直しを消す
-/// - **圏外・断られたときは、送れなかった直しを画面に残す**（「まだ送れていません」と「もう一度試す」）。
-///   端末に控えは持たない（今の決まりのまま）ので、戻るときは今の「保存せずに戻る」の確かめを出す
+/// - **送れなかった直しは画面にも端末にも残す**（2026-12-22・`TripPlanUnsentCenter`）。圏外なら確かめずに戻れて、
+///   画面を離れても、アプリを閉じても、つながったら送る。前は端末に控えが無く、旅先の圏外で直した分が消えた
+/// - 断られた、別の端末で変わっていたときは、本人が決めるまで送らない。戻るときは「保存せずに戻る」の確かめを出す
 /// - 送れる状態で戻るときは、確かめずに送ってから戻る（`Leave.sendThenLeave`）
 enum TripAutosave {
 
@@ -30,6 +31,8 @@ enum TripAutosave {
     enum Problem: Equatable {
         /// 圏外で送れなかった
         case offline
+        /// 圏外の判定ではないのに届かなかった（弱い電波）。端末に残してあるので、つながったら送る
+        case unreachable
         /// 送ったが断られた（サーバーの言い分）
         case failed(String)
         /// 別の端末でプランが変わっていた（送らずに止めた）
@@ -81,19 +84,24 @@ enum TripAutosave {
     }
 
     enum Leave: Equatable {
-        /// そのまま戻る（変えていない）
+        /// そのまま戻る（変えていない・端末に残して電波を待っている）
         case now
         /// 送っている最中（戻らせない・途中の失敗が消えた画面に出る）
         case wait
         /// 送れる（確かめずに送ってから戻る）
         case sendThenLeave
-        /// 送れていない（圏外・断られた・別の端末の変更）。今の「保存せずに戻る」の確かめを出す
+        /// 送れていない（断られた・別の端末の変更）。今の「保存せずに戻る」の確かめを出す
         case confirm
     }
 
-    static func leave(dirty: Bool, sending: Bool, problem: Problem?, offline: Bool) -> Leave {
+    /// 電波のせいで送れていないだけか（つながれば送れる。本人に決めてもらうことは無い）
+    static func waitsForSignal(_ problem: Problem?) -> Bool { problem == .offline || problem == .unreachable }
+
+    /// - `kept`: 直しを端末に残してある（`TripPlanUnsentCenter`）。電波を待つだけなら、確かめずに戻れる
+    static func leave(dirty: Bool, sending: Bool, problem: Problem?, offline: Bool, kept: Bool) -> Leave {
         if sending { return .wait }
         guard dirty else { return .now }
+        if kept, waitsForSignal(problem) || (offline && problem == nil) { return .now }
         if offline || problem != nil { return .confirm }
         return .sendThenLeave
     }
@@ -122,24 +130,55 @@ enum TripAutosave {
     }
 
     /// 画面の上に残す1行。無ければ nil。`shared`: 共有したプラン（止まったときの言い方を変える）
-    static func banner(_ problem: Problem?, dirty: Bool, shared: Bool = false) -> String? {
+    /// `canKeep`: 止まったときに「変えた分を残す」も選べる（消されたプランには重ねられない）
+    static func banner(_ problem: Problem?, dirty: Bool, shared: Bool = false, canKeep: Bool = false) -> String? {
         switch problem {
         case .none: return nil
         case .offline?:
-            return dirty ? L("圏外のため、まだ送れていません。電波が戻ったら「もう一度試す」を押してください",
-                             "You're offline, so changes aren't sent yet. Tap Try again when you're back online.") : nil
+            return dirty ? L("圏外のため、まだ送れていません。変更はこの iPhone に残してあり、電波が戻ったら送ります",
+                             "You're offline, so changes aren't sent yet. They're kept on this iPhone and will be sent when you're back online.") : nil
+        case .unreachable?:
+            return dirty ? L("通信できず、まだ送れていません。変更はこの iPhone に残してあり、つながったら送ります",
+                             "Couldn't connect, so changes aren't sent yet. They're kept on this iPhone and will be sent when you're connected.") : nil
         case .failed(let message)?:
             return dirty ? L("まだ送れていません。\(message)", "Not sent yet. \(message)") : nil
+        case .conflict? where canKeep:
+            return conflictLead(shared: shared)
+                + L("この画面で変えた分を残すか、読み直すかを選んでください。読み直すと、変えた分は残りません",
+                    " Keep the changes made here, or reload. Reloading drops them.")
         case .conflict?:
             return conflictLead(shared: shared) + L("読み直すと、この画面で変えた分は残りません",
                                                     " Reloading drops the changes made here.")
         }
     }
 
+    // MARK: - 端末に残した直しの言葉（2026-12-22）
+
+    /// 送れないまま戻ったときの知らせ
+    static var keptToast: String {
+        L("変更はこの iPhone に残しました。つながったら送ります", "Changes are kept on this iPhone and will be sent when you're connected.")
+    }
+    /// 一覧の札と、保存した旅（圏外の画面）に添える1行
+    static var waitingLine: String { L("まだ送れていない変更があります", "Some changes aren't sent yet") }
+    static var waitingOfflineNote: String {
+        L("この旅には、まだ送れていない変更があります。電波が戻ったら送ります。下は変える前の日程です",
+          "This trip has changes that aren't sent yet. They'll be sent when you're back online. The plan below is from before those changes.")
+    }
+    /// 画面の外から送れた・選んでもらう所がある・プランが無くなっていた
+    static var sentLaterToast: String { L("送れていなかった日程の変更を送りました", "Your unsent plan changes were sent.") }
+    static func askToast(_ title: String) -> String {
+        L("「\(title)」に、まだ送れていない変更があります。旅行プランを開いて確かめてください",
+          "\(title) has changes that aren't sent yet. Open the trip plan to review them.")
+    }
+    static func goneToast(_ title: String) -> String {
+        L("「\(title)」が見つからないため、送れていなかった変更は残せませんでした",
+          "\(title) no longer exists, so your unsent changes couldn't be kept.")
+    }
+
     /// 見出しの下の一言（板 TripPlanDays: 「変更は自動で保存されます」）
     static func status(sending: Bool, problem: Problem?) -> String {
         if sending { return L("保存しています…", "Saving…") }
-        if problem != nil { return L("まだ送れていない変更があります", "Some changes aren't sent yet") }
+        if problem != nil { return waitingLine }
         return L("変更は自動で保存されます", "Changes are saved automatically")
     }
 }

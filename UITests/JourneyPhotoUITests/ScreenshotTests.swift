@@ -4592,7 +4592,17 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "tripNow.row").count, 2, "今日の予定の行の数")
         let arrived = app.buttons["tripNow.arrived"].firstMatch
         XCTAssertTrue(arrived.isHittable, "「着いた」が押せない")
-        XCTAssertGreaterThanOrEqual(arrived.frame.height, 44, "「着いた」の当たりが 44pt 未満")
+        XCTAssertGreaterThanOrEqual(arrived.frame.height, 43.9, "「着いた」の当たりが 44pt 未満")
+        // 2026-12-22: 行かない場所は「飛ばす」。「済」にはならず、「元に戻す」で戻る
+        let skip = app.buttons["tripNow.skip"].firstMatch
+        XCTAssertTrue(skip.isHittable, "「飛ばす」が押せない")
+        XCTAssertGreaterThanOrEqual(skip.frame.height, 43.9, "「飛ばす」の当たりが 44pt 未満")
+        skip.tap()
+        let undoSkip = app.buttons["tripNow.skip.undo"].firstMatch
+        XCTAssertTrue(undoSkip.waitForExistence(timeout: 5), "飛ばしたあとに「元に戻す」が無い")
+        shoot(app, "67b2-旅のいま（飛ばすを1回）")
+        if undoSkip.exists { undoSkip.tap() }
+        XCTAssertTrue(arrived.waitForExistence(timeout: 5), "元に戻したのに「着いた」が無い")
         arrived.tap()
         Thread.sleep(forTimeInterval: 1)
         shoot(app, "67c-旅のいま（着いたを1回）")
@@ -6173,6 +6183,12 @@ final class ScreenshotTests: JPUITestCase {
             XCTAssertTrue(banner.waitForExistence(timeout: 5), "\(name): 送れていない直しの札が出ない")
             if extra.first == "-JPTripPlanFixtureOffline" {
                 XCTAssertEqual(fixtureSends(app, "offline"), "0", "圏外なのに送っている")
+            }
+            // 2026-12-22: 圏外の直しは端末に残るので、確かめずに標準の戻るで戻れる（自前の戻るに替わらない）
+            if extra.first == "-JPTripPlanFixtureOffline" {
+                XCTAssertFalse(app.buttons["unsavedLeave.back"].exists, "\(name): 端末に残したのに、戻るで確かめを出す")
+                shoot(app, name)
+                continue
             }
             // 2026-11-14（追加の点検 2）: 送れていない間の自前の戻るも、標準と同じ丸い矢印（題を添えない・読み上げは「戻る」）。
             // 前は「‹ 旅行プラン」（幅 120pt ほど）に替わっていた

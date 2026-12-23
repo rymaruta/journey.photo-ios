@@ -71,7 +71,8 @@ struct AlbumsView: View {
                 // 2026-11-12 判断（第2章）: 回る輪ではなくアルバムの札の形の灰
                 ScrollView { JPLoadingState(kind: .albums).padding(.horizontal, JPSpace.gutter) }
             } else if auth.userId == nil {
-                SignInView(reason: L("アルバムを使うにはログインしてください", "Sign in to use albums"))
+                SignInView(reason: L("アルバムを使うにはログインしてください", "Sign in to use albums"),
+                           signUpReason: SignInPrompt.albumsSignUp)
             } else {
                 list
             }

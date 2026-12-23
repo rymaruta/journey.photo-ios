@@ -325,10 +325,15 @@ enum TripTravel {
                            "Travel alone takes \(duration(total)); daylight is \(duration(daylight))"))
         }
         if let late {
-            parts.append(L("\(late)は夕方の案内があり、日の入りに間に合わないかもしれません",
-                           "\(late) is best in the evening and you may not arrive before sunset"))
+            parts.append(missesSunset(late))
         }
         return parts.joined(separator: L("。", ". "))
+    }
+
+    /// 夕方の場所に、日の入りまでに着けないときの一言（日程の画面と「旅のいま」で同じ文）
+    static func missesSunset(_ name: String) -> String {
+        L("\(name)は夕方の案内があり、日の入りに間に合わないかもしれません",
+          "\(name) is best in the evening and you may not arrive before sunset")
     }
 
     // MARK: - 出る時刻の目安（区間のシート）

@@ -12,11 +12,11 @@ final class TripNowTests: XCTestCase {
     private var day: [TripNow.Stop] { [higashi, kenrokuen, port] }
 
     func testRowsMarkDoneNextLater() {
-        let rows = TripNow.rows(day, arrived: arrived(day, 0), arrive: [540, 605, nil])
+        let rows = TripNow.rows(day, .init(arrived: arrived(day, 0)), arrive: [540, 605, nil])
         XCTAssertEqual(rows.map(\.mark), [.done, .next, .later])
         XCTAssertEqual(rows.map(\.stop.name), ["ひがし茶屋街", "兼六園", "金沢港"])
         XCTAssertEqual(rows.map(\.arrive), [540, 605, nil])
-        XCTAssertEqual(marks(day, []), [.next, .later, .later])
+        XCTAssertEqual(marks(day, TripNow.Progress()), [.next, .later, .later])
         XCTAssertEqual(marks(day, arrived(day, 0, 1, 2)), [.done, .done, .done])
     }
 
@@ -27,8 +27,14 @@ final class TripNowTests: XCTestCase {
     }
 
     private func marks(_ stops: [TripNow.Stop], _ arrived: Set<String>) -> [TripNow.Mark] {
-        TripNow.rows(stops, arrived: arrived, arrive: []).map(\.mark)
+        TripNow.rows(stops, .init(arrived: arrived), arrive: []).map(\.mark)
     }
+
+    private func marks(_ stops: [TripNow.Stop], _ progress: TripNow.Progress) -> [TripNow.Mark] {
+        TripNow.rows(stops, progress, arrive: []).map(\.mark)
+    }
+
+    private let nine = Date(timeIntervalSince1970: 1_800_000_000)
 
     /// 日程で場所を足す、外す、並べ替えても、「済」は着いた場所だけ。次は、まだ着いていない最初の場所
     func testMarksFollowThePlacesWhenThePlanChanges() {
@@ -47,28 +53,102 @@ final class TripNowTests: XCTestCase {
     func testTheSamePlaceTwiceIsCountedSeparately() {
         let twice = [higashi, kenrokuen, higashi]
         XCTAssertEqual(Set(TripNow.arrivedKeys(twice)).count, 3)
-        XCTAssertEqual(marks(twice, TripNow.arriving(at: 0, twice, arrived: [])), [.done, .next, .later])
+        XCTAssertEqual(marks(twice, TripNow.arriving(at: 0, twice, .init(), now: nine)), [.done, .next, .later])
     }
 
     /// 「着いた」、行を押す、「最後の場所に戻す」
     func testArrivingAndGoingBack() {
-        var done = TripNow.arriving(at: 0, day, arrived: [])
-        XCTAssertEqual(TripNow.nextIndex(day, arrived: done), 1)
-        done = TripNow.arriving(at: 1, day, arrived: done)
-        done = TripNow.arriving(at: 2, day, arrived: done)
-        XCTAssertNil(TripNow.nextIndex(day, arrived: done), "全部着いた")
+        var done = TripNow.arriving(at: 0, day, .init(), now: nine)
+        XCTAssertEqual(TripNow.nextIndex(day, done), 1)
+        done = TripNow.arriving(at: 1, day, done, now: nine)
+        done = TripNow.arriving(at: 2, day, done, now: nine)
+        XCTAssertNil(TripNow.nextIndex(day, done), "全部着いた")
         // 最後の場所に戻す
-        XCTAssertEqual(marks(day, TripNow.makingNext(2, day, arrived: done)), [.done, .done, .next])
-        // 着いた行を押すと、そこから後ろを着いていないに戻す
-        XCTAssertEqual(marks(day, TripNow.makingNext(0, day, arrived: done)), [.next, .later, .later])
-        // まだの行を押すと、前の場所は着いたことにして進む
-        XCTAssertEqual(marks(day, TripNow.makingNext(2, day, arrived: [])), [.done, .done, .next])
+        XCTAssertEqual(marks(day, TripNow.makingNext(2, day, done)), [.done, .done, .next])
+        // 着いた行を押すと、そこから後ろを着いていないに戻す（着いた時刻も残さない）
+        let back = TripNow.makingNext(0, day, done)
+        XCTAssertEqual(marks(day, back), [.next, .later, .later])
+        XCTAssertEqual(back.times, [:])
         // 並べ替えで後ろへ回った着いた場所は、次の行を押しても、先の行へ進んでも「済」のまま
         let moved = [kenrokuen, port, higashi]
-        XCTAssertEqual(marks(moved, TripNow.makingNext(0, moved, arrived: arrived(day, 0))), [.next, .later, .done])
-        XCTAssertEqual(marks(moved, TripNow.makingNext(1, moved, arrived: arrived(day, 0))), [.done, .next, .done])
-        XCTAssertEqual(TripNow.arriving(at: 9, day, arrived: []), [], "無い場所は何も変えない")
-        XCTAssertEqual(TripNow.makingNext(-1, [], arrived: []), [], "場所の無い日")
+        let one = TripNow.Progress(arrived: arrived(day, 0))
+        XCTAssertEqual(marks(moved, TripNow.makingNext(0, moved, one)), [.next, .later, .done])
+        XCTAssertEqual(marks(moved, TripNow.makingNext(1, moved, one)), [.skipped, .next, .done])
+        XCTAssertEqual(TripNow.arriving(at: 9, day, .init(), now: nine), .init(), "無い場所は何も変えない")
+        XCTAssertEqual(TripNow.makingNext(-1, [], .init()), .init(), "場所の無い日")
+    }
+
+    /// 🔴 行かなかった場所を「済」にしない（2026-12-22）: 先の行を押しても、「飛ばす」でも、着いた場所には入らない
+    func testSkippedPlacesAreNotArrived() {
+        let jumped = TripNow.makingNext(2, day, .init())
+        XCTAssertEqual(marks(day, jumped), [.skipped, .skipped, .next])
+        XCTAssertEqual(jumped.arrived, [], "行っていない場所を着いたことにした")
+
+        let skipped = TripNow.skipping(1, day, TripNow.arriving(at: 0, day, .init(), now: nine))
+        XCTAssertEqual(marks(day, skipped), [.done, .skipped, .next])
+        XCTAssertEqual(skipped.arrived, arrived(day, 0))
+        // 押し間違えは、行を押せば次に戻る
+        XCTAssertEqual(marks(day, TripNow.makingNext(1, day, skipped)), [.done, .next, .later])
+        // 着いた場所は飛ばせない。飛ばした場所に着いたら「済」
+        XCTAssertEqual(TripNow.skipping(0, day, skipped), skipped)
+        XCTAssertEqual(marks(day, TripNow.arriving(at: 1, day, skipped, now: nine)), [.done, .done, .next])
+        // 残りを全部飛ばしたら、次の場所は無い
+        XCTAssertNil(TripNow.nextIndex(day, TripNow.skipping(2, day, skipped)))
+        // 戻りすぎた分: 着いた行を押すと、その後ろの「飛ばした」もまだに戻る
+        XCTAssertEqual(marks(day, TripNow.makingNext(0, day, skipped)), [.next, .later, .later])
+    }
+
+    // MARK: - 着いた実際の時刻から積み直す（2026-12-22）
+
+    /// `nine` を今日の 9:00 と見なした分
+    private func minute(_ date: Date) -> Int? { 540 + Int(date.timeIntervalSince(nine) / 60) }
+    private func at(_ minutes: Int) -> Date { nine.addingTimeInterval(Double(minutes - 540) * 60) }
+
+    private func times(_ stops: [TripNow.Stop], _ progress: TripNow.Progress, now: Int, light: TripTimes.Light? = nil) -> [Int?] {
+        TripNow.arrivals(stops, progress, start: 540, now: now, minute: minute, light: light)
+    }
+
+    /// 🔴 9:00 の予定の所に 10:12 に着いたら、残りも後ろへずれる（9:00 着なら 10:05、11:25）
+    func testArrivingLateMovesTheRest() {
+        let late = TripNow.arriving(at: 0, day, .init(), now: at(612))
+        XCTAssertEqual(times(day, late, now: 612), [612, 680, 760], "着いた 10:12 を 10:15 と見て、滞在60、移動5、滞在60、移動20")
+        XCTAssertEqual(times(day, .init(), now: 612), [540, 605, 685], "着くまでは日程のまま")
+        // 早く着いたら前へ
+        let early = TripNow.arriving(at: 1, day, late, now: at(660))
+        XCTAssertEqual(times(day, early, now: 660), [612, 660, 740])
+        // 前の版で「着いた」にした、時刻の無い場所だけなら今までどおり
+        XCTAssertEqual(times(day, .init(arrived: arrived(day, 0)), now: 612), [540, 605, 685])
+    }
+
+    /// 長く居て目安を過ぎたら、過ぎた時刻は言わず、残りもずらす
+    func testStayingLongPushesTheRest() {
+        let here = TripNow.arriving(at: 0, day, .init(), now: at(540))
+        XCTAssertEqual(times(day, here, now: 600), [540, 605, 685])
+        XCTAssertEqual(times(day, here, now: 633), [540, 635, 715])
+    }
+
+    /// 飛ばした場所の滞在と寄り道は数えない。着いた所から、次に行く所への移動で言う
+    func testSkippedPlacesAreLeftOutOfTheTimes() {
+        let skipped = TripNow.skipping(1, day, TripNow.arriving(at: 0, day, .init(), now: at(540)))
+        XCTAssertEqual(TripNow.route(day, skipped), [0, 2])
+        let direct = 540 + 60 + TripTimes.roughMoveMinutes(higashi.coords!, port.coords!)
+        XCTAssertEqual(times(day, skipped, now: 540), [540, nil, direct])
+        XCTAssertEqual(times(day, TripNow.skipping(0, day, .init()), now: 540), [nil, 540, 620], "最初の場所を飛ばしたら、次の場所から出発の時刻")
+    }
+
+    /// 遅れて日の入りに間に合わなくなった夕方の場所に、日程の画面と同じ言葉を添える
+    func testCautionWhenTheSunsetIsMissed() {
+        let evening = TripNow.Stop(key: "spot:e", name: "千里浜", coords: port.coords, times: ["goldenHour"])
+        let stops = [higashi, kenrokuen, evening]
+        let light = TripTimes.Light(sunset: 1000, goldenStart: 940)
+        func cautions(_ progress: TripNow.Progress, now: Int) -> [String?] {
+            TripNow.rows(stops, progress, arrive: times(stops, progress, now: now, light: light), light: light).map(\.caution)
+        }
+        XCTAssertEqual(cautions(TripNow.arriving(at: 0, stops, .init(), now: at(540)), now: 540), [nil, nil, nil])
+        let late = TripNow.arriving(at: 0, stops, .init(), now: at(870))
+        XCTAssertEqual(cautions(late, now: 870), [nil, nil, TripTravel.missesSunset("千里浜")])
+        XCTAssertEqual(cautions(TripNow.skipping(2, stops, late), now: 870), [nil, nil, nil], "飛ばした場所には言わない")
+        XCTAssertFalse(TripNow.missesSunset(["goldenHour", "night"], arrive: 1100, light: light), "夜の案内もある場所は、遅く着いても向いている")
     }
 
     /// 着く時刻は `TripTimes.schedule` と同じ積み方: 9:00 → 滞在60 → 移動5（概算の最小）→ 10:05 → 滞在60 → 移動20 → 11:25
@@ -185,6 +265,8 @@ final class TripNowTests: XCTestCase {
         let texts = [TripNow.doneTitle, TripNow.emptyTitle, TripNow.offlineNote, TripNow.estimateNote,
                      TripNow.Mark.done.label, TripNow.Mark.next.label, TripNow.Mark.later.label,
                      TripNow.moveLine(from: higashi, to: kenrokuen) ?? "", TripNow.moveLine(from: kenrokuen, to: port) ?? "",
+                     TripNow.Mark.skipped.label, TripNow.skipTitle, TripNow.skipHint, TripNow.skippedText("兼六園"),
+                     TripNow.openingTitle, TripTravel.missesSunset("千里浜"),
                      TripNow.lightLine(now: 900, sunset: 1000) ?? "", TripNow.tomorrowLine(firstName: "白山", start: 540) ?? ""]
         for text in texts {
             XCTAssertFalse(text.contains("・") || text.contains("·"), text)
@@ -199,15 +281,19 @@ final class TripNowTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite) }
         let store = TripNowProgress(defaults: defaults)
         let two = arrived(day, 0, 1)
-        XCTAssertEqual(store.arrived(planId: "p1", ymd: "2026-12-14", stops: day), [])
-        store.set(two, planId: "p1", ymd: "2026-12-14")
-        XCTAssertEqual(store.arrived(planId: "p1", ymd: "2026-12-14", stops: day), two)
-        XCTAssertEqual(store.arrived(planId: "p1", ymd: "2026-12-15", stops: day), [], "別の日は別")
-        XCTAssertEqual(store.arrived(planId: "p2", ymd: "2026-12-14", stops: day), [], "別のプランは別")
+        XCTAssertEqual(store.progress(planId: "p1", ymd: "2026-12-14", stops: day).arrived, [])
+        store.set(.init(arrived: two), planId: "p1", ymd: "2026-12-14")
+        XCTAssertEqual(store.progress(planId: "p1", ymd: "2026-12-14", stops: day).arrived, two)
+        XCTAssertEqual(store.progress(planId: "p1", ymd: "2026-12-15", stops: day).arrived, [], "別の日は別")
+        XCTAssertEqual(store.progress(planId: "p2", ymd: "2026-12-14", stops: day).arrived, [], "別のプランは別")
         // 開き直しても残る
-        XCTAssertEqual(TripNowProgress(defaults: defaults).arrived(planId: "p1", ymd: "2026-12-14", stops: day), two)
+        XCTAssertEqual(TripNowProgress(defaults: defaults).progress(planId: "p1", ymd: "2026-12-14", stops: day).arrived, two)
+        // 飛ばした場所と着いた時刻も残る
+        let whole = TripNow.Progress(arrived: arrived(day, 0), skipped: arrived(day, 1), times: [TripNow.arrivedKeys(day)[0]: nine])
+        store.set(whole, planId: "p1", ymd: "2026-12-14")
+        XCTAssertEqual(TripNowProgress(defaults: defaults).progress(planId: "p1", ymd: "2026-12-14", stops: day), whole)
         // 空に戻したら鍵ごと消す
-        store.set([], planId: "p1", ymd: "2026-12-14")
+        store.set(.init(), planId: "p1", ymd: "2026-12-14")
         XCTAssertNil(defaults.dictionary(forKey: TripNowProgress.defaultsKey)?["p1|2026-12-14"])
     }
 
@@ -219,12 +305,12 @@ final class TripNowTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite) }
         defaults.set(["p2|2026-12-14": 2], forKey: TripNowProgress.oldDefaultsKey)
         let store = TripNowProgress(defaults: defaults)
-        store.set(arrived(day, 0, 1), planId: "p1", ymd: "2026-12-14")
+        store.set(.init(arrived: arrived(day, 0, 1), skipped: arrived(day, 2), times: [TripNow.arrivedKeys(day)[0]: nine]), planId: "p1", ymd: "2026-12-14")
         store.setHere(.init(key: "k", at: Date()), planId: "p1", ymd: "2026-12-14")
         store.forgetAll()
-        XCTAssertEqual(store.arrived(planId: "p1", ymd: "2026-12-14", stops: day), [])
+        XCTAssertEqual(store.progress(planId: "p1", ymd: "2026-12-14", stops: day), .init())
         XCTAssertNil(store.here(planId: "p1", ymd: "2026-12-14"))
-        for key in [TripNowProgress.defaultsKey, TripNowProgress.oldDefaultsKey, TripNowProgress.hereKey] {
+        for key in [TripNowProgress.defaultsKey, TripNowProgress.skippedKey, TripNowProgress.timesKey, TripNowProgress.oldDefaultsKey, TripNowProgress.hereKey] {
             XCTAssertNil(defaults.object(forKey: key), key)
         }
     }
@@ -237,13 +323,13 @@ final class TripNowTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite) }
         defaults.set(["p1|2026-12-14": 1, "p2|2026-12-14": 9], forKey: TripNowProgress.oldDefaultsKey)
         let store = TripNowProgress(defaults: defaults)
-        XCTAssertEqual(store.arrived(planId: "p1", ymd: "2026-12-14", stops: day), arrived(day, 0))
+        XCTAssertEqual(store.progress(planId: "p1", ymd: "2026-12-14", stops: day).arrived, arrived(day, 0))
         // 読み替えたあとに並べ替えても、着いた場所は変わらない
         let moved = [kenrokuen, higashi, port]
-        XCTAssertEqual(marks(moved, store.arrived(planId: "p1", ymd: "2026-12-14", stops: moved)), [.next, .done, .later])
+        XCTAssertEqual(marks(moved, store.progress(planId: "p1", ymd: "2026-12-14", stops: moved).arrived), [.next, .done, .later])
         XCTAssertEqual(defaults.dictionary(forKey: TripNowProgress.oldDefaultsKey) as? [String: Int], ["p2|2026-12-14": 9])
         // 日程が減ったあとの大きすぎる数は、全部着いた扱い。読み終えたら前の版の覚えは残さない
-        XCTAssertEqual(store.arrived(planId: "p2", ymd: "2026-12-14", stops: day), arrived(day, 0, 1, 2))
+        XCTAssertEqual(store.progress(planId: "p2", ymd: "2026-12-14", stops: day).arrived, arrived(day, 0, 1, 2))
         XCTAssertNil(defaults.object(forKey: TripNowProgress.oldDefaultsKey))
     }
 
@@ -254,7 +340,7 @@ final class TripNowTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite) }
         let store = TripNowProgress(defaults: defaults)
         for d in 1...(TripNowProgress.keep + 5) {
-            store.set(["spot:a#0"], planId: "p", ymd: String(format: "2026-%02d-%02d", 1 + d / 28, 1 + d % 28))
+            store.set(.init(arrived: ["spot:a#0"]), planId: "p", ymd: String(format: "2026-%02d-%02d", 1 + d / 28, 1 + d % 28))
         }
         let saved = defaults.dictionary(forKey: TripNowProgress.defaultsKey) as? [String: [String]] ?? [:]
         XCTAssertEqual(saved.count, TripNowProgress.keep)

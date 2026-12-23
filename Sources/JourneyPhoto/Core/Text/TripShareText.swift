@@ -122,7 +122,7 @@ enum TripShareText {
     // MARK: - ぶつかったときの重ね直し
 
     /// 項目に「何回目に現れたか」を付けた鍵（同じ場所を2回置いても見分ける）
-    private static func keyed(_ days: [TripDay]) -> [[String]] {
+    static func keyed(_ days: [TripDay]) -> [[String]] {
         var seen: [String: Int] = [:]
         return days.map { day in
             day.items.map { item in

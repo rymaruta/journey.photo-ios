@@ -122,7 +122,7 @@ struct MyPageView: View {
                 // 確認が終わるまでログイン画面を出さない（ちらつきを作らない）
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if auth.userId == nil {
-                SignInView(reason: nil)
+                SignInView(reason: nil, signUpReason: nil)
             } else {
                 content
             }
