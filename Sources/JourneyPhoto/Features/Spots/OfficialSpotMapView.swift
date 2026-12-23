@@ -5,7 +5,7 @@ import MapKit
 ///
 /// 以前は頁の「地図で見る」だけ Apple のマップ（アプリの外）へ飛んでいた。マイページ
 /// （`SavedSpotsMapView`）・探す（地図のタブ）の「地図で見る」はアプリの中の地図なので、
-/// 同じ語で行き先が割れていた。外の地図へ出るのは下の「経路」だけ。
+/// 同じ語で行き先が割れていた。外の地図へ出るのは、下の「経路」で開く画面（`SpotRouteView`）からだけ。
 ///
 ///  - ピンは地図のタブ・行きたい場所の地図と同じ印（`SpotMapMarker`・真鍮）。押す動きは無い
 ///    （このスポットの頁から来ているので、開く先が無い）
@@ -17,11 +17,8 @@ struct OfficialSpotMapView: View {
     let spot: OfficialSpot
 
     @State private var camera: MapCameraPosition = .automatic
-    /// 「経路」を探している最中（連打で2つ開かない）・その仕事（画面を離れたら取り消す）
-    @State private var opening = false
-    @State private var directionsTask: Task<Void, Never>?
-    /// 画面が出ているか（探している間に戻ったら開かない）
-    @State private var onScreen = false
+    /// 「経路」から開く画面
+    @State private var route: SpotRouteRequest?
 
     var body: some View {
         Group {
@@ -45,7 +42,7 @@ struct OfficialSpotMapView: View {
                         span: MKCoordinateSpan(latitudeDelta: 0.05, longitudeDelta: 0.05)))
                 }
                 .safeAreaInset(edge: .bottom) {
-                    bottomBar(coords)
+                    bottomBar
                 }
             } else {
                 // 座標の無いスポットには頁が「地図で見る」を出さない（`SpotScreen.officialActions`）。
@@ -59,11 +56,7 @@ struct OfficialSpotMapView: View {
         .webScreen()
         .navigationTitle(spot.name)
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { onScreen = true }
-        .onDisappear {
-            onScreen = false
-            directionsTask?.cancel()
-        }
+        .spotRoute($route)
         // 入れ物として名前を付ける。`Group` に直に付けると中の「経路」の名前まで上書きされ、
         // 試験が「経路」を見つけられなかった（run 407）
         .accessibilityElement(children: .contain)
@@ -74,12 +67,13 @@ struct OfficialSpotMapView: View {
         CLLocationCoordinate2D(latitude: coords.lat, longitude: coords.lng)
     }
 
-    /// 下の帯: 名前・地域と「経路」（Apple のマップ・今いる場所から）。
+    /// 下の帯: 名前・地域と「経路」（今いる場所からの時間と道すじ・`SpotRouteView`）。
     ///
     /// **v2（2026-10-14・板 OfficialSpotMap）**: 黒地の札（上の角 24）に、真鍮の眉ラベル →
-    /// 明朝の名前 → 13 の text-2 の地域 → 真鍮の塗りの「経路 ↗」（外へ出る印）→ 12 の text-3 の断り書き。
+    /// 明朝の名前 → 13 の text-2 の地域 → 真鍮の塗りの「経路」。2026-12-23 から「経路」はアプリの中の画面を開くので、
+    /// 外へ出る印（↗）と「経路だけ Apple のマップで開きます」の断り書きは消した。
     /// 板にある座標の行は出さない——索引の座標は約1km に丸めてあり、小数4桁で出すと持っていない精度を言う
-    private func bottomBar(_ coords: Photo.Coords) -> some View {
+    private var bottomBar: some View {
         VStack(alignment: .leading, spacing: JPSpace.s) {
             VStack(alignment: .leading, spacing: JPSpace.xxs) {
                 // 黒地の上なので真鍮（下書きは「下書き・未確認」を灰で・頁の頭と同じ）
@@ -96,38 +90,15 @@ struct OfficialSpotMapView: View {
                         .foregroundStyle(WebTheme.text2)
                 }
             }
-            Button {
-                guard !opening else { return }
-                opening = true
-                let name = spot.name
-                directionsTask = Task { @MainActor in
-                    defer { opening = false }
-                    await SpotDirections.openDirections(name: name, coords: coords, stillWanted: { onScreen })
-                }
-            } label: {
-                HStack(spacing: JPSpace.xs) {
-                    Label(opening ? L("開いています…", "Opening…") : L("経路", "Directions"),
-                          systemImage: "arrow.triangle.turn.up.right.diamond")
-                    // 外（Apple のマップ）へ出る印（板）。読み上げは名前と「Apple のマップで開きます」が言う
-                    Text("↗")
-                        .opacity(0.7)
-                        .accessibilityHidden(true)
-                }
-                // 写真の無い画面（地図）の主ボタン＝真鍮の塗りに墨（CLAUDE.md の owner の決まり）
-                .jpPillButton(.main(onPhoto: false))
+            Button { route = SpotRouteRequest(spot: spot) } label: {
+                Label(L("経路", "Directions"), systemImage: "arrow.triangle.turn.up.right.diamond")
+                    // 写真の無い画面（地図）の主ボタン＝真鍮の塗りに墨（CLAUDE.md の owner の決まり）
+                    .jpPillButton(.main(onPhoto: false))
             }
             .buttonStyle(.plain)
-            .disabled(opening)
             .accessibilityLabel(L("\(spot.name)への経路", "Directions to \(spot.name)"))
-            .accessibilityHint(L("Apple のマップで開きます", "Opens in Apple Maps"))
+            .accessibilityHint(SpotRoute.entryHint)
             .accessibilityIdentifier("spot.official.mapScreen.directions")
-            Text(L("経路だけ Apple のマップで開きます。地図はこの中で動かせます",
-                   "Only directions open in Apple Maps. You can move this map here."))
-                .font(.caption)
-                .foregroundStyle(WebTheme.text3)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity)
-                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, JPSpace.m)
         .padding(.top, JPSpace.l)

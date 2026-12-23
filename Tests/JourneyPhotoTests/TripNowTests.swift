@@ -266,7 +266,7 @@ final class TripNowTests: XCTestCase {
                      TripNow.Mark.done.label, TripNow.Mark.next.label, TripNow.Mark.later.label,
                      TripNow.moveLine(from: higashi, to: kenrokuen) ?? "", TripNow.moveLine(from: kenrokuen, to: port) ?? "",
                      TripNow.Mark.skipped.label, TripNow.skipTitle, TripNow.skipHint, TripNow.skippedText("兼六園"),
-                     TripNow.openingTitle, TripTravel.missesSunset("千里浜"),
+                     TripTravel.missesSunset("千里浜"),
                      TripNow.lightLine(now: 900, sunset: 1000) ?? "", TripNow.tomorrowLine(firstName: "白山", start: 540) ?? ""]
         for text in texts {
             XCTAssertFalse(text.contains("・") || text.contains("·"), text)

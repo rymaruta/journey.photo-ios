@@ -30,12 +30,12 @@ enum AskHelpPages {
             "下の「投稿」を押して「写真を投稿」を選び、写真に撮影地やタグを付けて残します。",
             "公開範囲で、誰に見せるかを選べます。「全体に公開」の写真はウェブサイトにも載り、検索から見つけてもらえます。",
             "途中で閉じるときに「下書きに保存」を選ぶと、この iPhone の中にだけ残り、あとで続きから直せます。",
-        ], keywords: ["投稿", "下書き", "post", "upload", "draft"], hints: ["載せ", "アップ", "タグ"]),
+        ], keywords: ["投稿", "下書き", "post", "upload", "draft"], hints: ["載せ", "アップ", "タグ", "撮影した場所", "撮影場所", "撮影地", "つける", "付ける"]),
         AskHelpPage(slug: "want-to-go", title: "行きたい場所の使い方", lines: [
             "観光スポットや撮影地のページで「行きたい」を押すと、行きたい場所に入ります。",
             "入れた場所は、マイページの「行きたい場所」のタブに並び、「地図で見る」で地図に置けます。",
             "地図でピンを押して場所を選ぶと、そのまま旅行プランの下書きを作れます。",
-        ], keywords: ["行きたい場所", "want to go"], hints: ["行きたい", "保存", "save"]),
+        ], keywords: ["行きたい場所", "行きたいに入れ", "お気に入り", "保存した場所", "want to go"], hints: ["行きたい", "保存", "save"]),
         AskHelpPage(slug: "tourist-spots", title: "観光スポットのページの見方", lines: [
             "観光スポットのページには、季節ごとの景色や時間帯の案内と、そこで撮られたみんなの写真がまとまっています。探すやマップから開けます。",
             "写真のあるページでは、「写真を重ねて撮る」で、写真をカメラに重ねて同じ構図で撮れます。",
@@ -97,6 +97,17 @@ enum AskHelpPages {
             "重なった写真と、地平線の線に合わせて構えると、同じ構図で撮れます。重ねた写真の濃さは変えられます。",
             "カメラが開かないときは、iPhone の設定アプリで、このアプリのカメラを許可してください。構図の説明は、設定の「旅と写真」の「構図一覧」で見られます。",
         ], keywords: ["重ねて撮る", "作例", "構図", "composition"], hints: ["重ねて", "カメラ"]),
+        // 2026-12-23 判断: 公開の範囲と、旅行プランを一緒に使う質問に出す頁が無かった（アプリの今の画面の文から書いた）
+        AskHelpPage(slug: "photo-place", title: "写真の場所の見え方", lines: [
+            "投稿の画面の「地図に位置を載せる」がオンなら、写真の位置は約1kmに丸めて地図に載ります。オフにすると、写真の位置は送らず、撮影地も自動では入りません。",
+            "撮影地の欄に書いた地名は、その写真を見られる人に見えます。知られたくない地名は消して、空のまま投稿できます。",
+            "公開範囲を「フォロワーのみ」か「親しい友達」にすると、写真を見られる人を絞れます。ウェブサイトに載るのは「全体に公開」の写真だけです。",
+        ], keywords: ["位置情報", "身バレ"]),
+        AskHelpPage(slug: "trip-plans", title: "旅行プランの使い方", lines: [
+            "右上の ≡ から「旅行プラン」を開くと、作ったプランが並びます。開くと、行く所や順番、日付、メモを変えられます。",
+            "プランの「誘う」から招待のリンクを送れます。参加した仲間も日程を変えられて、プランの中で話せます。",
+            "リンクを受け取った人は、アプリが無くても Web で見て参加できます。",
+        ], keywords: ["旅程の共有", "プランの共有"]),
     ]
 
     /// 合うとみる点数。題と当てる言葉は2点、添えの言葉は1点（添えの言葉1つでは出さない）
@@ -107,7 +118,10 @@ enum AskHelpPages {
     /// 前は字の一部で当てて、「コインロッカー」で硬貨の頁、「京都に行きたい」で行きたい場所の頁を出していた
     static func matching(_ question: String) -> [AskHelpPage] {
         let text = SearchSentence.fold(question).lowercased()
+        let asked = AskQuery.asksAboutPrivacy(text) ? "photo-place" : AskQuery.asksAboutTripPlans(text) ? "trip-plans" : nil
         let scored = all.enumerated().map { i, page -> (page: AskHelpPage, score: Int, order: Int) in
+            // 言葉ではなく、質問の形で決まる頁
+            if page.slug == asked { return (page, 100, i) }
             let strong = (page.keywords + [page.title]).filter { containsWord(text, $0) }.count
             let weak = page.hints.filter { containsWord(text, $0) }.count
             return (page, strong * 2 + weak, i)

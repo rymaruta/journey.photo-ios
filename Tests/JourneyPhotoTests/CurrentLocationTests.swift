@@ -236,6 +236,94 @@ final class CurrentLocationTests: XCTestCase {
         XCTAssertEqual(other.state, .asking, "先に押したボタンを、尋ねない回で上書きしない")
     }
 
+    // MARK: - 尋ねない取り直し（経路の画面を開いたまま置いて戻ったとき・2026-12-23）
+
+    /// 「1度だけ許可」で取れたあと、アプリを離れている間に許可が未決定へ戻った。戻ったときの取り直しは**尋ねない**
+    /// （何も押していないのに許可の窓を出さない）。位置も頼まず、取れていた位置もそのまま
+    func testRelocateIfAllowedNeverAsksAfterOneTimePermissionExpires() async {
+        let fake = FakeRequester(status: .notDetermined)
+        let location = CurrentLocation(manager: fake, waitsForStatusNotice: true)
+        location.handle(status: .notDetermined)
+        location.locate()
+        location.handle(status: .authorizedWhenInUse)
+        location.handle(latitude: 35.68, longitude: 139.76)
+        XCTAssertEqual(fake.authorizationRequests, 1, "前提: 尋ねたのは、押した1回だけ")
+        XCTAssertEqual(fake.locationRequests, 1)
+
+        location.handle(status: .notDetermined)
+        location.relocateIfAllowed()
+        XCTAssertEqual(fake.authorizationRequests, 1, "押していないのに許可を尋ねた")
+        XCTAssertEqual(fake.locationRequests, 1, "許可が無いのに位置を頼んだ")
+        XCTAssertEqual(location.state, .located(latitude: 35.68, longitude: 139.76))
+        XCTAssertEqual(location.access, .notAsked)
+        XCTAssertEqual(fake.statusReads, 0, "メインスレッドで許可の状態を読まない")
+    }
+
+    /// 未決定、拒否、制限のどれでも、尋ねないし位置も頼まない
+    func testRelocateIfAllowedDoesNothingWithoutPermission() async {
+        for status in [CLAuthorizationStatus.notDetermined, .denied, .restricted] {
+            let fake = FakeRequester(status: status)
+            let location = CurrentLocation(manager: fake)
+            location.relocateIfAllowed()
+            XCTAssertEqual(location.state, .idle)
+            XCTAssertEqual(fake.authorizationRequests, 0)
+            XCTAssertEqual(fake.locationRequests, 0)
+        }
+    }
+
+    /// 許可済みなら、取れたあとでも1回取り直す（`locateIfAllowed` は取り直さない）。取っている最中は重ねて頼まない
+    func testRelocateIfAllowedRequestsAgainOnlyWhenIdle() async {
+        let fake = FakeRequester(status: .authorizedWhenInUse)
+        let location = CurrentLocation(manager: fake)
+        location.locate()
+        location.handle(latitude: 35.0, longitude: 135.0)
+        XCTAssertEqual(fake.locationRequests, 1)
+
+        location.relocateIfAllowed()
+        XCTAssertEqual(location.state, .locating)
+        XCTAssertEqual(fake.locationRequests, 2)
+        XCTAssertFalse(location.requestedByUser, "自動の取り直しを、押した回として扱う")
+        location.relocateIfAllowed()
+        XCTAssertEqual(fake.locationRequests, 2, "取っている最中に重ねて頼んだ")
+        XCTAssertEqual(fake.authorizationRequests, 0)
+
+        location.handle(latitude: 35.1, longitude: 135.1)
+        XCTAssertEqual(location.state, .located(latitude: 35.1, longitude: 135.1))
+        // 取り直しに失敗したあとも、もう一度取り直せる
+        location.relocateIfAllowed()
+        location.handle(error: URLError(.unknown))
+        XCTAssertEqual(location.state, .failed)
+        location.relocateIfAllowed()
+        XCTAssertEqual(location.state, .locating)
+        XCTAssertEqual(fake.locationRequests, 4)
+    }
+
+    /// 許可の窓が出ている間は何もしない（重ねて尋ねない。押した回の印も変えない）
+    func testRelocateIfAllowedDoesNothingWhileAsking() async {
+        let fake = FakeRequester(status: .notDetermined)
+        let location = CurrentLocation(manager: fake)
+        location.locate()
+        XCTAssertEqual(location.state, .asking)
+        location.relocateIfAllowed()
+        XCTAssertEqual(location.state, .asking)
+        XCTAssertEqual(fake.authorizationRequests, 1, "許可の窓を重ねて出した")
+        XCTAssertTrue(location.requestedByUser, "押した回の印を、自動の取り直しが消した")
+    }
+
+    /// 許可の様子がまだ分からない間（知らせの前）は何もしない。控えもしないので、知らせが来ても尋ねないし取りにいかない
+    func testRelocateIfAllowedDoesNothingBeforeStatusNotice() async {
+        for status in [CLAuthorizationStatus.notDetermined, .authorizedWhenInUse] {
+            let fake = FakeRequester(status: status)
+            let location = CurrentLocation(manager: fake, waitsForStatusNotice: true)
+            location.relocateIfAllowed()
+            location.handle(status: status)
+            XCTAssertEqual(location.state, .idle)
+            XCTAssertEqual(fake.authorizationRequests, 0, "知らせのあとで許可を尋ねた")
+            XCTAssertEqual(fake.locationRequests, 0)
+            XCTAssertEqual(fake.statusReads, 0)
+        }
+    }
+
     /// 本物（管理者を渡さない）は知らせを待つ。知らせが来ない間は尋ねも取りもしない
     func testRealManagerWaitsForNotice() async {
         let location = CurrentLocation()
