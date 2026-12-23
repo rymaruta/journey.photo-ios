@@ -262,16 +262,77 @@ final class SpotFeedShardsTests: XCTestCase {
                        "圏外で区分の控えを重ねていない")
     }
 
-    /// 取れなかった区分は叩き直さない（地図が動くたびに叩かない）。行は索引のまま返す
-    func testFailedShardIsNotRetriedImmediately() async throws {
+    /// 取れなかった区分は、1回だけ読み直す。そのあとは叩き直さない（地図が動くたびに叩かない）。行は索引のまま返す
+    func testFailedShardIsRetriedOnlyOnce() async throws {
         StubProtocol.respond(path: "/app/data/spot-feed/index.json", status: 200, body: Self.index())
         StubProtocol.respond(path: "/app/data/spot-feed/jp-kanto.json", status: 500, body: "oops")
         let spots = service(budget: 0)
         let rows = try await spots.fetchIndex()
         let first = await spots.withDetails(rows, for: rows)
         XCTAssertTrue(first.allSatisfy(\.isIndexOnly))
+        XCTAssertEqual(count("/app/data/spot-feed/jp-kanto.json"), 2, "読み直すのは1回だけ")
+        // 無くなった区分（404）は読み直さない
+        XCTAssertEqual(count("/app/data/spot-feed/fr.json"), 1)
         _ = await spots.withDetails(rows, for: rows)
-        XCTAssertEqual(count("/app/data/spot-feed/jp-kanto.json"), 1)
+        XCTAssertEqual(count("/app/data/spot-feed/jp-kanto.json"), 2)
+        XCTAssertEqual(count("/app/data/spot-feed/fr.json"), 1)
+    }
+
+    /// 1回目が 503 でも圏外でも、読み直しで届けば、その回の答えに使える
+    func testRetriedShardIsUsed() async throws {
+        StubProtocol.respondInOrder([(200, Self.index()), (503, "busy"), (200, Self.kanto)])
+        let busy = service(budget: 0)
+        let rows = try await busy.fetchIndex()
+        let tokyo = try XCTUnwrap(rows.first { $0.slug == "tokyo-station" })
+        let merged = await busy.withDetails([tokyo], for: [tokyo])
+        XCTAssertEqual(merged.first?.summary, "赤れんがの駅舎。")
+
+        StubProtocol.reset()
+        serve()
+        let asked = Asked()
+        let offline = service(budget: 0, beforeShardRequest: {
+            // 1回目の要求は圏外、2回目はつながっている
+            if await asked.next() == 1 { StubProtocol.fail(with: URLError(.notConnectedToInternet)) } else { StubProtocol.respond(status: 200, body: "") }
+        })
+        let again = try await offline.fetchIndex()
+        let row = try XCTUnwrap(again.first { $0.slug == "tokyo-station" })
+        let loaded = await offline.withDetails([row], for: [row])
+        XCTAssertEqual(loaded.first?.isIndexOnly, false)
+        let asks = await asked.count
+        XCTAssertEqual(asks, 2)
+    }
+
+    private actor Asked {
+        private(set) var count = 0
+        func next() -> Int { count += 1; return count }
+    }
+
+    /// 区分は同時に6つまで。本番の配信は同時に動かせる数が小さく、133 区分を同時に取ると 82 が 503 になった（2026-12-23）。
+    /// 2つの画面が別の区分を頼んでも、合わせて6つ
+    func testReadsAtMostSixShardsAtOnce() async throws {
+        let keys = (0..<14).map { String(format: "s%02d", $0) }
+        func rows(_ key: String) -> String { #"[{"spotId":"sp_\#(key)","slug":"\#(key)","name":"\#(key)","stage":"published","summary":"文。"}]"# }
+        let shards = keys.map { #"{"key":"\#($0)","count":1,"bytes":10,"hash":"\#(Self.hash(rows($0)))","spots":[{"spotId":"sp_\#($0)","slug":"\#($0)","name":"\#($0)","stage":"published"}]}"# }
+        StubProtocol.respond(path: "/app/data/spot-feed/index.json", status: 200, body: #"{"v":1,"shards":[\#(shards.joined(separator: ","))]}"#)
+        for key in keys { StubProtocol.respond(path: "/app/data/spot-feed/\(key).json", status: 200, body: rows(key)) }
+        let prefix = UUID().uuidString
+        snapshotNames += keys.map { "\(prefix)-\($0).json" }
+        let gate = Gate()
+        let spots = service(prefix: prefix, budget: 0, beforeShardRequest: { await gate.wait() })
+        let all = try await spots.fetchIndex()
+        XCTAssertEqual(all.count, 14)
+        let a = Task { await spots.withDetails(Array(all.prefix(7)), for: Array(all.prefix(7))) }
+        let b = Task { await spots.withDetails(Array(all.suffix(7)), for: Array(all.suffix(7))) }
+        await gate.untilWaiting(6, timeout: 5)
+        // 7つ目が来ないか、順番を十分に譲ってから数える
+        for _ in 0..<500 { await Task.yield() }
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        let arrived = await gate.arrived
+        XCTAssertEqual(arrived, 6)
+        await gate.open()
+        let done = await a.value + b.value
+        XCTAssertFalse(done.contains(where: \.isIndexOnly), "空いた順に残りを読んでいない")
+        XCTAssertEqual(StubProtocol.requests.count, 15, "索引1回と、区分ごとに1回")
     }
 
     // MARK: - レビュー（2026-10-07）で足した試験

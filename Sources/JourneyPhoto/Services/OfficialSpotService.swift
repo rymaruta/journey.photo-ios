@@ -514,6 +514,7 @@ actor OfficialSpotService {
 
     /// 区分を読む。`network` が false なら端末の控え（指紋が合うもの）だけ
     private func loadShards(_ keys: Set<String>, network: Bool) async {
+        // 頼むのは全部。通信は `takeShardSlot` が同時に6つまでにそろえる
         let wanted = keys.filter { key in
             guard let info = shardTable[key] else { return false }
             guard let loaded = details[key] else { return true }
@@ -536,6 +537,49 @@ actor OfficialSpotService {
         case failed
     }
 
+    /// 区分を同時に取りに行く数の上限。2026-12-23 判断: 本番の配信は同時に動かせる数が小さく、133 区分を同時に取ると 82 が 503 になった。
+    /// 失敗した区分は60秒読み直さないので、「AI に聞く」がその間、案内の文の無いまま答えていた。どの画面が頼んでも合わせてこの数
+    static let maxShardRequests = 6
+    /// 取れなかった区分（圏外、5xx、HTML）を読み直すまでの間（秒）。読み直すのは1回だけ
+    static let shardRetryDelay = 1.0
+
+    private var shardRequests = 0
+    private var shardQueue: [CheckedContinuation<Void, Never>] = []
+
+    /// 枠が空くまで待つ（頼んだ順）
+    private func takeShardSlot() async {
+        if shardRequests < Self.maxShardRequests {
+            shardRequests += 1
+            return
+        }
+        await withCheckedContinuation { shardQueue.append($0) }
+    }
+
+    /// 枠を返す。待っている区分があれば、数を減らさずにそのまま渡す
+    private func giveShardSlot() {
+        if shardQueue.isEmpty { shardRequests -= 1 } else { shardQueue.removeFirst().resume() }
+    }
+
+    /// 区分のファイルを取る。取れなければ、枠を返して少し待ち、1回だけ取り直す。404 は取り直さない
+    private func downloadShard(_ shardURL: URL) async -> ShardDownload {
+        let first = await requestShard(shardURL)
+        guard case .failed = first else { return first }
+        try? await Task.sleep(for: .seconds(Self.shardRetryDelay))
+        return await requestShard(shardURL)
+    }
+
+    private func requestShard(_ shardURL: URL) async -> ShardDownload {
+        await takeShardSlot()
+        defer { giveShardSlot() }
+        await beforeShardRequest?()
+        let request = URLRequest(url: shardURL, cachePolicy: .reloadIgnoringLocalCacheData)
+        guard let (data, response) = try? await session.data(for: request),
+              let http = response as? HTTPURLResponse else { return .failed }
+        if http.statusCode == 404 { return .missing }
+        guard (200..<300).contains(http.statusCode), !Self.isHTML(http) else { return .failed }
+        return .fetched(data)
+    }
+
     private func shardSnapshot(_ key: String) -> SpotSnapshotStore {
         SpotSnapshotStore(fileName: "\(feedSnapshotPrefix)-\(key).json")
     }
@@ -551,22 +595,13 @@ actor OfficialSpotService {
         }
         guard network else { return }
         if let retry = shardRetryAt[key], Date() < retry { return }
-        await beforeShardRequest?()
         let load: Task<ShardDownload, Never>
         if let running = shardLoads[key] {
             load = running
         } else {
             // 🔴 **読み込みは区分ごとに1本に寄せ、呼んだ側の取り消しを受けない**（`fetchAliases` と同じ理由）
             let shardURL = (feedIndexURL ?? url).deletingLastPathComponent().appendingPathComponent("\(key).json")
-            let session = self.session
-            load = Task {
-                let request = URLRequest(url: shardURL, cachePolicy: .reloadIgnoringLocalCacheData)
-                guard let (data, response) = try? await session.data(for: request),
-                      let http = response as? HTTPURLResponse else { return .failed }
-                if http.statusCode == 404 { return .missing }
-                guard (200..<300).contains(http.statusCode), !Self.isHTML(http) else { return .failed }
-                return .fetched(data)
-            }
+            load = Task { await self.downloadShard(shardURL) }
             shardLoads[key] = load
         }
         let result = await load.value

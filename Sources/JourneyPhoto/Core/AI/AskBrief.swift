@@ -20,6 +20,15 @@ struct AskBrief: Equatable, Sendable {
     /// 現在地が分からず、近さで選べなかった
     var noLocation = false
 
+    /// 案内の文が時間内に届かなかった区分（県、国）
+    var unread: Set<String> = []
+    /// 読み切れなかったので、合う所が無いとは言えない回。`relaxed`、`missing`、`partly` は空にし、確かめられなかった条件を `unchecked` に置く
+    /// （2026-12-23 判断: 読み込みの途中や圏外で、「合う所はありませんでした」と事実でないことを言っていた）
+    var incomplete = false
+    var unchecked: [String] = []
+    /// 圏外で探した回（文の言い方だけに使う）
+    var offline = false
+
     static let empty = AskBrief()
 
     /// 案内の文を待つ上限（秒）。過ぎたら届いた分だけで探す（読み込みは続き、次の質問に使う）
@@ -44,10 +53,20 @@ struct AskBrief: Equatable, Sendable {
         guard searches, !Task.isCancelled else { return first }
         // 案内の文がまだ無い行が要れば、そこだけ重ねる
         let full = needed.isEmpty ? spots : await enrich(spots, needed)
-        let search = Task.detached(priority: .userInitiated) {
-            first.filled(from: Self.rows(full, narrowed), here: here)
+        let begun = first
+        let search = Task.detached(priority: .userInitiated) { [needed] in
+            var start = begun
+            start.unread = Self.unread(needed, before: spots, after: full)
+            return start.filled(from: Self.rows(full, narrowed), here: here)
         }
         return await search.value
+    }
+
+    /// 頼んだ区分のうち、案内の文が1行も重ならなかったもの
+    static func unread(_ needed: [OfficialSpot], before: [OfficialSpot], after: [OfficialSpot]) -> Set<String> {
+        guard !needed.isEmpty else { return [] }
+        let read = Set(after.filter { !$0.isIndexOnly }.map(\.spotId))
+        return Set(needed.compactMap(\.shard)).subtracting(before.filter { read.contains($0.spotId) }.compactMap(\.shard))
     }
 
     /// 詳細を読まずに、手元の行だけで探す（AI を使わない言い替え、試験）
@@ -71,7 +90,19 @@ struct AskBrief: Equatable, Sendable {
 
     func filled(from rows: [OfficialSpot], here: Photo.Coords?) -> AskBrief {
         var out = self
-        let found = AskSearch.rank(rows, conditions, here: here)
+        // 種類、季節、時間帯は索引の行だけで分かる。案内の文を見る条件のときだけ、届かなかった区分が結果に効く
+        let unsure = !unread.isEmpty && conditions.readsGuides
+        var c = conditions
+        // 読み切れていない間は、引き継いだ地名を「合う所が無い」として外さない
+        if unsure { c.placeInherited = false }
+        var found = AskSearch.rank(rows, c, here: here)
+        if unsure, found.picks.isEmpty || !found.relaxed.isEmpty || !found.missing.isEmpty || !found.partly.isEmpty {
+            out.incomplete = true
+            out.unchecked = found.relaxed + found.missing
+            found.relaxed = []
+            found.missing = []
+            found.partly = []
+        }
         out.relaxed = found.relaxed
         out.missing = found.missing
         out.leftPlace = found.leftPlace
@@ -198,6 +229,10 @@ struct AskBrief: Equatable, Sendable {
     /// 資料（データ）として渡すので、頼みではなく事実の文で書く。**分からないことは、分からないと書いて渡す**（AI に作らせない）
     var about: String? {
         var lines: [String] = []
+        if wantsSpots, incomplete {
+            let names = unchecked.isEmpty ? "合う所がほかにあるか" : "\(unchecked.joined(separator: "、"))に合うか"
+            lines.append("案内の文をまだ読み込めていない所があり、\(names)は確かめられていない。少し待ってからもう一度聞くと、読み込めた分も入る。")
+        }
         if wantsSpots, !relaxed.isEmpty {
             let names = relaxed.joined(separator: "、")
             lines.append(picks.isEmpty ? "\(names)に合う所は、観光スポットの情報に無い。" : "すべての条件に合う所は観光スポットの情報に無く、\(names)を外して選んだ。")
@@ -229,6 +264,7 @@ struct AskBrief: Equatable, Sendable {
     /// 画面の1行（AI が書き落としても、分からないことと外した条件は必ず見える）。無ければ nil
     var userNote: String? {
         var lines: [String] = []
+        if wantsSpots, incomplete { lines.append(incompleteLine) }
         if wantsSpots, !picks.isEmpty, !relaxed.isEmpty {
             let names = relaxed.joined(separator: "、")
             lines.append(L("すべてに合う所は無かったので、\(names)を外して選びました", "Nothing matched everything, so we left out \(names)."))
@@ -249,6 +285,8 @@ struct AskBrief: Equatable, Sendable {
         return lines.isEmpty ? nil : lines.joined(separator: L("。", " "))
     }
 
+    private var incompleteLine: String { offline ? AskText.unreadOfflineLine : AskText.stillLoadingLine }
+
     /// 読み取りの札に出す言葉（地名と近さは呼び手が先に出す）
     var chipLabels: [String] {
         var out: [String] = (conditions.notPlaces.map(\.label) + conditions.notTopics.map(\.label)).map { L("\($0)以外", "Not \($0)") }
@@ -264,10 +302,11 @@ struct AskBrief: Equatable, Sendable {
     /// 見出しと答えの季節。はっきり書かれた季節か、見たいもの（桜、紅葉）の季節
     var season: ShootingTime.Season? { conditions.season ?? conditions.subjects.compactMap(\.season).first }
 
-    /// 見出しに使う季節と時間帯（書かれていて、外していないもの）
+    /// 見出しに使う季節と時間帯（書かれていて、外していないもの。確かめられなかったものも入れない）
     var filter: ShootingTime.Filter {
-        .init(season: conditions.season.flatMap { relaxed.contains($0.label) ? nil : $0 },
-              dayPart: conditions.dayPart.flatMap { relaxed.contains($0.phrase) ? nil : $0 })
+        let left = relaxed + unchecked
+        return .init(season: conditions.season.flatMap { left.contains($0.label) ? nil : $0 },
+                     dayPart: conditions.dayPart.flatMap { left.contains($0.phrase) ? nil : $0 })
     }
 
     /// みんなの写真を足すときに当てる言葉
@@ -278,6 +317,7 @@ struct AskBrief: Equatable, Sendable {
     /// 0件のときの1行（「香川県で雪景色に合う所はありませんでした。」）
     var emptyReason: String {
         let c = conditions
+        if incomplete { return incompleteLine + L("。", "") }
         if picks.isEmpty, relaxed.isEmpty, let word = missing.first {
             return L("観光スポットの情報に「\(word)」とある所はありません。", "No spots in our spot info mention \(word).")
         }
@@ -307,6 +347,9 @@ extension AskConditions {
     var words: [String] {
         [season?.label, dayPart?.phrase, viewOf.map { L("\($0)が見える", "view of \($0)") }].compactMap { $0 } + topics.map(\.label) + keywords
     }
+
+    /// 案内の文まで見ないと、合うか決められない条件があるか（ひまわり、富士山が見える、表に無い言葉）
+    var readsGuides: Bool { viewOf != nil || !keywords.isEmpty || subjects.contains { !$0.texts.isEmpty } }
 
     /// 「東京都、神奈川県以外で」
     var exceptPhrase: String? {

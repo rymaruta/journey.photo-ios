@@ -432,9 +432,9 @@ final class AskEngine: ObservableObject {
     /// 控えに残す往復（2026-11-20 判断）: **AI で答えた回だけ**。圏外、ログインしていない、上限、AI が答えない回の
     /// 言葉の表の答えは残さない（同じ日に開き直したとき、AI で答え直せるように）。頭から続く分だけ。
     /// 2026-12-01 判断: 断った回も残さない（断りは回数を使わないので残す得が無く、断りの決まりを直したあとも同じ日は
-    /// 断りの答えを出し続けていた）
+    /// 断りの答えを出し続けていた）。案内の文を読み切れなかった回も残さない（もう一度聞いてもらうため・2026-12-23 判断）
     static func keepable(_ thread: [AskExchange]) -> [AskExchange] {
-        Array(thread.prefix { $0.answer.usedAI })
+        Array(thread.prefix { $0.answer.usedAI && $0.answer.incomplete != true })
     }
 
     /// 会話の頭から、今日（日本時間）頼んだ往復が続く分だけ。
@@ -664,6 +664,13 @@ final class AskEngine: ObservableObject {
             return answer
         }
         let picks = brief.picks
+        if picks.isEmpty, brief.incomplete {
+            // 「合う観光スポットがありません」の形（言い替えつき）にしない。読み込めてから聞き直せばよい
+            answer.kind = .text
+            answer.chips = chips(library: library)
+            answer.text = brief.emptyReason
+            return answer
+        }
         if picks.isEmpty {
             if state != .offline { answer.state = .empty }
             answer.relaxedQuery = brief.conditions.relaxedPhrase
@@ -683,6 +690,7 @@ final class AskEngine: ObservableObject {
                       library: AskLibrary, backend: Backend) async {
         let brief = library.brief
         answer.chips = chips(library: library)
+        if brief.incomplete { answer.incomplete = true }
         // 答えのもと（時期と光の数字・2026-12-15 判断）。1つの所について「いつ」「何時」と聞いたときだけ
         answer.facts = AskFacts.sheet(question: question, picks: picks.map(\.spot), library: library)
         if brief.noLocation { answer.note = answer.note ?? AskText.noLocationLine }
@@ -730,6 +738,7 @@ final class AskEngine: ObservableObject {
         mark("searching")
         library.brief = await AskBrief.make(question, past: past, narrowed: shown.isEmpty ? nil : shown,
                                             spots: library.spots, here: library.here, enrich: backend.enrich)
+        library.brief.offline = backend.offline()
         mark("searched")
         return library
     }

@@ -5,7 +5,7 @@ import XCTest
 /// 質問の一覧（`Fixtures/ask-search-cases.json`）を機械で判定する。物差しは `AskSearchEval`
 final class AskSearchTests: XCTestCase {
 
-    private static let fixtures = URL(fileURLWithPath: #filePath)
+    static let fixtures = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures")
 
     /// 索引の種類（seasons、times）と、詳細の文を両方持つ行
@@ -35,8 +35,14 @@ final class AskSearchTests: XCTestCase {
     func testQuestionList() async throws {
         let full = try Self.fullRows()
         let eval = AskSearchEval(full: full)
-        let cases = try JSONDecoder().decode([AskSearchEval.Case].self,
-                                             from: Data(contentsOf: Self.fixtures.appendingPathComponent("ask-search-cases.json")))
+        func load(_ name: String) throws -> [AskSearchEval.Case] {
+            try JSONDecoder().decode([AskSearchEval.Case].self, from: Data(contentsOf: Self.fixtures.appendingPathComponent(name)))
+        }
+        // 取り分けて測った20問。落ちた2問を直すのに使ったので、2026-12-23 から調整用（取り分けの数には使わない）。
+        // 見本の台帳に答えの所が無い14問は、手元の台帳の全部で流す（`AskSearchEvalTests`）
+        let tuned = try load("ask-search-tuned.json")
+        XCTAssertEqual(tuned.count, 20)
+        let cases = try load("ask-search-cases.json") + tuned.filter { $0.sample == true }
         XCTAssertGreaterThanOrEqual(cases.count, 40, "質問は40問より多く")
         var pass = 0
         for c in cases {
@@ -156,15 +162,75 @@ final class AskSearchTests: XCTestCase {
     }
 
     /// 材料の文は、どれも先に断る所（サーバーの見張りと同じ組）に当たらない。当たると、ふつうの質問が断られる
-    func testAboutPassesTheGuard() {
-        for gaps in AskGap.allCases.map({ [$0] }) + [AskGap.allCases] {
-            var brief = AskBrief(wantsSpots: true, relaxed: ["夜"], missing: ["オオカミ"], leftPlace: "箱根町", noLocation: true)
-            brief.conditions.gaps = gaps
-            brief.conditions.topics = AskTopic.settings + AskTopic.wishes
-            let about = brief.about ?? ""
-            XCTAssertTrue(AskLibrary.passesGuard([about, "探した結果"]), about)
-            XCTAssertLessThanOrEqual(about.count, 400, "サーバーは400字で切る")
+    func testAboutPassesTheGuard() throws {
+        let picks = try Self.fullRows().prefix(3).map { AskLibrary.Pick(spot: $0) }
+        func check(_ brief: AskBrief, _ parts: [String], line: UInt = #line) throws {
+            let about = try XCTUnwrap(brief.about, "材料の文が無い", line: line)
+            for part in parts { XCTAssertTrue(about.contains(part), "\(part) が無い: \(about)", line: line) }
+            XCTAssertTrue(AskLibrary.passesGuard([about, "探した結果"]), about, line: line)
+            XCTAssertLessThanOrEqual(about.count, 400, "サーバーは400字で切る", line: line)
         }
+        for gaps in AskGap.allCases.map({ [$0] }) + [AskGap.allCases] {
+            // 札が無い回
+            var empty = AskBrief(wantsSpots: true, relaxed: ["夜"], missing: ["オオカミ"], leftPlace: "箱根町", noLocation: true)
+            empty.conditions.gaps = gaps
+            empty.conditions.topics = AskTopic.settings + AskTopic.wishes
+            try check(empty, ["夜に合う所は", "「オオカミ」は", "箱根町には"])
+            // 札がある回: 外した条件、一部だけに合う所、見立て
+            var shown = AskBrief(wantsSpots: true, picks: picks, relaxed: ["夜"], partly: [picks[1].spot.spotId, picks[2].spot.spotId])
+            shown.conditions.gaps = gaps
+            shown.conditions.topics = AskTopic.settings + AskTopic.wishes
+            try check(shown, ["夜を外して選んだ", "条件の一部だけに合う", "見立て"])
+        }
+    }
+
+    // MARK: - 案内の文が届かなかったとき（[15]）
+
+    /// 案内の文を読み切れていないのに「合う所はありませんでした」と言い切らない
+    func testUnreadGuidesAreNotCountedAsNone() async throws {
+        let full = try Self.fullRows(), rows = Self.indexRows(full), details = Self.details(full)
+        // どの区分も届かない
+        let none = await AskBrief.make("沖縄でひまわりが見たい", spots: rows, here: nil) { all, _ in all }
+        XCTAssertTrue(none.picks.isEmpty)
+        XCTAssertEqual(none.relaxed, [])
+        XCTAssertEqual(none.missing, [])
+        XCTAssertFalse(none.emptyReason.contains("ありません"), none.emptyReason)
+        XCTAssertTrue(none.emptyReason.contains("まだ読み込み中の所があります"), none.emptyReason)
+        XCTAssertFalse(none.about?.contains("情報に無い") ?? false, none.about ?? "")
+        XCTAssertTrue(none.about?.contains("読み込めていない") ?? false, none.about ?? "")
+        XCTAssertTrue(AskLibrary.passesGuard([try XCTUnwrap(none.about)]))
+        // 季節の案内があることだけ分かる所は出すが、「紅葉を外した」とは言わない
+        let koyo = await AskBrief.make("京都で紅葉がきれいな所", spots: rows, here: nil) { all, _ in all }
+        XCTAssertFalse(koyo.picks.isEmpty)
+        XCTAssertEqual(koyo.relaxed, [])
+        XCTAssertFalse(koyo.userNote?.contains("外して選びました") ?? false, koyo.userNote ?? "")
+        XCTAssertTrue(koyo.userNote?.contains("まだ読み込み中の所があります") ?? false, koyo.userNote ?? "")
+        // 表に無い言葉と、見える相手も「情報に無い」と言わない
+        for q in ["沖縄でハンモックがある所", "沖縄で軍艦島が見える所"] {
+            let b = await AskBrief.make(q, spots: rows, here: nil) { all, _ in all }
+            XCTAssertEqual(b.missing, [], q)
+            XCTAssertFalse(b.about?.contains("出てこない") ?? false, q)
+            XCTAssertTrue((b.userNote ?? b.emptyReason).contains("まだ読み込み中"), q)
+        }
+        // 引き継いだ地名も、読み切れていない間は外さない
+        let kept = await AskBrief.make("ひまわりは？", past: [.init(question: "沖縄の海", spotIds: ["a"])], spots: rows, here: nil) { all, needed in
+            all.map { $0.region?.prefecture == "沖縄県" ? $0 : details[$0.spotId].map($0.merged) ?? $0 }
+        }
+        XCTAssertNil(kept.leftPlace)
+    }
+
+    /// 読み終えた回、種類や季節だけで決まる条件の回は、今までどおり「無い」と言う
+    func testReadGuidesStillSayNone() async throws {
+        let full = try Self.fullRows(), rows = Self.indexRows(full), details = Self.details(full)
+        let read = await AskBrief.make("沖縄でひまわりが見たい", spots: rows, here: nil) { all, _ in all.map { details[$0.spotId].map($0.merged) ?? $0 } }
+        XCTAssertEqual(read.relaxed, ["ひまわり"])
+        XCTAssertTrue(read.emptyReason.contains("ありませんでした"), read.emptyReason)
+        let falls = await AskBrief.make("沖縄で滝が見たい", spots: rows, here: nil) { all, _ in all }
+        XCTAssertEqual(falls.relaxed, ["滝"], "索引の種類で分かることまで、読み込み中と言った")
+        // 全部に合う所が選べた回は、ほかの区分が届いていなくても何も言わない
+        let temples = await AskBrief.make("京都のお寺", spots: rows, here: nil) { all, _ in all }
+        XCTAssertFalse(temples.picks.isEmpty)
+        XCTAssertNil(temples.userNote)
     }
 
     /// 案内の文は台帳の字のまま、質問に効く文を短く
@@ -283,5 +349,39 @@ final class AskSearchEngineTests: XCTestCase {
         await e.start("ストーリーに曲を付けるには", backend: b)
         XCTAssertTrue(seen.needed.isEmpty)
         XCTAssertTrue(e.thread.last?.answer.spotIds.isEmpty ?? false)
+    }
+
+    /// 案内の文が届かなかった回の画面。「合う観光スポットがありません」と言わず、もう一度聞けることを伝える
+    func testUnreadGuidesOnTheScreen() async throws {
+        for offline in [false, true] {
+            let (e, made, _, _) = try setUpEngine(signedIn: offline)
+            var b = made
+            b.enrich = { all, _ in all }
+            b.offline = { offline }
+            await e.start("沖縄でひまわりが見たい", backend: b)
+            let a = try XCTUnwrap(e.thread.last?.answer)
+            XCTAssertTrue(a.spotIds.isEmpty)
+            XCTAssertFalse(a.text.contains("ありません"), a.text)
+            XCTAssertNotEqual(a.state, .empty, "見出しで「合う観光スポットがありません」と言う")
+            XCTAssertNil(a.relaxedQuery, "条件のせいで無かったように、言い替えを出した")
+            if offline { XCTAssertTrue(a.text.contains("圏外"), a.text) } else { XCTAssertTrue(a.text.contains("もう一度聞いてください"), a.text) }
+        }
+    }
+
+    /// 案内の文を読み切れなかった AI の答えは、控えに残さない（もう一度聞いたとき、同じ答えを出さない）
+    func testUnreadAnswersAreNotKept() async throws {
+        let (e, made, seen, _) = try setUpEngine()
+        var b = made
+        b.enrich = { all, _ in all }
+        await e.start("京都で紅葉がきれいな所", backend: b)
+        let a = try XCTUnwrap(e.thread.last?.answer)
+        XCTAssertTrue(a.usedAI)
+        XCTAssertFalse(a.spotIds.isEmpty)
+        XCTAssertTrue(a.note?.contains("まだ読み込み中の所があります") ?? false, a.note ?? "")
+        XCTAssertTrue(seen.briefs.last?.about?.contains("読み込めていない") ?? false)
+        XCTAssertEqual(AskEngine.keepable(e.thread).count, 0)
+        await e.start("京都で紅葉がきれいな所", backend: made)
+        XCTAssertEqual(seen.briefs.count, 2, "聞き直しても、読み切れなかった答えを出した")
+        XCTAssertEqual(AskEngine.keepable(e.thread).count, 1)
     }
 }
