@@ -49,6 +49,9 @@ struct SpotListMap: Sendable {
             if let filter = state.filter { parts.append(filter.tileTitle) }
             if !name.isEmpty { parts.append(quoted(name)) }
             parts.append(city ?? PrefectureAreas.displayName(p))
+        case .country(let country):
+            if let category = state.category { parts.append(category) }
+            parts.append(country)
         case .filtered(let filter):
             parts.append(filter.tileTitle)
             if !name.isEmpty { parts.append(quoted(name)) }
@@ -59,7 +62,10 @@ struct SpotListMap: Sendable {
             parts.append(quoted(query))
             if !name.isEmpty { parts.append(quoted(name)) }
         }
-        let total = L("\(count.formatted())件", count == 1 ? "1 spot" : "\(count.formatted()) spots")
+        let total: String
+        if case .country = kind { total = CountryText.count(count) } else {
+            total = L("\(count.formatted())件", count == 1 ? "1 spot" : "\(count.formatted()) spots")
+        }
         return (parts[0], (parts.dropFirst() + [total]).joined(separator: "\u{3000}"))
     }
 

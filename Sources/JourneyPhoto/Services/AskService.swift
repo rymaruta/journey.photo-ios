@@ -86,13 +86,17 @@ struct AskService {
         case spot(name: String, area: String, category: String, seasons: [String], times: [String], note: String?)
         case help(title: String, body: String)
 
-        /// - Parameter season: その回の季節（月から決めた季節も）。その季節の案内を渡す（2026-11-23 判断・
-        ///   季節を見ずに概要を渡していて、11月の頼みに「アジサイ」の話が渡っていた）
-        init(_ spot: OfficialSpot, season: ShootingTime.Season? = nil) {
+        /// 案内の文は、質問に効く所だけ（`AskBrief.note`・11月の質問には秋の案内）。季節と時間帯の並びは、聞かれた質問だけ渡す
+        init(_ spot: OfficialSpot, in brief: AskBrief) {
             let c = TripAIService.Candidate(spot)
-            let note = AskLibrary.guide(for: spot, season: season) ?? spot.seasons.first?.text ?? spot.times.first?.text
-            self = .spot(name: c.name, area: c.area, category: c.category, seasons: c.seasons, times: c.times,
-                         note: note.map { String($0.prefix(200)) })
+            self = .spot(name: c.name, area: c.area, category: c.category,
+                         seasons: brief.tellsSeasons(spot) ? c.seasons : [], times: brief.tellsTimes(spot) ? c.times : [],
+                         note: brief.notes[spot.spotId])
+        }
+
+        /// 合わなかった条件と、情報に無いこと（`AskBrief.about`）。サーバーの資料の形は観光スポットと頁の2つなので、頁の形で渡す
+        init(about text: String) {
+            self = .help(title: "探した結果", body: String(text.prefix(400)))
         }
 
         init(_ page: AskHelpPage) {
@@ -136,7 +140,7 @@ struct AskService {
 
     /// 試験の差し替え口（nil なら本物のサーバー）
     var reserveOverride: (@Sendable (Kind, Via) async throws -> AskUsage)?
-    var askOverride: (@Sendable (String, [Turn], [OfficialSpot]) async throws -> ServerAnswer)?
+    var askOverride: (@Sendable (String, [Turn], AskBrief) async throws -> ServerAnswer)?
 
     private let api: APIClient?
 
@@ -153,8 +157,8 @@ struct AskService {
         return try await call(ReserveRequest(kind: kind, via: via), as: AskUsage.self)
     }
 
-    func ask(text: String, history: [Turn], sources: [OfficialSpot]) async throws -> ServerAnswer {
-        if let askOverride { return try await askOverride(text, history, sources) }
+    func ask(text: String, history: [Turn], brief: AskBrief) async throws -> ServerAnswer {
+        if let askOverride { return try await askOverride(text, history, brief) }
         // 2026-11-22 判断（審査 5.1.2(i)）: 同意の無いまま送らない。画面で聞き忘れた道があっても、ここで止める（`AIServerConsent`）
         try AIServerConsent.requireAccepted()
         if AskFixture.isOn { return AskFixture.serverAnswer }
@@ -162,15 +166,15 @@ struct AskService {
                               history: Array(history.suffix(Self.historyTurns)).map {
                                   Turn(question: AskQuery.clipped($0.question), answer: String($0.answer.prefix(600)))
                               },
-                              sources: Self.sources(text: text, spots: sources))
+                              sources: Self.sources(text: text, brief: brief))
         return try await call(body, as: ServerAnswer.self)
     }
 
-    /// 送る行: 使い方の頁（質問に合うもの）を先に、残りを観光スポットで埋める。合わせて 8 件まで
-    static func sources(text: String, spots: [OfficialSpot]) -> [Source] {
+    /// 送る行: 使い方の頁（質問に合うもの）と探した結果を先に、残りを観光スポットで埋める。合わせて 8 件まで
+    static func sources(text: String, brief: AskBrief) -> [Source] {
         let help = AskHelpPages.matching(text).map(Source.init)
-        let season = SearchSentence.readByTable(text).season
-        return Array((help + spots.map { Source($0, season: season) }).prefix(maxSources))
+        let about = brief.about.map { [Source(about: $0)] } ?? []
+        return Array((help + about + brief.picks.map { Source($0.spot, in: brief) }).prefix(maxSources))
     }
 
     // 答えは API の actor から戻るので Sendable（2026-11-25 Swift 6）
@@ -265,16 +269,15 @@ enum AskFixture {
     /// 端末の AI の見本の答え（AI を呼ばない。台帳と使い方の頁から決まった形で返す・`silent` は答えない）
     static func deviceResult(_ question: String, library: AskLibrary) -> AskDevice.Result? {
         guard mode != "silent" else { return nil }
-        let reading = SearchSentence.readByTable(question)
-        let intent = AskQuery.intent(question, reading: reading)
-        let query = AskLibrary.query(reading: reading, intent: intent, sentence: question, spots: library.spots)
+        let intent = AskQuery.intent(question, reading: SearchSentence.readByTable(question))
+        let brief = library.brief
         if intent.howTo, let page = AskHelpPages.matching(question).first {
             return .init(text: page.lines.joined(separator: "\n"), general: false, picks: [], photoIds: [],
                          sources: [.init(kind: .help, label: L("使い方のページ「\(page.title)」", "Help: \(page.title)"))], kind: "steps")
         }
-        if intent.spots, mode == "bullets" {
+        if brief.wantsSpots, mode == "bullets" {
             // 1.1.107 の実機で出た形（札 #663）: 長い前置きと「- 名前: 説明」の箇条。札に無い名前（「架空の岬」）も混ぜる
-            let picks = library.pickSpots(query)
+            let picks = brief.picks
             var lines = [L("観光スポットの情報から、合う所を選びました。どこも案内に見どころがあります。季節を変えると、ほかの所も出ます。ゆっくり選んでください。",
                            "Picked matching spots from the guides. Each has highlights in its notes. Try another season to see more.")]
             for p in picks.prefix(3) {
@@ -284,15 +287,15 @@ enum AskFixture {
             return .init(text: lines.joined(separator: "\n"), general: false, picks: picks, photoIds: [],
                          sources: [.init(kind: .spots, label: AskText.spotsSource)], kind: "cards")
         }
-        if intent.spots, mode == "one" {
+        if brief.wantsSpots, mode == "one" {
             // 1か所の答え（札1枚を広く・札 #675 の答えの形）
-            let picks = Array(library.pickSpots(query).prefix(1))
+            let picks = Array(brief.picks.prefix(1))
             return .init(text: L("秋の朝がいちばん向いています。人の少ない早い時間が静かに撮れます。", "Autumn mornings suit it best."),
                          general: false, picks: picks, photoIds: [],
                          sources: [.init(kind: .spots, label: AskText.spotsSource)], kind: "cards")
         }
-        if intent.spots {
-            let picks = library.pickSpots(query)
+        if brief.wantsSpots {
+            let picks = brief.picks
             // 2026-11-23 判断: 前の「観光スポットの案内から、合う所を選びました。」は大きい iPhone でも2行になり、
             // 「ました。」だけが2行目に落ちた（ストアの画面写真）。出典は下の「観光スポットの情報」の札が言うので、頭の文は短く
             return .init(text: L("合う所を選びました。", "Picked matching spots."),

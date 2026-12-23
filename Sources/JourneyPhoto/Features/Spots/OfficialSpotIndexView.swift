@@ -1,12 +1,11 @@
 import SwiftUI
 
-/// 観光スポットの見出しで閉じた一覧（札 #524・2026-11-11。2026-12-02 札 #797 で全国と海外の2つにした）。
+/// 全国の一覧: 観光スポットの見出しで閉じた一覧（札 #524・2026-11-11。海外だけの版は 2026-12-23 に国の札 `CountryGridView` へ替えた）。
 ///
-/// - **全国の一覧**（`.all`）: 「47都道府県」の「全国の一覧」・スタンプ帳の「すべて」から。県・国ごとの見出しで区切り、
+/// - 「47都道府県」の「全国の一覧」・スタンプ帳の「すべて」から。県・国ごとの見出しで区切り、
 ///   上の地方と海外の地域のチップで跳べる（県は北から・`SpotPrefectureIndex.nationalSections`）
-/// - **海外の国と地域**（`.abroad`）: 「47都道府県」の最後の「海外」から。国の見出しで区切り、上の地域のチップで跳べる
 /// - **見出しを押すと閉じる・開く**（2026-11-30 owner「閉じれないからスクロールするしかない」）。開いたときは閉じておき、
-///   見たい県・国だけを開く。開け閉めと見ていた位置は範囲ごとに覚える（決まりと理由は `SpotIndexFolds`）
+///   見たい県・国だけを開く。開け閉めと見ていた位置は覚える（決まりと理由は `SpotIndexFolds`）
 ///
 /// 上に探す欄（`SearchBox`）を置き、**名前・読み・別名**で絞る（地図・探すと同じ `OfficialSpotIndex.matches`。
 /// `RegionList.sections` の `query`・`aliases` から通す）。行は「場所から探す」の一覧と同じ場所の札の行（`PlaceSpotRow`）。
@@ -18,10 +17,6 @@ import SwiftUI
 /// 行の写真の詳細は、頭から見えた所までだけ読む（`SpotDetailNeeds.ListDepth`・地図の一覧と同じ）
 struct OfficialSpotIndexView: View {
 
-    /// 一覧の範囲（画面を持たない層の `SpotIndexScope`・地図の区分も同じ型を持つ）
-    typealias Scope = SpotIndexScope
-
-    let scope: Scope
     /// 探すが持っている撮影スポットの索引（`OfficialSpotService.fetchIndex`）
     let spots: [OfficialSpot]
     /// 写真の枚数を数える公開写真（探すの一覧）
@@ -38,7 +33,7 @@ struct OfficialSpotIndexView: View {
     @State private var depth = SpotDetailNeeds.ListDepth()
     /// 出す段（入力が変わったときだけ作る・`Inputs`）。作る前は nil（「見つかりませんでした」と言わない）
     @State private var built: [RegionList.Section]?
-    /// 見出しの開け閉めと見ていた位置（範囲ごとに端末に覚える・`SpotIndexFolds`）
+    /// 見出しの開け閉めと見ていた位置（端末に覚える・`SpotIndexFolds`）
     @State private var folds = SpotIndexFolds()
     /// 探す欄で絞っている間だけの開け閉め（覚えない・字を替えたら既定に戻す）
     @State private var filterFolds = SpotIndexFolds()
@@ -92,8 +87,7 @@ struct OfficialSpotIndexView: View {
     }
 
     private func rebuild() {
-        built = Self.shown(SpotPrefectureIndex.listSections(spots: detailed ?? spots, query: query, aliases: aliases,
-                                                            from: here), scope: scope)
+        built = SpotPrefectureIndex.listSections(spots: detailed ?? spots, query: query, aliases: aliases, from: here)
     }
 
     private var here: Photo.Coords? {
@@ -101,13 +95,6 @@ struct OfficialSpotIndexView: View {
             return Photo.Coords(lat: latitude, lng: longitude)
         }
         return nil
-    }
-
-    private var title: String {
-        switch scope {
-        case .all: return L("全国の一覧", "All spots")
-        case .abroad: return L("海外の国と地域", "Countries and regions")
-        }
     }
 
     private var filtering: Bool { !MapSearch.fold(query).isEmpty }
@@ -124,7 +111,7 @@ struct OfficialSpotIndexView: View {
             filterFolds.toggle(section.id, default: fallback)
         } else {
             folds.toggle(section.id, default: fallback)
-            foldStore.save(folds, for: scope)
+            foldStore.save(folds)
         }
     }
 
@@ -132,7 +119,7 @@ struct OfficialSpotIndexView: View {
     private func saveAnchor(_ sections: [RegionList.Section]) {
         guard built != nil, !filtering else { return }
         folds.anchor = top.id
-        foldStore.save(folds, for: scope)
+        foldStore.save(folds)
     }
 
     var body: some View {
@@ -213,14 +200,14 @@ struct OfficialSpotIndexView: View {
             }
         }
         .webScreen()
-        .navigationTitle(title)
+        .navigationTitle(L("全国の一覧", "All spots"))
         .navigationBarTitleDisplayMode(.inline)
         // 許可済みのときだけ・まだ一度も取っていないときだけ（戻るたびに取り直して並びを動かさない）
         .onAppear { location.locateIfAllowed() }
         .onAppear {
             guard built == nil else { return }
             // 覚えた開け閉めは段を作る前に読む（既定の形を一瞬出してから閉じ直さない）
-            folds = foldStore.load(scope)
+            folds = foldStore.load()
             rebuild()
         }
         .onChange(of: inputs) { _, _ in rebuild() }
@@ -238,21 +225,6 @@ struct OfficialSpotIndexView: View {
             let merged = await environment.spots.withDetails(source, for: needs)
             guard !Task.isCancelled else { return }
             detailed = SpotDetailNeeds.overlay(detailed ?? spots, with: merged)
-        }
-    }
-
-    /// この画面に出す段（全国は観光スポットのある段を北から、海外は国と国の分からない海外の段）
-    nonisolated static func shown(_ sections: [RegionList.Section], scope: Scope) -> [RegionList.Section] {
-        let national = SpotPrefectureIndex.nationalSections(sections)
-        switch scope {
-        case .all: return national
-        case .abroad:
-            return national.filter { section in
-                switch section.key {
-                case .country, .abroad: return true
-                case .prefecture, .unknown: return false
-                }
-            }
         }
     }
 

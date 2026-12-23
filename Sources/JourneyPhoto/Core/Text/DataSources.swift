@@ -58,5 +58,25 @@ enum DataSources {
                detail: L("スタンプ帳の駅の位置: Wikidata（CC0）を加工して作成",
                          "Station locations in the stamp book: adapted from Wikidata (CC0)"),
                url: URL(string: "https://www.wikidata.org/wiki/Q1187691")!),
+        // 2026-12-23: 海外の国と地域の国旗（`Assets.xcassets/Flags`・`Tools/make-country-flags.cjs`）。
+        // MIT は著作権の表示と文面を一緒に配ることが条件なので、文面をアプリに持つ
+        Source(id: "flagIcons",
+               title: "flag-icons",
+               detail: L("海外の国と地域の国旗の絵: flag-icons を加工して作成（MIT License）",
+                         "Country flag images: adapted from flag-icons (MIT License)") + "\n\n" + flagIconsLicense,
+               url: URL(string: "https://github.com/lipis/flag-icons")!),
     ]
+
+    /// flag-icons の MIT License の文面（配られている `LICENSE` のまま。行の折り返しだけ外した）
+    static let flagIconsLicense = """
+        The MIT License (MIT)
+
+        Copyright (c) 2013 Panayiotis Lipiridis
+
+        Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+        The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+        THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+        """
 }

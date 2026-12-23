@@ -51,7 +51,8 @@ struct TripAddSheet: View {
             if auth.userId == nil {
                 // ログインの画面は前の形のまま（バーの左上の「閉じる」）。確認コードの段でバーを隠して「戻る」の丸だけにするので、
                 // 見出しの行を重ねると丸が2つ並ぶ（2026-12-06 確かめ役の指摘・札 #779）
-                SignInView(reason: L("旅行プランに入れるにはログインしてください", "Sign in to add this to a trip."))
+                SignInView(reason: L("旅行プランに入れるにはログインしてください", "Sign in to add this to a trip."),
+                           signUpReason: SignInPrompt.tripAddSignUp)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) { SheetCloseButton() }
                     }

@@ -41,6 +41,7 @@ struct PhotoViewerView: View {
     /// ——配るのは画像ではなくページ（`PhotoDetailView` の共有と同じ）
     var shareURL: (Photo) -> URL? = { _ in nil }
 
+    @EnvironmentObject private var auth: AuthStore
     @Environment(\.dismiss) private var dismiss
     /// 拡大と移動（離しても保つ・写真を送ったら戻す）。計算は `ZoomPan`
     @State private var zoom = ZoomPan()
@@ -220,7 +221,8 @@ struct PhotoViewerView: View {
         .statusBarHidden()
         // VoiceOver の「戻る」（2本指で Z）で閉じる。✕ に届かなくても出られる（2026-11-12 判断）
         .accessibilityAction(.escape) { dismiss() }
-        .signInPrompt(ask: $signInAsk, open: $signInOpen)
+        .signInPrompt(ask: $signInAsk, open: $signInOpen,
+                      onSignedIn: { SignInReactions.shared.handOver($0, me: auth.userId) })
     }
 
     /// **写真を下へ 120pt 引いて閉じる**（2026-11-14 判断・点検「写真を大きく見る画面は左上の × でしか閉じられない」）。
@@ -456,8 +458,10 @@ struct PhotoViewerView: View {
         case .burstOnly:
             showBurst()
         case .askToSignIn:
-            // **ハートは出さない**（何も送っていないのに付いたように見えた）。ログインを促す
-            signInAsk = SignInRequest(reason: SignInPrompt.like, signUpReason: SignInPrompt.likeSignUp)
+            // **ハートは出さない**（何も送っていないのに付いたように見えた）。ログインを促し、ログインできたら
+            // **叩いた写真に**いいねまで済ませる（`SignInReactions`）
+            signInAsk = SignInRequest(reason: SignInPrompt.like, signUpReason: SignInPrompt.likeSignUp,
+                                      followUp: .like(photoId: tap.target.id))
         case .ignore:
             break
         }

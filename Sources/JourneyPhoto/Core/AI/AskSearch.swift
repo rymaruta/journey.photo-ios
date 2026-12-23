@@ -1,0 +1,441 @@
+import Foundation
+
+/// 「AI に聞く」の、答える前の**探す**（2026-12-22 作り直し）。
+///
+/// 前は、地名1つ、季節、時間帯、言葉1つで絞り、台帳の順に並べていた。1つでも合わなければ0件で、合い方の強さも
+/// 場所のばらけも見なかった。今は条件を1つずつ別に見て点を付ける:
+///
+/// 1. **地名、近さ、前に出した所**で候補を決める（外さない。外すのは、続きの質問で引き継いだ地名だけ）
+/// 2. 見たいもの（`AskTopic`）、季節、時間帯がいくつ合うかを数え、**いちばん多く合う組だけ**を残す。全部は合わないとき、
+///    どれを外したかを `relaxed` に書く
+/// 3. 組の中を、合い方の強さ、希望（子ども連れなど）、案内の厚さで並べ、同じ県、市、種類が続かないように選ぶ
+///
+/// 通信もAIも使わない純粋な計算。詳細（案内の文）がまだ無い行は、種類と名前と、案内のある季節と時間帯だけで見る。
+/// 文まで見たい行は `needs` が選び、呼び手が詳細を重ねてからもう一度 `rank` に渡す。
+enum AskSearch {
+
+    /// 「〜の近く」の広さ（km）。台帳の座標は約1kmに丸めてある
+    static let aroundKm = 6.0
+    static let wideAroundKm = 25.0
+    /// 「海も温泉も」のように2つを求められたとき、まわりにあると言える近さ
+    static let besideKm = 3.0
+
+    /// 全部に合う所がこれより少なければ、一部だけに合う所を足す
+    static let fewest = 3
+
+    struct Found: Equatable, Sendable {
+        var picks: [AskLibrary.Pick] = []
+        /// 合う所が無くて外した条件の名前
+        var relaxed: [String] = []
+        /// 合う所が無くて外した地名（続きの質問で引き継いだもの）
+        var leftPlace: String?
+        /// 全部に合う所が少なく、条件の一部だけに合う所も足したときの、その所（`spotId`）
+        var partly: Set<String> = []
+        /// 台帳に見つからなかった言葉
+        var missing: [String] = []
+        /// 条件の相手が、その所そのものではなくまわりにある（spotId → 「白良浜（約1km）」）
+        var beside: [String: String] = [:]
+    }
+
+    // MARK: - 詳細が要る行
+
+    /// 1問で読む詳細の区分（県、国）の上限。国内の全部は圧縮で約1MB（写真7枚ほど）。1度読めば端末の控えから出る
+    static let maxShards = 47
+
+    /// 案内の文まで読まないと決められない行（区分ごとに1行ずつ）。索引で足りるときも、上に来る所の文は読む（材料に使う）
+    static func needs(_ spots: [OfficialSpot], _ c: AskConditions, here: Photo.Coords?) -> [OfficialSpot] {
+        let pool = candidates(spots, c, here: here).map(\.spot)
+        guard pool.contains(where: \.isIndexOnly) else { return [] }
+        // 種類や名前では分からないもの（ひまわり、雲海、富士山が見える）は、候補の県を全部読む
+        let textual = c.viewOf != nil || !c.keywords.isEmpty
+            || c.subjects.contains { $0.categories.isEmpty && !$0.texts.isEmpty }
+        var ordered = rank(spots, c, here: here).picks.map(\.spot)
+        if textual || Set(pool.compactMap(\.shard)).count <= 8 {
+            ordered += pool
+        } else if c.subjects.count >= 2 {
+            // 「海が見える展望台」: 展望台は種類で分かるが、海が見えるかは文を読まないと分からない
+            ordered += pool.filter { s in c.subjects.contains { strength($0, s, texts: []) >= 0.5 } }
+        }
+        var seen = Set<String>()
+        var out: [OfficialSpot] = []
+        for s in ordered where s.isIndexOnly {
+            guard let shard = s.shard, seen.insert(shard).inserted else { continue }
+            out.append(s)
+            if out.count >= maxShards { break }
+        }
+        return out
+    }
+
+    // MARK: - 候補（外さない条件）
+
+    struct Candidate {
+        let spot: OfficialSpot
+        /// 県（海外は国）の中の、台帳の順。**よく知られた所から書いてある**ので、早いほど先に出す
+        let position: Int
+        var km: Double?
+    }
+
+    static func candidates(_ spots: [OfficialSpot], _ c: AskConditions, here: Photo.Coords?) -> [Candidate] {
+        if let only = c.only {
+            let byId = Dictionary(spots.enumerated().map { ($0.element.spotId, $0) }, uniquingKeysWith: { a, _ in a })
+            return only.compactMap { byId[$0] }.map { Candidate(spot: $0.element, position: 0) }
+        }
+        let named = Set(c.spotIds)
+        if c.named == .itself {
+            return spots.enumerated().filter { named.contains($0.element.spotId) }.map { Candidate(spot: $0.element, position: $0.offset) }
+        }
+        let anchors = c.named == .around ? spots.filter { named.contains($0.spotId) }.compactMap(\.coords) : []
+        let abroad = c.place.map { p in if case .domestic = p.area { return false } else { return true } } ?? false
+        func pool(within limit: Double?) -> [Candidate] {
+            var out: [Candidate] = []
+            var seen: [String: Int] = [:]
+            for s in spots {
+                let area = s.region?.country ?? s.region?.prefecture ?? ""
+                let i = seen[area, default: 0]
+                seen[area] = i + 1
+                // 名前の書かれた所そのもの（近くを聞かれた所、見える相手）は出さない
+                if named.contains(s.spotId) || c.excluded.contains(s.spotId) { continue }
+                if let place = c.place { if !place.contains(s) { continue } } else if !abroad, s.isAbroad, anchors.isEmpty, !(c.near && here != nil) { continue }
+                var km: Double?
+                if !anchors.isEmpty {
+                    guard let at = s.coords else { continue }
+                    km = anchors.map { TravelDistance.kilometers(from: $0, to: at) }.min()
+                } else if c.near, let here, let at = s.coords {
+                    km = TravelDistance.kilometers(from: here, to: at)
+                }
+                if let limit { guard let km, km <= limit else { continue } }
+                out.append(Candidate(spot: s, position: i, km: km))
+            }
+            return out
+        }
+        if !anchors.isEmpty {
+            let close = pool(within: c.radiusKm ?? aroundKm)
+            return close.count >= 3 || c.radiusKm != nil ? close : pool(within: wideAroundKm)
+        }
+        if c.near, here != nil { return pool(within: c.radiusKm ?? Double(AskLibrary.nearKm)) }
+        return pool(within: nil)
+    }
+
+    // MARK: - 合い方
+
+    /// 条件1つ（合う所だけを選ぶもの）
+    private enum Need {
+        case topic(AskTopic), either([AskTopic]), season(ShootingTime.Season), dayPart(ShootingTime.DayPart), view(String, strict: Bool), word(String)
+
+        /// 外す順を決める重さ。見たいものを最後まで残し、時間帯と季節から外す
+        var weight: Double {
+            switch self {
+            case .topic(let t): return t.kind == .setting ? 2.5 : 3
+            case .either: return 3
+            case .view: return 4
+            case .word: return 1.5
+            case .season: return 2
+            case .dayPart: return 1.75
+            }
+        }
+
+        var label: String {
+            switch self {
+            case .topic(let t): return t.label
+            case .either(let ts): return ts.map(\.label).joined(separator: L("か", " or "))
+            case .season(let s): return s.label
+            case .dayPart(let d): return d.phrase
+            case .view(let name, _): return L("\(name)が見えること", "a view of \(name)")
+            case .word(let w): return w
+            }
+        }
+    }
+
+    /// 案内の文（概要、季節、時間帯）
+    static func texts(_ s: OfficialSpot) -> [String] {
+        [s.summary].compactMap { $0 } + s.seasons.map(\.text) + s.times.map(\.text)
+    }
+
+    /// 文のどれかに、言葉のどれかがあるか。7,500件の案内の文をなめるので、字ではなくバイトの並びで探す
+    static func mentions(_ texts: [String], _ words: [String]) -> Bool {
+        !words.isEmpty && texts.contains { t in words.contains { has(t, $0) } }
+    }
+
+    private static func bare(_ text: String, without words: [String]) -> String {
+        words.reduce(text) { has($0, $1) ? $0.replacingOccurrences(of: $1, with: "") : $0 }
+    }
+
+    static func has(_ text: String, _ word: String) -> Bool {
+        let hit = text.utf8.withContiguousStorageIfAvailable { t in
+            word.utf8.withContiguousStorageIfAvailable { w -> Bool in
+                guard let tb = t.baseAddress, let wb = w.baseAddress, w.count <= t.count, !w.isEmpty else { return false }
+                return memmem(tb, t.count, wb, w.count) != nil
+            }
+        }
+        return (hit ?? nil) ?? text.contains(word)
+    }
+
+    /// 話題への合い方。1 = 種類か名前で決まる、0.8 = 案内の文に書いてある、0.7 = その時間帯の案内がある、
+    /// 0.3 = 詳細がまだ無く、その季節か時間帯の案内があることだけ分かる、0 = 合わない
+    static func strength(_ t: AskTopic, _ s: OfficialSpot, texts: [String]) -> Double {
+        let blocked = t.notNames.contains { has(s.name, $0) }
+        let nameHit = !blocked && t.names.contains { has(s.name, $0) }
+        if let category = s.category, t.categories.contains(category) {
+            if !t.narrowed.contains(category) { return 1 }
+            if nameHit { return 1 }
+        } else if nameHit, t.narrowed.isEmpty { return 0.95 }
+        let timed = t.dayPart.map { d in s.timeKeys.contains { d.ledgerTimes.contains($0) } } ?? false
+        if mentions(texts, t.texts), t.notTexts.isEmpty || mentions(texts.map { bare($0, without: t.notTexts) }, t.texts) { return timed || t.dayPart == nil ? 0.9 : 0.8 }
+        if timed, ["sunrise", "sunset", "nightview"].contains(t.id) { return 0.7 }
+        if t.id == "nightview", s.timeKeys.contains("dusk") { return 0.55 }
+        // その季節、時間帯の案内があることだけ分かる（文にその言葉は無い）。ほかに合う所が無いときだけ残る
+        return timed || t.season.map { s.hasSeason($0.rawValue) } ?? false ? 0.3 : 0
+    }
+
+    private static func strength(_ need: Need, _ s: OfficialSpot, texts: [String], target: [Photo.Coords]) -> Double {
+        switch need {
+        case .topic(let t): return strength(t, s, texts: texts)
+        case .either(let ts): return ts.map { strength($0, s, texts: texts) }.max() ?? 0
+        case .season(let season): return s.hasSeason(season.rawValue) ? 1 : 0
+        case .dayPart(let d): return s.timeKeys.contains { d.ledgerTimes.contains($0) } ? 1 : 0
+        case .view(let name, let strict):
+            guard mentions(texts, [name]) else { return 0 }
+            // 見えると書かれた所がほかにあれば、名前が出てくるだけの所（「富士山に似た山」）は数えない
+            guard isSeen(name, in: texts) else { return strict ? 0.2 : 0.8 }
+            guard !target.isEmpty, let at = s.coords else { return 1 }
+            return target.contains { TravelDistance.kilometers(from: $0, to: at) <= 130 } ? 1 : 0
+        case .word(let w):
+            if s.name.contains(w) || (s.aliases?.value ?? []).contains(where: { $0.contains(w) }) || s.category == w { return 1 }
+            return mentions(texts, [w]) ? 0.8 : 0
+        }
+    }
+
+    /// 名前と、見える、望むという言葉が同じ文にあるか
+    static func isSeen(_ name: String, in texts: [String]) -> Bool {
+        texts.contains { t in
+            has(t, name) && AskBrief.sentences(t).contains { $0.contains(name) && mentions([$0], ["見え", "見られ", "見る", "眺め", "眺望", "望む", "望め", "望み", "一望", "背景", "越し", "写", "撮", "映", "入れ"]) }
+        }
+    }
+
+    /// その季節に行けないと案内にある所
+    static func closed(_ s: OfficialSpot, in season: ShootingTime.Season) -> Bool {
+        s.seasons.contains { g in
+            g.season == season.rawValue
+                && ["閉鎖", "休業", "通行止", "休園", "休館", "閉山", "閉園"].contains { g.text.contains($0) }
+        }
+    }
+
+    /// 案内の厚さ（ほかの条件が同じときの並び）。写真があり、季節と時間帯の案内があり、よく知られた所を先に
+    private static func richness(_ s: OfficialSpot, texts: [String], position: Int) -> Double {
+        var v = s.hasPhoto ? 1.0 : 0
+        v += 0.12 * Double(min(s.seasonKeys.count, 4)) + 0.12 * Double(min(s.timeKeys.count, 4))
+        if !(s.aliases?.value ?? []).isEmpty { v += 0.2 }
+        if mentions(texts, ["国宝", "世界遺産", "特別名勝", "日本三", "100選", "百選", "観光名所", "代表する"]) { v += 0.5 }
+        return v + 2.5 / (1 + Double(position) / 8)
+    }
+
+    private struct Scored {
+        let c: Candidate
+        var level = 0.0
+        var met: [Bool] = []
+        var score = 0.0
+        var beside: String?
+    }
+
+    /// 条件に合う所を選ぶ
+    static func rank(_ spots: [OfficialSpot], _ c: AskConditions, here: Photo.Coords?) -> Found {
+        var found = Found()
+        var pool = candidates(spots, c, here: here)
+        var c = c
+        let direct = c.only != nil || c.named == .itself
+        let either = c.subjects.filter { c.either.contains($0.id) }
+        var needs: [Need] = c.subjects.filter { !c.either.contains($0.id) }.map(Need.topic)
+        if !either.isEmpty { needs.append(.either(either)) }
+        if let name = c.viewOf {
+            let strict = !c.spotIds.isEmpty || pool.contains { isSeen(name, in: texts($0.spot)) }
+            // どこにも書かれていない物は、条件にせず「見つからない」と伝える
+            if strict || pool.contains(where: { mentions(texts($0.spot), [name]) }) { needs.append(.view(name, strict: strict)) } else { found.missing.append(name) }
+        }
+        if let s = c.season { needs.append(.season(s)) }
+        if let d = c.dayPart { needs.append(.dayPart(d)) }
+
+        if direct {
+            // 名前の書かれた所、前に出した所: 条件で落とさない。同じ名前が何か所もあれば、案内の厚い所を先に
+            var sorted = pool
+            if c.only == nil {
+                let ranked = pool.map { row -> (row: Candidate, score: Double) in
+                    let same = row.spot.name == c.spotName ? 10.0 : 0
+                    return (row, same + richness(row.spot, texts: texts(row.spot), position: row.position))
+                }
+                sorted = ranked.sorted { $0.score > $1.score }.map(\.row)
+            }
+            found.picks = sorted.prefix(limit(c)).map { .init(spot: $0.spot, distanceKm: nil) }
+            return found
+        }
+
+        let viewed = c.viewOf == nil ? [] : Set(c.spotIds)
+        let target: [Photo.Coords] = viewed.isEmpty ? [] : spots.filter { viewed.contains($0.spotId) }.compactMap(\.coords)
+        // 表に無い言葉は、台帳のどこかにあるときだけ条件にする。無ければ「見つからない」と伝える
+        for w in c.keywords {
+            let hit = pool.contains { strength(.word(w), $0.spot, texts: texts($0.spot), target: []) > 0 }
+            if hit { needs.append(.word(w)) } else { found.missing.append(w) }
+        }
+        if needs.isEmpty, !found.missing.isEmpty, c.wishes.isEmpty, c.place == nil, !c.near, c.named == nil { return found }
+
+        // 続きの質問で引き継いだ地名は、見たいものがそこに1つも無ければ外す
+        if c.placeInherited, let place = c.place, !c.subjects.isEmpty,
+           !pool.contains(where: { cand in c.subjects.contains { strength($0, cand.spot, texts: texts(cand.spot)) >= 0.5 } }) {
+            var open = c
+            open.place = nil
+            let wider = candidates(spots, open, here: here)
+            if wider.contains(where: { cand in c.subjects.contains { strength($0, cand.spot, texts: texts(cand.spot)) >= 0.5 } }) {
+                pool = wider
+                c.place = nil
+                found.leftPlace = place.label
+            }
+        }
+
+        // 海、湖、温泉のように土地に広がるものは、まわりにあれば合うと数える（2つ以上を求められたときだけ）
+        let spread = c.subjects.count + (c.viewOf == nil ? 0 : 1) >= 2 ? c.subjects.filter(\.spreads) : []
+        let around: [String: [(OfficialSpot, Photo.Coords)]] = Dictionary(uniqueKeysWithValues: spread.map { t in
+            (t.id, spots.compactMap { s in
+                guard let category = s.category, t.categories.contains(category), let at = s.coords else { return nil }
+                return (s, at)
+            })
+        })
+
+        var scored: [Scored] = pool.map { cand in
+            var row = Scored(c: cand)
+            let body = texts(cand.spot)
+            for need in needs {
+                let v = strength(need, cand.spot, texts: body, target: target)
+                row.met.append(v >= 0.5)
+                row.level += need.weight * (v >= 0.5 ? 1 : v)
+                row.score += need.weight * v
+            }
+            for wish in c.wishes where wish.id != "famous" {
+                row.score += 2 * strength(wish, cand.spot, texts: body)
+            }
+            if let month = c.month, AskLibrary.mentions(cand.spot, month: month, season: c.season) { row.score += 2 }
+            let season = c.season ?? c.subjects.compactMap(\.season).first
+            if let season, closed(cand.spot, in: season) { row.score -= 3 }
+            row.score += richness(cand.spot, texts: body, position: cand.position)
+            return row
+        }
+        if !around.isEmpty {
+            for i in scored.indices where scored[i].met.contains(true) {
+                guard let at = scored[i].c.spot.coords else { continue }
+                for (j, need) in needs.enumerated() where !scored[i].met[j] {
+                    guard case .topic(let t) = need, let others = around[t.id] else { continue }
+                    let near = others.compactMap { o -> (String, Double)? in
+                        guard abs(o.1.lat - at.lat) < 0.05, abs(o.1.lng - at.lng) < 0.06, o.0.spotId != scored[i].c.spot.spotId else { return nil }
+                        let km = TravelDistance.kilometers(from: at, to: o.1)
+                        return km <= besideKm ? (o.0.name, km) : nil
+                    }.min { $0.1 < $1.1 }
+                    guard let near else { continue }
+                    scored[i].met[j] = true
+                    scored[i].level += need.weight * 0.9
+                    scored[i].score += need.weight * 0.6
+                    scored[i].beside = L("近くに\(near.0)（約\(max(1, Int(near.1.rounded())))km）", "near \(near.0)")
+                }
+            }
+        }
+
+        // 全部に合う所が無いときは、合う所の少ない条件を大事にする（「紫陽花と神社」なら、どこにでもある神社より紫陽花）
+        if needs.count >= 2, !scored.contains(where: { !$0.met.contains(false) }) {
+            let counts = needs.indices.map { j in scored.filter { $0.met[j] }.count }
+            let most = Double(max(counts.max() ?? 0, 1))
+            for i in scored.indices {
+                for j in needs.indices where scored[i].met[j] { scored[i].level += 0.6 * (1 - Double(counts[j]) / most) }
+            }
+        }
+        // いちばん多く合う組だけ
+        if !needs.isEmpty {
+            let best = scored.map(\.level).max() ?? 0
+            guard best > 0 else {
+                if c.named == .around, c.radiusKm == nil {
+                    // すぐ近くに無ければ、少し広げて探し直す
+                    var wide = c
+                    wide.radiusKm = wideAroundKm
+                    return rank(spots, wide, here: here)
+                }
+                found.relaxed = needs.map(\.label)
+                found.picks = []
+                return found
+            }
+            let floor = best >= 1 ? best - 0.35 : best * 0.9
+            let all = scored
+            scored = scored.filter { $0.level >= floor }
+            // 全部に合う所が1つか2つしか無ければ、見たいものには合う所を足して3つにする（どれが一部だけかは伝える）
+            if needs.count >= 2, scored.count < Self.fewest, limit(c) >= Self.fewest, scored.contains(where: { !$0.met.contains(false) }) {
+                let full = Set(scored.map(\.c.spot.spotId))
+                let more = all.filter { r in !full.contains(r.c.spot.spotId) && zip(needs, r.met).contains { $0.1 && $0.0.weight >= 3 } }
+                    .sorted { ($0.level, $0.score) > ($1.level, $1.score) }.prefix(Self.fewest - scored.count)
+                found.partly = Set(more.map(\.c.spot.spotId))
+                for var r in more {
+                    r.score = -10 + r.score / 100
+                    scored.append(r)
+                }
+            }
+            if let top = scored.first(where: { $0.level == best }) {
+                found.relaxed += zip(needs, top.met).filter { !$0.1 }.map(\.0.label)
+            }
+        }
+
+        // 希望のどれにも合わない所は、合う所が3つ以上あるなら出さない
+        let wishes = c.wishes.filter { $0.id != "famous" && $0.id != "scenic" }
+        if !wishes.isEmpty, needs.isEmpty {
+            let fit = scored.filter { row in
+                let body = texts(row.c.spot)
+                return wishes.contains { strength($0, row.c.spot, texts: body) >= 0.5 }
+            }
+            if fit.count >= 3 { scored = fit }
+        }
+
+        let ordered: [Scored]
+        if (c.near && here != nil) || c.named == .around {
+            // 近さで聞かれたら近い順（希望があれば、合う所を先に）
+            ordered = Array(scored.sorted { ($0.c.km ?? .infinity) - wishBonus($0) < ($1.c.km ?? .infinity) - wishBonus($1) }.prefix(limit(c)))
+            func wishBonus(_ r: Scored) -> Double {
+                wishes.isEmpty ? 0 : wishes.reduce(0) { $0 + strength($1, r.c.spot, texts: texts(r.c.spot)) } * 3
+            }
+        } else {
+            ordered = spreadOut(scored, limit: limit(c), byPrefecture: isWide(c), bySubject: c.subjects.isEmpty)
+        }
+        let usesKm = (c.near && here != nil) || c.named == .around
+        found.picks = ordered.map { .init(spot: $0.c.spot, distanceKm: usesKm ? $0.c.km : nil) }
+        for row in ordered { if let b = row.beside { found.beside[row.c.spot.spotId] = b } }
+        return found
+    }
+
+    static func limit(_ c: AskConditions) -> Int { min(max(c.count ?? AskLibrary.maxSpots, 1), AskLibrary.maxSpots) }
+
+    /// 県をまたいで探しているか
+    private static func isWide(_ c: AskConditions) -> Bool {
+        guard let place = c.place else { return true }
+        switch place.area {
+        case .prefectures(let p): return p.count > 1
+        case .cities: return false
+        case .countries, .abroad, .domestic: return true
+        }
+    }
+
+    /// 点の高い順に1つずつ選び、同じ県、市、種類、すぐ隣の所が続くと点を下げる
+    private static func spreadOut(_ rows: [Scored], limit: Int, byPrefecture: Bool, bySubject: Bool) -> [Scored] {
+        // 上から見れば足りる（7,500件を何度もなめない）
+        var left = Array(rows.sorted { ($0.score, $1.c.position) > ($1.score, $0.c.position) }.prefix(300))
+        var out: [Scored] = []
+        while out.count < limit, !left.isEmpty {
+            var best = 0, bestScore = -Double.infinity
+            for (i, r) in left.enumerated() {
+                var v = r.score
+                for o in out {
+                    let a = r.c.spot, b = o.c.spot
+                    if byPrefecture, a.region?.prefecture == b.region?.prefecture, a.region?.country == b.region?.country { v -= 1.2 }
+                    if a.region?.city != nil, a.region?.city == b.region?.city { v -= 0.35 }
+                    if bySubject, a.category == b.category { v -= 0.5 }
+                    if let x = a.coords, let y = b.coords, abs(x.lat - y.lat) < 0.011, abs(x.lng - y.lng) < 0.011,
+                       a.name.prefix(3) == b.name.prefix(3) { v -= 2 }
+                }
+                if v > bestScore { bestScore = v; best = i }
+            }
+            out.append(left.remove(at: best))
+        }
+        return out
+    }
+}

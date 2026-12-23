@@ -177,7 +177,8 @@ struct UploadView: View {
             if auth.isResolving {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if auth.userId == nil {
-                SignInView(reason: L("写真を投稿するにはログインしてください", "Sign in to post a photo"))
+                SignInView(reason: L("写真を投稿するにはログインしてください", "Sign in to post a photo"),
+                           signUpReason: SignUpBenefit.post.signUpReason)
             } else if libraryStage {
                 libraryStageView
             } else {

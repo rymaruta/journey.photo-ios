@@ -500,6 +500,18 @@ actor OfficialSpotService {
         return withLoadedDetails(spots)
     }
 
+    /// 上と同じ。ただし `seconds` 秒までしか待たない（過ぎたら、届いた区分だけを重ねて返す。読み込みは続いて控えに入る）
+    func withDetails(_ spots: [OfficialSpot], for needed: [OfficialSpot], within seconds: Double) async -> [OfficialSpot] {
+        let load = Task<Void, Error> { _ = await self.withDetails([], for: needed) }
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { try? await load.valueReleasingOnCancel() }
+            group.addTask { try? await Task.sleep(for: .seconds(seconds)) }
+            await group.next()
+            group.cancelAll()
+        }
+        return withLoadedDetails(spots)
+    }
+
     /// 区分を読む。`network` が false なら端末の控え（指紋が合うもの）だけ
     private func loadShards(_ keys: Set<String>, network: Bool) async {
         let wanted = keys.filter { key in

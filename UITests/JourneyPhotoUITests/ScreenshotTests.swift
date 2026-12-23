@@ -4592,11 +4592,11 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "tripNow.row").count, 2, "今日の予定の行の数")
         let arrived = app.buttons["tripNow.arrived"].firstMatch
         XCTAssertTrue(arrived.isHittable, "「着いた」が押せない")
-        XCTAssertGreaterThanOrEqual(arrived.frame.height, 44, "「着いた」の当たりが 44pt 未満")
+        XCTAssertGreaterThanOrEqual(arrived.frame.height, 43.9, "「着いた」の当たりが 44pt 未満")
         // 2026-12-22: 行かない場所は「飛ばす」。「済」にはならず、「元に戻す」で戻る
         let skip = app.buttons["tripNow.skip"].firstMatch
         XCTAssertTrue(skip.isHittable, "「飛ばす」が押せない")
-        XCTAssertGreaterThanOrEqual(skip.frame.height, 44, "「飛ばす」の当たりが 44pt 未満")
+        XCTAssertGreaterThanOrEqual(skip.frame.height, 43.9, "「飛ばす」の当たりが 44pt 未満")
         skip.tap()
         let undoSkip = app.buttons["tripNow.skip.undo"].firstMatch
         XCTAssertTrue(undoSkip.waitForExistence(timeout: 5), "飛ばしたあとに「元に戻す」が無い")

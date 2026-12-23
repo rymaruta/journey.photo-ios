@@ -224,6 +224,7 @@ struct OfficialSpotView: View {
                 Group {
                     if linked.isEmpty { spotPhotos }
                     nearbySpots
+                    countrySpots
                     checkLine
                 }
             }
@@ -1480,6 +1481,37 @@ struct OfficialSpotView: View {
                 }
                 .padding(.horizontal, JPSpace.m)
             }
+        }
+    }
+
+    /// 海外の観光スポットの、その国の一覧への行（2026-12-23）。頁に国の名前が出ていなかったので、国旗と一緒にここで言う
+    @ViewBuilder
+    private var countrySpots: some View {
+        if let country = shown.countryAbroad {
+            NavigationLink {
+                PlaceSpotListView(kind: .country(country), spots: spots, photos: photos, photosKnown: photosKnown)
+            } label: {
+                HStack(spacing: JPSpace.s) {
+                    CountryFlagImage(country: country, width: 28)
+                    Text(L("\(country)の観光スポット", "Spots in \(country)"))
+                        .font(JPFont.bodyEmphasis)
+                        .foregroundStyle(WebTheme.text)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: JPSpace.xs)
+                    Image(systemName: "chevron.right")
+                        .font(.caption)
+                        .foregroundStyle(WebTheme.text3)
+                        .accessibilityHidden(true)
+                }
+                .frame(minHeight: Self.nearbyRowHeight)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .overlay(alignment: .top) { JPCardDivider() }
+            .overlay(alignment: .bottom) { JPCardDivider() }
+            .padding(.horizontal, JPSpace.m)
+            .accessibilityIdentifier("spot.official.country")
         }
     }
 

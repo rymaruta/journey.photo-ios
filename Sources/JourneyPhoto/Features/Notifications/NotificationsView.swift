@@ -48,7 +48,8 @@ struct NotificationsView: View {
                 // 2026-11-12 判断（第2章）: お知らせの行と同じ形（顔 44・2 行の字・右に小さな写真）
                 ScrollView { JPLoadingState(kind: .personRows(trailing: .thumb)).padding(.horizontal, JPSpace.gutter) }
             } else if auth.userId == nil {
-                SignInView(reason: L("お知らせを見るにはログインしてください", "Sign in to see your activity"))
+                SignInView(reason: L("お知らせを見るにはログインしてください", "Sign in to see your activity"),
+                           signUpReason: SignInPrompt.notificationsSignUp)
             } else {
                 CommentAnswersHost(notifications: model) { list }
             }

@@ -42,6 +42,9 @@ struct PlaceCover: Equatable, Identifiable {
         (pageURL.map { [CreditLink.commonsPage($0)] } ?? []) + (licenseURL.map { [CreditLink.license(license, url: $0)] } ?? [])
     }
 
+    /// 「写真の出典」の1件
+    var photoCredit: PhotoCredit { PhotoCredit(id: asset, spot: spot, line: credit, links: creditLinks) }
+
     /// 「CC BY-SA 4.0」→ creativecommons.org の文面。CC0 は公有の宣言。パブリックドメインなど分からないものは nil
     static func licenseURL(_ license: String) -> URL? {
         let t = license.trimmingCharacters(in: .whitespaces)
@@ -242,4 +245,25 @@ struct PlaceCover: Equatable, Identifiable {
                    author: "663highland", license: "CC BY 2.5",
                    page: "https://commons.wikimedia.org/wiki/File:Jingoji_Kyoto_Kyoto15s3s4500.jpg"),
     ]
+}
+
+/// 「写真の出典」に並べる1件（アプリに持つ札の写真 `PlaceCover` と、観光スポットの写真 `SpotImage` を同じ形で出す）
+struct PhotoCredit: Equatable, Identifiable {
+    let id: String
+    /// 写っている観光スポット
+    let spot: String
+    /// 「写真: 作者 / ライセンス」
+    let line: String
+    let links: [CreditLink]
+
+    init(id: String, spot: String, line: String, links: [CreditLink]) {
+        self.id = id
+        self.spot = spot
+        self.line = line
+        self.links = links
+    }
+
+    init(spot: OfficialSpot, image: SpotImage) {
+        self.init(id: spot.spotId, spot: spot.name, line: image.credit, links: image.creditLinks)
+    }
 }

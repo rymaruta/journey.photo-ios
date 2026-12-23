@@ -6,8 +6,10 @@
 """
 import importlib.util
 import pathlib
+import re
 import tempfile
 import unittest
+from pathlib import Path
 
 spec = importlib.util.spec_from_file_location("parity", pathlib.Path(__file__).with_name("check-api-parity.py"))
 parity = importlib.util.module_from_spec(spec)
@@ -139,6 +141,35 @@ class AdminEndpointsTest(unittest.TestCase):
     def test_user_api_reading_is_unchanged_by_the_admin_file(self):
         with tempfile.TemporaryDirectory() as d:
             self.assertNotIn(("GET", "/admin/photos"), parity.server_endpoints(self.root(d)))
+
+
+class CountryTable(unittest.TestCase):
+    """国の表（国旗の符号・代表の写真）の突き合わせ（2026-12-23）"""
+
+    def problems(self, d, keys=None, covers=None):
+        root = Path(d)
+        (root / "lib/data").mkdir(parents=True, exist_ok=True)
+        app = re.findall(r'"([^"]+)": Entry\(code: "([^"]+)", cover: "([^"]+)"\)',
+                         (parity.HERE / "Sources/JourneyPhoto/Core/Text/CountryTable.swift").read_text(encoding="utf-8"))
+        keys = {n: c for n, c, _ in app} | (keys or {})
+        covers = {c: s for _, c, s in app} | (covers or {})
+        (root / "lib/data/spotFeedShards.ts").write_text(
+            "export const COUNTRY_SHARD_KEYS: X = {\n" + "".join(f'    {n}: "{c}",\n' for n, c in keys.items()) + "\n};\n",
+            encoding="utf-8")
+        (root / "lib/data/countryCovers.ts").write_text(
+            "export const COUNTRY_COVERS: X = {\n" + "".join(f'    {c}: "{s}",\n' for c, s in covers.items()) + "\n};\n",
+            encoding="utf-8")
+        return parity.country_problems(root)
+
+    def test_same_table_has_no_problem(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(self.problems(d), [])
+
+    def test_new_country_wrong_code_and_other_cover_are_reported(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertIn("エクアドル", self.problems(d, keys={"エクアドル": "ec"})[0])
+            self.assertIn("イギリス", self.problems(d, keys={"イギリス": "uk"})[0])
+            self.assertIn("フランス", self.problems(d, covers={"fr": "louvre"})[0])
 
 
 if __name__ == "__main__":

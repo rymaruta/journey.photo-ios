@@ -1,0 +1,296 @@
+import Foundation
+
+/// 1つの質問について、アプリが探して決めたこと。**AI に渡す材料も、画面の札も、ここから出す**
+///（前は、AI に渡す行、札、読み取りの札が、同じ質問を別々に読み直していた）
+struct AskBrief: Equatable, Sendable {
+
+    /// 読んだ条件（続きの質問なら、前の質問から引き継いだ分も）
+    var conditions = AskConditions()
+    /// 観光スポットの札を出す質問か
+    var wantsSpots = false
+    /// 選んだ観光スポット
+    var picks: [AskLibrary.Pick] = []
+    /// 観光スポットごとに AI に渡す1行（台帳の案内の文から、質問に効く所だけ・`spotId` → 文）
+    var notes: [String: String] = [:]
+    /// 外した条件、見つからなかった言葉（`AskSearch.Found`）
+    var relaxed: [String] = []
+    var missing: [String] = []
+    var leftPlace: String?
+    var partly: Set<String> = []
+    /// 現在地が分からず、近さで選べなかった
+    var noLocation = false
+
+    static let empty = AskBrief()
+
+    /// 案内の文を待つ上限（秒）。過ぎたら届いた分だけで探す（読み込みは続き、次の質問に使う）
+    static let detailSeconds = 4.0
+
+    // MARK: - 探す
+
+    /// 渡した行（1つ目）のうち、2つ目の行の詳細（案内の文）を重ねて返す。並びは変えない
+    typealias Enrich = @Sendable ([OfficialSpot], [OfficialSpot]) async -> [OfficialSpot]
+
+    /// 質問を読み、観光スポットを探して、材料を作る。**画面の流れの外で動く**（7,500件を画面の流れでなめない）
+    nonisolated static func make(_ question: String, past: [AskConditions.Past] = [], narrowed: [String]? = nil,
+                                 spots: [OfficialSpot], here: Photo.Coords?, enrich: @escaping Enrich) async -> AskBrief {
+        let task = Task.detached(priority: .userInitiated) { () -> (AskBrief, [OfficialSpot], Bool) in
+            var c = AskConditions.resolve(question, past: past, index: AskSpotIndexCache.index(for: spots), spots: spots)
+            if narrowed != nil { c.excluded = [] }
+            let start = AskBrief(conditions: c, wantsSpots: Self.wantsSpots(question, c))
+            guard start.searches else { return (start, [], false) }
+            return (start, AskSearch.needs(Self.rows(spots, narrowed), c, here: here), true)
+        }
+        let (first, needed, searches) = await task.value
+        guard searches, !Task.isCancelled else { return first }
+        // 案内の文がまだ無い行が要れば、そこだけ重ねる
+        let full = needed.isEmpty ? spots : await enrich(spots, needed)
+        let search = Task.detached(priority: .userInitiated) {
+            first.filled(from: Self.rows(full, narrowed), here: here)
+        }
+        return await search.value
+    }
+
+    /// 詳細を読まずに、手元の行だけで探す（AI を使わない言い替え、試験）
+    static func now(_ question: String, past: [AskConditions.Past] = [], spots: [OfficialSpot], here: Photo.Coords?) -> AskBrief {
+        let c = AskConditions.resolve(question, past: past, index: AskSpotIndexCache.index(for: spots), spots: spots)
+        let start = AskBrief(conditions: c, wantsSpots: wantsSpots(question, c))
+        return start.searches ? start.filled(from: spots, here: here) : start
+    }
+
+    /// 前に出した札の中から選ぶ質問は、その行だけにする（並びは札の順）
+    private static func rows(_ spots: [OfficialSpot], _ narrowed: [String]?) -> [OfficialSpot] {
+        guard let narrowed else { return spots }
+        let byId = Dictionary(spots.map { ($0.spotId, $0) }, uniquingKeysWith: { a, _ in a })
+        return narrowed.compactMap { byId[$0] }
+    }
+
+    func filled(from rows: [OfficialSpot], here: Photo.Coords?) -> AskBrief {
+        var out = self
+        let found = AskSearch.rank(rows, conditions, here: here)
+        out.relaxed = found.relaxed
+        out.missing = found.missing
+        out.leftPlace = found.leftPlace
+        out.partly = found.partly
+        out.noLocation = conditions.near && here == nil
+        let limit = found.picks.count == 1 ? 200 : found.picks.count <= 3 ? 100 : Self.noteLimit
+        for p in found.picks {
+            var note = Self.note(for: p.spot, conditions, limit: limit)
+            if let beside = found.beside[p.spot.spotId] { note = note.isEmpty ? beside : beside + "。" + note }
+            // 先に断る所に当たる文を持つ所は、AI に渡す行からも札からも外す（2026-12-01 の決まりのまま）
+            guard AskLibrary.passesGuard([p.spot.name, note]) else { continue }
+            out.picks.append(p)
+            if !note.isEmpty { out.notes[p.spot.spotId] = note }
+        }
+        return out
+    }
+
+    /// 探すか。札を出さない質問でも、名前の書かれた所のこと（「兼六園の料金は？」）なら、その所の行を材料に渡す
+    var searches: Bool { wantsSpots || conditions.named == .itself }
+
+    /// 観光スポットを探す質問か。使い方、撮り方の相談、天気や食事だけの質問には札を出さない
+    static func wantsSpots(_ question: String, _ c: AskConditions) -> Bool {
+        let reading = SearchSentence.readByTable(question)
+        let intent = AskQuery.intent(question, reading: reading)
+        let text = SearchSentence.fold(question).lowercased()
+        if c.only != nil { return true }
+        // 「おすすめのカメラは？」は、所を探していない
+        if !AskQuery.mentionsSpot(text), !c.finds, ["カメラ", "レンズ", "三脚", "スマホ", "土産", "みやげ", "アプリ"].contains(where: { text.contains($0) }) { return false }
+        let advice = AskQuery.adviceWords.contains { text.contains($0) }
+        let placeWord = AskQuery.mentionsSpot(text)
+        if advice, !placeWord { return false }
+        if c.gaps.contains(.weather), !placeWord { return false }
+        if intent.plan { return true }
+        // 食事の店と宿は台帳に無い。観光スポットも聞かれていなければ、札を出さない
+        if c.gaps.contains(where: { [.food, .stay].contains($0) }), !placeWord, c.subjects.isEmpty, c.named == nil { return false }
+        if intent.howTo, !c.finds { return false }
+        if intent.spots { return true }
+        // 名前の書かれた所の由来や住所を聞く質問は、すすめる札を出さない（答えの材料には渡す・`searches`）
+        if c.named == .itself { return ["行きたい", "見たい", "撮りたい", "行くなら"].contains { text.contains($0) } }
+        // 「雨の日の過ごし方は？」のように、場所の手がかりが天気だけの質問も
+        if c.place == nil, c.season == nil, c.dayPart == nil, !c.near, c.viewOf == nil, c.topics.allSatisfy({ $0.kind == .setting }) { return false }
+        return c.finds
+    }
+
+    // MARK: - AI に渡す文
+
+    /// 8か所のときの1か所の文の長さ（字）。前の作り（概要を120字、200字）より短く、質問に効く所だけを選ぶ
+    static let noteLimit = 40
+
+    /// 案内の文から、質問に効く1文を選ぶ。**台帳の字のまま**（言い換えない）。長ければ切って「…」
+    static func note(for s: OfficialSpot, _ c: AskConditions, limit: Int) -> String {
+        let season = c.season ?? c.subjects.compactMap(\.season).first
+        let part = c.dayPart ?? c.subjects.compactMap(\.dayPart).first
+        var words = c.topics.flatMap(\.texts) + c.keywords
+        if let v = c.viewOf { words.append(v) }
+        var best: (text: String, score: Double)?
+        func add(_ text: String, _ base: Double) {
+            for (i, sentence) in sentences(text).enumerated() {
+                let hits = words.reduce(0.0) { $0 + (sentence.contains($1) ? 1 : 0) }
+                let score = base + min(hits, 3) * 2 - Double(i) * 0.1
+                if score > (best?.score ?? -1) { best = (sentence, score) }
+            }
+        }
+        if let summary = s.summary { add(summary, 1) }
+        for g in s.seasons {
+            if let season { if g.season == season.rawValue { add(g.text, 2) } } else { add(g.text, 0.2) }
+        }
+        for t in s.times {
+            if let part { if part.ledgerTimes.contains(t.time) { add(t.text, 1.8) } } else { add(t.text, 0.1) }
+        }
+        // 1か所か2か所なら概要も添える。季節を聞かれたときは、ほかの季節の話が混じるので添えない
+        if limit >= 100, season == nil, let summary = s.summary, let best, !summary.contains(best.text) {
+            return clip(best.text + sentences(summary)[0], limit)
+        }
+        if limit >= 200, season == nil, let summary = s.summary { return clip(summary, limit) }
+        return best.map { clip($0.text, limit) } ?? ""
+    }
+
+    static func sentences(_ text: String) -> [String] {
+        var out: [String] = []
+        var current = ""
+        for ch in text {
+            current.append(ch)
+            if ch == "。" { out.append(current); current = "" }
+        }
+        if !current.isEmpty { out.append(current) }
+        return out.isEmpty ? [text] : out
+    }
+
+    static func clip(_ text: String, _ limit: Int) -> String {
+        text.count > limit ? String(text.prefix(limit - 1)) + "…" : text
+    }
+
+    /// 季節の並びを渡すか。1か所のことを聞かれたときと、季節を聞かれたのに案内の文が無い行だけ
+    /// （選んだ所はどれもその季節に合うので、文のある行に並びまで足すと字の量だけ増える）
+    func tellsSeasons(_ s: OfficialSpot) -> Bool { picks.count == 1 || (notes[s.spotId] == nil && season != nil) }
+    /// 時間帯の並びを渡すか（季節と同じ）
+    func tellsTimes(_ s: OfficialSpot) -> Bool {
+        picks.count == 1 || (notes[s.spotId] == nil && (conditions.dayPart != nil || conditions.topics.contains { $0.dayPart != nil }))
+    }
+
+    /// 観光スポットの行のほかに、AI に渡すこと: 合わなかった条件、見立て、情報に無いこと。無ければ nil。
+    /// 資料（データ）として渡すので、頼みではなく事実の文で書く。**分からないことは、分からないと書いて渡す**（AI に作らせない）
+    var about: String? {
+        var lines: [String] = []
+        if wantsSpots, !relaxed.isEmpty {
+            let names = relaxed.joined(separator: "、")
+            lines.append(picks.isEmpty ? "\(names)に合う所は、観光スポットの情報に無い。" : "すべての条件に合う所は観光スポットの情報に無く、\(names)を外して選んだ。")
+        }
+        if !partly.isEmpty {
+            let names = picks.filter { partly.contains($0.spot.spotId) }.map(\.spot.name)
+            lines.append("\(names.joined(separator: "、"))は、条件の一部だけに合う。")
+        }
+        if let leftPlace { lines.append("\(leftPlace)には合う所が無く、ほかの地域から選んだ。") }
+        if wantsSpots, !missing.isEmpty {
+            lines.append("「\(missing.joined(separator: "」「"))」は、観光スポットの情報に出てこない。")
+        }
+        let guessed = conditions.topics.filter { $0.kind == .setting || ["kids", "date"].contains($0.id) }.map(\.label)
+        if wantsSpots, !picks.isEmpty, !guessed.isEmpty {
+            lines.append("\(guessed.joined(separator: "、"))に向くかは、種類からの見立てで、確かめた情報ではない。")
+        }
+        if noLocation { lines.append("利用者の現在地は分からない。近さは比べていない。") }
+        let gaps = conditions.gaps.filter { $0 != .weather }
+        let official = gaps.filter { ![.crowd, .food, .stay].contains($0) }
+        if !official.isEmpty {
+            lines.append("\(official.map(\.label).joined(separator: "、"))は、このアプリに公式の情報が無く分からない。公式サイトで確かめられる。")
+        }
+        let others = gaps.filter { [.crowd, .food, .stay].contains($0) }
+        if !others.isEmpty { lines.append("\(others.map(\.label).joined(separator: "、"))は、このアプリの情報に無く分からない。") }
+        if conditions.gaps.contains(.weather) { lines.append("天気の予報は、この答えでは分からない。天気予報で確かめられる。") }
+        return lines.isEmpty ? nil : lines.joined()
+    }
+
+    /// 画面の1行（AI が書き落としても、分からないことと外した条件は必ず見える）。無ければ nil
+    var userNote: String? {
+        var lines: [String] = []
+        if wantsSpots, !picks.isEmpty, !relaxed.isEmpty {
+            let names = relaxed.joined(separator: "、")
+            lines.append(L("すべてに合う所は無かったので、\(names)を外して選びました", "Nothing matched everything, so we left out \(names)."))
+        }
+        if let leftPlace {
+            lines.append(L("\(leftPlace)には合う所が無かったので、ほかの地域から選びました", "Nothing matched in \(leftPlace), so these are elsewhere."))
+        }
+        if wantsSpots, !partly.isEmpty {
+            lines.append(L("すべてに合う所は\(picks.count - partly.count)か所で、残りは一部だけ合う所です", "\(picks.count - partly.count) match everything; the rest match partly."))
+        }
+        let gaps = conditions.gaps
+        let names = gaps.map(\.label).joined(separator: L("、", ", "))
+        if !gaps.isEmpty, conditions.named == .itself || conditions.only != nil || (gaps.contains(.weather) && !wantsSpots) {
+            lines.append(L("\(names)はアプリの情報に無いので、公式の情報で確かめてください", "\(names): not in the app. Please check official sources."))
+        } else if !gaps.isEmpty, wantsSpots {
+            lines.append(L("\(names)は観光スポットの情報に無いので、選ぶのに使っていません", "Our spot info doesn't cover \(names), so it wasn't used."))
+        }
+        return lines.isEmpty ? nil : lines.joined(separator: L("。", " "))
+    }
+
+    /// 読み取りの札に出す言葉（地名と近さは呼び手が先に出す）
+    var chipLabels: [String] {
+        var out: [String] = []
+        // 「紅葉」の質問も秋の札を出す（札の案内の文は、この札の季節で選ぶ・`AskLibrary.season(fromChips:)`）
+        if let s = season { out.append(s.label) }
+        if let d = conditions.dayPart { out.append(d.phrase) }
+        if let v = conditions.viewOf { out.append(L("\(v)が見える", "View of \(v)")) }
+        out += conditions.topics.map(\.label)
+        out += conditions.keywords.filter { !missing.contains($0) }
+        return out.filter { !relaxed.contains($0) }
+    }
+
+    /// 見出しと答えの季節。はっきり書かれた季節か、見たいもの（桜、紅葉）の季節
+    var season: ShootingTime.Season? { conditions.season ?? conditions.subjects.compactMap(\.season).first }
+
+    /// 見出しに使う季節と時間帯（書かれていて、外していないもの）
+    var filter: ShootingTime.Filter {
+        .init(season: conditions.season.flatMap { relaxed.contains($0.label) ? nil : $0 },
+              dayPart: conditions.dayPart.flatMap { relaxed.contains($0.phrase) ? nil : $0 })
+    }
+
+    /// みんなの写真を足すときに当てる言葉
+    var photoWord: String? {
+        conditions.keywords.first ?? conditions.subjects.first?.label ?? conditions.place?.label
+    }
+
+    /// 0件のときの1行（「香川県で雪景色に合う所はありませんでした。」）
+    var emptyReason: String {
+        let c = conditions
+        if picks.isEmpty, relaxed.isEmpty, let word = missing.first {
+            return L("観光スポットの情報に「\(word)」とある所はありません。", "No spots in our spot info mention \(word).")
+        }
+        let place = c.place.map { L("\($0.label)で", "in \($0.label) ") } ?? (c.near ? L("近くで", "nearby ") : "")
+        let names = relaxed.isEmpty ? c.words : relaxed
+        let cond = names.isEmpty ? L("合う", "matching ") : L("\(names.joined(separator: "、"))に合う", "for \(names.joined(separator: ", ")) ")
+        return L("\(place)\(cond)所はありませんでした。", "No spots \(place)\(cond)were found.")
+    }
+
+    /// 現在地が要る質問か。「兼六園の近く」のように、名前の書かれた所の近くなら要らない（許可を聞かない）
+    nonisolated static func needsLocation(_ question: String, past: [AskConditions.Past]) async -> Bool {
+        let text = SearchSentence.fold(question).lowercased()
+        guard AskQuery.nearWords.contains(where: text.contains) || text.contains("近い") else { return false }
+        guard let (index, spots) = AskSpotIndexCache.current else { return AskQuery.nearWords.contains(where: text.contains) }
+        return await Task.detached(priority: .userInitiated) {
+            AskConditions.resolve(question, past: past, index: index, spots: spots).near
+        }.value
+    }
+}
+
+extension AskConditions {
+    /// 条件の名前（季節、時間帯、見える相手、見たいもの、表に無い言葉）
+    var words: [String] {
+        [season?.label, dayPart?.phrase, viewOf.map { L("\($0)が見える", "view of \($0)") }].compactMap { $0 } + topics.map(\.label) + keywords
+    }
+
+    /// 0件のときの言い替え: 条件を1つ外した文（「香川県で冬に向く所」）。外せる物が無ければ nil
+    var relaxedPhrase: String? {
+        var next = self
+        if !next.keywords.isEmpty { next.keywords = [] }
+        else if next.dayPart != nil { next.dayPart = nil }
+        else if next.topics.count > 1 || (!next.topics.isEmpty && (season != nil || place != nil || near)) { next.topics.removeLast() }
+        else if next.near { next.near = false }
+        else if next.season != nil, next.place != nil { next.season = nil }
+        else { return nil }
+        var head = next.place.map { L("\($0.label)で", "in \($0.label) ") } ?? ""
+        if next.near { head = L("近くで", "nearby ") + head }
+        let cond = next.words.isEmpty ? "" : next.words.joined(separator: L("、", ", ")) + L("に向く", " ")
+        guard !head.isEmpty || !cond.isEmpty else { return L("おすすめの観光スポット", "Recommended spots") }
+        return L("\(head)\(cond)所", "Places \(head)\(cond)".trimmingCharacters(in: .whitespaces))
+    }
+}

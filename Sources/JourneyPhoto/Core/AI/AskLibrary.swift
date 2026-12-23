@@ -23,6 +23,8 @@ struct AskLibrary {
     let trips: [TripPlan]
     /// 現在地（近さで探すときだけ。**端末の外へ出さない**）
     let here: Photo.Coords?
+    /// この質問について、アプリが探して決めたこと（端末の AI の道具はここから返す）
+    var brief = AskBrief.empty
 
     init(spots: [OfficialSpot], photos: [Photo], wishlist: [OfficialSpot] = [], trips: [TripPlan] = [],
          here: Photo.Coords? = nil) {
@@ -43,54 +45,15 @@ struct AskLibrary {
     // MARK: - 観光スポットを選ぶ
 
     /// 選んだ1か所（距離と、台帳の案内の文）
-    struct Pick: Equatable {
+    struct Pick: Equatable, Sendable {
         let spot: OfficialSpot
         var distanceKm: Double?
-    }
-
-    /// 選ぶ条件（言葉の表の読み取りか、端末の AI が道具に渡した型）
-    struct Query: Equatable {
-        var place: String?
-        var season: ShootingTime.Season?
-        var dayPart: ShootingTime.DayPart?
-        var keyword: String?
-        var near = false
-        /// 書かれていた月（「11月下旬」の 11）。季節は `season` に入れてあり、ここは並べる順にだけ使う
-        var month: Int?
-        /// 頼んだ数（「5選」の 5・`maxSpots` まで）。無ければ `maxSpots`
-        var count: Int?
-
-        var filter: ShootingTime.Filter { .init(season: season, dayPart: dayPart) }
-
-        /// 札に出す数（頼んだ数と `maxSpots` の小さい方）
-        var limit: Int { min(max(count ?? AskLibrary.maxSpots, 1), AskLibrary.maxSpots) }
     }
 
     /// 頼みの文から数と月を読む（端末の AI の道具にも同じ数と月を渡す・2026-11-23 判断）
     static func requested(_ sentence: String) -> (count: Int?, month: Int?) {
         let r = SearchSentence.readByTable(sentence)
         return (r.count.map { min(max($0, 1), maxSpots) }, r.month)
-    }
-
-    /// 言葉の表の読み取りと頼みの中身から、選ぶ条件を作る
-    static func query(reading: SearchSentence.Reading, intent: AskQuery.Intent, sentence: String,
-                      spots: [OfficialSpot]) -> Query {
-        var q = Query(season: reading.season, dayPart: reading.dayPart, near: intent.near)
-        // 2026-11-23 判断（owner の画面写真「11月下旬のおすすめの観光スポット5選教えて」で見出しは5つ、札は8枚）:
-        // 頼んだ数だけ選ぶ。月は季節に直してある（`SearchSentence.readByTable`）
-        q.count = reading.count.map { min(max($0, 1), maxSpots) }
-        q.month = reading.month
-        // 地名は台帳の県と市から当てる（旅行プランの AI と同じ当て方・`TripAIDestination.match`）
-        if let match = TripAIDestination.match(sentence, spots: spots), let pref = match.prefectures.first {
-            q.place = match.cities.count == 1 ? match.cities.first : pref
-        }
-        let words = ([reading.text].compactMap { $0 } + reading.unused).filter { w in
-            q.place.map { !$0.contains(w) && !w.contains($0) } ?? true
-        }
-        q.keyword = words.compactMap(Self.keywordWord).first { w in
-            RegionList.prefecture(named: w) == nil && !TripAIText.prefectures.contains(w) && !AskQuery.nearWords.contains(w)
-        }
-        return q
     }
 
     /// 頼みの言い回しのかけら（「観光スポット教えて」→「観光スポット教」）を語から落とす。残りが言い回しの語なら nil
@@ -106,70 +69,6 @@ struct AskLibrary {
                                     "撮影地", "見どころ", "観光名所", "名所"]
         guard !w.isEmpty, !fillers.contains(w), !SearchSentence.fillerWords.contains(w) else { return nil }
         return w
-    }
-
-    /// 条件で選ぶ。近さで探すときは現在地から `nearKm` の中を近い順、それ以外は写真のある所を先に台帳の順
-    func pickSpots(_ q: Query, limit: Int = AskLibrary.maxSpots) -> [Pick] {
-        let limit = min(limit, q.limit)
-        var pool = spots
-        if let place = q.place, !place.isEmpty {
-            pool = pool.filter { s in
-                let r = s.region
-                return (r?.prefecture ?? "").contains(place) || (r?.city ?? "").contains(place)
-                    || place.contains(r?.city ?? "\u{0}") || s.name.contains(place)
-            }
-        }
-        if !q.filter.isEmpty { pool = ShootingTime.spots(pool, filter: q.filter) }
-        if let keyword = q.keyword, !keyword.isEmpty {
-            // 2026-12-01 判断: 語で1件も当たらなければ札を出さない（前は語を外して、頼みと関係ない所を並べていた）。
-            // 言い回し（「きれいな」）は語にしない（`keywordWord`）。0件の答えは「観光スポットの情報に〜とある所はありません」と言い、
-            // 語を外した言い替えを出す（`relaxed`）
-            pool = pool.filter { Self.matches($0, keyword: keyword) }
-        }
-        var picks = pool.map { Pick(spot: $0, distanceKm: distance(to: $0)) }
-        if q.near, here != nil {
-            picks = picks.filter { ($0.distanceKm ?? .infinity) <= Double(Self.nearKm) }
-                .sorted { ($0.distanceKm ?? .infinity) < ($1.distanceKm ?? .infinity) }
-        } else {
-            // 写真のある所を先に（札の顔が空にならない）。並びは崩さない
-            // 2026-11-20 判断（run 1608 の絵で「おすすめ」が海外の所から並んだ）: 国内（`country` が空）を先に、その中で写真のある所を先に
-            let domestic: (Pick) -> Bool = { ($0.spot.region?.country ?? "").isEmpty }
-            // 2026-11-23 判断: 月を書いた頼みは、案内の文にその月がある所を先に（国内の中で、写真より先）
-            let monthHit: (Pick) -> Bool = { p in q.month.map { Self.mentions(p.spot, month: $0, season: q.season) } ?? false }
-            let order: (Pick) -> Int = { (domestic($0) ? 0 : 4) + (monthHit($0) ? 0 : 2) + ($0.spot.hasPhoto ? 0 : 1) }
-            picks = picks.enumerated().sorted { (order($0.element), $0.offset) < (order($1.element), $1.offset) }.map(\.element)
-        }
-        return Array(picks.prefix(limit))
-    }
-
-    /// 0件のときに1つ外した条件（語 → 時間帯 → 季節 → 近さの順）。外せる物が無ければ nil
-    static func relaxed(_ q: Query) -> Query? {
-        var next = q
-        if next.keyword != nil { next.keyword = nil; return next }
-        if next.dayPart != nil { next.dayPart = nil; return next }
-        if next.near { next.near = false; return next }
-        if next.season != nil, next.place != nil { next.season = nil; return next }
-        return nil
-    }
-
-    /// 探す語に合う所が無いときの1行（端末の AI の道具が返す。札も出さない）
-    static func noKeywordLine(_ keyword: String) -> String {
-        L("観光スポットの情報に「\(keyword)」とある所はありません。", "No spots in our spot info mention \(keyword).")
-    }
-
-    /// 前の答えの札の観光スポットだけの棚（「この中で朝に向く所は？」・2026-12-01 判断）。並びは札の順
-    func narrowed(to spotIds: [String]) -> AskLibrary {
-        let byId = Dictionary(spots.map { ($0.spotId, $0) }, uniquingKeysWith: { a, _ in a })
-        return AskLibrary(spots: spotIds.compactMap { byId[$0] }, photos: photos, wishlist: wishlist, trips: trips, here: here)
-    }
-
-    /// 言い替えの文（「沖縄で冬に向く所」）
-    static func phrase(_ q: Query) -> String {
-        var head = q.place.map { L("\($0)で", "in \($0) ") } ?? ""
-        if q.near { head = L("近くで", "nearby ") + head }
-        let parts = [q.season?.label, q.dayPart?.phrase, q.keyword].compactMap { $0 }
-        let cond = parts.isEmpty ? "" : parts.joined(separator: L("、", ", ")) + L("に向く", " ")
-        return L("\(head)\(cond)所", "Places \(head)\(cond)".trimmingCharacters(in: .whitespaces))
     }
 
     /// 案内の文（その季節の文。季節が無ければ全部の季節の文）に「11月」「１１月」「十一月」があるか。
@@ -195,32 +94,12 @@ struct AskLibrary {
         }
     }
 
-    static func matches(_ spot: OfficialSpot, keyword: String) -> Bool {
-        let k = SearchSentence.fold(keyword)
-        var fields: [String] = [spot.name, spot.category ?? "", spot.summary ?? "", spot.reading ?? ""]
-        fields += spot.aliases?.value ?? []
-        fields += spot.seasons.map(\.text)
-        fields += spot.times.map(\.text)
-        return fields.contains { SearchSentence.fold($0).contains(k) }
-    }
-
-    func distance(to spot: OfficialSpot) -> Double? {
-        guard let here, let c = spot.coords else { return nil }
-        return TravelDistance.kilometers(from: here, to: c)
-    }
-
-    /// 札に添える1行（**台帳の案内の文をそのまま**・AI に書かせない）。季節と時間帯で絞っていればその文、
-    /// 無ければ概要
-    static func guide(for spot: OfficialSpot, query: Query) -> String? {
-        if let g = ShootingTime.guide(for: spot, filter: query.filter) { return g }
-        if let s = spot.summary, !s.isEmpty { return s }
-        return nil
-    }
-
     /// その回の季節で札と AI に渡す1行（2026-11-23 判断・owner の画面写真で、11月の頼みに本土寺の概要
     /// 「…アジサイ…」が出ていた）。季節が分かればその季節の案内、無ければ概要
     static func guide(for spot: OfficialSpot, season: ShootingTime.Season?) -> String? {
-        guide(for: spot, query: Query(season: season))
+        if let g = ShootingTime.guide(for: spot, filter: .init(season: season)) { return g }
+        if let s = spot.summary, !s.isEmpty { return s }
+        return nil
     }
 
     /// 答えの読み取りの札（`AskAnswer.chips`）から、その回の季節を読む。季節の札が無ければ nil
@@ -246,25 +125,27 @@ struct AskLibrary {
 
     // MARK: - AI に渡す行（データとして囲む）
 
-    /// 観光スポットの行（番号、名前、県と市、距離、季節と時間帯、案内の文）。案内の文は台帳の文なので囲む
-    static func spotLines(_ picks: [Pick], query: Query) -> String {
-        // 2026-12-01 判断（確かめ役の指摘）: 先に断る所に当たる文（作りや指示を聞く文）を持つ行は、AI に渡さない
-        // （サーバーの `refuseBeforeCall` が渡す行を見るのと同じ）
-        let picks = guarded(picks, query: query)
-        guard !picks.isEmpty else { return L("合う観光スポットはありませんでした。", "No matching spots.") }
-        return picks.enumerated().map { i, p in
+    /// 観光スポットの行（番号、名前、県と市、種類、距離、質問に効く案内の文）。名前と案内の文は台帳の文なので囲む
+    static func spotLines(_ brief: AskBrief, limit: Int = AskLibrary.maxSpots) -> String {
+        var lines = brief.picks.prefix(limit).enumerated().map { i, p in
             let s = p.spot
             var line = "\(i + 1). " + AskGuard.dataBlock(s.name, limit: 60)
-            let area = [s.region?.prefecture, s.region?.city].compactMap { $0 }.joined(separator: " ")
+            let area = [s.region?.country, s.region?.prefecture, s.region?.city, s.category].compactMap { $0 }.joined(separator: " ")
             if !area.isEmpty { line += " " + area }
             if let km = p.distanceKm { line += " " + AskText.distance(km) }
-            let seasons = s.seasonKeys.compactMap(SpotBodyText.seasonLabel)
-            let times = s.timeKeys.compactMap(SpotBodyText.timeLabel)
-            if !seasons.isEmpty { line += " 季節:" + seasons.joined(separator: "/") }
-            if !times.isEmpty { line += " 時間帯:" + times.joined(separator: "/") }
-            if let g = guide(for: s, query: query) { line += " 案内:" + AskGuard.dataBlock(g, limit: 120) }
+            if brief.tellsSeasons(s) {
+                let seasons = s.seasonKeys.compactMap(SpotBodyText.seasonLabel)
+                if !seasons.isEmpty { line += " 季節:" + seasons.joined(separator: "/") }
+            }
+            if brief.tellsTimes(s) {
+                let times = s.timeKeys.compactMap(SpotBodyText.timeLabel)
+                if !times.isEmpty { line += " 時間帯:" + times.joined(separator: "/") }
+            }
+            if let note = brief.notes[s.spotId] { line += " 案内:" + AskGuard.dataBlock(note, limit: 200) }
             return line
-        }.joined(separator: "\n")
+        }
+        if lines.isEmpty { lines = [L("合う観光スポットはありませんでした。", "No matching spots.")] }
+        return lines.joined(separator: "\n")
     }
 
     /// 写真の行（題と撮影地だけ。写真そのもの、作者のメールなどは渡さない）
@@ -277,11 +158,6 @@ struct AskLibrary {
             return "\(i + 1). " + AskGuard.dataBlock(title.isEmpty ? L("題なし", "Untitled") : title, limit: 60)
                 + (p.location.map { " 撮影地:" + AskGuard.dataBlock($0, limit: 60) } ?? "")
         }.joined(separator: "\n")
-    }
-
-    /// AI に渡してよい観光スポットだけ（名前と案内の文が先に断る所に当たらない）。札にもこれだけを出す（道具の答えと札をそろえる）
-    static func guarded(_ picks: [Pick], query: Query) -> [Pick] {
-        picks.filter { passesGuard([$0.spot.name, guide(for: $0.spot, query: query) ?? ""]) }
     }
 
     /// AI に渡してよい写真だけ（題と撮影地が先に断る所に当たらない）

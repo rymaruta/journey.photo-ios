@@ -1,0 +1,287 @@
+import XCTest
+@testable import JourneyPhoto
+
+/// 「AI に聞く」の探す所（`AskBrief`・`AskSearch`）。小さい見本の台帳（`Fixtures/ask-search-spots.json`・約200か所）で、
+/// 質問の一覧（`Fixtures/ask-search-cases.json`）を機械で判定する。物差しは `AskSearchEval`
+final class AskSearchTests: XCTestCase {
+
+    private static let fixtures = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures")
+
+    /// 索引の種類（seasons、times）と、詳細の文を両方持つ行
+    static func fullRows() throws -> [OfficialSpot] {
+        try JSONDecoder.api.decode([OfficialSpot].self, from: Data(contentsOf: fixtures.appendingPathComponent("ask-search-spots.json")))
+    }
+
+    /// 本物の索引と同じ形（文が無い行）。区分は県（海外は国）
+    static func indexRows(_ full: [OfficialSpot]) -> [OfficialSpot] {
+        full.map { s in
+            var r = s
+            r.summary = nil
+            r.seasonalGuide = nil
+            r.timeOfDayGuide = nil
+            r.isIndexOnly = true
+            r.shard = s.region?.country ?? s.region?.prefecture
+            return r
+        }
+    }
+
+    static func details(_ full: [OfficialSpot]) -> [String: OfficialSpot] {
+        Dictionary(full.map { ($0.spotId, $0) }, uniquingKeysWith: { a, _ in a })
+    }
+
+    // MARK: - 質問の一覧
+
+    func testQuestionList() async throws {
+        let full = try Self.fullRows()
+        let eval = AskSearchEval(full: full)
+        let cases = try JSONDecoder().decode([AskSearchEval.Case].self,
+                                             from: Data(contentsOf: Self.fixtures.appendingPathComponent("ask-search-cases.json")))
+        XCTAssertGreaterThanOrEqual(cases.count, 40, "質問は40問より多く")
+        var pass = 0
+        for c in cases {
+            let here = c.here.map { Photo.Coords(lat: $0[0], lng: $0[1]) }
+            let outs = await AskSearchEvalRunner.run(c.q, rows: Self.indexRows(full), details: Self.details(full), here: here)
+            let bad = eval.failures(c, try XCTUnwrap(outs.last), previous: outs.dropLast().last?.ids ?? [])
+            XCTAssertEqual(bad, [], c.q.joined(separator: " → "))
+            if bad.isEmpty { pass += 1 }
+        }
+        print("探す力の一覧 \(pass)/\(cases.count)")
+    }
+
+    // MARK: - 読み取り
+
+    private func conditions(_ q: String, past: [AskConditions.Past] = []) throws -> AskConditions {
+        let rows = Self.indexRows(try Self.fullRows())
+        return AskConditions.resolve(q, past: past, index: AskSpotIndex(rows), spots: rows)
+    }
+
+    /// 地名は語の切れ目で当てる（「パリ」をスパリゾートに、「富士山」を富士市に、「京都」を東京都に当てない）
+    func testPlacesMatchWholeWords() throws {
+        XCTAssertEqual(try conditions("パリで写真映えする所").place?.label, "パリ")
+        XCTAssertNil(try conditions("スパリゾートハワイアンズに行きたい").place)
+        XCTAssertNil(try conditions("富士山がきれいに見える所").place)
+        XCTAssertEqual(try conditions("富士山がきれいに見える所").viewOf, "富士山")
+        XCTAssertEqual(try conditions("東京都の庭園").place?.area, .prefectures(["東京都"]))
+        XCTAssertEqual(try conditions("京都の庭園").place?.area, .prefectures(["京都府"]))
+        XCTAssertNil(try conditions("棚田が見たい").place, "場所の無い質問を県に絞った")
+        XCTAssertFalse(try conditions("ひまわり畑が見たい").near, "「ひまわり」の中の「まわり」を周りと読んだ")
+    }
+
+    /// 1つの質問から条件をいくつも読む
+    func testReadsSeveralConditions() throws {
+        let c = try conditions("雨の日に子どもと楽しめる金沢の観光スポット")
+        XCTAssertEqual(c.place?.label, "金沢市")
+        XCTAssertEqual(c.topics.map(\.id), ["indoor", "kids"])
+        XCTAssertEqual(c.gaps, [])
+        let d = try conditions("京都で人が少ない静かなお寺")
+        XCTAssertEqual(d.subjects.map(\.id), ["temple"])
+        XCTAssertTrue(d.gaps.contains(.crowd))
+        XCTAssertEqual(try conditions("温泉と海が両方楽しめる所").keywords, [], "言い回しのかけらを探す言葉にした")
+        XCTAssertEqual(Set(try conditions("温泉と海が両方楽しめる所").subjects.map(\.id)), ["onsen", "sea"])
+    }
+
+    /// 続きの質問: 条件を足す、地名を替える、前に出した所を外す、指す。別の話には引き継がない
+    func testFollowUps() throws {
+        let hakone = AskConditions.Past(question: "箱根で紅葉がきれいな所", spotIds: ["a", "b"])
+        let kids = try conditions("子ども連れなら？", past: [hakone])
+        XCTAssertEqual(kids.place?.label, "足柄下郡箱根町")
+        XCTAssertEqual(kids.topics.map(\.id), ["koyo", "kids"])
+        let other = try conditions("ほかには？", past: [hakone])
+        XCTAssertEqual(other.excluded, ["a", "b"])
+        XCTAssertEqual(other.subjects.map(\.id), ["koyo"])
+        XCTAssertEqual(try conditions("2つ目の駐車場は？", past: [hakone]).only, ["b"])
+        let osaka = try conditions("大阪なら？", past: [.init(question: "東京の美術館を教えて", spotIds: ["a"])])
+        XCTAssertEqual(osaka.place?.area, .prefectures(["大阪府"]))
+        XCTAssertEqual(osaka.subjects.map(\.id), ["artmuseum"])
+        let closer = try conditions("もっと近い所は？", past: [.init(question: "兼六園の近くでほかに行く所", spotIds: ["a"])])
+        XCTAssertEqual(closer.named, .around)
+        XCTAssertFalse(closer.near, "兼六園からの近さなのに、現在地を使う")
+        XCTAssertEqual(closer.radiusKm, AskSearch.aroundKm / 2)
+        let fresh = try conditions("沖縄で海がきれいな所", past: [hakone])
+        XCTAssertEqual(fresh.subjects.map(\.id), ["sea"], "別の話に前の条件を引き継いだ")
+        XCTAssertEqual(fresh.place?.area, .prefectures(["沖縄県"]))
+    }
+
+    /// 前に出した所の近く、土地の名前、2つの名前、「おすすめのカメラ」
+    func testNamesAndLands() throws {
+        let past = [AskConditions.Past(question: "兵庫のお城", spotIds: ["a", "b"])]
+        let near = try conditions("そこの近くの温泉は？", past: past)
+        XCTAssertEqual(near.named, .around)
+        XCTAssertEqual(near.spotIds, ["a", "b"])
+        XCTAssertFalse(near.near)
+        let shizuoka = [try AskSamples.spot("shuzenji", name: "修善寺", prefecture: "静岡県", city: "伊豆市", lat: 34.97, lng: 138.92),
+                        try AskSamples.spot("jogasaki", name: "城ヶ崎海岸", prefecture: "静岡県", city: "伊東市", lat: 34.89, lng: 139.14),
+                        try AskSamples.spot("miho", name: "三保", prefecture: "静岡県", city: "静岡市清水区", lat: 34.99, lng: 138.52)]
+        XCTAssertEqual(AskBrief.now("伊豆のおすすめの所", spots: shizuoka, here: nil).picks.map(\.spot.name).sorted(), ["修善寺", "城ヶ崎海岸"])
+        XCTAssertEqual(try conditions("兼六園と清水寺を比べて").spotIds.count, 2)
+        XCTAssertFalse(AskBrief.wantsSpots("おすすめのカメラは？", try conditions("おすすめのカメラは？")))
+    }
+
+    /// 「動物園や水族館」はどちらか。両方の条件にして「動物園は無かった」と書かない。
+    /// 両方に合う所が無いときは、合う所の少ない条件を残す
+    func testEitherAndRareConditions() throws {
+        func spot(_ slug: String, _ name: String, _ category: String, _ text: String = "町にあります。") throws -> OfficialSpot {
+            try JSONDecoder.api.decode(OfficialSpot.self, from: Data("""
+            {"spotId":"sp_\(slug)","slug":"\(slug)","name":"\(name)","category":"\(category)","stage":"published","summary":"\(text)","region":{"prefecture":"千葉県","city":"千葉市"}}
+            """.utf8))
+        }
+        let rows = [try spot("zoo", "町の動物園", "動物園"), try spot("aqua", "海の水族館", "水族館"),
+                    try spot("s1", "一の神社", "神社"), try spot("s2", "二の神社", "神社"), try spot("s3", "三の神社", "神社"),
+                    try spot("ajisai", "花の寺", "寺社", "あじさいが咲く寺です。")]
+        let both = AskBrief.now("千葉の動物園や水族館", spots: rows, here: nil)
+        XCTAssertEqual(Set(both.picks.map(\.spot.name)), ["町の動物園", "海の水族館"])
+        XCTAssertNil(both.about, "どちらかでよいのに、片方が無いと書いた")
+        let rare = AskBrief.now("紫陽花と神社が一緒に撮れる所", spots: rows, here: nil)
+        XCTAssertEqual(rare.picks.first?.spot.name, "花の寺")
+        XCTAssertEqual(rare.relaxed, ["神社"])
+    }
+
+    // MARK: - 材料
+
+    /// 情報に無いことは、無いと材料に書く。数字も可否も書かない
+    func testAboutSaysWhatIsUnknown() async throws {
+        let full = try Self.fullRows()
+        let brief = await AskBrief.make("兼六園の料金と駐車場を教えて", spots: Self.indexRows(full), here: nil) { _, _ in full }
+        XCTAssertEqual(brief.picks.map(\.spot.name), ["兼六園"])
+        XCTAssertFalse(brief.wantsSpots, "料金を聞いただけの質問に、すすめる札を出す")
+        XCTAssertEqual(brief.about, "料金、駐車場は、このアプリに公式の情報が無く分からない。公式サイトで確かめられる。")
+        XCTAssertTrue(brief.userNote?.contains("料金、駐車場はアプリの情報に無い") ?? false)
+        let sources = AskService.sources(text: "兼六園の料金と駐車場を教えて", brief: brief)
+        XCTAssertEqual(sources.count, 2)
+        guard case .help(let title, let body) = sources[0] else { return XCTFail("探した結果を渡していない") }
+        XCTAssertEqual(title, "探した結果")
+        XCTAssertEqual(body, brief.about)
+        XCTAssertTrue(AskDevice.prompt("兼六園の料金", history: [], about: brief.about).contains("探した結果: " + AskGuard.dataOpen))
+    }
+
+    /// 材料の文は、どれも先に断る所（サーバーの見張りと同じ組）に当たらない。当たると、ふつうの質問が断られる
+    func testAboutPassesTheGuard() {
+        for gaps in AskGap.allCases.map({ [$0] }) + [AskGap.allCases] {
+            var brief = AskBrief(wantsSpots: true, relaxed: ["夜"], missing: ["オオカミ"], leftPlace: "箱根町", noLocation: true)
+            brief.conditions.gaps = gaps
+            brief.conditions.topics = AskTopic.settings + AskTopic.wishes
+            let about = brief.about ?? ""
+            XCTAssertTrue(AskLibrary.passesGuard([about, "探した結果"]), about)
+            XCTAssertLessThanOrEqual(about.count, 400, "サーバーは400字で切る")
+        }
+    }
+
+    /// 案内の文は台帳の字のまま、質問に効く文を短く
+    func testNotesQuoteTheLedger() async throws {
+        let full = try Self.fullRows()
+        let brief = await AskBrief.make("東北の桜の名所", spots: Self.indexRows(full), here: nil) { _, _ in full }
+        XCTAssertFalse(brief.notes.isEmpty)
+        let byId = Self.details(full)
+        for (id, note) in brief.notes {
+            XCTAssertLessThanOrEqual(note.count, AskBrief.noteLimit)
+            let quoted = note.hasSuffix("…") ? String(note.dropLast()) : note
+            XCTAssertTrue(AskSearch.texts(try XCTUnwrap(byId[id])).contains { $0.contains(quoted) }, "台帳に無い文を作った: \(note)")
+        }
+    }
+
+    /// 詳細は要る区分だけ頼む。種類で分かる質問で国内の全部を読まない
+    func testNeedsOnlyRelevantShards() throws {
+        let rows = Self.indexRows(try Self.fullRows())
+        func shards(_ q: String) throws -> Set<String> {
+            Set(AskSearch.needs(rows, try conditions(q), here: nil).compactMap(\.shard))
+        }
+        XCTAssertEqual(try shards("京都のお寺"), ["京都府"])
+        XCTAssertLessThanOrEqual(try shards("滝が見られる所").count, AskLibrary.maxSpots)
+        XCTAssertGreaterThan(try shards("ひまわりが見られる所").count, 20, "文にしか無い言葉は、国内を広く読む")
+        XCTAssertFalse(try shards("ひまわりが見られる所").contains("フランス"), "国内の質問で海外の区分を読んだ")
+    }
+}
+
+/// 探した結果を、手順（`AskEngine`）が AI と画面に渡す所
+@MainActor
+final class AskSearchEngineTests: XCTestCase {
+
+    private final class Seen: @unchecked Sendable {
+        var needsLocation: [Bool] = []
+        var briefs: [AskBrief] = []
+        var needed: [[OfficialSpot]] = []
+    }
+
+    private func setUpEngine(signedIn: Bool = true) throws -> (AskEngine, AskEngine.Backend, Seen, [OfficialSpot]) {
+        let full = try AskSearchTests.fullRows()
+        let rows = AskSearchTests.indexRows(full), details = AskSearchTests.details(full)
+        AskSpotIndexCache.reset()
+        _ = AskSpotIndexCache.index(for: rows)
+        let seen = Seen()
+        let usage = AskUsage(tier: "pro", kind: "ask", day: .init(used: 1, limit: 20, remaining: 19),
+                             month: .init(used: 1, limit: 300, remaining: 299), serverAllowed: true)
+        var b = AskEngine.Backend(
+            signedIn: { signedIn }, offline: { false }, deviceAI: { false },
+            library: { near in
+                seen.needsLocation.append(near)
+                return AskLibrary(spots: rows, photos: [])
+            },
+            reserve: { _, _ in usage },
+            serverAsk: { _, _, brief in
+                seen.briefs.append(brief)
+                return .init(answer: "見つかった所から選びました。", general: false)
+            },
+            deviceAsk: { _, _, _ in nil }, details: { $0 }, userId: { "u1" })
+        b.enrich = { all, needed in
+            seen.needed.append(needed)
+            let shards = Set(needed.compactMap(\.shard))
+            return all.map { r in r.shard.map(shards.contains) == true ? details[r.spotId].map(r.merged) ?? r : r }
+        }
+        let e = AskEngine(history: AskHistoryStore(defaults: UserDefaults(suiteName: "AskSearchEngineTests.\(UUID().uuidString)")!))
+        return (e, b, seen, full)
+    }
+
+    private func names(_ e: AskEngine, _ full: [OfficialSpot]) -> [String] {
+        let byId = AskSearchTests.details(full)
+        return (e.thread.last?.answer.spotIds ?? []).compactMap { byId[$0]?.name }
+    }
+
+    /// AI に渡す行と画面の札は同じ。続きの質問は、前の条件と前に出した所を引き継ぐ
+    func testServerGetsTheSameSpotsAndFollowUpsCarryOver() async throws {
+        let (e, b, seen, full) = try setUpEngine()
+        await e.start("京都のおすすめの観光スポット", backend: b)
+        let first = names(e, full)
+        XCTAssertFalse(first.isEmpty)
+        XCTAssertEqual(seen.briefs.last?.picks.map(\.spot.name), first)
+        XCTAssertFalse(seen.briefs.last?.notes.isEmpty ?? true, "案内の文を渡していない（索引の行のまま）")
+        await e.followUp("ほかには？", backend: b)
+        let second = names(e, full)
+        XCTAssertFalse(second.isEmpty)
+        XCTAssertTrue(Set(first).isDisjoint(with: second), "前と同じ所を出した")
+        XCTAssertTrue(e.thread.last?.answer.chips.contains("京都府") ?? false, "前の地名を引き継いだことが札で分からない")
+    }
+
+    /// 名前の書かれた所の近くを聞かれただけなら、現在地の許可を聞かない
+    func testNamedPlaceDoesNotAskForLocation() async throws {
+        let (e, b, seen, full) = try setUpEngine()
+        await e.start("兼六園の近くでほかに行く所", backend: b)
+        XCTAssertEqual(seen.needsLocation, [false])
+        XCTAssertFalse(names(e, full).contains("兼六園"))
+        XCTAssertTrue(e.thread.last?.answer.distances.isEmpty ?? false, "兼六園からの距離を、現在地からの距離として出した")
+        await e.start("近くで夕日がきれいな所は？", backend: b)
+        XCTAssertEqual(seen.needsLocation.last, true)
+        XCTAssertEqual(e.thread.last?.answer.note, AskText.noLocationLine)
+    }
+
+    /// 料金のように情報に無いことは、AI への材料と画面の1行の両方で無いと言う
+    func testUnknownFactsAreToldToTheModelAndThePerson() async throws {
+        let (e, b, seen, _) = try setUpEngine()
+        await e.start("兼六園の料金を教えて", backend: b)
+        XCTAssertTrue(seen.briefs.last?.about?.contains("料金は、このアプリに公式の情報が無く分からない") ?? false)
+        XCTAssertTrue(e.thread.last?.answer.note?.contains("料金はアプリの情報に無い") ?? false)
+        let (signedOut, b2, _, _) = try setUpEngine(signedIn: false)
+        await signedOut.start("無料で入れる美術館を教えて", backend: b2)
+        let note = signedOut.thread.last?.answer.note ?? ""
+        XCTAssertTrue(note.hasPrefix(AskText.signedOutLine))
+        XCTAssertTrue(note.contains("料金は観光スポットの情報に無い"), note)
+    }
+
+    /// 使い方の質問では探さない（詳細も読まない）
+    func testHowToDoesNotSearch() async throws {
+        let (e, b, seen, _) = try setUpEngine()
+        await e.start("ストーリーに曲を付けるには", backend: b)
+        XCTAssertTrue(seen.needed.isEmpty)
+        XCTAssertTrue(e.thread.last?.answer.spotIds.isEmpty ?? false)
+    }
+}
