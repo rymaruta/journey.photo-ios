@@ -1141,7 +1141,9 @@ struct SearchView: View {
             VStack(alignment: .leading, spacing: JPSpace.s) {
                 SearchPlacesSection(prefectures: PlaceTilePicker.pick(month: month, counts: placeViews),
                                     counts: spotIndexLoad == .loading ? nil : placeCounts.prefectures,
-                                    loading: spotIndexLoad == .loading, abroad: placeCounts.abroad, open: openDestination)
+                                    loading: spotIndexLoad == .loading, countries: CountriesEntry.make(load: spotIndexLoad, hasSpots: !officialSpots.isEmpty,
+                                                                   abroad: placeCounts.prefectures == nil ? nil : placeCounts.abroad),
+                                    open: openDestination)
                 // 索引が読めなかった（電波はある）ときだけ帯。圏外は上の電波なしの帯が言う（帯を2本重ねない）
                 if spotIndexLoad == .failed, !connectivity.isOffline {
                     JPStateBand(kind: .partial, title: L("観光スポットを読み込めませんでした", "Couldn't load spots"),

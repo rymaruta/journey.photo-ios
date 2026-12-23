@@ -136,7 +136,7 @@ enum SearchSuggestions {
             var counts: [String: Int] = [:]
             var byCity: [String: (String, String, Int)] = [:]
             for row in rows {
-                guard let p = row.prefecture, RegionList.prefectures.contains(p) else { continue }
+                guard let p = row.spot.japanPrefecture else { continue }
                 counts[p, default: 0] += 1
                 if let c = row.city {
                     let k = p + "|" + c

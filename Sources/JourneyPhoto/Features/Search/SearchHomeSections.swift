@@ -17,6 +17,29 @@ enum SearchDestination: Hashable {
     case screenshots
 }
 
+/// 「場所から探す」の「海外の国と地域から選ぶ」の出し分け（札 #1057）
+enum CountriesEntry: Equatable {
+    case hidden
+    /// 索引を読んでいる間、数えている間（骨組みで高さを取る）
+    case loading
+    case shown
+
+    /// - Parameters:
+    ///   - load: 索引の読み込みの段階。読めなかったときは出さない
+    ///   - hasSpots: 索引に行があるか
+    ///   - abroad: 日本の外の観光スポットの数。数え終わる前は nil
+    static func make(load: SpotPrefectureIndex.Load, hasSpots: Bool, abroad: Int?) -> CountriesEntry {
+        switch load {
+        case .failed: return .hidden
+        case .loading: return .loading
+        case .ready:
+            guard hasSpots else { return .hidden }
+            guard let abroad else { return .loading }
+            return abroad > 0 ? .shown : .hidden
+        }
+    }
+}
+
 /// 探すの最初の画面の「近くの観光スポット」の1行（案A の模型 `.p-near`）。
 /// 旅の途中に使う回数が多いので頭に置く。1行なので場所を取らない。押すと近い順の一覧（初めてだけ位置を聞く）
 struct SearchNearRow: View {
@@ -71,8 +94,8 @@ struct SearchPlacesSection: View {
     let counts: [String: Int]?
     /// 件数を読み込んでいる最中（札の件数は骨格）。読み込めなかったときは件数を空ける
     var loading = false
-    /// 日本の外の観光スポットの数（0なら海外の入口を出さない）
-    var abroad = 0
+    /// 「海外の国と地域から選ぶ」の出し分け（`CountriesEntry.make`）
+    var countries: CountriesEntry = .hidden
     let open: (SearchDestination) -> Void
 
     /// 眉（日本語の表示は和文・`WebWordingAlignmentTests`）
@@ -102,12 +125,23 @@ struct SearchPlacesSection: View {
             .padding(.horizontal, JPSpace.gutter)
             .padding(.top, JPSpace.xxs)
             .accessibilityIdentifier("search.prefectures")
-            if abroad > 0 {
+            // 47都道府県のピルと同じ余白（.padding(.top, JPSpace.xxs)）。数え終わる前は骨組みで高さを取り、あとから下を押し下げない
+            switch countries {
+            case .hidden:
+                EmptyView()
+            case .loading:
+                Capsule().fill(WebTheme.surface3)
+                    .frame(height: JPPillStyle.outline.height)
+                    .padding(.horizontal, JPSpace.gutter)
+                    .padding(.top, JPSpace.xxs)
+                    .accessibilityHidden(true)
+            case .shown:
                 Button { open(.countries) } label: {
-                    Text(L("海外の国と地域から選ぶ", "Countries and regions")).jpPillButton(.outline)
+                    Text(L("海外の国と地域から選ぶ", "Overseas countries and regions")).jpPillButton(.outline)
                 }
                 .buttonStyle(.plain)
                 .padding(.horizontal, JPSpace.gutter)
+                .padding(.top, JPSpace.xxs)
                 .accessibilityIdentifier("search.countries")
             }
         }

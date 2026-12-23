@@ -75,4 +75,44 @@ final class OverseasListTests: XCTestCase {
         XCTAssertEqual(SearchPlaceCounts().abroad, 0)
         XCTAssertNotEqual(SearchDestination.countries, SearchDestination.prefectures)
     }
+
+    /// 🔴 印が無い索引だけの行は、詳細を重ねる前も後も「写真なし・この季節の案内なし」のまま（重ねたあとの写真や案内の文で変えない）
+    func testUnmarkedIndexRowKeepsMarksAfterMerge() throws {
+        var row = try JSONDecoder.api.decode(OfficialSpot.self, from: Data(
+            "{\"spotId\":\"sp_u\",\"slug\":\"u\",\"name\":\"u\",\"stage\":\"published\"}".utf8))
+        row.isIndexOnly = true
+        let full = try JSONDecoder.api.decode(OfficialSpot.self, from: Data(
+            ("{\"spotId\":\"sp_u\",\"slug\":\"u\",\"name\":\"u\",\"stage\":\"published\","
+             + "\"image\":{\"url\":\"https://journey-photo.com/i/u.jpg\",\"author\":\"A\",\"license\":\"CC BY 4.0\"},"
+             + "\"seasonalGuide\":[{\"season\":\"winter\",\"text\":\"雪\"}]}").utf8))
+        let merged = row.merged(with: full)
+        XCTAssertNotNil(merged.photo, "前提: 詳細の写真が読めていない")
+        for spot in [row, merged] {
+            XCTAssertFalse(spot.listHasPhoto)
+            XCTAssertFalse(spot.listHasSeason("winter"))
+        }
+        // 古い置き場の行（最初から全部載っている）は、写真と案内の文で決める
+        XCTAssertTrue(full.listHasPhoto)
+        XCTAssertTrue(full.listHasSeason("winter"))
+    }
+
+    /// 日本の県に数えるかは1か所で決める（スタンプ帳・候補の件数・県の結びの表も）。国が海外なら数えない
+    func testPrefectureDecisionIsSharedByAllCounters() throws {
+        let abroad = try spot("fr", country: "フランス", prefecture: "京都府")
+        let japan = try spot("kyoto", country: nil, prefecture: "京都府")
+        XCTAssertEqual(SearchSuggestions.Index(spots: [abroad, japan]).prefectureCounts, ["京都府": 1])
+        let resolver = PrefectureResolver(spots: [abroad, japan])
+        XCTAssertNil(resolver.spotPrefectures["sp_fr"])
+        XCTAssertEqual(resolver.spotPrefectures["sp_kyoto"], "京都府")
+    }
+
+    /// 「海外の国と地域から選ぶ」: 読めなかった・海外が0件は出さない。読み込み中と数える間は骨組み。数え終えて海外があれば出す
+    func testCountriesEntryDecision() {
+        XCTAssertEqual(CountriesEntry.make(load: .failed, hasSpots: true, abroad: 5), .hidden)
+        XCTAssertEqual(CountriesEntry.make(load: .loading, hasSpots: false, abroad: nil), .loading)
+        XCTAssertEqual(CountriesEntry.make(load: .ready, hasSpots: true, abroad: nil), .loading)
+        XCTAssertEqual(CountriesEntry.make(load: .ready, hasSpots: true, abroad: 0), .hidden)
+        XCTAssertEqual(CountriesEntry.make(load: .ready, hasSpots: true, abroad: 3), .shown)
+        XCTAssertEqual(CountriesEntry.make(load: .ready, hasSpots: false, abroad: nil), .hidden)
+    }
 }
