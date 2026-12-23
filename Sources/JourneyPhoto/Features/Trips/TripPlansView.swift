@@ -18,6 +18,8 @@ struct TripPlansView: View {
     @StateObject private var model = TripPlansModel()
     /// ホームの札から消した（元に戻すを待っている・圏外で送るのを待っている）プランは一覧にも出さない（2026-11-12）
     @ObservedObject private var removal = TripPlanRemovalQueue.shared
+    /// 送れていない直しのあるプラン（札に1行添える）
+    @ObservedObject private var unsent = TripPlanUnsentCenter.shared
     /// 作った直後に、そのプランを開く（Web の `onCreate` と同じ）
     @State private var openedPlanId: String?
     @State private var showOpened = false
@@ -49,7 +51,8 @@ struct TripPlansView: View {
             if auth.isResolving {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if auth.userId == nil {
-                SignInView(reason: L("旅行プランを作るにはログインしてください", "Sign in to plan a trip."))
+                SignInView(reason: L("旅行プランを作るにはログインしてください", "Sign in to plan a trip."),
+                           signUpReason: SignUpBenefit.tripPlan.signUpReason)
             } else {
                 content
             }
@@ -161,7 +164,7 @@ struct TripPlansView: View {
             openedPlanId = planId
             showOpened = true
         }) {
-            TripCreateView(plans: model) { planId in
+            TripCreateView(plans: model, draftOwner: auth.userId) { planId in
                 guard showCreate else { return }
                 createdPlanId = planId
                 showCreate = false
@@ -415,6 +418,11 @@ struct TripPlansView: View {
                                         places: plan.itemCount, finished: finished))
                     .font(JPFont.meta)
                     .foregroundStyle(WebTheme.text3)
+                if unsent.waitingIds.contains(plan.planId) {
+                    Text(TripAutosave.waitingLine)
+                        .font(JPFont.caption)
+                        .foregroundStyle(WebTheme.text2)
+                }
             }
             Spacer(minLength: JPSpace.xs)
             chevron
@@ -493,11 +501,13 @@ final class TripPlansModel: ObservableObject {
         let run = loadRuns
         // 取り直している間も、取れていた一覧は出したまま（引き下げ更新で消さない）
         if status != .loaded { status = .loading }
+        let ticket = TripPlanMemory.shared.ticket(revision: TripPlanChanges.shared.revision)
         do {
             let list = try await environment.trips.list()
             guard started == writes, run > settledRun else { return }
             settledRun = run
             plans = list
+            TripPlanMemory.shared.adopt(list, ticket: ticket)
             status = .loaded
             // **取れたら前の失敗の文を消す。** 残すと、成功したあとも赤い行が出続ける
             errorMessage = nil
@@ -571,6 +581,13 @@ final class TripPlansModel: ObservableObject {
 
     /// 直近の書き込みが、ほかの仲間の変更とぶつかった（409・`TripPlanService.Conflict`）。日程の画面が読み直して重ね直す
     @Published private(set) var lastConflict = false
+    /// 直近の書き込みが届かなかった（圏外・弱い電波）。日程の画面は端末に残して、つながったら送る
+    private(set) var lastUnreachable = false
+
+    /// 通信そのものが届かなかった失敗か（サーバーに断られたのではない）
+    nonisolated static func isUnreachable(_ error: Error) -> Bool {
+        TripPlanRemovalQueue.outcome(of: error) == .later
+    }
 
     /// 書き込みの応答を映す一覧。**共有したプランを読めなかった応答（`sharedFailed`）では、前に見えていた
     /// 共有したプランを残す**——残さないと、自分のプランを直しただけで仲間のプランが一覧から消えて見える
@@ -589,6 +606,8 @@ final class TripPlansModel: ObservableObject {
         // 人が替わった後に返った前の人の書き込みは、次の人の「送っている最中」を外さない
         defer { if myEra == era { busy = nil } }
         lastConflict = false
+        lastUnreachable = false
+        let ticket = TripPlanMemory.shared.ticket(revision: TripPlanChanges.shared.revision)
         do {
             let response = try await call()
             let list = Self.merged(previous: plans, response: response)
@@ -598,11 +617,13 @@ final class TripPlansModel: ObservableObject {
             // 成功した回だけ進める（断られた回に最初の読み込みを捨てると「読み込み中」のまま残る）
             writes += 1
             plans = list
+            TripPlanMemory.shared.adopt(list, ticket: ticket)
             status = .loaded
             return list
         } catch {
             guard myEra == era else { return nil }
             lastConflict = error is TripPlanService.Conflict
+            lastUnreachable = Self.isUnreachable(error)
             errorMessage = (error as? LocalizedError)?.errorDescription ?? fallback
             return nil
         }

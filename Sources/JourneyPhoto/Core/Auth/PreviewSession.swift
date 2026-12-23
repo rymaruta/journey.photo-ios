@@ -134,6 +134,36 @@ enum PreviewSession {
         #endif
     }
 
+    /// UI テストで `GET /user/badges` の代わりに返す進み具合（Debug のみ）。`-JPPreviewBadgeStatus YES`。
+    /// 持ち物は `badges`（`-JPPreviewBadges`）、数は棚・まだのバッジの札・手に取った画面の絵が分かる見本。Release では必ず `nil`
+    static var badgeStatus: BadgeStatus? {
+        #if DEBUG
+        guard userId != nil, UserDefaults.standard.bool(forKey: "JPPreviewBadgeStatus") else { return nil }
+        let owned = badges ?? BadgeSet()
+        var progress: [String: BadgeProgress] = [:]
+        for kind in BadgeCatalog.kinds where !kind.closed {
+            let tier = owned[kind.key]?.tier ?? 0
+            progress[kind.key] = BadgeProgress(count: tier == 0 ? 2 : 128, tier: tier,
+                                               next: tier >= kind.maxTier ? nil : tier == 0 ? 3 : 200)
+        }
+        return BadgeStatus(badges: owned, progress: progress)
+        #else
+        return nil
+        #endif
+    }
+
+    /// UI テストで、起動のあとに見せる新しい段（Debug のみ）。`-JPPreviewMedalEarned "evening:3"`。Release では必ず `nil`
+    static var medalEarned: EarnedBadge? {
+        #if DEBUG
+        guard userId != nil, let raw = UserDefaults.standard.string(forKey: "JPPreviewMedalEarned") else { return nil }
+        let parts = raw.split(separator: ":")
+        guard parts.count == 2, let tier = Int(parts[1]) else { return nil }
+        return EarnedBadge(key: String(parts[0]), tier: tier, at: "2026-12-23T09:00:00Z")
+        #else
+        return nil
+        #endif
+    }
+
     /// UI テストで名前の横に出すバッジの鍵（Debug のみ）。`-JPPreviewDisplayBadge earlyUser`。
     ///
     /// 見本の利用者は名前の横のバッジを選んでいないので、マイページの名前の横（`NameMarks`）に

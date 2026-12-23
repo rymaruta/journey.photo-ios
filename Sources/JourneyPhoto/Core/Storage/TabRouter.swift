@@ -86,8 +86,28 @@ final class TabRouter: ObservableObject {
     ///   語なしで呼ばれた回は、待っていた語も捨てる（古い語で絞った地図を出さない）
     func openMap(query: String? = nil) {
         pendingMapQuery = query?.trimmingCharacters(in: .whitespacesAndNewlines)
+        pendingMapPlace = nil
         mapRequests += 1
     }
+
+    /// 地図を、場所のバッジが数える所だけに絞って開く（「近くの城を地図で見る」・2026-12-22）。
+    /// 渡し方は語と同じ（根が出ているときに1度だけ受け取る）
+    private(set) var pendingMapPlace: BadgePlace?
+
+    func openMap(place: BadgePlace) {
+        pendingMapQuery = nil
+        pendingMapPlace = place
+        mapRequests += 1
+    }
+
+    func takePendingMapPlace(rootOnScreen: Bool) -> BadgePlace? {
+        guard rootOnScreen else { return nil }
+        defer { pendingMapPlace = nil }
+        return pendingMapPlace
+    }
+
+    /// 地図に渡す絞り込み（語か場所）を預かっているか
+    var hasPendingMapFilter: Bool { pendingMapQuery != nil || pendingMapPlace != nil }
 
     /// 地図が受け取る。受け取ったら消す（戻ってくるたびに絞り直さない）。
     ///

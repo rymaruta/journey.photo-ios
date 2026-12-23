@@ -20,6 +20,10 @@ struct TripShelfList: View {
     /// 端末の旅（マイページだけ・`DeviceTrips.books(isMine:)`）と、その地名
     var deviceBooks: [LibraryTrip] = []
     var deviceNames: [String: String] = [:]
+    /// これからの旅行プラン（マイページの自分の棚だけ・`TripPlanShelfLoader`）。人の棚は何も渡さない
+    var upcoming = TripPlanShelf.Shown()
+    /// 点線の背「旅を計画する」（自分の棚だけ）
+    var onNewTrip: (() -> Void)? = nil
 
     /// 0冊のときの次の一手の題（下の「投稿」の行と同じ語・2026-10-16）
     nonisolated static var startTripTitle: String { L("旅の写真からまとめて", "From a trip in your photos") }
@@ -81,13 +85,15 @@ struct TripShelfList: View {
     }
 
     private var activeMemo: TripBookshelf.BookMemo { sharedMemo ?? memo }
+    /// 棚に混ぜる旅行プラン（人の棚では空）
+    private var plans: [TripPlanShelf.Plan] { upcoming.plans(isMine: isMine) }
 
     var body: some View {
         let input = ShelfInput(posted: trips, device: deviceBooks.filter(TripBookshelf.showsOnShelf), names: deviceNames)
         // 1つの入れ物に `task` を付ける（`Group` だと中身ごとに付き、骨組み → 棚に替わるたびに作り直しが走る）
         VStack(spacing: 0) {
             switch Self.content(input: input, cached: activeMemo.cachedBooks(posted: input.posted, device: input.device, names: input.names),
-                                built: built?.books) {
+                                built: built?.books, hasPlans: !plans.isEmpty) {
             case .empty:
                 emptyShelf
             case .shelf(let books):
@@ -128,9 +134,10 @@ struct TripShelfList: View {
         case loading
     }
 
-    /// 旅が無ければ空の状態。控えにあればそれ、無ければ作り直している間の前の棚（どちらも同じ「棚」）。どちらも無ければ骨組み
-    nonisolated static func content(input: ShelfInput, cached: [TripBookshelf.Book]?, built: [TripBookshelf.Book]?) -> Content {
-        if input.isEmpty { return .empty }
+    /// 旅が無ければ空の状態（これからの旅行プランがあれば、白い本だけの棚）。控えにあればそれ、無ければ作り直している間の前の棚（どちらも同じ「棚」）。どちらも無ければ骨組み
+    nonisolated static func content(input: ShelfInput, cached: [TripBookshelf.Book]?, built: [TripBookshelf.Book]?,
+                                    hasPlans: Bool = false) -> Content {
+        if input.isEmpty { return hasPlans ? .shelf([]) : .empty }
         if let books = cached ?? built { return .shelf(books) }
         return .loading
     }
@@ -139,8 +146,14 @@ struct TripShelfList: View {
     /// 次の一手は自分の棚だけ（下の「投稿」と同じ道 `TabRouter.openPost`）
     private var emptyShelf: some View {
         VStack(spacing: 0) {
-            EmptyShelfCase()
-                .padding(.top, JPSpace.m)
+            Group {
+                if let onNewTrip, isMine, TripPlanShelf.showsNewTrip([], plansKnown: upcoming.isKnown) {
+                    ShelfCase(spines: []) { NewTripSpine(action: onNewTrip) }
+                } else {
+                    EmptyShelfCase()
+                }
+            }
+            .padding(.top, JPSpace.m)
             EmptyState(icon: nil, title: L("まだ旅はありません", "No trips yet"), message: Self.explanation(isMine: isMine),
                        actionTitle: isMine ? Self.startTripTitle : nil,
                        actionIdentifier: "trips.emptyStart",
@@ -149,16 +162,23 @@ struct TripShelfList: View {
         }
     }
 
-    private func shelf(_ books: [TripBookshelf.Book]) -> some View {
-        VStack(spacing: 0) {
-            TripBookshelfView(books: books, isMine: isMine) { book in
+    private func shelf(_ photoBooks: [TripBookshelf.Book]) -> some View {
+        let books = TripPlanShelf.shelf(photoBooks, plans: plans)
+        let newTrip = isMine && TripPlanShelf.showsNewTrip(books, plansKnown: upcoming.isKnown) ? onNewTrip : nil
+        return VStack(spacing: 0) {
+            TripBookshelfView(books: books, isMine: isMine, onNewTrip: newTrip) { book in
                 switch book.source {
                 case .posted(let trip):
                     TripBookView(trip: trip, isPublic: isPublic, isMine: isMine)
                 case .device(let trip):
                     DeviceTripBookView(trip: trip, name: book.name)
+                case .plan:
+                    // 白い本は棚の上の見開きだけで、一冊の頁は無い（`TripBookshelfView.openBook`）
+                    EmptyView()
                 }
             }
+            // 白い本の見開きは棚の下まで出るので、下の注記より手前に描く
+            .zIndex(plans.isEmpty ? 0 : 1)
             if isMine {
                 Text(Self.footnote)
                     .font(JPFont.caption)
@@ -174,12 +194,22 @@ struct TripShelfList: View {
     }
 }
 
+/// 開いている旅行プラン（`TripPlanOpenView`）
+struct OpenedPlan: Hashable, Identifiable {
+    let planId: String
+    /// 旅が始まっていれば、今日の日まで送って開く
+    let opensToday: Bool
+    var id: String { planId }
+}
+
 /// 年ごとの段の本棚。離した一冊は表紙と見開きの動き（`BookStageModel`）のあと `open` の画面で開く
 struct TripBookshelfView<Opened: View>: View {
 
     let books: [TripBookshelf.Book]
     /// 自分の棚か。開いた一冊の終わりの所の前と次の一冊を、人の棚では公開している一冊だけにする（`TripBookReading.neighbors`）
     let isMine: Bool
+    /// 点線の背「旅を計画する」。nil なら出さない（`TripPlanShelf.showsNewTrip`）
+    var onNewTrip: (() -> Void)? = nil
     @ViewBuilder let open: (TripBookshelf.Book) -> Opened
 
     @Namespace private var bookSpace
@@ -188,6 +218,8 @@ struct TripBookshelfView<Opened: View>: View {
     @State private var width: CGFloat = 390
     /// 開いている一冊（一冊の頁）
     @State private var presented: TripBookshelf.Book?
+    /// 開いている旅行プラン（白い本の「旅行プランを開く」）
+    @State private var openedPlan: OpenedPlan?
     /// 一冊の終わりの所で選んだ前と次の一冊。今の一冊が棚へ閉じ切り、頁が画面から外れてから開く（札 #859・`NeighborHandoff`）
     @State private var handoff = TripBookReading.NeighborHandoff()
     /// 表紙と見開きの段取り。**棚はこれを見張らない**（動くたびに棚を作り直さない）
@@ -228,7 +260,7 @@ struct TripBookshelfView<Opened: View>: View {
                 ForEach(lines) { line in
                     switch line.kind {
                     case .header(let count):
-                        yearHeader(year: line.year, count: count)
+                        yearHeader(year: line.year, count: count, upcoming: line.upcoming)
                     case .row(let row, let lastInYear):
                         shelfRow(row)
                             .padding(.bottom, lastInYear ? JPSpace.s : CGFloat(TripBookshelf.rowGap))
@@ -250,7 +282,8 @@ struct TripBookshelfView<Opened: View>: View {
         }
         // 開いている一冊（表紙と見開きの層）。棚の上に重ね、動いている間は棚への押しを止める
         .overlay(alignment: .topLeading) {
-            BookStageLayer(model: stage, namespace: bookSpace, onDismiss: { stage.close {} })
+            BookStageLayer(model: stage, namespace: bookSpace, onDismiss: { closeStage() },
+                           onOpenPlan: { plan in openPlan(plan.planId, opensToday: plan.band.hasStarted) })
         }
         .navigationDestination(item: $presented) { book in
             open(book)
@@ -259,6 +292,9 @@ struct TripBookshelfView<Opened: View>: View {
                 .environment(\.tripBookShelfLinks, links(for: book))
                 // 頁が画面から外れた（戻る動きが終わった）。前と次の一冊を選んでいたら、ここまで待ってから開く
                 .onDisappear { pageDisappeared() }
+        }
+        .navigationDestination(item: $openedPlan) { plan in
+            TripPlanOpenView(planId: plan.planId, opensToday: plan.opensToday)
         }
         // 一冊の頁が閉じた（「戻る」・下へ引いた）: 見開き → 表紙 → 背の所へ戻す。
         // 2026-11-25 判断（案 3）: 帰り着いた時の振動はやめた（振動はずらして替わった時と開き切った時だけ）
@@ -336,7 +372,7 @@ struct TripBookshelfView<Opened: View>: View {
     }
 
     /// 押さえて浮かせてよいか（本が開く・閉じる動きの最中は受けない）
-    private var canLift: Bool { presented == nil && !stage.isBusy && stage.stage == nil }
+    private var canLift: Bool { presented == nil && openedPlan == nil && !stage.isBusy && stage.stage == nil }
 
     /// 背表紙を離した（すぐ押して離した・長押しの「開く」も同じ）。動きを減らす設定では、表紙と見開きの動きを飛ばして、すぐ一冊の頁を開く
     private func openBook(_ book: TripBookshelf.Book) {
@@ -346,19 +382,32 @@ struct TripBookshelfView<Opened: View>: View {
             SpineSlideProbe.note { $0.blocked = reason }
             return
         }
-        if TripBookshelf.opensAtOnce(reduceMotion: reduceMotion) {
+        if book.isPlan {
+            // 白い本は最初の見開きで止まり、下の「旅行プランを開く」を待つ
+            stage.open(book, holds: true, animated: !reduceMotion) {}
+        } else if TripBookshelf.opensAtOnce(reduceMotion: reduceMotion) {
             presented = book
         } else {
             stage.open(book, holds: PreviewSession.holdsShelfSpread) { presented = book }
         }
     }
 
-    private func yearHeader(year: Int, count: Int) -> some View {
+    /// 見開きから棚へ戻す（白い本の「棚に戻る」・暗い所を押した）
+    private func closeStage() {
+        if reduceMotion { stage.reset() } else { stage.close {} }
+    }
+
+    private func openPlan(_ planId: String, opensToday: Bool) {
+        guard openedPlan == nil, presented == nil else { return }
+        openedPlan = OpenedPlan(planId: planId, opensToday: opensToday)
+    }
+
+    private func yearHeader(year: Int, count: Int, upcoming: TripPlanShelf.Upcoming?) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: JPSpace.xs) {
             Text(verbatim: "\(year)")
                 .font(JPFont.number(13, weight: .semibold))
                 .foregroundStyle(WebTheme.text2)
-            Text(L("\(count)冊", count == 1 ? "1 trip" : "\(count) trips"))
+            Text(upcoming?.label ?? L("\(count)冊", count == 1 ? "1 trip" : "\(count) trips"))
                 .font(JPFont.caption)
                 .foregroundStyle(WebTheme.text3)
         }
@@ -371,36 +420,40 @@ struct TripBookshelfView<Opened: View>: View {
 
     /// 1段: 木の棚（`ShelfCase`）に写真集を下でそろえて並べる。段の終わりには何も置かない（奥の板を見せる）
     private func shelfRow(_ row: [TripBookshelf.Book]) -> some View {
-        ShelfCase(spines: row.map { CGSize(width: TripBookshelf.spineWidth(photos: $0.photoCount),
+        ShelfCase(spines: row.map { CGSize(width: $0.spineWidth,
                                            height: TripBookshelf.spineHeight(days: $0.days)) }) {
             HStack(alignment: .bottom, spacing: 0) {
-                ForEach(row) { book in
-                    spine(book)
+                HStack(alignment: .bottom, spacing: 0) {
+                    ForEach(row) { book in
+                        spine(book)
+                    }
                 }
-            }
-            // 押して・ずらして・離して開く（2026-11-25 判断・人間工学の案 3・`SpineSlideCatcher`）。
-            // 押せる幅は背の幅＋間（`hitWidth`）で、並びと同じ順に左から数える
-            .background {
-                SpineSlideCatcher(
-                    slots: row.map { TripBookshelf.hitWidth(photos: $0.photoCount) },
-                    // 受けるかは押した時に読む（描いた時の値を渡すと、閉じる動きのあと棚が描き直されるまで押せなくなる）
-                    isEnabled: true,
-                    onLift: { index in
-                        guard canLift || index == nil else {
-                            SpineSlideProbe.note { $0.liftBlocked += 1 }
-                            return
-                        }
-                        let book = index.flatMap { row.indices.contains($0) ? row[$0] : nil }
-                        lifter.lift(book?.id)
-                        // 押さえた（長押しの判定が始まった）・ずらして替わった背だけ、開くときの表紙と見開きの小さな写真を読み始める。
-                        // 縦に送るために指を置いただけでは読まない（同じ本は束ねる）
-                        if let book { Task { await BookCoverCache.prepareOpen(book) } }
-                    },
-                    onSwitch: { lifter.switched() },
-                    onOpen: { index in
-                        guard row.indices.contains(index) else { return }
-                        openBook(row[index])
-                    })
+                // 押して・ずらして・離して開く（2026-11-25 判断・人間工学の案 3・`SpineSlideCatcher`）。
+                // 押せる幅は背の幅＋間（`hitWidth`）で、並びと同じ順に左から数える
+                .background {
+                    SpineSlideCatcher(
+                        slots: row.map(\.hitWidth),
+                        // 受けるかは押した時に読む（描いた時の値を渡すと、閉じる動きのあと棚が描き直されるまで押せなくなる）
+                        isEnabled: true,
+                        onLift: { index in
+                            guard canLift || index == nil else {
+                                SpineSlideProbe.note { $0.liftBlocked += 1 }
+                                return
+                            }
+                            let book = index.flatMap { row.indices.contains($0) ? row[$0] : nil }
+                            lifter.lift(book?.id)
+                            // 押さえた（長押しの判定が始まった）・ずらして替わった背だけ、開くときの表紙と見開きの小さな写真を読み始める。
+                            // 縦に送るために指を置いただけでは読まない（同じ本は束ねる）
+                            if let book { Task { await BookCoverCache.prepareOpen(book) } }
+                        },
+                        onSwitch: { lifter.switched() },
+                        onOpen: { index in
+                            guard row.indices.contains(index) else { return }
+                            openBook(row[index])
+                        })
+                }
+                // 棚に本が1冊のときの点線の背（指の部品の枠の外に置き、ふつうのボタンとして押す）
+                if let onNewTrip { NewTripSpine(action: onNewTrip) }
             }
         }
     }
@@ -420,6 +473,13 @@ struct TripBookshelfView<Opened: View>: View {
             } label: {
                 Label(L("開く", "Open"), systemImage: "book")
             }
+            if let planId = book.planId {
+                Button {
+                    openPlan(planId, opensToday: book.band?.hasStarted == true)
+                } label: {
+                    Label(L("旅行プランを開く", "Open trip plan"), systemImage: "calendar")
+                }
+            }
         } preview: {
             BookCoverFace(book: book, image: BookCoverCache.image(for: book), focusX: BookCoverCache.focusX(for: book))
                 .frame(width: BookCoverFace.size.width, height: BookCoverFace.size.height)
@@ -430,7 +490,7 @@ struct TripBookshelfView<Opened: View>: View {
         .accessibilityLabel(TripBookshelf.spokenLabel(book))
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { openBook(book) }
-        .accessibilityIdentifier(book.isDevice ? "trips.deviceBook" : "trips.book")
+        .accessibilityIdentifier(book.isPlan ? "trips.planBook" : book.isDevice ? "trips.deviceBook" : "trips.book")
     }
 }
 
@@ -448,7 +508,7 @@ struct BookSpineSlot: View {
         BookSpine(book: book)
             // 背の見た目が変わったときだけ描き直す（`TripBookshelf.SpineLook`）
             .equatable()
-            .modifier(SpineLiftLook(width: TripBookshelf.spineWidth(photos: book.photoCount),
+            .modifier(SpineLiftLook(width: book.spineWidth,
                                     lifted: lifter.liftedId == book.id, reduceMotion: reduceMotion))
             .opacity(hider.hiddenId == book.id ? 0 : 1)
             .padding(.horizontal, CGFloat(TripBookshelf.spineGap / 2))
@@ -617,14 +677,25 @@ struct BookSpineFace: View {
     let art: BookCoverCache.SpineArt?
 
     var body: some View {
-        let width = CGFloat(TripBookshelf.spineWidth(photos: book.photoCount))
+        let width = CGFloat(book.spineWidth)
+        // 写真のまだ無い白い本
+        let isCloth = book.isPlan && art == nil
         let height = CGFloat(TripBookshelf.spineHeight(days: book.days))
         VStack(spacing: 0) {
-            BookHead(edge: art.map { $0.tone.edgeColor } ?? TripBookshelf.plainColor(book.monthColor))
+            BookHead(edge: art.map { $0.tone.edgeColor } ?? (isCloth ? TripPlanShelf.clothColor : TripBookshelf.plainColor(book.monthColor)))
                 .frame(width: width, height: CGFloat(TripBookshelf.headHeight))
             ZStack(alignment: .top) {
-                SpineSurface(book: book, art: art, size: CGSize(width: width, height: height))
-                SpineLettering(book: book, width: width)
+                if isCloth {
+                    ClothSpineSurface(size: CGSize(width: width, height: height))
+                } else {
+                    SpineSurface(book: book, art: art, size: CGSize(width: width, height: height))
+                }
+                SpineLettering(book: book, width: width, isCloth: isCloth)
+                if let band = book.band {
+                    SpineBand(band: band, width: width)
+                        .padding(.bottom, CGFloat(TripPlanShelf.bandBottom))
+                        .frame(maxHeight: .infinity, alignment: .bottom)
+                }
             }
             .frame(width: width, height: height)
             .clipShape(RoundedRectangle(cornerRadius: CGFloat(TripBookshelf.cornerRadius)))
@@ -676,6 +747,18 @@ struct SpineSurface: View {
                            startPoint: .top, endPoint: .bottom)
             LinearGradient(stops: TripBookshelf.bottomScrim(scrim, monthTop: monthTop).map { .init(color: Color.black.opacity($0.opacity), location: $0.location) },
                            startPoint: .bottom, endPoint: .top)
+            SpineShading(size: size)
+        }
+        .frame(width: size.width, height: size.height)
+    }
+}
+
+/// 背の丸みの陰、光の筋、溝、上下の端の反射（写真の背と白い布の背で同じ形）
+struct SpineShading: View {
+    let size: CGSize
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
             // 左右の丸みの陰
             LinearGradient(stops: [.init(color: Color.black.opacity(TripBookshelf.roundLeft), location: 0),
                                    .init(color: Color.black.opacity(0), location: 0.14),
@@ -720,10 +803,13 @@ struct SpineSurface: View {
 struct SpineLettering: View {
     let book: TripBookshelf.Book
     let width: CGFloat
+    /// 白い布の上の墨の字（影は付けない）
+    var isCloth = false
 
     var body: some View {
+        let ink = isCloth ? ProMarkColors.color(TripPlanShelf.clothInk) : Color.white
         let marks = (book.isDevice ? 1 : 0) + (book.isPrivate ? 1 : 0)
-        let title = TripBookshelf.spineTitle(book.spineText)
+        let title = book.spineLetters
         // 書体は縦に置き換える前の元の字で決める（縦の字形は同梱の明朝に無い・`fontProbe`）
         let titleFont = JPFont.fixedMincho(TripBookshelf.titleSize, for: TripBookshelf.fontProbe(title))
         let month = TripBookshelf.monthLetters(book.month)
@@ -738,7 +824,7 @@ struct SpineLettering: View {
                         let glyph = TripBookshelf.spineGlyph(char)
                         Text(verbatim: glyph.text)
                             .font(titleFont)
-                            .foregroundStyle(Color.white)
+                            .foregroundStyle(ink)
                             .rotationEffect(.degrees(glyph.rotated ? 90 : 0))
                             .frame(width: width, height: CGFloat(TripBookshelf.titleSize))
                     }
@@ -746,29 +832,32 @@ struct SpineLettering: View {
             }
             .padding(.top, CGFloat(marks > 0 ? TripBookshelf.markTop : TripBookshelf.titleTop))
             .compositingGroup()
-            .shadow(color: Color.black.opacity(0.35), radius: 3)
-            .shadow(color: Color.black.opacity(0.35), radius: 0.5, y: 1)
+            .shadow(color: Color.black.opacity(isCloth ? 0 : 0.35), radius: 3)
+            .shadow(color: Color.black.opacity(isCloth ? 0 : 0.35), radius: 0.5, y: 1)
             .frame(maxHeight: .infinity, alignment: .top)
-            VStack(spacing: CGFloat(kanji ? TripBookshelf.monthSpacing : 0)) {
-                if kanji {
-                    let monthFont = JPFont.fixedMincho(TripBookshelf.monthSize, for: month.joined())
-                    ForEach(Array(month.enumerated()), id: \.offset) { _, char in
-                        Text(verbatim: char)
-                            .font(monthFont)
-                            .frame(width: width, height: CGFloat(TripBookshelf.monthSize))
+            // 帯のある背は、月の所に帯が掛かる
+            if book.band == nil {
+                VStack(spacing: CGFloat(kanji ? TripBookshelf.monthSpacing : 0)) {
+                    if kanji {
+                        let monthFont = JPFont.fixedMincho(TripBookshelf.monthSize, for: month.joined())
+                        ForEach(Array(month.enumerated()), id: \.offset) { _, char in
+                            Text(verbatim: char)
+                                .font(monthFont)
+                                .frame(width: width, height: CGFloat(TripBookshelf.monthSize))
+                        }
+                    } else {
+                        Text(verbatim: month.joined())
+                            .font(JPFont.number(TripBookshelf.monthDigitSize, weight: .regular, relativeTo: .footnote))
+                            .tracking(0.26)
+                            .frame(height: CGFloat(TripBookshelf.monthDigitLine))
                     }
-                } else {
-                    Text(verbatim: month.joined())
-                        .font(JPFont.number(TripBookshelf.monthDigitSize, weight: .regular, relativeTo: .footnote))
-                        .tracking(0.26)
-                        .frame(height: CGFloat(TripBookshelf.monthDigitLine))
                 }
+                .foregroundStyle(Color.white)
+                .compositingGroup()
+                .shadow(color: Color.black.opacity(0.45), radius: 1, y: 1)
+                .padding(.bottom, CGFloat(TripBookshelf.monthBottom))
+                .frame(maxHeight: .infinity, alignment: .bottom)
             }
-            .foregroundStyle(Color.white)
-            .compositingGroup()
-            .shadow(color: Color.black.opacity(0.45), radius: 1, y: 1)
-            .padding(.bottom, CGFloat(TripBookshelf.monthBottom))
-            .frame(maxHeight: .infinity, alignment: .bottom)
         }
         .frame(width: width)
         // 背の大きさは決まっているので、英語の月の数字（字の段に合わせた `JPFont.number`）も大きな文字の設定で Large で止める

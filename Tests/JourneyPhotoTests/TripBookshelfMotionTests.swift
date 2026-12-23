@@ -151,7 +151,7 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
         XCTAssertTrue(slotBody.contains(".padding(.horizontal, CGFloat(TripBookshelf.spineGap / 2))"))
         XCTAssertFalse(shelf.contains(".padding(.horizontal, -CGFloat(TripBookshelf.spineGap"), "負の余白で当たりを広げている（隣の背の当たりと重なる）")
         XCTAssertTrue(shelf.contains("HStack(alignment: .bottom, spacing: 0) {"), "背の間を当たりの外に空けている")
-        XCTAssertTrue(shelf.contains("slots: row.map { TripBookshelf.hitWidth(photos: $0.photoCount) }"))
+        XCTAssertTrue(shelf.contains("slots: row.map(\\.hitWidth)"))
         // 段の折り返しも当たりの幅で数える
         let widths = [40.0, 46, 44].map { $0 + TripBookshelf.spineGap }
         XCTAssertEqual(TripBookshelf.rows(widths: widths, available: 142, gap: 0), [[0, 1, 2]])

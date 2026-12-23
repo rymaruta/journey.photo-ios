@@ -60,7 +60,7 @@ final class SignInAskSignUpTests: XCTestCase {
     /// ログイン画面は**開いたときの側を選ぶだけ**。登録の側は今の「アカウントを作る」を押した後と同じ `.signUp`
     func testSignInViewStartsOnRequestedSide() throws {
         let view = try AppSources.code("Sources/JourneyPhoto/Features/Auth/SignInView.swift")
-        XCTAssertTrue(view.contains("init(reason: String?, entry: SignInEntry = .signIn) {\n        self.reason = reason\n        _mode = State(initialValue: entry == .signUp ? .signUp : .signIn)\n    }"))
+        XCTAssertTrue(view.contains("init(reason: String?, entry: SignInEntry) {\n        self.reason = reason\n        _mode = State(initialValue: entry == .signUp ? .signUp : .signIn)\n    }"))
         XCTAssertTrue(view.contains("mode = mode == .signIn ? .signUp : .signIn"), "「アカウントを作る」の切り替えが変わった")
         XCTAssertTrue(view.contains(#"L("アカウントを作る", "Create an account")"#), "ログイン画面の字を変えている")
     }
@@ -112,7 +112,8 @@ final class SignInAskSignUpTests: XCTestCase {
         XCTAssertEqual(opened.reason, "登録すると、いいねできます")
         XCTAssertEqual(SignInPrompt.signUpRequest(from: SignInRequest(reason: "x")).reason, SignInPrompt.signUpGeneric)
         let signUpTexts = [SignInPrompt.likeSignUp, SignInPrompt.saveSignUp, SignInPrompt.commentSignUp,
-                           SignInPrompt.notificationsSignUp, SignInPrompt.signUpGeneric, InviteView.signUpReason,
+                           SignInPrompt.notificationsSignUp, SignInPrompt.signUpGeneric, SignInPrompt.storySignUp,
+                           SignInPrompt.tripAddSignUp, SignInPrompt.albumsSignUp, InviteView.signUpReason,
                            SpotSwipe.signUpReason, FollowListView.signUpLine(.followers), FollowListView.signUpLine(.following)]
             + SignUpBenefit.allCases.map(\.signUpReason)
         for text in signUpTexts {
@@ -296,7 +297,9 @@ final class UsabilityWiringTests: XCTestCase {
     func testHomeLikeWiring() throws {
         let home = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/HomeMosaic.swift")
         XCTAssertTrue(home.contains("signInAsk = SignInPrompt.request(SignInPrompt.like, signUpReason: SignInPrompt.likeSignUp"))
-        XCTAssertTrue(home.contains(".signInPrompt(ask: $signInAsk, open: $signInOpen)"))
+        // ログインのあと、押したいいねと保存まで済ませる（2つの札とも・`SignInReactions`）
+        XCTAssertEqual(home.components(separatedBy: "onSignedIn: { SignInReactions.shared.handOver($0, me: auth.userId) }").count - 1, 2)
+        XCTAssertTrue(home.contains("followUp: .like(photoId: photo.id)"))
         XCTAssertFalse(home.contains(#"toasts.show(L("いいねするにはログインしてください""#),
                        "ホームの♥が3秒の知らせだけに戻っている")
     }
@@ -305,9 +308,9 @@ final class UsabilityWiringTests: XCTestCase {
     func testViewerWiring() throws {
         let viewer = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/PhotoViewerView.swift")
         // 注記の行は数えないので、促す1行がすぐ続く（`showBurst()` を挟まない）
-        XCTAssertTrue(viewer.contains("case .askToSignIn:\n            signInAsk = SignInRequest(reason: SignInPrompt.like, signUpReason: SignInPrompt.likeSignUp)\n        case .ignore:"),
+        XCTAssertTrue(viewer.contains("case .askToSignIn:\n            signInAsk = SignInRequest(reason: SignInPrompt.like, signUpReason: SignInPrompt.likeSignUp,\n                                      followUp: .like(photoId: tap.target.id))\n        case .ignore:"),
                       "未ログインの2回叩くでハートを出している")
-        XCTAssertTrue(viewer.contains(".signInPrompt(ask: $signInAsk, open: $signInOpen)"))
+        XCTAssertTrue(viewer.contains("onSignedIn: { SignInReactions.shared.handOver($0, me: auth.userId) }"), "ログインのあと、押したいいねが消える")
         XCTAssertTrue(viewer.contains("signInResolving: signInResolving)"))
         XCTAssertTrue(viewer.contains("let place = LocationMatch.display(current?.location)"))
     }

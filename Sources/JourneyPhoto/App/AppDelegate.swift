@@ -114,6 +114,10 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         if NotificationTap.countsAsActivity(kind: kind) {
             await MainActor.run { NotificationRouter.shared.noteArrival() }
         }
+        // メダルが前面で届いた: いまの段を確かめて、新しい段なら1度だけ全画面で見せる
+        if notification.request.content.userInfo["type"] as? String == "badge" {
+            await MainActor.run { MedalEarnedCenter.shared.requestCheck() }
+        }
         return [.banner, .list, .sound, .badge]
     }
 

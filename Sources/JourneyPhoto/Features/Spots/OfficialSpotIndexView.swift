@@ -180,6 +180,7 @@ struct OfficialSpotIndexView: View {
                                     }
                                     .buttonStyle(.plain)
                                     .accessibilityIdentifier("spotIndex.row")
+                                    .spotWishFlag(row.spot)
                                     .id(row.id)
                                     .modifier(TracksTop(id: row.id, box: top))
                                     .onAppear {

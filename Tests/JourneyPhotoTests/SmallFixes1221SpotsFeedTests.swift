@@ -102,13 +102,14 @@ final class SmallFixes1221SpotsFeedTests: XCTestCase {
     // MARK: - ホームの読み上げの「保存」「送る」
 
     func testLiftActionsAskToSignInWhenSignedOut() {
-        let save = HomeFeedTile.liftSignInRequest(.save, userId: nil, isResolving: false)
+        let save = HomeFeedTile.liftSignInRequest(.save, photoId: "p1", userId: nil, isResolving: false)
         XCTAssertEqual(save?.reason, SignInPrompt.save)
         XCTAssertEqual(save?.signUpReason, SignInPrompt.saveSignUp)
-        let send = HomeFeedTile.liftSignInRequest(nil, userId: nil, isResolving: false)
+        XCTAssertEqual(save?.followUp, .save(photoId: "p1"), "ログインのあと、押した保存が消える")
+        let send = HomeFeedTile.liftSignInRequest(nil, photoId: "p1", userId: nil, isResolving: false)
         XCTAssertNotNil(send)
         XCTAssertFalse(send?.reason.isEmpty ?? true)
-        XCTAssertNil(HomeFeedTile.liftSignInRequest(.save, userId: "u1", isResolving: false), "ログイン済みに案内を出さない")
-        XCTAssertNil(HomeFeedTile.liftSignInRequest(nil, userId: nil, isResolving: true), "確かめている最中は出さない")
+        XCTAssertNil(HomeFeedTile.liftSignInRequest(.save, photoId: "p1", userId: "u1", isResolving: false), "ログイン済みに案内を出さない")
+        XCTAssertNil(HomeFeedTile.liftSignInRequest(nil, photoId: "p1", userId: nil, isResolving: true), "確かめている最中は出さない")
     }
 }

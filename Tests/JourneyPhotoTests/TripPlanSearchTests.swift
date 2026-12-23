@@ -51,6 +51,32 @@ final class TripPlanSearchTests: XCTestCase {
         XCTAssertEqual(g.spots.map(\.id), ["spot:sp_castle"])
     }
 
+    /// 作る流れの行き先の段（2026-12-22）: 一覧や結果に無い、選んだ場所も必ず1度だけ見える
+    func testExtraRowsShowEveryChosenPlaceOnce() throws {
+        let a = TripDraft.place(spot: try spot("a", name: "兼六園"))
+        let b = TripDraft.place(spot: try spot("b", name: "那谷寺"))
+        let c = TripDraft.place(spot: try spot("c", name: "金沢城公園"))
+        let rows = TripPlanSearch.extraRows(found: [b], picked: [a, b, c], listed: [a.id])
+        XCTAssertEqual(rows.map(\.id), [b.id, c.id], "下の一覧に出る a は重ねず、足した b のあとに、選んだ c")
+        XCTAssertEqual(TripPlanSearch.extraRows(found: [], picked: [a], listed: []).map(\.id), [a.id])
+        XCTAssertTrue(TripPlanSearch.isSearching("那"))
+        XCTAssertFalse(TripPlanSearch.isSearching(" \u{3000}"), "空白だけは打っていないのと同じ")
+    }
+
+    /// 探す欄で押した場所は、外しても一覧に残って押し直せる
+    @MainActor
+    func testRememberedPlaceStaysAfterDeselect() throws {
+        let place = TripDraft.place(spot: try spot("a", name: "兼六園"))
+        let model = TripCreateModel()
+        XCTAssertTrue(model.toggle(place))
+        model.remember(place)
+        model.remember(place)
+        XCTAssertEqual(model.count, 1, "覚えるだけでは選ぶ数は変わらない")
+        XCTAssertTrue(model.toggle(place))
+        XCTAssertEqual(model.count, 0)
+        XCTAssertEqual(TripPlanSearch.extraRows(found: model.found, picked: model.picked, listed: []).map(\.id), [place.id])
+    }
+
     /// 行きたい場所に入っている観光スポットは上の組だけ（同じ所を2つ並べない）。撮影地は名前で当てる
     func testWantedFirstAndNotDuplicated() throws {
         let kenroku = try spot("kenroku", name: "兼六園", reading: "けんろくえん")

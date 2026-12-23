@@ -403,7 +403,8 @@ final class BadgeCatalogTests: XCTestCase {
 
     func testNamesTiersAndImages() {
         XCTAssertEqual(BadgeCatalog.kinds.map(\.key),
-                       ["earlyUser", "first", "prefectures", "countries", "seasons", "morning", "night", "books", "wish",
+                       ["earlyUser", "first", "photos", "spots", "books", "wish", "morning", "evening", "night", "seasons", "months",
+                        "place", "prefectures", "countries", "ends", "mountain", "coast", "water", "island", "castle", "shrine",
                         // Pro 限定（第2段階）。季節の章は年ごとの鍵なので台帳には並ばない（`ProChapters`）
                         "supporter", "supporterYear"])
         XCTAssertEqual(BadgeCatalog.kind("wish")?.ja, "行けた場所")
@@ -411,7 +412,7 @@ final class BadgeCatalogTests: XCTestCase {
         XCTAssertEqual(BadgeCatalog.largeImage("morning", tier: 3), "medal-morning-3")
         // 台帳より上の段は、絵のある段に収める
         XCTAssertEqual(BadgeCatalog.largeImage("first", tier: 3), "medal-first-1")
-        XCTAssertEqual(BadgeCatalog.largeImage("night", tier: 9), "medal-night-3")
+        XCTAssertEqual(BadgeCatalog.largeImage("night", tier: 9), "medal-night-4")
         XCTAssertFalse(BadgeCatalog.isKnown("springChapter"))
     }
 
@@ -419,7 +420,9 @@ final class BadgeCatalogTests: XCTestCase {
     func testMetals() {
         XCTAssertEqual(BadgeCatalog.metal("books", tier: 1), .bronze)
         XCTAssertEqual(BadgeCatalog.metal("books", tier: 2), .silver)
-        XCTAssertEqual(BadgeCatalog.metal("books", tier: 3), .platinum)
+        XCTAssertEqual(BadgeCatalog.metal("books", tier: 3), .gold)
+        XCTAssertEqual(BadgeCatalog.metal("books", tier: 4), .rainbow)
+        XCTAssertEqual(BadgeCatalog.metal("supporterYear", tier: 3), .brass)
         XCTAssertEqual(BadgeCatalog.metal("earlyUser", tier: 1), .brass)
         XCTAssertEqual(BadgeCatalog.Metal.silver.reverseImage, "reverse-silver")
         XCTAssertEqual(BadgeCatalog.Metal.brass.edgeImage, "edge-brass")
@@ -432,7 +435,8 @@ final class BadgeCatalogTests: XCTestCase {
             "prefectures": BadgeProgress(count: 30, tier: 2, next: 47),
             "night": BadgeProgress(count: 0, tier: 0, next: 5),
         ])
-        XCTAssertEqual(items.map(\.key), ["first", "prefectures", "countries", "seasons", "morning", "night", "books", "wish"])
+        XCTAssertEqual(items.map(\.key), ["first", "books", "wish", "morning", "night", "seasons", "prefectures", "countries"],
+                       "12種を数えない古いサーバーで、進まないバッジを並べた")
         XCTAssertEqual(items.first { $0.key == "prefectures" }?.isEarned, true)
         XCTAssertEqual(items.first { $0.key == "prefectures" }?.tier, 2)
         XCTAssertEqual(items.first { $0.key == "night" }?.isEarned, false)
@@ -444,6 +448,32 @@ final class BadgeCatalogTests: XCTestCase {
         XCTAssertEqual(withEarly.first?.key, "earlyUser")
     }
 
+    /// 棚は「投稿と旅」「光と季節」「行った場所」の3つ。どのバッジも1か所だけに入り、季節の章は「光と季節」
+    func testShelfHasThreeSections() throws {
+        let progress = Dictionary(uniqueKeysWithValues: BadgeCatalog.kinds.map { ($0.key, BadgeProgress(count: 0, tier: 0, next: 3)) })
+        let set = try badges(#"{"castle":{"tier":2},"earlyUser":{"tier":1},"proAutumn2026":{"tier":1}}"#)
+        let rows = BadgeCatalog.sections(BadgeCatalog.shelf(badges: set, progress: progress))
+        XCTAssertEqual(rows.map(\.section.title), ["投稿と旅", "光と季節", "行った場所"])
+        XCTAssertEqual(rows[0].items.map(\.key), ["first", "photos", "spots", "books", "wish", "earlyUser"])
+        XCTAssertEqual(rows[1].items.map(\.key), ["morning", "evening", "night", "seasons", "months", "place", "proAutumn2026"])
+        XCTAssertEqual(rows[2].items.count, 9)
+        XCTAssertEqual(BadgeCatalog.shelfCount(rows[2].items).earned, 1)
+        let all = BadgeCatalog.ShelfSection.allCases.flatMap(\.keys)
+        XCTAssertEqual(Set(all), Set(BadgeCatalog.kinds.map(\.key)))
+        XCTAssertEqual(all.count, BadgeCatalog.kinds.count)
+        // 人の棚は持っているものだけ。空の分け目は出さない
+        XCTAssertEqual(BadgeCatalog.sections(BadgeCatalog.shelf(badges: try badges(#"{"castle":{"tier":2}}"#), progress: nil)).map(\.section), [.places])
+    }
+
+    /// 四季の数は「そろった年の数」から「季節の数」に変わった。古いサーバーの答えを季節の数と読まない
+    func testOldServerSeasonsAreNotReadAsSeasonCounts() throws {
+        func read(_ extra: String) throws -> BadgeStatus {
+            try JSONDecoder.api.decode(BadgeStatus.self, from: Data(#"{"badges":{},"progress":{"seasons":{"count":1,"tier":1,"next":3}\#(extra)}}"#.utf8))
+        }
+        XCTAssertNil(try read("").progress["seasons"])
+        XCTAssertEqual(try read(#","photos":{"count":4,"tier":0,"next":10}"#).progress["seasons"]?.count, 1)
+    }
+
     /// 人の棚: **持っているものだけ**・進み具合なし
     func testOtherShelfShowsOnlyEarned() throws {
         let set = try badges(#"{"night":{"tier":1},"earlyUser":{"tier":1}}"#)
@@ -452,36 +482,44 @@ final class BadgeCatalogTests: XCTestCase {
         XCTAssertTrue(items.allSatisfy { $0.progress == nil })
     }
 
-    /// 札 #572: 進み具合の行は読めるまでも2行分の高さを取る（読めたあとに棚・詳細が飛ばない）。戻すと落ちる
-    func testProgressLineReservesTwoLinesOfHeight() {
-        XCTAssertEqual(BadgeShelfRules.progressPlaceholder.components(separatedBy: "\n").count, 2)
+    /// 札 #572: 進み具合の行は読めるまでも高さを取る（読めたあとに棚が飛ばない）。戻すと落ちる
+    func testProgressLineReservesItsHeight() {
+        XCTAssertFalse(BadgeShelfRules.progressPlaceholder.isEmpty)
         XCTAssertTrue(BadgeShelfRules.reservesProgress(mode: .mine))
         XCTAssertFalse(BadgeShelfRules.reservesProgress(mode: .other(userId: "u1")))
-        // 実際の2行の文は、空けた高さ（2行）に収まる
+        // 実際の文は、空けた高さ（1行）に収まる
         let text = BadgeCatalog.progressText("prefectures", progress: BadgeProgress(count: 13, tier: 1, next: 30), earned: true)
-        XCTAssertEqual(text?.components(separatedBy: "\n").count, 2)
+        XCTAssertEqual(text?.components(separatedBy: "\n").count, 1)
     }
 
-    /// 「あと◯で次」「達成」「あと◯枚」（板 Shelf）
+    /// 「あと17県で虹」「達成」「あと5枚」（板 Bg1New・Web の `progressText` と同じ）
     func testProgressTexts() {
-        XCTAssertEqual(BadgeCatalog.progressText("prefectures", progress: BadgeProgress(count: 30, tier: 2, next: 47), earned: true),
-                       L("撮影地で30県\nあと17県で白金", "30 from photo locations\n17 more for Platinum"))
-        // 銅のまま（owner の本番の値: 写真の撮影地で13県）。数え方と、銀までの残りを出す
+        XCTAssertEqual(BadgeCatalog.progressText("prefectures", progress: BadgeProgress(count: 36, tier: 3, next: 47), earned: true),
+                       L("あと11県で虹", "11 more prefectures for Rainbow"))
         XCTAssertEqual(BadgeCatalog.progressText("prefectures", progress: BadgeProgress(count: 13, tier: 1, next: 30), earned: true),
-                       L("撮影地で13県\nあと17県で銀", "13 from photo locations\n17 more for Silver"))
+                       L("あと17県で銀", "17 more prefectures for Silver"))
         XCTAssertEqual(BadgeCatalog.progressText("prefectures", progress: BadgeProgress(count: 3, tier: 0, next: 10), earned: false),
-                       L("撮影地で3県\nあと7県で銅", "3 from photo locations\n7 more for Bronze"))
+                       L("あと7県", "7 more prefectures to earn"))
         XCTAssertNil(BadgeCatalog.progressText("prefectures", progress: nil, earned: true), "読めなかったとき 0 を出さない")
         XCTAssertEqual(BadgeCatalog.progressText("morning", progress: BadgeProgress(count: 25, tier: 1, next: 50), earned: true),
-                       L("あと25枚で次", "25 more photos to next"))
+                       L("あと25枚で銀", "25 more photos for Silver"))
         XCTAssertEqual(BadgeCatalog.progressText("books", progress: BadgeProgress(count: 7, tier: 1, next: 10), earned: true),
-                       L("あと3冊で次", "3 more books to next"))
+                       L("あと3冊で銀", "3 more books for Silver"))
         XCTAssertEqual(BadgeCatalog.progressText("night", progress: BadgeProgress(count: 0, tier: 0, next: 5), earned: false),
                        L("あと5枚", "5 more photos to earn"))
         XCTAssertEqual(BadgeCatalog.progressText("first", progress: BadgeProgress(count: 1, tier: 1, next: nil), earned: true),
                        L("達成", "Complete"))
-        XCTAssertEqual(BadgeCatalog.progressText("wish", progress: BadgeProgress(count: 40, tier: 3, next: nil), earned: true),
+        XCTAssertEqual(BadgeCatalog.progressText("wish", progress: BadgeProgress(count: 40, tier: 4, next: nil), earned: true),
                        L("達成", "Complete"))
+        XCTAssertEqual(BadgeCatalog.progressText("photos", progress: BadgeProgress(count: 228, tier: 3, next: 500), earned: true),
+                       L("あと272枚で虹", "272 more photos for Rainbow"))
+        XCTAssertEqual(BadgeCatalog.progressText("seasons", progress: BadgeProgress(count: 2, tier: 1, next: 3), earned: true),
+                       L("あと1つの季節で銀", "1 more season for Silver"))
+        // 数え直しの前後で線に届いている
+        XCTAssertEqual(BadgeCatalog.progressText("photos", progress: BadgeProgress(count: 31, tier: 1, next: 30), earned: true),
+                       L("まもなく次の段", "Next tier soon"))
+        // 古いサーバーの3段の一番上（次が無い）も達成
+        XCTAssertEqual(BadgeCatalog.progressText("wish", progress: BadgeProgress(count: 40, tier: 3, next: nil), earned: true), L("達成", "Complete"))
         // 続けた年の数は月数。単位なしの「あと7で次」は何の数か読めない（Web と同じく「か月」・2026-10-11）
         XCTAssertEqual(BadgeCatalog.progressText("supporterYear", progress: BadgeProgress(count: 17, tier: 1, next: 24), earned: true),
                        L("あと7か月で次", "7 more months to next"))
@@ -497,8 +535,9 @@ final class BadgeCatalogTests: XCTestCase {
     }
 
     func testFullNamesAndOwnedOrder() throws {
-        XCTAssertEqual(BadgeCatalog.fullName("countries", tier: 3), L("国と地域\u{2002}白金", "Countries · Platinum"))
-        XCTAssertEqual(BadgeCatalog.fullName("earlyUser", tier: 1), L("初期ユーザー", "Early user"))
+        XCTAssertEqual(BadgeCatalog.fullName("countries", tier: 3), L("国と地域\u{2002}金", "Countries Gold"))
+        XCTAssertEqual(BadgeCatalog.fullName("countries", tier: 4), L("国と地域\u{2002}虹", "Countries Rainbow"))
+        XCTAssertEqual(BadgeCatalog.fullName("earlyUser", tier: 1), L("初期ユーザー", "Early member"))
         let owned = BadgeCatalog.owned(try badges(#"{"wish":{"tier":1},"zzz":{"tier":1},"first":{"tier":1}}"#))
         XCTAssertEqual(owned.map(\.key), ["first", "wish"])
     }
@@ -541,22 +580,28 @@ final class MedalTextureLayoutTests: XCTestCase {
         XCTAssertLessThan(Double(early.minX), Double(free.minX), "後光の分だけ大きく描く")
     }
 
-    /// 裏の名前と日付は板の位置（300pt の面で中心から +86 / +102）
+    /// 裏の名前と日付は板の位置（300pt の面で中心から、真鍮は +86 / +102、銅・銀・金・虹は真ん中の六角の中）
     func testBackTextPositions() {
         let side = 295.2  // 半径 147.6 の面と同じ大きさ（板の pt のまま比べる）
-        XCTAssertEqual(MedalTextureLayout.nameCenterY(side: side), 147.6 + 86, accuracy: 0.001)
-        XCTAssertEqual(MedalTextureLayout.dateCenterY(side: side), 147.6 + 102, accuracy: 0.001)
+        XCTAssertEqual(MedalTextureLayout.nameCenterY(.brass, side: side), 147.6 + 86, accuracy: 0.001)
+        XCTAssertEqual(MedalTextureLayout.dateCenterY(.brass, side: side), 147.6 + 102, accuracy: 0.001)
+        for metal in BadgeCatalog.Metal.allCases {
+            let text = MedalTextureLayout.backText(metal)
+            XCTAssertEqual(text == .brass, metal == .brass)
+            XCTAssertLessThan(MedalTextureLayout.nameCenterY(text), MedalTextureLayout.dateCenterY(text))
+        }
+        XCTAssertEqual(MedalTextureLayout.edgeTurns(.rainbow), 1, "虹の縁の色が途中で途切れる")
         XCTAssertEqual(MedalTextureLayout.boardToTexture(16, side: side), 16, accuracy: 0.001)
     }
 
     /// 長い名前は縮める（板の 7 割まで）。短い名前はそのまま
     func testLongNamesShrink() {
         let side = MedalTextureLayout.textureSide
-        let base = MedalTextureLayout.boardToTexture(MedalTextureLayout.nameFont)
-        XCTAssertEqual(MedalTextureLayout.nameFontSize(textWidthAtBase: 100), base, accuracy: 0.001)
-        let limit = side * MedalTextureLayout.nameMaxWidth
-        XCTAssertEqual(MedalTextureLayout.nameFontSize(textWidthAtBase: limit * 1.25), base / 1.25, accuracy: 0.001)
-        XCTAssertEqual(MedalTextureLayout.nameFontSize(textWidthAtBase: limit * 5), base * 0.7, accuracy: 0.001)
+        let base = MedalTextureLayout.boardToTexture(MedalTextureLayout.BackText.brass.nameFont)
+        XCTAssertEqual(MedalTextureLayout.nameFontSize(.brass, textWidthAtBase: 100), base, accuracy: 0.001)
+        let limit = side * MedalTextureLayout.BackText.brass.nameMaxWidth
+        XCTAssertEqual(MedalTextureLayout.nameFontSize(.brass, textWidthAtBase: limit * 1.25), base / 1.25, accuracy: 0.001)
+        XCTAssertEqual(MedalTextureLayout.nameFontSize(.brass, textWidthAtBase: limit * 5), base * 0.7, accuracy: 0.001)
     }
 
     /// 縁の帯は円周に合わせて繰り返す（858pt の帯・半径 147.6 で約 1.08 回）。厚みは板の 18pt

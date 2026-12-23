@@ -30,7 +30,8 @@ final class NameBadgeArtTests: XCTestCase {
         XCTAssertEqual(BadgeCatalog.nameSideImage("supporterYear", tier: 2), "medal-year-2")
     }
 
-    /// 🔴 名前の横の絵がすべて絵の入れ物に在り、**縮める元として十分大きい**（PNG の幅 520px 以上）
+    /// 🔴 名前の横の絵がすべて在り、**縮める元として十分大きい**（幅 520px 以上）。段のあるメダルは `Resources/Medals` の
+    /// WebP（`MedalArt`）、ほかは資産目録の PNG
     func testEveryNameSideArtExistsAndIsLarge() throws {
         let assets = AppSources.repoRoot.appendingPathComponent("Sources/JourneyPhoto/Assets.xcassets")
         var sets: [String: URL] = [:]
@@ -41,6 +42,15 @@ final class NameBadgeArtTests: XCTestCase {
         }
         for (key, tier) in everyBadge {
             let name = BadgeCatalog.nameSideImage(key, tier: tier)
+            let webp = AppSources.repoRoot.appendingPathComponent("Sources/JourneyPhoto/Resources/Medals/\(name).webp")
+            if let data = try? Data(contentsOf: webp) {
+                XCTAssertNil(sets[name], "\(name) が2か所にある")
+                // WebP（VP8X）: 24〜26 バイト目が 幅 − 1（リトルエンディアン）
+                XCTAssertEqual(String(decoding: data[12..<16], as: UTF8.self), "VP8X", name)
+                let width = 1 + Int(data[24]) + Int(data[25]) << 8 + Int(data[26]) << 16
+                XCTAssertEqual(width, 780, name)
+                continue
+            }
             let folder = try XCTUnwrap(sets[name], "\(key) \(tier): \(name) が無い")
             let data = try Data(contentsOf: folder.appendingPathComponent(name + ".png"))
             // PNG の IHDR: 16〜19 バイト目が幅（ビッグエンディアン）
@@ -49,6 +59,26 @@ final class NameBadgeArtTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(width, 520, "\(name) は \(width)px")
         }
     }
+
+    /// 裏と縁の絵が、金属ごとに在る
+    func testEveryMetalHasItsBackAndEdge() {
+        let folder = AppSources.repoRoot.appendingPathComponent("Sources/JourneyPhoto/Assets.xcassets/MedalTextures")
+        for metal in BadgeCatalog.Metal.allCases {
+            for name in [metal.reverseImage, metal.edgeImage] {
+                XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("\(name).imageset/\(name).png").path), name)
+            }
+        }
+    }
+
+    #if os(iOS)
+    /// 🔴 実機の読み方（`MedalArt`）で全部の絵が開ける。WebP が同梱されていない・開けないと、メダルが黙って空になる
+    func testEveryMedalOpensOnDevice() {
+        for (key, tier) in everyBadge {
+            let name = BadgeCatalog.largeImage(key, tier: tier)
+            XCTAssertGreaterThan(MedalArt.image(name)?.cgImage?.width ?? 0, 500, name)
+        }
+    }
+    #endif
 
     /// 🔴 **名前の横の描き方（`NameBadgeImage`）は小さい絵を引かない**
     func testNameBadgeImageDoesNotReferenceSmallArt() throws {

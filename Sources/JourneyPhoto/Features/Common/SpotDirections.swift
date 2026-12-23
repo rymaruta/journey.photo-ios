@@ -38,8 +38,9 @@ enum SpotDirections {
     ///
     /// 🔴 **探している間（最大で数秒）に画面を離れたら開かない**（`stillWanted`）——離れたあとで
     /// Apple のマップが開くと、押していないものが開いたように見える（`TripDayMapView` と同じ理由）
-    static func openDirections(name: String, coords: Photo.Coords, stillWanted: () -> Bool) async {
-        let target = await item(name: name, coords: coords)
+    /// - `searches`: false なら探し直さず、すぐ開く（圏外。探しても見つからず、待つだけになる）
+    static func openDirections(name: String, coords: Photo.Coords, searches: Bool = true, stillWanted: () -> Bool) async {
+        let target = searches ? await item(name: name, coords: coords) : rounded(name: name, coords: coords)
         guard shouldOpen(cancelled: Task.isCancelled, stillWanted: stillWanted()) else { return }
         target.openInMaps(launchOptions: [
             MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeDefault

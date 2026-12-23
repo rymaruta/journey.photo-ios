@@ -120,6 +120,11 @@ final class PhotoMapViewModel: ObservableObject {
     /// 絞っている間は写真のピンを出さず、観光スポットのピンを写真の結びが1枚も無いものだけにする。
     /// 種類のチップとは同時に効かせない（種類は写真の分類で、写真を出さない絞りと重ならない）
     @Published private(set) var withoutPhotos = false
+    /// 場所のバッジが数える所だけに絞っているか（「近くの城を地図で見る」・2026-12-22）。`withoutPhotos` と同じく
+    /// 写真のピンは出さず、種類のチップとは同時に効かせない
+    @Published private(set) var place: BadgePlace?
+    /// 写真のピンを出さない絞り込みの間か
+    var hidesPhotos: Bool { withoutPhotos || place != nil }
     /// 写真の結びがある観光スポット（`withoutPhotos` の間だけ、絞り直すときに数え直す）
     private var spotsWithPhotos: Set<String> = []
     /// シートの中の切り替え（観光スポット / 県ごと）
@@ -231,6 +236,8 @@ final class PhotoMapViewModel: ObservableObject {
     /// ——名前で絞ってスポットだけ当たった回に、ピンの上に帯を出さない
     var hasNothingToShow: Bool {
         loaded && shown.isEmpty && officialPins.isEmpty
+            // 場所で絞っている間は、台帳が届くまで「見つかりませんでした」と言わない
+            && !(place != nil && officialIndexState == .loading)
     }
 
     /// 絞り直す。条件が変わったときにだけ呼ぶ
@@ -238,7 +245,9 @@ final class PhotoMapViewModel: ObservableObject {
         refreshCount += 1
         let typed = CategoryChoices.named(query)
         if typed != typedCategory { typedCategory = typed }
-        if withoutPhotos {
+        if place != nil {
+            shown = []
+        } else if withoutPhotos {
             // 写真のピンは出さない。結びのある観光スポットを数える（自動の結びも数える・`FirstPhoto.count` と同じ）
             shown = []
             spotsWithPhotos = Set(photos.compactMap { photoLinks.spotId(for: $0) })
@@ -296,7 +305,7 @@ final class PhotoMapViewModel: ObservableObject {
     /// 欄に種類の名前を打った回（`typedCategory`）も、語を名前に当てずにピンを残す（`textQuery`）
     private func refreshOfficialPins() {
         let next = OfficialPins.visible(officialSpots, frame: areaFrame ?? visibleFrame,
-                                        query: textQuery, aliases: spotAliases,
+                                        query: textQuery, aliases: spotAliases, place: place,
                                         excluding: withoutPhotos ? spotsWithPhotos : [])
         requestPinDetails(next)
         guard OfficialPins.changed(officialPins, next) else { return }
@@ -391,7 +400,7 @@ final class PhotoMapViewModel: ObservableObject {
     /// 何かで絞っているか（空のときの言葉を「無い」と「見つからない」で分ける）
     var isFiltering: Bool {
         !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || activeCategory != nil || areaFrame != nil
-            || withoutPhotos
+            || hidesPhotos
     }
 
     /// ブロック／通報の直後に、読み込み済みのピンから落とす（通信しない）
@@ -464,6 +473,7 @@ final class PhotoMapViewModel: ObservableObject {
         let current = activeCategory
         // 種類を選んだら（「すべて」も）「写真がまだ無い所」は外す（同時には効かせない）
         withoutPhotos = false
+        place = nil
         if typedCategory != nil { query = "" }
         guard let choice, !(current.map { CategoryChoices.isChosen(current: $0, choice: choice) } ?? false) else {
             category = nil
@@ -480,7 +490,20 @@ final class PhotoMapViewModel: ObservableObject {
 
     /// 「リストで見る」に並べる観光スポット。「写真がまだ無い所」の間は写真の結びが無いものだけ
     var listSpots: [OfficialSpot] {
-        withoutPhotos ? officialSpots.filter { !spotsWithPhotos.contains($0.spotId) } : officialSpots
+        if let place { return officialSpots.filter(place.includes) }
+        return withoutPhotos ? officialSpots.filter { !spotsWithPhotos.contains($0.spotId) } : officialSpots
+    }
+
+    /// 場所のバッジで絞る・外す。前の語・種類・範囲は外す（残すと、近くにあるのに出ない）
+    func show(place next: BadgePlace?) {
+        if next != nil {
+            areaFrame = nil
+            category = nil
+            withoutPhotos = false
+            query = ""
+        }
+        place = next
+        refresh()
     }
 
     /// 観光スポットのピンを置かないほど引いているか（語で探していない回だけ・`OfficialPins.maxLatitudeSpan`）。
@@ -498,6 +521,7 @@ final class PhotoMapViewModel: ObservableObject {
         } else {
             guard canFilterWithoutPhotos else { return }
             category = nil
+            place = nil
             if typedCategory != nil { query = "" }
             withoutPhotos = true
         }
@@ -512,7 +536,7 @@ final class PhotoMapViewModel: ObservableObject {
 
     /// いま効いている絞り込み（種類・語）。シートの頭に「「人物」で絞り込み中 ×」で出し、その場で外せる
     struct ActiveFilter: Equatable, Identifiable {
-        enum Kind: Equatable { case category, query, withoutPhotos }
+        enum Kind: Equatable { case category, query, withoutPhotos, place }
         let kind: Kind
         /// 画面に出す名前（種類は画面の言葉・語は打ったまま）
         let name: String
@@ -525,6 +549,7 @@ final class PhotoMapViewModel: ObservableObject {
             out.append(ActiveFilter(kind: .category, name: Labels.Category.name(category)))
         }
         if withoutPhotos { out.append(ActiveFilter(kind: .withoutPhotos, name: Self.withoutPhotosLabel)) }
+        if let place { out.append(ActiveFilter(kind: .place, name: place.name)) }
         let text = textQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         if !text.isEmpty { out.append(ActiveFilter(kind: .query, name: text)) }
         return out
@@ -542,6 +567,7 @@ final class PhotoMapViewModel: ObservableObject {
         case .category: select(category: nil)
         case .query: query = ""
         case .withoutPhotos: if withoutPhotos { toggleWithoutPhotos() }
+        case .place: show(place: nil)
         }
     }
 

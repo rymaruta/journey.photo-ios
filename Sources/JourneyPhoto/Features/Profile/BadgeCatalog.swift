@@ -3,8 +3,9 @@ import Foundation
 /// バッジ（メダル）の台帳。名前・段・絵の名前・金属・棚の並び（第1段階・2026-10-09）。
 ///
 /// デザインの正はアーティファクト「journey.photo iOS」の 06 バッジ・Pro（板 61〜71）。
-/// 絵は `Assets.xcassets` の `medal-<key>-<tier>`（大・棚と手に取って回す画面）と
-/// `medal-<key>-<tier>-s`（小・名前の横・選ぶ画面・お知らせ）。初期ユーザーは段が無い。
+/// 絵は `medal-<key>-<tier>`（段は 1 銅・2 銀・3 金・4 虹。読み方は `MedalArt`）。初期ユーザーは段が無い。
+/// 2026-12-22 判断: 段を「銅・銀・白金」から「銅・銀・金・虹」の4段にし、12種を足した。名前と単位は Web の
+/// `lib/data/badges.ts` の `BADGE_NAMES` と `lib/data/badgeShelf.ts` の `UNITS` にそろえる。段の線はサーバーだけが持つ
 ///
 /// **知らない鍵は出さない。** サーバーが先に新しいバッジを足しても、絵の無いものを
 /// 空の丸で出すより、出さない方がまし（お知らせの種類と同じ判断）。
@@ -36,23 +37,41 @@ enum BadgeCatalog {
         var name: String { L(ja, en) }
     }
 
-    /// 棚・選ぶ画面の並び（板 Shelf の順に寄せた）
+    /// 持っているバッジの並び（名前の横の画面・トランク）。棚は `ShelfSection` で3つに分ける
     static let kinds: [Kind] = [
-        Kind(key: "earlyUser", ja: "初期ユーザー", en: "Early user", maxTier: 1, unitJa: "", unitEn: "", closed: true),
+        Kind(key: "earlyUser", ja: "初期ユーザー", en: "Early member", maxTier: 1, unitJa: "", unitEn: "", closed: true),
         Kind(key: "first", ja: "最初の一枚", en: "First photo", maxTier: 1, unitJa: "枚", unitEn: "photo", closed: false),
-        Kind(key: "prefectures", ja: "都道府県", en: "Prefectures", maxTier: 3, unitJa: "", unitEn: "", closed: false),
-        Kind(key: "countries", ja: "国と地域", en: "Countries", maxTier: 3, unitJa: "", unitEn: "", closed: false),
-        Kind(key: "seasons", ja: "四季", en: "Four seasons", maxTier: 3, unitJa: "年", unitEn: "year", closed: false),
-        Kind(key: "morning", ja: "朝の光", en: "Morning light", maxTier: 3, unitJa: "枚", unitEn: "photo", closed: false),
-        Kind(key: "night", ja: "夜の光", en: "Night light", maxTier: 3, unitJa: "枚", unitEn: "photo", closed: false),
-        Kind(key: "books", ja: "旅の一冊", en: "Trip books", maxTier: 3, unitJa: "冊", unitEn: "book", closed: false),
-        Kind(key: "wish", ja: "行けた場所", en: "Wishes visited", maxTier: 3, unitJa: "", unitEn: "", closed: false),
+        Kind(key: "photos", ja: "投稿した写真", en: "Photos posted", maxTier: 4, unitJa: "枚", unitEn: "photo", closed: false),
+        Kind(key: "spots", ja: "撮った観光スポット", en: "Spots photographed", maxTier: 4, unitJa: "か所", unitEn: "place", closed: false),
+        Kind(key: "books", ja: "旅の一冊", en: "Travel books", maxTier: 4, unitJa: "冊", unitEn: "book", closed: false),
+        Kind(key: "wish", ja: "行けた場所", en: "Wish fulfilled", maxTier: 4, unitJa: "", unitEn: "", closed: false),
+        Kind(key: "morning", ja: "朝の光", en: "Morning light", maxTier: 4, unitJa: "枚", unitEn: "photo", closed: false),
+        Kind(key: "evening", ja: "夕方の光", en: "Evening light", maxTier: 4, unitJa: "枚", unitEn: "photo", closed: false),
+        Kind(key: "night", ja: "夜の光", en: "Night light", maxTier: 4, unitJa: "枚", unitEn: "photo", closed: false),
+        // 数えるのは季節の数（線は 2・3・4・12。4つそろった年が1年で4、3年で12）
+        Kind(key: "seasons", ja: "四季", en: "Four seasons", maxTier: 4, unitJa: "つの季節", unitEn: "season", closed: false),
+        Kind(key: "months", ja: "十二か月", en: "Twelve months", maxTier: 4, unitJa: "か月", unitEn: "month", closed: false),
+        Kind(key: "place", ja: "同じ場所の四季", en: "One place, four seasons", maxTier: 4, unitJa: "か所", unitEn: "place", closed: false),
+        Kind(key: "prefectures", ja: "都道府県", en: "Prefectures", maxTier: 4, unitJa: "県", unitEn: "prefecture", closed: false),
+        Kind(key: "countries", ja: "国と地域", en: "Countries", maxTier: 4, unitJa: "", unitEn: "", closed: false),
+        Kind(key: "ends", ja: "本土の四つの端", en: "Four ends of Japan", maxTier: 4, unitJa: "か所", unitEn: "place", closed: false),
+        Kind(key: "mountain", ja: "山", en: "Mountains", maxTier: 4, unitJa: "か所", unitEn: "place", closed: false),
+        Kind(key: "coast", ja: "海辺", en: "Coasts", maxTier: 4, unitJa: "か所", unitEn: "place", closed: false),
+        Kind(key: "water", ja: "滝と湖", en: "Falls and lakes", maxTier: 4, unitJa: "か所", unitEn: "place", closed: false),
+        Kind(key: "island", ja: "島", en: "Islands", maxTier: 4, unitJa: "か所", unitEn: "place", closed: false),
+        Kind(key: "castle", ja: "城", en: "Castles", maxTier: 4, unitJa: "か所", unitEn: "place", closed: false),
+        Kind(key: "shrine", ja: "寺と神社", en: "Temples and shrines", maxTier: 4, unitJa: "か所", unitEn: "place", closed: false),
         // Pro 限定（第2段階）。**後から取れない扱い**（持っていない人の棚には出さない）
         Kind(key: "supporter", ja: "サポーター", en: "Supporter", maxTier: 1, unitJa: "", unitEn: "", closed: true),
         // 進み具合の数は Pro を続けた**月数**（線は 12・24・36）。単位が無いと「あと7で次」が
         // 何の数か読めない——Web（`badgeShelf.ts` の `UNITS`）と同じく「か月」を付ける（2026-10-11）
         Kind(key: "supporterYear", ja: "続けた年", en: "Years of support", maxTier: 3, unitJa: "か月", unitEn: "month", closed: true),
     ]
+
+    /// 4段にしたときに足した12種。これを数えない古いサーバーでは、持っていないものを棚に並べない
+    /// （進み具合が分からず、撮っても増えない）
+    static let addedWithFourTiers: Set<String> = ["photos", "spots", "evening", "months", "place", "ends",
+                                                  "mountain", "coast", "water", "island", "castle", "shrine"]
 
     /// Pro 限定の決まった鍵
     static let proKeys: Set<String> = ["supporter", "supporterYear"]
@@ -75,12 +94,13 @@ enum BadgeCatalog {
         return kind(key)?.name ?? key
     }
 
-    /// 段の呼び名（1 銅・2 銀・3 白金）
+    /// 段の呼び名（1 銅・2 銀・3 金・4 虹）
     static func tierWord(_ tier: Int) -> String {
         switch tier {
         case ...1: return L("銅", "Bronze")
         case 2: return L("銀", "Silver")
-        default: return L("白金", "Platinum")
+        case 3: return L("金", "Gold")
+        default: return L("虹", "Rainbow")
         }
     }
 
@@ -94,10 +114,10 @@ enum BadgeCatalog {
         min(max(1, tier), kind(key)?.maxTier ?? 1)
     }
 
-    /// 段のあるバッジか（読み上げ・お知らせに「· 銅」を付けるか）
+    /// 段のあるバッジか（読み上げ・お知らせに段の名前を付けるか）
     static func hasTiers(_ key: String) -> Bool { (kind(key)?.maxTier ?? 1) > 1 }
 
-    /// 読み上げ・お知らせに使う名前（「都道府県 · 銀」「続けた年 · 1年目」「秋の章 2026」）。段の無いものは名前だけ
+    /// 読み上げ・お知らせに使う名前（「都道府県 銀」「続けた年 1年目」「秋 2026」）。段の無いものは名前だけ
     /// 季節のメダルにだけ添える説明（「2026年の秋（9〜11月）を Pro で過ごした」）。ほかは nil
     static func seasonNote(_ key: String) -> String? { ProChapters.parse(key)?.note }
 
@@ -106,7 +126,7 @@ enum BadgeCatalog {
         return hasTiers(key) ? "\(name(key))\u{2002}\(tierWord(key, tier))" : name(key)
     }
 
-    /// 名前の横のバッジの読み上げ（「名前の横のバッジ: 都道府県 · 銀」）
+    /// 名前の横のバッジの読み上げ（「名前の横のバッジ: 都道府県 銀」）
     static func nameSideLabel(_ badge: EarnedBadge) -> String {
         let name = fullName(badge.key, tier: badge.tier)
         return L("名前の横のバッジ: \(name)", "Badge: \(name)")
@@ -134,7 +154,7 @@ enum BadgeCatalog {
     // MARK: - 金属（手に取って回す画面の裏と縁）
 
     enum Metal: String, CaseIterable {
-        case bronze, silver, platinum, brass
+        case bronze, silver, gold, rainbow, brass
 
         var reverseImage: String { "reverse-\(rawValue)" }
         var edgeImage: String { "edge-\(rawValue)" }
@@ -146,7 +166,8 @@ enum BadgeCatalog {
         switch clampedTier(key, tier) {
         case 1: return .bronze
         case 2: return .silver
-        default: return .platinum
+        case 3: return .gold
+        default: return .rainbow
         }
     }
 
@@ -172,7 +193,7 @@ enum BadgeCatalog {
         /// 絵に使う段（持っていなければ 1 の絵を暗くして出す）
         let tier: Int
         let earned: EarnedBadge?
-        /// 「あと◯で次」（人の棚・進み具合の無いときは nil）
+        /// 「あと◯枚で虹」（人の棚・進み具合の無いときは nil）
         let progress: String?
 
         var id: String { key }
@@ -182,12 +203,12 @@ enum BadgeCatalog {
     /// 棚の並び。
     ///
     /// - 自分の棚（`progress` あり）: 持っているもの＋まだのもの（暗く）。
-    ///   後から取れないもの（初期ユーザー）は持っているときだけ
+    ///   後から取れないもの（初期ユーザー）は持っているときだけ。足した12種は、サーバーが数えているときだけ
     /// - 人の棚（`progress` が nil）: **持っているものだけ**。進み具合は出さない
     static func shelf(badges: BadgeSet, progress: [String: BadgeProgress]?) -> [ShelfItem] {
         let fixed: [ShelfItem] = kinds.compactMap { kind in
             let earned = badges[kind.key]
-            guard earned != nil || (progress != nil && !kind.closed) else { return nil }
+            guard earned != nil || (progress != nil && !kind.closed && isCounted(kind.key, progress ?? [:])) else { return nil }
             let tier = earned.map { clampedTier(kind.key, $0.tier) } ?? 1
             let text = progress.flatMap { map in
                 progressText(kind.key, progress: map[kind.key], earned: earned != nil)
@@ -201,17 +222,68 @@ enum BadgeCatalog {
         return fixed + chapters
     }
 
-    /// 棚の数（「7 / 9」）。持っている数と、その人の棚に並ぶ数
+    /// サーバーがそのバッジを数えているか（足した12種を知らない古いサーバーかどうか）
+    private static func isCounted(_ key: String, _ progress: [String: BadgeProgress]) -> Bool {
+        !addedWithFourTiers.contains(key) || progress[key] != nil
+    }
+
+    /// 棚の3つの分け方（2026-12-22 owner・Web の `SHELF_SECTIONS` と同じ）
+    enum ShelfSection: String, CaseIterable, Identifiable {
+        case trips, light, places
+
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .trips: return L("投稿と旅", "Posts and trips")
+            case .light: return L("光と季節", "Light and seasons")
+            case .places: return L("行った場所", "Places")
+            }
+        }
+
+        var keys: [String] {
+            switch self {
+            case .trips: return ["first", "photos", "spots", "books", "wish", "earlyUser", "supporter", "supporterYear"]
+            case .light: return ["morning", "evening", "night", "seasons", "months", "place"]
+            case .places: return ["prefectures", "countries", "ends", "mountain", "coast", "water", "island", "castle", "shrine"]
+            }
+        }
+    }
+
+    /// 棚を3つに分ける。並びは `ShelfSection.keys` の順、季節の章は「光と季節」の後ろ。空の分け目は出さない
+    static func sections(_ items: [ShelfItem]) -> [(section: ShelfSection, items: [ShelfItem])] {
+        let placed = Set(ShelfSection.allCases.flatMap(\.keys))
+        return ShelfSection.allCases.compactMap { section in
+            var rows = section.keys.compactMap { key in items.first { $0.key == key } }
+            if section == .light { rows += items.filter { !placed.contains($0.key) } }
+            return rows.isEmpty ? nil : (section, rows)
+        }
+    }
+
+    /// 棚の数（「4 / 6」）。持っている数と、並ぶ数
     static func shelfCount(_ items: [ShelfItem]) -> (earned: Int, total: Int) {
         (items.filter(\.isEarned).count, items.count)
     }
 
-    /// 「あと17で次」「あと25枚で次」「達成」「あと5枚」（板 Shelf）。
+    /// 次の段まであといくつか（「あと72枚」）。線に届いていて数え直しを待っている間は「まもなく」。
+    /// 上の段が無い・数が分からないときは nil
+    static func remaining(_ key: String, progress: BadgeProgress?) -> String? {
+        guard let kind = kind(key), let progress, let next = progress.next else { return nil }
+        let left = next - progress.count
+        guard left > 0 else { return L("まもなく", "Soon") }
+        return L("あと\(left)\(kind.unitJa)", "\(left) more\(enUnit(kind, left))")
+    }
+
+    private static func enUnit(_ kind: Kind, _ n: Int) -> String {
+        kind.unitEn.isEmpty ? "" : " " + (n == 1 ? kind.unitEn : kind.unitEn + "s")
+    }
+
+    /// 棚の1枚の下の行。Web の `progressText` と同じ文:
     ///
     /// - 持っていて上の段が無い → 達成
-    /// - 持っていて次がある → あと◯で次
-    /// - まだ持っていない → あと◯（最初の段まで）
-    /// - 進み具合が無い（古いサーバー） → 持っていれば何も出さない・まだなら nil
+    /// - 持っていて次がある → あと272枚で虹（続けた年は金属の段ではないので「で次」）
+    /// - まだ持っていない → あと5枚
+    /// - 進み具合が無い（読めなかった） → 段の無いものだけ達成、ほかは何も出さない
     static func progressText(_ key: String, progress: BadgeProgress?, earned: Bool) -> String? {
         guard let kind = kind(key) else { return nil }
         if earned, progress?.next == nil || (progress?.tier ?? 0) >= kind.maxTier {
@@ -220,18 +292,12 @@ enum BadgeCatalog {
             return L("達成", "Complete")
         }
         guard let progress, let next = progress.next else { return nil }
-        let left = max(1, next - progress.count)
-        if key == "prefectures" {
-            // 2026-12-18 判断（札 #572）: 数え方（写真の撮影地）を棚にも出す。行った県の地図は別の記録で、バッジの数に入らない
-            let nextWord = tierWord(key, progress.tier + 1)
-            return L("撮影地で\(progress.count)県\nあと\(left)県で\(nextWord)",
-                     "\(progress.count) from photo locations\n\(left) more for \(nextWord)")
-        }
-        let unitEn = kind.unitEn.isEmpty ? "" : " " + (left == 1 ? kind.unitEn : kind.unitEn + "s")
-        if earned {
-            return L("あと\(left)\(kind.unitJa)で次", "\(left) more\(unitEn) to next")
-        }
-        return L("あと\(left)\(kind.unitJa)", "\(left) more\(unitEn) to earn")
+        let left = next - progress.count
+        guard left > 0 else { return L("まもなく次の段", "Next tier soon") }
+        guard earned else { return L("あと\(left)\(kind.unitJa)", "\(left) more\(enUnit(kind, left)) to earn") }
+        guard kind.maxTier == 4 else { return L("あと\(left)\(kind.unitJa)で次", "\(left) more\(enUnit(kind, left)) to next") }
+        let word = tierWord(progress.tier + 1)
+        return L("あと\(left)\(kind.unitJa)で\(word)", "\(left) more\(enUnit(kind, left)) for \(word)")
     }
 
     /// 名前の横の画面に並べる、持っているバッジ（台帳の順・知らない鍵は落とす）

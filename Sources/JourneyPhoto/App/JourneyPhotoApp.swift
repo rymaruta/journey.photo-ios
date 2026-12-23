@@ -181,6 +181,24 @@ struct JourneyPhotoApp: App {
             beforeWishes: beforeWishes)
     }
 
+    /// いいね・保存の一覧を合わせ終えたので、ログインの前に押したいいね・保存を済ませる（`SignInReactions`）
+    private func finishSignInReactions(for owner: String) {
+        guard !Task.isCancelled, auth.userId == owner else { return }
+        let auth = auth
+        let services = environment
+        let favorites = favorites
+        let savedPhotos = savedPhotos
+        let likeCounts = likeCounts
+        let toasts = toasts
+        SignInReactions.shared.listsRead(for: owner) { followUp, me in
+            guard auth.userId == me else { return }
+            await SignInReactions.perform(followUp, me: me, favorites: favorites, savedPhotos: savedPhotos,
+                                          likeCounts: likeCounts, toasts: toasts,
+                                          like: { try await services.social.like(photoId: $0) },
+                                          save: { try await services.saves.save(photoId: $0) })
+        }
+    }
+
     var body: some Scene {
         WindowGroup {
             // 最初の画面を組み始めた時刻（`@StateObject` の中身はここで初めて作られる）
@@ -221,6 +239,8 @@ struct JourneyPhotoApp: App {
                 .onChange(of: connectivity.isOffline) { _, offline in
                     guard !offline, !auth.isResolving, !auth.isSignedOutUncertain else { return }
                     FeedbackOutboxRunner.flush(environment: environment, userId: auth.userId)
+                    // 送れていない旅行プランの直しも送る（2026-12-22）
+                    TripPlanUnsentCenter.shared.sendWaiting(trips: environment.trips, toasts: toasts)
                 }
                 // すれちがいの設定が変わったら、旅のトランクに入れた乗車券を揃える（本人がオンにしたときだけ置き、
                 // 外れたら外す・断られたら一言・`TrunkTicketSync`）。設定の画面に頼らず、変えた所の後ろで必ず走る
@@ -296,6 +316,8 @@ struct JourneyPhotoApp: App {
                     discardOrphanTransfers()
                     // 意見箱の送れていない下書きを送り直す（2026-11-11 札 #546・`FeedbackOutbox`）
                     FeedbackOutboxRunner.flush(environment: environment, userId: userId)
+                    // 送れていない旅行プランの直しも送る（2026-12-22）
+                    TripPlanUnsentCenter.shared.sendWaiting(trips: environment.trips, toasts: toasts)
                     // **渡し損ねた購入も、裏から戻るたびに送り直す**（2026-10-09 判断）。買った時に圏外・
                     // サーバーの不調だった回は、案内に「アプリを開いたときに自動でやり直します」と出すが、
                     // 送り直すのはログインした時（人が決まるたびに走る下の task）と、起動し直した時に
@@ -371,6 +393,8 @@ struct JourneyPhotoApp: App {
                     // 意見箱: 起動し直した直後（ログインの確かめが済んだ時）にも、送れていない下書きを1回送る
                     // （2026-11-11 確かめ役の指摘。前面に戻る・電波が戻るだけだと、閉じて開き直した回に送らない）
                     FeedbackOutboxRunner.flush(environment: environment, userId: auth.userId)
+                    // 送れていない旅行プランの直しも送る（2026-12-22）
+                    TripPlanUnsentCenter.shared.sendWaiting(trips: environment.trips, toasts: toasts)
                 }
                 // 電波なしで使える旅の置き場を人に合わせる。**圏外で起動して本人の ID が取れなかった回は、
                 // 前に使っていた人の置き場を出す**（圏外で使うための機能なので、圏外の起動で消えては困る）。
@@ -421,6 +445,8 @@ struct JourneyPhotoApp: App {
                     // ——`setRestrictedLoader` の中で、口の差し替えと同じ手番で捨てる。
                     // 差し替えの後に捨てていた頃は、その間に始まった読み直しが
                     // `merged` まで進むと、前の人の編集後の姿が次の人の一覧に重なった
+                    // 前の人が残したいいね・保存の続きを、次に入る人へ渡さない
+                    if auth.state == .signedOut { SignInReactions.shared.signedOut() }
                     // 起動後の同期の区間（`PerfSignpost.launchSync*`・2026-11-04 札 #435 / #429）。**測るだけで動作は変えない**。
                     // `launchSync` は頭からブロック・保存・いいねの同期の終わりまで（待ちを含む。ブロックは 2026-12-22 から。2026-11-07 から、端末登録・行きたい場所・購入の送り直しは `LaunchDeferral` の待ちの後ろなので含めない）、`launchSyncStores` はその中の待たない部分
                     // （メインスレッドを占める時間）。UI テストのときだけ、始めと終わりを記録にも残す（`PerfRecorder`）
@@ -486,6 +512,7 @@ struct JourneyPhotoApp: App {
                     var goesOn = false
                     await syncAccountLists(owner: owner, marks: marks, beforeWishes: {
                         PerfSignpost.end(launchSync)
+                        finishSignInReactions(for: owner)
                         goesOn = await LaunchDeferral.shared.waitOnce(skip: PreviewSession.userId != nil)
                         return goesOn
                     })

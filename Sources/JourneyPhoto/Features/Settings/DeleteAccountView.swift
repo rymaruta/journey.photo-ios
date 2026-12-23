@@ -103,11 +103,13 @@ struct DeleteAccountView: View {
             .jpFormRow()
 
             if let errorMessage {
-                Section { Text(errorMessage).foregroundStyle(WebTheme.danger).font(.callout) }
+                Section { Text(errorMessage).foregroundStyle(WebTheme.danger).font(.callout).id(Self.errorRow) }
                     .jpFormRow()
             }
 
         }
+        // 押すボタンは下に固定、失敗の文は本文のいちばん下。長い本文で画面の外に出るので送る（2026-12-22 判断）
+        .jpScrolls(to: Self.errorRow, whenShown: errorMessage)
         // 角の丸い札の形にしない（`jpForm`・2026-11-25）: 警告の札の角と確かめの欄の名前・下の縁が節の角で欠ける
         .jpForm()
         .webScreen()
@@ -128,6 +130,9 @@ struct DeleteAccountView: View {
         // 画面を閉じたら 410 の知らせを受け直す（残ったアカウントはアラートが拾う）
         .onDisappear { auth.setDeletingFromScreen(false) }
     }
+
+    /// 失敗の文の行（そこまで送る先）
+    private static let errorRow = "deleteAccount.error"
 
     private var canDelete: Bool {
         // **大小を区別しない。** 英語側は `DELETE` だが、入力欄は

@@ -59,6 +59,8 @@ struct MapListSheet: View {
                 EmptyView()
             }
         }
+        // シートの上では、アプリの下の知らせ（`RootView`）が隠れるので、ここにも置く（行の「行きたい」の旗）
+        .overlay(alignment: .bottom) { ToastOverlay().padding(.bottom, JPSpace.l) }
         .jpSheetDetents([.medium, .large])
         .presentationBackground(WebTheme.sheet)
         .presentationCornerRadius(JPRadius.xl)
@@ -184,6 +186,7 @@ struct MapListSheet: View {
                             }
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("map.spotRow")
+                            .spotWishFlag(row.spot)
                             .onAppear {
                                 let next = spotListDepth.seen(index, query: model.query, category: model.category)
                                 if next != spotListDepth { spotListDepth = next }
@@ -242,7 +245,7 @@ struct MapListSheet: View {
     private var listArea: some View {
         let center = here ?? model.visibleFrame.map { Photo.Coords(lat: $0.latitude, lng: $0.longitude) }
         // 「写真がまだ無い所」の間は写真の段を出さない（写真のピンを隠すのと同じ・頁29 案5）
-        let listPhotos = model.withoutPhotos ? [] : model.photos
+        let listPhotos = model.hidesPhotos ? [] : model.photos
         let sectionsKey = ListKey(spots: model.listSpots, photos: listPhotos, query: model.textQuery,
                                   category: model.activeCategory, aliases: model.spotAliases, links: model.photoLinks,
                                   center: center)
@@ -257,7 +260,7 @@ struct MapListSheet: View {
         let openRows = SpotDetailNeeds.mapRegionRows(sections, isOpen: isOpen)
         let detailNeeds = SpotDetailNeeds.listed(
             openRows, through: regionListDepth.depth(query: model.query, category: model.category))
-        let filtering = !MapSearch.fold(model.textQuery).isEmpty || model.activeCategory != nil || model.withoutPhotos
+        let filtering = !MapSearch.fold(model.textQuery).isEmpty || model.activeCategory != nil || model.hidesPhotos
         // **撮影スポットの台帳が届くまでは並べない。** 届く前は県を当てる手がかりが無く、
         // 座標だけの写真が「県・国に分けられない」段に入る。そこから詳細を開いた後に台帳が届くと、
         // 写真が県へ移って元の行が消え、詳細がその場で閉じる（台帳は控えがあればすぐ届く）
@@ -372,6 +375,7 @@ struct MapListSheet: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("map.regionSpotRow")
+                    .spotWishFlag(row.spot)
                     .onAppear {
                         guard let index = openRows.firstIndex(where: { $0.spotId == row.id }) else { return }
                         let next = regionListDepth.seen(index, query: model.query, category: model.category)

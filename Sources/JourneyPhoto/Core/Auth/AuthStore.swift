@@ -25,9 +25,13 @@ final class AuthStore: ObservableObject {
         // 送れなかったメッセージの箱も今の人のものに替える（会話の画面が開くより先に・`DMOutbox.userChanged`）
         didSet {
             guard oldValue != state else { return }
+            // この端末でログインしたことがある（ログインの画面を開く側・`SignInHistory`）
+            if userId != nil { signInHistory.noteSignedIn() }
             FaceImage.setOwner(userId: userId)
             AIServerConsent.userChanged(to: userId)
             DMOutbox.shared.userChanged(to: userId, mayReturn: signedOutByExpiry || isSignedOutUncertain)
+            // 送れていない旅行プランの直しも同じ（`TripPlanUnsentCenter`）
+            TripPlanUnsentCenter.shared.userChanged(to: userId, mayReturn: signedOutByExpiry || isSignedOutUncertain)
         }
     }
     @Published var errorMessage: String?
@@ -109,6 +113,8 @@ final class AuthStore: ObservableObject {
     var askHistoryDefaults: UserDefaults = .standard
     /// ログイン画面の Apple・Google のボタンの前回の答え（`ExternalSignInMemory`。ログアウト・退会で消す。試験で差し替える）
     var externalSignInMemory = ExternalSignInMemory()
+    /// この端末でログインしたことがあるかの印（ログアウトでは残し、退会で外す。試験で差し替える）
+    var signInHistory = SignInHistory()
 
     /// UI テストの見本の通信（`-JPPreviewLocalBackend`）のときだけ見本の認証（`PreviewBackend.authGateway`・Debug のみ）
     init(gateway: AuthStoreGateway = PreviewBackend.authGateway ?? .live) {
@@ -263,6 +269,8 @@ final class AuthStore: ObservableObject {
         // 起動のときに鍵束が開いておらず、Amplify の設定を後に回した回は、開くのを待ってから確かめる
         // （`AuthGateway.configure` の「2026-11-15 判断」・札 #617）。待つ間は確認中（`.unknown`）のまま
         await gateway.prepare()
+        // 印の無い版から上げた人（いまログアウト中でも、前に使っていれば「ログイン」の側で開く）
+        signInHistory.adoptEarlierUse()
         if gateway.latch.isSet, !gateway.latch.giveUpIfExhausted() {
             _ = await gateway.signOut()
             ExitTrail.keepSignOut(.launchLatch, defaults: trailDefaults)
@@ -486,6 +494,8 @@ final class AuthStore: ObservableObject {
         DeviceTripShelfStore.shared.forget()
         // 自分の棚の一冊の控え（旅の題・撮った県と期間・札 #857）も次の人に残さない
         TripBookshelf.BookMemo.mine.clear()
+        // 棚の白い本のために覚えた旅行プランも次の人に残さない
+        TripPlanMemory.shared.clear()
         // **通信の控え（URLCache）も次の人に残さない**（2026-10-03）。API の応答
         // （`/user/profile`・`/user/photos` の下書きと限定写真の署名つき URL・
         // `/user/notifications` は Cache-Control を付けずに返る）と限定写真の画像が、
@@ -534,6 +544,8 @@ final class AuthStore: ObservableObject {
         _ = await gateway.signOut()
         ExitTrail.keepSignOut(.accountDeleted, defaults: trailDefaults)
         signedOutByExpiry = false
+        // 消したアカウントではもう入れない。次に開くのは登録の側（画面が替わる前に外す）
+        signInHistory.noteAccountDeleted()
         settleSignedOut()
     }
 

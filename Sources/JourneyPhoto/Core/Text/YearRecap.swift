@@ -52,6 +52,17 @@ enum YearRecap {
         let photo: Photo
     }
 
+    struct MonthPick: Equatable, Identifiable {
+        /// 1〜12
+        let month: Int
+        let photo: Photo
+        var id: Int { month }
+        var label: String {
+            let en = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+            return L("\(month)月", en.indices.contains(month - 1) ? en[month - 1] : "\(month)")
+        }
+    }
+
     struct Summary: Equatable {
         let year: Int
         let photoCount: Int
@@ -65,8 +76,13 @@ enum YearRecap {
         let best: Photo?
         /// 季節ごとの1枚（写真のある季節だけ・春から順に）
         let seasons: [SeasonPick]
+        /// 月ごとの1枚（写真のある月だけ・1月から順に・板 An2New）
+        let months: [MonthPick]
         /// ホームの札の小さな写真（季節の1枚から、新しい季節を先に）
         let covers: [Photo]
+
+        /// 季節の数より月の数が多ければ、月ごとに並べる（季節の4枚と同じ物を二度見せない）
+        var showsMonths: Bool { months.count > seasons.count }
 
         /// 見出し（2行）。1行目は「9つの県と2つの国を」、2行目は「2,840 km 旅しました」
         var headline: (String, String) {
@@ -150,6 +166,13 @@ enum YearRecap {
         return summary(year: year, myPhotos: myPhotos, timeZone: timeZone)
     }
 
+    /// 「旅の記録」から開くふり返り。1年中出し、その年の写真がまだ足りなければ前の年にする
+    static func latest(today: Date, myPhotos: [Photo], timeZone: TimeZone) -> Summary? {
+        guard let year = utcCalendar.dateComponents([.year], from: today).year else { return nil }
+        return summary(year: year, myPhotos: myPhotos, timeZone: timeZone)
+            ?? summary(year: year - 1, myPhotos: myPhotos, timeZone: timeZone)
+    }
+
     /// その年のふり返り（写真が `minimumPhotos` 枚より少なければ nil）
     static func summary(year: Int, myPhotos: [Photo], timeZone: TimeZone) -> Summary? {
         var months: [String: Int] = [:]
@@ -178,10 +201,11 @@ enum YearRecap {
         var seasons: [SeasonPick] = []
         for season in Season.allCases {
             let candidates = inYear.filter { months[$0.id].map(Season.of(month:)) == season }
-            // 季節の1枚はいちばんいいねの多い写真（同じなら新しい方）。いいねが無ければ新しい写真
-            if let pick = mostLiked(candidates) ?? candidates.max(by: { newer($1, than: $0) }) {
-                seasons.append(SeasonPick(season: season, photo: pick))
-            }
+            if let chosen = pick(candidates) { seasons.append(SeasonPick(season: season, photo: chosen)) }
+        }
+        let monthly = Dictionary(grouping: inYear) { months[$0.id] ?? 0 }
+        let monthPicks = monthly.keys.sorted().compactMap { month in
+            pick(monthly[month] ?? []).map { MonthPick(month: month, photo: $0) }
         }
         var covers: [Photo] = []
         for pick in seasons.reversed() where !covers.contains(where: { $0.id == pick.photo.id }) {
@@ -190,13 +214,18 @@ enum YearRecap {
         if let best, !covers.contains(where: { $0.id == best.id }) { covers.insert(best, at: 0) }
 
         return Summary(year: year, photoCount: inYear.count, tripCount: trips, prefectures: prefectures,
-                       foreignCountries: foreign, kilometers: kilometers, best: best, seasons: seasons,
+                       foreignCountries: foreign, kilometers: kilometers, best: best, seasons: seasons, months: monthPicks,
                        covers: Array(covers.prefix(coverCount)))
     }
 
     /// 全体に公開した写真か（下書きと、公開範囲を絞った写真は使わない）
     static func isShareable(_ photo: Photo) -> Bool {
         photo.published != false && (photo.audience ?? "").isEmpty
+    }
+
+    /// 季節と月の1枚。いちばんいいねの多い写真（同じなら新しい方）、いいねが無ければ新しい写真
+    private static func pick(_ photos: [Photo]) -> Photo? {
+        mostLiked(photos) ?? photos.max { newer($1, than: $0) }
     }
 
     /// いいねがいちばん多い1枚（同じ数なら新しい方）。1つもいいねが無ければ nil

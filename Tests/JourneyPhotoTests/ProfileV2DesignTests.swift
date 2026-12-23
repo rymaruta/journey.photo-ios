@@ -20,10 +20,10 @@ final class ProfileV2DesignTests: XCTestCase {
         XCTAssertEqual(ProfileTabStyle.gap, 24, "区分の札の間は 24（#418 案A。v2 の 22 に戻っている）")
     }
 
-    /// カバーとアイコン（帯 150＝2026-12-02 owner の決定・札 #794 の案 A「表紙は細く残す」。前は 240・板 v2 は 196。
+    /// カバーとアイコン（帯 200＝2026-12-23 owner「縦の適用範囲が少なく感じた」。前は 150（2026-12-02）・240・板 v2 は 196。
     /// アイコン 88 を 44 重ねる・黒 4 の縁。カバーの無い人は 72）
     func testCoverMetrics() {
-        XCTAssertEqual(ProfileCover.height, 150, "owner の決定（2026-12-02・案 A）は 150。前の 240 に戻っている")
+        XCTAssertEqual(ProfileCover.height, 200, "owner の決定（2026-12-23）は 200")
         XCTAssertEqual(ProfileCover.avatarSize, 88)
         XCTAssertEqual(ProfileCover.avatarOverlap, 44)
         XCTAssertEqual(ProfileCover.compactAvatarSize, 72)
@@ -130,10 +130,7 @@ final class ProfileV2DesignTests: XCTestCase {
 
     // MARK: - バッジの棚
 
-    func testShelfProgressAndMedals() throws {
-        XCTAssertEqual(BadgeShelfRules.medalSide, 84)
-        XCTAssertEqual(BadgeShelfRules.progress(earned: 7, total: 12), 7.0 / 12.0, accuracy: 0.0001)
-        XCTAssertEqual(BadgeShelfRules.progress(earned: 0, total: 0), 0)
-        XCTAssertEqual(BadgeShelfRules.progress(earned: 13, total: 12), 1, "持っている数が多くても線ははみ出さない")
+    func testShelfMedals() throws {
+        XCTAssertEqual(BadgeShelfRules.medalSide, 96)
     }
 }

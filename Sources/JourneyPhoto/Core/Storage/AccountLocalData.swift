@@ -5,7 +5,7 @@ import Foundation
 /// 🔴 **退会しても端末に本人の控えが残っていた。** 控えは人ごとの鍵に分けて
 /// あるので次の人には見えないが、消えるべきもの（いいね・保存・行きたい場所・
 /// ブロック・参加したアルバム・見たストーリー・すれちがいの帳・最近の曲・最近の検索・ストーリーと写真の投稿の書きかけ
-/// とその画像・登録の確認の控え・通知の設定・サーバーの AI への同意・投稿の「撮影地の位置を付ける」・ホームの札から開いた一冊の印・電波なしで使える旅・スタンプ帳の道の駅の段・送れなかったメッセージ）が端末に残り続けていた。
+/// とその画像・登録の確認の控え・通知の設定・サーバーの AI への同意・投稿の「撮影地の位置を付ける」・ホームの札から開いた一冊の印・電波なしで使える旅・スタンプ帳の道の駅の段・送れなかったメッセージ・送れていない旅行プランの直し）が端末に残り続けていた。
 /// 審査 5.1.1(v) の「アカウントの削除」は、端末に残した本人のデータも含む。
 ///
 /// **鍵の形は各控えが持つ**（ここで綴りを写すと、片方だけ変えたときに
@@ -89,6 +89,10 @@ enum AccountLocalData {
         // ホームの上の札に出さない旅・消すのを待っている旅行プラン（2026-11-12）
         HomeHiddenTrips(defaults: defaults).removeData(for: userId)
         TripPlanRemovalQueue.removeData(for: userId, defaults: defaults)
+        // 旅行プランを作る途中の書きかけ（2026-12-22）
+        TripCreateDraftStore(defaults: defaults).removeData(for: userId)
+        // まだ送れていない旅行プランの直し（2026-12-22）
+        TripPlanUnsentStore(defaults: defaults).removeData(for: userId)
         FollowingSeenStore(defaults: defaults).removeData(for: userId)
         // 行った県マップの記録（県ごとの行った日・外した候補・祝いを見せた周・2026-11-08・札 #503）
         VisitedPrefectureStore(defaults: defaults).removeData(for: userId)
@@ -116,6 +120,8 @@ enum AccountLocalData {
         // 初期ユーザー章の全画面を出した回数・終えた印（人ごと・2026-11-07）
         defaults.removeObject(forKey: FoundingGiftGate.shownKey(userId))
         defaults.removeObject(forKey: FoundingGiftGate.doneKey(userId))
+        // 前に見たメダルの段（`MedalEarnedCenter`）
+        defaults.removeObject(forKey: MedalEarnedCenter.key(userId))
         defaults.removeObject(forKey: TrunkAgingNotice.key(userId))
         defaults.removeObject(forKey: TrunkWrinkles.key(userId))
         // 写真で作るキャンピングカー（とおまわり号）の、端末に残った控え（2026-11-23 に機能を消した・札 #709）

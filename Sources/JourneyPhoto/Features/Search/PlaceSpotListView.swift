@@ -12,6 +12,7 @@ import UIKit
 /// 並び（上から）: 題と件数 → 名前で絞る欄 → 季節のチップ → 件数と並び → 場所の札の行（`PlaceSpotRow`）。
 /// 季節のチップは今の季節から（12月なら 冬、春、夏、秋、雪景色、桜、紅葉）、0件のチップは出さない（`SpotListRules.chips`）。
 /// 並びは おすすめ・近い順・名前順（`SpotListSort`）。近い順は選んだときに位置を聞き、許されなければ おすすめ のまま知らせる。
+/// 右上の「地図で見る」は、いま出している一覧だけを並べた地図（`SpotListMapView`・2026-12-22）。
 /// **観光スポットの頁から戻ったら、見ていた位置・絞り込み・並びはそのまま**（画面が持ち続ける・`SpotListState`）。
 /// 並びは次に開いたときも同じ（近い順は覚えない・`SpotListSortStore`）
 struct PlaceSpotListView: View {
@@ -51,6 +52,10 @@ struct PlaceSpotListView: View {
     @State private var built: SpotListBuild?
     /// 探すから渡された索引が替わった回数（配列を比べずに作り直す合図）
     @State private var spotsGeneration = 0
+
+    /// 「地図で見る」で開いた、押したときの一覧の写し
+    @State private var mapList: SpotListMap?
+    @State private var showMap = false
 
     private var month: Int { Calendar.current.component(.month, from: Date()) }
     private var source: [OfficialSpot] { index.spots ?? spots }
@@ -96,7 +101,7 @@ struct PlaceSpotListView: View {
             // 題は中身の頭に大きく出す（案の模型）。上の帯には出さない（戻るの字と読み上げには `navigationTitle` を使う）
             ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) }
             ToolbarItem(placement: .topBarTrailing) {
-                Button { TabRouter.shared.openMap(query: mapQuery) } label: {
+                Button { openMap(list.rows) } label: {
                     Text(L("地図で見る", "Map"))
                         .font(JPFont.footnote)
                         .foregroundStyle(WebTheme.text2)
@@ -104,7 +109,14 @@ struct PlaceSpotListView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .disabled(list.rows.isEmpty)
+                .opacity(list.rows.isEmpty ? 0.4 : 1)
                 .accessibilityIdentifier("placeList.map")
+            }
+        }
+        .navigationDestination(isPresented: $showMap) {
+            if let mapList {
+                SpotListMapView(list: mapList, source: source, photos: photos, photosKnown: photosKnown)
             }
         }
         .onAppear(perform: prepare)
@@ -190,11 +202,10 @@ struct PlaceSpotListView: View {
         }
     }
 
-    private var mapQuery: String? {
-        switch kind {
-        case .prefecture(let p, let city): return city ?? PrefectureAreas.shortName(p)
-        default: return nil
-        }
+    /// いま出している一覧（絞り込みのあと）だけの地図を、この画面の先に開く
+    private func openMap(_ rows: [SpotListRules.Row]) {
+        mapList = SpotListMap(rows: rows.map(\.spot), kind: kind, state: state, prefectureChip: prefectureChip)
+        showMap = true
     }
 
     private var sortable: Bool {
@@ -307,6 +318,7 @@ struct PlaceSpotListView: View {
     /// 並びを選んだ。近い順は位置が要る（まだ聞いていなければ聞く。許されなければ おすすめ のまま知らせる）
     private func choose(_ sort: SpotListSort) {
         guard sort == .nearest, here == nil else {
+            awaitingNearest = false
             state.sort = sort
             return
         }
@@ -324,7 +336,11 @@ struct PlaceSpotListView: View {
             guard awaitingNearest else { return }
             awaitingNearest = false
             toasts.show(L("位置情報がオフのため、おすすめ順のままです", "Location is off, so the list stays in recommended order"),
-                        kind: .info)
+                        kind: .info, actionTitle: L("設定を開く", "Open Settings")) {
+                // 設定でオンにして戻ったら、選んだとおり近い順に並ぶ（`CurrentLocation.handle(status:)`）
+                awaitingNearest = true
+                openSettings()
+            }
         case .failed:
             guard awaitingNearest else { return }
             awaitingNearest = false
@@ -380,6 +396,7 @@ struct PlaceSpotListView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("placeList.row")
+                .spotWishFlag(row.spot, inset: JPSpace.gutter)
                 .onAppear {
                     let next = depth.seen(i, query: depthKey, category: nil)
                     if next != depth { depth = next }
@@ -494,9 +511,13 @@ struct PlaceSpotListView: View {
                    message: L("近い順に並べるには、設定で位置情報をオンにしてください。県から選ぶこともできます。",
                               "Turn on location in Settings, or pick a prefecture."),
                    actionTitle: L("設定を開く", "Open Settings"), actionIdentifier: "placeList.openSettings") {
-            if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+            openSettings()
         }
         prefecturesLink
+    }
+
+    private func openSettings() {
+        if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
     }
 
     private var prefecturesLink: some View {

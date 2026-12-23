@@ -111,6 +111,8 @@ struct PhotoMapView: View {
     /// 探すから受け取った語で寄せる印（`MapQueryFraming`）。読み込みの前に受け取った回は
     /// 枠が決まってから寄せ、開いたときの自動の現在地で上書きしない
     @State private var queryFraming = MapQueryFraming()
+    /// 場所のバッジで絞った所へ、まだ寄せていないか（台帳と現在地がそろってから1度だけ寄せる・`framePlaceIfReady`）
+    @State private var placeWaiting = false
     /// 拡大・縮小を続けて押したときの土台（`MapFraming.ZoomChain`）
     @State private var zoomChain = MapFraming.ZoomChain()
     /// 方位磁針を地図の外（右の操作列）に置くための名前。
@@ -258,6 +260,7 @@ struct PhotoMapView: View {
         }
         .onChange(of: model.officialIndexState) { _, _ in
             frameToQueryIfReady()
+            framePlaceIfReady()
         }
         .onChange(of: model.officialPins) { _, _ in
             // 探すからの語がスポットの名前だけで当たる回は、索引が届いて初めて枠が決まる。
@@ -276,6 +279,11 @@ struct PhotoMapView: View {
         .onChange(of: location.state) { _, state in
             guard case .located(let latitude, let longitude) = state else { return }
             here = Photo.Coords(lat: latitude, lng: longitude)
+            // 絞り込みを先に外していたら、いつもどおり現在地へ寄せる
+            if placeWaiting, model.place != nil {
+                framePlaceIfReady()
+                return
+            }
             // 探すからの語で寄せている間・指で動かしたあとは、開いたときの自動の現在地で
             // 上書きしない（ボタンで取った回は寄せる）
             guard queryFraming.followsLocation(requestedByUser: location.requestedByUser) else { return }
@@ -362,6 +370,16 @@ struct PhotoMapView: View {
     /// 探すから渡された語で絞り、地図の表示にする（一度きり・根が出ているときだけ）。
     /// 範囲（このエリアを検索）とカテゴリは外す——残すと語で当たる所が範囲の外で0件になる
     private func applyPendingQuery() {
+        if let place = tabRouter.takePendingMapPlace(rootOnScreen: tabRouter.mapRootOnScreen) {
+            model.show(place: place)
+            showList = false
+            queryFraming.cleared()
+            placeWaiting = true
+            // ここでは許可を尋ねない（尋ねるのは地図を開いたときの今までの道）。許していれば、取れたところで近くへ寄る
+            if here == nil { location.locateIfAllowed() }
+            framePlaceIfReady()
+            return
+        }
         guard let query = tabRouter.takePendingMapQuery(rootOnScreen: tabRouter.mapRootOnScreen) else { return }
         model.clearArea()
         model.select(category: nil)
@@ -373,6 +391,16 @@ struct PhotoMapView: View {
         guard !query.isEmpty else { return }
         // 読み込み済みならその場で寄せる。まだなら `.task` と索引の知らせが寄せる
         frameToQueryIfReady()
+    }
+
+    /// 場所のバッジで絞った所へ寄せる（近い3か所と自分の位置が入る枠・`BadgePlace.frame`）。位置が取れなければ、
+    /// 見ている場所のまま印だけを絞る
+    private func framePlaceIfReady() {
+        guard placeWaiting, let place = model.place, model.officialIndexState == .ready,
+              let target = place.frame(model.officialSpots, from: here) else { return }
+        placeWaiting = false
+        framedToPhotos = true
+        frame(target)
     }
 
     /// 探すからの語の当たりへ寄せる（`MapQueryFraming`）。写真を読み終えてから。
@@ -419,10 +447,12 @@ struct PhotoMapView: View {
                 chosenCategoryChip(category)
             } else if model.withoutPhotos {
                 chosenWithoutPhotosChip
+            } else if let place = model.place {
+                chosenChip(place.name, identifier: "map.place.clear") { model.show(place: nil) }
             }
         }
         .padding(.leading, JPSpace.m)
-        .padding(.trailing, model.showsChosenCategoryChip || model.withoutPhotos ? JPSpace.xxs : JPSpace.xs)
+        .padding(.trailing, model.showsChosenCategoryChip || model.hidesPhotos ? JPSpace.xxs : JPSpace.xs)
         // 大きな文字の設定では字に合わせて伸ばす（44 は下限）
         .frame(minHeight: Self.searchFieldHeight)
         .jpGlass(in: Capsule())
@@ -482,7 +512,7 @@ struct PhotoMapView: View {
                 .foregroundStyle(WebTheme.foreground)
                 .frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)
                 .overlay(alignment: .topTrailing) {
-                    if model.activeCategory != nil || model.withoutPhotos {
+                    if model.activeCategory != nil || model.hidesPhotos {
                         Circle()
                             .fill(WebTheme.foreground)
                             .frame(width: Self.filterDotSize, height: Self.filterDotSize)
@@ -496,7 +526,8 @@ struct PhotoMapView: View {
         .buttonStyle(.plain)
         .accessibilityLabel(L("種類で絞る", "Filter by category"))
         .accessibilityValue(model.withoutPhotos ? PhotoMapViewModel.withoutPhotosLabel
-                            : model.activeCategory.map { Labels.Category.name($0) } ?? Labels.Category.all)
+                            : model.place?.name ?? model.activeCategory.map { Labels.Category.name($0) }
+                                ?? Labels.Category.all)
         .accessibilityAddTraits(showsCategories ? .isSelected : [])
         .accessibilityIdentifier("map.filter")
     }
@@ -518,7 +549,7 @@ struct PhotoMapView: View {
                     }
                     .accessibilityIdentifier("map.withoutPhotos")
                 }
-                chip(Labels.Category.all, selected: model.activeCategory == nil && !model.withoutPhotos) {
+                chip(Labels.Category.all, selected: model.activeCategory == nil && !model.hidesPhotos) {
                     model.select(category: nil)
                 }
                 ForEach(model.categories, id: \.self) { category in
@@ -1046,6 +1077,7 @@ struct PhotoMapView: View {
         // （現在地が無いまま読み込みの間に寄せた回、読み終えて写真の範囲へ戻り、札も消えていた）
         if camera.positionedByUser {
             queryFraming.userMovedCamera()
+            placeWaiting = false
             framedToPhotos = true
             // 「このエリアを検索」を出す（2026-11-16 判断 A9・`MapAreaButton`）
             if !movedSinceAreaSearch {
@@ -1059,10 +1091,10 @@ struct PhotoMapView: View {
     private var statusLine: some View {
         // 2026-11-12 判断（デザインの案 第2章「画面の状態とそろえ」）: 地図の上の失敗・空・電波なしは
         // **ガラスの帯**（`JPStateBand`・黒地の帯と同じ並び——印・見出しと説明・右に一手）。
-        // 字と「もう一度試す」だけの丸い札は、何が起きたかが印で分からなかった。現在地の様子は今までどおりの札
+        // 字と「もう一度試す」だけの丸い札は、何が起きたかが印で分からなかった。現在地の様子は `MapLocationBand`
         let choice = Self.stateBand(offline: connectivity.isOffline, loaded: model.loaded, empty: emptyKind,
                                     areaOnly: model.areaFrame != nil && MapSearch.fold(model.query).isEmpty
-                                        && model.activeCategory == nil && !model.withoutPhotos,
+                                        && model.activeCategory == nil && !model.hidesPhotos,
                                     hasLocationNote: locationNote != nil, photosFailed: loadFailedNote != nil,
                                     categoryEmpty: model.categoryEmptyHere)
         if choice == .offlineNothing {
@@ -1092,7 +1124,7 @@ struct PhotoMapView: View {
             mapBand(JPStateBand(kind: .empty(symbol: "mappin"), title: message, skin: .glass))
         } else if choice == .location, let note = locationNote {
             // 現在地の様子が先（押した回の答えを隠さない・`loadFailedNote` の注記）
-            statusCapsule(note, retry: false)
+            locationBand(note)
         } else if choice == .offlinePinsAndLocation, let note = locationNote {
             // 2026-11-12（run 1132 の記録）: 電波が無いのに現在地の札だけが出て、許可を待つ間ずっと電波なしを
             // 知らせていなかった（choice=location offline=true location=asking・ピン 16 本）。両方を重ねて出す
@@ -1102,7 +1134,7 @@ struct PhotoMapView: View {
                                     skin: .glass, isBusy: model.isLoading, actionIdentifier: "map.offline.retry") {
                     retryLoad()
                 })
-                statusCapsule(note, retry: false)
+                locationBand(note)
             }
         } else if choice == .offlinePins {
             // 電波が無くても前に読めたピンはそのまま（画面は閉じない）。ピンがあるときだけここに来る
@@ -1197,11 +1229,11 @@ struct PhotoMapView: View {
         case areaEmpty
         /// 見つからない・撮影地の分かる写真が無い（字は `emptyMessage`）
         case empty
-        /// 現在地の様子（今までどおりの丸い札）
+        /// 現在地の様子（`MapLocationBand`）
         case location
         /// 電波が無いが、前に読めたピンがある
         case offlinePins
-        /// 電波が無く前に読めたピンがあり、現在地の様子もある（帯の下に現在地の札を重ねる・どちらも隠さない）
+        /// 電波が無く前に読めたピンがあり、現在地の様子もある（帯の下に現在地の様子を重ねる・どちらも隠さない）
         case offlinePinsAndLocation
         /// スポットのピンは出ているが写真を読めなかった
         case photosFailed
@@ -1293,12 +1325,12 @@ struct PhotoMapView: View {
     private var stateProbeValue: String {
         let choice = Self.stateBand(offline: connectivity.isOffline, loaded: model.loaded, empty: emptyKind,
                                     areaOnly: model.areaFrame != nil && MapSearch.fold(model.query).isEmpty
-                                        && model.activeCategory == nil && !model.withoutPhotos,
+                                        && model.activeCategory == nil && !model.hidesPhotos,
                                     hasLocationNote: locationNote != nil, photosFailed: loadFailedNote != nil,
                                     categoryEmpty: model.categoryEmptyHere)
         return "choice=\(choice) offline=\(connectivity.isOffline) loaded=\(model.loaded) "
             + "empty=\(emptyKind.map { "\($0)" } ?? "nil") location=\(location.state) "
-            + "locationNote=\(locationNote ?? "nil") photoCount=\(model.photos.count) shownCount=\(model.shown.count) "
+            + "locationNote=\(locationNote.map { "\($0)" } ?? "nil") photoCount=\(model.photos.count) shownCount=\(model.shown.count) "
             + "pinCount=\(model.pins.count) spotPinCount=\(model.officialPins.count) loadFailed=\(model.loadFailed)"
     }
 
@@ -1309,31 +1341,9 @@ struct PhotoMapView: View {
             .accessibilityIdentifier("map.stateBand")
     }
 
-    /// 地図の上の帯1本。`retry` なら右に「もう一度試す」
-    private func statusCapsule(_ text: String, retry: Bool) -> some View {
-        HStack(spacing: 10) {
-            Text(text)
-                .font(.subheadline)
-                .foregroundStyle(WebTheme.foreground)
-            if retry {
-                // 当たりは**ラベルの中で** 44pt に（ボタンの外の余白は押せない）
-                Button { retryLoad() } label: {
-                    Text(Labels.Common.retry)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(WebTheme.foreground)
-                        .frame(minHeight: WebTheme.minTapTarget)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .disabled(model.isLoading)
-                .opacity(model.isLoading ? 0.4 : 1)
-            }
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, retry ? 0 : 8)
-        // 地図の上の札はガラス（v2 の板 Map・`jpGlass`）
-        .jpGlass(in: Capsule())
-        .padding(.top, JPSpace.xxs)
+    private func locationBand(_ note: CurrentLocation.Note) -> some View {
+        MapLocationBand(note: note) { location.locate() }
+            .padding(.top, JPSpace.xxs)
     }
 
     /// 🔴 **撮影スポットのピンだけ出ている回も、写真が取れなかったことを言う**
@@ -1347,21 +1357,9 @@ struct PhotoMapView: View {
         return Self.loadFailedText
     }
 
-    /// 現在地の様子。**取れる前・拒否・失敗を言葉にする**（黙って何も起きない状態にしない）。
-    /// ただし拒否・失敗は**ボタンを押した回だけ**——開いたときの自動の回は、
-    /// 写真に合わせた地図がそのまま答えになる（断った人に毎回出さない）
-    private var locationNote: String? {
-        switch location.state {
-        case .idle, .located: return nil
-        case .asking, .locating: return L("現在地を探しています…", "Finding your location…")
-        case .denied:
-            guard location.requestedByUser else { return nil }
-            return L("位置情報が許可されていません（設定で変更できます）",
-                     "Location access is off (you can change it in Settings)")
-        case .failed:
-            guard location.requestedByUser else { return nil }
-            return L("現在地を取れませんでした", "Couldn't get your location")
-        }
+    /// 現在地の様子。**取れる前・拒否・失敗を言葉にする**（黙って何も起きない状態にしない・`CurrentLocation.note`）
+    private var locationNote: CurrentLocation.Note? {
+        CurrentLocation.note(state: location.state, requestedByUser: location.requestedByUser)
     }
 
     /// 「このエリアを検索」。適用中は**数えた結果**と解除の口に変わる。

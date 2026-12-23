@@ -6,7 +6,8 @@ import SwiftUI
 /// **v2（2026-10-14・板 MapList の `.sr`）**: 高さ 64・名前は明朝 18（板 17 は明朝の下限 18 に上げた）・
 /// 「1 km 以内 · 写真 N枚」は 12 の text-3 の等幅数字・行の下に白 8% の線。札に入れず黒地に直に並べる。
 /// 左の 40pt の丸（写真の丸・真鍮の縁）は地図のピンと同じ見分け方なので残す（板の行には無い）。
-/// 右の矢印も残す（行き先がある行・板は「行きたい」の旗の位置）
+/// 右は「行きたい」の旗（板 MapList の位置・2026-12-22）。行の外に重ねるので、この部品は場所だけ空ける
+/// （呼ぶ側が `NavigationLink` に `.spotWishFlag(_:)` を付ける）
 ///
 /// **2026-11-13 判断（デザインの点検「観光スポットの一覧の丸い印が真鍮の塗り」）**: 写真の無いスポットの丸を、
 /// 40pt の真鍮の塗り＋墨のカメラから、surface-3 の地＋text-3 のカメラ＋真鍮 2pt の縁に替えた。板 04
@@ -60,10 +61,7 @@ struct OfficialSpotRow: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Image(systemName: "chevron.right")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(WebTheme.text3)
-                .accessibilityHidden(true)
+            SpotWishFlagSpace()
         }
         .padding(.vertical, JPSpace.s)
         .frame(minHeight: JPHeight.tallRow)
@@ -95,7 +93,9 @@ struct OfficialSpotRow: View {
 /// - 写真 56・角 10（地 surface-3）。写真の無い観光スポットは灰のカメラ
 /// - 名前は明朝 18（明朝の下限・板 17）。長い名前は2行まで折る（切らない）
 /// - 2行目は「市町村　種類」（郡は落とす・`SpotListRules.subline`）。区切りは全角の空白（「・」で区切らない）
-/// - 右は ›。近い順のときだけ距離（「約1.2km」・`NearbyPhotos.label`）
+///   近い順のときは、その後ろに距離（「約1.2km」・`NearbyPhotos.label`）
+/// - 右は「行きたい」の旗（2026-12-22）。行の外に重ねるので、この部品は場所だけ空ける
+///   （呼ぶ側が `NavigationLink` に `.spotWishFlag(_:)` を付ける）
 /// - 行の高さは 72 以上・下に白 8% の線
 struct PlaceSpotRow: View {
     let spot: OfficialSpot
@@ -126,25 +126,20 @@ struct PlaceSpotRow: View {
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                 let sub = SpotListRules.subline(spot)
-                if !sub.isEmpty {
-                    Text(sub)
-                        .font(JPFont.caption)
-                        .foregroundStyle(WebTheme.text3)
-                        .lineLimit(1)
+                if !sub.isEmpty || km != nil {
+                    HStack(spacing: JPSpace.xs) {
+                        if !sub.isEmpty { Text(sub).lineLimit(1) }
+                        // 種類が長くても距離は切らない
+                        if let km {
+                            Text(NearbyPhotos.label(km: km)).monospacedDigit().lineLimit(1).layoutPriority(1)
+                        }
+                    }
+                    .font(JPFont.caption)
+                    .foregroundStyle(WebTheme.text3)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if let km {
-                Text(NearbyPhotos.label(km: km))
-                    .font(JPFont.footnote.monospacedDigit())
-                    .foregroundStyle(WebTheme.text2)
-                    .fixedSize()
-            } else {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(WebTheme.text3)
-                    .accessibilityHidden(true)
-            }
+            SpotWishFlagSpace()
         }
         .padding(.vertical, JPSpace.xs)
         .frame(minHeight: Self.rowHeight)
