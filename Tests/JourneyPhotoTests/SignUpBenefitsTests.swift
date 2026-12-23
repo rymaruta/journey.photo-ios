@@ -105,7 +105,7 @@ final class SignUpBenefitsTests: XCTestCase {
     func testSignInScreenIsUntouched() throws {
         let signIn = try AppSources.code("Sources/JourneyPhoto/Features/Auth/SignInView.swift")
         XCTAssertFalse(signIn.contains("SignUpBenefit"))
-        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Profile/MyPageView.swift").contains("SignInView(reason: nil)"),
+        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Profile/MyPageView.swift").contains("SignInView(reason: nil, signUpReason: nil)"),
                       "マイページの手前に札の画面をはさまない（押す回数が増える）")
     }
 }

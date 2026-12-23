@@ -390,7 +390,7 @@ struct StoryComposerView: View {
         case .signIn:
             // 既存のログイン画面（`SignInView`）。ログインできたら、そのまま作る画面に変わる。
             // 作る画面は見出しのバーを隠すので、ここでは閉じる口を見出しに置く（`SignInSheet` と同じ形）
-            SignInView(reason: Self.signInReason)
+            SignInView(reason: Self.signInReason, signUpReason: SignInPrompt.storySignUp)
                 .webScreen()
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {

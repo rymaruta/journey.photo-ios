@@ -51,7 +51,8 @@ struct TripPlansView: View {
             if auth.isResolving {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if auth.userId == nil {
-                SignInView(reason: L("旅行プランを作るにはログインしてください", "Sign in to plan a trip."))
+                SignInView(reason: L("旅行プランを作るにはログインしてください", "Sign in to plan a trip."),
+                           signUpReason: SignUpBenefit.tripPlan.signUpReason)
             } else {
                 content
             }

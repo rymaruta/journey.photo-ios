@@ -1685,6 +1685,11 @@ _home_refresh = _between(_home_code, "private func refreshAll()", "beginFollowin
 _long_use_wiring = [
     (_on_active, r"accountSync\.returned\(owner:.*syncAccountLists\(", "JourneyPhotoApp.swift: 裏から戻ったときに、ブロックなどの控えを取り直していない"),
     (_launch, r"await syncAccountLists\(owner: owner, marks: marks", "JourneyPhotoApp.swift: 起動のときに、ブロックなどの控えを合わせていない"),
+    # ログインの前に押したいいね・保存（`SignInReactions`・判断は `SignInReactionsTests`）
+    (_launch, r"beforeWishes: \{[^}]*\bfinishSignInReactions\(for: owner\)[^}]*LaunchDeferral",
+     "JourneyPhotoApp.swift: 一覧を合わせ終えたあと、ログインの前に押したいいね・保存を済ませていない"),
+    (_app_code, r"if auth\.state == \.signedOut \{ SignInReactions\.shared\.signedOut\(\) \}",
+     "JourneyPhotoApp.swift: ログアウトで、前の人のいいね・保存の続きを捨てていない"),
     (_app_code, r"\bTempFileSweep\.run\(\)", "JourneyPhotoApp.swift: 起動の後に、残った一時ファイルを片づけていない"),
     (_uploads, r"FeedbackOutboxRunner\.flush\(", "JourneyPhotoApp.swift: 開き直した直後に、意見箱の下書きを送っていない"),
     (_home_phase, r"away\.left\(\).*away\.returned\(.*refreshAfterLongAway\(\)", "GalleryView.swift: 長く離れて戻ったときに、ホームの写真を読み直していない"),

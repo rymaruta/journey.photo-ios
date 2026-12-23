@@ -22,6 +22,8 @@ enum GoogleButtonColors {
 struct SignInView: View {
 
     var reason: String?
+    /// 登録の側に居る間の一言（「登録すると、〜」）。側を名指ししないで開いた画面だけが持つ
+    private var signUpReason: String?
 
     @EnvironmentObject private var auth: AuthStore
     @EnvironmentObject private var environment: AppEnvironment
@@ -82,9 +84,22 @@ struct SignInView: View {
 
     /// - Parameter entry: 開いたときの側。お願いの「新規登録」から来たら登録の側で開く（札 #630・2026-11-15）。
     ///   **画面の見た目と流れは変えない**——今の「アカウントを作る」を押した後と同じ状態から始めるだけ
-    init(reason: String?, entry: SignInEntry = .signIn) {
+    init(reason: String?, entry: SignInEntry) {
         self.reason = reason
         _mode = State(initialValue: entry == .signUp ? .signUp : .signIn)
+    }
+
+    /// 側を名指ししないで開く（マイページ・お知らせ・投稿など、押したのがログインとも登録とも決まっていない所）。
+    /// この端末でログインしたことが無い人は登録の側、ある人はログインの側（`SignInHistory`・2026-12-22 判断）。
+    /// 上の一言は、いま居る側に合わせる
+    init(reason: String?, signUpReason: String?, history: SignInHistory = SignInHistory()) {
+        self.init(reason: reason, entry: history.entry)
+        self.signUpReason = signUpReason
+    }
+
+    /// 上に出す一言（いま居る側に合わせる）
+    private var shownReason: String? {
+        mode == .signUp ? signUpReason ?? reason : reason
     }
 
     /// UI テストだけ: 登録の確認コードの画面から開く（`PreviewSession.opensVerificationCode`・見本のメールとパスワード）。
@@ -156,8 +171,8 @@ struct SignInView: View {
                                 .padding(.bottom, SignInLayout.headBottom)
                         }
                     VStack(alignment: .leading, spacing: metrics.gap) {
-                        if let reason {
-                            Text(reason).font(.callout).foregroundStyle(WebTheme.muted2)
+                        if let shownReason {
+                            Text(shownReason).font(.callout).foregroundStyle(WebTheme.muted2)
                                 .lineLimit(density == .regular ? nil : 2)
                         }
                         switch mode {
@@ -275,7 +290,7 @@ struct SignInView: View {
     private var density: SignInLayout.Density {
         SignInLayout.density(viewport: viewportHeight, signUp: mode == .signUp,
                              externalCount: (appleAvailable ? 1 : 0) + (googleShown ? 1 : 0),
-                             hasReason: reason != nil, largeText: typeSize > .large)
+                             hasReason: shownReason != nil, largeText: typeSize > .large)
     }
 
     private var metrics: SignInLayout.Metrics { SignInLayout.metrics(density) }

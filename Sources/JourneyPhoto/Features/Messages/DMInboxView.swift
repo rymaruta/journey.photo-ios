@@ -79,7 +79,8 @@ struct DMInboxView: View {
             if auth.isResolving {
                 ScrollView { JPLoadingState(kind: .people).padding(.horizontal, JPSpace.gutter) }
             } else if auth.userId == nil {
-                SignInView(reason: L("メッセージを見るにはログインしてください", "Sign in to see your messages"))
+                SignInView(reason: L("メッセージを見るにはログインしてください", "Sign in to see your messages"),
+                           signUpReason: SignUpBenefit.message.signUpReason)
             } else {
                 content
             }
