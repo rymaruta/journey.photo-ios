@@ -20,6 +20,27 @@ final class BurstShootingUITests: JPUITestCase {
         add(shot)
     }
 
+    /// 撮る画面を開く。「投稿」の一覧の「構図」のマスはカメラの無い端末では並ばないので、カメラが無くても開ける
+    /// 設定の「構図一覧」→ 三分割 →「この構図で撮る」から入る（撮る画面も「投稿する」までの流れも同じ部品）
+    private func openCamera(_ app: XCUIApplication, _ tabBar: XCUIElement) {
+        tabBar.buttons.element(boundBy: 4).tap()
+        let gear = app.buttons["設定"].firstMatch
+        XCTAssertTrue(waitForPredicate(gear, "exists == true AND isHittable == true"), "マイページの設定を押せない")
+        gear.tap()
+        let catalog = app.buttons["settings.compositionCatalog"].firstMatch
+        XCTAssertTrue(catalog.waitForExistence(timeout: 10), "設定に構図一覧の行が無い")
+        let bottom = app.windows.firstMatch.frame.maxY - 80
+        for _ in 0..<8 where !catalog.isHittable || catalog.frame.maxY > bottom { app.swipeUp(velocity: .slow) }
+        waitUntilStill(catalog)
+        catalog.tap()
+        let thirds = app.buttons["composition.catalog.thirds"].firstMatch
+        XCTAssertTrue(waitForPredicate(thirds, "exists == true AND isHittable == true"), "構図一覧に三分割が無い")
+        thirds.tap()
+        let shootButton = app.buttons["composition.explanation.shoot"].firstMatch
+        XCTAssertTrue(waitForPredicate(shootButton, "exists == true AND isHittable == true"), "「この構図で撮る」が無い")
+        shootButton.tap()
+    }
+
     func testHoldingTheShutterOpensTheChooserAndKeepsThePickedShots() {
         let app = XCUIApplication.jp()
         app.launchArguments += ["-legal.consent.version", "0"]
@@ -33,10 +54,7 @@ final class BurstShootingUITests: JPUITestCase {
         if agree.waitForExistence(timeout: 25) { agree.tap() }
         let tabBar = app.tabBars.firstMatch
         XCTAssertTrue(tabBar.waitForExistence(timeout: 20), "下のタブが出ない")
-        tabBar.buttons.element(boundBy: 2).tap()
-        let entry = app.buttons["post.choice.composition"].firstMatch
-        XCTAssertTrue(waitForPredicate(entry, "exists == true AND isHittable == true"), "構図を重ねて撮るの入口が無い")
-        entry.tap()
+        openCamera(app, tabBar)
 
         // 押し続けられることを一度だけ伝える
         let shutter = app.buttons["composeGuide.shutter"].firstMatch

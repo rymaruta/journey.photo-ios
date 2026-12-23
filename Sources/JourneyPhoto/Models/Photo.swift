@@ -126,7 +126,7 @@ struct Photo: Identifiable, Decodable, Equatable {
 
     /// **送る側にもなる。** 写真を直すときに座標も一緒に送るので
     /// `Encodable` が要る（`PhotoPatch.coords`）。
-    struct Coords: Codable, Equatable {
+    struct Coords: Codable, Hashable {
         let lat: Double
         let lng: Double
     }

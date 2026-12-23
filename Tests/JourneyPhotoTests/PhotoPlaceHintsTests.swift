@@ -177,6 +177,28 @@ final class PhotoPlaceHintsTests: XCTestCase {
         await noAccess.refresh(wanted: [noGPS], in: [noGPS], attaches: true)
     }
 
+    /// 画面は描くたびに写真ごとに聞くので、同じ位置の近くの観光スポットは1回だけ探す（7,000行あまりを毎回たどらない）
+    @MainActor
+    func testNearSpotsAreSearchedOncePerPosition() throws {
+        let json = "{\"spotId\":\"sp_k\",\"slug\":\"k\",\"name\":\"清水寺\",\"stage\":\"published\","
+            + "\"coords\":{\"lat\":34.99,\"lng\":135.79}}"
+        let spot = try JSONDecoder.api.decode(OfficialSpot.self, from: Data(json.utf8))
+        var searches = 0
+        let model = UploadPlaceHintsModel(findNearby: { _ in [] }, libraryCoordsNear: { _ in nil }, canReadLibrary: { false },
+                                          findSpots: { _, index in searches += 1; return index })
+        XCTAssertTrue(model.nearSpots(around: kiyomizu).isEmpty, "索引を読む前に候補が出た")
+        XCTAssertEqual(searches, 0)
+
+        model.useSpots([spot])
+        for _ in 0..<20 { XCTAssertEqual(model.nearSpots(around: kiyomizu).map(\.slug), ["k"]) }
+        XCTAssertEqual(searches, 1, "描くたびに探し直している")
+        _ = model.nearSpots(around: Photo.Coords(lat: 36.56, lng: 136.65))
+        XCTAssertEqual(searches, 2, "別の位置は別に探す")
+
+        model.useSpots([])
+        XCTAssertTrue(model.nearSpots(around: kiyomizu).isEmpty, "索引を入れ直したのに前の答えのまま")
+    }
+
     private func photo(exact: Photo.Coords?, at: Date) -> PendingPhoto {
         var prepared = ImagePreparer.Prepared(data: Data([1, 2, 3]), fileName: "p.jpg", contentType: "image/jpeg", exif: nil,
                                               coords: exact.map(PhotoPlaceHints.rounded), takenOn: nil)
