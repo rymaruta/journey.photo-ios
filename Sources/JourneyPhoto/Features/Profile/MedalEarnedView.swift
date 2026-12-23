@@ -136,6 +136,11 @@ struct MedalEarnedPresenter: ViewModifier {
             .task(id: auth.userId) {
                 KeyboardWatch.shared.start()
                 center.noteUser(auth.userId)
+                // Debug の見本: 買った直後の見せ方（`PreviewSession.purchaseMedals`）
+                if !PreviewSession.purchaseMedals.isEmpty {
+                    center.offerPurchased(PreviewSession.purchaseMedals, userId: auth.userId, remember: false)
+                    return
+                }
                 if let sample = PreviewSession.medalEarned {
                     center.offerPreview(sample)
                     return

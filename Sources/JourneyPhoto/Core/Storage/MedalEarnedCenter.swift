@@ -34,17 +34,27 @@ final class MedalEarnedCenter: ObservableObject {
 
     /// 出すのを待っている1枚
     @Published private(set) var pending: Earned?
-    /// 出している1枚
-    @Published var presented: Earned?
+    /// 出している1枚。**閉じたら**、買った直後の次の1枚（`purchaseQueue`）か、買ったあとの知らせ（`afterPurchase`）へ進む
+    @Published var presented: Earned? {
+        didSet { if oldValue != nil, presented == nil { advancePurchase() } }
+    }
     /// 「いまの段を確かめて」の回数（メダルのプッシュが前面で届いた）
     @Published private(set) var checkRequests = 0
 
     private var userId: String?
+    /// 買った直後に見せる残りの枚数（1枚ずつ見せる・サポーター章が先）
+    private var purchaseQueue: [Earned] = []
+    /// 買った直後の全画面を見終えたあとに出す知らせ（「Pro になりました」。全画面と重ならない順序にする）
+    private var afterPurchase: (() -> Void)?
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) { self.defaults = defaults }
 
     nonisolated static func key(_ userId: String) -> String { "medals.seen.\(userId)" }
+    /// 買った直後に見せ終えた Pro のメダルの鍵（人ごと）。同じ取引が届き直しても1度しか見せない。
+    /// `medals.seen` には入れない——あちらは「最初の1回は出さない」の目印で、鍵だけを書くと、まだ読んでいない人の
+    /// 最初の読み込みが「覚えた後」に見えてしまう
+    nonisolated static func shownKey(_ userId: String) -> String { "medals.purchased.\(userId)" }
 
     func requestCheck() { checkRequests += 1 }
 
@@ -53,6 +63,8 @@ final class MedalEarnedCenter: ObservableObject {
         guard id != userId else { return }
         userId = id
         pending = nil
+        purchaseQueue = []
+        afterPurchase = nil
         presented = nil
     }
 
@@ -79,6 +91,34 @@ final class MedalEarnedCenter: ObservableObject {
         pending = Earned(badge: badge, progress: PreviewSession.badgeStatus?.progress[badge.key])
     }
     private var previewOffered = false
+
+    /// **買った直後**の Pro のメダル（サポーター章と季節の章・`StoreService.purchasedMedals`）を、1枚ずつ見せる待ちに入れる。
+    /// 課金の画面を閉じたあとに呼ぶ（購入の画面の上には重ねない）。見せるのは `.purchased` の購入だけ——復元と
+    /// `Transaction.updates` では呼ばない。見せた鍵は覚え、同じ鍵は2度見せない。`thanks` は全画面を見終えたあとに出す
+    /// （見せるものが無ければすぐ出す）。`remember: false` は Debug の見本（何度でも見せる）
+    func offerPurchased(_ medals: [EarnedBadge], userId: String?, remember: Bool = true, thanks: (() -> Void)? = nil) {
+        guard let userId, !userId.isEmpty else { thanks?(); return }
+        noteUser(userId)
+        let shown = remember ? Set(defaults.stringArray(forKey: Self.shownKey(userId)) ?? []) : []
+        let fresh = medals.filter { !shown.contains($0.key) }
+        guard !fresh.isEmpty else { thanks?(); return }
+        if remember { defaults.set(Array(shown.union(fresh.map(\.key))).sorted(), forKey: Self.shownKey(userId)) }
+        // 進み具合は無い（回数で取るメダルではない）。「あと◯」の行は出ない
+        var queue = fresh.map { Earned(badge: $0, progress: nil) }
+        purchaseQueue = Array(queue.dropFirst())
+        afterPurchase = thanks
+        pending = queue.removeFirst()
+    }
+
+    /// 買った直後の1枚を閉じた。次の1枚があれば待ちに入れ、無ければ知らせを出す
+    private func advancePurchase() {
+        if !purchaseQueue.isEmpty {
+            pending = purchaseQueue.removeFirst()
+        } else if let thanks = afterPurchase {
+            afterPurchase = nil
+            thanks()
+        }
+    }
 
     func present() {
         guard presented == nil, let next = pending else { return }

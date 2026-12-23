@@ -224,6 +224,64 @@ final class ProPurchaseTests: XCTestCase {
         XCTAssertEqual(wording.refusal, .familyShared)
     }
 
+    // MARK: - 買った直後の Pro のメダル（2026-12-23）
+
+    private let boughtAt = ISO8601DateFormatter().date(from: "2026-12-23T09:00:30Z")!
+
+    private func badges(_ pairs: [(String, String?)]) -> BadgeSet {
+        BadgeSet(pairs.map { EarnedBadge(key: $0.0, tier: 1, at: $0.1) })
+    }
+
+    /// 今回付いたサポーター章と季節の章だけ取り出す。サポーター章が先、季節の章が後
+    func testNewMedalsAreTheOnesJustEarned() {
+        let now = "2026-12-23T09:00:00Z"
+        let response = badges([("proWinter2026", now), ("supporter", now), ("first", now)])
+        let medals = PurchaseDelivery.newMedals(in: response, held: [], now: boughtAt)
+        XCTAssertEqual(medals.map(\.key), ["supporter", "proWinter2026"], "サポーター章が先・写真のメダルは入れない")
+    }
+
+    /// 買う前から持っていた物は除く（買い直した人・前の季節の章）
+    func testNewMedalsSkipWhatWasAlreadyHeld() {
+        let now = "2026-12-23T09:00:00Z"
+        let response = badges([("supporter", now), ("proWinter2026", now)])
+        XCTAssertEqual(PurchaseDelivery.newMedals(in: response, held: ["supporter"], now: boughtAt).map(\.key), ["proWinter2026"])
+        XCTAssertTrue(PurchaseDelivery.newMedals(in: response, held: ["supporter", "proWinter2026"], now: boughtAt).isEmpty)
+        // 控えが古くて持っていないと見えても、受け取った時刻が前なら今回ではない
+        let old = badges([("supporter", "2026-11-01T09:00:00Z")])
+        XCTAssertTrue(PurchaseDelivery.newMedals(in: old, held: [], now: boughtAt).isEmpty)
+        // 時刻の無い鍵は今回と言い切れない
+        XCTAssertTrue(PurchaseDelivery.newMedals(in: badges([("supporter", nil)]), held: [], now: boughtAt).isEmpty)
+    }
+
+    /// Sandbox（サーバーが Pro のメダルを付けない）・読めない応答・絵の無い年の章は、空
+    func testNewMedalsAreEmptyWhenServerGivesNone() {
+        XCTAssertTrue(PurchaseDelivery.newMedals(in: BadgeSet(), held: [], now: boughtAt).isEmpty)
+        XCTAssertTrue(PurchaseDelivery.newMedals(in: nil, held: [], now: boughtAt).isEmpty)
+        let noArt = badges([("proWinter2035", "2026-12-23T09:00:00Z")])
+        XCTAssertTrue(PurchaseDelivery.newMedals(in: noArt, held: [], now: boughtAt).isEmpty, "絵の無い年の章を出した")
+    }
+
+    /// 200 の本文からバッジを読む。**読めない本文でも購入は成功のまま**（メダルが無いだけ）
+    func testSubmitReadsBadgesButNeverFailsOnTheBody() async {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [StubProtocol.self]
+        StubProtocol.reset()
+        defer { StubProtocol.reset() }
+        let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
+                            tokenProvider: StubTokenProvider(token: "ID"), session: URLSession(configuration: config))
+        StubProtocol.respond(status: 200, body: #"{"userId":"u1","pro":true,"badges":{"supporter":{"tier":1,"at":"2026-12-23T09:00:00Z"}}}"#)
+        let ok = await PurchaseService(api: api).submit(signedTransaction: "a.b.c")
+        XCTAssertEqual(ok.outcome, .accepted)
+        XCTAssertEqual(ok.badges?["supporter"]?.at, "2026-12-23T09:00:00Z")
+        StubProtocol.respond(status: 200, body: "not json")
+        let broken = await PurchaseService(api: api).submit(signedTransaction: "a.b.c")
+        XCTAssertEqual(broken.outcome, .accepted, "本文が読めないだけで購入を失敗にした")
+        XCTAssertNil(broken.badges)
+        StubProtocol.respond(status: 200, body: "{}")
+        let empty = await PurchaseService(api: api).submit(signedTransaction: "a.b.c")
+        XCTAssertEqual(empty.outcome, .accepted)
+    }
+
     /// 失敗の本文の `code` を読む
     func testDecodesErrorCode() {
         XCTAssertEqual(APIClient.errorCode(from: Data(#"{"error":"x","code":"linked_to_other_account"}"#.utf8)), "linked_to_other_account")
