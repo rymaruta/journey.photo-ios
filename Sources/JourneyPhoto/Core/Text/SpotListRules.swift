@@ -220,6 +220,42 @@ enum SpotListRules {
         return sorted(named(chosen, query: state.name, aliases: aliases), by: state.sort, month: month, here: here)
     }
 
+    /// 国の一覧の種類のチップ1つ（`category` が nil は「すべて」）
+    struct CategoryChip: Equatable, Identifiable, Sendable {
+        let category: String?
+        let count: Int
+        var id: String { category ?? "all" }
+        var label: String { category ?? L("すべて", "All") }
+    }
+
+    /// 国の一覧の種類のチップ。「すべて」が先、あとは**その国に多い順**（同じ数なら名前の順）
+    static func categoryChips(_ spots: [OfficialSpot]) -> [CategoryChip] {
+        guard !spots.isEmpty else { return [] }
+        var counts: [String: Int] = [:]
+        for spot in spots { if let category = categoryName(spot) { counts[category, default: 0] += 1 } }
+        return [CategoryChip(category: nil, count: spots.count)]
+            + counts.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
+                .map { CategoryChip(category: $0.key, count: $0.value) }
+    }
+
+    /// 種類（空なら nil）
+    static func categoryName(_ spot: OfficialSpot) -> String? {
+        let name = spot.category?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return name.isEmpty ? nil : name
+    }
+
+    /// 国の一覧の行。種類で絞り、おすすめ順。**絞っていないときは代表の観光スポットを先頭に置く**
+    /// （国の札の写真を押して来たので、その場所がすぐ見える）
+    static func countryRows(_ spots: [OfficialSpot], country: String, category: String?, month: Int) -> [Row] {
+        let chosen = category.map { c in spots.filter { categoryName($0) == c } } ?? spots
+        var rows = sorted(chosen, by: .recommended, month: month, here: nil)
+        if category == nil, let cover = CountryCover.pick(spots, country: country),
+           let i = rows.firstIndex(where: { $0.spot.spotId == cover.spotId }) {
+            rows.insert(rows.remove(at: i), at: 0)
+        }
+        return rows
+    }
+
     /// 季節の一覧の上の県のチップ1つ
     struct PrefectureChip: Equatable, Sendable {
         let prefecture: String
@@ -235,6 +271,8 @@ enum SpotListRules {
                 spot.region?.prefecture == p
                     && (city.map { c in spot.region?.city.map(cityName) == c } ?? true)
             }
+        case .country(let country):
+            return published.filter { $0.countryAbroad == country }
         case .filtered(let filter):
             return published.filter(filter.matches)
         case .near:
@@ -264,8 +302,15 @@ enum SpotListRules {
     static func subline(_ spot: OfficialSpot) -> String {
         let city = spot.region?.city.map(cityName) ?? ""
         let place = city.isEmpty ? (spot.region?.prefecture ?? spot.region?.country ?? "") : city
-        let kind = spot.category?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return [place, kind].filter { !$0.isEmpty }.joined(separator: "\u{3000}")
+        return [place, categoryName(spot) ?? ""].filter { !$0.isEmpty }.joined(separator: "\u{3000}")
+    }
+
+    /// 国の一覧の行の2行目「種類　州や地方」。州や地方が無ければ市町村。国の名前と同じ字は出さない（香港など）
+    static func countrySubline(_ spot: OfficialSpot) -> String {
+        let place = [spot.region?.prefecture, spot.region?.city]
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { !$0.isEmpty && $0 != spot.countryAbroad }
+        return [categoryName(spot), place].compactMap { $0 }.joined(separator: "\u{3000}")
     }
 
     /// 市町村の名前から郡を落とす（「積丹郡積丹町」→「積丹町」）。郡だけの字はそのまま
@@ -280,6 +325,8 @@ enum SpotListRules {
 enum SpotListKind: Hashable, Sendable {
     /// 県の一覧（市町村の候補からは、その市町村だけ）
     case prefecture(String, city: String? = nil)
+    /// 海外の国と地域の一覧（国の札から・2026-12-23）
+    case country(String)
     /// 季節の一覧（「季節で探す」の札・候補の季節から）
     case filtered(SpotListFilter)
     /// 近くの一覧
@@ -295,6 +342,8 @@ struct SpotListBuild: Equatable, Sendable {
     var total = 0
     /// 県の一覧の季節のチップ
     var seasonChips: [SpotListRules.Chip] = []
+    /// 国の一覧の種類のチップ
+    var categoryChips: [SpotListRules.CategoryChip] = []
     /// 季節の一覧の県のチップ（多い県から8つ）
     var prefectureChips: [SpotListRules.PrefectureChip] = []
     var rows: [SpotListRules.Row] = []
@@ -321,6 +370,9 @@ struct SpotListBuild: Equatable, Sendable {
         case .prefecture:
             out.seasonChips = SpotListRules.chips(scope, month: input.month)
             out.rows = SpotListRules.rows(base, state: input.state, month: input.month, here: input.here, aliases: aliases)
+        case .country(let country):
+            out.categoryChips = SpotListRules.categoryChips(scope)
+            out.rows = SpotListRules.countryRows(scope, country: country, category: input.state.category, month: input.month)
         case .filtered:
             out.prefectureChips = SpotListRules.prefectureChips(scope)
             if let p = input.prefectureChip { base = base.filter { $0.region?.prefecture == p } }
@@ -337,16 +389,19 @@ struct SpotListBuild: Equatable, Sendable {
     }
 }
 
-/// 県の一覧で選んでいるもの（季節のチップ・名前で絞る字・並び）。**どれかを替えても、ほかは残す**。
+/// 県と国の一覧で選んでいるもの（季節や種類のチップ・名前で絞る字・並び）。**どれかを替えても、ほかは残す**。
 /// 観光スポットの頁から戻ったときもそのまま（画面が持ち続ける・`SpotListRulesTests`）
 struct SpotListState: Equatable, Sendable {
     var filter: SpotListFilter?
+    /// 国の一覧で選んでいる種類（nil は「すべて」）
+    var category: String?
     var name: String = ""
     var sort: SpotListSort = .recommended
 
     /// 絞り込みを外す（並びは残す・「絞り込みを外す」のボタン）
     mutating func clearFilters() {
         filter = nil
+        category = nil
         name = ""
     }
 

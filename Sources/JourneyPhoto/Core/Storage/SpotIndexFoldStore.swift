@@ -1,6 +1,6 @@
 import Foundation
 
-/// 一覧の開け閉めと見ていた位置を、範囲（全国・海外）ごとに端末に覚える。
+/// 全国の一覧の開け閉めと見ていた位置を、端末に覚える。
 /// 人の好みで、アカウントの中身ではない（`StoryAudioPreference` と同じく端末ごと・ログアウトで消さない）
 struct SpotIndexFoldStore {
 
@@ -12,23 +12,19 @@ struct SpotIndexFoldStore {
         self.defaults = defaults
     }
 
-    /// 範囲ごとの鍵。探すの「全国の一覧」とスタンプ帳の「すべて」は同じ `.all` の一覧なので、開け閉めと位置を分け合う
-    /// （2026-11-30 判断・意図どおり。どちらから開いても、同じ全国の一覧の続きから見られる）
-    static func key(for scope: SpotIndexScope) -> String {
-        switch scope {
-        case .all: return "\(key):all"
-        case .abroad: return "\(key):abroad"
-        }
-    }
+    /// 「全国の一覧」とスタンプ帳の「すべて」は同じ一覧なので、開け閉めと位置を分け合う
+    /// （2026-11-30 判断・意図どおり。どちらから開いても、同じ全国の一覧の続きから見られる）。
+    /// 末尾の「all」は、海外だけの一覧（2026-12-23 に国の札 `CountryGridView` へ替えた）と分けていたころの名残。覚えた形を失わないように残す
+    private static let nationalKey = "\(key):all"
 
-    func load(_ scope: SpotIndexScope) -> SpotIndexFolds {
-        guard let data = defaults.data(forKey: Self.key(for: scope)),
+    func load() -> SpotIndexFolds {
+        guard let data = defaults.data(forKey: Self.nationalKey),
               let folds = try? JSONDecoder().decode(SpotIndexFolds.self, from: data) else { return SpotIndexFolds() }
         return folds
     }
 
-    func save(_ folds: SpotIndexFolds, for scope: SpotIndexScope) {
+    func save(_ folds: SpotIndexFolds) {
         guard let data = try? JSONEncoder().encode(folds) else { return }
-        defaults.set(data, forKey: Self.key(for: scope))
+        defaults.set(data, forKey: Self.nationalKey)
     }
 }

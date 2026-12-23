@@ -97,11 +97,15 @@ struct OfficialSpotRow: View {
 /// - 右は「行きたい」の旗（2026-12-22）。行の外に重ねるので、この部品は場所だけ空ける
 ///   （呼ぶ側が `NavigationLink` に `.spotWishFlag(_:)` を付ける）
 /// - 行の高さは 72 以上・下に白 8% の線
+/// - **国の一覧の行**（`abroad`・2026-12-23 owner の絵）は、写真を横長の 92×70 にし、2行目を「種類　州や地方」にする
+///   （`SpotListRules.countrySubline`・知らない町の名前より、何の場所かを先に言う）
 struct PlaceSpotRow: View {
     let spot: OfficialSpot
     var km: Double?
+    var abroad = false
 
     nonisolated static let photoSize: CGFloat = 56
+    nonisolated static let abroadPhotoSize = CGSize(width: 92, height: 70)
     nonisolated static let rowHeight: CGFloat = 72
 
     var body: some View {
@@ -115,7 +119,8 @@ struct PlaceSpotRow: View {
                         .foregroundStyle(WebTheme.text3)
                 }
             }
-            .frame(width: Self.photoSize, height: Self.photoSize)
+            .frame(width: abroad ? Self.abroadPhotoSize.width : Self.photoSize,
+                   height: abroad ? Self.abroadPhotoSize.height : Self.photoSize)
             .background(WebTheme.surface3)
             .clipShape(RoundedRectangle(cornerRadius: JPRadius.s))
             .accessibilityHidden(true)
@@ -125,7 +130,7 @@ struct PlaceSpotRow: View {
                     .foregroundStyle(WebTheme.text)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
-                let sub = SpotListRules.subline(spot)
+                let sub = abroad ? SpotListRules.countrySubline(spot) : SpotListRules.subline(spot)
                 if !sub.isEmpty || km != nil {
                     HStack(spacing: JPSpace.xs) {
                         if !sub.isEmpty { Text(sub).lineLimit(1) }

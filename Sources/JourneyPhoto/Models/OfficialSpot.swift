@@ -158,9 +158,13 @@ struct OfficialSpot: Decodable, Identifiable, Equatable {
     var isDraft: Bool { stage != "published" }
 
     /// 日本の外の観光スポットか（国はサイトが日本の外の行だけに載せる。「日本」と書かれていても日本の行として扱う）
-    var isAbroad: Bool {
-        guard let country = region?.country?.trimmingCharacters(in: .whitespaces), !country.isEmpty else { return false }
-        return country != "日本"
+    var isAbroad: Bool { countryAbroad != nil }
+
+    /// 日本の外の観光スポットの国の名前。日本の行と、国の無い行は nil
+    var countryAbroad: String? {
+        guard let country = region?.country?.trimmingCharacters(in: .whitespaces), !country.isEmpty,
+              country != "日本" else { return nil }
+        return country
     }
 
     /// 「[都道府県] · [市区町村]」。どちらも無ければ nil（空の行を置かない）
