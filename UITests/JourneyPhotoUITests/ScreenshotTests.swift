@@ -11298,8 +11298,29 @@ final class ScreenshotTests: JPUITestCase {
             pushes += 1
         }
         guard author.exists, author.isHittable else { XCTFail("\(label): 写真の作者の行が押せない"); return false }
+        logDetailFrames(app, "押す前")
         author.tap()
+        logDetailFrames(app, "押した直後")
+        Thread.sleep(forTimeInterval: 3)
+        logDetailFrames(app, "3秒後")
         return true
+    }
+
+    /// 写真の詳細の部品の位置を1行でログに出す。作者の行を押しても人のページへ行かなかった回
+    /// （run 51348097623）で、行がずれたのか、下の入力欄に隠れたのかを数字で見分ける（札 #1055）
+    private func logDetailFrames(_ app: XCUIApplication, _ step: String) {
+        guard let root = try? app.snapshot() else { return print("[detailFrames] \(step): 写し取れない") }
+        var found: [String] = []
+        func walk(_ node: any XCUIElementSnapshot) {
+            let isInput = [.textField, .textView, .keyboard, .tabBar, .navigationBar, .alert, .sheet].contains(node.elementType)
+            if isInput || node.identifier.hasPrefix("photo.") || node.identifier.hasPrefix("userProfile.") {
+                let f = node.frame
+                found.append("\(node.elementType.rawValue):\(node.identifier)@\(Int(f.minX)),\(Int(f.minY)),\(Int(f.width))x\(Int(f.height))")
+            }
+            node.children.forEach(walk)
+        }
+        walk(root)
+        print("[detailFrames] \(step): \(found.joined(separator: " | "))")
     }
 
     /// 押せるストーリーの輪が出るまで待つ（前の画面に残った作者の顔は押せないので、押せる輪だけを数える）
