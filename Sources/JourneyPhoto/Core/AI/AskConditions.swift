@@ -159,9 +159,12 @@ struct AskConditions: Equatable, Sendable {
                 if word != "梅雨" { others.append(word) }
             }
         }
-        // 「お寺じゃなくて別のお寺」は、お寺を探している
+        // 「お寺じゃなくて別のお寺」は、お寺を探している。「京都は去年行ったけど、京都の別の寺」も京都
         c.notTopics.removeAll { c.topics.contains($0) }
+        c.notPlaces.removeAll { p in places.contains { $0.place == p } }
         c.place = combined(places)
+        // 「関西は行ったけど京都がいい」の京都は、外した中にある
+        if let place = c.place { c.notPlaces.removeAll { place.isInside($0) } }
         if c.place == nil, folded.contains("日本以外") { c.place = AskPlace(label: L("海外", "abroad"), area: .abroad) }
         if c.place == nil, let t = c.topics.first(where: { !$0.countries.isEmpty }) {
             c.place = AskPlace(label: L("海外", "abroad"), area: .countries(t.countries))
@@ -183,6 +186,8 @@ struct AskConditions: Equatable, Sendable {
         for r in AskQuery.nearRanges(in: chars, after: nameEnds, sentence: folded, inPlace: inPlace) { use(r) }
         // 「清水寺は歩いて行ける？」も、行き方の質問
         if !nearHit, !c.gaps.contains(.access), folded.range(of: AskQuery.walkAccessPattern, options: .regularExpression) != nil { c.gaps.append(.access) }
+        // 「夜じゃなくて朝の海」「冬以外で」の夜と冬は、断られた時
+        for r in Self.turnedDownTimes(folded) { use(r) }
 
         // 残りの字から、季節、時間帯、月、数、表に無い言葉を読む（今の言葉の表のまま）
         let reading = SearchSentence.readByTable(String(rest))
@@ -284,19 +289,60 @@ struct AskConditions: Equatable, Sendable {
 
     /// 名前や地名のすぐ後ろが、それを外す言い方か（「〜以外」「〜じゃなくて」「〜を除いて」「〜はもう行った」）。
     /// 「〜だけじゃなくて」は断っていない（すぐ後ろが「だけ」なので当たらない）。「京都ではなくなった？」「京都じゃない？」も違う
-    static func turnsDown(_ after: String) -> Bool {
+    /// `what`: 地名と見たいものは、広い（「京都は去年行ったけど、また行きたい」「紅葉はもう見たけど、まだ見られる所は？」）。行ったことだけでは外さず、
+    /// 「別の所」か、代わりの地名や見たいもの（`replaced`）が続くときだけ外す
+    static func turnsDown(_ after: String, _ what: TurnedDown = .name, replaced: Bool = false) -> Bool {
         func hit(_ pattern: String) -> Bool { after.range(of: "^[\\s、]*(\(pattern))", options: .regularExpression) != nil }
+        func has(_ pattern: String) -> Bool { after.range(of: pattern, options: .regularExpression) != nil }
         if hit("以外|いがい") { return true }
-        if hit("を?(除い|除き|除く|のぞい|のぞき|抜い|外し|はずし|避け|さけ)|(は|の)?(抜き|ぬき)(で|の|に|が|なら)") { return true }
-        if hit("(では|じゃ)なく(?!て?も|な[っるりれ])") { return true }
-        if hit("(では|じゃ)ない(?!の?(です|でしょ|だろ|だっ)?(か|よ|ね|けど|が)?([?？。、]|$)|か|ん|と|って|けど|なら|です|よ)") { return true }
-        if hit("は、?(もう)?(いいから|いいので|いいや|パス|嫌|いや(だ|で|な)|やめ(て|と|た)|避け|外し|はずし|抜い|除)") { return true }
-        // もう行った。「もう行ったほうがいい？」「行ったあとに寄れる所」「もう行ったことある？」は断っていない
-        let went = "(行った|いった|行きました|行ってきた|見た|みた)"
-        let other = "[^?？]*(別|ほか|他|違う|ちがう|以外|次)"
-        if hit("(は|には|へは|も|に)?、?((もう|すでに|前に|以前|この前|何度も|何度か|何回も|何回か|去年|昨日|一度)、?)+\(went)(?!方|ほう|後|あと|帰り|ついで|時|とき|ら|り|の?[?？]|か(?!ら)|こと(が|は|も)?(ある|あります|ありません|あった)(か|の)?[?？])") { return true }
-        if hit("(は|には|へは|も|に)?\(went)こと(が|は|も)?(ある|あります|あった)(の?(から|ので|んで|し)|[。、\\s]|$)") { return true }
-        return hit("(は|には|へは|も|に)?\(went)(こと(が|は|も)?(ある|あります|あった))?(から|ので|んで|んだけど|けど|し|んですが|んですけど)\(other)")
+        // 「海のぞい」（海沿い）は「を」が無い。「外したくない」「避けられない」は断っていない
+        let out = "(除い|除き|除く|抜い|避け(?!ら)|(外し|はずし)(て|た(?!く)))"
+        if hit("を?\(out)|を(のぞい|のぞき|さけ(?!ら))|(は|の)?(抜き|ぬき|なし|無し)(で(?!も)|の|に|が|なら)|と(は|も)?(別|違う|ちがう)(?!の?[?？])") { return true }
+        if hit("(では|じゃ)なく(?!て?も|な[っるりれ])|じゃなし(に|で)") { return true }
+        // 「沖縄じゃないみたいな海」は、比べているだけ
+        if hit("(では|じゃ)ない(?!の?(です|でしょ|だろ|だっ)?(か|よ|ね|けど|が)?([?？。、]|$)|か|ん|と(?!こ)|って|けど|なら|です|よ|みたい)") { return true }
+        // 「パスで回れる」「パス使える？」は乗り放題のパス。「嫌いじゃない」「いやでも」は断っていない
+        let stop = "(?=[。、\\s]|$)"
+        if hit("は、?(もう)?(いいから|いいので|いいや|パス(して|する|した|だ|です|で?\(stop))|嫌い?(だ|な(?!く)|です|で?\(stop))|いや(だ|な(?!く)|で\(stop))|やめ(て|と|た)|\(out))|は、?もういい(です|かな)?\(stop)") { return true }
+        // 近くの別の所なら、その所の近くを探している（その所そのものは、近くの一覧に出ない）
+        if what == .name, !replaced, has("近く|ちかく|近所|周辺|付近|周り") { return false }
+        // また行きたい、別の季節に、の話なら、その所のこと
+        if has("また(?!は)|もう(一度|1度|いちど|一回|1回)|再訪|再び|ふたたび|今年は|今度は|来年|まだ|(別|違う|ちがう|他|ほか)の?(季節|時期|時間|角度|見方|楽しみ|日(?!本))|どっち|どちら|比べ") { return false }
+        // もう行った、飽きた、混んでいる。「もう行ったほうがいい？」「行ったあとに寄れる所」「もう行ったことある？」は断っていない
+        let been = "(行った|いった|行きました|行ってきた|行ってきました|行って(い)?る|見た|みた|見ました|見て(い)?る)"
+        let tired = "(飽き(た|て(い)?る|ました)|混んで(い)?(る|て)|混む|遠い)"
+        let since = "(こと(が|は|も)?(ある|あります|あった))?(んです|のです|んだ|のだ|です|の)?(から|ので|んで|けど|けれど|けれども|し|が(?=[、\\s])|。|、)"
+        let reason = "((は|には|へは|も|に|へ)、?[^、。?？]{0,10}|(もう)?)(\(been)|\(tired))\(since)"
+        let place = "(所|ところ|とこ|場所|スポット|名所|県|地方|地域|街|町|国|エリア|もの|に(は|も|どこ)|の?(が|は)?([。?？\\s]|$))"
+        if hit(reason) {
+            if replaced { return true }
+            let other = "(別|べつ|ほか|他|違う|ちがう)の?"
+            if what != .name, has("\(other)\(place)") { return true }
+            if what == .name, has("\(other)|以外|次(は|に|に行くなら|行くなら)?、?(どこ|の?\(place))") { return true }
+        }
+        let already = "(もう|すでに|前に|以前|この前|この間|何度も|何度か|何回も|何回か|去年|昨日|先月|先週|一度)"
+        let done = "(?=の?(から|ので|んで(?!す)|し(?!て)|よ)|[。、\\s]|$)"
+        // 「桜はもう見たから次は藤」の桜は済んだ。地名（「京都はもう行ったから」）は、京都の話の続きのこともある
+        if what == .topic { return hit("(は|も)?、?\(already)、?\(been)の?(から|ので)") }
+        guard what == .name else { return false }
+        return hit("(は|には|へは|も|に)?、?(\(already)、?)+\(been)(こと(が|は|も)?(ある|あります|あった))?\(done)")
+            || hit("(は|には|へは|も|に)?\(been)こと(が|は|も)?(ある|あります|あった)\(done)")
+    }
+
+    /// 断られた言葉の種類（`turnsDown`）
+    enum TurnedDown { case name, place, topic }
+
+    /// 「夜じゃなくて朝の海」の「夜」。季節と時間帯の、すぐ後ろが断る言い方の字
+    static func turnedDownTimes(_ text: String) -> [Range<Int>] {
+        var out: [Range<Int>] = []
+        var at = text.startIndex
+        let times = "(早朝|朝|昼間|昼|夕方|夜中|夜|春|夏|秋|冬)(?=以外|(では|じゃ)(なく(?!て?も|な)|ない(?!か|と(?!こ)|の?[?？]|$)))"
+        while at < text.endIndex, let r = text.range(of: times, options: .regularExpression, range: at..<text.endIndex) {
+            let start = text.distance(from: text.startIndex, to: r.lowerBound)
+            out.append(start..<(start + text.distance(from: r.lowerBound, to: r.upperBound)))
+            at = r.upperBound
+        }
+        return out
     }
 
     /// 外す地名、見たいもの、所の名前の番号（`turnsDown`）。「東京と神奈川以外」は両方
@@ -313,7 +359,15 @@ struct AskConditions: Equatable, Sendable {
             let after = String(chars[end...])
             // 向き不向きの希望（「有名じゃない所」）は、「以外」と書かれたときだけ外す
             let isWish = { if case .topic(let t) = matches[i].hit { return t.kind != .subject }; return false }()
-            if isWish ? after.hasPrefix("以外") : turnsDown(after) {
+            let what: TurnedDown = { if case .spots = matches[i].hit { return .name }; if case .place = matches[i].hit { return .place }; return .topic }()
+            // 「清水寺は行ったから金閣寺がいい」「京都は行ったから奈良」「東尋坊に行ったから次は金沢」は、代わりを言っている
+            let replaced = matches.indices.contains { k in
+                guard k > i, !out.contains(k), matches[k].hit != matches[i].hit else { return false }
+                if sameKind(matches[k].hit, matches[i].hit) { return true }
+                if what == .name, case .place = matches[k].hit { return !AskQuery.mentionsNear(after) }
+                return false
+            }
+            if isWish ? after.hasPrefix("以外") : turnsDown(after, what, replaced: replaced) {
                 // 「清水寺の紅葉じゃなくて別の紅葉」で断ったのは、清水寺
                 if case .topic = matches[i].hit, !after.hasPrefix("以外"), i > 0, case .spots = matches[i - 1].hit,
                    String(chars[matches[i - 1].range.upperBound..<matches[i].range.lowerBound]) == "の",
@@ -325,7 +379,7 @@ struct AskConditions: Equatable, Sendable {
                 continue
             }
             guard out.contains(i + 1), sameKind(matches[i].hit, matches[i + 1].hit), end <= matches[i + 1].range.lowerBound,
-                  ["と", "や", "、", "か", "とか"].contains(String(chars[end..<matches[i + 1].range.lowerBound])) else { continue }
+                  ["と", "や", "、", "か", "とか", "も", "も、"].contains(String(chars[end..<matches[i + 1].range.lowerBound])) else { continue }
             out.insert(i)
         }
         return out

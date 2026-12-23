@@ -75,4 +75,56 @@ final class AskRereadTests: XCTestCase {
         }
         for q in ["最寄り駅はどこ？", "兼六園の最寄り駅は？"] { XCTAssertFalse(try conditions(q).near, q) }
     }
+
+    // MARK: - 断る言い方
+
+    /// 行ったことがあるだけでは、地名も名前も外さない
+    func testHavingBeenThereIsNotTurningItDown() throws {
+        for q in ["京都には何度か行ったけど、次に行くならどこ？", "京都に行ったけど、次は紅葉の時期に行きたい", "京都は去年行ったけどまた行きたい", "京都は去年行った。今年は紅葉の時期に行きたい", "京都には一度行ったことがある。もう一度行くならどこ？",
+                  "京都は前に行った。また行きたい寺を教えて", "京都は一度行ったけど別の季節に行きたい", "京都はパス使える？", "京都はパスで回れる寺ある？", "京都はいやでも混む？", "京都は嫌いじゃない", "京都は外したくない、庭園は？", "京都じゃないみたいな町並み"] {
+            let c = try conditions(q)
+            XCTAssertEqual(c.notPlaces, [], q)
+            XCTAssertEqual(c.place?.label, "京都府", q)
+        }
+        for q in ["函館山に行ったことがあるんですが、次に行くなら夜景はいつがいい？", "函館山に行ったけど他の季節はどう？"] {
+            XCTAssertEqual(try conditions(q).named, .itself, q)
+            XCTAssertEqual(try conditions(q).notNames, [], q)
+        }
+        for q in ["清水寺に行ったので、次は近くの紅葉を見たい", "清水寺は見たから次は近くの寺がいい", "清水寺に行ったけど、他に近くで見る所ある？"] {
+            let b = try brief(q, here: tokyo)
+            XCTAssertEqual(b.conditions.named, .around, q)
+            XCTAssertFalse(names(b).contains("清水寺"), q)
+        }
+        XCTAssertEqual(try conditions("紅葉はもう見たけど、まだ見られる所は？").subjects.map(\.id), ["koyo"])
+        XCTAssertEqual(try conditions("海のぞいのカフェ").notTopics, [])
+        XCTAssertEqual(try conditions("城は嫌いじゃない").notTopics, [])
+    }
+
+    func testMoreWaysToTurnDown() throws {
+        for q in ["函館山ではないところで夜景", "函館山じゃないとこの夜景", "函館山はこの間行ったから他の夜景", "函館山は先月行ったから他の夜景", "函館山はもう行ってるから別の夜景", "函館山は飽きたから別の夜景", "函館山は混んでるから別の夜景",
+                  "函館山なしで北海道の夜景", "函館山はなしで夜景", "函館山とは別の夜景", "函館山じゃなしに別の夜景", "北海道の夜景、函館山はもういい"] {
+            let b = try brief(q)
+            XCTAssertEqual(b.conditions.notNames, ["函館山"], q)
+            XCTAssertFalse(names(b).isEmpty, q)
+            XCTAssertFalse(names(b).contains("函館山 山頂展望台"), q)
+        }
+        XCTAssertEqual(try conditions("清水寺も兼六園も行ったから他の庭園").notNames, ["清水寺", "兼六園"])
+        XCTAssertEqual(try conditions("兼六園に行ったので別の日本庭園").notNames, ["兼六園"])
+        for q in ["京都は飽きたから別の所で紅葉", "京都は混んでるから違う県で紅葉", "京都じゃないとこで紅葉", "京都は嫌だ、紅葉が見たい", "京都はパスで、紅葉の所"] { XCTAssertEqual(try conditions(q).notPlaces.map(\.label), ["京都府"], q) }
+        // 代わりを言っている
+        let nara = try conditions("京都は行ったから奈良のお寺がいい")
+        XCTAssertEqual(nara.place?.label, "奈良県")
+        let moved = try conditions("とうじんぼうに行ったから次は金沢")
+        XCTAssertEqual(moved.notNames, ["とうじんぼう"])
+        XCTAssertEqual(moved.place?.label, "金沢市")
+        let kept = try conditions("お寺じゃないところがいい", past: [koyo])
+        XCTAssertEqual(kept.subjects.map(\.id), ["koyo"])
+        XCTAssertEqual(kept.notTopics.map(\.id), ["temple"])
+        XCTAssertEqual(try conditions("桜はもう見たから次は紅葉").subjects.map(\.id), ["koyo"])
+        XCTAssertEqual(try conditions("桜はもう見たから、次におすすめは？").notTopics.map(\.id), ["sakura"])
+        // 季節と時間帯
+        XCTAssertEqual(try conditions("夜じゃなくて朝の海").dayPart, .morning)
+        XCTAssertEqual(try conditions("冬じゃなくて夏に行ける海").season, .summer)
+        XCTAssertEqual(try conditions("冬じゃないと見られない景色").season, .winter)
+    }
 }
