@@ -221,7 +221,7 @@ struct SpotListMapView: View {
             NavigationLink {
                 OfficialSpotView(spot: spot, spots: source, photos: photos, photosKnown: photosKnown)
             } label: {
-                PlaceSpotRow(spot: spot)
+                PlaceSpotRow(spot: spot, abroad: list.abroad)
                     .padding(.horizontal, JPSpace.gutter)
             }
             .buttonStyle(.plain)

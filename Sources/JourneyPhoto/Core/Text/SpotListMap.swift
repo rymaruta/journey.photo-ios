@@ -19,10 +19,13 @@ struct SpotListMap: Sendable {
     let spots: [String: OfficialSpot]
     /// 座標が無くて置けない数
     let unplaced: Int
-    /// 全部が入る枠（置ける所が無ければ nil）
+    /// 初めの枠（置ける所が無ければ nil）。全部が入る枠。国の一覧だけは、遠い海外領土などを外して本土に寄せる（`mainland`）
     let frame: MapFraming.Frame?
+    /// 国の一覧か（下の行を一覧と同じ形で出す・`PlaceSpotRow.abroad`）
+    let abroad: Bool
 
-    init(rows: [OfficialSpot], kind: SpotListKind, state: SpotListState, prefectureChip: String?) {
+    /// - Parameter source: 絞る前の索引（国の一覧で、本土がどこかを決めるのに使う）
+    init(rows: [OfficialSpot], kind: SpotListKind, state: SpotListState, prefectureChip: String?, source: [OfficialSpot]) {
         var dots: [TripMapLasso.Dot] = [], spots: [String: OfficialSpot] = [:]
         for spot in rows {
             guard let dot = TripMapLasso.dot(spot), spots[dot.id] == nil else { continue }
@@ -32,7 +35,8 @@ struct SpotListMap: Sendable {
         self.dots = dots
         self.spots = spots
         unplaced = rows.count - dots.count
-        frame = SavedSpotsMap.frame(for: dots.map(\.coords))
+        abroad = kind.isCountry
+        frame = SavedSpotsMap.frame(for: Self.framed(dots, kind: kind, source: source).map(\.coords))
         let heading = Self.heading(kind: kind, state: state, prefectureChip: prefectureChip, count: rows.count)
         title = heading.title
         detail = heading.detail
@@ -62,12 +66,69 @@ struct SpotListMap: Sendable {
             parts.append(quoted(query))
             if !name.isEmpty { parts.append(quoted(name)) }
         }
-        let total: String
-        if case .country = kind { total = CountryText.count(count) } else {
-            total = L("\(count.formatted())件", count == 1 ? "1 spot" : "\(count.formatted()) spots")
-        }
+        let total = L("\(count.formatted())件", count == 1 ? "1 spot" : "\(count.formatted()) spots")
         return (parts[0], (parts.dropFirst() + [total]).joined(separator: "\u{3000}"))
     }
+
+    // MARK: - 国の一覧の枠
+
+    /// 続いた土地とみなす、隣の観光スポットまでの距離（度・約 900km）。アメリカの本土がつながり、アラスカとハワイは離れる
+    private static let linkDegrees = 8.0
+    /// 本土とみなすのに要る割合。これより散らばった国は、どこにも寄せない
+    private static let mainlandShare = 0.75
+    /// 全部の枠が本土の何倍以上に広がるときに寄せるか。スペインとカナリア諸島くらい（約2倍）なら、今までどおり全部を出す
+    private static let spreadLimit = 3.0
+
+    /// 枠に入れる点。国の一覧では本土の点だけ。
+    /// 本土は**絞り込みの前の、国の全部**で決める（種類で絞ると数が減り、集まっている所が分からなくなる）。
+    /// 絞った行の半分以上が本土の外なら、全部を枠に入れる
+    private static func framed(_ dots: [TripMapLasso.Dot], kind: SpotListKind, source: [OfficialSpot]) -> [TripMapLasso.Dot] {
+        guard case .country(let country) = kind else { return dots }
+        let all = source.filter { $0.countryAbroad == country && !$0.isDraft }.compactMap { SavedSpotsMap.usable($0.coords) }
+        let main = mainland(all)
+        guard main.count < all.count else { return dots }
+        let inside = dots.filter { main.contains($0.coords) }
+        return inside.count * 2 > dots.count ? inside : dots
+    }
+
+    /// 国の本土の座標: `linkDegrees` より近い点をたどってつながる、いちばん大きいまとまり。
+    ///
+    /// 海外領土の数か所や、座標を間違えた1件で、枠が海や世界全体にならないように（2026-12-23・イギリス、フランス、アメリカ、
+    /// オランダ、チリ）。`MapFraming.largestCluster` は旅1回ぶん（約 5°）の窓なので、国の広さには使えない。
+    /// 寄せるまでもない国では、渡した点をそのまま返す
+    static func mainland(_ coords: [Photo.Coords]) -> [Photo.Coords] {
+        var rest = coords
+        var best: [Photo.Coords] = []
+        // 残りがいちばん大きいまとまりより少なくなったら、もう入れ替わらない
+        while rest.count > best.count, let first = rest.popLast() {
+            var group = [first]
+            var next = 0
+            while next < group.count {
+                let here = group[next]
+                next += 1
+                let split = rest.partition { near(here, $0) }
+                group += rest[split...]
+                rest.removeSubrange(split...)
+            }
+            if group.count > best.count { best = group }
+        }
+        guard Double(best.count) >= Double(coords.count) * mainlandShare,
+              let whole = SavedSpotsMap.frame(for: coords), let main = SavedSpotsMap.frame(for: best) else { return coords }
+        // 1° より狭いまとまりは 1° として比べる（小さい国の近くの島を外さない）
+        let floor = MapFraming.padding
+        let spread = max(whole.latitudeSpan / max(floor, main.latitudeSpan), whole.longitudeSpan / max(floor, main.longitudeSpan))
+        return spread >= spreadLimit ? best : coords
+    }
+
+    /// 経度は緯度の分だけ縮め、日付変更線をまたいで比べる
+    private static func near(_ a: Photo.Coords, _ b: Photo.Coords) -> Bool {
+        let dy = a.lat - b.lat
+        guard abs(dy) <= linkDegrees else { return false }
+        let dx = (TripMapLasso.unwrapped(a.lng, around: b.lng) - b.lng) * cos((a.lat + b.lat) / 2 * .pi / 180)
+        return dx * dx + dy * dy <= linkDegrees * linkDegrees
+    }
+
+    // MARK: - 置くピン
 
     /// いまの枠に置くピン。`limit` までは全部、越えたら升ごとに1つ（写真のある所が先・`TripMapLasso.thinned`）。
     /// `keep` は押している所（寄せても引いても消さない）

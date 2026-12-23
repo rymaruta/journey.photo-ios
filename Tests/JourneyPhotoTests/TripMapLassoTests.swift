@@ -146,6 +146,21 @@ final class TripMapLassoTests: XCTestCase {
         XCTAssertLessThan(ids(137).count, dots.count)
     }
 
+    /// 日付変更線をまたぐ枠では、線の両側の点を見えている点に数え、升にも置く
+    func testDateLine() throws {
+        let east = try dot("lifou", -20.9, 167.2), west = try dot("tupai", -16.28, -151.83), far = try dot("paris", 48.86, 2.29)
+        for longitude in [175.0, -175.0] {
+            let frame = MapFraming.Frame(latitude: -18, longitude: longitude, latitudeSpan: 40, longitudeSpan: 80)
+            XCTAssertEqual(TripMapLasso.visible([east, west, far], in: frame).map(\.place.name), ["lifou", "tupai"])
+            XCTAssertEqual(Set(TripMapLasso.thinned([east, west, far], in: frame, keep: [], wished: []).map(\.place.name)),
+                           ["lifou", "tupai"])
+        }
+        // 線をはさんで隣り合う2点は、同じ升なら1つにまとまる
+        let pair = [try dot("a", 0.5, 179.9), try dot("b", 0.5, -177)]
+        let wide = MapFraming.Frame(latitude: 0, longitude: 170, latitudeSpan: 150, longitudeSpan: 150)
+        XCTAssertEqual(TripMapLasso.thinned(pair, in: wide, keep: [], wished: []).count, 1)
+    }
+
     // MARK: - 点を押す、始まりの範囲、言葉
 
     func testNearestDot() {

@@ -5,7 +5,8 @@ import Foundation
 ///
 /// - 国旗の絵は `Assets.xcassets/Flags/flag-<符号>`（flag-icons・MIT。作り方は `Tools/make-country-flags.cjs`）
 /// - 符号は Web の `COUNTRY_SHARD_KEYS`（`lib/data/spotFeedShards.ts`）、代表は Web の `COUNTRY_COVERS`
-///   （`lib/data/countryCovers.ts`）と同じ。食い違いは `Tools/check-api-parity.py` が知らせる
+///   （`lib/data/countryCovers.ts`）と同じ。食い違いは、Web の `lib/data` まである作業ツリーで
+///   `Tools/check-api-parity.py` を流したときだけ知らせる
 /// - **表に無い国が増えても画面は出る**（国旗の代わりに地球の印、代表は `CountryCover.pick` の決まりで選ぶ）
 enum CountryTable {
 
@@ -197,18 +198,18 @@ struct CountryTally: Equatable, Sendable {
 
 /// 国の画面と国の一覧の言葉
 enum CountryText {
-    /// 「230か所」
+    /// 「230件」
     static func count(_ n: Int) -> String {
-        L("\(n.formatted())か所", n == 1 ? "1 spot" : "\(n.formatted()) spots")
+        L("\(n.formatted())件", n == 1 ? "1 spot" : "\(n.formatted()) spots")
     }
 
-    /// 一覧の頭（「85の国と地域　3,975か所」）
+    /// 一覧の頭（「85の国と地域　3,975件」）
     static func summary(countries: Int, spots: Int) -> String {
         L("\(countries.formatted())の国と地域", countries == 1 ? "1 country or region" : "\(countries.formatted()) countries and regions")
             + "\u{3000}" + count(spots)
     }
 
-    /// 札の読み上げ（「イギリス、観光スポット230か所」）。国旗の絵と写真は読まない
+    /// 札の読み上げ（「イギリス、観光スポット230件」）。国旗の絵と写真は読まない
     static func spoken(_ row: CountryTally.Row) -> String {
         row.country + L("、観光スポット", ", ") + count(row.count)
     }

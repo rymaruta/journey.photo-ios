@@ -18,6 +18,8 @@ struct SpotIndexFoldStore {
     private static let nationalKey = "\(key):all"
 
     func load() -> SpotIndexFolds {
+        // 海外だけの一覧の覚え（1.6.3 まで）。もう読む画面が無いので、端末に残さない
+        defaults.removeObject(forKey: "\(Self.key):abroad")
         guard let data = defaults.data(forKey: Self.nationalKey),
               let folds = try? JSONDecoder().decode(SpotIndexFolds.self, from: data) else { return SpotIndexFolds() }
         return folds

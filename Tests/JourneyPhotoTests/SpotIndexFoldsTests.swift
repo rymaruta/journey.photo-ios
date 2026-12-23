@@ -119,4 +119,19 @@ final class SpotIndexFoldsTests: XCTestCase {
         XCTAssertTrue(again.isOpen("country:イタリア", default: false))
         XCTAssertNotNil(defaults.data(forKey: "journey-photo-spot-index-folds:all"), "前の版と鍵が違う（覚えた形が消える）")
     }
+
+    /// 無くなった海外だけの一覧の覚えは、読み込みのときに端末から消す。全国の一覧の覚えは残す
+    func testLoadRemovesTheOldAbroadKey() throws {
+        let suite = "SpotIndexFoldsTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = SpotIndexFoldStore(defaults: defaults)
+        var folds = SpotIndexFolds()
+        folds.toggle("country:イタリア", default: false)
+        store.save(folds)
+        defaults.set(Data("{}".utf8), forKey: "journey-photo-spot-index-folds:abroad")
+
+        XCTAssertEqual(store.load(), folds)
+        XCTAssertNil(defaults.object(forKey: "journey-photo-spot-index-folds:abroad"))
+    }
 }
