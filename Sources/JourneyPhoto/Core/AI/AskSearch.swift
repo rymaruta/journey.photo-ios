@@ -120,12 +120,13 @@ enum AskSearch {
 
     /// 条件1つ（合う所だけを選ぶもの）
     private enum Need {
-        case topic(AskTopic), season(ShootingTime.Season), dayPart(ShootingTime.DayPart), view(String, strict: Bool), word(String)
+        case topic(AskTopic), either([AskTopic]), season(ShootingTime.Season), dayPart(ShootingTime.DayPart), view(String, strict: Bool), word(String)
 
         /// 外す順を決める重さ。見たいものを最後まで残し、時間帯と季節から外す
         var weight: Double {
             switch self {
             case .topic(let t): return t.kind == .setting ? 2.5 : 3
+            case .either: return 3
             case .view: return 4
             case .word: return 1.5
             case .season: return 2
@@ -136,6 +137,7 @@ enum AskSearch {
         var label: String {
             switch self {
             case .topic(let t): return t.label
+            case .either(let ts): return ts.map(\.label).joined(separator: L("か", " or "))
             case .season(let s): return s.label
             case .dayPart(let d): return d.phrase
             case .view(let name, _): return L("\(name)が見えること", "a view of \(name)")
@@ -188,6 +190,7 @@ enum AskSearch {
     private static func strength(_ need: Need, _ s: OfficialSpot, texts: [String], target: [Photo.Coords]) -> Double {
         switch need {
         case .topic(let t): return strength(t, s, texts: texts)
+        case .either(let ts): return ts.map { strength($0, s, texts: texts) }.max() ?? 0
         case .season(let season): return s.hasSeason(season.rawValue) ? 1 : 0
         case .dayPart(let d): return s.timeKeys.contains { d.ledgerTimes.contains($0) } ? 1 : 0
         case .view(let name, let strict):
@@ -240,7 +243,9 @@ enum AskSearch {
         var pool = candidates(spots, c, here: here)
         var c = c
         let direct = c.only != nil || c.named == .itself
-        var needs: [Need] = c.subjects.map(Need.topic)
+        let either = c.subjects.filter { c.either.contains($0.id) }
+        var needs: [Need] = c.subjects.filter { !c.either.contains($0.id) }.map(Need.topic)
+        if !either.isEmpty { needs.append(.either(either)) }
         if let name = c.viewOf {
             let strict = !c.spotIds.isEmpty || pool.contains { isSeen(name, in: texts($0.spot)) }
             // どこにも書かれていない物は、条件にせず「見つからない」と伝える
@@ -331,6 +336,14 @@ enum AskSearch {
             }
         }
 
+        // 全部に合う所が無いときは、合う所の少ない条件を大事にする（「紫陽花と神社」なら、どこにでもある神社より紫陽花）
+        if needs.count >= 2, !scored.contains(where: { !$0.met.contains(false) }) {
+            let counts = needs.indices.map { j in scored.filter { $0.met[j] }.count }
+            let most = Double(max(counts.max() ?? 0, 1))
+            for i in scored.indices {
+                for j in needs.indices where scored[i].met[j] { scored[i].level += 0.6 * (1 - Double(counts[j]) / most) }
+            }
+        }
         // いちばん多く合う組だけ
         if !needs.isEmpty {
             let best = scored.map(\.level).max() ?? 0

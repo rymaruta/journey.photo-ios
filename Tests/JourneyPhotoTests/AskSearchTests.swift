@@ -118,6 +118,25 @@ final class AskSearchTests: XCTestCase {
         XCTAssertFalse(AskBrief.wantsSpots("おすすめのカメラは？", try conditions("おすすめのカメラは？")))
     }
 
+    /// 「動物園や水族館」はどちらか。両方の条件にして「動物園は無かった」と書かない。
+    /// 両方に合う所が無いときは、合う所の少ない条件を残す
+    func testEitherAndRareConditions() throws {
+        func spot(_ slug: String, _ name: String, _ category: String, _ text: String = "町にあります。") throws -> OfficialSpot {
+            try JSONDecoder.api.decode(OfficialSpot.self, from: Data("""
+            {"spotId":"sp_\(slug)","slug":"\(slug)","name":"\(name)","category":"\(category)","stage":"published","summary":"\(text)","region":{"prefecture":"千葉県","city":"千葉市"}}
+            """.utf8))
+        }
+        let rows = [try spot("zoo", "町の動物園", "動物園"), try spot("aqua", "海の水族館", "水族館"),
+                    try spot("s1", "一の神社", "神社"), try spot("s2", "二の神社", "神社"), try spot("s3", "三の神社", "神社"),
+                    try spot("ajisai", "花の寺", "寺社", "あじさいが咲く寺です。")]
+        let both = AskBrief.now("千葉の動物園や水族館", spots: rows, here: nil)
+        XCTAssertEqual(Set(both.picks.map(\.spot.name)), ["町の動物園", "海の水族館"])
+        XCTAssertNil(both.about, "どちらかでよいのに、片方が無いと書いた")
+        let rare = AskBrief.now("紫陽花と神社が一緒に撮れる所", spots: rows, here: nil)
+        XCTAssertEqual(rare.picks.first?.spot.name, "花の寺")
+        XCTAssertEqual(rare.relaxed, ["神社"])
+    }
+
     // MARK: - 材料
 
     /// 情報に無いことは、無いと材料に書く。数字も可否も書かない

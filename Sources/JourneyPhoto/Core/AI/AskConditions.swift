@@ -15,6 +15,8 @@ struct AskConditions: Equatable, Sendable {
     var place: AskPlace?
     var placeInherited = false
     var topics: [AskTopic] = []
+    /// 「動物園や水族館」のように、どちらかでよい話題の組（`AskTopic.id`）
+    var either: Set<String> = []
     /// はっきり書かれた季節と時間帯（「冬に」「夜に」「11月」）。「紅葉」のような言葉の季節は話題が持つ
     var season: ShootingTime.Season?
     var dayPart: ShootingTime.DayPart?
@@ -72,8 +74,15 @@ struct AskConditions: Equatable, Sendable {
 
         var places: [AskPlace] = []
         var named: [(rows: [Int], range: Range<Int>)] = []
+        var last: (topic: AskTopic, end: Int)?
         for m in index.matches(in: chars) {
             use(m.range)
+            if case .topic(let t) = m.hit, t.kind == .subject {
+                if let last, last.end <= m.range.lowerBound, ["や", "か", "または", "とか"].contains(String(chars[last.end..<m.range.lowerBound])) {
+                    c.either.formUnion([last.topic.id, t.id])
+                }
+                last = (t, m.range.upperBound)
+            }
             switch m.hit {
             case .place(let p): places.append(p)
             case .topic(let t): if !c.topics.contains(t) { c.topics.append(t) }
@@ -245,7 +254,10 @@ struct AskConditions: Equatable, Sendable {
             // 前の地名は、この質問で新しく見たいものを言われたときだけ、合う所が無ければ外せる
             next.placeInherited = before.place != nil && !subjects.isEmpty
         }
-        if next.subjects.isEmpty { next.topics = before.subjects + next.topics }
+        if next.subjects.isEmpty {
+            next.topics = before.subjects + next.topics
+            next.either = before.either
+        }
         next.topics += before.wishes.filter { !next.topics.contains($0) }
         if next.season == nil, next.month == nil { next.season = before.season; next.month = before.month }
         if next.dayPart == nil { next.dayPart = before.dayPart }

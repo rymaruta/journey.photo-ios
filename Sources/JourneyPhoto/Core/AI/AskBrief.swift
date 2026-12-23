@@ -170,7 +170,7 @@ struct AskBrief: Equatable, Sendable {
         var lines: [String] = []
         if wantsSpots, !relaxed.isEmpty {
             let names = relaxed.joined(separator: "、")
-            lines.append(picks.isEmpty ? "\(names)に合う所は、観光スポットの情報に無い。" : "\(names)のことが書かれた所は観光スポットの情報に無く、残りの条件で選んだ。")
+            lines.append(picks.isEmpty ? "\(names)に合う所は、観光スポットの情報に無い。" : "すべての条件に合う所は観光スポットの情報に無く、\(names)を外して選んだ。")
         }
         if !partly.isEmpty {
             let names = picks.filter { partly.contains($0.spot.spotId) }.map(\.spot.name)
@@ -201,7 +201,7 @@ struct AskBrief: Equatable, Sendable {
         var lines: [String] = []
         if wantsSpots, !picks.isEmpty, !relaxed.isEmpty {
             let names = relaxed.joined(separator: "、")
-            lines.append(L("\(names)のことが書かれた所は無かったので、残りの条件で選びました", "Nothing mentions \(names), so we used your other conditions."))
+            lines.append(L("すべてに合う所は無かったので、\(names)を外して選びました", "Nothing matched everything, so we left out \(names)."))
         }
         if let leftPlace {
             lines.append(L("\(leftPlace)には合う所が無かったので、ほかの地域から選びました", "Nothing matched in \(leftPlace), so these are elsewhere."))
