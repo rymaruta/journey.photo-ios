@@ -4,12 +4,16 @@
 2026-11-12 確かめ役: user API の HTTP API に経路を足す別のスタック（serverless.<名前>.yml）を読むとき、
 (1) user API の HttpApiId を取り込む設定だけを読む、(2) 正規表現はファイルごと・関数の並びの中だけにかける。
 """
+import contextlib
 import importlib.util
+import io
 import pathlib
 import re
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 spec = importlib.util.spec_from_file_location("parity", pathlib.Path(__file__).with_name("check-api-parity.py"))
 parity = importlib.util.module_from_spec(spec)
@@ -170,6 +174,27 @@ class CountryTable(unittest.TestCase):
             self.assertIn("エクアドル", self.problems(d, keys={"エクアドル": "ec"})[0])
             self.assertIn("イギリス", self.problems(d, keys={"イギリス": "uk"})[0])
             self.assertIn("フランス", self.problems(d, covers={"fr": "louvre"})[0])
+
+    def summary(self, d):
+        """道具の全体を流して、最後の行を返す"""
+        root = Path(d)
+        (root / "api-user").mkdir(exist_ok=True)
+        (root / "api-user/serverless.yml").write_text(USER, encoding="utf-8")
+        out = io.StringIO()
+        with mock.patch.object(sys, "argv", ["check-api-parity.py", d]), \
+                mock.patch.object(parity, "notification_kind_problems", return_value=[]), contextlib.redirect_stdout(out):
+            parity.main()
+        return out.getvalue().strip().splitlines()[-1]
+
+    def test_summary_says_when_the_table_was_not_seen(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(parity.country_problems(Path(d)), [], "見ていないだけなら NG にしない")
+            self.assertEqual(self.summary(d), "国の表は見ていない（Web の lib/data が無い）")
+
+    def test_summary_is_silent_when_the_table_was_seen(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.problems(d)
+            self.assertNotIn("国の表は見ていない", self.summary(d))
 
 
 if __name__ == "__main__":

@@ -492,17 +492,22 @@ actor OfficialSpotService {
     /// 詳細を重ね済みの行・古い置き場の行は何もしない。取れなかった区分の行は索引のまま返す
     /// （投げない——写真や文が出ないだけ）
     func withDetails(_ spots: [OfficialSpot], for needed: [OfficialSpot]) async -> [OfficialSpot] {
+        await withDetails(spots, for: needed, urgent: true)
+    }
+
+    /// `urgent`: 画面が直接頼んだ回。枠を待つ列で、待つのをやめることがある「AI に聞く」の分より先に読む
+    private func withDetails(_ spots: [OfficialSpot], for needed: [OfficialSpot], urgent: Bool) async -> [OfficialSpot] {
         guard needed.contains(where: \.isIndexOnly) else { return withLoadedDetails(spots) }
         // 区分の表が無い（このサービスでまだ索引を読んでいない）なら先に読む
         if shardTable.isEmpty { _ = try? await fetchIndex() }
         let keys = Set(needed.filter(\.isIndexOnly).compactMap { currentShard($0) })
-        await loadShards(keys, network: true)
+        await loadShards(keys, network: true, urgent: urgent)
         return withLoadedDetails(spots)
     }
 
     /// 上と同じ。ただし `seconds` 秒までしか待たない（過ぎたら、届いた区分だけを重ねて返す。読み込みは続いて控えに入る）
     func withDetails(_ spots: [OfficialSpot], for needed: [OfficialSpot], within seconds: Double) async -> [OfficialSpot] {
-        let load = Task<Void, Error> { _ = await self.withDetails([], for: needed) }
+        let load = Task<Void, Error> { _ = await self.withDetails([], for: needed, urgent: false) }
         await withTaskGroup(of: Void.self) { group in
             group.addTask { try? await load.valueReleasingOnCancel() }
             group.addTask { try? await Task.sleep(for: .seconds(seconds)) }
@@ -513,7 +518,8 @@ actor OfficialSpotService {
     }
 
     /// 区分を読む。`network` が false なら端末の控え（指紋が合うもの）だけ
-    private func loadShards(_ keys: Set<String>, network: Bool) async {
+    private func loadShards(_ keys: Set<String>, network: Bool, urgent: Bool = false) async {
+        // 頼むのは全部。通信は `takeShardSlot` が同時に6つまでにそろえる
         let wanted = keys.filter { key in
             guard let info = shardTable[key] else { return false }
             guard let loaded = details[key] else { return true }
@@ -522,7 +528,7 @@ actor OfficialSpotService {
         guard !wanted.isEmpty else { return }
         await withTaskGroup(of: Void.self) { group in
             for key in wanted {
-                group.addTask { await self.loadShard(key, network: network) }
+                group.addTask { await self.loadShard(key, network: network, urgent: urgent) }
             }
         }
     }
@@ -536,11 +542,59 @@ actor OfficialSpotService {
         case failed
     }
 
+    /// 区分を同時に取りに行く数の上限。2026-12-23 判断: 本番の配信は同時に動かせる数が小さく、133 区分を同時に取ると 82 が 503 になった。
+    /// 失敗した区分は60秒読み直さないので、「AI に聞く」がその間、案内の文の無いまま答えていた。どの画面が頼んでも合わせてこの数
+    static let maxShardRequests = 6
+    /// 取れなかった区分（圏外、5xx、HTML）を読み直すまでの間（秒）。読み直すのは1回だけ
+    static let shardRetryDelay = 1.0
+
+    private var shardRequests = 0
+    private var shardQueue: [(key: String, turn: CheckedContinuation<Void, Never>)] = []
+    /// 画面が直接頼んだ、読み込み中の区分。先に並んでいた「AI に聞く」の分（最大47区分）より先に枠を渡す
+    /// （2026-12-23 判断: 電波が弱いと、開いた1か所の写真と概要が数分出なかった）
+    private var urgentShards: Set<String> = []
+
+    /// 枠が空くまで待つ（画面が直接頼んだ区分が先。その中は頼んだ順）
+    private func takeShardSlot(_ key: String) async {
+        if shardRequests < Self.maxShardRequests {
+            shardRequests += 1
+            return
+        }
+        await withCheckedContinuation { shardQueue.append((key, $0)) }
+    }
+
+    /// 枠を返す。待っている区分があれば、数を減らさずにそのまま渡す
+    private func giveShardSlot() {
+        guard !shardQueue.isEmpty else { shardRequests -= 1; return }
+        // 並んだ後で画面が頼んだ区分もあるので、渡すときに見る
+        shardQueue.remove(at: shardQueue.firstIndex { urgentShards.contains($0.key) } ?? 0).turn.resume()
+    }
+
+    /// 区分のファイルを取る。取れなければ、枠を返して少し待ち、1回だけ取り直す。404 は取り直さない
+    private func downloadShard(_ key: String, _ shardURL: URL) async -> ShardDownload {
+        let first = await requestShard(key, shardURL)
+        guard case .failed = first else { return first }
+        try? await Task.sleep(for: .seconds(Self.shardRetryDelay))
+        return await requestShard(key, shardURL)
+    }
+
+    private func requestShard(_ key: String, _ shardURL: URL) async -> ShardDownload {
+        await takeShardSlot(key)
+        defer { giveShardSlot() }
+        await beforeShardRequest?()
+        let request = URLRequest(url: shardURL, cachePolicy: .reloadIgnoringLocalCacheData)
+        guard let (data, response) = try? await session.data(for: request),
+              let http = response as? HTTPURLResponse else { return .failed }
+        if http.statusCode == 404 { return .missing }
+        guard (200..<300).contains(http.statusCode), !Self.isHTML(http) else { return .failed }
+        return .fetched(data)
+    }
+
     private func shardSnapshot(_ key: String) -> SpotSnapshotStore {
         SpotSnapshotStore(fileName: "\(feedSnapshotPrefix)-\(key).json")
     }
 
-    private func loadShard(_ key: String, network: Bool) async {
+    private func loadShard(_ key: String, network: Bool, urgent: Bool) async {
         guard let info = shardTable[key], Self.isSafeKey(key) else { return }
         let store = shardSnapshot(key)
         // 1) 端末の控えの指紋が索引と同じなら、それを使う（**通信しない**）
@@ -551,26 +605,19 @@ actor OfficialSpotService {
         }
         guard network else { return }
         if let retry = shardRetryAt[key], Date() < retry { return }
-        await beforeShardRequest?()
+        if urgent { urgentShards.insert(key) }
         let load: Task<ShardDownload, Never>
         if let running = shardLoads[key] {
             load = running
         } else {
             // 🔴 **読み込みは区分ごとに1本に寄せ、呼んだ側の取り消しを受けない**（`fetchAliases` と同じ理由）
             let shardURL = (feedIndexURL ?? url).deletingLastPathComponent().appendingPathComponent("\(key).json")
-            let session = self.session
-            load = Task {
-                let request = URLRequest(url: shardURL, cachePolicy: .reloadIgnoringLocalCacheData)
-                guard let (data, response) = try? await session.data(for: request),
-                      let http = response as? HTTPURLResponse else { return .failed }
-                if http.statusCode == 404 { return .missing }
-                guard (200..<300).contains(http.statusCode), !Self.isHTML(http) else { return .failed }
-                return .fetched(data)
-            }
+            load = Task { await self.downloadShard(key, shardURL) }
             shardLoads[key] = load
         }
         let result = await load.value
         shardLoads[key] = nil
+        urgentShards.remove(key)
         // 待っている間に索引が替わり、区分が無くなった・別の回が読み終えた
         guard let current = shardTable[key] else { return }
         if let loaded = details[key], loaded.hash != nil, loaded.hash == current.hash { return }

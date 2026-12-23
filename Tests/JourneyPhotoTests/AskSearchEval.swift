@@ -65,6 +65,8 @@ struct AskSearchEval {
         var disjoint: Bool?
         /// 前の回に出した所の中だけ
         var subset: Bool?
+        /// 小さい見本の台帳（`ask-search-spots.json`）でも判定できる（`ask-search-tuned.json` だけが使う）
+        var sample: Bool?
     }
 
     /// 1回の探した結果
@@ -172,8 +174,11 @@ final class AskSearchEvalTests: XCTestCase {
             return XCTFail("索引が読めない")
         }
         let full = try JSONDecoder.api.decode(LenientOfficialSpotList.self, from: Data(contentsOf: base.appendingPathComponent("full.json"))).spots
-        let cases = try JSONDecoder().decode([AskSearchEval.Case].self,
-                                             from: Data(contentsOf: base.appendingPathComponent(env["JP_ASK_EVAL_SET"] ?? "dev.json")))
+        // 質問は、置き場に無ければ `Tests/Fixtures` の物（`JP_ASK_EVAL_SET=ask-search-tuned.json`）
+        let set = env["JP_ASK_EVAL_SET"] ?? "dev.json"
+        let placed = base.appendingPathComponent(set)
+        let questions = FileManager.default.fileExists(atPath: placed.path) ? placed : AskSearchTests.fixtures.appendingPathComponent(set)
+        let cases = try JSONDecoder().decode([AskSearchEval.Case].self, from: Data(contentsOf: questions))
         let eval = AskSearchEval(full: full)
         let details = Dictionary(full.map { ($0.spotId, $0) }, uniquingKeysWith: { a, _ in a })
         let useFull = env["JP_ASK_EVAL_ROWS"] == "full"

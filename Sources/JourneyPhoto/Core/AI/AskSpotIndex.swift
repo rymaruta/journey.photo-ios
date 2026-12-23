@@ -10,21 +10,39 @@ struct AskPlace: Equatable, Sendable {
         case countries(Set<String>)
         case abroad
         case domestic
+        /// どれか（「東京と横浜」の、県と別の県の市）
+        indirect case any([Area])
+
+        func contains(_ spot: OfficialSpot) -> Bool {
+            let r = spot.region
+            switch self {
+            case .prefectures(let names): return names.contains(r?.prefecture ?? "")
+            case .cities(let keys): return keys.contains(AskPlace.cityKey(r))
+            case .countries(let names): return names.contains(r?.country ?? "")
+            case .abroad: return spot.isAbroad
+            case .domestic: return !spot.isAbroad
+            case .any(let areas): return areas.contains { $0.contains(spot) }
+            }
+        }
     }
     /// 読み取りの札に出す字（台帳の綴り）
     let label: String
     let area: Area
 
-    func contains(_ spot: OfficialSpot) -> Bool {
-        let r = spot.region
-        switch area {
-        case .prefectures(let names): return names.contains(r?.prefecture ?? "")
-        case .cities(let keys): return keys.contains(AskPlace.cityKey(r))
-        case .countries(let names): return names.contains(r?.country ?? "")
-        case .abroad: return spot.isAbroad
-        case .domestic: return !spot.isAbroad
+    func contains(_ spot: OfficialSpot) -> Bool { area.contains(spot) }
+
+    /// この地名が、もう1つの地名にすっかり入るか（「石川以外」は、前の「金沢」も外す）
+    func isInside(_ other: AskPlace) -> Bool {
+        if area == other.area { return true }
+        switch (area, other.area) {
+        case (.cities(let c), .prefectures(let p)): return c.allSatisfy { p.contains(Self.prefecture(ofKey: $0)) }
+        case (.cities(let a), .cities(let b)): return a.isSubset(of: b)
+        case (.prefectures(let a), .prefectures(let b)): return a.isSubset(of: b)
+        default: return false
         }
     }
+
+    static func prefecture(ofKey key: String) -> String { String(key.split(separator: "|", omittingEmptySubsequences: false)[0]) }
 
     static func cityKey(_ r: OfficialSpot.Region?) -> String { "\(r?.prefecture ?? "")|\(r?.city ?? "")" }
 }
@@ -181,6 +199,8 @@ struct AskSpotIndex: Sendable {
         case place(AskPlace)
         case spots([Int])
         case topic(AskTopic)
+        /// 話題ではない言葉（`AskTopic.notTopicWords`）。中の1字を話題に当てないために取る
+        case other
     }
 
     struct Match: Equatable, Sendable {
@@ -189,7 +209,7 @@ struct AskSpotIndex: Sendable {
     }
 
     /// 質問の字の並びから、地名、観光スポットの名前、探す言葉を**長いものから**取り出す（重なる所は使わない）。
-    /// 同じ長さなら 国と県 → 探す言葉 → 市町村 → 観光スポットの順
+    /// 同じ長さなら 国と県 → 探す言葉 → 市町村 → 観光スポット → 話題ではない言葉の順
     func matches(in chars: [Character]) -> [Match] {
         var found: [(match: Match, rank: Int)] = []
         for start in chars.indices where !chars[start].isWhitespace {
@@ -203,6 +223,7 @@ struct AskSpotIndex: Sendable {
                         for t in topics { found.append((Match(range: range, hit: .topic(t)), 1)) }
                     }
                 }
+                if AskTopic.notTopicWords.contains(word), start == 0 || Self.script(chars[start - 1]) != .kanji { found.append((Match(range: range, hit: .other), 4)) }
                 guard length >= 2, Self.isWhole(chars, range) else { continue }
                 if let place = places[word] {
                     var rank = 0
@@ -211,6 +232,8 @@ struct AskSpotIndex: Sendable {
                         rank = 2
                         // 「富士山」の「富士」、「松島湾」の「松島」は、市や町のことではない
                         partOfName = range.upperBound < chars.count && "山川湖湾岳峠岬滝橋池沼塔".contains(chars[range.upperBound])
+                        // 「浜松町」の「浜松」も（「松島町」のように、その名前の町があるときと、「高山町並み」「高山町歩き」は別）
+                            || isOtherTown(chars, range, place)
                     }
                     if !partOfName, Self.startsWord(chars, range) { found.append((Match(range: range, hit: .place(place)), rank)) }
                 }
@@ -232,6 +255,14 @@ struct AskSpotIndex: Sendable {
             out.append(f.match)
         }
         return out.sorted { $0.range.lowerBound < $1.range.lowerBound }
+    }
+
+    /// 市の名前のすぐ後ろに「町」が続き、台帳にその町が無いか（「浜松町」）
+    private func isOtherTown(_ chars: [Character], _ range: Range<Int>, _ place: AskPlace) -> Bool {
+        let rest = String(chars[range.upperBound...].prefix(2))
+        guard rest.hasPrefix("町"), !["町並", "町歩", "町家", "町屋", "町中"].contains(rest), case .cities(let keys) = place.area else { return false }
+        let word = String(chars[range]) + "町"
+        return !keys.contains { $0.hasSuffix(word) }
     }
 
     static let topicsByWord: [String: [AskTopic]] = {
@@ -261,6 +292,8 @@ struct AskSpotIndex: Sendable {
     /// ただし、前が別の言葉で終わっている形（「京都紅葉」）は、2字以上なら認める
     static func startsWord(_ chars: [Character], _ range: Range<Int>) -> Bool {
         guard range.lowerBound > 0 else { return true }
+        // 「梅雨の時期」を「雨の時」と読まない（「梅雨でも」は、その形で表にある）
+        if chars[range.lowerBound] == "雨", chars[range.lowerBound - 1] == "梅" { return false }
         let first = script(chars[range.lowerBound]), before = script(chars[range.lowerBound - 1])
         if first == .katakana { return before != .katakana }
         if first == .hiragana { return range.count >= 3 || before != .hiragana }

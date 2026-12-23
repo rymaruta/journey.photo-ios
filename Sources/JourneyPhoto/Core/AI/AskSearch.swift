@@ -95,6 +95,8 @@ enum AskSearch {
                 seen[area] = i + 1
                 // 名前の書かれた所そのもの（近くを聞かれた所、見える相手）は出さない
                 if named.contains(s.spotId) || c.excluded.contains(s.spotId) { continue }
+                // 「東京以外」「お寺以外」
+                if c.notPlaces.contains(where: { $0.contains(s) }) || c.notTopics.contains(where: { isAbout($0, s) }) { continue }
                 if let place = c.place { if !place.contains(s) { continue } } else if !abroad, s.isAbroad, anchors.isEmpty, !(c.near && here != nil) { continue }
                 var km: Double?
                 if !anchors.isEmpty {
@@ -120,7 +122,7 @@ enum AskSearch {
 
     /// 条件1つ（合う所だけを選ぶもの）
     private enum Need {
-        case topic(AskTopic), either([AskTopic]), season(ShootingTime.Season), dayPart(ShootingTime.DayPart), view(String, strict: Bool), word(String)
+        case topic(AskTopic), either([AskTopic]), season(ShootingTime.Season), dayPart(ShootingTime.DayPart), view(String, key: String, strict: Bool), word(String, key: String)
 
         /// 外す順を決める重さ。見たいものを最後まで残し、時間帯と季節から外す
         var weight: Double {
@@ -140,8 +142,8 @@ enum AskSearch {
             case .either(let ts): return ts.map(\.label).joined(separator: L("か", " or "))
             case .season(let s): return s.label
             case .dayPart(let d): return d.phrase
-            case .view(let name, _): return L("\(name)が見えること", "a view of \(name)")
-            case .word(let w): return w
+            case .view(let name, _, _): return L("\(name)が見えること", "a view of \(name)")
+            case .word(let w, _): return w
             }
         }
     }
@@ -170,6 +172,34 @@ enum AskSearch {
         return (hit ?? nil) ?? text.contains(word)
     }
 
+    /// 打った言葉を比べる形（全角と半角、大文字と小文字を分けない）
+    static func typedKey(_ word: String) -> String { SearchSentence.fold(word).lowercased() }
+
+    /// 台帳の字に、打った言葉（`typedKey`）があるか。英字は大文字と小文字を分けず、語の切れ目で当てる（「SL」を「Island」に当てない）
+    static func hasTyped(_ text: String, _ key: String) -> Bool {
+        func isWord(_ b: UInt8) -> Bool { (48...57).contains(b) || (65...90).contains(b) || (97...122).contains(b) }
+        guard key.utf8.contains(where: isWord) else { return has(text, key) }
+        let k = Array(key.utf8)
+        func scan(_ t: [UInt8]) -> Bool {
+            guard t.count >= k.count else { return false }
+            return (0...(t.count - k.count)).contains { i in
+                for j in k.indices {
+                    let b = t[i + j]
+                    if ((65...90).contains(b) ? b | 0x20 : b) != k[j] { return false }
+                }
+                if i > 0, isWord(k[0]), isWord(t[i - 1]) { return false }
+                let end = i + k.count
+                return !(end < t.count && isWord(k[k.count - 1]) && isWord(t[end]))
+            }
+        }
+        let bytes = Array(text.utf8)
+        if scan(bytes) { return true }
+        // 全角の英字（「ＳＬ」）は畳んでから見る
+        return bytes.contains(0xEF) && scan(Array(typedKey(text).utf8))
+    }
+
+    static func mentionsTyped(_ texts: [String], _ key: String) -> Bool { texts.contains { hasTyped($0, key) } }
+
     /// 話題への合い方。1 = 種類か名前で決まる、0.8 = 案内の文に書いてある、0.7 = その時間帯の案内がある、
     /// 0.3 = 詳細がまだ無く、その季節か時間帯の案内があることだけ分かる、0 = 合わない
     static func strength(_ t: AskTopic, _ s: OfficialSpot, texts: [String]) -> Double {
@@ -187,28 +217,41 @@ enum AskSearch {
         return timed || t.season.map { s.hasSeason($0.rawValue) } ?? false ? 0.3 : 0
     }
 
+    /// 「〜以外」で外す所か。種類と名前だけで見る（夜の案内があるだけの五稜郭を「夜景以外」で外さない）。
+    /// 種類で決まらないもの（夜景、朝日、紅葉）は、名前か概要にその言葉がある所
+    static func isAbout(_ t: AskTopic, _ s: OfficialSpot) -> Bool {
+        if !t.categories.isEmpty {
+            var plain = t
+            plain.season = nil
+            plain.dayPart = nil
+            return strength(plain, s, texts: []) >= 0.5
+        }
+        if t.notNames.contains(where: { has(s.name, $0) }) { return false }
+        return mentions([s.name] + [s.summary].compactMap { $0 }, t.names + t.texts)
+    }
+
     private static func strength(_ need: Need, _ s: OfficialSpot, texts: [String], target: [Photo.Coords]) -> Double {
         switch need {
         case .topic(let t): return strength(t, s, texts: texts)
         case .either(let ts): return ts.map { strength($0, s, texts: texts) }.max() ?? 0
         case .season(let season): return s.hasSeason(season.rawValue) ? 1 : 0
         case .dayPart(let d): return s.timeKeys.contains { d.ledgerTimes.contains($0) } ? 1 : 0
-        case .view(let name, let strict):
-            guard mentions(texts, [name]) else { return 0 }
+        case .view(_, let name, let strict):
+            guard mentionsTyped(texts, name) else { return 0 }
             // 見えると書かれた所がほかにあれば、名前が出てくるだけの所（「富士山に似た山」）は数えない
             guard isSeen(name, in: texts) else { return strict ? 0.2 : 0.8 }
             guard !target.isEmpty, let at = s.coords else { return 1 }
             return target.contains { TravelDistance.kilometers(from: $0, to: at) <= 130 } ? 1 : 0
-        case .word(let w):
-            if s.name.contains(w) || (s.aliases?.value ?? []).contains(where: { $0.contains(w) }) || s.category == w { return 1 }
-            return mentions(texts, [w]) ? 0.8 : 0
+        case .word(_, let w):
+            if hasTyped(s.name, w) || mentionsTyped(s.aliases?.value ?? [], w) || s.category == w { return 1 }
+            return mentionsTyped(texts, w) ? 0.8 : 0
         }
     }
 
-    /// 名前と、見える、望むという言葉が同じ文にあるか
+    /// 名前（`typedKey`）と、見える、望むという言葉が同じ文にあるか
     static func isSeen(_ name: String, in texts: [String]) -> Bool {
         texts.contains { t in
-            has(t, name) && AskBrief.sentences(t).contains { $0.contains(name) && mentions([$0], ["見え", "見られ", "見る", "眺め", "眺望", "望む", "望め", "望み", "一望", "背景", "越し", "写", "撮", "映", "入れ"]) }
+            hasTyped(t, name) && AskBrief.sentences(t).contains { hasTyped($0, name) && mentions([$0], ["見え", "見られ", "見る", "眺め", "眺望", "望む", "望め", "望み", "一望", "背景", "越し", "写", "撮", "映", "入れ"]) }
         }
     }
 
@@ -247,9 +290,10 @@ enum AskSearch {
         var needs: [Need] = c.subjects.filter { !c.either.contains($0.id) }.map(Need.topic)
         if !either.isEmpty { needs.append(.either(either)) }
         if let name = c.viewOf {
-            let strict = !c.spotIds.isEmpty || pool.contains { isSeen(name, in: texts($0.spot)) }
+            let key = typedKey(name)
+            let strict = !c.spotIds.isEmpty || pool.contains { isSeen(key, in: texts($0.spot)) }
             // どこにも書かれていない物は、条件にせず「見つからない」と伝える
-            if strict || pool.contains(where: { mentions(texts($0.spot), [name]) }) { needs.append(.view(name, strict: strict)) } else { found.missing.append(name) }
+            if strict || pool.contains(where: { mentionsTyped(texts($0.spot), key) }) { needs.append(.view(name, key: key, strict: strict)) } else { found.missing.append(name) }
         }
         if let s = c.season { needs.append(.season(s)) }
         if let d = c.dayPart { needs.append(.dayPart(d)) }
@@ -272,8 +316,9 @@ enum AskSearch {
         let target: [Photo.Coords] = viewed.isEmpty ? [] : spots.filter { viewed.contains($0.spotId) }.compactMap(\.coords)
         // 表に無い言葉は、台帳のどこかにあるときだけ条件にする。無ければ「見つからない」と伝える
         for w in c.keywords {
-            let hit = pool.contains { strength(.word(w), $0.spot, texts: texts($0.spot), target: []) > 0 }
-            if hit { needs.append(.word(w)) } else { found.missing.append(w) }
+            let need = Need.word(w, key: typedKey(w))
+            let hit = pool.contains { strength(need, $0.spot, texts: texts($0.spot), target: []) > 0 }
+            if hit { needs.append(need) } else { found.missing.append(w) }
         }
         if needs.isEmpty, !found.missing.isEmpty, c.wishes.isEmpty, c.place == nil, !c.near, c.named == nil { return found }
 
@@ -411,7 +456,7 @@ enum AskSearch {
         switch place.area {
         case .prefectures(let p): return p.count > 1
         case .cities: return false
-        case .countries, .abroad, .domestic: return true
+        case .countries, .abroad, .domestic, .any: return true
         }
     }
 

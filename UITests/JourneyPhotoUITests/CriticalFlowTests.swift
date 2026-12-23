@@ -1697,7 +1697,7 @@ final class CriticalFlowTests: JPUITestCase {
     }
 
     /// **47都道府県 → 海外 → すべての国と地域 → アジアへ跳ぶ → 台湾 → 種類で絞る → 地図で見る**（2026-12-23）。
-    /// 国の札は「国の名前、観光スポット◯か所」と読み、国の一覧は「観光スポット一覧」と種類のチップを持つ
+    /// 国の札は「国の名前、観光スポット◯件」と読み、国の一覧は「観光スポット一覧」と種類のチップを持つ
     func testOverseasCountries() {
         let app = launch()
         tab(app, 1)
@@ -1724,7 +1724,7 @@ final class CriticalFlowTests: JPUITestCase {
         XCTAssertTrue(europe.isSelected, "開いたときにヨーロッパのチップに印が無い")
         let france = app.buttons["countries.tile.フランス"].firstMatch
         XCTAssertTrue(france.waitForExistence(timeout: 10), "フランスの札が無い")
-        XCTAssertTrue(france.label.hasPrefix("フランス、観光スポット") && france.label.hasSuffix("か所"), "札の読み上げ: \(france.label)")
+        XCTAssertTrue(france.label.hasPrefix("フランス、観光スポット") && france.label.hasSuffix("件"), "札の読み上げ: \(france.label)")
         attach(app, "海外-国の一覧")
 
         let asia = app.buttons["countries.jump.アジア"].firstMatch

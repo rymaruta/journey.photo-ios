@@ -432,9 +432,9 @@ final class AskEngine: ObservableObject {
     /// 控えに残す往復（2026-11-20 判断）: **AI で答えた回だけ**。圏外、ログインしていない、上限、AI が答えない回の
     /// 言葉の表の答えは残さない（同じ日に開き直したとき、AI で答え直せるように）。頭から続く分だけ。
     /// 2026-12-01 判断: 断った回も残さない（断りは回数を使わないので残す得が無く、断りの決まりを直したあとも同じ日は
-    /// 断りの答えを出し続けていた）
+    /// 断りの答えを出し続けていた）。案内の文を読み切れなかった回も残さない（もう一度聞いてもらうため・2026-12-23 判断）
     static func keepable(_ thread: [AskExchange]) -> [AskExchange] {
-        Array(thread.prefix { $0.answer.usedAI })
+        Array(thread.prefix { $0.answer.usedAI && $0.answer.incomplete != true })
     }
 
     /// 会話の頭から、今日（日本時間）頼んだ往復が続く分だけ。
@@ -474,6 +474,11 @@ final class AskEngine: ObservableObject {
         }
         guard !backend.offline() else {
             return await tableAnswer(question, library: library, backend: backend, note: AskText.offlineLine, state: .offline)
+        }
+        // 案内の文を読み切れず、出せる札も無い回は、AI に聞かず回数も使わない（「もう一度聞いてください」のとおり聞き直すたびに
+        // 回数が減っていた・2026-12-23 判断）
+        if library.brief.wantsSpots, library.brief.incomplete, library.brief.picks.isEmpty {
+            return await tableAnswer(question, library: library, backend: backend, note: nil, state: .answered)
         }
         let onDevice = backend.deviceAI()
 
@@ -516,7 +521,10 @@ final class AskEngine: ObservableObject {
         guard await serverConsented(backend) else {
             return await tableAnswer(question, library: library, backend: backend, note: AskText.consentDeclinedLine, state: .answered)
         }
-        let brief = library.brief
+        // AI が見る所と札をそろえる
+        var sent = library
+        sent.brief = AskService.trimmed(library.brief, text: question)
+        let brief = sent.brief
         let picks = brief.picks
         do {
             mark("serverAsking")
@@ -535,7 +543,7 @@ final class AskEngine: ObservableObject {
             // 2026-11-21 判断: サーバーが種類と頭の文を返したら使う（今のサーバーは返さない。返す形はサーバーの担当に頼む）
             let text = reply.lead.map { $0.isEmpty ? reply.answer : $0 + "\n" + reply.answer } ?? reply.answer
             return await aiAnswer(question, text: text, general: reply.general, picks: picks, photoIds: [],
-                                  sources: sources, engine: .server, aiKind: reply.kind, library: library, backend: backend)
+                                  sources: sources, engine: .server, aiKind: reply.kind, library: sent, backend: backend)
         } catch AskService.Failure.limit(let reason, let quota) {
             if let quota, !Task.isCancelled { self.usage = quota }
             var a = await tableAnswer(question, library: library, backend: backend, note: nil, state: .answered)
@@ -603,12 +611,14 @@ final class AskEngine: ObservableObject {
         let screened = await AskGuard.screenedOffMain(text.trimmingCharacters(in: .whitespacesAndNewlines))
         if screened.refused { return .refused(care: false) }
         let brief = library.brief
-        let declared = AskAnswerKind.parse(aiKind)
+        // 「もっと詳しく教えて」は文だけの答え。前に出した所の行を材料に渡すが、札はもう一度出さない
+        let explains = brief.conditions.explains
+        let declared = explains ? .text : AskAnswerKind.parse(aiKind)
         // AI が台帳を引かなかったときも、観光スポットを探す頼みなら、アプリが選んだ札を出す。
         // 2026-12-01 判断: AI が文だけの答え（text、steps）と言ったら、札を足さない（「所要時間は？」に関係ない札が並んでいた）
         // 2026-11-23 判断: 端末の AI が道具を何度か呼んで多く引いても、札は頼んだ数まで（見出しの数と札の数をそろえる）
         let addsCards = brief.wantsSpots && declared != .text && declared != .steps
-        let shown = !picks.isEmpty ? Array(picks.prefix(AskSearch.limit(brief.conditions))) : (addsCards ? brief.picks : [])
+        let shown = explains ? [] : !picks.isEmpty ? Array(picks.prefix(AskSearch.limit(brief.conditions))) : (addsCards ? brief.picks : [])
         var answer = AskAnswer(engine: engine)
         // 種類は AI が返したもの → 字から分かるもの → 札の有無。AI が札と言ったのに札が無ければ「形が読めなかった」（頭の文だけ）
         let kind = AskFormCheck.kind(ai: declared, words: AskAnswerKind.byWords(question), spotCount: shown.count)
@@ -642,7 +652,10 @@ final class AskEngine: ObservableObject {
         answer.kind = brief.wantsSpots ? .cards : .text
         if !brief.wantsSpots {
             let pages = AskHelpPages.matching(question)
-            if let page = pages.first {
+            if let explanation = brief.explanation {
+                answer.text = explanation
+                answer.sources = [.init(kind: .spots, label: AskText.spotsSource)]
+            } else if let page = pages.first {
                 answer.text = page.lines.joined(separator: "\n")
                 answer.sources = pages.map { .init(kind: .help, label: L("使い方のページ「\($0.title)」", "Help: \($0.title)")) }
             } else if aiFailed {
@@ -656,6 +669,13 @@ final class AskEngine: ObservableObject {
             return answer
         }
         let picks = brief.picks
+        if picks.isEmpty, brief.incomplete {
+            // 「合う観光スポットがありません」の形（言い替えつき）にしない。読み込めてから聞き直せばよい
+            answer.kind = .text
+            answer.chips = chips(library: library)
+            answer.text = brief.emptyReason
+            return answer
+        }
         if picks.isEmpty {
             if state != .offline { answer.state = .empty }
             answer.relaxedQuery = brief.conditions.relaxedPhrase
@@ -675,12 +695,15 @@ final class AskEngine: ObservableObject {
                       library: AskLibrary, backend: Backend) async {
         let brief = library.brief
         answer.chips = chips(library: library)
+        if brief.incomplete { answer.incomplete = true }
         // 答えのもと（時期と光の数字・2026-12-15 判断）。1つの所について「いつ」「何時」と聞いたときだけ
         answer.facts = AskFacts.sheet(question: question, picks: picks.map(\.spot), library: library)
-        if brief.noLocation { answer.note = answer.note ?? AskText.noLocationLine }
+        // 先に入る1行があっても、読み切れなかったことは隠さない
+        func first(_ line: String) -> String { brief.incomplete ? line + "\n" + brief.incompleteLine : line }
+        if brief.noLocation { answer.note = answer.note ?? first(AskText.noLocationLine) }
         // 週ごとの見頃は台帳に無い。答えのもとにみんなの写真の月の数があれば、そちらが答えになるので添え書きは出さない
         let hasSeasonFact = answer.facts?.rows.contains { $0.kind == .season } ?? false
-        if brief.season != nil, Self.asksWeekly(question), !hasSeasonFact { answer.note = answer.note ?? AskText.weeklyLine }
+        if brief.season != nil, Self.asksWeekly(question), !hasSeasonFact { answer.note = answer.note ?? first(AskText.weeklyLine) }
         // 外した条件と、情報に無いことは、AI の文が触れなくても必ず見せる
         answer.note = answer.note ?? brief.userNote
         guard !picks.isEmpty else {
@@ -722,6 +745,7 @@ final class AskEngine: ObservableObject {
         mark("searching")
         library.brief = await AskBrief.make(question, past: past, narrowed: shown.isEmpty ? nil : shown,
                                             spots: library.spots, here: library.here, enrich: backend.enrich)
+        library.brief.offline = backend.offline()
         mark("searched")
         return library
     }

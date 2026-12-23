@@ -213,7 +213,7 @@ struct PlaceSpotListView: View {
 
     /// いま出している一覧（絞り込みのあと）だけの地図を、この画面の先に開く
     private func openMap(_ rows: [SpotListRules.Row]) {
-        mapList = SpotListMap(rows: rows.map(\.spot), kind: kind, state: state, prefectureChip: prefectureChip)
+        mapList = SpotListMap(rows: rows.map(\.spot), kind: kind, state: state, prefectureChip: prefectureChip, source: source)
         showMap = true
     }
 
@@ -227,11 +227,6 @@ struct PlaceSpotListView: View {
         case .near, .country: return false
         default: return total > 0
         }
-    }
-
-    private var isCountry: Bool {
-        if case .country = kind { return true }
-        return false
     }
 
     private var filterPrompt: String {
@@ -421,7 +416,7 @@ struct PlaceSpotListView: View {
                 NavigationLink {
                     OfficialSpotView(spot: row.spot, spots: source, photos: photos, photosKnown: photosKnown)
                 } label: {
-                    PlaceSpotRow(spot: row.spot, km: showsDistance ? row.km : nil, abroad: isCountry)
+                    PlaceSpotRow(spot: row.spot, km: showsDistance ? row.km : nil, abroad: kind.isCountry)
                         .padding(.horizontal, JPSpace.gutter)
                 }
                 .buttonStyle(.plain)
@@ -432,8 +427,7 @@ struct PlaceSpotListView: View {
                     if next != depth { depth = next }
                 }
             }
-            Text(isCountry ? CountryText.count(shown.count)
-                 : L("\(shown.count.formatted())件", shown.count == 1 ? "1 spot" : "\(shown.count.formatted()) spots"))
+            Text(L("\(shown.count.formatted())件", shown.count == 1 ? "1 spot" : "\(shown.count.formatted()) spots"))
                 .font(JPFont.caption.monospacedDigit())
                 .foregroundStyle(WebTheme.text3)
                 .frame(maxWidth: .infinity)
@@ -581,7 +575,7 @@ struct PlaceSpotListView: View {
         guard !prepared else { return }
         prepared = true
         // 国の一覧は並びを選べないので、県の一覧で選んだ並び（名前順など）を持ち込まない
-        if !isCountry { state.sort = SpotListSortStore().load(userId: auth.userId) }
+        if !kind.isCountry { state.sort = SpotListSortStore().load(userId: auth.userId) }
         state.filter = initialFilter
         switch kind {
         case .prefecture(let p, _):

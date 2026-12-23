@@ -232,6 +232,11 @@ def choice_problems(root) -> list:
     return problems
 
 
+def countries_unseen(root) -> bool:
+    """国の表を突き合わせられない作業ツリーか（`lib/data` を取り出していない）"""
+    return not (root / "lib/data/spotFeedShards.ts").exists()
+
+
 def country_problems(root) -> list:
     """国の表（国旗の符号と代表の観光スポット）が Web と同じか（2026-12-23）。
 
@@ -240,10 +245,10 @@ def country_problems(root) -> list:
     見ていないと言って飛ばす
     """
     pair = r'^\s+"?([^\s":]+)"?: "([^"]+)",'
-    keys = root / "lib/data/spotFeedShards.ts"
-    if not keys.exists():
+    if countries_unseen(root):
         print("国の表: photo-gallery に lib/data が無いので、突き合わせていません。")
         return []
+    keys = root / "lib/data/spotFeedShards.ts"
     m = re.search(r"COUNTRY_SHARD_KEYS[^{]*\{(.*?)\n\};", keys.read_text(encoding="utf-8"), re.S)
     web = dict(re.findall(pair, m.group(1), re.M)) if m else {}
     swift = (HERE / "Sources/JourneyPhoto/Core/Text/CountryTable.swift").read_text(encoding="utf-8")
@@ -328,9 +333,12 @@ def main() -> int:
         print()
         for p in problems:
             print(f"NG  {p}")
-        return 1
-    print("\n突き合わせ: 問題なし")
-    return 0
+    else:
+        print("\n突き合わせ: 問題なし")
+    # 「問題なし」を、国の表まで見たと読み違えないように、まとめでも言う（NG にはしない）
+    if countries_unseen(root):
+        print("国の表は見ていない（Web の lib/data が無い）")
+    return 1 if problems else 0
 
 
 if __name__ == "__main__":

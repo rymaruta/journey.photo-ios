@@ -333,6 +333,12 @@ enum SpotListKind: Hashable, Sendable {
     case near
     /// 候補の観光スポットの「すべて見る」
     case matched(query: String, slugs: [String])
+
+    /// 国の一覧か（行の形と、地図の枠の決め方が違う）
+    var isCountry: Bool {
+        if case .country = self { return true }
+        return false
+    }
 }
 
 /// 一覧の画面が出す物（範囲の件数・チップ・行）。**入力が替わったときだけ、主スレッドの外で作る**
