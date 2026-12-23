@@ -112,11 +112,17 @@ enum TripMapLasso {
         }
     }
 
-    /// 地図に見えている範囲の点（日付変更線はまたがない。置くのは日本の点だけ）
+    /// 経度を、`center` から ±180° の中に折り返した値（日付変更線の向こう側の点を、枠と続いた数で比べる）
+    static func unwrapped(_ longitude: Double, around center: Double) -> Double {
+        let gap = longitude - center
+        return gap > 180 ? longitude - 360 : gap < -180 ? longitude + 360 : longitude
+    }
+
+    /// 地図に見えている範囲の点（日付変更線をまたぐ枠でも数える。海外の国の一覧の地図 `SpotListMap` も使う）
     static func visible(_ dots: [Dot], in frame: MapFraming.Frame) -> [Dot] {
         dots.filter {
             abs($0.coords.lat - frame.latitude) <= frame.latitudeSpan / 2
-                && abs($0.coords.lng - frame.longitude) <= frame.longitudeSpan / 2
+                && abs(unwrapped($0.coords.lng, around: frame.longitude) - frame.longitude) <= frame.longitudeSpan / 2
         }
     }
 
@@ -175,10 +181,11 @@ enum TripMapLasso {
                 kept.append(dot)
                 continue
             }
+            let lng = unwrapped(dot.coords.lng, around: frame.longitude)
             // 端で点が急に出ないように、見えている範囲の1割外まで
             guard abs(dot.coords.lat - frame.latitude) <= frame.latitudeSpan * 0.6,
-                  abs(dot.coords.lng - frame.longitude) <= frame.longitudeSpan * 0.6 else { continue }
-            let cell = Cell(row: Int((dot.coords.lat / size).rounded(.down)), column: Int((dot.coords.lng / size).rounded(.down)))
+                  abs(lng - frame.longitude) <= frame.longitudeSpan * 0.6 else { continue }
+            let cell = Cell(row: Int((dot.coords.lat / size).rounded(.down)), column: Int((lng / size).rounded(.down)))
             let mine = rank(dot, wished: wished)
             if let now = best[cell], (now.rank, now.dot.id) <= (mine, dot.id) { continue }
             best[cell] = (dot: dot, rank: mine)

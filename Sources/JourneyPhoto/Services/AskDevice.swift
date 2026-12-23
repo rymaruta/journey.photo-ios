@@ -48,6 +48,7 @@ enum AskDevice {
         アプリの使い方は appHelp で引いて答えます。引けないことは、一般的な知識で短く答えます。
         季節の案内は春夏秋冬の4つだけで、週ごとの見頃は分かりません。
         質問の後に「答えのもと」があるときは、時期と時刻はその数字だけを使い、ほかの月日や時刻を作りません。
+        質問の後に「探した結果」があるときは、そこに無い、分からないと書かれたことを作らず、答えの文でそう伝えます。
         分からないことは分からないと言います。
         DM やコメントの返事の文は書きません。
         \(AskGuard.safetyInstructions)
@@ -60,7 +61,8 @@ enum AskDevice {
     ///
     /// 2026-12-15 判断: 質問に観光スポットの名前があり、時期か時刻を聞いているときは、アプリが数えた答えのもと
     /// （`AskFacts`）をデータとして足す。答えの下に出す数字と、AI の文の数字をそろえるため
-    static func prompt(_ question: String, history: [AskService.Turn], facts: AskFactSheet? = nil) -> String {
+    static func prompt(_ question: String, history: [AskService.Turn], facts: AskFactSheet? = nil,
+                       about: String? = nil) -> String {
         var lines: [String] = []
         for turn in history.suffix(AskService.historyTurns) {
             lines.append("前の質問: " + AskGuard.dataBlock(turn.question, limit: 200))
@@ -68,6 +70,7 @@ enum AskDevice {
         }
         lines.append("質問: " + AskGuard.plain(question, limit: AskQuery.maxLength))
         if let facts { lines.append("答えのもと: " + AskGuard.dataBlock(AskFacts.promptLines(facts), limit: 300)) }
+        if let about { lines.append("探した結果: " + AskGuard.dataBlock(about, limit: 300)) }
         return lines.joined(separator: "\n")
     }
 
@@ -111,11 +114,10 @@ enum AskDevice {
     static func live(_ question: String, history: [AskService.Turn], library: AskLibrary) async -> Result? {
         #if canImport(FoundationModels)
         if #available(iOS 26.0, macOS 26.0, *) {
-            // 2026-11-23 判断: 頼んだ数（「5選」）と月（「11月下旬」）は文から読み、道具と札の数に使う（AI の読み落としに任せない）
-            let asked = AskLibrary.requested(question)
-            let box = AskLibraryBox(library, count: asked.count, month: asked.month)
-            let shortBox = AskLibraryBox(library, count: asked.count, month: asked.month, lineLimit: retryLines)
-            let limit = asked.count ?? AskLibrary.maxSpots
+            // 2026-11-23 判断: 頼んだ数（「5選」）と月（「11月下旬」）は文から読み、札の数と選び方に使う（AI の読み落としに任せない）
+            let box = AskLibraryBox(library)
+            let shortBox = AskLibraryBox(library, lineLimit: retryLines)
+            let limit = library.brief.conditions.count ?? AskLibrary.maxSpots
             let facts = AskFacts.sheet(question: question, picks: [], library: library)
             return await withTaskGroup(of: Result?.self) { group in
                 group.addTask {
@@ -166,7 +168,7 @@ enum AskDevice {
         // 2026-11-20 判断（札 #663）: 決まった形（頭の文と、観光スポットごとの理由）で受ける。
         // 受けた形は「文＋- 名前: 理由」の行にそろえ、呼び手が `AskAnswerShape` で札に振り分ける
         // （サーバーの答えと同じ道。名前が札に合わない理由は出さない）
-        let response = try await session.respond(to: prompt(question, history: history, facts: facts),
+        let response = try await session.respond(to: prompt(question, history: history, facts: facts, about: box.library.brief.about),
                                                  generating: AskDeviceReply.self,
                                                  options: GenerationOptions(temperature: 0.3))
         let reply = response.content
@@ -214,15 +216,10 @@ final class AskCollector: @unchecked Sendable {
 /// 棚を道具に渡す包み（読むだけ）
 final class AskLibraryBox: @unchecked Sendable {
     let library: AskLibrary
-    /// 頼みの文から読んだ数と月（`AskLibrary.requested`）
-    let count: Int?
-    let month: Int?
     /// 道具が AI に返す行の数（文脈が長すぎてもう1回試すときだけ `AskDevice.retryLines`。nil なら絞らない）
     let lineLimit: Int?
-    init(_ library: AskLibrary, count: Int? = nil, month: Int? = nil, lineLimit: Int? = nil) {
+    init(_ library: AskLibrary, lineLimit: Int? = nil) {
         self.library = library
-        self.count = count
-        self.month = month
         self.lineLimit = lineLimit
     }
 
@@ -231,14 +228,18 @@ final class AskLibraryBox: @unchecked Sendable {
         lineLimit.map { Array(items.prefix($0)) } ?? items
     }
 
-    /// 道具に渡された条件に、頼みの文から読んだ数と月を重ねる。月を書いた頼みは、AI が選んだ季節より月の季節を使う
-    func query(place: String?, season: ShootingTime.Season?, dayPart: ShootingTime.DayPart?, keyword: String?,
-               near: Bool) -> AskLibrary.Query {
-        var q = AskLibrary.Query(place: place, season: season, dayPart: dayPart, keyword: keyword, near: near && library.here != nil)
-        q.count = count
-        q.month = month
-        if let month, let s = ShootingTime.Season(rawValue: SpotBodyText.season(ofMonth: month)) { q.season = s }
-        return q
+    /// 道具 findSpots に返す観光スポット。**質問から読めた条件をアプリが先に探してある**（`AskLibrary.brief`）ので、それを返す。
+    /// 質問から場所を選ぶ手がかりが読めなかったときだけ、AI が道具に渡した言葉で探す
+    /// （前は AI が渡した1語で絞り直していて、「温泉と海」の海や、今日の日付から思い込んだ季節で外れていた）
+    func spots(place: String?, season: ShootingTime.Season?, dayPart: ShootingTime.DayPart?, keyword: String?,
+               near: Bool) -> AskBrief {
+        let ready = library.brief
+        if ready.conditions.finds || !ready.conditions.keywords.isEmpty, ready.searches { return ready }
+        let words = [place, near ? "近く" : nil, season?.label, dayPart?.phrase, keyword].compactMap { $0 }
+        guard !words.isEmpty else { return ready.wantsSpots ? ready : .now("おすすめの観光スポット", spots: library.spots, here: library.here) }
+        var asked = AskBrief.now(words.joined(separator: " ") + " 観光スポット", spots: library.spots, here: library.here)
+        if let count = ready.conditions.count { asked.picks = Array(asked.picks.prefix(count)) }
+        return asked
     }
 }
 
@@ -296,20 +297,12 @@ struct AskSpotsTool: Tool {
     }
 
     func call(arguments: Arguments) async throws -> String {
-        let lib = box.library
-        let q = box.query(place: Self.word(arguments.place), season: SearchSentence.season(choice: arguments.season),
-                          dayPart: SearchSentence.dayPart(choice: arguments.timeOfDay),
-                          keyword: Self.word(arguments.keyword), near: arguments.near)
-        var picks = lib.pickSpots(q)
-        // 2026-12-01 判断: 探す語（温泉、雪など）に合う所が無いときは、語を外して関係ない所を返さない。無いことを返す
-        if picks.isEmpty, let keyword = q.keyword {
-            return AskLibrary.noKeywordLine(keyword)
-        }
-        if picks.isEmpty, let relaxed = AskLibrary.relaxed(q) { picks = lib.pickSpots(relaxed) }
-        // 先に断る所に当たる行は、AI に渡す行からも札からも外す（2026-12-01 確かめ役の指摘・答えと札をそろえる）
-        picks = AskLibrary.guarded(picks, query: q)
-        collector.add(picks: picks, source: .init(kind: .spots, label: AskText.spotsSource))
-        return AskLibrary.spotLines(box.lines(picks), query: q)
+        // 2026-12-01 判断: 合う所が無いときは、関係ない所を返さない。無いことを返す
+        let brief = box.spots(place: Self.word(arguments.place), season: SearchSentence.season(choice: arguments.season),
+                              dayPart: SearchSentence.dayPart(choice: arguments.timeOfDay),
+                              keyword: Self.word(arguments.keyword), near: arguments.near)
+        collector.add(picks: brief.picks, source: .init(kind: .spots, label: AskText.spotsSource))
+        return AskLibrary.spotLines(brief, limit: box.lineLimit ?? AskLibrary.maxSpots)
     }
 
     static func word(_ raw: String) -> String? {

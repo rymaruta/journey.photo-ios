@@ -22,9 +22,7 @@ final class SpotIndexFoldsTests: XCTestCase {
             spots.append(try spot("iceland\(i)", country: "アイスランド", lat: 64.1 + Double(i) * 0.01, lng: -21.9))
         }
         spots.append(try spot("colosseo", country: "イタリア", lat: 41.89, lng: 12.49))
-        return OfficialSpotIndexView.shown(
-            SpotPrefectureIndex.listSections(spots: spots, query: "", aliases: [:], from: nil),
-            scope: .all)
+        return SpotPrefectureIndex.listSections(spots: spots, query: "", aliases: [:], from: nil)
     }
 
     // MARK: - 既定
@@ -103,23 +101,37 @@ final class SpotIndexFoldsTests: XCTestCase {
 
     // MARK: - 覚える
 
-    /// 範囲ごとに別に覚える（全国と海外）。開き直すと同じものが戻る
-    func testStoreKeepsFoldsPerScope() throws {
+    /// 開き直すと同じものが戻る。前の版が覚えた鍵のまま読む
+    func testStoreKeepsFolds() throws {
         let suite = "SpotIndexFoldsTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let store = SpotIndexFoldStore(defaults: defaults)
 
-        XCTAssertEqual(store.load(.all), SpotIndexFolds(), "覚えが無ければ既定")
+        XCTAssertEqual(store.load(), SpotIndexFolds(), "覚えが無ければ既定")
         var folds = SpotIndexFolds()
         folds.toggle("country:イタリア", default: false)
         folds.anchor = "country:イタリア"
-        store.save(folds, for: .all)
+        store.save(folds)
 
-        let again = SpotIndexFoldStore(defaults: defaults).load(.all)
+        let again = SpotIndexFoldStore(defaults: defaults).load()
         XCTAssertEqual(again, folds)
         XCTAssertTrue(again.isOpen("country:イタリア", default: false))
-        XCTAssertEqual(store.load(.abroad), SpotIndexFolds(), "海外の一覧は全国と別")
-        XCTAssertNotEqual(SpotIndexFoldStore.key(for: .all), SpotIndexFoldStore.key(for: .abroad))
+        XCTAssertNotNil(defaults.data(forKey: "journey-photo-spot-index-folds:all"), "前の版と鍵が違う（覚えた形が消える）")
+    }
+
+    /// 無くなった海外だけの一覧の覚えは、読み込みのときに端末から消す。全国の一覧の覚えは残す
+    func testLoadRemovesTheOldAbroadKey() throws {
+        let suite = "SpotIndexFoldsTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = SpotIndexFoldStore(defaults: defaults)
+        var folds = SpotIndexFolds()
+        folds.toggle("country:イタリア", default: false)
+        store.save(folds)
+        defaults.set(Data("{}".utf8), forKey: "journey-photo-spot-index-folds:abroad")
+
+        XCTAssertEqual(store.load(), folds)
+        XCTAssertNil(defaults.object(forKey: "journey-photo-spot-index-folds:abroad"))
     }
 }

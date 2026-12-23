@@ -1676,6 +1676,94 @@ final class CriticalFlowTests: JPUITestCase {
         XCTAssertTrue(waitForPredicate(flag, "value == '未保存'", timeout: 10), "もう一度押しても外れない")
     }
 
+    /// 跳ぶチップの帯を左へ送り、`chip` を画面の中へ出す（押さない）。送った回数を返す。
+    /// 画面の外のチップは `isHittable` が落ちる（回 2080）ので、枠で見る
+    private func bringChipOnScreen(_ chip: XCUIElement, _ app: XCUIApplication, identifiers: String) -> Int {
+        let width = app.windows.firstMatch.frame.width
+        let chips = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", identifiers))
+        var pushes = 0
+        while chip.frame.maxX > width, pushes < 5 {
+            // 画面の中にあるチップの上で左へ払う（帯ごと送る）
+            if let visible = chips.allElementsBoundByIndex.first(where: { $0.frame.minX >= 0 && $0.frame.maxX <= width }) {
+                let start = visible.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -200, dy: 0)))
+            }
+            waitUntilStill(chip, timeout: 1)
+            pushes += 1
+        }
+        // 帯が止まってから押す（流れている帯への1回目の指は、帯を止めるだけでボタンに届かない）
+        waitUntilStill(chip, timeout: 2)
+        return pushes
+    }
+
+    /// **47都道府県 → 海外 → すべての国と地域 → アジアへ跳ぶ → 台湾 → 種類で絞る → 地図で見る**（2026-12-23）。
+    /// 国の札は「国の名前、観光スポット◯件」と読み、国の一覧は「観光スポット一覧」と種類のチップを持つ
+    func testOverseasCountries() {
+        let app = launch()
+        tab(app, 1)
+        let all = app.buttons["search.prefectures"].firstMatch
+        XCTAssertTrue(all.waitForExistence(timeout: 20), "「47都道府県から選ぶ」が無い")
+        reveal(all, in: app, "「47都道府県から選ぶ」")
+        all.tap()
+        // 索引を数え終えると、チップの最後に「海外」が出る
+        let abroad = app.buttons["prefectures.jump.abroad"].firstMatch
+        XCTAssertTrue(abroad.waitForExistence(timeout: 20), "跳ぶチップに「海外」が無い")
+        _ = bringChipOnScreen(abroad, app, identifiers: "prefectures.jump.")
+        abroad.tap()
+        let countries = app.buttons["prefectures.abroad"].firstMatch
+        XCTAssertTrue(countries.waitForExistence(timeout: 10), "海外の段に「すべての国と地域」が無い")
+        XCTAssertTrue(app.buttons["countries.tile.フランス"].firstMatch.waitForExistence(timeout: 10), "海外の段に国の札が無い")
+        reveal(countries, in: app, "「すべての国と地域」")
+        attach(app, "海外-47都道府県の海外の段")
+        countries.tap()
+
+        let header = app.descendants(matching: .any)["countries.header"].firstMatch
+        XCTAssertTrue(header.waitForExistence(timeout: 15), "国の一覧が開かない")
+        let europe = app.buttons["countries.jump.ヨーロッパ"].firstMatch
+        XCTAssertTrue(europe.waitForExistence(timeout: 15), "地域へ跳ぶチップが無い")
+        XCTAssertTrue(europe.isSelected, "開いたときにヨーロッパのチップに印が無い")
+        let france = app.buttons["countries.tile.フランス"].firstMatch
+        XCTAssertTrue(france.waitForExistence(timeout: 10), "フランスの札が無い")
+        XCTAssertTrue(france.label.hasPrefix("フランス、観光スポット") && france.label.hasSuffix("件"), "札の読み上げ: \(france.label)")
+        attach(app, "海外-国の一覧")
+
+        let asia = app.buttons["countries.jump.アジア"].firstMatch
+        _ = bringChipOnScreen(asia, app, identifiers: "countries.jump.")
+        asia.tap()
+        let taiwan = app.buttons["countries.tile.台湾"].firstMatch
+        XCTAssertTrue(waitUntilStill(taiwan, timeout: 10, hittable: true), "アジアのチップで台湾の札へ跳ばない")
+        XCTAssertTrue(waitForPredicate(asia, "isSelected == true", timeout: 5), "アジアのチップに印が移らない")
+        taiwan.tap()
+
+        let place = app.descendants(matching: .any)["placeList.header"].firstMatch
+        XCTAssertTrue(place.waitForExistence(timeout: 20), "台湾の札を押しても一覧が開かない")
+        XCTAssertTrue(waitForPredicate(place, "label CONTAINS '観光スポット一覧'", timeout: 10), "頭に「観光スポット一覧」が無い: \(place.label)")
+        let rows = app.buttons.matching(identifier: "placeList.row")
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 20), "台湾の一覧に行が無い")
+        attach(app, "海外-国の画面（台湾）")
+        // 種類のチップ（「すべて」の次）で絞る
+        let chips = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'placeList.chip.'"))
+        XCTAssertGreaterThan(chips.count, 2, "種類のチップが並ばない")
+        XCTAssertTrue(chips.element(boundBy: 0).isSelected, "「すべて」が選ばれていない")
+        let kind = chips.element(boundBy: 1)
+        let kindName = kind.label
+        kind.tap()
+        XCTAssertTrue(waitForPredicate(kind, "isSelected == true", timeout: 5), "種類のチップを押しても選ばれない")
+        XCTAssertTrue(waitForPredicate(rows.firstMatch, "label CONTAINS %@", [kindName], timeout: 10),
+                      "「\(kindName)」で絞ったのに、ほかの種類の行が先頭: \(rows.firstMatch.label)")
+        app.buttons["placeList.map"].firstMatch.tap()
+        XCTAssertTrue(waitUntilGone(rows.firstMatch, timeout: 10), "「地図で見る」で地図が開かない")
+        attach(app, "海外-国の地図（種類で絞った）")
+    }
+
+    /// 画面の絵を残す
+    private func attach(_ app: XCUIApplication, _ name: String) {
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
     /// **47都道府県 → 地方のチップ「沖縄」→ 沖縄県 → 一覧**。流すと今の地方のチップに印が移る（札 #797）
     func testPrefectureGridJumpsToOkinawa() {
         let app = launch()
@@ -1690,23 +1778,10 @@ final class CriticalFlowTests: JPUITestCase {
         // 指で下へ流すと、印が北海道から次の地方へ移る
         for _ in 0..<3 { app.swipeUp(velocity: .slow) }
         XCTAssertTrue(waitForPredicate(hokkaido, "isSelected == false", timeout: 5), "流しても印が北海道に残る")
-        // 地方のチップ「沖縄」で跳ぶ。画面の外のチップは `isHittable` が落ちる（回 2080）ので、枠が画面の中に来るまで帯を左へ送る
+        // 地方のチップ「沖縄」で跳ぶ
         let okinawaChip = app.buttons["prefectures.jump.沖縄"].firstMatch
         XCTAssertTrue(okinawaChip.waitForExistence(timeout: 5))
-        let width = app.windows.firstMatch.frame.width
-        var pushes = 0
-        let chips = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'prefectures.jump.'"))
-        while okinawaChip.frame.maxX > width, pushes < 4 {
-            // 画面の中にあるチップの上で左へ払う（帯ごと送る）
-            if let visible = chips.allElementsBoundByIndex.first(where: { $0.frame.minX >= 0 && $0.frame.maxX <= width }) {
-                let start = visible.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-                start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -200, dy: 0)))
-            }
-            waitUntilStill(okinawaChip, timeout: 1)
-            pushes += 1
-        }
-        // 帯が止まってから押す（流れている帯への1回目の指は、帯を止めるだけでボタンに届かない）
-        waitUntilStill(okinawaChip, timeout: 2)
+        let pushes = bringChipOnScreen(okinawaChip, app, identifiers: "prefectures.jump.")
         let tileQuery = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'prefectures.tile.'"))
         func tilePlaces() -> [String] {
             tileQuery.allElementsBoundByIndex.map { "\($0.identifier)@\(Int($0.frame.minY))" }

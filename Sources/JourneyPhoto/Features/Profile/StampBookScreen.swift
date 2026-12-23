@@ -260,7 +260,7 @@ struct StampBookScreen: View {
             StampBookPageView(page: page, book: model.book ?? .empty, spots: model.spots)
         }
         .navigationDestination(isPresented: $browsing) {
-            OfficialSpotIndexView(scope: .all, spots: model.spots, photos: [], photosKnown: false)
+            OfficialSpotIndexView(spots: model.spots, photos: [], photosKnown: false)
         }
         .navigationDestination(item: $michiOpen) { start in MichiStampBookView(start: start) }
         .michiStampCapture(camera: $michiCamera, library: $michiLibrary)
