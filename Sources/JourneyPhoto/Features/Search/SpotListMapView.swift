@@ -20,9 +20,9 @@ struct SpotListMapView: View {
     @StateObject private var location = CurrentLocation()
     @State private var camera: MapCameraPosition
     @State private var frame: MapFraming.Frame?
-    /// いま置いているピンと、間引いて隠れている所（か、初めの枠から外した所）があるか
+    /// いま置いているピンと、出ていない所があるときの知らせ（`SpotListMap.note`）
     @State private var shown: [TripMapLasso.Dot] = []
-    @State private var hidesSome = false
+    @State private var hiddenNote: String?
     @State private var selected: String?
     /// 詳細を重ねた行（索引だけの行は写真を持たない）
     @State private var details: [String: OfficialSpot] = [:]
@@ -133,11 +133,11 @@ struct SpotListMapView: View {
         let list = list, dots = list.dots, keep = Set([selected].compactMap { $0 })
         let next = await OffMain.run {
             let pins = SpotListMap.shown(dots, in: frame, keep: keep)
-            return (pins: pins, hides: SpotListMap.hidesSome(dots, shown: pins, in: frame) || list.leavesOut(in: frame))
+            return (pins: pins, note: list.note(shown: pins, in: frame))
         }
         guard !Task.isCancelled else { return }
         if shown != next.pins { shown = next.pins }
-        hidesSome = next.hides
+        if hiddenNote != next.note { hiddenNote = next.note }
     }
 
     private static func coordinate(_ coords: Photo.Coords) -> CLLocationCoordinate2D {
@@ -181,8 +181,8 @@ struct SpotListMapView: View {
         } else if list.dots.isEmpty {
             JPStateBand(kind: .empty(symbol: "mappin"),
                         title: L("地図に置ける観光スポットがありません", "None of these spots can be placed on the map"), skin: .glass)
-        } else if hidesSome {
-            noteCapsule(L("地図を寄せると、ほかの観光スポットも出ます", "Zoom in to see more spots"))
+        } else if let hiddenNote {
+            noteCapsule(hiddenNote)
         } else if list.unplaced > 0 {
             noteCapsule(L("\(list.unplaced)件は場所が分からず、地図に出ていません",
                           list.unplaced == 1 ? "1 spot has no map location" : "\(list.unplaced) spots have no map location"))

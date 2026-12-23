@@ -134,6 +134,7 @@ final class SpotListMapTests: XCTestCase {
         let map = try country("オランダ", dutch + [(17.63, -63.24), (17.5, -62.97)])
         let start = try XCTUnwrap(map.frame)
         XCTAssertTrue(map.leavesOut(in: start))
+        XCTAssertEqual(map.note(shown: map.dots, in: start), "地図を引くと、離れた所の観光スポットも出ます")
         // 地図は画面の縦横に合わせて、頼んだ枠より広く開く
         XCTAssertTrue(map.leavesOut(in: MapFraming.Frame(latitude: start.latitude, longitude: start.longitude,
                                                          latitudeSpan: start.latitudeSpan * 2, longitudeSpan: start.longitudeSpan)))

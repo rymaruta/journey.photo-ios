@@ -152,13 +152,21 @@ struct SpotListMap: Sendable {
         return TripMapLasso.thinned(dots, in: frame, keep: keep, wished: [], perSide: cellsPerSide)
     }
 
-    /// 見えている枠の中に、間引いて出していない所があるか（「地図を寄せると、ほかの観光スポットも出ます」）
+    /// 見えている枠の中に、間引いて出していない所があるか
     static func hidesSome(_ dots: [TripMapLasso.Dot], shown: [TripMapLasso.Dot], in frame: MapFraming.Frame) -> Bool {
         guard shown.count < dots.count else { return false }
         return TripMapLasso.visible(shown, in: frame).count < TripMapLasso.visible(dots, in: frame).count
     }
 
-    /// 初めの枠から外した所があることを知らせるか（知らせは `hidesSome` と同じ）。
+    /// いまの枠で地図の上に出す知らせ（出す物が無ければ nil）。間引いた所は寄せると出て、初めの枠から外した所は引くと出る
+    func note(shown: [TripMapLasso.Dot], in frame: MapFraming.Frame) -> String? {
+        if Self.hidesSome(dots, shown: shown, in: frame) {
+            return L("地図を寄せると、ほかの観光スポットも出ます", "Zoom in to see more spots")
+        }
+        return leavesOut(in: frame) ? L("地図を引くと、離れた所の観光スポットも出ます", "Zoom out to see spots farther away") : nil
+    }
+
+    /// 初めの枠から外した所があるか。
     /// 初めに見せた所が全部見えていて、外した所が見えていない間だけ。寄せたり、ほかへ動かしたりしたら出さない
     func leavesOut(in frame: MapFraming.Frame) -> Bool {
         guard !leftOut.isEmpty else { return false }
