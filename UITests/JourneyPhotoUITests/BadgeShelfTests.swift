@@ -16,17 +16,22 @@ final class BadgeShelfTests: JPUITestCase {
         _ = waitUntilStill(nameLine, timeout: 6)
         nameLine.tap()
         XCTAssertTrue(link.waitForExistence(timeout: 15), "名前の横の画面が開かない")
-        reveal(link, in: app)
+        // 持っているバッジが多いと画面が縦に伸び、棚への行が下の「決める」の裏に入る（run 51203221259: 押しても棚が開かなかった）。
+        // 裏にある間も `isHittable` は真になりうるので、下の帯より上に出るまで送る
+        reveal(link, in: app, above: element(app, "nameSide.save"))
         link.tap()
+        let shelf = element(app, "shelf.section.trips")
+        XCTAssertTrue(shelf.waitForExistence(timeout: 15), "「バッジの棚を見る」を押しても棚が開かない")
+        shoot(app, "棚（上）")
 
         // 棚（上から）
         let evening = app.buttons["shelf.medal.evening"].firstMatch
-        XCTAssertTrue(evening.waitForExistence(timeout: 15), "棚に夕方の光が無い")
-        _ = waitUntilStill(evening)
-        shoot(app, "棚（上）")
+        // 2つめの分け目は画面の下で、送るまで作られない（`LazyVGrid`）
+        reveal(evening, in: app)
+        XCTAssertTrue(evening.exists, "棚に夕方の光が無い")
+        shoot(app, "棚（中）")
 
         // 手に取る → 押すと裏返る
-        reveal(evening, in: app)
         evening.tap()
         let coin = element(app, "medalViewer.coin"), close = app.buttons["medalViewer.close"].firstMatch
         XCTAssertTrue(coin.waitForExistence(timeout: 15), "メダルの全画面が出ない")
@@ -89,8 +94,14 @@ final class BadgeShelfTests: JPUITestCase {
     }
 
     /// 押せる所まで送る
-    private func reveal(_ element: XCUIElement, in app: XCUIApplication) {
-        for _ in 0..<6 where !(element.exists && element.isHittable) { app.swipeUp(velocity: .slow) }
+    /// - `above`: 下に固定した帯。その裏に隠れている間は、まだ押せる所と数えない
+    private func reveal(_ element: XCUIElement, in app: XCUIApplication, above bar: XCUIElement? = nil) {
+        func clear() -> Bool {
+            guard element.exists, element.isHittable else { return false }
+            guard let bar, bar.exists else { return true }
+            return element.frame.maxY < bar.frame.minY
+        }
+        for _ in 0..<6 where !clear() { app.swipeUp(velocity: .slow) }
         _ = waitUntilStill(element)
     }
 
