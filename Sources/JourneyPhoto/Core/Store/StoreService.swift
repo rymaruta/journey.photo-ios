@@ -176,9 +176,7 @@ final class StoreService: ObservableObject {
             case .success(let verification):
                 let held = heldBadgeKeys()
                 let delivery = await handle(verification)
-                if delivery.outcome == .accepted {
-                    purchasedMedals = PurchaseDelivery.newMedals(in: delivery.badges, held: held)
-                }
+                purchasedMedals = PurchaseDelivery.medalsToCelebrate(delivery, held: held)
                 await refreshSubscription()
                 // 退会して作り直したアカウントで、前のアカウントの購読が返ってきた（App Store は
                 // 「購読中」として前の取引を返す）。待っても通らないので「反映待ち」と言わない

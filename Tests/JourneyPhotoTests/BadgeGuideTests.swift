@@ -280,4 +280,63 @@ final class MedalEarnedCenterTests: XCTestCase {
         AccountLocalData.remove(userId: "u1", username: nil, defaults: defaults, draftDirectory: temp, offlineTripsRoot: temp, passRoot: temp)
         XCTAssertNil(defaults.stringArray(forKey: MedalEarnedCenter.shownKey("u1")))
     }
+
+    private func shownKeys() -> [String] { defaults.stringArray(forKey: MedalEarnedCenter.shownKey("u1")) ?? [] }
+
+    /// 🔴 見せた鍵は、**実際に出した時に**1枚ずつ覚える。待っている間（アプリ終了・待ちきれない）は覚えない
+    func testShownKeyIsRememberedWhenPresentedNotWhenOffered() async {
+        let center = MedalEarnedCenter(defaults: defaults)
+        center.offerPurchased([medal("supporter"), medal("proWinter2026")], userId: "u1")
+        XCTAssertEqual(shownKeys(), [], "出す前に覚えた")
+        center.present()
+        XCTAssertEqual(shownKeys(), ["supporter"], "1枚めだけ覚える")
+        center.presented = nil
+        XCTAssertEqual(shownKeys(), ["supporter"])
+        center.present()
+        XCTAssertEqual(shownKeys(), ["proWinter2026", "supporter"])
+        // 待ちきれず諦めた分は覚えない（次の購入の届き直しで見せられる）
+        let other = MedalEarnedCenter(defaults: defaults)
+        defaults.removeObject(forKey: MedalEarnedCenter.shownKey("u1"))
+        var thanked = 0
+        other.offerPurchased([medal("supporter")], userId: "u1") { thanked += 1 }
+        other.dropPurchase()
+        XCTAssertNil(other.pending)
+        XCTAssertEqual(shownKeys(), [])
+        XCTAssertEqual(thanked, 1, "諦めても知らせは出す")
+    }
+
+    /// 出せずに待たされたら、知らせだけ先に出す（1度だけ。見終えたあとにもう一度出さない）
+    func testThanksCanBeReleasedEarlyOnce() async {
+        let center = MedalEarnedCenter(defaults: defaults)
+        var thanked = 0
+        center.offerPurchased([medal("supporter")], userId: "u1") { thanked += 1 }
+        center.releasePurchaseThanks()
+        XCTAssertEqual(thanked, 1)
+        center.present(); center.presented = nil
+        XCTAssertEqual(thanked, 1, "知らせを2度出した")
+    }
+
+    /// 待たせている普通の新しい段のメダルを、買った直後のメダルで消さない（順番を待たせる）。逆も同じ
+    func testPurchasedDoesNotReplaceWaitingMedalAndViceVersa() async {
+        let center = MedalEarnedCenter(defaults: defaults)
+        center.note(status(["photos": 1]), for: "u1")
+        center.note(status(["photos": 2]), for: "u1")
+        XCTAssertEqual(center.pending?.badge.key, "photos")
+        center.offerPurchased([medal("supporter")], userId: "u1")
+        XCTAssertEqual(center.pending?.badge.key, "photos", "待っていたメダルを上書きした")
+        center.present()
+        XCTAssertEqual(center.presented?.badge.key, "photos")
+        XCTAssertEqual(shownKeys(), [], "買った直後ではない1枚で覚えた")
+        center.presented = nil
+        XCTAssertEqual(center.pending?.badge.key, "supporter")
+
+        // 買った直後のメダルを待たせているところへ、新しい段が来ても消えない
+        let again = MedalEarnedCenter(defaults: defaults)
+        again.offerPurchased([medal("proWinter2026")], userId: "u2")
+        again.note(status(["photos": 1]), for: "u2")
+        again.note(status(["photos": 2]), for: "u2")
+        XCTAssertEqual(again.pending?.badge.key, "photos")
+        again.present(); again.presented = nil
+        XCTAssertEqual(again.pending?.badge.key, "proWinter2026", "買った直後のメダルが消えた")
+    }
 }

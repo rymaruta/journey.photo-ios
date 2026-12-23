@@ -261,6 +261,31 @@ final class ProPurchaseTests: XCTestCase {
         XCTAssertTrue(PurchaseDelivery.newMedals(in: noArt, held: [], now: boughtAt).isEmpty, "絵の無い年の章を出した")
     }
 
+    /// 受け取られた購入だけ見せる（送れなかった・断られた取引では出さない）。復元と updates はこの口を通らない
+    func testMedalsAreOnlyForAcceptedPurchases() {
+        let now = "2026-12-23T09:00:00Z"
+        let response = badges([("supporter", now)])
+        XCTAssertEqual(PurchaseDelivery.medalsToCelebrate(PurchaseDelivery.Result(.accepted, badges: response), held: [], now: boughtAt).map(\.key), ["supporter"])
+        XCTAssertTrue(PurchaseDelivery.medalsToCelebrate(PurchaseDelivery.Result(.retryLater, badges: response), held: [], now: boughtAt).isEmpty)
+        XCTAssertTrue(PurchaseDelivery.medalsToCelebrate(PurchaseDelivery.Result(.rejected, badges: response), held: [], now: boughtAt).isEmpty)
+        XCTAssertTrue(PurchaseDelivery.medalsToCelebrate(PurchaseDelivery.Result(.accepted), held: [], now: boughtAt).isEmpty)
+    }
+
+    @MainActor
+    func testStoreStartsWithNoMedals() {
+        XCTAssertTrue(StoreService(prefix: "com.example.test").purchasedMedals.isEmpty)
+    }
+
+    /// 小数秒つきの時刻と、10分の境目（ちょうどは含む・少し過ぎたら外す）
+    func testNewMedalsTimeWindow() {
+        let fractional = badges([("supporter", "2026-12-23T09:00:00.123Z")])
+        XCTAssertEqual(PurchaseDelivery.newMedals(in: fractional, held: [], now: boughtAt).map(\.key), ["supporter"])
+        let at = ISO8601DateFormatter().date(from: "2026-12-23T09:00:00Z")!
+        let response = badges([("supporter", "2026-12-23T09:00:00Z")])
+        XCTAssertFalse(PurchaseDelivery.newMedals(in: response, held: [], now: at.addingTimeInterval(600)).isEmpty, "ちょうど10分は含む")
+        XCTAssertTrue(PurchaseDelivery.newMedals(in: response, held: [], now: at.addingTimeInterval(601)).isEmpty, "少し過ぎたら外す")
+    }
+
     /// 200 の本文からバッジを読む。**読めない本文でも購入は成功のまま**（メダルが無いだけ）
     func testSubmitReadsBadgesButNeverFailsOnTheBody() async {
         let config = URLSessionConfiguration.ephemeral

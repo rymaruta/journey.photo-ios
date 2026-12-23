@@ -130,6 +130,8 @@ struct MedalEarnedPresenter: ViewModifier {
     /// 起動の忙しい間を避けて、はじめの段を読むまでの待ち（秒）と、出せる時を待つ上限（秒）
     static let baselineDelay: UInt64 = 6
     static let waitLimit = 300
+    /// 買った直後のメダルが出せないとき、知らせだけ先に出すまでの待ち（秒）
+    static let purchaseThanksAfter = 4
 
     func body(content: Content) -> some View {
         content
@@ -174,14 +176,18 @@ struct MedalEarnedPresenter: ViewModifier {
         guard center.pending != nil, waiting == nil else { return }
         waiting = Task { @MainActor in
             defer { waiting = nil }
-            for _ in 0..<Self.waitLimit {
+            for tick in 0..<Self.waitLimit {
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
                 guard !Task.isCancelled, center.pending != nil else { return }
                 if !KeyboardWatch.shared.isUp, mayShow() {
                     center.present()
                     return
                 }
+                // 買った直後なのに、ほかの画面（親のシートなど）が開いていて出せない: 知らせだけ先に出す
+                if tick == Self.purchaseThanksAfter, center.pending?.fromPurchase == true { center.releasePurchaseThanks() }
             }
+            // 待ちきれなかった買った直後のメダルは、あとで急に出さず諦める（棚には並ぶ）
+            if center.pending?.fromPurchase == true { center.dropPurchase() }
         }
     }
 }

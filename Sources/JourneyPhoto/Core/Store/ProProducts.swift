@@ -231,12 +231,20 @@ enum PurchaseDelivery {
         }
     }
 
+    /// 購入（`StoreService.purchase`）の結果から、見せるメダルを決める。**受け取られた購入だけ**。
+    /// 復元と `Transaction.updates` はこれを通さない（見せるのは買った瞬間だけ）
+    static func medalsToCelebrate(_ result: Result, held: Set<String>, now: Date = Date()) -> [EarnedBadge] {
+        result.outcome == .accepted ? newMedals(in: result.badges, held: held, now: now) : []
+    }
+
     /// 買った直後に見せる Pro のメダル（サポーター章と、いまの季節の章）を、サーバーの応答から取り出す。
     ///
     /// 「新しく付いた」の見分け: **買う前に持っていなかった鍵**で、**受け取った時刻（`at`）が今回**（`window` 秒以内）。
     /// どちらかだけだと、手元の控えが古いとき（買い直した人）や、同じ取引が届き直したときに、前のメダルをまた見せる。
     /// 時刻の無い鍵は今回と言い切れないので見せない。絵の無い年の季節の章は出さない（`ProChapters.owned` と同じ）。
-    /// 並びはサポーター章が先、季節の章が後。Sandbox の購入（サーバーが付けない）では空
+    /// 並びはサポーター章が先、季節の章が後。Sandbox の購入（サーバーが付けない）では空。
+    /// 端末の時計が10分以上ずれていると出ない（出さない側に倒す・2026-12-23 判断）。
+    /// 圏外などで送れず（`retryLater`）あとから届いた分も出さない——見せるのは、買った瞬間だけ
     static func newMedals(in badges: BadgeSet?, held: Set<String>, now: Date = Date(), window: TimeInterval = 600) -> [EarnedBadge] {
         guard let badges else { return [] }
         let formatter = ISO8601DateFormatter()
