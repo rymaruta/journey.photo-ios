@@ -147,7 +147,7 @@ struct InspiredPickerView: View {
         .accessibilityIdentifier("inspiredPicker.loading")
     }
 
-    /// 読めなかった（「まだ無い」と分ける・DesignSystem 06）。危険の色の一言と「もう一度試す」
+    /// 読めなかった（「まだ無い」と分ける・DesignSystem 06）。危険の色の一言と「もう一度」
     private var failedState: some View {
         VStack(spacing: JPSpace.s) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -159,7 +159,7 @@ struct InspiredPickerView: View {
             .font(JPFont.footnote)
             .foregroundStyle(WebTheme.danger)
             Button { Task { await load() } } label: {
-                Text(L("もう一度試す", "Try again")).jpPillButton(.outline)
+                Text(Labels.Common.retry).jpPillButton(.outline)
             }
             .buttonStyle(.plain)
             .frame(maxWidth: 200)
@@ -170,12 +170,12 @@ struct InspiredPickerView: View {
         .frame(maxWidth: .infinity)
     }
 
-    /// 下の段「選んでいる: 題 · 作者」と「外す」（線のボタン）。選んでいないときは出さない
+    /// 下の段「選んでいる写真　題 作者」と「外す」（線のボタン）。選んでいないときは出さない
     @ViewBuilder
     private var selectedBar: some View {
         if selectedId != nil, let selectedLabel, let onRemove {
             HStack(spacing: JPSpace.s) {
-                Text(L("選んでいる: \(selectedLabel)", "Selected: \(selectedLabel)"))
+                Text(L("選んでいる写真\u{2002}\(selectedLabel)", "Selected: \(selectedLabel)"))
                     .font(JPFont.footnote)
                     .foregroundStyle(WebTheme.text2)
                     .lineLimit(2)

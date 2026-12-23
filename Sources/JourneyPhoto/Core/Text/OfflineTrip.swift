@@ -559,7 +559,7 @@ enum OfflineTripText {
     /// 途中で止まった札の説明（owner 2026-10-09「続きから保存」）
     static func interruptedBody(done: Int, total: Int) -> String {
         let places = total == 1 ? "1 place" : "\(total) places"
-        return L("\(total)か所のうち\(done)か所まで保存しました。電波のあるところで、続きから保存できます。",
+        return L("\(total)か所のうち\(done)か所まで保存しました。電波の届く所で、続きから保存できます。",
                  "Saved \(done) of \(places). You can continue saving where you have a signal.")
     }
 
@@ -643,7 +643,7 @@ enum OfflineTripText {
 
     /// 削除の確かめ（板 72b-5）
     static func deleteBody(bytes: Int64) -> String {
-        L("旅行プランはそのまま残ります。\(OfflineTripBytes.label(bytes)) が空きます。電波のあるところで、いつでも保存し直せます。",
+        L("旅行プランはそのまま残ります。\(OfflineTripBytes.label(bytes)) が空きます。電波の届く所で、いつでも保存し直せます。",
           "Your trip plan stays. This frees \(OfflineTripBytes.label(bytes)). You can save it again anytime you have a signal.")
     }
 
@@ -658,12 +658,12 @@ enum OfflineTripText {
     static func failureMessage(_ f: Failure) -> String {
         switch f {
         case .offline:
-            return L("電波が切れたため止めました。電波のあるところで、続きから保存できます。",
+            return L("電波が切れたため止めました。電波の届く所で、続きから保存できます。",
                      "Stopped because the connection was lost. You can continue where you have a signal.")
         case .noSpace:
             return L("iPhone の空きが足りないため保存できませんでした。", "Not enough free space on this iPhone.")
         case .notPro:
-            return L("Pro かどうかを確かめられませんでした。電波のあるところでもう一度お試しください。",
+            return L("Pro かどうかを確かめられませんでした。電波の届く所でもう一度お試しください。",
                      "Couldn't confirm your Pro membership. Please try again with a signal.")
         case .unknown:
             return L("保存できませんでした。もう一度お試しください。", "Couldn't save. Please try again.")

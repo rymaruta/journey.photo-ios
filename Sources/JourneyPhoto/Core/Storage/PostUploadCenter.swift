@@ -407,7 +407,7 @@ enum PostUploadProgress {
 
 /// ホームの自分の輪（`StoriesRow.uploadRing`）が出す段。**ストーリーと投稿のどちらを送っていても、同じ1つの輪**
 /// （板 27「上がるまで、自分の輪の真鍮が時計回りに満ちていく」・案 B2）。送っている方を先に見せ、
-/// 止まったら赤い輪と「送れませんでした」（押すと、止まった方の「もう一度送る」）
+/// 止まったら赤い輪と「未送信」（押すと、止まった方の「もう一度送る」）
 enum UploadRing {
 
     enum Failed: Equatable {
@@ -438,7 +438,7 @@ enum UploadRing {
 
     /// 輪の下の名前（案 B2「送信中…」）
     static func name(_ state: State) -> String {
-        state.failed == nil ? L("送信中…", "Sending…") : L("送れませんでした", "Failed")
+        state.failed == nil ? L("送信中…", "Sending…") : L("未送信", "Not sent")
     }
 }
 

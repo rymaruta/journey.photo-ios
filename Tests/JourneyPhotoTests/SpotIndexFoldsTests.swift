@@ -95,7 +95,7 @@ final class SpotIndexFoldsTests: XCTestCase {
         // 国の段の並びは地域の順（#785）で変わるので、番号ではなく名前で引く
         let iceland = try XCTUnwrap(try national().first { $0.title == "アイスランド" })
         XCTAssertEqual(SpotIndexFolds.spokenTitle(iceland.title, count: RegionList.countLabel(iceland)),
-                       "アイスランド、30件")
+                       "アイスランド、30か所")
         XCTAssertEqual(SpotIndexFolds.spokenTitle("石川県", tag: "いまいる県", count: "6件"), "石川県、いまいる県、6件")
         XCTAssertEqual(SpotIndexFolds.spokenState(open: true), "開いている")
         XCTAssertEqual(SpotIndexFolds.spokenState(open: false), "閉じている")

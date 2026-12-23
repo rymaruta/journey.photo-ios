@@ -240,7 +240,7 @@ final class EditPostTests: XCTestCase {
                        "この投稿には2枚あります。元に戻せません。画像そのものも消えます。")
         XCTAssertEqual(PostBatch.deleteAll(5), "5枚とも削除")
         XCTAssertEqual(PostBatch.editStoppedTitle(done: 3, total: 5), "5枚のうち3枚を直しました")
-        XCTAssertEqual(PostBatch.deleteStoppedMessage(left: 2, reason: "通信できません"), "残りの2枚はまだ残っています。\n通信できません")
+        XCTAssertEqual(PostBatch.deleteStoppedMessage(done: 3, reason: "通信できません"), "3枚は削除しました。\n通信できません")
     }
 
     /// 詳細の「N 枚とも削除」: 順に消し、消している間に押しても重ねて送らない

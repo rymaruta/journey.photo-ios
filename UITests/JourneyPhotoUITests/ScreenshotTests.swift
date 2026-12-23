@@ -6170,10 +6170,10 @@ final class ScreenshotTests: JPUITestCase {
         shoot(app, "66g-旅行プランの会話の通報")
     }
 
-    /// **送れていないとき**（圏外・断られた）。直しは画面に残り、「まだ送れていません」と「もう一度試す」が出る
+    /// **送れていないとき**（圏外・断られた）。直しは画面に残り、「まだ送れていません」と「もう一度」が出る
     func testCapturesTripPlanDaysUnsent() {
         for (extra, name) in [(["-JPTripPlanFixtureOffline", "YES"], "65d-旅行プランの日程（圏外・まだ送れていません）"),
-                              (["-JPTripPlanFixtureFail", "YES"], "65e-旅行プランの日程（断られた・もう一度試す）")] {
+                              (["-JPTripPlanFixtureFail", "YES"], "65e-旅行プランの日程（断られた・もう一度）")] {
             let app = launchTrunk(["-JPTripPlanFixture", "YES"] + extra)
             defer { app.terminate() }
             guard openFixturePlan(app) else { continue }
@@ -8355,7 +8355,7 @@ final class ScreenshotTests: JPUITestCase {
         stick.tap()
         let undo = app.buttons["toast.undo"].firstMatch
         guard undo.waitForExistence(timeout: 10) else { return XCTFail("まとめて貼ったあとに「取り消す」が出ない") }
-        shoot(app, "96g-まとめて貼った（取り消す）")
+        shoot(app, "96g-まとめて貼った（元に戻す）")
         XCTAssertGreaterThanOrEqual(undo.frame.height, 44, "「取り消す」が 44pt 未満")
         undo.tap()
     }
@@ -11425,7 +11425,7 @@ final class ScreenshotTests: JPUITestCase {
         assertThanksFit(app, when: "押した後（大きい文字）")
     }
 
-    /// 束の下の「ありがとう」「すれちがい帳に入れる」の名前が切れていないか（2026-11-14）。字の切れは画面の木に出ないので、
+    /// 束の下の「ありがとう」「すれちがい帳を開く」の名前が切れていないか（2026-11-14）。字の切れは画面の木に出ないので、
     /// 見えない要素 `pass.viewer.actionsFit`（`PassThanksFitProbe`・`-JPPreviewLayoutProbe YES`）の「名前の要る幅」と、
     /// ボタンの実の幅を比べる。数は `measured passActions` の行に出す
     private func assertThanksFit(_ app: XCUIApplication, when: String) {
@@ -11447,7 +11447,7 @@ final class ScreenshotTests: JPUITestCase {
                                  "\(when): 「ありがとう」の名前が切れる（要る \(needThanks) > 幅 \(thanks.frame.width)）")
         if file.exists {
             XCTAssertLessThanOrEqual(needFile, file.frame.width + 0.5,
-                                     "\(when): 「すれちがい帳に入れる」が切れる（要る \(needFile) > 幅 \(file.frame.width)）")
+                                     "\(when): 「すれちがい帳を開く」が切れる（要る \(needFile) > 幅 \(file.frame.width)）")
         }
     }
 

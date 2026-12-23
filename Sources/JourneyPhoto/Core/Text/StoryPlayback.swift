@@ -819,7 +819,7 @@ enum StoryPlayback {
     /// 投稿した日時（反応の画面の副題「9月24日 18:20に投稿」）。**端末の時刻帯で**
     static func postedAt(_ iso: String?, timeZone: TimeZone = .current) -> String? {
         guard let iso, let date = parse(iso) else { return nil }
-        return L("\(format(date, "M月d日 HH:mm", locale: "ja_JP", timeZone))に投稿",
+        return L("\(format(date, "M月d日 H:mm", locale: "ja_JP", timeZone))に投稿",
                  "Posted \(format(date, "MMM d, HH:mm", locale: "en_US_POSIX", timeZone))")
     }
 

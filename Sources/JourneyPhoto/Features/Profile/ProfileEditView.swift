@@ -52,7 +52,7 @@ struct ProfileEditView: View {
     /// いまの内容を読めたか。**読めるまで保存させない**
     /// ——読めていない空の欄で上書きすると、プロフィールが丸ごと消える
     @State private var loaded = false
-    /// 今の内容を読めなかった（「もう一度試す」をその場に出す）
+    /// 今の内容を読めなかった（「もう一度」をその場に出す）
     @State private var loadFailed = false
     /// 読み込んだ時点の欄。🔴 **保存ではこれと比べて、変えた欄だけを送る**
     /// （`ProfileDraft.patch`）——全部送ると、開いている間に別の端末で直した
@@ -208,7 +208,7 @@ struct ProfileEditView: View {
         .alert(L("保存できませんでした", "Couldn't save"),
                isPresented: Binding(get: { saveError != nil },
                                     set: { if !$0 { saveError = nil } })) {
-            Button("OK", role: .cancel) {}
+            Button(Labels.Common.close, role: .cancel) {}
         } message: {
             Text(saveError ?? "")
         }
@@ -633,7 +633,7 @@ struct ProfileEditView: View {
         let sender = auth.userId
         guard Self.keepsSave(sender: sender, viewer: auth.userId) else { return }
         guard loaded, let original else {
-            message = L("いまの内容を読み込めていないので保存できません。上の「もう一度試す」で読み直してください",
+            message = L("いまの内容を読み込めていないので保存できません。上の「もう一度」で読み直してください",
                         "Can't save before your current profile is loaded. Tap Try again above.")
             return
         }

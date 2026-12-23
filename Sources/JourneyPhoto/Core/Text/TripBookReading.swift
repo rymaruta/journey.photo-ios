@@ -97,10 +97,10 @@ enum TripBookReading {
         return Figure(value: "\(days)", unit: L("日間", "days"), label: L("日数", "Days"))
     }
 
-    /// たどった場所の図の上の行（「ROUTE 128 km」）。**距離が出せない旅は行ごと出さない**（nil）
+    /// たどった場所の図の上の行（「移動（直線） 128 km」）。**距離が出せない旅は行ごと出さない**（nil）
     static func routeLine(_ distance: Double?) -> String? {
         guard TripBook.showsDistance(distance) else { return nil }
-        return "ROUTE\u{2002}\(TripBook.distanceText(distance)) km"
+        return L("移動（直線）", "ROUTE") + "\u{2002}\(TripBook.distanceText(distance)) km"
     }
 
     /// たどった場所の点の上限。図に地名を書かなくなったので、前の4つ（地名の札が重ならない数）より多く置ける。

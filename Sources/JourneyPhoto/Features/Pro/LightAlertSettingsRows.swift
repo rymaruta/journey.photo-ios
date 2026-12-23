@@ -233,7 +233,7 @@ enum LightAlertSettingsText {
     /// 送れなかったときの1行。圏外はそう言う
     static func saveFailed(_ error: Error) -> String {
         if case .unreachable = error as? APIError {
-            return L("圏外のため切り替えられませんでした。電波のあるところでもう一度お試しください。",
+            return L("圏外のため切り替えられませんでした。電波の届く所でもう一度お試しください。",
                      "You\u{2019}re offline, so this couldn\u{2019}t be changed. Please try again with a signal.")
         }
         return L("切り替えられませんでした。もう一度お試しください。", "Couldn\u{2019}t change this. Please try again.")

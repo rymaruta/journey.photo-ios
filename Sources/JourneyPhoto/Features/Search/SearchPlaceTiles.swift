@@ -52,7 +52,7 @@ struct PlaceTile: View {
 
     /// 件数の字（「75件」。0件は「まだありません」）
     nonisolated static func spotCount(_ n: Int) -> String {
-        n == 0 ? L("まだありません", "None yet") : L("\(n)件", n == 1 ? "1 spot" : "\(n) spots")
+        n == 0 ? L("まだありません", "None yet") : L("\(n)か所", n == 1 ? "1 spot" : "\(n) spots")
     }
 
     private var isZero: Bool { count == 0 }

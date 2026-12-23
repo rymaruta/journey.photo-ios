@@ -34,7 +34,7 @@ struct VisitedPrefectureList: View {
                 Text("\(done)/\(names.count)")
                     .font(JPFont.mono(JPTypeScale.footnote, relativeTo: .footnote))
                     .foregroundStyle(WebTheme.text2)
-                    .accessibilityLabel(L("\(names.count)県のうち\(done)県", "\(done) of \(names.count)"))
+                    .accessibilityLabel(L("\(names.count)県のうち\(done)か所", "\(done) of \(names.count)"))
             }
             VStack(spacing: 0) {
                 ForEach(names, id: \.self) { name in

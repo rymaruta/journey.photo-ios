@@ -551,7 +551,7 @@ private struct TripBookNeighborThumb: View {
             switch book.source {
             // 白い本は前と次の一冊に入らない（`TripBookReading.neighbors`）
             case .posted, .plan:
-                DownsampledRemoteImage(url: book.postedCover?.gridImageURL, contentMode: .fill, showsProgress: false)
+                DownsampledRemoteImage(url: book.postedCover?.gridImageURL, contentMode: .fill)
             case .device(let trip):
                 if let cover = trip.cover {
                     LibraryThumbView(id: cover.id, side: 52)

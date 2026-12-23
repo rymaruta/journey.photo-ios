@@ -9,7 +9,7 @@ import UIKit
 /// - 相手の通の上に名前と顔（同じ人が続けて送ったら2通目から省く・`GroupRows`）
 /// - 作った・足した・抜けた・名前を変えた、は会話の真ん中に短い1行（`GroupEventLine`）
 /// - 空（作った直後）は重ねた顔と「けん、みおと話そう」と、はじめの一言の候補（押すと入力欄に入るだけ・AI ではない）
-/// - 外されたグループは、外されるまでの話を読めるが送れない（欄の代わりに理由と「受信箱から消す」）
+/// - 外されたグループは、外されるまでの話を読めるが送れない（欄の代わりに理由と「会話を削除」）
 ///
 /// 上に「会話 | 写真」（2026-12-11・札 #875 の 6）。写真の側はグループの共同アルバム（`GroupAlbumTab`）。
 ///
@@ -505,7 +505,7 @@ struct GroupConversationView: View {
                     DMNoteRow(text: actionError, error: true)
                 }
                 Button { Task { await forget() } } label: {
-                    Text(L("受信箱から消す", "Remove from inbox")).jpOutlineButton(.regular, tone: .danger, fullWidth: true)
+                    Text(L("会話を削除", "Delete chat")).jpOutlineButton(.regular, tone: .danger, fullWidth: true)
                 }
                 .buttonStyle(.plain)
                 .disabled(working || connectivity.isOffline)

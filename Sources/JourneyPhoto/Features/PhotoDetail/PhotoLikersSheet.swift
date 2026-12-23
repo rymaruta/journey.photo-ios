@@ -30,6 +30,8 @@ struct PhotoLikersSheet: View {
     @State private var showUnfollow = false
     @State private var unfollowTargetId: String?
     @State private var actionError: String?
+    /// 失敗した操作（フォローする＝true・外す＝false）。知らせの題に使う
+    @State private var failedFollow = true
     /// 開いた時点のブロックの写し（行から開いた人のページでブロックしても、行を消してページを閉じない）
     @State private var dropped = ModerationSnapshot()
 
@@ -59,9 +61,9 @@ struct PhotoLikersSheet: View {
                 if let id = unfollowTargetId { Task { await setFollowing(id, to: false) } }
             }
             // フォロー一覧（`FollowListView`）と同じ知らせ方
-            .alert(L("うまくいきませんでした", "That didn't work"),
+            .alert(Labels.Common.followFailed(wanted: failedFollow),
                    isPresented: Binding(get: { actionError != nil }, set: { if !$0 { actionError = nil } })) {
-                Button("OK", role: .cancel) {}
+                Button(Labels.Common.close, role: .cancel) {}
             } message: {
                 Text(actionError ?? "")
             }
@@ -233,6 +235,7 @@ struct PhotoLikersSheet: View {
             if result.following { myFollowing?.insert(id) } else { myFollowing?.remove(id) }
         } catch {
             guard auth.userId == viewer else { return }
+            failedFollow = follow
             actionError = (error as? LocalizedError)?.errorDescription ?? L("もう一度お試しください", "Please try again")
         }
     }

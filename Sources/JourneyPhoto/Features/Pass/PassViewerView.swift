@@ -570,7 +570,7 @@ enum PassViewerText {
     static var thank: String { L("ありがとう", "Thank you") }
     static var thanked: String { L("送りました", "Sent") }
     static var thankedSpoken: String { L("ありがとうを送りました", "Thanks sent") }
-    static var file: String { L("すれちがい帳に入れる", "Add to Pass book") }
+    static var file: String { L("すれちがい帳を開く", "Open Pass book") }
     /// 切れの数を取るときだけ比べる前の名前
     static var oldThanked: String { L("ありがとうを返しました", "Thanks sent") }
 }

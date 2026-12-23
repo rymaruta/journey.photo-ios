@@ -22,7 +22,7 @@ struct ProfileSongFullLengthEditor: View {
     @State private var pasteFailed = false
     /// つまみを動かしている間の位置（離したら動画をそこへ動かす）
     @State private var scrub: Double?
-    /// 再生器の高さ（幅の 16:9・最低 200。測るまでは 200）
+    /// プレーヤーの高さ（幅の 16:9・最低 200。測るまでは 200）
     @State private var playerHeight: CGFloat = YouTubePlayerView.minimumSide
 
     init(song: Photo.Song, onDone: @escaping (Photo.Song) -> Void) {
@@ -63,7 +63,7 @@ struct ProfileSongFullLengthEditor: View {
         .background(WebTheme.background)
         .foregroundStyle(WebTheme.text)
         .webScreen()
-        .navigationTitle(L("フル尺", "Full song"))
+        .navigationTitle(L("フル尺を付ける", "Add full song"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
@@ -128,7 +128,7 @@ struct ProfileSongFullLengthEditor: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("fullLength.pasteFailed")
             }
-            Text(L("ページでは、YouTube の再生器で選んだ位置から流れます。30秒の試聴はそのまま残ります。",
+            Text(L("ページでは、YouTube のプレーヤーで選んだ位置から流れます。30秒の試聴はそのまま残ります。",
                    "On your page, the YouTube player starts from the point you choose. The 30-second preview stays as it is."))
                 .font(JPFont.footnote)
                 .foregroundStyle(WebTheme.text3)
@@ -274,7 +274,7 @@ struct ProfileSongFullLengthEditor: View {
     }
 }
 
-/// マイページの曲の行の「フル尺」から開く再生器。選んだ位置から流す
+/// マイページの曲の行の「フル尺」から開くプレーヤー。選んだ位置から流す
 struct ProfileSongFullLengthPlayer: View {
 
     let song: Photo.Song
@@ -341,7 +341,7 @@ struct ProfileSongFullLengthPlayer: View {
         .background(WebTheme.background)
         .foregroundStyle(WebTheme.text)
         .webScreen()
-        .navigationTitle(L("フル尺", "Full song"))
+        .navigationTitle(L("フル尺を聴く", "Play full song"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {

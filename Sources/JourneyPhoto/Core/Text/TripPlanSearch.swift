@@ -136,6 +136,6 @@ enum TripPlanSearch {
     static func hint(dayCount: Int) -> String {
         let left = TripPlanService.itemsPerDayMax - dayCount
         if left <= 0 { return L("この日はいっぱいです", "This day is full") }
-        return L("押すとこの日に入ります。シートは開いたままです", "Tap to add to this day. The sheet stays open.")
+        return L("押すとこの日に入ります。続けて足せます", "Tap to add to this day. You can keep adding.")
     }
 }

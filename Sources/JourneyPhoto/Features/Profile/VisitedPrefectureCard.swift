@@ -93,7 +93,7 @@ struct VisitedPrefectureCard: View {
                     .accessibilityAddTraits(.isHeader)
                 // 「行った 2 回」「写真 5 枚」。区切りの記号を使わず、余白で分ける
                 HStack(spacing: JPSpace.s) {
-                    Text(count > 0 ? VisitedMapText.visitedLine(count) : VisitedMapText.legendNone)
+                    Text(count > 0 ? VisitedMapText.visitedLine(count) : VisitedMapText.notVisited)
                     if photoCount > 0 { Text(VisitedMapText.photoCountLine(photoCount)) }
                 }
                 .font(JPFont.number(JPTypeScale.footnote, weight: .regular, relativeTo: .footnote))

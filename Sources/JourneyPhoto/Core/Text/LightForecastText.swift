@@ -377,7 +377,7 @@ enum LightForecastText {
 
     static func emptyTitle(_ empty: Empty) -> String {
         switch empty {
-        case .noWishes: return L("行きたい場所がまだありません", "No places on your wishlist yet")
+        case .noWishes: return L("行きたい場所はまだありません", "No places on your wishlist yet")
         case .noSpots: return L("予報を出せる観光スポットがありません", "No photo spots to forecast")
         }
     }
@@ -435,10 +435,10 @@ enum LightForecastText {
             return L("行きたい場所の今週の朝焼けと夕焼けの予報と、前の晩の知らせは Journey Photo Pro で使えます。",
                      "This week\u{2019}s sunrise and sunset forecast for your wishlist, and the evening-before alert, come with Journey Photo Pro.")
         case .unavailable:
-            return L("天気の予報の受け取り先に繋がっていません。しばらくしてからもう一度開いてください。",
+            return L("しばらくしてから、もう一度お試しください。",
                      "We can\u{2019}t reach the weather service. Please try again later.")
         case .unreachable:
-            return L("電波のあるところで、もう一度お試しください。",
+            return L("電波の届く所で、もう一度お試しください。",
                      "Please try again with a signal.")
         case .signedOut:
             return L("ログインし直してから、もう一度開いてください。", "Please sign in again, then reopen this page.")

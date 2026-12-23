@@ -18,7 +18,7 @@ enum GoogleButtonColors {
 ///
 /// **v2（2026-10-14・板 SignIn）**: 写真のタイルを4列×3段で斜め（-4°）に敷き、上で黒へ溶かす。
 /// ワードマークの下の一文は明朝 18 の text-2。主ボタンは**白**（写真のある画面・CLAUDE.md の owner の好み。
-/// v2 の板は真鍮の案）、「アカウントを作る」は線のボタン
+/// v2 の板は真鍮の案）、「新規登録」は線のボタン
 struct SignInView: View {
 
     var reason: String?
@@ -83,7 +83,7 @@ struct SignInView: View {
     @State private var resetPasswordShown = false
 
     /// - Parameter entry: 開いたときの側。お願いの「新規登録」から来たら登録の側で開く（札 #630・2026-11-15）。
-    ///   **画面の見た目と流れは変えない**——今の「アカウントを作る」を押した後と同じ状態から始めるだけ
+    ///   **画面の見た目と流れは変えない**——今の「新規登録」を押した後と同じ状態から始めるだけ
     init(reason: String?, entry: SignInEntry) {
         self.reason = reason
         _mode = State(initialValue: entry == .signUp ? .signUp : .signIn)
@@ -518,7 +518,7 @@ struct SignInView: View {
             HStack(spacing: 6) {
                 Text(mode == .signIn ? L("はじめての方は", "New here?") : L("アカウントをお持ちの方は", "Have an account?"))
                     .foregroundStyle(WebTheme.muted2)
-                Text(mode == .signIn ? L("アカウントを作る", "Create an account") : L("ログイン", "Sign in"))
+                Text(mode == .signIn ? L("新規登録", "Create an account") : L("ログイン", "Sign in"))
                     .fontWeight(.semibold)
                     .foregroundStyle(WebTheme.accent)
             }
