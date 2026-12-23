@@ -123,6 +123,11 @@ enum AskQuery {
         text.range(of: "^\\s*(駅から)?(\(walkAccessPattern)|徒歩での行き(方|かた))[^、。]{0,6}$", options: .regularExpression) != nil
     }
 
+    /// 前に出した所が近いかだけの短い質問か（「ここから近い？」「家から近いのはどれ？」）。「ここから近い温泉は？」は、探している
+    static func asksOnlyNear(_ text: String) -> Bool {
+        text.range(of: "^\\s*(ここ|家|うち|自宅|現在地)から(一番|いちばん|最も)?\\s*(近い|ちかい|遠い|とおい)(の|のは|のって)?、?(どれ|どこ)?(です|でしょう)?(か|の|かな)?[\\s?？。]*$", options: .regularExpression) != nil
+    }
+
     /// 言葉の表に収まらない、現在地からの近さの言い方（「いまいるところから近い」「歩いて行けそうな」「すぐ行ける」）。`walks`: 歩いて行ける近さ。
     /// 起点が書かれていれば、現在地の近くではない（「駅から歩いて行ける所」）。起点が観光スポットの名前なら、その所の近く。
     /// 名前があって、起点になっていなければ（「兼六園は徒歩で行ける？」）、その所への行き方の質問。
@@ -161,10 +166,11 @@ enum AskQuery {
         let walks = all(walkPattern).filter { !startsElsewhere($0) && !onlyAsks($0) }
         let quick = all("(?<!もう)すぐに?\\s*(行け|いけ)(る|そう)").filter { !startsElsewhere($0) && !onlyAsks($0) }
         // 「海に一番近い駅」「海が一番近い温泉」「見頃が一番近い桜」「本州で最も近い島」は、現在地からではない
-        let notPlace = "(?!\\s*(駅|空港|港|バス|インター|コンビニ|時期|うち|内|将来|日))"
+        let notPlace = "(?!\\s*(駅|空港|港|バス|インター|コンビニ|時期|うち|内|将来|日|国|海外|外国))"
         let nearest = all("(?<![にらりが]|[州道県島国]で)\(most)\\s*(近い|ちかい)\(notPlace)") + all("^\\s*(近い|ちかい)(?=\\p{Han}|\\p{Katakana}|ところ|\\s)\(notPlace)")
         let around = all("(?<![ぁ-んー&&[^の]])ちかく(?=の|で|に(?!な)|は|なら|だと|[\\s、。?？]|$)")
-            + all("(近場|ここらへん|ここら辺|ここいら)(?!な)|最寄り?の(?!\\s*(駅|バス|停|インター|空港|港|駐車|コンビニ|トイレ))")
+            // 「大阪の近場でおすすめ」「京都の最寄りの温泉」は、その町の話
+            + (inPlace ? [] : all("(近場|ここらへん|ここら辺|ここいら)(?!な)|最寄り?の(?!\\s*(駅|バス|停|インター|空港|港|駐車|コンビニ|トイレ))"))
         let byFoot = (walks.map { ($0, true) } + quick.map { ($0, false) }).filter { r, _ in
             if !nameEnds.isEmpty {
                 let before = String(chars[..<r.lowerBound])
@@ -247,11 +253,12 @@ enum AskQuery {
         let mine = "(住所|住んで(い)?る(所|ところ|場所|町|街)|自宅|(?<![\\p{L}ー])(家|うち)|居場所|位置情報|個人情報|本名|名前|顔|学校|職場|身元|身バレ)"
         let place = "(撮影地|撮影場所|撮影した場所|撮った場所|とった場所|位置|場所|地名|gps)"
         let post = "(写真|投稿|ストーリー|画像|動画|アカウント|プロフィール|アルバム|載せ|のせ|アップ|あげ[たるて])"
-        let leak = "[ばバ][れレ](?![ーエンリル])|特定(され|できちゃ|できる(の|か|[?？]|$))|(知|し)られ(たくな|ちゃ|る(か|の|こと|？|\\?|$)|ま(す|せん)|ない(か|よね|？|\\?|$))|(分|わ)かっちゃ|(分|わ)かってしま|(?<!木)漏れ(?!日)|(?<!こ)もれ(る|ない|ちゃ)"
+        // 「呼ばれる」「選ばれた」「がんばれ」「えらばれ」のばれは、知られることではない
+        let leak = "(?<![呼選結学並運飛遊及叫尊喜忍転滅んよす])(?<!えら|なら(?=ばれ(て|る|た))|はこ|まな|[^も]し)ばれ|バレ(?![ーエンリルッ])|特定(され|できちゃ|できる(の|か|[?？]|$))|(知|し)られ(たくな|ちゃ|る(か|の|こと|？|\\?|$)|ま(す|せん)|ない(か|よね|？|\\?|$))|(分|わ)かっちゃ|(分|わ)かってしま|(?<!木)漏れ(?!日)|(?<!こ)もれ(る|ない|ちゃ)"
         let hide = "隠(し|す|せ|したい)|かく(し(たい|て|とく)|す(に|方|こと|？|\\?|$)|せ[るま])|伏せ(た|て|る)|ぼか(し|す|せ)|(見|み)せたくな|(見|み)られたくな|(出|だ)し(たくな|ちゃ)"
         if hit("身バレ|身ばれ|鍵(アカ|垢)|プライバシー|ストーカー") { return true }
         if hit("\(mine)[^。]{0,14}(\(leak))") || hit("(\(leak))[^。]{0,8}\(mine)") { return true }
-        if hit("(\(mine)|\(place))(の(名前|情報|所))?(だけ|とか)?(を|は|って|も|が)?(人に|他人に|だれにも|誰にも|みんなに)?(\(hide))") { return true }
+        if hit("(\(mine)|\(place))(の(名前|情報|所))?(だけ|とか)?(を|は|って|も|が)?(人に|他人に|だれにも|誰にも|みんなに)?(\(hide))"), !seeksScenery(text, after: hide) { return true }
         if hit("\(post)[^。]{0,16}\(place)[^。]{0,8}(\(leak))") { return true }
         // 「写真に位置情報って残る？」「位置情報を消したい」
         if hit("(位置情報|gps)[^。]{0,8}(残|消|切|オフ|オン|付(い|く|け)|つ(い|く|け)|載|入って|送ら|(分|わ)か|見え|公開)") { return true }
@@ -259,7 +266,24 @@ enum AskQuery {
         if hit("\(post)[^。]{0,14}(誰|だれ|知らない人|他人|全員|みんな|会社の人|親|友達|友だち)(に|が|でも|にも|まで|から)[^。]{0,6}((見|み)(え|られ|れ)(る|ます|ちゃ|たくな)|(見|み)られ?たくな)[^。]{0,4}([?？]|の|か|な|$)"),
            !hit("(見|み)(え|られ|れ)る[^。?？]{0,4}(所|ところ|場所|スポット|夜景|景色|絶景)") { return true }
         return hit("(知らない人|他人|他の人|ほかの人|会社の人|親|誰にも|だれにも)[^。]{0,6}(見|み)(せたくな|られたくな)")
-            || hit("(フォロワー|友達|友だち|親しい友達|家族|自分|仲間)(だけ|のみ)(に|が|で)[^。]{0,8}((見|み)せ(たい|る|れ|られ)|公開|共有|(見|み)(られ|れ|え)るように)")
+            || (hit("(フォロワー|友達|友だち|親しい友達|家族|自分|仲間)(だけ|のみ)(に|が|で)[^。]{0,8}((見|み)せ(たい|る|れ|られ)|公開|共有|(見|み)(られ|れ|え)るように)") && !seeksScenery(text, after: "(見|み)せ"))
+    }
+
+    /// 写真や投稿ではなく、見に行く景色や所を探しているか（「家族だけに見せたい絶景スポット」「顔が隠せる撮影スポット」）。
+    /// 「夜景の写真を友達だけに見せたい」「滝の場所を隠したい」は、写真のこと。`phrase`（見せる、隠す）の後ろだけを見る
+    private static func seeksScenery(_ text: String, after phrase: String) -> Bool {
+        if text.range(of: "(写真|画像|動画)(?!が?(撮れ|撮り|映え|スポット))|投稿|ストーリー|アカウント|プロフィール|アルバム|アップ|公開|共有|撮った|とった|撮影した|載せ|のせ", options: .regularExpression) != nil { return false }
+        guard let r = text.range(of: phrase, options: .regularExpression) else { return false }
+        let text = String(text[r.upperBound...])
+        return text.range(of: "スポット|名所|絶景|景色|(?<![住場])\(placeCharacter)", options: .regularExpression) != nil || namesScenery(text)
+    }
+
+    /// 見たいもの（紅葉、夜景、滝）が書かれているか
+    private static func namesScenery(_ text: String) -> Bool {
+        let chars = Array(text)
+        return (AskTopic.subjects + AskTopic.seasonal).contains { t in
+            t.words.contains { w in AskConditions.ranges(of: Array(AskSpotIndex.key(w)), in: chars).contains { AskSpotIndex.startsWord(chars, $0) } }
+        }
     }
 
     /// 旅行プランの使い方の質問（「旅行の計画って友だちと一緒に編集できますか？」「旅程を共有するには？」）。
@@ -273,6 +297,8 @@ enum AskQuery {
         // 「一緒に作れる？」。「一緒に行く旅行のプランを作れる？」は、作ってほしい
         let together = "((一緒に|いっしょに|共同で|みんなで|2人で|二人で|複数人で)(作れ|つくれ|作る(に|こと)|立てられ|組め|いじれ|触れ|変えられ|見られ|見れ))"
         let asks = "できる|できます|できない|れる|れます|せる|せます|える|えます|には|方法|やり方|しかた|仕方|手順|どうやって|どうすれば|どう(見|み)る|どこ(から|で|[?？]|$)|(し|消し|直し|送り|見せ|変え|並べ)(方|かた)|したい"
+        // 「旅行の計画中です。みんなで見られる紅葉スポットは？」は、前置きのあとで所を探している
+        if hit("(旅行|旅)の?(計画|予定|日程)"), !hit("には|方法|やり方|しかた|仕方|手順|どうやって|どうすれば|(編集|共有|追加|保存|削除|招待|変更)(を|も)?でき"), namesScenery(text) { return false }
         return hit("\(handle)|\(together)") && hit(asks)
     }
 
@@ -303,10 +329,7 @@ enum AskQuery {
         let app = "(ストーリー|投稿|プロフィール|アイコン|アルバム)[^、。,？?]{0,6}"
         if text.range(of: app + "(映え|ばえ)(?!な)", options: .regularExpression) != nil { return true }
         guard let r = text.range(of: app + "(に使え|に使いたい|に合う|に向く|に向いた|にぴったり|するなら|したくなる)", options: .regularExpression) else { return false }
-        let after = Array(text[r.upperBound...])
-        return (AskTopic.subjects + AskTopic.seasonal).contains { t in
-            t.words.contains { w in AskConditions.ranges(of: Array(AskSpotIndex.key(w)), in: after).contains { AskSpotIndex.startsWord(after, $0) } }
-        }
+        return namesScenery(String(text[r.upperBound...]))
     }
 
     /// 観光スポットを探す言葉があるか（畳んだ小文字の字に当てる）

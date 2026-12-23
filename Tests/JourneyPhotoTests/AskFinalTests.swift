@@ -64,6 +64,20 @@ final class AskFinalTests: XCTestCase {
 
     private func past(_ q: String) throws -> Past { Past(question: q, spotIds: try brief(q).picks.map(\.spot.spotId)) }
 
+    // MARK: - 近く
+
+    func testNearCountriesAndNearbyInANamedPlace() throws {
+        for q in ["近い国がいい", "近い国でおすすめ", "近い海外"] { XCTAssertFalse(try conditions(q).near, q) }
+        for (q, place) in [("大阪の近場でおすすめの観光スポット", "大阪府"), ("奈良の近場", "奈良県"), ("京都の最寄りの温泉", "京都府")] {
+            let c = try conditions(q)
+            XCTAssertFalse(c.near, q)
+            XCTAssertEqual(c.place?.label, place, q)
+            XCTAssertEqual(c.keywords, [], q)
+        }
+        XCTAssertFalse(names(try brief("奈良の近場", here: tokyo)).isEmpty)
+        for q in ["近場でおすすめ", "最寄りの温泉", "近い滝"] { XCTAssertTrue(try conditions(q).near, q) }
+    }
+
     // MARK: - 海外の地名
 
     func testCityWhoseSpotsAreFiledNextDoor() throws {
@@ -102,6 +116,27 @@ final class AskFinalTests: XCTestCase {
         for q in ["35ミリで撮れる京都の夜景", "思い出に残るモノを撮れる京都の所"] { XCTAssertEqual(try conditions(q).place?.label, "京都府", q) }
         for q in ["おすすめのモノはある？", "バレーの合宿ができる所", "ボーっとできる所"] { XCTAssertNil(try conditions(q).place, q) }
         for (q, name) in [("モノ湖に行きたい", "モノ湖"), ("ミリ省でおすすめ", "ニア国立公園"), ("ヴォー州の城", "シヨン城")] { XCTAssertTrue(names(try brief(q)).contains(name), q) }
+    }
+
+    // MARK: - 使い方の質問
+
+    func testCalledAndChosenAreNotPrivacy() throws {
+        for q in ["モネの池と呼ばれている池の名前は？", "天空の鳥居と呼ばれる場所の名前は？", "名前が天空の城と呼ばれている所はどこ？", "インスタの投稿で見た場所、天使の道と呼ばれている所はどこ？", "学校が選ばれた町並み", "名前がえらばれた名所", "がんばれと名前の付いた石",
+                  "家族だけで子どもに見せたい夜景", "友達だけに見せたい秘密の絶景はどこ？", "家族だけに見せたい絶景スポット", "顔が隠せる撮影スポット", "場所をぼかして背景に使える花畑"] {
+            XCTAssertFalse(AskQuery.asksHowToUse(q), q)
+        }
+        for q in ["名前ばれたくない", "投稿したら学校ばれちゃう？", "本名がばれるのがいや", "もしばれたら住所はどうなる？", "住所はバレる？", "友達だけに見せたい", "夜景の写真を友達だけに見せたい", "撮った場所を隠したい", "写真の場所をぼかしたい", "桜の写真の場所を隠したい", "滝の場所を隠したい", "友達だけに見せたい滝の写真"] {
+            XCTAssertTrue(AskQuery.asksHowToUse(q), q)
+        }
+    }
+
+    func testTripPreambleIsNotHowTo() throws {
+        for q in ["旅行の計画中です。みんなで見られる紅葉スポットは？", "旅行の予定です。家族で一緒に見られる夜景は？", "旅の計画を立てています。みんなで見られる花火はどこ？", "旅行の計画で迷ってる。子どもに見せられる滝", "今度の旅行の予定に、イルミネーションが見られる所を追加したい"] {
+            XCTAssertFalse(AskQuery.asksHowToUse(q), q)
+        }
+        for q in ["旅行の計画って友だちと一緒に編集できますか？", "旅行プランを友達に見せるには？", "旅行の予定をあとから追加できる？", "旅行プランはみんなで見られる？", "旅行プランに観光スポットを追加するには？", "旅行の予定に紅葉の所を追加する方法", "旅行の予定に滝を追加できる？"] {
+            XCTAssertTrue(AskQuery.asksHowToUse(q), q)
+        }
     }
 
     // MARK: - 夜市
