@@ -114,18 +114,15 @@ struct SearchPlaceCounts: Equatable, Sendable {
     }
 }
 
-/// 「47都道府県」の画面の数（県ごとの観光スポットの数と海外の数・公開中だけ）。索引が替わったときだけ数える
+/// 「47都道府県」の画面の数（県ごとの観光スポットの数と、海外の国ごとの数・公開中だけ）。索引が替わったときだけ数える
 struct PrefectureTally: Equatable, Sendable {
     var prefectures: [String: Int] = [:]
-    var abroad = 0
+    let world: CountryTally
 
     init(_ spots: [OfficialSpot]) {
         for spot in spots where !spot.isDraft {
-            if let p = spot.region?.prefecture, RegionList.prefectures.contains(p) {
-                prefectures[p, default: 0] += 1
-            } else if spot.isAbroad {
-                abroad += 1
-            }
+            if let p = spot.region?.prefecture, RegionList.prefectures.contains(p) { prefectures[p, default: 0] += 1 }
         }
+        world = CountryTally(spots)
     }
 }
