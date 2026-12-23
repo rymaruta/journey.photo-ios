@@ -7175,6 +7175,8 @@ final class ScreenshotTests: JPUITestCase {
             pushes += 1
         }
         guard back.exists, back.isHittable else { return XCTFail("終わりの所の「棚に戻る」が無い") }
+        // 「棚に戻る」が下の端に見えただけの所では、終わりの所はまだ画面の下の3割にある（`TripBookReading.endShare`）。送りきって見る
+        app.swipeUp()
         Thread.sleep(forTimeInterval: 1)
         XCTAssertFalse(pill.exists, "終わりの所で、いまの日の表示を出したまま")
         XCTAssertTrue(app.buttons.matching(identifier: "trips.neighbor").firstMatch.exists, "前と次の一冊が無い")

@@ -123,6 +123,12 @@ runs:
         set -euo pipefail
         mkdir -p build/ios/test build/logs
         export XCODE_LOG="build/logs/xcodebuild-$PART.log"
+        # UI の組は、主スレッドが返らないときにその場で積みを取る見張りを裏で動かす（`Tools/hang-sample.sh`・成否は変えない）
+        if [ "$PART" != "unit" ]; then
+          bash Tools/hang-sample.sh "$XCODE_LOG" &
+          watcher=$!
+          trap 'kill "$watcher" 2>/dev/null || true' EXIT
+        fi
         case "$PART" in
           unit)  bash Tools/xcode-test.sh unit build/ios/test/Unit.xcresult ;;
           first) bash Tools/xcode-test.sh ui build/ios/test/Test-first.xcresult build/products-in/ui-plan/first.txt ;;

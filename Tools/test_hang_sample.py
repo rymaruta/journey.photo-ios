@@ -33,6 +33,7 @@ class HangSampleTests(unittest.TestCase):
         self.app = subprocess.Popen(["sleep", "61.5"])
         self.gone_mark = d / "last-gone"
         env = dict(os.environ, HANG_SAMPLE_GONE_MARK=str(self.gone_mark), HANG_SAMPLE_TOOL=str(self.tool), HANG_SAMPLE_CHECKS="1 2", HANG_SAMPLE_AT="2",
+                   HANG_SAMPLE_STALL_AFTER="4",
                    HANG_SAMPLE_APP_PATTERN="sleep 61.5")
         self.watcher = subprocess.Popen(["bash", str(SCRIPT), str(self.log)], env=env,
                                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
@@ -107,6 +108,13 @@ class HangSampleTests(unittest.TestCase):
         self.append("    t =    84.47s App animations complete notification not received, will attempt to continue.")
         self.wait_for(f"pid={self.app.pid} 主スレッドが返らない（idle にならない）。積みを取る")
         self.wait_for("VisitedMapModel.persist()")
+
+    def test_silent_log_takes_the_stack_a_limited_number_of_times(self):
+        # PR #1044 の行そのもの（問い合わせのあと2分以上返らず、「idle にならない」の行も出なかった）
+        self.append("    t =    30.84s Find the \"upload.thumb.0\" Button")
+        self.wait_for(f"pid={self.app.pid} ログが 4 秒止まった。積みを取る")
+        self.wait_for("measured [hang-sample] app + 2370 VisitedMapModel.persist()")
+        self.assertNotIn("measured [hang-sample] app + 2370 start", self.log.read_text(), "アプリの外の段まで出した")
 
 
 class HangSampleSlowToolTests(unittest.TestCase):

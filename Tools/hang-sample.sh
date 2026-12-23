@@ -68,6 +68,9 @@ stack() {
     if [ -s "$out" ]; then
         # 主スレッドの積み（最初の 80 行）と、全部のスレッドの頭の行。lldb の形（thread #1）も読む
         awk '/com.apple.main-thread|^\* thread #1|^  thread #1/{on=1} on{print; n++} n>=80{exit}' "$out" | sed 's/^/measured [hang-sample] main /' | tee -a "$LOG"
+        # 主スレッドの積みのうち、アプリのコードの段だけ（浅い順）。SwiftUI の段が深く、上の 80 行にアプリの段が入らないことがある
+        awk '/com.apple.main-thread|^\* thread #1/{on=1; print; next} /^ +[0-9]+ Thread_|^[ *] thread #/{on=0} on' "$out" \
+            | grep -F "in JourneyPhoto" | tr -s ' ' | cut -c1-220 | head -120 | sed 's/^ */measured [hang-sample] app /' | tee -a "$LOG"
         # 全部のスレッドの上の段（1つにつき 15 行、全部で 400 行まで。sample の形と lldb の形）
         awk '/^ +[0-9]+ Thread_|^[ *] thread #/{on=1; blk=0} on && blk<15 && seen<400 {print; blk++; seen++}' "$out" \
             | sed 's/^/measured [hang-sample] thread /' | tee -a "$LOG"
@@ -108,12 +111,37 @@ watch_pid() {
     done
 }
 
+# 2026-12-23 判断（PR #1044）: 何枚かの投稿の画面で主スレッドが2分以上返らなかったのに、XCTest は上の2つの行を出さず
+# （問い合わせの時間切れだけ）、積みが取れなかった。**ログが `STALL_AFTER` 秒止まったら**、動いているアプリの積みを取る。
+# 試験がただ待っているだけのこともあるので、1つのアプリにつき `STALL_LIMIT` 回まで
+STALL_AFTER="${HANG_SAMPLE_STALL_AFTER:-8}"
+STALL_LIMIT="${HANG_SAMPLE_STALL_LIMIT:-2}"
+watch_stall() {
+    local size last="" since pid taken=" " times
+    since=$(now_ms)
+    # 呼んだ側が見張りを止めたら（`$$` は元の処理の番号）、一緒に終わる
+    while sleep 1 && kill -0 "$$" 2>/dev/null; do
+        size=$(wc -c < "$LOG" 2>/dev/null || echo 0)
+        if [ "$size" != "$last" ]; then last="$size"; since=$(now_ms); continue; fi
+        [ $(( $(now_ms) - since )) -ge $((STALL_AFTER * 1000)) ] || continue
+        for pid in $(ps -axo pid=,command= 2>/dev/null | grep -F -- "$APP_PATTERN" | grep -v grep | awk '{print $1}'); do
+            times=$(printf '%s' "$taken" | tr ' ' '\n' | grep -cx "$pid")
+            [ "$times" -lt "$STALL_LIMIT" ] || continue
+            taken="$taken$pid "
+            say "pid=$pid ログが ${STALL_AFTER} 秒止まった。積みを取る（状態 $(state "$pid")）"
+            stack "$pid"
+        done
+        since=$(now_ms)
+    done
+}
+
 say "見張りを始めた（${LOG}）"
 seen=" "
 failed=" "
 idle=" "
 # ログがまだ無ければ待つ
 for _ in $(seq 1 120); do [ -f "$LOG" ] && break; sleep 1; done
+watch_stall &
 tail -n 0 -F "$LOG" 2>/dev/null | while IFS= read -r line; do
     case "$line" in
         *"measured [hang-sample]"*) ;;
