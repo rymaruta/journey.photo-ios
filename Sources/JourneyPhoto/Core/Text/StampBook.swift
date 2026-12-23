@@ -368,9 +368,9 @@ enum StampBookText {
 
     /// 表紙の数「10 個」（数と単位は画面で字の大きさを分ける）
     static func stampUnit(_ count: Int) -> String { L("個", count == 1 ? "stamp" : "stamps") }
-    static func prefectureUnit(_ count: Int) -> String { L("県", count == 1 ? "prefecture" : "prefectures") }
-    /// 海外の行の右「2 か国」
-    static func countries(_ count: Int) -> String { L("\(count)か国", count == 1 ? "1 country" : "\(count) countries") }
+    static func prefectureUnit(_ count: Int) -> String { L("か所", count == 1 ? "prefecture" : "prefectures") }
+    /// 海外の行の右「2か所」
+    static func countries(_ count: Int) -> String { L("\(count)か所", count == 1 ? "1 country" : "\(count) countries") }
     /// 県の行の右「3 / 68」
     static func ratio(_ have: Int, _ total: Int?) -> String {
         total.map { "\(have) / \($0)" } ?? "\(have)"
@@ -404,7 +404,7 @@ enum StampBookText {
     static var onlyYou: String { L("旅のスタンプ帳はあなたにだけ見えます", "Only you can see your stamp book") }
     /// 圏外で、同じ起動の間に読めた帳面を出しているとき
     static var offlineSaved: String {
-        L("電波が無いので、前に読んだ帳面です", "No connection. Showing the stamp book you loaded earlier")
+        L("電波がありません。前に読み込んだスタンプ帳を出しています", "No connection. Showing the stamp book you loaded earlier")
     }
     /// 押される瞬間の見出し「鹿苑寺（金閣寺）の\nスタンプが押されました」
     static func pressedTitle(_ name: String) -> String {
@@ -443,7 +443,7 @@ enum StampBookText {
 
     /// 表紙の数の読み上げ
     static func countsAccessibility(stamps: Int, prefectures: Int) -> String {
-        L("スタンプ\(stamps)個、\(prefectures)県", "\(stamps) stamps in \(prefectures) prefectures")
+        L("スタンプ\(stamps)個、\(prefectures)か所", "\(stamps) stamps in \(prefectures) prefectures")
     }
 
     /// 県の行の読み上げ「京都府、スタンプ 3 個、観光スポット 68 か所のうち」

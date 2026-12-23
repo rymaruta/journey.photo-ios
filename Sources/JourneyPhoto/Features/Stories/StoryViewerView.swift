@@ -150,7 +150,7 @@ struct StoryViewerView: View {
     /// 返信を読めなかった。**空の一覧と区別する**（数は出ているのに
     /// 何も無い画面は「消えた」に見える）
     @State private var repliesFailed = false
-    /// 返信を読み直している最中（「もう一度試す」を止める・重ねて走らせない）
+    /// 返信を読み直している最中（「もう一度」を止める・重ねて走らせない）
     @State private var repliesReloading = false
     /// 読めていた返信の読み直しに失敗した（一覧はそのまま、短く知らせる）
     @State private var repliesNotice: String?
@@ -1747,7 +1747,7 @@ struct StoryViewerView: View {
         .buttonStyle(.plain)
         .dynamicTypeSize(...Self.chromeTypeLimit)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(L("写真を読み込めませんでした。読み直す", "Couldn't load the photo. Reload"))
+        .accessibilityLabel(L("写真を読み込めませんでした。もう一度", "Couldn't load the photo. Try again"))
         .accessibilityShowsLargeContentViewer()
         .accessibilityAddTraits(.isButton)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -2679,7 +2679,7 @@ struct StoryViewerView: View {
     /// 読めなければ今の表示のまま
     ///
     /// **重ねて走らせない**（続けて押すと古い回が新しい回を上書きした）。**失敗を黙らせない**——
-    /// 以前は `catch {}` で、引き下げても「もう一度試す」を押しても何も起きないように見えた。
+    /// 以前は `catch {}` で、引き下げても「もう一度」を押しても何も起きないように見えた。
     /// 何を出すかは反応の画面と同じ決まり（`StoryInsightsView.failureOutcome`）
     private func reloadReplies() async {
         guard let story = current, !repliesReloading else { return }

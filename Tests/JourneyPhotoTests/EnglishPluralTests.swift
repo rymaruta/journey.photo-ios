@@ -28,7 +28,7 @@ final class EnglishPluralTests: XCTestCase {
         "Apply to all \\(count) photos",
         "Delete all \\(count) photos",
         "This post has \\(post.count) photos",
-        "Deleted \\(done) of \\(total) photos",
+        "Couldn't delete \\(total - done) of \\(total) photos",
         "Updated \\(done) of \\(total) photos",
         "Stopped after \\(done) of \\(total) photos", // 何枚か送れて残りがある＝2枚以上
     ]

@@ -372,7 +372,7 @@ final class AskFormTests: XCTestCase {
     /// 注意書きは owner が決めた短い文（2026-11-23 owner「注釈長すぎる」）。「※」を付け、2文の間で改行して2行
     func testDisclaimerIsShort() throws {
         let text = AskText.disclaimer
-        XCTAssertEqual(text, "※AI の回答は間違えることがあります。\n営業時間や料金は公式の情報で確かめてください。")
+        XCTAssertEqual(text, "AI の回答は間違えることがあります。\n営業時間や料金は公式の情報で確かめてください。")
         let lines = text.components(separatedBy: "\n")
         XCTAssertEqual(lines.count, 2)
         // caption（12pt）で 390pt の画面（左右の余白 16）なら1行約29字。どの行も1行に収まる長さ

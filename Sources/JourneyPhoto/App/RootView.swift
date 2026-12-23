@@ -258,8 +258,9 @@ struct RootView: View {
         // ホームの写真を手に取って運ぶ（2026-11-12 札 #543）。見出しと下の札の上に重ね、画面の座標で描く
         .overlay { PhotoLiftOverlay(center: PhotoLiftCenter.shared).ignoresSafeArea() }
         .overlay(alignment: .top) {
-            if let configurationError {
-                Text(L("認証の初期化に失敗しました: \(configurationError)", "Sign-in setup failed: \(configurationError)"))
+            if configurationError != nil {
+                // 中身（英語の技術の文）は出さない（2026-12-23 判断・札 #1055）
+                Text(L("ログインの準備ができませんでした。", "Couldn't get sign-in ready."))
                     .font(.footnote)
                     .padding(8)
                     .background(.thinMaterial)
@@ -1428,7 +1429,7 @@ struct RootView: View {
                         settleInterruptedUpload(notice, cleaning: true)
                     }
                 }
-                Button(notice.resumeId == nil ? L("OK", "OK") : L("あとで", "Later"), role: .cancel) {
+                Button(notice.resumeId == nil ? Labels.Common.close : L("あとで", "Later"), role: .cancel) {
                     settleInterruptedUpload(notice, cleaning: false)
                 }
             } message: { notice in

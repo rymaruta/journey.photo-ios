@@ -181,9 +181,9 @@ enum NextTripSeeds {
 
     // MARK: - 言葉
 
-    static var eyebrow: String { L("NEXT\u{2002}次の旅の種", "NEXT\u{2002}Ideas for your next trip") }
+    static var eyebrow: String { L("次の旅の種", "Ideas for your next trip") }
     static var makeTitle: String { L("次の旅行プランの下書きを作る", "Start a draft for your next trip") }
-    static var sheetTitle: String { L("どの下書きを作りますか", "Which draft should we start?") }
+    static var sheetTitle: String { L("どの下書きを作りますか？", "Which draft should we start?") }
     static var sheetNote: String {
         L("日にちと場所は、あとで旅行プランの中で変えられます", "You can change the dates and places later in the trip plan.")
     }

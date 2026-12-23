@@ -44,7 +44,7 @@ enum MapWishlistSheetText {
         L("旅行プランを読み込めませんでした", "Couldn't load your trip plans")
     }
 
-    static var retry: String { L("もう一度試す", "Try again") }
+    static var retry: String { Labels.Common.retry }
 
     /// 旅行プランの行の2行目: 「12月26日〜28日、3か所」。日付が無ければ「日付未定、3か所」
     static func planLine(_ plan: TripPlan) -> String {

@@ -92,7 +92,7 @@ struct GroupDetailView: View {
             } else if gone {
                 // 外されたら操作を出さず、外された形にする（自分で戻れない・会話の画面は送れない形になる）
                 EmptyState(icon: nil, title: L("グループから外されました", "You were removed from this group"),
-                           message: L("外されるまでの話は会話の画面で読めます。", "You can still read the chat up to now."))
+                           message: L("外されるまでの会話は、会話の画面で読めます。", "You can still read the chat up to now."))
                     .accessibilityIdentifier("group.detail.gone")
                     .profileListRow()
             } else if failed {
@@ -153,19 +153,19 @@ struct GroupDetailView: View {
         }
         // 欄を閉じたら理由を外す（次にふつうに開いたときに前の理由を出さない）
         .onChange(of: showRename) { _, shown in if !shown { renameProblem = nil } }
-        .alert(L("グループを抜けますか", "Leave this group?"), isPresented: $confirmLeave) {
+        .alert(L("グループを抜けますか？", "Leave this group?"), isPresented: $confirmLeave) {
             Button(L("抜ける", "Leave"), role: .destructive) { Task { await leave() } }
             Button(Labels.Common.cancel, role: .cancel) {}
         } message: {
-            Text(L("自分では戻れません。会話は受信箱から消えます", "You can't rejoin by yourself. The chat is removed from your inbox."))
+            Text(L("自分では戻れません。会話は受信箱から消えます。", "You can't rejoin by yourself. The chat is removed from your inbox."))
         }
-        .alert(removeTarget.map { L("\($0.name)さんを外しますか", "Remove \($0.name)?") } ?? "",
+        .alert(removeTarget.map { L("\($0.name)さんを外しますか？", "Remove \($0.name)?") } ?? "",
                isPresented: Binding(get: { removeTarget != nil }, set: { if !$0 { removeTarget = nil } }),
                presenting: removeTarget) { target in
             Button(L("外す", "Remove"), role: .destructive) { Task { await remove(target) } }
             Button(Labels.Common.cancel, role: .cancel) {}
         } message: { _ in
-            Text(L("外された人は、自分では戻れません。外されるまでの話は読めます。",
+            Text(L("外された人は、自分では戻れません。外されるまでの会話は読めます。",
                    "They can't rejoin by themselves. They can still read the chat up to now."))
         }
         .sheet(isPresented: $showReport) {

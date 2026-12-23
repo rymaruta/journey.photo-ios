@@ -1098,7 +1098,7 @@ struct UploadView: View {
         }
         .alert(L("この写真は編集できません", "Can't edit this photo"),
                isPresented: Binding(get: { editLockMessage != nil }, set: { if !$0 { editLockMessage = nil } })) {
-            Button(L("OK", "OK"), role: .cancel) { editLockMessage = nil }
+            Button(Labels.Common.close, role: .cancel) { editLockMessage = nil }
         } message: {
             Text(editLockMessage ?? "")
         }
@@ -1381,12 +1381,12 @@ struct UploadView: View {
         }
     }
 
-    /// 帯の × で外す。**約6秒「取り消す」で戻せる**（2026-12-16・デザインの頁28 案2・ひゃんさん「4つとも作る」）。
+    /// 帯の × で外す。**約6秒「元に戻す」で戻せる**（2026-12-16・デザインの頁28 案2・ひゃんさん「4つとも作る」）。
     /// 前はすぐ消えて戻せず、端末の下書きからも外れていた。読み込み中は今までどおり外すだけ（`removeUndoably`）
     private func removePhoto(_ id: UUID) {
         guard model.removeUndoably(id) else { return }
         toasts.show(UploadViewModel.removedToast, kind: .info,
-                    undo: ToastCenter.Undo(title: L("取り消す", "Undo"),
+                    undo: ToastCenter.Undo(title: L("元に戻す", "Undo"),
                                            failure: L("写真を戻せませんでした", "Couldn\u{2019}t bring the photo back.")) { [model] in
                         model.undoRemoval()
                     })
@@ -2189,7 +2189,7 @@ struct UploadView: View {
             // 読めなかった写真（時間切れ・iCloud から落とせなかった）を読み直す口（2026-10-03）。
             // 隣の「残りをやめる」と同じ縁取りの丸ボタン（線のボタン・高さ 44pt）。文言は今日の一問の再試行と同じ
             Button { model.retryUnreadable() } label: {
-                Text(L("もう一度読み込む", "Try again")).jpPillButton(.outline)
+                Text(Labels.Common.retry).jpPillButton(.outline)
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("upload.retryUnreadable")

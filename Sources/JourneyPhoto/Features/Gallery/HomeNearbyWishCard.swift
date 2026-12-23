@@ -59,7 +59,7 @@ struct HomeNearbyWishCard: View {
         let peak = SpotShotHours.hours(linked)?.peaks.first
         return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top) {
-                Text(eyebrow: L("いま近くにいます　行きたい場所", "YOU'RE NEARBY  WANT TO GO"))
+                Text(eyebrow: L("行きたい場所の近くにいます", "NEAR A PLACE YOU WANT TO GO"))
                     .foregroundStyle(WebTheme.accent)
                 Spacer(minLength: 8)
                 Button { close(spot.slug) } label: {

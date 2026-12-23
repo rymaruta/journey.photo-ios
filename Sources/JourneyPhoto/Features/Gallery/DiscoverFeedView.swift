@@ -326,7 +326,7 @@ struct DiscoverFeedView: View {
         // 読めなかったら押して読み直せる（2026-12-21・`allowsManualRetry`）
         DownsampledRemoteImage(url: photo.detailImageURL, contentMode: .fill,
                                aspectRatio: photo.aspectRatio.map { CGFloat($0) },
-                               alignment: photo.gridAlignment, showsProgress: false, allowsManualRetry: true)
+                               alignment: photo.gridAlignment, allowsManualRetry: true)
             .accessibilityHidden(true)
     }
 
@@ -336,7 +336,7 @@ struct DiscoverFeedView: View {
         let height = size.width / max(ratio, 0.1)
         return ZStack {
             if !reduceMotion {
-                DownsampledRemoteImage(url: photo.gridImageURL, contentMode: .fill, showsProgress: false)
+                DownsampledRemoteImage(url: photo.gridImageURL, contentMode: .fill)
                     .blur(radius: 32)
                     .overlay(Color.black.opacity(0.45))
                     .frame(width: size.width, height: size.height)
@@ -344,7 +344,7 @@ struct DiscoverFeedView: View {
                     .accessibilityHidden(true)
             }
             DownsampledRemoteImage(url: photo.detailImageURL, contentMode: .fit,
-                                   aspectRatio: ratio, showsProgress: false, allowsManualRetry: true)
+                                   aspectRatio: ratio, allowsManualRetry: true)
                 .frame(width: size.width, height: height)
                 // 文字の段の分だけ上へ（写真に文字を重ねない）
                 .offset(y: photoOnly ? 0 : -size.height * 0.08)

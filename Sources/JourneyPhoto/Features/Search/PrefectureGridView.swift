@@ -6,7 +6,7 @@ import SwiftUI
 /// - 地方は9つ（`PrefectureAreas`）。中部の中は小見出しで 北陸、甲信越、東海。北海道と沖縄は横長の札1枚（見出しなし）
 /// - 上に地方へ移動するチップ（横に送る・流しても上に残る）。**今見ている地方のチップに印**を付け、印のチップが見える所まで帯を送る
 /// - 地方の段は**遅延させない1つの並び**に入れる（札の並びの中は遅延のまま）。跳ぶ先の目印がいつも木にあり、遠い沖縄へも1回で着く
-/// - 頭の右に「全国の一覧」（県と国の見出しで閉じた一覧・`OfficialSpotIndexView(.all)`）、最後に「海外」（跳ぶチップにも「海外」）
+/// - 頭の右に「一覧で見る」（県と国の見出しで閉じた一覧・`OfficialSpotIndexView(.all)`）、最後に「海外」（跳ぶチップにも「海外」）
 /// - 索引を読めなかったときは、その場に「もう一度」（`ErrorBanner`）
 /// - 戻ったら見ていた位置のまま（画面が持ち続ける）
 ///
@@ -105,7 +105,7 @@ struct PrefectureGridView: View {
                 NavigationLink {
                     OfficialSpotIndexView(scope: .all, spots: source, photos: photos, photosKnown: photosKnown)
                 } label: {
-                    Text(L("全国の一覧", "All spots"))
+                    Text(L("一覧で見る", "All spots"))
                         .font(JPFont.footnote)
                         .foregroundStyle(WebTheme.text2)
                         .frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)

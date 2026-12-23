@@ -53,7 +53,7 @@ final class PassWiringTests: XCTestCase {
         XCTAssertTrue(sheet.contains("if comment == nil && passNote == nil {\n                hidden.markReported"),
                       "ひとことの通報で写真を隠している")
         let menu = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassCardMenu.swift")
-        for word in ["写真を通報する", "書かれた言葉を通報する", "ひとことを伏せる", "ひとことを出す"] {
+        for word in ["写真を通報する", "書かれた言葉を通報する", "ひとことを隠す", "ひとことを出す"] {
             XCTAssertTrue(menu.contains(word), word)
         }
         let pick = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassCardPickView.swift")

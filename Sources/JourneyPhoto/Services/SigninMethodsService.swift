@@ -102,7 +102,7 @@ enum SigninMethodsText {
     /// 確かめのダイアログの題（取り消せない操作なので確かめる）
     static func confirmTitle(_ provider: SigninMethod.Provider) -> String {
         let name = Self.name(provider.rawValue)
-        return L("\(name) の連携を解除しますか", "Disconnect \(name)?")
+        return L("\(name) の連携を解除しますか？", "Disconnect \(name)?")
     }
 
     static func confirmMessage(_ provider: SigninMethod.Provider) -> String {

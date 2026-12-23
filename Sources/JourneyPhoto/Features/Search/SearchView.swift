@@ -25,7 +25,7 @@ struct SearchView: View {
     private var tabRouter: TabRouter { TabRouter.shared }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var model = SearchViewModel()
-    /// 引き下げ・「もう一度試す」の読み直しの最中
+    /// 引き下げ・「もう一度」の読み直しの最中
     @State private var isReloading = false
     @State private var query = ""
     /// 送った字（2026-11-20 判断・札 #662・`SearchSubmit`）。**結果と答えはこの字で出す。** 欄の字（`query`）を打っている間は
@@ -73,7 +73,7 @@ struct SearchView: View {
     @State private var spotsExpandedFor: String? = nil
     /// 観光スポットの索引の読み込みの段階（場所の札の件数の読み込み中・失敗・札 #524）
     @State private var spotIndexLoad = SpotPrefectureIndex.Load.loading
-    /// 「もう一度試す」で読み直している最中
+    /// 「もう一度」で読み直している最中
     @State private var spotIndexRetrying = false
     /// 県ごと・見どころごとの観光スポットの数（場所の札と季節の札・索引が変わったときだけ数える・札 #797）
     @State private var placeCounts = SearchPlaceCounts()
@@ -1269,7 +1269,7 @@ struct SearchView: View {
         }
     }
 
-    /// 撮影スポットの索引を読む**ただ1つの口**（最初の `.task`・段の「もう一度試す」・引き下げの `reloadAll`）。
+    /// 撮影スポットの索引を読む**ただ1つの口**（最初の `.task`・段の「もう一度」・引き下げの `reloadAll`）。
     /// 失敗を空と分けて覚える（場所の段が「読み込めませんでした」の帯を出し、札の件数を骨格のままにしない・札 #524・#797）。
     /// 語の検索での使い方は前と同じ（取れなければ空で、節を出さないだけ）。
     /// 2026-11-11（確かめ役の指摘）: 以前は引き下げが索引を別に読んでいて、取れても段が「読み込めませんでした」のままだった
@@ -1280,7 +1280,7 @@ struct SearchView: View {
         spotIndexLoad = result.load
     }
 
-    /// 段の「もう一度試す」（圏外から戻ったときなど）。404 の「無い」を覚えていても読み直す（`force`）
+    /// 段の「もう一度」（圏外から戻ったときなど）。404 の「無い」を覚えていても読み直す（`force`）
     private func retrySpotIndex() {
         guard !spotIndexRetrying else { return }
         spotIndexRetrying = true
@@ -1599,7 +1599,7 @@ struct SearchView: View {
 
     // MARK: - 結果
 
-    /// 引き下げ・「もう一度試す」の読み直し。**重ねて走らせない**（続けて押すと古い回が
+    /// 引き下げ・「もう一度」の読み直し。**重ねて走らせない**（続けて押すと古い回が
     /// 新しい回を上書きした・2026-10-02 のレビュー）
     private func reloadAll() async {
         guard !isReloading else { return }
@@ -1681,7 +1681,7 @@ struct SearchView: View {
             }
         } else if users.isEmpty, peopleLoadFailed {
             // **「読み込めなかった」と「見つからなかった」を分ける**。2026-11-30 判断: 失敗は共通の帯
-            // （文と「もう一度試す」を合わせる。前は「引き下げて読み直せます」の文の下に「もう一度試す」があった）。
+            // （文と「もう一度」を合わせる。前は「引き下げて読み直せます」の文の下に「もう一度」があった）。
             // 探している間は押せない（`isSearching`。語ごとの回の番号で古い答えも捨てている）。
             // 圏外で読めなかった回は、上の圏外の帯だけ（帯を2本重ねない・「見つかりませんでした」とも言わない・`DMOfflineStrip.showsFailure`）
             if DMOfflineStrip.showsFailure(offline: connectivity.isOffline) {
@@ -1884,8 +1884,8 @@ struct SearchView: View {
         HStack {
             // 撮影スポットの節が上に出るので、ここは「写真」と名乗る（スポットまで0件に読ませない）
             Text(searched.isEmpty
-                 ? L("検索結果: \(model.shown.count)件", "\(model.shown.count) results")
-                 : L("写真: \(model.shown.count)件", "Photos: \(model.shown.count)"))
+                 ? L("検索結果 \(model.shown.count)枚", "\(model.shown.count) results")
+                 : L("写真 \(model.shown.count)枚", "Photos: \(model.shown.count)"))
                 .font(JPFont.footnote.monospacedDigit())
                 .foregroundStyle(WebTheme.text2)
             Spacer()
@@ -1929,8 +1929,8 @@ struct SearchView: View {
     /// 写真が0件・読み込めなかったときの文と一手
     ///
     /// **「読み込めなかった」と「見つからなかった」を分ける。**
-    /// 2026-11-30 判断: 読み込めなかったときは共通の帯（文と「もう一度試す」を合わせる。前は
-    /// 「引き下げて読み直せます」の文の下に「もう一度試す」があった）。
+    /// 2026-11-30 判断: 読み込めなかったときは共通の帯（文と「もう一度」を合わせる。前は
+    /// 「引き下げて読み直せます」の文の下に「もう一度」があった）。
     /// 0件なら検索語を捨てさせず、地図で同じ目的を続けられる出口を出す。
     @ViewBuilder
     private var emptyPhotoResults: some View {

@@ -157,11 +157,11 @@ final class SignInLayoutTests: XCTestCase {
                       "キーボードが出て形が替わると、打ち始めに欄が跳ねる")
     }
 
-    /// 枠つきの「アカウントを作る」をやめ、1行（リンクは真鍮）
+    /// 枠つきの「新規登録」をやめ、1行（リンクは真鍮）
     func testSwitchIsOneLineWithBrassLink() throws {
         let view = try AppSources.text("Sources/JourneyPhoto/Features/Auth/SignInView.swift")
         let line = try slice(view, from: "private var switchLine", to: "/// 外のアカウントの入口")
-        for part in [#"L("はじめての方は", "New here?")"#, #"L("アカウントを作る", "Create an account")"#,
+        for part in [#"L("はじめての方は", "New here?")"#, #"L("新規登録", "Create an account")"#,
                      #"L("アカウントをお持ちの方は", "Have an account?")"#, "WebTheme.accent", "signin.switch",
                      "minHeight: SignInLayout.switchHeight"] {
             XCTAssertTrue(line.contains(part), "切り替えの一行に \(part) が無い")

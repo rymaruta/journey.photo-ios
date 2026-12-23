@@ -68,7 +68,7 @@ final class VisitedMapViewportTests: XCTestCase {
 
     func testReadAloudForms() {
         XCTAssertEqual(VisitedMapText.prefectureAccessibility("東京都", count: 5), "東京都、5回")
-        XCTAssertEqual(VisitedMapText.prefectureAccessibility("東京都", count: 0), "東京都、未")
+        XCTAssertEqual(VisitedMapText.prefectureAccessibility("東京都", count: 0), "東京都、まだ")
         XCTAssertEqual(VisitedMapText.prefectureAccessibility("東京都", count: 1, fromPhotos: true), "東京都、1回、写真から")
         XCTAssertEqual(VisitedMapText.changeAnnouncement("東京都", count: 6, visited: 31), "東京都、6回。行った県 31")
         XCTAssertEqual(VisitedMapText.tapHint, "ダブルタップで詳しく見る")

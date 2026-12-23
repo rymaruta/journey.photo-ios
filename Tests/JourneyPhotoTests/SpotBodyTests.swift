@@ -133,7 +133,7 @@ final class SpotBodyTests: XCTestCase {
             SpotBody.Source(url: URL(string: "https://a")!, title: "A"),
             SpotBody.Source(url: URL(string: "https://b")!, title: "B")]))
         XCTAssertEqual(human, L("情報の最終確認: 2026-09-25（運営）", "Last checked: 2026-09-25 (by our team)"))
-        XCTAssertEqual(ai, L("出典: A、B（AI 照合 2026-09-27）", "Source: A, B (checked by AI against the source, 2026-09-27)"))
+        XCTAssertEqual(ai, L("出典: A、B（AI で確認 2026-09-27）", "Source: A, B (checked by AI against the source, 2026-09-27)"))
         XCTAssertFalse(ai.contains(L("運営", "our team")))
     }
 

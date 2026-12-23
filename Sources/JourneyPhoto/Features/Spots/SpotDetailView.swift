@@ -312,7 +312,7 @@ struct SpotDetailView: View {
         }
             if let url = mapURL {
                 Link(destination: url) {
-                    SpotDetailParts.mapRowLabel(title: L("地図で見る", "Open in Maps"))
+                    SpotDetailParts.mapRowLabel(title: L("マップで開く", "Open in Maps"))
                 }
                 .buttonStyle(.plain)
             }

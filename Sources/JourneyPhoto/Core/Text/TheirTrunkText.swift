@@ -22,6 +22,14 @@ enum TheirTrunkText {
         return trimmed.isEmpty ? L("乗車券", "Ticket") : L("\(trimmed)さんの乗車券", "\(trimmed)\u{2019}s ticket")
     }
 
+    /// ふたを開けた画面の題（「[表示名]さんのトランクの中」・2026-12-23 札 #1055）
+    static func insideTitle(_ name: String?) -> String {
+        guard let name = name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else {
+            return L("トランクの中", "Inside the trunk")
+        }
+        return L("\(name)さんのトランクの中", "Inside \(name)\u{2019}s trunk")
+    }
+
     /// 画面の題（板「[表示名]さんのトランク」）
     static func title(_ name: String?) -> String {
         guard let name = name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else {
@@ -178,7 +186,7 @@ enum TheirTrunkText {
     static var hiddenTitle: String { L("このトランクは、いまは見られません", "This trunk can\u{2019}t be viewed right now") }
     static var failedTitle: String { L("トランクを読み込めませんでした", "Couldn\u{2019}t load this trunk") }
     static var offlineMessage: String {
-        L("電波のあるところで開くと、トランクを読み込みます。", "Open this again where you have a signal to load the trunk.")
+        L("電波の届く所で開くと、トランクを読み込みます。", "Open this again where you have a signal to load the trunk.")
     }
 
     // MARK: 中（板 TheirInside）
@@ -188,7 +196,7 @@ enum TheirTrunkText {
 
     /// 中の注記の2行（太字の頭と本文）
     static var insideNotes: [(head: String, body: String)] {
-        [(L("会員証", "Member card"), L("は名前とサポーター証の絵だけ。番号と始めた年月は出しません。",
+        [(L("サポーター証", "Member card"), L("は名前と絵だけ。番号と始めた年月は出しません。",
                                        " shows only the name and the card art \u{2014} never the number or start date.")),
          (L("乗車券", "Ticket"), L("はこの人が選んだ1枚だけ。受け取った乗車券は、すれちがった相手の写真と名前が入るので出しません。",
                                   " is only this person\u{2019}s own ticket. Tickets they received carry other people\u{2019}s photos and names, so they stay private."))]

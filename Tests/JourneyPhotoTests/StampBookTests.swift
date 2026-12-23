@@ -484,7 +484,7 @@ final class StampBookTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(StampEmptySlot.minimumSide, 96)
         // 圏外で前の帳面を出しているときは一行（ほかの画面の圏外の帯と同じ部品）
         XCTAssertTrue(screen.contains("JPStateBand(kind: .offline, title: StampBookText.offlineSaved"))
-        XCTAssertEqual(StampBookText.offlineSaved, "電波が無いので、前に読んだ帳面です")
+        XCTAssertEqual(StampBookText.offlineSaved, "電波がありません。前に読み込んだスタンプ帳を出しています")
         // 押せない「観光スポットを見る」は押せない見た目
         XCTAssertTrue(screen.contains(".opacity(browsable ? 1 : StampBookEntry.disabledOpacity)"))
         XCTAssertTrue(screen.contains(".disabled(!browsable)"))

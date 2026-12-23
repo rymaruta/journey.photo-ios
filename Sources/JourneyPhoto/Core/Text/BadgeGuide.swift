@@ -44,8 +44,8 @@ enum BadgeGuide {
         guard let kind = BadgeCatalog.kind(key) else { return "\(count)" }
         // 棚の「あと2」に単位を付けないもの（Web と同じ）も、文の中では何の数か分かるようにする
         if key == "wish" { return L("\(count)か所", count == 1 ? "1 spot" : "\(count) spots") }
-        // 季節と国は「つ」で数える（「10つ」とは言わないので、10 からは数だけ）
-        if key == "seasons" || key == "countries" { return L(count < 10 ? "\(count)つ" : "\(count)", "\(count)") }
+        // 季節は「つ」で数える（「10つ」とは言わないので、10 からは数だけ）
+        if key == "seasons" { return L(count < 10 ? "\(count)つ" : "\(count)", "\(count)") }
         let en = kind.unitEn.isEmpty ? "" : " " + (count == 1 ? kind.unitEn : kind.unitEn + "s")
         return L("\(count)\(kind.unitJa)", "\(count)\(en)")
     }

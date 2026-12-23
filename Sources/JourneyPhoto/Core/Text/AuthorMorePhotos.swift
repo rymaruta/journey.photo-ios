@@ -88,7 +88,7 @@ enum AuthorMorePhotos {
 
     /// 見出し（板 40b:「ka_trip さんの写真」）
     static func heading(name: String) -> String {
-        L("\(name) さんの写真", "More from \(name)")
+        L("\(name)さんの写真", "More from \(name)")
     }
 
     /// 格子の下の1行（板 40b:「香川県、愛媛県などで 42枚」）。

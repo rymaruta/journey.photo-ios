@@ -57,12 +57,12 @@ final class SignInAskSignUpTests: XCTestCase {
         XCTAssertTrue(prompt.contains("SignInView(reason: reason, entry: entry)"), "開く側をログイン画面に渡していない")
     }
 
-    /// ログイン画面は**開いたときの側を選ぶだけ**。登録の側は今の「アカウントを作る」を押した後と同じ `.signUp`
+    /// ログイン画面は**開いたときの側を選ぶだけ**。登録の側は今の「新規登録」を押した後と同じ `.signUp`
     func testSignInViewStartsOnRequestedSide() throws {
         let view = try AppSources.code("Sources/JourneyPhoto/Features/Auth/SignInView.swift")
         XCTAssertTrue(view.contains("init(reason: String?, entry: SignInEntry) {\n        self.reason = reason\n        _mode = State(initialValue: entry == .signUp ? .signUp : .signIn)\n    }"))
-        XCTAssertTrue(view.contains("mode = mode == .signIn ? .signUp : .signIn"), "「アカウントを作る」の切り替えが変わった")
-        XCTAssertTrue(view.contains(#"L("アカウントを作る", "Create an account")"#), "ログイン画面の字を変えている")
+        XCTAssertTrue(view.contains("mode = mode == .signIn ? .signUp : .signIn"), "「新規登録」の切り替えが変わった")
+        XCTAssertTrue(view.contains(#"L("新規登録", "Create an account")"#), "ログイン画面の字を変えている")
     }
 
     /// 並べる部品: 新規登録が主ボタン（写真の有無で白か真鍮・`JPPillStyle.main`）、ログインは線のボタン。新規登録が先

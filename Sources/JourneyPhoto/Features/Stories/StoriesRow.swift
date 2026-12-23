@@ -499,7 +499,7 @@ struct StoriesRow: View {
 
     /// **送っている間の自分の輪**（板 27「投稿した直後——上がるまで、自分の輪の真鍮が時計回りに満ちていく」）。
     /// 進み具合は「出し終えた本数 ÷ 全部」。0本目でも少しだけ点ける（止まって見えない）。
-    /// 失敗したら輪を赤くし、名前を「送れませんでした」に。押すと送り直すかやめるかを選ぶ
+    /// 失敗したら輪を赤くし、名前を「未送信」に。押すと送り直すかやめるかを選ぶ
     @ViewBuilder
     private func uploadRing(_ mine: Story?) -> some View {
         // ストーリーと写真の投稿のどちらを送っていても同じ輪（`UploadRing`・2026-11-18 案 B2）
@@ -609,7 +609,7 @@ struct StoriesRow: View {
                 }
             }
             .frame(height: StoryRingMetrics.size)
-            .accessibilityLabel(L("ストーリーを読み込めませんでした。もう一度読み込む",
+            .accessibilityLabel(L("ストーリーを読み込めませんでした。もう一度",
                                   "Couldn't load stories. Try again"))
             .accessibilityIdentifier("stories.retry")
             // 輪の名前と同じ字（12・灰）。輪の幅（64）には収まらないので幅は文字に合わせる

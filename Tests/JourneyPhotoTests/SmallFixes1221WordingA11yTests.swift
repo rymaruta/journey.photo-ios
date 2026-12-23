@@ -127,8 +127,8 @@ final class SmallFixes1221WordingA11yTests: XCTestCase {
 
     /// おすすめの人: 理由の分からない失敗は、押した操作で言う
     func testSuggestedFollowFailure() {
-        XCTAssertEqual(HomeSuggestedPeopleView.followFailed(wanted: true), L("フォローできませんでした", "Couldn't follow"))
-        XCTAssertEqual(HomeSuggestedPeopleView.followFailed(wanted: false), L("フォローを外せませんでした", "Couldn't unfollow"))
+        XCTAssertEqual(Labels.Common.followFailed(wanted: true), L("フォローできませんでした", "Couldn't follow"))
+        XCTAssertEqual(Labels.Common.followFailed(wanted: false), L("フォローを外せませんでした", "Couldn't unfollow"))
     }
 
     /// 下書きの説明は「この端末」

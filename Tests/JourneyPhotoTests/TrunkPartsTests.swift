@@ -312,7 +312,7 @@ final class TrunkPartsTests: XCTestCase {
 
     func testNoCoinsAndCompleteWording() {
         // 2026-11-23（札 #716）: どこからも呼ばれていなかった古い `TrunkGachaText.hint`（「ころん」ほか）は消した
-        XCTAssertEqual(TrunkGachaText.spinHint(coins: 0, phase: .idle), "公開の投稿1件で、硬貨を1枚もらえます（1日3枚まで）")
+        XCTAssertEqual(TrunkGachaText.spinHint(coins: 0, phase: .idle), "公開の投稿1件で、硬貨が1枚もらえます（1日3枚まで）")
         XCTAssertEqual(TrunkText.refusal(code: "noCoins", fallback: "x"), "硬貨がありません。公開の投稿1件で1枚もらえます。")
         XCTAssertEqual(TrunkText.refusal(code: "allOwned", fallback: "x"), "部品が全部そろいました")
         XCTAssertEqual(TrunkCompleteText.title, "部品が全部そろいました")

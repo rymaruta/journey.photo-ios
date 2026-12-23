@@ -236,7 +236,7 @@ enum DiscoverFeed {
     static var feedTab: String { L("フィード", "Feed") }
     static var listTab: String { L("一覧", "List") }
     static var switchSpoken: String { L("ホームの見方", "Home view") }
-    static var endTitle: String { L("新しい写真はここまでです", "You're all caught up") }
+    static var endTitle: String { L("新しい写真は、ここまでです", "You're all caught up") }
     static var endNoteWithSeen: String { L("このまま進むと、前に見た写真をもう一度めくれます", "Keep going to see photos you've already seen") }
     static var endNoteNoSeen: String { L("また明日、新しい写真が届きます", "New photos arrive tomorrow") }
     static var again: String { L("最初からめくる", "Start over") }

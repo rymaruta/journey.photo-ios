@@ -32,19 +32,18 @@ enum VisitedMapText {
         return "\(done)\u{2002}\(next)"
     }
 
-    /// 内訳「写真で 13 県（メダルと同じ数え方）　自分で足した 34 県」。
-    /// 2026-11-29 判断（札 #763）: 写真の県はメダルと同じ数え方。確かめ役の指摘で「バッジ「都道府県」と同じ」を
-    /// 「メダルと同じ数え方」にした（数が同じだと言い切らない。足した県はバッジの数を変えない）
+    /// 内訳「写真で13か所　自分で足した34か所」。写真の県はメダルと同じ数え方（足した県はバッジの数を変えない）。
+    /// 2026-12-23 判断（デザインの見直し・札 #1055）: かっこの断りを外し、数は「か所」にそろえた
     static func breakdown(fromPhotos: Int, byHand: Int) -> String {
-        L("写真で\(fromPhotos)県（メダルと同じ数え方）\u{2002}自分で足した\(byHand)県",
-          "\(fromPhotos) from photos (counted like the medal)\u{2002}\(byHand) added by you")
+        L("写真で\(fromPhotos)か所\u{2002}自分で足した\(byHand)か所",
+          "\(fromPhotos) from photos\u{2002}\(byHand) added by you")
     }
 
     // MARK: - 県の読み上げ・数が変わったとき
 
-    /// 「東京都、5 回」「東京都、1 回、写真から」「東京都、未」
+    /// 「東京都、5 回」「東京都、1 回、写真から」「東京都、まだ」
     static func prefectureAccessibility(_ name: String, count: Int, fromPhotos: Bool = false) -> String {
-        guard count > 0 else { return L("\(name)、未", "\(name), not yet") }
+        guard count > 0 else { return L("\(name)、まだ", "\(name), not yet") }
         let base = L("\(name)、\(visitCountSpoken(count))", "\(name), \(visitCountSpoken(count))")
         return fromPhotos ? L("\(base)、写真から", "\(base), from photos") : base
     }
@@ -117,7 +116,7 @@ enum VisitedMapText {
 
     // MARK: - 取り消し・同じ日
 
-    static var undo: String { L("取り消す", "Undo") }
+    static var undo: String { L("元に戻す", "Undo") }
     static var undoStep: String { L("ひとつ戻す", "Step back") }
     /// 知らせの字。`spoken` が真なら読み上げの文（回数は本当の数。画面の字は「3+回」・2026-11-21 判断 バグ調べ:
     /// 知らせの帯を VoiceOver で触ると「3 たす 回」と読み、足したかどうかが耳で分からなかった）
@@ -149,11 +148,12 @@ enum VisitedMapText {
 
     // MARK: - 凡例
 
-    static var legendNone: String { L("未", "Not yet") }
+    static var legendNone: String { L("まだ", "Not yet") }
+    /// 県のシートの見出しの下（まだ1回も行っていない県）
+    static var notVisited: String { L("まだ行っていません", "Not visited yet") }
     static var legendZero: String { L("0回", "0×") }
-    /// 凡例の「3回以上」の段。2026-11-20 owner 判断: 字を短く「3+回」と書く（ほかの段の「1回」「2回」と単位をそろえる）。
-    /// 読み上げは凡例全体の `accessibilityLabel` が「3回以上」と読む（「3 たす」と読ませない）
-    static var legendThreePlus: String { L("3+回", "3+") }
+    /// 凡例の「3回以上」の段。2026-12-23 判断（デザインの見直し・札 #1055）: 「3+回」を「3回以上」に戻した
+    static var legendThreePlus: String { L("3回以上", "3+") }
     static func legendTimes(_ n: Int) -> String { L("\(n)回", "\(n)×") }
 
     // MARK: - 状態
@@ -190,13 +190,13 @@ enum VisitedMapText {
     }
     static var retry: String { L("もう一度", "Try again") }
     static var allVisited47: String { L("47県ぜんぶ行った", "I’ve been to all 47") }
-    static var allVisitedConfirmTitle: String { L("47県を記録しますか", "Record all 47?") }
+    static var allVisitedConfirmTitle: String { L("47県を記録しますか？", "Record all 47?") }
     static var allVisitedConfirmBody: String {
         L("まだ記録のない県を、今日の日付で1回ずつ記録します。あとから1つずつ外せます。",
           "Prefectures without a record get one visit dated today. You can clear them one by one later.")
     }
     static var clearAll: String { L("記録をすべて外す", "Clear all records") }
-    static var clearAllConfirmTitle: String { L("記録をすべて外しますか", "Clear all records?") }
+    static var clearAllConfirmTitle: String { L("記録をすべて外しますか？", "Clear all records?") }
     static var clearAllConfirmBody: String {
         L("写真は消えません。写真で塗った県は残ります。「ひとつ戻す」で戻せます。",
           "Your photos are not deleted. Prefectures from your photos stay. You can step back.")

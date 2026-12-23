@@ -32,7 +32,7 @@ enum DevelopPhotos {
     }
 
     static var unreadable: String {
-        L("写真を読み込めませんでした。電波のある所でもう一度お試しください",
+        L("写真を読み込めませんでした。電波の届く所でもう一度お試しください",
           "Couldn't load your photos. Try again where you have a signal.")
     }
 

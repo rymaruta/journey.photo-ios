@@ -302,7 +302,7 @@ struct SearchSuggestionsView: View {
             Spacer()
             if let more {
                 Button { open(.matched(query: trimmed, slugs: result?.allSpots.map(\.slug) ?? [])) } label: {
-                    Text(L("すべて見る \(more)件", "See all \(more)"))
+                    Text(L("すべて見る \(more)か所", "See all \(more)"))
                         .font(JPFont.footnote)
                         .foregroundStyle(WebTheme.text3)
                         .frame(minHeight: WebTheme.minTapTarget)
@@ -366,7 +366,7 @@ struct SearchSuggestionsView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if let count {
-                    Text(L("\(count)件", "\(count)"))
+                    Text(L("\(count)か所", "\(count)"))
                         .font(JPFont.footnote.monospacedDigit())
                         .foregroundStyle(WebTheme.text3)
                         .fixedSize()

@@ -251,7 +251,7 @@ struct NotificationsView: View {
                     .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
             }
 
-            // v2（Components 06）: 読めなかった回は共通の `ErrorBanner`（灰の三角・「もう一度試す」）。
+            // v2（Components 06）: 読めなかった回は共通の `ErrorBanner`（灰の三角・「もう一度」）。
             // 以前は赤い字だけだった——読めないのは人の誤りではなく、危険の色は使わない
             if let message = model.errorMessage {
                 ErrorBanner(message: message, isBusy: model.isLoading) {
@@ -353,7 +353,7 @@ struct NotificationsView: View {
         .alert(L("フォローできませんでした", "Couldn't follow"),
                isPresented: Binding(get: { model.followBackError != nil },
                                     set: { if !$0 { model.followBackError = nil } })) {
-            Button("OK", role: .cancel) {}
+            Button(Labels.Common.close, role: .cancel) {}
         } message: {
             Text(model.followBackError ?? "")
         }

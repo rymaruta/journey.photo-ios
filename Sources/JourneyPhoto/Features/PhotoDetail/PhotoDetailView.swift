@@ -491,7 +491,7 @@ struct PhotoDetailView: View {
         // （`PhotoDetailRules.rereadPlan`）。閉じるたびに走り直し、コメントと近くの写真を
         // 読み直していた。省く回は控えからハートも入れない（確かめた♥を控えの白で上書きしない）。
         // 写真の主・近くの写真・タブから戻った回は今までどおり読む。明示の読み直し
-        // （「もう一度試す」の `reloadComments`）はここを通らない
+        // （「もう一度」の `reloadComments`）はここを通らない
         //
         // ⚠️ 確かめていない: 閉じたときに iOS 17／26 で本当に下の画面の onDisappear／onAppear
         // （＝`.task` の取り消しと走り直し）が起きるか、閉じた印（`showViewer` が false に
@@ -967,7 +967,7 @@ struct PhotoDetailView: View {
             Button(PostBatch.deleteRest, role: .destructive) { Task { await deletePhotos(stop.ids, total: stop.total) } }
             Button(Labels.Common.close, role: .cancel) {}
         } message: { stop in
-            Text(PostBatch.deleteStoppedMessage(left: stop.ids.count, reason: stop.reason))
+            Text(PostBatch.deleteStoppedMessage(done: stop.total - stop.ids.count, reason: stop.reason))
         }
     }
 
@@ -1744,7 +1744,7 @@ struct PhotoDetailView: View {
             // 待つ間に別の人の写真へ送っていたら、今の人に前の人の失敗を出さない
             guard ownerId == userId else { return }
             actionError = (error as? LocalizedError)?.errorDescription
-                ?? L("うまくいきませんでした", "That didn't work")
+                ?? Labels.Common.followFailed(wanted: wantsFollow)
         }
     }
 
@@ -3686,7 +3686,7 @@ enum PhotoDetailRules {
     ///
     /// 2026-10-03 判断: 「閉じた直後」は時刻の窓で見る（閉じたときに立てた印を消し忘れても、
     /// 後の別の戻りで読み直しを省かない）。省いた回は、閉じている間に他の人が付けたコメントや
-    /// いいねは入らない（入れるのは次に出直したとき・「もう一度試す」）。
+    /// いいねは入らない（入れるのは次に出直したとき・「もう一度」）。
     /// 大きく見る画面の中の♥はこの画面の模型を通るので、数とハートは既に新しい
     static func rereadPlan(_ key: String, contentFor: String?, viewerClosedAt: Date?,
                            now: Date) -> ReloadPlan {

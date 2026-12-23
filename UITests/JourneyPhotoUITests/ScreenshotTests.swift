@@ -6213,10 +6213,10 @@ final class ScreenshotTests: JPUITestCase {
         shoot(app, "66g-旅行プランの会話の通報")
     }
 
-    /// **送れていないとき**（圏外・断られた）。直しは画面に残り、「まだ送れていません」と「もう一度試す」が出る
+    /// **送れていないとき**（圏外・断られた）。直しは画面に残り、「まだ送れていません」と「もう一度」が出る
     func testCapturesTripPlanDaysUnsent() {
         for (extra, name) in [(["-JPTripPlanFixtureOffline", "YES"], "65d-旅行プランの日程（圏外・まだ送れていません）"),
-                              (["-JPTripPlanFixtureFail", "YES"], "65e-旅行プランの日程（断られた・もう一度試す）")] {
+                              (["-JPTripPlanFixtureFail", "YES"], "65e-旅行プランの日程（断られた・もう一度）")] {
             let app = launchTrunk(["-JPTripPlanFixture", "YES"] + extra)
             defer { app.terminate() }
             guard openFixturePlan(app) else { continue }
@@ -8400,7 +8400,7 @@ final class ScreenshotTests: JPUITestCase {
         stick.tap()
         let undo = app.buttons["toast.undo"].firstMatch
         guard undo.waitForExistence(timeout: 10) else { return XCTFail("まとめて貼ったあとに「取り消す」が出ない") }
-        shoot(app, "96g-まとめて貼った（取り消す）")
+        shoot(app, "96g-まとめて貼った（元に戻す）")
         XCTAssertGreaterThanOrEqual(undo.frame.height, 44, "「取り消す」が 44pt 未満")
         undo.tap()
     }

@@ -167,7 +167,7 @@ struct PlaceSpotListView: View {
 
     /// 「観光スポット 75件」
     nonisolated static func countLine(_ n: Int) -> String {
-        L("観光スポット \(n.formatted())件", n == 1 ? "1 spot" : "\(n.formatted()) spots")
+        L("観光スポット \(n.formatted())か所", n == 1 ? "1 spot" : "\(n.formatted()) spots")
     }
 
     private func header(total: Int?) -> some View {
@@ -283,7 +283,7 @@ struct PlaceSpotListView: View {
 
     private func sortBar(count: Int) -> some View {
         HStack {
-            Text(L("\(count.formatted())件", count == 1 ? "1 spot" : "\(count.formatted()) spots"))
+            Text(L("\(count.formatted())か所", count == 1 ? "1 spot" : "\(count.formatted()) spots"))
                 .font(JPFont.caption.monospacedDigit())
                 .foregroundStyle(WebTheme.text3)
             Spacer()
@@ -402,7 +402,7 @@ struct PlaceSpotListView: View {
                     if next != depth { depth = next }
                 }
             }
-            Text(L("\(shown.count.formatted())件", shown.count == 1 ? "1 spot" : "\(shown.count.formatted()) spots"))
+            Text(L("\(shown.count.formatted())か所", shown.count == 1 ? "1 spot" : "\(shown.count.formatted()) spots"))
                 .font(JPFont.caption.monospacedDigit())
                 .foregroundStyle(WebTheme.text3)
                 .frame(maxWidth: .infinity)
@@ -483,7 +483,7 @@ struct PlaceSpotListView: View {
     private func noMatchMessage(total: Int) -> String {
         let name = state.name.trimmingCharacters(in: .whitespacesAndNewlines)
         let head = name.isEmpty ? "" : L("「\(name)」に合う名前はありません。", "No names match \"\(name)\". ")
-        return head + L("絞り込みを外すと \(total.formatted())件あります。", "Clear filters to see \(total.formatted()).")
+        return head + L("絞り込みを外すと \(total.formatted())か所あります。", "Clear filters to see \(total.formatted()).")
     }
 
     @ViewBuilder

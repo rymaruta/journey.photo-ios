@@ -260,7 +260,7 @@ struct TripPlanDetailView: View {
         resetIfNeeded()
     }
 
-    /// 候補の材料（写真の一覧・索引・自分の写真・別名）を読む。開くたびと、候補のシートの「もう一度試す」から
+    /// 候補の材料（写真の一覧・索引・自分の写真・別名）を読む。開くたびと、候補のシートの「もう一度」から
     private func loadSources() async {
         // 2026-11-23 判断: 写真の一覧と索引を同時に聞く（前は写真の一覧を待ってから索引を聞き、その間 `sp_…` が見えていた）
         async let photosCall = try? await environment.gallery.fetchPhotos()
@@ -711,7 +711,7 @@ struct TripPlanDetailView: View {
     /// - 圏外なら送らずに「まだ送れていません」を残す
     /// - 送る前に読み直し、別の端末で変わっていたら送らずに止める（`TripAutosave.conflicted`）
     /// - 送っている間に打った直しは、送れたあとで続けて送る
-    /// - `force`: 断られた直後でも送り直す（「もう一度試す」・「保存して戻る」）
+    /// - `force`: 断られた直後でも送り直す（「もう一度」・「保存して戻る」）
     private func flush(force: Bool = false) async -> Bool {
         await flusher.run { await flushNow(force: force) }
     }
@@ -913,7 +913,7 @@ struct TripPlanDetailView: View {
                     }
                 } else if TripPlanFailure.showsTopRetry(failure: failure) {
                     // 保存の帯（下の「もう一度」）が出ている間は、一手を帯の1か所にする
-                    TripOutlineButton(title: L("もう一度試す", "Try again")) {
+                    TripOutlineButton(title: Labels.Common.retry) {
                         Task { _ = await flush(force: true) }
                     }
                     .disabled(sending)
@@ -1615,7 +1615,7 @@ struct TripPlanDetailView: View {
     /// 日を消す前の札（プランの削除の札と同じ形・v2 の板 OfflineSaveStates 5 の確かめと同じ部品）
     private func removeDayConfirm(_ di: Int) -> some View {
         JPDeleteConfirm(question: L("\(di + 1)日目と、その日の予定を削除しますか？", "Remove day \(di + 1) and its plans?"),
-                        confirmTitle: L("削除する", "Remove"), identifier: "trip.day.remove") {
+                        confirmTitle: L("削除", "Remove"), identifier: "trip.day.remove") {
             guard let target = removingDay else { return }
             removeDay(di, confirmedOn: target.days)
         } onCancel: {
@@ -2546,7 +2546,7 @@ struct TripPlanDetailView: View {
                 JPDeleteConfirm(question: leaving ? TripShareText.leaveConfirm
                                 : plan.share != nil ? L("仲間全員から、この旅行プランと会話を削除しますか？", "Delete this trip and its chat for everyone?")
                                 : L("この旅行プランを削除しますか？", "Delete this trip?"),
-                                confirmTitle: leaving ? L("抜ける", "Leave") : L("削除する", "Delete"),
+                                confirmTitle: leaving ? L("抜ける", "Leave") : Labels.Common.delete,
                                 busy: model.busy != nil, identifier: "trip.delete") {
                     confirmingDelete = false
                     removePlan()
