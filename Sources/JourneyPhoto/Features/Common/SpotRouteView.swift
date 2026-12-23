@@ -175,7 +175,12 @@ struct SpotRouteView: View {
                         HStack(spacing: JPSpace.s) {
                             tileName(mode)
                             Spacer(minLength: JPSpace.xs)
-                            tileTime(time, picked: picked)
+                            ZStack(alignment: .trailing) {
+                                // いちばん長い時間の幅をいつも取る。出ている字だけで測ると、時間が届いた途端に
+                                // 1行から2段に替わり、下の札がずれる
+                                timeText(SpotRoute.duration(SpotRoute.widestSeconds), picked: picked).opacity(0)
+                                tileTime(time, picked: picked)
+                            }
                         }
                         VStack(alignment: .leading, spacing: JPSpace.xxs) {
                             HStack(spacing: JPSpace.s) { tileName(mode) }
@@ -226,12 +231,16 @@ struct SpotRouteView: View {
             text = SpotRoute.duration(3600)
             pending = true
         }
-        return Text(text)
+        return timeText(text, picked: picked, lines: lines)
+            .opacity(pending ? 0 : 1)
+            .background { if pending { bone(picked: picked) } }
+    }
+
+    private func timeText(_ text: String, picked: Bool, lines: Int = 1) -> some View {
+        Text(text)
             .font(JPFont.number(JPTypeScale.body, weight: picked ? .bold : .semibold, relativeTo: .subheadline))
             .lineLimit(lines)
             .minimumScaleFactor(WebTheme.minimumScale(forTextSize: JPTypeScale.body))
-            .opacity(pending ? 0 : 1)
-            .background { if pending { bone(picked: picked) } }
     }
 
     private func bone(picked: Bool) -> some View {
@@ -263,7 +272,7 @@ struct SpotRouteView: View {
                         // 許可が無くなっている間は、押しても聞けない
                         if model.lost == nil { retryButton }
                     }
-                    if model.searched, model.found == nil, model.fixture == nil {
+                    if model.usesRoughTarget {
                         row(SpotRoute.roughTargetNote, symbol: "mappin.circle")
                     }
                     if location.isApproximate { row(SpotRoute.roughOriginNote, symbol: "location.circle") }

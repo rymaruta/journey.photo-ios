@@ -452,6 +452,9 @@ final class SpotRouteModelTests: XCTestCase {
         let again = await open()
         XCTAssertEqual(maps.log, ["match"], "正しい地点あての時間を捨てて、丸めた座標あてに聞き直した")
         XCTAssertEqual(again.tile(.automobile), .time(660))
+        // ピン、点線、聞く先は同じ1点。出ている時間が正しい地点あてなら「おおよその場所」とも言わない
+        XCTAssertEqual(again.destination, Photo.Coords(lat: 35.104, lng: 135.103), "道すじの終わりとピンが別の所になる")
+        XCTAssertFalse(again.usesRoughTarget, "正しい地点あてなのに、おおよその場所と言う")
         again.pick(.walking)
         await settle(again)
         XCTAssertEqual(maps.lineTo.last ?? 0, 35.104, accuracy: 1e-9, "1つの控えに、2つの行き先あての答えが混ざる")
@@ -459,6 +462,19 @@ final class SpotRouteModelTests: XCTestCase {
         maps.log = []
         _ = await open()
         XCTAssertEqual(maps.log, ["match"], "次に探し直せた回に、また聞き直した")
+    }
+
+    /// 控えも無く、探し直せなかった回は、丸めた座標のまま使い、そう言う
+    func testRoughTargetIsSaidWhenNothingWasFound() async {
+        let maps = Maps()
+        let target = target()
+        let model = SpotRouteModel(target: target, asks: maps.asks)
+        XCTAssertFalse(model.usesRoughTarget, "探し終える前に言う")
+        model.appear()
+        model.update(place: .at(here), offline: false)
+        await settle(model)
+        XCTAssertEqual(model.destination, target.coords)
+        XCTAssertTrue(model.usesRoughTarget)
     }
 
     /// 国の分からない行き先は、名前で見つかった Apple の地点の時刻帯で時刻を出す

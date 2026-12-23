@@ -61,6 +61,29 @@ final class SpotRouteFrameTests: XCTestCase {
         }
     }
 
+    /// もっと低い地図（小さな端末の画面表示「拡大」と大きな字）で名前が3行: 名前の全部は入らないので、入る所まで詰める。
+    /// × をよけない1回目でも、世界全体まで引かない
+    func testNameTallerThanTheMapDoesNotZoomOutToTheWorld() throws {
+        // 高さ 180 は、名前の全部が入りはするが、点が潰れるほど引く
+        for height in [150.0, 173, 180, 190] {
+            for (north, east) in [(0.0, 0.3), (0, -0.3), (0.25, 0), (-0.25, 0), (0.2, -0.2)] {
+                let end = Photo.Coords(lat: here.lat + north, lng: here.lng + east)
+                let canvas = F.Canvas(width: 320, height: height, safeTop: 20, labelWidth: 180, labelHeight: 93)
+                let what = "\(height) \(north),\(east)"
+                let r = try XCTUnwrap(F.rect(destination: end, origin: here, line: [here, end], canvas: canvas), what)
+                XCTAssertLessThan(r.width * 360, 6, "\(what): 0.3度の2点なのに引きすぎ")
+                for c in [here, end] {
+                    let p = spot(c, r, canvas)
+                    XCTAssertTrue((0...canvas.width).contains(p.x) && (canvas.safeTop...canvas.height).contains(p.y), what)
+                }
+            }
+            // 行き先だけのときも同じ
+            let canvas = F.Canvas(width: 320, height: height, safeTop: 20, labelWidth: 180, labelHeight: 93)
+            let alone = try XCTUnwrap(F.rect(destination: there, origin: nil, line: [], canvas: canvas))
+            XCTAssertEqual(alone.width * 360, F.aloneSpan, accuracy: 0.0005, "\(height)")
+        }
+    }
+
     /// 日付変更線をまたいでも、地球を1周する枠にならない
     func testAcrossTheDateLine() throws {
         let canvas = F.Canvas(width: 390, height: 410, safeTop: 47)

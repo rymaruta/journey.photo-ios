@@ -98,11 +98,15 @@ final class SpotRouteModel: ObservableObject {
         picked ?? origin.map { SpotRoute.firstMode(kilometers: TravelDistance.kilometers(from: $0, to: target.coords)) }
     }
 
-    /// 地図に置く行き先。探し直せれば Apple の地点、だめなら丸めた座標
+    /// 行き先（ピン、点線、聞く先、マップに渡す先で同じ1点）。探し直せれば Apple の地点、
+    /// だめなら出している答えを聞いた先（前の回に探し直せた地点のことがある）、それも無ければ丸めた座標
     var destination: Photo.Coords {
-        guard let c = found?.item.placemark.coordinate else { return target.coords }
+        guard let c = found?.item.placemark.coordinate else { return results.askedTo ?? target.coords }
         return Photo.Coords(lat: c.latitude, lng: c.longitude)
     }
+
+    /// 約1kmに丸めた座標のまま使っている（「行き先はおおよその場所です」を出す）
+    var usesRoughTarget: Bool { searched && found == nil && fixture == nil && destination == target.coords }
 
     func tile(_ mode: SpotRoute.Mode) -> SpotRoute.Tile {
         if let s = results.seconds(mode) { return .time(s) }
@@ -293,8 +297,8 @@ final class SpotRouteModel: ObservableObject {
     }
 
     private func answer(_ ask: SpotRoute.Ask, isCurrent: () -> Bool) async {
-        // 探し直せなかった回は、控えの答えと同じ座標あてに聞く（1つの控えに、2つの行き先あての答えを混ぜない）
-        let destination = found == nil ? results.askedTo ?? self.destination : self.destination
+        // 探し直せなかった回は、控えの答えと同じ座標あてになる（1つの控えに、2つの行き先あての答えを混ぜない）
+        let destination = self.destination
         let to = CLLocationCoordinate2D(latitude: destination.lat, longitude: destination.lng)
         let asks = self.asks
         switch ask {
@@ -352,9 +356,11 @@ final class SpotRouteModel: ObservableObject {
         let mode = stage == .times ? selected : nil
         // 探し終えていれば（見つからなくても）、もう探さない
         let searches = !offline && !searched
+        // 探すときの中心は索引の座標。探さないときは、地図のピンと同じ所へ渡す
+        let coords = searches ? target.coords : destination
         openTask = Task { [weak self] in
             guard let self else { return }
-            await SpotDirections.openDirections(name: target.name, coords: target.coords, found: found, searches: searches,
+            await SpotDirections.openDirections(name: target.name, coords: coords, found: found, searches: searches,
                                                 mode: mode, stillWanted: { self.onScreen })
             isOpening = false
         }

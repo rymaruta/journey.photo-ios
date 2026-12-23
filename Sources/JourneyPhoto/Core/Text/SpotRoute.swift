@@ -75,6 +75,9 @@ enum SpotRoute {
     /// 札の時間「1時間12分」（頁の「車 1時間12分」と同じ書き方）
     static func duration(_ seconds: Int) -> String { SpotDayBand.duration(SpotArrival.minutes(seconds)) }
 
+    /// 札の幅を取っておくための、字数のいちばん多い時間（「20時間48分」）
+    static let widestSeconds = (20 * 60 + 48) * 60
+
     // MARK: - 何を出すか
 
     /// 今いる場所の様子

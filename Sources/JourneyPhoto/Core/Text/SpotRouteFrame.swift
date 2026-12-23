@@ -60,13 +60,23 @@ enum SpotRouteFrame {
     ///   - line: 道すじ、または2点を結ぶ点線
     static func rect(destination: Photo.Coords, origin: Photo.Coords?, line: [Photo.Coords], canvas: Canvas) -> Rect? {
         guard canvas.width > 2 * margin, canvas.height > canvas.safeTop + bottomInset + 2 * margin else { return nil }
-        let half = max(canvas.labelWidth / 2, pinRadius)
-        var points = [Point(destination, Box(left: half, right: half, top: pinRadius + labelGap + canvas.labelHeight,
-                                             bottom: pinRadius), near: destination)]
-        if let origin { points.append(Point(origin, .around(hereRadius), near: destination)) }
-        points += thinned(line).map { Point($0, .around(4), near: destination) }
-        let span = points.count == 1 ? aloneSpan : closestSpan
-        let high = fit(points, top: canvas.safeTop + margin, canvas: canvas, span: span).rect
+        var others = thinned(line).map { Point($0, .around(4), near: destination) }
+        if let origin { others.append(Point(origin, .around(hereRadius), near: destination)) }
+        let span = others.isEmpty ? aloneSpan : closestSpan
+        /// 丸と、名前の高さのうち `share` の分までを入れる枠（0 なら丸だけ）
+        func framed(_ share: Double) -> (points: [Point], rect: Rect, fits: Bool) {
+            let half = share > 0 ? max(canvas.labelWidth / 2, pinRadius) : pinRadius
+            let above = share > 0 ? pinRadius + labelGap + canvas.labelHeight * share : pinRadius
+            let points = [Point(destination, Box(left: half, right: half, top: above, bottom: pinRadius), near: destination)] + others
+            let (rect, fits) = fit(points, top: canvas.safeTop + margin, canvas: canvas, span: span)
+            return (points, rect, fits)
+        }
+        let bare = framed(0)
+        // 低い地図で名前が3行だと、名前の全部は入らない、または点が潰れるほど引かないと入らない。
+        // そのときは、入れる名前の高さを詰める（名前の上が切れる方が、道の見えない地図よりよい）
+        let best = [1, 0.75, 0.5, 0.25].lazy.map(framed)
+            .first { $0.fits && $0.rect.width <= bare.rect.width * widestDetour } ?? bare
+        let points = best.points, high = best.rect
         // 名前や線が × の下に入るときだけ、× の下から使う（いつも避けると、地図の上が無駄に空く）
         let hidden = points.contains { p in
             let px = (p.x - high.x) / high.width * canvas.width - p.box.left
@@ -80,7 +90,7 @@ enum SpotRouteFrame {
         return low.fits && low.rect.width <= high.width * widestDetour ? low.rect : high
     }
 
-    /// × をよけるために引いてよい倍率
+    /// 名前を入れる、または × をよけるために引いてよい倍率
     private static let widestDetour = 4.0
 
     private struct Point {

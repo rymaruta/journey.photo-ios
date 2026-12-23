@@ -253,6 +253,16 @@ final class SpotRouteTests: XCTestCase {
         XCTAssertNotEqual(SpotRoute.startTitle(.transit), SpotRoute.startTitle(.walking))
     }
 
+    /// 縦に積む札は、1行か2段かを時間の長さで替えない: いちばん長い時間の分の幅を、調べている間も短い時間でも取っておく
+    func testStackedTileKeepsItsShapeWhenTheTimeArrives() throws {
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Common/SpotRouteView.swift")
+        let from = try XCTUnwrap(view.range(of: "ViewThatFits(in: .horizontal)"))
+        let to = try XCTUnwrap(view.range(of: "VStack(alignment: .leading", range: from.upperBound..<view.endIndex))
+        let row = String(view[from.upperBound..<to.lowerBound])
+        XCTAssertTrue(row.contains("timeText(SpotRoute.duration(SpotRoute.widestSeconds)"), "1行の形が、出ている時間の幅だけで決まる")
+        XCTAssertTrue(row.contains(".opacity(0)"), "幅を取るだけの字が見える")
+    }
+
     /// 出荷物では見本が出ない側（引数なし）
     func testFixtureIsOffByDefault() throws {
         XCTAssertNil(SpotRouteFixture.current)
