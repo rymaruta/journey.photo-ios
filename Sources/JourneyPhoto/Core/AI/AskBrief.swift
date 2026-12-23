@@ -114,7 +114,7 @@ struct AskBrief: Equatable, Sendable {
     // MARK: - AI に渡す文
 
     /// 8か所のときの1か所の文の長さ（字）。前の作り（概要を120字、200字）より短く、質問に効く所だけを選ぶ
-    static let noteLimit = 48
+    static let noteLimit = 40
 
     /// 案内の文から、質問に効く1文を選ぶ。**台帳の字のまま**（言い換えない）。長ければ切って「…」
     static func note(for s: OfficialSpot, _ c: AskConditions, limit: Int) -> String {
@@ -160,9 +160,13 @@ struct AskBrief: Equatable, Sendable {
         text.count > limit ? String(text.prefix(limit - 1)) + "…" : text
     }
 
-    /// 季節の並びと時間帯の並びを渡すか。季節や時間を聞かれた質問だけ（ほかの質問では、字の量だけ増えて効かない）
-    var tellsSeasons: Bool { conditions.season != nil || conditions.month != nil || conditions.topics.contains { $0.season != nil } || picks.count == 1 }
-    var tellsTimes: Bool { conditions.dayPart != nil || conditions.topics.contains { $0.dayPart != nil } || picks.count == 1 }
+    /// 季節の並びを渡すか。1か所のことを聞かれたときと、季節を聞かれたのに案内の文が無い行だけ
+    /// （選んだ所はどれもその季節に合うので、文のある行に並びまで足すと字の量だけ増える）
+    func tellsSeasons(_ s: OfficialSpot) -> Bool { picks.count == 1 || (notes[s.spotId] == nil && season != nil) }
+    /// 時間帯の並びを渡すか（季節と同じ）
+    func tellsTimes(_ s: OfficialSpot) -> Bool {
+        picks.count == 1 || (notes[s.spotId] == nil && (conditions.dayPart != nil || conditions.topics.contains { $0.dayPart != nil }))
+    }
 
     /// 観光スポットの行のほかに、AI に渡すこと: 合わなかった条件、見立て、情報に無いこと。無ければ nil。
     /// 資料（データ）として渡すので、頼みではなく事実の文で書く。**分からないことは、分からないと書いて渡す**（AI に作らせない）

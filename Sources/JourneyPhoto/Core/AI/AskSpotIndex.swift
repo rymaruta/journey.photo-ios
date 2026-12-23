@@ -64,6 +64,7 @@ struct AskSpotIndex: Sendable {
                 partial.remove(Self.key(name))
                 // 「金沢駅 鼓門ともてなしドーム」は「金沢駅」、「東大寺（奈良公園）」は「東大寺」と「奈良公園」でも引ける
                 // 「富士山（秋田県）」のように地名で区別した名前は、かっこの外だけでは引かない（よく知られた別の所のことが多い）
+                guard name.contains(where: { " 　（(".contains($0) }) else { continue }
                 if name.range(of: "[（(][^（()）]*[県府都市町村][)）]", options: .regularExpression) != nil { continue }
                 for part in name.components(separatedBy: CharacterSet(charactersIn: " 　（）()")) where part.count >= 3 && part != name {
                     if part.unicodeScalars.allSatisfy(\.isASCII) { continue }

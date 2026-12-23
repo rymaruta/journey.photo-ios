@@ -375,7 +375,7 @@ enum AskSearch {
             if let top = scored.first(where: { $0.level == best }) {
                 found.relaxed += zip(needs, top.met).filter { !$0.1 }.map(\.0.label)
             }
-        } else if c.place == nil, !c.near, c.named == nil, c.wishes.isEmpty, spots.isEmpty { return found }
+        }
 
         // 希望のどれにも合わない所は、合う所が3つ以上あるなら出さない
         let wishes = c.wishes.filter { $0.id != "famous" && $0.id != "scenic" }

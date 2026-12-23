@@ -90,7 +90,7 @@ struct AskService {
         init(_ spot: OfficialSpot, in brief: AskBrief) {
             let c = TripAIService.Candidate(spot)
             self = .spot(name: c.name, area: c.area, category: c.category,
-                         seasons: brief.tellsSeasons ? c.seasons : [], times: brief.tellsTimes ? c.times : [],
+                         seasons: brief.tellsSeasons(spot) ? c.seasons : [], times: brief.tellsTimes(spot) ? c.times : [],
                          note: brief.notes[spot.spotId])
         }
 

@@ -133,11 +133,11 @@ struct AskLibrary {
             let area = [s.region?.country, s.region?.prefecture, s.region?.city, s.category].compactMap { $0 }.joined(separator: " ")
             if !area.isEmpty { line += " " + area }
             if let km = p.distanceKm { line += " " + AskText.distance(km) }
-            if brief.tellsSeasons {
+            if brief.tellsSeasons(s) {
                 let seasons = s.seasonKeys.compactMap(SpotBodyText.seasonLabel)
                 if !seasons.isEmpty { line += " 季節:" + seasons.joined(separator: "/") }
             }
-            if brief.tellsTimes {
+            if brief.tellsTimes(s) {
                 let times = s.timeKeys.compactMap(SpotBodyText.timeLabel)
                 if !times.isEmpty { line += " 時間帯:" + times.joined(separator: "/") }
             }
