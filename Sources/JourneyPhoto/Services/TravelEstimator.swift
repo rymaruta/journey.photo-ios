@@ -10,7 +10,7 @@ import MapKit
 /// - **同じ区間・同じ手段は控えを使う**（アプリを開いている間だけ。端末にもサーバーにも残さない）
 /// - `loadingThrottled` が来たら、その回の残りは聞かずに止める（画面は「少し待ってから開き直すと出ます」）
 ///
-/// 位置は今いる場所を取らない。送るのは日程の場所の座標だけ。料金の口は使わない（アプリの MapKit）
+/// 旅行プランは今いる場所を使わない（送るのは日程の場所の座標だけ）。今いる場所からの時間と道すじは経路の画面だけが聞く（`Origin.here`）。料金の口は使わない（アプリの MapKit）
 @MainActor
 final class TravelEstimator: ObservableObject {
 
@@ -38,7 +38,7 @@ final class TravelEstimator: ObservableObject {
     private var throttledAt: Date?
 
     /// 間（秒）。続けて聞かない
-    private static let gapNanoseconds: UInt64 = 300_000_000
+    static let gapNanoseconds: UInt64 = 300_000_000
     /// 断られたあと、もう一度聞いてよくなるまで（秒）
     private static let throttleCooldown: TimeInterval = 60
 
@@ -69,11 +69,7 @@ final class TravelEstimator: ObservableObject {
 
     /// 頼む。控えにある・もう並んでいる区間は聞かない
     func request(_ legs: [TripTravel.Leg]) {
-        if throttled, let at = throttledAt, Date().timeIntervalSince(at) > Self.throttleCooldown {
-            throttled = false
-            throttledAt = nil
-        }
-        guard !throttled else { return }
+        guard waitSeconds() == nil else { return }
         // 長い移動（国をまたぐ・国が分からないまま 500km 以上）は聞かない（返らない・意味の無い距離・2026-11-11）
         for leg in legs where !TripTravel.skipsDirections(leg) {
             for mode in TripTravel.modes(for: leg, transitAvailable: Self.transitAvailable) {
@@ -87,6 +83,22 @@ final class TravelEstimator: ObservableObject {
         Task { await drain() }
     }
 
+    /// 断られて止めている残りの秒。もう聞いてよければ nil（印も下ろす）。経路の画面（`SpotRouteModel`）も同じ止め方をする
+    func waitSeconds(now: Date = Date()) -> TimeInterval? {
+        guard throttled, let at = throttledAt else { return nil }
+        let left = Self.throttleCooldown - now.timeIntervalSince(at)
+        guard left <= 0 else { return left }
+        throttled = false
+        throttledAt = nil
+        return nil
+    }
+
+    /// 断られた。どの画面が断られても、アプリ全体でしばらく聞かない
+    func noteThrottled(now: Date = Date()) {
+        throttled = true
+        throttledAt = now
+    }
+
     private func drain() async {
         defer { running = false }
         while !queue.isEmpty {
@@ -97,10 +109,11 @@ final class TravelEstimator: ObservableObject {
             case .answer(let answer):
                 answers[next.leg.key, default: [:]][next.mode] = answer
             case .throttled:
-                throttled = true
-                throttledAt = Date()
+                noteThrottled()
                 queue.removeAll()
                 return
+            case .failedServer:
+                answers[next.leg.key, default: [:]][next.mode] = .unavailable
             case .failedNetwork:
                 // 通信の失敗は「返らない」と決めない（控えに入れず、次に開いたときに聞き直す）
                 continue
@@ -109,29 +122,84 @@ final class TravelEstimator: ObservableObject {
         }
     }
 
-    enum Outcome { case answer(Answer), throttled, failedNetwork }
+    /// `failedServer` は Apple の側の失敗。旅行プランでは「返らない」として扱い（今までどおり）、
+    /// 経路の画面では「道が無い」と言わずに「もう一度」を出す
+    enum Outcome: Equatable { case answer(Answer), throttled, failedNetwork, failedServer }
+
+    /// 出発点
+    enum Origin {
+        case at(CLLocationCoordinate2D)
+        /// 今いる場所。**座標はアプリを通らない**——`MKMapItem.forCurrentLocation()` を渡し、位置は MapKit が端末から取る
+        case here
+    }
+
+    /// 道すじ（経路の画面・`SpotRouteModel`）
+    struct Route {
+        let seconds: Int
+        let meters: Double
+        let points: [Photo.Coords]
+    }
+
+    enum RouteOutcome { case route(Route), failed(Outcome) }
 
     private static func ask(_ leg: TripTravel.Leg, mode: TripTravel.Mode) async -> Outcome {
         await eta(from: coordinate(leg.from.coords), to: coordinate(leg.to.coords), mode: mode)
     }
 
-    /// 1区間の到着見込みを1回だけ聞く（旅行プランの区間と、観光スポットの頁の「着く頃の光」で共通・`SpotDirections.driveSeconds`）。
-    /// 地点は座標から中で作る（作りたての地点だけを地図の係へ渡す・Swift 6 の受け渡しの決まり）
+    /// 1区間の到着見込みを1回だけ聞く（旅行プランの区間、観光スポットの頁の「着く頃の光」、経路の画面で共通）
     static func eta(from source: CLLocationCoordinate2D, to destination: CLLocationCoordinate2D,
                     mode: TripTravel.Mode) async -> Outcome {
-        let request = MKDirections.Request()
-        request.source = MKMapItem(placemark: MKPlacemark(coordinate: source))
-        request.destination = MKMapItem(placemark: MKPlacemark(coordinate: destination))
-        request.transportType = transport(mode)
+        await eta(from: .at(source), to: destination, mode: mode)
+    }
+
+    static func eta(from origin: Origin, to destination: CLLocationCoordinate2D, mode: TripTravel.Mode) async -> Outcome {
         do {
-            let eta = try await MKDirections(request: request).calculateETA()
+            let eta = try await directions(from: origin, to: destination, mode: mode).calculateETA()
             let seconds = Int(eta.expectedTravelTime)
             return .answer(seconds > 0 ? .seconds(seconds) : .unavailable)
         } catch {
-            if let mk = error as? MKError, mk.code == .loadingThrottled { return .throttled }
-            if (error as NSError).domain == NSURLErrorDomain { return .failedNetwork }
-            return .answer(.unavailable)
+            return failure(error)
         }
+    }
+
+    /// 道すじを1回だけ聞く。2つ以上返っても1つ目だけ使う。公共交通は道すじが返らないので聞かない（`SpotRoute.drawsLine`）
+    static func route(from origin: Origin, to destination: CLLocationCoordinate2D, mode: TripTravel.Mode) async -> RouteOutcome {
+        do {
+            let response = try await directions(from: origin, to: destination, mode: mode).calculate()
+            guard let first = response.routes.first, first.expectedTravelTime >= 1 else { return .failed(.answer(.unavailable)) }
+            var points = [CLLocationCoordinate2D](repeating: CLLocationCoordinate2D(latitude: 0, longitude: 0),
+                                                  count: first.polyline.pointCount)
+            first.polyline.getCoordinates(&points, range: NSRange(location: 0, length: points.count))
+            return .route(Route(seconds: Int(first.expectedTravelTime), meters: first.distance,
+                                points: points.map { Photo.Coords(lat: $0.latitude, lng: $0.longitude) }))
+        } catch {
+            return .failed(failure(error))
+        }
+    }
+
+    /// 地点は中で作る（作りたての地点だけを地図の係へ渡す・Swift 6 の受け渡しの決まり）
+    private static func directions(from origin: Origin, to destination: CLLocationCoordinate2D,
+                                   mode: TripTravel.Mode) -> sending MKDirections {
+        let request = MKDirections.Request()
+        switch origin {
+        case .at(let source): request.source = MKMapItem(placemark: MKPlacemark(coordinate: source))
+        case .here: request.source = MKMapItem.forCurrentLocation()
+        }
+        request.destination = MKMapItem(placemark: MKPlacemark(coordinate: destination))
+        request.transportType = transport(mode)
+        return MKDirections(request: request)
+    }
+
+    /// 失敗の読み分け
+    nonisolated static func failure(_ error: Error) -> Outcome {
+        if let mk = error as? MKError {
+            switch mk.code {
+            case .loadingThrottled: return .throttled
+            case .serverFailure: return .failedServer
+            default: return .answer(.unavailable)
+            }
+        }
+        return (error as NSError).domain == NSURLErrorDomain ? .failedNetwork : .answer(.unavailable)
     }
 
     nonisolated static func transport(_ mode: TripTravel.Mode) -> MKDirectionsTransportType {

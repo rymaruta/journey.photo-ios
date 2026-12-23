@@ -173,11 +173,15 @@ final class SpotArrivalTests: XCTestCase {
         var memo = SpotArrival.DriveMemo()
         let t0 = Date(timeIntervalSince1970: 1_800_000_000)
         let here = Photo.Coords(lat: 35.681, lng: 139.767)
-        memo.store(4320, slug: "a", origin: here, now: t0)
-        XCTAssertEqual(memo.seconds(slug: "a", origin: Photo.Coords(lat: 35.683, lng: 139.768), now: t0.addingTimeInterval(60)), 4320)
-        XCTAssertNil(memo.seconds(slug: "b", origin: here, now: t0.addingTimeInterval(60)))
-        XCTAssertNil(memo.seconds(slug: "a", origin: Photo.Coords(lat: 35.75, lng: 139.767), now: t0.addingTimeInterval(60)))
-        XCTAssertNil(memo.seconds(slug: "a", origin: here, now: t0.addingTimeInterval(SpotArrival.DriveMemo.lifetime)))
-        XCTAssertNil(memo.seconds(slug: "a", origin: here, now: t0.addingTimeInterval(-1)))
+        memo.store(4320, slug: "a", origin: here, at: t0)
+        XCTAssertEqual(memo.value(slug: "a", origin: Photo.Coords(lat: 35.683, lng: 139.768), now: t0.addingTimeInterval(60)), 4320)
+        XCTAssertNil(memo.value(slug: "b", origin: here, now: t0.addingTimeInterval(60)))
+        XCTAssertNil(memo.value(slug: "a", origin: Photo.Coords(lat: 35.75, lng: 139.767), now: t0.addingTimeInterval(60)))
+        XCTAssertNil(memo.value(slug: "a", origin: here, now: t0.addingTimeInterval(SpotArrival.DriveMemo.lifetime)))
+        XCTAssertNil(memo.value(slug: "a", origin: here, now: t0.addingTimeInterval(-1)))
+        // 後から足した答えは、初めに聞いた時刻のまま（10分が延びない）
+        memo.store(4000, slug: "a", origin: here, at: t0)
+        XCTAssertEqual(memo.entry(slug: "a", origin: here, now: t0.addingTimeInterval(599))?.at, t0)
+        XCTAssertNil(memo.value(slug: "a", origin: here, now: t0.addingTimeInterval(601)))
     }
 }

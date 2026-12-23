@@ -1,12 +1,13 @@
 import Foundation
 import MapKit
 
-/// 撮影スポットへの経路を Apple のマップで開く（地図の札・旅行プランの地図で共通）。
+/// 観光スポットの行き先を探し直し、Apple のマップで開く（経路の画面・旅行プランの地図で共通）。
 ///
 /// 🔴 **索引の座標は約1kmに丸めてある**ので、そのまま渡すと山や滝では入口と違う道に案内する。
 /// 名前で探し直して、丸めた座標から `OfficialSpotIndex.directionsMatchKm` 以内でいちばん近い
 /// 地点を使う。見つからない・`directionsTimeout` 秒で返らなければ、丸めた座標に名前を付けて渡す。
-/// 地図の札（`PhotoMapView.openDirections`）にあった作りを、旅行プランの地図でも使うために寄せた
+///
+/// 2026-12-23: 観光スポットへの「経路」は、すぐ Apple のマップへ飛ばず、先に経路の画面（`SpotRouteView`）を開く
 @MainActor
 enum SpotDirections {
 
@@ -34,16 +35,24 @@ enum SpotDirections {
         let item: MKMapItem
     }
 
-    /// 今いる場所からの経路を Apple のマップで開く（撮影スポットの頁・その地図・光の知らせ・2026-10-11）。
+    /// 今いる場所からの経路を Apple のマップで開く（経路の画面の下のボタン・`SpotRouteModel`）。
     ///
     /// 🔴 **探している間（最大で数秒）に画面を離れたら開かない**（`stillWanted`）——離れたあとで
     /// Apple のマップが開くと、押していないものが開いたように見える（`TripDayMapView` と同じ理由）
+    /// - `found`: もう探し直してある地点
     /// - `searches`: false なら探し直さず、すぐ開く（圏外。探しても見つからず、待つだけになる）
-    static func openDirections(name: String, coords: Photo.Coords, searches: Bool = true, stillWanted: () -> Bool) async {
-        let target = searches ? await item(name: name, coords: coords) : rounded(name: name, coords: coords)
+    /// - `mode`: 選んだ手段。nil なら Apple のマップに任せる
+    static func openDirections(name: String, coords: Photo.Coords, found: Found? = nil, searches: Bool = true,
+                               mode: TripTravel.Mode? = nil, stillWanted: () -> Bool) async {
+        let target: MKMapItem
+        if let found {
+            target = found.item
+        } else {
+            target = searches ? await item(name: name, coords: coords) : rounded(name: name, coords: coords)
+        }
         guard shouldOpen(cancelled: Task.isCancelled, stillWanted: stillWanted()) else { return }
         target.openInMaps(launchOptions: [
-            MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeDefault
+            MKLaunchOptionsDirectionsModeKey: mode.map(TravelEstimator.launchMode) ?? MKLaunchOptionsDirectionsModeDefault
         ])
     }
 
@@ -59,7 +68,7 @@ enum SpotDirections {
     /// 同じスポット・ほぼ同じ所から10分以内に聞いた答えがあれば、聞き直さない
     static func driveSeconds(slug: String, name: String, coords: Photo.Coords, from origin: Photo.Coords) async -> Int? {
         guard SpotArrival.asksDrive(from: origin, to: coords) else { return nil }
-        if let memo = driveMemo.seconds(slug: slug, origin: origin, now: Date()) { return memo }
+        if let memo = driveMemo.value(slug: slug, origin: origin, now: Date()) { return memo }
         let seconds = await AsyncTimeout.firstWithin(seconds: driveTimeout) { () async -> Int? in
             // 見込みに要るのは座標だけ（行き先は「経路」と同じく名前で探し直した地点の座標）
             let target = await item(name: name, coords: coords).placemark.coordinate
@@ -71,8 +80,13 @@ enum SpotDirections {
             return s
         }
         guard let seconds, !Task.isCancelled else { return nil }
-        driveMemo.store(seconds, slug: slug, origin: origin, now: Date())
+        noteDrive(seconds, slug: slug, origin: origin)
         return seconds
+    }
+
+    /// 車の所要時間を控えに入れる。経路の画面で分かった時間も入れ、戻った頁の「車 1時間12分」を同じ数にする
+    static func noteDrive(_ seconds: Int, slug: String, origin: Photo.Coords) {
+        driveMemo.store(seconds, slug: slug, origin: origin, at: Date())
     }
 
     /// 探し終えたあとに Apple のマップを開いてよいか。**取り消された・画面を離れた回は開かない**

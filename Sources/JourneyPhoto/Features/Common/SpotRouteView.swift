@@ -1,0 +1,350 @@
+import SwiftUI
+import UIKit
+import MapKit
+
+/// 経路の画面を開く頼み（「経路」を押した所 → `spotRoute(_:)`）
+struct SpotRouteRequest: Identifiable {
+    let id = UUID()
+    let target: SpotRoute.Target
+    /// もう分かっている Apple の地点（地図で押した地点）。あれば名前で探し直さない
+    var found: SpotDirections.Found?
+
+    init(_ target: SpotRoute.Target, found: SpotDirections.Found? = nil) {
+        self.target = target
+        self.found = found
+    }
+
+    /// 観光スポット。座標の無い行は nil（「経路」を出していない）
+    /// - Parameter timeZone: 索引に時刻帯の無い行で、本文から分かったもの
+    init?(spot: OfficialSpot, timeZone: String? = nil) {
+        guard let coords = spot.coords else { return nil }
+        self.init(SpotRoute.Target(name: spot.name, coords: coords, country: TripTravel.country(of: spot),
+                                   timeZone: spot.timeZone ?? timeZone, slug: spot.slug))
+    }
+}
+
+extension View {
+    /// 「経路」から経路の画面を全画面で開く。観光スポットへの「経路」はどこから押しても同じ画面
+    func spotRoute(_ request: Binding<SpotRouteRequest?>, onDismiss: (() -> Void)? = nil) -> some View {
+        fullScreenCover(item: request, onDismiss: onDismiss) { SpotRouteView(request: $0) }
+    }
+}
+
+/// 経路の画面（2026-12-23）。上に地図、下に 車、電車、徒歩の時間と着く時刻。案内だけを Apple のマップに渡す。
+/// 決まりは `SpotRoute`、問い合わせは `SpotRouteModel`
+struct SpotRouteView: View {
+
+    @StateObject private var model: SpotRouteModel
+    @StateObject private var location = CurrentLocation()
+    @EnvironmentObject private var connectivity: Connectivity
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    init(request: SpotRouteRequest) {
+        _model = StateObject(wrappedValue: SpotRouteModel(
+            target: request.target, found: request.found,
+            fixture: SpotRouteFixture.current.map { SpotRouteFixture.sample($0, target: request.target) }))
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let top = geo.safeAreaInsets.top
+            let mapHeight = geo.size.height * mapShare(geo.size.height) + top
+            VStack(spacing: 0) {
+                SpotRouteMap(model: model, canvas: SpotRouteFrame.Canvas(width: geo.size.width, height: mapHeight, safeTop: top))
+                    .frame(height: mapHeight)
+                panel
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(WebTheme.background)
+            }
+            .ignoresSafeArea(edges: .top)
+        }
+        .background { WebTheme.background.ignoresSafeArea() }
+        .overlay(alignment: .topLeading) { closeButton }
+        .onAppear {
+            // 全画面でかぶせるだけなので、下の頁の「見どころを聞く」の声は自分では止まらない
+            SpotTalkReader.shared.stop()
+            if model.fixture == nil { location.locateIfAllowed() }
+            sync()
+            model.appear()
+        }
+        .onDisappear { model.disappear() }
+        .onChange(of: location.state) { _, _ in sync() }
+        .onChange(of: location.access) { _, access in
+            // 設定で許可して戻ってきた
+            if access == .allowed { location.locateIfAllowed() }
+            sync()
+        }
+        .onChange(of: connectivity.isOffline) { _, _ in sync() }
+        // 開いたまま置いて戻ってきた: 古い時間を出し続けない
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active, model.isStale(now: Date()) { location.locate(requestedByUser: false) }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("spotRoute")
+    }
+
+    private func sync() {
+        model.update(place: SpotRoute.place(access: location.access, state: location.state), offline: connectivity.isOffline)
+    }
+
+    /// 地図の高さの割合。低い画面と大きな文字では、下の文字に広く譲る
+    private func mapShare(_ height: CGFloat) -> CGFloat {
+        if typeSize.isAccessibilitySize { return 0.28 }
+        return height < 700 ? 0.42 : 0.47
+    }
+
+    /// 閉じる（全画面なので左上のガラスの ×）
+    private var closeButton: some View {
+        Button { dismiss() } label: {
+            Image(systemName: "xmark")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(Color.white)
+                .frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)
+                .jpGlass(in: Circle())
+                .cornerTapArea(.topLeading)
+        }
+        .buttonStyle(.plain)
+        .padding(.leading, JPSpace.gutter)
+        .padding(.top, JPSpace.xs)
+        .accessibilityLabel(Labels.Common.close)
+        .accessibilityIdentifier("spotRoute.close")
+    }
+
+    // MARK: - 下の段
+
+    private var panel: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: JPSpace.l) {
+                switch model.stage {
+                case .locating, .times:
+                    tiles
+                    // 着く時刻を1分ごとに直す
+                    TimelineView(.everyMinute) { _ in times(now: model.now()) }
+                case .checking:
+                    EmptyView()
+                case .needsLocation, .locationFailed, .offline, .far:
+                    if let words = SpotRoute.words(model.stage) { wordsView(words) }
+                }
+            }
+            .padding(.horizontal, JPSpace.gutter)
+            .padding(.vertical, JPSpace.l)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .safeAreaInset(edge: .bottom, spacing: 0) { buttons }
+    }
+
+    // MARK: - 3つの札
+
+    /// 大きな文字では縦に積む（3つ並べると「1時間12分」が入らない）
+    @ViewBuilder
+    private var tiles: some View {
+        Group {
+            if typeSize >= .xxLarge {
+                VStack(spacing: JPSpace.xs) { ForEach(SpotRoute.modes, id: \.self) { tile($0) } }
+            } else {
+                HStack(spacing: JPSpace.xs) { ForEach(SpotRoute.modes, id: \.self) { tile($0) } }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(L("行き方", "Ways to get there"))
+    }
+
+    private func tile(_ mode: SpotRoute.Mode) -> some View {
+        let picked = model.selected == mode
+        let time = model.tile(mode)
+        return Button { model.pick(mode) } label: {
+            Group {
+                if typeSize >= .xxLarge {
+                    HStack(spacing: JPSpace.s) {
+                        Image(systemName: mode.symbol)
+                        Text(SpotRoute.label(mode)).font(JPFont.body)
+                        Spacer(minLength: JPSpace.xs)
+                        tileTime(time, picked: picked)
+                    }
+                    .padding(.horizontal, JPSpace.m)
+                    .padding(.vertical, JPSpace.s)
+                } else {
+                    VStack(spacing: JPSpace.xxs) {
+                        Image(systemName: mode.symbol)
+                            .font(.system(size: SpotDetailParts.actionIconSize))
+                            .frame(height: 22)
+                        Text(SpotRoute.label(mode)).font(JPFont.caption)
+                        tileTime(time, picked: picked)
+                    }
+                    .padding(.vertical, JPSpace.s)
+                }
+            }
+            .foregroundStyle(picked ? WebTheme.accentText : WebTheme.foreground)
+            .frame(maxWidth: .infinity, minHeight: JPHeight.tallRow)
+            // 写真の無い画面なので、選んだ札は真鍮の塗りに墨（色だけにせず、字も太くする）
+            .background(picked ? WebTheme.accentFill : WebTheme.surface, in: RoundedRectangle(cornerRadius: JPRadius.m))
+            .contentShape(RoundedRectangle(cornerRadius: JPRadius.m))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(SpotRoute.spoken(mode, tile: time))
+        .accessibilityAddTraits(picked ? .isSelected : [])
+        .accessibilityIdentifier("spotRoute.mode.\(mode.rawValue)")
+    }
+
+    /// 骨組みも「—」も時間と同じ字の高さ（札の大きさが動かない）
+    private func tileTime(_ time: SpotRoute.Tile, picked: Bool) -> some View {
+        let text: String
+        var pending = false
+        switch time {
+        case .time(let s): text = SpotRoute.duration(s)
+        case .none: text = "—"
+        case .pending:
+            text = SpotRoute.duration(3600)
+            pending = true
+        }
+        return Text(text)
+            .font(JPFont.number(JPTypeScale.body, weight: picked ? .bold : .semibold, relativeTo: .subheadline))
+            .lineLimit(1)
+            .minimumScaleFactor(WebTheme.minimumScale(forTextSize: JPTypeScale.body))
+            .opacity(pending ? 0 : 1)
+            .background { if pending { bone(picked: picked) } }
+    }
+
+    private func bone(picked: Bool) -> some View {
+        RoundedRectangle(cornerRadius: JPRadius.xs)
+            .fill(picked ? WebTheme.accentText.opacity(0.18) : Color.white.opacity(0.10))
+    }
+
+    // MARK: - 着く時刻と、その下の行
+
+    @ViewBuilder
+    private func times(now: Date) -> some View {
+        if let mode = model.selected, let seconds = model.results.seconds(mode) {
+            let target = model.target
+            let band = SpotDayBand.make(country: target.country, timeZone: model.timeZoneName,
+                                        lat: target.coords.lat, lng: target.coords.lng, now: now)
+            let arrival = SpotRoute.arrival(band: band, zone: band?.timeZone ?? target.zone ?? .current, now: now, seconds: seconds)
+            VStack(alignment: .leading, spacing: JPSpace.m) {
+                wordsView(SpotRoute.Words(headline: arrival.headline, detail: arrival.detail))
+                Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: JPSpace.s) {
+                    if let leave = SpotRoute.leaveBy(band: band, now: now, seconds: seconds, mode: mode) {
+                        row(leave, symbol: "sunset")
+                    }
+                    if mode == .transit {
+                        row(SpotRoute.transitNote, symbol: "tram")
+                    } else if let line = model.line {
+                        row(SpotRoute.roadLine(meters: line.meters), symbol: "road.lanes")
+                    } else if model.failed.contains(mode) {
+                        row(SpotRoute.lineFailedNote, symbol: "exclamationmark.circle")
+                        retryButton
+                    }
+                    if model.searched, model.found == nil, model.fixture == nil {
+                        row(SpotRoute.roughTargetNote, symbol: "mappin.circle")
+                    }
+                    if location.isApproximate { row(SpotRoute.roughOriginNote, symbol: "location.circle") }
+                }
+            }
+        } else if let trouble = model.trouble, let mode = model.selected {
+            VStack(alignment: .leading, spacing: JPSpace.s) {
+                wordsView(SpotRoute.words(trouble, mode: mode))
+                if trouble == .failed { retryButton }
+            }
+        } else {
+            // 調べている間: 見出しと説明の骨組み
+            VStack(alignment: .leading, spacing: JPSpace.xs) {
+                Text(SpotArrival.headline("00:00")).font(JPFont.number(20, weight: .semibold, relativeTo: .title3))
+                    .opacity(0).background { bone(picked: false) }
+                Text(SpotRoute.roadLine(meters: 58_000)).font(JPFont.body).opacity(0).background { bone(picked: false) }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(L("時間を調べています", "Loading times"))
+        }
+    }
+
+    private func wordsView(_ words: SpotRoute.Words) -> some View {
+        VStack(alignment: .leading, spacing: JPSpace.xxs) {
+            Text(words.headline)
+                .font(JPFont.number(20, weight: .semibold, relativeTo: .title3))
+                .foregroundStyle(WebTheme.foreground)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("spotRoute.headline")
+            if let detail = words.detail {
+                Text(detail)
+                    .font(JPFont.body)
+                    .lineSpacing(3)
+                    .foregroundStyle(WebTheme.text2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func row(_ text: String, symbol: String) -> some View {
+        Label {
+            Text(text)
+                .foregroundStyle(WebTheme.foreground)
+                .fixedSize(horizontal: false, vertical: true)
+        } icon: {
+            Image(systemName: symbol)
+                .foregroundStyle(WebTheme.accent)
+                .frame(width: 22)
+                .accessibilityHidden(true)
+        }
+        .font(JPFont.body)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var retryButton: some View {
+        Button { model.retry() } label: { Text(Labels.Common.retry).jpOutlineButton(.regular) }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("spotRoute.retry")
+    }
+
+    // MARK: - 下のボタン
+
+    /// 主ボタンは1つ（写真の無い画面なので真鍮）。現在地が要るときだけ、その下に「マップで開く」を線で足す
+    private var buttons: some View {
+        VStack(spacing: JPSpace.s) {
+            switch model.stage {
+            case .needsLocation(let denied):
+                main(denied ? SpotRoute.openSettings : SpotRoute.useLocation, id: "spotRoute.useLocation") {
+                    // 断っている人は、ここで `locate` しておくと、設定から戻ったときにそのまま取りにいく
+                    location.locate()
+                    if denied, let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                }
+                mapsButton(SpotRoute.openMaps, main: false)
+            case .locationFailed:
+                main(Labels.Common.retry, id: "spotRoute.retry") { location.locate() }
+                mapsButton(SpotRoute.openMaps, main: false)
+            case .locating:
+                mapsButton(SpotRoute.startTitle(model.picked ?? .automobile), main: true)
+            case .times:
+                mapsButton(model.trouble == nil ? SpotRoute.startTitle(model.selected ?? .automobile) : SpotRoute.openMaps,
+                           main: true)
+            case .checking, .offline, .far:
+                mapsButton(SpotRoute.openMaps, main: true)
+            }
+        }
+        .padding(.horizontal, JPSpace.gutter)
+        .padding(.top, JPSpace.s)
+        .padding(.bottom, JPSpace.xs)
+        .background(WebTheme.background, ignoresSafeAreaEdges: .bottom)
+    }
+
+    private func main(_ title: String, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Text(title).jpPillButton(.main(onPhoto: false)) }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier(id)
+    }
+
+    private func mapsButton(_ title: String, main: Bool) -> some View {
+        Button { model.openMaps() } label: {
+            Text(model.isOpening ? SpotRoute.openingMaps : title)
+                .jpPillButton(main ? .main(onPhoto: false) : .outline, height: JPHeight.primaryButton)
+        }
+        .buttonStyle(.plain)
+        .disabled(model.isOpening)
+        .accessibilityHint(L("Apple のマップで開きます", "Opens in Apple Maps"))
+        .accessibilityIdentifier("spotRoute.maps")
+    }
+}

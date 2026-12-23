@@ -51,13 +51,23 @@ public struct MapCamera {
     }
 }
 
-/// 地図の絵の種類（iOS 17）。使う `imagery`（空からの写真）だけを写している
+/// 地図の絵の種類（iOS 17）。`imagery`（空からの写真）と `standard`（ふつうの地図）
 public struct MapStyle {
     public struct Elevation {
         public static let automatic = Elevation()
         public static let flat = Elevation()
         public static let realistic = Elevation()
     }
+    public struct StandardEmphasis {
+        public static let automatic = StandardEmphasis()
+        public static let muted = StandardEmphasis()
+    }
+    public struct PointOfInterestCategories {
+        public static let all = PointOfInterestCategories()
+        public static let excludingAll = PointOfInterestCategories()
+    }
+    public static func standard(elevation: Elevation = .automatic, emphasis: StandardEmphasis = .automatic,
+                                pointsOfInterest: PointOfInterestCategories = .all, showsTraffic: Bool = false) -> MapStyle { MapStyle() }
     public static func imagery(elevation: Elevation = .automatic) -> MapStyle { MapStyle() }
 }
 
@@ -65,6 +75,8 @@ public struct MapStyle {
 public struct MapCameraPosition {
     public static let automatic = MapCameraPosition()
     public static func region(_ region: MKCoordinateRegion) -> MapCameraPosition { MapCameraPosition() }
+    /// 平面の地図の範囲を見る（iOS 17）
+    public static func rect(_ rect: MKMapRect) -> MapCameraPosition { MapCameraPosition() }
     /// 見る真ん中・長さ・向き・傾きを決めて見る（iOS 17）
     public static func camera(_ camera: MapCamera) -> MapCameraPosition { MapCameraPosition() }
     /// 自分の位置を追う（iOS 17）。`followsHeading` で向きにも合わせて地図を回す
@@ -123,6 +135,21 @@ public struct MKCoordinateRegion {
     }
 }
 
+/// 平面に広げた世界の地図の点・大きさ・範囲
+public struct MKMapPoint {
+    public var x: Double, y: Double
+    public init(x: Double, y: Double) { self.x = x; self.y = y }
+}
+public struct MKMapSize {
+    public var width: Double, height: Double
+    public init(width: Double, height: Double) { self.width = width; self.height = height }
+    public static let world = MKMapSize(width: 268_435_456, height: 268_435_456)
+}
+public struct MKMapRect {
+    public var origin: MKMapPoint, size: MKMapSize
+    public init(origin: MKMapPoint, size: MKMapSize) { self.origin = origin; self.size = size }
+}
+
 @resultBuilder
 public struct MapContentBuilder {
     public static func buildBlock() -> EmptyMapContent { EmptyMapContent() }
@@ -166,6 +193,16 @@ public struct Annotation: MapContent {
     public init<C: View>(_ title: String, coordinate: CLLocationCoordinate2D,
                          anchor: UnitPoint = .bottom,
                          @ViewBuilder content: () -> C) {}
+}
+
+/// 地図の上の線（iOS 17）
+public struct MapPolyline: MapContent {
+    public enum ContourStyle { case straight, geodesic }
+    public init(coordinates: [CLLocationCoordinate2D], contourStyle: ContourStyle = .straight) {}
+}
+
+extension MapContent {
+    public func stroke<S: ShapeStyle>(_ content: S, style: StrokeStyle) -> TupleMapContent { TupleMapContent() }
 }
 
 /// 印の下に描く題の字を出すか（iOS 17・本物は `MapContent` に生えている）
@@ -222,6 +259,8 @@ open class MKMapItem: NSObject {
     public var phoneNumber: String?
     public var url: URL?
     public let placemark: MKPlacemark
+    /// その土地の時間帯（本物は iOS 9〜）
+    public var timeZone: TimeZone?
     /// 地点の種類（本物は iOS 13〜）。種類の無い地点は nil
     public var pointOfInterestCategory: MKPointOfInterestCategory?
     public override init() { placemark = MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: 0, longitude: 0)) }
@@ -265,9 +304,26 @@ open class MKDirections: NSObject {
         open var distance: Double { 0 }
         open var transportType: MKDirectionsTransportType { .automobile }
     }
+    open class Response: NSObject {
+        open var routes: [MKRoute] { [] }
+    }
     public init(request: Request) {}
+    open func calculate() async throws -> Response { Response() }
     open func calculateETA() async throws -> ETAResponse { ETAResponse() }
     open func cancel() {}
+}
+
+/// 1つの道すじ
+open class MKRoute: NSObject {
+    open var polyline: MKPolyline { MKPolyline() }
+    /// m
+    open var distance: CLLocationDistance { 0 }
+    open var expectedTravelTime: TimeInterval { 0 }
+}
+
+open class MKPolyline: NSObject {
+    open var pointCount: Int { 0 }
+    open func getCoordinates(_ coords: UnsafeMutablePointer<CLLocationCoordinate2D>, range: NSRange) {}
 }
 
 public let MKErrorDomain = "MKErrorDomain"
