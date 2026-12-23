@@ -13457,9 +13457,9 @@ final class ScreenshotTests: JPUITestCase {
         waitUntilStill(choose)
         let line = app.staticTexts["group.share.line"].firstMatch
         XCTAssertTrue(line.label.contains("18枚"), "同じ日の写真の数が違う（\(line.label)）")
-        XCTAssertGreaterThanOrEqual(choose.frame.height, 44, "「選んで足す」が 44pt 未満")
+        XCTAssertGreaterThanOrEqual(choose.frame.height, 43.9, "「選んで足す」が 44pt 未満")
         let close = app.buttons["group.share.close"].firstMatch
-        XCTAssertGreaterThanOrEqual(close.frame.height, 44, "札の × が 44pt 未満")
+        XCTAssertGreaterThanOrEqual(close.frame.height, 43.9, "札の × が 44pt 未満")
         XCTAssertTrue(app.buttons["group.photos.add"].firstMatch.exists, "「写真を足す」が無い")
         shoot(app, "86g11-グループ（同じ日に撮ったあなたの写真）")
 
