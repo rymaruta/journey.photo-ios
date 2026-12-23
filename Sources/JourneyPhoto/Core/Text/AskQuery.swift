@@ -89,7 +89,7 @@ enum AskQuery {
     /// `after`: 観光スポットの名前が終わる所
     /// `sentence`: 文の全部（`chars` は、ほかの言葉に使った字を空けてあることがある）
     static func nearRanges(in chars: [Character], after nameEnds: Set<Int> = [], sentence: String? = nil) -> [Range<Int>] {
-        nearWords.flatMap { word -> [Range<Int>] in
+        nearPhrases(in: sentence.map(Array.init) ?? chars, after: nameEnds).map(\.range) + nearWords.flatMap { word -> [Range<Int>] in
             AskConditions.ranges(of: Array(word), in: chars).filter { r in
                 let after = String(chars[r.upperBound...].prefix(3))
                 if word == "周り" { return !["た", "ま", "方"].contains { after.hasPrefix($0) } }
@@ -104,6 +104,45 @@ enum AskQuery {
                 return !["屋", "が食", "が有", "の花", "がおい", "が美味"].contains { after.hasPrefix($0) }
             }
         }
+    }
+
+    /// 現在地を言う言葉（「いまいるところ」「現在地」「ここ」）。「鹿がいるところから近い」のいるところは違う
+    private static let herePattern = "((今|いま)(い|居)る(ところ|とこ|所|場所|位置)|(?<![\\p{L}ー])いる(ところ|とこ|所|場所)|現在(地|位置)|今の(場所|位置)|ここ)"
+    /// 歩いて行ける近さ。「歩いて回れる町並み」「歩いて渡れる橋」「歩いて登る山」は、歩く楽しみのこと
+    private static let walkPattern = "((歩いて|あるいて|徒歩で)(すぐ)?\\s*(行け|いけ|着け)(?!な)|(歩|ある)ける(距離|範囲)|徒歩圏内?|徒歩(約|およそ)?[0-9一二三四五六七八九十]+分(以内|くらい|ぐらい|ほど)?"
+        + "|徒歩で(?!も?\\s*(行け|いけ|回|まわ|巡|めぐ|登|のぼ|上|渡|わた|越|散|周|楽)))"
+
+    /// 言葉の表に収まらない、現在地からの近さの言い方（「いまいるところから近い」「歩いて行けそうな」「すぐ行ける」）。`walks`: 歩いて行ける近さ。
+    /// 起点が書かれていれば、現在地の近くではない（「駅から歩いて行ける所」）。起点が観光スポットの名前なら、その所の近く
+    static func nearPhrases(in chars: [Character], after nameEnds: Set<Int> = []) -> [(range: Range<Int>, walks: Bool)] {
+        let text = String(chars)
+        func all(_ pattern: String) -> [Range<Int>] {
+            var out: [Range<Int>] = []
+            var at = text.startIndex
+            while at < text.endIndex, let r = text.range(of: pattern, options: .regularExpression, range: at..<text.endIndex), !r.isEmpty {
+                let start = text.distance(from: text.startIndex, to: r.lowerBound)
+                out.append(start..<(start + text.distance(from: r.lowerBound, to: r.upperBound)))
+                at = r.upperBound
+            }
+            return out
+        }
+        let most = "(一番|いちばん|最も|もっとも)"
+        let here = all(herePattern + "(から|に|の)?[、\\s]*\(most)?[、\\s]*(近い|ちかい|近く|ちかく|近場|近所|(から|で)?\\s*(すぐ|\(walkPattern)|行け|いけ))")
+        /// 「駅から」「空港から」「金沢から」のように、起点が現在地でないか
+        func startsElsewhere(_ r: Range<Int>) -> Bool {
+            if here.contains(where: { $0.overlaps(r) || $0.upperBound == r.lowerBound }) { return false }
+            let before = String(chars[..<r.lowerBound])
+            if let from = before.range(of: "(から|より)(は|も|なら)?[、\\s]*$", options: .regularExpression) {
+                return !nameEnds.contains(before.distance(from: before.startIndex, to: from.lowerBound))
+            }
+            return before.range(of: "(駅|停|港|ホテル|宿|旅館|インター|ic)[^、。]{0,8}から[^、。]{0,6}$|駅(近|チカ)[^。]{0,4}$", options: .regularExpression) != nil
+        }
+        let walks = all(walkPattern).filter { !startsElsewhere($0) }
+        let quick = all("すぐに?\\s*(行け|いけ)(る|そう)").filter { !startsElsewhere($0) }
+        // 「海に一番近い駅」「駅から一番近い」は、現在地からではない
+        let nearest = all("(?<![にらり])\(most)\\s*(近い|ちかい)(?!\\s*駅)") + all("^\\s*(近い|ちかい)(?=\\p{Han}|\\p{Katakana}|ところ|\\s)(?!(うち|内|将来|駅))")
+        let kana = all("(?<![ぁ-んー&&[^の]])ちかく(?=の|で|に(?!な)|は|なら|だと|[\\s、。?？]|$)")
+        return walks.map { ($0, true) } + (here + quick + nearest + kana).map { ($0, false) }
     }
 
     static func mentionsNear(_ text: String) -> Bool { !nearRanges(in: Array(text)).isEmpty }
@@ -131,7 +170,7 @@ enum AskQuery {
     /// アプリの機能の言葉。場所を探す言葉が無ければ、見たいものの言葉（花、家族、人気）が入っていても使い方の質問
     static let appWords = ["ストーリー", "投稿", "メッセージ", "アルバム", "すれちが", "乗車券", "トランク", "硬貨", "公開範囲", "非公開に", "全体に公開",
                            "公開をやめ", "公開を止め", "公開にし", "公開にす", "通報", "下書き", "通知", "フォロー", "フォロワー", "いいねを", "いいねが", "いいねし",
-                           "プロフィール", "アカウント", "ログイン", "退会"]
+                           "プロフィール", "アカウント", "ログイン", "退会", "ブックマーク", "お気に入りに入れ", "お気に入りから", "行きたいに入れ", "行きたいに追加"]
     /// 写真などをアプリで扱う言い方（「花の写真にタグを付けるには」「夕日の写真を保存するには」）。「写真を撮るには」は入れない
     static let appPattern = "(写真|動画|画像|プラン|観光スポット|行きたい場所|地図|マップ|アイコン|コメント|タグ|リンク)[^、。,？?]{0,8}(付け|つけ|保存|消|削除|共有|シェア|招待|送|載せ|並べ替|編集|直す|直し|変え|変更|追加|登録|入れ|隠|戻)"
 
@@ -139,23 +178,40 @@ enum AskQuery {
     /// 使い方の頁の代わりに動物園の札を出していた。
     /// 「〜には」「できる」だけでは決めない（「金沢には何がある？」「鹿に会うには？」は観光スポットを探している）
     static func asksHowToUse(_ raw: String) -> Bool {
-        let text = SearchSentence.fold(raw).lowercased()
+        let typed = SearchSentence.fold(raw).lowercased()
+        // 「お気に入りに入れた温泉ってどこで見れるの？」「保存した場所はどこ？」は、アプリの中の置き場所
+        if typed.range(of: savedPlacePattern, options: .regularExpression) != nil { return true }
+        // 「撮影した場所をつけるやり方」の場所は、写真の欄の名前
+        let text = typed.replacingOccurrences(of: photoPlacePattern, with: "撮影地", options: .regularExpression)
+        let namesPhotoPlace = typed.range(of: photoPlacePattern, options: .regularExpression) != nil
         // 機能の名前と、写真の欄の名前にある「場所」「観光スポット」「撮影地」は、場所を探す言葉に数えない
         var rest = text
-        if text.range(of: appPattern, options: .regularExpression) != nil {
+        if namesPhotoPlace || text.range(of: appPattern, options: .regularExpression) != nil {
             for name in ["行きたい場所", "観光スポットのページ", "撮影地"] { rest = rest.replacingOccurrences(of: name, with: "") }
         }
+        // 「行きたいに入れた滝を消すやり方」の行きたいは、機能の名前
+        rest = rest.replacingOccurrences(of: "行きたい(?=に(入れ|追加|登録))", with: "", options: .regularExpression)
         guard !mentionsSpot(rest), !rest.contains("行きたい") else { return false }
         func hit(_ pattern: String) -> Bool { text.range(of: pattern, options: .regularExpression) != nil }
         let inApp = hit(whereInAppPattern)
         // 「京都で写真を投稿するならどこがいい？」は場所を探している。「下書きはどこ？」「どこで設定する？」は使い方
         if text.contains("どこ"), !inApp { return false }
-        let how = ["には", "使い方", "やり方", "方法", "仕方", "しかた", "どうやって"].contains { text.contains($0) }
+        let how = ["には", "使い方", "やり方", "方法", "手順", "仕方", "しかた", "どうやって"].contains { text.contains($0) }
+            || hit("(付け|つけ|消し|変え|替え|直し|載せ|送り|作り|開き|入れ|戻し|外し|隠し|保存し|共有し|設定し|投稿し)(方|かた)")
         if !how, !inApp, wantsSubjectToPost(text) { return false }
         if appWords.contains(where: text.contains) || AskHelpPages.containsWord(text, "dm") { return true }
         guard how || inApp || ["したい", "できる", "できます", "how "].contains(where: text.contains) else { return false }
-        return hit(appPattern) || !AskHelpPages.matching(raw).isEmpty
+        return namesPhotoPlace || hit(appPattern) || !AskHelpPages.matching(raw).isEmpty
     }
+
+    /// 写真に付ける撮影地のこと（「撮影した場所をつける」「撮影場所の変え方」）。「夕日を撮影した場所を教えて」は、場所を探している
+    static let photoPlacePattern = "(撮影した|撮った|とった)(場所|所|ところ)(?=(を|も|の)?(後から|あとから|後で|あとで)?(付け|つけ|入れ|変え|替え|直|編集|登録|消|追加|設定))"
+        + "|撮影(場所|スポット|地)(?=(を|も|の)?(後から|あとから|後で|あとで)?(付け|つけ|入れ|変え|替え|直|編集|登録|消|追加|設定))"
+
+    /// 入れた物、保存した物をどこで見るか。「保存されている町並みはどこで見られる？」「写真で見た滝はどこ？」は観光スポットを探している
+    static let savedPlacePattern = "(お気に入り|ブックマーク|いいねした|保存した|保存済み|行きたい(場所)?(に|へ)(入れ|追加|登録|保存)|(に|へ)(入れた|追加した|登録した)|下書き|アルバム|通知|お知らせ)"
+        + "(?!にし|になり)[^、。?？]{0,14}(どこ(で|から|に)、?\\s*(見|みれ|みられ|確認|開|ひら|探|さが|あ[るり]|在|入って|出て|残)|どうやって(見|みる|開|確認))"
+        + "|(お気に入り|ブックマーク|下書き|保存した[^、。?？]{1,8}|行きたい(場所)?に入れた[^、。?？]{1,8})(は|って)、?\\s*どこ(ですか|なの)?[?？。\\s]*$"
 
     /// アプリの中の場所を聞く「どこ」（「投稿した写真はどこ？」「公開範囲はどこで変える？」）
     static let whereInAppPattern = "(ストーリー|投稿|メッセージ|アルバム|乗車券|トランク|硬貨|公開範囲|下書き|通知|フォロー|フォロワー|プロフィール|アカウント|ログイン|退会|ブロック|写真|タグ|アイコン|コメント"

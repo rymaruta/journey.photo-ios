@@ -34,6 +34,8 @@ struct AskTopic: Equatable, Sendable {
     var texts: [String] = []
     /// 案内の文から先に除いて読む字（「熱海の」を「海の」と読まない）
     var notTexts: [String] = []
+    /// 種類の合う所が3つに足りないときだけ、案内の文にあれば当てる字（湖のほとり。台帳に琵琶湖そのものは無い）
+    var shores: [String] = []
     /// 種類が `narrowed` のときは、名前か案内の文にも `names` が要る
     var narrowed: Set<String> = []
     var season: ShootingTime.Season?
@@ -57,7 +59,8 @@ struct AskTopic: Equatable, Sendable {
               texts: ["海岸", "海辺", "海沿い", "海を", "海が", "海に", "海の", "海と", "海越し", "砂浜", "ビーチ", "水平線", "入り江"],
               notTexts: ["雲海", "熱海", "樹海", "北海道", "東海道", "海の京都"], spreads: true),
         .init(id: "waterfall", kind: .subject, ja: "滝", en: "waterfalls", words: ["滝", "瀑布"], categories: ["滝"], names: ["滝", "瀑布"]),
-        .init(id: "lake", kind: .subject, ja: "湖", en: "lakes", words: ["湖畔", "湖", "池", "沼"], categories: ["湖沼", "湖", "池"], spreads: true),
+        .init(id: "lake", kind: .subject, ja: "湖", en: "lakes", words: ["湖畔", "湖", "池", "沼"], categories: ["湖沼", "湖", "池"],
+              shores: ["湖岸", "湖畔", "湖に面", "湖に突き", "湖へせり出", "湖の中に", "湖に浮か", "湖上", "湖越し", "湖を望", "湖を見渡", "湖を一望"], spreads: true),
         .init(id: "mountain", kind: .subject, ja: "山", en: "mountains", words: ["登山", "ハイキング", "山頂", "山"],
               categories: ["山岳", "火山", "峠"], spreads: true),
         .init(id: "river", kind: .subject, ja: "川や渓谷", en: "rivers and gorges", words: ["渓谷", "渓流", "峡谷", "清流", "川"],
@@ -105,6 +108,7 @@ struct AskTopic: Equatable, Sendable {
         .init(id: "dam", kind: .subject, ja: "ダム", en: "dams", words: ["ダム"], categories: ["ダム"], names: ["ダム"]),
         .init(id: "canal", kind: .subject, ja: "運河", en: "canals", words: ["運河"], categories: ["運河"], names: ["運河"], texts: ["運河"]),
         .init(id: "market", kind: .subject, ja: "市場", en: "markets", words: ["市場", "朝市"], categories: ["市場"], names: ["市場", "朝市"]),
+        .init(id: "nightmarket", kind: .subject, ja: "夜市", en: "night markets", words: ["夜市", "ナイトマーケット"], names: ["夜市", "ナイトマーケット"], texts: ["夜市", "ナイトマーケット"]),
         .init(id: "ruins", kind: .subject, ja: "遺跡", en: "ruins", words: ["遺跡", "古墳", "史跡"], categories: ["遺跡", "史跡"], names: ["遺跡", "古墳"]),
         .init(id: "industry", kind: .subject, ja: "工場や産業遺産", en: "industrial heritage", words: ["産業遺産", "廃墟", "工場夜景", "工場", "炭鉱", "鉱山"],
               categories: ["産業遺産"], texts: ["工場夜景", "廃墟", "炭鉱", "鉱山跡"]),

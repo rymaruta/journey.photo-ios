@@ -174,7 +174,7 @@ struct AskBrief: Equatable, Sendable {
         // 「函館山ではなくて別のとこがいい」。「清水寺はもう行った」だけなら、別の所を求めていない
         if !c.notNames.isEmpty, AskConditions.asksForOthers(text) { return true }
         // 「雨の日の過ごし方は？」のように、場所の手がかりが天気だけの質問も
-        if c.place == nil, c.season == nil, c.dayPart == nil, !c.near, c.viewOf == nil, !text.contains("どこ"), c.topics.allSatisfy({ $0.kind == .setting }) { return false }
+        if c.place == nil, c.season == nil, c.dayPart == nil, !c.near, c.named == nil, c.viewOf == nil, !text.contains("どこ"), c.topics.allSatisfy({ $0.kind == .setting }) { return false }
         return c.finds
     }
 
@@ -246,7 +246,9 @@ struct AskBrief: Equatable, Sendable {
         }
         if wantsSpots, !relaxed.isEmpty {
             let names = relaxed.joined(separator: "、")
-            lines.append(picks.isEmpty ? "\(names)に合う所は、観光スポットの情報に無い。" : "すべての条件に合う所は観光スポットの情報に無く、\(names)を外して選んだ。")
+            // 近くを探した回は、近くに無いだけ
+            let near = conditions.near && !noLocation ? "現在地から約\(Int(conditions.radiusKm ?? Double(AskLibrary.nearKm)))kmの中に、" : ""
+            lines.append(picks.isEmpty ? "\(near)\(names)に合う所は、観光スポットの情報に無い。" : "すべての条件に合う所は観光スポットの情報に無く、\(names)を外して選んだ。")
         }
         if !partly.isEmpty {
             let names = picks.filter { partly.contains($0.spot.spotId) }.map(\.spot.name)

@@ -28,6 +28,8 @@ struct AskConditions: Equatable, Sendable {
     var spotIds: [String] = []
     var named: Named?
     var spotName: String?
+    /// 観光スポットの名前が1つだけ書かれ、その所のことを聞いている（「近くでは？」が指す所）
+    var namesOne = false
     /// 近さの上限（km）。「もっと近い所」で縮める
     var radiusKm: Double?
     /// 見える物の名前（「富士山が見える」の富士山）
@@ -77,7 +79,7 @@ struct AskConditions: Equatable, Sendable {
         "何時", "初心者", "一人", "一人旅", "二人", "女子旅", "友達", "友人", "夫婦", "両親", "半日", "一日", "午前", "午後", "雰囲気", "情報", "一覧", "候補",
         "連休", "夏休", "冬休", "春休", "休日", "平日", "写真スポット", "カメラ", "スマホ", "以内", "程度",
         "最高", "最近", "本当", "全部", "素敵", "可愛", "写真映", "旅先", "行先", "行き先",
-        "パス", "観光名所", "エリア", "ところ", "コース", "ルート", "プラン", "見頃", "例年", "混", "名所", "スポット", "場合", "大丈夫", "可能",
+        "パス", "距離", "範囲", "観光名所", "エリア", "ところ", "コース", "ルート", "プラン", "見頃", "例年", "混", "名所", "スポット", "場合", "大丈夫", "可能",
     ]
 
     /// 丸ごとその言葉のときだけ落とす（「日本三景」の「日本」は落とさない）
@@ -167,10 +169,15 @@ struct AskConditions: Equatable, Sendable {
         // 「雨が降っても楽しめる所」は雨の日の話題で、天気の予報の質問ではない
         let dry = c.topics.filter { $0.id == "indoor" }.flatMap(\.words).sorted { $0.count > $1.count }
             .reduce(folded) { $0.replacingOccurrences(of: $1, with: " ") }
-        c.gaps = AskGap.allCases.filter { g in g.words.contains { (g == .weather ? dry : folded).contains($0) } }
+        let nameEnds = Set(named.map(\.range.upperBound))
+        // 「徒歩で行ける美術館」は近さの話で、行き方の質問ではない
+        let phrases = AskQuery.nearPhrases(in: chars, after: nameEnds)
+        var still = chars
+        for p in phrases { for i in p.range { still[i] = " " } }
+        let unmoved = String(still)
+        c.gaps = AskGap.allCases.filter { g in g.words.contains { (g == .weather ? dry : g == .access ? unmoved : folded).contains($0) } }
         for g in c.gaps { for w in g.words { for r in ranges(of: Array(w), in: chars) { use(r) } } }
         // 地名や探す言葉に使った字は見ない（「ひまわり」の「まわり」を「周り」と読まない）
-        let nameEnds = Set(named.map(\.range.upperBound))
         let nearHit = !AskQuery.nearRanges(in: rest, after: nameEnds, sentence: folded).isEmpty
         for r in AskQuery.nearRanges(in: chars, after: nameEnds, sentence: folded) { use(r) }
 
@@ -255,6 +262,9 @@ struct AskConditions: Equatable, Sendable {
         } else {
             c.near = nearHit
         }
+        c.namesOne = named.count == 1 && c.named == .itself
+        // 歩いて行ける所は、近さをせまく取る
+        if phrases.contains(where: \.walks), c.near || c.named == .around { c.radiusKm = AskSearch.besideKm }
         return c
     }
 
@@ -404,7 +414,11 @@ struct AskConditions: Equatable, Sendable {
     /// 前に出した所を指す言葉。「それなら」「それで」「それより」「そこそこ」はつなぎの言葉で、指していない
     static let referPattern = "(?<!そこ)そこ(?!そこ)|それ(?!なら|で|じゃ|より|と|から|ぞれ|に加え)|その所|その場所|そちら|ここは|ここの"
     /// 「その近く」「そこの周辺」
-    static let pointedNearPattern = "(その(所|場所)?|そこ|そちら|それら?)の?(近く|近所|近辺|付近|周辺|周り|まわり|そば|辺|へん|あたり)"
+    static let pointedNearPattern = "(その(所|場所)?|そこ|そちら|それら?)の?((近|ちか)く|近所|近辺|付近|周辺|周り|まわり|そば|辺|へん|あたり)"
+
+    /// 近くだけを聞く短い質問（「近くでは？」「近くに何かある？」「周りは？」）。「近くの観光スポットは？」「近くの温泉は？」は、現在地の近く
+    static let bareNearPattern = "^(じゃあ|じゃ|では|それで|あと|ちなみに)?[、\\s]*((近|ちか)く|近所|近辺|周辺|周り|まわり|付近|あたり|辺り)(\\s|に|で|は|なら|だと|も|って)*"
+        + "((ほか|他)に?は?)?\\s*(何か|なにか|何が|なにが|何|なに|どこか|いい(所|ところ))?(\\s|が|は|も)*(ある|あります|ない|どう|どこ)?(です)?(か|の|かな)?[?？。\\s]*$"
 
     private static func matches(_ q: String, _ pattern: String) -> Bool { q.range(of: pattern, options: .regularExpression) != nil }
 
@@ -457,13 +471,27 @@ struct AskConditions: Equatable, Sendable {
         var about: [String] = []
         /// 直前の答えの所（「もっと詳しく教えて」）。直前が使い方や文だけの答えなら空
         var last: [String] = []
+        /// いまの話が、名前の書かれた1つの所のことなら、その所と名前と見たいもの（「近くでは？」が指す）
+        var one: One?
+
+        struct One: Equatable, Sendable {
+            let ids: [String], name: String?, topics: [AskTopic]
+        }
 
         mutating func add(_ p: Past, _ read: AskConditions) {
+            let howTo = AskQuery.asksHowToUse(p.question)
+            if read.namesOne, !howTo {
+                one = One(ids: p.spotIds.first.map { [$0] } ?? read.spotIds, name: read.spotName,
+                          topics: read.subjects.filter { $0.id != "history" })
+            } else if howTo || read.only.map({ $0 != one?.ids }) ?? (read.finds || AskBrief.wantsSpots(p.question, read)) {
+                // 条件で探した回と、別の話のあとは指さない。「駐車場はある？」を挟んでも、その所の話のまま
+                one = nil
+            }
             if !p.spotIds.isEmpty {
                 shown = p.spotIds
                 seen += p.spotIds
                 last = p.spotIds
-            } else if AskQuery.asksHowToUse(p.question) {
+            } else if howTo {
                 last = []
             } else {
                 last = read.only ?? (read.named == .itself ? read.spotIds : [])
@@ -501,6 +529,16 @@ struct AskConditions: Equatable, Sendable {
             next.named = .around
             next.spotIds = talk.about
             next.spotName = L("前に出した所", "the earlier spots")
+            return next
+        }
+        // 「角島大橋の見どころ教えて」→「近くでは？」は、角島大橋の近く
+        if named == nil, viewOf == nil, place == nil, topics.isEmpty, keywords.isEmpty, let one = talk.one, Self.matches(q, Self.bareNearPattern) {
+            var next = self
+            next.near = false
+            next.named = .around
+            next.spotIds = one.ids
+            next.spotName = one.name
+            next.topics = one.topics
             return next
         }
         // 「近くの観光スポットは？」は新しい質問。前の地名と見たいものを引き継がない（2026-12-23 判断: 答えの下に毎回出す札なのに、
@@ -553,7 +591,7 @@ struct AskConditions: Equatable, Sendable {
             }
             next.viewOf = before.viewOf
             next.near = next.near && next.named == nil || before.near
-            next.radiusKm = before.radiusKm
+            next.radiusKm = radiusKm ?? before.radiusKm
         } else {
             next.viewOf = before.viewOf
             if before.viewOf != nil { next.spotIds = before.spotIds }

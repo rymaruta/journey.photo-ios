@@ -200,6 +200,9 @@ enum AskSearch {
 
     static func mentionsTyped(_ texts: [String], _ key: String) -> Bool { texts.contains { hasTyped($0, key) } }
 
+    /// ほとりの所（`AskTopic.shores`）の合い方
+    static let shoreStrength = 0.6
+
     /// 話題への合い方。1 = 種類か名前で決まる、0.8 = 案内の文に書いてある、0.7 = その時間帯の案内がある、
     /// 0.3 = 詳細がまだ無く、その季節か時間帯の案内があることだけ分かる、0 = 合わない
     static func strength(_ t: AskTopic, _ s: OfficialSpot, texts: [String]) -> Double {
@@ -211,6 +214,7 @@ enum AskSearch {
         } else if nameHit, t.narrowed.isEmpty { return 0.95 }
         let timed = t.dayPart.map { d in s.timeKeys.contains { d.ledgerTimes.contains($0) } } ?? false
         if mentions(texts, t.texts), t.notTexts.isEmpty || mentions(texts.map { bare($0, without: t.notTexts) }, t.texts) { return timed || t.dayPart == nil ? 0.9 : 0.8 }
+        if mentions(texts, t.shores) { return shoreStrength }
         if timed, ["sunrise", "sunset", "nightview"].contains(t.id) { return 0.7 }
         if t.id == "nightview", s.timeKeys.contains("dusk") { return 0.55 }
         // その季節、時間帯の案内があることだけ分かる（文にその言葉は無い）。ほかに合う所が無いときだけ残る
@@ -285,6 +289,10 @@ enum AskSearch {
         var found = Found()
         var pool = candidates(spots, c, here: here)
         var c = c
+        for i in c.topics.indices where !c.topics[i].shores.isEmpty {
+            // 湖が足りていれば、ほとりの所を混ぜない
+            if pool.filter({ strength(c.topics[i], $0.spot, texts: []) >= 0.5 }).count >= fewest { c.topics[i].shores = [] }
+        }
         let direct = c.only != nil || c.named == .itself
         let either = c.subjects.filter { c.either.contains($0.id) }
         var needs: [Need] = c.subjects.filter { !c.either.contains($0.id) }.map(Need.topic)
@@ -354,6 +362,8 @@ enum AskSearch {
                 row.met.append(v >= 0.5)
                 row.level += need.weight * (v >= 0.5 ? 1 : v)
                 row.score += need.weight * v
+                // 湖そのものを、ほとりの所より先に
+                if case .topic(let t) = need, !t.shores.isEmpty, v == shoreStrength { row.score -= 4 }
             }
             for wish in c.wishes where wish.id != "famous" {
                 row.score += 2 * strength(wish, cand.spot, texts: body)
