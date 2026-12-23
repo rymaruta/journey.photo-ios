@@ -40,6 +40,8 @@ enum TripBookMotion {
     static let spineLoadDeadline = 5.0
     /// 見開きの小さな写真の画素
     static let thumbPixels = 256
+    /// 白い本の見開きの枠の写真の画素（横 140pt・3 倍の画面で 420 画素）
+    static let planThumbPixels = 480
 
     /// 見開きの真ん中の高さ（棚の座標）。見えている所の中で、見開きが上下にはみ出さない所に置く
     static func stageCenterY(visibleHeight: Double, shelfTopInScroll: Double, bookHeight: Double = coverHeight) -> Double {

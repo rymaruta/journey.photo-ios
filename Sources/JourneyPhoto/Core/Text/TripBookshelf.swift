@@ -13,6 +13,7 @@ import Foundation
 ///   数と決まりは下の「写真集の背」「壁と棚板」「押さえる・開く」
 /// - 2026-12-10 owner「推奨でお願い」（案の頁「旅の本棚の写真集」の「背表紙の字 案A」「棚の木 ウォルナット」）:
 ///   背の字は県名も月も白の明朝の縦書き（月は漢数字）。棚はウォルナットの木（上と左右の枠・奥の板・棚板に木目）
+/// - 2026-12-23 owner 承認: 自分の棚には、これからの旅行プランも白い布の背で並べる（決まりは `TripPlanShelf`。写真の背は変えない）
 enum TripBookshelf {
 
     /// 棚の座標の名前（`TripBookshelfView`）。寸法を測る閉包（@Sendable）からも読むので、総称の画面の外に置く（2026-11-25 Swift 6）
@@ -23,6 +24,8 @@ enum TripBookshelf {
         enum Source {
             case posted(TripBook.Trip)
             case device(LibraryTrip)
+            /// これからの旅行プラン（白い本・`TripPlanShelf`）
+            case plan(TripPlanShelf.Plan)
         }
 
         let source: Source
@@ -46,6 +49,10 @@ enum TripBookshelf {
         var prefecture: String? = nil
         /// 県が取れない海外の旅の国の短い名（「スペイン」・`spineCountry`）。取れなければ nil
         var country: String? = nil
+        /// 背の下の黒い帯（「あと18日」「2日目」）。白い本と、旅の途中にできた一冊だけ
+        var band: TripPlanShelf.Band? = nil
+        /// 帯の旅行プラン
+        var planId: String? = nil
 
         /// 背に縦に並べる字。県が取れればその短い名、海外なら国名、どちらも取れなければ旅の題。
         /// 2026-11-24 owner「何県かわからないの悲しい」（1.2.0 の実機: 背の題が「新︙」「兼︙」で1〜2字しか出なかった）。
@@ -57,6 +64,33 @@ enum TripBookshelf {
             return false
         }
 
+        /// 白い本（まだ写真の一冊になっていない旅行プラン）
+        var plan: TripPlanShelf.Plan? {
+            if case .plan(let plan) = source { return plan }
+            return nil
+        }
+
+        var isPlan: Bool { plan != nil }
+
+        /// 背の厚さ
+        var spineWidth: Double { isPlan ? TripPlanShelf.spineWidth : TripBookshelf.spineWidth(photos: photoCount) }
+        /// 押せる幅（背の厚さ＋間）
+        var hitWidth: Double { spineWidth + TripBookshelf.spineGap }
+
+        /// 背に並べる題の字（帯のある背は、帯に重ならない数まで）
+        var spineLetters: [String] {
+            TripBookshelf.spineTitle(spineText, maxCharacters: band == nil ? TripBookshelf.spineTitleLimit : TripPlanShelf.titleLimit)
+        }
+
+        /// 背と表紙の写真（サーバーに載せたもの）。端末の旅は nil
+        var postedCover: Photo? {
+            switch source {
+            case .posted(let trip): return trip.cover
+            case .plan(let plan): return plan.photos.first
+            case .device: return nil
+            }
+        }
+
         /// 背の上の印の数（端末の旅の iPhone、自分だけの鍵。端末の旅は自分だけの印を持たないので 1 まで）
         var markCount: Int { (isDevice ? 1 : 0) + (isPrivate ? 1 : 0) }
 
@@ -64,10 +98,12 @@ enum TripBookshelf {
             switch source {
             case .posted(let trip): return "posted-\(trip.id)"
             case .device(let trip): return "device-\(trip.id)"
+            case .plan(let plan): return "plan-\(plan.planId)"
             }
         }
 
-        static func == (a: Book, b: Book) -> Bool { a.id == b.id }
+        /// 写真の一冊は番号で見分ける。白い本は中身（日付・場所・写真）が変わっても番号が同じなので、帯と中身も比べる
+        static func == (a: Book, b: Book) -> Bool { a.id == b.id && a.band == b.band && a.plan == b.plan }
         func hash(into hasher: inout Hasher) { hasher.combine(id) }
     }
 
@@ -272,11 +308,13 @@ enum TripBookshelf {
 
     /// 読み上げ（「旅、金沢、2026年9月、24枚、端末の中だけ、自分だけ」）
     static func spokenLabel(_ book: Book) -> String {
+        if book.isPlan, let band = book.band { return TripPlanShelf.spokenLabel(book, band: band) }
         var parts = [L("旅、\(book.title)", "Trip, \(book.title)"),
                      L("\(book.year)年\(book.month)月", "\(monthName(book.month)) \(book.year)"),
                      L("\(book.photoCount)枚", book.photoCount == 1 ? "1 photo" : "\(book.photoCount) photos")]
         if book.isDevice { parts.append(L("端末の中だけ", "On this iPhone only")) }
         if book.isPrivate { parts.append(L("自分だけ", "Only you")) }
+        if let band = book.band { parts.append(contentsOf: [band.spokenHead, band.heading]) }
         return parts.joined(separator: L("、", ", "))
     }
 
@@ -330,6 +368,8 @@ enum TripBookshelf {
         let year: Int
         let index: Int
         let kind: Kind
+        /// 本の無い年（白い本だけの年）の見出しの右の言葉（「これから」「旅の途中」）
+        var upcoming: TripPlanShelf.Upcoming? = nil
         var id: String { "\(year)-\(index)" }
     }
 
@@ -337,8 +377,9 @@ enum TripBookshelf {
     static func lines(_ shelves: [Shelf], rowWidth: Double) -> [ShelfLine] {
         var lines: [ShelfLine] = []
         for shelf in shelves {
-            lines.append(ShelfLine(year: shelf.year, index: 0, kind: .header(count: shelf.books.count)))
-            let rows = rows(widths: shelf.books.map { hitWidth(photos: $0.photoCount) }, available: rowWidth, gap: 0)
+            lines.append(ShelfLine(year: shelf.year, index: 0, kind: .header(count: shelf.books.filter { !$0.isPlan }.count),
+                                   upcoming: TripPlanShelf.upcoming(in: shelf.books)))
+            let rows = rows(widths: shelf.books.map(\.hitWidth), available: rowWidth, gap: 0)
             for (number, row) in rows.enumerated() {
                 lines.append(ShelfLine(year: shelf.year, index: number + 1,
                                        kind: .row(books: row.map { shelf.books[$0] }, lastInYear: number == rows.count - 1)))
@@ -399,6 +440,7 @@ enum TripBookshelf {
         let isPrivate: Bool
         let month: Int
         let monthColor: UInt32
+        let band: TripPlanShelf.Band?
         /// 背の写真（投稿した旅は表紙の絵の URL と切り抜きの中心、端末の旅は写真の id）
         let coverURL: URL?
         let coverFocal: Photo.FocalPoint?
@@ -413,11 +455,12 @@ enum TripBookshelf {
             isPrivate = book.isPrivate
             month = book.month
             monthColor = book.monthColor
+            band = book.band
             switch book.source {
-            case .posted(let trip):
-                coverURL = trip.cover?.gridImageURL
-                coverFocal = trip.cover?.focalPoint
-                coverId = trip.cover?.id
+            case .posted, .plan:
+                coverURL = book.postedCover?.gridImageURL
+                coverFocal = book.postedCover?.focalPoint
+                coverId = book.postedCover?.id
             case .device(let trip):
                 coverURL = nil
                 coverFocal = nil
@@ -662,7 +705,7 @@ enum TripBookshelf {
     /// 題の下端（背の高さに対する割合）。上の影の帯はここまで濃さを保ち、明るさもここまでの行で測る
     static func titleEndFraction(_ book: Book) -> Double {
         let height = spineHeight(days: book.days)
-        return min(1, titleEnd(characters: spineTitle(book.spineText).count, marks: book.markCount) / height)
+        return min(1, titleEnd(characters: book.spineLetters.count, marks: book.markCount) / height)
     }
 
     /// 月の塊の上端（背の高さに対する割合）。下の影の帯と、明るさを測る下の行はここから
