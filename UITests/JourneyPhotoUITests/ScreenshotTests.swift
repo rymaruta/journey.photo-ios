@@ -6389,7 +6389,8 @@ final class ScreenshotTests: JPUITestCase {
 
         let close = app.buttons["medalEarned.close"].firstMatch
         for (index, name) in ["86a-課金のあと（サポーター章）", "86b-課金のあと（季節の章）"].enumerated() {
-            guard pollUntil(timeout: 29) { close.exists && close.isHittable } else { return unreached(app, "pollUntil(close.exists && close.isHittable)") }
+            let reached = pollUntil(timeout: 29) { close.exists && close.isHittable }
+            guard reached else { return unreached(app, "pollUntil(close.exists && close.isHittable)") }
             // 硬貨が回って正面で止まるまで
             _ = holdsFor(seconds: 3) { close.exists }
             shoot(app, name)
