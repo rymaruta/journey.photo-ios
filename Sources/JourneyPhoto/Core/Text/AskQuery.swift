@@ -83,16 +83,21 @@ enum AskQuery {
     /// 近さを使うのに現在地を取らなかった）。当てるときは `nearRanges` か `mentionsNear` を通す
     static let nearWords = ["近く", "近所", "この辺", "このへん", "周り", "まわり", "周辺", "近辺", "そば", "付近", "near me", "nearby", "around here"]
 
-    /// 近くの言葉がある所（畳んだ小文字の字で）。ひらがなの「まわり」「そば」は「〜のまわり」「〜のそば」「このまわり」だけ
-    /// （「見てまわりたい」「おいしいそば」「ひまわり」は近くではない）
-    static func nearRanges(in chars: [Character]) -> [Range<Int>] {
+    /// 近くの言葉がある所（畳んだ小文字の字で）。ひらがなの「まわり」「そば」は「〜のまわり」「〜のそば」「このまわり」と、
+    /// 「駅まわり」「兼六園そば」だけ（「見てまわりたい」「おいしいそば」「ひまわり」は近くではない）。
+    /// `after`: 観光スポットの名前が終わる所
+    static func nearRanges(in chars: [Character], after nameEnds: Set<Int> = []) -> [Range<Int>] {
         nearWords.flatMap { word -> [Range<Int>] in
             AskConditions.ranges(of: Array(word), in: chars).filter { r in
-                let after = String(chars[r.upperBound...].prefix(2))
+                let after = String(chars[r.upperBound...].prefix(3))
                 if word == "周り" { return !["た", "ま", "方"].contains { after.hasPrefix($0) } }
                 guard word == "まわり" || word == "そば" else { return true }
                 let before = r.lowerBound > 0 ? chars[r.lowerBound - 1] : " "
-                return (before == "の" || before == "こ") && !["たい", "ます", "方", "屋", "を", "が食", "が有", "の花"].contains { after.hasPrefix($0) }
+                guard before == "の" || before == "こ" || before == "駅" || nameEnds.contains(r.lowerBound) else { return false }
+                if word == "まわり" { return !["たい", "ます", "方"].contains { after.hasPrefix($0) } }
+                // 食べるそば。「〜のそばを歩きたい」は近く
+                if after.hasPrefix("を") { return ["を歩", "を散", "を通", "を巡", "を回"].contains { after.hasPrefix($0) } }
+                return !["屋", "が食", "が有", "の花", "がおい", "が美味"].contains { after.hasPrefix($0) }
             }
         }
     }
@@ -137,10 +142,31 @@ enum AskQuery {
             for name in ["行きたい場所", "観光スポットのページ", "撮影地"] { rest = rest.replacingOccurrences(of: name, with: "") }
         }
         guard !mentionsSpot(rest), !rest.contains("行きたい") else { return false }
+        func hit(_ pattern: String) -> Bool { text.range(of: pattern, options: .regularExpression) != nil }
+        let inApp = hit(whereInAppPattern)
+        // 「京都で写真を投稿するならどこがいい？」は場所を探している。「下書きはどこ？」「どこで設定する？」は使い方
+        if text.contains("どこ"), !inApp { return false }
+        let how = ["には", "使い方", "やり方", "方法", "仕方", "しかた", "どうやって"].contains { text.contains($0) }
+        if !how, !inApp, wantsSubjectToPost(text) { return false }
         if appWords.contains(where: text.contains) || AskHelpPages.containsWord(text, "dm") { return true }
-        let asks = ["には", "使い方", "やり方", "方法", "仕方", "しかた", "どうやって", "どこから", "したい", "できる", "できます", "how "].contains { text.contains($0) }
-        guard asks else { return false }
-        return text.range(of: appPattern, options: .regularExpression) != nil || !AskHelpPages.matching(raw).isEmpty
+        guard how || inApp || ["したい", "できる", "できます", "how "].contains(where: text.contains) else { return false }
+        return hit(appPattern) || !AskHelpPages.matching(raw).isEmpty
+    }
+
+    /// アプリの中の場所を聞く「どこ」（「投稿した写真はどこ？」「公開範囲はどこで変える？」）
+    static let whereInAppPattern = "(ストーリー|投稿|メッセージ|アルバム|乗車券|トランク|硬貨|公開範囲|下書き|通知|フォロー|フォロワー|プロフィール|アカウント|ログイン|退会|ブロック|写真|タグ|アイコン|コメント"
+        + "|設定|保存|変更|編集|削除|画面|ボタン|一覧|メニュー)(する|した|の)?(は|って|が)?、?どこ(?!(で|から|なら)?(撮|写せ|がいい|が良))"
+        + "|どこ(から|で|に|を)[^、。,？?]{0,8}(設定|変え|変更|確認|消|編集|削除|保存|開|押|オン|オフ|切り替|投稿す|投稿で|招待|作れ|作る)"
+
+    /// ストーリーや投稿に使う景色を探しているか（「ストーリー映えする紅葉は？」「プロフィールの写真に使える海は？」）。「ストーリーに使える曲は？」は使い方
+    private static func wantsSubjectToPost(_ text: String) -> Bool {
+        let app = "(ストーリー|投稿|プロフィール|アイコン|アルバム)[^、。,？?]{0,6}"
+        if text.range(of: app + "(映え|ばえ)(?!な)", options: .regularExpression) != nil { return true }
+        guard let r = text.range(of: app + "(に使え|に使いたい|に合う|に向く|に向いた|にぴったり|するなら|したくなる)", options: .regularExpression) else { return false }
+        let after = Array(text[r.upperBound...])
+        return (AskTopic.subjects + AskTopic.seasonal).contains { t in
+            t.words.contains { w in AskConditions.ranges(of: Array(AskSpotIndex.key(w)), in: after).contains { AskSpotIndex.startsWord(after, $0) } }
+        }
     }
 
     /// 観光スポットを探す言葉があるか（畳んだ小文字の字に当てる）

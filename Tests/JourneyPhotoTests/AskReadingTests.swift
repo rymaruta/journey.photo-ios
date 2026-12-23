@@ -206,6 +206,117 @@ final class AskReadingTests: XCTestCase {
         }
         XCTAssertEqual(try conditions("2つ目をもっと詳しく教えて", past: past).only, ["b"])
     }
+
+    // MARK: - 直しすぎを戻した所（2026-12-23・1回目の直しを読んだ確かめ役の指摘）
+
+    /// 「そこ」があれば、地名や見たいものが書かれていても、前に出した所のこと
+    func testPointersWinOverPlaceNames() throws {
+        for q in ["そこは大阪から近い？", "そこは東京から遠い？", "そこ、紅葉は見られる？", "そこ夜景見える？", "それは京都にある？", "そこまで東京からどのくらい？"] {
+            let c = try conditions(q, past: [kyoto])
+            XCTAssertEqual(c.only, ["a", "b"], q)
+        }
+        for q in ["それなら大阪は？", "それで大阪は？", "そこじゃなくて大阪は？", "そこはもう行ったから大阪の紅葉を教えて", "そこもいいけど大阪なら？"] {
+            let c = try conditions(q, past: [kyoto])
+            XCTAssertNil(c.only, q)
+            XCTAssertEqual(c.place?.area, .prefectures(["大阪府"]), q)
+            XCTAssertEqual(c.subjects.map(\.id), ["koyo"], q)
+        }
+    }
+
+    /// 「〜から近い？」「〜に近い駅は？」は、聞かれた所のこと
+    func testCloseToIsAboutTheSpotUnlessPlacesAreWanted() throws {
+        for q in ["兼六園は金沢駅から近い？", "兼六園に近い駐車場は？", "清水寺から近い駅は？", "兼六園は駅から近いですか？"] {
+            XCTAssertEqual(try conditions(q).named, .itself, q)
+        }
+        XCTAssertTrue(try brief("兼六園は金沢駅から近い？").picks.contains { $0.spot.name == "兼六園" })
+        for q in ["清水寺に近い所", "兼六園から近い観光スポットは？", "兼六園に一番近い温泉は？", "清水寺から近いおすすめの場所"] {
+            XCTAssertEqual(try conditions(q).named, .around, q)
+        }
+    }
+
+    func testViewsWithSomethingElse() throws {
+        for q in ["東京スカイツリーと夜景が見える公園は？", "東京スカイツリーも見える公園は？", "東京スカイツリーまで見える展望台", "東京スカイツリーと海が見える温泉は？",
+                  "東京スカイツリーも望める公園"] {
+            let c = try conditions(q)
+            XCTAssertEqual(c.viewOf, "東京スカイツリー", q)
+            XCTAssertNil(c.named, q)
+        }
+        for q in ["兼六園と清水寺は紅葉が見られる？", "兼六園と清水寺で紅葉が見られる？", "兼六園でも紅葉は見られる？", "清水寺から夜景も見える？"] {
+            let c = try conditions(q)
+            XCTAssertNil(c.viewOf, q)
+            XCTAssertEqual(c.named, .itself, q)
+        }
+    }
+
+    /// 投稿やストーリーの言葉があっても、場所を探していれば探す
+    func testLookingForPlacesToPostIsNotHowTo() throws {
+        for q in ["京都で写真を投稿するならどこがいい？", "プロフィールの写真に使える海はどこ？", "ストーリー映えする京都の紅葉は？", "富士山と桜を一緒に写真に入れるにはどこがいい？",
+                  "ストーリーに使える京都の夜景は？"] {
+            XCTAssertFalse(AskQuery.asksHowToUse(q), q)
+            XCTAssertTrue(try brief(q).wantsSpots, q)
+        }
+        for q in ["下書きはどこ？", "通知はどこで設定する？", "投稿した写真はどこ？", "どこからストーリーを投稿する？", "公開範囲はどこで変える？", "フォロワーはどこで見られる？",
+                  "ストーリーに使える曲は？", "ストーリーの保存はどこ？", "京都の写真のタグはどこで編集する？", "プロフィールの使い方", "人気の投稿"] {
+            XCTAssertTrue(AskQuery.asksHowToUse(q), q)
+            XCTAssertFalse(try brief(q).wantsSpots, q)
+        }
+    }
+
+    /// 「もっと詳しく教えて」は、直前の答えの説明。もっと前に出した札の所ではない
+    func testMoreDetailFollowsTheLastAnswer() throws {
+        let garden = AskConditions.Past(question: "兼六園の歴史は？", spotIds: [])
+        let id = try XCTUnwrap(try AskSearchTests.fullRows().first { $0.name == "兼六園" }).spotId
+        for q in ["もっと詳しく教えて", "もっと知りたい", "それをもっと詳しく教えて", "そこは無料？"] {
+            XCTAssertEqual(try conditions(q, past: [kyoto, garden]).only, [id], q)
+        }
+        let twice = AskConditions.Past(question: "もっと詳しく教えて", spotIds: [])
+        XCTAssertEqual(try conditions("もっと詳しく教えて", past: [kyoto, garden, twice]).only, [id])
+        XCTAssertEqual(try conditions("もっと詳しく教えて", past: [garden, kyoto]).only, ["a", "b"])
+        for text in ["共同アルバムに招待するには？", "夕日をきれいに撮るコツは？"] {
+            let c = try conditions("もっと詳しく教えて", past: [kyoto, .init(question: text, spotIds: [])])
+            XCTAssertFalse(c.explains, text)
+            XCTAssertNil(c.only, text)
+        }
+        // 番号と「そこ」は、間に使い方の質問を挟んでも、前に出した札
+        let album = AskConditions.Past(question: "共同アルバムに招待するには？", spotIds: [])
+        XCTAssertEqual(try conditions("2つ目の駐車場は？", past: [kyoto, album]).only, ["b"])
+        XCTAssertEqual(try conditions("そこは無料？", past: [kyoto, album]).only, ["a", "b"])
+    }
+
+    func testShortNearbyFollowUpsKeepTheView() throws {
+        let fuji = try conditions("近くなら？", past: [.init(question: "富士山が見える所は？", spotIds: ["a"])])
+        XCTAssertTrue(fuji.near)
+        XCTAssertEqual(fuji.viewOf, "富士山")
+        let tower = try conditions("近くでは？", past: [.init(question: "東京スカイツリーが見える公園", spotIds: ["a"])])
+        XCTAssertEqual(tower.viewOf, "東京スカイツリー")
+        XCTAssertEqual(tower.spotIds.count, 1)
+        XCTAssertNil(tower.named)
+        XCTAssertEqual(tower.subjects.map(\.id), ["park"])
+        XCTAssertNil(try conditions("近くの観光スポットは？", past: [.init(question: "富士山が見える所は？", spotIds: ["a"])]).viewOf)
+    }
+
+    /// ひらがなの「まわり」「そば」: 「を」が続く形と、所の名前や駅のすぐ後ろも近く
+    func testHiraganaNeighborhoods() throws {
+        for q in ["兼六園のまわりを散歩したい", "兼六園まわりの観光スポットは？", "金沢駅まわりの観光スポットは？", "兼六園そばの美術館は？", "兼六園のそばを歩きたい"] {
+            XCTAssertEqual(try conditions(q).named, .around, q)
+            XCTAssertTrue(try brief(q).wantsSpots, q)
+        }
+        XCTAssertTrue(try conditions("このまわりを歩きたい").near)
+        XCTAssertTrue(try conditions("駅まわりでおすすめの所").near)
+        for q in ["おすすめのそばを食べたい", "金沢のそばを食べたい", "京都のお寺のまわり方", "金沢をまわりたい", "見てまわりたい", "お寺まわりがしたい", "ひまわり畑"] {
+            XCTAssertFalse(try conditions(q).near, q)
+        }
+        XCTAssertEqual(try conditions("兼六園そばを食べたい").named, .itself)
+    }
+
+    func testHighlightsAreAboutTheSpot() throws {
+        for q in ["兼六園の一番の見所は？", "兼六園の紅葉の見所は？", "兼六園でおすすめの見所は？", "兼六園でおすすめの見どころは？", "兼六園のトイレの場所は？", "兼六園の入口の場所を教えて"] {
+            XCTAssertEqual(try conditions(q).named, .itself, q)
+        }
+        for q in ["兼六園でおすすめの場所は？", "兼六園のあたりの見所は？", "兼六園の近くの見所は？", "兼六園で夜に行ける所"] {
+            XCTAssertEqual(try conditions(q).named, .around, q)
+        }
+    }
 }
 
 /// 続きの質問が、手順（`AskEngine`）を通って現在地と札に届く所

@@ -57,7 +57,9 @@ struct AskConditions: Equatable, Sendable {
     /// 前は助詞を省いてよく、「清水寺で紅葉は見られる？」「兼六園の雪吊りはいつ見られる？」を、清水寺や兼六園が見える所と読んでいた
     static let viewPattern = "^(が|を)[^、。,？?]{0,8}(見え|見られ|望め|望む|眺め|撮れ|写る|写せ|バック|背景|一緒に)"
         + "|^の(よく|きれいに|綺麗に)?(見える|望める)"
-        + "|^と[^、。,？?]{0,8}(撮れ|撮る|写る|写せ|見える所)"
+        // 「兼六園と清水寺は紅葉が見られる？」は、どちらもその所のこと
+        + "|^と((?!は|で|から)[^、。,？?]){0,8}(撮れ|撮る|写る|写せ|見え|見られ|望め|望む)"
+        + "|^(も|まで)(よく|きれいに|綺麗に)?(見え|望め|望む|見渡せ)"
         + "|^(見え|バック|背景|ビュー)"
     /// 表に無い言葉のうち、探す言葉ではないもの
     static let notKeywords: Set<String> = [
@@ -81,6 +83,7 @@ struct AskConditions: Equatable, Sendable {
         var places: [AskPlace] = []
         var named: [(rows: [Int], range: Range<Int>)] = []
         var last: (topic: AskTopic, end: Int)?
+        var subjectEnd = 0
         /// 台帳に無い地名など（「池袋」）。中の字を季節や話題に読まず、探す言葉にする
         var others: [String] = []
         for m in index.matches(in: chars) {
@@ -90,6 +93,7 @@ struct AskConditions: Equatable, Sendable {
                     c.either.formUnion([last.topic.id, t.id])
                 }
                 last = (t, m.range.upperBound)
+                subjectEnd = m.range.upperBound
             }
             switch m.hit {
             case .place(let p): places.append(p)
@@ -108,8 +112,9 @@ struct AskConditions: Equatable, Sendable {
         c.gaps = AskGap.allCases.filter { g in g.words.contains { folded.contains($0) } }
         for g in c.gaps { for w in g.words { for r in ranges(of: Array(w), in: chars) { use(r) } } }
         // 地名や探す言葉に使った字は見ない（「ひまわり」の「まわり」を「周り」と読まない）
-        let nearHit = !AskQuery.nearRanges(in: rest).isEmpty
-        for r in AskQuery.nearRanges(in: chars) { use(r) }
+        let nameEnds = Set(named.map(\.range.upperBound))
+        let nearHit = !AskQuery.nearRanges(in: rest, after: nameEnds).isEmpty
+        for r in AskQuery.nearRanges(in: chars, after: nameEnds) { use(r) }
 
         // 残りの字から、季節、時間帯、月、数、表に無い言葉を読む（今の言葉の表のまま）
         let reading = SearchSentence.readByTable(String(rest))
@@ -160,7 +165,8 @@ struct AskConditions: Equatable, Sendable {
                 // 「金閣寺と銀閣寺の近く」は両方から
                 c.spotIds = SearchSentence.unique(named.flatMap { chosen($0.rows) })
                 c.spotName = String(chars[first.range])
-                c.named = nearHit || areaUse(String(chars[named[named.count - 1].range.upperBound...])) ? .around : .itself
+                let end = named[named.count - 1].range.upperBound
+                c.named = nearHit || areaUse(String(chars[end...]), subjectFollows: subjectEnd > end) ? .around : .itself
             }
         } else {
             c.near = nearHit
@@ -182,12 +188,17 @@ struct AskConditions: Equatable, Sendable {
     /// 「嵐山でおすすめの所」のように、観光スポットの名前を場所として使っているか（その所の近くの、別の所を求めている）。
     /// 2026-12-23 判断: 「兼六園の見所は？」「東京タワーの場所はどこ？」「清水寺に観光に行きたい」「伏見稲荷大社の所要時間は？」は、その所のこと。
     /// 「所」は `AskQuery.placeCharacter` と同じに当てる（「所要」「案内所」「住所」に当てない）
-    static func areaUse(_ after: String) -> Bool {
+    /// `subjectFollows`: 名前の後ろに見たいものが書かれている（「清水寺に近い温泉は？」）
+    static func areaUse(_ after: String, subjectFollows: Bool = false) -> Bool {
         func hit(_ pattern: String) -> Bool { after.range(of: pattern, options: .regularExpression) != nil }
-        if hit("^(エリア|の?あたり|の?辺り|の?界隈|(に|から)(一番|いちばん)?近い)") { return true }
-        if hit("^の?(見所|見どころ|見処|見ごろ|見頃|場所(は|を|って|が|[?？]|$)|所在地)") { return false }
+        if hit("^(エリア|の?あたり|の?辺り|の?界隈)") { return true }
+        // 「兼六園の紅葉の見所は？」「兼六園でおすすめの見どころは？」「兼六園のトイレの場所は？」
+        if hit("見所|見どころ|見処|^の?(見ごろ|見頃|場所(は|を|って|が|[?？]|$)|所在地)") { return false }
+        if hit("^の(?!おすすめ|オススメ|人気|有名|きれい|綺麗|素敵|静か|一番|いちばん|ほか|他)[^、。？?]{1,8}の場所(は|を|って|が|[?？]|$)") { return false }
         // 「おすすめの時間」「おすすめの季節」は、その所の回り方
         let wanted = "((おすすめ|オススメ)(?!の?(時間|時期|時刻|季節|月|見方|回り方|撮り方|構図|理由|コース|ルート))|スポット|\(AskQuery.placeCharacter)|場所(?!は?どこ)|寄れる)"
+        // 「兼六園は金沢駅から近い？」「兼六園に近い駐車場は？」は、その所のこと。別の所か見たいものを求めているときだけ近く
+        if hit("^(に|から)(一番|いちばん)?近い") { return subjectFollows || hit("^(に|から)(一番|いちばん)?近い[^。？?]{0,12}\(wanted)") }
         return hit("^(で|の)[^。？?]{0,12}\(wanted)") || hit("^で[^。？?]{0,6}観光(?!案内)")
             || hit("^(に行った|に行く|を見た)(後|あと|帰り|ついで|前)[^。？?]{0,12}\(wanted)")
     }
@@ -237,8 +248,8 @@ struct AskConditions: Equatable, Sendable {
     static let moreWords = ["ほか", "他に", "他の", "他は", "別の", "もっと", "以外", "違う所", "違うところ", "さらに"]
     /// 前の答えの説明を求める言い方。別の所を求めていない（「もっと教えて」は別の所）
     static let detailPattern = "((もっと|さらに|もう少し|もうちょっと)(、|,)?)?(詳しく|くわしく|詳細[をに]?(?=教|知))|(もっと|さらに|もう少し)(よく)?知りたい"
-    /// 前に出した所を指す言葉。「それなら」「それより」「そこそこ」はつなぎの言葉で、指していない
-    static let referPattern = "(?<!そこ)そこ(?!そこ)|それ(?!なら|では|でも|じゃ|より|と|から|ぞれ|に加え)|その所|その場所|そちら|ここは|ここの"
+    /// 前に出した所を指す言葉。「それなら」「それで」「それより」「そこそこ」はつなぎの言葉で、指していない
+    static let referPattern = "(?<!そこ)そこ(?!そこ)|それ(?!なら|で|じゃ|より|と|から|ぞれ|に加え)|その所|その場所|そちら|ここは|ここの"
     /// 「その近く」「そこの周辺」
     static let pointedNearPattern = "(その(所|場所)?|そこ|そちら|それら?)の?(近く|近所|近辺|付近|周辺|周り|まわり|そば|辺|へん|あたり)"
 
@@ -258,41 +269,64 @@ struct AskConditions: Equatable, Sendable {
     /// 会話の頭から順に重ねる。続きと読めない質問は、そこから新しい条件にする
     static func resolve(_ question: String, past: [Past], index: AskSpotIndex, spots: [OfficialSpot]) -> AskConditions {
         var state: AskConditions?
-        var shown: [String] = []
+        var talk = Talk()
         for p in past.suffix(4) {
-            let read = parse(p.question, index: index, spots: spots).following(state, question: p.question, shown: shown)
+            let read = parse(p.question, index: index, spots: spots).following(state, question: p.question, talk: talk)
             // 「もっと詳しく教えて」と使い方の質問を挟んでも、前の地名と見たいものを忘れない
             if !read.explains, !AskQuery.asksHowToUse(p.question) { state = read }
-            if !p.spotIds.isEmpty { shown = p.spotIds }
+            talk.add(p, read)
         }
-        return parse(question, index: index, spots: spots).following(state, question: question, shown: shown)
+        return parse(question, index: index, spots: spots).following(state, question: question, talk: talk)
+    }
+
+    /// 会話に出てきた所
+    struct Talk: Equatable, Sendable {
+        /// 最後に札で出した所（「ほかには？」「2つ目」）
+        var shown: [String] = []
+        /// 最後に話した所（「そこは」）。「兼六園の歴史は？」のように、札を出さずに答えた所も
+        var about: [String] = []
+        /// 直前の答えの所（「もっと詳しく教えて」）。直前が使い方や文だけの答えなら空
+        var last: [String] = []
+
+        mutating func add(_ p: Past, _ read: AskConditions) {
+            if !p.spotIds.isEmpty {
+                shown = p.spotIds
+                last = p.spotIds
+            } else if AskQuery.asksHowToUse(p.question) {
+                last = []
+            } else {
+                last = read.only ?? (read.named == .itself ? read.spotIds : [])
+            }
+            if !last.isEmpty { about = last }
+        }
     }
 
     /// 前の条件に重ねる。「子ども連れなら？」は条件を足し、「大阪なら？」は地名を替え、「ほかには？」は前に出した所を外す
-    func following(_ before: AskConditions?, question: String, shown: [String]) -> AskConditions {
+    func following(_ before: AskConditions?, question: String, talk: Talk) -> AskConditions {
+        let shown = talk.shown
         guard let before, !AskQuery.asksHowToUse(question) else { return self }
         let q = SearchSentence.fold(question).lowercased()
         let more = Self.asksForOthers(q)
         let closer = q.contains("もっと近") || q.contains("より近") || q.contains("いちばん近") || q.contains("一番近")
-        if let pointed = Self.pointed(q, shown: shown), named == nil, viewOf == nil, !movesOn(q) {
+        if let pointed = Self.pointed(q, talk), named == nil, viewOf == nil, !movesOn(q) {
             var next = self
             next.only = pointed
             next.explains = Self.matches(q, Self.detailPattern)
             return next
         }
-        // 「もっと詳しく教えて」は、前に出した所の説明。別の所を出さない
-        if !more, !shown.isEmpty, !finds, Self.matches(q, Self.detailPattern) {
+        // 「もっと詳しく教えて」は、直前の答えの所の説明。別の所を出さない。直前が使い方や文だけの答えなら、AI が前のやりとりから答える
+        if !more, !talk.last.isEmpty, !finds, Self.matches(q, Self.detailPattern) {
             var next = self
-            next.only = shown
+            next.only = talk.last
             next.explains = true
             return next
         }
         // 「そこの近くの温泉は？」「その近くは？」は、前に出した所の近く
-        if named == nil, !shown.isEmpty, Self.matches(q, Self.pointedNearPattern) || (near && Self.matches(q, Self.referPattern)) {
+        if named == nil, !talk.about.isEmpty, Self.matches(q, Self.pointedNearPattern) || (near && Self.matches(q, Self.referPattern)) {
             var next = self
             next.near = false
             next.named = .around
-            next.spotIds = shown
+            next.spotIds = talk.about
             next.spotName = L("前に出した所", "the earlier spots")
             return next
         }
@@ -311,6 +345,9 @@ struct AskConditions: Equatable, Sendable {
             if next.season == nil, next.month == nil { next.season = before.season; next.month = before.month }
             if next.dayPart == nil { next.dayPart = before.dayPart }
             if next.keywords.isEmpty { next.keywords = before.keywords }
+            // 「富士山が見える所は？」→「近くなら？」の、見える相手
+            next.viewOf = before.viewOf
+            if before.viewOf != nil { next.spotIds = before.spotIds }
             return next
         }
         // 名前の書かれた質問、地名と見たいものの両方がある質問は、それだけで足りる
@@ -361,22 +398,24 @@ struct AskConditions: Equatable, Sendable {
         return next
     }
 
-    /// 新しい地名か見たいものがあり、前に出した所だけの話ではない（「そこは紅葉が見られる？」は、その所の話）
+    /// 前に出した所を断って、新しい地名か見たいものを言っている（「そこじゃなくて大阪は？」「そこはもう行ったから大阪の温泉を教えて」）。
+    /// 地名があるだけでは、前に出した所の話のまま（「そこは大阪から近い？」「そこ、紅葉は見られる？」）
     private func movesOn(_ q: String) -> Bool {
-        if Self.matches(q, "[1-5一二三四五]([つ番]目)|最初の|最後の") { return false }
-        if place != nil { return true }
-        return !subjects.isEmpty && !Self.matches(q, "(\(Self.referPattern))(は|で|も|に|から|の|って|なら)|ここ(は|の)")
+        guard place != nil || !subjects.isEmpty else { return false }
+        if Self.matches(q, "(\(Self.referPattern))((じゃ|では)な|は?、?(もう|いいから|いやだから))") { return true }
+        return place != nil && Self.matches(q, "(\(Self.referPattern))[^。？?]{0,8}(けど|けれど)")
     }
 
     /// 「そこ」「2つ目」が指す、前に出した所。指していなければ nil
-    static func pointed(_ q: String, shown: [String]) -> [String]? {
-        guard !shown.isEmpty else { return nil }
+    static func pointed(_ q: String, _ talk: Talk) -> [String]? {
+        let shown = talk.shown
+        guard !talk.about.isEmpty else { return nil }
         let order = ["最初の", "1つ目", "一つ目", "1番目", "2つ目", "二つ目", "2番目", "3つ目", "三つ目", "3番目", "4つ目", "四つ目", "4番目", "5つ目", "五つ目", "5番目"]
         let position = [0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4]
         for (w, i) in zip(order, position) where q.contains(w) && i < shown.count { return [shown[i]] }
         if q.contains("最後の"), let last = shown.last { return [last] }
         // 「それ以外」「そこの近く」は、その所のことではない
         guard !asksForOthers(q), !AskQuery.mentionsNear(q), !matches(q, pointedNearPattern) else { return nil }
-        return matches(q, referPattern) ? shown : nil
+        return matches(q, referPattern) ? talk.about : nil
     }
 }
