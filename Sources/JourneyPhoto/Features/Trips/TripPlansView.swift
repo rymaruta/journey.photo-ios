@@ -45,6 +45,11 @@ struct TripPlansView: View {
     @State private var showAsk = false
     @State private var aiJob: TripAIJobs.Job?
     @State private var showAIJob = false
+    /// 読めなかったあとの読み直しの間。並びを変えずに「もう一度」だけ止める（`shownStatus`）
+    @State private var isRetrying = false
+
+    /// 節の間
+    private static let gap: CGFloat = 14
 
     var body: some View {
         Group {
@@ -70,7 +75,7 @@ struct TripPlansView: View {
 
     private var content: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: Self.gap) {
                 // 大見出し（v2 の板 TripPlans: 明朝の題 → 件数）。件数は**聞けたときだけ**（`listSubtitle`）
                 VStack(alignment: .leading, spacing: JPSpace.xxs) {
                     Text(L("旅行プラン", "Trip plans"))
@@ -83,9 +88,6 @@ struct TripPlansView: View {
                         .foregroundStyle(WebTheme.text3)
                 }
 
-                if model.status == .failed {
-                    failedNotice
-                }
                 // **サーバーの言い分をそのまま出す**（上限の 403 と混雑を潰さない）
                 if let error = model.errorMessage {
                     Text(error)
@@ -93,24 +95,25 @@ struct TripPlansView: View {
                         .foregroundStyle(WebTheme.danger)
                 }
 
-                // 作る口は、一覧が取れていなくても出す——新しく作るのに一覧は要らない。
-                // 2026-11-15（札 #621・owner が採った磨き直しの案）: いちばん上に「AI で作る」の札（押すと1回で日程）と
-                // 「自分で頼む」。今の作る流れは「＋ 自分で選んで作る」の1行に下げる（入口の数は増やさない）
-                TripAIEntrySection(suggestions: aiSuggestions, usage: aiUsage,
-                                   start: startAI,
-                                   ask: { showAsk = true },
-                                   pickYourself: {
-                                       createdPlanId = nil
-                                       showCreate = true
-                                   })
-
-                planList
+                ForEach(Self.parts(savedFirst: savedFirst), id: \.self) { part in
+                    switch part {
+                    case .saved:
+                        failedBand
+                        savedTrips
+                            .padding(.top, JPSpace.xl - Self.gap)
+                    case .ai:
+                        aiEntry
+                            .padding(.top, savedFirst ? JPSpace.section - Self.gap : 0)
+                    case .list:
+                        planList
+                    }
+                }
             }
             .padding(.horizontal, JPSpace.gutter)
             .padding(.top, JPSpace.xs)
             .padding(.bottom, JPSpace.screenEnd)
         }
-        .task { await model.load(environment: environment) }
+        .task { await reload() }
         .task(id: auth.userId) { await loadMyTrips() }
         .task(id: auth.userId) {
             aiJobs.use(userId: auth.userId)
@@ -128,7 +131,7 @@ struct TripPlansView: View {
         // 画面の外で AI のプランができた（保存した）ら、一覧と今月の残りの回数を取り直す
         .onChange(of: planChanges.revision) { _, _ in
             Task {
-                await model.load(environment: environment)
+                await reload()
                 await reloadUsage()
             }
         }
@@ -143,7 +146,7 @@ struct TripPlansView: View {
                            index: aiIndex,
                            wishlist: wishlist.spotIds)
         }
-        .refreshable { await model.load(environment: environment) }
+        .refreshable { await reload() }
         // 一覧が取れたら、プランが無くなった旅の途中のもの（保存を止めたあとにプランを消した）を片づける
         .onChange(of: model.status == .loaded ? model.plans.map(\.planId) : nil) { _, ids in
             if let ids { offline.removeOrphanPartials(keeping: Set(ids)) }
@@ -157,7 +160,7 @@ struct TripPlansView: View {
             // 板の中の保存は一覧の失敗の文を消す（`write` が始めに消す）。保存せずに閉じた回は
             // 取り直して、一覧の本当の状態をもう一度出す。**保存してプランを開く回は取り直さない**
             guard let planId = createdPlanId else {
-                Task { await model.load(environment: environment) }
+                Task { await reload() }
                 return
             }
             createdPlanId = nil
@@ -257,38 +260,93 @@ struct TripPlansView: View {
         return L("\(head)\u{2002}行きたい場所\(wishlist)か所", "\(head)\u{2002}\(Plural.count(wishlist, "saved place"))")
     }
 
-    /// 読めなかった（v2 Components 06: 灰の印 → 何が起きたか → 「もう一度」）。**赤にしない**——
-    /// 読めないのは人の誤りではない
-    private var failedNotice: some View {
-        ErrorBanner(title: L("旅行プランを読み込めませんでした", "Couldn't load your trips"),
+    /// 一覧を読む。読めなかったあとの読み直しでは、答えが出るまで今の並びのままにする
+    /// （一度骨組みに戻すと、上に出した保存した旅が消えて、また現れる）
+    private func reload() async {
+        isRetrying = model.status == .failed
+        await model.load(environment: environment)
+        isRetrying = false
+    }
+
+    private var shownStatus: TripPlansModel.Status { isRetrying ? .failed : model.status }
+
+    private var savedFirst: Bool {
+        Self.showsSavedFirst(status: shownStatus, isOffline: connectivity.isOffline, hasSaved: !offline.saved.isEmpty)
+    }
+
+    /// 端末に保存した旅を、AI で作る所より上に出すか。圏外と分かっていれば、読み終えるのを待たずに出す（途中で並びを変えない）。
+    /// 一覧が読めているときは出さない（同じ旅が2度並ぶ）
+    nonisolated static func showsSavedFirst(status: TripPlansModel.Status, isOffline: Bool, hasSaved: Bool) -> Bool {
+        guard hasSaved else { return false }
+        switch status {
+        case .failed: return true
+        case .loading: return isOffline
+        case .loaded: return false
+        }
+    }
+
+    enum Part: Hashable { case saved, ai, list }
+
+    /// 大見出しの下に並べる順。
+    /// 2026-12-23 判断（札 #1055 の行6・板 TripPlansOffline）: 圏外・読めなかったときは、端末に保存した旅を
+    /// AI で作る所より上に出す（電波が無いとき、いちばん使うのは保存した旅。AI は圏外では作れない）
+    nonisolated static func parts(savedFirst: Bool) -> [Part] {
+        savedFirst ? [.saved, .ai, .list] : [.ai, .list]
+    }
+
+    /// 作る口は、一覧が取れていなくても出す——新しく作るのに一覧は要らない。
+    /// 2026-11-15（札 #621・owner が採った磨き直しの案）: 「AI で作る」の札（押すと1回で日程）と
+    /// 「自分で頼む」。今の作る流れは「＋ 自分で選んで作る」の1行に下げる（入口の数は増やさない）
+    private var aiEntry: some View {
+        TripAIEntrySection(suggestions: aiSuggestions, usage: aiUsage,
+                           start: startAI,
+                           ask: { showAsk = true },
+                           pickYourself: {
+                               createdPlanId = nil
+                               showCreate = true
+                           })
+    }
+
+    private static var failedTitle: String { L("旅行プランを読み込めませんでした", "Couldn't load your trips") }
+
+    /// 読めなかったことを言う帯（保存した旅の上に出す）
+    private var failedBand: some View {
+        JPStateBand(kind: connectivity.isOffline ? .offline : .partial, title: Self.failedTitle,
                     message: ErrorBanner.defaultMessage,
-                    isBusy: model.status == .loading) {
-            Task { await model.load(environment: environment) }
+                    isBusy: isRetrying || model.status == .loading,
+                    actionIdentifier: "trips.retry") {
+            Task { await reload() }
+        }
+    }
+
+    /// 端末に保存した旅（圏外で一覧が読めなくても開ける・板 72c）
+    private var savedTrips: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            JPEyebrowLine(OfflineTripText.featureName + "\u{2002}" + L("\(offline.saved.count)件", "\(offline.saved.count)"))
+            LazyVStack(spacing: 10) {
+                ForEach(offline.saved) { manifest in
+                    NavigationLink {
+                        OfflineTripView(manifest: manifest, preview: !connectivity.isOffline)
+                    } label: {
+                        offlineCard(manifest)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("trips.saved")
+                }
+            }
         }
     }
 
     @ViewBuilder
     private var planList: some View {
-        switch model.status {
+        switch shownStatus {
         case .loading:
-            JPLoadingState(kind: .rows)
+            if !savedFirst { JPLoadingState(kind: .rows) }
         case .failed:
-            // 上の1行が事情と再試行を出している。**端末に保存した旅があれば、それを出す**
-            // （圏外で一覧が読めなくても、保存した旅は開ける・板 72c）
-            if !offline.saved.isEmpty {
-                VStack(alignment: .leading, spacing: 10) {
-                    JPEyebrowLine(OfflineTripText.featureName + "\u{2002}" + L("\(offline.saved.count)件",
-                                                                               "\(offline.saved.count)"))
-                    LazyVStack(spacing: 10) {
-                        ForEach(offline.saved) { manifest in
-                            NavigationLink {
-                                OfflineTripView(manifest: manifest, preview: !connectivity.isOffline)
-                            } label: {
-                                offlineCard(manifest)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
+            // 保存した旅が無いときは、一覧の入る所の真ん中に理由と「もう一度」。**赤にしない**——読めないのは人の誤りではない
+            if !savedFirst {
+                ErrorBanner(title: Self.failedTitle, message: ErrorBanner.defaultMessage, isBusy: isRetrying) {
+                    Task { await reload() }
                 }
             }
         case .loaded:

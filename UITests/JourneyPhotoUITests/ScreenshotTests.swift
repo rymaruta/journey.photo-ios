@@ -2488,11 +2488,11 @@ final class ScreenshotTests: JPUITestCase {
     }
 
     /// **すれちがい**（板「10 すれちがい」・きっぷは案C・2026-10-16）: ホームの「カードが届きました」の札 →
-    /// 束を開く（表）→ 写真を押して全面 → 閉じる → 下を押して裏返す（裏）→「帳に入れる」→ すれちがい帳。起動の鍵（`-JPPreviewPass`・Debug のみ）で、公開一覧の
+    /// 束を開く（表）→ 写真を押して全面 → 閉じる → 下を押して裏返す（裏）→「帳を開く」→ すれちがい帳。起動の鍵（`-JPPreviewPass`・Debug のみ）で、公開一覧の
     /// 写真から見本のカードを7枚入れる（シミュレータには Bluetooth が無く、本物のカードは届かない）。
     ///
     /// **札が出なければ落とす**（ほかの試験の「出なければ抜ける」とは違う・2026-10-16 の読み直し）。
-    /// 束が開かない・閉じる／ありがとう／帳に入れるが 44pt 未満・帳が開かなければ落とす
+    /// 束が開かない・閉じる／ありがとう／帳を開くが 44pt 未満・帳が開かなければ落とす
     func testCapturesPass() {
         let app = XCUIApplication.jp()
         app.launchArguments += ["-legal.consent.version", "0"]
@@ -2540,7 +2540,7 @@ final class ScreenshotTests: JPUITestCase {
         let close = app.buttons["pass.viewer.close"].firstMatch
         let thanks = app.buttons["pass.viewer.thanks"].firstMatch
         let file = app.buttons["pass.viewer.file"].firstMatch
-        for (button, name) in [(close, "閉じる"), (thanks, "ありがとう"), (file, "帳に入れる")] {
+        for (button, name) in [(close, "閉じる"), (thanks, "ありがとう"), (file, "帳を開く")] {
             XCTAssertTrue(button.exists, "「\(name)」が無い")
             XCTAssertGreaterThanOrEqual(button.frame.height, 44, "「\(name)」が 44pt 未満")
         }
@@ -2555,10 +2555,10 @@ final class ScreenshotTests: JPUITestCase {
             shoot(app, "82a-すれちがいの束（ありがとうを送った）")
             assertThanksFit(app, when: "押した後（標準）")
         }
-        guard file.exists, file.isHittable else { return XCTFail("「帳に入れる」を押せない") }
+        guard file.exists, file.isHittable else { return XCTFail("「帳を開く」を押せない") }
         file.tap()
         let book = app.staticTexts["すれちがい帳"].firstMatch
-        XCTAssertTrue(book.waitForExistence(timeout: 10), "「帳に入れる」で帳が開かない")
+        XCTAssertTrue(book.waitForExistence(timeout: 10), "「帳を開く」で帳が開かない")
         Thread.sleep(forTimeInterval: 2)
         shoot(app, "83-すれちがい帳")
     }
@@ -2655,7 +2655,7 @@ final class ScreenshotTests: JPUITestCase {
         guard previous.exists, next.exists, count.exists else {
             return XCTFail("「‹」「›」・枚数が無い（‹=\(previous.exists)・›=\(next.exists)・枚数=\(count.exists)）")
         }
-        // 「1 / 7枚」の分母（見本の枚数）。画面の文は 2026-11-30（de16bd2f）から「7枚」（数と枚の間に空白なし・`PassViewerPager.countText`）。
+        // 「1 / 7枚」の分母（見本の枚数）。画面の文は 2026-11-30（de16bd2f）から「7枚」（数と枚の間に空白なし・`PassViewerPager.countParts`）。
         // 2026-12-06 判断（PR #846 の検証で落ちた）: 空白で切ると「7枚」が数にならなかった。「枚」を外して数を読む
         let first = count.label
         XCTContext.runActivity(named: "[passPager] 開いた時: 枚数「\(first)」・‹ \(previous.frame)・› \(next.frame)") { _ in }
@@ -6082,11 +6082,49 @@ final class ScreenshotTests: JPUITestCase {
         chatTab.tap()
         guard app.descendants(matching: .any)["tripShare.event"].firstMatch.waitForExistence(timeout: 10) else { return }
         shoot(app, "66d-旅行プラン（仲間と共有・会話）")
+        // お金のメモ（札 #1055）: 1人あたりが行より上、足すボタンは画面の中
+        let moneyTab = app.buttons["tripShare.tab.money"].firstMatch
+        if moneyTab.waitForExistence(timeout: 5) {
+            moneyTab.tap()
+            let per = app.descendants(matching: .any)["tripMoney.perPerson"].firstMatch
+            let row = app.descendants(matching: .any)["tripMoney.row"].firstMatch
+            let add = app.buttons["tripMoney.add"].firstMatch
+            XCTAssertTrue(per.waitForExistence(timeout: 10), "お金のメモに「1人あたり」が出ない")
+            shoot(app, "66m-旅行プラン（お金のメモ）")
+            if per.exists, row.exists { XCTAssertLessThan(per.frame.maxY, row.frame.minY, "「1人あたり」が行より下") }
+            XCTAssertTrue(add.isHittable, "「使ったお金を足す」が画面の中で押せない")
+        }
         let invite = app.buttons["tripShare.invite"].firstMatch
         guard invite.waitForExistence(timeout: 5) else { return }
         invite.tap()
         guard app.descendants(matching: .any)["tripShare.line"].firstMatch.waitForExistence(timeout: 10) else { return }
         shoot(app, "66e-旅行プラン（仲間を誘う）")
+    }
+
+    /// 圏外の旅行プランの一覧（札 #1055 の行6）: 保存した旅が、AI で作る所より上。見本は `-JPPreviewSavedTrips`
+    func testCapturesTripPlansOffline() {
+        let app = launchTrunk(["-JPTripPlanFixture", "YES", "-JPPreviewSavedTrips", "YES", "-JPPreviewOffline", "YES"])
+        guard openTripsRow(app, "trips.plans") else { return XCTFail("旅行プランの一覧が開かない") }
+        let saved = app.descendants(matching: .any).matching(identifier: "trips.saved").firstMatch
+        XCTAssertTrue(saved.waitForExistence(timeout: 10), "保存した旅が出ない")
+        XCTAssertTrue(app.buttons["trips.retry"].firstMatch.exists, "「もう一度」が無い")
+        waitUntilStill(saved)
+        let ai = app.descendants(matching: .any).matching(identifier: "tripAI.ask").firstMatch
+        if ai.exists { XCTAssertLessThan(saved.frame.maxY, ai.frame.minY, "保存した旅が AI で作る所より下") }
+        shoot(app, "66n-旅行プランの一覧（圏外）")
+        XCTAssertTrue(saved.isHittable, "保存した旅が最初の画面に入らない")
+    }
+
+    /// 写真が見られなくなった乗車券（札 #1055 の行8）: 灰色の窓と記号、押せない一行。見本は `-JPPreviewPassGone`
+    func testCapturesPassPhotoGone() {
+        let app = launchTrunk(["-JPPreviewPass", "YES", "-JPPreviewPassGone", "YES"])
+        let open = app.buttons["pass.home.open"].firstMatch
+        guard open.waitForExistence(timeout: 25) else { return XCTFail("ホームに乗車券の札が出ない") }
+        open.tap()
+        let line = app.staticTexts["この写真は見られなくなりました"].firstMatch
+        XCTAssertTrue(line.waitForExistence(timeout: 10), "見られなくなった文が出ない")
+        waitUntilStill(line)
+        shoot(app, "81g-すれちがいの束（写真が見られない）")
     }
 
     /// みんなの一冊（2026-12-14・頁23の案4）。共有した金沢のプランの「写真」で、あおの写真が日ごとに並び、
@@ -10257,6 +10295,11 @@ final class ScreenshotTests: JPUITestCase {
         // ジャケットは通信で来るので少し待つ
         Thread.sleep(forTimeInterval: 3)
         shoot(app, "10m-再生器の透け方（黒い写真の上）")
+        // Apple Music のリンク（審査 5.2.5）は帯の下の行に残り、別に押せる（札 #1055 の行12）
+        let links = app.buttons.matching(identifier: "song.appleMusic").allElementsBoundByIndex
+        let link = links.first { bar.frame.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }
+        XCTAssertNotNil(link, "帯の中に Apple Music のリンクが無い")
+        if let link { XCTAssertGreaterThan(link.frame.midY, bar.frame.midY, "リンクが曲名の行に戻った") }
 
         // 真ん中（模様の段）へ。長押しせずに引いて止めてから離す
         bar.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
@@ -11329,7 +11372,7 @@ final class ScreenshotTests: JPUITestCase {
 
     /// **乗車券の「写真のページを開く」（小さい iPhone・文字 xxxLarge）**（札 #763 確かめ役 10）。
     /// 束の字は xxxLarge で止まる（`PassViewerView.typeLimit`）。いちばん狭い画面で、券の下の1行が増えても、
-    /// 下のボタン（ありがとう・帳に入れる）が画面の外へ押し出されないか。いつもの機種でも流れる（数は同じ決まりで見る）。
+    /// 下のボタン（ありがとう・帳を開く）が画面の外へ押し出されないか。いつもの機種でも流れる（数は同じ決まりで見る）。
     /// 小さい機種では `screens` に `小さい画面` を足して流す
     func testCapturesPassOpenPhotoSmallLargeText() {
         let app = XCUIApplication.jp()
@@ -11357,13 +11400,13 @@ final class ScreenshotTests: JPUITestCase {
         _ = XCTWaiter().wait(for: [expectation(for: ready, evaluatedWith: link)], timeout: 10)
         Thread.sleep(forTimeInterval: 1)
         let window = app.windows.firstMatch.frame
-        // 狭い画面では券を縮めて、下のボタンを画面の中に残す（run 1917 は × と「帳に入れる」が画面の外だった）
+        // 狭い画面では券を縮めて、下のボタンを画面の中に残す（run 1917 は × と「帳を開く」が画面の外だった）
         print("measured [pass-small] window=\(window) link=\(link.frame) card=\(card.frame) deckScale=\(card.frame.height / 430)")
         XCTAssertTrue(window.contains(card.frame), "乗車券が画面の外にはみ出した（\(card.frame)）")
         XCTAssertGreaterThan(link.frame.minY, card.frame.maxY - 1, "「写真のページを開く」が乗車券に重なっている")
         shoot(app, "81t-乗車券の写真のページの行（小さい画面・文字 xxxLarge）")
         for (id, name) in [("pass.viewer.openPhoto", "写真のページを開く"), ("pass.viewer.thanks", "ありがとう"),
-                           ("pass.viewer.file", "帳に入れる"), ("pass.viewer.close", "閉じる")] {
+                           ("pass.viewer.file", "帳を開く"), ("pass.viewer.close", "閉じる")] {
             let b = app.buttons[id].firstMatch
             XCTAssertTrue(b.exists, "「\(name)」が無い")
             guard b.exists else { continue }
@@ -11375,7 +11418,7 @@ final class ScreenshotTests: JPUITestCase {
     }
 
     /// **すれちがいの束（大きい文字）**: 束の画面は送らないので字の伸びを xxxLarge で止めている（`PassViewerView.typeLimit`）。
-    /// 文字をアクセシビリティの XL にしても、下のボタン（ありがとう・帳に入れる）と × が画面の中で押せるか。
+    /// 文字をアクセシビリティの XL にしても、下のボタン（ありがとう・帳を開く）と × が画面の中で押せるか。
     /// 「ありがとう」を押した後（「送りました」・見本の束ではサーバーに送らない）も見る。
     /// 札が出なければ撮らずに抜ける。**出たのにボタンが画面の外・44pt 未満・押せなければ落とす**
     func testCapturesPassViewerLargeText() {
@@ -11401,7 +11444,7 @@ final class ScreenshotTests: JPUITestCase {
         shoot(app, "81x-大きい文字（すれちがいの束）")
         let window = app.windows.firstMatch.frame
         func checkButtons(_ when: String) {
-            for (id, name) in [("pass.viewer.close", "閉じる"), ("pass.viewer.thanks", "ありがとう"), ("pass.viewer.file", "帳に入れる"),
+            for (id, name) in [("pass.viewer.close", "閉じる"), ("pass.viewer.thanks", "ありがとう"), ("pass.viewer.file", "帳を開く"),
                                ("pass.viewer.next", "次の乗車券（›）")] {
                 let b = app.buttons[id].firstMatch
                 XCTAssertTrue(b.exists, "\(when)「\(name)」が無い")
@@ -11425,7 +11468,7 @@ final class ScreenshotTests: JPUITestCase {
         assertThanksFit(app, when: "押した後（大きい文字）")
     }
 
-    /// 束の下の「ありがとう」「すれちがい帳に入れる」の名前が切れていないか（2026-11-14）。字の切れは画面の木に出ないので、
+    /// 束の下の「ありがとう」「すれちがい帳を開く」の名前が切れていないか（2026-11-14）。字の切れは画面の木に出ないので、
     /// 見えない要素 `pass.viewer.actionsFit`（`PassThanksFitProbe`・`-JPPreviewLayoutProbe YES`）の「名前の要る幅」と、
     /// ボタンの実の幅を比べる。数は `measured passActions` の行に出す
     private func assertThanksFit(_ app: XCUIApplication, when: String) {
@@ -11447,7 +11490,7 @@ final class ScreenshotTests: JPUITestCase {
                                  "\(when): 「ありがとう」の名前が切れる（要る \(needThanks) > 幅 \(thanks.frame.width)）")
         if file.exists {
             XCTAssertLessThanOrEqual(needFile, file.frame.width + 0.5,
-                                     "\(when): 「すれちがい帳に入れる」が切れる（要る \(needFile) > 幅 \(file.frame.width)）")
+                                     "\(when): 「すれちがい帳を開く」が切れる（要る \(needFile) > 幅 \(file.frame.width)）")
         }
     }
 

@@ -2,7 +2,7 @@ import SwiftUI
 
 /// 旅行プランのお金のメモ（2026-12-13・次のおすすめ6案の案4・札 #896・板「PlanMoney」の模型）。
 ///
-/// 仲間と共有したプランの「日程 | 会話 | お金のメモ」の3つめ。使ったお金の一覧、合計と1人あたり、精算するならの送り方。
+/// 仲間と共有したプランの「日程 | 会話 | お金のメモ」の3つめ。上に合計と1人あたりと、精算するならの送り方、その下に使ったお金の一覧。
 /// **お金は動かさない**（メモだけ。決まりは `TripMoney`）。行を押すと直す・消す。仲間の誰でも書ける（サーバーが確かめる）
 struct TripMoneyPane: View {
     let planId: String
@@ -36,33 +36,54 @@ struct TripMoneyPane: View {
             .padding(.bottom, JPSpace.xl)
         }
         .accessibilityIdentifier("tripMoney.pane")
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if phase == .loaded, !book.items.isEmpty { addBar }
+        }
         .task(id: planId) { await reload() }
         .sheet(item: $editing) { target in
             TripMoneyEditSheet(planId: planId, target: target, book: book, me: me) { next in book = next }
         }
     }
 
-    @ViewBuilder
+    /// 2026-12-23 判断（札 #1055 の行5・板 TripMoney）: 1人あたりと精算をいちばん上へ。前は行の一覧の下で、
+    /// 行が増えると、知りたい答えが画面の外へ出ていた。足すボタンは画面の下（`addBar`）
     private var content: some View {
-        if book.items.isEmpty {
-            Text(L("宿代やごはん代など、誰がいくら出したかを書いておくと、1人あたりと精算の仕方がすぐ分かります。",
-                   "Note who paid for the stay, meals and more to see the per-person amount and how to settle up."))
-                .font(JPFont.footnote)
-                .foregroundStyle(WebTheme.text3)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, JPSpace.s)
-        } else {
-            VStack(spacing: 0) {
-                ForEach(book.items) { item in
-                    row(item)
-                    if item.id != book.items.last?.id {
-                        Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-                    }
+        ForEach(Self.parts(book), id: \.self) { part in
+            switch part {
+            case .empty:
+                EmptyState(icon: "wallet.pass",
+                           title: L("お金のメモはまだありません", "No expenses yet"),
+                           message: L("宿代やごはん代など、誰がいくら出したかを書いておくと、1人あたりと精算の仕方がすぐ分かります。",
+                                      "Note who paid for the stay, meals and more to see the per-person amount and how to settle up."),
+                           actionTitle: Self.addTitle, actionIdentifier: "tripMoney.add") { editing = .add }
+                    .disabled(!canAdd)
+            case .summary(let per):
+                summary(per: per)
+            case .items:
+                items
+            }
+        }
+    }
+
+    enum Part: Hashable { case empty, summary(perPerson: Int), items }
+
+    /// 上から並べる順
+    nonisolated static func parts(_ book: TripMoney.Book) -> [Part] {
+        if book.items.isEmpty { return [.empty] }
+        return (TripMoney.perPerson(book).map { [.summary(perPerson: $0)] } ?? []) + [.items]
+    }
+
+    @ViewBuilder
+    private var items: some View {
+        JPEyebrowLine(L("使ったお金", "Expenses"))
+        VStack(spacing: 0) {
+            ForEach(book.items) { item in
+                row(item)
+                if item.id != book.items.last?.id {
+                    Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
                 }
             }
         }
-        addButton
-        if !book.items.isEmpty { summary }
     }
 
     private func row(_ item: TripMoney.Expense) -> some View {
@@ -99,56 +120,82 @@ struct TripMoneyPane: View {
             Text(L("円", "yen")).font(JPFont.caption)
         }
         .foregroundStyle(WebTheme.foreground)
+        // 大きな文字や長い名前の横でも、額は折らずに1行（入らなければ縮める）
+        .lineLimit(1)
+        .minimumScaleFactor(0.6)
+        .layoutPriority(1)
     }
 
-    private var addButton: some View {
+    private static var addTitle: String { L("使ったお金を足す", "Add an expense") }
+
+    private var canAdd: Bool { !connectivity.isOffline && book.items.count < TripMoney.itemsMax }
+
+    /// 「使ったお金を足す」。行が増えても押せるよう、画面の下にいつも出す（写真の無い画面の主ボタン＝真鍮）。
+    /// まだ1件も無いときは、空の案内の中のボタンだけにする（同じボタンを2つ並べない）
+    private var addBar: some View {
         Button {
             editing = .add
         } label: {
-            Label(L("使ったお金を足す", "Add an expense"), systemImage: "plus")
-                .font(JPFont.footnote.weight(.semibold))
-                .jpOutlineButton(.regular, tone: .plain, fullWidth: true)
+            Label(Self.addTitle, systemImage: "plus").jpPillButton(.main(onPhoto: false))
         }
         .buttonStyle(.plain)
-        .disabled(connectivity.isOffline || book.items.count >= TripMoney.itemsMax)
+        .disabled(!canAdd)
+        .opacity(canAdd ? 1 : TripStyle.disabledOpacity)
         .accessibilityIdentifier("tripMoney.add")
+        // 曲が鳴っている間は、再生器の上へ積む（隠れて押せなくならない）
+        .staysAboveMiniPlayer()
+        .jpBottomBar()
     }
 
-    /// 合計と1人あたり、精算するなら
-    private var summary: some View {
-        VStack(alignment: .leading, spacing: JPSpace.s) {
-            if let per = TripMoney.perPerson(book) {
-                Text(TripMoney.totalLine(people: book.members.count, total: TripMoney.total(book)))
-                    .font(JPFont.footnote)
-                    .foregroundStyle(WebTheme.text2)
-                amount(per, size: 28)
+    /// 合計と1人あたり、精算するなら。大きい数が何の数か分かるよう「1人あたり」を数と同じ行に置く
+    private func summary(per: Int) -> some View {
+        let total = TripMoney.totalParts(people: book.members.count, total: TripMoney.total(book))
+        let transfers = TripMoney.settlements(book)
+        return VStack(alignment: .leading, spacing: JPSpace.xxs) {
+            (Text(total.lead) + Text(total.amount).foregroundStyle(WebTheme.foreground) + Text(total.tail))
+                .font(JPFont.footnote)
+                .foregroundStyle(WebTheme.text2)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: JPSpace.xs) { perPerson(per) }
+                VStack(alignment: .leading, spacing: 0) { perPerson(per) }
             }
-            let transfers = TripMoney.settlements(book)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("tripMoney.perPerson")
             if !transfers.isEmpty {
+                Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
+                    .padding(.vertical, JPSpace.xs)
                 // 眉ラベルは黒地の上なので真鍮（owner の好み）
                 Text(eyebrow: L("精算するなら", "To settle up"))
                     .jpEyebrow()
                     .foregroundStyle(WebTheme.accent)
-                    .padding(.top, JPSpace.xs)
                 ForEach(Array(transfers.enumerated()), id: \.offset) { _, transfer in
-                    HStack {
+                    HStack(alignment: .firstTextBaseline, spacing: JPSpace.xs) {
                         Text(TripMoney.transferLine(transfer, book: book, me: me))
                             .font(JPFont.body)
                             .foregroundStyle(WebTheme.foreground)
                             .lineLimit(2)
-                        Spacer(minLength: JPSpace.xs)
-                        Text(TripMoney.yen(transfer.amount) + L("円", " yen"))
-                            .font(JPFont.number(15, weight: .medium, relativeTo: .body))
-                            .foregroundStyle(WebTheme.foreground)
+                        Spacer(minLength: 0)
+                        amount(transfer.amount, size: 15)
                     }
+                    .frame(minHeight: 32)
                     .accessibilityElement(children: .combine)
                 }
             }
         }
-        .padding(JPSpace.m)
+        .padding(.horizontal, JPSpace.m)
+        .padding(.vertical, JPSpace.s)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: JPRadius.m))
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("tripMoney.summary")
+    }
+
+    @ViewBuilder
+    private func perPerson(_ per: Int) -> some View {
+        Text(L("1人あたり", "Per person"))
+            .font(JPFont.caption)
+            .foregroundStyle(WebTheme.text3)
+        amount(per, size: 28)
     }
 
     private func reload() async {

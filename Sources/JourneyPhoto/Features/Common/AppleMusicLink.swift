@@ -14,6 +14,8 @@ struct AppleMusicLink: View {
     var ground: Ground = .dark
     /// 狭い所では「Apple Music」だけを見せる（読み上げは「Apple Music で聴く」）
     var compact = false
+    /// 当たりを上へずらす量（すぐ下が入れ物の端で、下へ広げられない所）
+    var hitLift: CGFloat = 0
 
     enum Ground { case dark, photo }
 
@@ -40,7 +42,7 @@ struct AppleMusicLink: View {
                 .frame(minWidth: WebTheme.minTapTarget)
                 // 当たりは上下だけ広げる（2026-12-10 確かめ役: 四方に広げると、左の曲の再生のボタンに
                 // 14pt 食い込んでいた）。左右は字の幅か 44 の枠のまま
-                .contentShape(VerticalSlackShape(slack: Self.verticalSlack))
+                .contentShape(VerticalSlackShape(slack: Self.verticalSlack, lift: hitLift))
             }
             .buttonStyle(.plain)
             // 写真やガラスの上は白の字に影（板: 写真の上の字は黒 60% の影）
@@ -55,15 +57,17 @@ struct AppleMusicLink: View {
 /// 上下だけを `slack` ずつ広げた当たりの形（左右は広げない）
 struct VerticalSlackShape: Shape {
     var slack: CGFloat
+    /// 高さは変えずに上へずらす量
+    var lift: CGFloat = 0
 
     /// 当たりの枠（画面を持たない計算・単体テスト用）
-    static func hitRect(_ rect: CGRect, slack: CGFloat) -> CGRect {
-        rect.insetBy(dx: 0, dy: -slack)
+    static func hitRect(_ rect: CGRect, slack: CGFloat, lift: CGFloat = 0) -> CGRect {
+        rect.insetBy(dx: 0, dy: -slack).offsetBy(dx: 0, dy: -lift)
     }
 
     func path(in rect: CGRect) -> Path {
         var path = Path()
-        path.addRect(Self.hitRect(rect, slack: slack))
+        path.addRect(Self.hitRect(rect, slack: slack, lift: lift))
         return path
     }
 }

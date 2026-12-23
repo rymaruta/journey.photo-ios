@@ -86,7 +86,7 @@ final class PassOwnCardSpinTests: XCTestCase {
         // 読み上げの名前で上書きしない（中身＝裏のひとことが読まれなくなる）
         XCTAssertFalse(spin.contains(".accessibilityLabel(spokenName)"))
         let viewer = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassViewerView.swift")
-        for part in ["PassSpinTicket(yaw: yaw, front: content.face(), back: content.backFace()",
+        for part in ["PassSpinTicket(yaw: yaw, front: content.face(photoGone: gone), back: content.backFace()",
                      "@State private var spin = PassSpinDrag()", "spin.liveYaw(", "spin.end()",
                      "PassSpinTicket.spokenSide(yaw)"] {
             XCTAssertTrue(viewer.contains(part), "束の画面に \(part) が無い")

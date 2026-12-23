@@ -189,6 +189,8 @@ actor TripPlanFixtureStore {
     /// 本番と同じく取り消しを見る（本番は `RequestLimiter.acquire` が `Task.checkCancellation`・確かめ役の指摘）
     func list() throws -> [TripPlan] {
         try Task.checkCancellation()
+        // 保存した旅の見本（札 #1055）は、一覧が読めなかった形で撮る
+        if PreviewSession.savedTrips { throw URLError(.notConnectedToInternet) }
         return current()
     }
 
