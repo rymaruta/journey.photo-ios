@@ -31,15 +31,6 @@ struct AskPlace: Equatable, Sendable {
 
     func contains(_ spot: OfficialSpot) -> Bool { area.contains(spot) }
 
-    /// 県と市の組で、市のどれかがその県の中にあるか。県と市の組でなければ nil
-    static func inside(_ a: Area, _ b: Area) -> Bool? {
-        switch (a, b) {
-        case (.prefectures(let p), .cities(let c)), (.cities(let c), .prefectures(let p)):
-            return c.contains { p.contains(prefecture(ofKey: $0)) }
-        default: return nil
-        }
-    }
-
     /// この地名が、もう1つの地名にすっかり入るか（「石川以外」は、前の「金沢」も外す）
     func isInside(_ other: AskPlace) -> Bool {
         if area == other.area { return true }
@@ -241,6 +232,8 @@ struct AskSpotIndex: Sendable {
                         rank = 2
                         // 「富士山」の「富士」、「松島湾」の「松島」は、市や町のことではない
                         partOfName = range.upperBound < chars.count && "山川湖湾岳峠岬滝橋池沼塔".contains(chars[range.upperBound])
+                        // 「浜松町」の「浜松」も（「松島町」のように、その名前の町があるときと、「高山町並み」「高山町歩き」は別）
+                            || isOtherTown(chars, range, place)
                     }
                     if !partOfName, Self.startsWord(chars, range) { found.append((Match(range: range, hit: .place(place)), rank)) }
                 }
@@ -262,6 +255,14 @@ struct AskSpotIndex: Sendable {
             out.append(f.match)
         }
         return out.sorted { $0.range.lowerBound < $1.range.lowerBound }
+    }
+
+    /// 市の名前のすぐ後ろに「町」が続き、台帳にその町が無いか（「浜松町」）
+    private func isOtherTown(_ chars: [Character], _ range: Range<Int>, _ place: AskPlace) -> Bool {
+        let rest = String(chars[range.upperBound...].prefix(2))
+        guard rest.hasPrefix("町"), !["町並", "町歩", "町家", "町屋", "町中"].contains(rest), case .cities(let keys) = place.area else { return false }
+        let word = String(chars[range]) + "町"
+        return !keys.contains { $0.hasSuffix(word) }
     }
 
     static let topicsByWord: [String: [AskTopic]] = {

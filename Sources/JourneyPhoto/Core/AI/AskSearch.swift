@@ -95,8 +95,8 @@ enum AskSearch {
                 seen[area] = i + 1
                 // 名前の書かれた所そのもの（近くを聞かれた所、見える相手）は出さない
                 if named.contains(s.spotId) || c.excluded.contains(s.spotId) { continue }
-                // 「東京以外」「お寺以外」。見たいものは、種類と名前で分かる所だけを外す
-                if c.notPlaces.contains(where: { $0.contains(s) }) || c.notTopics.contains(where: { strength($0, s, texts: []) >= 0.5 }) { continue }
+                // 「東京以外」「お寺以外」
+                if c.notPlaces.contains(where: { $0.contains(s) }) || c.notTopics.contains(where: { isAbout($0, s) }) { continue }
                 if let place = c.place { if !place.contains(s) { continue } } else if !abroad, s.isAbroad, anchors.isEmpty, !(c.near && here != nil) { continue }
                 var km: Double?
                 if !anchors.isEmpty {
@@ -215,6 +215,19 @@ enum AskSearch {
         if t.id == "nightview", s.timeKeys.contains("dusk") { return 0.55 }
         // その季節、時間帯の案内があることだけ分かる（文にその言葉は無い）。ほかに合う所が無いときだけ残る
         return timed || t.season.map { s.hasSeason($0.rawValue) } ?? false ? 0.3 : 0
+    }
+
+    /// 「〜以外」で外す所か。種類と名前だけで見る（夜の案内があるだけの五稜郭を「夜景以外」で外さない）。
+    /// 種類で決まらないもの（夜景、朝日、紅葉）は、名前か概要にその言葉がある所
+    static func isAbout(_ t: AskTopic, _ s: OfficialSpot) -> Bool {
+        if !t.categories.isEmpty {
+            var plain = t
+            plain.season = nil
+            plain.dayPart = nil
+            return strength(plain, s, texts: []) >= 0.5
+        }
+        if t.notNames.contains(where: { has(s.name, $0) }) { return false }
+        return mentions([s.name] + [s.summary].compactMap { $0 }, t.names + t.texts)
     }
 
     private static func strength(_ need: Need, _ s: OfficialSpot, texts: [String], target: [Photo.Coords]) -> Double {

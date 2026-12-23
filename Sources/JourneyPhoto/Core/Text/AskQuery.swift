@@ -85,8 +85,10 @@ enum AskQuery {
 
     /// 近くの言葉がある所（畳んだ小文字の字で）。ひらがなの「まわり」「そば」は「〜のまわり」「〜のそば」「このまわり」と、
     /// 「駅まわり」「兼六園そば」だけ（「見てまわりたい」「おいしいそば」「ひまわり」は近くではない）。
+    /// 名前のすぐ後ろの「そば」は、食べる話（「深大寺そばはどこで食べられる？」）なら近くではない。
     /// `after`: 観光スポットの名前が終わる所
-    static func nearRanges(in chars: [Character], after nameEnds: Set<Int> = []) -> [Range<Int>] {
+    /// `sentence`: 文の全部（`chars` は、ほかの言葉に使った字を空けてあることがある）
+    static func nearRanges(in chars: [Character], after nameEnds: Set<Int> = [], sentence: String? = nil) -> [Range<Int>] {
         nearWords.flatMap { word -> [Range<Int>] in
             AskConditions.ranges(of: Array(word), in: chars).filter { r in
                 let after = String(chars[r.upperBound...].prefix(3))
@@ -94,6 +96,8 @@ enum AskQuery {
                 guard word == "まわり" || word == "そば" else { return true }
                 let before = r.lowerBound > 0 ? chars[r.lowerBound - 1] : " "
                 guard before == "の" || before == "こ" || before == "駅" || nameEnds.contains(r.lowerBound) else { return false }
+                if word == "そば", nameEnds.contains(r.lowerBound),
+                   (sentence ?? String(chars)).range(of: "食べ|食う|うまい|旨い|おいしい|美味し|名物|店|屋", options: .regularExpression) != nil { return false }
                 if word == "まわり" { return !["たい", "ます", "方"].contains { after.hasPrefix($0) } }
                 // 食べるそば。「〜のそばを歩きたい」は近く
                 if after.hasPrefix("を") { return ["を歩", "を散", "を通", "を巡", "を回"].contains { after.hasPrefix($0) } }
