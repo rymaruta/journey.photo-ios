@@ -45,6 +45,22 @@ final class SpotRouteFrameTests: XCTestCase {
         }
     }
 
+    /// 低い地図（大きな字）で名前が2行以上: × をよける余地が無ければ、よけずに寄ったままにする（世界全体まで引かない）
+    func testLowMapDoesNotZoomOutToTheWorld() throws {
+        // 最後の行は、× をよけても入りはするが、点が潰れるほど引く高さ
+        for (height, label, north) in [(201.0, 60.0, 0.0), (201, 90, 0), (210, 60, 0.05)] {
+            let west = Photo.Coords(lat: here.lat + north, lng: here.lng - 0.3)
+            let canvas = F.Canvas(width: 375, height: height, safeTop: 20, labelWidth: 180, labelHeight: label)
+            let r = try XCTUnwrap(F.rect(destination: west, origin: here, line: [here, west], canvas: canvas))
+            XCTAssertLessThan(r.width, 1, "\(height) \(label): 枠が世界より広い")
+            XCTAssertLessThan(r.width * 360, 1, "\(height) \(label): 0.3度の2点なのに引きすぎ")
+            for c in [here, west] {
+                let p = spot(c, r, canvas)
+                XCTAssertTrue((0...canvas.width).contains(p.x) && (canvas.safeTop...canvas.height).contains(p.y))
+            }
+        }
+    }
+
     /// 日付変更線をまたいでも、地球を1周する枠にならない
     func testAcrossTheDateLine() throws {
         let canvas = F.Canvas(width: 390, height: 410, safeTop: 47)

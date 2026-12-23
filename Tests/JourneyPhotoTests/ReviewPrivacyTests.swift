@@ -220,6 +220,36 @@ final class ReviewPrivacyTests: XCTestCase {
         XCTAssertFalse(en.contains("Your location is never sent."))
     }
 
+    /// 丸めない今いる場所を使う所が、審査メモ（`docs/APP_REVIEW.md`）と目的の文に書いた所だけか。
+    /// 増やすときは、メモと目的の文、プライバシーポリシーを直してから、ここに足す
+    func testUnroundedLocationStaysInTheRouteScreen() throws {
+        let sources = try allSwiftSources()
+        func users(_ word: String) -> Set<String> {
+            Set(sources.filter { $0.text.contains(word) }.map(\.path))
+        }
+        XCTAssertEqual(users("forCurrentLocation"), ["TravelEstimator.swift", "TripDayMapView.swift"])
+        XCTAssertEqual(users("from: .here"), ["SpotRouteModel.swift"])
+        // 道すじは今いる場所から始まる線なので、メモリの中だけで持つ
+        let route = sources.filter { $0.path.hasPrefix("SpotRoute") }
+        XCTAssertGreaterThanOrEqual(route.count, 5)
+        for file in route {
+            for word in ["UserDefaults", "FileManager", "write(to", "@AppStorage", "APIClient"] {
+                // 見本（Debug の起動引数）だけは UserDefaults から読む
+                if word == "UserDefaults", file.path == "SpotRouteFixture.swift" { continue }
+                XCTAssertFalse(file.text.contains(word), "\(file.path) が \(word) を使っている（道すじを残す、送るなら審査メモと食い違う）")
+            }
+        }
+    }
+
+    /// 審査メモが「座標はアプリを通らない」と言わない（返った道すじは、描く間アプリが持つ）
+    func testReviewDocTellsTheTruthAboutTheRoute() throws {
+        let doc = try AppSources.text("docs/APP_REVIEW.md"), yml = try AppSources.text("project.yml")
+        XCTAssertFalse(doc.contains("座標はアプリを通らない"))
+        XCTAssertFalse(yml.contains("アプリは座標を持たず"))
+        for text in [doc, yml] { XCTAssertTrue(text.contains("メモリの中だけ")) }
+        XCTAssertTrue(doc.contains("経路の画面で現在地を Apple の地図に渡す1文を足してから App Store に出す（owner の返事待ち）"))
+    }
+
     // MARK: - 6. すれちがいの説明が電波の中身と合う
 
     /// 電波に載る中身（`PassExchange.Payload` の欄）を、全部どこかで言っている。

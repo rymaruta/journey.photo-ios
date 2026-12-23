@@ -27,6 +27,8 @@ final class SpotRouteModel: ObservableObject {
         }
         /// 断られて止めている残りの秒
         var wait: @MainActor () -> TimeInterval? = { TravelEstimator.shared.waitSeconds() }
+        /// 断られた印を付ける（アプリ全体でしばらく聞かない）
+        var noteThrottled: @MainActor () -> Void = { TravelEstimator.shared.noteThrottled() }
         var gap: UInt64 = TravelEstimator.gapNanoseconds
         /// 1つの問い合わせを待つ上限（秒）。過ぎたら「読み込めませんでした」
         var timeout: Double = 12
@@ -324,7 +326,7 @@ final class SpotRouteModel: ObservableObject {
         switch outcome {
         case .answer(.seconds(let s)): set(s, mode: mode)
         case .answer(.unavailable): results.answers[mode] = .unavailable
-        case .throttled: TravelEstimator.shared.noteThrottled()
+        case .throttled: asks.noteThrottled()
         case .failedNetwork, .failedServer: failed.insert(mode)
         }
     }
@@ -341,7 +343,7 @@ final class SpotRouteModel: ObservableObject {
         Self.memo.store(results, slug: target.key, origin: origin, at: startedAt)
     }
 
-    // MARK: - マップで開く
+    // MARK: - Apple のマップで開く
 
     /// 選んでいる手段で Apple のマップを開く。時間を出していないときは、手段をマップに任せる
     func openMaps() {

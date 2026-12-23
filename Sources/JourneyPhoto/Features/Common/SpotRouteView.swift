@@ -30,7 +30,7 @@ extension View {
     }
 }
 
-/// 経路の画面（2026-12-23）。上に地図、下に 車、電車、徒歩の時間と着く時刻。案内だけを Apple のマップに渡す。
+/// 経路の画面（2026-12-23）。上に地図、下に車、電車など、歩きの時間と着く時刻。案内だけを Apple のマップに渡す。
 /// 決まりは `SpotRoute`、問い合わせは `SpotRouteModel`
 struct SpotRouteView: View {
 
@@ -86,6 +86,8 @@ struct SpotRouteView: View {
             sync()
         }
         .accessibilityElement(children: .contain)
+        // VoiceOver の「戻る」（2本指の Z）でも閉じられる
+        .accessibilityAction(.escape) { dismiss() }
         .accessibilityIdentifier("spotRoute")
     }
 
@@ -168,11 +170,18 @@ struct SpotRouteView: View {
         return Button { model.pick(mode) } label: {
             Group {
                 if typeSize >= .xxLarge {
-                    HStack(spacing: JPSpace.s) {
-                        Image(systemName: mode.symbol)
-                        Text(SpotRoute.label(mode)).font(JPFont.body)
-                        Spacer(minLength: JPSpace.xs)
-                        tileTime(time, picked: picked)
+                    // 1行に入らない大きさの字では、名前の下に時間を置く（「1時間12分」を「…」で切らない）
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: JPSpace.s) {
+                            tileName(mode)
+                            Spacer(minLength: JPSpace.xs)
+                            tileTime(time, picked: picked)
+                        }
+                        VStack(alignment: .leading, spacing: JPSpace.xxs) {
+                            HStack(spacing: JPSpace.s) { tileName(mode) }
+                            tileTime(time, picked: picked, lines: 2)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .padding(.horizontal, JPSpace.m)
                     .padding(.vertical, JPSpace.s)
@@ -199,8 +208,15 @@ struct SpotRouteView: View {
         .accessibilityIdentifier("spotRoute.mode.\(mode.rawValue)")
     }
 
+    /// 縦に積む札の、印と名前
+    @ViewBuilder
+    private func tileName(_ mode: SpotRoute.Mode) -> some View {
+        Image(systemName: mode.symbol)
+        Text(SpotRoute.label(mode)).font(JPFont.body)
+    }
+
     /// 骨組みも「—」も時間と同じ字の高さ（札の大きさが動かない）
-    private func tileTime(_ time: SpotRoute.Tile, picked: Bool) -> some View {
+    private func tileTime(_ time: SpotRoute.Tile, picked: Bool, lines: Int = 1) -> some View {
         let text: String
         var pending = false
         switch time {
@@ -212,7 +228,7 @@ struct SpotRouteView: View {
         }
         return Text(text)
             .font(JPFont.number(JPTypeScale.body, weight: picked ? .bold : .semibold, relativeTo: .subheadline))
-            .lineLimit(1)
+            .lineLimit(lines)
             .minimumScaleFactor(WebTheme.minimumScale(forTextSize: JPTypeScale.body))
             .opacity(pending ? 0 : 1)
             .background { if pending { bone(picked: picked) } }
@@ -311,7 +327,7 @@ struct SpotRouteView: View {
 
     // MARK: - 下のボタン
 
-    /// 主ボタンは1つ（写真の無い画面なので真鍮）。現在地が要るときだけ、その下に「マップで開く」を線で足す
+    /// 主ボタンは1つ（写真の無い画面なので真鍮）。現在地が要るときだけ、その下に「Apple のマップで開く」を線で足す
     private var buttons: some View {
         VStack(spacing: JPSpace.s) {
             switch model.stage {
@@ -325,13 +341,8 @@ struct SpotRouteView: View {
             case .locationFailed:
                 main(Labels.Common.retry, id: "spotRoute.retry") { location.locate() }
                 mapsButton(SpotRoute.openMaps, main: false)
-            case .locating:
-                mapsButton(SpotRoute.startTitle(model.picked ?? .automobile), main: true)
-            case .times:
-                mapsButton(model.trouble == nil ? SpotRoute.startTitle(model.selected ?? .automobile) : SpotRoute.openMaps,
-                           main: true)
-            case .checking, .offline, .far:
-                mapsButton(SpotRoute.openMaps, main: true)
+            case .checking, .locating, .offline, .far, .times:
+                mapsButton(SpotRoute.mapsTitle(model.stage, mode: model.selected, trouble: model.trouble), main: true)
             }
         }
         .padding(.horizontal, JPSpace.gutter)

@@ -10,11 +10,11 @@ final class SpotRouteTests: JPUITestCase {
         let car = app.buttons["spotRoute.mode.automobile"].firstMatch, train = app.buttons["spotRoute.mode.transit"].firstMatch
         XCTAssertTrue(car.waitForExistence(timeout: 10), "手段の札が無い")
         XCTAssertTrue(car.isSelected, "車が選ばれていない")
-        XCTAssertTrue(app.buttons["マップで案内を始める"].firstMatch.isHittable, "案内のボタンが画面の外")
+        XCTAssertTrue(app.buttons["Apple のマップで案内を始める"].firstMatch.isHittable, "案内のボタンが画面の外")
         shoot(app, "車")
         train.tap()
         XCTAssertTrue(waitForPredicate(train, "isSelected == true", timeout: 5), "電車に替わらない")
-        XCTAssertTrue(app.buttons["マップで乗り換えを見る"].firstMatch.exists, "電車のボタンの言葉が違う")
+        XCTAssertTrue(app.buttons["Apple のマップで乗り換えを見る"].firstMatch.exists, "電車のボタンの言葉が違う")
         shoot(app, "電車")
         let close = app.buttons["spotRoute.close"].firstMatch
         close.tap()
@@ -22,7 +22,7 @@ final class SpotRouteTests: JPUITestCase {
 
         for (kind, name) in [("nolocation", "現在地を使っていない"), ("offline", "圏外")] {
             let app = open(kind)
-            XCTAssertTrue(app.buttons["spotRoute.maps"].firstMatch.waitForExistence(timeout: 10), "\(name): 「マップで開く」が無い")
+            XCTAssertTrue(app.buttons["spotRoute.maps"].firstMatch.waitForExistence(timeout: 10), "\(name): 「Apple のマップで開く」が無い")
             XCTAssertEqual(app.buttons["spotRoute.useLocation"].firstMatch.exists, kind == "nolocation", name)
             shoot(app, name)
         }
@@ -39,9 +39,9 @@ final class SpotRouteTests: JPUITestCase {
     }
 
     private func shoot(_ app: XCUIApplication, _ name: String) {
-        // 地図の絵が出るまで
-        let close = app.buttons["spotRoute.close"].firstMatch
-        _ = holdsFor(seconds: 3) { close.exists }
+        // 画面が下から上がり終わり、下のボタンの枠が止まるまで。地図の絵（通信で届く）は、出たことを外から知る口が無いので待たない
+        let maps = app.buttons["spotRoute.maps"].firstMatch
+        XCTAssertTrue(waitUntilStill(maps), "\(name): 下のボタンの枠が止まらない")
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "87-経路の画面（\(name)）"
         shot.lifetime = .keepAlways

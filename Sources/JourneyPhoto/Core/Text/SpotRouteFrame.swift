@@ -66,15 +66,22 @@ enum SpotRouteFrame {
         if let origin { points.append(Point(origin, .around(hereRadius), near: destination)) }
         points += thinned(line).map { Point($0, .around(4), near: destination) }
         let span = points.count == 1 ? aloneSpan : closestSpan
-        let high = fit(points, top: canvas.safeTop + margin, canvas: canvas, span: span)
+        let high = fit(points, top: canvas.safeTop + margin, canvas: canvas, span: span).rect
         // 名前や線が × の下に入るときだけ、× の下から使う（いつも避けると、地図の上が無駄に空く）
         let hidden = points.contains { p in
             let px = (p.x - high.x) / high.width * canvas.width - p.box.left
             let py = (p.y - high.y) / high.height * canvas.height - p.box.top
             return px < canvas.closeRight + 4 && py < canvas.closeBottom + 4
         }
-        return hidden ? fit(points, top: canvas.closeBottom + margin, canvas: canvas, span: span) : high
+        guard hidden else { return high }
+        // 低い地図で名前が2行以上だと、× の下には入りきらない、または点が潰れるほど引かないと入らない。
+        // そのときは × をよけない（名前が少し隠れる方が、道の見えない地図よりよい）
+        let low = fit(points, top: canvas.closeBottom + margin, canvas: canvas, span: span)
+        return low.fits && low.rect.width <= high.width * widestDetour ? low.rect : high
     }
+
+    /// × をよけるために引いてよい倍率
+    private static let widestDetour = 4.0
 
     private struct Point {
         let x: Double, y: Double
@@ -92,8 +99,9 @@ enum SpotRouteFrame {
         }
     }
 
-    /// 全部の点が入るいちばん大きな倍率を探し、余った分は左右と上下に等しく空ける
-    private static func fit(_ points: [Point], top: Double, canvas: Canvas, span: Double) -> Rect {
+    /// 全部の点が入るいちばん大きな倍率を探し、余った分は左右と上下に等しく空ける。
+    /// `fits` は、入る倍率が1つでも見つかったか（無ければ `rect` は世界全体より広い）
+    private static func fit(_ points: [Point], top: Double, canvas: Canvas, span: Double) -> (rect: Rect, fits: Bool) {
         let roomX = canvas.width - 2 * margin
         let roomY = max(1, canvas.height - top - bottomInset)
         /// 倍率（1 = 世界1周あたりの pt）のときに要る広さと、その左上
@@ -102,17 +110,22 @@ enum SpotRouteFrame {
             let t = points.map { $0.y * s - $0.box.top }.min() ?? 0, b = points.map { $0.y * s + $0.box.bottom }.max() ?? 0
             return (l, r - l, t, b - t)
         }
-        var low = canvas.width / 2, high = canvas.width / (span / 360)
+        var low = canvas.width / 2, high = canvas.width / (span / 360), fits = false
         for _ in 0..<60 {
             // 倍率は桁が大きく違うので、比で半分ずつ詰める
             let mid = (low * high).squareRoot()
             let e = extent(mid)
-            if e.width <= roomX && e.height <= roomY { low = mid } else { high = mid }
+            if e.width <= roomX && e.height <= roomY {
+                low = mid
+                fits = true
+            } else {
+                high = mid
+            }
         }
         let e = extent(low)
         let left = e.left - margin - (roomX - e.width) / 2
         let up = e.top - top - max(0, roomY - e.height) / 2
-        return Rect(x: left / low, y: up / low, width: canvas.width / low, height: canvas.height / low)
+        return (Rect(x: left / low, y: up / low, width: canvas.width / low, height: canvas.height / low), fits)
     }
 
     // MARK: - 線

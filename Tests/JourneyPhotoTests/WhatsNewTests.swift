@@ -119,6 +119,10 @@ final class WhatsNewTests: XCTestCase {
         XCTAssertEqual(v165.version, "1.6.5")
         XCTAssertEqual(v165.items.map(\.destination), [.search])
         XCTAssertFalse(v165.items.contains { $0.detail.ja.contains("・") }, "中黒で区切らない")
+        // アプリの下のタブ「マップ」と取り違えない。手段の呼び名は経路の画面と同じ
+        let route = try XCTUnwrap(v165.items.first).detail
+        XCTAssertTrue(route.ja.contains("Apple のマップで始められます") && route.ja.contains("車や電車、歩きでの時間"), route.ja)
+        XCTAssertTrue(route.en.contains("Apple Maps") && route.en.contains("by car, transit and on foot"), route.en)
         XCTAssertFalse(v165.announce)
         // 1.6.4（2026-12-23）: 海外の国の一覧（#1051）と、AI に聞くの探し方（#1052）。告知のシートは出さない
         let v164 = try XCTUnwrap(all.first { $0.version == "1.6.4" })

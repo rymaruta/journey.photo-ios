@@ -69,13 +69,8 @@ enum SpotRoute {
     /// 道すじの線を引ける手段か。公共交通は、Apple の地図が時間だけを返す
     static func drawsLine(_ mode: Mode) -> Bool { mode != .transit }
 
-    static func label(_ mode: Mode) -> String {
-        switch mode {
-        case .automobile: return L("車", "Car")
-        case .transit: return L("電車", "Train")
-        case .walking: return L("徒歩", "Walk")
-        }
-    }
+    /// 札の名前。旅行プランと同じ呼び名（Apple の公共交通はバスや船も含むので「電車など」）
+    static func label(_ mode: Mode) -> String { mode.label }
 
     /// 札の時間「1時間12分」（頁の「車 1時間12分」と同じ書き方）
     static func duration(_ seconds: Int) -> String { SpotDayBand.duration(SpotArrival.minutes(seconds)) }
@@ -242,24 +237,24 @@ enum SpotRoute {
 
     // MARK: - 距離
 
-    /// 「道のりは 58 km」。1km より短ければ 10m の単位、10km より短ければ小数1桁
+    /// 「道のりは 58km」。1km より短ければ 10m の単位、10km より短ければ小数1桁
     static func roadLine(meters: Double) -> String {
-        let text: String
+        let number: String, unit: String
         if meters < 995 {
-            text = "\(max(10, Int((meters / 10).rounded()) * 10)) m"
+            (number, unit) = ("\(max(10, Int((meters / 10).rounded()) * 10))", "m")
         } else if meters < 9950 {
-            text = String(format: "%.1f km", meters / 1000)
+            (number, unit) = (String(format: "%.1f", meters / 1000), "km")
         } else {
-            text = "\(TravelDistance.formatted((meters / 1000).rounded())) km"
+            (number, unit) = (TravelDistance.formatted((meters / 1000).rounded()), "km")
         }
-        return L("道のりは \(text)", "Distance: \(text)")
+        return L("道のりは \(number)\(unit)", "Distance: \(number) \(unit)")
     }
 
-    /// 「直線で 58 km です」。位置も行き先も約1kmの粗さなので、1km より細かくは言わない
+    /// 「直線で 58km です」。位置も行き先も約1kmの粗さなので、1km より細かくは言わない
     static func straightLine(_ km: Double) -> String {
-        guard km >= 1 else { return L("直線で 1 km 以内です", "Within 1 km in a straight line") }
+        guard km >= 1 else { return L("直線で 1km 以内です", "Within 1 km in a straight line") }
         let text = TravelDistance.formatted(km.rounded())
-        return L("直線で \(text) km です", "\(text) km in a straight line")
+        return L("直線で \(text)km です", "\(text) km in a straight line")
     }
 
     // MARK: - 言葉
@@ -278,12 +273,12 @@ enum SpotRoute {
             let kept = L("現在地は journey.photo に送りません", "Your location is never sent to journey.photo.")
             if denied {
                 return Words(headline: L("ここまでの時間を見る", "See how long it takes"),
-                             detail: L("位置情報がオフになっています。設定でオンにすると、車、電車、徒歩の時間と道すじが出ます。\(kept)",
-                                       "Location is turned off. Turn it on in Settings to see times and routes by car, train and on foot. \(kept)"))
+                             detail: L("位置情報がオフになっています。設定でオンにすると、車や電車、歩きでの時間と道すじが出ます。\(kept)",
+                                       "Location is turned off. Turn it on in Settings to see times and routes by car, transit and on foot. \(kept)"))
             }
             return Words(headline: L("ここまでの時間を見る", "See how long it takes"),
-                         detail: L("現在地を使うと、車、電車、徒歩の時間と道すじが出ます。\(kept)",
-                                   "Use your location to see times and routes by car, train and on foot. \(kept)"))
+                         detail: L("現在地を使うと、車や電車、歩きでの時間と道すじが出ます。\(kept)",
+                                   "Use your location to see times and routes by car, transit and on foot. \(kept)"))
         case .locationFailed:
             return Words(headline: L("現在地を取れませんでした", "Couldn't get your location"),
                          detail: L("少し待ってから、もう一度試してください", "Wait a moment and try again."))
@@ -291,7 +286,7 @@ enum SpotRoute {
             return offlineWords(km)
         case .far(let km):
             return Words(headline: L("遠いため、ここでは時間を出せません", "Too far to show travel times here"),
-                         detail: L("\(straightLine(km))。行き方は、マップで調べてください", "\(straightLine(km)). Look up how to get there in Maps."))
+                         detail: L("\(straightLine(km))。行き方は、Apple のマップで調べてください", "\(straightLine(km)). Look up how to get there in Apple Maps."))
         }
     }
 
@@ -319,12 +314,12 @@ enum SpotRoute {
             return Words(headline: L("時間を読み込めませんでした", "Couldn't load travel times"),
                          detail: L("電波の状態を確かめて、もう一度試してください", "Check your connection and try again."))
         case .noWay:
-            let other = L("ほかの行き方を選ぶか、マップで調べてください", "Choose another way, or look it up in Maps.")
+            let other = L("ほかの行き方を選ぶか、Apple のマップで調べてください", "Choose another way, or look it up in Apple Maps.")
             switch mode {
             case .automobile:
                 return Words(headline: L("車で行ける道が見つかりません", "No driving route found"), detail: other)
             case .transit:
-                return Words(headline: L("電車での時間が分かりません", "No train times found"), detail: other)
+                return Words(headline: L("電車やバスでの時間が分かりません", "No transit times found"), detail: other)
             case .walking:
                 return Words(headline: L("歩いて行ける道が見つかりません", "No walking route found"), detail: other)
             }
@@ -332,7 +327,7 @@ enum SpotRoute {
     }
 
     static var transitNote: String {
-        L("道すじと乗り換えは、マップで見られます", "See the route and transfers in Maps")
+        L("道すじと乗り換えは、Apple のマップで見られます", "See the route and transfers in Apple Maps")
     }
     static var lineFailedNote: String { L("道すじを読み込めませんでした", "Couldn't load the route") }
     /// 名前で探し直せず、約1kmに丸めた座標のまま使うとき
@@ -346,11 +341,22 @@ enum SpotRoute {
 
     static var useLocation: String { L("現在地を使う", "Use my location") }
     static var openSettings: String { L("設定を開く", "Open Settings") }
-    static var openMaps: String { L("マップで開く", "Open in Maps") }
+    /// 渡す先は「Apple のマップ」と言う（「マップ」だけだと、アプリの下のタブの名前と取り違える。旅行プランの区間のシートと同じ）
+    static var openMaps: String { L("Apple のマップで開く", "Open in Apple Maps") }
     static var openingMaps: String { L("開いています…", "Opening…") }
     /// 下のボタン（時間を出しているとき）
     static func startTitle(_ mode: Mode) -> String {
-        mode == .transit ? L("マップで乗り換えを見る", "See transfers in Maps") : L("マップで案内を始める", "Start directions in Maps")
+        mode == .transit ? L("Apple のマップで乗り換えを見る", "See transfers in Apple Maps")
+            : L("Apple のマップで案内を始める", "Start directions in Apple Maps")
+    }
+
+    /// 主ボタンの文。案内を約束するのは、選んだ手段の時間を出しているときだけ
+    /// （位置を待っている間に押すと、手段を渡さずに開く・`SpotRouteModel.openMaps`）
+    static func mapsTitle(_ stage: Stage, mode: Mode?, trouble: Trouble?) -> String {
+        switch stage {
+        case .times where trouble == nil: return startTitle(mode ?? .automobile)
+        case .checking, .locating, .needsLocation, .locationFailed, .offline, .far, .times: return openMaps
+        }
     }
 
     /// 入口の「経路」の読み上げのヒント

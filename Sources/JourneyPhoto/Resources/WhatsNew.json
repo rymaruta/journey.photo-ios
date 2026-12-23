@@ -8,7 +8,7 @@
         {
           "symbol": "arrow.triangle.turn.up.right.diamond",
           "title": { "ja": "行くまでの時間と道が分かる", "en": "See how long it takes" },
-          "detail": { "ja": "観光スポットの「経路」を押すと、今いる場所からの車、電車、徒歩の時間と、着く時刻が出ます。日の入りに間に合うかも分かります。案内はそのままマップで始められます。", "en": "Tap Directions on a spot to see times by car, train and on foot, when you'll arrive, and whether you'll make sunset. Then start directions in Maps." },
+          "detail": { "ja": "観光スポットの「経路」を押すと、今いる場所からの車や電車、歩きでの時間と、着く時刻が出ます。日の入りに間に合うかも分かります。案内はそのまま Apple のマップで始められます。", "en": "Tap Directions on a spot to see times by car, transit and on foot, when you'll arrive, and whether you'll make sunset. Then start directions in Apple Maps." },
           "destination": "search"
         }
       ]

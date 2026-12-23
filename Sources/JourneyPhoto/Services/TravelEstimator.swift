@@ -129,7 +129,9 @@ final class TravelEstimator: ObservableObject {
     /// 出発点
     enum Origin {
         case at(CLLocationCoordinate2D)
-        /// 今いる場所。**座標はアプリを通らない**——`MKMapItem.forCurrentLocation()` を渡し、位置は MapKit が端末から取る
+        /// 今いる場所。`MKMapItem.forCurrentLocation()` を渡し、丸めない位置は MapKit が端末から取って Apple の地図に渡す
+        /// （アプリが自分で取るのは km 級の位置だけ）。返った道すじは今いる場所から始まる線なので、
+        /// 描くためにメモリの中だけで持ち、保存も送信もしない
         case here
     }
 

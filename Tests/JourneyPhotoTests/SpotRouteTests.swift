@@ -196,13 +196,43 @@ final class SpotRouteTests: XCTestCase {
     // MARK: - 距離と言葉
 
     func testDistances() {
-        XCTAssertEqual(SpotRoute.roadLine(meters: 58_200), L("道のりは 58 km", "Distance: 58 km"))
-        XCTAssertEqual(SpotRoute.roadLine(meters: 5_840), L("道のりは 5.8 km", "Distance: 5.8 km"))
-        XCTAssertEqual(SpotRoute.roadLine(meters: 9_960), L("道のりは 10 km", "Distance: 10 km"))
-        XCTAssertEqual(SpotRoute.roadLine(meters: 846), L("道のりは 850 m", "Distance: 850 m"))
-        XCTAssertEqual(SpotRoute.roadLine(meters: 996), L("道のりは 1.0 km", "Distance: 1.0 km"))
-        XCTAssertEqual(SpotRoute.straightLine(57.6), L("直線で 58 km です", "58 km in a straight line"))
-        XCTAssertEqual(SpotRoute.straightLine(0.4), L("直線で 1 km 以内です", "Within 1 km in a straight line"))
+        XCTAssertEqual(SpotRoute.roadLine(meters: 58_200), L("道のりは 58km", "Distance: 58 km"))
+        XCTAssertEqual(SpotRoute.roadLine(meters: 5_840), L("道のりは 5.8km", "Distance: 5.8 km"))
+        XCTAssertEqual(SpotRoute.roadLine(meters: 9_960), L("道のりは 10km", "Distance: 10 km"))
+        XCTAssertEqual(SpotRoute.roadLine(meters: 846), L("道のりは 850m", "Distance: 850 m"))
+        XCTAssertEqual(SpotRoute.roadLine(meters: 996), L("道のりは 1.0km", "Distance: 1.0 km"))
+        XCTAssertEqual(SpotRoute.straightLine(57.6), L("直線で 58km です", "58 km in a straight line"))
+        XCTAssertEqual(SpotRoute.straightLine(0.4), L("直線で 1km 以内です", "Within 1 km in a straight line"))
+    }
+
+    /// 地図の画面を渡す先は、アプリの下のタブ「マップ」と取り違えない名前で言う（「新しくなったこと」の文は `WhatsNewTests`）
+    func testNamesAppleMaps() throws {
+        var all = [SpotRoute.openMaps, SpotRoute.transitNote] + SpotRoute.modes.map { SpotRoute.startTitle($0) }
+        all.append(try XCTUnwrap(SpotRoute.words(.far(9700))?.detail))
+        all += SpotRoute.modes.compactMap { SpotRoute.words(.noWay, mode: $0).detail }
+        for text in all {
+            XCTAssertTrue(text.contains("Apple のマップ"), text)
+            XCTAssertFalse(text.replacingOccurrences(of: "Apple のマップ", with: "").contains("マップ"), text)
+        }
+    }
+
+    /// 手段の呼び名は旅行プランと同じ。Apple の公共交通はバスや船も含むので「電車」と言い切らない
+    func testModeNamesMatchTheTripPlan() throws {
+        for mode in SpotRoute.modes { XCTAssertEqual(SpotRoute.label(mode), mode.label) }
+        for text in [SpotRoute.words(.needsLocation(denied: false))?.detail, SpotRoute.words(.needsLocation(denied: true))?.detail] {
+            XCTAssertTrue(try XCTUnwrap(text).contains("車や電車、歩きでの時間"), text ?? "")
+        }
+        XCTAssertEqual(SpotRoute.words(.noWay, mode: .transit).headline,
+                       L("電車やバスでの時間が分かりません", "No transit times found"))
+    }
+
+    /// 案内を約束するのは、時間を出しているときだけ。位置を待っている間に押すと、手段を渡さずに開く
+    func testMapsTitlePromisesDirectionsOnlyWithTimes() {
+        for mode in SpotRoute.modes {
+            XCTAssertEqual(SpotRoute.mapsTitle(.locating, mode: mode, trouble: nil), SpotRoute.openMaps)
+            XCTAssertEqual(SpotRoute.mapsTitle(.times, mode: mode, trouble: nil), SpotRoute.startTitle(mode))
+            XCTAssertEqual(SpotRoute.mapsTitle(.times, mode: mode, trouble: .noWay), SpotRoute.openMaps)
+        }
     }
 
     /// 出せないときは、必ず何が分からないかと次の一手を言う。中黒を使わない

@@ -15,6 +15,11 @@ final class SpotRouteModelTests: XCTestCase {
         var waits: [TimeInterval] = []
         /// 名前で探し直した地点（nil なら見つからない）
         var found: SpotDirections.Found?
+        /// 断られた印を付けた回数と、付けたときにすること
+        var throttled = 0
+        var onThrottled: (() -> Void)?
+        /// 道すじを聞かれて答えを返す前にすること
+        var duringLine: (@MainActor () -> Void)?
         /// 道すじを聞いた行き先の緯度
         var lineTo: [Double] = []
 
@@ -25,9 +30,15 @@ final class SpotRouteModelTests: XCTestCase {
                 line: { to, mode in
                     self.log.append("line.\(mode)")
                     self.lineTo.append(to.latitude)
-                    return self.lines[mode] ?? .route(TravelEstimator.Route(seconds: 660, meters: 5000, points: []))
+                    let answer = self.lines[mode]
+                    self.duringLine?()
+                    return answer ?? .route(TravelEstimator.Route(seconds: 660, meters: 5000, points: []))
                 },
                 wait: { self.waits.isEmpty ? nil : self.waits.removeFirst() },
+                noteThrottled: {
+                    self.throttled += 1
+                    self.onThrottled?()
+                },
                 gap: 1, timeout: 5)
         }
     }
@@ -37,6 +48,15 @@ final class SpotRouteModelTests: XCTestCase {
     /// 試験ごとに別の行き先（控えはアプリで1つなので、混ざらないように）
     private func target(_ name: String = #function) -> SpotRoute.Target {
         SpotRoute.Target(name: name, coords: Photo.Coords(lat: 35.1, lng: 135.1))
+    }
+
+    /// 条件が成り立つまで待つ（成り立ったらすぐ進む。秒の長さには頼らない）
+    private func until(_ condition: () -> Bool, file: StaticString = #filePath, line: UInt = #line) async {
+        for _ in 0..<2000 {
+            if condition() { return }
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+        XCTFail("成り立たないまま終わった", file: file, line: line)
     }
 
     private func settle(_ model: SpotRouteModel, file: StaticString = #filePath, line: UInt = #line) async {
@@ -154,14 +174,63 @@ final class SpotRouteModelTests: XCTestCase {
     /// Apple に断られて止めている間は聞かずに待ち、明けたら続ける
     func testWaitsWhileThrottled() async {
         let maps = Maps()
-        maps.waits = [0.05]
+        maps.waits = [3600]
         let model = SpotRouteModel(target: target(), asks: maps.asks)
         model.appear()
         model.update(place: .at(here), offline: false)
-        try? await Task.sleep(nanoseconds: 20_000_000)
-        XCTAssertFalse(maps.log.contains("line.automobile"), "断られている間に聞いた")
+        await until { model.isWaiting }
+        XCTAssertEqual(maps.log, ["match"], "断られている間に聞いた")
+        XCTAssertEqual(model.trouble, .busy)
+        XCTAssertEqual(model.tile(.automobile), .pending)
+        // 1時間の待ちは、画面を離れると終わる。戻ったときには明けている
+        model.disappear()
         await settle(model)
-        XCTAssertEqual(maps.log.count, 4)
+        XCTAssertEqual(maps.log, ["match"])
+        model.appear()
+        await settle(model)
+        XCTAssertFalse(model.isWaiting)
+        XCTAssertEqual(maps.log, ["match", "line.automobile", "time.transit", "time.walking"])
+    }
+
+    /// 聞いた答えが「断られた」: 印を付け、時間も「道が無い」も「読み込めない」も言わずに待ち、明けたら同じことを聞き直す
+    func testThrottledAnswerIsAskedAgainAfterTheWait() async {
+        let maps = Maps()
+        maps.lines[.automobile] = .failed(.throttled)
+        maps.onThrottled = { maps.waits = [3600] }
+        let model = SpotRouteModel(target: target(), asks: maps.asks)
+        model.appear()
+        model.update(place: .at(here), offline: false)
+        await until { model.isWaiting }
+        XCTAssertEqual(maps.throttled, 1, "断られた印を付けない")
+        XCTAssertEqual(maps.log, ["match", "line.automobile"], "断られたのに続けて聞いた")
+        XCTAssertEqual(model.trouble, .busy)
+        XCTAssertTrue(model.failed.isEmpty && model.results.answers.isEmpty && model.results.askedLines.isEmpty)
+        maps.lines[.automobile] = nil
+        model.disappear()
+        await settle(model)
+        model.appear()
+        await settle(model)
+        XCTAssertEqual(maps.log, ["match", "line.automobile", "line.automobile", "time.transit", "time.walking"])
+        XCTAssertEqual(model.tile(.automobile), .time(660))
+    }
+
+    /// 聞いている間に出発点が替わった答えは使わない（前の場所からの時間を、今の場所の時間として出さない）
+    func testAnswerForTheOldOriginIsDropped() async {
+        let maps = Maps()
+        maps.lines[.automobile] = .route(TravelEstimator.Route(seconds: 60, meters: 500, points: []))
+        let model = SpotRouteModel(target: target(), asks: maps.asks)
+        // 1つ目の道すじを聞いている最中に動く
+        maps.duringLine = { [unowned maps] in
+            maps.duringLine = nil
+            maps.lines[.automobile] = nil
+            model.update(place: .at(Photo.Coords(lat: 35.05, lng: 135.0)), offline: false)
+        }
+        model.appear()
+        model.update(place: .at(here), offline: false)
+        await settle(model)
+        XCTAssertEqual(maps.log, ["match", "line.automobile", "line.automobile", "time.transit", "time.walking"])
+        XCTAssertEqual(model.tile(.automobile), .time(660), "前の場所からの時間が出る")
+        XCTAssertEqual(model.line?.meters, 5000)
     }
 
     /// 画面を離れたら続きを聞かない。戻ったら続ける
