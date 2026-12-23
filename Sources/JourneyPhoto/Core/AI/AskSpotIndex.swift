@@ -10,21 +10,48 @@ struct AskPlace: Equatable, Sendable {
         case countries(Set<String>)
         case abroad
         case domestic
+        /// どれか（「東京と横浜」の、県と別の県の市）
+        indirect case any([Area])
+
+        func contains(_ spot: OfficialSpot) -> Bool {
+            let r = spot.region
+            switch self {
+            case .prefectures(let names): return names.contains(r?.prefecture ?? "")
+            case .cities(let keys): return keys.contains(AskPlace.cityKey(r))
+            case .countries(let names): return names.contains(r?.country ?? "")
+            case .abroad: return spot.isAbroad
+            case .domestic: return !spot.isAbroad
+            case .any(let areas): return areas.contains { $0.contains(spot) }
+            }
+        }
     }
     /// 読み取りの札に出す字（台帳の綴り）
     let label: String
     let area: Area
 
-    func contains(_ spot: OfficialSpot) -> Bool {
-        let r = spot.region
-        switch area {
-        case .prefectures(let names): return names.contains(r?.prefecture ?? "")
-        case .cities(let keys): return keys.contains(AskPlace.cityKey(r))
-        case .countries(let names): return names.contains(r?.country ?? "")
-        case .abroad: return spot.isAbroad
-        case .domestic: return !spot.isAbroad
+    func contains(_ spot: OfficialSpot) -> Bool { area.contains(spot) }
+
+    /// 県と市の組で、市のどれかがその県の中にあるか。県と市の組でなければ nil
+    static func inside(_ a: Area, _ b: Area) -> Bool? {
+        switch (a, b) {
+        case (.prefectures(let p), .cities(let c)), (.cities(let c), .prefectures(let p)):
+            return c.contains { p.contains(prefecture(ofKey: $0)) }
+        default: return nil
         }
     }
+
+    /// この地名が、もう1つの地名にすっかり入るか（「石川以外」は、前の「金沢」も外す）
+    func isInside(_ other: AskPlace) -> Bool {
+        if area == other.area { return true }
+        switch (area, other.area) {
+        case (.cities(let c), .prefectures(let p)): return c.allSatisfy { p.contains(Self.prefecture(ofKey: $0)) }
+        case (.cities(let a), .cities(let b)): return a.isSubset(of: b)
+        case (.prefectures(let a), .prefectures(let b)): return a.isSubset(of: b)
+        default: return false
+        }
+    }
+
+    static func prefecture(ofKey key: String) -> String { String(key.split(separator: "|", omittingEmptySubsequences: false)[0]) }
 
     static func cityKey(_ r: OfficialSpot.Region?) -> String { "\(r?.prefecture ?? "")|\(r?.city ?? "")" }
 }
@@ -264,6 +291,8 @@ struct AskSpotIndex: Sendable {
     /// ただし、前が別の言葉で終わっている形（「京都紅葉」）は、2字以上なら認める
     static func startsWord(_ chars: [Character], _ range: Range<Int>) -> Bool {
         guard range.lowerBound > 0 else { return true }
+        // 「梅雨の時期」を「雨の時」と読まない（「梅雨でも」は、その形で表にある）
+        if chars[range.lowerBound] == "雨", chars[range.lowerBound - 1] == "梅" { return false }
         let first = script(chars[range.lowerBound]), before = script(chars[range.lowerBound - 1])
         if first == .katakana { return before != .katakana }
         if first == .hiragana { return range.count >= 3 || before != .hiragana }

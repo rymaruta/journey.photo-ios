@@ -516,7 +516,10 @@ final class AskEngine: ObservableObject {
         guard await serverConsented(backend) else {
             return await tableAnswer(question, library: library, backend: backend, note: AskText.consentDeclinedLine, state: .answered)
         }
-        let brief = library.brief
+        // AI が見る所と札をそろえる
+        var sent = library
+        sent.brief = AskService.trimmed(library.brief, text: question)
+        let brief = sent.brief
         let picks = brief.picks
         do {
             mark("serverAsking")
@@ -535,7 +538,7 @@ final class AskEngine: ObservableObject {
             // 2026-11-21 判断: サーバーが種類と頭の文を返したら使う（今のサーバーは返さない。返す形はサーバーの担当に頼む）
             let text = reply.lead.map { $0.isEmpty ? reply.answer : $0 + "\n" + reply.answer } ?? reply.answer
             return await aiAnswer(question, text: text, general: reply.general, picks: picks, photoIds: [],
-                                  sources: sources, engine: .server, aiKind: reply.kind, library: library, backend: backend)
+                                  sources: sources, engine: .server, aiKind: reply.kind, library: sent, backend: backend)
         } catch AskService.Failure.limit(let reason, let quota) {
             if let quota, !Task.isCancelled { self.usage = quota }
             var a = await tableAnswer(question, library: library, backend: backend, note: nil, state: .answered)

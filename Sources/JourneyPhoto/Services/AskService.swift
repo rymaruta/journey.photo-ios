@@ -177,6 +177,12 @@ struct AskService {
         return Array((help + about + brief.picks.map { Source($0.spot, in: brief) }).prefix(maxSources))
     }
 
+    /// 送れる観光スポットの数にそろえる。使い方の頁と「探した結果」も行の数に入るので、そのぶん観光スポットは減る。
+    /// 前は札だけ8枚のままで、AI が見ていない所の札に理由が付かず、文の数ともずれていた（2026-12-23 判断）
+    static func trimmed(_ brief: AskBrief, text: String) -> AskBrief {
+        brief.limited(to: maxSources - AskHelpPages.matching(text).count - (brief.about == nil ? 0 : 1))
+    }
+
     // 答えは API の actor から戻るので Sendable（2026-11-25 Swift 6）
     private func call<T: Decodable & Sendable>(_ body: any Encodable & Sendable, as type: T.Type) async throws -> T {
         guard let api else { throw Failure.unavailable }

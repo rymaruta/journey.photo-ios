@@ -317,6 +317,144 @@ final class AskReadingTests: XCTestCase {
             XCTAssertEqual(try conditions(q).named, .around, q)
         }
     }
+
+    // MARK: - 細かいもの（2026-12-23・指摘の [7]〜[14]）
+
+    /// 条件の無い質問を挟んでも、5問より前でも、前の地名と見たいものを忘れない
+    func testConditionsSurviveOtherQuestions() throws {
+        let parking = AskConditions.Past(question: "駐車場はある？", spotIds: [])
+        for between in [[parking], [.init(question: "そこは無料？", spotIds: ["a", "b"])], [.init(question: "そこは雪が見られる？", spotIds: ["a", "b"])],
+                        [.init(question: "清水寺の料金は？", spotIds: [])], [.init(question: "冬の服装は？", spotIds: [])],
+                        [parking, .init(question: "トイレはある？", spotIds: []), .init(question: "もっと詳しく教えて", spotIds: []), parking, .init(question: "何時まで？", spotIds: [])]] {
+            let label = between.map(\.question).joined(separator: " → ")
+            let more = try conditions("ほかには？", past: [kyoto] + between)
+            XCTAssertEqual(more.place?.area, .prefectures(["京都府"]), label)
+            XCTAssertEqual(more.subjects.map(\.id), ["koyo"], label)
+            XCTAssertNil(more.season == .winter ? "冬" : nil, label)
+            XCTAssertEqual(more.excluded, ["a", "b"], label)
+        }
+        let many = (0..<6).map { AskConditions.Past(question: "ほかには？", spotIds: ["m\($0)"]) }
+        let late = try conditions("ほかには？", past: [kyoto] + many)
+        XCTAssertEqual(late.subjects.map(\.id), ["koyo"])
+        XCTAssertEqual(late.excluded.count, 8, "前に出した所をまた出す")
+        // 新しく探した質問のあとは、そちらの条件。地名だけ替えた天気の質問は、その地名
+        for (q, area) in [("沖縄で海がきれいな所", "沖縄県"), ("大阪なら？", "大阪府"), ("明日の大阪は晴れる？", "大阪府")] {
+            XCTAssertEqual(try conditions("ほかには？", past: [kyoto, .init(question: q, spotIds: ["c"])]).place?.area, .prefectures([area]), q)
+        }
+        XCTAssertNil(try conditions("ほかには？", past: [kyoto, .init(question: "おすすめの観光スポット教えて", spotIds: ["c"])]).place)
+    }
+
+    func testRainAndTimeOfDay() throws {
+        for q in ["雨が降っても楽しめる所は？", "雨の時に行ける所", "雨のときのおすすめは？", "雨ならどこがいい？", "雨の日でも楽しめる所", "雨が降ったらどこがいい？", "雨降りでも行ける所"] {
+            let c = try conditions(q)
+            XCTAssertEqual(c.topics.map(\.id), ["indoor"], q)
+            XCTAssertFalse(c.gaps.contains(.weather), q)
+            XCTAssertEqual(c.keywords, [], q)
+            XCTAssertTrue(try brief(q).wantsSpots, q)
+        }
+        for q in ["明日は雨が降りますか？", "明日の金沢は晴れる？", "今週末は雨が降る？"] {
+            let c = try conditions(q)
+            XCTAssertTrue(c.gaps.contains(.weather), q)
+            XCTAssertFalse(c.topics.contains { $0.id == "indoor" }, q)
+        }
+        for q in ["兼六園は何時に行くのがおすすめ？", "兼六園は何時に行くのがいい？", "兼六園は何時ごろがおすすめ？"] {
+            let b = try brief(q)
+            XCTAssertFalse(b.conditions.gaps.contains(.hours), q)
+            XCTAssertEqual(b.conditions.keywords, [], q)
+            XCTAssertEqual(b.picks.map(\.spot.name), ["兼六園"], q)
+            XCTAssertNil(b.userNote, q)
+        }
+        for q in ["兼六園は何時に開く？", "兼六園は何時に開園しますか？", "兼六園は何時まで？", "兼六園は何時に閉まる？", "兼六園は何時から開いてる？", "兼六園は何時に終わる？"] {
+            XCTAssertTrue(try conditions(q).gaps.contains(.hours), q)
+        }
+    }
+
+    /// 「〜以外」は、その地名や見たいものを外す
+    func testExceptLeavesThemOut() throws {
+        let tokyoOut = try brief("東京以外で夜景がきれいな所")
+        XCTAssertNil(tokyoOut.conditions.place)
+        XCTAssertFalse(tokyoOut.picks.isEmpty)
+        XCTAssertFalse(tokyoOut.picks.contains { $0.spot.region?.prefecture == "東京都" })
+        XCTAssertFalse(tokyoOut.chipLabels.contains("東京都"))
+        XCTAssertTrue(tokyoOut.chipLabels.contains("東京都以外"), "\(tokyoOut.chipLabels)")
+        let kyotoOut = try brief("京都でお寺以外のおすすめは？")
+        XCTAssertEqual(kyotoOut.conditions.place?.area, .prefectures(["京都府"]))
+        XCTAssertEqual(kyotoOut.conditions.subjects, [])
+        XCTAssertFalse(kyotoOut.picks.isEmpty)
+        XCTAssertFalse(kyotoOut.picks.contains { ["清水寺", "明月院"].contains($0.spot.name) || $0.spot.name.hasSuffix("寺") }, "\(kyotoOut.picks.map(\.spot.name))")
+        let two = try brief("東京と神奈川以外で夜景がきれいな所")
+        XCTAssertFalse(two.picks.isEmpty)
+        XCTAssertFalse(two.picks.contains { ["東京都", "神奈川県"].contains($0.spot.region?.prefecture) })
+        let kanto = try brief("関東で東京以外のおすすめの所")
+        XCTAssertFalse(kanto.picks.isEmpty)
+        XCTAssertFalse(kanto.picks.contains { $0.spot.region?.prefecture == "東京都" })
+        XCTAssertEqual(kanto.conditions.place?.label, "関東")
+        XCTAssertFalse(try brief("兼六園以外で金沢のおすすめは？").picks.contains { $0.spot.name == "兼六園" })
+        // 続きの質問: 地名を外し、見たいものは引き継ぐ。「それ以外は？」は、今までどおり別の所
+        let follow = try brief("京都以外では？", past: [kyoto])
+        XCTAssertNil(follow.conditions.place)
+        XCTAssertEqual(follow.conditions.subjects.map(\.id), ["koyo"])
+        XCTAssertFalse(follow.picks.contains { $0.spot.region?.prefecture == "京都府" })
+        let again = try brief("ほかには？", past: [kyoto, .init(question: "京都以外では？", spotIds: ["c"])])
+        XCTAssertFalse(again.picks.isEmpty)
+        XCTAssertFalse(again.picks.contains { $0.spot.region?.prefecture == "京都府" })
+        let rest = try conditions("それ以外は？", past: [kyoto])
+        XCTAssertEqual(rest.excluded, ["a", "b"])
+        XCTAssertEqual(rest.place?.area, .prefectures(["京都府"]))
+        let temple = try conditions("お寺以外は？", past: [.init(question: "京都のお寺", spotIds: ["a"])])
+        XCTAssertEqual(temple.place?.area, .prefectures(["京都府"]))
+        XCTAssertEqual(temple.subjects, [])
+    }
+
+    /// 県と、別の県の市を並べたら両方。「岐阜の高山」は今までどおり狭い方
+    func testPrefectureAndCityElsewhere() throws {
+        for q in ["東京と横浜でデートにおすすめの所", "横浜と東京でデートにおすすめの所"] {
+            let b = try brief(q)
+            let label = try XCTUnwrap(b.conditions.place?.label)
+            XCTAssertTrue(label.contains("東京都") && label.contains("横浜"), label)
+            XCTAssertTrue(b.picks.contains { $0.spot.region?.prefecture == "東京都" }, q)
+            XCTAssertTrue(b.picks.contains { $0.spot.region?.city?.contains("横浜") ?? false }, q)
+            XCTAssertTrue(b.picks.allSatisfy { $0.spot.region?.prefecture == "東京都" || $0.spot.region?.city?.contains("横浜") ?? false }, q)
+        }
+        let three = try brief("京都と金沢と大阪のおすすめ")
+        XCTAssertEqual(Set(three.picks.compactMap { $0.spot.region?.prefecture }), ["京都府", "石川県", "大阪府"])
+        let kobe = [try AskSamples.spot("port", name: "ポートタワー", prefecture: "兵庫県", city: "神戸市中央区", lat: 34.68, lng: 135.18),
+                    try AskSamples.spot("himeji", name: "姫路の丘", prefecture: "兵庫県", city: "姫路市", lat: 34.83, lng: 134.69),
+                    try AskSamples.spot("umeda", name: "梅田の空", prefecture: "大阪府", city: "大阪市北区", lat: 34.70, lng: 135.49)]
+        XCTAssertEqual(Set(AskBrief.now("大阪と神戸のおすすめ", spots: kobe, here: nil).picks.map(\.spot.name)), ["ポートタワー", "梅田の空"])
+        XCTAssertEqual(Set(try brief("岐阜の高山でおすすめ").picks.compactMap { $0.spot.region?.prefecture }), ["岐阜県"])
+    }
+
+    /// 英字の言葉は、大文字と小文字、全角と半角を分けずに当て、打った字のまま出す
+    func testLatinWordsMatchAndKeepTheirCase() throws {
+        let rows = [try AskSamples.spot("sl", name: "山の駅", prefecture: "静岡県", city: "島田市", lat: 34.8, lng: 138.1, summary: "川沿いをSLが走ります。"),
+                    try AskSamples.spot("usj", name: "ＵＳＪ", prefecture: "大阪府", city: "大阪市此花区", lat: 34.66, lng: 135.43, summary: "映画の公園です。"),
+                    try AskSamples.spot("bay", name: "湾の公園", prefecture: "大阪府", city: "大阪市港区", lat: 34.65, lng: 135.44, summary: "Island Parkの隣で、USJが見えます。")]
+        for q in ["SLが撮れる所は？", "ＳＬが撮れる所は？", "slが撮れる所は？"] {
+            XCTAssertEqual(AskBrief.now(q, spots: rows, here: nil).picks.map(\.spot.name), ["山の駅"], q)
+        }
+        let near = AskBrief.now("USJの近くでおすすめの所", spots: rows, here: nil)
+        XCTAssertEqual(near.conditions.spotName, "USJ")
+        XCTAssertEqual(near.picks.map(\.spot.name), ["湾の公園"])
+        let view = AskBrief.now("USJが見える所", spots: rows, here: nil)
+        XCTAssertEqual(view.conditions.viewOf, "USJ")
+        XCTAssertEqual(view.picks.map(\.spot.name), ["湾の公園"])
+        let none = AskBrief.now("JRが撮れる所は？", spots: rows, here: nil)
+        XCTAssertEqual(none.missing, ["JR"])
+        XCTAssertTrue(none.emptyReason.contains("JR"), none.emptyReason)
+        XCTAssertEqual(AskBrief.now("SLが撮れる所は？", spots: rows, here: nil).chipLabels, ["SLが見える"])
+    }
+
+    func testRelaxedPhraseIsPlainJapanese() throws {
+        XCTAssertEqual(try conditions("沖縄で棚田が見たい").relaxedPhrase, "沖縄県のおすすめの所")
+        XCTAssertEqual(try conditions("近くで京都の棚田が見たい").relaxedPhrase, "京都府で棚田に向く所", "「近くで」と地名を並べた")
+        XCTAssertEqual(try conditions("近くで棚田が見たい").relaxedPhrase, "近くのおすすめの所")
+        XCTAssertEqual(try conditions("沖縄で冬に雪景色が見られる所").relaxedPhrase, "沖縄県で冬に向く所")
+        // 押した文も、同じ条件に読める
+        XCTAssertEqual(try conditions("沖縄県のおすすめの所").place?.area, .prefectures(["沖縄県"]))
+        XCTAssertTrue(try conditions("近くのおすすめの所").near)
+        XCTAssertNil(try conditions("東京以外で棚田が見たい").relaxedPhrase.flatMap { try? conditions($0) }?.place, "外した東京を探す言い替えにした")
+    }
 }
 
 /// 続きの質問が、手順（`AskEngine`）を通って現在地と札に届く所
@@ -326,6 +464,7 @@ final class AskReadingEngineTests: XCTestCase {
     private final class Seen: @unchecked Sendable {
         var needsLocation: [Bool] = []
         var needed = 0
+        var briefs: [(String, AskBrief)] = []
     }
 
     private func setUpEngine(signedIn: Bool = false, answer: String = "合う所です。") throws -> (AskEngine, AskEngine.Backend, Seen) {
@@ -343,7 +482,10 @@ final class AskReadingEngineTests: XCTestCase {
                 return AskLibrary(spots: rows, photos: [], here: near ? .init(lat: 35.681, lng: 139.767) : nil)
             },
             reserve: { _, _ in usage },
-            serverAsk: { _, _, _ in .init(answer: answer, general: false) },
+            serverAsk: { q, _, brief in
+                seen.briefs.append((q, brief))
+                return .init(answer: answer, general: false)
+            },
             deviceAsk: { _, _, _ in nil }, details: { $0 }, userId: { "u1" })
         b.enrich = { all, needed in
             seen.needed += 1
@@ -402,5 +544,23 @@ final class AskReadingEngineTests: XCTestCase {
         await none.start("夕日をきれいに撮るコツは？", backend: b3)
         await none.followUp("もっと詳しく教えて", backend: b3)
         XCTAssertEqual(none.thread.last?.answer.text, AskText.unansweredLine)
+    }
+
+    /// サーバーの AI に渡した所と、出す札は同じ（「探した結果」と使い方の頁のぶん、札が1枚多く出ていた・[13]）
+    func testCardsAreTheSpotsTheServerSaw() async throws {
+        for q in ["デートにおすすめの神奈川のスポット", "おすすめの観光スポット教えて"] {
+            let (e, b, seen) = try setUpEngine(signedIn: true)
+            await e.start(q, backend: b)
+            let (text, brief) = try XCTUnwrap(seen.briefs.last)
+            let sent = AskService.sources(text: text, brief: brief).compactMap { source -> String? in
+                if case .spot(let name, _, _, _, _, _) = source { return name }
+                return nil
+            }
+            let names = Dictionary(uniqueKeysWithValues: try AskSearchTests.fullRows().map { ($0.spotId, $0.name) })
+            let a = try XCTUnwrap(e.thread.last?.answer)
+            XCTAssertEqual(a.spotIds.compactMap { names[$0] }, sent, q)
+            XCTAssertGreaterThanOrEqual(sent.count, 6, q)
+            XCTAssertLessThanOrEqual(AskService.sources(text: text, brief: brief).count, AskService.maxSources)
+        }
     }
 }

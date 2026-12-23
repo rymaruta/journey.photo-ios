@@ -89,6 +89,17 @@ struct AskBrief: Equatable, Sendable {
         return out
     }
 
+    /// 観光スポットを頭から `count` か所までにする（材料も画面の数も、残した所だけで作る）
+    func limited(to count: Int) -> AskBrief {
+        guard picks.count > count else { return self }
+        var out = self
+        out.picks = Array(picks.prefix(count))
+        let kept = Set(out.picks.map(\.spot.spotId))
+        out.partly.formIntersection(kept)
+        out.notes = notes.filter { kept.contains($0.key) }
+        return out
+    }
+
     /// 探すか。札を出さない質問でも、名前の書かれた所のこと（「兼六園の料金は？」）と、
     /// 前に出した所の説明（「もっと詳しく教えて」）なら、その所の行を材料に渡す
     var searches: Bool { wantsSpots || conditions.named == .itself || conditions.explains }
@@ -121,7 +132,7 @@ struct AskBrief: Equatable, Sendable {
         // 名前の書かれた所の由来や住所を聞く質問は、すすめる札を出さない（答えの材料には渡す・`searches`）
         if c.named == .itself { return ["行きたい", "見たい", "撮りたい", "行くなら", "見え", "見られ", "望め", "撮れ"].contains { text.contains($0) } }
         // 「雨の日の過ごし方は？」のように、場所の手がかりが天気だけの質問も
-        if c.place == nil, c.season == nil, c.dayPart == nil, !c.near, c.viewOf == nil, c.topics.allSatisfy({ $0.kind == .setting }) { return false }
+        if c.place == nil, c.season == nil, c.dayPart == nil, !c.near, c.viewOf == nil, !text.contains("どこ"), c.topics.allSatisfy({ $0.kind == .setting }) { return false }
         return c.finds
     }
 
@@ -134,12 +145,13 @@ struct AskBrief: Equatable, Sendable {
     static func note(for s: OfficialSpot, _ c: AskConditions, limit: Int) -> String {
         let season = c.season ?? c.subjects.compactMap(\.season).first
         let part = c.dayPart ?? c.subjects.compactMap(\.dayPart).first
-        var words = c.topics.flatMap(\.texts) + c.keywords
-        if let v = c.viewOf { words.append(v) }
+        let words = c.topics.flatMap(\.texts)
+        let typed = (c.keywords + [c.viewOf].compactMap { $0 }).map(AskSearch.typedKey)
         var best: (text: String, score: Double)?
         func add(_ text: String, _ base: Double) {
             for (i, sentence) in sentences(text).enumerated() {
                 let hits = words.reduce(0.0) { $0 + (sentence.contains($1) ? 1 : 0) }
+                    + typed.reduce(0.0) { $0 + (AskSearch.hasTyped(sentence, $1) ? 1 : 0) }
                 let score = base + min(hits, 3) * 2 - Double(i) * 0.1
                 if score > (best?.score ?? -1) { best = (sentence, score) }
             }
@@ -239,7 +251,7 @@ struct AskBrief: Equatable, Sendable {
 
     /// 読み取りの札に出す言葉（地名と近さは呼び手が先に出す）
     var chipLabels: [String] {
-        var out: [String] = []
+        var out: [String] = (conditions.notPlaces.map(\.label) + conditions.notTopics.map(\.label)).map { L("\($0)以外", "Not \($0)") }
         // 「紅葉」の質問も秋の札を出す（札の案内の文は、この札の季節で選ぶ・`AskLibrary.season(fromChips:)`）
         if let s = season { out.append(s.label) }
         if let d = conditions.dayPart { out.append(d.phrase) }
@@ -269,7 +281,7 @@ struct AskBrief: Equatable, Sendable {
         if picks.isEmpty, relaxed.isEmpty, let word = missing.first {
             return L("観光スポットの情報に「\(word)」とある所はありません。", "No spots in our spot info mention \(word).")
         }
-        let place = c.place.map { L("\($0.label)で", "in \($0.label) ") } ?? (c.near ? L("近くで", "nearby ") : "")
+        let place = c.place.map { L("\($0.label)で", "in \($0.label) ") } ?? c.exceptPhrase ?? (c.near ? L("近くで", "nearby ") : "")
         let names = relaxed.isEmpty ? c.words : relaxed
         let cond = names.isEmpty ? L("合う", "matching ") : L("\(names.joined(separator: "、"))に合う", "for \(names.joined(separator: ", ")) ")
         return L("\(place)\(cond)所はありませんでした。", "No spots \(place)\(cond)were found.")
@@ -296,19 +308,31 @@ extension AskConditions {
         [season?.label, dayPart?.phrase, viewOf.map { L("\($0)が見える", "view of \($0)") }].compactMap { $0 } + topics.map(\.label) + keywords
     }
 
-    /// 0件のときの言い替え: 条件を1つ外した文（「香川県で冬に向く所」）。外せる物が無ければ nil
+    /// 「東京都、神奈川県以外で」
+    var exceptPhrase: String? {
+        guard !notPlaces.isEmpty else { return nil }
+        let names = notPlaces.map(\.label)
+        return L("\(names.joined(separator: "と"))以外で", "outside \(names.joined(separator: ", ")) ")
+    }
+
+    /// 0件のときの言い替え: 条件を1つ外した文（「香川県で冬に向く所」「沖縄県のおすすめの所」）。外せる物が無ければ nil。
+    /// 現在地の近くと地名の両方があれば、近さから外す（「近くで京都府で」と並べない）
     var relaxedPhrase: String? {
         var next = self
-        if !next.keywords.isEmpty { next.keywords = [] }
+        if next.near, next.place != nil || !next.notPlaces.isEmpty { next.near = false }
+        else if !next.keywords.isEmpty { next.keywords = [] }
         else if next.dayPart != nil { next.dayPart = nil }
-        else if next.topics.count > 1 || (!next.topics.isEmpty && (season != nil || place != nil || near)) { next.topics.removeLast() }
+        else if next.topics.count > 1 || (!next.topics.isEmpty && (season != nil || place != nil || near || !notPlaces.isEmpty)) { next.topics.removeLast() }
         else if next.near { next.near = false }
         else if next.season != nil, next.place != nil { next.season = nil }
         else { return nil }
-        var head = next.place.map { L("\($0.label)で", "in \($0.label) ") } ?? ""
-        if next.near { head = L("近くで", "nearby ") + head }
+        let head = next.place.map { L("\($0.label)で", "in \($0.label) ") } ?? next.exceptPhrase ?? (next.near ? L("近くで", "nearby ") : "")
         let cond = next.words.isEmpty ? "" : next.words.joined(separator: L("、", ", ")) + L("に向く", " ")
-        guard !head.isEmpty || !cond.isEmpty else { return L("おすすめの観光スポット", "Recommended spots") }
+        guard !cond.isEmpty else {
+            if let place = next.place { return L("\(place.label)のおすすめの所", "Recommended places in \(place.label)") }
+            if next.near { return L("近くのおすすめの所", "Recommended places nearby") }
+            return next.exceptPhrase.map { L("\($0)おすすめの所", "Recommended places \($0)".trimmingCharacters(in: .whitespaces)) } ?? L("おすすめの観光スポット", "Recommended spots")
+        }
         return L("\(head)\(cond)所", "Places \(head)\(cond)".trimmingCharacters(in: .whitespaces))
     }
 }
