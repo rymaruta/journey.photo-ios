@@ -41,8 +41,8 @@ final class AskEngineTests: XCTestCase {
                 if let e = setup.reserveError { throw e }
                 return setup.usage
             },
-            serverAsk: { text, turns, sources in
-                calls.serverAsks.append((text, turns, sources))
+            serverAsk: { text, turns, brief in
+                calls.serverAsks.append((text, turns, brief.picks.map(\.spot)))
                 return setup.server
             },
             deviceAsk: { _, _, _ in
@@ -297,7 +297,7 @@ final class AskEngineTests: XCTestCase {
         XCTAssertTrue(first.sources.allSatisfy { $0.region?.prefecture == "香川県" })
         XCTAssertEqual(e.thread.first?.answer.engine, .server)
         // 送る形: 現在地、行きたい場所、旅行プランの欄を持たない
-        let body = try JSONEncoder().encode(AskService.Source(first.sources[0]))
+        let body = try JSONEncoder().encode(AskService.Source(first.sources[0], in: AskBrief.now("香川で夕日がきれいな所を教えて", spots: first.sources, here: nil)))
         let keys = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any]).keys.sorted()
         XCTAssertEqual(keys, ["area", "category", "kind", "name", "note", "seasons", "times"])
     }

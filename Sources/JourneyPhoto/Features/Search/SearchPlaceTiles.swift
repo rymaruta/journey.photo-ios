@@ -166,7 +166,7 @@ struct PlaceTileGrid<Content: View>: View {
 /// 札の写真の出典（作者・ライセンス・出典のページ）。**写真と必ず一緒に出す**（CC BY・CC BY-SA の条件）。
 /// 札の下の「写真の出典」から開く（札そのものには字を重ねない・案の模型の札の形のまま）
 struct PlaceCoverCreditsSheet: View {
-    let covers: [PlaceCover]
+    let credits: [PhotoCredit]
 
     var body: some View {
         NavigationStack {
@@ -178,14 +178,14 @@ struct PlaceCoverCreditsSheet: View {
                         .foregroundStyle(WebTheme.text2)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.bottom, JPSpace.s)
-                    ForEach(covers) { cover in
-                        CreditLinksMenu(links: cover.creditLinks, accessibilityLabel: "\(cover.spot)、\(cover.credit)",
+                    ForEach(credits) { credit in
+                        CreditLinksMenu(links: credit.links, accessibilityLabel: "\(credit.spot)、\(credit.line)",
                                         alignment: .leading) {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(cover.spot)
+                                Text(credit.spot)
                                     .font(JPFont.bodyEmphasis)
                                     .foregroundStyle(WebTheme.text)
-                                Text(cover.credit)
+                                Text(credit.line)
                                     .font(JPFont.caption)
                                     .foregroundStyle(WebTheme.accent)
                                     .fixedSize(horizontal: false, vertical: true)
@@ -216,11 +216,15 @@ struct PlaceCoverCreditsSheet: View {
 
 /// 「写真の出典」の小さな文字ボタン（札の並びの下・当たり 44）
 struct PlaceCoverCreditsButton: View {
-    let covers: [PlaceCover]
+    let credits: [PhotoCredit]
     @State private var open = false
 
+    init(credits: [PhotoCredit]) { self.credits = credits }
+
+    init(covers: [PlaceCover]) { self.init(credits: covers.map(\.photoCredit)) }
+
     var body: some View {
-        if !covers.isEmpty {
+        if !credits.isEmpty {
             Button { open = true } label: {
                 Text(L("写真の出典", "Photo credits"))
                     .font(JPFont.caption)
@@ -230,7 +234,7 @@ struct PlaceCoverCreditsButton: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("search.places.creditsButton")
-            .sheet(isPresented: $open) { PlaceCoverCreditsSheet(covers: covers) }
+            .sheet(isPresented: $open) { PlaceCoverCreditsSheet(credits: credits) }
         }
     }
 }

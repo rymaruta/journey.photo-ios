@@ -232,6 +232,44 @@ def choice_problems(root) -> list:
     return problems
 
 
+def countries_unseen(root) -> bool:
+    """国の表を突き合わせられない作業ツリーか（`lib/data` を取り出していない）"""
+    return not (root / "lib/data/spotFeedShards.ts").exists()
+
+
+def country_problems(root) -> list:
+    """国の表（国旗の符号と代表の観光スポット）が Web と同じか（2026-12-23）。
+
+    Web に国が増えると、アプリの札は国旗の代わりに地球の印になる。気づけるようにここで落とす。
+    `lib/data` を持たない photo-gallery（要る所だけ取り出した作業ツリー）と、代表の表がまだ無い枝では、
+    見ていないと言って飛ばす
+    """
+    pair = r'^\s+"?([^\s":]+)"?: "([^"]+)",'
+    if countries_unseen(root):
+        print("国の表: photo-gallery に lib/data が無いので、突き合わせていません。")
+        return []
+    keys = root / "lib/data/spotFeedShards.ts"
+    m = re.search(r"COUNTRY_SHARD_KEYS[^{]*\{(.*?)\n\};", keys.read_text(encoding="utf-8"), re.S)
+    web = dict(re.findall(pair, m.group(1), re.M)) if m else {}
+    swift = (HERE / "Sources/JourneyPhoto/Core/Text/CountryTable.swift").read_text(encoding="utf-8")
+    app = {n: (c, s) for n, c, s in re.findall(r'"([^"]+)": Entry\(code: "([^"]+)", cover: "([^"]+)"\)', swift)}
+    if not web or not app:
+        return ["国の表を読めませんでした（書き方が変わった？）"]
+    problems = [f"国の表: Web にある「{n}」（{c}）がアプリに無いか、符号が違います（CountryTable に足し、"
+                "Tools/make-country-flags.cjs で国旗を作る）"
+                for n, c in web.items() if app.get(n, ("",))[0] != c]
+    problems += [f"国の表: アプリの「{n}」は Web に無い国です" for n in app if n not in web]
+    covers = root / "lib/data/countryCovers.ts"
+    if not covers.exists():
+        print("国の代表の写真: photo-gallery に lib/data/countryCovers.ts がまだ無いので、突き合わせていません。")
+        return problems
+    m = re.search(r"COUNTRY_COVERS[^{]*\{(.*?)\n\};", covers.read_text(encoding="utf-8"), re.S)
+    picks = dict(re.findall(pair, m.group(1), re.M)) if m else {}
+    problems += [f"国の代表の写真が食い違っています: {n}（Web {picks.get(c)} / アプリ {s}）"
+                 for n, (c, s) in app.items() if picks.get(c) != s]
+    return problems
+
+
 def _report_reasons_swift():
     """`enum ReportReason ... { case a, b, c }` の並び。"""
     path = HERE / "Sources/JourneyPhoto/Services/ModerationService.swift"
@@ -271,6 +309,7 @@ def main() -> int:
 
     problems += notification_kind_problems(root)
     problems += choice_problems(root)
+    problems += country_problems(root)
 
     unused = sorted(k for k in server if k not in calls)
     if unseen:
@@ -294,9 +333,12 @@ def main() -> int:
         print()
         for p in problems:
             print(f"NG  {p}")
-        return 1
-    print("\n突き合わせ: 問題なし")
-    return 0
+    else:
+        print("\n突き合わせ: 問題なし")
+    # 「問題なし」を、国の表まで見たと読み違えないように、まとめでも言う（NG にはしない）
+    if countries_unseen(root):
+        print("国の表は見ていない（Web の lib/data が無い）")
+    return 1 if problems else 0
 
 
 if __name__ == "__main__":

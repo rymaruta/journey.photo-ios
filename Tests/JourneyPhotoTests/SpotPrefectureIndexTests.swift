@@ -1,7 +1,7 @@
 import XCTest
 @testable import JourneyPhoto
 
-/// 観光スポットの見出しで閉じた一覧（全国・海外・札 #524・`SpotPrefectureIndex`・`OfficialSpotIndexView.shown`）
+/// 観光スポットの見出しで閉じた一覧（全国の一覧・札 #524・`SpotPrefectureIndex`）
 final class SpotPrefectureIndexTests: XCTestCase {
 
     private func spot(_ slug: String, prefecture: String?, lat: Double, lng: Double,
@@ -52,11 +52,9 @@ final class SpotPrefectureIndexTests: XCTestCase {
     func testFilterByNameAndAlias() throws {
         let byName = RegionList.sections(photos: [], spots: try spots(), query: "銀閣",
                                          aliases: ["ginkakuji": ["銀閣寺"]], from: nil)
-        XCTAssertEqual(OfficialSpotIndexView.shown(byName, scope: .all).flatMap(\.spots).map(\.spot.slug), ["ginkakuji"])
+        XCTAssertEqual(SpotPrefectureIndex.nationalSections(byName).flatMap(\.spots).map(\.spot.slug), ["ginkakuji"])
         let none = RegionList.sections(photos: [], spots: try spots(), query: "存在しない", from: nil)
-        XCTAssertTrue(OfficialSpotIndexView.shown(none, scope: .all).isEmpty)
-        let scoped = RegionList.sections(photos: [], spots: try spots(), query: "meiji", from: nil)
-        XCTAssertTrue(OfficialSpotIndexView.shown(scoped, scope: .abroad).isEmpty, "海外の一覧に日本の行が出た")
+        XCTAssertTrue(SpotPrefectureIndex.nationalSections(none).isEmpty)
     }
 
     /// 跳ぶチップは段のある地方だけ（北から）と、海外の地域（ヨーロッパから）。行き先はその地方で最初の段
@@ -81,15 +79,6 @@ final class SpotPrefectureIndexTests: XCTestCase {
         XCTAssertEqual(national.map(\.title), ["フランス", "イタリア", "アメリカ", "台湾", "表に無い国"])
         XCTAssertEqual(SpotPrefectureIndex.jumps(national).map(\.id),
                        ["world:ヨーロッパ", "world:北米", "world:アジア", "abroad"])
-    }
-
-    /// 海外の国と地域の一覧（「47都道府県」の最後の「海外」）は国の段だけ。跳ぶチップは地域だけ（札 #797）
-    func testAbroadScopeShowsOnlyCountries() throws {
-        let list = try spots() + [try spot("it", prefecture: nil, lat: 41, lng: 12, country: "イタリア")]
-        let shown = OfficialSpotIndexView.shown(RegionList.sections(photos: [], spots: list, from: nil), scope: .abroad)
-        XCTAssertEqual(shown.map(\.title), ["フランス", "イタリア"])
-        XCTAssertEqual(SpotPrefectureIndex.jumps(shown).map(\.id), ["world:ヨーロッパ"], "海外の一覧に日本の地方のチップ")
-        XCTAssertEqual(OfficialSpotIndexView.shown(RegionList.sections(photos: [], spots: list, from: nil), scope: .all).count, 6)
     }
 
     // MARK: - 読み込み（引き下げ・もう一度試す・最初の読み込みが同じ口）

@@ -643,6 +643,7 @@ struct AskScreen: View {
            let spots = result.spots {
             DetailPullProbe.stamp("index\(spots.count)")
             officialSpots = spots
+            AskSpotIndexCache.warm(spots)
             DetailPullProbe.stamp("spotsSet")
         }
         if !photosLoaded {
@@ -685,12 +686,13 @@ struct AskScreen: View {
                 return AskLibrary(spots: spots, photos: photos, wishlist: wished, trips: trips, here: coords)
             },
             reserve: { kind, via in try await env.ask.reserve(kind: kind, via: via) },
-            serverAsk: { text, turns, sources in try await env.ask.ask(text: text, history: turns, sources: sources) },
+            serverAsk: { text, turns, brief in try await env.ask.ask(text: text, history: turns, brief: brief) },
             deviceAsk: { text, history, library in
                 if AskFixture.isOn { return AskFixture.deviceResult(text, library: library) }
                 return await AskDevice.live(text, history: history, library: library)
             },
             details: { needed in await env.spots.withDetails(needed, for: needed) },
+            enrich: { all, needed in await env.spots.withDetails(all, for: needed, within: AskBrief.detailSeconds) },
             userId: { authStore.userId },
             // 2026-11-22 判断（審査 5.1.2(i)）: サーバーの AI に初めて送る直前に1回だけ同意を聞く（`AIServerConsent`）
             serverConsent: { await AIServerConsent.shared.request() },

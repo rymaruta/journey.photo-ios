@@ -80,6 +80,8 @@ struct AskAnswer: Equatable, Codable {
     var plan: AskPlanAnswer? = nil
     /// 答えのもと（時期と光の数字と、その出どころ・`AskFacts`）。2026-12-15〜。前の版の控えには無いので nil を許す
     var facts: AskFactSheet? = nil
+    /// 案内の文を読み切れないまま答えた（もう一度聞くよう伝えた）。控えに残さない: 残すと、聞き直しても同じ答えを出す
+    var incomplete: Bool? = nil
     /// AI を使った答えか（「AI の答えは間違うことがあります」を出す）
     var usedAI: Bool { engine == .device || engine == .server }
 
@@ -164,6 +166,9 @@ enum AskText {
         if !a.text.isEmpty { return (a.text, aiRetryLine) }
         return (failedTitle, failedDetail)
     }
+    /// 案内の文がまだ届いていない所がある（2026-12-23 判断・「合う所はありませんでした」と言い切らない）
+    static var stillLoadingLine: String { L("まだ読み込み中の所があります。少し待ってから、もう一度聞いてください", "Some spots are still loading. Please wait a moment and ask again.") }
+    static var unreadOfflineLine: String { L("圏外なので、まだ読み込めていない所があります。つながってから、もう一度聞いてください", "You're offline, so some spots haven't loaded yet. Please ask again once you're back online.") }
     static var noLocationLine: String { L("現在地が分からないので、近さでは絞っていません", "Couldn't get your location, so results aren't sorted by distance.") }
     /// 答えのもとの箱の眉ラベル（`AskFactsBox`）
     static var factsTitle: String { L("答えのもと", "Where this comes from") }

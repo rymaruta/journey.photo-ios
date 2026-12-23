@@ -4,10 +4,16 @@
 2026-11-12 確かめ役: user API の HTTP API に経路を足す別のスタック（serverless.<名前>.yml）を読むとき、
 (1) user API の HttpApiId を取り込む設定だけを読む、(2) 正規表現はファイルごと・関数の並びの中だけにかける。
 """
+import contextlib
 import importlib.util
+import io
 import pathlib
+import re
+import sys
 import tempfile
 import unittest
+from pathlib import Path
+from unittest import mock
 
 spec = importlib.util.spec_from_file_location("parity", pathlib.Path(__file__).with_name("check-api-parity.py"))
 parity = importlib.util.module_from_spec(spec)
@@ -139,6 +145,56 @@ class AdminEndpointsTest(unittest.TestCase):
     def test_user_api_reading_is_unchanged_by_the_admin_file(self):
         with tempfile.TemporaryDirectory() as d:
             self.assertNotIn(("GET", "/admin/photos"), parity.server_endpoints(self.root(d)))
+
+
+class CountryTable(unittest.TestCase):
+    """国の表（国旗の符号・代表の写真）の突き合わせ（2026-12-23）"""
+
+    def problems(self, d, keys=None, covers=None):
+        root = Path(d)
+        (root / "lib/data").mkdir(parents=True, exist_ok=True)
+        app = re.findall(r'"([^"]+)": Entry\(code: "([^"]+)", cover: "([^"]+)"\)',
+                         (parity.HERE / "Sources/JourneyPhoto/Core/Text/CountryTable.swift").read_text(encoding="utf-8"))
+        keys = {n: c for n, c, _ in app} | (keys or {})
+        covers = {c: s for _, c, s in app} | (covers or {})
+        (root / "lib/data/spotFeedShards.ts").write_text(
+            "export const COUNTRY_SHARD_KEYS: X = {\n" + "".join(f'    {n}: "{c}",\n' for n, c in keys.items()) + "\n};\n",
+            encoding="utf-8")
+        (root / "lib/data/countryCovers.ts").write_text(
+            "export const COUNTRY_COVERS: X = {\n" + "".join(f'    {c}: "{s}",\n' for c, s in covers.items()) + "\n};\n",
+            encoding="utf-8")
+        return parity.country_problems(root)
+
+    def test_same_table_has_no_problem(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(self.problems(d), [])
+
+    def test_new_country_wrong_code_and_other_cover_are_reported(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertIn("エクアドル", self.problems(d, keys={"エクアドル": "ec"})[0])
+            self.assertIn("イギリス", self.problems(d, keys={"イギリス": "uk"})[0])
+            self.assertIn("フランス", self.problems(d, covers={"fr": "louvre"})[0])
+
+    def summary(self, d):
+        """道具の全体を流して、最後の行を返す"""
+        root = Path(d)
+        (root / "api-user").mkdir(exist_ok=True)
+        (root / "api-user/serverless.yml").write_text(USER, encoding="utf-8")
+        out = io.StringIO()
+        with mock.patch.object(sys, "argv", ["check-api-parity.py", d]), \
+                mock.patch.object(parity, "notification_kind_problems", return_value=[]), contextlib.redirect_stdout(out):
+            parity.main()
+        return out.getvalue().strip().splitlines()[-1]
+
+    def test_summary_says_when_the_table_was_not_seen(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(parity.country_problems(Path(d)), [], "見ていないだけなら NG にしない")
+            self.assertEqual(self.summary(d), "国の表は見ていない（Web の lib/data が無い）")
+
+    def test_summary_is_silent_when_the_table_was_seen(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.problems(d)
+            self.assertNotIn("国の表は見ていない", self.summary(d))
 
 
 if __name__ == "__main__":

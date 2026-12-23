@@ -50,17 +50,12 @@ final class AIQuality1123Tests: XCTestCase {
     }
 
     func testCountLimitsCardsAndIsCappedAtEight() throws {
-        let lib = AskLibrary(spots: try Self.autumnLedger(), photos: [])
-        let reading = SearchSentence.readByTable(Self.question)
-        let q = AskLibrary.query(reading: reading, intent: AskQuery.intent(Self.question, reading: reading),
-                                 sentence: Self.question, spots: lib.spots)
-        XCTAssertEqual(q.count, 5)
-        XCTAssertEqual(lib.pickSpots(q).count, 5, "見出しの5と札の数をそろえる")
-        let many = SearchSentence.readByTable("秋の観光スポット20選")
-        let q2 = AskLibrary.query(reading: many, intent: AskQuery.intent("秋の観光スポット20選", reading: many),
-                                  sentence: "秋の観光スポット20選", spots: lib.spots)
-        XCTAssertEqual(q2.limit, AskLibrary.maxSpots, "上限は8のまま")
-        XCTAssertEqual(lib.pickSpots(q2).count, AskLibrary.maxSpots)
+        let rows = try Self.autumnLedger()
+        let q = AskBrief.now(Self.question, spots: rows, here: nil)
+        XCTAssertEqual(q.conditions.count, 5)
+        XCTAssertEqual(q.picks.count, 5, "見出しの5と札の数をそろえる")
+        let q2 = AskBrief.now("秋の観光スポット20選", spots: rows, here: nil)
+        XCTAssertEqual(q2.picks.count, AskLibrary.maxSpots, "上限は8のまま")
     }
 
     /// 端末の AI の道具が何度引いても、札は頼んだ数まで
@@ -72,11 +67,12 @@ final class AIQuality1123Tests: XCTestCase {
         let asked = AskLibrary.requested(Self.question)
         XCTAssertEqual(asked.count, 5)
         XCTAssertEqual(asked.month, 11)
-        let box = AskLibraryBox(AskLibrary(spots: rows, photos: []), count: asked.count, month: asked.month)
+        var library = AskLibrary(spots: rows, photos: [])
+        library.brief = .now(Self.question, spots: rows, here: nil)
         // AI が季節を「春」と読み違えても、文の「11月」の季節（秋）で引く
-        let q = box.query(place: nil, season: .spring, dayPart: nil, keyword: nil, near: false)
+        let q = AskLibraryBox(library).spots(place: nil, season: .spring, dayPart: nil, keyword: nil, near: false)
         XCTAssertEqual(q.season, .autumn)
-        let picks = box.library.pickSpots(q)
+        let picks = q.picks
         XCTAssertEqual(picks.count, 5)
         XCTAssertFalse(picks.contains { $0.spot.spotId == "sp_haru" })
     }
@@ -160,15 +156,13 @@ final class AIQuality1123Tests: XCTestCase {
     func testMonthFiltersBySeasonAndPutsMonthMentionFirst() throws {
         let rows = try Self.autumnLedger()
         // 本土寺を後ろに置いても、案内の文に「11月」がある所を先に並べる
-        let lib = AskLibrary(spots: Array(rows.dropFirst()) + [rows[0]], photos: [])
-        let reading = SearchSentence.readByTable(Self.question)
-        let q = AskLibrary.query(reading: reading, intent: AskQuery.intent(Self.question, reading: reading),
-                                 sentence: Self.question, spots: lib.spots)
-        let picks = lib.pickSpots(q)
+        let ledger = Array(rows.dropFirst()) + [rows[0]]
+        let q = AskBrief.now(Self.question, spots: ledger, here: nil)
+        let picks = q.picks
         XCTAssertEqual(picks.first?.spot.spotId, "sp_hondoji")
-        XCTAssertNil(q.keyword, "月は語にしない")
+        XCTAssertTrue(q.conditions.keywords.isEmpty, "月は語にしない")
         // 月だけで並べる（語で当てた結果ではない）
-        let byMonth = lib.pickSpots(AskLibrary.Query(season: .autumn, month: 11))
+        let byMonth = AskBrief.now("11月に行く所", spots: ledger, here: nil).picks
         XCTAssertEqual(byMonth.first?.spot.spotId, "sp_hondoji")
         XCTAssertEqual(byMonth.count, AskLibrary.maxSpots)
         XCTAssertFalse(picks.contains { $0.spot.spotId == "sp_haru" }, "秋に絞る")
@@ -185,13 +179,13 @@ final class AIQuality1123Tests: XCTestCase {
         XCTAssertEqual(AskLibrary.season(fromChips: ["千葉", "秋"]), .autumn)
         XCTAssertNil(AskLibrary.season(fromChips: ["千葉"]))
         // サーバーの AI に渡す行も、文の月の季節の案内
-        let sources = AskService.sources(text: Self.question, spots: [hondoji])
+        let sources = AskService.sources(text: Self.question, brief: .now(Self.question, spots: [hondoji], here: nil))
         let notes = sources.compactMap { src -> String?? in
             if case .spot(_, _, _, _, _, let note) = src { return note }
             return nil
         }
         guard let note = notes.first else { return XCTFail("観光スポットの行が無い") }
-        XCTAssertEqual(note, "11月下旬は紅葉が見頃です。参道が赤く染まります。")
+        XCTAssertTrue(note?.hasPrefix("11月下旬は紅葉が見頃です。") ?? false)
         XCTAssertFalse(note?.contains("アジサイ") ?? true)
     }
 

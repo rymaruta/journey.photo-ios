@@ -2,7 +2,7 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
-      "version": "1.6.4",
+      "version": "1.6.5",
       "date": "2026-12-23",
       "items": [
         {
@@ -28,6 +28,24 @@
           "title": { "ja": "行った回数を足しやすく", "en": "Add a visit faster" },
           "detail": { "ja": "行った県を開くと、「＋1回」がすぐ下にあります。", "en": "Open a prefecture you've visited and +1 is right there." },
           "destination": "visitedMap"
+        }
+      ]
+    },
+    {
+      "version": "1.6.4",
+      "date": "2026-12-23",
+      "items": [
+        {
+          "symbol": "flag",
+          "title": { "ja": "海外は国旗と写真から", "en": "Countries with flags" },
+          "detail": { "ja": "海外の国と地域を、写真と国旗から選べます。「探す」の47都道府県の「海外」から開き、国ごとに城や教会などの種類で絞れます。", "en": "Pick a country or region by its flag and photo. Open Overseas from the 47 prefectures in Search, then filter by castles, churches and more." },
+          "destination": "search"
+        },
+        {
+          "symbol": "sparkle.magnifyingglass",
+          "title": { "ja": "AIに聞くが、もっと見つける", "en": "Ask finds more" },
+          "detail": { "ja": "「富士山がきれいに見える所」「棚田が見たい」のような聞き方でも、合う観光スポットが出ます。続けて「大阪なら？」とも聞けます。", "en": "Ask for a great view of Mt. Fuji or terraced rice fields and get spots that fit. You can follow up with \"How about Osaka?\"" },
+          "destination": "search"
         }
       ]
     },
