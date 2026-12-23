@@ -281,7 +281,8 @@ final class BurstShootingTests: XCTestCase {
         let delegate = PhotoCaptureDelegate()
         let answers = Locked<[Bool]>([])
         delegate.done = { shot in answers.withLock { $0.append(shot != nil) } }
-        delegate.photoOutput(.init(), didFinishCaptureFor: .init(), error: nil)
+        // 写真が届かないまま頼みが終わったとき（`didFinishCaptureFor`）。本物の `AVCaptureResolvedPhotoSettings` は作れないので、答えの所を呼ぶ
+        delegate.finish(nil)
         delegate.finish(ComposeShot(data: Data(), metadata: [:], capturedAt: Date()))
         XCTAssertEqual(answers.value, [false], "写真が届かないまま終わると、待っている側が返らない")
     }

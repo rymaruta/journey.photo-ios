@@ -135,7 +135,10 @@ open class AVCapturePhotoSettings: NSObject {
 }
 
 /// 頼んだ1枚の、決まった設定
-open class AVCaptureResolvedPhotoSettings: NSObject {}
+open class AVCaptureResolvedPhotoSettings: NSObject {
+    /// 本物は `init()` が使えない（カメラだけが作る）。模型でも作れないようにする
+    private init(fromCamera: Void) { super.init() }
+}
 
 /// 撮れた1枚
 open class AVCapturePhoto: NSObject {
