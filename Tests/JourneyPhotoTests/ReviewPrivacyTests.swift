@@ -214,6 +214,9 @@ final class ReviewPrivacyTests: XCTestCase {
             XCTAssertFalse(text.contains("位置を送信することはありません"), "Apple の地図へ渡しているのに「送信しない」と書いている")
         }
         XCTAssertTrue(en.contains("rounded to about 1 km) is sent to Apple Maps"))
+        // 経路の画面の出発点は丸めない（`TravelEstimator.Origin.here`・2026-12-23）。丸めると書いたままにしない
+        for text in [yml, ja] { XCTAssertTrue(text.contains("今いる場所を Apple の地図に渡します")) }
+        XCTAssertTrue(en.contains("your current location is sent to Apple Maps to get accurate travel times and the route"))
         XCTAssertFalse(en.contains("Your location is never sent."))
     }
 
