@@ -153,6 +153,8 @@ struct EmptyState: View {
     var actionIdentifier: String?
     /// 一手のボタンの形（既定は真鍮の塗り。その画面の主な操作でないときは線の形を渡す）
     var actionLook: JPPillStyle = .main(onPhoto: false)
+    /// 置いた側が `.disabled` にしたら、一手のボタンも薄くする（濃いまま押しても何も起きない、を作らない）
+    @Environment(\.isEnabled) private var isEnabled
 
     init(icon: String? = JPStateIcon.empty, title: String? = nil, message: String, actionTitle: String? = nil,
          actionIdentifier: String? = nil, actionLook: JPPillStyle = .main(onPhoto: false), action: (() -> Void)? = nil) {
@@ -175,6 +177,7 @@ struct EmptyState: View {
                     Text(actionTitle).jpPillButton(actionLook)
                 }
                 .buttonStyle(.plain)
+                .opacity(isEnabled ? 1 : TripStyle.disabledOpacity)
                 .accessibilityIdentifier(actionIdentifier ?? "")
                 .padding(.top, JPSpace.xs)
             }

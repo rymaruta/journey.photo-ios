@@ -46,7 +46,8 @@ struct TripPlansView: View {
     @State private var aiJob: TripAIJobs.Job?
     @State private var showAIJob = false
     /// 読めなかったあとの読み直しの間。並びを変えずに「もう一度」だけ止める（`shownStatus`）
-    @State private var isRetrying = false
+    @State private var retries = 0
+    private var isRetrying: Bool { retries > 0 }
 
     /// 節の間
     private static let gap: CGFloat = 14
@@ -263,9 +264,11 @@ struct TripPlansView: View {
     /// 一覧を読む。読めなかったあとの読み直しでは、答えが出るまで今の並びのままにする
     /// （一度骨組みに戻すと、上に出した保存した旅が消えて、また現れる）
     private func reload() async {
-        isRetrying = model.status == .failed
+        // 重なって走っても（引っぱって更新など）、最後の1本が終わるまで並びを替えない
+        let retry = shownStatus == .failed
+        if retry { retries += 1 }
         await model.load(environment: environment)
-        isRetrying = false
+        if retry { retries -= 1 }
     }
 
     private var shownStatus: TripPlansModel.Status { isRetrying ? .failed : model.status }

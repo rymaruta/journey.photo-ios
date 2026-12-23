@@ -6708,7 +6708,7 @@ final class ScreenshotTests: JPUITestCase {
         let count = app.descendants(matching: .any)["visitedMap.count"].firstMatch
         XCTAssertTrue(waitForLabel(count, "行った県、35 / 47"), "写真の県が塗られていない: \(count.label)")
         let breakdown = app.staticTexts["visitedMap.breakdown"].firstMatch
-        XCTAssertTrue(breakdown.exists && breakdown.label.hasPrefix("写真で5県"), "内訳が無い: \(breakdown.exists ? breakdown.label : "-")")
+        XCTAssertTrue(breakdown.exists && breakdown.label.hasPrefix("写真で5か所"), "内訳が無い: \(breakdown.exists ? breakdown.label : "-")")
         shoot(app, "86b-行った県の地図（写真の県を塗った）")
 
         // 写真だけの沖縄県（1 回）を押す → 札が開く・回数は変わらない
@@ -6742,13 +6742,13 @@ final class ScreenshotTests: JPUITestCase {
         shoot(app, "86c-行った県の札（沖縄県・写真の県）")
         plus.tap()
         XCTAssertTrue(waitForLabel(summary, "行った2回"), "「＋ 1回」で2回にならない: \(summary.label)")
-        // 札の中の「取り消す」と日付の行も、画面の上で 44pt を割らない（札 #763 見直し 1・2）
+        // 札の中の「元に戻す」と日付の行も、画面の上で 44pt を割らない（札 #763 見直し 1・2）
         let undoInCard = app.buttons["visitedMap.undo"].firstMatch
-        XCTAssertTrue(undoInCard.waitForExistence(timeout: 3), "札の中に「取り消す」が出ない")
+        XCTAssertTrue(undoInCard.waitForExistence(timeout: 3), "札の中に「元に戻す」が出ない")
         let dateRow = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "visitedMap.card.date.")).firstMatch
         XCTAssertTrue(dateRow.waitForExistence(timeout: 3), "札に日付の行が無い")
         print("measured [visited-card] undo=\(undoInCard.frame.height) dateRow=\(dateRow.frame.height) dateRowWidth=\(dateRow.frame.width)")
-        XCTAssertGreaterThanOrEqual(undoInCard.frame.height, 43.5, "札の中の「取り消す」が画面の上で 44pt 未満")
+        XCTAssertGreaterThanOrEqual(undoInCard.frame.height, 43.5, "札の中の「元に戻す」が画面の上で 44pt 未満")
         XCTAssertGreaterThanOrEqual(dateRow.frame.height, 43.5, "日付の行が画面の上で 44pt 未満")
         XCTAssertGreaterThan(dateRow.frame.width, card.frame.width * 0.6, "日付の行の押せる所が行の幅になっていない")
         XCTAssertTrue(minus.isEnabled, "2 回にしても「− 1 回」が押せない")
@@ -8399,9 +8399,9 @@ final class ScreenshotTests: JPUITestCase {
         guard stick.isHittable else { return XCTFail("「まとめて貼る」を押せない") }
         stick.tap()
         let undo = app.buttons["toast.undo"].firstMatch
-        guard undo.waitForExistence(timeout: 10) else { return XCTFail("まとめて貼ったあとに「取り消す」が出ない") }
+        guard undo.waitForExistence(timeout: 10) else { return XCTFail("まとめて貼ったあとに「元に戻す」が出ない") }
         shoot(app, "96g-まとめて貼った（元に戻す）")
-        XCTAssertGreaterThanOrEqual(undo.frame.height, 44, "「取り消す」が 44pt 未満")
+        XCTAssertGreaterThanOrEqual(undo.frame.height, 44, "「元に戻す」が 44pt 未満")
         undo.tap()
     }
 
@@ -13359,7 +13359,7 @@ final class ScreenshotTests: JPUITestCase {
         }
         Thread.sleep(forTimeInterval: 1)
         shoot(app, "86p-プロフィール（見られないアカウント）")
-        XCTAssertFalse(app.buttons["もう一度試す"].exists, "見られないアカウントに「もう一度試す」を出している")
+        XCTAssertFalse(app.buttons["もう一度"].exists, "見られないアカウントに「もう一度」を出している")
         XCTAssertTrue(app.buttons["profile.missing.back"].exists, "戻る一手が無い")
     }
 

@@ -2,6 +2,36 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.6.4",
+      "date": "2026-12-23",
+      "items": [
+        {
+          "symbol": "photo",
+          "title": { "ja": "写真に字が重ならない", "en": "Nothing on top of photos" },
+          "detail": { "ja": "写真のページで、撮影地や観光スポットの名前を写真の下へ移しました。写真の端まで見えます。", "en": "On a photo's page, the place names now sit below the photo, so you can see all of it." },
+          "destination": "home"
+        },
+        {
+          "symbol": "yensign.circle",
+          "title": { "ja": "1人あたりが、すぐ分かる", "en": "Per person, at the top" },
+          "detail": { "ja": "旅行プランのお金のメモで、1人あたりの金額と精算をいちばん上に出しました。", "en": "In a trip's money notes, the cost per person and who owes whom now come first." },
+          "destination": "tripPlans"
+        },
+        {
+          "symbol": "clock",
+          "title": { "ja": "前に探した言葉をすぐ選べる", "en": "Recent searches first" },
+          "detail": { "ja": "「探す」の欄を押すと、最近の検索がいちばん上に出ます。", "en": "Tap the search box and your recent searches are at the top." },
+          "destination": "search"
+        },
+        {
+          "symbol": "plus.circle",
+          "title": { "ja": "行った回数を足しやすく", "en": "Add a visit faster" },
+          "detail": { "ja": "行った県を開くと、「＋1回」がすぐ下にあります。", "en": "Open a prefecture you've visited and +1 is right there." },
+          "destination": "visitedMap"
+        }
+      ]
+    },
+    {
       "version": "1.6.3",
       "date": "2026-12-23",
       "items": [

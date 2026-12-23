@@ -82,6 +82,8 @@ struct SignInView: View {
     /// 主ボタンで送っている間（ボタンの中に輪を出す・`primaryLabel`）。`auth.isWorking` は Apple と Google や
     /// ほかのボタンの間も立つので、押していないボタンが回らないよう分けて持つ
     @State private var isSending = false
+    /// 「コードを送り直す」で送っている間（主ボタンには輪を出さない）
+    @State private var isResending = false
     /// 再設定: 6桁そろったら新しいパスワードの欄を出す（一度出したら、コードを直しても消さない）
     @State private var resetPasswordShown = false
 
@@ -1279,9 +1281,9 @@ struct SignInView: View {
 
     /// 「コードを送り直す」「新しいコードを送る」。送れたら空の箱から、待ち時間を数え直す
     private func sendNewCode() async {
-        guard !auth.isWorking, !isSending else { return }
-        isSending = true
-        defer { isSending = false }
+        guard !auth.isWorking, !isSending, !isResending else { return }
+        isResending = true
+        defer { isResending = false }
         clearMessages()
         let sent: Bool
         if let username = pendingUsername {

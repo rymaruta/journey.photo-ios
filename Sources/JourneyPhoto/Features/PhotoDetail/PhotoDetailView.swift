@@ -1028,7 +1028,7 @@ struct PhotoDetailView: View {
     }
 
     /// 束のページの点（v2 の板: 6pt・今の1枚は白、ほかは白 40%）。**1枚だけなら出さない**。
-    /// 何枚目かは題の下の1行（「1/3枚」）が言うので、読み上げには出さない
+    /// 何枚目かは題の右（「1/3枚」）が言うので、読み上げには出さない
     @ViewBuilder
     private func pageDots(_ hero: HeroLineup) -> some View {
         let group = hero.photos

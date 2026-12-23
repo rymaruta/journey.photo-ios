@@ -552,17 +552,23 @@ struct UserProfileView: View {
     }
 
     /// フォローする、外す、ブロックする。**押したときも「もう一度」も同じ道を通る**。失敗は読み上げでも知らせる
-    private func run(_ action: ProfileActionFailure.Action) async {
+    /// - Parameter whenFollowed: フォローできた直後に行う（写真とストーリーの読み直しの通信を待たせない）
+    private func run(_ action: ProfileActionFailure.Action, whenFollowed: () -> Void = {}) async {
         switch action {
         case .follow(let wanted):
             await model.toggleFollow(userId: userId, environment: environment, follow: wanted)
+            announceFailure()
+            if model.isFollowing { whenFollowed() }
             await refreshAfterFollow()
         case .block:
             await model.block(userId: userId, environment: environment, store: hidden, toasts: toasts)
+            announceFailure()
         }
-        if let failure = model.actionFailure {
-            UIAccessibility.post(notification: .announcement, argument: failure.spoken)
-        }
+    }
+
+    private func announceFailure() {
+        guard let failure = model.actionFailure else { return }
+        UIAccessibility.post(notification: .announcement, argument: failure.spoken)
     }
 
     /// 数の並び（板 v2 UserProfile: 数字の下に名前の札を間 24 で「フォロワー・フォロー中・写真」）。
@@ -718,8 +724,7 @@ struct UserProfileView: View {
             afterSignIn = nil
         case .run:
             afterSignIn = nil
-            await run(.follow(true))
-            if model.isFollowing {
+            await run(.follow(true)) {
                 // 押してからログインまで間が空くので、済んだことを一言で知らせる（案の模型 A4）
                 toasts.show(ProfileLine.followedNotice(name: model.shownName))
             }

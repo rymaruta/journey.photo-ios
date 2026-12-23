@@ -27,7 +27,7 @@ struct ProfileActionFailure: Equatable {
 
     private static func title(_ action: Action) -> String {
         switch action {
-        case .follow(let wanted): return HomeSuggestedPeopleView.followFailed(wanted: wanted)
+        case .follow(let wanted): return Labels.Common.followFailed(wanted: wanted)
         case .block: return BlockConfirmationText.failed
         }
     }
