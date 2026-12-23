@@ -151,14 +151,17 @@ struct EmptyState: View {
     /// 一手のボタンの道しるべ（UI テストが名指しで探す。ホームの `home.emptyAction`）。
     /// 2026-10-14 判断: 画面ごとに空の状態を書き直さず、この部品に名前だけ渡せるようにした
     var actionIdentifier: String?
+    /// 一手のボタンの形（既定は真鍮の塗り。その画面の主な操作でないときは線の形を渡す）
+    var actionLook: JPPillStyle = .main(onPhoto: false)
 
     init(icon: String? = JPStateIcon.empty, title: String? = nil, message: String, actionTitle: String? = nil,
-         actionIdentifier: String? = nil, action: (() -> Void)? = nil) {
+         actionIdentifier: String? = nil, actionLook: JPPillStyle = .main(onPhoto: false), action: (() -> Void)? = nil) {
         self.icon = icon
         self.title = title
         self.message = message
         self.actionTitle = actionTitle
         self.actionIdentifier = actionIdentifier
+        self.actionLook = actionLook
         self.action = action
     }
 
@@ -169,7 +172,7 @@ struct EmptyState: View {
             StateMessage(text: message)
             if let actionTitle, let action {
                 Button(action: action) {
-                    Text(actionTitle).jpPillButton(.main(onPhoto: false))
+                    Text(actionTitle).jpPillButton(actionLook)
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier(actionIdentifier ?? "")

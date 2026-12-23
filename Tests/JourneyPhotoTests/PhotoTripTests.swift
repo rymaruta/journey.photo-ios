@@ -373,14 +373,21 @@ final class PhotoTripTests: XCTestCase {
         XCTAssertTrue(view.contains("OfficialSpotView(spot: spot, spots: loaded.index, photos: hidden.visible(loaded.photos ?? []),"),
                       "撮影地に1枚しか無い写真でスポットの頁に写真を渡していない")
         XCTAssertTrue(view.contains(".accessibilityIdentifier(\"photo.spotGuide\")"))
-        // 撮影地の行の下・題の上（v2: 写真の裾 `photoFoot` に撮影地 → 撮影スポットの順。題は写真の下）
-        let foot = try XCTUnwrap(view.components(separatedBy: "private func photoFoot(_ hero: HeroLineup) -> some View {").dropFirst().first)
-        XCTAssertTrue(foot.prefix(300).contains("placeRow\n            spotGuideRow"))
+        // 2026-12-23（札 #1055）: 写真の上には重ねず、題のすぐ下に撮影地 → 観光スポットの順
+        let hero = try XCTUnwrap(view.components(separatedBy: "private func imageButton(_ hero: HeroLineup) -> some View {").dropFirst().first?
+            .components(separatedBy: "\n    }\n").first)
+        for name in ["placeRow", "spotGuideRow", "pageDots", "LinearGradient"] {
+            XCTAssertFalse(hero.contains(name), "写真の上に \(name) が重なっている")
+        }
+        let heading = try XCTUnwrap(view.components(separatedBy: "private func heading(_ hero: HeroLineup) -> some View {").dropFirst().first?
+            .components(separatedBy: "\n    }\n").first)
+        XCTAssertTrue(heading.contains("placeRows"), "題の下に撮影地の行が無い")
+        XCTAssertTrue(view.contains("placeRow\n            spotGuideRow"))
         // 3・4. 作者の行などの後に「行き先」の段。いいね・コメント・保存・共有の段は写真のすぐ下
         // （2026-12-11 owner 決定・札 #875。11-18 の取りやめを改めた・`PhotoDetailOwnerAndCommentsTests`）
         XCTAssertTrue(view.contains("storySourceRow\n            }\n            tripSection"))
         let details = try XCTUnwrap(view.components(separatedBy: "private func details(_ proxy: ScrollViewProxy, hero: HeroLineup) -> some View {").dropFirst().first)
-        let bar = try XCTUnwrap(details.range(of: "socialBar(proxy)"))
+        let bar = try XCTUnwrap(details.range(of: "socialBar(proxy, hero: hero)"))
         let title = try XCTUnwrap(details.range(of: "heading(hero)"))
         let preview = try XCTUnwrap(details.range(of: "paragraphs\n                commentPreview(proxy)\n                authorRow"),
                                     "新しいコメント2件が説明のすぐ下に無い")

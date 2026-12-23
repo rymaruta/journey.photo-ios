@@ -942,7 +942,7 @@ final class ScreenshotTests: JPUITestCase {
                 }
                 let hasSpot = app.buttons["photo.trip.directions"].firstMatch.exists
                 shoot(app, "20c-写真の詳細（行き先\(hasSpot ? "・撮影スポット" : "")）")
-                // 撮影スポットの付いた写真なら、題の上の「撮影スポット」の行からスポットの頁へ（本番にまだ少ない・出なければ撮らない）
+                // 撮影スポットの付いた写真なら、題の下の「観光スポット」の行からスポットの頁へ（本番にまだ少ない・出なければ撮らない）
                 let guide = app.buttons["photo.spotGuide"].firstMatch
                 if guide.exists {
                     app.swipeDown()
@@ -4593,6 +4593,11 @@ final class ScreenshotTests: JPUITestCase {
         let arrived = app.buttons["tripNow.arrived"].firstMatch
         XCTAssertTrue(arrived.isHittable, "「着いた」が押せない")
         XCTAssertGreaterThanOrEqual(arrived.frame.height, 43.9, "「着いた」の当たりが 44pt 未満")
+        // 2026-12-23（札 #1055）: 次に押す「着いた」を「経路」より広く、高さは同じ
+        let directions = app.buttons["tripNow.directions"].firstMatch
+        XCTAssertTrue(directions.exists, "「経路」が無い")
+        XCTAssertGreaterThan(arrived.frame.width, directions.frame.width * 1.2, "「着いた」が「経路」より広くない")
+        XCTAssertEqual(arrived.frame.height, directions.frame.height, accuracy: 1, "2つのボタンの高さが違う")
         // 2026-12-22: 行かない場所は「飛ばす」。「済」にはならず、「元に戻す」で戻る
         let skip = app.buttons["tripNow.skip"].firstMatch
         XCTAssertTrue(skip.isHittable, "「飛ばす」が押せない")
@@ -9809,14 +9814,16 @@ final class ScreenshotTests: JPUITestCase {
     // MARK: - アイコンとカバー（#304・2026-10-18・板「12 アイコンとカバー」）
 
     /// 起動（見本の利用者・`-JPPreviewNoCover` でカバーが無い姿）してマイページを開く
-    private func launchProfileLooks(_ extra: [String] = []) -> XCUIApplication {
+    /// - Parameter userId: 端末に残る操作（ブロック）をする試験は、ほかの試験と違う人にする
+    private func launchProfileLooks(_ extra: [String] = [], userId: String? = nil) -> XCUIApplication {
+        let userId = userId ?? Self.previewUserId
         let app = XCUIApplication.jp()
         app.launchArguments += ["-legal.consent.version", "0"]
         app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
         app.launchArguments += ["-JPUserApiBaseURL", "https://gu7kxwdc5l.execute-api.ap-northeast-1.amazonaws.com"]
         app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
-        app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
-        app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
+        app.launchArguments += ["-JPPreviewUserId", userId]
+        app.launchArguments += ["-foundingGift.done.\(userId)", "YES"]
         app.launchArguments += extra
         app.launch()
         let agree = app.buttons["legal.agree"]
@@ -11174,6 +11181,52 @@ final class ScreenshotTests: JPUITestCase {
         Thread.sleep(forTimeInterval: 2)
         shoot(plain, "110d-プロフィールの色の輪（人のページ・ストーリーなし）")
         XCTAssertEqual(probe.value as? String, "#34d399", "人のページ（ストーリーなし）: 輪の色が違う")
+    }
+
+    /// **人のページの、フォローできなかった帯とブロック中の案内**（2026-12-23 判断、札 #1055）。見本の通信はフォローの一覧に
+    /// 答えない（503）ので、「フォローする」は必ず失敗する。帯が押したボタンのすぐ下に出ること、「もう一度」が押せること、
+    /// ブロックしたら「ブロックしています」と言うことを見る。ブロックは端末に残るので、この試験だけの人で開く
+    func testCapturesUserPageFollowFailureAndBlocked() {
+        let app = launchProfileLooks(["-JPPreviewLocalBackend", "YES", "-JPPreviewFeedProbe", "YES"], userId: "ui-block-\(UUID().uuidString)")
+        defer { app.terminate() }
+        guard app.tabBars.firstMatch.waitForExistence(timeout: 20) else { return XCTFail("タブが出ない") }
+        guard openNewestAuthorPage(app, "フォローの失敗") else { return }
+        let more = app.descendants(matching: .any)["userProfile.more"].firstMatch
+        guard more.waitForExistence(timeout: 15) else { return XCTFail("人のページが開かない") }
+        // 写真の詳細の作者の行にも「フォローする」がある。押せる方（前の画面ではない方）を選ぶ
+        let follows = app.buttons.matching(NSPredicate(format: "label == %@", "フォローする"))
+        _ = follows.firstMatch.waitForExistence(timeout: 10)
+        guard let follow = (0..<follows.count).map({ follows.element(boundBy: $0) }).first(where: { $0.isHittable }) else {
+            return XCTFail("「フォローする」が押せない")
+        }
+        follow.tap()
+        let retry = app.buttons["userProfile.actionFailed.retry"].firstMatch
+        guard retry.waitForExistence(timeout: 15) else { return XCTFail("フォローできなかった帯が出ない") }
+        waitUntilStill(retry)
+        shoot(app, "21c-人のページ（フォローできなかった）")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "フォローできませんでした")).firstMatch.exists,
+                      "何ができなかったかの文が無い")
+        XCTAssertGreaterThanOrEqual(retry.frame.height, 43.9, "「もう一度」の当たりが 44pt 未満")
+        XCTAssertGreaterThanOrEqual(retry.frame.midY, follow.frame.maxY, "帯がボタンの下に無い")
+        XCTAssertLessThan(retry.frame.minY - follow.frame.maxY, 40, "帯がボタンから離れている")
+        retry.tap()
+        XCTAssertTrue(retry.waitForExistence(timeout: 10), "やり直しも失敗したのに帯が消えた")
+
+        more.tap()
+        let block = app.buttons["この人をブロック"].firstMatch
+        guard block.waitForExistence(timeout: 5) else { return XCTFail("⋯ に「この人をブロック」が無い") }
+        block.tap()
+        let confirm = app.alerts.buttons["ブロック"].firstMatch
+        guard confirm.waitForExistence(timeout: 5) else { return XCTFail("ブロックの確かめが出ない") }
+        confirm.tap()
+        guard app.staticTexts["ブロックしています"].firstMatch.waitForExistence(timeout: 15) else {
+            return XCTFail("ブロックしたのに「ブロックしています」が出ない")
+        }
+        // 「ブロックしました」の知らせが消えてから撮る
+        let notice = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "ブロックしました")).firstMatch
+        pollUntil(timeout: 10, what: "ブロックの知らせが消える") { !notice.exists }
+        shoot(app, "21d-人のページ（ブロックしている人）")
+        XCTAssertFalse(retry.exists, "ブロックしたのにフォローの失敗の帯が残っている")
     }
 
     /// ホームの新着の写真を開き、作者の行から人のページへ。行けなければ落とす
