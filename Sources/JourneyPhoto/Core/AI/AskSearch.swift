@@ -213,6 +213,7 @@ enum AskSearch {
     /// 話題への合い方。1 = 種類か名前で決まる、0.8 = 案内の文に書いてある、0.7 = その時間帯の案内がある、
     /// 0.3 = 詳細がまだ無く、その季節か時間帯の案内があることだけ分かる、0 = 合わない
     static func strength(_ t: AskTopic, _ s: OfficialSpot, texts: [String]) -> Double {
+        if t.never.contains(where: { has(s.name, $0) }) { return 0 }
         let blocked = t.notNames.contains { has(s.name, $0) }
         let nameHit = !blocked && t.names.contains { has(s.name, $0) }
         if let category = s.category, t.categories.contains(category) {
@@ -284,11 +285,15 @@ enum AskSearch {
         let byTime = c.dayPart != nil || c.subjects.contains { $0.dayPart != nil }
         if bySeason { v += 0.12 * Double(min(s.seasonKeys.count, 4)) }
         if byTime { v += 0.12 * Double(min(s.timeKeys.count, 4)) }
+        if c.lesserKnown {
+            // 台帳の順もよく知られた順。道頓堀やあべのハルカスは `fame` が低いか無いので、順の早い所も知られた所と見込む。
+            // `fame` の無い所は、知られていないとは言い切れないので中ほどに置く。別名、国宝、100選も、名の通った所ほど付くので数えない
+            let early = 3 + Double(wellKnown - 3) * (1 - Double(position) / 40)
+            return v - 0.6 * max(0, max(Double(s.fame?.value ?? 4), early) - 3)
+        }
         if !(s.aliases?.value ?? []).isEmpty { v += 0.2 }
         if mentions(texts, ["国宝", "世界遺産", "特別名勝", "日本三", "100選", "百選", "観光名所", "代表する"]) { v += 0.5 }
         let known = s.fame?.value ?? 0
-        // 台帳の順もよく知られた順なので、穴場を聞かれたときは使わない
-        if c.lesserKnown { return v - 0.6 * Double(max(0, known - 3)) }
         // 「静かな所」では、よく知られた所を上げも下げもしない
         if fits, !c.wishes.contains(where: { $0.id == "calm" }) {
             // 桜や夜景の名所は、名前の知られた順とは違う（城や湖が、花見山や奥入瀬渓流を追い越していた）

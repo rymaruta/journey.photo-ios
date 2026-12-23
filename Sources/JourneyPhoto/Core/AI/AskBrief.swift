@@ -31,6 +31,8 @@ struct AskBrief: Equatable, Sendable {
     var unchecked: [String] = []
     /// 条件の一部に合うことだけ分かり、案内の文が届いていないので、残りに合うか分からない所（`partly` には入れない）
     var unsettled: Set<String> = []
+    /// 探した行に、知られ具合（`fame`）があったか
+    var knowsFame = false
     /// 圏外で探した回（文の言い方だけに使う）
     var offline = false
 
@@ -132,6 +134,7 @@ struct AskBrief: Equatable, Sendable {
         out.leftPlace = found.leftPlace
         out.partly = found.partly
         out.noLocation = conditions.near && here == nil
+        out.knowsFame = rows.contains { $0.fame != nil }
         let limit = found.picks.count == 1 ? 200 : found.picks.count <= 3 ? 100 : Self.noteLimit
         for p in found.picks {
             var note = Self.note(for: p.spot, conditions, limit: limit)
@@ -288,7 +291,7 @@ struct AskBrief: Equatable, Sendable {
         if wantsSpots, !picks.isEmpty, !guessed.isEmpty {
             lines.append("\(guessed.joined(separator: "、"))に向くかは、種類からの見立てで、確かめた情報ではない。")
         }
-        if wantsSpots, !picks.isEmpty, conditions.lesserKnown { lines.append("よく知られた所を避けて選んだ。人が少ないかは確かめていない。") }
+        if wantsSpots, !picks.isEmpty, conditions.lesserKnown { lines.append(lesserKnownLine + "人が少ないかは確かめていない。") }
         if noLocation { lines.append("利用者の現在地は分からない。近さは比べていない。") }
         let gaps = conditions.gaps.filter { $0 != .weather }
         let official = gaps.filter { ![.crowd, .food, .stay].contains($0) }
@@ -299,6 +302,18 @@ struct AskBrief: Equatable, Sendable {
         if !others.isEmpty { lines.append("\(others.map(\.label).joined(separator: "、"))は、このアプリの情報に無く分からない。") }
         if conditions.gaps.contains(.weather) { lines.append("天気の予報は、この答えでは分からない。天気予報で確かめられる。") }
         return lines.isEmpty ? nil : lines.joined()
+    }
+
+    /// 選んだ所のうち、よく知られた所
+    private var wellKnownPicks: [AskLibrary.Pick] { picks.filter { ($0.spot.fame?.value ?? 0) >= AskSearch.wellKnown } }
+
+    /// 穴場を聞かれた回に、選んだ所について言えること。古い索引には知られ具合が無く、有名な所しか合わない質問もある（「国宝の穴場の城」）
+    private var lesserKnownLine: String {
+        let known = wellKnownPicks
+        if !knowsFame { return "選んだ所がどれくらい知られているかは分からない。" }
+        if known.isEmpty { return "選んだ所に、よく知られた所は入っていない。" }
+        if known.count == picks.count { return "あまり知られていない所は見つからず、選んだのはどれもよく知られた所。" }
+        return "\(known.map(\.spot.name).joined(separator: "、"))は、よく知られた所。"
     }
 
     /// 画面の1行（AI が書き落としても、分からないことと外した条件は必ず見える）。無ければ nil
@@ -319,6 +334,9 @@ struct AskBrief: Equatable, Sendable {
             lines.append(L("すべてに合うと分かっている所は\(sure)か所です", "\(sure) are known to match everything."))
         } else if wantsSpots, !partly.isEmpty {
             lines.append(L("すべてに合う所は\(picks.count - partly.count)か所で、残りは一部だけ合う所です", "\(picks.count - partly.count) match everything; the rest match partly."))
+        }
+        if wantsSpots, !picks.isEmpty, conditions.lesserKnownInherited, knowsFame, wellKnownPicks.count < picks.count {
+            lines.append(L("あまり知られていない所を先に選びました", "Lesser-known spots come first."))
         }
         let gaps = conditions.gaps
         let names = gaps.map(\.label).joined(separator: L("、", ", "))
