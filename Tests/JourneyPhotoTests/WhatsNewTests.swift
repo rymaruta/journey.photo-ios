@@ -114,10 +114,10 @@ final class WhatsNewTests: XCTestCase {
         let data = try AppSources.data("Sources/JourneyPhoto/Resources/WhatsNew.json")
         let all = WhatsNew.decode(data)
         XCTAssertEqual(all.map(\.version), ["1.6.3", "1.6.2", "1.6.1", "1.6.0", "1.5.39", "1.5.38", "1.5.37", "1.5.36", "1.5.35", "1.5.34", "1.5.32", "1.5.31", "1.5.29", "1.5.27", "1.5.26", "1.5.25", "1.5.24", "1.5.23", "1.5.14", "1.5.11", "1.5.10", "1.5.9", "1.5.6", "1.5.3", "1.4.23", "1.4.11", "1.1.99", "1.1.97", "1.1.96", "1.1.95", "1.1.94", "1.1.93", "1.1.92", "1.1.91", "1.1.90", "1.1.87", "1.1.86", "1.1.85", "1.1.84", "1.1.83", "1.1.82", "1.1.81", "1.1.80", "1.1.79", "1.1.78", "1.1.77", "1.1.76", "1.1.75", "1.1.74", "1.1.72", "1.1.18", "1.1.16", "1.1.15", "1.1.14", "1.0.82", "1.0.73", "1.0.67"])
-        // 1.6.3（2026-12-23）: 旅の当日に困る4つ（#1049）。告知のシートは出さない
+        // 1.6.3（2026-12-23）: 旅の当日に困る4つ（#1049）と、初めての人の登録（#1050）。告知のシートは出さない
         let v163 = try XCTUnwrap(all.first)
         XCTAssertEqual(v163.version, "1.6.3")
-        XCTAssertEqual(v163.items.map(\.destination), [.tripPlans, .tripPlans, .tripPlans])
+        XCTAssertEqual(v163.items.map(\.destination), [.tripPlans, .tripPlans, .tripPlans, .home])
         XCTAssertFalse(v163.items.contains { $0.detail.ja.contains("・") }, "中黒で区切らない")
         XCTAssertFalse(v163.announce)
         // 1.6.2（2026-12-23）: バッジの4段と12種、メダルの画面、1年のふり返りの毎月の1枚（#1048）。告知のシートは出さない

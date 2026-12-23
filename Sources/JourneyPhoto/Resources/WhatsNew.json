@@ -22,6 +22,12 @@
           "title": { "ja": "行かない場所は「飛ばす」", "en": "Skip a stop" },
           "detail": { "ja": "「旅のいま」で、行かないことにした場所を飛ばせます。気が変わったら、行を押すと戻せます。", "en": "Leave out a stop in Trip now. Changed your mind? Tap its row to bring it back." },
           "destination": "tripPlans"
+        },
+        {
+          "symbol": "heart",
+          "title": { "ja": "登録の前に押したいいねも残る", "en": "Your first like is kept" },
+          "detail": { "ja": "登録やログインの前に「いいね」や「保存」を押すと、済ませたあとに自動で付きます。", "en": "Like or save a photo before you sign up or log in, and it's added once you're done." },
+          "destination": "home"
         }
       ]
     },
