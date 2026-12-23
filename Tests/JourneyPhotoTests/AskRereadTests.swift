@@ -143,6 +143,19 @@ final class AskRereadTests: XCTestCase {
         XCTAssertTrue(none.relaxedPhrase?.contains("函館山以外") ?? false, none.relaxedPhrase ?? "")
     }
 
+    // MARK: - 使い方
+
+    func testSceneryThatWasSavedOrListedIsNotHowTo() throws {
+        for q in ["世界遺産に登録した寺はどこで見られる？", "世界遺産に登録したお寺はどこにある？", "世界遺産リストに登録した寺はどこで見られる？", "保存した町並みはどこで見られる？", "昔の町並みを保存した所はどこ？", "アルバムに載せたい景色はどこで見られる？", "アルバムに入れたい夕日はどこで見られる？",
+                  "卒業アルバムに使える桜はどこで見られる？", "お気に入りの写真が撮れる海はどこにある？", "京都のお気に入りの寺はどこで見れる？", "地元の人のお気に入りの滝はどこにある？", "湯船に入れたゆずが見れる温泉はどこにある？", "城に保存した鎧はどこで見られる？",
+                  "撮影場所を変えて紅葉を探したい"] {
+            XCTAssertFalse(AskQuery.asksHowToUse(q), q)
+        }
+        for q in ["お気に入りに追加した場所はどこで見る？", "行きたいリストに入れた滝はどこ？", "私のお気に入りはどこで見られる？", "アルバムはどこ？", "地図に保存した場所はどこで見られる？", "保存した温泉はどこで見れる？", "撮影場所の変え方"] {
+            XCTAssertTrue(AskQuery.asksHowToUse(q), q)
+        }
+    }
+
     // MARK: - 名指し
 
     func testQuestionsThatOnlyLookLikeNames() throws {
@@ -176,5 +189,27 @@ final class AskRereadTests: XCTestCase {
             XCTAssertEqual(c.named, .around, q)
             XCTAssertEqual(c.spotIds, ["tsunoshima"], q)
         }
+    }
+
+    // MARK: - ひらがな
+
+    func testHiraganaInsideOtherWords() throws {
+        for q in ["うみがめが見られる所", "ほしがきの里", "ほしのや", "ほしのりぞーと", "いずもそば", "ゆきと行く京都", "なごやかな町並み", "みやざきはやおの世界みたいな所"] {
+            let c = try conditions(q)
+            XCTAssertTrue(c.subjects.allSatisfy { $0.id == "town" }, "\(q): \(c.subjects.map(\.id))")
+            XCTAssertTrue(c.place == nil || c.place?.label == "京都府", "\(q): \(c.place?.label ?? "")")
+        }
+        XCTAssertEqual(try conditions("やまでらの紅葉").subjects.map(\.id), ["koyo"])
+        XCTAssertEqual(try conditions("うみがきれいな所").subjects.map(\.id), ["sea"])
+        XCTAssertEqual(try conditions("ほしがきれいな所").subjects.map(\.id), ["stars"])
+        let rows = try AskEverydayTests.rows() + [try AskSamples.spot("izumo", name: "出雲大社", prefecture: "島根県", city: "出雲市", lat: 35.4, lng: 132.68),
+                                                  try AskSamples.spot("izu", name: "伊豆の滝", prefecture: "静岡県", city: "伊豆市", lat: 34.9, lng: 138.9)]
+        let index = AskSpotIndex(rows)
+        for q in ["いずもたいしゃに いきたい", "いずもたいしゃってどんなところ？"] {
+            let c = AskConditions.resolve(q, past: [], index: index, spots: rows)
+            XCTAssertEqual(c.spotIds, ["sp_izumo"], q)
+            XCTAssertNil(c.place, q)
+        }
+        XCTAssertEqual(AskConditions.resolve("いずの たき", past: [], index: index, spots: rows).place?.label, "伊豆")
     }
 }

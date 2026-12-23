@@ -64,6 +64,9 @@ enum AskKana {
         return Dictionary(uniqueKeysWithValues: table.flatMap { id, words in words.map { ($0, id) } })
     }()
 
+    /// 台帳の読みと違う、よく使う読み → 観光スポットの名前（出雲大社の台帳の読みは「いずもおおやしろ」）
+    static let otherReadings: [String: String] = ["いずもたいしゃ": "出雲大社"]
+
     private static func isHiragana(_ c: Character) -> Bool { c.unicodeScalars.first.map(SearchSentence.isHiragana) ?? false }
     private static func isKanji(_ c: Character) -> Bool { c == "々" || c.unicodeScalars.first.map(SearchSentence.isKanji) ?? false }
     private static func hit(_ text: String, _ pattern: String) -> Bool { text.range(of: pattern, options: .regularExpression) != nil }
@@ -96,8 +99,13 @@ enum AskKana {
     /// 地名の読みを当ててよいか
     static func allowsPlace(_ chars: [Character], _ range: Range<Int>) -> Bool {
         let word = String(chars[range]), after = String(chars[range.upperBound...].prefix(4))
-        guard ends(chars, at: range.upperBound) else { return false }
+        // 「なごやかな町並み」。「かな」が問いかけなら、そこで文が切れる
+        guard ends(chars, at: range.upperBound), !hit(after, "^かな[^\\s?？。、]") else { return false }
         switch word {
+        // 「いずもたいしゃ」「いずもそば」。後ろの「も」は助詞より出雲
+        case "いず": return !after.hasPrefix("も") && starts(chars, range.lowerBound)
+        // 宮崎駿の名前
+        case "みやざき": return !after.hasPrefix("はやお")
         case "みえ", "なら", "しが", "さが":
             // 「見え」「京都なら」「少しが」「高さが」。頭にあり、場所として使う助詞が続くときだけ
             guard isHead(chars, range.lowerBound) else { return false }
@@ -117,9 +125,15 @@ enum AskKana {
         let before = range.lowerBound > 0 ? chars[range.lowerBound - 1] : " "
         switch word {
         // 「仕舞って」「今年まで」「はなしまで」
+        // 「うみがめ」
+        case "うみ": return !after.hasPrefix("がめ")
+        // 「ほしがき」「ほしがる」「ほしのや」「ほしのりぞーと」
+        case "ほし": return !hit(after, "^(が(き(?!れ)|り|る)|のや(?!ま)|のりぞ)")
+        // 「ゆきと行く京都」は人の名前
+        case "ゆき": return !hit(after, "^と\\s?(行|い[くきっ])")
         case "しま": return !after.hasPrefix("って") && !(after.hasPrefix("で") && "とはもがにで".contains(before))
         // 「大和（やまと）」
-        case "やま": return !hit(after, "^と([なのたしじこは]|$)")
+        case "やま": return !hit(after, "^と([なのたしじこは]|$)|^でら")
         // 「ここには何がある」「ではなので」
         case "はな": return !"にでとも".contains(before)
         default: return true

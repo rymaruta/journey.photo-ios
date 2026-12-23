@@ -178,6 +178,7 @@ struct AskSpotIndex: Sendable {
                 if names[key(part)]?.contains(i) == true { add(kana, i) }
             }
         }
+        for (kana, name) in AskKana.otherReadings where out[kana] == nil { out[kana] = names[key(name)] }
         return out
     }
 
