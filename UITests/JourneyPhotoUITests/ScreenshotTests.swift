@@ -11301,8 +11301,8 @@ final class ScreenshotTests: JPUITestCase {
         logDetailFrames(app, "押す前")
         author.tap()
         logDetailFrames(app, "押した直後")
-        Thread.sleep(forTimeInterval: 3)
-        logDetailFrames(app, "3秒後")
+        let arrived = app.buttons["userProfile.more"].firstMatch.waitForExistence(timeout: 3)
+        logDetailFrames(app, arrived ? "人のページが出た" : "3秒待っても人のページが出ない")
         return true
     }
 
