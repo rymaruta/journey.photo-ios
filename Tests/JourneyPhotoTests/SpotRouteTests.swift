@@ -253,14 +253,14 @@ final class SpotRouteTests: XCTestCase {
         XCTAssertNotEqual(SpotRoute.startTitle(.transit), SpotRoute.startTitle(.walking))
     }
 
-    /// 縦に積む札は、1行か2段かを時間の長さで替えない: いちばん長い時間の分の幅を、調べている間も短い時間でも取っておく
-    func testStackedTileKeepsItsShapeWhenTheTimeArrives() throws {
-        let view = try AppSources.code("Sources/JourneyPhoto/Features/Common/SpotRouteView.swift")
-        let from = try XCTUnwrap(view.range(of: "ViewThatFits(in: .horizontal)"))
-        let to = try XCTUnwrap(view.range(of: "VStack(alignment: .leading", range: from.upperBound..<view.endIndex))
-        let row = String(view[from.upperBound..<to.lowerBound])
-        XCTAssertTrue(row.contains("timeText(SpotRoute.duration(SpotRoute.widestSeconds)"), "1行の形が、出ている時間の幅だけで決まる")
-        XCTAssertTrue(row.contains(".opacity(0)"), "幅を取るだけの字が見える")
+    /// 縦に積む札が幅を取っておく字（`widestSeconds`）は、1分から99時間までのどの時間より字数が少なくならない
+    /// （少ないと、時間が届いた途端に1行から2段に替わり、下の札がずれる）
+    func testWidestTimeIsNotShorterThanAnyOther() {
+        let widest = SpotRoute.duration(SpotRoute.widestSeconds).count
+        for minutes in 1...(99 * 60 + 59) {
+            let text = SpotRoute.duration(minutes * 60)
+            XCTAssertLessThanOrEqual(text.count, widest, text)
+        }
     }
 
     /// 出荷物では見本が出ない側（引数なし）
