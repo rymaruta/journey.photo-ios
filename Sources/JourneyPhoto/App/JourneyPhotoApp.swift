@@ -181,6 +181,24 @@ struct JourneyPhotoApp: App {
             beforeWishes: beforeWishes)
     }
 
+    /// いいね・保存の一覧を合わせ終えたので、ログインの前に押したいいね・保存を済ませる（`SignInReactions`）
+    private func finishSignInReactions(for owner: String) {
+        guard !Task.isCancelled, auth.userId == owner else { return }
+        let auth = auth
+        let services = environment
+        let favorites = favorites
+        let savedPhotos = savedPhotos
+        let likeCounts = likeCounts
+        let toasts = toasts
+        SignInReactions.shared.listsRead(for: owner) { followUp, me in
+            guard auth.userId == me else { return }
+            await SignInReactions.perform(followUp, me: me, favorites: favorites, savedPhotos: savedPhotos,
+                                          likeCounts: likeCounts, toasts: toasts,
+                                          like: { try await services.social.like(photoId: $0) },
+                                          save: { try await services.saves.save(photoId: $0) })
+        }
+    }
+
     var body: some Scene {
         WindowGroup {
             // 最初の画面を組み始めた時刻（`@StateObject` の中身はここで初めて作られる）
@@ -421,6 +439,8 @@ struct JourneyPhotoApp: App {
                     // ——`setRestrictedLoader` の中で、口の差し替えと同じ手番で捨てる。
                     // 差し替えの後に捨てていた頃は、その間に始まった読み直しが
                     // `merged` まで進むと、前の人の編集後の姿が次の人の一覧に重なった
+                    // 前の人が残したいいね・保存の続きを、次に入る人へ渡さない
+                    if auth.state == .signedOut { SignInReactions.shared.signedOut() }
                     // 起動後の同期の区間（`PerfSignpost.launchSync*`・2026-11-04 札 #435 / #429）。**測るだけで動作は変えない**。
                     // `launchSync` は頭からブロック・保存・いいねの同期の終わりまで（待ちを含む。ブロックは 2026-12-22 から。2026-11-07 から、端末登録・行きたい場所・購入の送り直しは `LaunchDeferral` の待ちの後ろなので含めない）、`launchSyncStores` はその中の待たない部分
                     // （メインスレッドを占める時間）。UI テストのときだけ、始めと終わりを記録にも残す（`PerfRecorder`）
@@ -486,6 +506,7 @@ struct JourneyPhotoApp: App {
                     var goesOn = false
                     await syncAccountLists(owner: owner, marks: marks, beforeWishes: {
                         PerfSignpost.end(launchSync)
+                        finishSignInReactions(for: owner)
                         goesOn = await LaunchDeferral.shared.waitOnce(skip: PreviewSession.userId != nil)
                         return goesOn
                     })

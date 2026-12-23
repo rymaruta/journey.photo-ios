@@ -68,6 +68,9 @@ enum SignInPrompt {
     /// フォロー（2026-11-16 判断 A4: ログインしていなくても「フォローする」を出し、押したら登録の側で開く）
     static var followSignUp: String { L("登録すると、フォローできます", "Sign up to follow people") }
     static var notificationsSignUp: String { L("登録すると、お知らせを見られます", "Sign up to see your notifications") }
+    static var storySignUp: String { L("登録すると、ストーリーを載せられます", "Sign up to post stories") }
+    static var tripAddSignUp: String { L("登録すると、旅行プランに入れられます", "Sign up to add places to a trip") }
+    static var albumsSignUp: String { L("登録すると、アルバムを使えます", "Sign up to use albums") }
     /// どの操作でもないとき
     static var signUpGeneric: String {
         L("登録すると、写真を載せたり旅行プランを作ったりできます", "Sign up to post photos and plan trips.")
@@ -77,9 +80,10 @@ enum SignInPrompt {
 
     /// 押した操作に「ログインする」を出すか。**起動直後の確認中は出さない**
     /// （ログイン済みの人にも出る・`HomeLikeGate.decide` と同じ考え）
-    static func request(_ reason: String, signUpReason: String, userId: String?, isResolving: Bool) -> SignInRequest? {
+    static func request(_ reason: String, signUpReason: String, followUp: SignInFollowUp? = nil,
+                        userId: String?, isResolving: Bool) -> SignInRequest? {
         HomeLikeGate.decide(userId: userId, isResolving: isResolving) == .askToSignIn
-            ? SignInRequest(reason: reason, signUpReason: signUpReason) : nil
+            ? SignInRequest(reason: reason, signUpReason: signUpReason, followUp: followUp) : nil
     }
 
     /// 確認の「新規登録」から開く頼み（登録の側・登録の一言）

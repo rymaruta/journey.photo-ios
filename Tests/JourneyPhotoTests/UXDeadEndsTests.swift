@@ -49,7 +49,7 @@ final class UXDeadEndsTests: XCTestCase {
         let view = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
         let body = slice(view, from: "    var body: some View {", to: "    private var composer: some View {")
         XCTAssertTrue(body.contains("switch Self.stage(userId: auth.userId, isResolving: auth.isResolving)"))
-        XCTAssertTrue(body.contains("SignInView(reason: Self.signInReason)"), "未ログインでログイン画面を出していない")
+        XCTAssertTrue(body.contains("SignInView(reason: Self.signInReason, signUpReason: SignInPrompt.storySignUp)"), "未ログインでログイン画面を出していない")
         XCTAssertTrue(body.contains("case .compose:\n            composer"))
         XCTAssertFalse(view.contains("let ownerId = auth.userId else { return }"),
                        "送る所で未ログインのまま黙って抜ける道が残っている")

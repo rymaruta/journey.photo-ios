@@ -235,7 +235,8 @@ struct HomeFeedTile: View {
 
             HomeTileLikeButton(photo: photo, doubleTaps: doubleTaps)
         }
-        .signInPrompt(ask: $signInAsk, open: $signInOpen)
+        .signInPrompt(ask: $signInAsk, open: $signInOpen,
+                      onSignedIn: { SignInReactions.shared.handOver($0, me: auth.userId) })
     }
 
     /// 「あなたの投稿」の枠と札（`marksAsYours`）。札は左上・黒 60% の地に白の 12pt（マイページの「非公開」の札と同じ形）
@@ -260,7 +261,7 @@ struct HomeFeedTile: View {
         // 2026-12-21 判断: ログインしていない間は、黙って何もしないのをやめ、いいねと同じくログインの案内を出す
         // （起動直後の確認中は出さない・`SignInPrompt.request`）
         guard auth.userId != nil else {
-            signInAsk = Self.liftSignInRequest(target, userId: auth.userId, isResolving: auth.isResolving)
+            signInAsk = Self.liftSignInRequest(target, photoId: photo.id, userId: auth.userId, isResolving: auth.isResolving)
             return
         }
         let center = PhotoLiftCenter.shared
@@ -272,11 +273,12 @@ struct HomeFeedTile: View {
         }
     }
 
-    /// 読み上げの「保存」「送る」を、ログインしていない間に選んだときの案内。ログイン済みと確認中は nil
-    nonisolated static func liftSignInRequest(_ target: PhotoLift.Target?, userId: String?,
+    /// 読み上げの「保存」「送る」を、ログインしていない間に選んだときの案内。ログイン済みと確認中は nil。
+    /// 保存はログインのあとに済ませる（`SignInReactions`）。送るは相手を選ぶ操作なので、続きは持たない
+    nonisolated static func liftSignInRequest(_ target: PhotoLift.Target?, photoId: String, userId: String?,
                                               isResolving: Bool) -> SignInRequest? {
         if target == .save {
-            return SignInPrompt.request(SignInPrompt.save, signUpReason: SignInPrompt.saveSignUp,
+            return SignInPrompt.request(SignInPrompt.save, signUpReason: SignInPrompt.saveSignUp, followUp: .save(photoId: photoId),
                                         userId: userId, isResolving: isResolving)
         }
         return SignInPrompt.request(L("写真を送るにはログインしてください", "Sign in to send photos"),
@@ -403,7 +405,8 @@ struct HomeTileLikeButton: View {
 
     var body: some View {
         likeButton
-            .signInPrompt(ask: $signInAsk, open: $signInOpen)
+            .signInPrompt(ask: $signInAsk, open: $signInOpen,
+                          onSignedIn: { SignInReactions.shared.handOver($0, me: auth.userId) })
             .onChange(of: doubleTaps) { old, new in
                 guard new > old else { return }
                 // 付いていれば外さず、合図だけ（うっかり2回たたいて消えると、本人は気づけない）
@@ -492,7 +495,9 @@ struct HomeTileLikeButton: View {
         case .send: break
         case .ignore: return
         case .askToSignIn:
-            signInAsk = SignInPrompt.request(SignInPrompt.like, signUpReason: SignInPrompt.likeSignUp, userId: auth.userId, isResolving: auth.isResolving)
+            // ログインできたら、押したいいねまで済ませる（`SignInReactions`）
+            signInAsk = SignInPrompt.request(SignInPrompt.like, signUpReason: SignInPrompt.likeSignUp, followUp: .like(photoId: photo.id),
+                                             userId: auth.userId, isResolving: auth.isResolving)
             return
         }
         let photoId = photo.id

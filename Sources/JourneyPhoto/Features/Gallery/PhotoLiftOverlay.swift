@@ -271,14 +271,9 @@ struct PhotoLiftOverlay: View {
         let toasts = toasts
         undo.schedule(PhotoLift.doneMessage(.save, faceName: nil), seconds: PhotoLift.undoSeconds) {
             let owner = store.owner
-            store.set(id, saved: true)
             Task {
-                do {
-                    try await saves.save(photoId: id)
-                } catch {
-                    store.set(id, saved: false, for: owner)
-                    toasts.show((error as? LocalizedError)?.errorDescription ?? L("保存できませんでした", "Couldn't save"),
-                                kind: .failure)
+                await SignInReactions.sendSave(id, owner: owner, store: store, toasts: toasts) {
+                    try await saves.save(photoId: $0)
                 }
             }
         }
