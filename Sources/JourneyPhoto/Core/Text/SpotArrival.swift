@@ -62,9 +62,14 @@ enum SpotArrival {
         guard (0..<1440).contains(minute) else { return nil }
         let time = band.clock(minute)
         return Line(time: time,
-                    headline: L("いま出ると \(time) に着きます", "Leave now and arrive at \(time)"),
+                    headline: headline(time),
                     detail: detail(band: band, minute: minute),
                     minute: minute)
+    }
+
+    /// 1行目。経路の画面が、帯の無い夜や明日に着くときの時刻にも使う（`SpotRoute.arrival`）
+    static func headline(_ time: String) -> String {
+        L("いま出ると \(time) に着きます", "Leave now and arrive at \(time)")
     }
 
     /// 2行目。着く時刻と、日の出・日の入り・光の時間帯との前後
@@ -118,12 +123,13 @@ enum SpotArrival {
     // MARK: - 聞いた所要時間の控え
 
     /// 同じスポット・ほぼ同じ所（約1km の升目）から10分以内に聞いた答えは使い回す
-    /// （頁を行き来するたびに Apple の地図に聞き直さない。アプリを開いている間だけ・端末にも残さない）
-    struct DriveMemo {
-        static let lifetime: TimeInterval = 10 * 60
+    /// （頁を行き来するたびに Apple の地図に聞き直さない。アプリを開いている間だけ・端末にも残さない）。
+    /// 頁の「車 1時間12分」（`DriveMemo`）と、経路の画面の時間と道すじ（`SpotRouteModel`）で同じ決まり
+    struct OriginMemo<Value> {
+        static var lifetime: TimeInterval { 10 * 60 }
 
         private struct Entry {
-            let seconds: Int
+            let value: Value
             let at: Date
         }
 
@@ -134,16 +140,24 @@ enum SpotArrival {
             "\(slug)|\(Int((origin.lat * 100).rounded()))|\(Int((origin.lng * 100).rounded()))"
         }
 
-        func seconds(slug: String, origin: Photo.Coords, now: Date) -> Int? {
+        /// 控えと、聞いた時刻
+        func entry(slug: String, origin: Photo.Coords, now: Date) -> (value: Value, at: Date)? {
             guard let e = entries[Self.key(slug: slug, origin: origin)],
                   now.timeIntervalSince(e.at) >= 0, now.timeIntervalSince(e.at) < Self.lifetime else { return nil }
-            return e.seconds
+            return (e.value, e.at)
         }
 
-        mutating func store(_ seconds: Int, slug: String, origin: Photo.Coords, now: Date) {
+        func value(slug: String, origin: Photo.Coords, now: Date) -> Value? {
+            entry(slug: slug, origin: origin, now: now)?.value
+        }
+
+        /// - Parameter at: 聞いた時刻。同じ画面で後から足した答えは、初めに聞いた時刻のまま入れる（10分を延ばさない）
+        mutating func store(_ value: Value, slug: String, origin: Photo.Coords, at: Date) {
             // 古いものは捨てる（溜めない）
-            entries = entries.filter { now.timeIntervalSince($0.value.at) < Self.lifetime }
-            entries[Self.key(slug: slug, origin: origin)] = Entry(seconds: seconds, at: now)
+            entries = entries.filter { at.timeIntervalSince($0.value.at) < Self.lifetime }
+            entries[Self.key(slug: slug, origin: origin)] = Entry(value: value, at: at)
         }
     }
+
+    typealias DriveMemo = OriginMemo<Int>
 }

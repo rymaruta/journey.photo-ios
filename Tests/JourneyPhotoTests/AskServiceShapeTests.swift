@@ -12,7 +12,7 @@ final class AskServiceShapeTests: XCTestCase {
 
         let rows = try AskSamples.ledger()
         let many = Array(repeating: rows[0], count: 12)
-        let sources = AskService.sources(text: "ストーリーに曲を付けるには", spots: many)
+        let sources = AskService.sources(text: "ストーリーに曲を付けるには", brief: AskBrief(picks: many.map { .init(spot: $0) }, notes: [rows[0].spotId: rows[0].summary ?? ""]))
         XCTAssertEqual(sources.count, 8, "サーバーは 8 件まで")
         let json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(sources)) as? [[String: Any]])
         XCTAssertEqual(json.first?["kind"] as? String, "help", "質問に合う使い方の頁を先に")

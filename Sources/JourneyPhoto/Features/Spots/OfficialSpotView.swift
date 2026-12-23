@@ -93,11 +93,8 @@ struct OfficialSpotView: View {
         pickedLightOffset ?? SpotLight.startOffset(for: planDay, country: shown.region?.country,
                                                    timeZone: shown.timeZone ?? spotBody?.timeZone, now: Date())
     }
-    /// 「経路」を探している最中（連打で2つ開かない）・その仕事（頁を離れたら取り消す）
-    @State private var openingDirections = false
-    @State private var directionsTask: Task<Void, Never>?
-    /// 頁が出ているか（「経路」を探している間に離れたら開かない）
-    @State private var onScreen = false
+    /// 「経路」から開く画面
+    @State private var route: SpotRouteRequest?
     /// 今いる場所（頁40 案2「着く頃の光」）。**許可を尋ねない**——もう許されている人だけ km 級で1回取る（`locateIfAllowed`）
     @StateObject private var location = CurrentLocation()
     /// 今いる場所からの車の所要時間（秒）。取れなければ nil で、「経路」の下の字も帯の下の行も出さない（`SpotArrival`）
@@ -227,6 +224,7 @@ struct OfficialSpotView: View {
                 Group {
                     if linked.isEmpty { spotPhotos }
                     nearbySpots
+                    countrySpots
                     checkLine
                 }
             }
@@ -249,8 +247,6 @@ struct OfficialSpotView: View {
             frontSettle?.cancel()
             frontSettle = nil
             front.disappear()
-            onScreen = false
-            directionsTask?.cancel()
         }
         // 下書き→公開に差し替わったら取り直す（slug だけだと走り直さない）
         .task(id: "\(spot.slug)|\(spot.isDraft)") {
@@ -318,6 +314,8 @@ struct OfficialSpotView: View {
         }
         .accessibilityIdentifier("spot.official")
         .sheet(isPresented: $showSendSheet) { sendSheet }
+        // 閉じたら、経路の画面で分かった車の時間（と、そこで許した位置）を札に映す
+        .spotRoute($route) { Task { await loadDriveTime() } }
     }
 
     // MARK: - 送る（1.1.83・資料「SNS をもっと SNS に」⑤「一緒に行こう」）
@@ -392,7 +390,6 @@ struct OfficialSpotView: View {
     /// 前面が確定したときだけ、写真の格子の写しを取る
     private func landOfficialFront() {
         dropped = hidden.snapshot
-        onScreen = true
     }
 
     // MARK: - 代表写真（Wikimedia Commons・2026-09-26）
@@ -638,24 +635,21 @@ struct OfficialSpotView: View {
                 SpotLookEntry(spot: shown, coords: coords)
             }
         case .directions:
-            // 外の地図（Apple のマップ）へ出るのはここだけ。名前で探し直してから開く（`SpotDirections`）
+            // 今いる場所からの時間と道すじ（`SpotRouteView`）。Apple のマップへはそこから出る
             Button {
-                openDirections()
+                route = SpotRouteRequest(spot: shown, timeZone: spotBody?.timeZone)
             } label: {
-                // 探している間も名前は「経路」のまま、記号の代わりに輪を出す（2026-10-11 判断:
-                // 「開いています…」は3つ並びの札に入らず、大きな文字で切れた）
                 // 名前の下に車の所要時間（頁40 案2・取れたときだけ）
                 SpotDetailParts.actionLabel(icon: "arrow.triangle.turn.up.right.diamond",
                                             title: L("経路", "Directions"),
-                                            filled: false, busy: openingDirections,
+                                            filled: false,
                                             note: SpotArrival.driveText(driveSeconds), notePending: drivePending,
                                             fillsHeight: true)
             }
             .buttonStyle(.plain)
-            .disabled(openingDirections)
-            .accessibilityValue(openingDirections ? L("開いています", "Opening") : (SpotArrival.driveSpoken(driveSeconds) ?? ""))
+            .accessibilityValue(SpotArrival.driveSpoken(driveSeconds) ?? "")
             .accessibilityLabel(L("\(spot.name)への経路", "Directions to \(spot.name)"))
-            .accessibilityHint(L("Apple のマップで開きます", "Opens in Apple Maps"))
+            .accessibilityHint(SpotRoute.entryHint)
             .accessibilityIdentifier("spot.official.directions")
         }
     }
@@ -699,17 +693,6 @@ struct OfficialSpotView: View {
         guard !Task.isCancelled else { return }
         driveSeconds = seconds
         driveSettled = true
-    }
-
-    /// 今いる場所からの経路。探している間に頁を離れたら開かない（`SpotDirections.openDirections`）
-    private func openDirections() {
-        guard let coords = spot.coords, !openingDirections else { return }
-        openingDirections = true
-        let name = spot.name
-        directionsTask = Task { @MainActor in
-            defer { openingDirections = false }
-            await SpotDirections.openDirections(name: name, coords: coords, stillWanted: { onScreen })
-        }
     }
 
     // MARK: - 概要（書かれたものだけ）
@@ -1498,6 +1481,37 @@ struct OfficialSpotView: View {
                 }
                 .padding(.horizontal, JPSpace.m)
             }
+        }
+    }
+
+    /// 海外の観光スポットの、その国の一覧への行（2026-12-23）。頁に国の名前が出ていなかったので、国旗と一緒にここで言う
+    @ViewBuilder
+    private var countrySpots: some View {
+        if let country = shown.countryAbroad {
+            NavigationLink {
+                PlaceSpotListView(kind: .country(country), spots: spots, photos: photos, photosKnown: photosKnown)
+            } label: {
+                HStack(spacing: JPSpace.s) {
+                    CountryFlagImage(country: country, width: 28)
+                    Text(L("\(country)の観光スポット", "Spots in \(country)"))
+                        .font(JPFont.bodyEmphasis)
+                        .foregroundStyle(WebTheme.text)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: JPSpace.xs)
+                    Image(systemName: "chevron.right")
+                        .font(.caption)
+                        .foregroundStyle(WebTheme.text3)
+                        .accessibilityHidden(true)
+                }
+                .frame(minHeight: Self.nearbyRowHeight)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .overlay(alignment: .top) { JPCardDivider() }
+            .overlay(alignment: .bottom) { JPCardDivider() }
+            .padding(.horizontal, JPSpace.m)
+            .accessibilityIdentifier("spot.official.country")
         }
     }
 

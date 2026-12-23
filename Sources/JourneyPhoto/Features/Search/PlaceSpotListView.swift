@@ -4,6 +4,8 @@ import UIKit
 /// 探すの「場所から探す」の一覧（札 #797・2026-12-02・案A の模型の「一覧」）。
 ///
 /// - **県の一覧**（`prefecture`）: 場所の札・47都道府県・候補の県から。市町村の候補からは、その市町村だけ（`city`）
+/// - **国の一覧**（`country`・2026-12-23）: 国の札から。頭に国旗と「観光スポット一覧　230か所」、種類のチップ（その国に多い順）。
+///   季節のチップ、名前で絞る欄、並びは置かない（owner の絵。代表の観光スポットを先頭にした おすすめ順）
 /// - **季節の一覧**（`filtered`）: 「季節で探す」の札・候補の季節から。上に県のチップ（全国と多い県から8つ）
 /// - **近くの一覧**（`near`）: 「近くの観光スポット」から。開いたときに位置を聞く（まだ聞いていなければ）。
 ///   頭に「いまから回る」（`NowRouteEntryRow`）
@@ -151,6 +153,7 @@ struct PlaceSpotListView: View {
     private var title: String {
         switch kind {
         case .prefecture(let p, let city): return city ?? PrefectureAreas.displayName(p)
+        case .country(let country): return country
         case .filtered(let filter): return Self.filteredTitle(filter)
         case .near: return L("近くの観光スポット", "Spots near you")
         case .matched(let query, _): return L("「\(query)」", "\"\(query)\"")
@@ -171,16 +174,19 @@ struct PlaceSpotListView: View {
     }
 
     private func header(total: Int?) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-                .font(JPFont.screenTitle)
-                .foregroundStyle(WebTheme.text)
-                .lineLimit(3)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityAddTraits(.isHeader)
-            Text(subline(total: total))
-                .font(JPFont.footnote.monospacedDigit())
-                .foregroundStyle(WebTheme.text2)
+        HStack(spacing: JPSpace.m) {
+            if case .country(let country) = kind { CountryFlagImage(country: country, width: 60) }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(JPFont.screenTitle)
+                    .foregroundStyle(WebTheme.text)
+                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                Text(subline(total: total))
+                    .font(JPFont.footnote.monospacedDigit())
+                    .foregroundStyle(WebTheme.text2)
+            }
         }
         .padding(.horizontal, JPSpace.gutter)
         .padding(.top, JPSpace.xxs)
@@ -195,6 +201,9 @@ struct PlaceSpotListView: View {
         switch kind {
         case .prefecture(let p, .some):
             return PrefectureAreas.displayName(p) + "\u{3000}" + count
+        case .country:
+            let list = L("観光スポット一覧", "All spots")
+            return total.map { list + "\u{3000}" + CountryText.count($0) } ?? list
         case .near:
             return L("現在地から近い順", "Closest first")
         default:
@@ -204,7 +213,7 @@ struct PlaceSpotListView: View {
 
     /// いま出している一覧（絞り込みのあと）だけの地図を、この画面の先に開く
     private func openMap(_ rows: [SpotListRules.Row]) {
-        mapList = SpotListMap(rows: rows.map(\.spot), kind: kind, state: state, prefectureChip: prefectureChip)
+        mapList = SpotListMap(rows: rows.map(\.spot), kind: kind, state: state, prefectureChip: prefectureChip, source: source)
         showMap = true
     }
 
@@ -214,8 +223,10 @@ struct PlaceSpotListView: View {
     }
 
     private func showsFilterBox(total: Int) -> Bool {
-        if case .near = kind { return false }
-        return total > 0
+        switch kind {
+        case .near, .country: return false
+        default: return total > 0
+        }
     }
 
     private var filterPrompt: String {
@@ -245,6 +256,19 @@ struct PlaceSpotListView: View {
                     }
                 }
             }
+        case .country:
+            // 「すべて」のほかに2つ以上あるときだけ（種類が1つなら絞っても同じ）
+            if list.categoryChips.count > 2 {
+                chipRow(L("種類で絞る", "Filter by type")) {
+                    ForEach(list.categoryChips) { chip in
+                        PillChip(title: chip.label, selected: chip.category == state.category, fill: .brass) {
+                            state.category = chip.category
+                        }
+                        .id("placeList.chip.\(chip.id)")
+                        .accessibilityIdentifier("placeList.chip.\(chip.id)")
+                    }
+                }
+            }
         case .filtered:
             if !list.prefectureChips.isEmpty {
                 chipRow {
@@ -266,7 +290,8 @@ struct PlaceSpotListView: View {
         }
     }
 
-    private func chipRow<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+    private func chipRow<Content: View>(_ spoken: String = L("季節で絞る", "Filter by season"),
+                                        @ViewBuilder _ content: () -> Content) -> some View {
         let chips = content()
         return ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
@@ -274,11 +299,11 @@ struct PlaceSpotListView: View {
                     .padding(.horizontal, JPSpace.gutter)
             }
             // 戻ったときに選んでいるチップが見える所まで送る
-            .onAppear { proxy.scrollTo("placeList.chip.\(state.filter?.id ?? "all")", anchor: .center) }
+            .onAppear { proxy.scrollTo("placeList.chip.\(state.category ?? state.filter?.id ?? "all")", anchor: .center) }
         }
         .padding(.vertical, JPSpace.xxs)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(L("季節で絞る", "Filter by season"))
+        .accessibilityLabel(spoken)
     }
 
     private func sortBar(count: Int) -> some View {
@@ -391,7 +416,7 @@ struct PlaceSpotListView: View {
                 NavigationLink {
                     OfficialSpotView(spot: row.spot, spots: source, photos: photos, photosKnown: photosKnown)
                 } label: {
-                    PlaceSpotRow(spot: row.spot, km: showsDistance ? row.km : nil)
+                    PlaceSpotRow(spot: row.spot, km: showsDistance ? row.km : nil, abroad: kind.isCountry)
                         .padding(.horizontal, JPSpace.gutter)
                 }
                 .buttonStyle(.plain)
@@ -474,7 +499,7 @@ struct PlaceSpotListView: View {
     }
 
     /// 並びや絞り込みが替わったら、写真を読む深さを頭に戻す
-    private var depthKey: String { "\(state.filter?.id ?? "")|\(state.name)|\(state.sort.rawValue)|\(prefectureChip ?? "")" }
+    private var depthKey: String { "\(state.filter?.id ?? "")|\(state.category ?? "")|\(state.name)|\(state.sort.rawValue)|\(prefectureChip ?? "")" }
 
     private func detailNeeds(_ shown: [SpotListRules.Row]) -> [OfficialSpot] {
         SpotDetailNeeds.listed(shown.map(\.spot), through: depth.depth(query: depthKey, category: nil))
@@ -494,6 +519,18 @@ struct PlaceSpotListView: View {
                        message: L("\(Int(OfficialSpotIndex.nearbyMaxKm))km以内に観光スポットがありません。県から選ぶこともできます。",
                                   "No spots within \(Int(OfficialSpotIndex.nearbyMaxKm)) km. You can also pick a prefecture."))
             prefecturesLink
+        case .country:
+            EmptyState(icon: "mappin", title: L("まだ観光スポットがありません", "No spots yet"),
+                       message: L("観光スポットは順に増やしています。ほかの国と地域から探せます。",
+                                  "We're adding spots over time. Try another country or region."))
+            NavigationLink {
+                CountryGridView(spots: source, photos: photos, photosKnown: photosKnown)
+            } label: {
+                Text(L("すべての国と地域", "All countries and regions")).jpPillButton(.outline)
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, JPSpace.xl)
+            .accessibilityIdentifier("placeList.countries")
         default:
             // 観光スポットは編集部が載せる物で、投稿しても増えない（2026-12-02 確かめ役の指摘で「投稿すると載ります」をやめた）。
             // 行き先のあるボタンにする: ほかの都道府県を選ぶ（47都道府県）
@@ -537,7 +574,8 @@ struct PlaceSpotListView: View {
     private func prepare() {
         guard !prepared else { return }
         prepared = true
-        state.sort = SpotListSortStore().load(userId: auth.userId)
+        // 国の一覧は並びを選べないので、県の一覧で選んだ並び（名前順など）を持ち込まない
+        if !kind.isCountry { state.sort = SpotListSortStore().load(userId: auth.userId) }
         state.filter = initialFilter
         switch kind {
         case .prefecture(let p, _):

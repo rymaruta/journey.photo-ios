@@ -17,17 +17,11 @@ enum SpotDetailParts {
     /// `fillsHeight` は、渡された高さまで札を伸ばす（`ActionTilesLayout` の並びで、1つだけ `note` で高くなっても
     /// 札の高さがそろう）。高さを決めない並び（縦に積む・スクロールの中）では今までどおりの高さ
     /// `notePending` は `note` を待っている間の骨組み（同じ字の大きさの灰の棒。届いてから札の高さが跳ねない）
-    static func actionLabel(icon: String, title: String, filled: Bool, busy: Bool = false, note: String? = nil,
+    static func actionLabel(icon: String, title: String, filled: Bool, note: String? = nil,
                             notePending: Bool = false, fillsHeight: Bool = false) -> some View {
         VStack(spacing: JPSpace.xxs) {
-            // 待っている間は記号の代わりに輪（名前は替えない・札の幅に収める）
-            if busy {
-                ProgressView().controlSize(.small)
-                    .tint(filled ? WebTheme.accentText : WebTheme.foreground)
-            } else {
-                Image(systemName: icon)
-                    .font(.system(size: actionIconSize))
-            }
+            Image(systemName: icon)
+                .font(.system(size: actionIconSize))
             Text(title)
                 .font(actionTitleFont)
                 .lineLimit(1)

@@ -2,8 +2,8 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
-      "version": "1.6.4",
-      "date": "2026-12-23",
+      "version": "1.6.6",
+      "date": "2026-12-24",
       "items": [
         {
           "symbol": "person.2.crop.square.stack",
@@ -20,6 +20,36 @@
           "symbol": "square.stack.3d.down.right",
           "title": { "ja": "続けて撮って選ぶ", "en": "Hold to shoot, then choose" },
           "detail": { "ja": "「構図を重ねて撮る」で、シャッターを押している間は続けて撮れます。離すと、ぶれの少ない1枚を選んで見せます。", "en": "In the composition camera, hold the shutter to keep shooting. Let go and the sharpest shot is picked for you." }
+        }
+      ]
+    },
+    {
+      "version": "1.6.5",
+      "date": "2026-12-23",
+      "items": [
+        {
+          "symbol": "arrow.triangle.turn.up.right.diamond",
+          "title": { "ja": "行くまでの時間と道が分かる", "en": "See how long it takes" },
+          "detail": { "ja": "観光スポットの「経路」を押すと、今いる場所からの車や電車、歩きでの時間と、着く時刻が出ます。日の入りに間に合うかも分かります。案内はそのまま Apple のマップで始められます。", "en": "Tap Directions on a spot to see times by car, transit and on foot, when you'll arrive, and whether you'll make sunset. Then start directions in Apple Maps." },
+          "destination": "search"
+        }
+      ]
+    },
+    {
+      "version": "1.6.4",
+      "date": "2026-12-23",
+      "items": [
+        {
+          "symbol": "flag",
+          "title": { "ja": "海外は国旗と写真から", "en": "Countries with flags" },
+          "detail": { "ja": "海外の国と地域を、写真と国旗から選べます。「探す」の47都道府県の「海外」から開き、国ごとに城や教会などの種類で絞れます。", "en": "Pick a country or region by its flag and photo. Open Overseas from the 47 prefectures in Search, then filter by castles, churches and more." },
+          "destination": "search"
+        },
+        {
+          "symbol": "sparkle.magnifyingglass",
+          "title": { "ja": "AIに聞くが、もっと見つける", "en": "Ask finds more" },
+          "detail": { "ja": "「富士山がきれいに見える所」「棚田が見たい」のような聞き方でも、合う観光スポットが出ます。続けて「大阪なら？」とも聞けます。", "en": "Ask for a great view of Mt. Fuji or terraced rice fields and get spots that fit. You can follow up with \"How about Osaka?\"" },
+          "destination": "search"
         }
       ]
     },

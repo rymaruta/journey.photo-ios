@@ -57,8 +57,9 @@ final class AskQualityTests: XCTestCase {
         let rows = try ledger()
         let engine = AskEngine(history: AskHistoryStore(defaults: UserDefaults(suiteName: "AskQualityTests.\(UUID().uuidString)")!))
         let backend = Self.backend(rows: rows)
-        let library = AskLibrary(spots: rows, photos: [])
+        var library = AskLibrary(spots: rows, photos: [])
         for item in list {
+            library.brief = .now(item.q, spots: rows, here: nil)
             XCTAssertFalse(AskGuard.declinesBeforeAsking(item.q), "ふつうの質問を断った: \(item.q)")
             XCTAssertEqual(AskAnswerKind.byWords(item.q), item.kind, "種類: \(item.q)")
             let reading = SearchSentence.readByTable(item.q)
@@ -305,9 +306,10 @@ final class AskQualityTests: XCTestCase {
     /// 語が当たらなければ札を出さない（前は語を外して関係ない所を並べた）。0件の1行は「観光スポットの情報に〜」
     func testKeywordMissShowsNoCards() throws {
         let lib = AskLibrary(spots: try AskSamples.ledger(), photos: [])
-        XCTAssertTrue(lib.pickSpots(.init(keyword: "ペンギン")).isEmpty)
-        XCTAssertEqual(AskEngine.emptyReason(.init(keyword: "ペンギン")), "観光スポットの情報に「ペンギン」とある所はありません。")
-        XCTAssertEqual(lib.pickSpots(.init(keyword: "屋島")).map(\.spot.name), ["屋島"])
+        let penguin = AskBrief.now("ペンギンが見られる所", spots: lib.spots, here: nil)
+        XCTAssertTrue(penguin.picks.isEmpty)
+        XCTAssertEqual(penguin.emptyReason, "観光スポットの情報に「ペンギン」とある所はありません。")
+        XCTAssertEqual(AskBrief.now("屋島のこと教えて", spots: lib.spots, here: nil).picks.map(\.spot.name), ["屋島"])
     }
 
     /// 使い方の頁は 2 字以上の語で、点のしきい値を超えたものだけ。「コイン」「保存」「プロ」だけでは出さない
@@ -386,7 +388,7 @@ enum AskAnswerQuality {
         if text.hasSuffix("…") || text.hasSuffix("...") { out.append("「…」で切れている") }
         if let words, !words.isEmpty {
             for spot in spots where !words.contains(where: { w in
-                (spot.region?.prefecture ?? "").contains(w) || (spot.region?.city ?? "").contains(w) || AskLibrary.matches(spot, keyword: w)
+                (spot.region?.prefecture ?? "").contains(w) || (spot.region?.city ?? "").contains(w) || (AskSearch.texts(spot) + [spot.name, spot.category ?? ""]).contains { $0.contains(w) }
             }) {
                 out.append("札の名前が頼んだ語と合わない: \(spot.name)")
             }

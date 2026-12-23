@@ -28,6 +28,9 @@ public enum CLAuthorizationStatus {
     case notDetermined, restricted, denied, authorizedAlways, authorizedWhenInUse
 }
 
+/// 「正確な位置情報」のオンとオフ（iOS 14〜）
+public enum CLAccuracyAuthorization { case fullAccuracy, reducedAccuracy }
+
 open class CLLocation: NSObject {
     public let coordinate: CLLocationCoordinate2D
     /// どれだけ外れうるか（m・負なら使えない位置。本物と同じ）
@@ -57,6 +60,7 @@ open class CLLocationManager: NSObject {
     public var desiredAccuracy: CLLocationAccuracy = 0
     /// iOS 14 からのインスタンス属性（クラス属性の方は非推奨）
     public var authorizationStatus: CLAuthorizationStatus { .notDetermined }
+    public var accuracyAuthorization: CLAccuracyAuthorization { .fullAccuracy }
     public override init() {}
     public func requestWhenInUseAuthorization() {}
     /// 1回だけ取る口。`startUpdatingLocation`（追跡）は使わないので写していない
