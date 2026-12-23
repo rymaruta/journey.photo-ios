@@ -95,11 +95,53 @@ final class SpotListMapTests: XCTestCase {
         try assertFrame(map.frame, holds: britain + [(-25.07, -130.11)], "県")
     }
 
-    /// 種類で絞ったときも本土に寄せる（本土かどうかは国の全部で決める）。絞った行が遠い所ばかりなら、その全部を囲む
+    /// 本土から離れた島々があるポルトガル。真ん中が海の上に来ない（マデイラは本土と続きに数える）
+    func testPortugalStaysOnTheMainland() throws {
+        let main = [(41.15, -8.61), (38.72, -9.14), (37.02, -7.93), (37.02, -8.99), (38.57, -7.91), (40.2, -8.42), (41.45, -8.3), (41.81, -6.76),
+                    (39.6, -8.41), (32.65, -16.91)]
+        let azores = [(37.76, -25.47), (39.47, -31.22)]
+        try assertFrame(try country("ポルトガル", main + azores).frame, holds: main, "ポルトガル")
+        // 島だけに絞り、多くがアゾレスなら、アゾレスに寄せる
+        let points = main + azores + [(38.47, -28.4)]
+        try assertFrame(try country("ポルトガル", points, showing: 9..<13).frame, holds: Array(points[10..<13]), "ポルトガルの島")
+    }
+
+    /// 種類で絞ったときも本土に寄せる（どこが続いた土地かは国の全部で決める）。絞った行が遠い所ばかりでも世界全体にせず、
+    /// いちばん多い所に寄せる
     func testFilteredCountryFrame() throws {
         let points = [(-25.07, -130.11), (19.7, -79.81)] + britain
         try assertFrame(try country("イギリス", points, showing: 1..<4).frame, holds: Array(britain.prefix(2)), "本土が多い")
-        try assertFrame(try country("イギリス", points, showing: 0..<3).frame, holds: Array(points.prefix(3)), "遠い所が多い")
+        try assertFrame(try country("イギリス", points, showing: 0..<3).frame, holds: Array(britain.prefix(1)), "同じ数なら本土")
+
+        // フランスの「島」: ポリネシア、本土、カリブ海、ニューカレドニア
+        let isles = [(-16.5, -151.74), (-17.65, -149.43), (-14.97, -147.64), (47.33, -3.18), (43.0, 6.2), (16.25, -61.55), (-20.9, 167.2)]
+        let mainland = france + france.map { ($0.0 + 0.1, $0.1 + 0.1) }
+        let french = try country("フランス", mainland + isles, showing: mainland.count..<(mainland.count + isles.count))
+        XCTAssertEqual(french.dots.count, isles.count)
+        try assertFrame(french.frame, holds: Array(isles.prefix(3)), "フランスの島")
+
+        // アメリカの「島」: 本土の側は1つずつ離れているが、国の全部で見れば続いた土地。固まったハワイより多い
+        let coast = [(48.53, -123.02), (34.01, -119.77), (44.34, -68.21), (24.56, -81.78)]
+        let hawaii = [(20.8, -156.33), (21.44, -158.0), (22.05, -159.54)]
+        let land = states + [(27.0, -81.0), (34.4, -118.5), (44.0, -70.5), (47.0, -106.0), (38.5, -92.0), (39.1, -96.6)]
+        let american = try country("アメリカ", land + coast + hawaii + [(14.15, 145.2)], showing: land.count..<(land.count + 8))
+        try assertFrame(american.frame, holds: coast, "アメリカの島")
+    }
+
+    /// 初めの枠から外した所があれば、60 か所までの国でも知らせる。引いて全部が見えたとき、寄せたとき、ほかへ動かしたときは出さない
+    func testTellsWhenSomeSpotsAreLeftOut() throws {
+        let dutch = [(51.88, 4.64), (52.37, 4.9), (53.19, 5.54), (52.51, 6.09), (52.08, 4.3), (51.44, 5.48), (52.09, 5.12), (50.85, 5.69)]
+        let map = try country("オランダ", dutch + [(17.63, -63.24), (17.5, -62.97)])
+        let start = try XCTUnwrap(map.frame)
+        XCTAssertTrue(map.leavesOut(in: start))
+        // 地図は画面の縦横に合わせて、頼んだ枠より広く開く
+        XCTAssertTrue(map.leavesOut(in: MapFraming.Frame(latitude: start.latitude, longitude: start.longitude,
+                                                         latitudeSpan: start.latitudeSpan * 2, longitudeSpan: start.longitudeSpan)))
+        XCTAssertFalse(map.leavesOut(in: MapFraming.Frame(latitude: 35, longitude: -29, latitudeSpan: 60, longitudeSpan: 90)), "全部見えている")
+        XCTAssertFalse(map.leavesOut(in: MapFraming.Frame(latitude: 52.37, longitude: 4.9, latitudeSpan: 0.2, longitudeSpan: 0.2)), "寄せた")
+        XCTAssertFalse(map.leavesOut(in: MapFraming.Frame(latitude: 17.6, longitude: -63.1, latitudeSpan: 1, longitudeSpan: 1)), "カリブ海へ動かした")
+        let near = try country("オランダ", dutch)
+        XCTAssertFalse(near.leavesOut(in: try XCTUnwrap(near.frame)), "外した所が無い")
     }
 
     /// 日付変更線の向こう側の、枠の中の所が落ちない（アメリカのロタ島、フランスのリフー島）

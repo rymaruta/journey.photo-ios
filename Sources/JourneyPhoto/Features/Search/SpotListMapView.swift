@@ -20,7 +20,7 @@ struct SpotListMapView: View {
     @StateObject private var location = CurrentLocation()
     @State private var camera: MapCameraPosition
     @State private var frame: MapFraming.Frame?
-    /// いま置いているピンと、間引いて隠れている所があるか
+    /// いま置いているピンと、間引いて隠れている所（か、初めの枠から外した所）があるか
     @State private var shown: [TripMapLasso.Dot] = []
     @State private var hidesSome = false
     @State private var selected: String?
@@ -130,10 +130,10 @@ struct SpotListMapView: View {
     /// 地図が止まるたびに、置くピンを選び直す（多い一覧で重くならないよう、主スレッドの外で）
     private func redraw() async {
         guard let frame else { return }
-        let dots = list.dots, keep = Set([selected].compactMap { $0 })
+        let list = list, dots = list.dots, keep = Set([selected].compactMap { $0 })
         let next = await OffMain.run {
             let pins = SpotListMap.shown(dots, in: frame, keep: keep)
-            return (pins: pins, hides: SpotListMap.hidesSome(dots, shown: pins, in: frame))
+            return (pins: pins, hides: SpotListMap.hidesSome(dots, shown: pins, in: frame) || list.leavesOut(in: frame))
         }
         guard !Task.isCancelled else { return }
         if shown != next.pins { shown = next.pins }
