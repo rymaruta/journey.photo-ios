@@ -202,16 +202,23 @@ final class SpotRouteModel: ObservableObject {
         failed = []
     }
 
-    /// 許可が無くなっていて、選んだ手段の答えもまだ無い: もう聞けないので、札だけを残さない
+    /// 許可が無くなっていて、選んだ手段の答えもまだ無い: もう聞けないので、札だけを残さない。
+    /// 圏外で時間が1つも無いときも同じ（電波が戻っても、許可が無ければ時間は出ない）
     private func forgetIfNothingToShow() {
-        guard let lost, stage == .times, let selected, results.answers[selected] == nil else { return }
-        forget(lost)
+        guard let lost else { return }
+        switch stage {
+        case .offline: forget(lost)
+        case .times:
+            if let selected, results.answers[selected] == nil { forget(lost) }
+        case .checking, .locating, .needsLocation, .locationFailed, .far: break
+        }
     }
 
-    /// 控えの答えが別の座標あて（前の回は名前で探し直せず、丸めた座標あてに聞いた、またはその逆）なら、捨てて聞き直す。
-    /// 聞き直せない間（圏外、許可が無くなった）は、出している時間を残す
+    /// 控えの答えが、いま探し直せた地点と別の座標あて（前の回は探し直せず、丸めた座標あてに聞いた）なら、捨てて聞き直す。
+    /// 探し直せなかった回（時間切れ、弱い電波）は捨てない: 控えの方が、同じか正しい行き先あて。
+    /// 聞き直せない間（圏外、許可が無くなった）も、出している時間を残す
     private func dropAnswersToElsewhere() {
-        guard searched, !offline, lost == nil, let to = results.askedTo, to != destination else { return }
+        guard found != nil, !offline, lost == nil, let to = results.askedTo, to != destination else { return }
         results = SpotRoute.Results()
         failed = []
         startedAt = Date()
@@ -284,7 +291,8 @@ final class SpotRouteModel: ObservableObject {
     }
 
     private func answer(_ ask: SpotRoute.Ask, isCurrent: () -> Bool) async {
-        let destination = self.destination
+        // 探し直せなかった回は、控えの答えと同じ座標あてに聞く（1つの控えに、2つの行き先あての答えを混ぜない）
+        let destination = found == nil ? results.askedTo ?? self.destination : self.destination
         let to = CLLocationCoordinate2D(latitude: destination.lat, longitude: destination.lng)
         let asks = self.asks
         switch ask {

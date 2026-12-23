@@ -15,13 +15,16 @@ final class SpotRouteModelTests: XCTestCase {
         var waits: [TimeInterval] = []
         /// 名前で探し直した地点（nil なら見つからない）
         var found: SpotDirections.Found?
+        /// 道すじを聞いた行き先の緯度
+        var lineTo: [Double] = []
 
         @MainActor var asks: SpotRouteModel.Asks {
             SpotRouteModel.Asks(
                 match: { _ in self.log.append("match"); return self.found },
                 time: { _, mode in self.log.append("time.\(mode)"); return self.times[mode] ?? .answer(.unavailable) },
-                line: { _, mode in
+                line: { to, mode in
                     self.log.append("line.\(mode)")
+                    self.lineTo.append(to.latitude)
                     return self.lines[mode] ?? .route(TravelEstimator.Route(seconds: 660, meters: 5000, points: []))
                 },
                 wait: { self.waits.isEmpty ? nil : self.waits.removeFirst() },
@@ -281,6 +284,19 @@ final class SpotRouteModelTests: XCTestCase {
         XCTAssertFalse(maps.log.contains { $0 != "match" })
     }
 
+    /// 圏外で時間が1つも無い間に許可が無くなった: 「電波が戻ると出ます」と約束し続けない
+    func testOfflineWithoutTimesForgetsWhenPermissionIsLost() async {
+        for (place, denied) in [(SpotRoute.Place.notAsked, false), (.denied, true)] {
+            let model = SpotRouteModel(target: target("offline-lost-\(denied)"), asks: Maps().asks)
+            model.appear()
+            model.update(place: .at(here), offline: true)
+            guard case .offline = model.stage else { return XCTFail("前提: 圏外の形") }
+            model.update(place: place, offline: true)
+            XCTAssertEqual(model.stage, .needsLocation(denied: denied), "電波が戻っても出ない時間を約束している")
+            XCTAssertNil(model.lost)
+        }
+    }
+
     // MARK: - 圏外と、控え
 
     /// 開いて10分を過ぎてから圏外になっても、同じ所にいる間は、出していた時間を消さない。別の所へ動いたら使わない
@@ -345,6 +361,35 @@ final class SpotRouteModelTests: XCTestCase {
         maps.log = []
         _ = await open()
         XCTAssertEqual(maps.log, ["match"], "同じ座標あての控えを捨てた")
+    }
+
+    /// 探し直した地点あての控えは、探し直せなかった回（時間切れ、弱い電波）でも捨てない。足りない分も同じ地点あてに聞く
+    func testMemoSurvivesAFailedSearch() async {
+        let maps = Maps()
+        let target = target()
+        maps.found = SpotDirections.Found(item: MKMapItem(placemark: MKPlacemark(
+            coordinate: CLLocationCoordinate2D(latitude: 35.104, longitude: 135.103))))
+        func open() async -> SpotRouteModel {
+            let model = SpotRouteModel(target: target, asks: maps.asks)
+            model.appear()
+            model.update(place: .at(here), offline: false)
+            await settle(model)
+            return model
+        }
+        _ = await open()
+        let found = maps.found
+        maps.found = nil
+        maps.log = []
+        let again = await open()
+        XCTAssertEqual(maps.log, ["match"], "正しい地点あての時間を捨てて、丸めた座標あてに聞き直した")
+        XCTAssertEqual(again.tile(.automobile), .time(660))
+        again.pick(.walking)
+        await settle(again)
+        XCTAssertEqual(maps.lineTo.last ?? 0, 35.104, accuracy: 1e-9, "1つの控えに、2つの行き先あての答えが混ざる")
+        maps.found = found
+        maps.log = []
+        _ = await open()
+        XCTAssertEqual(maps.log, ["match"], "次に探し直せた回に、また聞き直した")
     }
 
     /// 国の分からない行き先は、名前で見つかった Apple の地点の時刻帯で時刻を出す
