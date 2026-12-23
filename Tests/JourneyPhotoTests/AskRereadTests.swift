@@ -8,6 +8,7 @@ final class AskRereadTests: XCTestCase {
     private typealias Past = AskConditions.Past
     private let tokyo = Photo.Coords(lat: 35.681, lng: 139.767)
     private let garden = AskConditions.Past(question: "兼六園の見どころは？", spotIds: ["sp_31f0b7a9dc52"])
+    private let bridge = AskConditions.Past(question: "角島大橋の見どころ教えて", spotIds: ["tsunoshima"])
     private let koyo = AskConditions.Past(question: "京都の紅葉", spotIds: ["a", "b", "c"])
 
     private func conditions(_ q: String, past: [AskConditions.Past] = []) throws -> AskConditions {
@@ -126,5 +127,54 @@ final class AskRereadTests: XCTestCase {
         XCTAssertEqual(try conditions("夜じゃなくて朝の海").dayPart, .morning)
         XCTAssertEqual(try conditions("冬じゃなくて夏に行ける海").season, .summer)
         XCTAssertEqual(try conditions("冬じゃないと見られない景色").season, .winter)
+    }
+
+    /// 続きの質問で断った所だけを外し、言い替えにも残す
+    func testTurningDownInAFollowUp() throws {
+        let night = AskConditions.Past(question: "北海道の夜景", spotIds: names(try brief("北海道の夜景")).isEmpty ? [] : try brief("北海道の夜景").picks.map(\.spot.spotId))
+        XCTAssertGreaterThanOrEqual(night.spotIds.count, 2)
+        for q in ["函館山以外で", "函館山じゃなくて", "函館山はもう行ったから別のところ"] {
+            let b = try brief(q, past: [night])
+            XCTAssertEqual(Set(b.picks.map(\.spot.spotId)), Set(night.spotIds).subtracting(b.conditions.notSpots), q)
+            XCTAssertFalse(b.picks.isEmpty, q)
+        }
+        var none = try conditions("北海道の夜景、函館山じゃなくて別の所")
+        none.near = false
+        XCTAssertTrue(none.relaxedPhrase?.contains("函館山以外") ?? false, none.relaxedPhrase ?? "")
+    }
+
+    // MARK: - 名指し
+
+    func testQuestionsThatOnlyLookLikeNames() throws {
+        for q in ["一人旅はどんな所がおすすめ？", "ひとり旅はどんな所がいい？", "女子旅はどんな所がいい？", "初心者はどんな所がいい？"] {
+            XCTAssertFalse(names(try brief(q)).isEmpty, q)
+        }
+        XCTAssertEqual(try conditions("インスタ映えってどんな所？").topics.map(\.id), ["scenic"])
+        for q in ["バス停はどこ？", "コンビニはどこ？", "お手洗いはどこ？", "キャンプ場はどこ？", "モーニングはどこ？"] { XCTAssertFalse(try conditions(q).asksUnknownName, q) }
+        // 町の設備と、見つからない名前を挟んでも、前の話を忘れない
+        for between in ["コンビニはどこ？", "キャンプ場はどこ？", "とうじんぽうってどんなところ？"] {
+            let c = try conditions("ほかには？", past: [koyo, .init(question: between, spotIds: [])])
+            XCTAssertEqual(c.place?.label, "京都府", between)
+            XCTAssertEqual(c.subjects.map(\.id), ["koyo"], between)
+            XCTAssertEqual(try conditions("近くでは？", past: [bridge, .init(question: between, spotIds: [])]).spotIds, ["tsunoshima"], between)
+        }
+        for q in ["しらぬま高原ってどこ？", "しらぬま高原はどこにある？", "ほげほげ滝はどこ？", "ふわふわ温泉ってどこ？"] {
+            let b = try brief(q)
+            XCTAssertTrue(b.conditions.asksUnknownName, q)
+            XCTAssertEqual(b.picks, [], q)
+        }
+        for q in ["大きい滝はどこ？", "きれいな滝はどこ？", "おすすめの滝はどこ？", "滝はどこ？"] { XCTAssertEqual(try conditions(q).subjects.map(\.id), ["waterfall"], q) }
+    }
+
+    // MARK: - 近くでは、を2回
+
+    func testNearbyKeepsTheSpotAfterNearby() throws {
+        let around = [bridge, Past(question: "近くでは？", spotIds: ["tsunoshimatodai"]), Past(question: "駐車場はある？", spotIds: [])]
+        XCTAssertEqual(try conditions("近くでは？", past: around).spotIds, ["tsunoshima"])
+        for q in ["近くに他に見る所ある？", "近くにおすすめある？", "この辺でほかには？"] {
+            let c = try conditions(q, past: [bridge])
+            XCTAssertEqual(c.named, .around, q)
+            XCTAssertEqual(c.spotIds, ["tsunoshima"], q)
+        }
     }
 }

@@ -387,13 +387,13 @@ extension AskConditions {
         if next.near, next.place != nil || !next.notPlaces.isEmpty { next.near = false }
         else if !next.keywords.isEmpty { next.keywords = [] }
         else if next.dayPart != nil { next.dayPart = nil }
-        else if next.topics.count > 1 || (!next.topics.isEmpty && (season != nil || place != nil || near || !notPlaces.isEmpty || !notTopics.isEmpty)) { next.topics.removeLast() }
+        else if next.topics.count > 1 || (!next.topics.isEmpty && (season != nil || place != nil || near || !notPlaces.isEmpty || !notTopics.isEmpty || !notNames.isEmpty)) { next.topics.removeLast() }
         else if next.near { next.near = false }
         else if next.season != nil, next.place != nil { next.season = nil }
         else { return nil }
         var head = next.place.map { L("\($0.label)で", "in \($0.label) ") } ?? next.exceptPhrase ?? (next.near ? L("近くで", "nearby ") : "")
-        // 「東京のお寺以外で棚田」の言い替えで、外してほしいと言ったお寺を戻さない（押した文は、前の質問を引き継がずに読む）
-        let left = (next.place == nil ? [] : next.notPlaces.map(\.label)) + next.notTopics.map(\.label)
+        // 「東京のお寺以外で棚田」の言い替えで、外してほしいと言ったお寺を戻さない。断られた観光スポットも同じ（押した文は、前の質問を引き継がずに読む）
+        let left = (next.place == nil ? [] : next.notPlaces.map(\.label)) + next.notTopics.map(\.label) + next.notNames
         if !left.isEmpty { head += L("\(left.map { $0 + "以外" }.joined(separator: "、"))の", "except \(left.joined(separator: ", ")) ") }
         let cond = next.words.isEmpty ? "" : next.words.joined(separator: L("、", ", ")) + L("に向く", " ")
         guard !cond.isEmpty else {
