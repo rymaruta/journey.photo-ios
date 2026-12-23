@@ -139,7 +139,7 @@ final class PassWiringTests: XCTestCase {
         let viewer = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassViewerView.swift")
         for part in ["PassSpinTicket(yaw: yaw", "spin.liveYaw(", "PassSpinGesture.classify(",
                      "SpinMotion.snapTarget(",
-                     "accessibilityAction(named: L(\"次の乗車券\"", "accessibilityAction(named: L(\"写真を全面で見る\""] {
+                     "accessibilityAction(named: L(\"次の乗車券\"", "Button(L(\"写真を全面で見る\""] {
             XCTAssertTrue(viewer.contains(part), part)
         }
         // 回す描き方・手つきは共有の部品（自分のカードの見本も使う・`PassOwnCardSpinTests`）

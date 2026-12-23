@@ -44,6 +44,8 @@ struct PassFacePhoto: View {
     let width: CGFloat
     let height: CGFloat
     var corner: CGFloat = 0
+    /// 写真が見られなくなった。写真は読まず、灰色の面に記号を置く（なぜ写真が無いかが分かる・2026-12-23 札 #1055）
+    var gone = false
     /// 写真を押した（束の画面: 全面で見る）
     var onTap: (() -> Void)? = nil
 
@@ -52,7 +54,9 @@ struct PassFacePhoto: View {
         let window = Color.clear
             .frame(width: width, height: height)
             .overlay {
-                if let photo {
+                if gone {
+                    PhotoGoneWindow()
+                } else if let photo {
                     DownsampledRemoteImage(url: photo.gridImageURL, contentMode: .fill,
                                            aspectRatio: photo.aspectRatio.map { CGFloat($0) },
                                            alignment: photo.gridAlignment)
@@ -68,6 +72,37 @@ struct PassFacePhoto: View {
                 .onTapGesture(perform: onTap)
         } else {
             window
+        }
+    }
+}
+
+/// 見られなくなった写真の窓（板 PassViewerGone: 灰色の面の真ん中に 24 の記号）
+private struct PhotoGoneWindow: View {
+    var body: some View {
+        WebTheme.surface4.overlay { PhotoGoneIcon(size: 24, ground: WebTheme.surface4) }
+    }
+}
+
+/// 「写真がもう無い」の記号（写真の絵に斜めの線）。SF Symbols に同じ形が無いので、写真の印に線を重ねる
+struct PhotoGoneIcon: View {
+    let size: CGFloat
+    /// 線の両わきを抜く色（置く地の色）
+    let ground: Color
+
+    var body: some View {
+        Image(systemName: "photo")
+            .font(.system(size: size * 0.8))
+            .overlay { slash.stroke(ground, lineWidth: size * 0.2) }
+            .overlay { slash.stroke(WebTheme.text3, style: StrokeStyle(lineWidth: size * 0.075, lineCap: .round)) }
+            .foregroundStyle(WebTheme.text3)
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
+    }
+
+    private var slash: Path {
+        Path { p in
+            p.move(to: .zero)
+            p.addLine(to: CGPoint(x: size * 0.95, y: size * 0.85))
         }
     }
 }
@@ -687,7 +722,7 @@ struct PassBrassPlateFace: View {
                 .accessibilityHidden(true)
             Rectangle().fill(PassFaceColor.of(0xFFF4D6, 0.5)).frame(width: 268, height: 1).offset(x: 16, y: 210)
                 .accessibilityHidden(true)
-            PassFacePhoto(photo: face.photo, width: 272, height: 196, corner: 8, onTap: onPhotoTap)
+            PassFacePhoto(photo: face.photo, width: 272, height: 196, corner: 8, gone: face.photoGone, onTap: onPhotoTap)
                 .offset(x: 14, y: 14)
             VStack(alignment: .leading, spacing: 9) {
                 PassFaceHeadRow(face: face, headline: face.headline, head: AnyShapeStyle(ink), number: AnyShapeStyle(ink),
@@ -731,7 +766,7 @@ struct PassGreatCircleFace: View {
             map
                 .frame(width: 300, height: 120)
                 .offset(y: 206)
-            PassFacePhoto(photo: face.photo, width: 300, height: 200, onTap: onPhotoTap)
+            PassFacePhoto(photo: face.photo, width: 300, height: 200, gone: face.photoGone, onTap: onPhotoTap)
             HStack(alignment: .firstTextBaseline) {
                 Text(PassTicket.routeHeadline(face.kind))
                     .font(.system(size: 11, weight: .semibold))
@@ -950,7 +985,7 @@ struct PassFoilHardFace: View {
                 .accessibilityLabel(face.number ?? embossed)
             }
             // 写真は線と空押しより上・字より下（写真より上の層は字だけ）
-            PassFacePhoto(photo: face.photo, width: 300, height: 200, onTap: onPhotoTap)
+            PassFacePhoto(photo: face.photo, width: 300, height: 200, gone: face.photoGone, onTap: onPhotoTap)
             VStack(alignment: .leading, spacing: 10) {
                 Text(face.headline)
                     .font(.custom(JPFont.displayName, fixedSize: PassCardStyle.headSize))
@@ -1044,7 +1079,7 @@ struct PassUrushiFace: View {
                 .frame(width: 268, height: 184)
                 .offset(x: 16, y: 16)
                 .accessibilityHidden(true)
-            PassFacePhoto(photo: face.photo, width: 262, height: 178, corner: 6, onTap: onPhotoTap)
+            PassFacePhoto(photo: face.photo, width: 262, height: 178, corner: 6, gone: face.photoGone, onTap: onPhotoTap)
                 .offset(x: 19, y: 19)
             VStack(alignment: .leading, spacing: 9) {
                 PassFaceHeadRow(face: face, headline: face.headline, head: AnyShapeStyle(foil), number: AnyShapeStyle(foil))
@@ -1086,7 +1121,7 @@ struct PassLeatherFace: View {
                 .accessibilityHidden(true)
             Rectangle().fill(PassFaceColor.of(0xFFE6C8, 0.10)).frame(width: 244, height: 1).offset(x: 28, y: 201)
                 .accessibilityHidden(true)
-            PassFacePhoto(photo: face.photo, width: 256, height: 178, corner: 6, onTap: onPhotoTap)
+            PassFacePhoto(photo: face.photo, width: 256, height: 178, corner: 6, gone: face.photoGone, onTap: onPhotoTap)
                 .offset(x: 22, y: 22)
             VStack(alignment: .leading, spacing: 9) {
                 PassFaceHeadRow(face: face, headline: face.headline, head: AnyShapeStyle(foil),

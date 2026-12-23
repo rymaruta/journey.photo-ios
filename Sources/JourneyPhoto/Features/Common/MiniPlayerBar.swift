@@ -55,6 +55,12 @@ struct MiniPlayerBar: View {
     static let textGlowOpacity: Double = 0.7
     static let textGlowRadius: CGFloat = 6
 
+    /// リンクの当たり（44pt）を上へずらす量。リンクは帯の下の行にあるので、上下に同じだけ広げると下の 2〜3pt が帯の外へ出て押せない
+    static let linkHitLift: CGFloat = 4
+
+    /// Apple Music のリンクを、歌手名の右ではなく下の行に置くか。大きな文字では歌手名が2字ほどしか残らないため
+    nonisolated static func stacksLink(_ size: DynamicTypeSize) -> Bool { size >= .xxLarge }
+
     /// 掴んだとき・離したときの縮みと影の出入りの長さ（秒）。2026-12-10 判断（owner 1.4.7「動きが不自然」）:
     /// それまでは縮みと影がパッと切り替わっていた。指に付いて動く位置には付けない
     static let liftDuration: Double = 0.18
@@ -204,6 +210,7 @@ private struct MiniPlayerBarContent: View {
     let inSongPicker: Bool
     /// 指で引いている間（影を出す）
     let lifted: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     /// 曲の絵・曲名・歌手名と停止ボタン。
     /// 2026-10-28 判断（owner「再生中の音楽の透明をやめちゃったの？好きだったのに」）: #395 の不透明の面をやめ、透ける地に戻した。
@@ -219,31 +226,7 @@ private struct MiniPlayerBarContent: View {
     var body: some View {
         let _ = MiniPlayerDragProbe.note(.content)
         HStack(spacing: 10) {
-            if inSongPicker {
-                info
-            } else {
-                // 読み上げ: 曲の札（絵と名前）を1つにまとめ、移動の代わりの操作を付ける。停止ボタンは別に読む
-                info
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(L("再生中の曲", "Now playing"))
-                    .accessibilityValue([song.title, song.artist ?? ""].filter { !$0.isEmpty }
-                        .joined(separator: L("、", ", ")))
-                    .accessibilityHint(L("ドラッグで移動", "Drag to move"))
-                    .accessibilityAction(named: L("上へ移す", "Move up")) {
-                        move { MiniPlayerPlacement.moved($0, up: true) }
-                    }
-                    .accessibilityAction(named: L("下へ移す", "Move down")) {
-                        move { MiniPlayerPlacement.moved($0, up: false) }
-                    }
-                    .accessibilityAction(named: L("左の端へ", "Move to left edge")) {
-                        move { MiniPlayerPlacement.moved($0, to: .leading) }
-                    }
-                    .accessibilityAction(named: L("右の端へ", "Move to right edge")) {
-                        move { MiniPlayerPlacement.moved($0, to: .trailing) }
-                    }
-            }
-            // 曲の頁へのリンク（2026-11-26・審査 5.2.5）。曲選びの中は黒い面なので真鍮、全体のバーは写真の上なので白
-            AppleMusicLink(song: song, ground: inSongPicker ? .dark : .photo, compact: true)
+            info
             Button {
                 MusicPreviewPlayer.shared.stop()
             } label: {
@@ -291,30 +274,84 @@ private struct MiniPlayerBarContent: View {
         }
     }
 
+    /// 曲の絵、曲名、その下に歌手名と Apple Music のリンク。
+    ///
+    /// 2026-12-23 判断（札 #1055 の行12・板 MiniPlayer）: リンクを曲名の右から下の行へ移した。前は字の幅が 71pt しか残らず、
+    /// 曲名が4字ほどで切れた。今は止めるボタンの手前までを曲名が使う（10字ほど）。歌手名が無くても、リンクは同じ所に残る
     private var info: some View {
         HStack(spacing: 10) {
             if let artwork = song.artworkURL {
                 RemoteImage(url: artwork)
                     .frame(width: 36, height: 36)
                     .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .accessibilityHidden(!inSongPicker)
             }
             VStack(alignment: .leading, spacing: 1) {
                 Text(SongPickerText.barTitle(song.title, playingFrom: origin, inSongPicker: inSongPicker))
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(WebTheme.foreground)
                     .lineLimit(1)
-                if let artist = song.artist, !artist.isEmpty {
-                    Text(artist)
-                        .font(.footnote)
-                        .foregroundStyle(inSongPicker ? WebTheme.faint : WebTheme.foreground)
-                        .lineLimit(1)
+                    .modifier(SeeThroughTextShadow(active: !inSongPicker))
+                    .accessibilityHidden(!inSongPicker)
+                if MiniPlayerBar.stacksLink(typeSize) {
+                    artistName
+                    link
+                } else {
+                    HStack(spacing: JPSpace.xs) {
+                        artistName
+                        Spacer(minLength: 0)
+                        link
+                    }
                 }
             }
-            // 透ける地の上の字を読ませる影（全体のバーだけ。曲選びの中は不透明の面なので要らない）
-            .modifier(SeeThroughTextShadow(active: !inSongPicker))
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(minHeight: WebTheme.minTapTarget)
+        .background {
+            if !inSongPicker { spokenSong }
+        }
+    }
+
+    @ViewBuilder private var artistName: some View {
+        if let artist = song.artist, !artist.isEmpty {
+            Text(artist)
+                .font(.footnote)
+                .foregroundStyle(inSongPicker ? WebTheme.faint : WebTheme.foreground)
+                .lineLimit(1)
+                // 透ける地の上の字を読ませる影（全体のバーだけ。曲選びの中は不透明の面なので要らない）
+                .modifier(SeeThroughTextShadow(active: !inSongPicker))
+                .accessibilityHidden(!inSongPicker)
+        }
+    }
+
+    /// 曲の頁へのリンク（2026-11-26・審査 5.2.5）。曲選びの中は黒い面なので真鍮、全体のバーは写真の上なので白。
+    /// 帯の幅は決まっているので、大きな文字でも帯からはみ出さない段で止める
+    private var link: some View {
+        AppleMusicLink(song: song, ground: inSongPicker ? .dark : .photo, compact: true, hitLift: MiniPlayerBar.linkHitLift)
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    }
+
+    /// 読み上げ: 曲の札（絵と名前）を1つにまとめ、移動の代わりの操作を付ける。リンクと停止ボタンは別に読む。
+    /// リンクが札の中にあるので、札ごと1つにすると押せなくなる。見えない面を字の後ろに敷いて、そちらを読ませる
+    private var spokenSong: some View {
+        Color.clear
+            .accessibilityElement()
+            .accessibilityLabel(L("再生中の曲", "Now playing"))
+            .accessibilityValue([song.title, song.artist ?? ""].filter { !$0.isEmpty }
+                .joined(separator: L("、", ", ")))
+            .accessibilityHint(L("ドラッグで移動", "Drag to move"))
+            .accessibilityAction(named: L("上へ移す", "Move up")) {
+                move { MiniPlayerPlacement.moved($0, up: true) }
+            }
+            .accessibilityAction(named: L("下へ移す", "Move down")) {
+                move { MiniPlayerPlacement.moved($0, up: false) }
+            }
+            .accessibilityAction(named: L("左の端へ", "Move to left edge")) {
+                move { MiniPlayerPlacement.moved($0, to: .leading) }
+            }
+            .accessibilityAction(named: L("右の端へ", "Move to right edge")) {
+                move { MiniPlayerPlacement.moved($0, to: .trailing) }
+            }
     }
 
     /// 読み上げの「上へ移す」などの操作。動きは付けない（指で動かす器が、見えている所から寄せる・`MiniPlayerDragHost`。

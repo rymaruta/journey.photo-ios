@@ -556,6 +556,30 @@ enum PreviewSession {
         #endif
     }
 
+    /// UI テストで、見本の束の写真を「見られなくなった」ことにする（Debug のみ）。`-JPPreviewPassGone YES`。
+    /// 見本（`passSample`）は公開一覧の写真から作るので、消された写真の形が撮れない
+    static let passPhotoGoneKey = "JPPreviewPassGone"
+
+    static var passPhotoGone: Bool {
+        #if DEBUG
+        return passSample && UserDefaults.standard.bool(forKey: passPhotoGoneKey)
+        #else
+        return false
+        #endif
+    }
+
+    /// UI テストで、端末に保存した旅の見本を2件出す（Debug のみ・絵だけ。中身は開けない）。`-JPPreviewSavedTrips YES`。
+    /// 本物の保存は Pro と通信が要る。旅行プランの一覧の圏外の並び（札 #1055）を撮る
+    static let savedTripsKey = "JPPreviewSavedTrips"
+
+    static var savedTrips: Bool {
+        #if DEBUG
+        return userId != nil && UserDefaults.standard.bool(forKey: savedTripsKey)
+        #else
+        return false
+        #endif
+    }
+
     /// 起動のときに出す説明の場面（Debug のみ）。`-JPPreviewPushPrimerMoment reachOut` で初めてのフォロー・コメント・
     /// メッセージのあとの見出しと項目（2026-11-15 札 #618）。無ければ初めての投稿のあと。Release では必ず `.firstPost`
     static let pushPrimerMomentKey = "JPPreviewPushPrimerMoment"

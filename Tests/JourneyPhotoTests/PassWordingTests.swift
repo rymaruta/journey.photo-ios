@@ -109,5 +109,8 @@ final class PassWordingTests: XCTestCase {
         let viewer = try AppSources.text("Sources/JourneyPhoto/Features/Pass/PassViewerView.swift")
         XCTAssertTrue(viewer.contains("ActionTilesLayout(spacing: JPSpace.xs, scale: 1) { actionButtons(content, thanked: thanked) }"))
         XCTAssertFalse(viewer.contains("HStack(spacing: JPSpace.xs) { actionButtons"), "合計で横を選ぶ並びに戻った")
+        // 2026-12-23（札 #1055）: 主は白い「ありがとう」、送ったら線の形。隣は起きることのとおり「帳を開く」
+        XCTAssertTrue(viewer.contains(".passActionFace(thanked ? .outline : .main(onPhoto: true))"))
+        XCTAssertEqual(PassViewerText.file, L("すれちがい帳を開く", "Open Pass book"))
     }
 }
