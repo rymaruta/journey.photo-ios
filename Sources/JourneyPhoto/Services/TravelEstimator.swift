@@ -153,8 +153,10 @@ final class TravelEstimator: ObservableObject {
     }
 
     static func eta(from origin: Origin, to destination: CLLocationCoordinate2D, mode: TripTravel.Mode) async -> Outcome {
+        let request = MKDirections.Request()
+        fill(request, from: origin, to: destination, mode: mode)
         do {
-            let eta = try await directions(from: origin, to: destination, mode: mode).calculateETA()
+            let eta = try await MKDirections(request: request).calculateETA()
             let seconds = Int(eta.expectedTravelTime)
             return .answer(seconds > 0 ? .seconds(seconds) : .unavailable)
         } catch {
@@ -164,8 +166,10 @@ final class TravelEstimator: ObservableObject {
 
     /// 道すじを1回だけ聞く。2つ以上返っても1つ目だけ使う。公共交通は道すじが返らないので聞かない（`SpotRoute.drawsLine`）
     static func route(from origin: Origin, to destination: CLLocationCoordinate2D, mode: TripTravel.Mode) async -> RouteOutcome {
+        let request = MKDirections.Request()
+        fill(request, from: origin, to: destination, mode: mode)
         do {
-            let response = try await directions(from: origin, to: destination, mode: mode).calculate()
+            let response = try await MKDirections(request: request).calculate()
             guard let first = response.routes.first, first.expectedTravelTime >= 1 else { return .failed(.answer(.unavailable)) }
             var points = [CLLocationCoordinate2D](repeating: CLLocationCoordinate2D(latitude: 0, longitude: 0),
                                                   count: first.polyline.pointCount)
@@ -177,17 +181,15 @@ final class TravelEstimator: ObservableObject {
         }
     }
 
-    /// 地点は中で作る（作りたての地点だけを地図の係へ渡す・Swift 6 の受け渡しの決まり）
-    private static func directions(from origin: Origin, to destination: CLLocationCoordinate2D,
-                                   mode: TripTravel.Mode) -> sending MKDirections {
-        let request = MKDirections.Request()
+    /// 地点は中で作る（作りたての地点だけを地図の係へ渡す・Swift 6 の受け渡しの決まり。アクタに属さない関数で埋める）
+    private nonisolated static func fill(_ request: MKDirections.Request, from origin: Origin,
+                                         to destination: CLLocationCoordinate2D, mode: TripTravel.Mode) {
         switch origin {
         case .at(let source): request.source = MKMapItem(placemark: MKPlacemark(coordinate: source))
         case .here: request.source = MKMapItem.forCurrentLocation()
         }
         request.destination = MKMapItem(placemark: MKPlacemark(coordinate: destination))
         request.transportType = transport(mode)
-        return MKDirections(request: request)
     }
 
     /// 失敗の読み分け
