@@ -19,6 +19,9 @@ struct AskBrief: Equatable, Sendable {
     var partly: Set<String> = []
     /// 現在地が分からず、近さで選べなかった
     var noLocation = false
+    /// すべての条件に合う所は、前の回までに全部出した（「ほかにもある？」）。
+    /// 2026-12-23 判断: 前は、いま出したばかりなのに「合う所はありませんでした」と言っていた
+    var allShown = false
 
     /// 案内の文が時間内に届かなかった区分（県、国）
     var unread: Set<String> = []
@@ -109,6 +112,18 @@ struct AskBrief: Equatable, Sendable {
             out.unsettled = Set(rows.filter { found.partly.contains($0.spotId) && $0.isIndexOnly }.map(\.spotId))
             found.partly.subtract(out.unsettled)
         }
+        let shown = conditions.excluded.subtracting(conditions.notSpots)
+        if !out.incomplete, !shown.isEmpty, found.picks.isEmpty || !found.relaxed.isEmpty || !found.missing.isEmpty || found.leftPlace != nil {
+            var whole = c
+            whole.excluded = conditions.notSpots
+            let all = AskSearch.rank(rows, whole, here: here)
+            let gone = !Set(found.missing).isSubset(of: all.missing)
+            if !all.picks.isEmpty, all.relaxed.isEmpty, all.leftPlace == nil, found.picks.isEmpty || !found.relaxed.isEmpty || gone || found.leftPlace != nil {
+                out.allShown = true
+                // その言葉の所を出し切ったあとに、その言葉と関係のない所や、ほかの地域の所を足さない
+                if found.picks.isEmpty || gone || found.leftPlace != nil { found = .init() }
+            }
+        }
         out.relaxed = found.relaxed
         out.missing = found.missing
         out.leftPlace = found.leftPlace
@@ -176,7 +191,7 @@ struct AskBrief: Equatable, Sendable {
         // 「函館山ではなくて別のとこがいい」。「清水寺はもう行った」だけなら、別の所を求めていない
         if !c.notNames.isEmpty, AskConditions.asksForOthers(text) { return true }
         // 「雨の日の過ごし方は？」のように、場所の手がかりが天気だけの質問も
-        if c.place == nil, c.season == nil, c.dayPart == nil, !c.near, c.named == nil, c.viewOf == nil, !text.contains("どこ"), c.topics.allSatisfy({ $0.kind == .setting }) { return false }
+        if c.place == nil, c.notTopics.isEmpty, c.notPlaces.isEmpty, c.season == nil, c.dayPart == nil, !c.near, c.named == nil, c.viewOf == nil, !text.contains("どこ"), c.topics.allSatisfy({ $0.kind == .setting }) { return false }
         return c.finds
     }
 
@@ -250,8 +265,10 @@ struct AskBrief: Equatable, Sendable {
             let names = relaxed.joined(separator: "、")
             // 近くを探した回は、近くに無いだけ
             let near = conditions.near && !noLocation ? "現在地から約\(Int(conditions.radiusKm ?? Double(AskLibrary.nearKm)))kmの中に、" : ""
-            lines.append(picks.isEmpty ? "\(near)\(names)に合う所は、観光スポットの情報に無い。" : "すべての条件に合う所は観光スポットの情報に無く、\(names)を外して選んだ。")
+            lines.append(allShown ? "すべての条件に合う所は、前の答えで全部出した。ここからは\(names)を外して選んだ。"
+                : picks.isEmpty ? "\(near)\(names)に合う所は、観光スポットの情報に無い。" : "すべての条件に合う所は観光スポットの情報に無く、\(names)を外して選んだ。")
         }
+        if wantsSpots, allShown, picks.isEmpty { lines.append("条件に合う所は、前の答えで全部出した。ほかには無い。") }
         if !partly.isEmpty {
             let names = picks.filter { partly.contains($0.spot.spotId) }.map(\.spot.name)
             lines.append("\(names.joined(separator: "、"))は、条件の一部だけに合う。")
@@ -286,8 +303,10 @@ struct AskBrief: Equatable, Sendable {
         if wantsSpots, incomplete { lines.append(incompleteLine) }
         if wantsSpots, !picks.isEmpty, !relaxed.isEmpty {
             let names = relaxed.joined(separator: "、")
-            lines.append(L("すべてに合う所は無かったので、\(names)を外して選びました", "Nothing matched everything, so we left out \(names)."))
+            lines.append(allShown ? L("すべてに合う所はもう全部出したので、\(names)を外して選びました", "You've seen every full match, so we left out \(names).")
+                : L("すべてに合う所は無かったので、\(names)を外して選びました", "Nothing matched everything, so we left out \(names)."))
         }
+        if wantsSpots, allShown, picks.isEmpty { lines.append(allShownLine) }
         if let leftPlace {
             lines.append(L("\(leftPlace)には合う所が無かったので、ほかの地域から選びました", "Nothing matched in \(leftPlace), so these are elsewhere."))
         }
@@ -305,6 +324,28 @@ struct AskBrief: Equatable, Sendable {
             lines.append(L("\(names)は観光スポットの情報に無いので、選ぶのに使っていません", "Our spot info doesn't cover \(names), so it wasn't used."))
         }
         return lines.isEmpty ? nil : lines.joined(separator: L("。", " "))
+    }
+
+    /// 前の回までに全部出したときの1行（「岐阜県の町並みは、これで全部です」）
+    var allShownLine: String {
+        let c = conditions, names = c.words
+        var head: String
+        if let place = c.place {
+            head = L("\(place.label)の", " in \(place.label)")
+        } else if !c.notPlaces.isEmpty {
+            head = L("\(c.notPlaces.map(\.label).joined(separator: "と"))以外の", " outside \(c.notPlaces.map(\.label).joined(separator: ", "))")
+        } else if c.named == .around, let name = c.spotName {
+            head = L("\(name)の近くの", " near \(name)")
+        } else {
+            head = c.near ? L("近くの", " nearby") : ""
+        }
+        // 断られた所（「函館山じゃなくて」）は出していない
+        if !c.notNames.isEmpty { head = L("\(c.notNames.joined(separator: "、"))のほかの\(head)", "\(head) besides \(c.notNames.joined(separator: ", "))") }
+        if names.isEmpty { return L("\(head)観光スポットは、これで全部です", "That's every spot we have\(head).") }
+        if names.count == 1, let topic = c.subjects.first { return L("\(head)\(topic.label)は、これで全部です", "That's all the \(topic.label) we have\(head).") }
+        let list = names.joined(separator: L("、", ", "))
+        let within = head.hasSuffix("の") ? String(head.dropLast()) + "で" : head
+        return L("\(within)\(list)に合う所は、これで全部です", "That's every match for \(list)\(head).")
     }
 
     var incompleteLine: String { offline ? AskText.unreadOfflineLine : AskText.stillLoadingLine }
@@ -340,6 +381,7 @@ struct AskBrief: Equatable, Sendable {
     var emptyReason: String {
         let c = conditions
         if incomplete { return incompleteLine + L("。", "") }
+        if allShown { return allShownLine + L("。", "") }
         if picks.isEmpty, relaxed.isEmpty, let word = missing.first {
             return L("観光スポットの情報に「\(word)」とある所はありません。", "No spots in our spot info mention \(word).")
         }

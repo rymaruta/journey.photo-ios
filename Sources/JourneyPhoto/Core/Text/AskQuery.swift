@@ -210,6 +210,7 @@ enum AskQuery {
     /// 「〜には」「できる」だけでは決めない（「金沢には何がある？」「鹿に会うには？」は観光スポットを探している）
     static func asksHowToUse(_ raw: String) -> Bool {
         let typed = SearchSentence.fold(raw).lowercased()
+        if asksAboutPrivacy(typed) || asksAboutTripPlans(typed) { return true }
         // 「お気に入りに入れた温泉ってどこで見れるの？」「保存した場所はどこ？」は、アプリの中の置き場所
         if typed.range(of: savedPlacePattern, options: .regularExpression) != nil { return true }
         // 「撮影した場所をつけるやり方」の場所は、写真の欄の名前
@@ -235,6 +236,44 @@ enum AskQuery {
         if appWords.contains(where: text.contains) || AskHelpPages.containsWord(text, "dm") { return true }
         guard how || inApp || ["したい", "できる", "できます", "how "].contains(where: text.contains) else { return false }
         return namesPhotoPlace || hit(appPattern) || !AskHelpPages.matching(raw).isEmpty
+    }
+
+    /// 写真や自分のことが、だれに、どこまで見えるかの質問（「家の近くで撮った写真のせたら住所ばれない？」「写真の場所を隠したい」）。
+    /// 2026-12-23 判断: 「近く」「場所」を読んで現在地を取りに行き、近くの観光スポットを出していた。
+    /// 「あまり知られていない場所」「武将が隠れた場所」「だれでも見られる夜景」は、観光スポットを探している
+    static func asksAboutPrivacy(_ raw: String) -> Bool {
+        let text = SearchSentence.fold(raw).lowercased()
+        func hit(_ pattern: String) -> Bool { text.range(of: pattern, options: .regularExpression) != nil }
+        let mine = "(住所|住んで(い)?る(所|ところ|場所|町|街)|自宅|(?<![\\p{L}ー])(家|うち)|居場所|位置情報|個人情報|本名|名前|顔|学校|職場|身元|身バレ)"
+        let place = "(撮影地|撮影場所|撮影した場所|撮った場所|とった場所|位置|場所|地名|gps)"
+        let post = "(写真|投稿|ストーリー|画像|動画|アカウント|プロフィール|アルバム|載せ|のせ|アップ|あげ[たるて])"
+        let leak = "[ばバ][れレ](?![ーエンリル])|特定(され|できちゃ|できる(の|か|[?？]|$))|(知|し)られ(たくな|ちゃ|る(か|の|こと|？|\\?|$)|ま(す|せん)|ない(か|よね|？|\\?|$))|(分|わ)かっちゃ|(分|わ)かってしま|(?<!木)漏れ(?!日)|(?<!こ)もれ(る|ない|ちゃ)"
+        let hide = "隠(し|す|せ|したい)|かく(し(たい|て|とく)|す(に|方|こと|？|\\?|$)|せ[るま])|伏せ(た|て|る)|ぼか(し|す|せ)|(見|み)せたくな|(見|み)られたくな|(出|だ)し(たくな|ちゃ)"
+        if hit("身バレ|身ばれ|鍵(アカ|垢)|プライバシー|ストーカー") { return true }
+        if hit("\(mine)[^。]{0,14}(\(leak))") || hit("(\(leak))[^。]{0,8}\(mine)") { return true }
+        if hit("(\(mine)|\(place))(の(名前|情報|所))?(だけ|とか)?(を|は|って|も|が)?(人に|他人に|だれにも|誰にも|みんなに)?(\(hide))") { return true }
+        if hit("\(post)[^。]{0,16}\(place)[^。]{0,8}(\(leak))") { return true }
+        // 「写真に位置情報って残る？」「位置情報を消したい」
+        if hit("(位置情報|gps)[^。]{0,8}(残|消|切|オフ|オン|付(い|く|け)|つ(い|く|け)|載|入って|送ら|(分|わ)か|見え|公開)") { return true }
+        // だれに見えるか
+        if hit("\(post)[^。]{0,14}(誰|だれ|知らない人|他人|全員|みんな|会社の人|親|友達|友だち)(に|が|でも|にも|まで|から)[^。]{0,6}((見|み)(え|られ|れ)(る|ます|ちゃ|たくな)|(見|み)られ?たくな)[^。]{0,4}([?？]|の|か|な|$)"),
+           !hit("(見|み)(え|られ|れ)る[^。?？]{0,4}(所|ところ|場所|スポット|夜景|景色|絶景)") { return true }
+        return hit("(知らない人|他人|他の人|ほかの人|会社の人|親|誰にも|だれにも)[^。]{0,6}(見|み)(せたくな|られたくな)")
+            || hit("(フォロワー|友達|友だち|親しい友達|家族|自分|仲間)(だけ|のみ)(に|が|で)[^。]{0,8}((見|み)せ(たい|る|れ|られ)|公開|共有|(見|み)(られ|れ|え)るように)")
+    }
+
+    /// 旅行プランの使い方の質問（「旅行の計画って友だちと一緒に編集できますか？」「旅程を共有するには？」）。
+    /// 「旅行の計画を立てたい、京都でおすすめは？」「友だちと行く旅行プランを作って」は、場所や旅行プランを求めている
+    static func asksAboutTripPlans(_ raw: String) -> Bool {
+        let text = SearchSentence.fold(raw).lowercased()
+        func hit(_ pattern: String) -> Bool { text.range(of: pattern, options: .regularExpression) != nil }
+        guard hit("(旅行|旅)の?(プラン|計画|予定|日程|しおり)|旅程|行程表|(作った|保存した|前の|この)(プラン|日程|しおり)"),
+              !hit("おすすめ|オススメ|お勧め|見たい|行きたい|教えて(?=.{0,4}(所|場所))|どこがいい|どこに行") else { return false }
+        let handle = "(編集|共有|シェア|招待|保存|削除|消(す|し|せ|え)|直(す|し|せ)|書き直|並べ替|並び替|印刷|pdf|コピー|書き出|送(る|り|れ|っ)|見せ|(後|あと)から(足|変)|追加|カレンダー)"
+        // 「一緒に作れる？」。「一緒に行く旅行のプランを作れる？」は、作ってほしい
+        let together = "((一緒に|いっしょに|共同で|みんなで|2人で|二人で|複数人で)(作れ|つくれ|作る(に|こと)|立てられ|組め|いじれ|触れ|変えられ|見られ|見れ))"
+        let asks = "できる|できます|できない|れる|れます|せる|せます|える|えます|には|方法|やり方|しかた|仕方|手順|どうやって|どうすれば|どう(見|み)る|どこ(から|で|[?？]|$)|(し|消し|直し|送り|見せ|変え|並べ)(方|かた)|したい"
+        return hit("\(handle)|\(together)") && hit(asks)
     }
 
     /// 写真に付ける撮影地のこと（「撮影した場所をつける」「撮影場所の変え方」）。「夕日を撮影した場所を教えて」は、場所を探している
@@ -298,6 +337,11 @@ enum AskQuery {
     static func intent(_ raw: String, reading: SearchSentence.Reading) -> Intent {
         let text = SearchSentence.fold(raw).lowercased()
         var intent = Intent()
+        // 公開の範囲と、旅行プランの使い方（旅行プランは作らない、近くも探さない）
+        if asksAboutPrivacy(text) || asksAboutTripPlans(text) {
+            intent.howTo = true
+            return intent
+        }
         intent.near = mentionsNear(text)
         let planned = planWords.contains { text.contains($0) }
         intent.plan = planned && (text.contains("作") || text.contains("組") || text.contains("立て") || text.contains("plan")

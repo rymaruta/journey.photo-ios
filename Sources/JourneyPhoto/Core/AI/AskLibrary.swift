@@ -148,6 +148,7 @@ struct AskLibrary {
         if lines.isEmpty, brief.incomplete {
             lines = [L("案内の文をまだ読み込めていないので、合う観光スポットがあるかは分からない。", "Spot notes haven't all loaded, so it is unknown whether any spot matches.")]
         }
+        if lines.isEmpty, brief.allShown { lines = [brief.allShownLine] }
         if lines.isEmpty { lines = [L("合う観光スポットはありませんでした。", "No matching spots.")] }
         return lines.joined(separator: "\n")
     }

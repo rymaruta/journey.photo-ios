@@ -97,6 +97,17 @@ enum AskHelpPages {
             "重なった写真と、地平線の線に合わせて構えると、同じ構図で撮れます。重ねた写真の濃さは変えられます。",
             "カメラが開かないときは、iPhone の設定アプリで、このアプリのカメラを許可してください。構図の説明は、設定の「旅と写真」の「構図一覧」で見られます。",
         ], keywords: ["重ねて撮る", "作例", "構図", "composition"], hints: ["重ねて", "カメラ"]),
+        // 2026-12-23 判断: 公開の範囲と、旅行プランを一緒に使う質問に出す頁が無かった（アプリの今の画面の文から書いた）
+        AskHelpPage(slug: "photo-place", title: "写真の場所の見え方", lines: [
+            "投稿の画面の「地図に位置を載せる」がオンなら、写真の位置は約1kmに丸めて地図に載ります。オフにすると、写真の位置は送らず、撮影地も自動では入りません。",
+            "撮影地の欄に書いた地名は、その写真を見られる人に見えます。知られたくない地名は消して、空のまま投稿できます。",
+            "公開範囲を「フォロワーのみ」か「親しい友達」にすると、写真を見られる人を絞れます。ウェブサイトに載るのは「全体に公開」の写真だけです。",
+        ], keywords: ["位置情報", "身バレ"]),
+        AskHelpPage(slug: "trip-plans", title: "旅行プランの使い方", lines: [
+            "右上の ≡ から「旅行プラン」を開くと、作ったプランが並びます。開くと、行く所や順番、日付、メモを変えられます。",
+            "プランの「誘う」から招待のリンクを送れます。参加した仲間も日程を変えられて、プランの中で話せます。",
+            "リンクを受け取った人は、アプリが無くても Web で見て参加できます。",
+        ], keywords: ["旅程の共有", "プランの共有"]),
     ]
 
     /// 合うとみる点数。題と当てる言葉は2点、添えの言葉は1点（添えの言葉1つでは出さない）
@@ -107,7 +118,10 @@ enum AskHelpPages {
     /// 前は字の一部で当てて、「コインロッカー」で硬貨の頁、「京都に行きたい」で行きたい場所の頁を出していた
     static func matching(_ question: String) -> [AskHelpPage] {
         let text = SearchSentence.fold(question).lowercased()
+        let asked = AskQuery.asksAboutPrivacy(text) ? "photo-place" : AskQuery.asksAboutTripPlans(text) ? "trip-plans" : nil
         let scored = all.enumerated().map { i, page -> (page: AskHelpPage, score: Int, order: Int) in
+            // 言葉ではなく、質問の形で決まる頁
+            if page.slug == asked { return (page, 100, i) }
             let strong = (page.keywords + [page.title]).filter { containsWord(text, $0) }.count
             let weak = page.hints.filter { containsWord(text, $0) }.count
             return (page, strong * 2 + weak, i)
