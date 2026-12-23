@@ -1141,7 +1141,7 @@ struct SearchView: View {
             VStack(alignment: .leading, spacing: JPSpace.s) {
                 SearchPlacesSection(prefectures: PlaceTilePicker.pick(month: month, counts: placeViews),
                                     counts: spotIndexLoad == .loading ? nil : placeCounts.prefectures,
-                                    loading: spotIndexLoad == .loading, open: openDestination)
+                                    loading: spotIndexLoad == .loading, abroad: placeCounts.abroad, open: openDestination)
                 // 索引が読めなかった（電波はある）ときだけ帯。圏外は上の電波なしの帯が言う（帯を2本重ねない）
                 if spotIndexLoad == .failed, !connectivity.isOffline {
                     JPStateBand(kind: .partial, title: L("観光スポットを読み込めませんでした", "Couldn't load spots"),
@@ -1195,6 +1195,8 @@ struct SearchView: View {
                               photosKnown: known)
         case .prefectures:
             PrefectureGridView(spots: officialSpots, photos: model.everything, photosKnown: known)
+        case .countries:
+            CountryGridView(spots: officialSpots, photos: model.everything, photosKnown: known)
         case .spot(let slug):
             if let spot = officialSpots.first(where: { $0.slug == slug }) {
                 OfficialSpotView(spot: spot, spots: officialSpots, photos: model.everything, photosKnown: known)
@@ -1221,6 +1223,7 @@ struct SearchView: View {
             peopleSearching: typed && model.isSearching,
             picks: PlaceTilePicker.pick(month: month, counts: placeViews),
             counts: placeCounts.prefectures,
+            abroad: placeCounts.abroad,
             sights: placeCounts.seasonTiles(month: month),
             recentSpots: recentSpots,
             recentWords: RecentSearchesStore.shows(query: query, words: recentWords) ? recentWords : [],

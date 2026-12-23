@@ -135,6 +135,20 @@ struct OfficialSpot: Decodable, Identifiable, Equatable {
         return row
     }
 
+    /// 一覧の並びに使う「写真があるか」。**詳細を重ねても答えが変わらない**（札 #1057）。
+    /// 索引の印（`hasImage`）があればそれだけで決める。詳細を重ねたあとの `photo` は、作者やライセンスが欠けると nil になり、
+    /// `hasPhoto` で並べると、詳細を読むたびに行が入れ替わって、流している一覧の中身が動いた。印が無い行は古い置き場で、写真が最初から載っている
+    var listHasPhoto: Bool {
+        hasImage?.value ?? (photo != nil)
+    }
+
+    /// 一覧の並びに使う「この季節の案内があるか」。`listHasPhoto` と同じ理由で、索引の季節の印（`seasonKinds`）があればそれだけで決める
+    /// （`hasSeason` は詳細を重ねると、落とした案内の分だけ答えが変わる）
+    func listHasSeason(_ season: String) -> Bool {
+        if let kinds = seasonKinds?.value { return kinds.contains(season) }
+        return hasSeason(season)
+    }
+
     /// 出してよい写真。作者とライセンスが揃っていて、https の画像だけ
     var photo: SpotImage? { image?.value }
 
@@ -165,6 +179,14 @@ struct OfficialSpot: Decodable, Identifiable, Equatable {
         guard let country = region?.country?.trimmingCharacters(in: .whitespaces), !country.isEmpty,
               country != "日本" else { return nil }
         return country
+    }
+
+    /// 47都道府県のどれかに数える県（日本の行だけ）。
+    /// 2026-12-23 判断（札 #1057）: **国が日本の外の行は、県の欄が47の名前と同じでも県に数えない**。
+    /// 県の欄だけを見ると、海外の行が「47都道府県」の県の一覧と件数に混ざる。海外は国の段に置く
+    var japanPrefecture: String? {
+        guard !isAbroad, let p = region?.prefecture, RegionList.prefectures.contains(p) else { return nil }
+        return p
     }
 
     /// 「[都道府県] · [市区町村]」。どちらも無ければ nil（空の行を置かない）

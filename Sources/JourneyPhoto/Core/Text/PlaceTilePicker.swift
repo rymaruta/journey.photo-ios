@@ -69,6 +69,8 @@ struct SearchPlaceCounts: Equatable, Sendable {
     var sights: [SpotSight: Int]?
     /// 季節 → 季節の案内がある観光スポットの数（索引の季節の印で数える・`SpotListFilter.matches`）
     var seasons: [ShootingTime.Season: Int]?
+    /// 日本の外の観光スポットの数。**県の数には入れない**（「海外の国と地域」の入口を出すかを決める。札 #1057）
+    var abroad = 0
 
     /// 「季節で探す」に並べる札の数（3列で1段）
     static let tileCount = 3
@@ -77,14 +79,15 @@ struct SearchPlaceCounts: Equatable, Sendable {
         var byPrefecture: [String: Int] = [:]
         var bySight: [SpotSight: Int] = [:]
         var bySeason: [ShootingTime.Season: Int] = [:]
+        var abroad = 0
         for spot in spots where !spot.isDraft {
-            if let p = spot.region?.prefecture, RegionList.prefectures.contains(p) { byPrefecture[p, default: 0] += 1 }
+            if let p = spot.japanPrefecture { byPrefecture[p, default: 0] += 1 } else if spot.isAbroad { abroad += 1 }
             for sight in SpotSight.sights(of: spot) { bySight[sight, default: 0] += 1 }
             for season in ShootingTime.Season.allCases where SpotListFilter.season(season).matches(spot) {
                 bySeason[season, default: 0] += 1
             }
         }
-        return SearchPlaceCounts(prefectures: byPrefecture, sights: bySight, seasons: bySeason)
+        return SearchPlaceCounts(prefectures: byPrefecture, sights: bySight, seasons: bySeason, abroad: abroad)
     }
 
     /// 「季節で探す」に並べる札（**0件は出さない**・数える前は空）。
@@ -111,18 +114,5 @@ struct SearchPlaceCounts: Equatable, Sendable {
             }
             .prefix(Self.tileCount)
             .map { $0 }
-    }
-}
-
-/// 「47都道府県」の画面の数（県ごとの観光スポットの数と、海外の国ごとの数・公開中だけ）。索引が替わったときだけ数える
-struct PrefectureTally: Equatable, Sendable {
-    var prefectures: [String: Int] = [:]
-    let world: CountryTally
-
-    init(_ spots: [OfficialSpot]) {
-        for spot in spots where !spot.isDraft {
-            if let p = spot.region?.prefecture, RegionList.prefectures.contains(p) { prefectures[p, default: 0] += 1 }
-        }
-        world = CountryTally(spots)
     }
 }

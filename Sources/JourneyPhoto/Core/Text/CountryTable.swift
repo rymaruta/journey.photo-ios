@@ -121,7 +121,7 @@ enum CountryCover {
     /// `spots` は1つの国の公開中の観光スポット。写真のある所が無ければ nil（札は国旗だけにする）。
     /// 同じ順位は slug の順なので、索引の並びが変わっても写真は変わらない
     static func pick(_ spots: [OfficialSpot], country: String) -> OfficialSpot? {
-        let photographed = spots.filter(\.hasPhoto)
+        let photographed = spots.filter(\.listHasPhoto)
         if let slug = CountryTable.entries[country]?.cover,
            let named = photographed.first(where: { $0.slug == slug }) { return named }
         func rank(_ spot: OfficialSpot) -> Int {
@@ -155,8 +155,6 @@ struct CountryTally: Equatable, Sendable {
 
     /// 地域の表に無い国をまとめる段の鍵
     static let other = "other"
-    /// 「47都道府県」の海外の段に並べる札の数
-    static let featuredCount = 6
 
     /// 観光スポットのある地域だけ。地域も国も `WorldRegions` の並び（人気の順・2026-11-29 owner）
     private(set) var areas: [Area] = []
@@ -181,18 +179,6 @@ struct CountryTally: Equatable, Sendable {
         }
         let rest = byCountry.keys.sorted().compactMap(row)
         if !rest.isEmpty { areas.append(Area(id: Self.other, title: L("そのほか", "Other"), rows: rest)) }
-    }
-
-    /// 「47都道府県」の海外の段に並べる札。**地域が偏らないように**、地域ごとに1つずつ順に取る
-    /// （1周目は フランス、アメリカ、オーストラリア、ブラジル、トルコ、台湾）
-    var featured: [Row] {
-        var out: [Row] = []
-        for turn in 0..<(areas.map(\.rows.count).max() ?? 0) {
-            for area in areas where turn < area.rows.count && out.count < Self.featuredCount {
-                out.append(area.rows[turn])
-            }
-        }
-        return out
     }
 }
 

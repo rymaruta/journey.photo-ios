@@ -8,6 +8,8 @@ enum SearchDestination: Hashable {
     case filtered(SpotListFilter)
     case near
     case prefectures
+    /// 海外の国と地域（`CountryGridView`・47都道府県には入れない・札 #1057）
+    case countries
     case matched(query: String, slugs: [String])
     case spot(slug: String)
     case person(userId: String)
@@ -61,13 +63,16 @@ struct SearchNearRow: View {
     }
 }
 
-/// 「場所から探す」の段: 場所の札6つ（`PlaceTilePicker`）と「47都道府県から選ぶ」（案A の模型）
+/// 「場所から探す」の段: 場所の札6つ（`PlaceTilePicker`）と「47都道府県から選ぶ」（案A の模型）。
+/// 海外の観光スポットがあるときだけ、その下に「海外の国と地域から選ぶ」（47都道府県とは別の入口・札 #1057）
 struct SearchPlacesSection: View {
     let prefectures: [String]
     /// 県ごとの観光スポットの数。nil はまだ分からない
     let counts: [String: Int]?
     /// 件数を読み込んでいる最中（札の件数は骨格）。読み込めなかったときは件数を空ける
     var loading = false
+    /// 日本の外の観光スポットの数（0なら海外の入口を出さない）
+    var abroad = 0
     let open: (SearchDestination) -> Void
 
     /// 眉（日本語の表示は和文・`WebWordingAlignmentTests`）
@@ -97,6 +102,14 @@ struct SearchPlacesSection: View {
             .padding(.horizontal, JPSpace.gutter)
             .padding(.top, JPSpace.xxs)
             .accessibilityIdentifier("search.prefectures")
+            if abroad > 0 {
+                Button { open(.countries) } label: {
+                    Text(L("海外の国と地域から選ぶ", "Countries and regions")).jpPillButton(.outline)
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, JPSpace.gutter)
+                .accessibilityIdentifier("search.countries")
+            }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("search.places")
