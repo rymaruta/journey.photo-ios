@@ -64,6 +64,52 @@ final class AskFinalTests: XCTestCase {
 
     private func past(_ q: String) throws -> Past { Past(question: q, spotIds: try brief(q).picks.map(\.spot.spotId)) }
 
+    // MARK: - 続きの質問
+
+    /// 断った所が直前の札に無ければ、前と同じ札を出し直さない
+    func testTurningDownAnUnshownSpotAsksForOthers() throws {
+        let temples = try past("京都のお寺")
+        let unseen = try Self.rows().filter { $0.region?.prefecture == "京都府" && $0.category == "寺社" && !temples.spotIds.contains($0.spotId) && $0.spotId.hasPrefix("tera") }
+        let absent = try XCTUnwrap(unseen.first?.name)
+        for q in ["\(absent)以外で", "\(absent)以外は？", "\(absent)は行ったから別のところ"] {
+            let b = try brief(q, past: [temples])
+            XCTAssertEqual(b.conditions.notNames, [absent], q)
+            XCTAssertFalse(b.picks.isEmpty, q)
+            XCTAssertTrue(Set(b.picks.map(\.spot.spotId)).isDisjoint(with: temples.spotIds), "前と同じ札を出した: \(q)")
+        }
+        // 直前の札にあった所なら、その所だけを外す
+        let shown = try XCTUnwrap(try Self.rows().first { $0.spotId == temples.spotIds.first { $0.hasPrefix("tera") } }?.name)
+        let kept = try brief("\(shown)以外で", past: [temples])
+        XCTAssertEqual(kept.conditions.excluded, kept.conditions.notSpots)
+        XCTAssertFalse(names(kept).contains(shown))
+    }
+
+    /// 前に出した所を外すと見たいものが残らないなら、見たいものを捨てずに、前の札から選び直す
+    func testTurningDownKeepsWhatWasAskedWhenNothingElseIsLeft() throws {
+        let sea = try past("鎌倉の大仏を見たあと海に行きたい")
+        let c = try brief("江の島は何回も行ってるから別のとこで", past: [sea])
+        XCTAssertFalse(sea.spotIds.isEmpty)
+        XCTAssertEqual(Set(c.picks.map(\.spot.spotId)), Set(sea.spotIds))
+    }
+
+    /// 「ここから近い？」だけなら、前に出した所のこと
+    func testAskingWhetherItIsNearIsAboutTheShownSpots() throws {
+        let castles = Past(question: "松山のおすすめ", spotIds: ["sp_c5a1407fe6d8", "sp_9bf2c28663ea"])
+        for q in ["ここから近いのは？", "ここから近いのはどれ？", "家から近い？", "ここから近い？", "ここから遠い？"] {
+            let c = try conditions(q, past: [castles])
+            XCTAssertEqual(c.only, castles.spotIds, q)
+            // 東京駅からは、渋谷が姫路城より近い
+            XCTAssertEqual(names(try brief(q, past: [castles], here: tokyo)), ["渋谷スクランブル交差点", "姫路城"], q)
+        }
+        for q in ["ここから近い温泉は？", "近くの観光スポットは？"] {
+            let c = try conditions(q, past: [castles])
+            XCTAssertNil(c.only, q)
+            XCTAssertTrue(c.near, q)
+        }
+        XCTAssertTrue(try conditions("ここから近い？").near)
+        XCTAssertNil(try conditions("ここから近い？").only)
+    }
+
     // MARK: - 近く
 
     func testNearCountriesAndNearbyInANamedPlace() throws {
@@ -116,6 +162,33 @@ final class AskFinalTests: XCTestCase {
         for q in ["35ミリで撮れる京都の夜景", "思い出に残るモノを撮れる京都の所"] { XCTAssertEqual(try conditions(q).place?.label, "京都府", q) }
         for q in ["おすすめのモノはある？", "バレーの合宿ができる所", "ボーっとできる所"] { XCTAssertNil(try conditions(q).place, q) }
         for (q, name) in [("モノ湖に行きたい", "モノ湖"), ("ミリ省でおすすめ", "ニア国立公園"), ("ヴォー州の城", "シヨン城")] { XCTAssertTrue(names(try brief(q)).contains(name), q) }
+    }
+
+    // MARK: - 断る言い方
+
+    func testListsThatEndWithExcept() throws {
+        for (q, ids) in [("神社、お寺、美術館以外で東京", ["shrine", "temple", "artmuseum"]), ("お寺、神社、公園以外で東京のおすすめは？", ["temple", "shrine", "park"]), ("滝、海、山以外で長野", ["waterfall", "sea", "mountain"]),
+                         ("夜景、海、お寺以外で長崎", ["nightview", "sea", "temple"]), ("桜、紅葉以外で京都", ["sakura", "koyo"]), ("夜景、展望台以外で東京", ["nightview", "viewpoint"])] {
+            let c = try conditions(q)
+            XCTAssertEqual(Set(c.notTopics.map(\.id)), Set(ids), q)
+            XCTAssertEqual(c.subjects.map(\.id), [], q)
+            XCTAssertNotNil(c.place, q)
+        }
+        for q in ["長野の紅葉、山登り以外で", "京都の紅葉、お寺以外で", "長野の紅葉、滝、山以外で"] { XCTAssertEqual(try conditions(q).subjects.map(\.id), ["koyo"], q) }
+        XCTAssertEqual(try conditions("桜の名所、公園以外で").subjects.map(\.id), ["sakura"])
+    }
+
+    func testAskingWhenToAvoidIsNotTurningDown() throws {
+        for q in ["京都は混むから避けた方がいい時期は？", "京都は混むから外した方がいい時期は？", "京都は寒いから避けるなら何月？", "京都で避けるべき時期", "京都は混んでるけど、ほかの所より静かなお寺は？"] {
+            let c = try conditions(q)
+            XCTAssertEqual(c.notPlaces, [], q)
+            XCTAssertEqual(c.place?.label, "京都府", q)
+        }
+        XCTAssertEqual(try conditions("清水寺は混むから避けた方がいい時間は？").notNames, [])
+        XCTAssertEqual(try conditions("清水寺は混むから避けた方がいい時間は？").named, .itself)
+        for q in ["京都は混むから避けたい", "京都を避けて紅葉", "京都は混むから避けて、紅葉の時期に行ける所", "京都は混んでるから、ほかの所で静かなお寺は？"] {
+            XCTAssertEqual(try conditions(q).notPlaces.map(\.label), ["京都府"], q)
+        }
     }
 
     // MARK: - 使い方の質問

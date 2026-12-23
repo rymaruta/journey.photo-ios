@@ -122,6 +122,9 @@ struct AskBrief: Equatable, Sendable {
                 out.allShown = true
                 // その言葉の所を出し切ったあとに、その言葉と関係のない所や、ほかの地域の所を足さない
                 if found.picks.isEmpty || gone || found.leftPlace != nil { found = .init() }
+            } else if conditions.repeatsWhenLess, !all.picks.isEmpty, !Set(found.relaxed).isSubset(of: all.relaxed) {
+                // 「鎌倉の海」→「江の島は何回も行ってるから別のとこ」で、海がもう残っていないとき、大仏を足さない
+                found = all
             }
         }
         out.relaxed = found.relaxed

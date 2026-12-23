@@ -48,6 +48,8 @@ struct AskConditions: Equatable, Sendable {
     var notSpots: Set<String> = []
     /// 前に出した所を外す（「ほかには？」）
     var excluded: Set<String> = []
+    /// 前に出した所を外すと合わない所しか残らないなら、前に出した所から選び直す（札に無い所を断った回）
+    var repeatsWhenLess = false
     /// 前に出した所の中だけ（「そこは」「2つ目は」）
     var only: [String]?
     /// 名前を書いて「どんなところ？」「どこ？」と聞かれたのに、条件が1つも読めなかった（`keywords` にその名前を入れる）
@@ -337,7 +339,10 @@ struct AskConditions: Equatable, Sendable {
         func has(_ pattern: String) -> Bool { after.range(of: pattern, options: .regularExpression) != nil }
         if hit("以外|いがい") { return true }
         // 「海のぞい」（海沿い）は「を」が無い。「外したくない」「避けられない」は断っていない
-        let out = "(除い|除き|除く|抜い|避け(?!ら)|(外し|はずし)(て|た(?!く)))"
+        // 「京都は混むから避けた方がいい時期は？」「避けるなら何月？」は、時期の質問
+        let when = "(時期|時間|曜日|季節|何月|何時|何曜|いつ|日は|月は)"
+        let ask = "((た|る)(方|ほう|べき)|(た|る|たい|るのは|るなら)[^、。]{0,6}\(when))"
+        let out = "(除い|除き|除く|抜い|避け(?!ら|\(ask))|(外し|はずし)(て|た(?!く|方|ほう|い?[^、。]{0,6}\(when))))"
         if hit("を?\(out)|を(のぞい|のぞき|さけ(?!ら))|(は|の)?(抜き|ぬき)(で(?!も)|の|に|が|なら)|と(は|も)?(別|違う|ちがう)(?!の?[?？])") { return true }
         // 「鳥取のナシが食べたい」「ナシ狩り」は梨
         let none = "(なし|無し|ナシ)"
@@ -364,7 +369,9 @@ struct AskConditions: Equatable, Sendable {
         if hit(reason) {
             if replaced { return true }
             let other = "(別|べつ|ほか|他|違う|ちがう)の?"
-            if what != .name, has("\(other)\(place)") { return true }
+            // 「ほかの所より静かなお寺は？」は、比べているだけ
+            let compared = "(?!(所|ところ|とこ|場所|スポット|名所|県|地方|地域|街|町|国|エリア)(より|と比べ|に比べ|と違))"
+            if what != .name, has("\(other)\(compared)\(place)") { return true }
             if what == .name, has("\(other)|以外|次(は|に|に行くなら|行くなら)?、?(どこ|の?\(place))") { return true }
         }
         let already = "(もう|すでに|前に|以前|この前|この間|何度も|何度か|何回も|何回か|去年|昨日|先月|先週|一度)"
@@ -407,6 +414,9 @@ struct AskConditions: Equatable, Sendable {
             }
         }
         var out: Set<Int> = []
+        /// 「以外」で終わる列（「神社、お寺、美術館以外」）の言葉
+        var chained: Set<Int> = []
+        let ends = "^(以外|いがい|抜き|ぬき|を(除|のぞ))"
         for i in matches.indices.reversed() {
             let end = matches[i].range.upperBound
             var after = String(chars[end...])
@@ -430,19 +440,27 @@ struct AskConditions: Equatable, Sendable {
                     out.insert(i - 1)
                 } else {
                     out.insert(i)
+                    if after.range(of: ends, options: .regularExpression) != nil { chained.insert(i) }
                 }
                 continue
             }
             // 「函館の夜景、函館山は混むから」の2つは同じ所。並べて断ってはいない
             if i + 1 < matches.count, case .spots(let a) = matches[i].hit, case .spots(let b) = matches[i + 1].hit, !Set(a).isDisjoint(with: b) { continue }
-            // 「長野の紅葉、山登り以外で」の紅葉は、見たいもの。「お寺、神社以外」のように、同じ仲間（どちらも種類で決まる物）を並べたときだけ両方
+            // 「お寺、神社、公園以外」「桜、紅葉以外」は、並べた全部。「長野の紅葉、山登り以外で」のように、地名に続く種類で決まらない物は、見たいもの
             if i + 1 < matches.count, case .topic(let a) = matches[i].hit, case .topic(let b) = matches[i + 1].hit, String(chars[end..<max(end, matches[i + 1].range.lowerBound)]).hasSuffix("、") {
-                let next = withoutVerb(String(chars[matches[i + 1].range.upperBound...]))
-                if a.categories.isEmpty || b.categories.isEmpty || next.range(of: "^(以外|いがい|抜き|ぬき|を(除|のぞ))", options: .regularExpression) == nil { continue }
+                let wanted = { () -> Bool in
+                    guard a.categories.isEmpty || b.categories.isEmpty else { return false }
+                    // 「桜の名所、公園以外で」の桜の名所も
+                    if String(chars[matches[i].range]).hasSuffix("名所") { return true }
+                    guard i > 0, case .place = matches[i - 1].hit else { return false }
+                    return String(chars[matches[i - 1].range.upperBound..<matches[i].range.lowerBound]).range(of: "^[のでに\\s]+$", options: .regularExpression) != nil
+                }()
+                if wanted || !chained.contains(i + 1) { continue }
             }
             guard out.contains(i + 1), sameKind(matches[i].hit, matches[i + 1].hit), end <= matches[i + 1].range.lowerBound,
                   ["と", "や", "、", "か", "とか", "も", "も、"].contains(String(chars[end..<matches[i + 1].range.lowerBound])) else { continue }
             out.insert(i)
+            if chained.contains(i + 1) { chained.insert(i) }
         }
         return out
     }
@@ -662,9 +680,11 @@ struct AskConditions: Equatable, Sendable {
         let before = last.withoutTimes(turnedDownIn: q)
         // 「京都以外では？」の「以外」は、前と違う所ではなく、京都でない所
         let hasNot = !notPlaces.isEmpty || !notTopics.isEmpty || !notNames.isEmpty
-        let more = Self.asksForOthers(hasNot ? q.replacingOccurrences(of: "以外", with: "") : q)
-        // 「函館山はもう行ったから別のところ」で外すのは、断った所だけ
-        let repeats = hasNot && !Self.asksForOthers(q.replacingOccurrences(of: "以外|(別|他)の|ほかの?|違う(所|ところ)", with: "", options: .regularExpression))
+        // 「京都のお寺」→「金閣寺以外で」で、金閣寺が直前の札に無ければ、別の所を求めている（前と同じ札を出し直さない）
+        let unseen = !notNames.isEmpty && notSpots.isDisjoint(with: talk.shown)
+        let more = unseen || Self.asksForOthers(hasNot ? q.replacingOccurrences(of: "以外", with: "") : q)
+        // 「函館山はもう行ったから別のところ」で、函館山が直前の札にあれば、外すのは断った所だけ
+        let repeats = hasNot && !unseen && !Self.asksForOthers(q.replacingOccurrences(of: "以外|(別|他)の|ほかの?|違う(所|ところ)", with: "", options: .regularExpression))
         let shown = repeats ? [] : talk.seen
         let closer = q.contains("もっと近") || q.contains("より近") || (near && (q.contains("いちばん近") || q.contains("一番近")))
         if let pointed = Self.pointed(q, talk), named == nil, viewOf == nil, !movesOn(q) {
@@ -686,6 +706,13 @@ struct AskConditions: Equatable, Sendable {
         if !finds, !talk.about.isEmpty, AskQuery.asksOnlyWalk(q) {
             var next = self
             next.only = talk.about
+            return next
+        }
+        // 「ここから近い？」「家から近いのはどれ？」だけなら、いま話している所のこと（近い順に）
+        if !talk.about.isEmpty, AskQuery.asksOnlyNear(q) {
+            var next = self
+            next.only = talk.about
+            next.near = true
             return next
         }
         // 「そこの近くの温泉は？」「その近くは？」は、前に出した所の近く
@@ -713,7 +740,7 @@ struct AskConditions: Equatable, Sendable {
         // 前も「近く」の「近くでほかには？」と、短い「近くでは？」だけは続き
         let continues = (more || closer) && (before.near || before.named == .around)
         if near, named == nil, !continues {
-            guard Self.isShortSwap(q) || closer else { return more ? excluding(before, shown) : self }
+            guard Self.isShortSwap(q) || closer else { return more ? excluding(before, shown, repeating: unseen) : self }
             var next = keepingTurnedDown(before)
             if next.subjects.isEmpty {
                 next.topics = before.subjects + next.topics
@@ -731,7 +758,7 @@ struct AskConditions: Equatable, Sendable {
         // 名前の書かれた質問、地名と見たいものの両方がある質問は、それだけで足りる
         let complete = named != nil || viewOf != nil || ((place != nil || !notPlaces.isEmpty) && !subjects.isEmpty)
         guard more || closer || (!complete && finds && q.count <= 24) else { return self }
-        if complete && !closer { return more ? excluding(before, shown) : self }
+        if complete && !closer { return more ? excluding(before, shown, repeating: unseen) : self }
 
         var next = keepingTurnedDown(before)
         if next.place == nil {
@@ -767,7 +794,7 @@ struct AskConditions: Equatable, Sendable {
             next.radiusKm = (before.radiusKm ?? (before.named == .around ? AskSearch.aroundKm : Double(AskLibrary.nearKm))) / 2
             if next.named != .around { next.near = true }
         } else if more {
-            next = next.excluding(before, shown)
+            next = next.excluding(before, shown, repeating: unseen)
         }
         return next
     }
@@ -781,8 +808,9 @@ struct AskConditions: Equatable, Sendable {
         return next
     }
 
-    private func excluding(_ before: AskConditions, _ shown: [String]) -> AskConditions {
+    private func excluding(_ before: AskConditions, _ shown: [String], repeating: Bool) -> AskConditions {
         var next = self
+        next.repeatsWhenLess = repeating
         next.excluded.formUnion(before.excluded.union(shown))
         return next
     }
