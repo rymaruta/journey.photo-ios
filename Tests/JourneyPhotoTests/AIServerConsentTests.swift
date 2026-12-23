@@ -102,7 +102,7 @@ final class AIServerConsentTests: XCTestCase {
         defer { restore() }
         AIServerConsent.removeData(for: "consent-test-ask")
         do {
-            _ = try await AskService(api: nil).ask(text: "夕日がきれいな所", history: [], sources: [])
+            _ = try await AskService(api: nil).ask(text: "夕日がきれいな所", history: [], brief: .empty)
             XCTFail("同意の無いまま送った")
         } catch let e as AIServerConsent.NotAccepted {
             XCTAssertEqual(e, AIServerConsent.NotAccepted())
@@ -110,7 +110,7 @@ final class AIServerConsentTests: XCTestCase {
         // 同意したら送る口まで進む（ここでは送り先が無いので「使えない」）
         std.set(AIServerConsent.currentVersion, forKey: try XCTUnwrap(AIServerConsent.key(for: "consent-test-ask")))
         do {
-            _ = try await AskService(api: nil).ask(text: "夕日がきれいな所", history: [], sources: [])
+            _ = try await AskService(api: nil).ask(text: "夕日がきれいな所", history: [], brief: .empty)
             XCTFail("送り先が無いのに答えた")
         } catch is AIServerConsent.NotAccepted {
             XCTFail("同意したのに止めた")

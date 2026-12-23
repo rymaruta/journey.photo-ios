@@ -6,7 +6,7 @@ import Combine
 /// 1問の流れ（Artifact「AI に頼む」8版、2026-11-20 owner 承認）:
 /// 1. **先に断る**（`AskGuard.declinesBeforeAsking`）。AI を呼ばず、回数も使わない
 /// 2. 同じ日の同じ頼みは、端末の控え（`AskHistoryStore`）の答えを出す。回数を使わない
-/// 3. 言葉の表で読み（`SearchSentence.readByTable`）、頼みの中身（`AskQuery.intent`）と選ぶ条件を作る
+/// 3. 質問を読んで観光スポットを探し、材料を作る（`AskBrief`・続きの質問は前の条件に重ねる。画面の流れの外で動く）
 /// 4. **サーバーで1回取る**（`AskService.reserve`）。端末の AI は答えを出す直前に取る（答えなかった回は数えない・2026-11-20 判断）。
 ///    サーバーの AI は呼ぶ前に取る。ログインしていない、圏外、取れない（429）ときは AI の答えを出さない
 /// 5. 端末の AI が使える iPhone → 端末の AI（道具で台帳などを引く・`AskDevice`）。
@@ -26,11 +26,13 @@ final class AskEngine: ObservableObject {
         /// 引いてよいものの棚を作る（`needsLocation` なら現在地も取る）
         var library: (_ needsLocation: Bool) async -> AskLibrary
         var reserve: (AskService.Kind, AskService.Via) async throws -> AskUsage
-        var serverAsk: (String, [AskService.Turn], [OfficialSpot]) async throws -> AskService.ServerAnswer
+        var serverAsk: (String, [AskService.Turn], AskBrief) async throws -> AskService.ServerAnswer
         /// 端末の AI で答える（前のやりとりは `AskContext.turns` の形）。失敗、時間切れ、使えないときは nil
         var deviceAsk: (String, [AskService.Turn], AskLibrary) async -> AskDevice.Result?
         /// 札に出す観光スポットに、案内の文（詳細）を重ねる
         var details: ([OfficialSpot]) async -> [OfficialSpot]
+        /// 探すのに要る行だけ、案内の文（詳細）を重ねる（`OfficialSpotService.withDetails(_:for:within:)`）。時間を過ぎたら届いた分だけ
+        var enrich: AskBrief.Enrich = { all, _ in all }
         var userId: () -> String?
         /// サーバーの AI に送ってよいか（同意のシート・`AIServerConsent.request`。2026-11-22 判断・審査 5.1.2(i)）。
         /// 画面は `AIServerConsent.shared.request` を渡す。試験の既定は同意済み（送る口 `AskService.ask` も別に見張る）
@@ -285,7 +287,7 @@ final class AskEngine: ObservableObject {
         pending = phrase
         pendingKind = .cards
         claimOwner(backend.userId())
-        let library = await backend.library(false)
+        let library = await searched(phrase, alone: true, backend: backend)
         let answer = await tableAnswer(phrase, library: library, backend: backend, note: nil, state: .answered)
         guard !Task.isCancelled else { return }
         append(AskExchange(question: phrase, answer: answer), library: library, backend: backend)
@@ -463,13 +465,8 @@ final class AskEngine: ObservableObject {
         let check = await AskGuard.checkOffMain(question)
         if check.declines { return .refused(care: check.care) }
         guard !Task.isCancelled else { return AskAnswer(engine: .table) }
-        let reading = SearchSentence.readByTable(question)
-        let intent = AskQuery.intent(question, reading: reading)
-        var library = await backend.library(intent.near)
-        // 「この中で朝に向く所は？」は、前の答えの札の中から選ぶ（2026-12-01 判断）
-        if AskQuery.narrowsToShown(question), let shown = thread.last?.answer.spotIds, !shown.isEmpty {
-            library = library.narrowed(to: shown)
-        }
+        let library = await searched(question, backend: backend)
+        guard !Task.isCancelled else { return AskAnswer(engine: .table) }
 
         // 4. 回数を取る
         guard backend.signedIn() else {
@@ -519,11 +516,11 @@ final class AskEngine: ObservableObject {
         guard await serverConsented(backend) else {
             return await tableAnswer(question, library: library, backend: backend, note: AskText.consentDeclinedLine, state: .answered)
         }
-        let query = AskLibrary.query(reading: reading, intent: intent, sentence: question, spots: library.spots)
-        let picks = intent.spots ? library.pickSpots(query) : []
+        let brief = library.brief
+        let picks = brief.picks
         do {
             mark("serverAsking")
-            let reply = try await backend.serverAsk(question, contextTurns(library: library), picks.map(\.spot))
+            let reply = try await backend.serverAsk(question, contextTurns(library: library), brief)
             if Task.isCancelled { return AskAnswer(engine: .table) }
             if let quota = reply.quota { self.usage = quota }
             // サーバーが断った（呼ぶ前の断り・AI の断り・答えの前の見張り）。アプリの断りの1行にそろえ、札も出さない
@@ -605,15 +602,13 @@ final class AskEngine: ObservableObject {
         // 見張りも裏の流れで（2026-12-02 判断）
         let screened = await AskGuard.screenedOffMain(text.trimmingCharacters(in: .whitespacesAndNewlines))
         if screened.refused { return .refused(care: false) }
-        let reading = SearchSentence.readByTable(question)
-        let intent = AskQuery.intent(question, reading: reading)
-        let query = AskLibrary.query(reading: reading, intent: intent, sentence: question, spots: library.spots)
+        let brief = library.brief
         let declared = AskAnswerKind.parse(aiKind)
         // AI が台帳を引かなかったときも、観光スポットを探す頼みなら、アプリが選んだ札を出す。
         // 2026-12-01 判断: AI が文だけの答え（text、steps）と言ったら、札を足さない（「所要時間は？」に関係ない札が並んでいた）
         // 2026-11-23 判断: 端末の AI が道具を何度か呼んで多く引いても、札は頼んだ数まで（見出しの数と札の数をそろえる）
-        let addsCards = intent.spots && declared != .text && declared != .steps
-        let shown = !picks.isEmpty ? Array(picks.prefix(query.limit)) : (addsCards ? library.pickSpots(query) : [])
+        let addsCards = brief.wantsSpots && declared != .text && declared != .steps
+        let shown = !picks.isEmpty ? Array(picks.prefix(AskSearch.limit(brief.conditions))) : (addsCards ? brief.picks : [])
         var answer = AskAnswer(engine: engine)
         // 種類は AI が返したもの → 字から分かるもの → 札の有無。AI が札と言ったのに札が無ければ「形が読めなかった」（頭の文だけ）
         let kind = AskFormCheck.kind(ai: declared, words: AskAnswerKind.byWords(question), spotCount: shown.count)
@@ -626,12 +621,12 @@ final class AskEngine: ObservableObject {
         let shaped = AskAnswerShape.shape(screened.text, spots: shown.map(\.spot), textOnly: textOnly)
         // 2026-12-01 判断: 台帳に無い場所らしい名前で替えるのは、札のある答えの頭の文と札の理由だけ
         // （文だけの答えは替えない・`AskLeadCheck`）
-        answer.text = AskLeadCheck.cardLead(shaped.lead, shown: shown.map(\.spot), ledger: library.spots, season: query.season?.label)
+        answer.text = AskLeadCheck.cardLead(shaped.lead, shown: shown.map(\.spot), ledger: library.spots, season: brief.season?.label)
         let reasons = AskLeadCheck.knownReasons(shaped.reasons, shown: shown.map(\.spot), ledger: library.spots)
         answer.reasons = reasons.isEmpty ? nil : reasons
         answer.general = general && shown.isEmpty && photoIds.isEmpty
         answer.sources = sources
-        await fill(&answer, picks: shown, query: query, intent: intent, question: question,
+        await fill(&answer, picks: shown, question: question,
                    extraPhotoIds: photoIds, library: library, backend: backend)
         return answer
     }
@@ -641,13 +636,11 @@ final class AskEngine: ObservableObject {
     /// その場の「もう一度」（失敗の帯）にする（2026-12-01 判断。前は「AI でないと答えられません」と出していた）
     func tableAnswer(_ question: String, library: AskLibrary, backend: Backend, note: String?,
                      state: AskAnswer.State, aiFailed: Bool = false) async -> AskAnswer {
-        let reading = SearchSentence.readByTable(question)
-        let intent = AskQuery.intent(question, reading: reading)
-        let query = AskLibrary.query(reading: reading, intent: intent, sentence: question, spots: library.spots)
+        let brief = library.brief
         var answer = AskAnswer(engine: .table, state: state)
         answer.note = note
-        answer.kind = intent.spots ? .cards : .text
-        if !intent.spots {
+        answer.kind = brief.wantsSpots ? .cards : .text
+        if !brief.wantsSpots {
             let pages = AskHelpPages.matching(question)
             if let page = pages.first {
                 answer.text = page.lines.joined(separator: "\n")
@@ -659,31 +652,37 @@ final class AskEngine: ObservableObject {
             } else {
                 answer.text = AskText.unansweredLine
             }
+            answer.note = answer.note ?? brief.userNote
             return answer
         }
-        let picks = library.pickSpots(query)
+        let picks = brief.picks
         if picks.isEmpty {
             if state != .offline { answer.state = .empty }
-            answer.relaxedQuery = AskLibrary.relaxed(query).map(AskLibrary.phrase)
-            answer.chips = chips(query: query, library: library)
-            answer.text = Self.emptyReason(query)
+            answer.relaxedQuery = brief.conditions.relaxedPhrase
+            answer.chips = chips(library: library)
+            answer.text = brief.emptyReason
             return answer
         }
-        await fill(&answer, picks: picks, query: query, intent: intent, question: question,
+        await fill(&answer, picks: picks, question: question,
                    extraPhotoIds: [], library: library, backend: backend)
+        // AI を使わなかった理由に、情報に無いことと外した条件を足す（AI の文が無いので、ここでしか伝わらない）
+        if let note, let more = brief.userNote, answer.note == note { answer.note = note + "\n" + more }
         return answer
     }
 
     /// 札（観光スポット、地図のピン、みんなの写真、旅行プランにする）と、読み取りの札と見出しを入れる
-    private func fill(_ answer: inout AskAnswer, picks: [AskLibrary.Pick], query: AskLibrary.Query, intent: AskQuery.Intent,
-                      question: String, extraPhotoIds: [String], library: AskLibrary, backend: Backend) async {
-        answer.chips = chips(query: query, library: library)
+    private func fill(_ answer: inout AskAnswer, picks: [AskLibrary.Pick], question: String, extraPhotoIds: [String],
+                      library: AskLibrary, backend: Backend) async {
+        let brief = library.brief
+        answer.chips = chips(library: library)
         // 答えのもと（時期と光の数字・2026-12-15 判断）。1つの所について「いつ」「何時」と聞いたときだけ
         answer.facts = AskFacts.sheet(question: question, picks: picks.map(\.spot), library: library)
-        if intent.near, library.here == nil { answer.note = answer.note ?? AskText.noLocationLine }
+        if brief.noLocation { answer.note = answer.note ?? AskText.noLocationLine }
         // 週ごとの見頃は台帳に無い。答えのもとにみんなの写真の月の数があれば、そちらが答えになるので添え書きは出さない
         let hasSeasonFact = answer.facts?.rows.contains { $0.kind == .season } ?? false
-        if query.season != nil, Self.asksWeekly(question), !hasSeasonFact { answer.note = answer.note ?? AskText.weeklyLine }
+        if brief.season != nil, Self.asksWeekly(question), !hasSeasonFact { answer.note = answer.note ?? AskText.weeklyLine }
+        // 外した条件と、情報に無いことは、AI の文が触れなくても必ず見せる
+        answer.note = answer.note ?? brief.userNote
         guard !picks.isEmpty else {
             answer.photoIds = extraPhotoIds
             rememberPhotos(library: library, ids: extraPhotoIds)
@@ -693,9 +692,9 @@ final class AskEngine: ObservableObject {
         for p in picks where spotsById[p.spot.spotId] == nil { spotsById[p.spot.spotId] = p.spot }
         pendingDetails += picks.map(\.spot)
         answer.spotIds = picks.map(\.spot.spotId)
-        for p in picks { if let km = p.distanceKm, query.near { answer.distances[p.spot.spotId] = km } }
-        answer.heading = query.filter.spotsHeading(count: picks.count)
-        let photos = library.pickPhotos(near: picks, keyword: query.keyword ?? query.place)
+        for p in picks { if let km = p.distanceKm, brief.conditions.near { answer.distances[p.spot.spotId] = km } }
+        answer.heading = brief.filter.spotsHeading(count: picks.count)
+        let photos = library.pickPhotos(near: picks, keyword: brief.photoWord)
         let ids = extraPhotoIds + photos.map(\.id).filter { !extraPhotoIds.contains($0) }
         answer.photoIds = Array(ids.prefix(AskLibrary.maxPhotos))
         rememberPhotos(library: library, ids: answer.photoIds)
@@ -703,25 +702,28 @@ final class AskEngine: ObservableObject {
     }
 
     /// 読み取りの札（「現在地から 30km」「香川」「夕方」）
-    private func chips(query: AskLibrary.Query, library: AskLibrary) -> [String] {
+    private func chips(library: AskLibrary) -> [String] {
+        let c = library.brief.conditions
         var out: [String] = []
-        if query.near, library.here != nil { out.append(AskText.nearChip(km: AskLibrary.nearKm)) }
-        if let place = query.place { out.append(place) }
-        if let s = query.season { out.append(s.label) }
-        if let d = query.dayPart { out.append(d.phrase) }
-        if let k = query.keyword { out.append(k) }
-        return out
+        if c.near, library.here != nil { out.append(AskText.nearChip(km: Int(c.radiusKm ?? Double(AskLibrary.nearKm)))) }
+        if c.named == .around, let name = c.spotName { out.append(L("\(name)の近く", "Near \(name)")) }
+        if let place = c.place { out.append(place.label) }
+        return out + library.brief.chipLabels
     }
 
-    /// 空のときの理由の1行（「沖縄県で冬の案内に雪とある所はありませんでした。」）。
-    /// 2026-12-01 判断: 探す語だけで0件のとき（場所、季節、時間帯の条件が無い）は「観光スポットの情報に「温泉」とある所はありません。」
-    static func emptyReason(_ q: AskLibrary.Query) -> String {
-        if let k = q.keyword, q.place == nil, !q.near, q.season == nil, q.dayPart == nil { return AskLibrary.noKeywordLine(k) }
-        let place = q.place.map { L("\($0)で", "in \($0) ") } ?? (q.near ? L("近くで", "nearby ") : "")
-        let cond = [q.season?.label, q.dayPart?.phrase].compactMap { $0 }.joined(separator: L("、", " "))
-        let guide = cond.isEmpty ? "" : L("\(cond)の案内に", "with \(cond) notes ")
-        let word = q.keyword.map { L("\($0)とある", "mentioning \($0) ") } ?? (cond.isEmpty ? L("合う", "matching ") : L("ある", ""))
-        return L("\(place)\(guide)\(word)所はありませんでした。", "No spots \(place)\(guide)\(word)were found.")
+    /// 棚を用意し、質問を読んで観光スポットを探しておく（`AskBrief`・画面の流れの外で）。AI に渡す材料も札もここから出す。
+    /// `alone`: 前の質問を引き継がない（言い替えの文は条件を全部書いてある）
+    private func searched(_ question: String, alone: Bool = false, backend: Backend) async -> AskLibrary {
+        let past = alone ? [] : contextThread.filter { $0.answer.engine != .refused }
+            .map { AskConditions.Past(question: $0.question, spotIds: $0.answer.spotIds) }
+        // 「この中で朝に向く所は？」は、前の答えの札の中から選ぶ（2026-12-01 判断）
+        let shown = !alone && AskQuery.narrowsToShown(question) ? thread.last?.answer.spotIds ?? [] : []
+        var library = await backend.library(await AskBrief.needsLocation(question, past: past))
+        mark("searching")
+        library.brief = await AskBrief.make(question, past: past, narrowed: shown.isEmpty ? nil : shown,
+                                            spots: library.spots, here: library.here, enrich: backend.enrich)
+        mark("searched")
+        return library
     }
 
     /// 「今週末」「来週」「見頃」（台帳に週ごとの見頃は無い）
