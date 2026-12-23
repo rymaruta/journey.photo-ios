@@ -108,6 +108,14 @@ final class EaseOfUseFollowupTests: XCTestCase {
                        "最近の検索をサーバーへ送っている")
     }
 
+    /// 最近の検索は、欄が空の候補のいちばん上（キーボードの裏に隠れない・札 #1055 の行14）。無ければ見出しごと出さない
+    func testRecentSearchesComeFirst() {
+        XCTAssertEqual(SearchSuggestionsView.blankSections(hasWords: true, hasSeasons: true, hasRecentSpots: true),
+                       [.recentWords, .entries, .places, .seasons, .recentSpots])
+        XCTAssertEqual(SearchSuggestionsView.blankSections(hasWords: false, hasSeasons: false, hasRecentSpots: false),
+                       [.entries, .places])
+    }
+
     // MARK: - 3. 右下のキーで進む
 
     /// ログイン: メール →（次へ）→ パスワード →（完了）→ ログイン

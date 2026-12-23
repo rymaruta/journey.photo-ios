@@ -1034,6 +1034,22 @@ final class CriticalFlowTests: JPUITestCase {
             XCTAssertLessThanOrEqual(field.frame.minY - error.frame.maxY, 20, "失敗の文が欄から離れている\(tag)（模型の間は 12）")
             XCTAssertTrue(submit.isHittable, "失敗の文が出て主ボタンが画面の外へ押し出された\(tag)")
             XCTAssertLessThanOrEqual(submit.frame.maxY, window.maxY, "主ボタンが下端より下\(tag)")
+            // 違った欄の赤い縁（札 #1055 の行10）は絵で見る
+            let attach = { (name: String) in
+                let shot = XCTAttachment(screenshot: app.screenshot())
+                shot.name = name
+                shot.lifetime = .keepAlways
+                self.add(shot)
+            }
+            attach("N10-ログインの失敗（欄の赤い縁）\(tag)")
+            // 再設定の最初の画面に題がある
+            let forgot = app.buttons["パスワードを忘れた"].firstMatch
+            XCTAssertTrue(forgot.waitForExistence(timeout: 5), "「パスワードを忘れた」が無い\(tag)")
+            forgot.tap()
+            let title = app.staticTexts["signin.reset.title"].firstMatch
+            XCTAssertTrue(title.waitForExistence(timeout: 5), "再設定の最初の画面に題が無い\(tag)")
+            XCTAssertEqual(title.label, "パスワードを再設定")
+            attach("N10-パスワードの再設定（最初の画面）\(tag)")
             app.terminate()
         }
     }
@@ -1057,6 +1073,10 @@ final class CriticalFlowTests: JPUITestCase {
 
         let recent = app.buttons["\(word)で探す"].firstMatch
         XCTAssertTrue(recent.waitForExistence(timeout: 5), "探した言葉が、欄を空にして押しても最近の検索に出ない")
+        // 候補のいちばん上に在る（キーボードの裏に隠れない・札 #1055 の行14）
+        let near = app.buttons["search.suggest.near"].firstMatch
+        XCTAssertTrue(near.waitForExistence(timeout: 5), "候補に「近くの観光スポット」が無い")
+        XCTAssertLessThanOrEqual(recent.frame.maxY, near.frame.minY, "最近の検索が候補のいちばん上に無い")
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "最近の検索"
         shot.lifetime = .keepAlways

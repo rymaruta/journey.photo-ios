@@ -6733,6 +6733,8 @@ final class ScreenshotTests: JPUITestCase {
         let minus = app.buttons["visitedMap.card.minus"].firstMatch
         let plus = app.buttons["visitedMap.card.plus"].firstMatch
         XCTAssertTrue(minus.exists && plus.exists, "札に「− 1 回」「＋ 1 回」が無い")
+        XCTAssertLessThanOrEqual(plus.frame.maxY, stamps.frame.minY, "「＋ 1 回」がスタンプより上（見出しのすぐ下）に無い")
+        XCTAssertGreaterThan(plus.frame.width, minus.frame.width, "主ボタンの「＋ 1 回」が「− 1 回」より広くない")
         XCTAssertFalse(minus.isEnabled, "写真の県なのに 1 回より減らせる")
         XCTAssertEqual(plus.frame.size.height, minus.frame.size.height, accuracy: 0.5)
         print("measured [visited-card] plus=\(plus.frame.height) minus=\(minus.frame.height)")
@@ -12078,7 +12080,8 @@ final class ScreenshotTests: JPUITestCase {
         let bell = app.buttons["header.notifications"].firstMatch
         guard bell.waitForExistence(timeout: 15), bell.isHittable else { return XCTFail("ホームのベルが押せない") }
         bell.tap()
-        let row = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "がコメントしました：「\(body)」")).firstMatch
+        // 見た目は「だれが」と「文」の2行（札 #1055 の行11）。行のボタンの読み上げは1文のまま
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "がコメントしました：「\(body)」")).firstMatch
         let rowShown = row.waitForExistence(timeout: 20)
         Thread.sleep(forTimeInterval: 1)
         shoot(app, rowShown ? "63g-コメントの知らせ（本文の1行）" : "63g-コメントの知らせ（本文の行が出ない）")
