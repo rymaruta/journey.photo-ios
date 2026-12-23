@@ -603,12 +603,14 @@ final class AskEngine: ObservableObject {
         let screened = await AskGuard.screenedOffMain(text.trimmingCharacters(in: .whitespacesAndNewlines))
         if screened.refused { return .refused(care: false) }
         let brief = library.brief
-        let declared = AskAnswerKind.parse(aiKind)
+        // 「もっと詳しく教えて」は文だけの答え。前に出した所の行を材料に渡すが、札はもう一度出さない
+        let explains = brief.conditions.explains
+        let declared = explains ? .text : AskAnswerKind.parse(aiKind)
         // AI が台帳を引かなかったときも、観光スポットを探す頼みなら、アプリが選んだ札を出す。
         // 2026-12-01 判断: AI が文だけの答え（text、steps）と言ったら、札を足さない（「所要時間は？」に関係ない札が並んでいた）
         // 2026-11-23 判断: 端末の AI が道具を何度か呼んで多く引いても、札は頼んだ数まで（見出しの数と札の数をそろえる）
         let addsCards = brief.wantsSpots && declared != .text && declared != .steps
-        let shown = !picks.isEmpty ? Array(picks.prefix(AskSearch.limit(brief.conditions))) : (addsCards ? brief.picks : [])
+        let shown = explains ? [] : !picks.isEmpty ? Array(picks.prefix(AskSearch.limit(brief.conditions))) : (addsCards ? brief.picks : [])
         var answer = AskAnswer(engine: engine)
         // 種類は AI が返したもの → 字から分かるもの → 札の有無。AI が札と言ったのに札が無ければ「形が読めなかった」（頭の文だけ）
         let kind = AskFormCheck.kind(ai: declared, words: AskAnswerKind.byWords(question), spotCount: shown.count)
@@ -642,7 +644,10 @@ final class AskEngine: ObservableObject {
         answer.kind = brief.wantsSpots ? .cards : .text
         if !brief.wantsSpots {
             let pages = AskHelpPages.matching(question)
-            if let page = pages.first {
+            if let explanation = brief.explanation {
+                answer.text = explanation
+                answer.sources = [.init(kind: .spots, label: AskText.spotsSource)]
+            } else if let page = pages.first {
                 answer.text = page.lines.joined(separator: "\n")
                 answer.sources = pages.map { .init(kind: .help, label: L("使い方のページ「\($0.title)」", "Help: \($0.title)")) }
             } else if aiFailed {

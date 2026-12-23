@@ -36,7 +36,7 @@ struct AskBrief: Equatable, Sendable {
         let task = Task.detached(priority: .userInitiated) { () -> (AskBrief, [OfficialSpot], Bool) in
             var c = AskConditions.resolve(question, past: past, index: AskSpotIndexCache.index(for: spots), spots: spots)
             if narrowed != nil { c.excluded = [] }
-            let start = AskBrief(conditions: c, wantsSpots: Self.wantsSpots(question, c))
+            let start = Self.start(question, c)
             guard start.searches else { return (start, [], false) }
             return (start, AskSearch.needs(Self.rows(spots, narrowed), c, here: here), true)
         }
@@ -53,8 +53,13 @@ struct AskBrief: Equatable, Sendable {
     /// 詳細を読まずに、手元の行だけで探す（AI を使わない言い替え、試験）
     static func now(_ question: String, past: [AskConditions.Past] = [], spots: [OfficialSpot], here: Photo.Coords?) -> AskBrief {
         let c = AskConditions.resolve(question, past: past, index: AskSpotIndexCache.index(for: spots), spots: spots)
-        let start = AskBrief(conditions: c, wantsSpots: wantsSpots(question, c))
+        let start = Self.start(question, c)
         return start.searches ? start.filled(from: spots, here: here) : start
+    }
+
+    /// 読んだ条件と、札を出すか。使い方の質問は、見たいものの言葉（花、家族）が入っていても条件にしない（探さない、詳細も読まない）
+    private static func start(_ question: String, _ c: AskConditions) -> AskBrief {
+        AskQuery.asksHowToUse(question) ? .empty : AskBrief(conditions: c, wantsSpots: wantsSpots(question, c))
     }
 
     /// 前に出した札の中から選ぶ質問は、その行だけにする（並びは札の順）
@@ -84,14 +89,23 @@ struct AskBrief: Equatable, Sendable {
         return out
     }
 
-    /// 探すか。札を出さない質問でも、名前の書かれた所のこと（「兼六園の料金は？」）なら、その所の行を材料に渡す
-    var searches: Bool { wantsSpots || conditions.named == .itself }
+    /// 探すか。札を出さない質問でも、名前の書かれた所のこと（「兼六園の料金は？」）と、
+    /// 前に出した所の説明（「もっと詳しく教えて」）なら、その所の行を材料に渡す
+    var searches: Bool { wantsSpots || conditions.named == .itself || conditions.explains }
+
+    /// 「もっと詳しく教えて」に、AI を使わずに出す文（前に出した所の名前と、台帳の概要の1文目）。文が無ければ nil
+    var explanation: String? {
+        guard conditions.explains else { return nil }
+        let lines = picks.compactMap { p in p.spot.summary.map { "\(p.spot.name): " + Self.sentences($0)[0] } }
+        return lines.isEmpty ? nil : lines.joined(separator: "\n")
+    }
 
     /// 観光スポットを探す質問か。使い方、撮り方の相談、天気や食事だけの質問には札を出さない
     static func wantsSpots(_ question: String, _ c: AskConditions) -> Bool {
         let reading = SearchSentence.readByTable(question)
         let intent = AskQuery.intent(question, reading: reading)
         let text = SearchSentence.fold(question).lowercased()
+        if AskQuery.asksHowToUse(question) || c.explains { return false }
         if c.only != nil { return true }
         // 「おすすめのカメラは？」は、所を探していない
         if !AskQuery.mentionsSpot(text), !c.finds, ["カメラ", "レンズ", "三脚", "スマホ", "土産", "みやげ", "アプリ"].contains(where: { text.contains($0) }) { return false }
@@ -105,7 +119,7 @@ struct AskBrief: Equatable, Sendable {
         if intent.howTo, !c.finds { return false }
         if intent.spots { return true }
         // 名前の書かれた所の由来や住所を聞く質問は、すすめる札を出さない（答えの材料には渡す・`searches`）
-        if c.named == .itself { return ["行きたい", "見たい", "撮りたい", "行くなら"].contains { text.contains($0) } }
+        if c.named == .itself { return ["行きたい", "見たい", "撮りたい", "行くなら", "見え", "見られ", "望め", "撮れ"].contains { text.contains($0) } }
         // 「雨の日の過ごし方は？」のように、場所の手がかりが天気だけの質問も
         if c.place == nil, c.season == nil, c.dayPart == nil, !c.near, c.viewOf == nil, c.topics.allSatisfy({ $0.kind == .setting }) { return false }
         return c.finds
@@ -261,13 +275,17 @@ struct AskBrief: Equatable, Sendable {
         return L("\(place)\(cond)所はありませんでした。", "No spots \(place)\(cond)were found.")
     }
 
-    /// 現在地が要る質問か。「兼六園の近く」のように、名前の書かれた所の近くなら要らない（許可を聞かない）
+    /// 現在地が要る質問か。「兼六園の近く」のように、名前の書かれた所の近くなら要らない（許可を聞かない）。
+    /// 2026-12-23 判断: 前の質問から重ねたあとの条件で決める。前は質問の字で先に切り、「近くで夕日」→「ほかには？」で現在地を取らず、
+    /// 全国から選んで「現在地が分からない」と出していた。字だけで見るのは、索引がまだ無いときだけ
     nonisolated static func needsLocation(_ question: String, past: [AskConditions.Past]) async -> Bool {
-        let text = SearchSentence.fold(question).lowercased()
-        guard AskQuery.nearWords.contains(where: text.contains) || text.contains("近い") else { return false }
-        guard let (index, spots) = AskSpotIndexCache.current else { return AskQuery.nearWords.contains(where: text.contains) }
+        guard !AskQuery.asksHowToUse(question) else { return false }
+        let written = AskQuery.mentionsNear(SearchSentence.fold(question).lowercased())
+        guard let (index, spots) = AskSpotIndexCache.current else { return written }
         return await Task.detached(priority: .userInitiated) {
-            AskConditions.resolve(question, past: past, index: index, spots: spots).near
+            let c = AskConditions.resolve(question, past: past, index: index, spots: spots)
+            // 引き継いだだけの「近く」は、観光スポットを探す回だけ
+            return c.near && (written || wantsSpots(question, c))
         }.value
     }
 }

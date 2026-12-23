@@ -79,7 +79,26 @@ enum AskQuery {
         var spots = false
     }
 
-    static let nearWords = ["近く", "近所", "この辺", "このへん", "周り", "周辺", "near me", "nearby", "around here"]
+    /// 現在地や名前の近くを言う言葉。**表はここだけ**（2026-12-23 判断: 探す条件の側にも別の表があり、「この付近で」「駅のそばで」で
+    /// 近さを使うのに現在地を取らなかった）。当てるときは `nearRanges` か `mentionsNear` を通す
+    static let nearWords = ["近く", "近所", "この辺", "このへん", "周り", "まわり", "周辺", "近辺", "そば", "付近", "near me", "nearby", "around here"]
+
+    /// 近くの言葉がある所（畳んだ小文字の字で）。ひらがなの「まわり」「そば」は「〜のまわり」「〜のそば」「このまわり」だけ
+    /// （「見てまわりたい」「おいしいそば」「ひまわり」は近くではない）
+    static func nearRanges(in chars: [Character]) -> [Range<Int>] {
+        nearWords.flatMap { word -> [Range<Int>] in
+            AskConditions.ranges(of: Array(word), in: chars).filter { r in
+                let after = String(chars[r.upperBound...].prefix(2))
+                if word == "周り" { return !["た", "ま", "方"].contains { after.hasPrefix($0) } }
+                guard word == "まわり" || word == "そば" else { return true }
+                let before = r.lowerBound > 0 ? chars[r.lowerBound - 1] : " "
+                return (before == "の" || before == "こ") && !["たい", "ます", "方", "屋", "を", "が食", "が有", "の花"].contains { after.hasPrefix($0) }
+            }
+        }
+    }
+
+    static func mentionsNear(_ text: String) -> Bool { !nearRanges(in: Array(text)).isEmpty }
+
     static let planWords = ["プラン", "旅程", "日程", "泊", "日帰り", "itinerary", "trip plan", "day trip"]
     static let howToWords = [
         "使い方", "やり方", "方法", "仕方", "しかた", "付け方", "つけ方", "には", "できる", "どうやって", "どこから",
@@ -91,10 +110,38 @@ enum AskQuery {
     /// 「所」「ところ」と英語の語は、語として当てる（2026-12-01 判断）。前は「所要時間」「観光案内所」「今のところ」
     /// 「review」でも観光スポットを探す頼みと読み、関係ない札を出していた
     static let spotPatterns = [
-        "(?<![案内務役究住台便長短近])所(?![要持属得在有])",
+        placeCharacter,
         "(?<!今の|この|その)ところ",
         "\\b(places?|spots?|where|sightseeing|views?)\\b",
     ]
+
+    static let placeCharacter = "(?<![案内務役究住台便長短近])所(?![要持属得在有])"
+
+    // MARK: - アプリの使い方の質問
+
+    /// アプリの機能の言葉。場所を探す言葉が無ければ、見たいものの言葉（花、家族、人気）が入っていても使い方の質問
+    static let appWords = ["ストーリー", "投稿", "メッセージ", "アルバム", "すれちが", "乗車券", "トランク", "硬貨", "公開範囲", "非公開に", "全体に公開",
+                           "公開をやめ", "公開を止め", "公開にし", "公開にす", "通報", "下書き", "通知", "フォロー", "フォロワー", "いいねを", "いいねが", "いいねし",
+                           "プロフィール", "アカウント", "ログイン", "退会"]
+    /// 写真などをアプリで扱う言い方（「花の写真にタグを付けるには」「夕日の写真を保存するには」）。「写真を撮るには」は入れない
+    static let appPattern = "(写真|動画|画像|プラン|観光スポット|行きたい場所|地図|マップ|アイコン|コメント|タグ|リンク)[^、。,？?]{0,8}(付け|つけ|保存|消|削除|共有|シェア|招待|送|載せ|並べ替|編集|直す|直し|変え|変更|追加|登録|入れ|隠|戻)"
+
+    /// アプリの使い方の質問か（2026-12-23 判断）。「共同アルバムに家族を招待するには？」を、家族で行ける所を探す質問と読んで、
+    /// 使い方の頁の代わりに動物園の札を出していた。
+    /// 「〜には」「できる」だけでは決めない（「金沢には何がある？」「鹿に会うには？」は観光スポットを探している）
+    static func asksHowToUse(_ raw: String) -> Bool {
+        let text = SearchSentence.fold(raw).lowercased()
+        // 機能の名前と、写真の欄の名前にある「場所」「観光スポット」「撮影地」は、場所を探す言葉に数えない
+        var rest = text
+        if text.range(of: appPattern, options: .regularExpression) != nil {
+            for name in ["行きたい場所", "観光スポットのページ", "撮影地"] { rest = rest.replacingOccurrences(of: name, with: "") }
+        }
+        guard !mentionsSpot(rest), !rest.contains("行きたい") else { return false }
+        if appWords.contains(where: text.contains) || AskHelpPages.containsWord(text, "dm") { return true }
+        let asks = ["には", "使い方", "やり方", "方法", "仕方", "しかた", "どうやって", "どこから", "したい", "できる", "できます", "how "].contains { text.contains($0) }
+        guard asks else { return false }
+        return text.range(of: appPattern, options: .regularExpression) != nil || !AskHelpPages.matching(raw).isEmpty
+    }
 
     /// 観光スポットを探す言葉があるか（畳んだ小文字の字に当てる）
     static func mentionsSpot(_ text: String) -> Bool {
@@ -124,7 +171,7 @@ enum AskQuery {
     static func intent(_ raw: String, reading: SearchSentence.Reading) -> Intent {
         let text = SearchSentence.fold(raw).lowercased()
         var intent = Intent()
-        intent.near = nearWords.contains { text.contains($0) }
+        intent.near = mentionsNear(text)
         let planned = planWords.contains { text.contains($0) }
         intent.plan = planned && (text.contains("作") || text.contains("組") || text.contains("立て") || text.contains("plan")
                                   || text.contains("泊") || text.contains("日帰り")

@@ -181,6 +181,8 @@ struct AskSpotIndex: Sendable {
         case place(AskPlace)
         case spots([Int])
         case topic(AskTopic)
+        /// 話題ではない言葉（`AskTopic.notTopicWords`）。中の1字を話題に当てないために取る
+        case other
     }
 
     struct Match: Equatable, Sendable {
@@ -189,7 +191,7 @@ struct AskSpotIndex: Sendable {
     }
 
     /// 質問の字の並びから、地名、観光スポットの名前、探す言葉を**長いものから**取り出す（重なる所は使わない）。
-    /// 同じ長さなら 国と県 → 探す言葉 → 市町村 → 観光スポットの順
+    /// 同じ長さなら 国と県 → 探す言葉 → 市町村 → 観光スポット → 話題ではない言葉の順
     func matches(in chars: [Character]) -> [Match] {
         var found: [(match: Match, rank: Int)] = []
         for start in chars.indices where !chars[start].isWhitespace {
@@ -203,6 +205,7 @@ struct AskSpotIndex: Sendable {
                         for t in topics { found.append((Match(range: range, hit: .topic(t)), 1)) }
                     }
                 }
+                if AskTopic.notTopicWords.contains(word), start == 0 || Self.script(chars[start - 1]) != .kanji { found.append((Match(range: range, hit: .other), 4)) }
                 guard length >= 2, Self.isWhole(chars, range) else { continue }
                 if let place = places[word] {
                     var rank = 0
