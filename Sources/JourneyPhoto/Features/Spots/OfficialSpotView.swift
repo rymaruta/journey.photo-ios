@@ -73,6 +73,8 @@ struct OfficialSpotView: View {
     @State private var tripAdd: TripAddTarget?
     /// 詳細を重ねた行（分けた置き場の索引だけの行で開いたとき・2026-10-07）。取れなければ nil のまま
     @State private var detailed: OfficialSpot?
+    /// 詳細を待つのをやめた行（`SpotScreen.hero`）。行が替わったら効かないように、行の印で持つ
+    @State private var detailGaveUp: String?
     /// 読み込めなかった作例（出典のページで覚える）。その1枚を出典ごと隠す
     @State private var brokenSamples: Set<URL> = []
     /// 「作例を重ねて撮る」の撮る画面（2026-10-17 から全員無料。Pro もログインも確かめない）
@@ -194,9 +196,12 @@ struct OfficialSpotView: View {
             VStack(alignment: .leading, spacing: JPSpace.l) {
                 // 写真があれば写真を主役に（板 SpotDetail の 460pt・題は写真の下端に白で）。
                 // 無ければ地図と、その下の黒地に題（板 SpotLanding C・眉は真鍮）
-                if let photo = shown.photo {
-                    heroPhoto(photo)
-                } else {
+                switch SpotScreen.hero(shown, detailGaveUp: detailGaveUp == spot.spotId) {
+                case .photo:
+                    if let photo = shown.photo { heroPhoto(photo) }
+                case .waiting:
+                    heroWaiting
+                case .map:
                     heroMap
                     header(onPhoto: false)
                 }
@@ -284,8 +289,19 @@ struct OfficialSpotView: View {
         .task(id: "\(spot.spotId)|\(spot.isIndexOnly)") {
             guard spot.isIndexOnly else { return }
             let merged = await environment.spots.withDetails([spot], for: [spot]).first
-            guard !Task.isCancelled, let merged, !merged.isIndexOnly else { return }
+            guard !Task.isCancelled else { return }
+            guard let merged, !merged.isIndexOnly else {
+                detailGaveUp = spot.spotId
+                return
+            }
             detailed = merged
+        }
+        // 写真の住所を待つ上限。届いた後に過ぎても、写真があれば写真のまま（`SpotScreen.hero`）
+        .task(id: "heroWait|\(spot.spotId)|\(spot.isIndexOnly)") {
+            guard spot.isIndexOnly else { return }
+            try? await Task.sleep(for: .seconds(SpotScreen.heroWaitSeconds))
+            guard !Task.isCancelled else { return }
+            detailGaveUp = spot.spotId
         }
         .webScreen()
         .navigationTitle(spot.name)
@@ -430,6 +446,18 @@ struct OfficialSpotView: View {
             .padding(.horizontal, JPSpace.m)
             .accessibilityIdentifier("spot.official.photoCredit")
         }
+    }
+
+    /// 写真の住所を待つ間の面。写真のときと同じ高さ・同じ題の位置（届いたときに並びが跳ねない）。下の余白は出典の行の分
+    private var heroWaiting: some View {
+        WebTheme.surface
+            .frame(height: Self.heroHeight)
+            .accessibilityHidden(true)
+            .overlay(alignment: .bottomLeading) {
+                header(onPhoto: true)
+                    .padding(.bottom, JPSpace.m)
+            }
+            .padding(.bottom, 6 + 44)
     }
 
     /// 頭の写真の高さ（板 SpotDetail 460）・下端の溶かしの高さ（板 220）

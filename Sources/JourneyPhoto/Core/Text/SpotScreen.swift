@@ -11,6 +11,25 @@ import Foundation
 /// Linux の `swift test` で確かめられる（`StoryQueue` と同じ判断）。
 enum SpotScreen {
 
+    /// 観光スポットの頁の頭に置くもの
+    enum Hero: Equatable {
+        case photo
+        /// 写真はあるが、詳細（写真の住所）がまだ届いていない。写真と同じ高さの面で待つ
+        case waiting
+        case map
+    }
+
+    /// 頭に何を置くか。2026-12-25 判断（札 #776 の調べ）: 索引だけの行は写真の住所を持たないので、写真のある場所でも
+    /// 詳細が届くまで地図を作り、届いたら捨てて写真に替えていた（地図が一瞬出て、下の並びも跳ねる）。
+    /// `detailGaveUp`: 詳細が取れなかった、または待つ上限（`heroWaitSeconds`）を過ぎた。そのときは地図にする
+    static func hero(_ spot: OfficialSpot, detailGaveUp: Bool) -> Hero {
+        if spot.photo != nil { return .photo }
+        return spot.isIndexOnly && spot.hasPhoto && !detailGaveUp ? .waiting : .map
+    }
+
+    /// 写真の住所を待つ上限（秒）。過ぎたら地図を出す（届けば写真に替わる）
+    static let heroWaitSeconds: Double = 4
+
     /// 「1/10」。**数えた数だけ**（紐づいた公開写真の枚数そのもの）。
     ///
     /// **並びの外を指さない。** 絞り込みで写真が減った回に

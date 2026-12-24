@@ -7,6 +7,33 @@ import XCTest
 /// 1つも無い）。せめて中身の決まりはここで動かして確かめる。
 final class SpotScreenTests: XCTestCase {
 
+    // MARK: - 頁の頭（写真・待つ・地図）
+
+    private func heroSpot(_ extra: String) throws -> OfficialSpot {
+        let row = #"{"spotId":"s1","slug":"s1","name":"阿寒湖","stage":"published","coords":{"lat":43.45,"lng":144.1}"# + extra + "}"
+        return try JSONDecoder().decode(OfficialSpot.self, from: Data(row.utf8))
+    }
+
+    /// 写真のある場所を索引だけの行で開いた間、地図を作らずに待つ（札 #776。前は地図を作ってから写真に替えていた）
+    func testHeroWaitsForThePhotoInsteadOfBuildingAMap() throws {
+        var spot = try heroSpot(#","hasImage":true"#)
+        spot.isIndexOnly = true
+        XCTAssertEqual(SpotScreen.hero(spot, detailGaveUp: false), .waiting)
+        // 取れなければ待ち続けない
+        XCTAssertEqual(SpotScreen.hero(spot, detailGaveUp: true), .map)
+    }
+
+    /// 写真の無い場所は、待たずに地図
+    func testHeroIsAMapWhenThereIsNoPhoto() throws {
+        var spot = try heroSpot("")
+        spot.isIndexOnly = true
+        XCTAssertEqual(SpotScreen.hero(spot, detailGaveUp: false), .map)
+        // 詳細は届いたが、写真が使えなかった行
+        var broken = try heroSpot(#","hasImage":true"#)
+        broken.isIndexOnly = false
+        XCTAssertEqual(SpotScreen.hero(broken, detailGaveUp: false), .map)
+    }
+
     // MARK: - 代表画像のページャ（モック5-2）
 
     /// 「1/10」は**数えた数**
