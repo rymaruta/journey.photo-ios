@@ -91,7 +91,7 @@ final class ScreenWiringTests: XCTestCase {
 
     /// 探す: 戻った瞬間に手元を写しで絞る（読み直し待ちのフラッシュを止める・2026-10-12）
     func testSearchAppliesHiddenOnAppearWithoutWaitingForReload() throws {
-        let search = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchView.swift")
+        let search = AppSources.droppingCommentLines(try AppSources.searchViewSources())
         XCTAssertTrue(search.contains("model.applyHidden(dropped)"),
                       "戻ったときに手元の一覧を写しで絞っていない")
         XCTAssertTrue(search.contains("func applyHidden(_ hidden: ModerationSnapshot)"),
@@ -292,7 +292,7 @@ final class ScreenWiringTests: XCTestCase {
 
     /// 探すの欄の当たりは 44 以上（字の欄の高さだけで決めない・Mac の回 1798 で 22）。枠のどこを押しても打てる
     func testSearchFieldHitAreaIsAtLeast44() throws {
-        let search = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchView.swift")
+        let search = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchView+Input.swift")
         XCTAssertTrue(search.contains(".textFieldStyle(.plain)\n                .frame(maxWidth: .infinity, minHeight: WebTheme.minTapTarget)\n                .contentShape(Rectangle())"),
                       "探すの欄の当たりが字の高さのまま")
         XCTAssertTrue(search.contains(".onTapGesture { fieldFocused = true }\n        .jpSearchBoxFace()"), "枠の余白を押しても打てない")

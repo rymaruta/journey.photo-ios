@@ -252,13 +252,13 @@ final class ScreenStatesTests: XCTestCase {
 
     /// 探す: 場所の札の件数は読み込み中は骨格（札は写真のまま）・失敗は帯。電波が無いときは上に帯（札 #797）
     func testSearchStates() throws {
-        let search = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchView.swift")
-        let places = slice(search, from: "private var placesSection: some View {", to: "private func refreshRecentSpots(")
+        let search = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchView+Discovery.swift")
+        let places = slice(search, from: "private var placesSection: some View {", to: "func refreshRecentSpots(")
         assertInOrder(["counts: spotIndexLoad == .loading ? nil : placeCounts.prefectures", "loading: spotIndexLoad == .loading",
                        "if spotIndexLoad == .failed, !connectivity.isOffline {", "JPStateBand(kind: .partial"],
                       in: places, "場所の段の状態")
         XCTAssertFalse(places.contains("ErrorBanner("), "段の失敗が大きな中央の失敗に戻っている")
-        XCTAssertTrue(search.contains("if connectivity.isOffline {\n                    JPStateBand(kind: .offline"),
+        XCTAssertTrue(search.contains("if connectivity.isOffline {\n            JPStateBand(kind: .offline"),
                       "探すの電波なしの帯が無い")
     }
 
@@ -318,7 +318,7 @@ final class ScreenStatesTests: XCTestCase {
 
     /// 探す: 圏外で索引が読めなかった回は、場所の段の「読み込めませんでした」の帯を出さない（上の電波なしの帯と2本重ねない）
     func testSearchDoesNotStackTwoBands() throws {
-        let search = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchView.swift")
+        let search = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchView+Discovery.swift")
         XCTAssertTrue(search.contains("if spotIndexLoad == .failed, !connectivity.isOffline {"))
     }
 

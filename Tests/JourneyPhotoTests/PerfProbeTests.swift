@@ -525,9 +525,9 @@ final class PerfProbeTests: XCTestCase {
 
     /// 🔴 探すの body が語ごとに数え、撮影スポットを当てる所を測っている。当てる関数は signpost で包む（UI テストのときだけ）
     func testSearchScreenIsInstrumented() throws {
-        let search = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchView.swift")
+        let search = AppSources.droppingCommentLines(try AppSources.searchViewSources())
         XCTAssertTrue(search.contains("let _ = PerfRecorder.shared.searchBody(query: query)"), "body を数えていない")
-        let hits = try XCTUnwrap(search.range(of: "private var spotHits: [OfficialSpot] {"))
+        let hits = try XCTUnwrap(search.range(of: "var spotHits: [OfficialSpot] {"))
         let wrap = try XCTUnwrap(search.range(of: "PerfRecorder.shared.searchSpotHits {"))
         // 2026-11-13 の直しで、当てる所は控え（`SearchSpotHits`）を通る
         let match = try XCTUnwrap(search.range(of: "spotHitsMemo.hits(spots: officialSpots, index: spotSearchIndex, query: searched,"))

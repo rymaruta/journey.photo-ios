@@ -276,9 +276,9 @@ final class SearchSpotHitsTests: XCTestCase {
     /// 🔴 探すの配線: `spotHits` が控えを通る・字をそろえるのは主スレッドの外で、語があるとき・材料が替わったときだけ・
     /// 作っている最中は0件と言わない。戻すと落ちる
     func testSearchViewWiring() throws {
-        let search = try AppSources.text("Sources/JourneyPhoto/Features/Search/SearchView.swift")
-        XCTAssertTrue(search.contains("@State private var spotHitsMemo = SearchSpotHits()"))
-        let hits = try XCTUnwrap(search.range(of: "private var spotHitsResult: SearchSpotHits.Hits {"))
+        let search = try AppSources.searchViewSources()
+        XCTAssertTrue(search.contains("@State var spotHitsMemo = SearchSpotHits()"))
+        let hits = try XCTUnwrap(search.range(of: "var spotHitsResult: SearchSpotHits.Hits {"))
         let body = search[hits.upperBound...].prefix(500)
         XCTAssertTrue(body.contains("spotHitsMemo.hits(spots: officialSpots, index: spotSearchIndex, query: searched,"), String(body))
         XCTAssertFalse(body.contains("OfficialSpotIndex.matches("), "body の中で全件に直に当てている")
@@ -301,7 +301,7 @@ final class SearchSpotHitsTests: XCTestCase {
     /// body の中で全件（3,899 件）を見直す形に戻すと落ちる（2026-11-14・Mac の回 1235 の×で消した直後の積み）
     func testAvailableDayPartsUsesCachedSpotParts() throws {
         let search = try AppSources.text("Sources/JourneyPhoto/Features/Search/SearchView.swift")
-        let getter = try XCTUnwrap(search.range(of: "private var availableDayParts: Set<ShootingTime.DayPart> {"))
+        let getter = try XCTUnwrap(search.range(of: "var availableDayParts: Set<ShootingTime.DayPart> {"))
         let body = search[getter.upperBound...].prefix(200)
         XCTAssertTrue(body.contains("model.dayPartsWithPhotos.union(spotDayParts)"), String(body))
         XCTAssertFalse(body.contains("ShootingTime.dayParts("), "body の中で全件を見直している")

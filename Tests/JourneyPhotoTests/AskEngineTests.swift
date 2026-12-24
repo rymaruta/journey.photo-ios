@@ -99,17 +99,24 @@ final class AskEngineTests: XCTestCase {
         setup.deviceAI = false
         let plain = try backend(setup, calls: calls, defaults: d)
         let usage = setup.usage
+        // 回数を取っている途中で止めておき、取り消したあとに返す。決まった秒数では待たない
+        // （2026-12-24 run 51532770153: 混んだ Mac で 0.1 秒のうちに回数を取りに行かず、前提が崩れて落ちた）
+        final class Hold: @unchecked Sendable { var continuation: CheckedContinuation<Void, Never>? }
+        let hold = Hold()
         var slow = plain
         slow.reserve = { kind, via in
             calls.reserves.append((kind, via))
-            try? await Task.sleep(nanoseconds: 300_000_000)
+            await withCheckedContinuation { hold.continuation = $0 }
             return usage
         }
         let task = Task { await e.start("近くで夕日がきれいな所", backend: slow) }
-        try await Task.sleep(nanoseconds: 100_000_000)
-        XCTAssertEqual(calls.reserves.count, 1, "回数を取りに行く前に取り消した（試験の前提が崩れた）")
+        let deadline = Date().addingTimeInterval(60)
+        while hold.continuation == nil, Date() < deadline { try await Task.sleep(nanoseconds: 10_000_000) }
+        let continuation = try XCTUnwrap(hold.continuation, "回数を取りに行かない（試験の前提が崩れた）")
+        XCTAssertEqual(calls.reserves.count, 1)
         task.cancel()
         e.reset()
+        continuation.resume()
         await task.value
         XCTAssertNil(e.usage, "取り消したあとに前の人の残りの回数を置いた")
         XCTAssertNil(e.pending)

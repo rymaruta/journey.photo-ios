@@ -126,7 +126,7 @@ final class AIQuality1123Tests: XCTestCase {
         XCTAssertEqual(SearchSentence.readByTable("十一月の京都", monthAsText: true).unused, ["十一月"])
         XCTAssertNil(SearchSentence.readByTable("11月下旬の紅葉").text, "AI に頼むでは月は語にしない")
         // 探すの画面は写真の検索の形で読む
-        let src = (try? AppSources.text("Sources/JourneyPhoto/Features/Search/SearchView.swift")) ?? ""
+        let src = (try? AppSources.text("Sources/JourneyPhoto/Features/Search/SearchView+Input.swift")) ?? ""
         XCTAssertTrue(src.contains("SearchSentence.readByTable(sentence, monthAsText: true)"))
     }
 
