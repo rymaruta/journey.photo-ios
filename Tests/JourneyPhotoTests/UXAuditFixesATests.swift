@@ -61,8 +61,8 @@ final class UXAuditFixesATests: XCTestCase {
 
     /// 探すのタブで見出しの「探す」を押したら、探す口に焦点を当てる（何も起きないボタンにしない）
     func testHeaderSearchFocusesTheFieldOnTheSearchTab() async throws {
-        let search = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchView.swift")
-        XCTAssertTrue(search.contains("@FocusState private var fieldFocused: Bool"))
+        let search = AppSources.droppingCommentLines(try AppSources.swiftFiles().filter { $0.path.hasPrefix("Features/Search/SearchView") }.map(\.text).joined(separator: "\n"))
+        XCTAssertTrue(search.contains("@FocusState var fieldFocused: Bool"))
         XCTAssertTrue(search.contains(".focused($fieldFocused)"))
         let hook = slice(search, from: ".onChange(of: tabRouter.searchRequests)", to: "}\n")
         XCTAssertTrue(hook.contains("if isOnScreen { fieldFocused = true"),
@@ -150,7 +150,7 @@ final class UXAuditFixesATests: XCTestCase {
 
     /// 0件の文と地図への出口は、絞り込みの段より前に置く（キーボードの裏に隠れない）
     func testZeroHitBlockIsPlacedBeforeTheChips() async throws {
-        let search = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchView.swift")
+        let search = AppSources.droppingCommentLines(try AppSources.swiftFiles().filter { $0.path.hasPrefix("Features/Search/SearchView") }.map(\.text).joined(separator: "\n"))
         let body = slice(search, from: "let zeroHit = zeroHitOnTop", to: "results\n")
         let empty = try XCTUnwrap(body.range(of: "emptyPhotoResults"))
         let chips = try XCTUnwrap(body.range(of: "categoryChips"))

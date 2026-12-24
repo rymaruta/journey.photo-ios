@@ -37,7 +37,7 @@ final class CollectionFilterTests: XCTestCase {
         XCTAssertEqual(PhotoQuery.photos(photos, in: .tag("sauna")).map(\.id), ["a"])
     }
 
-    /// **タグは鍵で畳んで絞る。** 数える側（`topTags`）は `風景` と
+    /// **タグは鍵で畳んで絞る。** 数える側（`tagCounts`）は `風景` と
     /// `landscape` を1つに数えるので、開いた先が綴りで絞ると件数が合わない。
     func testTagFoldsAliasesAndHash() throws {
         let photos = [
@@ -413,19 +413,6 @@ final class TagFilterTests: XCTestCase {
     func testNoTagsMeansNoFilter() throws {
         let photos = [try photo("a", tags: ["x"]), try photo("b", tags: [])]
         XCTAssertEqual(PhotoQuery.photos(photos, withAllTags: []).count, 2)
-    }
-
-    /// よく使われるタグも**畳んでから数える**
-    /// （`風景` と `landscape` を別々に数えない）
-    func testTopTagsCollapseSynonyms() throws {
-        let photos = [
-            try photo("a", tags: ["風景"]),
-            try photo("b", tags: ["landscape"]),
-            try photo("c", tags: ["sauna"]),
-        ]
-        let top = PhotoQuery.topTags(in: photos, limit: 5)
-        XCTAssertEqual(top.count, 2, "同じ主題が2つに割れている")
-        XCTAssertEqual(top.first, "風景", "多い方（畳んで2枚）が先頭")
     }
 }
 

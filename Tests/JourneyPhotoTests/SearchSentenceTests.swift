@@ -277,7 +277,7 @@ final class SearchSentenceTests: XCTestCase {
     // MARK: - 画面につないであるか
 
     private func searchViewSource() throws -> String {
-        return try AppSources.text("Sources/JourneyPhoto/Features/Search/SearchView.swift")
+        return try AppSources.text("Sources/JourneyPhoto/Features/Search/SearchView+Input.swift")
     }
 
     /// 「検索」で文を読む（押す回数 0 回で季節と時間帯に入る）。最近の検索から選んだ文も読む。
