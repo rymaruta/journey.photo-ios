@@ -30,6 +30,8 @@ struct AskTopic: Equatable, Sendable {
     var names: [String] = []
     /// 名前にあれば当てない字（「寺」の種類「寺社」から神社を外す）
     var notNames: [String] = []
+    /// 名前にあれば、種類や文が合っても当てない字
+    var never: [String] = []
     /// 案内の文にあれば当たる字
     var texts: [String] = []
     /// 案内の文から先に除いて読む字（「熱海の」を「海の」と読まない）
@@ -64,7 +66,7 @@ struct AskTopic: Equatable, Sendable {
         .init(id: "mountain", kind: .subject, ja: "山", en: "mountains", words: ["山登り", "山のぼり", "登山", "ハイキング", "山頂", "山"],
               categories: ["山岳", "火山", "峠"], spreads: true),
         .init(id: "river", kind: .subject, ja: "川や渓谷", en: "rivers and gorges", words: ["渓谷", "渓流", "峡谷", "清流", "川"],
-              categories: ["渓谷", "峡谷", "渓流", "河川", "川"], names: ["渓谷", "渓流", "峡"]),
+              categories: ["渓谷", "峡谷", "渓流", "河川", "川"], names: ["渓谷", "渓流", "峡"], notNames: ["海峡"]),
         .init(id: "island", kind: .subject, ja: "島", en: "islands", words: ["離島", "島"], categories: ["島"]),
         .init(id: "cape", kind: .subject, ja: "岬", en: "capes", words: ["岬"], categories: ["岬"], names: ["岬"]),
         .init(id: "highland", kind: .subject, ja: "高原", en: "highlands", words: ["高原", "草原"], categories: ["高原", "草原"], names: ["高原"]),
@@ -78,7 +80,7 @@ struct AskTopic: Equatable, Sendable {
               categories: ["温泉"], names: ["温泉"], texts: ["温泉街", "温泉地", "温泉郷", "温泉が", "温泉宿"], spreads: true),
         .init(id: "terrace", kind: .subject, ja: "棚田", en: "rice terraces", words: ["棚田", "段々畑", "千枚田", "田んぼ"],
               categories: ["棚田"], names: ["棚田", "千枚田", "段畑"], texts: ["棚田", "千枚田", "段々畑", "段畑"]),
-        .init(id: "garden", kind: .subject, ja: "庭園", en: "gardens", words: ["日本庭園", "庭園", "庭"], categories: ["庭園"], names: ["庭園"], texts: ["日本庭園", "回遊式", "枯山水"]),
+        .init(id: "garden", kind: .subject, ja: "庭園", en: "gardens", words: ["日本庭園", "庭園", "庭"], categories: ["庭園"], names: ["庭園"], notNames: ["空中庭園"], texts: ["日本庭園", "回遊式", "枯山水"]),
         .init(id: "park", kind: .subject, ja: "公園", en: "parks", words: ["公園"], categories: ["公園"], names: ["公園"]),
         .init(id: "flowerfield", kind: .subject, ja: "花畑", en: "flower fields", words: ["花畑", "お花畑", "フラワーパーク"],
               categories: ["花畑", "花園", "植物園"], names: ["フラワーパーク", "花の丘"], texts: ["花畑"]),
@@ -137,6 +139,9 @@ struct AskTopic: Equatable, Sendable {
         // ふつうの言葉
         "梅雨", "梅酒", "梅干", "海外", "海鮮", "海産", "海苔", "海老", "花粉", "花屋", "花嫁", "花婿", "花束", "花瓶", "山菜", "山鉾", "川魚", "島国", "蓮根", "庭師",
     ] + RegionList.prefectures + RegionList.prefectures.map(TripAIDestination.prefectureShort))
+
+    /// 種類は町並みでも、古い町並みではない所（名前の字）
+    static let modernTowns = ["スクランブル交差点", "みなとみらい", "道頓堀", "中華街"]
 
     // MARK: 季節と時間で決まるもの
 

@@ -2,6 +2,18 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.6.7",
+      "date": "2026-12-24",
+      "items": [
+        {
+          "symbol": "sparkle.magnifyingglass",
+          "title": { "ja": "AIに聞くと、有名な所が先に出る", "en": "Famous spots come first" },
+          "detail": { "ja": "「パリの美術館」と聞くとルーヴル美術館、「京都の寺」なら清水寺のように、よく知られた所が先に出ます。「穴場」と聞けば、あまり知られていない所を選びます。", "en": "Well-known spots now come up first in Ask, like the Louvre for museums in Paris or Kiyomizu-dera for temples in Kyoto." },
+          "destination": "search"
+        }
+      ]
+    },
+    {
       "version": "1.6.5",
       "date": "2026-12-23",
       "items": [
@@ -20,7 +32,7 @@
         {
           "symbol": "flag",
           "title": { "ja": "海外は国旗と写真から", "en": "Countries with flags" },
-          "detail": { "ja": "海外の国と地域を、写真と国旗から選べます。「探す」の47都道府県の「海外」から開き、国ごとに城や教会などの種類で絞れます。", "en": "Pick a country or region by its flag and photo. Open Overseas from the 47 prefectures in Search, then filter by castles, churches and more." },
+          "detail": { "ja": "海外の国と地域を、写真と国旗から選べます。「探す」の「海外の国と地域から選ぶ」から開き、国ごとに城や教会などの種類で絞れます。", "en": "Pick a country or region by its flag and photo. Tap Overseas countries and regions in Search, then filter by castles, churches and more." },
           "destination": "search"
         },
         {
