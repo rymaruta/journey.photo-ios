@@ -62,7 +62,7 @@ final class LabelsTests: XCTestCase {
             (Labels.Navigation.favorites, "いいねした写真"),
             (Labels.Navigation.mypage, "マイページ"),
             (Labels.Common.close, "閉じる"),
-            (Labels.Common.retry, "もう一度試す"),
+            (Labels.Common.retry, "もう一度"),
         ]
         for (value, _) in pairs {
             XCTAssertFalse(value.isEmpty, "画面に出す語が空になっている")

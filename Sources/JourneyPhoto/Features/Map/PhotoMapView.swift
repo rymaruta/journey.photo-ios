@@ -1088,7 +1088,7 @@ struct PhotoMapView: View {
     private var statusLine: some View {
         // 2026-11-12 判断（デザインの案 第2章「画面の状態とそろえ」）: 地図の上の失敗・空・電波なしは
         // **ガラスの帯**（`JPStateBand`・黒地の帯と同じ並び——印・見出しと説明・右に一手）。
-        // 字と「もう一度試す」だけの丸い札は、何が起きたかが印で分からなかった。現在地の様子は `MapLocationBand`
+        // 字と「もう一度」だけの丸い札は、何が起きたかが印で分からなかった。現在地の様子は `MapLocationBand`
         let choice = Self.stateBand(offline: connectivity.isOffline, loaded: model.loaded, empty: emptyKind,
                                     areaOnly: model.areaFrame != nil && MapSearch.fold(model.query).isEmpty
                                         && model.activeCategory == nil && !model.hidesPhotos,
@@ -1274,7 +1274,7 @@ struct PhotoMapView: View {
 
     /// 地図の上の帯（何も出ていないとき）に何と言うか
     enum EmptyBanner: Equatable {
-        /// 写真を読めなかった（「もう一度試す」を添える）
+        /// 写真を読めなかった（「もう一度」を添える）
         case failed
         /// 絞り込んで当たらなかった
         case noResults
@@ -1288,7 +1288,7 @@ struct PhotoMapView: View {
         return filtering ? .noResults : .noPlaces
     }
 
-    /// 🔴 **読めなかった回は「もう一度試す」を添える**（以前は「開き直すと読み直します」と
+    /// 🔴 **読めなかった回は「もう一度」を添える**（以前は「開き直すと読み直します」と
     /// 言うだけで、押して読み直す出口が無かった。2026-10-02 の調査）
     static var loadFailedText: String {
         L("写真を読み込めませんでした", "Couldn't load photos")
@@ -1296,7 +1296,7 @@ struct PhotoMapView: View {
 
     /// リストが空のときに何と言うか
     enum ListEmpty: Equatable {
-        /// 写真を読めなかった（警告と「もう一度試す」）
+        /// 写真を読めなかった（警告と「もう一度」）
         case failed
         /// 絞り込んで当たらなかった
         case noResults
@@ -1311,7 +1311,7 @@ struct PhotoMapView: View {
         return filtering ? .noResults : .noPlaces
     }
 
-    /// 写真を読み直す（「もう一度試す」）
+    /// 写真を読み直す（「もう一度」）
     private func retryLoad() {
         // 読んでいる最中は重ねない（ボタンも止めている。古い回の答えは模型が捨てる）
         guard !model.isLoading else { return }
@@ -1967,8 +1967,13 @@ struct PhotoMapView: View {
     @ViewBuilder
     private func placePhotos(_ photos: [Photo], spot: DerivedSpot.Place?) -> some View {
         if !model.loaded {
-            ProgressView()
-                .frame(maxWidth: .infinity, minHeight: WebTheme.minTapTarget)
+            // 写真1枚分の灰色の面（回る輪は出さない・2026-12-23 判断・札 #1055）
+            RoundedRectangle(cornerRadius: JPRadius.field)
+                .fill(WebTheme.surface)
+                .frame(width: Self.placePhotoSize, height: Self.placePhotoSize)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement()
+                .accessibilityLabel(L("読み込み中", "Loading"))
         } else if photos.isEmpty, model.loadFailed, model.photos.isEmpty {
             // 🔴 **読めなかったのに「まだありません」と言わない**（投稿を勧めていた）
             HStack(spacing: 8) {
@@ -2010,7 +2015,7 @@ struct PhotoMapView: View {
                         NavigationLink {
                             SpotDetailView(spot: spot, photos: model.photos)
                         } label: {
-                            Text(L("撮影地を見る", "See place"))
+                            Text(L("撮影地の詳細", "Place details"))
                                 .font(.subheadline)
                                 .foregroundStyle(WebTheme.muted2)
                                 .frame(minHeight: WebTheme.minTapTarget)

@@ -6,7 +6,7 @@ import SwiftUI
 /// カードは手でめくる: **押すと裏返る・左右に払って次のカード**。勝手に進まない。
 /// 読み上げでは、カードを「裏返す」ボタンとして読み、次・前は読み上げの操作で選べる。
 ///
-/// - 束（`.bundle`）: 上の眉は「今日のカード」、下に「ありがとう」と「帳に入れる」。閉じたら開いた印を付ける
+/// - 束（`.bundle`）: 上の眉は「今日のカード」、下に「ありがとう」（白い主ボタン）と「すれちがい帳を開く」。閉じたら開いた印を付ける
 /// - 帳から（`.book`）: 上の眉は「すれちがい帳」、下は「ありがとう」だけ
 /// - どちらも、券の下に「写真のページを開く」の1行（2026-11-29 判断（札 #763）・`PassPhotoLink`）。
 ///   この画面の中で写真のページを積むので、戻ると同じ券に帰る
@@ -20,7 +20,7 @@ struct PassViewerView: View {
     let cards: [PassCardContent]
     let mode: Mode
     var start = 0
-    /// 「帳に入れる」を押した（閉じた後に帳を開く）
+    /// 「すれちがい帳を開く」を押した（閉じた後に帳を開く）
     var onFile: () -> Void = {}
 
     @EnvironmentObject private var pass: PassStore
@@ -60,6 +60,8 @@ struct PassViewerView: View {
     @State private var linkState: PassPhotoLink.State = .checking
     /// 積んだ写真のページ（持ち主の写真。この画面の中で開き、戻ると同じ券に帰る）
     @State private var openedPhoto: Photo?
+    /// 写真が見られなくなったと分かった券。確かめ直す間も覚えておき、券を行き来しても写真をちらつかせない
+    @State private var goneCards: Set<String> = []
     /// 触り方の案内の高さ（券を縮める倍率を決めるのに使う）
     @State private var hintHeight: CGFloat = 20
     /// 今の券の倍率（券の上の指の量を、見た目の量に直すのに使う）
@@ -160,7 +162,7 @@ struct PassViewerView: View {
                 header
                 // 券は、下のボタンを押し出さない大きさまで縮める（札 #763 確かめ役 10）。
                 // Mac run 1917（iPhone SE・375×667・文字 xxxLarge）で、券の下に「写真のページを開く」の行を足すと、
-                // 上の × が y=-43、「帳に入れる」の下端が 692 と画面の外へ出た。残りの高さに入らないときだけ縮める。
+                // 上の × が y=-43、右のボタンの下端が 692 と画面の外へ出た。残りの高さに入らないときだけ縮める。
                 // **縮めるのは券だけ。** 触り方の案内は縮めない（字が 12pt を割らないように・確かめ役の見直し 4）
                 GeometryReader { space in
                     if let current {
@@ -171,7 +173,7 @@ struct PassViewerView: View {
                                 .onChange(of: scale, initial: true) { _, value in deckScale = value }
                                 .frame(width: space.size.width, height: PassCardStyle.deckSize.height * scale, alignment: .top)
                                 .padding(.top, PassViewerDeckFit.deckTop)
-                            touchHint
+                            touchHint(current)
                                 .padding(.horizontal, JPSpace.gutter)
                                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { hintHeight = $0 }
                                 .padding(.top, PassViewerDeckFit.hintTop)
@@ -245,15 +247,16 @@ struct PassViewerView: View {
     // MARK: - 束
 
     private func deck(_ content: PassCardContent) -> some View {
-        ZStack {
+        // 写真が見られなくなった券は、写真を出さず、全面でも開かせない（押すと裏返る）
+        let gone = goneCards.contains(content.id)
+        let openPhoto: (() -> Void)? = gone ? nil : { fullPhoto = content.photo }
+        return ZStack {
             // 後ろに重なる2枚（残りがあるときだけ・板の傾き 4°・2°）
             if index + 2 < shown.count { backing(inset: 14, opacity: 0.25, tilt: 4, fill: 0x12) }
             if index + 1 < shown.count { backing(inset: 8, opacity: 0.3, tilt: 2, fill: 0x16) }
             // 全面の写真が上に出ている間は、表の光を止める（`active`・2026-10-17）
-            PassSpinTicket(yaw: yaw, front: content.face(), back: content.backFace(), reduceMotion: reduceMotion,
-                           active: fullPhoto == nil) {
-                fullPhoto = content.photo
-            }
+            PassSpinTicket(yaw: yaw, front: content.face(photoGone: gone), back: content.backFace(),
+                           reduceMotion: reduceMotion, active: fullPhoto == nil, onPhotoTap: openPhoto)
             .offset(x: drag)
             .rotationEffect(.degrees(Double(drag) / 24))
             .contentShape(Rectangle())
@@ -282,7 +285,9 @@ struct PassViewerView: View {
             .accessibilityHint(showsBack ? L("押すと表に戻ります", "Tap to see the front")
                                          : L("押すと裏返します", "Tap to flip the ticket"))
             .accessibilityAction { flip() }
-            .accessibilityAction(named: L("写真を全面で見る", "View photo full screen")) { fullPhoto = content.photo }
+            .accessibilityActions {
+                if let openPhoto { Button(L("写真を全面で見る", "View photo full screen"), action: openPhoto) }
+            }
             .accessibilityAction(named: L("次の乗車券", "Next ticket")) { move(by: 1) }
             .accessibilityAction(named: L("前の乗車券", "Previous ticket")) { move(by: -1) }
             .accessibilityIdentifier("pass.viewer.card")
@@ -292,17 +297,23 @@ struct PassViewerView: View {
 
     /// 券の下の触り方の案内（縮めない）。次・前は下の「‹ ›」で分かるので、案内は乗車券そのものの触り方だけにする
     /// （2026-11-14 判断・人間工学の点検。払って次へ行く操作はそのまま残す）
-    private var touchHint: some View {
-        Text(reduceMotion
-             ? L("写真を押すと全面、下を押すと裏返る",
-                 "Tap the photo to view it, tap below to flip")
-             : L("写真を押すと全面、指を置いて回す",
-                 "Tap the photo to view it, hold and turn"))
+    private func touchHint(_ content: PassCardContent) -> some View {
+        Text(Self.hintText(photoGone: goneCards.contains(content.id), reduceMotion: reduceMotion))
             .font(JPFont.caption)
             .foregroundStyle(WebTheme.text3)
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityHidden(true)
+    }
+
+    /// 写真が見られなくなった券では「写真を押すと全面」と言わない（押しても開かない）
+    nonisolated static func hintText(photoGone: Bool, reduceMotion: Bool) -> String {
+        if photoGone {
+            return reduceMotion ? L("押すと裏返る", "Tap to flip") : L("指を置いて回す", "Hold and turn")
+        }
+        return reduceMotion
+            ? L("写真を押すと全面、下を押すと裏返る", "Tap the photo to view it, tap below to flip")
+            : L("写真を押すと全面、指を置いて回す", "Tap the photo to view it, hold and turn")
     }
 
     private func backing(inset: CGFloat, opacity: Double, tilt: Double, fill: Int) -> some View {
@@ -371,13 +382,15 @@ struct PassViewerView: View {
     /// 黒地の上の操作なので白（数は白・板「03 合図」）。最初と最後では押せない側を 32% に薄め、押せなくする
     private var pager: some View {
         let count = shown.count
+        let parts = PassViewerPager.countParts(index: index, count: count)
         return HStack(spacing: JPSpace.xs) {
             pagerButton(systemImage: "chevron.left", label: PassViewerPager.previousLabel,
                         identifier: PassViewerPager.previousIdentifier,
                         enabled: PassViewerPager.canGoBack(index: index, count: count)) { step(by: -1) }
-            Text(PassViewerPager.countText(index: index, count: count))
+            (Text(parts.number)
                 .font(JPFont.number(15, weight: .semibold, relativeTo: .subheadline))
                 .foregroundStyle(WebTheme.text)
+             + Text(parts.unit).font(JPFont.caption).foregroundStyle(WebTheme.text2))
                 .frame(minWidth: 72)
                 .accessibilityIdentifier(PassViewerPager.countIdentifier)
             pagerButton(systemImage: "chevron.right", label: PassViewerPager.nextLabel,
@@ -413,7 +426,7 @@ struct PassViewerView: View {
         return VStack(spacing: JPSpace.xs) {
             photoLink(content)
             // 2つのボタンは、いちばん長い名前が等分した幅に入るときだけ横に並べ、入らなければ縦に積む
-            // （`ActionTilesLayout`・線のボタンの字は縮めないので scale 1）。**2026-11-14**: 前の `ViewThatFits` は
+            // （`ActionTilesLayout`・ボタンの字は縮めないので scale 1）。**2026-11-14**: 前の `ViewThatFits` は
             // 理想の幅の合計で横を選び、横では等分するので、標準の大きさでも「ありがとうを返しました」が切れていた
             // （Mac run 1271 の 81p・数は UI テストの `pass.viewer.actionsFit` の値）。押した後の名前も「送りました」に短くした
             ActionTilesLayout(spacing: JPSpace.xs, scale: 1) { actionButtons(content, thanked: thanked) }
@@ -428,19 +441,18 @@ struct PassViewerView: View {
         .padding(.bottom, JPSpace.m)
     }
 
+    /// 2026-12-23 判断（札 #1055 の行8・板 PassViewer）: この画面でする操作は「ありがとう」の1つなので、白い主ボタンにする
+    /// （写真のある画面の主ボタンは白）。前は線のボタンが2つ並び、どれが主か分からなかった。送ったあとは線の形に薄く戻る
     @ViewBuilder
     private func actionButtons(_ content: PassCardContent, thanked: Bool) -> some View {
         Button { Task { await thank(content) } } label: {
             HStack(spacing: JPSpace.xs) {
-                // ハートは白（2026-10-16 判断: 板は真鍮だが、「ありがとう」はいいねそのもの。
-                // CLAUDE.md の owner の好み「いいねのハートは白（同じ操作の色を割らない）」を取った）
                 Image(systemName: thanked ? "heart.fill" : "heart")
                     .font(.body)
-                    .foregroundStyle(WebTheme.foreground)
                     .accessibilityHidden(true)
                 Text(thanked ? PassViewerText.thanked : PassViewerText.thank)
             }
-            .jpOutlineButton(fullWidth: true)
+            .passActionFace(thanked ? .outline : .main(onPhoto: true))
         }
         .buttonStyle(.plain)
         .disabled(thanked || thanking)
@@ -453,7 +465,7 @@ struct PassViewerView: View {
                 onFile()
                 dismiss()
             } label: {
-                Text(PassViewerText.file).jpOutlineButton(fullWidth: true)
+                Text(PassViewerText.file).passActionFace(.outline)
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("pass.viewer.file")
@@ -470,13 +482,24 @@ struct PassViewerView: View {
         guard let content = current else { return }
         linkState = .checking
         if PreviewSession.passSample {
-            linkState = .ready(content.photo)
+            linkState = PreviewSession.passPhotoGone ? .gone : .ready(content.photo)
+            noteGone(content)
             return
         }
         let offline = connectivity.isOffline
         let fetched = offline ? nil : try? await environment.gallery.fetchPhotos()
         guard !Task.isCancelled, current?.id == content.id else { return }
         linkState = PassPhotoLink.state(photoId: content.photo.id, offline: offline, fetched: fetched)
+        noteGone(content)
+    }
+
+    /// 券の写真の窓を、行の文（`linkState`）とそろえる。確かめられなかった回（圏外・失敗）は前に分かった形のまま
+    private func noteGone(_ content: PassCardContent) {
+        if linkState == .gone {
+            goneCards.insert(content.id)
+        } else if PassPhotoLink.canOpen(linkState) {
+            goneCards.remove(content.id)
+        }
     }
 
     /// 券の下の1行（板「集めるものを減らす」案2）。開けるときだけ押せる。消された・非公開は理由だけ出す
@@ -484,10 +507,15 @@ struct PassViewerView: View {
     private func photoLink(_ content: PassCardContent) -> some View {
         let state = linkState
         if state == .gone {
-            Text(PassPhotoLink.label(state))
-                .font(JPFont.footnote)
-                .foregroundStyle(WebTheme.text2)
+            HStack(spacing: JPSpace.xs) {
+                PhotoGoneIcon(size: 16, ground: .black)
+                Text(PassPhotoLink.label(state))
+                    .font(JPFont.footnote)
+                    .foregroundStyle(WebTheme.text2)
+            }
+                .padding(.horizontal, JPSpace.s)
                 .frame(maxWidth: .infinity, minHeight: WebTheme.minTapTarget, alignment: .leading)
+                .accessibilityElement(children: .combine)
                 .accessibilityIdentifier(PassPhotoLink.identifier)
         } else {
             Button {
@@ -564,19 +592,30 @@ struct PassViewerView: View {
     }
 }
 
+extension View {
+    /// 束の下の2つのボタンの面。主と副を並べるので、どちらも主ボタンの高さにそろえる（板 `.btn.second.tall`）。
+    /// 字は1行で、左右に内側を取る（`ActionTilesLayout` が、名前が入るかをこの幅で決める）
+    fileprivate func passActionFace(_ style: JPPillStyle) -> some View {
+        self.lineLimit(1)
+            .padding(.horizontal, JPSpace.s)
+            .jpPillButton(style, height: JPHeight.primaryButton)
+    }
+}
+
 /// 束の下の2つのボタンの名前（2026-11-14）。押した後は「送りました」——前の「ありがとうを返しました」は横に2つ並べると
 /// 標準の文字の大きさでも切れた。読み上げは何を送ったか分かるよう「ありがとうを送りました」
 enum PassViewerText {
     static var thank: String { L("ありがとう", "Thank you") }
     static var thanked: String { L("送りました", "Sent") }
     static var thankedSpoken: String { L("ありがとうを送りました", "Thanks sent") }
-    static var file: String { L("すれちがい帳に入れる", "Add to Pass book") }
+    /// 押さなくても乗車券は帳に残る。押して起きるのは「閉じて帳を開く」なので、そのとおりに言う（2026-12-23）
+    static var file: String { L("すれちがい帳を開く", "Open Pass book") }
     /// 切れの数を取るときだけ比べる前の名前
     static var oldThanked: String { L("ありがとうを返しました", "Thanks sent") }
 }
 
 /// **UI テストの事実取りだけ**（`-JPPreviewLayoutProbe YES`・Debug のみ）: 束の下の2つのボタンの名前が、
-/// 等分した幅に1行で入るか。値は `old=<前の名前の要る幅> thanked=<今の名前> thank=<押す前> file=<帳に入れる> column=<1つの幅>`。
+/// 等分した幅に1行で入るか。値は `old=<前の名前の要る幅> thanked=<今の名前> thank=<押す前> file=<帳を開く> column=<1つの幅>`。
 /// 要る幅はボタンと同じ組み方（ハート・すき間・字・左右の内側）で1行に組んだ幅
 struct PassThanksFitProbe: View {
     @State private var widths: [String: CGFloat] = [:]
@@ -617,7 +656,7 @@ struct PassThanksFitProbe: View {
             if heart { Image(systemName: "heart.fill").font(.body) }
             Text(text)
         }
-        .jpOutlineButton(fullWidth: false)
+        .passActionFace(key == "thank" ? .main(onPhoto: true) : .outline)
         .fixedSize()
         .background {
             GeometryReader { g in

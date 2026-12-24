@@ -89,7 +89,7 @@ enum SpotBodyText {
             title.link = source.url
             line += title
         }
-        line += AttributedString(L("（AI 照合 \(day)）", " (checked by AI against the source, \(day))"))
+        line += AttributedString(L("（AI で確認 \(day)）", " (checked by AI against the source, \(day))"))
         return line
     }
 
@@ -100,7 +100,7 @@ enum SpotBodyText {
             return L("情報の最終確認: \(day)（運営）", "Last checked: \(day) (by our team)")
         case .ai(let day, let sources):
             let names = sources.map(\.title).joined(separator: L("、", ", "))
-            return L("出典: \(names)（AI 照合 \(day)）",
+            return L("出典: \(names)（AI で確認 \(day)）",
                      "Source: \(names) (checked by AI against the source, \(day))")
         }
     }

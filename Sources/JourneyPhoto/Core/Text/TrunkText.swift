@@ -393,7 +393,7 @@ enum TrunkText {
 
     /// 「はがして手持ちに戻す」が手持ちの上限で断られたとき
     /// 「完了」で置き場を送れなかった（混んでいた・圏外）
-    static let placeNotSaved = L("置き場を保存できませんでした。電波のあるところで、もう一度「完了」を押してください。",
+    static let placeNotSaved = L("置き場を保存できませんでした。電波の届く所で、もう一度「完了」を押してください。",
                                  "Couldn\u{2019}t save where your labels are. Try Done again where you have a signal.")
 
     /// おまかせで並べる空きが無い

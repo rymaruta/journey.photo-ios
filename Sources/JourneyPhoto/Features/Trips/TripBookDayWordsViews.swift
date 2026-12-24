@@ -345,7 +345,7 @@ struct DayWordsEditorSheet: View {
                            closeIdentifier: "trips.dayWords.close",
                            closeDisabled: saving)
             .unsavedCloseGuard(leave, isPresented: $confirmClose,
-                               title: L("書いた文を残しますか", "Keep what you wrote?"),
+                               title: L("書いた文を残しますか？", "Keep what you wrote?"),
                                canSave: fits && !isEmpty,
                                saveTitle: L("残して閉じる", "Keep and close"),
                                discardTitle: L("保存せずに閉じる", "Close without saving"),
@@ -358,9 +358,9 @@ struct DayWordsEditorSheet: View {
             model.clearError(day: edit.day)
             focused = true
         }
-        .confirmationDialog(L("この日のことばを消しますか", "Delete the words for this day?"),
+        .confirmationDialog(L("この日のことばを消しますか？", "Delete the words for this day?"),
                             isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button(Labels.Common.delete, role: .destructive) { Task { await keep(deleting: true) } }
+            Button(L("消す", "Delete"), role: .destructive) { Task { await keep(deleting: true) } }
             Button(Labels.Common.cancel, role: .cancel) {}
         }
     }

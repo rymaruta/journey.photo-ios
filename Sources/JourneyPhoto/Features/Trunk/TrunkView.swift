@@ -144,7 +144,7 @@ struct TrunkView: View {
         case .offline:
             // 前に読んだトランクが手元に無い（この起動でまだ一度も読めていない）ときだけ。あれば `loaded` で薄く出す
             ErrorBanner(title: JPStateBand.offlineTitle,
-                        message: L("電波のあるところで開くと、トランクを読み込みます。",
+                        message: L("電波の届く所で開くと、トランクを読み込みます。",
                                    "Open this again where you have a signal to load your trunk."),
                         retry: { Task { await model.load(offline: connectivity.isOffline, saved: savedState) } })
                 .frame(maxHeight: .infinity)

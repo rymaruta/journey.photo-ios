@@ -93,7 +93,7 @@ final class TopCardCreditTests: XCTestCase {
         XCTAssertTrue(home.contains("credit: TopCardCredit(photo: quiz.photo)"), "今日の一問の札")
         XCTAssertFalse(home.contains("detail: quiz.photo.credit"), "今日の一問の出典を1本の字で渡している")
         XCTAssertFalse(home.contains("spot.photo?.credit"), "出典を地域と1本の字にしている")
-        let search = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchView.swift")
+        let search = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchView+Sections.swift")
         XCTAssertTrue(search.contains("credit: TopCardCredit(photo: quiz.photo)"), "探すの今日の一問の札")
         XCTAssertFalse(search.contains("detail: quiz.photo.credit"))
     }

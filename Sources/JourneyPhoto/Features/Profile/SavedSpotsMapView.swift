@@ -472,7 +472,7 @@ struct SavedSpotsMapView: View {
     /// - Parameter onOpen: 行を押したとき（地図の画面と、札の下から開くシートで積む先が違う）
     private func unplacedList(onOpen: @escaping (SavedSpotsMap.Item) -> Void) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(L("場所（座標）が分からないため、地図には出していません。",
+            Text(L("場所が分からないため、地図には出していません。",
                    "These don't have a known location, so they aren't on the map."))
                 .font(.caption)
                 .foregroundStyle(WebTheme.faint)

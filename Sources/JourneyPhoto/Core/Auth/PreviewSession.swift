@@ -164,6 +164,22 @@ enum PreviewSession {
         #endif
     }
 
+    /// UI テストで、**買った直後**に見せる Pro のメダル（Debug のみ）。`-JPPreviewPurchaseMedals "supporter:1,proWinter2026:1"`。
+    /// 本物の購入（Sandbox はサーバーが Pro のメダルを付けない）をせずに、課金のあとの全画面（1枚ずつ）を撮る。
+    /// Release では必ず `nil`（空）
+    static var purchaseMedals: [EarnedBadge] {
+        #if DEBUG
+        guard userId != nil, let raw = UserDefaults.standard.string(forKey: "JPPreviewPurchaseMedals") else { return [] }
+        return raw.split(separator: ",").compactMap { item in
+            let parts = item.split(separator: ":")
+            guard parts.count == 2, let tier = Int(parts[1]) else { return nil }
+            return EarnedBadge(key: String(parts[0]), tier: tier, at: "2026-12-23T09:00:00Z")
+        }
+        #else
+        return []
+        #endif
+    }
+
     /// UI テストで名前の横に出すバッジの鍵（Debug のみ）。`-JPPreviewDisplayBadge earlyUser`。
     ///
     /// 見本の利用者は名前の横のバッジを選んでいないので、マイページの名前の横（`NameMarks`）に
@@ -551,6 +567,30 @@ enum PreviewSession {
         #if DEBUG
         guard userId != nil else { return false }
         return UserDefaults.standard.bool(forKey: passSampleKey)
+        #else
+        return false
+        #endif
+    }
+
+    /// UI テストで、見本の束の写真を「見られなくなった」ことにする（Debug のみ）。`-JPPreviewPassGone YES`。
+    /// 見本（`passSample`）は公開一覧の写真から作るので、消された写真の形が撮れない
+    static let passPhotoGoneKey = "JPPreviewPassGone"
+
+    static var passPhotoGone: Bool {
+        #if DEBUG
+        return passSample && UserDefaults.standard.bool(forKey: passPhotoGoneKey)
+        #else
+        return false
+        #endif
+    }
+
+    /// UI テストで、端末に保存した旅の見本を2件出す（Debug のみ・絵だけ。中身は開けない）。`-JPPreviewSavedTrips YES`。
+    /// 本物の保存は Pro と通信が要る。旅行プランの一覧の圏外の並び（札 #1055）を撮る
+    static let savedTripsKey = "JPPreviewSavedTrips"
+
+    static var savedTrips: Bool {
+        #if DEBUG
+        return userId != nil && UserDefaults.standard.bool(forKey: savedTripsKey)
         #else
         return false
         #endif

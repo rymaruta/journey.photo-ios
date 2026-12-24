@@ -118,7 +118,7 @@ struct OfflineTripView: View {
     let manifest: OfflineTripManifest
     /// 電波があるときに「見え方を確かめる」で開いた（帯の文を変える）
     var preview = false
-    /// 読み込めなかったので代わりに出している: 読み直す（右上の「もう一度試す」）
+    /// 読み込めなかったので代わりに出している: 読み直す（右上の「もう一度」）
     var retry: (() -> Void)?
     /// 読み直している最中
     var retrying = false
@@ -485,7 +485,7 @@ struct OfflineSpotView: View {
     private func coordsRow(_ coords: Photo.Coords) -> some View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(L("座標", "Coordinates"))
+                Text(L("位置", "Coordinates"))
                     .font(JPFont.caption)
                     .foregroundStyle(WebTheme.text3)
                 Text(OfflineTripText.coordinates(coords))
@@ -497,7 +497,7 @@ struct OfflineSpotView: View {
             Button {
                 UIPasteboard.general.string = OfflineTripText.coordinates(coords)
                 copied = true
-                UIAccessibility.post(notification: .announcement, argument: L("座標をコピーしました", "Coordinates copied"))
+                UIAccessibility.post(notification: .announcement, argument: L("位置をコピーしました", "Coordinates copied"))
             } label: {
                 // 板 OfflineSpot: 32 の線の小ボタン（当たりは 44）
                 Label(copied ? L("コピーしました", "Copied") : L("コピー", "Copy"),
@@ -511,7 +511,7 @@ struct OfflineSpotView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(L("座標をコピー", "Copy coordinates"))
+            .accessibilityLabel(L("位置をコピー", "Copy coordinates"))
         }
         .padding(.leading, 14)
         .padding(.trailing, 10)

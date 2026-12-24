@@ -5,9 +5,9 @@ import SwiftUI
 /// - 47の県を**写真の札**で北から並べる（最初の画面の札と同じ `PlaceTile`・3列）。押すとその県の一覧（`PlaceSpotListView`）
 /// - 地方は9つ（`PrefectureAreas`）。中部の中は小見出しで 北陸、甲信越、東海。北海道と沖縄は横長の札1枚（見出しなし）
 /// - 上に地方へ移動するチップ（`JumpList`）。印と跳び方の決まりはそちらの注記
-/// - 頭の右に「全国の一覧」（県と国の見出しで閉じた一覧・`OfficialSpotIndexView`）
-/// - 最後に「海外」（跳ぶチップにも「海外」・2026-12-23）: 国の札6枚（地域が偏らない選び方・`CountryTally.featured`）と、
-///   「すべての国と地域」（`CountryGridView`）
+/// - 頭の右に「一覧で見る」（県と国の見出しで閉じた一覧・`OfficialSpotIndexView`）
+/// - **海外は入れない**（2026-12-23 owner「47都道府県の中に入ってるけど、海外の枠にいれたほうがいいのでは？」札 #1057）。
+///   海外は探すの「場所から探す」の「海外の国と地域」から開く（`CountryGridView`）
 /// - 索引を読めなかったときは、その場に「もう一度」（`ErrorBanner`）
 /// - 戻ったら見ていた位置のまま（画面が持ち続ける）
 ///
@@ -21,25 +21,16 @@ struct PrefectureGridView: View {
 
     @EnvironmentObject private var environment: AppEnvironment
     @StateObject private var index = SpotIndexHolder()
-    @StateObject private var covers = CountryCoverHolder()
-
-    /// 海外の段とチップの鍵（画面には出さない・地方の名前と重ならない）
-    static let abroad = "abroad"
 
     private var source: [OfficialSpot] { index.spots ?? spots }
 
-    /// 県ごとの観光スポットの数と海外の国ごとの数（公開中だけ）。**索引が替わったときだけ、主スレッドの外で数える**
+    /// 県ごとの観光スポットの数（公開中だけ）。**索引が替わったときだけ、主スレッドの外で数える**
     /// （流すたびに全件を数え直さない）。数える前は nil（札は骨格）
-    @State private var tally: PrefectureTally?
+    @State private var counted: SearchPlaceCounts?
 
-    private var counts: [String: Int]? { tally?.prefectures }
-    private var hasAbroad: Bool { (tally?.world.total ?? 0) > 0 }
+    private var counts: [String: Int]? { counted?.prefectures }
 
-    /// 跳ぶチップの並び（地方と、観光スポットがあれば海外）
-    private var jumps: [JumpItem] {
-        let areas = PrefectureAreas.all.map { JumpItem(id: $0.name, title: $0.title) }
-        return hasAbroad ? areas + [JumpItem(id: Self.abroad, title: L("海外", "Overseas"))] : areas
-    }
+    private let jumps = PrefectureAreas.all.map { JumpItem(id: $0.name, title: $0.title) }
 
     var body: some View {
         let counts = counts
@@ -57,13 +48,9 @@ struct PrefectureGridView: View {
             ForEach(PrefectureAreas.all) { area in
                 JumpSection(id: area.name) { areaBlock(area, counts: counts) }
             }
-            if let world = tally?.world, hasAbroad {
-                JumpSection(id: Self.abroad) { overseas(world) }
-            }
             HStack {
                 Spacer()
-                PlaceCoverCreditsButton(credits: PlaceCover.prefectures.map(\.photoCredit)
-                                        + covers.credits(tally?.world.featured ?? []))
+                PlaceCoverCreditsButton(credits: PlaceCover.prefectures.map(\.photoCredit))
             }
             .padding(.horizontal, JPSpace.gutter)
             .padding(.top, JPSpace.l)
@@ -77,7 +64,7 @@ struct PrefectureGridView: View {
                 NavigationLink {
                     OfficialSpotIndexView(spots: source, photos: photos, photosKnown: photosKnown)
                 } label: {
-                    Text(L("全国の一覧", "All spots"))
+                    Text(L("一覧で見る", "All spots"))
                         .font(JPFont.footnote)
                         .foregroundStyle(WebTheme.text2)
                         .frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)
@@ -91,9 +78,9 @@ struct PrefectureGridView: View {
         .task(id: "\(index.generation)|\(spots.count)") {
             let rows = source
             guard !rows.isEmpty else { return }
-            let next = await OffMain.run { PrefectureTally(rows) }
+            let next = await OffMain.run { SearchPlaceCounts.count(rows) }
             guard !Task.isCancelled else { return }
-            tally = next
+            counted = next
         }
     }
 
@@ -155,27 +142,6 @@ struct PrefectureGridView: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("prefectures.tile.\(prefecture)")
-    }
-
-    // MARK: - 海外
-
-    @ViewBuilder
-    private func overseas(_ world: CountryTally) -> some View {
-        JumpSectionTitle(title: L("海外", "Overseas"), count: CountryText.count(world.total))
-        CountryTileGrid {
-            ForEach(world.featured) { row in
-                CountryTileLink(row: row, covers: covers, spots: source, photos: photos, photosKnown: photosKnown)
-            }
-        }
-        NavigationLink {
-            CountryGridView(spots: source, photos: photos, photosKnown: photosKnown)
-        } label: {
-            Text(L("すべての国と地域", "All countries and regions")).jpPillButton(.outline)
-        }
-        .buttonStyle(.plain)
-        .padding(.horizontal, JPSpace.gutter)
-        .padding(.top, JPSpace.l)
-        .accessibilityIdentifier("prefectures.abroad")
     }
 }
 

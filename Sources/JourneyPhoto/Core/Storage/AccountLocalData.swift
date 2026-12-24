@@ -122,6 +122,7 @@ enum AccountLocalData {
         defaults.removeObject(forKey: FoundingGiftGate.doneKey(userId))
         // 前に見たメダルの段（`MedalEarnedCenter`）
         defaults.removeObject(forKey: MedalEarnedCenter.key(userId))
+        defaults.removeObject(forKey: MedalEarnedCenter.shownKey(userId))
         defaults.removeObject(forKey: TrunkAgingNotice.key(userId))
         defaults.removeObject(forKey: TrunkWrinkles.key(userId))
         // 写真で作るキャンピングカー（とおまわり号）の、端末に残った控え（2026-11-23 に機能を消した・札 #709）

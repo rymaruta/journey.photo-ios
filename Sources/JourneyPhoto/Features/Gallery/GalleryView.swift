@@ -311,7 +311,7 @@ struct GalleryView: View {
                 await model.load()
             }
         }
-        // すれちがいの束（札を押した・夕方の知らせを押した）。「帳に入れる」は閉じてから帳を積む
+        // すれちがいの束（札を押した・夕方の知らせを押した）。「すれちがい帳を開く」は閉じてから帳を積む
         .fullScreenCover(item: $passDeck) { deck in
             PassViewerView(cards: deck.cards, mode: .bundle) {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { showPassBook = true }

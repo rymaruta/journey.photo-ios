@@ -144,16 +144,16 @@ final class AskFormTests: XCTestCase {
         XCTAssertEqual(links.count, AskShareLinks.maxLinks)
         XCTAssertFalse(links.contains { $0.name == "下書きの所" }, "下書きのリンクを送る")
         XCTAssertTrue(links.allSatisfy { $0.url.absoluteString.hasPrefix("https://journey.example/") })
-        XCTAssertEqual(AskShareLinks.what(["永観堂", "東福寺"]), "観光スポット2つ（永観堂、東福寺）をリンクで送ります")
+        XCTAssertEqual(AskShareLinks.what(["永観堂", "東福寺"]), "観光スポット2か所（永観堂、東福寺）をリンクで送ります")
     }
 
     // MARK: - 前の答えを畳む
 
     func testFoldSummary() throws {
         // 2026-11-21 判断（確かめ役の指摘）: 「札」は中の言葉。「観光スポット」と言う
-        XCTAssertEqual(AskFold.summary(answer(spots: ["a", "b"]), names: ["永観堂", "東福寺"]), "観光スポット2つ（永観堂、東福寺）")
-        XCTAssertEqual(AskFold.summary(answer(spots: ["a"]), names: ["永観堂"]), "観光スポット1つ（永観堂）")
-        XCTAssertEqual(AskFold.summary(answer(spots: ["a", "b", "c"]), names: ["永観堂", "東福寺", "清水寺"]), "観光スポット3つ（永観堂、東福寺ほか）")
+        XCTAssertEqual(AskFold.summary(answer(spots: ["a", "b"]), names: ["永観堂", "東福寺"]), "観光スポット2か所（永観堂、東福寺）")
+        XCTAssertEqual(AskFold.summary(answer(spots: ["a"]), names: ["永観堂"]), "観光スポット1か所（永観堂）")
+        XCTAssertEqual(AskFold.summary(answer(spots: ["a", "b", "c"]), names: ["永観堂", "東福寺", "清水寺"]), "観光スポット3か所（永観堂、東福寺ほか）")
         XCTAssertEqual(AskFold.summary(.refused(care: false), names: []), "お答えできない質問")
         var plan = answer(spots: ["a", "b", "c"], kind: .plan)
         plan.plan = AskPlanAnswer(title: "京都の旅", planId: "p1", days: [["a", "b"], ["c"]])
@@ -372,7 +372,7 @@ final class AskFormTests: XCTestCase {
     /// 注意書きは owner が決めた短い文（2026-11-23 owner「注釈長すぎる」）。「※」を付け、2文の間で改行して2行
     func testDisclaimerIsShort() throws {
         let text = AskText.disclaimer
-        XCTAssertEqual(text, "※AI の回答は間違えることがあります。\n営業時間や料金は公式の情報で確かめてください。")
+        XCTAssertEqual(text, "AI の回答は間違えることがあります。\n営業時間や料金は公式の情報で確かめてください。")
         let lines = text.components(separatedBy: "\n")
         XCTAssertEqual(lines.count, 2)
         // caption（12pt）で 390pt の画面（左右の余白 16）なら1行約29字。どの行も1行に収まる長さ

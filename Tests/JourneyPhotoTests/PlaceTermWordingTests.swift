@@ -34,8 +34,8 @@ final class PlaceTermWordingTests: XCTestCase {
         return out
     }
 
-    /// 全部のソースの `L("…")`。3つの試験が使うので、テストの1回の流れで1回だけ拾う（`AppSources`・札 #811）
-    private static let allJapanese: Result<[(at: String, text: String)], any Error> = Result(catching: {
+    /// 全部のソースの `L("…")`。3つの試験と `RetryAndUndoWordingTests` が使うので、テストの1回の流れで1回だけ拾う（`AppSources`・札 #811）
+    static let allJapanese: Result<[(at: String, text: String)], any Error> = Result(catching: {
         try AppSources.swiftFiles().flatMap { japaneseStrings(name: $0.name, text: $0.text) }
     })
 
@@ -100,7 +100,7 @@ final class PlaceTermWordingTests: XCTestCase {
     func testOpenButtonsNameTheirDestination() throws {
         let map = try japaneseStrings(in: "Features/Map/PhotoMapView.swift")
         XCTAssertTrue(map.contains { $0.text == "観光スポットを見る" })
-        XCTAssertTrue(map.contains { $0.text == "撮影地を見る" })
+        XCTAssertTrue(map.contains { $0.text == "撮影地の詳細" })
         let bare = try allJapaneseStrings().filter { $0.text == "スポットを見る" }.map(\.at)
         XCTAssertEqual(bare, [], "行き先が分からない「スポットを見る」が残っている")
     }

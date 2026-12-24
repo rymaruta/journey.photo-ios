@@ -426,7 +426,7 @@ enum ScreenshotPlacesText {
         count > 0 ? L("\(count)か所を旅行プランに足す", "Add \(Plural.count(count, "place")) to the trip")
             : L("旅行プランに足す", "Add to the trip")
     }
-    static var makeTrip: String { L("このまま旅行プランにする", "Make a trip plan from these") }
+    static var makeTrip: String { L("この中から旅行プランを作る", "Make a trip plan from these") }
     static func added(count: Int) -> String {
         L("\(count)か所を行きたい場所に入れました", "Added \(Plural.count(count, "place")) to Want to go")
     }

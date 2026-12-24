@@ -26,6 +26,7 @@ struct PaywallView: View {
 
     @EnvironmentObject private var store: StoreService
     @EnvironmentObject private var environment: AppEnvironment
+    @EnvironmentObject private var auth: AuthStore
     @ToastSender private var toasts
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
@@ -39,6 +40,9 @@ struct PaywallView: View {
     @State private var messageIsError = false
     /// 上の写真（朝に撮った公開写真から1枚）
     @State private var heroURL: URL?
+    /// 買った直後に見せる Pro のメダルと、見終えたあとに出す知らせ。**この画面を閉じ切ってから**渡す
+    /// （`onDisappear`）——開いたままだと、上の全画面が購入の画面の裏に回って出ない
+    @State private var celebration: (medals: [EarnedBadge], thanks: String)?
 
     private var busy: Bool { store.isPurchasing || store.isRestoring }
 
@@ -64,6 +68,12 @@ struct PaywallView: View {
         }
         .background { Color.black.ignoresSafeArea() }
         .sheetSwipeGuard(.busy(busy))
+        .onDisappear {
+            guard let celebration else { return }
+            self.celebration = nil
+            let toasts = toasts
+            MedalEarnedCenter.shared.offerPurchased(celebration.medals, userId: auth.userId) { toasts.show(celebration.thanks) }
+        }
         .task {
             await store.loadProducts()
             await loadHero()
@@ -232,7 +242,14 @@ struct PaywallView: View {
         message = nil
         switch await store.purchase(plan) {
         case .purchased:
-            toasts.show(L("Pro になりました。ありがとうございます", "You're Pro now. Thank you!"))
+            // 手に入れたメダルがあれば、閉じたあとに全画面で見せる（見終えてから知らせを出す・2026-12-23 owner）。
+            // 無ければ（Sandbox・読めなかった・買い直し）これまでどおり、すぐ知らせを出す
+            let thanks = L("Pro になりました。ありがとうございます", "You're Pro now. Thank you!")
+            if store.purchasedMedals.isEmpty {
+                toasts.show(thanks)
+            } else {
+                celebration = (store.purchasedMedals, thanks)
+            }
             dismiss()
         case .purchasedPendingServer:
             show(L("購入は済んでいます。反映に少し時間がかかることがあります（アプリを開いたときに自動でやり直します）。",

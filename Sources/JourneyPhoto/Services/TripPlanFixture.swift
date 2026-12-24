@@ -76,6 +76,15 @@ enum TripPlanFixture {
         #endif
     }
 
+    /// 共有の見本に、お金の記録も入れておくか（`-JPTripMoneyFixture YES`・2026-12-23。1人あたりと精算が出る姿を撮る）
+    static var money: Bool {
+        #if DEBUG
+        return shared && UserDefaults.standard.bool(forKey: "JPTripMoneyFixture")
+        #else
+        return false
+        #endif
+    }
+
     static func initialPlans(today: Date, soon: Bool = TripPlanFixture.soon) -> [TripPlan] {
         if none { return [] }
         let start = TripPlanText.calendar.date(byAdding: .day, value: 30, to: today) ?? today
@@ -189,6 +198,8 @@ actor TripPlanFixtureStore {
     /// 本番と同じく取り消しを見る（本番は `RequestLimiter.acquire` が `Task.checkCancellation`・確かめ役の指摘）
     func list() throws -> [TripPlan] {
         try Task.checkCancellation()
+        // 保存した旅の見本（札 #1055）は、一覧が読めなかった形で撮る
+        if PreviewSession.savedTrips { throw URLError(.notConnectedToInternet) }
         return current()
     }
 

@@ -83,7 +83,7 @@ struct CloseFriendsView: View {
                 .jpPlainListRow(top: JPSpace.xs, bottom: JPSpace.s)
 
             if let errorMessage {
-                // 読み直している間は「もう一度試す」を止める（続けて押すと古い答えが新しい答えを上書きする）
+                // 読み直している間は「もう一度」を止める（続けて押すと古い答えが新しい答えを上書きする）
                 ErrorBanner(message: errorMessage, isBusy: isLoading) { Task { await load() } }
                     .jpPlainListRow()
             } else if isLoading {
@@ -169,7 +169,7 @@ struct CloseFriendsView: View {
         .alert(L("保存できませんでした", "Couldn't save"),
                isPresented: Binding(get: { saveError != nil },
                                     set: { if !$0 { saveError = nil } })) {
-            Button("OK", role: .cancel) {}
+            Button(Labels.Common.close, role: .cancel) {}
         } message: {
             Text(saveError ?? "")
         }

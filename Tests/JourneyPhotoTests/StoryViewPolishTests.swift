@@ -246,7 +246,7 @@ final class StoryViewPolishTests: XCTestCase {
                        L("削除すると、送れていない1本は消えます", "Deleting removes the 1 unsent story"))
         // 数え方はストーリーの「本」にそろえる（「枚」と混ぜない）
         XCTAssertEqual(StoryQueue.partialFailure(posted: 2, total: 5, reason: "x"),
-                       L("2本は出せましたが、残り3本は出せませんでした（x）", "Posted 2, but 3 failed (x)"))
+                       L("2本は送れましたが、残り3本は送れませんでした（x）", "Posted 2, but 3 failed (x)"))
         XCTAssertEqual(StoryQueue.stoppedMessage(posted: 0, total: 2), L("送信をやめました", "Stopped sending"))
     }
 

@@ -105,7 +105,7 @@ struct ScreenshotPlaceRow: View {
     }
 }
 
-/// 「見つからなかった字」と、読めなかった枚数。どちらも無ければ何も置かない
+/// 「まだアプリに無い場所」と、読めなかった枚数。どちらも無ければ何も置かない
 struct ScreenshotMissedWords: View {
     let words: [String]
     let unreadable: Int
@@ -113,7 +113,7 @@ struct ScreenshotMissedWords: View {
     var body: some View {
         if !words.isEmpty {
             VStack(alignment: .leading, spacing: JPSpace.xxs) {
-                Text(L("見つからなかった字", "Not in the app yet"))
+                Text(L("まだアプリに無い場所", "Not in the app yet"))
                     .font(JPFont.footnote)
                     .foregroundStyle(WebTheme.text3)
                     .accessibilityAddTraits(.isHeader)

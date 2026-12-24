@@ -4,13 +4,13 @@ import XCTest
 /// 検索の季節・時間帯フィルターは、横スクロールを戻さず一括解除できること。
 final class SearchFilterClearTests: XCTestCase {
     private func searchViewSource() throws -> String {
-        return try AppSources.text("Sources/JourneyPhoto/Features/Search/SearchView.swift")
+        return try AppSources.text("Sources/JourneyPhoto/Features/Search/SearchView+Chips.swift")
     }
 
     func testClearAllControlIsVisibleOnlyWhenTimeFiltersAreActive() throws {
         let source = try searchViewSource()
-        let start = try XCTUnwrap(source.range(of: "private var shootingTimeChips: some View {"))
-        let end = try XCTUnwrap(source.range(of: "private var availableDayParts:", range: start.lowerBound..<source.endIndex))
+        let start = try XCTUnwrap(source.range(of: "var shootingTimeChips: some View {"))
+        let end = try XCTUnwrap(source.range(of: "\n}\n", range: start.lowerBound..<source.endIndex))
         let body = String(source[start.lowerBound..<end.lowerBound])
 
         XCTAssertTrue(body.contains("if !model.timeFilter.isEmpty"),
@@ -25,8 +25,8 @@ final class SearchFilterClearTests: XCTestCase {
 
     func testClearControlStaysOutsideTheHorizontalChipScroll() throws {
         let source = try searchViewSource()
-        let start = try XCTUnwrap(source.range(of: "private var shootingTimeChips: some View {"))
-        let end = try XCTUnwrap(source.range(of: "private var availableDayParts:", range: start.lowerBound..<source.endIndex))
+        let start = try XCTUnwrap(source.range(of: "var shootingTimeChips: some View {"))
+        let end = try XCTUnwrap(source.range(of: "\n}\n", range: start.lowerBound..<source.endIndex))
         let body = String(source[start.lowerBound..<end.lowerBound])
         let scroll = try XCTUnwrap(body.range(of: "ScrollView(.horizontal"))
         let clear = try XCTUnwrap(body.range(of: "search.clearTimeFilters"))

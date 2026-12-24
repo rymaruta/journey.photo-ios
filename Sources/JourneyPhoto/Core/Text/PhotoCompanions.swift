@@ -23,7 +23,7 @@ enum PhotoCompanions {
     }
 
     static var title: String { L("一緒に行った人", "Went with") }
-    static var addHint: String { L("付ける（なくてもよい）", "Add (optional)") }
+    static var addHint: String { L("付ける（任意）", "Add (optional)") }
     static var pickNote: String { L("おたがいにフォローしている人から選べます", "Choose from people you follow who follow you back") }
     static var acceptNote: String { L("相手が認めると、写真に名前が出ます", "Their name shows on the photo once they accept") }
     static var pending: String { L("確認待ち", "Pending") }
@@ -39,12 +39,12 @@ enum PhotoCompanions {
 
     /// 付けた人の見る「確認待ち」の一文（持ち主だけ）
     static func pendingNote(_ name: String) -> String {
-        L("\(name) が認めるまで、名前はあなたと \(name) にだけ見えます", "Only you and \(name) can see this until \(name) accepts")
+        L("相手が認めるまで、名前はあなたとその人にだけ見えます", "Only you and \(name) can see this until \(name) accepts")
     }
 
     /// 付けられた本人の見る一文（確認待ちの間）
     static func askNote(owner: String) -> String {
-        L("\(owner) があなたを一緒に行った人に付けました。認めると写真に名前が出ます",
+        L("\(owner)さんがあなたを一緒に行った人に付けました。認めると写真に名前が出ます",
           "\(owner) added you as someone they went with. Accept to show your name on the photo")
     }
 

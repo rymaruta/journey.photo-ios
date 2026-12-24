@@ -118,10 +118,9 @@ struct StampBook: Equatable {
                              matcher: SpotMatcher?, checksCancel: Bool) throws -> StampBook {
         var byId: [String: OfficialSpot] = [:]
         var totals: [String: Int] = [:]
-        let known = Set(RegionList.prefectures)
         for spot in spots where !spot.isDraft {
             byId[spot.spotId] = spot
-            if let prefecture = japanesePrefecture(spot, known: known) { totals[prefecture, default: 0] += 1 }
+            if let prefecture = spot.japanPrefecture { totals[prefecture, default: 0] += 1 }
         }
         // 写真ごとの日（並べ替えの中で何度も読まない）
         var grouped: [String: [(photo: Photo, day: String?)]] = [:]
@@ -136,7 +135,7 @@ struct StampBook: Equatable {
         var stamps: [Stamp] = []
         for spotId in order {
             guard let spot = byId[spotId], let shots = grouped[spotId] else { continue }
-            let prefecture = japanesePrefecture(spot, known: known)
+            let prefecture = spot.japanPrefecture
             let country = prefecture == nil ? (spot.region?.country.flatMap { $0.isEmpty ? nil : $0 } ?? L("海外", "Abroad")) : nil
             let sortedShots = shots.sorted { ($0.day ?? "") > ($1.day ?? "") }.map(\.photo)
             stamps.append(Stamp(spotId: spotId, name: spot.name, prefecture: prefecture, country: country,
@@ -196,13 +195,6 @@ struct StampBook: Equatable {
         if let id = links.spotId(for: photo) { return id }
         guard !links.isOff(photo) else { return nil }
         return matcher?.match(photo)
-    }
-
-    /// 日本の県（国の欄が無く、県の綴りが47の中にある行だけ）。海外の行も州や地方を `prefecture` に持つ
-    static func japanesePrefecture(_ spot: OfficialSpot, known: Set<String> = Set(RegionList.prefectures)) -> String? {
-        if let country = spot.region?.country, !country.isEmpty { return nil }
-        guard let prefecture = spot.region?.prefecture, known.contains(prefecture) else { return nil }
-        return prefecture
     }
 
     /// その写真の日（`YYYY-MM-DD`）。撮影日 → 無ければ投稿した日（`createdAt` の頭）
@@ -368,9 +360,9 @@ enum StampBookText {
 
     /// 表紙の数「10 個」（数と単位は画面で字の大きさを分ける）
     static func stampUnit(_ count: Int) -> String { L("個", count == 1 ? "stamp" : "stamps") }
-    static func prefectureUnit(_ count: Int) -> String { L("県", count == 1 ? "prefecture" : "prefectures") }
-    /// 海外の行の右「2 か国」
-    static func countries(_ count: Int) -> String { L("\(count)か国", count == 1 ? "1 country" : "\(count) countries") }
+    static func prefectureUnit(_ count: Int) -> String { L("か所", count == 1 ? "prefecture" : "prefectures") }
+    /// 海外の行の右「2か所」
+    static func countries(_ count: Int) -> String { L("\(count)か所", count == 1 ? "1 country" : "\(count) countries") }
     /// 県の行の右「3 / 68」
     static func ratio(_ have: Int, _ total: Int?) -> String {
         total.map { "\(have) / \($0)" } ?? "\(have)"
@@ -404,7 +396,7 @@ enum StampBookText {
     static var onlyYou: String { L("旅のスタンプ帳はあなたにだけ見えます", "Only you can see your stamp book") }
     /// 圏外で、同じ起動の間に読めた帳面を出しているとき
     static var offlineSaved: String {
-        L("電波が無いので、前に読んだ帳面です", "No connection. Showing the stamp book you loaded earlier")
+        L("電波がありません。前に読み込んだスタンプ帳を出しています", "No connection. Showing the stamp book you loaded earlier")
     }
     /// 押される瞬間の見出し「鹿苑寺（金閣寺）の\nスタンプが押されました」
     static func pressedTitle(_ name: String) -> String {
@@ -443,7 +435,7 @@ enum StampBookText {
 
     /// 表紙の数の読み上げ
     static func countsAccessibility(stamps: Int, prefectures: Int) -> String {
-        L("スタンプ\(stamps)個、\(prefectures)県", "\(stamps) stamps in \(prefectures) prefectures")
+        L("スタンプ\(stamps)個、\(prefectures)か所", "\(stamps) stamps in \(prefectures) prefectures")
     }
 
     /// 県の行の読み上げ「京都府、スタンプ 3 個、観光スポット 68 か所のうち」
@@ -489,10 +481,9 @@ enum StampMoment {
     static func pressed(spotIds: [String], before: StampBook?, spots: [OfficialSpot], today: String) -> Pressed? {
         guard let before else { return nil }
         let have = Set(before.stamps.map(\.spotId))
-        let known = Set(RegionList.prefectures)
         for spotId in spotIds where !spotId.isEmpty && !have.contains(spotId) {
             guard let spot = spots.first(where: { $0.spotId == spotId && !$0.isDraft }) else { continue }
-            let prefecture = StampBook.japanesePrefecture(spot, known: known)
+            let prefecture = spot.japanPrefecture
             let country = prefecture == nil ? (spot.region?.country.flatMap { $0.isEmpty ? nil : $0 } ?? L("海外", "Abroad")) : nil
             let stamp = StampBook.Stamp(spotId: spotId, name: spot.name, prefecture: prefecture, country: country,
                                         frame: StampFrame.of(category: spot.category, abroad: prefecture == nil),

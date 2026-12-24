@@ -10,7 +10,7 @@ struct PassCardMenu: View {
     let report: () -> Void
     /// ひとことを通報する（署名が無いので、写真の通報とは分ける・`ReportSheet.passNote`）
     let reportNote: () -> Void
-    /// ひとことを伏せる／出す（この端末だけ）
+    /// ひとことを隠す／出す（この端末だけ）
     let toggleNote: () -> Void
     /// 区間の字（発・着）を伏せる／出す（伏せたら自動の形に戻る・2026-10-16）
     let toggleLabels: () -> Void
@@ -43,7 +43,7 @@ struct PassCardMenu: View {
                 Button(action: toggleNote) {
                     content.card.noteHidden == true
                         ? Label(L("ひとことを出す", "Show note"), systemImage: "eye")
-                        : Label(L("ひとことを伏せる", "Hide note"), systemImage: "eye.slash")
+                        : Label(L("ひとことを隠す", "Hide note"), systemImage: "eye.slash")
                 }
             }
             if content.card.ownerId != nil {

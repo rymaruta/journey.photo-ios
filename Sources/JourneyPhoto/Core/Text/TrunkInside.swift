@@ -82,7 +82,7 @@ enum TrunkLid {
     /// 下の一言（板 TrunkOpen の `hint`）
     static func hint(_ p: Double) -> String {
         if p <= 0.02 { return L("ふたを手前へ引き下ろすと開きます", "Pull the lid down towards you to open it") }
-        if p >= 0.98 { return L("メダル、会員証、乗車券を押すと、手に取れます", "Tap a medal, card or ticket to pick it up") }
+        if p >= 0.98 { return L("メダル、サポーター証、乗車券を押すと、手に取れます", "Tap a medal, card or ticket to pick it up") }
         return L("指を離すと、近い方へ開くか閉じます", "Let go and it opens or closes, whichever is nearer")
     }
 
@@ -484,11 +484,11 @@ struct TrunkInsideContents: Equatable {
         isTheirs ? [(-3, 34)] : [(-9, 10), (6, 34), (-3, 58)]
     }
 
-    /// トランクの中の読み上げ（「革の旅行鞄の中。内張りは紺の天鵞絨。メダル 10 枚、会員証、乗車券 12 枚」）
+    /// トランクの中の読み上げ（「革の旅行鞄の中。内張りは紺の天鵞絨。メダル 10 枚、サポーター証、乗車券 12 枚」）
     func accessibilityLabel(model: TrunkModel, lining: TrunkLining) -> String {
         var items: [String] = [medals.isEmpty ? L("メダルはまだありません", "no medals yet")
                                               : L("メダル\(medals.count)枚", Plural.count(medals.count, "medal"))]
-        if showsCard { items.append(L("会員証", "member card")) }
+        if showsCard { items.append(L("サポーター証", "member card")) }
         if ticketCount > 0 {
             items.append(isTheirs ? ticketLabel : L("乗車券\(ticketCount)枚", Plural.count(ticketCount, "ticket")))
         }
@@ -583,7 +583,7 @@ enum TrunkInsideEmpty {
     static var rows: [Row] {
         [Row(shape: .medal, title: L("メダル\u{2002}ふたの裏", "Medals\u{2002}inside the lid"),
              detail: L("写真を1枚投稿すると「最初の一枚」が届きます", "Post one photo and \u{201C}First photo\u{201D} arrives")),
-         Row(shape: .card, title: L("会員証\u{2002}内ポケット", "Member card\u{2002}inner pocket"),
+         Row(shape: .card, title: L("サポーター証\u{2002}内ポケット", "Member card\u{2002}inner pocket"),
              detail: L("Pro になると、サポーター証がここに入ります", "With Pro, your supporter card goes here")),
          Row(shape: .ticket, title: L("乗車券\u{2002}仕切り", "Tickets\u{2002}divider"),
              detail: L("旅先ですれちがった人の乗車券が、ここに入ります", "Tickets from people you pass on your travels go here"))]

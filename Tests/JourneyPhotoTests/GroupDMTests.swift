@@ -434,7 +434,7 @@ final class GroupDMTests: XCTestCase {
         """)
         XCTAssertEqual(GroupReady(change: readded).notice, "2人に招待を送りました。参加するとここで話せます")
         XCTAssertEqual(GroupText.refusal(status: 403, code: "notMutualFollow", fallback: "", language: "ja"),
-                       "招待した人と相互フォローになると参加できます")
+                       "招待した人とおたがいにフォローすると参加できます")
         let plain = try decode(GroupChange.self, """
         {"state":"member","group":{"groupId":"g1","displayName":"x","faces":[],"memberCount":3},"members":[],"invited":[],"notAdded":0}
         """)

@@ -144,10 +144,31 @@ final class OfflineTripStore: ObservableObject {
         reload()
     }
 
+    #if DEBUG
+    /// 画面写真の見本（`-JPPreviewSavedTrips YES`）。2件目は長い名前で、行の折り返しを見る
+    private static var previewSaved: [OfflineTripManifest] {
+        [("preview-saved-1", "金沢の旅", "2026-12-24", "2026-12-25", 18_400_000),
+         ("preview-saved-2", "しまなみ海道を自転車で渡って道後温泉まで行く旅", "2027-01-10", "2027-01-12", 24_100_000)]
+            .enumerated().map { i, t in
+                OfflineTripManifest(planId: t.0, title: t.1, startDate: t.2, endDate: t.3,
+                                    savedAt: Date(timeIntervalSince1970: 1_797_900_000 - Double(i) * 86_400),
+                                    print: OfflineTripPrint(TripPlan(planId: t.0, title: t.1, startDate: t.2, endDate: t.3,
+                                                                     days: [], createdAt: nil, updatedAt: nil)),
+                                    days: [], overviewMap: nil, bytes: Int64(t.4))
+            }
+    }
+    #endif
+
     static let lastUserKey = "journey-photo-offline-trips-user"
 
     /// 置き場を読み直す（保存済みと、途中で止まったもの）
     func reload() {
+        #if DEBUG
+        if PreviewSession.savedTrips {
+            manifests = Dictionary(uniqueKeysWithValues: Self.previewSaved.map { ($0.planId, $0) })
+            return
+        }
+        #endif
         var found: [String: OfflineTripManifest] = [:]
         var statuses: [String: OfflineSaveStatus] = [:]
         guard let userDir,

@@ -54,17 +54,17 @@ enum AdminPhotoText {
             .compactMap { $0 } + marks(row, context)).joined(separator: "、")
     }
 
-    static var deleteTitle: String { L("この写真を削除しますか", "Delete this photo?") }
+    static var deleteTitle: String { L("この写真を削除しますか？", "Delete this photo?") }
     static var deleteMessage: String {
         L("投稿した人の画面からも消えます。元に戻せません。送る前の8秒だけ、取りやめられます。",
           "It will also disappear from the owner's account. This can't be undone. You can cancel during the 8 seconds before it is sent.")
     }
-    static var republishTitle: String { L("この写真を公開に戻しますか", "Publish this photo again?") }
+    static var republishTitle: String { L("この写真を公開に戻しますか？", "Publish this photo again?") }
     static var republishMessage: String {
         L("持ち主が下書きにしていた写真は、みんなに見えるようになります。", "If the owner kept it as a draft, everyone will be able to see it.")
     }
     static func bulkHideTitle(_ count: Int) -> String {
-        L("\(count)枚を非公開にしますか", "Make \(Plural.count(count, "photo")) private?")
+        L("\(count)枚を非公開にしますか？", "Make \(Plural.count(count, "photo")) private?")
     }
     static var bulkHideMessage: String { L("あとから8秒は戻せます。", "You can undo for 8 seconds.") }
 }

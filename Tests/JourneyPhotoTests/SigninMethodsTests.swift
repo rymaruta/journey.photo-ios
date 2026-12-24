@@ -89,8 +89,8 @@ final class SigninMethodsTests: XCTestCase {
     func testWordingUsesKaijo() async {
         XCTAssertEqual(SigninMethodsText.title, "サインインの方法")
         XCTAssertEqual(SigninMethodsText.removeButton, "解除")
-        XCTAssertEqual(SigninMethodsText.confirmTitle(.apple), "Apple の連携を解除しますか")
-        XCTAssertEqual(SigninMethodsText.confirmTitle(.google), "Google の連携を解除しますか")
+        XCTAssertEqual(SigninMethodsText.confirmTitle(.apple), "Apple の連携を解除しますか？")
+        XCTAssertEqual(SigninMethodsText.confirmTitle(.google), "Google の連携を解除しますか？")
         XCTAssertEqual(SigninMethodsText.confirmButton, "解除する")
         let all = [SigninMethodsText.title, SigninMethodsText.removeButton, SigninMethodsText.removing,
                    SigninMethodsText.confirmTitle(.apple), SigninMethodsText.confirmMessage(.apple),

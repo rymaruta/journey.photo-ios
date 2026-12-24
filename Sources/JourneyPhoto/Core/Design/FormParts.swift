@@ -21,12 +21,16 @@ struct JPField<Content: View>: View {
     var multiline = false
     /// 1行の欄の高さ（既定は板の 48。ログイン画面は画面の大きさで 44 / 50・2026-11-23 判断・`SignInLayout.Metrics`）
     var height: CGFloat = JPHeight.field
+    /// 打った中身が違っていた欄（縁を赤に・`jpFieldBox`）
+    var isWrong = false
     let content: Content
 
-    init(_ title: String, multiline: Bool = false, height: CGFloat = JPHeight.field, @ViewBuilder content: () -> Content) {
+    init(_ title: String, multiline: Bool = false, height: CGFloat = JPHeight.field, isWrong: Bool = false,
+         @ViewBuilder content: () -> Content) {
         self.title = title
         self.multiline = multiline
         self.height = height
+        self.isWrong = isWrong
         self.content = content()
     }
 
@@ -36,7 +40,7 @@ struct JPField<Content: View>: View {
             content
                 .font(.subheadline)
                 .accessibilityLabel(title)
-                .jpFieldBox(multiline: multiline, height: height)
+                .jpFieldBox(multiline: multiline, height: height, isWrong: isWrong)
         }
     }
 }
@@ -45,14 +49,17 @@ extension View {
     /// 入力欄の枠（`JPField` の中身と同じ形: 地 白 6%・縁・角 12・高さ 48）。
     /// **欄の名前の見出しを別に置く画面**（投稿の「撮影地」は候補の行が欄の下に続く）でも同じ枠を使う
     /// （2026-10-21・撮影地の欄だけ枠が無く、押せる欄に見えなかった・全画面の点検 run 609）
-    func jpFieldBox(multiline: Bool = false, height: CGFloat = JPHeight.field) -> some View {
+    ///
+    /// - Parameter isWrong: 打った中身が違っていた欄。縁を赤（`danger`）にする。**色だけで伝えない**——
+    ///   使う画面が、失敗の文と読み上げも必ず付ける（札 #1055 の行10）
+    func jpFieldBox(multiline: Bool = false, height: CGFloat = JPHeight.field, isWrong: Bool = false) -> some View {
         self
             .padding(.horizontal, 14)
             .padding(.vertical, multiline ? 12 : 0)
             .frame(maxWidth: .infinity, minHeight: multiline ? 88 : height,
                    alignment: multiline ? .topLeading : .leading)
             .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(WebTheme.outline, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(isWrong ? WebTheme.danger : WebTheme.outline, lineWidth: 1))
     }
 }
 
@@ -208,7 +215,7 @@ enum JPOutlineSize: Equatable {
     }
 }
 
-/// 線の小ボタンの色合い（板 Components 01: 線は白 14%）
+/// 小ボタンの色合い（板 Components 01: 線は白 14%）
 ///
 /// **消す操作は赤の塗りに白の太字（2026-11-21 判断・owner「一般的な削除するの色にしたい」「水平展開お願い」・札 #679）。**
 /// 前は危険の線（赤の字・赤 40% の線）と、確かめの「削除する」（白の字・赤 16% の地・赤 50% の線）の2つに割れていて、
@@ -221,17 +228,24 @@ enum JPOutlineTone: Equatable {
     case plain
     /// 消す操作（端末から削除・会話を削除・確かめの「削除する」）: 赤の塗り（`dangerFill`）に白の字・縁なし
     case danger
+    /// 線のボタンと横に並べる主ボタン（行った県のシートの「＋1回」）: 真鍮の塗りに墨の字・縁なし。
+    /// 同じ部品で組むので、大きな文字でも隣と字の大きさと高さがそろう（札 #1055 の行13）
+    case accent
 
     @MainActor var text: Color {
-        WebTheme.foreground
+        self == .accent ? WebTheme.accentText : WebTheme.foreground
     }
 
     @MainActor var fill: Color {
-        self == .danger ? WebTheme.dangerFill : Color.clear
+        switch self {
+        case .plain: return Color.clear
+        case .danger: return WebTheme.dangerFill
+        case .accent: return WebTheme.accentFill
+        }
     }
 
     @MainActor var border: Color {
-        self == .danger ? Color.clear : WebTheme.line
+        self == .plain ? WebTheme.line : Color.clear
     }
 }
 

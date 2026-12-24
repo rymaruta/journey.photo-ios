@@ -6,12 +6,12 @@ import Foundation
 /// 押したときの写しを持つ（開いている間に一覧の行が作り直されても、開いた頁が閉じない）
 struct SpotListMap: Sendable {
 
-    /// この数までは間引かず全部置く（「3件」と書いて2つしか見えない地図にしない）。地図のタブが一度に置く上限と同じ
+    /// この数までは間引かず全部置く（「3か所」と書いて2つしか見えない地図にしない）。地図のタブが一度に置く上限と同じ
     static let limit = OfficialPins.limit
     /// 間引くときの升の数（ピンは 40pt なので、点の地図より粗くする）
     static let cellsPerSide = 7.0
 
-    /// 上の題（「冬に楽しめる」）と、その横の範囲と件数（「石川県　3件」）
+    /// 上の題（「冬に楽しめる」）と、その横の範囲と件数（「石川県　3か所」）
     let title: String
     let detail: String
     let dots: [TripMapLasso.Dot]
@@ -49,7 +49,7 @@ struct SpotListMap: Sendable {
         detail = heading.detail
     }
 
-    /// 題と、範囲と件数。**効いている絞り込みを全部言う**（一覧と違う物が出ていると思わせない）。
+    /// 題と、範囲と数。**効いている絞り込みを全部言う**（一覧と違う物が出ていると思わせない）。
     /// 題は絞り込み（季節、名前の順）を先に、無ければ範囲の名前
     static func heading(kind: SpotListKind, state: SpotListState, prefectureChip: String?, count: Int) -> (title: String, detail: String) {
         var parts: [String] = []
@@ -73,7 +73,7 @@ struct SpotListMap: Sendable {
             parts.append(quoted(query))
             if !name.isEmpty { parts.append(quoted(name)) }
         }
-        let total = L("\(count.formatted())件", count == 1 ? "1 spot" : "\(count.formatted()) spots")
+        let total = L("\(count.formatted())か所", count == 1 ? "1 spot" : "\(count.formatted()) spots")
         return (parts[0], (parts.dropFirst() + [total]).joined(separator: "\u{3000}"))
     }
 

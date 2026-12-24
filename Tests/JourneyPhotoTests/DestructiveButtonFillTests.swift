@@ -96,7 +96,7 @@ final class DestructiveButtonFillTests: XCTestCase {
         XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMConversationView.swift")
             .contains("Text(L(\"会話を削除\", \"Delete conversation\")).jpOutlineButton(.regular, tone: .danger"))
         XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Messages/GroupConversationView.swift")
-            .contains("Text(L(\"受信箱から消す\", \"Remove from inbox\")).jpOutlineButton(.regular, tone: .danger"))
+            .contains("Text(L(\"会話を削除\", \"Delete chat\")).jpOutlineButton(.regular, tone: .danger"))
         XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkPocketView.swift")
             .contains("TrunkButtonFace(title: Labels.Common.delete, kind: .danger)"))
     }

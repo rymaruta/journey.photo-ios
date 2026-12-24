@@ -74,10 +74,10 @@ final class TrunkHomeTests: XCTestCase {
 
     /// 数の行の言葉は数に合わせる（2026-12-12: 「10つの国と地域」「1 labels」を出さない）
     func testSummaryCaptionsFollowTheCount() {
-        XCTAssertEqual(TrunkHome.countriesCaption(1), L("つの国と地域", "country or region"))
-        XCTAssertEqual(TrunkHome.countriesCaption(9), L("つの国と地域", "countries & regions"))
-        XCTAssertEqual(TrunkHome.countriesCaption(10), L("の国と地域", "countries & regions"))
-        XCTAssertEqual(TrunkHome.countriesCaption(23), L("の国と地域", "countries & regions"))
+        XCTAssertEqual(TrunkHome.countriesCaption(1), L("か所の国と地域", "country or region"))
+        XCTAssertEqual(TrunkHome.countriesCaption(9), L("か所の国と地域", "countries & regions"))
+        XCTAssertEqual(TrunkHome.countriesCaption(10), L("か所の国と地域", "countries & regions"))
+        XCTAssertEqual(TrunkHome.countriesCaption(23), L("か所の国と地域", "countries & regions"))
         XCTAssertEqual(TrunkHome.stuckCaption(1), L("枚のラベル", "label"))
         XCTAssertEqual(TrunkHome.stuckCaption(2), L("枚のラベル", "labels"))
     }

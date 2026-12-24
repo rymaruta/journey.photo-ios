@@ -219,12 +219,44 @@ enum PurchaseDelivery {
         /// サーバー（または手元）が**この購読では Pro にしない**と言い切った理由。
         /// 画面は失敗の赤ではなく、ふつうの補足の字で `message(for:)` を出す。**Pro にはしない**
         let refusal: Refusal?
+        /// 200 の応答（本人のプロフィール）が持っていたバッジ。**読めなかった・古いサーバーは nil**
+        /// （購入の成功は変わらない。メダルを見せないだけ・2026-12-23 判断）
+        let badges: BadgeSet?
 
-        init(_ outcome: Outcome, message: String? = nil, refusal: Refusal? = nil) {
+        init(_ outcome: Outcome, message: String? = nil, refusal: Refusal? = nil, badges: BadgeSet? = nil) {
             self.outcome = outcome
             self.message = message.flatMap { $0.isEmpty ? nil : $0 }
             self.refusal = refusal
+            self.badges = badges
         }
+    }
+
+    /// 購入（`StoreService.purchase`）の結果から、見せるメダルを決める。**受け取られた購入だけ**。
+    /// 復元と `Transaction.updates` はこれを通さない（見せるのは買った瞬間だけ）
+    static func medalsToCelebrate(_ result: Result, held: Set<String>, now: Date = Date()) -> [EarnedBadge] {
+        result.outcome == .accepted ? newMedals(in: result.badges, held: held, now: now) : []
+    }
+
+    /// 買った直後に見せる Pro のメダル（サポーター章と、いまの季節の章）を、サーバーの応答から取り出す。
+    ///
+    /// 「新しく付いた」の見分け: **買う前に持っていなかった鍵**で、**受け取った時刻（`at`）が今回**（`window` 秒以内）。
+    /// どちらかだけだと、手元の控えが古いとき（買い直した人）や、同じ取引が届き直したときに、前のメダルをまた見せる。
+    /// 時刻の無い鍵は今回と言い切れないので見せない。絵の無い年の季節の章は出さない（`ProChapters.owned` と同じ）。
+    /// 並びはサポーター章が先、季節の章が後。Sandbox の購入（サーバーが付けない）では空。
+    /// 端末の時計が10分以上ずれていると出ない（出さない側に倒す・2026-12-23 判断）。
+    /// 圏外などで送れず（`retryLater`）あとから届いた分も出さない——見せるのは、買った瞬間だけ
+    static func newMedals(in badges: BadgeSet?, held: Set<String>, now: Date = Date(), window: TimeInterval = 600) -> [EarnedBadge] {
+        guard let badges else { return [] }
+        let formatter = ISO8601DateFormatter()
+        let fractional = ISO8601DateFormatter()
+        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        func isFresh(_ badge: EarnedBadge) -> Bool {
+            guard let text = badge.at, let date = formatter.date(from: text) ?? fractional.date(from: text) else { return false }
+            return abs(now.timeIntervalSince(date)) <= window
+        }
+        let candidates = [badges["supporter"].map { EarnedBadge(key: $0.key, tier: 1, at: $0.at) }].compactMap { $0 }
+            + ProChapters.owned(badges)
+        return candidates.filter { !held.contains($0.key) && isFresh($0) }
     }
 
     /// Pro にしない理由（サーバーの `code`・photo-gallery #337）
@@ -445,8 +477,8 @@ enum ProStatusText {
     }
 
     /// 設定の「名前の横のバッジ」の行の説明（無ければ nil）。Pro マークの形・外した印（2026-10-10）。
-    /// Pro でなければ Pro マークは言わない（Pro の間だけ出る）。初期メンバーの印は、本人が「外す」と決めたときだけ
-    /// 「初期メンバーの印は外しています」（既定で外れているのは言わない・2026-10-28）
+    /// Pro でなければ Pro マークは言わない（Pro の間だけ出る）。初期ユーザーの印は、本人が「外す」と決めたときだけ
+    /// 「初期ユーザーの印は外しています」（既定で外れているのは言わない・2026-10-28）
     static func nameSideDetail(_ profile: UserProfile) -> String? {
         var parts: [String] = []
         if profile.isPro {
@@ -459,9 +491,9 @@ enum ProStatusText {
         if profile.verified == true, profile.verifiedMarkRemoved {
             parts.append(L("公式の印は外しています", "Verified mark off"))
         }
-        // 初期メンバーの印: 本人が「外す」と決めたときだけ言う（既定で外れているのは「外している」ではない）
+        // 初期ユーザーの印: 本人が「外す」と決めたときだけ言う（既定で外れているのは「外している」ではない）
         if profile.hasEarlyMemberQualification, profile.earlyMarkChoice == false {
-            parts.append(L("初期メンバーの印は外しています", "Early member mark off"))
+            parts.append(L("初期ユーザーの印は外しています", "Early member mark off"))
         }
         return parts.isEmpty ? nil : parts.joined(separator: L("、", ", "))
     }

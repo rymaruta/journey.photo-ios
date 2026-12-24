@@ -3,9 +3,11 @@ import SwiftUI
 /// 県の札（行った県マップ・札 #503）。地図・一覧で県を押すと開く。
 ///
 /// 2026-11-29 判断（札 #763）・案1（承認済みの頁: https://claude.ai/artifact/PUaGFFjg5bxSC8XU5XqMAr の「県を押した」）:
-/// - 頭に「行った 2 回」「写真 5 枚」。その下に**その県のスタンプ**（「スタンプ 3 / 68」・押した所と「つぎのひとつ」）。
+/// - 頭に「行った 2 回」「写真 5 枚」。そのすぐ下に「− 1 回」と「＋ 1 回」（2026-12-23 判断・札 #1055 の行13。
+///   前はスタンプの下で、開いただけでは見えにくかった。いちばん使う「＋ 1 回」を真鍮の主ボタンにする）
+/// - その下に**その県のスタンプ**（「スタンプ 3 / 68」・押した所と「つぎのひとつ」）。
 ///   スタンプ帳への入口はここ（マイページの「スタンプ帳」の荷札はなくした）。スタンプの節を押すと県のページ（`StampBookPageView`）
-/// - 「− 1 回」「＋ 1 回」。**「−」は 1 回減らし、0 回で記録を外す。写真の県は 1 回より減らせない**（写真で塗っているため）。
+/// - **「−」は 1 回減らし、0 回で記録を外す。写真の県は 1 回より減らせない**（写真で塗っているため）。
 ///   「＋」は上限（99）で止まる。同じ日でも確かめずに足す（2026-11-10 owner「押した数だけ足す」）
 /// - 最近の日付を 3 つ。日付はあとから直せる
 /// - 近くの県を 3 つ（押し間違えた隣へそのまま移れる）
@@ -33,9 +35,12 @@ struct VisitedPrefectureCard: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: JPSpace.xl) {
-                    header
+                    // 見出しと回数は1つのまとまり（間は 16。節の間 24 より近い）
+                    VStack(alignment: .leading, spacing: JPSpace.m) {
+                        header
+                        counter
+                    }
                     stampsBlock
-                    counter
                     photosBlock
                     // 写真だけで塗った県（記録の日が無い）には日付の節を出さない（「行った 1 回」と「まだ記録がありません」が並ばないように）
                     if !(model.record.isFromPhotos(prefecture) && model.record.days(prefecture).isEmpty) { dates }
@@ -93,7 +98,7 @@ struct VisitedPrefectureCard: View {
                     .accessibilityAddTraits(.isHeader)
                 // 「行った 2 回」「写真 5 枚」。区切りの記号を使わず、余白で分ける
                 HStack(spacing: JPSpace.s) {
-                    Text(count > 0 ? VisitedMapText.visitedLine(count) : VisitedMapText.legendNone)
+                    Text(count > 0 ? VisitedMapText.visitedLine(count) : VisitedMapText.notVisited)
                     if photoCount > 0 { Text(VisitedMapText.photoCountLine(photoCount)) }
                 }
                 .font(JPFont.number(JPTypeScale.footnote, weight: .regular, relativeTo: .footnote))
@@ -102,6 +107,49 @@ struct VisitedPrefectureCard: View {
                 .accessibilityIdentifier("visitedMap.card.summary")
             }
             Spacer(minLength: 0)
+        }
+    }
+
+    // MARK: - 回数
+
+    /// 「− 1 回」の幅（板 VisitedPrefectureCard: 350 の中で 1 対 1.6）。残りを「＋ 1 回」に使う。大きな文字では字に合わせて伸びる
+    static let minusWidth: CGFloat = 132
+
+    /// 「− 1 回」（線）と「＋ 1 回」（写真の無い画面の主ボタンなので真鍮の塗りに墨）。写真の県は 1 回より減らせない
+    private var counter: some View {
+        let canRemove = model.record.canRemove(prefecture)
+        return VStack(alignment: .leading, spacing: JPSpace.xs) {
+            HStack(spacing: JPSpace.xs) {
+                Button { model.remove(prefecture) } label: {
+                    Text(VisitedMapText.minusOne)
+                        .frame(minWidth: Self.minusWidth - JPSpace.m * 2)
+                        .jpOutlineButton(.confirm)
+                        .opacity(canRemove ? 1 : StampBookEntry.disabledOpacity)
+                }
+                .buttonStyle(.plain)
+                .disabled(!canRemove)
+                .accessibilityLabel(VisitedMapText.removeVisit)
+                .accessibilityIdentifier("visitedMap.card.minus")
+                Button { model.add(prefecture) } label: {
+                    Text(VisitedMapText.plusOne)
+                        .jpOutlineButton(.confirm, tone: .accent, fullWidth: true)
+                        .opacity(count < VisitedPrefectures.maxCount ? 1 : StampBookEntry.disabledOpacity)
+                }
+                .buttonStyle(.plain)
+                .disabled(count >= VisitedPrefectures.maxCount)
+                .accessibilityLabel(VisitedMapText.addVisit)
+                .accessibilityIdentifier("visitedMap.card.plus")
+            }
+            if model.record.isFromPhotos(prefecture) && !canRemove {
+                Text(VisitedMapText.photoFloorNote)
+                    .font(JPFont.caption)
+                    .foregroundStyle(WebTheme.text3)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if count >= VisitedPrefectures.maxCount {
+                Text(VisitedMapText.limitReached(prefecture))
+                    .font(JPFont.caption)
+                    .foregroundStyle(WebTheme.text3)
+            }
         }
     }
 
@@ -206,45 +254,6 @@ struct VisitedPrefectureCard: View {
             JPLoadingState(kind: .rows)
                 .frame(maxHeight: 120)
                 .accessibilityIdentifier("visitedMap.card.stamps.loading")
-        }
-    }
-
-    // MARK: - 回数
-
-    /// 「− 1 回」「＋ 1 回」（線のボタンを横に2つ）。写真の県は 1 回より減らせない
-    private var counter: some View {
-        let canRemove = model.record.canRemove(prefecture)
-        return VStack(alignment: .leading, spacing: JPSpace.xs) {
-            HStack(spacing: JPSpace.xs) {
-                Button { model.remove(prefecture) } label: {
-                    Text(VisitedMapText.minusOne)
-                        .jpOutlineButton(.confirm, fullWidth: true)
-                        .opacity(canRemove ? 1 : StampBookEntry.disabledOpacity)
-                }
-                .buttonStyle(.plain)
-                .disabled(!canRemove)
-                .accessibilityLabel(VisitedMapText.removeVisit)
-                .accessibilityIdentifier("visitedMap.card.minus")
-                Button { model.add(prefecture) } label: {
-                    Text(VisitedMapText.plusOne)
-                        .jpOutlineButton(.confirm, fullWidth: true)
-                        .opacity(count < VisitedPrefectures.maxCount ? 1 : StampBookEntry.disabledOpacity)
-                }
-                .buttonStyle(.plain)
-                .disabled(count >= VisitedPrefectures.maxCount)
-                .accessibilityLabel(VisitedMapText.addVisit)
-                .accessibilityIdentifier("visitedMap.card.plus")
-            }
-            if model.record.isFromPhotos(prefecture) && !canRemove {
-                Text(VisitedMapText.photoFloorNote)
-                    .font(JPFont.caption)
-                    .foregroundStyle(WebTheme.text3)
-                    .fixedSize(horizontal: false, vertical: true)
-            } else if count >= VisitedPrefectures.maxCount {
-                Text(VisitedMapText.limitReached(prefecture))
-                    .font(JPFont.caption)
-                    .foregroundStyle(WebTheme.text3)
-            }
         }
     }
 

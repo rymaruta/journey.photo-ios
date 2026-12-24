@@ -95,11 +95,11 @@ final class TripBookReadingTests: XCTestCase, TripShelfFixture {
         XCTAssertEqual(moved, TravelDistance.kilometers(from: a, to: far), accuracy: 0.001)
     }
 
-    /// 🔴 距離が出せない旅は ROUTE の行を出さない（「ROUTE —」を出さない）
+    /// 🔴 距離が出せない旅は 「移動（直線）」の行を出さない（「移動 —」を出さない）
     func testRouteLineOnlyWithDistance() {
         XCTAssertNil(TripBookReading.routeLine(nil))
         XCTAssertNil(TripBookReading.routeLine(0.3))
-        XCTAssertEqual(TripBookReading.routeLine(128), "ROUTE\u{2002}128 km")
+        XCTAssertEqual(TripBookReading.routeLine(128), "移動（直線）\u{2002}128 km")
     }
 
     // MARK: - 写真の並び

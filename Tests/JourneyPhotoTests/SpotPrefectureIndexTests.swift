@@ -113,7 +113,7 @@ final class SpotPrefectureIndexTests: XCTestCase {
         let text = try AppSources.text("Sources/JourneyPhoto/Features/Search/SearchView.swift")
         XCTAssertEqual(text.components(separatedBy: "fetchIndex(").count - 1, 1, "索引を読む所が1か所でない")
         XCTAssertEqual(text.components(separatedBy: "await loadSpotIndex(force:").count - 1, 3)
-        let reload = try XCTUnwrap(text.range(of: "private func reloadAll() async {")).upperBound
+        let reload = try XCTUnwrap(text.range(of: "func reloadAll() async {")).upperBound
         let reloadBody = text[reload...].prefix(1600)
         XCTAssertTrue(reloadBody.contains("await loadSpotIndex(force: false)"), "引き下げが同じ口を通っていない")
     }

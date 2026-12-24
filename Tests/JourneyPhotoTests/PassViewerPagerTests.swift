@@ -21,7 +21,9 @@ final class PassViewerPagerTests: XCTestCase {
 
     /// 枚数の字・読み上げの名前は「乗車券」・押せない側は板の 32%
     func testWordsAndDim() {
-        XCTAssertEqual(PassViewerPager.countText(index: 1, count: 7), "2 / 7枚")
+        let parts = PassViewerPager.countParts(index: 1, count: 7)
+        XCTAssertEqual(parts.number, "2 / 7")
+        XCTAssertEqual(parts.unit, "枚", "単位を分けて返さない（数と同じ大きさになる）")
         XCTAssertEqual(PassViewerPager.previousLabel, "前の乗車券")
         XCTAssertEqual(PassViewerPager.nextLabel, "次の乗車券")
         XCTAssertEqual(PassViewerPager.disabledOpacity, 0.32)
@@ -41,7 +43,7 @@ final class PassViewerPagerTests: XCTestCase {
                      "PassSpinGesture.classify(", "accessibilityAction(named: L(\"次の乗車券\""] {
             XCTAssertTrue(viewer.contains(part), "束の画面に \(part) が無い")
         }
-        XCTAssertEqual(viewer.components(separatedBy: "PassViewerPager.countText(").count - 1, 1,
+        XCTAssertEqual(viewer.components(separatedBy: "PassViewerPager.countParts(").count - 1, 1,
                        "枚数を2か所に出している（上の眉の下に残っている）")
         XCTAssertFalse(viewer.contains("払って次のカード"), "案内がまだ払って次へ行く説明をしている")
         XCTAssertFalse(viewer.contains("素早く払うと次のカード"), "案内がまだ払って次へ行く説明をしている")

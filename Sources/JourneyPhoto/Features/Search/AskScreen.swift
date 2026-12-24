@@ -496,7 +496,7 @@ struct AskScreen: View {
         .jpSheetDetents([.medium, .large])
     }
 
-    private var clearConfirmTitle: String { L("前の会話をすべて消しますか", "Clear all earlier conversations?") }
+    private var clearConfirmTitle: String { L("前の会話をすべて消しますか？", "Clear all earlier conversations?") }
 
     private var plan: AskConversationRule.Plan { AskConversationRule.plan(usage: engine.usage, profile: profilePro) }
     /// 無料と分かっているとき（読めていない間は Pro の案内を出さない）

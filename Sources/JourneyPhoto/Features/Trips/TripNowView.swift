@@ -295,12 +295,12 @@ struct TripNowView: View {
                 if let light { infoLine(light, symbol: "sun.horizon") }
                 if let caution = row.caution { infoLine(caution, symbol: "exclamationmark.circle") }
             }
-            HStack(spacing: JPSpace.xs) {
+            TripNowActionRow(spacing: JPSpace.xs, stacks: typeSize.isAccessibilitySize) {
                 if let coords = row.stop.coords {
                     Button { openRoute(row.stop, coords: coords) } label: {
                         Label(TripNow.directionsTitle, systemImage: "arrow.triangle.turn.up.right.diamond")
                             .frame(maxWidth: .infinity)
-                            .jpPillButton(.outline)
+                            .jpPillButton(.outline, height: TripNowActionRow.height)
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("tripNow.directions")
@@ -310,7 +310,7 @@ struct TripNowView: View {
                     Text(Self.arrivedTitle)
                         .frame(maxWidth: .infinity)
                         // 主ボタンは1画面に1つ（「いま」の札の下で開いたときは、カメラが主）
-                        .jpPillButton(fold == nil ? .main(onPhoto: false) : .outline)
+                        .jpPillButton(fold == nil ? .main(onPhoto: false) : .outline, height: TripNowActionRow.height)
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint(Self.arrivedHint)
@@ -526,10 +526,33 @@ struct TripNowView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint(row.mark == .next ? "" : L("ここを次の場所にします", "Makes this the next stop"))
-                if row.index < rows.count - 1 { JPCardDivider() }
+                .background(alignment: .leading) { timeline(TripNow.links(rows.map(\.mark), at: row.index)) }
             }
         }
     }
+
+    /// 前後の行の丸とつなぐ縦の線（2026-12-23 判断、札 #1055。前は行の間の横の線だけで、順に回る形が見えなかった）。
+    /// 行の背景に上半分と下半分を分けて描く。大きな文字や2行の名前で行が伸びても途切れない。丸は黒い地なので線が透けない
+    private func timeline(_ links: TripNow.Links) -> some View {
+        VStack(spacing: 0) {
+            lineColor(links.above)
+            lineColor(links.below)
+        }
+        .frame(width: JPStroke.hairline)
+        .frame(width: Self.dotSize)
+        .accessibilityHidden(true)
+    }
+
+    private func lineColor(_ link: TripNow.Link) -> Color {
+        switch link {
+        case .none: return .clear
+        case .passed: return WebTheme.accentDeep
+        case .ahead: return WebTheme.line
+        }
+    }
+
+    /// 行の頭の丸の大きさ
+    private static let dotSize: CGFloat = 14
 
     private func listRow(_ row: TripNow.Row) -> some View {
         HStack(spacing: JPSpace.s) {
@@ -540,7 +563,7 @@ struct TripNowView: View {
                 .frame(minWidth: 40, alignment: .leading)
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.stop.name)
-                    .font(JPFont.body)
+                    .font(row.mark == .next ? JPFont.bodyEmphasis : JPFont.body)
                     .foregroundStyle(row.mark == .done || row.mark == .skipped ? WebTheme.text3 : WebTheme.text)
                     .lineLimit(2)
                 // 次の場所の一言は、上の札に出している
@@ -552,9 +575,7 @@ struct TripNowView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Text(row.mark.label)
-                .font(JPFont.caption)
-                .foregroundStyle(row.mark == .next ? WebTheme.accent : WebTheme.text3)
+            markLabel(row.mark)
         }
         .frame(minHeight: JPHeight.row)
         .contentShape(Rectangle())
@@ -564,9 +585,27 @@ struct TripNowView: View {
         .accessibilityIdentifier("tripNow.row")
     }
 
+    /// 行の右の字。次の場所だけ真鍮の札にして、どこまで来たかを先に見せる
+    @ViewBuilder
+    private func markLabel(_ mark: TripNow.Mark) -> some View {
+        if mark == .next {
+            Text(mark.label)
+                .font(JPFont.caption.weight(.semibold))
+                .foregroundStyle(WebTheme.accentText)
+                .padding(.horizontal, JPSpace.xs)
+                .frame(minHeight: 20)
+                .background(WebTheme.accent, in: RoundedRectangle(cornerRadius: 6))
+        } else {
+            Text(mark.label)
+                .font(JPFont.caption)
+                .foregroundStyle(WebTheme.text3)
+        }
+    }
+
     /// 行の頭の丸（済: 真鍮の塗り、次: 真鍮の輪、これから: 白 14% の輪、飛ばした: その輪に横線）。真鍮は黒い地の上だけ
     private func markDot(_ mark: TripNow.Mark) -> some View {
         ZStack {
+            Circle().fill(Color.black)
             switch mark {
             case .done:
                 Circle().fill(WebTheme.accent)
@@ -580,7 +619,7 @@ struct TripNowView: View {
                 Image(systemName: "minus").font(.system(size: 7, weight: .bold)).foregroundStyle(WebTheme.text3)
             }
         }
-        .frame(width: 14, height: 14)
+        .frame(width: Self.dotSize, height: Self.dotSize)
         .accessibilityHidden(true)
     }
 

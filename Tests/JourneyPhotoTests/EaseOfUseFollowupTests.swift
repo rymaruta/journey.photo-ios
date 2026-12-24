@@ -88,7 +88,7 @@ final class EaseOfUseFollowupTests: XCTestCase {
 
     /// 🔴 探す画面が言葉を覚え（右下の「検索」・欄を離れたとき）、欄が空なら段を出す
     func testSearchViewWiresRecentSearches() throws {
-        let view = try AppSources.text("Sources/JourneyPhoto/Features/Search/SearchView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Search/SearchView+Input.swift")
         // 2026-11-15（札 #623）: 「検索」は文の読み取り（`readSentence`）も呼ぶので、1行の形から「onSubmit の中で覚える」に
         let submit = try XCTUnwrap(view.range(of: ".onSubmit {"), "右下の「検索」で何もしない")
         // 2026-11-20（札 #662）: 「検索」は `submitFromKeyboard` が覚える。欄を離れたときは送った字（`searched`）だけ覚える
@@ -106,6 +106,14 @@ final class EaseOfUseFollowupTests: XCTestCase {
         let store = try AppSources.text("Sources/JourneyPhoto/Core/Storage/RecentSearchesStore.swift")
         XCTAssertFalse(store.contains("environment") || store.contains("APIClient") || store.contains("URLSession"),
                        "最近の検索をサーバーへ送っている")
+    }
+
+    /// 最近の検索は、欄が空の候補のいちばん上（キーボードの裏に隠れない・札 #1055 の行14）。無ければ見出しごと出さない
+    func testRecentSearchesComeFirst() {
+        XCTAssertEqual(SearchSuggestionsView.blankSections(hasWords: true, hasSeasons: true, hasRecentSpots: true),
+                       [.recentWords, .entries, .places, .seasons, .recentSpots])
+        XCTAssertEqual(SearchSuggestionsView.blankSections(hasWords: false, hasSeasons: false, hasRecentSpots: false),
+                       [.entries, .places])
     }
 
     // MARK: - 3. 右下のキーで進む

@@ -298,7 +298,7 @@ enum AskFold {
             let head = names.prefix(2).joined(separator: L("、", ", "))
             let more = names.count > 2 ? L("ほか", " and more") : ""
             // 2026-11-21 判断（確かめ役の指摘）: 「札」は中の言葉。呼び名は「観光スポット」
-            return L("観光スポット\(names.count)つ（\(head)\(more)）", "\(names.count) spots (\(head)\(more))")
+            return L("観光スポット\(names.count)か所（\(head)\(more)）", "\(names.count) spots (\(head)\(more))")
         }
         // 畳んだ1行は、はじめの1文の頭だけ（押すと答えが全部開く）
         let firstLine = AskAnswerShape.lead(answer.text).components(separatedBy: .newlines).first ?? ""
@@ -426,11 +426,11 @@ enum AskShareLinks {
 
     /// シートの説明の1行（「観光スポット 2つ（永観堂、東福寺）をリンクで送ります」）
     static func what(_ names: [String]) -> String {
-        L("観光スポット\(names.count)つ（\(names.joined(separator: "、"))）をリンクで送ります",
+        L("観光スポット\(names.count)か所（\(names.joined(separator: "、"))）をリンクで送ります",
           "Sends \(names.count) spot link(s): \(names.joined(separator: ", "))")
     }
 
     static func sentLine(_ name: String, count: Int) -> String {
-        L("\(name)さんに観光スポットを\(count)つ送りました", "Sent \(count) spot(s) to \(name)")
+        L("\(name)さんに観光スポットを\(count)か所送りました", "Sent \(count) spot(s) to \(name)")
     }
 }

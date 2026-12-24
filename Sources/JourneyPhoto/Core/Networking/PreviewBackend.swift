@@ -473,6 +473,10 @@ enum PreviewBackend {
             && p.count == 3 && p[0] == "users" && p[2] == "follow":
             return .json(["following": m == "POST", "followers": 1])
 
+        // ブロックは受けたことにする（2026-12-23・ブロックしている人のページを撮る。覚えるのは端末の控え）
+        case ("POST", let p) where p.count == 3 && p[0] == "users" && p[2] == "block":
+            return .json(["blocked": true])
+
         // フォロー中（`-JPPreviewDM` のときだけ・2026-11-10「新しいメッセージ」とプロフィールの「メッセージ」を撮る）。
         // 公開の新着の作者と、見本の会話の相手の一部をフォローしていることにする（`dmFollowing`）
         case ("GET", let p) where dm && p == ["user", "following"]:
