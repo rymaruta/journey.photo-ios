@@ -49,6 +49,9 @@ struct SpotBody: Decodable, Equatable {
     /// 光の時刻は索引（`OfficialSpot.timeZone`）を先に、無ければこれ、無ければ国の表を使う。
     /// 文字でなければ nil（本文ごとは落とさない）
     var timeZone: String? = nil
+    /// 「行く前に」（公式の頁で読んだ時間、料金、行き方など・2026-12-24）。**後から足された項目**なので、無い本文は nil。
+    /// 読めなくても本文ごとは落とさない
+    var visit: SpotVisit? = nil
 
     /// 本文の節が1つでもあるか（無ければ節ごと出さない）
     var hasContent: Bool {
@@ -58,7 +61,7 @@ struct SpotBody: Decodable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case slug, description, highlights, seasonalGuide, timeOfDayGuide, compositionTips,
-             officialWebsiteUrl, check, samples, timeZone
+             officialWebsiteUrl, check, samples, timeZone, visit
     }
 
     private enum CheckKeys: String, CodingKey { case kind, verifiedAt, checkedAt, sources }
@@ -85,6 +88,7 @@ struct SpotBody: Decodable, Equatable {
         timeZone = (try? c.decode(String.self, forKey: .timeZone))
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .flatMap { $0.isEmpty ? nil : $0 }
+        visit = (try? c.decode(SpotVisit.self, forKey: .visit)).flatMap { $0.groups.isEmpty ? nil : $0 }
         samples = SpotSample.list(((try? c.decode([Lenient<SpotSample.Raw>].self, forKey: .samples)) ?? []).compactMap(\.value))
 
         // **印は必ず要る。** 読めなければ投げる（本文ごと出さない）

@@ -2,6 +2,18 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.6.8",
+      "date": "2026-12-24",
+      "items": [
+        {
+          "symbol": "clock",
+          "title": { "ja": "行く前に、時間と料金が分かる", "en": "Hours and fees before you go" },
+          "detail": { "ja": "観光スポットのページに「行く前に」ができました。公式サイトで確かめた開いている時間、料金、行き方、駐車場、撮影の決まりを読めます。情報がある所から順に出しています。", "en": "Spot pages now have Before you go, with hours, fees, access, parking and photo rules checked on official sites. It appears where we have the details." },
+          "destination": "search"
+        }
+      ]
+    },
+    {
       "version": "1.6.7",
       "date": "2026-12-24",
       "items": [

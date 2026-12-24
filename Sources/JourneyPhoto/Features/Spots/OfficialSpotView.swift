@@ -763,6 +763,8 @@ struct OfficialSpotView: View {
         }
         // 作例は本文の節が無くても出す（本文が作例だけの場所もある）
         samplesSection
+        // 行く前に（公式の頁で確かめた時間、料金、行き方）。本文の節が無くても出す
+        if let visit = spotBody?.visit { SpotVisitSection(visit: visit) }
         if let body = spotBody, body.hasContent {
             let seasons = SpotBodyText.orderedSeasons(body.seasonalGuide,
                                                       current: SpotBodyText.currentSeason(now: Date()))
@@ -798,8 +800,8 @@ struct OfficialSpotView: View {
                 }
             }
         }
-        // **公式サイトは本文の有無に関わらず出す**（Web と同じ）
-        if let site = spotBody?.officialWebsite {
+        // **公式サイトは本文の有無に関わらず出す**（Web と同じ）。「行く前に」に同じサイトの頁が並ぶ所では重ねない
+        if let site = spotBody?.officialWebsite, spotBody?.visit?.links(to: site) != true {
                 Link(destination: site) {
                     HStack(spacing: 6) {
                         Text(L("公式サイト", "Official site"))

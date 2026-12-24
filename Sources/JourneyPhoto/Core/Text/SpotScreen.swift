@@ -133,7 +133,7 @@ enum SpotScreen {
 
     /// 観光スポットの頁の節（見出しの眉を持つもの）
     enum Section: CaseIterable {
-        case about, guide, examples, light
+        case about, visit, guide, examples, light
     }
 
     /// 節の見出しの眉（字）と、その読み上げ。2026-12-02 判断（owner「言葉を揃えるをしよう」）: 日本語の表示は Web と同じ日本語の眉
@@ -142,6 +142,7 @@ enum SpotScreen {
     static func sectionEyebrow(_ section: Section) -> (text: String, spoken: String) {
         switch section {
         case .about: return (L("概要", "ABOUT"), L("概要", "About"))
+        case .visit: return (L("案内", "VISIT"), L("案内", "Visit"))
         case .guide: return (L("撮り方", "GUIDE"), L("撮り方", "Guide"))
         case .examples: return (L("写真", "PHOTOS"), L("写真", "Photos"))
         case .light: return (L("光", "LIGHT"), L("光", "Light"))
