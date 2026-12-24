@@ -64,7 +64,7 @@ extension SearchView {
             }
         } else if users.isEmpty, peopleLoadFailed {
             // **「読み込めなかった」と「見つからなかった」を分ける**。2026-11-30 判断: 失敗は共通の帯
-            // （文と「もう一度試す」を合わせる。前は「引き下げて読み直せます」の文の下に「もう一度試す」があった）。
+            // （文と「もう一度」を合わせる。前は「引き下げて読み直せます」の文の下に「もう一度」があった）。
             // 探している間は押せない（`isSearching`。語ごとの回の番号で古い答えも捨てている）。
             // 圏外で読めなかった回は、上の圏外の帯だけ（帯を2本重ねない・「見つかりませんでした」とも言わない・`DMOfflineStrip.showsFailure`）
             if DMOfflineStrip.showsFailure(offline: connectivity.isOffline) {
@@ -256,8 +256,8 @@ extension SearchView {
         HStack {
             // 撮影スポットの節が上に出るので、ここは「写真」と名乗る（スポットまで0件に読ませない）
             Text(searched.isEmpty
-                 ? L("検索結果: \(model.shown.count)件", "\(model.shown.count) results")
-                 : L("写真: \(model.shown.count)件", "Photos: \(model.shown.count)"))
+                 ? L("検索結果 \(model.shown.count)枚", "\(model.shown.count) results")
+                 : L("写真 \(model.shown.count)枚", "Photos: \(model.shown.count)"))
                 .font(JPFont.footnote.monospacedDigit())
                 .foregroundStyle(WebTheme.text2)
             Spacer()
@@ -301,8 +301,8 @@ extension SearchView {
     /// 写真が0件・読み込めなかったときの文と一手
     ///
     /// **「読み込めなかった」と「見つからなかった」を分ける。**
-    /// 2026-11-30 判断: 読み込めなかったときは共通の帯（文と「もう一度試す」を合わせる。前は
-    /// 「引き下げて読み直せます」の文の下に「もう一度試す」があった）。
+    /// 2026-11-30 判断: 読み込めなかったときは共通の帯（文と「もう一度」を合わせる。前は
+    /// 「引き下げて読み直せます」の文の下に「もう一度」があった）。
     /// 0件なら検索語を捨てさせず、地図で同じ目的を続けられる出口を出す。
     @ViewBuilder
     var emptyPhotoResults: some View {

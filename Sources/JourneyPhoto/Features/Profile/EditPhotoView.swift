@@ -335,7 +335,7 @@ struct EditPhotoView: View {
         .alert(L("保存できませんでした", "Couldn't save"),
                isPresented: Binding(get: { saveError != nil },
                                     set: { if !$0 { saveError = nil } })) {
-            Button("OK", role: .cancel) {}
+            Button(Labels.Common.close, role: .cancel) {}
         } message: {
             Text(saveError ?? "")
         }

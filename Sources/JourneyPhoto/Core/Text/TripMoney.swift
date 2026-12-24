@@ -124,14 +124,15 @@ enum TripMoney {
         return f.string(from: NSNumber(value: amount)) ?? "\(amount)"
     }
 
-    static func totalLine(people: Int, total: Int) -> String {
-        L("\(people)人で \(yen(total))円、1人あたり", "\(yen(total)) yen for \(people), per person")
+    /// 合計の1行「3人で 58,260円」。数だけ白くするので、数の前と後ろを分けて返す
+    static func totalParts(people: Int, total: Int) -> (lead: String, amount: String, tail: String) {
+        (L("\(people)人で ", ""), yen(total), L("円", " yen for \(people)"))
     }
 
     static func transferLine(_ t: Transfer, book: Book, me: String?) -> String {
         let from = payerName(t.from, book: book, me: me)
         let to = payerName(t.to, book: book, me: me)
-        return L("\(from) から\(to)へ", "\(from) to \(to)")
+        return L("\(from)から\(to)へ", "\(from) to \(to)")
     }
 
     /// 金額の欄（数字だけ・カンマや「円」は外して読む）。空や0、上限を超えたら nil

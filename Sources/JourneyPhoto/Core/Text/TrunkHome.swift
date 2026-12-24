@@ -181,11 +181,10 @@ enum TrunkHome {
     // MARK: 数の行・空
 
     /// 数の行（トランクの下の1行。「10枚のラベル ›」は押すと貼ったラベルの一覧）。数のあとに続ける言葉
-    /// 2026-12-12 判断（細かい所を整える）: 数に合わせて言葉を変える。「10つの国と地域」「1 labels」を出さない
-    /// （「つ」で数えるのは9まで。10からは「10の国と地域」）
+    /// 2026-12-23 判断（デザインの見直し・札 #1055）: 場所の数は「か所」にそろえる（前は「2つの国と地域」）
     static func stuckCaption(_ count: Int) -> String { L("枚のラベル", count == 1 ? "label" : "labels") }
     static func countriesCaption(_ count: Int) -> String {
-        L((1...9).contains(count) ? "つの国と地域" : "の国と地域", count == 1 ? "country or region" : "countries & regions")
+        L("か所の国と地域", count == 1 ? "country or region" : "countries & regions")
     }
     static var sinceCaption: String { L("年から", "onward") }
 
@@ -202,7 +201,7 @@ enum TrunkHome {
     // MARK: 圏外
 
     static var offlineSavedNote: String {
-        L("電波がありません。前に見たときのトランクです。", "No signal. This is your trunk as you last saw it.")
+        L("電波が届いていません。前に見たときのトランクです。", "No signal. This is your trunk as you last saw it.")
     }
 
     static var offlineRetry: String { L("もう一度", "Retry") }

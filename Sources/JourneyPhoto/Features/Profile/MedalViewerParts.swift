@@ -80,7 +80,7 @@ struct MedalDecorateButton: View {
     let action: () -> Void
 
     static func title(decorated: Bool) -> String {
-        decorated ? L("外す", "Remove") : L("名前の横に飾る", "Show next to my name")
+        decorated ? L("名前の横から外す", "Remove from my name") : L("名前の横に飾る", "Show next to my name")
     }
 
     var body: some View {

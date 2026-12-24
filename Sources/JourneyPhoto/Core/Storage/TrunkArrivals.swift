@@ -104,7 +104,7 @@ final class TrunkArrivals: ObservableObject {
 
     /// 届いた画面で「トランクに貼る」が済んだ（閉じ切ってから全体の知らせを1つだけ出す・`RootView`）
     private var stuckFromArrival = false
-    /// 届いた画面で貼った枚数と、取り消しの手（閉じたあとの知らせの「取り消す」・2026-11-12 判断）
+    /// 届いた画面で貼った枚数と、取り消しの手（閉じたあとの知らせの「元に戻す」・2026-11-12 判断）
     private var stuckCount = 0
     /// まとめて貼る途中で貼れずに手持ちに残った枚数（2026-11-12 判断・確かめ役の指摘: 黙って閉じない）
     private var stuckLeft = 0
@@ -120,7 +120,7 @@ final class TrunkArrivals: ObservableObject {
     /// 閉じたあとの知らせの文（1 枚は今までどおり「トランクに貼りました」・何枚もはおまかせの所へ貼ったこと）
     var stuckNotice: String { TrunkText.arrivalStuckNotice(count: stuckCount, left: stuckLeft) }
 
-    /// 閉じたあとの知らせに添える「取り消す」（受け取ったら下ろす）
+    /// 閉じたあとの知らせに添える「元に戻す」（受け取ったら下ろす）
     func consumeArrivalUndo() -> (@MainActor () async -> Bool)? {
         defer { stuckUndo = nil }
         return stuckUndo

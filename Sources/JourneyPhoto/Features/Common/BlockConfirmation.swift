@@ -72,6 +72,14 @@ enum BlockConfirmationText {
     /// ブロックできなかったとき（サーバーの断りの文が無いとき）
     static var failed: String { L("ブロックできませんでした", "Couldn't block") }
 
+    /// ブロックしている人のページ（2026-12-23 判断、札 #1055）
+    static var blockedTitle: String { L("ブロックしています", "You've blocked this person") }
+    static var blockedMessage: String {
+        sentences(L("おたがいの投稿、ストーリー、メッセージ、通知は見えません。",
+                    "You can't see each other's posts, stories, messages or notifications."),
+                  L("設定の「ブロックした人」から解除できます。", "You can undo this in Settings under Blocked people."))
+    }
+
     /// 文をつなぐ（日本語は「。」で続け、英語は空白を挟む）
     private static func sentences(_ parts: String...) -> String { parts.joined(separator: L("", " ")) }
 }

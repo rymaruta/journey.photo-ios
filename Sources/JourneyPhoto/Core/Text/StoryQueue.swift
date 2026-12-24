@@ -94,7 +94,7 @@ enum StoryQueue {
     /// 数え方はストーリーの「本」（`stoppedMessage`・`discardNote` と同じ・2026-11-30）
     static func partialFailure(posted: Int, total: Int, reason: String) -> String {
         if posted == 0 { return reason }
-        return L("\(posted)本は出せましたが、残り\(total - posted)本は出せませんでした（\(reason)）",
+        return L("\(posted)本は送れましたが、残り\(total - posted)本は送れませんでした（\(reason)）",
                  "Posted \(posted), but \(total - posted) failed (\(reason))")
     }
 
@@ -112,7 +112,7 @@ enum StoryQueue {
     static func stoppedMessage(posted: Int, total: Int) -> String {
         let reason = L("送信をやめました", "Stopped sending")
         if posted == 0 { return reason }
-        return L("\(posted)本は出しました。残り\(total - posted)本は送っていません（\(reason)）",
+        return L("\(posted)本は送れました。残り\(total - posted)本は送っていません（\(reason)）",
                  "Posted \(posted). The other \(total - posted) weren't sent (\(reason))")
     }
 

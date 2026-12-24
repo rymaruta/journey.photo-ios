@@ -34,11 +34,11 @@ enum TrunkTagText {
     static let saveFailedTitle = L("タグを保存できませんでした", "Couldn\u{2019}t save the tags")
     static let saveFailedMessage = L("通信に失敗しました。選んだ内容はまだ保存されていません。",
                                      "The connection failed. What you chose hasn\u{2019}t been saved yet.")
-    /// ほかの画面の「もう一度試す」とそろえる（2026-12-12）
+    /// ほかの画面の「もう一度」とそろえる（2026-12-12）
     static var retry: String { Labels.Common.retry }
     static let closeWithoutSaving = L("保存せずに閉じる", "Close without saving")
 
-    static let offlineTitle = L("電波のあるところで選べます", "Choose where you have a signal")
+    static let offlineTitle = L("電波の届く所で選べます", "Choose where you have a signal")
     static let offlineMessage = L("いまのタグは見られます。選ぶ行は押せますが、保存は電波が戻ってからです。",
                                   "You can still see your tags. You can tap a row, but it saves once you have a signal again.")
 

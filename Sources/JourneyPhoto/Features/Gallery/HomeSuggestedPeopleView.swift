@@ -156,14 +156,7 @@ struct HomeSuggestedPeopleView: View {
             return
         } catch {
             toasts.show((error as? LocalizedError)?.errorDescription
-                        ?? Self.followFailed(wanted: wants), kind: .failure)
+                        ?? Labels.Common.followFailed(wanted: wants), kind: .failure)
         }
-    }
-
-    /// 理由の分からない失敗の知らせ。2026-12-21 判断: 前は「うまくいきませんでした」で、何がだめだったか分からなかった。
-    /// 押した操作で言う（通知の「フォローし返す」と同じ「フォローできませんでした」）
-    nonisolated static func followFailed(wanted: Bool) -> String {
-        wanted ? L("フォローできませんでした", "Couldn't follow")
-               : L("フォローを外せませんでした", "Couldn't unfollow")
     }
 }

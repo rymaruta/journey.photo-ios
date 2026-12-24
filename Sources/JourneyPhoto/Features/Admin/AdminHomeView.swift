@@ -453,7 +453,7 @@ enum AdminText {
         if case .unreview = undo {
             return L("確認の位置が進んだため、元に戻せませんでした", "The review position has moved on, so it couldn't be undone")
         }
-        return L("取り消せませんでした。電波のあるところでもう一度お試しください",
+        return L("元に戻せませんでした。電波の届く所でもう一度お試しください",
                  "Couldn\u{2019}t undo. Try again where you have a signal.")
     }
     // 写真の確認

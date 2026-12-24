@@ -14,7 +14,7 @@ final class BadgeGuideTests: XCTestCase {
         XCTAssertEqual(BadgeGuide.howTo("place", progress: BadgeProgress(count: 0, tier: 0, next: 1)),
                        "同じ観光スポットを春夏秋冬に撮ると、銅のメダル。\nいまは0か所です。")
         XCTAssertEqual(BadgeGuide.howTo("countries", progress: BadgeProgress(count: 2, tier: 0, next: 3)),
-                       "3の国と地域で撮ると、銅のメダル。\nいまは2つです。")
+                       "3の国と地域で撮ると、銅のメダル。\nいまは2か所です。")
         // 進み具合が読めない回は数を言わない（0 と言わない）
         XCTAssertFalse(BadgeGuide.howTo("castle", progress: nil).contains("0"))
     }
@@ -58,7 +58,7 @@ final class BadgeGuideTests: XCTestCase {
         XCTAssertEqual(BadgeGuide.countLine("evening", progress: BadgeProgress(count: 128, tier: 3, next: 200)),
                        "日の入り前の1時間に撮った写真\u{2002}128枚")
         XCTAssertNil(BadgeGuide.countLine("evening", progress: nil), "読めていない数を出した")
-        XCTAssertEqual(BadgeGuide.amount("countries", 12), "12")
+        XCTAssertEqual(BadgeGuide.amount("countries", 12), "12か所")
         XCTAssertEqual(BadgeGuide.earnedTitle(EarnedBadge(key: "evening", tier: 3, at: nil)), "夕方の光が、\n金になりました")
         XCTAssertEqual(BadgeGuide.earnedTitle(EarnedBadge(key: "castle", tier: 1, at: nil)), "城のメダルを\n手に入れました")
         XCTAssertEqual(BadgeGuide.earnedTitle(EarnedBadge(key: "first", tier: 1, at: nil)), "最初の一枚のメダルを\n手に入れました")

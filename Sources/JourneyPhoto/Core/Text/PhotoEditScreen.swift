@@ -597,7 +597,7 @@ enum UploadEditRules {
         !isStaged && !isWorking
     }
 
-    static let editLockMessage = L("前の送信が届いている可能性があるため、この写真は編集できません。まず「投稿する」をもう一度押してください",
+    static let editLockMessage = L("前の送信が届いているかもしれません。先に、投稿をもう一度送ってください。",
                                    "Your last attempt may have gone through, so this photo can't be edited. Tap Post again first.")
 
     /// 編集した写真を書き出せなかったときの知らせ。**抜け道を添える**——書き出しが毎回落ちる写真でも、

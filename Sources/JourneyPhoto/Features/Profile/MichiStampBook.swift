@@ -101,7 +101,7 @@ struct MichiCounts: View {
                 .foregroundStyle(StampInk.swiftUIColor(StampInk.sumiSoft))
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(L("\(stations)駅、\(prefectures)県", "\(stations) stations in \(prefectures) prefectures"))
+        .accessibilityLabel(L("\(stations)駅、\(prefectures)か所", "\(stations) stations in \(prefectures) prefectures"))
     }
 }
 

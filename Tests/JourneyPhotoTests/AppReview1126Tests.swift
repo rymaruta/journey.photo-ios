@@ -106,7 +106,7 @@ final class AppReview1126Tests: XCTestCase {
         XCTAssertTrue(link.contains("SongPickerText.appleMusicURL(for: song)"))
         XCTAssertTrue(link.contains("openURL(url)"))
         XCTAssertTrue(link.contains(".frame(minWidth: WebTheme.minTapTarget)"), "リンクの当たりが 44pt に満たない")
-        XCTAssertTrue(link.contains(".contentShape(VerticalSlackShape(slack: Self.verticalSlack))"))
+        XCTAssertTrue(link.contains(".contentShape(VerticalSlackShape(slack: Self.verticalSlack, lift: hitLift))"))
         // 当たりは上下だけ広げる（左の曲の再生のボタンに食い込まない・2026-12-10）
         let text = CGRect(x: 200, y: 14, width: 120, height: 16)
         let hit = VerticalSlackShape.hitRect(text, slack: AppleMusicLink.verticalSlack)
@@ -122,7 +122,7 @@ final class AppReview1126Tests: XCTestCase {
         XCTAssertTrue(link.contains("ground == .photo ? WebTheme.foreground : WebTheme.accent"))
 
         XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Common/MiniPlayerBar.swift")
-            .contains("AppleMusicLink(song: song, ground: inSongPicker ? .dark : .photo, compact: true)"))
+            .contains("AppleMusicLink(song: song, ground: inSongPicker ? .dark : .photo, compact: true, hitLift: MiniPlayerBar.linkHitLift)"))
         XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Common/SongRow.swift").contains("AppleMusicLink(song: song)"))
         // マイページの BGM は見出しの中の曲の行（高さ 44、曲名と歌手名の2段・2026-12-10）。
         // リンクは行の右（大きな文字では曲の下）に、どちらの形でも残す

@@ -53,7 +53,7 @@ final class PassWiringTests: XCTestCase {
         XCTAssertTrue(sheet.contains("if comment == nil && passNote == nil {\n                hidden.markReported"),
                       "ひとことの通報で写真を隠している")
         let menu = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassCardMenu.swift")
-        for word in ["写真を通報する", "書かれた言葉を通報する", "ひとことを伏せる", "ひとことを出す"] {
+        for word in ["写真を通報する", "書かれた言葉を通報する", "ひとことを隠す", "ひとことを出す"] {
             XCTAssertTrue(menu.contains(word), word)
         }
         let pick = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassCardPickView.swift")
@@ -139,7 +139,7 @@ final class PassWiringTests: XCTestCase {
         let viewer = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassViewerView.swift")
         for part in ["PassSpinTicket(yaw: yaw", "spin.liveYaw(", "PassSpinGesture.classify(",
                      "SpinMotion.snapTarget(",
-                     "accessibilityAction(named: L(\"次の乗車券\"", "accessibilityAction(named: L(\"写真を全面で見る\""] {
+                     "accessibilityAction(named: L(\"次の乗車券\"", "Button(L(\"写真を全面で見る\""] {
             XCTAssertTrue(viewer.contains(part), part)
         }
         // 回す描き方・手つきは共有の部品（自分のカードの見本も使う・`PassOwnCardSpinTests`）

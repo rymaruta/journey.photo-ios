@@ -34,7 +34,7 @@ struct InviteView: View {
     @State private var isJoining = false
     @State private var message: String?
     /// 読み込みの失敗が**押し直せば直りうる**ものか（圏外・5xx）。
-    /// 失効した招待（4xx）に「もう一度試す」を出しても何も変わらない
+    /// 失効した招待（4xx）に「もう一度」を出しても何も変わらない
     @State private var canRetry = false
     /// 未ログインの「新規登録」「ログイン」から開くログイン画面（札 #630）
     @State private var signInAsk: SignInRequest?
@@ -131,7 +131,7 @@ struct InviteView: View {
             VStack(alignment: .leading, spacing: 0) {
                 mosaic(photos)
                 VStack(alignment: .leading, spacing: JPSpace.xs) {
-                    Text(eyebrow: L("共有アルバムに招待されています", "SHARED ALBUM\u{2002}YOU'RE INVITED"))
+                    Text(eyebrow: L("共同アルバムに招待されています", "SHARED ALBUM\u{2002}YOU'RE INVITED"))
                         .jpEyebrow()
                         .foregroundStyle(WebTheme.accent)
                         .accessibilityHidden(true)

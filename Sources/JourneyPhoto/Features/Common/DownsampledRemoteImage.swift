@@ -18,7 +18,7 @@ import FoundationNetworking
 /// 取りに行くのは `URLSession.shared`＝`URLCache.shared` で、`AsyncImage` と同じ控えを使う
 /// （ログアウトで空にする控えもこれ・`AuthStore.responseCache`）。
 ///
-/// 見た目は `RemoteImage` と同じ（地の色・読み込み中の輪・失敗の記号・自動で1回だけ読み直す）。
+/// 見た目は `RemoteImage` と同じ（読み込み中は地の灰色の面だけ・失敗の記号・自動で1回だけ読み直す）。
 /// 押して読み直す記号は**既定では出さない**——旅の一冊ではページ全体が `NavigationLink` なので、
 /// ボタンを置くと押下を奪う（`RemoteImage.allowsManualRetry` の注記と同じ理由）。出してよい所だけ
 /// 呼ぶ側が `allowsManualRetry` を true にする（2026-12-21: ホームの写真と発見フィード）
@@ -48,8 +48,6 @@ struct DownsampledRemoteImage: View {
     var imageMemory: DecodedImageMemory<UIImage> = DownsampledRemoteImage.memory
     /// 出せないときに、記号の代わりに置く頭文字（人の顔・`FaceImage`）。nil なら記号
     var placeholderInitial: String? = nil
-    /// 読み込み中に輪を出すか。人の顔は出さない（`FaceImage`）
-    var showsProgress = true
     /// サーバーに「無い」（404）と言われた URL の覚え。渡せば、覚えている URL は取りに行かずにすぐ出せないと決め、
     /// 404 では自動の読み直しを待たない。人の顔だけ（`FaceImage.missing`）
     var missingMemory: MissingImageMemory? = nil
@@ -79,12 +77,12 @@ struct DownsampledRemoteImage: View {
     var body: some View {
         ZStack {
             WebTheme.surface
-            // 控えに在れば、取りに行く前から出す（格子へ戻ったときに読み込み中の輪から出直さない）
+            // 控えに在れば、取りに行く前から出す（格子へ戻ったときに灰色の面から出直さない）
             if let image = (imageURL == url ? image : nil) ?? url.flatMap({ imageMemory.entry(for: $0, atLeast: neededPixels ?? DownsampledImageSize.maximum)?.image }) {
                 Image(uiImage: image).resizable().aspectRatio(contentMode: contentMode)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
             } else if DownsampledImagePhase.of(hasImage: false, failed: failed || knownMissing, hasURL: url != nil) == .failed {
-                // URL の無い写真も記号（読み込み中の輪を回し続けない・前の `RemoteImage` と同じ）
+                // URL の無い写真も記号（読み込み中のままにしない・前の `RemoteImage` と同じ）
                 if let placeholderInitial {
                     FaceInitialMark(initial: placeholderInitial)
                 } else if Self.offersManualRetry(allowed: allowsManualRetry, manualDone: manualRetries,
@@ -99,9 +97,8 @@ struct DownsampledRemoteImage: View {
                         .foregroundStyle(.tertiary)
                         .accessibilityHidden(true)
                 }
-            } else if showsProgress {
-                ProgressView()
             }
+            // 読み込み中は地の灰色の面だけ（骨組みと同じ色）。2026-12-23 判断（デザインの見直し・札 #1055）: 回る輪をやめた
         }
         .clipped()
         // 枠を測る（読む画素数を決めるため）。0 の間は読まない
@@ -155,7 +152,7 @@ struct DownsampledRemoteImage: View {
 
     /// 読みに行かずに、すぐ出せないと決めるか（2026-11-28 判断・確かめ役の指摘）。URL が無いときと、
     /// App Store の見本（`StoreDemo`）の間に見本の置き場でない URL のとき。前の `RemoteImage` は見本で読めない顔に
-    /// すぐ人の影を出していたが、ここでは取りに行って断られ、自動の読み直しを待つ間（約 1.2 秒）読み込み中の輪が出ていた
+    /// すぐ人の影を出していたが、ここでは取りに行って断られ、自動の読み直しを待つ間（約 1.2 秒）読み込み中のままだった
     /// `demo` は試験から見本かどうかを渡す口（nil ならいまの起動が見本か）
     static func failsAtOnce(_ url: URL?, demo: Bool? = nil) -> Bool {
         guard let url else { return true }
@@ -179,7 +176,7 @@ struct DownsampledRemoteImage: View {
     }
 
     private func load() async {
-        // URL の無い写真は読みに行かず、出せないと決める（輪を回し続けない・2026-10-28 確かめ役の指摘）。
+        // URL の無い写真は読みに行かず、出せないと決める（読み込み中のままにしない・2026-10-28 確かめ役の指摘）。
         // App Store の見本の間に見本の置き場でない URL も同じ（読み直しの 1.2 秒を待たずに記号を出す・`failsAtOnce`）
         guard let url, !Self.settlesAtOnce(url, missingMemory: missingMemory) else {
             if !failed {
@@ -240,35 +237,58 @@ struct DownsampledRemoteImage: View {
     }
 }
 
-/// 読めなかった写真の「押して読み直す」（写真の記号に小さな読み直しの印・`RemoteImage` の `offerTap` と同じ見た目）。
-/// 押せる幅は 44pt まで（小さな枠では枠に収める——隣を奪わない）
+/// 読めなかった写真の「もう一度」（`RemoteImage` と `DownsampledRemoteImage` で同じ物を使う）。
+/// 2026-12-23 判断（デザインの見直し・札 #1055）: 入る枠では字で「もう一度」を出す。字の入らない小さな枠では、
+/// 写真の記号に小さな読み直しの印だけ（押せる幅は 44pt まで。枠に収めて隣を奪わない）
 struct ImageRetryButton: View {
     let symbol: String
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
+            ViewThatFits {
+                withWords
+                symbolOnly
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(L("画像を読み込めませんでした。もう一度", "Image failed to load. Try again"))
+        .accessibilityAddTraits(.isButton)
+    }
+
+    private var withWords: some View {
+        VStack(spacing: JPSpace.xs) {
             Image(systemName: symbol)
                 .font(.title2)
                 .foregroundStyle(.tertiary)
-                .overlay(alignment: .bottomTrailing) {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(.secondary)
-                        .offset(x: 7, y: 4)
-                        .accessibilityHidden(true)
-                }
-                .frame(maxWidth: 44, maxHeight: 44)
-                .contentShape(Rectangle())
+            Label(Labels.Common.retry, systemImage: "arrow.clockwise")
+                .font(JPFont.footnote.weight(.semibold))
+                .foregroundStyle(WebTheme.foreground)
+                .lineLimit(1)
+                .fixedSize()
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(L("画像を読み込めませんでした。読み直す", "Image failed to load. Reload"))
-        .accessibilityAddTraits(.isButton)
+        .padding(JPSpace.xs)
+        .frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)
+        .contentShape(Rectangle())
+    }
+
+    private var symbolOnly: some View {
+        Image(systemName: symbol)
+            .font(.title2)
+            .foregroundStyle(.tertiary)
+            .overlay(alignment: .bottomTrailing) {
+                Image(systemName: "arrow.clockwise")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(.secondary)
+                    .offset(x: 7, y: 4)
+            }
+            .frame(maxWidth: WebTheme.minTapTarget, maxHeight: WebTheme.minTapTarget)
+            .contentShape(Rectangle())
     }
 }
 
 /// 絵の段のどれを出すか（画面を持たない計算・2026-10-28）。**URL が無ければ写真の記号**
-/// ——読みに行く先が無いのに読み込み中の輪を回し続けない（前の `RemoteImage` は記号を出していた）
+/// ——読みに行く先が無いのに読み込み中のままにしない（前の `RemoteImage` は記号を出していた）
 enum DownsampledImagePhase: Equatable {
     case image
     case failed

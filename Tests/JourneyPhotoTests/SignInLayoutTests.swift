@@ -157,11 +157,11 @@ final class SignInLayoutTests: XCTestCase {
                       "キーボードが出て形が替わると、打ち始めに欄が跳ねる")
     }
 
-    /// 枠つきの「アカウントを作る」をやめ、1行（リンクは真鍮）
+    /// 枠つきの「新規登録」をやめ、1行（リンクは真鍮）
     func testSwitchIsOneLineWithBrassLink() throws {
         let view = try AppSources.text("Sources/JourneyPhoto/Features/Auth/SignInView.swift")
         let line = try slice(view, from: "private var switchLine", to: "/// 外のアカウントの入口")
-        for part in [#"L("はじめての方は", "New here?")"#, #"L("アカウントを作る", "Create an account")"#,
+        for part in [#"L("はじめての方は", "New here?")"#, #"L("新規登録", "Create an account")"#,
                      #"L("アカウントをお持ちの方は", "Have an account?")"#, "WebTheme.accent", "signin.switch",
                      "minHeight: SignInLayout.switchHeight"] {
             XCTAssertTrue(line.contains(part), "切り替えの一行に \(part) が無い")
@@ -195,7 +195,7 @@ final class SignInLayoutTests: XCTestCase {
         let view = try AppSources.text("Sources/JourneyPhoto/Features/Auth/SignInView.swift")
         let messages = try slice(view, from: "private var messages", to: "/// 欄（いちばん詰めた形では")
         XCTAssertFalse(messages.contains(".padding(.bottom"), "失敗の文の下の間を模型の寸法から変えている")
-        XCTAssertTrue(view.contains("authField(L(\"メールアドレス\", \"Email\"), group: \"signin.email.field\")"),
+        XCTAssertTrue(view.contains("authField(L(\"メールアドレス\", \"Email\"), group: \"signin.email.field\", isWrong: wrongCredentials)"),
                       "メールの欄のまとまりに試験が測る識別子が無い")
         let flow = try AppSources.text("UITests/JourneyPhotoUITests/CriticalFlowTests.swift")
         XCTAssertTrue(flow.contains("XCTAssertLessThanOrEqual(field.frame.minY - error.frame.maxY, 20"),
@@ -208,6 +208,48 @@ final class SignInLayoutTests: XCTestCase {
         let view = try AppSources.text("Sources/JourneyPhoto/Features/Auth/SignInView.swift")
         let button = try slice(view, from: "focusedField = nil\n                Task { await submitCredentials() }", to: ".accessibilityIdentifier(\"signin.submit\")")
         XCTAssertFalse(button.isEmpty, "主ボタンで送るときにキーボードを下ろしていない")
+        // 送っている間の輪と読み上げ、違う欄の赤い縁と読み上げ、再設定の題（札 #1055 の行10）
+        XCTAssertTrue(button.contains("primaryLabel(") && button.contains(".accessibilityValue(sendingValue)"), "送信中の輪か読み上げが無い")
+        XCTAssertEqual(view.components(separatedBy: "isWrong: wrongCredentials").count - 1, 2, "赤い縁がメールとパスワードの2つの欄に無い")
+        XCTAssertEqual(view.components(separatedBy: ".accessibilityHint(wrongHint)").count - 1, 2, "違う欄の読み上げが無い")
+        let reset = try slice(view, from: "private var resetSection", to: "private func requestReset")
+        XCTAssertLessThan(try position(of: "Text(Self.resetTitle)", in: reset), try position(of: "signin.reset.email", in: reset),
+                          "再設定の最初の画面の題が欄の上に無い")
+    }
+
+    // MARK: - 札 #1055 の行10
+
+    /// 欄の縁を赤にするのは、ログインでメールアドレスかパスワードが違うときだけ
+    @MainActor
+    func testMarksFieldsOnlyForWrongCredentials() {
+        let wrong = AuthMessage.text(for: .notAuthorized)
+        XCTAssertTrue(SignInLayout.marksFields(mode: .signIn, failure: .notAuthorized, message: wrong))
+        // アカウントが無いときも同じ見え方（在るかどうかを教えない）
+        XCTAssertTrue(SignInLayout.marksFields(mode: .signIn, failure: .userNotFound, message: wrong))
+        for failure in [AuthFailure.network, .limitExceeded, .userNotConfirmed, .passwordResetRequired, .other] {
+            XCTAssertFalse(SignInLayout.marksFields(mode: .signIn, failure: failure, message: AuthMessage.text(for: failure)),
+                           "欄を直しても変わらない失敗で赤くした（\(failure)）")
+        }
+        XCTAssertFalse(SignInLayout.marksFields(mode: .signIn, failure: .notAuthorized, message: AuthStore.appleSignInFailed),
+                       "Apple の失敗で欄を赤くした")
+        XCTAssertFalse(SignInLayout.marksFields(mode: .signIn, failure: .notAuthorized, message: nil), "文を消したのに赤が残る")
+        XCTAssertFalse(SignInLayout.marksFields(mode: .resetRequested, failure: .notAuthorized, message: wrong))
+    }
+
+    /// 送っている間、主ボタンは薄くしない（中の輪が見える）
+    func testPrimaryButtonStaysClearWhileSending() {
+        XCTAssertEqual(SignInLayout.primaryOpacity(enabled: false, sending: true), 1)
+        XCTAssertEqual(SignInLayout.primaryOpacity(enabled: true, sending: false), 1)
+        XCTAssertEqual(SignInLayout.primaryOpacity(enabled: false, sending: false), 0.4)
+    }
+
+    /// 再設定では、上の「いいねするにはログインしてください」などの一言を出さない
+    func testResetHidesReason() {
+        XCTAssertEqual(SignInView.shownReason(mode: .signIn, signIn: "a", signUp: "b"), "a")
+        XCTAssertEqual(SignInView.shownReason(mode: .signUp, signIn: "a", signUp: "b"), "b")
+        XCTAssertEqual(SignInView.shownReason(mode: .signUp, signIn: "a", signUp: nil), "a")
+        XCTAssertNil(SignInView.shownReason(mode: .resetRequested, signIn: "a", signUp: "b"))
+        XCTAssertNil(SignInView.shownReason(mode: .resetConfirm, signIn: "a", signUp: "b"))
     }
 
     /// 模型 NL2x の寸法（見出しは 2026-11-25 owner「タイトルとかも小さい」で 40・32・28）

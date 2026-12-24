@@ -51,14 +51,14 @@ final class ToastCenter: ObservableObject {
 
     /// 出している時間。Web と同じ 3 秒
     static let duration: TimeInterval = 3
-    /// 「取り消す」を添えた知らせの時間（下書きの「元に戻す」と同じ約6秒・`DraftLibrary.undoSeconds`）
+    /// 「元に戻す」を添えた知らせの時間（下書きの「元に戻す」と同じ約6秒・`DraftLibrary.undoSeconds`）
     static let undoDuration: TimeInterval = 6
 
-    /// 知らせに添える「取り消す」（2026-11-12 判断・トランクの案: 押せばすぐ決まり、取り消しで戻す）。
+    /// 知らせに添える「元に戻す」（2026-11-12 判断・トランクの案: 押せばすぐ決まり、取り消しで戻す）。
     /// `run` は戻せたかを返す。戻せなければ `failure` の一言を失敗の知らせで出す（黙って消さない）
     struct Undo {
         let title: String
-        var failure: String = L("取り消せませんでした。電波のあるところでもう一度お試しください",
+        var failure: String = L("元に戻せませんでした。電波の届く所でもう一度お試しください",
                                 "Couldn\u{2019}t undo. Try again where you have a signal.")
         let run: @MainActor () async -> Bool
     }
@@ -66,7 +66,7 @@ final class ToastCenter: ObservableObject {
     static let actionDuration: TimeInterval = 6
 
     @Published private(set) var current: Message?
-    /// いまの知らせに添えた「取り消す」（無ければ nil）。知らせが替わる・消えると一緒に消える
+    /// いまの知らせに添えた「元に戻す」（無ければ nil）。知らせが替わる・消えると一緒に消える
     @Published private(set) var undo: Undo?
 
     private var hideTask: Task<Void, Never>?
@@ -79,7 +79,7 @@ final class ToastCenter: ObservableObject {
     @Published var keepClearAbove: CGFloat?
 
     /// 押せる一手（`actionTitle`・`action`）を付けて出す（1.1.83「カードにする」）。どちらも無ければ知らせだけ。
-    /// 1.1.84 のまとめ: 「取り消す」（`undo`・トランク）と同じ部品に両方を残す。こちらで出すと前の「取り消す」は消える
+    /// 1.1.84 のまとめ: 「元に戻す」（`undo`・トランク）と同じ部品に両方を残す。こちらで出すと前の「元に戻す」は消える
     func show(_ text: String, kind: Message.Kind = .success, actionTitle: String? = nil, action: (() -> Void)? = nil) {
         show(text, kind: kind, actionTitle: actionTitle, action: action, secondaryTitle: nil, secondaryAction: nil)
     }
@@ -114,12 +114,12 @@ final class ToastCenter: ObservableObject {
         scheduleHide(current?.action == nil ? Self.duration : Self.actionDuration)
     }
 
-    /// 「取り消す」を添えて出す（約6秒）。押すと `run` を1回だけ流して知らせを消す
+    /// 「元に戻す」を添えて出す（約6秒）。押すと `run` を1回だけ流して知らせを消す
     func show(_ text: String, kind: Message.Kind = .success, undo: Undo?) {
         show(text, kind: kind, seconds: undo == nil ? Self.duration : Self.undoDuration, undo: undo)
     }
 
-    /// 出す時間を決めて「取り消す」を添える（部品箱の「付けました　元に戻す」は 3 秒・札 #711。続けて押す画面なので短く）
+    /// 出す時間を決めて「元に戻す」を添える（部品箱の「付けました　元に戻す」は 3 秒・札 #711。続けて押す画面なので短く）
     func show(_ text: String, kind: Message.Kind = .success, seconds: TimeInterval, undo: Undo?) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         // 空の知らせは出さない（何も伝えない帯が画面を覆う）
@@ -183,7 +183,7 @@ final class ToastCenter: ObservableObject {
         dismiss()
     }
 
-    /// 「取り消す」を押した。知らせを消してから戻す（続けて押しても1回だけ）。
+    /// 「元に戻す」を押した。知らせを消してから戻す（続けて押しても1回だけ）。
     /// 戻せなかったら失敗の知らせで一言（2026-11-12 判断・確かめ役の指摘: 失敗が伝わらなかった）
     func performUndo() async {
         guard let undo else { return }

@@ -65,14 +65,14 @@ enum TripShareText {
         L("共有すると、2人で日程を変えられて、プランの中で話せます", "Once shared, you can both edit the plan and chat in it")
     }
     static var invite: String { L("仲間を誘う", "Invite") }
-    static func inviteTitle(_ title: String) -> String { L("\(title)に誘う", "Invite to \(title)") }
+    static func inviteTitle(_ title: String) -> String { L("「\(title)」に誘う", "Invite to \(title)") }
     static var inviteNote: String {
         L("リンクを受け取った人は、アプリが無くても Web で見て参加できます", "People with the link can view and join on the web, even without the app")
     }
     static var leave: String { L("このプランから抜ける", "Leave this trip") }
     static var leaveConfirm: String {
-        L("抜けると、このプランと会話が見えなくなります。もう一度入るには招待リンクが要ります。",
-          "You'll no longer see this trip or its chat. You'll need an invite link to rejoin.")
+        L("このプランから抜けますか？抜けると、このプランと会話が見えなくなります。もう一度入るには招待リンクが要ります。",
+          "Leave this trip? You'll no longer see this trip or its chat. You'll need an invite link to rejoin.")
     }
 
     /// 項目の下の「[名前]が足しました」（自分が足した項目・足した人が分からない項目は出さない）

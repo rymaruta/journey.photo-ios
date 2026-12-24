@@ -123,12 +123,20 @@ runs:
         set -euo pipefail
         mkdir -p build/ios/test build/logs
         export XCODE_LOG="build/logs/xcodebuild-$PART.log"
+        # 前のアプリを閉じられない（Failed to terminate）ときに、その場でアプリの積みを取る見張り。1台で流す回
+        # （`ios-testflight.yml`）にだけ在り、分けて流す回では原因が残らなかった（2026-12-24・#1062）。テストの成否は変えない
+        watcher=""
+        if [ "$PART" != "unit" ]; then bash Tools/hang-sample.sh "$XCODE_LOG" & watcher=$!; fi
+        status=0
         case "$PART" in
-          unit)  bash Tools/xcode-test.sh unit build/ios/test/Unit.xcresult ;;
-          first) bash Tools/xcode-test.sh ui build/ios/test/Test-first.xcresult build/products-in/ui-plan/first.txt ;;
-          [0-9]) bash Tools/xcode-test.sh ui "build/ios/test/Test-$PART.xcresult" "build/products-in/ui-plan/part-$PART.txt" ;;
-          *) echo "::error::知らない組: $PART"; exit 2 ;;
+          unit)  bash Tools/xcode-test.sh unit build/ios/test/Unit.xcresult || status=$? ;;
+          first) bash Tools/xcode-test.sh ui build/ios/test/Test-first.xcresult build/products-in/ui-plan/first.txt || status=$? ;;
+          [0-9]) bash Tools/xcode-test.sh ui "build/ios/test/Test-$PART.xcresult" "build/products-in/ui-plan/part-$PART.txt" || status=$? ;;
+          *) echo "::error::知らない組: $PART"; status=2 ;;
         esac
+        # 落ちた直後のアプリの積みを取り終えるのを待ってから止める
+        if [ -n "$watcher" ]; then sleep 20; kill "$watcher" 2>/dev/null || true; fi
+        exit "$status"
 
     # 公開リポジトリではxcresult・添付画像・生ログをArtifactに保存しない。
     # テスト失敗の詳細はジョブのSummaryで確認する。

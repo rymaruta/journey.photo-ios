@@ -29,14 +29,14 @@ final class TrunkEasy183Tests: XCTestCase {
     func testToastUndoRunsOnceAndClears() async {
         let toasts = ToastCenter()
         var runs = 0
-        toasts.show("付けました", undo: ToastCenter.Undo(title: "取り消す") { runs += 1; return true })
+        toasts.show("付けました", undo: ToastCenter.Undo(title: "元に戻す") { runs += 1; return true })
         XCTAssertNotNil(toasts.undo)
         await toasts.performUndo()
         await toasts.performUndo()
         XCTAssertEqual(runs, 1, "取り消しが2回流れた")
         XCTAssertNil(toasts.current, "取り消したのに知らせが残る")
         // 取り消しの無い知らせに替わったら、前の取り消しは消える（別の知らせで前の操作を戻さない）
-        toasts.show("付けました", undo: ToastCenter.Undo(title: "取り消す") { runs += 1; return true })
+        toasts.show("付けました", undo: ToastCenter.Undo(title: "元に戻す") { runs += 1; return true })
         toasts.show("ほかの知らせ")
         XCTAssertNil(toasts.undo)
         XCTAssertEqual(ToastCenter.undoDuration, 6)
@@ -46,11 +46,11 @@ final class TrunkEasy183Tests: XCTestCase {
     @MainActor
     func testToastUndoFailureIsTold() async throws {
         let toasts = ToastCenter()
-        toasts.show("付けました", undo: ToastCenter.Undo(title: "取り消す") { false })
+        toasts.show("付けました", undo: ToastCenter.Undo(title: "元に戻す") { false })
         await toasts.performUndo()
         let shown = try XCTUnwrap(toasts.current, "取り消せなかったのに何も言わない")
         XCTAssertEqual(shown.kind, .failure)
-        XCTAssertEqual(shown.text, "取り消せませんでした。電波のあるところでもう一度お試しください")
+        XCTAssertEqual(shown.text, "元に戻せませんでした。電波の届く所でもう一度お試しください")
         XCTAssertNil(toasts.undo, "失敗の知らせにまた取り消しが付いている")
     }
 
@@ -154,7 +154,7 @@ final class TrunkEasy183Tests: XCTestCase {
         XCTAssertEqual(TrunkGachaText.afterUnsure(coinsBefore: 3, coinsAfter: 3), "回せませんでした。通信できる所で、もう一度お試しください。硬貨は減っていません。")
         XCTAssertEqual(TrunkGachaText.afterUnsure(coinsBefore: 3, coinsAfter: 2), "回せていました。出た部品は部品箱にあります")
         XCTAssertEqual(TrunkGachaText.afterUnsure(coinsBefore: 3, coinsAfter: nil),
-                       "回せたか分かりませんでした。電波のある所で部品箱を開くと分かります")
+                       "回せたか分かりませんでした。電波の届く所で部品箱を開くと分かります")
         XCTAssertFalse(TrunkGachaText.afterUnsure(coinsBefore: 3, coinsAfter: nil).contains("減っていません"))
     }
 

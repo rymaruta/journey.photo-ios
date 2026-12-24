@@ -4,8 +4,8 @@ import Foundation
 // 主ボタン1つで最後まで・押せばすぐ決まり、「取り消す」「ひとつ戻す」で戻す。SwiftUI を読まない層（Linux でテストできる）。
 
 extension TrunkText {
-    /// 知らせの「取り消す」
-    static var undoTitle: String { L("取り消す", "Undo") }
+    /// 知らせの「元に戻す」
+    static var undoTitle: String { L("元に戻す", "Undo") }
 
     /// 届いた画面で貼って閉じたあとの知らせ（1 枚は今までどおり・何枚もはおまかせの所へ貼ったこと）
     /// まとめて貼る途中で貼れなかった分（`left`）があれば、貼れた枚数と手持ちに残った枚数を言う
@@ -73,7 +73,7 @@ extension TrunkGachaText {
         switch phase {
         case .idle:
             if coins == 0 {
-                return L("公開の投稿1件で、硬貨を1枚もらえます（1日3枚まで）", "You get one coin per public post (up to 3 a day)")
+                return L("公開の投稿1件で、硬貨が1枚もらえます（1日3枚まで）", "You get one coin per public post (up to 3 a day)")
             }
             return offline ? L("電波が戻ると回せます", "You can turn it once you\u{2019}re back online")
                 : L("ハンドルを指で回しても出ます", "You can also turn the handle with your finger")
@@ -97,7 +97,7 @@ extension TrunkGachaText {
     /// 読み直せなければ分からないと言う（分からないことを「減っていません」と言わない）
     static func afterUnsure(coinsBefore: Int, coinsAfter: Int?) -> String {
         guard let after = coinsAfter else {
-            return L("回せたか分かりませんでした。電波のある所で部品箱を開くと分かります",
+            return L("回せたか分かりませんでした。電波の届く所で部品箱を開くと分かります",
                      "Couldn\u{2019}t tell whether it turned. Open your parts box where you have a signal to see.")
         }
         if after < coinsBefore {

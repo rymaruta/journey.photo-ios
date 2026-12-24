@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// 他の人のプロフィール（板 31）。
 ///
@@ -124,7 +125,7 @@ struct UserProfileView: View {
                         user: ReportSheet.UserReport(userId: userId, name: model.shownName ?? ""))
         }
         .blockConfirmation(isPresented: $showBlockConfirm) {
-            Task { await model.block(userId: userId, environment: environment, store: hidden, toasts: toasts) }
+            Task { await run(.block) }
         }
         .onAppear {
             switch front.appear() {
@@ -268,7 +269,6 @@ struct UserProfileView: View {
                         if let height = tabRow.record(frame, height: tabRowHeight) { tabRowHeight = height }
                     }
 
-                photoBanners
                 // 最低の高さは「見えている高さ − 札の行と間」（いちばん下まで送っても札の行が上端に残る）
                 ProfileTabPager(tabs: ProfileTab.tabs(isMe: false), selection: $tab,
                                 minHeight: ProfileTabScroll.minPageHeight(viewport: scrollHeight, visibleTop: visibleTop,
@@ -397,36 +397,28 @@ struct UserProfileView: View {
         }
     }
 
-    /// 札の上の知らせ（どの札でも同じ所に出す）
-    @ViewBuilder
-    private var photoBanners: some View {
-        if let action = model.actionMessage {
-            // **一覧の代わりではなく、一覧に添える**（マイページと同じ）
-            Text(action)
-                .font(.footnote)
-                .foregroundStyle(WebTheme.danger)
-                .padding(.horizontal, ProfileV2.gutter)
-        }
-    }
-
     /// 札ごとの中身。**`tab` ではなく渡された札で分ける**——選んでいない札も持ち続ける（`ProfileTabPager`）
     @ViewBuilder
     private func tabContent(_ tab: ProfileTab) -> some View {
-        if let message = model.errorMessage {
+        switch UserProfileContent.resolve(errorMessage: model.errorMessage, isBlocked: isBlocked,
+                                          photoCount: model.photoCount,
+                                          fetched: model.photos.count, shown: shownPhotos.count) {
+        case .error(let message):
             ErrorBanner(message: message) {
                 Task { await model.load(userId: userId, environment: environment, viewerId: auth.userId) }
             }
-        } else if model.photos.isEmpty && model.photoCount == .failed {
-            // **取れなかったのを「まだありません」と言わない**（数の札も「—」）
+        case .blocked:
+            blockedState
+        case .photosFailed:
             ErrorBanner(message: Labels.Common.loadFailed) {
                 Task { await model.load(userId: userId, environment: environment, viewerId: auth.userId) }
             }
-        } else if shownPhotos.isEmpty && !isBlocked && model.photoCount == .pending {
-            // ブロックを解いて読み直すまでの間。「まだありません」と言わない（v2: 格子の骨格）。
+        case .loading:
+            // 🔴 地図の札でも、読み込み中に「撮影地の分かる写真がありません」と言わない。
             // 2026-11-12 判断（第2章）: 字の線は付けず格子だけ（格子と同じ形）
             JPLoadingState(kind: .photoGrid(count: 9))
-        } else if shownPhotos.isEmpty && !model.isLoading {
-            // 全部通報・持ち主をブロックして戻った回も、白紙にせず案内を出す。
+        case .empty:
+            // 全部通報して戻った回も、白紙にせず案内を出す。
             // 2026-11-12 判断（第2章「画面の状態とそろえ」）: 空の一手も**ほかの画面と同じボタン1つ**
             // （写真の無い画面の主ボタン＝真鍮の塗り＋墨）。以前は真鍮の下線の字で、空の形が画面ごとに割れていた
             // 見出しは「公開された写真」のまま（見ている人に見えるのは公開の写真だけ）。自分のページなら自分向けの文と一手
@@ -435,17 +427,11 @@ struct UserProfileView: View {
                        actionTitle: empty.actionTitle, actionIdentifier: empty.actionIdentifier) {
                 if empty.isSelf { TabRouter.shared.openPost(.photo) } else { TabRouter.shared.openSearch() }
             }
-        } else if tab == .map && shownPhotos.isEmpty {
-            // 🔴 **読み込み中の空の地図に「撮影地の分かる写真がありません」と言わない。**
-            // 「読み終えて0枚」は上の枝で済んでいるので、ここに来るのは読み込み中だけ
-            // （マイページの読み込み中と同じ骨格）
-            JPLoadingState(kind: .rows)
-                .padding(.horizontal, ProfileV2.gutter)
-        } else if tab == .map {
+        case .photos where tab == .map:
             // 相手のページでも「どこで撮ったか」を出す（モック11 と同じ並び）
             // シートの中でブロック／通報して閉じたら、格子も絞り直す（`onAppear` は来ない）
             MyPhotosMap(photos: shownPhotos, isMine: false, onSheetDismiss: { dropped = hidden.snapshot })
-        } else {
+        case .photos:
             LazyVGrid(columns: columns, spacing: ProfileV2.gridSpacing) {
                 ForEach(shownPhotos) { photo in
                     PhotoZoomLink(photo: photo) { PhotoDetailView(photo: photo, context: shownPhotos) } label: {
@@ -502,6 +488,7 @@ struct UserProfileView: View {
                     followButton
                 }
             }
+            actionFailureBand
             VStack(alignment: .leading, spacing: JPSpace.xxs) {
                 HStack(spacing: 6) {
                     Text(model.shownName ?? "—")
@@ -539,6 +526,49 @@ struct UserProfileView: View {
         }
         .padding(.horizontal, ProfileV2.gutter)
         .padding(.top, hasCover ? -ProfileCover.avatarOverlap : 8)
+    }
+
+    /// 押した操作の失敗。**押したボタンのすぐ下**に出し、その場でやり直せる（2026-12-23 判断、札 #1055。
+    /// 前は札の行の下に赤い字だけで、ボタンから離れていた）
+    @ViewBuilder
+    private var actionFailureBand: some View {
+        if let failure = model.actionFailure, canAct {
+            JPFailureBand(title: failure.title, reason: failure.reason, isBusy: model.isWorking,
+                          identifier: "userProfile.actionFailed") {
+                Task { await run(failure.action) }
+            }
+        }
+    }
+
+    /// ブロックしている人の頁の中身。写真が無い人と見分けが付くように、わけと解除のしかたを言う
+    private var blockedState: some View {
+        EmptyState(icon: "nosign", title: BlockConfirmationText.blockedTitle, message: BlockConfirmationText.blockedMessage,
+                   actionTitle: UserProfileEmpty(isSelf: false).actionTitle,
+                   actionIdentifier: "userProfile.blockedFindOthers", actionLook: .outline) {
+            TabRouter.shared.openSearch()
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("userProfile.blocked")
+    }
+
+    /// フォローする、外す、ブロックする。**押したときも「もう一度」も同じ道を通る**。失敗は読み上げでも知らせる
+    /// - Parameter whenFollowed: フォローできた直後に行う（写真とストーリーの読み直しの通信を待たせない）
+    private func run(_ action: ProfileActionFailure.Action, whenFollowed: () -> Void = {}) async {
+        switch action {
+        case .follow(let wanted):
+            await model.toggleFollow(userId: userId, environment: environment, follow: wanted)
+            announceFailure()
+            if model.isFollowing { whenFollowed() }
+            await refreshAfterFollow()
+        case .block:
+            await model.block(userId: userId, environment: environment, store: hidden, toasts: toasts)
+            announceFailure()
+        }
+    }
+
+    private func announceFailure() {
+        guard let failure = model.actionFailure else { return }
+        UIAccessibility.post(notification: .announcement, argument: failure.spoken)
     }
 
     /// 数の並び（板 v2 UserProfile: 数字の下に名前の札を間 24 で「フォロワー・フォロー中・写真」）。
@@ -694,12 +724,10 @@ struct UserProfileView: View {
             afterSignIn = nil
         case .run:
             afterSignIn = nil
-            await model.toggleFollow(userId: userId, environment: environment, follow: true)
-            if model.isFollowing {
+            await run(.follow(true)) {
                 // 押してからログインまで間が空くので、済んだことを一言で知らせる（案の模型 A4）
                 toasts.show(ProfileLine.followedNotice(name: model.shownName))
             }
-            await refreshAfterFollow()
         }
     }
 
@@ -729,10 +757,7 @@ struct UserProfileView: View {
             if model.isFollowing {
                 showUnfollowConfirm = true
             } else {
-                Task {
-                    await model.toggleFollow(userId: userId, environment: environment, follow: true)
-                    await refreshAfterFollow()
-                }
+                Task { await run(.follow(true)) }
             }
         } label: {
             ProfileFollowButtonLabel(isFollowing: model.isFollowing)
@@ -744,10 +769,7 @@ struct UserProfileView: View {
         .unfollowConfirmation(isPresented: $showUnfollowConfirm) {
             // **向きは押した時点で決める。** 確認が出ている間に読み込みが「もう外れていた」を
             // 書いても、「外す」を選んだのに follow を送らない
-            Task {
-                await model.toggleFollow(userId: userId, environment: environment, follow: false)
-                await refreshAfterFollow()
-            }
+            Task { await run(.follow(false)) }
         }
     }
 }
@@ -778,7 +800,7 @@ final class UserProfileViewModel: ObservableObject {
     @Published private(set) var isMissing = false
     /// フォロー・ブロックの失敗。**読み込みの失敗（`errorMessage`）と分ける**
     /// ——同じ欄だと、押し損ねただけで格子と地図が知らせ1枚に置き換わっていた
-    @Published private(set) var actionMessage: String?
+    @Published private(set) var actionFailure: ProfileActionFailure?
     /// 共通のフォロー（案8）の材料: この人のフォロワー（新しい順の最大50人）と、自分のフォロー中。
     /// 突き合わせは画面が `MutualFollowers.summary` で行う（ブロックの絞りを画面の今の値で掛ける）
     @Published private(set) var mutualSource: MutualSource?
@@ -837,7 +859,7 @@ final class UserProfileViewModel: ObservableObject {
         isLoading = true
         errorMessage = nil
         // 読み直したら前の操作の失敗も消す（再試行のあとに古い文が残る）
-        actionMessage = nil
+        actionFailure = nil
         // **読み直すたびに替えない**（`ProfileImageVersions`）。替わるのは本人が変えたとき・開き直したとき
         cacheBust = ProfileImageVersions.shared.token(for: userId)
         defer { if current() { isLoading = false } }
@@ -985,7 +1007,7 @@ final class UserProfileViewModel: ObservableObject {
     /// 名前に入れ替わると、読み込みの途中が壊れて見える
     var shownName: String? { AuthorName.forProfilePage(profile: profile, photos: photos) }
 
-    /// 🔴 **失敗は格子の上の一行（`actionMessage`）に出す**（`errorMessage` に入れない）。`errorMessage` は
+    /// 🔴 **失敗は押したボタンの下の帯（`actionFailure`）に出す**（`errorMessage` に入れない）。`errorMessage` は
     /// 読み込みの失敗で、写真の格子ごと差し替えて出す——圏外でフォローを押すと
     /// 格子が消えていた（マイページが `actionMessage` で分けたのと同じ形）
     /// - Parameter follow: 押したボタンの向き（フォローしたいか）。nil はいまの姿の逆
@@ -995,12 +1017,13 @@ final class UserProfileViewModel: ObservableObject {
         // （2026-10-16 判断: 写真詳細の `toggleFollow` と同じ形で頭で止める）
         guard !isWorking else { return }
         isWorking = true
-        actionMessage = nil
         defer { isWorking = false }
         // **押したボタンの向きを覚えておく**（「フォローする」を押した＝フォローしたい）。
         // 取り直した結果で向きを決め直すと、「フォロー中」を外そうとして何も送られない・
         // 逆向きに follow を送る、が起きた
         let wantsFollow = follow ?? !isFollowing
+        // 同じ操作のやり直しの間は帯を残す（消してまた出すと、下の中身が2度動く）
+        if actionFailure?.action != .follow(wantsFollow) { actionFailure = nil }
         // 押した時点で見ていた人。🔴 **押した人の答えだけを書く。** 待っている間にログアウトして
         // 別の人で入り直すと、前の人の「フォロー中」と数が次の人の画面に残っていた
         // （`FollowListView.setFollowing` の `auth.userId == viewer` と同じ守り）
@@ -1016,7 +1039,8 @@ final class UserProfileViewModel: ObservableObject {
             } catch {
                 // 前の人の失敗を次の人の画面に出さない
                 guard lastViewerId == viewer else { return }
-                actionMessage = L("フォローの状態を確かめられませんでした", "Couldn't check follow status")
+                actionFailure = ProfileActionFailure(.follow(true), reason: L("フォローの状態を確かめられませんでした",
+                                                                              "Couldn't check follow status"))
                 return
             }
             // 待っている間に見ている人が替わったら、前の人の一覧を書かない
@@ -1026,6 +1050,7 @@ final class UserProfileViewModel: ObservableObject {
             followWrites += 1
             if ids.contains(userId) {
                 isFollowing = true
+                actionFailure = nil
                 return
             }
         }
@@ -1036,6 +1061,7 @@ final class UserProfileViewModel: ObservableObject {
             // 前の人の「フォロー中か」を次の人の画面に書かない（書くと followWrites が進み、
             // 次の人の読み込みも直さなくなる）
             guard lastViewerId == viewer else { return }
+            actionFailure = nil
             followWrites += 1
             photosNeedReload = true
             isFollowing = result.following
@@ -1046,7 +1072,7 @@ final class UserProfileViewModel: ObservableObject {
         } catch {
             // 前の人が押した失敗を、次の人の画面に出さない
             guard lastViewerId == viewer else { return }
-            actionMessage = (error as? LocalizedError)?.errorDescription ?? L("うまくいきませんでした", "That didn't work")
+            actionFailure = ProfileActionFailure(.follow(wantsFollow), error: error)
         }
     }
 
@@ -1054,7 +1080,7 @@ final class UserProfileViewModel: ObservableObject {
     /// 人の切り替え・失敗との組み合わせで回帰が続いたため）
     func block(userId: String, environment: AppEnvironment, store: ModerationStore,
                toasts: ToastCenter) async {
-        actionMessage = nil
+        actionFailure = nil
         // 控えるのは押した人の控えだけ（待っている間に人が替わったら書かない）
         let owner = store.owner
         // 押した時点で見ていた人。🔴 **前の人のブロックで次の人の格子を空にしない**
@@ -1079,7 +1105,7 @@ final class UserProfileViewModel: ObservableObject {
             await environment.gallery.setHidden(store.snapshot)
         } catch {
             guard lastViewerId == viewer else { return }
-            actionMessage = (error as? LocalizedError)?.errorDescription ?? BlockConfirmationText.failed
+            actionFailure = ProfileActionFailure(.block, error: error)
         }
     }
 }

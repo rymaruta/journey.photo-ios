@@ -486,14 +486,14 @@ enum MichiStampText {
     static var prefectureList: String { L("県の一覧", "Prefectures") }
     static var map: String { L("地図", "Map") }
     static var mapTitle: String { L("行った道の駅", "Stations you visited") }
-    static func visitedCount(_ count: Int) -> String { L("行った \(count)", "Visited \(count)") }
-    static func notYetCount(_ count: Int) -> String { L("まだ \(count)", "Not yet \(count)") }
+    static func visitedCount(_ count: Int) -> String { L("行った駅 \(count)", "Visited \(count)") }
+    static func notYetCount(_ count: Int) -> String { L("まだの駅 \(count)", "Not yet \(count)") }
     static var mapEmpty: String {
         L("まだ行った道の駅はありません。スタンプを押すと、ここに点が立ちます",
           "No stations yet. Stamps you add show up here as dots")
     }
     static func stations(_ count: Int) -> String { L("\(count)駅", count == 1 ? "1 station" : "\(count) stations") }
-    static func prefectures(_ count: Int) -> String { L("\(count)県", count == 1 ? "1 prefecture" : "\(count) prefectures") }
+    static func prefectures(_ count: Int) -> String { L("\(count)か所", count == 1 ? "1 prefecture" : "\(count) prefectures") }
     /// 入口の紙の段の説明
     static var coverDetail: String {
         L("道の駅で押したスタンプを撮って投稿すると、ここに入ります", "Post a photo of a station stamp and it goes here")
@@ -531,7 +531,7 @@ enum MichiStampText {
     static var reading: String { L("スタンプを読んでいます", "Reading the stamps") }
     static var readingNote: String { L("iPhone の中で読むので、写真は送りません", "Read on your iPhone. Your photo isn\u{2019}t sent anywhere") }
     static var unreadTitle: String { L("読めませんでした", "Couldn\u{2019}t read it") }
-    static var unreadNote: String { L("押した駅を選んでください", "Choose the station") }
+    static var unreadNote: String { L("スタンプを押した駅を選んでください", "Choose the station") }
     static var picked: String { L("選んだ駅", "You chose this") }
     static var already: String { L("もう押してあります", "Already in your book") }
     static var postedTitle: String { L("投稿しました", "Posted") }

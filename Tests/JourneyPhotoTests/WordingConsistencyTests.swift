@@ -108,7 +108,7 @@ final class WordingConsistencyTests: XCTestCase {
     /// 送れなかった物を送り直すボタンは、どこでも同じ文（2026-12-10・英語が「Try again」と「Send again」に割れていた）
     func testSendAgainIsOneWording() {
         XCTAssertEqual(Labels.Common.sendAgain, L("もう一度送る", "Send again"))
-        XCTAssertNotEqual(Labels.Common.sendAgain, Labels.Common.retry, "送り直すのは「もう一度送る」。読み直すのは「もう一度試す」")
+        XCTAssertNotEqual(Labels.Common.sendAgain, Labels.Common.retry, "送り直すのは「もう一度送る」。読み直すのは「もう一度」")
     }
 
     /// 「もう一度送る」は `Labels.Common.sendAgain` の1か所にだけ書く（画面が写しを持たない）。

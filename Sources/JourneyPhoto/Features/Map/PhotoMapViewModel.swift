@@ -218,12 +218,12 @@ final class PhotoMapViewModel: ObservableObject {
     /// ピンだけ入れ替える（`load` は写真が届いた時点で戻る）
     private var indexTask: Task<Void, Never>?
     /// 読み込みの回の番号。**新しい回が始まったら、古い回の答えは書かない**——
-    /// 「もう一度試す」を続けて押すと、遅れて返った古い回（失敗）が新しい回（成功）を
+    /// 「もう一度」を続けて押すと、遅れて返った古い回（失敗）が新しい回（成功）を
     /// 上書きしていた（2026-10-02 のレビュー）
     ///
     /// 画面からは読むだけ（一覧の詳細の `.task(id:)` に混ぜる——`SpotDetailNeeds.listTaskId`）
     private(set) var loadGeneration = 0
-    /// 写真を読んでいる最中（「もう一度試す」を止める）
+    /// 写真を読んでいる最中（「もう一度」を止める）
     @Published private(set) var isLoading = false
 
     /// 索引が届くまで待つ。**試験のためだけ**（画面は待たない——届いたら
@@ -697,7 +697,7 @@ extension PhotoMapViewModel {
 
     /// 「2地点」／「1 place」「2 places」。英語は1地点のとき単数形
     nonisolated static func placeCountLabel(_ count: Int) -> String {
-        L("\(count)地点", count == 1 ? "1 place" : "\(count) places")
+        L("\(count)か所", count == 1 ? "1 place" : "\(count) places")
     }
 
     /// 範囲で絞っているときの帯「この範囲の写真3枚 2地点」／「3 photos · 1 place here」。

@@ -67,11 +67,11 @@ enum PostBatch {
     static var deleting: String { L("削除しています…", "Deleting…") }
 
     static func deleteStoppedTitle(done: Int, total: Int) -> String {
-        L("\(total)枚のうち\(done)枚を削除しました", "Deleted \(done) of \(total) photos")
+        L("\(total - done)枚を削除できませんでした", "Couldn't delete \(total - done) of \(total) photos")
     }
 
-    static func deleteStoppedMessage(left: Int, reason: String) -> String {
-        L("残りの\(left)枚はまだ残っています。", left == 1 ? "1 photo is still there." : "\(left) photos are still there.")
+    static func deleteStoppedMessage(done: Int, reason: String) -> String {
+        L("\(done)枚は削除しました。", done == 1 ? "1 photo was deleted." : "\(done) photos were deleted.")
             + "\n" + reason
     }
 

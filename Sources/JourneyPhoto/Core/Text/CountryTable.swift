@@ -184,18 +184,18 @@ struct CountryTally: Equatable, Sendable {
 
 /// 国の画面と国の一覧の言葉
 enum CountryText {
-    /// 「230件」
+    /// 「230か所」
     static func count(_ n: Int) -> String {
-        L("\(n.formatted())件", n == 1 ? "1 spot" : "\(n.formatted()) spots")
+        L("\(n.formatted())か所", n == 1 ? "1 spot" : "\(n.formatted()) spots")
     }
 
-    /// 一覧の頭（「85の国と地域　3,975件」）
+    /// 一覧の頭（「85の国と地域　3,975か所」）
     static func summary(countries: Int, spots: Int) -> String {
         L("\(countries.formatted())の国と地域", countries == 1 ? "1 country or region" : "\(countries.formatted()) countries and regions")
             + "\u{3000}" + count(spots)
     }
 
-    /// 札の読み上げ（「イギリス、観光スポット230件」）。国旗の絵と写真は読まない
+    /// 札の読み上げ（「イギリス、観光スポット230か所」）。国旗の絵と写真は読まない
     static func spoken(_ row: CountryTally.Row) -> String {
         row.country + L("、観光スポット", ", ") + count(row.count)
     }

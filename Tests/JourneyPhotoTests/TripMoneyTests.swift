@@ -68,7 +68,11 @@ final class TripMoneyTests: XCTestCase {
     /// 言葉に中黒を使わない
     func testNoMiddleDots() {
         let b = book([("a", 1_000, "x")], members: ["x", "y"])
-        let lines = [TripMoney.totalLine(people: 2, total: 1_000), TripMoney.paidLine("x", book: b, me: nil),
+        let total = TripMoney.totalParts(people: 2, total: 1_000)
+        XCTAssertEqual(total.lead + total.amount + total.tail, "2人で 1,000円")
+        // 名前のすぐあとに「から」（前は「y から」と空いていた）
+        XCTAssertEqual(TripMoney.transferLine(.init(from: "y", to: "x", amount: 500), book: b, me: "x"), "name-yからあなたへ")
+        let lines = [total.lead + total.amount + total.tail, TripMoney.paidLine("x", book: b, me: nil),
                      TripMoney.transferLine(.init(from: "y", to: "x", amount: 500), book: b, me: "x")]
         for line in lines { XCTAssertFalse(line.contains("・") || line.contains("·"), line) }
     }

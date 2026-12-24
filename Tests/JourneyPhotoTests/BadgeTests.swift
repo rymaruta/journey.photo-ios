@@ -306,7 +306,7 @@ final class BadgePatchTests: XCTestCase {
     func testNameSideDetailMentionsRemovedEarlyMark() throws {
         let early = #""badges":{"earlyUser":{"tier":1,"at":"2026-10-01T00:00:00.000Z"}}"#
         XCTAssertEqual(ProStatusText.nameSideDetail(try profile(#"{"userId":"u1",\#(early),"earlyMarkOn":false}"#)),
-                       "初期メンバーの印は外しています")
+                       "初期ユーザーの印は外しています")
         XCTAssertNil(ProStatusText.nameSideDetail(try profile(#"{"userId":"u1",\#(early)}"#)))
         XCTAssertNil(ProStatusText.nameSideDetail(try profile(#"{"userId":"u1","earlyMarkOn":false}"#)))
     }
@@ -492,14 +492,14 @@ final class BadgeCatalogTests: XCTestCase {
         XCTAssertEqual(text?.components(separatedBy: "\n").count, 1)
     }
 
-    /// 「あと17県で虹」「達成」「あと5枚」（板 Bg1New・Web の `progressText` と同じ）
+    /// 「あと17か所で虹」「達成」「あと5枚」（板 Bg1New・Web の `progressText` と同じ）
     func testProgressTexts() {
         XCTAssertEqual(BadgeCatalog.progressText("prefectures", progress: BadgeProgress(count: 36, tier: 3, next: 47), earned: true),
-                       L("あと11県で虹", "11 more prefectures for Rainbow"))
+                       L("あと11か所で虹", "11 more prefectures for Rainbow"))
         XCTAssertEqual(BadgeCatalog.progressText("prefectures", progress: BadgeProgress(count: 13, tier: 1, next: 30), earned: true),
-                       L("あと17県で銀", "17 more prefectures for Silver"))
+                       L("あと17か所で銀", "17 more prefectures for Silver"))
         XCTAssertEqual(BadgeCatalog.progressText("prefectures", progress: BadgeProgress(count: 3, tier: 0, next: 10), earned: false),
-                       L("あと7県", "7 more prefectures to earn"))
+                       L("あと7か所", "7 more prefectures to earn"))
         XCTAssertNil(BadgeCatalog.progressText("prefectures", progress: nil, earned: true), "読めなかったとき 0 を出さない")
         XCTAssertEqual(BadgeCatalog.progressText("morning", progress: BadgeProgress(count: 25, tier: 1, next: 50), earned: true),
                        L("あと25枚で銀", "25 more photos for Silver"))

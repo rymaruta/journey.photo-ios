@@ -100,7 +100,7 @@ struct TripDayMapView: View {
                         .font(.caption)
                         .foregroundStyle(WebTheme.faint)
                 } else if let from = stop.fromName {
-                    Text(L("\(from) から", "From \(from)"))
+                    Text(L("\(from)から", "From \(from)"))
                         .font(.caption)
                         .foregroundStyle(WebTheme.faint)
                         .lineLimit(1)

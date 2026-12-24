@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 探すの欄が空の間に出す「最近の検索」（2026-11-14 判断・`RecentSearchesStore`）。
+/// 探すの欄が空の間に、候補のいちばん上に出す「最近の検索」（2026-11-14 判断・`RecentSearchesStore`）。
 ///
 /// 前は探した言葉が残らず、同じ地名を毎回打ち直していた。押す回数: 前「欄」→ 全部打つ、今「言葉」を1回押す。
 ///
@@ -51,6 +51,8 @@ struct RecentSearchesSection: View {
                     Image(systemName: "clock.arrow.circlepath")
                         .font(.subheadline)
                         .foregroundStyle(WebTheme.text3)
+                        // 下に続く候補の行（印の枠 40）と、字の頭をそろえる（板 SearchSuggestBlank）
+                        .frame(width: 40)
                         .accessibilityHidden(true)
                     Text(word)
                         .font(.subheadline)

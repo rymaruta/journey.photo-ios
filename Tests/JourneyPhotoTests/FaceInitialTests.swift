@@ -61,22 +61,20 @@ final class FaceInitialTests: XCTestCase {
         XCTAssertEqual(32 * FaceInitial.sizeRatio, 14, accuracy: 0.7)
     }
 
-    /// 🔴 顔の部品に名前を渡すと、写真を出せないときは頭文字・読み込み中は輪を出さない・「無い」の覚えを使う
+    /// 🔴 顔の部品に名前を渡すと、写真を出せないときは頭文字・「無い」の覚えを使う
     func testFacePassesTheInitialToTheLoader() throws {
         let url = URL(string: "https://example.test/profiles/u1")
         let image = try XCTUnwrap(FaceImage(url: url, name: "みなと", username: "minato_trip").body as Any
                                   as? DownsampledRemoteImage)
         XCTAssertEqual(image.placeholderInitial, "み")
-        XCTAssertFalse(image.showsProgress, "顔の読み込み中に輪を出している（写真に替わるときに瞬く）")
         XCTAssertTrue(image.missingMemory === FaceImage.missing)
         // 名前を知らない顔は人の影のまま
         let unknown = try XCTUnwrap(FaceImage(url: url).body as Any as? DownsampledRemoteImage)
         XCTAssertNil(unknown.placeholderInitial)
         XCTAssertEqual(unknown.placeholderSymbol, RemoteImage.personSymbol)
-        // 写真の部品の既定は今までどおり（記号・輪を出す・覚えを使わない）
+        // 写真の部品の既定は今までどおり（記号・覚えを使わない）
         let photo = DownsampledRemoteImage(url: url)
         XCTAssertNil(photo.placeholderInitial)
-        XCTAssertTrue(photo.showsProgress)
         XCTAssertNil(photo.missingMemory)
     }
 

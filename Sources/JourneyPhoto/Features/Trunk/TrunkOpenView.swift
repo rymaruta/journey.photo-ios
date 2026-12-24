@@ -47,7 +47,7 @@ struct TrunkOpenView: View {
     @State private var lidImages: TrunkLidImages?
     @State private var profile: UserProfile?
     @State private var phase: Phase = .loading
-    /// 読めなかった帯の「もう一度試す」を押して、読み直している間（続けて押せないように・2026-12-12）
+    /// 読めなかった帯の「もう一度」を押して、読み直している間（続けて押せないように・2026-12-12）
     @State private var retrying = false
     @State private var cardImage: UIImage?
     @State private var held: TrunkHeld?
@@ -110,7 +110,7 @@ struct TrunkOpenView: View {
             }
         }
         .background { TrunkStyle.stageBackground(centerY: 0.4) }
-        .navigationTitle(theirs.map { TheirTrunkText.title($0.name) } ?? L("旅のトランク", "Travel trunk"))
+        .navigationTitle(theirs.map { TheirTrunkText.insideTitle($0.name) } ?? L("トランクの中", "Inside the trunk"))
         .navigationBarTitleDisplayMode(.inline)
         .sensoryFeedback(.selection, trigger: claspTicks)
         .sensoryFeedback(.impact(weight: .medium), trigger: landings)
@@ -383,7 +383,7 @@ struct TrunkOpenView: View {
                         .foregroundStyle(TrunkStyle.muted)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(L("メダルと会員証を読み込めませんでした", "Couldn\u{2019}t load your medals and card"))
+                        Text(L("メダルとサポーター証を読み込めませんでした", "Couldn\u{2019}t load your medals and card"))
                             .font(JPFont.footnote.weight(.semibold))
                             .foregroundStyle(WebTheme.text)
                         // 隣のボタンでその場で読み直せる（「開き直すと」と言わない・2026-12-12）

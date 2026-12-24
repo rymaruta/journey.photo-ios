@@ -2,8 +2,10 @@ import SwiftUI
 
 /// 探すの欄を押した後の候補（札 #797・2026-12-02・案A の模型 `.p-sug`）。結果の代わりに、欄に焦点がある間だけ出す。
 ///
-/// **欄が空のとき**: 近くの観光スポット → スクショから見つける → 場所から探す（札の6つと同じ県のチップと「47都道府県」）→ 季節 →
-/// 最近見た観光スポット（2つ）→ 最近の検索（`RecentSearchesSection`）
+/// **欄が空のとき**（並びは `blankSections`）: 最近の検索（`RecentSearchesSection`・無ければ見出しごと出さない）→
+/// 近くの観光スポット → スクショから見つける → 場所から探す（札の6つと同じ県のチップと「47都道府県」）→ 季節 →
+/// 最近見た観光スポット（2つ）。
+/// 2026-12-23 判断（札 #1055 の行14）: 最近の検索はいちばん下に在り、キーボードの裏に隠れやすかったので、いちばん上へ移した
 ///
 /// **打っている途中**（段の並びと当て方は `SearchSuggestions`）: 県と季節の組み合わせ → 場所（都道府県、市町村）→
 /// 観光スポット（4つと「すべて見る」）→ 季節 → 人 → 写真とタグ（「◯◯の写真を見る」「#◯◯」「◯◯で人を探す」）。
@@ -84,12 +86,46 @@ struct SearchSuggestionsView: View {
 
     // MARK: - 欄が空
 
-    @ViewBuilder
+    /// 欄が空のときの段
+    enum BlankSection: Hashable {
+        case recentWords, entries, places, seasons, recentSpots
+    }
+
+    /// 欄が空のときの段の並び。中身の無い段は見出しごと出さない
+    nonisolated static func blankSections(hasWords: Bool, hasSeasons: Bool, hasRecentSpots: Bool) -> [BlankSection] {
+        var sections: [BlankSection] = hasWords ? [.recentWords] : []
+        sections += [.entries, .places]
+        if hasSeasons { sections.append(.seasons) }
+        if hasRecentSpots { sections.append(.recentSpots) }
+        return sections
+    }
+
     private var blank: some View {
+        ForEach(Self.blankSections(hasWords: !recentWords.isEmpty, hasSeasons: !sights.isEmpty,
+                                   hasRecentSpots: !recentSpots.isEmpty), id: \.self) { section in
+            switch section {
+            case .recentWords:
+                RecentSearchesSection(words: recentWords, onPick: onRecentWord, onRemove: onRemoveWord,
+                                      onRemoveAll: onRemoveAllWords)
+                divider
+            case .entries: entries
+            case .places: places
+            case .seasons: seasons
+            case .recentSpots: viewedSpots
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var entries: some View {
         row(icon: .symbol("location.fill", round: true), title: Text(L("近くの観光スポット", "Spots near you")),
             sub: Text(L("現在地から近い順", "Closest first")), identifier: "search.suggest.near") { open(.near) }
         row(icon: .symbol(ScreenshotEntryRow.symbol, round: true), title: Text(ScreenshotPlacesText.title),
             sub: Text(ScreenshotPlacesText.entryNote), identifier: "search.suggest.screenshots") { open(.screenshots) }
+    }
+
+    @ViewBuilder
+    private var places: some View {
         heading(L("場所から探す", "Browse by place"))
         chips {
             ForEach(picks, id: \.self) { p in
@@ -103,27 +139,26 @@ struct SearchSuggestionsView: View {
                     .accessibilityIdentifier("search.suggest.countries")
             }
         }
-        if !sights.isEmpty {
-            heading(L("季節", "Seasons"))
-            chips {
-                ForEach(sights, id: \.filter) { item in
-                    PillChip(title: item.filter.tileTitle, count: item.count, selected: false) { open(.filtered(item.filter)) }
-                        .accessibilityIdentifier("search.suggest.sight.\(SearchSightsSection.identifier(item.filter))")
-                }
+    }
+
+    @ViewBuilder
+    private var seasons: some View {
+        heading(L("季節", "Seasons"))
+        chips {
+            ForEach(sights, id: \.filter) { item in
+                PillChip(title: item.filter.tileTitle, count: item.count, selected: false) { open(.filtered(item.filter)) }
+                    .accessibilityIdentifier("search.suggest.sight.\(SearchSightsSection.identifier(item.filter))")
             }
         }
-        if !recentSpots.isEmpty {
-            heading(L("最近見た観光スポット", "Recently viewed"))
-            ForEach(recentSpots.prefix(2)) { spot in
-                row(icon: .spot(spot), title: Text(spot.name), kind: L("観光スポット", "Spot"),
-                    sub: Text(spot.region?.prefecture.map(PrefectureAreas.displayName) ?? ""),
-                    identifier: "search.suggest.recentSpot") { open(.spot(slug: spot.slug)) }
-            }
-        }
-        if !recentWords.isEmpty {
-            RecentSearchesSection(words: recentWords, onPick: onRecentWord, onRemove: onRemoveWord,
-                                  onRemoveAll: onRemoveAllWords)
-                .padding(.top, JPSpace.m)
+    }
+
+    @ViewBuilder
+    private var viewedSpots: some View {
+        heading(L("最近見た観光スポット", "Recently viewed"))
+        ForEach(recentSpots.prefix(2)) { spot in
+            row(icon: .spot(spot), title: Text(spot.name), kind: L("観光スポット", "Spot"),
+                sub: Text(spot.region?.prefecture.map(PrefectureAreas.displayName) ?? ""),
+                identifier: "search.suggest.recentSpot") { open(.spot(slug: spot.slug)) }
         }
     }
 
@@ -209,9 +244,7 @@ struct SearchSuggestionsView: View {
 
     @ViewBuilder
     private var tail: some View {
-        Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-            .padding(.horizontal, JPSpace.gutter)
-            .padding(.vertical, 6)
+        divider
         row(icon: .symbol("magnifyingglass", round: false),
             title: Text(L("「\(trimmed)」の写真を見る", "Photos for \"\(trimmed)\"")),
             identifier: "search.suggest.photos", action: onPhotos)
@@ -259,6 +292,13 @@ struct SearchSuggestionsView: View {
 
     // MARK: - 部品
 
+    /// 段の間の細い線
+    private var divider: some View {
+        Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
+            .padding(.horizontal, JPSpace.gutter)
+            .padding(.vertical, 6)
+    }
+
     private func heading(_ text: String, more: Int? = nil) -> some View {
         HStack {
             Text(text)
@@ -268,7 +308,7 @@ struct SearchSuggestionsView: View {
             Spacer()
             if let more {
                 Button { open(.matched(query: trimmed, slugs: result?.allSpots.map(\.slug) ?? [])) } label: {
-                    Text(L("すべて見る \(more)件", "See all \(more)"))
+                    Text(L("すべて見る \(more)か所", "See all \(more)"))
                         .font(JPFont.footnote)
                         .foregroundStyle(WebTheme.text3)
                         .frame(minHeight: WebTheme.minTapTarget)
@@ -332,7 +372,7 @@ struct SearchSuggestionsView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if let count {
-                    Text(L("\(count)件", "\(count)"))
+                    Text(L("\(count)か所", "\(count)"))
                         .font(JPFont.footnote.monospacedDigit())
                         .foregroundStyle(WebTheme.text3)
                         .fixedSize()

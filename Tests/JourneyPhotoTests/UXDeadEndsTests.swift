@@ -96,16 +96,15 @@ final class UXDeadEndsTests: XCTestCase {
     /// 写真の詳細と撮影地の頁が行を出し、台帳の撮影スポットの頁（`OfficialSpotView`）へ行く
     func testNearbySpotRowsAreWired() async throws {
         let detail = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
-        XCTAssertTrue(detail.contains("placeRow\n            spotGuideRow\n            nearbySpotRow"), "写真の裾に行が無い")
+        XCTAssertTrue(detail.contains("placeRow\n            spotGuideRow\n            nearbySpotRow"), "題の下に行が無い")
         XCTAssertTrue(detail.contains(".task(id: nearbySpotKey ?? \"\") { await loadNearbySpot() }"))
         // 鍵は自動の結びも見る（結ばれた写真には出さない・表を読む前も出さない・#425）
         XCTAssertTrue(detail.contains("photoLinks == nil ? nil : PhotoTrip.nearbySpotKey(photo: shown, linkedSpotId: linkedSpotId)"))
         XCTAssertTrue(detail.contains("PhotoTrip.nearbySpot(to: shown.coords, in: rows)"))
         let row = slice(detail, from: "private var nearbySpotRow: some View {", to: "private var inspiredRow")
         XCTAssertTrue(row.contains("OfficialSpotView(spot: spot"))
-        XCTAssertTrue(row.contains(".foregroundStyle(WebTheme.foreground)"), "写真の上は白だけ")
-        XCTAssertFalse(row.contains("WebTheme.accent"), "写真の上に真鍮を置いた")
-        XCTAssertTrue(row.contains("WebTheme.minTapTarget"))
+        // 当たり 44 と字の形は、撮影地と観光スポットの行と同じ部品が持つ
+        XCTAssertTrue(row.contains("placeLinkLabel("))
 
         let place = try AppSources.code("Sources/JourneyPhoto/Features/Spots/SpotDetailView.swift")
         XCTAssertTrue(place.contains("stats\n                nearbySpotRow"), "撮影地の頁に行が無い")

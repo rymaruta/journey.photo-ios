@@ -73,6 +73,26 @@ enum TripNow {
         }
     }
 
+    /// 今日の予定の、行の丸と丸をつなぐ線。通り過ぎた場所（済、飛ばした）から出る線だけ色を替える
+    enum Link: Equatable {
+        case none, passed, ahead
+    }
+
+    /// 1つの行に描く線（丸の上と下）
+    struct Links: Equatable {
+        let above: Link
+        let below: Link
+    }
+
+    /// `index` 番目の行の線。**先頭の上と最後の下には出さない**。前の行の下と次の行の上は同じ色になる
+    static func links(_ marks: [Mark], at index: Int) -> Links {
+        func leaving(_ i: Int) -> Link {
+            guard marks.indices.contains(i), marks.indices.contains(i + 1) else { return .none }
+            return marks[i] == .done || marks[i] == .skipped ? .passed : .ahead
+        }
+        return Links(above: leaving(index - 1), below: leaving(index))
+    }
+
     struct Row: Equatable, Identifiable {
         let index: Int
         let stop: Stop
