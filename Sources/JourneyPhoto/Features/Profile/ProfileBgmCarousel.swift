@@ -10,8 +10,7 @@ import SwiftUI
 /// - 何曲目かは行の下の点（5pt・今の曲は真鍮、ほかは真鍮 30%）。**点は並びの外に重ねて描くだけ**で、
 ///   行と下の旅の記録の札の間（12pt）の真ん中に置く。高さは足さない
 ///   （黒い地の上の合図なので真鍮・CLAUDE.md の owner の好み）
-/// - 試聴の進みの線はジャケットの外に 3pt はみ出す（`ProfileBgmLine`）。横のスクロールは中身を枠で切るので、
-///   上下に 3pt の余白を中に持ち、外で同じだけ詰めて並びの高さを 44 のまま保つ
+/// - 横のスクロールは中身を枠で切る。行は 44 の枠の外へ何も描かない（試聴の進みの線も・`ProfileBgmLine`）
 struct ProfileBgmCarousel: View {
 
     let songs: [Photo.Song]
@@ -24,10 +23,6 @@ struct ProfileBgmCarousel: View {
     nonisolated static let dotSpacing: CGFloat = 5
     /// 今でない曲の点の濃さ（真鍮）
     nonisolated static let inactiveDotOpacity: Double = 0.3
-    /// 進みの線が行の上下にはみ出す幅（間 1＋線 2）
-    nonisolated static var ringOverhang: CGFloat {
-        ProfileBgmLine.progressGap + ProfileBgmLine.progressLineWidth
-    }
     /// 点の中心を、行の下端からどれだけ下に置くか（行と下の札の間 12pt の真ん中）
     nonisolated static let dotsCenterBelowRow: CGFloat = JPSpace.s / 2
 
@@ -46,7 +41,6 @@ struct ProfileBgmCarousel: View {
                 ForEach(Array(songs.enumerated()), id: \.offset) { index, song in
                     ProfileBgmLine(song: song,
                                    position: ProfileSongs.position(index: index, count: songs.count))
-                        .padding(.vertical, Self.ringOverhang)
                         .containerRelativeFrame(.horizontal) { width, _ in width }
                         .id(index)
                 }
@@ -55,7 +49,6 @@ struct ProfileBgmCarousel: View {
         }
         .scrollTargetBehavior(.paging)
         .scrollPosition(id: $page)
-        .padding(.vertical, -Self.ringOverhang)
         // 曲が減ったとき（編集から戻った）に、無い曲の番号を持ち続けない
         .onChange(of: songs.count) { _, count in
             page = Self.clampedPage(page, count: count)
