@@ -66,7 +66,7 @@ enum ShootingTime {
             switch self {
             case .morning: return L("朝", "Morning")
             case .day: return L("日中", "Daytime")
-            case .evening: return L("夕", "Evening")
+            case .evening: return L("夕方", "Evening")
             case .night: return L("夜", "Night")
             }
         }

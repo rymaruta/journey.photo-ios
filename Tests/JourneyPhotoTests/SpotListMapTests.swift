@@ -20,18 +20,18 @@ final class SpotListMapTests: XCTestCase {
     func testHeadingNamesEveryFilterInEffect() {
         var winter = SpotListState()
         winter.filter = .season(.winter)
-        XCTAssertEqual(heading(.prefecture("石川県"), winter), "冬に楽しめる|石川県\u{3000}3件")
+        XCTAssertEqual(heading(.prefecture("石川県"), winter), "冬に楽しめる|石川県\u{3000}3か所")
         winter.name = " 寺 "
-        XCTAssertEqual(heading(.prefecture("石川県"), winter), "冬に楽しめる|「寺」\u{3000}石川県\u{3000}3件")
-        XCTAssertEqual(heading(.prefecture("石川県", city: "金沢市")), "金沢市|3件")
-        XCTAssertEqual(heading(.filtered(.season(.winter)), chip: "石川県"), "冬に楽しめる|石川県\u{3000}3件")
-        XCTAssertEqual(heading(.filtered(.season(.winter))), "冬に楽しめる|全国\u{3000}3件")
+        XCTAssertEqual(heading(.prefecture("石川県"), winter), "冬に楽しめる|「寺」\u{3000}石川県\u{3000}3か所")
+        XCTAssertEqual(heading(.prefecture("石川県", city: "金沢市")), "金沢市|3か所")
+        XCTAssertEqual(heading(.filtered(.season(.winter)), chip: "石川県"), "冬に楽しめる|石川県\u{3000}3か所")
+        XCTAssertEqual(heading(.filtered(.season(.winter))), "冬に楽しめる|全国\u{3000}3か所")
         var castles = SpotListState()
         castles.category = "城"
-        XCTAssertEqual(heading(.country("イギリス")), "イギリス|3件")
-        XCTAssertEqual(heading(.country("イギリス"), castles), "城|イギリス\u{3000}3件")
-        XCTAssertEqual(heading(.near), "近くの観光スポット|3件")
-        XCTAssertEqual(heading(.matched(query: "兼六", slugs: [])), "「兼六」|3件")
+        XCTAssertEqual(heading(.country("イギリス")), "イギリス|3か所")
+        XCTAssertEqual(heading(.country("イギリス"), castles), "城|イギリス\u{3000}3か所")
+        XCTAssertEqual(heading(.near), "近くの観光スポット|3か所")
+        XCTAssertEqual(heading(.matched(query: "兼六", slugs: [])), "「兼六」|3か所")
     }
 
     /// 渡した行だけが並ぶ。座標の無い行は数えておく（黙って消さない）。枠は全部が入る

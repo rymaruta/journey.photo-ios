@@ -96,7 +96,7 @@ struct TravelStorySheet: View {
             // シートの上ではアプリの下の知らせ（`RootView`）が隠れるので、ここにも置く（`NameSideBadgeView` と同じ）。
             // 主ボタン（44＋余白）に重ねない
             .overlay(alignment: .bottom) { ToastOverlay().padding(.bottom, 84) }
-            .navigationTitle(L("ストーリーに", "To your story"))
+            .navigationTitle(L("SNS に載せる", "Share to social media"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 // 閉じるは左上（2026-11-13 owner 承認・#187・右上は決める操作だけ）

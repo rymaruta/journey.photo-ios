@@ -190,7 +190,7 @@ enum ActivityPushBanner: Equatable {
         }
     }
 
-    /// 押す所の文字（写真の無い画面の主ボタン＝真鍮の塗りに墨）
+    /// 押す所の文字（灰の帯の上の真鍮の字）
     var action: String {
         switch self {
         case .turnOn: return L("オンにする", "Turn on")

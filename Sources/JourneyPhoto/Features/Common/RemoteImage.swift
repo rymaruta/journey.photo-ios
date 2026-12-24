@@ -75,7 +75,8 @@ struct RemoteImage: View {
                             // 署名の無い URL・期限内の失敗では何もしない（`SignedImageExpiry`）
                             .onAppear { SignedImageExpiry.report(url) }
                     case .empty:
-                        ProgressView()
+                        // 読み込み中は地の灰色の面だけ（回る輪は出さない・2026-12-23 判断・札 #1055）
+                        Color.clear
                     @unknown default:
                         placeholder
                     }
@@ -95,7 +96,7 @@ struct RemoteImage: View {
     }
 
     /// 読めた絵を敷く。**寄せるのは写真だけ。** `ZStack` ごと寄せると、
-    /// 読み込み中の輪と失敗の記号まで隅に寄って、44〜56pt の枠では切れて見えなくなる
+    /// 失敗の記号まで隅に寄って、44〜56pt の枠では切れて見えなくなる
     private func loaded(_ image: Image) -> some View {
         image.resizable().aspectRatio(contentMode: contentMode)
             .background {
@@ -119,7 +120,7 @@ struct RemoteImage: View {
         case .retryAutomatically(let seconds):
             // まだ諦めていない。**読み込み中に見せる**（`onSettled` もまだ呼ばない——
             // ストーリーは読み直しの結果を待つ）
-            ProgressView()
+            Color.clear
                 .task {
                     try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
                     guard !Task.isCancelled else { return }
@@ -127,26 +128,10 @@ struct RemoteImage: View {
                     attempt += 1
                 }
         case .offerTap:
-            Button {
+            ImageRetryButton(symbol: placeholderSymbol) {
                 manualRetries += 1
                 attempt += 1
-            } label: {
-                placeholder
-                    // 今の記号の中に小さく「読み直す」の印
-                    .overlay(alignment: .bottomTrailing) {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(.secondary)
-                            .offset(x: 7, y: 4)
-                            .accessibilityHidden(true)
-                    }
-                    // 押せる幅は 44pt まで（小さな丸では枠に収める——隣を奪わない）
-                    .frame(maxWidth: 44, maxHeight: 44)
-                    .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(L("画像を読み込めませんでした。読み直す", "Image failed to load. Reload"))
-            .accessibilityAddTraits(.isButton)
             .onAppear { onSettled?(false) }
         case .giveUp:
             placeholder
@@ -228,7 +213,7 @@ struct FaceImage: View {
                                // `RemoteImage` の `AsyncImage` と同じ 0.15 秒の淡い出（控えから出す顔には付かない）
                                appearAnimation: .easeOut(duration: 0.15),
                                placeholderSymbol: RemoteImage.personSymbol, imageMemory: Self.memory,
-                               placeholderInitial: initial, showsProgress: false, missingMemory: Self.missing)
+                               placeholderInitial: initial, missingMemory: Self.missing)
     }
 }
 

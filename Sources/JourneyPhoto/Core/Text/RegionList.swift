@@ -85,16 +85,16 @@ enum RegionList {
         var count: Int { photos.count + spots.count }
     }
 
-    /// 見出しの右の件数。スポットは「件」、写真は「写真 N枚」
+    /// 見出しの右の件数。スポットは「か所」、写真は「写真 N枚」
     static func countLabel(_ section: Section) -> String {
         let spots = section.spots.count, photos = section.photos.count
         let english = photos == 1 ? "1 photo" : "\(photos) photos"
         let spotsEnglish = spots == 1 ? "1 spot" : "\(spots) spots"
         let photoText = L("写真\(photos)枚", english)
         switch (spots, photos) {
-        case (_, 0): return L("\(spots)件", spotsEnglish)
+        case (_, 0): return L("\(spots)か所", spotsEnglish)
         case (0, _): return photoText
-        default: return L("\(spots)件\u{2002}写真\(photos)枚", "\(spotsEnglish)\u{2002}\(english)")
+        default: return L("\(spots)か所\u{2002}写真\(photos)枚", "\(spotsEnglish)\u{2002}\(english)")
         }
     }
 

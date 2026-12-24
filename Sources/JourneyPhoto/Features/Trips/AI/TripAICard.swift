@@ -215,7 +215,7 @@ struct TripAICard: View {
                     action: online ? redo : nil, id: "tripAI.band.offline")
         case .silent:
             bandRow(icon: "exclamationmark.circle", title: L("AI が答えなかったので、AI なしで組みました", "AI didn't answer, so this was planned without AI"),
-                    sub: L("AI でやり直す", "Try AI again"), action: redo, id: "tripAI.band.silent")
+                    sub: L("AI でもう一度", "Try AI again"), action: redo, id: "tripAI.band.silent")
         case .declined:
             // 2026-11-22 判断: 同意のシートで「やめる」と答えた。押せばもう一度聞いてから AI で整える
             bandRow(icon: "hand.raised", title: L("AI に送らなかったので、AI なしで組みました", "Not sent to AI, so this was planned without AI"),

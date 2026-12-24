@@ -81,7 +81,7 @@ final class GroupAlbumModel: ObservableObject {
     /// 続きの頁の位置（写真の id・無ければ全部読んだ）
     @Published private(set) var next: String?
     @Published private(set) var loadingMore = false
-    /// 続きの頁を読めなかった（格子の下に「もう一度試す」を出す。黙って止まると続きを読む道が引っぱるだけになる・2026-12-12）
+    /// 続きの頁を読めなかった（格子の下に「もう一度」を出す。黙って止まると続きを読む道が引っぱるだけになる・2026-12-12）
     @Published private(set) var moreFailed = false
     /// 足したあとの一言（会話の画面が上に出す）
     @Published private(set) var notice: GroupConversationNotice?
@@ -277,7 +277,7 @@ struct GroupAlbumTab: View {
             if photos.isEmpty {
                 ScrollView {
                     EmptyState(title: L("まだ写真がありません", "No photos yet"),
-                               message: L("旅の写真を足すと、仲間みんなで見られます",
+                               message: L("写真を足すと、みんなで見られます。",
                                           "Add your trip photos and everyone in the group can see them."))
                         .padding(.top, JPSpace.emptyTop)
                 }

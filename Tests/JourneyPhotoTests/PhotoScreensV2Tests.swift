@@ -14,13 +14,10 @@ final class PhotoScreensV2Tests: XCTestCase {
 
     // MARK: - 写真の詳細
 
-    /// 写真の裾（撮影地・撮影スポットの行・ページの点）は白だけ。字は影つき
-    func testPhotoFootIsWhiteOnly() throws {
+    /// ページの点の濃さと、写真の高さ
+    func testPageDotsAndHeroHeight() throws {
         XCTAssertEqual(PhotoDetailView.inactiveDotOpacity, 0.4)
-        // 写真の裾は黒 72% まで（題を重ねないので黒まで溶かさない）・写真は 520
         XCTAssertEqual(PhotoDetailView.heroHeight, 520)
-        XCTAssertEqual(PhotoDetailView.heroFootShade.height, 150)
-        XCTAssertEqual(PhotoDetailView.heroFootShade.opacity, 0.72)
     }
 
     /// 写真の下の黒地の部品は不透明の灰（作者の @・撮影情報・コメント）。数字は等幅

@@ -507,7 +507,7 @@ enum GroupText {
             return t("今日はこれ以上できません。明日またお試しください", "You've reached today's limit. Please try again tomorrow.")
         case "notMutualFollow":
             // 2026-11-20 owner 判断: 参加するときに、招待した人と相互フォローでなければ断られる（サーバー 3d01fa933）
-            return t("招待した人と相互フォローになると参加できます", "You can join once you and the inviter follow each other.")
+            return t("招待した人とおたがいにフォローすると参加できます", "You can join once you and the inviter follow each other.")
         case "notOwner":
             return t("人を外せるのは、グループを作った人だけです", "Only the person who created the group can remove people.")
         case "notFound":

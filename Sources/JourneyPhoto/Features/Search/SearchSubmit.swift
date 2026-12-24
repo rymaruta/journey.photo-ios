@@ -64,7 +64,7 @@ enum AskEntry {
     static var title: String { L("AI に頼む", "Ask AI") }
     /// 入口のボタンの読み上げ（字を出さない形でも同じ名前）
     static var buttonLabel: String { title }
-    static var fieldPrompt: String { L("AI に頼む", "Ask AI") }
+    static var fieldPrompt: String { L("頼みたいことを入力", "Ask AI") }
     /// 送信のボタンの読み上げ
     static var sendLabel: String { L("AI に送る", "Send to AI") }
     /// ログインしていないときの旅行プランの頼み（今のログインの画面の上の一言）
@@ -122,7 +122,7 @@ enum AskEntry {
             Starter(kind: L("観光スポットを探す", "Find spots"), text: examples[1]),
             Starter(kind: L("近くで探す", "Nearby"), text: examples[0]),
             Starter(kind: L("旅行プランを作る", "Make a trip plan"), text: examples[3]),
-            Starter(kind: L("使い方を聞く", "How to"), text: L("ストーリーに曲を付けるには", "How do I add music to a story?")),
+            Starter(kind: L("使い方を聞く", "How to"), text: L("ストーリーに曲を付けるには？", "How do I add music to a story?")),
         ]
     }
 }

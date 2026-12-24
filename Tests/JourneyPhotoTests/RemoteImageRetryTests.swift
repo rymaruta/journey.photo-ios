@@ -69,10 +69,26 @@ final class RemoteImageRetryTests: XCTestCase {
     /// 🔴 **読み直しは `AsyncImage` を作り直して起こす**（`.id(attempt)`）。画面は Linux で
     /// 描けないので配線だけ文で見る——外すと、数だけ増えて読み直さない
     func testRemoteImageIsWiredToReload() throws {
-        let source = try AppSources.text("Sources/JourneyPhoto/Features/Common/RemoteImage.swift")
+        let files = try AppSources.swiftFiles()
+        func code(_ name: String) throws -> String {
+            AppSources.droppingCommentLines(try XCTUnwrap(files.first { $0.name == name }).text)
+        }
+        let source = try code("RemoteImage.swift")
         XCTAssertTrue(source.contains(".id(attempt)"))
         XCTAssertTrue(source.contains("allowsManualRetry: allowsManualRetry)"))
-        XCTAssertTrue(source.contains(".accessibilityLabel(L(\"画像を読み込めませんでした。読み直す\""),
+        // 押して読み直すボタンは1つの部品（写しを持たない）
+        XCTAssertTrue(source.contains("ImageRetryButton(symbol: placeholderSymbol)"))
+
+        // 写真1枚の読み込み中は灰色の面だけ（回る輪を出さない）。読めないときは「もう一度」を字で出し、
+        // 字の入らない小さな枠では記号だけにする（2026-12-23・札 #1055）
+        let small = try code("DownsampledRemoteImage.swift")
+        for text in [source, small] {
+            XCTAssertFalse(text.contains("ProgressView"), "写真の読み込み中に回る輪を出している")
+            XCTAssertTrue(text.contains("WebTheme.surface"), "読み込み中の灰色の面が無い")
+        }
+        XCTAssertTrue(small.contains("Label(Labels.Common.retry, systemImage: \"arrow.clockwise\")"))
+        XCTAssertTrue(small.contains("ViewThatFits {"), "小さな枠で字がはみ出す")
+        XCTAssertTrue(small.contains(".accessibilityLabel(L(\"画像を読み込めませんでした。もう一度\""),
                       "読み直しのボタンに読み上げのラベル")
     }
 }

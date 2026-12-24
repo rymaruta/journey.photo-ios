@@ -250,7 +250,15 @@ actor TripShareFixtureStore {
          TripMember(id: Self.friend, name: "あお", username: nil, deleted: nil, owner: nil)]
     }
 
-    private var money: [String: [TripMoney.Expense]] = [:]
+    private var money: [String: [TripMoney.Expense]] = TripPlanFixture.money ? ["fixture-kanazawa": sampleMoney] : [:]
+
+    /// お金のメモの見本（わたしとあおが2件ずつ。1人あたり 24,600円、あおからわたしへ 11,000円）
+    static let sampleMoney: [TripMoney.Expense] = [
+        .init(id: "fx-stay", title: "宿代", amount: 28_000, paidBy: me, createdBy: me, createdAt: nil),
+        .init(id: "fx-lunch", title: "近江町市場のお昼", amount: 4_800, paidBy: friend, createdBy: friend, createdAt: nil),
+        .init(id: "fx-car", title: "レンタカー", amount: 8_800, paidBy: friend, createdBy: friend, createdAt: nil),
+        .init(id: "fx-cafe", title: "カフェ", amount: 7_600, paidBy: me, createdBy: me, createdAt: nil),
+    ]
 
     private func moneyBook(_ planId: String) -> TripMoney.Book {
         TripMoney.Book(items: money[planId] ?? [], members: members(planId).map { .init(userId: $0.id, name: $0.name) })

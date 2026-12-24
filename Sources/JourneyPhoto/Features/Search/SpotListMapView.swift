@@ -184,7 +184,7 @@ struct SpotListMapView: View {
         } else if let hiddenNote {
             noteCapsule(hiddenNote)
         } else if list.unplaced > 0 {
-            noteCapsule(L("\(list.unplaced)件は場所が分からず、地図に出ていません",
+            noteCapsule(L("\(list.unplaced)か所は場所が分からず、地図に出ていません",
                           list.unplaced == 1 ? "1 spot has no map location" : "\(list.unplaced) spots have no map location"))
         }
     }

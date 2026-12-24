@@ -298,7 +298,7 @@ final class ViewModelTests: XCTestCase {
 
         let store = ModerationStore(defaults: UserDefaults(suiteName: UUID().uuidString)!)
         await model.block(userId: "u1", environment: env, store: store, toasts: ToastCenter())
-        XCTAssertNil(model.actionMessage)
+        XCTAssertNil(model.actionFailure)
         XCTAssertEqual(model.photos, [])
         XCTAssertEqual(model.photoCount, .pending, "空にした一覧の数を残している（解いたあと「0 写真」）")
 
@@ -341,7 +341,7 @@ final class ViewModelTests: XCTestCase {
         await blocking.value
         XCTAssertEqual(model.photos.map(\.id), ["p1"], "前の人のブロックで次の人の格子を空にした")
         XCTAssertEqual(model.photoCount, .loaded(1))
-        XCTAssertNil(model.actionMessage)
+        XCTAssertNil(model.actionFailure)
 
         let failGate = Gate(holds: 1)
         let failEnv = AppEnvironment(tokenProvider: StubTokenProvider(token: "t"),
@@ -361,8 +361,89 @@ final class ViewModelTests: XCTestCase {
         await model.load(userId: "u1", environment: failEnv, viewerId: "c")
         await failGate.open()
         await failing.value
-        XCTAssertNil(model.actionMessage, "前の人のブロックの失敗を次の人の画面に出した")
+        XCTAssertNil(model.actionFailure, "前の人のブロックの失敗を次の人の画面に出した")
         XCTAssertEqual(model.photos.map(\.id), ["p1"])
+    }
+
+    /// 人のページ: フォローの失敗は押した向きを覚え、「もう一度」で同じ向きに送り直す。成功したら帯を消す（2026-12-23・札 #1055）
+    func testProfileFollowFailureKeepsTheDirectionAndClearsOnSuccess() async {
+        prepare()
+        func respond(follow: (status: Int, body: String)) {
+            StubProtocol.reset()
+            StubProtocol.respond(path: "/profile/u1", status: 200, body: #"{"userId":"u1","displayName":"U"}"#)
+            StubProtocol.respond(path: "/user/following", status: 200, body: #"{"userIds":["u1"]}"#)
+            StubProtocol.respond(path: "/users/u1/follow", status: follow.status, body: follow.body)
+            StubProtocol.respond(path: "/app/data/photos.json", status: 200, body: "[]")
+        }
+        respond(follow: (500, #"{"error":"混み合っています"}"#))
+        let env = AppEnvironment(tokenProvider: StubTokenProvider(token: "t"),
+                                 gallery: PublicGalleryService(
+                                    url: URL(string: "https://site.example.test/app/data/photos.json")!,
+                                    session: session,
+                                    snapshot: PhotoSnapshotStore(fileName: UUID().uuidString)),
+                                 api: api())
+        let model = UserProfileViewModel()
+        await model.load(userId: "u1", environment: env, viewerId: "a")
+        XCTAssertTrue(model.isFollowing)
+        await model.toggleFollow(userId: "u1", environment: env, follow: false)
+        XCTAssertEqual(model.actionFailure?.action, .follow(false))
+        XCTAssertEqual(model.actionFailure?.title, L("フォローを外せませんでした", "Couldn't unfollow"))
+        XCTAssertNotNil(model.actionFailure?.reason, "サーバーの断りの文を捨てた")
+        XCTAssertNil(model.errorMessage, "押した操作の失敗で格子を差し替えた")
+        XCTAssertTrue(model.isFollowing)
+
+        respond(follow: (200, #"{"following":false,"followers":2}"#))
+        if case .follow(let wanted)? = model.actionFailure?.action {
+            await model.toggleFollow(userId: "u1", environment: env, follow: wanted)
+        }
+        XCTAssertNil(model.actionFailure, "成功したのに失敗の帯が残った")
+        XCTAssertFalse(model.isFollowing)
+    }
+
+    /// ブロックの失敗も同じ帯（やり直しはブロック）
+    func testProfileBlockFailureCanBeRetried() async {
+        prepare()
+        StubProtocol.respond(path: "/profile/u1", status: 200, body: #"{"userId":"u1","displayName":"U"}"#)
+        StubProtocol.respond(path: "/app/data/photos.json", status: 200, body: "[]")
+        StubProtocol.respond(path: "/users/u1/block", status: 500, body: #"{"error":"x"}"#)
+        let env = AppEnvironment(tokenProvider: StubTokenProvider(token: "t"),
+                                 gallery: PublicGalleryService(
+                                    url: URL(string: "https://site.example.test/app/data/photos.json")!,
+                                    session: session,
+                                    snapshot: PhotoSnapshotStore(fileName: UUID().uuidString)),
+                                 api: api())
+        let model = UserProfileViewModel()
+        await model.load(userId: "u1", environment: env, viewerId: nil)
+        let store = ModerationStore(defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        await model.block(userId: "u1", environment: env, store: store, toasts: ToastCenter())
+        XCTAssertEqual(model.actionFailure?.action, .block)
+        XCTAssertEqual(model.actionFailure?.title, BlockConfirmationText.failed)
+        XCTAssertFalse(store.blockedUserIds.contains("u1"))
+    }
+
+    /// わけが見出しと同じ文なら2度出さない。読み上げは見出しとわけをつなぐ
+    func testProfileActionFailureTexts() {
+        XCTAssertNil(ProfileActionFailure(.block, reason: BlockConfirmationText.failed).reason)
+        XCTAssertEqual(ProfileActionFailure(.follow(true)).spoken, L("フォローできませんでした", "Couldn't follow"))
+        XCTAssertEqual(ProfileActionFailure(.follow(true), reason: "わけ").spoken,
+                       L("フォローできませんでした。わけ", "Couldn't follow. わけ"))
+    }
+
+    /// 人のページの中身: ブロック中は「写真はまだありません」と言わない。写真を読めなかった回、読んでいる間でも先にブロック中と言う
+    func testUserProfileContent() {
+        func content(error: String? = nil, blocked: Bool = false, count: ProfileLine.PhotoCount = .loaded(3),
+                     fetched: Int = 3, shown: Int = 3) -> UserProfileContent {
+            .resolve(errorMessage: error, isBlocked: blocked, photoCount: count, fetched: fetched, shown: shown)
+        }
+        XCTAssertEqual(content(), .photos)
+        XCTAssertEqual(content(blocked: true), .blocked)
+        XCTAssertEqual(content(blocked: true, count: .pending, fetched: 0, shown: 0), .blocked)
+        XCTAssertEqual(content(blocked: true, count: .failed, fetched: 0, shown: 0), .blocked)
+        XCTAssertEqual(content(error: "x", blocked: true), .error("x"))
+        XCTAssertEqual(content(count: .failed, fetched: 0, shown: 0), .photosFailed)
+        XCTAssertEqual(content(count: .pending, fetched: 0, shown: 0), .loading)
+        XCTAssertEqual(content(count: .loaded(0), fetched: 0, shown: 0), .empty)
+        XCTAssertEqual(content(shown: 0), .empty, "全部通報した頁が白紙になる")
     }
 
     /// 🔴 **前の人のピン留めを、次の人の画面に書かない**（2026-10-17）。
@@ -578,7 +659,7 @@ final class ViewModelTests: XCTestCase {
         await other.load(userId: "u1", environment: env, viewerId: "me")
         await other.toggleFollow(userId: "u1", environment: env)
         XCTAssertFalse(StubProtocol.requests.contains { $0.hasPrefix("POST ") }, "分からないまま送っている")
-        XCTAssertNotNil(other.actionMessage)
+        XCTAssertEqual(other.actionFailure?.action, .follow(true), "もう一度の向きが違う")
     }
 
     /// **「フォロー中」を外すときは、分からない回でも外す。** 読み直しで一覧だけ取れなかった回に、
@@ -742,7 +823,7 @@ final class ViewModelTests: XCTestCase {
         await model.load(userId: "u1", environment: failEnv, viewerId: "c")
         await failGate.open()
         await failing.value
-        XCTAssertNil(model.actionMessage, "前の人の失敗を次の人の画面に出した")
+        XCTAssertNil(model.actionFailure, "前の人の失敗を次の人の画面に出した")
     }
 
     /// **押したときの取り直しの失敗も、次の人の画面に出さない**（16ba877 のレビュー）
@@ -767,7 +848,7 @@ final class ViewModelTests: XCTestCase {
         await model.load(userId: "u1", environment: env, viewerId: "b")
         await gate.open()
         await pressing.value
-        XCTAssertNil(model.actionMessage, "前の人の取り直しの失敗を次の人の画面に出した")
+        XCTAssertNil(model.actionFailure, "前の人の取り直しの失敗を次の人の画面に出した")
         XCTAssertFalse(StubProtocol.requests.contains { $0.hasPrefix("POST ") })
     }
 

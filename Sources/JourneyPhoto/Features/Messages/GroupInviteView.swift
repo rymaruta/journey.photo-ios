@@ -3,7 +3,7 @@ import SwiftUI
 /// グループの招待（2026-11-20・札 #582・案の画面 6「知らない人からの招待」）。リクエストの一覧の招待の行から積む。
 ///
 /// 入れた人をフォローしていない人には、グループは「招待」でリクエストの棚に入る（知らせは出さない）。
-/// **参加するまで、話は1通も見えない**（見えるのはグループの名前・入れた人・人数だけ・写真も見えない）。
+/// **参加するまで、会話は1通も見えない**（見えるのはグループの名前・入れた人・人数だけ・写真も見えない）。
 /// - 「参加する」は写真の無い画面の主ボタン＝真鍮の塗りに墨（DM の「承認」と同じ）。押すとそのまま会話を開く
 /// - 「断る」は線のボタン。断ると、同じグループからは招待し直せない（相手には知らせない）
 /// - 「…」からブロック（入れた人。ブロックの間柄の人からの招待は届かなくなる）
@@ -38,7 +38,7 @@ struct GroupInviteView: View {
         ScrollView {
             VStack(spacing: JPSpace.s) {
                 card
-                Text(L("参加するまで、話は見えません", "You can't see the chat until you join"))
+                Text(L("参加するまで、会話は見えません", "You can't see the chat until you join"))
                     .font(JPFont.caption)
                     .foregroundStyle(WebTheme.text3)
                     .multilineTextAlignment(.center)

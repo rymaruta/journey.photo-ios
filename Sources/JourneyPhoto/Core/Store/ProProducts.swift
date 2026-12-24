@@ -477,8 +477,8 @@ enum ProStatusText {
     }
 
     /// 設定の「名前の横のバッジ」の行の説明（無ければ nil）。Pro マークの形・外した印（2026-10-10）。
-    /// Pro でなければ Pro マークは言わない（Pro の間だけ出る）。初期メンバーの印は、本人が「外す」と決めたときだけ
-    /// 「初期メンバーの印は外しています」（既定で外れているのは言わない・2026-10-28）
+    /// Pro でなければ Pro マークは言わない（Pro の間だけ出る）。初期ユーザーの印は、本人が「外す」と決めたときだけ
+    /// 「初期ユーザーの印は外しています」（既定で外れているのは言わない・2026-10-28）
     static func nameSideDetail(_ profile: UserProfile) -> String? {
         var parts: [String] = []
         if profile.isPro {
@@ -491,9 +491,9 @@ enum ProStatusText {
         if profile.verified == true, profile.verifiedMarkRemoved {
             parts.append(L("公式の印は外しています", "Verified mark off"))
         }
-        // 初期メンバーの印: 本人が「外す」と決めたときだけ言う（既定で外れているのは「外している」ではない）
+        // 初期ユーザーの印: 本人が「外す」と決めたときだけ言う（既定で外れているのは「外している」ではない）
         if profile.hasEarlyMemberQualification, profile.earlyMarkChoice == false {
-            parts.append(L("初期メンバーの印は外しています", "Early member mark off"))
+            parts.append(L("初期ユーザーの印は外しています", "Early member mark off"))
         }
         return parts.isEmpty ? nil : parts.joined(separator: L("、", ", "))
     }

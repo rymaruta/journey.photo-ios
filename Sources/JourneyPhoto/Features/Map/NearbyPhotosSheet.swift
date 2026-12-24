@@ -17,7 +17,7 @@ struct NearbyPhotosSheet: View {
     let photos: [Photo]
     /// 地図がまだ読めていない・読むのに失敗した。**「無い」と分けるため**
     var couldNotLoad = true
-    /// 読むのに失敗した回の「もう一度試す」（地図が読み直す）。nil なら出さない（読み込み中）
+    /// 読むのに失敗した回の「もう一度」（地図が読み直す）。nil なら出さない（読み込み中）
     var onRetry: (() -> Void)? = nil
 
     @EnvironmentObject private var hidden: ModerationStore
@@ -91,7 +91,7 @@ struct NearbyPhotosSheet: View {
         if photos.isEmpty && couldNotLoad {
             // 🔴 **「無い」と「取れていない」を分ける。**
             // 地図が1枚も持っていないのは「この範囲に無い」ではなく「まだ読めていない」——同じ文で出すと、
-            // 圏外の人に「近くには何も無い」と言うことになる。地図に引き下げの読み直しは無い——「もう一度試す」で地図が読み直す。
+            // 圏外の人に「近くには何も無い」と言うことになる。地図に引き下げの読み直しは無い——「もう一度」で地図が読み直す。
             // 読み込み中（`onRetry` が nil）は骨格
             if let onRetry {
                 ErrorBanner(title: L("写真をまだ読み込めていません", "Photos haven't loaded yet"),
@@ -119,7 +119,7 @@ struct NearbyPhotosSheet: View {
                     .font(JPFont.footnote.weight(.semibold))
                     .foregroundStyle(WebTheme.text)
                 Spacer(minLength: 8)
-                Text(L("距離は目安（約1kmの粗さ）", "Distances are approximate (about 1 km)"))
+                Text(L("距離はおおよそです（1km単位）", "Distances are approximate (about 1 km)"))
                     .font(JPFont.caption)
                     .foregroundStyle(WebTheme.text3)
             }

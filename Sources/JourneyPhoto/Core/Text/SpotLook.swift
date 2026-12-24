@@ -114,5 +114,5 @@ enum SpotLook {
     static var switchLabel: String { L("見る向き", "View") }
     static func skySpoken(name: String) -> String { L("空から見た\(name)の地図", "Map of \(name) from above") }
     static func groundSpoken(name: String) -> String { L("地上から見た\(name)", "\(name) from the ground") }
-    static var offlineMessage: String { L("電波のある所で見られます", "You can see this where you have a signal") }
+    static var offlineMessage: String { L("電波のある所に移ると、地図が出ます", "You can see this where you have a signal") }
 }

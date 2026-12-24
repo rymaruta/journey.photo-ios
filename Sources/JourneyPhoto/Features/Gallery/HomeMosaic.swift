@@ -552,7 +552,7 @@ enum HomeTileText {
     }
 
     /// 長押しのメニューの「リンクを送る」（最高の案 18i）
-    static var menuShareLink: String { L("リンクを送る", "Send link") }
+    static var menuShareLink: String { L("リンクを共有", "Share link") }
 
     /// 長押しで送るリンク。**写真のページの URL だけ**（画像は渡さない）。
     /// Web で開けない写真（公開の範囲を絞った写真、下書き）は nil

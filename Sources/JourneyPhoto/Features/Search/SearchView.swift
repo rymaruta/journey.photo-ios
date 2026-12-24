@@ -37,7 +37,7 @@ struct SearchView: View {
     var tabRouter: TabRouter { TabRouter.shared }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject var model = SearchViewModel()
-    /// 引き下げ・「もう一度試す」の読み直しの最中
+    /// 引き下げ・「もう一度」の読み直しの最中
     @State var isReloading = false
     @State var query = ""
     /// 送った字（2026-11-20 判断・札 #662・`SearchSubmit`）。**結果と答えはこの字で出す。** 欄の字（`query`）を打っている間は
@@ -85,7 +85,7 @@ struct SearchView: View {
     @State var spotsExpandedFor: String? = nil
     /// 観光スポットの索引の読み込みの段階（場所の札の件数の読み込み中・失敗・札 #524）
     @State var spotIndexLoad = SpotPrefectureIndex.Load.loading
-    /// 「もう一度試す」で読み直している最中
+    /// 「もう一度」で読み直している最中
     @State var spotIndexRetrying = false
     /// 県ごと・見どころごとの観光スポットの数（場所の札と季節の札・索引が変わったときだけ数える・札 #797）
     @State var placeCounts = SearchPlaceCounts()
@@ -623,7 +623,7 @@ struct SearchView: View {
     /// いまの月（場所の札6つ・季節の並び）
     var month: Int { Calendar.current.component(.month, from: Date()) }
 
-    /// 撮影スポットの索引を読む**ただ1つの口**（最初の `.task`・段の「もう一度試す」・引き下げの `reloadAll`）。
+    /// 撮影スポットの索引を読む**ただ1つの口**（最初の `.task`・段の「もう一度」・引き下げの `reloadAll`）。
     /// 失敗を空と分けて覚える（場所の段が「読み込めませんでした」の帯を出し、札の件数を骨格のままにしない・札 #524・#797）。
     /// 語の検索での使い方は前と同じ（取れなければ空で、節を出さないだけ）。
     /// 2026-11-11（確かめ役の指摘）: 以前は引き下げが索引を別に読んでいて、取れても段が「読み込めませんでした」のままだった
@@ -634,7 +634,7 @@ struct SearchView: View {
         spotIndexLoad = result.load
     }
 
-    /// 段の「もう一度試す」（圏外から戻ったときなど）。404 の「無い」を覚えていても読み直す（`force`）
+    /// 段の「もう一度」（圏外から戻ったときなど）。404 の「無い」を覚えていても読み直す（`force`）
     func retrySpotIndex() {
         guard !spotIndexRetrying else { return }
         spotIndexRetrying = true
@@ -644,7 +644,7 @@ struct SearchView: View {
         }
     }
 
-    /// 引き下げ・「もう一度試す」の読み直し。**重ねて走らせない**（続けて押すと古い回が
+    /// 引き下げ・「もう一度」の読み直し。**重ねて走らせない**（続けて押すと古い回が
     /// 新しい回を上書きした・2026-10-02 のレビュー）
     func reloadAll() async {
         guard !isReloading else { return }

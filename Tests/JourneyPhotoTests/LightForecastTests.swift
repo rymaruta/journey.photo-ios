@@ -234,7 +234,7 @@ final class LightForecastTests: XCTestCase {
     func testEmptyKinds() async {
         XCTAssertEqual(LightForecastText.empty(wishlist: []), .noWishes)
         XCTAssertEqual(LightForecastText.empty(wishlist: ["kyoto"]), .noSpots)
-        XCTAssertEqual(LightForecastText.emptyTitle(.noWishes), "行きたい場所がまだありません")
+        XCTAssertEqual(LightForecastText.emptyTitle(.noWishes), "行きたい場所はまだありません")
         XCTAssertEqual(LightForecastText.emptyTitle(.noSpots), "予報を出せる観光スポットがありません")
         // 2026-12-21 owner: 画面の「光の時刻」は「おすすめの時間」に
         XCTAssertTrue(LightForecastText.emptyBody(.noSpots).contains("おすすめの時間を出せません"))

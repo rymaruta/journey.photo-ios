@@ -73,7 +73,7 @@ final class HomeTileShareLinkTests: XCTestCase {
         let url = try XCTUnwrap(HomeTileText.shareURL(Self.photo([:])))
         XCTAssertEqual(url.absoluteString, "https://site.example.test/photo/abc123")
         XCTAssertFalse(url.absoluteString.contains("example.com"))
-        XCTAssertEqual(HomeTileText.menuShareLink, L("リンクを送る", "Send link"))
+        XCTAssertEqual(HomeTileText.menuShareLink, L("リンクを共有", "Share link"))
     }
 
     /// Web で開けない写真（下書き、公開の範囲を絞った写真）には出さない

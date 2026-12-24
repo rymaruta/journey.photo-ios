@@ -5,7 +5,7 @@ import UIKit
 ///
 /// 前開き: 開けた姿は**胴が上**（内張り・内ポケットに会員証・仕切りの帯に乗車券の束）、**倒れたふたが下**
 /// （内張り・メダルの台に 8 枠・「ほか N」）。台と仕切りは型のまま、内張りは付けた内張りの部品か型の既定
-/// （`TrunkInsideLooks`）。縫い付けの札（「会員証」「乗車券 12」「メダル 10」）は板どおり 11pt の刷りの字。
+/// （`TrunkInsideLooks`）。縫い付けの札（「サポーター証」「乗車券 12」「メダル 10」）は板どおり 11pt の刷りの字。
 ///
 /// 押せるのは `interactive` のときだけ（開き切ったとき）。押すと `onPick`。持ち上げているものは少し浮かせる
 struct TrunkInsideView: View {
@@ -84,7 +84,7 @@ struct TrunkInsideView: View {
             if above {
                 strap(look)
                 if tabs {
-                    tab(L("会員証", "Card"), x: 62, y: 150, w: 90)
+                    tab(L("サポーター証", "Card"), x: 62, y: 150, w: 90)
                     let tw = contents.ticketTabWidth
                     let left = Self.dividerX + 10
                     tab(contents.ticketTab, x: left + (Self.width - Self.rim - left - tw) / 2, y: 176, w: tw)

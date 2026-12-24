@@ -3,7 +3,7 @@ import Foundation
 /// すれちがいの束の「‹ 1 / 7 枚 ›」（`PassViewerView`）。
 ///
 /// **2026-11-14 判断（人間工学の点検・WCAG 2.5.1「指の動きだけに頼らない」）**: 前は次・前の乗車券へ行く方法が
-/// 払うだけだった（読み上げの操作を除く）。払えない人・払うと回ってしまう人のために、下の「ありがとう」「帳に入れる」の
+/// 払うだけだった（読み上げの操作を除く）。払えない人・払うと回ってしまう人のために、下の「ありがとう」「すれちがい帳を開く」の
 /// すぐ上（親指の届く帯）に「‹」「›」のボタンを置く。払う・回す操作は今のまま残す（速さの境目 `PassSpinGesture` は変えない）。
 /// 手数: 次へは「払う1回」→「払う1回、または押す1回」。
 ///
@@ -33,8 +33,8 @@ enum PassViewerPager {
         index + 1 < count
     }
 
-    /// 「1 / 7 枚」
-    static func countText(index: Int, count: Int) -> String {
-        L("\(index + 1) / \(count)枚", "\(index + 1) of \(count)")
+    /// 「1 / 7」と「枚」。数は白、単位は小さい灰色で描くので分けて返す（つなげて読むと「1 / 7枚」）
+    static func countParts(index: Int, count: Int) -> (number: String, unit: String) {
+        (L("\(index + 1) / \(count)", "\(index + 1) of \(count)"), L("枚", ""))
     }
 }

@@ -36,14 +36,14 @@ struct PassCardContent: Identifiable, Equatable {
         PassTicketFaceStyle.shown(wire: card.face, ownerIsPro: owner?.showsPassFace)
     }
 
-    /// 表に描くもの
-    func face(calendar: Calendar = .current) -> PassTicketFace {
-        PassTicketFace(photo: photo, kind: kind, number: PassExchange.numberLabel(card.number),
+    /// 表に描くもの。`photoGone` は、写真が消された・非公開になった券（写真を出さず、記号だけの窓にする）
+    func face(calendar: Calendar = .current, photoGone: Bool = false) -> PassTicketFace {
+        PassTicketFace(photo: photoGone ? nil : photo, kind: kind, number: PassExchange.numberLabel(card.number),
                        origin: PassTicket.origin(fromPrefecture, written: card.shownOrigin),
                        destination: PassTicket.destination(card.placeName, written: card.shownDestination),
                        name: name, distance: PassTicket.distanceLabel(km),
                        date: PassTicket.dateLabel(card.metHour, calendar: calendar),
-                       count: count, via: PassTicket.via(card.placeName), style: faceStyle)
+                       count: count, via: PassTicket.via(card.placeName), style: faceStyle, photoGone: photoGone)
     }
 
     /// 「回数」の欄（表と裏で同じ）
@@ -106,6 +106,8 @@ struct PassTicketFace {
     let via: String?
     /// 券面（2026-10-17・既定はマルス券）。決め方は `PassTicketFaceStyle.shown`・`own`
     var style: PassTicketFaceStyle = .mars
+    /// 写真が見られなくなった（束の画面で、公開一覧に無いと分かった券）。写真の窓は灰色の面と記号だけになる
+    var photoGone = false
 
     /// 左上の種類の名（`PassTicket.headline`）
     var headline: String { PassTicket.headline(kind) }
@@ -653,7 +655,7 @@ struct PassCardFront: View {
     private var marsFace: some View {
         VStack(spacing: 0) {
             PassFacePhoto(photo: face.photo, width: PassCardStyle.deckSize.width, height: PassCardStyle.photoHeight,
-                          onTap: onPhotoTap)
+                          gone: face.photoGone, onTap: onPhotoTap)
             // 写真の下端の細い真鍮の線（黒い地の側に引く・写真には重ねない）
             PassTicketRule(opacity: PassCardStyle.photoRuleOpacity, shine: shine)
             VStack(alignment: .leading, spacing: PassCardStyle.frontSpacing) {

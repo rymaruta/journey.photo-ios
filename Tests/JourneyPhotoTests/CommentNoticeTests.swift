@@ -15,15 +15,17 @@ final class CommentNoticeTests: XCTestCase {
         NotificationText.line(for: .init(lead: n, others: 0, unread: false))
     }
 
-    // MARK: - お知らせの行（板 Notifications「霧の人 がコメントしました：「稜線の色がきれいですね」」）
+    // MARK: - お知らせの行（1行目「霧の人 がコメントしました」、2行目「稜線の色がきれいですね」・札 #1055 の行11）
 
     func testCommentLineShowsTheExcerpt() async throws {
         let n = try notice(#"{"type":"comment","photoId":"p1","byName":"霧の人","commentId":"c5","text":"稜線の色がきれいですね"}"#)
         XCTAssertEqual(n.commentText, "稜線の色がきれいですね")
         let l = try XCTUnwrap(line(n))
         XCTAssertEqual(l.who, "霧の人")
-        XCTAssertEqual(l.plain, "霧の人 がコメントしました：「稜線の色がきれいですね」")
-        XCTAssertEqual(l.lineLimit, 3, "本文を出す行は 3 段で切る")
+        XCTAssertEqual(l.rest, " がコメントしました", "1行目に本文が続いている")
+        XCTAssertEqual(l.quote, "「稜線の色がきれいですね」", "2行目の本文が無い")
+        XCTAssertEqual(l.plain, "霧の人 がコメントしました：「稜線の色がきれいですね」", "読み上げから本文が落ちた")
+        XCTAssertEqual(NotificationText.quoteLineLimit, 3, "本文は 3 段で切る")
     }
 
     /// 本文の無い古い行・消されたコメント（サーバーが抜粋を消す）・空白だけは、今までどおりの文
@@ -35,8 +37,14 @@ final class CommentNoticeTests: XCTestCase {
             XCTAssertNil(n.commentText, json)
             let l = try XCTUnwrap(line(n))
             XCTAssertEqual(l.plain, "朝凪 がコメントしました", json)
-            XCTAssertNil(l.lineLimit, json)
+            XCTAssertNil(l.quote, json)
         }
+    }
+
+    /// 上の帯は灰の地（真鍮の地が「コメントに続けて返す」と2つ続かない・札 #1055 の行11）。真鍮の字が読める濃さ
+    func testPushBannerIsGray() {
+        XCTAssertEqual(NotificationsView.pushBannerFill, BrandPalette.surface4)
+        XCTAssertGreaterThanOrEqual(BrandPalette.contrast(BrandPalette.accent, NotificationsView.pushBannerFill), 4.5)
     }
 
     /// 本文の欄はコメントの知らせのものだけ（ほかの種類の行の文は変えない）

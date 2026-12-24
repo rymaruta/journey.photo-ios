@@ -266,8 +266,8 @@ final class RegionListTests: XCTestCase {
 
     func testCountLabel() throws {
         let s = RegionList.sections(photos: [try photo("p", location: "東京都")], spots: try spots(), from: tokyo)
-        XCTAssertEqual(RegionList.countLabel(s[0]), L("2件\u{2002}写真1枚", "2 spots · 1 photo"))
-        XCTAssertEqual(RegionList.countLabel(s[1]), L("1件", "1 spot"))
+        XCTAssertEqual(RegionList.countLabel(s[0]), L("2か所\u{2002}写真1枚", "2 spots · 1 photo"))
+        XCTAssertEqual(RegionList.countLabel(s[1]), L("1か所", "1 spot"))
     }
 
     // MARK: - 海外は国ごと（owner の要求変更・2026-09-29）

@@ -332,10 +332,8 @@ struct PhotoDetailView: View {
     nonisolated static let authorAvatarSize: CGFloat = 40
     /// 説明の行の間に足す量（v2 の板の line-height 1.8 を本文 15pt で）
     nonisolated static let paragraphLineSpacing: CGFloat = 12
-    /// 写真の高さ（v2 の板 PhotoDetail の 520pt・以前は 460 で題を裾に重ねていた）
+    /// 写真の高さ（v2 の板 PhotoDetail の 520pt）
     nonisolated static let heroHeight: CGFloat = 520
-    /// 写真の裾の暗がりの高さと濃さ（v2 の板: 下 150pt・黒 72% → 0）。撮影地の白い字を沈ませない
-    nonisolated static let heroFootShade: (height: CGFloat, opacity: Double) = (150, 0.72)
     /// コメントの「削除」の当たりを字の上下にはみ出させる幅（44pt − 12pt の字の高さ ≒ 28 の半分）
     private static let commentDeleteTapSlack: CGFloat = 14
     /// コメントした人の名前（`.caption` の太字・約 16pt）の当たりを上へはみ出させる幅。
@@ -400,7 +398,7 @@ struct PhotoDetailView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     imageButton(hero)
                     VStack(alignment: .leading, spacing: 16) {
-                        socialBar(proxy)
+                        socialBar(proxy, hero: hero)
                         Group {
                             heading(hero)
                             chips
@@ -447,8 +445,8 @@ struct PhotoDetailView: View {
                             DetailPullFollow(drag: pull, part: .photo, reduceMotion: reduceMotion,
                                              content: imageButton(hero).background { pullCatcher })
                                 .zIndex(1)
-                            // **v2（2026-10-14・板 PhotoDetail）: 題は写真の下の黒地に置く**（以前は写真の裾に
-                            // 重ねていた）。写真の上に残すのは撮影地・撮影スポットの行だけ（`photoFoot`）
+                            // **v2（2026-10-14・板 PhotoDetail）: 題は写真の下の黒地に置く**。
+                            // 2026-12-23 判断（札 #1055）: 撮影地、観光スポット、ページの点も下へ移し、写真の上には何も重ねない
                             DetailPullFollow(drag: pull, part: .rest, reduceMotion: reduceMotion,
                                              content: details(proxy, hero: hero).padding(.top, Self.detailsTop))
                         }
@@ -493,7 +491,7 @@ struct PhotoDetailView: View {
         // （`PhotoDetailRules.rereadPlan`）。閉じるたびに走り直し、コメントと近くの写真を
         // 読み直していた。省く回は控えからハートも入れない（確かめた♥を控えの白で上書きしない）。
         // 写真の主・近くの写真・タブから戻った回は今までどおり読む。明示の読み直し
-        // （「もう一度試す」の `reloadComments`）はここを通らない
+        // （「もう一度」の `reloadComments`）はここを通らない
         //
         // ⚠️ 確かめていない: 閉じたときに iOS 17／26 で本当に下の画面の onDisappear／onAppear
         // （＝`.task` の取り消しと走り直し）が起きるか、閉じた印（`showViewer` が false に
@@ -822,17 +820,18 @@ struct PhotoDetailView: View {
 
     /// 押すと大きく見る（隣の写真へも送れる）。
     ///
-    /// **板 02: 幅いっぱい・高さ 460pt で切り抜き、裾を黒へ溶かす。**
+    /// **幅いっぱい・高さ 520pt で切り抜く。** 2026-12-23 判断（札 #1055）: 写真を主役にするため、字も点も裾の暗がりも
+    /// 重ねない（撮影地と観光スポットは題の下、点は操作の段）。
     /// 切り抜く中心は持ち主が選んだ位置（`gridAlignment`）。写真の全体は
     /// 押して大きく見る画面（板 14）で見られる。
     ///
     /// **同じ投稿が2枚以上なら、ここで左右に送れる**（モック6-1）。
-    /// 何枚目かは題の下の1行（「1/3枚」）が言うので、写真の上には数も点も置かない。
+    /// 何枚目かは、操作の段の点（`pageDots`）と題の右の「1/3枚」が言う。
     /// 束は `groupId` が作る——行は1枚ずつのままなので、個別ページは変わらない
     @ViewBuilder
     private func imageButton(_ hero: HeroLineup) -> some View {
         let group = hero.photos
-        ZStack(alignment: .bottom) {
+        ZStack {
             if group.count > 1 {
                 TabView(selection: heroPage) {
                     ForEach(Array(group.enumerated()), id: \.element.id) { index, item in
@@ -848,12 +847,6 @@ struct PhotoDetailView: View {
                 heroImage(shown)
                     .allowsHitTesting(group.count <= 1)
             }
-            // 裾の暗がり（v2 の板: 下 150pt・黒 72% → 0）。題はもう重ねないので黒まで溶かさない
-            LinearGradient(colors: [Color.black.opacity(0), Color.black.opacity(Self.heroFootShade.opacity)],
-                           startPoint: .top, endPoint: .bottom)
-                .frame(height: Self.heroFootShade.height)
-                .allowsHitTesting(false)
-            photoFoot(hero)
         }
         // 2回たたいたときの白いハート（2026-11-16 判断 A1・案の模型: 写真の中央に 80pt の白）。
         // 写真の上なので白だけ。押す指は受けない
@@ -947,25 +940,21 @@ struct PhotoDetailView: View {
         }
     }
 
-    /// 写真の裾に乗るもの（v2 の板 PhotoDetail）: 束のページの点と、撮影地・撮影スポットの行。
-    /// **写真の上なので白だけ**（点は白と白 40%・行は白の字に白 60% の下線と影）
-    private func photoFoot(_ hero: HeroLineup) -> some View {
+    /// 撮影地、観光スポット、この近くの観光スポットの行（2026-12-23 判断、札 #1055: 写真の裾から題の下へ移した）。
+    /// 行が1つも無い写真でも、下の読み込みはここで走る
+    private var placeRows: some View {
         VStack(alignment: .leading, spacing: 0) {
-            pageDots(hero)
-                .frame(maxWidth: .infinity)
-                .padding(.bottom, JPSpace.xs)
             placeRow
             spotGuideRow
             nearbySpotRow
         }
-        .padding(.horizontal, JPSpace.m)
-        .padding(.bottom, JPSpace.xxs)
+        .frame(maxWidth: .infinity, alignment: .leading)
         // 自動の結びの表（2026-10-31 #425）。撮影スポットの行・「行き先」・この近くの撮影スポット・本人の「外す」が読む。
         // 索引と同じ口で控えがあれば通信しない。`body` の鎖に足さない（下の注記と同じ理由）
         .task(id: "links|\(shown.id)|\(isMine)") { await loadPhotoLinks() }
         // この近くの撮影スポット（`spotId` の無い写真で座標のあるときだけ）。同じ索引の口（控えがあれば通信しない）。
         // **`body` ではなくここに付ける**: `body` の修飾の鎖に足すと、Xcode の型検査が時間内に終わらず
-        // ビルドが落ちた（2026-10-17・PR #262 の Mac の検証）。この裾は写真があるあいだ常に描かれる
+        // ビルドが落ちた（2026-10-17・PR #262 の Mac の検証）。題のかたまりは写真があるあいだ常に描かれる
         .task(id: nearbySpotKey ?? "") { await loadNearbySpot() }
         // まとめて出した投稿の写真（2026-12-21）
         .task(id: postKey) { await loadPost() }
@@ -978,7 +967,7 @@ struct PhotoDetailView: View {
             Button(PostBatch.deleteRest, role: .destructive) { Task { await deletePhotos(stop.ids, total: stop.total) } }
             Button(Labels.Common.close, role: .cancel) {}
         } message: { stop in
-            Text(PostBatch.deleteStoppedMessage(left: stop.ids.count, reason: stop.reason))
+            Text(PostBatch.deleteStoppedMessage(done: stop.total - stop.ids.count, reason: stop.reason))
         }
     }
 
@@ -1039,7 +1028,7 @@ struct PhotoDetailView: View {
     }
 
     /// 束のページの点（v2 の板: 6pt・今の1枚は白、ほかは白 40%）。**1枚だけなら出さない**。
-    /// 何枚目かは題の下の1行（「1/3枚」）が言うので、読み上げには出さない
+    /// 何枚目かは題の右（「1/3枚」）が言うので、読み上げには出さない
     @ViewBuilder
     private func pageDots(_ hero: HeroLineup) -> some View {
         let group = hero.photos
@@ -1055,6 +1044,14 @@ struct PhotoDetailView: View {
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
+    }
+
+    /// 操作の段のうち、点を挟む左右の組の作り方（`socialBar`）。点を段の中央に置くため、左右に同じ幅を渡す。
+    /// 字が大きくて同じ幅では足りないときは、点が寄るだけで重ならない
+    private func barSide<Content: View>(_ alignment: Alignment, @ViewBuilder content: () -> Content) -> some View {
+        HStack(spacing: Self.actionSpacing) { content() }
+            .fixedSize()
+            .frame(maxWidth: .infinity, alignment: alignment)
     }
 
     /// 今でないページの点の白の濃さ（v2 の板 PhotoDetail の 40%）
@@ -1104,7 +1101,7 @@ struct PhotoDetailView: View {
         )
     }
 
-    /// 題の下の1行。日時は表示せず、複数枚のときだけ枚数を表示する。
+    /// 題の右の「1/3枚」。日時は表示せず、複数枚のときだけ枚数を表示する。
     private func headline(_ hero: HeroLineup) -> String? {
         // 写真詳細では撮影日付・時刻を表示しない。複数枚の場合のみ枚数を残す。
         PhotoMetaLine.groupPosition(hero.index + 1, of: hero.photos.count)
@@ -1117,10 +1114,9 @@ struct PhotoDetailView: View {
     /// いいね・コメント・保存・共有の段を**写真のすぐ下**へ（12-02 の決定。11-18 の取りやめを改めた）、
     /// 新しいコメント2件を**説明のすぐ下**へ（`CommentPreview`）、作者の行に「メッセージ」（`AuthorMessageButton`）
     ///
-    ///     撮影スポットの行（撮影地）          ← 写真の裾
-    ///     いいね・コメント・保存・共有        ← 写真のすぐ下
-    ///     題（明朝）
-    ///     1/3枚（複数枚の場合のみ）
+    ///     いいね・コメント ／ ページの点 ／ 保存・共有   ← 写真のすぐ下（点は複数枚の場合のみ）
+    ///     題（明朝） ／ 1/3枚（複数枚の場合のみ）
+    ///     撮影地 ／ 観光スポット
     ///     ［公開範囲の印・カテゴリ］ 説明     ← 題の近く
     ///     新しいコメント2件 ／ すべて見る
     ///     作者 ＋ フォロー ＋ メッセージ
@@ -1131,7 +1127,7 @@ struct PhotoDetailView: View {
     ///     コメント（N）                      ← 下
     private func details(_ proxy: ScrollViewProxy, hero: HeroLineup) -> some View {
         VStack(alignment: .leading, spacing: 16) {
-            socialBar(proxy)
+            socialBar(proxy, hero: hero)
             // **`Group` で束ねる。** `VStack` の中身は10個までで、
             // 印を足したところで溢れた（`extra argument in call`）
             Group {
@@ -1175,29 +1171,47 @@ struct PhotoDetailView: View {
         .onChange(of: followLookupFailed) { _, _ in Task { await runAfterSignIn() } }
     }
 
-    /// 題のかたまり（v2 の板 PhotoDetail）: 題 → 複数枚の枚数表示。**写真の下の黒地**なので影は付けず、
-    /// 枚数は黒地の灰（`text3`）。撮影地・撮影スポットの行は写真の裾（`photoFoot`）
+    /// 題のかたまり: 題と右端の「1/3枚」 → 撮影地と観光スポットの行。**写真の下の黒地**なので影は付けない。
+    /// 題は切り詰めず折り返す。大きな文字と、題の無い写真では「1/3枚」を下の行に置く
     private func heading(_ hero: HeroLineup) -> some View {
-        VStack(alignment: .leading, spacing: JPSpace.xs) {
-            if !shown.displayTitle.isEmpty {
-                // **題は写真の次に来る主役。** 明朝 26pt（v2 の板・Title 1。文字サイズの設定で伸びる）
-                Text(shown.displayTitle)
-                    .font(JPFont.screenTitle)
-                    .foregroundStyle(WebTheme.foreground)
+        VStack(alignment: .leading, spacing: JPSpace.xxs) {
+            if shown.displayTitle.isEmpty || placeTypeSize.isAccessibilitySize {
+                titleText
+                groupPosition(hero)
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: JPSpace.s) {
+                    titleText.frame(maxWidth: .infinity, alignment: .leading)
+                    groupPosition(hero).fixedSize()
+                }
             }
-            if let headline = headline(hero) {
-                // v2 の板: 13px・等幅の数字・text-3
-                Text(headline)
-                    .font(JPFont.mono(JPTypeScale.footnote, relativeTo: .footnote))
-                    .foregroundStyle(WebTheme.text3)
-            } else if lacksMates {
-                // 兄弟をあとから足す写真: 枚数の行の高さを先に取る（「1/3枚」が出ても下が跳ねない・2026-12-21）
-                Text(" ")
-                    .font(JPFont.mono(JPTypeScale.footnote, relativeTo: .footnote))
-                    .accessibilityHidden(true)
-            }
+            placeRows
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private var titleText: some View {
+        if !shown.displayTitle.isEmpty {
+            // **題は写真の次に来る主役。** 明朝 26pt（v2 の板・Title 1。文字サイズの設定で伸びる）
+            Text(shown.displayTitle)
+                .font(JPFont.screenTitle)
+                .foregroundStyle(WebTheme.foreground)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// 「1/3枚」（v2 の板: 13px・等幅の数字・text-3）
+    @ViewBuilder
+    private func groupPosition(_ hero: HeroLineup) -> some View {
+        let text = headline(hero)
+        // 兄弟をあとから足す写真では、見えない字で場所を先に取る（「1/3枚」が出ても題が折り返し直さない・2026-12-21）
+        if let shownText = text ?? (lacksMates ? PhotoMetaLine.groupPosition(1, of: 2) : nil) {
+            Text(shownText)
+                .font(JPFont.mono(JPTypeScale.footnote, relativeTo: .footnote))
+                .foregroundStyle(WebTheme.text3)
+                .opacity(text == nil ? 0 : 1)
+                .accessibilityHidden(text == nil)
+        }
     }
 
     /// 「フォロワーのみ」「親しい友達」の印。
@@ -1245,14 +1259,14 @@ struct PhotoDetailView: View {
         }
     }
 
-    /// 題の上の「📍 撮影地 · 撮影スポットの詳細」（板 02）。
+    /// 題の下の「📍 撮影地 撮影地の詳細 ›」（板 02）。
     ///
     /// **行き先は2通り。** 撮影地が `DerivedSpot.openable`（2枚以上）なら
     /// 撮影スポットの詳細（`SpotDetailView`）、そうでなければその撮影地の
     /// 写真の一覧（`TagPhotosView`）。以前は別々の2行だった。
     ///
     /// 「撮影スポットの詳細」の添え書きは**スポットへ行けるときだけ**。
-    /// 行の文字は写真の撮影地——台帳の名前と綴りが違っても、題の上には
+    /// 行の文字は写真の撮影地——台帳の名前と綴りが違っても、ここには
     /// 持ち主が書いた地名を出す（行き先の見出しが台帳の名前を出す）
     @ViewBuilder
     private var placeRow: some View {
@@ -1301,8 +1315,7 @@ struct PhotoDetailView: View {
     /// 「撮影スポット · [名前] ›」（板 02 の `hasSpotGuide` の行・2026-10-14）。**`spotId` で台帳の行が
     /// 引けたときだけ**出し、台帳の撮影スポットの頁（`OfficialSpotView`）へ行く。
     ///
-    /// 見た目は板のまま: 写真の裾に乗るので白（写真の上は白だけ）・12pt・下線（白 60%）・影。
-    /// 当たりは 44pt（負の余白で並びは詰める・板の `margin: -8px 0`）
+    /// 見た目は撮影地の行と同じ（`placeLinkLabel`）
     @ViewBuilder
     private var spotGuideRow: some View {
         if let loaded = tripStage.loaded, let spot = loaded.spot, joinedGuide == nil {
@@ -1317,24 +1330,12 @@ struct PhotoDetailView: View {
             OfficialSpotView(spot: spot, spots: loaded.index, photos: hidden.visible(loaded.photos ?? []),
                              photosKnown: loaded.photos != nil)
         } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "book.closed")
-                    .font(.caption)
-                    .accessibilityHidden(true)
-                // 呼び名は「観光スポット」（2026-11-12 owner）。撮影地の行と見分けられるよう、
-                // 名前が違うときだけ台帳の名前を添える（同じ名前なら撮影地の行の右に寄せて添えない）
-                Text(nameShown ? L("観光スポット", "Photo spot")
-                               : L("観光スポット", "Photo spot") + PhotoMetaLine.separator + spot.name)
-                    .underline(true, color: Color.white.opacity(0.6))
-                    .lineLimit(1)
-                Text("›").accessibilityHidden(true)
+            // 呼び名は「観光スポット」（2026-11-12 owner）。撮影地の行と見分けられるよう、
+            // 名前が違うときだけ台帳の名前を添える（同じ名前なら撮影地の行の右に寄せて添えない）
+            placeLinkLabel(symbol: nameShown ? nil : "book.closed", chevron: true) {
+                Text(L("観光スポット", "Photo spot")).foregroundStyle(WebTheme.text2)
+                    + (nameShown ? Text("") : placeName(PhotoMetaLine.separator + spot.name))
             }
-            .font(.caption)
-            .foregroundStyle(WebTheme.foreground)
-            .jpPhotoTextShadow()
-            .frame(minHeight: WebTheme.minTapTarget, alignment: .leading)
-            .contentShape(Rectangle())
-            .padding(.vertical, nameShown ? 0 : -8)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(L("観光スポット: \(spot.name)", "Photo spot: \(spot.name)"))
@@ -1346,7 +1347,7 @@ struct PhotoDetailView: View {
     /// 🔴 `spotId` の無い写真（10/14 より前の写真・地名を手で打った写真）からは、台帳の撮影スポットの頁へ
     /// 行けなかった。写真の座標（約1kmに丸めたもの）から `PhotoTrip.nearbySpotMaxKm`（2km）以内で
     /// いちばん近い台帳の行を出す。`spotId` のある写真は上の「撮影スポット」の行が出るので出さない。
-    /// 見た目は上の行と同じ（写真の裾＝写真の上なので白・12pt・下線・影・当たり 44pt）
+    /// 見た目は上の行と同じ（`placeLinkLabel`）
     @ViewBuilder
     private var nearbySpotRow: some View {
         if let loaded = nearbySpotStage.loaded, let spot = loaded.spot {
@@ -1354,21 +1355,10 @@ struct PhotoDetailView: View {
                 OfficialSpotView(spot: spot, spots: loaded.index, photos: hidden.visible(loaded.photos ?? []),
                                  photosKnown: loaded.photos != nil)
             } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "mappin.and.ellipse")
-                        .font(.caption)
-                        .accessibilityHidden(true)
-                    Text(PhotoTrip.nearbySpotTitle + PhotoMetaLine.separator + spot.name)
-                        .underline(true, color: Color.white.opacity(0.6))
-                        .lineLimit(1)
-                    Text("›").accessibilityHidden(true)
+                placeLinkLabel(symbol: "mappin.and.ellipse", chevron: true) {
+                    Text(PhotoTrip.nearbySpotTitle).foregroundStyle(WebTheme.text2)
+                        + placeName(PhotoMetaLine.separator + spot.name)
                 }
-                .font(.caption)
-                .foregroundStyle(WebTheme.foreground)
-                .jpPhotoTextShadow()
-                .frame(minHeight: WebTheme.minTapTarget, alignment: .leading)
-                .contentShape(Rectangle())
-                .padding(.vertical, -8)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(PhotoTrip.nearbySpotTitle + ": " + spot.name)
@@ -1407,7 +1397,7 @@ struct PhotoDetailView: View {
     /// 「この写真を見て撮影 · [元の写真の小さな画像] [題・作者] ›」（2026-10-14・`InspiredBy`）。
     ///
     /// **この写真の分を読み終えて、元の写真が今も見られるときだけ**出す（null・404・失敗・読み込み中は何も出さない）。
-    /// 作者の行の下＝写真の裾より下の黒地なので、合図の字（「この写真を見て撮影」）は真鍮、題・作者は白、
+    /// 作者の行の下の黒地なので、合図の字（「この写真を見て撮影」）は真鍮、題・作者は白、
     /// 矢印は白 50%（板 02 の旅の行と同じ形）。当たりは 44pt。押すと元の写真の詳細へ
     @ViewBuilder
     private var inspiredRow: some View {
@@ -1560,32 +1550,54 @@ struct PhotoDetailView: View {
         visitMonths = (key, summary)
     }
 
-    /// 板: 12pt・白・下線（白 60%）、添え書きは白 50%。写真の裾に乗るので影を付ける。
-    /// **添え書きは白 72% に上げてある**——50% だと明るい写真の裾で読めなかった
-    /// （影を付けても足りない）。本文の2次の字（`muted2`）と同じ濃さ
+    /// 撮影地のリンクの字。
     /// `spokenAsPlace`: 観光スポットの行と1行にまとめたとき。「撮影地の詳細」の添え書きが無くなるので、
     /// 読み上げで「撮影地: 金閣寺」と言う（隣の「観光スポット: 金閣寺」と聞き分けられるように・2026-11-23 判断）
     private func placeLabel(_ location: String, spotSuffix: Bool, spokenAsPlace: Bool = false) -> some View {
-        HStack(spacing: 4) {
-            Image(systemName: "mappin")
-                .font(.caption)
+        // 観光スポットを右に寄せた行では、右の「›」と紛れるので、こちらには付けない
+        placeLinkLabel(symbol: "mappin", chevron: !spokenAsPlace) {
             // 画面に出す形（郵便番号・国を落とす・`LocationMatch.display`）。行き先は元の文字で引く
-            Text(LocationMatch.display(location))
-                .underline(true, color: Color.white.opacity(0.6))
+            placeName(LocationMatch.display(location))
                 .accessibilityLabel(PhotoTrip.placeSpokenName(LocationMatch.display(location), joined: spokenAsPlace))
                 .lineLimit(nameLines)
             if spotSuffix {
-                Text(PhotoMetaLine.separator + Labels.Common.placeDetails)
-                    .foregroundStyle(WebTheme.muted2)
+                Text(Labels.Common.placeDetails)
+                    .foregroundStyle(WebTheme.text2)
                     .lineLimit(1)
             }
         }
-        // 板 02: 12px（`.caption`）
-        .font(.caption)
-        .foregroundStyle(WebTheme.foreground)
-        .jpPhotoTextShadow()
+        // 1行にまとめたときは、残りの幅を取って「観光スポット ›」を右端へ寄せる
+        .frame(maxWidth: spokenAsPlace ? .infinity : nil, alignment: .leading)
+    }
+
+    private func placeName(_ name: String) -> Text {
+        Text(name).fontWeight(.medium).foregroundStyle(WebTheme.foreground)
+    }
+
+    /// 題の下の行（撮影地、観光スポット、この近くの観光スポット）の見た目（2026-12-23 判断、札 #1055・案の画面の写真の詳細）:
+    /// 印 16、字 13、名前は白、添え書きは text-2。黒地に移ったので、写真の上で要った下線と影は外した。
+    /// 当たりは 44、並びの上では 36 に詰める
+    private func placeLinkLabel<Words: View>(symbol: String?, chevron: Bool,
+                                             @ViewBuilder words: () -> Words) -> some View {
+        HStack(spacing: 6) {
+            if let symbol {
+                Image(systemName: symbol)
+                    .jpSystemFont(16, relativeTo: .footnote)
+                    .foregroundStyle(WebTheme.text2)
+                    .accessibilityHidden(true)
+            }
+            words().lineLimit(nameLines)
+            if chevron {
+                Image(systemName: "chevron.right")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(WebTheme.text3)
+                    .accessibilityHidden(true)
+            }
+        }
+        .font(JPFont.footnote)
         .frame(minHeight: WebTheme.minTapTarget, alignment: .leading)
         .contentShape(Rectangle())
+        .padding(.vertical, -JPSpace.xxs)
     }
 
     /// 説明（v2 の板 PhotoDetail: 本文 15・行送り 1.8・黒地の灰 `text2`）。段落の間は 12
@@ -1731,7 +1743,7 @@ struct PhotoDetailView: View {
             // 待つ間に別の人の写真へ送っていたら、今の人に前の人の失敗を出さない
             guard ownerId == userId else { return }
             actionError = (error as? LocalizedError)?.errorDescription
-                ?? L("うまくいきませんでした", "That didn't work")
+                ?? Labels.Common.followFailed(wanted: wantsFollow)
         }
     }
 
@@ -2316,20 +2328,33 @@ struct PhotoDetailView: View {
         }
     }
 
-    private func socialBar(_ proxy: ScrollViewProxy) -> some View {
+    private func socialBar(_ proxy: ScrollViewProxy, hero: HeroLineup) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             // v2 の板 PhotoDetail: 左に いいね・コメント、右に 保存・共有。数は本文 15 の等幅の数字の白。
             // 外に -6 は、各ボタンの横の余白 6pt ぶん（印の端を本文の端に揃える）
             // 大きな文字（アクセシビリティの大きさ）で1行に収まらないときは、
             // 「いいね・コメント」と「保存・共有」の2段に積む（案8・板 P120LargeText。印を切らない）
+            // 同じ投稿が2枚以上なら、段の中央にページの点（2026-12-23 判断、札 #1055: 写真の上から移した）。
+            // 収まらなければ点を上の行に分ける
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: Self.actionSpacing) {
-                    readActions(proxy)
-                    // v2: 保存・共有は右に寄せる（読む操作と手元に残す操作を分ける）
-                    Spacer(minLength: 0)
-                    keepActions
+                if hero.photos.count > 1 {
+                    HStack(spacing: Self.actionSpacing) {
+                        barSide(.leading) { readActions(proxy) }
+                        pageDots(hero)
+                        barSide(.trailing) { keepActions }
+                    }
+                }
+                VStack(spacing: 0) {
+                    pageDots(hero)
+                    HStack(spacing: Self.actionSpacing) {
+                        readActions(proxy)
+                        // v2: 保存・共有は右に寄せる（読む操作と手元に残す操作を分ける）
+                        Spacer(minLength: 0)
+                        keepActions
+                    }
                 }
                 VStack(alignment: .leading, spacing: 4) {
+                    pageDots(hero).frame(maxWidth: .infinity)
                     HStack(spacing: Self.actionSpacing) { readActions(proxy) }
                     HStack(spacing: Self.actionSpacing) { keepActions }
                 }
@@ -3660,7 +3685,7 @@ enum PhotoDetailRules {
     ///
     /// 2026-10-03 判断: 「閉じた直後」は時刻の窓で見る（閉じたときに立てた印を消し忘れても、
     /// 後の別の戻りで読み直しを省かない）。省いた回は、閉じている間に他の人が付けたコメントや
-    /// いいねは入らない（入れるのは次に出直したとき・「もう一度試す」）。
+    /// いいねは入らない（入れるのは次に出直したとき・「もう一度」）。
     /// 大きく見る画面の中の♥はこの画面の模型を通るので、数とハートは既に新しい
     static func rereadPlan(_ key: String, contentFor: String?, viewerClosedAt: Date?,
                            now: Date) -> ReloadPlan {

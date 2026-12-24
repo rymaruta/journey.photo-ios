@@ -18,7 +18,7 @@ struct MapListSheet: View {
     /// 分けた置き場の詳細の和が予算を超えたあと、**見えた行の頁と次の頁まで**だけ読む（2026-10-08）
     @Binding var spotListDepth: SpotDetailNeeds.ListDepth
     @Binding var regionListDepth: SpotDetailNeeds.ListDepth
-    /// 写真を読み直す（「もう一度試す」）
+    /// 写真を読み直す（「もう一度」）
     let retry: () -> Void
 
     @EnvironmentObject private var environment: AppEnvironment
@@ -119,7 +119,7 @@ struct MapListSheet: View {
     /// 切り替えの幅（板 MapList の `tablist` の 236）
     nonisolated static let listPickerWidth: CGFloat = 236
 
-    /// リスト・札の中の「読めなかった」と「もう一度試す」
+    /// リスト・札の中の「読めなかった」と「もう一度」
     private var loadFailedListNote: some View {
         HStack(spacing: 8) {
             listNote(PhotoMapView.loadFailedText)
@@ -199,7 +199,7 @@ struct MapListSheet: View {
                 if model.officialIndexState == .ready {
                 // **「運営が確かめた」とは書かない**——公開済みには AI 照合で出した行も
                 // 含まれ、人の確認（`verifiedBy`）とは別の印（photo-gallery の CLAUDE.md）
-                Text(L("公開中の観光スポットだけ（いまは\(rows.count)件）。",
+                Text(L("公開中の観光スポットだけ（いまは\(rows.count)か所）。",
                        "Published photo spots only (\(rows.count) now)."))
                     .font(.caption)
                     .lineSpacing(3)
@@ -274,7 +274,7 @@ struct MapListSheet: View {
             VStack(alignment: .leading, spacing: 8) {
                 // 写真の失敗は地図の帯が言う（二度言わない）。ここでは台帳の失敗だけ
                 indexNote
-                // **失敗と空を分ける**（`listEmpty`）。空に警告の三角と「もう一度試す」を出さない
+                // **失敗と空を分ける**（`listEmpty`）。空に警告の三角と「もう一度」を出さない
                 switch PhotoMapView.listEmpty(loadFailed: model.loadFailed, photosEmpty: model.photos.isEmpty,
                                       filtering: filtering) {
                 case .failed:
@@ -327,7 +327,7 @@ struct MapListSheet: View {
         if model.officialIndexState == .failed {
             HStack(spacing: 8) {
                 listNote(L("観光スポットを読み込めませんでした", "Couldn't load photo spots"))
-                // 写真も読めていない回は上の行の「もう一度試す」が両方を読み直す（2つ並べない）
+                // 写真も読めていない回は上の行の「もう一度」が両方を読み直す（2つ並べない）
                 if !model.loadFailed {
                     RetryButton(isBusy: model.isLoading, compact: true) { retry() }
                 }

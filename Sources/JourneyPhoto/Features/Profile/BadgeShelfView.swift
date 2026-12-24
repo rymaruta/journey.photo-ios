@@ -118,7 +118,7 @@ struct BadgeShelfView: View {
 
     // MARK: - 名前の横に飾る
 
-    /// 板 v2 Shelf: 上の札に**いま飾っているバッジ**（52pt の絵・「名前の横に飾る、1つ（Pro でも1つ）」・名前）と、
+    /// 板 v2 Shelf: 上の札に**いま飾っているバッジ**（52pt の絵・「名前の横に飾る」・名前）と、
     /// 右に「変える」（線のボタン → 名前の横の画面）と「外す」（飾りを外す・資格は残る）。
     /// 何も飾っていなければ「まだ選んでいません」と「選ぶ」
     private func decorateSection(_ profile: UserProfile) -> some View {
@@ -136,7 +136,7 @@ struct BadgeShelfView: View {
                     .accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(L("名前の横に飾る、1つ（Pro でも1つ）", "Next to your name, one (Pro included)"))
+                Text(L("名前の横に飾る", "Next to your name"))
                     .font(JPFont.caption)
                     .foregroundStyle(WebTheme.text3)
                 Text(shown.map { BadgeCatalog.fullName($0.key, tier: $0.tier) } ?? L("まだ選んでいません", "Nothing chosen yet"))

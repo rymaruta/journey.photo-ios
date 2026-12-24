@@ -35,10 +35,15 @@ enum NotificationText {
     struct Line: Equatable {
         let who: String
         let rest: String
-        var plain: String { who + rest }
-        /// 行の段数の上限。コメントの本文を出す行だけ 3 段で切る（抜粋は 80 字まで届く・案 B4）
-        var lineLimit: Int? = nil
+        /// コメントの本文（かぎかっこ付き）。「だれが」の下の行に分けて出す（2026-12-23 判断・札 #1055 の行11。
+        /// 前は全角コロンでつないだ長い1文で、だれが何をしたかを先に読めなかった）
+        var quote: String? = nil
+        /// 読み上げの1文（見た目は2行でも、押せる行としては1つ）
+        var plain: String { who + rest + (quote.map { L("：", ": ") + $0 } ?? "") }
     }
+
+    /// コメントの本文の段数の上限（抜粋は 80 字まで届く・案 B4）
+    static let quoteLineLimit = 3
 
     // MARK: - 未読
 
@@ -134,7 +139,7 @@ enum NotificationText {
         let row = entry.lead
         if row.kind == .badge { return badgeLine(row) }
         let who = self.who(row)
-        var rest: String
+        let rest: String
         switch row.kind {
         case .like:
             if entry.others > 0 {
@@ -146,10 +151,8 @@ enum NotificationText {
             }
         case .comment:
             rest = L(" がコメントしました", " commented on your photo")
-            // 本文の1行（板 Notifications「霧の人 がコメントしました：「稜線の色がきれいですね」」・案 B4）
             if let text = row.commentText {
-                rest += L("：「\(text)」", ": “\(text)”")
-                return Line(who: who, rest: rest, lineLimit: 3)
+                return Line(who: who, rest: rest, quote: L("「\(text)」", "“\(text)”"))
             }
         case .follow: rest = L(" があなたをフォローしました", " followed you")
         case .storyreply: rest = L(" がストーリーに返信しました", " replied to your story")

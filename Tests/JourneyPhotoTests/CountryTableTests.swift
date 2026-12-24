@@ -76,9 +76,9 @@ final class CountryTableTests: XCTestCase {
 
     /// 言葉: 数は「件」、読み上げに国旗や写真を入れない
     func testWords() {
-        XCTAssertEqual(CountryText.count(3975), "3,975件")
-        XCTAssertEqual(CountryText.summary(countries: 85, spots: 3975), "85の国と地域\u{3000}3,975件")
-        XCTAssertEqual(CountryText.spoken(.init(country: "イギリス", count: 230, cover: nil)), "イギリス、観光スポット230件")
+        XCTAssertEqual(CountryText.count(3975), "3,975か所")
+        XCTAssertEqual(CountryText.summary(countries: 85, spots: 3975), "85の国と地域\u{3000}3,975か所")
+        XCTAssertEqual(CountryText.spoken(.init(country: "イギリス", count: 230, cover: nil)), "イギリス、観光スポット230か所")
     }
 
     // MARK: - 国の画面

@@ -57,7 +57,7 @@ struct NameSideBadgeView: View {
     @State private var style: ProMarkStyle? = .iris
     /// 公式の印を付けているか（公式の人だけ意味を持つ）
     @State private var verifiedOn = true
-    /// 初期メンバーの印の本人の設定（nil は決めていない＝既定。資格のある人だけ意味を持つ）
+    /// 初期ユーザーの印の本人の設定（nil は決めていない＝既定。資格のある人だけ意味を持つ）
     @State private var earlyOn: Bool?
     @State private var saving = false
     @State private var errorMessage: String?
@@ -82,9 +82,9 @@ struct NameSideBadgeView: View {
     /// 公式の資格があるか（外していても true）
     private var isVerified: Bool { profile.verified == true }
     private var selectedBadge: EarnedBadge? { selected.flatMap { badges[$0] } }
-    /// 初期メンバーの印の資格（初期ユーザーのバッジ。`GET /user/badges` を読んだらそちらで見る）
+    /// 初期ユーザーの印の資格（初期ユーザーのバッジ。`GET /user/badges` を読んだらそちらで見る）
     private var isEarlyMember: Bool { badges[FoundingGiftGate.badgeKey] != nil }
-    /// この設定なら初期メンバーの印が名前の横に出るか（下見・サーバーの `showsEarlyMark` と同じ規則）
+    /// この設定なら初期ユーザーの印が名前の横に出るか（下見・サーバーの `showsEarlyMark` と同じ規則）
     private var earlyShown: Bool {
         NameSideChoice.earlyShown(profile: profile, badges: badges, selected: selected, style: style,
                                   verifiedOn: verifiedOn, earlyOn: earlyOn)
@@ -273,7 +273,7 @@ struct NameSideBadgeView: View {
         }
     }
 
-    // MARK: - 初期メンバーの印
+    // MARK: - 初期ユーザーの印
 
     /// 初期ユーザーのバッジを持つ人だけ。付ける / 外す。**選ばれている札は本人が決めた値だけ**
     /// （2026-10-28 Web のレビューの指摘と同じ判断: 出ているかで札を選ぶと、既定で出ている人の
@@ -284,8 +284,8 @@ struct NameSideBadgeView: View {
 
     private var earlyPicker: some View {
         VStack(alignment: .leading, spacing: 6) {
-            markRow(title: L("初期メンバーの印", "Early member mark")) {
-                markOption(on: earlyOn == true, label: L("初期メンバーの印を付ける", "Show the early member mark"),
+            markRow(title: L("初期ユーザーの印", "Early member mark")) {
+                markOption(on: earlyOn == true, label: L("初期ユーザーの印を付ける", "Show the early member mark"),
                            identifier: "nameSide.early.on",
                            action: { earlyOn = true }) {
                     HStack(spacing: 6) {
@@ -294,7 +294,7 @@ struct NameSideBadgeView: View {
                     }
                 }
                 .accessibilityHint(earlyHint)
-                markOption(on: earlyOn == false, label: L("初期メンバーの印を外す", "Remove the early member mark"),
+                markOption(on: earlyOn == false, label: L("初期ユーザーの印を外す", "Remove the early member mark"),
                            identifier: "nameSide.early.off",
                            action: { earlyOn = false }) {
                     removeLabel
@@ -536,7 +536,7 @@ struct NameSideBadgeView: View {
             BadgeShelfView(mode: .mine, allowsChoosing: false)
         } label: {
             HStack(spacing: 6) {
-                Text(L("バッジの棚を見る（集め方と次の段）", "Open the badge shelf"))
+                Text(L("バッジの棚を見る", "Open the badge shelf"))
                     .font(.footnote.weight(.semibold))
                 Image(systemName: "chevron.right")
                     .font(.caption.weight(.semibold))
@@ -646,7 +646,7 @@ enum NameSideChoice {
         }
     }
 
-    /// 初期メンバーの印がこの設定なら出るか（2026-10-28）。**サーバーの `showsEarlyMark` と同じ規則**:
+    /// 初期ユーザーの印がこの設定なら出るか（2026-10-28）。**サーバーの `showsEarlyMark` と同じ規則**:
     /// 資格があり、本人が決めていればそれ、決めていなければ（既定）名前の横に公式の印・Pro マーク・
     /// 選んだバッジのどれも出ていないとき。保存した後に出すのはサーバーの答え（`UserProfile.showsEarlyMark`）
     static func earlyShown(qualified: Bool, choice: Bool?, verifiedShown: Bool, proShown: Bool,
@@ -670,9 +670,9 @@ enum NameSideChoice {
     /// 決めていない（既定の）ときの一行。いま付いているか・外れているかと、その理由
     static func earlyAutoNote(shown: Bool) -> String {
         shown
-            ? L("いまは自動で付いています（名前の横にほかの印が無いため）。決めておくこともできます。",
+            ? L("名前の横にほかの印が無いので、いまは自動で付いています。決めておくこともできます。",
                 "Shown for now: nothing else is next to your name. Choose to keep it or remove it.")
-            : L("いまは自動で外れています（名前の横にほかの印があるため）。「付ける」で並べて出せます。",
+            : L("名前の横にほかの印があるので、いまは自動で外れています。「付ける」で並べて出せます。",
                 "Hidden for now: something else is next to your name. Choose Show to add it.")
     }
 
@@ -687,7 +687,7 @@ enum NameSideChoice {
     /// - バッジ: 選んだ鍵、または「なし」（JSON の null）
     /// - Pro マークの形: Pro の人だけ。nil は外す（`"none"`）
     /// - 公式の印: 公式の人だけ（`verifiedMarkOff`）。`verifiedOn` が nil なら触らない
-    /// - 初期メンバーの印: 資格のある人だけが渡す（`earlyMarkOn`）。決めた値が開いたときと違えば送る。
+    /// - 初期ユーザーの印: 資格のある人だけが渡す（`earlyMarkOn`）。決めた値が開いたときと違えば送る。
     ///   `earlyOn` が nil（決めていない）なら触らない
     static func patch(profile: UserProfile, selected: String?, style: ProMarkStyle?,
                       verifiedOn: Bool? = nil, earlyOn: Bool? = nil) -> ProfilePatch? {

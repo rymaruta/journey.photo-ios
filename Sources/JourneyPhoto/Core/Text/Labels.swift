@@ -81,7 +81,11 @@ enum Labels {
         static var cancel: String { L("キャンセル", "Cancel") }
         static var delete: String { L("削除", "Delete") }
         static var save: String { L("保存する", "Save") }
-        static var retry: String { L("もう一度試す", "Try again") }
+        static var retry: String { L("もう一度", "Try again") }
+        /// フォローの失敗の知らせ。押した操作で言う（「うまくいきませんでした」では、何がだめだったか分からない）
+        static func followFailed(wanted: Bool) -> String {
+            wanted ? L("フォローできませんでした", "Couldn't follow") : L("フォローを外せませんでした", "Couldn't unfollow")
+        }
         /// 送れなかった物を送り直す（投稿・ストーリー・ストーリーの返信・DM・投稿の送り直しの1枚目から。
         /// 2026-12-10 判断: 6か所に写して書いていて、英語も「Try again」と「Send again」に割れていた）
         static var sendAgain: String { L("もう一度送る", "Send again") }
@@ -101,7 +105,7 @@ enum Labels {
               "Couldn't connect. Please try again with a better signal.")
         }
         static var loadFailed: String { L("読み込めませんでした", "Couldn't load") }
-        /// 通信で失敗したときの、次にすることの一文（「もう一度試す」のボタンと合わせる・2026-11-30 判断）
+        /// 通信で失敗したときの、次にすることの一文（「もう一度」のボタンと合わせる・2026-11-30 判断）
         static var checkConnection: String {
             L("通信を確かめて、もう一度お試しください。", "Check your connection and try again.")
         }

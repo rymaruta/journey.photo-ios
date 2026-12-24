@@ -177,7 +177,7 @@ struct AlbumsView: View {
         .alert(L("招待リンクから参加", "Join with a link"), isPresented: $showJoin) {
             joinAlertButtons
         } message: {
-            Text(L("受け取ったリンク（https://journey-photo.com/j?t=…）をそのまま貼れます。", "You can paste the link you received as-is."))
+            Text(L("受け取ったリンクを、そのまま貼れます。", "You can paste the link you received as-is."))
         }
         .alert(L("アルバムを作る", "New album"), isPresented: $showCreate) {
             createAlertButtons
@@ -194,8 +194,8 @@ struct AlbumsView: View {
     private var deleteTitle: String {
         let title = deleting?.title ?? ""
         return title.isEmpty
-            ? L("このアルバムを消しますか？", "Delete this album?")
-            : L("「\(title)」を消しますか？", "Delete “\(title)”?")
+            ? L("このアルバムを削除しますか？", "Delete this album?")
+            : L("「\(title)」を削除しますか？", "Delete “\(title)”?")
     }
 
     /// **読み込みの失敗と、操作の失敗を分ける。** 操作の失敗（消せなかった・
@@ -216,7 +216,7 @@ struct AlbumsView: View {
         } else if model.albums.isEmpty && joinedOthers.isEmpty && !model.isLoading {
             // 板 v2 Albums（空）: 何が無いか → どうすれば埋まるか → 作る（写真の無い画面の主ボタン＝真鍮）
             EmptyState(icon: "rectangle.stack", title: L("まだアルバムがありません", "No albums yet"),
-                       message: L("アルバムを作って招待リンクを送ると、仲間の写真がここに集まります",
+                       message: L("アルバムを作って招待リンクを送ると、仲間の写真がここに集まります。",
                                   "Create an album and send the invite link — your companions' photos gather here."),
                        actionTitle: L("アルバムを作る", "New album")) { showCreate = true }
                 // 作っている間は押せない（`create` は黙って断るので、押せる形にしない・2026-10-21）
@@ -301,7 +301,7 @@ struct AlbumsView: View {
                     .buttonStyle(.borderless)
                     .disabled(inviteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
-                Text(L("受け取ったリンク（https://journey-photo.com/j?t=…）をそのまま貼れます", "You can paste the link you received as-is."))
+                Text(L("受け取ったリンクを、そのまま貼れます", "You can paste the link you received as-is."))
                     .font(JPFont.caption)
                     .foregroundStyle(WebTheme.text3)
             }
@@ -538,7 +538,7 @@ struct AlbumsView: View {
             inviteDoneLine(album)
             switch expiry {
             case .valid(let until):
-                Text(L("\(InviteLink.untilLabel(until))まで", "Valid until \(InviteLink.untilLabel(until))"))
+                Text(L("リンクは\(InviteLink.untilLabel(until))まで", "Valid until \(InviteLink.untilLabel(until))"))
                     .font(JPFont.caption)
                     .foregroundStyle(WebTheme.text3)
             case .expired:

@@ -5,7 +5,7 @@ import SwiftUI
 /// - 47の県を**写真の札**で北から並べる（最初の画面の札と同じ `PlaceTile`・3列）。押すとその県の一覧（`PlaceSpotListView`）
 /// - 地方は9つ（`PrefectureAreas`）。中部の中は小見出しで 北陸、甲信越、東海。北海道と沖縄は横長の札1枚（見出しなし）
 /// - 上に地方へ移動するチップ（`JumpList`）。印と跳び方の決まりはそちらの注記
-/// - 頭の右に「全国の一覧」（県と国の見出しで閉じた一覧・`OfficialSpotIndexView`）
+/// - 頭の右に「一覧で見る」（県と国の見出しで閉じた一覧・`OfficialSpotIndexView`）
 /// - **海外は入れない**（2026-12-23 owner「47都道府県の中に入ってるけど、海外の枠にいれたほうがいいのでは？」札 #1057）。
 ///   海外は探すの「場所から探す」の「海外の国と地域」から開く（`CountryGridView`）
 /// - 索引を読めなかったときは、その場に「もう一度」（`ErrorBanner`）
@@ -64,7 +64,7 @@ struct PrefectureGridView: View {
                 NavigationLink {
                     OfficialSpotIndexView(spots: source, photos: photos, photosKnown: photosKnown)
                 } label: {
-                    Text(L("全国の一覧", "All spots"))
+                    Text(L("一覧で見る", "All spots"))
                         .font(JPFont.footnote)
                         .foregroundStyle(WebTheme.text2)
                         .frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)

@@ -153,7 +153,7 @@ enum DraftsText {
         L("端末の空き容量が足りないと起きます。下書きは消えていません。",
           "This can happen when storage is low. Your drafts are still here.")
     }
-    static var retry: String { L("もう一度試す", "Try again") }
+    static var retry: String { Labels.Common.retry }
 
     // MARK: 読めない写真
 

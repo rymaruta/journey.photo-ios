@@ -34,7 +34,7 @@ struct DailyQuizView: View {
     /// 読めなかったときの2行目。2026-12-21 判断: 前はどんな失敗でも「通信が途切れたようです」と言っていた。
     /// 通信が届かなかった回だけそう言い、ほか（サーバーの失敗、応答が読めない）は時間をおく話をする
     nonisolated static func failureMessage(offline: Bool) -> String {
-        offline ? L("通信が途切れたようです。電波のあるところでもう一度試してください",
+        offline ? L("通信が途切れたようです。電波の届く所で、もう一度お試しください",
                     "The connection dropped. Try again where you have a signal.")
                 : L("時間をおいて、もう一度試してください", "Please try again in a little while.")
     }
@@ -120,7 +120,7 @@ struct DailyQuizView: View {
             DailyQuizSkeleton()
         case .none:
             EmptyState(title: L("今日の一問はまだありません", "No question yet today"),
-                       message: L("時間をおいて開き直してください", "Please check back later."))
+                       message: L("時間をおいて開き直してください。", "Please check back later."))
         case .failed(_, let offline):
             ErrorBanner(title: L("今日の一問を読み込めませんでした", "Couldn't load today's question"),
                         message: Self.failureMessage(offline: offline)) {
@@ -208,7 +208,7 @@ struct DailyQuizView: View {
                         .font(JPFont.mono(12, medium: true, relativeTo: .caption))
                         .accessibilityLabel(L("正解", "Answer"))
                 case .wrongChoice:
-                    Text(L("あなた", "YOU"))
+                    Text(L("あなたの答え", "YOU"))
                         .font(JPFont.mono(12, medium: true, relativeTo: .caption))
                         .foregroundStyle(WebTheme.danger)
                         .accessibilityLabel(L("あなたの答え", "Your answer"))

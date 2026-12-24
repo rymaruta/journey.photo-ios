@@ -69,6 +69,8 @@ struct FollowListView: View {
     @State private var unfollowTargetId: String?
     /// フォローの操作に失敗した。**アラートで出す**（一覧の先頭の知らせは下に流すと見えない）
     @State private var actionError: String?
+    /// 失敗した操作（フォローする＝true・外す＝false）。知らせの題に使う
+    @State private var failedFollow = true
     @State private var isLoading = true
     @State private var errorMessage: String?
     /// 一覧の読み込みが「ログインしていない」で断られた。**失敗（赤）ではなく案内として出す**
@@ -152,10 +154,10 @@ struct FollowListView: View {
                 Task { await setFollowing(id, to: false) }
             }
         }
-        .alert(L("うまくいきませんでした", "That didn't work"),
+        .alert(Labels.Common.followFailed(wanted: failedFollow),
                isPresented: Binding(get: { actionError != nil },
                                     set: { if !$0 { actionError = nil } })) {
-            Button("OK", role: .cancel) {}
+            Button(Labels.Common.close, role: .cancel) {}
         } message: {
             Text(actionError ?? "")
         }
@@ -443,6 +445,7 @@ struct FollowListView: View {
         } catch {
             // 前の人が押した失敗を、次の人の画面に出さない（成功の側は上で捨てている）
             guard auth.userId == viewer else { return }
+            failedFollow = follow
             actionError = (error as? LocalizedError)?.errorDescription
                 ?? L("もう一度お試しください", "Please try again")
         }
