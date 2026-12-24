@@ -13,7 +13,7 @@ import Vision
 /// - 近い時間に別の1枚がある写真だけを読む（`SimilarShots.candidates`・最大 `photoLimit` 枚）
 /// - 顔は、束になった写真だけを読む
 /// - `seconds` 秒を超えたらやめる。見た目を読み終えていなければ nil（呼ぶ側は今までの選び方のまま）
-/// - 画面の処理の外で、`workers` 枚ずつ。画面を離れたら（呼んだ Task が取り消されたら）次の1枚へ進まない
+/// - 画面の処理の外の専用の列で（`offPool`）、`workers` 枚ずつ。画面を離れたら（呼んだ Task が取り消されたら）次の1枚へ進まない
 ///
 /// 続けて撮ったばかりの写真（まだ端末の写真に入っていない）も、画像データから同じ読み方をする（`read(burst:)`）
 enum SimilarShotReader {
@@ -40,7 +40,8 @@ enum SimilarShotReader {
         guard !targets.isEmpty else { return SimilarShots.Reading() }
         let deadline = Date().addingTimeInterval(seconds)
         // 1枚も読めないとき（絵が端末に無い・Vision が動かない）は「似た写真は無い」と決めつけない
-        guard let looks = await readAll(targets.map(\.id), until: deadline, look), !looks.isEmpty else { return nil }
+        guard let looks = await readAll(targets.map(\.id), until: deadline, { await look($0, until: deadline) }),
+              !looks.isEmpty else { return nil }
         var reading = SimilarShots.Reading(sharpness: looks.compactMapValues(\.sharpness))
         reading.groups = SimilarShots.groups(targets) { a, b in
             guard let a = looks[a], let b = looks[b] else { return nil }
@@ -48,7 +49,7 @@ enum SimilarShotReader {
         }
         // 時間が足りなければ、ぶれだけで1枚を選ぶ（顔は束の全部を読めたときだけ使う・`SimilarShots.best`）
         let grouped = reading.groups.flatMap { $0 }
-        if let found = await readAll(grouped, until: deadline, faces) { reading.faces = found }
+        if let found = await readAll(grouped, until: deadline, { await faces($0, until: deadline) }) { reading.faces = found }
         return Task.isCancelled ? nil : reading
     }
 
@@ -58,10 +59,13 @@ enum SimilarShotReader {
         let job = Task.detached(priority: .userInitiated) { () -> SimilarShots.Reading? in
             let ids = shots.keys.sorted()
             let deadline = Date().addingTimeInterval(seconds)
-            guard let sharp = await readAll(ids, until: deadline, { shots[$0]?.image(pixels: Int(lookPixels))?.cgImage.flatMap(sharpness) }),
-                  !sharp.isEmpty else { return nil }
+            guard let sharp = await readAll(ids, until: deadline, { id in
+                await offPool(until: deadline) { _ in shots[id]?.image(pixels: Int(lookPixels))?.cgImage.flatMap(sharpness) }
+            }), !sharp.isEmpty else { return nil }
             var reading = SimilarShots.Reading(sharpness: sharp)
-            let found = await readAll(ids, until: deadline) { shots[$0]?.image(pixels: Int(facePixels)).flatMap(faces(in:)) }
+            let found = await readAll(ids, until: deadline) { id in
+                await offPool(until: deadline) { time in shots[id]?.image(pixels: Int(facePixels)).flatMap { faces(in: $0, time) } }
+            }
             if let found { reading.faces = found }
             return Task.isCancelled ? nil : reading
         }
@@ -90,6 +94,13 @@ enum SimilarShotReader {
         }
     }
 
+    /// 1枚の重い読み取り（同期）を、並行処理の共有の糸とは別の列で走らせる（2026-12-25）。共有の糸は CPU の数しか無く、
+    /// `workers` 枚で占めると、ほかの画面の仕事まで待たせる（`MichiReadRunner` の注記と同じ）。`deadline` を過ぎたら途中でもやめる
+    private static func offPool<T: Sendable>(until deadline: Date,
+                                             _ work: @escaping @Sendable (MichiReadDeadline) -> T?) async -> T? {
+        await MichiReadRunner.run(limit: max(0, deadline.timeIntervalSinceNow), qos: .utility, work)
+    }
+
     // MARK: - 1枚を読む
 
     /// 見た目の特徴とぶれ。特徴は作ったあと変わらない読むだけの値なので、糸をまたいで渡してよい
@@ -98,30 +109,38 @@ enum SimilarShotReader {
         let sharpness: Double?
     }
 
-    @Sendable private static func look(_ id: String) async -> Look? {
-        guard let image = await thumbnail(id, pixels: lookPixels), let pixels = image.cgImage else { return nil }
+    private static func look(_ id: String, until deadline: Date) async -> Look? {
+        guard let image = await thumbnail(id, pixels: lookPixels) else { return nil }
+        return await offPool(until: deadline) { look(in: image, $0) }
+    }
+
+    private static func look(in image: UIImage, _ time: MichiReadDeadline) -> Look? {
+        guard let pixels = image.cgImage else { return nil }
         let request = VNGenerateImageFeaturePrintRequest()
         // 版2（iOS 17 から）の距離は 0〜2。`SimilarShots` の上限はこの版の数なので、版を決めておく
         request.revision = VNGenerateImageFeaturePrintRequestRevision2
         // 端に写った物も見る（真ん中だけを切り取らない）
         request.imageCropAndScaleOption = .scaleFill
-        guard perform(request, on: image, pixels), let print = request.results?.first else { return nil }
+        guard perform(request, on: image, pixels, time), let print = request.results?.first else { return nil }
         return Look(print: print, sharpness: sharpness(pixels))
     }
 
-    @Sendable private static func faces(_ id: String) async -> SimilarShots.Faces? {
-        await thumbnail(id, pixels: facePixels).flatMap(faces(in:))
+    private static func faces(_ id: String, until deadline: Date) async -> SimilarShots.Faces? {
+        guard let image = await thumbnail(id, pixels: facePixels) else { return nil }
+        return await offPool(until: deadline) { faces(in: image, $0) }
     }
 
-    private static func faces(in image: UIImage) -> SimilarShots.Faces? {
+    private static func faces(in image: UIImage, _ time: MichiReadDeadline) -> SimilarShots.Faces? {
         guard let pixels = image.cgImage else { return nil }
         let request = VNDetectFaceCaptureQualityRequest()
-        guard perform(request, on: image, pixels) else { return nil }
+        guard perform(request, on: image, pixels, time) else { return nil }
         let grades = (request.results ?? []).filter { $0.boundingBox.height >= faceHeight }.map { Double($0.faceCaptureQuality ?? 0) }
         return SimilarShots.Faces(count: grades.count, lowest: grades.min() ?? 0)
     }
 
-    private static func perform(_ request: VNRequest, on image: UIImage, _ pixels: CGImage) -> Bool {
+    private static func perform(_ request: VNRequest, on image: UIImage, _ pixels: CGImage, _ time: MichiReadDeadline) -> Bool {
+        time.onCancel { request.cancel() }
+        guard !time.isOver else { return false }
         let handler = VNImageRequestHandler(cgImage: pixels, orientation: orientation(image.imageOrientation), options: [:])
         return (try? handler.perform([request])) != nil
     }

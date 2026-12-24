@@ -49,6 +49,7 @@ final class BurstShootingUITests: JPUITestCase {
         app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
         app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
         app.launchArguments += ["-JPPreviewBurst", "YES", "-composeGuide.burstHintShown", "NO"]
+        logMainStalls(app, "burst")
         app.launch()
         let agree = app.buttons["legal.agree"]
         if agree.waitForExistence(timeout: 25) { agree.tap() }

@@ -13299,8 +13299,9 @@ final class ScreenshotTests: JPUITestCase {
 
     /// メッセージの見本（`-JPPreviewLocalBackend` と `-JPPreviewDM`）で起動し、規約に同意してタブが出るまで待つ。
     /// 出なければ nil（撮らずに抜ける）。`extra` は足す起動の引数（グループの見本など）
-    private func launchDMPreview(_ extra: [String] = []) -> XCUIApplication? {
+    private func launchDMPreview(_ extra: [String] = [], stallsNamed name: String? = nil) -> XCUIApplication? {
         let app = XCUIApplication.jp()
+        if let name { logMainStalls(app, name) }
         app.launchArguments += extra
         app.launchArguments += ["-legal.consent.version", "0"]
         app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
@@ -13558,7 +13559,8 @@ final class ScreenshotTests: JPUITestCase {
     /// 20枚）のうち、仲間が写真を足した1日目と2日目の18枚を、格子の上の札で差し出す → 「選んで足す」→ 見直し →
     /// 「N枚を載せる」→ 写真の並んだ投稿の画面 → やめて戻る → × で札が消え、「写真」を開き直しても出ない
     func testCapturesGroupPhotoShare() {
-        guard let app = launchDMPreview(["-JPPreviewGroups", "YES", "-JPPreviewDevelop", "YES", "-JPPreviewDevelopSimilar", "YES"]) else {
+        guard let app = launchDMPreview(["-JPPreviewGroups", "YES", "-JPPreviewDevelop", "YES", "-JPPreviewDevelopSimilar", "YES"],
+                                        stallsNamed: "groupShare") else {
             return XCTFail("見本の通信で起動しない")
         }
         let bubble = app.buttons["header.messages"].firstMatch
