@@ -53,7 +53,7 @@ struct PrefectureResolver: Equatable {
         var byId: [String: String] = [:]
         var anchors: [Anchor] = []
         for spot in spots where !spot.isDraft {
-            guard let prefecture = spot.region?.prefecture, RegionList.prefectures.contains(prefecture) else { continue }
+            guard let prefecture = spot.japanPrefecture else { continue }
             byId[spot.spotId] = prefecture
             if let c = spot.coords {
                 anchors.append(Anchor(coords: Photo.Coords(lat: Self.ledgerRound(c.lat), lng: Self.ledgerRound(c.lng)),

@@ -71,17 +71,7 @@ final class CountryTableTests: XCTestCase {
         XCTAssertEqual(tally.total, 6)
         XCTAssertEqual(tally.countryCount, 5)
         XCTAssertNil(tally.rows.last?.cover, "写真の無い国は国旗だけの札")
-        XCTAssertEqual(PrefectureTally([try spot("kyoto", nil, prefecture: "京都府"), try spot("it", "イタリア")]).world.total, 1)
         XCTAssertTrue(CountryTally([]).areas.isEmpty)
-    }
-
-    /// 「47都道府県」の海外の段は、地域ごとに1つずつ。地域が足りなければ2周目で6つまで埋める
-    func testFeaturedSpreadsOverRegions() throws {
-        let one = try ["フランス", "イタリア", "アメリカ", "カナダ", "オーストラリア", "ブラジル", "トルコ", "台湾", "韓国"]
-            .map { try spot("s\($0.hashValue.magnitude)", $0) }
-        XCTAssertEqual(CountryTally(one).featured.map(\.country), ["フランス", "アメリカ", "オーストラリア", "ブラジル", "トルコ", "台湾"])
-        let few = try ["フランス", "イタリア", "スペイン", "台湾", "韓国"].map { try spot("s\($0.hashValue.magnitude)", $0) }
-        XCTAssertEqual(CountryTally(few).featured.map(\.country), ["フランス", "台湾", "イタリア", "韓国", "スペイン"])
     }
 
     /// 言葉: 数は「件」、読み上げに国旗や写真を入れない

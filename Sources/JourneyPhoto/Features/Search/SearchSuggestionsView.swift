@@ -20,6 +20,8 @@ struct SearchSuggestionsView: View {
     /// 欄が空のときの県のチップ（最初の画面の札6つと同じ）
     let picks: [String]
     let counts: [String: Int]?
+    /// 日本の外の観光スポットの数（0なら「海外」のチップを出さない）
+    var abroad = 0
     /// 「季節で探す」と同じ札（見どころか季節・0件は渡さない・`SearchPlaceCounts.seasonTiles`）
     let sights: [(filter: SpotListFilter, count: Int)]
     let recentSpots: [OfficialSpot]
@@ -96,6 +98,10 @@ struct SearchSuggestionsView: View {
             }
             PillChip(title: L("47都道府県", "All 47"), selected: false) { open(.prefectures) }
                 .accessibilityIdentifier("search.suggest.prefectures")
+            if abroad > 0 {
+                PillChip(title: L("海外", "Overseas"), selected: false) { open(.countries) }
+                    .accessibilityIdentifier("search.suggest.countries")
+            }
         }
         if !sights.isEmpty {
             heading(L("季節", "Seasons"))
