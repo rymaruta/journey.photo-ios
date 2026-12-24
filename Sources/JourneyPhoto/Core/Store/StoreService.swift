@@ -67,11 +67,17 @@ final class StoreService: ObservableObject {
     @Published private(set) var isRestoring = false
     /// サーバーに渡し終えた回数。進んだらプロフィールを読み直す
     @Published private(set) var deliveredRevision = 0
+    /// **いまの購入（`purchase`）で新しく手に入れた** Pro のメダル（サポーター章が先、季節の章が後）。
+    /// 購入のたびに入れ替える。復元（`restore`）と `Transaction.updates` では入れない——見せるのは、
+    /// 買った瞬間だけ（2026-12-23 owner）。Sandbox の購入はサーバーが付けないので空
+    @Published private(set) var purchasedMedals: [EarnedBadge] = []
 
     let prefix: String
     private var currentUserId: () -> String? = { nil }
     private var submit: ((String) async -> PurchaseDelivery.Result)?
     private var onDelivered: () -> Void = {}
+    /// 買う前にもう持っているバッジの鍵（手元の自分のプロフィールの控え）。新しく付いた物を見分ける
+    private var heldBadgeKeys: () -> Set<String> = { [] }
     private var updatesTask: Task<Void, Never>?
 
     init(prefix: String = ProProducts.currentPrefix) {
@@ -83,9 +89,11 @@ final class StoreService: ObservableObject {
     /// 誰が使っているかと、サーバーへの渡し方を受け取る（アプリの起動時に1回）
     func configure(currentUserId: @escaping () -> String?,
                    submit: @escaping (String) async -> PurchaseDelivery.Result,
+                   heldBadgeKeys: @escaping () -> Set<String> = { [] },
                    onDelivered: @escaping () -> Void) {
         self.currentUserId = currentUserId
         self.submit = submit
+        self.heldBadgeKeys = heldBadgeKeys
         self.onDelivered = onDelivered
     }
 
@@ -155,6 +163,7 @@ final class StoreService: ObservableObject {
         // 商品が読めていない案内（圏外で開いた）で主ボタンを2度押すと、2度目が読み込みの最中に
         // 入り込んで「App Store に接続できませんでした」を出し、その裏で1度目の購入の画面が開いた
         isPurchasing = true
+        purchasedMedals = []
         defer { isPurchasing = false }
         if products[plan] == nil { await loadProducts(force: true) }
         guard let product = products[plan] else {
@@ -165,7 +174,9 @@ final class StoreService: ObservableObject {
             let result = try await product.purchase(options: [.appAccountToken(AppAccountToken.make(userId: userId))])
             switch result {
             case .success(let verification):
+                let held = heldBadgeKeys()
                 let delivery = await handle(verification)
+                purchasedMedals = PurchaseDelivery.medalsToCelebrate(delivery, held: held)
                 await refreshSubscription()
                 // 退会して作り直したアカウントで、前のアカウントの購読が返ってきた（App Store は
                 // 「購読中」として前の取引を返す）。待っても通らないので「反映待ち」と言わない

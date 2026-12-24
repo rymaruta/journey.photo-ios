@@ -263,6 +263,7 @@ struct JourneyPhotoApp: App {
                     let purchases = environment.purchases
                     store.configure(currentUserId: { auth.userId },
                                     submit: { await purchases.submit(signedTransaction: $0) },
+                                    heldBadgeKeys: { Set((MyProfileCache.shared.profile(for: auth.userId)?.earnedBadges.byKey ?? [:]).keys) },
                                     onDelivered: { auth.noteProfileChanged() })
                     store.start()
                 }

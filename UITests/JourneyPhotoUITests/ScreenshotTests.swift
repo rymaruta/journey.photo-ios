@@ -6405,6 +6405,37 @@ final class ScreenshotTests: JPUITestCase {
         }
     }
 
+    /// **課金のあとの Pro のメダル**（2026-12-23 owner「課金したタイミングで手に入れたい」）。本物の購入はできない
+    /// （Sandbox はサーバーが Pro のメダルを付けない）ので、`-JPPreviewPurchaseMedals` で買った直後の見せ方を再現する。
+    /// サポーター章（1枚め）を撮り、閉じて季節の章（2枚め）を撮る。**出なければ撮らずに抜ける**
+    func testCapturesPurchasedProMedals() {
+        let app = XCUIApplication.jp()
+        app.launchArguments += ["-legal.consent.version", "0"]
+        app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
+        app.launchArguments += ["-JPUserApiBaseURL", "https://gu7kxwdc5l.execute-api.ap-northeast-1.amazonaws.com"]
+        app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
+        app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
+        app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
+        app.launchArguments += ["-JPPreviewPurchaseMedals", "supporter:1,proWinter2026:1"]
+        app.launch()
+        let agree = app.buttons["legal.agree"]
+        if agree.waitForExistence(timeout: 29) { agree.tap() }
+
+        let close = app.buttons["medalEarned.close"].firstMatch
+        for (index, name) in ["86a-課金のあと（サポーター章）", "86b-課金のあと（季節の章）"].enumerated() {
+            let reached = pollUntil(timeout: 29) { close.exists && close.isHittable }
+            guard reached else { return unreached(app, "pollUntil(close.exists && close.isHittable)") }
+            // 硬貨が回って正面で止まるまで
+            _ = holdsFor(seconds: 3) { close.exists }
+            shoot(app, name)
+            close.tap()
+            if index == 0 {
+                // 1枚ずつ: 閉じたあと、いったん消えてから次の1枚が出る
+                _ = waitUntilGone(close, timeout: 10)
+            }
+        }
+    }
+
     // MARK: - 旅のスタンプ帳（2026-11-23・札 #712）
 
     /// 旅のスタンプ帳。マイページの「行った県」の札 → 地図の下の「スタンプ」の行から入り、空・少し・たくさんの3つを撮る。
