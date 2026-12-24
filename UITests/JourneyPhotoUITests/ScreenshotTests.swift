@@ -8425,7 +8425,7 @@ final class ScreenshotTests: JPUITestCase {
         let undo = app.buttons["toast.undo"].firstMatch
         guard undo.waitForExistence(timeout: 10) else { return XCTFail("まとめて貼ったあとに「元に戻す」が出ない") }
         shoot(app, "96g-まとめて貼った（元に戻す）")
-        XCTAssertGreaterThanOrEqual(undo.frame.height, 44, "「元に戻す」が 44pt 未満")
+        XCTAssertGreaterThanOrEqual(undo.frame.height, 44 - 0.01, "「元に戻す」が 44pt 未満")
         undo.tap()
     }
 
@@ -8914,7 +8914,7 @@ final class ScreenshotTests: JPUITestCase {
             shoot(app, "99a-部品を付けた")
             let undo = app.buttons["toast.undo"].firstMatch
             if undo.waitForExistence(timeout: 3) {
-                XCTAssertGreaterThanOrEqual(undo.frame.height, 44, "「元に戻す」が 44pt 未満")
+                XCTAssertGreaterThanOrEqual(undo.frame.height, 44 - 0.01, "「元に戻す」が 44pt 未満")
                 undo.tap()
                 Thread.sleep(forTimeInterval: 1)
                 shoot(app, "99b-部品を付けた（元に戻した）")
@@ -12032,7 +12032,7 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertEqual(rows.count, 2, "説明の下のコメントが2件でない")
         XCTAssertTrue(all.exists, "3件あるのに「すべて見る」が無い")
         if all.exists, all.isHittable {
-            XCTAssertGreaterThanOrEqual(all.frame.height, 44, "「すべて見る」の当たりが 44pt 未満")
+            XCTAssertGreaterThanOrEqual(all.frame.height, 44 - 0.01, "「すべて見る」の当たりが 44pt 未満")
             all.tap()
             // 下のコメントの欄の「返信」が押せる位置に来るまで待つ
             if waitUntil(app.buttons["photo.commentReply"].firstMatch, "isHittable == true", timeout: 5) {
@@ -12044,7 +12044,8 @@ final class ScreenshotTests: JPUITestCase {
             shoot(app, "20s-写真から持ち主へメッセージ（作者の行に出ない）")
             return
         }
-        XCTAssertGreaterThanOrEqual(message.frame.height, 44, "「メッセージ」の当たりが 44pt 未満")
+        // 送ったあとの位置が端数だと、44 が 43.99999999999994 と返る（2026-12-24 run 51525156278）
+        XCTAssertGreaterThanOrEqual(message.frame.height, 44 - 0.01, "「メッセージ」の当たりが 44pt 未満")
         message.tap()
         let card = app.descendants(matching: .any)["dm.photoDraft"].firstMatch
         let blocked = app.descendants(matching: .any)["dm.photoDraft.blocked"].firstMatch
@@ -13213,7 +13214,8 @@ final class ScreenshotTests: JPUITestCase {
         Thread.sleep(forTimeInterval: 2)
         shoot(app, hasButton ? "86n3-メッセージ（プロフィールのボタン）" : "86n3-メッセージ（プロフィールにボタンが無い）")
         guard hasButton, message.isHittable else { return }
-        XCTAssertGreaterThanOrEqual(message.frame.height, 44, "「メッセージ」の当たりが 44pt 未満")
+        // 送ったあとの位置が端数だと、44 が 43.99999999999994 と返る（2026-12-24 run 51525156278）
+        XCTAssertGreaterThanOrEqual(message.frame.height, 44 - 0.01, "「メッセージ」の当たりが 44pt 未満")
         message.tap()
         let conversation = app.descendants(matching: .any)["dm.conversation"].firstMatch
         guard conversation.waitForExistence(timeout: 15) else { return }
