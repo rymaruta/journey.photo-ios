@@ -44,6 +44,12 @@ enum AppSources {
         try Data(contentsOf: repoRoot.appendingPathComponent(path))
     }
 
+    /// 探す画面（`Features/Search/SearchView` で始まるファイル）の中身を1つにつないだもの。
+    /// 2026-12-24（札 #1059）: `SearchView` を拡張のファイルに分けたので、複数の所にまたがる配線の試験が使う
+    static func searchViewSources() throws -> String {
+        try swiftFiles().filter { $0.path.hasPrefix("Features/Search/SearchView") }.map(\.text).joined(separator: "\n")
+    }
+
     /// 注記だけの行を落とす（行の途中の注記は残る）
     static func droppingCommentLines(_ text: String) -> String {
         text.components(separatedBy: "\n")

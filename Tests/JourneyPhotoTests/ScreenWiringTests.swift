@@ -91,7 +91,7 @@ final class ScreenWiringTests: XCTestCase {
 
     /// 探す: 戻った瞬間に手元を写しで絞る（読み直し待ちのフラッシュを止める・2026-10-12）
     func testSearchAppliesHiddenOnAppearWithoutWaitingForReload() throws {
-        let search = AppSources.droppingCommentLines(try AppSources.swiftFiles().filter { $0.path.hasPrefix("Features/Search/SearchView") }.map(\.text).joined(separator: "\n"))
+        let search = AppSources.droppingCommentLines(try AppSources.searchViewSources())
         XCTAssertTrue(search.contains("model.applyHidden(dropped)"),
                       "戻ったときに手元の一覧を写しで絞っていない")
         XCTAssertTrue(search.contains("func applyHidden(_ hidden: ModerationSnapshot)"),

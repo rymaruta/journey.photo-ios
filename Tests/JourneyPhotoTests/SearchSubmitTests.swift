@@ -28,7 +28,7 @@ final class SearchSubmitTests: XCTestCase {
 
     /// 探すの画面は AI の仕組み（`AskEngine`、答えの画面、送信のボタン）を持たない
     func testSearchViewNeverCallsAI() throws {
-        let view = try AppSources.swiftFiles().filter { $0.path.hasPrefix("Features/Search/SearchView") }.map(\.text).joined(separator: "\n")
+        let view = try AppSources.searchViewSources()
         for banned in ["AskEngine(", "AskThreadView(", "AskSendButton(", ".start(", "AskDevice.", "env.ask.", "AskRotatingPrompt"] {
             XCTAssertFalse(view.contains(banned), "探すの画面に AI を呼ぶ所が残っている: \(banned)")
         }

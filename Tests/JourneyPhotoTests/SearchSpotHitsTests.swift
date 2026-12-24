@@ -276,7 +276,7 @@ final class SearchSpotHitsTests: XCTestCase {
     /// 🔴 探すの配線: `spotHits` が控えを通る・字をそろえるのは主スレッドの外で、語があるとき・材料が替わったときだけ・
     /// 作っている最中は0件と言わない。戻すと落ちる
     func testSearchViewWiring() throws {
-        let search = try AppSources.swiftFiles().filter { $0.path.hasPrefix("Features/Search/SearchView") }.map(\.text).joined(separator: "\n")
+        let search = try AppSources.searchViewSources()
         XCTAssertTrue(search.contains("@State var spotHitsMemo = SearchSpotHits()"))
         let hits = try XCTUnwrap(search.range(of: "var spotHitsResult: SearchSpotHits.Hits {"))
         let body = search[hits.upperBound...].prefix(500)
