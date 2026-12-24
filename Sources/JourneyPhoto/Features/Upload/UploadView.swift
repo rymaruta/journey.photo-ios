@@ -808,7 +808,7 @@ struct UploadView: View {
                         Task { await libraryFeed.addAllowedPhotos() }
                     }
                 }
-                LibraryGrid(items: libraryFeed.items, loaded: libraryFeed.loaded,
+                LibraryGrid(items: libraryFeed.items, order: libraryFeed.order, loaded: libraryFeed.loaded,
                             selecting: librarySelecting, marked: libraryMarked,
                             loadingId: loadingAssetId, loading: model.isLoadingPicked,
                             idPrefix: "post.library",
@@ -817,6 +817,7 @@ struct UploadView: View {
                             onCamera: { showCamera = true },
                             onComposition: createFlow != nil && CameraPicker.isAvailable
                                 ? { chooseFlowEntry(.composition) } : nil,
+                            onOrder: { libraryFeed.sort(by: $0) },
                             onTap: tapLibraryItem)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             case .systemPicker(let offer):

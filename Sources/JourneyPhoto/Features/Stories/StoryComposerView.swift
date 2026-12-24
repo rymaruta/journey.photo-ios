@@ -1172,10 +1172,11 @@ struct StoryComposerView: View {
                         Task { await libraryFeed.addAllowedPhotos() }
                     }
                 }
-                LibraryGrid(items: libraryFeed.items, loaded: libraryFeed.loaded,
+                LibraryGrid(items: libraryFeed.items, order: libraryFeed.order, loaded: libraryFeed.loaded,
                                  selecting: librarySelecting, marked: libraryMarked,
                                  loadingId: loadingAssetId, loading: loadingPicks > 0,
                                  onCamera: { showCamera = true },
+                                 onOrder: { libraryFeed.sort(by: $0) },
                                  onTap: tapLibraryItem)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 libraryFooter

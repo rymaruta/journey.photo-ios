@@ -75,6 +75,29 @@ open class PHAsset: PHObject {
     }
 }
 
+extension PHAsset {
+    /// アルバムの中の写真を取り出す（並べ替えを付けなければ、その入れ物の並び）
+    public class func fetchAssets(in assetCollection: PHAssetCollection, options: PHFetchOptions?) -> PHFetchResult<PHAsset> {
+        PHFetchResult()
+    }
+}
+
+public enum PHAssetCollectionType: Int {
+    case album = 1, smartAlbum = 2
+}
+
+public enum PHAssetCollectionSubtype: Int {
+    /// 写真アプリの「最近の項目」
+    case smartAlbumUserLibrary = 209
+}
+
+open class PHAssetCollection: PHObject {
+    open class func fetchAssetCollections(with type: PHAssetCollectionType, subtype: PHAssetCollectionSubtype,
+                                          options: PHFetchOptions?) -> PHFetchResult<PHAssetCollection> {
+        PHFetchResult()
+    }
+}
+
 /// 取り出した結果（本物は遅延で読む配列のようなもの）
 open class PHFetchResult<ObjectType: AnyObject>: NSObject {
     open var count: Int { 0 }

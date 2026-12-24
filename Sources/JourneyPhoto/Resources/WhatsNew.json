@@ -10,6 +10,11 @@
           "title": { "ja": "行く前に、時間と料金が分かる", "en": "Hours and fees before you go" },
           "detail": { "ja": "観光スポットのページに「行く前に」ができました。公式サイトで確かめた開いている時間、料金、行き方、駐車場、撮影の決まりを読めます。情報がある所から順に出しています。", "en": "Spot pages now have Before you go, with hours, fees, access, parking and photo rules checked on official sites. It appears where we have the details." },
           "destination": "search"
+        },
+        {
+          "symbol": "arrow.up.arrow.down",
+          "title": { "ja": "投稿する写真を並び替え", "en": "Sort photos when posting" },
+          "detail": { "ja": "写真を選ぶ画面で、「保存した順」と「撮った日順」を切り替えられます。人から受け取って保存した写真も、すぐ見つかります。選んだ並びは次も残ります。", "en": "When you pick photos, switch between Recently added and Date taken. Photos you saved from others are easy to find, and your choice is remembered." }
         }
       ]
     },

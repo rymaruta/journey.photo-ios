@@ -5,7 +5,7 @@ import Photos
 /// **最近の写真（と動画）の一覧**。投稿とストーリーで同じ1つ（2026-11-18 判断・案 B1「投稿の入口」を owner 採用）。
 ///
 /// 1.1.96 でストーリーの「＋」のために作った一覧（札 #627）を、投稿の入口にも使う。今のインスタと同じ形:
-/// 先頭のマスはカメラ、続いて写真が新しい順。**マスを押すとそのまま次の画面へ**（投稿は欄を書く画面、
+/// 先頭のマスはカメラ、続いて写真が新しい順（並びは `LibraryOrder` から選べる）。**マスを押すとそのまま次の画面へ**（投稿は欄を書く画面、
 /// ストーリーは作る画面）。右上の「選択」で何枚かに印を付けて「次へ（N枚）」でも進める。
 /// 決まりは `StoryLibraryRules`（名前はストーリーのままだが、投稿と共通）。許可の段（すべて・一部・無し）で
 /// 何を出すかは使う画面（`UploadView.libraryStage`・`StoryComposerView.pickStage`）が決める。
@@ -15,6 +15,8 @@ import Photos
 struct LibraryGrid: View {
 
     let items: [StoryLibraryRules.Item]
+    /// いま並んでいる順（`items` と一緒に替わる）
+    let order: LibraryOrder
     /// 一覧を読み終えたか（読み終えて0件なら「まだ写真がありません」）
     let loaded: Bool
     /// 「選択」を入れている（印を付ける）
@@ -35,6 +37,7 @@ struct LibraryGrid: View {
     /// 「構図を重ねて撮る」のマス（投稿の入口だけ・2026-11-18 判断）。nil なら出さない。
     /// 前は投稿のシートの札だった（入口を増やさないよう、シートをやめた分を一覧の中へ移した）
     var onComposition: (() -> Void)? = nil
+    let onOrder: (LibraryOrder) -> Void
     let onTap: (StoryLibraryRules.Item) -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -45,6 +48,47 @@ struct LibraryGrid: View {
     }
 
     var body: some View {
+        VStack(spacing: 0) {
+            orderMenu
+            grid
+        }
+    }
+
+    /// 並び順のメニュー（一覧のすぐ上の右）。観光スポットの一覧の「並び: …」と同じ形
+    private var orderMenu: some View {
+        Menu {
+            ForEach(LibraryOrder.allCases) { choice in
+                Button { onOrder(choice) } label: {
+                    if choice == order {
+                        Label(choice.title, systemImage: "checkmark")
+                    } else {
+                        Text(choice.title)
+                    }
+                }
+                .accessibilityIdentifier("\(idPrefix).order.\(choice.rawValue)")
+            }
+        } label: {
+            HStack(spacing: JPSpace.xxs) {
+                Text(L("並び: \(order.title)", "Sort: \(order.title)"))
+                Image(systemName: "chevron.down")
+                    .font(.caption2.weight(.semibold))
+                    .accessibilityHidden(true)
+            }
+            .font(JPFont.footnote.weight(.semibold))
+            .foregroundStyle(WebTheme.text2)
+            .frame(minHeight: WebTheme.minTapTarget)
+            .padding(.leading, JPSpace.s)
+            .contentShape(Rectangle())
+        }
+        .menuOrder(.fixed)
+        .disabled(loading)
+        .padding(.horizontal, JPSpace.m)
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .accessibilityLabel(order.spoken)
+        .accessibilityIdentifier("\(idPrefix).order")
+    }
+
+    private var grid: some View {
         ScrollView(.vertical, showsIndicators: false) {
             LazyVGrid(columns: columns, spacing: WebTheme.gridSpacing) {
                 cameraCell
@@ -64,6 +108,8 @@ struct LibraryGrid: View {
                     .accessibilityIdentifier("\(idPrefix).empty")
             }
         }
+        // 並びを替えたら先頭から見せる（途中の位置のままだと、何が変わったか分からない）
+        .id(order)
     }
 
     // MARK: - カメラのマス
@@ -214,6 +260,10 @@ final class LibraryFeed: ObservableObject {
     @Published private(set) var access: StoryCameraRules.LibraryAccess
     @Published private(set) var items: [StoryLibraryRules.Item] = []
     @Published private(set) var loaded = false
+    /// いま並んでいる順。**写真を並べ替え終えたときに、`items` と一緒に替える**（名前だけ先に替わらない）
+    @Published private(set) var order = LibraryOrder.load()
+    /// 選んだ順（読み直している間も覚えておく）
+    private var wanted = LibraryOrder.load()
 
     /// 動画も並べるか（ストーリーは並べる・投稿は写真だけ）
     private let includesVideos: Bool
@@ -240,12 +290,22 @@ final class LibraryFeed: ObservableObject {
         watchChanges()
         fetchTask?.cancel()
         let videos = includesVideos
+        let wanted = wanted
         fetchTask = Task { [weak self] in
-            let found = await Task.detached(priority: .userInitiated) { Self.fetchItems(includesVideos: videos) }.value
+            let found = await Task.detached(priority: .userInitiated) { Self.fetchItems(includesVideos: videos, order: wanted) }.value
             guard !Task.isCancelled, let self else { return }
             self.items = found
+            self.order = wanted
             self.loaded = true
         }
+    }
+
+    /// 並び順を替える。端末に覚え、並べ直す
+    func sort(by order: LibraryOrder) {
+        guard order != wanted else { return }
+        wanted = order
+        order.save()
+        refresh()
     }
 
     /// 「すべての写真をここに並べる」: iOS の許可のダイアログ（まだ聞いていないときだけ出る）
@@ -290,7 +350,7 @@ final class LibraryFeed: ObservableObject {
     }
 
     /// 新しい順の写真と動画（`StoryLibraryRules.maxItems` まで）。**重いので画面の処理の外で**
-    nonisolated private static func fetchItems(includesVideos: Bool) -> [StoryLibraryRules.Item] {
+    nonisolated private static func fetchItems(includesVideos: Bool, order: LibraryOrder) -> [StoryLibraryRules.Item] {
         let options = PHFetchOptions()
         // 絞り込みと並べ替えは PhotoKit に任せる（Linux の Foundation ではキー文字列の並べ替えが作れない・`PhotoLibrary`）
         #if canImport(Darwin)
@@ -298,13 +358,29 @@ final class LibraryFeed: ObservableObject {
             ? NSPredicate(format: "mediaType == %d || mediaType == %d",
                           PHAssetMediaType.image.rawValue, PHAssetMediaType.video.rawValue)
             : NSPredicate(format: "mediaType == %d", PHAssetMediaType.image.rawValue)
-        options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
         #endif
-        options.fetchLimit = StoryLibraryRules.maxItems
-        let result = PHAsset.fetchAssets(with: options)
+        // 「保存した順」は、写真アプリの「最近の項目」（`smartAlbumUserLibrary`）を**並べ替えを付けずに**取り出す。
+        // 端末に入った日を読む口は PhotoKit に無く、この入れ物の元の並び（古い → 新しい）がそれに当たる。
+        // 件数の上限を付けると古い方から数えられるので、付けずに後ろから読む（結果は遅延で読むので重くない）
+        let recents = order == .saved
+            ? PHAssetCollection.fetchAssetCollections(with: .smartAlbum, subtype: .smartAlbumUserLibrary, options: nil).firstObject
+            : nil
+        let result: PHFetchResult<PHAsset>
+        if let recents {
+            result = PHAsset.fetchAssets(in: recents, options: options)
+        } else {
+            #if canImport(Darwin)
+            options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
+            #endif
+            options.fetchLimit = StoryLibraryRules.maxItems
+            result = PHAsset.fetchAssets(with: options)
+        }
+        // 「最近の項目」が見つからない回は、撮った日の新しい順で返ってくる
+        let reading: LibraryOrder = recents == nil ? .taken : .saved
         var items: [StoryLibraryRules.Item] = []
-        items.reserveCapacity(result.count)
-        for index in 0..<result.count {
+        let positions = reading.positions(count: result.count, limit: StoryLibraryRules.maxItems)
+        items.reserveCapacity(positions.count)
+        for index in positions {
             let asset = result.object(at: index)
             let isVideo = asset.mediaType == .video
             guard isVideo ? includesVideos : asset.mediaType == .image else { continue }
