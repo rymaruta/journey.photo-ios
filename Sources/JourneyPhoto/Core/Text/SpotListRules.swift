@@ -93,8 +93,7 @@ enum SpotListFilter: Hashable, Identifiable, Sendable {
     func matches(_ spot: OfficialSpot) -> Bool {
         switch self {
         case .season(let s):
-            if let kinds = spot.seasonKinds?.value { return kinds.contains(s.rawValue) }
-            return spot.hasSeason(s.rawValue)
+            return spot.listHasSeason(s.rawValue)
         case .sight(let s): return SpotSight.sights(of: spot).contains(s)
         }
     }
@@ -203,9 +202,11 @@ enum SpotListRules {
             }
         case .recommended:
             return rows.sorted { a, b in
-                let (pa, pb) = (a.spot.hasPhoto, b.spot.hasPhoto)
+                // 2026-12-23 判断（札 #1057）: 詳細を重ねても変わらない印で並べる。`hasPhoto` と `hasSeason` は
+                // 詳細を読むたびに答えが変わり、流している一覧の行が入れ替わっていた
+                let (pa, pb) = (a.spot.listHasPhoto, b.spot.listHasPhoto)
                 if pa != pb { return pa }
-                let (sa, sb) = (a.spot.hasSeason(season), b.spot.hasSeason(season))
+                let (sa, sb) = (a.spot.listHasSeason(season), b.spot.listHasSeason(season))
                 if sa != sb { return sa }
                 return byName(a, b)
             }
@@ -268,7 +269,7 @@ enum SpotListRules {
         switch kind {
         case .prefecture(let p, let city):
             return published.filter { spot in
-                spot.region?.prefecture == p
+                spot.japanPrefecture == p
                     && (city.map { c in spot.region?.city.map(cityName) == c } ?? true)
             }
         case .country(let country):
@@ -289,7 +290,7 @@ enum SpotListRules {
     /// 季節の一覧の上の県のチップ（多い県から8つ・同じなら北から）
     static func prefectureChips(_ spots: [OfficialSpot], limit: Int = 8) -> [PrefectureChip] {
         var counts: [String: Int] = [:]
-        for spot in spots { if let p = spot.region?.prefecture, RegionList.prefectures.contains(p) { counts[p, default: 0] += 1 } }
+        for spot in spots { if let p = spot.japanPrefecture { counts[p, default: 0] += 1 } }
         return counts.sorted { a, b in
             a.value != b.value ? a.value > b.value
                 : (RegionList.prefectures.firstIndex(of: a.key) ?? 0) < (RegionList.prefectures.firstIndex(of: b.key) ?? 0)
@@ -381,7 +382,7 @@ struct SpotListBuild: Equatable, Sendable {
             out.rows = SpotListRules.countryRows(scope, country: country, category: input.state.category, month: input.month)
         case .filtered:
             out.prefectureChips = SpotListRules.prefectureChips(scope)
-            if let p = input.prefectureChip { base = base.filter { $0.region?.prefecture == p } }
+            if let p = input.prefectureChip { base = base.filter { $0.japanPrefecture == p } }
             out.rows = SpotListRules.rows(base, state: input.state, month: input.month, here: input.here, aliases: aliases)
         case .near:
             out.rows = SpotListRules.sorted(SpotListRules.named(base, query: input.state.name, aliases: aliases),
