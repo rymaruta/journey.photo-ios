@@ -37,11 +37,7 @@ struct TripHomecomingCard: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("tripPlan.homecoming.post")
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(WebTheme.card, in: RoundedRectangle(cornerRadius: JPRadius.l))
-        .overlay(RoundedRectangle(cornerRadius: JPRadius.l)
-            .strokeBorder(WebTheme.accent.opacity(0.35), lineWidth: 1))
+        .offerCard()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("tripPlan.homecoming")
     }

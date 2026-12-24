@@ -345,6 +345,38 @@ enum LibraryTrips {
         return kept
     }
 
+    /// 日の範囲（`first`〜`last`・`YYYY-MM-DD`）に撮った端末の写真の一冊。**載せた写真は外す**（撮影日時の壁時計で突き合わせる）。
+    /// 写真が `TripBook.minPhotos` 枚に届かない、日付が読めなければ nil。
+    ///
+    /// 旅先かどうかは見ない（`find` と違い、日だけで決める）。今日撮った写真（`TodayDraft`）、帰着済みの旅行プラン
+    /// （`TripHomecoming`）、グループの仲間と同じ日の写真（`GroupPhotoShare`）が使う
+    ///
+    /// - `shots`: 端末の写真（並びは問わない・スクリーンショットは入っていない）
+    /// - `posted`: 自分の投稿の撮影日時（`postedShots`）
+    /// - `timeZone`: 日を切る時間帯。`alsoStampedIn` は、投稿の撮影日時がほかの時間帯で書かれていることもあるとき
+    static func ofDays(id: String, first: String, last: String, shots: [LibraryShot], posted: [PostedShot],
+                       timeZone: TimeZone, alsoStampedIn others: [TimeZone] = []) -> LibraryTrip? {
+        let calendar = makeCalendar(timeZone)
+        guard let firstDay = TripPlanText.pickerDate(fromYMD: first, in: timeZone),
+              let lastDay = TripPlanText.pickerDate(fromYMD: last, in: timeZone) else { return nil }
+        let from = calendar.startOfDay(for: firstDay)
+        guard let until = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: lastDay)), from < until else {
+            return nil
+        }
+        let inDays = shots.filter { $0.date >= from && $0.date < until }.sorted(by: inOrder)
+        guard inDays.count >= TripBook.minPhotos else { return nil }
+
+        let stamps = Set(posted.compactMap(\.stamp))
+        let calendars = [calendar] + others.filter { $0 != timeZone }.map(makeCalendar)
+        let kept = inDays.filter { shot in
+            !calendars.contains { TodayDraft.isPosted(shot, stamps: stamps, calendar: $0) }
+        }
+        guard kept.count >= TripBook.minPhotos, let start = kept.first?.date, let end = kept.last?.date else { return nil }
+        let base = LibraryTrip(id: id, shots: [], start: start, end: end, days: [], center: busiestCellCenter(of: kept),
+                               timeZone: timeZone, zoneIsKnown: true)
+        return keeping(base, shots: kept, postedCount: inDays.count - kept.count)
+    }
+
     /// 鍵の日をずらす Calendar（呼ぶたびに作らない・2026-11-23 判断）
     private static let utcCalendar = makeCalendar(TimeZone(identifier: "UTC")!)
 

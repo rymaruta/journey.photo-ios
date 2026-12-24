@@ -51,16 +51,29 @@ bounded() {
     return $status
 }
 
+# 2026-12-25 判断（札 #776）: 「02:12」は起動からの経過時間（etime）なのに、CPU 時間と読み違えた。CPU 時間（time）と、
+# Mac 全体の空き・圧縮・追い出しの頁数も並べて出す（待っているのか、使い切っているのか、記憶が足りないのかを分ける）
 # 状態・経過・使っている記憶（RSS、KB）・スレッドの数の手がかり（閉じるのが遅いのは大きな記憶を返しているからか、を見る）
-state() { ps -o stat=,etime=,rss= -p "$1" 2>/dev/null | tr -s ' ' | sed 's/^ //'; }
+state() {
+    # `cputime` は macOS と Linux の両方にある（`time` と同じもの）
+    ps -o stat=,etime=,cputime=,rss= -p "$1" 2>/dev/null \
+        | awk '{printf "%s 起動から %s CPU時間 %s RSS %sKB", $1, $2, $3, $4}'
+    command -v vm_stat >/dev/null 2>&1 && vm_stat 2>/dev/null \
+        | awk -F: '/Pages free|occupied by compressor|Swapouts/{gsub(/[ .]/,"",$2); printf " %s=%s", $1, $2}'
+    return 0
+}
 
+# 2つ目の引数が「動いている」なら lldb を付けない。2026-12-25 判断（札 #776・run 1172）: lldb が付いている間アプリは止まる。
+# 試験の途中のアプリに最長 60 秒付けて、その間に待ちの上限を過ぎた試験が落ちていた（3件とも lldb の時間と重なった）
 stack() {
-    local pid="$1" out="/tmp/hang-$1.txt" err="/tmp/hang-$1.err"
+    local pid="$1" running="${2:-}" out="/tmp/hang-$1.txt" err="/tmp/hang-$1.err"
     bounded "$SAMPLE_LIMIT" "$TOOL" "$pid" 2 -mayDie -file "$out" >/dev/null 2>"$err"
     local status=$?
     if [ ! -s "$out" ]; then
         say "pid=$pid sample が取れない（終わりの値 ${status}）: $(head -c 300 "$err" 2>/dev/null | tr '\n' ' ')"
-        if command -v xcrun >/dev/null 2>&1; then
+        if [ "$running" = 動いている ]; then
+            say "pid=$pid 試験の途中なので lldb は付けない"
+        elif command -v xcrun >/dev/null 2>&1; then
             bounded "$LLDB_LIMIT" xcrun lldb --batch -p "$pid" -o "thread backtrace all" -o "detach" >"$out" 2>"$err"
             [ -s "$out" ] || say "pid=$pid lldb でも取れない: $(head -c 300 "$err" 2>/dev/null | tr '\n' ' ')"
         fi
@@ -142,7 +155,7 @@ tail -n 0 -F "$LOG" 2>/dev/null | while IFS= read -r line; do
                 case "$idle" in *" $pid "*) continue ;; esac
                 idle="$idle$pid "
                 say "pid=$pid 主スレッドが返らない（idle にならない）。積みを取る（状態 $(state "$pid")）"
-                stack "$pid" &
+                stack "$pid" 動いている &
             done
             ;;
         *"Launch com.journeyphoto."*)

@@ -202,14 +202,28 @@ extension TripBook {
     /// **2か所以上のときだけ返す。** 点が1つの「足取り」はかえって壊れて見える
     /// （実機の絵で確認）。呼ぶ側は `isEmpty` で出し分ける。
     static func routeStops(of trip: Trip) -> [RouteStop] {
-        var stops: [RouteStop] = []
-        for photo in trip.photos {
-            guard let place = photo.location?.trimmingCharacters(in: .whitespacesAndNewlines),
-                  !place.isEmpty, stops.last?.place != place else { continue }
-            let day = calendarDays(from: trip.start, to: TripBook.day(of: photo, in: trip.timeZone) ?? trip.start) + 1
-            stops.append(RouteStop(day: day, place: place))
-        }
+        let stops = routeWalk(of: trip).stops
         return stops.count >= 2 ? stops : []
+    }
+
+    /// 通った場所の並び（`routeStops` の元。1か所でも返す）と、写真ごとにそのうちのどこに居たか（`stops` の番号）。
+    /// 撮影地の無い写真は、直前に居た場所のもの（最初の撮影地より前なら、最初の場所）
+    static func routeWalk(of trip: Trip) -> (stops: [RouteStop], stopOfPhoto: [Int]) {
+        var stops: [RouteStop] = []
+        var stopOfPhoto: [Int] = []
+        for photo in trip.photos {
+            if let place = photo.location?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !place.isEmpty, stops.last?.place != place {
+                stops.append(RouteStop(day: dayNumber(of: photo, in: trip), place: place))
+            }
+            stopOfPhoto.append(max(0, stops.count - 1))
+        }
+        return (stops, stopOfPhoto)
+    }
+
+    /// その写真が旅の何日目か（1から）
+    static func dayNumber(of photo: Photo, in trip: Trip) -> Int {
+        calendarDays(from: trip.start, to: TripBook.day(of: photo, in: trip.timeZone) ?? trip.start) + 1
     }
 
     /// 図に載せる点を `limit` 個まで間引く。**最初と最後は必ず残す**
@@ -220,17 +234,22 @@ extension TripBook {
     /// `routeStops` と同じ約束）。行き来した旅（A,B,A,B,A,B,A）は間引くと
     /// A,A,A,A になり、点1つの図になる
     static func sampledStops(_ stops: [RouteStop], limit: Int = 4) -> [RouteStop] {
-        guard stops.count > limit, limit >= 2 else { return stops }
+        sampledStopIndices(stops, limit: limit).map { stops[$0] }
+    }
+
+    /// `sampledStops` が残す点の、元の並びの中の番号（線をなぞるとき、抜いた場所の写真が線のどこに居るかを引く・`TripRouteTrace`）
+    static func sampledStopIndices(_ stops: [RouteStop], limit: Int = 4) -> [Int] {
+        guard stops.count > limit, limit >= 2 else { return Array(stops.indices) }
         let last = stops.count - 1
         let picked = (0..<limit).map { index in
-            stops[Int((Double(index) * Double(last) / Double(limit - 1)).rounded())]
+            Int((Double(index) * Double(last) / Double(limit - 1)).rounded())
         }
         // **間引いたあとにも隣の同名をまとめる。** 行って戻った旅（A,B,A,B,C）は
         // 間の点を抜くと B,B が隣り合い、同じ地名の点が2つ並ぶ。
         // 終点の並びは**最後の1つ**を残す（終点の DAY は旅の終わりの日）
-        var result: [RouteStop] = []
+        var result: [Int] = []
         for (index, stop) in picked.enumerated() {
-            if result.last?.place == stop.place {
+            if let previous = result.last, stops[previous].place == stops[stop].place {
                 if index == picked.count - 1, result.count >= 2 {
                     result[result.count - 1] = stop
                 }

@@ -22,16 +22,17 @@ enum PlaceSpotSuggestions {
     /// `aliases` は slug → 別名（`OfficialSpotService.fetchAliases`・無ければ空）。別名にも当てる
     static func suggestions(query: String, near: Photo.Coords?, index: [OfficialSpot],
                             aliases: [String: [String]] = [:]) -> [OfficialSpot] {
-        var seen = Set<String>()
-        let usable = index.filter { !$0.isDraft && $0.coords != nil && seen.insert($0.spotId).inserted }
         let needle = MapSearch.fold(query)
+        var seen = Set<String>()
         if needle.isEmpty {
             guard let near else { return [] }
-            return Array(byDistance(usable, from: near)
-                .filter { $0.km <= nearKm }
+            // 近くの行だけに絞ってから、重なりを外して並べる（7,000行あまりを全部並べない・2026-12-23）
+            return Array(byDistance(index, from: near, within: nearKm)
                 .map(\.spot)
+                .filter { !$0.isDraft && seen.insert($0.spotId).inserted }
                 .prefix(limit))
         }
+        let usable = index.filter { !$0.isDraft && $0.coords != nil && seen.insert($0.spotId).inserted }
         // **名前・読みで当たったものが先、別名だけで当たったものは後。** 別名は「町」「公園」の
         // ような一般の語を含むので、混ぜて3つで切ると、近い別名の当たりが名前の当たりを
         // 押し出した（47b7180 のレビュー・Web の searchSpotRows も名前が先）。段の中は近い順
@@ -69,12 +70,13 @@ enum PlaceSpotSuggestions {
     ///
     /// 2026-10-18: 1つの式に `compactMap`・`sorted`・`map` と名前の無い組を連ねていたら、型検査に 125 秒かかった
     /// （Linux の模型で計測・Mac では「型検査が時間内に終わらない」で落ちる候補）。段に分けて型を書いてある
-    private static func byDistance(_ spots: [OfficialSpot], from here: Photo.Coords) -> [SpotDistance] {
+    private static func byDistance(_ spots: [OfficialSpot], from here: Photo.Coords,
+                                   within limitKm: Double = .infinity) -> [SpotDistance] {
         var measured: [SpotDistance] = []
-        measured.reserveCapacity(spots.count)
         for spot in spots {
             guard let coords = spot.coords else { continue }
             let km: Double = TravelDistance.kilometers(from: here, to: coords)
+            guard km <= limitKm else { continue }
             measured.append(SpotDistance(spot: spot, km: km))
         }
         measured.sort(by: SpotDistance.isCloser)

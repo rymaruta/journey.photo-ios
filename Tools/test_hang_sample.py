@@ -109,6 +109,61 @@ class HangSampleTests(unittest.TestCase):
         self.wait_for("VisitedMapModel.persist()")
 
 
+class HangSampleRunningAppTests(unittest.TestCase):
+    """札 #776: 試験の途中のアプリに lldb を付けると、付いている間アプリが止まって試験が落ちる（run 1172）"""
+
+    def run_with_failing_sample(self, line, wait):
+        with tempfile.TemporaryDirectory() as name:
+            d = pathlib.Path(name)
+            log = d / "xcodebuild-full.log"
+            log.write_text("")
+            tool = d / "failing-sample"
+            tool.write_text("#!/bin/bash\nexit 1\n")
+            xcrun = d / "xcrun"
+            xcrun.write_text(f"#!/bin/bash\necho called >> {d}/lldb-called\n")
+            for f in (tool, xcrun):
+                f.chmod(0o755)
+            app = subprocess.Popen(["sleep", "63.5"])
+            # /tmp の前の回の控えに当たらないように消しておく（中身があると sample が取れた扱いになる）
+            pathlib.Path(f"/tmp/hang-{app.pid}.txt").unlink(missing_ok=True)
+            env = dict(os.environ, HANG_SAMPLE_TOOL=str(tool), HANG_SAMPLE_APP_PATTERN="sleep 63.5",
+                       HANG_SAMPLE_CHECKS="1", HANG_SAMPLE_AT="1",
+                       HANG_SAMPLE_GONE_MARK=str(d / "last-gone"), PATH=f"{d}:{os.environ['PATH']}")
+            watcher = subprocess.Popen(["bash", str(SCRIPT), str(log)], env=env, stdout=subprocess.PIPE,
+                                       stderr=subprocess.STDOUT, text=True, start_new_session=True)
+            try:
+                for text, extra in (("見張りを始めた", line.format(pid=app.pid) + "\n"), (wait, "")):
+                    deadline = time.time() + 10
+                    while text not in log.read_text() and time.time() < deadline:
+                        time.sleep(0.1)
+                    self.assertIn(text, log.read_text())
+                    with log.open("a") as f:
+                        f.write(extra)
+                time.sleep(0.5)
+                return (d / "lldb-called").exists(), log.read_text()
+            finally:
+                app.kill()
+                app.wait()
+                try:
+                    os.killpg(watcher.pid, 9)
+                except ProcessLookupError:
+                    pass
+                watcher.wait()
+
+    def test_running_app_never_gets_lldb(self):
+        called, text = self.run_with_failing_sample(
+            "    t =   127.43s         App event loop idle notification not received, will attempt to continue.",
+            "試験の途中なので lldb は付けない")
+        self.assertFalse(called, "試験の途中のアプリに lldb を付けた")
+        # 経過時間と CPU 時間を取り違えないよう、名前を付けて両方出す
+        self.assertRegex(text, r"起動から \S+ CPU時間 \S+ RSS \d+KB")
+
+    def test_app_being_closed_still_gets_lldb(self):
+        called, _ = self.run_with_failing_sample(
+            "    t =     0.94s         Terminate com.journeyphoto.JourneyPhoto.staging:{pid}", "lldb でも取れない")
+        self.assertTrue(called)
+
+
 class HangSampleSlowToolTests(unittest.TestCase):
     """札 #776: CI の Mac では sample が 10 秒で終わらず（run 1944・1958 の終わりの値 137）、積みが一度も取れなかった。
     既定の上限で、10 秒より遅い sample の積みも取れること"""

@@ -73,11 +73,7 @@ struct HighlightSuggestionCard: View {
                 .foregroundStyle(WebTheme.text3)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(14)
-        .background(WebTheme.card, in: RoundedRectangle(cornerRadius: JPRadius.l))
-        // 端末が用意した提案の札の印（ホームの旅の下書きと同じ真鍮 35% の縁）
-        .overlay(RoundedRectangle(cornerRadius: JPRadius.l)
-            .strokeBorder(WebTheme.accent.opacity(0.35), lineWidth: 1))
+        .offerCard()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("highlights.suggestion")
     }

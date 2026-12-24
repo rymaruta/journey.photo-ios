@@ -1285,6 +1285,19 @@ enum PreviewSession {
         #endif
     }
 
+    /// 続けて撮って選ぶ画面を確かめる（`BurstShooting`・2026-12-22）。シミュレータにはカメラが無いので、「構図を重ねて撮る」の
+    /// カメラを、同梱の絵が撮れる見本に替える（`ComposeCamera`）。写真アプリには保存しない。`-JPPreviewBurst YES`。Release では必ず false
+    static let burstKey = "JPPreviewBurst"
+
+    static var burst: Bool {
+        #if DEBUG
+        guard userId != nil else { return false }
+        return UserDefaults.standard.bool(forKey: burstKey)
+        #else
+        return false
+        #endif
+    }
+
     /// 圏外として撮る（`developState == "offline"`）
     static var developOffline: Bool { developState == "offline" }
     /// 一部の写真だけ許可として撮る（`developState == "limited"`）

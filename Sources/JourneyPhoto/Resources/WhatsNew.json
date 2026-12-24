@@ -2,6 +2,28 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.6.10",
+      "date": "2026-12-25",
+      "items": [
+        {
+          "symbol": "person.2.crop.square.stack",
+          "title": { "ja": "旅の写真を持ち寄る", "en": "Share the trip with your group" },
+          "detail": { "ja": "グループの「写真」で、仲間と同じ日に撮ったあなたの写真を見つけます。いい1枚を選んであるので、そのまま足せます。", "en": "In a group's Photos, find the photos you took on the same days as your friends, with the best ones already picked." }
+        },
+        {
+          "symbol": "hand.draw",
+          "title": { "ja": "旅の線をなぞる", "en": "Trace your trip" },
+          "detail": { "ja": "旅の一冊の「たどった場所」の線を指でなぞると、写真が旅の順にめくれます。", "en": "Slide along the line in a trip book to flip through its photos in order." },
+          "destination": "mypage"
+        },
+        {
+          "symbol": "square.stack.3d.down.right",
+          "title": { "ja": "続けて撮って選ぶ", "en": "Hold to shoot, then choose" },
+          "detail": { "ja": "「構図を重ねて撮る」で、シャッターを押している間は続けて撮れます。離すと、ぶれの少ない1枚を選んで見せます。", "en": "In the composition camera, hold the shutter to keep shooting. Let go and the sharpest shot is picked for you." }
+        }
+      ]
+    },
+    {
       "version": "1.6.8",
       "date": "2026-12-24",
       "items": [

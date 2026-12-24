@@ -7244,6 +7244,8 @@ final class ScreenshotTests: JPUITestCase {
             pushes += 1
         }
         guard back.exists, back.isHittable else { return XCTFail("終わりの所の「棚に戻る」が無い") }
+        // 「棚に戻る」が下の端に見えただけの所では、終わりの所はまだ画面の下の3割にある（`TripBookReading.endShare`）。送りきって見る
+        app.swipeUp()
         Thread.sleep(forTimeInterval: 1)
         XCTAssertFalse(pill.exists, "終わりの所で、いまの日の表示を出したまま")
         XCTAssertTrue(app.buttons.matching(identifier: "trips.neighbor").firstMatch.exists, "前と次の一冊が無い")
@@ -7257,6 +7259,60 @@ final class ScreenshotTests: JPUITestCase {
         Thread.sleep(forTimeInterval: 2)
         XCTAssertFalse(app.descendants(matching: .any)["trips.route"].firstMatch.exists, "撮影地の無い一冊にたどった場所が出た")
         shoot(app, "34l-旅の一冊（撮影地なし）")
+    }
+
+    /// **たどった場所の線を指でなぞる**（2026-12-22・`TripRouteTrace`）。見本 `trace` の一冊（兼六園 → ひがし茶屋街 → 近江町市場 → 内灘海岸）。
+    /// 線の上を右へ動かすと場所の名前が替わり、同じ指の動きで日はめくれない。線の外を左へ払えば今までどおり1日目へめくれ、
+    /// 線の上から縦に動かした指は今までどおり送るだけで、写真は替わらない
+    func testTripBookRouteTrace() {
+        let app = launchTrunk(["-JPPreviewTripShelf", "trace", "-JPPreviewLayoutProbe", "YES"])
+        guard openTripShelf(app) else { return XCTFail("旅の記録のタブを開けない") }
+        guard openBook(app, titled: "金沢") else { return XCTFail("一冊を開けない") }
+        let route = app.descendants(matching: .any)["trips.route"].firstMatch
+        let window = app.descendants(matching: .any)["trips.trace.window"].firstMatch
+        let day1 = app.descendants(matching: .any)["trips.day.1"].firstMatch
+        let probe = app.descendants(matching: .any)["trips.flip.probe"].firstMatch
+        func spoken() -> String { route.value as? String ?? "" }
+        func facts() -> String { "値=\(spoken()) 図=\(route.frame) 窓=\(window.frame) 記録=[\(probe.value as? String ?? "無し")]" }
+        // 窓と線が、上のバーと下の帯の間に収まる所まで送る
+        let share = app.buttons["trips.share"].firstMatch
+        guard route.waitForExistence(timeout: 15), share.waitForExistence(timeout: 15) else { return XCTFail("たどった場所が無い") }
+        for _ in 0..<4 where route.frame.maxY > share.frame.minY {
+            app.swipeUp(velocity: .slow)
+            waitUntilStill(route)
+        }
+        guard window.exists, route.isHittable else { return XCTFail("写真の窓か線が無い \(facts())") }
+        XCTAssertGreaterThanOrEqual(route.frame.height, 44 - 0.01, "線の帯が 44pt 未満")
+        XCTAssertTrue(spoken().contains("兼六園"), "触る前に1か所目の写真が出ていない \(facts())")
+        XCTAssertTrue(waitForPredicate(window, "isHittable == true", timeout: 10), "写真の窓を押せない \(facts())")
+        shoot(app, "34s-旅の一冊（たどった場所の写真の窓）")
+
+        // 右へなぞると、後の場所へ替わる。日はめくれず、図は動かない
+        let before = route.frame
+        route.swipeRight(velocity: .slow)
+        XCTAssertTrue(pollUntil(timeout: 5, what: "場所の名前が替わる") { !spoken().isEmpty && !spoken().contains("兼六園") },
+                      "なぞっても場所の名前が替わらない \(facts())")
+        waitUntilStill(route)
+        XCTAssertEqual(route.frame.minY, before.minY, accuracy: 1, "なぞったら画面が動いた \(facts())")
+        let traced = spoken()
+        shoot(app, "34t-旅の一冊（線をなぞったあと）")
+
+        // 線の上から縦に動かした指は送るだけ
+        route.swipeUp(velocity: .slow)
+        waitUntilStill(route)
+        XCTAssertLessThan(route.frame.minY, before.minY - 40, "線の上から縦に送れない \(facts())")
+        XCTAssertEqual(spoken(), traced, "縦に動かした指で写真が替わった \(facts())")
+
+        // 線の外（表紙の側）を左へ払えば、1日目へめくれる
+        for _ in 0..<4 where !(window.isHittable && window.frame.minY > 160) {
+            app.swipeDown(velocity: .slow)
+            waitUntilStill(route)
+        }
+        window.swipeLeft()
+        let top = app.navigationBars.firstMatch.exists ? app.navigationBars.firstMatch.frame.maxY : 100
+        XCTAssertTrue(pollUntil(timeout: 10, what: "1日目の見出しが上へ来る") { day1.exists && day1.frame.minY < top + 120 },
+                      "線の外を左へ払っても日がめくれない 見出し=\(day1.exists ? "\(day1.frame)" : "無し") \(facts())")
+        XCTAssertEqual(spoken(), traced, "日をめくる払いで写真が替わった \(facts())")
     }
 
     /// **その日のことば**（デザインの頁24 案4・札 #942）。自分の一冊の1日目の見出しの下で「下書き」を押す →
@@ -13243,8 +13299,9 @@ final class ScreenshotTests: JPUITestCase {
 
     /// メッセージの見本（`-JPPreviewLocalBackend` と `-JPPreviewDM`）で起動し、規約に同意してタブが出るまで待つ。
     /// 出なければ nil（撮らずに抜ける）。`extra` は足す起動の引数（グループの見本など）
-    private func launchDMPreview(_ extra: [String] = []) -> XCUIApplication? {
+    private func launchDMPreview(_ extra: [String] = [], stallsNamed name: String? = nil) -> XCUIApplication? {
         let app = XCUIApplication.jp()
+        if let name { logMainStalls(app, name) }
         app.launchArguments += extra
         app.launchArguments += ["-legal.consent.version", "0"]
         app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
@@ -13496,6 +13553,63 @@ final class ScreenshotTests: JPUITestCase {
         add.tap()
         Thread.sleep(forTimeInterval: 3)
         shoot(app, "86g10-グループ（写真を足す）")
+    }
+
+    /// **旅の写真を、グループに持ち寄る**（2026-12-22・板 Tz1New・`GroupPhotoShare`）。見本の旅（`-JPPreviewDevelop`・同じ絵が続く
+    /// 20枚）のうち、仲間が写真を足した1日目と2日目の18枚を、格子の上の札で差し出す → 「選んで足す」→ 見直し →
+    /// 「N枚を載せる」→ 写真の並んだ投稿の画面 → やめて戻る → × で札が消え、「写真」を開き直しても出ない
+    func testCapturesGroupPhotoShare() {
+        guard let app = launchDMPreview(["-JPPreviewGroups", "YES", "-JPPreviewDevelop", "YES", "-JPPreviewDevelopSimilar", "YES"],
+                                        stallsNamed: "groupShare") else {
+            return XCTFail("見本の通信で起動しない")
+        }
+        let bubble = app.buttons["header.messages"].firstMatch
+        guard expect(bubble.waitForExistence(timeout: 20), "見出しの吹き出し", app) else { return }
+        bubble.tap()
+        let seeded = app.buttons.matching(identifier: "dm.group").matching(NSPredicate(format: "label CONTAINS %@", "兼六園")).firstMatch
+        guard expect(seeded.waitForExistence(timeout: 20), "はじめから在るグループ", app) else { return }
+        seeded.tap()
+        let photosTab = app.buttons["group.tab.photos"].firstMatch
+        guard expect(photosTab.waitForExistence(timeout: 15), "「会話 | 写真」の写真の札", app) else { return }
+        photosTab.tap()
+
+        let choose = app.buttons["group.share.choose"].firstMatch
+        guard expect(choose.waitForExistence(timeout: 20), "「選んで足す」の札", app) else { return }
+        waitUntilStill(choose)
+        let line = app.staticTexts["group.share.line"].firstMatch
+        XCTAssertTrue(line.label.contains("18枚"), "同じ日の写真の数が違う（\(line.label)）")
+        XCTAssertGreaterThanOrEqual(choose.frame.height, 43.9, "「選んで足す」が 44pt 未満")
+        let close = app.buttons["group.share.close"].firstMatch
+        XCTAssertGreaterThanOrEqual(close.frame.height, 43.9, "札の × が 44pt 未満")
+        XCTAssertTrue(app.buttons["group.photos.add"].firstMatch.exists, "「写真を足す」が無い")
+        shoot(app, "86g11-グループ（同じ日に撮ったあなたの写真）")
+
+        choose.tap()
+        let post = app.buttons["tripDraft.post"].firstMatch
+        guard expect(post.waitForExistence(timeout: 15), "場所ごとの見直し", app) else { return }
+        waitUntilStill(post)
+        shoot(app, "86g12-グループ（足す写真の見直し）")
+        post.tap()
+        guard expect(app.buttons["upload.thumb.0"].firstMatch.waitForExistence(timeout: 25), "写真の並んだ投稿の画面", app) else { return }
+        waitUntilStill(app.buttons["upload.thumb.0"].firstMatch)
+        shoot(app, "86g13-グループ（足す写真の投稿の画面）")
+        XCTAssertTrue(app.buttons["upload.thumb.1"].firstMatch.exists, "選んだ写真が並んでいない")
+        app.buttons["キャンセル"].firstMatch.tap()
+        let stop = app.buttons["投稿をやめる"].firstMatch
+        guard expect(stop.waitForExistence(timeout: 5), "投稿をやめる確かめ", app) else { return }
+        stop.tap()
+
+        // 投稿しなかったので札は残る。× で閉じたら、開き直しても出ない
+        guard expect(waitForPredicate(close, "isHittable == true", timeout: 15), "戻ったあとの札", app) else { return }
+        close.tap()
+        XCTAssertTrue(waitUntilGone(choose, timeout: 5), "× で札が消えない")
+        let grid = app.descendants(matching: .any)["group.photos.grid"].firstMatch
+        XCTAssertTrue(grid.waitForExistence(timeout: 5), "札を閉じたら格子も消えた")
+        app.buttons["group.tab.chat"].firstMatch.tap()
+        photosTab.tap()
+        XCTAssertTrue(grid.waitForExistence(timeout: 20), "開き直した格子が出ない")
+        XCTAssertTrue(holdsFor(seconds: 3) { !choose.exists }, "閉じた札がまた出た")
+        shoot(app, "86g14-グループ（札を閉じたあと）")
     }
 
     /// 第6章の絵の試験の歯止め: 出るはずのものが出なければ**落とす**（黙って抜けない・2026-11-12 確かめ役）

@@ -90,6 +90,12 @@ final class GroupAlbumModel: ObservableObject {
     /// 札の右の数（見えている写真の数・全部を読めていなければ nil）。会話の画面は打つたびに描き直すので、
     /// そこで写真の並びを数え直さない（CLAUDE.md「描くたびに重い計算をしない」）。写真の側が見えている数を置く
     @Published private(set) var shownCount: Int?
+    /// 最初の頁を読み終えた回数（読み直すたびに、下の `share` の札を決め直す合図。続きの頁では増やさない）
+    @Published private(set) var loads = 0
+
+    /// 仲間と同じ日に撮った自分の写真の札（`GroupPhotoShare`・2026-12-22）と、投稿の画面を開く口。
+    /// 会話の画面はこれを見張らない（札が変わっても会話ごと描き直さない）
+    let share = GroupPhotoShareModel()
 
     /// 開いた（札を押した・開き直した・引っぱった・もう一度）。まだ結んでいなければ、ここで作って結ぶ
     /// （**前からあるグループも初めての1回で**）。読めていれば中身を出したまま静かに読み直す
@@ -178,6 +184,7 @@ final class GroupAlbumModel: ObservableObject {
         photos = joined.photos
         next = joined.next
         phase = .loaded
+        loads += 1
         refreshCount()
     }
 
@@ -209,11 +216,31 @@ struct GroupAlbumTab: View {
     /// 投稿の画面の「入れるアルバム」に出す名前（グループの名前）
     let title: String
     @ObservedObject var model: GroupAlbumModel
+    /// 仲間と同じ日に撮った自分の写真の札（`GroupAlbumModel.share`）
+    @ObservedObject private var share: GroupPhotoShareModel
 
     @EnvironmentObject private var environment: AppEnvironment
+    @EnvironmentObject private var auth: AuthStore
     @EnvironmentObject private var connectivity: Connectivity
     @EnvironmentObject private var hidden: ModerationStore
-    @State private var adding = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// 「写真」を開いたときの支度を済ませた（写真の詳細から戻っただけでは、見ている格子に触らない）
+    @State private var appeared = false
+    /// 見直している一冊。「N枚を載せる」で閉じきってから投稿の画面へ進むなら `picked`
+    @State private var reviewing: LibraryTrip?
+    @State private var picked: (ids: [String], trip: LibraryTrip)?
+
+    init(groupId: String, title: String, model: GroupAlbumModel) {
+        self.groupId = groupId
+        self.title = title
+        self.model = model
+        share = model.share
+    }
+
+    /// 自分の写真（載せた写真を札から外すのに使う）
+    private var readOwnPhotos: GroupPhotoShareModel.OwnPhotos {
+        { [photos = environment.photos] in try? await photos.myPhotos() }
+    }
 
     var body: some View {
         // 通報した写真・ブロックした人の写真は落とす（サーバーもブロックの間柄は外すが、この端末で今した分も）。描くたびに1回だけ
@@ -229,38 +256,97 @@ struct GroupAlbumTab: View {
         }
         // 主な操作は画面の下半分に（空のときも同じ帯・CLAUDE.md「直感的で簡単に」）
         .safeAreaInset(edge: .bottom) {
-            if model.albumId != nil && model.phase == .loaded {
+            if model.albumId != nil && model.phase == .loaded && share.isSettled {
                 addButton(photos.isEmpty ? L("最初の写真を足す", "Add the first photo") : L("写真を足す", "Add photos"))
                     .jpBottomBar()
             }
         }
+        .onAppear { opened(photos) }
+        .onDisappear { share.left() }
         // 札を開くたびに読み直す（読めていれば中身を出したまま静かに）
-        .task(id: groupId) { await model.load(groupId, groups: environment.groups) }
+        .task(id: groupId) {
+            share.readOwnPhotos(readOwnPhotos)
+            await model.load(groupId, groups: environment.groups)
+        }
+        .task(id: model.loads) {
+            guard model.loads > 0 else { return }
+            await share.refresh(load: model.loads, groupId: groupId, photos: hidden.visible(model.photos),
+                                me: auth.userId, read: readOwnPhotos)
+        }
         .onChange(of: photos.count, initial: true) { _, count in model.noteShown(count) }
         .onChange(of: connectivity.isOffline) { _, offline in
             if !offline, model.phase == .failed { Task { await model.load(groupId, groups: environment.groups) } }
         }
-        .sheet(isPresented: $adding) {
-            NavigationStack {
-                UploadView(initialAlbum: model.albumId.map { Album(id: $0, title: title, createdAt: nil, memberCount: nil,
-                                                                   inviteToken: nil, inviteExpiresAt: nil) },
-                           // マイページ・ホームにも先に並べる（ほかの投稿の入口と同じ）
-                           onSaved: { TabRouter.shared.notePosted($0) },
-                           // 全部を送り終えたときに1回だけ、会話に知らせる
-                           onSubmitFinished: { [model, environment, groupId] saved in
-                               Task { await model.announce(saved, groupId: groupId, groups: environment.groups) }
-                           })
-            }
+        .sheet(item: $share.upload) { uploadScreen($0) }
+        // 見直しの画面が閉じきってから、選んだ写真を読んで投稿の画面を開く（ホームの旅の下書きと同じ順）
+        .fullScreenCover(item: $reviewing, onDismiss: openPicked) { trip in
+            TripDraftReviewView(trip: trip, name: title) { ids in picked = (ids, trip) }
         }
         // 外側に名前を付けない（中の格子と「写真を足す」の名前を上書きしてしまう・Mac run 2365 で格子が見つからなかった）
+    }
+
+    /// 「写真」を開いた（札を替えて戻った回も）。格子を初めて描く前に呼ばれる
+    private func opened(_ photos: [Photo]) {
+        guard !appeared else { return }
+        appeared = true
+        // いちばん上を見ていたなら、上の札ごと頭から見せる（最初の写真に合わせると札が隠れる）
+        if let top = photos.first?.id, model.scrolledId == top { model.scrolledId = nil }
+        share.opened()
+    }
+
+    private func openPicked() {
+        guard let picked else { return }
+        self.picked = nil
+        share.open(picked.ids, of: picked.trip)
+    }
+
+    /// 投稿の画面（行き先はこのグループのアルバム）。札から来たときは、選んだ写真を並べて開く
+    private func uploadScreen(_ upload: GroupPhotoShareModel.Upload) -> some View {
+        NavigationStack {
+            UploadView(initialPhotos: upload.photos,
+                       startPrivate: DevelopTrips.uploadStartsPrivate(hasTripPhotos: !upload.photos.isEmpty,
+                                                                   chosePublic: DevelopTrips.startsPublic),
+                       openingNotice: upload.notice,
+                       initialAlbum: model.albumId.map { Album(id: $0, title: title, createdAt: nil, memberCount: nil,
+                                                               inviteToken: nil, inviteExpiresAt: nil) },
+                       // マイページ・ホームにも先に並べる（ほかの投稿の入口と同じ）
+                       onSaved: { TabRouter.shared.notePosted($0) },
+                       // 全部を送り終えたときに1回だけ、会話に知らせる
+                       onSubmitFinished: { [model, environment, groupId] saved in
+                           model.share.posted(saved)
+                           Task { await model.announce(saved, groupId: groupId, groups: environment.groups) }
+                       })
+        }
+    }
+
+    private var skeleton: some View {
+        JPLoadingState(kind: .grid)
+            .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    /// 仲間と同じ日に撮った自分の写真の札（格子と一緒に流れる）
+    @ViewBuilder
+    private var shareCard: some View {
+        if let offer = share.offer {
+            GroupPhotoShareCard(trip: offer.trip, step: share.step, limited: GroupPhotoShareModel.isLimited,
+                                onChoose: { reviewing = offer.trip },
+                                onRetry: { share.retry() },
+                                onClose: {
+                                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+                                        share.close(groupId: groupId, me: auth.userId)
+                                    }
+                                })
+                .padding(.horizontal, JPSpace.gutter)
+                .padding(.top, JPSpace.s)
+                .padding(.bottom, JPSpace.xxs)
+        }
     }
 
     @ViewBuilder
     private func content(_ photos: [Photo]) -> some View {
         switch model.phase {
         case .idle, .loading:
-            JPLoadingState(kind: .grid)
-                .frame(maxHeight: .infinity, alignment: .top)
+            skeleton
         case .failed:
             ScrollView {
                 // 圏外で読めなかった回は、上の圏外の帯だけ（帯を2本重ねない・`DMOfflineStrip.showsFailure`）
@@ -274,7 +360,9 @@ struct GroupAlbumTab: View {
             }
             .frame(maxHeight: .infinity)
         case .loaded:
-            if photos.isEmpty {
+            if !share.isSettled {
+                skeleton
+            } else if photos.isEmpty {
                 ScrollView {
                     EmptyState(title: L("まだ写真がありません", "No photos yet"),
                                message: L("写真を足すと、みんなで見られます。",
@@ -294,6 +382,7 @@ struct GroupAlbumTab: View {
     /// 見ていた写真は `GroupAlbumModel.scrolledId` に覚え、札を替えて戻ってもそこから見せる（見えない格子を組んだまま置かない）
     private func grid(_ photos: [Photo]) -> some View {
         ScrollView {
+            shareCard
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: WebTheme.gridSpacing), count: 3),
                       spacing: WebTheme.gridSpacing) {
                 ForEach(photos) { photo in
@@ -322,15 +411,20 @@ struct GroupAlbumTab: View {
             }
         }
         .scrollPosition(id: $model.scrolledId, anchor: .top)
-        .refreshable { await model.load(groupId, groups: environment.groups) }
+        .refreshable {
+            share.pulled()
+            await model.load(groupId, groups: environment.groups)
+        }
         .frame(maxHeight: .infinity)
         .accessibilityIdentifier("group.photos.grid")
     }
 
-    /// 写真の無い黒地の画面の主ボタン（真鍮の塗りに墨・板の案と「写真を追加で選ぶ」と同じ）
+    /// 写真の無い黒地の画面の主ボタン（真鍮の塗りに墨・板の案と「写真を追加で選ぶ」と同じ）。
+    /// 上に「選んで足す」の札が出ている間は、線の副ボタンにする（主ボタンを2つ並べない・板 Tz1New）
     private func addButton(_ text: String) -> some View {
-        Button { adding = true } label: {
-            Label(text, systemImage: "photo.on.rectangle").jpPillButton(.accent)
+        Button { share.add() } label: {
+            Label(text, systemImage: "photo.on.rectangle")
+                .jpPillButton(share.offer == nil ? .accent : .outline, height: JPHeight.primaryButton)
         }
         .buttonStyle(.plain)
         .disabled(model.albumId == nil)
