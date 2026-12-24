@@ -164,6 +164,22 @@ enum PreviewSession {
         #endif
     }
 
+    /// UI テストで、**買った直後**に見せる Pro のメダル（Debug のみ）。`-JPPreviewPurchaseMedals "supporter:1,proWinter2026:1"`。
+    /// 本物の購入（Sandbox はサーバーが Pro のメダルを付けない）をせずに、課金のあとの全画面（1枚ずつ）を撮る。
+    /// Release では必ず `nil`（空）
+    static var purchaseMedals: [EarnedBadge] {
+        #if DEBUG
+        guard userId != nil, let raw = UserDefaults.standard.string(forKey: "JPPreviewPurchaseMedals") else { return [] }
+        return raw.split(separator: ",").compactMap { item in
+            let parts = item.split(separator: ":")
+            guard parts.count == 2, let tier = Int(parts[1]) else { return nil }
+            return EarnedBadge(key: String(parts[0]), tier: tier, at: "2026-12-23T09:00:00Z")
+        }
+        #else
+        return []
+        #endif
+    }
+
     /// UI テストで名前の横に出すバッジの鍵（Debug のみ）。`-JPPreviewDisplayBadge earlyUser`。
     ///
     /// 見本の利用者は名前の横のバッジを選んでいないので、マイページの名前の横（`NameMarks`）に

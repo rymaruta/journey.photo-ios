@@ -16,16 +16,19 @@ struct PurchaseService {
 
     /// 取引を1件送る。結果は「終えてよいか」の判断に使う（`PurchaseDelivery`）。
     ///
-    /// 200 の本文は公開プロフィール（`pro`・`supporter`・`badges`）だが、**読まない**——
-    /// 画面は自分のプロフィールを読み直して出す（`AuthStore.noteProfileChanged`）
+    /// 200 の本文は本人のプロフィール（`pro`・`supporter`・`badges`）。**Pro かどうかは読まない**——
+    /// 画面は自分のプロフィールを読み直して出す（`AuthStore.noteProfileChanged`）。読むのは `badges` だけ
+    /// （買った直後に、手に入れた Pro のメダルを見せるため・2026-12-23 判断）。**読めなくても購入は成功のまま**
+    /// （メダルを見せないだけ）
     func submit(signedTransaction jws: String) async -> PurchaseDelivery.Result {
         let errorBody = APIErrorBody()
         do {
             // 失敗の本文（`{ error, code }`）を受け取る（`APIClient.errorBodySink`）
-            try await APIClient.$errorBodySink.withValue(errorBody) {
+            let data = try await APIClient.$errorBodySink.withValue(errorBody) {
                 try await api.authorizedVoid(.post, "/user/purchases", body: Body(signedTransaction: jws))
             }
-            return PurchaseDelivery.Result(.accepted)
+            let badges = (try? JSONDecoder.api.decode(UserProfile.self, from: data))?.earnedBadges
+            return PurchaseDelivery.Result(.accepted, badges: badges)
         } catch let error as APIError {
             if case .server(let status, let message) = error {
                 // 理由も終えるかもサーバーの `code` で見る（403 別のアカウント・ファミリー共有／
