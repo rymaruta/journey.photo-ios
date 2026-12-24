@@ -25,7 +25,7 @@ final class PopularSpotDestinationTests: XCTestCase {
 
     /// 🔴 札の行き先は名前と写真だけを持つ。探すの札は計算を呼ばない（戻すと落ちる）
     func testSearchCardsDoNotResolveTheTargetInBody() throws {
-        let view = try AppSources.text("Sources/JourneyPhoto/Features/Search/SearchView.swift")
+        let view = try AppSources.text("Sources/JourneyPhoto/Features/Search/SearchView+Sections.swift")
         XCTAssertFalse(view.contains("DerivedSpot.openable("), "探すの body の中で行き先を計算している")
         guard let range = view.range(of: "private func spotLink<Label: View>") else { return XCTFail("札の行き先が無い") }
         XCTAssertTrue(view[range.upperBound...].prefix(600).contains("PopularSpotDestination(label: spot.id, photos: model.everything)"),

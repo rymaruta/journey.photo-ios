@@ -387,7 +387,7 @@ final class UXDeadEndsTests: XCTestCase {
         XCTAssertFalse(MyPageEmpty.wishlistMessage.contains("まだありません"), "見出しと本文で「まだありません」を重ねた")
         let mypage = try AppSources.code("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
         XCTAssertTrue(mypage.contains("message: MyPageEmpty.wishlistMessage)"))
-        let search = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchView.swift")
+        let search = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchView+Sections.swift")
         XCTAssertTrue(search.contains("\"Browse by color\""))
         XCTAssertFalse(search.contains("colour"))
     }

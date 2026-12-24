@@ -363,7 +363,7 @@ final class AskConversationTests: XCTestCase {
     /// 探すの画面は、答えの控えで見分けた言葉を外して読む
     func testSearchViewReadsRecentWithAskedSet() async throws {
         let view = try String(contentsOfFile: #filePath.replacingOccurrences(of: "Tests/JourneyPhotoTests/AskConversationTests.swift",
-                                                                              with: "Sources/JourneyPhoto/Features/Search/SearchView.swift"))
+                                                                              with: "Sources/JourneyPhoto/Features/Search/SearchView+Input.swift"))
         XCTAssertTrue(view.contains("asked: Set(AskHistoryStore().all(userId: userId).keys)"))
         XCTAssertFalse(view.contains("AskHistoryStore().removeAll"), "探すの「すべて消す」で AI の会話まで消している")
         XCTAssertTrue(view.contains("handedToAsk = query"), "「✦ AI に頼む」で渡した字を最近の検索から外していない")

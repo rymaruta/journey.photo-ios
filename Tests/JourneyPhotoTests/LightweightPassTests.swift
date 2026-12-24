@@ -231,7 +231,7 @@ final class LightweightPassTests: XCTestCase {
 
     /// 探すは1字打つたびに、欄の字・送った字・人の検索を同じ回で替える（画面の組み直しを1回にする）
     func testSearchTypingChangesEverythingInOneTurn() throws {
-        let view = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchView.swift")
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchView+Input.swift")
         XCTAssertTrue(view.contains("JPTextField(fieldPrompt, text: queryField)"), "欄が字だけを替えている")
         XCTAssertFalse(view.contains("Task { await model.search(newValue"), "人の検索を次の回へ送っている")
         XCTAssertTrue(view.contains("guard model.lastSearchedQuery != text else { return }"), "同じ語で2回探し始める")
