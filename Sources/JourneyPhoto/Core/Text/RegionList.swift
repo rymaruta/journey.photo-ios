@@ -178,7 +178,7 @@ enum RegionList {
                          from center: Photo.Coords?) -> [Section] {
         let allRows = OfficialSpotList.rows(spots, photos: photos, from: center, links: links)
         let anchors: [(coords: Photo.Coords, prefecture: String)] = allRows.compactMap { row in
-            guard let c = row.spot.coords, let p = row.spot.region?.prefecture, prefectures.contains(p) else { return nil }
+            guard let c = row.spot.coords, let p = row.spot.japanPrefecture else { return nil }
             return (c, p)
         }
         /// 日本の範囲で、近くに撮影スポットがあればその県。無ければ nil
@@ -227,7 +227,7 @@ enum RegionList {
 
         /// 撮影スポットの行の段
         func spotKey(_ spot: OfficialSpot) -> Key {
-            if let p = spot.region?.prefecture, prefectures.contains(p) {
+            if let p = spot.japanPrefecture {
                 return .prefecture(p)
             } else if let country = spot.region?.country, !country.isEmpty, country != "日本" {
                 // **国を箱より先に見る。** 日本の箱は粗く釜山・対馬海峡の向こうも入る——

@@ -1716,25 +1716,16 @@ final class CriticalFlowTests: JPUITestCase {
         return pushes
     }
 
-    /// **47都道府県 → 海外 → すべての国と地域 → アジアへ跳ぶ → 台湾 → 種類で絞る → 地図で見る**（2026-12-23）。
+    /// **探す → 海外の国と地域から選ぶ → アジアへ跳ぶ → 台湾 → 種類で絞る → 地図で見る**（2026-12-23）。
+    /// 海外は「47都道府県」の中に入れず、探すの「場所から探す」に別の入口を持つ（札 #1057）。
     /// 国の札は「国の名前、観光スポット◯件」と読み、国の一覧は「観光スポット一覧」と種類のチップを持つ
     func testOverseasCountries() {
         let app = launch()
         tab(app, 1)
-        let all = app.buttons["search.prefectures"].firstMatch
-        XCTAssertTrue(all.waitForExistence(timeout: 20), "「47都道府県から選ぶ」が無い")
-        reveal(all, in: app, "「47都道府県から選ぶ」")
-        all.tap()
-        // 索引を数え終えると、チップの最後に「海外」が出る
-        let abroad = app.buttons["prefectures.jump.abroad"].firstMatch
-        XCTAssertTrue(abroad.waitForExistence(timeout: 20), "跳ぶチップに「海外」が無い")
-        _ = bringChipOnScreen(abroad, app, identifiers: "prefectures.jump.")
-        abroad.tap()
-        let countries = app.buttons["prefectures.abroad"].firstMatch
-        XCTAssertTrue(countries.waitForExistence(timeout: 10), "海外の段に「すべての国と地域」が無い")
-        XCTAssertTrue(app.buttons["countries.tile.フランス"].firstMatch.waitForExistence(timeout: 10), "海外の段に国の札が無い")
-        reveal(countries, in: app, "「すべての国と地域」")
-        attach(app, "海外-47都道府県の海外の段")
+        let countries = app.buttons["search.countries"].firstMatch
+        XCTAssertTrue(countries.waitForExistence(timeout: 20), "「海外の国と地域から選ぶ」が無い")
+        reveal(countries, in: app, "「海外の国と地域から選ぶ」")
+        attach(app, "海外-探すの入口")
         countries.tap()
 
         let header = app.descendants(matching: .any)["countries.header"].firstMatch
