@@ -6,6 +6,8 @@ import SwiftUI
 /// 左の名前と右の文の2列。文字を大きくしている人には、名前の下に文を置く
 struct SpotVisitSection: View {
     let visit: SpotVisit
+    /// 日本の外の所か（ドローンの法律の注意が変わる）
+    let isAbroad: Bool
 
     @Environment(\.dynamicTypeSize) private var typeSize
     /// 左の名前の幅（「駐車場」が1行で入る幅。文字の大きさの設定に合わせて広がる）
@@ -23,17 +25,14 @@ struct SpotVisitSection: View {
                 }
             }
             .padding(.horizontal, JPSpace.m)
-            VStack(alignment: .leading, spacing: 0) {
-                if let note = SpotVisitText.checkedNote(visit) {
-                    Text(note)
-                        .font(.caption)
-                        .foregroundStyle(WebTheme.text3)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                ForEach(visit.sources, id: \.url) { source in
-                    sourceLink(source)
-                }
+            // 出典は頁の足元の1行と同じ形（12 の text-3・題は真鍮のリンク）。大きなリンクを並べると、本文より目立つ
+            VStack(alignment: .leading, spacing: JPSpace.xxs) {
+                if let note = SpotVisitText.checkedNote(visit) { Text(note) }
+                Text(SpotVisitText.linkedSources(visit)).tint(WebTheme.accent)
             }
+            .font(.caption)
+            .foregroundStyle(WebTheme.text3)
+            .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, JPSpace.m)
         }
         .accessibilityElement(children: .contain)
@@ -73,24 +72,13 @@ struct SpotVisitSection: View {
                     .foregroundStyle(WebTheme.text)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            if group.kind == .photo, visit.mentionsDrone {
+                Text(SpotVisitText.droneLaw(isAbroad: isAbroad))
+                    .font(.caption)
+                    .foregroundStyle(WebTheme.text3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    /// 確かめた公式の頁。形は頁の「公式サイト」のリンクと同じ（真鍮、下線、外へ出る印、当たり 44）
-    private func sourceLink(_ source: SpotVisit.Fact) -> some View {
-        Link(destination: source.url) {
-            HStack(spacing: 6) {
-                Text(source.title)
-                    .font(JPFont.bodyEmphasis)
-                    .underline()
-                    .multilineTextAlignment(.leading)
-                Image(systemName: "arrow.up.right")
-                    .font(.footnote)
-                    .accessibilityHidden(true)
-            }
-            .frame(minHeight: WebTheme.minTapTarget)
-            .foregroundStyle(WebTheme.accent)
-        }
     }
 }

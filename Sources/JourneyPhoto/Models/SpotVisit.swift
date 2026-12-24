@@ -29,33 +29,43 @@ struct SpotVisit: Decodable, Equatable {
     /// 事実のあるまとまりだけ（空のまとまりは入らない）
     let groups: [Group]
 
-    /// 事実を読んだ公式の頁（同じ頁は1回だけ、画面に出る順）
-    var sources: [Fact] {
+    /// 出典の1本。`name` は画面に出す短い名前
+    struct Source: Equatable {
+        let url: URL
+        let name: String
+    }
+
+    /// 事実を読んだ公式の頁（同じ頁は1回だけ、画面に出る順）。
+    /// 短くした名前が重なる所（同じ題の頁が並ぶ寺など）は、その頁で読んだまとまりの名前を添えて見分ける
+    var sources: [Source] {
         var seen = Set<URL>()
-        return groups.flatMap(\.facts).filter { seen.insert($0.url).inserted }
+        let pages = groups.flatMap { group in group.facts.map { (kind: group.kind, fact: $0) } }
+            .filter { seen.insert($0.fact.url).inserted }
+            .map { (kind: $0.kind, url: $0.fact.url, name: SpotVisitText.shortTitle($0.fact.title)) }
+        let counts = Dictionary(grouping: pages, by: \.name).mapValues(\.count)
+        return pages.map { page in
+            Source(url: page.url, name: counts[page.name, default: 0] > 1
+                ? L("\(page.name)（\(SpotVisitText.label(page.kind))）", "\(page.name) (\(SpotVisitText.label(page.kind)))")
+                : page.name)
+        }
     }
 
     /// 確かめた日。頁ごとに違うときは**いちばん古い日**（新しい方を言うと、古い行まで最近確かめたように読める）
     var checkedDay: String? { groups.flatMap(\.facts).map(\.readAt).min() }
 
-    /// 同じサイトの頁へのリンクが、もう並んでいるか。並んでいれば「公式サイト」のリンクを重ねない。
-    /// 出典が観光協会だけの所では false（施設の公式サイトへの道を残す）
-    func links(to site: URL) -> Bool {
-        func bare(_ url: URL) -> String? {
-            guard let host = url.host?.lowercased() else { return nil }
-            return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
-        }
-        guard let host = bare(site) else { return false }
-        return sources.contains { bare($0.url) == host }
+    /// ドローンの話が出るか（出る所には、法律の決まりがあることを添える）
+    var mentionsDrone: Bool {
+        groups.first { $0.kind == .photo }?.facts.contains { $0.text.contains("ドローン") || $0.text.contains("無人航空機") } ?? false
     }
 
-    /// 1行の生の形。`subject` は見頃の対象（「桜」）
+    /// 1行の生の形。`subject` は見頃の対象（「桜」）、`mode` は行き方の手段
     private struct Raw: Decodable {
         let text: String
         let url: String
         let title: String
         let readAt: String
         let subject: String?
+        let mode: String?
     }
 
     private enum Keys: String, CodingKey { case hours, fees, access, parking, photoRules, bestSeasons }
@@ -80,12 +90,15 @@ struct SpotVisit: Decodable, Equatable {
         let byKind: [Kind: [Fact]] = [
             .hours: list(.hours).compactMap { Self.fact($0) },
             .fees: list(.fees).compactMap { Self.fact($0) },
-            .access: list(.access).compactMap { Self.fact($0) },
+            .access: list(.access).compactMap { raw in
+                // バスの系統だけが書かれた行は、文だけでは何の乗り物か分からない。車と電車の行は文で分かる
+                raw.mode == "bus" ? Self.fact(raw, name: "バス", words: ["バス", "シャトル"]) : Self.fact(raw)
+            },
             .parking: [(try? c.decode(Raw.self, forKey: .parking)).flatMap { Self.fact($0) }].compactMap { $0 },
             .photo: photo,
             .season: list(.bestSeasons).compactMap { raw in
                 let name = raw.subject?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                return Self.fact(raw, name: name, words: name.split(separator: "・").map(String.init))
+                return Self.fact(raw, name: name, words: name.split { "・、,".contains($0) }.map { $0.trimmingCharacters(in: .whitespaces) })
             },
         ]
         groups = Kind.allCases.compactMap { kind in
@@ -127,5 +140,40 @@ enum SpotVisitText {
         guard let (y, m, d) = TakenDay.ymd(visit.checkedDay) else { return nil }
         return L("公式サイトで\(y)年\(m)月\(d)日に確かめた内容です。変わることがあるので、行く前にもう一度ご覧ください。",
                  "Checked on the official site on \(TakenDay.monthName(m)) \(d), \(y). Details can change, so please look again before you go.")
+    }
+
+    /// 出典の1行。頁の足元の出典（`SpotBodyText.linkedCheckLine`）と同じ形で、題を押すとその頁
+    static func linkedSources(_ visit: SpotVisit) -> AttributedString {
+        var line = AttributedString(L("出典: ", "Source: "))
+        for (i, source) in visit.sources.enumerated() {
+            if i > 0 { line += AttributedString(L("、", ", ")) }
+            var title = AttributedString(source.name)
+            title.link = source.url
+            line += title
+        }
+        return line
+    }
+
+    /// 出典の題を短くする。頁の題は「アクセス｜兼六園」のように、頭がその頁の名前で後ろがサイトの名前。
+    /// 説明文まで入った長い題は、頭だけにして `titleLimit` 字で切る
+    static func shortTitle(_ title: String) -> String {
+        var head = title
+        for mark in ["｜", "|", "│", "／", "»", " – ", " — ", " - "] {
+            if let cut = head.range(of: mark) { head = String(head[..<cut.lowerBound]) }
+        }
+        head = head.trimmingCharacters(in: .whitespacesAndNewlines)
+        if head.count < 2 { head = title }
+        return head.count > titleLimit ? String(head.prefix(titleLimit)) + "…" : head
+    }
+
+    static let titleLimit = 30
+
+    /// ドローンの法律の注意（Web の観光スポットの頁と同じ文）。日本の法律の名前は日本の所だけに出す
+    static func droneLaw(isAbroad: Bool) -> String {
+        isAbroad
+            ? L("ドローンは、施設の決まりとは別に、その国や地域の法律の決まりがあります。",
+                "Apart from the site's own rules, drones are also subject to the laws of the country or region.")
+            : L("ドローンは、施設の決まりとは別に、航空法と小型無人機等飛行禁止法の決まりがあります。",
+                "Apart from the site's own rules, drones are regulated in Japan by the Civil Aeronautics Act and the Small Unmanned Aircraft Flight Prohibition Act.")
     }
 }

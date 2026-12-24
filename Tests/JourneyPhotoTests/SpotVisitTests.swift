@@ -36,10 +36,14 @@ final class SpotVisitTests: XCTestCase {
     func testNamesTheSubjectOnlyWhenTheTextDoesNot() throws {
         let visit = try XCTUnwrap(body(visit: """
         {"photoRules":{"selfieStick":\(row("伸ばす長さは1mまで")),"tripod":\(row("三脚は使ってよい"))},
-         "bestSeasons":[\(row("3月上旬〜4月中旬", extra: #","subject":"桜""#)),\(row("桜は4月", extra: #","subject":"チューリップ・桜""#))]}
+         "bestSeasons":[\(row("3月上旬〜4月中旬", extra: #","subject":"桜""#)),\(row("桜は4月", extra: #","subject":"チューリップ・桜""#)),
+                        \(row("つつじとふじが咲く", extra: #","subject":"つつじ、ふじ""#))],
+         "access":[\(row("観音山線で約20分", extra: #","mode":"bus""#)),\(row("バスで5分", extra: #","mode":"bus""#)),\(row("ICから20分", extra: #","mode":"car""#))]}
         """).visit)
         XCTAssertEqual(visit.groups.map { $0.facts.map(\.text) },
-                       [["三脚は使ってよい", "自撮り棒: 伸ばす長さは1mまで"], ["桜: 3月上旬〜4月中旬", "桜は4月"]])
+                       [["バス: 観音山線で約20分", "バスで5分", "ICから20分"],
+                        ["三脚は使ってよい", "自撮り棒: 伸ばす長さは1mまで"],
+                        ["桜: 3月上旬〜4月中旬", "桜は4月", "つつじとふじが咲く"]])
     }
 
     /// 出典の欠けた行、http の行、日付の読めない行、壊れた行だけを落とす
@@ -65,19 +69,37 @@ final class SpotVisitTests: XCTestCase {
         let visit = try XCTUnwrap(body(visit: """
         {"hours":[\(row("a", day: "2026-12-01")),\(row("b"))],"access":[\(row("c", url: "https://garden.example/access", title: "アクセス"))]}
         """).visit)
-        XCTAssertEqual(visit.sources.map(\.title), ["利用案内", "アクセス"])
+        XCTAssertEqual(visit.sources.map(\.name), ["利用案内", "アクセス"])
         let note = try XCTUnwrap(SpotVisitText.checkedNote(visit))
         XCTAssertTrue(note.contains(L("2026年11月11日", "November 11, 2026")), note)
         XCTAssertFalse(note.contains("・"))
     }
 
-    /// 「公式サイト」のリンクは、同じサイトの頁が並ぶときだけ省く（www の有無は同じとみなす）
-    func testOfficialSiteLinkStaysWhenTheSourceIsAnotherSite() throws {
-        let own = try body(visit: #"{"hours":[\#(row("a"))]}"#)
-        let site = try XCTUnwrap(own.officialWebsite)
-        XCTAssertEqual(own.visit?.links(to: site), true)
-        let tourism = try body(visit: #"{"hours":[\#(row("a", url: "https://tourism.example/spot"))]}"#)
-        XCTAssertEqual(tourism.visit?.links(to: site), false)
+    /// 出典の題は、頭の名前だけに短くする。長い説明文は切り、短すぎれば元の題のまま
+    func testSourceTitlesAreShort() {
+        XCTAssertEqual(SpotVisitText.shortTitle("アクセス｜兼六園"), "アクセス")
+        XCTAssertEqual(SpotVisitText.shortTitle("Panoramique des Dômes - Le train à crémaillère"), "Panoramique des Dômes")
+        XCTAssertEqual(SpotVisitText.shortTitle("｜兼六園"), "｜兼六園")
+        XCTAssertEqual(SpotVisitText.shortTitle("トーベ・ヤンソンあけぼの子どもの森公園"), "トーベ・ヤンソンあけぼの子どもの森公園", "名前の途中では切らない")
+        XCTAssertEqual(SpotVisitText.shortTitle(String(repeating: "あ", count: 120)).count, SpotVisitText.titleLimit + 1)
+    }
+
+    /// 同じ題の別の頁が並ぶ所は、そこで読んだまとまりの名前で見分ける。どの頁へも行ける
+    func testSameTitlesAreToldApart() throws {
+        let visit = try XCTUnwrap(body(visit: """
+        {"fees":[\(row("a", url: "https://daigoji.example/grounds", title: "醍醐寺"))],
+         "access":[\(row("b", url: "https://daigoji.example/access", title: "醍醐寺"))]}
+        """).visit)
+        XCTAssertEqual(visit.sources.map(\.name), [L("醍醐寺（料金）", "醍醐寺 (Fees)"), L("醍醐寺（行き方）", "醍醐寺 (Access)")])
+        XCTAssertEqual(SpotVisitText.linkedSources(visit).runs.compactMap(\.link).map(\.path), ["/grounds", "/access"])
+    }
+
+    /// ドローンの話が出る所にだけ、法律の注意を添える。日本の法律の名前は海外に出さない
+    func testDroneLawNote() throws {
+        XCTAssertEqual(try body(visit: #"{"photoRules":{"drone":\#(row("営業時間外のみ可"))}}"#).visit?.mentionsDrone, true)
+        XCTAssertEqual(try body(visit: #"{"photoRules":{"tripod":\#(row("三脚は禁止"))}}"#).visit?.mentionsDrone, false)
+        XCTAssertNotEqual(SpotVisitText.droneLaw(isAbroad: true), SpotVisitText.droneLaw(isAbroad: false))
+        XCTAssertFalse(SpotVisitText.droneLaw(isAbroad: true).contains("航空法"))
     }
 
     /// 手元で配られる本文をまとめて読ませるとき用: `SPOT_VISIT_FILE` に Web の `content/spot-visit-facts.json` を渡すと、
