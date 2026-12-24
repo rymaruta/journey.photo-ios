@@ -32,6 +32,14 @@ final class LibraryOrderTests: XCTestCase {
         }
     }
 
+    /// iOS 26 以上は、保存した日時で並べ直す。同じ日時は元の並び、読めない日時が混ざる回は並べ替えない
+    func testSortsByAddedDateOnlyWhenEveryDateIsKnown() {
+        let day = { (n: Double) in Date(timeIntervalSince1970: n) }
+        XCTAssertEqual(LibraryOrder.newestFirst([day(1), day(3), day(2), day(3)]), [1, 3, 2, 0])
+        XCTAssertEqual(LibraryOrder.newestFirst([day(1), nil, day(3)]), [0, 1, 2])
+        XCTAssertEqual(LibraryOrder.newestFirst([]), [])
+    }
+
     func testTitlesAreDistinct() {
         XCTAssertEqual(Set(LibraryOrder.allCases.map(\.title)).count, LibraryOrder.allCases.count)
         XCTAssertTrue(LibraryOrder.allCases.allSatisfy { $0.spoken.contains($0.title) })

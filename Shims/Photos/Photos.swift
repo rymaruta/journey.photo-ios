@@ -56,6 +56,8 @@ open class PHAsset: PHObject {
     open var mediaType: PHAssetMediaType { .unknown }
     open var mediaSubtypes: PHAssetMediaSubtype { [] }
     open var creationDate: Date? { nil }
+    /// 写真ライブラリに入った日時（iOS 26〜）
+    open var addedDate: Date? { nil }
     open var location: CLLocation? { nil }
     open var pixelWidth: Int { 0 }
     open var pixelHeight: Int { 0 }

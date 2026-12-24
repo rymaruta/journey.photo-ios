@@ -42,4 +42,12 @@ enum LibraryOrder: String, CaseIterable, Identifiable, Sendable {
         case .saved: return (0..<taking).map { count - 1 - $0 }
         }
     }
+
+    /// 日時の新しい順に並べたときの番号。**日時の読めないものが1つでもあれば並べ替えない**（元の並びのまま。
+    /// 読めた分だけ動かすと、読めないものの前後が入れ替わる）。同じ日時は元の並びを保つ
+    static func newestFirst(_ dates: [Date?]) -> [Int] {
+        let known = dates.compactMap { $0 }
+        guard known.count == dates.count else { return Array(dates.indices) }
+        return known.indices.sorted { known[$0] == known[$1] ? $0 < $1 : known[$0] > known[$1] }
+    }
 }

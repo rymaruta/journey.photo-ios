@@ -360,8 +360,9 @@ final class LibraryFeed: ObservableObject {
             : NSPredicate(format: "mediaType == %d", PHAssetMediaType.image.rawValue)
         #endif
         // 「保存した順」は、写真アプリの「最近の項目」（`smartAlbumUserLibrary`）を**並べ替えを付けずに**取り出す。
-        // 端末に入った日を読む口は PhotoKit に無く、この入れ物の元の並び（古い → 新しい）がそれに当たる。
-        // 件数の上限を付けると古い方から数えられるので、付けずに後ろから読む（結果は遅延で読むので重くない）
+        // この入れ物の元の並びが、写真アプリに出る並び（古い → 新しい）。Apple の資料には書かれていないので、
+        // iOS 26 以上では下で保存した日時（`addedDate`）を読んで並べ直す。`addedDate` は並べ替えの鍵には使えない
+        // （`PHFetchOptions` の表に無い）。件数の上限を付けると古い方から数えられるので、付けずに後ろから読む
         let recents = order == .saved
             ? PHAssetCollection.fetchAssetCollections(with: .smartAlbum, subtype: .smartAlbumUserLibrary, options: nil).firstObject
             : nil
@@ -380,6 +381,7 @@ final class LibraryFeed: ObservableObject {
         var items: [StoryLibraryRules.Item] = []
         let positions = reading.positions(count: result.count, limit: StoryLibraryRules.maxItems)
         items.reserveCapacity(positions.count)
+        var added: [Date?] = []
         for index in positions {
             let asset = result.object(at: index)
             let isVideo = asset.mediaType == .video
@@ -387,7 +389,9 @@ final class LibraryFeed: ObservableObject {
             items.append(StoryLibraryRules.Item(id: asset.localIdentifier, isVideo: isVideo,
                                                 duration: isVideo ? asset.duration : 0,
                                                 date: asset.creationDate))
+            if reading == .saved, #available(iOS 26.0, *) { added.append(asset.addedDate) }
         }
-        return items
+        guard added.count == items.count else { return items }
+        return LibraryOrder.newestFirst(added).map { items[$0] }
     }
 }
