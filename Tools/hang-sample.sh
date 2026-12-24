@@ -51,16 +51,29 @@ bounded() {
     return $status
 }
 
+# 2026-12-25 判断（札 #776）: 「02:12」は起動からの経過時間（etime）なのに、CPU 時間と読み違えた。CPU 時間（time）と、
+# Mac 全体の空き・圧縮・追い出しの頁数も並べて出す（待っているのか、使い切っているのか、記憶が足りないのかを分ける）
 # 状態・経過・使っている記憶（RSS、KB）・スレッドの数の手がかり（閉じるのが遅いのは大きな記憶を返しているからか、を見る）
-state() { ps -o stat=,etime=,rss= -p "$1" 2>/dev/null | tr -s ' ' | sed 's/^ //'; }
+state() {
+    # `cputime` は macOS と Linux の両方にある（`time` と同じもの）
+    ps -o stat=,etime=,cputime=,rss= -p "$1" 2>/dev/null \
+        | awk '{printf "%s 起動から %s CPU時間 %s RSS %sKB", $1, $2, $3, $4}'
+    command -v vm_stat >/dev/null 2>&1 && vm_stat 2>/dev/null \
+        | awk -F: '/Pages free|occupied by compressor|Swapouts/{gsub(/[ .]/,"",$2); printf " %s=%s", $1, $2}'
+    return 0
+}
 
+# 2つ目の引数が「動いている」なら lldb を付けない。2026-12-25 判断（札 #776・run 1172）: lldb が付いている間アプリは止まる。
+# 試験の途中のアプリに最長 60 秒付けて、その間に待ちの上限を過ぎた試験が落ちていた（3件とも lldb の時間と重なった）
 stack() {
-    local pid="$1" out="/tmp/hang-$1.txt" err="/tmp/hang-$1.err"
+    local pid="$1" running="${2:-}" out="/tmp/hang-$1.txt" err="/tmp/hang-$1.err"
     bounded "$SAMPLE_LIMIT" "$TOOL" "$pid" 2 -mayDie -file "$out" >/dev/null 2>"$err"
     local status=$?
     if [ ! -s "$out" ]; then
         say "pid=$pid sample が取れない（終わりの値 ${status}）: $(head -c 300 "$err" 2>/dev/null | tr '\n' ' ')"
-        if command -v xcrun >/dev/null 2>&1; then
+        if [ "$running" = 動いている ]; then
+            say "pid=$pid 試験の途中なので lldb は付けない"
+        elif command -v xcrun >/dev/null 2>&1; then
             bounded "$LLDB_LIMIT" xcrun lldb --batch -p "$pid" -o "thread backtrace all" -o "detach" >"$out" 2>"$err"
             [ -s "$out" ] || say "pid=$pid lldb でも取れない: $(head -c 300 "$err" 2>/dev/null | tr '\n' ' ')"
         fi
@@ -68,9 +81,6 @@ stack() {
     if [ -s "$out" ]; then
         # 主スレッドの積み（最初の 80 行）と、全部のスレッドの頭の行。lldb の形（thread #1）も読む
         awk '/com.apple.main-thread|^\* thread #1|^  thread #1/{on=1} on{print; n++} n>=80{exit}' "$out" | sed 's/^/measured [hang-sample] main /' | tee -a "$LOG"
-        # 主スレッドの積みのうち、アプリのコードの段だけ（浅い順）。SwiftUI の段が深く、上の 80 行にアプリの段が入らないことがある
-        awk '/com.apple.main-thread|^\* thread #1/{on=1; print; next} /^ +[0-9]+ Thread_|^[ *] thread #/{on=0} on' "$out" \
-            | grep -F "in JourneyPhoto" | tr -s ' ' | cut -c1-220 | head -120 | sed 's/^ */measured [hang-sample] app /' | tee -a "$LOG"
         # 全部のスレッドの上の段（1つにつき 15 行、全部で 400 行まで。sample の形と lldb の形）
         awk '/^ +[0-9]+ Thread_|^[ *] thread #/{on=1; blk=0} on && blk<15 && seen<400 {print; blk++; seen++}' "$out" \
             | sed 's/^/measured [hang-sample] thread /' | tee -a "$LOG"
@@ -111,37 +121,12 @@ watch_pid() {
     done
 }
 
-# 2026-12-23 判断（PR #1044）: 何枚かの投稿の画面で主スレッドが2分以上返らなかったのに、XCTest は上の2つの行を出さず
-# （問い合わせの時間切れだけ）、積みが取れなかった。**ログが `STALL_AFTER` 秒止まったら**、動いているアプリの積みを取る。
-# 試験がただ待っているだけのこともあるので、1つのアプリにつき `STALL_LIMIT` 回まで
-STALL_AFTER="${HANG_SAMPLE_STALL_AFTER:-8}"
-STALL_LIMIT="${HANG_SAMPLE_STALL_LIMIT:-2}"
-watch_stall() {
-    local size last="" since pid taken=" " times
-    since=$(now_ms)
-    # 呼んだ側が見張りを止めたら（`$$` は元の処理の番号）、一緒に終わる
-    while sleep 1 && kill -0 "$$" 2>/dev/null; do
-        size=$(wc -c < "$LOG" 2>/dev/null || echo 0)
-        if [ "$size" != "$last" ]; then last="$size"; since=$(now_ms); continue; fi
-        [ $(( $(now_ms) - since )) -ge $((STALL_AFTER * 1000)) ] || continue
-        for pid in $(ps -axo pid=,command= 2>/dev/null | grep -F -- "$APP_PATTERN" | grep -v grep | awk '{print $1}'); do
-            times=$(printf '%s' "$taken" | tr ' ' '\n' | grep -cx "$pid")
-            [ "$times" -lt "$STALL_LIMIT" ] || continue
-            taken="$taken$pid "
-            say "pid=$pid ログが ${STALL_AFTER} 秒止まった。積みを取る（状態 $(state "$pid")）"
-            stack "$pid"
-        done
-        since=$(now_ms)
-    done
-}
-
 say "見張りを始めた（${LOG}）"
 seen=" "
 failed=" "
 idle=" "
 # ログがまだ無ければ待つ
 for _ in $(seq 1 120); do [ -f "$LOG" ] && break; sleep 1; done
-watch_stall &
 tail -n 0 -F "$LOG" 2>/dev/null | while IFS= read -r line; do
     case "$line" in
         *"measured [hang-sample]"*) ;;
@@ -170,7 +155,7 @@ tail -n 0 -F "$LOG" 2>/dev/null | while IFS= read -r line; do
                 case "$idle" in *" $pid "*) continue ;; esac
                 idle="$idle$pid "
                 say "pid=$pid 主スレッドが返らない（idle にならない）。積みを取る（状態 $(state "$pid")）"
-                stack "$pid" &
+                stack "$pid" 動いている &
             done
             ;;
         *"Launch com.journeyphoto."*)

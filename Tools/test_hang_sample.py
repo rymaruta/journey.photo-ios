@@ -33,7 +33,6 @@ class HangSampleTests(unittest.TestCase):
         self.app = subprocess.Popen(["sleep", "61.5"])
         self.gone_mark = d / "last-gone"
         env = dict(os.environ, HANG_SAMPLE_GONE_MARK=str(self.gone_mark), HANG_SAMPLE_TOOL=str(self.tool), HANG_SAMPLE_CHECKS="1 2", HANG_SAMPLE_AT="2",
-                   HANG_SAMPLE_STALL_AFTER="4",
                    HANG_SAMPLE_APP_PATTERN="sleep 61.5")
         self.watcher = subprocess.Popen(["bash", str(SCRIPT), str(self.log)], env=env,
                                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
@@ -109,12 +108,60 @@ class HangSampleTests(unittest.TestCase):
         self.wait_for(f"pid={self.app.pid} 主スレッドが返らない（idle にならない）。積みを取る")
         self.wait_for("VisitedMapModel.persist()")
 
-    def test_silent_log_takes_the_stack_a_limited_number_of_times(self):
-        # PR #1044 の行そのもの（問い合わせのあと2分以上返らず、「idle にならない」の行も出なかった）
-        self.append("    t =    30.84s Find the \"upload.thumb.0\" Button")
-        self.wait_for(f"pid={self.app.pid} ログが 4 秒止まった。積みを取る")
-        self.wait_for("measured [hang-sample] app + 2370 VisitedMapModel.persist()")
-        self.assertNotIn("measured [hang-sample] app + 2370 start", self.log.read_text(), "アプリの外の段まで出した")
+
+class HangSampleRunningAppTests(unittest.TestCase):
+    """札 #776: 試験の途中のアプリに lldb を付けると、付いている間アプリが止まって試験が落ちる（run 1172）"""
+
+    def run_with_failing_sample(self, line, wait):
+        with tempfile.TemporaryDirectory() as name:
+            d = pathlib.Path(name)
+            log = d / "xcodebuild-full.log"
+            log.write_text("")
+            tool = d / "failing-sample"
+            tool.write_text("#!/bin/bash\nexit 1\n")
+            xcrun = d / "xcrun"
+            xcrun.write_text(f"#!/bin/bash\necho called >> {d}/lldb-called\n")
+            for f in (tool, xcrun):
+                f.chmod(0o755)
+            app = subprocess.Popen(["sleep", "63.5"])
+            # /tmp の前の回の控えに当たらないように消しておく（中身があると sample が取れた扱いになる）
+            pathlib.Path(f"/tmp/hang-{app.pid}.txt").unlink(missing_ok=True)
+            env = dict(os.environ, HANG_SAMPLE_TOOL=str(tool), HANG_SAMPLE_APP_PATTERN="sleep 63.5",
+                       HANG_SAMPLE_CHECKS="1", HANG_SAMPLE_AT="1",
+                       HANG_SAMPLE_GONE_MARK=str(d / "last-gone"), PATH=f"{d}:{os.environ['PATH']}")
+            watcher = subprocess.Popen(["bash", str(SCRIPT), str(log)], env=env, stdout=subprocess.PIPE,
+                                       stderr=subprocess.STDOUT, text=True, start_new_session=True)
+            try:
+                for text, extra in (("見張りを始めた", line.format(pid=app.pid) + "\n"), (wait, "")):
+                    deadline = time.time() + 10
+                    while text not in log.read_text() and time.time() < deadline:
+                        time.sleep(0.1)
+                    self.assertIn(text, log.read_text())
+                    with log.open("a") as f:
+                        f.write(extra)
+                time.sleep(0.5)
+                return (d / "lldb-called").exists(), log.read_text()
+            finally:
+                app.kill()
+                app.wait()
+                try:
+                    os.killpg(watcher.pid, 9)
+                except ProcessLookupError:
+                    pass
+                watcher.wait()
+
+    def test_running_app_never_gets_lldb(self):
+        called, text = self.run_with_failing_sample(
+            "    t =   127.43s         App event loop idle notification not received, will attempt to continue.",
+            "試験の途中なので lldb は付けない")
+        self.assertFalse(called, "試験の途中のアプリに lldb を付けた")
+        # 経過時間と CPU 時間を取り違えないよう、名前を付けて両方出す
+        self.assertRegex(text, r"起動から \S+ CPU時間 \S+ RSS \d+KB")
+
+    def test_app_being_closed_still_gets_lldb(self):
+        called, _ = self.run_with_failing_sample(
+            "    t =     0.94s         Terminate com.journeyphoto.JourneyPhoto.staging:{pid}", "lldb でも取れない")
+        self.assertTrue(called)
 
 
 class HangSampleSlowToolTests(unittest.TestCase):
