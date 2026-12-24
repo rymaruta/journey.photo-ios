@@ -92,7 +92,7 @@ enum SpotScreen {
         case map
         /// 下見（空から見た立体の地図・`SpotLookView`・2026-12-22）。「地図で見る」の右
         case look
-        /// 経路（Apple のマップ・`SpotDirections`）
+        /// 経路（今いる場所からの時間と道すじ・`SpotRouteView`）
         case directions
     }
 

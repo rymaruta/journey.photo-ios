@@ -44,13 +44,10 @@ struct PhotoTripSection: View {
     @ToastSender private var toasts
     @EnvironmentObject private var environment: AppEnvironment
 
-    /// 「経路」を探している最中（連打で2つ開かない）・その仕事（離れたら取り消す）
-    @State private var openingDirections = false
+    /// 「経路」から開く画面
+    @State private var route: SpotRouteRequest?
     /// 「旅行プランに入れる」のシート（2026-11-10 札 #521）
     @State private var tripAdd: TripAddTarget?
-    @State private var directionsTask: Task<Void, Never>?
-    /// 段が出ているか（「経路」を探している間に離れたら開かない・`SpotDirections`）
-    @State private var onScreen = false
     /// 「いつ行くといいか」で選んでいる月（nil はいちばん多い月）
     @State private var pickedMonth: Int?
 
@@ -97,12 +94,7 @@ struct PhotoTripSection: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("photo.trip")
-        .onAppear { onScreen = true }
-        .onDisappear {
-            onScreen = false
-            directionsTask?.cancel()
-            directionsTask = nil
-        }
+        .spotRoute($route)
     }
 
     // MARK: - 行きたい
@@ -162,26 +154,14 @@ struct PhotoTripSection: View {
 
     private var directionsButton: some View {
         Button {
-            openDirections()
+            route = destination.spot.flatMap { SpotRouteRequest(spot: $0) }
         } label: {
             SpotDetailParts.actionLabel(icon: "arrow.triangle.turn.up.right.diamond", title: L("経路", "Directions"),
-                                        filled: false, busy: openingDirections)
+                                        filled: false)
         }
         .buttonStyle(.plain)
-        .disabled(openingDirections)
         .accessibilityLabel(L("\(destination.name)への経路", "Directions to \(destination.name)"))
-        .accessibilityValue(openingDirections ? L("開いています", "Opening") : "")
-        .accessibilityHint(L("Apple のマップで開きます", "Opens in Apple Maps"))
+        .accessibilityHint(SpotRoute.entryHint)
         .accessibilityIdentifier("photo.trip.directions")
-    }
-
-    private func openDirections() {
-        guard let spot = destination.spot, let coords = spot.coords, !openingDirections else { return }
-        openingDirections = true
-        let name = spot.name
-        directionsTask = Task { @MainActor in
-            defer { openingDirections = false }
-            await SpotDirections.openDirections(name: name, coords: coords, stillWanted: { onScreen })
-        }
     }
 }

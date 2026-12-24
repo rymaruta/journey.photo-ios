@@ -379,7 +379,6 @@ enum TripNow {
     static var skipHint: String { L("行かないことにして、その次の場所に進みます", "Leaves this stop out and moves on to the one after it") }
     static func skippedText(_ name: String) -> String { L("\(name)を飛ばしました", "Skipped \(name)") }
     static var directionsTitle: String { L("経路", "Directions") }
-    static var openingTitle: String { L("開いています…", "Opening…") }
 
     static var doneTitle: String { L("今日はここまで", "That's everything for today") }
     static var nextLabel: String { L("次の場所", "Next stop") }

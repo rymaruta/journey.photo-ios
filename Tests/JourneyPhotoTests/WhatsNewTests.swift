@@ -113,12 +113,22 @@ final class WhatsNewTests: XCTestCase {
     func testBundledJSONDecodes() async throws {
         let data = try AppSources.data("Sources/JourneyPhoto/Resources/WhatsNew.json")
         let all = WhatsNew.decode(data)
-        XCTAssertEqual(all.map(\.version), ["1.6.5", "1.6.4", "1.6.3", "1.6.2", "1.6.1", "1.6.0", "1.5.39", "1.5.38", "1.5.37", "1.5.36", "1.5.35", "1.5.34", "1.5.32", "1.5.31", "1.5.29", "1.5.27", "1.5.26", "1.5.25", "1.5.24", "1.5.23", "1.5.14", "1.5.11", "1.5.10", "1.5.9", "1.5.6", "1.5.3", "1.4.23", "1.4.11", "1.1.99", "1.1.97", "1.1.96", "1.1.95", "1.1.94", "1.1.93", "1.1.92", "1.1.91", "1.1.90", "1.1.87", "1.1.86", "1.1.85", "1.1.84", "1.1.83", "1.1.82", "1.1.81", "1.1.80", "1.1.79", "1.1.78", "1.1.77", "1.1.76", "1.1.75", "1.1.74", "1.1.72", "1.1.18", "1.1.16", "1.1.15", "1.1.14", "1.0.82", "1.0.73", "1.0.67"])
-        // 1.6.5（2026-12-23）: 全画面のデザインの「まず出す」14行（#1055）。告知のシートは出さない
-        let v165 = try XCTUnwrap(all.first)
+        XCTAssertEqual(all.map(\.version), ["1.6.6", "1.6.5", "1.6.4", "1.6.3", "1.6.2", "1.6.1", "1.6.0", "1.5.39", "1.5.38", "1.5.37", "1.5.36", "1.5.35", "1.5.34", "1.5.32", "1.5.31", "1.5.29", "1.5.27", "1.5.26", "1.5.25", "1.5.24", "1.5.23", "1.5.14", "1.5.11", "1.5.10", "1.5.9", "1.5.6", "1.5.3", "1.4.23", "1.4.11", "1.1.99", "1.1.97", "1.1.96", "1.1.95", "1.1.94", "1.1.93", "1.1.92", "1.1.91", "1.1.90", "1.1.87", "1.1.86", "1.1.85", "1.1.84", "1.1.83", "1.1.82", "1.1.81", "1.1.80", "1.1.79", "1.1.78", "1.1.77", "1.1.76", "1.1.75", "1.1.74", "1.1.72", "1.1.18", "1.1.16", "1.1.15", "1.1.14", "1.0.82", "1.0.73", "1.0.67"])
+        // 1.6.6（2026-12-24）: 全画面のデザインの「まず出す」14行（#1055）。告知のシートは出さない
+        let v166 = try XCTUnwrap(all.first)
+        XCTAssertEqual(v166.version, "1.6.6")
+        XCTAssertEqual(v166.items.map(\.destination), [.home, .tripPlans, .search, .visitedMap])
+        XCTAssertFalse(v166.items.contains { $0.detail.ja.contains("・") }, "中黒で区切らない")
+        XCTAssertFalse(v166.announce)
+        // 1.6.5（2026-12-23）: 経路の画面（#1053）。告知のシートは出さない
+        let v165 = try XCTUnwrap(all.first { $0.version == "1.6.5" })
         XCTAssertEqual(v165.version, "1.6.5")
-        XCTAssertEqual(v165.items.map(\.destination), [.home, .tripPlans, .search, .visitedMap])
+        XCTAssertEqual(v165.items.map(\.destination), [.search])
         XCTAssertFalse(v165.items.contains { $0.detail.ja.contains("・") }, "中黒で区切らない")
+        // アプリの下のタブ「マップ」と取り違えない。手段の呼び名は経路の画面と同じ
+        let route = try XCTUnwrap(v165.items.first).detail
+        XCTAssertTrue(route.ja.contains("Apple のマップで始められます") && route.ja.contains("車や電車、歩きでの時間"), route.ja)
+        XCTAssertTrue(route.en.contains("Apple Maps") && route.en.contains("by car, transit and on foot"), route.en)
         XCTAssertFalse(v165.announce)
         // 1.6.4（2026-12-23）: 海外の国の一覧（#1051）と、AI に聞くの探し方（#1052）。告知のシートは出さない
         let v164 = try XCTUnwrap(all.first { $0.version == "1.6.4" })

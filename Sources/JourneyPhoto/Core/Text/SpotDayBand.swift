@@ -55,8 +55,14 @@ struct SpotDayBand: Equatable {
     /// その土地の今日の帯。時刻帯が決まらない日、帯の端が欠ける日、区切りが時刻の順に並ばない日は nil
     static func make(country: String?, timeZone: String?, lat: Double, lng: Double, now: Date,
                      hours: SpotShotHours.Hours? = nil) -> SpotDayBand? {
-        guard let zone = SunTimes.timeZone(named: timeZone, country: country),
-              let today = SpotLight.ymd(offset: 0, from: now, in: zone),
+        guard let zone = SunTimes.timeZone(named: timeZone, country: country) else { return nil }
+        return make(in: zone, lat: lat, lng: lng, now: now, hours: hours)
+    }
+
+    /// 時刻帯がもう決まっているとき（経路の画面・`SpotRoute.zone`）
+    static func make(in zone: TimeZone, lat: Double, lng: Double, now: Date,
+                     hours: SpotShotHours.Hours? = nil) -> SpotDayBand? {
+        guard let today = SpotLight.ymd(offset: 0, from: now, in: zone),
               let times = SunTimes.compute(today, lat: lat, lng: lng),
               let dayStart = startOfDay(today, in: zone) else { return nil }
         let tomorrow = SpotLight.ymd(offset: 1, from: now, in: zone)

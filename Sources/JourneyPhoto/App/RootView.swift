@@ -218,6 +218,9 @@ struct RootView: View {
             } else if MagazineGalleryPreview.isRequested {
                 // UI テストのときだけ: 雑誌の書き出し画像を写真の形 × 置き場で出す（`-JPPreviewMagazine YES`・2026-11-18）
                 MagazineGalleryPreview()
+            } else if SpotRouteFixture.current != nil, let spot = SpotRouteFixture.spot {
+                // UI テストのときだけ: 観光スポットの地図の画面から、見本の値の経路の画面へ進む（`-JPSpotRouteFixture car`・2026-12-23）
+                NavigationStack { OfficialSpotMapView(spot: spot) }
             } else if consent.needsConsent {
                 // **使う前に規約へ同意させる**（審査要件 1.2 / UGC）
                 LegalGateView()

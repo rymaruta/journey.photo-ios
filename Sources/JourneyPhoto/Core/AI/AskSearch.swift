@@ -78,7 +78,11 @@ enum AskSearch {
     static func candidates(_ spots: [OfficialSpot], _ c: AskConditions, here: Photo.Coords?) -> [Candidate] {
         if let only = c.only {
             let byId = Dictionary(spots.enumerated().map { ($0.element.spotId, $0) }, uniquingKeysWith: { a, _ in a })
-            return only.compactMap { byId[$0] }.map { Candidate(spot: $0.element, position: 0) }
+            return only.compactMap { byId[$0] }.map { row in
+                // 「ここから近いのは？」は、前に出した所の中を近い順に
+                let km = c.near ? here.flatMap { from in row.element.coords.map { TravelDistance.kilometers(from: from, to: $0) } } : nil
+                return Candidate(spot: row.element, position: 0, km: km)
+            }
         }
         let named = Set(c.spotIds)
         if c.named == .itself {
@@ -200,6 +204,9 @@ enum AskSearch {
 
     static func mentionsTyped(_ texts: [String], _ key: String) -> Bool { texts.contains { hasTyped($0, key) } }
 
+    /// ほとりの所（`AskTopic.shores`）の合い方
+    static let shoreStrength = 0.6
+
     /// 話題への合い方。1 = 種類か名前で決まる、0.8 = 案内の文に書いてある、0.7 = その時間帯の案内がある、
     /// 0.3 = 詳細がまだ無く、その季節か時間帯の案内があることだけ分かる、0 = 合わない
     static func strength(_ t: AskTopic, _ s: OfficialSpot, texts: [String]) -> Double {
@@ -211,6 +218,7 @@ enum AskSearch {
         } else if nameHit, t.narrowed.isEmpty { return 0.95 }
         let timed = t.dayPart.map { d in s.timeKeys.contains { d.ledgerTimes.contains($0) } } ?? false
         if mentions(texts, t.texts), t.notTexts.isEmpty || mentions(texts.map { bare($0, without: t.notTexts) }, t.texts) { return timed || t.dayPart == nil ? 0.9 : 0.8 }
+        if mentions(texts, t.shores) { return shoreStrength }
         if timed, ["sunrise", "sunset", "nightview"].contains(t.id) { return 0.7 }
         if t.id == "nightview", s.timeKeys.contains("dusk") { return 0.55 }
         // その季節、時間帯の案内があることだけ分かる（文にその言葉は無い）。ほかに合う所が無いときだけ残る
@@ -285,6 +293,19 @@ enum AskSearch {
         var found = Found()
         var pool = candidates(spots, c, here: here)
         var c = c
+        for i in c.topics.indices where !c.topics[i].shores.isEmpty {
+            // 湖が足りていれば、ほとりの所を混ぜない
+            if pool.filter({ strength(c.topics[i], $0.spot, texts: []) >= 0.5 }).count >= fewest { c.topics[i].shores = [] }
+        }
+        // 「チェンマイの動物園」のチェンマイ動物園は、市の欄が隣の郡。都市の中に見たいものが無ければ、名前にその都市のある所も見る
+        if c.named == nil, c.only == nil, let place = c.place, !place.namesakes.isEmpty, !c.subjects.isEmpty,
+           !pool.contains(where: { cand in c.subjects.contains { strength($0, cand.spot, texts: texts(cand.spot)) >= 0.5 } }) {
+            var wide = c
+            wide.place = AskPlace(label: place.label, area: .any([place.area, .cities(place.namesakes)]))
+            pool = candidates(spots, wide, here: here)
+            // ソウル大公園の種類は公園で、動物園があることは文に書いてある
+            for i in c.topics.indices where c.topics[i].kind == .subject { c.topics[i].texts += c.topics[i].words.filter { $0.count >= 3 } }
+        }
         let direct = c.only != nil || c.named == .itself
         let either = c.subjects.filter { c.either.contains($0.id) }
         var needs: [Need] = c.subjects.filter { !c.either.contains($0.id) }.map(Need.topic)
@@ -303,12 +324,15 @@ enum AskSearch {
             var sorted = pool
             if c.only == nil {
                 let ranked = pool.map { row -> (row: Candidate, score: Double) in
-                    let same = row.spot.name == c.spotName ? 10.0 : 0
+                    // 読みで聞かれたときは、読みがそのまま同じで、地名で区別していない名前（「播州 清水寺」より「清水寺」）
+                    let read = row.spot.reading == c.spotName && !row.spot.name.contains { " 　（(".contains($0) }
+                    let same = row.spot.name == c.spotName || read ? 10.0 : 0
                     return (row, same + richness(row.spot, texts: texts(row.spot), position: row.position))
                 }
                 sorted = ranked.sorted { $0.score > $1.score }.map(\.row)
             }
-            found.picks = sorted.prefix(limit(c)).map { .init(spot: $0.spot, distanceKm: nil) }
+            if c.only != nil, c.near, here != nil { sorted = pool.enumerated().sorted { ($0.element.km ?? .infinity, $0.offset) < ($1.element.km ?? .infinity, $1.offset) }.map(\.element) }
+            found.picks = sorted.prefix(limit(c)).map { .init(spot: $0.spot, distanceKm: $0.km) }
             return found
         }
 
@@ -352,6 +376,8 @@ enum AskSearch {
                 row.met.append(v >= 0.5)
                 row.level += need.weight * (v >= 0.5 ? 1 : v)
                 row.score += need.weight * v
+                // 湖そのものを、ほとりの所より先に
+                if case .topic(let t) = need, !t.shores.isEmpty, v == shoreStrength { row.score -= 4 }
             }
             for wish in c.wishes where wish.id != "famous" {
                 row.score += 2 * strength(wish, cand.spot, texts: body)
@@ -440,7 +466,9 @@ enum AskSearch {
                 wishes.isEmpty ? 0 : wishes.reduce(0) { $0 + strength($1, r.c.spot, texts: texts(r.c.spot)) } * 3
             }
         } else {
-            ordered = spreadOut(scored, limit: limit(c), byPrefecture: isWide(c), bySubject: c.subjects.isEmpty)
+            // 海外の1つの都市の中では、市の欄の書き方（「パリ」「3区」、書いていない）の違いで順を変えない
+            let oneCity = { if case .cities = c.place?.area { return pool.first?.spot.isAbroad ?? false }; return false }()
+            ordered = spreadOut(scored, limit: limit(c), byPrefecture: isWide(c), byCity: !oneCity, bySubject: c.subjects.isEmpty)
         }
         let usesKm = (c.near && here != nil) || c.named == .around
         found.picks = ordered.map { .init(spot: $0.c.spot, distanceKm: usesKm ? $0.c.km : nil) }
@@ -456,12 +484,12 @@ enum AskSearch {
         switch place.area {
         case .prefectures(let p): return p.count > 1
         case .cities: return false
-        case .countries, .abroad, .domestic, .any: return true
+        case .countries, .abroad, .domestic, .any, .within: return true
         }
     }
 
     /// 点の高い順に1つずつ選び、同じ県、市、種類、すぐ隣の所が続くと点を下げる
-    private static func spreadOut(_ rows: [Scored], limit: Int, byPrefecture: Bool, bySubject: Bool) -> [Scored] {
+    private static func spreadOut(_ rows: [Scored], limit: Int, byPrefecture: Bool, byCity: Bool, bySubject: Bool) -> [Scored] {
         // 上から見れば足りる（7,500件を何度もなめない）
         var left = Array(rows.sorted { ($0.score, $1.c.position) > ($1.score, $0.c.position) }.prefix(300))
         var out: [Scored] = []
@@ -472,7 +500,7 @@ enum AskSearch {
                 for o in out {
                     let a = r.c.spot, b = o.c.spot
                     if byPrefecture, a.region?.prefecture == b.region?.prefecture, a.region?.country == b.region?.country { v -= 1.2 }
-                    if a.region?.city != nil, a.region?.city == b.region?.city { v -= 0.35 }
+                    if byCity, a.region?.city != nil, a.region?.city == b.region?.city { v -= 0.35 }
                     if bySubject, a.category == b.category { v -= 0.5 }
                     if let x = a.coords, let y = b.coords, abs(x.lat - y.lat) < 0.011, abs(x.lng - y.lng) < 0.011,
                        a.name.prefix(3) == b.name.prefix(3) { v -= 2 }

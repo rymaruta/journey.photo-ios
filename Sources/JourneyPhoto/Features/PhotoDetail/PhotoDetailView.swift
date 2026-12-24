@@ -1515,8 +1515,7 @@ struct PhotoDetailView: View {
             PhotoTripSection(destination: destination,
                              when: counting || whenLine?.spotId != tripSpot?.spotId ? nil : whenLine?.line,
                              months: visitMonths?.key == visitMonthsKey ? visitMonths?.summary : nil)
-                // **写真ごとに作り直す。** 送った先の写真で、前の写真の「経路」の仕事が
-                // Apple のマップを開かない（作り直しで `onDisappear` が取り消す）
+                // **写真ごとに作り直す。** 送った先の写真に、前の写真で選んだ月や開きかけの画面を持ち越さない
                 .id(shown.id)
                 // 月ごとの数は、スポット・写真の一覧・結びの表・ブロックが替わったときだけ数え直す（描くたびに数えない）
                 .task(id: visitMonthsKey) { await countVisitMonths() }

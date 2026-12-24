@@ -394,7 +394,7 @@ final class PhotoTripTests: XCTestCase {
         XCTAssertTrue(bar.lowerBound < title.lowerBound && title.lowerBound < preview.lowerBound,
                       "いいねの段が写真のすぐ下（題の上）に無い")
         XCTAssertTrue(view.contains("PhotoTrip.sectionDestination(photo: shown, stage: tripStage)"))
-        XCTAssertTrue(view.contains(".id(shown.id)"), "写真を送っても前の写真の経路の仕事が残る")
+        XCTAssertTrue(view.contains(".id(shown.id)"), "写真を送っても前の写真で選んだ月が残る")
         // 2026-12-16: 「いつ」はスポットが替わったときだけ求めて控える（描くたびに日の出と日の入りを計算しない）
         XCTAssertTrue(view.contains("guard let spot = tripSpot else { whenLine = nil; return }"),
                       "「いつ」は台帳のスポットのときだけ")
@@ -406,7 +406,7 @@ final class PhotoTripTests: XCTestCase {
                       "行きたいがスポットの頁と同じ仕組み（行きたいの同期）を通らない")
         XCTAssertTrue(section.contains("\"flag.fill\" : \"flag\""), "保存（しおり）・いいね（ハート）と印を分ける")
         XCTAssertTrue(section.contains("if PhotoTrip.offersDirections(destination) {"))
-        XCTAssertTrue(section.contains(".openDirections(name: name, coords: coords, stillWanted: { onScreen })"))
+        XCTAssertTrue(section.contains("route = destination.spot.flatMap { SpotRouteRequest(spot: $0) }"), "「経路」が観光スポットの頁と同じ画面を開かない")
         XCTAssertTrue(section.contains("Parts.actionLabel("), "押せる札が観光スポットの頁の部品でない")
         // 札の高さ（押せるものは 44pt 以上）は `DesignAudit1113Tests` が見る
         XCTAssertTrue(section.contains(".accessibilityAddTraits(wanted ? .isSelected : [])"), "選んだ状態を読み上げない")

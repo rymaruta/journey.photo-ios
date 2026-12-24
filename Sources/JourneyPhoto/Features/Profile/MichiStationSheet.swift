@@ -8,7 +8,7 @@ import MapKit
 /// 行く前に「どこにあって、どう行くか」を知る道が無かった。
 ///
 /// - 明朝の駅の名前、県と所在地、登録した年月、今いる所からの距離（許可済みのときだけ・尋ねない）
-/// - 小さな地図（動かさない）と「経路」（Apple のマップ。観光スポットの地図の「経路」と同じ作り・`SpotDirections`）
+/// - 小さな地図（動かさない）と「経路」（今いる所からの時間と道すじ。観光スポットの「経路」と同じ画面・`SpotRouteView`）
 /// - 「スタンプを撮る」（札を閉じてから撮る画面を開く）
 /// - 本人だけ。位置は保存も送信もしない
 struct MichiStationSheet: View {
@@ -19,9 +19,8 @@ struct MichiStationSheet: View {
     @ObservedObject private var store = MichiStampStore.shared
     @StateObject private var location = CurrentLocation()
     @State private var camera: MapCameraPosition
-    @State private var opening = false
-    @State private var directionsTask: Task<Void, Never>?
-    @State private var onScreen = false
+    /// 「経路」から開く画面
+    @State private var route: SpotRouteRequest?
 
     init(station: MichiStation, take: (() -> Void)? = nil) {
         self.station = station
@@ -56,14 +55,9 @@ struct MichiStationSheet: View {
                 ToolbarItem(placement: .cancellationAction) { SheetCloseButton() }
             }
         }
-        .onAppear {
-            onScreen = true
-            location.locateIfAllowed()
-        }
-        .onDisappear {
-            onScreen = false
-            directionsTask?.cancel()
-        }
+        .onAppear { location.locateIfAllowed() }
+        // 経路の画面で位置を許したら、戻ったときに距離も出す
+        .spotRoute($route) { location.locateIfAllowed() }
         .accessibilityIdentifier("michi.station.\(station.id)")
     }
 
@@ -102,7 +96,7 @@ struct MichiStationSheet: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// 駅の場所（指で動かさない小さな地図。動かして見るのは「経路」から Apple のマップで）
+    /// 駅の場所（指で動かさない小さな地図。動かして見るのは「経路」で）
     private var map: some View {
         Map(position: $camera) {
             Annotation("", coordinate: CLLocationCoordinate2D(latitude: station.coords.lat, longitude: station.coords.lng)) {
@@ -123,28 +117,16 @@ struct MichiStationSheet: View {
     private var actions: some View {
         VStack(spacing: JPSpace.xs) {
             Button {
-                guard !opening else { return }
-                opening = true
-                let name = station.inText
-                let coords = station.coords
-                directionsTask = Task { @MainActor in
-                    defer { opening = false }
-                    await SpotDirections.openDirections(name: name, coords: coords, stillWanted: { onScreen })
-                }
+                route = SpotRouteRequest(SpotRoute.Target(name: station.inText, coords: station.coords,
+                                                          country: TripTravel.japan))
             } label: {
-                HStack(spacing: JPSpace.xs) {
-                    Label(opening ? MichiStampText.opening : MichiStampText.directions,
-                          systemImage: "arrow.triangle.turn.up.right.diamond")
-                    // 外（Apple のマップ）へ出る印（板）
-                    Text("↗").opacity(0.7).accessibilityHidden(true)
-                }
-                // 写真の無い画面の主ボタン＝真鍮の塗りに墨（CLAUDE.md の owner の好み）
-                .jpPillButton(.main(onPhoto: false))
+                Label(MichiStampText.directions, systemImage: "arrow.triangle.turn.up.right.diamond")
+                    // 写真の無い画面の主ボタン＝真鍮の塗りに墨（CLAUDE.md の owner の好み）
+                    .jpPillButton(.main(onPhoto: false))
             }
             .buttonStyle(.plain)
-            .disabled(opening)
             .accessibilityLabel(MichiStampText.directionsAccessibility(station))
-            .accessibilityHint(MichiStampText.opensInMaps)
+            .accessibilityHint(SpotRoute.entryHint)
             .accessibilityIdentifier("michi.station.directions")
             if let take, !store.ledger.has(station.id) {
                 Button(action: take) {

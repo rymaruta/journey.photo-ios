@@ -81,8 +81,8 @@ struct PhotoMapView: View {
     @State private var selectedOfficial: OfficialPins.Pin?
     /// 地図の札の「最初の1枚を投稿する」で開く投稿（札 #710 の案7）
     @State private var firstPost: TripStopPostTarget?
-    /// 撮影スポットの「経路」の検索。押し直し・札の切り替え・画面を離れたら止める
-    @State private var directionsTask: Task<Void, Never>?
+    /// 観光スポットと地点の札の「経路」から開く画面
+    @State private var route: SpotRouteRequest?
     /// 一覧を開くとき（札の「写真を見る」）
     @State private var listing: MapPin?
     /// 「リストで見る」の「県ごと」の県の開閉（`MapListSheet`）。シートを閉じて開き直しても残すので、地図の側が持つ
@@ -228,11 +228,6 @@ struct PhotoMapView: View {
             front.disappear()
             isOnScreen = false
             tabRouter.mapRootOnScreen = false
-            directionsTask?.cancel()
-        }
-        // 札を切り替えた・閉じたら、前の札の「経路」の検索は捨てる
-        .onChange(of: selectedOfficial) { _, _ in
-            directionsTask?.cancel()
         }
         .onChange(of: model.query) { _, query in
             // 欄を空にした（× や手で消した）ら、探すから来た語の寄せ待ちも下ろす
@@ -315,6 +310,8 @@ struct PhotoMapView: View {
                 }
             }
         }
+        // 札は地図を動かすと消えることがあるので、経路の画面は札ではなく地図に付ける
+        .spotRoute($route)
         // 近くの写真のシートの中でブロックした回も同じ（地図は見え続けている）
         .sheet(isPresented: $showNearby, onDismiss: { if needsDrop { dropHidden() } }) {
             if let here {
@@ -1765,10 +1762,10 @@ struct PhotoMapView: View {
                 .accessibilityValue(wanted ? L("行きたい場所に入っています", "Saved") : "")
                 .accessibilityAddTraits(wanted ? .isSelected : [])
                 .accessibilityIdentifier("map.officialCard.wish")
-                // **地点の札の「経路」と同じ挙動**（Apple の地図で経路を出す）。
-                // 同じ語で片方だけ「地点を表示」にしない
+                // **地点の札の「経路」と同じ画面**（`SpotRouteView`）。同じ語で行き先を割らない
                 Button {
-                    openDirections(to: pin)
+                    route = model.officialSpot(for: pin).flatMap { SpotRouteRequest(spot: $0) }
+                        ?? SpotRouteRequest(SpotRoute.Target(name: pin.name, coords: pin.coords, slug: pin.slug))
                 } label: {
                     cardActionFace(L("経路", "Directions"), systemImage: "arrow.triangle.turn.up.right.diamond")
                 }
@@ -1851,34 +1848,6 @@ struct PhotoMapView: View {
         }
     }
 
-    /// 撮影スポットへの経路を Apple の地図で開く。`placeCard` と同じ
-    /// `directions` の起動指定で渡す。
-    ///
-    /// 🔴 **索引の座標は約1km に丸めてある**（丸める前の値は台帳にも無い）。
-    /// そのまま渡すと最大0.7km ずれた道の上へ案内するので、**スポット名で
-    /// Apple の地点（施設だけ・町の中心は拾わない）を探し直し、丸めた座標の近く
-    /// （`directionsMatchKm`）のものを行き先にする**（`PlaceSelectableMap.lookUp` と
-    /// 同じ拾い直し）。見つからない・`directionsTimeout` 秒で返らなければ、
-    /// 丸めた座標にスポット名を付けて渡す。
-    ///
-    /// **開く直前に、押した札がまだ出ているかを確かめる**——検索の間に札を
-    /// 閉じた・別のスポットへ移った・画面を離れたのに地図アプリが開くと、
-    /// 押していないものが開いたように見える
-    private func openDirections(to pin: OfficialPins.Pin) {
-        directionsTask?.cancel()
-        directionsTask = Task {
-            let item = await SpotDirections.item(name: pin.name, coords: pin.coords)
-            // 🔴 **札がいま見えているかまで見る。** 引いてピンが消えた（`selectedOfficial` は
-            // 残る）・一覧のシートを開いた回にも、地図アプリが開いていた
-            guard !Task.isCancelled, isOnScreen, !showList,
-                  selectedOfficial?.spotId == pin.spotId,
-                  model.showsCard(official: selectedOfficial, onScreen: isOnScreen) else { return }
-            item.openInMaps(launchOptions: [
-                MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeDefault
-            ])
-        }
-    }
-
     /// 押した地点の札（デザイン 04b）:
     ///
     ///     金沢21世紀美術館                         ✕
@@ -1908,9 +1877,11 @@ struct PhotoMapView: View {
 
             HStack(spacing: JPSpace.xs) {
                 Button {
-                    place.mapItem?.openInMaps(launchOptions: [
-                        MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeDefault
-                    ])
+                    // Apple の地点が分かっているので、名前で探し直さない
+                    route = place.mapItem.map {
+                        SpotRouteRequest(SpotRoute.Target(name: place.name, coords: place.coords),
+                                         found: SpotDirections.Found(item: $0))
+                    }
                 } label: {
                     // 白の主ボタン＋線の副ボタン（撮影スポットの札と同じ形・`cardButtonHeight`）
                     Label(L("経路", "Directions"), systemImage: "arrow.triangle.turn.up.right.diamond")

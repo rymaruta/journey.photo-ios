@@ -34,6 +34,8 @@ struct AskTopic: Equatable, Sendable {
     var texts: [String] = []
     /// 案内の文から先に除いて読む字（「熱海の」を「海の」と読まない）
     var notTexts: [String] = []
+    /// 種類の合う所が3つに足りないときだけ、案内の文にあれば当てる字（湖のほとり。台帳に琵琶湖そのものは無い）
+    var shores: [String] = []
     /// 種類が `narrowed` のときは、名前か案内の文にも `names` が要る
     var narrowed: Set<String> = []
     var season: ShootingTime.Season?
@@ -57,8 +59,9 @@ struct AskTopic: Equatable, Sendable {
               texts: ["海岸", "海辺", "海沿い", "海を", "海が", "海に", "海の", "海と", "海越し", "砂浜", "ビーチ", "水平線", "入り江"],
               notTexts: ["雲海", "熱海", "樹海", "北海道", "東海道", "海の京都"], spreads: true),
         .init(id: "waterfall", kind: .subject, ja: "滝", en: "waterfalls", words: ["滝", "瀑布"], categories: ["滝"], names: ["滝", "瀑布"]),
-        .init(id: "lake", kind: .subject, ja: "湖", en: "lakes", words: ["湖畔", "湖", "池", "沼"], categories: ["湖沼", "湖", "池"], spreads: true),
-        .init(id: "mountain", kind: .subject, ja: "山", en: "mountains", words: ["登山", "ハイキング", "山頂", "山"],
+        .init(id: "lake", kind: .subject, ja: "湖", en: "lakes", words: ["湖畔", "湖", "池", "沼"], categories: ["湖沼", "湖", "池"],
+              shores: ["湖岸", "湖畔", "湖に面", "湖に突き", "湖へせり出", "湖の中に", "湖に浮か", "湖上", "湖越し", "湖を望", "湖を見渡", "湖を一望"], spreads: true),
+        .init(id: "mountain", kind: .subject, ja: "山", en: "mountains", words: ["山登り", "山のぼり", "登山", "ハイキング", "山頂", "山"],
               categories: ["山岳", "火山", "峠"], spreads: true),
         .init(id: "river", kind: .subject, ja: "川や渓谷", en: "rivers and gorges", words: ["渓谷", "渓流", "峡谷", "清流", "川"],
               categories: ["渓谷", "峡谷", "渓流", "河川", "川"], names: ["渓谷", "渓流", "峡"]),
@@ -85,7 +88,7 @@ struct AskTopic: Equatable, Sendable {
               names: ["神社", "大社", "神宮", "天満宮", "八幡宮", "東照宮", "稲荷", "宮"], notNames: ["寺"], narrowed: ["寺社"]),
         .init(id: "church", kind: .subject, ja: "教会", en: "churches", words: ["教会", "大聖堂", "聖堂", "修道院"], categories: ["教会"], names: ["教会", "大聖堂", "聖堂", "修道院"]),
         .init(id: "castle", kind: .subject, ja: "城", en: "castles", words: ["お城", "城跡", "城郭", "天守", "城"], categories: ["城", "城跡"]),
-        .init(id: "palace", kind: .subject, ja: "宮殿", en: "palaces", words: ["宮殿"], categories: ["宮殿"], names: ["宮殿"]),
+        .init(id: "palace", kind: .subject, ja: "宮殿", en: "palaces", words: ["宮殿", "王宮"], categories: ["宮殿"], names: ["宮殿", "王宮"]),
         .init(id: "town", kind: .subject, ja: "町並み", en: "townscapes", words: ["古い町並み", "町並み", "街並み", "町並", "街並", "宿場町", "城下町", "レトロ", "町歩き", "街歩き"],
               categories: ["町並み", "街並み", "街"], texts: ["町並み", "街並み", "宿場町", "レトロ"]),
         .init(id: "artmuseum", kind: .subject, ja: "美術館", en: "art museums", words: ["美術館", "ギャラリー"], categories: ["美術館"], names: ["美術館"]),
@@ -105,6 +108,7 @@ struct AskTopic: Equatable, Sendable {
         .init(id: "dam", kind: .subject, ja: "ダム", en: "dams", words: ["ダム"], categories: ["ダム"], names: ["ダム"]),
         .init(id: "canal", kind: .subject, ja: "運河", en: "canals", words: ["運河"], categories: ["運河"], names: ["運河"], texts: ["運河"]),
         .init(id: "market", kind: .subject, ja: "市場", en: "markets", words: ["市場", "朝市"], categories: ["市場"], names: ["市場", "朝市"]),
+        .init(id: "nightmarket", kind: .subject, ja: "夜市", en: "night markets", words: ["夜市", "ナイトマーケット"], names: ["夜市", "ナイトマーケット"], texts: ["夜市", "ナイトマーケット"]),
         .init(id: "ruins", kind: .subject, ja: "遺跡", en: "ruins", words: ["遺跡", "古墳", "史跡"], categories: ["遺跡", "史跡"], names: ["遺跡", "古墳"]),
         .init(id: "industry", kind: .subject, ja: "工場や産業遺産", en: "industrial heritage", words: ["産業遺産", "廃墟", "工場夜景", "工場", "炭鉱", "鉱山"],
               categories: ["産業遺産"], texts: ["工場夜景", "廃墟", "炭鉱", "鉱山跡"]),

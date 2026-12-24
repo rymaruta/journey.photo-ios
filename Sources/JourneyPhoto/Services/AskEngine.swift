@@ -669,8 +669,8 @@ final class AskEngine: ObservableObject {
             return answer
         }
         let picks = brief.picks
-        if picks.isEmpty, brief.incomplete {
-            // 「合う観光スポットがありません」の形（言い替えつき）にしない。読み込めてから聞き直せばよい
+        if picks.isEmpty, brief.incomplete || brief.allShown {
+            // 「合う観光スポットがありません」の形（言い替えつき）にしない。読み込めてから聞き直せばよいか、前の答えで全部出した
             answer.kind = .text
             answer.chips = chips(library: library)
             answer.text = brief.emptyReason

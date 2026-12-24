@@ -29,8 +29,8 @@ struct TripNowView: View {
     @State private var progress = TripNow.Progress()
     /// 「飛ばしました」の帯（元に戻すの戻り先を持つ・6秒）
     @State private var skipped: Skipped?
-    /// 「経路」を開いている途中（地点を探し直している。二重に開かない）
-    @State private var opening = false
+    /// 「経路」から開く画面
+    @State private var routeRequest: SpotRouteRequest?
     /// いま居る所（最後に「着いた」を押した場所）
     @State private var here: TripNow.Here?
     /// 「いま」の札の下の「次の場所」の1行を、元の札に開いているか
@@ -92,6 +92,7 @@ struct TripNowView: View {
             }
         }
         .modifier(SpotTalkScreen())
+        .spotRoute($routeRequest)
     }
 
     private var page: some View {
@@ -296,16 +297,14 @@ struct TripNowView: View {
             }
             TripNowActionRow(spacing: JPSpace.xs, stacks: typeSize.isAccessibilitySize) {
                 if let coords = row.stop.coords {
-                    Button { openDirections(row.stop, coords: coords) } label: {
-                        Label(opening ? TripNow.openingTitle : TripNow.directionsTitle,
-                              systemImage: "arrow.triangle.turn.up.right.diamond")
+                    Button { openRoute(row.stop, coords: coords) } label: {
+                        Label(TripNow.directionsTitle, systemImage: "arrow.triangle.turn.up.right.diamond")
                             .frame(maxWidth: .infinity)
                             .jpPillButton(.outline, height: TripNowActionRow.height)
                     }
                     .buttonStyle(.plain)
-                    .disabled(opening)
                     .accessibilityIdentifier("tripNow.directions")
-                    .accessibilityHint(L("Apple のマップで、今いる所からの経路を開きます", "Opens directions in Apple Maps"))
+                    .accessibilityHint(SpotRoute.entryHint)
                 }
                 Button { arrive(row) } label: {
                     Text(Self.arrivedTitle)
@@ -417,19 +416,15 @@ struct TripNowView: View {
     private func nextRowButtons(_ row: TripNow.Row) -> some View {
         HStack(spacing: JPSpace.xs) {
             if let coords = row.stop.coords {
-                Button { openDirections(row.stop, coords: coords) } label: {
+                Button { openRoute(row.stop, coords: coords) } label: {
                     Image(systemName: "arrow.triangle.turn.up.right.diamond")
                         .font(.system(size: 17, weight: .medium))
                         .foregroundStyle(WebTheme.text)
-                        .opacity(opening ? 0 : 1)
-                        .overlay { if opening { ProgressView() } }
                         .webTappable()
                 }
                 .buttonStyle(.plain)
-                .disabled(opening)
-                .accessibilityValue(opening ? TripNow.openingTitle : "")
                 .accessibilityLabel(L("\(row.stop.name)への経路", "Directions to \(row.stop.name)"))
-                .accessibilityHint(L("Apple のマップで開きます", "Opens in Apple Maps"))
+                .accessibilityHint(SpotRoute.entryHint)
             }
             Button { arrive(row) } label: {
                 Text(Self.arrivedTitle).jpOutlineButton(.inline)
@@ -445,14 +440,11 @@ struct TripNowView: View {
     private static var arrivedTitle: String { L("着いた", "I'm here") }
     private static var arrivedHint: String { L("着いた場所として覚えます", "Marks this stop as reached") }
 
-    /// 押したらすぐ「開いています…」（小さい方は輪）に替える。地点を探し直すのに最長3秒かかる（`OfficialSpotIndex.directionsTimeout`）
-    private func openDirections(_ stop: TripNow.Stop, coords: Photo.Coords) {
-        guard !opening else { return }
-        opening = true
-        Task {
-            defer { opening = false }
-            await SpotDirections.openDirections(name: stop.name, coords: coords, searches: !isOffline, stillWanted: { onScreen })
-        }
+    /// 今いる場所からの時間と道すじ（観光スポットの「経路」と同じ画面）
+    private func openRoute(_ stop: TripNow.Stop, coords: Photo.Coords) {
+        let spot = day.spots[stop.key]
+        routeRequest = SpotRouteRequest(SpotRoute.Target(name: stop.name, coords: coords, country: stop.country,
+                                                         timeZone: spot?.timeZone, slug: spot?.slug))
     }
 
     private func infoLine(_ text: String, symbol: String) -> some View {

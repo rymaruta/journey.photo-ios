@@ -12,6 +12,8 @@ struct AskPlace: Equatable, Sendable {
         case domestic
         /// どれか（「東京と横浜」の、県と別の県の市）
         indirect case any([Area])
+        /// その国の中だけ（「カナダのビクトリア」。同じ字の州がオーストラリアにある）
+        indirect case within(Set<String>, Area)
 
         func contains(_ spot: OfficialSpot) -> Bool {
             let r = spot.region
@@ -22,12 +24,15 @@ struct AskPlace: Equatable, Sendable {
             case .abroad: return spot.isAbroad
             case .domestic: return !spot.isAbroad
             case .any(let areas): return areas.contains { $0.contains(spot) }
+            case .within(let names, let area): return names.contains(r?.country ?? "") && area.contains(spot)
             }
         }
     }
     /// 読み取りの札に出す字（台帳の綴り）
     let label: String
     let area: Area
+    /// 市の欄は違うが、名前がこの都市の字で始まる所の「県|市」。この都市に合う所が無いときだけ見る（`AskAbroad`）
+    var namesakes: Set<String> = []
 
     func contains(_ spot: OfficialSpot) -> Bool { area.contains(spot) }
 
@@ -59,6 +64,12 @@ struct AskSpotIndex: Sendable {
     let names: [String: [Int]]
     /// 地名 → 場所
     let places: [String: AskPlace]
+    /// 名前の読み（ひらがな）→ 行の番号
+    let readings: [String: [Int]]
+    /// 地名の読み（ひらがな）→ 場所
+    let kanaPlaces: [String: AskPlace]
+    /// 海外の地名の字（`AskAbroad.allows` を通す）
+    let abroad: Set<String>
     let longest: Int
 
     init(_ spots: [OfficialSpot]) {
@@ -92,19 +103,19 @@ struct AskSpotIndex: Sendable {
             }
             guard let r = s.region else { continue }
             if let c = r.country, !c.isEmpty, c != "日本" { countries[Self.key(c), default: []].insert(c) }
+            if s.isAbroad { continue }
             if let p = r.prefecture, !p.isEmpty {
                 prefectures[Self.key(p), default: []].insert(p)
-                let short = s.isAbroad ? Self.abroadShort(p) : TripAIDestination.prefectureShort(p)
+                let short = TripAIDestination.prefectureShort(p)
                 if short.count >= 2 { prefectures[Self.key(short), default: []].insert(p) }
             }
             if let c = r.city, !c.isEmpty, seenCity.insert(AskPlace.cityKey(r)).inserted {
                 let full = AskPlace.cityKey(r)
-                let keys = s.isAbroad ? [c, Self.abroadShort(c)] : Array(TripAIDestination.cityKeys(c))
-                for k in Set(keys) where k.count >= 2 {
+                for k in TripAIDestination.cityKeys(c) where k.count >= 2 {
                     // 市の名前まで書かないと、ふつうの言葉と区別できない短い名前
                     if Self.ordinaryWords.contains(k) { continue }
                     if k.count < 4, k.unicodeScalars.allSatisfy(SearchSentence.isHiragana), k == c.dropLast() , k.count < 3 || k == "みどり" { continue }
-                    cities[Self.key(k), default: []].append((full, c.contains("市") || c.hasSuffix("区") || s.isAbroad))
+                    cities[Self.key(k), default: []].append((full, c.contains("市") || c.hasSuffix("区")))
                 }
                 cityNames[full] = c
             }
@@ -124,9 +135,14 @@ struct AskSpotIndex: Sendable {
             if !keys.isEmpty { places[word] = AskPlace(label: word, area: .cities(Set(keys))) }
         }
         for (k, v) in prefectures {
-            // 同じ字の市があっても、県を先に（「京都」「大阪」「広島」）。海外の都市名と同じ州や県は、都市を先に
-            if let city = places[k], v.allSatisfy({ !RegionList.prefectures.contains($0) }), case .cities = city.area { continue }
+            // 同じ字の市があっても、県を先に（「京都」「大阪」「広島」）
             places[k] = AskPlace(label: v.count == 1 ? v.first! : k, area: .prefectures(v))
+        }
+        // 海外の都市と州。日本に同じ字の地名（松山、松江）があれば、そちら
+        var abroad = Set(countries.keys).union(["海外", "外国"])
+        for (k, v) in AskAbroad.places(spots) where places[k] == nil {
+            places[k] = v
+            abroad.insert(k)
         }
         for (k, v) in countries { places[k] = AskPlace(label: v.first ?? k, area: .countries(v)) }
         for (words, label, names) in Self.regions {
@@ -134,6 +150,7 @@ struct AskSpotIndex: Sendable {
         }
         for (word, country) in Self.countryNames where countries[country] != nil {
             places[word] = AskPlace(label: country, area: .countries([country]))
+            abroad.insert(word)
         }
         for w in ["海外", "外国", "国外"] { places[w] = AskPlace(label: "海外", area: .abroad) }
         for w in ["国内", "日本国内"] { places[w] = AskPlace(label: "国内", area: .domestic) }
@@ -142,20 +159,46 @@ struct AskSpotIndex: Sendable {
             let isTown = cities[k].map { rows in !rows.contains { $0.isCity } } ?? false
             if !partial.contains(k), isTown, !Self.lands.contains(where: { $0.word == k }) { places[k] = nil } else if partial.contains(k) { names[k] = nil }
         }
+        let kanaPlaces = AskKana.places.compactMapValues { places[$0] }
+        let readings = Self.readings(of: spots, names: names)
         self.names = names
         self.places = places
+        self.kanaPlaces = kanaPlaces
+        self.readings = readings
+        self.abroad = abroad
         longest = min(max(names.keys.map(\.count).max() ?? 0, 8), 30)
+    }
+
+    /// 名前の読み。「函館山 山頂展望台」（はこだてやま さんちょう…）は、名前と読みの区切りの数が同じなら「はこだてやま」でも引ける
+    private static func readings(of spots: [OfficialSpot], names: [String: [Int]]) -> [String: [Int]] {
+        var out: [String: [Int]] = [:]
+        func add(_ raw: String, _ i: Int) {
+            let k = key(raw)
+            guard k.count >= 3, k.unicodeScalars.allSatisfy({ SearchSentence.isHiragana($0) || $0 == "ー" }), names[k] == nil,
+                  out[k]?.contains(i) != true else { return }
+            out[k, default: []].append(i)
+        }
+        let marks = CharacterSet(charactersIn: " 　（）()")
+        for (i, s) in spots.enumerated() {
+            guard let reading = s.reading else { continue }
+            add(reading, i)
+            let read = reading.components(separatedBy: marks).filter { !$0.isEmpty }
+            let written = s.name.components(separatedBy: marks).filter { !$0.isEmpty }
+            // 「厳島神社 大鳥居（宮島）」（いつくしまじんじゃ おおとりい）のように数が違うときは、頭の名前だけ
+            if read.count >= 2, read.count != written.count, read[0].count >= 5, let first = written.first, names[key(first)]?.contains(i) == true { add(read[0], i) }
+            guard read.count >= 2, read.count == written.count else { continue }
+            for (part, kana) in zip(written, read) where kana.count >= 4 {
+                // 「角館 武家屋敷通り」の「角館」は地名。名前の一部だけでも引ける字だけにする
+                if names[key(part)]?.contains(i) == true { add(kana, i) }
+            }
+        }
+        for (kana, name) in AskKana.otherReadings where out[kana] == nil { out[kana] = names[key(name)] }
+        return out
     }
 
     /// 引くときの字（空白を除いて畳み、小文字に）
     static func key(_ raw: String) -> String {
         SearchSentence.fold(raw).lowercased().filter { !$0.isWhitespace }
-    }
-
-    /// 海外の地名の後ろの「市」「州」「県」「区」を外す
-    static func abroadShort(_ name: String) -> String {
-        guard let last = name.last, "市州県区".contains(last), name.count >= 3 else { return name }
-        return String(name.dropLast())
     }
 
     /// 地名より、ふつうの言葉として書かれることの方が多い字（市や町まで書けば当たる）
@@ -190,7 +233,7 @@ struct AskSpotIndex: Sendable {
 
     /// 国の別の言い方
     static let countryNames: [(String, String)] = [
-        ("米国", "アメリカ"), ("英国", "イギリス"), ("台灣", "台湾"), ("トルコ共和国", "トルコ"), ("ドバイ", "アラブ首長国連邦"), ("バチカン", "バチカン市国"),
+        ("米国", "アメリカ"), ("英国", "イギリス"), ("台灣", "台湾"), ("トルコ共和国", "トルコ"), ("バチカン", "バチカン市国"),
     ]
 
     // MARK: - 質問の中の名前
@@ -223,6 +266,7 @@ struct AskSpotIndex: Sendable {
                         for t in topics { found.append((Match(range: range, hit: .topic(t)), 1)) }
                     }
                 }
+                if let hit = kanaHit(word, chars, range) { found.append(hit) }
                 if AskTopic.notTopicWords.contains(word), start == 0 || Self.script(chars[start - 1]) != .kanji { found.append((Match(range: range, hit: .other), 4)) }
                 guard length >= 2, Self.isWhole(chars, range) else { continue }
                 if let place = places[word] {
@@ -231,10 +275,12 @@ struct AskSpotIndex: Sendable {
                     if case .cities = place.area {
                         rank = 2
                         // 「富士山」の「富士」、「松島湾」の「松島」は、市や町のことではない
-                        partOfName = range.upperBound < chars.count && "山川湖湾岳峠岬滝橋池沼塔".contains(chars[range.upperBound])
+                        // 「ロンドン橋」「ロンドン塔」は、ロンドンの橋と塔
+                        partOfName = !abroad.contains(word) && range.upperBound < chars.count && "山川湖湾岳峠岬滝橋池沼塔".contains(chars[range.upperBound])
                         // 「浜松町」の「浜松」も（「松島町」のように、その名前の町があるときと、「高山町並み」「高山町歩き」は別）
                             || isOtherTown(chars, range, place)
                     }
+                    if !partOfName, abroad.contains(word) { partOfName = !AskAbroad.allows(chars, range, isCountry: { if case .countries = place.area { return true }; return false }()) { places[Self.key($0)] != nil } }
                     if !partOfName, Self.startsWord(chars, range) { found.append((Match(range: range, hit: .place(place)), rank)) }
                 }
                 if let rows = names[word], Self.nameAllowed(chars, range) {
@@ -256,6 +302,20 @@ struct AskSpotIndex: Sendable {
         }
         return out.sorted { $0.range.lowerBound < $1.range.lowerBound }
     }
+
+    /// ひらがなの地名、見たいもの、名前の読み（`AskKana`）
+    private func kanaHit(_ word: String, _ chars: [Character], _ range: Range<Int>) -> (match: Match, rank: Int)? {
+        guard range.count >= 2, Self.script(chars[range.lowerBound]) == .hiragana else { return nil }
+        if let place = kanaPlaces[word], AskKana.allowsPlace(chars, range) { return (Match(range: range, hit: .place(place)), 0) }
+        if let topic = Self.kanaTopics[word], AskKana.allowsTopic(chars, range) { return (Match(range: range, hit: .topic(topic)), 1) }
+        if let rows = readings[word], AskKana.allowsReading(chars, range) { return (Match(range: range, hit: .spots(rows)), 3) }
+        return nil
+    }
+
+    static let kanaTopics: [String: AskTopic] = {
+        let byId = Dictionary(uniqueKeysWithValues: AskTopic.all.map { ($0.id, $0) })
+        return AskKana.topics.compactMapValues { byId[$0] }
+    }()
 
     /// 市の名前のすぐ後ろに「町」が続き、台帳にその町が無いか（「浜松町」）
     private func isOtherTown(_ chars: [Character], _ range: Range<Int>, _ place: AskPlace) -> Bool {
@@ -294,6 +354,11 @@ struct AskSpotIndex: Sendable {
         guard range.lowerBound > 0 else { return true }
         // 「梅雨の時期」を「雨の時」と読まない（「梅雨でも」は、その形で表にある）
         if chars[range.lowerBound] == "雨", chars[range.lowerBound - 1] == "梅" { return false }
+        // 「今夜市内で」「深夜市街地の」の夜市は、夜と市
+        if String(chars[range]) == "夜市" {
+            if "今深昨毎".contains(chars[range.lowerBound - 1]) { return false }
+            if range.upperBound < chars.count, "内民長".contains(chars[range.upperBound]) { return false }
+        }
         let first = script(chars[range.lowerBound]), before = script(chars[range.lowerBound - 1])
         if first == .katakana { return before != .katakana }
         if first == .hiragana { return range.count >= 3 || before != .hiragana }
@@ -307,14 +372,23 @@ struct AskSpotIndex: Sendable {
         let after = range.upperBound < chars.count ? script(chars[range.upperBound]) : .other
         let own = Set(chars[range].map(script))
         if own == [.hiragana] { return range.count >= 4 && before != .hiragana }
+        // 「あいうえお山」の「お山」（悠久山の別名）に当てない
+        if range.count <= 3, before == .hiragana, script(chars[range.lowerBound]) == .hiragana, !"のにでとがはをもへ".contains(chars[range.lowerBound - 1]) { return false }
         if range.count == 2 { return !(before == .kanji || after == .kanji) }
         return true
+    }
+
+    /// 「長崎の夜景」「函館の夜景」（稲佐山、函館山の別名）のように、地名と「の」で始まる名前の、地名と見たいもの
+    func placeInName(_ name: [Character]) -> (place: AskPlace, topics: [AskTopic])? {
+        guard let no = name.firstIndex(of: "の"), no >= 2, no + 1 < name.count, let place = places[String(name[..<no])] else { return nil }
+        return (place, Self.topicsByWord[String(name[(no + 1)...])] ?? [])
     }
 
     /// 名前の一部で引く（「スカイツリー」→ 東京スカイツリー）。語の切れ目で当たるものだけ
     func partial(_ raw: String) -> [Int] {
         let w = Array(Self.key(raw))
-        guard w.count >= 3 else { return [] }
+        // 地名と読まなかった海外の地名（「スイスみたいな景色」）で、名前に「スイス」の付く所を引かない
+        guard w.count >= 3, !abroad.contains(String(w)) else { return [] }
         var out = Set<Int>()
         for (name, rows) in names where name.count > w.count {
             let n = Array(name)

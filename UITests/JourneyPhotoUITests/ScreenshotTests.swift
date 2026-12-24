@@ -980,12 +980,7 @@ final class ScreenshotTests: JPUITestCase {
             // 後ろにあるので、長い説明の写真では画面の外（ログイン中は入力欄の下）
             // に出て `isHittable == false` になり、`21` が**黙って欠ける**
             let toAuthor = app.buttons["photo.author"].firstMatch
-            var pushUps = 0
-            while toAuthor.waitForExistence(timeout: 5), !toAuthor.isHittable, pushUps < 3 {
-                app.swipeUp()
-                Thread.sleep(forTimeInterval: 1)
-                pushUps += 1
-            }
+            revealAboveComposer(app, toAuthor)
             if toAuthor.waitForExistence(timeout: 5), toAuthor.isHittable {
                 toAuthor.tap()
                 Thread.sleep(forTimeInterval: 4)
@@ -2111,12 +2106,7 @@ final class ScreenshotTests: JPUITestCase {
         guard firstPhoto.exists, firstPhoto.isHittable else { return }
         firstPhoto.tap()
         let toAuthor = app.buttons["photo.author"].firstMatch
-        var authorPushes = 0
-        while toAuthor.waitForExistence(timeout: 5), !toAuthor.isHittable, authorPushes < 3 {
-            app.swipeUp()
-            Thread.sleep(forTimeInterval: 1)
-            authorPushes += 1
-        }
+        revealAboveComposer(app, toAuthor)
         guard toAuthor.exists, toAuthor.isHittable else { return }
         toAuthor.tap()
         // ホームの最初の写真は見本の利用者自身の写真のことがある（run 1342: 開いたのは自分の頁で、上のバーは「戻る」だけ）。
@@ -9765,12 +9755,7 @@ final class ScreenshotTests: JPUITestCase {
         guard firstPhoto.exists, firstPhoto.isHittable else { return }
         firstPhoto.tap()
         let toAuthor = app.buttons["photo.author"].firstMatch
-        var authorPushes = 0
-        while toAuthor.waitForExistence(timeout: 5), !toAuthor.isHittable, authorPushes < 3 {
-            app.swipeUp()
-            Thread.sleep(forTimeInterval: 1)
-            authorPushes += 1
-        }
+        revealAboveComposer(app, toAuthor)
         guard toAuthor.exists, toAuthor.isHittable else { return }
         toAuthor.tap()
 
@@ -11291,36 +11276,10 @@ final class ScreenshotTests: JPUITestCase {
         guard let photo = revealNewestFeedTile(app) else { XCTFail("\(label): 新着の写真が見つからない"); return false }
         photo.tap()
         let author = app.buttons["photo.author"].firstMatch
-        var pushes = 0
-        while author.waitForExistence(timeout: 5), !author.isHittable, pushes < 3 {
-            app.swipeUp()
-            Thread.sleep(forTimeInterval: 1)
-            pushes += 1
-        }
+        revealAboveComposer(app, author)
         guard author.exists, author.isHittable else { XCTFail("\(label): 写真の作者の行が押せない"); return false }
-        logDetailFrames(app, "押す前")
         author.tap()
-        logDetailFrames(app, "押した直後")
-        let arrived = app.buttons["userProfile.more"].firstMatch.waitForExistence(timeout: 3)
-        logDetailFrames(app, arrived ? "人のページが出た" : "3秒待っても人のページが出ない")
         return true
-    }
-
-    /// 写真の詳細の部品の位置を1行でログに出す。作者の行を押しても人のページへ行かなかった回
-    /// （run 51348097623）で、行がずれたのか、下の入力欄に隠れたのかを数字で見分ける（札 #1055）
-    private func logDetailFrames(_ app: XCUIApplication, _ step: String) {
-        guard let root = try? app.snapshot() else { return print("[detailFrames] \(step): 写し取れない") }
-        var found: [String] = []
-        func walk(_ node: any XCUIElementSnapshot) {
-            let isInput = [.textField, .textView, .keyboard, .tabBar, .navigationBar, .alert, .sheet].contains(node.elementType)
-            if isInput || node.identifier.hasPrefix("photo.") || node.identifier.hasPrefix("userProfile.") {
-                let f = node.frame
-                found.append("\(node.elementType.rawValue):\(node.identifier)@\(Int(f.minX)),\(Int(f.minY)),\(Int(f.width))x\(Int(f.height))")
-            }
-            node.children.forEach(walk)
-        }
-        walk(root)
-        print("[detailFrames] \(step): \(found.joined(separator: " | "))")
     }
 
     /// 押せるストーリーの輪が出るまで待つ（前の画面に残った作者の顔は押せないので、押せる輪だけを数える）
@@ -11695,12 +11654,7 @@ final class ScreenshotTests: JPUITestCase {
         }
         photo.tap()
         let author = app.buttons["photo.author"].firstMatch
-        var pushes = 0
-        while author.waitForExistence(timeout: 5), !author.isHittable, pushes < 3 {
-            app.swipeUp()
-            Thread.sleep(forTimeInterval: 1)
-            pushes += 1
-        }
+        revealAboveComposer(app, author)
         let detailRing = app.buttons["story.avatar.ring"].firstMatch
         let detailShown = detailRing.waitForExistence(timeout: 10)
         Thread.sleep(forTimeInterval: 2)
@@ -11799,6 +11753,29 @@ final class ScreenshotTests: JPUITestCase {
         guard tile.exists, tile.isHittable else { return false }
         tile.tap()
         return true
+    }
+
+    /// 写真の詳細の部品（作者の行、メッセージ）が、下のコメントの帯より上に全部出るまで送る。`isHittable` は帯の裏でも真を返し、
+    /// 押すと帯に当たる（2026-12-11 の回 2384 は入力欄、2026-12-23 の run 51380861758 は「ひとことの候補」に当たった）
+    @discardableResult
+    private func revealAboveComposer(_ app: XCUIApplication, _ element: XCUIElement) -> Bool {
+        guard element.waitForExistence(timeout: 8) else { return false }
+        let field = app.descendants(matching: .any)["photo.commentField"].firstMatch
+        let suggestions = app.descendants(matching: .any)["photo.commentSuggestions"].firstMatch
+        func isClear() -> Bool {
+            // 帯はログイン中だけ。候補は、欄が空で他人の写真のときだけ欄の上に出る
+            let top = suggestions.exists ? suggestions.frame.minY : (field.exists ? field.frame.minY : app.frame.maxY)
+            return element.isHittable && element.frame.maxY < top - 8
+        }
+        for _ in 0..<4 where !isClear() {
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+            let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
+            from.press(forDuration: 0.05, thenDragTo: to)
+            waitUntilStill(element)
+        }
+        let line = "[aboveComposer] \(element.exists ? "\(element.identifier) \(element.frame)" : "-") 候補=\(suggestions.exists ? "\(suggestions.frame)" : "-")"
+        print(line)
+        return element.exists && isClear()
     }
 
     /// 要素が押せるまで短い引きで送る（上限あり）
@@ -12031,26 +12008,8 @@ final class ScreenshotTests: JPUITestCase {
                 shoot(app, "20r-写真の詳細（すべて見るでコメントの欄へ）")
             }
         }
-        // 「メッセージ」が下に貼った入力欄の帯より上に出るまで送る。`isHittable` は帯の裏でも真を返し、押すと帯に当たる
-        // （2026-12-11 Mac の回 2384: 写真の頭へ戻した位置で、作者の行が帯の裏にあり、押しても会話が開かなかった）
         let message = app.buttons["photo.message"].firstMatch
-        let bar = app.descendants(matching: .any)["photo.commentField"].firstMatch
-        func messageAboveBar() -> Bool {
-            message.exists && message.isHittable && (!bar.exists || message.frame.maxY < bar.frame.minY - 8)
-        }
-        var messagePushes = 0
-        while !messageAboveBar(), messagePushes < 4 {
-            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
-            let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
-            from.press(forDuration: 0.05, thenDragTo: to)
-            _ = waitUntil(message, "isHittable == true", timeout: 2)
-            messagePushes += 1
-        }
-        let frames = "[photoMessage] message=\(message.exists ? String(describing: message.frame) : "-")"
-            + " bar=\(bar.exists ? String(describing: bar.frame) : "-") pushes=\(messagePushes)"
-        print(frames)
-        XCTContext.runActivity(named: frames) { _ in }
-        guard messageAboveBar() else {
+        guard revealAboveComposer(app, message) else {
             shoot(app, "20s-写真から持ち主へメッセージ（作者の行に出ない）")
             return
         }
@@ -13215,12 +13174,7 @@ final class ScreenshotTests: JPUITestCase {
         guard let photo = revealNewestFeedTile(app) else { return }
         photo.tap()
         let author = app.buttons["photo.author"].firstMatch
-        var pushes = 0
-        while author.waitForExistence(timeout: 5), !author.isHittable, pushes < 3 {
-            app.swipeUp()
-            Thread.sleep(forTimeInterval: 1)
-            pushes += 1
-        }
+        revealAboveComposer(app, author)
         guard author.exists, author.isHittable else { return }
         author.tap()
         let message = app.buttons["profile.message"].firstMatch
@@ -14093,12 +14047,7 @@ final class ScreenshotTests: JPUITestCase {
         // 2. 作者の頁の格子（見本の最初の札が自分の写真なら、マイページの格子）
         photo.tap()
         let author = app.buttons["photo.author"].firstMatch
-        var authorPushes = 0
-        while author.waitForExistence(timeout: 8), !author.isHittable, authorPushes < 3 {
-            app.swipeUp()
-            Thread.sleep(forTimeInterval: 1)
-            authorPushes += 1
-        }
+        revealAboveComposer(app, author)
         guard expect(author.exists && author.isHittable, "写真の詳細の作者", app) else { return }
         author.tap()
         let theirs = app.buttons["profile.photo"].firstMatch
