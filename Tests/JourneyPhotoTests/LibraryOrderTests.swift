@@ -40,6 +40,15 @@ final class LibraryOrderTests: XCTestCase {
         XCTAssertEqual(LibraryOrder.newestFirst([]), [])
     }
 
+    /// 並びを替えて今の一覧から外れた写真も、選んだ順のまま取り出す（黙って抜けない）
+    func testMarkedPhotosSurviveAChangeOfOrder() {
+        let item = { (id: String) in StoryLibraryRules.Item(id: id, isVideo: false, duration: 0, date: nil) }
+        let now = [item("new"), item("both")], before = [item("both"), item("old")]
+        XCTAssertEqual(StoryLibraryRules.picked(["old", "new", "both"], from: [now, before]).map(\.id), ["old", "new", "both"])
+        XCTAssertEqual(StoryLibraryRules.picked(["old", "new"], from: [now]).map(\.id), ["new"], "今の一覧だけだと抜ける")
+        XCTAssertEqual(StoryLibraryRules.picked(["gone"], from: [now, before]), [])
+    }
+
     func testTitlesAreDistinct() {
         XCTAssertEqual(Set(LibraryOrder.allCases.map(\.title)).count, LibraryOrder.allCases.count)
         XCTAssertTrue(LibraryOrder.allCases.allSatisfy { $0.spoken.contains($0.title) })

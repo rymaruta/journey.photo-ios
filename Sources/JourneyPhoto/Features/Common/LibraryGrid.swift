@@ -264,6 +264,8 @@ final class LibraryFeed: ObservableObject {
     @Published private(set) var order = LibraryOrder.load()
     /// 選んだ順（読み直している間も覚えておく）
     private var wanted = LibraryOrder.load()
+    /// もう片方の並びの一覧（並びを替えたときの控え。替える前に付けた印をここから引く・`picked`）
+    private var otherItems: [StoryLibraryRules.Item] = []
 
     /// 動画も並べるか（ストーリーは並べる・投稿は写真だけ）
     private let includesVideos: Bool
@@ -284,6 +286,7 @@ final class LibraryFeed: ObservableObject {
         guard case .grid = content else {
             fetchTask?.cancel()
             items = []
+            otherItems = []
             loaded = false
             return
         }
@@ -294,10 +297,16 @@ final class LibraryFeed: ObservableObject {
         fetchTask = Task { [weak self] in
             let found = await Task.detached(priority: .userInitiated) { Self.fetchItems(includesVideos: videos, order: wanted) }.value
             guard !Task.isCancelled, let self else { return }
+            if self.order != wanted { self.otherItems = self.items }
             self.items = found
             self.order = wanted
             self.loaded = true
         }
+    }
+
+    /// 印を付けた写真（選んだ順）。並びを替える前に付けた印も落とさない
+    func picked(_ marked: [String]) -> [StoryLibraryRules.Item] {
+        StoryLibraryRules.picked(marked, from: [items, otherItems])
     }
 
     /// 並び順を替える。端末に覚え、並べ直す

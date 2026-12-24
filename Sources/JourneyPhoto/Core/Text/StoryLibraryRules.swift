@@ -175,6 +175,13 @@ enum StoryLibraryRules {
         return markedCount < limit ? .toggle : .ignore
     }
 
+    /// 印を付けた id から、選んだ順の写真を取り出す。`lists` は前から順に探す。
+    /// 並びを替えると新しい方から `maxItems` 件の切り方が変わり、印を付けた写真が今の一覧に無いことがある。
+    /// 今の一覧だけから探すと、その写真が黙って抜ける
+    static func picked(_ marked: [String], from lists: [[Item]]) -> [Item] {
+        marked.compactMap { id in lists.lazy.compactMap { $0.first { $0.id == id } }.first }
+    }
+
     /// 印を付ける・外した後の並び（**選んだ順**＝出る順。外したら詰める）
     static func toggled(_ marked: [String], id: String, limit: Int = StoryQueue.maxShots) -> [String] {
         if let index = marked.firstIndex(of: id) {
