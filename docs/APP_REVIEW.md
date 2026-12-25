@@ -11,6 +11,7 @@ App Store Connect の「App Review に関する情報」に入れる文と、そ
 ## Notes に貼る文面
 
 審査官は英語を読むので、**貼るのは英語**（3,996字。上限 4,000 字。Python の `len()` で数えた）。日本語は owner が中身を確かめる用。
+2026-12-25 に、1.6 の版に向けて観光スポットの数を直した。
 2026-12-22 に 1.5 の版に合わせた（観光スポットの数、グループの会話、写真と位置の使い道、カレンダー、Face ID、プロフィールのフル尺の曲）。
 2026-12-12 に、メッセージの行を承認前の写真の決まり（相手自身の写真だけ送れる・札 #883）に合わせた。字数を空けるため、同じ行の言い方を短くした。
 2026-11-23 に AI の行を同意の画面（1.1.119）に合わせ、2026-11-24 にログインの行を Apple と Google のある 1.2.x に合わせた。
@@ -23,7 +24,7 @@ ID とパスワードはここに書かず、「サインイン情報」の欄�
 ### 英語（貼る）
 
 ```
-Journey Photo is a social network for travel photos with a guide to 7,000+ sightseeing spots. Browsing needs no account; posting, stories, likes, comments and messages need an account (email, Apple or Google). The demo account is in the sign-in fields. It has one public photo and mutually follows an account run by our team, which sent it a message and is in its trip plan (one chat message). You may report or block it.
+Journey Photo is a social network for travel photos with a guide to 9,000+ sightseeing spots. Browsing needs no account; posting, stories, likes, comments and messages need an account (email, Apple or Google). The demo account is in the sign-in fields. It has one public photo and mutually follows an account run by our team, which sent it a message and is in its trip plan (one chat message). You may report or block it.
 
 USER-GENERATED CONTENT (1.2)
 - Terms banning objectionable content are accepted on first launch.
@@ -72,7 +73,7 @@ IN-APP PURCHASE (3.1.2)
 ### 日本語（確かめる用）
 
 ```
-Journey Photo は、7,000か所以上の観光スポットの案内がついた、旅の写真の SNS です。閲覧、検索、地図はログイン不要。投稿、ストーリー、いいね、コメント、メッセージはアカウントが必要です（メールアドレス、Apple、Google のどれかでの登録）。審査用アカウントはサインイン情報の欄にあります。公開の写真が1枚あり、運営のアカウントと互いにフォローしています。運営のアカウントからメッセージが1通届いていて、審査用アカウントの旅行プランに仲間として入り、会話に1通あります。そのアカウントは通報やブロックをしてかまいません。
+Journey Photo は、9,000か所以上の観光スポットの案内がついた、旅の写真の SNS です。閲覧、検索、地図はログイン不要。投稿、ストーリー、いいね、コメント、メッセージはアカウントが必要です（メールアドレス、Apple、Google のどれかでの登録）。審査用アカウントはサインイン情報の欄にあります。公開の写真が1枚あり、運営のアカウントと互いにフォローしています。運営のアカウントからメッセージが1通届いていて、審査用アカウントの旅行プランに仲間として入り、会話に1通あります。そのアカウントは通報やブロックをしてかまいません。
 
 ユーザー生成コンテンツ（1.2）
 - 初回起動で、不適切な内容を認めない旨を含む規約への同意を求めます。
