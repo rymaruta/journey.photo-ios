@@ -152,6 +152,14 @@ final class TripPlanEditTests: XCTestCase {
         XCTAssertEqual(TripPlanEdit.locate(abcb, day: 0, item: 0, original: s("b")), 1)
     }
 
+    /// 選んでいる間に仲間が並びを変えても、押した場所だけを替える（位置で替えると別の場所を消す）。消えていたら替えない
+    func testReplacingFollowsTheItemNotThePosition() {
+        let reordered = [TripDay(items: [s("b"), s("a"), s("c")])]
+        XCTAssertEqual(TripPlanEdit.replacing(reordered, day: 0, item: 1, original: s("b"), with: s("z")),
+                       [TripDay(items: [s("z"), s("a"), s("c")])])
+        XCTAssertNil(TripPlanEdit.replacing([TripDay(items: [s("a"), s("c")])], day: 0, item: 1, original: s("b"), with: s("z")))
+    }
+
     // MARK: - 日を消す
 
     func testOnlyDaysWithItemsAskBeforeRemoving() {
