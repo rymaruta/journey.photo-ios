@@ -312,7 +312,10 @@ final class TripAITests: XCTestCase {
         XCTAssertTrue(views.contains("if load.hasFailed, index.isEmpty {\n                JPStateBand("), "読めなかったわけを出さない")
         XCTAssertTrue(views.contains(".onDisappear { load.cancelPress() }"), "シートを閉じたあとに作り始める")
         XCTAssertEqual(views.components(separatedBy: "load.cancelPress()").count - 1, 4, "札や文を変えたのに、読めた瞬間に画面が替わる")
-        XCTAssertTrue(try read("Sources/JourneyPhoto/Features/Search/AskScreen.swift").contains("index: index, wishlist: wishlist.spotIds)"))
+        let askScreen = try read("Sources/JourneyPhoto/Features/Search/AskScreen.swift")
+        XCTAssertTrue(askScreen.contains("index: index, wishlist: wishlist.spotIds,\n                                   loadIndex: loadIndexForSheet)"),
+                      "「AI に頼む」から開いたシートで索引を読み直せない")
+        XCTAssertTrue(askScreen.contains("index: index.isEmpty ? loadedIndex : index,"), "シートで読めた索引を使わず、空の索引で作り始める")
     }
 
     // MARK: - 替える（AI を使わない）
