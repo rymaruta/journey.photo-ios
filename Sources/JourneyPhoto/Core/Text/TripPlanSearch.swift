@@ -32,10 +32,20 @@ enum TripPlanSearch {
     /// - `index`: 撮影スポットの索引、`aliases`: slug → 別名（取れなければ空）
     static func groups(query: String, wanted: [TripPlanText.Choice], index: [OfficialSpot],
                        aliases: [String: [String]] = [:], limit: Int = spotLimit) -> Groups {
+        // 空の語は、索引をそろえる前に返す（そろえる手間を払わない）
+        guard isSearching(query) else { return Groups(wanted: wanted, spots: []) }
+        return groups(query: query, wanted: wanted,
+                      prepared: SearchSpotHits.prepare(spots: index, aliases: aliases), limit: limit)
+    }
+
+    /// 字をそろえ終えた索引（`SearchSpotHits.prepare`・下書きは落としてある）から組を作る。
+    /// 打つたびに主スレッドで呼ぶ画面はこちらを使う（全件の字をそろえ直さない・2026-12-25）。
+    /// `prepared` が nil（まだそろえている）なら、行きたい場所の名前だけで当てる
+    static func groups(query: String, wanted: [TripPlanText.Choice], prepared: OfficialSpotIndex.Prepared?,
+                       limit: Int = spotLimit) -> Groups {
         let needle = OfficialSpotIndex.spotName(query)
         guard !needle.isEmpty else { return Groups(wanted: wanted, spots: []) }
-        let published = index.filter { !$0.isDraft }
-        let hits = OfficialSpotIndex.matches(published, query: query, aliases: aliases)
+        let hits = prepared?.matches(query: query) ?? []
         let hitIds = Set(hits.map(\.spotId))
         let wantedHits = wanted.filter { choice in
             switch choice.item {
@@ -53,6 +63,12 @@ enum TripPlanSearch {
                                        regionLabel: $0.regionLabel, isDraft: $0.isDraft) }
             .filter { !shown.contains($0.id) && seen.insert($0.id).inserted }
         return Groups(wanted: wantedHits, spots: Array(spots.prefix(max(limit, 0))))
+    }
+
+    /// 打った字の観光スポットの結果をまだ出せないか（台帳は届いたが、索引をそろえている）。
+    /// その間は「見つかりません」と言わない
+    static func isPreparing(_ query: String, index: [OfficialSpot], prepared: OfficialSpotIndex.Prepared?) -> Bool {
+        prepared == nil && !index.isEmpty && isSearching(query)
     }
 
     /// 字を打っているか（空白だけは打っていないのと同じ）
