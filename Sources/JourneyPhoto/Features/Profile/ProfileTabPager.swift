@@ -103,6 +103,7 @@ struct ProfileTabPager<Tab: PagedTab, Page: View>: View {
                     // （`ProfileTabScroll.scrollsToRow`）、同じ動きでこのずらしが 0 に戻るので、新しい札は跳ばない。
                     // 払い始めに札の行を先に上端へ送る案は採らない——指の下の一覧が縦に飛ぶ
                     .offset(y: shown ? 0 : lift)
+                    .environment(\.isShownTabPage, shown)
                     .allowsHitTesting(shown)
                     .accessibilityHidden(!shown)
                 }
@@ -132,6 +133,19 @@ struct ProfileTabPager<Tab: PagedTab, Page: View>: View {
             guard !Task.isCancelled else { return }
             for tab in prebuilt where tabs.contains(tab) && !pages.isBuilt(tab) { pages.select(tab) }
         }
+    }
+}
+
+private struct ShownTabPageKey: EnvironmentKey {
+    static var defaultValue: Bool { true }
+}
+
+extension EnvironmentValues {
+    /// いま選んでいる札の中身か。札を替えても中身は捨てずに持つので、`onDisappear` は来ない——
+    /// 離れたときに片づける物（棚の見開きなど）はこれを見る。横にめくる入れ物の外ではいつも真
+    var isShownTabPage: Bool {
+        get { self[ShownTabPageKey.self] }
+        set { self[ShownTabPageKey.self] = newValue }
     }
 }
 
