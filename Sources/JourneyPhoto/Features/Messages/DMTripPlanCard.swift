@@ -70,10 +70,17 @@ struct DMTripPlanCard: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "chevron.right")
-                    .font(JPFont.caption.weight(.semibold))
-                    .foregroundStyle(WebTheme.text3)
-                    .accessibilityHidden(true)
+                // プランを探している間は「›」を小さな読み込みの印に替える（押せないのは今のまま）
+                Group {
+                    if opening {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Image(systemName: "chevron.right")
+                            .font(JPFont.caption.weight(.semibold))
+                            .foregroundStyle(WebTheme.text3)
+                    }
+                }
+                .accessibilityHidden(true)
             }
             .padding(JPSpace.s)
             .frame(width: Self.width, alignment: .leading)
@@ -82,6 +89,7 @@ struct DMTripPlanCard: View {
             .clipShape(RoundedRectangle(cornerRadius: JPRadius.l))
             .overlay(RoundedRectangle(cornerRadius: JPRadius.l).strokeBorder(WebTheme.hairline, lineWidth: JPStroke.hairline))
             .contentShape(RoundedRectangle(cornerRadius: JPRadius.l))
+            .opacity(opening ? 0.6 : 1)
         }
         .buttonStyle(.plain)
         .disabled(!enabled || opening)

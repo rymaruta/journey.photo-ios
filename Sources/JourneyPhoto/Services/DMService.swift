@@ -283,7 +283,7 @@ struct DMMessage: Decodable, Identifiable, Equatable {
     /// 読む人から見た写真の札（`dmPhotoQuote.ts`）。新しい方から20枚を越えた古い通は無い（＝分からない）
     let photo: DMPhotoQuote?
     /// 読む人から見た旅行プランの札（`tripPlanId` を持つ通にだけ付く・2026-12-25・札 #877）。無い通は今までの文字の1通のまま
-    let tripPlan: DMTripPlanQuote?
+    var tripPlan: DMTripPlanQuote?
     /// グループの会話の真ん中の1行（作った・足した…・2026-11-20 札 #582）。**1対1の会話では来ない**（DM の答えからは読まない）。
     /// グループの通を DM の部品（`DMThreadLog`・吹き出し・写真の札）で描くために持つ（`GroupMessage.asDM`）
     let groupEvent: GroupEvent?
@@ -294,6 +294,15 @@ struct DMMessage: Decodable, Identifiable, Equatable {
     var isStoryReply: Bool { via == "story" || storyId != nil }
     /// 写真を送った通
     var hasPhoto: Bool { photoId != nil }
+    /// 送った応答に `tripPlan` が付かなかったとき（古いサーバー）、送った直後の札をそのまま使う（読み直しまで札のまま）。
+    /// 応答に札があれば（`live`・`gone`）それを使う
+    func keepingSentPlan(_ sent: DMTripPlanQuote?) -> DMMessage {
+        guard let sent, DMTripPlanCardState.of(self) == .none else { return self }
+        var copy = self
+        copy.tripPlan = sent
+        return copy
+    }
+
     /// 旅行プランの札を出す通（`DMTripPlanCardState`）
     var showsTripPlanCard: Bool { DMTripPlanCardState.of(self) != .none }
     /// 吹き出しに出す文（写真だけの通・旅行プランの札の通は無い）

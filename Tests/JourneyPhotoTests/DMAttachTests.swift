@@ -115,7 +115,16 @@ final class DMAttachTests: XCTestCase {
     /// 共有は通ったのに知らせの1通が断られたら、共有できたことも言う。ほかは今までの言葉
     func testRefusalTextAfterPlanShared() {
         let refused = DMService.Refused(status: 400, message: "x", code: "requestUrl")
-        XCTAssertEqual(DMAttach.refusalText(refused, planShared: true), DMAttach.planSharedButNotSent)
+        XCTAssertEqual(DMAttach.refusalText(refused, planShared: true),
+                       DMSpotShare.refusedBeforeAccept + "\u{2002}" + DMAttach.planSharedSuffix)
+        // 断りの種類ごとの文が先（共有済みでも、一律の文にしない）
+        for code in ["requestTripPlan", "tripPlanNotFound"] {
+            let plan = DMService.Refused(status: code == "tripPlanNotFound" ? 404 : 400, message: "x", code: code)
+            let text = DMAttach.refusalText(plan, planShared: true)
+            XCTAssertTrue(text.hasPrefix(DMText.refusal(status: plan.status, code: code, fallback: "x")), "\(code) の文が出ていない")
+            XCTAssertTrue(text.hasSuffix(DMAttach.planSharedSuffix), "共有済みと添えていない")
+            XCTAssertEqual(DMAttach.refusalText(plan, planShared: false), DMText.refusal(status: plan.status, code: code, fallback: "x"))
+        }
         XCTAssertEqual(DMAttach.refusalText(refused, planShared: false), DMSpotShare.refusedBeforeAccept)
     }
 

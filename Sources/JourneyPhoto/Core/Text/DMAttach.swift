@@ -159,16 +159,15 @@ enum DMAttach {
         canAttach && !offline && !sending
     }
 
-    /// 「＋」から送った1通が断られたときの欄の上の文。旅行プランの共有は通ったのに知らせの1通が断られたら、
-    /// 共有できたことも言う（黙って「送れませんでした」だけにすると、共有も失敗したと思わせる）
+    /// 「＋」から送った1通が断られた・送れなかったときの欄の上の文。**断りの種類ごとの文を先に出す**
+    /// （`requestTripPlan`・`tripPlanNotFound` なども `DMText.refusal` の文）。旅行プランの共有は通ったのに知らせの1通が
+    /// 送れなかったら、その文に共有できたことを添える（黙って断りだけにすると、共有も失敗したと思わせる）
     static func refusalText(_ error: Error, planShared: Bool) -> String {
-        if planShared { return planSharedButNotSent }
-        return DMSpotShare.failureText(error)
+        let base = DMSpotShare.failureText(error)
+        return planShared ? base + "\u{2002}" + planSharedSuffix : base
     }
 
-    static var planSharedButNotSent: String {
-        L("プランは共有しました。メッセージは送れませんでした", "The plan was shared, but the message couldn't be sent.")
-    }
+    static var planSharedSuffix: String { L("プランは共有しました。", "The plan was shared.") }
 
     // MARK: 言葉
 

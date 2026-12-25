@@ -1246,8 +1246,9 @@ struct DMConversationView: View {
         do {
             let result = try await environment.dm.send(conversationId, text: text, clientId: clientId, photoId: photoId,
                                                        tripPlanId: tripPlanId)
-            log.succeed(clientId, with: result.message)
-            outbox.delivered(clientId, on: place, message: result.message)
+            let arrived = result.message.keepingSentPlan(item?.plan)
+            log.succeed(clientId, with: arrived)
+            outbox.delivered(clientId, on: place, message: arrived)
             if draftPhoto { photoDraft.succeeded() }
             await afterDelivered()
         } catch let refused as DMService.Refused {
@@ -1291,7 +1292,7 @@ struct DMConversationView: View {
         let reason = (error as? LocalizedError)?.errorDescription ?? DMText.sendFailed
         log.fail(clientId, reason: reason)
         outbox.failed(clientId, on: place, reason: reason)
-        if planShared { actionError = DMAttach.planSharedButNotSent }
+        if planShared { actionError = DMAttach.refusalText(error, planShared: true) }
     }
 
     /// 1通が送れたあと

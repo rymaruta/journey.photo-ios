@@ -179,6 +179,16 @@ final class DMTripPlanCardTests: XCTestCase {
         XCTAssertNil(json["tripPlanId"], "プランでない1通に tripPlanId を載せている")
     }
 
+    /// 送った応答に札が付いたらそれを使い、付かなければ送った直後の札を残す（読み直しまで札のまま）
+    func testSentResponseKeepsTheLocalCardOnlyWhenServerHasNone() throws {
+        let local = DMTripPlanQuote(id: "plan-1", state: "live", title: "冬の金沢", places: 3)
+        let bare = try message(plan: nil)
+        XCTAssertEqual(DMTripPlanCardState.of(bare.keepingSentPlan(local)), .live(local))
+        XCTAssertEqual(DMTripPlanCardState.of(bare.keepingSentPlan(nil)), .none, "プランでない1通に札を付けている")
+        let server = try message(plan: #"{"id":"plan-1","state":"live","title":"サーバーの題","places":9}"#)
+        XCTAssertEqual(server.keepingSentPlan(local).tripPlan?.title, "サーバーの題", "サーバーの札を端末の札で上書きしている")
+    }
+
     /// 🔴 サーバーの断り（`requestTripPlan`・404 `tripPlanNotFound`）は、会話が消えた扱いにせず、欄の上の一言で言う（押し直しても通らない）
     func testTripPlanRefusalsAreAttachedRefusals() {
         XCTAssertEqual(DMSendRules.refusal(status: 400, code: "requestTripPlan", draftPhoto: false, attached: true), .attached)
