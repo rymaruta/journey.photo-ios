@@ -107,10 +107,11 @@ struct GalleryView: View {
     /// 見出しの吹き出しの点（受信箱に未読の会話がある・2026-11-10 札 #505）
     var messagesUnread = false
 
-    var body: some View {
-        // UI テストのときだけ: body の評価を数える（`PerfRecorder`・札 #435 / #429。無効なら何もしない）
-        let _ = PerfRecorder.shared.bodyHit(.home)
-        let _ = PerfChangeLog.note(Self.self)   // なぜ評価し直したか（UI テストのときだけ・札 #594 の下調べ）
+    // **画面は段に分け、段の頭を型の境目（`viewTypeBoundary`）で切る**（札 #1068。写真の詳細と同じ形）。
+    // 修飾子や部品を足すときは、近い段に入れて `ScreenTypeStackTests` の上限（24）を守る
+
+    /// 一覧と見出しのバーの段（いちばん内側）
+    private var homePage: some View {
         VStack(spacing: 0) {
             // 範囲の切り替え（自分／フォロー中／すべて）は整理案 01c（2026-09-26）で、
             // フィードの切り替え（おすすめ／フォロー中／新着）は札 #595（2026-11-13）で外し、1本の並びにした。
@@ -151,6 +152,7 @@ struct GalleryView: View {
                 ZStack {
                     // 🔴 **0枚でも並びごと描く**（ストーリー・上の札・空の知らせの一手を残す）
                     feed(photos)
+                        .viewTypeBoundary()
                         .onAppear { PerfRecorder.shared.mark("home.feed.appear") }   // 起動直後の停止の切り分け（UI テストのときだけ・2026-11-07）
                         // 見方を読むまでは出さない（フィードで開く人に一覧を一瞬見せない）
                         .opacity(homeSide == .list ? 1 : 0)
@@ -191,6 +193,12 @@ struct GalleryView: View {
             await model.load()
             PerfRecorder.shared.event("home.load<")
         }
+    }
+
+    /// 読み込みと、タブからの合図の段
+    private var homeLoads: some View {
+        homePage
+        .viewTypeBoundary()
         // **ログイン状態が決まってから範囲を決める**（範囲は選んでいるフィードが決める）。
         // フォロー中の一覧は、その範囲を選ぶ人にだけ要る
         // 「一覧 | フィード」のどちらで開くかは人ごとに覚える（人が替わったら、その人の最後の方で開き直す）
@@ -268,6 +276,12 @@ struct GalleryView: View {
                 if closedSheets != closed { closedSheets = closed }
             }
         }
+    }
+
+    /// 前面に戻ったときと、写真の取り直しの段
+    private var homeSignals: some View {
+        homeLoads
+        .viewTypeBoundary()
         // **前面に戻ったら輪を読み直す。** 日をまたいで戻っても昨日の輪のまま、
         // フォローしている人の新しいストーリーも出なかった
         // **背面から戻ったときだけ。** コントロールセンター・Face ID・許可の確認から
@@ -311,6 +325,12 @@ struct GalleryView: View {
                 await model.load()
             }
         }
+    }
+
+    /// 開く画面の段
+    private var homeDestinations: some View {
+        homeSignals
+        .viewTypeBoundary()
         // すれちがいの束（札を押した・夕方の知らせを押した）。「すれちがい帳を開く」は閉じてから帳を積む
         .fullScreenCover(item: $passDeck) { deck in
             PassViewerView(cards: deck.cards, mode: .bundle) {
@@ -337,6 +357,14 @@ struct GalleryView: View {
             Color.clear.onChange(of: tabRouter.homeScreenRequests) { _, _ in openRequestedScreen() }
         }
         .onAppear { openRequestedScreen() }
+    }
+
+    var body: some View {
+        // UI テストのときだけ: body の評価を数える（`PerfRecorder`・札 #435 / #429。無効なら何もしない）
+        let _ = PerfRecorder.shared.bodyHit(.home)
+        let _ = PerfChangeLog.note(Self.self)   // なぜ評価し直したか（UI テストのときだけ・札 #594 の下調べ）
+        homeDestinations
+        .viewTypeBoundary()
         .onChange(of: pass.openRequests) { _, _ in
             passNow = Date()
             openPendingPass()
@@ -683,6 +711,7 @@ struct GalleryView: View {
             // 最後のカードがタブバーに掛からないようにする
             .padding(.bottom, 24)
             }
+            .viewTypeBoundary()
             // UI テストのときだけ: 中身の上端（送りの枠での位置）を数に出す（開いたときと「ホーム」を押した後を比べる）
             .modifier(FeedTopProbe { [feedProbeTop] top in if top != feedProbeTop.top { feedProbeTop.top = top } })
         }
@@ -1290,5 +1319,25 @@ struct HomeFollowingEndNote: View {
         .padding(.top, JPSpace.xs)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("home.followingEnd")
+    }
+}
+
+extension GalleryView {
+    /// 段と部品ごとの具体的な型（`ScreenTypeStackTests` が入れ子の深さを測る）。部品を足したらここにも足す
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = GalleryView
+        typealias D = ViewTypeDepth
+        return [
+            ("body", V.Body.self),
+            ("homePage", D.type { (v: V) in v.homePage }),
+            ("homeLoads", D.type { (v: V) in v.homeLoads }),
+            ("homeSignals", D.type { (v: V) in v.homeSignals }),
+            ("homeDestinations", D.type { (v: V) in v.homeDestinations }),
+            ("featuredSections", D.type { (v: V, a: [FeaturedGroups.Group]) in v.featuredSections(a) }),
+            ("feed", D.type { (v: V, a: [Photo]) in v.feed(a) }),
+            ("feedSection", D.type { (v: V, a: HomeFeedPageMemo.Rows, b: [FeaturedGroups.Group]) in v.feedSection(a, featured: b) }),
+            ("pageFooter", D.type { (v: V) in v.pageFooter }),
+            ("feedEmptyState", D.type { (v: V) in v.feedEmptyState }),
+        ]
     }
 }
