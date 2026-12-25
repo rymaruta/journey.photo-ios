@@ -127,6 +127,17 @@ class SummarizeTests(unittest.TestCase):
 
 
 class MainTests(unittest.TestCase):
+    def test_app_trail_finds_the_screen_under_the_recursion(self):
+        """型の解読の再帰の下にある、アプリ自身の段を出す（1.6.8）"""
+        rows = [f"{i}   libswiftCore.dylib  0x0000000190000000 decode + {i}" for i in range(60)]
+        rows.append("60  JourneyPhoto  0x0000000104000000 SampleView.body.getter + 12 (SampleView.swift:34)")
+        text = ("Exception Type:  EXC_BAD_ACCESS (SIGSEGV)\nVM Region Info: STACK GUARD\nTriggered by Thread:  0\n\n"
+                "Thread 0 name:  main\nThread 0 Crashed:\n" + "\n".join(rows) + "\n\nThread 1:\n0   JourneyPhoto 0x1 Other + 1\n")
+        self.assertEqual(tfc.app_trail(text), ["段の数 61・スタックの使い切りの印 あり",
+                                               "60 SampleView.body.getter + 12 (SampleView.swift:34)"])
+        self.assertEqual(tfc.app_trail("なにもない"), [])
+        self.assertTrue(any("StoryViewer.body.getter" in x for x in tfc.app_trail(IPS)))
+
     def test_log_has_only_the_summary(self):
         calls = []
         nxt = "https://api.appstoreconnect.apple.com/v1/apps/A1/betaFeedbackCrashSubmissions?cursor=x"
