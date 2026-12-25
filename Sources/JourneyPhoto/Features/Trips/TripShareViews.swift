@@ -367,6 +367,10 @@ struct TripChatPane: View {
         }
         // 打ちかけの文を欄に戻す（タブを替えて戻ったとき）
         .onAppear { if draft.isEmpty { draft = TypingDrafts.recalled(.trip(planId)) } }
+        // 開いている会話を知らせる（この会話の知らせは帯を出さず、届いたらすぐ読み直す・1対1の会話と同じ）
+        .modifier(TripChatOpenMark(conversationId: TripShareText.conversationId(planId: planId)) {
+            await reload(quiet: true)
+        })
         // 開いている間は 15 秒ごとに読み直す（プッシュが届かない端末でも会話が進む）
         .task(id: planId) {
             await reload()
@@ -526,6 +530,23 @@ struct TripChatPane: View {
             // 書いた文は欄に残す（送れなかった文を消さない）
             sendError = (error as? LocalizedError)?.errorDescription ?? L("送れませんでした。もう一度お試しください。", "Couldn't send. Please try again.")
         }
+    }
+}
+
+/// 旅行プランの会話を開いている印（`NotificationRouter.conversationOpened`）。この会話の知らせが前面で届いたら読み直す
+private struct TripChatOpenMark: ViewModifier {
+    let conversationId: String
+    let onArrival: () async -> Void
+    @ObservedObject var router = NotificationRouter.shared
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { router.conversationOpened(conversationId) }
+            .onDisappear { router.conversationClosed(conversationId) }
+            .onChange(of: router.dmArrival) { _, arrival in
+                guard arrival.conversationId == conversationId else { return }
+                Task { await onArrival() }
+            }
     }
 }
 

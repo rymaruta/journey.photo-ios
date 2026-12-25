@@ -158,6 +158,9 @@ final class StoryViewPolishTests: XCTestCase {
         XCTAssertTrue(opening.begin(on: "s1"))
         XCTAssertFalse(opening.begin(on: "s1"), "二度押しで2回探した")
         XCTAssertTrue(opening.isFinding)
+        XCTAssertTrue(opening.isFinding(on: "s1"))
+        XCTAssertFalse(opening.isFinding(on: "s2"), "次へ進んだ先の1本まで止まる")
+        XCTAssertFalse(opening.isFinding(on: nil))
         XCTAssertTrue(opening.finish(on: "s1", otherScreenOpen: false))
         XCTAssertFalse(opening.isFinding, "探し終えてもストーリーが止まったまま")
 

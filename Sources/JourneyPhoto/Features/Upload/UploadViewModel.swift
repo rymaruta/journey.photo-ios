@@ -665,7 +665,7 @@ final class UploadViewModel: ObservableObject {
     private func sharesFields(count: Int) -> Bool {
         // 2026-11-18（確かめ役の指摘）: 旅の写真からの投稿は1組に畳まない（何か所も回った旅が、全部1枚目の撮影地になる）
         UploadSharedFields.sharesFields(grouping: groupsAsOnePost && !fromTripImport, count: count, perPhoto: writesPerPhoto,
-                                        ownText: UploadSharedFields.hasOwnText(items))
+                                        ownText: UploadSharedFields.hasOwnText(items, countsCleared: false))
     }
 
     /// 「写真ごとに書く ›」を開く。**先頭の値を全部の写真に写してから開く**（1組で書いた値が、開いた先でも同じに見える）

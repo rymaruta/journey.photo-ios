@@ -95,6 +95,10 @@ enum DiscoverFeed {
         return (resumes ? resumed(next, from: viewing) : next, viewing)
     }
 
+    /// 前に並べたときと同じ人か（`settled`）。**前がまだ分からない回（起動直後のログインの確かめの途中・ログインの前）は
+    /// 同じ人とみなす**——確かめが終わった瞬間に、見ていた写真が先頭の別の写真へ飛ばないように
+    static func sameViewer(before: String?, now: String?) -> Bool { before == nil || before == now }
+
     /// 出してよい写真（1つの投稿から1枚・先に出てきた1枚）
     static func eligible(_ photos: [Photo], viewerId: String?, hidden: Set<String>) -> [Photo] {
         var groups = Set<String>()

@@ -298,7 +298,7 @@ struct StoryViewerView: View {
             // 送っていない返信が欄に残っている間も止める（2026-11-30・札を出す）
             draftHeld: draftHeld,
             // 開く写真を探している間も止める（次の1本へ進むと、押したのに何も開かない）
-            findingPhoto: photoOpening.isFinding
+            findingPhoto: photoOpening.isFinding(on: current?.id)
         )
     }
 
@@ -315,7 +315,7 @@ struct StoryViewerView: View {
     private var swipeLocked: Bool {
         replyFocused || isSending || showMenu || showReplies || showInsights || showReport
             || showBlockConfirm || showAuthor || showDeleteConfirm || guideSpot != nil || showReactions
-            || openedConversation != nil || sharedPhoto != nil || photoOpening.isFinding
+            || openedConversation != nil || sharedPhoto != nil || photoOpening.isFinding(on: current?.id)
     }
 
     /// 上に重ねた画面の中でこの人をブロックしたら、閲覧画面を離れる（「…」からのブロックと同じ後始末）。

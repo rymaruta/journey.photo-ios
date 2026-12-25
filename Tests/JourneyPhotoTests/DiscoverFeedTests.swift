@@ -163,6 +163,14 @@ final class DiscoverFeedTests: XCTestCase {
         XCTAssertEqual(DiscoverFeed.settled(onlySeen, before: onlySeen, viewing: nil, sameViewer: true, restarted: false).current, "a")
     }
 
+    /// 起動直後にログインの確かめが終わっただけなら同じ人。別の人・ログアウトは違う人
+    func testViewerIsTheSameWhileSignInSettles() {
+        XCTAssertTrue(DiscoverFeed.sameViewer(before: nil, now: "me"), "確かめが終わると見ていた写真から飛ぶ")
+        XCTAssertTrue(DiscoverFeed.sameViewer(before: "me", now: "me"))
+        XCTAssertFalse(DiscoverFeed.sameViewer(before: "me", now: "other"))
+        XCTAssertFalse(DiscoverFeed.sameViewer(before: "me", now: nil))
+    }
+
     /// 同じ日なら何度並べても同じ。点の同じ写真の順は日で変わる
     func testOrderIsStableWithinADay() throws {
         let photos = try (1...12).map { try photo("s\($0)", user: "u\($0)") }

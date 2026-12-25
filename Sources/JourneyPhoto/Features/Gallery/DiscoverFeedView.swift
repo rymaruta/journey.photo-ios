@@ -170,7 +170,7 @@ struct DiscoverFeedView: View {
         }.value
         guard !Task.isCancelled else { return }
         let settled = DiscoverFeed.settled(result, before: arranged, viewing: current,
-                                           sameViewer: arrangedKey?.viewer == key.viewer,
+                                           sameViewer: DiscoverFeed.sameViewer(before: arrangedKey?.viewer, now: key.viewer),
                                            restarted: arrangedKey.map { $0.restarts != key.restarts } ?? false)
         arranged = settled.arranged
         arrangedKey = key

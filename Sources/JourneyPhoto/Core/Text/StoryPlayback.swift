@@ -217,6 +217,9 @@ enum StoryPlayback {
 
         var isFinding: Bool { storyId != nil }
 
+        /// いま見ている1本の写真を探しているか。待ちきれずに次へ進んだ先の1本は止めない
+        func isFinding(on current: String?) -> Bool { storyId != nil && storyId == current }
+
         /// 探し始める。もう探していれば false（何もしない）
         mutating func begin(on storyId: String) -> Bool {
             guard self.storyId == nil else { return false }

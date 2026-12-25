@@ -105,8 +105,10 @@ enum UploadSharedFields {
     /// 畳むと書いた値が見えないまま、送るときに先頭の値で上書きされて消える。
     /// 写真の位置から自動で入れた撮影地（`photoPlaceName` のまま）は本人が書いた値に数えない。
     /// 🔴 **後ろの写真だけ撮影地を空にしたのも本人が書いた値**（2026-12-25）——畳むと、場所を伏せた写真に先頭の地名と
-    /// その写真の座標が付いて送られる。先頭も空にしていれば、1組で空にした（全部に写る）ので数えない
-    static func hasOwnText(_ items: [PendingPhoto]) -> Bool {
+    /// その写真の座標が付いて送られる。先頭も空にしていれば、1組で空にした（全部に写る）ので数えない。
+    /// 見るのは欄の形を決め直すとき（下書きを戻す・「1つの投稿」に戻す）だけ。書いている途中（`countsCleared` が偽）に見ると、
+    /// 1組で空にして送れなかったあと撮影地を打ち直した瞬間に欄が割れ、2枚目から後が空のまま送られる
+    static func hasOwnText(_ items: [PendingPhoto], countsCleared: Bool = true) -> Bool {
         guard let first = items.first else { return false }
         return items.dropFirst().contains { item in
             let title = item.title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -116,7 +118,7 @@ enum UploadSharedFields {
             let ownTitle = !title.isEmpty && item.title != first.title
             let ownCaption = !caption.isEmpty && item.caption != first.caption
             let ownPlace = !place.isEmpty && place != auto && item.location != first.location
-            let ownClear = item.locationClearedByUser && !first.locationClearedByUser
+            let ownClear = countsCleared && item.locationClearedByUser && !first.locationClearedByUser
             return ownTitle || ownCaption || ownPlace || ownClear
         }
     }

@@ -227,6 +227,9 @@ struct StoryComposerView: View {
     @State private var isExportingVideo = false
     /// 写真に文字と札を焼き込んでいる間（`post`・2026-12-25）。載るのは押した時点の中身なので、**この間は編集を受けない**
     @State private var isBurning = false
+    /// 裏にいる間（裏では GPU を使えず、フィルターの色が付かない）と、焼き込みの途中で裏に回ったか
+    @State private var isAway = false
+    @State private var leftWhileBurning = false
     /// 切り取りの画面を開いている動画の印（`StoryShot.id`・2026-11-09）。nil なら閉じている
     @State private var trimmingShotId: UUID?
     /// フィルターの欄を開いている（2026-11-09）。開いている間は足元と並びを隠す（投票の欄と同じ）
@@ -752,6 +755,8 @@ struct StoryComposerView: View {
         .onChange(of: scenePhase) { _, phase in
             // 前面にいない間は曲を止めておく（戻ったら続きから）
             syncSong(foreground: phase == .active)
+            isAway = phase == .background
+            if isAway { leftWhileBurning = true }
             // 裏の猶予は**裏に回ったこの瞬間に**取る（Task が走るのを待つと、その前に止められうる）
             if phase == .background {
                 let window = BackgroundWindow(name: "story-autosave")
@@ -3592,7 +3597,15 @@ struct StoryComposerView: View {
         captionFocused = false
         spotWait?.cancel()
         spotWait = Task {
-            let images = await StoryShotBurn.renderAll(burns)
+            var images: [Data]?
+            repeat {
+                // 裏では GPU を使えず、フィルターの色が付かないまま焼ける。色を付ける写真があれば、戻ってから焼き直す
+                while isAway, StoryShotBurn.needsForeground(burns), !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: 300_000_000)
+                }
+                leftWhileBurning = false
+                images = await StoryShotBurn.renderAll(burns)
+            } while leftWhileBurning && StoryShotBurn.needsForeground(burns) && images != nil && !Task.isCancelled
             // 閉じた・下書きに保存した（`stopWaitingToPost`）なら出さない。旗は向こうが戻している
             guard let images, !Task.isCancelled else {
                 Self.removeFiles(posting.videos)
@@ -3808,6 +3821,9 @@ struct StoryShotBurn: Sendable {
             : TextOverlayRenderer.burn(overlays, framing: framing, into: data, song: song, filter: filter,
                                        drawing: drawing)
     }
+
+    /// 前面で焼くものがあるか（フィルターは Core Image が GPU で描く。裏では描けず、色の無い絵になる）
+    static func needsForeground(_ burns: [StoryShotBurn]) -> Bool { burns.contains { !$0.filter.isNone } }
 
     /// 並びの順に全部描く（主スレッドの外で1枚ずつ）。**取り消されたら残りを描かずに nil**——呼ぶ側は出さない
     static func renderAll(_ burns: [StoryShotBurn],
