@@ -279,23 +279,37 @@ struct PendingPhoto: Identifiable {
     /// 撮影地は**写した元の扱いのまま**写す。ただし元もこの写真も自動の地名のままなら、この写真の地名を残す（下の 🔴）。
     /// 元が写真の位置から自動で入れた地名で、この写真にまだ地名が無ければ、この写真でも自動の地名として扱い
     /// （この写真の座標を送る・`PlaceCoordsRule` の (a)）、元が候補から選んだ場所なら選んだ座標とスポットも写す。
-    /// 元で空にした印も写す（空にした撮影地の座標は送らない）
+    /// 元で空にした印も写す（空にした撮影地の座標は送らない）。写さない回は `takesPlace(from:)`
     mutating func copySharedFields(from source: PendingPhoto) {
         title = source.title
         caption = source.caption
-        let sourceAuto = source.photoPlaceName.map { $0 == source.location } ?? false
-        // 🔴 **元もこの写真も「写真の位置から自動で入れた地名」のままなら、この写真の地名を残す**（2026-12-21・#1011）。
-        // 本人は撮影地を書いていないので、写すものが無い。前は1枚目の自動の地名で上書きし、しかも「自動の地名」の
-        // 扱いのまま送っていた——何か所も回った10枚が、全部1枚目の町の名前で公開されていた。
-        // 本人が1枚目の撮影地を書き直した・候補から選んだ・空にしたときは、今までどおり全部に写す
-        let ownAuto = !location.isEmpty && photoPlaceName.map { $0 == location } ?? false
-        if sourceAuto, !source.location.isEmpty, ownAuto, !locationClearedByUser { return }
+        guard takesPlace(from: source) else { return }
         restorePlace(location: source.location,
-                     photoPlaceName: sourceAuto && !source.location.isEmpty ? source.location : nil,
+                     photoPlaceName: source.hasAutomaticPlace ? source.location : nil,
                      clearedByUser: source.locationClearedByUser)
         pickedSpot = source.pickedSpot
         pickedNearby = source.pickedNearby
         pickedCoords = Self.sharedPickedCoords(from: source, to: prepared.coords)
+    }
+
+    /// 撮影地が、写真の位置から自動で入れた地名のままか
+    private var hasAutomaticPlace: Bool { !location.isEmpty && photoPlaceName == location }
+
+    /// 撮影地がまだ入っていないか。**本人が空にした回・候補から場所を選んだ回は「入っていない」に数えない**
+    var hasNoPlace: Bool {
+        location.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !locationClearedByUser && pickedCoords == nil
+    }
+
+    /// `source` の撮影地をこの写真に写すか（題と説明はいつも写す）
+    func takesPlace(from source: PendingPhoto) -> Bool {
+        // 🔴 **元に撮影地が入っていないなら写さない**（2026-12-25）。位置の無い写真が先頭だと、ほかの写真に
+        // 自動で入った撮影地まで空で上書きしていた。本人が空にした回（`locationClearedByUser`）は今までどおり写す
+        if source.hasNoPlace { return false }
+        // 🔴 **元もこの写真も「写真の位置から自動で入れた地名」のままなら、この写真の地名を残す**（2026-12-21・#1011）。
+        // 本人は撮影地を書いていないので、写すものが無い。前は1枚目の自動の地名で上書きし、しかも「自動の地名」の
+        // 扱いのまま送っていた——何か所も回った10枚が、全部1枚目の町の名前で公開されていた。
+        // 本人が1枚目の撮影地を書き直した・候補から選んだ・空にしたときは、今までどおり全部に写す
+        return !(source.hasAutomaticPlace && hasAutomaticPlace && !locationClearedByUser)
     }
 
     /// 写す先の「選んだ場所の座標」（2026-11-18 確かめ役の指摘）。🔴 **写す元の写真の位置を、ほかの写真に載せない**:
@@ -540,6 +554,8 @@ final class UploadViewModel: ObservableObject {
     /// を付ける——旅の記録の一冊になるのはこの束だけ。`reset()` でも下ろさない（同じ画面の続き）。
     /// **いつも1つの投稿にまとめる**（`groupsForSubmit`）。
     /// 写真を全部入れ替えても `trip-` が付くのは、画面が旅の流れのままなので意図どおり（2026-10-02 判断）
+    ///
+    /// 旅の写真からの投稿の下書きを開き直した画面も同じ（`UploadDraftStore.Draft.fromTrip`・2026-12-25）
     private(set) var fromTripImport = false
 
     /// 送るときに束ねるか。**旅の流れではいつも束ねる**（「それぞれ別の投稿」にすると groupId が
@@ -653,14 +669,19 @@ final class UploadViewModel: ObservableObject {
     }
 
     /// 先頭の写真の撮影地・題・説明を、ほかの写真に写す（1組だけ書く間・送る直前と「写真ごとに書く」を開くとき）。
-    /// 写した写真の撮影地の引き直しは止める（送っている途中に、写真の位置から引いた地名で上書きしない）
     func applySharedFields() {
         guard let first = items.first, items.count > 1 else { return }
-        for index in items.indices.dropFirst() {
+        for index in items.indices.dropFirst() { copySharedFields(from: first, toIndex: index) }
+    }
+
+    /// 1組の欄を1枚に写す。**撮影地を写す回だけ**、その写真の撮影地の引き直しを止める
+    /// （送っている途中に、写真の位置から引いた地名で上書きしない）。写さない写真は、自分の撮影地を引き続ける
+    private func copySharedFields(from lead: PendingPhoto, toIndex index: Int) {
+        if items[index].takesPlace(from: lead) {
             placeTasks[items[index].id]?.cancel()
             placeTasks[items[index].id] = nil
-            items[index].copySharedFields(from: first)
         }
+        items[index].copySharedFields(from: lead)
     }
 
     /// この回の束の印。**送り始めるときに1つだけ作る**
@@ -1315,6 +1336,10 @@ final class UploadViewModel: ObservableObject {
                 ? inspired : nil)
         // 束の印（途中まで送った束を続きから送ると、同じ投稿に入る・`UploadGrouping.groupIdForSubmit`）
         fields.groupId = groupId
+        // 写真ごとに書いていたか・旅の写真からの投稿か（開き直したとき、1組に畳まない・旅の束のままにする・2026-12-25）
+        fields.writesPerPhoto = UploadSharedFields.draftMark(grouping: groupsAsOnePost, count: items.count,
+                                                             shares: sharesFields, perPhoto: writesPerPhoto)
+        fields.fromTrip = fromTripImport ? true : nil
         if !companions.isEmpty {
             fields.companions = companions.map { .init(id: $0.id, name: $0.name, username: $0.username) }
         }
@@ -1589,10 +1614,16 @@ final class UploadViewModel: ObservableObject {
         companions = (draft.companions ?? []).map {
             FollowUser(id: $0.id, name: $0.name, deleted: nil, username: $0.username)
         }
-        selectedAlbumId = draft.selectedAlbumId
+        // グループの「写真を足す」から開いた回は、行き先を覚えていない下書きもそのグループへ入れる（2026-12-25。
+        // 前は「続きから」を押すと行き先が外れた）。前に開いたグループは下書きに残していないので、混ざらない（`UploadAlbumDraft`）
+        selectedAlbumId = draft.selectedAlbumId ?? presetAlbum?.id
+        // 旅の写真からの投稿は旅の束のまま（2026-12-25。前の版の下書きは、途中まで送った束の印で見分ける）
+        if draft.fromTrip == true || UploadGrouping.isTripGroup(draft.groupId) { fromTripImport = true }
         groupsAsOnePost = draft.groupsAsOnePost
         // 写真ごとに書いた下書き: 1組に畳まない（畳むと書いた値が見えず、送るときに先頭の値で上書きされる・案 B3）
-        writesPerPhoto = UploadSharedFields.hasOwnText(items)
+        // 🔴 **保存したときの印を先に見る**（2026-12-25）。2枚目の撮影地だけ空にした・1枚目だけに題を書いた下書きは、
+        // 書いた値からは分からず1組に畳まれ、空にした撮影地に1枚目の地名と写真の座標が付いて送られていた
+        writesPerPhoto = draft.writesPerPhoto ?? UploadSharedFields.hasOwnText(items)
         // スポットから開いた回は尋ねない（`UploadDraftRules.asksRestore`）ので、ここで上書きはしない
         // 途中まで送った束の印を引き継ぐ（新しい印にすると投稿が2つに割れる）
         if let savedGroup = draft.groupId { groupId = savedGroup }
@@ -2087,10 +2118,7 @@ final class UploadViewModel: ObservableObject {
         // 🔴 1組だけ書いている間に**先頭の写真を外したら、書いた撮影地・題・説明を次の写真へ移してから外す**
         // （欄は先頭の写真のもの。そのまま外すと書いた値が消える・2026-11-18 確かめ役の指摘）
         if sharesFields, items.count > 1, items.first?.id == photoId {
-            let lead = items[0]
-            placeTasks[items[1].id]?.cancel()
-            placeTasks[items[1].id] = nil
-            items[1].copySharedFields(from: lead)
+            copySharedFields(from: items[0], toIndex: 1)
         }
         let removed = items.first { $0.id == photoId }
         items.removeAll { $0.id == photoId }
@@ -2164,9 +2192,7 @@ final class UploadViewModel: ObservableObject {
         // （帯の × の `remove` と同じ。欄は先頭の写真のもの・2026-11-18 確かめ役の指摘）
         if sharesFields, let lead = items.first, dropped.contains(lead.id),
            let next = items.firstIndex(where: { !dropped.contains($0.id) }) {
-            placeTasks[items[next].id]?.cancel()
-            placeTasks[items[next].id] = nil
-            items[next].copySharedFields(from: lead)
+            copySharedFields(from: lead, toIndex: next)
         }
         for id in dropped {
             placeTasks[id]?.cancel()

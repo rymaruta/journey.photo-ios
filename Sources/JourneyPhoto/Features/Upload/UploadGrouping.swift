@@ -74,11 +74,22 @@ enum UploadSharedFields {
         grouping && count > 1 && !perPhoto && !ownText
     }
 
+    /// 下書きに残す「写真ごとに書いている」の印（`UploadDraftStore.Draft.writesPerPhoto`・2026-12-25）。
+    ///
+    /// 「1つの投稿」で2枚以上なら、欄を1組にしていたか（`shares`）の裏返し——書いた値で畳まずにいた回も残す。
+    /// 1枚だけ・「それぞれ別の投稿」では、「写真ごとに書く」を開いていたときだけ真（ほかは nil。開き直して
+    /// 「1つの投稿」に切り替えたときの扱いを、保存する前と同じにする）
+    static func draftMark(grouping: Bool, count: Int, shares: Bool, perPhoto: Bool) -> Bool? {
+        if grouping, count > 1 { return !shares }
+        return perPhoto ? true : nil
+    }
+
     /// 1組で書いている間に、**2枚目より後が自分の自動の地名で送られる**か（2026-12-21・#1011）。
-    /// 先頭も後ろも写真の位置から入れた地名のままで、先頭と違う地名がある時だけ真
-    /// （`PendingPhoto.copySharedFields` が後ろの地名を残すので、欄に見えている先頭の地名だけでは分からない）
+    /// 先頭も後ろも写真の位置から入れた地名のままで、先頭と違う地名がある時と、先頭に撮影地が入っていない時だけ真
+    /// （`PendingPhoto.takesPlace` が後ろの地名を残すので、欄に見えている先頭の地名だけでは分からない）
     static func othersKeepOwnPlace(_ items: [PendingPhoto]) -> Bool {
-        guard let first = items.first, !first.location.isEmpty, first.photoPlaceName == first.location else { return false }
+        guard let first = items.first,
+              first.hasNoPlace || (!first.location.isEmpty && first.photoPlaceName == first.location) else { return false }
         return items.dropFirst().contains { item in
             !item.location.isEmpty && item.photoPlaceName == item.location && item.location != first.location
         }
@@ -92,7 +103,9 @@ enum UploadSharedFields {
 
     /// 🔴 **2枚目より後に、本人が書いた値があるか。** あれば欄を1組に畳まない（「写真ごとに書く」を開いたままにする）——
     /// 畳むと書いた値が見えないまま、送るときに先頭の値で上書きされて消える。
-    /// 写真の位置から自動で入れた撮影地（`photoPlaceName` のまま）は本人が書いた値に数えない
+    /// 写真の位置から自動で入れた撮影地（`photoPlaceName` のまま）は本人が書いた値に数えない。
+    /// 🔴 **後ろの写真だけ撮影地を空にしたのも本人が書いた値**（2026-12-25）——畳むと、場所を伏せた写真に先頭の地名と
+    /// その写真の座標が付いて送られる。先頭も空にしていれば、1組で空にした（全部に写る）ので数えない
     static func hasOwnText(_ items: [PendingPhoto]) -> Bool {
         guard let first = items.first else { return false }
         return items.dropFirst().contains { item in
@@ -103,7 +116,8 @@ enum UploadSharedFields {
             let ownTitle = !title.isEmpty && item.title != first.title
             let ownCaption = !caption.isEmpty && item.caption != first.caption
             let ownPlace = !place.isEmpty && place != auto && item.location != first.location
-            return ownTitle || ownCaption || ownPlace
+            let ownClear = item.locationClearedByUser && !first.locationClearedByUser
+            return ownTitle || ownCaption || ownPlace || ownClear
         }
     }
 }
