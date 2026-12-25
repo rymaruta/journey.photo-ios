@@ -15429,6 +15429,19 @@ final class ScreenshotTests: JPUITestCase {
         row.tap()
         let named = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "伏見稲荷大社")).firstMatch
         guard named.waitForExistence(timeout: 15) else { return unreached(app, "観光スポットの頁") }
+        // 一覧のシートは下の半分の高さで開く。そのまま撮ると、後ろの地図の「撮影地の分かる写真がありません」が写り、
+        // 中型では頁の名前が下で切れる（2026-12-25 run 2774）。上のバーを上へ払って、いちばん上まで引き上げてから撮る
+        let bar = app.navigationBars["伏見稲荷大社"].firstMatch
+        guard bar.waitForExistence(timeout: 10) else { return unreached(app, "観光スポットの頁の上のバー", probes: ["spot.official.share"]) }
+        waitUntilStill(bar)
+        // 1回で上まで行かない回があるので、3回まで払う
+        for _ in 0..<3 where bar.frame.midY > app.frame.height * 0.25 {
+            bar.swipeUp(velocity: .fast)
+            waitUntilStill(bar)
+        }
+        guard bar.frame.midY <= app.frame.height * 0.25 else {
+            return unreached(app, "観光スポットの頁を上まで引き上げる（上のバー \(bar.frame)）")
+        }
         guard waitForImages(app, "観光スポットの頁") else { return }
         Thread.sleep(forTimeInterval: 1)
         shoot(app, "70-ストア・撮影スポット（伏見稲荷大社）")
@@ -15460,6 +15473,12 @@ final class ScreenshotTests: JPUITestCase {
         let thumb = app.buttons["upload.thumb.0"].firstMatch
         guard thumb.waitForExistence(timeout: 20) else { return unreached(app, "投稿の写真", probes: ["upload.thumb.0"]) }
         Thread.sleep(forTimeInterval: 2)
+        // 「写真を押すと編集できます」の案内は4秒で消える。消える途中に撮ると、下の欄がずれて写る（2026-12-25 run 2774 の中型）。
+        // 消えて、下の欄が止まってから撮る
+        guard waitUntilGone(app.descendants(matching: .any)["upload.editHint"].firstMatch, timeout: 15) else {
+            return unreached(app, "投稿の案内が消える", probes: ["upload.editHint"])
+        }
+        waitUntilStill(thumb)
         shoot(app, "42-投稿（写真の編集の入口）")
     }
 
