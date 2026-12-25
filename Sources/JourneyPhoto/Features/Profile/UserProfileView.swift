@@ -81,13 +81,18 @@ struct UserProfileView: View {
         ProfileShareLink.url(userId: userId, viewerId: auth.userId, blocked: hidden.blockedUserIds)
     }
 
-    var body: some View {
+    // **画面は段に分け、段の頭を型の境目（`viewTypeBoundary`）で切る**（札 #1068。写真の詳細と同じ形）。
+    // 修飾子や部品を足すときは、近い段に入れて `ScreenTypeStackTests` の上限（24）を守る
+
+    /// 頁の中身と、見出しのバーとシートの段（いちばん内側）
+    private var profilePage: some View {
         GeometryReader { geo in
             if model.isMissing {
                 missingState
             } else {
                 ZStack(alignment: .top) {
                     scroll(topInset: geo.safeAreaInsets.top, viewport: geo.size.height)
+                        .viewTypeBoundary()
                         // カバーがあれば画面の上端から敷く（戻るの丸がカバーの上に乗る）。
                         // 無ければ帯も灰色の空き地も置かず、バーの下から始める
                         .ignoresSafeArea(edges: hasCover ? .top : [])
@@ -127,6 +132,11 @@ struct UserProfileView: View {
         .blockConfirmation(isPresented: $showBlockConfirm) {
             Task { await run(.block) }
         }
+    }
+
+    var body: some View {
+        profilePage
+        .viewTypeBoundary()
         .onAppear {
             switch front.appear() {
             case .first:
@@ -225,15 +235,15 @@ struct UserProfileView: View {
                             // 空の丸と名前の無い頭を出さない。下の札の行と格子の骨格はそのまま続く
                             JPLoadingState(kind: .profile)
                         } else {
-                            header
+                            header.viewTypeBoundary()
                         }
                     }
                     if model.profile != nil {
-                        counts
+                        counts.viewTypeBoundary()
                         // 「A、B ほかN人がフォローしています」（案8・板 40p: 数のすぐ下）
                         mutualRow
                         // 旅のトランク（板 ProfileTrunk: 数のすぐ下・訪れた場所の上）
-                        theirTrunk
+                        theirTrunk.viewTypeBoundary()
                         // 旅の記録と旅の一冊（2026-10-16 owner「他人のプロフィールでも旅の記録を」）。
                         // 板 UserProfile F33 の並び: 数 → 旅 → ハイライト。旅の記録はマイページと同じく数のすぐ下
                         travelRecord
@@ -479,13 +489,13 @@ struct UserProfileView: View {
                 // 読めなかった間は、フォローの状態が分からないので押す札を出さない（下の断りの「もう一度」が先）
                 if canAct && model.profile != nil {
                     HStack(spacing: JPSpace.xs) {
-                        followButton
-                        if showsMessageButton { messageButton }
+                        followButton.viewTypeBoundary()
+                        if showsMessageButton { messageButton.viewTypeBoundary() }
                     }
                 } else if ProfileLine.showsSignedOutFollow(viewerId: auth.userId, resolving: auth.isResolving,
                                                            userId: userId, blocked: hidden.blockedUserIds) {
                     // 2026-11-16 判断（使い勝手の見直し A4）: ログインしていなくても「フォローする」を出す
-                    followButton
+                    followButton.viewTypeBoundary()
                 }
             }
             actionFailureBand
@@ -632,6 +642,7 @@ struct UserProfileView: View {
                 }
                 .frame(minHeight: WebTheme.minTapTarget)
                 .contentShape(Rectangle())
+                .viewTypeBoundary()
             }
             .buttonStyle(.plain)
             .accessibilityElement(children: .ignore)
@@ -1138,4 +1149,31 @@ struct UserProfileEmpty: Equatable {
     }
 
     var actionIdentifier: String { isSelf ? "userProfile.emptyPost" : "userProfile.emptyFindOthers" }
+}
+
+extension UserProfileView {
+    /// 段と部品ごとの具体的な型（`ScreenTypeStackTests` が入れ子の深さを測る）。部品を足したらここにも足す
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = UserProfileView
+        typealias D = ViewTypeDepth
+        return [
+            ("body", V.Body.self),
+            ("profilePage", D.type { (v: V) in v.profilePage }),
+            ("missingState", D.type { (v: V) in v.missingState }),
+            ("scroll", D.type { (v: V, a: CGFloat, b: CGFloat) in v.scroll(topInset: a, viewport: b) }),
+            ("theirTrunk", D.type { (v: V) in v.theirTrunk }),
+            ("travelRecord", D.type { (v: V) in v.travelRecord }),
+            ("tripsLine", D.type { (v: V) in v.tripsLine }),
+            ("tabContent", D.type { (v: V, a: ProfileTab) in v.tabContent(a) }),
+            ("header", D.type { (v: V) in v.header }),
+            ("actionFailureBand", D.type { (v: V) in v.actionFailureBand }),
+            ("blockedState", D.type { (v: V) in v.blockedState }),
+            ("counts", D.type { (v: V) in v.counts }),
+            ("mutualRow", D.type { (v: V) in v.mutualRow }),
+            ("countLink", D.type { (v: V, a: ProfileLine.Count, b: FollowListView.Kind, c: Int) in v.countLink(a, kind: b, count: c) }),
+            ("countText", D.type { (v: V, a: ProfileLine.Count) in v.countText(a) }),
+            ("messageButton", D.type { (v: V) in v.messageButton }),
+            ("followButton", D.type { (v: V) in v.followButton }),
+        ]
+    }
 }
