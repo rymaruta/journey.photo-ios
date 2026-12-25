@@ -92,6 +92,111 @@ struct ProfileEditView: View {
     @State private var childOpen = false
 
     var body: some View {
+        editor
+        .viewTypeBoundary()
+        .task {
+            await load()
+            // マイページの額縁から来たときは、開いてすぐカバーを選べる（読めてから。読めないと保存できない）
+            if opensCover, loaded { showCoverSheet = true }
+        }
+        .onChange(of: coverItem) { _, item in
+            // 選んだ写真の ID は「完了」で決める（キャンセルしたら前の選択のまま）
+            Task { await stage(item, kind: .cover) }
+        }
+        // カバーを選ぶシート。**選んだことは閉じ終わってから行う**（閉じる途中に位置を合わせる画面を重ねない）
+        .sheet(isPresented: $showCoverSheet, onDismiss: { runCoverChoice() }) {
+            CoverPickSheet(photos: myPhotos, sort: $coverSort, selectedId: pickedCoverId,
+                           canAdjust: coverSource != nil,
+                           onChoose: { coverChoice = $0 })
+        }
+        // カバーの位置を合わせる（owner 2026-10-28）。決めたら見本に入り、保存で反映（ほかの写真と同じ約束）
+        .fullScreenCover(item: $coverCrop) { request in
+            CoverCropView(request: request) { data, image, position in
+                pendingCover = data
+                coverPreview = image
+                pickedCoverId = request.photoId
+                var kept = request
+                kept.position = position
+                coverSource = kept
+                message = Self.stagedNote
+            }
+        }
+        .onChange(of: coverCrop?.id) { _, open in childOpen = open != nil }
+        // アイコンを自分の写真から丸く切り抜く（板 50b）。決めたら見本に入り、保存で反映（カバーと同じ約束）
+        .navigationDestination(isPresented: $showAvatarCrop) {
+            AvatarCropView(photos: myPhotos ?? []) { data, image in
+                pendingAvatar = data
+                avatarPreview = image
+                message = Self.stagedNote
+            }
+        }
+        .onChange(of: showAvatarCrop) { _, open in childOpen = open }
+        // お礼の知らせは編集を閉じてから（板 53）。積んだ画面へ進んだときは閉じたと数えない
+        .onAppear {
+            childOpen = false
+            ProfileReward.shared.editorOpen = true
+        }
+        .onDisappear {
+            if !childOpen { ProfileReward.shared.editorOpen = false }
+        }
+    }
+
+    /// 欄の並びに、右上の「保存」と戻る前の確かめを付けたもの
+    private var editor: some View {
+        form
+        .viewTypeBoundary()
+        .webScreen()
+        .navigationTitle(L("プロフィールの編集", "Edit profile"))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            // **保存は右上**（板）。以前はフォームの一番下にあり、長い画面では見えなかった
+            ToolbarItem(placement: .topBarTrailing) {
+                if isSaving || preparingImage != nil {
+                    ProgressView()
+                } else {
+                    Button(Labels.Common.save) {
+                        // 🔴 **門は押したその場で閉じる。** `isSaving` を Task の中で立てて
+                        // いたので、描き直しの前に2回押すと保存が2本走った
+                        // （`HighlightEditorView`・`DeleteAccountView` と同じ）
+                        guard !isSaving else { return }
+                        isSaving = true
+                        Task { await save() }
+                    }
+                    .font(.body.weight(.semibold))
+                    // 押せない間は真鍮にしない（明示した色は disabled でも薄くならない）
+                    .foregroundStyle(loaded ? WebTheme.accent : WebTheme.muted2)
+                    // **読めるまで押させない。** 押せてしまうと、
+                    // 空の欄がそのまま「消す」として送られる
+                    .disabled(!loaded || preparingImage != nil)
+                }
+            }
+        }
+        .overlay { if isLoading { ProgressView() } }
+        // 写真も含め、保存前の変更を戻る確認に含める。
+        // 変えた欄がある間は標準の戻るを隠し、自前の戻るで「保存して戻る／保存せずに戻る」を
+        // 確かめる（親しい友達・旅行プランと同じ `unsavedLeaveGuard`）。画像の準備中・保存中は
+        // 戻らせない（戻れると保存の結果を見届けられない。以前の戻るを隠す門と同じ）
+        .unsavedLeaveGuard(leave, isPresented: $showLeaveConfirm, canSave: loaded,
+                           message: L("保存せずに戻ると、直した内容は残りません。",
+                                      "If you go back without saving, your edits will be lost."),
+                           onSave: {
+                               // 右上の「保存」と同じ門（押したその場で閉じる）。成功したら `save` が閉じる
+                               guard loaded, !isSaving, preparingImage == nil else { return }
+                               isSaving = true
+                               Task { await save() }
+                           },
+                           onDiscard: { dismiss() })
+        .alert(L("保存できませんでした", "Couldn't save"),
+               isPresented: Binding(get: { saveError != nil },
+                                    set: { if !$0 { saveError = nil } })) {
+            Button(Labels.Common.close, role: .cancel) {}
+        } message: {
+            Text(saveError ?? "")
+        }
+    }
+
+    /// 欄の並び（見本 → 知らせ → 名前など → 輪の色 → BGM → ハイライト → リンク）
+    private var form: some View {
         Form {
             previewSection
 
@@ -164,99 +269,6 @@ struct ProfileEditView: View {
             // （飾っていない人には点線の丸・`MyPageNameSlot`）
         }
         .disabled(isSaving)
-        .webScreen()
-        .navigationTitle(L("プロフィールの編集", "Edit profile"))
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            // **保存は右上**（板）。以前はフォームの一番下にあり、長い画面では見えなかった
-            ToolbarItem(placement: .topBarTrailing) {
-                if isSaving || preparingImage != nil {
-                    ProgressView()
-                } else {
-                    Button(Labels.Common.save) {
-                        // 🔴 **門は押したその場で閉じる。** `isSaving` を Task の中で立てて
-                        // いたので、描き直しの前に2回押すと保存が2本走った
-                        // （`HighlightEditorView`・`DeleteAccountView` と同じ）
-                        guard !isSaving else { return }
-                        isSaving = true
-                        Task { await save() }
-                    }
-                    .font(.body.weight(.semibold))
-                    // 押せない間は真鍮にしない（明示した色は disabled でも薄くならない）
-                    .foregroundStyle(loaded ? WebTheme.accent : WebTheme.muted2)
-                    // **読めるまで押させない。** 押せてしまうと、
-                    // 空の欄がそのまま「消す」として送られる
-                    .disabled(!loaded || preparingImage != nil)
-                }
-            }
-        }
-        .overlay { if isLoading { ProgressView() } }
-        // 写真も含め、保存前の変更を戻る確認に含める。
-        // 変えた欄がある間は標準の戻るを隠し、自前の戻るで「保存して戻る／保存せずに戻る」を
-        // 確かめる（親しい友達・旅行プランと同じ `unsavedLeaveGuard`）。画像の準備中・保存中は
-        // 戻らせない（戻れると保存の結果を見届けられない。以前の戻るを隠す門と同じ）
-        .unsavedLeaveGuard(leave, isPresented: $showLeaveConfirm, canSave: loaded,
-                           message: L("保存せずに戻ると、直した内容は残りません。",
-                                      "If you go back without saving, your edits will be lost."),
-                           onSave: {
-                               // 右上の「保存」と同じ門（押したその場で閉じる）。成功したら `save` が閉じる
-                               guard loaded, !isSaving, preparingImage == nil else { return }
-                               isSaving = true
-                               Task { await save() }
-                           },
-                           onDiscard: { dismiss() })
-        .alert(L("保存できませんでした", "Couldn't save"),
-               isPresented: Binding(get: { saveError != nil },
-                                    set: { if !$0 { saveError = nil } })) {
-            Button(Labels.Common.close, role: .cancel) {}
-        } message: {
-            Text(saveError ?? "")
-        }
-        .task {
-            await load()
-            // マイページの額縁から来たときは、開いてすぐカバーを選べる（読めてから。読めないと保存できない）
-            if opensCover, loaded { showCoverSheet = true }
-        }
-        .onChange(of: coverItem) { _, item in
-            // 選んだ写真の ID は「完了」で決める（キャンセルしたら前の選択のまま）
-            Task { await stage(item, kind: .cover) }
-        }
-        // カバーを選ぶシート。**選んだことは閉じ終わってから行う**（閉じる途中に位置を合わせる画面を重ねない）
-        .sheet(isPresented: $showCoverSheet, onDismiss: { runCoverChoice() }) {
-            CoverPickSheet(photos: myPhotos, sort: $coverSort, selectedId: pickedCoverId,
-                           canAdjust: coverSource != nil,
-                           onChoose: { coverChoice = $0 })
-        }
-        // カバーの位置を合わせる（owner 2026-10-28）。決めたら見本に入り、保存で反映（ほかの写真と同じ約束）
-        .fullScreenCover(item: $coverCrop) { request in
-            CoverCropView(request: request) { data, image, position in
-                pendingCover = data
-                coverPreview = image
-                pickedCoverId = request.photoId
-                var kept = request
-                kept.position = position
-                coverSource = kept
-                message = Self.stagedNote
-            }
-        }
-        .onChange(of: coverCrop?.id) { _, open in childOpen = open != nil }
-        // アイコンを自分の写真から丸く切り抜く（板 50b）。決めたら見本に入り、保存で反映（カバーと同じ約束）
-        .navigationDestination(isPresented: $showAvatarCrop) {
-            AvatarCropView(photos: myPhotos ?? []) { data, image in
-                pendingAvatar = data
-                avatarPreview = image
-                message = Self.stagedNote
-            }
-        }
-        .onChange(of: showAvatarCrop) { _, open in childOpen = open }
-        // お礼の知らせは編集を閉じてから（板 53）。積んだ画面へ進んだときは閉じたと数えない
-        .onAppear {
-            childOpen = false
-            ProfileReward.shared.editorOpen = true
-        }
-        .onDisappear {
-            if !childOpen { ProfileReward.shared.editorOpen = false }
-        }
     }
 
     /// 画像（アイコン・カバー）を上げられなかったときの文。2026-12-21 判断（細かい直し 10b）: 押すボタンの名前は
@@ -383,6 +395,7 @@ struct ProfileEditView: View {
             }
             .padding(.vertical, 14)
             .frame(minHeight: JPHeight.row)
+            .viewTypeBoundary()
             // **読み込んだ値が上限を超えている欄だけ**、保存で切れることを知らせる（危険の色・12pt）
             if let over {
                 Text(over)
@@ -443,7 +456,7 @@ struct ProfileEditView: View {
             ForEach(Array(songs.enumerated()), id: \.offset) { index, song in
                 HStack(spacing: 0) {
                     SongRow(song: song)
-                    songMenu(index: index, song: song)
+                    songMenu(index: index, song: song).viewTypeBoundary()
                 }
             }
             .onMove { from, to in songs = ProfileSongs.moving(songs, fromOffsets: from, toOffset: to) }
@@ -460,6 +473,7 @@ struct ProfileEditView: View {
                                 : L("あと\(ProfileSongs.remaining(songs))曲入れられます",
                                     "\(ProfileSongs.remaining(songs)) more can be added"),
                             systemImage: songs.isEmpty ? "music.note" : "plus")
+                        .viewTypeBoundary()
                 }
                 .buttonStyle(.plain)
                 .listRowInsets(EdgeInsets(top: 0, leading: ProfileV2.gutter, bottom: 0, trailing: ProfileV2.gutter))
@@ -800,3 +814,20 @@ struct ProfileEditView: View {
     }
 }
 
+extension ProfileEditView {
+    /// 段と部品ごとの具体的な型（`ScreenTypeStackTests` が入れ子の深さを測る）。部品を足したらここにも足す
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = ProfileEditView
+        typealias D = ViewTypeDepth
+        return [
+            ("body", V.Body.self),
+            ("editor", D.type { (v: V) in v.editor }),
+            ("form", D.type { (v: V) in v.form }),
+            ("previewSection", D.type { (v: V) in v.previewSection }),
+            ("linksSection", D.type { (v: V) in v.linksSection }),
+            ("linkRow", D.type { (v: V, a: String, b: String?, c: String) in v.linkRow(title: a, detail: b, systemImage: c) }),
+            ("bgmSection", D.type { (v: V) in v.bgmSection }),
+            ("songMenu", D.type { (v: V, a: Int, b: Photo.Song) in v.songMenu(index: a, song: b) }),
+        ]
+    }
+}
