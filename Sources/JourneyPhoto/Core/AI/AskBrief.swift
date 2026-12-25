@@ -48,9 +48,9 @@ struct AskBrief: Equatable, Sendable {
 
     /// 質問を読み、観光スポットを探して、材料を作る。**画面の流れの外で動く**（7,500件を画面の流れでなめない）
     nonisolated static func make(_ question: String, past: [AskConditions.Past] = [], narrowed: [String]? = nil,
-                                 spots: [OfficialSpot], here: Photo.Coords?, enrich: @escaping Enrich) async -> AskBrief {
+                                 spots: [OfficialSpot], here: Photo.Coords?, fixes: AskConditions.Fixes = .all, enrich: @escaping Enrich) async -> AskBrief {
         let task = Task.detached(priority: .userInitiated) { () -> (AskBrief, [OfficialSpot], Bool) in
-            var c = AskConditions.resolve(question, past: past, index: AskSpotIndexCache.index(for: spots), spots: spots)
+            var c = AskConditions.resolve(question, past: past, index: AskSpotIndexCache.index(for: spots), spots: spots, fixes: fixes)
             if narrowed != nil { c.excluded = [] }
             let start = Self.start(question, c)
             guard start.searches else { return (start, [], false) }
@@ -60,13 +60,51 @@ struct AskBrief: Equatable, Sendable {
         guard searches, !Task.isCancelled else { return first }
         // 案内の文がまだ無い行が要れば、そこだけ重ねる
         let full = needed.isEmpty ? spots : await enrich(spots, needed)
+        // 打ったままの言葉が案内の文に出てくるなら、打ち間違いではない。直さずに読み直す
+        if let fix = first.conditions.fix, await Task.detached(priority: .userInitiated, operation: { AskTypo.appears(fix, in: full) }).value {
+            return await make(question, past: past, narrowed: narrowed, spots: spots, here: here, fixes: .past, enrich: enrich)
+        }
         let begun = first
         let search = Task.detached(priority: .userInitiated) { [needed] in
             var start = begun
             start.unread = Self.unread(needed, before: spots, after: full)
             return start.filled(from: Self.rows(full, narrowed), here: here)
         }
-        return await search.value
+        var found = await search.value
+        // 前の質問の所の県には合う所が無く、ほかの地域から選ぶ回は、ほかの県の案内の文も読む
+        if begun.conditions.home != nil, !found.incomplete, !found.allShown, found.leftPlace != nil || found.conditions.place == nil || found.picks.isEmpty {
+            let left = found.leftPlace ?? found.conditions.place?.label
+            let again = Task.detached(priority: .userInitiated) { () -> (AskBrief, [OfficialSpot]) in
+                var open = begun
+                open.conditions.place = nil
+                open.conditions.placeInherited = false
+                open.conditions.home = nil
+                return (open, AskSearch.needs(Self.rows(full, narrowed), open.conditions, here: here))
+            }
+            let (open, more) = await again.value
+            let wider = more.isEmpty ? full : await enrich(full, more)
+            found = await Task.detached(priority: .userInitiated) {
+                var start = open
+                start.unread = Self.unread(more, before: spots, after: wider)
+                return start.filled(from: Self.rows(wider, narrowed), here: here)
+            }.value
+            found.leftPlace = found.picks.isEmpty ? nil : left
+        }
+        // 直したせいで0件になるなら、直さずに探した答えのほうを出す（外す所を直した回は、0件が正しいことがある）
+        if found.conditions.fix != nil, found.wantsSpots, found.picks.isEmpty, !found.incomplete, found.conditions.notSpots.isEmpty, found.conditions.notTopics.isEmpty {
+            let plain = await make(question, past: past, narrowed: narrowed, spots: spots, here: here, fixes: .past, enrich: enrich)
+            if !plain.picks.isEmpty { return plain }
+        }
+        // 前の質問を直したせいで0件のときも（「美述館」→「京都で」）。前の答えで全部出した回は、直した形のまま
+        if fixes != .none, found.wantsSpots, found.picks.isEmpty, !found.incomplete, !found.allShown, !past.isEmpty,
+           await Task.detached(priority: .userInitiated, operation: { () -> Bool in
+               let index = AskSpotIndexCache.index(for: spots)
+               return past.contains { AskTypo.fix($0.question, index: index, spots: spots) != nil }
+           }).value {
+            let plain = await make(question, past: past, narrowed: narrowed, spots: spots, here: here, fixes: .none, enrich: enrich)
+            if !plain.picks.isEmpty { return plain }
+        }
+        return found
     }
 
     /// 頼んだ区分のうち、案内の文が1行も重ならなかったもの
@@ -85,7 +123,16 @@ struct AskBrief: Equatable, Sendable {
 
     /// 読んだ条件と、札を出すか。使い方の質問は、見たいものの言葉（花、家族）が入っていても条件にしない（探さない、詳細も読まない）
     private static func start(_ question: String, _ c: AskConditions) -> AskBrief {
-        AskQuery.asksHowToUse(question) ? .empty : AskBrief(conditions: c, wantsSpots: wantsSpots(question, c))
+        let question = c.fix?.question ?? question
+        guard !AskQuery.asksHowToUse(question) else { return .empty }
+        var out = AskBrief(conditions: c, wantsSpots: wantsSpots(question, c))
+        // 所を探さない質問（「清水寺」→「星の撮り方は？」）に、前の所の地名を付けない
+        if !out.wantsSpots, c.home != nil {
+            out.conditions.place = nil
+            out.conditions.placeInherited = false
+            out.conditions.home = nil
+        }
+        return out
     }
 
     /// 前に出した札の中から選ぶ質問は、その行だけにする（並びは札の順）
@@ -104,6 +151,9 @@ struct AskBrief: Equatable, Sendable {
         if unsure, let place = c.place, rows.contains(where: { $0.shard.map(unread.contains) == true && place.contains($0) }) {
             c.placeInherited = false
         }
+        c = AskSearch.settled(c, in: rows, here: here)
+        out.conditions.place = c.place
+        out.conditions.home = c.home
         var found = AskSearch.rank(rows, c, here: here)
         if unsure, found.picks.isEmpty || !found.relaxed.isEmpty || !found.missing.isEmpty || !found.partly.isEmpty {
             out.incomplete = true
@@ -261,7 +311,14 @@ struct AskBrief: Equatable, Sendable {
 
     /// 観光スポットの行のほかに、AI に渡すこと: 合わなかった条件、見立て、情報に無いこと。無ければ nil。
     /// 資料（データ）として渡すので、頼みではなく事実の文で書く。**分からないことは、分からないと書いて渡す**（AI に作らせない）
+    /// 打ち間違いを直した回は、そのことを最後に足す
     var about: String? {
+        let lines = [resultNote, conditions.fix?.about].compactMap { $0 }
+        return lines.isEmpty ? nil : lines.joined()
+    }
+
+    /// `about` のうち、探した結果から言えること
+    var resultNote: String? {
         var lines: [String] = []
         if wantsSpots, incomplete {
             let names = unchecked.isEmpty ? "合う所がほかにあるか" : "\(unchecked.joined(separator: "、"))に合うか"
@@ -314,6 +371,14 @@ struct AskBrief: Equatable, Sendable {
         if known.isEmpty { return "選んだ所に、よく知られた所は入っていない。" }
         if known.count == picks.count { return "あまり知られていない所は見つからず、選んだのはどれもよく知られた所。" }
         return "\(known.map(\.spot.name).joined(separator: "、"))は、よく知られた所。"
+    }
+
+    /// 答えの頭の1行。打ち間違いを直した言葉と、前の質問の所から引き継いだ地名（「「松江市」で探しました」）
+    func headLine(for answer: AskAnswer) -> String? {
+        let place = wantsSpots && conditions.home != nil && leftPlace == nil ? conditions.place?.label : nil
+        if let fix = conditions.fix { return fix.headLine(for: answer, searched: wantsSpots, conditions: conditions, place: place) }
+        guard let place, answer.engine != .refused, answer.state != .failed else { return nil }
+        return L("「\(place)」で探しました", "Searched for \"\(place)\"")
     }
 
     /// 画面の1行（AI が書き落としても、分からないことと外した条件は必ず見える）。無ければ nil
@@ -423,7 +488,7 @@ struct AskBrief: Equatable, Sendable {
         return await Task.detached(priority: .userInitiated) {
             let c = AskConditions.resolve(question, past: past, index: index, spots: spots)
             // 引き継いだだけの「近く」は、観光スポットを探す回だけ
-            return c.near && (written || wantsSpots(question, c))
+            return c.near && (written || wantsSpots(c.fix?.question ?? question, c))
         }.value
     }
 }

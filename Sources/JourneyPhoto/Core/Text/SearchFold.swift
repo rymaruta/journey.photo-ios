@@ -56,16 +56,37 @@ enum SpotSuggest {
     /// 近い順（同じ近さなら渡された順）。語が2字に届かなければ空
     static func closest(query: String, spots: [OfficialSpot], limit: Int = limit) -> [OfficialSpot] {
         let needle = bigrams(OfficialSpotIndex.spotName(query))
-        guard !needle.isEmpty, limit > 0 else { return [] }
+        guard !needle.isEmpty, limit > 0, !spots.isEmpty else { return [] }
+        let meant = Self.meant(query: query, spots: spots, limit: limit)
+        // 次の字が打たれて取り消された回は、続きを数えない
+        if Task.isCancelled { return [] }
         var scored: [(score: Double, index: Int)] = []
         for (i, spot) in spots.enumerated() {
+            if i % 512 == 0, Task.isCancelled { return [] }
             let best = [spot.name, spot.reading].compactMap { $0 }
                 .map { dice(needle, bigrams(OfficialSpotIndex.spotName($0))) }
                 .max() ?? 0
             if best >= threshold { scored.append((best, i)) }
         }
-        return scored.sorted { $0.score != $1.score ? $0.score > $1.score : $0.index < $1.index }
+        let near = scored.sorted { $0.score != $1.score ? $0.score > $1.score : $0.index < $1.index }
             .prefix(limit).map { spots[$0.index] }
+        return Array((meant + near.filter { n in !meant.contains { $0.spotId == n.spotId } }).prefix(limit))
+    }
+
+    /// 1つに決まる打ち間違い（`AskTypo`。「AI に聞く」と同じ決まり）なら、その所か、その種類の所（「鍾乳胴」→ 鍾乳洞）
+    private static func meant(query: String, spots: [OfficialSpot], limit: Int) -> [OfficialSpot] {
+        let spots = spots.filter { !$0.isDraft }
+        guard let index = AskSpotIndexCache.index(for: spots, isCancelled: { Task.isCancelled }), !Task.isCancelled,
+              let target = AskTypo.target(of: query, index: index) else { return [] }
+        let hits: [OfficialSpot]
+        switch target.kind {
+        case .spots(let rows): hits = rows.map { spots[$0] }
+        case .topic(let topic): hits = spots.filter { AskSearch.isAbout(topic, $0) && !$0.isAbroad }
+        case .prefecture(let place): hits = spots.filter(place.contains)
+        }
+        // よく知られた所から（同じなら台帳の順）
+        return hits.enumerated().sorted { (-($0.element.fame?.value ?? 0), $0.offset) < (-($1.element.fame?.value ?? 0), $1.offset) }
+            .prefix(limit).map(\.element)
     }
 
     /// 2字ずつの組（重なりを数えるので多重集合）

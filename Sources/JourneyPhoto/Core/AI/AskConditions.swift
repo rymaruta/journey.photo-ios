@@ -14,6 +14,13 @@ struct AskConditions: Equatable, Sendable {
     /// 地名。続きの質問で前の質問から引き継いだものは `placeInherited`
     var place: AskPlace?
     var placeInherited = false
+    /// 前の質問で話していた1つの観光スポットから引き継いだ地名（「松江城」→「夜景は？」）。`place` は県（海外は国）。
+    /// 市（海外は町）に合う所があれば、そちらに狭める（`AskSearch.settled`）
+    var home: Home?
+    struct Home: Equatable, Sendable {
+        let ids: [String]
+        let town: AskPlace?
+    }
     var topics: [AskTopic] = []
     /// 「動物園や水族館」のように、どちらかでよい話題の組（`AskTopic.id`）
     var either: Set<String> = []
@@ -34,6 +41,8 @@ struct AskConditions: Equatable, Sendable {
     var spotName: String?
     /// 観光スポットの名前が1つだけ書かれ、その所のことを聞いている（「近くでは？」が指す所）
     var namesOne = false
+    /// 地名だけの質問（「ハワイ島に行きたい」）の、その地名と同じ名前の観光スポット。海外だけ。1枚目に出す（`AskSearch.rank`）
+    var sameName: String?
     /// 名前に入っている地名と見たいもの（「長崎の夜景」は稲佐山の別名）。続きの質問には、その所ではなくこちらを引き継ぐ
     var aliasPlace: AskPlace?
     var aliasTopics: [AskTopic] = []
@@ -60,6 +69,8 @@ struct AskConditions: Equatable, Sendable {
     var asksUnknownName = false
     /// 前に出した所の説明を求めている（「もっと詳しく教えて」）。材料に渡すが、札は出さない
     var explains = false
+    /// 打ち間違いを直して読んだ（直した言葉。前の質問を直した分は入れない）
+    var fix: AskTypo.Fix?
 
     var subjects: [AskTopic] { topics.filter { $0.kind != .wish } }
     var wishes: [AskTopic] { topics.filter { $0.kind == .wish } }
@@ -110,6 +121,10 @@ struct AskConditions: Equatable, Sendable {
         "最高", "最近", "本当", "全部", "素敵", "可愛", "写真映", "旅先", "行先", "行き先",
         "パス", "距離", "範囲", "近場", "最寄", "観光名所", "エリア", "ところ", "コース", "ルート", "プラン", "見頃", "例年", "混", "名所", "スポット", "場合", "大丈夫", "可能",
     ]
+
+    /// 地名（「|」の所）のほかには、行きたいことしか書いていない質問
+    private static let placeOnlyPattern = "^\\s*(いつか|ぜひ|今度|来年|次は)?、?\\s*\\|\\s*((へ|に|にも|には|を)?\\s*(ぜひ|いつか|一度|1度)?(旅行|観光)?(に|へ|し)?(行きたい|いきたい|行ってみたい|いってみたい|行く|行こう|行きます|たい|してみたい|を見たい|見たい|見てみたい))?"
+        + "(です|んです|んだ|けど|が|な|なあ|なぁ|よ|ね)*[。!！\\s]*$"
 
     /// 丸ごとその言葉のときだけ落とす（「日本三景」の「日本」は落とさない）
     static let wholeOnly: Set<String> = ["日本", "世界", "全国", "地元", "地域", "地方", "土地", "写真", "特別", "観光客", "ナシ", "ng"]
@@ -171,7 +186,7 @@ struct AskConditions: Equatable, Sendable {
         }
         /// 「函館の夜景」のように地名で始まる別名。台帳の名前がそのままその字の所は、その所の名前
         func alias(_ rows: [Int], _ range: Range<Int>) -> (place: AskPlace, topics: [AskTopic])? {
-            let word = String(chars[range])
+            let word = AskSpotIndex.key(String(chars[range]))
             return rows.contains { AskSpotIndex.key(spots[$0].name) == word } ? nil : index.placeInName(Array(chars[range]))
         }
         for (i, m) in matches.enumerated() {
@@ -242,7 +257,15 @@ struct AskConditions: Equatable, Sendable {
         var still = chars
         for p in phrases { for i in p.range { still[i] = " " } }
         let unmoved = String(still)
-        c.gaps = AskGap.allCases.filter { g in g.words.contains { (g == .weather ? dry : g == .access ? unmoved : folded).contains($0) } }
+        // 「サクッとした天ぷら」「さくっとしてる」は、歯ざわりのこと
+        // 「サクッと教えて」「サクッと3つ挙げて」は、短く答えてほしいだけ。間に動きや物があれば（「サクッと行ける所を教えて」）、かかる時間のこと
+        let brief = "(サク|さく)(ッ|っ)と(?=[、\\s]?([0-9一二三四五]+(つ|個|か所|選)?)?(だけ)?(教え|おしえ|説明|知り|しりた|まとめ|挙げ|あげて|紹介|答え|見せ|出して))"
+        for r in Self.found(brief, in: folded) { use(r) }
+        let quick = folded.replacingOccurrences(of: "(サク|さく)(ッ|っ)とし|" + brief, with: " ", options: .regularExpression)
+        c.gaps = AskGap.allCases.filter { g in
+            let text = g == .weather ? dry : g == .access ? unmoved : g == .duration ? quick : folded
+            return g.words.contains { text.contains($0) }
+        }
         for g in c.gaps { for w in g.words { for r in ranges(of: Array(w), in: chars) { use(r) } } }
         // 地名や探す言葉に使った字は見ない（「ひまわり」の「まわり」を「周り」と読まない）
         let nearHit = !AskQuery.nearRanges(in: rest, after: nameEnds, sentence: folded, inPlace: inPlace).isEmpty
@@ -353,6 +376,18 @@ struct AskConditions: Equatable, Sendable {
             c.near = nearHit
         }
         c.namesOne = named.count == 1 && c.named == .itself
+        // 2026-12-25 判断: 「イースター島に行きたい」に、島そのものの札が無かった（同じ字の地名として読むため）。
+        // 「メンフィスのおすすめの所は？」のように、その土地の所を探す質問には足さない
+        if matches.count == 1, case .place = matches[0].hit, index.abroad.contains(String(chars[matches[0].range])), let place = c.place {
+            let word = String(chars[matches[0].range]), around = String(chars[..<matches[0].range.lowerBound]) + "|" + String(chars[matches[0].range.upperBound...])
+            if Self.matches(around, Self.placeOnlyPattern) {
+                let rows = (index.names[AskSpotIndex.key(word)] ?? []).filter { spots[$0].isAbroad && AskSpotIndex.key(spots[$0].name) == AskSpotIndex.key(word) }
+                // 同じ名前が何か所もあれば、その土地の中の所、名の通った所の順
+                c.sameName = rows.max { a, b in
+                    (place.contains(spots[a]) ? 1 : 0, spots[a].fame?.value ?? 0, -a) < (place.contains(spots[b]) ? 1 : 0, spots[b].fame?.value ?? 0, -b)
+                }.map { spots[$0].spotId }
+            }
+        }
         // 名前の書かれた所のこと（「人が少ない早朝に清水寺に行きたい」）は、ほかの所を選ばない。次の質問にも引き継がない
         c.lesserKnown = c.named != .itself && (c.lesserKnown || Self.matches(folded, Self.lesserKnownEnd))
         // 歩いて行ける所は、近さをせまく取る
@@ -428,6 +463,24 @@ struct AskConditions: Equatable, Sendable {
         guard what == .name else { return false }
         return hit("(は|には|へは|も|に)?、?(\(already)、?)+\(been)(こと(が|は|も)?(ある|あります|あった))?\(done)")
             || hit("(は|には|へは|も|に)?\(been)こと(が|は|も)?(ある|あります|あった)\(done)")
+    }
+
+    /// 型に当たった字の範囲
+    private static func found(_ pattern: String, in text: String) -> [Range<Int>] {
+        var out: [Range<Int>] = [], at = text.startIndex
+        while at < text.endIndex, let r = text.range(of: pattern, options: .regularExpression, range: at..<text.endIndex), !r.isEmpty {
+            let start = text.distance(from: text.startIndex, to: r.lowerBound)
+            out.append(start..<(start + text.distance(from: r.lowerBound, to: r.upperBound)))
+            at = r.upperBound
+        }
+        return out
+    }
+
+    /// 外してほしいと書かれた言葉か（「水俗館じゃなくて動物園」の水族館）
+    func turnedDown(_ word: String) -> Bool {
+        let key = AskSpotIndex.key(word)
+        return notNames.contains { AskSpotIndex.key($0) == key } || notTopics.contains { t in t.words.contains { AskSpotIndex.key($0) == key } }
+            || notPlaces.contains { p in AskSpotIndex.key(p.label) == key || AskSpotIndex.key(p.label).hasPrefix(key) }
     }
 
     /// 断られた言葉の種類（`turnsDown`）
@@ -612,6 +665,10 @@ struct AskConditions: Equatable, Sendable {
     static let bareNearPattern = "^(じゃあ|じゃ|では|それで|あと|ちなみに)?[、\\s]*((近|ちか)く|近所|近辺|周辺|周り|まわり|付近|あたり|辺り|この辺り?|このへん)(\\s|に|で|は|なら|だと|も|って)*"
         + "((ほか|他)に?は?)?\\s*(何か|なにか|何が|なにが|何|なに|どこか|いい(所|ところ)|(見る|みる|行く|いく|寄れる|見られる|おすすめの)(所|ところ|とこ|場所)|おすすめ)?(\\s|が|は|も)*(ある|あります|ない|どう|どこ)?(です)?(か|の|かな)?[?？。\\s]*$"
 
+    /// 前に話した所の土地から離れる言い方（「全国で」「ほかの県で」）。「海外で」は地名として読む。「日本庭園」「世界遺産」は違う
+    static let elsewherePattern = "全国|日本(?=中|一|全|各|で|の)|世界(?!遺産)|各地|県外|市外|他県|他府県|どこでも"
+        + "|(ほか|他|別|違う|ちがう|隣|となり|よそ|近隣)の?(都道府県|県|都市|市|町|街|村|地域|地方|土地|国|エリア)"
+
     private static func matches(_ q: String, _ pattern: String) -> Bool { q.range(of: pattern, options: .regularExpression) != nil }
 
     /// 別の所を求めているか（「ほかには？」「もっと教えて」）
@@ -625,22 +682,31 @@ struct AskConditions: Equatable, Sendable {
         q.count <= 12 && !AskQuery.mentionsSpot(q) && matches(q, "(では|なら|だと)(どう|どこ)?(ですか|でしょうか)?[?？。\\s]*$")
     }
 
+    /// 打ち間違いを直す質問。`past` は前の質問だけ
+    enum Fixes: Sendable { case all, past, none }
+
     /// 会話の頭から順に重ねる。続きと読めない質問は、そこから新しい条件にする。
     /// 2026-12-23 判断: 前は直前の4問だけを重ね、「駐車場はある？」のような条件の無い質問でも条件を空に置き換えていたので、
     /// そのあとの「ほかには？」が地名も見たいものも無い質問になっていた
-    static func resolve(_ question: String, past: [Past], index: AskSpotIndex, spots: [OfficialSpot]) -> AskConditions {
+    static func resolve(_ question: String, past: [Past], index: AskSpotIndex, spots: [OfficialSpot], fixes: Fixes = .all) -> AskConditions {
+        // 打ち間違いは、読む前に直す。続きの質問でも、前の質問を直した形で読む（「兼六円」→「近くでは？」）
+        let past = fixes == .none ? past : past.map { p in AskTypo.fix(p.question, index: index, spots: spots).map { Past(question: $0.question, spotIds: p.spotIds) } ?? p }
+        let fix = fixes == .all ? AskTypo.fix(question, index: index, spots: spots) : nil
+        let question = fix?.question ?? question
         var state: AskConditions?
         var talk = Talk()
         for p in past {
             let own = parse(p.question, index: index, spots: spots)
-            let read = own.following(state, question: p.question, talk: talk)
+            let read = own.following(state, question: p.question, talk: talk, spots: spots)
             if state == nil || read.replaces(p.question, namesPlace: own.place != nil || own.aliasPlace != nil) {
                 state = read.carried
                 talk.seen = []
             }
             talk.add(p, read)
         }
-        return parse(question, index: index, spots: spots).following(state, question: question, talk: talk)
+        var out = parse(question, index: index, spots: spots).following(state, question: question, talk: talk, spots: spots)
+        out.fix = fix
+        return out
     }
 
     /// この質問の条件を、次の質問に引き継ぐか。「もっと詳しく教えて」、使い方、前に出した所のこと（「そこは無料？」）、
@@ -721,7 +787,7 @@ struct AskConditions: Equatable, Sendable {
     }
 
     /// 前の条件に重ねる。「子ども連れなら？」は条件を足し、「大阪なら？」は地名を替え、「ほかには？」は前に出した所を外す
-    func following(_ last: AskConditions?, question: String, talk: Talk) -> AskConditions {
+    func following(_ last: AskConditions?, question: String, talk: Talk, spots: [OfficialSpot]) -> AskConditions {
         guard let last, !AskQuery.asksHowToUse(question) else { return self }
         let q = SearchSentence.fold(question).lowercased()
         let before = last.withoutTimes(turnedDownIn: q)
@@ -729,7 +795,9 @@ struct AskConditions: Equatable, Sendable {
         let hasNot = !notPlaces.isEmpty || !notTopics.isEmpty || !notNames.isEmpty
         // 「京都のお寺」→「金閣寺以外で」で、金閣寺が直前の札に無ければ、別の所を求めている（前と同じ札を出し直さない）
         let unseen = !notNames.isEmpty && notSpots.isDisjoint(with: talk.shown)
-        let more = unseen || Self.asksForOthers(hasNot ? q.replacingOccurrences(of: "以外", with: "") : q)
+        // 「鎌倉のお寺」→「サクッと行ける所は？」は、鎌倉のお寺のほかの所
+        let quick = gaps.contains(.duration) && !finds
+        let more = unseen || quick || Self.asksForOthers(hasNot ? q.replacingOccurrences(of: "以外", with: "") : q)
         // 「函館山はもう行ったから別のところ」で、函館山が直前の札にあれば、外すのは断った所だけ
         let repeats = hasNot && !unseen && !Self.asksForOthers(q.replacingOccurrences(of: "以外|(別|他)の|ほかの?|違う(所|ところ)", with: "", options: .regularExpression))
         let shown = repeats ? [] : talk.seen
@@ -804,15 +872,31 @@ struct AskConditions: Equatable, Sendable {
         }
         // 名前の書かれた質問、地名と見たいものの両方がある質問は、それだけで足りる
         let complete = named != nil || viewOf != nil || ((place != nil || !notPlaces.isEmpty) && !subjects.isEmpty)
-        guard more || closer || (!complete && finds && q.count <= 24) else { return self }
+        // 「松江城」→「夜景は？」→「全国では？」
+        let leaves = before.home != nil && place == nil && Self.matches(q, Self.elsewherePattern)
+        guard more || closer || (!complete && (finds || leaves) && q.count <= 24) else { return self }
         if complete && !closer { return more ? excluding(before, shown, repeating: unseen) : self }
 
         var next = keepingTurnedDown(before)
         if next.place == nil {
             if let old = before.place, !notPlaces.contains(where: { old.isInside($0) }) { next.place = old }
+            next.home = next.place == nil ? nil : before.home
+            // 「松江城」→「夜景は？」は松江の夜景。書いてある地名の中の所（「京都の紅葉」→「清水寺の料金は？」→「夜景は？」）は、その地名のまま
+            if !more, !closer, notPlaces.isEmpty, before.named != .around, before.viewOf == nil, !before.near, let one = talk.one,
+               !Self.matches(q, Self.elsewherePattern) {
+                let ids = Set(one.ids), rows = spots.filter { ids.contains($0.spotId) }
+                if !rows.contains(where: { next.place?.contains($0) == true }), let home = AskPlace.home(of: rows, in: spots) {
+                    next.place = home.wide
+                    next.home = Home(ids: one.ids, town: home.town)
+                }
+            } else if leaves {
+                // 「松江城」→「夜景は？」→「ほかの県では？」
+                next.place = nil
+                next.home = nil
+            }
             next.notPlaces += before.notPlaces.filter { !next.notPlaces.contains($0) }
-            // 前の地名は、この質問で新しく見たいものを言われたときだけ、合う所が無ければ外せる
-            next.placeInherited = next.place != nil && !subjects.isEmpty
+            // 前の地名は、この質問で新しく見たいものを言われたときだけ、合う所が無ければ外せる。書かれていない、前の所の地名はいつでも
+            next.placeInherited = next.place != nil && (!subjects.isEmpty || next.home != nil)
         }
         if next.subjects.isEmpty {
             next.topics = before.subjects.filter { !notTopics.contains($0) } + next.topics

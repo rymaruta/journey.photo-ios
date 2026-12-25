@@ -467,7 +467,22 @@ final class AskEngine: ObservableObject {
         guard !Task.isCancelled else { return AskAnswer(engine: .table) }
         let library = await searched(question, backend: backend)
         guard !Task.isCancelled else { return AskAnswer(engine: .table) }
+        guard let fix = library.brief.conditions.fix else {
+            var out = await answer(question, library: library, backend: backend)
+            out.searchedFor = library.brief.headLine(for: out)
+            return out
+        }
+        // 打ち間違いを直したことで、断る質問になっていないか。元の文は上で見た
+        let fixed = await AskGuard.checkOffMain(fix.question)
+        if fixed.declines { return .refused(care: fixed.care) }
+        guard !Task.isCancelled else { return AskAnswer(engine: .table) }
+        var out = await answer(question, library: library, backend: backend)
+        out.searchedFor = library.brief.headLine(for: out)
+        return out
+    }
 
+    /// 探し終えたあと（`answer(_:backend:)` の続き）
+    private func answer(_ question: String, library: AskLibrary, backend: Backend) async -> AskAnswer {
         // 4. 回数を取る
         guard backend.signedIn() else {
             return await tableAnswer(question, library: library, backend: backend, note: AskText.signedOutLine, state: .answered)
