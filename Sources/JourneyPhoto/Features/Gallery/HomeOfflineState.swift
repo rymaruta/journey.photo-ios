@@ -82,6 +82,7 @@ struct HomeOfflineTrips: View {
                                 .padding(.horizontal, 14)
                         }
                         .buttonStyle(JPRowButtonStyle())
+                        .viewTypeBoundary()
                     }
                     if saved.count > Self.limit {
                         JPCardDivider()

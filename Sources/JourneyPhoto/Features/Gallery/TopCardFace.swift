@@ -58,7 +58,7 @@ struct TopCardFace: View {
                         .foregroundStyle(WebTheme.text2)
                         .lineLimit(HomeTopCardView.lineLimit)
                     if let credit {
-                        creditLine(credit)
+                        creditLine(credit).viewTypeBoundary()
                     } else if let detail {
                         // **1行。** 並びは背を揃えるので、1枚が高くなると全部の札が高くなり、
                         // 下の写真の一覧が押し下がる。写真の出典はここを通らない（上の `creditLine`・2026-11-14）
@@ -83,6 +83,7 @@ struct TopCardFace: View {
                     Color.clear.frame(width: Self.trailingReserve, height: 1).accessibilityHidden(true)
                 }
             }
+            .viewTypeBoundary()
             .padding(.leading, JPSpace.m)
             .padding(.trailing, JPSpace.s)
             .padding(.vertical, JPSpace.s)
@@ -121,6 +122,16 @@ struct TopCardFace: View {
         .accessibilityLabel(credit.spoken)
         // UI テストのときだけ: 行の幅と各形の要る幅・残った頭を値に出す（`TopCardProbe`・2026-11-14）
         .modifier(TopCardCreditProbe(title: title, credit: credit))
+    }
+
+    /// 型の境目で切った段と部品の、具体的な型（`GalleryView.typeSegments` に並べて `ScreenTypeStackTests` が深さを測る）
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = TopCardFace
+        typealias D = ViewTypeDepth
+        return [
+            ("TopCardFace.body", V.Body.self),
+            ("TopCardFace.creditLine", D.type { (v: V, c: TopCardCredit) in v.creditLine(c) }),
+        ]
     }
 
     /// 札の左の写真。**写真の無い札（旅行プラン・旅の最中）は置かない**——空の枠を作らない。

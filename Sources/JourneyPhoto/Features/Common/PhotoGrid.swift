@@ -167,9 +167,19 @@ struct PhotoTile: View {
             .overlay(RoundedRectangle(cornerRadius: Self.corner)
                 .strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
             .contentShape(RoundedRectangle(cornerRadius: Self.corner))
-            .overlay(alignment: .bottomLeading) { caption }
+            .overlay(alignment: .bottomLeading) { caption.viewTypeBoundary() }
             .overlay(alignment: .topTrailing) { multipleMark }
             .accessibilityLabel(PhotoSpoken.label(photo))
+    }
+
+    /// 型の境目で切った段と部品の、具体的な型（`GalleryView.typeSegments` に並べて `ScreenTypeStackTests` が深さを測る）
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = PhotoTile
+        typealias D = ViewTypeDepth
+        return [
+            ("PhotoTile.body", V.Body.self),
+            ("PhotoTile.caption", D.type { (v: V) in v.caption }),
+        ]
     }
 
     /// 複数枚の印。**束ねた写真が2枚以上この並びに在るときだけ**

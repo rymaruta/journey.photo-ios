@@ -1072,6 +1072,7 @@ struct PassMiniTicket: View {
             .padding(.horizontal, PassCardStyle.miniInset)
             .frame(width: size.width, alignment: .topLeading)
             .offset(y: textTop)
+            .viewTypeBoundary()
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
         .clipShape(RoundedRectangle(cornerRadius: corner))

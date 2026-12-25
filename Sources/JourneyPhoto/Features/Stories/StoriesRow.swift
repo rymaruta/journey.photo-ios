@@ -69,7 +69,8 @@ struct StoriesRow: View {
         case post
     }
 
-    var body: some View {
+    /// 輪の列（いちばん内側の段。段の頭は型の境目で切る・`ScreenTypeStackTests`・札 #1074）
+    private var ringsColumn: some View {
         // 🔴 **入れ物は中身が空にならない形にする**（2026-10-16 判断）。前は `Group` の中を `if` だけにして
         // いたので、読み込み中（輪の列を出さない間）は中身が無く、`Group` に付けた `.task` が一度も走らな
         // かった。読み込まない → `settled` が立たない → 輪の列がいつまでも出ない（1.1.5 でホームの
@@ -89,13 +90,13 @@ struct StoriesRow: View {
                             isUnseen: { seen.hasUnseen(model.siblings(of: $0)) })
                         // **送っている間・失敗した残りがある間は、自分の輪がそれを示す**（板 27）
                         if uploads.isBusy || posts.isBusy {
-                            uploadRing(ordered.mine)
+                            uploadRing(ordered.mine).viewTypeBoundary()
                         } else if ordered.mine == nil && ordered.others.isEmpty && model.loaded {
                             // **フォロー中の輪が無いとき**（v2 StoryRings の4つ目）。丸1つだけ置くと
                             // 何の列か分からないので、入口の行と「探す」への道を出す
-                            emptyRow
+                            emptyRow.viewTypeBoundary()
                         } else {
-                            mineRing(ordered.mine)
+                            mineRing(ordered.mine).viewTypeBoundary()
                         }
                         // ②「1年前」の輪: 自分の輪の右、人の輪より前（章）。去年の旅は body で1回だけ探す
                         // （2026-12-14 軽量化・札 #899。前は輪の形と中身で2回探していた）
@@ -103,7 +104,7 @@ struct StoriesRow: View {
                         // 一度も一覧を読めなかった（圏外で開いた）: 自分の輪の右に小さな「もう一度」（2026-11-30）
                         if Self.offersRetry(settled: model.settled, loaded: model.loaded,
                                             hasRings: !model.stories.isEmpty) {
-                            ringsRetry
+                            ringsRetry.viewTypeBoundary()
                         }
                         ForEach(ordered.others) { story in
                             // **見たものは輪を落とす。** 全部同じ輪だと
@@ -124,6 +125,7 @@ struct StoriesRow: View {
                             .accessibilityLabel(Self.ringLabel(name: story.authorName,
                                                                count: siblings.count,
                                                                unseen: unseen))
+                            .viewTypeBoundary()
                         }
                     }
                     .padding(.horizontal, 16)
@@ -142,6 +144,12 @@ struct StoriesRow: View {
                 Self.loadingAnchor
             }
         }
+    }
+
+    /// 読み直しの段
+    private var rowLoads: some View {
+        ringsColumn
+        .viewTypeBoundary()
         // UI テストのときだけ（`PreviewSession.feedProbe`・札 #596・2026-11-14）: 一覧から読んだ並びを見えない要素に出す。
         // 2本載せたあとに落ちる件で、サーバーの並びに同じ id が2回入っていないか・自分の束の順を値で見る。ふだんは何も足さない
         .overlay(alignment: .topLeading) {
@@ -179,6 +187,12 @@ struct StoriesRow: View {
             guard opened == nil else { return }
             Task { await reload() }
         }
+    }
+
+    /// 送信の確かめの段
+    private var rowDialogs: some View {
+        rowLoads
+        .viewTypeBoundary()
         // 送れなかった投稿（写真と文は係が持っている）。もう一度送るか、投稿の画面で開き直して直す
         .confirmationDialog(PostUploadOutcome.failedText, isPresented: $showPostFailure, titleVisibility: .visible) {
             // アルバムが消えた回は「もう一度」では直らない（行き先を選び直す）ので出さない
@@ -235,6 +249,12 @@ struct StoriesRow: View {
                 Text(message + "\n" + StoryQueue.discardNote(remaining: remaining))
             }
         }
+    }
+
+    /// 閲覧と作る画面の段
+    private var rowCovers: some View {
+        rowDialogs
+        .viewTypeBoundary()
         // 閲覧画面で通報・ブロックしたら読み直す（`GalleryView` と同じ形）。
         // 読み直さないと、消したはずの輪が並んだまま
         //
@@ -267,6 +287,11 @@ struct StoriesRow: View {
             // カメラを先頭に開くのは、アイコン長押しの「ストーリーを撮る」（`RootView`）だけ
             NavigationStack { StoryComposerView() }
         }
+    }
+
+    var body: some View {
+        rowCovers
+        .viewTypeBoundary()
         // ②「1年前」の「ストーリーに出す」: その写真と文字を入れて作る画面を開く（カメラは出さない）。送り始めたら輪は消える
         .fullScreenCover(item: $composerSeed, onDismiss: {
             Task { await reload() }
@@ -356,6 +381,7 @@ struct StoriesRow: View {
             .accessibilityLabel(L("\(YearAgoTrips.headline(pick.yearsAgo))の旅（\(state == .unseen ? "まだ見ていない" : "見た")）",
                                   "Your trip \(YearAgoTrips.headline(pick.yearsAgo)) (\(state == .unseen ? "not seen yet" : "seen"))"))
             .accessibilityIdentifier("stories.yearAgo")
+            .viewTypeBoundary()
         }
     }
 
@@ -397,6 +423,7 @@ struct StoriesRow: View {
                     // 枠が丸の中心から対称だと左上の端が輪の中心（32）を 2pt 越え、自分の輪の真ん中を押すと
                     // 閲覧画面でなく投稿画面が開いていた（UI テストの Mac の回 2602・2607）
                     plusBadge
+                        .viewTypeBoundary()
                         .offset(x: -StoryRingMetrics.plusHitInset.width, y: -StoryRingMetrics.plusHitInset.height)
                         .frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)
                         .contentShape(Rectangle())
@@ -406,6 +433,7 @@ struct StoriesRow: View {
                 .offset(x: Self.plusHitOrigin.x, y: Self.plusHitOrigin.y)
                 .accessibilityHidden(true)
                 .accessibilityIdentifier("stories.mine.add")
+                .viewTypeBoundary()
             }
         } else {
             // **自分の入口を先頭に置く。** ストーリーが1本も無いときに
@@ -418,7 +446,7 @@ struct StoriesRow: View {
                 VStack(spacing: StoryRingMetrics.nameSpacing) {
                     StoryRing(count: 1, unseen: false) { myFace }
                         .overlay(alignment: .bottomTrailing) {
-                            plusBadge.offset(x: 2, y: 2)
+                            plusBadge.viewTypeBoundary().offset(x: 2, y: 2)
                         }
                     ringName(L("あなた", "You"), color: WebTheme.text2)
                 }
@@ -476,6 +504,7 @@ struct StoriesRow: View {
                         .clipShape(Circle())
                         .overlay(alignment: .bottomTrailing) {
                             plusBadge
+                                .viewTypeBoundary()
                                 .scaleEffect(StoryRingMetrics.smallPlusSize / StoryRingMetrics.plusSize)
                                 .offset(x: 6, y: 6)
                         }
@@ -546,6 +575,7 @@ struct StoriesRow: View {
                             .foregroundStyle(.white)
                     }
                 }
+                .viewTypeBoundary()
                 .frame(width: StoryRingMetrics.size, height: StoryRingMetrics.size)
                 ringName(UploadRing.name(ring),
                          // 案 B2 の模型: 送っている間の名前は真鍮（黒地の上の合図）。止まったら危険の色
@@ -744,6 +774,26 @@ struct StoriesRow: View {
         return StoryReelView(groups: reel.groups, startGroup: reel.start,
                              viewerId: auth.userId, onSeen: { seen.markSeen($0) },
                              onDeleted: { model.remove(id: $0) })
+    }
+
+    /// 型の境目で切った段と部品の、具体的な型（`GalleryView.typeSegments` に並べて `ScreenTypeStackTests` が深さを測る）
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = StoriesRow
+        typealias D = ViewTypeDepth
+        return [
+            ("StoriesRow.body", V.Body.self),
+            ("StoriesRow.ringsColumn", D.type { (v: V) in v.ringsColumn }),
+            ("StoriesRow.rowLoads", D.type { (v: V) in v.rowLoads }),
+            ("StoriesRow.rowDialogs", D.type { (v: V) in v.rowDialogs }),
+            ("StoriesRow.rowCovers", D.type { (v: V) in v.rowCovers }),
+            ("StoriesRow.uploadRing", D.type { (v: V, s: Story?) in v.uploadRing(s) }),
+            ("StoriesRow.mineRing", D.type { (v: V, s: Story?) in v.mineRing(s) }),
+            ("StoriesRow.yearAgoRing", D.type { (v: V, p: YearAgoTrips.Pick?) in v.yearAgoRing(p) }),
+            ("StoriesRow.emptyRow", D.type { (v: V) in v.emptyRow }),
+            ("StoriesRow.ringsRetry", D.type { (v: V) in v.ringsRetry }),
+            ("StoriesRow.ringItem", D.type { (v: V, s: Story, n: String) in v.ringItem(story: s, count: 1, unseen: true, name: n) }),
+            ("StoriesRow.plusBadge", D.type { (v: V) in v.plusBadge }),
+        ]
     }
 }
 

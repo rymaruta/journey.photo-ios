@@ -43,6 +43,7 @@ struct HomeNearbyWishCard: View {
         Group {
             if let hit {
                 card(hit)
+                    .viewTypeBoundary()
                     .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
                     .onAppear { markShown(hit.spot.slug) }
             }
@@ -74,6 +75,7 @@ struct HomeNearbyWishCard: View {
                 .padding(.trailing, -14)
                 .accessibilityLabel(L("今日は出さない", "Hide for today"))
                 .accessibilityIdentifier("home.nearbyWish.close")
+                .viewTypeBoundary()
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text(spot.name)
@@ -84,7 +86,7 @@ struct HomeNearbyWishCard: View {
                     .font(JPFont.mono(13, relativeTo: .footnote))
                     .foregroundStyle(WebTheme.text3)
             }
-            if !linked.isEmpty { strip(Array(linked.prefix(3))) }
+            if !linked.isEmpty { strip(Array(linked.prefix(3))).viewTypeBoundary() }
             if let line = NearbyWish.photoLine(count: linked.count, peakHour: peak) {
                 Text(line)
                     .font(JPFont.caption)
@@ -96,11 +98,13 @@ struct HomeNearbyWishCard: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("home.nearbyWish.open")
+                .viewTypeBoundary()
                 Button { tabRouter.openPost(.camera) } label: {
                     Text(L("ここで撮る", "Shoot here")).jpPillButton(.outline, height: JPHeight.primaryButton)
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("home.nearbyWish.camera")
+                .viewTypeBoundary()
             }
         }
         .padding(16)
@@ -129,6 +133,17 @@ struct HomeNearbyWishCard: View {
         }
         // 写真は飾り（読み上げは名前と枚数で足りる）
         .accessibilityHidden(true)
+    }
+
+    /// 型の境目で切った段と部品の、具体的な型（`GalleryView.typeSegments` に並べて `ScreenTypeStackTests` が深さを測る）
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = HomeNearbyWishCard
+        typealias D = ViewTypeDepth
+        return [
+            ("HomeNearbyWishCard.body", V.Body.self),
+            ("HomeNearbyWishCard.card", D.type { (v: V, h: NearbyWish.Hit) in v.card(h) }),
+            ("HomeNearbyWishCard.strip", D.type { (v: V, p: [Photo]) in v.strip(p) }),
+        ]
     }
 
     // MARK: - 読み込みと控え
