@@ -176,32 +176,24 @@ final class FaceInitialTests: XCTestCase {
     }
 
     /// 部品を side×side 点の RGBA（倍率 1・上の行から）にする。
-    /// 2026-12-07 判断（#852）: `renderer.cgImage` を `CGContext(data: &rgba…)` に描き写すのをやめ、
-    /// `ImageRenderer.render` で、こちらが持つ画素の箱へ直に描く。
-    /// - 画素の箱は `RGBAPixels.draw`（`&rgba` の番地は `CGContext(...)` を呼ぶ間しか保証されないため）
-    /// - Mac で落ちた回（run 2213）は、白の下地の角まで 0 で、1 点も書かれていなかった。
-    ///   部品が壊れていれば白の下地は残るので、全部が透明なのは「描けなかった」とみなし、3回まで作り直す
-    ///   （作り直したときはログに残す。3回とも描けなければ落とす）
+    /// 2026-12-07 判断（#852）: `renderer.cgImage` を描き写すのをやめ、`ImageRenderer.render` で、こちらが持つ
+    /// 画素の箱（`RGBAPixels.draw`）へ直に描く。白の下地まで 1 点も描かれない絵は「描けなかった」とみなし、
+    /// 作り直す（`BlankDrawing`）。大きさは、描けた絵で確かめる（描けない回の大きさで先に落とすと、作り直しに進めない）
     private static func pixels<V: View>(of view: V, side: Int) throws -> [UInt8] {
-        let attempts = 3
-        for attempt in 1...attempts {
-            var drawnSize = CGSize.zero
+        let drawn = try BlankDrawing.retry {
+            var size: CGSize?
             let rgba = try RGBAPixels.draw(width: side, height: side) { context in
                 let renderer = ImageRenderer(content: view)
                 renderer.proposedSize = ProposedViewSize(width: CGFloat(side), height: CGFloat(side))
-                renderer.render(rasterizationScale: 1) { size, draw in
-                    drawnSize = size
+                renderer.render(rasterizationScale: 1) { drawnSize, draw in
+                    size = drawnSize
                     draw(context)
                 }
             }
-            XCTAssertEqual(drawnSize, CGSize(width: side, height: side))
-            if stride(from: 3, to: rgba.count, by: 4).contains(where: { rgba[$0] != 0 }) {
-                if attempt > 1 { print("FaceInitialTests: \(attempt) 回目で描けた（#852）") }
-                return rgba
-            }
+            return BlankDrawing.Drawn(rgba: rgba, size: size)
         }
-        XCTFail("\(attempts) 回とも 1 点も描けなかった（#852）")
-        return [UInt8](repeating: 0, count: side * side * 4)
+        XCTAssertEqual(drawn.size, CGSize(width: side, height: side))
+        return drawn.rgba
     }
     #endif
 
