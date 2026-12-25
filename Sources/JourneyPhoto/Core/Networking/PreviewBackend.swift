@@ -286,7 +286,7 @@ enum PreviewBackend {
         if dm, parts.first == "dm",
            let answer = dmReply(method: method, parts: parts, json: json, me: uid, now: now,
                                 samplePhoto: method == "GET" && parts.count == 2 ? dmSamplePhoto(await publicFeed()) : nil,
-                                unsent: store.with { $0.unsentDMIds }) {
+                                unsent: store.with { $0.unsentDMIds }, tripCards: PreviewSession.dmTripCards) {
             return answer
         }
         // グループの DM（`-JPPreviewGroups` のときだけ・2026-11-20 札 #582）。名前は見本の相手とフォロー中の人から引く
@@ -665,7 +665,8 @@ enum PreviewBackend {
     /// 消した吹き出しを戻していた（記録: run 1430 の `dm.probe` で `unsent=preview-dm-0-2 readded=1 count=10`）。
     /// 外したときは本物と同じく `full: true`（差分ではなく全部・画面は置き換える）を付ける
     static func dmReply(method: String, parts: [String], json: [String: Any], me: String, now: Date,
-                        samplePhoto: [String: Any]? = nil, unsent: Set<String> = [], demo: Bool = StoreDemo.isOn) -> Reply? {
+                        samplePhoto: [String: Any]? = nil, unsent: Set<String> = [], demo: Bool = StoreDemo.isOn,
+                        tripCards: Bool = false) -> Reply? {
         // App Store の見本（`StoreDemo`・札 #604）: 「夕焼けの人」との会話の文を見本の写真と場所に合わせる（番号は `msg` の番号）
         func say(_ n: Int, _ text: String) -> String { demo ? (StoreDemo.dmTexts[n] ?? text) : text }
         func ago(_ minutes: Double) -> String { ServerDate.string(now.addingTimeInterval(-minutes * 60), fractionalSeconds: true) }
@@ -761,6 +762,18 @@ enum PreviewBackend {
                 // 撮影スポットを送った通（1.1.83・資料「SNS をもっと SNS に」⑤）: 頁のリンクだけの1通 → 札（`DMSpotCard`）
                 // App Store の見本（`StoreDemo`）では、同梱の写真と合う見本の観光スポットへ（作例は見本の写真だけ）
                 items.append(msg(9, mine: false, demo ? StoreDemo.dmSpotLink : "https://journey-photo.com/spots/kenrokuen", 11))
+                // 旅行プランの札の通（2026-12-25 札 #877・`-JPPreviewDMTripCards`）: 見られる札と、見られなくなった札
+                if tripCards {
+                    var live = msg(11, mine: false, "旅行プラン「冬の金沢、雪吊りと茶屋街」を共有しました", 11.6)
+                    live["tripPlanId"] = "preview-plan-live"
+                    live["tripPlan"] = ["id": "preview-plan-live", "state": "live", "title": "冬の金沢、雪吊りと茶屋街",
+                                        "start": "2026-12-24", "end": "2026-12-26", "places": 5] as [String: Any]
+                    items.append(live)
+                    var gone = msg(12, mine: true, "旅行プラン「春の京都」を共有しました", 11.3)
+                    gone["tripPlanId"] = "preview-plan-gone"
+                    gone["tripPlan"] = ["id": "preview-plan-gone", "state": "gone"] as [String: Any]
+                    items.append(gone)
+                }
                 items.append(msg(10, mine: false, say(10, "雪吊り、見に行かない？"), 10.5))
                 answer["items"] = items
             }
@@ -787,6 +800,12 @@ enum PreviewBackend {
                 message["photoId"] = photoId
                 message["photoOnly"] = text.isEmpty
                 message["photo"] = ["id": photoId, "state": "live"] as [String: Any]
+            }
+            // 会話の「＋」から送った旅行プラン（2026-12-25・札 #877）。題は文の「」の中から取る（見本はプランを持たない）
+            if let planId = json["tripPlanId"] as? String, !planId.isEmpty {
+                let quoted = text.split(separator: "「", maxSplits: 1).last?.split(separator: "」").first.map(String.init)
+                message["tripPlanId"] = planId
+                message["tripPlan"] = ["id": planId, "state": "live", "title": quoted ?? "旅行プラン"] as [String: Any]
             }
             // まだ会話の無い相手（新しいメッセージ・プロフィールから）への1通目は、承認待ち（`pending`）
             let known = dmPeers.indices.contains { conv($0) == parts[1] }
