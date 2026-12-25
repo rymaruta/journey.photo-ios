@@ -1420,6 +1420,30 @@ final class CriticalFlowTests: JPUITestCase {
         shot.name = "A4-いいねから登録の画面"
         shot.lifetime = .keepAlways
         add(shot)
+        switchToLoginAndSignIn(app)
+        XCTAssertTrue(app.staticTexts["登録すると、いいねできます"].firstMatch.waitForNonExistence(timeout: 30),
+                      "ログインしてもログインの画面が閉じない")
+        XCTAssertTrue(waitForPredicate(like, "selected == true", timeout: 20), "ログインしても、押したいいねが済んでいない（押し直しが要る）")
+    }
+
+    /// ホームの「登録するとできること」の「写真を載せる」から入ると、押し直さずに写真の一覧が開く（2026-12-25・`SignUpNextStep`）
+    func testHomeBenefitOpensLibraryAfterSignIn() {
+        let app = launch()
+        _ = signOutToForm(app)
+        tab(app, 0)
+        let card = app.buttons["home.signUpBenefit.post"].firstMatch
+        reveal(card, in: app, "「写真を載せる」の札", pushes: 24)
+        card.tap()
+        XCTAssertTrue(app.staticTexts["登録すると、写真を載せられます"].firstMatch.waitForExistence(timeout: 10),
+                      "札を押しても登録の側のログインの画面が開かない")
+        switchToLoginAndSignIn(app)
+        // 写真の許可の前なら許可の行、許可のあとならカメラのマスが出る
+        let library = app.buttons.matching(NSPredicate(format: "identifier IN %@", ["post.library.allow", "post.library.camera"])).firstMatch
+        XCTAssertTrue(library.waitForExistence(timeout: 25), "ログインしても、押した札の写真の一覧が開かない")
+    }
+
+    /// 登録の側で開いたログインの画面を、ログインの側に替えて見本の認証で入る
+    private func switchToLoginAndSignIn(_ app: XCUIApplication) {
         // 2026-11-23: 枠つきの「ログインに戻る」をやめ、切り替えの一行（「アカウントをお持ちの方は ログイン」）に
         let back = app.buttons["signin.switch"].firstMatch
         XCTAssertTrue(back.waitForExistence(timeout: 5), "登録の画面に切り替えの一行（ログイン）が無い")
@@ -1433,9 +1457,6 @@ final class CriticalFlowTests: JPUITestCase {
         let submit = app.buttons["signin.submit"].firstMatch
         XCTAssertTrue(waitForPredicate(submit, "enabled == true", timeout: 5), "入れてもログインが押せない")
         submit.tap()
-        XCTAssertTrue(app.staticTexts["登録すると、いいねできます"].firstMatch.waitForNonExistence(timeout: 30),
-                      "ログインしてもログインの画面が閉じない")
-        XCTAssertTrue(waitForPredicate(like, "selected == true", timeout: 20), "ログインしても、押したいいねが済んでいない（押し直しが要る）")
     }
 
     /// A7・A9: 一覧は地図の下の「リストで見る」（2026-12-11 札 #875 の案4）。「このエリアを検索」は地図を動かした後だけ。

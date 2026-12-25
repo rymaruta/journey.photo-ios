@@ -10,6 +10,11 @@
           "title": { "ja": "打ち間違えても見つかるように", "en": "Typos no longer get in the way" },
           "detail": { "ja": "「AI に聞く」と「探す」で名前を打ち間違えても、近い名前の観光スポットを探せるようになりました。「AI に聞く」では、何で探したかを答えのはじめに出します。続けて聞いたときも、前に話した場所のあたりで探します。", "en": "Mistype a name in Ask AI or Search and we'll look for the closest spot. Ask AI tells you what it searched for at the top of the answer, and follow-up questions stay around the place you were asking about." },
           "destination": "search"
+        },
+        {
+          "symbol": "arrow.right.circle",
+          "title": { "ja": "登録したあと、押した続きから", "en": "Pick up where you left off" },
+          "detail": { "ja": "ホームの「写真を載せる」などを押して登録すると、そのまま写真を選ぶ画面などが開きます。「いまから回る」の「これで行く」も、登録のあとに押し直さずに進みます。", "en": "Tap a card like Post photos on Home and sign up, and that screen opens right away. Let’s go in Go now also continues after you sign up." }
         }
       ]
     },
