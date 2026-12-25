@@ -13834,7 +13834,7 @@ final class ScreenshotTests: JPUITestCase {
         }
         // CI の Mac の時刻帯は日本ではないので、現在地に合わせる（日の出と日の入りが合わず「朝から」の形で空になった・run 1099）
         let app = launchTrunk([])
-        app.terminate()
+        JPAppClose.close(app) // 消えきる前に起動すると、XCTest が掴めず 200 秒止まる（札 #681）
         app.launchEnvironment["TZ"] = "Asia/Tokyo"
         app.launch()
         agreeToTerms(app)
