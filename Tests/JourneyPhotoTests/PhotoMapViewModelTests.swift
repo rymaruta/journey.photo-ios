@@ -273,6 +273,63 @@ extension PhotoMapViewModelTests {
         XCTAssertEqual(model.officialPins.map(\.slug), ["abashiri-ryuhyo"])
     }
 
+    /// 🔴 **広い範囲で「このエリアを検索」したあとも、寄せればピンが出る。** 範囲の広さで「寄せたか」を見ていたので、
+    /// いくら寄せても出ず「寄せると出ます」の帯が残っていた。出すのは範囲の中の行だけ
+    func testZoomingInsideAWideAreaShowsPins() async {
+        let model = await loaded(spots: spotsJSON)
+        let wide = MapFraming.Frame(latitude: 34.2, longitude: 133.3, latitudeSpan: 2, longitudeSpan: 0.9)
+        model.update(visible: wide)
+        model.applyArea()
+        XCTAssertTrue(model.officialPins.isEmpty, "引いたままで置いている")
+        XCTAssertTrue(model.officialPinsNeedZoom)
+        model.update(visible: narrow())
+        XCTAssertEqual(model.officialPins.map(\.slug), ["takaya-jinja"], "寄せても出ないか、範囲の外（経度 133.81）まで出した")
+        XCTAssertFalse(model.officialPinsNeedZoom, "寄せたのに「寄せると出ます」と言う")
+        model.update(visible: narrow(lat: 44.02, lng: 144.28))
+        XCTAssertTrue(model.officialPins.isEmpty, "範囲の外の行を出した")
+    }
+
+    /// 語で当てる索引は、台帳が同じなら作り直さない（語を入れたまま地図を動かしても、読み直しても同じ物）
+    func testSpotIndexIsBuiltOncePerLedger() async throws {
+        let model = PhotoMapViewModel()
+        let env = environment(spots: spotsJSON)
+        await model.load(environment: env)
+        await model.awaitIndex()
+        let index = try XCTUnwrap(model.spotIndex, "索引をそろえていない")
+        model.query = "神社"
+        model.update(visible: narrow())
+        model.update(visible: narrow(lat: 44.02, lng: 144.28))
+        XCTAssertEqual(model.officialPins.map(\.slug), ["takaya-jinja"])
+        XCTAssertEqual(model.matchedListSpots().map(\.slug), ["takaya-jinja"])
+        await model.load(environment: env)
+        await model.awaitIndex()
+        XCTAssertTrue(model.spotIndex === index, "同じ台帳なのに字をそろえ直した")
+        model.query = ""
+        XCTAssertEqual(model.matchedListSpots().count, 3)
+    }
+
+    /// 🔴 **札が消えたら、下の段（行きたい場所、範囲、近くの写真）が戻る。** 段は選びの有無だけを見ていて、
+    /// 札が消えたあとも隠れたままだった。描く札と同じ計算（`shownCard`）を使う
+    func testShownCardIsNilWhenThePinIsGone() async throws {
+        let model = await loaded(spots: spotsJSON)
+        model.update(visible: narrow())
+        let takaya = try XCTUnwrap(model.officialPins.first)
+        let photoPin = try XCTUnwrap(model.pins.first { $0.photos.contains { $0.id == "c" } })
+        func card(_ pin: MapPin?, _ official: OfficialPins.Pin?, place: Bool = false, onScreen: Bool = true) -> PhotoMapViewModel.ShownCard? {
+            model.shownCard(pin: pin, official: official, hasPlace: place, onScreen: onScreen)
+        }
+        XCTAssertEqual(card(nil, takaya), .official(takaya))
+        XCTAssertEqual(card(photoPin, nil), .pin(photoPin))
+        XCTAssertNil(card(nil, nil))
+        // 選んだまま地図が離れた・絞りで写真のピンが消えた
+        model.update(visible: narrow(lat: 44.02, lng: 144.28))
+        XCTAssertNil(card(nil, takaya), "札が消えたのに、選びが残っているだけで段を隠す")
+        XCTAssertEqual(card(nil, takaya, onScreen: false), .official(takaya), "札から開いた画面を積んでいる間は下げない")
+        model.query = "パリ"
+        XCTAssertNil(card(photoPin, nil))
+        XCTAssertEqual(card(photoPin, nil, place: true), .place)
+    }
+
     /// 🔴 **札から開いた画面を積んでいる間は、地図が動いても札を下げない（M-10）。**
     /// 札の「スポットを見る」は `NavigationLink` なので、裏で遅れて届いた現在地などで
     /// 地図が動いてピンが外れると、札ごと消えて開いている画面が閉じていた
