@@ -1261,11 +1261,28 @@ final class UploadViewModel: ObservableObject {
     /// いま開いている下書きの ID（`Slot.entry`）。新しい投稿でも保存前から決まっている
     var draftEntryId: String? { drafts?.entryId }
 
+    /// この投稿の元の下書きの ID。**下書きにまだこの投稿の写真が残っているときだけ**（全部上がれば nil）。
+    /// 裏の係が持っている間は、一覧に出さず開かせない（`PostUploadCenter.heldDraftIds`）
+    var linkedDraftId: String? {
+        draftKeys.isEmpty && pendingEntryRemovals.isEmpty ? nil : draftEntryId
+    }
+
+    /// 裏の係が持っている投稿の元の下書き（試験で差し替える）
+    var heldDraftIds: @MainActor () -> Set<String> = { PostUploadCenter.shared.heldDraftIds }
+
     /// 一覧から選んだ下書きを開く（2026-10-29・#400）。この画面の下書きの置き場をその1件に替えてから戻す。
     /// 読めない写真は戻さない（一覧で「読めた分で続ける」を選んで来た・`UploadDraftStore.presentItems`）
+    ///
+    /// 🔴 **裏の係が持っている投稿の元の下書きは開かない**（2026-12-25）。開いて投稿すると、係の「もう一度」と
+    /// 合わせて同じ写真が二重に上がる。一覧からも隠している（`DraftLibrary`）——ここは一覧が古い間の最後の守り
     @discardableResult
     func openEntry(_ id: String) async -> Bool {
         guard items.isEmpty, !isWorking, !isRestoringDraft else { return false }
+        guard !heldDraftIds().contains(id) else {
+            errorMessage = L("この下書きは投稿の途中です。ホームの自分の輪で進み具合を確かめてください",
+                             "This draft is being posted. Check the ring on your own icon on Home.")
+            return false
+        }
         let previous = drafts
         let base = drafts ?? UploadDraftStore()
         drafts = base.sibling(.entry(id))

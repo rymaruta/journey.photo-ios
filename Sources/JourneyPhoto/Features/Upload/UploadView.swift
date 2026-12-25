@@ -20,6 +20,8 @@ struct UploadView: View {
     @State private var tidyingDrafts = false
     /// 下書きの件数（上限に数えるもの）と、合計の大きさ
     @State private var draftCount = 0
+    /// 「下書き n ›」に出す件数（一覧に並ぶ数）。`draftCount` は上限に数える件数で、裏で送っている投稿の元なども入る
+    @State private var shownDraftCount = 0
     @State private var draftMegabytes = 0
     @State private var showCamera = false
     @State private var showSongPicker = false
@@ -551,9 +553,11 @@ struct UploadView: View {
     private func refreshDraftCount() {
         guard let userId = auth.userId else {
             draftCount = 0
+            shownDraftCount = 0
             return
         }
         draftCount = draftLibrary.count(for: userId)
+        shownDraftCount = draftLibrary.shownCount(for: userId)
         draftMegabytes = DraftLibrary.megabytes(draftLibrary.entries(for: userId))
     }
 
@@ -685,7 +689,7 @@ struct UploadView: View {
                     .font(JPFont.body)
                     .foregroundStyle(WebTheme.text)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                CountBadge(count: draftCount)
+                CountBadge(count: shownDraftCount)
                 Image(systemName: "chevron.right")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(WebTheme.text3)
@@ -699,7 +703,7 @@ struct UploadView: View {
             .contentShape(RoundedRectangle(cornerRadius: JPRadius.l))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(DraftsText.entryAccessibility(draftCount))
+        .accessibilityLabel(DraftsText.entryAccessibility(shownDraftCount))
         .accessibilityIdentifier("upload.drafts")
     }
 
@@ -714,7 +718,7 @@ struct UploadView: View {
             emptyPickers
             // 下書きの入口（「下書き n ›」・2026-10-29・#400）。**写真がまだ無いときだけ**——並べた写真を
             // 残したまま別の下書きを開くと、今の書きかけが行き場を失う。2026-11-12: 大きな枠の下へ（案 02）
-            if !model.isWorking && !model.isRestoringDraft && draftCount > 0 {
+            if !model.isWorking && !model.isRestoringDraft && shownDraftCount > 0 {
                 draftsEntryRow
             }
         } else {
@@ -796,7 +800,7 @@ struct UploadView: View {
                     .padding(.horizontal, 16)
                     .padding(.bottom, 8)
             }
-            LibraryEntryChips(entries: CreateFlowRules.entries(inCreateFlow: createFlow != nil, drafts: draftCount),
+            LibraryEntryChips(entries: CreateFlowRules.entries(inCreateFlow: createFlow != nil, drafts: shownDraftCount),
                               onTrip: { chooseFlowEntry(.trip) },
                               onDrafts: { openDraftList(tidying: false) })
             switch libraryFeed.content {
