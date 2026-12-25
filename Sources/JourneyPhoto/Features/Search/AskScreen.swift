@@ -679,11 +679,13 @@ struct AskScreen: View {
                 let coords = needsLocation ? await AskScreen.locate(here) : nil
                 let wished = spots.filter { wish.contains(SavedSpotKey.official($0.slug)) }
                 // 旅行プランは端末の AI の道具だけが読む（サーバーの AI には送らない）。見本の口では端末の AI に問い合わせない（札 #662）
-                var trips: [TripPlan] = []
-                if !AskFixture.isOn, authStore.userId != nil, !conn.isOffline, OnDeviceAI.isAvailable {
-                    trips = (try? await env.trips.list()) ?? []
+                // 読めなかった回（圏外、通信の失敗）は nil（「まだ無い」とは分ける）
+                var trips: [TripPlan]? = []
+                if !AskFixture.isOn, authStore.userId != nil, OnDeviceAI.isAvailable {
+                    trips = conn.isOffline ? nil : (try? await env.trips.list())
                 }
-                return AskLibrary(spots: spots, photos: photos, wishlist: wished, trips: trips, here: coords)
+                return AskLibrary(spots: spots, photos: photos, wishlist: wished, trips: trips ?? [],
+                                  tripsUnread: trips == nil, here: coords)
             },
             reserve: { kind, via in try await env.ask.reserve(kind: kind, via: via) },
             serverAsk: { text, turns, brief in try await env.ask.ask(text: text, history: turns, brief: brief) },

@@ -171,6 +171,12 @@ final class AskLibraryTests: XCTestCase {
         XCTAssertEqual(lib.photos.map(\.id), ["p1"])
     }
 
+    /// 旅行プランを読めなかった回に「まだありません」と AI に渡さない
+    func testUnreadTripsAreNotSaidToBeEmpty() {
+        XCTAssertEqual(AskLibrary(spots: [], photos: [], tripsUnread: true).tripLines(), "旅行プランを読み込めませんでした。")
+        XCTAssertEqual(AskLibrary(spots: [], photos: []).tripLines(), "旅行プランはまだありません。")
+    }
+
     /// 近くで探すと、現在地から 30km の中を近い順。理由の1行は台帳の文そのまま
     func testNearPicksClosestWithinRadius() throws {
         let here = Photo.Coords(lat: 34.34, lng: 134.05)   // 高松

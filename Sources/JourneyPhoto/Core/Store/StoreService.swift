@@ -53,6 +53,8 @@ final class StoreService: ObservableObject {
         case restored
         /// 有効な購入が無かった
         case nothing
+        /// 途中でやめた（サインインを閉じた）か、もう復元の途中。**画面には何も出さない**（調べ終えていないので「無い」と言わない）
+        case cancelled
         /// 有効な購入はあるが、Pro にならない（別のアカウント・ファミリー共有）
         case refused(PurchaseDelivery.Refusal)
         case failed(String)
@@ -206,16 +208,14 @@ final class StoreService: ObservableObject {
     // MARK: - 復元
 
     func restore() async -> RestoreOutcome {
-        guard !isRestoring else { return .nothing }
+        guard !isRestoring else { return .cancelled }
         guard currentUserId() != nil else { return .failed(Labels.Common.signInRequired) }
         isRestoring = true
         defer { isRestoring = false }
         do {
             try await AppStore.sync()
         } catch {
-            if let storeError = error as? StoreKitError, case .userCancelled = storeError { return .nothing }
-            return .failed(L("App Store に接続できませんでした。時間をおいてもう一度お試しください。",
-                             "Couldn't reach the App Store. Please try again later."))
+            return Self.restoreOutcome(syncError: error)
         }
         var found = false
         var delivered = false
@@ -249,6 +249,13 @@ final class StoreService: ObservableObject {
                                 "Couldn't confirm your purchase. Please try again later."))
         }
         return .nothing
+    }
+
+    /// App Store と合わせ直せなかったときの結果（やめただけなら `.cancelled`）
+    nonisolated static func restoreOutcome(syncError error: Error) -> RestoreOutcome {
+        if let storeError = error as? StoreKitError, case .userCancelled = storeError { return .cancelled }
+        return .failed(L("App Store に接続できませんでした。時間をおいてもう一度お試しください。",
+                         "Couldn't reach the App Store. Please try again later."))
     }
 
     /// 終えていない取引をサーバーへ送り直す（ログインした時・起動時）
