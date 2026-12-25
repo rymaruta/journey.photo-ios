@@ -93,6 +93,8 @@ struct PlaceSpotListView: View {
                 content(list)
             }
             .padding(.bottom, JPSpace.screenEnd)
+            // 型の境目（札 #1068・`viewTypeBoundary`）。一覧の行は切らない: `LazyVStack` が行の数を先に数えられるままにする
+            .viewTypeBoundary()
         }
         .scrollDismissesKeyboard(.immediately)
         .accessibilityIdentifier("placeList.list")
@@ -121,6 +123,7 @@ struct PlaceSpotListView: View {
                 SpotListMapView(list: mapList, source: source, photos: photos, photosKnown: photosKnown)
             }
         }
+        .viewTypeBoundary()
         .onAppear(perform: prepare)
         .task { if spots.isEmpty { await index.load(environment: environment) } }
         .task { aliases = await environment.spots.fetchAliases() }
@@ -475,6 +478,7 @@ struct PlaceSpotListView: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("spotIndex.wantsTop")
+                        .viewTypeBoundary()
                     }
                 }
             }
@@ -585,5 +589,25 @@ struct PlaceSpotListView: View {
         default:
             break
         }
+    }
+}
+
+extension PlaceSpotListView {
+    /// 段と部品ごとの具体的な型（`ScreenTypeStackTests` が入れ子の深さを測る）。部品を足したらここにも足す
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = PlaceSpotListView
+        typealias D = ViewTypeDepth
+        return [
+            ("body", V.Body.self),
+            ("header", D.type { (v: V, a: Int?) in v.header(total: a) }),
+            ("chips", D.type { (v: V, a: SpotListBuild) in v.chips(a) }),
+            ("sortBar", D.type { (v: V, a: Int) in v.sortBar(count: a) }),
+            ("content", D.type { (v: V, a: SpotListBuild) in v.content(a) }),
+            ("nowRouteEntry", D.type { (v: V, a: Double?) in v.nowRouteEntry(nearestKm: a) }),
+            ("wantsTop", D.type { (v: V, a: [SpotListRules.Row]) in v.wantsTop(a) }),
+            ("emptyScope", D.type { (v: V) in v.emptyScope }),
+            ("nearDenied", D.type { (v: V) in v.nearDenied }),
+            ("prefecturesLink", D.type { (v: V) in v.prefecturesLink }),
+        ]
     }
 }
