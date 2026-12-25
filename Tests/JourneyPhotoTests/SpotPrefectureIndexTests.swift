@@ -133,7 +133,7 @@ final class SpotPrefectureIndexTests: XCTestCase {
         let end = try XCTUnwrap(bodyText.range(of: ".webScreen()")).lowerBound
         XCTAssertFalse(bodyText[..<end].contains("RegionList.sections("), "body で毎回束ねている")
         XCTAssertFalse(bodyText[..<end].contains("listSections("), "body で毎回束ねている")
-        XCTAssertTrue(text.contains(".onChange(of: inputs) { _, _ in rebuild() }"))
+        XCTAssertTrue(text.contains(".task(id: inputs) { await rebuild() }"))
         XCTAssertFalse(text.contains("photos: photos, spots:"), "写真を県に振り分けている")
     }
 }
