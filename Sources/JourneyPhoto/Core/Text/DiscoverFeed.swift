@@ -70,12 +70,29 @@ enum DiscoverFeed {
                         seen: order(seen, context: context, day: day))
     }
 
-    /// 見ている1枚を頭に置き、その次からまだ見ていない写真を続ける（長く離れて戻ったとき）。
+    /// 見ている1枚を頭に置き、その次からまだ見ていない写真を続ける（`settled`）。
     /// 並びに無い写真（消えた・ブロックした）なら、そのまま返す
     static func resumed(_ arranged: Arranged, from id: String) -> Arranged {
         guard let current = (arranged.fresh + arranged.seen).first(where: { $0.id == id }) else { return arranged }
         return Arranged(fresh: [current] + arranged.fresh.filter { $0.id != id },
                         seen: arranged.seen.filter { $0.id != id })
+    }
+
+    /// 並べ直した後の並びと、出しておく1枚（`DiscoverFeedView.arrange`・2026-12-25）。
+    ///
+    /// 🔴 **見ている1枚はもう「見た写真」**なので、そのまま並べると「ここまで」の後ろへ移り、次に新しい写真が来なかった。
+    /// まだ見ていない側（`before.fresh`）で見ていた回と、長く離れて戻った回（`restarted`）は、その1枚から
+    /// まだ見ていない写真を続ける。「ここまで」の後ろ（前に見た写真）を見ていた回は、そのまま
+    ///
+    /// - Parameter viewing: 見ている1枚の id。無い・もう並びに無いなら先頭から
+    /// - Parameter sameViewer: 前に並べたときと同じ人か。替わった回は前の人が見ていた1枚を引き継がず、先頭から
+    static func settled(_ next: Arranged, before: Arranged, viewing: String?, sameViewer: Bool,
+                        restarted: Bool) -> (arranged: Arranged, current: String?) {
+        guard sameViewer, let viewing, (next.fresh + next.seen).contains(where: { $0.id == viewing }) else {
+            return (next, (next.fresh.first ?? next.seen.first)?.id)
+        }
+        let resumes = restarted || before.fresh.contains { $0.id == viewing }
+        return (resumes ? resumed(next, from: viewing) : next, viewing)
     }
 
     /// 出してよい写真（1つの投稿から1枚・先に出てきた1枚）
