@@ -488,6 +488,9 @@ enum TripBookshelf {
         private var built = 0
         /// 控えの世代（`clear` のたびに上がる）
         private var generation = 0
+        /// 控えを写した回の番号（写すたびに上がる）と、いまの控えを書いた回の番号
+        private var lastSnapshot = 0
+        private var lastCommit = 0
         /// 一冊を作り直した回数（試験）
         var builtCount: Int { lock.withLock { built } }
 
@@ -537,9 +540,10 @@ enum TripBookshelf {
             return made.books
         }
 
-        /// 写した控え。`generation` は写したときの世代（`clear` のたびに上がる）
+        /// 写した控え。`generation` は写したときの世代（`clear` のたびに上がる）、`order` は写した順の番号
         struct Snapshot {
             let generation: Int
+            let order: Int
             let posted: [String: (trip: TripBook.Trip, book: Book)]
             let device: [String: (trip: LibraryTrip, name: String?, book: Book)]
         }
@@ -553,7 +557,10 @@ enum TripBookshelf {
         }
 
         func snapshot() -> Snapshot {
-            lock.withLock { Snapshot(generation: generation, posted: posted, device: device) }
+            lock.withLock {
+                lastSnapshot += 1
+                return Snapshot(generation: generation, order: lastSnapshot, posted: posted, device: device)
+            }
         }
 
         /// 写した控えを使って一冊を作る（鍵は持たない）
@@ -593,10 +600,14 @@ enum TripBookshelf {
 
         /// 作った控えを書き戻す。写したあとに `clear`（ログアウト）があった回は書かない
         /// （前の人の一冊を、空にした控えへ戻さない・確かめ役の指摘 2026-12-11）。書いたら true
+        ///
+        /// 2026-12-25 判断（札 #857）: あとから写した回が先に書いていたら、古い回は書かない。取り消した回も外の糸では最後まで走るので、
+        /// 遅れて終わると新しい一冊を控えから落とし、棚を開き直したときに骨組みへ戻って県を引き直していた
         @discardableResult
         func commit(_ made: Made, over start: Snapshot) -> Bool {
             lock.withLock {
-                guard generation == start.generation else { return false }
+                guard generation == start.generation, start.order > lastCommit else { return false }
+                lastCommit = start.order
                 posted = made.posted
                 device = made.device
                 built += made.built
