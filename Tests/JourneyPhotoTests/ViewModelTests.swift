@@ -1925,6 +1925,44 @@ final class ViewModelTests: XCTestCase {
         await post.value
     }
 
+    /// 🔴 **送っている間に隣へ送っても、隣のコメントは読む。** 「送っている最中」が画面で1つの印だったので、
+    /// p1 へ送った直後に p2 へ送ると、p2 の読みが捨てられて骨組みのまま終わらなかった。戻った p1 も同じ
+    func testLoadOfAnotherPhotoWhilePostingShowsItsComments() async {
+        prepare()
+        for id in ["p1", "p2"] {
+            StubProtocol.respond(path: "/user/likes/\(id)", status: 200, body: #"{"liked":false,"count":1}"#)
+            StubProtocol.respond(path: "/user/comments/\(id)", status: 200,
+                                 body: "{\"items\":[{\"id\":\"of-\(id)\",\"uid\":\"u\",\"name\":\"n\",\"text\":\"hi\"}],\"count\":1}")
+        }
+        StubProtocol.respond(path: "/photos/p1/comments", status: 200,
+                             body: #"{"comment":{"id":"mine","uid":"me","name":"me","text":"x"}}"#)
+        let postGate = Gate()
+        let model = PhotoDetailViewModel(photoId: "p1",
+                                         social: SocialService(api: api(gates: PathGates([
+                                            "POST /photos/p1/comments": postGate
+                                         ]))))
+        model.setSignedIn(true)
+        model.draftComment = "x"
+        let post = Task { await model.postComment() }
+        await postGate.untilWaiting()
+
+        model.show(photoId: "p2", initialLikes: nil, liked: false)
+        XCTAssertFalse(model.isPosting, "前の1枚の送信で、今の1枚の送信ボタンまで止めている")
+        await model.load(gate: LikeCountStore())
+        XCTAssertEqual(model.commentsPhotoId, "p2", "隣の写真のコメントが読めたことになっていない（骨組みのまま）")
+        XCTAssertEqual(model.comments.map(\.id), ["of-p2"])
+
+        model.show(photoId: "p1", initialLikes: nil, liked: false)
+        XCTAssertTrue(model.isPosting)
+        await model.load(gate: LikeCountStore())
+        XCTAssertEqual(model.commentsPhotoId, "p1", "送っている途中の1枚へ戻ると骨組みのまま終わらない")
+
+        await postGate.open()
+        await post.value
+        XCTAssertEqual(model.comments.map(\.id), ["mine", "of-p1"], "書いたコメントが一覧に入らない・二重になった")
+        XCTAssertEqual(model.commentCount, 2)
+    }
+
     /// **送っている最中の二度押しで、同じ文を2件送らない**
     func testCommentDoublePostSendsOnce() async {
         prepare()

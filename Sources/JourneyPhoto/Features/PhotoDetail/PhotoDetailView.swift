@@ -570,6 +570,8 @@ struct PhotoDetailView: View {
         // `NavigationLink` ごと開いている詳細が閉じていた（「ブロックしました」も
         // 見えない）。裏にいる間は印だけ付けて、戻ってきたときに絞る
         .onChange(of: hidden.revision) { _, _ in
+            // どこからブロックしても（コメントのメニュー・通報・人のページ）、その人への「返信中」を外す
+            model.stopReplying(toBlocked: hidden.blockedUserIds)
             if isOnScreen {
                 dropped = hidden.snapshot
                 refilterHidden()
@@ -2674,7 +2676,7 @@ struct PhotoDetailView: View {
                             }
                                 .font(.caption)
                                 // 読み直している間・消している途中は押せない（`deleteComment` は黙って断る）
-                                .disabled(model.isReloadingComments || model.deletingCommentIds.contains(comment.id))
+                                .disabled(model.isReloadingComments || model.isDeletingComment(comment.id))
                                 .accessibilityLabel(L("\(comment.name)さんのコメントを削除",
                                                       "Delete comment by \(comment.name)"))
                         }
