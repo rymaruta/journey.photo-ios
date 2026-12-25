@@ -168,9 +168,11 @@ struct UploadView: View {
         }())
     }
 
-    var body: some View {
-        // UI テストのときだけ: body の評価を数える（`PerfTimeline`・札 #594 の下調べ。無効なら何もしない）
-        let _ = PerfTimeline.shared.count("body.upload")
+    // **画面は段に分け、段の頭を型の境目（`viewTypeBoundary`）で切る**（札 #1068。写真の詳細と同じ形）。
+    // 修飾子や部品を足すときは、近い段に入れて `ScreenTypeStackTests` の上限（24）を守る
+
+    /// 写真選びか投稿の画面と、カメラと写真選びを開く段（いちばん内側）
+    private var uploadPage: some View {
         Group {
             if auth.isResolving {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -178,9 +180,9 @@ struct UploadView: View {
                 SignInView(reason: L("写真を投稿するにはログインしてください", "Sign in to post a photo"),
                            signUpReason: SignUpBenefit.post.signUpReason)
             } else if libraryStage {
-                libraryStageView
+                libraryStageView.viewTypeBoundary()
             } else {
-                form
+                form.viewTypeBoundary()
             }
         }
         .navigationTitle(L("新規投稿", "New post"))
@@ -212,6 +214,12 @@ struct UploadView: View {
                       // **前の選択に印を付けて開く。** 無いと毎回まっさらで開き、
                       // 「追加」が選び直しになる（前の写真と打った題が消える）
                       photoLibrary: .shared())
+    }
+
+    /// 開いたときと、見出しのバーの段
+    private var uploadLifecycle: some View {
+        uploadPage
+        .viewTypeBoundary()
         // 開いたときの支度（下書き・送れなかった投稿の問い・最初から入れる写真）。**一覧の段でも欄の段でも走るよう、
         // 画面の外側に付ける**（2026-11-18・案 B1。欄だけに付けると、写真の一覧から始まる回に問いが出ない）
         .onAppear {
@@ -327,6 +335,13 @@ struct UploadView: View {
             model.useLocationOwner(id)
             recentPlaceNames = model.recentPlaceNames()
         }
+    }
+
+    var body: some View {
+        // UI テストのときだけ: body の評価を数える（`PerfTimeline`・札 #594 の下調べ。無効なら何もしない）
+        let _ = PerfTimeline.shared.count("body.upload")
+        uploadLifecycle
+        .viewTypeBoundary()
         // 書きかけがある間は、下へ払っても閉じず、**左上の「キャンセル」と同じ閉じる確認を出す**
         // （2026-11-14・#188・点検「直すべき 1」。前は跳ね返るだけで何も言わなかった）。送っている間は止めるだけ
         .sheetSwipeGuard(SheetSwipe.from(leave)) { attemptClose() }
@@ -711,17 +726,17 @@ struct UploadView: View {
         // 2026-11-12 判断（1.1.83・案「投稿まわりのデザイン」02）: 写真がまだ無いとき（選ぶ画面を閉じた）は
         // 大きな2枚の枠「写真を選ぶ」「撮る」。「追加」→ メニューの2手を1手にする
         if model.items.isEmpty && !model.isLoadingPicked {
-            emptyPickers
+            emptyPickers.viewTypeBoundary()
             // 下書きの入口（「下書き n ›」・2026-10-29・#400）。**写真がまだ無いときだけ**——並べた写真を
             // 残したまま別の下書きを開くと、今の書きかけが行き場を失う。2026-11-12: 大きな枠の下へ（案 02）
             if !model.isWorking && !model.isRestoringDraft && draftCount > 0 {
-                draftsEntryRow
+                draftsEntryRow.viewTypeBoundary()
             }
         } else {
             // 2026-11-16 判断（使い勝手の見直し A11）: 帯の下の色の編集のボタンはやめ、編集の入口は写真の札の「編集」1つ
             // （同じ画面を開く入口が2つ重なっていた。札は常に見える・`UploadEditEntry.thumbTag`。写真を選んだ直後は
             // 一度だけ「写真を押すと編集できます」・`editHint`）
-            strip
+            strip.viewTypeBoundary()
             UploadLookBar(model: model)
         }
     }
@@ -839,7 +854,7 @@ struct UploadView: View {
                 .photosPickerAccessoryVisibility(.hidden, edges: .all)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            libraryFooter
+            libraryFooter.viewTypeBoundary()
         }
         .background { WebTheme.background.ignoresSafeArea() }
         // 許可の段は開くたび・設定から戻ったたびに読み直す
@@ -951,13 +966,14 @@ struct UploadView: View {
         dismiss()
     }
 
-    private var form: some View {
+    /// 欄の並びと送るボタンの帯の段（いちばん内側）
+    private var formScroll: some View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     // **知らせは上に。** 下の主ボタンの帯に隠れない所（送れなかった理由は書いた所の近くで読む）
                     topBlock
-                    if let spot = model.spot { spotBanner(spot) }
+                    if let spot = model.spot { spotBanner(spot).viewTypeBoundary() }
                     // 旅の流れでは切り替えを出さない（いつもまとめる）。代わりに一言。
                     // 2026-11-18（案 B3）: 切り替えは写真の上（模型の順: 切り替え → 写真 → 欄）
                     if let note = UploadGrouping.tripNote(fromTrip: model.fromTripImport, count: model.items.count) {
@@ -966,17 +982,17 @@ struct UploadView: View {
                             .foregroundStyle(WebTheme.text3)
                             .padding(.horizontal, 4)
                     } else if model.items.count > 1 {
-                        groupChoice
+                        groupChoice.viewTypeBoundary()
                     }
                     photosBlock
                     // 「地図に位置を載せる」の1行（2026-11-16 判断・A11）。写真があるときは1枚目の撮影地の欄の下
                     // （`detailSection`）。**写真を選ぶ前もここに出す**——撮影地は読み込んだ瞬間に写真の位置から
                     // 引き始めるので、選んでから出しても遅い（2026-10-18 の決まり・Web の切り替えと同じ）
-                    if model.items.isEmpty { locationToggle }
+                    if model.items.isEmpty { locationToggle.viewTypeBoundary() }
                     detailSection
-                    inspiredCard
-                    rowsCard
-                    tagsAndCategory
+                    inspiredCard.viewTypeBoundary()
+                    rowsCard.viewTypeBoundary()
+                    tagsAndCategory.viewTypeBoundary()
                     // 板: 本文の最後に注記（板は 11px だが、本文系の最小は 12pt）。
                     // 2026-12-10 判断（長い説明の移し先）: 細かい点はポリシーの3節へ移し、「くわしく ›」を置く
                     VStack(alignment: .leading, spacing: 0) {
@@ -993,7 +1009,7 @@ struct UploadView: View {
             // 下の帯に幅いっぱいの主ボタン（板の投稿画面）。キーボードが出ている間はその上に乗る（系統の動き）。
             // 2026-11-14 判断（1.1.91 の統合）: 帯は ScrollView に付けたまま（main と同じ所）。下の `scrollTo(.bottom)` は
             // この帯を除いた見える所の下端に合わせる——帯の上で止まることは Mac の `UploadTitleFieldTests` の数で確かめる
-            .safeAreaInset(edge: .bottom, spacing: 0) { submitBar }
+            .safeAreaInset(edge: .bottom, spacing: 0) { submitBar.viewTypeBoundary() }
             // 🔴 打っている欄を見失わせない（2026-11-14・札 #607）。題・説明から撮影スポットの候補が出ると、
             // 撮影地の欄の下（打っている題の欄より上）に「観光スポット「◯◯」に結ぶ」の札が差し込まれ、欄だけが下へ押される。
             // UI テスト（回 1324・`UploadTitleFieldTests`）で「秋の兼六園」と打つと、題の欄より上で増えたのはこの札だけ
@@ -1019,6 +1035,12 @@ struct UploadView: View {
                 }
             }
         }
+    }
+
+    /// 読み込みの段
+    private var formLoads: some View {
+        formScroll
+        .viewTypeBoundary()
         .webScreen()
         .task(id: joined.entries) { await model.loadAlbums(joined: joined.entries) }
         // 撮影スポットの自動の候補の索引（撮影地・題・説明のどれかが入ってから1回だけ・#425）
@@ -1054,6 +1076,11 @@ struct UploadView: View {
             try? await Task.sleep(nanoseconds: UInt64(UploadEditEntry.hintSeconds * 1_000_000_000))
             hideEditHint()
         }
+    }
+
+    private var form: some View {
+        formLoads
+        .viewTypeBoundary()
         // 投稿の前のプレビュー（札 #409・案A）。閉じれば書きかけのまま戻る。中で「投稿する」を押した回だけ、閉じてから送る
         .sheet(isPresented: $showPreview, onDismiss: {
             guard postAfterPreview else { return }
@@ -1122,18 +1149,18 @@ struct UploadView: View {
         return VStack(spacing: JPSpace.xs) {
             if PostPreview.stacksBar(accessibilitySize: dynamicTypeSize.isAccessibilitySize) {
                 VStack(spacing: JPSpace.xs) {
-                    previewButton(loading: loading, fullWidth: true)
-                    postButton
+                    previewButton(loading: loading, fullWidth: true).viewTypeBoundary()
+                    postButton.viewTypeBoundary()
                 }
             } else {
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: JPSpace.xs) {
-                        previewButton(loading: loading, fullWidth: false)
-                        postButton
+                        previewButton(loading: loading, fullWidth: false).viewTypeBoundary()
+                        postButton.viewTypeBoundary()
                     }
                     VStack(spacing: JPSpace.xs) {
-                        previewButton(loading: loading, fullWidth: true)
-                        postButton
+                        previewButton(loading: loading, fullWidth: true).viewTypeBoundary()
+                        postButton.viewTypeBoundary()
                     }
                 }
             }
@@ -1223,9 +1250,9 @@ struct UploadView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: UploadStripLayout.spacing) {
                 ForEach(Array(model.items.enumerated()), id: \.element.id) { index, item in
-                    thumb(item, index: index)
+                    thumb(item, index: index).viewTypeBoundary()
                 }
-                addTile
+                addTile.viewTypeBoundary()
             }
             // 外す丸の当たり（44pt）が上に 14pt はみ出すぶん。6 だと上の 8pt が
             // ScrollView の枠の外に出て押せなかった（縦 約36pt）
@@ -1534,7 +1561,7 @@ struct UploadView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("upload.ownPlaceNote")
             }
-            perPhotoLink
+            perPhotoLink.viewTypeBoundary()
         }
     }
 
@@ -1614,7 +1641,7 @@ struct UploadView: View {
                     if item.id == model.items.first?.id { locationToggle }
                     // 撮影スポットに結ぶ切り替え（撮影地の欄の下・板 UploadIOS・Web の `upload-auto-spot`）
                     if let row = model.autoSpotRow(for: item) {
-                        autoSpotToggle(row, itemId: item.id)
+                        autoSpotToggle(row, itemId: item.id).viewTypeBoundary()
                     }
                 }
                 // 欄の名前は写真の編集・写真の詳細の見出しと同じ「題」「説明」（2026-11-14 判断・前回の点検の残り。
@@ -1647,7 +1674,7 @@ struct UploadView: View {
                         .accessibilityIdentifier("upload.suggest.usedUp")
                 }
                 // 一緒に行った人（最高の案 21h・板 CompanionPick: 題と説明の間）。投稿の写真全部に付くので1枚目の欄の下だけ
-                if item.id == model.items.first?.id { companionsRow }
+                if item.id == model.items.first?.id { companionsRow.viewTypeBoundary() }
                 JPField(L("説明", "Description"), multiline: true) {
                     JPTextField(L("どんな写真ですか", "What is this photo about?"),
                               text: photo.caption, axis: .vertical)
@@ -1811,7 +1838,7 @@ struct UploadView: View {
     private var rowsCard: some View {
         VStack(alignment: .leading, spacing: 8) {
             JPCard {
-                detailsToggle
+                detailsToggle.viewTypeBoundary()
                 if showsDetails {
                     JPCardDivider()
                     detailRows
@@ -2282,4 +2309,60 @@ enum UploadStripLayout {
 enum UploadFieldFocus: Hashable {
     case title(UUID)
     case caption(UUID)
+}
+
+extension UploadView {
+    /// 段と部品ごとの具体的な型（`ScreenTypeStackTests` が入れ子の深さを測る）。部品を足したらここにも足す
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = UploadView
+        typealias D = ViewTypeDepth
+        return [
+            ("body", V.Body.self),
+            ("uploadPage", D.type { (v: V) in v.uploadPage }),
+            ("uploadLifecycle", D.type { (v: V) in v.uploadLifecycle }),
+            ("alertLine", D.type { (v: V, a: String) in v.alertLine(a) }),
+            ("spotBanner", D.type { (v: V, a: UploadSpotTarget) in v.spotBanner(a) }),
+            ("topBlock", D.type { (v: V) in v.topBlock }),
+            ("draftsEntryRow", D.type { (v: V) in v.draftsEntryRow }),
+            ("photosBlock", D.type { (v: V) in v.photosBlock }),
+            ("emptyPickers", D.type { (v: V) in v.emptyPickers }),
+            ("emptyPicker", D.type { (v: V, a: String, b: String, c: @escaping () -> Void) in v.emptyPicker(symbol: a, title: b, action: c) }),
+            ("libraryStageView", D.type { (v: V) in v.libraryStageView }),
+            ("libraryFooter", D.type { (v: V) in v.libraryFooter }),
+            ("formScroll", D.type { (v: V) in v.formScroll }),
+            ("formLoads", D.type { (v: V) in v.formLoads }),
+            ("form", D.type { (v: V) in v.form }),
+            ("submitBar", D.type { (v: V) in v.submitBar }),
+            ("stopLoadingButton", D.type { (v: V) in v.stopLoadingButton }),
+            ("previewButton", D.type { (v: V, a: Bool, b: Bool) in v.previewButton(loading: a, fullWidth: b) }),
+            ("postButton", D.type { (v: V) in v.postButton }),
+            ("strip", D.type { (v: V) in v.strip }),
+            ("editHint", D.type { (v: V) in v.editHint }),
+            ("thumb", D.type { (v: V, a: PendingPhoto, b: Int) in v.thumb(a, index: b) }),
+            ("addTile", D.type { (v: V) in v.addTile }),
+            ("groupChoice", D.type { (v: V) in v.groupChoice }),
+            ("segment", D.type { (v: V, a: String, b: Bool, c: @escaping () -> Void) in v.segment(a, selected: b, action: c) }),
+            ("detailSection", D.type { (v: V) in v.detailSection }),
+            ("perPhotoLink", D.type { (v: V) in v.perPhotoLink }),
+            ("detailFields", D.type { (v: V, a: [PendingPhoto]) in v.detailFields(a) }),
+            ("autoSpotToggle", D.type { (v: V, a: UploadViewModel.AutoSpotRow, b: UUID) in v.autoSpotToggle(a, itemId: b) }),
+            ("count", D.type { (v: V, a: String, b: Int) in v.count(a, limit: b) }),
+            ("detailsToggle", D.type { (v: V) in v.detailsToggle }),
+            ("rowsCard", D.type { (v: V) in v.rowsCard }),
+            ("detailRows", D.type { (v: V) in v.detailRows }),
+            ("inspiredCard", D.type { (v: V) in v.inspiredCard }),
+            ("inspiredRow", D.type { (v: V) in v.inspiredRow }),
+            ("inspiredThumb", D.type { (v: V, a: InspiredBy.Pick) in v.inspiredThumb(a) }),
+            ("companionsRow", D.type { (v: V) in v.companionsRow }),
+            ("songRow", D.type { (v: V) in v.songRow }),
+            ("albumRow", D.type { (v: V) in v.albumRow }),
+            ("locationToggle", D.type { (v: V) in v.locationToggle }),
+            ("placeStatus", D.type { (v: V, a: PendingPhoto) in v.placeStatus(a) }),
+            ("placeChip", D.type { (v: V, a: UploadPlaceStatus.Chip, b: UUID) in v.placeChip(a, itemId: b) }),
+            ("audienceRow", D.type { (v: V) in v.audienceRow }),
+            ("choiceLabel", D.type { (v: V, a: String, b: Bool) in v.choiceLabel(a, selected: b) }),
+            ("tagsAndCategory", D.type { (v: V) in v.tagsAndCategory }),
+            ("progressAndErrors", D.type { (v: V) in v.progressAndErrors }),
+        ]
+    }
 }

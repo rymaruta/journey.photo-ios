@@ -126,7 +126,7 @@ final class UploadDetailsTests: XCTestCase {
     func testFormStartsWithTheLibraryStage() throws {
         let source = try uploadViewSource()
         XCTAssertTrue(source.contains("UploadDetails.showsLibraryStage("), "一覧の段の決まりを通していない")
-        XCTAssertTrue(source.contains("} else if libraryStage {\n                libraryStageView\n            } else {\n                form"),
+        XCTAssertTrue(source.contains("} else if libraryStage {\n                libraryStageView.viewTypeBoundary()\n            } else {\n                form"),
                       "写真が無い間に欄が出る")
         XCTAssertFalse(source.contains("autoOpenDelay"), "開いてから待って OS の写真選びを開く道が残っている")
         XCTAssertFalse(source.contains("offeredLibrary"), "自動で開いた印が残っている")
