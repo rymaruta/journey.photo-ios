@@ -33,8 +33,9 @@ struct SpotDayBandView: View {
 
     var body: some View {
         TimelineView(.everyMinute) { context in
-            let now = band.minute(of: context.date)
-            let arrival = SpotArrival.line(band: band, now: context.date, travelSeconds: travelSeconds)
+            let date = StoreDemo.lightNow(context.date)
+            let now = band.minute(of: date)
+            let arrival = SpotArrival.line(band: band, now: date, travelSeconds: travelSeconds)
             VStack(alignment: .leading, spacing: 8) {
                 VStack(alignment: .leading, spacing: 8) {
                     if let now, let status = band.status(at: now) {

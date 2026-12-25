@@ -26,7 +26,7 @@ import UIKit
 ///   （合わない写真は場所名なしの投稿）
 /// - **見た目は実機と同じ**（2026-11-23 owner「ちゃんと実機通りのスクショかも見ないといけない。イメージで作るのはダメ」）。
 ///   変えるのはデータだけで、画面の部品は見本の間も本物と同じに描く（作例の出典の行も、同梱の写真の本当の作者と許諾で出る）。
-///   画面の側で `StoreDemo` を見てよいのは、画像を読む道（`allowsImage`・`imageURL`・`StoreDemoImages`）と見本の曲名だけ
+///   画面の側で `StoreDemo` を見てよいのは、画像を読む道（`allowsImage`・`imageURL`・`StoreDemoImages`）と見本の曲名、光の時刻の「いま」（`lightNow`）だけ
 ///   （`StoreDemoTests.testScreensLookTheSameInDemo` が見張る）
 ///
 /// 🔴 **Release には中身を入れない**（`PreviewBackend` と同じ）。見本の文・答え手は `#if DEBUG` の内側だけで、Release の
@@ -73,6 +73,20 @@ enum StoreDemo {
         return isOn ? "ゆっくり遠回りして帰ろう（Long Version）" : nil
         #else
         return nil
+        #endif
+    }
+
+    /// 観光スポットの頁の光の時刻が数える「いま」。見本では、画面の時計と同じ 9:41（見本の観光スポットは全部日本なので日本の時刻）。
+    /// 撮った時刻から数えると、9:41 の画面に「朝のブルーアワーまで あと3時間10分」と出た（2026-12-25 run 2781）。
+    /// 見本でなければ `real` をそのまま返す
+    static func lightNow(_ real: Date) -> Date {
+        #if DEBUG
+        guard isOn, let japan = TimeZone(identifier: "Asia/Tokyo") else { return real }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = japan
+        return statusBarTime(on: real, calendar: calendar)
+        #else
+        return real
         #endif
     }
 

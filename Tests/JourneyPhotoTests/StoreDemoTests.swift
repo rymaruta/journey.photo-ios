@@ -283,12 +283,12 @@ final class StoreDemoTests: XCTestCase {
     }
 
     /// **見本の間も、画面の見た目は実機と同じ**（2026-11-23 owner「ちゃんと実機通りのスクショかも見ないといけない。イメージで作るのはダメ」）。
-    /// 変えるのはデータだけ。画面（`Features`）が `StoreDemo` を見てよいのは、画像を読む道と見本の曲名だけ
+    /// 変えるのはデータだけ。画面（`Features`）が `StoreDemo` を見てよいのは、画像を読む道と見本の曲名、光の時刻の「いま」だけ
     /// （出典の行・回数の帯を見本の間だけ隠す、のような見た目の分かれ道を作らない）
     func testScreensLookTheSameInDemo() throws {
         let files = try AppSources.swiftFiles().filter { $0.path.hasPrefix("Features/") }
         let allowed = ["StoreDemo.imageURL(", "StoreDemo.allowsImage(", "StoreDemo.guarded(", "StoreDemoImages",
-                       "StoreDemo.localImageData(", "StoreDemo.songTitle"]
+                       "StoreDemo.localImageData(", "StoreDemo.songTitle", "StoreDemo.lightNow("]
         var seen = 0
         for file in files {
             let path = file.path
@@ -409,6 +409,25 @@ final class StoreDemoTests: XCTestCase {
         XCTAssertFalse(demo.isEmpty)
         XCTAssertTrue(demo.allSatisfy { $0 <= limit }, "9:41 より後の通がある: \(demo)")
         XCTAssertTrue(try times(demo: false).contains { $0 > limit }, "見本でないときの時刻まで変わった")
+    }
+
+    /// 観光スポットの頁の光の時刻は、画面の時計（9:41）から数える（2026-12-25 run 2781: 明け方に撮ると、9:41 の画面に
+    /// 「朝のブルーアワーまで あと3時間10分」と出た）。見本でなければ本当の時刻のまま
+    func testSpotLightCountsFromTheStatusBarClock() throws {
+        let dawn = try XCTUnwrap(ServerDate.parse("2026-12-25T18:25:00Z")) // 日本の 12/26 3:25
+        let japan = try XCTUnwrap(TimeZone(identifier: "Asia/Tokyo"))
+        func status(_ now: Date) throws -> String {
+            let band = try XCTUnwrap(SpotDayBand.make(in: japan, lat: 34.97, lng: 135.77, now: now))
+            return try XCTUnwrap(band.status(at: try XCTUnwrap(band.minute(of: now))))
+        }
+        withDemo(false) { XCTAssertEqual(StoreDemo.lightNow(dawn), dawn, "見本でないのに時刻が変わった") }
+        XCTAssertTrue(try status(dawn).contains("朝のブルーアワー"))
+        try withDemo(true) {
+            let now = StoreDemo.lightNow(dawn)
+            XCTAssertEqual(now, ServerDate.parse("2026-12-26T00:41:00Z"), "日本の同じ日の 9:41 でない")
+            let line = try status(now)
+            XCTAssertTrue(line.hasPrefix("夕方のゴールデンアワーまで"), line)
+        }
     }
 
     // MARK: - 仕組みで守る（ソースの見張り）
