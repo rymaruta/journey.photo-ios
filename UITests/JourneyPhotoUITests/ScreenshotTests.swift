@@ -15430,13 +15430,16 @@ final class ScreenshotTests: JPUITestCase {
         let named = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "伏見稲荷大社")).firstMatch
         guard named.waitForExistence(timeout: 15) else { return unreached(app, "観光スポットの頁") }
         // 一覧のシートは下の半分の高さで開く。そのまま撮ると、後ろの地図の「撮影地の分かる写真がありません」が写り、
-        // 中型では頁の名前が下で切れる（2026-12-25 run 2774）。上のバーを上へ払って、いちばん上まで引き上げてから撮る
+        // 中型では頁の名前が下で切れる（2026-12-25 run 2774）。いちばん上まで引き上げてから撮る
         let bar = app.navigationBars["伏見稲荷大社"].firstMatch
         guard bar.waitForExistence(timeout: 10) else { return unreached(app, "観光スポットの頁の上のバー", probes: ["spot.official.share"]) }
         waitUntilStill(bar)
-        // 1回で上まで行かない回があるので、3回まで払う
-        for _ in 0..<3 where bar.frame.midY > app.frame.height * 0.25 {
-            bar.swipeUp(velocity: .fast)
+        // バーを払う形は、バーの高さの分しか指が動かず上がらなかった（run 2778）。シートのつまみを押すと1段高くなる
+        let grabber = app.buttons["シートグラバー"].firstMatch
+        guard grabber.waitForExistence(timeout: 5) else { return unreached(app, "シートのつまみ") }
+        for _ in 0..<2 where bar.frame.midY > app.frame.height * 0.25 {
+            grabber.tap()
+            pollUntil(timeout: 5, what: "シートが上まで上がる") { bar.frame.midY <= app.frame.height * 0.25 }
             waitUntilStill(bar)
         }
         guard bar.frame.midY <= app.frame.height * 0.25 else {
@@ -15459,6 +15462,13 @@ final class ScreenshotTests: JPUITestCase {
         guard app.descendants(matching: .any)["tripShare.strip"].firstMatch.waitForExistence(timeout: 15) else {
             return unreached(app, "旅行プランの頁", probes: ["tripShare.strip"])
         }
+        // 「移動の目安を調べています」のまま撮らない（run 2778 の大型）。見えている区間の全部に時間が出るまで待つ
+        let legs = app.buttons.matching(identifier: "trip.leg")
+        let bottom = app.tabBars.firstMatch.frame.minY
+        guard pollUntil(timeout: 25, interval: 0.5, what: "移動の目安が出る", {
+            let shown = legs.allElementsBoundByIndex.filter { $0.frame.minY < bottom }
+            return !shown.isEmpty && shown.allSatisfy { $0.label.contains("分") }
+        }) else { return unreached(app, "旅行プランの移動の目安", probes: ["trip.leg"]) }
         Thread.sleep(forTimeInterval: 2)
         shoot(app, "66c-旅行プラン（仲間と共有・日程）")
     }
