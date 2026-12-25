@@ -86,20 +86,8 @@ struct MapWishlistSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: JPSpace.s) {
-                    tabs
-                    switch tab {
-                    case .wishes: wishes
-                    case .plans: planList
-                    }
-                }
-                .padding(.horizontal, JPSpace.l)
-                .padding(.top, JPSpace.xs)
-                .padding(.bottom, JPSpace.xl)
-            }
-            .webScreen()
-            .toolbar(.hidden, for: .navigationBar)
+            page
+            .viewTypeBoundary()
             .navigationDestination(isPresented: $showMap) {
                 if let split {
                     SavedSpotsMapView(split: split, officialSpots: officialSpots, photos: photos, photosKnown: photosKnown)
@@ -130,6 +118,24 @@ struct MapWishlistSheet: View {
         // シートの中の画面で行きたいを外したら、行を作り直す
         .task(id: keys) { await loadItems() }
         .task(id: auth.state) { await loadWeather() }
+    }
+
+    /// 見出しの2つの口と、その下の一覧
+    private var page: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: JPSpace.s) {
+                tabs.viewTypeBoundary()
+                switch tab {
+                case .wishes: wishes
+                case .plans: planList
+                }
+            }
+            .padding(.horizontal, JPSpace.l)
+            .padding(.top, JPSpace.xs)
+            .padding(.bottom, JPSpace.xl)
+        }
+        .webScreen()
+        .toolbar(.hidden, for: .navigationBar)
     }
 
     // MARK: - 2つの側
@@ -189,6 +195,7 @@ struct MapWishlistSheet: View {
             .disabled(split == nil || items.isEmpty)
             .accessibilityIdentifier("map.wishSheet.create")
         }
+        .viewTypeBoundary()
         if split != nil, keys.isEmpty {
             // シートの中で全部外した
             EmptyState(icon: nil, title: L("行きたい場所はまだありません", "No saved places yet"),
@@ -197,12 +204,13 @@ struct MapWishlistSheet: View {
             let byKey = forecastByKey
             VStack(spacing: 0) {
                 ForEach(items) { item in
-                    row(item, forecast: byKey[item.key])
+                    row(item, forecast: byKey[item.key]).viewTypeBoundary()
                 }
                 if !split.pinned.isEmpty {
-                    linkRow(MapWishlistSheetText.mapLink, systemImage: "map", id: "map.wishSheet.map") { showMap = true }
+                    linkRow(MapWishlistSheetText.mapLink, systemImage: "map", id: "map.wishSheet.map") { showMap = true }.viewTypeBoundary()
                 }
             }
+            .viewTypeBoundary()
             if showsWeather, case .loaded(let forecast) = weather {
                 AppleWeatherAttributionRow(legalURL: forecast.attribution.legalURL)
                     .padding(.top, JPSpace.xs)
@@ -356,11 +364,12 @@ struct MapWishlistSheet: View {
                         .padding(.vertical, JPSpace.m)
                 }
                 ForEach(plans.plans) { plan in
-                    planRow(plan)
+                    planRow(plan).viewTypeBoundary()
                 }
                 linkRow(MapWishlistSheetText.allPlansLink, systemImage: "calendar", id: "map.wishSheet.allPlans") {
                     showAllPlans = true
                 }
+                    .viewTypeBoundary()
             }
         }
     }
@@ -468,4 +477,27 @@ struct MapWishlistSheet: View {
     static let rowHeight: CGFloat = 68
     static let thumbSize: CGFloat = 52
     static let markSize: CGFloat = 24
+}
+
+extension MapWishlistSheet {
+    /// 段と部品ごとの具体的な型（`ScreenTypeStackTests` が入れ子の深さを測る）。部品を足したらここにも足す
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = MapWishlistSheet
+        typealias D = ViewTypeDepth
+        return [
+            ("body", V.Body.self),
+            ("page", D.type { (v: V) in v.page }),
+            ("tabs", D.type { (v: V) in v.tabs }),
+            ("tabButton", D.type { (v: V, a: MapWishlistSheetText.Tab, b: String) in v.tabButton(a, title: b) }),
+            ("wishes", D.type { (v: V) in v.wishes }),
+            ("row", D.type { (v: V, a: SavedSpotsMap.Item, b: LightForecast.Place?) in v.row(a, forecast: b) }),
+            ("secondLine", D.type { (v: V, a: SavedSpotsMap.Item, b: String?) in v.secondLine(a, line: b) }),
+            ("thumbnail", D.type { (v: V, a: SavedSpotsMap.Item) in v.thumbnail(a) }),
+            ("mark", D.type { (v: V, a: Int?, b: Bool) in v.mark(order: a, selectable: b) }),
+            ("linkRow", D.type { (v: V, a: String, b: String, c: String, d: @escaping () -> Void) in v.linkRow(a, systemImage: b, id: c, action: d) }),
+            ("planList", D.type { (v: V) in v.planList }),
+            ("planRow", D.type { (v: V, a: TripPlan) in v.planRow(a) }),
+            ("createCover", D.type { (v: V) in v.createCover }),
+        ]
+    }
 }

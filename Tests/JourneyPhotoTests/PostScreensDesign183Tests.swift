@@ -212,7 +212,7 @@ final class PostScreensDesign183Tests: XCTestCase {
         let list = slice(view, from: "LazyVStack(alignment: .leading, spacing: 0) {", to: ".padding(.bottom, JPSpace.screenEnd)")
         // 帯 → 絞り込みと切り替えの1段 → 格子 → 容量の注記
         assertInOrder(["bands", "viewRow", "grid", "rows", "if !selecting { storageRow }"], in: list, "下書きの一覧の並び")
-        XCTAssertFalse(list.contains("chips\n"), "絞り込みが別の段に残っている")
+        XCTAssertFalse(list.contains("chips"), "絞り込みが別の段に残っている")
         let row = slice(view, from: "private var viewRow: some View {", to: "private func layoutButton(")
         assertInOrder(["chips", "layoutButton(.grid"], in: row, "絞り込みと切り替えの1段")
         XCTAssertFalse(view.contains("gridHint"), "「長押しで…」の一言が残っている")

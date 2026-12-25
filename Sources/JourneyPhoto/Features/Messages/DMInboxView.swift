@@ -105,30 +105,8 @@ struct DMInboxView: View {
     var body: some View {
         // UI テストのときだけ: body の評価を数える（`PerfTimeline`・札 #594 の下調べ。無効なら何もしない）
         let _ = PerfTimeline.shared.count("body.dmInbox")
-        Group {
-            if auth.isResolving {
-                ScrollView { JPLoadingState(kind: .people).padding(.horizontal, JPSpace.gutter) }
-            } else if auth.userId == nil {
-                SignInView(reason: L("メッセージを見るにはログインしてください", "Sign in to see your messages"),
-                           signUpReason: SignUpBenefit.message.signUpReason)
-            } else {
-                content
-            }
-        }
-        .webScreen()
-        .navigationTitle(DMText.title)
-        .navigationBarTitleDisplayMode(.inline)
-        .navigationDestination(item: entry) { entry in
-            // 会話を開いたまま別の会話の知らせを押したとき、前の会話の画面の状態（読んだ通、打ちかけの文、名前）を
-            // 引き継がない（お知らせの `NotificationsView` と同じ理由と形・2026-12-21）
-            destinationView(entry.route)
-                .id(entry)
-        }
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                if auth.userId != nil { newMessageButton }
-            }
-        }
+        page
+        .viewTypeBoundary()
         .sheet(isPresented: $showNewMessage, onDismiss: {
             if browsesHome {
                 browsesHome = false
@@ -175,6 +153,34 @@ struct DMInboxView: View {
         .onChange(of: auth.userId) { _, _ in route = nil }
         .onAppear { takeOpenRequest() }
         .onChange(of: openConversation) { _, _ in takeOpenRequest() }
+    }
+
+    /// ログインの前後の中身と、題、先の画面、右上の鉛筆
+    private var page: some View {
+        Group {
+            if auth.isResolving {
+                ScrollView { JPLoadingState(kind: .people).padding(.horizontal, JPSpace.gutter) }
+            } else if auth.userId == nil {
+                SignInView(reason: L("メッセージを見るにはログインしてください", "Sign in to see your messages"),
+                           signUpReason: SignUpBenefit.message.signUpReason)
+            } else {
+                content.viewTypeBoundary()
+            }
+        }
+        .webScreen()
+        .navigationTitle(DMText.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(item: entry) { entry in
+            // 会話を開いたまま別の会話の知らせを押したとき、前の会話の画面の状態（読んだ通、打ちかけの文、名前）を
+            // 引き継がない（お知らせの `NotificationsView` と同じ理由と形・2026-12-21）
+            destinationView(entry.route)
+                .id(entry)
+        }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                if auth.userId != nil { newMessageButton }
+            }
+        }
     }
 
     /// `route` に開いた回の番号を付けたもの（積むのはこちら・戻ったら `route` を空にする）
@@ -298,7 +304,7 @@ struct DMInboxView: View {
                     }
                 }
             case .loaded:
-                list
+                list.viewTypeBoundary()
             }
         }
     }
@@ -310,7 +316,21 @@ struct DMInboxView: View {
         // 1対1・旅行プラン・グループを時刻の順に混ぜた一覧（2026-11-20 判断・案の画面 4。前は旅行プランを上にまとめていた）
         let items = MessagesInboxItem.merged(dms: threads, trips: trips, groups: groups)
         let requestCount = self.requestCount
-        return List {
+        return rows(items, requestCount: requestCount)
+        .viewTypeBoundary()
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .contentMargins(.bottom, JPSpace.screenEnd, for: .scrollContent)
+        .task(id: "\(auth.userId ?? "-")#\(store.phase == .loaded && threads.isEmpty && requestCount == 0)") {
+            await loadFaces()
+        }
+        .refreshable { await reload() }
+        .accessibilityIdentifier("dm.inbox")
+    }
+
+    /// 一覧の行（リクエスト → 空の案内か、会話・旅行プラン・グループ）
+    private func rows(_ items: [MessagesInboxItem], requestCount: Int) -> some View {
+        List {
             if requestCount > 0 {
                 requestEntry.inboxRow()
             }
@@ -343,14 +363,6 @@ struct DMInboxView: View {
                 }
             }
         }
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
-        .contentMargins(.bottom, JPSpace.screenEnd, for: .scrollContent)
-        .task(id: "\(auth.userId ?? "-")#\(store.phase == .loaded && threads.isEmpty && requestCount == 0)") {
-            await loadFaces()
-        }
-        .refreshable { await reload() }
-        .accessibilityIdentifier("dm.inbox")
     }
 
     /// 受信箱の1行（1対1・旅行プランの会話・グループ。どれも同じ高さ・未読は真鍮の点と太字）
@@ -447,6 +459,7 @@ struct DMInboxView: View {
             .overlay(alignment: .bottom) {
                 Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
             }
+            .viewTypeBoundary()
         }
         .buttonStyle(.plain)
         .accessibilityLabel(L("リクエスト\(requestCount)件", "Requests, \(requestCount)"))
@@ -460,5 +473,24 @@ extension View {
         listRowInsets(EdgeInsets(top: 0, leading: gutter, bottom: 0, trailing: gutter))
             .listRowSeparator(.hidden)
             .listRowBackground(WebTheme.background)
+    }
+}
+
+extension DMInboxView {
+    /// 段と部品ごとの具体的な型（`ScreenTypeStackTests` が入れ子の深さを測る）。部品を足したらここにも足す
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = DMInboxView
+        typealias D = ViewTypeDepth
+        return [
+            ("body", V.Body.self),
+            ("destinationView", D.type { (v: V, a: DMRoute) in v.destinationView(a) }),
+            ("page", D.type { (v: V) in v.page }),
+            ("content", D.type { (v: V) in v.content }),
+            ("list", D.type { (v: V) in v.list }),
+            ("rows", D.type { (v: V, a: [MessagesInboxItem], b: Int) in v.rows(a, requestCount: b) }),
+            ("itemRow", D.type { (v: V, a: MessagesInboxItem) in v.itemRow(a) }),
+            ("newMessageButton", D.type { (v: V) in v.newMessageButton }),
+            ("requestEntry", D.type { (v: V) in v.requestEntry }),
+        ]
     }
 }

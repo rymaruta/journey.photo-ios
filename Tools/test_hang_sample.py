@@ -7,6 +7,7 @@
 必ず出すことを、偽の `sample` と本物の待つだけのプロセスで確かめる。行の形は run 1683 のログの行そのもの。"""
 import os
 import pathlib
+import shutil
 import subprocess
 import tempfile
 import time
@@ -112,7 +113,7 @@ class HangSampleTests(unittest.TestCase):
 class HangSampleRunningAppTests(unittest.TestCase):
     """札 #776: 試験の途中のアプリに lldb を付けると、付いている間アプリが止まって試験が落ちる（run 1172）"""
 
-    def run_with_failing_sample(self, line, wait):
+    def run_with_failing_sample(self, line, wait, slow_tail=False):
         with tempfile.TemporaryDirectory() as name:
             d = pathlib.Path(name)
             log = d / "xcodebuild-full.log"
@@ -123,6 +124,10 @@ class HangSampleRunningAppTests(unittest.TestCase):
             xcrun.write_text(f"#!/bin/bash\necho called >> {d}/lldb-called\n")
             for f in (tool, xcrun):
                 f.chmod(0o755)
+            if slow_tail:
+                tail = d / "tail"
+                tail.write_text(f'#!/bin/bash\nsleep 1.5\nexec {shutil.which("tail")} "$@"\n')
+                tail.chmod(0o755)
             app = subprocess.Popen(["sleep", "63.5"])
             # /tmp の前の回の控えに当たらないように消しておく（中身があると sample が取れた扱いになる）
             pathlib.Path(f"/tmp/hang-{app.pid}.txt").unlink(missing_ok=True)
@@ -161,6 +166,13 @@ class HangSampleRunningAppTests(unittest.TestCase):
     def test_app_being_closed_still_gets_lldb(self):
         called, _ = self.run_with_failing_sample(
             "    t =     0.94s         Terminate com.journeyphoto.JourneyPhoto.staging:{pid}", "lldb でも取れない")
+        self.assertTrue(called)
+
+    def test_line_right_after_the_start_is_not_lost_when_tail_opens_late(self):
+        """混んだ台では tail がログを開くのが遅れる。「見張りを始めた」の直後の行を取りこぼさないこと（#1078 の赤）"""
+        called, _ = self.run_with_failing_sample(
+            "    t =     0.94s         Terminate com.journeyphoto.JourneyPhoto.staging:{pid}", "lldb でも取れない",
+            slow_tail=True)
         self.assertTrue(called)
 
 

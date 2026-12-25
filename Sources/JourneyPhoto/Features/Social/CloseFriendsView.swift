@@ -71,6 +71,48 @@ struct CloseFriendsView: View {
         // 2026-12-10 判断（設定の案 A）: 素の一覧（`.plain`）にして、左右の端を設定と同じ 16 に（`jpPlainListRow`）。
         // 前は iOS の一覧の既定の形で行が端から約 36 入り、1つめの見出しだけ iOS の灰色の字、2つめは真鍮の眉ラベルと割れていた。
         // 見出しはどちらも真鍮の眉ラベル（`JPEyebrowLine`）。0人・読み込み中は共通の部品（`EmptyState`・`JPLoadingState`）
+        rows
+        .viewTypeBoundary()
+        .listStyle(.plain)
+        .webScreen()
+        .navigationTitle(L("親しい友達", "Close friends"))
+        .navigationBarTitleDisplayMode(.inline)
+        // 変更がある間・送っている間は標準の戻るを隠し、自前の戻るで確かめる
+        // （左端から払って戻るのも止まる）。上限を超えている間は保存できないので、
+        // 「保存して戻る」を選択肢に出さない
+        .unsavedLeaveGuard(leave, isPresented: $confirmLeave, canSave: !overLimit,
+                           message: L("保存せずに戻ると、選んだ人は「親しい友達」に入りません。",
+                                      "If you go back without saving, your picks won't be applied."),
+                           onSave: { Task { await save() } },
+                           onDiscard: { dismiss() })
+        .toolbar {
+            // **保存は右上**（板 39）。変えたものが無い間・上限を超えている間は押せない
+            ToolbarItem(placement: .topBarTrailing) {
+                if isSaving {
+                    ProgressView()
+                } else {
+                    Button(Labels.Common.save) {
+                        Task { await save() }
+                    }
+                    .font(.body.weight(.semibold))
+                    // 押せない間は真鍮にしない（明示した色は disabled でも薄くならない）
+                    .foregroundStyle(canSave ? WebTheme.accent : WebTheme.muted2)
+                    .disabled(!canSave)
+                }
+            }
+        }
+        .alert(L("保存できませんでした", "Couldn't save"),
+               isPresented: Binding(get: { saveError != nil },
+                                    set: { if !$0 { saveError = nil } })) {
+            Button(Labels.Common.close, role: .cancel) {}
+        } message: {
+            Text(saveError ?? "")
+        }
+        .task { await load() }
+    }
+
+    /// 一覧の行（説明 → 知らせか骨格か空 → 探す欄 → 一覧に出ない人 → フォロー中）
+    private var rows: some View {
         List {
             // **効くのは写真だけ。** ストーリーは常にフォロワーだけに出る
             // （`api-user/src/storyVisibility.ts`・2026-09-22）。入口は写真の
@@ -138,42 +180,6 @@ struct CloseFriendsView: View {
                 }
             }
         }
-        .listStyle(.plain)
-        .webScreen()
-        .navigationTitle(L("親しい友達", "Close friends"))
-        .navigationBarTitleDisplayMode(.inline)
-        // 変更がある間・送っている間は標準の戻るを隠し、自前の戻るで確かめる
-        // （左端から払って戻るのも止まる）。上限を超えている間は保存できないので、
-        // 「保存して戻る」を選択肢に出さない
-        .unsavedLeaveGuard(leave, isPresented: $confirmLeave, canSave: !overLimit,
-                           message: L("保存せずに戻ると、選んだ人は「親しい友達」に入りません。",
-                                      "If you go back without saving, your picks won't be applied."),
-                           onSave: { Task { await save() } },
-                           onDiscard: { dismiss() })
-        .toolbar {
-            // **保存は右上**（板 39）。変えたものが無い間・上限を超えている間は押せない
-            ToolbarItem(placement: .topBarTrailing) {
-                if isSaving {
-                    ProgressView()
-                } else {
-                    Button(Labels.Common.save) {
-                        Task { await save() }
-                    }
-                    .font(.body.weight(.semibold))
-                    // 押せない間は真鍮にしない（明示した色は disabled でも薄くならない）
-                    .foregroundStyle(canSave ? WebTheme.accent : WebTheme.muted2)
-                    .disabled(!canSave)
-                }
-            }
-        }
-        .alert(L("保存できませんでした", "Couldn't save"),
-               isPresented: Binding(get: { saveError != nil },
-                                    set: { if !$0 { saveError = nil } })) {
-            Button(Labels.Common.close, role: .cancel) {}
-        } message: {
-            Text(saveError ?? "")
-        }
-        .task { await load() }
     }
 
     /// 「名前で探す」（板 39）。表示名と @ユーザー名で絞る。欄は共通の部品（`PeopleSearchField`）
@@ -201,6 +207,7 @@ struct CloseFriendsView: View {
                 Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
             }
             .contentShape(Rectangle())
+            .viewTypeBoundary()
         }
         .buttonStyle(.plain)
         // 送っている間は選び直させない（送っている差分と画面がずれる）
@@ -419,4 +426,19 @@ enum CloseFriendsText {
     }
     /// 0人の印（人の線画・`EmptyState`）
     static let emptyIcon = "person.2"
+}
+
+extension CloseFriendsView {
+    /// 段と部品ごとの具体的な型（`ScreenTypeStackTests` が入れ子の深さを測る）。部品を足したらここにも足す
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = CloseFriendsView
+        typealias D = ViewTypeDepth
+        return [
+            ("body", V.Body.self),
+            ("rows", D.type { (v: V) in v.rows }),
+            ("searchField", D.type { (v: V) in v.searchField }),
+            ("row", D.type { (v: V, a: FollowUser) in v.row(a) }),
+            ("pickMark", D.type { (v: V, a: Bool) in v.pickMark(a) }),
+        ]
+    }
 }

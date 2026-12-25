@@ -87,32 +87,8 @@ struct TrunkGachaView: View {
     private var cannotTurn: Bool { coins == 0 || offline || complete }
 
     var body: some View {
-        GeometryReader { geo in
-            let k = min(1, max(0.55, (Double(geo.size.height) - 190) / Self.machine.h), (Double(geo.size.width) - 40) / Self.machine.w)
-            ZStack(alignment: .topLeading) {
-                VStack(spacing: 0) {
-                    machine
-                        .scaleEffect(k, anchor: .top)
-                        .frame(width: Self.machine.w * k, height: Self.machine.h * k, alignment: .top)
-                        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named(Self.space)) }, action: { machineFrame = $0 })
-                        .frame(maxWidth: .infinity)
-                        .padding(.top, 4)
-                    coinRow
-                        .padding(.top, 2)
-                    Spacer(minLength: 8)
-                    bottom
-                }
-                // 入れ口へ飛ぶ硬貨（顔を見せたまま・羅針盤の 26pt）
-                if let flyAt {
-                    TrunkCoinMark(size: 26)
-                        .scaleEffect(flyScale)
-                        .opacity(flyOpacity)
-                        .position(x: flyAt.x, y: flyAt.y)
-                        .allowsHitTesting(false)
-                }
-            }
-            .coordinateSpace(.named(Self.space))
-        }
+        stage
+        .viewTypeBoundary()
         .background { TrunkStyle.stageBackground(centerY: 0.38) }
         .navigationTitle(L("カプセルの機械", "Capsule machine"))
         .navigationBarTitleDisplayMode(.inline)
@@ -149,6 +125,37 @@ struct TrunkGachaView: View {
         .accessibilityIdentifier("trunk.gacha")
     }
 
+    /// 機械と硬貨と主ボタンの並び（画面の高さに合わせて機械を縮める）
+    private var stage: some View {
+        GeometryReader { geo in
+            let k = min(1, max(0.55, (Double(geo.size.height) - 190) / Self.machine.h), (Double(geo.size.width) - 40) / Self.machine.w)
+            ZStack(alignment: .topLeading) {
+                VStack(spacing: 0) {
+                    machine
+                        .viewTypeBoundary()
+                        .scaleEffect(k, anchor: .top)
+                        .frame(width: Self.machine.w * k, height: Self.machine.h * k, alignment: .top)
+                        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named(Self.space)) }, action: { machineFrame = $0 })
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 4)
+                    coinRow.viewTypeBoundary()
+                        .padding(.top, 2)
+                    Spacer(minLength: 8)
+                    bottom.viewTypeBoundary()
+                }
+                // 入れ口へ飛ぶ硬貨（顔を見せたまま・羅針盤の 26pt）
+                if let flyAt {
+                    TrunkCoinMark(size: 26)
+                        .scaleEffect(flyScale)
+                        .opacity(flyOpacity)
+                        .position(x: flyAt.x, y: flyAt.y)
+                        .allowsHitTesting(false)
+                }
+            }
+            .coordinateSpace(.named(Self.space))
+        }
+    }
+
     // MARK: 機械（モックの絵の寸法そのまま）
 
     private var machine: some View {
@@ -169,7 +176,7 @@ struct TrunkGachaView: View {
                 .frame(width: 20, height: 12)
                 .offset(x: 140, y: -8)
                 .zIndex(2)
-            globe.offset(x: 20, y: 12)
+            globe.viewTypeBoundary().offset(x: 20, y: 12)
             // 球と胴の間の真鍮の帯（上の照りと、下の影）
             RoundedRectangle(cornerRadius: 6)
                 .fill(LinearGradient(stops: [Gradient.Stop(color: Color(trunk: TrunkRGBA(0xF2DFAE)), location: 0),
@@ -180,7 +187,7 @@ struct TrunkGachaView: View {
                 .frame(width: 216, height: 22)
                 .shadow(color: Color.black.opacity(0.6), radius: 2, x: 0, y: 3)
                 .offset(x: 42, y: 254)
-            cabinet.offset(x: 30, y: 272)
+            cabinet.viewTypeBoundary().offset(x: 30, y: 272)
             // 脚と足もとの真鍮の帯、足もとの光
             ForEach([40.0, 230.0], id: \.self) { x in
                 UnevenRoundedRectangle(bottomLeadingRadius: 6, bottomTrailingRadius: 6)
@@ -213,7 +220,7 @@ struct TrunkGachaView: View {
                                    Gradient.Stop(color: Color.white.opacity(0.02), location: 0.6),
                                    Gradient.Stop(color: Color.black.opacity(0.25), location: 1)],
                            center: UnitPoint(x: 0.35, y: 0.3), startRadius: 0, endRadius: 180)
-            capsuleLayers
+            capsuleLayers.viewTypeBoundary()
             TrunkGachaGlass()
             if phase == .idle && !reduceMotion {
                 TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !visible)) { ctx in
@@ -255,9 +262,9 @@ struct TrunkGachaView: View {
     private var cabinet: some View {
         ZStack(alignment: .topLeading) {
             TrunkGachaCabinetBody()
-            coinSlot.offset(x: 30, y: 54)
-            crankControl.offset(x: 107, y: 42)
-            outlet.offset(x: 70, y: 162)
+            coinSlot.viewTypeBoundary().offset(x: 30, y: 54)
+            crankControl.viewTypeBoundary().offset(x: 107, y: 42)
+            outlet.viewTypeBoundary().offset(x: 70, y: 162)
         }
         .frame(width: 240, height: 250, alignment: .topLeading)
     }
@@ -1555,5 +1562,27 @@ private extension Animation {
     /// `TrunkMotion` の曲線が使われずに残っていた。曲線の決まりは `TrunkMotion` の1か所だけにする
     static func timingCurve(_ curve: TrunkBezier, duration: Double) -> Animation {
         .timingCurve(curve.x1, curve.y1, curve.x2, curve.y2, duration: duration)
+    }
+}
+
+extension TrunkGachaView {
+    /// 段と部品ごとの具体的な型（`ScreenTypeStackTests` が入れ子の深さを測る）。部品を足したらここにも足す
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = TrunkGachaView
+        typealias D = ViewTypeDepth
+        return [
+            ("body", V.Body.self),
+            ("stage", D.type { (v: V) in v.stage }),
+            ("machine", D.type { (v: V) in v.machine }),
+            ("globe", D.type { (v: V) in v.globe }),
+            ("capsuleLayers", D.type { (v: V) in v.capsuleLayers }),
+            ("cabinet", D.type { (v: V) in v.cabinet }),
+            ("coinSlot", D.type { (v: V) in v.coinSlot }),
+            ("crankControl", D.type { (v: V) in v.crankControl }),
+            ("outlet", D.type { (v: V) in v.outlet }),
+            ("coinRow", D.type { (v: V) in v.coinRow }),
+            ("bottom", D.type { (v: V) in v.bottom }),
+            ("completeControls", D.type { (v: V) in v.completeControls }),
+        ]
     }
 }

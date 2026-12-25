@@ -33,7 +33,7 @@ final class PassViewerPagerTests: XCTestCase {
     /// 上の眉の下に枚数を重ねて出さない・案内は「次のカード」を言わない（ボタンで分かる）
     func testViewerWiring() throws {
         let viewer = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassViewerView.swift")
-        for part in ["pager\n                    actions(current)",
+        for part in ["pager.viewTypeBoundary()\n                    actions(current)",
                      "PassViewerPager.canGoBack(index: index, count: count)",
                      "PassViewerPager.canGoForward(index: index, count: count)",
                      ".disabled(!enabled)", ".opacity(enabled ? 1 : PassViewerPager.disabledOpacity)",
