@@ -240,6 +240,7 @@ final class OthersPhotoExportGuardTests: XCTestCase {
         "Features/Common/DownsampledRemoteImage.swift": "一覧の縮小画像を見せるだけ（外へ出さない）",
         // 1.2.0 の統合（札 #714 の本棚）で増えた。どちらも見せるだけで、画像を外へ出したり自分の物に入れたりしない（2026-11-23 確かめた）
         "Features/Trips/TripBookStage.swift": "本棚の背の細い絵と、開くときの表紙の読み込み（`DownsampledRemoteImage.unkeptImage`・上限つきの控えに置いて見せるだけ・2026-12-08）",
+        "Features/Trips/TripTraceModel.swift": "たどった場所の線をなぞる窓の小さい版の先読み（`DownsampledRemoteImage.unkeptImage`・見せるだけで、外へ出す道も保存も無い・2026-12-22）",
         "Features/Trips/OfflineTripLive.swift": "電波なしで使う旅の材料をアプリの中にだけ置く",
         "Services/DailyQuizService.swift": "クイズの JSON",
         "Services/OfficialSpotService.swift": "観光スポットの JSON・本文",

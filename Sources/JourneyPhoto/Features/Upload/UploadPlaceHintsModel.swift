@@ -18,19 +18,44 @@ final class UploadPlaceHintsModel: ObservableObject {
     @Published private(set) var nearbyByKey: [String: [NearbyPlace]] = [:]
     /// 写真ライブラリで同じ頃に撮った写真の位置（位置の無い写真ごと）。見つからなかった写真は入れない
     @Published private(set) var libraryCoords: [UUID: Photo.Coords] = [:]
+    /// 近くの観光スポットを探す索引（まだ読んでいなければ nil。読めなければ空）
+    @Published private(set) var spotIndex: [OfficialSpot]?
+    /// 位置ごとの近くの観光スポット。画面は描くたびに写真ごとに聞くので、7,000行あまりを毎回たどらない
+    /// （2026-12-23。何枚かを並べて開くと、写真の数×描く回数だけたどって画面が固まっていた）
+    private var spotsByPosition: [Photo.Coords: [OfficialSpot]] = [:]
 
     private let findNearby: (Photo.Coords) async -> [NearbyPlace]
     private let libraryCoordsNear: (Date) async -> Photo.Coords?
     private let canReadLibrary: () -> Bool
+    private let findSpots: (Photo.Coords, [OfficialSpot]) -> [OfficialSpot]
     /// ライブラリを引き終えた写真（見つからなかった写真も入れる・引き直さない）
     private var libraryLooked = Set<UUID>()
 
     init(findNearby: @escaping (Photo.Coords) async -> [NearbyPlace] = { await NearbyPlaceFinder.places(around: $0) },
          libraryCoordsNear: @escaping (Date) async -> Photo.Coords? = { await PhotoLibrary.coords(takenNear: $0) },
-         canReadLibrary: @escaping () -> Bool = { PhotoLibrary.canRead(PhotoLibrary.status) }) {
+         canReadLibrary: @escaping () -> Bool = { PhotoLibrary.canRead(PhotoLibrary.status) },
+         findSpots: @escaping (Photo.Coords, [OfficialSpot]) -> [OfficialSpot] = {
+             PlaceSpotSuggestions.suggestions(query: "", near: $0, index: $1)
+         }) {
         self.findNearby = findNearby
         self.libraryCoordsNear = libraryCoordsNear
         self.canReadLibrary = canReadLibrary
+        self.findSpots = findSpots
+    }
+
+    /// 観光スポットの索引を入れる
+    func useSpots(_ index: [OfficialSpot]) {
+        spotsByPosition = [:]
+        spotIndex = index
+    }
+
+    /// その位置の近くの観光スポット（近い順）。同じ位置は1回だけ探す。索引を読む前は空
+    func nearSpots(around coords: Photo.Coords) -> [OfficialSpot] {
+        guard let spotIndex else { return [] }
+        if let known = spotsByPosition[coords] { return known }
+        let found = findSpots(coords, spotIndex)
+        spotsByPosition[coords] = found
+        return found
     }
 
     /// 投稿の写真1枚ぶんの手がかり

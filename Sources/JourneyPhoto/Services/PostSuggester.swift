@@ -33,21 +33,29 @@ enum PostSuggester {
         return await generate(filled)
     }
 
+    /// 読む時間の上限（秒）。過ぎたら写っているもの無しで題を作る
+    private static let labelLimit: TimeInterval = 12
+
     /// 写真に写っているもの（Vision の分類の識別子）。読めなければ空。
     /// `minimum` は確からしさの下限（AI の材料は `PostSuggest.labelConfidence`、題に直に入れる型は `PostTitleIdeas.labelConfidence`）
     static func labels(for image: Data, minimum: Float = PostSuggest.labelConfidence) async -> [String] {
         #if canImport(Vision) && os(iOS)
-        return await Task.detached(priority: .utility) { () -> [String] in
+        // 分類は同期で長く止まる。並行処理の共有の糸を占めると、画面の仕事まで待たせる（`MichiReadRunner` の注記）ので、
+        // 専用の列で、時間を区切って読む（2026-12-25）。呼んだ側が取り消されても読み終える（同じ写真は1回だけ読む）
+        let reading = Task.detached(priority: .utility) { await MichiReadRunner.run(limit: labelLimit, qos: .utility) { time -> [String]? in
             let request = VNClassifyImageRequest()
+            time.onCancel { request.cancel() }
+            guard !time.isOver else { return nil }
             let handler = VNImageRequestHandler(data: image, options: [:])
-            do { try handler.perform([request]) } catch { return [] }
+            do { try handler.perform([request]) } catch { return nil }
             let observations = request.results ?? []
             return observations
                 .filter { $0.confidence >= minimum }
                 .sorted { $0.confidence > $1.confidence }
                 .prefix(PostSuggest.labelCount)
                 .map(\.identifier)
-        }.value
+        } }
+        return await reading.value ?? []
         #else
         return []
         #endif

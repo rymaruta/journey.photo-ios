@@ -68,7 +68,7 @@ struct TripBookView: View {
                     .padding(.top, JPSpace.m)
                 reelButton
                 if let stops = summary?.stops, !stops.isEmpty {
-                    TripBookRouteCard(stops: stops, routeLine: summary?.routeLine)
+                    TripBookRouteCard(stops: stops, routeLine: summary?.routeLine, trace: summary?.trace, isPublic: isPublic)
                         .padding(.horizontal, JPSpace.gutter)
                         .padding(.top, JPSpace.xl)
                 }
@@ -360,19 +360,9 @@ struct TripBookView: View {
         }
     }
 
-    /// 写真の詳細へ。旅の一冊の写真は持ち主の写真だけ（`TripBook.shelfTrips`）。
-    /// 投稿直後の写真は個別ページがまだ無い（`PhotoLink`）ので、公開一覧に載っているかで決める（`isPublic`）
+    /// 写真の詳細へ（`TripBookPhotoLink`）
     private func photoLink<Label: View>(_ photo: Photo, @ViewBuilder label: () -> Label) -> some View {
-        NavigationLink {
-            PhotoDetailView(photo: photo, fromPublicFeed: isPublic(photo), context: book.photos)
-        } label: {
-            label()
-                // 絵だけのリンク。写真の題（無ければ撮影地）を読み上げる
-                .accessibilityElement(children: .ignore)
-                .accessibilityAddTraits(.isImage)
-                .accessibilityLabel(photo.accessibilityText)
-        }
-        .buttonStyle(.plain)
+        TripBookPhotoLink(photo: photo, isPublic: isPublic, context: { book.photos }, label: label())
     }
 
     /// 1枚を大きく。写真のすぐ下に、題・本文1行・時刻・撮影地・曲の行（札 #859）

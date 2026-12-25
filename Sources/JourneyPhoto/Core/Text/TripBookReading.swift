@@ -118,6 +118,8 @@ enum TripBookReading {
         /// たどった場所（2か所以上のときだけ。上限 `routeStopLimit`）
         let stops: [TripBook.RouteStop]
         let routeLine: String?
+        /// 線をなぞって写真をめくる並び（`TripRouteTrace`）。写真や場所が足りない旅は nil（今までの図だけ）
+        let trace: TripRouteTrace?
         let rows: [TripBook.PageRow]
         /// 日めくりの見出しの id（並びの順）
         let dayIDs: [String]
@@ -132,11 +134,15 @@ enum TripBookReading {
         for day in days {
             pills[day.number] = pill(day: day.number, place: day.place, monthDay: TripBook.monthDay(day.date))
         }
+        let walk = TripBook.routeWalk(of: trip)
+        // 1か所の旅は図を出さない（`TripBook.routeStops` と同じ約束）
+        let shown = walk.stops.count >= 2 ? TripBook.sampledStopIndices(walk.stops, limit: routeStopLimit) : []
         return Summary(distance: distance,
                        figures: figures(photos: trip.photos.count, places: TripBook.placeCount(of: trip.photos),
                                         distance: distance, days: trip.days),
-                       stops: TripBook.sampledStops(TripBook.routeStops(of: trip), limit: routeStopLimit),
+                       stops: shown.map { walk.stops[$0] },
                        routeLine: routeLine(distance),
+                       trace: TripRouteTrace.make(of: trip, walk: walk, shownStops: shown),
                        rows: TripBook.pageRows(of: days),
                        dayIDs: days.map { TripBookPageFlip.headerID(day: $0.number) },
                        pills: pills)

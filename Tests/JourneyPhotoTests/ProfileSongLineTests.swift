@@ -60,10 +60,13 @@ final class ProfileSongLineTests: XCTestCase {
         XCTAssertEqual(ProfileBgmLine.ringTrackOpacity, 0.28, accuracy: 0.0001)
         // 曲名と歌手名は2段。段の間は板の曲の札の gap 2
         XCTAssertEqual(ProfileBgmLine.textSpacing, 2)
-        // 進みの線はジャケットの外 3pt まで出る。曲名との間（12）はそれより広い（線が字に掛からない）
-        XCTAssertGreaterThan(ProfileBgmLine.artworkSpacing, ProfileBgmLine.progressGap + ProfileBgmLine.progressLineWidth)
-        // 上下に 3pt はみ出しても、上のひとこと・下の旅の記録の札との間（どちらも 12）に収まる
-        XCTAssertLessThan(ProfileBgmLine.progressGap + ProfileBgmLine.progressLineWidth, JPSpace.s)
+        // 🔴 進みの線は 44 の枠に収まる（2026-12-24 owner「再生機はみ出してる」）。止まっている間のジャケットは 44 のまま
+        XCTAssertEqual(ProfileBgmLine.shownArtworkSide(playing: false), ProfileBgmLine.artworkSide)
+        let playing = ProfileBgmLine.shownArtworkSide(playing: true)
+        XCTAssertEqual(playing + (ProfileBgmLine.progressGap + ProfileBgmLine.progressLineWidth) * 2,
+                       ProfileBgmLine.artworkSide, accuracy: 0.001, "進みの線が枠からはみ出す")
+        XCTAssertEqual(ProfileBgmLine.shownArtworkRadius(playing: true) / playing,
+                       ProfileBgmLine.artworkRadius / ProfileBgmLine.artworkSide, accuracy: 0.0001, "縮めると角の割合が変わる")
         XCTAssertEqual(ProfileSongLine.brass, WebTheme.accent, "進みの線は真鍮")
     }
 

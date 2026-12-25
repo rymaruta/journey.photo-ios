@@ -280,6 +280,8 @@ enum DeviceTrips {
     static func tripTitle(of trip: LibraryTrip, name: String?) -> String {
         // 今日撮った写真の一冊は旅ではない（「明月院の写真」「今日の写真」・2026-12-21）
         if TodayDraft.isToday(trip) { return TodayDraft.title(name: name) }
+        // グループに持ち寄る写真は、名前がグループの名前（「金沢の4人へ」・2026-12-22）
+        if GroupPhotoShare.isGroup(trip) { return GroupPhotoShare.title(name: name) }
         if let name, !name.trimmingCharacters(in: .whitespaces).isEmpty {
             return L("\(name)の旅", "Trip to \(name)")
         }

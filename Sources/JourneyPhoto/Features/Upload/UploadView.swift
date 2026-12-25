@@ -90,11 +90,9 @@ struct UploadView: View {
     @State private var placeChipPicks: [UUID: UploadPlaceStatus.Chip] = [:]
     /// 「変える」で欄に字を打てるようにする合図（写真ごとの回数）
     @State private var placeFocusRequests: [UUID: Int] = [:]
-    /// 近くの観光スポットのチップに使う索引（チップを出す写真があるときだけ読む。読めなければ最近使った撮影地だけ）
-    @State private var chipSpotIndex: [OfficialSpot]?
     /// 最近使った撮影地（開いたとき・人が替わったときに読む）
     @State private var recentPlaceNames: [String] = []
-    /// 写真の近くの場所（寺、公園、店など）の候補（2026-12-14・`UploadPlaceHintsModel`）
+    /// 写真の近くの場所（寺、公園、店など）と観光スポットの候補（2026-12-14・`UploadPlaceHintsModel`）
     @StateObject private var placeHints = UploadPlaceHintsModel()
 
     /// 最初から入れておくタグ（今日のテーマの「参加する」から来たとき）。
@@ -1027,8 +1025,9 @@ struct UploadView: View {
         .task(id: model.wantsAutoSpotIndex) { await model.loadAutoSpotIndexIfNeeded() }
         // 撮影地の候補のチップの近くの観光スポット（チップを出す写真に位置の手がかりがあるときだけ・1回・2026-11-16 判断 A11）
         .task(id: wantsChipSpots) {
-            guard wantsChipSpots, chipSpotIndex == nil else { return }
-            chipSpotIndex = (try? await environment.spots.fetchIndex()) ?? []
+            guard wantsChipSpots, placeHints.spotIndex == nil else { return }
+            // 読めなければ空（最近使った撮影地と近くの場所だけを出す）
+            placeHints.useSpots((try? await environment.spots.fetchIndex()) ?? [])
         }
         // 撮影地の候補のチップの、写真の近くの場所（チップを出す写真が替わったとき・2026-12-14）
         .task(id: placeHintKey) {
@@ -2080,8 +2079,8 @@ struct UploadView: View {
         let center = placeHints.center(for: item, in: model.items, attaches: model.attachesLocation)
         var near: [OfficialSpot] = []
         var closeSpot = false
-        if let center, let index = chipSpotIndex {
-            near = PlaceSpotSuggestions.suggestions(query: "", near: center.coords, index: index)
+        if let center {
+            near = placeHints.nearSpots(around: center.coords)
             closeSpot = near.first?.coords.map {
                 TravelDistance.kilometers(from: center.coords, to: $0) <= UploadPlaceStatus.closeSpotKm
             } ?? false

@@ -15,6 +15,8 @@ struct CameraCapture: @unchecked Sendable {
     /// 一緒に投稿する、前に撮った自分の写真（端末の写真の id・`PHAsset.localIdentifier`）。撮った1枚の前に並べる
     /// （「2枚で投稿する」・2026-12-22 `AgainCompareView`）。本体は投稿の画面が読む（`UploadViewModel.accept(capture:)`）
     private(set) var earlierPhotoId: String?
+    /// 続けて撮って一緒に残した写真（撮った順・2026-12-22 `BurstChooserView`）。この1枚の後ろに並べる
+    private(set) var following: [CameraCapture] = []
     private let encode: () -> Data?
 
     init(image: UIImage, metadata: [CFString: Any], capturedAt: Date) {
@@ -36,6 +38,13 @@ struct CameraCapture: @unchecked Sendable {
     func paired(withEarlier id: String) -> CameraCapture {
         var copy = self
         copy.earlierPhotoId = id
+        return copy
+    }
+
+    /// 続けて撮った残りと一緒に投稿する形
+    func followed(by others: [CameraCapture]) -> CameraCapture {
+        var copy = self
+        copy.following = others
         return copy
     }
 

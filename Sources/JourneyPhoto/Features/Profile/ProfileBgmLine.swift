@@ -16,8 +16,9 @@ import UIKit
 /// - 再生の印: ジャケットの中央に、ガラスの丸 22（`jpGlass`）と白の ▶ 10（再生中は ⏸）。
 ///   **ジャケットは写真なので、上に置く印は白**（真鍮は置かない）
 /// - 試聴の進み（再生中だけ）: ジャケットの外を 1pt 空けて回る線。下地は真鍮 28% の 1pt、進みは真鍮 2pt・端は丸め・
-///   12 時から時計回り（`JacketEdge`）。**縁の外は黒地なので真鍮でよい**。線は重ねて描くだけで並びを動かさない
-///   （上下に 3pt はみ出す。上下の行とは 12 空いている）。「動きを減らす」がオンなら 1 秒ごとに飛び飛びで進める
+///   12 時から時計回り（`JacketEdge`）。**縁の外は黒地なので真鍮でよい**。「動きを減らす」がオンなら 1 秒ごとに飛び飛びで進める
+///   2026-12-24 判断（owner「再生機はみ出してる」）: 線は 44 の枠の中に収める。再生中だけジャケットを 38 に縮め、空いた所に線を引く。
+///   前は枠の外へ 3pt 出ていて、左が画面の端の線より飛び出し、2曲以上ではスクロールの枠で切れていた
 /// - 曲名は 15pt semibold の白（1行・…）、その下に歌手名 13pt の text-3（1行・…）。字の段は行の真ん中
 /// - 右の「Apple Music で聴く ↗」（審査の決まり 5.2.5・`AppleMusicLink`）は行の真ん中の高さ
 /// - 大きな文字の設定では、リンクを曲の下の行へ送る（曲名を潰さない）
@@ -58,10 +59,17 @@ struct ProfileBgmLine: View {
     nonisolated static let ringTrackOpacity: Double = 0.28
     /// 再生中の進みの太さ（2pt）
     nonisolated static let progressLineWidth: CGFloat = JPStroke.emphasis
-    /// 進みの線とジャケットの間（黒地の 1pt）。線はジャケットの外 3pt（間 1＋線 2）まで出る
+    /// 進みの線とジャケットの間（黒地の 1pt）
     nonisolated static let progressGap: CGFloat = 1
-    /// ジャケットと曲名の間（板の曲の札の gap 12。進みの線がはみ出す 3pt の外に 9pt 残す）と、
-    /// 曲名と歌手名の段の間（板の曲の札の gap 2）。
+    /// 描くジャケットの辺。再生中は、進みの線（間 1＋線 2）が 44 の枠に収まるだけ縮める
+    nonisolated static func shownArtworkSide(playing: Bool) -> CGFloat {
+        playing ? artworkSide - (progressGap + progressLineWidth) * 2 : artworkSide
+    }
+    /// 描くジャケットの角（辺に対する割合は変えない）
+    nonisolated static func shownArtworkRadius(playing: Bool) -> CGFloat {
+        artworkRadius * shownArtworkSide(playing: playing) / artworkSide
+    }
+    /// ジャケットと曲名の間（板の曲の札の gap 12）と、曲名と歌手名の段の間（板の曲の札の gap 2）。
     /// owner に見せた案 A の模型は 300px 幅に縮めた絵なので字と間が小さく見えるが、実寸は板の曲の札（曲名 15・歌手名 13・間 12）
     nonisolated static let artworkSpacing: CGFloat = JPSpace.s
     nonisolated static let textSpacing: CGFloat = 2
@@ -90,8 +98,10 @@ struct ProfileBgmLine: View {
                     playButton
                     HStack(spacing: JPSpace.s) {
                         fullLengthButton
-                        AppleMusicLink(song: song)
+                        AppleMusicLink(song: song, compact: song.youtubeId != nil)
                     }
+                    // どちらも折り返さない字なので、2つ並べても画面の幅（いちばん狭い 320 で 288）を超えない段で止める
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                 }
             } else {
                 HStack(spacing: JPSpace.s) {
@@ -191,7 +201,8 @@ struct ProfileBgmLine: View {
 
     /// 44×44 のジャケットと、上の ▶ ⏸。再生中は縁の外に試聴の進み
     private func jacket(playing: Bool) -> some View {
-        ZStack {
+        let side = Self.shownArtworkSide(playing: playing)
+        return ZStack {
             if let image = shownArtwork {
                 Image(uiImage: image)
                     .resizable()
@@ -200,12 +211,14 @@ struct ProfileBgmLine: View {
                 // 読んでいる間・読めない・入っていない: 同じ大きさの ♪ の四角（ストーリーの曲の札と同じ決まり）
                 WebTheme.surface7
                 Text(SongStickerPainter.fallbackNote)
-                    .font(.system(size: Self.artworkSide * SongStickerPainter.fallbackNoteScale, weight: .semibold))
+                    .font(.system(size: side * SongStickerPainter.fallbackNoteScale, weight: .semibold))
                     .foregroundStyle(Color.white.opacity(SongStickerPainter.fallbackNoteOpacity))
             }
         }
+        .frame(width: side, height: side)
+        .clipShape(RoundedRectangle(cornerRadius: Self.shownArtworkRadius(playing: playing)))
+        // 枠はいつも 44（再生しても曲名の位置は動かない）
         .frame(width: Self.artworkSide, height: Self.artworkSide)
-        .clipShape(RoundedRectangle(cornerRadius: Self.artworkRadius))
         .overlay {
             // ジャケットは写真なので、印は白（ガラスの丸の上）
             Image(systemName: ProfileSongLine.playSymbol(isPlaying: playing))
@@ -262,10 +275,10 @@ struct ProfileBgmLine: View {
             && visible.maxX > 0 && visible.minX < size.width
     }
 
-    /// ジャケットの外を回る線（下地の真鍮 28% と、進みの真鍮 2pt）。線の中心はジャケットの外 `progressGap + 線の半分`
+    /// ジャケットの外を回る線（下地の真鍮 28% と、進みの真鍮 2pt）。線の外側が 44 の枠の縁にそろう
     private func edge(progress: Double) -> some View {
-        let center = Self.progressGap + Self.progressLineWidth / 2
-        let shape = JacketEdge(cornerRadius: Self.artworkRadius + center)
+        let shape = JacketEdge(cornerRadius: Self.shownArtworkRadius(playing: true)
+                               + Self.progressGap + Self.progressLineWidth / 2)
         return ZStack {
             shape
                 .stroke(ProfileSongLine.brass.opacity(Self.ringTrackOpacity), lineWidth: Self.ringLineWidth)
@@ -274,7 +287,7 @@ struct ProfileBgmLine: View {
                 .stroke(ProfileSongLine.brass,
                         style: StrokeStyle(lineWidth: Self.progressLineWidth, lineCap: .round))
         }
-        .padding(-center)
+        .padding(Self.progressLineWidth / 2)
         .allowsHitTesting(false)
         // 進みは飛び飛びでよい（間隔ごとに描き直すだけ。アニメーションを付けない）
         .animation(nil, value: progress)

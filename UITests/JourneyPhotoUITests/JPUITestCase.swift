@@ -50,6 +50,30 @@ class JPUITestCase: XCTestCase {
         }
     }
 
+    /// 主スレッドの積みを 0.3 秒ごとにファイルへ書かせ（`-JPMainSampleFile`・`PerfMainSampler`・Debug のみ）、試験の終わりに、
+    /// 返事が遅かった行を同じ積みごとに数えてログへ出す（`measured [main-stall]`）。起動の前に呼ぶ。
+    /// 画面の木が取れないほど主スレッドが塞がっていても読める（2026-12-25・PR #1044）
+    func logMainStalls(_ app: XCUIApplication, _ name: String) {
+        let path = ScreenshotTests.mainSamplePath(name)
+        app.launchArguments += ["-JPPreviewPerfProbe", "YES", "-JPMainSampleFile", path]
+        addTeardownBlock {
+            let text = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
+            let lines = text.split(separator: "\n").compactMap { PerfMainTraceLine(String($0)) }
+            let slow = lines.filter(\.isSlow)
+            print("measured [main-stall] \(name) 行=\(lines.count) 遅い行=\(slow.count)")
+            var stacks: [String: (count: Int, first: String)] = [:]
+            for line in slow {
+                let head = line.frames.prefix(2).map { String($0.prefix(90)) }
+                let own = line.frames.filter { $0.hasPrefix("JourneyPhoto") }.prefix(6).map { String($0.prefix(110)) }
+                let wall = line.raw.components(separatedBy: " wall=").dropFirst().first?.prefix(12) ?? "-"
+                stacks[(head + ["…"] + own).joined(separator: " ; "), default: (0, String(wall))].count += 1
+            }
+            for (stack, seen) in stacks.sorted(by: { $0.value.count > $1.value.count }).prefix(25) {
+                print("measured [main-stall] \(name) \(seen.count)回 初め=\(seen.first) \(stack)")
+            }
+        }
+    }
+
     /// `jp()` が作ったアプリを、この試験の終わりに閉じる
     func closeAtEnd(_ app: XCUIApplication) {
         addTeardownBlock { JPAppClose.close(app) }
