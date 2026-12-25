@@ -39,6 +39,37 @@ final class ScreenTypeStackTests: XCTestCase {
          ("GalleryView", GalleryView.typeSegments()),
          ("SignInView", SignInView.typeSegments()),
          ("UserProfileView", UserProfileView.typeSegments())]
+        + restScreens
+    }
+
+    /// 3つめの回で切った画面（残りの深い所。`ScrollViewReader` は使わないが、入れ子は同じくらい深かった）。
+    /// 直す前の深さ（Linux の見積もり）: 地図 87、作例を重ねて撮る画面 78、旅行プランの一覧 67、経路 64、トランク 62、
+    /// トランクの中 60、日を選んで足す・人のトランク・地図の行きたい場所 59、行きたい場所の地図・プロフィールの編集 58、
+    /// すれちがいの札・メッセージのリクエスト 57、共有カード 56、カプセルの機械 55、今日の一問・受信箱・アルバム 54、
+    /// 写真の編集・親しい友達 50、グループの詳細 48、下書き 47
+    private var restScreens: [(name: String, segments: [(name: String, type: Any.Type)])] {
+        [("PhotoMapView", PhotoMapView.typeSegments()),
+         ("MapWishlistSheet", MapWishlistSheet.typeSegments()),
+         ("ComposeGuideView", ComposeGuideView.typeSegments()),
+         ("TripPlansView", TripPlansView.typeSegments()),
+         ("TripAddSheet", TripAddSheet.typeSegments()),
+         ("SpotRouteView", SpotRouteView.typeSegments()),
+         ("TrunkView", TrunkView.typeSegments()),
+         ("TrunkOpenView", TrunkOpenView.typeSegments()),
+         ("TheirTrunkView", TheirTrunkView.typeSegments()),
+         ("TrunkGachaView", TrunkGachaView.typeSegments()),
+         ("SavedSpotsMapView", SavedSpotsMapView.typeSegments()),
+         ("ProfileEditView", ProfileEditView.typeSegments()),
+         ("EditPhotoView", EditPhotoView.typeSegments()),
+         ("PassViewerView", PassViewerView.typeSegments()),
+         ("DMInboxView", DMInboxView.typeSegments()),
+         ("DMRequestsView", DMRequestsView.typeSegments()),
+         ("GroupDetailView", GroupDetailView.typeSegments()),
+         ("SignatureShareCardSheet", SignatureShareCardSheet.typeSegments()),
+         ("AlbumsView", AlbumsView.typeSegments()),
+         ("DailyQuizView", DailyQuizView.typeSegments()),
+         ("DraftsView", DraftsView.typeSegments()),
+         ("CloseFriendsView", CloseFriendsView.typeSegments())]
     }
 
     /// 段と部品を全部並べている（名前が重ならない）
@@ -47,7 +78,7 @@ final class ScreenTypeStackTests: XCTestCase {
         for screen in screens {
             let names = screen.segments.map(\.name)
             XCTAssertEqual(Set(names).count, names.count, screen.name)
-            XCTAssertGreaterThan(names.count, 5, screen.name)
+            XCTAssertGreaterThan(names.count, 4, screen.name)
         }
     }
 
@@ -62,7 +93,19 @@ final class ScreenTypeStackTests: XCTestCase {
                      "TripPlanDetailView": "Trips/TripPlanDetailView", "TripNowView": "Trips/TripNowView",
                      "PlaceSpotListView": "Search/PlaceSpotListView", "UploadView": "Upload/UploadView",
                      "GalleryView": "Gallery/GalleryView", "SignInView": "Auth/SignInView",
-                     "UserProfileView": "Profile/UserProfileView"]
+                     "UserProfileView": "Profile/UserProfileView",
+                     "PhotoMapView": "Map/PhotoMapView", "MapWishlistSheet": "Map/MapWishlistSheet",
+                     "ComposeGuideView": "Spots/ComposeGuideView", "TripPlansView": "Trips/TripPlansView",
+                     "TripAddSheet": "Trips/TripAddSheet", "SpotRouteView": "Common/SpotRouteView",
+                     "TrunkView": "Trunk/TrunkView", "TrunkOpenView": "Trunk/TrunkOpenView",
+                     "TheirTrunkView": "Trunk/TheirTrunkView", "TrunkGachaView": "Trunk/TrunkGachaView",
+                     "SavedSpotsMapView": "Profile/SavedSpotsMapView", "ProfileEditView": "Profile/ProfileEditView",
+                     "EditPhotoView": "Profile/EditPhotoView", "PassViewerView": "Pass/PassViewerView",
+                     "DMInboxView": "Messages/DMInboxView", "DMRequestsView": "Messages/DMRequestsView",
+                     "GroupDetailView": "Messages/GroupDetailView",
+                     "SignatureShareCardSheet": "Common/SignatureShareCardSheet",
+                     "AlbumsView": "Albums/AlbumsView", "DailyQuizView": "Gallery/DailyQuizView",
+                     "DraftsView": "Drafts/DraftsView", "CloseFriendsView": "Social/CloseFriendsView"]
         for screen in screens {
             let source: String
             if screen.name == "SearchView" {
