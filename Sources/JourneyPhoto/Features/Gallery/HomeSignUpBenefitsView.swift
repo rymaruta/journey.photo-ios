@@ -36,6 +36,8 @@ struct HomeSignUpBenefitsView: View {
             LazyVGrid(columns: columns, alignment: .leading, spacing: HomeSignUpBenefitsLayout.gap) {
                 ForEach(Array(SignUpBenefit.allCases.enumerated()), id: \.element.id) { index, benefit in
                     Button {
+                        // 登録が済んだら、この札の画面を開く（`SignUpNextStep`・開くのは `RootView`）
+                        SignUpNextStep.shared.remember(benefit)
                         signInOpen = SignInRequest(reason: benefit.signUpReason, entry: .signUp)
                     } label: {
                         card(benefit, photo: index < photos.count ? photos[index] : nil).viewTypeBoundary()
@@ -48,6 +50,7 @@ struct HomeSignUpBenefitsView: View {
             }
             HStack(spacing: JPSpace.m) {
                 Button {
+                    SignUpNextStep.shared.forget()
                     signInOpen = SignInRequest(reason: SignUpBenefit.signUpActionReason, entry: .signUp)
                 } label: {
                     Text(SignInPrompt.signUpLabel).jpOutlineButton(.regular)
@@ -56,6 +59,7 @@ struct HomeSignUpBenefitsView: View {
                 .accessibilityIdentifier("home.signUpBenefits.action")
                 .viewTypeBoundary()
                 Button {
+                    SignUpNextStep.shared.forget()
                     signInOpen = SignInRequest(reason: SignUpBenefit.actionReason)
                 } label: {
                     Text(SignInPrompt.loginLabel)

@@ -178,6 +178,10 @@ final class UXDeadEndsTests: XCTestCase {
         XCTAssertTrue(root.contains(".onChange(of: tabRouter.postRequests)"))
         XCTAssertTrue(root.contains("guard let kind = tabRouter.takePendingPost(),"))
         XCTAssertTrue(root.contains("                choosePost(kind)\n            }"), "下の「投稿」と別の道で開いている")
+        // ホームの札から登録した人を、押した札の画面へ運ぶ（`SignUpNextStep`。決まりは `SignUpNextStepTests`）
+        XCTAssertTrue(root.contains("SignUpNextStep.shared.userChanged(from: previous, to: userId, current: { auth.userId },"),
+                      "登録のあと、押した札の続きへ進まない")
+        XCTAssertTrue(root.contains("isFree: { signUpNextMayOpen() }"), "ログインの画面が閉じ切る前に開く")
     }
 
     /// 「ほかの投稿の画面が出ていたら開かない」の並びに、投稿の画面の旗が全部入っている

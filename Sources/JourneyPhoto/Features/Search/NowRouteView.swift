@@ -39,7 +39,6 @@ struct NowRouteView: View {
     /// 保存したプランがまだあるかを確かめている
     @State private var checking = false
     @State private var openedPlanId: String?
-    @State private var signInAsk: SignInRequest?
     @State private var signInOpen: SignInRequest?
 
     private struct Saved: Equatable {
@@ -84,7 +83,12 @@ struct NowRouteView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { _ = await refresh() } }
         }
-        .signInPrompt(ask: $signInAsk, open: $signInOpen)
+        // ログインできたら、押し直させずに続き（保存して「旅のいま」を開く）へ進む
+        .sheet(item: $signInOpen, onDismiss: {
+            if auth.userId != nil { Task { await go() } }
+        }) { request in
+            SignInSheet(reason: request.reason, entry: request.entry)
+        }
         .navigationDestination(item: $openedPlanId) { planId in
             TripNowOpenView(planId: planId)
         }
@@ -238,7 +242,7 @@ struct NowRouteView: View {
         guard let route, plans.busy == nil, !checking else { return }
         if let request = SignInPrompt.request(AskEntry.planSignIn, signUpReason: AskEntry.planSignUp,
                                               userId: auth.userId, isResolving: auth.isResolving) {
-            signInAsk = request
+            signInOpen = SignInPrompt.signUpRequest(from: request)
             return
         }
         guard let userId = auth.userId else { return }

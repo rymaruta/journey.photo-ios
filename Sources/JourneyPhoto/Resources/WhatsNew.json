@@ -2,6 +2,17 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.6.16",
+      "date": "2026-12-25",
+      "items": [
+        {
+          "symbol": "arrow.right.circle",
+          "title": { "ja": "登録したあと、押した続きから", "en": "Pick up where you left off" },
+          "detail": { "ja": "ホームの「写真を載せる」などを押して登録すると、そのまま写真を選ぶ画面などが開きます。「いまから回る」の「これで行く」も、登録のあとに押し直さずに進みます。", "en": "Tap a card like Post photos on Home and sign up, and that screen opens right away. Let’s go in Go now also continues after you sign up." }
+        }
+      ]
+    },
+    {
       "version": "1.6.14",
       "date": "2026-12-25",
       "items": [

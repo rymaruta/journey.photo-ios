@@ -177,6 +177,8 @@ struct SignInPromptPresenter: ViewModifier {
             .sheet(item: $open, onDismiss: {
                 // ログインせずに閉じたら、続きは忘れる（次に別の人がログインしたときに勝手に送らない）
                 if auth.userId == nil { waiting = nil }
+                // ホームの「登録するとできること」の札の続きも同じ
+                SignUpNextStep.shared.sheetClosed(userId: auth.userId, reopened: open != nil)
             }) { request in
                 SignInSheet(reason: request.reason, entry: request.entry)
             }
