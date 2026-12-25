@@ -75,12 +75,8 @@ struct DraftsView: View {
     private var savedCount: Int { entries.filter { !$0.isAuto }.count }
 
     var body: some View {
-        content
-            .webScreen()
-            .navigationTitle(selecting ? DraftsText.selectionTitle(selection.count) : DraftsText.title)
-            .navigationBarTitleDisplayMode(.inline)
-            .navigationBarBackButtonHidden(selecting || presentation == .sheet)
-            .toolbar { toolbar }
+        page
+            .viewTypeBoundary()
             .safeAreaInset(edge: .bottom) { bottomBar }
             .overlay(alignment: .bottom) { DraftUndoBar(deleter: deleter) }
             .onAppear {
@@ -107,6 +103,16 @@ struct DraftsView: View {
             .accessibilityIdentifier("drafts.list")
     }
 
+    /// 中身と題と上のバー
+    private var page: some View {
+        content.viewTypeBoundary()
+            .webScreen()
+            .navigationTitle(selecting ? DraftsText.selectionTitle(selection.count) : DraftsText.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarBackButtonHidden(selecting || presentation == .sheet)
+            .toolbar { toolbar }
+    }
+
     // MARK: 中身
 
     @ViewBuilder
@@ -125,27 +131,32 @@ struct DraftsView: View {
                     // 2026-11-12 判断（1.1.83・案「投稿まわりのデザイン」03）: 写真の前の4段（帯・絞り込み・容量・
                     // 案内と切り替え）を2段に詰めた。絞り込みと切り替えは1段（`viewRow`）、容量の行は格子の下の注記
                     // （`storageRow`）、「長押しで…」の一言は外した（押せば開く。長押しは慣れた人の近道）
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        bands
-                        viewRow
-                        if let notice { noticeLine(notice) }
-                        if visible.isEmpty {
-                            Text(DraftsText.noneOfKind)
-                                .font(JPFont.body)
-                                .foregroundStyle(WebTheme.text2)
-                                .frame(maxWidth: .infinity)
-                                .padding(.top, JPSpace.emptyTop)
-                        } else if layout == .grid {
-                            grid
-                        } else {
-                            rows
-                        }
-                        if !selecting { storageRow }
-                    }
-                    .padding(.bottom, JPSpace.screenEnd)
+                    list.viewTypeBoundary()
                 }
             }
         }
+    }
+
+    /// 帯 → 絞り込みと切り替え → 格子か行 → 容量の行
+    private var list: some View {
+        LazyVStack(alignment: .leading, spacing: 0) {
+            bands
+            viewRow
+            if let notice { noticeLine(notice) }
+            if visible.isEmpty {
+                Text(DraftsText.noneOfKind)
+                    .font(JPFont.body)
+                    .foregroundStyle(WebTheme.text2)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, JPSpace.emptyTop)
+            } else if layout == .grid {
+                grid
+            } else {
+                rows
+            }
+            if !selecting { storageRow }
+        }
+        .padding(.bottom, JPSpace.screenEnd)
     }
 
     /// 期限が近い（あしたまでに消える）ストーリーの帯と、いっぱいの帯（真鍮 8% の地に真鍮の字・黒地の上）
@@ -238,13 +249,14 @@ struct DraftsView: View {
     /// 絞り込みのチップと、格子／行の切り替え（繋がったセグメント）を1段に（2026-11-12 判断）
     private var viewRow: some View {
         HStack(spacing: JPSpace.xs) {
-            chips
+            chips.viewTypeBoundary()
                 .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 0) {
                 // 2026-12-21 判断: 読み上げを中の言葉（格子、行の一覧）でなく、押すと何になるかで言う
                 layoutButton(.grid, symbol: "square.grid.3x3.fill", label: L("グリッドで表示", "Show as grid"))
                 layoutButton(.rows, symbol: "list.bullet", label: L("リストで表示", "Show as list"))
             }
+            .viewTypeBoundary()
             // 上下の 2 は中の押せる範囲（44）に入れた。見た目は前と同じ（地は 44・選んだ面は 40）
             .padding(.horizontal, 2)
             .background(WebTheme.sheet, in: RoundedRectangle(cornerRadius: 10))
@@ -534,6 +546,7 @@ struct DraftsView: View {
                 .disabled(selection.isEmpty)
                 .accessibilityIdentifier("drafts.deleteSelected")
             }
+            .viewTypeBoundary()
             .padding(.horizontal, JPSpace.m)
             .padding(.vertical, JPSpace.xs)
             .background(WebTheme.card.opacity(0.96))
@@ -945,5 +958,36 @@ struct DraftsAboutSheet: View {
         .jpSheetDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .presentationBackground(WebTheme.sheet)
+    }
+}
+
+extension DraftsView {
+    /// 段と部品ごとの具体的な型（`ScreenTypeStackTests` が入れ子の深さを測る）。部品を足したらここにも足す
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = DraftsView
+        typealias D = ViewTypeDepth
+        return [
+            ("body", V.Body.self),
+            ("page", D.type { (v: V) in v.page }),
+            ("content", D.type { (v: V) in v.content }),
+            ("list", D.type { (v: V) in v.list }),
+            ("bands", D.type { (v: V) in v.bands }),
+            ("band", D.type { (v: V, a: String, b: String) in v.band(symbol: a, text: b) }),
+            ("chips", D.type { (v: V) in v.chips }),
+            ("chip", D.type { (v: V, a: DraftLibrary.Kind?) in v.chip(a) }),
+            ("storageRow", D.type { (v: V) in v.storageRow }),
+            ("viewRow", D.type { (v: V) in v.viewRow }),
+            ("layoutButton", D.type { (v: V, a: DraftViewPreference.Layout, b: String, c: String) in v.layoutButton(a, symbol: b, label: c) }),
+            ("noticeLine", D.type { (v: V, a: String) in v.noticeLine(a) }),
+            ("grid", D.type { (v: V) in v.grid }),
+            ("gridCell", D.type { (v: V, a: DraftLibrary.Entry) in v.gridCell(a) }),
+            ("actions", D.type { (v: V, a: DraftLibrary.Entry) in v.actions(a) }),
+            ("rows", D.type { (v: V) in v.rows }),
+            ("skeleton", D.type { (v: V) in v.skeleton }),
+            ("emptyState", D.type { (v: V) in v.emptyState }),
+            ("failedState", D.type { (v: V) in v.failedState }),
+            ("barLabel", D.type { (v: V, a: String, b: Color) in v.barLabel(a, color: b) }),
+            ("bottomBar", D.type { (v: V) in v.bottomBar }),
+        ]
     }
 }
