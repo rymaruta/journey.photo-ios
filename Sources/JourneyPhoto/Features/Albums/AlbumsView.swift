@@ -74,7 +74,7 @@ struct AlbumsView: View {
                 SignInView(reason: L("アルバムを使うにはログインしてください", "Sign in to use albums"),
                            signUpReason: SignInPrompt.albumsSignUp)
             } else {
-                list
+                list.viewTypeBoundary()
             }
         }
         .navigationTitle(Labels.Navigation.albums)
@@ -85,28 +85,8 @@ struct AlbumsView: View {
     // 型検査が現実的な時間で終わらなくなることがある
     // （"unable to type-check this expression in reasonable time"）。
     private var list: some View {
-        List {
-            // 板 v2 Albums: 明朝の題と一行の説明 → 作る（主ボタン）→ 招待リンクから参加の札 → 一覧
-            header
-                .profileListRow()
-            statusRow
-            if !model.albums.isEmpty || !joinedOthers.isEmpty {
-                createButton
-                    .profileListRow()
-            }
-            joinCard
-                .profileListRow()
-            if !model.albums.isEmpty {
-                JPEyebrowLine(L("作ったアルバム", "Your albums"))
-                    .padding(.top, JPSpace.xs)
-                    .profileListRow()
-            }
-            ForEach(model.albums) { album in
-                row(album)
-                    .profileListRow(divider: true)
-            }
-            joinedSection
-        }
+        rows
+        .viewTypeBoundary()
         .listStyle(.plain)
         .webScreen()
         .navigationBarTitleDisplayMode(.inline)
@@ -189,6 +169,32 @@ struct AlbumsView: View {
         .onChange(of: showRename) { _, shown in if !shown { nameProblem = nil } }
         .task { await model.load(environment: environment) }
         .refreshable { await model.load(environment: environment) }
+    }
+
+    /// 一覧の行（題 → 知らせ → 作る → リンクから参加 → 作ったもの → 参加したもの）
+    private var rows: some View {
+        List {
+            // 板 v2 Albums: 明朝の題と一行の説明 → 作る（主ボタン）→ 招待リンクから参加の札 → 一覧
+            header
+                .profileListRow()
+            statusRow
+            if !model.albums.isEmpty || !joinedOthers.isEmpty {
+                createButton
+                    .profileListRow()
+            }
+            joinCard
+                .profileListRow()
+            if !model.albums.isEmpty {
+                JPEyebrowLine(L("作ったアルバム", "Your albums"))
+                    .padding(.top, JPSpace.xs)
+                    .profileListRow()
+            }
+            ForEach(model.albums) { album in
+                row(album)
+                    .profileListRow(divider: true)
+            }
+            joinedSection
+        }
     }
 
     private var deleteTitle: String {
@@ -305,6 +311,7 @@ struct AlbumsView: View {
                     .font(JPFont.caption)
                     .foregroundStyle(WebTheme.text3)
             }
+            .viewTypeBoundary()
             .padding(14)
         }
     }
@@ -356,11 +363,12 @@ struct AlbumsView: View {
                             }
                             .frame(minHeight: JPHeight.tallRow)
                             .contentShape(Rectangle())
+                            .viewTypeBoundary()
                         }
                         .buttonStyle(.plain)
                         // 2026-11-12（説明なしで分かる 項目22）: 払うだけだった「一覧から消す」を、自分のアルバムと
                         // 同じ右の「…」にも置く（板 Albums の参加しているアルバムの行も右に「…」）。右の › は「…」に替えた
-                        joinedMenu(entry)
+                        joinedMenu(entry).viewTypeBoundary()
                     }
                     .profileListRow(divider: true)
                     .swipeActions {
@@ -394,9 +402,9 @@ struct AlbumsView: View {
                         .foregroundStyle(WebTheme.text3)
                 }
                 Spacer(minLength: 0)
-                albumMenu(album)
+                albumMenu(album).viewTypeBoundary()
             }
-            inviteControls(album)
+            inviteControls(album).viewTypeBoundary()
         }
         .padding(.vertical, JPSpace.s)
         // **払い切りで消さない**（既定の allowsFullSwipe は先頭の削除を確認なしで走らせる。
@@ -850,3 +858,27 @@ final class AlbumsViewModel: ObservableObject {
     }
 }
 
+extension AlbumsView {
+    /// 段と部品ごとの具体的な型（`ScreenTypeStackTests` が入れ子の深さを測る）。部品を足したらここにも足す
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = AlbumsView
+        typealias D = ViewTypeDepth
+        return [
+            ("body", V.Body.self),
+            ("list", D.type { (v: V) in v.list }),
+            ("rows", D.type { (v: V) in v.rows }),
+            ("statusRow", D.type { (v: V) in v.statusRow }),
+            ("header", D.type { (v: V) in v.header }),
+            ("createButton", D.type { (v: V) in v.createButton }),
+            ("joinCard", D.type { (v: V) in v.joinCard }),
+            ("joinedSection", D.type { (v: V) in v.joinedSection }),
+            ("row", D.type { (v: V, a: Album) in v.row(a) }),
+            ("albumMenu", D.type { (v: V, a: Album) in v.albumMenu(a) }),
+            ("joinedMenu", D.type { (v: V, a: JoinedAlbumsStore.Entry) in v.joinedMenu(a) }),
+            ("inviteControls", D.type { (v: V, a: Album) in v.inviteControls(a) }),
+            ("inviteDoneLine", D.type { (v: V, a: Album) in v.inviteDoneLine(a) }),
+            ("joinAlertButtons", D.type { (v: V) in v.joinAlertButtons }),
+            ("createAlertButtons", D.type { (v: V) in v.createAlertButtons }),
+        ]
+    }
+}
