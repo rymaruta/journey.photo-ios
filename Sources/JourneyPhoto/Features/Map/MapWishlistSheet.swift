@@ -127,7 +127,8 @@ struct MapWishlistSheet: View {
         // 先の画面を開いたら全部の高さにする（半分のまま日程や地図を読ませない）
         .onChange(of: showMap) { _, shown in if shown { detent = .large } }
         .onChange(of: showAllPlans) { _, shown in if shown { detent = .large } }
-        .task { await loadItems() }
+        // シートの中の画面で行きたいを外したら、行を作り直す
+        .task(id: keys) { await loadItems() }
         .task(id: auth.state) { await loadWeather() }
     }
 
@@ -188,7 +189,11 @@ struct MapWishlistSheet: View {
             .disabled(split == nil || items.isEmpty)
             .accessibilityIdentifier("map.wishSheet.create")
         }
-        if let split {
+        if split != nil, keys.isEmpty {
+            // シートの中で全部外した
+            EmptyState(icon: nil, title: L("行きたい場所はまだありません", "No saved places yet"),
+                       message: MyPageEmpty.wishlistMessage)
+        } else if let split {
             let byKey = forecastByKey
             VStack(spacing: 0) {
                 ForEach(items) { item in
@@ -440,6 +445,8 @@ struct MapWishlistSheet: View {
         guard !Task.isCancelled else { return }
         now = Date()
         split = made
+        // 消えた行を選びにも残さない（ボタンの「N か所」と、作るプランの中身がずれる）
+        selection.keep(only: Set((made.pinned + made.unplaced).map(\.key)))
     }
 
     /// 天気は Pro の人だけ読む（光と天気の知らせと同じ口・サーバーが1時間控えている）。読めなければ日の入りだけ

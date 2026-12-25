@@ -103,8 +103,8 @@ struct StoryViewerView: View {
     @State private var guideSpot: OfficialSpot?
     /// 「写真を見る」で開いた紹介の写真（札 #541 の ①）。**見ている間は止める**（`frozen` の sheetOpen）
     @State private var sharedPhoto: Photo?
-    /// 紹介の写真を探している最中（二度押しで2回開かない）
-    @State private var findingSharedPhoto = false
+    /// 開く写真（「写真を見る」「写真にしました」）を探している最中。**その間も止める**（`frozen`）
+    @State private var photoOpening = StoryPlayback.PhotoOpening()
     /// 自分で読んだ撮影スポットの索引（外から渡されないとき）。**取れなかった回は空**＝つながないだけ
     @State private var loadedSpots: [OfficialSpot] = []
     /// いま見ている1本の撮影地から結んだスポット（`StorySpotLink`）。**1本ごとに一度だけ解く**
@@ -296,7 +296,9 @@ struct StoryViewerView: View {
             // 前面に居ない間は止める（動画も止まり、戻ると続きから）
             inBackground: !isForeground,
             // 送っていない返信が欄に残っている間も止める（2026-11-30・札を出す）
-            draftHeld: draftHeld
+            draftHeld: draftHeld,
+            // 開く写真を探している間も止める（次の1本へ進むと、押したのに何も開かない）
+            findingPhoto: photoOpening.isFinding(on: current?.id)
         )
     }
 
@@ -313,7 +315,13 @@ struct StoryViewerView: View {
     private var swipeLocked: Bool {
         replyFocused || isSending || showMenu || showReplies || showInsights || showReport
             || showBlockConfirm || showAuthor || showDeleteConfirm || guideSpot != nil || showReactions
-            || openedConversation != nil || sharedPhoto != nil
+            || openedConversation != nil || sharedPhoto != nil || photoOpening.isFinding(on: current?.id)
+    }
+
+    /// 上に重ねた画面の中でこの人をブロックしたら、閲覧画面を離れる（「…」からのブロックと同じ後始末）。
+    /// 離れないとブロックした人のストーリーが流れ続ける
+    private func leaveIfBlocked(_ story: Story) {
+        if StoryPlayback.leavesAfterSheet(ownerId: story.userId, blocked: hidden.blockedUserIds) { leaveGroup() }
     }
 
     /// この人の束をもう見せられない（最後の1本を消した・通報した・ブロックした）。
@@ -620,7 +628,7 @@ struct StoryViewerView: View {
             await loadDMGate(for: story)
         }
         // 「メッセージを見る」で開く会話（見ている間は止める・`frozen` の sheetOpen）
-        .sheet(item: $openedConversation) { target in
+        .sheet(item: $openedConversation, onDismiss: { leaveIfBlocked(story) }) { target in
             NavigationStack {
                 DMConversationView(conversationId: target.id)
                     .toolbar {
@@ -667,11 +675,7 @@ struct StoryViewerView: View {
     /// 投稿者のページ・紹介の写真・写真にした1本・撮影スポットのシート。`content(for:)` の4つ目
     private func contentSheetsB(_ base: AnyView, for story: Story) -> some View {
         base
-        // **ページの中でブロックしたら、閲覧画面ごと閉じる**（「…」からの
-        // ブロックと同じ後始末）。閉じないとブロックした人のストーリーが流れ続ける
-        .sheet(isPresented: $showAuthor, onDismiss: {
-            if let userId = story.userId, hidden.blockedUserIds.contains(userId) { leaveGroup() }
-        }) {
+        .sheet(isPresented: $showAuthor, onDismiss: { leaveIfBlocked(story) }) {
             if let userId = story.userId {
                 NavigationStack {
                     UserProfileView(userId: userId)
@@ -684,7 +688,7 @@ struct StoryViewerView: View {
             }
         }
         // 「写真を見る」（札 #541 の ①）。紹介された写真の詳細。**見ている間は止める**（`frozen` の sheetOpen）
-        .sheet(item: $sharedPhoto) { photo in
+        .sheet(item: $sharedPhoto, onDismiss: { leaveIfBlocked(story) }) { photo in
             NavigationStack {
                 PhotoDetailView(photo: photo, fromPublicFeed: true)
                     .toolbar {
@@ -967,7 +971,7 @@ struct StoryViewerView: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .disabled(findingSharedPhoto)
+        .disabled(photoOpening.isFinding)
         // 字の大きさに上限を置いた写真の上の字。長押しで大きく見せる（Large Content Viewer・2026-11-14）
         .accessibilityShowsLargeContentViewer()
         .accessibilityIdentifier("story.viewer.sharedPhoto")
@@ -977,16 +981,15 @@ struct StoryViewerView: View {
     /// そのうえでサーバーのコメントの読み口（いまの公開・範囲・削除を見る）が通ったときだけ開く。
     /// 外れたら（非公開にされた・消された・ブロック・読めなかった）「今は開けません」——空の詳細・見られない写真を開かない
     private func openSharedPhoto(_ id: String) async {
-        guard !findingSharedPhoto else { return }
-        findingSharedPhoto = true
-        defer { findingSharedPhoto = false }
+        guard let storyId = current?.id, photoOpening.begin(on: storyId) else { return }
         let feed = try? await environment.gallery.fetchPhotos(force: true)
         let social = environment.social
         let signedIn = viewerId != nil
         let photo = await StorySharedPhoto.verified(id, in: feed, blocked: hidden.blockedUserIds) { photoId in
             _ = try await social.comments(photoId: photoId, signedIn: signedIn)
         }
-        guard !Task.isCancelled else { return }
+        // 探している間に別の1本へ移った・ほかの画面を開いた回は、開かず知らせも出さない
+        guard photoOpening.finish(on: current?.id, otherScreenOpen: otherScreenOpen) else { return }
         if let photo {
             sharedPhoto = photo
         } else {
@@ -1054,7 +1057,7 @@ struct StoryViewerView: View {
                         .padding(.vertical, -15)
                     }
                     .buttonStyle(.plain)
-                    .disabled(isSending)
+                    .disabled(isSending || photoOpening.isFinding)
                     .accessibilityLabel(L("写真にしました。写真を開く", "Made into a photo. Open the photo"))
                     .accessibilityIdentifier("story.viewer.keptPhoto")
                 }
@@ -1532,7 +1535,10 @@ struct StoryViewerView: View {
         if let highlight { return L("\(highlight.title)、\(position)", "\(highlight.title), \(position)") }
         guard let story = current else { return L("ストーリー", "Story") }
         let name = isMine(story) ? L("あなた", "You") : story.authorName
-        return L("\(name)のストーリー、\(position)", "\(name)'s story, \(position)")
+        let label = L("\(name)のストーリー、\(position)", "\(name)'s story, \(position)")
+        // 写真に焼き込んだ文字は絵なので、読み上げにはここで渡す
+        guard let text = story.photoText else { return label }
+        return L("\(label)、写真の文字、\(text)", "\(label), text on photo, \(text)")
     }
 
     private func leftTap() {
@@ -2485,16 +2491,20 @@ struct StoryViewerView: View {
         // 後から返ったこちらが投稿の形の印を下ろし、「公開する」が入ったまま「写真を編集」「保存」の画面になって、
         // 保存で公開されていた。札もその間は押せない見た目にする
         guard !isSending else { return }
+        guard let storyId = current?.id, photoOpening.begin(on: storyId) else { return }
+        var found: Photo?
+        var failure = L("写真が見つかりませんでした", "Couldn't find the photo")
         do {
-            let photo = try await environment.photos.myPhoto(id: photoId)
-            if let photo {
-                keptPhotoPosting = false
-                openedKeptPhoto = photo
-            } else {
-                message = L("写真が見つかりませんでした", "Couldn't find the photo")
-            }
+            found = try await environment.photos.myPhoto(id: photoId)
         } catch {
-            message = (error as? LocalizedError)?.errorDescription ?? L("写真を開けませんでした", "Couldn't open the photo")
+            failure = (error as? LocalizedError)?.errorDescription ?? L("写真を開けませんでした", "Couldn't open the photo")
+        }
+        guard photoOpening.finish(on: current?.id, otherScreenOpen: otherScreenOpen) else { return }
+        if let found {
+            keptPhotoPosting = false
+            openedKeptPhoto = found
+        } else {
+            message = failure
         }
     }
 
@@ -2849,12 +2859,11 @@ struct StoryViewerView: View {
         defer { isSending = false }
         do {
             let outcome = try await environment.stories.reply(id: story.id, text: text)
-            // 送った書きかけは忘れる（閉じてまた開いても欄に戻さない）
-            if clearsDraft {
-                reply = ""
-                StoryPlayback.ReplyDrafts.remember("", on: story)
-            }
-            replyFocused = false
+            // 送った書きかけは忘れる（閉じてまた開いても欄に戻さない）。送っている間に打った続きは残す
+            if clearsDraft { StoryPlayback.ReplyDrafts.sent(text, on: story) }
+            let after = StoryPlayback.ReplySent(typed: reply, sent: text, fromDraft: clearsDraft)
+            if after.clearsField { reply = "" }
+            if after.closesKeyboard { replyFocused = false }
             replyRefusal = nil
             // 返信は会話の1通として写る（板の案 C: 「送りました ›メッセージを見る」を4秒）
             if let gate = replyGate(for: story) {

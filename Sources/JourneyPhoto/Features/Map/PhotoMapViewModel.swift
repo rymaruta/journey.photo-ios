@@ -238,6 +238,8 @@ final class PhotoMapViewModel: ObservableObject {
         loaded && shown.isEmpty && officialPins.isEmpty
             // 場所で絞っている間は、台帳が届くまで「見つかりませんでした」と言わない
             && !(place != nil && officialIndexState == .loading)
+            // 語で当てる索引をそろえている間も言わない（すぐ当たるかもしれない）
+            && !spotMatchPending
     }
 
     /// 絞り直す。条件が変わったときにだけ呼ぶ
@@ -297,20 +299,63 @@ final class PhotoMapViewModel: ObservableObject {
     /// `pinLayout` を地図の動きで何回入れ替えたか。**回り続けていないことを試験で数えるためだけ**
     private(set) var pinLayoutUpdates = 0
 
-    /// 「このエリアを検索」中はその枠、そうでなければ見えている枠で数える。
+    /// 「このエリアを検索」中はその範囲の中だけ、そうでなければ見えている枠で数える（寄せたかの決め方は `OfficialPins.zoomedFrame`）。
     ///
     /// 🔴 **2026-12-11 判断（札 #875 の案4・owner 決定）: 種類で絞っても観光スポットのピンは残す。**
     /// 種類は写真の分類（風景・建築…）なので、絞るのは写真のピンだけ。前（2026-10-08〜）はピンごと隠し、
     /// 「「風景」で絞っている間は、観光スポットを出しません」の帯をもう1段積んでいた。
     /// 欄に種類の名前を打った回（`typedCategory`）も、語を名前に当てずにピンを残す（`textQuery`）
     private func refreshOfficialPins() {
-        let next = OfficialPins.visible(officialSpots, frame: areaFrame ?? visibleFrame,
-                                        query: textQuery, aliases: spotAliases, place: place,
-                                        excluding: withoutPhotos ? spotsWithPhotos : [])
+        // 索引をそろえている間は置かない（主スレッドで全件をそろえ直さない）。そろったらここを通り直す
+        let next = spotMatchPending ? [] : OfficialPins.visible(
+            officialSpots, frame: visibleFrame, area: areaFrame, query: textQuery, aliases: spotAliases, place: place,
+            excluding: withoutPhotos ? spotsWithPhotos : [], index: spotIndex)
         requestPinDetails(next)
         guard OfficialPins.changed(officialPins, next) else { return }
         officialPins = next
         officialPinsUpdates += 1
+    }
+
+    // MARK: - 語で当てる索引（2026-12-25）
+
+    /// 字をそろえ終えた索引（探すと同じ `OfficialSpotIndex.Prepared`）。**台帳か別名が替わったときだけ、主スレッドの外で作る**
+    /// ——前は語を入れたまま地図を動かすたびに、7,000件を超える行の字を主スレッドでそろえ直していた。
+    /// 届いたことを画面に知らせる（当たりが0件の回は `officialPins` の知らせが来ない）
+    @Published private(set) var spotIndex: OfficialSpotIndex.Prepared?
+    /// `spotIndex` を作った別名
+    private var spotIndexAliases: [String: [String]] = [:]
+
+    /// 語があり、台帳は届いたが、索引をまだそろえている
+    private var spotMatchPending: Bool {
+        spotIndex == nil && !officialSpots.isEmpty && !MapSearch.fold(textQuery).isEmpty
+    }
+
+    /// 索引をそろえ直して、語で絞っていればピンを数え直す。当てる材料が同じなら今の索引をそのまま使う
+    private func rebuildSpotIndex(generation: Int) async {
+        let spots = officialSpots, aliases = spotAliases
+        guard !spots.isEmpty else {
+            spotIndex = nil
+            return
+        }
+        let current = spotIndexAliases == aliases ? spotIndex : nil
+        let built = await OffMain.run { () -> OfficialSpotIndex.Prepared in
+            if let current, SearchSpotHits.sameMaterial(current.spots, spots) { return current }
+            return OfficialSpotIndex.Prepared(spots, aliases: aliases)
+        }
+        guard loadGeneration == generation else { return }
+        spotIndexAliases = aliases
+        if built !== spotIndex { spotIndex = built }
+        if !MapSearch.fold(textQuery).isEmpty { refreshOfficialPins() }
+    }
+
+    /// 「リストで見る」で語に当たる観光スポット（語が無ければ全部）。地図のピンと同じ当て方と索引
+    func matchedListSpots() -> [OfficialSpot] {
+        guard !MapSearch.fold(textQuery).isEmpty else { return listSpots }
+        guard let spotIndex else {
+            return OfficialSpotIndex.matches(listSpots, query: textQuery, aliases: spotAliases)
+        }
+        let listed = Set(listSpots.map(\.spotId))
+        return spotIndex.matches(query: textQuery, in: officialSpots).filter { listed.contains($0.spotId) }
     }
 
     // MARK: - ピンの詳細（分けた置き場・2026-10-07）
@@ -431,6 +476,8 @@ final class PhotoMapViewModel: ObservableObject {
             self.officialSpots = fetched ?? []
             self.refreshOfficialPins()
             self.officialIndexState = fetched == nil ? .failed : .ready
+            await self.rebuildSpotIndex(generation: generation)
+            guard self.loadGeneration == generation else { return }
             // 別名は索引のあと（索引のピンを待たせない）。届いたらピンを数え直し、
             // **取り終えた印を立てる**——語への寄せが「当たらなかった」と決めてよいのは
             // 別名まで見てから（探すから別名だけで当たる語が来た回に、寄せが下りていた）
@@ -438,7 +485,8 @@ final class PhotoMapViewModel: ObservableObject {
             guard self.loadGeneration == generation else { return }
             if !aliases.isEmpty {
                 self.spotAliases = aliases
-                self.refreshOfficialPins()
+                await self.rebuildSpotIndex(generation: generation)
+                guard self.loadGeneration == generation else { return }
             }
             self.aliasesSettled = true
         }
@@ -510,8 +558,7 @@ final class PhotoMapViewModel: ObservableObject {
     /// 「写真がまだ無い所」で何も出ないときに、「寄せると出る」のか「この辺りに無い」のかを言い分ける
     var officialPinsNeedZoom: Bool {
         guard MapSearch.fold(textQuery).isEmpty else { return false }
-        guard let frame = areaFrame ?? visibleFrame else { return true }
-        return frame.latitudeSpan >= OfficialPins.maxLatitudeSpan
+        return OfficialPins.zoomedFrame(visible: visibleFrame, area: areaFrame) == nil
     }
 
     /// 「写真がまだ無い所」を入れる、外す。入れたら種類のチップと欄に打った種類は下ろす
@@ -637,6 +684,20 @@ final class PhotoMapViewModel: ObservableObject {
     func showsCard(official pin: OfficialPins.Pin?, onScreen: Bool) -> Bool {
         guard pin != nil else { return false }
         return !onScreen || stillShown(official: pin)
+    }
+
+    /// 地図の下に描く札（写真のピン → 観光スポット → 地図で押した地点の順）
+    enum ShownCard: Equatable {
+        case pin(MapPin)
+        case official(OfficialPins.Pin)
+        case place
+    }
+
+    /// 選びのうち、いま描く札。**選びが残っていても、ピンが消えていれば nil**（選びは絞りの間も持ち続けるため）
+    func shownCard(pin: MapPin?, official: OfficialPins.Pin?, hasPlace: Bool, onScreen: Bool) -> ShownCard? {
+        if let current = Self.refreshed(pin, in: pins) { return .pin(current) }
+        if let official, showsCard(official: official, onScreen: onScreen) { return .official(official) }
+        return hasPlace ? .place : nil
     }
 
     /// ピンの元の行（画面へ渡す。概要・近くのスポットはここから）

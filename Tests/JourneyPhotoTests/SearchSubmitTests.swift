@@ -26,6 +26,31 @@ final class SearchSubmitTests: XCTestCase {
         XCTAssertFalse(SearchSubmit.plan(.keyboard, text: "taro", scope: .people, searched: "taro").readsSentence)
     }
 
+    /// 最近の検索に覚えるのは、送ったときと最近の語を押したときだけ。打っている途中の字は覚えない
+    func testOnlySentWordsAreRemembered() {
+        XCTAssertFalse(SearchSubmit.plan(.typed, text: "きょ", scope: .all, searched: "き").remembers, "打ちかけの字を覚えた")
+        XCTAssertFalse(SearchSubmit.plan(.cleared, text: "", scope: .all, searched: "京都").remembers)
+        XCTAssertTrue(SearchSubmit.plan(.keyboard, text: "京都", scope: .all, searched: "京都").remembers)
+        XCTAssertTrue(SearchSubmit.plan(.keyboard, text: "taro", scope: .people, searched: "taro").remembers)
+        XCTAssertTrue(SearchSubmit.plan(.recent, text: "京都", scope: .all, searched: "").remembers)
+        XCTAssertFalse(SearchSubmit.plan(.keyboard, text: "  ", scope: .all, searched: "").remembers)
+    }
+
+    /// 人が替わったら前の人の字を片づける。ログインせずに探してからログインした人の字は残す
+    @MainActor
+    func testTypingIsForgottenOnlyWhenSomeoneLeaves() {
+        XCTAssertTrue(SearchSubmit.forgetsTyping(leaving: "u1"))
+        XCTAssertFalse(SearchSubmit.forgetsTyping(leaving: nil), "ログインしただけで打った字を消した")
+        let model = SearchViewModel()
+        model.select(scope: .tags)
+        model.select(category: "風景")
+        model.select(season: .autumn)
+        model.clearFilters()
+        XCTAssertEqual(model.scope, .all)
+        XCTAssertNil(model.category)
+        XCTAssertTrue(model.timeFilter.isEmpty, "前の人の季節の絞り込みが残った")
+    }
+
     /// 探すの画面は AI の仕組み（`AskEngine`、答えの画面、送信のボタン）を持たない
     func testSearchViewNeverCallsAI() throws {
         let view = try AppSources.searchViewSources()

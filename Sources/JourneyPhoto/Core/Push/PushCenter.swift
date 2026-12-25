@@ -507,7 +507,11 @@ final class PushCenter: ObservableObject {
     }
 
     /// アイコンの数字を置く（`AppBadge.count` で数えた値）
-    func setBadge(_ count: Int) async {
+    func setBadge(_ count: Int) async { await Self.placeBadge(count) }
+
+    /// `setBadge` の中身。**受け口がまだ無い回**（知らせのボタンのために画面を出さずに起こされた・
+    /// `NotificationActionPerformer.settleAfterReply`）でも使えるように、この型の値を見ない
+    static func placeBadge(_ count: Int) async {
         // 🔴 **主スレッドの外で呼ぶ**（2026-11-19・#647）。`await` で呼んでも、`setBadgeCount` は入口で通知の窓口の列を
         // 同期で待つ（`-[UNUserNotificationServiceConnection setBadgeCount:…]` の `_dispatch_sync_f_slow`）。
         // iOS 27.2 のシミュレーターでは窓口の最初の呼び出しが 44〜85秒かかり、その間ここが主スレッドを止めた
@@ -520,7 +524,10 @@ final class PushCenter: ObservableObject {
     }
 
     /// 読んだ会話のメッセージの通知を、通知センターから消す（`AppBadge.deliveredIds`）
-    func removeDelivered(conversationId: String) async {
+    func removeDelivered(conversationId: String) async { await Self.clearDelivered(conversationId: conversationId) }
+
+    /// `removeDelivered` の中身（`placeBadge` と同じ理由で、この型の値を見ない）
+    static func clearDelivered(conversationId: String) async {
         // 🔴 **通知の窓口は主スレッドの外で呼ぶ**（`setBadge` の注記・#647）
         guard !PendingNotificationRemoval.disabled else { return }
         await Task.detached(priority: .utility) {

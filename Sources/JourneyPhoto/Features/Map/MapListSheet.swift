@@ -139,9 +139,7 @@ struct MapListSheet: View {
         let rowsKey = ListKey(spots: model.listSpots, photos: model.photos, query: model.textQuery, category: nil,
                               aliases: model.spotAliases, links: model.photoLinks, center: center)
         let rows = spotRowsMemo.value(for: rowsKey) {
-            let spots = MapSearch.fold(model.textQuery).isEmpty
-                ? model.listSpots
-                : OfficialSpotIndex.matches(model.listSpots, query: model.textQuery, aliases: model.spotAliases)
+            let spots = model.matchedListSpots()
             return OfficialSpotList.rows(spots, photos: model.photos, from: center, links: model.photoLinks)
         }
         // 丸写真の詳細を読む行（分けた置き場の索引だけの行のうち、頭から今の絞り込みでの深さまで）。

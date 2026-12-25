@@ -92,34 +92,75 @@ enum StoryTextEditing {
         defaults.set(true, forKey: placeHintShownKey)
     }
 
-    // MARK: - 写真の上の「ひとこと」の欄（2026-10-29 判断 #404）
+    // MARK: - 書いた文を残す・ほかの写真にも入れる（2026-12-22）
 
-    /// 欄（灰色の帯＋明朝の案内「ひとことを書く」）を描くか。**書いてあるか、打っている（打ち始めた）ときだけ**。
-    /// owner・2026-10-29「ひとことを書くに何も入力しなかった場合も残っちゃうの嫌だな」——空の欄が写真の
-    /// 真ん中に出続けて写真を隠していた。空のまま打つのをやめたら消える。
-    /// `opening` は写真を押した・「…」から選んだ直後でピントが入る前（欄が無いとピントを渡せないので先に出す）
-    static func showsCaptionField(caption: String, focused: Bool, opening: Bool) -> Bool {
-        !caption.isEmpty || focused || opening
+    /// 写真に焼き込む文字を、文として1本に繋ぐ（`photoText`）。**自由な文字だけ**——撮影地・曲・時刻・タグの札は
+    /// 文ではない。投稿として残したときの題と、見る人の読み上げに使う（見る画面には描かない）。
+    /// 改行は空白に、長さはひとことと同じ 200（サーバーと同じ UTF-16）。無ければ nil
+    static func photoText(_ overlays: [TextOverlay]) -> String? {
+        let parts = overlays.filter { $0.kind == .text }
+            .map { $0.text.components(separatedBy: .newlines)
+                .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " ") }
+            .filter { !$0.isEmpty }
+        let joined = PostLimits.clamp(parts.joined(separator: " "), limit: PostLimits.storyCaption)
+        return joined.isEmpty ? nil : joined
+    }
+
+    /// 「すべてに入れる」を出すか。何枚かあって、新しく足した自由な文字を打っているときだけ
+    /// （置いてある文字を直すときに出すと、直すたびにほかの写真へ増える）
+    static func offersAllShots(shotCount: Int, isNew: Bool, kind: TextOverlay.Kind?) -> Bool {
+        shotCount > 1 && isNew && kind == .text
+    }
+
+    /// ほかの写真に入れる写し。置き場所は同じ割合。大きさは写真の短い辺に対する割合なので、
+    /// **画面で同じ大きさに見えるように**短い辺の比で直す（横長の写真だけ字が大きくならない）
+    static func copy(_ overlay: TextOverlay, fromShortSide: Double, toShortSide: Double) -> TextOverlay {
+        var same = TextOverlay(text: overlay.text, x: overlay.x, y: overlay.y, size: overlay.size, style: overlay.style,
+                               kind: overlay.kind, face: overlay.face, ink: overlay.ink, rotation: overlay.rotation)
+        same.customHex = overlay.customHex
+        same.align = overlay.align
+        guard fromShortSide > 0, toShortSide > 0 else { return same }
+        return same.scaled(by: fromShortSide / toShortSide)
+    }
+
+    /// ほかの写真に入れたとき、上限で入らなかった写真があった知らせ
+    static var copyFullMessage: String {
+        L("文字とスタンプがいっぱいの写真には入れられませんでした", "Some photos were full, so the text wasn't added to them")
+    }
+
+    // MARK: - 前の版の「ひとこと」の欄（下書き・直しに戻した投稿に残っているときだけ）
+
+    /// 欄を描くか。**書いてあるか、打っているときだけ**（空のまま打つのをやめたら消える・2026-10-29 owner
+    /// 「ひとことを書くに何も入力しなかった場合も残っちゃうの嫌だな」）。
+    /// 2026-12-22: 新しくひとことを書く入口は無い（文字の1つにまとめた）。前の版の下書きに在るひとことは、
+    /// 見た目も送り方も変えずに出し、押せば直せる
+    static func showsCaptionField(caption: String, focused: Bool) -> Bool {
+        !caption.isEmpty || focused
     }
 
     /// 写真の何も無い所を押したときにすること（札・投票の上では札が先に取るので、ここには来ない）
     enum PhotoTap: Equatable {
         /// 投票の欄を閉じるだけ（前からの動き）
         case closeVote
-        /// ひとことを打ち終える（打っている間に写真を押した・Instagram の文字入れと同じ）
+        /// 前の版のひとことを打ち終える
         case endCaption
-        /// ひとことを打ち始める（空のとき。Instagram の文字入れと同じ手ざわり）
-        case startCaption
-        /// 何もしない（書いてあるひとことは欄そのものを押して直す）
+        /// 写真の上に文字を書き始める（右の「文字」と同じ。まだ文字の無い写真だけ）
+        case startText
+        /// 何もしない（置いてある文字は、文字そのものを押して直す）
         case none
     }
 
     /// 写真を押したときの動き。2026-10-29 判断: 開いている欄を閉じるのが先（押した指で2つのことを起こさない）、
-    /// **書いてあるときは打ち始めない**（写真を触るたびにキーボードが出るのは煩い。欄を押せば直せる）
-    static func photoTap(caption: String, captionFocused: Bool, voteOpen: Bool) -> PhotoTap {
+    /// **書いてあるときは打ち始めない**（写真を触るたびにキーボードが出るのは煩い。足すのは右の「文字」）
+    static func photoTap(hasText: Bool, captionFocused: Bool, voteOpen: Bool) -> PhotoTap {
         if voteOpen { return .closeVote }
         if captionFocused { return .endCaption }
-        return caption.isEmpty ? .startCaption : .none
+        return hasText ? .none : .startText
+    }
+
+    /// この1枚にもう文字があるか（前の版のひとことは全部の写真に出るので、在ればどの写真も「ある」）
+    static func hasText(caption: String, overlays: [TextOverlay]) -> Bool {
+        !caption.isEmpty || overlays.contains { $0.kind == .text }
     }
 
     /// 2本指の操作（つまむ・回す）を離した直後に、1回押しを無視する長さ（秒）
@@ -134,23 +175,23 @@ enum StoryTextEditing {
     }
 
     /// 入口の案内の文言（写真の上・白・本文 13pt）
-    static var captionHint: String { L("写真を押すと、ひとことを書けます", "Tap the photo to add a caption") }
+    static var textHint: String { L("写真を押すと、文字を書けます", "Tap the photo to add text") }
 
     /// 入口の案内を出しておく秒数（読んだら消える。押しても消える）
-    static let captionHintSeconds: Double = 4
+    static let textHintSeconds: Double = 4
 
-    /// 端末に1回だけの印（UserDefaults）
-    static let captionHintShownKey = "story.captionHintShown"
+    /// 端末に1回だけの印（UserDefaults）。前の案内「ひとことを書けます」を見た人には出さない（押す所は同じ）
+    static let textHintShownKey = "story.captionHintShown"
 
-    /// 入口の案内を出すか。**ひとことが空で、この端末でまだ出していないときだけ**（2026-10-29 判断:
-    /// 毎回出すと、また写真の上に何か残る、になる。見つからない人には「…」の「ひとことを書く」がある）
-    static func shouldShowCaptionHint(caption: String, defaults: UserDefaults = .standard) -> Bool {
-        caption.isEmpty && !defaults.bool(forKey: captionHintShownKey)
+    /// 入口の案内を出すか。**文字がまだ無く、この端末でまだ出していないときだけ**（2026-10-29 判断:
+    /// 毎回出すと、また写真の上に何か残る、になる。見つからない人には右の「文字」がある）
+    static func shouldShowTextHint(hasText: Bool, defaults: UserDefaults = .standard) -> Bool {
+        !hasText && !defaults.bool(forKey: textHintShownKey)
     }
 
     /// 出した印を付ける（出した時点で付ける）
-    static func markCaptionHintShown(defaults: UserDefaults = .standard) {
-        defaults.set(true, forKey: captionHintShownKey)
+    static func markTextHintShown(defaults: UserDefaults = .standard) {
+        defaults.set(true, forKey: textHintShownKey)
     }
 
     /// 揃えを次へ（中央 → 左 → 右 → 中央）。**改行できる自由な文字だけ**

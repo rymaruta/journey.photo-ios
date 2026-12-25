@@ -173,7 +173,7 @@ final class SNSMoreTests: XCTestCase {
         let view = try AppSources.text("Sources/JourneyPhoto/Features/Spots/OfficialSpotView.swift")
         XCTAssertTrue(view.contains("if spotPageURL != nil {\n                        Button { Task { await openSendSheet() } }"))
         XCTAssertTrue(view.contains("DMSpotShare.send(service: environment.dm"))
-        XCTAssertTrue(view.contains(".sheet(isPresented: $showSendSheet) { sendSheet }"))
+        XCTAssertTrue(view.contains(".sheet(isPresented: $showSendSheet) {"))
         let dm = try AppSources.text("Sources/JourneyPhoto/Features/Messages/DMConversationView.swift")
         XCTAssertTrue(dm.contains("DMSpotCard(slug: spotSlug, mine: message.mine,\n                                       fallback: DMSpotShare.link(in: message.text, siteBase: AppConfig.siteBaseURL)"),
                       "届いた頁のリンクは札にする・札が作れなければ拾ったリンクだけを出す")

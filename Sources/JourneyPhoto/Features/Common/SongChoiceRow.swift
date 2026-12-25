@@ -10,15 +10,15 @@ struct SongChoiceRow: View {
     var body: some View {
         if let song {
             Menu {
-                Button { onPick() } label: { Label(L("曲を変える", "Change song"), systemImage: "music.note") }
+                Button { onPick() } label: { Label(L("曲を変える", "Change song"), systemImage: StoryTool.songEntrySymbol) }
                 Button(role: .destructive) { self.song = nil } label: { Label(L("曲を外す", "Remove song"), systemImage: "xmark") }
             } label: {
-                JPRowLabel(title: L("曲（任意）", "Song (optional)"), systemImage: "music.note", value: song.title)
+                JPRowLabel(title: L("曲（任意）", "Song (optional)"), systemImage: StoryTool.songEntrySymbol, value: song.title)
             }
             .buttonStyle(JPRowButtonStyle())
         } else {
             Button { onPick() } label: {
-                JPRowLabel(title: L("曲（任意）", "Song (optional)"), systemImage: "music.note",
+                JPRowLabel(title: L("曲（任意）", "Song (optional)"), systemImage: StoryTool.songEntrySymbol,
                            value: L("曲を付ける", "Add a song"))
             }
             .buttonStyle(JPRowButtonStyle())

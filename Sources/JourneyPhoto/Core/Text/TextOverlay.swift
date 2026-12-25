@@ -396,8 +396,9 @@ struct TextOverlay: Identifiable, Equatable, Codable {
         var toolSymbol: String {
             switch self {
             case .text: return "textformat"
-            case .place: return "mappin"
-            case .song: return "music.note"
+            // 「追加」の一覧と同じ絵（`StoryTool.icon`・2026-12-22）
+            case .place: return StoryTool.placeEntrySymbol
+            case .song: return StoryTool.songEntrySymbol
             case .time: return "clock"
             case .date: return "calendar"
             case .hashtag: return "number"

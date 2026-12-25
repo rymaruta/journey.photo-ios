@@ -214,6 +214,8 @@ struct TripBookshelfView<Opened: View>: View {
 
     @Namespace private var bookSpace
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// いま選ばれている札の中の棚か（`ProfileTabPager`）
+    @Environment(\.isShownTabPage) private var isShownTabPage
     /// 棚の幅（折り返しの計算）。測るまでは 390pt の iPhone の幅で見積もる
     @State private var width: CGFloat = 390
     /// 開いている一冊（一冊の頁）
@@ -315,20 +317,26 @@ struct TripBookshelfView<Opened: View>: View {
         }
         // UI テストの事実取り: 本棚が出てから2秒の、主の糸のいちばん長い塞がり（`ShelfBuildProbe.watchStalls`・Mac run 2236）
         .onAppear { if PreviewSession.pullProbe { ShelfBuildProbe.shared.watchStalls() } }
-        .onDisappear {
-            lifter.lift(nil)
-            if presented == nil {
-                stage.reset()
-                // 閉じ切る前に棚を離れたら、選んだ前と次の一冊は開かない（後で戻ったときに勝手に開かない）
-                handoff.cancel()
-                noteHandoff()
-            }
-        }
+        .onDisappear { leaveShelf() }
+        // 🔴 札を替えても棚は捨てられずに残る（`ProfileTabPager`）ので、`onDisappear` は来ない。見開きを出したまま別の札へ
+        // 移ると、見開きが止めた縦の送り（`AncestorScrollLock`）が止まったままで、移った先が送れなくなっていた（2026-12-25）
+        .onChange(of: isShownTabPage) { _, shown in if !shown { leaveShelf() } }
         // ずらして別の背に替わった時の軽い振動（見張るのはこの子だけ）
         // UI テストの事実取りは画面の根に1つだけ置く（`ShelfProbeView`・`RootView`）
         .background {
             SpineSlideFeedback(lifter: lifter)
         }
+    }
+
+    /// 棚を離れた（別の画面、別の札）: 浮かせた背と、出している本を棚へ戻す
+    private func leaveShelf() {
+        lifter.lift(nil)
+        // 一冊の頁を上に積んで隠れただけなら、閉じる動きのために残す
+        guard presented == nil else { return }
+        stage.reset()
+        // 閉じ切る前に棚を離れたら、選んだ前と次の一冊は開かない（後で戻ったときに勝手に開かない）
+        handoff.cancel()
+        noteHandoff()
     }
 
     /// 開いた一冊の終わりの所の道（前と次の一冊・棚に戻る）。前と次は撮った順の前後（`TripBookReading.neighbors`）

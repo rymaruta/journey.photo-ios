@@ -10,6 +10,16 @@ final class OwnSpotlightTests: XCTestCase {
         return try JSONDecoder.api.decode(Photo.self, from: Data(json.utf8))
     }
 
+    /// 読み終えて0枚なら消す（最後の1枚を消した人）。まだ読めていない0枚では触らない
+    func testEmptyAfterLoadingClearsTheIndex() {
+        XCTAssertEqual(OwnSpotlightSync.step(photoCount: 0, loaded: true, signedIn: true), .clear)
+        XCTAssertEqual(OwnSpotlightSync.step(photoCount: 0, loaded: false, signedIn: true), .wait)
+        XCTAssertEqual(OwnSpotlightSync.step(photoCount: 3, loaded: true, signedIn: true), .replace)
+        XCTAssertEqual(OwnSpotlightSync.step(photoCount: 0, loaded: true, signedIn: false), .wait)
+        XCTAssertNotEqual(OwnSpotlightSync.key(photos: [], loaded: false, ownerId: "me"),
+                          OwnSpotlightSync.key(photos: [], loaded: true, ownerId: "me"), "読み終えても見直さない")
+    }
+
     /// 🔴 ほかの人の写真は載せない（「他人の写真は、その人のもの」）
     func testOnlyOwnPublishedPhotosAreIndexed() throws {
         let photos = [try photo("a", owner: "me"), try photo("b", owner: "someone"),

@@ -11,6 +11,7 @@ App Store Connect の「App Review に関する情報」に入れる文と、そ
 ## Notes に貼る文面
 
 審査官は英語を読むので、**貼るのは英語**（3,996字。上限 4,000 字。Python の `len()` で数えた）。日本語は owner が中身を確かめる用。
+2026-12-25 に、1.6 の版に向けて観光スポットの数を直した。
 2026-12-22 に 1.5 の版に合わせた（観光スポットの数、グループの会話、写真と位置の使い道、カレンダー、Face ID、プロフィールのフル尺の曲）。
 2026-12-12 に、メッセージの行を承認前の写真の決まり（相手自身の写真だけ送れる・札 #883）に合わせた。字数を空けるため、同じ行の言い方を短くした。
 2026-11-23 に AI の行を同意の画面（1.1.119）に合わせ、2026-11-24 にログインの行を Apple と Google のある 1.2.x に合わせた。
@@ -23,7 +24,7 @@ ID とパスワードはここに書かず、「サインイン情報」の欄�
 ### 英語（貼る）
 
 ```
-Journey Photo is a social network for travel photos with a guide to 7,000+ sightseeing spots. Browsing needs no account; posting, stories, likes, comments and messages need an account (email, Apple or Google). The demo account is in the sign-in fields. It has one public photo and mutually follows an account run by our team, which sent it a message and is in its trip plan (one chat message). You may report or block it.
+Journey Photo is a social network for travel photos with a guide to 9,000+ sightseeing spots. Browsing needs no account; posting, stories, likes, comments and messages need an account (email, Apple or Google). The demo account is in the sign-in fields. It has one public photo and mutually follows an account run by our team, which sent it a message and is in its trip plan (one chat message). You may report or block it.
 
 USER-GENERATED CONTENT (1.2)
 - Terms banning objectionable content are accepted on first launch.
@@ -72,7 +73,7 @@ IN-APP PURCHASE (3.1.2)
 ### 日本語（確かめる用）
 
 ```
-Journey Photo は、7,000か所以上の観光スポットの案内がついた、旅の写真の SNS です。閲覧、検索、地図はログイン不要。投稿、ストーリー、いいね、コメント、メッセージはアカウントが必要です（メールアドレス、Apple、Google のどれかでの登録）。審査用アカウントはサインイン情報の欄にあります。公開の写真が1枚あり、運営のアカウントと互いにフォローしています。運営のアカウントからメッセージが1通届いていて、審査用アカウントの旅行プランに仲間として入り、会話に1通あります。そのアカウントは通報やブロックをしてかまいません。
+Journey Photo は、9,000か所以上の観光スポットの案内がついた、旅の写真の SNS です。閲覧、検索、地図はログイン不要。投稿、ストーリー、いいね、コメント、メッセージはアカウントが必要です（メールアドレス、Apple、Google のどれかでの登録）。審査用アカウントはサインイン情報の欄にあります。公開の写真が1枚あり、運営のアカウントと互いにフォローしています。運営のアカウントからメッセージが1通届いていて、審査用アカウントの旅行プランに仲間として入り、会話に1通あります。そのアカウントは通報やブロックをしてかまいません。
 
 ユーザー生成コンテンツ（1.2）
 - 初回起動で、不適切な内容を認めない旨を含む規約への同意を求めます。
@@ -183,7 +184,7 @@ URL が入るまでは今の一文のままにする（無い URL を貼らな�
 | 5.1.1(v) | アプリの中でアカウントを削除 | 設定 → アカウントの削除（確認語の入力つき）。サーバーの `DELETE /user/account` のあと Cognito の利用者も消す。Pro の解約は App Store でと案内する | 合っている | `DeleteAccountView.swift`、`AuthStore.swift`、`AuthGateway.deleteUser`。本番の口は未ログインで 401 |
 | 5.1.1 | 要らないログインを求めない | 閲覧、検索、地図、観光スポットはログイン不要 | 合っている | `RootView.swift` |
 | 5.1.2 | App のプライバシーと実際の取り方 | 下の表（`PrivacyInfo.xcprivacy` の10種と同じ）。**判断が分かれる所が1つ**（意見に添える記録） | ほぼ合っている | 下の「判断が分かれる所」 |
-| 5.1.2 | プライバシーポリシー | 2026-11-15 版で、メッセージの写真と観光スポット、ストーリーの動画とマイク、旅行プランの会話の通報、意見に添える記録、行った県を足した | **Web のプライバシーポリシーに、経路の画面で現在地を Apple の地図に渡す1文を足してから App Store に出す（owner の返事待ち）**（2026-12-23） | journey.photo-web #650（本番）、#651（develop） |
+| 5.1.2 | プライバシーポリシー | 2026-11-15 版で、メッセージの写真と観光スポット、ストーリーの動画とマイク、旅行プランの会話の通報、意見に添える記録、行った県を足した | 合っている。2026-12-25 版で、経路の画面が丸めない現在地を Apple の地図に渡すことを足した | journey.photo-web #650（本番）、#651（develop）、#1097（本番）、#1098（develop） |
 | 5.1.1 / 5.1.2 | 写真の権限 | 選ぶ、保存（追加のみ）、端末の写真から旅（説明の札の「続ける」で初めて尋ねる）。説明文は用途を3つとも書いている | 合っている | `project.yml` の `NSPhotoLibraryUsageDescription`、`NSPhotoLibraryAddUsageDescription`、`DeviceTrips.swift` |
 | 5.1.1 / 5.1.2 | 位置 | 使用中のみ。撮影地マップの現在地、許可済みのときだけ観光スポットを近い順、すれちがいの市区町村名（約1kmに丸めて Apple の地図へ）、観光スポットの頁の車の所要時間（約1kmに丸めて Apple の地図へ・2026-12-19）、経路の画面の時間と道すじ（**丸めない**今いる場所を Apple の地図へ。アプリが自分で取るのは km 級の位置だけで、丸めない出発点は `MKMapItem.forCurrentLocation()` で MapKit が端末から取る。返った道すじは描くためにメモリの中だけで持ち、保存も送信もしない。「現在地を使う」を押したときに尋ねる・2026-12-23）、許可済みのときだけカメラでこの近くで前に撮った自分の写真を選ぶ（端末の中だけ・2026-12-22）。サーバーへは送らない。説明文にこの6つを書いてある | 合っている | `NSLocationWhenInUseUsageDescription`、`CurrentLocation.swift`、`PassRadio.swift`、`SpotDirections.driveSeconds`、`SpotRouteModel.swift` |
 | 5.1.1 / 4.5.4 | 通知 | 起動時には尋ねない。初めての投稿かフォローのあとに短い説明とボタン1つを出し（`PushPrimerStore.reachedOut`）、押したときに `requestAuthorization`。通知の画面、設定、すれちがい、光の知らせで「受け取る」を押したときも同じ。断っても使える | 合っている | `PushCenter.enable`、呼ぶのは `PushPrimerView`、`NotificationsView`、`SettingsView`、`PassSettingsView`、`LightAlertSettingsRows` |
@@ -267,7 +268,7 @@ Apple の新しい質問票（区分は 4+、9+、13+、16+、18+）。**画面�
 - [ ] 年齢制限の質問票（上の表）
 - [ ] 名前、サブタイトル、サポート URL、プライバシーポリシー URL、カテゴリ（`docs/APP_STORE_METADATA.md`。説明、キーワード、最新情報は `asc-submit.yml` が入れる）
 - [ ] Web のプライバシーポリシーが 2026年11月15日版になっている（journey.photo-web #650 が本番に出た）
-- [ ] Web のプライバシーポリシーに、経路の画面で現在地を Apple の地図に渡す1文を足してから App Store に出す（owner の返事待ち）
+- [x] Web のプライバシーポリシーに、経路の画面で現在地を Apple の地図に渡す1文を足した（2026-12-25 に本番へ。#1072、journey.photo-web #1097）
 - [ ] Notes に上の英語を貼った（すれちがいの動画を撮ったら、上の「すれちがいの動画」のとおり URL の一文に替える）
 - [ ] `asc-submit.yml` の下見（`apply=false`）に、利用規約のリンクか EULA、プライバシーポリシーの URL、定期購入でない課金の商品、販売をやめた定期購入の警告が出ていない
 - [ ] 自動更新の定期購入: 説明文か App Store Connect の「使用許諾契約（EULA）」の欄に利用規約のリンク（`https://journey-photo.com/terms`）を入れた（審査 3.1.2）

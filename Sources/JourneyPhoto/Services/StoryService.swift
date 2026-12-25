@@ -97,7 +97,8 @@ struct StoryService {
                                        songOnPhoto: job.songOnPhoto,
                                        locationOnPhoto: job.locationOnPhoto,
                                        mediaType: job.video == nil ? "image" : "video",
-                                       sharedPhotoId: job.sharedPhotoId)
+                                       sharedPhotoId: job.sharedPhotoId,
+                                       photoText: job.photoText)
         } catch {
             failure = error
         }
@@ -203,7 +204,7 @@ struct StoryService {
                       texts: [StoryPostText]? = nil, songOnPhoto: Bool = false,
                       locationOnPhoto: Bool = false,
                       mediaType: String = "image",
-                      sharedPhotoId: String? = nil) async throws -> Story? {
+                      sharedPhotoId: String? = nil, photoText: String? = nil) async throws -> Story? {
         struct Body: Encodable {
             let publicUrl: String
             let caption: String?
@@ -237,6 +238,9 @@ struct StoryService {
             /// 無い・公開でない写真を 404 で断る（`storyPhotoShare.ts`）。断りの文は送る係がそのまま出す
             /// （`APIError.description`・`StoryQueue.partialFailure`）
             let sharedPhotoId: String?
+            /// 写真に焼き込んだ文字の文（`StoryTextEditing.photoText`・2026-12-22）。投稿として残したときの題と
+            /// 読み上げに使う。`caption` に入れないのは、見る画面が下の欄にも描いて2度出るため
+            let photoText: String?
             struct Coords: Encodable { let lat: Double; let lng: Double }
         }
         // 座標は地名とセットのときだけ持つ（名前の無い点は画面に出しようがない）
@@ -257,7 +261,8 @@ struct StoryService {
             songOnPhoto: song != nil && songOnPhoto ? true : nil,
             locationOnPhoto: StoryVideoRules.sendsLocation(mediaType: mediaType) && location?.isEmpty == false
                 && locationOnPhoto ? true : nil,
-            sharedPhotoId: sharedPhotoId?.isEmpty == false ? sharedPhotoId : nil
+            sharedPhotoId: sharedPhotoId?.isEmpty == false ? sharedPhotoId : nil,
+            photoText: photoText?.isEmpty == false ? photoText : nil
         )
         return try await api.authorized(.post, "/stories", body: body, as: Created.self).story
     }
@@ -401,6 +406,8 @@ struct Story: Decodable, Identifiable, Equatable {
     /// その1本ごと返さず、本人にはこの欄を落として返す（`api-user/src/storyPhotoShare.ts`）。
     /// 形の崩れた値は読まない（`PathID.isSafe`）
     let sharedPhotoId: String?
+    /// 写真に焼き込んだ文字の文（2026-12-22）。**画面には描かない**（写真の中に在る）。読み上げに使う
+    let photoText: String?
     /// 見せる範囲（`audience`）。**本人の行にだけ意味がある**（`api-user/src/storyAudience.ts`）。
     /// 無い・`"everyone"` は全員向け。それ以外は親しい友達だけ（空や知らない値も狭い側に読む・サーバーの
     /// `storyAudienceOf` と同じ）
@@ -438,7 +445,7 @@ struct Story: Decodable, Identifiable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case id, src, userId, displayName, caption, mediaType, location, coords
         case createdAt, expiresAt, replyCount, durationSec, song, allowReplies, archive, keptAs, texts, vote
-        case songOnPhoto, locationOnPhoto, sharedPhotoId, audience
+        case songOnPhoto, locationOnPhoto, sharedPhotoId, audience, photoText
     }
 
     /// **曲だけは壊れていても捨てる。** 一覧は配列1本で復号するので、
@@ -469,6 +476,7 @@ struct Story: Decodable, Identifiable, Equatable {
         vote = (try? c.decodeIfPresent(StoryVoteState.self, forKey: .vote)) ?? nil
         songOnPhoto = (try? c.decodeIfPresent(Bool.self, forKey: .songOnPhoto)) ?? nil
         locationOnPhoto = (try? c.decodeIfPresent(Bool.self, forKey: .locationOnPhoto)) ?? nil
+        photoText = ((try? c.decodeIfPresent(String.self, forKey: .photoText)) ?? nil).flatMap { $0.isEmpty ? nil : $0 }
         // 紹介した写真の id。形の崩れた値（`/` を含む等）は捨てる（行き先の URL に入れるため）
         let shared = (try? c.decodeIfPresent(String.self, forKey: .sharedPhotoId)) ?? nil
         sharedPhotoId = shared.flatMap { PathID.isSafe($0) ? $0 : nil }

@@ -47,6 +47,33 @@ final class EditVisibilityTests: XCTestCase {
         XCTAssertEqual(both.audience, Audience.followers.patchValue)
     }
 
+    /// 🔴 公開範囲だけを変えるときは、いま公開中の写真なら公開も一緒に送る（サーバーは公開が来たときだけ一覧の索引を
+    /// 書き直す・2026-12-25）。いま非公開の写真を公開にしない・本人が切り替えた公開は変えない
+    func testAudienceChangeCarriesTheCurrentPublishedState() {
+        var widen = PhotoPatch()
+        widen.audience = ""
+        XCTAssertTrue(EditVisibilityRules.needsCurrentVisibility(widen))
+        let sent = EditVisibilityRules.patchToSend(widen, isPublicNow: true)
+        XCTAssertEqual(sent.published, true, "公開範囲だけを送ると、写真が一覧に出なくなる")
+        XCTAssertEqual(sent.audience, "")
+        XCTAssertNil(EditVisibilityRules.patchToSend(widen, isPublicNow: false).published, "いま非公開の写真を公開にした")
+
+        var unpublish = PhotoPatch()
+        unpublish.published = false
+        XCTAssertFalse(EditVisibilityRules.needsCurrentVisibility(unpublish))
+        XCTAssertEqual(EditVisibilityRules.patchToSend(unpublish, isPublicNow: true).published, false)
+        var title = PhotoPatch()
+        title.location = "高松市"
+        XCTAssertNil(EditVisibilityRules.patchToSend(title, isPublicNow: true).published, "範囲を触っていないのに公開を送った")
+    }
+
+    /// いま公開中の写真は、サーバーの自分の一覧から決める（公開の印が無い古い写真は公開）
+    func testPublicIdsComeFromTheCurrentList() throws {
+        let json = #"[{"id":"a","src":"https://x/a.jpg","published":true},{"id":"b","src":"https://x/b.jpg","published":false},{"id":"c","src":"https://x/c.jpg"}]"#
+        let mine = try JSONDecoder.api.decode([Photo].self, from: Data(json.utf8))
+        XCTAssertEqual(EditVisibilityRules.publicIds(mine), ["a", "c"])
+    }
+
     /// 触っていない本文は空（空は送らない——サーバーが 400 で断る）
     func testUntouchedPatchIsEmpty() {
         var patch = PhotoPatch()
