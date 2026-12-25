@@ -669,7 +669,9 @@ enum PreviewBackend {
                         tripCards: Bool = false) -> Reply? {
         // App Store の見本（`StoreDemo`・札 #604）: 「夕焼けの人」との会話の文を見本の写真と場所に合わせる（番号は `msg` の番号）
         func say(_ n: Int, _ text: String) -> String { demo ? (StoreDemo.dmTexts[n] ?? text) : text }
-        func ago(_ minutes: Double) -> String { ServerDate.string(now.addingTimeInterval(-minutes * 60), fractionalSeconds: true) }
+        // App Store の見本の画面は時計が 9:41 なので、会話の時刻もそこから数える（撮った時刻から数えると 9:41 より後になる）
+        let base = demo ? StoreDemo.statusBarTime(on: now) : now
+        func ago(_ minutes: Double) -> String { ServerDate.string(base.addingTimeInterval(-minutes * 60), fractionalSeconds: true) }
         func conv(_ i: Int) -> String { DMRules.conversationId(me, dmPeers[i].id) }
         func thread(_ i: Int, _ minutes: Double, _ excerpt: String, unread: Int, state: String,
                     lastMine: Bool = false) -> [String: Any] {

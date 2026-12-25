@@ -389,6 +389,28 @@ final class StoreDemoTests: XCTestCase {
         XCTAssertTrue(String(decoding: inbox.body, as: UTF8.self).contains(StoreDemo.dmFirstExcerpt))
     }
 
+    /// 見本の会話の時刻は、画面の時計（9:41）より後にならない（2026-12-25 run 2778: 夜に撮ると 12:42 と出た）
+    func testDMTimesAreNotAfterTheStatusBarClock() throws {
+        let night = try XCTUnwrap(Calendar.current.date(bySettingHour: 22, minute: 5, second: 0, of: Date()))
+        let clock = StoreDemo.statusBarTime(on: night)
+        XCTAssertEqual(Calendar.current.component(.hour, from: clock), 9)
+        XCTAssertEqual(Calendar.current.component(.minute, from: clock), 41)
+        XCTAssertTrue(Calendar.current.isDate(clock, inSameDayAs: night))
+        let id = DMRules.conversationId(StoreDemo.userId, PreviewBackend.dmPeers[0].id)
+        func times(demo: Bool) throws -> [String] {
+            let reply = try XCTUnwrap(PreviewBackend.dmReply(method: "GET", parts: ["dm", id], json: [:], me: StoreDemo.userId,
+                                                             now: night, demo: demo))
+            let object = try XCTUnwrap(try JSONSerialization.jsonObject(with: reply.body) as? [String: Any])
+            return (object["items"] as? [[String: Any]] ?? []).compactMap { $0["t"] as? String }
+        }
+        // 時刻は同じ書き方の UTC の文字なので、文字の順が時刻の順
+        let limit = ServerDate.string(clock, fractionalSeconds: true)
+        let demo = try times(demo: true)
+        XCTAssertFalse(demo.isEmpty)
+        XCTAssertTrue(demo.allSatisfy { $0 <= limit }, "9:41 より後の通がある: \(demo)")
+        XCTAssertTrue(try times(demo: false).contains { $0 > limit }, "見本でないときの時刻まで変わった")
+    }
+
     // MARK: - 仕組みで守る（ソースの見張り）
 
     /// **URLSession を設定から作るところは、どれも `StoreDemo.guarded` を通す**（`URLProtocol.registerClass` は
