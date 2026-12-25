@@ -120,4 +120,27 @@ enum EditVisibilityRules {
         }
         return (sendPublished, audience.patchValue)
     }
+
+    /// 公開範囲だけを変える本文か（送る前に、いまの公開の状態を読む）
+    static func needsCurrentVisibility(_ patch: PhotoPatch) -> Bool {
+        patch.audience != nil && patch.published == nil
+    }
+
+    /// 実際に送る本文。公開範囲だけを変える回は、**いま公開中の写真なら** `published: true` も添える（2026-12-25）。
+    ///
+    /// 🔴 サーバーは `published` が来たときだけ一覧の索引（`publicFeed`）を書き直す（`photoUpdate.ts`）。範囲だけを送ると
+    /// 索引が前の範囲のまま残り、「フォロワーのみ」から全体に広げた写真が誰の一覧にも出なくなった。
+    /// 🔴 開いたときの値（古い写しのことがある）では決めない——別の画面で非公開にした写真を公開に戻してしまう。
+    /// いま非公開なら範囲だけを送る（非公開の写真は索引に載っていないので、直すものも無い。公開したときに書かれる）
+    static func patchToSend(_ patch: PhotoPatch, isPublicNow: Bool) -> PhotoPatch {
+        guard isPublicNow, needsCurrentVisibility(patch) else { return patch }
+        var patch = patch
+        patch.published = true
+        return patch
+    }
+
+    /// 自分の写真の一覧のうち、いま公開中の写真の id
+    static func publicIds(_ mine: [Photo]) -> Set<String> {
+        Set(mine.filter { $0.published != false }.map(\.id))
+    }
 }
