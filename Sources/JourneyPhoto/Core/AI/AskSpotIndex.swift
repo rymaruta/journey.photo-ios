@@ -47,6 +47,23 @@ struct AskPlace: Equatable, Sendable {
         }
     }
 
+    /// 観光スポットのある市（海外は町）と、県（海外は国）。1つに決まらなければ nil。政令市は区ではなく市まで
+    static func home(of spots: [OfficialSpot], in all: [OfficialSpot]) -> (town: AskPlace?, wide: AskPlace)? {
+        guard let first = spots.first?.region, let country = first.country ?? (first.prefecture == nil ? nil : "日本") else { return nil }
+        let abroad = spots[0].isAbroad
+        guard let name = abroad ? country : first.prefecture, !name.isEmpty,
+              spots.allSatisfy({ $0.isAbroad == abroad && (abroad ? $0.region?.country : $0.region?.prefecture) == name }) else { return nil }
+        let wide = AskPlace(label: name, area: abroad ? .countries([name]) : .prefectures([name]))
+        func town(_ s: OfficialSpot) -> String? {
+            guard let c = s.region?.city, !c.isEmpty else { return nil }
+            guard !abroad, c.hasSuffix("区"), let r = c.dropFirst().range(of: "市") else { return c }
+            return String(c[..<r.upperBound])
+        }
+        guard let city = town(spots[0]), spots.allSatisfy({ town($0) == city }) else { return (nil, wide) }
+        let keys = Set(all.filter { wide.contains($0) && town($0) == city }.map { cityKey($0.region) })
+        return (AskPlace(label: city, area: abroad ? .within([name], .cities(keys)) : .cities(keys)), wide)
+    }
+
     static func prefecture(ofKey key: String) -> String { String(key.split(separator: "|", omittingEmptySubsequences: false)[0]) }
 
     static func cityKey(_ r: OfficialSpot.Region?) -> String { "\(r?.prefecture ?? "")|\(r?.city ?? "")" }
@@ -62,6 +79,9 @@ struct AskSpotIndex: Sendable {
 
     /// 名前 → 行の番号
     let names: [String: [Int]]
+    /// 空白で区切った名前（「京都 島原」）を、空白ごと打った字 → 行の番号。`names` は空白を除いた字で引くので、空白ごと打つと外れる。
+    /// `names` に足さず分けておく（足すと「Eiffel Tower」に別の所が混ざる）
+    let spaced: [String: [Int]]
     /// 地名 → 場所
     let places: [String: AskPlace]
     /// 名前の読み（ひらがな）→ 行の番号
@@ -71,9 +91,16 @@ struct AskSpotIndex: Sendable {
     /// 海外の地名の字（`AskAbroad.allows` を通す）
     let abroad: Set<String>
     let longest: Int
+    /// 名前 → 台帳の綴り（引く字と違うものだけ。「eiffeltower」→「Eiffel Tower」）
+    let written: [String: String]
+    /// 名の通った所（`AskTypo.knownFame`）の、正式な名前を引く字 → 行の番号。空白とかっこで区切られた名前（「東大寺（奈良公園）」）は、その1つずつも
+    let wellKnown: [String: [Int]]
+    /// 打ち間違いを比べる相手（`AskTypo`。初めて要るときに作る）
+    let typoTargets = AskTypo.Targets()
 
     init(_ spots: [OfficialSpot]) {
         var names: [String: [Int]] = [:]
+        var written: [String: String] = [:]
         var prefectures: [String: Set<String>] = [:]
         var countries: [String: Set<String>] = [:]
         /// 地名の字 → (県|市町村, 市か)
@@ -86,6 +113,7 @@ struct AskSpotIndex: Sendable {
             let k = Self.key(raw)
             guard k.count >= 2 else { return }
             if names[k]?.contains(i) != true { names[k, default: []].append(i) }
+            if k != raw, written[k] == nil { written[k] = raw }
         }
         for (i, s) in spots.enumerated() {
             for name in [s.name] + (s.aliases?.value ?? []) + [s.nameEn].compactMap({ $0 }) {
@@ -162,11 +190,25 @@ struct AskSpotIndex: Sendable {
         let kanaPlaces = AskKana.places.compactMapValues { places[$0] }
         let readings = Self.readings(of: spots, names: names)
         self.names = names
+        let spaced = Dictionary(grouping: spots.indices.filter { spots[$0].name.contains(where: \.isWhitespace) }) { SearchSentence.fold(spots[$0].name).lowercased() }
+        self.spaced = spaced
         self.places = places
         self.kanaPlaces = kanaPlaces
         self.readings = readings
         self.abroad = abroad
-        longest = min(max(names.keys.map(\.count).max() ?? 0, 8), 30)
+        self.written = written
+        var wellKnown: [String: [Int]] = [:]
+        for (i, s) in spots.enumerated() where (s.fame?.value ?? 0) >= AskTypo.knownFame {
+            for part in Set([s.name] + s.name.components(separatedBy: CharacterSet(charactersIn: " 　（）()"))) {
+                let k = Self.key(part)
+                if k.count >= 3, names[k]?.contains(i) == true { wellKnown[k, default: []].append(i) }
+            }
+            // 平仮名で打った名前（「きよみずてら」）は、とりわけ名の通った所だけ（「だいせいどう」は大青島ではない）
+            if (s.fame?.value ?? 0) >= AskTypo.famousFame, let reading = s.reading.map(Self.key), readings[reading]?.contains(i) == true { wellKnown[reading, default: []].append(i) }
+        }
+        self.wellKnown = wellKnown
+        // いちばん長い名前は51字（ニュージーランドの丘）
+        longest = min(max(names.keys.map(\.count).max() ?? 0, spaced.keys.map(\.count).max() ?? 0, 8), 64)
     }
 
     /// 名前の読み。「函館山 山頂展望台」（はこだてやま さんちょう…）は、名前と読みの区切りの数が同じなら「はこだてやま」でも引ける
@@ -283,7 +325,7 @@ struct AskSpotIndex: Sendable {
                     if !partOfName, abroad.contains(word) { partOfName = !AskAbroad.allows(chars, range, isCountry: { if case .countries = place.area { return true }; return false }()) { places[Self.key($0)] != nil } }
                     if !partOfName, Self.startsWord(chars, range) { found.append((Match(range: range, hit: .place(place)), rank)) }
                 }
-                if let rows = names[word], Self.nameAllowed(chars, range) {
+                if let rows = names[word] ?? spaced[word], Self.nameAllowed(chars, range) {
                     found.append((Match(range: range, hit: .spots(rows)), 3))
                 }
             }
@@ -405,12 +447,16 @@ struct AskSpotIndex: Sendable {
 /// 索引の控え。同じ台帳なら作り直さない（1問ごとに 7,500件の名前をなめない）
 enum AskSpotIndexCache {
     private final class Box: @unchecked Sendable {
-        let lock = NSLock()
+        let lock = NSCondition()
         var key: Int?
+        /// いま作っている途中の索引
+        var making: Set<Int> = []
         var index: AskSpotIndex?
         var spots: [OfficialSpot] = []
     }
     private static let box = Box()
+    /// 索引を作った回数（試験用。`box.lock` の中で数える）
+    nonisolated(unsafe) private(set) static var builds = 0
 
     /// 最後に作った索引と、その台帳（まだ作っていなければ nil）
     static var current: (AskSpotIndex, [OfficialSpot])? {
@@ -427,11 +473,20 @@ enum AskSpotIndexCache {
     }
 
     /// 画面を開いたときに先に作っておく（最初の質問を待たせない）
+    /// 質問の側は、作っている途中の索引を待つ。待つ側より低い優先度で作ると、混んだ端末で最初の答えが遅れるので、同じ優先度で作る
     static func warm(_ spots: [OfficialSpot]) {
-        Task.detached(priority: .utility) { _ = index(for: spots.filter { !$0.isDraft }) }
+        Task.detached(priority: .userInitiated) { AskTypo.prepare(index(for: spots.filter { !$0.isDraft })) }
     }
 
     static func index(for spots: [OfficialSpot]) -> AskSpotIndex {
+        index(for: spots, isCancelled: { false }) ?? AskSpotIndex(spots)
+    }
+
+    /// 同じ台帳の索引を、ほかの流れがもう作っていれば、作り直さずに待って分け合う（2026-12-25 判断。
+    /// 「探す」で続けて打つと、1回 0.6 秒かかる索引を同時に何本も作っていた）。待つ間に取り消されたら nil
+    static func index(for spots: [OfficialSpot], isCancelled: () -> Bool) -> AskSpotIndex? {
+        // 台帳が届く前の空の一覧で、作ってある索引を捨てない
+        if spots.isEmpty { return AskSpotIndex([]) }
         // 行の並びと名前が同じなら同じ索引（詳細を重ねても変わらない）
         var hasher = Hasher()
         for s in spots {
@@ -440,10 +495,23 @@ enum AskSpotIndexCache {
         }
         let key = hasher.finalize()
         box.lock.lock()
-        if box.key == key, let hit = box.index { box.lock.unlock(); return hit }
+        while true {
+            if box.key == key, let hit = box.index { box.lock.unlock(); return hit }
+            if isCancelled() { box.lock.unlock(); return nil }
+            guard box.making.contains(key) else { break }
+            // 取り消しに気づけるよう、短く区切って待つ
+            _ = box.lock.wait(until: Date().addingTimeInterval(0.05))
+        }
+        box.making.insert(key)
         box.lock.unlock()
         let made = AskSpotIndex(spots)
-        box.lock.lock(); defer { box.lock.unlock() }
+        box.lock.lock()
+        defer {
+            box.making.remove(key)
+            box.lock.broadcast()
+            box.lock.unlock()
+        }
+        builds += 1
         box.key = key
         box.index = made
         box.spots = spots

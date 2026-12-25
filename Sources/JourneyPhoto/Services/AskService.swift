@@ -173,14 +173,16 @@ struct AskService {
     /// 送る行: 使い方の頁（質問に合うもの）と探した結果を先に、残りを観光スポットで埋める。合わせて 8 件まで
     static func sources(text: String, brief: AskBrief) -> [Source] {
         let help = AskHelpPages.matching(text).map(Source.init)
-        let about = brief.about.map { [Source(about: $0)] } ?? []
+        // 打ち間違いを直したことだけなら、空きのあるときだけ添える（観光スポットの札を減らさない・2026-12-25 判断）
+        let full = help.count + brief.picks.count >= maxSources
+        let about = (full && brief.resultNote == nil ? nil : brief.about).map { [Source(about: $0)] } ?? []
         return Array((help + about + brief.picks.map { Source($0.spot, in: brief) }).prefix(maxSources))
     }
 
     /// 送れる観光スポットの数にそろえる。使い方の頁と「探した結果」も行の数に入るので、そのぶん観光スポットは減る。
     /// 前は札だけ8枚のままで、AI が見ていない所の札に理由が付かず、文の数ともずれていた（2026-12-23 判断）
     static func trimmed(_ brief: AskBrief, text: String) -> AskBrief {
-        brief.limited(to: maxSources - AskHelpPages.matching(text).count - (brief.about == nil ? 0 : 1))
+        brief.limited(to: maxSources - AskHelpPages.matching(text).count - (brief.resultNote == nil ? 0 : 1))
     }
 
     // 答えは API の actor から戻るので Sendable（2026-11-25 Swift 6）

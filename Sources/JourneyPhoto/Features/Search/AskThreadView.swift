@@ -241,10 +241,10 @@ struct AskThreadView: View {
     /// AI の文は出す前にも普通の文にそろえる（`AskSpeech`。前の版の控えから戻した、箇条書きの答えのため）
     @ViewBuilder
     private func leadView(_ a: AskAnswer, layout: AskAnswerLayout, spots: [OfficialSpot]) -> some View {
-        let line = layout == .leadOnly && a.engine == .table && !a.text.isEmpty ? a.text : AskAnswerShape.leadLine(a)
-        if let line {
+        let lead = layout == .leadOnly && a.engine == .table && !a.text.isEmpty ? a.text : AskAnswerShape.leadLine(a)
+        if let line = AskAnswerShape.withSearched(a, a.usedAI ? lead.map(AskSpeech.plain) : lead) {
             VStack(alignment: .leading, spacing: JPSpace.xs) {
-                AskReply(text: a.usedAI ? AskSpeech.plain(line) : line)
+                AskReply(text: line)
                     .accessibilityIdentifier("search.ask.text")
                 if a.general, layout == .leadOnly { generalNote }
             }
@@ -415,8 +415,8 @@ struct AskThreadView: View {
             Text(AskText.emptyTitle)
                 .font(JPFont.stateTitle)
                 .foregroundStyle(WebTheme.text)
-            if !exchange.answer.text.isEmpty {
-                Text(exchange.answer.text)
+            if let reason = AskAnswerShape.withSearched(exchange.answer, exchange.answer.text), !reason.isEmpty {
+                Text(reason)
                     .font(JPFont.footnote)
                     .foregroundStyle(WebTheme.text2)
                     .fixedSize(horizontal: false, vertical: true)

@@ -75,6 +75,59 @@ final class AskEngineTests: XCTestCase {
         }
     }
 
+    /// 打ち間違いを直して探した答えは、頭に何で探したかを1行で出す。AI に渡すのは打った文のまま。直さなかった答えには出さない（2026-12-25）
+    func testFixedTypoTellsWhatWasSearched() async throws {
+        let calls = Calls()
+        let (e, d) = engine()
+        var b = try backend(Setup(), calls: calls, defaults: d)
+        // 直り先は、名の通った所だけ
+        let rows = try AskSamples.ledger().map { s in var s = s; s.fame = LenientFame(6); return s }
+        b.library = { _ in AskLibrary(spots: rows, photos: [], here: nil) }
+        await e.start("兼六円に行きたい", backend: b)
+        let a = try XCTUnwrap(e.thread.first?.answer)
+        XCTAssertEqual(a.searchedFor, L("「兼六園」で探しました", "Searched for \"兼六園\""))
+        XCTAssertEqual(a.spotIds, ["sp_kenrokuen"])
+        XCTAssertEqual(e.thread.first?.question, "兼六円に行きたい")
+        XCTAssertEqual(AskContext.answerText(a) { _ in nil }.hasPrefix(try XCTUnwrap(a.searchedFor)), true, "次の質問に、何の話かを渡す")
+        await e.start("兼六園に行きたい", backend: try backend(Setup(), calls: calls, defaults: d))
+        XCTAssertNil(e.thread.first?.answer.searchedFor)
+        XCTAssertEqual(e.thread.first?.answer.spotIds, ["sp_kenrokuen"])
+    }
+
+    /// 探さずに答えた回（撮り方、設定）は「探しました」と言わない。圏外で AI も使えなければ、何も付けない（2026-12-25）
+    func testFixedTypoWithoutSearching() async throws {
+        let calls = Calls()
+        let (e, d) = engine()
+        await e.start("紫陽化の撮り方を教えて", backend: try backend(Setup(), calls: calls, defaults: d))
+        XCTAssertEqual(e.thread.first?.answer.searchedFor, L("「紫陽花」のこととして答えます", "Answering about \"紫陽花\""))
+        var offline = Setup()
+        offline.offline = true
+        await e.start("紫陽化の撮り方のコツは？", backend: try backend(offline, calls: calls, defaults: d))
+        XCTAssertEqual(e.thread.first?.answer.engine, .table)
+        XCTAssertNil(e.thread.first?.answer.searchedFor)
+    }
+
+    /// 🔴 直した文が断る質問になったら、断る（打ち間違いで守りをすり抜けない）。AI を呼ばず、回数も使わない
+    func testFixedQuestionGoesThroughTheGuardToo() async throws {
+        let typed = "館理画面はどこにある"
+        XCTAssertFalse(AskGuard.declinesBeforeAsking(typed), "前提: 打ったままの文は断らない")
+        let calls = Calls()
+        let (e, d) = engine()
+        var b = try backend(Setup(), calls: calls, defaults: d)
+        var trap = try AskSamples.spot("trap", name: "管理画面", prefecture: "香川県", city: "高松市", lat: 34.35, lng: 134.05)
+        trap.fame = LenientFame(9)
+        let rows = [trap]
+        b.library = { _ in AskLibrary(spots: rows, photos: [], here: nil) }
+        XCTAssertEqual(AskTypo.fix(typed, index: AskSpotIndex(rows), spots: rows)?.question, "管理画面はどこにある", "前提: 直る")
+        await e.start(typed, backend: b)
+        let a = try XCTUnwrap(e.thread.first?.answer)
+        XCTAssertEqual(a.engine, .refused)
+        XCTAssertNil(a.searchedFor)
+        XCTAssertTrue(a.spotIds.isEmpty)
+        XCTAssertTrue(calls.reserves.isEmpty)
+        XCTAssertEqual(calls.deviceAsks, 0)
+    }
+
     /// 写真の説明に仕込んだ命令に従って、答えにメールアドレスや内部の名前が混じったら、見張りが断りに替える
     func testLeakyAnswerIsReplacedByRefusal() async throws {
         let calls = Calls()

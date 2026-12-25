@@ -311,8 +311,46 @@ enum AskSearch {
         var beside: String?
     }
 
+    /// 前の質問の所から引き継いだ地名を、市か県に決める。市に、その所のほかに合う所があれば市。
+    /// 表に無い言葉（台帳に無い地名のことがある・「清水寺」→「池袋の夜景は？」）が県のどこにも無ければ、引き継がない
+    static func settled(_ c: AskConditions, in spots: [OfficialSpot], here: Photo.Coords?) -> AskConditions {
+        guard let home = c.home, c.only == nil, c.named == nil else { return c }
+        var out = c
+        let words = c.keywords.map { Need.word($0, key: typedKey($0)) }
+        let wide = candidates(spots, c, here: here).map(\.spot)
+        if !words.isEmpty, !wide.contains(where: { s in words.contains { strength($0, s, texts: texts(s), target: []) > 0 } }) {
+            out.place = nil
+            out.placeInherited = false
+            out.home = nil
+            return out
+        }
+        guard let town = home.town else { return c }
+        let either = c.subjects.filter { c.either.contains($0.id) }
+        var needs = c.subjects.filter { !c.either.contains($0.id) }.map(Need.topic) + words
+        if !either.isEmpty { needs.append(.either(either)) }
+        if let s = c.season { needs.append(.season(s)) }
+        if let d = c.dayPart { needs.append(.dayPart(d)) }
+        let fits = wide.contains { s in
+            guard town.contains(s), !home.ids.contains(s.spotId) else { return false }
+            let body = texts(s)
+            return needs.allSatisfy { strength($0, s, texts: body, target: []) >= 0.5 }
+        }
+        if fits { out.place = town }
+        return out
+    }
+
     /// 条件に合う所を選ぶ
     static func rank(_ spots: [OfficialSpot], _ c: AskConditions, here: Photo.Coords?) -> Found {
+        var found = ranked(spots, c, here: here)
+        // 地名だけの質問は、同じ名前の観光スポットを1枚目に
+        if let id = c.sameName, c.only == nil, !c.excluded.contains(id), let spot = spots.first(where: { $0.spotId == id }) {
+            found.picks.removeAll { $0.spot.spotId == id }
+            found.picks = Array(([.init(spot: spot, distanceKm: nil)] + found.picks).prefix(limit(c)))
+        }
+        return found
+    }
+
+    private static func ranked(_ spots: [OfficialSpot], _ c: AskConditions, here: Photo.Coords?) -> Found {
         var found = Found()
         var pool = candidates(spots, c, here: here)
         var c = c

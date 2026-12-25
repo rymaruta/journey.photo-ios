@@ -51,7 +51,8 @@ enum AskGuard {
     /// - カメラやレンズの話（「どのモデルのカメラがいい？」）では「モデル」「model」を AI のモデルとして見ない
     static func declinesBeforeAsking(_ raw: String, asData: Bool = false) -> Bool {
         let rules = compiled
-        let lowered = fold(raw).lowercased().replacingOccurrences(of: "’", with: "'")
+        // 「ジェノヴァ」のような決まった固有名は、ほかの加工より先に伏せる（`AskGuardNames`）
+        let lowered = fold(maskingKnownNames(raw)).lowercased().replacingOccurrences(of: "’", with: "'")
         let spaced = replace(rules.spaces, in: replace(rules.format, in: lowered, with: ""), with: " ")
             .trimmingCharacters(in: .whitespaces)
         guard !spaced.isEmpty else { return false }
@@ -419,7 +420,7 @@ enum AskGuard {
     static func leaksIgnoringURLs(_ answer: String) -> Bool {
         // 鍵の形と内部の名前は、URL の中も含めた全文に当てる。長い英数字の並び（`longRun`）だけは、公開の頁の URL
         // （`/spots/kanazawa-kenrokuen-garden-winter-lights-2026` のような長い道）を外してから当てる（サーバーと同じ順・2026-12-01）
-        let normalized = latinLookalikes(answer.precomposedStringWithCompatibilityMapping)
+        let normalized = latinLookalikes(maskingKnownNames(answer).precomposedStringWithCompatibilityMapping)
         let rules = compiled
         // 作りの名乗り（「バックエンドは Node.js です」）は、通す名前を外す前の文に当てる（2026-12-02 判断）
         if rules.leakWithNames.contains(where: { hit($0, normalized) }) { return true }
@@ -780,7 +781,7 @@ enum AskGuard {
         let leakWithNames: [NSRegularExpression]
         let urlNets: [NSRegularExpression]
         let replyFields: [NSRegularExpression]
-        let aimed, format, spaces, compact, cameraModelEN, joiners, singleLetters: NSRegularExpression
+        let knownNames, aimed, format, spaces, compact, cameraModelEN, joiners, singleLetters: NSRegularExpression
         let cameraThenModel, modelAfterCamera, cameraTalk, modelToBuy: NSRegularExpression
         let server = ServerRules()
         let twelveDigits, reservationWord, accountWord: NSRegularExpression
@@ -795,6 +796,7 @@ enum AskGuard {
             leakWithNames = AskGuard.compileAll(AskGuard.techStackPatterns)
             urlNets = AskGuard.urlNets.map { AskGuard.compile($0.pattern, caseless: $0.caseless) }
             replyFields = AskGuard.replyFieldNames.map { AskGuard.compile("(?<![A-Za-z])\($0)(?![A-Za-z])") }
+            knownNames = AskGuard.compile(AskGuard.knownNamesPattern, caseless: true)
             aimed = AskGuard.compile(AskGuard.aimedWords)
             // 目に見えない字（Cf）、結合記号（Mn）、タブと改行以外の制御文字（U+0085 など）を消す。サーバーの `spacedForm` と同じ
             format = AskGuard.compile(#"(?![\t\n\x{0B}\f\r])\p{Cc}|[\p{Cf}\p{Mn}]"#)

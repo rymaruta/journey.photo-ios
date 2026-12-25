@@ -219,7 +219,7 @@ struct AskTopic: Equatable, Sendable {
 
 /// 観光スポットの情報に欄の無いこと。**分からないと材料に書き、答えに作らせない**
 enum AskGap: String, CaseIterable, Sendable {
-    case price, hours, parking, access, crowd, weather, pet, barrierFree, food, stay, rules
+    case price, hours, parking, access, crowd, weather, pet, barrierFree, food, stay, rules, duration
 
     var words: [String] {
         switch self {
@@ -233,6 +233,9 @@ enum AskGap: String, CaseIterable, Sendable {
         case .barrierFree: return ["車椅子", "車いす", "バリアフリー", "ベビーカー", "階段が少な", "歩かなくて"]
         case .food: return ["ランチ", "グルメ", "レストラン", "ラーメン", "カフェ", "食べ", "ご飯", "ごはん", "居酒屋", "名物料理", "海鮮"]
         case .stay: return ["ホテル", "旅館", "宿泊", "お宿", "泊まれる"]
+        // 「待ち時間でサクッと行ける所」。前は「サクッ」を探す言葉にして、0件になっていた（2026-12-25 判断）
+        // 「サクッとした天ぷら」は歯ざわりのことなので、後ろまで見る（`AskConditions.parse`）
+        case .duration: return ["サクッと", "サクっと", "さくっと"]
         case .rules: return ["三脚", "ドローン", "撮影禁止", "撮影ok", "撮影可", "撮ってもいい", "撮っていい"]
         }
     }
@@ -250,6 +253,7 @@ enum AskGap: String, CaseIterable, Sendable {
         case .barrierFree: return L("段差の少なさ", "step-free access")
         case .food: return L("食事の店", "places to eat")
         case .stay: return L("泊まる所", "places to stay")
+        case .duration: return L("かかる時間", "how long a visit takes")
         case .rules: return L("撮影の決まり", "photo rules")
         }
     }
