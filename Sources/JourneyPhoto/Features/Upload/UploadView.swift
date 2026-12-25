@@ -1424,6 +1424,10 @@ struct UploadView: View {
                 Text(L("一度に投稿できるのは\(UploadViewModel.maxSelection)枚までです",
                        "You can post up to \(UploadViewModel.maxSelection) photos at a time"))
             }
+            // 選んだ写真を読んでいる間は選び直させない（`UploadViewModel.canOpenLibrary`）。押せない理由を言う
+            if model.isLoadingLibraryAssets {
+                Text(L("写真を読み込んでいます", "Loading photos"))
+            }
             if CameraPicker.isAvailable {
                 Button { showCamera = true } label: {
                     Label(L("写真を撮る", "Take a photo"), systemImage: "camera")
@@ -1433,7 +1437,7 @@ struct UploadView: View {
             Button { openLibrary() } label: {
                 Label(L("ライブラリから選ぶ", "Choose from library"), systemImage: "photo.on.rectangle")
             }
-            .disabled(model.pickerLimit < 1)
+            .disabled(!model.canOpenLibrary)
         } label: {
             // v2 Upload:「写真を追加で選ぶ」は**真鍮の点線と真鍮の字**（黒地の上・owner の好み
             // 「旅の写真からの『写真を追加で選ぶ』は真鍮」と同じ扱い）

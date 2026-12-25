@@ -356,6 +356,13 @@ final class UploadViewModel: ObservableObject {
         Self.maxSelection - unreadableAssets.count - items.filter { $0.pickerItem?.itemIdentifier == nil }.count
     }
 
+    /// 「ライブラリから選ぶ」を開けるか。🔴 **写真の一覧の分を読んでいる間は開かせない**（2026-12-25）——
+    /// 選び直すとその読み込みが止まり、開いている間に並んだ写真は印が無いので「外した」と読まれて消えていた
+    var canOpenLibrary: Bool { pickerLimit >= 1 && !isLoadingLibraryAssets }
+
+    /// 写真の一覧（`LibraryGrid`）で選んだ写真を読んでいる途中か
+    var isLoadingLibraryAssets: Bool { !pendingAssets.isEmpty }
+
     /// 並んでいる写真が上限か（カメラで足させない）
     var isFull: Bool { items.count >= Self.maxSelection }
 
@@ -2025,7 +2032,13 @@ final class UploadViewModel: ObservableObject {
             // **ここは読み直しを通す**（`setSelectionQuietly` にしない）。
             // 走り出す前の読み込みの取り消しを didSet に任せている。読めなかった
             // 写真は読み直さない（`unreadable`）ので、知らせは消えない
-            pickerItems.removeAll { $0 == key }
+            // 🔴 **写真の一覧の分を読んでいる間は印だけ外す**（2026-12-25）。読み直しを通すと、その読み込みは
+            // OS の写真選びの選択に入っていない残りの写真ごと取り消され、1枚外しただけで残りが並ばなかった
+            if pendingAssets.isEmpty {
+                pickerItems.removeAll { $0 == key }
+            } else {
+                setSelectionQuietly(pickerItems.filter { $0 != key })
+            }
         }
     }
 
@@ -2195,6 +2208,8 @@ final class UploadViewModel: ObservableObject {
         guard !Task.isCancelled else { return }
         // 選び直したら、外したばかりの1枚はもう戻せない（選択と並びを読み比べる前に片付ける）
         commitPendingRemoval()
+        // 写真の一覧の分を読んでいる途中なら、残りを「読み込んでいない」に回す（黙って減らさない）
+        let interrupted = setAsidePendingAssets()
         // **選び直しは差分で。** 外した分だけ落とし、足した分だけ読む。
         // 以前は丸ごと入れ替えていて、「追加」を押すと打った題やカメラで撮った
         // 分まで消えていた（2026-09-26 のレビュー）
@@ -2230,7 +2245,10 @@ final class UploadViewModel: ObservableObject {
         // 前の写真を残すので、押し直しで公開済みの分と同じ投稿に入るべき
         // （印を捨てると、途中まで上がった投稿が2つに割れる）
         if items.isEmpty { groupId = nil }
-        guard !added.isEmpty else { return }
+        guard !added.isEmpty else {
+            if interrupted { errorMessage = Self.notLoadedMessage(unreadableAssets.count) }
+            return
+        }
         // 一覧から読めなかった写真を、写真選びで選び直した。ここで読むので「もう一度読み込む」には残さない（2枚入らない）
         let reloading = Set(added.compactMap(\.itemIdentifier))
         unreadableAssets.removeAll { reloading.contains($0) }
@@ -2306,7 +2324,28 @@ final class UploadViewModel: ObservableObject {
             errorMessage = items.isEmpty
                 ? L("写真を読み込めませんでした", "Couldn't load the photos")
                 : L("\(failed)枚は読み込めませんでした", "\(failed) photo(s) couldn't be loaded")
+        } else if !unreadableAssets.isEmpty {
+            // 写真の一覧の分がまだ残っている（上の `errorMessage = nil` で消えた知らせを言い直す）
+            errorMessage = Self.notLoadedMessage(unreadableAssets.count)
         }
+    }
+
+    /// 写真の一覧の分の、まだ読み終えていない写真を「もう一度読み込む」に回す（選び直しで読み込みが止まるとき・2026-12-25）。
+    /// 走っている読み込みの結果は捨てさせる（`generation` が合わなくなる）
+    /// - Returns: 回した写真があったか
+    private func setAsidePendingAssets() -> Bool {
+        guard !pendingAssets.isEmpty else { return false }
+        pickGeneration += 1
+        for id in pendingAssets { rememberPlace(of: id) }
+        unreadableAssets.append(contentsOf: pendingAssets.filter { !unreadableAssets.contains($0) })
+        pendingAssets = []
+        finishLoading()
+        return true
+    }
+
+    /// 読み込んでいない写真が残っている知らせ
+    private static func notLoadedMessage(_ count: Int) -> String {
+        L("読み込んでいない写真が\(count)枚あります", "\(count) photo(s) weren\u{2019}t loaded")
     }
 
     /// 読めなかった写真があるか（画面が「もう一度読み込む」を出す）。OS の写真選びの分（`unreadable`）と、
@@ -2413,9 +2452,7 @@ final class UploadViewModel: ObservableObject {
         pendingAssets = []
         let left = notLoaded.count + unreadableAssets.count
         finishLoading()
-        errorMessage = left > 0
-            ? L("読み込んでいない写真が\(left)枚あります", "\(left) photo(s) weren\u{2019}t loaded")
-            : nil
+        errorMessage = left > 0 ? Self.notLoadedMessage(left) : nil
     }
 
     /// 読み込み中の印と進み具合を下ろす（読み込みの終わり・やめたとき）
@@ -2513,6 +2550,11 @@ final class UploadViewModel: ObservableObject {
             }
             // 並べ終えるまでは「まだ」に数える（整えている間にやめたら、この1枚も読み直せるように残す）
             switch result {
+            case .success(let (_, url)) where Task.isCancelled:
+                // 整えている間に写真選びで選び直された（この読み込みは止められた）。ここで並べると、選び直した選択に
+                // 印が無いので「外した」と読まれて消える。「もう一度読み込む」に残す（2026-12-25）
+                if let url { try? FileManager.default.removeItem(at: url) }
+                fail(id)
             case .success(let (prepared, source)):
                 pendingAssets.removeAll { $0 == id }
                 loadProgress?.done += 1
@@ -3102,9 +3144,10 @@ final class UploadViewModel: ObservableObject {
     /// 送信の後始末で走らせる理由も無い（一部だけ上がった回の「残りは投稿できて
     /// いません」を、読み込みの知らせで消しかけた経緯がある）。
     /// **使うのは、送信の後始末と、1枚も読めていないうちに読み込みをやめたとき（`stopLoading`）と、読めなかった写真を外すとき
-    /// （`dropUnreadable`）と、写真の一覧から読み終えた写真に印を付けるとき（`readLibraryAssets`・2026-12-21）だけ。**
+    /// （`dropUnreadable`）と、写真の一覧から読み終えた写真に印を付けるとき（`readLibraryAssets`・2026-12-21）と、
+    /// 帯の × で外すとき（`removeUndoably`、写真の一覧の分を読んでいる間の `remove`）だけ。**
     /// どれも写真選びの分の読み込みは走っていない（送信中は選び直せない。やめたときは先に止めている。
-    /// 外すのは読み込み中でないときだけ。一覧の分は読み終えた1枚を足すだけ）
+    /// 外すのは読み込み中でないとき。一覧の分は読み終えた1枚を足す・外した1枚を抜くだけ）
     private func setSelectionQuietly(_ selection: [PhotosPickerItem]) {
         isSettingSelectionQuietly = true
         defer { isSettingSelectionQuietly = false }
