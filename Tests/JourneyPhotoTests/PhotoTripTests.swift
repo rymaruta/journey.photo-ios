@@ -382,7 +382,7 @@ final class PhotoTripTests: XCTestCase {
         let heading = try XCTUnwrap(view.components(separatedBy: "private func heading(_ hero: HeroLineup) -> some View {").dropFirst().first?
             .components(separatedBy: "\n    }\n").first)
         XCTAssertTrue(heading.contains("placeRows"), "題の下に撮影地の行が無い")
-        XCTAssertTrue(view.contains("placeRow\n            spotGuideRow"))
+        XCTAssertTrue(view.contains("placeRow.viewTypeBoundary()\n            spotGuideRow.viewTypeBoundary()"))
         // 3・4. 作者の行などの後に「行き先」の段。いいね・コメント・保存・共有の段は写真のすぐ下
         // （2026-12-11 owner 決定・札 #875。11-18 の取りやめを改めた・`PhotoDetailOwnerAndCommentsTests`）
         XCTAssertTrue(view.contains("storySourceRow\n            }\n            tripSection"))
