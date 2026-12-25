@@ -237,16 +237,16 @@ struct DMConversationView: View {
             case .unavailable:
                 unavailableState
             case .loaded:
-                if isIncomingRequest { requestBand }
-                thread
+                if isIncomingRequest { requestBand.viewTypeBoundary() }
+                thread.viewTypeBoundary()
                 // 場所が1つでも出た会話にだけ（リクエストの帯と重ねない・送れない会話にも出す——読めた写真から作れる）
                 if tripOffered, !tripFound.isEmpty {
                     DMTripBand(count: tripFound.count) { showTrip = true }
                 }
                 if attach.isOpen && canAttach {
-                    attachTray.transition(reduceMotion ? .opacity : .move(edge: .bottom))
+                    attachTray.viewTypeBoundary().transition(reduceMotion ? .opacity : .move(edge: .bottom))
                 }
-                footer
+                footer.viewTypeBoundary()
             }
         }
         // 届いたリンクのうち、このサイトの写真・人・観光スポットは会話の上に積む
@@ -280,10 +280,10 @@ struct DMConversationView: View {
         .navigationTitle(peerName)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .principal) { header }
+            ToolbarItem(placement: .principal) { header.viewTypeBoundary() }
             ToolbarItem(placement: .topBarTrailing) {
                 // まだ会話が無い間は出さない（通報・削除する会話が無い）
-                if phase == .loaded && !isNew { moreMenu }
+                if phase == .loaded && !isNew { moreMenu.viewTypeBoundary() }
             }
         }
         .navigationDestination(isPresented: $showProfile) {
@@ -343,6 +343,7 @@ struct DMConversationView: View {
                 tripCandidates = nil
             }
         }
+        .viewTypeBoundary()
         // 写真の撮影地を撮影スポットに当てる索引と、座標を引く公開の写真（写真のある会話だけ・控えを使う口）
         // 読めなかった回は、電波が戻ったら読み直す（id に圏外かどうかを入れる）
         .task(id: "\(tripOffered && log.messages.contains(where: \.hasPhoto))#\(connectivity.isOffline)") {
@@ -588,6 +589,7 @@ struct DMConversationView: View {
                     follow.moved(to: point)
                     if hasNew, follow.isNear { hasNew = false }
                 }
+                .viewTypeBoundary()
             }
             .scrollDismissesKeyboard(.interactively)
             // 吹き出しの最大幅（会話の幅の 78%）のために幅を読む
@@ -1446,5 +1448,32 @@ struct DMConversationView: View {
         guard iBlockedPeer else { return }
         store.apply { $0.removing(conversationId) }
         dismiss()
+    }
+}
+
+extension DMConversationView {
+    /// 段と部品ごとの具体的な型（`ScreenTypeStackTests` が入れ子の深さを測る）。部品を足したらここにも足す
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = DMConversationView
+        typealias D = ViewTypeDepth
+        return [
+            ("body", V.Body.self),
+            ("header", D.type { (v: V) in v.header }),
+            ("headerName", D.type { (v: V) in v.headerName }),
+            ("moreMenu", D.type { (v: V) in v.moreMenu }),
+            ("requestBand", D.type { (v: V) in v.requestBand }),
+            ("thread", D.type { (v: V) in v.thread }),
+            ("bubbleMenu", D.type { (v: V, a: DMMessage, b: String) in v.bubbleMenu(a, text: b) }),
+            ("unsendButton", D.type { (v: V, a: DMMessage) in v.unsendButton(a) }),
+            ("newIntro", D.type { (v: V) in v.newIntro }),
+            ("storyCard", D.type { (v: V, a: DMMessage) in v.storyCard(for: a) }),
+            ("photoCard", D.type { (v: V, a: DMMessage) in v.photoCard(for: a) }),
+            ("footer", D.type { (v: V) in v.footer }),
+            ("composer", D.type { (v: V) in v.composer }),
+            ("photoDraftRow", D.type { (v: V, a: DMPhotoDraft) in v.photoDraftRow(a) }),
+            ("attachTray", D.type { (v: V) in v.attachTray }),
+            ("noteRow", D.type { (v: V, a: String, b: Bool) in v.noteRow(a, error: b) }),
+            ("unavailableState", D.type { (v: V) in v.unavailableState }),
+        ]
     }
 }
