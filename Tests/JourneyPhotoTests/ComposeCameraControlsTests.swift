@@ -374,8 +374,8 @@ final class ComposeCameraControlsTests: XCTestCase {
         XCTAssertTrue(view.contains("rotatedReference("))
         // 隠す: ボタン、隠している間は上下の帯を出さない、タップで戻す、写真の指を止める
         XCTAssertTrue(view.contains("composeGuide.hideUI"))
-        XCTAssertTrue(view.contains("if !uiHidden { topBar }"))
-        XCTAssertTrue(view.contains("if !uiHidden { controls }"))
+        XCTAssertTrue(view.contains("if !uiHidden { topBar.viewTypeBoundary() }"))
+        XCTAssertTrue(view.contains("if !uiHidden { controls.viewTypeBoundary() }"))
         XCTAssertTrue(view.contains("if uiHidden {\n                setHidden(false)"))
         XCTAssertTrue(view.contains(".allowsHitTesting(!uiHidden)"))
         // 撮る: 音量ボタン・シャッター・読み上げが同じ入口（撮れるときだけ）

@@ -245,13 +245,17 @@ struct ComposeGuideView: View {
         referenceShown && reference.source == .library ? again.overlaid : nil
     }
 
-    var body: some View {
+    // **画面は段に分け、段の頭を型の境目（`viewTypeBoundary`）で切る**（札 #1068。写真の詳細と同じ形）。
+    // 修飾子や部品を足すときは、近い段に入れて `ScreenTypeStackTests` の上限（24）を守る
+
+    /// 上の帯、映像、操作と、開いたときの段（いちばん内側）
+    private var cameraPage: some View {
         VStack(spacing: 0) {
             // 2026-10-16 判断（owner「標準のカメラ App と遜色なく」）: 上の帯は映像の外の黒い帯に置き、
             // 構図の線と重ねない。隠している間は上下の帯ごと消し、撮れる範囲を画面いっぱいに見せる
-            if !uiHidden { topBar }
-            viewfinder
-            if !uiHidden { controls }
+            if !uiHidden { topBar.viewTypeBoundary() }
+            viewfinder.viewTypeBoundary()
+            if !uiHidden { controls.viewTypeBoundary() }
         }
         .background { Color.black.ignoresSafeArea() }
         // 音量ボタンで撮る（隠している間も・標準のカメラ App と同じ）
@@ -282,6 +286,12 @@ struct ComposeGuideView: View {
             appearedAt = Date()
             updateLevel()
         }
+    }
+
+    /// 構図と映像の状態が変わったときの段
+    private var cameraSignals: some View {
+        cameraPage
+        .viewTypeBoundary()
         .onChange(of: composition) { _, _ in updateLevel() }
         .onChange(of: camera.state) { _, state in
             guard state == .ready, BurstShooting.shouldShowHint() else { return }
@@ -301,6 +311,11 @@ struct ComposeGuideView: View {
             noticeTask?.cancel()
             again.cancelLoading()
         }
+    }
+
+    var body: some View {
+        cameraSignals
+        .viewTypeBoundary()
         .sheet(isPresented: $showPicker) {
             CompositionPicker(selected: composition, recents: preferences.recents,
                               variant: { preferences.variant(for: $0) },
@@ -345,10 +360,11 @@ struct ComposeGuideView: View {
             let frame = CGSize(width: size.width, height: size.height)
             ZStack {
                 cameraLayers
+                    .viewTypeBoundary()
                     .frame(width: size.width, height: size.height)
                     // 押した瞬間の暗転（シャッターの手応え・標準のカメラ App と同じ）
                     .overlay { Color.black.opacity(shutterFlash ? 1 : 0).allowsHitTesting(false) }
-                    .overlay { focusOverlay(frame: frame) }
+                    .overlay { focusOverlay(frame: frame).viewTypeBoundary() }
                     .overlay(alignment: .bottom) {
                         if let count = burst.count, count > 0 {
                             burstCount(count).padding(.bottom, 16)
@@ -364,6 +380,7 @@ struct ComposeGuideView: View {
                                 .accessibilityHidden(true)
                         }
                     }
+                    .viewTypeBoundary()
                     .contentShape(Rectangle())
                     .gesture(touchGesture(frame: frame))
                     // つまんで寄る。ライブラリの写真を重ねている間は、その写真の大きさに効かせる（以前のまま）
@@ -371,13 +388,14 @@ struct ComposeGuideView: View {
                     .simultaneousGesture(twistGesture)
                     .accessibilityIdentifier("composeGuide.viewfinder")
                     // 札は指の外側に重ねる（「2年前のここ」を押す・払う指を、ピントの指に渡さない・2026-12-22）
-                    .overlay(alignment: .top) { topBadges }
+                    .overlay(alignment: .top) { topBadges.viewTypeBoundary() }
                     .position(x: Double(geo.size.width) / 2, y: Double(geo.size.height) / 2)
                 // 隠している間のシャッター: 枠の下の黒い余りに置けるときだけ（枠に重ねない）。
                 // 置けなければ音量ボタン・読み上げの「撮影」（2本指のダブルタップ）で撮る
                 if uiHidden, ComposeControls.hiddenShutterFits(containerHeight: Double(geo.size.height),
                                                                frameHeight: size.height, shutter: Self.shutterSize) {
                     shutter
+                        .viewTypeBoundary()
                         .position(x: Double(geo.size.width) / 2,
                                   y: Double(geo.size.height) - (Double(geo.size.height) - size.height) / 4)
                 }
@@ -698,6 +716,7 @@ struct ComposeGuideView: View {
                         }
                     }
                 )
+                    .viewTypeBoundary()
                 .opacity(ComposeGuide.clampedOpacity(opacity))
                 .id(sample.sourceUrl)
                 .transition(.opacity)
@@ -712,6 +731,7 @@ struct ComposeGuideView: View {
                         .scaleEffect(x: (reference.mirrored ? -1 : 1) * reference.scale * pinchFactor,
                                      y: reference.scale * pinchFactor)
                 )
+                    .viewTypeBoundary()
                     .offset(x: reference.offsetX + Double(dragTranslation.width),
                             y: reference.offsetY + Double(dragTranslation.height))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -929,14 +949,14 @@ struct ComposeGuideView: View {
     private var controls: some View {
         VStack(spacing: 14) {
             Group {
-                compositionRow
+                compositionRow.viewTypeBoundary()
                 // 2026-10-16: 構図の一言は映像の上（線と重なる）から、映像の外のこの帯へ移した
                 if showsLines || camera.state == .ready, let text = hintText { hintLine(text) }
-                sourceRow
+                sourceRow.viewTypeBoundary()
                 if hasReference {
-                    opacityRow
-                    if reference.source == .samples, let sample { credit(sample) }
-                    if reference.source == .library { libraryAdjustments }
+                    opacityRow.viewTypeBoundary()
+                    if reference.source == .samples, let sample { credit(sample).viewTypeBoundary() }
+                    if reference.source == .library { libraryAdjustments.viewTypeBoundary() }
                 }
             }
             .allowsHitTesting(!burst.isShooting)
@@ -946,24 +966,24 @@ struct ComposeGuideView: View {
                 HStack(spacing: JPSpace.s) {
                     if onPost == nil {
                         // 投稿へ進めない入口でも、撮った直後に左下へ小さな見本（標準のカメラ App と同じ・2026-10-16）
-                        if !withoutSamples { thumbButton }
+                        if !withoutSamples { thumbButton.viewTypeBoundary() }
                         lastShotPreview
                     } else if withoutSamples {
-                        postButton
+                        postButton.viewTypeBoundary()
                     } else if onPost != nil {
                         // 撮影スポットの作例から開いたとき（2026-10-14）: 作例のサムネの隣に「投稿」。
                         // 撮った1枚をそのスポットの投稿へ進める（`OfficialSpotView` が `onPost` を渡す）
-                        thumbButton
-                        postButton
+                        thumbButton.viewTypeBoundary()
+                        postButton.viewTypeBoundary()
                     } else {
-                        thumbButton
+                        thumbButton.viewTypeBoundary()
                     }
                 }
                 .allowsHitTesting(!burst.isShooting)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                shutter
+                shutter.viewTypeBoundary()
                 Group {
-                    if !withoutSamples { switchButton }
+                    if !withoutSamples { switchButton.viewTypeBoundary() }
                 }
                 .allowsHitTesting(!burst.isShooting)
                 .frame(maxWidth: .infinity, alignment: .trailing)
@@ -1062,6 +1082,7 @@ struct ComposeGuideView: View {
             .accessibilityValue(reference.source == .library ? L("選択中", "Selected") : "")
             .accessibilityIdentifier("composeGuide.sourceLibrary")
             }
+            .viewTypeBoundary()
             .padding(3)
             .background(WebTheme.surface, in: RoundedRectangle(cornerRadius: JPRadius.field))
         }
@@ -1190,6 +1211,7 @@ struct ComposeGuideView: View {
                         if lastShots.count > 1 { postCount.offset(x: -8, y: -10) }
                     }
                     .accessibilityHidden(true)
+                    .viewTypeBoundary()
                     Text(L("投稿", "Post"))
                         .font(JPFont.bodyEmphasis)
                 }
@@ -1271,6 +1293,7 @@ struct ComposeGuideView: View {
                 .frame(width: 44, height: 44)
                 .clipShape(RoundedRectangle(cornerRadius: JPRadius.xs))
                 .overlay(RoundedRectangle(cornerRadius: JPRadius.xs).strokeBorder(Color.white.opacity(0.3), lineWidth: 1))
+                .viewTypeBoundary()
                 .transition(.scale.combined(with: .opacity))
                 .accessibilityLabel(L("撮った写真（写真に保存しました）", "Photo you just took (saved to Photos)"))
                 .accessibilityIdentifier("composeGuide.lastShot")
@@ -1636,5 +1659,47 @@ struct ComposeGuideView: View {
             try? await Task.sleep(nanoseconds: 200_000_000)
             UIAccessibility.post(notification: .announcement, argument: text)
         }
+    }
+}
+
+extension ComposeGuideView {
+    /// 段と部品ごとの具体的な型（`ScreenTypeStackTests` が入れ子の深さを測る）。部品を足したらここにも足す
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = ComposeGuideView
+        typealias D = ViewTypeDepth
+        return [
+            ("body", V.Body.self),
+            ("cameraPage", D.type { (v: V) in v.cameraPage }),
+            ("cameraSignals", D.type { (v: V) in v.cameraSignals }),
+            ("viewfinder", D.type { (v: V) in v.viewfinder }),
+            ("focusOverlay", D.type { (v: V, a: CGSize) in v.focusOverlay(frame: a) }),
+            ("topBadges", D.type { (v: V) in v.topBadges }),
+            ("lockBadge", D.type { (v: V) in v.lockBadge }),
+            ("cameraLayers", D.type { (v: V) in v.cameraLayers }),
+            ("rotatedReference", D.type { (v: V, a: Text) in v.rotatedReference(a) }),
+            ("overlay", D.type { (v: V) in v.overlay }),
+            ("burstCount", D.type { (v: V, a: Int) in v.burstCount(a) }),
+            ("topBar", D.type { (v: V) in v.topBar }),
+            ("roundIcon", D.type { (v: V, a: String) in v.roundIcon(a) }),
+            ("variantButton", D.type { (v: V, a: CompositionKind) in v.variantButton(a) }),
+            ("rotateButton", D.type { (v: V) in v.rotateButton }),
+            ("hideButton", D.type { (v: V) in v.hideButton }),
+            ("hintLine", D.type { (v: V, a: String) in v.hintLine(a) }),
+            ("noticeView", D.type { (v: V, a: String) in v.noticeView(a) }),
+            ("blockedPanel", D.type { (v: V, a: String, b: String) in v.blockedPanel(title: a, detail: b) }),
+            ("controls", D.type { (v: V) in v.controls }),
+            ("compositionRow", D.type { (v: V) in v.compositionRow }),
+            ("sourceRow", D.type { (v: V) in v.sourceRow }),
+            ("libraryAdjustments", D.type { (v: V) in v.libraryAdjustments }),
+            ("opacityRow", D.type { (v: V) in v.opacityRow }),
+            ("credit", D.type { (v: V, a: SpotSample) in v.credit(a) }),
+            ("thumbButton", D.type { (v: V) in v.thumbButton }),
+            ("postButton", D.type { (v: V) in v.postButton }),
+            ("postCount", D.type { (v: V) in v.postCount }),
+            ("zoomPills", D.type { (v: V) in v.zoomPills }),
+            ("lastShotPreview", D.type { (v: V) in v.lastShotPreview }),
+            ("shutter", D.type { (v: V) in v.shutter }),
+            ("switchButton", D.type { (v: V) in v.switchButton }),
+        ]
     }
 }
