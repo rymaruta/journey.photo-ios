@@ -40,7 +40,7 @@ struct HomeSuggestedPeopleView: View {
                 .foregroundStyle(WebTheme.accent)
                 .accessibilityAddTraits(.isHeader)
             ForEach(people) { person in
-                personBlock(person)
+                personBlock(person).viewTypeBoundary()
             }
             if SuggestedPeople.showsSeeFeed(followedHere: followedHere) {
                 Button { onSeeFeed(followedHere) } label: {
@@ -50,6 +50,7 @@ struct HomeSuggestedPeopleView: View {
                 .webPrimaryButton()
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("home.suggested.seeFeed")
+                .viewTypeBoundary()
                 .padding(.top, JPSpace.xxs)
             }
         }
@@ -88,6 +89,7 @@ struct HomeSuggestedPeopleView: View {
                         }
                         Spacer(minLength: 0)
                     }
+                    .viewTypeBoundary()
                     .frame(minHeight: WebTheme.minTapTarget)
                     .contentShape(Rectangle())
                 }
@@ -138,6 +140,18 @@ struct HomeSuggestedPeopleView: View {
                 Color.clear.frame(maxWidth: .infinity).frame(height: 96)
             }
         }
+    }
+
+    /// 型の境目で切った段と部品の、具体的な型（`GalleryView.typeSegments` に並べて `ScreenTypeStackTests` が深さを測る）
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = HomeSuggestedPeopleView
+        typealias D = ViewTypeDepth
+        return [
+            ("HomeSuggestedPeopleView.body", V.Body.self),
+            ("HomeSuggestedPeopleView.personBlock", D.type { (v: V, p: SuggestedPeople.Person) in v.personBlock(p) }),
+            ("HomeSuggestedPeopleView.followButton", D.type { (v: V, p: SuggestedPeople.Person) in v.followButton(p) }),
+            ("HomeSuggestedPeopleView.photoRow", D.type { (v: V, p: SuggestedPeople.Person) in v.photoRow(p) }),
+        ]
     }
 
     /// フォローする・外す。失敗したら元に戻して知らせる（黙らない）

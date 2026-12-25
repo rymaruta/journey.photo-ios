@@ -199,6 +199,7 @@ struct HomeFeedTile: View {
                     // v2: 角 14（`HomeMosaic.corner`）。下の暗がりも同じ角で切る
                     .clipShape(RoundedRectangle(cornerRadius: HomeMosaic.corner))
                     .contentShape(RoundedRectangle(cornerRadius: HomeMosaic.corner))
+                    .viewTypeBoundary()
             }
             .buttonStyle(.plain)
             // 長押しのメニューに「リンクを送る」（最高の案 18i・2026-12-21 判断）。**送るのはページの URL だけ**で、
@@ -237,6 +238,18 @@ struct HomeFeedTile: View {
         }
         .signInPrompt(ask: $signInAsk, open: $signInOpen,
                       onSignedIn: { SignInReactions.shared.handOver($0, me: auth.userId) })
+    }
+
+    /// 型の境目で切った段と部品の、具体的な型（`GalleryView.typeSegments` に並べて `ScreenTypeStackTests` が深さを測る）
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = HomeFeedTile
+        typealias D = ViewTypeDepth
+        return [
+            ("HomeFeedTile.body", V.Body.self),
+            ("HomeFeedTile.caption", D.type { (v: V) in v.caption }),
+            ("HomeFeedTile.yoursMark", D.type { (v: V) in v.yoursMark }),
+            ("HomeFeedTile.firstPostMark", D.type { (v: V) in v.firstPostMark }),
+        ]
     }
 
     /// 「あなたの投稿」の枠と札（`marksAsYours`）。札は左上・黒 60% の地に白の 12pt（マイページの「非公開」の札と同じ形）
@@ -330,11 +343,13 @@ struct HomeFeedTile: View {
                 ], startPoint: .top, endPoint: .bottom)
             )
             .allowsHitTesting(false)
+            .viewTypeBoundary()
         } else {
             LinearGradient(colors: [Color.black.opacity(0), Color.black.opacity(0.55)],
                            startPoint: .top, endPoint: .bottom)
                 .frame(height: 56)
                 .allowsHitTesting(false)
+                .viewTypeBoundary()
         }
     }
 

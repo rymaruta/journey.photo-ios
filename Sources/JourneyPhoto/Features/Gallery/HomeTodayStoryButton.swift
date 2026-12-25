@@ -22,10 +22,10 @@ struct HomeTodayStoryButton: View {
                             Button { onPick(choice) } label: { row(choice) }
                         }
                     }
-                } label: { face }
+                } label: { face.viewTypeBoundary() }
                 .menuOrder(.fixed)
             } else {
-                Button { if let only = choices.first { onPick(only) } } label: { face }
+                Button { if let only = choices.first { onPick(only) } } label: { face.viewTypeBoundary() }
                     .disabled(choices.isEmpty)
             }
         }

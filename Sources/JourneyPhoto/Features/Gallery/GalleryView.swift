@@ -107,10 +107,8 @@ struct GalleryView: View {
     /// 見出しの吹き出しの点（受信箱に未読の会話がある・2026-11-10 札 #505）
     var messagesUnread = false
 
-    var body: some View {
-        // UI テストのときだけ: body の評価を数える（`PerfRecorder`・札 #435 / #429。無効なら何もしない）
-        let _ = PerfRecorder.shared.bodyHit(.home)
-        let _ = PerfChangeLog.note(Self.self)   // なぜ評価し直したか（UI テストのときだけ・札 #594 の下調べ）
+    /// 画面の状態ごとの中身（いちばん内側の段。段の頭は型の境目で切る・`ScreenTypeStackTests`・札 #1074）
+    private var pageContent: some View {
         VStack(spacing: 0) {
             // 範囲の切り替え（自分／フォロー中／すべて）は整理案 01c（2026-09-26）で、
             // フィードの切り替え（おすすめ／フォロー中／新着）は札 #595（2026-11-13）で外し、1本の並びにした。
@@ -151,6 +149,7 @@ struct GalleryView: View {
                 ZStack {
                     // 🔴 **0枚でも並びごと描く**（ストーリー・上の札・空の知らせの一手を残す）
                     feed(photos)
+                        .viewTypeBoundary()
                         .onAppear { PerfRecorder.shared.mark("home.feed.appear") }   // 起動直後の停止の切り分け（UI テストのときだけ・2026-11-07）
                         // 見方を読むまでは出さない（フィードで開く人に一覧を一瞬見せない）
                         .opacity(homeSide == .list ? 1 : 0)
@@ -168,6 +167,12 @@ struct GalleryView: View {
                 }
             }
         }
+    }
+
+    /// 地とバーの段
+    private var pageBase: some View {
+        pageContent
+        .viewTypeBoundary()
         .webScreen()
         // **Web のヘッダーと同じ名前を出す。** あちらは全ページ共通で
         // 「Journey Photo」を左上に出している（`app/layout.tsx` の
@@ -182,6 +187,12 @@ struct GalleryView: View {
         .toolbar { AppHeaderItems(unread: unread, onOpenNotifications: onOpenNotifications, messagesUnread: messagesUnread) }
         // 上の札の「⋯」で旅行プランを消した・ホームに出さないにした知らせと「元に戻す」（2026-11-12・`TripPlanRemovalQueue`）
         .overlay(alignment: .bottom) { TripRemovalBar(queue: TripPlanRemovalQueue.shared) }
+    }
+
+    /// 読み込みの段
+    private var pageLoads: some View {
+        pageBase
+        .viewTypeBoundary()
         .task {
             // **環境の1つに繋ぎ直してから読む。** 自前のを持ったままだと
             // `setHidden` が届かず、ブロックが一生効かない
@@ -238,6 +249,12 @@ struct GalleryView: View {
             await model.loadMyPhotos(environment.photos, viewerId: userId)
         }
         .refreshable { await refreshAll() }
+    }
+
+    /// 読み直しの合図の段（電波・投稿のシート・前面に戻った・限定公開）
+    private var pageReloads: some View {
+        pageLoads
+        .viewTypeBoundary()
         // 電波が戻ったら、押さなくても読み直す（帯の「もう一度」を待たない・2026-11-12 第2章）。
         // 上に詳細を積んでいる・別のタブにいる間は読み直さず**印だけ立て**、戻ってきたとき
         // （`landOnScreen`）に読み直す（`HomeReconnect`）
@@ -311,6 +328,12 @@ struct GalleryView: View {
                 await model.load()
             }
         }
+    }
+
+    /// 積む画面の段
+    private var pageDestinations: some View {
+        pageReloads
+        .viewTypeBoundary()
         // すれちがいの束（札を押した・夕方の知らせを押した）。「すれちがい帳を開く」は閉じてから帳を積む
         .fullScreenCover(item: $passDeck) { deck in
             PassViewerView(cards: deck.cards, mode: .bundle) {
@@ -320,6 +343,12 @@ struct GalleryView: View {
         .navigationDestination(isPresented: $showPassBook) { PassBookView() }
         .navigationDestination(isPresented: $showVisitedMap) { VisitedMapScreen() }
         .navigationDestination(isPresented: $showTripPlans) { TripPlansView() }
+    }
+
+    /// 外から開いた画面の段（見頃のお知らせ・サイトのリンク）
+    private var pageLinks: some View {
+        pageDestinations
+        .viewTypeBoundary()
         .navigationDestination(item: $requestedSpot) { opened in
             OfficialSpotView(spot: opened.spot, spots: opened.spots, photos: visibleAllPhotos)
                 .id(opened)   // 開いたまま別の観光スポットのリンクを押したとき、前の頁の状態を引き継がない
@@ -332,6 +361,14 @@ struct GalleryView: View {
             UserProfileView(userId: opened.userId)
                 .id(opened)
         }
+    }
+
+    var body: some View {
+        // UI テストのときだけ: body の評価を数える（`PerfRecorder`・札 #435 / #429。無効なら何もしない）
+        let _ = PerfRecorder.shared.bodyHit(.home)
+        let _ = PerfChangeLog.note(Self.self)   // なぜ評価し直したか（UI テストのときだけ・札 #594 の下調べ）
+        pageLinks
+        .viewTypeBoundary()
         // 「新しくなったこと」の項目 → ホームに積む（札 #519）。ホームがまだ出ていなかった回は出たときに受け取る
         .tabRouterHooks { tabRouter in
             Color.clear.onChange(of: tabRouter.homeScreenRequests) { _, _ in openRequestedScreen() }
@@ -566,6 +603,7 @@ struct GalleryView: View {
                                     .frame(width: 240)
                             }
                             .buttonStyle(.plain)
+                            .viewTypeBoundary()
                         }
                     }
                     .padding(.horizontal, JPSpace.gutter)
@@ -575,6 +613,7 @@ struct GalleryView: View {
             }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("home.featured")
+            .viewTypeBoundary()
         }
     }
 
@@ -682,6 +721,8 @@ struct GalleryView: View {
             .padding(.top, 8)
             // 最後のカードがタブバーに掛からないようにする
             .padding(.bottom, 24)
+            // 中身の段はここで切る（戻り先の目印 `feedTopID` は外に残す）
+            .viewTypeBoundary()
             }
             // UI テストのときだけ: 中身の上端（送りの枠での位置）を数に出す（開いたときと「ホーム」を押した後を比べる）
             .modifier(FeedTopProbe { [feedProbeTop] top in if top != feedProbeTop.top { feedProbeTop.top = top } })
@@ -832,6 +873,7 @@ struct GalleryView: View {
             }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("home.following")
+            .viewTypeBoundary()
         }
         featuredSections(featured)
         let isEmpty = rows.lead.isEmpty && rows.rest.isEmpty
@@ -989,6 +1031,44 @@ struct GalleryView: View {
     private func fetchFollowing() async -> Set<String>? {
         let ids = try? await environment.social.myFollowingIds()
         return ids.map { Set($0) }
+    }
+
+    /// 型の境目で切った段と部品の、具体的な型（`ScreenTypeStackTests` が入れ子の深さを測る。値も `body` も作らない）。
+    /// ホームに直に並ぶ部品の `body` も並べる（部品の中で深くなっても落ちるため）
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = GalleryView
+        typealias D = ViewTypeDepth
+        return [
+            ("body", V.Body.self),
+            ("pageContent", D.type { (v: V) in v.pageContent }),
+            ("pageBase", D.type { (v: V) in v.pageBase }),
+            ("pageLoads", D.type { (v: V) in v.pageLoads }),
+            ("pageReloads", D.type { (v: V) in v.pageReloads }),
+            ("pageDestinations", D.type { (v: V) in v.pageDestinations }),
+            ("pageLinks", D.type { (v: V) in v.pageLinks }),
+            ("feed", D.type { (v: V, p: [Photo]) in v.feed(p) }),
+            ("feedSection", D.type { (v: V, r: HomeFeedPageMemo.Rows) in v.feedSection(r, featured: []) }),
+            ("featuredSections", D.type { (v: V, g: [FeaturedGroups.Group]) in v.featuredSections(g) }),
+            ("pageFooter", D.type { (v: V) in v.pageFooter }),
+            ("feedEmptyState", D.type { (v: V) in v.feedEmptyState }),
+            ("HomeOfflineState", HomeOfflineState.Body.self),
+            ("HomeOfflineBand", HomeOfflineBand.Body.self),
+            ("HomeOfflineTrips", HomeOfflineTrips.Body.self),
+            ("HomeSideSwitch", HomeSideSwitch.Body.self),
+            ("WhatsNewHomeBadge", WhatsNewHomeBadge.Body.self),
+            ("PassHomeSlot", PassHomeSlot.Body.self),
+            ("HomeMosaic", HomeMosaic.Body.self),
+            ("HomeFollowingEndNote", HomeFollowingEndNote.Body.self),
+            ("PassHomeCard", PassHomeCard.Body.self),
+            ("HomeTripDraftCard", HomeTripDraftCard.Body.self),
+            ("HomeTodayStoryButton", HomeTodayStoryButton.Body.self),
+            ("HomeTileLikeButton", HomeTileLikeButton.Body.self),
+            ("StoryThumb", StoryThumb.Body.self),
+        ] + StoriesRow.typeSegments() + HomeNearbyWishCard.typeSegments() + HomeTopCardView.typeSegments()
+            + HomeSpotShelfView.typeSegments() + HomeSuggestedPeopleView.typeSegments()
+            + HomeSignUpBenefitsView.typeSegments() + DiscoverFeedView.typeSegments()
+            + HomeFeedTile.typeSegments() + TopCardFace.typeSegments() + HomePlanEntryCard.typeSegments()
+            + WeeklyThemeCard.typeSegments()
     }
 }
 

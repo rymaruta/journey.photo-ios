@@ -10,6 +10,8 @@ import XCTest
 /// 直す前の `body` の深さは、写真の詳細 106・マイページ 102・ストーリーを作る画面 100。
 ///
 /// 直しは、画面を段に分けて頭を型の境目（`viewTypeBoundary`）で切ったこと。ここでは段と部品ごとの型の深さを測る。
+/// ホームとログインは、落ちる前に切った（札 #1074）。ホームは、直に並ぶ札や段（上の札、ストーリーの列、フィードなど）の
+/// `body` も深かったので、部品の段も一緒に並べている。
 /// 型の名前は本物の SwiftUI でないと意味が無いので、上限は Mac の模擬機だけで見る
 @MainActor
 final class ScreenTypeStackTests: XCTestCase {
@@ -17,7 +19,9 @@ final class ScreenTypeStackTests: XCTestCase {
     private var screens: [(name: String, segments: [(name: String, type: Any.Type)])] {
         [("PhotoDetailView", PhotoDetailView.typeSegments()),
          ("MyPageView", MyPageView.typeSegments()),
-         ("StoryComposerView", StoryComposerView.typeSegments())]
+         ("StoryComposerView", StoryComposerView.typeSegments()),
+         ("GalleryView", GalleryView.typeSegments()),
+         ("SignInView", SignInView.typeSegments())]
     }
 
     /// 段と部品を全部並べている（名前が重ならない）

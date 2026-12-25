@@ -61,7 +61,7 @@ struct WeeklyThemeCard: View {
                     .foregroundStyle(WebTheme.text)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                joinControl
+                joinControl.viewTypeBoundary()
             }
 
             if participants.isEmpty {
@@ -70,7 +70,7 @@ struct WeeklyThemeCard: View {
                     .foregroundStyle(WebTheme.text2)
                     .lineLimit(1)
             } else {
-                participantsRow(participants)
+                participantsRow(participants).viewTypeBoundary()
             }
         }
         .padding(.horizontal, JPSpace.m)
@@ -155,6 +155,7 @@ struct WeeklyThemeCard: View {
                         .font(.caption.weight(.bold))
                         .accessibilityHidden(true)
                 }
+                .viewTypeBoundary()
                 .jpCapsuleFace(font: JPOutlineSize.inline.font, text: WebTheme.accentText,
                                fill: JPPillStyle.main(onPhoto: true).fill, border: Color.clear, fullWidth: false,
                                minHeight: JPOutlineSize.inline.height, textInset: Self.joinInset)
@@ -165,6 +166,17 @@ struct WeeklyThemeCard: View {
             }
             .buttonStyle(.plain)
         }
+    }
+
+    /// 型の境目で切った段と部品の、具体的な型（`GalleryView.typeSegments` に並べて `ScreenTypeStackTests` が深さを測る）
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = WeeklyThemeCard
+        typealias D = ViewTypeDepth
+        return [
+            ("WeeklyThemeCard.body", V.Body.self),
+            ("WeeklyThemeCard.joinControl", D.type { (v: V) in v.joinControl }),
+            ("WeeklyThemeCard.participantsRow", D.type { (v: V, p: [Photo]) in v.participantsRow(p) }),
+        ]
     }
 
     /// 「参加する」の字の左右（板 padding 0 14）

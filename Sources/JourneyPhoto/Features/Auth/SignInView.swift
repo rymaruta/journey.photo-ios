@@ -137,13 +137,14 @@ struct SignInView: View {
         case resetConfirm
     }
 
-    var body: some View {
+    /// 中身とバー（内側の段。画面ごとの中身と段の頭は型の境目で切る・`ScreenTypeStackTests`・札 #1074）
+    private var screenBase: some View {
         // 入れ物は1つのまま（中身を替えても、下の写真と Apple・Google の答えを読み直さない）
         ZStack {
             if showsCodeScreen {
-                codeScreen
+                codeScreen.viewTypeBoundary()
             } else {
-                formScreen
+                formScreen.viewTypeBoundary()
             }
         }
         // 確認コードの画面の間は上のバー（シートの「閉じる」）を隠す。戻るは左上のガラスの丸だけ（2つ並べない）
@@ -155,6 +156,11 @@ struct SignInView: View {
         // 段が並び、アプリの中で1枚だけ別のアプリに見えていた
         // （実機の絵で確認・run 38）
         .webScreen()
+    }
+
+    var body: some View {
+        screenBase
+        .viewTypeBoundary()
         .task { await loadTiles() }
         .task { await refreshExternal(.apple) }
         .task { await refreshExternal(.google) }
@@ -180,34 +186,14 @@ struct SignInView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     tileHeader
+                        .viewTypeBoundary()
                         .overlay(alignment: .bottomLeading) {
                             brand
+                                .viewTypeBoundary()
                                 .padding(.horizontal, JPSpace.xl)
                                 .padding(.bottom, SignInLayout.headBottom)
                         }
-                    VStack(alignment: .leading, spacing: metrics.gap) {
-                        if let shownReason {
-                            Text(shownReason).font(.callout).foregroundStyle(WebTheme.muted2)
-                                .lineLimit(density == .regular ? nil : 2)
-                        }
-                        switch mode {
-                        case .signIn, .signUp:
-                            credentialsSection
-                        case .resetRequested, .resetConfirm:
-                            resetSection
-                        }
-                        if !showsCredentials {
-                            // パスワードの再設定（コードを送る前）は今までどおり節の下（主ボタンのすぐ下）
-                            messages
-                        }
-                        if offerVerification && pendingUsername == nil && mode == .signIn {
-                            verificationOffer
-                        }
-                    }
-                    .padding(.horizontal, JPSpace.xl)
-                    .padding(.bottom, SignInLayout.bottomMargin)
-                    // 下の段の高さ（上の写真とロゴの高さ＝見せられる高さ − これ）
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { formHeight = $0 }
+                    formColumn.viewTypeBoundary()
                 }
             }
             // キーボードが出たら、打っている欄と主ボタンがキーボードの上に見えるよう、主ボタンを見える所の下端へ送る
@@ -234,6 +220,33 @@ struct SignInView: View {
         .accessibilityIdentifier("signin.form")
     }
 
+    /// 写真とロゴの下に積む欄の段
+    private var formColumn: some View {
+        VStack(alignment: .leading, spacing: metrics.gap) {
+            if let shownReason {
+                Text(shownReason).font(.callout).foregroundStyle(WebTheme.muted2)
+                    .lineLimit(density == .regular ? nil : 2)
+            }
+            switch mode {
+            case .signIn, .signUp:
+                credentialsSection.viewTypeBoundary()
+            case .resetRequested, .resetConfirm:
+                resetSection.viewTypeBoundary()
+            }
+            if !showsCredentials {
+                // パスワードの再設定（コードを送る前）は今までどおり節の下（主ボタンのすぐ下）
+                messages
+            }
+            if offerVerification && pendingUsername == nil && mode == .signIn {
+                verificationOffer.viewTypeBoundary()
+            }
+        }
+        .padding(.horizontal, JPSpace.xl)
+        .padding(.bottom, SignInLayout.bottomMargin)
+        // 下の段の高さ（上の写真とロゴの高さ＝見せられる高さ − これ）
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { formHeight = $0 }
+    }
+
     // MARK: - 上の写真とロゴ
 
     /// 4×3 の写真（板 v2: 1枚 120・隙間 3 を -4° 傾けて左右に 20 はみ出させ、上へ 30 ずらす。
@@ -247,7 +260,7 @@ struct SignInView: View {
             .overlay(alignment: .top) {
                 LazyVGrid(columns: columns, spacing: SignInLayout.tileGap) {
                     ForEach(0..<SignInLayout.tileCount, id: \.self) { index in
-                        tile(index < tiles.count ? tiles[index] : nil)
+                        tile(index < tiles.count ? tiles[index] : nil).viewTypeBoundary()
                     }
                 }
                 .padding(.horizontal, -SignInLayout.tileBleed)
@@ -337,6 +350,7 @@ struct SignInView: View {
                 // 形は**中身の側**に付ける（`.plain` は外の枠を押せる範囲にしない）
                 Text(L("確認コードを入力、再送する", "Enter or resend the code"))
                     .jpPillButton(.outline)
+                    .viewTypeBoundary()
             }
             .buttonStyle(.plain)
             .disabled(auth.isWorking)
@@ -367,7 +381,7 @@ struct SignInView: View {
             Text(notice).font(.callout).foregroundStyle(WebTheme.muted2)
         }
         if let error = auth.errorMessage {
-            errorLine(error, identifier: "signin.error")
+            errorLine(error, identifier: "signin.error").viewTypeBoundary()
         }
     }
 
@@ -396,6 +410,7 @@ struct SignInView: View {
             }
             Text(title)
         }
+        .viewTypeBoundary()
         .jpPillButton(style, height: height)
     }
 
@@ -442,6 +457,7 @@ struct SignInView: View {
         VStack(alignment: .leading, spacing: metrics.gap) {
             if appleAvailable || googleShown {
                 externalSection
+                    .viewTypeBoundary()
                     .transition(.opacity)
             }
             messages
@@ -464,7 +480,9 @@ struct SignInView: View {
                     // UI テストが名指しで打つ（`CriticalFlowTests`・2026-10-22）
                     .accessibilityIdentifier("signin.email")
                     .accessibilityHint(wrongHint)
+                    .viewTypeBoundary()
             }
+            .viewTypeBoundary()
             authField(L("パスワード", "Password"), isWrong: wrongCredentials) {
                 JPSecureField(placeholder(L("パスワード", "Password"), regular: ""), text: $password)
                     .textContentType(mode == .signUp ? .newPassword : .password)
@@ -474,7 +492,9 @@ struct SignInView: View {
                     .onSubmit { advance(from: .password) }
                     .accessibilityIdentifier("signin.password")
                     .accessibilityHint(wrongHint)
+                    .viewTypeBoundary()
             }
+            .viewTypeBoundary()
             if mode == .signUp {
                 authField(L("表示名（あとで変えられます）", "Display name (you can change it later)")) {
                     JPTextField(placeholder(L("表示名（あとで変えられます）", "Display name (you can change it later)"), regular: ""),
@@ -489,7 +509,9 @@ struct SignInView: View {
                             let kept = PostLimits.limited(old: old, new: new, limit: PostLimits.Profile.displayName)
                             if kept != new { displayName = kept }
                         }
+                        .viewTypeBoundary()
                 }
+                .viewTypeBoundary()
                 Text(AuthMessage.passwordRule)
                     .font(.caption)
                     .foregroundStyle(WebTheme.faint)
@@ -521,6 +543,7 @@ struct SignInView: View {
                 // 当たりは 44pt のまま、見た目の間だけ詰める（板: 欄の下に margin-top -6）。
                 // 詰めないと欄と主ボタンの間が 29pt ずつ空き、ほかの間（9〜17pt）の倍近くになって主ボタンが離れて見えた（2026-11-24 実測）
                 .padding(.vertical, -SignInLayout.forgotPull)
+                .viewTypeBoundary()
             }
 
             // 主ボタン（カプセル・墨の字）。**2026-10-14 判断: 白**——CLAUDE.md の owner の好み
@@ -544,9 +567,11 @@ struct SignInView: View {
             .opacity(SignInLayout.primaryOpacity(enabled: canSubmit, sending: isSending))
             .accessibilityValue(sendingValue)
             .accessibilityIdentifier("signin.submit")
+            .viewTypeBoundary()
             .id(SignInLayout.submitAnchor)
 
             switchLine
+                .viewTypeBoundary()
                 // 主ボタンとの間は 2（当たり 44 の中に余白がある・模型 NL2x）
                 .padding(.top, -(metrics.gap - 2))
         }
@@ -618,10 +643,12 @@ struct SignInView: View {
     private var externalButtons: some View {
         if appleAvailable {
             appleButton
+                .viewTypeBoundary()
                 .transition(.opacity)
         }
         if googleShown {
             googleButton
+                .viewTypeBoundary()
                 .transition(.opacity)
         }
     }
@@ -703,6 +730,7 @@ struct SignInView: View {
                     .minimumScaleFactor(0.8)
                     .foregroundStyle(GoogleButtonColors.text)
             }
+            .viewTypeBoundary()
             .frame(maxWidth: .infinity)
             .padding(.vertical, JPSpace.xs)
             .frame(minHeight: metrics.external)
@@ -958,62 +986,12 @@ struct SignInView: View {
                     .accessibilityIdentifier("signin.code.offline")
             }
             ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    codeBackButton
-                        // 丸は画面の端から 12（本文は 24）
-                        .padding(.leading, JPSpace.s - JPSpace.xl)
-                    Text(isResetCode ? Self.resetTitle : L("確認コードを入力", "Enter the code"))
-                        .font(JPFont.screenTitle)
-                        .foregroundStyle(WebTheme.foreground)
-                        .accessibilityAddTraits(.isHeader)
-                        .padding(.top, 10)
-                    sentLine
-                        .padding(.top, JPSpace.xs)
-                    changeEmailButton
-                    // コード以外の失敗（送り直しの失敗など）も箱の上。再設定でパスワードの節が出ている間は、そちらの主ボタンの上に出す
-                    if let error = codeEntry.errorText ?? (resetPasswordVisible ? nil : auth.errorMessage) {
-                        // 板 06: 起きた所（箱）のすぐ上。トーストにしない
-                        errorLine(error, identifier: "signin.code.error")
-                            .padding(.top, JPSpace.s)
-                    }
-                    VerificationCodeField(text: $code, entry: codeEntry, focus: $focusedField, shakeCount: shakeCount)
-                        .padding(.top, JPSpace.s)
-                    codeStatusLine
-                        .padding(.top, 10)
-                    if codeEntry.phase == .expired {
-                        // 期限切れ: 新しいコードを送るのを主ボタンに（写真の無い画面なので真鍮の塗り＋墨）
-                        Button {
-                            Task { await sendNewCode() }
-                        } label: {
-                            primaryLabel(VerificationCodeEntry.newCodeText, style: VerificationCodeLayout.primaryStyle)
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(auth.isWorking)
-                        .opacity(SignInLayout.primaryOpacity(enabled: !auth.isWorking, sending: isSending))
-                        .accessibilityValue(sendingValue)
-                        .accessibilityIdentifier("signin.code.newCode")
-                        .padding(.top, JPSpace.xxs)
-                    }
-                    if resetPasswordVisible {
-                        resetPasswordSection
-                            .padding(.top, JPSpace.xxs)
-                    }
-                    if let notice {
-                        Text(notice)
-                            .font(.footnote)
-                            .foregroundStyle(WebTheme.muted2)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(.top, JPSpace.xs)
-                    }
-                }
-                .padding(.horizontal, JPSpace.xl)
-                .padding(.top, JPSpace.xxs)
-                .padding(.bottom, JPSpace.xl)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                codeColumn.viewTypeBoundary()
             }
             .scrollDismissesKeyboard(.interactively)
             .accessibilityIdentifier("signin.form")
         }
+        .viewTypeBoundary()
         // 開いたらすぐ打てるように（数字のキーボードの上に「メールから」の候補が出る）。画面が替わり終えてから焦点を当てる
         .task {
             try? await Task.sleep(nanoseconds: 350_000_000)
@@ -1042,6 +1020,66 @@ struct SignInView: View {
                 UIAccessibility.post(notification: .announcement, argument: text)
             }
         }
+    }
+
+    /// 確認コードの画面の、送って見る中身（戻る丸 → 題 → 箱 → 新しいパスワード）
+    private var codeColumn: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            codeBackButton
+                .viewTypeBoundary()
+                // 丸は画面の端から 12（本文は 24）
+                .padding(.leading, JPSpace.s - JPSpace.xl)
+            Text(isResetCode ? Self.resetTitle : L("確認コードを入力", "Enter the code"))
+                .font(JPFont.screenTitle)
+                .foregroundStyle(WebTheme.foreground)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.top, 10)
+            sentLine
+                .padding(.top, JPSpace.xs)
+            changeEmailButton.viewTypeBoundary()
+            // コード以外の失敗（送り直しの失敗など）も箱の上。再設定でパスワードの節が出ている間は、そちらの主ボタンの上に出す
+            if let error = codeEntry.errorText ?? (resetPasswordVisible ? nil : auth.errorMessage) {
+                // 板 06: 起きた所（箱）のすぐ上。トーストにしない
+                errorLine(error, identifier: "signin.code.error")
+                    .viewTypeBoundary()
+                    .padding(.top, JPSpace.s)
+            }
+            VerificationCodeField(text: $code, entry: codeEntry, focus: $focusedField, shakeCount: shakeCount)
+                .padding(.top, JPSpace.s)
+            codeStatusLine
+                .padding(.top, 10)
+            if codeEntry.phase == .expired {
+                // 期限切れ: 新しいコードを送るのを主ボタンに（写真の無い画面なので真鍮の塗り＋墨）
+                Button {
+                    Task { await sendNewCode() }
+                } label: {
+                    primaryLabel(VerificationCodeEntry.newCodeText, style: VerificationCodeLayout.primaryStyle)
+                }
+                .buttonStyle(.plain)
+                .disabled(auth.isWorking)
+                .opacity(SignInLayout.primaryOpacity(enabled: !auth.isWorking, sending: isSending))
+                .accessibilityValue(sendingValue)
+                .accessibilityIdentifier("signin.code.newCode")
+                .viewTypeBoundary()
+                .padding(.top, JPSpace.xxs)
+            }
+            if resetPasswordVisible {
+                resetPasswordSection
+                    .viewTypeBoundary()
+                    .padding(.top, JPSpace.xxs)
+            }
+            if let notice {
+                Text(notice)
+                    .font(.footnote)
+                    .foregroundStyle(WebTheme.muted2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, JPSpace.xs)
+            }
+        }
+        .padding(.horizontal, JPSpace.xl)
+        .padding(.top, JPSpace.xxs)
+        .padding(.bottom, JPSpace.xl)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// パスワードの再設定のコードの画面か（でなければ登録の確認）
@@ -1127,6 +1165,7 @@ struct SignInView: View {
             .buttonStyle(.plain)
             .disabled(auth.isWorking)
             .accessibilityIdentifier("signin.code.resend")
+            .viewTypeBoundary()
         case .checking:
             HStack(spacing: JPSpace.xs) {
                 ProgressView()
@@ -1135,6 +1174,7 @@ struct SignInView: View {
                 Text(VerificationCodeEntry.checkingText)
             }
             .codeLineStyle()
+            .viewTypeBoundary()
         case .verified:
             HStack(spacing: JPSpace.xs) {
                 Image(systemName: "checkmark")
@@ -1148,6 +1188,7 @@ struct SignInView: View {
             }
             .codeLineStyle()
             .accessibilityIdentifier("signin.code.verified")
+            .viewTypeBoundary()
         case .wait, .offline:
             Text(line.text ?? "")
                 .codeLineStyle()
@@ -1186,6 +1227,7 @@ struct SignInView: View {
             .opacity(SignInLayout.primaryOpacity(enabled: canConfirmReset, sending: isSending))
             .accessibilityValue(sendingValue)
             .accessibilityIdentifier("signin.reset.submit")
+            .viewTypeBoundary()
             .padding(.top, JPSpace.xxs)
         }
     }
@@ -1399,6 +1441,7 @@ struct SignInView: View {
             .opacity(SignInLayout.primaryOpacity(enabled: !auth.isWorking && !email.isEmpty, sending: isSending))
             .accessibilityValue(sendingValue)
             .accessibilityIdentifier("signin.reset.send")
+            .viewTypeBoundary()
 
             Button {
                 mode = .signIn
@@ -1406,7 +1449,7 @@ struct SignInView: View {
                 password = ""
                 clearMessages()
             } label: {
-                Text(L("ログインに戻る", "Back to sign in")).jpPillButton(.outline)
+                Text(L("ログインに戻る", "Back to sign in")).jpPillButton(.outline).viewTypeBoundary()
             }
             .buttonStyle(.plain)
             .disabled(auth.isWorking)
@@ -1505,6 +1548,40 @@ struct SignInView: View {
         auth.errorMessage = nil
         // 確認への入口も前の失敗についての案内——画面を移ったら下げる
         offerVerification = false
+    }
+
+    /// 型の境目で切った段と部品の、具体的な型（`ScreenTypeStackTests` が入れ子の深さを測る。値も `body` も作らない）
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = SignInView
+        typealias D = ViewTypeDepth
+        return [
+            ("body", V.Body.self),
+            ("screenBase", D.type { (v: V) in v.screenBase }),
+            ("formScreen", D.type { (v: V) in v.formScreen }),
+            ("formColumn", D.type { (v: V) in v.formColumn }),
+            ("tileHeader", D.type { (v: V) in v.tileHeader }),
+            ("tile", D.type { (v: V, p: Photo?) in v.tile(p) }),
+            ("brand", D.type { (v: V) in v.brand }),
+            ("verificationOffer", D.type { (v: V) in v.verificationOffer }),
+            ("messages", D.type { (v: V) in v.messages }),
+            ("errorLine", D.type { (v: V, t: String) in v.errorLine(t, identifier: t) }),
+            ("primaryLabel", D.type { (v: V, t: String) in v.primaryLabel(t) }),
+            ("authField", D.type { (v: V, t: String) in v.authField(t) { EmptyView().viewTypeBoundary() } }),
+            ("credentialsSection", D.type { (v: V) in v.credentialsSection }),
+            ("switchLine", D.type { (v: V) in v.switchLine }),
+            ("externalSection", D.type { (v: V) in v.externalSection }),
+            ("externalButtons", D.type { (v: V) in v.externalButtons }),
+            ("appleButton", D.type { (v: V) in v.appleButton }),
+            ("googleButton", D.type { (v: V) in v.googleButton }),
+            ("codeScreen", D.type { (v: V) in v.codeScreen }),
+            ("codeColumn", D.type { (v: V) in v.codeColumn }),
+            ("codeBackButton", D.type { (v: V) in v.codeBackButton }),
+            ("sentLine", D.type { (v: V) in v.sentLine }),
+            ("changeEmailButton", D.type { (v: V) in v.changeEmailButton }),
+            ("codeStatusLine", D.type { (v: V) in v.codeStatusLine }),
+            ("resetPasswordSection", D.type { (v: V) in v.resetPasswordSection }),
+            ("resetSection", D.type { (v: V) in v.resetSection }),
+        ] + VerificationCodeField.typeSegments()
     }
 }
 

@@ -58,6 +58,7 @@ struct HomeTripDraftCard: View {
                 .buttonStyle(.plain)
                 // 前の「まだ載せていない旅」の札と同じ識別子（押すと見直しの画面が開く）
                 .accessibilityIdentifier("home.develop")
+                .viewTypeBoundary()
                 if TodayStory.offers(trip) {
                     // 今日の札は「あとで」を「ストーリーにする」に替える（ボタンの数は増やさない・板 43f）。
                     // 今日はもう出さないのは × で足りる（今日の札の id は日ごとに替わる）
@@ -69,6 +70,7 @@ struct HomeTripDraftCard: View {
                     .buttonStyle(.plain)
                     .accessibilityHint(L("\(TripAlbumDraft.laterDays)日後にもう一度出します", "Shows again in \(TripAlbumDraft.laterDays) days"))
                     .accessibilityIdentifier("home.tripDraft.later")
+                    .viewTypeBoundary()
                 }
             }
             Text(limited || trip.postedCount > 0 ? DevelopTrips.cardDetail(limited: limited, posted: trip.postedCount)
