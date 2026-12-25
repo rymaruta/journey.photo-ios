@@ -320,11 +320,12 @@ struct TripPlanDetailView: View {
         connectivity.isOffline && !(plan != nil && isDirty) ? offline.manifest(planId) : nil
     }
 
-    var body: some View {
-        #if DEBUG
-        if TripPlanFixture.isOn { TripPlanFixtureCounter.shared.bodyCount += 1 }
-        #endif
-        return Group {
+    // **画面は段に分け、段の頭を型の境目（`viewTypeBoundary`）で切る**（札 #1068。写真の詳細と同じ形）。
+    // 修飾子や部品を足すときは、近い段に入れて `ScreenTypeStackTests` の上限（24）を守る
+
+    /// 日程の中身と、見出しのバー、メモと招待の段（いちばん内側）
+    private var planPage: some View {
+        Group {
             if let manifest = offlineManifest {
                 ScrollView {
                     OfflineTripContent(manifest: manifest)
@@ -334,13 +335,13 @@ struct TripPlanDetailView: View {
                 }
             } else if let plan {
                 if tab.wrappedValue == .chat, plan.share != nil {
-                    chatScreen(plan)
+                    chatScreen(plan).viewTypeBoundary()
                 } else if tab.wrappedValue == .money, plan.share != nil {
-                    moneyScreen(plan)
+                    moneyScreen(plan).viewTypeBoundary()
                 } else if tab.wrappedValue == .book, plan.share != nil {
-                    bookScreen(plan)
+                    bookScreen(plan).viewTypeBoundary()
                 } else {
-                    editor(plan)
+                    editor(plan).viewTypeBoundary()
                 }
             } else {
                 // 消した直後・別の端末で消されたとき
@@ -423,6 +424,12 @@ struct TripPlanDetailView: View {
                 if let plan { await invite(plan) }
             }
         }
+    }
+
+    /// 一緒に行く人の読み込みと、開くシートの段
+    private var planSheets: some View {
+        planPage
+        .viewTypeBoundary()
         .task(id: plan?.share?.memberIds ?? []) { await loadShare() }
         // 共有したプランを開いている間は、数秒おきに読み直して仲間の直しをすぐ出す（最高の案 16・`TripTogether`）
         .task(id: togetherKey) { await pollTogether() }
@@ -466,6 +473,12 @@ struct TripPlanDetailView: View {
         }
         // 失敗の帯（2026-11-25 判断・人間工学の案 2）。日程と会話のどちらのタブでも、いちばん下（指の近く）に出す
         .safeAreaInset(edge: .bottom) { failureBand }
+    }
+
+    /// 読み込みと出入りの段
+    private var planLifecycle: some View {
+        planSheets
+        .viewTypeBoundary()
         // 電波が戻って自動の保存が通ったら、保存の帯を消す（送っていない変更が残っている間は消さない）
         .onChange(of: problem == nil && !isDirty) { _, settled in
             if settled, failure?.isSettled(problemRemains: problem != nil, dirty: isDirty) == true { clearFailure() }
@@ -514,6 +527,12 @@ struct TripPlanDetailView: View {
                 }
             }
         }
+    }
+
+    /// プランの差し替えと自動保存の段
+    private var planAutosave: some View {
+        planLifecycle
+        .viewTypeBoundary()
         .onChange(of: plan) { _, _ in resetIfNeeded() }
         // 変えたら、手を止めてから少し待って送る（`TripAutosave.delayNanoseconds`）
         // 言葉の判定で断られたあとは、直したら止めを外す（同じ文は送り直さない・`TripAutosave.liftsOnEdit`）
@@ -554,6 +573,14 @@ struct TripPlanDetailView: View {
             guard gotIndex, !needs.isEmpty else { return }
             index = await environment.spots.withDetails(index, for: needs)
         }
+    }
+
+    var body: some View {
+        #if DEBUG
+        if TripPlanFixture.isOn { TripPlanFixtureCounter.shared.bodyCount += 1 }
+        #endif
+        return planAutosave
+        .viewTypeBoundary()
         // 移動の見込みを聞く（開いているプランの区間だけ・同じ区間は控え）
         .sheet(item: $legTarget) { target in
             NavigationStack {
@@ -1007,7 +1034,7 @@ struct TripPlanDetailView: View {
         // 区間の材料は描くたびに1回だけ（日の節へ渡す）
         let layout = travelLayout()
         return ScrollViewReader { proxy in
-            editorScroll(plan, layout: layout, today: todayIndex, proxy: proxy)
+            editorScroll(plan, layout: layout, today: todayIndex, proxy: proxy).viewTypeBoundary()
         }
         // 移動の見込みを聞く（開いているプランの区間だけ・同じ区間は控え）
         .task(id: layout.key) { requestTravel(layout.all) }
@@ -1024,7 +1051,7 @@ struct TripPlanDetailView: View {
             VStack(alignment: .leading, spacing: 14) {
                 // 並びの子は 10 までなので、見出しと「おかえりなさい」の札を1つにまとめる（Group は間隔を変えない）
                 Group {
-                    header(plan)
+                    header(plan).viewTypeBoundary()
                     homecomingSlot(plan)
                 }
 
@@ -1097,11 +1124,12 @@ struct TripPlanDetailView: View {
                     ForEach(Array(days.enumerated()), id: \.offset) { di, day in
                         daySection(di, day, numbers: numbers.indices.contains(di) ? numbers[di] : [], layout: layout,
                                    isToday: di == today)
+                            .viewTypeBoundary()
                             .padding(.top, di == 0 ? 0 : JPSpace.xs)
                             .id(Self.dayAnchor(di))
                     }
 
-                    addDayButton
+                    addDayButton.viewTypeBoundary()
                 }
                 // 日程の下（Group は並びの間隔を変えない。ViewBuilder の子は 10 までなのでまとめる）
                 Group {
@@ -1117,7 +1145,7 @@ struct TripPlanDetailView: View {
                     }
                     // Pro でない人の「電波なしで使えるようにする PRO」（2026-11-16 判断・A6: 日付と1日目の間から、最後の日の下へ）
                     offlineSlot(plan, .bottom)
-                    deleteCard(plan)
+                    deleteCard(plan).viewTypeBoundary()
                 }
             }
             .padding(.horizontal, JPSpace.gutter)
@@ -1362,6 +1390,7 @@ struct TripPlanDetailView: View {
                         .accessibilityIdentifier("tripPlan.dayWarning")
                 }
             }
+            .viewTypeBoundary()
             .padding(.bottom, JPSpace.xxs)
 
             // v2: 札で囲まず、行の下に白 8% の区切り線（板 TripPlanDays の `.st`）
@@ -1409,6 +1438,7 @@ struct TripPlanDetailView: View {
                             chips: resolved.indices.contains(ii)
                                 ? TripDraft.timeChips(resolved[ii].times, arrive: showsTimes ? timeRow.arrive : nil) : [],
                             time: showsTimes ? timeRow : nil)
+                        .viewTypeBoundary()
                     if showsTimes, ii == day.items.count - 1, let end = times.end {
                         TripTimeMinorRow(time: end, text: L("ごろ 終わり", "done"), spoken: TripTimes.endLine(end),
                                          inColumn: timesInColumn, width: timeWidth, identifier: "trip.time.end")
@@ -1424,14 +1454,16 @@ struct TripPlanDetailView: View {
                 }
                 // 外した場所（この画面を開いている間・日の下・「戻す」で外したときの位置へ）
                 ForEach(TripPlanEdit.shelf(removedShelf, day: di, days: days)) { removed in
-                    removedRow(removed)
+                    removedRow(removed).viewTypeBoundary()
                 }
                 addRow(di, full: day.items.count >= TripPlanService.itemsPerDayMax, compact: !day.items.isEmpty)
+                    .viewTypeBoundary()
                     .overlay(alignment: .top) { dropLine(DropSpot(day: di, item: nil)) }
                     .dropDestination(for: String.self) { items, _ in
                         drop(items.first, toDay: di, toItem: nil)
                     } isTargeted: { setDropTarget($0, DropSpot(day: di, item: nil)) }
             }
+            .viewTypeBoundary()
             }
             .modifier(TripTodayFrame(on: isToday))
         }
@@ -1657,17 +1689,18 @@ struct TripPlanDetailView: View {
                 } else {
                     itemLink(item, name: name, number: number, season: season, chips: chips, time: time, thumb: thumb,
                              planDay: ymd.map { SpotLight.PlanDay(ymd: $0, number: di + 1) })
+                        .viewTypeBoundary()
                     TripStopPhotoSlot(invites: invites, name: name) { invitePost(item) }
-                    itemMenu(di, ii, item, name: name)
+                    itemMenu(di, ii, item, name: name).viewTypeBoundary()
                     if TripPlanEdit.showsHandles(reordering: reordering, days: days) {
-                        dragHandle(di, ii, item, name: name)
+                        dragHandle(di, ii, item, name: name).viewTypeBoundary()
                     }
                 }
             }
             if !pending {
                 TripStopPhotoLine(photo: mine, invites: invites)
                     .padding(.leading, thumb == nil ? 36 : 36 + TripStopThumbView.side + JPSpace.s)
-                aiSwapButton(di, ii, item, name: name)
+                aiSwapButton(di, ii, item, name: name).viewTypeBoundary()
             }
         }
         .overlay(alignment: .top) { dropLine(DropSpot(day: di, item: ii)) }
@@ -2312,8 +2345,8 @@ struct TripPlanDetailView: View {
 
             // 「日付」の欄と、その右に「誘う」（2026-11-16 判断・A5・A6）。誘うは圏外の間は出さない（送れない）
             HStack(spacing: JPSpace.xs) {
-                dateField()
-                if !isOffline { inviteButton(plan) }
+                dateField().viewTypeBoundary()
+                if !isOffline { inviteButton(plan).viewTypeBoundary() }
             }
 
             // 「カレンダーに入れる」（2026-12-13・案3）。日付の決まった日があり、場所の名前が読めてから出す
@@ -2752,4 +2785,49 @@ final class TripPlanDetailMemo {
 
     /// いちばん新しく頼んだ回か（後から頼んだ分が先にできていたら、古い分は入れない）
     func isLatestPlaces(_ ticket: Int) -> Bool { ticket == placesTicket }
+}
+
+extension TripPlanDetailView {
+    /// 段と部品ごとの具体的な型（`ScreenTypeStackTests` が入れ子の深さを測る）。部品を足したらここにも足す
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = TripPlanDetailView
+        typealias D = ViewTypeDepth
+        return [
+            ("body", V.Body.self),
+            ("planPage", D.type { (v: V) in v.planPage }),
+            ("planSheets", D.type { (v: V) in v.planSheets }),
+            ("planLifecycle", D.type { (v: V) in v.planLifecycle }),
+            ("planAutosave", D.type { (v: V) in v.planAutosave }),
+            ("fixtureSendsLabel", D.type { (v: V) in v.fixtureSendsLabel }),
+            ("autosaveBanner", D.type { (v: V) in v.autosaveBanner }),
+            ("editor", D.type { (v: V, a: TripPlan) in v.editor(a) }),
+            ("editorScroll", D.type { (v: V, a: TripPlan, b: TravelLayout, c: Int?, d: ScrollViewProxy) in v.editorScroll(a, layout: b, today: c, proxy: d) }),
+            ("offlineSlot", D.type { (v: V, a: TripPlan, b: OfflineTripCard.Slot) in v.offlineSlot(a, b) }),
+            ("dateField", D.type { (v: V) in v.dateField() }),
+            ("inviteButton", D.type { (v: V, a: TripPlan) in v.inviteButton(a) }),
+            ("daySection", D.type { (v: V, a: Int, b: TripDay, c: [Int], d: TravelLayout) in v.daySection(a, b, numbers: c, layout: d) }),
+            ("viaSheet", D.type { (v: V, a: TripVia.Target) in v.viaSheet(a) }),
+            ("dropLine", D.type { (v: V, a: DropSpot) in v.dropLine(a) }),
+            ("removeDayConfirm", D.type { (v: V, a: Int) in v.removeDayConfirm(a) }),
+            ("divider", D.type { (v: V) in v.divider }),
+            ("itemRow", D.type { (v: V, a: Int, b: Int, c: TripItem, d: Int, e: String?, f: [TripDraft.TimeChip]) in v.itemRow(a, b, c, number: d, season: e, chips: f) }),
+            ("homecomingSlot", D.type { (v: V, a: TripPlan) in v.homecomingSlot(a) }),
+            ("dragHandle", D.type { (v: V, a: Int, b: Int, c: TripItem, d: String) in v.dragHandle(a, b, c, name: d) }),
+            ("removedRow", D.type { (v: V, a: TripPlanEdit.Removed) in v.removedRow(a) }),
+            ("dragPreview", D.type { (v: V, a: String) in v.dragPreview(a) }),
+            ("itemMenu", D.type { (v: V, a: Int, b: Int, c: TripItem, d: String) in v.itemMenu(a, b, c, name: d) }),
+            ("aiSwapButton", D.type { (v: V, a: Int, b: Int, c: TripItem, d: String) in v.aiSwapButton(a, b, c, name: d) }),
+            ("failureBand", D.type { (v: V) in v.failureBand }),
+            ("itemLink", D.type { (v: V, a: TripItem, b: String, c: Int, d: String?, e: [TripDraft.TimeChip]) in v.itemLink(a, name: b, number: c, season: d, chips: e) }),
+            ("itemLabel", D.type { (v: V, a: String, b: Int, c: Bool, d: String?, e: String?, f: [TripDraft.TimeChip]) in v.itemLabel(a, number: b, isSpot: c, note: d, season: e, chips: f) }),
+            ("header", D.type { (v: V, a: TripPlan) in v.header(a) }),
+            ("shareSection", D.type { (v: V, a: TripPlan) in v.shareSection(a) }),
+            ("chatScreen", D.type { (v: V, a: TripPlan) in v.chatScreen(a) }),
+            ("moneyScreen", D.type { (v: V, a: TripPlan) in v.moneyScreen(a) }),
+            ("bookScreen", D.type { (v: V, a: TripPlan) in v.bookScreen(a) }),
+            ("addRow", D.type { (v: V, a: Int, b: Bool) in v.addRow(a, full: b) }),
+            ("addDayButton", D.type { (v: V) in v.addDayButton }),
+            ("deleteCard", D.type { (v: V, a: TripPlan) in v.deleteCard(a) }),
+        ]
+    }
 }
