@@ -41,6 +41,8 @@ if ! xcrun xcresulttool export attachments --path "$XCRESULT" --output-path "$SR
     continue
 fi
 found=$((found + 1))
+# 時間切れで落ちた回は、固まったときの主スレッドの積みをログに出す（札 #776）
+python3 "$(dirname "$0")/spindump-main.py" "$SRC/$n" || true
 
 # 取り出したファイル名は機械向け。manifest から人が読める名前に戻す
 python3 - "$SRC/$n" "$OUT" <<'PY'

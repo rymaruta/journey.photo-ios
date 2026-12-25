@@ -1172,10 +1172,11 @@ struct StoryComposerView: View {
                         Task { await libraryFeed.addAllowedPhotos() }
                     }
                 }
-                LibraryGrid(items: libraryFeed.items, loaded: libraryFeed.loaded,
+                LibraryGrid(items: libraryFeed.items, order: libraryFeed.order, loaded: libraryFeed.loaded,
                                  selecting: librarySelecting, marked: libraryMarked,
                                  loadingId: loadingAssetId, loading: loadingPicks > 0,
                                  onCamera: { showCamera = true },
+                                 onOrder: { libraryFeed.sort(by: $0) },
                                  onTap: tapLibraryItem)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 libraryFooter
@@ -1299,7 +1300,7 @@ struct StoryComposerView: View {
             if librarySelecting {
                 nextPill(next) {
                     // 選んだ順に読む。読み終えたら「選択」を下ろす（全部外して戻ったときに前の印を残さない）
-                    let picked = libraryMarked.compactMap { id in libraryFeed.items.first { $0.id == id } }
+                    let picked = libraryFeed.picked(libraryMarked)
                     Task {
                         await loadLibraryItems(picked)
                         librarySelecting = false

@@ -39,6 +39,7 @@ final class CreateFlowLibraryTests: JPUITestCase {
         // 切り替えの段と「一覧を見ているか」の知らせの順（`createflow.probe`・2026-11-18 確かめ役の指摘の事実取り）
         app.launchArguments += ["-JPCreateFlowProbe", "YES"]
         app.launchArguments += ["-story.captionHintShown", "YES"]
+        app.launchArguments += ["-library.order", "saved"]
         app.launch()
         let agree = app.buttons["legal.agree"]
         if agree.waitForExistence(timeout: 30) { agree.tap() }
@@ -82,6 +83,18 @@ final class CreateFlowLibraryTests: JPUITestCase {
         // 切り替えはガラスのカプセル（幅 220・高さ 48）の中。下の端の近く
         XCTAssertGreaterThan(toPost.frame.minY, screen.height * 0.85, "切り替えが下に無い")
         XCTAssertGreaterThanOrEqual(toPost.frame.height, 39, "切り替えの的が小さすぎる")
+
+        // 2b. 並び順（2026-12-24 owner の要望）。はじめは「保存した順」。「撮った日順」に替えても写真が並んだまま
+        let order = app.buttons["post.library.order"].firstMatch
+        XCTAssertTrue(order.exists && order.label.contains("保存した順"), "並び順のメニューが「保存した順」で始まらない（\(order.label)）")
+        order.tap()
+        let taken = app.buttons["post.library.order.taken"].firstMatch
+        guard taken.waitForExistence(timeout: 5) else { return unreached(app, "並び順のメニューが開かない") }
+        shoot(app, "40e2-投稿の入口（並び順のメニュー）")
+        taken.tap()
+        let switched = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", "撮った日順"), object: order)
+        XCTAssertEqual(XCTWaiter().wait(for: [switched], timeout: 10), .completed, "「撮った日順」に替わらない（\(order.label)）")
+        XCTAssertTrue(items.firstMatch.waitForExistence(timeout: 10), "並びを替えたら写真が消えた")
 
         // 3. 「ストーリー」へ → 同じ一覧（題が替わる）→ 左から右へ払って投稿に戻る
         toStory.tap()

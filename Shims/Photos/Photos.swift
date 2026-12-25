@@ -56,6 +56,8 @@ open class PHAsset: PHObject {
     open var mediaType: PHAssetMediaType { .unknown }
     open var mediaSubtypes: PHAssetMediaSubtype { [] }
     open var creationDate: Date? { nil }
+    /// 写真ライブラリに入った日時（iOS 26〜）
+    open var addedDate: Date? { nil }
     open var location: CLLocation? { nil }
     open var pixelWidth: Int { 0 }
     open var pixelHeight: Int { 0 }
@@ -71,6 +73,29 @@ open class PHAsset: PHObject {
     }
     open class func fetchAssets(withLocalIdentifiers identifiers: [String],
                                 options: PHFetchOptions?) -> PHFetchResult<PHAsset> {
+        PHFetchResult()
+    }
+}
+
+extension PHAsset {
+    /// アルバムの中の写真を取り出す（並べ替えを付けなければ、その入れ物の並び）
+    public class func fetchAssets(in assetCollection: PHAssetCollection, options: PHFetchOptions?) -> PHFetchResult<PHAsset> {
+        PHFetchResult()
+    }
+}
+
+public enum PHAssetCollectionType: Int {
+    case album = 1, smartAlbum = 2
+}
+
+public enum PHAssetCollectionSubtype: Int {
+    /// 写真アプリの「最近の項目」
+    case smartAlbumUserLibrary = 209
+}
+
+open class PHAssetCollection: PHObject {
+    open class func fetchAssetCollections(with type: PHAssetCollectionType, subtype: PHAssetCollectionSubtype,
+                                          options: PHFetchOptions?) -> PHFetchResult<PHAssetCollection> {
         PHFetchResult()
     }
 }
