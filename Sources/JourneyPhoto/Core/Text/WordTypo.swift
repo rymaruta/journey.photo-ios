@@ -8,12 +8,10 @@ enum WordTypo {
 
     /// 似ている強さ（小さいほど近い）
     enum Rank: Int, Comparable, Sendable {
-        /// 書き方の違い（旧字と新字、長音、ヴとブ、小さい字）。中身は同じ言葉
+        /// 書き方の違い（旧字と新字、ケとヶ、長音、ヴとブ、中黒）
         case spelling = 0
         /// 変換の間違い（読みが同じ漢字）と、濁点の付け忘れ
         case sound = 1
-        /// 仮名の1字が抜けた、余った（片仮名は、小さい字が抜けたか、ラ行の別の字）
-        case letter = 2
         static func < (a: Rank, b: Rank) -> Bool { a.rawValue < b.rawValue }
     }
 
@@ -92,65 +90,45 @@ enum WordTypo {
     struct Form: Hashable, Sendable {
         /// 書き方の違いをならした字（旧字を新字に、片仮名を平仮名に、長音と「ッ」と「・」を除く、小さい字を大きい字に）
         let light: [Character]
-        /// さらに濁点と半濁点を外した字
-        let plain: [Character]
-        /// `plain` の字の番号（速い下見に使う・`mayBeClose`）
+        /// さらに濁点と半濁点を外した字の番号（速い下見に使う・`mayBeClose`）
         let code: [UInt32]
-        /// 小さい字も除いた字（「マチピチュ」と「マチュピチュ」）
-        let bones: [Character]
         /// 仮名だけの言葉か
         let isKana: Bool
         let hasKatakana: Bool
         let hasHiragana: Bool
-        /// 長音と「ッ」の数
-        let marks: Int
-        /// 小さい字（ャュョなど）の数
-        let smalls: Int
-        /// 長音の数
-        let bars: Int
 
         init(_ word: some StringProtocol) {
-            hasKatakana = word.unicodeScalars.contains { SearchSentence.isKatakana($0) && $0 != "ヶ" && $0 != "ヵ" && $0 != "\u{30FB}" }
             var light: [Character] = []
-            var bones: [Character] = []
-            var yaAt = Set<Int>()
             for ch in SearchFold.kana(String(word)) {
                 let next = WordTypo.canon(ch)
                 switch next {
                 case "ー", "っ", "\u{30FB}", "=", "-", "'", "’", ".", " ", "\u{3000}": continue
-                case "ゔ": light.append("ぶ"); bones.append("ぶ"); continue
+                case "ゔ": light.append("ぶ"); continue
                 default: break
                 }
-                // 「シャトル」はシアトルではない。平仮名は、小さい字を大きく打つことがある（「たいしや」）
-                if next == "ゃ", hasKatakana { yaAt.insert(light.count) }
-                guard let small = WordTypo.small[next] else { light.append(next); bones.append(next); continue }
-                // 「ヴァ」「ヴィ」は「バ」「ビ」、「ファ」「ティ」は「ハ」「チ」
+                guard let small = WordTypo.small[next] else { light.append(next); continue }
+                // 「ヴァ」「ヴィ」は「バ」「ビ」
                 if let last = light.last, let row = WordTypo.joined[String([last, next])] { light[light.count - 1] = row } else { light.append(small) }
             }
-            var longO = false
             for i in light.indices.dropFirst() {
-                // 「イタリヤ」と「イタリア」、「とおだいじ」と「とうだいじ」
-                if light[i] == "や", !yaAt.contains(i), WordTypo.iRow.contains(light[i - 1]) { light[i] = "あ" }
-                // 「ほううんじ」の2つ目の「う」は、のばす音ではない
-                longO = light[i] == "う" && !longO && WordTypo.oRow.contains(light[i - 1])
-                if longO { light[i] = "お" }
+                // 「ナイヤガラ」とナイアガラ、「とおだいじ」とうだいじ
+                if light[i] == "や", WordTypo.iRow.contains(light[i - 1]) { light[i] = "あ" }
+                if light[i] == "う", WordTypo.oRow.contains(light[i - 1]) { light[i] = "お" }
                 if light[i] == "ぢ" { light[i] = "じ" }
                 if light[i] == "づ" { light[i] = "ず" }
             }
             self.light = light
-            plain = light.map { WordTypo.voiceless[$0] ?? $0 }
-            code = plain.map { $0.unicodeScalars.first?.value ?? 0 }
-            self.bones = bones
+            code = light.map { (WordTypo.voiceless[$0] ?? $0).unicodeScalars.first?.value ?? 0 }
             isKana = light.allSatisfy(WordTypo.isKana)
-            smalls = word.reduce(0) { $0 + ("ぁぃぅぇぉゃゅょァィゥェォャュョ".contains($1) ? 1 : 0) }
-            bars = word.reduce(0) { $0 + ($1 == "ー" ? 1 : 0) }
+            // 「霧ケ峰」の「ケ」は、片仮名の言葉ではない
+            let small: Set<Unicode.Scalar> = isKana ? ["\u{30FB}"] : ["\u{30FB}", "ヶ", "ヵ", "ケ", "カ"]
+            hasKatakana = word.unicodeScalars.contains { SearchSentence.isKatakana($0) && !small.contains($0) }
             hasHiragana = word.contains(where: WordTypo.isKana)
-            marks = word.reduce(0) { $0 + ("ーッっ".contains($1) ? 1 : 0) }
         }
     }
 
     private static let small: [Character: Character] = ["ぁ": "あ", "ぃ": "い", "ぅ": "う", "ぇ": "え", "ぉ": "お", "ゃ": "や", "ゅ": "ゆ", "ょ": "よ", "ゎ": "わ"]
-    private static let joined: [String: Character] = ["ぶぁ": "ば", "ぶぃ": "び", "ぶぇ": "べ", "ぶぉ": "ぼ", "てぃ": "ち", "でぃ": "じ", "ふぁ": "は", "ふぃ": "ひ", "ふぇ": "へ", "ふぉ": "ほ"]
+    private static let joined: [String: Character] = ["ぶぁ": "ば", "ぶぃ": "び", "ぶぇ": "べ", "ぶぉ": "ぼ"]
     private static let iRow: Set<Character> = Set("いきしちにひみりぎじぢびぴ")
     private static let oRow: Set<Character> = Set("おこそとのほもよろごぞどぼぽ")
     private static let voiceless: [Character: Character] = Dictionary(uniqueKeysWithValues:
@@ -159,75 +137,41 @@ enum WordTypo {
     static func isKana(_ c: Character) -> Bool { c.unicodeScalars.first.map(SearchSentence.isHiragana) ?? false }
     static func isKanji(_ c: Character) -> Bool { c == "々" || c.unicodeScalars.first.map(SearchSentence.isKanji) ?? false }
 
-    /// 近いかもしれないか。台帳の約3万の言葉のほとんどを、`rank` で字を比べる前に落とす（落としたものは `rank` でも必ず nil）
-    /// `codes` の `start` から `count` 字が、台帳の言葉（`Form.code`）
-    static func mayBeClose(_ typed: [UInt32], _ codes: [UInt32], at start: Int, count: Int) -> Bool {
-        if typed.count == count {
-            var off = 0
-            for i in 0..<count where typed[i] != codes[start + i] {
-                off += 1
-                if off > 2 { return false }
-            }
-            return true
+    /// 近いかもしれないか。比べる相手のほとんどを、`rank` で字を比べる前に落とす（落としたものは `rank` でも必ず nil）。
+    /// `codes` の `start` から、`typed` と同じ字の数だけが相手の言葉（`Form.code`）
+    static func mayBeClose(_ typed: [UInt32], _ codes: [UInt32], at start: Int) -> Bool {
+        var off = 0
+        for i in typed.indices where typed[i] != codes[start + i] {
+            off += 1
+            if off > 2 { return false }
         }
-        // 1字の抜けや余り: 頭からと終わりから、続けて同じ字を数える。頭の字は同じ
-        let short = min(typed.count, count)
-        guard typed[0] == codes[start] else { return false }
-        var head = 0, tail = 0
-        while head < short, typed[head] == codes[start + head] { head += 1 }
-        while tail < short, typed[typed.count - 1 - tail] == codes[start + count - 1 - tail] { tail += 1 }
-        return head + tail >= short
+        return true
+    }
+
+    /// 平仮名と片仮名の違いだけか（「メガネ橋」とめがね橋、「馬ノ背」と馬の背）。ケとヶの違いは、これに数えない
+    static func differsOnlyInKana(_ a: String, _ b: String) -> Bool {
+        func same(_ s: String) -> String { s.replacingOccurrences(of: "ヶ", with: "ケ").replacingOccurrences(of: "ヵ", with: "カ") }
+        return same(a) != same(b) && SearchFold.kana(a) == SearchFold.kana(b)
     }
 
     /// 打った言葉が、この名前の打ち間違いと言える近さか。言えなければ nil。
-    ///
-    /// 2026-12-25 判断: 仮名は1字違うだけで別の言葉になる（アイルランドとアイスランド、バイキングとハイキング）。
-    /// 台帳の文と、国語の辞書の言葉を約1万5千語流し、別の言葉まで直した形を1つずつ外して決めた
+    /// 仮名は1字違うだけで別の言葉になる（アイルランドとアイスランド）ので、違ってよいのは濁点だけ
     static func rank(_ typed: Form, _ name: Form) -> Rank? {
         let a = typed.light, b = name.light
-        if a == b {
-            // 「しゃくなげ」と「シャクナゲ」。片仮名の名前を平仮名で打ったときは、長い言葉だけ（「本土といえる島」と「イエル島」）
-            if typed.hasHiragana, !name.hasHiragana { return name.isKana && b.count >= 5 ? .spelling : nil }
-            // 「ジンジャー」と「じんじゃ」
-            if name.isKana, name.hasHiragana, typed.hasKatakana, typed.marks != name.marks { return nil }
-            return b.count >= 4 || !name.isKana ? .spelling : nil
+        guard a.count == b.count, typed.hasKatakana == name.hasKatakana, typed.hasHiragana == name.hasHiragana else { return nil }
+        if a == b { return .spelling }
+        var swapped = 0, voiced = 0, kept = 0
+        for i in a.indices {
+            if a[i] == b[i] {
+                if !isKana(b[i]) || name.hasKatakana { kept += 1 }
+            } else if isKanji(a[i]), isKanji(b[i]) {
+                guard confusable(a[i], b[i]) else { return nil }
+                swapped += 1
+            } else if typed.code[i] == name.code[i] { voiced += 1 } else { return nil }
         }
-        if a.count == b.count {
-            var swapped = 0, voiced = 0, rows = 0, kept = 0
-            for i in a.indices {
-                if a[i] == b[i] {
-                    if !isKana(b[i]) || (name.hasKatakana && !typed.hasHiragana) { kept += 1 }
-                } else if isKanji(a[i]), isKanji(b[i]) {
-                    guard confusable(a[i], b[i]) else { return nil }
-                    swapped += 1
-                } else if typed.plain[i] == name.plain[i] { voiced += 1 } else if "らりるれろ".contains(a[i]), "らりるれろ".contains(b[i]) { rows += 1 } else { return nil }
-            }
-            if rows > 0 {
-                // 「バルセルナ」と「バルセロナ」（片仮名の、ラ行の1字だけ）
-                return rows == 1 && swapped + voiced == 0 && typed.hasKatakana && !typed.hasHiragana && name.isKana && name.hasKatakana && b.count >= 5 && a[0] == b[0]
-                    && a.last == b.last && typed.marks == name.marks ? .letter : nil
-            }
-            // 片仮名の濁点は、頭の字のほかの1つだけ（「バイキング」はハイキングではなく、「カールズバッド」と「カールスバート」は別の所）
-            // 4字は、「ッ」か長音まで同じときだけ（「ビックベン」はビッグ・ベン、「マナヅル」はマナスルではない）
-            if swapped == 0 {
-                guard b.count >= 4, typed.hasKatakana == name.hasKatakana, typed.hasHiragana == name.hasHiragana else { return nil }
-                if !typed.hasKatakana { return .sound }
-                return voiced == 1 && a[0] == b[0] && typed.marks == name.marks && (b.count >= 5 || name.marks > 0) ? .sound : nil
-            }
-            // 漢字の入れ替えは、5字以上の名前で2つまで。残りの字で同じ名前と分かること（「幻の桜」と「幻の柵」は別の物）
-            return voiced == 0 && kept >= 2 && swapped <= (b.count >= 5 ? 2 : 1) ? .sound : nil
-        }
-        // 「けんろくえ」と「けんろくえん」（平仮名で打った、6字からの読みの、抜けた1字か余った1字）
-        guard typed.isKana, name.isKana, !typed.hasKatakana, !name.hasKatakana, b.count >= 6, abs(a.count - b.count) == 1 else {
-            // 「マチピチュ」と「マチュピチュ」（小さい字が抜けた片仮名）
-            return typed.hasKatakana && name.hasKatakana && b.count >= 6 && typed.bones == name.bones ? .letter : nil
-        }
-        let (long, short) = a.count > b.count ? (a, b) : (b, a)
-        // 抜けやすい字だけ（「しょうこう」は焼香で、しょうこうじではない）
-        guard let at = long.indices.first(where: { $0 >= short.count || long[$0] != short[$0] }), at > 0, "んいうお".contains(long[at]),
-              // 途中の字は、長い読みだけ（「式場」と「しきんじょう」）
-              at == long.count - 1 || b.count >= 8,
-              long[(at + 1)...].elementsEqual(short[at...]) else { return nil }
-        return .letter
+        // 片仮名の濁点は、頭の字のほかの1つだけ（「バイキング」はハイキングではない）
+        if swapped == 0 { return !name.hasKatakana || (voiced == 1 && a[0] == b[0]) ? .sound : nil }
+        // 漢字の入れ替えは、5字以上の名前で2つまで。残りの字で同じ名前と分かること
+        return voiced == 0 && kept >= 2 && swapped <= (b.count >= 5 ? 2 : 1) ? .sound : nil
     }
 }

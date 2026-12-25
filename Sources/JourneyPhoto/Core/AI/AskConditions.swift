@@ -245,8 +245,8 @@ struct AskConditions: Equatable, Sendable {
         for p in phrases { for i in p.range { still[i] = " " } }
         let unmoved = String(still)
         // 「サクッとした天ぷら」「さくっとしてる」は、歯ざわりのこと
-        // 「サクッと教えて」「サクッと3つ挙げて」は、短く答えてほしいだけ
-        let brief = "(サク|さく)(ッ|っ)と(?=[^、。?？]{0,6}(教え|おしえ|説明|知り|しりた|まとめ|挙げ|あげて|紹介|答え|見せ|出して))"
+        // 「サクッと教えて」「サクッと3つ挙げて」は、短く答えてほしいだけ。間に動きや物があれば（「サクッと行ける所を教えて」）、かかる時間のこと
+        let brief = "(サク|さく)(ッ|っ)と(?=[、\\s]?([0-9一二三四五]+(つ|個|か所|選)?)?(だけ)?(教え|おしえ|説明|知り|しりた|まとめ|挙げ|あげて|紹介|答え|見せ|出して))"
         for r in Self.found(brief, in: folded) { use(r) }
         let quick = folded.replacingOccurrences(of: "(サク|さく)(ッ|っ)とし|" + brief, with: " ", options: .regularExpression)
         c.gaps = AskGap.allCases.filter { g in
@@ -656,10 +656,11 @@ struct AskConditions: Equatable, Sendable {
     /// 会話の頭から順に重ねる。続きと読めない質問は、そこから新しい条件にする。
     /// 2026-12-23 判断: 前は直前の4問だけを重ね、「駐車場はある？」のような条件の無い質問でも条件を空に置き換えていたので、
     /// そのあとの「ほかには？」が地名も見たいものも無い質問になっていた
-    static func resolve(_ question: String, past: [Past], index: AskSpotIndex, spots: [OfficialSpot]) -> AskConditions {
+    /// `fixes` が false なら、打ち間違いを直さずに読む
+    static func resolve(_ question: String, past: [Past], index: AskSpotIndex, spots: [OfficialSpot], fixes: Bool = true) -> AskConditions {
         // 打ち間違いは、読む前に直す。続きの質問でも、前の質問を直した形で読む（「兼六円」→「近くでは？」）
-        let past = past.map { p in AskTypo.fix(p.question, index: index).map { Past(question: $0.question, spotIds: p.spotIds) } ?? p }
-        let fix = AskTypo.fix(question, index: index)
+        let past = past.map { p in AskTypo.fix(p.question, index: index, spots: spots).map { Past(question: $0.question, spotIds: p.spotIds) } ?? p }
+        let fix = fixes ? AskTypo.fix(question, index: index, spots: spots) : nil
         let question = fix?.question ?? question
         var state: AskConditions?
         var talk = Talk()
@@ -763,7 +764,9 @@ struct AskConditions: Equatable, Sendable {
         let hasNot = !notPlaces.isEmpty || !notTopics.isEmpty || !notNames.isEmpty
         // 「京都のお寺」→「金閣寺以外で」で、金閣寺が直前の札に無ければ、別の所を求めている（前と同じ札を出し直さない）
         let unseen = !notNames.isEmpty && notSpots.isDisjoint(with: talk.shown)
-        let more = unseen || Self.asksForOthers(hasNot ? q.replacingOccurrences(of: "以外", with: "") : q)
+        // 「鎌倉のお寺」→「サクッと行ける所は？」は、鎌倉のお寺のほかの所
+        let quick = gaps.contains(.duration) && !finds
+        let more = unseen || quick || Self.asksForOthers(hasNot ? q.replacingOccurrences(of: "以外", with: "") : q)
         // 「函館山はもう行ったから別のところ」で、函館山が直前の札にあれば、外すのは断った所だけ
         let repeats = hasNot && !unseen && !Self.asksForOthers(q.replacingOccurrences(of: "以外|(別|他)の|ほかの?|違う(所|ところ)", with: "", options: .regularExpression))
         let shown = repeats ? [] : talk.seen

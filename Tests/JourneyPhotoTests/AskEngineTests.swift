@@ -79,7 +79,11 @@ final class AskEngineTests: XCTestCase {
     func testFixedTypoTellsWhatWasSearched() async throws {
         let calls = Calls()
         let (e, d) = engine()
-        await e.start("兼六円に行きたい", backend: try backend(Setup(), calls: calls, defaults: d))
+        var b = try backend(Setup(), calls: calls, defaults: d)
+        // 直り先は、名の通った所だけ
+        let rows = try AskSamples.ledger().map { s in var s = s; s.fame = LenientFame(6); return s }
+        b.library = { _ in AskLibrary(spots: rows, photos: [], here: nil) }
+        await e.start("兼六円に行きたい", backend: b)
         let a = try XCTUnwrap(e.thread.first?.answer)
         XCTAssertEqual(a.searchedFor, L("「兼六園」で探しました", "Searched for \"兼六園\""))
         XCTAssertEqual(a.spotIds, ["sp_kenrokuen"])
@@ -114,7 +118,7 @@ final class AskEngineTests: XCTestCase {
         trap.fame = LenientFame(9)
         let rows = [trap]
         b.library = { _ in AskLibrary(spots: rows, photos: [], here: nil) }
-        XCTAssertEqual(AskTypo.fix(typed, index: AskSpotIndex(rows))?.question, "管理画面はどこにある", "前提: 直る")
+        XCTAssertEqual(AskTypo.fix(typed, index: AskSpotIndex(rows), spots: rows)?.question, "管理画面はどこにある", "前提: 直る")
         await e.start(typed, backend: b)
         let a = try XCTUnwrap(e.thread.first?.answer)
         XCTAssertEqual(a.engine, .refused)

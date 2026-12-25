@@ -48,9 +48,9 @@ struct AskBrief: Equatable, Sendable {
 
     /// 質問を読み、観光スポットを探して、材料を作る。**画面の流れの外で動く**（7,500件を画面の流れでなめない）
     nonisolated static func make(_ question: String, past: [AskConditions.Past] = [], narrowed: [String]? = nil,
-                                 spots: [OfficialSpot], here: Photo.Coords?, enrich: @escaping Enrich) async -> AskBrief {
+                                 spots: [OfficialSpot], here: Photo.Coords?, fixes: Bool = true, enrich: @escaping Enrich) async -> AskBrief {
         let task = Task.detached(priority: .userInitiated) { () -> (AskBrief, [OfficialSpot], Bool) in
-            var c = AskConditions.resolve(question, past: past, index: AskSpotIndexCache.index(for: spots), spots: spots)
+            var c = AskConditions.resolve(question, past: past, index: AskSpotIndexCache.index(for: spots), spots: spots, fixes: fixes)
             if narrowed != nil { c.excluded = [] }
             let start = Self.start(question, c)
             guard start.searches else { return (start, [], false) }
@@ -60,13 +60,23 @@ struct AskBrief: Equatable, Sendable {
         guard searches, !Task.isCancelled else { return first }
         // 案内の文がまだ無い行が要れば、そこだけ重ねる
         let full = needed.isEmpty ? spots : await enrich(spots, needed)
+        // 打ったままの言葉が案内の文に出てくるなら、打ち間違いではない。直さずに読み直す
+        if let fix = first.conditions.fix, await Task.detached(priority: .userInitiated, operation: { AskTypo.appears(fix, in: full) }).value {
+            return await make(question, past: past, narrowed: narrowed, spots: spots, here: here, fixes: false, enrich: enrich)
+        }
         let begun = first
         let search = Task.detached(priority: .userInitiated) { [needed] in
             var start = begun
             start.unread = Self.unread(needed, before: spots, after: full)
             return start.filled(from: Self.rows(full, narrowed), here: here)
         }
-        return await search.value
+        let found = await search.value
+        // 直したせいで0件になるなら、直さずに探した答えのほうを出す（外す所を直した回は、0件が正しいことがある）
+        if found.conditions.fix != nil, found.wantsSpots, found.picks.isEmpty, !found.incomplete, found.conditions.notSpots.isEmpty, found.conditions.notTopics.isEmpty {
+            let plain = await make(question, past: past, narrowed: narrowed, spots: spots, here: here, fixes: false, enrich: enrich)
+            if !plain.picks.isEmpty { return plain }
+        }
+        return found
     }
 
     /// 頼んだ区分のうち、案内の文が1行も重ならなかったもの

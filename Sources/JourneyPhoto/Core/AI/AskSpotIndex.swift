@@ -73,12 +73,8 @@ struct AskSpotIndex: Sendable {
     let longest: Int
     /// 名前 → 台帳の綴り（引く字と違うものだけ。「eiffeltower」→「Eiffel Tower」）
     let written: [String: String]
-    /// 正式な名前（別名や、名前の一部ではないもの）を引く字
-    let official: Set<String>
-    /// よく知られた所の行の番号（`AskTypo.knownFame`）
-    let wellKnown: Set<Int>
-    /// とりわけ名の通った所（`AskTypo.famousFame`）
-    let famous: Set<Int>
+    /// 名の通った所（`AskTypo.knownFame`）の、正式な名前を引く字 → 行の番号。空白とかっこで区切られた名前（「東大寺（奈良公園）」）は、その1つずつも
+    let wellKnown: [String: [Int]]
     /// 打ち間違いを比べる相手（`AskTypo`。初めて要るときに作る）
     let typoTargets = AskTypo.Targets()
 
@@ -179,9 +175,16 @@ struct AskSpotIndex: Sendable {
         self.readings = readings
         self.abroad = abroad
         self.written = written
-        official = Set(spots.map { Self.key($0.name) })
-        wellKnown = Set(spots.indices.filter { (spots[$0].fame?.value ?? 0) >= AskTypo.knownFame })
-        famous = Set(wellKnown.filter { (spots[$0].fame?.value ?? 0) >= AskTypo.famousFame })
+        var wellKnown: [String: [Int]] = [:]
+        for (i, s) in spots.enumerated() where (s.fame?.value ?? 0) >= AskTypo.knownFame {
+            for part in Set([s.name] + s.name.components(separatedBy: CharacterSet(charactersIn: " 　（）()"))) {
+                let k = Self.key(part)
+                if k.count >= 3, names[k]?.contains(i) == true { wellKnown[k, default: []].append(i) }
+            }
+            // 平仮名で打った名前（「きよみずてら」）は、とりわけ名の通った所だけ（「だいせいどう」は大青島ではない）
+            if (s.fame?.value ?? 0) >= AskTypo.famousFame, let reading = s.reading.map(Self.key), readings[reading]?.contains(i) == true { wellKnown[reading, default: []].append(i) }
+        }
+        self.wellKnown = wellKnown
         longest = min(max(names.keys.map(\.count).max() ?? 0, 8), 30)
     }
 

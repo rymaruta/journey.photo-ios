@@ -79,11 +79,10 @@ enum SpotSuggest {
         guard let index = AskSpotIndexCache.index(for: spots, isCancelled: { Task.isCancelled }), !Task.isCancelled,
               let target = AskTypo.target(of: query, index: index) else { return [] }
         let hits: [OfficialSpot]
-        switch target.hit {
+        switch target.kind {
         case .spots(let rows): hits = rows.map { spots[$0] }
         case .topic(let topic): hits = spots.filter { AskSearch.isAbout(topic, $0) && !$0.isAbroad }
-        case .place(let place): hits = spots.filter(place.contains)
-        case .other: hits = []
+        case .prefecture(let place): hits = spots.filter(place.contains)
         }
         // よく知られた所から（同じなら台帳の順）
         return hits.enumerated().sorted { (-($0.element.fame?.value ?? 0), $0.offset) < (-($1.element.fame?.value ?? 0), $1.offset) }
