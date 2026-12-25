@@ -128,6 +128,28 @@ final class UXDeadEndsTests: XCTestCase {
         XCTAssertFalse(PostRequestGate.opens(busy: [false, true]), "ほかの投稿の画面の上に重ねた")
     }
 
+    /// 受信箱やお知らせの中から投稿を頼んだ回は、シートを閉じきってから開く。閉じなければ開かない（2026-12-25）
+    @MainActor
+    func testPostWaitsUntilTheHeaderSheetsAreGone() async {
+        var closed = 0
+        var slept = 0
+        // 2回待つと閉じきる
+        let opened = await TabRouter.waitUntilFree(tries: 5, closing: { closed += 1 }, isFree: { slept >= 2 }, sleep: { slept += 1 })
+        XCTAssertTrue(opened, "シートが閉じたのに投稿の画面を開かない")
+        XCTAssertEqual(slept, 2)
+        XCTAssertEqual(closed, 3, "確かめるたびに閉じていない（上に重なった画面が後から閉じた回に残る）")
+        // 閉じないまま: 決まった回数でやめる
+        slept = 0
+        let stuck = await TabRouter.waitUntilFree(tries: 5, isFree: { false }, sleep: { slept += 1 })
+        XCTAssertFalse(stuck, "シートの上に投稿の画面を重ねた")
+        XCTAssertEqual(slept, 5)
+        // 何も出ていなければ待たない
+        slept = 0
+        let free = await TabRouter.waitUntilFree(isFree: { true }, sleep: { slept += 1 })
+        XCTAssertTrue(free)
+        XCTAssertEqual(slept, 0)
+    }
+
     func testEmptyStatesOfferOneNextStep() async throws {
         let mypage = try AppSources.code("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
         XCTAssertTrue(mypage.contains("""
