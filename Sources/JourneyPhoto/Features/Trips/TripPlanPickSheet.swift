@@ -50,13 +50,22 @@ struct TripPlanPickSheet: View {
     /// このシートで入れた場所（取り消せるのはこれだけ）
     @State private var addedHere: [TripPlanSearch.Added] = []
 
+    /// 字をそろえ終えた索引。台帳か別名が替わったときだけ、主スレッドの外で作る（1字ごとに全件をそろえ直さない・2026-12-25）
+    @State private var prepared: OfficialSpotIndex.Prepared?
+
+    /// `prepared` を作る材料
+    private struct Material: Equatable {
+        let index: [OfficialSpot]
+        let aliases: [String: [String]]
+    }
+
     private var day: Int {
         let d = chosenDay ?? startDay
         return days.indices.contains(d) ? d : max(0, min(d, days.count - 1))
     }
 
     private var groups: TripPlanSearch.Groups {
-        TripPlanSearch.groups(query: query, wanted: choices, index: index, aliases: aliases)
+        TripPlanSearch.groups(query: query, wanted: choices, prepared: prepared)
     }
 
     private var searching: Bool { TripPlanSearch.isSearching(query) }
@@ -92,6 +101,17 @@ struct TripPlanPickSheet: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .webScreen()
+        // 作り直している間は前の索引で当てる（結果を消さない）
+        .task(id: Material(index: index, aliases: aliases)) {
+            let spots = index, names = aliases
+            guard !spots.isEmpty else {
+                prepared = nil
+                return
+            }
+            let built = await OffMain.run { SearchSpotHits.prepare(spots: spots, aliases: names) }
+            guard !Task.isCancelled else { return }
+            prepared = built
+        }
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { SheetCloseButton() }
         }
@@ -101,7 +121,8 @@ struct TripPlanPickSheet: View {
     private var results: some View {
         let g = groups
         if searching {
-            if g.isEmpty {
+            let preparing = TripPlanSearch.isPreparing(query, index: index, prepared: prepared)
+            if g.isEmpty, !preparing {
                 Text(TripPlanSearch.noResults(query))
                     .font(JPFont.footnote)
                     .foregroundStyle(WebTheme.text2)
@@ -110,6 +131,8 @@ struct TripPlanPickSheet: View {
             }
             group(L("行きたい場所", "Want to go"), g.wanted)
             group(L("観光スポット", "Photo spots"), g.spots)
+            // 索引をそろえている間は骨組み（「見つかりません」と先に言わない）
+            if preparing { JPLoadingState(kind: .rows) }
         } else if choices.isEmpty && sourcesFailed {
             ErrorBanner(title: L("行きたい場所を読み込めませんでした", "Couldn't load your saved places"),
                         message: Labels.Common.checkConnection,

@@ -63,6 +63,17 @@ final class SavedSpotsTripTests: XCTestCase {
         XCTAssertEqual(s.items(in: [a]).map(\.key), ["a"])
     }
 
+    /// シートを開いている間に行きたいを外した場所は、選びからも落とす（番号と数を詰める）
+    func testKeepDropsUnlistedKeysAndRenumbers() {
+        var s = SavedSpotsTrip.Selection()
+        s.toggle("a")
+        s.toggle("gone")
+        s.toggle("b")
+        s.keep(only: ["b", "a", "c"])
+        XCTAssertEqual(s.keys, ["a", "b"])
+        XCTAssertEqual(s.number(of: "b"), 2)
+    }
+
     /// 選べるのはプランに入れる鍵があるものだけ（スラッグの無い撮影地は選べない）
     func testCanSelect() throws {
         XCTAssertTrue(SavedSpotsTrip.canSelect(try official("a", 35, 135)))

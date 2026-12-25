@@ -804,14 +804,14 @@ struct PhotoMapView: View {
             // 絞り込みで同じ座標の写真が減っても写しは古い枚数・写真のままだった
             // **選びは絞りの間も持ち続け、見える結果に入れば札を出す**（2026-09-30 判断:
             // 絞りで下ろすと、日本語入力・×・倍率・範囲との組み合わせで回帰が続いたため）
-            if let current = PhotoMapViewModel.refreshed(selected, in: model.pins) {
+            // 上の段（行きたい場所、範囲、近くの写真）も同じ `shownCard` を見る——札が出ていないのに段だけ隠れたままにしない
+            if case .pin(let current) = shownCard {
                 pinCard(current)
                     .padding(.horizontal, 16)
-            } else if let selectedOfficial,
-                      model.showsCard(official: selectedOfficial, onScreen: isOnScreen) {
-                officialCard(selectedOfficial)
+            } else if case .official(let official) = shownCard {
+                officialCard(official)
                     .padding(.horizontal, 16)
-            } else if let chosenPlace {
+            } else if shownCard == .place, let chosenPlace {
                 placeCard(chosenPlace)
                     .padding(.horizontal, 16)
             } else {
@@ -844,8 +844,14 @@ struct PhotoMapView: View {
     /// 範囲の札・近くの写真の段を出すか（どちらも無い回に空の段で余白を作らない）。
     /// **札が出ている間は出さない**——札は背が高く、段が右の操作列（拡大・縮小）の上に重なった（Mac run 2364 の 13c）
     private var showsAreaRow: Bool {
-        guard selected == nil, selectedOfficial == nil, chosenPlace == nil else { return false }
+        guard shownCard == nil else { return false }
         return showsAreaControl || here != nil
+    }
+
+    /// いま描く札。**札そのものと、札が出ている間は下げる段の両方がこれを見る**（2026-12-25 判断: 段は選びの有無だけを
+    /// 見ていたので、絞りや地図の動きで札が消えたあとも、行きたい場所と「このエリアを検索」と近くの写真が戻らなかった）
+    private var shownCard: PhotoMapViewModel.ShownCard? {
+        model.shownCard(pin: selected, official: selectedOfficial, hasPlace: chosenPlace != nil, onScreen: isOnScreen)
     }
 
     /// 地図を押した所の座標を測る名前（`MapCardDismiss`）
@@ -1472,8 +1478,7 @@ struct PhotoMapView: View {
 
     /// 地図の下の「行きたい場所」の口を出すか: 地図を見ていて、行きたい場所があり、札が出ていないとき
     private var showsWishlistLink: Bool {
-        MapWishlistLink.shows(wishCount: wishlist.spotIds.count,
-                              cardShown: selected != nil || selectedOfficial != nil || chosenPlace != nil)
+        MapWishlistLink.shows(wishCount: wishlist.spotIds.count, cardShown: shownCard != nil)
     }
 
     /// 行きたい場所と旅行プランの札（板 18b・`MapWishlistBar`）。行き先はここで作る

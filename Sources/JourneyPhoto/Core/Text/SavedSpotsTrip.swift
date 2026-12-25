@@ -44,6 +44,11 @@ enum SavedSpotsTrip {
             keys.removeAll { $0 == key }
         }
 
+        /// 一覧に残っている鍵だけにする（開いている間に行きたいを外した場所を落とす）。選んだ順はそのまま
+        mutating func keep(only listed: Set<String>) {
+            keys.removeAll { !listed.contains($0) }
+        }
+
         /// 選んだ順の番号（1 から）。選んでいなければ nil（ピンの丸に出す・案7）
         func number(of key: String) -> Int? {
             keys.firstIndex(of: key).map { $0 + 1 }

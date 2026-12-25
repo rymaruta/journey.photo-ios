@@ -397,5 +397,11 @@ final class TripNowTests: XCTestCase {
         XCTAssertEqual(day.tomorrowFirst, "白山")
         XCTAssertNil(day.light, "保存した中身では時間帯が分からないので待たせない")
         XCTAssertEqual(day.title, "金沢の旅")
+        // 明日が空の日（保存した中身には入らない）なら、明後日の場所を「明日」と言わない
+        let gap = OfflineTripManifest(planId: "p", title: "金沢の旅", startDate: nil, endDate: nil, savedAt: now,
+                                      print: manifest.print,
+                                      days: [manifest.days[1], .init(number: 4, date: "2999-01-02", stops: [stop(4, "白山")])],
+                                      overviewMap: nil, bytes: 0)
+        XCTAssertNil(try XCTUnwrap(TripNowDay.make(manifest: gap, now: now)).tomorrowFirst)
     }
 }

@@ -11,16 +11,10 @@ import Foundation
 /// 画面を持たない層に置いてあるので、Linux の `swift test` で確かめられる（`KanaRomajiTests`）
 enum KanaRomaji {
 
-    /// 片仮名を平仮名に（ほかの字はそのまま）。「ヴ」は平仮名の「ゔ」
-    static func hiragana(_ text: String) -> String {
-        String(String.UnicodeScalarView(text.unicodeScalars.map { scalar in
-            // ァ(30A1)〜ヶ(30F6) を ぁ(3041)〜 へ。長音「ー」(30FC) はそのまま
-            if (0x30A1...0x30F6).contains(scalar.value), let shifted = Unicode.Scalar(scalar.value - 0x60) {
-                return shifted
-            }
-            return scalar
-        }))
-    }
+    /// 片仮名を平仮名に（ほかの字はそのまま）。「ヴ」は平仮名の「ゔ」、長音「ー」はそのまま。
+    /// 「ヶ」「ヵ」は「け」「か」に（`SearchFold.kana`・探すの本体と同じそろえ方）。前は候補だけ「ヶ」と「ケ」を別の字と見て、
+    /// 「関ケ原」と打つと「関ヶ原」の行を「ありません」と言っていた（2026-12-25）
+    static func hiragana(_ text: String) -> String { SearchFold.kana(text) }
 
     /// 比べる形: 全角半角・大小をそろえ（NFKC）、片仮名を平仮名にし、空白を落とす
     static func normalized(_ text: String) -> String {

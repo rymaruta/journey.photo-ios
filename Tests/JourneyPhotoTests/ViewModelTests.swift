@@ -476,6 +476,37 @@ final class ViewModelTests: XCTestCase {
         XCTAssertEqual(model.pinnedIds, ["b1"], "いまの人のピン留めまで捨てた")
     }
 
+    /// 🔴 **マイページを読み直している間に留めても、元の並びへ戻さない。** 読んだプロフィールは留める前のもの
+    func testPinDuringReloadIsKept() async {
+        prepare()
+        let photos = #"[{"id":"p1","src":"/uploads/p1.jpg","userId":"a"},{"id":"p2","src":"/uploads/p2.jpg","userId":"a"}]"#
+        StubProtocol.respond(path: "/user/profile", status: 200, body: #"{"userId":"a","pinnedPhotoIds":[]}"#)
+        StubProtocol.respond(path: "/user/photos", status: 200, body: photos)
+        let gate = Gate(holds: 1)
+        let model = MyPageViewModel(api: api(gates: PathGates(["GET /user/photos": gate])))
+        model.forgetPhotos(for: "a")
+        let loading = Task { await model.load() }
+        await gate.untilWaiting()
+        // 留める前のプロフィールが届いた
+        for _ in 0..<400 where model.profile == nil { try? await Task.sleep(nanoseconds: 5_000_000) }
+        XCTAssertNotNil(model.profile, "下ごしらえ: プロフィールが届かない")
+        StubProtocol.reset()
+        StubProtocol.respond(path: "/user/profile", status: 200, body: #"{"userId":"a","pinnedPhotoIds":["p2"]}"#)
+        StubProtocol.respond(path: "/user/photos", status: 200, body: photos)
+        await model.setPinned("p2", pinned: true)
+        XCTAssertEqual(model.pinnedIds, ["p2"])
+        await gate.open()
+        await loading.value
+        XCTAssertEqual(model.pinnedIds, ["p2"], "読み直しがピン留めを元に戻した")
+        XCTAssertEqual(model.photos.map(\.id), ["p2", "p1"])
+        // 次の読み直しはサーバーの答えに従う
+        StubProtocol.reset()
+        StubProtocol.respond(path: "/user/profile", status: 200, body: #"{"userId":"a","pinnedPhotoIds":[]}"#)
+        StubProtocol.respond(path: "/user/photos", status: 200, body: photos)
+        await model.load()
+        XCTAssertEqual(model.pinnedIds, [])
+    }
+
     /// 🔴 **ストーリーの輪: 先に始めた読み込みが後から着いても、後の読み込みの結果を戻さない。**
     /// 人が替わった直後は読み直しが2本同時に走り、前の人のブロックの集合で絞った先の回が
     /// 後から着くと、次の人がブロックした人の輪が並んだままになっていた

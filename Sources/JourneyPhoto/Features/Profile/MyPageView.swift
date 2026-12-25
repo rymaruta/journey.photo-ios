@@ -166,7 +166,7 @@ struct MyPageView: View {
             await MyPageTripsShelf.prewarm(photos: model.photos, deviceTrips: deviceTrips)
         }
         // 端末の検索に、自分の旅と公開の写真だけを載せ直す（案8・`OwnSpotlightSync`）
-        .modifier(OwnSpotlightSync(photos: model.photos, ownerId: auth.userId))
+        .modifier(OwnSpotlightSync(photos: model.photos, loaded: model.hasLoadedPhotos, ownerId: auth.userId))
         // 自分の一覧の絞った写真は期限つきの URL（`/user/photos` が署名する）。期限切れで
         // 割れたら読み直して新しい URL をもらう（2026-10-18・札 #294・`SignedImageExpiry`）
         .task(id: auth.userId) {
@@ -1818,6 +1818,7 @@ final class MyPageViewModel: ObservableObject {
         // この回の世代。**人が替わる（`forgetPhotos`）たびに進む**ので、
         // 替わった後に返った答えは何も入れない（A → ログアウト → A でも別の世代）
         let gen = generation
+        let pinsAtStart = pinWrites
         isLoading = true
         let startedAt = Date()
         // 取り消された回に戻す（先に消したまま抜けると、写真0枚の欄に
@@ -1874,7 +1875,8 @@ final class MyPageViewModel: ObservableObject {
             }
             if case .success(let loadedPhotos) = photosOutcome, gen == generation {
                 // 自分のページでも、留めた写真は先頭（他人から見えている並びと揃える）
-                self.pinnedIds = self.profile?.pinnedPhotoIds ?? []
+                // 読んでいる間に留めた・外したら、読んだ答えはその前の並びかもしれないので使わない（元の並びへ戻っていた）
+                if pinsAtStart == pinWrites { self.pinnedIds = self.profile?.pinnedPhotoIds ?? [] }
                 // 投稿したばかりでまだ索引に無い写真も残す（`showPosted`・id で重複を除く）
                 let merged = PostedPhotos.merge(loaded: loadedPhotos, posted: justPosted?.photos(at: Date()) ?? [],
                                                 owner: activeUser)
@@ -2008,6 +2010,8 @@ final class MyPageViewModel: ObservableObject {
 
     /// ピン留めは1本ずつ。先の要求の答えが後から着くと、あとの留めを画面から消す
     private var pinTail: Task<Void, Never>?
+    /// ピン留めの答えを画面に書いた回数（読み直しの途中で留めたかを `load` が見る）
+    private var pinWrites = 0
 
     /// ピン留めの増減。
     ///
@@ -2040,6 +2044,7 @@ final class MyPageViewModel: ObservableObject {
             let ids = try await profiles.setPinned(photoId: photoId, pinned: pinned)
             guard still() else { return }
             pinnedIds = ids
+            pinWrites += 1
             photos = PhotoPinning.pinnedFirst(photos, pinned: pinnedIds)
             actionMessage = nil
         } catch {
@@ -2062,6 +2067,7 @@ final class MyPageViewModel: ObservableObject {
             guard still() else { return }
             if let ids = fresh?.pinnedPhotoIds {
                 pinnedIds = ids
+                pinWrites += 1
                 photos = PhotoPinning.pinnedFirst(photos, pinned: pinnedIds)
             }
         }

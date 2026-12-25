@@ -65,7 +65,9 @@ struct TripNowDay: Equatable {
         let today = TripPlanText.ymd(pickedIn: .current, now)
         guard let at = manifest.days.firstIndex(where: { $0.date == today }) else { return nil }
         let day = manifest.days[at]
-        let next = manifest.days.indices.contains(at + 1) ? manifest.days[at + 1] : nil
+        // 端末に保存した中身には、場所の無い日が入っていない。日の番号が続いているときだけ「明日」にする
+        // （前は明日が空の日だと、明後日の場所を「明日」と案内していた・2026-12-25）
+        let next = manifest.days.dropFirst(at + 1).first.flatMap { $0.number == day.number + 1 ? $0 : nil }
         return TripNowDay(planId: manifest.planId, title: TripPlan.displayTitle(manifest.title),
                           dayNumber: day.number, dayIndex: day.number - 1, ymd: today,
                           stops: day.stops.map { TripNow.Stop(key: $0.key, name: $0.name, coords: $0.coords) },
