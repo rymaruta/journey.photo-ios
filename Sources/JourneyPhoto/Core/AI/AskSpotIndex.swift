@@ -71,9 +71,18 @@ struct AskSpotIndex: Sendable {
     /// 海外の地名の字（`AskAbroad.allows` を通す）
     let abroad: Set<String>
     let longest: Int
+    /// 名前 → 台帳の綴り（引く字と違うものだけ。「eiffeltower」→「Eiffel Tower」）
+    let written: [String: String]
+    /// よく知られた所の行の番号（`AskTypo.knownFame`）
+    let wellKnown: Set<Int>
+    /// とりわけ名の通った所（`AskTypo.famousFame`）
+    let famous: Set<Int>
+    /// 打ち間違いを比べる相手（`AskTypo`。初めて要るときに作る）
+    let typoTargets = AskTypo.Targets()
 
     init(_ spots: [OfficialSpot]) {
         var names: [String: [Int]] = [:]
+        var written: [String: String] = [:]
         var prefectures: [String: Set<String>] = [:]
         var countries: [String: Set<String>] = [:]
         /// 地名の字 → (県|市町村, 市か)
@@ -86,6 +95,7 @@ struct AskSpotIndex: Sendable {
             let k = Self.key(raw)
             guard k.count >= 2 else { return }
             if names[k]?.contains(i) != true { names[k, default: []].append(i) }
+            if k != raw, written[k] == nil { written[k] = raw }
         }
         for (i, s) in spots.enumerated() {
             for name in [s.name] + (s.aliases?.value ?? []) + [s.nameEn].compactMap({ $0 }) {
@@ -166,6 +176,9 @@ struct AskSpotIndex: Sendable {
         self.kanaPlaces = kanaPlaces
         self.readings = readings
         self.abroad = abroad
+        self.written = written
+        wellKnown = Set(spots.indices.filter { (spots[$0].fame?.value ?? 0) >= AskTypo.knownFame })
+        famous = Set(wellKnown.filter { (spots[$0].fame?.value ?? 0) >= AskTypo.famousFame })
         longest = min(max(names.keys.map(\.count).max() ?? 0, 8), 30)
     }
 
@@ -428,7 +441,7 @@ enum AskSpotIndexCache {
 
     /// 画面を開いたときに先に作っておく（最初の質問を待たせない）
     static func warm(_ spots: [OfficialSpot]) {
-        Task.detached(priority: .utility) { _ = index(for: spots.filter { !$0.isDraft }) }
+        Task.detached(priority: .utility) { AskTypo.prepare(index(for: spots.filter { !$0.isDraft })) }
     }
 
     static func index(for spots: [OfficialSpot]) -> AskSpotIndex {

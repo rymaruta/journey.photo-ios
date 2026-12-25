@@ -60,6 +60,8 @@ struct AskConditions: Equatable, Sendable {
     var asksUnknownName = false
     /// 前に出した所の説明を求めている（「もっと詳しく教えて」）。材料に渡すが、札は出さない
     var explains = false
+    /// 打ち間違いを直して読んだ（直した言葉。前の質問を直した分は入れない）
+    var fix: AskTypo.Fix?
 
     var subjects: [AskTopic] { topics.filter { $0.kind != .wish } }
     var wishes: [AskTopic] { topics.filter { $0.kind == .wish } }
@@ -321,7 +323,7 @@ struct AskConditions: Equatable, Sendable {
             c.keywords = [typed(name)]
         }
         if named.isEmpty, !c.finds, !nearHit, c.gaps.isEmpty, c.month == nil, c.count == nil, let name = askedName(folded) {
-            // 読めない名前（「とうじんぽうってどんなところ？」）を黙って捨てると、関係のない所が並ぶ。探す言葉にして、無ければ「無い」と言う
+            // 読めない名前（「ほげほげだにってどんなところ？」）を黙って捨てると、関係のない所が並ぶ。探す言葉にして、無ければ「無い」と言う
             c.asksUnknownName = c.keywords.isEmpty || c.keywords == [typed(name)]
             // 「ロンドン・アイはどこ？」は、2つの言葉ではなく1つの名前
             if name.contains("\u{30FB}"), c.keywords.joined() == typed(name).replacingOccurrences(of: "\u{30FB}", with: "") {
@@ -629,6 +631,10 @@ struct AskConditions: Equatable, Sendable {
     /// 2026-12-23 判断: 前は直前の4問だけを重ね、「駐車場はある？」のような条件の無い質問でも条件を空に置き換えていたので、
     /// そのあとの「ほかには？」が地名も見たいものも無い質問になっていた
     static func resolve(_ question: String, past: [Past], index: AskSpotIndex, spots: [OfficialSpot]) -> AskConditions {
+        // 打ち間違いは、読む前に直す。続きの質問でも、前の質問を直した形で読む（「兼六円」→「近くでは？」）
+        let past = past.map { p in AskTypo.fix(p.question, index: index).map { Past(question: $0.question, spotIds: p.spotIds) } ?? p }
+        let fix = AskTypo.fix(question, index: index)
+        let question = fix?.question ?? question
         var state: AskConditions?
         var talk = Talk()
         for p in past {
@@ -640,7 +646,9 @@ struct AskConditions: Equatable, Sendable {
             }
             talk.add(p, read)
         }
-        return parse(question, index: index, spots: spots).following(state, question: question, talk: talk)
+        var out = parse(question, index: index, spots: spots).following(state, question: question, talk: talk)
+        out.fix = fix
+        return out
     }
 
     /// この質問の条件を、次の質問に引き継ぐか。「もっと詳しく教えて」、使い方、前に出した所のこと（「そこは無料？」）、

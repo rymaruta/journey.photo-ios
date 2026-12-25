@@ -82,6 +82,8 @@ struct AskAnswer: Equatable, Codable {
     var facts: AskFactSheet? = nil
     /// 案内の文を読み切れないまま答えた（もう一度聞くよう伝えた）。控えに残さない: 残すと、聞き直しても同じ答えを出す
     var incomplete: Bool? = nil
+    /// 打ち間違いを直して探したときの、答えの頭の1行（「「兼六園」で探しました」・`AskTypo.Fix.line`）。前の版の控えには無い
+    var searchedFor: String? = nil
     /// AI を使った答えか（「AI の答えは間違うことがあります」を出す）
     var usedAI: Bool { engine == .device || engine == .server }
 
@@ -113,7 +115,7 @@ enum AskContext {
             names.append(n)
             used += extra
         }
-        let text = a.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = AskAnswerShape.withSearched(a, a.text)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard !names.isEmpty else { return text }
         let line = "挙げた所: " + names.joined(separator: "、")
         return text.isEmpty ? line : text + "\n" + line
@@ -241,6 +243,12 @@ enum AskAnswerShape {
         if let heading = a.heading, !heading.isEmpty { return heading }
         if !a.text.isEmpty { return a.text }
         return nil
+    }
+
+    /// 答えの頭の文に、何で探したかの1行を付ける（打ち間違いを直したときだけ）
+    static func withSearched(_ a: AskAnswer, _ line: String?) -> String? {
+        let lines = [a.searchedFor, line].compactMap { $0 }.filter { !$0.isEmpty }
+        return lines.isEmpty ? line : lines.joined(separator: "\n")
     }
 
     struct Shaped: Equatable {

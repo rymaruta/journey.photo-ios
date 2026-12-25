@@ -88,7 +88,7 @@ enum AskKana {
     }
 
     /// 語の頭か（文の頭、助詞の後ろ、「きれいな」「たのしい」「見える」の後ろ）
-    private static func starts(_ chars: [Character], _ start: Int) -> Bool {
+    static func starts(_ chars: [Character], _ start: Int) -> Bool {
         if isHead(chars, start) { return true }
         // 助詞の前には何か書いてある（「はやま」の「は」は助詞ではない）
         if "のにでとがはをもへや".contains(chars[start - 1]) { return start >= 2 && !isHead(chars, start - 1) }

@@ -85,7 +85,8 @@ struct AskBrief: Equatable, Sendable {
 
     /// 読んだ条件と、札を出すか。使い方の質問は、見たいものの言葉（花、家族）が入っていても条件にしない（探さない、詳細も読まない）
     private static func start(_ question: String, _ c: AskConditions) -> AskBrief {
-        AskQuery.asksHowToUse(question) ? .empty : AskBrief(conditions: c, wantsSpots: wantsSpots(question, c))
+        let question = c.fix?.question ?? question
+        return AskQuery.asksHowToUse(question) ? .empty : AskBrief(conditions: c, wantsSpots: wantsSpots(question, c))
     }
 
     /// 前に出した札の中から選ぶ質問は、その行だけにする（並びは札の順）
@@ -263,6 +264,7 @@ struct AskBrief: Equatable, Sendable {
     /// 資料（データ）として渡すので、頼みではなく事実の文で書く。**分からないことは、分からないと書いて渡す**（AI に作らせない）
     var about: String? {
         var lines: [String] = []
+        if let fix = conditions.fix { lines.append(fix.about) }
         if wantsSpots, incomplete {
             let names = unchecked.isEmpty ? "合う所がほかにあるか" : "\(unchecked.joined(separator: "、"))に合うか"
             lines.append("案内の文をまだ読み込めていない所があり、\(names)は確かめられていない。少し待ってからもう一度聞くと、読み込めた分も入る。")
@@ -423,7 +425,7 @@ struct AskBrief: Equatable, Sendable {
         return await Task.detached(priority: .userInitiated) {
             let c = AskConditions.resolve(question, past: past, index: index, spots: spots)
             // 引き継いだだけの「近く」は、観光スポットを探す回だけ
-            return c.near && (written || wantsSpots(question, c))
+            return c.near && (written || wantsSpots(c.fix?.question ?? question, c))
         }.value
     }
 }
