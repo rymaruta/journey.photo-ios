@@ -51,59 +51,8 @@ struct GroupDetailView: View {
     private static let errorRow = "group.error"
 
     var body: some View {
-        List {
-            headerSection
-                .profileListRow()
-            // 名前や知らせを変えられなかった一言は、変えた所（見出し）のすぐ下に出す（一番下だと画面の外で見えなかった・2026-12-12）
-            if let errorMessage {
-                DMNoteRow(text: errorMessage, error: true).profileListRow().id(Self.errorRow)
-            }
-            if let current {
-                if current.seatsLeft > 0 {
-                    addRow.profileListRow(divider: true)
-                }
-                ForEach(current.members) { member in
-                    memberRow(member, owner: current.isOwner)
-                        .profileListRow(divider: true)
-                        .swipeActions(allowsFullSwipe: false) {
-                            if Self.canRemove(member, isOwner: current.isOwner, me: auth.userId) {
-                                Button(role: .destructive) { removeTarget = member } label: {
-                                    Label(L("外す", "Remove"), systemImage: "person.badge.minus")
-                                }
-                            }
-                        }
-                }
-                ForEach(current.invited) { invitee in
-                    invitedRow(invitee, owner: current.isOwner)
-                        .profileListRow(divider: true)
-                        .swipeActions(allowsFullSwipe: false) {
-                            if current.isOwner {
-                                Button(role: .destructive) {
-                                    Task { await removeInvite(invitee) }
-                                } label: {
-                                    Label(L("招待を取り消す", "Cancel invite"), systemImage: "xmark")
-                                }
-                            }
-                        }
-                }
-                muteRow(current).profileListRow(divider: true)
-                reportRow.profileListRow(divider: true)
-                leaveRow.profileListRow(divider: true)
-            } else if gone {
-                // 外されたら操作を出さず、外された形にする（自分で戻れない・会話の画面は送れない形になる）
-                EmptyState(icon: nil, title: L("グループから外されました", "You were removed from this group"),
-                           message: L("外されるまでの会話は、会話の画面で読めます。", "You can still read the chat up to now."))
-                    .accessibilityIdentifier("group.detail.gone")
-                    .profileListRow()
-            } else if failed {
-                ErrorBanner(title: Labels.Common.loadFailed, message: DMText.loadFailedMessage) {
-                    Task { await load() }
-                }
-                .profileListRow()
-            } else {
-                JPLoadingState(kind: .people).profileListRow()
-            }
-        }
+        rows
+        .viewTypeBoundary()
         // 通知、外す、抜けるの行は仲間の一覧の下にあり、押した所から上の一言が見えないので送る（2026-12-22 判断）
         .jpScrolls(to: Self.errorRow, whenShown: errorMessage)
         .listStyle(.plain)
@@ -176,6 +125,63 @@ struct GroupDetailView: View {
         .accessibilityIdentifier("group.detail")
     }
 
+    /// 一覧の行（見出し → 一言 → 人を足す → メンバー → 招待中 → 通知・通報・抜ける）
+    private var rows: some View {
+        List {
+            headerSection
+                .profileListRow()
+            // 名前や知らせを変えられなかった一言は、変えた所（見出し）のすぐ下に出す（一番下だと画面の外で見えなかった・2026-12-12）
+            if let errorMessage {
+                DMNoteRow(text: errorMessage, error: true).profileListRow().id(Self.errorRow)
+            }
+            if let current {
+                if current.seatsLeft > 0 {
+                    addRow.profileListRow(divider: true)
+                }
+                ForEach(current.members) { member in
+                    memberRow(member, owner: current.isOwner)
+                        .profileListRow(divider: true)
+                        .swipeActions(allowsFullSwipe: false) {
+                            if Self.canRemove(member, isOwner: current.isOwner, me: auth.userId) {
+                                Button(role: .destructive) { removeTarget = member } label: {
+                                    Label(L("外す", "Remove"), systemImage: "person.badge.minus")
+                                }
+                            }
+                        }
+                }
+                ForEach(current.invited) { invitee in
+                    invitedRow(invitee, owner: current.isOwner)
+                        .profileListRow(divider: true)
+                        .swipeActions(allowsFullSwipe: false) {
+                            if current.isOwner {
+                                Button(role: .destructive) {
+                                    Task { await removeInvite(invitee) }
+                                } label: {
+                                    Label(L("招待を取り消す", "Cancel invite"), systemImage: "xmark")
+                                }
+                            }
+                        }
+                }
+                muteRow(current).profileListRow(divider: true)
+                reportRow.profileListRow(divider: true)
+                leaveRow.profileListRow(divider: true)
+            } else if gone {
+                // 外されたら操作を出さず、外された形にする（自分で戻れない・会話の画面は送れない形になる）
+                EmptyState(icon: nil, title: L("グループから外されました", "You were removed from this group"),
+                           message: L("外されるまでの会話は、会話の画面で読めます。", "You can still read the chat up to now."))
+                    .accessibilityIdentifier("group.detail.gone")
+                    .profileListRow()
+            } else if failed {
+                ErrorBanner(title: Labels.Common.loadFailed, message: DMText.loadFailedMessage) {
+                    Task { await load() }
+                }
+                .profileListRow()
+            } else {
+                JPLoadingState(kind: .people).profileListRow()
+            }
+        }
+    }
+
     // MARK: - 上
 
     private var headerSection: some View {
@@ -226,6 +232,7 @@ struct GroupDetailView: View {
             }
             .frame(minHeight: GroupLook.infoRowHeight)
             .contentShape(Rectangle())
+            .viewTypeBoundary()
         }
         .buttonStyle(.plain)
         .disabled(connectivity.isOffline)
@@ -247,6 +254,7 @@ struct GroupDetailView: View {
             }
             .frame(minHeight: GroupLook.infoRowHeight)
             .contentShape(Rectangle())
+            .viewTypeBoundary()
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
@@ -273,8 +281,9 @@ struct GroupDetailView: View {
                 .font(JPFont.body)
                 .foregroundStyle(WebTheme.text2)
                 .lineLimit(1)
+                .viewTypeBoundary()
             Spacer(minLength: 0)
-            tag(L("招待中", "Invited"))
+            tag(L("招待中", "Invited")).viewTypeBoundary()
         }
         .frame(minHeight: GroupLook.infoRowHeight)
         .accessibilityElement(children: .combine)
@@ -426,5 +435,25 @@ struct GroupDetailView: View {
         } catch {
             errorMessage = GroupText.message(for: error, fallback: L("抜けられませんでした", "Couldn't leave"))
         }
+    }
+}
+
+extension GroupDetailView {
+    /// 段と部品ごとの具体的な型（`ScreenTypeStackTests` が入れ子の深さを測る）。部品を足したらここにも足す
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = GroupDetailView
+        typealias D = ViewTypeDepth
+        return [
+            ("body", V.Body.self),
+            ("rows", D.type { (v: V) in v.rows }),
+            ("headerSection", D.type { (v: V) in v.headerSection }),
+            ("addRow", D.type { (v: V) in v.addRow }),
+            ("memberRow", D.type { (v: V, a: GroupMember, b: Bool) in v.memberRow(a, owner: b) }),
+            ("invitedRow", D.type { (v: V, a: GroupInvitee, b: Bool) in v.invitedRow(a, owner: b) }),
+            ("tag", D.type { (v: V, a: String) in v.tag(a) }),
+            ("muteRow", D.type { (v: V, a: GroupMembership) in v.muteRow(a) }),
+            ("reportRow", D.type { (v: V) in v.reportRow }),
+            ("leaveRow", D.type { (v: V) in v.leaveRow }),
+        ]
     }
 }

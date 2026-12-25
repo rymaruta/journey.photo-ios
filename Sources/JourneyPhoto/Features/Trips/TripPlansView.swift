@@ -60,7 +60,7 @@ struct TripPlansView: View {
                 SignInView(reason: L("旅行プランを作るにはログインしてください", "Sign in to plan a trip."),
                            signUpReason: SignUpBenefit.tripPlan.signUpReason)
             } else {
-                content
+                content.viewTypeBoundary()
             }
         }
         .webScreen()
@@ -75,45 +75,8 @@ struct TripPlansView: View {
     }
 
     private var content: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Self.gap) {
-                // 大見出し（v2 の板 TripPlans: 明朝の題 → 件数）。件数は**聞けたときだけ**（`listSubtitle`）
-                VStack(alignment: .leading, spacing: JPSpace.xxs) {
-                    Text(L("旅行プラン", "Trip plans"))
-                        .font(JPFont.screenTitle)
-                        .foregroundStyle(WebTheme.foreground)
-                        .accessibilityAddTraits(.isHeader)
-                    Text(Self.subtitle(plans: model.status == .loaded ? model.plans.count : nil,
-                                       wishlist: wishlist.spotIds.count))
-                        .font(JPFont.footnote)
-                        .foregroundStyle(WebTheme.text3)
-                }
-
-                // **サーバーの言い分をそのまま出す**（上限の 403 と混雑を潰さない）
-                if let error = model.errorMessage {
-                    Text(error)
-                        .font(JPFont.footnote)
-                        .foregroundStyle(WebTheme.danger)
-                }
-
-                ForEach(Self.parts(savedFirst: savedFirst), id: \.self) { part in
-                    switch part {
-                    case .saved:
-                        failedBand
-                        savedTrips
-                            .padding(.top, JPSpace.xl - Self.gap)
-                    case .ai:
-                        aiEntry
-                            .padding(.top, savedFirst ? JPSpace.section - Self.gap : 0)
-                    case .list:
-                        planList
-                    }
-                }
-            }
-            .padding(.horizontal, JPSpace.gutter)
-            .padding(.top, JPSpace.xs)
-            .padding(.bottom, JPSpace.screenEnd)
-        }
+        page
+        .viewTypeBoundary()
         .task { await reload() }
         .task(id: auth.userId) { await loadMyTrips() }
         .task(id: auth.userId) {
@@ -173,6 +136,50 @@ struct TripPlansView: View {
                 createdPlanId = planId
                 showCreate = false
             }
+        }
+    }
+
+    /// 画面の並び（題 → 保存した旅 → AI → 一覧）。読み込みや先の画面は `content` に付ける
+    private var page: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Self.gap) {
+                // 大見出し（v2 の板 TripPlans: 明朝の題 → 件数）。件数は**聞けたときだけ**（`listSubtitle`）
+                VStack(alignment: .leading, spacing: JPSpace.xxs) {
+                    Text(L("旅行プラン", "Trip plans"))
+                        .font(JPFont.screenTitle)
+                        .foregroundStyle(WebTheme.foreground)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(Self.subtitle(plans: model.status == .loaded ? model.plans.count : nil,
+                                       wishlist: wishlist.spotIds.count))
+                        .font(JPFont.footnote)
+                        .foregroundStyle(WebTheme.text3)
+                }
+
+                // **サーバーの言い分をそのまま出す**（上限の 403 と混雑を潰さない）
+                if let error = model.errorMessage {
+                    Text(error)
+                        .font(JPFont.footnote)
+                        .foregroundStyle(WebTheme.danger)
+                }
+
+                ForEach(Self.parts(savedFirst: savedFirst), id: \.self) { part in
+                    switch part {
+                    case .saved:
+                        failedBand
+                        savedTrips
+                            .viewTypeBoundary()
+                            .padding(.top, JPSpace.xl - Self.gap)
+                    case .ai:
+                        aiEntry
+                            .padding(.top, savedFirst ? JPSpace.section - Self.gap : 0)
+                    case .list:
+                        planList.viewTypeBoundary()
+                    }
+                }
+            }
+            .padding(.horizontal, JPSpace.gutter)
+            .padding(.top, JPSpace.xs)
+            .padding(.bottom, JPSpace.screenEnd)
         }
     }
 
@@ -331,7 +338,7 @@ struct TripPlansView: View {
                     NavigationLink {
                         OfflineTripView(manifest: manifest, preview: !connectivity.isOffline)
                     } label: {
-                        offlineCard(manifest)
+                        offlineCard(manifest).viewTypeBoundary()
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("trips.saved")
@@ -407,7 +414,7 @@ struct TripPlansView: View {
         let link = NavigationLink {
             TripPlanDetailView(planId: plan.planId, model: model)
         } label: {
-            card(plan, face: book == nil)
+            card(plan, face: book == nil).viewTypeBoundary()
                 // AI で作って、まだ見ていない（真鍮の点・板 Components 03 の未読の点 8）
                 .overlay(alignment: .topTrailing) {
                     if aiJobs.unseen.contains(plan.planId) {
@@ -439,6 +446,7 @@ struct TripPlansView: View {
                     .overlay(alignment: .top) {
                         Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
                     }
+                    .viewTypeBoundary()
                     .padding(.horizontal, 14)
                     .contentShape(Rectangle())
                 }
@@ -706,5 +714,26 @@ final class TripPlanChanges: ObservableObject {
     func changed(_ planId: String) {
         lastPlanId = planId
         revision += 1
+    }
+}
+
+extension TripPlansView {
+    /// 段と部品ごとの具体的な型（`ScreenTypeStackTests` が入れ子の深さを測る）。部品を足したらここにも足す
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = TripPlansView
+        typealias D = ViewTypeDepth
+        return [
+            ("body", V.Body.self),
+            ("content", D.type { (v: V) in v.content }),
+            ("page", D.type { (v: V) in v.page }),
+            ("aiEntry", D.type { (v: V) in v.aiEntry }),
+            ("failedBand", D.type { (v: V) in v.failedBand }),
+            ("savedTrips", D.type { (v: V) in v.savedTrips }),
+            ("planList", D.type { (v: V) in v.planList }),
+            ("chevron", D.type { (v: V) in v.chevron }),
+            ("offlineCard", D.type { (v: V, a: OfflineTripManifest) in v.offlineCard(a) }),
+            ("planCard", D.type { (v: V, a: TripPlan) in v.planCard(a) }),
+            ("card", D.type { (v: V, a: TripPlan) in v.card(a) }),
+        ]
     }
 }

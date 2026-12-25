@@ -60,6 +60,7 @@ struct DMRequestsView: View {
 
     var body: some View {
         content
+            .viewTypeBoundary()
             .webScreen()
             .navigationTitle(DMText.requestsTitle)
             .navigationBarTitleDisplayMode(.inline)
@@ -129,55 +130,10 @@ struct DMRequestsView: View {
         } else {
             ScrollView {
                 // **画面に出た札だけ作る**（札ごとに会話を読む `loadFacts` が、最大50件を一度に走らせない・2026-11-10 レビュー指摘4）
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    if connectivity.isOffline {
-                        DMOfflineStrip(text: L("圏外です。つながると新しいメッセージが届きます",
-                                               "You're offline. New messages will arrive when you reconnect."))
-                            .padding(.horizontal, -JPSpace.gutter)
-                    }
-                    if !invites.isEmpty {
-                        // グループの招待（参加するまで話は見えない・押すと招待の札）
-                        JPEyebrowLine(L("グループの招待", "Group invites"))
-                            .padding(.top, JPSpace.xs)
-                        ForEach(invites) { invite in
-                            inviteRow(invite)
-                        }
-                        if !requests.isEmpty {
-                            JPEyebrowLine(L("メッセージ", "Messages"))
-                                .padding(.top, JPSpace.m)
-                        }
-                    }
-                    if requests.isEmpty && invites.isEmpty {
-                        EmptyState(icon: "person.2", title: L("リクエストはありません", "No requests"),
-                                   message: L("承認前のメッセージは、ここに並びます。",
-                                              "Messages from people you haven't accepted will show up here."))
-                            .padding(.top, JPSpace.emptyTop)
-                    } else if !requests.isEmpty {
-                        // 2026-12-10 判断（長い説明の移し先・owner「過剰な説明は…移設したい」）: 押したら何が起きるかだけ残す。
-                        // 相手が送れる数とリンクの決まりは、使い方「メッセージの使い方」（`/help/messages`）にある
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text(L("承認するか返信すると、受信箱に移ります。", "Accept or reply to move them to your inbox."))
-                                .font(JPFont.caption)
-                                .foregroundStyle(WebTheme.faint)
-                                .fixedSize(horizontal: false, vertical: true)
-                            MoreInfoLink(.help(page: "messages"))
-                        }
-                        .padding(.horizontal, JPSpace.xxs)
-                        .padding(.top, JPSpace.xs)
-                        if let errorMessage {
-                            Text(errorMessage)
-                                .font(JPFont.caption)
-                                .foregroundStyle(WebTheme.danger)
-                                .padding(.bottom, JPSpace.xs)
-                        }
-                        ForEach(requests) { request in
-                            card(request)
-                                .task(id: request.id) { await loadFacts(request) }
-                        }
-                    }
-                }
-                .padding(.horizontal, JPSpace.gutter)
-                .padding(.bottom, 96)
+                requestList
+                    .viewTypeBoundary()
+                    .padding(.horizontal, JPSpace.gutter)
+                    .padding(.bottom, 96)
             }
             .refreshable {
                 await store.refresh(service: environment.dm, owner: auth.userId)
@@ -187,11 +143,73 @@ struct DMRequestsView: View {
         }
     }
 
+    /// 札の並び（圏外の帯 → グループの招待 → メッセージ）
+    private var requestList: some View {
+        LazyVStack(alignment: .leading, spacing: 0) {
+            if connectivity.isOffline {
+                DMOfflineStrip(text: L("圏外です。つながると新しいメッセージが届きます",
+                                       "You're offline. New messages will arrive when you reconnect."))
+                    .padding(.horizontal, -JPSpace.gutter)
+            }
+            if !invites.isEmpty {
+                // グループの招待（参加するまで話は見えない・押すと招待の札）
+                JPEyebrowLine(L("グループの招待", "Group invites"))
+                    .padding(.top, JPSpace.xs)
+                ForEach(invites) { invite in
+                    inviteRow(invite)
+                }
+                if !requests.isEmpty {
+                    JPEyebrowLine(L("メッセージ", "Messages"))
+                        .padding(.top, JPSpace.m)
+                }
+            }
+            if requests.isEmpty && invites.isEmpty {
+                EmptyState(icon: "person.2", title: L("リクエストはありません", "No requests"),
+                           message: L("承認前のメッセージは、ここに並びます。",
+                                      "Messages from people you haven't accepted will show up here."))
+                    .padding(.top, JPSpace.emptyTop)
+            } else if !requests.isEmpty {
+                // 2026-12-10 判断（長い説明の移し先・owner「過剰な説明は…移設したい」）: 押したら何が起きるかだけ残す。
+                // 相手が送れる数とリンクの決まりは、使い方「メッセージの使い方」（`/help/messages`）にある
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(L("承認するか返信すると、受信箱に移ります。", "Accept or reply to move them to your inbox."))
+                        .font(JPFont.caption)
+                        .foregroundStyle(WebTheme.faint)
+                        .fixedSize(horizontal: false, vertical: true)
+                    MoreInfoLink(.help(page: "messages"))
+                }
+                .padding(.horizontal, JPSpace.xxs)
+                .padding(.top, JPSpace.xs)
+                if let errorMessage {
+                    Text(errorMessage)
+                        .font(JPFont.caption)
+                        .foregroundStyle(WebTheme.danger)
+                        .padding(.bottom, JPSpace.xs)
+                }
+                ForEach(requests) { request in
+                    card(request)
+                        .task(id: request.id) { await loadFacts(request) }
+                }
+            }
+        }
+    }
+
     /// 1件の札（画面案: surface-1 の地・白 8% の縁・角 16）
     private func card(_ request: DMThread) -> some View {
         let name = DMText.name(request.name, deleted: request.isDeleted)
         let busy = working.contains(request.id)
-        return VStack(alignment: .leading, spacing: 2) {
+        // 遅延の並びの行なので、根（この入れ物）は切らず、中の札の面を切る
+        return VStack(spacing: 0) {
+            cardFace(request, name: name, busy: busy).viewTypeBoundary()
+        }
+        .padding(.bottom, JPSpace.s)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("dm.request")
+    }
+
+    /// 札の面（人の行 → 本文 → 会話の印 → 承認と削除）
+    private func cardFace(_ request: DMThread, name: String, busy: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: JPSpace.s) {
                 Button { route = Route(id: request.id) } label: {
                     HStack(spacing: JPSpace.s) {
@@ -211,6 +229,7 @@ struct DMRequestsView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .contentShape(Rectangle())
+                    .viewTypeBoundary()
                 }
                 .buttonStyle(.plain)
                 Button {
@@ -271,6 +290,7 @@ struct DMRequestsView: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("dm.request.decline")
             }
+            .viewTypeBoundary()
             .padding(.top, JPSpace.xxs)
             .disabled(busy || connectivity.isOffline)
             .opacity(busy ? 0.5 : 1)
@@ -280,9 +300,6 @@ struct DMRequestsView: View {
         .padding(.top, JPSpace.s)
         .padding(.bottom, JPSpace.xs)
         .jpCardFace()
-        .padding(.bottom, JPSpace.s)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("dm.request")
     }
 
     /// グループの招待の行（重ねた顔 52・名前・「〜さんがあなたを入れようとしています」・矢印）。押すと招待の札
@@ -308,6 +325,7 @@ struct DMRequestsView: View {
             }
             .frame(minHeight: DMLook.rowHeight)
             .contentShape(Rectangle())
+            .viewTypeBoundary()
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
@@ -381,5 +399,21 @@ struct DMRequestsView: View {
         } catch {
             errorMessage = (error as? LocalizedError)?.errorDescription ?? BlockConfirmationText.failed
         }
+    }
+}
+
+extension DMRequestsView {
+    /// 段と部品ごとの具体的な型（`ScreenTypeStackTests` が入れ子の深さを測る）。部品を足したらここにも足す
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = DMRequestsView
+        typealias D = ViewTypeDepth
+        return [
+            ("body", V.Body.self),
+            ("content", D.type { (v: V) in v.content }),
+            ("requestList", D.type { (v: V) in v.requestList }),
+            ("card", D.type { (v: V, a: DMThread) in v.card(a) }),
+            ("cardFace", D.type { (v: V, a: DMThread, b: String, c: Bool) in v.cardFace(a, name: b, busy: c) }),
+            ("inviteRow", D.type { (v: V, a: GroupInvite) in v.inviteRow(a) }),
+        ]
     }
 }

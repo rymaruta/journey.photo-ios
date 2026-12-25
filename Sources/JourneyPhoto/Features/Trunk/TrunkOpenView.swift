@@ -92,29 +92,8 @@ struct TrunkOpenView: View {
 
     var body: some View {
         let contents = contents
-        ZStack {
-            Group {
-                if phase == .loaded && contents.isEmpty && theirs == nil {
-                    emptyTrunk(contents)
-                } else {
-                    openable(contents)
-                }
-            }
-            .blur(radius: held == nil ? 0 : 8)
-            .allowsHitTesting(held == nil)
-            if let held {
-                holdOverlay(held, contents)
-                    .transition(reduceMotion ? .opacity
-                                : .opacity.combined(with: .scale(scale: 0.45)).combined(with: .offset(y: 120)))
-                    .zIndex(1)
-            }
-        }
-        .background { TrunkStyle.stageBackground(centerY: 0.4) }
-        .navigationTitle(theirs.map { TheirTrunkText.insideTitle($0.name) } ?? L("トランクの中", "Inside the trunk"))
-        .navigationBarTitleDisplayMode(.inline)
-        .sensoryFeedback(.selection, trigger: claspTicks)
-        .sensoryFeedback(.impact(weight: .medium), trigger: landings)
-        .sensoryFeedback(.selection, trigger: picks)
+        stageLayers(contents)
+        .viewTypeBoundary()
         .task { await load() }
         // メダルの全画面で飾った・外したら、次に開くメダルにも合わせる
         .onChange(of: auth.profileRevision) { _, _ in
@@ -158,6 +137,34 @@ struct TrunkOpenView: View {
         // 子の目印（押せるもの）を消さないよう、入れ物の要素にしてから名前を付ける（run 464 と同じ）
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("trunk.open.screen")
+    }
+
+    /// トランクの中と、手に取った物を重ねた層（題と手ざわりまで。読み込みや先の画面は `body` に付ける）
+    private func stageLayers(_ contents: TrunkInsideContents) -> some View {
+        ZStack {
+            Group {
+                if phase == .loaded && contents.isEmpty && theirs == nil {
+                    emptyTrunk(contents).viewTypeBoundary()
+                } else {
+                    openable(contents).viewTypeBoundary()
+                }
+            }
+            .blur(radius: held == nil ? 0 : 8)
+            .allowsHitTesting(held == nil)
+            if let held {
+                holdOverlay(held, contents)
+                    .viewTypeBoundary()
+                    .transition(reduceMotion ? .opacity
+                                : .opacity.combined(with: .scale(scale: 0.45)).combined(with: .offset(y: 120)))
+                    .zIndex(1)
+            }
+        }
+        .background { TrunkStyle.stageBackground(centerY: 0.4) }
+        .navigationTitle(theirs.map { TheirTrunkText.insideTitle($0.name) } ?? L("トランクの中", "Inside the trunk"))
+        .navigationBarTitleDisplayMode(.inline)
+        .sensoryFeedback(.selection, trigger: claspTicks)
+        .sensoryFeedback(.impact(weight: .medium), trigger: landings)
+        .sensoryFeedback(.selection, trigger: picks)
     }
 
     /// 自分のトランクのメダルなら、飾る・外すのボタンを付けて開く
@@ -241,7 +248,7 @@ struct TrunkOpenView: View {
                             }
                         }
                         .modifier(LidDragPriority(overflows: overflows, gesture: drag(scale: k)))
-                    controls(contents)
+                    controls(contents).viewTypeBoundary()
                         .padding(.horizontal, 20)
                         .padding(.bottom, 16)
                 }
@@ -450,7 +457,7 @@ struct TrunkOpenView: View {
             Color.black.opacity(0.9).ignoresSafeArea()
             VStack(spacing: 0) {
                 Spacer(minLength: 24)
-                heldItem(item, contents)
+                heldItem(item, contents).viewTypeBoundary()
                 Text(contents.title(item))
                     .font(JPFont.display(24, relativeTo: .title2))
                     .foregroundStyle(WebTheme.foreground)
@@ -626,7 +633,7 @@ struct TrunkOpenView: View {
                     VStack(spacing: 0) {
                         let rows = TrunkInsideEmpty.rows
                         ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
-                            emptyRow(row)
+                            emptyRow(row).viewTypeBoundary()
                             if i < rows.count - 1 { TrunkStyle.line.frame(height: 1) }
                         }
                     }
@@ -1018,5 +1025,26 @@ struct TrunkPickProbeOverlay: View {
         }
         .frame(width: 1, height: 1)
         .allowsHitTesting(false)
+    }
+}
+
+extension TrunkOpenView {
+    /// 段と部品ごとの具体的な型（`ScreenTypeStackTests` が入れ子の深さを測る）。部品を足したらここにも足す
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = TrunkOpenView
+        typealias D = ViewTypeDepth
+        return [
+            ("body", V.Body.self),
+            ("stageLayers", D.type { (v: V, a: TrunkInsideContents) in v.stageLayers(a) }),
+            ("openable", D.type { (v: V, a: TrunkInsideContents) in v.openable(a) }),
+            ("controls", D.type { (v: V, a: TrunkInsideContents) in v.controls(a) }),
+            ("theirControls", D.type { (v: V) in v.theirControls }),
+            ("mineControls", D.type { (v: V, a: TrunkInsideContents) in v.mineControls(a) }),
+            ("holdOverlay", D.type { (v: V, a: TrunkHeld, b: TrunkInsideContents) in v.holdOverlay(a, b) }),
+            ("heldItem", D.type { (v: V, a: TrunkHeld, b: TrunkInsideContents) in v.heldItem(a, b) }),
+            ("bigTicket", D.type { (v: V, a: Photo?) in v.bigTicket(a) }),
+            ("emptyTrunk", D.type { (v: V, a: TrunkInsideContents) in v.emptyTrunk(a) }),
+            ("emptyRow", D.type { (v: V, a: TrunkInsideEmpty.Row) in v.emptyRow(a) }),
+        ]
     }
 }

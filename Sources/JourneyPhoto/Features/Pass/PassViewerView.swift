@@ -93,6 +93,7 @@ struct PassViewerView: View {
     var body: some View {
         NavigationStack {
             content
+                .viewTypeBoundary()
                 .toolbar(.hidden, for: .navigationBar)
                 .navigationDestination(isPresented: photoIsOpen) {
                     if let openedPhoto { PhotoDetailView(photo: openedPhoto, fromPublicFeed: true) }
@@ -159,7 +160,7 @@ struct PassViewerView: View {
             // UI テストのときだけ: 指を離すたびの決め方の材料（`PassViewerDragProbe`）
             LayoutProbe(identifier: "pass.viewer.dragProbe", value: dragProbe.value)
             VStack(spacing: 0) {
-                header
+                header.viewTypeBoundary()
                 // 券は、下のボタンを押し出さない大きさまで縮める（札 #763 確かめ役 10）。
                 // Mac run 1917（iPhone SE・375×667・文字 xxxLarge）で、券の下に「写真のページを開く」の行を足すと、
                 // 上の × が y=-43、右のボタンの下端が 692 と画面の外へ出た。残りの高さに入らないときだけ縮める。
@@ -168,12 +169,12 @@ struct PassViewerView: View {
                     if let current {
                         let scale = PassViewerDeckFit.scale(room: space.size.height, hint: hintHeight)
                         VStack(spacing: 0) {
-                            deck(current)
+                            deck(current).viewTypeBoundary()
                                 .scaleEffect(scale, anchor: .top)
                                 .onChange(of: scale, initial: true) { _, value in deckScale = value }
                                 .frame(width: space.size.width, height: PassCardStyle.deckSize.height * scale, alignment: .top)
                                 .padding(.top, PassViewerDeckFit.deckTop)
-                            touchHint(current)
+                            touchHint(current).viewTypeBoundary()
                                 .padding(.horizontal, JPSpace.gutter)
                                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { hintHeight = $0 }
                                 .padding(.top, PassViewerDeckFit.hintTop)
@@ -189,8 +190,8 @@ struct PassViewerView: View {
                         .padding(.bottom, JPSpace.xs)
                 }
                 if let current {
-                    pager
-                    actions(current)
+                    pager.viewTypeBoundary()
+                    actions(current).viewTypeBoundary()
                 }
             }
         }
@@ -424,7 +425,7 @@ struct PassViewerView: View {
     private func actions(_ content: PassCardContent) -> some View {
         let thanked = favorites.contains(content.photo.id)
         return VStack(spacing: JPSpace.xs) {
-            photoLink(content)
+            photoLink(content).viewTypeBoundary()
             // 2つのボタンは、いちばん長い名前が等分した幅に入るときだけ横に並べ、入らなければ縦に積む
             // （`ActionTilesLayout`・ボタンの字は縮めないので scale 1）。**2026-11-14**: 前の `ViewThatFits` は
             // 理想の幅の合計で横を選び、横では等分するので、標準の大きさでも「ありがとうを返しました」が切れていた
@@ -716,5 +717,26 @@ enum PassViewerDeckFit {
                                   deckHeight: CGFloat = PassCardStyle.deckSize.height) -> CGFloat {
         let left = room - deckTop - hintTop - hint
         return min(1, max(minScale, left / max(1, deckHeight)))
+    }
+}
+
+extension PassViewerView {
+    /// 段と部品ごとの具体的な型（`ScreenTypeStackTests` が入れ子の深さを測る）。部品を足したらここにも足す
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = PassViewerView
+        typealias D = ViewTypeDepth
+        return [
+            ("body", V.Body.self),
+            ("content", D.type { (v: V) in v.content }),
+            ("header", D.type { (v: V) in v.header }),
+            ("deck", D.type { (v: V, a: PassCardContent) in v.deck(a) }),
+            ("touchHint", D.type { (v: V, a: PassCardContent) in v.touchHint(a) }),
+            ("backing", D.type { (v: V, a: CGFloat, b: Double, c: Double, d: Int) in v.backing(inset: a, opacity: b, tilt: c, fill: d) }),
+            ("pager", D.type { (v: V) in v.pager }),
+            ("pagerButton", D.type { (v: V, a: String, b: String, c: String, d: Bool, e: @escaping () -> Void) in v.pagerButton(systemImage: a, label: b, identifier: c, enabled: d, action: e) }),
+            ("actions", D.type { (v: V, a: PassCardContent) in v.actions(a) }),
+            ("actionButtons", D.type { (v: V, a: PassCardContent, b: Bool) in v.actionButtons(a, thanked: b) }),
+            ("photoLink", D.type { (v: V, a: PassCardContent) in v.photoLink(a) }),
+        ]
     }
 }
