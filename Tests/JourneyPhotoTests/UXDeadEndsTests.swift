@@ -96,7 +96,7 @@ final class UXDeadEndsTests: XCTestCase {
     /// 写真の詳細と撮影地の頁が行を出し、台帳の撮影スポットの頁（`OfficialSpotView`）へ行く
     func testNearbySpotRowsAreWired() async throws {
         let detail = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
-        XCTAssertTrue(detail.contains("placeRow\n            spotGuideRow\n            nearbySpotRow"), "題の下に行が無い")
+        XCTAssertTrue(detail.contains("placeRow.viewTypeBoundary()\n            spotGuideRow.viewTypeBoundary()\n            nearbySpotRow.viewTypeBoundary()"), "題の下に行が無い")
         XCTAssertTrue(detail.contains(".task(id: nearbySpotKey ?? \"\") { await loadNearbySpot() }"))
         // 鍵は自動の結びも見る（結ばれた写真には出さない・表を読む前も出さない・#425）
         XCTAssertTrue(detail.contains("photoLinks == nil ? nil : PhotoTrip.nearbySpotKey(photo: shown, linkedSpotId: linkedSpotId)"))

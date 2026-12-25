@@ -761,6 +761,13 @@ final class DirectMessageMainActorTests: XCTestCase {
         StubProtocol.respond(status: 503, body: "{}")
         await store.refreshTrips(service: trips, owner: "u1")
         XCTAssertTrue(store.hasUnread(hiding: []))
+        // 旅行プランの頁から直に読んだ回も、一覧を読み直す前に点が消える
+        store.markTripRead("p1")
+        XCTAssertFalse(store.hasUnread(hiding: []), "読んだのに点が残る")
+        XCTAssertEqual(store.trips.map(\.planId), ["p1"], "読んだら一覧から消えた")
+        StubProtocol.respond(status: 200, body: body(unread: 2))
+        await store.refreshTrips(service: trips, owner: "u1")
+        XCTAssertTrue(store.hasUnread(hiding: []), "次に届いた通が点に出ない")
         StubProtocol.respond(status: 200, body: body(unread: 0))
         await store.refreshTrips(service: trips, owner: "u1")
         XCTAssertFalse(store.hasUnread(hiding: []), "読んだのに点が残る（自分だけのプランを数えた）")

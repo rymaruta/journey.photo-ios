@@ -50,6 +50,8 @@ struct OfficialSpotView: View {
     @State private var sendFacesLoaded = false
     @State private var sendFacesLoading = false
     @State private var sendingTo: String?
+    /// 送れなかった1通の鍵（`DMPhotoSend.Keys`）
+    @State private var sendKeys = DMPhotoSend.Keys()
     /// 渡された写真は開いた時点の写しなので、ブロック／通報をここで反映する。
     /// **見ている最中には絞らない**（`FavoritesView` の `photos` の注記）——
     /// 押した元の `NavigationLink` が消えると、開いている詳細がその場で閉じ、
@@ -329,7 +331,10 @@ struct OfficialSpotView: View {
             }
         }
         .accessibilityIdentifier("spot.official")
-        .sheet(isPresented: $showSendSheet) { sendSheet }
+        .sheet(isPresented: $showSendSheet) {
+            // 送れなかった知らせをシートの上に出す（写真の詳細の「送る」と同じ形）
+            sendSheet.overlay(alignment: .bottom) { ToastOverlay().padding(.bottom, JPSpace.l) }
+        }
         // 閉じたら、経路の画面で分かった車の時間（と、そこで許した位置）を札に映す
         .spotRoute($route) { Task { await loadDriveTime() } }
     }
@@ -395,7 +400,11 @@ struct OfficialSpotView: View {
         sendingTo = user.id
         defer { sendingTo = nil }
         do {
-            try await DMSpotShare.send(service: environment.dm, me: auth.userId, peerId: user.id, pageURL: pageURL)
+            // 押し直しは同じ鍵で（答えだけ落ちて届いていた回に、同じ場所が2通届かない）
+            let key = sendKeys.key(itemId: pageURL.absoluteString, peerId: user.id)
+            try await DMSpotShare.send(service: environment.dm, me: auth.userId, peerId: user.id, pageURL: pageURL,
+                                       clientId: key)
+            sendKeys.sent(itemId: pageURL.absoluteString, peerId: user.id)
             showSendSheet = false
             toasts.show(SendSheetLayout.sentLabel(user.displayName))
         } catch {

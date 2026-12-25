@@ -275,6 +275,7 @@ struct TripChatPane: View {
     let members: [TripMember]
     let resolveName: (TripItem) -> String
     @EnvironmentObject private var environment: AppEnvironment
+    @EnvironmentObject private var inbox: DMInboxStore
     @EnvironmentObject private var hidden: ModerationStore
     @EnvironmentObject private var connectivity: Connectivity
     @ToastSender private var toasts
@@ -501,6 +502,7 @@ struct TripChatPane: View {
             messages = page.messages
             memberList = page.members
             phase = .loaded
+            inbox.markTripRead(planId)
         } catch {
             if Task.isCancelled { return }
             if !quiet || phase != .loaded { phase = .failed }

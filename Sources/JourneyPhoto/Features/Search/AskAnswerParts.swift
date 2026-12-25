@@ -608,7 +608,9 @@ struct AskActFlow: ViewModifier {
             .sheet(item: $request) { req in
                 switch req {
                 case .share(let spots):
+                    // 送れなかった知らせをシートの上に出す（アプリの知らせはシートの裏に隠れる・写真の詳細の「送る」と同じ形）
                     spotSheet(spots)
+                        .overlay(alignment: .bottom) { ToastOverlay().padding(.bottom, JPSpace.l) }
                         .task { await loadFaces() }
                 case .sharePlan(let planId, let title):
                     TripInviteSheet(title: title, link: inviteLink, failed: inviteError) {

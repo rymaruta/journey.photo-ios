@@ -208,11 +208,11 @@ struct FriendWishTalkSheet: View {
         failure = nil
         // 送っている間も欄は打てるので、押した時点の文で送り、同じ文で鍵を片づける
         let line = text
-        let key = sendKeys.key(photoId: photo.id, peerId: peerId, text: line)
+        let key = sendKeys.key(itemId: photo.id, peerId: peerId, text: line)
         do {
             try await DMPhotoSend.send(service: environment.dm, me: auth.userId, peerId: peerId, photoId: photo.id,
                                        text: line, clientId: key)
-            sendKeys.sent(photoId: photo.id, peerId: peerId, text: line)
+            sendKeys.sent(itemId: photo.id, peerId: peerId, text: line)
             toasts.show(L("送りました", "Sent"))
             dismiss()
         } catch {

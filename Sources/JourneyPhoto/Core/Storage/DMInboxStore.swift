@@ -66,6 +66,14 @@ final class DMInboxStore: ObservableObject {
         if next != trips { trips = next }
     }
 
+    /// 旅行プランの会話を読んだ（サーバーは読んだ人の側を既読にする）。旅行プランの頁から直に読んだ回も、点をすぐ消す。
+    /// 読む前に始まっていた一覧の読み直しの答えは使わない（点が戻る）
+    func markTripRead(_ planId: String) {
+        guard let index = trips.firstIndex(where: { $0.planId == planId && $0.unread > 0 }) else { return }
+        tripGeneration += 1
+        trips[index].unread = 0
+    }
+
     /// リクエストの棚の数（1対1のリクエストと、グループの招待）
     func requestTotal(hiding blocked: Set<String>) -> Int {
         inbox.requestTotal(hiding: blocked) + (groupsAvailable ? groups.invites.filter { !blocked.contains($0.invitedBy.id) }.count : 0)
