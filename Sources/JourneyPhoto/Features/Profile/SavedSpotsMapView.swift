@@ -78,6 +78,7 @@ struct SavedSpotsMapView: View {
 
     var body: some View {
         content
+            .viewTypeBoundary()
             .webScreen()
             .navigationTitle(L("行きたい場所", "Want to go"))
             .navigationBarTitleDisplayMode(.inline)
@@ -100,18 +101,7 @@ struct SavedSpotsMapView: View {
                 }
             }
             .sheet(isPresented: $showUnplaced) {
-                NavigationStack {
-                    ScrollView { unplacedList { openedUnplaced = $0.key }.padding(.vertical, JPSpace.m) }
-                        .webScreen()
-                        .navigationTitle(L("地図に置けない場所", "Not on the map"))
-                        .navigationBarTitleDisplayMode(.inline)
-                        .toolbar {
-                            ToolbarItem(placement: .cancellationAction) { SheetCloseButton() }
-                        }
-                        .navigationDestination(item: $openedUnplaced) { key in
-                            destination(for: key)
-                        }
-                }
+                unplacedSheet.viewTypeBoundary()
             }
             .onAppear { frameIfNeeded() }
             .onChange(of: split.pinned.map(\.key)) { _, _ in frameIfNeeded() }
@@ -120,6 +110,22 @@ struct SavedSpotsMapView: View {
                 guard createdPlanId == nil else { return }
                 await plans.load(environment: environment)
             }
+    }
+
+    /// 地図に置けない場所のシートの中
+    private var unplacedSheet: some View {
+        NavigationStack {
+            ScrollView { unplacedList { openedUnplaced = $0.key }.viewTypeBoundary().padding(.vertical, JPSpace.m) }
+                .webScreen()
+                .navigationTitle(L("地図に置けない場所", "Not on the map"))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { SheetCloseButton() }
+                }
+                .navigationDestination(item: $openedUnplaced) { key in
+                    destination(for: key)
+                }
+        }
     }
 
     /// 地図に置ける場所があれば、地図を画面いっぱいに敷いて下に札。無ければ今までどおり一覧（と空の出口）
@@ -135,7 +141,7 @@ struct SavedSpotsMapView: View {
                             .font(.footnote)
                             .foregroundStyle(WebTheme.faint)
                             .padding(.horizontal, 16)
-                        unplacedList { open($0) }
+                        unplacedList { open($0) }.viewTypeBoundary()
                     }
                 }
                 .padding(.vertical, 16)
@@ -145,8 +151,9 @@ struct SavedSpotsMapView: View {
             // （`frameIfNeeded`）の上の端のピンがバーの裏に隠れた（Mac run 2364 の 63・五稜郭）。札の分だけ地図を上げ、
             // Apple の地図のロゴと「リーガル」を札で隠さない
             map
+                .viewTypeBoundary()
                 .safeAreaInset(edge: .bottom, spacing: 0) {
-                    bottomCard
+                    bottomCard.viewTypeBoundary()
                 }
         }
     }
@@ -270,9 +277,9 @@ struct SavedSpotsMapView: View {
     private var bottomCard: some View {
         VStack(alignment: .leading, spacing: JPSpace.s) {
             if let item = focusedItem {
-                focusedRow(item)
+                focusedRow(item).viewTypeBoundary()
                 if selection.count >= 2 {
-                    orderRow
+                    orderRow.viewTypeBoundary()
                 }
             } else {
                 HStack(spacing: JPSpace.s) {
@@ -296,10 +303,10 @@ struct SavedSpotsMapView: View {
                     .accessibilityIdentifier("savedMap.createError")
             }
             if !selection.isEmpty {
-                createButton
+                createButton.viewTypeBoundary()
             }
             if !split.unplaced.isEmpty {
-                unplacedLink
+                unplacedLink.viewTypeBoundary()
             }
         }
         .padding(.horizontal, JPSpace.m)
@@ -479,11 +486,11 @@ struct SavedSpotsMapView: View {
                 .padding(.bottom, 6)
             ForEach(split.unplaced) { item in
                 if item.canOpen {
-                    Button { onOpen(item) } label: { unplacedRow(item) }
+                    Button { onOpen(item) } label: { unplacedRow(item).viewTypeBoundary() }
                         .buttonStyle(.plain)
                         .accessibilityHint(SavedSpotsMap.openHint(item))
                 } else {
-                    unplacedRow(item)
+                    unplacedRow(item).viewTypeBoundary()
                 }
             }
         }
@@ -626,5 +633,29 @@ struct SavedSpotPin: View {
             }
         }
         .frame(width: 44, height: 44)
+    }
+}
+
+extension SavedSpotsMapView {
+    /// 段と部品ごとの具体的な型（`ScreenTypeStackTests` が入れ子の深さを測る）。部品を足したらここにも足す
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = SavedSpotsMapView
+        typealias D = ViewTypeDepth
+        return [
+            ("body", V.Body.self),
+            ("unplacedSheet", D.type { (v: V) in v.unplacedSheet }),
+            ("content", D.type { (v: V) in v.content }),
+            ("map", D.type { (v: V) in v.map }),
+            ("pin", D.type { (v: V, a: SavedSpotsMap.Item) in v.pin(a) }),
+            ("bottomCard", D.type { (v: V) in v.bottomCard }),
+            ("focusedRow", D.type { (v: V, a: SavedSpotsMap.Item) in v.focusedRow(a) }),
+            ("orderRow", D.type { (v: V) in v.orderRow }),
+            ("unplacedLink", D.type { (v: V) in v.unplacedLink }),
+            ("createButton", D.type { (v: V) in v.createButton }),
+            ("unplacedList", D.type { (v: V, a: @escaping (SavedSpotsMap.Item) -> Void) in v.unplacedList(onOpen: a) }),
+            ("unplacedRow", D.type { (v: V, a: SavedSpotsMap.Item) in v.unplacedRow(a) }),
+            ("emptyArea", D.type { (v: V) in v.emptyArea }),
+            ("destination", D.type { (v: V, a: String) in v.destination(for: a) }),
+        ]
     }
 }
