@@ -398,7 +398,7 @@ struct PhotoDetailView: View {
         return ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    imageButton(hero)
+                    imageButton(hero).viewTypeBoundary()
                     VStack(alignment: .leading, spacing: 16) {
                         socialBar(proxy, hero: hero).viewTypeBoundary()
                         Group {
@@ -419,6 +419,7 @@ struct PhotoDetailView: View {
                             }
                         }
                     }
+                    .viewTypeBoundary()
                     .padding(.horizontal, JPSpace.gutter)
                     .padding(.top, Self.detailsTop)
                 }
@@ -560,7 +561,7 @@ struct PhotoDetailView: View {
         // **左端から払って戻る操作が効かなくなる**（SwiftUI の既知の挙動）。
         // 戻るは標準のボタンのまま——iOS 26 ではそれ自体がガラスの丸で出る
         .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { menu } }
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { menu.viewTypeBoundary() } }
         // **送った先の1枚でも読み直す**（鍵に今の1枚を入れる）
         //
         // 🔴 **大きく見る画面を閉じた直後の1回だけ、中身が今の1枚のものなら読み直さない**
@@ -1203,6 +1204,7 @@ struct PhotoDetailView: View {
             // 意見箱の「使ってみてどう？」は写真の詳細に置かない。コメントの塊のすぐ下に出て、コメントの入力・返信と紛れる。
             // 意見を送る入口は設定の「意見を送る」の行（`settings.feedback`・札 #546）に残す（`FeedbackTests`）
         }
+        .viewTypeBoundary()
         // v2 の板: 画面の端は 16（`JPSpace.gutter`・以前は 20）
         .padding(.horizontal, JPSpace.gutter)
         // フォローの続き（2026-11-16 A4）は、ログインした人のフォローの状態が分かってから（`SignInFollowUp.step`）。
@@ -1296,6 +1298,7 @@ struct PhotoDetailView: View {
                     .buttonStyle(.plain)
                 }
             }
+            .viewTypeBoundary()
         }
     }
 
@@ -1487,6 +1490,7 @@ struct PhotoDetailView: View {
                 }
                 .frame(minHeight: WebTheme.minTapTarget, alignment: .leading)
                 .contentShape(Rectangle())
+                .viewTypeBoundary()
             }
             .buttonStyle(.plain)
             .accessibilityElement(children: .ignore)
@@ -1515,6 +1519,7 @@ struct PhotoDetailView: View {
                     .foregroundStyle(WebTheme.accent)
                     .frame(minHeight: WebTheme.minTapTarget, alignment: .leading)
                     .contentShape(Rectangle())
+                    .viewTypeBoundary()
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint(L("元のストーリーを開きます", "Opens the original story"))
@@ -2513,6 +2518,7 @@ struct PhotoDetailView: View {
                 .foregroundStyle(WebTheme.danger)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityElement(children: .combine)
+                .viewTypeBoundary()
             }
             // **「〇〇さんに返信中」と ×**（札 #541 の ②・案の模型 2-B: 12 の灰・× の当たり 44）。
             // 下の帯は写真の上を流れるので、不透明の text-3 ではなく白 60%（`faint`・板の「写真の上は透過の白」）
@@ -2538,6 +2544,7 @@ struct PhotoDetailView: View {
                     .accessibilityIdentifier("photo.commentReplyCancel")
                 }
                 .accessibilityIdentifier("photo.commentReplying")
+                .viewTypeBoundary()
             }
             // 欄と送信は別の部品（`CommentInputRow`）。1文字ごとに描き直すのはそこだけ（2026-12-13）
             CommentInputRow(
