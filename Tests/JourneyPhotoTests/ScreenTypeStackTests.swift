@@ -229,9 +229,13 @@ final class ScreenTypeStackTests: XCTestCase {
     }
 
     #if os(iOS)
-    /// **どの段も上限以下**（起動の画面と同じ 24）。超えたら、その段の中に境目（`viewTypeBoundary`）を足す
-    func testScreenSegmentsStayShallow() async {
-        for screen in screens {
+    /// **どの段も上限以下**（起動の画面と同じ 24）。超えたら、その段の中に境目（`viewTypeBoundary`）を足す。
+    /// 1か所を測るのに約 0.1 秒かかり、全画面を1つのテストで測ると 38 画面で 84 秒＝1つのテストの上限（60 秒）を超える
+    /// （2026-12-25・#1078）。画面を順番に振り分けて測る。振り分けは余りで決まるので、画面を足しても漏れない
+    private static let shares = 7
+
+    private func measureShare(_ share: Int) {
+        for (index, screen) in screens.enumerated() where index % Self.shares == share {
             for segment in screen.segments {
                 let name = String(reflecting: segment.type)
                 let depth = ViewTypeDepth.depth(of: name)
@@ -242,5 +246,13 @@ final class ScreenTypeStackTests: XCTestCase {
             }
         }
     }
+
+    func testScreenSegmentsStayShallow1() async { measureShare(0) }
+    func testScreenSegmentsStayShallow2() async { measureShare(1) }
+    func testScreenSegmentsStayShallow3() async { measureShare(2) }
+    func testScreenSegmentsStayShallow4() async { measureShare(3) }
+    func testScreenSegmentsStayShallow5() async { measureShare(4) }
+    func testScreenSegmentsStayShallow6() async { measureShare(5) }
+    func testScreenSegmentsStayShallow7() async { measureShare(6) }
     #endif
 }
