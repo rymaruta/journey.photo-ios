@@ -52,8 +52,6 @@ struct SearchView: View {
     @State var suggesting = false
     /// 前に探した言葉（新しい順に5つまで・端末の中だけ。2026-11-14 判断・`RecentSearchesStore`）
     @State var recentWords: [String] = []
-    /// 「✦ AI に頼む」の1行で AI の画面へ渡した字（最近の検索に覚えない・札 #678。キーボードで探し直したら外す）
-    @State var handedToAsk: String?
     /// いまこの画面が出ているか。**詳細・人のページを上に積んでいる間は読み直さない**
     /// （`GalleryView` と同じ形）
     @State var isOnScreen = false

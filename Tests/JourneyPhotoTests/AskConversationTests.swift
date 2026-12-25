@@ -350,9 +350,6 @@ final class AskConversationTests: XCTestCase {
         store.removeAll(userId: "u1")
         XCTAssertEqual(ask.conversations(userId: "u1").items.first?.id, "c", "探すの「すべて消す」で AI の会話まで消えた")
         XCTAssertNotNil(ask.today("近くで夕日がきれいな所は？", userId: "u1"), "探すの「すべて消す」で AI の答えの控えまで消えた")
-        // 最近の検索に覚えないのは「✦ AI に頼む」の1行で渡した字だけ
-        XCTAssertTrue(SearchSubmit.handedToAsk(" 近くのカフェ ", handed: "近くのカフェ"))
-        XCTAssertFalse(SearchSubmit.handedToAsk("しだれ桜", handed: "近くのカフェ"))
         // ログアウトで外すのも、答えの控えに同じ文がある言葉だけ
         store.remember("しだれ桜", userId: "u1")
         store.remember("近くで夕日がきれいな所は？", userId: "u1")
@@ -366,7 +363,7 @@ final class AskConversationTests: XCTestCase {
                                                                               with: "Sources/JourneyPhoto/Features/Search/SearchView+Input.swift"))
         XCTAssertTrue(view.contains("asked: Set(AskHistoryStore().all(userId: userId).keys)"))
         XCTAssertFalse(view.contains("AskHistoryStore().removeAll"), "探すの「すべて消す」で AI の会話まで消している")
-        XCTAssertTrue(view.contains("handedToAsk = query"), "「✦ AI に頼む」で渡した字を最近の検索から外していない")
+        XCTAssertTrue(view.contains("recentWords = RecentSearchesStore().remove(query, userId: auth.userId)"), "「✦ AI に頼む」で渡した字を最近の検索から外していない")
     }
 
     /// Pro の前の会話の一覧から、1つずつ・全部消せる（いま画面に出ている会話は残す）
