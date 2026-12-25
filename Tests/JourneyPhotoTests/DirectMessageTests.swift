@@ -739,6 +739,36 @@ final class DirectMessageMainActorTests: XCTestCase {
         XCTAssertFalse(store.hasUnread(hiding: []))
     }
 
+    /// 旅行プランの会話の未読も、受信箱を開く前から吹き出しの点に出す（2026-12-25）
+    func testUnreadTripChatShowsTheDot() async {
+        StubProtocol.reset()
+        defer { StubProtocol.reset() }
+        func body(unread: Int) -> String {
+            #"{"trips":[{"planId":"p1","title":"金沢","members":[{"id":"u1","name":"わたし"},{"id":"u2","name":"あお"}],"unread":\#(unread)},{"planId":"solo","title":"ひとり","members":[{"id":"u1","name":"わたし"}],"unread":3}]}"#
+        }
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [StubProtocol.self]
+        let trips = TripShareService(api: APIClient(baseURL: URL(string: "https://api.example.test")!,
+                                                    tokenProvider: StubTokenProvider(token: "t"),
+                                                    session: URLSession(configuration: config), retryPause: { _ in }))
+        let store = DMInboxStore()
+        store.setForTesting(.empty, owner: "u1")
+        StubProtocol.respond(status: 200, body: body(unread: 2))
+        await store.refreshTrips(service: trips, owner: "u1")
+        XCTAssertEqual(store.trips.map(\.planId), ["p1"], "自分だけのプランを会話に並べた")
+        XCTAssertTrue(store.hasUnread(hiding: []), "旅行プランの会話の未読が点に出ない")
+        // 読めなかった回は前の一覧のまま（圏外で点を消さない）
+        StubProtocol.respond(status: 503, body: "{}")
+        await store.refreshTrips(service: trips, owner: "u1")
+        XCTAssertTrue(store.hasUnread(hiding: []))
+        StubProtocol.respond(status: 200, body: body(unread: 0))
+        await store.refreshTrips(service: trips, owner: "u1")
+        XCTAssertFalse(store.hasUnread(hiding: []), "読んだのに点が残る（自分だけのプランを数えた）")
+        // 人が替わったら捨てる
+        store.use(owner: "u2")
+        XCTAssertTrue(store.trips.isEmpty)
+    }
+
     // MARK: - 通知
 
     func testPushPayloadOpensConversation() async {

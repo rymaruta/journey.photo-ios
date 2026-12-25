@@ -1261,6 +1261,8 @@ struct RootView: View {
         await messages.refresh(service: environment.dm, owner: auth.userId)
         // グループの一覧（未読の点・入口を出すか・2026-11-20 札 #582）。口が無いサーバーでは何も変わらない
         await messages.refreshGroups(service: environment.groups, owner: auth.userId)
+        // 旅行プランの会話の未読も点に出す（2026-12-25）
+        await messages.refreshTrips(service: environment.tripShare, owner: auth.userId)
     }
 
     /// メッセージの通知を受け取る。受信箱が出ていればそこへ積み、ほかの画面が出ていれば閉じられるのを待つ
