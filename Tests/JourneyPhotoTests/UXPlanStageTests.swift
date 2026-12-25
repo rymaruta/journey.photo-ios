@@ -256,7 +256,7 @@ final class UXPlanStageTests: XCTestCase {
         let detail = try AppSources.code("Sources/JourneyPhoto/Features/Trips/TripPlanDetailView.swift")
         XCTAssertFalse(detail.contains("DatePicker("), "端末の日付ピッカーが残っている")
         let header = slice(detail, from: "private func header(_ plan: TripPlan)", to: "private func shareSection(")
-        assertInOrder(["HStack(spacing: JPSpace.xs) {", "dateField()", "if !isOffline { inviteButton(plan) }",
+        assertInOrder(["HStack(spacing: JPSpace.xs) {", "dateField()", "if !isOffline { inviteButton(plan).viewTypeBoundary() }",
                        "shareSection(plan)", "TripPlanDatesSheet(start: start, end: end) { s, e in", "start = s", "end = e"],
                       in: header, "日付の欄 → 誘う → 仲間の段 → 暦のシート")
         let field = slice(detail, from: "private func dateField()", to: "private func inviteButton(")

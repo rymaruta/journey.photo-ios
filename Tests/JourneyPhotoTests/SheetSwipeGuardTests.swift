@@ -143,7 +143,7 @@ final class SheetSwipeGuardTests: XCTestCase {
     /// 「投稿する」は下の帯の白の主ボタン1つ。右上には置かない（板の投稿画面は上のバーの右を空ける）
     func testSubmitIsTheBottomPrimaryButton() throws {
         let upload = try AppSources.code("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
-        XCTAssertTrue(upload.contains(".safeAreaInset(edge: .bottom, spacing: 0) { submitBar }"), "下の帯に主ボタンが無い")
+        XCTAssertTrue(upload.contains(".safeAreaInset(edge: .bottom, spacing: 0) { submitBar.viewTypeBoundary() }"), "下の帯に主ボタンが無い")
         XCTAssertFalse(upload.contains("ToolbarItem(placement: .confirmationAction)"), "右上に「投稿する」が残っている")
         XCTAssertFalse(upload.contains("submitButton"), "右上の「投稿する」の部品が残っている")
         let bar = slice(upload, from: "private var submitBar: some View {", to: "/// 選んだ写真の帯")

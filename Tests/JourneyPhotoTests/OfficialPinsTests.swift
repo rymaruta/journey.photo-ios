@@ -113,6 +113,20 @@ final class OfficialPinsTests: XCTestCase {
         XCTAssertEqual(OfficialPins.visible(spots, frame: nil, query: "神社").count, OfficialPins.limit)
     }
 
+    /// そろえ終えた索引を渡せば、それで当てる（語のたびに全件をそろえ直さない）。返すのは今の一覧の行で、並びも同じ
+    func testQueryUsesThePreparedIndexAndTheCurrentRows() throws {
+        let before = [try spot("a", lat: 35.0, lng: 135.0, name: "清水寺"), try spot("b", lat: 35.1, lng: 135.0, name: "金閣寺")]
+        let index = OfficialSpotIndex.Prepared(before, aliases: ["b": ["鹿苑寺"]])
+        // 詳細が重なった後の行（下書きの札が外れた）
+        let now = [before[0], try spot("b", lat: 35.1, lng: 135.0, name: "金閣寺", stage: "published")]
+        let pins = OfficialPins.visible(now, frame: nil, query: "鹿苑寺", index: index)
+        XCTAssertEqual(pins.map(\.slug), ["b"], "渡した索引（別名つき）を使っていない")
+        XCTAssertEqual(pins.first?.isDraft, false, "索引を作ったときの古い行を返した")
+        XCTAssertEqual(OfficialPins.visible(now, frame: nil, query: "寺", index: index).map(\.slug),
+                       OfficialPins.visible(now, frame: nil, query: "寺").map(\.slug))
+        XCTAssertEqual(OfficialPins.visible(now, frame: nil, query: "寺", excluding: ["sp_a"], index: index).map(\.slug), ["b"])
+    }
+
     // MARK: - 入れ替えの判断
 
     /// **id の集まりで比べる。** 並びが違うだけでは入れ替えない

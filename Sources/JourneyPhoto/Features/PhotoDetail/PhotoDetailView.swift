@@ -94,6 +94,8 @@ struct PhotoDetailView: View {
     @State private var commentFocusDone = false
     /// 写真を DM で送っている相手（二度押しで2通送らない）
     @State private var sendingPhotoTo: String?
+    /// 送れなかった1通の鍵（押し直しで二重に届けない・`DMPhotoSend.Keys`）
+    @State private var sendKeys = DMPhotoSend.Keys()
     @State private var showViewer = false
     /// つまんで地図へ（離した所が `PinchToMap.openScale` 以下）。行き先は「地図で見る ›」と同じ地図
     @State private var pinchOpensMap = false
@@ -651,6 +653,8 @@ struct PhotoDetailView: View {
         // `NavigationLink` ごと開いている詳細が閉じていた（「ブロックしました」も
         // 見えない）。裏にいる間は印だけ付けて、戻ってきたときに絞る
         .onChange(of: hidden.revision) { _, _ in
+            // どこからブロックしても（コメントのメニュー・通報・人のページ）、その人への「返信中」を外す
+            model.stopReplying(toBlocked: hidden.blockedUserIds)
             if isOnScreen {
                 dropped = hidden.snapshot
                 refilterHidden()
@@ -732,7 +736,8 @@ struct PhotoDetailView: View {
         }
         // 「送る」シート（札 #541・案の模型 1-C）。③ の担当が送る相手（顔の列）の段を足す（`SendSheet` の注記）
         .sheet(isPresented: $showSendSheet) {
-            sendSheet
+            // 送れなかった知らせをシートの上に出す（アプリの知らせはシートの裏に隠れる・受信箱と同じ形）
+            sendSheet.overlay(alignment: .bottom) { ToastOverlay().padding(.bottom, JPSpace.l) }
         }
         // 写真を紹介するストーリーを作る画面。**端末の画面いっぱい**（シートだと上に下の画面が透ける・#406）
         .fullScreenCover(item: $storySeed) { seed in
@@ -1933,7 +1938,10 @@ struct PhotoDetailView: View {
         sendingPhotoTo = user.id
         defer { sendingPhotoTo = nil }
         do {
-            try await DMPhotoSend.send(service: environment.dm, me: auth.userId, peerId: user.id, photoId: photoId)
+            let key = sendKeys.key(itemId: photoId, peerId: user.id)
+            try await DMPhotoSend.send(service: environment.dm, me: auth.userId, peerId: user.id, photoId: photoId,
+                                       clientId: key)
+            sendKeys.sent(itemId: photoId, peerId: user.id)
             showSendSheet = false
             toasts.show(SendSheetLayout.sentLabel(user.displayName))
         } catch {
@@ -2766,7 +2774,7 @@ struct PhotoDetailView: View {
                 }
                     .font(.caption)
                     // 読み直している間・消している途中は押せない（`deleteComment` は黙って断る）
-                    .disabled(model.isReloadingComments || model.deletingCommentIds.contains(comment.id))
+                    .disabled(model.isReloadingComments || model.isDeletingComment(comment.id))
                     .accessibilityLabel(L("\(comment.name)さんのコメントを削除",
                                           "Delete comment by \(comment.name)"))
             }
@@ -3419,7 +3427,10 @@ struct PhotoDetailView: View {
             ("placeRow", D.type { (v: V) in v.placeRow }),
             ("placeLabel", D.type { (v: V, s: String) in v.placeLabel(s, spotSuffix: true) }),
             ("spotGuideRow", D.type { (v: V) in v.spotGuideRow }),
+            ("spotGuideLink", D.type { (v: V, l: PhotoTrip.Loaded, s: OfficialSpot) in v.spotGuideLink(l, s, nameShown: true) }),
             ("nearbySpotRow", D.type { (v: V) in v.nearbySpotRow }),
+            ("placeLinkLabel", D.type { (v: V) in v.placeLinkLabel(symbol: nil, chevron: false) { Text("") } }),
+            ("barSide", D.type { (v: V) in v.barSide(.leading) { EmptyView() } }),
             ("chips", D.type { (v: V) in v.chips }),
             ("paragraphs", D.type { (v: V) in v.paragraphs }),
             ("authorRow", D.type { (v: V) in v.authorRow }),

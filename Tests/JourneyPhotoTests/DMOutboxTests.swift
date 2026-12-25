@@ -142,4 +142,42 @@ final class DMOutboxTests: XCTestCase {
         _ = await NotificationActionPerformer.perform(.followBack(userId: "u1"), api: api, outbox: box)
         XCTAssertEqual(box.items(on: place).count, 1)
     }
+
+    /// 通知から返信できたら、同じ会話の知らせを消し、お知らせとメッセージの未読でアイコンの数字を置く（2026-12-25）。
+    /// 片方でも読めなければ数字に触らない
+    @MainActor
+    func testNotificationReplySettlesTheBadge() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [StubProtocol.self]
+        let api = APIClient(baseURL: try XCTUnwrap(URL(string: "https://api.example.test")),
+                            tokenProvider: StubTokenProvider(token: "t"), session: URLSession(configuration: config),
+                            retryPause: { _ in })
+        defer { StubProtocol.reset() }
+        let inbox = #"{"items":[{"id":"a_b","peerId":"b","name":"b","t":"2026-12-25T00:00:00.000Z","excerpt":"x","unread":0,"state":"inbox"},{"id":"a_c","peerId":"c","name":"c","t":"2026-12-25T00:00:00.000Z","excerpt":"x","unread":2,"state":"inbox"}],"unread":1,"requestCount":0}"#
+        var cleared: [String] = []
+        var badges: [Int] = []
+        let reply = NotificationActions.Step.replyDM(conversationId: "a_b", text: "今から行く")
+
+        StubProtocol.reset()
+        StubProtocol.respond(path: "/dm", status: 200, body: inbox)
+        StubProtocol.respond(path: "/user/notifications", status: 200, body: #"{"items":[],"unread":5,"unreadExcludingDm":3}"#)
+        await NotificationActionPerformer.settleAfterReply(reply, api: api, clearDelivered: { cleared.append($0) },
+                                                           placeBadge: { badges.append($0) })
+        XCTAssertEqual(cleared, ["a_b"], "同じ会話の届いた知らせが残る")
+        XCTAssertEqual(badges, [4], "お知らせの未読 3 とメッセージの未読の会話 1 になっていない")
+
+        // お知らせが読めなかった回: 少ない数を置かない
+        StubProtocol.reset()
+        StubProtocol.respond(path: "/dm", status: 200, body: inbox)
+        StubProtocol.respond(path: "/user/notifications", status: 500, body: "{}")
+        await NotificationActionPerformer.settleAfterReply(reply, api: api, clearDelivered: { cleared.append($0) },
+                                                           placeBadge: { badges.append($0) })
+        XCTAssertEqual(badges, [4], "読めなかったのに数字を置いた")
+
+        // ほかのボタンでは何もしない
+        await NotificationActionPerformer.settleAfterReply(.followBack(userId: "u1"), api: api,
+                                                           clearDelivered: { cleared.append($0) }, placeBadge: { badges.append($0) })
+        XCTAssertEqual(cleared, ["a_b", "a_b"])
+        XCTAssertEqual(badges, [4])
+    }
 }

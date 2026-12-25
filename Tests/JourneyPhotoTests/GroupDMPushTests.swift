@@ -30,4 +30,29 @@ final class GroupDMPushTests: XCTestCase {
         XCTAssertTrue(inbox.contains("GroupText.groupId(fromConversation: id)"))
     }
 
+    // MARK: - 同じ会話の知らせで開き直す（2026-12-25）
+
+    func testRouteRoundTripsTheConversationId() async {
+        for id in ["a_b", "group_g1", "trip_p1"] {
+            XCTAssertEqual(DMRoute(opening: id).conversationId(me: "a"), id, "知らせの会話と行き先が合わない")
+        }
+        XCTAssertEqual(DMRoute(opening: "group_g1"), .group(GroupOpen(groupId: "g1")))
+        XCTAssertEqual(DMRoute(opening: "trip_p1"), .trip("p1"))
+        XCTAssertEqual(DMRoute(opening: "a_b"), .conversation("a_b"))
+        XCTAssertNil(DMRoute.requests.conversationId(me: "a"))
+        // 「新しいメッセージ」から始めた会話も、同じ会話と分かる
+        XCTAssertEqual(DMRoute.start(DMPeerSeed(id: "b", name: "B")).conversationId(me: "a"), DMRules.conversationId("a", "b"))
+    }
+
+    /// 会話から人の頁や写真へ進んでいる間（画面に会話が出ていない）は開き直す。目の前に出ているときだけ、そのまま
+    func testSameConversationReopensUnlessItIsOnScreen() async {
+        XCTAssertTrue(DMOpenRules.isAlreadyShowing("a_b", routeConversation: "a_b", showing: "a_b"))
+        XCTAssertFalse(DMOpenRules.isAlreadyShowing("a_b", routeConversation: "a_b", showing: nil), "人の頁へ進んでいる間に押しても何も起きない")
+        XCTAssertFalse(DMOpenRules.isAlreadyShowing("a_b", routeConversation: "a_b", showing: "a_c"))
+        XCTAssertFalse(DMOpenRules.isAlreadyShowing("a_b", routeConversation: nil, showing: "a_b"),
+                       "受信箱の下のタブで開いているだけなのに、受信箱に会話を積まない")
+        // 同じ行き先でも、開いた回の番号が違えば別の1枚（同じ値だと画面が変わらない）
+        XCTAssertNotEqual(DMRouteEntry(route: .conversation("a_b"), serial: 1), DMRouteEntry(route: .conversation("a_b"), serial: 2))
+    }
+
 }

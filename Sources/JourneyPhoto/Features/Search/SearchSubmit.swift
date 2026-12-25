@@ -27,6 +27,9 @@ enum SearchSubmit {
         var searched: String?
         /// 言葉の表で読む（「こう読みました」・AI は呼ばない）
         var readsSentence = false
+        /// 最近の検索に覚える。**キーボードの「検索」と最近の語を押したときだけ**（2026-12-25 判断）。打つたびに探すように
+        /// なってから（札 #675）、欄を離れただけで打ちかけの「きょ」まで残っていた。候補から頁を開いた回も、打ちかけの字は覚えない
+        var remembers = false
 
         static let none = Plan()
     }
@@ -41,9 +44,13 @@ enum SearchSubmit {
             return Plan(searched: "")
         case .keyboard, .recent:
             guard !trimmed.isEmpty else { return .none }
-            return Plan(searched: text, readsSentence: scope != .people)
+            return Plan(searched: text, readsSentence: scope != .people, remembers: true)
         }
     }
+
+    /// 使う人が替わったとき、打った字・結果・絞り込みを片づけるか。**前の人が居たときだけ**
+    /// ——ログインせずに探してからログインした人の語は残す
+    static func forgetsTyping(leaving userId: String?) -> Bool { userId != nil }
 
     /// 結果のいちばん上に「✦ AI に頼む」の1行を出すか（頼みの形の字のとき。人を探すときは出さない）
     static func showsAskRow(text: String, scope: SearchScope) -> Bool {
@@ -52,13 +59,6 @@ enum SearchSubmit {
 }
 
 /// 「AI に頼む」の入口と画面の言葉と決まり（札 #675・2026-11-21 判断・画面を持たない層・`AskEntryTests`）
-extension SearchSubmit {
-    /// 探すの欄の字が「✦ AI に頼む」の1行で AI の画面へ渡した字と同じか（同じなら最近の検索に覚えない・札 #678）
-    static func handedToAsk(_ text: String, handed: String) -> Bool {
-        RecentSearchesStore.normalized(text) == RecentSearchesStore.normalized(handed)
-    }
-}
-
 enum AskEntry {
 
     static var title: String { L("AI に頼む", "Ask AI") }

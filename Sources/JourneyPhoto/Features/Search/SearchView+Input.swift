@@ -9,7 +9,6 @@ extension SearchView {
     private func rememberQuery(_ text: String) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        if let handedToAsk, SearchSubmit.handedToAsk(trimmed, handed: handedToAsk) { return }
         // 文を読み替えて欄に入れた語（「京都」）は覚えない。覚えるのは打った文（`readSentence`）
         if let reading, reading.text == trimmed { return }
         recentWords = RecentSearchesStore().remember(trimmed, userId: auth.userId)
@@ -25,23 +24,21 @@ extension SearchView {
         query = word
         fieldFocused = false
         suggesting = false
-        recentWords = RecentSearchesStore().remember(word, userId: auth.userId)
         apply(SearchSubmit.plan(.recent, text: word, scope: model.scope, searched: searched))
     }
 
     /// キーボードの「検索」: 語を並べた文を言葉の表で読む（「こう読みました」）とキーボードを閉じるだけ。**AI は呼ばない**
     private func submitFromKeyboard() {
-        handedToAsk = nil
-        rememberQuery(query)
         fieldFocused = false
         suggesting = false
         apply(SearchSubmit.plan(.keyboard, text: query, scope: model.scope, searched: searched))
     }
 
-    /// `SearchSubmit` の決めたことを画面に当てる（探す字、言葉の表で読む）
+    /// `SearchSubmit` の決めたことを画面に当てる（探す字、最近の検索に覚える、言葉の表で読む）
     private func apply(_ plan: SearchSubmit.Plan) {
         guard let next = plan.searched else { return }
         searched = next
+        if plan.remembers { rememberQuery(next) }
         if plan.readsSentence { readSentence(next) }
         startSearch(next)
     }
@@ -72,9 +69,8 @@ extension SearchView {
     /// 押すと AI の画面へ、打った字を欄に入れた形で移る。押すまで AI は呼ばない
     var askRow: some View {
         Button {
-            // 2026-11-21 判断（札 #678）: AI の画面へ渡した字は探すの最近の検索に覚えない（覚えていたら外す）。
-            // 最近の検索に覚えないのはこの1行を押したときだけ（文の形では見分けない）
-            handedToAsk = query
+            // 2026-11-21 判断（札 #678）: AI の画面へ渡した字は探すの最近の検索に残さない（覚えていたら外す）。
+            // 外すのはこの1行を押したときだけ（文の形では見分けない）
             recentWords = RecentSearchesStore().remove(query, userId: auth.userId)
             fieldFocused = false
             TabRouter.shared.openAsk(text: query)
@@ -306,13 +302,15 @@ extension SearchView {
                 .submitLabel(.search)
                 .onSubmit { submitFromKeyboard() }
                 .accessibilityLabel(model.scope.prompt)
+                .viewTypeBoundary()
                 .onChange(of: fieldFocused) { _, focused in
-                    if !focused { rememberQuery(searched) }
+                    // 欄を離れただけでは覚えない（打ちかけの字が最近の検索に残る・`SearchSubmit.Plan.remembers`）。
                     // 欄を押したら候補を出す（下りるときは閉じない・`suggesting`）
                     if focused { suggesting = true }
                 }
                 // 人が替わったら、その人の言葉を読み直す（前の人の言葉を並べない）
-                .onChange(of: auth.userId) { _, id in
+                .onChange(of: auth.userId) { old, id in
+                    if SearchSubmit.forgetsTyping(leaving: old) { forgetTyping() }
                     recentWords = Self.recentSearchWords(userId: id)
                     refreshPlaceMemory()
                 }
@@ -340,6 +338,16 @@ extension SearchView {
         // 2026-12-02（札 #797・案A）: 欄を押している間は右に「キャンセル」。字を消して最初の画面に戻る
         .modifier(SearchCancelSlot(focused: suggesting) { cancelSearch() })
         .padding(.horizontal, JPSpace.gutter)
+    }
+
+    /// 前の人の字・結果・絞り込みを片づける（別の人が使う・2026-12-25）。残すと、次の人の画面に前の人の語と結果が出たままで、
+    /// 次の人の最近の検索にも入った
+    private func forgetTyping() {
+        readingTask?.cancel()
+        isReadingSentence = false
+        reading = nil
+        model.clearFilters()
+        cancelSearch()
     }
 
     /// 「キャンセル」: 字を消し、焦点を外して最初の画面へ（送っていた字の結果も外す）

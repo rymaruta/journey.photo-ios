@@ -250,8 +250,10 @@ struct PostPreviewSheet: View {
         let shares = model.sharesFields
         let sources = model.items.map { item in
             let fields = shares ? (lead ?? item) : item
+            // 撮影地は、送るときに写す写真だけ先頭のもの（自分の撮影地を残す写真はそのまま・`PendingPhoto.takesPlace`）
+            let place = shares && !item.takesPlace(from: fields) ? item.location : fields.location
             return (data: item.prepared.data, thumbnail: item.prepared.thumbnail, title: fields.title, caption: fields.caption,
-                    location: fields.location, takenOn: item.prepared.takenOn, color: item.prepared.dominantColor,
+                    location: place, takenOn: item.prepared.takenOn, color: item.prepared.dominantColor,
                     exif: item.prepared.exif)
         }
         // 書くのは画面の外の仕事（大きい写真）。書き終えた時点で閉じていたら、書いたものを消す（下の `isCancelled`）

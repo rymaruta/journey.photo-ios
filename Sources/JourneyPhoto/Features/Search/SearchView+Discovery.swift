@@ -23,7 +23,7 @@ extension SearchView {
     @ViewBuilder
     func discoverySection(_ section: SearchDiscovery.Section) -> some View {
         switch section {
-        case .places: placesSection
+        case .places: placesSection.viewTypeBoundary()
         case .recentSpots:
             SearchRecentSpotsSection(spots: recentSpots, open: openDestination,
                                      onRemove: { slug in
@@ -44,18 +44,18 @@ extension SearchView {
             SearchDayPartsSection(parts: SearchDayPartsSection.shown(available: availableDayParts),
                                   covers: model.dayPartCovers, photosLoaded: model.hasLoaded,
                                   onSelect: { model.select(dayPart: $0) })
-        case .quiz: quizSection
-        case .spots: popularSpots
-        case .featured: featured
-        case .colors: colors
-        case .seasonal: seasonal
-        case .gear: gear
+        case .quiz: quizSection.viewTypeBoundary()
+        case .spots: popularSpots.viewTypeBoundary()
+        case .featured: featured.viewTypeBoundary()
+        case .colors: colors.viewTypeBoundary()
+        case .seasonal: seasonal.viewTypeBoundary()
+        case .gear: gear.viewTypeBoundary()
         case .composition: SearchCompositionSection()
         }
     }
 
     /// 近くの観光スポットの1行と「場所から探す」（札 #797・案A）。近くの1行と場所の段の間は 24（案の模型）
-    private var placesSection: some View {
+    var placesSection: some View {
         VStack(alignment: .leading, spacing: JPSpace.xl) {
             // 索引が無い（圏外で読めていない）間は、近くの一覧を作れないので薄く出す
             SearchNearRow(unavailable: officialSpots.isEmpty && spotIndexLoad == .failed) { openDestination(.near) }

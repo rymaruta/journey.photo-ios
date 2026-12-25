@@ -476,6 +476,37 @@ final class ViewModelTests: XCTestCase {
         XCTAssertEqual(model.pinnedIds, ["b1"], "いまの人のピン留めまで捨てた")
     }
 
+    /// 🔴 **マイページを読み直している間に留めても、元の並びへ戻さない。** 読んだプロフィールは留める前のもの
+    func testPinDuringReloadIsKept() async {
+        prepare()
+        let photos = #"[{"id":"p1","src":"/uploads/p1.jpg","userId":"a"},{"id":"p2","src":"/uploads/p2.jpg","userId":"a"}]"#
+        StubProtocol.respond(path: "/user/profile", status: 200, body: #"{"userId":"a","pinnedPhotoIds":[]}"#)
+        StubProtocol.respond(path: "/user/photos", status: 200, body: photos)
+        let gate = Gate(holds: 1)
+        let model = MyPageViewModel(api: api(gates: PathGates(["GET /user/photos": gate])))
+        model.forgetPhotos(for: "a")
+        let loading = Task { await model.load() }
+        await gate.untilWaiting()
+        // 留める前のプロフィールが届いた
+        for _ in 0..<400 where model.profile == nil { try? await Task.sleep(nanoseconds: 5_000_000) }
+        XCTAssertNotNil(model.profile, "下ごしらえ: プロフィールが届かない")
+        StubProtocol.reset()
+        StubProtocol.respond(path: "/user/profile", status: 200, body: #"{"userId":"a","pinnedPhotoIds":["p2"]}"#)
+        StubProtocol.respond(path: "/user/photos", status: 200, body: photos)
+        await model.setPinned("p2", pinned: true)
+        XCTAssertEqual(model.pinnedIds, ["p2"])
+        await gate.open()
+        await loading.value
+        XCTAssertEqual(model.pinnedIds, ["p2"], "読み直しがピン留めを元に戻した")
+        XCTAssertEqual(model.photos.map(\.id), ["p2", "p1"])
+        // 次の読み直しはサーバーの答えに従う
+        StubProtocol.reset()
+        StubProtocol.respond(path: "/user/profile", status: 200, body: #"{"userId":"a","pinnedPhotoIds":[]}"#)
+        StubProtocol.respond(path: "/user/photos", status: 200, body: photos)
+        await model.load()
+        XCTAssertEqual(model.pinnedIds, [])
+    }
+
     /// 🔴 **ストーリーの輪: 先に始めた読み込みが後から着いても、後の読み込みの結果を戻さない。**
     /// 人が替わった直後は読み直しが2本同時に走り、前の人のブロックの集合で絞った先の回が
     /// 後から着くと、次の人がブロックした人の輪が並んだままになっていた
@@ -1923,6 +1954,44 @@ final class ViewModelTests: XCTestCase {
         XCTAssertEqual(model.comments.first?.id, "c1", "投稿中の load がコメント一覧を消した")
         await postGate.open()
         await post.value
+    }
+
+    /// 🔴 **送っている間に隣へ送っても、隣のコメントは読む。** 「送っている最中」が画面で1つの印だったので、
+    /// p1 へ送った直後に p2 へ送ると、p2 の読みが捨てられて骨組みのまま終わらなかった。戻った p1 も同じ
+    func testLoadOfAnotherPhotoWhilePostingShowsItsComments() async {
+        prepare()
+        for id in ["p1", "p2"] {
+            StubProtocol.respond(path: "/user/likes/\(id)", status: 200, body: #"{"liked":false,"count":1}"#)
+            StubProtocol.respond(path: "/user/comments/\(id)", status: 200,
+                                 body: "{\"items\":[{\"id\":\"of-\(id)\",\"uid\":\"u\",\"name\":\"n\",\"text\":\"hi\"}],\"count\":1}")
+        }
+        StubProtocol.respond(path: "/photos/p1/comments", status: 200,
+                             body: #"{"comment":{"id":"mine","uid":"me","name":"me","text":"x"}}"#)
+        let postGate = Gate()
+        let model = PhotoDetailViewModel(photoId: "p1",
+                                         social: SocialService(api: api(gates: PathGates([
+                                            "POST /photos/p1/comments": postGate
+                                         ]))))
+        model.setSignedIn(true)
+        model.draftComment = "x"
+        let post = Task { await model.postComment() }
+        await postGate.untilWaiting()
+
+        model.show(photoId: "p2", initialLikes: nil, liked: false)
+        XCTAssertFalse(model.isPosting, "前の1枚の送信で、今の1枚の送信ボタンまで止めている")
+        await model.load(gate: LikeCountStore())
+        XCTAssertEqual(model.commentsPhotoId, "p2", "隣の写真のコメントが読めたことになっていない（骨組みのまま）")
+        XCTAssertEqual(model.comments.map(\.id), ["of-p2"])
+
+        model.show(photoId: "p1", initialLikes: nil, liked: false)
+        XCTAssertTrue(model.isPosting)
+        await model.load(gate: LikeCountStore())
+        XCTAssertEqual(model.commentsPhotoId, "p1", "送っている途中の1枚へ戻ると骨組みのまま終わらない")
+
+        await postGate.open()
+        await post.value
+        XCTAssertEqual(model.comments.map(\.id), ["mine", "of-p1"], "書いたコメントが一覧に入らない・二重になった")
+        XCTAssertEqual(model.commentCount, 2)
     }
 
     /// **送っている最中の二度押しで、同じ文を2件送らない**

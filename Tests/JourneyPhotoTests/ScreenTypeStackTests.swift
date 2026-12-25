@@ -18,15 +18,140 @@ final class ScreenTypeStackTests: XCTestCase {
         [("PhotoDetailView", PhotoDetailView.typeSegments()),
          ("MyPageView", MyPageView.typeSegments()),
          ("StoryComposerView", StoryComposerView.typeSegments())]
+        + moreScreens
+    }
+
+    /// 2つめの回で切った画面（観光スポットの頁と、`ScrollViewReader` を使う画面。1.6.11 の実機の落ちた記録の続き）。
+    /// 直す前の `body` の深さ: 旅行プランの詳細 118、探す 104、投稿 90、ホーム 89、グループの会話 88、ログイン 70、
+    /// 旅のいま 66、人のページ 63（Mac）、観光スポットの頁 62（Mac）、AI に聞く画面 60、場所の一覧 52、DM の会話 48（Mac）。
+    /// Mac と書いていない数は Linux で本物と同じ形の型を組んで数えたもの（Mac の数との差は 3 以内）
+    private var moreScreens: [(name: String, segments: [(name: String, type: Any.Type)])] {
+        [("OfficialSpotView", OfficialSpotView.typeSegments()),
+         ("AskScreen", AskScreen.typeSegments()),
+         ("AskThreadView", AskThreadView.typeSegments()),
+         ("DMConversationView", DMConversationView.typeSegments()),
+         ("GroupConversationView", GroupConversationView.typeSegments()),
+         ("TripPlanDetailView", TripPlanDetailView.typeSegments()),
+         ("TripNowView", TripNowView.typeSegments()),
+         ("SearchView", SearchView.typeSegments()),
+         ("PlaceSpotListView", PlaceSpotListView.typeSegments()),
+         ("UploadView", UploadView.typeSegments()),
+         ("GalleryView", GalleryView.typeSegments()),
+         ("SignInView", SignInView.typeSegments()),
+         ("UserProfileView", UserProfileView.typeSegments())]
     }
 
     /// 段と部品を全部並べている（名前が重ならない）
     func testSegmentsAreListed() async {
+        for screen in screens.prefix(3) { XCTAssertGreaterThan(screen.segments.count, 25, screen.name) }
         for screen in screens {
             let names = screen.segments.map(\.name)
             XCTAssertEqual(Set(names).count, names.count, screen.name)
-            XCTAssertGreaterThan(names.count, 25, screen.name)
+            XCTAssertGreaterThan(names.count, 5, screen.name)
         }
+    }
+
+    /// **境目で切った部品は、全部 `typeSegments` に並べる。** 並べ忘れると、その部品の深さはどこでも測られない
+    /// （外の型の名前からは `AnyView` の1語に見える）。ソースで `.viewTypeBoundary()` を付けて呼んでいる部品の名前と、
+    /// 並びの名前を突き合わせる
+    func testBoundedPartsAreAllListed() async throws {
+        let paths = ["PhotoDetailView": "PhotoDetail/PhotoDetailView", "MyPageView": "Profile/MyPageView",
+                     "StoryComposerView": "Stories/StoryComposerView", "OfficialSpotView": "Spots/OfficialSpotView",
+                     "AskScreen": "Search/AskScreen", "AskThreadView": "Search/AskThreadView",
+                     "DMConversationView": "Messages/DMConversationView", "GroupConversationView": "Messages/GroupConversationView",
+                     "TripPlanDetailView": "Trips/TripPlanDetailView", "TripNowView": "Trips/TripNowView",
+                     "PlaceSpotListView": "Search/PlaceSpotListView", "UploadView": "Upload/UploadView",
+                     "GalleryView": "Gallery/GalleryView", "SignInView": "Auth/SignInView",
+                     "UserProfileView": "Profile/UserProfileView"]
+        for screen in screens {
+            let source: String
+            if screen.name == "SearchView" {
+                source = AppSources.droppingCommentLines(try AppSources.searchViewSources())
+            } else {
+                let path = try XCTUnwrap(paths[screen.name], "\(screen.name) のソースの場所を足す")
+                source = try AppSources.code("Sources/JourneyPhoto/Features/\(path).swift")
+            }
+            let bounded = Self.boundedParts(in: source)
+            // 部品の途中だけで切っている画面（場所の一覧）は 0 のことがあるので、読み取りの確かめは部品の多い画面で行う
+            if screen.name == "OfficialSpotView" { XCTAssertGreaterThan(bounded.count, 15, "切った部品を読み取れていない") }
+            let listed = Set(screen.segments.map { String($0.name.prefix { $0 != "(" }) })
+            XCTAssertEqual(bounded.subtracting(listed).sorted(), [], "\(screen.name): 切ったのに typeSegments に無い")
+        }
+    }
+
+    /// 突き合わせの読み取り: 値、関数（後ろの閉包も）、改行をはさんだ書き方を拾い、切っていない部品は拾わない
+    func testBoundedPartsReading() async {
+        let source = """
+            var a: some View { b.viewTypeBoundary() }
+            private var b: some View { Text("") }
+            private func c(_ s: String) -> some View { Text(s) }
+            func d<T: View>(_ s: String,
+                            @ViewBuilder _ t: () -> T) -> some View { t() }
+            var e: some View { VStack { c("(") ; c("x")
+                .viewTypeBoundary()
+                d("y") { Text("}") }
+                    .viewTypeBoundary()
+                g } }
+            var g: some View { Text("") }
+        """
+        XCTAssertEqual(Self.boundedParts(in: source), ["b", "c", "d"])
+    }
+
+    /// `some View` を返す部品のうち、呼んだ所で `.viewTypeBoundary()` を付けているもの
+    static func boundedParts(in source: String) -> Set<String> {
+        let text = Array(source)
+        /// `i` の開きの括弧に対する閉じの次。文字列の中は数えない（埋め込みの `\\(…)` は中で釣り合うので、そのまま読み飛ばす）
+        func skip(_ start: Int) -> Int {
+            let open = text[start], close: Character = open == "(" ? ")" : "}"
+            var depth = 0, i = start, quoted = false
+            while i < text.count {
+                let ch = text[i]
+                if ch == "\\" { i += 2; continue }
+                if ch == "\"" { quoted.toggle() }
+                if !quoted {
+                    if ch == open { depth += 1 }
+                    if ch == close { depth -= 1; if depth == 0 { return i + 1 } }
+                }
+                i += 1
+            }
+            return i
+        }
+        func isWord(_ ch: Character) -> Bool { ch.isLetter || ch.isNumber || ch == "_" }
+        var words: [(word: String, start: Int, end: Int)] = []
+        var i = 0
+        while i < text.count {
+            guard isWord(text[i]) else { i += 1; continue }
+            let start = i
+            while i < text.count, isWord(text[i]) { i += 1 }
+            words.append((String(text[start..<i]), start, i))
+        }
+        // 宣言: `var 名前: some View`・`func 名前(…) -> some View`
+        var parts: Set<String> = []
+        for (n, word) in words.enumerated() where n + 1 < words.count {
+            let next = words[n + 1]
+            if word.word == "var", String(text[next.end..<min(next.end + 11, text.count)]) == ": some View" {
+                parts.insert(next.word)
+            } else if word.word == "func", let open = text[next.end...].firstIndex(of: "(") {
+                let end = skip(open)
+                if String(text[end..<min(end + 13, text.count)]) == " -> some View" { parts.insert(next.word) }
+            }
+        }
+        let mark = Array(".viewTypeBoundary()")
+        var bounded: Set<String> = []
+        for (n, word) in words.enumerated() where parts.contains(word.word) && !bounded.contains(word.word) {
+            if n > 0, ["func", "var"].contains(words[n - 1].word) { continue }
+            var end = word.end
+            if end < text.count, text[end] == "(" { end = skip(end) }
+            func blank(_ from: Int) -> Int {
+                var j = from
+                while j < text.count, text[j].isWhitespace { j += 1 }
+                return j
+            }
+            while blank(end) < text.count, text[blank(end)] == "{" { end = skip(blank(end)) }
+            let at = blank(end)
+            if at + mark.count <= text.count, Array(text[at..<at + mark.count]) == mark { bounded.insert(word.word) }
+        }
+        return bounded
     }
 
     /// いちばん深い所までの型の名前を、外から順に並べる（上限を超えたとき、どこを切ればよいかを読むため）

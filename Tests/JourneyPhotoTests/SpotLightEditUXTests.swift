@@ -230,9 +230,12 @@ final class SpotLightEditUXTests: XCTestCase {
         XCTAssertTrue(save.contains("saveError = over"), "説明の上限超えが下の知らせに書かれている")
         XCTAssertFalse(save.contains("message = over"))
         XCTAssertFalse(save.contains("messageIsError = true"), "保存の失敗が画面の下の知らせに出る")
-        // 送る所は `save` から分かれた（2026-12-21・まとめて出した投稿を順に直す）
+        // 送る所は `save` から分かれた（2026-12-21・まとめて出した投稿を順に直す）。知らせるのは `stopSaving`（2026-12-25）
         let send = try segment(edit, from: "func send(_ jobs:")
-        XCTAssertTrue(send.contains("saveError = reason"), "保存の失敗が下の知らせに書かれている")
+        let stopped = try segment(edit, from: "func stopSaving(")
+        XCTAssertTrue(send.contains("stopSaving("), "送れなかった回に知らせていない")
+        XCTAssertTrue(stopped.contains("saveError = reason"), "保存の失敗が下の知らせに書かれている")
+        XCTAssertFalse(stopped.contains("messageIsError = true"), "保存の失敗が画面の下の知らせに出る")
         XCTAssertFalse(send.contains("messageIsError = true"), "保存の失敗が画面の下の知らせに出る")
         // 知らせの節は写真の節のすぐ後・題の欄より前
         let notice = try XCTUnwrap(edit.range(of: "if let message {"))

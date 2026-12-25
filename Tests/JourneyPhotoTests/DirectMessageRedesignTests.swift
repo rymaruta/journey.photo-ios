@@ -160,6 +160,24 @@ final class DirectMessageRedesignTests: XCTestCase {
         XCTAssertEqual(StubProtocol.requestCount, 0)
     }
 
+    /// 🔴 送れなかった1通の押し直しは同じ鍵（答えだけ落ちた回に二重に届けない）。送れたら忘れ、
+    /// 相手・写真・文が違えば別の鍵
+    func testPhotoSendKeysAreReusedUntilSent() {
+        var made = 0
+        let make: () -> String = { made += 1; return "k\(made)" }
+        var keys = DMPhotoSend.Keys()
+        let first = keys.key(itemId: "p1", peerId: "a", make: make)
+        XCTAssertEqual(keys.key(itemId: "p1", peerId: "a", make: make), first, "押し直しで鍵が替わった")
+        XCTAssertNotEqual(keys.key(itemId: "p1", peerId: "b", make: make), first)
+        XCTAssertNotEqual(keys.key(itemId: "p2", peerId: "a", make: make), first)
+        let written = keys.key(itemId: "p1", peerId: "a", text: "見て", make: make)
+        XCTAssertNotEqual(written, first, "文を直したのに同じ1通として送る（サーバーが入れない）")
+        XCTAssertEqual(keys.key(itemId: "p1", peerId: "a", text: " 見て ", make: make), written, "送る文は前後の空白を落とす")
+        keys.sent(itemId: "p1", peerId: "a")
+        XCTAssertNotEqual(keys.key(itemId: "p1", peerId: "a", make: make), first, "送れたのに鍵を使い回す（次の1通が届かない）")
+        XCTAssertEqual(keys.key(itemId: "p1", peerId: "a", text: "見て", make: make), written)
+    }
+
     /// 写真の札の見せ方: 分からない（札が無い）は言い切らない・見る人がブロックした持ち主の写真は出さない
     func testPhotoCardStates() {
         func m(_ photo: DMPhotoQuote?, has: Bool = true) -> DMMessage {

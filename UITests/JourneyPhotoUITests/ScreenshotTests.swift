@@ -14355,7 +14355,11 @@ final class ScreenshotTests: JPUITestCase {
             let label = ring.exists ? ring.label : "-"
             XCTContext.runActivity(named: "[detailPull.sheet] \(attempt < 0 ? "新着の作者の札" : "画面の \(attempt + 1) 枚目"): 輪 押せる=\(ready)・「\(label)」"
                 + "・枠=\(ring.exists ? "\(ring.frame)" : "-")") { _ in }
-            if ready, label.contains("2本") { return ring }
+            // 帯の裏でも押せると返るので、帯より上に出してから渡す（2026-12-25 の run 51742105584 は「ひとことの候補」に当たった）
+            if ready, label.contains("2本") {
+                guard expect(revealAboveComposer(app, ring), "コメントの帯より上の輪", app) else { return nil }
+                return ring
+            }
             let back = app.navigationBars.buttons["BackButton"].firstMatch
             guard back.waitForExistence(timeout: 5) else { break }
             back.tap()
@@ -14488,14 +14492,25 @@ final class ScreenshotTests: JPUITestCase {
         guard expect(author.waitForExistence(timeout: 10) && author.isHittable, "ストーリーの作者の名前", app) else { return }
         author.tap()
         let cell = app.buttons["profile.photo"].firstMatch
+        // シートが出ている途中や画面の外のマスは、押す点が決まらず `isHittable` を読むだけで落ちる
+        // （2026-12-25 の run 51751206553）。枠が画面の中に入ってから読む
+        func cellIsReady() -> Bool {
+            guard cell.exists else { return false }
+            let frame = cell.frame
+            guard !frame.isEmpty, app.windows.firstMatch.frame.contains(CGPoint(x: frame.midX, y: frame.midY)) else { return false }
+            return cell.isHittable
+        }
+        _ = cell.waitForExistence(timeout: 5)
+        waitUntilStill(cell)
         var pushes = 0
-        while !(cell.waitForExistence(timeout: 5) && cell.isHittable), pushes < 4 {
+        while !cellIsReady(), pushes < 4 {
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
                 .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)))
             Thread.sleep(forTimeInterval: 1)
+            _ = cell.waitForExistence(timeout: 5)
             pushes += 1
         }
-        guard expect(cell.exists && cell.isHittable, "作者のページ（シート）の格子の写真", app) else { return }
+        guard expect(cellIsReady(), "作者のページ（シート）の格子の写真", app) else { return }
         cell.tap()
         guard expect(app.buttons["photo.menu"].firstMatch.waitForExistence(timeout: 10), "シートの中の写真の詳細", app) else { return }
         Thread.sleep(forTimeInterval: 2)

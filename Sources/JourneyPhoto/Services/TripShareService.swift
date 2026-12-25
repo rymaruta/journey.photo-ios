@@ -217,7 +217,8 @@ struct TripInboxItem: Decodable, Equatable, Identifiable {
     let planId: String
     let title: String
     let members: [Member]
-    let unread: Int
+    /// 読んだら手元で 0 にする（`DMInboxStore.markTripRead`）
+    var unread: Int
     let last: Last?
     let updatedAt: String?
 

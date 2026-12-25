@@ -201,11 +201,58 @@ enum StoryPlayback {
 
     /// - Parameter draftHeld: 送っていない返信が欄に残っている（`draftHolds`）。**キーボードを閉じても
     ///   止めたまま**にする——進むと書きかけが画面から消え、送ったのか消えたのか分からなかった
+    /// - Parameter findingPhoto: 「写真を見る」「写真にしました」で開く写真を探している（`PhotoOpening`）。
+    ///   進むと別の1本へ移り、押したのに何も開かなかった
     static func isFrozen(pressing: Bool, paused: Bool, menuOpen: Bool, sheetOpen: Bool,
                          replyFocused: Bool, isSending: Bool, mediaReady: Bool,
-                         inBackground: Bool = false, draftHeld: Bool = false) -> Bool {
+                         inBackground: Bool = false, draftHeld: Bool = false, findingPhoto: Bool = false) -> Bool {
         pressing || paused || menuOpen || sheetOpen || replyFocused || isSending || !mediaReady
-            || inBackground || draftHeld
+            || inBackground || draftHeld || findingPhoto
+    }
+
+    /// 「写真を見る」「写真にしました」で開く写真を探している間の印（2026-12-25）。
+    /// **二度押しで2回探さない。探し終えたら必ず `finish` で下ろす**（下ろし忘れるとストーリーが止まったままになる）
+    struct PhotoOpening: Equatable {
+        private var storyId: String?
+
+        var isFinding: Bool { storyId != nil }
+
+        /// いま見ている1本の写真を探しているか。待ちきれずに次へ進んだ先の1本は止めない
+        func isFinding(on current: String?) -> Bool { storyId != nil && storyId == current }
+
+        /// 探し始める。もう探していれば false（何もしない）
+        mutating func begin(on storyId: String) -> Bool {
+            guard self.storyId == nil else { return false }
+            self.storyId = storyId
+            return true
+        }
+
+        /// 探し終えた。押した1本をまだ見ていて、ほかの画面が出ていなければ true（写真か、開けない知らせを出してよい）
+        mutating func finish(on current: String?, otherScreenOpen: Bool) -> Bool {
+            defer { storyId = nil }
+            return storyId != nil && storyId == current && !otherScreenOpen
+        }
+    }
+
+    /// 上に重ねた画面（会話・写真・作者のページ）を閉じたとき、この人のストーリーをもう見せないか（中でブロックした）
+    static func leavesAfterSheet(ownerId: String?, blocked: Set<String>) -> Bool {
+        ownerId.map(blocked.contains) ?? false
+    }
+
+    /// 返信を送り終えたあとの欄（2026-12-25）
+    struct ReplySent: Equatable {
+        let clearsField: Bool
+        let closesKeyboard: Bool
+
+        /// **送っている間に続きを打っていたら、文もキーボードも残す**（前は送れた時点で欄を空にし、続きごと消えていた）。
+        /// 一言の候補（`fromDraft` が false）は書きかけを消さず、キーボードだけ閉じる
+        init(typed: String, sent: String, fromDraft: Bool) {
+            // 前後の空白だけの違いは続きと見ない（`TypingDrafts.sent` と同じ比べ方）
+            let untouched = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+                == sent.trimmingCharacters(in: .whitespacesAndNewlines)
+            clearsField = fromDraft && untouched
+            closesKeyboard = !fromDraft || untouched
+        }
     }
 
     /// 時計の見回りの間で、**数えてよい長さの上限**。
@@ -798,6 +845,11 @@ enum StoryPlayback {
                              now: Date = Date()) {
             TypingDrafts.remember(text, on: .story(story.id), expiresAt: story.expiresAt.flatMap(StoryPlayback.parse),
                                   in: store, now: now)
+        }
+
+        /// 送れた文を忘れる。送っている間に打った続きは残す（`TypingDrafts.sent`）
+        static func sent(_ text: String, on story: Story, in store: Locked<TypingDrafts> = TypingDrafts.session) {
+            TypingDrafts.sent(text, on: .story(story.id), in: store)
         }
     }
 

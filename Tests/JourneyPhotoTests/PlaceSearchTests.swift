@@ -172,6 +172,7 @@ final class PlaceSearchTests: XCTestCase {
         XCTAssertEqual(KanaRomaji.fold("hokkaidou"), KanaRomaji.fold("hokkaido"), "長い音の違いで当たらない")
         XCTAssertEqual(KanaRomaji.fold("Kyouto"), "kyoto")
         XCTAssertEqual(KanaRomaji.hiragana("テレビ塔"), "てれび塔")
+        XCTAssertEqual(KanaRomaji.normalized("関ヶ原"), KanaRomaji.normalized("関ケ原"), "「ヶ」と「ケ」を別の字と見た")
         XCTAssertTrue(KanaRomaji.isRomaji("Hokkaido"))
         XCTAssertFalse(KanaRomaji.isRomaji("北海道"))
     }
@@ -224,6 +225,17 @@ final class PlaceSearchTests: XCTestCase {
         let kana = SearchSuggestions.build("ほっか", index: idx, month: 12)
         XCTAssertEqual(kana.places.first?.sub?.bold, "ほっか")
         XCTAssertNil(kana.places.first?.title.range, "読みで当たったのに名前を太字にした")
+    }
+
+    /// 「ヶ」と「ケ」のどちらで打っても当たる（関ヶ原・霞ケ浦）
+    func testSmallKeIsTheSameAsKe() throws {
+        let idx = SearchSuggestions.Index(spots: [
+            try spot("sekigahara", name: "関ヶ原古戦場", reading: "せきがはらこせんじょう", prefecture: "岐阜県"),
+            try spot("kasumigaura", name: "霞ケ浦", reading: "かすみがうら", prefecture: "茨城県"),
+        ])
+        for (q, slug) in [("関ヶ原", "sekigahara"), ("関ケ原", "sekigahara"), ("霞ヶ浦", "kasumigaura"), ("霞ケ浦", "kasumigaura")] {
+            XCTAssertEqual(SearchSuggestions.build(q, index: idx, month: 12).spots.map(\.spot.slug), [slug], q)
+        }
     }
 
     /// 観光スポットは 名前の頭 → 読みの頭 → ローマ字の頭 → 名前の途中 の順。下書きは出さない

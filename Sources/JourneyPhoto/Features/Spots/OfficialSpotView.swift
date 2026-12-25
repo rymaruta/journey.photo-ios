@@ -50,6 +50,8 @@ struct OfficialSpotView: View {
     @State private var sendFacesLoaded = false
     @State private var sendFacesLoading = false
     @State private var sendingTo: String?
+    /// 送れなかった1通の鍵（`DMPhotoSend.Keys`）
+    @State private var sendKeys = DMPhotoSend.Keys()
     /// 渡された写真は開いた時点の写しなので、ブロック／通報をここで反映する。
     /// **見ている最中には絞らない**（`FavoritesView` の `photos` の注記）——
     /// 押した元の `NavigationLink` が消えると、開いている詳細がその場で閉じ、
@@ -183,13 +185,18 @@ struct OfficialSpotView: View {
     /// 「見どころを聞く」の持ち主（2026-12-22）。場所ごとに分ける（近くの観光スポットのページを重ねて開ける）
     private var talkOwner: SpotTalkReader.Owner { SpotTalkReader.Owner(screen: "spot.\(spot.slug)", place: spot.slug) }
 
+    // **画面は段に分け、段の頭を型の境目（`viewTypeBoundary`）で切る**（札 #1068。写真の詳細と同じ形）。
+    // 修飾子や部品を足すときは、近い段に入れて `ScreenTypeStackTests` の上限（24）を守る
+
     var body: some View {
         page
+            .viewTypeBoundary()
             .safeAreaInset(edge: .bottom, spacing: 0) { SpotTalkBand(screen: talkOwner.screen) }
             .modifier(SpotTalkScreen())
     }
 
-    private var page: some View {
+    /// 頁の中身（いちばん内側の段）
+    private var pageScroll: some View {
         ScrollView {
             // v2（2026-10-14）: 間は 20 で一つにそろえる（板 SpotDetail は頭の段 12・節の間 32。
             // 下書きの帯・説明の帯が節の間に挟まるので、一つの値にした）
@@ -198,17 +205,17 @@ struct OfficialSpotView: View {
                 // 無ければ地図と、その下の黒地に題（板 SpotLanding C・眉は真鍮）
                 switch SpotScreen.hero(shown, detailGaveUp: detailGaveUp == spot.spotId) {
                 case .photo:
-                    if let photo = shown.photo { heroPhoto(photo) }
+                    if let photo = shown.photo { heroPhoto(photo).viewTypeBoundary() }
                 case .waiting:
-                    heroWaiting
+                    heroWaiting.viewTypeBoundary()
                 case .map:
-                    heroMap
-                    header(onPhoto: false)
+                    heroMap.viewTypeBoundary()
+                    header(onPhoto: false).viewTypeBoundary()
                 }
                 if let notice = SpotScreen.reviewNotice(review: spot.isDraft, draftedAt: shown.draftedAt) {
-                    draftNotice(notice)
+                    draftNotice(notice).viewTypeBoundary()
                 }
-                actions
+                actions.viewTypeBoundary()
                 // 撮影に向く時間帯（案6・板 15g）: 今日の日の出・夕焼け・日の入りと、写真が多く撮られた時間の棒
                 // 2026-12-16（頁29 案1）: 帯を作れる日は、3つの時刻の代わりに1日の光の帯
                 SpotGoldenCard(light: goldenLight, hours: shotHours, band: dayBand, travelSeconds: driveSeconds,
@@ -218,23 +225,29 @@ struct OfficialSpotView: View {
                 // この頁の本物の操作——経路・作例を重ねて撮る・投稿する——が担う。板 SpotDetail にも無い）
                 summary
                 // **写真が主役。** 写真がある場所は本文より先に出す
-                if !linked.isEmpty { spotPhotos }
+                if !linked.isEmpty { spotPhotos.viewTypeBoundary() }
                 // 光の時刻（計算値・写真が無くても出せる）→ 本文の節。ひとつの並びの上限を越えないようまとめる
                 Group {
-                    lightSection
+                    lightSection.viewTypeBoundary()
                     bodySections
                 }
                 // 写真が0枚の場所は、本文の後に「まだありません」（1画面目を空にしない）
                 // 下の3つはまとめる（ひとつの並びに置ける数の上限を越えないように）
                 Group {
-                    if linked.isEmpty { spotPhotos }
-                    nearbySpots
-                    countrySpots
+                    if linked.isEmpty { spotPhotos.viewTypeBoundary() }
+                    nearbySpots.viewTypeBoundary()
+                    countrySpots.viewTypeBoundary()
                     checkLine
                 }
             }
             .padding(.bottom, 32)
         }
+    }
+
+    /// 出入りと読み込みの段
+    private var pageLoads: some View {
+        pageScroll
+        .viewTypeBoundary()
         .onAppear {
             switch front.appear() {
             case .first:
@@ -303,6 +316,12 @@ struct OfficialSpotView: View {
             guard !Task.isCancelled else { return }
             detailGaveUp = spot.spotId
         }
+    }
+
+    /// 見出しのバーとシートの段
+    private var page: some View {
+        pageLoads
+        .viewTypeBoundary()
         .webScreen()
         .navigationTitle(spot.name)
         .navigationBarTitleDisplayMode(.inline)
@@ -329,7 +348,10 @@ struct OfficialSpotView: View {
             }
         }
         .accessibilityIdentifier("spot.official")
-        .sheet(isPresented: $showSendSheet) { sendSheet }
+        .sheet(isPresented: $showSendSheet) {
+            // 送れなかった知らせをシートの上に出す（写真の詳細の「送る」と同じ形）
+            sendSheet.overlay(alignment: .bottom) { ToastOverlay().padding(.bottom, JPSpace.l) }
+        }
         // 閉じたら、経路の画面で分かった車の時間（と、そこで許した位置）を札に映す
         .spotRoute($route) { Task { await loadDriveTime() } }
     }
@@ -395,7 +417,11 @@ struct OfficialSpotView: View {
         sendingTo = user.id
         defer { sendingTo = nil }
         do {
-            try await DMSpotShare.send(service: environment.dm, me: auth.userId, peerId: user.id, pageURL: pageURL)
+            // 押し直しは同じ鍵で（答えだけ落ちて届いていた回に、同じ場所が2通届かない）
+            let key = sendKeys.key(itemId: pageURL.absoluteString, peerId: user.id)
+            try await DMSpotShare.send(service: environment.dm, me: auth.userId, peerId: user.id, pageURL: pageURL,
+                                       clientId: key)
+            sendKeys.sent(itemId: pageURL.absoluteString, peerId: user.id)
             showSendSheet = false
             toasts.show(SendSheetLayout.sentLabel(user.displayName))
         } catch {
@@ -433,6 +459,7 @@ struct OfficialSpotView: View {
                 }
                 .overlay(alignment: .bottomLeading) {
                     header(onPhoto: true)
+                        .viewTypeBoundary()
                         .padding(.bottom, JPSpace.m)
                 }
             // 当たりは1行全体で 44pt 以上（2026-10-03・`CreditLink` の注記）。見た目は `SpotImageCredit` のまま
@@ -455,6 +482,7 @@ struct OfficialSpotView: View {
             .accessibilityHidden(true)
             .overlay(alignment: .bottomLeading) {
                 header(onPhoto: true)
+                    .viewTypeBoundary()
                     .padding(.bottom, JPSpace.m)
             }
             .padding(.bottom, 6 + 44)
@@ -580,7 +608,7 @@ struct OfficialSpotView: View {
             // 名前が入らない字の大きさでは縦に積む（`ActionTilesLayout`・写真の詳細「次の旅へ」と同じ）
             ActionTilesLayout() {
                 ForEach(SpotScreen.officialActions(hasCoords: spot.coords != nil), id: \.self) { action in
-                    actionButton(action)
+                    actionButton(action).viewTypeBoundary()
                 }
             }
             // UI テストのときだけ: 名前が札に入るかを値で出す（`ActionRowFitProbe`）
@@ -593,7 +621,7 @@ struct OfficialSpotView: View {
             if !mapActions.isEmpty {
                 ActionTilesLayout(scale: 1) {
                     ForEach(mapActions, id: \.self) { action in
-                        actionButton(action)
+                        actionButton(action).viewTypeBoundary()
                     }
                 }
             }
@@ -633,6 +661,7 @@ struct OfficialSpotView: View {
                 // 行きたい＝旗（2026-11-14 判断・#593。いいねのハートと紛れないよう旗にそろえる。保存済みは塗り・まだは線）
                 SpotDetailParts.actionLabel(icon: wanted ? "flag.fill" : "flag",
                                             title: L("行きたい", "Want to go"), filled: wanted, fillsHeight: true)
+                    .viewTypeBoundary()
             }
             .buttonStyle(.plain)
             // 読み上げでも、もう入れてあるかが分かるように（見た目は旗の塗りだけで分けている）
@@ -645,6 +674,7 @@ struct OfficialSpotView: View {
             } label: {
                 SpotDetailParts.actionLabel(icon: "calendar.badge.plus", title: L("旅行プランに入れる", "Add to trip"),
                                             filled: false, fillsHeight: true)
+                    .viewTypeBoundary()
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("spot.official.trip")
@@ -673,6 +703,7 @@ struct OfficialSpotView: View {
                                             filled: false,
                                             note: SpotArrival.driveText(driveSeconds), notePending: drivePending,
                                             fillsHeight: true)
+                    .viewTypeBoundary()
             }
             .buttonStyle(.plain)
             .accessibilityValue(SpotArrival.driveSpoken(driveSeconds) ?? "")
@@ -784,13 +815,14 @@ struct OfficialSpotView: View {
                             .padding(.horizontal, JPSpace.m)
                     }
                     if !body.highlights.isEmpty {
-                        highlightList(body.highlights)
+                        highlightList(body.highlights).viewTypeBoundary()
                     }
                 }
+                .viewTypeBoundary()
             }
         }
         // 作例は本文の節が無くても出す（本文が作例だけの場所もある）
-        samplesSection
+        samplesSection.viewTypeBoundary()
         // 行く前に（公式の頁で確かめた時間、料金、行き方）。本文の節が無くても出す
         if let visit = spotBody?.visit { SpotVisitSection(visit: visit, isAbroad: shown.isAbroad) }
         if let body = spotBody, body.hasContent {
@@ -804,11 +836,12 @@ struct OfficialSpotView: View {
                                                   eyebrow: SpotScreen.sectionEyebrow(.guide).text,
                                                   spoken: SpotScreen.sectionEyebrow(.guide).spoken)
                     if !seasons.isEmpty {
-                        seasonGroup(seasons)
+                        seasonGroup(seasons).viewTypeBoundary()
                     }
                     if !times.isEmpty {
                         guideGroup(L("時間帯", "By time of day"),
                                    rows: times.map { (SpotBodyText.timeLabel($0.time) ?? "", $0.text) })
+                            .viewTypeBoundary()
                     }
                     if !body.compositionTips.isEmpty {
                         // 箇条と「構図一覧を見る ›」の間は 4pt（札 #519）
@@ -820,8 +853,9 @@ struct OfficialSpotView: View {
                                     bullet(tip)
                                 }
                             }
+                            .viewTypeBoundary()
                             if SpotCompositionLink.shows(tips: body.compositionTips) {
-                                compositionCatalogLink
+                                compositionCatalogLink.viewTypeBoundary()
                             }
                         }
                     }
@@ -844,6 +878,7 @@ struct OfficialSpotView: View {
                     .foregroundStyle(WebTheme.accent)
                 }
                 .padding(.horizontal, 16)
+                .viewTypeBoundary()
         }
     }
 
@@ -878,13 +913,13 @@ struct OfficialSpotView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: 12) {
                         ForEach(samples) { sample in
-                            sampleCard(sample)
+                            sampleCard(sample).viewTypeBoundary()
                         }
                     }
                     .padding(.horizontal, 16)
                 }
                 if ComposeGuide.showsEntry(sampleCount: samples.count) {
-                    composeEntry
+                    composeEntry.viewTypeBoundary()
                 }
             }
             .accessibilityElement(children: .contain)
@@ -1037,11 +1072,13 @@ struct OfficialSpotView: View {
                                               spoken: SpotScreen.sectionEyebrow(.light).spoken)
                 lightDateBar(SpotLight.dateLabel(sheet.ymd, offset: lightOffset, todayYMD: sheet.todayYMD),
                              note: SpotLight.planDayNote(planDay, showing: sheet.ymd))
+                    .viewTypeBoundary()
                 // v2 の札（`JPCard`・surface-1 と白 8% の縁）。朝と夕の間は札の中の線
                 JPCard {
                     ForEach(Array(sheet.blocks.enumerated()), id: \.offset) { index, block in
                         if index > 0 { JPCardDivider() }
                         lightBlock(block, guides: block.isMorning ? guides.morning : guides.evening)
+                            .viewTypeBoundary()
                     }
                 }
                 .padding(.horizontal, JPSpace.m)
@@ -1420,6 +1457,7 @@ struct OfficialSpotView: View {
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                     postButton
+                        .viewTypeBoundary()
                         .padding(.top, JPSpace.xs)
                 }
                 .padding(.horizontal, JPSpace.l)
@@ -1436,6 +1474,7 @@ struct OfficialSpotView: View {
                     }
                 }
                 postButton
+                    .viewTypeBoundary()
                     .padding(.horizontal, JPSpace.m)
             }
         }
@@ -1502,7 +1541,7 @@ struct OfficialSpotView: View {
                         NavigationLink {
                             OfficialSpotView(spot: item.spot, spots: spots, photos: photos, photosKnown: photosKnown)
                         } label: {
-                            nearbyRow(item.spot, km: item.km)
+                            nearbyRow(item.spot, km: item.km).viewTypeBoundary()
                         }
                         .buttonStyle(.plain)
                         .overlay(alignment: .top) { JPCardDivider() }
@@ -1576,6 +1615,46 @@ struct OfficialSpotView: View {
 
     /// 近くの撮影スポットの行の高さ（板 56）
     nonisolated static let nearbyRowHeight: CGFloat = 56
+}
+
+extension OfficialSpotView {
+    /// 段と部品ごとの具体的な型（`ScreenTypeStackTests` が入れ子の深さを測る・`PhotoDetailView.typeSegments` と同じ形）
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = OfficialSpotView
+        typealias D = ViewTypeDepth
+        return [
+            ("body", V.Body.self),
+            ("page", D.type { (v: V) in v.page }),
+            ("pageLoads", D.type { (v: V) in v.pageLoads }),
+            ("pageScroll", D.type { (v: V) in v.pageScroll }),
+            ("sendSheet", D.type { (v: V) in v.sendSheet }),
+            ("heroPhoto", D.type { (v: V, p: SpotImage) in v.heroPhoto(p) }),
+            ("heroWaiting", D.type { (v: V) in v.heroWaiting }),
+            ("heroMap", D.type { (v: V) in v.heroMap }),
+            ("header", D.type { (v: V, b: Bool) in v.header(onPhoto: b) }),
+            ("draftNotice", D.type { (v: V, s: String) in v.draftNotice(s) }),
+            ("actions", D.type { (v: V) in v.actions }),
+            ("actionButton", D.type { (v: V, a: SpotScreen.OfficialAction) in v.actionButton(a) }),
+            ("summary", D.type { (v: V) in v.summary }),
+            ("bodySections", D.type { (v: V) in v.bodySections }),
+            ("samplesSection", D.type { (v: V) in v.samplesSection }),
+            ("composeEntry", D.type { (v: V) in v.composeEntry }),
+            ("sampleCard", D.type { (v: V, s: SpotSample) in v.sampleCard(s) }),
+            ("lightSection", D.type { (v: V) in v.lightSection }),
+            ("lightDateBar", D.type { (v: V, s: String) in v.lightDateBar(s, note: nil) }),
+            ("lightBlock", D.type { (v: V, b: SpotLight.Block) in v.lightBlock(b, guides: []) }),
+            ("guideGroup", D.type { (v: V, s: String) in v.guideGroup(s, rows: []) }),
+            ("compositionCatalogLink", D.type { (v: V) in v.compositionCatalogLink }),
+            ("highlightList", D.type { (v: V, l: [String]) in v.highlightList(l) }),
+            ("seasonGroup", D.type { (v: V, s: [SpotBody.Seasonal]) in v.seasonGroup(s) }),
+            ("checkLine", D.type { (v: V) in v.checkLine }),
+            ("spotPhotos", D.type { (v: V) in v.spotPhotos }),
+            ("postButton", D.type { (v: V) in v.postButton }),
+            ("nearbySpots", D.type { (v: V) in v.nearbySpots }),
+            ("nearbyRow", D.type { (v: V, s: OfficialSpot) in v.nearbyRow(s, km: 0) }),
+            ("countrySpots", D.type { (v: V) in v.countrySpots }),
+        ]
+    }
 }
 
 /// スポットの写真の出典の1行「写真: 作者 / ライセンス」。**1本の文字のまま**

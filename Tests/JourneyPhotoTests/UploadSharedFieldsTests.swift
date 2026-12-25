@@ -140,6 +140,48 @@ final class UploadSharedFieldsTests: XCTestCase {
         XCTAssertNil(fourth.coordsToSend(spots: []), "空にした撮影地を写したのに座標を送る")
     }
 
+    /// 🔴 1枚目に撮影地が入っていない（位置の無い写真）なら、2枚目から後の自動で入った撮影地を消さない（2026-12-25）
+    func testLeadWithoutAPlaceDoesNotWipeTheOthers() async {
+        scriptUpload()
+        let m = model()
+        let coords = Photo.Coords(lat: 35.0, lng: 135.7)
+        var second = photo(2, coords: coords)
+        second.fillAutomatically("京都市")
+        m.items = [photo(1), second]
+        m.items[0].title = "冬の旅"
+        XCTAssertTrue(m.sharesFields, "前提: 1組で書いている")
+        XCTAssertTrue(UploadSharedFields.othersKeepOwnPlace(m.items), "ほかの写真が自分の撮影地で送られることを言わない")
+        await m.submit()
+        let bodies = saveBodies()
+        XCTAssertEqual(bodies.map { $0["location"] as? String ?? "" }, ["", "京都市"], "2枚目の撮影地が消えた")
+        XCTAssertEqual((bodies.last?["coords"] as? [String: Any])?["lat"] as? Double, coords.lat)
+        XCTAssertEqual(bodies.compactMap { $0["title"] as? String }, ["冬の旅", "冬の旅"], "題は今までどおり写す")
+        // 候補から場所を選んだ・本人が空にした先頭は「入っていない」ではない（写す）
+        var cleared = photo(3)
+        cleared.fillAutomatically("観音寺市")
+        cleared.location = ""
+        XCTAssertFalse(cleared.hasNoPlace)
+        XCTAssertTrue(second.takesPlace(from: cleared))
+        XCTAssertFalse(UploadSharedFields.othersKeepOwnPlace([cleared, second]))
+    }
+
+    /// 撮影地の引き直しを止めるのは、撮影地を写す写真だけ（2026-12-25）
+    func testPlaceLookupIsStoppedOnlyWhenThePlaceIsCopied() async {
+        ScriptedProtocol.reset()
+        let m = model()
+        m.useLocationOwner("u1")
+        m.append(photo(1).prepared)
+        m.append(photo(2, coords: Photo.Coords(lat: 35.0, lng: 135.7)).prepared)
+        let second = m.items[1].id
+        XCTAssertNotNil(m.placeTasks[second], "前提: 2枚目の撮影地を引いている")
+        m.applySharedFields()
+        XCTAssertNotNil(m.placeTasks[second], "写す撮影地が無いのに、2枚目の引き直しを止めた")
+        m.items[0].location = "高屋神社"
+        m.applySharedFields()
+        XCTAssertNil(m.placeTasks[second], "写した撮影地を、引き直しが上書きしうる")
+        XCTAssertEqual(m.items[1].location, "高屋神社")
+    }
+
     /// 欄に見えているのは先頭の地名だけなので、ほかの写真が自分の撮影地で送られる時だけ一言を出す
     func testOwnPlaceNoteOnlyWhenOthersDiffer() {
         var a = photo(1, coords: Photo.Coords(lat: 34.1, lng: 133.6)); a.fillAutomatically("観音寺市")

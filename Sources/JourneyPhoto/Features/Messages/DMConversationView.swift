@@ -240,16 +240,16 @@ struct DMConversationView: View {
             case .unavailable:
                 unavailableState
             case .loaded:
-                if isIncomingRequest { requestBand }
-                thread
+                if isIncomingRequest { requestBand.viewTypeBoundary() }
+                thread.viewTypeBoundary()
                 // 場所が1つでも出た会話にだけ（リクエストの帯と重ねない・送れない会話にも出す——読めた写真から作れる）
                 if tripOffered, !tripFound.isEmpty {
                     DMTripBand(count: tripFound.count) { showTrip = true }
                 }
                 if attach.isOpen && canAttach {
-                    attachTray.transition(reduceMotion ? .opacity : .move(edge: .bottom))
+                    attachTray.viewTypeBoundary().transition(reduceMotion ? .opacity : .move(edge: .bottom))
                 }
-                footer
+                footer.viewTypeBoundary()
             }
         }
         // 届いたリンクのうち、このサイトの写真・人・観光スポットは会話の上に積む
@@ -283,10 +283,10 @@ struct DMConversationView: View {
         .navigationTitle(peerName)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .principal) { header }
+            ToolbarItem(placement: .principal) { header.viewTypeBoundary() }
             ToolbarItem(placement: .topBarTrailing) {
                 // まだ会話が無い間は出さない（通報・削除する会話が無い）
-                if phase == .loaded && !isNew { moreMenu }
+                if phase == .loaded && !isNew { moreMenu.viewTypeBoundary() }
             }
         }
         .navigationDestination(isPresented: $showProfile) {
@@ -346,6 +346,7 @@ struct DMConversationView: View {
                 tripCandidates = nil
             }
         }
+        .viewTypeBoundary()
         // 写真の撮影地を撮影スポットに当てる索引と、座標を引く公開の写真（写真のある会話だけ・控えを使う口）
         // 読めなかった回は、電波が戻ったら読み直す（id に圏外かどうかを入れる）
         .task(id: "\(tripOffered && log.messages.contains(where: \.hasPhoto))#\(connectivity.isOffline)") {
@@ -386,7 +387,7 @@ struct DMConversationView: View {
         // この会話の通知が前面で届いた: 10秒を待たずに読み直す
         .onChange(of: router.dmArrival) { _, arrival in
             guard arrival.conversationId == conversationId, phase == .loaded else { return }
-            Task { await refreshSince() }
+            Task { await readArrival() }
         }
         .onChange(of: connectivity.isOffline) { _, offline in
             if !offline, phase == .failed { Task { await load() } }
@@ -518,6 +519,7 @@ struct DMConversationView: View {
                 .accessibilityIdentifier("dm.band.decline")
             }
             .disabled(working || connectivity.isOffline)
+            .viewTypeBoundary()
         }
         .padding(.horizontal, 14)
         .padding(.top, JPSpace.s)
@@ -586,6 +588,8 @@ struct DMConversationView: View {
                     }
                     Color.clear.frame(height: 1).id(Self.bottomId)
                 }
+                // 並び（`LazyVStack`）ごと型の境目で切る（札 #1068・`viewTypeBoundary`）。行は切らない（行の数を先に数えられるままにする）
+                .viewTypeBoundary()
                 .padding(.horizontal, JPSpace.gutter)
                 .padding(.top, JPSpace.xxs)
                 .padding(.bottom, JPSpace.s)
@@ -1086,26 +1090,33 @@ struct DMConversationView: View {
 
     // MARK: - 読む
 
+    /// 会話を読んだ 404 を「これから始まる」と読んでよいか（`DMStart.startsNew`）
+    private var startsNew: Bool {
+        DMStart.startsNew(hasSeed: startingWith != nil, hasRead: meta != nil, blocked: iBlockedPeer)
+    }
+
     private func load() async {
         if meta == nil {
             phase = .loading
             // 会話を描き直すので、下から見せる
             follow = DMBottomFollow()
         }
+        // 読み始めたときの通（待っている間に送れた1通を、置き換えで消さない・グループの会話と同じ・2026-12-25）
+        let startedWith = Set(log.messages.map(\.id))
         do {
             let fetched = try await environment.dm.conversation(conversationId)
             guard !Task.isCancelled else { return }
             meta = fetched
-            log.replace(with: fetched.items)
+            log.replace(with: fetched.items, keepingAddedSince: startedWith)
             forgetArrived()
             phase = .loaded
             await markRead()
-        } catch let refused as DMService.Refused where DMStart.loadOutcome(refused, starting: startingWith != nil) == .opensEmpty {
+        } catch let refused as DMService.Refused where DMStart.loadOutcome(refused, starting: startsNew) == .opensEmpty {
             // まだ会話が無い＝これから始まる（会話を始める入口から開いたときだけ）。**道そのものが無い 404** は含めない
             guard !Task.isCancelled else { return }
             isNew = true
             phase = .loaded
-        } catch let refused as DMService.Refused where DMStart.loadOutcome(refused, starting: startingWith != nil) == .unavailable {
+        } catch let refused as DMService.Refused where DMStart.loadOutcome(refused, starting: startsNew) == .unavailable {
             phase = .unavailable
         } catch {
             guard !Task.isCancelled else { return }
@@ -1124,9 +1135,21 @@ struct DMConversationView: View {
         }
     }
 
+    /// この会話の通知が前面で届いた。まだ会話が無い画面を開いている間に相手から先に届いた回は、できた会話をはじめから読む
+    /// （2026-12-25。前は `since` が無いので何も読まず、帯も出ず画面にも出なかった）
+    private func readArrival() async {
+        if DMStart.adoptsOnArrival(isNew: isNew, hasRead: meta != nil) {
+            await adoptCreatedConversation()
+        } else {
+            await refreshSince()
+        }
+    }
+
     /// 前に読んだ時刻より後の分だけ読む。相手の新しい1通があれば既読にする
     private func refreshSince() async {
         guard let since = meta?.t else { return }
+        // 読み始めたときの通（`load` と同じ）
+        let startedWith = Set(log.messages.map(\.id))
         let fetched: DMConversation
         do {
             fetched = try await environment.dm.conversation(conversationId, since: since)
@@ -1144,7 +1167,7 @@ struct DMConversationView: View {
         meta = fetched
         // 前に読んだ後に送信の取り消しがあった: 差分ではなく全部が来るので置き換える（消えた1通を画面から外す）
         if fetched.full {
-            log.replace(with: fetched.items)
+            log.replace(with: fetched.items, keepingAddedSince: startedWith)
         } else {
             log.merge(fetched.items)
         }
@@ -1322,13 +1345,15 @@ struct DMConversationView: View {
         TypingDrafts.remember(restored, on: .dm(conversationId))
     }
 
-    /// 1通目のあと、できた会話を読む。読めたら空の会話から抜ける（残りの通数はサーバーの値へ）。
-    /// 読めなかった回は手元の数のまま（次に送れたときにもう一度読む）
+    /// 1通目のあと（または相手から先に届いたとき）、できた会話を読む。読めたら空の会話から抜ける（残りの通数はサーバーの値へ）。
+    /// 読めなかった回は手元の数のまま（次に送れたとき・届いたときにもう一度読む）
     private func adoptCreatedConversation() async {
         if let fetched = try? await environment.dm.conversation(conversationId), !fetched.unchanged {
             meta = fetched
             log.merge(fetched.items)
             isNew = false
+            // 相手の通が入っていた: いま見せたので既読にする（`refreshSince` と同じ）
+            if fetched.items.contains(where: { !$0.mine }) { await markRead() }
         }
         await store.refresh(service: environment.dm, owner: auth.userId)
     }
@@ -1482,5 +1507,33 @@ struct DMConversationView: View {
         guard iBlockedPeer else { return }
         store.apply { $0.removing(conversationId) }
         dismiss()
+    }
+}
+
+extension DMConversationView {
+    /// 段と部品ごとの具体的な型（`ScreenTypeStackTests` が入れ子の深さを測る）。部品を足したらここにも足す
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = DMConversationView
+        typealias D = ViewTypeDepth
+        return [
+            ("body", V.Body.self),
+            ("header", D.type { (v: V) in v.header }),
+            ("headerName", D.type { (v: V) in v.headerName }),
+            ("moreMenu", D.type { (v: V) in v.moreMenu }),
+            ("requestBand", D.type { (v: V) in v.requestBand }),
+            ("thread", D.type { (v: V) in v.thread }),
+            ("bubbleMenu", D.type { (v: V, a: DMMessage, b: String) in v.bubbleMenu(a, text: b) }),
+            ("unsendButton", D.type { (v: V, a: DMMessage) in v.unsendButton(a) }),
+            ("newIntro", D.type { (v: V) in v.newIntro }),
+            ("storyCard", D.type { (v: V, a: DMMessage) in v.storyCard(for: a) }),
+            ("photoCard", D.type { (v: V, a: DMMessage) in v.photoCard(for: a) }),
+            ("tripPlanCard", D.type { (v: V, a: DMMessage) in v.tripPlanCard(for: a) }),
+            ("footer", D.type { (v: V) in v.footer }),
+            ("composer", D.type { (v: V) in v.composer }),
+            ("photoDraftRow", D.type { (v: V, a: DMPhotoDraft) in v.photoDraftRow(a) }),
+            ("attachTray", D.type { (v: V) in v.attachTray }),
+            ("noteRow", D.type { (v: V, a: String, b: Bool) in v.noteRow(a, error: b) }),
+            ("unavailableState", D.type { (v: V) in v.unavailableState }),
+        ]
     }
 }

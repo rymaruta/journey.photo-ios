@@ -3,7 +3,7 @@ import Combine
 
 /// メッセージの受信箱の控え（札 #505・2026-11-10）。**ホームの吹き出しの点と、受信箱・リクエストの画面が同じ1つを見る**。
 ///
-/// - 点は「受信箱に未読の会話がある」ときだけ（リクエストでは出さない・板の決まり）。数え方は `DMInbox.unreadConversations`
+/// - 点は「受信箱に未読の会話がある」ときだけ（リクエストでは出さない・板の決まり）。数え方は `hasUnread`（1対1、グループ、旅行プランの会話）
 /// - **最後に読めた一覧を残す**（圏外の帯の下に出す・板「圏外: 最後に読めた会話を残し、上に帯」）
 /// - 人が替わったら捨てる（前の人の会話を次の人に見せない）。読み込みは世代で古い答えを捨てる（`RootView.refreshUnread` と同じ）
 @MainActor
@@ -24,6 +24,9 @@ final class DMInboxStore: ObservableObject {
     /// グループの口がこのサーバーに在るか。**今の人で一覧が1回でも読めたときだけ真**（本番にまだ口が無い間・
     /// 古いサーバーの 404・403・圏外では入口を出さず、今の1対1のまま・2026-11-20 判断）
     @Published private(set) var groupsAvailable = false
+    /// 旅行プランの会話（入っている共有プラン・2026-11-12）。読めなければ前の一覧のまま（1対1の一覧は止めない）。
+    /// 2026-12-25: 受信箱の画面からここへ移した。前は受信箱を開くまで読まず、未読がホームの吹き出しの点に出なかった
+    @Published private(set) var trips: [TripInboxItem] = []
     /// 相互フォローの控え（2026-11-20 owner 判断・1対1の「人を足す」を出すか）。読んでから 5 分は読み直さない
     @Published private(set) var mutual: MutualFollow = .unknownAll
     private var mutualAt: Date?
@@ -35,6 +38,7 @@ final class DMInboxStore: ObservableObject {
     private(set) var owner: String?
     private var generation = 0
     private var groupGeneration = 0
+    private var tripGeneration = 0
     /// まだ一覧を読めていない間に手元で置いた変化（既読・削除・承認）。**読めた答えの上に重ねる**
     private var pendingChanges: [(DMInbox) -> DMInbox] = []
     /// グループの一覧の読み直しの途中に手元で変えた分（読めた答えに重ねる・札 #694）
@@ -44,9 +48,30 @@ final class DMInboxStore: ObservableObject {
 
     init() {}
 
-    /// 吹き出しの点を出すか（1対1の未読の会話か、未読のグループ）
+    /// 吹き出しの点を出すか（1対1の未読の会話か、未読のグループか、旅行プランの会話の未読）
     func hasUnread(hiding blocked: Set<String>) -> Bool {
         inbox.unreadConversations(hiding: blocked) > 0 || (groupsAvailable && groups.unreadGroups() > 0)
+            || trips.contains { $0.unread > 0 }
+    }
+
+    /// 旅行プランの会話の一覧を読み直す。読めなければ前の一覧のまま。**アイコンの数字には足さない**（サーバーの数え方と同じ）
+    func refreshTrips(service: TripShareService, owner: String?) async {
+        use(owner: owner)
+        guard owner != nil else { return }
+        tripGeneration += 1
+        let mine = tripGeneration
+        guard let fetched = try? await service.inbox(), mine == tripGeneration, owner == self.owner else { return }
+        // 仲間が1人だけ（自分だけ）のプランは会話の相手がいないので並べない
+        let next = fetched.filter { $0.members.count > 1 }
+        if next != trips { trips = next }
+    }
+
+    /// 旅行プランの会話を読んだ（サーバーは読んだ人の側を既読にする）。旅行プランの頁から直に読んだ回も、点をすぐ消す。
+    /// 読む前に始まっていた一覧の読み直しの答えは使わない（点が戻る）
+    func markTripRead(_ planId: String) {
+        guard let index = trips.firstIndex(where: { $0.planId == planId && $0.unread > 0 }) else { return }
+        tripGeneration += 1
+        trips[index].unread = 0
     }
 
     /// リクエストの棚の数（1対1のリクエストと、グループの招待）
@@ -127,6 +152,8 @@ final class DMInboxStore: ObservableObject {
         groupGeneration += 1
         pendingGroupChanges = []
         groupsRefreshing = false
+        trips = []
+        tripGeneration += 1
         mutual = .unknownAll
         mutualAt = nil
     }

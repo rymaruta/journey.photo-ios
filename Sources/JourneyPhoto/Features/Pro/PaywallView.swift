@@ -275,6 +275,8 @@ struct PaywallView: View {
             dismiss()
         case .nothing:
             show(L("復元できる購入はありませんでした。", "No purchases to restore."), error: false)
+        case .cancelled:
+            break
         case .refused(let refusal):
             show(PurchaseDelivery.message(for: refusal), error: false)
         case .failed(let text):

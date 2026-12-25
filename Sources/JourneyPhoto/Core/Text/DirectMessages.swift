@@ -832,6 +832,18 @@ enum DMStart {
         return refused.status == 404 ? .unavailable : .failed
     }
 
+    /// 会話を読んだ 404 を「まだ会話が無い＝これから始まる」と読んでよいか（`loadOutcome` の `starting`）。
+    /// 会話を始める入口から開いた画面でも、**一度読めた会話の 404**（見ている間にブロックした・消えた）と、
+    /// **自分がブロックしている相手**は「これから始まる」ではない。前は、会話 → プロフィールでブロックして戻ると、
+    /// やりとりが残ったまま新しい会話の画面になっていた（2026-12-25）
+    static func startsNew(hasSeed: Bool, hasRead: Bool, blocked: Bool) -> Bool {
+        hasSeed && !hasRead && !blocked
+    }
+
+    /// この会話の通知が届いたとき、できた会話をはじめから読むか（まだ会話の無い相手の画面を開いている間に、
+    /// 相手から先に届いた・2026-12-25）。一度読めていれば、いつもの読み直し（`since`）でよい
+    static func adoptsOnArrival(isNew: Bool, hasRead: Bool) -> Bool { isNew && !hasRead }
+
     /// 承認前に送れる残りの通数。まだ会話が無い間は手元で数え（`newSent` は送れた通数）、会話があればサーバーの値
     static func remainingBeforeApproval(isNew: Bool, newSent: Int, server: Int?) -> Int? {
         isNew ? max(0, DMRules.requestLimit - newSent) : server
@@ -974,6 +986,41 @@ enum DMPhotoSend {
         guard let id = DMStart.conversationId(me: me, peer: peerId), !photoId.isEmpty else { throw Failure.invalid }
         return try await service.send(id, text: text.trimmingCharacters(in: .whitespacesAndNewlines),
                                       clientId: clientId, photoId: photoId)
+    }
+
+    /// 送れなかった1通の鍵（送る物（写真か観光スポット）、相手、文ごと・2026-12-25）。
+    ///
+    /// 🔴 **押し直しは同じ鍵で送る。** 答えだけ落ちて届いていた回に新しい鍵で送ると、同じ写真が2通届いていた
+    /// （サーバーは同じ鍵の2通目を入れない）。送れたら忘れる——もう一度送りたい人の2通目は別の1通。
+    /// 文を直したら別の1通なので鍵も替わる
+    struct Keys: Equatable {
+        private struct Message: Hashable {
+            let itemId: String
+            let peerId: String
+            let text: String
+        }
+        private var pending: [Message: String] = [:]
+
+        init() {}
+
+        private static func message(_ itemId: String, _ peerId: String, _ text: String) -> Message {
+            Message(itemId: itemId, peerId: peerId, text: text.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+
+        /// この1通の鍵。前に送れなかった同じ1通なら、そのときの鍵
+        mutating func key(itemId: String, peerId: String, text: String = "",
+                          make: () -> String = DMRules.newClientId) -> String {
+            let message = Self.message(itemId, peerId, text)
+            if let kept = pending[message] { return kept }
+            let made = make()
+            pending[message] = made
+            return made
+        }
+
+        /// 送れた
+        mutating func sent(itemId: String, peerId: String, text: String = "") {
+            pending[Self.message(itemId, peerId, text)] = nil
+        }
     }
 }
 

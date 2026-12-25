@@ -106,6 +106,12 @@ final class UploadDraftStore {
         /// 「一緒に行った人」に選んだ人（2026-12-21）。前は入れておらず、開き直すと黙って消えていた。
         /// 選んでいなければ nil。前の版の下書きには無い（nil）
         var companions: [Companion]? = nil
+        /// 撮影地・題・説明を写真ごとに書いていたか（2026-12-25・`UploadSharedFields.draftMark`）。残さないと開き直したときに
+        /// 1組へ畳まれ、本人が消した撮影地に先頭の地名と写真の座標が付いた。前の版の下書きには無い（nil＝書いた値から決める）
+        var writesPerPhoto: Bool? = nil
+        /// 旅の写真からの投稿か（`UploadViewModel.fromTripImport`・2026-12-25）。残さないと、開き直して送ったときに
+        /// 旅の記録の一冊の束にならない。前の版の下書きには無い（nil）
+        var fromTrip: Bool? = nil
 
         /// 選んだ人（`FollowUser` の写し）。付けてよい相手かは送るときにサーバーが見る
         struct Companion: Codable, Equatable {

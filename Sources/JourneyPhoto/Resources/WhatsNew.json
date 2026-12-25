@@ -2,6 +2,17 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.6.14",
+      "date": "2026-12-25",
+      "items": [
+        {
+          "symbol": "textformat",
+          "title": { "ja": "ストーリーの文字は1つの入口から", "en": "One way to add story text" },
+          "detail": { "ja": "「文字」か写真の上を押すと、すぐに書けます。写真が何枚かあるときは「すべてに入れる」で、どの写真にも同じ文字を入れられます。「投稿として残す」を使うと、書いた文字が題になります。", "en": "Tap Text or the photo itself and start typing. With several photos, you can add the same text to all of them. If you keep the story as a post, your text becomes its title." }
+        }
+      ]
+    },
+    {
       "version": "1.6.11",
       "date": "2026-12-25",
       "items": [

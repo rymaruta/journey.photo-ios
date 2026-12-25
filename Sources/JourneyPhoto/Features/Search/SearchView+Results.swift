@@ -41,15 +41,17 @@ extension SearchView {
                         .frame(minHeight: JPHeight.tallRow)
                         // `.plain` は字と絵の上だけが当たる——間の空き（Spacer）も押せるように
                         .contentShape(Rectangle())
+                        .viewTypeBoundary()
                     }
                     .buttonStyle(.plain)
                 }
             }
             .padding(.horizontal, 16)
+            .viewTypeBoundary()
         }
 
         if model.scope.showsPhotos {
-            spotResults
+            spotResults.viewTypeBoundary()
             photoResults
         } else if users.isEmpty, Self.showsPeopleNoHit(query: searched, searching: model.isSearching,
                                                        failed: model.usersFailed, tooShort: model.peopleQueryTooShort) {
@@ -141,7 +143,7 @@ extension SearchView {
                             OfficialSpotView(spot: spot, spots: officialSpots, photos: model.everything,
                                              photosKnown: SpotScreen.photosKnown(loadFailed: model.loadFailed || !model.hasLoaded, photos: model.everything))
                         } label: {
-                            spotRow(spot)
+                            spotRow(spot).viewTypeBoundary()
                         }
                         .buttonStyle(.plain)
                         .spotWishFlag(spot, inset: JPSpace.m)
@@ -276,6 +278,7 @@ extension SearchView {
             }
         }
         .padding(.horizontal, 16)
+        .viewTypeBoundary()
 
         // 季節・時間帯の分け方（撮影日・撮影時刻のどちらで、どこで区切ったか）を隠さない
         if let note = model.timeFilter.note {
@@ -292,7 +295,7 @@ extension SearchView {
             // v2（Components 06）: 回る印ではなく格子の形の灰の骨格
             JPLoadingState(kind: .grid)
         } else if model.shown.isEmpty {
-            emptyPhotoResults
+            emptyPhotoResults.viewTypeBoundary()
         } else {
             SearchGrid(photos: model.shown)
         }
@@ -328,7 +331,7 @@ extension SearchView {
                     .multilineTextAlignment(.center)
                 // 観光スポットにも当たらないときは、名前と読みの近いものを「もしかして」で（3件まで）
                 if spotHitsResult.isEmpty, !spotHitsResult.pending, didYouMean.query == searched, !didYouMean.spots.isEmpty {
-                    didYouMeanList(didYouMean.spots)
+                    didYouMeanList(didYouMean.spots).viewTypeBoundary()
                 }
                 // 打った語を地図へ持っていく（地図で打ち直させない。タグの語は除く）。
                 // 2026-11-16 判断（A10・案の模型）: 0件の画面の一手なので**主ボタン**（写真の無い画面＝真鍮の塗りに墨・高さ 50）
@@ -373,7 +376,7 @@ extension SearchView {
                                          photosKnown: SpotScreen.photosKnown(loadFailed: model.loadFailed || !model.hasLoaded,
                                                                              photos: model.everything))
                     } label: {
-                        spotRow(spot)
+                        spotRow(spot).viewTypeBoundary()
                     }
                     .buttonStyle(.plain)
                     .spotWishFlag(spot, inset: JPSpace.m)
@@ -382,5 +385,22 @@ extension SearchView {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityIdentifier("search.didYouMean")
+    }
+}
+
+extension SearchView {
+    /// 段と部品ごとの具体的な型（`ScreenTypeStackTests` が入れ子の深さを測る）。部品を足したらここにも足す
+    static func resultTypeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = SearchView
+        typealias D = ViewTypeDepth
+        return [
+            ("results", D.type { (v: V) in v.results }),
+            ("spotResults", D.type { (v: V) in v.spotResults }),
+            ("spotRow", D.type { (v: V, a: OfficialSpot) in v.spotRow(a) }),
+            ("photoResults", D.type { (v: V) in v.photoResults }),
+            ("photoResultsBody", D.type { (v: V) in v.photoResultsBody }),
+            ("emptyPhotoResults", D.type { (v: V) in v.emptyPhotoResults }),
+            ("didYouMeanList", D.type { (v: V, a: [OfficialSpot]) in v.didYouMeanList(a) }),
+        ]
     }
 }

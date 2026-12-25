@@ -4,7 +4,8 @@ import Foundation
 
 /// #404（2026-10-29）: ストーリーを作る画面で、**何も書いていない「ひとことを書く」の欄が写真の真ん中に
 /// 出続けて写真を隠した**（owner「ひとことを書くに何も入力しなかった場合も残っちゃうの嫌だな」）。
-/// 空で打っていない欄は描かない。入口は写真を押す（Instagram の文字入れと同じ）・右の「文字」・一度だけの案内。
+/// 空で打っていない欄は描かない。2026-12-22 から欄は前の版の下書きのひとことにだけ使い、新しく書くのは
+/// 「文字」1つ。入口は写真を押す（Instagram の文字入れと同じ）・右の「文字」・一度だけの案内。
 /// 曲の札は欄が出ていなければ真ん中に置き、欄が出たら置いたままの札だけ欄の外へ置き直す
 final class StoryEmptyCaptionTests: XCTestCase {
 
@@ -24,42 +25,41 @@ final class StoryEmptyCaptionTests: XCTestCase {
 
     // MARK: - 欄を描くか
 
-    /// 🔴 空で打っていない欄は描かない。打っている・打ち始めた直後・書いてあるときは描く
+    /// 🔴 空で打っていない欄は描かない。打っている・書いてあるときは描く
     func testEmptyUnfocusedCaptionIsNotDrawn() {
-        XCTAssertFalse(StoryTextEditing.showsCaptionField(caption: "", focused: false, opening: false),
-                       "空で打っていない欄が写真の上に残る")
-        XCTAssertTrue(StoryTextEditing.showsCaptionField(caption: "", focused: true, opening: false))
-        XCTAssertTrue(StoryTextEditing.showsCaptionField(caption: "", focused: false, opening: true),
-                      "打ち始めた直後に欄が無いと、ピントを渡せない")
-        XCTAssertTrue(StoryTextEditing.showsCaptionField(caption: "夕方の港で", focused: false, opening: false),
-                      "書いたひとことが消える")
+        XCTAssertFalse(StoryTextEditing.showsCaptionField(caption: "", focused: false), "空で打っていない欄が写真の上に残る")
+        XCTAssertTrue(StoryTextEditing.showsCaptionField(caption: "", focused: true))
+        XCTAssertTrue(StoryTextEditing.showsCaptionField(caption: "夕方の港で", focused: false),
+                      "前の版の下書きのひとことが消える")
     }
 
     // MARK: - 写真を押したとき
 
-    func testTappingThePhotoStartsAndEndsTheCaption() {
-        XCTAssertEqual(StoryTextEditing.photoTap(caption: "", captionFocused: false, voteOpen: false), .startCaption)
-        XCTAssertEqual(StoryTextEditing.photoTap(caption: "", captionFocused: true, voteOpen: false), .endCaption)
-        XCTAssertEqual(StoryTextEditing.photoTap(caption: "港", captionFocused: true, voteOpen: false), .endCaption)
-        XCTAssertEqual(StoryTextEditing.photoTap(caption: "港", captionFocused: false, voteOpen: false), .none,
-                       "書いてあるのに写真を触るたびにキーボードが出る")
-        XCTAssertEqual(StoryTextEditing.photoTap(caption: "", captionFocused: false, voteOpen: true), .closeVote,
-                       "投票の欄を閉じる指で、ひとことまで打ち始めた")
+    /// 写真を押すと右の「文字」と同じく書き始める。もう文字があれば何もしない（触るたびにキーボードが出るのは煩い）
+    func testTappingThePhotoStartsText() {
+        XCTAssertEqual(StoryTextEditing.photoTap(hasText: false, captionFocused: false, voteOpen: false), .startText)
+        XCTAssertEqual(StoryTextEditing.photoTap(hasText: true, captionFocused: false, voteOpen: false), .none)
+        XCTAssertEqual(StoryTextEditing.photoTap(hasText: true, captionFocused: true, voteOpen: false), .endCaption)
+        XCTAssertEqual(StoryTextEditing.photoTap(hasText: false, captionFocused: false, voteOpen: true), .closeVote,
+                       "投票の欄を閉じる指で、文字まで打ち始めた")
+        XCTAssertFalse(StoryTextEditing.hasText(caption: "", overlays: [TextOverlay(text: "🌸", kind: .stamp)]))
+        XCTAssertTrue(StoryTextEditing.hasText(caption: "", overlays: [TextOverlay(text: "港")]))
+        XCTAssertTrue(StoryTextEditing.hasText(caption: "港", overlays: []), "前の版のひとことに重ねて書き始める")
     }
 
     // MARK: - 入口の案内（端末に1回だけ）
 
-    func testCaptionHintShowsOncePerDeviceAndOnlyWhenEmpty() throws {
+    func testTextHintShowsOncePerDeviceAndOnlyWhenEmpty() throws {
         let name = "StoryEmptyCaptionTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
-        XCTAssertFalse(StoryTextEditing.shouldShowCaptionHint(caption: "港", defaults: defaults))
-        XCTAssertTrue(StoryTextEditing.shouldShowCaptionHint(caption: "", defaults: defaults))
-        StoryTextEditing.markCaptionHintShown(defaults: defaults)
-        XCTAssertFalse(StoryTextEditing.shouldShowCaptionHint(caption: "", defaults: defaults), "毎回出る")
-        XCTAssertGreaterThan(StoryTextEditing.captionHintSeconds, 0)
-        XCTAssertLessThanOrEqual(StoryTextEditing.captionHintSeconds, 6, "案内が写真の上に長く残る")
-        XCTAssertEqual(StoryTextEditing.captionHint, L("写真を押すと、ひとことを書けます", "Tap the photo to add a caption"))
+        XCTAssertFalse(StoryTextEditing.shouldShowTextHint(hasText: true, defaults: defaults))
+        XCTAssertTrue(StoryTextEditing.shouldShowTextHint(hasText: false, defaults: defaults))
+        StoryTextEditing.markTextHintShown(defaults: defaults)
+        XCTAssertFalse(StoryTextEditing.shouldShowTextHint(hasText: false, defaults: defaults), "毎回出る")
+        XCTAssertGreaterThan(StoryTextEditing.textHintSeconds, 0)
+        XCTAssertLessThanOrEqual(StoryTextEditing.textHintSeconds, 6, "案内が写真の上に長く残る")
+        XCTAssertEqual(StoryTextEditing.textHint, L("写真を押すと、文字を書けます", "Tap the photo to add text"))
     }
 
     // MARK: - 曲の札の置き場
@@ -127,21 +127,16 @@ final class StoryEmptyCaptionTests: XCTestCase {
         XCTAssertTrue(field.contains(".opacity(captionShown ? 1 : 0)"), "空の欄を隠していない")
         XCTAssertTrue(field.contains(".allowsHitTesting(captionShown)"), "見えない欄が写真を押す指を取る")
         XCTAssertTrue(field.contains(".accessibilityHidden(!captionShown)"))
-        XCTAssertTrue(composer.contains("StoryTextEditing.showsCaptionField(caption: caption, focused: captionFocused, opening: captionOpening)"))
+        XCTAssertTrue(composer.contains("StoryTextEditing.showsCaptionField(caption: caption, focused: captionFocused)"))
         // 写真を押すと打ち始める
-        XCTAssertTrue(composer.contains("onTapPhoto: { tapPhoto() }"), "写真を押してもひとことを打ち始めない")
-        // 逃げ道（2026-12-21 案6: 「…」から右の「文字」の選択肢へ移った）
-        let choose = slice(composer, from: "private func chooseText(", to: "private var addRows: [StoryComposeRail.AddRow]")
-        XCTAssertTrue(choose.contains("case .caption: startCaption(after: delay)"), "「文字」に「ひとことを書く」が無い／閉じ切る前に開く")
-        // 写真の上の文字も選択肢が閉じ切ってから開く（閉じる動きの最中だとキーボードが出ない）。押した1枚と違えば開かない
-        XCTAssertTrue(choose.contains("let delay = StoryComposeRail.openDelay(after: choice)"))
-        XCTAssertTrue(choose.contains("try? await Task.sleep(for: delay)"), "写真の上の文字を閉じ切る前に開く")
-        XCTAssertTrue(choose.contains("guard StoryComposeRail.opensAfterWait(typing: typingId != nil, pressedShot: pressedShot,"),
-                      "待ち明けに打ち中・別の写真かを見ていない")
-        XCTAssertTrue(StoryComposeRail.TextChoice.allCases.contains(.caption))
-        XCTAssertEqual(StoryComposeRail.TextChoice.caption.title(captionEmpty: true), L("ひとことを書く", "Write a caption"))
+        XCTAssertTrue(composer.contains("onTapPhoto: { tapPhoto() }"), "写真を押しても書き始めない")
+        XCTAssertTrue(composer.contains("case .startText: startNewText()"))
+        // 右の「文字」は選ばせずにすぐ書く（2026-12-22）
+        let rail = slice(composer, from: "private var textRailButton: some View", to: "private var addRows: [StoryComposeRail.AddRow]")
+        XCTAssertTrue(rail.contains("Button { startNewText() }"))
+        XCTAssertFalse(rail.contains("confirmationDialog"), "「文字」を押してからまた選ばせている")
         // 案内は写真の上なので白・真鍮は使わない
-        let hint = slice(composer, from: "private var captionHint: some View", to: "private func offerCaptionHint()")
+        let hint = slice(composer, from: "private var textHint: some View", to: "private func offerTextHint()")
         XCTAssertTrue(hint.contains(".foregroundStyle(.white)"))
         XCTAssertFalse(hint.contains("WebTheme.accent"), "写真の上に真鍮を置いた")
         XCTAssertTrue(hint.contains(".frame(minHeight: WebTheme.minTapTarget)"))
@@ -155,26 +150,12 @@ final class StoryEmptyCaptionTests: XCTestCase {
 
     // MARK: - 見直しの直し（2026-10-29）
 
-    /// 🔴 ピントは「欄を出した」状態が反映された後に渡す（`Task.yield()` は描き直しの後を保証しない）。
-    /// ピントが入らなかったときに下ろすのは、空のときだけ
-    func testFocusIsHandedAfterTheFieldIsShown() throws {
-        let composer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
-        let start = slice(composer, from: "private func startCaption(after", to: "private func captionOpened()")
-        XCTAssertFalse(start.contains("captionFocused = true"), "欄を出す前の同じ回にピントを渡している")
-        XCTAssertFalse(start.contains("Task.yield()"))
-        XCTAssertTrue(composer.contains(".onChange(of: captionOpening) { _, opening in if opening { captionOpened() } }"))
-        let opened = slice(composer, from: "private func captionOpened()", to: "private func tapPhoto()")
-        XCTAssertTrue(opened.contains("captionFocused = true"))
-        XCTAssertTrue(opened.contains("if !captionFocused && caption.isEmpty { captionOpening = false }"),
-                      "書いてある欄まで下ろす／空の欄を出したままにする")
-    }
-
     /// 🔴 下書きを開いた・欄を測っただけでは曲の札を動かさない（開いたときの中身とずれて、閉じるときに確認が出た）。
     /// 動かすのは打ち始めた・打っている間だけ
     func testStickersMoveOnlyWhileWriting() throws {
         let composer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
         let clear = slice(composer, from: "private func clearSongStickersOfCaption()", to: "private var captionBlock")
-        XCTAssertTrue(clear.contains("guard captionOpening || captionFocused, let song else { return }"),
+        XCTAssertTrue(clear.contains("guard captionFocused, let song else { return }"),
                       "打っていないのに曲の札を置き直す")
         XCTAssertFalse(composer.contains(".onChange(of: captionAreaShown)"), "欄が出た（下書きを開いた）だけで札を動かす")
     }
@@ -197,9 +178,9 @@ final class StoryEmptyCaptionTests: XCTestCase {
         XCTAssertFalse(editor.contains("onTapGesture(count: 2)"), "1回押しが2回押しを待って遅れる")
         XCTAssertFalse(editor.contains("2回押すと元に戻します"), "読み上げの説明が古い")
         XCTAssertTrue(editor.contains("StoryTextEditing.acceptsPhotoTap(twoFingerActive: twoFingerActive,"))
-        XCTAssertTrue(editor.contains(".accessibilityAction(named: L(\"ひとことを書く\", \"Write a caption\")) { onWriteCaption() }"))
+        XCTAssertTrue(editor.contains(".accessibilityAction(named: L(\"文字を書く\", \"Add text\")) { onWriteText() }"))
         let composer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
-        XCTAssertTrue(composer.contains("onWriteCaption: { startCaption() },"))
+        XCTAssertTrue(composer.contains("onWriteText: { startNewText() },"))
         XCTAssertTrue(composer.contains(".accessibilityIdentifier(captionShown ? \"story.caption\" : \"story.caption.hidden\")"))
         // 2026-12-21 案6: 「…」から右の「編集」へ移った
         let menu = slice(composer, from: "private func adjustMenuRow(", to: "private var captionLayer: some View")
@@ -212,6 +193,6 @@ final class StoryEmptyCaptionTests: XCTestCase {
         let shots = try AppSources.text("UITests/JourneyPhotoUITests/ScreenshotTests.swift")
         let song = slice(shots, from: "func testCapturesStorySongStickerStyles()", to: "app.launch()")
         XCTAssertTrue(song.contains("\"-story.captionHintShown\", \"YES\""), "曲の札の絵に案内が写る")
-        XCTAssertEqual(StoryTextEditing.captionHintShownKey, "story.captionHintShown")
+        XCTAssertEqual(StoryTextEditing.textHintShownKey, "story.captionHintShown")
     }
 }
