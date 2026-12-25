@@ -81,12 +81,16 @@ struct DMService {
     /// `photoId` を渡すと写真を送る（2026-11-11・札 #541・`dm.ts` の `photoId`）。写真があれば `text` は空でよい。
     /// **承認前は、受け取る相手自身の写真だけ送れる**（ほかは 400 `requestPhoto`・札 #883）・送る人に見せられない写真は
     /// 404 `photoNotFound`。
-    /// `photoId` が nil なら欄ごと送らない（今までと同じ本文）
-    func send(_ id: String, text: String, clientId: String, photoId: String? = nil) async throws -> DMSendResult {
-        struct Body: Encodable { let text: String; let id: String; let photoId: String? }
+    /// `photoId` が nil なら欄ごと送らない（今までと同じ本文）。
+    ///
+    /// `tripPlanId` を渡すと旅行プランの札として送る（2026-12-25・札 #877・`dm.ts` の `tripPlanId`）。**`text` は古いアプリ向けに
+    /// 今までと同じ文を一緒に送る**（`DMAttach.planMessage`）。nil なら欄ごと送らない
+    func send(_ id: String, text: String, clientId: String, photoId: String? = nil,
+              tripPlanId: String? = nil) async throws -> DMSendResult {
+        struct Body: Encodable { let text: String; let id: String; let photoId: String?; let tripPlanId: String? }
         let sent = try await refusing {
             try await api.authorized(.post, "/dm/\(encoded(id))/messages",
-                                     body: Body(text: text, id: clientId, photoId: photoId),
+                                     body: Body(text: text, id: clientId, photoId: photoId, tripPlanId: tripPlanId),
                                      as: DMSendResult.self)
         }
         // 返事が来る理由ができた（通知の説明の合図・初めての1回だけ・2026-11-15 札 #618）
@@ -278,6 +282,8 @@ struct DMMessage: Decodable, Identifiable, Equatable {
     let photoOnly: Bool
     /// 読む人から見た写真の札（`dmPhotoQuote.ts`）。新しい方から20枚を越えた古い通は無い（＝分からない）
     let photo: DMPhotoQuote?
+    /// 読む人から見た旅行プランの札（`tripPlanId` を持つ通にだけ付く・2026-12-25・札 #877）。無い通は今までの文字の1通のまま
+    let tripPlan: DMTripPlanQuote?
     /// グループの会話の真ん中の1行（作った・足した…・2026-11-20 札 #582）。**1対1の会話では来ない**（DM の答えからは読まない）。
     /// グループの通を DM の部品（`DMThreadLog`・吹き出し・写真の札）で描くために持つ（`GroupMessage.asDM`）
     let groupEvent: GroupEvent?
@@ -288,16 +294,19 @@ struct DMMessage: Decodable, Identifiable, Equatable {
     var isStoryReply: Bool { via == "story" || storyId != nil }
     /// 写真を送った通
     var hasPhoto: Bool { photoId != nil }
-    /// 吹き出しに出す文（写真だけの通は無い）
+    /// 旅行プランの札を出す通（`DMTripPlanCardState`）
+    var showsTripPlanCard: Bool { DMTripPlanCardState.of(self) != .none }
+    /// 吹き出しに出す文（写真だけの通・旅行プランの札の通は無い）
     var bubbleText: String? {
-        if photoOnly { return nil }
+        // 旅行プランの札を出す通は、札が言うので文（古いアプリ向けの1文）は出さない
+        if photoOnly || showsTripPlanCard { return nil }
         return text.isEmpty ? nil : text
     }
 
     init(id: String, from: String, mine: Bool, text: String, t: String, via: String? = nil,
          storyId: String? = nil, story: DMStoryQuote? = nil,
-         photoId: String? = nil, photoOnly: Bool = false, photo: DMPhotoQuote? = nil, groupEvent: GroupEvent? = nil,
-         heart: Bool = false) {
+         photoId: String? = nil, photoOnly: Bool = false, photo: DMPhotoQuote? = nil, tripPlan: DMTripPlanQuote? = nil,
+         groupEvent: GroupEvent? = nil, heart: Bool = false) {
         self.id = id
         self.from = from
         self.mine = mine
@@ -309,11 +318,14 @@ struct DMMessage: Decodable, Identifiable, Equatable {
         self.photoId = photoId
         self.photoOnly = photoOnly
         self.photo = photo
+        self.tripPlan = tripPlan
         self.groupEvent = groupEvent
         self.heart = heart
     }
 
-    private enum CodingKeys: String, CodingKey { case id, from, mine, text, t, via, storyId, story, photoId, photoOnly, photo, heart }
+    private enum CodingKeys: String, CodingKey {
+        case id, from, mine, text, t, via, storyId, story, photoId, photoOnly, photo, tripPlan, heart
+    }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -330,6 +342,8 @@ struct DMMessage: Decodable, Identifiable, Equatable {
         // 写真の無い通で `photoOnly` だけ来ても、文を消さない（何も出ない吹き出しを作らない）
         photoOnly = photoId != nil && (try? c.decodeIfPresent(Bool.self, forKey: .photoOnly)) == true
         photo = try? c.decodeIfPresent(DMPhotoQuote.self, forKey: .photo)
+        // 旅行プランの札が壊れていても1通は落とさない（札を出さず、文字の1通のまま出す）。古いサーバーは欄を送らない
+        tripPlan = (try? c.decodeIfPresent(DMTripPlanQuote.self, forKey: .tripPlan)) ?? nil
         groupEvent = nil
         // ハートは飾り。壊れていても1通は落とさない
         heart = ((try? c.decodeIfPresent(Bool.self, forKey: .heart)) ?? nil) ?? false
@@ -360,6 +374,48 @@ struct DMPhotoQuote: Codable, Equatable {
     /// 見られるか（`live` で絵がある）
     var isLive: Bool { state == "live" && imageURL != nil }
     var imageURL: URL? { src.flatMap { $0.isEmpty ? nil : URL(string: $0) } }
+}
+
+/// 会話の中の、送った旅行プランの札（`GET /dm/{id}` の `items[].tripPlan`・2026-12-25・札 #877）。
+///
+///     {id, state:"live", title, start?, end?, places}   読む人が仲間のプラン（`start`・`end` は `YYYY-MM-DD`）
+///     {id, state:"gone"}                               見られない（消した・仲間でない・外された。理由は区別しない）
+///
+/// **札に出すのは題・期間・か所の数だけ**（場所の名前などプランの中身は載せない）。欠けた欄・知らない値で壊れない
+/// （`DMTripPlanCardState` が `gone` か札なしに倒す）。サーバーが言葉を決めない——文は端末で組む
+struct DMTripPlanQuote: Codable, Equatable {
+    let id: String
+    let state: String
+    let title: String?
+    let start: String?
+    let end: String?
+    /// か所の数。欠けていたら nil（「0か所」と言い切らない）
+    let places: Int?
+
+    init(id: String, state: String, title: String? = nil, start: String? = nil, end: String? = nil, places: Int? = nil) {
+        self.id = id
+        self.state = state
+        self.title = title
+        self.start = start
+        self.end = end
+        self.places = places
+    }
+
+    private enum CodingKeys: String, CodingKey { case id, state, title, start, end, places }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        // 欄ごとに読む: 1つ壊れていても、ほかの欄と1通は落とさない
+        state = ((try? c.decodeIfPresent(String.self, forKey: .state)) ?? nil) ?? ""
+        title = ((try? c.decodeIfPresent(String.self, forKey: .title)) ?? nil)
+        start = ((try? c.decodeIfPresent(String.self, forKey: .start)) ?? nil)
+        end = ((try? c.decodeIfPresent(String.self, forKey: .end)) ?? nil)
+        places = ((try? c.decodeIfPresent(Int.self, forKey: .places)) ?? nil).map { max($0, 0) }
+    }
+
+    /// 札に出せる（`live` で題がある）
+    var isLive: Bool { state == "live" && !(title?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true) }
 }
 
 /// 会話の中の、ストーリーへの返信の引用札（`GET /dm/{id}` の `items[].story`）。

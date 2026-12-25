@@ -504,13 +504,26 @@ struct DMPhotoCard<Menu: View>: View {
 
     /// 写真の代わりの破線の枠（見られない・分からない）
     private func placeholder(_ text: String, identifier: String) -> some View {
+        DMGoneCard(text: text, systemImage: "photo", identifier: identifier)
+    }
+}
+
+/// 見られない札の破線の枠（幅 220・高さ 88・角 14）。写真と旅行プランの札で同じ形（2026-12-25 札 #877 で切り出した）
+struct DMGoneCard: View {
+    let text: String
+    let systemImage: String
+    let identifier: String
+
+    var body: some View {
         RoundedRectangle(cornerRadius: JPRadius.m)
             .strokeBorder(WebTheme.outline, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
             .frame(width: DMLook.photoWidth, height: 88)
             .overlay(
-                Label(text, systemImage: "photo")
+                Label(text, systemImage: systemImage)
                     .font(JPFont.caption)
                     .foregroundStyle(WebTheme.text3)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, JPSpace.xs)
             )
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier(identifier)

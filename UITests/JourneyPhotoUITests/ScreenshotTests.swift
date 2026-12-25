@@ -12874,6 +12874,21 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertFalse(tray.exists, "＋ をもう一度押してもトレイが閉じない")
     }
 
+    /// **会話の旅行プランの札（2026-12-25・札 #877）**。見本の会話（夕焼けの人）に、見られる札と見られなくなった札の2通を
+    /// 足して（`-JPPreviewDMTripCards`・`PreviewBackend.dmReply`）、会話の下を撮る（86m11）。見られる札の的が 44pt あることを確かめる。
+    /// **出なければ撮らずに抜ける**
+    func testCapturesDMTripPlanCards() {
+        guard let app = openDMAttachThread(extra: ["-JPPreviewDMTripCards", "YES"]) else { return }
+        let live = app.buttons["dm.tripPlanCard.live"].firstMatch
+        let gone = app.descendants(matching: .any)["dm.tripPlanCard.gone"].firstMatch
+        let liveShown = live.waitForExistence(timeout: 20)
+        _ = gone.waitForExistence(timeout: 5)
+        shoot(app, liveShown ? "86m11-メッセージ（旅行プランの札）" : "86m11-メッセージ（旅行プランの札が出ない）")
+        guard liveShown else { return }
+        XCTAssertGreaterThanOrEqual(live.frame.height, 44, "旅行プランの札の的が 44pt 未満")
+        XCTAssertTrue(gone.exists, "見られなくなった旅行プランの札が出ない")
+    }
+
     /// **会話の「＋」を「視差効果を減らす」の設定で開く**（2026-12-11・札 #875）。動きが無いときも、次の描画のあとに
     /// 最後の通まで送り、最後の通がトレイの上に見えていることを確かめる（86m10c）。**出なければ撮らずに抜ける**
     func testCapturesDMAttachTrayReducedMotion() {

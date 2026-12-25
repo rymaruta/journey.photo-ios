@@ -7,10 +7,12 @@ import Foundation
 /// → 2 回（＋ → 写真）。押せばすぐ送る（選んでから「送る」にすると1回増える。誤って送ったら、
 /// 今ある長押しの「送信を取り消す」で戻せる）。
 ///
-/// 🔴 2026-12-11 判断: **サーバーの口は足さない。** 送る道は今あるものを使い回す:
+/// 🔴 2026-12-11 判断: **サーバーの口は足さない。** 送る道は今あるものを使い回す
+/// （旅行プランの札だけは 2026-12-25 に、1通の項目へ `tripPlanId` を足した・札 #877）:
 /// - 自分の写真 … 写真の引用（`DMService.send(photoId:)`・サーバーの `dmPhotoQuote`）。画像は渡らない
 /// - 行きたい場所 … 観光スポットの頁のリンクだけの文（`DMSpotShare`）。会話では札（`DMSpotCard`）になる
-/// - 旅行プラン … 相手を仲間に入れる共有（`TripShareService.share(planId:with:)`）と、それを知らせる1通の文
+/// - 旅行プラン … 相手を仲間に入れる共有（`TripShareService.share(planId:with:)`）と、それを知らせる1通
+///   （2026-12-25 札 #877 から、押すとプランを開ける札・`DMService.send(tripPlanId:)`・サーバーの `dmTripPlanQuote`）
 ///
 /// 送れるのは**自分の物だけ**（CLAUDE.md「他人の写真は、その人のもの」）。写真は自分の、全体に公開した写真
 /// （`CollectionScreen.isShareable`）、旅行プランは自分が作ったプランだけ（共有は持ち主しかできない）。
@@ -117,10 +119,16 @@ enum DMAttach {
         plan.displayTitle
     }
 
-    /// プランを共有したあとに会話へ送る1通（相手の旅行プランの一覧に入ったことを、会話の中でも分かるように）。
-    /// 2026-12-11: 押すとプランを開ける札・相手の言葉で出す文にするにはサーバーに欄が要るので、札（Issue）にした
+    /// プランを共有したあとに会話へ送る1通の `text`。**古いアプリと Web 向けの文**（札を知らないアプリはこの文を吹き出しに出す）。
+    /// 2026-12-25（札 #877）: 新しいアプリは `tripPlanId` つきで送り、受け取る側は札（`DMTripPlanCard`）を端末の言葉で組んで出す
     static func planMessage(_ plan: TripPlan) -> String {
         L("旅行プラン「\(planTitle(plan))」を共有しました", "I shared the trip \u{201C}\(planTitle(plan))\u{201D} with you")
+    }
+
+    /// 送った直後に会話へ出す旅行プランの札（サーバーの答えを待たずに出す。答えが来たら置き換わる）。題・期間・か所の数だけ
+    static func planQuote(_ plan: TripPlan) -> DMTripPlanQuote {
+        DMTripPlanQuote(id: plan.planId, state: "live", title: planTitle(plan),
+                        start: plan.startDate, end: plan.endDate, places: plan.itemCount)
     }
 
     /// 旅行プランの札の上の1行（押す前に何が起きるか）。確かめのダイアログは出さない
