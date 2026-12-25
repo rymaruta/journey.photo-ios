@@ -95,7 +95,7 @@ struct OfficialSpotView: View {
     /// 「光の時刻」で見ている日。送る前は、旅行プランの日程から開いたならその旅の日、それ以外は今日
     private var lightOffset: Int {
         pickedLightOffset ?? SpotLight.startOffset(for: planDay, country: shown.region?.country,
-                                                   timeZone: shown.timeZone ?? spotBody?.timeZone, now: Date())
+                                                   timeZone: shown.timeZone ?? spotBody?.timeZone, now: StoreDemo.lightNow(Date()))
     }
     /// 「経路」から開く画面
     @State private var route: SpotRouteRequest?
@@ -1034,7 +1034,7 @@ struct OfficialSpotView: View {
         // 時刻帯は索引の行 → 本文 → 国の表の順（2026-10-07 判断・どれも同じ台帳の値）
         return SpotLight.sheet(country: shown.region?.country, timeZone: shown.timeZone ?? spotBody?.timeZone,
                                lat: coords.lat, lng: coords.lng,
-                               offset: lightOffset, now: Date())
+                               offset: lightOffset, now: StoreDemo.lightNow(Date()))
     }
 
     /// 構図を重ねて撮るカメラの「光の残り時間」の札の場所（頁40 案3。光の時刻の節と同じ座標と時刻帯）
@@ -1051,14 +1051,14 @@ struct OfficialSpotView: View {
     private var dayBand: SpotDayBand? {
         guard let coords = shown.coords else { return nil }
         return SpotDayBand.make(country: shown.region?.country, timeZone: shown.timeZone ?? spotBody?.timeZone,
-                                lat: coords.lat, lng: coords.lng, now: Date(), hours: shotHours)
+                                lat: coords.lat, lng: coords.lng, now: StoreDemo.lightNow(Date()), hours: shotHours)
     }
 
     /// 「撮影に向く時間帯」の札の今日の光（光の時刻の節と同じ座標と時刻帯で引く）
     private var goldenLight: SpotShotHours.Light? {
         guard let coords = shown.coords else { return nil }
         return SpotShotHours.light(country: shown.region?.country, timeZone: shown.timeZone ?? spotBody?.timeZone,
-                                   lat: coords.lat, lng: coords.lng, now: Date())
+                                   lat: coords.lat, lng: coords.lng, now: StoreDemo.lightNow(Date()))
     }
 
     /// 日付は前後に送れる。黒地の札の上なので、合図（今日に戻す・眉）は真鍮、時刻は白の等幅数字
