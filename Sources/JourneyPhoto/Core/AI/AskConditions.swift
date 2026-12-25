@@ -14,6 +14,13 @@ struct AskConditions: Equatable, Sendable {
     /// 地名。続きの質問で前の質問から引き継いだものは `placeInherited`
     var place: AskPlace?
     var placeInherited = false
+    /// 前の質問で話していた1つの観光スポットから引き継いだ地名（「松江城」→「夜景は？」）。`place` は県（海外は国）。
+    /// 市（海外は町）に合う所があれば、そちらに狭める（`AskSearch.settled`）
+    var home: Home?
+    struct Home: Equatable, Sendable {
+        let ids: [String]
+        let town: AskPlace?
+    }
     var topics: [AskTopic] = []
     /// 「動物園や水族館」のように、どちらかでよい話題の組（`AskTopic.id`）
     var either: Set<String> = []
@@ -640,6 +647,10 @@ struct AskConditions: Equatable, Sendable {
     static let bareNearPattern = "^(じゃあ|じゃ|では|それで|あと|ちなみに)?[、\\s]*((近|ちか)く|近所|近辺|周辺|周り|まわり|付近|あたり|辺り|この辺り?|このへん)(\\s|に|で|は|なら|だと|も|って)*"
         + "((ほか|他)に?は?)?\\s*(何か|なにか|何が|なにが|何|なに|どこか|いい(所|ところ)|(見る|みる|行く|いく|寄れる|見られる|おすすめの)(所|ところ|とこ|場所)|おすすめ)?(\\s|が|は|も)*(ある|あります|ない|どう|どこ)?(です)?(か|の|かな)?[?？。\\s]*$"
 
+    /// 前に話した所の土地から離れる言い方（「全国で」「ほかの県で」）。「海外で」は地名として読む。「日本庭園」「世界遺産」は違う
+    static let elsewherePattern = "全国|日本(?=中|一|全|各|で|の)|世界(?!遺産)|各地|県外|市外|他県|他府県|どこでも"
+        + "|(ほか|他|別|違う|ちがう|隣|となり|よそ|近隣)の?(都道府県|県|都市|市|町|街|村|地域|地方|土地|国|エリア)"
+
     private static func matches(_ q: String, _ pattern: String) -> Bool { q.range(of: pattern, options: .regularExpression) != nil }
 
     /// 別の所を求めているか（「ほかには？」「もっと教えて」）
@@ -653,27 +664,29 @@ struct AskConditions: Equatable, Sendable {
         q.count <= 12 && !AskQuery.mentionsSpot(q) && matches(q, "(では|なら|だと)(どう|どこ)?(ですか|でしょうか)?[?？。\\s]*$")
     }
 
+    /// 打ち間違いを直す質問。`past` は前の質問だけ
+    enum Fixes: Sendable { case all, past, none }
+
     /// 会話の頭から順に重ねる。続きと読めない質問は、そこから新しい条件にする。
     /// 2026-12-23 判断: 前は直前の4問だけを重ね、「駐車場はある？」のような条件の無い質問でも条件を空に置き換えていたので、
     /// そのあとの「ほかには？」が地名も見たいものも無い質問になっていた
-    /// `fixes` が false なら、打ち間違いを直さずに読む
-    static func resolve(_ question: String, past: [Past], index: AskSpotIndex, spots: [OfficialSpot], fixes: Bool = true) -> AskConditions {
+    static func resolve(_ question: String, past: [Past], index: AskSpotIndex, spots: [OfficialSpot], fixes: Fixes = .all) -> AskConditions {
         // 打ち間違いは、読む前に直す。続きの質問でも、前の質問を直した形で読む（「兼六円」→「近くでは？」）
-        let past = past.map { p in AskTypo.fix(p.question, index: index, spots: spots).map { Past(question: $0.question, spotIds: p.spotIds) } ?? p }
-        let fix = fixes ? AskTypo.fix(question, index: index, spots: spots) : nil
+        let past = fixes == .none ? past : past.map { p in AskTypo.fix(p.question, index: index, spots: spots).map { Past(question: $0.question, spotIds: p.spotIds) } ?? p }
+        let fix = fixes == .all ? AskTypo.fix(question, index: index, spots: spots) : nil
         let question = fix?.question ?? question
         var state: AskConditions?
         var talk = Talk()
         for p in past {
             let own = parse(p.question, index: index, spots: spots)
-            let read = own.following(state, question: p.question, talk: talk)
+            let read = own.following(state, question: p.question, talk: talk, spots: spots)
             if state == nil || read.replaces(p.question, namesPlace: own.place != nil || own.aliasPlace != nil) {
                 state = read.carried
                 talk.seen = []
             }
             talk.add(p, read)
         }
-        var out = parse(question, index: index, spots: spots).following(state, question: question, talk: talk)
+        var out = parse(question, index: index, spots: spots).following(state, question: question, talk: talk, spots: spots)
         out.fix = fix
         return out
     }
@@ -756,7 +769,7 @@ struct AskConditions: Equatable, Sendable {
     }
 
     /// 前の条件に重ねる。「子ども連れなら？」は条件を足し、「大阪なら？」は地名を替え、「ほかには？」は前に出した所を外す
-    func following(_ last: AskConditions?, question: String, talk: Talk) -> AskConditions {
+    func following(_ last: AskConditions?, question: String, talk: Talk, spots: [OfficialSpot]) -> AskConditions {
         guard let last, !AskQuery.asksHowToUse(question) else { return self }
         let q = SearchSentence.fold(question).lowercased()
         let before = last.withoutTimes(turnedDownIn: q)
@@ -841,15 +854,31 @@ struct AskConditions: Equatable, Sendable {
         }
         // 名前の書かれた質問、地名と見たいものの両方がある質問は、それだけで足りる
         let complete = named != nil || viewOf != nil || ((place != nil || !notPlaces.isEmpty) && !subjects.isEmpty)
-        guard more || closer || (!complete && finds && q.count <= 24) else { return self }
+        // 「松江城」→「夜景は？」→「全国では？」
+        let leaves = before.home != nil && place == nil && Self.matches(q, Self.elsewherePattern)
+        guard more || closer || (!complete && (finds || leaves) && q.count <= 24) else { return self }
         if complete && !closer { return more ? excluding(before, shown, repeating: unseen) : self }
 
         var next = keepingTurnedDown(before)
         if next.place == nil {
             if let old = before.place, !notPlaces.contains(where: { old.isInside($0) }) { next.place = old }
+            next.home = next.place == nil ? nil : before.home
+            // 「松江城」→「夜景は？」は松江の夜景。書いてある地名の中の所（「京都の紅葉」→「清水寺の料金は？」→「夜景は？」）は、その地名のまま
+            if !more, !closer, notPlaces.isEmpty, before.named != .around, before.viewOf == nil, !before.near, let one = talk.one,
+               !Self.matches(q, Self.elsewherePattern) {
+                let ids = Set(one.ids), rows = spots.filter { ids.contains($0.spotId) }
+                if !rows.contains(where: { next.place?.contains($0) == true }), let home = AskPlace.home(of: rows, in: spots) {
+                    next.place = home.wide
+                    next.home = Home(ids: one.ids, town: home.town)
+                }
+            } else if leaves {
+                // 「松江城」→「夜景は？」→「ほかの県では？」
+                next.place = nil
+                next.home = nil
+            }
             next.notPlaces += before.notPlaces.filter { !next.notPlaces.contains($0) }
-            // 前の地名は、この質問で新しく見たいものを言われたときだけ、合う所が無ければ外せる
-            next.placeInherited = next.place != nil && !subjects.isEmpty
+            // 前の地名は、この質問で新しく見たいものを言われたときだけ、合う所が無ければ外せる。書かれていない、前の所の地名はいつでも
+            next.placeInherited = next.place != nil && (!subjects.isEmpty || next.home != nil)
         }
         if next.subjects.isEmpty {
             next.topics = before.subjects.filter { !notTopics.contains($0) } + next.topics

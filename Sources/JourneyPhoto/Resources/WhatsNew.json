@@ -2,13 +2,13 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
-      "version": "1.6.16",
+      "version": "1.6.17",
       "date": "2026-12-26",
       "items": [
         {
           "symbol": "character.cursor.ibeam",
           "title": { "ja": "打ち間違えても見つかるように", "en": "Typos no longer get in the way" },
-          "detail": { "ja": "「AI に聞く」と「探す」で名前を打ち間違えても、近い名前の観光スポットを探せるようになりました。「AI に聞く」では、何で探したかを答えのはじめに出します。", "en": "Mistype a name in Ask AI or Search and we'll look for the closest spot. Ask AI tells you what it searched for at the top of the answer." },
+          "detail": { "ja": "「AI に聞く」と「探す」で名前を打ち間違えても、近い名前の観光スポットを探せるようになりました。「AI に聞く」では、何で探したかを答えのはじめに出します。続けて聞いたときも、前に話した場所のあたりで探します。", "en": "Mistype a name in Ask AI or Search and we'll look for the closest spot. Ask AI tells you what it searched for at the top of the answer, and follow-up questions stay around the place you were asking about." },
           "destination": "search"
         }
       ]

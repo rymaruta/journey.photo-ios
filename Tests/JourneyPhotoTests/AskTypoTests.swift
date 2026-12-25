@@ -229,6 +229,109 @@ final class AskTypoTests: XCTestCase {
         }
     }
 
+    // MARK: - 前の質問の所の地名（2026-12-25 の4回目の確認）
+
+    private func place(_ id: String, _ name: String, _ category: String, _ prefecture: String?, _ city: String?, country: String = "日本", fame: Int = 7, summary: String = "町にあります。") throws -> OfficialSpot {
+        try JSONDecoder.api.decode(OfficialSpot.self, from: JSONSerialization.data(withJSONObject: [
+            "spotId": id, "slug": id, "name": name, "category": category, "stage": "published", "fame": fame, "summary": summary,
+            "region": ["country": country, "prefecture": prefecture, "city": city].compactMapValues { $0 }]))
+    }
+
+    private func towns() throws -> [OfficialSpot] {
+        [try place("tm", "上野美術館", "美術館", "東京都", "台東区", fame: 9), try place("tj", "明治神宮", "神社", "東京都", "渋谷区", fame: 9), try place("tz", "上野動物園", "動物園", "東京都", "台東区", fame: 9),
+         try place("castle", "松江城", "城", "島根県", "松江市"), try place("mm", "島根県立美術館", "美術館", "島根県", "松江市"), try place("ij", "出雲大社", "神社", "島根県", "出雲市", fame: 9),
+         try place("kiyo", "清水寺", "寺社", "京都府", "京都市東山区"), try place("km", "京都の森美術館", "美術館", "京都府", "京都市左京区"), try place("uj", "宇治美術館", "美術館", "京都府", "宇治市"),
+         try place("eiffel", "エッフェル塔", "塔", "イル＝ド＝フランス", "パリ", country: "フランス"), try place("louvre", "ルーヴル美術館", "美術館", "イル＝ド＝フランス", "パリ", country: "フランス"),
+         try place("nice", "ニース大聖堂", "教会", nil, "ニース", country: "フランス")]
+    }
+
+    private func ask(_ line: String, _ spots: [OfficialSpot]) async -> AskBrief {
+        var past: [AskConditions.Past] = [], brief = AskBrief.empty
+        for q in line.components(separatedBy: " → ") {
+            brief = await AskBrief.make(q, past: past, spots: spots, here: nil) { rows, _ in rows }
+            past.append(.init(question: q, spotIds: brief.picks.map(\.spot.spotId)))
+        }
+        return brief
+    }
+
+    /// 「松江城」→「美術館は？」は松江市の美術館。市に無ければ県、海外は町、無ければ国
+    func testFollowUpStaysInTheTownOfTheSpot() async throws {
+        let rows = try towns()
+        for (line, place, ids) in [
+            ("松江城 → 美術館は？", "松江市", ["mm"]), ("松江場 → 美術館は？", "松江市", ["mm"]), ("松江城に行きたい → 美術館を教えて", "松江市", ["mm"]), ("松江城の歴史は？ → 美術館は？", "松江市", ["mm"]),
+            ("松江城の駐車場は？ → 美術館は？", "松江市", ["mm"]), ("松江城 → 神社は？", "島根県", ["ij"]), ("松江城 → 美術館は？ → 神社は？", "島根県", ["ij"]),
+            // 政令市は、区ではなく市
+            ("清水寺 → 美術館は？", "京都市", ["km"]), ("清水寺 → 美術館は？ → ほかには？", "京都府", ["uj"]),
+            // 前の話の地名の中の所なら、その地名のまま
+            ("京都の美術館 → 清水寺の料金は？ → 美術館は？", "京都府", ["km", "uj"]),
+            ("エッフェル塔 → 美術館は？", "パリ", ["louvre"]), ("エッフェル塔 → 教会は？", "フランス", ["nice"]),
+        ] {
+            let b = await ask(line, rows)
+            XCTAssertEqual(b.conditions.place?.label, place, line)
+            XCTAssertEqual(Set(b.picks.map(\.spot.spotId)), Set(ids), line)
+        }
+        let line = "松江城 → 美術館は？", b = await ask(line, rows)
+        XCTAssertEqual(b.headLine(for: AskAnswer(engine: .table)), "「松江市」で探しました")
+        XCTAssertNil(b.headLine(for: AskAnswer(engine: .refused)))
+        let typed = await ask("松江城 → 美述館は？", rows)
+        XCTAssertEqual(typed.headLine(for: AskAnswer(engine: .table)), "「松江市」「美術館」で探しました")
+        let without = await ask("松江城 → 美述館以外で神社は？", rows)
+        XCTAssertEqual(without.headLine(for: AskAnswer(engine: .table)), "「島根県」で、「美術館」を除いて探しました")
+        // 県のどこにも無ければ、ほかの地域から選び、そう伝える
+        let zoo = await ask("松江城 → 動物園は？", rows)
+        XCTAssertEqual(zoo.picks.map(\.spot.spotId), ["tz"])
+        XCTAssertEqual(zoo.leftPlace, "島根県")
+        XCTAssertNil(zoo.headLine(for: AskAnswer(engine: .table)))
+    }
+
+    /// 別の所を言ったとき、前の質問が除く言い方だったとき、所を探さない質問には、前の所の地名を付けない
+    func testFollowUpLeavesTheTownWhenAsked() async throws {
+        let rows = try towns()
+        for line in ["松江城 → 全国の美術館は？", "松江城 → ほかの県で美術館は？", "松江城 → 別の県の美術館は？", "松江城 → 日本一の美術館は？", "松江城 → 別の所の美術館は？", "松江城 → ほかに美術館ある？",
+                     "松江城以外 → 美術館は？", "松江城じゃなくて別のお城 → 美術館は？", "松江城はもう行った → 美術館は？", "松江城と清水寺 → 美術館は？", "松江城 → 池袋の美術館は？",
+                     "松江城 → 美術館は？ → ほかの県では？", "松江城 → 美術館は？ → 全国では？"] {
+            let b = await ask(line, rows)
+            XCTAssertNil(b.conditions.home, line)
+            XCTAssertNil(b.conditions.place, line)
+            XCTAssertTrue(b.picks.contains { $0.spot.spotId == "tm" }, line)
+            XCTAssertNil(b.headLine(for: AskAnswer(engine: .table)), line)
+        }
+        for (line, place) in [("松江城 → 東京の美術館は？", "東京都"), ("松江城 → 海外の美術館は？", "海外"), ("松江城 → 美術館は？ → 東京なら？", "東京都")] {
+            let b = await ask(line, rows)
+            XCTAssertEqual(b.conditions.place?.label, place, line)
+            XCTAssertNil(b.conditions.home, line)
+        }
+        let how = await ask("松江城 → 夜景の撮り方は？", rows)
+        XCTAssertNil(how.conditions.place)
+        // 「日本庭園」「世界遺産」は、別の土地の話ではない
+        for q in ["日本庭園は？", "世界遺産は？", "日本海の夕日は？"] { XCTAssertNil(q.range(of: AskConditions.elsewherePattern, options: .regularExpression), q) }
+    }
+
+    /// 前の質問を直したせいで0件になる回は、直さずに探した答えを出す（「美述館」→「京都で」）
+    func testFixOfAnEarlierQuestionDoesNotEmptyTheAnswer() async throws {
+        let rows = try towns().filter { !["km", "uj"].contains($0.spotId) }
+        for line in ["美述館 → 京都では？", "美述館 → 京都で"] {
+            let b = await ask(line, rows)
+            XCTAssertEqual(b.picks.map(\.spot.spotId), ["kiyo"], line)
+        }
+        // 合う所があれば、直した形のまま
+        let b = await ask("美述館 → 島根では？", rows)
+        XCTAssertEqual(b.picks.map(\.spot.spotId), ["mm"])
+        // 全部出したあとの「ほかには？」に、関係のない所を足さない
+        let more = await ask("島根の美述館 → ほかには？", rows)
+        XCTAssertTrue(more.allShown)
+        XCTAssertEqual(more.picks, [])
+    }
+
+    /// 「大安時」は大安の日のこと
+    func testDayWordsAreNotTemples() throws {
+        let rows = [try spot("a", "大安寺"), try spot("b", "満月寺"), try spot("c", "東大寺")]
+        for q in ["大安時に旅行したい", "大安時の虎", "大安時に神社で結婚写真を撮りたい", "大安時の神社参拝", "大安時に行きたい神社は？", "縁起のいい大安時に行く寺", "大安時の旅行先は？", "大安時の夜景デート", "大安時に行ける温泉", "大安時の紅葉", "結婚写真は大安時がいい？神社で", "満月時に撮りたい"] {
+            XCTAssertNil(meant(q, rows), q)
+        }
+        XCTAssertEqual(meant("東大時に行きたい", rows), ["東大寺"])
+    }
+
     /// 「サクッとした天ぷら」は歯ざわりのこと
     func testCrispFoodIsNotAQuickVisit() {
         for q in ["サクッとした天ぷらを食べたい", "さくっとしたパンのお店は？"] {

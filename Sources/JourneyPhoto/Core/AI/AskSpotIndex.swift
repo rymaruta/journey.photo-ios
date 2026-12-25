@@ -47,6 +47,23 @@ struct AskPlace: Equatable, Sendable {
         }
     }
 
+    /// 観光スポットのある市（海外は町）と、県（海外は国）。1つに決まらなければ nil。政令市は区ではなく市まで
+    static func home(of spots: [OfficialSpot], in all: [OfficialSpot]) -> (town: AskPlace?, wide: AskPlace)? {
+        guard let first = spots.first?.region, let country = first.country ?? (first.prefecture == nil ? nil : "日本") else { return nil }
+        let abroad = spots[0].isAbroad
+        guard let name = abroad ? country : first.prefecture, !name.isEmpty,
+              spots.allSatisfy({ $0.isAbroad == abroad && (abroad ? $0.region?.country : $0.region?.prefecture) == name }) else { return nil }
+        let wide = AskPlace(label: name, area: abroad ? .countries([name]) : .prefectures([name]))
+        func town(_ s: OfficialSpot) -> String? {
+            guard let c = s.region?.city, !c.isEmpty else { return nil }
+            guard !abroad, c.hasSuffix("区"), let r = c.dropFirst().range(of: "市") else { return c }
+            return String(c[..<r.upperBound])
+        }
+        guard let city = town(spots[0]), spots.allSatisfy({ town($0) == city }) else { return (nil, wide) }
+        let keys = Set(all.filter { wide.contains($0) && town($0) == city }.map { cityKey($0.region) })
+        return (AskPlace(label: city, area: abroad ? .within([name], .cities(keys)) : .cities(keys)), wide)
+    }
+
     static func prefecture(ofKey key: String) -> String { String(key.split(separator: "|", omittingEmptySubsequences: false)[0]) }
 
     static func cityKey(_ r: OfficialSpot.Region?) -> String { "\(r?.prefecture ?? "")|\(r?.city ?? "")" }

@@ -467,13 +467,17 @@ final class AskEngine: ObservableObject {
         guard !Task.isCancelled else { return AskAnswer(engine: .table) }
         let library = await searched(question, backend: backend)
         guard !Task.isCancelled else { return AskAnswer(engine: .table) }
-        guard let fix = library.brief.conditions.fix else { return await answer(question, library: library, backend: backend) }
+        guard let fix = library.brief.conditions.fix else {
+            var out = await answer(question, library: library, backend: backend)
+            out.searchedFor = library.brief.headLine(for: out)
+            return out
+        }
         // 打ち間違いを直したことで、断る質問になっていないか。元の文は上で見た
         let fixed = await AskGuard.checkOffMain(fix.question)
         if fixed.declines { return .refused(care: fixed.care) }
         guard !Task.isCancelled else { return AskAnswer(engine: .table) }
         var out = await answer(question, library: library, backend: backend)
-        out.searchedFor = fix.headLine(for: out, searched: library.brief.wantsSpots, conditions: library.brief.conditions)
+        out.searchedFor = library.brief.headLine(for: out)
         return out
     }
 

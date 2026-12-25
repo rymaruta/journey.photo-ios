@@ -44,13 +44,16 @@ enum AskTypo {
         /// 答えの頭に出す1行。探してもいないのに「探しました」と言わない。AI を使えず、探してもいない回は、何も付けない
         /// - 観光スポットを探した回: 「「兼六園」で探しました」。直した言葉が、外してほしいと書かれた物だけなら「「水族館」を除いて探しました」
         /// - 探さずに、AI が文で答えた回（撮り方、設定、料金）: 「「兼六園」のこととして答えます」
-        func headLine(for answer: AskAnswer, searched: Bool, conditions: AskConditions) -> String? {
+        func headLine(for answer: AskAnswer, searched: Bool, conditions: AskConditions, place: String? = nil) -> String? {
             guard answer.engine != .refused, answer.state != .failed, searched || answer.usedAI else { return nil }
-            let kept = Self.quoted(words.filter { !conditions.turnedDown($0.meant) })
-            guard !kept.isEmpty else {
+            let area = place.map { [Word(typed: $0, meant: $0)] } ?? []
+            let wanted = words.filter { !conditions.turnedDown($0.meant) }
+            guard !wanted.isEmpty else {
                 let out = Self.quoted(words)
-                return searched ? L("\(out)を除いて探しました", "Searched without \(out)") : nil
+                return !searched ? nil : area.isEmpty ? L("\(out)を除いて探しました", "Searched without \(out)")
+                    : L("\(Self.quoted(area))で、\(out)を除いて探しました", "Searched \(Self.quoted(area)) without \(out)")
             }
+            let kept = Self.quoted(area + wanted)
             return searched ? L("\(kept)で探しました", "Searched for \(kept)") : L("\(kept)のこととして答えます", "Answering about \(kept)")
         }
     }
@@ -262,9 +265,17 @@ enum AskTypo {
         }
         guard let best = hits.map(\.rank).min() else { return nil }
         hits.removeAll { $0.rank != best }
+        // 「大安時」は大安の時のこと（大安寺ではない）
+        if let name = hits.first?.target.key, name.hasSuffix("寺"), dayWords.contains(String(name.dropLast())) { return nil }
         guard hits.count == 1, !index.names.keys.contains(where: { $0.contains(typed) }) else { return nil }
         return hits[0]
     }
+
+    /// 日や時の言葉。後ろに「寺」が付くと寺の名前にもなる（「大安時」「満月時」）
+    private static let dayWords: Set<String> = [
+        "大安", "友引", "先勝", "先負", "仏滅", "赤口", "吉日", "満月", "新月", "三日月", "日食", "月食", "日出", "日没", "日中", "朝日", "夕日", "早朝", "正午", "夜明", "黄昏", "満潮", "干潮",
+        "開花", "満開", "落葉", "紅葉", "開山", "開門", "閉門", "晴天", "雨天", "荒天", "積雪", "休日", "祝日", "平日", "元旦", "正月", "立春", "春分", "夏至", "秋分", "冬至", "節分", "彼岸", "法要", "参拝", "参詣", "拝観",
+    ]
 
     /// 名前の終わりの1字の、よくある変換の間違い（正しい字 → 打つ字）。
     ///
