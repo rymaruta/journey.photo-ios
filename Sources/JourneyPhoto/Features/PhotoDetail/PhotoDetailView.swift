@@ -352,9 +352,9 @@ struct PhotoDetailView: View {
     var body: some View {
         Group {
             if postPreview {
-                previewBody
+                previewBody.viewTypeBoundary()
             } else {
-                screenBody
+                screenBody.viewTypeBoundary()
             }
         }
         // 中から開く画面には元を渡さない（無いマスへ縮ませない・見張りを付けない）。
@@ -396,11 +396,11 @@ struct PhotoDetailView: View {
         return ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    imageButton(hero)
+                    imageButton(hero).viewTypeBoundary()
                     VStack(alignment: .leading, spacing: 16) {
-                        socialBar(proxy, hero: hero)
+                        socialBar(proxy, hero: hero).viewTypeBoundary()
                         Group {
-                            heading(hero)
+                            heading(hero).viewTypeBoundary()
                             chips
                             paragraphs
                             authorRow
@@ -417,6 +417,7 @@ struct PhotoDetailView: View {
                             }
                         }
                     }
+                    .viewTypeBoundary()
                     .padding(.horizontal, JPSpace.gutter)
                     .padding(.top, Self.detailsTop)
                 }
@@ -428,8 +429,76 @@ struct PhotoDetailView: View {
         .task(id: ownerId ?? "") { await model.loadOwner(ownerId, profiles: environment.profiles) }
     }
 
-    @ViewBuilder
+    // **画面は段に分け、段の頭を型の境目（`viewTypeBoundary`）で切る**（2026-12-25・TestFlight 1.6.8 の実機で落ちた件）。
+    // 落ちた記録は、撮影地の行（`placeRow`）の型を名前から組み立てる再帰でメインスレッドのスタックを使い切っていた。
+    // 修飾子や部品を足すときは、近い段に入れて `ScreenTypeStackTests` の上限（24）を守る
+
+    /// いちばん外の段: 確かめ・通報・ログインの入口
     private var screenBody: some View {
+        screenDestinations
+        .viewTypeBoundary()
+        .alert(L("この写真を削除しますか？", "Delete this photo?"), isPresented: $showDeleteConfirm) {
+            deleteButtons
+        } message: {
+            Text(deleteConfirmMessage)
+        }
+        .task(id: "storySource|\(shown.id)|\(isMine)|\(shown.sourceStoryId ?? "")") { await loadSourceStory() }
+        .fullScreenCover(item: $openedSourceStory) { story in
+            StoryViewerView(stories: [story], startIndex: 0, viewerId: auth.userId,
+                            onPhotoDeleted: { photoId in
+                                // 「写真も一緒に消す」でこの写真が消えた: ストーリーを閉じ、もう無い写真の詳細も閉じる
+                                openedSourceStory = nil
+                                if PhotoDetailRules.closesAfterDelete(photoId: photoId, currentId: current.id) { dismiss() }
+                            })
+        }
+        .blockConfirmation(presenting: $ownerPendingBlock) { owner in
+            Task { await block(owner) }
+        }
+        // コメントの削除は確かめてから（押し間違いで他人の書き込みを消さない）
+        //
+        // **`presenting:` で押した時点の1件を受け取る。** 閉じるときの
+        // `set(false)` が `commentPendingDelete` を先に nil にするので、
+        // ボタンの中でそれを読むと消えないことがあった
+        .alert(L("このコメントを削除しますか？", "Delete this comment?"),
+               isPresented: Binding(get: { commentPendingDelete != nil },
+                                    set: { if !$0 { commentPendingDelete = nil } }),
+               presenting: commentPendingDelete) { comment in
+            Button(Labels.Common.delete, role: .destructive) {
+                Task { clearNotices(); await model.deleteComment(comment) }
+            }
+            Button(Labels.Common.cancel, role: .cancel) {}
+        } message: { comment in
+            Text(L("\(comment.name)さんのコメントを削除します。元に戻せません。",
+                   "Deletes the comment by \(comment.name). This cannot be undone."))
+        }
+        // **コメントの通報**（2026-10-11）。サーバーにコメントの口は無いので、写真の通報に
+        // 誰のどのコメントかを書いて送る（`ReportSheet` の `comment`）
+        // **「ブロックもする」を選んだ回は写真通報と同じ後始末**（前の失敗の赤字・
+        // 写真の主をブロックしたときのフォロー札）。シートは閉じるだけだった
+        .sheet(item: $commentReporting, onDismiss: {
+            guard let authorId = commentReportAuthorId, !commentAuthorBlockedWhenReporting,
+                  hidden.blockedUserIds.contains(authorId) else { return }
+            clearNotices()
+            if authorId == ownerId {
+                isFollowing = nil
+                followLookupFailed = false
+            }
+        }) { comment in
+            ReportSheet(photoId: current.id, ownerId: ownerId, comment: .init(comment))
+        }
+        // コメントを書いた人のブロック。**確認はほかの4か所と同じ部品**（2026-10-11）。
+        // `presenting:` で押した時点の1件を受け取る（削除の確認と同じ理由）
+        .blockConfirmation(presenting: $commentPendingBlock) { comment in
+            Task { await block(comment.uid) }
+        }
+        // 未ログインで押したいいね・保存から「ログインする」（`SignInPrompt`）
+        // 2026-11-16 判断（A4）: ログインできたら、押したいいね・保存・フォローを最後まで済ませる
+        .signInPrompt(ask: $signInAsk, open: $signInOpen, onSignedIn: { afterSignIn = $0 })
+    }
+
+    /// 写真と説明と入力欄（いちばん内側の段）
+    @ViewBuilder
+    private var screenContent: some View {
         // UI テストのときだけ: body の評価を数える（`PerfRecorder`・札 #435 / #429。無効なら何もしない）
         let _ = PerfRecorder.shared.bodyHit(.photoDetail)
         // 2026-10-28 判断: **上の束は描くたびに1回だけ作る**（`HeroLineup`）。写真・点・題の下の1行が
@@ -443,12 +512,12 @@ struct PhotoDetailView: View {
                             // 上で写真を下に引くと、写真が指に付いて縮み、離すと前の画面へ（札 #592・`PhotoDetailPull`）。
                             // 下へ動く写真が説明の上に重なるよう前に出す
                             DetailPullFollow(drag: pull, part: .photo, reduceMotion: reduceMotion,
-                                             content: imageButton(hero).background { pullCatcher })
+                                             content: imageButton(hero).background { pullCatcher }.viewTypeBoundary())
                                 .zIndex(1)
                             // **v2（2026-10-14・板 PhotoDetail）: 題は写真の下の黒地に置く**。
                             // 2026-12-23 判断（札 #1055）: 撮影地、観光スポット、ページの点も下へ移し、写真の上には何も重ねない
                             DetailPullFollow(drag: pull, part: .rest, reduceMotion: reduceMotion,
-                                             content: details(proxy, hero: hero).padding(.top, Self.detailsTop))
+                                             content: details(proxy, hero: hero).viewTypeBoundary().padding(.top, Self.detailsTop))
                         }
                         .padding(.bottom, 32)
                     }
@@ -471,12 +540,18 @@ struct PhotoDetailView: View {
         // 書く気が失せる。`safeAreaInset` はスクロールの底の余白も
         // 足してくれるので、最後のコメントが入力欄の下に隠れない
         .safeAreaInset(edge: .bottom) {
-            DetailPullFollow(drag: pull, part: .rest, reduceMotion: reduceMotion, content: composer)
+            DetailPullFollow(drag: pull, part: .rest, reduceMotion: reduceMotion, content: composer.viewTypeBoundary())
                 // 帯の上端（「〇〇さんに返信中」の行を含む）。知らせから来たコメントをこれより上に留める（`ArrivalCommentPin`）
                 .onGeometryChange(for: Double.self, of: { Double($0.frame(in: .global).minY) }) { [arrivalPin] top in
                     arrivalPin.composerTop = top
                 }
         }
+    }
+
+    /// バーと、写真ごとの読み込みの段
+    private var screenLoads: some View {
+        screenContent
+        .viewTypeBoundary()
         .navigationBarTitleDisplayMode(.inline)
         // **上のバーの地を消す**（板 02: 戻る・「…」は写真の上のガラスの丸）。
         //
@@ -484,7 +559,7 @@ struct PhotoDetailView: View {
         // **左端から払って戻る操作が効かなくなる**（SwiftUI の既知の挙動）。
         // 戻るは標準のボタンのまま——iOS 26 ではそれ自体がガラスの丸で出る
         .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { menu } }
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { menu.viewTypeBoundary() } }
         // **送った先の1枚でも読み直す**（鍵に今の1枚を入れる）
         //
         // 🔴 **大きく見る画面を閉じた直後の1回だけ、中身が今の1枚のものなら読み直さない**
@@ -552,6 +627,12 @@ struct PhotoDetailView: View {
                                               viewerClosedAt: viewerClosedAt, now: Date()).read else { return }
             await loadAuthorMore()
         }
+    }
+
+    /// 出入りと、フォローの状態の段
+    private var screenLifecycle: some View {
+        screenLoads
+        .viewTypeBoundary()
         // 閉じた印。閉じ始め（束ねた値が false になったとき）に立てる——下の画面が出直すのは
         // 閉じる動きの終わりなので、走り直しより先に立つ（確かめていない・上の注記）
         .onChange(of: showViewer) { _, isPresented in
@@ -629,6 +710,12 @@ struct PhotoDetailView: View {
             isFollowing = ids.contains(ownerId)
             followKnownFor = followKey
         }
+    }
+
+    /// シートと全画面の段
+    private var screenSheets: some View {
+        screenLifecycle
+        .viewTypeBoundary()
         // **通報シートで「ブロックもする」を選んだ回は、`block()` と同じ後始末をする。**
         // シートは閉じるだけで、前の失敗の赤字と、ブロックした相手のフォローの状態が残っていた
         // **このシートでブロックした回だけ**（開く前からブロックしていた回に、閉じるたびに
@@ -666,6 +753,12 @@ struct PhotoDetailView: View {
         .sheet(isPresented: $showEdit, onDismiss: { Task { await reloadPhoto() } }) {
             NavigationStack { EditPhotoView(photo: shown, post: ownPost == nil ? nil : post, onSaved: { editedIds.formUnion($0) }) }
         }
+    }
+
+    /// 行き先と、大きく見る画面の段
+    private var screenDestinations: some View {
+        screenSheets
+        .viewTypeBoundary()
         // つまむと地図（2026-11-12 札 #543）。行き先は「地図で見る ›」と同じ（この写真と近くの写真の地図）
         .navigationDestination(isPresented: $pinchOpensMap) {
             NearbyMapScreen(opened: shown, nearby: nearby, openedFromPublicFeed: fromPublicFeed)
@@ -698,63 +791,6 @@ struct PhotoDetailView: View {
                 shareURL: { shown in shareURL(for: shown) }
             )
         }
-        .alert(L("この写真を削除しますか？", "Delete this photo?"), isPresented: $showDeleteConfirm) {
-            deleteButtons
-        } message: {
-            Text(deleteConfirmMessage)
-        }
-        .task(id: "storySource|\(shown.id)|\(isMine)|\(shown.sourceStoryId ?? "")") { await loadSourceStory() }
-        .fullScreenCover(item: $openedSourceStory) { story in
-            StoryViewerView(stories: [story], startIndex: 0, viewerId: auth.userId,
-                            onPhotoDeleted: { photoId in
-                                // 「写真も一緒に消す」でこの写真が消えた: ストーリーを閉じ、もう無い写真の詳細も閉じる
-                                openedSourceStory = nil
-                                if PhotoDetailRules.closesAfterDelete(photoId: photoId, currentId: current.id) { dismiss() }
-                            })
-        }
-        .blockConfirmation(presenting: $ownerPendingBlock) { owner in
-            Task { await block(owner) }
-        }
-        // コメントの削除は確かめてから（押し間違いで他人の書き込みを消さない）
-        //
-        // **`presenting:` で押した時点の1件を受け取る。** 閉じるときの
-        // `set(false)` が `commentPendingDelete` を先に nil にするので、
-        // ボタンの中でそれを読むと消えないことがあった
-        .alert(L("このコメントを削除しますか？", "Delete this comment?"),
-               isPresented: Binding(get: { commentPendingDelete != nil },
-                                    set: { if !$0 { commentPendingDelete = nil } }),
-               presenting: commentPendingDelete) { comment in
-            Button(Labels.Common.delete, role: .destructive) {
-                Task { clearNotices(); await model.deleteComment(comment) }
-            }
-            Button(Labels.Common.cancel, role: .cancel) {}
-        } message: { comment in
-            Text(L("\(comment.name)さんのコメントを削除します。元に戻せません。",
-                   "Deletes the comment by \(comment.name). This cannot be undone."))
-        }
-        // **コメントの通報**（2026-10-11）。サーバーにコメントの口は無いので、写真の通報に
-        // 誰のどのコメントかを書いて送る（`ReportSheet` の `comment`）
-        // **「ブロックもする」を選んだ回は写真通報と同じ後始末**（前の失敗の赤字・
-        // 写真の主をブロックしたときのフォロー札）。シートは閉じるだけだった
-        .sheet(item: $commentReporting, onDismiss: {
-            guard let authorId = commentReportAuthorId, !commentAuthorBlockedWhenReporting,
-                  hidden.blockedUserIds.contains(authorId) else { return }
-            clearNotices()
-            if authorId == ownerId {
-                isFollowing = nil
-                followLookupFailed = false
-            }
-        }) { comment in
-            ReportSheet(photoId: current.id, ownerId: ownerId, comment: .init(comment))
-        }
-        // コメントを書いた人のブロック。**確認はほかの4か所と同じ部品**（2026-10-11）。
-        // `presenting:` で押した時点の1件を受け取る（削除の確認と同じ理由）
-        .blockConfirmation(presenting: $commentPendingBlock) { comment in
-            Task { await block(comment.uid) }
-        }
-        // 未ログインで押したいいね・保存から「ログインする」（`SignInPrompt`）
-        // 2026-11-16 判断（A4）: ログインできたら、押したいいね・保存・フォローを最後まで済ませる
-        .signInPrompt(ask: $signInAsk, open: $signInOpen, onSignedIn: { afterSignIn = $0 })
     }
 
     /// 削除の確認で「N 枚とも」を選べるか（2026-12-21）。まとめて出した自分の投稿だけ。ストーリーから作った写真は、
@@ -944,9 +980,9 @@ struct PhotoDetailView: View {
     /// 行が1つも無い写真でも、下の読み込みはここで走る
     private var placeRows: some View {
         VStack(alignment: .leading, spacing: 0) {
-            placeRow
-            spotGuideRow
-            nearbySpotRow
+            placeRow.viewTypeBoundary()
+            spotGuideRow.viewTypeBoundary()
+            nearbySpotRow.viewTypeBoundary()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         // 自動の結びの表（2026-10-31 #425）。撮影スポットの行・「行き先」・この近くの撮影スポット・本人の「外す」が読む。
@@ -1127,11 +1163,11 @@ struct PhotoDetailView: View {
     ///     コメント（N）                      ← 下
     private func details(_ proxy: ScrollViewProxy, hero: HeroLineup) -> some View {
         VStack(alignment: .leading, spacing: 16) {
-            socialBar(proxy, hero: hero)
+            socialBar(proxy, hero: hero).viewTypeBoundary()
             // **`Group` で束ねる。** `VStack` の中身は10個までで、
             // 印を足したところで溢れた（`extra argument in call`）
             Group {
-                heading(hero)
+                heading(hero).viewTypeBoundary()
                 // 自動の結びの「外す」（撮った本人だけ・案の板 PhotoIOS: 題と日時のすぐ下）
                 spotAutoNotice
                 chips
@@ -1157,12 +1193,13 @@ struct PhotoDetailView: View {
                 }
             }
             nearbySection
-            commentsBlock
+            commentsBlock.viewTypeBoundary()
                 .id(Self.commentsAnchor)
             // 2026-11-14 判断（owner「使ってみてどう？がコメント欄開いた時にもでてくるから紛らわしい」）:
             // 意見箱の「使ってみてどう？」は写真の詳細に置かない。コメントの塊のすぐ下に出て、コメントの入力・返信と紛れる。
             // 意見を送る入口は設定の「意見を送る」の行（`settings.feedback`・札 #546）に残す（`FeedbackTests`）
         }
+        .viewTypeBoundary()
         // v2 の板: 画面の端は 16（`JPSpace.gutter`・以前は 20）
         .padding(.horizontal, JPSpace.gutter)
         // フォローの続き（2026-11-16 A4）は、ログインした人のフォローの状態が分かってから（`SignInFollowUp.step`）。
@@ -1184,7 +1221,7 @@ struct PhotoDetailView: View {
                     groupPosition(hero).fixedSize()
                 }
             }
-            placeRows
+            placeRows.viewTypeBoundary()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -1256,6 +1293,7 @@ struct PhotoDetailView: View {
                     .buttonStyle(.plain)
                 }
             }
+            .viewTypeBoundary()
         }
     }
 
@@ -1279,7 +1317,7 @@ struct PhotoDetailView: View {
                     NavigationLink {
                         SpotDetailView(spot: lead.spot, photos: lead.photos)
                     } label: {
-                        placeLabel(location, spotSuffix: joined == nil, spokenAsPlace: joined != nil)
+                        placeLabel(location, spotSuffix: joined == nil, spokenAsPlace: joined != nil).viewTypeBoundary()
                     }
                     .buttonStyle(.plain)
                     // 実機の絵の道しるべ（`ScreenshotTests`）。**位置で探させない**
@@ -1290,13 +1328,13 @@ struct PhotoDetailView: View {
                         // 下書き・限定写真は公開の一覧に載らないので、この写真自身も並べる（空の一覧にしない）
                         TagPhotosView(kind: .location(location), opened: shown)
                     } label: {
-                        placeLabel(location, spotSuffix: false, spokenAsPlace: joined != nil)
+                        placeLabel(location, spotSuffix: false, spokenAsPlace: joined != nil).viewTypeBoundary()
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("photo.placeLink")
                 }
                 if let joined {
-                    spotGuideLink(joined.loaded, joined.spot, nameShown: true)
+                    spotGuideLink(joined.loaded, joined.spot, nameShown: true).viewTypeBoundary()
                         .fixedSize()
                         .layoutPriority(1)
                 }
@@ -1336,6 +1374,7 @@ struct PhotoDetailView: View {
                 Text(L("観光スポット", "Photo spot")).foregroundStyle(WebTheme.text2)
                     + (nameShown ? Text("") : placeName(PhotoMetaLine.separator + spot.name))
             }
+            .viewTypeBoundary()
         }
         .buttonStyle(.plain)
         .accessibilityLabel(L("観光スポット: \(spot.name)", "Photo spot: \(spot.name)"))
@@ -1359,6 +1398,7 @@ struct PhotoDetailView: View {
                     Text(PhotoTrip.nearbySpotTitle).foregroundStyle(WebTheme.text2)
                         + placeName(PhotoMetaLine.separator + spot.name)
                 }
+                .viewTypeBoundary()
             }
             .buttonStyle(.plain)
             .accessibilityLabel(PhotoTrip.nearbySpotTitle + ": " + spot.name)
@@ -1445,6 +1485,7 @@ struct PhotoDetailView: View {
                 }
                 .frame(minHeight: WebTheme.minTapTarget, alignment: .leading)
                 .contentShape(Rectangle())
+                .viewTypeBoundary()
             }
             .buttonStyle(.plain)
             .accessibilityElement(children: .ignore)
@@ -1473,6 +1514,7 @@ struct PhotoDetailView: View {
                     .foregroundStyle(WebTheme.accent)
                     .frame(minHeight: WebTheme.minTapTarget, alignment: .leading)
                     .contentShape(Rectangle())
+                    .viewTypeBoundary()
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint(L("元のストーリーを開きます", "Opens the original story"))
@@ -1566,6 +1608,7 @@ struct PhotoDetailView: View {
                     .lineLimit(1)
             }
         }
+        .viewTypeBoundary()
         // 1行にまとめたときは、残りの幅を取って「観光スポット ›」を右端へ寄せる
         .frame(maxWidth: spokenAsPlace ? .infinity : nil, alignment: .leading)
     }
@@ -1634,7 +1677,7 @@ struct PhotoDetailView: View {
                                            canQuote: canSendPhoto),
                 backToConversation: messageBack(ownerId)) {
                 // 取れなかった回も「フォロー」で出す（押されたら取り直してから送る）
-                followButton(ownerId, following: isFollowing ?? false)
+                followButton(ownerId, following: isFollowing ?? false).viewTypeBoundary()
             }
         }
     }
@@ -2339,9 +2382,9 @@ struct PhotoDetailView: View {
             ViewThatFits(in: .horizontal) {
                 if hero.photos.count > 1 {
                     HStack(spacing: Self.actionSpacing) {
-                        barSide(.leading) { readActions(proxy) }
+                        barSide(.leading) { readActions(proxy) }.viewTypeBoundary()
                         pageDots(hero)
-                        barSide(.trailing) { keepActions }
+                        barSide(.trailing) { keepActions }.viewTypeBoundary()
                     }
                 }
                 VStack(spacing: 0) {
@@ -2352,11 +2395,12 @@ struct PhotoDetailView: View {
                         Spacer(minLength: 0)
                         keepActions
                     }
+                    .viewTypeBoundary()
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     pageDots(hero).frame(maxWidth: .infinity)
-                    HStack(spacing: Self.actionSpacing) { readActions(proxy) }
-                    HStack(spacing: Self.actionSpacing) { keepActions }
+                    HStack(spacing: Self.actionSpacing) { readActions(proxy) }.viewTypeBoundary()
+                    HStack(spacing: Self.actionSpacing) { keepActions }.viewTypeBoundary()
                 }
             }
             .padding(.horizontal, -6)
@@ -2466,6 +2510,7 @@ struct PhotoDetailView: View {
                 .foregroundStyle(WebTheme.danger)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityElement(children: .combine)
+                .viewTypeBoundary()
             }
             // **「〇〇さんに返信中」と ×**（札 #541 の ②・案の模型 2-B: 12 の灰・× の当たり 44）。
             // 下の帯は写真の上を流れるので、不透明の text-3 ではなく白 60%（`faint`・板の「写真の上は透過の白」）
@@ -2491,6 +2536,7 @@ struct PhotoDetailView: View {
                     .accessibilityIdentifier("photo.commentReplyCancel")
                 }
                 .accessibilityIdentifier("photo.commentReplying")
+                .viewTypeBoundary()
             }
             // 欄と送信は別の部品（`CommentInputRow`）。1文字ごとに描き直すのはそこだけ（2026-12-13）
             CommentInputRow(
@@ -2564,7 +2610,7 @@ struct PhotoDetailView: View {
             .accessibilityLabel(CommentsHeading.label(commentCount: visibleCommentCount))
             .accessibilityAddTraits(.isHeader)
             if acceptsReactions {
-                commentSection
+                commentSection.viewTypeBoundary()
                 // **コメントの欄（下の帯）はログイン中だけ**なので、未ログインには入口を1行で出す
                 // （2026-10-11・何も無いと書けるのかどうかも分からない）
                 if SignInPrompt.showsCommentLine(userId: auth.userId, isResolving: auth.isResolving,
@@ -2625,121 +2671,8 @@ struct PhotoDetailView: View {
             // 返信（札 #541 の ②）は相手のコメントのすぐ下に1段下げ、顔を 24 に（`CommentThreads`・案の模型）
             ForEach(CommentThreads.thread(visible)) { entry in
                 let comment = entry.comment
-                HStack(alignment: .top, spacing: entry.isReply ? JPSpace.xs + 2 : JPSpace.s) {
-                    commentAvatar(comment, size: entry.isReply ? Self.replyAvatarSize : Self.commentAvatarSize)
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        // **退会した人にはプロフィールへの導線を出さない**
-                        if comment.isFromDeletedUser {
-                            Text(comment.name).font(.footnote.weight(.semibold)).foregroundStyle(WebTheme.text3)
-                        } else {
-                            NavigationLink {
-                                UserProfileView(userId: comment.uid)
-                            } label: {
-                                // 当たりだけ 44pt（行の高さは字のまま・「削除」と同じ形）
-                                Text(comment.name).font(.footnote.weight(.semibold))
-                                    .foregroundStyle(WebTheme.foreground)
-                                    .padding(.top, Self.commentNameTapSlackTop)
-                                    .padding(.bottom, Self.commentNameTapSlackBottom)
-                                    .frame(minWidth: 44, alignment: .leading)
-                                    .contentShape(Rectangle())
-                                    .padding(.top, -Self.commentNameTapSlackTop)
-                                    .padding(.bottom, -Self.commentNameTapSlackBottom)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        if let age = RelativeTime.ago(comment.t) {
-                            Text(age)
-                                .font(JPFont.caption)
-                                .foregroundStyle(WebTheme.text3)
-                                .lineLimit(1)
-                        }
-                        Spacer()
-                        // **写真の持ち主も消せる。** サーバーは持ち主にも
-                        // 許している（`comments.ts` の `ownerId !== uid`）のに、
-                        // アプリは自分が書いたぶんしか出していなかった
-                        // ——UGC のアプリは「不快な書き込みを持ち主が取り除ける」
-                        // ことを審査（1.2）で見られる
-                        if comment.uid == auth.userId || isMine {
-                            // **押してすぐ消さない**（確かめてから）。読み上げには誰のコメントかを入れる
-                            // 押せる広さは 44pt（字は本文の最小 12pt）。広げるのはラベルの内側で
-                            // （ボタンの外に frame を付けても当たりは広がらない）。
-                            // **行の高さは字のまま**——当たりだけ上下にはみ出させる
-                            // （44pt の枠で並べると、コメントの行が間延びした）
-                            Button { commentPendingDelete = comment } label: {
-                                Text(Labels.Common.delete)
-                                    .frame(minWidth: 44, minHeight: 44)
-                                    .contentShape(Rectangle())
-                                    .padding(.vertical, -Self.commentDeleteTapSlack)
-                            }
-                                .font(.caption)
-                                // 読み直している間・消している途中は押せない（`deleteComment` は黙って断る）
-                                .disabled(model.isReloadingComments || model.deletingCommentIds.contains(comment.id))
-                                .accessibilityLabel(L("\(comment.name)さんのコメントを削除",
-                                                      "Delete comment by \(comment.name)"))
-                        }
-                        // **人のコメントには「…」（通報・ブロック）**（2026-10-11）。以前は削除しか無く、
-                        // コメントを通報する手段も、書いた人をその場でブロックする手段も無かった
-                        let actions = PhotoDetailRules.commentActions(commentUid: comment.uid, viewerId: auth.userId,
-                                                                      isMine: isMine,
-                                                                      deletedUser: comment.isFromDeletedUser)
-                        if actions.report || actions.block {
-                            commentMenu(comment, report: actions.report, block: actions.block)
-                        }
-                    }
-                    // 本文 15 の text-2（返信は頭に相手の名前を真鍮で・`commentText`）
-                    commentText(comment)
-                        .font(JPFont.body)
-                        .foregroundStyle(WebTheme.text2)
-                        .lineSpacing(Self.commentLineSpacing)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        // リンクの色は tint で決まることがあるので、真鍮をここでも指す（`DMBubble` と同じ）
-                        .tint(WebTheme.accent)
-                        // 本文で呼んだ人の名前を押した（札 #901）。受けるのは本文の中のリンクだけ
-                        .environment(\.openURL, OpenURLAction { url in
-                            guard let uid = CommentMentions.uid(from: url) else { return .discarded }
-                            mentionProfileId = uid
-                            return .handled
-                        })
-                    // 「返信」（12・灰・当たり 44・案の模型）。行の高さは字のまま、当たりだけはみ出させる。
-                    // 写真を投稿した人がいいねしたら、その横に小さく「投稿した人がいいね」（札 #895・案の模型）
-                    let canReply = CommentThreads.canReply(to: comment, viewerId: auth.userId, acceptsComments: acceptsReactions)
-                    if canReply || comment.likedByOwner {
-                    HStack(spacing: 14) {
-                    if canReply {
-                        Button {
-                            model.replyingTo = comment
-                            commentFieldFocused = true
-                        } label: {
-                            Text(L("返信", "Reply"))
-                                .font(JPFont.caption.weight(.semibold))
-                                .foregroundStyle(WebTheme.text3)
-                                .frame(minWidth: 44, minHeight: 44, alignment: .leading)
-                                .contentShape(Rectangle())
-                                .padding(.vertical, -Self.commentDeleteTapSlack)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(L("\(comment.name)さんに返信", "Reply to \(comment.name)"))
-                        .accessibilityIdentifier("photo.commentReply")
-                    }
-                    if comment.likedByOwner {
-                        HStack(spacing: 4) {
-                            Image(systemName: "heart.fill").font(.system(size: 10))
-                            Text(L("投稿した人がいいね", "Liked by the poster"))
-                        }
-                        .font(JPFont.caption)
-                        .foregroundStyle(WebTheme.text3)
-                        .accessibilityElement(children: .combine)
-                        .accessibilityIdentifier("photo.commentOwnerLiked")
-                    }
-                    }
-                    }
-                }
-                    commentLike(comment)
-                }
-                .padding(.vertical, entry.isReply ? JPSpace.xs : JPSpace.s)
-                // 返信は顔 32 と間 12 のぶん下げる（相手の本文の頭に揃える）
-                .padding(.leading, entry.isReply ? Self.commentAvatarSize + JPSpace.s : 0)
+                commentRow(entry)
+                .viewTypeBoundary()
                 .id(PhotoDetailRules.commentAnchor(comment.id))
                 // 知らせから来たコメントだけ、入力欄より上に留める目印を裏に置く（`ArrivalCommentPin`）
                 .background {
@@ -2750,6 +2683,137 @@ struct PhotoDetailView: View {
                     if !entry.isReply {
                         Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
                     }
+                }
+            }
+        }
+    }
+
+    /// コメントの1行（返信は1段下げて顔を小さく）
+    private func commentRow(_ entry: CommentThreads.Entry) -> some View {
+        let comment = entry.comment
+        return HStack(alignment: .top, spacing: entry.isReply ? JPSpace.xs + 2 : JPSpace.s) {
+            commentAvatar(comment, size: entry.isReply ? Self.replyAvatarSize : Self.commentAvatarSize)
+            VStack(alignment: .leading, spacing: 2) {
+                commentHead(comment).viewTypeBoundary()
+                // 本文 15 の text-2（返信は頭に相手の名前を真鍮で・`commentText`）
+                commentText(comment)
+                    .font(JPFont.body)
+                    .foregroundStyle(WebTheme.text2)
+                    .lineSpacing(Self.commentLineSpacing)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    // リンクの色は tint で決まることがあるので、真鍮をここでも指す（`DMBubble` と同じ）
+                    .tint(WebTheme.accent)
+                    // 本文で呼んだ人の名前を押した（札 #901）。受けるのは本文の中のリンクだけ
+                    .environment(\.openURL, OpenURLAction { url in
+                        guard let uid = CommentMentions.uid(from: url) else { return .discarded }
+                        mentionProfileId = uid
+                        return .handled
+                    })
+                commentFoot(comment)
+            }
+            commentLike(comment)
+        }
+        .padding(.vertical, entry.isReply ? JPSpace.xs : JPSpace.s)
+        // 返信は顔 32 と間 12 のぶん下げる（相手の本文の頭に揃える）
+        .padding(.leading, entry.isReply ? Self.commentAvatarSize + JPSpace.s : 0)
+    }
+
+    /// コメントの名前・時刻・「削除」・「…」の行
+    private func commentHead(_ comment: PhotoComment) -> some View {
+        HStack(spacing: 6) {
+            // **退会した人にはプロフィールへの導線を出さない**
+            if comment.isFromDeletedUser {
+                Text(comment.name).font(.footnote.weight(.semibold)).foregroundStyle(WebTheme.text3)
+            } else {
+                NavigationLink {
+                    UserProfileView(userId: comment.uid)
+                } label: {
+                    // 当たりだけ 44pt（行の高さは字のまま・「削除」と同じ形）
+                    Text(comment.name).font(.footnote.weight(.semibold))
+                        .foregroundStyle(WebTheme.foreground)
+                        .padding(.top, Self.commentNameTapSlackTop)
+                        .padding(.bottom, Self.commentNameTapSlackBottom)
+                        .frame(minWidth: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                        .padding(.top, -Self.commentNameTapSlackTop)
+                        .padding(.bottom, -Self.commentNameTapSlackBottom)
+                }
+                .buttonStyle(.plain)
+            }
+            if let age = RelativeTime.ago(comment.t) {
+                Text(age)
+                    .font(JPFont.caption)
+                    .foregroundStyle(WebTheme.text3)
+                    .lineLimit(1)
+            }
+            Spacer()
+            // **写真の持ち主も消せる。** サーバーは持ち主にも
+            // 許している（`comments.ts` の `ownerId !== uid`）のに、
+            // アプリは自分が書いたぶんしか出していなかった
+            // ——UGC のアプリは「不快な書き込みを持ち主が取り除ける」
+            // ことを審査（1.2）で見られる
+            if comment.uid == auth.userId || isMine {
+                // **押してすぐ消さない**（確かめてから）。読み上げには誰のコメントかを入れる
+                // 押せる広さは 44pt（字は本文の最小 12pt）。広げるのはラベルの内側で
+                // （ボタンの外に frame を付けても当たりは広がらない）。
+                // **行の高さは字のまま**——当たりだけ上下にはみ出させる
+                // （44pt の枠で並べると、コメントの行が間延びした）
+                Button { commentPendingDelete = comment } label: {
+                    Text(Labels.Common.delete)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                        .padding(.vertical, -Self.commentDeleteTapSlack)
+                }
+                    .font(.caption)
+                    // 読み直している間・消している途中は押せない（`deleteComment` は黙って断る）
+                    .disabled(model.isReloadingComments || model.deletingCommentIds.contains(comment.id))
+                    .accessibilityLabel(L("\(comment.name)さんのコメントを削除",
+                                          "Delete comment by \(comment.name)"))
+            }
+            // **人のコメントには「…」（通報・ブロック）**（2026-10-11）。以前は削除しか無く、
+            // コメントを通報する手段も、書いた人をその場でブロックする手段も無かった
+            let actions = PhotoDetailRules.commentActions(commentUid: comment.uid, viewerId: auth.userId,
+                                                          isMine: isMine,
+                                                          deletedUser: comment.isFromDeletedUser)
+            if actions.report || actions.block {
+                commentMenu(comment, report: actions.report, block: actions.block)
+            }
+        }
+    }
+
+    /// コメントの下の「返信」と「投稿した人がいいね」。どちらも無ければ何も描かない
+    @ViewBuilder
+    private func commentFoot(_ comment: PhotoComment) -> some View {
+        // 「返信」（12・灰・当たり 44・案の模型）。行の高さは字のまま、当たりだけはみ出させる。
+        // 写真を投稿した人がいいねしたら、その横に小さく「投稿した人がいいね」（札 #895・案の模型）
+        let canReply = CommentThreads.canReply(to: comment, viewerId: auth.userId, acceptsComments: acceptsReactions)
+        if canReply || comment.likedByOwner {
+            HStack(spacing: 14) {
+                if canReply {
+                    Button {
+                        model.replyingTo = comment
+                        commentFieldFocused = true
+                    } label: {
+                        Text(L("返信", "Reply"))
+                            .font(JPFont.caption.weight(.semibold))
+                            .foregroundStyle(WebTheme.text3)
+                            .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
+                            .padding(.vertical, -Self.commentDeleteTapSlack)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L("\(comment.name)さんに返信", "Reply to \(comment.name)"))
+                    .accessibilityIdentifier("photo.commentReply")
+                }
+                if comment.likedByOwner {
+                    HStack(spacing: 4) {
+                        Image(systemName: "heart.fill").font(.system(size: 10))
+                        Text(L("投稿した人がいいね", "Liked by the poster"))
+                    }
+                    .font(JPFont.caption)
+                    .foregroundStyle(WebTheme.text3)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("photo.commentOwnerLiked")
                 }
             }
         }
@@ -2784,6 +2848,7 @@ struct PhotoDetailView: View {
             .accessibilityValue(L("いいね\(comment.likeCount)件", comment.likeCount == 1 ? "1 like" : "\(comment.likeCount) likes"))
             .accessibilityAddTraits(comment.likedByMe ? .isSelected : [])
             .accessibilityIdentifier("photo.commentLike")
+            .viewTypeBoundary()
         } else if let count {
             VStack(spacing: 0) {
                 Image(systemName: "heart").font(.system(size: 15))
@@ -3328,6 +3393,49 @@ struct PhotoDetailView: View {
                                                sender: sender, viewer: auth.userId) else { return }
             actionError = (error as? LocalizedError)?.errorDescription ?? L("削除できませんでした", "Couldn't delete")
         }
+    }
+
+    /// 型の境目で切った段と部品の、具体的な型（`ScreenTypeStackTests` が入れ子の深さを測る。値も `body` も作らない）
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = PhotoDetailView
+        typealias D = ViewTypeDepth
+        return [
+            ("body", V.Body.self),
+            ("previewBody", D.type { (v: V) in v.previewBody }),
+            ("screenBody", D.type { (v: V) in v.screenBody }),
+            ("screenDestinations", D.type { (v: V) in v.screenDestinations }),
+            ("screenSheets", D.type { (v: V) in v.screenSheets }),
+            ("screenLifecycle", D.type { (v: V) in v.screenLifecycle }),
+            ("screenLoads", D.type { (v: V) in v.screenLoads }),
+            ("screenContent", D.type { (v: V) in v.screenContent }),
+            ("imageButton", D.type { (v: V, h: HeroLineup) in v.imageButton(h) }),
+            ("details", D.type { (v: V, p: ScrollViewProxy, h: HeroLineup) in v.details(p, hero: h) }),
+            ("composer", D.type { (v: V) in v.composer }),
+            ("socialBar", D.type { (v: V, p: ScrollViewProxy, h: HeroLineup) in v.socialBar(p, hero: h) }),
+            ("readActions", D.type { (v: V, p: ScrollViewProxy) in v.readActions(p) }),
+            ("keepActions", D.type { (v: V) in v.keepActions }),
+            ("heading", D.type { (v: V, h: HeroLineup) in v.heading(h) }),
+            ("placeRows", D.type { (v: V) in v.placeRows }),
+            ("placeRow", D.type { (v: V) in v.placeRow }),
+            ("placeLabel", D.type { (v: V, s: String) in v.placeLabel(s, spotSuffix: true) }),
+            ("spotGuideRow", D.type { (v: V) in v.spotGuideRow }),
+            ("nearbySpotRow", D.type { (v: V) in v.nearbySpotRow }),
+            ("chips", D.type { (v: V) in v.chips }),
+            ("paragraphs", D.type { (v: V) in v.paragraphs }),
+            ("authorRow", D.type { (v: V) in v.authorRow }),
+            ("followButton", D.type { (v: V, s: String) in v.followButton(s, following: true) }),
+            ("inspiredRow", D.type { (v: V) in v.inspiredRow }),
+            ("storySourceRow", D.type { (v: V) in v.storySourceRow }),
+            ("tripSection", D.type { (v: V) in v.tripSection }),
+            ("nearbySection", D.type { (v: V) in v.nearbySection }),
+            ("commentsBlock", D.type { (v: V) in v.commentsBlock }),
+            ("commentSection", D.type { (v: V) in v.commentSection }),
+            ("commentRow", D.type { (v: V, e: CommentThreads.Entry) in v.commentRow(e) }),
+            ("commentHead", D.type { (v: V, c: PhotoComment) in v.commentHead(c) }),
+            ("commentFoot", D.type { (v: V, c: PhotoComment) in v.commentFoot(c) }),
+            ("commentLike", D.type { (v: V, c: PhotoComment) in v.commentLike(c) }),
+            ("menu", D.type { (v: V) in v.menu }),
+        ]
     }
 }
 

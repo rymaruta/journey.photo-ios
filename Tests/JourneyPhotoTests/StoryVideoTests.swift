@@ -244,7 +244,7 @@ final class StoryVideoTests: XCTestCase {
     /// 画面の配線: 書き出し中は編集を止める・取り消せる・動画では効かない操作を出さない・一時ファイルの持ち主
     func testComposerWiring() throws {
         let composer = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
-        XCTAssertTrue(composer.contains(".overlay { if isExportingVideo { exportOverlay } }"), "書き出し中に編集を止めていない")
+        XCTAssertTrue(composer.contains(".overlay { if isExportingVideo { exportOverlay.viewTypeBoundary() } }"), "書き出し中に編集を止めていない")
         XCTAssertTrue(composer.contains("guard !uploads.isBusy else"), "ほかのストーリーを送っている間も書き出している")
         XCTAssertTrue(composer.contains("StoryVideoRules.exportCheck("), "送る直前に動画の書き出しを確かめていない")
         // 2026-12-21 案6: 表示秒数と合わせ方を戻すは右の「編集」。動画（`currentClip` がある）には出さない

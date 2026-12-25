@@ -1054,6 +1054,19 @@ enum PreviewSession {
         #endif
     }
 
+    /// 見本の会話（夕焼けの人）に、旅行プランの札の通（見られる・見られない）を足す（2026-12-25 札 #877・
+    /// `PreviewBackend.dmReply`）。ほかの画面写真の会話の並びを変えないよう、立てたときだけ。Release では必ず false
+    static let dmTripCardsKey = "JPPreviewDMTripCards"
+
+    static var dmTripCards: Bool {
+        #if DEBUG
+        guard dm else { return false }
+        return UserDefaults.standard.bool(forKey: dmTripCardsKey)
+        #else
+        return false
+        #endif
+    }
+
     /// 「視差効果を減らす」の設定で開いたことにする（会話の「＋」のトレイ・2026-12-11 札 #875）。
     /// シミュレーターの設定を UI テストから切り替えられないので、見本の通信のときだけ立てる。Release では必ず false
     static let reduceMotionKey = "JPPreviewReduceMotion"

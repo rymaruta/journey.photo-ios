@@ -43,7 +43,7 @@ final class UXQuickWinsTalkPostTests: XCTestCase {
     /// 吹き出しとベルの丸の並びに戻さない
     func testMyPageTopRightIsGearOnly() async throws {
         let page = try AppSources.code("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
-        XCTAssertTrue(page.contains("settingsButton\n                            .padding(.top, hasCover ? topInset : 0)"),
+        XCTAssertTrue(page.contains("settingsButton\n                            .viewTypeBoundary()\n                            .padding(.top, hasCover ? topInset : 0)"),
                       "表紙の右上に歯車だけを置いていない")
         XCTAssertFalse(page.contains("AppHeaderGlassInbox"), "マイページに吹き出しとベルが戻っている")
         XCTAssertFalse(page.contains("topButtons"), "マイページの右上が丸の並びに戻っている")
