@@ -254,7 +254,7 @@ final class UXQuickWinsTalkPostTests: XCTestCase {
         let line = try XCTUnwrap(detail.range(of: "if item.id == model.items.first?.id { locationToggle }")?.lowerBound)
         XCTAssertLessThan(field, status)
         XCTAssertLessThan(status, line)
-        XCTAssertTrue(upload.contains("if model.items.isEmpty { locationToggle }"))
+        XCTAssertTrue(upload.contains("if model.items.isEmpty { locationToggle.viewTypeBoundary() }"))
         // 既定はオンのまま（プライバシーにかかわるので変えない）
         XCTAssertTrue(UploadLocationPreference.defaultValue)
     }

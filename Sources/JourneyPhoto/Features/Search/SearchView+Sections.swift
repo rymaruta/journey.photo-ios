@@ -48,7 +48,7 @@ extension SearchView {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(spots) { spot in
-                            spotLink(spot) { spotCard(spot) }
+                            spotLink(spot) { spotCard(spot).viewTypeBoundary() }
                         }
                     }
                     .padding(.horizontal, 16)
@@ -172,7 +172,7 @@ extension SearchView {
     ///
     /// 2026-10-30 判断（owner 採用・#419・Search の板の①）: **「◯枚の写真」の行を外し、名前だけにした。**
     /// 枚数は選ぶ手がかりにならない（並びはもう多い順）。名前は札の下端から 10（板の `padding: 28px 12px 10px`）
-    private func spotCard(_ spot: DiscoverySections.Spot) -> some View {
+    func spotCard(_ spot: DiscoverySections.Spot) -> some View {
         Color.clear
             .frame(width: 156, height: 116)
             .overlay {

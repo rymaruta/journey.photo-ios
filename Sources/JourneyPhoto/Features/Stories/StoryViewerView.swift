@@ -3071,6 +3071,10 @@ enum ViewTypeDepth {
     static func type<A, R>(_ f: (A) -> R) -> Any.Type { R.self }
     static func type<A, B, R>(_ f: (A, B) -> R) -> Any.Type { R.self }
     static func type<A, B, C, R>(_ f: (A, B, C) -> R) -> Any.Type { R.self }
+    static func type<A, B, C, D, R>(_ f: (A, B, C, D) -> R) -> Any.Type { R.self }
+    static func type<A, B, C, D, E, R>(_ f: (A, B, C, D, E) -> R) -> Any.Type { R.self }
+    static func type<A, B, C, D, E, F, R>(_ f: (A, B, C, D, E, F) -> R) -> Any.Type { R.self }
+    static func type<A, B, C, D, E, F, G, R>(_ f: (A, B, C, D, E, F, G) -> R) -> Any.Type { R.self }
 }
 
 extension StoryViewerView {

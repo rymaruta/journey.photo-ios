@@ -85,7 +85,7 @@ struct TripNowView: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-            page.onChange(of: here) { _, next in
+            page.viewTypeBoundary().onChange(of: here) { _, next in
                 // 下の1行から「着いた」を押しても、替わった札の写真から見える
                 guard next != nil else { return }
                 withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { proxy.scrollTo(Self.topId, anchor: .top) }
@@ -109,7 +109,7 @@ struct TripNowView: View {
                 }
                 .modifier(TripNowCameraPresenter(camera: camera))
                 .modifier(TripNowGuideLoader(model: guides, targets: targets(card), offline: isOffline))
-                if !rows.isEmpty { todayList(rows) }
+                if !rows.isEmpty { todayList(rows).viewTypeBoundary() }
                 footer(fromMaps: route.legs.contains { !travel.estimates(for: $0).isEmpty })
             }
             .padding(.horizontal, JPSpace.gutter)
@@ -123,9 +123,11 @@ struct TripNowView: View {
                               identifier: "tripNow.skip.undo") { undoSkip(skipped) }
                 }
                 SpotTalkBand(screen: TripNowHereCard.talkScreen)
-                postButton
+                postButton.viewTypeBoundary()
             }
         }
+        // 型の境目（下の並びと、下に続く修飾子を分ける。札 #1068・`viewTypeBoundary`）
+        .viewTypeBoundary()
         .navigationTitle(L("旅のいま", "Trip now"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -217,10 +219,10 @@ struct TripNowView: View {
     private func mainCard(_ card: TripNow.Card, rows: [TripNow.Row], route: Route) -> some View {
         let flip = TripNowFlip.transition(reduceMotion: reduceMotion)
         switch card {
-        case .empty: emptyCard
-        case .here(let i): hereCard(day.stops[i]).id("here-\(i)").transition(flip)
-        case .next(let i): nextCard(rows[i], route: route).id("next-\(i)").transition(flip)
-        case .done: doneCard.transition(flip)
+        case .empty: emptyCard.viewTypeBoundary()
+        case .here(let i): hereCard(day.stops[i]).viewTypeBoundary().id("here-\(i)").transition(flip)
+        case .next(let i): nextCard(rows[i], route: route).viewTypeBoundary().id("next-\(i)").transition(flip)
+        case .done: doneCard.viewTypeBoundary().transition(flip)
         }
     }
 
@@ -236,12 +238,12 @@ struct TripNowView: View {
     private func afterHere(_ rows: [TripNow.Row], route: Route) -> some View {
         if let ni = nextIndex, rows.indices.contains(ni) {
             if showsNext {
-                nextCard(rows[ni], route: route, fold: { setShowsNext(false) })
+                nextCard(rows[ni], route: route, fold: { setShowsNext(false) }).viewTypeBoundary()
             } else {
-                nextRow(rows[ni])
+                nextRow(rows[ni]).viewTypeBoundary()
             }
         } else {
-            doneCard
+            doneCard.viewTypeBoundary()
         }
     }
 
@@ -323,7 +325,7 @@ struct TripNowView: View {
         .jpCardFace()
         .overlay(alignment: .topTrailing) {
             HStack(spacing: 0) {
-                skipButton(row)
+                skipButton(row).viewTypeBoundary()
                 if let fold { foldButton(fold) }
             }
             .padding(JPSpace.xxs)
@@ -365,13 +367,13 @@ struct TripNowView: View {
         Group {
             if typeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: JPSpace.xs) {
-                    nextWords(row)
-                    nextRowButtons(row)
+                    nextWords(row).viewTypeBoundary()
+                    nextRowButtons(row).viewTypeBoundary()
                 }
             } else {
                 HStack(spacing: JPSpace.xs) {
-                    nextWords(row)
-                    nextRowButtons(row)
+                    nextWords(row).viewTypeBoundary()
+                    nextRowButtons(row).viewTypeBoundary()
                 }
             }
         }
@@ -522,7 +524,7 @@ struct TripNowView: View {
                     // 行を押すと、その場所を次にする（「着いた」を押しすぎたとき・順を変えて回ったときに戻せる）
                     makeNext(row.index)
                 } label: {
-                    listRow(row)
+                    listRow(row).viewTypeBoundary()
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint(row.mark == .next ? "" : L("ここを次の場所にします", "Makes this the next stop"))
@@ -708,5 +710,37 @@ struct TripNowView: View {
         }
         TripNowProgress.shared.set(next, planId: day.planId, ymd: day.ymd)
         TripNowProgress.shared.setHere(nextHere, planId: day.planId, ymd: day.ymd)
+    }
+}
+
+extension TripNowView {
+    /// 段と部品ごとの具体的な型（`ScreenTypeStackTests` が入れ子の深さを測る）。部品を足したらここにも足す
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = TripNowView
+        typealias D = ViewTypeDepth
+        return [
+            ("body", V.Body.self),
+            ("page", D.type { (v: V) in v.page }),
+            ("mainCard", D.type { (v: V, a: TripNow.Card, b: [TripNow.Row], c: Route) in v.mainCard(a, rows: b, route: c) }),
+            ("hereCard", D.type { (v: V, a: TripNow.Stop) in v.hereCard(a) }),
+            ("afterHere", D.type { (v: V, a: [TripNow.Row], b: Route) in v.afterHere(a, route: b) }),
+            ("header", D.type { (v: V) in v.header }),
+            ("nextCard", D.type { (v: V, a: TripNow.Row, b: Route) in v.nextCard(a, route: b) }),
+            ("foldButton", D.type { (v: V, a: @escaping () -> Void) in v.foldButton(a) }),
+            ("skipButton", D.type { (v: V, a: TripNow.Row) in v.skipButton(a) }),
+            ("nextRow", D.type { (v: V, a: TripNow.Row) in v.nextRow(a) }),
+            ("nextWords", D.type { (v: V, a: TripNow.Row) in v.nextWords(a) }),
+            ("nextRowButtons", D.type { (v: V, a: TripNow.Row) in v.nextRowButtons(a) }),
+            ("infoLine", D.type { (v: V, a: String, b: String) in v.infoLine(a, symbol: b) }),
+            ("doneCard", D.type { (v: V) in v.doneCard }),
+            ("emptyCard", D.type { (v: V) in v.emptyCard }),
+            ("todayList", D.type { (v: V, a: [TripNow.Row]) in v.todayList(a) }),
+            ("timeline", D.type { (v: V, a: TripNow.Links) in v.timeline(a) }),
+            ("listRow", D.type { (v: V, a: TripNow.Row) in v.listRow(a) }),
+            ("markLabel", D.type { (v: V, a: TripNow.Mark) in v.markLabel(a) }),
+            ("markDot", D.type { (v: V, a: TripNow.Mark) in v.markDot(a) }),
+            ("footer", D.type { (v: V, a: Bool) in v.footer(fromMaps: a) }),
+            ("postButton", D.type { (v: V) in v.postButton }),
+        ]
     }
 }

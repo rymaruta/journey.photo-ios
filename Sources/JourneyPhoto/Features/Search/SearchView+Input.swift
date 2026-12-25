@@ -302,6 +302,7 @@ extension SearchView {
                 .submitLabel(.search)
                 .onSubmit { submitFromKeyboard() }
                 .accessibilityLabel(model.scope.prompt)
+                .viewTypeBoundary()
                 .onChange(of: fieldFocused) { _, focused in
                     // 欄を離れただけでは覚えない（打ちかけの字が最近の検索に残る・`SearchSubmit.Plan.remembers`）。
                     // 欄を押したら候補を出す（下りるときは閉じない・`suggesting`）

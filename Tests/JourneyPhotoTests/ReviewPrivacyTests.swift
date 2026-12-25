@@ -247,7 +247,8 @@ final class ReviewPrivacyTests: XCTestCase {
         XCTAssertFalse(doc.contains("座標はアプリを通らない"))
         XCTAssertFalse(yml.contains("アプリは座標を持たず"))
         for text in [doc, yml] { XCTAssertTrue(text.contains("メモリの中だけ")) }
-        XCTAssertTrue(doc.contains("経路の画面で現在地を Apple の地図に渡す1文を足してから App Store に出す（owner の返事待ち）"))
+        // 2026-12-25: 1文は本番に出た（#1072）。前は「足してから出す（返事待ち）」を見ていた
+        XCTAssertTrue(doc.contains("- [x] Web のプライバシーポリシーに、経路の画面で現在地を Apple の地図に渡す1文を足した"))
     }
 
     // MARK: - 6. すれちがいの説明が電波の中身と合う

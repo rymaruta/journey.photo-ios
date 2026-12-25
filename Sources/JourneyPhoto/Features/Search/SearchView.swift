@@ -146,23 +146,25 @@ struct SearchView: View {
         let _ = PerfTimeline.shared.count("body.search")
         let _ = PerfChangeLog.note(Self.self)
         // 修飾子は元の並びのまま、まとまりごとの関数で順に重ねる
-        let page = pageLayout
-        let loading = withPhotoLoading(page)
-        let typing = withTypingObservers(loading)
-        let index = withSpotIndexObservers(typing)
+        // 段の頭ごとに型の境目で切る（札 #1068・`viewTypeBoundary`）。修飾子や部品を足すときは近い段に入れて、
+        // `ScreenTypeStackTests` の上限（24）を守る
+        let page = pageLayout.viewTypeBoundary()
+        let loading = withPhotoLoading(page).viewTypeBoundary()
+        let typing = withTypingObservers(loading).viewTypeBoundary()
+        let index = withSpotIndexObservers(typing).viewTypeBoundary()
         withAppearance(index)
     }
 
     /// 画面の骨組み: 上の帯（欄の上の札）、結果の送り、下の探す口、積む画面と見出し
     private var pageLayout: some View {
         VStack(spacing: 0) {
-            searchHeader
-            resultsScroller
+            searchHeader.viewTypeBoundary()
+            resultsScroller.viewTypeBoundary()
         }
         // 2026-11-25 判断（人間工学の案 4）: 探すの欄を親指の届く下へ（iOS 26 の Apple のアプリと同じ所）。
         // 打ち始めるとキーボードのすぐ上に乗る。曲の再生器が下にあれば、その上に積む（`SearchBottomField`）
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            SearchBottomField(content: searchField)
+            SearchBottomField(content: searchField.viewTypeBoundary())
                 .accessibilitySortPriority(SearchReadOrder.field)
         }
         // 最初の画面の段と候補から積む画面（`SearchDestination`）。候補は焦点を外してから積む
@@ -200,7 +202,7 @@ struct SearchView: View {
             // 2026-11-16 判断（A10）: 範囲のチップ（すべて・写真・人・タグ・撮影地）は**字を打ってから**出す。
             // 打つ前に押しても効く中身が無い。選んでいる範囲があれば、外せるように残す（`SearchHeader.showsScopeChips`）
             if SearchHeader.showsScopeChips(query: query, scopeIsAll: model.scope == .all, focused: suggesting) {
-                scopeChips
+                scopeChips.viewTypeBoundary()
                     .transition(.opacity)
             }
             // 2026-12-04 判断（owner 採用の案「探すのチップ」）: 最初の画面だけ、段へ飛ぶチップの1列。
@@ -250,6 +252,7 @@ struct SearchView: View {
                 jumpTracker.contentBottom = bottom
                 followJump()
             }
+            .viewTypeBoundary()
         }
         .onGeometryChange(for: CGFloat.self, of: { $0.size.height - $0.safeAreaInsets.bottom }) { visible in
             jumpTracker.visibleBottom = visible
@@ -303,23 +306,23 @@ struct SearchView: View {
         // 2026-11-21 判断（札 #675）: 頼みの形の字を打ったときは、結果（候補）のいちばん上に「✦ AI に頼む」の1行。
         // 押すと AI の画面へ字を持って移る（押すまで AI は呼ばない）
         if SearchSubmit.showsAskRow(text: query, scope: model.scope) {
-            askRow
+            askRow.viewTypeBoundary()
         }
         if suggesting {
             // 2026-12-02 判断（札 #797・案A）: **欄を押した後は、結果の代わりに候補**（`SearchSuggestionsView`）。
             // 欄が空なら 近く・場所・季節・最近見た所・最近の検索、打っている途中は段に分けた候補。
             // キーボードの「検索」・候補の「写真を見る」で送ると、今までの結果（写真・観光スポット・人）に戻る
-            suggestionsPanel
+            suggestionsPanel.viewTypeBoundary()
         } else {
         // 文で探したら、どう読んだかを結果のいちばん上に（札 #623・押すと外れる）
         if isReadingSentence || SearchSentence.showsReading(reading, query: searched, filter: model.timeFilter) {
-            readingSection
+            readingSection.viewTypeBoundary()
         }
         if isDiscovering {
             // **何も打っていないときは「発見」の顔**（板 11）。段の並びは
             // `SearchDiscovery`、段の間は v2 で 32（`JPSpace.section`・板は 36）
             ForEach(discoverySections) { section in
-                discoverySection(section)
+                discoverySection(section).viewTypeBoundary()
                     // 今見ている段を追う（段へ飛ぶチップの印・`SearchDiscovery.current`）
                     .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .scrollView).minY }) { top in
                         jumpTracker.tops[section] = top
@@ -336,24 +339,24 @@ struct SearchView: View {
             // 「何も起きない」に見えた。0件の間は季節・時間帯のチップも畳む（選んでいれば外せるよう残す）
             let zeroHit = zeroHitOnTop
             if zeroHit {
-                emptyPhotoResults
+                emptyPhotoResults.viewTypeBoundary()
             }
             // 探し始めたら絞り込みを出す。**板 11（発見の顔）には無い**ので、
             // 発見の間は置かない
             // 人を探しているときは写真の絞り込みを出さない（効かない札を置かない）
             if model.scope.showsPhotos {
                 if Self.showsTimeChips(zeroHit: zeroHit, timeFilterEmpty: model.timeFilter.isEmpty) {
-                    shootingTimeChips
+                    shootingTimeChips.viewTypeBoundary()
                 }
                 // 2026-11-16 判断（A10）: 0件の間は種類のチップも畳む（キーボードの上に「見つかりませんでした」と
                 // 「地図で撮影地を探す」だけを置く）。選んでいる種類があれば外せるよう残す
                 if Self.showsCategoryChips(zeroHit: zeroHit, categoryChosen: model.category != nil) {
-                    categoryChips
+                    categoryChips.viewTypeBoundary()
                 }
             }
             // 撮影地ではタグのチップを出さない（押しても枚数と結果が合わない）。0件の間は畳む（A10）
             if model.scope.showsTagChips, !zeroHit {
-                tagChips
+                tagChips.viewTypeBoundary()
             }
         }
         results
@@ -677,4 +680,42 @@ private struct SuggestNeed: Hashable {
 private struct SpotIndexNeed: Hashable {
     let query: String
     let filter: ShootingTime.Filter
+}
+
+extension SearchView {
+    /// 段と部品ごとの具体的な型（`ScreenTypeStackTests` が入れ子の深さを測る）。部品を足したらここにも足す
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = SearchView
+        typealias D = ViewTypeDepth
+        return [
+            ("body", V.Body.self),
+            ("pageLayout", D.type { (v: V) in v.pageLayout }),
+            ("withPhotoLoading", D.type { (v: V, page: AnyView) in v.withPhotoLoading(page) }),
+            ("withTypingObservers", D.type { (v: V, page: AnyView) in v.withTypingObservers(page) }),
+            ("withSpotIndexObservers", D.type { (v: V, page: AnyView) in v.withSpotIndexObservers(page) }),
+            ("withAppearance", D.type { (v: V, page: AnyView) in v.withAppearance(page) }),
+            ("searchHeader", D.type { (v: V) in v.searchHeader }),
+            ("resultsScroller", D.type { (v: V) in v.resultsScroller }),
+            ("scrollColumn", D.type { (v: V) in v.scrollColumn }),
+            ("scopeChips", D.type { (v: V) in v.scopeChips }),
+            ("categoryChips", D.type { (v: V) in v.categoryChips }),
+            ("tagChips", D.type { (v: V) in v.tagChips }),
+            ("shootingTimeChips", D.type { (v: V) in v.shootingTimeChips }),
+            ("offlineBand", D.type { (v: V) in v.offlineBand }),
+            ("discoverySection", D.type { (v: V, a: SearchDiscovery.Section) in v.discoverySection(a) }),
+            ("destinationView", D.type { (v: V, a: SearchDestination) in v.destinationView(a) }),
+            ("askRow", D.type { (v: V) in v.askRow }),
+            ("readingSection", D.type { (v: V) in v.readingSection }),
+            ("searchField", D.type { (v: V) in v.searchField }),
+            ("suggestionsPanel", D.type { (v: V) in v.suggestionsPanel }),
+            ("placesSection", D.type { (v: V) in v.placesSection }),
+            ("spotCard", D.type { (v: V, s: DiscoverySections.Spot) in v.spotCard(s) }),
+            ("quizSection", D.type { (v: V) in v.quizSection }),
+            ("popularSpots", D.type { (v: V) in v.popularSpots }),
+            ("seasonal", D.type { (v: V) in v.seasonal }),
+            ("featured", D.type { (v: V) in v.featured }),
+            ("colors", D.type { (v: V) in v.colors }),
+            ("gear", D.type { (v: V) in v.gear }),
+        ] + resultTypeSegments()
+    }
 }

@@ -106,7 +106,11 @@ struct GroupConversationView: View {
         Binding(get: { openedPhoto != nil }, set: { if !$0 { openedPhoto = nil } })
     }
 
-    var body: some View {
+    // **画面は段に分け、段の頭を型の境目（`viewTypeBoundary`）で切る**（札 #1068。写真の詳細と同じ形）。
+    // 修飾子や部品を足すときは、近い段に入れて `ScreenTypeStackTests` の上限（24）を守る
+
+    /// 会話かアルバムと、見出しのバーの段（いちばん内側）
+    private var chatPage: some View {
         VStack(spacing: 0) {
             // 外されたグループ・見られないグループには写真の側を出さない（読み込み中も札は出しておき、形を変えない）
             if showsTabs {
@@ -117,7 +121,7 @@ struct GroupConversationView: View {
             if showsTabs && tab == .photos {
                 GroupAlbumTab(groupId: groupId, title: title, model: album)
             } else {
-                conversation
+                conversation.viewTypeBoundary()
             }
         }
         // 届いたリンクのうち、このサイトの写真・人・観光スポットは会話の上に積む（1対1と同じ）
@@ -167,11 +171,17 @@ struct GroupConversationView: View {
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .principal) { header }
+            ToolbarItem(placement: .principal) { header.viewTypeBoundary() }
             ToolbarItem(placement: .topBarTrailing) {
-                if phase == .loaded && !removed { infoButton }
+                if phase == .loaded && !removed { infoButton.viewTypeBoundary() }
             }
         }
+    }
+
+    /// 開く画面と確かめの段
+    private var chatDestinations: some View {
+        chatPage
+        .viewTypeBoundary()
         .navigationDestination(isPresented: $showDetail) {
             GroupDetailView(groupId: groupId, seed: membership, info: shownInfo, names: names,
                             onChange: { changed in
@@ -198,6 +208,11 @@ struct GroupConversationView: View {
         } message: { _ in
             Text(BlockConfirmationText.message)
         }
+    }
+
+    var body: some View {
+        chatDestinations
+        .viewTypeBoundary()
         .task(id: groupId) {
             if let notice { shownNotice = GroupConversationNotice(text: notice) }
             await load()
@@ -264,10 +279,10 @@ struct GroupConversationView: View {
                 .frame(maxHeight: .infinity)
                 composer.disabled(true)
             case .unavailable:
-                unavailableState
+                unavailableState.viewTypeBoundary()
             case .loaded:
-                thread
-                footer
+                thread.viewTypeBoundary()
+                footer.viewTypeBoundary()
             }
         }
     }
@@ -336,6 +351,8 @@ struct GroupConversationView: View {
                     }
                     Color.clear.frame(height: 1).id(Self.bottomId)
                 }
+                // 並び（`LazyVStack`）ごと型の境目で切る（札 #1068・`viewTypeBoundary`）。行は切らない（行の数を先に数えられるままにする）
+                .viewTypeBoundary()
                 .padding(.horizontal, JPSpace.gutter)
                 .padding(.top, JPSpace.xxs)
                 .padding(.bottom, JPSpace.s)
@@ -438,7 +455,10 @@ struct GroupConversationView: View {
                         DMTimeLabel(text: time, mine: false)
                     }
                 }
+                .viewTypeBoundary()
             }
+            // 行の根（下の `VStack`）は切らない: `LazyVStack` が行の数を先に数えられるままにする
+            .viewTypeBoundary()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -743,5 +763,30 @@ struct GroupConversationView: View {
         outbox.removeAll(on: place)
         showDetail = false
         if let onLeft { onLeft() } else { dismiss() }
+    }
+}
+
+extension GroupConversationView {
+    /// 段と部品ごとの具体的な型（`ScreenTypeStackTests` が入れ子の深さを測る）。部品を足したらここにも足す
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = GroupConversationView
+        typealias D = ViewTypeDepth
+        return [
+            ("body", V.Body.self),
+            ("chatPage", D.type { (v: V) in v.chatPage }),
+            ("chatDestinations", D.type { (v: V) in v.chatDestinations }),
+            ("conversation", D.type { (v: V) in v.conversation }),
+            ("header", D.type { (v: V) in v.header }),
+            ("infoButton", D.type { (v: V) in v.infoButton }),
+            ("thread", D.type { (v: V) in v.thread }),
+            ("rowView", D.type { (v: V, a: GroupRow) in v.rowView(a) }),
+            ("theirs", D.type { (v: V, a: GroupRow) in v.theirs(a) }),
+            ("theirMenu", D.type { (v: V, a: DMMessage, b: String, c: String?) in v.theirMenu(a, name: b, text: c) }),
+            ("photoCard", D.type { (v: V, a: DMMessage) in v.photoCard(a) }),
+            ("emptyIntro", D.type { (v: V) in v.emptyIntro }),
+            ("footer", D.type { (v: V) in v.footer }),
+            ("composer", D.type { (v: V) in v.composer }),
+            ("unavailableState", D.type { (v: V) in v.unavailableState }),
+        ]
     }
 }

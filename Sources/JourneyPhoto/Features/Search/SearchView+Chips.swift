@@ -77,6 +77,7 @@ extension SearchView {
             }
             .frame(width: 68)
             .contentShape(Rectangle())
+            .viewTypeBoundary()
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])

@@ -234,10 +234,11 @@ final class AIQuality1123Tests: XCTestCase {
                 } else {
                     itemLink(item, name: name, number: number, season: season, chips: chips, time: time, thumb: thumb,
                              planDay: ymd.map { SpotLight.PlanDay(ymd: $0, number: di + 1) })
+                        .viewTypeBoundary()
                     TripStopPhotoSlot(invites: invites, name: name) { invitePost(item) }
-                    itemMenu(di, ii, item, name: name)
+                    itemMenu(di, ii, item, name: name).viewTypeBoundary()
                     if TripPlanEdit.showsHandles(reordering: reordering, days: days) {
-                        dragHandle(di, ii, item, name: name)
+                        dragHandle(di, ii, item, name: name).viewTypeBoundary()
                     }
                 }
             }

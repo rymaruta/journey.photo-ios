@@ -329,6 +329,8 @@ extension View {
             .frame(maxWidth: fullWidth ? .infinity : nil, minHeight: minHeight)
             .background(fill, in: Capsule())
             .overlay(Capsule().strokeBorder(border, lineWidth: JPStroke.hairline))
+            // 丸いボタンは全部の画面にあり、この鎖だけで型が 10 段深くなる。ここで切る（札 #1068・`viewTypeBoundary`）
+            .viewTypeBoundary()
     }
 
     /// 下に固定する帯（板: 黒55%＋ぼかし＋上に白8% の線・余白 12/16/下）。

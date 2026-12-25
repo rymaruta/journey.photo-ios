@@ -257,6 +257,7 @@
     "RemoteImageRetryTests.swift": 2,
     "ReviewPrivacyTests.swift": 22,
     "SafetyWiringTests.swift": 39,
+    "ScreenTypeStackTests.swift": 1,
     "ScreenWiringTests.swift": 29,
     "SheetClosePlacementTests.swift": 14,
     "SheetSwipeGuardTests.swift": 8,
