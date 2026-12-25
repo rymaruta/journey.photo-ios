@@ -80,7 +80,7 @@ struct AskThreadView: View {
                                onOpen: { expanded.insert(exchange.id) })
                 } else {
                     if inScreen || index > 0 { questionBubble(exchange.question) }
-                    answerView(exchange, isLatest: isLatest)
+                    answerView(exchange, isLatest: isLatest).viewTypeBoundary()
                 }
             }
             if let pending = engine.pending {
@@ -170,7 +170,7 @@ struct AskThreadView: View {
         let spots = a.spotIds.compactMap { engine.spotsById[$0] }
         VStack(alignment: .leading, spacing: 12) {
             // 使い切った帯は、いちばん新しい答えにだけ1本
-            if isLatest, let reason = a.limit { limitBand(reason) }
+            if isLatest, let reason = a.limit { limitBand(reason).viewTypeBoundary() }
             if reports.isHidden(exchange.id) {
                 // 報告した答えは隠す（2026-11-26・審査 1.2）
                 AIAnswerHiddenLine()
@@ -182,7 +182,7 @@ struct AskThreadView: View {
             } else {
                 switch a.state {
                 case .empty:
-                    emptyState(exchange)
+                    emptyState(exchange).viewTypeBoundary()
                 case .failed:
                     // 旅行プランは作り直し、AI が答えられなかった回は聞き直し（2026-12-01 判断・`AskText.failedBanner`）
                     let banner = AskText.failedBanner(a)
@@ -280,7 +280,7 @@ struct AskThreadView: View {
                             offline: connectivity.isOffline)
         case .leadOnly:
             // 文だけの答えでも、AI が引いた公開の写真があれば格子で見せる（押すと持ち主の写真の詳細へ）
-            if !a.photoIds.isEmpty, a.engine != .refused { photoGrid(a.photoIds) }
+            if !a.photoIds.isEmpty, a.engine != .refused { photoGrid(a.photoIds).viewTypeBoundary() }
         }
     }
 
@@ -631,5 +631,26 @@ struct AskSendButton: View {
         .buttonStyle(.plain)
         .disabled(!enabled)
         .accessibilityLabel(AskEntry.sendLabel)
+    }
+}
+
+extension AskThreadView {
+    /// 段と部品ごとの具体的な型（`ScreenTypeStackTests` が入れ子の深さを測る）。部品を足したらここにも足す
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = AskThreadView
+        typealias D = ViewTypeDepth
+        return [
+            ("body", V.Body.self),
+            ("questionBubble", D.type { (v: V, a: String) in v.questionBubble(a) }),
+            ("answerView", D.type { (v: V, a: AskExchange, b: Bool) in v.answerView(a, isLatest: b) }),
+            ("leadView", D.type { (v: V, a: AskAnswer, b: AskAnswerLayout, c: [OfficialSpot]) in v.leadView(a, layout: b, spots: c) }),
+            ("formView", D.type { (v: V, a: AskAnswerLayout, b: AskAnswer, c: [OfficialSpot]) in v.formView(a, a: b, spots: c) }),
+            ("generalNote", D.type { (v: V) in v.generalNote }),
+            ("limitBand", D.type { (v: V, a: AskLimitReason) in v.limitBand(a) }),
+            ("photoGrid", D.type { (v: V, a: [String]) in v.photoGrid(a) }),
+            ("loading", D.type { (v: V) in v.loading }),
+            ("emptyState", D.type { (v: V, a: AskExchange) in v.emptyState(a) }),
+            ("followUpField", D.type { (v: V) in v.followUpField }),
+        ]
     }
 }

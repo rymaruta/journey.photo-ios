@@ -86,7 +86,7 @@ struct AskScreen: View {
         // 引いた所から下にだけ、後ろの画面が見える
         DetailPullProbe.stamp("body")
         return DetailPullFollow(drag: pull, part: .screen, reduceMotion: reduceMotion,
-                         content: screen.background { WebTheme.background.ignoresSafeArea() })
+                         content: screen.viewTypeBoundary().background { WebTheme.background.ignoresSafeArea() })
             .accessibilityAction(.escape) { close() }
     }
 
@@ -115,7 +115,7 @@ struct AskScreen: View {
                                               focused = true
                                           })
                         } else {
-                            starters
+                            starters.viewTypeBoundary()
                         }
                     }
                     .padding(.top, JPSpace.xs)
@@ -126,7 +126,7 @@ struct AskScreen: View {
                 }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { threadHeight = $0 }
                 .scrollDismissesKeyboard(.interactively)
-                composer
+                composer.viewTypeBoundary()
             }
             .background(WebTheme.background)
             .navigationTitle(AskEntry.title)
@@ -202,6 +202,7 @@ struct AskScreen: View {
             .fullScreenCover(isPresented: $showPaywall, onDismiss: { Task { await loadPro() } }) {
                 PaywallView()
             }
+            .viewTypeBoundary()   // 型の境目（札 #1068。中の並びと、外の読み込みの修飾子を分ける）
         }
         // 2026-11-21 判断（確かめ役の指摘）: 全画面の AI の画面の上では、アプリの下の知らせ（`RootView`）が裏に隠れる。
         // ここにも置く（`TripCreateView` と同じ）。下の欄と「AI の答えは間違うことがあります」の上に出す
@@ -886,5 +887,25 @@ struct AskComposerField: View {
             }
         }
         .onChange(of: draft.text) { _, _ in onKey() }
+    }
+}
+
+extension AskScreen {
+    /// 段と部品ごとの具体的な型（`ScreenTypeStackTests` が入れ子の深さを測る）。部品を足したらここにも足す
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = AskScreen
+        typealias D = ViewTypeDepth
+        return [
+            ("body", V.Body.self),
+            ("screen", D.type { (v: V) in v.screen }),
+            ("starters", D.type { (v: V) in v.starters }),
+            ("composer", D.type { (v: V) in v.composer }),
+            ("conversationRows", D.type { (v: V) in v.conversationRows }),
+            ("conversationLabel", D.type { (v: V, a: AskHistoryStore.Conversation) in v.conversationLabel(a) }),
+            ("conversationsHeader", D.type { (v: V) in v.conversationsHeader }),
+            ("clearConversationsButton", D.type { (v: V) in v.clearConversationsButton }),
+            ("conversationsSheet", D.type { (v: V) in v.conversationsSheet }),
+            ("pullCatcher", D.type { (v: V) in v.pullCatcher }),
+        ]
     }
 }
