@@ -13,9 +13,11 @@ final class SignUpNextStep {
 
     static let shared = SignUpNextStep()
 
-    /// ログインの画面が閉じ切るのを待つ回数（`TabRouter.waitUntilFree` の1回は 0.15 秒なので、およそ6秒）。
+    /// ログインの画面が閉じ切るのを待つ回数（`TabRouter.waitUntilFree` の1回は 0.15 秒なので、およそ15秒）。
+    /// ほかの画面が無ければすぐ開くので、待つのは何かが出ている間だけ。メールで登録した直後は、iOS の「パスワードを保存しますか」に
+    /// 答える時間が要る
     /// 別の画面が出たままなら開かずに忘れる（登録は済んでいて、いつもの入口から開ける）
-    static let closeTries = 40
+    static let closeTries = 100
 
     private(set) var waiting: SignUpBenefit?
     private var opening: Task<Void, Never>?
