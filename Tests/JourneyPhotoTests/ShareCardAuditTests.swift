@@ -328,8 +328,19 @@ final class ShareCardAuditTests: XCTestCase {
         for photo in ["パノラマ", "縦長", "空"] + extraPhotos { cases.append((typical.name, typical.credit, false, photo)) }
         let clock = ContinuousClock()
         let started = clock.now
+        // 見本の写真は `static let` で、最初に使った試験（`testBandPortrait`）が全部を作る時間を払う。
+        // 測る前に作っておき、かかった時間を下の内訳に別に出す（札 #879）
+        _ = Self.photos.count
+        if !extraPhotos.isEmpty { _ = Self.extraPhotos.count }
+        let sampled = clock.now
         let measured = try await Self.measureAll(cases.map { ($0.1, $0.3) }, ratio: ratio, style: style)
+        let measuredAt = clock.now
         var failures: [String] = []
+        // 数の行はためて、1回で出す（2026-12-25 判断・札 #879）。2分かかった run 2398 は、最後の写真の読み込みが
+        // 開始から 19 秒後で、残りの約 105 秒は、そのあと（ほぼ、ここの繰り返しの1行ずつの `print`）に過ぎていた。
+        // 見本を軽くしたあとの run 2764 も、7.2 秒のうち約 5 秒が同じ所。どちらもログの受け手が 27〜49 秒遅れていたので、
+        // 出力を待たされたとみている（待ちそのものは測っていない。次からは下の内訳の log に出る）
+        var lines: [String] = []
         var count = 0
         var spent = (render: 0.0, decode: 0.0, diff: 0.0, contrast: 0.0)
         do {
@@ -343,7 +354,7 @@ final class ShareCardAuditTests: XCTestCase {
                     let label = "\(style.rawValue) \(ratio) \(contentName) \(photoName)"
                     let edges = m.box.map { ShareCardSafeArea.edgeDistances(of: $0, width: width, height: height) } ?? []
                     let edgeText = edges.map(Self.percent).joined(separator: " ")
-                    print("measured [sharecard] \(label) edges(L T R B)=\(edgeText) unsafePx=\(m.unsafePixels)"
+                    lines.append("measured [sharecard] \(label) edges(L T R B)=\(edgeText) unsafePx=\(m.unsafePixels)"
                           + " unsafeBox=\(m.unsafeBox.map { "\(Int($0.minX)),\(Int($0.minY)),\(Int($0.maxX)),\(Int($0.maxY))" } ?? "-")"
                           + " textContrast=\(String(format: "%.2f", m.minTextContrast))(\(m.minTextItem.prefix(16)))"
                           + " headline=\(String(format: "%.2f", m.minHeadlineContrast))(\(m.minHeadlineItem.prefix(12)))"
@@ -360,7 +371,7 @@ final class ShareCardAuditTests: XCTestCase {
                                         cropRect.maxX - box.maxX, cropRect.maxY - box.maxY]
                             let worst = gaps.min() ?? 0
                             let verdict = worst < 0 ? "切れる" : (worst < margin - 0.5 ? "端に近い" : "内側")
-                            print("measured [sharecard-crop] \(label) \(crop.rawValue) gaps(L T R B)="
+                            lines.append("measured [sharecard-crop] \(label) \(crop.rawValue) gaps(L T R B)="
                                   + gaps.map { String(format: "%.0f", Double($0)) }.joined(separator: " ")
                                   + " margin=\(String(format: "%.1f", Double(margin))) \(verdict)")
                             if crop.mustKeepText, worst < margin - 0.5 {
@@ -390,11 +401,18 @@ final class ShareCardAuditTests: XCTestCase {
                 }
             }
         }
-        print("measured [sharecard] \(style.rawValue) \(ratio) 組み合わせ \(count) 件 崩れ \(failures.count) 件")
-        print("measured [sharecard-time] \(style.rawValue) \(ratio) render=" + String(format: "%.2f", spent.render)
-              + "s decode=" + String(format: "%.2f", spent.decode) + "s diff=" + String(format: "%.2f", spent.diff)
-              + "s contrast=" + String(format: "%.2f", spent.contrast) + "s wall="
-              + String(format: "%.2f", Self.seconds(clock.now - started)) + "s workers=\(ConcurrentTestJobs.workers)")
+        lines.append("measured [sharecard] \(style.rawValue) \(ratio) 組み合わせ \(count) 件 崩れ \(failures.count) 件")
+        let logStarted = clock.now
+        print(lines.joined(separator: "\n"))
+        let finished = clock.now
+        // render〜contrast は同時に流した分の合計、samples・measure・log・wall は時計の時間（log は上の行を出すのにかかった時間）
+        let times: [(String, Double)] = [
+            ("render", spent.render), ("decode", spent.decode), ("diff", spent.diff), ("contrast", spent.contrast),
+            ("samples", Self.seconds(sampled - started)), ("measure", Self.seconds(measuredAt - sampled)),
+            ("log", Self.seconds(finished - logStarted)), ("wall", Self.seconds(finished - started))
+        ]
+        let timeText = times.map { "\($0.0)=" + String(format: "%.2f", $0.1) + "s" }.joined(separator: " ")
+        print("measured [sharecard-time] \(style.rawValue) \(ratio) \(timeText) workers=\(ConcurrentTestJobs.workers)")
         XCTAssertTrue(failures.isEmpty, "共有カードの崩れ \(failures.count) 件 / \(count) 件:\n" + failures.joined(separator: "\n"))
     }
 
