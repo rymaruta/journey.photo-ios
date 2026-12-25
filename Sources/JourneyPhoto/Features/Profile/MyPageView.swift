@@ -1523,7 +1523,7 @@ struct MyPageView: View {
         if tab == .wishlist {
             // **写真の有無とは無関係。** 行きたい場所は台帳の話で、
             // 1枚も撮っていない人にも中身がある
-            wishlistArea
+            wishlistArea.viewTypeBoundary()
         } else if tab == .favorites {
             // **写真の有無とは無関係。** 保存は他人の写真にもする
             favoritesArea
@@ -1592,6 +1592,7 @@ struct MyPageView: View {
             }
             // 押したマスから写真の詳細が広がる（`PhotoZoom`）
             .photoZoomScope(model.photos)
+            .viewTypeBoundary()
         }
     }
 

@@ -767,7 +767,7 @@ struct StoryComposerView: View {
         composerHead
         .viewTypeBoundary()
         // 動画を書き出している間は編集を止める(触れるのは「やめる」だけ・札 #500)
-        .overlay { if isExportingVideo { exportOverlay } }
+        .overlay { if isExportingVideo { exportOverlay.viewTypeBoundary() } }
         .alert(L("書きかけの続きがあります", "Pick up where you left off?"), isPresented: $showRestoreAuto) {
             Button(L("続きから", "Continue")) { restoreDraft(from: autoDrafts) }
             Button(L("削除", "Delete"), role: .destructive) { clearAutoDraft() }
@@ -1073,6 +1073,7 @@ struct StoryComposerView: View {
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 8)
                                 .jpGlass(in: Capsule())
+                                .viewTypeBoundary()
                         }
                     }
                     .allowsHitTesting(false)
@@ -1200,12 +1201,13 @@ struct StoryComposerView: View {
                                   idPrefix: "story.library",
                                   selectHint: L("何枚かに印を付けて、まとめてストーリーにします", "Mark several to post them together"))
             } else {
-                systemPickerHeader
+                systemPickerHeader.viewTypeBoundary()
             }
 
             // 写真選びの手前に下書きの入口（2026-10-29・#400）。下書きが無ければ出さない
             if draftCount > 0 && loadingPicks == 0 {
                 draftsEntryRow
+                    .viewTypeBoundary()
                     .padding(.bottom, 4)
             }
 
@@ -1230,7 +1232,7 @@ struct StoryComposerView: View {
                                  onOrder: { libraryFeed.sort(by: $0) },
                                  onTap: tapLibraryItem)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                libraryFooter
+                libraryFooter.viewTypeBoundary()
             case .systemPicker(let offer):
                 if let offer {
                     LibraryAccessRows.offer(offer, idPrefix: "story.library",
@@ -1251,7 +1253,7 @@ struct StoryComposerView: View {
                 .photosPickerAccessoryVisibility(.hidden, edges: .all)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                pickFooter
+                pickFooter.viewTypeBoundary()
             }
         }
         // 許可の段は開くたび・設定から戻ったたびに読み直す（設定で許可を変えて戻ってきた人に、そのまま一覧を出す）
@@ -1404,6 +1406,7 @@ struct StoryComposerView: View {
             .opacity(next.enabled || loadingPicks > 0 ? 1 : 0.5)
             .accessibilityLabel(next.title)
             .accessibilityValue(loadingPicks > 0 ? L("写真を読み込んでいます", "Loading photos") : "")
+            .viewTypeBoundary()
         }
         .buttonStyle(.plain)
         .disabled(!next.enabled)
@@ -1604,6 +1607,7 @@ struct StoryComposerView: View {
     private var captionLayer: some View {
         if typingId == nil && !votePanelOpen && !sidePanelOpen && preview != nil {
             captionBlock
+                .viewTypeBoundary()
                 .padding(.leading, 36)
                 .padding(.trailing, 70)
                 // 札を動かしている間は**隠すだけ**（消すと、打っている欄が外れてキーボードが閉じ、
@@ -1677,6 +1681,7 @@ struct StoryComposerView: View {
                 .frame(minHeight: WebTheme.minTapTarget)
                 .background(Color.black.opacity(0.6), in: Capsule())
                 .contentShape(Capsule())
+                .viewTypeBoundary()
         }
         .buttonStyle(.plain)
         .accessibilityHint(L("ひとことを書きます", "Write a caption"))
