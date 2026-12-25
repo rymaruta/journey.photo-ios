@@ -13,8 +13,8 @@ struct HomeSideSwitch: View {
     var body: some View {
         HStack(spacing: JPSpace.l) {
             // 2026-12-16 owner「一覧が左、フィードは右」。開いたときにどちらを出すかは `DiscoverFeedMemory` のまま
-            item(.list, DiscoverFeed.listTab)
-            item(.feed, DiscoverFeed.feedTab)
+            item(.list, DiscoverFeed.listTab).viewTypeBoundary()
+            item(.feed, DiscoverFeed.feedTab).viewTypeBoundary()
         }
         .frame(maxWidth: .infinity)
         .frame(height: WebTheme.minTapTarget)
@@ -43,6 +43,16 @@ struct HomeSideSwitch: View {
         .buttonStyle(.plain)
         .accessibilityAddTraits(chosen ? [.isSelected, .isButton] : .isButton)
         .accessibilityIdentifier(value == .feed ? "home.side.feed" : "home.side.list")
+    }
+
+    /// 型の境目で切った段と部品の、具体的な型（`GalleryView.typeSegments` に並べて `ScreenTypeStackTests` が深さを測る）
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = HomeSideSwitch
+        typealias D = ViewTypeDepth
+        return [
+            ("HomeSideSwitch.body", V.Body.self),
+            ("HomeSideSwitch.item", D.type { (v: V, s: DiscoverFeedMemory.Side, t: String) in v.item(s, t) }),
+        ]
     }
 }
 
@@ -108,6 +118,7 @@ struct DiscoverFeedView: View {
     var body: some View {
         GeometryReader { geometry in
             content(geometry.size, bottom: geometry.safeAreaInsets.bottom)
+                .viewTypeBoundary()
         }
         .background(WebTheme.background)
         .overlay(alignment: .topLeading) {
@@ -216,11 +227,11 @@ struct DiscoverFeedView: View {
             ScrollView(.vertical, showsIndicators: false) {
                 LazyVStack(spacing: 0) {
                     ForEach(arranged.fresh) { photo in
-                        paged(page(photo, size: size), bottom: bottom).id(photo.id)
+                        paged(page(photo, size: size).viewTypeBoundary(), bottom: bottom).id(photo.id)
                     }
-                    paged(endPage(size), bottom: bottom).id(Self.endID)
+                    paged(endPage(size).viewTypeBoundary(), bottom: bottom).id(Self.endID)
                     ForEach(arranged.seen) { photo in
-                        paged(page(photo, size: size), bottom: bottom).id(photo.id)
+                        paged(page(photo, size: size).viewTypeBoundary(), bottom: bottom).id(photo.id)
                     }
                 }
                 .scrollTargetLayout()
@@ -249,7 +260,7 @@ struct DiscoverFeedView: View {
         return ZStack(alignment: .bottom) {
             backdrop(photo)
             if landscape {
-                landscapeBody(photo, size: size)
+                landscapeBody(photo, size: size).viewTypeBoundary()
             } else {
                 // 🔴 写真は1枚の枠に固定して切る。埋める写真は枠より大きい寸法を返し、ZStack がその大きさになると、
                 // 下の文字の段も写真の幅まで広がって左右が画面の外に出る（2026-12-16 の 1.5.15、ひゃんさんの実機）
@@ -268,18 +279,22 @@ struct DiscoverFeedView: View {
             if !photoOnly {
                 HStack(alignment: .bottom, spacing: JPSpace.s) {
                     caption(photo)
+                        .viewTypeBoundary()
                         .modifier(DiscoverEdgeProbe(id: photo.id, side: .caption, probe: probe))
                     Spacer(minLength: 0)
                     column(photo)
+                        .viewTypeBoundary()
                         .modifier(DiscoverEdgeProbe(id: photo.id, side: .column, probe: probe))
                 }
                 .padding(.horizontal, JPSpace.m)
                 .padding(.bottom, JPSpace.xl)
                 // 文字の段の幅も1枚の幅に固定する（写真の大きさに引きずられない）
                 .frame(width: size.width)
+                .viewTypeBoundary()
                 .transition(.opacity)
             }
         }
+        .viewTypeBoundary()
         .frame(width: size.width, height: size.height)
         .clipped()
         .contentShape(Rectangle())
@@ -294,6 +309,7 @@ struct DiscoverFeedView: View {
             openPlace(photo)
         })
         .contextMenu { menu(photo) }
+        .viewTypeBoundary()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(DiscoverFeed.spoken(photo: photo, place: placeLabel(photo), byline: byline(photo)))
         .accessibilityAction(named: DiscoverFeed.like) { doubleTaps[photo.id, default: 0] += 1 }
@@ -388,10 +404,12 @@ struct DiscoverFeedView: View {
                 let wanted = wishlist.contains(key)
                 columnButton(icon: wanted ? "flag.fill" : "flag", title: DiscoverFeed.wantToGo,
                              selected: wanted, identifier: "discover.wish") { toggleWish(photo) }
+                    .viewTypeBoundary()
             }
             if hasPlace(photo) {
                 columnButton(icon: "arrow.right.circle", title: DiscoverFeed.toPlace(isSpot: spot(for: photo) != nil),
                              selected: false, identifier: "discover.place") { openPlace(photo) }
+                    .viewTypeBoundary()
             }
         }
     }
@@ -636,6 +654,24 @@ struct DiscoverFeedView: View {
 
     private func goTop() {
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) { current = all.first?.id }
+    }
+
+    /// 型の境目で切った段と部品の、具体的な型（`GalleryView.typeSegments` に並べて `ScreenTypeStackTests` が深さを測る）
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = DiscoverFeedView
+        typealias D = ViewTypeDepth
+        return [
+            ("DiscoverFeedView.body", V.Body.self),
+            ("DiscoverFeedView.content", D.type { (v: V, s: CGSize) in v.content(s, bottom: 0) }),
+            ("DiscoverFeedView.page", D.type { (v: V, p: Photo, s: CGSize) in v.page(p, size: s) }),
+            ("DiscoverFeedView.landscapeBody", D.type { (v: V, p: Photo, s: CGSize) in v.landscapeBody(p, size: s) }),
+            ("DiscoverFeedView.caption", D.type { (v: V, p: Photo) in v.caption(p) }),
+            ("DiscoverFeedView.column", D.type { (v: V, p: Photo) in v.column(p) }),
+            ("DiscoverFeedView.columnButton", D.type { (v: V, t: String) in v.columnButton(icon: t, title: t, selected: false, identifier: t) {} }),
+            ("DiscoverFeedView.menu", D.type { (v: V, p: Photo) in v.menu(p) }),
+            ("DiscoverFeedView.endPage", D.type { (v: V, s: CGSize) in v.endPage(s) }),
+            ("DiscoverFeedView.destination", D.type { (v: V, o: Opened) in v.destination(o) }),
+        ]
     }
 }
 

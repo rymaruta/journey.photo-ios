@@ -142,12 +142,13 @@ struct PhotoMapView: View {
     @State private var seasonKind: SeasonFront.Kind?
     @State private var seasonWeek = SeasonFront.thisWeek
 
-    var body: some View {
-        // UI テストのときだけ: body の評価を数える（`PerfTimeline`・札 #594 の下調べ。無効なら何もしない）
-        let _ = PerfTimeline.shared.count("body.map")
-        let _ = PerfChangeLog.note(Self.self)   // なぜ評価し直したか（UI テストのときだけ・札 #594 の下調べ）
+    // **画面は段に分け、段の頭を型の境目（`viewTypeBoundary`）で切る**（札 #1068。写真の詳細と同じ形）。
+    // 修飾子や部品を足すときは、近い段に入れて `ScreenTypeStackTests` の上限（24）を守る
+
+    /// 地図と見出しのバー、読み込み、出入りの段（いちばん内側）
+    private var mapPage: some View {
         GeometryReader { geo in
-            mapArea(topInset: geo.safeAreaInsets.top)
+            mapArea(topInset: geo.safeAreaInsets.top).viewTypeBoundary()
         }
         // 行きたい場所の札の旅行プランの件数（板 18b）。読むのはこの見えない部品だけ
         .background { MapTripPlanCountLoader(plans: tripPlans, wants: !wishlist.spotIds.isEmpty) }
@@ -229,6 +230,12 @@ struct PhotoMapView: View {
             isOnScreen = false
             tabRouter.mapRootOnScreen = false
         }
+    }
+
+    /// 絞り込みと索引と現在地が変わったときの段
+    private var mapEvents: some View {
+        mapPage
+        .viewTypeBoundary()
         .onChange(of: model.query) { _, query in
             // 欄を空にした（× や手で消した）ら、探すから来た語の寄せ待ちも下ろす
             if query.isEmpty { queryFraming.cleared() }
@@ -290,6 +297,14 @@ struct PhotoMapView: View {
                 center: CLLocationCoordinate2D(latitude: latitude, longitude: longitude),
                 span: MKCoordinateSpan(latitudeDelta: 0.05, longitudeDelta: 0.05))))
         }
+    }
+
+    var body: some View {
+        // UI テストのときだけ: body の評価を数える（`PerfTimeline`・札 #594 の下調べ。無効なら何もしない）
+        let _ = PerfTimeline.shared.count("body.map")
+        let _ = PerfChangeLog.note(Self.self)   // なぜ評価し直したか（UI テストのときだけ・札 #594 の下調べ）
+        mapEvents
+        .viewTypeBoundary()
         // **地図を開いたまま「マップ」をもう一度押したら現在地へ**
         // （`TabRouter.mapLocateRequests`）。位置情報が切られていれば、
         // ボタンを押した回と同じく `locationNote` が言葉にする
@@ -441,11 +456,11 @@ struct PhotoMapView: View {
             }
             // 欄に種類の名前を打っている間は出さない（効いている値は1つ・`showsChosenCategoryChip`）
             if model.showsChosenCategoryChip, let category = model.category {
-                chosenCategoryChip(category)
+                chosenCategoryChip(category).viewTypeBoundary()
             } else if model.withoutPhotos {
-                chosenWithoutPhotosChip
+                chosenWithoutPhotosChip.viewTypeBoundary()
             } else if let place = model.place {
-                chosenChip(place.name, identifier: "map.place.clear") { model.show(place: nil) }
+                chosenChip(place.name, identifier: "map.place.clear") { model.show(place: nil) }.viewTypeBoundary()
             }
         }
         .padding(.leading, JPSpace.m)
@@ -544,11 +559,13 @@ struct PhotoMapView: View {
                          selected: model.withoutPhotos) {
                         model.toggleWithoutPhotos()
                     }
+                        .viewTypeBoundary()
                     .accessibilityIdentifier("map.withoutPhotos")
                 }
                 chip(Labels.Category.all, selected: model.activeCategory == nil && !model.hidesPhotos) {
                     model.select(category: nil)
                 }
+                    .viewTypeBoundary()
                 ForEach(model.categories, id: \.self) { category in
                     chip(Labels.Category.name(category),
                          symbol: CategoryChoices.symbol(category),
@@ -557,6 +574,7 @@ struct PhotoMapView: View {
                          } ?? false) {
                         model.select(category: category)
                     }
+                        .viewTypeBoundary()
                 }
             }
         }
@@ -632,12 +650,13 @@ struct PhotoMapView: View {
     private var topControls: some View {
         VStack(spacing: JPSpace.xs) {
             HStack(spacing: JPSpace.xs) {
-                searchField
+                searchField.viewTypeBoundary()
                 SeasonFrontButton(isOn: seasonOn) { toggleSeasonFront() }
-                filterButton
+                filterButton.viewTypeBoundary()
             }
             if showsCategories {
                 categoryChips
+                    .viewTypeBoundary()
                     .transition(.opacity)
             }
             // 帯と現在地の札は、右の操作列（幅 44・間 8）と同じ段に横に並べる（案4の模型: 帯は右 64、操作は欄の下 12）。
@@ -645,8 +664,10 @@ struct PhotoMapView: View {
             // 大きな文字の設定で欄とチップが伸びると、操作列が欄やチップに重なった。並べれば伸びた分だけ下がる
             HStack(alignment: .top, spacing: JPSpace.xs) {
                 statusLine
+                    .viewTypeBoundary()
                     .frame(maxWidth: .infinity)
                 mapControls
+                    .viewTypeBoundary()
                     .padding(.top, JPSpace.xxs)
             }
             // 🔴 **右に寄せる。** 帯が何も無い回は `statusLine` が幅を取らず、操作列が段の真ん中に来て
@@ -659,13 +680,14 @@ struct PhotoMapView: View {
 
     // MARK: - 地図
 
-    /// - Parameter topInset: 時計とバーの高さ（その裏に黒のぼかしを敷く・`TopBarScrim`）
-    private func mapArea(topInset: CGFloat) -> some View {
+    /// 地図そのもの（重ねる物より内側の段）
+    private var mapSurface: some View {
         // 2026-11-16 判断（使い勝手の見直し A7）: 地図の空いている所を押したら札を閉じる（札の × をやめた・`MapCardDismiss`）。
         // **同時の合図**にして、地図を動かす指・地点を選ぶ指・ピンのボタンは今までどおり効かせる
         // 2回たたいて寄せる操作では閉じない: 1回目では閉じる予約だけをして、2回目が来たら取り消す（`MapCardDismiss.Pending`）
         MapReader { proxy in
             mapCanvas
+                .viewTypeBoundary()
                 .simultaneousGesture(
                     SpatialTapGesture(coordinateSpace: .named(Self.mapSpace))
                         .onEnded { value in
@@ -686,6 +708,13 @@ struct PhotoMapView: View {
         .ignoresSafeArea(edges: .top)
         // 方位磁針・現在地・拡大縮小を**1本の列にまとめる**（`mapControls`）
         .mapScope(mapScope)
+    }
+
+    /// 地図と、上に重ねる物の段
+    /// - Parameter topInset: 時計とバーの高さ（その裏に黒のぼかしを敷く・`TopBarScrim`）
+    private func mapLayers(topInset: CGFloat) -> some View {
+        mapSurface
+        .viewTypeBoundary()
         // 2026-11-12 判断（第2章）: 読み込み中は**ピンの形の灰**（今は何も出ず、ピンが無いだけの地図だった）
         .overlay {
             if !model.loaded { MapPinSkeleton() }
@@ -693,7 +722,7 @@ struct PhotoMapView: View {
         // 時計とバーの裏に黒のぼかし（地図を上端まで敷いたので、ロゴと見出しの帯を読めるように・マイページと同じ）。
         // 欄より先に重ねる（欄の上には掛けない）
         .overlay(alignment: .top) { TopBarScrim(topInset: topInset) }
-        .overlay(alignment: .top) { topControls }
+        .overlay(alignment: .top) { topControls.viewTypeBoundary() }
         // UI テストのときだけ（電波なしの絵・`PreviewSession.forcesOffline`・Debug のみ）: いま出している帯・札の種類を
         // 見えない要素 `map.stateProbe` に出す（2026-11-12・run 1117 で帯が出なかった訳を記録で調べる）
         .overlay(alignment: .topLeading) {
@@ -735,9 +764,15 @@ struct PhotoMapView: View {
                     .padding(.horizontal, 16)
                     .padding(.bottom, 34)
             } else {
-                bottomControls
+                bottomControls.viewTypeBoundary()
             }
         }
+    }
+
+    /// - Parameter topInset: 時計とバーの高さ（`mapLayers` へ渡す）
+    private func mapArea(topInset: CGFloat) -> some View {
+        mapLayers(topInset: topInset)
+        .viewTypeBoundary()
         .onChange(of: seasonKind) { _, _ in
             if seasonOn { frameSeasonFront() }
         }
@@ -779,17 +814,17 @@ struct PhotoMapView: View {
                 // 狭い画面や大きな文字で1段に入らないときは、今までどおり2段にする（字を切らない）
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .bottom) {
-                        bottomLeading
+                        bottomLeading.viewTypeBoundary()
                         Spacer(minLength: 8)
                         // 近くの写真への入口。**現在地が取れた回だけ**出す
                         if here != nil {
-                            nearbyButton
+                            nearbyButton.viewTypeBoundary()
                         }
                     }
                     VStack(alignment: .leading, spacing: 10) {
-                        bottomLeading
+                        bottomLeading.viewTypeBoundary()
                         if here != nil {
-                            nearbyButton
+                            nearbyButton.viewTypeBoundary()
                         }
                     }
                 }
@@ -807,16 +842,20 @@ struct PhotoMapView: View {
             // 上の段（行きたい場所、範囲、近くの写真）も同じ `shownCard` を見る——札が出ていないのに段だけ隠れたままにしない
             if case .pin(let current) = shownCard {
                 pinCard(current)
+                    .viewTypeBoundary()
                     .padding(.horizontal, 16)
             } else if case .official(let official) = shownCard {
                 officialCard(official)
+                    .viewTypeBoundary()
                     .padding(.horizontal, 16)
             } else if shownCard == .place, let chosenPlace {
                 placeCard(chosenPlace)
+                    .viewTypeBoundary()
                     .padding(.horizontal, 16)
             } else {
                 // 一覧はシートへ（案4）。札が出ている間は札に場所を譲る
                 listButton
+                    .viewTypeBoundary()
                     .frame(maxWidth: .infinity)
             }
         }
@@ -1402,6 +1441,7 @@ struct PhotoMapView: View {
                 .padding(.horizontal, JPSpace.m)
                 .frame(minHeight: WebTheme.minTapTarget)
                 .jpGlass(in: Capsule())
+                .viewTypeBoundary()
             }
             .buttonStyle(.plain)
             // 範囲がまだ届いていない間は押せない（何も起きないボタンにしない）
@@ -1631,7 +1671,7 @@ struct PhotoMapView: View {
                 Button {
                     listing = pin
                 } label: {
-                    pinCardLink(icon: "photo.on.rectangle", title: L("写真を見る", "See photos"))
+                    pinCardLink(icon: "photo.on.rectangle", title: L("写真を見る", "See photos")).viewTypeBoundary()
                 }
                 .buttonStyle(.plain)
                 // **撮影地を地点として開く。** 台帳（`OfficialSpot`）は
@@ -1643,7 +1683,7 @@ struct PhotoMapView: View {
                         SpotDetailView(spot: place, photos: model.photos)
                     } label: {
                         // 呼び名は写真の詳細と同じ「撮影地の詳細」。名前は札の上に出ているので繰り返さない（読み上げだけ名前を添える）
-                        pinCardLink(icon: "mappin.and.ellipse", title: Labels.Common.placeDetails)
+                        pinCardLink(icon: "mappin.and.ellipse", title: Labels.Common.placeDetails).viewTypeBoundary()
                             .accessibilityLabel(L("\(place.label)の撮影地の詳細", "Place details for \(place.label)"))
                     }
                     .buttonStyle(.plain)
@@ -1727,6 +1767,7 @@ struct PhotoMapView: View {
                 Spacer()
                 // 2026-11-16 判断（使い勝手の見直し A7）: 右上の × はやめ、地図を押せば閉じる（`MapCardDismiss`）
             }
+            .viewTypeBoundary()
             // 写真の無い観光スポット（札 #710 の案7）: お願いする一言と「最初の1枚を投稿する」。
             // 押す回数 札 → 観光スポットの頁 → 下まで送る → 投稿（約4）→ 札のボタン → 投稿（2）。
             // 写真の数を読めていて0のときだけ（`FirstPhoto.announces`）。札はガラスの地なので白（真鍮は黒地の上だけ）
@@ -1743,7 +1784,7 @@ struct PhotoMapView: View {
                     target.announcesFirst = true
                     firstPost = TripStopPostTarget(spot: target)
                 } label: {
-                    cardActionFace(FirstPhoto.postLabel, systemImage: "camera")
+                    cardActionFace(FirstPhoto.postLabel, systemImage: "camera").viewTypeBoundary()
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("map.officialCard.firstPost")
@@ -1761,6 +1802,7 @@ struct PhotoMapView: View {
                     // 行きたい＝旗（2026-11-14 判断・#593。いいねのハートと紛れないよう旗にそろえる）
                     cardActionFace(L("行きたい", "Want to go"), systemImage: wanted ? "flag.fill" : "flag",
                                    filled: wanted, busy: wishlist.isSending(wishKey))
+                        .viewTypeBoundary()
                 }
                 .buttonStyle(.plain)
                 .disabled(wishlist.isSending(wishKey))
@@ -1772,7 +1814,7 @@ struct PhotoMapView: View {
                     route = model.officialSpot(for: pin).flatMap { SpotRouteRequest(spot: $0) }
                         ?? SpotRouteRequest(SpotRoute.Target(name: pin.name, coords: pin.coords, slug: pin.slug))
                 } label: {
-                    cardActionFace(L("経路", "Directions"), systemImage: "arrow.triangle.turn.up.right.diamond")
+                    cardActionFace(L("経路", "Directions"), systemImage: "arrow.triangle.turn.up.right.diamond").viewTypeBoundary()
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("map.officialCard.directions")
@@ -1784,7 +1826,7 @@ struct PhotoMapView: View {
                         // 案の模型は幅に入らないので「スポットを見る」と縮めていたが、行き先の名前は「観光スポットを見る」の
                         // 決まり（2026-10-11 owner 承認・`PlaceTermWordingTests`）を守る。**この札だけ字の幅を取り**
                         // （`fitsText`）、残りを「行きたい」「経路」が同じ幅で分ける。1行に収め、縮めても 12pt まで
-                        cardActionFace(L("観光スポットを見る", "See photo spot"), systemImage: nil, fitsText: true)
+                        cardActionFace(L("観光スポットを見る", "See photo spot"), systemImage: nil, fitsText: true).viewTypeBoundary()
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("map.officialCard.open")
@@ -2335,5 +2377,50 @@ struct PhotoPinImage: View {
                                alignment: photo?.gridAlignment ?? .center,
                                assumedRatioLimit: PhotoFrame.assumedRatioLimit,
                                appearAnimation: .easeOut(duration: 0.15))
+    }
+}
+
+extension PhotoMapView {
+    /// 段と部品ごとの具体的な型（`ScreenTypeStackTests` が入れ子の深さを測る）。部品を足したらここにも足す
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = PhotoMapView
+        typealias D = ViewTypeDepth
+        return [
+            ("body", V.Body.self),
+            ("mapPage", D.type { (v: V) in v.mapPage }),
+            ("mapEvents", D.type { (v: V) in v.mapEvents }),
+            ("searchField", D.type { (v: V) in v.searchField }),
+            ("chosenCategoryChip", D.type { (v: V, a: String) in v.chosenCategoryChip(a) }),
+            ("chosenWithoutPhotosChip", D.type { (v: V) in v.chosenWithoutPhotosChip }),
+            ("chosenChip", D.type { (v: V, a: String, b: String, c: @escaping () -> Void) in v.chosenChip(a, identifier: b, action: c) }),
+            ("filterButton", D.type { (v: V) in v.filterButton }),
+            ("categoryChips", D.type { (v: V) in v.categoryChips }),
+            ("chip", D.type { (v: V, a: String, b: Bool, c: @escaping () -> Void) in v.chip(a, selected: b, action: c) }),
+            ("listButton", D.type { (v: V) in v.listButton }),
+            ("topControls", D.type { (v: V) in v.topControls }),
+            ("mapSurface", D.type { (v: V) in v.mapSurface }),
+            ("mapLayers", D.type { (v: V, a: CGFloat) in v.mapLayers(topInset: a) }),
+            ("mapArea", D.type { (v: V, a: CGFloat) in v.mapArea(topInset: a) }),
+            ("bottomControls", D.type { (v: V) in v.bottomControls }),
+            ("bottomLeading", D.type { (v: V) in v.bottomLeading }),
+            ("mapCanvas", D.type { (v: V) in v.mapCanvas }),
+            ("officialMarker", D.type { (v: V, a: OfficialPins.Pin) in v.officialMarker(a) }),
+            ("statusLine", D.type { (v: V) in v.statusLine }),
+            ("mapBand", D.type { (v: V, a: JPStateBand) in v.mapBand(a) }),
+            ("locationBand", D.type { (v: V, a: CurrentLocation.Note) in v.locationBand(a) }),
+            ("areaControl", D.type { (v: V) in v.areaControl }),
+            ("mapControls", D.type { (v: V) in v.mapControls }),
+            ("zoomButton", D.type { (v: V, a: String, b: Double, c: String) in v.zoomButton(systemImage: a, factor: b, label: c) }),
+            ("wishlistBar", D.type { (v: V) in v.wishlistBar }),
+            ("nearbyButton", D.type { (v: V) in v.nearbyButton }),
+            ("locateButton", D.type { (v: V) in v.locateButton }),
+            ("pinCardLink", D.type { (v: V, a: String, b: String) in v.pinCardLink(icon: a, title: b) }),
+            ("pinCard", D.type { (v: V, a: MapPin) in v.pinCard(a) }),
+            ("officialCard", D.type { (v: V, a: OfficialPins.Pin) in v.officialCard(a) }),
+            ("cardActionFace", D.type { (v: V, a: String, b: String?) in v.cardActionFace(a, systemImage: b) }),
+            ("placeCard", D.type { (v: V, a: ChosenPlace) in v.placeCard(a) }),
+            ("placeInfo", D.type { (v: V, a: ChosenPlace) in v.placeInfo(a) }),
+            ("placePhotos", D.type { (v: V, a: [Photo], b: DerivedSpot.Place?) in v.placePhotos(a, spot: b) }),
+        ]
     }
 }

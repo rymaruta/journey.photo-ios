@@ -45,7 +45,7 @@ struct HomeTripDraftCard: View {
             Text(TripAlbumDraft.summary(trip, places: places))
                 .font(JPFont.mono(12, relativeTo: .caption))
                 .foregroundStyle(WebTheme.text3)
-            grid
+            grid.viewTypeBoundary()
             let chips = TripAlbumDraft.chips(places)
             if !chips.isEmpty {
                 // 小さな札は折り返す（大きな文字・長い名前でも切らない）
@@ -58,6 +58,7 @@ struct HomeTripDraftCard: View {
                 .buttonStyle(.plain)
                 // 前の「まだ載せていない旅」の札と同じ識別子（押すと見直しの画面が開く）
                 .accessibilityIdentifier("home.develop")
+                .viewTypeBoundary()
                 if TodayStory.offers(trip) {
                     // 今日の札は「あとで」を「ストーリーにする」に替える（ボタンの数は増やさない・板 43f）。
                     // 今日はもう出さないのは × で足りる（今日の札の id は日ごとに替わる）
@@ -69,6 +70,7 @@ struct HomeTripDraftCard: View {
                     .buttonStyle(.plain)
                     .accessibilityHint(L("\(TripAlbumDraft.laterDays)日後にもう一度出します", "Shows again in \(TripAlbumDraft.laterDays) days"))
                     .accessibilityIdentifier("home.tripDraft.later")
+                    .viewTypeBoundary()
                 }
             }
             Text(limited || trip.postedCount > 0 ? DevelopTrips.cardDetail(limited: limited, posted: trip.postedCount)
@@ -84,6 +86,16 @@ struct HomeTripDraftCard: View {
         .task(id: "\(trip.id)#\(trip.shots.count)#\(spots.count)") {
             places = TripAlbumDraft.places(trip, spots: spots)
         }
+    }
+
+    /// 型の境目で切った段と部品の、具体的な型（`GalleryView.typeSegments` に並べて `ScreenTypeStackTests` が深さを測る）
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = HomeTripDraftCard
+        typealias D = ViewTypeDepth
+        return [
+            ("HomeTripDraftCard.body", V.Body.self),
+            ("HomeTripDraftCard.grid", D.type { (v: V) in v.grid }),
+        ]
     }
 
     /// 写真4枚（端末が選んだコマの頭から）

@@ -17,7 +17,7 @@ struct HomePlanEntryCard: View {
         Group {
             if let face = HomePlanEntryText.face(entry) {
                 Button(action: action) {
-                    content(face)
+                    content(face).viewTypeBoundary()
                 }
                 .buttonStyle(.plain)
                 .accessibilityElement(children: .ignore)
@@ -25,7 +25,7 @@ struct HomePlanEntryCard: View {
                 .accessibilityAddTraits(.isButton)
                 .accessibilityIdentifier("home.planEntry")
             } else {
-                skeleton
+                skeleton.viewTypeBoundary()
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(HomePlanEntryText.spoken(entry))
                     .accessibilityIdentifier("home.planEntry.loading")
@@ -49,12 +49,14 @@ struct HomePlanEntryCard: View {
                 Image(systemName: "arrow.right")
                     .font(.caption.weight(.bold))
             }
+            .viewTypeBoundary()
             .jpCapsuleFace(font: JPOutlineSize.inline.font, text: WebTheme.accentText,
                            fill: JPPillStyle.main(onPhoto: true).fill, border: Color.clear, fullWidth: false,
                            minHeight: JPOutlineSize.inline.height, textInset: WeeklyThemeCard.joinInset)
             .fixedSize()
             .padding(.top, JPSpace.xxs)
         }
+        .viewTypeBoundary()
         .frame(maxWidth: .infinity, alignment: .leading)
         .cardFrame(inCarousel: inCarousel)
         .contentShape(RoundedRectangle(cornerRadius: JPRadius.l))
@@ -71,6 +73,17 @@ struct HomePlanEntryCard: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .cardFrame(inCarousel: inCarousel)
+    }
+
+    /// 型の境目で切った段と部品の、具体的な型（`GalleryView.typeSegments` に並べて `ScreenTypeStackTests` が深さを測る）
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = HomePlanEntryCard
+        typealias D = ViewTypeDepth
+        return [
+            ("HomePlanEntryCard.body", V.Body.self),
+            ("HomePlanEntryCard.content", D.type { (v: V, s: String) in v.content((title: s, line: s, action: s)) }),
+            ("HomePlanEntryCard.skeleton", D.type { (v: V) in v.skeleton }),
+        ]
     }
 
     private func bone(width: CGFloat, height: CGFloat, radius: CGFloat = JPRadius.xs) -> some View {

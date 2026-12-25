@@ -247,13 +247,23 @@ struct ImageRetryButton: View {
     var body: some View {
         Button(action: action) {
             ViewThatFits {
-                withWords
+                withWords.viewTypeBoundary()
                 symbolOnly
             }
         }
         .buttonStyle(.plain)
         .accessibilityLabel(L("画像を読み込めませんでした。もう一度", "Image failed to load. Try again"))
         .accessibilityAddTraits(.isButton)
+    }
+
+    /// 型の境目で切った段と部品の、具体的な型（`GalleryView.typeSegments` に並べて `ScreenTypeStackTests` が深さを測る）
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = ImageRetryButton
+        typealias D = ViewTypeDepth
+        return [
+            ("ImageRetryButton.body", V.Body.self),
+            ("ImageRetryButton.withWords", D.type { (v: V) in v.withWords }),
+        ]
     }
 
     private var withWords: some View {

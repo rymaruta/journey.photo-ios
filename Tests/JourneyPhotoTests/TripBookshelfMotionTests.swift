@@ -292,6 +292,28 @@ final class TripBookshelfMotionTests: XCTestCase, TripShelfFixture {
         XCTAssertNotNil(memo.cachedBooks(posted: [a], device: [], names: [:]))
     }
 
+    /// 🔴 先に始めた回が遅れて終わっても、あとから始めた回の新しい一冊を控えから落とさない（札 #857）。
+    /// 落とすと、棚を開き直したときに控えに無く、骨組みに戻って県を引き直す
+    func testBookMemoKeepsNewerBooksWhenAnOlderBuildEndsLate() throws {
+        let memo = TripBookshelf.BookMemo()
+        let old = try trip("a", year: 2026, month: 9), new = try trip("a", year: 2026, month: 9, photos: 3)
+        let added = try trip("b", year: 2026, month: 10)
+        let early = memo.snapshot()
+        let late = memo.snapshot()
+        let earlyMade = memo.build(posted: [old], device: [], names: [:], from: early)
+        let lateMade = memo.build(posted: [new, added], device: [], names: [:], from: late)
+        XCTAssertTrue(memo.commit(lateMade, over: late))
+        XCTAssertFalse(memo.commit(earlyMade, over: early), "遅れて終わった古い回が、新しい控えを上書きした")
+        XCTAssertEqual(memo.cachedBooks(posted: [new, added], device: [], names: [:]), lateMade.books, "新しい一冊が控えから落ちた")
+        XCTAssertNil(memo.cachedBooks(posted: [old], device: [], names: [:]), "古い一冊が控えに戻った")
+        XCTAssertEqual(memo.builtCount, 2)
+        // 始めた順に終わる、ふつうの流れでは、どちらも書ける
+        let next = memo.snapshot(), last = memo.snapshot()
+        XCTAssertTrue(memo.commit(memo.build(posted: [new], device: [], names: [:], from: next), over: next))
+        XCTAssertTrue(memo.commit(memo.build(posted: [new, added], device: [], names: [:], from: last), over: last))
+        XCTAssertNotNil(memo.cachedBooks(posted: [new, added], device: [], names: [:]))
+    }
+
     /// 🔴 一冊を開いたまま旅が変わっても（写真の URL を取り直した、いいねの数が変わった）、棚の出し方は同じ「棚」のまま
     /// （確かめ役の指摘 2026-12-10）。控えにある時も、作り直している間の前の棚も、同じ1つの枝（`.shelf`）で出す。
     /// 枝が替わると本棚（`TripBookshelfView`）が組み直され、開いていた一冊（`presented`）が閉じる

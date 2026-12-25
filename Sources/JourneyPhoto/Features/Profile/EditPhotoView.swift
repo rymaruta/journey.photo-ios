@@ -147,6 +147,7 @@ struct EditPhotoView: View {
     /// **`editor` の鎖に足さない**: 長い鎖に足すと Xcode の型検査が時間内に終わらないことがある
     var body: some View {
         editor
+            .viewTypeBoundary()
             .task { await loadMates() }
             .sheet(isPresented: $showSongPicker) {
                 // 包まないと見出し・閉じる・検索欄が出ない（投稿の画面と同じ）
@@ -166,6 +167,79 @@ struct EditPhotoView: View {
     }
 
     private var editor: some View {
+        form
+        .viewTypeBoundary()
+        .webScreen()
+        .navigationTitle(StoryPhotoLink.editorTitle(posting: posting))
+        .navigationBarTitleDisplayMode(.inline)
+        // 🔴 **直した欄を黙って捨てさせない**（バグ探し 2026-10-03）。以前は保存・差し替えの
+        // 最中しか止めず、題や撮影地を直したあと下へ払う・「閉じる」で確かめもなく消えた。
+        // 変更がある間は払っても閉じず、「閉じる」で確かめる（ストーリー作成と同じ `unsavedCloseGuard`）。
+        // 保存・差し替えの最中は払っても閉じない（`.wait`）
+        // 投稿の形で公開を入れたまま閉じるときは、投稿の言葉で聞く（`EditPhotoChanges.closeWording`）
+        .unsavedCloseGuard(leave, isPresented: $showLeaveConfirm,
+                           title: closeWording.title,
+                           // 説明が上限を超えている間は出さない（保存と同じ関所・`canSaveAndClose`）。
+                           // 保存・差し替えの最中は `.wait` で確認そのものが出ない
+                           canSave: EditPhotoChanges.canSaveAndClose(photo: photo, fields: fields),
+                           saveTitle: closeWording.save,
+                           discardTitle: closeWording.discard,
+                           message: closeWording.message,
+                           // 保存は成功したときだけ閉じる（失敗なら開いたまま知らせを出す・`save`）
+                           onSave: { Task { await save() } },
+                           onDiscard: { dismiss() })
+        // 保存の失敗は画面のどこにいても見える形で（`saveError` の注記・`ProfileEditView` と同じ形）
+        .alert(L("保存できませんでした", "Couldn't save"),
+               isPresented: Binding(get: { saveError != nil },
+                                    set: { if !$0 { saveError = nil } })) {
+            Button(Labels.Common.close, role: .cancel) {}
+        } message: {
+            Text(saveError ?? "")
+        }
+        .onChange(of: replaceItem) { _, item in
+            Task { await replace(item) }
+        }
+        // 色の編集（投稿のときと同じ画面を全画面で・`UploadView` と同じ出し方）。
+        // レシピは無編集から始める——投稿時の編集は公開中の画像にもう焼き込まれている
+        .fullScreenCover(item: $recolorSource) { target in
+            let source = target.data
+            PhotoEditView(recipe: target.recipe, source: { source }, note: PhotoRecolor.note,
+                          onDone: { recipe in
+                              recolorSource = nil
+                              Task { await finishRecolor(source: source, recipe: recipe) }
+                          },
+                          onCancel: { recolorSource = nil })
+        }
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                // 保存・差し替えの最中は閉じさせない。閉じると詳細が古い姿のまま残り、
+                // 失敗の知らせも見えない
+                // 色の編集の元を読んでいる間は閉じられる（読み込みは取り消す・`blocksClosing`）
+                Button {
+                    switch leave {
+                    case .now:
+                        recolorLoad?.cancel()
+                        dismiss()
+                    case .confirm: showLeaveConfirm = true
+                    case .wait: break
+                    }
+                } label: {
+                    // v2 の板: 左上の「閉じる」は 17 の text-2（保存の真鍮より一段控える）
+                    Text(Labels.Common.close)
+                        .font(.body)
+                        .foregroundStyle(WebTheme.text2)
+                }
+                .disabled(PhotoRecolor.blocksClosing(isSaving: isSaving, isReplacing: isReplacing,
+                                                    isLoadingRecolor: isLoadingRecolor))
+            }
+            ToolbarItem(placement: .confirmationAction) { saveButton }
+        }
+        // 下へ払って閉じた回・「変更を捨てる」で閉じた回も、読み込みを残さない
+        .onDisappear { recolorLoad?.cancel() }
+    }
+
+    /// 欄の並び（写真 → 知らせ → 投稿への反映 → 題と説明 → 撮影地 → 曲 → 公開）
+    private var form: some View {
         Form {
             // v2 の板 EditPhoto（2026-10-14）: 左に 112×140 の写真、右に線のボタン2つ（44）と一言
             Section {
@@ -312,73 +386,6 @@ struct EditPhotoView: View {
                 inspiredSection
             }
         }
-        .webScreen()
-        .navigationTitle(StoryPhotoLink.editorTitle(posting: posting))
-        .navigationBarTitleDisplayMode(.inline)
-        // 🔴 **直した欄を黙って捨てさせない**（バグ探し 2026-10-03）。以前は保存・差し替えの
-        // 最中しか止めず、題や撮影地を直したあと下へ払う・「閉じる」で確かめもなく消えた。
-        // 変更がある間は払っても閉じず、「閉じる」で確かめる（ストーリー作成と同じ `unsavedCloseGuard`）。
-        // 保存・差し替えの最中は払っても閉じない（`.wait`）
-        // 投稿の形で公開を入れたまま閉じるときは、投稿の言葉で聞く（`EditPhotoChanges.closeWording`）
-        .unsavedCloseGuard(leave, isPresented: $showLeaveConfirm,
-                           title: closeWording.title,
-                           // 説明が上限を超えている間は出さない（保存と同じ関所・`canSaveAndClose`）。
-                           // 保存・差し替えの最中は `.wait` で確認そのものが出ない
-                           canSave: EditPhotoChanges.canSaveAndClose(photo: photo, fields: fields),
-                           saveTitle: closeWording.save,
-                           discardTitle: closeWording.discard,
-                           message: closeWording.message,
-                           // 保存は成功したときだけ閉じる（失敗なら開いたまま知らせを出す・`save`）
-                           onSave: { Task { await save() } },
-                           onDiscard: { dismiss() })
-        // 保存の失敗は画面のどこにいても見える形で（`saveError` の注記・`ProfileEditView` と同じ形）
-        .alert(L("保存できませんでした", "Couldn't save"),
-               isPresented: Binding(get: { saveError != nil },
-                                    set: { if !$0 { saveError = nil } })) {
-            Button(Labels.Common.close, role: .cancel) {}
-        } message: {
-            Text(saveError ?? "")
-        }
-        .onChange(of: replaceItem) { _, item in
-            Task { await replace(item) }
-        }
-        // 色の編集（投稿のときと同じ画面を全画面で・`UploadView` と同じ出し方）。
-        // レシピは無編集から始める——投稿時の編集は公開中の画像にもう焼き込まれている
-        .fullScreenCover(item: $recolorSource) { target in
-            let source = target.data
-            PhotoEditView(recipe: target.recipe, source: { source }, note: PhotoRecolor.note,
-                          onDone: { recipe in
-                              recolorSource = nil
-                              Task { await finishRecolor(source: source, recipe: recipe) }
-                          },
-                          onCancel: { recolorSource = nil })
-        }
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                // 保存・差し替えの最中は閉じさせない。閉じると詳細が古い姿のまま残り、
-                // 失敗の知らせも見えない
-                // 色の編集の元を読んでいる間は閉じられる（読み込みは取り消す・`blocksClosing`）
-                Button {
-                    switch leave {
-                    case .now:
-                        recolorLoad?.cancel()
-                        dismiss()
-                    case .confirm: showLeaveConfirm = true
-                    case .wait: break
-                    }
-                } label: {
-                    // v2 の板: 左上の「閉じる」は 17 の text-2（保存の真鍮より一段控える）
-                    Text(Labels.Common.close)
-                        .font(.body)
-                        .foregroundStyle(WebTheme.text2)
-                }
-                .disabled(PhotoRecolor.blocksClosing(isSaving: isSaving, isReplacing: isReplacing,
-                                                    isLoadingRecolor: isLoadingRecolor))
-            }
-            ToolbarItem(placement: .confirmationAction) { saveButton }
-        }
-        // 下へ払って閉じた回・「変更を捨てる」で閉じた回も、読み込みを残さない
-        .onDisappear { recolorLoad?.cancel() }
     }
 
     /// 写真の段（v2 の板 EditPhoto）: 左に今の写真（112×140・角 12・切り抜き）、右に「写真を差し替える」
@@ -435,6 +442,7 @@ struct EditPhotoView: View {
                     .foregroundStyle(WebTheme.text3)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            .viewTypeBoundary()
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -593,6 +601,7 @@ struct EditPhotoView: View {
                     .accessibilityIdentifier("editPhoto.date.set")
                 }
             }
+            .viewTypeBoundary()
             .padding(.horizontal, 14)
             .frame(maxWidth: .infinity, minHeight: 48)
             .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
@@ -968,4 +977,26 @@ private struct RecolorSource: Identifiable {
     let data: Data
     /// 始めるレシピ。ふつうは無編集、「もう一度」は最後の調整内容
     let recipe: PhotoRecipe
+}
+
+extension EditPhotoView {
+    /// 段と部品ごとの具体的な型（`ScreenTypeStackTests` が入れ子の深さを測る）。部品を足したらここにも足す
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = EditPhotoView
+        typealias D = ViewTypeDepth
+        return [
+            ("body", V.Body.self),
+            ("editor", D.type { (v: V) in v.editor }),
+            ("form", D.type { (v: V) in v.form }),
+            ("photoHeader", D.type { (v: V) in v.photoHeader }),
+            ("postSection", D.type { (v: V) in v.postSection }),
+            ("postRow", D.type { (v: V) in v.postRow }),
+            ("postNote", D.type { (v: V, a: String, b: Bool) in v.postNote(a, retry: b) }),
+            ("busyLine", D.type { (v: V, a: String) in v.busyLine(a) }),
+            ("saveButton", D.type { (v: V) in v.saveButton }),
+            ("dateField", D.type { (v: V) in v.dateField }),
+            ("songSection", D.type { (v: V) in v.songSection }),
+            ("inspiredSection", D.type { (v: V) in v.inspiredSection }),
+        ]
+    }
 }

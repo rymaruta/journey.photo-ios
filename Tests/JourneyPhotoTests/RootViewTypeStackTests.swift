@@ -92,10 +92,17 @@ enum TypeStackProbe {
         let hi = (here - 8 * 1024) & ~UInt(7)
         let words = Int(hi - lo) / 8
         guard words > 0, let base = UnsafeMutablePointer<UInt64>(bitPattern: lo) else { return -1 }
+        // 2026-12-25 判断（札 #1074）: 塗りは memset、見比べはまとめて memcmp で行う。前は 16MB を1語ずつ見比べていて、
+        // Debug では部品1つに約 0.1 秒かかり、画面を足した `ScreenTypeStackTests` が1件1分の上限に当たった（#1078）
         let mark: UInt64 = 0xA5A5_A5A5_A5A5_A5A5
-        base.initialize(repeating: mark, count: words)
+        let chunk = 2048
+        let marked = UnsafeMutablePointer<UInt64>.allocate(capacity: chunk)
+        defer { marked.deallocate() }
+        memset(marked, 0xA5, chunk * 8)
+        memset(base, 0xA5, words * 8)
         body()
         var i = 0
+        while i + chunk <= words && memcmp(base + i, marked, chunk * 8) == 0 { i += chunk }
         while i < words && base[i] == mark { i += 1 }
         withExtendedLifetime(anchor) {}
         return Int(top - (lo + UInt(i * 8)))

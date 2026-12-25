@@ -357,6 +357,7 @@ struct JPStateBand: View {
                 .opacity(isBusy ? 0.4 : 1)
                 .accessibilityIdentifier(actionIdentifier ?? "")
                 .fixedSize()
+                .viewTypeBoundary()
             }
         }
         .padding(.leading, JPSpace.m)
@@ -431,7 +432,7 @@ struct JPLoadingState: View {
     var body: some View {
         Group {
             if revealed {
-                skeleton
+                skeleton.viewTypeBoundary()
             } else {
                 Color.clear.frame(height: 1)
             }
@@ -460,54 +461,65 @@ struct JPLoadingState: View {
     /// コメントの骨格の字の幅
     nonisolated static let commentBars: [(name: CGFloat, line: CGFloat)] = [(90, 240), (70, 180)]
 
+    /// 形ごとの骨格。形の数だけ型の枝が増えるので、1つずつ型の境目で切る（札 #1074）
     @ViewBuilder
     private var skeleton: some View {
         switch kind {
         case .people:
-            VStack(spacing: 0) {
-                ForEach(Array(Self.peopleBars.enumerated()), id: \.offset) { _, bars in
-                    HStack(spacing: JPSpace.s) {
-                        Circle().fill(bone).frame(width: 48, height: 48)
-                        VStack(alignment: .leading, spacing: JPSpace.xs) {
-                            RoundedRectangle(cornerRadius: JPRadius.xs).fill(bone).frame(width: bars.name, height: 14)
-                            RoundedRectangle(cornerRadius: JPRadius.xs).fill(bone).frame(width: bars.line, height: 12)
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    .frame(minHeight: 72)
-                    .overlay(alignment: .bottom) {
-                        Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-                    }
-                }
-            }
+            people.viewTypeBoundary()
         case .bubbles:
-            VStack(spacing: JPSpace.xs) {
-                ForEach(Array(Self.bubbleBones.enumerated()), id: \.offset) { _, b in
-                    HStack {
-                        if b.mine { Spacer(minLength: 0) }
-                        RoundedRectangle(cornerRadius: 20).fill(bone).frame(width: b.width, height: b.height)
-                        if !b.mine { Spacer(minLength: 0) }
+            bubbles.viewTypeBoundary()
+        case .grid, .rows:
+            gridOrRows.viewTypeBoundary()
+        case .photoGrid(let count, let spacing, let corner):
+            photoGrid(count, spacing: spacing, corner: corner).viewTypeBoundary()
+        case .personRows(let trailing):
+            personRows(trailing).viewTypeBoundary()
+        case .places:
+            places.viewTypeBoundary()
+        case .cards(let width, let height):
+            cards(width: width, height: height).viewTypeBoundary()
+        case .comments:
+            comments.viewTypeBoundary()
+        case .albums:
+            albums.viewTypeBoundary()
+        case .profile:
+            profile.viewTypeBoundary()
+        }
+    }
+
+    /// 人の行の骨格
+    private var people: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(Self.peopleBars.enumerated()), id: \.offset) { _, bars in
+                HStack(spacing: JPSpace.s) {
+                    Circle().fill(bone).frame(width: 48, height: 48)
+                    VStack(alignment: .leading, spacing: JPSpace.xs) {
+                        RoundedRectangle(cornerRadius: JPRadius.xs).fill(bone).frame(width: bars.name, height: 14)
+                        RoundedRectangle(cornerRadius: JPRadius.xs).fill(bone).frame(width: bars.line, height: 12)
                     }
+                    Spacer(minLength: 0)
+                }
+                .frame(minHeight: 72)
+                .overlay(alignment: .bottom) {
+                    Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
                 }
             }
-            .padding(.vertical, JPSpace.m)
-        case .grid, .rows:
-            gridOrRows
-        case .photoGrid(let count, let spacing, let corner):
-            photoGrid(count, spacing: spacing, corner: corner)
-        case .personRows(let trailing):
-            personRows(trailing)
-        case .places:
-            places
-        case .cards(let width, let height):
-            cards(width: width, height: height)
-        case .comments:
-            comments
-        case .albums:
-            albums
-        case .profile:
-            profile
         }
+    }
+
+    /// 吹き出しの骨格
+    private var bubbles: some View {
+        VStack(spacing: JPSpace.xs) {
+            ForEach(Array(Self.bubbleBones.enumerated()), id: \.offset) { _, b in
+                HStack {
+                    if b.mine { Spacer(minLength: 0) }
+                    RoundedRectangle(cornerRadius: 20).fill(bone).frame(width: b.width, height: b.height)
+                    if !b.mine { Spacer(minLength: 0) }
+                }
+            }
+        }
+        .padding(.vertical, JPSpace.m)
     }
 
     @ViewBuilder
@@ -644,6 +656,26 @@ struct JPLoadingState: View {
             .padding(.horizontal, JPSpace.gutter)
         }
         .padding(.vertical, JPSpace.xs)
+    }
+
+    /// 型の境目で切った段と部品の、具体的な型（`GalleryView.typeSegments` に並べて `ScreenTypeStackTests` が深さを測る）
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = JPLoadingState
+        typealias D = ViewTypeDepth
+        return [
+            ("JPLoadingState.body", V.Body.self),
+            ("JPLoadingState.skeleton", D.type { (v: V) in v.skeleton }),
+            ("JPLoadingState.people", D.type { (v: V) in v.people }),
+            ("JPLoadingState.bubbles", D.type { (v: V) in v.bubbles }),
+            ("JPLoadingState.gridOrRows", D.type { (v: V) in v.gridOrRows }),
+            ("JPLoadingState.photoGrid", D.type { (v: V, n: Int) in v.photoGrid(n) }),
+            ("JPLoadingState.personRows", D.type { (v: V, t: PersonTrailing) in v.personRows(t) }),
+            ("JPLoadingState.places", D.type { (v: V) in v.places }),
+            ("JPLoadingState.cards", D.type { (v: V, w: CGFloat) in v.cards(width: w, height: w) }),
+            ("JPLoadingState.comments", D.type { (v: V) in v.comments }),
+            ("JPLoadingState.albums", D.type { (v: V) in v.albums }),
+            ("JPLoadingState.profile", D.type { (v: V) in v.profile }),
+        ]
     }
 
     private var bone: Color { WebTheme.surface4 }

@@ -122,6 +122,7 @@ extension View {
                 // 2026-12-21 判断: 中の言葉「札」を読み上げない。中身の名前で言う
                 .accessibilityLabel(L("最初の1枚の案内のメニュー", "First photo suggestion menu"))
                 .accessibilityIdentifier("home.firstPhoto.menu")
+                .viewTypeBoundary()
                 .padding(.trailing, inCarousel ? 0 : JPSpace.gutter)
             }
             .overlay(alignment: .bottomTrailing) {
@@ -143,6 +144,7 @@ extension View {
                 .accessibilityValue(preparing ? L("読み込み中", "Loading") : "")
                 .accessibilityHint(FirstPhotoInvite.hint)
                 .accessibilityIdentifier("home.firstPhoto.post")
+                .viewTypeBoundary()
                 .padding(.trailing, (inCarousel ? 0 : JPSpace.gutter) + JPSpace.xs)
             }
     }

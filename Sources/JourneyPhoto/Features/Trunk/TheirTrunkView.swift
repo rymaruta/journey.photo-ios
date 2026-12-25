@@ -196,6 +196,7 @@ struct TheirTrunkView: View {
 
     var body: some View {
         content
+            .viewTypeBoundary()
             .background { TrunkStyle.stageBackground(centerY: 0.28) }
             .navigationTitle(TheirTrunkText.title(ownerName))
             .navigationBarTitleDisplayMode(.inline)
@@ -230,7 +231,7 @@ struct TheirTrunkView: View {
     @ViewBuilder
     private var content: some View {
         if let trunk = model.trunk {
-            loaded(trunk)
+            loaded(trunk).viewTypeBoundary()
         } else {
             switch model.phase {
             case .idle, .loading, .loaded:
@@ -281,12 +282,12 @@ struct TheirTrunkView: View {
                         .foregroundStyle(WebTheme.accent)
                         .lineLimit(1)
                         .padding(.top, 4)
-                    stage(trunk, width: Double(geo.size.width))
+                    stage(trunk, width: Double(geo.size.width)).viewTypeBoundary()
                         .padding(.top, 14)
-                    buttons(trunk)
+                    buttons(trunk).viewTypeBoundary()
                         .padding(.horizontal, 20)
                         .padding(.top, 12)
-                    sheet(trunk)
+                    sheet(trunk).viewTypeBoundary()
                         .padding(.top, 24)
                 }
                 .frame(minHeight: Double(geo.size.height), alignment: .top)
@@ -395,7 +396,7 @@ struct TheirTrunkView: View {
                 .accessibilityHidden(true)
             Group {
                 if let label {
-                    selection(label, place: place, matched: matched)
+                    selection(label, place: place, matched: matched).viewTypeBoundary()
                 } else {
                     Text(TheirTrunkText.noLabels)
                         .font(.subheadline)
@@ -546,5 +547,23 @@ struct TrunkTheirTicketView: View {
         let back = PassTicketBackFace.preview(photoTitle: photo?.displayTitle, note: route.note, name: name,
                                               origin: choice, homePrefecture: prefecture, style: front.style)
         return (front, back)
+    }
+}
+
+extension TheirTrunkView {
+    /// 段と部品ごとの具体的な型（`ScreenTypeStackTests` が入れ子の深さを測る）。部品を足したらここにも足す
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = TheirTrunkView
+        typealias D = ViewTypeDepth
+        return [
+            ("body", V.Body.self),
+            ("content", D.type { (v: V) in v.content }),
+            ("loaded", D.type { (v: V, a: TheirTrunk) in v.loaded(a) }),
+            ("stage", D.type { (v: V, a: TheirTrunk, b: Double) in v.stage(a, width: b) }),
+            ("buttons", D.type { (v: V, a: TheirTrunk) in v.buttons(a) }),
+            ("sheet", D.type { (v: V, a: TheirTrunk) in v.sheet(a) }),
+            ("selection", D.type { (v: V, a: TrunkLabel, b: String?, c: [Photo]) in v.selection(a, place: b, matched: c) }),
+            ("photoGrid", D.type { (v: V, a: String, b: [Photo]) in v.photoGrid(place: a, matched: b) }),
+        ]
     }
 }

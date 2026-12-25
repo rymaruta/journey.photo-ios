@@ -374,6 +374,11 @@ enum StoreDemo {
         10: "来月、一緒に京都へ行かない？",
     ]
 
+    /// 画面写真の状態のバーの時刻（`Tools/store-status-bar.sh` の 9:41）。`day` と同じ日の、端末の時間帯の 9:41
+    static func statusBarTime(on day: Date, calendar: Calendar = .current) -> Date {
+        calendar.date(bySettingHour: 9, minute: 41, second: 0, of: day) ?? day
+    }
+
     /// DM の見本の1人目の名前（見本でないときの「夕焼けの人」の代わり）。会話の中身（鳥居、京都）に合う作った名前
     static let dmPeer = (name: "京めぐり", username: "kyo_meguri")
 

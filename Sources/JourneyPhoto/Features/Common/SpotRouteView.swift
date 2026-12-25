@@ -56,13 +56,14 @@ struct SpotRouteView: View {
                 SpotRouteMap(model: model, canvas: SpotRouteFrame.Canvas(width: geo.size.width, height: mapHeight, safeTop: top))
                     .frame(height: mapHeight)
                 panel
+                    .viewTypeBoundary()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(WebTheme.background)
             }
             .ignoresSafeArea(edges: .top)
         }
         .background { WebTheme.background.ignoresSafeArea() }
-        .overlay(alignment: .topLeading) { closeButton }
+        .overlay(alignment: .topLeading) { closeButton.viewTypeBoundary() }
         .onAppear {
             // 全画面でかぶせるだけなので、下の頁の「見どころを聞く」の声は自分では止まらない
             SpotTalkReader.shared.stop()
@@ -131,9 +132,9 @@ struct SpotRouteView: View {
             VStack(alignment: .leading, spacing: JPSpace.l) {
                 switch model.stage {
                 case .locating, .times:
-                    tiles
+                    tiles.viewTypeBoundary()
                     // 着く時刻を1分ごとに直す
-                    TimelineView(.everyMinute) { _ in times(now: model.now()) }
+                    TimelineView(.everyMinute) { _ in times(now: model.now()).viewTypeBoundary() }
                 case .checking:
                     EmptyView()
                 case .needsLocation, .locationFailed, .offline, .far:
@@ -145,7 +146,7 @@ struct SpotRouteView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .safeAreaInset(edge: .bottom, spacing: 0) { buttons }
+        .safeAreaInset(edge: .bottom, spacing: 0) { buttons.viewTypeBoundary() }
     }
 
     // MARK: - 3つの札
@@ -155,9 +156,9 @@ struct SpotRouteView: View {
     private var tiles: some View {
         Group {
             if typeSize >= .xxLarge {
-                VStack(spacing: JPSpace.xs) { ForEach(SpotRoute.modes, id: \.self) { tile($0) } }
+                VStack(spacing: JPSpace.xs) { ForEach(SpotRoute.modes, id: \.self) { tile($0).viewTypeBoundary() } }
             } else {
-                HStack(spacing: JPSpace.xs) { ForEach(SpotRoute.modes, id: \.self) { tile($0) } }
+                HStack(spacing: JPSpace.xs) { ForEach(SpotRoute.modes, id: \.self) { tile($0).viewTypeBoundary() } }
             }
         }
         .accessibilityElement(children: .contain)
@@ -178,13 +179,13 @@ struct SpotRouteView: View {
                             ZStack(alignment: .trailing) {
                                 // いちばん長い時間の幅をいつも取る。出ている字だけで測ると、時間が届いた途端に
                                 // 1行から2段に替わり、下の札がずれる
-                                timeText(SpotRoute.duration(SpotRoute.widestSeconds), picked: picked).opacity(0)
-                                tileTime(time, picked: picked)
+                                timeText(SpotRoute.duration(SpotRoute.widestSeconds), picked: picked).viewTypeBoundary().opacity(0)
+                                tileTime(time, picked: picked).viewTypeBoundary()
                             }
                         }
                         VStack(alignment: .leading, spacing: JPSpace.xxs) {
                             HStack(spacing: JPSpace.s) { tileName(mode) }
-                            tileTime(time, picked: picked, lines: 2)
+                            tileTime(time, picked: picked, lines: 2).viewTypeBoundary()
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -196,7 +197,7 @@ struct SpotRouteView: View {
                             .font(.system(size: SpotDetailParts.actionIconSize))
                             .frame(height: 22)
                         Text(SpotRoute.label(mode)).font(JPFont.caption)
-                        tileTime(time, picked: picked)
+                        tileTime(time, picked: picked).viewTypeBoundary()
                     }
                     .padding(.vertical, JPSpace.s)
                 }
@@ -375,5 +376,31 @@ struct SpotRouteView: View {
         .disabled(model.isOpening)
         .accessibilityHint(L("Apple のマップで開きます", "Opens in Apple Maps"))
         .accessibilityIdentifier("spotRoute.maps")
+    }
+}
+
+extension SpotRouteView {
+    /// 段と部品ごとの具体的な型（`ScreenTypeStackTests` が入れ子の深さを測る）。部品を足したらここにも足す
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = SpotRouteView
+        typealias D = ViewTypeDepth
+        return [
+            ("body", V.Body.self),
+            ("closeButton", D.type { (v: V) in v.closeButton }),
+            ("panel", D.type { (v: V) in v.panel }),
+            ("tiles", D.type { (v: V) in v.tiles }),
+            ("tile", D.type { (v: V, a: SpotRoute.Mode) in v.tile(a) }),
+            ("tileName", D.type { (v: V, a: SpotRoute.Mode) in v.tileName(a) }),
+            ("tileTime", D.type { (v: V, a: SpotRoute.Tile, b: Bool) in v.tileTime(a, picked: b) }),
+            ("timeText", D.type { (v: V, a: String, b: Bool) in v.timeText(a, picked: b) }),
+            ("bone", D.type { (v: V, a: Bool) in v.bone(picked: a) }),
+            ("times", D.type { (v: V, a: Date) in v.times(now: a) }),
+            ("wordsView", D.type { (v: V, a: SpotRoute.Words) in v.wordsView(a) }),
+            ("row", D.type { (v: V, a: String, b: String) in v.row(a, symbol: b) }),
+            ("retryButton", D.type { (v: V) in v.retryButton }),
+            ("buttons", D.type { (v: V) in v.buttons }),
+            ("main", D.type { (v: V, a: String, b: String, c: @escaping () -> Void) in v.main(a, id: b, action: c) }),
+            ("mapsButton", D.type { (v: V, a: String, b: Bool) in v.mapsButton(a, main: b) }),
+        ]
     }
 }
