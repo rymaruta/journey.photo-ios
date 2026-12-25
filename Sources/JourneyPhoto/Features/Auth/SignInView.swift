@@ -211,6 +211,7 @@ struct SignInView: View {
                     // 下の段の高さ（上の写真とロゴの高さ＝見せられる高さ − これ）
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { formHeight = $0 }
                 }
+                .viewTypeBoundary()
             }
             // キーボードが出たら、打っている欄と主ボタンがキーボードの上に見えるよう、主ボタンを見える所の下端へ送る
             .onChange(of: focusedField) { _, field in
@@ -468,6 +469,7 @@ struct SignInView: View {
                     .accessibilityIdentifier("signin.email")
                     .accessibilityHint(wrongHint)
             }
+                .viewTypeBoundary()
             authField(L("パスワード", "Password"), isWrong: wrongCredentials) {
                 JPSecureField(placeholder(L("パスワード", "Password"), regular: ""), text: $password)
                     .textContentType(mode == .signUp ? .newPassword : .password)
@@ -478,6 +480,7 @@ struct SignInView: View {
                     .accessibilityIdentifier("signin.password")
                     .accessibilityHint(wrongHint)
             }
+                .viewTypeBoundary()
             if mode == .signUp {
                 authField(L("表示名（あとで変えられます）", "Display name (you can change it later)")) {
                     JPTextField(placeholder(L("表示名（あとで変えられます）", "Display name (you can change it later)"), regular: ""),
@@ -493,6 +496,7 @@ struct SignInView: View {
                             if kept != new { displayName = kept }
                         }
                 }
+                    .viewTypeBoundary()
                 Text(AuthMessage.passwordRule)
                     .font(.caption)
                     .foregroundStyle(WebTheme.faint)
@@ -713,6 +717,7 @@ struct SignInView: View {
             .background(Capsule().fill(GoogleButtonColors.fill))
             .overlay(Capsule().stroke(GoogleButtonColors.stroke, lineWidth: 1))
             .contentShape(Capsule())
+            .viewTypeBoundary()
         }
         .buttonStyle(.plain)
         .disabled(auth.isWorking || googleOpen)
@@ -983,6 +988,7 @@ struct SignInView: View {
                     VerificationCodeField(text: $code, entry: codeEntry, focus: $focusedField, shakeCount: shakeCount)
                         .padding(.top, JPSpace.s)
                     codeStatusLine
+                        .viewTypeBoundary()
                         .padding(.top, 10)
                     if codeEntry.phase == .expired {
                         // 期限切れ: 新しいコードを送るのを主ボタンに（写真の無い画面なので真鍮の塗り＋墨）
@@ -1000,6 +1006,7 @@ struct SignInView: View {
                     }
                     if resetPasswordVisible {
                         resetPasswordSection
+                            .viewTypeBoundary()
                             .padding(.top, JPSpace.xxs)
                     }
                     if let notice {
@@ -1014,6 +1021,7 @@ struct SignInView: View {
                 .padding(.top, JPSpace.xxs)
                 .padding(.bottom, JPSpace.xl)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .viewTypeBoundary()
             }
             .scrollDismissesKeyboard(.interactively)
             .accessibilityIdentifier("signin.form")

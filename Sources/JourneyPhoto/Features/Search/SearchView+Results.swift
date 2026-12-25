@@ -276,6 +276,7 @@ extension SearchView {
             }
         }
         .padding(.horizontal, 16)
+        .viewTypeBoundary()
 
         // 季節・時間帯の分け方（撮影日・撮影時刻のどちらで、どこで区切ったか）を隠さない
         if let note = model.timeFilter.note {

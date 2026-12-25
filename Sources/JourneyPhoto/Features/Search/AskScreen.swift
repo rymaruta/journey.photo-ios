@@ -191,7 +191,7 @@ struct AskScreen: View {
                 Button(AskEntry.proKeepsConversations) { showPaywall = true }
                 Button(L("キャンセル", "Cancel"), role: .cancel) {}
             }
-            .sheet(isPresented: $showConversations) { conversationsSheet }
+            .sheet(isPresented: $showConversations) { conversationsSheet.viewTypeBoundary() }
             // 何も頼んでいない画面の「すべて消す」（一覧のシートの中は、シートの上で聞く）
             .confirmationDialog(clearConfirmTitle, isPresented: Binding(get: { confirmClearConversations && !showConversations },
                                                                         set: { confirmClearConversations = $0 }),
@@ -400,7 +400,7 @@ struct AskScreen: View {
         VStack(spacing: 0) {
             ForEach(listed) { conversation in
                 Button { openConversation(conversation) } label: {
-                    conversationLabel(conversation)
+                    conversationLabel(conversation).viewTypeBoundary()
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("ask.conversation")
@@ -470,7 +470,7 @@ struct AskScreen: View {
             List {
                 ForEach(listed) { conversation in
                     Button { openConversation(conversation) } label: {
-                        conversationLabel(conversation)
+                        conversationLabel(conversation).viewTypeBoundary()
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("ask.conversation")

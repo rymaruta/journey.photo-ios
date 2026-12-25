@@ -18,14 +18,36 @@ final class ScreenTypeStackTests: XCTestCase {
         [("PhotoDetailView", PhotoDetailView.typeSegments()),
          ("MyPageView", MyPageView.typeSegments()),
          ("StoryComposerView", StoryComposerView.typeSegments())]
+        + moreScreens
+    }
+
+    /// 2つめの回で切った画面（観光スポットの頁と、`ScrollViewReader` を使う画面。1.6.11 の実機の落ちた記録の続き）。
+    /// 直す前の `body` の深さ: 旅行プランの詳細 118、探す 104、投稿 90、ホーム 89、グループの会話 88、ログイン 70、
+    /// 旅のいま 66、人のページ 63（Mac）、観光スポットの頁 62（Mac）、AI に聞く画面 60、場所の一覧 52、DM の会話 48（Mac）。
+    /// Mac と書いていない数は Linux で本物と同じ形の型を組んで数えたもの（Mac の数との差は 3 以内）
+    private var moreScreens: [(name: String, segments: [(name: String, type: Any.Type)])] {
+        [("OfficialSpotView", OfficialSpotView.typeSegments()),
+         ("AskScreen", AskScreen.typeSegments()),
+         ("AskThreadView", AskThreadView.typeSegments()),
+         ("DMConversationView", DMConversationView.typeSegments()),
+         ("GroupConversationView", GroupConversationView.typeSegments()),
+         ("TripPlanDetailView", TripPlanDetailView.typeSegments()),
+         ("TripNowView", TripNowView.typeSegments()),
+         ("SearchView", SearchView.typeSegments()),
+         ("PlaceSpotListView", PlaceSpotListView.typeSegments()),
+         ("UploadView", UploadView.typeSegments()),
+         ("GalleryView", GalleryView.typeSegments()),
+         ("SignInView", SignInView.typeSegments()),
+         ("UserProfileView", UserProfileView.typeSegments())]
     }
 
     /// 段と部品を全部並べている（名前が重ならない）
     func testSegmentsAreListed() async {
+        for screen in screens.prefix(3) { XCTAssertGreaterThan(screen.segments.count, 25, screen.name) }
         for screen in screens {
             let names = screen.segments.map(\.name)
             XCTAssertEqual(Set(names).count, names.count, screen.name)
-            XCTAssertGreaterThan(names.count, 25, screen.name)
+            XCTAssertGreaterThan(names.count, 5, screen.name)
         }
     }
 

@@ -807,7 +807,7 @@ struct UploadView: View {
                               idPrefix: "post.library",
                               selectHint: L("何枚かに印を付けて、まとめて投稿します", "Mark several to post them together"))
             if let spot = model.spot {
-                spotBanner(spot)
+                spotBanner(spot).viewTypeBoundary()
                     .padding(.horizontal, 16)
                     .padding(.bottom, 8)
             }
@@ -1004,6 +1004,7 @@ struct UploadView: View {
                     .padding(.horizontal, 4)
                 }
                 .padding(16)
+                .viewTypeBoundary()
             }
             .scrollDismissesKeyboard(.interactively)
             // 下の帯に幅いっぱいの主ボタン（板の投稿画面）。キーボードが出ている間はその上に乗る（系統の動き）。
@@ -1644,6 +1645,7 @@ struct UploadView: View {
                         autoSpotToggle(row, itemId: item.id).viewTypeBoundary()
                     }
                 }
+                .viewTypeBoundary()
                 // 欄の名前は写真の編集・写真の詳細の見出しと同じ「題」「説明」（2026-11-14 判断・前回の点検の残り。
                 // 前は投稿が「タイトル」「説明文」、編集が「題」「説明」で、同じ欄が2つの名前だった）
                 JPField(L("題", "Title")) {
@@ -2074,6 +2076,7 @@ struct UploadView: View {
                             .underline()
                             .frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)
                             .contentShape(Rectangle())
+                            .viewTypeBoundary()
                     }
                     .buttonStyle(.plain)
                     // 当たりの 44 は保ったまま、一言の行の高さを広げない
@@ -2092,7 +2095,7 @@ struct UploadView: View {
             if !chips.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: JPSpace.xs) {
-                        ForEach(chips) { chip in placeChip(chip, itemId: item.id) }
+                        ForEach(chips) { chip in placeChip(chip, itemId: item.id).viewTypeBoundary() }
                     }
                 }
                 .accessibilityIdentifier("upload.place.chips")

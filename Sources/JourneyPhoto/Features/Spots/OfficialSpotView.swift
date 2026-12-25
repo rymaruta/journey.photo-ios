@@ -652,6 +652,7 @@ struct OfficialSpotView: View {
                 // 行きたい＝旗（2026-11-14 判断・#593。いいねのハートと紛れないよう旗にそろえる。保存済みは塗り・まだは線）
                 SpotDetailParts.actionLabel(icon: wanted ? "flag.fill" : "flag",
                                             title: L("行きたい", "Want to go"), filled: wanted, fillsHeight: true)
+                    .viewTypeBoundary()
             }
             .buttonStyle(.plain)
             // 読み上げでも、もう入れてあるかが分かるように（見た目は旗の塗りだけで分けている）
@@ -664,6 +665,7 @@ struct OfficialSpotView: View {
             } label: {
                 SpotDetailParts.actionLabel(icon: "calendar.badge.plus", title: L("旅行プランに入れる", "Add to trip"),
                                             filled: false, fillsHeight: true)
+                    .viewTypeBoundary()
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("spot.official.trip")
@@ -692,6 +694,7 @@ struct OfficialSpotView: View {
                                             filled: false,
                                             note: SpotArrival.driveText(driveSeconds), notePending: drivePending,
                                             fillsHeight: true)
+                    .viewTypeBoundary()
             }
             .buttonStyle(.plain)
             .accessibilityValue(SpotArrival.driveSpoken(driveSeconds) ?? "")
@@ -806,6 +809,7 @@ struct OfficialSpotView: View {
                         highlightList(body.highlights).viewTypeBoundary()
                     }
                 }
+                .viewTypeBoundary()
             }
         }
         // 作例は本文の節が無くても出す（本文が作例だけの場所もある）

@@ -343,6 +343,8 @@ struct GroupConversationView: View {
                     }
                     Color.clear.frame(height: 1).id(Self.bottomId)
                 }
+                // 並び（`LazyVStack`）ごと型の境目で切る（札 #1068・`viewTypeBoundary`）。行は切らない（行の数を先に数えられるままにする）
+                .viewTypeBoundary()
                 .padding(.horizontal, JPSpace.gutter)
                 .padding(.top, JPSpace.xxs)
                 .padding(.bottom, JPSpace.s)
@@ -350,7 +352,6 @@ struct GroupConversationView: View {
                     follow.moved(to: point)
                     if hasNew, follow.isNear { hasNew = false }
                 }
-                .viewTypeBoundary()
             }
             .scrollDismissesKeyboard(.interactively)
             .onGeometryChange(for: CGFloat.self) { proxy in proxy.size.width } action: { width in

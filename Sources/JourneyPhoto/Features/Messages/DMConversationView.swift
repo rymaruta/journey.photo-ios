@@ -519,6 +519,7 @@ struct DMConversationView: View {
                 .accessibilityIdentifier("dm.band.decline")
             }
             .disabled(working || connectivity.isOffline)
+            .viewTypeBoundary()
         }
         .padding(.horizontal, 14)
         .padding(.top, JPSpace.s)
@@ -587,6 +588,8 @@ struct DMConversationView: View {
                     }
                     Color.clear.frame(height: 1).id(Self.bottomId)
                 }
+                // 並び（`LazyVStack`）ごと型の境目で切る（札 #1068・`viewTypeBoundary`）。行は切らない（行の数を先に数えられるままにする）
+                .viewTypeBoundary()
                 .padding(.horizontal, JPSpace.gutter)
                 .padding(.top, JPSpace.xxs)
                 .padding(.bottom, JPSpace.s)
@@ -594,7 +597,6 @@ struct DMConversationView: View {
                     follow.moved(to: point)
                     if hasNew, follow.isNear { hasNew = false }
                 }
-                .viewTypeBoundary()
             }
             .scrollDismissesKeyboard(.interactively)
             // 吹き出しの最大幅（会話の幅の 78%）のために幅を読む
@@ -1504,6 +1506,7 @@ extension DMConversationView {
             ("newIntro", D.type { (v: V) in v.newIntro }),
             ("storyCard", D.type { (v: V, a: DMMessage) in v.storyCard(for: a) }),
             ("photoCard", D.type { (v: V, a: DMMessage) in v.photoCard(for: a) }),
+            ("tripPlanCard", D.type { (v: V, a: DMMessage) in v.tripPlanCard(for: a) }),
             ("footer", D.type { (v: V) in v.footer }),
             ("composer", D.type { (v: V) in v.composer }),
             ("photoDraftRow", D.type { (v: V, a: DMPhotoDraft) in v.photoDraftRow(a) }),

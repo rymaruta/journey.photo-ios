@@ -94,7 +94,7 @@ struct AskThreadView: View {
                     .foregroundStyle(WebTheme.text3)
                     .accessibilityIdentifier("search.ask.disclaimer")
             }
-            if !engine.thread.isEmpty, !inScreen { followUpField }
+            if !engine.thread.isEmpty, !inScreen { followUpField.viewTypeBoundary() }
             if AskFixture.isOn {
                 // 札の並びの調べ（回 1644）。0.5 秒ごとに自分だけ描き直す（`PerfProbeOverlay` と同じ作り）
                 TimelineView(.animation(minimumInterval: 0.5)) { _ in

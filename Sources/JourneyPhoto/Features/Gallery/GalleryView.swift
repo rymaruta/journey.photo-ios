@@ -600,6 +600,7 @@ struct GalleryView: View {
                     // 押した札から写真の詳細が広がる（`PhotoZoom`）
                     .photoZoomScope(group.photos)
                 }
+                .viewTypeBoundary()
             }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("home.featured")

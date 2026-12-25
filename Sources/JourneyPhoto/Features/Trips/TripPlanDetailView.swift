@@ -1094,7 +1094,7 @@ struct TripPlanDetailView: View {
                 // 送れていない直し（圏外・断られた・別の端末の変更）。日付の下・日程の上に残す。
                 // UI テストの見本のときだけ、自動保存が送った回数を**見えない要素**に重ねる（`TripPlanFixture`・Debug のみ）
                 VStack(alignment: .leading, spacing: JPSpace.xs) {
-                    autosaveBanner
+                    autosaveBanner.viewTypeBoundary()
                 }
                 .overlay(alignment: .topLeading) { fixtureSendsLabel }
 
