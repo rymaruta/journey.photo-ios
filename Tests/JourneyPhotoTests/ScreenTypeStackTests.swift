@@ -14,10 +14,15 @@ import XCTest
 @MainActor
 final class ScreenTypeStackTests: XCTestCase {
 
-    private var screens: [(name: String, segments: [(name: String, type: Any.Type)])] {
-        [("PhotoDetailView", PhotoDetailView.typeSegments()),
-         ("MyPageView", MyPageView.typeSegments()),
-         ("StoryComposerView", StoryComposerView.typeSegments())]
+    /// 画面ごとの段と部品。`least` は並べる数の下限（部品を見張りから落とさないため。部品の少ない画面だけ小さい）
+    private var screens: [(name: String, segments: [(name: String, type: Any.Type)], least: Int)] {
+        [("PhotoDetailView", PhotoDetailView.typeSegments(), 26),
+         ("MyPageView", MyPageView.typeSegments(), 26),
+         ("StoryComposerView", StoryComposerView.typeSegments(), 26),
+         // 落ちた記録は無いが同じくらい深かった画面（札 #1074・見積もりで 旅行プラン 121、投稿 88、グループの会話 77）
+         ("TripPlanDetailView", TripPlanDetailView.typeSegments(), 26),
+         ("UploadView", UploadView.typeSegments(), 26),
+         ("GroupConversationView", GroupConversationView.typeSegments(), 18)]
     }
 
     /// 段と部品を全部並べている（名前が重ならない）
@@ -25,7 +30,7 @@ final class ScreenTypeStackTests: XCTestCase {
         for screen in screens {
             let names = screen.segments.map(\.name)
             XCTAssertEqual(Set(names).count, names.count, screen.name)
-            XCTAssertGreaterThan(names.count, 25, screen.name)
+            XCTAssertGreaterThanOrEqual(names.count, screen.least, screen.name)
         }
     }
 

@@ -106,7 +106,12 @@ struct GroupConversationView: View {
         Binding(get: { openedPhoto != nil }, set: { if !$0 { openedPhoto = nil } })
     }
 
-    var body: some View {
+    // **画面は段に分け、段の頭と重い部品を型の境目（`viewTypeBoundary`）で切る**（2026-12-25・札 #1074。写真の詳細が
+    // 型の入れ子の深さで落ちた #1068 と同じ直し）。修飾子や部品を足すときは近い段に入れ、`ScreenTypeStackTests` の上限（24）を守る
+    var body: some View { screenLoads }
+
+    /// 中身の段: 「会話 | 写真」の札と、選んだ側の中身
+    private var screenTabs: some View {
         VStack(spacing: 0) {
             // 外されたグループ・見られないグループには写真の側を出さない（読み込み中も札は出しておき、形を変えない）
             if showsTabs {
@@ -117,7 +122,7 @@ struct GroupConversationView: View {
             if showsTabs && tab == .photos {
                 GroupAlbumTab(groupId: groupId, title: title, model: album)
             } else {
-                conversation
+                conversation.viewTypeBoundary()
             }
         }
         // 届いたリンクのうち、このサイトの写真・人・観光スポットは会話の上に積む（1対1と同じ）
@@ -141,6 +146,12 @@ struct GroupConversationView: View {
             album.clearNotice(notice)
             if phase == .loaded { Task { await load(quiet: true, withDetail: false) } }
         }
+    }
+
+    /// 見出しの段: 上の一言と、上のバー
+    private var screenBar: some View {
+        screenTabs
+        .viewTypeBoundary()
         .overlay(alignment: .top) {
             if let shownNotice {
                 DMActionToast(text: shownNotice.text)
@@ -167,11 +178,17 @@ struct GroupConversationView: View {
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .principal) { header }
+            ToolbarItem(placement: .principal) { header.viewTypeBoundary() }
             ToolbarItem(placement: .topBarTrailing) {
-                if phase == .loaded && !removed { infoButton }
+                if phase == .loaded && !removed { infoButton.viewTypeBoundary() }
             }
         }
+    }
+
+    /// 行き先とシートの段
+    private var screenDestinations: some View {
+        screenBar
+        .viewTypeBoundary()
         .navigationDestination(isPresented: $showDetail) {
             GroupDetailView(groupId: groupId, seed: membership, info: shownInfo, names: names,
                             onChange: { changed in
@@ -198,6 +215,12 @@ struct GroupConversationView: View {
         } message: { _ in
             Text(BlockConfirmationText.message)
         }
+    }
+
+    /// 読み込みと、出入りの段
+    private var screenLoads: some View {
+        screenDestinations
+        .viewTypeBoundary()
         .task(id: groupId) {
             if let notice { shownNotice = GroupConversationNotice(text: notice) }
             await load()
@@ -266,8 +289,8 @@ struct GroupConversationView: View {
             case .unavailable:
                 unavailableState
             case .loaded:
-                thread
-                footer
+                thread.viewTypeBoundary()
+                footer.viewTypeBoundary()
             }
         }
     }
@@ -313,41 +336,8 @@ struct GroupConversationView: View {
 
     private var thread: some View {
         ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 6) {
-                    // 数えるのは届いた通の全部（隠している通も、サーバーの上限には入っている）
-                    if DMRetention.showsNotice(log.messages, room: .group) { DMRetentionLine() }
-                    let rows = GroupRows.build(visible)
-                    ForEach(rows) { row in
-                        if row.startsDay, let date = ServerDate.parse(row.message.t) {
-                            DMDayDivider(text: DMText.dayLabel(date))
-                        }
-                        rowView(row).id(row.id)
-                    }
-                    if !GroupRows.hasConversation(visible) && log.outgoing.isEmpty && canSend {
-                        emptyIntro
-                    }
-                    ForEach(log.outgoing) { item in
-                        DMBubble(text: item.text, mine: true, time: nil,
-                                 maxWidth: DMLook.bubbleMaxWidth(container: threadWidth), outgoing: item.phase,
-                                 onRetry: { Task { await retry(item.clientId) } })
-                            .modifier(DMUnsentMenu(item: item) { removeUnsent(item.clientId) })
-                            .id(item.clientId)
-                    }
-                    Color.clear.frame(height: 1).id(Self.bottomId)
-                }
-                .padding(.horizontal, JPSpace.gutter)
-                .padding(.top, JPSpace.xxs)
-                .padding(.bottom, JPSpace.s)
-                .onGeometryChange(for: DMScrollPoint.self) { proxy in DMScrollPoint(proxy) } action: { point in
-                    follow.moved(to: point)
-                    if hasNew, follow.isNear { hasNew = false }
-                }
-            }
-            .scrollDismissesKeyboard(.interactively)
-            .onGeometryChange(for: CGFloat.self) { proxy in proxy.size.width } action: { width in
-                threadWidth = width
-            }
+            threadScroll
+            .viewTypeBoundary()
             // 昔のやりとりから写真や人の頁を開いて戻ったときは、読んでいた所のまま
             .onAppear { if follow.isNear { proxy.scrollTo(Self.bottomId, anchor: .bottom) } }
             .onChange(of: log.messages.count + log.outgoing.count) { old, new in
@@ -371,26 +361,67 @@ struct GroupConversationView: View {
         .accessibilityIdentifier("group.conversation")
     }
 
+    /// 通の並び（送る・追う・新しい通の知らせは `thread`）
+    private var threadScroll: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 6) {
+                // 数えるのは届いた通の全部（隠している通も、サーバーの上限には入っている）
+                if DMRetention.showsNotice(log.messages, room: .group) { DMRetentionLine() }
+                let rows = GroupRows.build(visible)
+                ForEach(rows) { row in
+                    if row.startsDay, let date = ServerDate.parse(row.message.t) {
+                        DMDayDivider(text: DMText.dayLabel(date))
+                    }
+                    rowView(row).id(row.id)
+                }
+                if !GroupRows.hasConversation(visible) && log.outgoing.isEmpty && canSend {
+                    emptyIntro.viewTypeBoundary()
+                }
+                ForEach(log.outgoing) { item in
+                    DMBubble(text: item.text, mine: true, time: nil,
+                             maxWidth: DMLook.bubbleMaxWidth(container: threadWidth), outgoing: item.phase,
+                             onRetry: { Task { await retry(item.clientId) } })
+                        .modifier(DMUnsentMenu(item: item) { removeUnsent(item.clientId) })
+                        .id(item.clientId)
+                }
+                Color.clear.frame(height: 1).id(Self.bottomId)
+            }
+            .padding(.horizontal, JPSpace.gutter)
+            .padding(.top, JPSpace.xxs)
+            .padding(.bottom, JPSpace.s)
+            .onGeometryChange(for: DMScrollPoint.self) { proxy in DMScrollPoint(proxy) } action: { point in
+                follow.moved(to: point)
+                if hasNew, follow.isNear { hasNew = false }
+            }
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .onGeometryChange(for: CGFloat.self) { proxy in proxy.size.width } action: { width in
+            threadWidth = width
+        }
+    }
+
     private static let bottomId = "group.bottom"
 
+    /// 1通ぶんの部品。写真の札と吹き出しは並びの別々の子なので、まとめて包まず1つずつ型の境目で切る
     @ViewBuilder
     private func rowView(_ row: GroupRow) -> some View {
         let message = row.message
         if let event = message.groupEvent {
             GroupEventLine(text: GroupText.event(event, actor: message.from, names: names, me: auth.userId))
         } else if message.mine {
-            if message.hasPhoto { photoCard(message) }
+            if message.hasPhoto { photoCard(message).viewTypeBoundary() }
             if let text = message.bubbleText {
                 DMBubble(text: text, mine: true, time: row.time, joinsPrevious: row.joinsPrevious,
                          maxWidth: DMLook.bubbleMaxWidth(container: threadWidth))
                     .contextMenu {
                         Button { copy(text) } label: { Label(L("コピー", "Copy"), systemImage: "doc.on.doc") }
                     }
+                    .viewTypeBoundary()
             } else if let time = row.time {
                 DMTimeLabel(text: time, mine: true)
             }
         } else {
-            theirs(row)
+            theirs(row).viewTypeBoundary()
         }
     }
 
@@ -422,25 +453,31 @@ struct GroupConversationView: View {
                 } else {
                     Color.clear.frame(width: GroupLook.senderAvatar, height: 1)
                 }
-                VStack(alignment: .leading, spacing: 6) {
-                    if message.hasPhoto {
-                        // 相手の写真の札にも長押しの通報・ブロック（写真だけの通でも届く・2026-11-20 確かめ役の指摘）
-                        DMPhotoCard(message: message, blocked: hidden.blockedUserIds, opening: openingPhoto, menuEnabled: true,
-                                    onOpen: { quote in Task { await openPhoto(quote) } },
-                                    menu: { theirMenu(message, name: name, text: nil) })
-                    }
-                    if let text = message.bubbleText {
-                        DMBubble(text: text, mine: false, time: row.time, joinsPrevious: row.joinsPrevious,
-                                 maxWidth: DMLook.bubbleMaxWidth(container: threadWidth - GroupLook.senderIndent))
-                            .contextMenu { theirMenu(message, name: name, text: text) }
-                            .accessibilityLabel("\(name): \(text)")
-                    } else if let time = row.time {
-                        DMTimeLabel(text: time, mine: false)
-                    }
-                }
+                theirContent(row, name: name).viewTypeBoundary()
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// 相手の通の中身（写真の札と吹き出し）
+    private func theirContent(_ row: GroupRow, name: String) -> some View {
+        let message = row.message
+        return VStack(alignment: .leading, spacing: 6) {
+            if message.hasPhoto {
+                // 相手の写真の札にも長押しの通報・ブロック（写真だけの通でも届く・2026-11-20 確かめ役の指摘）
+                DMPhotoCard(message: message, blocked: hidden.blockedUserIds, opening: openingPhoto, menuEnabled: true,
+                            onOpen: { quote in Task { await openPhoto(quote) } },
+                            menu: { theirMenu(message, name: name, text: nil) })
+            }
+            if let text = message.bubbleText {
+                DMBubble(text: text, mine: false, time: row.time, joinsPrevious: row.joinsPrevious,
+                         maxWidth: DMLook.bubbleMaxWidth(container: threadWidth - GroupLook.senderIndent))
+                    .contextMenu { theirMenu(message, name: name, text: text) }
+                    .accessibilityLabel("\(name): \(text)")
+            } else if let time = row.time {
+                DMTimeLabel(text: time, mine: false)
+            }
+        }
     }
 
     /// 吹き出しの文をコピーして、押せたことを知らせる（1対1の会話と同じ・2026-12-21 細かい直し 8。前は何も返らなかった）
@@ -512,17 +549,22 @@ struct GroupConversationView: View {
                 if let actionError {
                     DMNoteRow(text: actionError, error: true)
                 }
-                Button { Task { await forget() } } label: {
-                    Text(L("会話を削除", "Delete chat")).jpOutlineButton(.regular, tone: .danger, fullWidth: true)
-                }
-                .buttonStyle(.plain)
-                .disabled(working || connectivity.isOffline)
-                .accessibilityIdentifier("group.removed.forget")
+                forgetButton.viewTypeBoundary()
             }
             .jpBottomBar()
         } else {
             composer
         }
+    }
+
+    /// 外されたグループを受信箱から消す
+    private var forgetButton: some View {
+        Button { Task { await forget() } } label: {
+            Text(L("会話を削除", "Delete chat")).jpOutlineButton(.regular, tone: .danger, fullWidth: true)
+        }
+        .buttonStyle(.plain)
+        .disabled(working || connectivity.isOffline)
+        .accessibilityIdentifier("group.removed.forget")
     }
 
     private var composer: some View {
@@ -743,5 +785,34 @@ struct GroupConversationView: View {
         outbox.removeAll(on: place)
         showDetail = false
         if let onLeft { onLeft() } else { dismiss() }
+    }
+}
+
+extension GroupConversationView {
+    /// 段と重い部品ごとの具体的な型（`ScreenTypeStackTests` が入れ子の深さを測る・札 #1074）。値は作らず、型だけから取る
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = GroupConversationView
+        typealias D = ViewTypeDepth
+        return [
+            ("body", V.Body.self),
+            ("screenTabs", D.type { (v: V) in v.screenTabs }),
+            ("screenBar", D.type { (v: V) in v.screenBar }),
+            ("screenDestinations", D.type { (v: V) in v.screenDestinations }),
+            ("screenLoads", D.type { (v: V) in v.screenLoads }),
+            ("conversation", D.type { (v: V) in v.conversation }),
+            ("header", D.type { (v: V) in v.header }),
+            ("infoButton", D.type { (v: V) in v.infoButton }),
+            ("thread", D.type { (v: V) in v.thread }),
+            ("threadScroll", D.type { (v: V) in v.threadScroll }),
+            ("emptyIntro", D.type { (v: V) in v.emptyIntro }),
+            ("footer", D.type { (v: V) in v.footer }),
+            ("forgetButton", D.type { (v: V) in v.forgetButton }),
+            ("composer", D.type { (v: V) in v.composer }),
+            ("unavailableState", D.type { (v: V) in v.unavailableState }),
+            ("rowView", D.type { (v: V, r: GroupRow) in v.rowView(r) }),
+            ("theirs", D.type { (v: V, r: GroupRow) in v.theirs(r) }),
+            ("theirContent", D.type { (v: V, r: GroupRow) in v.theirContent(r, name: "") }),
+            ("photoCard", D.type { (v: V, m: DMMessage) in v.photoCard(m) }),
+        ]
     }
 }

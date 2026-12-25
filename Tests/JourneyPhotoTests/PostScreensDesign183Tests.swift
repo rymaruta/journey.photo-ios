@@ -133,7 +133,9 @@ final class PostScreensDesign183Tests: XCTestCase {
                        "alertLine(UploadSummary.offlineNote)", "offlineCanSaveDraft",
                        "saveDraftAndClose(update: closeChoice == .update)",
                        "alertLine(error)",
-                       "model.resendFrom", "!connectivity.isOffline", "sendInBackground()"], in: block, "知らせの並び")
+                       "model.resendFrom", "!connectivity.isOffline", "resendButton(from: from)"], in: block, "知らせの並び")
+        XCTAssertTrue(slice(upload, from: "private func resendButton(from: Int) -> some View {", to: "private var progressAndErrors")
+            .contains("Button { sendInBackground() }"), "もう一度送るボタンが送らない")
         XCTAssertFalse(block.contains("toasts.show"), "失敗・圏外をトーストにしている")
         let line = slice(upload, from: "private func alertLine(", to: "private func saveDraftAndClose(")
         XCTAssertTrue(line.contains(".font(JPFont.footnote)"))

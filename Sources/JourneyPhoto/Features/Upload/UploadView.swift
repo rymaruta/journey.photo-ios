@@ -170,9 +170,16 @@ struct UploadView: View {
         }())
     }
 
+    // **画面は段に分け、段の頭と重い部品を型の境目（`viewTypeBoundary`）で切る**（2026-12-25・札 #1074。写真の詳細が
+    // 型の入れ子の深さで落ちた #1068 と同じ直し）。修飾子や部品を足すときは近い段に入れ、`ScreenTypeStackTests` の上限（24）を守る
     var body: some View {
         // UI テストのときだけ: body の評価を数える（`PerfTimeline`・札 #594 の下調べ。無効なら何もしない）
         let _ = PerfTimeline.shared.count("body.upload")
+        screenRestores
+    }
+
+    /// 中身の段: 写真の一覧か欄。カメラ・写真選び・開いたときの支度・上のバー
+    private var screenContent: some View {
         Group {
             if auth.isResolving {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -180,9 +187,9 @@ struct UploadView: View {
                 SignInView(reason: L("写真を投稿するにはログインしてください", "Sign in to post a photo"),
                            signUpReason: SignUpBenefit.post.signUpReason)
             } else if libraryStage {
-                libraryStageView
+                libraryStageView.viewTypeBoundary()
             } else {
-                form
+                form.viewTypeBoundary()
             }
         }
         .navigationTitle(L("新規投稿", "New post"))
@@ -320,6 +327,12 @@ struct UploadView: View {
                 .disabled(model.isWorking)
             }
         }
+    }
+
+    /// 閉じ方の段: 閉じる確認と下書きの一覧
+    private var screenClosing: some View {
+        screenContent
+        .viewTypeBoundary()
         // 🔴 **人が替わったら、この画面の書きかけを誰の下書きにも保存しない**（前の人の写真が
         // 次の人の下書きに入る）。下書きは人ごと（`UploadDraftStore`）。開いた時にまだ人が分かっていなかった
         // （起動直後の確認中・ログインの前）なら、分かった人を持ち主にする（`UploadViewModel.noteSignedInUser`・2026-12-01）
@@ -371,6 +384,12 @@ struct UploadView: View {
                            onChoosePhotos: { showDrafts = false })
             }
         }
+    }
+
+    /// 続きの段: 下書き・書きかけ・送れなかった投稿の問い
+    private var screenRestores: some View {
+        screenClosing
+        .viewTypeBoundary()
         // 開いたときに一度だけ。黙って戻すと、新しく投稿しに来た人が前の写真に驚く（ストーリーと同じ）
         .alert(L("下書きを続けますか？", "Continue your draft?"), isPresented: $showRestore) {
             Button(L("続きから", "Continue")) { restoreDraft() }
@@ -671,7 +690,7 @@ struct UploadView: View {
         .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(WebTheme.border, lineWidth: 1))
     }
 
-    /// 知らせ（`form` の VStack の上限 10 を超えないよう、ひとまとめ）
+    /// 知らせ（`formFields` の VStack の上限 10 を超えないよう、ひとまとめ）
     @ViewBuilder
     private var topBlock: some View {
         progressAndErrors
@@ -707,7 +726,7 @@ struct UploadView: View {
         .accessibilityIdentifier("upload.drafts")
     }
 
-    /// 案内・帯・「写真を編集」・一言。**ひとまとめにしてある**——`form` の VStack に直に並べると
+    /// 案内・帯・「写真を編集」・一言。**ひとまとめにしてある**——`formFields` の VStack に直に並べると
     /// 10 個を超えて型検査が通らない（ViewBuilder の上限）
     @ViewBuilder
     private var photosBlock: some View {
@@ -715,17 +734,17 @@ struct UploadView: View {
         // 2026-11-12 判断（1.1.83・案「投稿まわりのデザイン」02）: 写真がまだ無いとき（選ぶ画面を閉じた）は
         // 大きな2枚の枠「写真を選ぶ」「撮る」。「追加」→ メニューの2手を1手にする
         if model.items.isEmpty && !model.isLoadingPicked {
-            emptyPickers
+            emptyPickers.viewTypeBoundary()
             // 下書きの入口（「下書き n ›」・2026-10-29・#400）。**写真がまだ無いときだけ**——並べた写真を
             // 残したまま別の下書きを開くと、今の書きかけが行き場を失う。2026-11-12: 大きな枠の下へ（案 02）
             if !model.isWorking && !model.isRestoringDraft && shownDraftCount > 0 {
-                draftsEntryRow
+                draftsEntryRow.viewTypeBoundary()
             }
         } else {
             // 2026-11-16 判断（使い勝手の見直し A11）: 帯の下の色の編集のボタンはやめ、編集の入口は写真の札の「編集」1つ
             // （同じ画面を開く入口が2つ重なっていた。札は常に見える・`UploadEditEntry.thumbTag`。写真を選んだ直後は
             // 一度だけ「写真を押すと編集できます」・`editHint`）
-            strip
+            strip.viewTypeBoundary()
             UploadLookBar(model: model)
         }
     }
@@ -797,6 +816,7 @@ struct UploadView: View {
                               selectHint: L("何枚かに印を付けて、まとめて投稿します", "Mark several to post them together"))
             if let spot = model.spot {
                 spotBanner(spot)
+                    .viewTypeBoundary()
                     .padding(.horizontal, 16)
                     .padding(.bottom, 8)
             }
@@ -809,6 +829,7 @@ struct UploadView: View {
                     LibraryAccessRows.limited(idPrefix: "post.library") {
                         Task { await libraryFeed.addAllowedPhotos() }
                     }
+                    .viewTypeBoundary()
                 }
                 LibraryGrid(items: libraryFeed.items, order: libraryFeed.order, loaded: libraryFeed.loaded,
                             selecting: librarySelecting, marked: libraryMarked,
@@ -829,6 +850,7 @@ struct UploadView: View {
                                             onSettings: {
                                                 if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
                                             })
+                        .viewTypeBoundary()
                 }
                 // 許可の無い人は前の写真選び（許可が要らない・埋め込み）。選んだ順に「次へ（N枚）」で読み込む
                 PhotosPicker(selection: $systemPicks,
@@ -842,8 +864,9 @@ struct UploadView: View {
                 .photosPickerDisabledCapabilities(.selectionActions)
                 .photosPickerAccessoryVisibility(.hidden, edges: .all)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .viewTypeBoundary()
             }
-            libraryFooter
+            libraryFooter.viewTypeBoundary()
         }
         .background { WebTheme.background.ignoresSafeArea() }
         // 許可の段は開くたび・設定から戻ったたびに読み直す
@@ -888,45 +911,51 @@ struct UploadView: View {
                     .frame(minHeight: WebTheme.minTapTarget)
                 }
                 // 読み込み中はいつでもやめられる（全部が iCloud にあって圏外だと、60 秒×枚数待つことになる）
-                if model.canStopLoading { stopLoadingButton }
+                if model.canStopLoading { stopLoadingButton.viewTypeBoundary() }
                 if showsNext {
-                    Button {
-                        if libraryGridShown {
-                            // 選んだ順に読む。読み終えたら「選択」を下ろす。途中でやめた回は印を残す
-                            // （一覧の段に戻ったとき、同じ写真を選び直しやすい・2026-12-02 確かめ役の指摘）
-                            let ids = libraryMarked
-                            Task {
-                                guard await model.loadLibraryAssets(ids) else { return }
-                                librarySelecting = false
-                                libraryMarked = []
-                            }
-                        } else {
-                            // 埋め込みの写真選びの分は、今の読み込みの道（`pickerItems`）へ渡す
-                            model.pickerItems = systemPicks
-                            systemPicks = []
-                        }
-                    } label: {
-                        Group {
-                            if model.isLoadingPicked {
-                                ProgressView().tint(WebTheme.accentText)
-                            } else {
-                                Text(next.title)
-                            }
-                        }
-                        // 写真のある画面の主ボタン（白・50）
-                        .jpPillButton(.main(onPhoto: true))
-                        .opacity(next.enabled || model.isLoadingPicked ? 1 : UploadSubmitBar.disabledOpacity)
-                        .accessibilityLabel(next.title)
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(!next.enabled)
-                    .accessibilityIdentifier("post.library.next")
+                    libraryNextButton(next).viewTypeBoundary()
                 }
             }
             .padding(.horizontal, 16)
             .padding(.top, 10)
             .padding(.bottom, 8)
         }
+    }
+
+    /// 一覧の段の下の白い「次へ（N枚）」
+    private func libraryNextButton(_ next: StorySimpleRules.NextButton) -> some View {
+        Button {
+            if libraryGridShown {
+                // 選んだ順に読む。読み終えたら「選択」を下ろす。途中でやめた回は印を残す
+                // （一覧の段に戻ったとき、同じ写真を選び直しやすい・2026-12-02 確かめ役の指摘）
+                let ids = libraryMarked
+                Task {
+                    guard await model.loadLibraryAssets(ids) else { return }
+                    librarySelecting = false
+                    libraryMarked = []
+                }
+            } else {
+                // 埋め込みの写真選びの分は、今の読み込みの道（`pickerItems`）へ渡す
+                model.pickerItems = systemPicks
+                systemPicks = []
+            }
+        } label: {
+            Group {
+                if model.isLoadingPicked {
+                    ProgressView().tint(WebTheme.accentText)
+                } else {
+                    Text(next.title)
+                }
+            }
+            .viewTypeBoundary()
+            // 写真のある画面の主ボタン（白・50）
+            .jpPillButton(.main(onPhoto: true))
+            .opacity(next.enabled || model.isLoadingPicked ? 1 : UploadSubmitBar.disabledOpacity)
+            .accessibilityLabel(next.title)
+        }
+        .buttonStyle(.plain)
+        .disabled(!next.enabled)
+        .accessibilityIdentifier("post.library.next")
     }
 
     /// マスを押した。ふだんは**そのまま読み込んで欄の段へ**（投稿 → 写真 → 投稿する）。「選択」の間は印を付ける・外す
@@ -955,49 +984,56 @@ struct UploadView: View {
         dismiss()
     }
 
-    private var form: some View {
+    /// 欄の並び
+    private var formFields: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            // **知らせは上に。** 下の主ボタンの帯に隠れない所（送れなかった理由は書いた所の近くで読む）
+            topBlock
+            if let spot = model.spot { spotBanner(spot).viewTypeBoundary() }
+            // 旅の流れでは切り替えを出さない（いつもまとめる）。代わりに一言。
+            // 2026-11-18（案 B3）: 切り替えは写真の上（模型の順: 切り替え → 写真 → 欄）
+            if let note = UploadGrouping.tripNote(fromTrip: model.fromTripImport, count: model.items.count) {
+                Text(note)
+                    .font(.caption)
+                    .foregroundStyle(WebTheme.text3)
+                    .padding(.horizontal, 4)
+            } else if model.items.count > 1 {
+                groupChoice.viewTypeBoundary()
+            }
+            photosBlock
+            // 「地図に位置を載せる」の1行（2026-11-16 判断・A11）。写真があるときは1枚目の撮影地の欄の下
+            // （`detailSection`）。**写真を選ぶ前もここに出す**——撮影地は読み込んだ瞬間に写真の位置から
+            // 引き始めるので、選んでから出しても遅い（2026-10-18 の決まり・Web の切り替えと同じ）
+            if model.items.isEmpty { locationToggle.viewTypeBoundary() }
+            detailSection
+            inspiredCard
+            rowsCard.viewTypeBoundary()
+            tagsAndCategory
+            // 板: 本文の最後に注記（板は 11px だが、本文系の最小は 12pt）。
+            // 2026-12-10 判断（長い説明の移し先）: 細かい点はポリシーの3節へ移し、「くわしく ›」を置く
+            VStack(alignment: .leading, spacing: 0) {
+                Text(UploadDetails.metadataNote)
+                    .font(.caption)
+                    .foregroundStyle(WebTheme.text3)
+                MoreInfoLink(.privacyLocation)
+            }
+            .padding(.horizontal, 4)
+        }
+    }
+
+    /// 欄の並びを送る段と、下の帯
+    private var formScroll: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    // **知らせは上に。** 下の主ボタンの帯に隠れない所（送れなかった理由は書いた所の近くで読む）
-                    topBlock
-                    if let spot = model.spot { spotBanner(spot) }
-                    // 旅の流れでは切り替えを出さない（いつもまとめる）。代わりに一言。
-                    // 2026-11-18（案 B3）: 切り替えは写真の上（模型の順: 切り替え → 写真 → 欄）
-                    if let note = UploadGrouping.tripNote(fromTrip: model.fromTripImport, count: model.items.count) {
-                        Text(note)
-                            .font(.caption)
-                            .foregroundStyle(WebTheme.text3)
-                            .padding(.horizontal, 4)
-                    } else if model.items.count > 1 {
-                        groupChoice
-                    }
-                    photosBlock
-                    // 「地図に位置を載せる」の1行（2026-11-16 判断・A11）。写真があるときは1枚目の撮影地の欄の下
-                    // （`detailSection`）。**写真を選ぶ前もここに出す**——撮影地は読み込んだ瞬間に写真の位置から
-                    // 引き始めるので、選んでから出しても遅い（2026-10-18 の決まり・Web の切り替えと同じ）
-                    if model.items.isEmpty { locationToggle }
-                    detailSection
-                    inspiredCard
-                    rowsCard
-                    tagsAndCategory
-                    // 板: 本文の最後に注記（板は 11px だが、本文系の最小は 12pt）。
-                    // 2026-12-10 判断（長い説明の移し先）: 細かい点はポリシーの3節へ移し、「くわしく ›」を置く
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(UploadDetails.metadataNote)
-                            .font(.caption)
-                            .foregroundStyle(WebTheme.text3)
-                        MoreInfoLink(.privacyLocation)
-                    }
-                    .padding(.horizontal, 4)
-                }
+                formFields
+                .viewTypeBoundary()
                 .padding(16)
             }
             .scrollDismissesKeyboard(.interactively)
             // 下の帯に幅いっぱいの主ボタン（板の投稿画面）。キーボードが出ている間はその上に乗る（系統の動き）。
             // 2026-11-14 判断（1.1.91 の統合）: 帯は ScrollView に付けたまま（main と同じ所）。下の `scrollTo(.bottom)` は
             // この帯を除いた見える所の下端に合わせる——帯の上で止まることは Mac の `UploadTitleFieldTests` の数で確かめる
-            .safeAreaInset(edge: .bottom, spacing: 0) { submitBar }
+            .safeAreaInset(edge: .bottom, spacing: 0) { submitBar.viewTypeBoundary() }
             // 🔴 打っている欄を見失わせない（2026-11-14・札 #607）。題・説明から撮影スポットの候補が出ると、
             // 撮影地の欄の下（打っている題の欄より上）に「観光スポット「◯◯」に結ぶ」の札が差し込まれ、欄だけが下へ押される。
             // UI テスト（回 1324・`UploadTitleFieldTests`）で「秋の兼六園」と打つと、題の欄より上で増えたのはこの札だけ
@@ -1023,6 +1059,12 @@ struct UploadView: View {
                 }
             }
         }
+    }
+
+    /// 欄の読み込みの段
+    private var formLoads: some View {
+        formScroll
+        .viewTypeBoundary()
         .webScreen()
         .task(id: joined.entries) { await model.loadAlbums(joined: joined.entries) }
         // 撮影スポットの自動の候補の索引（撮影地・題・説明のどれかが入ってから1回だけ・#425）
@@ -1058,6 +1100,12 @@ struct UploadView: View {
             try? await Task.sleep(nanoseconds: UInt64(UploadEditEntry.hintSeconds * 1_000_000_000))
             hideEditHint()
         }
+    }
+
+    /// 欄の段（いちばん外）: プレビュー・曲・元の写真・編集
+    private var form: some View {
+        formLoads
+        .viewTypeBoundary()
         // 投稿の前のプレビュー（札 #409・案A）。閉じれば書きかけのまま戻る。中で「投稿する」を押した回だけ、閉じてから送る
         .sheet(isPresented: $showPreview, onDismiss: {
             guard postAfterPreview else { return }
@@ -1126,18 +1174,18 @@ struct UploadView: View {
         return VStack(spacing: JPSpace.xs) {
             if PostPreview.stacksBar(accessibilitySize: dynamicTypeSize.isAccessibilitySize) {
                 VStack(spacing: JPSpace.xs) {
-                    previewButton(loading: loading, fullWidth: true)
-                    postButton
+                    previewButton(loading: loading, fullWidth: true).viewTypeBoundary()
+                    postButton.viewTypeBoundary()
                 }
             } else {
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: JPSpace.xs) {
-                        previewButton(loading: loading, fullWidth: false)
-                        postButton
+                        previewButton(loading: loading, fullWidth: false).viewTypeBoundary()
+                        postButton.viewTypeBoundary()
                     }
                     VStack(spacing: JPSpace.xs) {
-                        previewButton(loading: loading, fullWidth: true)
-                        postButton
+                        previewButton(loading: loading, fullWidth: true).viewTypeBoundary()
+                        postButton.viewTypeBoundary()
                     }
                 }
             }
@@ -1148,7 +1196,7 @@ struct UploadView: View {
                     .multilineTextAlignment(.center)
                     .accessibilityIdentifier("upload.submitReason")
             }
-            if model.canStopLoading { stopLoadingButton }
+            if model.canStopLoading { stopLoadingButton.viewTypeBoundary() }
         }
         .jpBottomBar()
     }
@@ -1206,6 +1254,7 @@ struct UploadView: View {
                     Text(UploadSubmitBar.title(count: model.items.count))
                 }
             }
+            .viewTypeBoundary()
             .jpPillButton(.primary)
         }
         .buttonStyle(.plain)
@@ -1227,9 +1276,9 @@ struct UploadView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: UploadStripLayout.spacing) {
                 ForEach(Array(model.items.enumerated()), id: \.element.id) { index, item in
-                    thumb(item, index: index)
+                    thumb(item, index: index).viewTypeBoundary()
                 }
-                addTile
+                addTile.viewTypeBoundary()
             }
             // 外す丸の当たり（44pt）が上に 14pt はみ出すぶん。6 だと上の 8pt が
             // ScrollView の枠の外に出て押せなかった（縦 約36pt）
@@ -1287,6 +1336,7 @@ struct UploadView: View {
             .frame(minHeight: WebTheme.minTapTarget)
             .background(WebTheme.accentSoft, in: RoundedRectangle(cornerRadius: 12))
             .contentShape(RoundedRectangle(cornerRadius: 12))
+            .viewTypeBoundary()
         }
         .buttonStyle(.plain)
         .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
@@ -1542,7 +1592,7 @@ struct UploadView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("upload.ownPlaceNote")
             }
-            perPhotoLink
+            perPhotoLink.viewTypeBoundary()
         }
     }
 
@@ -1619,12 +1669,13 @@ struct UploadView: View {
                     // 撮影地が入ったか・入らなかったかの一言と、候補のチップ（2026-11-16 判断・A11）
                     placeStatus(item)
                     // 「地図に位置を載せる」の1行は1枚目の欄の下だけ（投稿の全部の写真に効く・2026-11-16 判断 A11）
-                    if item.id == model.items.first?.id { locationToggle }
+                    if item.id == model.items.first?.id { locationToggle.viewTypeBoundary() }
                     // 撮影スポットに結ぶ切り替え（撮影地の欄の下・板 UploadIOS・Web の `upload-auto-spot`）
                     if let row = model.autoSpotRow(for: item) {
-                        autoSpotToggle(row, itemId: item.id)
+                        autoSpotToggle(row, itemId: item.id).viewTypeBoundary()
                     }
                 }
+                .viewTypeBoundary()
                 // 欄の名前は写真の編集・写真の詳細の見出しと同じ「題」「説明」（2026-11-14 判断・前回の点検の残り。
                 // 前は投稿が「タイトル」「説明文」、編集が「題」「説明」で、同じ欄が2つの名前だった）
                 JPField(L("題", "Title")) {
@@ -1638,7 +1689,8 @@ struct UploadView: View {
                             if kept != value { photo.wrappedValue.title = kept }
                         }
                 }
-                // 送り先（`form` の `scrollTo`）
+                .viewTypeBoundary()
+                // 送り先（`formScroll` の `scrollTo`）
                 .id(UploadFieldFocus.title(item.id))
                 count(item.title, limit: PostLimits.title)
                 // 端末の AI の題の候補（札 #622・2026-11-15 判断）。欄が空のときだけ出し、押したときだけ入れる。
@@ -1655,7 +1707,7 @@ struct UploadView: View {
                         .accessibilityIdentifier("upload.suggest.usedUp")
                 }
                 // 一緒に行った人（最高の案 21h・板 CompanionPick: 題と説明の間）。投稿の写真全部に付くので1枚目の欄の下だけ
-                if item.id == model.items.first?.id { companionsRow }
+                if item.id == model.items.first?.id { companionsRow.viewTypeBoundary() }
                 JPField(L("説明", "Description"), multiline: true) {
                     JPTextField(L("どんな写真ですか", "What is this photo about?"),
                               text: photo.caption, axis: .vertical)
@@ -1666,6 +1718,7 @@ struct UploadView: View {
                             if kept != value { photo.wrappedValue.caption = kept }
                         }
                 }
+                .viewTypeBoundary()
                 .id(UploadFieldFocus.caption(item.id))
                 count(item.caption, limit: PostLimits.description)
                 if let captionIdea = model.captionSuggestion(for: item), !model.isWorking {
@@ -1693,7 +1746,7 @@ struct UploadView: View {
     }
 
     /// 打っている欄より上の高さを変える「観光スポットに結ぶ」の札の並び（写真ごとに 候補の id と入り切り。無ければ空）。
-    /// 変わったら打っている欄へ送り直す（`form` の `onChange`・#607）
+    /// 変わったら打っている欄へ送り直す（`formScroll` の `onChange`・#607）
     private var autoSpotLayoutKey: [String] {
         model.items.map { item in model.autoSpotRow(for: item).map { "\($0.spotId)|\($0.on)" } ?? "" }
     }
@@ -1791,6 +1844,7 @@ struct UploadView: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                .viewTypeBoundary()
                 Image(systemName: "chevron.down")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(WebTheme.text3)
@@ -1818,13 +1872,7 @@ struct UploadView: View {
     /// 既定値（全体に公開・曲なし・アルバムなし）のまま投稿できるので、いちばん多い道では開かない
     private var rowsCard: some View {
         VStack(alignment: .leading, spacing: 8) {
-            JPCard {
-                detailsToggle
-                if showsDetails {
-                    JPCardDivider()
-                    detailRows
-                }
-            }
+            detailsCard.viewTypeBoundary()
             // 付けた曲は試し聴きできる形で出す（アートワーク・アーティスト・再生）
             if showsDetails, let song = model.song {
                 SongRow(song: song)
@@ -1846,6 +1894,17 @@ struct UploadView: View {
                 .foregroundStyle(WebTheme.text3)
                 .padding(.horizontal, 4)
                 .accessibilityIdentifier("upload.audienceNote")
+        }
+    }
+
+    /// 「詳しい設定」の札（開け閉めの行と、開いたときの中身）
+    private var detailsCard: some View {
+        JPCard {
+            detailsToggle.viewTypeBoundary()
+            if showsDetails {
+                JPCardDivider()
+                detailRows
+            }
         }
     }
 
@@ -2062,6 +2121,7 @@ struct UploadView: View {
                     .disabled(model.isWorking)
                     .accessibilityLabel(L("撮影地を変える", "Change the place"))
                     .accessibilityIdentifier("upload.place.change")
+                    .viewTypeBoundary()
                 }
             }
             .padding(.horizontal, 4)
@@ -2073,7 +2133,7 @@ struct UploadView: View {
             if !chips.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: JPSpace.xs) {
-                        ForEach(chips) { chip in placeChip(chip, itemId: item.id) }
+                        ForEach(chips) { chip in placeChip(chip, itemId: item.id).viewTypeBoundary() }
                     }
                 }
                 .accessibilityIdentifier("upload.place.chips")
@@ -2165,6 +2225,16 @@ struct UploadView: View {
             .disabled(model.isWorking)
     }
 
+    /// 送れなかった写真から送り直すボタン
+    private func resendButton(from: Int) -> some View {
+        Button { sendInBackground() } label: {
+            Text(UploadSummary.resendTitle(from: from)).jpPillButton(.outline)
+        }
+        .buttonStyle(.plain)
+        .disabled(!model.canSubmit)
+        .accessibilityIdentifier("upload.resend")
+    }
+
     /// 送信の途中・失敗の知らせと、残りをやめる口
     @ViewBuilder
     private var progressAndErrors: some View {
@@ -2179,6 +2249,7 @@ struct UploadView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("upload.offline.saveDraft")
+                .viewTypeBoundary()
             }
         }
         if let error = model.errorMessage {
@@ -2186,12 +2257,7 @@ struct UploadView: View {
         }
         // 送れなかった写真があれば、そこから送り直す口（「2枚目からもう一度」）。圏外の間は出さない（押しても届かない）
         if let from = model.resendFrom, !model.items.isEmpty, !model.isWorking, !connectivity.isOffline {
-            Button { sendInBackground() } label: {
-                Text(UploadSummary.resendTitle(from: from)).jpPillButton(.outline)
-            }
-            .buttonStyle(.plain)
-            .disabled(!model.canSubmit)
-            .accessibilityIdentifier("upload.resend")
+            resendButton(from: from).viewTypeBoundary()
         }
         if model.canRetryUnreadable {
             // 読めなかった写真（時間切れ・iCloud から落とせなかった）を読み直す口（2026-10-03）。
@@ -2201,6 +2267,7 @@ struct UploadView: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("upload.retryUnreadable")
+            .viewTypeBoundary()
             // 読み直しても読めない写真（写真へのアクセスを許していない・消された）を外す口（2026-12-06・札 #793）。
             // 無いと、知らせと「もう一度読み込む」が消えず、下書きにも残り続けた
             Button { model.dropUnreadable() } label: {
@@ -2208,6 +2275,7 @@ struct UploadView: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("upload.dropUnreadable")
+            .viewTypeBoundary()
         }
         if model.isWorking && model.items.count > 1 {
             // **やめられるようにする。** いま上げている1枚は最後まで通す
@@ -2216,7 +2284,61 @@ struct UploadView: View {
                 Text(L("残りをやめる", "Stop the rest")).jpPillButton(.outline)
             }
             .buttonStyle(.plain)
+            .viewTypeBoundary()
         }
+    }
+}
+
+extension UploadView {
+    /// 段と重い部品ごとの具体的な型（`ScreenTypeStackTests` が入れ子の深さを測る・札 #1074）。値は作らず、型だけから取る
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = UploadView
+        typealias D = ViewTypeDepth
+        return [
+            ("body", V.Body.self),
+            ("screenContent", D.type { (v: V) in v.screenContent }),
+            ("screenClosing", D.type { (v: V) in v.screenClosing }),
+            ("screenRestores", D.type { (v: V) in v.screenRestores }),
+            ("libraryStageView", D.type { (v: V) in v.libraryStageView }),
+            ("libraryFooter", D.type { (v: V) in v.libraryFooter }),
+            ("formFields", D.type { (v: V) in v.formFields }),
+            ("formScroll", D.type { (v: V) in v.formScroll }),
+            ("formLoads", D.type { (v: V) in v.formLoads }),
+            ("form", D.type { (v: V) in v.form }),
+            ("topBlock", D.type { (v: V) in v.topBlock }),
+            ("photosBlock", D.type { (v: V) in v.photosBlock }),
+            ("draftsEntryRow", D.type { (v: V) in v.draftsEntryRow }),
+            ("emptyPickers", D.type { (v: V) in v.emptyPickers }),
+            ("strip", D.type { (v: V) in v.strip }),
+            ("addTile", D.type { (v: V) in v.addTile }),
+            ("editHint", D.type { (v: V) in v.editHint }),
+            ("submitBar", D.type { (v: V) in v.submitBar }),
+            ("stopLoadingButton", D.type { (v: V) in v.stopLoadingButton }),
+            ("postButton", D.type { (v: V) in v.postButton }),
+            ("groupChoice", D.type { (v: V) in v.groupChoice }),
+            ("detailSection", D.type { (v: V) in v.detailSection }),
+            ("perPhotoLink", D.type { (v: V) in v.perPhotoLink }),
+            ("rowsCard", D.type { (v: V) in v.rowsCard }),
+            ("detailsCard", D.type { (v: V) in v.detailsCard }),
+            ("detailsToggle", D.type { (v: V) in v.detailsToggle }),
+            ("detailRows", D.type { (v: V) in v.detailRows }),
+            ("inspiredCard", D.type { (v: V) in v.inspiredCard }),
+            ("companionsRow", D.type { (v: V) in v.companionsRow }),
+            ("albumRow", D.type { (v: V) in v.albumRow }),
+            ("locationToggle", D.type { (v: V) in v.locationToggle }),
+            ("audienceRow", D.type { (v: V) in v.audienceRow }),
+            ("tagsAndCategory", D.type { (v: V) in v.tagsAndCategory }),
+            ("progressAndErrors", D.type { (v: V) in v.progressAndErrors }),
+            ("spotBanner", D.type { (v: V, s: UploadSpotTarget) in v.spotBanner(s) }),
+            ("libraryNextButton", D.type { (v: V, n: StorySimpleRules.NextButton) in v.libraryNextButton(n) }),
+            ("previewButton", D.type { (v: V) in v.previewButton(loading: false, fullWidth: true) }),
+            ("thumb", D.type { (v: V, p: PendingPhoto) in v.thumb(p, index: 0) }),
+            ("detailFields", D.type { (v: V, p: PendingPhoto) in v.detailFields([p]) }),
+            ("autoSpotToggle", D.type { (v: V, r: UploadViewModel.AutoSpotRow, id: UUID) in v.autoSpotToggle(r, itemId: id) }),
+            ("placeStatus", D.type { (v: V, p: PendingPhoto) in v.placeStatus(p) }),
+            ("placeChip", D.type { (v: V, c: UploadPlaceStatus.Chip, id: UUID) in v.placeChip(c, itemId: id) }),
+            ("resendButton", D.type { (v: V) in v.resendButton(from: 1) }),
+        ]
     }
 }
 

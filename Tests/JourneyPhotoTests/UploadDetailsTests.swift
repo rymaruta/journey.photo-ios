@@ -96,10 +96,11 @@ final class UploadDetailsTests: XCTestCase {
     /// 曲・公開範囲などの行は「詳しい設定」を開いたときだけ。開け閉めの行はいつも出す
     func testSettingsRowsAreFoldedBehindMoreSettings() throws {
         let source = try uploadViewSource()
-        let start = try XCTUnwrap(source.range(of: "private var rowsCard: some View {"))
+        XCTAssertTrue(source.contains("detailsCard.viewTypeBoundary()\n            // 付けた曲は"), "札が並びの頭に無い")
+        let start = try XCTUnwrap(source.range(of: "private var detailsCard: some View {"))
         let body = String(source[start.upperBound...].prefix(600))
-        XCTAssertTrue(body.contains("detailsToggle"), "開け閉めの行が無い")
-        XCTAssertTrue(body.contains("if showsDetails {\n                    JPCardDivider()\n                    detailRows"),
+        XCTAssertTrue(body.contains("detailsToggle.viewTypeBoundary()\n"), "開け閉めの行が無い")
+        XCTAssertTrue(body.contains("if showsDetails {\n                JPCardDivider()\n                detailRows"),
                       "設定の行が畳まれていない")
         XCTAssertTrue(source.contains("@State private var showsDetails = false"), "畳んで始める")
         // 公開範囲・親しい友達・曲・カテゴリは中身に残る（機能は消さない）。SNS の行は 1.1.83 で無くした（投稿のあとにカード）
@@ -126,7 +127,7 @@ final class UploadDetailsTests: XCTestCase {
     func testFormStartsWithTheLibraryStage() throws {
         let source = try uploadViewSource()
         XCTAssertTrue(source.contains("UploadDetails.showsLibraryStage("), "一覧の段の決まりを通していない")
-        XCTAssertTrue(source.contains("} else if libraryStage {\n                libraryStageView\n            } else {\n                form"),
+        XCTAssertTrue(source.contains("} else if libraryStage {\n                libraryStageView.viewTypeBoundary()\n            } else {\n                form.viewTypeBoundary()"),
                       "写真が無い間に欄が出る")
         XCTAssertFalse(source.contains("autoOpenDelay"), "開いてから待って OS の写真選びを開く道が残っている")
         XCTAssertFalse(source.contains("offeredLibrary"), "自動で開いた印が残っている")

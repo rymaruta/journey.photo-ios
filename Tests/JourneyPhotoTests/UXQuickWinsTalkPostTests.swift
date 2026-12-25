@@ -251,10 +251,10 @@ final class UXQuickWinsTalkPostTests: XCTestCase {
         let detail = slice(upload, from: "private var detailSection: some View {", to: "private var suggestLayoutKey")
         let field = try XCTUnwrap(detail.range(of: "PlaceSearchField(")?.lowerBound)
         let status = try XCTUnwrap(detail.range(of: "placeStatus(item)")?.lowerBound)
-        let line = try XCTUnwrap(detail.range(of: "if item.id == model.items.first?.id { locationToggle }")?.lowerBound)
+        let line = try XCTUnwrap(detail.range(of: "if item.id == model.items.first?.id { locationToggle.viewTypeBoundary() }")?.lowerBound)
         XCTAssertLessThan(field, status)
         XCTAssertLessThan(status, line)
-        XCTAssertTrue(upload.contains("if model.items.isEmpty { locationToggle }"))
+        XCTAssertTrue(upload.contains("if model.items.isEmpty { locationToggle.viewTypeBoundary() }"))
         // 既定はオンのまま（プライバシーにかかわるので変えない）
         XCTAssertTrue(UploadLocationPreference.defaultValue)
     }
