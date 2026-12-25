@@ -141,9 +141,9 @@ struct SignInView: View {
         // 入れ物は1つのまま（中身を替えても、下の写真と Apple・Google の答えを読み直さない）
         ZStack {
             if showsCodeScreen {
-                codeScreen
+                codeScreen.viewTypeBoundary()
             } else {
-                formScreen
+                formScreen.viewTypeBoundary()
             }
         }
         // 確認コードの画面の間は上のバー（シートの「閉じる」）を隠す。戻るは左上のガラスの丸だけ（2つ並べない）
@@ -180,8 +180,10 @@ struct SignInView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     tileHeader
+                        .viewTypeBoundary()
                         .overlay(alignment: .bottomLeading) {
                             brand
+                                .viewTypeBoundary()
                                 .padding(.horizontal, JPSpace.xl)
                                 .padding(.bottom, SignInLayout.headBottom)
                         }
@@ -192,16 +194,16 @@ struct SignInView: View {
                         }
                         switch mode {
                         case .signIn, .signUp:
-                            credentialsSection
+                            credentialsSection.viewTypeBoundary()
                         case .resetRequested, .resetConfirm:
-                            resetSection
+                            resetSection.viewTypeBoundary()
                         }
                         if !showsCredentials {
                             // パスワードの再設定（コードを送る前）は今までどおり節の下（主ボタンのすぐ下）
                             messages
                         }
                         if offerVerification && pendingUsername == nil && mode == .signIn {
-                            verificationOffer
+                            verificationOffer.viewTypeBoundary()
                         }
                     }
                     .padding(.horizontal, JPSpace.xl)
@@ -442,6 +444,7 @@ struct SignInView: View {
         VStack(alignment: .leading, spacing: metrics.gap) {
             if appleAvailable || googleShown {
                 externalSection
+                    .viewTypeBoundary()
                     .transition(.opacity)
             }
             messages
@@ -547,6 +550,7 @@ struct SignInView: View {
             .id(SignInLayout.submitAnchor)
 
             switchLine
+                .viewTypeBoundary()
                 // 主ボタンとの間は 2（当たり 44 の中に余白がある・模型 NL2x）
                 .padding(.top, -(metrics.gap - 2))
         }
@@ -1670,5 +1674,37 @@ private struct SignInFieldGroup: ViewModifier {
         } else {
             content
         }
+    }
+}
+
+extension SignInView {
+    /// 段と部品ごとの具体的な型（`ScreenTypeStackTests` が入れ子の深さを測る）。部品を足したらここにも足す
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = SignInView
+        typealias D = ViewTypeDepth
+        return [
+            ("body", V.Body.self),
+            ("formScreen", D.type { (v: V) in v.formScreen }),
+            ("tileHeader", D.type { (v: V) in v.tileHeader }),
+            ("tile", D.type { (v: V, a: Photo?) in v.tile(a) }),
+            ("brand", D.type { (v: V) in v.brand }),
+            ("verificationOffer", D.type { (v: V) in v.verificationOffer }),
+            ("messages", D.type { (v: V) in v.messages }),
+            ("errorLine", D.type { (v: V, a: String, b: String) in v.errorLine(a, identifier: b) }),
+            ("primaryLabel", D.type { (v: V, a: String) in v.primaryLabel(a) }),
+            ("credentialsSection", D.type { (v: V) in v.credentialsSection }),
+            ("switchLine", D.type { (v: V) in v.switchLine }),
+            ("externalSection", D.type { (v: V) in v.externalSection }),
+            ("externalButtons", D.type { (v: V) in v.externalButtons }),
+            ("appleButton", D.type { (v: V) in v.appleButton }),
+            ("googleButton", D.type { (v: V) in v.googleButton }),
+            ("codeScreen", D.type { (v: V) in v.codeScreen }),
+            ("codeBackButton", D.type { (v: V) in v.codeBackButton }),
+            ("sentLine", D.type { (v: V) in v.sentLine }),
+            ("changeEmailButton", D.type { (v: V) in v.changeEmailButton }),
+            ("codeStatusLine", D.type { (v: V) in v.codeStatusLine }),
+            ("resetPasswordSection", D.type { (v: V) in v.resetPasswordSection }),
+            ("resetSection", D.type { (v: V) in v.resetSection }),
+        ]
     }
 }
