@@ -58,7 +58,7 @@ struct TripAddSheet: View {
                     }
             } else {
                 // 下の高さに開くので、「閉じる」は中身の見出しの行（バーの「閉じる」は縮んで 44pt を割る・札 #779）
-                content
+                content.viewTypeBoundary()
                     .jpSheetHeader(closeIdentifier: "tripAdd.close", closeDisabled: plans.busy != nil || adding)
                     // ログインの画面には付けない（確認コードの間に払って閉じるのを `SignInView` が止める。外から「止めない」を重ねない）
                     .sheetSwipeGuard(.busy(plans.busy != nil || adding))
@@ -125,9 +125,9 @@ struct TripAddSheet: View {
                 case .loaded:
                     VStack(spacing: 0) {
                         ForEach(plans.plans) { plan in
-                            planRow(plan)
+                            planRow(plan).viewTypeBoundary()
                         }
-                        newPlanRow
+                        newPlanRow.viewTypeBoundary()
                     }
                 }
 
@@ -198,7 +198,7 @@ struct TripAddSheet: View {
             .accessibilityIdentifier("tripAdd.plan")
 
             if on {
-                dayChips(plan)
+                dayChips(plan).viewTypeBoundary()
                     .padding(.bottom, JPSpace.s)
             }
         }
@@ -215,9 +215,10 @@ struct TripAddSheet: View {
                     ForEach(Array(plan.days.enumerated()), id: \.offset) { di, d in
                         chip(L("\(di + 1)日目", "Day \(di + 1)"), on: day == di,
                              disabled: d.items.count >= TripPlanService.itemsPerDayMax) { day = di }
+                            .viewTypeBoundary()
                     }
                     if plan.days.count < TripPlanService.daysMax {
-                        chip(L("日を足す", "New day"), symbol: "plus", on: day == nil, disabled: false) { day = nil }
+                        chip(L("日を足す", "New day"), symbol: "plus", on: day == nil, disabled: false) { day = nil }.viewTypeBoundary()
                     }
                 }
             }
@@ -406,4 +407,20 @@ struct TripAddTarget: Identifiable {
     /// みんなの写真がいちばん多いころ（写真の詳細から開いたときだけ）
     var best: VisitMonths.Pick? = nil
     var id: String { place.id }
+}
+
+extension TripAddSheet {
+    /// 段と部品ごとの具体的な型（`ScreenTypeStackTests` が入れ子の深さを測る）。部品を足したらここにも足す
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = TripAddSheet
+        typealias D = ViewTypeDepth
+        return [
+            ("body", V.Body.self),
+            ("content", D.type { (v: V) in v.content }),
+            ("planRow", D.type { (v: V, a: TripPlan) in v.planRow(a) }),
+            ("dayChips", D.type { (v: V, a: TripPlan) in v.dayChips(a) }),
+            ("chip", D.type { (v: V, a: String, b: Bool, c: Bool, d: @escaping () -> Void) in v.chip(a, on: b, disabled: c, action: d) }),
+            ("newPlanRow", D.type { (v: V) in v.newPlanRow }),
+        ]
+    }
 }
