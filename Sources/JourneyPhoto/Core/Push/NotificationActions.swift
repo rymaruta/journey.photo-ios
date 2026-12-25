@@ -201,6 +201,20 @@ enum NotificationActionPerformer {
         }
     }
 
+    /// 知らせから会話に返信できたあとの片づけ（2026-12-25。前は、返信してもアイコンの数字と同じ会話の知らせが残った）。
+    /// サーバーは送った人の側を既読にするので、同じ会話の届いた知らせを消し、メッセージとお知らせの未読を読んでアイコンの数字を置く。
+    /// **どちらかでも読めなければ数字には触らない**（少ない数を正しい数のように置かない）。返信のほかのボタンでは何もしない
+    static func settleAfterReply(_ step: NotificationActions.Step, api: APIClient = .app(),
+                                 clearDelivered: @MainActor (String) async -> Void = { await PushCenter.clearDelivered(conversationId: $0) },
+                                 placeBadge: @MainActor (Int) async -> Void = { await PushCenter.placeBadge($0) }) async {
+        guard case let .replyDM(conversationId, _) = step else { return }
+        await clearDelivered(conversationId)
+        guard let inbox = try? await DMService(api: api).inbox(),
+              let page = try? await NotificationService(api: api).fetch() else { return }
+        // ブロックした相手の会話は、サーバーが一覧から外している（`dm.ts` の `listInbox`）
+        await placeBadge(AppBadge.count(bellUnread: page.bellUnread, messagesUnread: inbox.unreadConversations()))
+    }
+
     /// 送れなかったことを、端末の中の知らせで伝える（押すと元の知らせと同じ所が開く）
     static func noteFailure(_ step: NotificationActions.Step, userInfo: [String: String]) async {
         guard let body = NotificationActions.failureBody(step) else { return }
