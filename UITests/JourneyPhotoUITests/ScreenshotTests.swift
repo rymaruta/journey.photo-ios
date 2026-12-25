@@ -14355,7 +14355,11 @@ final class ScreenshotTests: JPUITestCase {
             let label = ring.exists ? ring.label : "-"
             XCTContext.runActivity(named: "[detailPull.sheet] \(attempt < 0 ? "新着の作者の札" : "画面の \(attempt + 1) 枚目"): 輪 押せる=\(ready)・「\(label)」"
                 + "・枠=\(ring.exists ? "\(ring.frame)" : "-")") { _ in }
-            if ready, label.contains("2本") { return ring }
+            // 帯の裏でも押せると返るので、帯より上に出してから渡す（2026-12-25 の run 51742105584 は「ひとことの候補」に当たった）
+            if ready, label.contains("2本") {
+                guard expect(revealAboveComposer(app, ring), "コメントの帯より上の輪", app) else { return nil }
+                return ring
+            }
             let back = app.navigationBars.buttons["BackButton"].firstMatch
             guard back.waitForExistence(timeout: 5) else { break }
             back.tap()
