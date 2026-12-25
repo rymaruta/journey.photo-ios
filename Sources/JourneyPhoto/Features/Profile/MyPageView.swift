@@ -113,10 +113,8 @@ struct MyPageView: View {
     private let columns = ProfileV2.gridItems
     private let perfInitEnd: Void = PerfRecorder.shared.event("MyPageView.init<")
 
-    var body: some View {
-        // UI テストのときだけ: body の評価を数える（`PerfRecorder`・札 #435 / #429。無効なら何もしない）
-        let _ = PerfRecorder.shared.bodyHit(.myPage)
-        let _ = PerfChangeLog.note(Self.self)   // なぜ評価し直したか（UI テストのときだけ・札 #594 の下調べ）
+    /// 中身とバー（いちばん内側の段。段の頭は型の境目で切る・`ScreenTypeStackTests`）
+    private var pageBase: some View {
         Group {
             if auth.isResolving {
                 // 確認が終わるまでログイン画面を出さない（ちらつきを作らない）
@@ -124,7 +122,7 @@ struct MyPageView: View {
             } else if auth.userId == nil {
                 SignInView(reason: nil, signUpReason: nil)
             } else {
-                content
+                content.viewTypeBoundary()
             }
         }
         .webScreen()
@@ -157,6 +155,12 @@ struct MyPageView: View {
                 }
             }
         }
+    }
+
+    /// 読み込みの段
+    private var pageLoads: some View {
+        pageBase
+        .viewTypeBoundary()
         .task(id: auth.userId) {
             guard auth.userId != nil else { return }
             PerfRecorder.shared.event("mypage.load>")   // 起動直後の停止の切り分け（UI テストのときだけ・2026-11-07）
@@ -219,6 +223,12 @@ struct MyPageView: View {
             guard !Task.isCancelled else { return }
             officialSpots = merged
         }
+    }
+
+    /// 出入りの段
+    private var pageLifecycle: some View {
+        pageLoads
+        .viewTypeBoundary()
         // **戻ってきたら読み直す。** この画面から押して出る先
         // （プロフィール編集・写真の詳細）はどれも `NavigationLink` で、
         // 閉じる合図を受け取る口が無い。保存しても削除しても、
@@ -271,6 +281,12 @@ struct MyPageView: View {
             front.disappear()
             isOnScreen = false
         }
+    }
+
+    /// シートの段
+    private var pageSheets: some View {
+        pageLifecycle
+        .viewTypeBoundary()
         // 名前の横の画面。決めたら `auth.noteProfileChanged()` が上の読み直しを起こす
         .sheet(isPresented: $showNameSide) {
             if let profile = model.profile {
@@ -290,6 +306,14 @@ struct MyPageView: View {
             previewPaywallShown = true
             showPreviewPaywall = true
         }
+    }
+
+    var body: some View {
+        // UI テストのときだけ: body の評価を数える（`PerfRecorder`・札 #435 / #429。無効なら何もしない）
+        let _ = PerfRecorder.shared.bodyHit(.myPage)
+        let _ = PerfChangeLog.note(Self.self)   // なぜ評価し直したか（UI テストのときだけ・札 #594 の下調べ）
+        pageSheets
+        .viewTypeBoundary()
         // 「見せない」が変わったら、**画面に出ている間だけ**写しを取り直す
         // （詳細を開いている間に取り直すと押した元が消えて閉じる）。人が替わった回も
         // `hidden.use` が数を進めるのでここで拾う——`auth.userId` の変化の時点では
@@ -398,6 +422,7 @@ struct MyPageView: View {
         GeometryReader { geo in
             ZStack(alignment: .top) {
                 scroll(topInset: geo.safeAreaInsets.top, viewport: geo.size.height)
+                    .viewTypeBoundary()
                     .ignoresSafeArea(edges: hasCover ? .top : [])
                 // **時計の裏に黒のぼかし**（`TopBarScrim`）。上のバーを出さないので、
                 // 流した写真が時計・電池の字の真下を通って字が読めなくなっていた
@@ -405,7 +430,7 @@ struct MyPageView: View {
                     .animation(.easeOut(duration: 0.2), value: scrolledUnderClock)
                 // 送ると上に留まる区分の札（2026-10-30 owner 採用 #418・案A）。この ZStack は安全域の内側なので、
                 // カバーの有無にかかわらず時計の帯のすぐ下に置ける
-                if tabRowPinned { pinnedTabRow }
+                if tabRowPinned { pinnedTabRow.viewTypeBoundary() }
             }
             // UI テストのときだけ: 横の払いをどの指の操作が受けたか（`ProfileTabSwipeLog`・Debug のみ）
             .overlay(alignment: .bottomTrailing) {
@@ -432,6 +457,7 @@ struct MyPageView: View {
                         // **丸を先に置く**（読み上げで見出しの途中に「設定」が挟まらない）。
                         // 見た目は前に出す
                         settingsButton
+                            .viewTypeBoundary()
                             .padding(.top, hasCover ? topInset : 0)
                             .zIndex(1)
                         if let profile = model.profile {
@@ -454,7 +480,7 @@ struct MyPageView: View {
                                 }
                                 // カバーが無ければ、帯の場所に真鍮の額縁（自分のページだけ・板 52）
                                 if showsCoverFrame { CoverFrameBand() }
-                                header(profile)
+                                header(profile).viewTypeBoundary()
                             }
                         } else if model.isLoading {
                             // 読み込み中: 頭の形の骨組み（顔 88・名前・数・人のページと同じ）。上は設定の丸の高さだけ空ける
@@ -471,6 +497,7 @@ struct MyPageView: View {
                         travelSummary
                     }
                 }
+                .viewTypeBoundary()
                 if let profile = model.profile {
                     // BGM は見出しの中の1行へ移した（`header`・2026-10-21 判断）
                     profileSetupNotice(profile)
@@ -519,8 +546,10 @@ struct MyPageView: View {
                             VStack(alignment: .leading, spacing: 14) {
                                 tabContent(page)
                             }
+                            .viewTypeBoundary()
                         }
                     }
+                    .viewTypeBoundary()
                 }
             }
             // 中身が時計の下に入ったかを見る（入ったときだけ時計の下を黒で塗る・`TopBarScrim.covered`）
@@ -585,9 +614,11 @@ struct MyPageView: View {
         VStack(alignment: .leading, spacing: JPSpace.s) {
             HStack(alignment: .bottom, spacing: MyPageHeaderLayout.avatarStatsGap) {
                 avatar(profile, side: bandShown ? ProfileCover.avatarSize : ProfileCover.compactAvatarSize)
+                    .viewTypeBoundary()
                     // **板どおり黒の縁**（写真の上でも丸が割れない）。本人の色の輪は顔の中（`avatar` の `plain`）
                     .coverCutout(bandShown)
                 stats
+                    .viewTypeBoundary()
                     // カバーが無い人は顔の段が右上の設定の丸と同じ高さに来る。丸の幅だけ右を空けて、
                     // 「フォロー中」を丸の下に潜らせない
                     .padding(.trailing, MyPageHeaderLayout.statsTrailingReserve(coverBand: bandShown))
@@ -595,16 +626,17 @@ struct MyPageView: View {
             VStack(alignment: .leading, spacing: JPSpace.xxs) {
                 HStack(alignment: .center, spacing: MyPageHeaderLayout.nameEditGap) {
                     nameLine(profile)
+                        .viewTypeBoundary()
                         .layoutPriority(1)
                     // 2026-11-12 owner 案 A（「メダル案 A だな」）: メダルを持っていて飾っていない人だけ、
                     // 名前の横に点線の丸。1.1.84 の「マイページは QR だけ変える」の例外（同じ行なので一度に決める）
                     if MyPageNameSlot.shows(profile) {
-                        nameSlot()
+                        nameSlot().viewTypeBoundary()
                     }
                     // 2026-11-12（owner の決定・札 #545）: **名前の横に QR の印**
-                    qrLink()
+                    qrLink().viewTypeBoundary()
                     Spacer(minLength: 0)
-                    editLink()
+                    editLink().viewTypeBoundary()
                 }
                 handleLine(profile)
                 aboutLines(profile)
@@ -1062,17 +1094,19 @@ struct MyPageView: View {
                 // 行を長押しすると「地図で見る」「行きたい場所から外す」（見た目は変えない）。
                 // 「旅行プランに入れる」はマイページに置かない（2026-11-10 owner「マイページはかえなくていい」・札 #519）
                 ForEach(wanted.filter { visits[$0.slug] == nil }) { place in
-                    wantedPlaceLink(place, pool: pool, visit: nil)
+                    wantedPlaceLink(place, pool: pool, visit: nil).viewTypeBoundary()
                 }
                 ForEach(officialRows.filter { visits[$0.key] == nil }) { row in
                     officialRowLink(row, pool: pool, visit: nil, photosKnown: !sourceFailed && feedLoaded && model.hasLoadedPhotos)
+                        .viewTypeBoundary()
                 }
                 ForEach(wanted.filter { visits[$0.slug] != nil }) { place in
-                    wantedPlaceLink(place, pool: pool, visit: visits[place.slug])
+                    wantedPlaceLink(place, pool: pool, visit: visits[place.slug]).viewTypeBoundary()
                 }
                 ForEach(officialRows.filter { visits[$0.key] != nil }) { row in
                     officialRowLink(row, pool: pool, visit: visits[row.key],
                                     photosKnown: !sourceFailed && feedLoaded && model.hasLoadedPhotos)
+                        .viewTypeBoundary()
                 }
             }
         }
@@ -1083,7 +1117,7 @@ struct MyPageView: View {
         NavigationLink {
             SpotDetailView(spot: place, photos: pool)
         } label: {
-            wishlistRow(place, visit: visit)
+            wishlistRow(place, visit: visit).viewTypeBoundary()
         }
         .buttonStyle(.plain)
         .contextMenu {
@@ -1099,12 +1133,13 @@ struct MyPageView: View {
             NavigationLink {
                 OfficialSpotView(spot: spot, spots: officialSpots, photos: pool, photosKnown: photosKnown)
             } label: {
-                officialWishlistRow(row, visit: visit)
+                officialWishlistRow(row, visit: visit).viewTypeBoundary()
             }
             .buttonStyle(.plain)
             .contextMenu { wishMenu(name: row.name, key: row.key, onMap: true) }
         } else {
             officialWishlistRow(row, visit: visit)
+                .viewTypeBoundary()
                 .contextMenu { wishMenu(name: row.name, key: row.key, onMap: false) }
         }
     }
@@ -1488,7 +1523,7 @@ struct MyPageView: View {
         if tab == .wishlist {
             // **写真の有無とは無関係。** 行きたい場所は台帳の話で、
             // 1枚も撮っていない人にも中身がある
-            wishlistArea
+            wishlistArea.viewTypeBoundary()
         } else if tab == .favorites {
             // **写真の有無とは無関係。** 保存は他人の写真にもする
             favoritesArea
@@ -1557,6 +1592,7 @@ struct MyPageView: View {
             }
             // 押したマスから写真の詳細が広がる（`PhotoZoom`）
             .photoZoomScope(model.photos)
+            .viewTypeBoundary()
         }
     }
 
@@ -1605,6 +1641,45 @@ struct MyPageView: View {
 
     private func gridCell(_ photo: Photo, multiple: Bool) -> some View {
         MyPageGridCell(photo: photo, multiple: multiple, pinned: model.isPinned(photo.id))
+    }
+
+    /// 型の境目で切った段と部品の、具体的な型（`ScreenTypeStackTests` が入れ子の深さを測る。値も `body` も作らない）
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = MyPageView
+        typealias D = ViewTypeDepth
+        return [
+            ("body", V.Body.self),
+            ("pageBase", D.type { (v: V) in v.pageBase }),
+            ("pageLoads", D.type { (v: V) in v.pageLoads }),
+            ("pageLifecycle", D.type { (v: V) in v.pageLifecycle }),
+            ("pageSheets", D.type { (v: V) in v.pageSheets }),
+            ("content", D.type { (v: V) in v.content }),
+            ("settingsButton", D.type { (v: V) in v.settingsButton }),
+            ("stats", D.type { (v: V) in v.stats }),
+            ("travelSummary", D.type { (v: V) in v.travelSummary }),
+            ("highlightsRow", D.type { (v: V) in v.highlightsRow }),
+            ("favoritesArea", D.type { (v: V) in v.favoritesArea }),
+            ("likedPhotosRow", D.type { (v: V) in v.likedPhotosRow }),
+            ("savedPhotosArea", D.type { (v: V) in v.savedPhotosArea }),
+            ("wishlistArea", D.type { (v: V) in v.wishlistArea }),
+            ("pinnedTabRow", D.type { (v: V) in v.pinnedTabRow }),
+            ("tripsArea", D.type { (v: V) in v.tripsArea }),
+            ("tripToolsCard", D.type { (v: V) in v.tripToolsCard }),
+            ("photoBanners", D.type { (v: V) in v.photoBanners }),
+            ("scroll", D.type { (v: V, a: CGFloat, b: CGFloat) in v.scroll(topInset: a, viewport: b) }),
+            ("header", D.type { (v: V, p: UserProfile) in v.header(p) }),
+            ("avatar", D.type { (v: V, p: UserProfile) in v.avatar(p, side: 1) }),
+            ("nameLine", D.type { (v: V, p: UserProfile) in v.nameLine(p) }),
+            ("nameSlot", D.type { (v: V) in v.nameSlot() }),
+            ("qrLink", D.type { (v: V) in v.qrLink() }),
+            ("editLink", D.type { (v: V) in v.editLink() }),
+            ("profileSetupNotice", D.type { (v: V, p: UserProfile) in v.profileSetupNotice(p) }),
+            ("wantedPlaceLink", D.type { (v: V, p: DerivedSpot.Place) in v.wantedPlaceLink(p, pool: [], visit: nil) }),
+            ("wishlistRow", D.type { (v: V, p: DerivedSpot.Place) in v.wishlistRow(p) }),
+            ("officialRowLink", D.type { (v: V, r: OfficialWishlist.Row) in v.officialRowLink(r, pool: [], visit: nil, photosKnown: true) }),
+            ("officialWishlistRow", D.type { (v: V, r: OfficialWishlist.Row) in v.officialWishlistRow(r) }),
+            ("tabContent", D.type { (v: V, t: ProfileTab) in v.tabContent(t) }),
+        ]
     }
 }
 

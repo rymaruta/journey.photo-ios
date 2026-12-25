@@ -135,7 +135,7 @@ final class SpotAutoLinkWiringTests: XCTestCase {
                       "表を読む前に行き先を出す・表を使っていない・spotId のある写真まで表を待つ")
         XCTAssertTrue(detail.contains("SpotLinkRevision.shared.bump()"), "外した・戻したを開いている頁に知らせていない")
         XCTAssertTrue(detail.contains(".task(id: \"links|\\(shown.id)|\\(isMine)\") { await loadPhotoLinks() }"))
-        XCTAssertTrue(detail.contains("heading(hero)\n                // 自動の結びの「外す」（撮った本人だけ・案の板 PhotoIOS: 題と日時のすぐ下）\n                spotAutoNotice"))
+        XCTAssertTrue(detail.contains("heading(hero).viewTypeBoundary()\n                // 自動の結びの「外す」（撮った本人だけ・案の板 PhotoIOS: 題と日時のすぐ下）\n                spotAutoNotice"))
         XCTAssertTrue(detail.contains("try await environment.photos.setSpotAuto(photoId: photoId, off: nextOff)"))
         XCTAssertTrue(detail.contains("spotAutoPending[photoId] = nil\n                spotAutoFailures[photoId] ="),
                       "失敗したときに元の表示に戻していない")
