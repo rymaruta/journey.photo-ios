@@ -125,7 +125,10 @@ struct DMConversationView: View {
     @State private var openTripAfterSheet = false
     /// 作る流れで保存したプラン。**板が閉じ切ってから積む**（`SavedSpotsMapView` と同じ）
     @State private var pendingTripId: String?
+    /// 積むプラン。作る流れで保存した直後と、会話の旅行プランの札を押したとき（`openTripPlan`）に開く
     @State private var createdTripId: String?
+    /// 旅行プランの札を押して、プランを探している最中（二度押しで重ねない）
+    @State private var openingPlan = false
     /// 1対1に人を足す（2026-11-20・札 #582・案の推奨 C）: 選ぶ画面 → 相手と選んだ人でグループを作る → その会話を積む
     @State private var showAddPeople = false
     @State private var pickedGroup: GroupReady?
@@ -544,8 +547,10 @@ struct DMConversationView: View {
                         }
                         if message.isStoryReply { unsendMenu(storyCard(for: message), for: message) }
                         if message.hasPhoto { photoCard(for: message) }
+                        // 送った旅行プランの札（2026-12-25 札 #877）。札なし（古いサーバー・中身が分からない）は文字の1通のまま
+                        if message.showsTripPlanCard { tripPlanCard(for: message) }
                         // 撮影スポットの頁のリンクは札にする（1.1.83・資料⑤・`DMSpotShare`）。吹き出しには残りの文だけ
-                        let spotSlug = message.hasPhoto ? nil
+                        let spotSlug = message.hasPhoto || message.showsTripPlanCard ? nil
                             : DMSpotShare.slug(in: message.text, siteBase: AppConfig.siteBaseURL)
                         if let spotSlug {
                             // 札が作れなかったときは拾ったリンクだけを出す（文全体は下の吹き出しに残る）
@@ -736,6 +741,30 @@ struct DMConversationView: View {
         DMPhotoCard(message: message, blocked: hidden.blockedUserIds, opening: openingPhoto, menuEnabled: message.mine,
                     onOpen: { quote in Task { await openPhoto(quote) } },
                     menu: { unsendButton(message) })
+    }
+
+    // MARK: - 送った旅行プラン（2026-12-25・札 #877）
+
+    /// 送った旅行プランの札（`DMTripPlanCard`）。自分の通にだけ「送信を取り消す」の長押し
+    private func tripPlanCard(for message: DMMessage) -> some View {
+        unsendMenu(DMTripPlanCard(state: DMTripPlanCardState.of(message), mine: message.mine, opening: openingPlan) { quote in
+            Task { await openTripPlan(quote) }
+        }, for: message)
+    }
+
+    /// 旅行プランの札を押した: プランの画面を積む（旅行プランを作った直後に開く入口 `createdTripId` と同じ）。
+    /// 一覧に無ければ1回読み直す。読めたのに無ければ見られなくなったと言い、読めなかったら「もう一度」と言う
+    private func openTripPlan(_ quote: DMTripPlanQuote) async {
+        guard !openingPlan else { return }
+        openingPlan = true
+        defer { openingPlan = false }
+        if tripPlans.plan(quote.id) == nil { await tripPlans.load(environment: environment) }
+        if tripPlans.plan(quote.id) != nil {
+            actionError = nil
+            createdTripId = quote.id
+        } else {
+            actionError = DMTripPlanText.openFailure(listFailed: DMTripPlanText.listFailed(tripPlans))
+        }
     }
 
     /// 写真の札を押した: 写真を探して詳細を積む（`DMPhotoOpen`）。どこにも無ければ開けないと言う
@@ -959,11 +988,12 @@ struct DMConversationView: View {
 
     /// 送り始める前のそろえ（押せるか・トレイを閉じる・前の断りの文を消す）
     /// `savesNow` が偽なら、まだ端末に書かない（`DMOutbox.put`）
-    private func beginAttached(text: String, photo: DMPhotoQuote? = nil, savesNow: Bool = true) -> String? {
+    private func beginAttached(text: String, photo: DMPhotoQuote? = nil, plan: DMTripPlanQuote? = nil,
+                               savesNow: Bool = true) -> String? {
         // 送っている最中・共有を待つ間は次を送らない（同じ時に2通を走らせない・欄の送信と同じ決まり）
         guard canBeginAttached else { return nil }
         let clientId = DMRules.newClientId()
-        guard log.begin(text: text, clientId: clientId, attached: true, photo: photo) else { return nil }
+        guard log.begin(text: text, clientId: clientId, attached: true, photo: photo, plan: plan) else { return nil }
         keep(clientId, savesNow: savesNow)
         actionError = nil
         setAttachOpen(false)
@@ -983,14 +1013,15 @@ struct DMConversationView: View {
         await deliver(text: text, clientId: clientId)
     }
 
-    /// 旅行プランを送る: 相手を仲間に入れ（今の共有の口）、会話にも1通で知らせる。
+    /// 旅行プランを送る: 相手を仲間に入れ（今の共有の口）、会話にも**押すとプランを開ける札**の1通で知らせる
+    /// （`tripPlanId` つき・札は端末で題と期間を組む。`text` は古いアプリ向けに今までと同じ文・2026-12-25 札 #877）。
     /// **門は今の入口と同じ `canSharePlan`**（承認前のリクエストでは共有しない）。共有を待つ間は、先に入れた知らせの
     /// 1通が「送っている最中」なので、トレイから次は送れない（`DMAttach.canBegin`）
     /// 共有を断られたら知らせの1通は送らない（欄の上に訳）。共有が通って1通が断られたら、共有できたことも言う
     private func sendAttached(plan: TripPlan) async {
         guard canSharePlan, let peer = tripSharePeer else { return }
         let text = DMAttach.planMessage(plan)
-        guard let clientId = beginAttached(text: text, savesNow: false) else { return }
+        guard let clientId = beginAttached(text: text, plan: DMAttach.planQuote(plan), savesNow: false) else { return }
         do {
             _ = try await environment.tripShare.share(planId: plan.planId, with: peer.id)
         } catch {
@@ -1004,7 +1035,7 @@ struct DMConversationView: View {
             return
         }
         outbox.save(clientId)
-        await deliver(text: text, clientId: clientId, planShared: true)
+        await deliver(text: text, clientId: clientId, tripPlanId: plan.planId, planShared: true)
     }
 
     /// 欄の上の1行（断りは赤の字＋印、案内は白 82%）。**色だけにしない**（印と文で伝える）
@@ -1158,7 +1189,9 @@ struct DMConversationView: View {
     private func retry(_ clientId: String) async {
         guard !connectivity.isOffline, !log.isSending, let item = log.retryItem(clientId) else { return }
         keep(clientId)
-        await deliver(text: item.text, clientId: clientId, photoId: item.photo?.id)
+        // 旅行プランの1通は、共有は済んでいる（押し直しで断られても「共有はしました」と言う）
+        await deliver(text: item.text, clientId: clientId, photoId: item.photo?.id, tripPlanId: item.plan?.id,
+                      planShared: item.plan != nil)
     }
 
     /// この会話を見ているか（人の頁などを上に積んでいる間・会話から戻ったあとは偽）
@@ -1203,8 +1236,9 @@ struct DMConversationView: View {
         }
     }
 
-    /// 1通を送る。`photoId` は「＋」から送る写真（`DMAttach`）
-    private func deliver(text: String, clientId: String, photoId: String? = nil, planShared: Bool = false) async {
+    /// 1通を送る。`photoId` は「＋」から送る写真、`tripPlanId` は旅行プランの札（`DMAttach`）
+    private func deliver(text: String, clientId: String, photoId: String? = nil, tripPlanId: String? = nil,
+                         planShared: Bool = false) async {
         probe.sends += 1
         // 「＋」から送った1通（写真・観光スポット・旅行プランの知らせ）。打った文ではないので、断られても欄に戻さない
         let item = log.outgoing.first { $0.clientId == clientId }
@@ -1212,9 +1246,11 @@ struct DMConversationView: View {
         // 写真の頁から持ってきた写真を付けた1通（打った文も入っている。断られたら文は欄に戻す）
         let draftPhoto = quoting.map { q in log.outgoing.contains { $0.clientId == clientId && $0.photo?.id == q.photoId } } ?? false
         do {
-            let result = try await environment.dm.send(conversationId, text: text, clientId: clientId, photoId: photoId)
-            log.succeed(clientId, with: result.message)
-            outbox.delivered(clientId, on: place, message: result.message)
+            let result = try await environment.dm.send(conversationId, text: text, clientId: clientId, photoId: photoId,
+                                                       tripPlanId: tripPlanId)
+            let arrived = result.message.keepingSentPlan(item?.plan)
+            log.succeed(clientId, with: arrived)
+            outbox.delivered(clientId, on: place, message: arrived)
             if draftPhoto { photoDraft.succeeded() }
             await afterDelivered()
         } catch let refused as DMService.Refused {
@@ -1258,7 +1294,7 @@ struct DMConversationView: View {
         let reason = (error as? LocalizedError)?.errorDescription ?? DMText.sendFailed
         log.fail(clientId, reason: reason)
         outbox.failed(clientId, on: place, reason: reason)
-        if planShared { actionError = DMAttach.planSharedButNotSent }
+        if planShared { actionError = DMAttach.refusalText(error, planShared: true) }
     }
 
     /// 1通が送れたあと

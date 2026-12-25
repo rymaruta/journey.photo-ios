@@ -108,6 +108,8 @@ struct DMOutboxStore {
         let reason: String?
         let attached: Bool
         let photo: DMPhotoQuote?
+        /// 旅行プランの札（2026-12-25 札 #877）。前の版が書いた行には無い（nil）
+        let plan: DMTripPlanQuote?
 
         init?(place: TypingDrafts.Place, item: DMOutgoing) {
             switch place {
@@ -121,6 +123,7 @@ struct DMOutboxStore {
             if case .failed(let why) = item.phase { reason = why } else { reason = nil }
             attached = item.attached
             photo = item.photo
+            plan = item.plan
         }
 
         var place: TypingDrafts.Place? {
@@ -133,7 +136,7 @@ struct DMOutboxStore {
 
         var outgoing: DMOutgoing {
             DMOutgoing(clientId: clientId, text: text, createdAt: createdAt,
-                       phase: .failed(reason ?? DMText.sendFailed), attached: attached, photo: photo)
+                       phase: .failed(reason ?? DMText.sendFailed), attached: attached, photo: photo, plan: plan)
         }
     }
 }

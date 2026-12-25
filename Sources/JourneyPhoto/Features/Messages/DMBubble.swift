@@ -187,7 +187,7 @@ struct DMOutgoingStatus: View {
     }
 }
 
-/// 送っている・送れなかった1通（2026-12-11・札 #875）。会話の「＋」から送った写真と観光スポットは、送った直後から
+/// 送っている・送れなかった1通（2026-12-11・札 #875）。会話の「＋」から送った写真と観光スポットと旅行プランは、送った直後から
 /// 札で出す（答えが来たら同じ形の札に置き換わる）。ほかは吹き出し
 struct DMOutgoingRow: View {
     let item: DMOutgoing
@@ -211,6 +211,13 @@ struct DMOutgoingRow: View {
                              maxWidth: DMLook.bubbleMaxWidth(container: threadWidth), outgoing: item.phase,
                              onRetry: onRetry)
                 }
+            }
+        } else if let plan = item.plan {
+            // 旅行プランの札（2026-12-25 札 #877）。送っている間と送れなかった間は押せない（開くのは届いたあと）
+            VStack(alignment: .trailing, spacing: 2) {
+                DMTripPlanCard(state: DMTripPlanCardState.of(plan), mine: true, enabled: false, onOpen: { _ in })
+                    .opacity(item.phase == .sending ? 0.6 : 1)
+                DMOutgoingStatus(phase: item.phase, onRetry: onRetry)
             }
         } else if item.attached, let slug = DMSpotShare.slug(in: item.text, siteBase: AppConfig.siteBaseURL) {
             VStack(alignment: .trailing, spacing: 2) {
