@@ -125,6 +125,9 @@ struct HomeSignUpBenefitsView: View {
                     .foregroundStyle(WebTheme.foreground)
             }
             .clipShape(RoundedRectangle(cornerRadius: HomeSignUpBenefitsLayout.pictureRadius))
+            // 切り抜いても、押す判定は切り抜く前の大きさのまま。大きい文字の1列では縦の写真が上下の札まで広がり、
+            // 隣の札の上に重なる。押す所は札の形（`card` の `contentShape`）だけにする
+            .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
 
