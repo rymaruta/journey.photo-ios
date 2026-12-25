@@ -251,7 +251,7 @@ final class ProfileQRTests: XCTestCase {
     func testEntryIsNextToTheNameOnMyPage() throws {
         let page = try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
         let row = try XCTUnwrap(page.range(of: "HStack(alignment: .center, spacing: MyPageHeaderLayout.nameEditGap)"))
-        let rest = String(page[row.upperBound...].prefix(600))
+        let rest = String(page[row.upperBound...].prefix(700))
         let name = try XCTUnwrap(rest.range(of: "nameLine(profile)"))
         let qr = try XCTUnwrap(rest.range(of: "qrLink()"), "QR の印が名前の段に無い")
         let edit = try XCTUnwrap(rest.range(of: "editLink()"))

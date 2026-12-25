@@ -145,7 +145,7 @@ final class ProfileTabBarStyleTests: XCTestCase {
                        "中身を LazyVStack にしている（上の段が画面外で作り直され、読み直しが走る）")
         XCTAssertFalse(page.contains("pinnedViews:"))
         let content = try slice(page, from: "private var content: some View {", to: "private func scroll(")
-        XCTAssertTrue(content.contains("if tabRowPinned { pinnedTabRow }"), "留まった札を重ねていない")
+        XCTAssertTrue(content.contains("if tabRowPinned { pinnedTabRow.viewTypeBoundary() }"), "留まった札を重ねていない")
         let pinned = try slice(page, from: "private var pinnedTabRow: some View {", to: "\n    }")
         XCTAssertTrue(pinned.contains("tabPicker(stuck: true)"), "留まった札の地が黒でない")
         let scroll = try slice(page, from: "private func scroll(", to: ".refreshable")

@@ -430,7 +430,7 @@ struct PhotoDetailView: View {
 
     // **画面は段に分け、段の頭を型の境目（`viewTypeBoundary`）で切る**（2026-12-25・TestFlight 1.6.8 の実機で落ちた件）。
     // 落ちた記録は、撮影地の行（`placeRow`）の型を名前から組み立てる再帰でメインスレッドのスタックを使い切っていた。
-    // 修飾子や部品を足すときは、近い段に入れて `PhotoDetailTypeStackTests` の上限（24）を守る
+    // 修飾子や部品を足すときは、近い段に入れて `ScreenTypeStackTests` の上限（24）を守る
 
     /// いちばん外の段: 確かめ・通報・ログインの入口
     private var screenBody: some View {
@@ -3388,48 +3388,46 @@ struct PhotoDetailView: View {
         }
     }
 
-    /// 型の境目で切った段と部品の、具体的な型（`PhotoDetailTypeStackTests` が入れ子の深さを測る。値も `body` も作らない）
+    /// 型の境目で切った段と部品の、具体的な型（`ScreenTypeStackTests` が入れ子の深さを測る。値も `body` も作らない）
     static func typeSegments() -> [(name: String, type: Any.Type)] {
-        func t<A, R>(_ f: (A) -> R) -> Any.Type { R.self }
-        func t<A, B, R>(_ f: (A, B) -> R) -> Any.Type { R.self }
-        func t<A, B, C, R>(_ f: (A, B, C) -> R) -> Any.Type { R.self }
         typealias V = PhotoDetailView
+        typealias D = ViewTypeDepth
         return [
             ("body", V.Body.self),
-            ("previewBody", t { (v: V) in v.previewBody }),
-            ("screenBody", t { (v: V) in v.screenBody }),
-            ("screenDestinations", t { (v: V) in v.screenDestinations }),
-            ("screenSheets", t { (v: V) in v.screenSheets }),
-            ("screenLifecycle", t { (v: V) in v.screenLifecycle }),
-            ("screenLoads", t { (v: V) in v.screenLoads }),
-            ("screenContent", t { (v: V) in v.screenContent }),
-            ("imageButton", t { (v: V, h: HeroLineup) in v.imageButton(h) }),
-            ("details", t { (v: V, p: ScrollViewProxy, h: HeroLineup) in v.details(p, hero: h) }),
-            ("composer", t { (v: V) in v.composer }),
-            ("socialBar", t { (v: V, p: ScrollViewProxy, h: HeroLineup) in v.socialBar(p, hero: h) }),
-            ("readActions", t { (v: V, p: ScrollViewProxy) in v.readActions(p) }),
-            ("keepActions", t { (v: V) in v.keepActions }),
-            ("heading", t { (v: V, h: HeroLineup) in v.heading(h) }),
-            ("placeRows", t { (v: V) in v.placeRows }),
-            ("placeRow", t { (v: V) in v.placeRow }),
-            ("placeLabel", t { (v: V, s: String) in v.placeLabel(s, spotSuffix: true) }),
-            ("spotGuideRow", t { (v: V) in v.spotGuideRow }),
-            ("nearbySpotRow", t { (v: V) in v.nearbySpotRow }),
-            ("chips", t { (v: V) in v.chips }),
-            ("paragraphs", t { (v: V) in v.paragraphs }),
-            ("authorRow", t { (v: V) in v.authorRow }),
-            ("followButton", t { (v: V, s: String) in v.followButton(s, following: true) }),
-            ("inspiredRow", t { (v: V) in v.inspiredRow }),
-            ("storySourceRow", t { (v: V) in v.storySourceRow }),
-            ("tripSection", t { (v: V) in v.tripSection }),
-            ("nearbySection", t { (v: V) in v.nearbySection }),
-            ("commentsBlock", t { (v: V) in v.commentsBlock }),
-            ("commentSection", t { (v: V) in v.commentSection }),
-            ("commentRow", t { (v: V, e: CommentThreads.Entry) in v.commentRow(e) }),
-            ("commentHead", t { (v: V, c: PhotoComment) in v.commentHead(c) }),
-            ("commentFoot", t { (v: V, c: PhotoComment) in v.commentFoot(c) }),
-            ("commentLike", t { (v: V, c: PhotoComment) in v.commentLike(c) }),
-            ("menu", t { (v: V) in v.menu }),
+            ("previewBody", D.type { (v: V) in v.previewBody }),
+            ("screenBody", D.type { (v: V) in v.screenBody }),
+            ("screenDestinations", D.type { (v: V) in v.screenDestinations }),
+            ("screenSheets", D.type { (v: V) in v.screenSheets }),
+            ("screenLifecycle", D.type { (v: V) in v.screenLifecycle }),
+            ("screenLoads", D.type { (v: V) in v.screenLoads }),
+            ("screenContent", D.type { (v: V) in v.screenContent }),
+            ("imageButton", D.type { (v: V, h: HeroLineup) in v.imageButton(h) }),
+            ("details", D.type { (v: V, p: ScrollViewProxy, h: HeroLineup) in v.details(p, hero: h) }),
+            ("composer", D.type { (v: V) in v.composer }),
+            ("socialBar", D.type { (v: V, p: ScrollViewProxy, h: HeroLineup) in v.socialBar(p, hero: h) }),
+            ("readActions", D.type { (v: V, p: ScrollViewProxy) in v.readActions(p) }),
+            ("keepActions", D.type { (v: V) in v.keepActions }),
+            ("heading", D.type { (v: V, h: HeroLineup) in v.heading(h) }),
+            ("placeRows", D.type { (v: V) in v.placeRows }),
+            ("placeRow", D.type { (v: V) in v.placeRow }),
+            ("placeLabel", D.type { (v: V, s: String) in v.placeLabel(s, spotSuffix: true) }),
+            ("spotGuideRow", D.type { (v: V) in v.spotGuideRow }),
+            ("nearbySpotRow", D.type { (v: V) in v.nearbySpotRow }),
+            ("chips", D.type { (v: V) in v.chips }),
+            ("paragraphs", D.type { (v: V) in v.paragraphs }),
+            ("authorRow", D.type { (v: V) in v.authorRow }),
+            ("followButton", D.type { (v: V, s: String) in v.followButton(s, following: true) }),
+            ("inspiredRow", D.type { (v: V) in v.inspiredRow }),
+            ("storySourceRow", D.type { (v: V) in v.storySourceRow }),
+            ("tripSection", D.type { (v: V) in v.tripSection }),
+            ("nearbySection", D.type { (v: V) in v.nearbySection }),
+            ("commentsBlock", D.type { (v: V) in v.commentsBlock }),
+            ("commentSection", D.type { (v: V) in v.commentSection }),
+            ("commentRow", D.type { (v: V, e: CommentThreads.Entry) in v.commentRow(e) }),
+            ("commentHead", D.type { (v: V, c: PhotoComment) in v.commentHead(c) }),
+            ("commentFoot", D.type { (v: V, c: PhotoComment) in v.commentFoot(c) }),
+            ("commentLike", D.type { (v: V, c: PhotoComment) in v.commentLike(c) }),
+            ("menu", D.type { (v: V) in v.menu }),
         ]
     }
 }

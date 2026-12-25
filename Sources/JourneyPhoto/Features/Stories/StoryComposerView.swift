@@ -399,6 +399,7 @@ struct StoryComposerView: View {
                 }
         case .compose:
             composer
+                .viewTypeBoundary()
                 // 動画の切り取り（2026-11-09）。長い修飾子の鎖（`composer`）に足さず、外に付ける
                 .sheet(isPresented: trimSheetShown, onDismiss: {
                     guard libraryAfterTrim else { return }
@@ -413,7 +414,8 @@ struct StoryComposerView: View {
         }
     }
 
-    private var composerBase: some View {
+    /// 作る画面の中身（いちばん内側の段。段の頭は型の境目で切る・`ScreenTypeStackTests`）
+    private var composerStage: some View {
         ZStack(alignment: .top) {
             Color.black.ignoresSafeArea()
             // 写真が0枚なら写真を選ぶ段。全部外したときもここへ戻る
@@ -423,18 +425,21 @@ struct StoryComposerView: View {
             // 長押しで大きく見せる仕組みを付ける・`StoryViewerView.chromeTypeLimit` の注記）
             if shots.isEmpty {
                 pickStage
+                    .viewTypeBoundary()
                     .dynamicTypeSize(...StoryViewerView.chromeTypeLimit)
             } else {
                 VStack(spacing: 0) {
                     // 上の段を黒い帯に分ける形（`StoryComposeRail.topBarPlacement`）なら、写真の上に置く
                     if typingId == nil && StoryComposeRail.topBarPlacement == .aboveFrame {
-                        topBarRow
+                        topBarRow.viewTypeBoundary()
                     }
                     photoArea
+                        .viewTypeBoundary()
                         .dynamicTypeSize(...StoryViewerView.chromeTypeLimit)
                         .ignoresSafeArea(edges: StoryComposeRail.topBarPlacement == .overPhoto ? .top : [])
                     if !votePanelOpen && !sidePanelOpen {
                         footer
+                            .viewTypeBoundary()
                             .dynamicTypeSize(...StoryViewerView.chromeTypeLimit)
                             // 打っている間は**隠すだけ**（枠の大きさは変えない——変えると写真の枠が伸びて、
                             // 打ち始めに測った枠とずれる）。暗幕越しに「ストーリーに投稿」が
@@ -451,11 +456,12 @@ struct StoryComposerView: View {
                 // 打っている間は後ろを読ませない（VoiceOver で投稿・他の札へ移れた）
                 .accessibilityHidden(typingId != nil)
                 if typingId == nil && StoryComposeRail.topBarPlacement == .overPhoto {
-                    topBarRow
+                    topBarRow.viewTypeBoundary()
                 }
                 // 写真の右端の丸3つ（案6）。欄を開いている間・札を運んでいる間は隠す
                 if railShown {
                     rail
+                        .viewTypeBoundary()
                         .dynamicTypeSize(...StoryViewerView.chromeTypeLimit)
                         // 上の段（高さ 44＋上 2）の下。上の段をどちらに置いても同じ高さ
                         .padding(.top, StoryComposeRail.railTop)
@@ -484,6 +490,11 @@ struct StoryComposerView: View {
                 }
             }
         }
+    }
+
+    private var composerBase: some View {
+        composerStage
+        .viewTypeBoundary()
         // 見出しのバーは使わない（板 24 は写真の上に ✕ と「下書きに保存」を重ねる）
         .toolbar(.hidden, for: .navigationBar)
         // 写真が入ったら、埋め込みの写真選びの選択は空にする（全部外して戻ったとき、前の選択のまま
@@ -527,8 +538,10 @@ struct StoryComposerView: View {
         }
     }
 
-    private var composerMiddle: some View {
+    /// ひとことと投票の欄の動きの段
+    private var composerCaptionEvents: some View {
         composerBase
+        .viewTypeBoundary()
         // 写真を切り替えたら投票の欄を閉じる（別の写真の投票の欄が出たままになった）
         .onChange(of: current) { _, _ in voteSelected = false }
         // キーボードを避けたい欄に移ったら、写真の枠もキーボードを避ける側へ戻す
@@ -543,6 +556,12 @@ struct StoryComposerView: View {
         .onChange(of: preview != nil) { _, loaded in if loaded { offerCaptionHint() } }
         .onAppear { if preview != nil { offerCaptionHint() } }
         .onChange(of: votePanelOpen) { _, open in if open { photoIgnoresKeyboard = false } }
+    }
+
+    /// 曲の段
+    private var composerSongSheets: some View {
+        composerCaptionEvents
+        .viewTypeBoundary()
         .sheet(isPresented: $showSongPicker) {
             NavigationStack {
                 SongPickerView { picked in applySong(picked) }
@@ -580,6 +599,11 @@ struct StoryComposerView: View {
             guard let loaded = await SongArtwork.load(song), !Task.isCancelled else { return }
             songArtwork = .init(url: url, image: loaded)
         }
+    }
+
+    private var composerMiddle: some View {
+        composerSongSheets
+        .viewTypeBoundary()
         // 撮影地の候補のための索引。**写真を選んでから**読む（選ぶ段では使わない）
         .task(id: shots.isEmpty) {
             guard !shots.isEmpty, spotIndex.isEmpty else { return }
@@ -613,6 +637,7 @@ struct StoryComposerView: View {
     // 2026-10-29: 本体の修飾子の鎖が長く、Xcode の型検査が時間切れになった（PR #405）。4つ（Base・Middle・Head・本体）に分けて型を確かめる
     private var composerHead: some View {
         composerMiddle
+        .viewTypeBoundary()
         // 画面が消えたら（外から閉じられた）、送る前の索引の待ちも取り消す
         .onDisappear {
             stopWaitingToPost()
@@ -737,8 +762,10 @@ struct StoryComposerView: View {
         }
     }
 
-    private var composer: some View {
+    /// 書き出しの幕と、開いたときの問いの段
+    private var composerQuestions: some View {
         composerHead
+        .viewTypeBoundary()
         // 動画を書き出している間は編集を止める(触れるのは「やめる」だけ・札 #500)
         .overlay { if isExportingVideo { exportOverlay } }
         .alert(L("書きかけの続きがあります", "Pick up where you left off?"), isPresented: $showRestoreAuto) {
@@ -774,6 +801,12 @@ struct StoryComposerView: View {
             Text(L("この端末に残しておいたものです。続きから編集できます。",
                    "Kept on this device. You can pick up where you left off."))
         }
+    }
+
+    /// カメラと写真選びの段
+    private var composerPickers: some View {
+        composerQuestions
+        .viewTypeBoundary()
         // 2026-11-12 判断（設計の案「ストーリーのデザイン 残り」01）: カメラの左下の最近の1枚・許可の無い画面の
         // 「写真から選ぶ」は、カメラを閉じてから写真選びへ。まだ1枚も無ければ下の格子がそのまま見える（開かない）
         .fullScreenCover(isPresented: $showCamera, onDismiss: {
@@ -799,6 +832,11 @@ struct StoryComposerView: View {
         .onChange(of: pickerItems) { _, items in
             Task { await load(items) }
         }
+    }
+
+    private var composer: some View {
+        composerPickers
+        .viewTypeBoundary()
         // 🔴 **選んだ写真・置いた文字を黙って消さない。** 以前は ✕ も下へ払うのも
         // 確かめずに閉じ、下書きにも残らなかった。「下書きに保存」は上の
         // 「下書きに保存」と同じ道（`saveDraft`）で、**書けたときだけ閉じる**
@@ -943,9 +981,8 @@ struct StoryComposerView: View {
 
     // MARK: - 写真
 
-    /// 写真を画面いっぱいに（下の角だけ半径24）。上下と右端の暗がり、
-    /// 写真の上のひとこと・撮影地（曲は動かせる札）、左下の並び、右下の何枚目か、下の方の知らせ（板 24・案6）
-    private var photoArea: some View {
+    /// 写真と、上下と右の暗がり
+    private var photoStage: some View {
         ZStack(alignment: .bottomLeading) {
             // 写真の後ろの地は黒（紺はパレットに無い）（デザインシステム「黒塗りの真鍮」）
             WebTheme.background.opacity(preview == nil ? 0 : 1)
@@ -1011,6 +1048,12 @@ struct StoryComposerView: View {
                     .allowsHitTesting(false)
             }
         }
+    }
+
+    /// 案内、知らせ、並び、枚数
+    private var photoMarks: some View {
+        photoStage
+        .viewTypeBoundary()
         // 入口の案内「写真を押してひとこと」と知らせ（読み込めなかった・曲の札を置けない等）。
         // 知らせは前は写真の下の帯に積んでいたが、帯の高さが変わると写真の枠が見る画面とずれる（案6・2026-12-21 判断）
         // ので、写真の下の方に小さく重ねる。**案内と知らせは1つの縦の並びに置く**——別々に重ねると同じ高さに出て
@@ -1047,6 +1090,7 @@ struct StoryComposerView: View {
         .overlay(alignment: .bottomLeading) {
             if typingId == nil && !votePanelOpen && !sidePanelOpen && preview != nil {
                 mediaStrip
+                    .viewTypeBoundary()
                     .padding(.leading, 16)
                     .padding(.bottom, 20)
                     // 札を動かしている間は**隠すだけ**（消すと、打っている欄が外れてキーボードが閉じ、
@@ -1072,6 +1116,13 @@ struct StoryComposerView: View {
                 .accessibilityHidden(draggingOverlay)
             }
         }
+    }
+
+    /// 写真を画面いっぱいに（下の角だけ半径24）。上下と右端の暗がり、
+    /// 写真の上のひとこと・撮影地（曲は動かせる札）、左下の並び、右下の何枚目か、下の方の知らせ（板 24・案6）
+    private var photoArea: some View {
+        photoMarks
+        .viewTypeBoundary()
         // 描く面（2026-11-09）。写真の上に全面で重ね、指を全部受ける（下の文字・札・写真の操作は効かない）
         .overlay {
             if drawMode && typingId == nil && !votePanelOpen && shots.indices.contains(current) {
@@ -3610,6 +3661,46 @@ struct StoryComposerView: View {
         clearAutoDraft()
         onStarted?()
         dismiss()
+    }
+
+    /// 型の境目で切った段と部品の、具体的な型（`ScreenTypeStackTests` が入れ子の深さを測る。値も `body` も作らない）
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = StoryComposerView
+        typealias D = ViewTypeDepth
+        return [
+            ("body", V.Body.self),
+            ("composerStage", D.type { (v: V) in v.composerStage }),
+            ("composerBase", D.type { (v: V) in v.composerBase }),
+            ("composerCaptionEvents", D.type { (v: V) in v.composerCaptionEvents }),
+            ("composerSongSheets", D.type { (v: V) in v.composerSongSheets }),
+            ("composerMiddle", D.type { (v: V) in v.composerMiddle }),
+            ("composerHead", D.type { (v: V) in v.composerHead }),
+            ("composerQuestions", D.type { (v: V) in v.composerQuestions }),
+            ("composerPickers", D.type { (v: V) in v.composerPickers }),
+            ("composer", D.type { (v: V) in v.composer }),
+            ("photoStage", D.type { (v: V) in v.photoStage }),
+            ("photoMarks", D.type { (v: V) in v.photoMarks }),
+            ("photoArea", D.type { (v: V) in v.photoArea }),
+            ("pickStage", D.type { (v: V) in v.pickStage }),
+            ("systemPickerHeader", D.type { (v: V) in v.systemPickerHeader }),
+            ("libraryFooter", D.type { (v: V) in v.libraryFooter }),
+            ("pickFooter", D.type { (v: V) in v.pickFooter }),
+            ("draftsEntryRow", D.type { (v: V) in v.draftsEntryRow }),
+            ("rail", D.type { (v: V) in v.rail }),
+            ("textRailButton", D.type { (v: V) in v.textRailButton }),
+            ("addMenu", D.type { (v: V) in v.addMenu }),
+            ("adjustMenu", D.type { (v: V) in v.adjustMenu }),
+            ("captionLayer", D.type { (v: V) in v.captionLayer }),
+            ("captionBlock", D.type { (v: V) in v.captionBlock }),
+            ("topBarRow", D.type { (v: V) in v.topBarRow }),
+            ("footer", D.type { (v: V) in v.footer }),
+            ("placeHint", D.type { (v: V) in v.placeHint }),
+            ("mediaStrip", D.type { (v: V) in v.mediaStrip }),
+            ("trimSheet", D.type { (v: V) in v.trimSheet }),
+            ("exportOverlay", D.type { (v: V) in v.exportOverlay }),
+            ("thumb", D.type { (v: V, s: StoryShot) in v.thumb(s, index: 0) }),
+            ("videoBadge", D.type { (v: V, c: StoryVideoClip) in v.videoBadge(c) }),
+        ]
     }
 }
 
