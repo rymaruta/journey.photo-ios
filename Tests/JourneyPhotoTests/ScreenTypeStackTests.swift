@@ -29,6 +29,37 @@ final class ScreenTypeStackTests: XCTestCase {
         }
     }
 
+    /// いちばん深い所までの型の名前を、外から順に並べる（上限を超えたとき、どこを切ればよいかを読むため）
+    static func deepestPath(of name: String) -> String {
+        var path: [String] = []
+        var deepest: [String] = []
+        var word = ""
+        var previous: Character = " "
+        for ch in name {
+            if ch == "<" || ch == "(" {
+                path.append(word.isEmpty ? String(ch) : word)
+                word = ""
+                if path.count > deepest.count { deepest = path }
+            } else if (ch == ">" && previous != "-") || ch == ")" {
+                if !path.isEmpty { path.removeLast() }
+                word = ""
+            } else if ch == "," || ch == " " {
+                word = ""
+            } else {
+                word.append(ch)
+            }
+            previous = ch
+        }
+        return deepest.joined(separator: " > ")
+    }
+
+    func testDeepestPathNamesTheDeepPart() async {
+        let name = "A.Mod<A.Stack<(A.Text, A.Button<A.Label<A.Text>>)>, A.Pad<A.Font>>"
+        let path = Self.deepestPath(of: name)
+        XCTAssertEqual(path, "A.Mod > A.Stack > ( > A.Button > A.Label")
+        XCTAssertEqual(path.components(separatedBy: " > ").count, ViewTypeDepth.depth(of: name))
+    }
+
     #if os(iOS)
     /// **どの段も上限以下**（起動の画面と同じ 24）。超えたら、その段の中に境目（`viewTypeBoundary`）を足す
     func testScreenSegmentsStayShallow() async {
@@ -39,7 +70,7 @@ final class ScreenTypeStackTests: XCTestCase {
                 print("measured screenTypeStack view=\(screen.name) part=\(segment.name) depth=\(depth) "
                       + "bytes=\(TypeStackProbe.decodeBytes(segment.type)) length=\(name.count)")
                 XCTAssertLessThanOrEqual(depth, RootViewTypeStackTests.depthLimit,
-                                         "\(screen.name).\(segment.name): \(name.prefix(600))")
+                                         "\(screen.name).\(segment.name): \(Self.deepestPath(of: name))")
             }
         }
     }
