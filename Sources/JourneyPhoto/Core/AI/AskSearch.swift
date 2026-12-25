@@ -341,6 +341,16 @@ enum AskSearch {
 
     /// 条件に合う所を選ぶ
     static func rank(_ spots: [OfficialSpot], _ c: AskConditions, here: Photo.Coords?) -> Found {
+        var found = ranked(spots, c, here: here)
+        // 地名だけの質問は、同じ名前の観光スポットを1枚目に
+        if let id = c.sameName, c.only == nil, !c.excluded.contains(id), let spot = spots.first(where: { $0.spotId == id }) {
+            found.picks.removeAll { $0.spot.spotId == id }
+            found.picks = Array(([.init(spot: spot, distanceKm: nil)] + found.picks).prefix(limit(c)))
+        }
+        return found
+    }
+
+    private static func ranked(_ spots: [OfficialSpot], _ c: AskConditions, here: Photo.Coords?) -> Found {
         var found = Found()
         var pool = candidates(spots, c, here: here)
         var c = c

@@ -41,6 +41,8 @@ struct AskConditions: Equatable, Sendable {
     var spotName: String?
     /// 観光スポットの名前が1つだけ書かれ、その所のことを聞いている（「近くでは？」が指す所）
     var namesOne = false
+    /// 地名だけの質問（「ハワイ島に行きたい」）の、その地名と同じ名前の観光スポット。海外だけ。1枚目に出す（`AskSearch.rank`）
+    var sameName: String?
     /// 名前に入っている地名と見たいもの（「長崎の夜景」は稲佐山の別名）。続きの質問には、その所ではなくこちらを引き継ぐ
     var aliasPlace: AskPlace?
     var aliasTopics: [AskTopic] = []
@@ -120,6 +122,10 @@ struct AskConditions: Equatable, Sendable {
         "パス", "距離", "範囲", "近場", "最寄", "観光名所", "エリア", "ところ", "コース", "ルート", "プラン", "見頃", "例年", "混", "名所", "スポット", "場合", "大丈夫", "可能",
     ]
 
+    /// 地名（「|」の所）のほかには、行きたいことしか書いていない質問
+    private static let placeOnlyPattern = "^\\s*(いつか|ぜひ|今度|来年|次は)?、?\\s*\\|\\s*((へ|に|にも|には|を)?\\s*(ぜひ|いつか|一度|1度)?(旅行|観光)?(に|へ|し)?(行きたい|いきたい|行ってみたい|いってみたい|行く|行こう|行きます|たい|してみたい|を見たい|見たい|見てみたい))?"
+        + "(です|んです|んだ|けど|が|な|なあ|なぁ|よ|ね)*[。!！\\s]*$"
+
     /// 丸ごとその言葉のときだけ落とす（「日本三景」の「日本」は落とさない）
     static let wholeOnly: Set<String> = ["日本", "世界", "全国", "地元", "地域", "地方", "土地", "写真", "特別", "観光客", "ナシ", "ng"]
 
@@ -180,7 +186,7 @@ struct AskConditions: Equatable, Sendable {
         }
         /// 「函館の夜景」のように地名で始まる別名。台帳の名前がそのままその字の所は、その所の名前
         func alias(_ rows: [Int], _ range: Range<Int>) -> (place: AskPlace, topics: [AskTopic])? {
-            let word = String(chars[range])
+            let word = AskSpotIndex.key(String(chars[range]))
             return rows.contains { AskSpotIndex.key(spots[$0].name) == word } ? nil : index.placeInName(Array(chars[range]))
         }
         for (i, m) in matches.enumerated() {
@@ -370,6 +376,18 @@ struct AskConditions: Equatable, Sendable {
             c.near = nearHit
         }
         c.namesOne = named.count == 1 && c.named == .itself
+        // 2026-12-25 判断: 「イースター島に行きたい」に、島そのものの札が無かった（同じ字の地名として読むため）。
+        // 「メンフィスのおすすめの所は？」のように、その土地の所を探す質問には足さない
+        if matches.count == 1, case .place = matches[0].hit, index.abroad.contains(String(chars[matches[0].range])), let place = c.place {
+            let word = String(chars[matches[0].range]), around = String(chars[..<matches[0].range.lowerBound]) + "|" + String(chars[matches[0].range.upperBound...])
+            if Self.matches(around, Self.placeOnlyPattern) {
+                let rows = (index.names[AskSpotIndex.key(word)] ?? []).filter { spots[$0].isAbroad && AskSpotIndex.key(spots[$0].name) == AskSpotIndex.key(word) }
+                // 同じ名前が何か所もあれば、その土地の中の所、名の通った所の順
+                c.sameName = rows.max { a, b in
+                    (place.contains(spots[a]) ? 1 : 0, spots[a].fame?.value ?? 0, -a) < (place.contains(spots[b]) ? 1 : 0, spots[b].fame?.value ?? 0, -b)
+                }.map { spots[$0].spotId }
+            }
+        }
         // 名前の書かれた所のこと（「人が少ない早朝に清水寺に行きたい」）は、ほかの所を選ばない。次の質問にも引き継がない
         c.lesserKnown = c.named != .itself && (c.lesserKnown || Self.matches(folded, Self.lesserKnownEnd))
         // 歩いて行ける所は、近さをせまく取る

@@ -79,6 +79,9 @@ struct AskSpotIndex: Sendable {
 
     /// 名前 → 行の番号
     let names: [String: [Int]]
+    /// 空白で区切った名前（「京都 島原」）を、空白ごと打った字 → 行の番号。`names` は空白を除いた字で引くので、空白ごと打つと外れる。
+    /// `names` に足さず分けておく（足すと「Eiffel Tower」に別の所が混ざる）
+    let spaced: [String: [Int]]
     /// 地名 → 場所
     let places: [String: AskPlace]
     /// 名前の読み（ひらがな）→ 行の番号
@@ -187,6 +190,8 @@ struct AskSpotIndex: Sendable {
         let kanaPlaces = AskKana.places.compactMapValues { places[$0] }
         let readings = Self.readings(of: spots, names: names)
         self.names = names
+        let spaced = Dictionary(grouping: spots.indices.filter { spots[$0].name.contains(where: \.isWhitespace) }) { SearchSentence.fold(spots[$0].name).lowercased() }
+        self.spaced = spaced
         self.places = places
         self.kanaPlaces = kanaPlaces
         self.readings = readings
@@ -202,7 +207,8 @@ struct AskSpotIndex: Sendable {
             if (s.fame?.value ?? 0) >= AskTypo.famousFame, let reading = s.reading.map(Self.key), readings[reading]?.contains(i) == true { wellKnown[reading, default: []].append(i) }
         }
         self.wellKnown = wellKnown
-        longest = min(max(names.keys.map(\.count).max() ?? 0, 8), 30)
+        // いちばん長い名前は51字（ニュージーランドの丘）
+        longest = min(max(names.keys.map(\.count).max() ?? 0, spaced.keys.map(\.count).max() ?? 0, 8), 64)
     }
 
     /// 名前の読み。「函館山 山頂展望台」（はこだてやま さんちょう…）は、名前と読みの区切りの数が同じなら「はこだてやま」でも引ける
@@ -319,7 +325,7 @@ struct AskSpotIndex: Sendable {
                     if !partOfName, abroad.contains(word) { partOfName = !AskAbroad.allows(chars, range, isCountry: { if case .countries = place.area { return true }; return false }()) { places[Self.key($0)] != nil } }
                     if !partOfName, Self.startsWord(chars, range) { found.append((Match(range: range, hit: .place(place)), rank)) }
                 }
-                if let rows = names[word], Self.nameAllowed(chars, range) {
+                if let rows = names[word] ?? spaced[word], Self.nameAllowed(chars, range) {
                     found.append((Match(range: range, hit: .spots(rows)), 3))
                 }
             }
