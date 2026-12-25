@@ -10,15 +10,24 @@ enum StoryTool: CaseIterable, Identifiable {
 
     var id: Self { self }
 
-    /// SF Symbols の名前
-    var symbol: String {
+    /// 入れる所に出す絵（2026-12-22 に見直した）。
+    ///  - スタンプ: 角のめくれたシール。前の笑った顔は絵文字の入力に見えた（開くと投票・時刻・日付・タグもある）
+    ///  - 曲: 音符の並び。投稿画面の「曲」の行も同じ（`songEntrySymbol`）
+    ///  - 撮影地: 地図に刺したピン。投稿画面の撮影地と同じ（`placeEntrySymbol`）
+    /// 付けたあとの名前の頭（「♪ 曲名」「ピン 京都」）は、見る画面と同じ `music.note`・`mappin` のまま
+    var icon: StoryComposeRail.Icon {
         switch self {
-        case .text: return "textformat"
-        case .sticker: return "face.smiling"
-        case .song: return "music.note"
-        case .place: return "mappin"
+        case .text: return .system("textformat")
+        case .sticker: return .asset("StorySticker")
+        case .song: return .system(Self.songEntrySymbol)
+        case .place: return .system(Self.placeEntrySymbol)
         }
     }
+
+    /// 曲を選ぶ所の絵。ストーリー（「追加」の一覧・トレイ）と投稿画面で同じにする
+    static let songEntrySymbol = "music.quarternote.3"
+    /// 撮影地を入れる所の絵。投稿画面の撮影地と同じ
+    static let placeEntrySymbol = "mappin.and.ellipse"
 
     var label: String {
         switch self {
