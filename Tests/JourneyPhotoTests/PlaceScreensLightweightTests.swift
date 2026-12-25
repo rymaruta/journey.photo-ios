@@ -219,7 +219,7 @@ final class PlaceScreensLightweightTests: XCTestCase {
         XCTAssertEqual(code.components(separatedBy: "MessagesInboxItem.merged(").count - 1, 1)
         XCTAssertFalse(code.contains("private var items: [MessagesInboxItem]"), "使わない一覧の口が残っている")
         let start = try XCTUnwrap(code.range(of: "private var list: some View {"))
-        let end = try XCTUnwrap(code.range(of: "return List {", range: start.upperBound..<code.endIndex))
+        let end = try XCTUnwrap(code.range(of: "return rows(items, requestCount: requestCount)", range: start.upperBound..<code.endIndex))
         let head = String(code[start.upperBound..<end.lowerBound])
         XCTAssertTrue(head.contains("let threads = self.threads"))
         XCTAssertTrue(head.contains("let items = MessagesInboxItem.merged(dms: threads, trips: trips, groups: groups)"))
