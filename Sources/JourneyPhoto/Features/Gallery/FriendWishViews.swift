@@ -104,6 +104,8 @@ struct FriendWishTalkSheet: View {
     @State private var text = ""
     @State private var sending = false
     @State private var failure: String?
+    /// 送れなかった1通の鍵（押し直しで二重に届けない・`DMPhotoSend.Keys`）
+    @State private var sendKeys = DMPhotoSend.Keys()
     /// 当たりの一辺（下の高さのシートの中は 46・`jpSheetDetents`・札 #768）
     @Environment(\.jpTapTarget) private var tapTarget
 
@@ -204,8 +206,13 @@ struct FriendWishTalkSheet: View {
         sending = true
         defer { sending = false }
         failure = nil
+        // 送っている間も欄は打てるので、押した時点の文で送り、同じ文で鍵を片づける
+        let line = text
+        let key = sendKeys.key(photoId: photo.id, peerId: peerId, text: line)
         do {
-            try await DMPhotoSend.send(service: environment.dm, me: auth.userId, peerId: peerId, photoId: photo.id, text: text)
+            try await DMPhotoSend.send(service: environment.dm, me: auth.userId, peerId: peerId, photoId: photo.id,
+                                       text: line, clientId: key)
+            sendKeys.sent(photoId: photo.id, peerId: peerId, text: line)
             toasts.show(L("送りました", "Sent"))
             dismiss()
         } catch {

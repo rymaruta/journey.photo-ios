@@ -94,6 +94,8 @@ struct PhotoDetailView: View {
     @State private var commentFocusDone = false
     /// 写真を DM で送っている相手（二度押しで2通送らない）
     @State private var sendingPhotoTo: String?
+    /// 送れなかった1通の鍵（押し直しで二重に届けない・`DMPhotoSend.Keys`）
+    @State private var sendKeys = DMPhotoSend.Keys()
     @State private var showViewer = false
     /// つまんで地図へ（離した所が `PinchToMap.openScale` 以下）。行き先は「地図で見る ›」と同じ地図
     @State private var pinchOpensMap = false
@@ -647,7 +649,8 @@ struct PhotoDetailView: View {
         }
         // 「送る」シート（札 #541・案の模型 1-C）。③ の担当が送る相手（顔の列）の段を足す（`SendSheet` の注記）
         .sheet(isPresented: $showSendSheet) {
-            sendSheet
+            // 送れなかった知らせをシートの上に出す（アプリの知らせはシートの裏に隠れる・受信箱と同じ形）
+            sendSheet.overlay(alignment: .bottom) { ToastOverlay().padding(.bottom, JPSpace.l) }
         }
         // 写真を紹介するストーリーを作る画面。**端末の画面いっぱい**（シートだと上に下の画面が透ける・#406）
         .fullScreenCover(item: $storySeed) { seed in
@@ -1892,7 +1895,10 @@ struct PhotoDetailView: View {
         sendingPhotoTo = user.id
         defer { sendingPhotoTo = nil }
         do {
-            try await DMPhotoSend.send(service: environment.dm, me: auth.userId, peerId: user.id, photoId: photoId)
+            let key = sendKeys.key(photoId: photoId, peerId: user.id)
+            try await DMPhotoSend.send(service: environment.dm, me: auth.userId, peerId: user.id, photoId: photoId,
+                                       clientId: key)
+            sendKeys.sent(photoId: photoId, peerId: user.id)
             showSendSheet = false
             toasts.show(SendSheetLayout.sentLabel(user.displayName))
         } catch {
