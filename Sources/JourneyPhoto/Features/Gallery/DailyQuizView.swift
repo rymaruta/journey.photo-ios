@@ -56,20 +56,8 @@ struct DailyQuizView: View {
     private let answers = QuizAnswers()
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(eyebrow: eyebrow)
-                    .jpEyebrow()
-                    .foregroundStyle(WebTheme.accent)
-                    // 英字の眉は読み上げでは日本語で。**日付まで読む**（上書きで日付を落とさない）
-                    .accessibilityLabel(eyebrowLabel)
-                content
-                    .padding(.top, 12)
-            }
-            .padding(.horizontal, 16)
-            .padding(.top, 12)
-            .padding(.bottom, 32)
-        }
+        page
+        .viewTypeBoundary()
         .background(WebTheme.background)
         .navigationTitle(L("今日の一問", "Today's question"))
         .navigationBarTitleDisplayMode(.inline)
@@ -83,6 +71,24 @@ struct DailyQuizView: View {
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active, isShown else { return }
             reloadIfDayChanged()
+        }
+    }
+
+    /// 眉と問題の並び
+    private var page: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(eyebrow: eyebrow)
+                    .jpEyebrow()
+                    .foregroundStyle(WebTheme.accent)
+                    // 英字の眉は読み上げでは日本語で。**日付まで読む**（上書きで日付を落とさない）
+                    .accessibilityLabel(eyebrowLabel)
+                content.viewTypeBoundary()
+                    .padding(.top, 12)
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 12)
+            .padding(.bottom, 32)
         }
     }
 
@@ -129,7 +135,7 @@ struct DailyQuizView: View {
             }
             .accessibilityIdentifier("quiz.failed")
         case .ready(let quiz, let chosen):
-            quizBody(quiz, chosen: chosen)
+            quizBody(quiz, chosen: chosen).viewTypeBoundary()
         }
     }
 
@@ -174,13 +180,13 @@ struct DailyQuizView: View {
 
             VStack(spacing: 8) {
                 ForEach(quiz.choices) { choice in
-                    choiceButton(choice, quiz: quiz, chosen: chosen)
+                    choiceButton(choice, quiz: quiz, chosen: chosen).viewTypeBoundary()
                 }
             }
             .padding(.top, 12)
 
             if answered {
-                result(quiz, correct: correct)
+                result(quiz, correct: correct).viewTypeBoundary()
                     .padding(.top, 24)
             }
         }
@@ -361,5 +367,22 @@ struct DailyQuizSkeleton: View {
             try? await Task.sleep(for: JPLoadingState.revealDelay)
             revealed = true
         }
+    }
+}
+
+extension DailyQuizView {
+    /// 段と部品ごとの具体的な型（`ScreenTypeStackTests` が入れ子の深さを測る）。部品を足したらここにも足す
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = DailyQuizView
+        typealias D = ViewTypeDepth
+        return [
+            ("body", V.Body.self),
+            ("page", D.type { (v: V) in v.page }),
+            ("content", D.type { (v: V) in v.content }),
+            ("notice", D.type { (v: V, a: String) in v.notice(a) }),
+            ("quizBody", D.type { (v: V, a: DailyQuiz, b: String?) in v.quizBody(a, chosen: b) }),
+            ("choiceButton", D.type { (v: V, a: DailyQuiz.Choice, b: DailyQuiz, c: String?) in v.choiceButton(a, quiz: b, chosen: c) }),
+            ("result", D.type { (v: V, a: DailyQuiz, b: Bool) in v.result(a, correct: b) }),
+        ]
     }
 }

@@ -121,13 +121,22 @@ watch_pid() {
     done
 }
 
-say "見張りを始めた（${LOG}）"
 seen=" "
 failed=" "
 idle=" "
-# ログがまだ無ければ待つ
-for _ in $(seq 1 120); do [ -f "$LOG" ] && break; sleep 1; done
-tail -n 0 -F "$LOG" 2>/dev/null | while IFS= read -r line; do
+# 2026-12-25 判断（#1078 の静的な検査の赤）: 前は「見張りを始めた」を出してから `tail` を起こしていた。混んだ台では `tail` が
+# ログを開く前に次の行が書かれ、その行（閉じる合図）を取りこぼした。目印の行を書いて読み返せてから「始めた」と言う。
+# 読み始めの場所を行数で決めないのは、2回目の段で同じログが空にされると、その行数まで何も読まないため
+exec 3< <(exec tail -n 0 -F "$LOG" 2>/dev/null)
+pending=""
+for _ in $(seq 1 30); do
+    echo "measured [hang-sample] 読めるかの目印" >> "$LOG"
+    # macOS の bash 3.2 は1秒より細かい `-t` を受け付けない
+    IFS= read -r -t 1 pending <&3 && break
+done
+say "見張りを始めた（${LOG}）"
+# 目印を待つ間に読めたのが本物の行だったら、それから見る
+while if [ -n "$pending" ]; then line="$pending"; pending=""; else IFS= read -r line <&3; fi; do
     case "$line" in
         *"measured [hang-sample]"*) ;;
         *"Failed to terminate com.journeyphoto."*)

@@ -87,93 +87,8 @@ struct SignatureShareCardSheet: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 16) {
-                if let header { header }
-                if posted != nil { postedHeader }
-                // 型は横に流れる小さな見本の並び（2026-11-14 判断・owner「更にブラッシュアップさせたいな」）。
-                // 前は名前だけのチップで、押すまで形が分からなかった（10 の型）。いまは自分の写真で作った各型の 4:5 の見本に名前を添える
-                // （インスタのフィルターの並びと同じ形）。押す回数は前と同じ1回。既定は帯のまま
-                ScrollViewReader { reader in
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(alignment: .top, spacing: JPSpace.xs) {
-                            ForEach(ShareCardStyleChoice.order(for: credit), id: \.rawValue) { option in
-                                ShareCardStyleTile(title: ShareCardStyleChoice.title(option),
-                                                   image: thumbnails[option.rawValue],
-                                                   selected: style == option) {
-                                    styleRaw = option.rawValue
-                                }
-                                .id(option.rawValue)
-                                .accessibilityIdentifier("signatureShare.style.\(option.rawValue)")
-                            }
-                        }
-                        .padding(.horizontal)
-                    }
-                    // 前に選んだ型が並びの外（後ろの方）にあっても、開いたときに見えるようにする
-                    .onAppear { reader.scrollTo(style.rawValue, anchor: .center) }
-                }
-                .accessibilityElement(children: .contain)
-                .accessibilityLabel(ShareCardWording.style)
-                .accessibilityIdentifier("signatureShare.style")
-
-                Picker(ShareCardWording.ratio, selection: $ratio) {
-                    Text("4:5").tag(SignatureShareCardRenderer.Ratio.portrait)
-                    Text("9:16").tag(SignatureShareCardRenderer.Ratio.story)
-                    Text("1:1").tag(SignatureShareCardRenderer.Ratio.square)
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal)
-
-                // 日付を描く型（暦・雑誌）を選んでいるときだけ、日付の入切を1つ（2026-11-18 判断・`ShareCardDateChoice`）
-                if ShareCardDateChoice.showsToggle(style: style, credit: credit) {
-                    JPToggleRow(title: ShareCardDateChoice.label, isOn: $showsDate)
-                        .padding(.horizontal)
-                        .accessibilityIdentifier("signatureShare.date")
-                }
-
-                Group {
-                    if let output, let image = UIImage(data: output) {
-                        Image(uiImage: image)
-                            .resizable()
-                            .scaledToFit()
-                            .accessibilityLabel(ShareCardWording.preview)
-                    } else if preparing {
-                        VStack(spacing: 12) {
-                            ProgressView()
-                            Text(ShareCardWording.preparing)
-                        }
-                    } else {
-                        VStack(spacing: 8) {
-                            Image(systemName: "photo.badge.exclamationmark")
-                            Text(ShareCardWording.failed)
-                            Text(L("別の比率を選ぶか、もう一度お試しください", "Choose another ratio or try again"))
-                            Button(Labels.Common.retry) {
-                                renderedByKey.removeValue(forKey: CardKey(ratio: ratio, style: style,
-                                    showsDate: ShareCardDateChoice.drawsDate(style) ? showsDate : true,
-                                    volume: style == .magazine ? volume : nil))
-                                retryCount += 1
-                            }
-                                .accessibilityIdentifier("signatureShare.retry")
-                        }
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(.horizontal)
-                .accessibilityIdentifier("signatureShare.preview")
-
-                Button {
-                    showShare = true
-                    didShare = true
-                } label: {
-                    Text(ShareCardWording.share)
-                        .frame(maxWidth: .infinity)
-                }
-                .webPrimaryButton()
-                .disabled(output == nil || preparing)
-                .accessibilityIdentifier("signatureShare.share")
-                .padding(.horizontal)
-                .padding(.bottom, posted == nil ? 16 : 0)
-                if let posted { postedActions(posted) }
-            }
+            sheetContent
+            .viewTypeBoundary()
             .background(Color.black)
             .foregroundStyle(.white)
             .navigationTitle(posted == nil ? ShareCardWording.title : "")
@@ -269,6 +184,97 @@ struct SignatureShareCardSheet: View {
                         .ignoresSafeArea()
                 }
             }
+        }
+    }
+
+    /// シートの中身（見出し → 型の並び → 見本 → 共有）
+    private var sheetContent: some View {
+        VStack(spacing: 16) {
+            if let header { header }
+            if posted != nil { postedHeader.viewTypeBoundary() }
+            // 型は横に流れる小さな見本の並び（2026-11-14 判断・owner「更にブラッシュアップさせたいな」）。
+            // 前は名前だけのチップで、押すまで形が分からなかった（10 の型）。いまは自分の写真で作った各型の 4:5 の見本に名前を添える
+            // （インスタのフィルターの並びと同じ形）。押す回数は前と同じ1回。既定は帯のまま
+            ScrollViewReader { reader in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .top, spacing: JPSpace.xs) {
+                        ForEach(ShareCardStyleChoice.order(for: credit), id: \.rawValue) { option in
+                            ShareCardStyleTile(title: ShareCardStyleChoice.title(option),
+                                               image: thumbnails[option.rawValue],
+                                               selected: style == option) {
+                                styleRaw = option.rawValue
+                            }
+                            .id(option.rawValue)
+                            .accessibilityIdentifier("signatureShare.style.\(option.rawValue)")
+                        }
+                    }
+                    .padding(.horizontal)
+                }
+                // 前に選んだ型が並びの外（後ろの方）にあっても、開いたときに見えるようにする
+                .onAppear { reader.scrollTo(style.rawValue, anchor: .center) }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(ShareCardWording.style)
+            .accessibilityIdentifier("signatureShare.style")
+
+            Picker(ShareCardWording.ratio, selection: $ratio) {
+                Text("4:5").tag(SignatureShareCardRenderer.Ratio.portrait)
+                Text("9:16").tag(SignatureShareCardRenderer.Ratio.story)
+                Text("1:1").tag(SignatureShareCardRenderer.Ratio.square)
+            }
+            .pickerStyle(.segmented)
+            .padding(.horizontal)
+
+            // 日付を描く型（暦・雑誌）を選んでいるときだけ、日付の入切を1つ（2026-11-18 判断・`ShareCardDateChoice`）
+            if ShareCardDateChoice.showsToggle(style: style, credit: credit) {
+                JPToggleRow(title: ShareCardDateChoice.label, isOn: $showsDate)
+                    .padding(.horizontal)
+                    .accessibilityIdentifier("signatureShare.date")
+            }
+
+            Group {
+                if let output, let image = UIImage(data: output) {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFit()
+                        .accessibilityLabel(ShareCardWording.preview)
+                } else if preparing {
+                    VStack(spacing: 12) {
+                        ProgressView()
+                        Text(ShareCardWording.preparing)
+                    }
+                } else {
+                    VStack(spacing: 8) {
+                        Image(systemName: "photo.badge.exclamationmark")
+                        Text(ShareCardWording.failed)
+                        Text(L("別の比率を選ぶか、もう一度お試しください", "Choose another ratio or try again"))
+                        Button(Labels.Common.retry) {
+                            renderedByKey.removeValue(forKey: CardKey(ratio: ratio, style: style,
+                                showsDate: ShareCardDateChoice.drawsDate(style) ? showsDate : true,
+                                volume: style == .magazine ? volume : nil))
+                            retryCount += 1
+                        }
+                            .accessibilityIdentifier("signatureShare.retry")
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(.horizontal)
+            .accessibilityIdentifier("signatureShare.preview")
+
+            Button {
+                showShare = true
+                didShare = true
+            } label: {
+                Text(ShareCardWording.share)
+                    .frame(maxWidth: .infinity)
+            }
+            .webPrimaryButton()
+            .disabled(output == nil || preparing)
+            .accessibilityIdentifier("signatureShare.share")
+            .padding(.horizontal)
+            .padding(.bottom, posted == nil ? 16 : 0)
+            if let posted { postedActions(posted).viewTypeBoundary() }
         }
     }
 }
@@ -524,5 +530,20 @@ struct ShareCardStyleTile: View {
         .buttonStyle(.plain)
         .accessibilityLabel(title)
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
+extension SignatureShareCardSheet {
+    /// 段と部品ごとの具体的な型（`ScreenTypeStackTests` が入れ子の深さを測る）。部品を足したらここにも足す
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = SignatureShareCardSheet
+        typealias D = ViewTypeDepth
+        return [
+            ("body", V.Body.self),
+            ("sheetContent", D.type { (v: V) in v.sheetContent }),
+            ("postedHeader", D.type { (v: V) in v.postedHeader }),
+            ("postedActions", D.type { (v: V, a: Posted) in v.postedActions(a) }),
+            ("postedShareButtons", D.type { (v: V, a: Posted) in v.postedShareButtons(a) }),
+        ]
     }
 }

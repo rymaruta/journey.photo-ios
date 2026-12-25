@@ -40,6 +40,7 @@ struct TrunkView: View {
 
     var body: some View {
         content
+            .viewTypeBoundary()
             .webScreen()
             .navigationTitle(L("旅のトランク", "Travel trunk"))
             .navigationBarTitleDisplayMode(.inline)
@@ -152,7 +153,7 @@ struct TrunkView: View {
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("trunk.offline")
         case .loaded:
-            if let state = model.state { loaded(state) }
+            if let state = model.state { loaded(state).viewTypeBoundary() }
         }
     }
 
@@ -206,7 +207,7 @@ struct TrunkView: View {
         return ScrollView {
             VStack(spacing: 0) {
                 if saved {
-                    offlineSavedBanner
+                    offlineSavedBanner.viewTypeBoundary()
                         .padding(.horizontal, 20)
                         .padding(.bottom, 10)
                 }
@@ -222,16 +223,16 @@ struct TrunkView: View {
                     .foregroundStyle(WebTheme.accent)
                     .lineLimit(1)
                     .padding(.top, 4)
-                trunkStage(state)
+                trunkStage(state).viewTypeBoundary()
                     .opacity(saved ? 0.55 : 1)
                 if model.isEmpty {
-                    firstStep(disabled: saved)
+                    firstStep(disabled: saved).viewTypeBoundary()
                 } else {
-                    summary(state)
+                    summary(state).viewTypeBoundary()
                 }
                 // 棚の間（模型: 数の行から 12、棚と棚の間 16。初めての一歩のあとは主ボタンから少し離す）
                 ForEach(TrunkHomeShelf.allCases, id: \.self) { shelf in
-                    self.shelf(shelf, state: state, disabled: saved)
+                    self.shelf(shelf, state: state, disabled: saved).viewTypeBoundary()
                         .padding(.top, shelf == TrunkHomeShelf.allCases.first ? (model.isEmpty ? 24 : 12) : 16)
                 }
                 Color.clear.frame(height: 32)
@@ -381,6 +382,7 @@ struct TrunkView: View {
             TrunkStuckLabelsView(labels: state.stuck)
         } label: {
             summaryItem(String(s.stuck), TrunkHome.stuckCaption(s.stuck), link: true)
+                .viewTypeBoundary()
                 .frame(minHeight: WebTheme.minTapTarget)
                 .contentShape(Rectangle())
         }
@@ -471,7 +473,7 @@ struct TrunkView: View {
             HStack(alignment: .top, spacing: Self.tileSpacing) {
                 ForEach(TrunkHome.tiles(shelf, showsTags: state.supportsTagPicks), id: \.self) { tile in
                     // 押した手ざわりは札ごと少し沈む形（四角い地の色は丸い札の外にはみ出すので使わない・2026-12-12 判断）
-                    Button { open(tile) } label: { tileFace(tile, state: state) }
+                    Button { open(tile) } label: { tileFace(tile, state: state).viewTypeBoundary() }
                         .buttonStyle(TrunkPressStyle())
                         .disabled(disabled)
                         .opacity(disabled ? Self.dimmed : 1)
@@ -609,5 +611,28 @@ struct TrunkStuckLabelsView: View {
         .webScreen()
         .navigationTitle(L("貼ったラベル", "Stuck labels"))
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+extension TrunkView {
+    /// 段と部品ごとの具体的な型（`ScreenTypeStackTests` が入れ子の深さを測る）。部品を足したらここにも足す
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = TrunkView
+        typealias D = ViewTypeDepth
+        return [
+            ("body", V.Body.self),
+            ("content", D.type { (v: V) in v.content }),
+            ("loadingSkeleton", D.type { (v: V) in v.loadingSkeleton }),
+            ("loaded", D.type { (v: V, a: TrunkState) in v.loaded(a) }),
+            ("offlineSavedBanner", D.type { (v: V) in v.offlineSavedBanner }),
+            ("trunkStage", D.type { (v: V, a: TrunkState) in v.trunkStage(a) }),
+            ("spinChip", D.type { (v: V) in v.spinChip }),
+            ("summary", D.type { (v: V, a: TrunkState) in v.summary(a) }),
+            ("summaryItem", D.type { (v: V, a: String, b: String) in v.summaryItem(a, b) }),
+            ("firstStep", D.type { (v: V, a: Bool) in v.firstStep(disabled: a) }),
+            ("shelf", D.type { (v: V, a: TrunkHomeShelf, b: TrunkState, c: Bool) in v.shelf(a, state: b, disabled: c) }),
+            ("tileFace", D.type { (v: V, a: TrunkHomeTile, b: TrunkState) in v.tileFace(a, state: b) }),
+            ("destination", D.type { (v: V, a: TrunkHomeTile) in v.destination(a) }),
+        ]
     }
 }

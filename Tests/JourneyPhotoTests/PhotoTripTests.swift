@@ -442,8 +442,8 @@ final class PhotoTripTests: XCTestCase {
         let branch = try XCTUnwrap(guide.range(of: "} else if onPost != nil {\n                        // 撮影スポットの作例から開いたとき"),
                                    "作例ありの撮る画面に「投稿」が無い")
         let rest = guide[branch.upperBound...]
-        let thumb = try XCTUnwrap(rest.range(of: "thumbButton\n"))
-        let post = try XCTUnwrap(rest.range(of: "postButton\n"))
+        let thumb = try XCTUnwrap(rest.range(of: "thumbButton.viewTypeBoundary()\n"))
+        let post = try XCTUnwrap(rest.range(of: "postButton.viewTypeBoundary()\n"))
         let elseBranch = try XCTUnwrap(rest.range(of: "} else {"))
         XCTAssertTrue(thumb.lowerBound < post.lowerBound && post.lowerBound < elseBranch.lowerBound,
                       "作例ありの回にサムネと「投稿」が並んでいない")
