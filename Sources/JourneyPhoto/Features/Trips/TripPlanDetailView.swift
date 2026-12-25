@@ -333,6 +333,7 @@ struct TripPlanDetailView: View {
                         .padding(.top, 8)
                         .padding(.bottom, 32)
                 }
+                .viewTypeBoundary()
             } else if let plan {
                 if tab.wrappedValue == .chat, plan.share != nil {
                     chatScreen(plan).viewTypeBoundary()

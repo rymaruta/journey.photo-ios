@@ -1700,6 +1700,7 @@ extension SignInView {
             ("messages", D.type { (v: V) in v.messages }),
             ("errorLine", D.type { (v: V, a: String, b: String) in v.errorLine(a, identifier: b) }),
             ("primaryLabel", D.type { (v: V, a: String) in v.primaryLabel(a) }),
+            ("authField", D.type { (v: V, s: String) in v.authField(s) { EmptyView() } }),
             ("credentialsSection", D.type { (v: V) in v.credentialsSection }),
             ("switchLine", D.type { (v: V) in v.switchLine }),
             ("externalSection", D.type { (v: V) in v.externalSection }),

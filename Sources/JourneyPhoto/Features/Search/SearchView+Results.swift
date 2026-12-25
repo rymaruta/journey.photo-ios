@@ -41,11 +41,13 @@ extension SearchView {
                         .frame(minHeight: JPHeight.tallRow)
                         // `.plain` は字と絵の上だけが当たる——間の空き（Spacer）も押せるように
                         .contentShape(Rectangle())
+                        .viewTypeBoundary()
                     }
                     .buttonStyle(.plain)
                 }
             }
             .padding(.horizontal, 16)
+            .viewTypeBoundary()
         }
 
         if model.scope.showsPhotos {

@@ -79,12 +79,12 @@ struct AskThreadView: View {
                                    : AskFold.summary(exchange.answer, names: names(exchange.answer)),
                                onOpen: { expanded.insert(exchange.id) })
                 } else {
-                    if inScreen || index > 0 { questionBubble(exchange.question) }
+                    if inScreen || index > 0 { questionBubble(exchange.question).viewTypeBoundary() }
                     answerView(exchange, isLatest: isLatest).viewTypeBoundary()
                 }
             }
             if let pending = engine.pending {
-                if inScreen || !engine.thread.isEmpty { questionBubble(pending) }
+                if inScreen || !engine.thread.isEmpty { questionBubble(pending).viewTypeBoundary() }
                 loading
             }
             // AI の画面の中では、下の欄の上に同じ1行がある（札 #675）

@@ -869,6 +869,7 @@ struct OfficialSpotView: View {
                     .foregroundStyle(WebTheme.accent)
                 }
                 .padding(.horizontal, 16)
+                .viewTypeBoundary()
         }
     }
 
@@ -1639,6 +1640,7 @@ extension OfficialSpotView {
             ("seasonGroup", D.type { (v: V, s: [SpotBody.Seasonal]) in v.seasonGroup(s) }),
             ("checkLine", D.type { (v: V) in v.checkLine }),
             ("spotPhotos", D.type { (v: V) in v.spotPhotos }),
+            ("postButton", D.type { (v: V) in v.postButton }),
             ("nearbySpots", D.type { (v: V) in v.nearbySpots }),
             ("nearbyRow", D.type { (v: V, s: OfficialSpot) in v.nearbyRow(s, km: 0) }),
             ("countrySpots", D.type { (v: V) in v.countrySpots }),

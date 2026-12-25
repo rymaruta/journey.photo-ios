@@ -162,6 +162,7 @@ struct AskScreen: View {
                             .accessibilityLabel(AskEntry.newLabel)
                             .accessibilityIdentifier("ask.new")
                         }
+                        .viewTypeBoundary()
                     }
                 }
                 ToolbarItem(placement: .principal) {
@@ -291,6 +292,7 @@ struct AskScreen: View {
                     .background(WebTheme.sheet, in: RoundedRectangle(cornerRadius: 12))
                     .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(WebTheme.hairline, lineWidth: JPStroke.hairline))
                     .contentShape(Rectangle())
+                    .viewTypeBoundary()
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("ask.starter")

@@ -820,6 +820,7 @@ struct UploadView: View {
                     LibraryAccessRows.limited(idPrefix: "post.library") {
                         Task { await libraryFeed.addAllowedPhotos() }
                     }
+                        .viewTypeBoundary()
                 }
                 LibraryGrid(items: libraryFeed.items, order: libraryFeed.order, loaded: libraryFeed.loaded,
                             selecting: librarySelecting, marked: libraryMarked,
@@ -840,6 +841,7 @@ struct UploadView: View {
                                             onSettings: {
                                                 if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
                                             })
+                        .viewTypeBoundary()
                 }
                 // 許可の無い人は前の写真選び（許可が要らない・埋め込み）。選んだ順に「次へ（N枚）」で読み込む
                 PhotosPicker(selection: $systemPicks,
@@ -1881,7 +1883,7 @@ struct UploadView: View {
             .disabled(model.isWorking)
         if !model.albums.isEmpty {
             JPCardDivider()
-            albumRow
+            albumRow.viewTypeBoundary()
         }
         JPCardDivider()
         // 鍵を控えている写真がある間も変えさせない（`visibilityLocked` の注記）

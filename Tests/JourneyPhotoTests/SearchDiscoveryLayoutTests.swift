@@ -43,7 +43,7 @@ final class SearchDiscoveryLayoutTests: XCTestCase {
 
     func testPlaceCardShowsNameOnly() throws {
         let search = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchView+Sections.swift")
-        let card = slice(search, from: "private func spotCard(", to: "nonisolated static let spotNameBottomInset")
+        let card = slice(search, from: "    func spotCard(", to: "nonisolated static let spotNameBottomInset")
         XCTAssertFalse(card.contains("枚の写真"), "撮影地の札に枚数の行が残っている")
         XCTAssertFalse(card.contains("spot.count"), "撮影地の札に枚数を出している")
         XCTAssertFalse(card.contains("JPFont.meta"), "撮影地の札に枚数の行（等幅）が残っている")

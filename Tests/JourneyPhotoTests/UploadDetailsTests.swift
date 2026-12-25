@@ -133,12 +133,22 @@ final class UploadDetailsTests: XCTestCase {
         // 「アルバム」「追加」は OS の写真選び（立て直しを通す）
         XCTAssertTrue(source.contains("Button { openLibrary() }"), "「ライブラリから選ぶ」が立て直しを通っていない")
         XCTAssertTrue(source.contains("onAlbums: libraryGridShown ? { openLibrary() } : nil,"))
-        // 開いたときの支度（問い・最初から入れる写真）は一覧の段でも走る（画面の外側の onAppear）
-        let outer = try XCTUnwrap(source.range(of: ".onChange(of: libraryShownForFlow)"))
-        let setup = try XCTUnwrap(source.range(of: "model.applyOpening(spot: openingSpot, photos: initialPhotos, startPrivate: startPrivate, notice: openingNotice)"))
-        let form = try XCTUnwrap(source.range(of: "    private var form: some View {"))
-        XCTAssertLessThan(outer.lowerBound, setup.lowerBound)
-        XCTAssertLessThan(setup.lowerBound, form.lowerBound, "開いたときの支度が欄にだけ付いている（一覧の段で問いが出ない）")
+        // 開いたときの支度（問い・最初から入れる写真）は一覧の段でも走る: 一覧と欄の両方を中に持つ段に付ける
+        // （欄の側の `form`・`formScroll`・`formLoads` に移すと、一覧の段で問いが出ない）
+        let page = try block(source, "    private var uploadPage: some View {")
+        XCTAssertTrue(page.contains("libraryStageView") && page.contains("form.viewTypeBoundary()\n"), "一覧と欄を両方持つ段が変わった")
+        let lifecycle = try block(source, "    private var uploadLifecycle: some View {")
+        XCTAssertTrue(lifecycle.contains("uploadPage\n"), "支度の段が、一覧と欄の外側に無い")
+        XCTAssertTrue(lifecycle.contains(".onAppear {"))
+        let setup = "model.applyOpening(spot: openingSpot, photos: initialPhotos, startPrivate: startPrivate, notice: openingNotice)"
+        XCTAssertTrue(lifecycle.contains(setup), "開いたときの支度が欄にだけ付いている（一覧の段で問いが出ない）")
+        XCTAssertEqual(source.components(separatedBy: setup).count - 1, 1)
+    }
+
+    /// 宣言1つの中身（閉じの括弧まで）
+    private func block(_ source: String, _ head: String) throws -> String {
+        let start = try XCTUnwrap(source.range(of: head), "\(head) が無い")
+        return try XCTUnwrap(source[start.upperBound...].components(separatedBy: "\n    }\n").first)
     }
 
     /// 🔴 立ったままの印は一度下ろしてから立てる（true に true では開かない）

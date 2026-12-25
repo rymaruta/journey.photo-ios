@@ -55,7 +55,7 @@ extension SearchView {
     }
 
     /// 近くの観光スポットの1行と「場所から探す」（札 #797・案A）。近くの1行と場所の段の間は 24（案の模型）
-    private var placesSection: some View {
+    var placesSection: some View {
         VStack(alignment: .leading, spacing: JPSpace.xl) {
             // 索引が無い（圏外で読めていない）間は、近くの一覧を作れないので薄く出す
             SearchNearRow(unavailable: officialSpots.isEmpty && spotIndexLoad == .failed) { openDestination(.near) }
