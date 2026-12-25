@@ -104,6 +104,8 @@ enum WordTypo {
         let hasHiragana: Bool
         /// 長音と「ッ」の数
         let marks: Int
+        /// 小さい字（ャュョなど）の数
+        let smalls: Int
         /// 長音の数
         let bars: Int
 
@@ -140,6 +142,7 @@ enum WordTypo {
             code = plain.map { $0.unicodeScalars.first?.value ?? 0 }
             self.bones = bones
             isKana = light.allSatisfy(WordTypo.isKana)
+            smalls = word.reduce(0) { $0 + ("ぁぃぅぇぉゃゅょァィゥェォャュョ".contains($1) ? 1 : 0) }
             bars = word.reduce(0) { $0 + ($1 == "ー" ? 1 : 0) }
             hasHiragana = word.contains(where: WordTypo.isKana)
             marks = word.reduce(0) { $0 + ("ーッっ".contains($1) ? 1 : 0) }
@@ -156,17 +159,24 @@ enum WordTypo {
     static func isKana(_ c: Character) -> Bool { c.unicodeScalars.first.map(SearchSentence.isHiragana) ?? false }
     static func isKanji(_ c: Character) -> Bool { c == "々" || c.unicodeScalars.first.map(SearchSentence.isKanji) ?? false }
 
-    /// 近いかもしれないか。台帳の3万の言葉のほとんどを、`rank` で字を比べる前に落とす（落としたものは `rank` でも必ず nil）
-    static func mayBeClose(_ typed: Form, _ name: Form) -> Bool {
-        let a = typed.code, b = name.code
-        // 1字の抜けや余りは、頭の字が同じときだけ
-        guard a.count == b.count else { return a.first == b.first }
-        var off = 0
-        for i in a.indices where a[i] != b[i] {
-            off += 1
-            if off > 2 { return false }
+    /// 近いかもしれないか。台帳の約3万の言葉のほとんどを、`rank` で字を比べる前に落とす（落としたものは `rank` でも必ず nil）
+    /// `codes` の `start` から `count` 字が、台帳の言葉（`Form.code`）
+    static func mayBeClose(_ typed: [UInt32], _ codes: [UInt32], at start: Int, count: Int) -> Bool {
+        if typed.count == count {
+            var off = 0
+            for i in 0..<count where typed[i] != codes[start + i] {
+                off += 1
+                if off > 2 { return false }
+            }
+            return true
         }
-        return true
+        // 1字の抜けや余り: 頭からと終わりから、続けて同じ字を数える。頭の字は同じ
+        let short = min(typed.count, count)
+        guard typed[0] == codes[start] else { return false }
+        var head = 0, tail = 0
+        while head < short, typed[head] == codes[start + head] { head += 1 }
+        while tail < short, typed[typed.count - 1 - tail] == codes[start + count - 1 - tail] { tail += 1 }
+        return head + tail >= short
     }
 
     /// 打った言葉が、この名前の打ち間違いと言える近さか。言えなければ nil。

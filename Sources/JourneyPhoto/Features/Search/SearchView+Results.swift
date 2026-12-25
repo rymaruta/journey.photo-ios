@@ -350,7 +350,9 @@ extension SearchView {
             .padding(.horizontal, 16)
             .padding(.vertical, 24)
             // 索引が後から届いたら探し直す（空の索引で出した「候補なし」を残さない・2026-12-22）
-            .task(id: "\(officialSpots.count)#\(searched)") {
+            // 観光スポットに当たっている間と、まだ分からない間は計算しない（重い索引を作っても、出す所が無い・2026-12-25）
+            .task(id: "\(officialSpots.count)#\(searched)#\(spotHitsResult.isEmpty && !spotHitsResult.pending)") {
+                guard spotHitsResult.isEmpty, !spotHitsResult.pending else { return }
                 let query = searched, spots = officialSpots
                 let work = Task.detached(priority: .userInitiated) { SpotSuggest.closest(query: query, spots: spots) }
                 // 語が変わって取り消されたら、裏の計算も止める

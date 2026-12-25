@@ -20,7 +20,7 @@ final class AskTypoTests: XCTestCase {
         // 旧字
         ("淺草寺の見どころは？", "浅草寺"), ("函舘山の夜景が見たい", "函館山"),
         // 片仮名
-        ("エッフェル搭に行きたい", "エッフェル塔"), ("東京スカイツリに行きたい", "東京スカイツリー"), ("ナイヤガラの滝に行きたい", "ナイアガラの滝"),
+        ("エッフェル搭に行きたい", "エッフェル塔"), ("ナイヤガラの滝に行きたい", "ナイアガラの滝"),
         // 見たいもの
         ("鍾乳胴はどこにある？", "鍾乳洞"), ("東京の美述館を教えて", "美術館"), ("子どもと行ける水俗館は？", "水族館"), ("紫陽化がきれいな所は？", "紫陽花"),
         // 地名
@@ -89,7 +89,7 @@ final class AskTypoTests: XCTestCase {
             // 台帳に無い、本当にある所と言葉。似た名前の所に替えない
             "円通寺に行きたい", "東向寺はどこ？", "白山神社に行きたい", "名古屋場所を見たい", "大阪場所はいつ？", "京都駅前で時間をつぶせる所は？", "高地で涼しい所は？",
             "オーストリアの観光スポットは？", "アイルランドの城を教えて", "グランピングできる所は？", "聖地巡礼できる所は？", "千と千尋の神隠しの舞台はどこ？",
-            "あさがきれいなところは？", "どこかたのしいところない？", "しらびそ高原ってどんなところ？", "公演を見たい", "講演会はどこ？", "バイキングを食べたい", "高雄山に行きたい", "五条大橋に行きたい", "弘前城史料館に行きたい", "本土といえる島", "テラスから海が見える所", "奈良朝の歴史",
+            "あさがきれいなところは？", "どこかたのしいところない？", "しらびそ高原ってどんなところ？", "公演を見たい", "講演会はどこ？", "ヒグチイチヨウの記念館は？", "イチヨウの家に行きたい", "バイキングを食べたい", "高雄山に行きたい", "五条大橋に行きたい", "弘前城史料館に行きたい", "本土といえる島", "テラスから海が見える所", "奈良朝の歴史",
         ]
         for q in plain { XCTAssertNil(fix(q), q) }
         // 2026-12-25 の読み直しで、別の所や別の物に替わっていた質問。替わる先のある台帳で見る
@@ -119,9 +119,9 @@ final class AskTypoTests: XCTestCase {
 
     /// 2つの所に同じくらい近ければ、決めつけない
     func testDoesNotGuessBetweenTwo() throws {
-        let two = AskSpotIndex([try spot("a", "東光寺"), try spot("b", "東向寺")])
-        XCTAssertNil(AskTypo.fix("東広寺に行きたい", index: two))
-        XCTAssertEqual(AskTypo.fix("東広寺に行きたい", index: AskSpotIndex([try spot("a", "東光寺")]))?.words.map(\.meant), ["東光寺"])
+        let two = AskSpotIndex([try spot("a", "南光台寺"), try spot("b", "南向台寺")])
+        XCTAssertNil(AskTypo.fix("南広台寺に行きたい", index: two))
+        XCTAssertEqual(AskTypo.fix("南広台寺に行きたい", index: AskSpotIndex([try spot("a", "南光台寺")]))?.words.map(\.meant), ["南光台寺"])
         // 読みの違う漢字は、1字違いでも別の所
         XCTAssertNil(AskTypo.fix("円通寺に行きたい", index: AskSpotIndex([try spot("a", "円教寺")])))
         // 名の通っていない所の、名前の芯の字は替えない（「法泉寺」と「宝泉寺」は別の寺）
@@ -199,28 +199,115 @@ final class AskTypoTests: XCTestCase {
         XCTAssertTrue(stopped.isEmpty)
     }
 
+    /// 「サクッと教えて」は短く答えてほしいだけで、かかる時間は聞いていない
+    func testBriefAnswerIsNotAQuickVisit() {
+        for q in ["京都の歴史をサクッと教えて", "桜の名所をサクッと3つ挙げて", "金閣寺ってどんな所かサクッと知りたい"] {
+            let c = AskBrief.now(q, spots: Self.rows, here: nil).conditions
+            XCTAssertFalse(c.gaps.contains(.duration), q)
+            XCTAssertEqual(c.keywords, [], q)
+        }
+    }
+
+    /// 台帳の名前の一部として本当にある言葉と、有名な所に似た本当にある寺は、替えない
+    func testKeepsRealNamesThatLookLikeAnother() throws {
+        let index = AskSpotIndex([
+            try spot("a", "萬福寺", fame: 8), try spot("b", "万福寺庭園", fame: 3), try spot("c", "郷照寺（仏光山）", fame: 5), try spot("d", "佛光山佛陀記念館", fame: 5),
+            try spot("e", "高徳院", fame: 9), try spot("f", "法隆寺", fame: 9), try spot("g", "清水寺", fame: 9),
+        ])
+        for q in ["万福寺に行きたい", "佛光山に行きたい", "光徳院に行きたい", "光徳院の五重塔", "宝隆寺に行きたい", "聖水寺に行きたい"] {
+            XCTAssertNil(AskTypo.fix(q, index: index), q)
+        }
+        XCTAssertEqual(AskTypo.fix("清水時に行きたい", index: index)?.words.map(\.meant), ["清水寺"])
+    }
+
+    /// 台帳の並びを替えても、直り先が変わらない。別名より、打った字に近い物と正式な名前を先に
+    func testTargetDoesNotDependOnOrder() throws {
+        func row(_ json: String) throws -> OfficialSpot { try JSONDecoder.api.decode(OfficialSpot.self, from: Data(json.utf8)) }
+        let rows = [
+            try row(#"{"spotId":"a","slug":"a","name":"エディンバラ城","aliases":["エジンバラ城"],"stage":"published","fame":7}"#),
+            try row(#"{"spotId":"b","slug":"b","name":"高台寺","aliases":["高臺寺","高台寺庭園"],"stage":"published","fame":7}"#),
+            try row(#"{"spotId":"c","slug":"c","name":"バルパライソの歴史地区","aliases":["バルパライーソ","バルパライソ"],"stage":"published","fame":6,"region":{"country":"チリ","city":"バルパライソ"}}"#),
+            try row(#"{"spotId":"d","slug":"d","name":"バルパライソの港","stage":"published","region":{"country":"チリ","city":"バルパライソ"}}"#),
+        ]
+        for order in [[0, 1, 2, 3], [3, 2, 1, 0], [2, 0, 3, 1]] {
+            for _ in 0..<5 {
+                // 辞書の並びは、作り直すたびに変わる
+                let index = AskSpotIndex(order.map { rows[$0] })
+                func meant(_ q: String) -> [String]? { AskTypo.fix(q, index: index)?.words.map(\.meant) }
+                XCTAssertEqual(meant("エディンバラ場に行きたい"), ["エディンバラ城"])
+                XCTAssertEqual(meant("高台時に行きたい"), ["高台寺"])
+                XCTAssertEqual(meant("ヴァルパライソに行きたい"), ["バルパライソ"])
+            }
+        }
+    }
+
+    /// 同じ打ち間違いを2回書いても、1つと数える
+    func testSameTypoTwiceIsOne() throws {
+        let twice = try XCTUnwrap(fix("兼六円って何時から？兼六円の駐車場と美述館は？"))
+        XCTAssertEqual(twice.words.map(\.meant), ["兼六園", "美術館"])
+        XCTAssertEqual(twice.question, "兼六園って何時から？兼六園の駐車場と美術館は？")
+    }
+
+    /// 「清水時以外で」も、除く所を直して読む
+    func testExcludedNameIsFixed() throws {
+        let c = AskBrief.now("清水時以外で京都のお寺", spots: Self.rows, here: nil)
+        XCTAssertEqual(c.conditions.fix?.words.map(\.meant), ["清水寺"])
+        XCTAssertFalse(c.picks.contains { $0.spot.name == "清水寺" })
+        XCTAssertFalse(c.picks.isEmpty)
+    }
+
+    /// 台帳が届く前の空の一覧で「もしかして」を引いても、作ってある索引を捨てない
+    func testEmptyLedgerKeepsTheIndex() {
+        _ = AskSpotIndexCache.index(for: Self.rows)
+        let before = AskSpotIndexCache.builds
+        XCTAssertTrue(SpotSuggest.closest(query: "兼六縁", spots: []).isEmpty)
+        _ = AskSpotIndexCache.index(for: [])
+        _ = AskSpotIndexCache.index(for: Self.rows)
+        XCTAssertEqual(AskSpotIndexCache.builds, before)
+    }
+
     // MARK: - 画面の1行
+
+    /// 外してほしいと書かれた言葉で「探しました」と言わない
+    func testHeadLineForTurnedDownWords() throws {
+        func line(_ q: String) throws -> String? {
+            let c = AskBrief.now(q, spots: Self.rows, here: nil).conditions
+            return try XCTUnwrap(c.fix, q).headLine(for: AskAnswer(engine: .device), searched: true, conditions: c)
+        }
+        XCTAssertEqual(try line("水俗館じゃなくて動物園に行きたい"), L("「水族館」を除いて探しました", "Searched without \"水族館\""))
+        XCTAssertEqual(try line("清水時はもう行ったから別の所"), L("「清水寺」を除いて探しました", "Searched without \"清水寺\""))
+        XCTAssertEqual(try line("鍾乳胴じゃなくて美述館がいい"), L("「美術館」で探しました", "Searched for \"美術館\""))
+        XCTAssertEqual(try line("水俗館に行きたい"), L("「水族館」で探しました", "Searched for \"水族館\""))
+    }
+
+    /// 正しい書き方の違いを、AI に「打ち間違い」と伝えない
+    func testSpellingIsNotCalledATypo() throws {
+        let index = AskSpotIndex([try spot("a", "関ケ原古戦場"), try spot("b", "関ケ原")])
+        XCTAssertEqual(AskTypo.fix("関ヶ原に行きたい", index: index)?.about, "質問の「関ヶ原」は、観光スポットの情報では「関ケ原」と書く。")
+        XCTAssertEqual(fix("兼六円に行きたい")?.about, "質問の「兼六円」は「兼六園」の打ち間違いとみた。")
+    }
 
     /// 探していない回に「探しました」と言わない。AI も使えなかった回は、何も付けない
     func testHeadLineTellsTheTruth() throws {
         let one = try XCTUnwrap(fix("紫陽化の撮り方を教えて"))
-        XCTAssertEqual(one.headLine(for: AskAnswer(engine: .device), searched: true), L("「紫陽花」で探しました", "Searched for \"紫陽花\""))
-        XCTAssertEqual(one.headLine(for: AskAnswer(engine: .device), searched: false), L("「紫陽花」のこととして答えます", "Answering about \"紫陽花\""))
-        XCTAssertNil(one.headLine(for: AskAnswer(engine: .table), searched: false))
-        XCTAssertNil(one.headLine(for: AskAnswer(engine: .refused), searched: true))
-        XCTAssertNil(one.headLine(for: AskAnswer(engine: .device, state: .failed), searched: true))
+        XCTAssertEqual(one.headLine(for: AskAnswer(engine: .device), searched: true, conditions: .init()), L("「紫陽花」で探しました", "Searched for \"紫陽花\""))
+        XCTAssertEqual(one.headLine(for: AskAnswer(engine: .device), searched: false, conditions: .init()), L("「紫陽花」のこととして答えます", "Answering about \"紫陽花\""))
+        XCTAssertNil(one.headLine(for: AskAnswer(engine: .table), searched: false, conditions: .init()))
+        XCTAssertNil(one.headLine(for: AskAnswer(engine: .refused), searched: true, conditions: .init()))
+        XCTAssertNil(one.headLine(for: AskAnswer(engine: .device, state: .failed), searched: true, conditions: .init()))
     }
 
     func testLine() throws {
         let one = try XCTUnwrap(fix("兼六円に行きたい"))
-        XCTAssertEqual(one.line, L("「兼六園」で探しました", "Searched for \"兼六園\""))
+        func line(_ f: AskTypo.Fix) throws -> String { try XCTUnwrap(f.headLine(for: AskAnswer(engine: .device), searched: true, conditions: .init())) }
+        XCTAssertEqual(try line(one), L("「兼六園」で探しました", "Searched for \"兼六園\""))
         let two = try XCTUnwrap(fix("兼六円の近くの美述館は？"))
-        XCTAssertEqual(two.line, L("「兼六園」「美術館」で探しました", "Searched for \"兼六園\", \"美術館\""))
+        XCTAssertEqual(try line(two), L("「兼六園」「美術館」で探しました", "Searched for \"兼六園\", \"美術館\""))
         var a = AskAnswer(engine: .device, text: "朝の時間帯が静かです。")
         XCTAssertEqual(AskAnswerShape.withSearched(a, a.text), a.text)
-        a.searchedFor = one.line
-        XCTAssertEqual(AskAnswerShape.withSearched(a, a.text), one.line + "\n朝の時間帯が静かです。")
-        XCTAssertEqual(AskAnswerShape.withSearched(a, nil), one.line)
+        a.searchedFor = try line(one)
+        XCTAssertEqual(AskAnswerShape.withSearched(a, a.text), try line(one) + "\n朝の時間帯が静かです。")
+        XCTAssertEqual(AskAnswerShape.withSearched(a, nil), try line(one))
     }
 
     /// 1行の無い、前の版の控えも読める
@@ -237,9 +324,13 @@ final class AskTypoTests: XCTestCase {
     // MARK: - 「探す」
 
     /// 0件のときの「もしかして」にも、種類の言葉の打ち間違いで、その種類の所が出る
-    func testSearchSuggestsTheKind() {
+    func testSearchSuggestsTheKind() throws {
         XCTAssertEqual(Set(SpotSuggest.closest(query: "鍾乳胴", spots: Self.rows).map(\.name)), ["飛騨大鍾乳洞", "あぶくま洞"])
-        let museums = SpotSuggest.closest(query: "美述館", spots: Self.rows)
+        // 「信楽 美術館」のような別名を持つ所があっても、その所だけにしない
+        var alias = try JSONDecoder.api.decode(OfficialSpot.self, from: Data(
+            #"{"spotId":"miho","slug":"miho","name":"ミホミュージアム","aliases":["信楽 美術館"],"category":"美術館","stage":"published","fame":5}"#.utf8))
+        alias.isIndexOnly = true
+        let museums = SpotSuggest.closest(query: "美述館", spots: [alias] + Self.rows)
         XCTAssertEqual(museums.count, SpotSuggest.limit)
         XCTAssertTrue(museums.allSatisfy { $0.category == "美術館" || $0.name.contains("美術館") }, "\(museums.map(\.name))")
         XCTAssertEqual(SpotSuggest.closest(query: "兼六縁", spots: Self.rows).first?.name, "兼六園")

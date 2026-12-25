@@ -56,7 +56,7 @@ enum SpotSuggest {
     /// 近い順（同じ近さなら渡された順）。語が2字に届かなければ空
     static func closest(query: String, spots: [OfficialSpot], limit: Int = limit) -> [OfficialSpot] {
         let needle = bigrams(OfficialSpotIndex.spotName(query))
-        guard !needle.isEmpty, limit > 0 else { return [] }
+        guard !needle.isEmpty, limit > 0, !spots.isEmpty else { return [] }
         let meant = Self.meant(query: query, spots: spots, limit: limit)
         // 次の字が打たれて取り消された回は、続きを数えない
         if Task.isCancelled { return [] }

@@ -73,6 +73,8 @@ struct AskSpotIndex: Sendable {
     let longest: Int
     /// 名前 → 台帳の綴り（引く字と違うものだけ。「eiffeltower」→「Eiffel Tower」）
     let written: [String: String]
+    /// 正式な名前（別名や、名前の一部ではないもの）を引く字
+    let official: Set<String>
     /// よく知られた所の行の番号（`AskTypo.knownFame`）
     let wellKnown: Set<Int>
     /// とりわけ名の通った所（`AskTypo.famousFame`）
@@ -177,6 +179,7 @@ struct AskSpotIndex: Sendable {
         self.readings = readings
         self.abroad = abroad
         self.written = written
+        official = Set(spots.map { Self.key($0.name) })
         wellKnown = Set(spots.indices.filter { (spots[$0].fame?.value ?? 0) >= AskTypo.knownFame })
         famous = Set(wellKnown.filter { (spots[$0].fame?.value ?? 0) >= AskTypo.famousFame })
         longest = min(max(names.keys.map(\.count).max() ?? 0, 8), 30)
@@ -444,8 +447,9 @@ enum AskSpotIndexCache {
     }
 
     /// 画面を開いたときに先に作っておく（最初の質問を待たせない）
+    /// 質問の側は、作っている途中の索引を待つ。待つ側より低い優先度で作ると、混んだ端末で最初の答えが遅れるので、同じ優先度で作る
     static func warm(_ spots: [OfficialSpot]) {
-        Task.detached(priority: .utility) { AskTypo.prepare(index(for: spots.filter { !$0.isDraft })) }
+        Task.detached(priority: .userInitiated) { AskTypo.prepare(index(for: spots.filter { !$0.isDraft })) }
     }
 
     static func index(for spots: [OfficialSpot]) -> AskSpotIndex {
@@ -455,6 +459,8 @@ enum AskSpotIndexCache {
     /// 同じ台帳の索引を、ほかの流れがもう作っていれば、作り直さずに待って分け合う（2026-12-25 判断。
     /// 「探す」で続けて打つと、1回 0.6 秒かかる索引を同時に何本も作っていた）。待つ間に取り消されたら nil
     static func index(for spots: [OfficialSpot], isCancelled: () -> Bool) -> AskSpotIndex? {
+        // 台帳が届く前の空の一覧で、作ってある索引を捨てない
+        if spots.isEmpty { return AskSpotIndex([]) }
         // 行の並びと名前が同じなら同じ索引（詳細を重ねても変わらない）
         var hasher = Hasher()
         for s in spots {

@@ -4,7 +4,7 @@ import Foundation
 ///
 /// 質問の中の、**どの条件にもどの場所にも当たらなかった言葉だけ**を、台帳の名前、読み、地名、見たいものの言葉と比べる。
 /// - 1つに決まるときだけ直す。2つ以上に割れたら直さない。近いものが無ければ、今までどおり
-/// - 直したら、何で探したかを答えの頭に1行で出す（`line`）
+/// - 直したら、何で探したかを答えの頭に1行で出す（`Fix.headLine`）
 /// - 守り（`AskGuard`）は、元の文と、直した文（`Fix.question`）の両方にかける（`AskEngine.answer`）
 ///
 /// 近さの決まりは `WordTypo`。「探す」の「もしかして」も、同じ表と同じ決まりで引く（`SpotSuggest`）。
@@ -15,55 +15,116 @@ enum AskTypo {
         let question: String
         /// 打った言葉と、探した言葉
         let words: [Word]
-        struct Word: Equatable, Sendable { let typed: String, meant: String }
-        /// 「兼六園」（いくつかあれば「兼六園」「紅葉」）
-        var meant: String { words.map { L("「\($0.meant)」", "\"\($0.meant)\"") }.joined(separator: L("", ", ")) }
-        /// 答えの頭の1行（観光スポットを探した回）
-        var line: String { L("\(meant)で探しました", "Searched for \(meant)") }
-        /// 観光スポットを探さずに、AI が文で答えた回（撮り方、設定、料金）の1行
-        var readLine: String { L("\(meant)のこととして答えます", "Answering about \(meant)") }
+        struct Word: Equatable, Sendable {
+            let typed: String, meant: String
+            /// 書き方が違うだけの、正しい言葉（「関ヶ原」と「関ケ原」）
+            var isSpelling = false
+        }
+
+        private static func quoted(_ words: [Word]) -> String {
+            words.map { L("「\($0.meant)」", "\"\($0.meant)\"") }.joined(separator: L("", ", "))
+        }
+
         /// AI に渡す材料の1文
-        var about: String { words.map { "質問の「\($0.typed)」は「\($0.meant)」の打ち間違いとみた。" }.joined() }
+        var about: String {
+            words.map { w in
+                w.isSpelling ? "質問の「\(w.typed)」は、観光スポットの情報では「\(w.meant)」と書く。" : "質問の「\(w.typed)」は「\(w.meant)」の打ち間違いとみた。"
+            }.joined()
+        }
 
         /// 答えの頭に出す1行。探してもいないのに「探しました」と言わない。AI を使えず、探してもいない回は、何も付けない
-        func headLine(for answer: AskAnswer, searched: Bool) -> String? {
-            guard answer.engine != .refused, answer.state != .failed else { return nil }
-            return searched ? line : answer.usedAI ? readLine : nil
+        /// - 観光スポットを探した回: 「「兼六園」で探しました」。直した言葉が、外してほしいと書かれた物だけなら「「水族館」を除いて探しました」
+        /// - 探さずに、AI が文で答えた回（撮り方、設定、料金）: 「「兼六園」のこととして答えます」
+        func headLine(for answer: AskAnswer, searched: Bool, conditions: AskConditions) -> String? {
+            guard answer.engine != .refused, answer.state != .failed, searched || answer.usedAI else { return nil }
+            let kept = Self.quoted(words.filter { !conditions.turnedDown($0.meant) })
+            guard !kept.isEmpty else {
+                let out = Self.quoted(words)
+                return searched ? L("\(out)を除いて探しました", "Searched without \(out)") : nil
+            }
+            return searched ? L("\(kept)で探しました", "Searched for \(kept)") : L("\(kept)のこととして答えます", "Answering about \(kept)")
         }
     }
 
-    /// 比べる相手の1つ
+    /// 比べる相手の1つ。台帳に約3万あるので、控え（`Targets`）には字だけを持ち、近い物だけをこの形にする
     struct Target: Sendable {
         /// 質問に入れる字（索引を引く形）
         let key: String
-        /// 画面に出す字（台帳の綴り）
-        let shown: String
         let form: WordTypo.Form
+        /// 何と読むか（`AskSpotIndex.matches` と同じ順）
         let hit: AskSpotIndex.Hit
+        /// この字を名前か読みに持つ所
+        let rows: [Int]
+        /// 台帳の綴り
+        let shown: String
         /// よく知られた所か（短い名前は、よく知られた所だけを直す相手にする）
         let wellKnown: Bool
         let famous: Bool
+        /// 別名ではなく、正式な名前か
+        let official: Bool
 
+        init(_ key: String, index: AskSpotIndex) {
+            self.key = key
+            form = .init(key)
+            rows = index.names[key] ?? index.readings[key] ?? []
+            shown = index.written[key] ?? key
+            wellKnown = rows.contains(where: index.wellKnown.contains)
+            famous = rows.contains(where: index.famous.contains)
+            official = index.official.contains(key)
+            hit = Self.hit(key, rows, index)
+        }
+
+        private static func hit(_ key: String, _ rows: [Int], _ index: AskSpotIndex) -> AskSpotIndex.Hit {
+            let place = index.places[key]
+            if let place { if case .cities = place.area {} else { return .place(place) } }
+            if let topic = AskSpotIndex.topicsByWord[key]?.first { return .topic(topic) }
+            if let place = place ?? index.kanaPlaces[key] { return .place(place) }
+            if let topic = AskSpotIndex.kanaTopics[key] { return .topic(topic) }
+            return .spots(rows)
+        }
+
+        /// 別名と正式な名前のように、同じ物を指しているか
         func isSame(_ other: Target) -> Bool {
-            // 同じ字なら、地名、見たいもの、名前のどれと読むかは索引が決める（`AskSpotIndex.matches`）
-            if key == other.key { return true }
-            switch (hit, other.hit) {
-            // 別名と正式な名前。同じ所を指していれば1つと数える
-            case (.spots(let a), .spots(let b)): return !Set(a).isDisjoint(with: b)
-            default: return hit == other.hit
-            }
+            hit == other.hit || !Set(rows).isDisjoint(with: other.rows)
         }
     }
 
-    /// 比べる相手の一覧。字の数ごとに分けてある。索引1つに1回だけ、初めて要るときに作る
+    /// 比べる相手の字の一覧と、直した結果の控え。索引1つに1つ。一覧は、初めて要るときに1回だけ作る。
+    ///
+    /// 2026-12-25 判断: 前は比べる形（字の配列4本）を全部の名前に持たせ、約42MB あった。いまは下見に使う字の番号だけを、1本の配列に詰める
     final class Targets: @unchecked Sendable {
+        /// 字の数が同じ言葉の組
+        struct Group {
+            var keys: [String] = []
+            /// 比べる字（`WordTypo.Form.code`）を、言葉の順に並べた物
+            var codes: [UInt32] = []
+        }
         private let lock = NSLock()
-        private var made: [Int: [Target]]?
-        func byLength(_ make: () -> [Target]) -> [Int: [Target]] {
+        private var made: [Int: Group]?
+        private var fixes: [String: Fix?] = [:]
+
+        func byLength(_ index: AskSpotIndex) -> [Int: Group] {
             lock.lock(); defer { lock.unlock() }
             if let made { return made }
-            let out = Dictionary(grouping: make(), by: \.form.light.count)
+            var out: [Int: Group] = [:]
+            for key in AskTypo.keys(index) {
+                let code = WordTypo.Form(key).code
+                out[code.count, default: Group()].keys.append(key)
+                out[code.count]?.codes += code
+            }
             made = out
+            return out
+        }
+
+        /// 続きの質問のたびに、前の質問を全部比べ直さない
+        func fix(_ question: String, _ make: () -> Fix?) -> Fix? {
+            lock.lock()
+            if let hit = fixes[question] { lock.unlock(); return hit }
+            lock.unlock()
+            let out = make()
+            lock.lock(); defer { lock.unlock() }
+            if fixes.count >= 64 { fixes = [:] }
+            fixes[question] = .some(out)
             return out
         }
     }
@@ -77,19 +138,26 @@ enum AskTypo {
 
     /// 直せる言葉があれば、直した質問。無ければ nil
     static func fix(_ question: String, index: AskSpotIndex) -> Fix? {
+        index.typoTargets.fix(question) { make(question, index: index) }
+    }
+
+    private static func make(_ question: String, index: AskSpotIndex) -> Fix? {
         guard !AskQuery.asksHowToUse(question) else { return nil }
         let trimmed = question.trimmingCharacters(in: .whitespacesAndNewlines)
         var chars = Array(SearchSentence.fold(trimmed).lowercased())
         let typedChars = Array(trimmed)
         let typed = typedChars.count == chars.count ? typedChars : chars
         let known = knownRanges(in: chars, index: index)
-        var found: [(range: Range<Int>, target: Target)] = []
+        var found: [(range: Range<Int>, target: Target, word: Fix.Word)] = []
         var blocked = [Bool](repeating: false, count: chars.count)
         for range in windows(chars, known: known) where !blocked[range].contains(true) {
+            // 同じ打ち間違いを何度書いても、1つと数える
+            if found.count > 0, !found.contains(where: { $0.word.typed == String(typed[range]) }),
+               SearchSentence.unique(found.map(\.word)).count >= maxFixes { continue }
             switch match(chars[range], index: index) {
             case .none: continue
             case .split: for i in range { blocked[i] = true }
-            case .one(let target):
+            case .one(let target, let rank):
                 // 「マツモト電器」「ホテルトウキョウ」は、片仮名で書いた別の名前
                 let joined = [range.lowerBound - 1, range.upperBound].contains { i in
                     chars.indices.contains(i) && [.kanji, .katakana].contains(Kind(chars[i]))
@@ -98,13 +166,11 @@ enum AskTypo {
                 // 直した文から、直した言葉がそのとおりに読めるものだけ
                 guard reads(target, at: range, in: chars, index: index) else { continue }
                 for i in range { blocked[i] = true }
-                found.append((range, target))
+                found.append((range, target, .init(typed: String(typed[range]), meant: target.shown, isSpelling: rank == .spelling)))
             }
-            if found.count >= maxFixes { break }
         }
         guard !found.isEmpty else { return nil }
         found.sort { $0.range.lowerBound < $1.range.lowerBound }
-        let words = found.map { Fix.Word(typed: String(typed[$0.range]), meant: $0.target.shown) }
         var text = typed
         for f in found.reversed() {
             chars.replaceSubrange(f.range, with: Array(f.target.key))
@@ -112,7 +178,7 @@ enum AskTypo {
             let shown = f.target.shown.filter { !$0.isWhitespace }
             text.replaceSubrange(f.range, with: Array(AskSpotIndex.key(shown) == f.target.key ? shown : f.target.key))
         }
-        return Fix(question: String(text), words: words)
+        return Fix(question: String(text), words: SearchSentence.unique(found.map(\.word)))
     }
 
     private static func reads(_ target: Target, at range: Range<Int>, in chars: [Character], index: AskSpotIndex) -> Bool {
@@ -123,13 +189,13 @@ enum AskTypo {
     }
 
     /// 比べる相手を先に作っておく（最初の質問を待たせない・`AskSpotIndexCache.warm`）
-    static func prepare(_ index: AskSpotIndex) { _ = index.typoTargets.byLength { all(index) } }
+    static func prepare(_ index: AskSpotIndex) { _ = index.typoTargets.byLength(index) }
 
     /// 1つの言葉だけを打ったとき（「探す」の欄）の、直した相手
     static func target(of word: String, index: AskSpotIndex) -> Target? {
         let chars = Array(SearchSentence.fold(word).lowercased().filter { !$0.isWhitespace })
         guard chars.count >= 2, !index.matches(in: chars).contains(where: { $0.range.count == chars.count }) else { return nil }
-        if case .one(let target) = match(chars[...], index: index) { return target }
+        if case .one(let target, _) = match(chars[...], index: index) { return target }
         return nil
     }
 
@@ -163,6 +229,8 @@ enum AskTypo {
             // 「けんろくえに」の「に」、「バンコックのお寺」の「のお」まで入れない
             if chars[end - 1] == "お" || ("のにでとがはをもへ".contains(chars[end - 1]) && AskKana.ends(chars, at: end - 1)) { return false }
             if end == chars.count || starts.contains(end) { return true }
+            // 「兼六円以外で」「兼六円周辺の」
+            if kinds[end - 1] == .kanji, ["以外", "周辺", "付近", "近辺", "近く", "周り"].contains(String(chars[end...].prefix(2))) { return true }
             // 「名古屋行き」「高千穂訪れる」「天空の白い」の送り仮名の前で切らない。後ろが平仮名なら、助詞のときだけ
             if kinds[end] == .hiragana { return AskKana.ends(chars, at: end) }
             if kinds[end - 1] == .hiragana { return true }
@@ -200,25 +268,52 @@ enum AskTypo {
 
     // MARK: - 比べる
 
-    private enum Match { case none, one(Target), split }
+    private enum Match { case none, one(Target, WordTypo.Rank), split }
 
     private static func match(_ word: ArraySlice<Character>, index: AskSpotIndex) -> Match {
         let form = WordTypo.Form(String(word))
-        guard form.light.count >= 2 else { return .none }
-        let targets = index.typoTargets.byLength { all(index) }
-        var best: WordTypo.Rank?
-        var hits: [Target] = []
-        for length in (form.light.count - 1)...(form.light.count + 1) {
-            for t in targets[length] ?? [] {
-                guard WordTypo.mayBeClose(form, t.form), let rank = WordTypo.rank(form, t.form), best.map({ rank <= $0 }) ?? true, allows(t, form, rank) else { continue }
-                if best.map({ rank < $0 }) ?? true { hits = [] }
-                best = rank
-                hits.append(t)
+        let count = form.code.count
+        guard count >= 2 else { return .none }
+        let groups = index.typoTargets.byLength(index)
+        var hits: [(target: Target, rank: WordTypo.Rank)] = []
+        for length in (count - 1)...(count + 1) {
+            guard length > 0, let group = groups[length] else { continue }
+            for i in group.keys.indices where WordTypo.mayBeClose(form.code, group.codes, at: i * length, count: length) {
+                let t = Target(group.keys[i], index: index)
+                if let rank = WordTypo.rank(form, t.form), allows(t, form, rank) { hits.append((t, rank)) }
             }
         }
-        guard let first = hits.first else { return .none }
-        guard hits.allSatisfy({ $0.isSame(first) }) else { return .split }
-        return .one(first)
+        guard let best = hits.map(\.rank).min() else { return .none }
+        // 台帳の名前の頭か終わりにそのままある言葉は、正しい言葉（「万福寺庭園」の万福寺を、萬福寺に替えない）
+        let typed = String(word)
+        if word.count >= 3, index.names.keys.contains(where: { $0.hasPrefix(typed) || $0.hasSuffix(typed) }) { return .none }
+        // 台帳の並びや辞書の並びで結果が変わらないよう、決まった順に並べる: 打った字に近い、正式な名前、名の通った所、字の順
+        var ordered: [(target: Target, order: [Int])] = []
+        for (t, rank) in hits where rank == best {
+            ordered.append((t, [distance(word, t.key), t.official ? 0 : 1, t.famous ? 0 : t.wellKnown ? 1 : 2]))
+        }
+        ordered.sort { a, b in a.order == b.order ? a.target.key < b.target.key : a.order.lexicographicallyPrecedes(b.order) }
+        let near = ordered.map(\.target)
+        // 同じ物を指す言葉をつないでいって、1組にまとまるか（正式な名前と別名、別名と地名）
+        var group = [near[0]], rest = Array(near.dropFirst())
+        while let i = rest.firstIndex(where: { t in group.contains { $0.isSame(t) } }) { group.append(rest.remove(at: i)) }
+        return rest.isEmpty ? .one(near[0], best) : .split
+    }
+
+    /// 打った字と違う字の数（抜けた字と余った字も数える）
+    private static func distance(_ a: ArraySlice<Character>, _ b: String) -> Int {
+        let b = Array(b)
+        var row = Array(0...b.count)
+        for (i, x) in a.enumerated() {
+            var last = row[0]
+            row[0] = i + 1
+            for j in b.indices {
+                let next = min(row[j + 1] + 1, row[j] + 1, last + (x == b[j] ? 0 : 1))
+                last = row[j + 1]
+                row[j + 1] = next
+            }
+        }
+        return row[b.count]
     }
 
     /// 名前の終わりの1字の、よくある変換の間違い（正しい字 → 打つ字）。
@@ -250,6 +345,8 @@ enum AskTypo {
         if rank == .spelling {
             guard count >= 3 || (count == 2 && !t.form.isKana) else { return false }
             if t.form.isKana {
+                // 「イチヨウ」とイチョウ
+                if count < 5, typed.smalls != t.form.smalls { return false }
                 // 「一葉（いちよう）」といちょう、「逢坂（おうさか）」とおおさか
                 // 「北山（ほくさん）」とほっくさん
                 if !typed.hasKatakana, !t.form.hasKatakana, count < 5 || typed.marks != t.form.marks { return false }
@@ -294,30 +391,22 @@ enum AskTypo {
         // 市や町は、読みの同じ別の町が各地にある。都道府県は47しか無く、似た字の別の県も無い
         case .place: return isPrefecture
         case .spots:
-            // 台帳に「大聖堂」のような、種類の言葉そのままの名前や別名がある
-            if AskSpotIndex.topicsByWord[t.key] != nil { return fixableTopics.contains(t.key) }
             // 「高雄山」は高尾山ではなく、「高島城」は広島城ではない
             let tail = commonTails.first { typed.light.suffix($0.count).elementsEqual($0) && t.form.light.suffix($0.count).elementsEqual($0) }
             if let tail, count - tail.count <= 2 { return false }
-            // 3字の名前は、とりわけ名の通った所だけ
-            return count > 5 || (count > 3 ? t.wellKnown : t.famous)
+            // 3字の名前の芯は替えない（「光徳院」は高徳院ではなく、「宝隆寺」は法隆寺ではない。どれも本当にある寺）
+            return count > 5 || (count > 3 && t.wellKnown)
         }
     }
 
-    /// 比べる相手: 観光スポットの名前と読み、地名とその読み、見たいものの言葉
-    private static func all(_ index: AskSpotIndex) -> [Target] {
-        var out: [Target] = []
-        func add(_ key: String, _ shown: String, _ hit: AskSpotIndex.Hit, rows: [Int] = []) {
-            guard key.count >= 2 else { return }
-            out.append(Target(key: key, shown: shown, form: .init(key), hit: hit,
-                              wellKnown: rows.contains(where: index.wellKnown.contains), famous: rows.contains(where: index.famous.contains)))
-        }
-        for (key, rows) in index.names { add(key, index.written[key] ?? key, .spots(rows), rows: rows) }
-        for (key, rows) in index.readings { add(key, key, .spots(rows), rows: rows) }
-        for (key, place) in index.places { add(key, key, .place(place)) }
-        for (key, place) in index.kanaPlaces { add(key, key, .place(place)) }
-        for (key, topics) in AskSpotIndex.topicsByWord { if let t = topics.first { add(key, key, .topic(t)) } }
-        for (key, topic) in AskSpotIndex.kanaTopics { add(key, key, .topic(topic)) }
-        return out
+    /// 比べる相手の言葉: 観光スポットの名前と読み、地名とその読み、見たいものの言葉
+    fileprivate static func keys(_ index: AskSpotIndex) -> [String] {
+        var out = Set(index.names.keys)
+        out.formUnion(index.readings.keys)
+        out.formUnion(index.places.keys)
+        out.formUnion(index.kanaPlaces.keys)
+        out.formUnion(AskSpotIndex.topicsByWord.keys)
+        out.formUnion(AskSpotIndex.kanaTopics.keys)
+        return out.filter { $0.count >= 2 }
     }
 }

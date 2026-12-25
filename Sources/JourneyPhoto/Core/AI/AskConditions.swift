@@ -245,7 +245,10 @@ struct AskConditions: Equatable, Sendable {
         for p in phrases { for i in p.range { still[i] = " " } }
         let unmoved = String(still)
         // 「サクッとした天ぷら」「さくっとしてる」は、歯ざわりのこと
-        let quick = folded.replacingOccurrences(of: "(サク|さく)(ッ|っ)とし", with: " ", options: .regularExpression)
+        // 「サクッと教えて」「サクッと3つ挙げて」は、短く答えてほしいだけ
+        let brief = "(サク|さく)(ッ|っ)と(?=[^、。?？]{0,6}(教え|おしえ|説明|知り|しりた|まとめ|挙げ|あげて|紹介|答え|見せ|出して))"
+        for r in Self.found(brief, in: folded) { use(r) }
+        let quick = folded.replacingOccurrences(of: "(サク|さく)(ッ|っ)とし|" + brief, with: " ", options: .regularExpression)
         c.gaps = AskGap.allCases.filter { g in
             let text = g == .weather ? dry : g == .access ? unmoved : g == .duration ? quick : folded
             return g.words.contains { text.contains($0) }
@@ -435,6 +438,24 @@ struct AskConditions: Equatable, Sendable {
         guard what == .name else { return false }
         return hit("(は|には|へは|も|に)?、?(\(already)、?)+\(been)(こと(が|は|も)?(ある|あります|あった))?\(done)")
             || hit("(は|には|へは|も|に)?\(been)こと(が|は|も)?(ある|あります|あった)\(done)")
+    }
+
+    /// 型に当たった字の範囲
+    private static func found(_ pattern: String, in text: String) -> [Range<Int>] {
+        var out: [Range<Int>] = [], at = text.startIndex
+        while at < text.endIndex, let r = text.range(of: pattern, options: .regularExpression, range: at..<text.endIndex), !r.isEmpty {
+            let start = text.distance(from: text.startIndex, to: r.lowerBound)
+            out.append(start..<(start + text.distance(from: r.lowerBound, to: r.upperBound)))
+            at = r.upperBound
+        }
+        return out
+    }
+
+    /// 外してほしいと書かれた言葉か（「水俗館じゃなくて動物園」の水族館）
+    func turnedDown(_ word: String) -> Bool {
+        let key = AskSpotIndex.key(word)
+        return notNames.contains { AskSpotIndex.key($0) == key } || notTopics.contains { t in t.words.contains { AskSpotIndex.key($0) == key } }
+            || notPlaces.contains { p in AskSpotIndex.key(p.label) == key || AskSpotIndex.key(p.label).hasPrefix(key) }
     }
 
     /// 断られた言葉の種類（`turnsDown`）
