@@ -293,7 +293,7 @@ final class TripAITests: XCTestCase {
         let read: (String) throws -> String = { try AppSources.text($0) }
         let views = try read("Sources/JourneyPhoto/Features/Trips/AI/TripAIViews.swift")
         XCTAssertTrue(views.contains("ask.hasPlace ? ask.place : TripAIAutoPlace.slotLabel"))
-        XCTAssertTrue(views.contains("let made = ask.withAutoPlace(spots: index, wishlist: wishlist)"))
+        XCTAssertTrue(views.contains("let made = ask.withAutoPlace(spots: spots, wishlist: wishlist)"))
         XCTAssertTrue(views.contains("start(made)"))
         XCTAssertFalse(views.contains("if !ask.hasPlace { editing = .place }"), "開いたときに行き先を選ばせている")
         XCTAssertTrue(views.contains("if job.ask.autoPlaced {"))
@@ -303,7 +303,15 @@ final class TripAITests: XCTestCase {
         XCTAssertTrue(detail.contains("if let place = aiNotes.note(planId)?.autoPlace {"))
         XCTAssertTrue(detail.contains("autoPlace: note.autoPlace"), "組み直しで1行が消える")
         // 行きたい場所を両方の入口から渡す
-        XCTAssertTrue(try read("Sources/JourneyPhoto/Features/Trips/TripPlansView.swift").contains("wishlist: wishlist.spotIds)"))
+        let list = try read("Sources/JourneyPhoto/Features/Trips/TripPlansView.swift")
+        XCTAssertTrue(list.contains("wishlist: wishlist.spotIds,"))
+        // 索引を読めていなくても黙って止まらない（決まりは `TripAIAskLoadTests`）
+        XCTAssertTrue(list.contains("loadIndex: loadIndexForAsk)"), "シートから索引を読み直せない")
+        XCTAssertTrue(list.contains("let ai = aiIndex.isEmpty ? Task { await loadAI() } : nil"), "引っぱって更新で索引を読み直さない")
+        XCTAssertTrue(views.contains("load.press()\n        loadIfNeeded()"), "押したことを覚えずに待つ")
+        XCTAssertTrue(views.contains("if load.hasFailed, index.isEmpty {\n                JPStateBand("), "読めなかったわけを出さない")
+        XCTAssertTrue(views.contains(".onDisappear { load.cancelPress() }"), "シートを閉じたあとに作り始める")
+        XCTAssertEqual(views.components(separatedBy: "load.cancelPress()").count - 1, 4, "札や文を変えたのに、読めた瞬間に画面が替わる")
         XCTAssertTrue(try read("Sources/JourneyPhoto/Features/Search/AskScreen.swift").contains("index: index, wishlist: wishlist.spotIds)"))
     }
 
