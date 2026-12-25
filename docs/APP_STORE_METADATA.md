@@ -1,4 +1,4 @@
-# App Store の掲載情報（1.5 の版で審査に出す分）
+# App Store の掲載情報（1.6 の版で審査に出す分）
 
 App Store Connect に入れる文面。**2026-11-15 に 1.1.91 で書き、2026-11-22 に 1.1.118 で見直し、2026-12-02 に main 3af9e8f（1.3.9 の後）の中身で書き直した**（札 #604）。
 貼る順と押す所は App Store の Artifact（https://claude.ai/artifact/DViFKiSAyfKaQiW1ayZ1TT）にも絵で置いてある。
@@ -9,6 +9,7 @@ App Store Connect に入れる文面。**2026-11-15 に 1.1.91 で書き、2026-
 - 配信中は 1.3.11（2026-12-04 に App Store Connect で READY_FOR_SALE を確かめた）。2026-12-14 に、1.4 の版（TestFlight 1.4.22 と同じ main 2a4f83c）に向けて、
   新機能の説明を 1.3.11 からの変わりに書き直し、説明とプロモーション用テキストを今のアプリの言葉（「作例」→「写真」、本棚 → 写真集の棚、旅の下書き）にそろえた
 - 2026-12-22 に、1.5 の版に向けて新機能の説明を 1.4.22（いま配信中）からの変わりに書き直し、説明に今のアプリの機能、AI の回数、観光スポットの数を合わせた
+- 2026-12-25 に、1.6 の版に向けて新機能の説明を 1.5.40（いま配信中）からの変わりに書き直し、観光スポットの数と、説明の「経路」「行く前に」を足した
 - 書き方の決まり: アプリの芯（旅も SNS も連絡も、これ一本）の輪の順（見つける → 計画する → 撮る → 載せる → 話す）。
   中黒で区切らない（箇条の頭は「–」、文の中は「、」）。「撮りどき」「捨てる」は使わない。公式の頁は「観光スポット」
 - **アプリに無い機能を書かない。** 書いた機能は 3af9e8f のコード（画面の文 `L("…")`、`AskLimits`、`TripAILimits`、`PaywallView`）と
@@ -18,7 +19,7 @@ App Store Connect に入れる文面。**2026-11-15 に 1.1.91 で書き、2026-
   回数に上限があることは書く（`AskLimits`、`TripAILimits` の数）。2026-12-22 に、AI に頼むの新しい回数（無料 1日20回と月300回、Pro 1日50回と月1000回、札 #935）に直した。2026-12-02 に端末の AI の名前も外した
 - **手入れの要る事実は書かない**（CLAUDE.md・2026-12-01 owner）。期限つきの事実やその年だけの催しは書かない。
   観光スポットの数は、本番の索引（`/app/data/spot-feed/index.json`）の数を切り下げて「〜か所以上」と書く。
-  2026-12-22 の公開中: 7,533 か所（日本 3,558、海外 3,975、海外は 85 の国と地域）→「7,000か所以上」「3,500か所以上」「3,500か所以上」「80以上の国と地域」
+  2026-12-25 の公開中: 9,148 か所（日本 3,558、海外 5,590、海外は 85 の国と地域）→「9,000か所以上」「3,500か所以上」「5,500か所以上」「80以上の国と地域」
 - 字数は Python の `len()`（文字数）で数える。上限（説明 4,000、キーワード 100、新機能の説明 4,000、プロモーション用テキスト 170）は
   `Tools/test_asc_submit.py` が確かめる
 - **名前、サブタイトル、キーワード、画面写真は、新しい版を審査に出すときしか変えられない。** プロモーション用テキストはいつでも変えられる
@@ -50,20 +51,20 @@ App Store Connect に入れる文面。**2026-11-15 に 1.1.91 で書き、2026-
 
 ## プロモーション用テキスト（170字以内、審査なしで変えられる）
 
-2026-11-29（owner 承認「推奨で」の案1）のまま。2026-12-22 に数だけ「7,000か所以上」に直した。
+2026-11-29（owner 承認「推奨で」の案1）のまま。2026-12-25 に数だけ「9,000か所以上」に直した。
 観光スポットの数、写真と日の出と日の入りで行き先を決める、写真を重ねて撮る、みんなに見せて話す、の順。
 2026-12-14 に「作例」を「写真」に替えた（アプリの画面の言い方に合わせた・#851）。
 
 日本語（104字）:
 
 ```asc:promotionalText:ja
-観光スポット7,000か所以上。その場所の写真と、日の出と日の入りの時刻を見て、行き先を決められます。写真をカメラに薄く重ねれば、同じ構図で撮れます（無料）。撮った写真はみんなに見せて、メッセージで話せます。
+観光スポット9,000か所以上。その場所の写真と、日の出と日の入りの時刻を見て、行き先を決められます。写真をカメラに薄く重ねれば、同じ構図で撮れます（無料）。撮った写真はみんなに見せて、メッセージで話せます。
 ```
 
 英語（155字。2026-12-02 に最後を「Share and chat.」に縮めた）:
 
 ```asc:promotionalText:en-US
-7,000+ sightseeing spots. Pick a place by its photos and sunrise and sunset times. Overlay a photo on your camera for the same shot (free). Share and chat.
+9,000+ sightseeing spots. Pick a place by its photos and sunrise and sunset times. Overlay a photo on your camera for the same shot (free). Share and chat.
 ```
 
 ## 説明（4000字以内）
@@ -76,7 +77,7 @@ App Store Connect に入れる文面。**2026-11-15 に 1.1.91 で書き、2026-
 - 端末の AI の名前を外した。「台帳」「頁」を「観光スポット」「ページ」に
 - 英語は 4,000 字に収めるため、細かい行（撮影地マップ、今日の一問、今週のお題、作例の出典、プランの下書きなど）を入れていない
 
-日本語（3,756字）:
+日本語（3,854字）:
 
 ```asc:description:ja
 旅先で出会った一瞬を載せて、みんなの写真から次の行き先を見つける。旅の計画も、写真の投稿も、仲間との連絡も、Journey Photo ひとつで。
@@ -86,10 +87,12 @@ App Store Connect に入れる文面。**2026-11-15 に 1.1.91 で書き、2026-
 – ホームは1本の並び。フォロー中の人の新しい写真、選ばれた写真、いいねの多い写真が続き、3日以内の新しい投稿も混ざります
 – ホームを「フィード」に切り替えると、みんなの写真を1枚ずつ大きくめくれます
 – ホームの上に、週ごとに替わる「今週のお題」。「参加する」でお題のタグを入れて投稿できます
-– 観光スポットは7,000か所以上。日本の47都道府県で3,500か所以上、海外の80以上の国と地域で3,500か所以上
+– 観光スポットは9,000か所以上。日本の47都道府県で3,500か所以上、海外の80以上の国と地域で5,500か所以上
 – 観光スポットの一覧は、日本は地方と県から、海外は地域と国からたどれます。名前で絞ることもできます
 – 探すで「京都 紅葉 夜」のように打つと、季節や時間帯で絞り込みます
 – 探すの「AI に頼む」で、旅のことを文で頼めます（ログインして1日20回、月300回まで。Pro なら1日50回、月1000回）
+– ページの「経路」で、車、電車、徒歩の時間と着く時刻、日の入りに間に合うかが分かります
+– ページの「行く前に」で、時間、料金、行き方、撮影の決まりを読めます。情報がある所から順に出しています
 – 観光スポットの写真には、作者と出典を表示しています
 – 日の出と日の入り、ゴールデンアワーとブルーアワーの時刻、太陽の方角
 – ホームで観光スポットを左右にスワイプして、行きたい場所へ。ページには今月の「行きたい」の数が出ます
@@ -186,7 +189,7 @@ Share moments from your trips and find your next destination in everyone's photo
 
 FIND IDEAS IN EVERYONE'S PHOTOS
 - Home: new photos from people you follow, then featured and popular ones
-- 7,000+ sightseeing spots: 3,500+ in all 47 prefectures of Japan and 3,500+ in 80+ countries and regions. Browse by region or country
+- 9,000+ sightseeing spots: 3,500+ in all 47 prefectures of Japan and 5,500+ in 80+ countries and regions. Browse by region or country
 - Search with a phrase like "Kyoto autumn night", or Ask AI in Search
 - Sunrise, sunset, golden hour and blue hour times, and the sun's direction
 - Swipe through spots on Home and save them to "Want to go"
@@ -273,38 +276,37 @@ FEEL SAFE
 japan,sightseeing,itinerary,ai,golden hour,sunrise,sunset,sakura,autumn,landscape,camera,map,social
 ```
 
-## このバージョンの最新情報（新機能の説明。1.4.22 の人が読む）
+## このバージョンの最新情報（新機能の説明。1.5.40 の人が読む）
 
-App Store に出ているのは 1.4.22 なので、1.4.22 から 1.5 の版までに増えた、利用者に分かる変わりを8行で書く（`test_asc_submit.py` が5〜8行を見る）（2026-12-22）。
-材料は `WhatsNew.json` の 1.4.23〜1.5.39。書いた機能は画面の文 `L("…")` で在ることを確かめた。
-日本語でしか出ない機能（「見どころを聞く」）は書かない。
+App Store に出ているのは 1.5.40 なので、1.5.40 から 1.6 の版までに増えた、利用者に分かる変わりを8行で書く（`test_asc_submit.py` が5〜8行を見る）（2026-12-25）。
+材料は `WhatsNew.json` の 1.6.0〜1.6.11。書いた機能は画面の文 `L("…")` で在ることを確かめた。
 
 日本語:
 
 ```asc:whatsNew:ja
-1.4.22 からの更新です。
-– ホームに「フィード」が加わりました。みんなの写真を1枚ずつ大きくめくり、気になった場所のページへそのまま進めます
-– その日に撮った写真が、場所ごとに分かれてホームに出ます。選ぶだけで投稿やストーリーにできます
-– 「いまから回る」で、日の入りまでに行ける近くの観光スポットが順番に出ます。そのまま今日の旅行プランになります
-– 旅のスクリーンショットから、写っている観光スポットをまとめて行きたい場所に入れられます
-– 共有した旅行プランに、仲間が足した場所がすぐ出ます。途中で寄れる観光スポットも見つかります
-– 一緒に行った人を写真に付けられます。名前が出るのは、その人が認めてからです
-– 通知を長押しして、アプリを開かずに返事を書けます
-– 写真の編集を細かくし、ストーリーを作る画面を分かりやすく作り直しました。細かな不具合も直しています
+1.5.40 からの更新です。
+– 観光スポットの「経路」で、車、電車、徒歩の時間と着く時刻が分かります。日の入りに間に合うかも出ます
+– 観光スポットのページに「行く前に」ができました。公式サイトで確かめた時間、料金、行き方、撮影の決まりを、情報がある所から順に出しています
+– 海外の観光スポットを、国旗と写真から選べます
+– 旅行プランを作る画面で、行き先を名前で探せます。圏外で直した分も残り、つながると自動で送ります
+– 「旅のいま」で「着いた」を押すと、このあとの時刻の目安を出し直します。行かない場所は飛ばせます
+– これからの旅も、マイページの「旅の記録」に並びます。バッジは銅、銀、金、虹の4段になり、12種増えました
+– グループの「写真」で、仲間と同じ日に撮った自分の写真を見つけて、そのまま足せます
+– 投稿する写真を「保存した順」と「撮った日順」で並び替えられます。画面が急に閉じる不具合なども直しています
 ```
 
 英語:
 
 ```asc:whatsNew:en-US
-What's new since 1.4.22.
-- Feed on Home: flip through everyone's photos one at a time and go straight to the page of a place you like
-- Photos you took today appear on Home, grouped by place. Just pick them to post or make a story
-- See nearby sightseeing spots you can reach before sunset, in order, and turn them into today's trip plan
-- Pick travel screenshots to add the sightseeing spots in them to Want to go
-- Places your friends add to a shared trip plan show up right away, and you can find spots to stop at on the way
-- Tag who you went with. Names show only after they approve
-- Touch and hold a notification to reply without opening the app
-- Finer photo editing, a clearer story editor, and many small fixes
+What's new since 1.5.40.
+- Directions on a spot show times by car, transit and on foot, when you'll arrive, and whether you'll make sunset
+- Spot pages now have Before you go: hours, fees, access and photo rules checked on official sites, where we have the details
+- Pick overseas spots by country flag and photo
+- Find places by name while making a trip plan. Edits made offline are kept and sent when you're back online
+- Tap I'm here in Trip now to update the times for the rest of the day, or skip a stop
+- Upcoming trips stand on your My Page shelf, and badges now go from bronze to rainbow with 12 new kinds
+- In a group's Photos, find and add the photos you took on the same days as your friends
+- Sort photos by Recently added or Date taken when posting. We also fixed a crash and other small issues
 ```
 
 ## 画面写真

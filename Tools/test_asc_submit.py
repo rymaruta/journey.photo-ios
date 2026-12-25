@@ -715,8 +715,8 @@ class Test(unittest.TestCase):
                         self.assertNotIn(name, text)
         # 観光スポットの数は「〜か所以上」（本番の索引を切り下げる・手入れの要る事実は書かない）
         for field in ("description", "promotionalText"):
-            self.assertIn("7,000か所以上", TEXTS[field]["ja"])
-            self.assertIn("7,000+", TEXTS[field]["en-US"])
+            self.assertIn("9,000か所以上", TEXTS[field]["ja"])
+            self.assertIn("9,000+", TEXTS[field]["en-US"])
         self.assertNotIn("約4,600", TEXTS["description"]["ja"])
         # AI は回数に上限があることを書く（AskLimits・TripAILimits の数）
         for n in ("1日20回、月300回", "1日50回、月1000回", "1日5回、月30回"):
