@@ -146,6 +146,8 @@ struct SpotMatchIndex: Equatable, Sendable {
         let coords: Photo.Coords?
         /// 都道府県（日本の行だけ）
         let prefecture: String?
+        /// 自治体そのものの行（Web の `t`）。名所が同じ写真に当たれば譲る。印の無い前の索引では false
+        var isTown = false
     }
 
     let rows: [Row]
@@ -168,7 +170,8 @@ struct SpotMatchIndex: Equatable, Sendable {
                lat.isFinite, lng.isFinite {
                 coords = Photo.Coords(lat: lat, lng: lng)
             }
-            return Row(id: id, name: name, key: key, aliases: aliases, coords: coords, prefecture: r["p"] as? String)
+            return Row(id: id, name: name, key: key, aliases: aliases, coords: coords, prefecture: r["p"] as? String,
+                       isTown: (r["t"] as? NSNumber)?.intValue == 1)
         }
         return SpotMatchIndex(rows: rows)
     }
@@ -223,6 +226,7 @@ struct SpotMatcher: Sendable {
         let aliases: [Key]
         let coords: Photo.Coords?
         let prefecture: String?
+        let isTown: Bool
     }
 
     private let rows: [Row]
@@ -230,7 +234,7 @@ struct SpotMatcher: Sendable {
     init(index: SpotMatchIndex) {
         rows = index.rows.map { row in
             Row(id: row.id, key: Key(row.key), aliases: row.aliases.compactMap(Key.init),
-                coords: row.coords, prefecture: row.prefecture)
+                coords: row.coords, prefecture: row.prefecture, isTown: row.isTown)
         }
     }
 
@@ -254,7 +258,10 @@ struct SpotMatcher: Sendable {
         let limitKm = geoApprox ? SpotAutoLink.approxMaxKm : SpotAutoLink.maxKm
         func nameHit(_ k: Key) -> Bool { k.itemOnly ? items.contains(k.units) : all.hasWord(k) }
         func inLocation(_ k: Key) -> Bool { k.itemOnly ? items.contains(k.units) : loc.hasWord(k) }
-        var found: String?
+        // 自治体の行と、それ以外（名所）を分けて数える（Web の決まり 4b）。撮影地「ローマ, イタリア」・
+        // 題「コロッセオ」が、町と名所の2つに当たって外れるのを防ぐ
+        var towns: Set<String> = []
+        var sights: Set<String> = []
         for row in rows {
             let fromLocation = !loc.norm.isEmpty
                 && ((row.key.map(inLocation) ?? false) || row.aliases.contains(where: inLocation))
@@ -264,10 +271,11 @@ struct SpotMatcher: Sendable {
             let km = geoApprox && !fromLocation ? SpotAutoLink.maxKm : limitKm
             if let c, let rc = row.coords, TravelDistance.kilometers(from: c, to: rc) > km { continue }
             if c == nil || geoApprox, !prefs.isEmpty, !(row.prefecture.map(prefs.contains) ?? false) { continue }
-            if let found, found != row.id { return nil } // 2つ以上は結ばない
-            found = row.id
+            if row.isTown { towns.insert(row.id) } else { sights.insert(row.id) }
+            if sights.count > 1 { return nil } // 名所が2つ以上は結ばない
         }
-        return found
+        let found = sights.isEmpty ? towns : sights
+        return found.count == 1 ? found.first : nil
     }
 
     // MARK: 文字

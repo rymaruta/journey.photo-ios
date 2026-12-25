@@ -13,6 +13,7 @@ import type { Spot } from "../lib/data/spots";
 import { SPOTS } from "../lib/data/spots";
 import { SUMMARY_MIN } from "../lib/utils/spotGuide";
 import { buildSpotMatchIndex, spotMatcher, type AutoLinkPhoto } from "../lib/utils/spotAutoLink";
+import SPOT_TOWNS from "../content/spot-towns.json";
 import PROD48 from "../lib/utils/__tests__/spotAutoLink.prod48.json";
 
 type Case = { note: string; photo: AutoLinkPhoto };
@@ -43,8 +44,8 @@ function spot(id: number, over: Partial<Spot> = {}): Spot {
     } as Spot;
 }
 
-function group(name: string, spots: Spot[], cases: Case[]) {
-    const index = buildSpotMatchIndex(spots);
+function group(name: string, spots: Spot[], cases: Case[], towns: readonly string[] = []) {
+    const index = buildSpotMatchIndex(spots, new Set(towns));
     const matcher = spotMatcher(JSON.parse(JSON.stringify(index)));
     return {
         name,
@@ -77,6 +78,10 @@ const real: Case[] = [
     { note: "川崎市・補った位置・東京タワーが見えた", photo: { title: "東京タワーが見えた", location: "川崎市", coords: { lat: 35.53, lng: 139.7 }, geoApprox: true } },
     { note: "撮影地 東京タワー・補った位置 50km", photo: { location: "東京タワー", coords: { lat: 35.53, lng: 139.7 }, geoApprox: true } },
     { note: "リヨン・補った位置・ヴァンドーム広場を思い出す", photo: { title: "ヴァンドーム広場を思い出す", location: "リヨン, フランス", coords: { lat: 45.76, lng: 4.84 }, geoApprox: true } },
+    // 町は名所に譲る（Web の決まり 4b・2026-12-25）
+    { note: "ローマ・コロッセオ", photo: { title: "コロッセオ", location: "ローマ, イタリア" } },
+    { note: "ロンドン・タワーブリッジ", photo: { title: "タワーブリッジ", location: "ロンドン, イギリス" } },
+    { note: "ローマだけ", photo: { title: "朝の散歩", location: "ローマ, イタリア" } },
     { note: "ヨーク, イギリス", photo: { location: "ヨーク, イギリス" } },
     { note: "ポルト, ポルトガル", photo: { location: "ポルト, ポルトガル" } },
     { note: "パリの代表点・ヴァンドーム広場", photo: { title: "ヴァンドーム広場", location: "パリ", coords: { lat: 48.86, lng: 2.32 }, geoApprox: true } },
@@ -108,10 +113,21 @@ const hachimanA = spot(6, { name: "八幡神社" });
 const hachimanB = spot(7, { name: "八幡神社", region: { country: "日本", prefecture: "京都府" }, coords: { lat: 35.0, lng: 135.7 } });
 const aliasThief = spot(8, { name: "別の神社", aliases: ["蔵王キツネ村"] });
 
+const rome = spot(21, { name: "ローマの町", region: { country: "イタリア" } });
+const milan = spot(22, { name: "ミラノの町", region: { country: "イタリア" } });
+const colosseum = spot(23, { name: "コロッセオ", region: { country: "イタリア" } });
+const trevi = spot(24, { name: "トレヴィの泉", region: { country: "イタリア" } });
+const townCases: Case[] = [
+    { note: "名所と町", photo: { title: "コロッセオ", location: "ローマの町" } },
+    { note: "町だけ", photo: { location: "ローマの町" } },
+    { note: "町どうし", photo: { title: "ローマの町からミラノの町へ" } },
+    { note: "名所どうしと町", photo: { title: "コロッセオとトレヴィの泉", location: "ローマの町" } },
+];
+
 const out = {
     from: `photo-gallery ${execSync("git rev-parse --short HEAD").toString().trim()} lib/utils/spotAutoLink.ts（scripts/gen-spot-auto-fixture.ts で生成）`,
     groups: [
-        group("本物の台帳（content/spots.json）", SPOTS, real),
+        group("本物の台帳（content/spots.json）", SPOTS, real, SPOT_TOWNS),
         group("ヨーク", [york], [
             { note: "ニューヨーク・NY の位置", photo: { title: "ニューヨークの夜", location: "ニューヨーク", coords: { lat: 40.71, lng: -74.01 } } },
         ]),
@@ -165,6 +181,8 @@ const out = {
         group("2つ以上", [FOX, other], [
             { note: "蔵王キツネ村から白石城へ", photo: { title: "蔵王キツネ村から白石城へ" } },
         ]),
+        group("町は名所に譲る", [rome, milan, colosseum, trevi], townCases, [rome.spotId, milan.spotId]),
+        group("町の印の無い前の索引", [rome, milan, colosseum, trevi], townCases),
         group("同名異所", [hachimanA, hachimanB], [
             { note: "八幡神社", photo: { title: "八幡神社" } },
         ]),
