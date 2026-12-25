@@ -16,7 +16,7 @@
 
 🔴 **公開リポジトリなので、記録の本文はログに出さない。** 本文・端末の型・利用者の書いた言葉・メール・テスターは
    `--out` のファイルにだけ置く（呼ぶ側が非公開の S3 に置いて消す）。標準出力に出すのは、件数と各件の
-   版・ビルド・日時・例外の型・落ちたスレッドの上の数段の関数名だけ。テスターの名前・メールは取りにも行かない
+   版・ビルド・日時・例外の型・落ちたスレッドの上の数段とアプリ自身の段の関数名だけ。テスターの名前・メールは取りにも行かない
 """
 from __future__ import annotations
 
@@ -36,6 +36,8 @@ import urllib.request
 
 API = "https://api.appstoreconnect.apple.com"
 FRAMES = 8  # ログに出す、落ちたスレッドの上からの段数
+APP_IMAGE = "JourneyPhoto"
+APP_FRAMES = 25  # ログに出す、アプリ自身の段の数
 
 # 取りに行く欄（`email` と `tester` は取らない。利用者を指す情報で、落ちた原因には要らない）
 SUBMISSION_FIELDS = ",".join([
@@ -191,6 +193,54 @@ def summarize(text: str) -> tuple[str, list[str], str]:
     return clean(etype, 80), frames, "text"
 
 
+def app_trail(text: str, limit: int = APP_FRAMES) -> list[str]:
+    """落ちたスレッドの段の数・スタックを使い切ったか・アプリ自身の段（関数名と行だけ）。
+
+    型の解読の再帰でスタックを使い切ると、上の数段は libswiftCore だけになり、どの画面か分からない（1.6.8）
+    """
+    rows: list[tuple[str, str]] = []
+    body = None
+    stripped = text.lstrip()
+    if stripped.startswith("{"):
+        first, _, rest = stripped.partition("\n")
+        for cand in (rest, stripped, first):
+            try:
+                d = json.loads(cand)
+            except ValueError:
+                continue
+            if isinstance(d, dict) and "threads" in d:
+                body = d
+                break
+    if body is not None:
+        images, threads, idx = body.get("usedImages") or [], body.get("threads") or [], body.get("faultingThread")
+        thread = threads[idx] if isinstance(idx, int) and 0 <= idx < len(threads) else {}
+        for f in thread.get("frames", []):
+            ii = f.get("imageIndex")
+            img = images[ii].get("name", "?") if isinstance(ii, int) and 0 <= ii < len(images) else "?"
+            where = f.get("symbol") or f"+0x{int(f.get('imageOffset', 0)):x}（シンボル無し）"
+            if f.get("sourceFile"):
+                where += f" ({f['sourceFile']}:{f.get('sourceLine', '?')})"
+            rows.append((img, where))
+    else:
+        t = re.search(r"^(?:Triggered by Thread|Crashed Thread):\s*(\d+)", text, re.M)
+        inside = False
+        for line in text.splitlines() if t else []:
+            if re.match(rf"^Thread {t.group(1)}\b.*Crashed:", line):
+                inside = True
+            elif inside:
+                fm = re.match(r"^\d+\s+(\S+)\s+0x[0-9a-fA-F]+\s+(.*)$", line)
+                if fm:
+                    rows.append((fm.group(1), fm.group(2)))
+                elif rows:
+                    break
+    if not rows:
+        return []
+    full = re.search(r"stack size exceeded|stack guard", text, re.I) is not None
+    out = [f"段の数 {len(rows)}・スタックの使い切りの印 {'あり' if full else 'なし'}"]
+    mine = [(i, w) for i, (img, w) in enumerate(rows) if img == APP_IMAGE]
+    return out + [clean(f"{i} {w}", 300) for i, w in mine[:limit]]
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--version", required=True)
@@ -264,6 +314,8 @@ def main() -> int:
             print(f"#{n} {a.version} ({bno}) {created} {etype}")
             for i, fr in enumerate(frames):
                 print(f"    {i} {fr}")
+            for line in app_trail(log):
+                print(f"    アプリ: {line}")
             if log and not frames:
                 print("    （落ちたスレッドを読み取れませんでした。本文は置き場のファイルで見る）")
         print(f"::{token}::")
