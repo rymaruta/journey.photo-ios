@@ -1105,7 +1105,7 @@ struct StoryComposerView: View {
             if typingId == nil && !votePanelOpen && !sidePanelOpen && preview != nil && (shots.count > 1 || currentClip != nil) {
                 // 何枚目か（等幅）。表示秒数は右の「編集」にある。動画の1本は長さの札を上に重ねる（札 #500）
                 VStack(alignment: .trailing, spacing: 6) {
-                    if let clip = currentClip { videoBadge(clip) }
+                    if let clip = currentClip { videoBadge(clip).viewTypeBoundary() }
                     if shots.count > 1 { shotCounter }
                 }
                     .padding(.trailing, 16)
@@ -1224,6 +1224,7 @@ struct StoryComposerView: View {
                     LibraryAccessRows.limited(idPrefix: "story.library") {
                         Task { await libraryFeed.addAllowedPhotos() }
                     }
+                    .viewTypeBoundary()
                 }
                 LibraryGrid(items: libraryFeed.items, order: libraryFeed.order, loaded: libraryFeed.loaded,
                                  selecting: librarySelecting, marked: libraryMarked,
@@ -1240,6 +1241,7 @@ struct StoryComposerView: View {
                                             onSettings: {
                                                 if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
                                             })
+                        .viewTypeBoundary()
                 }
                 PhotosPicker(selection: $librarySelection,
                              maxSelectionCount: StoryQueue.maxShots,
@@ -1252,6 +1254,7 @@ struct StoryComposerView: View {
                 .photosPickerDisabledCapabilities(.selectionActions)
                 .photosPickerAccessoryVisibility(.hidden, edges: .all)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .viewTypeBoundary()
 
                 pickFooter.viewTypeBoundary()
             }
