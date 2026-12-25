@@ -137,6 +137,34 @@ final class SNSShareReplyTests: XCTestCase {
         XCTAssertNil(model.replyingTo)
     }
 
+    /// 返信を書いている相手をブロックしたら、返信中を外す。別の人のブロックでは外さない。書いた文は残す
+    func testBlockingTheReplyTargetClearsReplying() async {
+        prepare()
+        let model = detail()
+        model.replyingTo = comment("c1", uid: "k", name: "けんじ")
+        model.draftComment = "坂の上"
+        model.stopReplying(toBlocked: ["m"])
+        XCTAssertEqual(model.replyingTo?.id, "c1", "別の人のブロックで返信中を外した")
+        model.stopReplying(toBlocked: ["m", "k"])
+        XCTAssertNil(model.replyingTo, "ブロックした人に返信中のまま")
+        XCTAssertEqual(model.draftComment, "坂の上")
+        XCTAssertNil(TypingDrafts.recalledReply(.comment("p1")), "開き直すとブロックした人への返信に戻る")
+    }
+
+    /// 消そうとしたコメントがもう無かった（404）ときも、そのコメントへの返信中を外す
+    func testDeletingAMissingReplyTargetClearsReplying() async throws {
+        prepare()
+        serveComments(["c2", "c1"])
+        StubProtocol.respond(path: "/photos/p1/comments/c1", status: 404, body: #"{"error":"コメントが見つかりません"}"#)
+        let model = detail()
+        await model.reloadComments()
+        let target = try XCTUnwrap(model.comments.first { $0.id == "c1" })
+        model.replyingTo = target
+        await model.deleteComment(target)
+        XCTAssertEqual(model.comments.map(\.id), ["c2"])
+        XCTAssertNil(model.replyingTo, "もう無いコメントに返信中のまま")
+    }
+
     // MARK: - 書きかけの返信（2026-12-21）
 
     private func serveComments(_ ids: [String]) {

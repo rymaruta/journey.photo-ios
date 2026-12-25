@@ -279,23 +279,37 @@ struct PendingPhoto: Identifiable {
     /// 撮影地は**写した元の扱いのまま**写す。ただし元もこの写真も自動の地名のままなら、この写真の地名を残す（下の 🔴）。
     /// 元が写真の位置から自動で入れた地名で、この写真にまだ地名が無ければ、この写真でも自動の地名として扱い
     /// （この写真の座標を送る・`PlaceCoordsRule` の (a)）、元が候補から選んだ場所なら選んだ座標とスポットも写す。
-    /// 元で空にした印も写す（空にした撮影地の座標は送らない）
+    /// 元で空にした印も写す（空にした撮影地の座標は送らない）。写さない回は `takesPlace(from:)`
     mutating func copySharedFields(from source: PendingPhoto) {
         title = source.title
         caption = source.caption
-        let sourceAuto = source.photoPlaceName.map { $0 == source.location } ?? false
-        // 🔴 **元もこの写真も「写真の位置から自動で入れた地名」のままなら、この写真の地名を残す**（2026-12-21・#1011）。
-        // 本人は撮影地を書いていないので、写すものが無い。前は1枚目の自動の地名で上書きし、しかも「自動の地名」の
-        // 扱いのまま送っていた——何か所も回った10枚が、全部1枚目の町の名前で公開されていた。
-        // 本人が1枚目の撮影地を書き直した・候補から選んだ・空にしたときは、今までどおり全部に写す
-        let ownAuto = !location.isEmpty && photoPlaceName.map { $0 == location } ?? false
-        if sourceAuto, !source.location.isEmpty, ownAuto, !locationClearedByUser { return }
+        guard takesPlace(from: source) else { return }
         restorePlace(location: source.location,
-                     photoPlaceName: sourceAuto && !source.location.isEmpty ? source.location : nil,
+                     photoPlaceName: source.hasAutomaticPlace ? source.location : nil,
                      clearedByUser: source.locationClearedByUser)
         pickedSpot = source.pickedSpot
         pickedNearby = source.pickedNearby
         pickedCoords = Self.sharedPickedCoords(from: source, to: prepared.coords)
+    }
+
+    /// 撮影地が、写真の位置から自動で入れた地名のままか
+    private var hasAutomaticPlace: Bool { !location.isEmpty && photoPlaceName == location }
+
+    /// 撮影地がまだ入っていないか。**本人が空にした回・候補から場所を選んだ回は「入っていない」に数えない**
+    var hasNoPlace: Bool {
+        location.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !locationClearedByUser && pickedCoords == nil
+    }
+
+    /// `source` の撮影地をこの写真に写すか（題と説明はいつも写す）
+    func takesPlace(from source: PendingPhoto) -> Bool {
+        // 🔴 **元に撮影地が入っていないなら写さない**（2026-12-25）。位置の無い写真が先頭だと、ほかの写真に
+        // 自動で入った撮影地まで空で上書きしていた。本人が空にした回（`locationClearedByUser`）は今までどおり写す
+        if source.hasNoPlace { return false }
+        // 🔴 **元もこの写真も「写真の位置から自動で入れた地名」のままなら、この写真の地名を残す**（2026-12-21・#1011）。
+        // 本人は撮影地を書いていないので、写すものが無い。前は1枚目の自動の地名で上書きし、しかも「自動の地名」の
+        // 扱いのまま送っていた——何か所も回った10枚が、全部1枚目の町の名前で公開されていた。
+        // 本人が1枚目の撮影地を書き直した・候補から選んだ・空にしたときは、今までどおり全部に写す
+        return !(source.hasAutomaticPlace && hasAutomaticPlace && !locationClearedByUser)
     }
 
     /// 写す先の「選んだ場所の座標」（2026-11-18 確かめ役の指摘）。🔴 **写す元の写真の位置を、ほかの写真に載せない**:
@@ -341,6 +355,13 @@ final class UploadViewModel: ObservableObject {
     var pickerLimit: Int {
         Self.maxSelection - unreadableAssets.count - items.filter { $0.pickerItem?.itemIdentifier == nil }.count
     }
+
+    /// 「ライブラリから選ぶ」を開けるか。🔴 **写真の一覧の分を読んでいる間は開かせない**（2026-12-25）——
+    /// 選び直すとその読み込みが止まり、開いている間に並んだ写真は印が無いので「外した」と読まれて消えていた
+    var canOpenLibrary: Bool { pickerLimit >= 1 && !isLoadingLibraryAssets }
+
+    /// 写真の一覧（`LibraryGrid`）で選んだ写真を読んでいる途中か
+    var isLoadingLibraryAssets: Bool { !pendingAssets.isEmpty }
 
     /// 並んでいる写真が上限か（カメラで足させない）
     var isFull: Bool { items.count >= Self.maxSelection }
@@ -540,6 +561,8 @@ final class UploadViewModel: ObservableObject {
     /// を付ける——旅の記録の一冊になるのはこの束だけ。`reset()` でも下ろさない（同じ画面の続き）。
     /// **いつも1つの投稿にまとめる**（`groupsForSubmit`）。
     /// 写真を全部入れ替えても `trip-` が付くのは、画面が旅の流れのままなので意図どおり（2026-10-02 判断）
+    ///
+    /// 旅の写真からの投稿の下書きを開き直した画面も同じ（`UploadDraftStore.Draft.fromTrip`・2026-12-25）
     private(set) var fromTripImport = false
 
     /// 送るときに束ねるか。**旅の流れではいつも束ねる**（「それぞれ別の投稿」にすると groupId が
@@ -642,7 +665,7 @@ final class UploadViewModel: ObservableObject {
     private func sharesFields(count: Int) -> Bool {
         // 2026-11-18（確かめ役の指摘）: 旅の写真からの投稿は1組に畳まない（何か所も回った旅が、全部1枚目の撮影地になる）
         UploadSharedFields.sharesFields(grouping: groupsAsOnePost && !fromTripImport, count: count, perPhoto: writesPerPhoto,
-                                        ownText: UploadSharedFields.hasOwnText(items))
+                                        ownText: UploadSharedFields.hasOwnText(items, countsCleared: false))
     }
 
     /// 「写真ごとに書く ›」を開く。**先頭の値を全部の写真に写してから開く**（1組で書いた値が、開いた先でも同じに見える）
@@ -653,14 +676,19 @@ final class UploadViewModel: ObservableObject {
     }
 
     /// 先頭の写真の撮影地・題・説明を、ほかの写真に写す（1組だけ書く間・送る直前と「写真ごとに書く」を開くとき）。
-    /// 写した写真の撮影地の引き直しは止める（送っている途中に、写真の位置から引いた地名で上書きしない）
     func applySharedFields() {
         guard let first = items.first, items.count > 1 else { return }
-        for index in items.indices.dropFirst() {
+        for index in items.indices.dropFirst() { copySharedFields(from: first, toIndex: index) }
+    }
+
+    /// 1組の欄を1枚に写す。**撮影地を写す回だけ**、その写真の撮影地の引き直しを止める
+    /// （送っている途中に、写真の位置から引いた地名で上書きしない）。写さない写真は、自分の撮影地を引き続ける
+    private func copySharedFields(from lead: PendingPhoto, toIndex index: Int) {
+        if items[index].takesPlace(from: lead) {
             placeTasks[items[index].id]?.cancel()
             placeTasks[items[index].id] = nil
-            items[index].copySharedFields(from: first)
         }
+        items[index].copySharedFields(from: lead)
     }
 
     /// この回の束の印。**送り始めるときに1つだけ作る**
@@ -1240,11 +1268,28 @@ final class UploadViewModel: ObservableObject {
     /// いま開いている下書きの ID（`Slot.entry`）。新しい投稿でも保存前から決まっている
     var draftEntryId: String? { drafts?.entryId }
 
+    /// この投稿の元の下書きの ID。**下書きにまだこの投稿の写真が残っているときだけ**（全部上がれば nil）。
+    /// 裏の係が持っている間は、一覧に出さず開かせない（`PostUploadCenter.heldDraftIds`）
+    var linkedDraftId: String? {
+        draftKeys.isEmpty && pendingEntryRemovals.isEmpty ? nil : draftEntryId
+    }
+
+    /// 裏の係が持っている投稿の元の下書き（試験で差し替える）
+    var heldDraftIds: @MainActor () -> Set<String> = { PostUploadCenter.shared.heldDraftIds }
+
     /// 一覧から選んだ下書きを開く（2026-10-29・#400）。この画面の下書きの置き場をその1件に替えてから戻す。
     /// 読めない写真は戻さない（一覧で「読めた分で続ける」を選んで来た・`UploadDraftStore.presentItems`）
+    ///
+    /// 🔴 **裏の係が持っている投稿の元の下書きは開かない**（2026-12-25）。開いて投稿すると、係の「もう一度」と
+    /// 合わせて同じ写真が二重に上がる。一覧からも隠している（`DraftLibrary`）——ここは一覧が古い間の最後の守り
     @discardableResult
     func openEntry(_ id: String) async -> Bool {
         guard items.isEmpty, !isWorking, !isRestoringDraft else { return false }
+        guard !heldDraftIds().contains(id) else {
+            errorMessage = L("この下書きは投稿の途中です。ホームの自分の輪で進み具合を確かめてください",
+                             "This draft is being posted. Check the ring on your own icon on Home.")
+            return false
+        }
         let previous = drafts
         let base = drafts ?? UploadDraftStore()
         drafts = base.sibling(.entry(id))
@@ -1315,6 +1360,10 @@ final class UploadViewModel: ObservableObject {
                 ? inspired : nil)
         // 束の印（途中まで送った束を続きから送ると、同じ投稿に入る・`UploadGrouping.groupIdForSubmit`）
         fields.groupId = groupId
+        // 写真ごとに書いていたか・旅の写真からの投稿か（開き直したとき、1組に畳まない・旅の束のままにする・2026-12-25）
+        fields.writesPerPhoto = UploadSharedFields.draftMark(grouping: groupsAsOnePost, count: items.count,
+                                                             shares: sharesFields, perPhoto: writesPerPhoto)
+        fields.fromTrip = fromTripImport ? true : nil
         if !companions.isEmpty {
             fields.companions = companions.map { .init(id: $0.id, name: $0.name, username: $0.username) }
         }
@@ -1589,10 +1638,16 @@ final class UploadViewModel: ObservableObject {
         companions = (draft.companions ?? []).map {
             FollowUser(id: $0.id, name: $0.name, deleted: nil, username: $0.username)
         }
-        selectedAlbumId = draft.selectedAlbumId
+        // グループの「写真を足す」から開いた回は、行き先を覚えていない下書きもそのグループへ入れる（2026-12-25。
+        // 前は「続きから」を押すと行き先が外れた）。前に開いたグループは下書きに残していないので、混ざらない（`UploadAlbumDraft`）
+        selectedAlbumId = draft.selectedAlbumId ?? presetAlbum?.id
+        // 旅の写真からの投稿は旅の束のまま（2026-12-25。前の版の下書きは、途中まで送った束の印で見分ける）
+        if draft.fromTrip == true || UploadGrouping.isTripGroup(draft.groupId) { fromTripImport = true }
         groupsAsOnePost = draft.groupsAsOnePost
         // 写真ごとに書いた下書き: 1組に畳まない（畳むと書いた値が見えず、送るときに先頭の値で上書きされる・案 B3）
-        writesPerPhoto = UploadSharedFields.hasOwnText(items)
+        // 🔴 **保存したときの印を先に見る**（2026-12-25）。2枚目の撮影地だけ空にした・1枚目だけに題を書いた下書きは、
+        // 書いた値からは分からず1組に畳まれ、空にした撮影地に1枚目の地名と写真の座標が付いて送られていた
+        writesPerPhoto = draft.writesPerPhoto ?? UploadSharedFields.hasOwnText(items)
         // スポットから開いた回は尋ねない（`UploadDraftRules.asksRestore`）ので、ここで上書きはしない
         // 途中まで送った束の印を引き継ぐ（新しい印にすると投稿が2つに割れる）
         if let savedGroup = draft.groupId { groupId = savedGroup }
@@ -1977,7 +2032,13 @@ final class UploadViewModel: ObservableObject {
             // **ここは読み直しを通す**（`setSelectionQuietly` にしない）。
             // 走り出す前の読み込みの取り消しを didSet に任せている。読めなかった
             // 写真は読み直さない（`unreadable`）ので、知らせは消えない
-            pickerItems.removeAll { $0 == key }
+            // 🔴 **写真の一覧の分を読んでいる間は印だけ外す**（2026-12-25）。読み直しを通すと、その読み込みは
+            // OS の写真選びの選択に入っていない残りの写真ごと取り消され、1枚外しただけで残りが並ばなかった
+            if pendingAssets.isEmpty {
+                pickerItems.removeAll { $0 == key }
+            } else {
+                setSelectionQuietly(pickerItems.filter { $0 != key })
+            }
         }
     }
 
@@ -2087,10 +2148,7 @@ final class UploadViewModel: ObservableObject {
         // 🔴 1組だけ書いている間に**先頭の写真を外したら、書いた撮影地・題・説明を次の写真へ移してから外す**
         // （欄は先頭の写真のもの。そのまま外すと書いた値が消える・2026-11-18 確かめ役の指摘）
         if sharesFields, items.count > 1, items.first?.id == photoId {
-            let lead = items[0]
-            placeTasks[items[1].id]?.cancel()
-            placeTasks[items[1].id] = nil
-            items[1].copySharedFields(from: lead)
+            copySharedFields(from: items[0], toIndex: 1)
         }
         let removed = items.first { $0.id == photoId }
         items.removeAll { $0.id == photoId }
@@ -2150,6 +2208,8 @@ final class UploadViewModel: ObservableObject {
         guard !Task.isCancelled else { return }
         // 選び直したら、外したばかりの1枚はもう戻せない（選択と並びを読み比べる前に片付ける）
         commitPendingRemoval()
+        // 写真の一覧の分を読んでいる途中なら、残りを「読み込んでいない」に回す（黙って減らさない）
+        let interrupted = setAsidePendingAssets()
         // **選び直しは差分で。** 外した分だけ落とし、足した分だけ読む。
         // 以前は丸ごと入れ替えていて、「追加」を押すと打った題やカメラで撮った
         // 分まで消えていた（2026-09-26 のレビュー）
@@ -2164,9 +2224,7 @@ final class UploadViewModel: ObservableObject {
         // （帯の × の `remove` と同じ。欄は先頭の写真のもの・2026-11-18 確かめ役の指摘）
         if sharesFields, let lead = items.first, dropped.contains(lead.id),
            let next = items.firstIndex(where: { !dropped.contains($0.id) }) {
-            placeTasks[items[next].id]?.cancel()
-            placeTasks[items[next].id] = nil
-            items[next].copySharedFields(from: lead)
+            copySharedFields(from: lead, toIndex: next)
         }
         for id in dropped {
             placeTasks[id]?.cancel()
@@ -2187,7 +2245,10 @@ final class UploadViewModel: ObservableObject {
         // 前の写真を残すので、押し直しで公開済みの分と同じ投稿に入るべき
         // （印を捨てると、途中まで上がった投稿が2つに割れる）
         if items.isEmpty { groupId = nil }
-        guard !added.isEmpty else { return }
+        guard !added.isEmpty else {
+            if interrupted { errorMessage = Self.notLoadedMessage(unreadableAssets.count) }
+            return
+        }
         // 一覧から読めなかった写真を、写真選びで選び直した。ここで読むので「もう一度読み込む」には残さない（2枚入らない）
         let reloading = Set(added.compactMap(\.itemIdentifier))
         unreadableAssets.removeAll { reloading.contains($0) }
@@ -2263,7 +2324,28 @@ final class UploadViewModel: ObservableObject {
             errorMessage = items.isEmpty
                 ? L("写真を読み込めませんでした", "Couldn't load the photos")
                 : L("\(failed)枚は読み込めませんでした", "\(failed) photo(s) couldn't be loaded")
+        } else if !unreadableAssets.isEmpty {
+            // 写真の一覧の分がまだ残っている（上の `errorMessage = nil` で消えた知らせを言い直す）
+            errorMessage = Self.notLoadedMessage(unreadableAssets.count)
         }
+    }
+
+    /// 写真の一覧の分の、まだ読み終えていない写真を「もう一度読み込む」に回す（選び直しで読み込みが止まるとき・2026-12-25）。
+    /// 走っている読み込みの結果は捨てさせる（`generation` が合わなくなる）
+    /// - Returns: 回した写真があったか
+    private func setAsidePendingAssets() -> Bool {
+        guard !pendingAssets.isEmpty else { return false }
+        pickGeneration += 1
+        for id in pendingAssets { rememberPlace(of: id) }
+        unreadableAssets.append(contentsOf: pendingAssets.filter { !unreadableAssets.contains($0) })
+        pendingAssets = []
+        finishLoading()
+        return true
+    }
+
+    /// 読み込んでいない写真が残っている知らせ
+    private static func notLoadedMessage(_ count: Int) -> String {
+        L("読み込んでいない写真が\(count)枚あります", "\(count) photo(s) weren\u{2019}t loaded")
     }
 
     /// 読めなかった写真があるか（画面が「もう一度読み込む」を出す）。OS の写真選びの分（`unreadable`）と、
@@ -2370,9 +2452,7 @@ final class UploadViewModel: ObservableObject {
         pendingAssets = []
         let left = notLoaded.count + unreadableAssets.count
         finishLoading()
-        errorMessage = left > 0
-            ? L("読み込んでいない写真が\(left)枚あります", "\(left) photo(s) weren\u{2019}t loaded")
-            : nil
+        errorMessage = left > 0 ? Self.notLoadedMessage(left) : nil
     }
 
     /// 読み込み中の印と進み具合を下ろす（読み込みの終わり・やめたとき）
@@ -2470,6 +2550,11 @@ final class UploadViewModel: ObservableObject {
             }
             // 並べ終えるまでは「まだ」に数える（整えている間にやめたら、この1枚も読み直せるように残す）
             switch result {
+            case .success(let (_, url)) where Task.isCancelled:
+                // 整えている間に写真選びで選び直された（この読み込みは止められた）。ここで並べると、選び直した選択に
+                // 印が無いので「外した」と読まれて消える。「もう一度読み込む」に残す（2026-12-25）
+                if let url { try? FileManager.default.removeItem(at: url) }
+                fail(id)
             case .success(let (prepared, source)):
                 pendingAssets.removeAll { $0 == id }
                 loadProgress?.done += 1
@@ -3059,9 +3144,10 @@ final class UploadViewModel: ObservableObject {
     /// 送信の後始末で走らせる理由も無い（一部だけ上がった回の「残りは投稿できて
     /// いません」を、読み込みの知らせで消しかけた経緯がある）。
     /// **使うのは、送信の後始末と、1枚も読めていないうちに読み込みをやめたとき（`stopLoading`）と、読めなかった写真を外すとき
-    /// （`dropUnreadable`）と、写真の一覧から読み終えた写真に印を付けるとき（`readLibraryAssets`・2026-12-21）だけ。**
+    /// （`dropUnreadable`）と、写真の一覧から読み終えた写真に印を付けるとき（`readLibraryAssets`・2026-12-21）と、
+    /// 帯の × で外すとき（`removeUndoably`、写真の一覧の分を読んでいる間の `remove`）だけ。**
     /// どれも写真選びの分の読み込みは走っていない（送信中は選び直せない。やめたときは先に止めている。
-    /// 外すのは読み込み中でないときだけ。一覧の分は読み終えた1枚を足すだけ）
+    /// 外すのは読み込み中でないとき。一覧の分は読み終えた1枚を足す・外した1枚を抜くだけ）
     private func setSelectionQuietly(_ selection: [PhotosPickerItem]) {
         isSettingSelectionQuietly = true
         defer { isSettingSelectionQuietly = false }

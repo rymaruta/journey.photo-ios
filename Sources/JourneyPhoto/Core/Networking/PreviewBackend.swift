@@ -437,7 +437,7 @@ enum PreviewBackend {
                     "createdAt": ServerDate.string(now), "expiresAt": ServerDate.string(now.addingTimeInterval(24 * 3600)),
                 ]
                 for field in ["caption", "mediaType", "location", "coords", "song", "durationSec", "archive",
-                              "allowReplies", "texts", "songOnPhoto", "locationOnPhoto", "sharedPhotoId"] {
+                              "allowReplies", "texts", "songOnPhoto", "locationOnPhoto", "sharedPhotoId", "photoText"] {
                     if let value = json[field] { row[field] = value }
                 }
                 s.addStory(row)

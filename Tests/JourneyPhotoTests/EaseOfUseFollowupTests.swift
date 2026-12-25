@@ -86,17 +86,16 @@ final class EaseOfUseFollowupTests: XCTestCase {
         XCTAssertFalse(RecentSearchesStore.shows(query: "", words: []), "空の段を出した")
     }
 
-    /// 🔴 探す画面が言葉を覚え（右下の「検索」・欄を離れたとき）、欄が空なら段を出す
+    /// 🔴 探す画面が言葉を覚え（右下の「検索」）、欄が空なら段を出す
     func testSearchViewWiresRecentSearches() throws {
         let view = try AppSources.text("Sources/JourneyPhoto/Features/Search/SearchView+Input.swift")
         // 2026-11-15（札 #623）: 「検索」は文の読み取り（`readSentence`）も呼ぶので、1行の形から「onSubmit の中で覚える」に
         let submit = try XCTUnwrap(view.range(of: ".onSubmit {"), "右下の「検索」で何もしない")
-        // 2026-11-20（札 #662）: 「検索」は `submitFromKeyboard` が覚える。欄を離れたときは送った字（`searched`）だけ覚える
+        // 覚えるのは送ったときだけ（決まりは `SearchSubmit.Plan.remembers`・`SearchSubmitTests`）
         XCTAssertTrue(view[submit.upperBound...].prefix(200).contains("submitFromKeyboard()"), "右下の「検索」で何もしない")
         let keyboard = try XCTUnwrap(view.range(of: "private func submitFromKeyboard() {"))
-        XCTAssertTrue(view[keyboard.upperBound...].prefix(200).contains("rememberQuery(query)"), "右下の「検索」で言葉を覚えない")
-        XCTAssertTrue(view.contains(".onChange(of: fieldFocused) { _, focused in\n                    if !focused { rememberQuery(searched) }"),
-                      "欄を離れたときに言葉を覚えない")
+        XCTAssertTrue(view[keyboard.upperBound...].prefix(200).contains("apply(SearchSubmit.plan(.keyboard"), "右下の「検索」が決まりを通らない")
+        XCTAssertTrue(view.contains("if plan.remembers { rememberQuery(next) }"), "送った言葉を覚えない")
         // 2026-12-02（札 #797）: 最近の検索は欄を押した後の候補の中に出す
         XCTAssertTrue(view.contains("recentWords: RecentSearchesStore.shows(query: query, words: recentWords) ? recentWords : []"),
                       "最近の検索を候補に渡さない")

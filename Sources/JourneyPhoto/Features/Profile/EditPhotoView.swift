@@ -904,17 +904,35 @@ struct EditPhotoView: View {
         defer { isSaving = false }
         // 送る**前に**取る（待っている間に人が替わっていたら印を付けない）
         let owner = hidden.owner
+        let publicNow: Set<String>
+        do {
+            publicNow = try await publicIds(for: jobs)
+        } catch {
+            stopSaving(jobs, total: total, error: error)
+            return
+        }
         let outcome = await PostBatch.run(jobs.map(\.photo.id)) { id in
             guard let job = jobs.first(where: { $0.photo.id == id }) else { return }
-            try await send(job, owner: owner)
+            try await send(job, publicNow: publicNow, owner: owner)
         }
         if !outcome.done.isEmpty { onSaved(outcome.done) }
         guard let error = outcome.error else {
             dismiss()
             return
         }
+        stopSaving(jobs.filter { outcome.left.contains($0.photo.id) }, total: total, error: error)
+    }
+
+    /// 公開範囲だけを変える写真があるときだけ、いま公開中の自分の写真を読む（`EditVisibilityRules.patchToSend`）。
+    /// 読めなければ投げる——公開か分からないまま範囲だけを送ると、一覧に出ない写真になる
+    private func publicIds(for jobs: [EditPhotoChanges.Job]) async throws -> Set<String> {
+        guard jobs.contains(where: { EditVisibilityRules.needsCurrentVisibility($0.patch) }) else { return [] }
+        return EditVisibilityRules.publicIds(try await environment.photos.myPhotos())
+    }
+
+    /// 送れずに残った写真（`left`）を知らせる
+    private func stopSaving(_ left: [EditPhotoChanges.Job], total: Int, error: Error) {
         let reason = (error as? LocalizedError)?.errorDescription ?? L("もう一度お試しください", "Please try again")
-        let left = jobs.filter { outcome.left.contains($0.photo.id) }
         if left.count == total {
             saveError = reason
         } else {
@@ -923,14 +941,16 @@ struct EditPhotoView: View {
         }
     }
 
-    private func send(_ job: EditPhotoChanges.Job, owner: String?) async throws {
+    private func send(_ job: EditPhotoChanges.Job, publicNow: Set<String>, owner: String?) async throws {
+        let patch = EditVisibilityRules.patchToSend(job.patch, isPublicNow: publicNow.contains(job.photo.id))
         let dealt: TrunkDealt
         do {
-            dealt = try await environment.photos.update(photoId: job.photo.id, patch: job.patch)
+            dealt = try await environment.photos.update(photoId: job.photo.id, patch: patch)
         } catch where job.photo.id != photo.id && SocialService.isNotFound(error) {
             // 別の端末で先に消したほかの写真。残りを止めない
             return
         }
+        // 本人が公開を切り替えた回だけ（範囲だけを変えて `published` を添えた回は含めない）
         guard let published = job.patch.published else { return }
         // 旅のトランク（2026-10-17）: 下書きを初めて公開した回は、投稿と同じく届いた画面（または一言）を出す。
         // 出すのはこの画面が閉じてから（`RootView` が待つ）

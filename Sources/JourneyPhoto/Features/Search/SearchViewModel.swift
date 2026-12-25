@@ -201,11 +201,17 @@ final class SearchViewModel: ObservableObject {
         refreshTagChips()
     }
 
-    /// 季節・時間帯をまとめて外す。**画面にボタンは置いていない**（札を押し直せば1つずつ外れる）。
-    /// 試験と、これから置く「すべて外す」のための口
+    /// 季節・時間帯をまとめて外す。**画面にボタンは置いていない**（札を押し直せば1つずつ外れる）
     func clearTimeFilter() {
         timeFilter = ShootingTime.Filter()
         refreshTagChips()
+    }
+
+    /// 種類・カテゴリ・季節と時間帯を全部外す（使う人が替わったとき）。並びはそのまま
+    func clearFilters() {
+        scope = .all
+        category = nil
+        clearTimeFilter()
     }
 
     /// 読み込んだ写真そのもの。**スポットの画面に渡す**

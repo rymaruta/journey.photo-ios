@@ -30,6 +30,8 @@ struct StoryTextTypingView: View {
     /// 測れていなければ 0（打つ画面の大きさで代える）
     let canvas: CGSize
     let photo: CGRect
+    /// 打ち終えたらほかの写真にも入れるか。nil なら出さない（写真が1枚・置いてある文字を直すとき）
+    var allShots: Binding<Bool>? = nil
     /// ゴミ箱。**打っている札を消す**（呼ぶ側が空にして `onDone` と同じ片付けを通す）
     var onDelete: () -> Void
     /// 「キャンセル」。**打ち始める前に戻す**（新しく足した札なら消す・直していた札は直す前に戻す。
@@ -123,6 +125,7 @@ struct StoryTextTypingView: View {
                             }
                         }
                     }
+                    if let allShots { allShotsButton(allShots) }
                     if overlay.kind.hasTypography {
                         paletteRow
                             .padding(.bottom, 8)
@@ -250,6 +253,27 @@ struct StoryTextTypingView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
+    }
+
+    /// 「すべてに入れる」（押すたびに入り切り）。写真の上なので白い字に黒の地
+    private func allShotsButton(_ on: Binding<Bool>) -> some View {
+        Button { on.wrappedValue.toggle() } label: {
+            HStack(spacing: 6) {
+                Image(systemName: on.wrappedValue ? "checkmark.circle.fill" : "circle")
+                Text(L("すべてに入れる", "Add to all"))
+            }
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 36)
+            .background(Color.black.opacity(0.6), in: Capsule())
+            .frame(minHeight: WebTheme.minTapTarget)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(L("選んだ写真すべてに、同じ文字を入れます", "Adds the same text to every photo"))
+        .accessibilityAddTraits(on.wrappedValue ? .isSelected : [])
+        .accessibilityIdentifier("story.typing.allShots")
     }
 
     // MARK: - 打つ欄（仕上がりと同じ見た目）

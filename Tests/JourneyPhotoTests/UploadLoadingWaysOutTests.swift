@@ -318,6 +318,57 @@ final class UploadLoadingWaysOutTests: XCTestCase {
         XCTAssertEqual(model.items.count, 2)
     }
 
+    /// 🔴 一覧の写真を読んでいる途中に帯の × で1枚外しても、残りは最後まで読む（2026-12-25）
+    func testRemovingOnePhotoKeepsLoadingTheRest() async {
+        let model = model()
+        let gate = Gate()
+        model.readLibraryAsset = { id, _ in
+            if id == "b" { await gate.wait() }
+            return Data([1])
+        }
+        let load = Task { await model.loadLibraryAssets(["a", "b", "c"]) }
+        await waitUntil("1枚目が並ぶ") { model.items.count == 1 }
+        XCTAssertFalse(model.removeUndoably(model.items[0].id), "読み込み中は戻せる形にしない")
+        XCTAssertTrue(model.items.isEmpty)
+        XCTAssertTrue(model.pickerItems.isEmpty, "外した写真の印が残った")
+        XCTAssertTrue(model.isLoadingPicked, "1枚外しただけで読み込みが止まった")
+        gate.open()
+        await load.value
+        XCTAssertEqual(model.items.map(\.pickerItem?.itemIdentifier), ["b", "c"], "残りの写真が並ばない")
+        XCTAssertTrue(model.unreadableAssets.isEmpty)
+        XCTAssertNil(model.errorMessage)
+    }
+
+    /// 一覧の写真を読んでいる間は「ライブラリから選ぶ」を開かせない。それでも選び直しが届いたら、
+    /// 読み終えていない写真を「もう一度読み込む」に残す（2026-12-25）
+    func testPickingWhileLoadingNeverLosesPhotos() async {
+        let model = model()
+        let gate = Gate()
+        model.readLibraryAsset = { id, _ in
+            if id == "b" { await gate.wait() }
+            return Data([1])
+        }
+        model.loadPickedData = { _ in Data([2]) }
+        XCTAssertTrue(model.canOpenLibrary)
+        let load = Task { await model.loadLibraryAssets(["a", "b", "c"]) }
+        await waitUntil("1枚目が並ぶ") { model.items.count == 1 }
+        XCTAssertFalse(model.canOpenLibrary, "読み込み中に選び直せる")
+
+        model.pickerItems = [PhotosPickerItem(itemIdentifier: "a"), PhotosPickerItem(itemIdentifier: "x")]
+        await waitUntil("足した1枚が並ぶ") { model.items.count == 2 && !model.isLoadingPicked }
+        gate.open()
+        _ = await load.value
+        XCTAssertEqual(model.items.map(\.pickerItem?.itemIdentifier), ["a", "x"])
+        XCTAssertEqual(Set(model.unreadableAssets), ["b", "c"], "読み終えていない写真が黙って消えた")
+        XCTAssertTrue(model.canRetryUnreadable)
+        XCTAssertEqual(model.errorMessage, L("読み込んでいない写真が2枚あります", "2 photo(s) weren\u{2019}t loaded"))
+        XCTAssertTrue(model.canOpenLibrary, "読み込みが終わったのに選べない")
+
+        model.retryUnreadable()
+        await waitUntil("読み直した2枚が並ぶ") { model.items.count == 4 && !model.isLoadingPicked }
+        XCTAssertTrue(model.unreadableAssets.isEmpty)
+    }
+
     /// 写真選びの上限は「10 − 印の付かない写真」。印の付く写真は写真選びの側が数える
     func testPickerLimitCountsPhotosThatCannotBeMarked() async {
         let model = model()

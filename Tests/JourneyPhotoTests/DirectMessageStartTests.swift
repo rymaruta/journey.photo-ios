@@ -173,6 +173,25 @@ final class DirectMessageStartTests: XCTestCase {
         XCTAssertEqual(DMStart.loadOutcome(blocked, starting: true), .failed)
     }
 
+    /// 「これから始まる」と読むのは、始める入口から開いて、まだ一度も読めておらず、ブロックしていない相手だけ。
+    /// 会話 → プロフィールでブロックして戻ると、やりとりが残ったまま新しい会話の画面になっていた（2026-12-25）
+    func testBlockedOrAlreadyReadConversationDoesNotStartOver() async {
+        XCTAssertTrue(DMStart.startsNew(hasSeed: true, hasRead: false, blocked: false))
+        XCTAssertFalse(DMStart.startsNew(hasSeed: false, hasRead: false, blocked: false), "受信箱から開いた会話の 404 を新しい会話にした")
+        XCTAssertFalse(DMStart.startsNew(hasSeed: true, hasRead: true, blocked: false), "読めていた会話の 404 を新しい会話にした")
+        XCTAssertFalse(DMStart.startsNew(hasSeed: true, hasRead: false, blocked: true), "ブロックした相手と新しい会話を始めさせた")
+        let missing = DMService.Refused(status: 404, message: "会話が見つかりません", code: "notFound")
+        XCTAssertEqual(DMStart.loadOutcome(missing, starting: DMStart.startsNew(hasSeed: true, hasRead: true, blocked: true)),
+                       .unavailable, "ブロックして戻ったのに「ブロック中です」にならない")
+    }
+
+    /// まだ会話の無い相手の画面を開いている間に、相手から先に届いた: できた会話をはじめから読む（2026-12-25）
+    func testArrivalBeforeTheFirstMessageAdoptsTheConversation() async {
+        XCTAssertTrue(DMStart.adoptsOnArrival(isNew: true, hasRead: false), "届いた通が画面に出ない")
+        XCTAssertFalse(DMStart.adoptsOnArrival(isNew: false, hasRead: true), "読めている会話を毎回はじめから読む")
+        XCTAssertFalse(DMStart.adoptsOnArrival(isNew: false, hasRead: false))
+    }
+
     /// 承認前の残りは、会話を読めるまで手元で数え、読めたらサーバーの値を使う
     func testRemainingBeforeApprovalCountsLocallyUntilTheConversationExists() async {
         XCTAssertEqual(DMStart.remainingBeforeApproval(isNew: true, newSent: 0, server: nil), DMRules.requestLimit)

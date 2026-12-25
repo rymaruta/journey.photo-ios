@@ -1,3 +1,4 @@
+import enum StoreKit.StoreKitError
 import XCTest
 @testable import JourneyPhoto
 #if canImport(FoundationNetworking)
@@ -145,6 +146,14 @@ final class ProPurchaseTests: XCTestCase {
         XCTAssertFalse(PurchaseDelivery.belongsToSomeoneElse(appAccountToken: AppAccountToken.make(userId: b), userId: b))
         // 印の無い取引（コードで買った等）はサーバーに任せる
         XCTAssertFalse(PurchaseDelivery.belongsToSomeoneElse(appAccountToken: nil, userId: b))
+    }
+
+    /// 復元の途中でやめた回は「復元できる購入はありませんでした」と言わない（調べ終えていない）。つながらない回は失敗と言う
+    func testCancelledRestoreIsNotNothing() {
+        XCTAssertEqual(StoreService.restoreOutcome(syncError: StoreKitError.userCancelled), .cancelled)
+        guard case .failed = StoreService.restoreOutcome(syncError: URLError(.notConnectedToInternet)) else {
+            return XCTFail("つながらない回を失敗と言わない")
+        }
     }
 
     /// 🔴 **読み込みの最中に来た `loadProducts(force: true)`（購入の口）は、走っている読み込みを待つ**。

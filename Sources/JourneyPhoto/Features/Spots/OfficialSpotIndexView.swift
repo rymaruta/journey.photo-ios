@@ -33,6 +33,8 @@ struct OfficialSpotIndexView: View {
     @State private var depth = SpotDetailNeeds.ListDepth()
     /// 出す段（入力が変わったときだけ作る・`Inputs`）。作る前は nil（「見つかりませんでした」と言わない）
     @State private var built: [RegionList.Section]?
+    /// `built` を作ったときの絞る字。開け閉めはこれで見る（作り直している間に、前の段を絞った形で開かない）
+    @State private var builtQuery = ""
     /// 見出しの開け閉めと見ていた位置（端末に覚える・`SpotIndexFolds`）
     @State private var folds = SpotIndexFolds()
     /// 探す欄で絞っている間だけの開け閉め（覚えない・字を替えたら既定に戻す）
@@ -86,8 +88,18 @@ struct OfficialSpotIndexView: View {
         Inputs(query: query, here: here, detailed: detailed, aliases: aliases)
     }
 
-    private func rebuild() {
-        built = SpotPrefectureIndex.listSections(spots: detailed ?? spots, query: query, aliases: aliases, from: here)
+    /// 段を作る（全件をなめるので主スレッドの外で・場所から探すの一覧 `PlaceSpotListView` と同じ作り・2026-12-25）。
+    /// 作っている間は前の段を出したまま。次の字を打ったら前の分は取り消す
+    private func rebuild() async {
+        let rows = detailed ?? spots, text = query, names = aliases, from = here
+        let next = await OffMain.run {
+            SpotPrefectureIndex.listSections(spots: rows, query: text, aliases: names, from: from)
+        }
+        guard !Task.isCancelled else { return }
+        // 絞る字を替えたら、絞っている間の開け閉めは既定（開く）に戻す
+        if text != builtQuery { filterFolds = SpotIndexFolds() }
+        builtQuery = text
+        built = next
     }
 
     private var here: Photo.Coords? {
@@ -97,7 +109,7 @@ struct OfficialSpotIndexView: View {
         return nil
     }
 
-    private var filtering: Bool { !MapSearch.fold(query).isEmpty }
+    private var filtering: Bool { !MapSearch.fold(builtQuery).isEmpty }
 
     /// 段が開いているか。絞っている間は絞っている間の開け閉め
     private func isOpen(_ section: RegionList.Section, among count: Int) -> Bool {
@@ -208,11 +220,8 @@ struct OfficialSpotIndexView: View {
             guard built == nil else { return }
             // 覚えた開け閉めは段を作る前に読む（既定の形を一瞬出してから閉じ直さない）
             folds = foldStore.load()
-            rebuild()
         }
-        .onChange(of: inputs) { _, _ in rebuild() }
-        // 絞る字を替えたら、絞っている間の開け閉めは既定（開く）に戻す
-        .onChange(of: query) { _, _ in filterFolds = SpotIndexFolds() }
+        .task(id: inputs) { await rebuild() }
         .onDisappear { saveAnchor(built ?? []) }
         .onChange(of: scenePhase) { _, phase in if phase != .active { saveAnchor(built ?? []) } }
         .task {

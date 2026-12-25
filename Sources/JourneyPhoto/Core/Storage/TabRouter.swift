@@ -170,6 +170,20 @@ final class TabRouter: ObservableObject {
         return pendingPost
     }
 
+    /// 投稿の画面を開く前に、出ている画面が閉じきるのを待つ（最大およそ3秒・`RootView`）。空いたら true。
+    /// `closing` は確かめるたびに先に呼ぶ（受信箱とお知らせのシートを閉じる。上に別の画面が重なっていて閉じられなかった回も、
+    /// それが閉じたら次の回で閉じる）
+    static func waitUntilFree(tries: Int = 20, closing: @MainActor () -> Void = {}, isFree: @MainActor () -> Bool,
+                              sleep: @MainActor () async -> Void = { try? await Task.sleep(nanoseconds: 150_000_000) }) async -> Bool {
+        for _ in 0..<tries {
+            closing()
+            if isFree() { return true }
+            await sleep()
+            if Task.isCancelled { return false }
+        }
+        return isFree()
+    }
+
     /// **下書きの一覧から下書きを開く**（2026-10-29・#400「下書きを複数持つ」）。開くのは下の「投稿」と同じ
     /// 投稿・ストーリーの画面（`RootView`）——写して作らない。回数で伝えるのは上と同じ理由
     @Published private(set) var draftRequests = 0

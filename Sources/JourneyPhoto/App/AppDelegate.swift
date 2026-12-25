@@ -173,8 +173,16 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
             defer { window.end() }
             let failureInfo = NotificationActions.failureUserInfo(userInfo, step: step)
             let sent = await NotificationActionPerformer.perform(step)
-            if !sent {
+            guard sent else {
                 await NotificationActionPerformer.noteFailure(step, userInfo: failureInfo)
+                return
+            }
+            // 返信できたら、アイコンの数字と同じ会話の知らせを合わせる。**送れたことを先に確定する**ので、終わりの合図を
+            // 待たせず、別の窓で行う（時間切れなら途中でやめるだけ・次に開いたときに合う）
+            let settling = BackgroundWindow(name: "notification-action-badge")
+            Task { @MainActor in
+                defer { settling.end() }
+                await NotificationActionPerformer.settleAfterReply(step)
             }
             return
         }

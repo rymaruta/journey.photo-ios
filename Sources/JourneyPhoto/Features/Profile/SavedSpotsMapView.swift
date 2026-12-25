@@ -58,6 +58,8 @@ struct SavedSpotsMapView: View {
     /// 地図に置けない場所の一覧（札の下の行から開くシート）と、そこから開いた場所
     @State private var showUnplaced = false
     @State private var openedUnplaced: String?
+    /// 開いた行の写し。**開いた先で「行きたい」を外すと `split` から消える**ので、見ている頁はこれから出す
+    @State private var openedItem: SavedSpotsMap.Item?
 
     /// 選んだ順の場所（並べ方は作る流れが決める・`TripDraft.plan`）
     private var selectedItems: [SavedSpotsMap.Item] {
@@ -115,7 +117,7 @@ struct SavedSpotsMapView: View {
     /// 地図に置けない場所のシートの中
     private var unplacedSheet: some View {
         NavigationStack {
-            ScrollView { unplacedList { openedUnplaced = $0.key }.viewTypeBoundary().padding(.vertical, JPSpace.m) }
+            ScrollView { unplacedList { openedItem = $0; openedUnplaced = $0.key }.viewTypeBoundary().padding(.vertical, JPSpace.m) }
                 .webScreen()
                 .navigationTitle(L("地図に置けない場所", "Not on the map"))
                 .navigationBarTitleDisplayMode(.inline)
@@ -545,12 +547,14 @@ struct SavedSpotsMapView: View {
 
     private func open(_ item: SavedSpotsMap.Item) {
         guard item.canOpen else { return }
+        openedItem = item
         opened = item.key
     }
 
     @ViewBuilder
     private func destination(for key: String) -> some View {
-        let item = split.pinned.first { $0.key == key } ?? split.unplaced.first { $0.key == key }
+        let item = openedItem?.key == key ? openedItem
+            : split.pinned.first { $0.key == key } ?? split.unplaced.first { $0.key == key }
         switch item?.target {
         case .place(let place):
             SpotDetailView(spot: place, photos: photos)

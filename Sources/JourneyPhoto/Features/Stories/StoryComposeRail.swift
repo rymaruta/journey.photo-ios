@@ -6,6 +6,8 @@ import Foundation
 /// 「でもボタン多すぎるな」（2026-12-21）。前は写真の下に名前つきの札が4つ（`StoryTool`）と
 /// 「フォロワー ⌄」「シェアする」の2段、右上に「フィルター」「描く」「…」が並んでいた。
 /// いまは右の丸3つ（文字・足す・整える）にまとめ、足す・整えるは押した時だけ名前つきの一覧で開く。
+/// 文字は押したらすぐ写真の上で打つ（2026-12-22 owner「ストーリーのもじをかく、ひとことを書く同じ機能だとおもう
+/// まとめて」。前は「文字を書く」「ひとことを書く」を選ばせていた）。
 /// 下は「シェアする」1つ、見せる相手と下書き保存は上の段（`StoryComposerView.topBar`）。
 ///
 /// **何を出すかの決め方はここだけ**（SwiftUI に触らない）。画面はこの値を描くだけにして、
@@ -77,8 +79,7 @@ enum StoryComposeRail {
         /// 読み上げの補い（開くと何が出るか）
         var accessibilityHint: String {
             switch self {
-            case .text: return L("写真の上に文字を書くか、写真の下にひとことを書くかを選びます",
-                                 "Choose to add text on the photo or write a caption below it")
+            case .text: return L("写真の上に文字を書きます", "Add text on the photo")
             case .add: return L("スタンプ、曲、撮影地、描く", "Stickers, song, place, draw")
             case .adjust: return L("フィルター、表示時間など", "Filters, duration and more")
             }
@@ -92,47 +93,6 @@ enum StoryComposeRail {
             case .adjust: return "story.rail.adjust"
             }
         }
-    }
-
-    // MARK: 「文字」を押したときの選択肢
-
-    enum TextChoice: CaseIterable, Equatable {
-        /// 写真の上に動かせる文字を置く（前の「文字」の札と同じ）
-        case placeOnPhoto
-        /// 写真の下のひとこと（前の「…」の「ひとことを書く／直す」と同じ）
-        case caption
-
-        /// 選択肢の言葉。ひとことが入っていれば「ひとことを直す」（前の「…」と同じ言い方）
-        func title(captionEmpty: Bool) -> String {
-            switch self {
-            case .placeOnPhoto: return L("文字を書く", "Add text")
-            case .caption: return captionEmpty ? L("ひとことを書く", "Write a caption")
-                                               : L("ひとことを直す", "Edit caption")
-            }
-        }
-
-        var identifier: String {
-            switch self {
-            case .placeOnPhoto: return "story.text.onPhoto"
-            case .caption: return "story.text.caption"
-            }
-        }
-    }
-
-    static let textChoiceTitle = L("文字", "Text")
-
-    /// 選んでから開くまで待つ時間。**選択肢が閉じ切ってから開く**——閉じる動きの最中に打つ画面を開くと、
-    /// キーボードが出ないことがある（トレイの `pendingPick`・前の「…」の「ひとことを書く」と同じ理由・同じ 350ms）。
-    /// 文字を書くときも、ひとことを書くときも同じ
-    static func openDelay(after choice: TextChoice) -> Duration {
-        switch choice {
-        case .placeOnPhoto, .caption: return .milliseconds(350)
-        }
-    }
-
-    /// 待ち明けに写真の上の文字を開いてよいか。待つ間に別の物を打ち始めていない・押したときと同じ1枚のときだけ
-    static func opensAfterWait(typing: Bool, pressedShot: UUID?, currentShot: UUID?) -> Bool {
-        !typing && pressedShot != nil && pressedShot == currentShot
     }
 
     // MARK: 上の段の「下書きに保存」
@@ -161,6 +121,15 @@ enum StoryComposeRail {
 
     // MARK: 「追加」の一覧
 
+    /// 一覧の絵。**意味の合う SF Symbols が無いもの（スタンプ）だけ、アプリの絵を使う**（2026-12-22 owner
+    /// 「スタンプ、曲、撮影地などのアイコンはもっと適したアイコンあるとおもう」）
+    enum Icon: Equatable {
+        /// SF Symbols の名前
+        case system(String)
+        /// `Assets.xcassets` の絵の名前（型抜き・地の色に染まる）
+        case asset(String)
+    }
+
     enum AddItem: CaseIterable, Equatable {
         case sticker, song, place, draw
 
@@ -173,12 +142,13 @@ enum StoryComposeRail {
             }
         }
 
-        var symbol: String {
+        var icon: Icon {
             switch self {
-            case .sticker: return StoryTool.sticker.symbol
-            case .song: return StoryTool.song.symbol
-            case .place: return StoryTool.place.symbol
-            case .draw: return "pencil.tip.crop.circle"
+            case .sticker: return StoryTool.sticker.icon
+            case .song: return StoryTool.song.icon
+            case .place: return StoryTool.place.icon
+            // 鉛筆と線（前の「丸の中のペン先」は、何をする物か読み取れなかった）
+            case .draw: return .system("pencil.and.scribble")
             }
         }
 

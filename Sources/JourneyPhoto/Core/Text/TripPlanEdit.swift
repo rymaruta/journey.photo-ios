@@ -376,6 +376,14 @@ enum TripPlanEdit {
             .min { abs($0 - item) < abs($1 - item) }
     }
 
+    /// 開いたときの項目（`original`）を別の場所に替える。同じ日にもう無ければ `nil`（何も替えない・呼ぶ側が知らせる）
+    static func replacing(_ days: [TripDay], day: Int, item: Int, original: TripItem, with new: TripItem) -> [TripDay]? {
+        guard let at = locate(days, day: day, item: item, original: original) else { return nil }
+        var out = days
+        out[day].items[at] = new
+        return out
+    }
+
     /// 送るひとこと（空なら `nil`）
     static func noteToSend(_ raw: String) -> String? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
