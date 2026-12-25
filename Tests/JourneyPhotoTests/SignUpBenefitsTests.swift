@@ -84,6 +84,13 @@ final class SignUpBenefitsTests: XCTestCase {
         XCTAssertTrue(view.contains(".signInPrompt(ask: $signInAsk, open: $signInOpen)"))
         XCTAssertFalse(view.contains("signInAsk = "), "確かめの窓を挟むと押す回数が増える")
         XCTAssertFalse(view.contains("SignInView("), "ログイン画面を作り直している")
+        // 押した札を覚えてから開く。どの札でもない下の2つは、前に押した札を忘れてから開く（`SignUpNextStep`）
+        XCTAssertTrue(view.contains("SignUpNextStep.shared.remember(benefit)\n                        signInOpen = SignInRequest(reason: benefit.signUpReason"),
+                      "札を押しても続きを覚えない")
+        for reason in ["signUpActionReason", "actionReason"] {
+            XCTAssertTrue(view.contains("SignUpNextStep.shared.forget()\n                    signInOpen = SignInRequest(reason: SignUpBenefit.\(reason)"),
+                          "下のボタンから入った人に、前に押した札の画面が開く: \(reason)")
+        }
     }
 
     /// ホームの並びの、季節の段とおすすめの人の後ろ・残りの写真の前に1回だけ

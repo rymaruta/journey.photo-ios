@@ -55,6 +55,8 @@ final class SignInAskSignUpTests: XCTestCase {
         XCTAssertEqual(SignInPromptOpening.opened(from: SignInRequest(reason: "x", signUpReason: "y")).entry, .signUp)
         XCTAssertTrue(prompt.contains("SignInSheet(reason: request.reason, entry: request.entry)"), "開く側をシートに渡していない")
         XCTAssertTrue(prompt.contains("SignInView(reason: reason, entry: entry)"), "開く側をログイン画面に渡していない")
+        XCTAssertTrue(prompt.contains("SignUpNextStep.shared.sheetClosed(userId: auth.userId, reopened: open != nil)"),
+                      "ログインせずに閉じても、ホームの札の続きを忘れない")
     }
 
     /// ログイン画面は**開いたときの側を選ぶだけ**。登録の側は今の「新規登録」を押した後と同じ `.signUp`

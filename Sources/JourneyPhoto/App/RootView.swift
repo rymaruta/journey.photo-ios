@@ -1701,6 +1701,13 @@ struct RootView: View {
         PostRequestGate.opens(busy: postScreensShown) && !ModalProbe.isPresenting()
     }
 
+    /// 登録した人の続き（`SignUpNextStep`）を開けるか。ログインの画面が閉じきっていて、ほかの画面（投稿、お知らせ、受信箱、
+    /// 起動の案内、はじめての硬貨）も出ていない・出かけていないとき。同じ瞬間に2つ出すと、片方が黙って出ない
+    private func signUpNextMayOpen() -> Bool {
+        postScreensAreFree() && !ModalProbe.isTransitioning() && !showNotifications && !showMessages && !showMenu
+            && !showWhatsNew && foundingGiftName == nil && trunkWelcomeGrant == nil
+    }
+
     /// 受信箱とお知らせのシートを閉じ、閉じきってから投稿の画面を開く
     private func choosePostAfterHeaderSheets(_ kind: PostEntry) {
         Task { @MainActor in
@@ -1887,9 +1894,13 @@ struct RootView: View {
         // 出てきた瞬間（`onAppear` で待ちを作った直後）にも走って、
         // 冷えた起動で押した分を自分で消してしまう。`onChange` は初回に走らない
         // （ログインの確認が終わった nil → ID は「替わった」ではない）
-        .onChange(of: auth.userId) { previous, _ in
+        .onChange(of: auth.userId) { previous, userId in
             if previous != nil { cancelActivityWait() }
             awayDigest = nil
+            // ホームの「登録するとできること」の札から入った人は、押した札の画面へ進む
+            SignUpNextStep.shared.userChanged(from: previous, to: userId, current: { auth.userId },
+                                              isFree: { signUpNextMayOpen() },
+                                              open: { SignUpNextStep.open($0, router: tabRouter, toasts: toasts) })
         }
         // **前面に戻ったら数え直す。** 裏にいる間に届いた通知の分が、
         // お知らせを開くかログインし直すまでベルに出ていなかった
