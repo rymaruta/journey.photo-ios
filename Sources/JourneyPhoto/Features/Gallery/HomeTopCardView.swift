@@ -159,85 +159,8 @@ struct HomeTopCardView: View {
         // 「おすすめ」の写真の大1→2→2 の後ろへ移した**（札の「AUTUMN SPOT」との2段続きが解け、切り替えが1画面目に上がる）。
         // 中身はここで決めて `seasonShelf` で渡す（札の並びは**1回だけ計算して**、札と段の両方に使う）
         let choices = self.choices
-        content(choices)
-            // UI テストのときだけ: 札の小さい行（出典）の幅と札の背を、札の外の見えない要素に出す（`TopCardProbe`・2026-11-14）
-            .overlayPreferenceValue(TopCardProbeKey.self) { values in
-                LayoutProbe(identifier: "home.topCard.probe", value: values.joined(separator: " | "))
-            }
-            .fullScreenCover(isPresented: $showSwipe, onDismiss: { swipeStarted = SpotSwipeProgress().started }) {
-                SpotSwipeView()
-            }
-            // 先頭の旅行プランの札の「旅行プランを作る」。作ったプランを開いたら、戻ったときに札を読み直す
-            .wishlistTripCreate(isPresented: $showWishlistCreate) { reloadPlansOnReturn = true }
-            // 先頭の札の「開く」「一覧を開く」（日付の無いプラン・過ぎた旅だけの人）。戻ったら札を読み直す
-            .navigationDestination(item: $planTarget) { target in
-                Group {
-                    switch target {
-                    case .plan(let planId): TripPlanOpenView(planId: planId)
-                    case .list: TripPlansView()
-                    }
-                }
-                .onAppear { reloadPlansOnReturn = true }
-            }
-            .task(id: wishCountKey) { await countWishPlaces() }
-            // 行きたい場所が変わったら（払う画面で足した・外した）、見えている間だけ数え直す（見えていない間は戻ったとき）
-            .onChange(of: wishlist.spotIds) { _, ids in
-                if isShown { wishedKeys = ids }
-            }
-            // 友達の行きたい場所の札の「話す」（札 #710 の案9）
-            .sheet(item: $friendTalk) { hit in
-                FriendWishTalkSheet(photo: hit.photo, place: hit.place, peerId: hit.ownerId)
-            }
-            .onChange(of: shelfKey(choices), initial: true) { _, _ in
-                seasonShelf = visibleShelf(choices).map { HomeSeasonShelfSlot(shelf: $0, spots: spots) }
-                PerfRecorder.shared.mark("home.seasonShelf.set")   // 起動直後の停止の切り分け（UI テストのときだけ・2026-11-07）
-            }
-            .task(id: "\(auth.userId ?? "-")#\(reloadToken)#\(returnReloads)") { await load() }
-            .task { await loadSpots() }
-            // 写真の無い観光スポットへの誘いが数える、自動の結びの表（ログイン中だけ・索引と同じ控えの口）
-            .task(id: "links#\(auth.userId ?? "-")#\(reloadToken)") {
-                guard auth.userId != nil else { return }
-                let links = await environment.spots.fetchPhotoLinks()
-                if !Task.isCancelled { invite.useLinks(links) }
-            }
-            // 札・段・当日の行に出るスポットの詳細（写真・季節の文）。分けた置き場の索引だけの行のときだけ読む
-            // （`SpotDetailNeeds`・2026-10-07）。重ねたら鍵が空になって止まる
-            .task(id: SpotDetailNeeds.key(detailNeeds(choices))) { await loadDetails(choices) }
-            // 日が進んだら今日の一問も取り直す（ホームのまま 0 時を過ぎた回）
-            .task(id: "\(reloadToken)#\(cardsDay)") { await loadQuiz() }
-            // ホームのまま 0 時を過ぎたら札と段を今日へ（`advanceDay`・壁時計で確かめ直す）
-            .task(id: cardsDay) { await waitForNextDay() }
-            // 前面に戻ったら、一問の読み直しを待たずに日を確かめる（ホームが見えているときだけ）
-            .onChange(of: scenePhase) { _, phase in
-                if phase == .active, isShown { advanceDay() }
-                // 札から消した旅行プラン: 裏に回ったら6秒を待たずに送る・前面に戻ったら送れなかった分を送り直す
-                if phase == .background { removal.commitNow() }
-                if phase == .active { resumeRemovals() }
-            }
-            // 電波が戻ったら、圏外で送れなかった削除を送り直す
-            .onChange(of: connectivity.isOffline) { _, offline in
-                if !offline { resumeRemovals() }
-            }
-            .confirmationDialog(HomeTripCardMenu.confirmTitle(confirmingEveryone.map(\.displayTitle) ?? ""),
-                                isPresented: Binding(get: { confirmingEveryone != nil },
-                                                     set: { if !$0 { confirmingEveryone = nil } }),
-                                titleVisibility: .visible) {
-                Button(HomeTripCardMenu.confirmButton, role: .destructive) {
-                    if let plan = confirmingEveryone { remove(plan, .deleteForEveryone) }
-                    confirmingEveryone = nil
-                }
-                Button(Labels.Common.cancel, role: .cancel) { confirmingEveryone = nil }
-            } message: {
-                Text(HomeTripCardMenu.confirmMessage)
-            }
-            // ホームに戻ってきたら、開いた一冊の印を読み直す（札を下げる）。
-            // 札から旅行プランを開いていたら、プランも読み直す（`.task` の鍵を変えて）
-            //
-            // 🔴 **開いた印を読み直すのはここと人が替わったときだけ。** 読み込み（`load`）で
-            // 読み直すと、一冊を読んでいる最中に前面へ戻った合図で札が差し替わり、
-            // 押した元のリンクが消えて一冊の画面が閉じることがある
-            .onAppear { cameIntoView() }
-            .onDisappear { wentOutOfView() }
+        cardsReturn(choices)
+            .viewTypeBoundary()
             // 送って流れ出た・戻った（`scrolledAway`）も、画面に出た・出なくなったと同じに扱う
             .onChange(of: scrolledAway) { _, away in
                 if away { wentOutOfView() } else { cameIntoView() }
@@ -273,6 +196,102 @@ struct HomeTopCardView: View {
             .fullScreenCover(item: $todayStory) { seed in
                 NavigationStack { StoryComposerView(seed: seed) }
             }
+    }
+
+    /// 札の並びと、札から開く画面（いちばん内側の段。段の頭は型の境目で切る・`ScreenTypeStackTests`・札 #1074）
+    private func cardsOpening(_ choices: [HomeTopCard.Choice]) -> some View {
+        content(choices)
+            .viewTypeBoundary()
+            // UI テストのときだけ: 札の小さい行（出典）の幅と札の背を、札の外の見えない要素に出す（`TopCardProbe`・2026-11-14）
+            .overlayPreferenceValue(TopCardProbeKey.self) { values in
+                LayoutProbe(identifier: "home.topCard.probe", value: values.joined(separator: " | "))
+            }
+            .fullScreenCover(isPresented: $showSwipe, onDismiss: { swipeStarted = SpotSwipeProgress().started }) {
+                SpotSwipeView()
+            }
+            // 先頭の旅行プランの札の「旅行プランを作る」。作ったプランを開いたら、戻ったときに札を読み直す
+            .wishlistTripCreate(isPresented: $showWishlistCreate) { reloadPlansOnReturn = true }
+            // 先頭の札の「開く」「一覧を開く」（日付の無いプラン・過ぎた旅だけの人）。戻ったら札を読み直す
+            .navigationDestination(item: $planTarget) { target in
+                Group {
+                    switch target {
+                    case .plan(let planId): TripPlanOpenView(planId: planId)
+                    case .list: TripPlansView()
+                    }
+                }
+                .onAppear { reloadPlansOnReturn = true }
+            }
+    }
+
+    /// 読み込みの段
+    private func cardsLoading(_ choices: [HomeTopCard.Choice]) -> some View {
+        cardsOpening(choices)
+            .viewTypeBoundary()
+            .task(id: wishCountKey) { await countWishPlaces() }
+            // 行きたい場所が変わったら（払う画面で足した・外した）、見えている間だけ数え直す（見えていない間は戻ったとき）
+            .onChange(of: wishlist.spotIds) { _, ids in
+                if isShown { wishedKeys = ids }
+            }
+            // 友達の行きたい場所の札の「話す」（札 #710 の案9）
+            .sheet(item: $friendTalk) { hit in
+                FriendWishTalkSheet(photo: hit.photo, place: hit.place, peerId: hit.ownerId)
+            }
+            .onChange(of: shelfKey(choices), initial: true) { _, _ in
+                seasonShelf = visibleShelf(choices).map { HomeSeasonShelfSlot(shelf: $0, spots: spots) }
+                PerfRecorder.shared.mark("home.seasonShelf.set")   // 起動直後の停止の切り分け（UI テストのときだけ・2026-11-07）
+            }
+            .task(id: "\(auth.userId ?? "-")#\(reloadToken)#\(returnReloads)") { await load() }
+            .task { await loadSpots() }
+            // 写真の無い観光スポットへの誘いが数える、自動の結びの表（ログイン中だけ・索引と同じ控えの口）
+            .task(id: "links#\(auth.userId ?? "-")#\(reloadToken)") {
+                guard auth.userId != nil else { return }
+                let links = await environment.spots.fetchPhotoLinks()
+                if !Task.isCancelled { invite.useLinks(links) }
+            }
+            // 札・段・当日の行に出るスポットの詳細（写真・季節の文）。分けた置き場の索引だけの行のときだけ読む
+            // （`SpotDetailNeeds`・2026-10-07）。重ねたら鍵が空になって止まる
+            .task(id: SpotDetailNeeds.key(detailNeeds(choices))) { await loadDetails(choices) }
+            // 日が進んだら今日の一問も取り直す（ホームのまま 0 時を過ぎた回）
+            .task(id: "\(reloadToken)#\(cardsDay)") { await loadQuiz() }
+            // ホームのまま 0 時を過ぎたら札と段を今日へ（`advanceDay`・壁時計で確かめ直す）
+            .task(id: cardsDay) { await waitForNextDay() }
+    }
+
+    /// 前面と画面への出入りの段
+    private func cardsReturn(_ choices: [HomeTopCard.Choice]) -> some View {
+        cardsLoading(choices)
+            .viewTypeBoundary()
+            // 前面に戻ったら、一問の読み直しを待たずに日を確かめる（ホームが見えているときだけ）
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active, isShown { advanceDay() }
+                // 札から消した旅行プラン: 裏に回ったら6秒を待たずに送る・前面に戻ったら送れなかった分を送り直す
+                if phase == .background { removal.commitNow() }
+                if phase == .active { resumeRemovals() }
+            }
+            // 電波が戻ったら、圏外で送れなかった削除を送り直す
+            .onChange(of: connectivity.isOffline) { _, offline in
+                if !offline { resumeRemovals() }
+            }
+            .confirmationDialog(HomeTripCardMenu.confirmTitle(confirmingEveryone.map(\.displayTitle) ?? ""),
+                                isPresented: Binding(get: { confirmingEveryone != nil },
+                                                     set: { if !$0 { confirmingEveryone = nil } }),
+                                titleVisibility: .visible) {
+                Button(HomeTripCardMenu.confirmButton, role: .destructive) {
+                    if let plan = confirmingEveryone { remove(plan, .deleteForEveryone) }
+                    confirmingEveryone = nil
+                }
+                Button(Labels.Common.cancel, role: .cancel) { confirmingEveryone = nil }
+            } message: {
+                Text(HomeTripCardMenu.confirmMessage)
+            }
+            // ホームに戻ってきたら、開いた一冊の印を読み直す（札を下げる）。
+            // 札から旅行プランを開いていたら、プランも読み直す（`.task` の鍵を変えて）
+            //
+            // 🔴 **開いた印を読み直すのはここと人が替わったときだけ。** 読み込み（`load`）で
+            // 読み直すと、一冊を読んでいる最中に前面へ戻った合図で札が差し替わり、
+            // 押した元のリンクが消えて一冊の画面が閉じることがある
+            .onAppear { cameIntoView() }
+            .onDisappear { wentOutOfView() }
     }
 
     // MARK: - ①現像前の旅（2026-11-12 札 #543）
@@ -450,8 +469,8 @@ struct HomeTopCardView: View {
         let draft = choices.first(where: \.isTripDraft)
         let rest = choices.filter { !$0.isTripDraft }
         VStack(spacing: JPSpace.m) {
-            if let draft { card(for: draft, inCarousel: false) }
-            if !rest.isEmpty { carousel(rest) }
+            if let draft { card(for: draft, inCarousel: false).viewTypeBoundary() }
+            if !rest.isEmpty { carousel(rest).viewTypeBoundary() }
         }
     }
 
@@ -459,12 +478,13 @@ struct HomeTopCardView: View {
     private func carousel(_ choices: [HomeTopCard.Choice]) -> some View {
         if choices.count == 1, let only = choices.first {
             // 1枚の日はいまと同じ（左右 16 の余白で画面いっぱい）
-            card(for: only, inCarousel: false)
+            card(for: only, inCarousel: false).viewTypeBoundary()
         } else {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: Self.spacing) {
                     ForEach(choices, id: \.slot) { choice in
                         card(for: choice, inCarousel: true)
+                            .viewTypeBoundary()
                             // 渡る幅は左右の余白を除いたもの。**右の余白は中身を切らない**ので
                             // 次の札はその 16 の上にも見える——見せ幅から余白ぶんを戻して引く
                             // （引き忘れると 24 ではなく 40 見えていた）
@@ -738,6 +758,22 @@ struct HomeTopCardView: View {
                     detailTruncation: detailTruncation, reservesMenu: reservesMenu, inCarousel: inCarousel)
     }
 
+    /// 型の境目で切った段と部品の、具体的な型（`GalleryView.typeSegments` に並べて `ScreenTypeStackTests` が深さを測る）
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = HomeTopCardView
+        typealias D = ViewTypeDepth
+        return [
+            ("HomeTopCardView.body", V.Body.self),
+            ("HomeTopCardView.cardsOpening", D.type { (v: V, c: [HomeTopCard.Choice]) in v.cardsOpening(c) }),
+            ("HomeTopCardView.cardsLoading", D.type { (v: V, c: [HomeTopCard.Choice]) in v.cardsLoading(c) }),
+            ("HomeTopCardView.cardsReturn", D.type { (v: V, c: [HomeTopCard.Choice]) in v.cardsReturn(c) }),
+            ("HomeTopCardView.content", D.type { (v: V, c: [HomeTopCard.Choice]) in v.content(c) }),
+            ("HomeTopCardView.carousel", D.type { (v: V, c: [HomeTopCard.Choice]) in v.carousel(c) }),
+            ("HomeTopCardView.card", D.type { (v: V, c: HomeTopCard.Choice) in v.card(for: c, inCarousel: true) }),
+            ("HomeTopCardView.onTripPostButton", D.type { (v: V, c: Bool) in v.onTripPostButton(inCarousel: c) }),
+        ]
+    }
+
     /// 出発の札を押すと、そのプランを直に開くか（出発の当日だけ・2026-11-16 判断・A2）。前の日までは一覧
     nonisolated static func opensPlan(daysUntil: Int) -> Bool { daysUntil == 0 }
 
@@ -763,6 +799,7 @@ struct HomeTopCardView: View {
         .buttonStyle(.plain)
         .accessibilityLabel(L("写真を投稿する", "Post a photo"))
         .accessibilityIdentifier("home.onTrip.post")
+        .viewTypeBoundary()
         .padding(.trailing, (inCarousel ? 0 : JPSpace.gutter) + JPSpace.xs)
         .padding(.bottom, JPSpace.xs)
     }
@@ -1070,6 +1107,7 @@ extension View {
                 }
                 .accessibilityLabel(label)
                 .accessibilityIdentifier("home.tripMenu")
+                .viewTypeBoundary()
                 .padding(.trailing, inCarousel ? 0 : JPSpace.gutter)
             }
     }

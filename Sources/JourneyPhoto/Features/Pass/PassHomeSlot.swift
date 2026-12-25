@@ -90,6 +90,7 @@ struct PassHomeCard: View {
                     .padding(.horizontal, JPSpace.xs)
                     .frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)
             }
+            .viewTypeBoundary()
             .padding(.leading, Self.leadingInset)
             .padding(.trailing, Self.trailingInset)
             // 字を大きくする設定では帯が伸びる（字を切らない）。ふだんは板の 76

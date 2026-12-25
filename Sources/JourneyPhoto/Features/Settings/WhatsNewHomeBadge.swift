@@ -33,6 +33,7 @@ struct WhatsNewHomeBadge: View {
                         .foregroundStyle(WebTheme.accent)
                         .lineLimit(1)
                 }
+                .viewTypeBoundary()
                 .padding(.horizontal, JPSpace.s)
                 .padding(.vertical, 6)
                 .overlay(Capsule().strokeBorder(WebTheme.accent.opacity(0.6), lineWidth: JPStroke.hairline))

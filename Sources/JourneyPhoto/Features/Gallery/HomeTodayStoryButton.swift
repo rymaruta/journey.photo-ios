@@ -22,10 +22,10 @@ struct HomeTodayStoryButton: View {
                             Button { onPick(choice) } label: { row(choice) }
                         }
                     }
-                } label: { face }
+                } label: { face.viewTypeBoundary() }
                 .menuOrder(.fixed)
             } else {
-                Button { if let only = choices.first { onPick(only) } } label: { face }
+                Button { if let only = choices.first { onPick(only) } } label: { face.viewTypeBoundary() }
                     .disabled(choices.isEmpty)
             }
         }
@@ -34,6 +34,16 @@ struct HomeTodayStoryButton: View {
         .accessibilityHint(TodayStory.buttonHint(choices: choices.count))
         .accessibilityIdentifier("home.todayDraft.story")
         .task(id: choices.compactMap(\.cover).joined(separator: "|")) { await loadCovers() }
+    }
+
+    /// 型の境目で切った段と部品の、具体的な型（`GalleryView.typeSegments` に並べて `ScreenTypeStackTests` が深さを測る）
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = HomeTodayStoryButton
+        typealias D = ViewTypeDepth
+        return [
+            ("HomeTodayStoryButton.body", V.Body.self),
+            ("HomeTodayStoryButton.face", D.type { (v: V) in v.face }),
+        ]
     }
 
     /// 線のボタン（「あとで」と同じ形・板 43f はストーリーの「＋」の印つき）

@@ -49,7 +49,7 @@ struct HomeSpotShelfView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 8) {
                     ForEach(shelf.entries) { entry in
-                        card(entry)
+                        card(entry).viewTypeBoundary()
                     }
                 }
                 .padding(.horizontal, 16)
@@ -118,6 +118,7 @@ struct HomeSpotShelfView: View {
                     }
                     .padding(12)
                 }
+                .viewTypeBoundary()
                 .frame(width: Self.cardWidth, alignment: .leading)
                 .contentShape(Rectangle())
             }
@@ -125,7 +126,7 @@ struct HomeSpotShelfView: View {
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("home.spotShelf.card")
             if let picture {
-                credit(picture)
+                credit(picture).viewTypeBoundary()
             }
             // 2026-10-18 判断: 「行きたい」は札の**下端にそろえる**。出典の無い札（代表写真・ピンだけ）は
             // 出典の行の分だけ背が低く、そのままだとボタンが札ごとに上下にずれる。段は背をそろえている
@@ -142,7 +143,7 @@ struct HomeSpotShelfView: View {
                     }
                 }
             } label: {
-                wishLabel(wanted: wanted, busy: wishlist.isSending(wishKey))
+                wishLabel(wanted: wanted, busy: wishlist.isSending(wishKey)).viewTypeBoundary()
             }
             .buttonStyle(.plain)
             .disabled(wishlist.isSending(wishKey))
@@ -176,6 +177,7 @@ struct HomeSpotShelfView: View {
             }
             Text(L("行きたい", "Want to go"))
         }
+        .viewTypeBoundary()
         .jpCapsuleFace(font: JPOutlineSize.inline.font,
                        text: wanted ? WebTheme.accentText : WebTheme.foreground,
                        fill: wanted ? WebTheme.accentBackground : WebTheme.surface,
@@ -237,6 +239,19 @@ struct HomeSpotShelfView: View {
         }
         .padding(.horizontal, 12)
         .accessibilityIdentifier("home.spotShelf.credit")
+    }
+
+    /// 型の境目で切った段と部品の、具体的な型（`GalleryView.typeSegments` に並べて `ScreenTypeStackTests` が深さを測る）
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = HomeSpotShelfView
+        typealias D = ViewTypeDepth
+        return [
+            ("HomeSpotShelfView.body", V.Body.self),
+            ("HomeSpotShelfView.card", D.type { (v: V, e: HomeSpotShelf.Entry) in v.card(e) }),
+            ("HomeSpotShelfView.wishLabel", D.type { (v: V, b: Bool) in v.wishLabel(wanted: b, busy: b) }),
+            ("HomeSpotShelfView.photoArea", D.type { (v: V, p: HomeSpotShelf.Picture?) in v.photoArea(p, loaded: true) }),
+            ("HomeSpotShelfView.credit", D.type { (v: V, p: HomeSpotShelf.Picture) in v.credit(p) }),
+        ]
     }
 
     /// 段に出ている場所の本文だけを取る（取れたものは取り直さない・取れなかったものは取り直す

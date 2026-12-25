@@ -1714,6 +1714,6 @@ extension SignInView {
             ("codeStatusLine", D.type { (v: V) in v.codeStatusLine }),
             ("resetPasswordSection", D.type { (v: V) in v.resetPasswordSection }),
             ("resetSection", D.type { (v: V) in v.resetSection }),
-        ]
+        ] + VerificationCodeField.typeSegments()
     }
 }

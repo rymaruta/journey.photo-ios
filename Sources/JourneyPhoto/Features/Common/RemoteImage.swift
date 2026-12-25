@@ -60,16 +60,17 @@ struct RemoteImage: View {
             // App Store の見本（`StoreDemo`・札 #604）の見本の画像は、通信せずに同梱の写真から描く
             // （`AsyncImage` は見本の答え手を通らない・`StoreDemo.localImageData` の注記・Mac run 1736）
             if let local = StoreDemoImages.image(for: url) {
-                loaded(Image(uiImage: local))
+                loaded(Image(uiImage: local)).viewTypeBoundary()
             // 見本の間は、見本の置き場でない画像を読まない（URL の無い写真と同じ姿）
             } else if let url = StoreDemo.allowsImage(url) ? url : nil {
                 AsyncImage(url: url, transaction: Transaction(animation: .easeOut(duration: 0.15))) { phase in
                     switch phase {
                     case .success(let image):
-                        loaded(image)
+                        loaded(image).viewTypeBoundary()
                     case .failure:
                         failure(RemoteImageRetry.step(automaticDone: automaticRetries, manualDone: manualRetries,
                                               allowsManualRetry: allowsManualRetry))
+                            .viewTypeBoundary()
                             // **期限の切れた署名つき URL なら、一覧を取り直す合図を出す**（2026-10-18・札 #294）。
                             // 同じ URL を読み直しても 403 のままなので、新しい URL をもらうしかない。
                             // 署名の無い URL・期限内の失敗では何もしない（`SignedImageExpiry`）
@@ -137,6 +138,17 @@ struct RemoteImage: View {
             placeholder
                 .onAppear { onSettled?(false) }
         }
+    }
+
+    /// 型の境目で切った段と部品の、具体的な型（`GalleryView.typeSegments` に並べて `ScreenTypeStackTests` が深さを測る）
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = RemoteImage
+        typealias D = ViewTypeDepth
+        return [
+            ("RemoteImage.body", V.Body.self),
+            ("RemoteImage.loaded", D.type { (v: V, i: Image) in v.loaded(i) }),
+            ("RemoteImage.failure", D.type { (v: V, s: RemoteImageRetry.Step) in v.failure(s) }),
+        ]
     }
 
     private var placeholder: some View {

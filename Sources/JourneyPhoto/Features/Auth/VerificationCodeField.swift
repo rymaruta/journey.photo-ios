@@ -38,6 +38,7 @@ struct VerificationCodeField: View {
                 .accessibilityValue(spokenValue)
                 .accessibilityIdentifier("signin.code")
             boxes
+                .viewTypeBoundary()
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }
@@ -106,6 +107,17 @@ struct VerificationCodeField: View {
                     .padding(-1.5)
             }
         }
+    }
+
+    /// 型の境目で切った部品の、具体的な型（`SignInView.typeSegments` に並べて `ScreenTypeStackTests` が深さを測る）
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = VerificationCodeField
+        typealias D = ViewTypeDepth
+        return [
+            ("VerificationCodeField.body", V.Body.self),
+            ("VerificationCodeField.boxes", D.type { (v: V) in v.boxes }),
+            ("VerificationCodeField.box", D.type { (v: V, i: Int) in v.box(i) }),
+        ]
     }
 
     private func borderColor(current: Bool, wrong: Bool) -> Color {

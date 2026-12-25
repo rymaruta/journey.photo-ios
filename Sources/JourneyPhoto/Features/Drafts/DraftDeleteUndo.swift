@@ -110,6 +110,7 @@ struct JPUndoBar: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier(identifier)
+                .viewTypeBoundary()
             }
         }
         .padding(.leading, 14)

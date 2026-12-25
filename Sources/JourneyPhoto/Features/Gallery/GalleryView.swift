@@ -604,6 +604,7 @@ struct GalleryView: View {
             }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("home.featured")
+            .viewTypeBoundary()
         }
     }
 
@@ -862,6 +863,7 @@ struct GalleryView: View {
             }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("home.following")
+            .viewTypeBoundary()
         }
         featuredSections(featured)
         let isEmpty = rows.lead.isEmpty && rows.rest.isEmpty
@@ -1339,6 +1341,36 @@ extension GalleryView {
             ("feedSection", D.type { (v: V, a: HomeFeedPageMemo.Rows, b: [FeaturedGroups.Group]) in v.feedSection(a, featured: b) }),
             ("pageFooter", D.type { (v: V) in v.pageFooter }),
             ("feedEmptyState", D.type { (v: V) in v.feedEmptyState }),
+        ] + homePartSegments()
+    }
+
+    /// ホームに直に並ぶ部品と、読み込み中・空の知らせの型（札 #1074）。部品は自分の `body` で型を組み立てるので、
+    /// ホームの段が浅くても部品の中が深ければ落ちる。境目で切った部品は、その部品の `typeSegments` に並べる
+    static func homePartSegments() -> [(name: String, type: Any.Type)] {
+        let own: [(name: String, type: Any.Type)] = [
+            ("HomeOfflineState", HomeOfflineState.Body.self),
+            ("HomeOfflineBand", HomeOfflineBand.Body.self),
+            ("HomeOfflineTrips", HomeOfflineTrips.Body.self),
+            ("PassHomeSlot", PassHomeSlot.Body.self),
+            ("HomeMosaic", HomeMosaic.Body.self),
+            ("HomeFollowingEndNote", HomeFollowingEndNote.Body.self),
+            ("StoryThumb", StoryThumb.Body.self),
+            ("PassHomeCard", PassHomeCard.Body.self),
+            ("PassMiniTicket", PassMiniTicket.Body.self),
+            ("WhatsNewHomeBadge", WhatsNewHomeBadge.Body.self),
+            ("JPUndoBar", JPUndoBar.Body.self),
+            ("DownsampledRemoteImage", DownsampledRemoteImage.Body.self),
+            ("JPStateBand", JPStateBand.Body.self),
+            ("EmptyState", EmptyState.Body.self),
         ]
+        let parts = [
+            HomeSideSwitch.typeSegments(), DiscoverFeedView.typeSegments(), StoriesRow.typeSegments(),
+            HomeNearbyWishCard.typeSegments(), HomeTopCardView.typeSegments(), TopCardFace.typeSegments(),
+            HomePlanEntryCard.typeSegments(), WeeklyThemeCard.typeSegments(), HomeTripDraftCard.typeSegments(),
+            HomeTodayStoryButton.typeSegments(), HomeFeedTile.typeSegments(), HomeTileLikeButton.typeSegments(),
+            HomeSpotShelfView.typeSegments(), HomeSuggestedPeopleView.typeSegments(), HomeSignUpBenefitsView.typeSegments(),
+            PhotoTile.typeSegments(), RemoteImage.typeSegments(), ImageRetryButton.typeSegments(), JPLoadingState.typeSegments(),
+        ]
+        return own + parts.flatMap { $0 }
     }
 }

@@ -38,7 +38,7 @@ struct HomeSignUpBenefitsView: View {
                     Button {
                         signInOpen = SignInRequest(reason: benefit.signUpReason, entry: .signUp)
                     } label: {
-                        card(benefit, photo: index < photos.count ? photos[index] : nil)
+                        card(benefit, photo: index < photos.count ? photos[index] : nil).viewTypeBoundary()
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(benefit.title)
@@ -54,6 +54,7 @@ struct HomeSignUpBenefitsView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("home.signUpBenefits.action")
+                .viewTypeBoundary()
                 Button {
                     signInOpen = SignInRequest(reason: SignUpBenefit.actionReason)
                 } label: {
@@ -65,6 +66,7 @@ struct HomeSignUpBenefitsView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("home.signUpBenefits.signIn")
+                .viewTypeBoundary()
             }
         }
         .padding(.horizontal, JPSpace.gutter)
@@ -77,7 +79,7 @@ struct HomeSignUpBenefitsView: View {
 
     private func card(_ benefit: SignUpBenefit, photo: Photo?) -> some View {
         VStack(alignment: .leading, spacing: HomeSignUpBenefitsLayout.innerGap) {
-            picture(benefit, photo: photo)
+            picture(benefit, photo: photo).viewTypeBoundary()
             Text(benefit.title)
                 .font(JPFont.footnote.weight(.semibold))
                 .foregroundStyle(WebTheme.text)
@@ -120,6 +122,17 @@ struct HomeSignUpBenefitsView: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: HomeSignUpBenefitsLayout.pictureRadius))
             .accessibilityHidden(true)
+    }
+
+    /// 型の境目で切った段と部品の、具体的な型（`GalleryView.typeSegments` に並べて `ScreenTypeStackTests` が深さを測る）
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = HomeSignUpBenefitsView
+        typealias D = ViewTypeDepth
+        return [
+            ("HomeSignUpBenefitsView.body", V.Body.self),
+            ("HomeSignUpBenefitsView.card", D.type { (v: V, b: SignUpBenefit) in v.card(b, photo: nil) }),
+            ("HomeSignUpBenefitsView.picture", D.type { (v: V, b: SignUpBenefit) in v.picture(b, photo: nil) }),
+        ]
     }
 }
 

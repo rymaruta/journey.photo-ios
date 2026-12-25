@@ -170,7 +170,7 @@ final class SafetyWiringTests: XCTestCase {
     /// 出なかった。**出さない間も中身を置き、`.task` はその入れ物に付いている**
     func testRowLoadsEvenWhileRingsAreHidden() throws {
         let row = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoriesRow.swift")
-        let body = slice(row, from: "var body: some View {", to: ".fullScreenCover(item: $opened")
+        let body = slice(row, from: "private var ringsColumn: some View {", to: ".fullScreenCover(item: $opened")
         XCTAssertFalse(body.contains("        Group {\n"), "中身が空になりうる Group に .task を付けている")
         assertInOrder(["VStack(spacing: 0) {",
                        "Self.showsRings(settled: model.settled",
