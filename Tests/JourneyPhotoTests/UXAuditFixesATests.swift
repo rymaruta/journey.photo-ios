@@ -95,7 +95,7 @@ final class UXAuditFixesATests: XCTestCase {
         XCTAssertLessThanOrEqual(StoryComposerView.captionHintScrim, 0.5, "帯が濃すぎて写真を隠す")
         let composer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
         let block = slice(composer, from: "private var captionBlock: some View", to: "if !place.location.isEmpty")
-        XCTAssertTrue(block.contains("prompt: Text(L(\"ひとことを書く\""), "案内の字を自分で組んでいない（既定の灰のまま）")
+        XCTAssertTrue(block.contains("prompt: Text(L(\"文字を書く\""), "案内の字を自分で組んでいない（既定の灰のまま）")
         XCTAssertTrue(block.contains("Color.white.opacity(Self.captionHintOpacity)"), "写真の上の案内が白でない")
         XCTAssertTrue(block.contains("if caption.isEmpty"))
         XCTAssertTrue(block.contains("Color.black.opacity(Self.captionHintScrim)"))

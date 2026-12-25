@@ -143,6 +143,19 @@ final class DMUnsendTests: XCTestCase {
         XCTAssertEqual(log.messages.map(\.id), ["a-0000001"])
     }
 
+    /// 全部の読み直しを待っている間に送れた1通は、答え（読み始めた時点の姿）に無くても残る。取り消された通は消える（2026-12-25）
+    func testFullReplaceKeepsTheMessageSentWhileReading() async {
+        var log = DMThreadLog(messages: [
+            message("a-0000001", mine: false, t: "2026-11-12T00:00:01.000Z"),
+            message("b-0000002", mine: false, t: "2026-11-12T00:00:02.000Z"),
+        ])
+        let startedWith = Set(log.messages.map(\.id))
+        XCTAssertTrue(log.begin(text: "やあ", clientId: "c-0000003"))
+        log.succeed("c-0000003", with: message("c-0000003", t: "2026-11-12T00:00:03.000Z"))
+        log.replace(with: [message("a-0000001", mine: false, t: "2026-11-12T00:00:01.000Z")], keepingAddedSince: startedWith)
+        XCTAssertEqual(log.messages.map(\.id), ["a-0000001", "c-0000003"], "送った1通が次の読み直しまで消える")
+    }
+
     // MARK: - 入力欄に戻す文
 
     /// 文字だけの自分の通は文を戻す。写真・ストーリーへの返信・相手の通は戻さない（取り消すだけ）
@@ -287,7 +300,7 @@ final class DMUnsendTests: XCTestCase {
     func testPeerScreenDropsUnsentOnRefresh() async throws {
         let view = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMConversationView.swift")
         let refresh = slice(view, from: "private func refreshSince() async {", to: "private func markRead() async {")
-        XCTAssertTrue(refresh.contains("if fetched.full {\n            log.replace(with: fetched.items)"),
+        XCTAssertTrue(refresh.contains("if fetched.full {\n            log.replace(with: fetched.items, keepingAddedSince: startedWith)"),
                       "取り消しのあとの全部の応答を差分として重ねている（消えた1通が残る）")
         XCTAssertTrue(refresh.contains("refused.isConversationMissing && !isNew"))
         XCTAssertTrue(refresh.contains("log.replace(with: [])"))

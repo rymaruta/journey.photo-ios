@@ -1952,7 +1952,7 @@ struct TripPlanDetailView: View {
         if let note = aiNotes.note(planId), !note.candidates.isEmpty, case .spot(let id, _) = item,
            let spot = index.first(where: { $0.spotId == id }) ?? note.candidates.first(where: { $0.spotId == id }) {
             Button {
-                aiSwap = TripAISwapTarget(day: di, item: ii, spot: spot)
+                aiSwap = TripAISwapTarget(day: di, item: ii, original: item, spot: spot)
             } label: {
                 Text(L("替える", "Swap"))
                     .jpOutlineButton(.inline)
@@ -1966,9 +1966,11 @@ struct TripPlanDetailView: View {
     }
 
     private func swapAI(_ target: TripAISwapTarget, to spot: OfficialSpot) {
-        guard days.indices.contains(target.day), days[target.day].items.indices.contains(target.item) else { return }
-        var next = days
-        next[target.day].items[target.item] = TripDraft.place(spot: spot).item
+        // 選んでいる間に仲間が並びを変えていたら、今の日程で同じ場所を探し直す（位置だけで替えると別の場所を消す・2026-12-25）
+        guard let next = TripPlanEdit.replacing(days, day: target.day, item: target.item, original: target.original,
+                                                with: TripDraft.place(spot: spot).item) else {
+            return notMoved(target.spot.name)
+        }
         aiHistory.append(TripReplan.Step(before: days, after: next))
         apply(next, said: L("\(target.spot.name)を\(spot.name)に替えました", "Swapped \(target.spot.name) for \(spot.name)"))
     }
@@ -2645,6 +2647,8 @@ struct TripTodayFrame: ViewModifier {
 struct TripAISwapTarget: Identifiable {
     let day: Int
     let item: Int
+    /// 押したときの項目（替えるときに、今の日程で同じ項目を探し直す）
+    let original: TripItem
     let spot: OfficialSpot
     var id: String { "\(day)-\(item)-\(spot.spotId)" }
 }

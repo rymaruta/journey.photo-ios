@@ -81,7 +81,8 @@ final class TrunkViewModel: ObservableObject {
         if let userId, let mine = self.userId, userId != mine { return }
         let sameUser = userId != nil && userId == self.userId
         do {
-            let fresh = try await service.state()
+            // 読んでいる間に貼るなどの書き込みが続いたら、その応答の方が新しい（硬貨の数も入っている）ので何も映さない
+            guard let fresh = try await readSettled(service) else { return }
             state = fresh.keepingPosts(from: state)
         } catch {
             if sameUser, let coins, let current = state { state = current.copy(coins: coins) }
@@ -125,7 +126,11 @@ final class TrunkViewModel: ObservableObject {
         guard let service else { return }
         if state == nil { phase = .loading }
         do {
-            let fresh = try await service.state()
+            guard let fresh = try await readSettled(service) else {
+                // 書き込みの応答が出ている（それがいちばん新しい）
+                phase = .loaded
+                return
+            }
             // **読むたびにサーバーの中身で丸ごと置き換える**（2026-10-17: 投稿から24時間以内に削除・非公開にした
             // 写真のラベルは、手持ちからも貼ったラベルからも消える）。端末には控えを持たず、引き継ぐのは投稿の数だけ
             state = fresh.keepingPosts(from: state)
@@ -151,6 +156,24 @@ final class TrunkViewModel: ObservableObject {
             }
             phase = unreachable ? .offline : .failed(Self.message(error))
         }
+    }
+
+    /// 書き込みを始めるたびに進む番号（読み直しの途中で書き込みがあったかを見る）
+    private var writeSerial = 0
+    /// 書き込みとぶつかったときに読み直す回数の上限
+    private static let settledReads = 3
+
+    /// サーバーの今を読む。**読んでいる間に書き込みがあれば、その答えは使わずに読み直す**（2026-12-25 判断: 書く前の姿が
+    /// 遅れて届き、いま貼ったラベルが手持ちに戻っていた）。続けてぶつかったら nil（書き込みの応答をそのまま残す）
+    private func readSettled(_ service: TrunkService) async throws -> TrunkState? {
+        for _ in 0..<Self.settledReads {
+            _ = await waitUntilIdle()
+            let serial = writeSerial
+            let fresh = try await service.state()
+            if serial == writeSerial, !busy { return fresh }
+            try Task.checkCancellation()
+        }
+        return nil
     }
 
     /// 見本の中身（`-JPPreviewTrunkHome` の状態ごと・札 #711）
@@ -188,6 +211,7 @@ final class TrunkViewModel: ObservableObject {
                        refusal: ((TrunkService.Refused) -> String?)? = nil) async -> Bool {
         guard !busy, let current = state else { return false }
         busy = true
+        writeSerial += 1
         defer { busy = false }
         actionError = nil
         if preview != nil {
@@ -473,6 +497,7 @@ final class TrunkViewModel: ObservableObject {
     func gacha(offline: Bool = false) async -> TrunkGachaResult? {
         guard !busy, let current = state else { return nil }
         busy = true
+        writeSerial += 1
         defer { busy = false }
         actionError = nil
         if preview != nil {
@@ -553,6 +578,7 @@ final class TrunkViewModel: ObservableObject {
         guard let current = state else { return Task { false } }
         if wantedEquip == nil { confirmedEquip = current.equipped }
         equipTicket += 1
+        writeSerial += 1
         let ticket = equipTicket
         let shown = TrunkLocal.equip(current, equipped)
         wantedEquip = shown.equipped

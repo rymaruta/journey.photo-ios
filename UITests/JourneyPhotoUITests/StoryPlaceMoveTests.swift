@@ -96,41 +96,26 @@ final class StoryPlaceMoveTests: JPUITestCase {
     }
 
     /// 右の丸から道具を開き、押す先を返す（2026-12-21 案6: 写真の下の名前つきの札は無くなった）。
-    /// 「文字」は丸を押して出る選択肢の「文字を書く」、ほか（スタンプ・撮影地）は「追加」の一覧の行
+    /// 「文字」は丸そのもの（押したらすぐ書く・2026-12-22）、ほか（スタンプ・撮影地）は「追加」の一覧の行
     private func tool(_ app: XCUIApplication, _ name: String) -> XCUIElement {
         let text = name == "文字"
         let rail = app.buttons[text ? "story.rail.text" : "story.rail.add"].firstMatch
-        guard rail.waitForExistence(timeout: 5) else { return rail }
+        guard rail.waitForExistence(timeout: 5), !text else { return rail }
         rail.tap()
-        let item = text ? "文字を書く" : name
-        return app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", item)).firstMatch
-    }
-
-    /// キーボードのピントを持つ要素（打つ欄）
-    private func focusedField(_ app: XCUIApplication) -> XCUIElement {
-        app.descendants(matching: .any).matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
+        return app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
     }
 
     /// 打つ画面に文字を入れて「完了」。入れられなければ false
     ///
     /// 2026-12-17 判断（札 #522・#961）: **キーボードが出ただけでは打たない。** 欄にピントが来てから打ち、打った字が
-    /// 欄に入ったことを確かめる。入っていなければ（run 42886441355 は完了の後の札に `Texttest` が無く、`typing=0` で
+    /// 欄に入ったことを確かめる（`typeIntoFocusedField`）。入っていなければ（run 42886441355 は完了の後の札に `Texttest` が無く、`typing=0` で
     /// キーボードも残っていた）、ピントを取り直して 1 回だけ打ち直し、何が起きたかを `STORYMOVE` に残す
     private func typeAndDone(_ app: XCUIApplication, _ text: String) -> Bool {
         guard app.keyboards.firstMatch.waitForExistence(timeout: 8) else { return false }
-        let field = focusedField(app)
-        guard field.waitForExistence(timeout: 8) else {
-            log("キーボードは出たが欄にピントが来ない(\(text)) kb=\(app.keyboards.count) probe=\(probe(app))")
+        guard typeIntoFocusedField(app, text, log: { log("\($0) probe=\(probe(app))") }) else {
+            shoot(app, "打った字が欄に入らない")
+            XCTFail("打った字が欄に入らない（\(text)）")
             return false
-        }
-        func typedIn() -> Bool { (focusedField(app).value as? String)?.contains(text) == true }
-        app.typeText(text)
-        if !waitUntil(timeout: 3, typedIn) {
-            log("打った字が欄に入らない(\(text)) value=\(keyboardFocus(app)) probe=\(probe(app))")
-            if field.isHittable { field.tap() }
-            _ = field.waitForExistence(timeout: 3)
-            app.typeText(text)
-            if !waitUntil(timeout: 3, typedIn) { log("打ち直しても欄に入らない(\(text)) value=\(keyboardFocus(app))") }
         }
         let done = app.buttons["story.typing.done"].firstMatch
         guard done.waitForExistence(timeout: 3) else { return false }

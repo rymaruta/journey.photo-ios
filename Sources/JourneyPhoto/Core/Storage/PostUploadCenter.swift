@@ -110,6 +110,17 @@ final class PostUploadCenter: ObservableObject {
     /// 裏で送っている最中・送れずに持っている投稿を「続きから」で戻すと、同じ写真が2つの画面で二重に送られる
     var heldJournalIds: Set<String> { Set(jobs.compactMap { $0.model.journalId }) }
 
+    /// 🔴 **この係が持っている投稿の、元の下書き**（2026-12-25）。送っている最中・送れずに持っている間は、下書きの一覧に
+    /// 出さず開かせない（`DraftLibrary`・`UploadViewModel.openEntry`）——前は控えだけを隠していたので、一覧から同じ下書きを
+    /// 開いて投稿すると、係の「もう一度」と合わせて同じ写真が二重に上がった。
+    ///
+    /// 隠すだけで、記録には触らない。係が手放せば（「投稿の画面で直す」で画面に渡した・人が替わった・アプリを開き直した）
+    /// 一覧に戻る。上がった写真は今までどおり1枚ずつ下書きから外れる
+    var heldDraftIds: Set<String> { Set(jobs.compactMap { $0.model.linkedDraftId }) }
+
+    /// 一覧に最後に知らせた `heldDraftIds`（変わったときだけ描き直させる）
+    private var announcedDraftIds: Set<String> = []
+
     /// 尋ねてよい送信の控え（係が持っていないもの）
     static func askable(_ journalIds: [String], held: Set<String>) -> [String] {
         journalIds.filter { !held.contains($0) }
@@ -347,6 +358,12 @@ final class PostUploadCenter: ObservableObject {
     private func recompute() {
         let next = PostUploadProgress.phase(jobs.map { (sending: $0.sending, done: $0.done, total: $0.total, failure: $0.failure) })
         if next != phase { phase = next }
+        // 隠す下書きが変わったら、一覧とマイページの件数を読み直させる
+        let held = heldDraftIds
+        if held != announcedDraftIds {
+            announcedDraftIds = held
+            DraftLibrary.shared.noteChanged()
+        }
     }
 }
 

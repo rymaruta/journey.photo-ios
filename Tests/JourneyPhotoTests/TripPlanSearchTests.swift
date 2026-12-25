@@ -51,6 +51,28 @@ final class TripPlanSearchTests: XCTestCase {
         XCTAssertEqual(g.spots.map(\.id), ["spot:sp_castle"])
     }
 
+    /// 場所を足すシート: 索引をそろえている間は「見つかりません」と言わず、行きたい場所は名前で当てる。
+    /// そろったら、そのつど作る形と同じ結果（下書きは出さない）
+    func testPreparedIndexGivesTheSameGroups() throws {
+        let index = [try spot("kenroku", name: "兼六園", reading: "けんろくえん"),
+                     try spot("castle", name: "金沢城公園", reading: "かなざわじょうこうえん"),
+                     try spot("d", name: "兼六の下書き", stage: "draft")]
+        let wanted = [choice(index[0])]
+        XCTAssertTrue(TripPlanSearch.isPreparing("兼六", index: index, prepared: nil))
+        XCTAssertFalse(TripPlanSearch.isPreparing(" ", index: index, prepared: nil))
+        XCTAssertFalse(TripPlanSearch.isPreparing("兼六", index: [], prepared: nil), "台帳を読めなかった回に骨組みのまま終える")
+        XCTAssertEqual(TripPlanSearch.groups(query: "兼六", wanted: wanted, prepared: nil).wanted, wanted)
+
+        let aliases = ["castle": ["石川門"]]
+        let prepared = SearchSpotHits.prepare(spots: index, aliases: aliases)
+        XCTAssertFalse(TripPlanSearch.isPreparing("兼六", index: index, prepared: prepared))
+        for q in ["けんろく", "石川門", "石川県", "兼六", "", "どこにもない"] {
+            XCTAssertEqual(TripPlanSearch.groups(query: q, wanted: wanted, prepared: prepared),
+                           TripPlanSearch.groups(query: q, wanted: wanted, index: index, aliases: aliases), q)
+        }
+        XCTAssertEqual(TripPlanSearch.groups(query: "石川門", wanted: wanted, prepared: prepared).spots.map(\.id), ["spot:sp_castle"])
+    }
+
     /// 作る流れの行き先の段（2026-12-22）: 一覧や結果に無い、選んだ場所も必ず1度だけ見える
     func testExtraRowsShowEveryChosenPlaceOnce() throws {
         let a = TripDraft.place(spot: try spot("a", name: "兼六園"))

@@ -63,11 +63,22 @@ final class PhotoDetailViewModel: ObservableObject {
     /// 2026-10-21 判断: 送り直す・打ち直す（`draftComment`）・隣へ送る（`show`）・人が替わる（`setUser`）ときに消す
     /// （古い失敗を新しい文の上に残さない）
     @Published var commentPostError: String?
-    @Published private(set) var isPosting = false
-    /// 消している途中のコメント（二度押しで2回送ると、2回目が「見つかりません」を出す）
-    @Published private(set) var deletingCommentIds: Set<String> = []
+    /// コメントを送っている最中（二度押しで同じ文を2件送らない）
+    ///
+    /// **どの1枚に送っているかで持つ**（2026-12-25・`reloadingComments` と同じ）。画面で1つの印だと、送った直後に
+    /// 隣へ送った1枚の `load` がコメントを捨て、骨組みのまま終わらなかった
+    var isPosting: Bool { postingComments.contains(photoId) }
+    @Published private var postingComments: Set<String> = []
+    /// 消している途中のコメント（コメントの id → 写真の id）。二度押しで2回送ると、2回目が「見つかりません」を出す
+    @Published private var deletingComments: [String: String] = [:]
+    func isDeletingComment(_ id: String) -> Bool { deletingComments[id] != nil }
     /// いいねを送っている途中のコメント（2026-12-13・札 #895）。送っている間は押しても送らない
     @Published private(set) var likingCommentIds: Set<String> = []
+    /// この画面で押したコメントのいいね（コメントの id → いちばん新しい手元の値）。読み直しの答えに重ねる
+    /// （`CommentLikeMark.merge`）
+    private var commentLikeMarks: [String: CommentLikeMark] = [:]
+    /// いいねを押した・答えが届いた順番。読み始めに控えて、`commentLikeMarks` がそれより後のものかを見る
+    private var commentLikeStep = 0
     /// この画面で書いた・消したコメント。**読み込んだ一覧に重ねて採る**
     /// ——投稿の前に読んだ一覧が後から届いて、書いたばかりのコメントが消えたり、
     /// 消したコメントが戻ったりしていた（`CommentMerge`）
@@ -160,6 +171,8 @@ final class PhotoDetailViewModel: ObservableObject {
             likedConfirmedAt = nil
             // 前の人が書きかけた返信の相手も持ち越さない（開いた直後の「まだ分からない」からは持ち越す）
             if self.userId != nil { waitingReplyId = nil }
+            // 前の人が押したコメントのいいねを、次の人の一覧に重ねない
+            commentLikeMarks = [:]
             // 前の人の「送れなかった」を次の人の欄に出さない（2026-10-21）
             commentPostError = nil
             // 前の人のフォロー中を、次の人の候補に出さない
@@ -239,12 +252,15 @@ final class PhotoDetailViewModel: ObservableObject {
         // **投稿・削除の最中はコメント欄を触らない**（`reloadComments` と同じ門）。
         // 開いた直後の `load` と投稿が重なると、`commentsPhotoId = nil` や
         // `commentsUnavailable` で欄が一瞬壊れ、削除中は古い頁でちらつく
-        let commentsBusy = isPosting || !deletingCommentIds.isEmpty
+        // **見るのはこの1枚の分だけ**で、もう中身が出ているときだけ避ける。まだ出ていない1枚は読む
+        // ——送っている間に隣へ送って戻った1枚が、骨組みのまま終わらなかった（書いた・消した分は `applyComments` が重ねる）
+        let commentsBusy = commentsPhotoId == id && (isPosting || deletingComments.values.contains(id))
         // **読みに行くと決めたら、待つ前に「中身が入っている」を外す**（取り消し・失敗で
         // 抜けた回に、読めていない1枚を読み済みと扱わない）——忙しい間は外さない
         if !commentsBusy { commentsPhotoId = nil }
         let accepted = acceptedLikes[id, default: 0]
         let readAt = Date()
+        let likeStep = commentLikeStep
         async let snapshot = social.likeSnapshot(photoId: id, signedIn: isSignedIn)
         async let page = try? social.comments(photoId: id, signedIn: isSignedIn)
         let likeState = await snapshot
@@ -268,7 +284,7 @@ final class PhotoDetailViewModel: ObservableObject {
             if loadedCount != nil { likesFromServer = true }
         }
         if !commentsBusy {
-            if let loaded { applyComments(loaded, for: id) }
+            if let loaded { applyComments(loaded, for: id, readFrom: likeStep) }
             commentsUnavailable = loaded == nil
         }
         // **引けなかった回に「押していない」と言わない。** 電波が悪いだけで
@@ -296,24 +312,29 @@ final class PhotoDetailViewModel: ObservableObject {
         let id = photoId
         reloadingComments.insert(id)
         defer { reloadingComments.remove(id) }
+        let likeStep = commentLikeStep
         let page = try? await social.comments(photoId: id, signedIn: isSignedIn)
         // 読んでいる間に別の1枚へ送ったら捨てる（前の1枚のコメントを今の1枚に出さない）
         guard id == photoId else { return }
-        if let page { applyComments(page, for: id) }
+        if let page { applyComments(page, for: id, readFrom: likeStep) }
         commentsUnavailable = page == nil
     }
 
     /// 読めたコメントのページを移す。**この画面で書いた・消したコメントを重ねる**
     /// （`load()` と `reloadComments()` で同じ——片方だけだと、読み直しで
     /// 書いたばかりのコメントが消えたり、消したコメントが戻ったりする）
-    private func applyComments(_ loaded: SocialService.CommentPage, for id: String) {
+    ///
+    /// - Parameter readFrom: 読み始めたときの `commentLikeStep`。**それより後に押したいいねは手元の値を残す**
+    ///   （2026-12-25。押す前の答えが後から届き、付けたハートが白に戻っていた）
+    private func applyComments(_ loaded: SocialService.CommentPage, for id: String, readFrom likeStep: Int) {
         // **一覧に載った投稿は、以後サーバーを信じる**（持ち主が消した・
         // 別の端末で消したコメントを、手元の控えから復活させない）
         let seen = Set(loaded.items.map(\.id))
         postedComments[id]?.removeAll { seen.contains($0.id) }
         let merged = CommentMerge.merge(loaded: loaded.items, count: loaded.count,
                                         posted: postedComments[id] ?? [], deleted: deletedCommentIds)
-        comments = merged.items
+        comments = CommentLikeMark.merge(merged.items, marks: commentLikeMarks, readFrom: likeStep,
+                                         sending: likingCommentIds)
         commentCount = merged.count
         commentsPhotoId = id
         if let target = replyingTo, !comments.contains(where: { $0.id == target.id }) { replyingTo = nil }
@@ -480,9 +501,9 @@ final class PhotoDetailViewModel: ObservableObject {
         }
         // 読み直しの答えで、入れた自分のコメントが上書きされない（`reloadComments`）
         guard !isReloadingComments else { return nil }
-        isPosting = true
-        defer { isPosting = false }
         let id = photoId
+        postingComments.insert(id)
+        defer { postingComments.remove(id) }
         // **押した時点の相手**を掴む（送っている間に「返信」を押し替えても、送った文の相手は変えない）
         // コメントを読み終える前に送ったら、覚えていた相手へ（もう無ければサーバーがふつうのコメントにする・`comments.ts`）
         let target = replyingTo?.id ?? waitingReplyId
@@ -561,23 +582,13 @@ final class PhotoDetailViewModel: ObservableObject {
         defer { likingCommentIds.remove(comment.id) }
         errorMessage = nil
         let id = photoId
-        update(commentId: comment.id) {
-            $0.likedByMe = liked
-            $0.likeCount = max(0, before.likeCount + (liked ? 1 : -1))
-        }
+        setCommentLike(comment.id, liked: liked, count: before.likeCount + (liked ? 1 : -1))
         do {
             let answer = try await social.setCommentLike(photoId: id, commentId: comment.id, liked: liked)
-            guard id == photoId else { return }
-            update(commentId: comment.id) {
-                $0.likedByMe = answer.liked
-                $0.likeCount = max(0, answer.likeCount)
-            }
+            setCommentLike(comment.id, liked: answer.liked, count: answer.likeCount)
         } catch {
+            setCommentLike(comment.id, liked: before.likedByMe, count: before.likeCount)
             guard id == photoId else { return }
-            update(commentId: comment.id) {
-                $0.likedByMe = before.likedByMe
-                $0.likeCount = before.likeCount
-            }
             if SocialService.isNotFound(error) {
                 errorMessage = L("このコメントはもうありません", "This comment is no longer available.")
             } else {
@@ -587,10 +598,18 @@ final class PhotoDetailViewModel: ObservableObject {
         }
     }
 
-    /// 一覧の1件を書き換える（無ければ何もしない）
-    private func update(commentId: String, _ change: (inout PhotoComment) -> Void) {
+    /// いいねの印と数を書く。**読み直しに重ねるため控えにも書く**。一覧に無ければ（隣へ送った）控えるだけ
+    private func setCommentLike(_ commentId: String, liked: Bool, count: Int) {
+        commentLikeStep += 1
+        let mark = CommentLikeMark(step: commentLikeStep, liked: liked, count: max(0, count))
+        commentLikeMarks[commentId] = mark
         guard let index = comments.firstIndex(where: { $0.id == commentId }) else { return }
-        change(&comments[index])
+        comments[index] = mark.applied(to: comments[index])
+    }
+
+    /// ブロックした人への「返信中」を外す（2026-12-25。ブロックしたあとも「〇〇さんに返信中」が残っていた）
+    func stopReplying(toBlocked blocked: Set<String>) {
+        if let target = replyingTo, blocked.contains(target.uid) { replyingTo = nil }
     }
 
     /// コメントを消す。
@@ -604,13 +623,13 @@ final class PhotoDetailViewModel: ObservableObject {
         // 読み直している間は消さない（あとから着いた古いページで、消したコメントが戻る）。
         // 画面も削除を押せなくしている
         guard !isReloadingComments else { return }
-        guard !deletingCommentIds.contains(comment.id) else { return }
-        deletingCommentIds.insert(comment.id)
-        defer { deletingCommentIds.remove(comment.id) }
-        errorMessage = nil
+        guard !isDeletingComment(comment.id) else { return }
         // **送った先の1枚を控える。** 束を送っている間に消し終わると、
         // 次の1枚のコメントから同じ ID を探して消していた
         let id = photoId
+        deletingComments[comment.id] = id
+        defer { deletingComments[comment.id] = nil }
+        errorMessage = nil
         do {
             try await social.deleteComment(photoId: id, commentId: comment.id)
             // 消えたことは束を送った後でも覚えておく（戻ってきたときに出さない）
@@ -625,6 +644,7 @@ final class PhotoDetailViewModel: ObservableObject {
             guard id == photoId else { return }
             comments.removeAll { $0.id == comment.id }
             commentCount = commentCount.map { max(0, $0 - 1) }
+            if replyingTo?.id == comment.id { replyingTo = nil }
         } catch where SocialService.isNotFound(error) {
             guard id == photoId else { return }
             // 投稿の直後でサーバーにまだ見えていない（「見つかりません」と言わない）
@@ -633,6 +653,31 @@ final class PhotoDetailViewModel: ObservableObject {
         } catch {
             guard id == photoId else { return }
             errorMessage = (error as? LocalizedError)?.errorDescription ?? L("削除できませんでした", "Couldn't delete")
+        }
+    }
+}
+
+/// この画面で押したコメントのいいね1件（手元の値と、書いた順番）
+struct CommentLikeMark: Equatable {
+    let step: Int
+    let liked: Bool
+    let count: Int
+
+    func applied(to comment: PhotoComment) -> PhotoComment {
+        var next = comment
+        next.likedByMe = liked
+        next.likeCount = count
+        return next
+    }
+
+    /// 読めた一覧に重ねる。**読み始め（`readFrom`）より後に書いた分と、送っている最中の分だけ**手元の値を残し、
+    /// それより前の分はサーバーの答えを採る（別の端末で押した・ほかの人が押した数を古い控えで隠さない）
+    static func merge(_ loaded: [PhotoComment], marks: [String: CommentLikeMark], readFrom step: Int,
+                      sending: Set<String>) -> [PhotoComment] {
+        guard !marks.isEmpty else { return loaded }
+        return loaded.map { comment in
+            guard let mark = marks[comment.id], mark.step > step || sending.contains(comment.id) else { return comment }
+            return mark.applied(to: comment)
         }
     }
 }

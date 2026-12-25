@@ -83,6 +83,14 @@ enum OfficialSpotIndex {
             return (limit.map { Array(positions.prefix($0)) } ?? positions).map { spots[$0] }
         }
 
+        /// 同じ当て方で、**今の一覧**（`current`・詳細を重ねた後の行）の行を返す。
+        /// 台帳を読み直している間などで並びが違う所は、索引の行のまま返す
+        func matches(query: String, in current: [OfficialSpot]) -> [OfficialSpot] {
+            matchPositions(query: query).map { i in
+                current.indices.contains(i) && current[i].spotId == spots[i].spotId ? current[i] : spots[i]
+            }
+        }
+
         /// 当たった行の位置（`spots` の添字）を `matches` と同じ順で。
         /// 探すは、当てる材料が同じ今の一覧（詳細を重ねた後）の行をこの位置で取る（`SearchSpotHits`）
         func matchPositions(query: String) -> [Int] {

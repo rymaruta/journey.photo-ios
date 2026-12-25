@@ -25,9 +25,10 @@ final class CommentLikeTests: XCTestCase {
         ]
     }
 
-    private func api() -> APIClient {
+    private func api(gates: PathGates = PathGates([:])) -> APIClient {
         APIClient(baseURL: URL(string: "https://api.example.test")!,
-                  tokenProvider: StubTokenProvider(token: "t"), session: session)
+                  tokenProvider: StubTokenProvider(token: "t"), session: session,
+                  beforeRequest: { request in await gates.wait(for: request) })
     }
 
     private func decode(_ json: String) throws -> PhotoComment {
@@ -61,13 +62,14 @@ final class CommentLikeTests: XCTestCase {
 
     // MARK: - 押したとき
 
-    private func loadedModel(likeCount: Int = 2, likedByMe: Bool = false) async throws -> PhotoDetailViewModel {
+    private func loadedModel(likeCount: Int = 2, likedByMe: Bool = false,
+                             gates: PathGates = PathGates([:])) async throws -> PhotoDetailViewModel {
         let page = #"{"items":[{"id":"c1","uid":"u1","name":"a","text":"hi","likeCount":\#(likeCount),"likedByMe":\#(likedByMe)}],"count":1}"#
         // 道は「含む」で当てるので、いいねの口を先に置く
         StubProtocol.respond(path: "/user/comments/p1/c1/like", status: 200,
                              body: #"{"liked":\#(!likedByMe),"likeCount":\#(likeCount + (likedByMe ? -1 : 1))}"#)
         StubProtocol.respond(path: "/user/comments/p1", status: 200, body: page)
-        let model = PhotoDetailViewModel(photoId: "p1", social: SocialService(api: api()))
+        let model = PhotoDetailViewModel(photoId: "p1", social: SocialService(api: api(gates: gates)))
         model.setSignedIn(true)
         await model.reloadComments()
         XCTAssertEqual(model.comments.first?.likeCount, likeCount)
@@ -84,6 +86,39 @@ final class CommentLikeTests: XCTestCase {
         XCTAssertEqual(model.comments.first?.likedByMe, true)
         XCTAssertEqual(model.comments.first?.likeCount, 3)
         XCTAssertTrue(model.likingCommentIds.isEmpty)
+    }
+
+    /// 🔴 **読み直しの途中で押したいいねは、押す前の答えで白に戻さない。** その次の読み直しはサーバーの値を採る
+    func testLikeDuringReloadIsKept() async throws {
+        prepare()
+        // 1回目の読みは通し、2回目（読み直し）の返事を止めておく
+        let gate = Gate(skip: 1)
+        let model = try await loadedModel(gates: PathGates(["GET /user/comments/p1": gate]))
+        let comment = try XCTUnwrap(model.comments.first)
+        let reload = Task { await model.reloadComments() }
+        await gate.untilWaiting(2)
+        await model.toggleCommentLike(comment)
+        XCTAssertEqual(model.comments.first?.likeCount, 3)
+        await gate.open()
+        await reload.value
+        XCTAssertEqual(model.comments.first?.likedByMe, true, "押す前の答えでハートが白に戻った")
+        XCTAssertEqual(model.comments.first?.likeCount, 3)
+
+        // 押したあとに読み始めた分は、サーバーの値（ここでは外れている）を信じる
+        await model.reloadComments()
+        XCTAssertEqual(model.comments.first?.likedByMe, false, "古い手元の値をいつまでも重ねている")
+        XCTAssertEqual(model.comments.first?.likeCount, 2)
+    }
+
+    /// 重ねるのは、読み始めより後に書いた分と、送っている最中の分だけ
+    func testLikeMarksMergeOnlyWhatIsNewerThanTheRead() throws {
+        let loaded = try ["a", "b", "c"].map { try decode("{\"id\":\"\($0)\",\"uid\":\"u\",\"name\":\"n\",\"text\":\"t\",\"likeCount\":5}") }
+        let marks = ["a": CommentLikeMark(step: 3, liked: true, count: 6),
+                     "b": CommentLikeMark(step: 1, liked: true, count: 6),
+                     "c": CommentLikeMark(step: 1, liked: true, count: 6)]
+        let merged = CommentLikeMark.merge(loaded, marks: marks, readFrom: 2, sending: ["c"])
+        XCTAssertEqual(merged.map(\.likedByMe), [true, false, true])
+        XCTAssertEqual(merged.map(\.likeCount), [6, 5, 6])
     }
 
     /// いいね済みを押すと DELETE で外す

@@ -21,18 +21,21 @@ struct AskLibrary {
     let wishlist: [OfficialSpot]
     /// その人の旅行プラン
     let trips: [TripPlan]
+    /// 旅行プランを読めなかった（圏外、通信の失敗）。**「まだ無い」と AI に渡さない**
+    let tripsUnread: Bool
     /// 現在地（近さで探すときだけ。**端末の外へ出さない**）
     let here: Photo.Coords?
     /// この質問について、アプリが探して決めたこと（端末の AI の道具はここから返す）
     var brief = AskBrief.empty
 
     init(spots: [OfficialSpot], photos: [Photo], wishlist: [OfficialSpot] = [], trips: [TripPlan] = [],
-         here: Photo.Coords? = nil) {
+         tripsUnread: Bool = false, here: Photo.Coords? = nil) {
         self.spots = spots.filter { !$0.isDraft }
         // 公開範囲が付いていない＝全体に公開（`Photo.audience`）。ほかの人の限定公開の写真は AI に渡さない
         self.photos = photos.filter { $0.audience == nil || $0.audience?.isEmpty == true }
         self.wishlist = wishlist.filter { !$0.isDraft }
         self.trips = trips
+        self.tripsUnread = tripsUnread
         self.here = here
     }
 
@@ -185,6 +188,7 @@ struct AskLibrary {
 
     /// 旅行プランの行（その人自身の物。題と日数と場所の名前だけ）
     func tripLines() -> String {
+        if tripsUnread { return L("旅行プランを読み込めませんでした。", "Couldn't load your trip plans.") }
         guard !trips.isEmpty else { return L("旅行プランはまだありません。", "No trip plans yet.") }
         let names = Dictionary(spots.map { ($0.spotId, $0.name) }, uniquingKeysWith: { a, _ in a })
         return trips.prefix(5).map { t in

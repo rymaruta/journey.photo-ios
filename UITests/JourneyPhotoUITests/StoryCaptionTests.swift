@@ -1,14 +1,13 @@
 import XCTest
 
-/// **ストーリー作成の「ひとこと」の入口**（#404・2026-10-29）。
+/// **ストーリー作成で文字を書く入口**（#404・2026-10-29、2026-12-22 に「文字」1つにまとめた）。
 ///
-/// owner「ひとことを書くに何も入力しなかった場合も残っちゃうの嫌だな」——空の欄（灰の帯＋明朝の案内）が
-/// 写真の真ん中に出続けていた。いまは空で打っていない欄は描かず、**写真の何も無い所を押すと打ち始める**。
-/// ここでは実際に、(1) 空の欄が見えない (2) 写真を押すとキーボードが出て欄が見える
-/// (3)「完了」で空のまま閉じると欄がまた見えなくなる、を確かめる。
+/// (1) 書いていない欄が写真の上に見えない (2) 写真の何も無い所を押すと、そのまま打つ画面が開く
+/// (3) 書いて「完了」すると文字が残り、もう一度写真を押してもキーボードが出ない
+/// (4) 右の「文字」は選ばせずに打つ画面を開き、「キャンセル」で何も残らない、を確かめる。
 ///
 /// 見本の写真と曲（`-JPPreviewStorySong`・通信しない）で開く。**作る画面まで行けなかった回は落とさない**
-/// （巡回の `testCapturesStorySongStickerStyles` と同じ抜け方）。開けた後の (1)〜(3) が見張り
+/// （巡回の `testCapturesStorySongStickerStyles` と同じ抜け方）。開けた後の (1)〜(4) が見張り
 final class StoryCaptionTests: JPUITestCase {
 
     override func setUp() {
@@ -30,16 +29,12 @@ final class StoryCaptionTests: JPUITestCase {
         element.exists && element.frame.height > 1
     }
 
-    private static func waitUntil(timeout: TimeInterval, _ condition: () -> Bool) -> Bool {
-        let end = Date().addingTimeInterval(timeout)
-        repeat {
-            if condition() { return true }
-            Thread.sleep(forTimeInterval: 0.2)
-        } while Date() < end
-        return condition()
+    /// 写真の何も無い所を押す。上の ✕ より下、真ん中の曲の札より上
+    private func tapEmptyPhoto(_ app: XCUIApplication, x: CGFloat = 0.5) {
+        app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.2)).tap()
     }
 
-    func testTappingThePhotoStartsTheCaptionAndEmptyCaptionHidesAgain() {
+    func testTappingThePhotoOrTheTextButtonStartsWriting() {
         let app = XCUIApplication.jp()
         app.launchArguments += ["-legal.consent.version", "0"]
         app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
@@ -61,32 +56,46 @@ final class StoryCaptionTests: JPUITestCase {
         // 写真と曲の札が出たら、作る画面が描けている
         let sticker = app.descendants(matching: .any)["story.songSticker"].firstMatch
         guard sticker.waitForExistence(timeout: 20) else {
-            shoot(app, "ひとこと（作る画面が開けない）")
+            shoot(app, "文字（作る画面が開けない）")
             return
         }
-        Thread.sleep(forTimeInterval: 1)
+        waitUntilStill(sticker)
 
         // (1) 空で打っていない欄は見えない
         let caption = app.descendants(matching: .any)["story.caption"].firstMatch
-        shoot(app, "ひとこと1（空の欄が見えない）")
-        // 空の欄は画面の中に残して高さ0で隠す（写真を押したときにピントを渡すため）。
+        shoot(app, "文字1（空の欄が見えない）")
+        // 空の欄は画面の中に残して高さ0で隠す。
         // XCUI は高さ0の欄も「押せる」と答える（PR #405 の初回。画面写真では消えていた）ので、高さで見る
-        XCTAssertFalse(Self.isShown(caption), "空のひとことの欄が写真の上に残っている")
+        XCTAssertFalse(Self.isShown(caption), "空の欄が写真の上に残っている")
 
-        // (2) 写真の何も無い所（上の ✕・「…」より下、真ん中の曲の札より上）を押すと打ち始める
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "写真を押してもキーボードが出ない")
-        XCTAssertTrue(Self.waitUntil(timeout: 3) { Self.isShown(caption) }, "打ち始めたのにひとことの欄が出ない")
-        shoot(app, "ひとこと2（写真を押して打ち始めた）")
+        // (2) 写真の何も無い所（上の ✕ より下、真ん中の曲の札より上）を押すと、すぐ打つ画面が開く
+        let done = app.buttons["story.typing.done"].firstMatch
+        tapEmptyPhoto(app)
+        XCTAssertTrue(done.waitForExistence(timeout: 5), "写真を押しても打つ画面が開かない")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "打つ画面が開いたのにキーボードが出ない")
+        // 写真が1枚なので「すべてに入れる」は出ない
+        XCTAssertFalse(app.buttons["story.typing.allShots"].exists)
+        shoot(app, "文字2（写真を押して打つ画面）")
 
-        // (3) 何も書かずに「完了」→ 欄がまた見えなくなる
-        let done = app.buttons["完了"].firstMatch
-        XCTAssertTrue(done.waitForExistence(timeout: 3), "打っている間の「完了」が無い")
+        // (3) 書いて「完了」→ 文字が残り、もう一度写真を押しても打つ画面は開かない
+        var typing: [String] = []
+        let typed = typeIntoFocusedField(app, "Morning", log: { typing.append($0) })
+        XCTAssertTrue(typed, "打った字が欄に入らない: \(typing)")
         done.tap()
-        let gone = NSPredicate(format: "exists == false")
-        expectation(for: gone, evaluatedWith: app.keyboards.firstMatch)
-        waitForExpectations(timeout: 5)
-        XCTAssertTrue(Self.waitUntil(timeout: 5) { !Self.isShown(caption) }, "空のまま閉じても欄が残っている")
-        shoot(app, "ひとこと3（空のまま閉じた）")
+        XCTAssertTrue(pollUntil(timeout: 6, what: "打つ画面が閉じる") { !app.keyboards.firstMatch.exists && !done.exists }, "「完了」で閉じない")
+        shoot(app, "文字3（置いた）")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Morning"))
+            .firstMatch.waitForExistence(timeout: 5), "「完了」を押したら、書いた文字が消えた")
+        let rail = app.buttons["story.rail.text"].firstMatch
+        XCTAssertTrue(rail.waitForExistence(timeout: 5))
+        waitUntilStill(rail, hittable: true)
+        tapEmptyPhoto(app, x: 0.15)
+        XCTAssertFalse(done.waitForExistence(timeout: 2), "もう文字があるのに、写真を触るたびに打つ画面が開く")
+
+        // (4) 右の「文字」→ すぐ打つ画面。「キャンセル」で閉じる
+        rail.tap()
+        XCTAssertTrue(done.waitForExistence(timeout: 5), "「文字」を押してもすぐ書けない")
+        app.buttons["story.typing.cancel"].firstMatch.tap()
+        XCTAssertTrue(waitUntilGone(done, timeout: 6), "「キャンセル」で閉じない")
     }
 }

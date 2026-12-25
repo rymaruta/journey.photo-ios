@@ -21,6 +21,14 @@ enum DMOpenRules {
         return GroupText.opens(conversationId, me: owner)
     }
 
+    /// 知らせの会話が、受信箱に積んだ会話としてもう目の前に出ているか（出ていれば開き直さない）。
+    /// - `routeConversation` は受信箱に積んでいる会話、`showing` はいま画面に出ている会話（`NotificationRouter.openConversationId`）
+    /// - 会話から人の頁や写真へ進んでいる間は `showing` が空なので、開き直す
+    /// - 受信箱の下のタブで同じ会話を開いているだけの回（`routeConversation` が違う）も、受信箱に積む
+    static func isAlreadyShowing(_ id: String, routeConversation: String?, showing: String?) -> Bool {
+        routeConversation == id && showing == id
+    }
+
     /// 待ったあとにすること
     enum AfterWaiting: Equatable {
         case open

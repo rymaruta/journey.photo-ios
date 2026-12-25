@@ -386,7 +386,7 @@ struct DMConversationView: View {
         // この会話の通知が前面で届いた: 10秒を待たずに読み直す
         .onChange(of: router.dmArrival) { _, arrival in
             guard arrival.conversationId == conversationId, phase == .loaded else { return }
-            Task { await refreshSince() }
+            Task { await readArrival() }
         }
         .onChange(of: connectivity.isOffline) { _, offline in
             if !offline, phase == .failed { Task { await load() } }
@@ -1086,26 +1086,33 @@ struct DMConversationView: View {
 
     // MARK: - 読む
 
+    /// 会話を読んだ 404 を「これから始まる」と読んでよいか（`DMStart.startsNew`）
+    private var startsNew: Bool {
+        DMStart.startsNew(hasSeed: startingWith != nil, hasRead: meta != nil, blocked: iBlockedPeer)
+    }
+
     private func load() async {
         if meta == nil {
             phase = .loading
             // 会話を描き直すので、下から見せる
             follow = DMBottomFollow()
         }
+        // 読み始めたときの通（待っている間に送れた1通を、置き換えで消さない・グループの会話と同じ・2026-12-25）
+        let startedWith = Set(log.messages.map(\.id))
         do {
             let fetched = try await environment.dm.conversation(conversationId)
             guard !Task.isCancelled else { return }
             meta = fetched
-            log.replace(with: fetched.items)
+            log.replace(with: fetched.items, keepingAddedSince: startedWith)
             forgetArrived()
             phase = .loaded
             await markRead()
-        } catch let refused as DMService.Refused where DMStart.loadOutcome(refused, starting: startingWith != nil) == .opensEmpty {
+        } catch let refused as DMService.Refused where DMStart.loadOutcome(refused, starting: startsNew) == .opensEmpty {
             // まだ会話が無い＝これから始まる（会話を始める入口から開いたときだけ）。**道そのものが無い 404** は含めない
             guard !Task.isCancelled else { return }
             isNew = true
             phase = .loaded
-        } catch let refused as DMService.Refused where DMStart.loadOutcome(refused, starting: startingWith != nil) == .unavailable {
+        } catch let refused as DMService.Refused where DMStart.loadOutcome(refused, starting: startsNew) == .unavailable {
             phase = .unavailable
         } catch {
             guard !Task.isCancelled else { return }
@@ -1124,9 +1131,21 @@ struct DMConversationView: View {
         }
     }
 
+    /// この会話の通知が前面で届いた。まだ会話が無い画面を開いている間に相手から先に届いた回は、できた会話をはじめから読む
+    /// （2026-12-25。前は `since` が無いので何も読まず、帯も出ず画面にも出なかった）
+    private func readArrival() async {
+        if DMStart.adoptsOnArrival(isNew: isNew, hasRead: meta != nil) {
+            await adoptCreatedConversation()
+        } else {
+            await refreshSince()
+        }
+    }
+
     /// 前に読んだ時刻より後の分だけ読む。相手の新しい1通があれば既読にする
     private func refreshSince() async {
         guard let since = meta?.t else { return }
+        // 読み始めたときの通（`load` と同じ）
+        let startedWith = Set(log.messages.map(\.id))
         let fetched: DMConversation
         do {
             fetched = try await environment.dm.conversation(conversationId, since: since)
@@ -1144,7 +1163,7 @@ struct DMConversationView: View {
         meta = fetched
         // 前に読んだ後に送信の取り消しがあった: 差分ではなく全部が来るので置き換える（消えた1通を画面から外す）
         if fetched.full {
-            log.replace(with: fetched.items)
+            log.replace(with: fetched.items, keepingAddedSince: startedWith)
         } else {
             log.merge(fetched.items)
         }
@@ -1322,13 +1341,15 @@ struct DMConversationView: View {
         TypingDrafts.remember(restored, on: .dm(conversationId))
     }
 
-    /// 1通目のあと、できた会話を読む。読めたら空の会話から抜ける（残りの通数はサーバーの値へ）。
-    /// 読めなかった回は手元の数のまま（次に送れたときにもう一度読む）
+    /// 1通目のあと（または相手から先に届いたとき）、できた会話を読む。読めたら空の会話から抜ける（残りの通数はサーバーの値へ）。
+    /// 読めなかった回は手元の数のまま（次に送れたとき・届いたときにもう一度読む）
     private func adoptCreatedConversation() async {
         if let fetched = try? await environment.dm.conversation(conversationId), !fetched.unchanged {
             meta = fetched
             log.merge(fetched.items)
             isNew = false
+            // 相手の通が入っていた: いま見せたので既読にする（`refreshSince` と同じ）
+            if fetched.items.contains(where: { !$0.mine }) { await markRead() }
         }
         await store.refresh(service: environment.dm, owner: auth.userId)
     }

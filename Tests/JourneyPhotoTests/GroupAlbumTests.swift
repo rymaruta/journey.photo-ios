@@ -70,6 +70,9 @@ final class GroupAlbumTests: XCTestCase {
     func testTabsAreChatThenPhotos() {
         XCTAssertEqual(GroupScreenTab.allCases, [.chat, .photos])
         XCTAssertEqual(GroupScreenTab.photos.tabIdentifier, "group.tab.photos")
+        // 写真を見ている間は会話を読まない（読むと、届いた通が帯も印も無いまま既読になる・2026-12-25）
+        XCTAssertTrue(GroupScreenTab.chat.readsChat)
+        XCTAssertFalse(GroupScreenTab.photos.readsChat, "写真を見ている間に会話を既読にする")
     }
 
     func testPhotoCountShowsOnlyOnceLoaded() {

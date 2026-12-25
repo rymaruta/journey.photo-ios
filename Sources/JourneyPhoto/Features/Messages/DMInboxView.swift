@@ -10,6 +10,36 @@ enum DMRoute: Hashable {
     case trip(String)
     /// グループの会話（2026-11-20・札 #582）
     case group(GroupOpen)
+
+    /// 知らせの会話 id から行き先を決める
+    init(opening id: String) {
+        // 旅行プランの会話の知らせ（`trip_<planId>`）はプランの会話へ
+        if let planId = TripShareText.planId(fromConversation: id) {
+            self = .trip(planId)
+        } else if let groupId = GroupText.groupId(fromConversation: id) {
+            // グループの会話の知らせ（`group_<groupId>`・2026-11-20 札 #582）
+            self = .group(GroupOpen(groupId: groupId))
+        } else {
+            self = .conversation(id)
+        }
+    }
+
+    /// この行き先の会話 id（知らせの id と同じ形・リクエストの一覧は nil）
+    func conversationId(me: String?) -> String? {
+        switch self {
+        case .conversation(let id): return id
+        case .requests: return nil
+        case .start(let peer): return DMStart.conversationId(me: me, peer: peer.id)
+        case .trip(let planId): return TripShareText.conversationId(planId: planId)
+        case .group(let open): return GroupText.conversationId(groupId: open.groupId)
+        }
+    }
+}
+
+/// 受信箱に積む1枚。**開いた回の番号を持つ**ので、同じ会話を開き直しても別の1枚として扱われる（2026-12-25）
+struct DMRouteEntry: Hashable {
+    let route: DMRoute
+    let serial: Int
 }
 
 /// グループの会話を開く印（作った直後は、入れられなかった人の知らせを1回出す）
@@ -55,6 +85,8 @@ struct DMInboxView: View {
     @Binding var openConversation: String?
 
     @State private var route: DMRoute?
+    /// 知らせから会話を開き直した回数（`DMRouteEntry.serial`）
+    @State private var reopened = 0
     /// 「新しいメッセージ」のシート。選んだ人は閉じてから積む（シートが閉じる途中で積むと、積んだ画面が出ないことがある）
     @State private var showNewMessage = false
     @State private var picked: DMPeerSeed?
@@ -64,8 +96,6 @@ struct DMInboxView: View {
     @State private var browsesHome = false
     /// 空の受信箱の顔の列（フォロー中の人・読めなければ列を出さない）
     @State private var faces: [FollowUser] = []
-    /// 旅行プランの会話（入っている共有プラン・2026-11-12）。読めなければ出さない（DM の一覧は止めない）
-    @State private var trips: [TripInboxItem] = []
     /// 消す確かめを出している会話（払う・長押しの「削除」）。確かめを閉じても、消し終えるまで持つ
     @State private var deleting: DMThread?
     @State private var showDeleteConfirm = false
@@ -88,11 +118,11 @@ struct DMInboxView: View {
         .webScreen()
         .navigationTitle(DMText.title)
         .navigationBarTitleDisplayMode(.inline)
-        .navigationDestination(item: $route) { route in
+        .navigationDestination(item: entry) { entry in
             // 会話を開いたまま別の会話の知らせを押したとき、前の会話の画面の状態（読んだ通、打ちかけの文、名前）を
             // 引き継がない（お知らせの `NotificationsView` と同じ理由と形・2026-12-21）
-            destinationView(route)
-                .id(route)
+            destinationView(entry.route)
+                .id(entry)
         }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -142,9 +172,14 @@ struct DMInboxView: View {
         .onChange(of: connectivity.isOffline) { _, offline in
             if !offline { Task { await reload() } }
         }
-        .onChange(of: auth.userId) { _, _ in route = nil; trips = [] }
+        .onChange(of: auth.userId) { _, _ in route = nil }
         .onAppear { takeOpenRequest() }
         .onChange(of: openConversation) { _, _ in takeOpenRequest() }
+    }
+
+    /// `route` に開いた回の番号を付けたもの（積むのはこちら・戻ったら `route` を空にする）
+    private var entry: Binding<DMRouteEntry?> {
+        Binding(get: { route.map { DMRouteEntry(route: $0, serial: reopened) } }, set: { route = $0?.route })
     }
 
     /// 積む画面
@@ -166,24 +201,23 @@ struct DMInboxView: View {
         }
     }
 
-    /// 通知から開く会話を積む（1回だけ）
+    /// 通知から開く会話を積む（1回だけ）。
+    ///
+    /// 2026-12-25: その会話から人の頁や写真へ進んでいる間に同じ会話の知らせを押すと、同じ行き先を入れ直すだけで
+    /// 何も起きなかった。開いた回の番号を進めて、会話の画面から開き直す（打ちかけの文は `TypingDrafts` が欄に戻す）。
+    /// その会話がもう目の前に出ていれば何もしない
     private func takeOpenRequest() {
         guard let id = openConversation else { return }
         openConversation = nil
-        // 旅行プランの会話の知らせ（`trip_<planId>`）はプランの会話へ
-        if let planId = TripShareText.planId(fromConversation: id) {
-            route = .trip(planId)
-        } else if let groupId = GroupText.groupId(fromConversation: id) {
-            // グループの会話の知らせ（`group_<groupId>`・2026-11-20 札 #582）
-            route = .group(GroupOpen(groupId: groupId))
-        } else {
-            route = .conversation(id)
-        }
+        guard !DMOpenRules.isAlreadyShowing(id, routeConversation: route?.conversationId(me: auth.userId),
+                                            showing: NotificationRouter.shared.openConversationId) else { return }
+        reopened += 1
+        route = DMRoute(opening: id)
     }
 
     private func reload() async {
         await store.refresh(service: environment.dm, owner: auth.userId)
-        await reloadTrips()
+        await store.refreshTrips(service: environment.tripShare, owner: auth.userId)
         // グループ（2026-11-20 札 #582）。口が無いサーバーでは読めず、一覧も入口も今のまま
         await store.refreshGroups(service: environment.groups, owner: auth.userId)
     }
@@ -211,13 +245,6 @@ struct DMInboxView: View {
         }
     }
 
-    private func reloadTrips() async {
-        guard let me = auth.userId else { trips = []; return }
-        guard let fetched = try? await environment.tripShare.inbox(), auth.userId == me else { return }
-        // 仲間が1人だけ（自分だけ）のプランは会話の相手がいないので並べない
-        trips = fetched.filter { $0.members.count > 1 }
-    }
-
     /// 空の受信箱の顔の列（フォロー中の名前つき一覧・`DMNewMessageView` と同じ口と同じふるい）。
     /// 受信箱に会話がある間は読まない。読めなければ列を出さない（空の状態の一手は残る）
     private func loadFaces() async {
@@ -240,6 +267,9 @@ struct DMInboxView: View {
     private var inviteCount: Int {
         requestCount - store.inbox.requestTotal(hiding: hidden.blockedUserIds)
     }
+
+    /// 旅行プランの会話（入っている共有プラン・2026-11-12）。読めなければ出さない（DM の一覧は止めない）
+    private var trips: [TripInboxItem] { store.trips }
 
     /// 入っているグループ（口が無いサーバーでは空）
     private var groups: [GroupThread] {

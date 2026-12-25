@@ -17,6 +17,10 @@ enum GroupScreenTab: String, CaseIterable, PagedTab {
     }
 
     var tabIdentifier: String { "group.tab.\(rawValue)" }
+
+    /// 会話を見ている札か。**写真を見ている間は、会話を読まず、開いている会話にも数えない**（2026-12-25）。
+    /// 会話を読むとサーバーが既読にするので、前は写真を見ている間に届いた通が、帯も印も無いまま既読になっていた
+    var readsChat: Bool { self == .chat }
 }
 
 /// 写真の側の決まり（画面から分けて、単体テストで確かめる）

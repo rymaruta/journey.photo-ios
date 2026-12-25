@@ -122,12 +122,19 @@ struct GroupConversationView: View {
         }
         // 届いたリンクのうち、このサイトの写真・人・観光スポットは会話の上に積む（1対1と同じ）
         .modifier(ConversationLinks(notice: $actionError))
-        // 写真の側へ替えると会話は作り直されるので、戻ったら下から見せる
-        .onChange(of: tab) { _, _ in
+        // 写真の側へ替えると会話は作り直されるので、戻ったら下から見せる。
+        // 写真を見ている間は開いている会話に数えない（届いた通の帯と印を出す）。会話に戻ったら読み直す
+        .onChange(of: tab) { _, tab in
             follow = DMBottomFollow()
             hasNew = false
+            if tab.readsChat {
+                router.conversationOpened(conversationKey)
+                Task { await load(quiet: true) }
+            } else {
+                router.conversationClosed(conversationKey)
+            }
         }
-        // 写真を足したあと: 一言を出し、会話の「写真を足しました」の1行を読み直す
+        // 写真を足したあと: 一言を出し、会話の「写真を足しました」の1行を読み直す（写真の側にいる間は、会話に戻ったときに読む）
         .onChange(of: album.notice) { _, notice in
             guard let notice else { return }
             shownNotice = notice
@@ -202,10 +209,11 @@ struct GroupConversationView: View {
             log.adopt(outbox.items(on: place))
             for await settled in settlements { take(settled) }
         }
-        .onAppear { router.conversationOpened(conversationKey) }
+        .onAppear { if tab.readsChat { router.conversationOpened(conversationKey) } }
         // 打ちかけの文を欄に戻す（1対1の会話と同じ・`TypingDrafts`・2026-11-30）
         .onAppear { if draft.text.isEmpty { draft.text = TypingDrafts.recalled(.group(groupId)) } }
-        .onDisappear { router.conversationClosed(conversationKey) }
+        // 写真の側では、もう閉じた扱いになっている。ここでも閉じると、知らせから同じグループを開き直した新しい画面の分まで閉じる
+        .onDisappear { if tab.readsChat { router.conversationClosed(conversationKey) } }
         // この会話の知らせが前面で届いた: 待たずに読み直す
         .onChange(of: router.dmArrival) { _, arrival in
             guard arrival.conversationId == conversationKey, phase == .loaded else { return }
@@ -549,8 +557,10 @@ struct GroupConversationView: View {
 
     // MARK: - 読む
 
-    /// 読む。`withDetail` が偽（15 秒ごとの読み直し）なら会話だけを読み、メンバーが変わる1行が来たときだけ詳しい中身も読む
+    /// 読む。`withDetail` が偽（15 秒ごとの読み直し）なら会話だけを読み、メンバーが変わる1行が来たときだけ詳しい中身も読む。
+    /// **写真の側を見ている間は読まない**（読むと既読になる・`GroupScreenTab.readsChat`）。会話に戻ったときに読む
     private func load(quiet: Bool = false, withDetail: Bool = true) async {
+        guard tab.readsChat else { return }
         if !quiet && phase != .loaded { phase = .loading }
         // 読み始めたときの通（待っている間に送れた1通・別の読み直しで届いた通は置き換えで消さない）
         let startedWith = Set(log.messages.map(\.id))

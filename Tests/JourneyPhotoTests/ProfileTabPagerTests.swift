@@ -1,3 +1,6 @@
+#if os(iOS)
+import SwiftUI
+#endif
 import XCTest
 @testable import JourneyPhoto
 
@@ -18,6 +21,16 @@ final class ProfileTabPagerTests: XCTestCase {
         pages.select(.trips)
         XCTAssertEqual(pages.built, [.posts, .trips], "同じ札を二度足している")
     }
+
+    #if os(iOS)
+    /// 横にめくる入れ物の外（人のページから積んだ「すべての旅」など）では、いつも「見えている」。入れ物は札ごとに言い替える
+    func testShownTabPageDefaultsToTrue() {
+        var values = EnvironmentValues()
+        XCTAssertTrue(values.isShownTabPage)
+        values.isShownTabPage = false
+        XCTAssertFalse(values.isShownTabPage)
+    }
+    #endif
 
     /// 札は横に並ぶ（選んだ札が 0・右隣が画面幅 1つ分）
     func testPagesSitSideBySide() {

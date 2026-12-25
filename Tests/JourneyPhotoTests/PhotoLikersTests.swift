@@ -51,6 +51,13 @@ final class PhotoLikersTests: XCTestCase {
         XCTAssertFalse(PhotoLikers.hasMore(loaded: 120, listed: 120))
     }
 
+    /// 続きを読めなかったら「もう一度」を出す。続きが無ければ、前の失敗が残っていても何も出さない
+    func testTailOffersRetryAfterAFailure() {
+        XCTAssertEqual(PhotoLikers.tail(loaded: 50, listed: 120, error: nil), .more)
+        XCTAssertEqual(PhotoLikers.tail(loaded: 50, listed: 120, error: "圏外です"), .failed("圏外です"))
+        XCTAssertEqual(PhotoLikers.tail(loaded: 120, listed: 120, error: "圏外です"), PhotoLikers.Tail.none)
+    }
+
     /// 口の道と、続きの `offset`。応答はフォロー一覧と同じ形（`listed` も読む）
     func testServiceReadsLikersPage() async throws {
         StubProtocol.respond(status: 200, body: #"{"users":[{"id":"u1","name":"はる","username":"haru"},{"id":"u2","deleted":true}],"total":40,"listed":2}"#)

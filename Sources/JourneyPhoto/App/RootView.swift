@@ -1261,6 +1261,8 @@ struct RootView: View {
         await messages.refresh(service: environment.dm, owner: auth.userId)
         // グループの一覧（未読の点・入口を出すか・2026-11-20 札 #582）。口が無いサーバーでは何も変わらない
         await messages.refreshGroups(service: environment.groups, owner: auth.userId)
+        // 旅行プランの会話の未読も点に出す（2026-12-25）
+        await messages.refreshTrips(service: environment.tripShare, owner: auth.userId)
     }
 
     /// メッセージの通知を受け取る。受信箱が出ていればそこへ積み、ほかの画面が出ていれば閉じられるのを待つ
@@ -1374,9 +1376,11 @@ struct RootView: View {
         }
         // お知らせのシートも下ろす（2026-10-21: お知らせ → 光と天気の知らせの空の「撮影スポットを探す」から
         // 地図へ移ると、シートが上に残って地図が見えない）
+        // 受信箱も同じ（2026-12-25: 受信箱から進んだ人のトランクで「〇〇を地図で見る」を押しても、下で開いて見えなかった）
         .onChange(of: tabRouter.mapRequests) { _, _ in
             showMenu = false
             showNotifications = false
+            closeHeaderSheetsIfAlone()
         }
         // **更新して初めて開いたときに1回だけ**「新しくなったこと」を出す（`WhatsNewGate`）。
         // 規約の画面の後（このタブが出てから）。描き終わるのを少し待つ——出てきた瞬間に
@@ -1655,6 +1659,12 @@ struct RootView: View {
             .onChange(of: tabRouter.postRequests) { _, _ in
                 guard let kind = tabRouter.takePendingPost(),
                       PostRequestGate.opens(busy: postScreensShown) else { return }
+                // 会話の「＋」の「写真を投稿する」など、受信箱やお知らせの中から来た回は、そのシートを閉じてから開く
+                // （2026-12-25。前はシートの上に出せず、何も起きないまま旗だけ残った）
+                guard !showMessages, !showNotifications else {
+                    choosePostAfterHeaderSheets(kind)
+                    return
+                }
                 choosePost(kind)
             }
             // 下書きの一覧から下書きを開く（`TabRouter.openDraft`・2026-10-29・#400）。作る画面から別の種類の
@@ -1685,17 +1695,28 @@ struct RootView: View {
         [showTripImport, showPhotoUpload, showStoryComposer, showPostChoice, showPostCamera, showPostDrafts]
     }
 
+    /// 投稿の画面を開けるか。投稿の画面の旗は空の画面の一手と同じ並び（`postScreensShown`）を見る。加えて、ほかのシート
+    /// （ストーリーの輪から開いた作る画面・受信箱など）が閉じきっているか
+    private func postScreensAreFree() -> Bool {
+        PostRequestGate.opens(busy: postScreensShown) && !ModalProbe.isPresenting()
+    }
+
+    /// 受信箱とお知らせのシートを閉じ、閉じきってから投稿の画面を開く
+    private func choosePostAfterHeaderSheets(_ kind: PostEntry) {
+        Task { @MainActor in
+            guard await TabRouter.waitUntilFree(closing: { closeHeaderSheetsIfAlone() }, isFree: { postScreensAreFree() }) else {
+                toasts.show(L("投稿の画面を開けませんでした。もう一度お試しください",
+                              "Couldn\u{2019}t open the post screen. Please try again."), kind: .failure)
+                return
+            }
+            choosePost(kind)
+        }
+    }
+
     /// 下書きを開く。ほかの投稿の画面・シートが出ている間は少し待つ（最大およそ3秒・出ないままなら開かない——
     /// 一覧に残っているので、もう一度押せる）
     private func openDraftWhenFree(_ entry: DraftLibrary.Entry) async {
-        // 投稿の画面の旗は空の画面の一手と同じ並び（`postScreensShown`）を見る。加えて、ほかのシート
-        // （ストーリーの輪から開いた作る画面など）が閉じきるのを待つ
-        let free = { PostRequestGate.opens(busy: postScreensShown) && !ModalProbe.isPresenting() }
-        for _ in 0..<20 {
-            if free() { break }
-            try? await Task.sleep(nanoseconds: 150_000_000)
-        }
-        guard free() else {
+        guard await TabRouter.waitUntilFree(isFree: { postScreensAreFree() }) else {
             // 開けなかったことを黙らない（下書きは一覧に残っているので、もう一度押せる）
             toasts.show(L("下書きを開けませんでした。もう一度お試しください", "Couldn\u{2019}t open the draft. Please try again."),
                         kind: .failure)

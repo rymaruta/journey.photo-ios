@@ -79,6 +79,9 @@ final class DraftLibrary: ObservableObject {
     private let directory: URL?
     /// 削除を押して「元に戻す」を待っている下書き（一覧と件数から隠す）
     private(set) var hidden: Set<String> = []
+    /// 裏の係が持っている投稿の元の下書き（`PostUploadCenter.heldDraftIds`・2026-12-25）。一覧と画面の件数から隠す——
+    /// 開いて投稿すると二重に上がる。上限の件数（`count(for:)`）には、記録が残っているので数える。試験で差し替える
+    var heldDraftIds: @MainActor () -> Set<String> = { PostUploadCenter.shared.heldDraftIds }
     /// 今の時刻（試験で差し替える）
     var now: () -> Date = { Date() }
 
@@ -211,7 +214,7 @@ final class DraftLibrary: ObservableObject {
     private func build(for userId: String, sendingStoryStamp: String?, limit: Int?) -> [Entry] {
         var candidates: [(isAuto: Bool, savedAt: Date, id: String, make: () -> Entry)] = []
         let uploads = uploadStore(.saved)
-        for id in uploads.entryIds(for: userId) where !hidden.contains(id) {
+        for id in shownPostIds(for: userId) {
             let store = uploads.sibling(.entry(id))
             if let draft = store.draft(for: userId) {
                 candidates.append((false, UploadDraftStore.savedDate(draft.savedAt) ?? .distantPast, id,
@@ -275,14 +278,14 @@ final class DraftLibrary: ObservableObject {
         guard !userId.isEmpty else { return 0 }
         prepare(for: userId)
         switch kind {
-        case .post: return uploadStore(.saved).entryIds(for: userId).filter { !hidden.contains($0) }.count
+        case .post: return shownPostIds(for: userId).count
         case .story:
             return StoryDraftStore.entryIds(for: userId, defaults: defaults).filter { !hidden.contains($0) }.count
         }
     }
 
-    /// 画面に出す件数（マイページの「下書き」の枠のバッジ・枠を出すか）。自動の書きかけと、削除の「元に戻す」を
-    /// 待っているものは数えない（2026-10-30 判断 #408: 枠の長押しで消したら、バッジと枠をすぐ減らす。
+    /// 画面に出す件数（マイページの「下書き」の枠のバッジ・枠を出すか）。自動の書きかけと、裏の係が持っている投稿の元
+    /// （`heldDraftIds`）、削除の「元に戻す」を待っているものは数えない（2026-10-30 判断 #408: 枠の長押しで消したら、バッジと枠をすぐ減らす。
     /// 上限の数え方 `count(for:)` は待っているものも数えたまま）
     func shownCount(for userId: String) -> Int {
         guard !userId.isEmpty else { return 0 }
@@ -303,8 +306,14 @@ final class DraftLibrary: ObservableObject {
         let recent: [Entry]
     }
 
+    /// 画面に出す投稿の下書き（削除を待つもの・裏の係が持っている投稿の元は出さない）
+    private func shownPostIds(for userId: String) -> [String] {
+        let held = heldDraftIds()
+        return uploadStore(.saved).entryIds(for: userId).filter { !hidden.contains($0) && !held.contains($0) }
+    }
+
     private func shownSavedCount(for userId: String) -> Int {
-        uploadStore(.saved).entryIds(for: userId).filter { !hidden.contains($0) }.count
+        shownPostIds(for: userId).count
             + StoryDraftStore.entryIds(for: userId, defaults: defaults).filter { !hidden.contains($0) }.count
     }
 
