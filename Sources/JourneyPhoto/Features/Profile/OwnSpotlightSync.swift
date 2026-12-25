@@ -8,11 +8,29 @@ import CoreSpotlight
 /// 載せ直すのは写真の並びが変わったときだけ（`task(id:)`）。旅のまとめは画面の外（メインの外）で数える。
 struct OwnSpotlightSync: ViewModifier {
     let photos: [Photo]
+    /// 自分の写真を一度でも読めたか（まだ読めていない0枚と、読んで0枚を分ける）
+    let loaded: Bool
     let ownerId: String?
 
+    /// 索引をどうするか
+    enum Step: Equatable { case wait, clear, replace }
+
+    /// 2026-12-25 判断: 読み終えて0枚なら消す。前は0枚の回に何もしなかったので、1枚だけの人がその写真を消しても
+    /// 端末の検索に残っていた。まだ読めていない間（開いた直後、圏外）は触らない
+    nonisolated static func step(photoCount: Int, loaded: Bool, signedIn: Bool) -> Step {
+        guard signedIn else { return .wait }
+        if photoCount > 0 { return .replace }
+        return loaded ? .clear : .wait
+    }
+
     func body(content: Content) -> some View {
-        content.task(id: OwnSpotlightSync.key(photos: photos, ownerId: ownerId)) {
-            guard let ownerId, !photos.isEmpty else { return }
+        content.task(id: OwnSpotlightSync.key(photos: photos, loaded: loaded, ownerId: ownerId)) {
+            switch OwnSpotlightSync.step(photoCount: photos.count, loaded: loaded, signedIn: ownerId != nil) {
+            case .wait: return
+            case .clear: return await OwnSpotlightIndexer.clear()
+            case .replace: break
+            }
+            guard let ownerId else { return }
             let photos = photos
             let entries = await Task.detached(priority: .utility) {
                 OwnSpotlight.entries(photos: photos, trips: TripBook.shelfTrips(from: photos), ownerId: ownerId)
@@ -22,9 +40,9 @@ struct OwnSpotlightSync: ViewModifier {
         }
     }
 
-    /// 写真の数と先頭・末尾で見分ける（毎回全部を比べない）
-    nonisolated static func key(photos: [Photo], ownerId: String?) -> String {
-        "\(ownerId ?? "")|\(photos.count)|\(photos.first?.id ?? "")|\(photos.last?.id ?? "")"
+    /// 写真の数と先頭・末尾で見分ける（毎回全部を比べない）。読み終えたかは0枚のときだけ見る
+    nonisolated static func key(photos: [Photo], loaded: Bool, ownerId: String?) -> String {
+        "\(ownerId ?? "")|\(photos.count)|\(photos.first?.id ?? "")|\(photos.last?.id ?? "")|\(photos.isEmpty && loaded)"
     }
 }
 
