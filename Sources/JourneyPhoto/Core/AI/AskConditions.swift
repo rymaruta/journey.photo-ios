@@ -244,7 +244,12 @@ struct AskConditions: Equatable, Sendable {
         var still = chars
         for p in phrases { for i in p.range { still[i] = " " } }
         let unmoved = String(still)
-        c.gaps = AskGap.allCases.filter { g in g.words.contains { (g == .weather ? dry : g == .access ? unmoved : folded).contains($0) } }
+        // 「サクッとした天ぷら」「さくっとしてる」は、歯ざわりのこと
+        let quick = folded.replacingOccurrences(of: "(サク|さく)(ッ|っ)とし", with: " ", options: .regularExpression)
+        c.gaps = AskGap.allCases.filter { g in
+            let text = g == .weather ? dry : g == .access ? unmoved : g == .duration ? quick : folded
+            return g.words.contains { text.contains($0) }
+        }
         for g in c.gaps { for w in g.words { for r in ranges(of: Array(w), in: chars) { use(r) } } }
         // 地名や探す言葉に使った字は見ない（「ひまわり」の「まわり」を「周り」と読まない）
         let nearHit = !AskQuery.nearRanges(in: rest, after: nameEnds, sentence: folded, inPlace: inPlace).isEmpty
@@ -323,7 +328,7 @@ struct AskConditions: Equatable, Sendable {
             c.keywords = [typed(name)]
         }
         if named.isEmpty, !c.finds, !nearHit, c.gaps.isEmpty, c.month == nil, c.count == nil, let name = askedName(folded) {
-            // 読めない名前（「ほげほげだにってどんなところ？」）を黙って捨てると、関係のない所が並ぶ。探す言葉にして、無ければ「無い」と言う
+            // 読めない名前（「とうじんぽうってどんなところ？」）を黙って捨てると、関係のない所が並ぶ。探す言葉にして、無ければ「無い」と言う
             c.asksUnknownName = c.keywords.isEmpty || c.keywords == [typed(name)]
             // 「ロンドン・アイはどこ？」は、2つの言葉ではなく1つの名前
             if name.contains("\u{30FB}"), c.keywords.joined() == typed(name).replacingOccurrences(of: "\u{30FB}", with: "") {

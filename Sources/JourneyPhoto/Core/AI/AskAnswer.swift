@@ -82,7 +82,7 @@ struct AskAnswer: Equatable, Codable {
     var facts: AskFactSheet? = nil
     /// 案内の文を読み切れないまま答えた（もう一度聞くよう伝えた）。控えに残さない: 残すと、聞き直しても同じ答えを出す
     var incomplete: Bool? = nil
-    /// 打ち間違いを直して探したときの、答えの頭の1行（「「兼六園」で探しました」・`AskTypo.Fix.line`）。前の版の控えには無い
+    /// 打ち間違いを直したときの、答えの頭の1行（「「兼六園」で探しました」・`AskTypo.Fix.headLine`）。前の版の控えには無い
     var searchedFor: String? = nil
     /// AI を使った答えか（「AI の答えは間違うことがあります」を出す）
     var usedAI: Bool { engine == .device || engine == .server }

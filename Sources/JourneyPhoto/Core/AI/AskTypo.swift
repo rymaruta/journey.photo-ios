@@ -18,10 +18,18 @@ enum AskTypo {
         struct Word: Equatable, Sendable { let typed: String, meant: String }
         /// 「兼六園」（いくつかあれば「兼六園」「紅葉」）
         var meant: String { words.map { L("「\($0.meant)」", "\"\($0.meant)\"") }.joined(separator: L("", ", ")) }
-        /// 答えの頭の1行
+        /// 答えの頭の1行（観光スポットを探した回）
         var line: String { L("\(meant)で探しました", "Searched for \(meant)") }
+        /// 観光スポットを探さずに、AI が文で答えた回（撮り方、設定、料金）の1行
+        var readLine: String { L("\(meant)のこととして答えます", "Answering about \(meant)") }
         /// AI に渡す材料の1文
-        var about: String { words.map { "質問の「\($0.typed)」は打ち間違いとみて、「\($0.meant)」で探した。" }.joined() }
+        var about: String { words.map { "質問の「\($0.typed)」は「\($0.meant)」の打ち間違いとみた。" }.joined() }
+
+        /// 答えの頭に出す1行。探してもいないのに「探しました」と言わない。AI を使えず、探してもいない回は、何も付けない
+        func headLine(for answer: AskAnswer, searched: Bool) -> String? {
+            guard answer.engine != .refused, answer.state != .failed else { return nil }
+            return searched ? line : answer.usedAI ? readLine : nil
+        }
     }
 
     /// 比べる相手の1つ
@@ -82,6 +90,11 @@ enum AskTypo {
             case .none: continue
             case .split: for i in range { blocked[i] = true }
             case .one(let target):
+                // 「マツモト電器」「ホテルトウキョウ」は、片仮名で書いた別の名前
+                let joined = [range.lowerBound - 1, range.upperBound].contains { i in
+                    chars.indices.contains(i) && [.kanji, .katakana].contains(Kind(chars[i]))
+                }
+                if joined, target.form.isKana, target.form.hasHiragana, chars[range].contains(where: { Kind($0) == .katakana }) { continue }
                 // 直した文から、直した言葉がそのとおりに読めるものだけ
                 guard reads(target, at: range, in: chars, index: index) else { continue }
                 for i in range { blocked[i] = true }
@@ -137,7 +150,7 @@ enum AskTypo {
         let starts = Set(known.map(\.lowerBound)), ends = Set(known.map(\.upperBound))
         let kinds = chars.map(Kind.init)
         func canStart(_ i: Int) -> Bool {
-            guard kinds[i] != .other, chars[i] != "\u{30FB}" else { return false }
+            guard kinds[i] != .other, chars[i] != "\u{30FB}", chars[i] != "ー" else { return false }
             // 「はスウェーデン」の「は」、「のライトアップ」の「の」
             if kinds[i] == .hiragana, chars[i] != "お", i + 1 < chars.count, kinds[i + 1] != .hiragana { return false }
             if i == 0 || ends.contains(i) { return true }
@@ -146,10 +159,13 @@ enum AskTypo {
         }
         func canEnd(_ end: Int) -> Bool {
             if chars[end - 1] == "\u{30FB}" { return false }
+            if String(chars[end...].prefix(3)).range(of: styleTails, options: .regularExpression) != nil { return false }
             // 「けんろくえに」の「に」、「バンコックのお寺」の「のお」まで入れない
             if chars[end - 1] == "お" || ("のにでとがはをもへ".contains(chars[end - 1]) && AskKana.ends(chars, at: end - 1)) { return false }
             if end == chars.count || starts.contains(end) { return true }
-            if kinds[end - 1] == .hiragana { return AskKana.ends(chars, at: end) }
+            // 「名古屋行き」「高千穂訪れる」「天空の白い」の送り仮名の前で切らない。後ろが平仮名なら、助詞のときだけ
+            if kinds[end] == .hiragana { return AskKana.ends(chars, at: end) }
+            if kinds[end - 1] == .hiragana { return true }
             return kinds[end] != kinds[end - 1]
         }
         var out: [Range<Int>] = []
@@ -205,8 +221,24 @@ enum AskTypo {
         return .one(first)
     }
 
-    /// 終わりの字がこれなら、打ったとおりの別の物があるとみて直さない（「上田代」「松浦線」「池田氏」「独立記念日」「登山路」「秋田犬」「三崎口」）
-    private static let ownEndings: Set<Character> = Set("子一見虫藤崎埼祭坂阪東西南北上中下内外口急街区丘洞峡犬紙風鏡姫生三山川河湖池沼滝島岬峠谷岳岩原野森浜港橋町村市県国城寺社院宮堂塔門坂通路道駅線館園郷代氏朝日月冬春夏秋桜船地木")
+    /// 名前の終わりの1字の、よくある変換の間違い（正しい字 → 打つ字）。
+    ///
+    /// 2026-12-25 判断: 終わりの字は、読みが同じでも別の言葉のことが多い（「観覧者」と観覧車、「一ノ蔵」は酒の名前、「名古屋行き」と名古屋港）。
+    /// ここに挙げた、その字で終わる言葉がほかに無いか珍しい組だけを直す。
+    /// 「美術感」は美術館に直さない: 「清潔感」「季節感」と同じ言い方で、「美術感のある街」と打つ人がいる。
+    /// 直さなくても「美術感は見つからない」と伝わるが、直すと頼んでいない美術館が並ぶ
+    private static let lastSlips: [Character: Set<Character>] = [
+        "寺": ["時", "次"], "城": ["場"], "園": ["円", "縁", "宴"], "院": ["員", "因"], "塔": ["搭"], "洞": ["胴"], "郭": ["角", "格"], "閣": ["角"],
+        "館": ["官"], "丘": ["久"], "墳": ["憤", "噴"], "沢": ["択"], "台": ["第"], "花": ["化"], "立": ["建"], "堂": ["同", "導"], "峡": ["狭"], "宮": ["偶"], "湖": ["胡"],
+    ]
+
+    /// 途中の字の変換の間違いを直す、見たいものの言葉。「大正堂」（店の名前）と大聖堂のように、似た別の言葉のある物は入れない
+    private static let fixableTopics: Set<String> = [
+        "鍾乳洞", "美術館", "博物館", "水族館", "動物園", "植物園", "遊園地", "展望台", "日本庭園", "紫陽花", "彼岸花", "曼珠沙華", "世界遺産", "露天風呂", "雪景色",
+    ]
+
+    /// 言葉のすぐ後ろがこれなら、所の名前ではない（「ヴィクトリア様式」「ヴィクトリア朝」「京都風」）
+    private static let styleTails = "^(様式|朝(?!日|市|焼|食)|風(?!景)|時代|式|調|派|流|建築|料理|人(?![がの気])|語|系|産)"
 
     /// 名前の終わりの、どこにでも付く言葉。その前が2字までなら、1字違いは別の所（「向島大橋」と「江島大橋」）
     private static let commonTails = ["神社", "大社", "神宮", "大橋", "資料館", "記念館", "美術館", "博物館", "水族館", "動物園", "植物園", "公園", "庭園", "温泉", "高原", "海岸", "灯台", "展望台",
@@ -215,33 +247,60 @@ enum AskTypo {
     /// 近くても直さない組。短い言葉は、別の言葉や別の所のことがある
     private static func allows(_ t: Target, _ typed: WordTypo.Form, _ rank: WordTypo.Rank) -> Bool {
         let count = t.form.light.count
-        if rank == .spelling { return count >= 3 || (count == 2 && !t.form.isKana) }
-        guard count >= 3 else { return false }
-        if t.form.isKana {
-            // 短い仮名の言葉は、濁点1つで別の言葉になる（「しんじゅう」と信州）。片仮名の見たいもの（バイキングとハイキング）も
+        if rank == .spelling {
+            guard count >= 3 || (count == 2 && !t.form.isKana) else { return false }
+            if t.form.isKana {
+                // 「一葉（いちよう）」といちょう、「逢坂（おうさか）」とおおさか
+                // 「北山（ほくさん）」とほっくさん
+                if !typed.hasKatakana, !t.form.hasKatakana, count < 5 || typed.marks != t.form.marks { return false }
+                // 平仮名で打った片仮名の名前は、長いものと国と見たいものだけ（「じょうへん」とジョウフェン）
+                if typed.hasHiragana, !t.form.hasHiragana, count < 6 {
+                    switch t.hit {
+                    case .topic: return true
+                    case .place(let place): if case .countries = place.area { return true }; return false
+                    case .spots, .other: return false
+                    }
+                }
+            }
+            // 長音だけの違いは、長い名前か名の通った所だけ（「キャンディー」はスリランカのキャンディではない）
+            guard t.form.isKana, typed.bars != t.form.bars, count < 6 else { return true }
             switch t.hit {
-            case .topic, .other: return !typed.hasKatakana && count >= 6
-            case .place: return count >= (typed.hasKatakana ? 5 : 6)
-            case .spots: return t.wellKnown || count >= 5
+            case .spots: return t.wellKnown
+            case .place(let place): if case .countries = place.area { return true }; return false
+            case .topic, .other: return true
             }
         }
-        // 都道府県は47しか無く、似た字の別の県も無い（「北海堂」）
+        guard count >= 3 else { return false }
+        if t.form.isKana {
+            // 仮名の言葉は、濁点1つで別の言葉になる（「だいせいどう」と大青島、「しんじゅう」と信州、バイキングとハイキング）
+            // 平仮名は、名の通った所の長い読みだけ（「式場」と「しきんじょう」、「転炭」と「てんだん」）
+            if !typed.hasKatakana { return count >= 6 && (rank == .letter ? t.wellKnown : t.famous) }
+            if case .spots = t.hit, t.famous { return true }
+            if case .topic = t.hit { return false }
+            // 小さい字が抜けた片仮名（「マチピチュ」）は、名の通った所だけ
+            return count >= 5 && typed.light.count == count
+        }
+        let last = count - 1
+        let lastSlip = typed.light[last] != t.form.light[last]
         let isPrefecture = { if case .place(let place) = t.hit, case .prefectures = place.area { return true }; return false }()
-        guard let last = typed.light.last, last == t.form.light.last || !ownEndings.contains(last) || isPrefecture else { return false }
-        // 「秋田犬」は秋田県ではない。終わりの字が違ってよいのは「北海堂」だけ
-        if isPrefecture { return last == t.form.light.last || last == "堂" }
-        // 「金閣時」「松本場」のように、終わりの字（寺、城、園）だけが違えば、そこは名前の芯ではない
+        // 「神者」「大者」は神社と大社だけ（「祇園者」は祇園社ではない）
+        let shrine = lastSlip && t.form.light[last] == "社" && "者車".contains(typed.light[last]) && "神大".contains(t.form.light[last - 1])
+        if lastSlip, !shrine, lastSlips[t.form.light[last]]?.contains(typed.light[last]) != true, !(isPrefecture && typed.light[last] == "堂") { return false }
+        // 終わりの字だけの違いなら、そこは名前の芯ではない
         if typed.light.dropLast() == t.form.light.dropLast() { return true }
         switch t.hit {
-        case .topic, .other: return true
-        // 市や町は、読みの同じ別の町が各地にある
-        case .place: return false
+        case .topic: return fixableTopics.contains(t.key)
+        case .other: return false
+        // 市や町は、読みの同じ別の町が各地にある。都道府県は47しか無く、似た字の別の県も無い
+        case .place: return isPrefecture
         case .spots:
+            // 台帳に「大聖堂」のような、種類の言葉そのままの名前や別名がある
+            if AskSpotIndex.topicsByWord[t.key] != nil { return fixableTopics.contains(t.key) }
             // 「高雄山」は高尾山ではなく、「高島城」は広島城ではない
             let tail = commonTails.first { typed.light.suffix($0.count).elementsEqual($0) && t.form.light.suffix($0.count).elementsEqual($0) }
             if let tail, count - tail.count <= 2 { return false }
             // 3字の名前は、とりわけ名の通った所だけ
-            return count > 4 || (count == 4 ? t.wellKnown : t.famous)
+            return count > 5 || (count > 3 ? t.wellKnown : t.famous)
         }
     }
 

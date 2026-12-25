@@ -90,6 +90,19 @@ final class AskEngineTests: XCTestCase {
         XCTAssertEqual(e.thread.first?.answer.spotIds, ["sp_kenrokuen"])
     }
 
+    /// 探さずに答えた回（撮り方、設定）は「探しました」と言わない。圏外で AI も使えなければ、何も付けない（2026-12-25）
+    func testFixedTypoWithoutSearching() async throws {
+        let calls = Calls()
+        let (e, d) = engine()
+        await e.start("紫陽化の撮り方を教えて", backend: try backend(Setup(), calls: calls, defaults: d))
+        XCTAssertEqual(e.thread.first?.answer.searchedFor, L("「紫陽花」のこととして答えます", "Answering about \"紫陽花\""))
+        var offline = Setup()
+        offline.offline = true
+        await e.start("紫陽化の撮り方のコツは？", backend: try backend(offline, calls: calls, defaults: d))
+        XCTAssertEqual(e.thread.first?.answer.engine, .table)
+        XCTAssertNil(e.thread.first?.answer.searchedFor)
+    }
+
     /// 🔴 直した文が断る質問になったら、断る（打ち間違いで守りをすり抜けない）。AI を呼ばず、回数も使わない
     func testFixedQuestionGoesThroughTheGuardToo() async throws {
         let typed = "館理画面はどこにある"

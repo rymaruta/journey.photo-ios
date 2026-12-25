@@ -349,9 +349,9 @@ extension SearchView {
             // 索引が後から届いたら探し直す（空の索引で出した「候補なし」を残さない・2026-12-22）
             .task(id: "\(officialSpots.count)#\(searched)") {
                 let query = searched, spots = officialSpots
-                let found = await Task.detached(priority: .userInitiated) {
-                    SpotSuggest.closest(query: query, spots: spots)
-                }.value
+                let work = Task.detached(priority: .userInitiated) { SpotSuggest.closest(query: query, spots: spots) }
+                // 語が変わって取り消されたら、裏の計算も止める
+                let found = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
                 guard !Task.isCancelled else { return }
                 didYouMean = (query, found)
             }

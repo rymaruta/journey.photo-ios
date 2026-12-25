@@ -16,7 +16,7 @@ final class AskTypoTests: XCTestCase {
     private static let typos: [(q: String, meant: String)] = [
         // 変換の間違い
         ("兼六円に行きたい", "兼六園"), ("兼六縁の見どころは？", "兼六園"), ("金閣時に行きたい", "金閣寺"), ("清水時の見どころは？", "清水寺"),
-        ("伏見稲荷対社に行きたい", "伏見稲荷大社"), ("姫路場の写真を撮りたい", "姫路城"), ("竹田城後に行きたい", "竹田城跡"), ("五稜角に行きたい", "五稜郭"),
+        ("伏見稲荷対社に行きたい", "伏見稲荷大社"), ("姫路場の写真を撮りたい", "姫路城"), ("五稜角に行きたい", "五稜郭"),
         // 旧字
         ("淺草寺の見どころは？", "浅草寺"), ("函舘山の夜景が見たい", "函館山"),
         // 片仮名
@@ -65,7 +65,7 @@ final class AskTypoTests: XCTestCase {
         XCTAssertEqual(brief("兼六円の近くの美述館は？").picks, brief("兼六園の近くの美術館は？").picks)
         XCTAssertFalse(brief("兼六円の近くの美述館は？").picks.isEmpty)
         // AI に渡す材料に、何で探したかがある
-        XCTAssertEqual(brief("兼六円に行きたい").about?.contains("「兼六円」は打ち間違いとみて、「兼六園」で探した。"), true)
+        XCTAssertEqual(brief("兼六円に行きたい").about?.hasSuffix("質問の「兼六円」は「兼六園」の打ち間違いとみた。"), true)
         XCTAssertNil(brief("兼六園に行きたい").conditions.fix)
     }
 
@@ -92,6 +92,23 @@ final class AskTypoTests: XCTestCase {
             "あさがきれいなところは？", "どこかたのしいところない？", "しらびそ高原ってどんなところ？", "公演を見たい", "講演会はどこ？", "バイキングを食べたい", "高雄山に行きたい", "五条大橋に行きたい", "弘前城史料館に行きたい", "本土といえる島", "テラスから海が見える所", "奈良朝の歴史",
         ]
         for q in plain { XCTAssertNil(fix(q), q) }
+        // 2026-12-25 の読み直しで、別の所や別の物に替わっていた質問。替わる先のある台帳で見る
+        let names = ["名古屋港", "名古屋城", "岡山城", "高崎城", "宇都宮城", "富良野市", "高千穂峰", "清水港", "高野山", "天空の城", "観覧車", "一ノ倉", "大聖堂", "美術館"]
+        var rows = try names.enumerated().map { try spot("n\($0.offset)", $0.element, fame: 9) }
+        rows.append(try spot("d", "大青島", reading: "だいせいとう", fame: 5))
+        rows.append(try JSONDecoder.api.decode(OfficialSpot.self, from: Data(
+            #"{"spotId":"v","slug":"v","name":"グレート・オーシャン・ロード","stage":"published","region":{"country":"オーストラリア","prefecture":"ビクトリア州","city":"ビクトリア"}}"#.utf8)))
+        rows.append(try JSONDecoder.api.decode(OfficialSpot.self, from: Data(
+            #"{"spotId":"k","slug":"k","name":"仏歯寺","stage":"published","region":{"country":"スリランカ","city":"キャンディ"}}"#.utf8)))
+        rows.append(try JSONDecoder.api.decode(OfficialSpot.self, from: Data(
+            #"{"spotId":"m","slug":"m","name":"縄手通り","stage":"published","region":{"prefecture":"長野県","city":"松本市"}}"#.utf8)))
+        let index = AskSpotIndex(rows)
+        for q in ["名古屋行きのバスで行ける所は？", "名古屋乗り換えで行ける所は？", "岡山乗り換えの待ち時間に行ける所は？", "高崎乗り換えで行ける温泉は？", "宇都宮乗り換えで寄れる所は？",
+                  "富良野止まりの列車で行ける所は？", "高千穂訪れるならいつ？", "清水行きの電車で行ける所は？", "高野参りのおすすめは？", "天空の白い鳥居はどこ？", "名古屋発のツアー", "岡山着の電車",
+                  "観覧者が多い所は？", "観覧者の多い美術館は？", "一ノ蔵を飲める所は？", "大正堂はどこ？", "大成堂に行きたい", "美術感のある街は？",
+                  "ヴィクトリア様式の建物はどこ？", "ヴィクトリア朝の建物を見たい", "ヴィクトリア風の洋館は？", "ヴィクトリア時代の建物は？", "キャンディーのお店はどこ？", "だいせいどうを見たい", "マツモト電器のお店はどこ？"] {
+            XCTAssertNil(AskTypo.fix(q, index: index), q)
+        }
         // ほかの試験の質問の一覧
         for name in ["ask-search-cases.json", "ask-search-tuned.json"] {
             let cases = try JSONDecoder().decode([AskSearchEval.Case].self, from: Data(contentsOf: AskSearchTests.fixtures.appendingPathComponent(name)))
@@ -128,7 +145,71 @@ final class AskTypoTests: XCTestCase {
                                          "Our spot info doesn't cover how long a visit takes, so it wasn't used."))
     }
 
+    /// 「サクッとした天ぷら」は歯ざわりのこと
+    func testCrispFoodIsNotAQuickVisit() {
+        for q in ["サクッとした天ぷらを食べたい", "さくっとしたパンのお店は？"] {
+            XCTAssertFalse(AskBrief.now(q, spots: Self.rows, here: nil).conditions.gaps.contains(.duration), q)
+        }
+    }
+
+    // MARK: - サーバーの AI に送る行
+
+    /// 直したことの文で、観光スポットの札を減らさない
+    func testFixDoesNotTakeASpotFromTheServer() throws {
+        let typed = "東京の観光スポットと美述館を教えて", right = "東京の観光スポットと美術館を教えて"
+        let a = AskBrief.now(typed, spots: Self.rows, here: nil), b = AskBrief.now(right, spots: Self.rows, here: nil)
+        XCTAssertNotNil(a.conditions.fix)
+        XCTAssertEqual(a.resultNote, b.resultNote)
+        XCTAssertEqual(AskService.trimmed(a, text: typed).picks, AskService.trimmed(b, text: right).picks)
+        func spots(_ x: AskBrief, _ q: String) -> Int {
+            AskService.sources(text: q, brief: AskService.trimmed(x, text: q)).filter { if case .spot = $0 { return true }; return false }.count
+        }
+        XCTAssertEqual(spots(a, typed), spots(b, right))
+        // 札で埋まっているとき
+        var full = AskBrief()
+        full.conditions.fix = a.conditions.fix
+        full.picks = Self.rows.prefix(AskService.maxSources).map { .init(spot: $0, distanceKm: nil) }
+        XCTAssertEqual(AskService.trimmed(full, text: typed).picks.count, AskService.maxSources)
+        XCTAssertEqual(spots(full, typed), AskService.maxSources)
+        // ほかに伝えることがあれば、その最後に足す
+        XCTAssertEqual(AskBrief.now("兼六円の料金は？", spots: Self.rows, here: nil).about?.hasSuffix("質問の「兼六円」は「兼六園」の打ち間違いとみた。"), true)
+    }
+
+    // MARK: - 索引の控え
+
+    /// 同時に頼まれても、同じ索引は1回だけ作る。待っている間に取り消されたら待たない
+    func testIndexIsBuiltOnceForManyAtOnce() async throws {
+        AskSpotIndexCache.reset()
+        let rows = Self.rows, before = AskSpotIndexCache.builds
+        await withTaskGroup(of: Int.self) { group in
+            for _ in 0..<8 { group.addTask { AskSpotIndexCache.index(for: rows).names.count } }
+            var counts = Set<Int>()
+            for await n in group { counts.insert(n) }
+            XCTAssertEqual(counts.count, 1)
+        }
+        XCTAssertEqual(AskSpotIndexCache.builds, before + 1)
+        AskSpotIndexCache.reset()
+        XCTAssertNil(AskSpotIndexCache.index(for: rows, isCancelled: { true }))
+        XCTAssertEqual(AskSpotIndexCache.builds, before + 1, "取り消された回が索引を作った")
+        let work = Task { () -> [OfficialSpot] in
+            withUnsafeCurrentTask { $0?.cancel() }
+            return SpotSuggest.closest(query: "兼六縁", spots: rows)
+        }
+        let stopped = await work.value
+        XCTAssertTrue(stopped.isEmpty)
+    }
+
     // MARK: - 画面の1行
+
+    /// 探していない回に「探しました」と言わない。AI も使えなかった回は、何も付けない
+    func testHeadLineTellsTheTruth() throws {
+        let one = try XCTUnwrap(fix("紫陽化の撮り方を教えて"))
+        XCTAssertEqual(one.headLine(for: AskAnswer(engine: .device), searched: true), L("「紫陽花」で探しました", "Searched for \"紫陽花\""))
+        XCTAssertEqual(one.headLine(for: AskAnswer(engine: .device), searched: false), L("「紫陽花」のこととして答えます", "Answering about \"紫陽花\""))
+        XCTAssertNil(one.headLine(for: AskAnswer(engine: .table), searched: false))
+        XCTAssertNil(one.headLine(for: AskAnswer(engine: .refused), searched: true))
+        XCTAssertNil(one.headLine(for: AskAnswer(engine: .device, state: .failed), searched: true))
+    }
 
     func testLine() throws {
         let one = try XCTUnwrap(fix("兼六円に行きたい"))

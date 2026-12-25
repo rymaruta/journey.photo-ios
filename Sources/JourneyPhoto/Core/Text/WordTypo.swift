@@ -28,7 +28,7 @@ enum WordTypo {
         しゅ 首酒種朱守珠手取趣主|しゅく 宿祝縮|しゅん 春瞬俊旬|じゅ 樹寿授受従|じゅつ 術述|すい 水推吹翠垂粋酔遂|せい 清聖青西正静星晴声生成世勢誠政井製性精制|せき 石赤関積席跡夕|せつ 雪節説切設接|せん 仙千泉川船専線戦扇選浅先占洗染栓潜|ぜん 禅前善全然
         そう 草創総蔵早相荘層想宗曹僧窓送双倉|ぞう 蔵像象造増臓|ぞく 族俗属続賊|そん 村尊損孫存|てい 庭亭帝定邸貞停低堤提底程|てん 天展典点店転殿添|でん 殿田電伝|てつ 鉄哲徹|ち 地池知治値置千智血|ちゅう 中注柱忠駐虫宙昼|ちょう 町長鳥朝頂潮超張調丁兆|つう 通痛|と 都図登戸渡富土途
         ど 土度努|なん 南難軟男|に 仁二尼|にち 日|にゅう 入乳|ねん 年念|のう 能農脳納|は 波派覇葉羽|はく 博白伯泊迫拍箔|はち 八蜂鉢|ばん 番板盤晩播幡|はん 半帆藩板阪範反坂般|ひ 日碑飛妃秘氷火比|び 美備尾微|びゅう 謬|ひょう 氷評標表兵|びょう 廟病苗秒|ひん 浜品
-        ふ 府富布風父婦夫不浮附付|ぶ 武部舞歩不|ふう 風封楓富|ふく 福服復腹幅|ぶつ 物仏佛|ぶん 文分聞|へい 平兵閉塀並|べん 弁辺便|ほう 法宝方豊鳳報峰放包訪|ぼう 坊望房防某棒忘亡|ほく 北|ほん 本|まん 万満幡|み 三見美身実|みょう 妙明名|む 夢無武|めい 明名命銘迷
+        ふ 府富布風父婦夫不浮附付|ぶ 武部舞歩不|ふう 風封楓富|ふく 福服復腹幅|ぶん 文分聞|へい 平兵閉塀並|べん 弁辺便|ほう 法宝方豊鳳報峰放包訪|ぼう 坊望房防某棒忘亡|ほく 北|ほん 本|まん 万満幡|み 三見美身実|みょう 妙明名|む 夢無武|めい 明名命銘迷
         もん 門問紋文|や 夜野矢屋谷八|やく 薬役約|ゆう 遊友優勇夕幽有雄湧祐|よう 葉洋陽要用容様羊曜|らく 楽落洛絡|らん 蘭嵐乱覧|り 里理利離裏李|りつ 立律|りゅう 竜龍流留柳|りょう 陵涼良両領料寮量|りん 林輪臨隣倫|れい 霊礼冷例麗令|れき 歴暦|れん 蓮連恋練|ろ 路炉露|ろう 楼朗老廊浪|ろく 六鹿緑録|わ 和輪羽話
         い 井衣伊威偉居位医胃猪|いき 域息|いち 一市壱|いな 稲|う 宇雨鵜羽卯|うみ 海|うら 浦裏|え 江絵恵会柄|お 尾小緒雄|おう 王桜黄央応奥往鴨|おお 大多|おか 岡丘|おん 温音恩御|か 可加花香河火鹿賀歌家可架嘉華科夏下果化霞課|が 賀画我雅芽河峨|かい 海会貝回開階界解改快|がい 外街害|がく 岳学楽額|かみ 上神紙髪
         かわ 川河皮|がん 岩岸巌願眼|き 木城気喜紀岐希機記樹生姫貴基起騎季黄|ぎ 義技岐祇木|きた 北来|く 九久区宮|くま 熊|くら 倉蔵|くろ 黒|こ 湖古小子児庫虎胡戸呼|ご 五後御護碁|さ 佐沙左砂|さい 西斎祭妻細彩再最才菜際歳崎|さつ 札殺刷|さわ 沢澤|しげ 重茂|しば 芝柴|しま 島嶋縞|しも 下霜|しろ 城白代|す 須巣諏洲州
@@ -104,6 +104,8 @@ enum WordTypo {
         let hasHiragana: Bool
         /// 長音と「ッ」の数
         let marks: Int
+        /// 長音の数
+        let bars: Int
 
         init(_ word: some StringProtocol) {
             hasKatakana = word.unicodeScalars.contains { SearchSentence.isKatakana($0) && $0 != "ヶ" && $0 != "ヵ" && $0 != "\u{30FB}" }
@@ -123,10 +125,13 @@ enum WordTypo {
                 // 「ヴァ」「ヴィ」は「バ」「ビ」、「ファ」「ティ」は「ハ」「チ」
                 if let last = light.last, let row = WordTypo.joined[String([last, next])] { light[light.count - 1] = row } else { light.append(small) }
             }
+            var longO = false
             for i in light.indices.dropFirst() {
                 // 「イタリヤ」と「イタリア」、「とおだいじ」と「とうだいじ」
                 if light[i] == "や", !yaAt.contains(i), WordTypo.iRow.contains(light[i - 1]) { light[i] = "あ" }
-                if light[i] == "う", WordTypo.oRow.contains(light[i - 1]) { light[i] = "お" }
+                // 「ほううんじ」の2つ目の「う」は、のばす音ではない
+                longO = light[i] == "う" && !longO && WordTypo.oRow.contains(light[i - 1])
+                if longO { light[i] = "お" }
                 if light[i] == "ぢ" { light[i] = "じ" }
                 if light[i] == "づ" { light[i] = "ず" }
             }
@@ -135,6 +140,7 @@ enum WordTypo {
             code = plain.map { $0.unicodeScalars.first?.value ?? 0 }
             self.bones = bones
             isKana = light.allSatisfy(WordTypo.isKana)
+            bars = word.reduce(0) { $0 + ($1 == "ー" ? 1 : 0) }
             hasHiragana = word.contains(where: WordTypo.isKana)
             marks = word.reduce(0) { $0 + ("ーッっ".contains($1) ? 1 : 0) }
         }
@@ -209,6 +215,8 @@ enum WordTypo {
         let (long, short) = a.count > b.count ? (a, b) : (b, a)
         // 抜けやすい字だけ（「しょうこう」は焼香で、しょうこうじではない）
         guard let at = long.indices.first(where: { $0 >= short.count || long[$0] != short[$0] }), at > 0, "んいうお".contains(long[at]),
+              // 途中の字は、長い読みだけ（「式場」と「しきんじょう」）
+              at == long.count - 1 || b.count >= 8,
               long[(at + 1)...].elementsEqual(short[at...]) else { return nil }
         return .letter
     }

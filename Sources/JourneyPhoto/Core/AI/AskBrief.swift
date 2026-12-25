@@ -262,9 +262,15 @@ struct AskBrief: Equatable, Sendable {
 
     /// 観光スポットの行のほかに、AI に渡すこと: 合わなかった条件、見立て、情報に無いこと。無ければ nil。
     /// 資料（データ）として渡すので、頼みではなく事実の文で書く。**分からないことは、分からないと書いて渡す**（AI に作らせない）
+    /// 打ち間違いを直した回は、そのことを最後に足す
     var about: String? {
+        let lines = [resultNote, conditions.fix?.about].compactMap { $0 }
+        return lines.isEmpty ? nil : lines.joined()
+    }
+
+    /// `about` のうち、探した結果から言えること
+    var resultNote: String? {
         var lines: [String] = []
-        if let fix = conditions.fix { lines.append(fix.about) }
         if wantsSpots, incomplete {
             let names = unchecked.isEmpty ? "合う所がほかにあるか" : "\(unchecked.joined(separator: "、"))に合うか"
             lines.append("案内の文をまだ読み込めていない所があり、\(names)は確かめられていない。少し待ってからもう一度聞くと、読み込めた分も入る。")

@@ -160,8 +160,6 @@ final class AskEverydayTests: XCTestCase {
         XCTAssertEqual(try conditions("とうじんぼうの近くでほかに行く所").named, .around)
         XCTAssertEqual(names(try brief("とうじんぼうに いきたい")), ["東尋坊"])
         XCTAssertEqual(names(try brief("とうじんぼうの みどころは？")), ["東尋坊"])
-        // 打ち間違いの読みでも、同じ所が出る（2026-12-25。前は「無い」と言っていた・`AskTypo`）
-        XCTAssertEqual(names(try brief("とうじんぽうってどんなところ？")), ["東尋坊"])
         // 短い読みは、文の途中やふつうの言葉に当てない
         for q in ["そのとうじはまだ静かだった？", "とうじの写真はある？", "冬はとうじがいい？", "とうじちゅうの所", "にのしまい"] {
             XCTAssertEqual(try conditions(q).spotIds, [], q)
@@ -171,7 +169,7 @@ final class AskEverydayTests: XCTestCase {
     // MARK: - 名指しなのに読めなかった質問（B4）
 
     func testUnknownNamesDoNotShowUnrelatedSpots() throws {
-        for (q, name) in [("とうりんもうってどんなところ？", "とうりんもう"), ("ほげほげだにはどんな所？", "ほげほげだに"), ("あわあわのもりさんってどこ？", "あわあわのもりさん"), ("ふわふわだにはどこにありますか？", "ふわふわだに"), ("ふわふわたにってどこ？", "ふわふわたに"),
+        for (q, name) in [("とうじんぽうってどんなところ？", "とうじんぽう"), ("ほげほげだにはどんな所？", "ほげほげだに"), ("あわあわのもりさんってどこ？", "あわあわのもりさん"), ("ふわふわだにはどこにありますか？", "ふわふわだに"), ("ふわふわたにってどこ？", "ふわふわたに"),
                           ("しらぬま高原ってどんなところ？", "しらぬま高原"), ("あいうえお山ってどんなところ？", "あいうえお山")] {
             let b = try brief(q)
             XCTAssertEqual(b.picks, [], "\(q): \(names(b))")

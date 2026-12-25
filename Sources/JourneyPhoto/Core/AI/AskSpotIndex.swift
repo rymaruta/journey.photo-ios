@@ -418,12 +418,16 @@ struct AskSpotIndex: Sendable {
 /// 索引の控え。同じ台帳なら作り直さない（1問ごとに 7,500件の名前をなめない）
 enum AskSpotIndexCache {
     private final class Box: @unchecked Sendable {
-        let lock = NSLock()
+        let lock = NSCondition()
         var key: Int?
+        /// いま作っている途中の索引
+        var making: Set<Int> = []
         var index: AskSpotIndex?
         var spots: [OfficialSpot] = []
     }
     private static let box = Box()
+    /// 索引を作った回数（試験用。`box.lock` の中で数える）
+    nonisolated(unsafe) private(set) static var builds = 0
 
     /// 最後に作った索引と、その台帳（まだ作っていなければ nil）
     static var current: (AskSpotIndex, [OfficialSpot])? {
@@ -445,6 +449,12 @@ enum AskSpotIndexCache {
     }
 
     static func index(for spots: [OfficialSpot]) -> AskSpotIndex {
+        index(for: spots, isCancelled: { false }) ?? AskSpotIndex(spots)
+    }
+
+    /// 同じ台帳の索引を、ほかの流れがもう作っていれば、作り直さずに待って分け合う（2026-12-25 判断。
+    /// 「探す」で続けて打つと、1回 0.6 秒かかる索引を同時に何本も作っていた）。待つ間に取り消されたら nil
+    static func index(for spots: [OfficialSpot], isCancelled: () -> Bool) -> AskSpotIndex? {
         // 行の並びと名前が同じなら同じ索引（詳細を重ねても変わらない）
         var hasher = Hasher()
         for s in spots {
@@ -453,10 +463,23 @@ enum AskSpotIndexCache {
         }
         let key = hasher.finalize()
         box.lock.lock()
-        if box.key == key, let hit = box.index { box.lock.unlock(); return hit }
+        while true {
+            if box.key == key, let hit = box.index { box.lock.unlock(); return hit }
+            if isCancelled() { box.lock.unlock(); return nil }
+            guard box.making.contains(key) else { break }
+            // 取り消しに気づけるよう、短く区切って待つ
+            _ = box.lock.wait(until: Date().addingTimeInterval(0.05))
+        }
+        box.making.insert(key)
         box.lock.unlock()
         let made = AskSpotIndex(spots)
-        box.lock.lock(); defer { box.lock.unlock() }
+        box.lock.lock()
+        defer {
+            box.making.remove(key)
+            box.lock.broadcast()
+            box.lock.unlock()
+        }
+        builds += 1
         box.key = key
         box.index = made
         box.spots = spots

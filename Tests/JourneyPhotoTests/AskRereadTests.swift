@@ -165,7 +165,7 @@ final class AskRereadTests: XCTestCase {
         XCTAssertEqual(try conditions("インスタ映えってどんな所？").topics.map(\.id), ["scenic"])
         for q in ["バス停はどこ？", "コンビニはどこ？", "お手洗いはどこ？", "キャンプ場はどこ？", "モーニングはどこ？"] { XCTAssertFalse(try conditions(q).asksUnknownName, q) }
         // 町の設備と、見つからない名前を挟んでも、前の話を忘れない
-        for between in ["コンビニはどこ？", "キャンプ場はどこ？", "とうりんもうってどんなところ？"] {
+        for between in ["コンビニはどこ？", "キャンプ場はどこ？", "とうじんぽうってどんなところ？"] {
             let c = try conditions("ほかには？", past: [koyo, .init(question: between, spotIds: [])])
             XCTAssertEqual(c.place?.label, "京都府", between)
             XCTAssertEqual(c.subjects.map(\.id), ["koyo"], between)

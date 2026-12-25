@@ -473,7 +473,7 @@ final class AskEngine: ObservableObject {
         if fixed.declines { return .refused(care: fixed.care) }
         guard !Task.isCancelled else { return AskAnswer(engine: .table) }
         var out = await answer(question, library: library, backend: backend)
-        if out.engine != .refused, out.state != .failed { out.searchedFor = fix.line }
+        out.searchedFor = fix.headLine(for: out, searched: library.brief.wantsSpots)
         return out
     }
 
