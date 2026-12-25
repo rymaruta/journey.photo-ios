@@ -5,7 +5,7 @@ import XCTest
 ///
 /// 前半は Swift の突き合わせ（`SpotMatcher`）が **Web の決まり（`lib/utils/spotAutoLink.ts`）と同じ答え**を
 /// 出すことを縛る。答えの表 `Tests/Fixtures/spot-auto-link.json` は Web の決まりそのもので作ったもの
-/// （`Tools/gen-spot-auto-fixture.ts`）: 本物の台帳の索引（2,689 行）と本番の48枚、Web の試験の
+/// （`Tools/gen-spot-auto-fixture.ts`）: 本物の台帳の索引（10,291 行）と本番の48枚、Web の試験の
 /// 結ばない例・結ぶ例の全部。決まりを Web で直したら、作り直してから Swift を直す。
 ///
 /// 後半は表（`SpotPhotoLinks`）の読み方: `spotId` → 無ければ表 → 外した写真は結ばない。
@@ -60,8 +60,8 @@ final class SpotAutoLinkTests: XCTestCase {
             }
         }
         // 表が減っていないこと（作り直しで例が消えたら気づく）
-        XCTAssertEqual(total, 113)
-        XCTAssertEqual(linked, 44)
+        XCTAssertEqual(total, 124)
+        XCTAssertEqual(linked, 56)
     }
 
     /// 写真の形（題・説明が言語ごと・段落の配列）から `Photo` に読んで突き合わせても、同じ答え
@@ -87,11 +87,11 @@ final class SpotAutoLinkTests: XCTestCase {
                 checked += 1
             }
         }
-        XCTAssertEqual(checked, 113)
+        XCTAssertEqual(checked, 124)
     }
 
-    /// 本番の48枚: 正しく16・ほかの32枚は結ばない（案の表・Web の `spotAutoLink.test.ts` と同じ数）
-    func testProduction48LinksSixteen() throws {
+    /// 本番の48枚: 正しく19・ほかの29枚は結ばない（案の表・Web の `spotAutoLink.test.ts` と同じ数）
+    func testProduction48LinksNineteen() throws {
         let fixture = try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: Self.fixtureURL))
         let matcher = SpotMatcher(index: try Self.indexes()[0])
         let prod = fixture.groups[0].cases.filter { $0.note.hasPrefix("本番48枚") }
@@ -99,7 +99,7 @@ final class SpotAutoLinkTests: XCTestCase {
         let hits = prod.filter {
             matcher.match(location: $0.location, texts: $0.texts, coords: $0.coords, geoApprox: $0.geoApprox) != nil
         }
-        XCTAssertEqual(hits.count, 16)
+        XCTAssertEqual(hits.count, 19)
     }
 
     // MARK: - 突き合わせの1行ずつ（作った索引で）
@@ -111,6 +111,27 @@ final class SpotAutoLinkTests: XCTestCase {
 
     private var fox: [String: Any] {
         ["i": "sp_fox", "d": "蔵王キツネ村", "n": "蔵王キツネ村", "a": ["宮城蔵王キツネ村"], "c": [38.02, 140.55], "p": "宮城県"]
+    }
+
+    /// 町は名所に譲る（Web の決まり 4b・2026-12-25）。町どうし・名所どうしが割れるときは結ばない
+    func testTownYieldsToSight() {
+        func row(_ id: String, _ name: String, town: Bool = false) -> [String: Any] {
+            var r: [String: Any] = ["i": id, "d": name, "n": name]
+            if town { r["t"] = 1 }
+            return r
+        }
+        let matcher = SpotMatcher(index: index([
+            row("rome", "ローマの町", town: true), row("milan", "ミラノの町", town: true),
+            row("colosseum", "コロッセオ"), row("trevi", "トレヴィの泉"),
+        ]))
+        XCTAssertEqual(matcher.match(location: "ローマの町", texts: ["コロッセオ"], coords: nil), "colosseum")
+        XCTAssertEqual(matcher.match(location: "ローマの町", texts: [], coords: nil), "rome")
+        XCTAssertNil(matcher.match(location: nil, texts: ["ローマの町からミラノの町へ"], coords: nil))
+        XCTAssertNil(matcher.match(location: "ローマの町", texts: ["コロッセオとトレヴィの泉"], coords: nil))
+        // 印（`t`）の無い前の索引は、今までどおり2つに当たれば結ばない
+        let old = SpotMatcher(index: index([row("rome", "ローマの町"), row("colosseum", "コロッセオ")]))
+        XCTAssertNil(old.match(location: "ローマの町", texts: ["コロッセオ"], coords: nil))
+        XCTAssertEqual(old.match(location: nil, texts: ["コロッセオ"], coords: nil), "colosseum")
     }
 
     func testPhotoTitleByLocaleIsRead() throws {
