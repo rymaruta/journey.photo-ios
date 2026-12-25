@@ -149,6 +149,9 @@ struct DMOutgoing: Identifiable, Equatable {
     var attached = false
     /// 「＋」から送った写真の札（送った直後から出す）。写真でなければ nil
     var photo: DMPhotoQuote? = nil
+    /// 「＋」から送った旅行プランの札（送った直後から出す・2026-12-25 札 #877）。プランでなければ nil。
+    /// **押し直しも同じ鍵・同じプランで送る**（`DMService.send(tripPlanId:)`）
+    var plan: DMTripPlanQuote? = nil
 
     var id: String { clientId }
 }
@@ -216,11 +219,11 @@ struct DMThreadLog: Equatable {
     /// 送れたら打ちかけの文を忘れる・2026-12-11 確かめ役）
     @discardableResult
     mutating func begin(text: String, clientId: String, attached: Bool = false, photo: DMPhotoQuote? = nil,
-                        at date: Date = Date()) -> Bool {
+                        plan: DMTripPlanQuote? = nil, at date: Date = Date()) -> Bool {
         guard !outgoing.contains(where: { $0.clientId == clientId }),
               !messages.contains(where: { $0.id == clientId }) else { return false }
         outgoing.append(DMOutgoing(clientId: clientId, text: text, createdAt: date, phase: .sending,
-                                   attached: attached, photo: photo))
+                                   attached: attached, photo: photo, plan: plan))
         return true
     }
 
@@ -417,6 +420,11 @@ enum DMText {
                      "Until they accept, you can only send photos that are theirs.")
         case "photoNotFound":
             return t("この写真は送れません", "This photo can't be sent.")
+        case "requestTripPlan":
+            // 承認前に送れる旅行プランは、受け取る相手も仲間のプランだけ（2026-12-25 札 #877）。文は `dm.ts` と同じ
+            return t("承認されるまでは、旅行プランは送れません", "You can't send a trip plan until they accept.")
+        case "tripPlanNotFound":
+            return t("この旅行プランは送れません", "This trip plan can't be sent.")
         case APIError.contentRejectedCode:
             return APIError.contentRejectedText(language: language)
         default:
@@ -428,7 +436,7 @@ enum DMText {
     static func returnsToField(code: String?) -> Bool {
         switch code {
         case "requestUrl", "requestLimit", "blockedByMe", "empty", "selfFull", "unavailable", "dailyLimit", "notFound",
-             "requestPhoto", "photoNotFound",
+             "requestPhoto", "photoNotFound", "requestTripPlan", "tripPlanNotFound",
              // 言葉の判定の断り（2026-11-26）。同じ文では通らない: 吹き出しにして「もう一度送る」を出さず、欄に戻して直してもらう
              APIError.contentRejectedCode:
             return true

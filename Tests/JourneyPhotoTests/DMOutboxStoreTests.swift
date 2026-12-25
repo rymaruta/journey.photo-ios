@@ -36,6 +36,16 @@ final class DMOutboxStoreTests: XCTestCase {
 
     // MARK: - 残る
 
+    /// 旅行プランの札（2026-12-25 札 #877）も、終了して開き直しても戻り、同じプランで送り直せる
+    func testTripPlanQuoteSurvivesRelaunch() {
+        let quote = DMTripPlanQuote(id: "plan-1", state: "live", title: "冬の金沢", start: "2026-12-24", end: "2026-12-26", places: 3)
+        let box = launch(as: "a")
+        box.put(DMOutgoing(clientId: "k-plan", text: "旅行プラン「冬の金沢」を共有しました", createdAt: Date(), phase: .sending,
+                           attached: true, plan: quote), on: place)
+        box.failed("k-plan", on: place, reason: "圏外です")
+        XCTAssertEqual(launch(as: "a").items(on: place).first?.plan, quote, "開き直したらプランの札が消えた")
+    }
+
     /// 🔴 終了して開き直しても、文・写真・訳・鍵がそのまま戻り、送り直せる
     func testFailedMessagesSurviveRelaunch() throws {
         let photo = DMPhotoQuote(id: "p-1", state: "live", src: "https://example.test/p.jpg", title: "雲海")

@@ -161,7 +161,8 @@ enum DMSendRules {
 
     /// **写真が見られなくなった 404（`photoNotFound`）は、会話ごと見られない扱いにしない**（2026-12-11 確かめ役）
     static func refusal(status: Int, code: String?, draftPhoto: Bool, attached: Bool) -> Refusal {
-        if status == 404 && code != "photoNotFound" { return .unavailable }
+        // 見られない写真・送れない旅行プランの 404 は、会話が無いのではない（送る物の断り）
+        if status == 404 && code != "photoNotFound" && code != "tripPlanNotFound" { return .unavailable }
         guard DMText.returnsToField(code: code) else { return .retry }
         if draftPhoto { return .photoDraft }
         if attached { return .attached }
