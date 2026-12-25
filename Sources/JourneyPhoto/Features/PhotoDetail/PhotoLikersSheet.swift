@@ -21,6 +21,8 @@ struct PhotoLikersSheet: View {
     @State private var listed = 0
     @State private var isLoading = true
     @State private var loadingMore = false
+    /// 「もっと見る」で続きを読めなかった訳（2026-12-25。前は黙っていて、押しても何も起きないように見えた）
+    @State private var moreError: String?
     @State private var errorMessage: String?
     /// 自分がフォローしている人。**取れたときだけ札を出す**（`FollowListView` と同じ）
     @State private var myFollowing: Set<String>?
@@ -108,7 +110,13 @@ struct PhotoLikersSheet: View {
                     Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
                 }
         }
-        if PhotoLikers.hasMore(loaded: users.count, listed: listed) {
+        switch PhotoLikers.tail(loaded: users.count, listed: listed, error: moreError) {
+        case .none:
+            EmptyView()
+        case .failed(let message):
+            ErrorBanner(message: message, isBusy: loadingMore) { Task { await loadMore() } }
+                .padding(.vertical, JPSpace.xs)
+        case .more:
             Button {
                 Task { await loadMore() }
             } label: {
@@ -183,6 +191,7 @@ struct PhotoLikersSheet: View {
     private func load() async {
         isLoading = true
         errorMessage = nil
+        moreError = nil
         defer { isLoading = false }
         let me = auth.userId
         async let page = environment.social.photoLikers(photoId: photoId)
@@ -215,11 +224,18 @@ struct PhotoLikersSheet: View {
         guard !loadingMore else { return }
         loadingMore = true
         defer { loadingMore = false }
-        guard let next = try? await environment.social.photoLikers(photoId: photoId, offset: users.count) else { return }
-        let known = Set(users.map(\.id))
-        users += next.users.filter { !known.contains($0.id) }
-        listed = next.listed ?? listed
-        total = next.total
+        do {
+            let next = try await environment.social.photoLikers(photoId: photoId, offset: users.count)
+            let known = Set(users.map(\.id))
+            users += next.users.filter { !known.contains($0.id) }
+            listed = next.listed ?? listed
+            total = next.total
+            moreError = nil
+        } catch is CancellationError {
+            // 閉じた。失敗と言わない
+        } catch {
+            moreError = (error as? LocalizedError)?.errorDescription ?? Labels.Common.loadFailed
+        }
     }
 
     private func setFollowing(_ id: String, to follow: Bool) async {
@@ -238,5 +254,22 @@ struct PhotoLikersSheet: View {
             failedFollow = follow
             actionError = (error as? LocalizedError)?.errorDescription ?? L("もう一度お試しください", "Please try again")
         }
+    }
+}
+
+extension PhotoLikers {
+    /// 一覧の終わりに出すもの
+    enum Tail: Equatable {
+        case none
+        /// 「もっと見る」
+        case more
+        /// 続きを読めなかった（訳と「もう一度」）
+        case failed(String)
+    }
+
+    /// 続きが残っていなければ何も出さない。残っていて、直前に読めなかったら「もう一度」を出す
+    static func tail(loaded: Int, listed: Int, error: String?) -> Tail {
+        guard hasMore(loaded: loaded, listed: listed) else { return .none }
+        return error.map(Tail.failed) ?? .more
     }
 }

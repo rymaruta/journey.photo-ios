@@ -133,7 +133,7 @@ final class StoryVideoFilterTests: XCTestCase {
         XCTAssertTrue(composer.contains("filter: filter, drawing: drawing)"), "書き出しにフィルターを渡していない")
         XCTAssertTrue(composer.contains("done.filters[id] = filter"))
         XCTAssertTrue(composer.contains("&& done.filters[$0.id] == $0.filter"), "かけ直しても書き出し直さない")
-        XCTAssertTrue(composer.contains("StoryFilterRenderer.coverData(shot.prepared.data, filter: shot.filter)"), "動画の表紙がフィルターと食い違う")
+        XCTAssertTrue(composer.contains("StoryFilterRenderer.coverData(data, filter: filter)"), "動画の表紙がフィルターと食い違う")
         XCTAssertTrue(composer.contains("if !shots[index].filter.isNone { renderFilteredPreview(shot: id) }"),
                       "切り取りで表紙が替わってもフィルターの絵が古いまま")
         XCTAssertTrue(composer.contains("フィルターをかけています。少し時間がかかります"), "書き出しが延びることを言わない")

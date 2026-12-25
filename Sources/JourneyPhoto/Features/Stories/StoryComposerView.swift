@@ -221,10 +221,12 @@ struct StoryComposerView: View {
     @State private var showAudience = false
     /// 撮影スポットの索引（静的な JSON・一度だけ読む）。**取れなかった回は空**＝候補を出さないだけ
     @State private var spotIndex: [OfficialSpot] = []
-    /// 送る前に撮影スポットの索引を待っている（`post`・押し直しを受けない）
+    /// 送る前の支度を待っている（撮影スポットの索引・動画の書き出し・写真の焼き込み。`post`・押し直しを受けない）
     @State private var isWaitingForSpots = false
     /// 動画を書き出している間(札 #500)。**この間は編集を止める**(札・文字・追加・削除・並べ替えを触らせない)
     @State private var isExportingVideo = false
+    /// 写真に文字と札を焼き込んでいる間（`post`・2026-12-25）。載るのは押した時点の中身なので、**この間は編集を受けない**
+    @State private var isBurning = false
     /// 切り取りの画面を開いている動画の印（`StoryShot.id`・2026-11-09）。nil なら閉じている
     @State private var trimmingShotId: UUID?
     /// フィルターの欄を開いている（2026-11-09）。開いている間は足元と並びを隠す（投票の欄と同じ）
@@ -408,6 +410,7 @@ struct StoryComposerView: View {
                     unopenableShotId = nil
                     showLibrary = true
                 }) { trimSheet }
+                .allowsHitTesting(!isBurning)
         }
     }
 
@@ -3362,6 +3365,7 @@ struct StoryComposerView: View {
         spotWait?.cancel()
         spotWait = nil
         isWaitingForSpots = false
+        isBurning = false
         if isExportingVideo {
             isExportingVideo = false
             message = nil
@@ -3400,8 +3404,8 @@ struct StoryComposerView: View {
     /// - Parameter waitedSpots: 撮影スポットの索引を待ったあとの呼び直しで渡す（下の (c) の判断）
     private func post(waitedSpots: [OfficialSpot]? = nil, exported: ExportedVideos? = nil) {
         // 🔴 **二度押しで二重に出さない**（2026-09-25 owner「2重投稿」）。
-        // ここは同期で、1回目で画面を閉じ係に渡す。2回目は係が「片付いていない
-        // 並びがある」で受けない。索引を待っている間の押し直しは `isWaitingForSpots` で受けない
+        // 支度を待っている間（索引・動画の書き出し・焼き込み）の押し直しは `isWaitingForSpots` で受けない。
+        // 係に渡したら画面を閉じ、2回目は係が「片付いていない並びがある」で受けない
         guard !shots.isEmpty else { return }
         // 🔴 **ログインしていないなら黙って抜けない**（2026-10-16）。ふつうは開いた時点でログイン画面に
         // なっている（`stage`）が、作っている途中でログインが切れた回もここで言う
@@ -3457,7 +3461,7 @@ struct StoryComposerView: View {
                 // 🔴 **動画なのに書き出し済みの動画が無い・書き出したあとに重ねが変わった**回は、
                 // 静止画として黙って出さない。1回だけ書き出し直し、それでも食い違うなら中止して言う
                 if let exported {
-                    for url in exported.urls.values { try? FileManager.default.removeItem(at: url) }
+                    Self.removeFiles(exported.urls)
                     message = StoryVideoRules.Problem.exportFailed.message
                     return
                 }
@@ -3506,34 +3510,97 @@ struct StoryComposerView: View {
                 return
             }
         }
+        // ほかのストーリーを送っている間は焼き込まない（受けられないのに待たせるだけ・動画の書き出しと同じ）
+        guard !uploads.isBusy else {
+            message = uploadsBusyNote
+            Self.removeFiles(exported?.urls)
+            return
+        }
         message = nil
-        let caption = caption.trimmingCharacters(in: .whitespacesAndNewlines)
-        let placeText = place.location.trimmingCharacters(in: .whitespacesAndNewlines)
-        // **焼き込んでから渡す。** 文字が無ければ元のデータをそのまま渡す
-        // （読み書きの往復で画質を落とさない）
         // 撮影地は全部で1つなので、基準の写真から遠い写真の座標は送らない（`StoryQueue.coordsToSend`）。
         // 手で書いた撮影地が写真の近くのスポットを指さなければ、座標を送らない（`Place.coordsToSend`・2026-10-07）
         // 「撮影地の位置を付ける」がオフなら写真の座標は送らない（スポットを指すときだけスポットの座標・2026-10-18）
         let coords = place.coordsToSend(shotCoords, spots: waitedSpots ?? spotIndex,
                                         attachesPhotoLocation: attachesLocation)
-        var jobs = zip(shots, coords).map { shot, shotCoords in
-            StoryUploadCenter.Job(
-                // 曲の札は作る画面と同じ形・同じジャケットで焼く（読めていなければ ♪ の四角・画面と同じ）
-                // 動画の1本は表紙の1コマをそのまま持つ（重ねは書き出した動画に焼いてある）
-                imageData: shot.video != nil
-                    ? StoryFilterRenderer.coverData(shot.prepared.data, filter: shot.filter)
-                    : TextOverlayRenderer.burn(shot.overlays, framing: shot.framing, into: shot.prepared.data,
-                                               song: songArt, filter: shot.filter, drawing: shot.drawing),
+        let posting = Posting(ownerId: ownerId, shots: shots, inputs: shotInputs, coords: coords,
+                              caption: caption.trimmingCharacters(in: .whitespacesAndNewlines),
+                              location: place.location.trimmingCharacters(in: .whitespacesAndNewlines),
+                              song: song, durationSec: durationSec, archive: keepInArchive,
+                              allowReplies: allowReplies, videos: exported?.urls ?? [:])
+        // **焼き込んでから渡す。** 曲の札は作る画面と同じ形・同じジャケットで焼く（読めていなければ ♪ の四角・画面と同じ）
+        let burns = shots.map { shot in
+            StoryShotBurn(data: shot.prepared.data, isVideoCover: shot.video != nil,
+                          overlays: shot.overlays, framing: shot.framing,
+                          song: songArt, filter: shot.filter, drawing: shot.drawing)
+        }
+        // 2026-12-25 判断: 焼き込みは主スレッドの外で（前はここで枚数ぶん続けて描き、押したあと画面が固まった）。
+        // 待つ間の見せ方は索引の待ちと同じ旗と仕事（押し直しを受けない・輪が回る・閉じたら取り消す）。
+        // **載るのは押した時点の中身**（`posting`）なので、待つ間は編集を受けない（`isBurning`）
+        isWaitingForSpots = true
+        isBurning = true
+        captionFocused = false
+        spotWait?.cancel()
+        spotWait = Task {
+            let images = await StoryShotBurn.renderAll(burns)
+            // 閉じた・下書きに保存した（`stopWaitingToPost`）なら出さない。旗は向こうが戻している
+            guard let images, !Task.isCancelled else {
+                Self.removeFiles(posting.videos)
+                return
+            }
+            isWaitingForSpots = false
+            isBurning = false
+            spotWait = nil
+            // 焼いている間にログインが切れた・人が替わった
+            guard auth.userId == posting.ownerId else {
+                message = Self.signInReason
+                Self.removeFiles(posting.videos)
+                return
+            }
+            upload(posting, images: images)
+        }
+    }
+
+    /// 書き出した動画を片づける（使わなかった）
+    private static func removeFiles(_ urls: [UUID: URL]?) {
+        for url in (urls ?? [:]).values { try? FileManager.default.removeItem(at: url) }
+    }
+
+    /// 押した時点の中身。焼き込みを待つ間に画面の値が動いても、載るのはこれ
+    private struct Posting {
+        let ownerId: String
+        let shots: [StoryShot]
+        let inputs: [StoryDraftStore.ShotInput]
+        let coords: [Photo.Coords?]
+        let caption: String
+        let location: String
+        let song: Photo.Song?
+        let durationSec: Int
+        let archive: Bool
+        let allowReplies: Bool
+        /// 書き出した動画（写真の id → 置き場）
+        let videos: [UUID: URL]
+    }
+
+    /// 焼き込んだ画像（`images`・写真と同じ並び）を付けて、裏の係に渡す
+    private func upload(_ posting: Posting, images: [Data]) {
+        let shots = posting.shots
+        let caption = posting.caption
+        let placeText = posting.location
+        let song = posting.song
+        var jobs = zip(zip(shots, posting.coords), images).map { item, image -> StoryUploadCenter.Job in
+            let (shot, shotCoords) = item
+            return StoryUploadCenter.Job(
+                imageData: image,
                 caption: caption, location: placeText, coords: shotCoords,
                 // 写真を紹介した1枚は棚に残さない（札 #541・サーバーも書かない）
-                song: song, durationSec: durationSec, archive: keepInArchive && shot.sharedPhotoId == nil,
-                allowReplies: allowReplies,
+                song: song, durationSec: posting.durationSec, archive: posting.archive && shot.sharedPhotoId == nil,
+                allowReplies: posting.allowReplies,
                 texts: StoryPostText.list(vote: shot.vote, caption: caption),
                 // 曲の札を焼き込んだ印（送る形は変えない。見る画面は 2026-10-28 から印に関わらず ♪ の行を出す）
                 songOnPhoto: SongSticker.isOnPhoto(shot.overlays, song: song),
                 // 撮影地の札を焼き込んだ印（見る画面は固定の撮影地の札を出さない・札 #499）
                 locationOnPhoto: PlaceSticker.isOnPhoto(shot.overlays, location: placeText),
-                video: shot.video == nil ? nil : exported?.urls[shot.id]
+                video: shot.video == nil ? nil : posting.videos[shot.id]
                     .map { StoryUploadCenter.Video(fileURL: $0, fileType: StoryVideoRules.exportFileType) },
                 // 紹介した写真の id（札 #541）。紹介の札の1枚だけ
                 sharedPhotoId: shot.sharedPhotoId,
@@ -3541,13 +3608,13 @@ struct StoryComposerView: View {
                 photoText: StoryTextEditing.photoText(shot.overlays))
         }
         // 言葉の判定で断られたときに、この画面へ戻せる形を持たせる（動画の1本は戻せないので持たせない・2026-11-26）
-        let inputs = shotInputs
+        let inputs = posting.inputs
         for i in jobs.indices where i < shots.count && i < inputs.count && shots[i].video == nil {
             jobs[i].editShot = inputs[i]
         }
         // 🔴 動画のストーリーが静止画の投稿になっていないか、最後にもう一度確かめる(上の確かめをすり抜けた回の保険)
         guard zip(shots, jobs).allSatisfy({ ($0.video != nil) == ($1.video != nil) }) else {
-            for job in jobs { if let url = job.video?.fileURL { try? FileManager.default.removeItem(at: url) } }
+            Self.removeFiles(posting.videos)
             message = StoryVideoRules.Problem.exportFailed.message
             return
         }
@@ -3560,6 +3627,7 @@ struct StoryComposerView: View {
         // いたら（送信中にもう一度開いて保存した）、それは消さない
         let draftStamp = drafts.draft?.savedAt
         let auth = auth
+        let ownerId = posting.ownerId
         let started = uploads.start(jobs, ownerId: ownerId,
                                     currentUserId: { auth.userId },
                                     // 起動し直して送り終えたときの片づけ（下の onAllSent と同じ条件）
@@ -3577,7 +3645,7 @@ struct StoryComposerView: View {
             // 係が片付いていない。**送っている最中か、失敗した残りを持っているか**で言い分けを変える
             message = uploadsBusyNote
             // 書き出した動画は使わなかった（次に押したときまた書き出す）
-            for job in jobs { if let url = job.video?.fileURL { try? FileManager.default.removeItem(at: url) } }
+            Self.removeFiles(posting.videos)
             return
         }
         // 出した（裏の係が送り終えるまで持つ）。書き出した動画は係が置き場へ移した。
@@ -3624,6 +3692,43 @@ struct StoryComposerSeed: Identifiable {
     /// 置く札。明朝・下の方（ひとことの欄より上）。**ふつうの文字の札**なので動かせる・消せる
     static func overlay(_ text: String) -> TextOverlay {
         TextOverlay(text: text, x: 0.5, y: 0.78, kind: .text, face: .mincho)
+    }
+}
+
+/// 送る前に写真1枚へ焼き込むもの（文字・札・合わせ方・フィルター・描画）。
+///
+/// **主スレッドの外で描く**（2026-12-25）。描き手（`TextOverlayRenderer`・`StoryFilterRenderer`）が使うのは
+/// `UIGraphicsImageRenderer`・`UIImage`・文字の描画・`UIBezierPath` と Core Image だけで、どれもほかの糸で使ってよい
+/// （`UIView` は使わない。動画の書き出しも同じ `TextOverlayRenderer.draw` を外で呼んでいる）
+struct StoryShotBurn: Sendable {
+    let data: Data
+    /// 動画の1本は表紙の1コマをそのまま持つ（重ねは書き出した動画に焼いてある）。色だけ動画にそろえる
+    var isVideoCover = false
+    var overlays: [TextOverlay] = []
+    var framing: PhotoFraming = .identity
+    var song: SongStickerPainter.Art?
+    var filter: StoryFilterChoice = .off
+    var drawing: StoryDrawing = .empty
+
+    /// 送る画像。焼くものが無ければ元のデータのまま（読み書きの往復で画質を落とさない）
+    func render() -> Data {
+        isVideoCover
+            ? StoryFilterRenderer.coverData(data, filter: filter)
+            : TextOverlayRenderer.burn(overlays, framing: framing, into: data, song: song, filter: filter,
+                                       drawing: drawing)
+    }
+
+    /// 並びの順に全部描く（主スレッドの外で1枚ずつ）。**取り消されたら残りを描かずに nil**——呼ぶ側は出さない
+    static func renderAll(_ burns: [StoryShotBurn],
+                          render: @escaping @Sendable (StoryShotBurn) -> Data = { $0.render() }) async -> [Data]? {
+        await OffMain.run { () -> [Data]? in
+            var images: [Data] = []
+            for burn in burns {
+                guard !Task.isCancelled else { return nil }
+                images.append(render(burn))
+            }
+            return Task.isCancelled ? nil : images
+        }
     }
 }
 

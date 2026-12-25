@@ -465,7 +465,7 @@ final class StoryDrawingTests: XCTestCase {
         XCTAssertTrue(composer.contains("drawings: shots.map(\\.drawing))"), "描いても「変更あり」にならない")
         XCTAssertTrue(composer.contains("filter: shot.filter,\n                                      drawing: shot.drawing)"), "下書きに描画を書いていない")
         XCTAssertTrue(composer.contains("drawing: item.shot.drawing ?? StoryDrawing.empty)"), "下書きから描画を戻していない")
-        XCTAssertTrue(composer.contains("song: songArt, filter: shot.filter, drawing: shot.drawing),"), "焼き込みに描画を渡していない")
+        XCTAssertTrue(composer.contains("song: songArt, filter: shot.filter, drawing: shot.drawing)"), "焼き込みに描画を渡していない")
         XCTAssertTrue(composer.contains("filter: filter, drawing: drawing)"), "動画の書き出しに描画を渡していない")
         XCTAssertTrue(composer.contains("done.drawings[$0.id] == $0.drawing"), "描き足しても書き出し直さない")
         // 読み上げ: 描けないことと、描かなくても投稿できることを言う（2026-12-21 案6: 上の丸から「追加」の「描く」へ移った）

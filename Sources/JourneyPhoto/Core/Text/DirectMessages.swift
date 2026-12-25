@@ -979,6 +979,41 @@ enum DMPhotoSend {
         return try await service.send(id, text: text.trimmingCharacters(in: .whitespacesAndNewlines),
                                       clientId: clientId, photoId: photoId)
     }
+
+    /// 送れなかった1通の鍵（写真、相手、文ごと・2026-12-25）。
+    ///
+    /// 🔴 **押し直しは同じ鍵で送る。** 答えだけ落ちて届いていた回に新しい鍵で送ると、同じ写真が2通届いていた
+    /// （サーバーは同じ鍵の2通目を入れない）。送れたら忘れる——もう一度送りたい人の2通目は別の1通。
+    /// 文を直したら別の1通なので鍵も替わる
+    struct Keys: Equatable {
+        private struct Message: Hashable {
+            let photoId: String
+            let peerId: String
+            let text: String
+        }
+        private var pending: [Message: String] = [:]
+
+        init() {}
+
+        private static func message(_ photoId: String, _ peerId: String, _ text: String) -> Message {
+            Message(photoId: photoId, peerId: peerId, text: text.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+
+        /// この1通の鍵。前に送れなかった同じ1通なら、そのときの鍵
+        mutating func key(photoId: String, peerId: String, text: String = "",
+                          make: () -> String = DMRules.newClientId) -> String {
+            let message = Self.message(photoId, peerId, text)
+            if let kept = pending[message] { return kept }
+            let made = make()
+            pending[message] = made
+            return made
+        }
+
+        /// 送れた
+        mutating func sent(photoId: String, peerId: String, text: String = "") {
+            pending[Self.message(photoId, peerId, text)] = nil
+        }
+    }
 }
 
 /// 送信の取り消し（2026-11-12・owner「DM 送信取り消し必要だわ」「取り消しました。みたいなメッセージはいらない」）。

@@ -120,6 +120,62 @@ final class StoryViewPolishTests: XCTestCase {
         XCTAssertEqual(Labels.Common.sendAgain, L("もう一度送る", "Send again"))
     }
 
+    /// 🔴 送っている間に続きを打ったら、送れても文とキーボードを残す（続きごと消えていた）。一言の候補は書きかけを消さない
+    func testSentReplyKeepsWhatWasTypedMeanwhile() throws {
+        let same = StoryPlayback.ReplySent(typed: "きれい ", sent: "きれい", fromDraft: true)
+        XCTAssertTrue(same.clearsField)
+        XCTAssertTrue(same.closesKeyboard)
+        let more = StoryPlayback.ReplySent(typed: "きれい。どこですか", sent: "きれい", fromDraft: true)
+        XCTAssertFalse(more.clearsField, "送っている間に打った続きを消した")
+        XCTAssertFalse(more.closesKeyboard, "打っている途中でキーボードを下ろした")
+        let quick = StoryPlayback.ReplySent(typed: "書きかけ", sent: "きれい", fromDraft: false)
+        XCTAssertFalse(quick.clearsField)
+        XCTAssertTrue(quick.closesKeyboard)
+
+        // 覚えも同じ: 送った文なら忘れ、続きなら残す
+        let store = Locked(TypingDrafts())
+        let s = try story("s1")
+        StoryPlayback.ReplyDrafts.remember("きれい。どこですか", on: s, in: store)
+        StoryPlayback.ReplyDrafts.sent("きれい", on: s, in: store)
+        XCTAssertEqual(StoryPlayback.ReplyDrafts.recalled(on: s, from: store), "きれい。どこですか")
+        StoryPlayback.ReplyDrafts.sent("きれい。どこですか", on: s, in: store)
+        XCTAssertEqual(StoryPlayback.ReplyDrafts.recalled(on: s, from: store), "")
+    }
+
+    // MARK: - 「写真を見る」「写真にしました」（2026-12-25）
+
+    /// 🔴 開く写真を探している間は止める（次の1本へ進み、押したのに何も開かなかった）
+    func testFindingAPhotoFreezesPlayback() {
+        XCTAssertTrue(StoryPlayback.isFrozen(pressing: false, paused: false, menuOpen: false, sheetOpen: false,
+                                             replyFocused: false, isSending: false, mediaReady: true,
+                                             findingPhoto: true))
+    }
+
+    /// 二度押しで2回探さない。探し終えたら結果に関わらず印を下ろし、別の1本へ移った・ほかの画面が出た回は開かない
+    func testPhotoOpeningAlwaysEnds() {
+        var opening = StoryPlayback.PhotoOpening()
+        XCTAssertFalse(opening.isFinding)
+        XCTAssertTrue(opening.begin(on: "s1"))
+        XCTAssertFalse(opening.begin(on: "s1"), "二度押しで2回探した")
+        XCTAssertTrue(opening.isFinding)
+        XCTAssertTrue(opening.finish(on: "s1", otherScreenOpen: false))
+        XCTAssertFalse(opening.isFinding, "探し終えてもストーリーが止まったまま")
+
+        XCTAssertTrue(opening.begin(on: "s1"))
+        XCTAssertFalse(opening.finish(on: "s2", otherScreenOpen: false), "別の1本の上に写真を開いた")
+        XCTAssertFalse(opening.isFinding)
+        XCTAssertTrue(opening.begin(on: "s1"))
+        XCTAssertFalse(opening.finish(on: "s1", otherScreenOpen: true))
+        XCTAssertFalse(opening.isFinding)
+    }
+
+    /// 会話・写真・作者のページの中でその人をブロックしたら、閉じたとき閲覧画面を離れる
+    func testLeavesAfterBlockingInsideASheet() {
+        XCTAssertTrue(StoryPlayback.leavesAfterSheet(ownerId: "u2", blocked: ["u2"]))
+        XCTAssertFalse(StoryPlayback.leavesAfterSheet(ownerId: "u2", blocked: ["u3"]))
+        XCTAssertFalse(StoryPlayback.leavesAfterSheet(ownerId: nil, blocked: ["u3"]))
+    }
+
     // MARK: - A3 削除の確認・C2 項目の言葉
 
     func testDeleteMessageSaysRepliesStay() {

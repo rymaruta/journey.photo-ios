@@ -126,6 +126,43 @@ final class DiscoverFeedTests: XCTestCase {
         XCTAssertEqual(ids(arranged.seen), ["a"])
     }
 
+    /// 🔴 一覧が入れ替わっても、見ていた1枚の次に新しい写真が続く（見ている1枚は「見た写真」なので、
+    /// そのままだと「ここまで」の後ろへ移り、次に新しい写真が来なかった）
+    func testRearrangingContinuesFromTheViewedPhoto() throws {
+        let photos = try ["a", "b", "c"].map { try photo($0, user: $0) }
+        let before = DiscoverFeed.Arranged(fresh: [photos[0], photos[1]], seen: [])
+        let next = DiscoverFeed.Arranged(fresh: [photos[1], photos[2]], seen: [photos[0]])
+        let out = DiscoverFeed.settled(next, before: before, viewing: "a", sameViewer: true, restarted: false)
+        XCTAssertEqual(ids(out.arranged.fresh), ["a", "b", "c"])
+        XCTAssertTrue(out.arranged.seen.isEmpty)
+        XCTAssertEqual(out.current, "a")
+    }
+
+    /// 「ここまで」の後ろ（前に見た写真）を見ていた回は、並びを崩さない。長く離れて戻った回は続ける
+    func testRearrangingKeepsTheSeenSideUnlessRestarted() throws {
+        let photos = try ["a", "b", "c"].map { try photo($0, user: $0) }
+        let before = DiscoverFeed.Arranged(fresh: [photos[1]], seen: [photos[0]])
+        let next = DiscoverFeed.Arranged(fresh: [photos[2], photos[1]], seen: [photos[0]])
+        let kept = DiscoverFeed.settled(next, before: before, viewing: "a", sameViewer: true, restarted: false)
+        XCTAssertEqual(kept.arranged, next)
+        XCTAssertEqual(kept.current, "a")
+        let back = DiscoverFeed.settled(next, before: before, viewing: "a", sameViewer: true, restarted: true)
+        XCTAssertEqual(ids(back.arranged.fresh), ["a", "c", "b"])
+    }
+
+    /// 人が替わった・見ていた1枚が消えた・初めて並べた回は先頭から
+    func testRearrangingStartsOverForAnotherViewer() throws {
+        let photos = try ["a", "b"].map { try photo($0, user: $0) }
+        let before = DiscoverFeed.Arranged(fresh: photos, seen: [])
+        let next = DiscoverFeed.Arranged(fresh: [photos[1]], seen: [photos[0]])
+        let other = DiscoverFeed.settled(next, before: before, viewing: "a", sameViewer: false, restarted: true)
+        XCTAssertEqual(other.arranged, next, "前の人が見ていた1枚を引き継いだ")
+        XCTAssertEqual(other.current, "b")
+        XCTAssertEqual(DiscoverFeed.settled(next, before: before, viewing: "gone", sameViewer: true, restarted: false).current, "b")
+        let onlySeen = DiscoverFeed.Arranged(fresh: [], seen: [photos[0]])
+        XCTAssertEqual(DiscoverFeed.settled(onlySeen, before: onlySeen, viewing: nil, sameViewer: true, restarted: false).current, "a")
+    }
+
     /// 同じ日なら何度並べても同じ。点の同じ写真の順は日で変わる
     func testOrderIsStableWithinADay() throws {
         let photos = try (1...12).map { try photo("s\($0)", user: "u\($0)") }
