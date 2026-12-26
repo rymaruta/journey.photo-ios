@@ -2,6 +2,17 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.6.23",
+      "date": "2026-12-26",
+      "items": [
+        {
+          "symbol": "sparkle.magnifyingglass",
+          "title": { "ja": "景色だけの写真も、撮影地の候補を", "en": "Place ideas for photos of just scenery" },
+          "detail": { "ja": "同じ頃の写真や看板の字でも分からない写真は、撮影地の欄の下の「AI に写真を見せて探す」で探せます。はじめに1回だけ確かめ、そのあとは、分からない写真だけを自動で AI に送ります。写真の位置情報は送りません。設定の「プライバシー」でいつでもやめられます。", "en": "If nearby photos and signs don't tell us where a photo was taken, tap Show the photo to AI to find the place, under the place field. We ask once. After that, only photos your iPhone can't place are sent to AI automatically, never with their location. You can turn it off anytime in Settings under Privacy." }
+        }
+      ]
+    },
+    {
       "version": "1.6.22",
       "date": "2026-12-26",
       "items": [
@@ -19,7 +30,7 @@
         {
           "symbol": "mappin.and.ellipse",
           "title": { "ja": "どこで撮ったか、写真から探す", "en": "Find where a photo was taken" },
-          "detail": { "ja": "位置情報の無い写真を選ぶと、同じ頃に撮った写真の位置や、写真に写った看板の字から、撮影地の候補を出します。合えば押すだけで入ります。写真は iPhone の外に送らず、待たずに投稿できます。下書きにしておくと、その間にも探します。", "en": "Pick a photo with no location and we'll suggest places, using photos you took around the same time and signs in the picture. Tap one if it's right. Your photo isn't sent anywhere to do this, and you can post without waiting. Drafts are checked in the background too." }
+          "detail": { "ja": "位置情報の無い写真を選ぶと、同じ頃に撮った写真の位置や、写真に写った看板の字から、撮影地の候補を出します。合えば押すだけで入ります。待たずに投稿できます。下書きにしておくと、その間にも探します。", "en": "Pick a photo with no location and we'll suggest places, using photos you took around the same time and signs in the picture. Tap one if it's right. You can post without waiting. Drafts are checked in the background too." }
         }
       ]
     },

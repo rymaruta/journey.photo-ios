@@ -26,3 +26,26 @@ struct AIServerConsentSettingRow: View {
         })
     }
 }
+
+/// 設定の「プライバシー」の1行: **撮影地を探すときに、写真を AI に見せる**（2026-12-26・決まりは `PhotoPlaceConsent`）。
+/// オンにすると、投稿の画面と同じ聞くシートを出す。オフにしたら以後送らない
+struct PhotoPlaceConsentSettingRow: View {
+
+    @ObservedObject private var consent = PhotoPlaceConsent.shared
+
+    var body: some View {
+        JPCardDivider()
+        JPToggleRow(title: PhotoPlaceConsentText.settingTitle, detail: PhotoPlaceConsentText.settingDetail, isOn: binding)
+            .accessibilityIdentifier("settings.photoPlaceAI")
+    }
+
+    private var binding: Binding<Bool> {
+        Binding(get: { consent.answer == .accepted }, set: { on in
+            if on {
+                Task { _ = await consent.request() }
+            } else {
+                consent.decline()
+            }
+        })
+    }
+}

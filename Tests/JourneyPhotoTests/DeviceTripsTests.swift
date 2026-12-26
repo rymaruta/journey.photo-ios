@@ -338,19 +338,21 @@ final class DeviceTripsTests: XCTestCase {
 
     // MARK: - 許可の前に言うこと
 
-    /// 🔴 **何に使うかを許可の前に言い、「端末の中だけで読み、どこにも送らない」と書く**（owner の条件 6）。
-    /// 札と Info.plist の利用目的の両方
+    /// 🔴 **何に使うかを許可の前に言い、旅を探すのは端末の中だけと書く**（owner の条件 6）。札と Info.plist の利用目的の両方。
+    /// 撮影地の候補のために写真を送るのは、アプリの中で許可した人だけ（2026-12-26・`PhotoPlaceConsent`）と、目的の文にも書く
     func testPermissionTextsPromiseNothingIsUploaded() throws {
         let promise = DeviceTripText.introPrivacy
         XCTAssertTrue((promise.contains("端末の中だけ") && promise.contains("送りません")) || promise.contains("never uploaded"))
         let ja = try AppSources.text("Sources/JourneyPhoto/Resources/ja.lproj/InfoPlist.strings")
         let line = try XCTUnwrap(ja.split(separator: "\n").first { $0.hasPrefix("\"NSPhotoLibraryUsageDescription\"") })
         XCTAssertTrue(line.contains("端末の中だけ"))
-        XCTAssertTrue(line.contains("どこにも送りません"))
+        XCTAssertTrue(line.contains("AI のサーバーへ送るのは、アプリの中で許可したときだけ"))
+        XCTAssertFalse(line.contains("どこにも送りません"), "許可した人の写真は送るのに、送らないと書いた")
         XCTAssertTrue(line.contains("旅の記録に並べる"))
         let project = try AppSources.text("project.yml")
-        XCTAssertTrue(project.contains("写真も位置もどこにも送りません"), "project.yml と InfoPlist.strings の文が食い違う")
+        let text = try XCTUnwrap(line.components(separatedBy: "\" = \"").last?.replacingOccurrences(of: "\";", with: ""))
+        XCTAssertTrue(project.contains("NSPhotoLibraryUsageDescription: " + text), "project.yml と InfoPlist.strings の文が食い違う")
         let en = try AppSources.text("Sources/JourneyPhoto/Resources/en.lproj/InfoPlist.strings")
-        XCTAssertTrue(en.contains("neither photos nor locations are uploaded"))
+        XCTAssertTrue(en.contains("sent to our AI servers only if you allow it in the app"))
     }
 }

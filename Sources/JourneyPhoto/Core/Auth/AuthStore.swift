@@ -33,6 +33,7 @@ final class AuthStore: ObservableObject {
             }
             FaceImage.setOwner(userId: userId)
             AIServerConsent.userChanged(to: userId)
+            PhotoPlaceConsent.shared.use(userId: userId)
             DMOutbox.shared.userChanged(to: userId, mayReturn: signedOutByExpiry || isSignedOutUncertain)
             // 送れていない旅行プランの直しも同じ（`TripPlanUnsentCenter`）
             TripPlanUnsentCenter.shared.userChanged(to: userId, mayReturn: signedOutByExpiry || isSignedOutUncertain)
@@ -558,6 +559,7 @@ final class AuthStore: ObservableObject {
         DeviceOwnerAuthMemory.shared.forget()
         // サーバーの AI への同意も次の人に引き継がない（札 #826・2026-12-04 判断）。同じ人が入り直したら、次に送る前にまた聞く
         AIServerConsent.removeData(for: leaving ?? userId, defaults: consentDefaults)
+        PhotoPlaceConsent.signedOut(leaving ?? userId, defaults: consentDefaults)
         state = .signedOut
         isAdmin = false
         errorMessage = nil
