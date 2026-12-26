@@ -109,6 +109,7 @@ struct MapWishlistSheet: View {
                 TripPlanDetailView(planId: planId, model: plans)
             }
         }
+        .sheetToasts(tabMoves: false)
         .jpSheetDetents([.medium, .large], selection: $detent)
         .presentationDragIndicator(.visible)
         .presentationBackground(WebTheme.sheet)

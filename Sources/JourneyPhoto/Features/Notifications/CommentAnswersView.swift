@@ -145,7 +145,7 @@ struct CommentAnswerScreen: View {
                     }
                 }
         }
-        .overlay(alignment: .bottom) { ToastOverlay().padding(.bottom, JPSpace.l) }
+        .overlay(alignment: .bottom) { ToastOverlay(tabMoves: false).padding(.bottom, JPSpace.l) }
         .sensoryFeedback(.impact(weight: .light), trigger: session.sentCount)
         .onChange(of: photoIsOpen) { _, isOpen in
             guard !isOpen else { return }

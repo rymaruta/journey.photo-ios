@@ -70,6 +70,7 @@ struct PhotoLikersSheet: View {
                 Text(actionError ?? "")
             }
         }
+        .sheetToasts(tabMoves: false)
         .presentationBackground(WebTheme.card)
         .jpSheetDetents([.medium, .large])
         .presentationDragIndicator(.visible)

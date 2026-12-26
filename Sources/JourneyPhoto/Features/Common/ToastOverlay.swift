@@ -26,8 +26,9 @@ extension View {
     /// 観光スポットなど）に隠れ、「行きたい」の失敗の訳も「元に戻す」も見えなかった
     ///
     /// `tabMoves: false` … ストーリーの上に出るシートなど、下の札を替えても行き先が見えない所（`Message.offersAction`）
-    func sheetToasts(tabMoves: Bool = true) -> some View {
-        overlay(alignment: .bottom) { ToastOverlay(tabMoves: tabMoves).padding(.bottom, ToastPlacement.aboveSheetBar) }
+    /// `bottom` … 下から空ける高さ（下の帯が高い画面だけ替える）
+    func sheetToasts(tabMoves: Bool = true, bottom: CGFloat = ToastPlacement.aboveSheetBar) -> some View {
+        overlay(alignment: .bottom) { ToastOverlay(tabMoves: tabMoves).padding(.bottom, bottom) }
     }
 }
 

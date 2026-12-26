@@ -74,7 +74,7 @@ struct SpotSwipeView: View {
         }
         // 全画面の上では、アプリの下の知らせ（`RootView`）が隠れるので、ここにも置く
         .overlay(alignment: .bottom) {
-            ToastOverlay().padding(.bottom, 140)
+            ToastOverlay(tabMoves: false).padding(.bottom, 140)
         }
         .onAppear { progress.markStarted() }
         // 払った札を端末に残す（次に開いたとき、同じ札を出さない）。「ひとつ戻す」で戻した札は外す

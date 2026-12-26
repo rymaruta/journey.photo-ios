@@ -392,6 +392,7 @@ struct PhotoMapView: View {
                     ToolbarItem(placement: .cancellationAction) { SheetCloseButton() }
                 }
             }
+            .sheetToasts(tabMoves: false)
         }
         // 「リストで見る」（案4）。下から半分の高さで出し、上へ引くと全体。地図は後ろに見えたまま。
         // 中の詳細でブロックした回は、閉じたときに落とす（一覧のシートと同じ）

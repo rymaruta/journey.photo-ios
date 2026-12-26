@@ -1451,6 +1451,7 @@ struct RootView: View {
             }
             .sheet(isPresented: $showMenu, onDismiss: { tabRouter.menuSheetClosed() }) {
                 NavigationStack { SiteMenuView() }
+                    .sheetToasts(bottom: ToastPlacement.base)
             }
             // お知らせを閉じたら数え直す（タブではなくシートになったので）
             .sheet(isPresented: $showNotifications, onDismiss: { Task { await refreshUnread(keepOnFailure: true) } }) {
@@ -2005,6 +2006,7 @@ struct RootView: View {
                                     set: { if !$0 { tripAIJobs.openPlanId = nil } })) {
             if let planId = tripAIJobs.openPlanId {
                 NavigationStack { TripAIOpenView(planId: planId) }
+                    .sheetToasts(tabMoves: false)
             }
         }
         // メニューの「マイページ」が押されたら、マイページの札へ移る

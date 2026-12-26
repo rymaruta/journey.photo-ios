@@ -38,7 +38,7 @@ final class PassWiringTests: XCTestCase {
     /// 二度目の読み直し: 束の画面にトースト・ひとことの通報は写真の通報と分ける・写真は全面で見られる
     func testViewerShowsToastsAndSeparatesNoteReports() throws {
         let viewer = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassViewerView.swift")
-        XCTAssertTrue(viewer.contains(".overlay(alignment: .top) { ToastOverlay() }"), "束の画面にトーストが出ない")
+        XCTAssertTrue(viewer.contains(".overlay(alignment: .top) { ToastOverlay(tabMoves: false) }"), "束の画面にトーストが出ない")
         XCTAssertTrue(viewer.contains("PassPhotoFullView(photo: photo)"), "写真を全面で見られない")
         XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassSpinCard.swift").contains(".allowsHitTesting(!back)"),
                       "裏を見ている間に表の写真が押せる")

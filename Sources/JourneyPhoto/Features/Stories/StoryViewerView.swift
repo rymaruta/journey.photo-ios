@@ -716,6 +716,7 @@ struct StoryViewerView: View {
                         ToolbarItem(placement: .cancellationAction) { SheetCloseButton() }
                     }
             }
+            .sheetToasts(tabMoves: false)
         }
     }
 
