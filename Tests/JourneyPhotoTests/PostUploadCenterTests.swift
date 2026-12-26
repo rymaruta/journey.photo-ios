@@ -426,7 +426,9 @@ final class PostUploadCenterTests: XCTestCase {
     func testUploadScreenHandsOffAndCloses() async throws {
         let view = try AppSources.text("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
         XCTAssertTrue(view.contains("guard PostUploadCenter.shared.start(model, onPosted: onPosted) else {"))
-        XCTAssertTrue(view.contains("            return\n        }\n        dismiss()"), "渡したらすぐ閉じていない")
+        XCTAssertTrue(view.contains("            return\n        }\n        close()"), "渡したらすぐ閉じていない")
+        XCTAssertTrue(view.contains("private func close() {\n        placeCandidates.close()\n        dismiss()\n    }"),
+                      "閉じたあとに、まだ送っていない写真を AI に見せる")
         XCTAssertFalse(view.contains("await model.submit()"), "画面の中で送り終えるのを待っている")
         XCTAssertFalse(view.contains(".sheet(item: $model.postedCard"), "送ったあと共有カードを画面いっぱいに出している")
         // ホームの自分の輪が進み具合を出し、止まったら直せる

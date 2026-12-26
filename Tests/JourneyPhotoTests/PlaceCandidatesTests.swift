@@ -93,22 +93,12 @@ final class PlaceCandidatesTests: XCTestCase {
         XCTAssertEqual(far.map(\.name), ["茶屋", "清水寺"])
     }
 
-    func testStepsRunInOrderAndCostlyOnesOnlyWhenEmpty() async throws {
+    func testStepsRunInOrder() async throws {
         let text = try candidates("tsunoshima")
         let near = try candidates("motonosumi", "tsunoshima", source: .sameTime)
-        let ai = try candidates("irabu", source: .ai)
-        var asked = 0
-        func steps(_ a: [PlaceCandidate], _ b: [PlaceCandidate]) -> [PlaceCandidateStep] {
-            [PlaceCandidateStep(source: .sameTime) { a }, PlaceCandidateStep(source: .text) { b },
-             PlaceCandidateStep(source: .ai, onlyWhenEmpty: true) { asked += 1; return ai }]
-        }
-        let both = await PlaceCandidates.run(steps(near, text))
+        let both = await PlaceCandidates.run([PlaceCandidateStep(source: .sameTime) { near }, PlaceCandidateStep(source: .text) { text }])
         XCTAssertEqual(both.map(\.name), ["角島大橋", "元乃隅神社"], "字で当たった所が先、同じ名前は1つ")
         XCTAssertEqual(both.first?.source, .text)
-        XCTAssertEqual(asked, 0, "見つかったのに、費用のかかる係を動かした")
-        let last = await PlaceCandidates.run(steps([], []))
-        XCTAssertEqual(last.map(\.name), ["伊良部大橋"])
-        XCTAssertEqual(asked, 1)
     }
 
     // MARK: - 2. しぼる

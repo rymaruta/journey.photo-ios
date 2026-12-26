@@ -9,6 +9,25 @@ import UIKit
 /// プライバシーポリシーのリンクは黒地の上の外へ出るリンクなので真鍮（出典と規約のリンクと同じ）
 struct AIServerConsentSheet: View {
 
+    /// 出す文（文を送る同意と、写真を送る同意 `PhotoPlaceConsentText` で同じ形を使う）
+    struct Copy {
+        struct Point {
+            let symbol: String
+            let text: String
+        }
+        let title: String
+        let lead: String
+        let points: [Point]
+        let note: String
+        let agree: String
+        let cancel: String
+        /// 目印の頭（`aiConsent.sheet` など）
+        let identifier: String
+        /// 全部の文が一目で見えるように、はじめから大きく出す
+        var isTall = false
+    }
+
+    var copy: Copy = AIServerConsentText.sheet
     let onAgree: () -> Void
     let onCancel: () -> Void
 
@@ -19,24 +38,22 @@ struct AIServerConsentSheet: View {
                     Text(eyebrow: AIServerConsentText.eyebrow)
                         .jpEyebrow()
                         .foregroundStyle(WebTheme.accent)
-                    Text(AIServerConsentText.title)
+                    Text(copy.title)
                         .font(JPFont.cardTitle)
                         .foregroundStyle(WebTheme.text)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
-                        .accessibilityIdentifier("aiConsent.title")
-                    Text(AIServerConsentText.lead)
+                        .accessibilityIdentifier("\(copy.identifier).title")
+                    Text(copy.lead)
                         .font(JPFont.body)
                         .foregroundStyle(WebTheme.text2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 VStack(alignment: .leading, spacing: JPSpace.m) {
-                    point("text.bubble", AIServerConsentText.askItem)
-                    point("map", AIServerConsentText.tripItem)
-                    point("lock", AIServerConsentText.notSentItem)
+                    ForEach(copy.points, id: \.text) { point($0.symbol, $0.text) }
                 }
                 VStack(alignment: .leading, spacing: JPSpace.xxs) {
-                    Text(AIServerConsentText.revokeNote)
+                    Text(copy.note)
                         .font(JPRowStyle.detailFont)
                         .foregroundStyle(JPRowStyle.detailColor)
                         .fixedSize(horizontal: false, vertical: true)
@@ -49,7 +66,7 @@ struct AIServerConsentSheet: View {
                             .frame(minHeight: WebTheme.minTapTarget)
                             .contentShape(Rectangle())
                     }
-                    .accessibilityIdentifier("aiConsent.privacy")
+                    .accessibilityIdentifier("\(copy.identifier).privacy")
                 }
             }
             .padding(.horizontal, JPSpace.xl)
@@ -59,19 +76,19 @@ struct AIServerConsentSheet: View {
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: JPSpace.xs) {
                 Button(action: onAgree) {
-                    Text(AIServerConsentText.agree).jpPillButton(.accent)
+                    Text(copy.agree).jpPillButton(.accent)
                 }
                 .buttonStyle(.plain)
-                .accessibilityIdentifier("aiConsent.agree")
+                .accessibilityIdentifier("\(copy.identifier).agree")
                 Button(action: onCancel) {
                     // 見た目は線のボタン 44 のまま、当たりを 48 に（Mac run 1729: 半分の高さのシートは iOS 26 で約 96% に縮めて
                     // 描かれ、44 の当たりが 42.4 になった。`PushPrimerLayout.laterHeight` と同じ理由）。大きな字では面ごと伸びる
-                    Text(AIServerConsentText.cancel).jpPillButton(.outline)
+                    Text(copy.cancel).jpPillButton(.outline)
                         .frame(maxWidth: .infinity, minHeight: AIServerConsentLayout.cancelHitHeight)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityIdentifier("aiConsent.cancel")
+                .accessibilityIdentifier("\(copy.identifier).cancel")
             }
             .padding(.horizontal, JPSpace.xl)
             .padding(.top, JPSpace.xs)
@@ -81,7 +98,7 @@ struct AIServerConsentSheet: View {
         .scrollContentBackground(.hidden)
         .background(WebTheme.sheet, ignoresSafeAreaEdges: .all)
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("aiConsent.sheet")
+        .accessibilityIdentifier("\(copy.identifier).sheet")
     }
 
     private func point(_ systemImage: String, _ text: String) -> some View {
@@ -138,7 +155,9 @@ enum AIServerConsentPresenter {
         isBeingPresented || isBeingDismissed || skippedDismissing || inTransition
     }
 
-    static func present(handle: AIConsentSheetHandle) async -> Bool {
+    /// - Parameter onDecline: 副のボタンを押した（払って閉じただけなら呼ばない）
+    static func present(handle: AIConsentSheetHandle, copy: AIServerConsentSheet.Copy = AIServerConsentText.sheet,
+                        onDecline: @escaping @MainActor () -> Void = {}) async -> Bool {
         #if canImport(Darwin)
         var found = topController()
         var tries = 0
@@ -159,12 +178,13 @@ enum AIServerConsentPresenter {
             // 時間切れなど、ボタン以外の理由で返事を返したときに閉じる口（`AIServerConsent.request`）
             handle.close = { [weak host] in host?.dismiss(animated: true) }
             host.rootView = AnyView(AIServerConsentSheet(
+                copy: copy,
                 onAgree: { [weak host] in handle.close = nil; host?.dismiss(animated: true); once.finish(true) },
-                onCancel: { [weak host] in handle.close = nil; host?.dismiss(animated: true); once.finish(false) }))
+                onCancel: { [weak host] in onDecline(); handle.close = nil; host?.dismiss(animated: true); once.finish(false) }))
             host.view.backgroundColor = UIColor(WebTheme.sheet)
             host.modalPresentationStyle = .pageSheet
             if let sheet = host.sheetPresentationController {
-                sheet.detents = [.medium(), .large()]
+                sheet.detents = copy.isTall ? [.large()] : [.medium(), .large()]
                 sheet.prefersGrabberVisible = true
                 sheet.preferredCornerRadius = JPRadius.xl
             }

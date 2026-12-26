@@ -132,9 +132,10 @@ actor APIClient {
         query: [String: String] = [:],
         body: (any Encodable)? = nil,
         cachePolicy: URLRequest.CachePolicy? = nil,
+        timeout: TimeInterval? = nil,
         as type: Response.Type
     ) async throws -> Response {
-        let data = try await send(method, path, query: query, body: body, authorized: true, cachePolicy: cachePolicy)
+        let data = try await send(method, path, query: query, body: body, authorized: true, timeout: timeout, cachePolicy: cachePolicy)
         return try decode(data)
     }
 
@@ -340,6 +341,10 @@ actor APIClient {
                 // 画面は `CancellationError` を失敗として扱わない
                 throw CancellationError()
             }
+            // つながったあとに切れた、返事を待ち切れなかった（サーバーは処理したかもしれない）
+            if let urlError = error as? URLError, [.timedOut, .networkConnectionLost].contains(urlError.code) {
+                Self.errorBodySink?.noteLost()
+            }
             throw APIError.unreachable
         }
 
@@ -469,4 +474,8 @@ final class APIErrorBody: @unchecked Sendable {
     private var _data: Data?
     var data: Data? { lock.lock(); defer { lock.unlock() }; return _data }
     func set(_ data: Data) { lock.lock(); _data = data; lock.unlock() }
+    /// 送ったあとで返事を失ったか（時間切れ、切断）
+    private var _isLost = false
+    var isLost: Bool { lock.lock(); defer { lock.unlock() }; return _isLost }
+    func noteLost() { lock.lock(); _isLost = true; lock.unlock() }
 }

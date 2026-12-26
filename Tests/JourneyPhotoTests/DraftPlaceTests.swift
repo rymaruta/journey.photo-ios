@@ -322,7 +322,7 @@ final class DraftPlaceTests: XCTestCase {
         }
         let writing = model(entry: id)
         writing.items = [photo(1), photo(2)]
-        writing.notePlaceAnswer([PlaceCandidate(place: .spot(index[0]), source: .text)], for: writing.items[0].id)
+        writing.notePlaceAnswer(.init(found: [PlaceCandidate(place: .spot(index[0]), source: .text)]), for: writing.items[0].id)
         XCTAssertTrue(writing.saveDraft(now: now))
 
         let opened = model(entry: id)
@@ -386,7 +386,7 @@ final class DraftPlaceTests: XCTestCase {
         let index = try index()
         let writing = model(entry: id)
         writing.items = [photo(1, takenAt: now)]
-        writing.notePlaceAnswer([PlaceCandidate(place: .spot(index[0]), source: .text)], for: writing.items[0].id)
+        writing.notePlaceAnswer(.init(found: [PlaceCandidate(place: .spot(index[0]), source: .text)]), for: writing.items[0].id)
         XCTAssertTrue(writing.saveDraft(now: now))
         let auto = UploadDraftStore(defaults: defaults, directory: directory, slot: .auto)
         let opened = model(entry: id)

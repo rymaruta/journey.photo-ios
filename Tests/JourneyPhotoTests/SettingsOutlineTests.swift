@@ -29,7 +29,8 @@ final class SettingsOutlineTests: XCTestCase {
         XCTAssertEqual(SettingsOutline.Part.pro.items, ["settings.pro", "settings.nameSide", "settings.supporterCard"])
         XCTAssertEqual(SettingsOutline.Part.audience.items, ["settings.closeFriends", "settings.blocked"])
         XCTAssertEqual(SettingsOutline.Part.privacy.items,
-                       ["settings.pass", "settings.searchHidden", "settings.aiConsent", "settings.trunkPrivacy"])
+                       ["settings.pass", "settings.searchHidden", "settings.aiConsent",
+                        "settings.photoPlaceAI", "settings.trunkPrivacy"])
         XCTAssertEqual(SettingsOutline.Part.trips.items,
                        ["settings.lightForecast", "settings.compositionCatalog", "settings.appIcon", "settings.storage",
                         "settings.offlineTrips"])

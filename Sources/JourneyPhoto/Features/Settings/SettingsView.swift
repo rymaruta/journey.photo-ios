@@ -278,6 +278,8 @@ struct SettingsView: View {
             SearchHiddenSettingRow(profile: myProfile)
             // 2026-11-22 判断（審査 5.1.2(i)）: サーバーの AI への送信の同意を取り消す行（`AIServerConsent`）
             AIServerConsentSettingRow()
+            // 撮影地を探すために写真を AI に見せる（2026-12-26）
+            PhotoPlaceConsentSettingRow()
             if showsTrunkPrivacy {
                 JPCardDivider()
                 NavigationLink {
@@ -443,7 +445,8 @@ enum SettingsOutline {
             case .notifications: return ["settings.push", "settings.lightAlert"]
             case .pro: return ["settings.pro", "settings.nameSide", "settings.supporterCard"]
             case .audience: return ["settings.closeFriends", "settings.blocked"]
-            case .privacy: return ["settings.pass", "settings.searchHidden", "settings.aiConsent", "settings.trunkPrivacy"]
+            case .privacy: return ["settings.pass", "settings.searchHidden", "settings.aiConsent",
+                                    "settings.photoPlaceAI", "settings.trunkPrivacy"]
             case .trips: return ["settings.lightForecast", "settings.compositionCatalog", "settings.appIcon",
                                  "settings.storage", "settings.offlineTrips"]
             case .help: return ["settings.help", "settings.whatsNew", "settings.feedback", "settings.contact", "settings.legal"]
