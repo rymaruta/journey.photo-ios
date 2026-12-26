@@ -121,16 +121,16 @@ enum PhotoLibrary {
         return shots
     }
 
-    /// 撮った時刻が `date` にいちばん近い、位置のある写真の位置（前後 `PhotoPlaceHints.timeWindow`）。
+    /// `date` に居た所を、位置のある写真から決める（前後90分、または同じ日の前と後ろが同じ所。`PhotoPlaceHints.placeAt`）。
     /// 位置の無い写真（位置を記録しないカメラの写真など）の撮影地の候補を探すのに使う（2026-12-14）。
     ///
     /// **許可が無ければ読まない**（ここで許可を尋ねない）。読むのは撮影日時と位置だけで、画像は読まない。
     /// 位置は**端末の中だけ**で使う（サーバーへは送らない。Apple の地図に渡すのは呼び手が約1kmに丸めた位置）。
-    /// 重くしない: 前後90分の写真だけを PhotoKit に絞らせる。画面の処理（MainActor）の外で読む
+    /// 重くしない: 前後6時間の写真だけを PhotoKit に絞らせる。画面の処理（MainActor）の外で読む
     static func coords(takenNear date: Date) async -> Photo.Coords? {
         guard canRead(status) else { return nil }
         return await Task.detached(priority: .utility) {
-            let window = PhotoPlaceHints.timeWindow
+            let window = PhotoPlaceHints.stayWindow
             let options = PHFetchOptions()
             #if canImport(Darwin)
             options.predicate = NSPredicate(format: "creationDate >= %@ AND creationDate <= %@",
@@ -147,7 +147,7 @@ enum PhotoLibrary {
                 guard !(coordinate.latitude == 0 && coordinate.longitude == 0) else { continue }
                 shots.append((taken, Photo.Coords(lat: coordinate.latitude, lng: coordinate.longitude)))
             }
-            return PhotoPlaceHints.nearestInTime(to: date, among: shots, window: window)
+            return PhotoPlaceHints.placeAt(date, among: shots)
         }.value
     }
 

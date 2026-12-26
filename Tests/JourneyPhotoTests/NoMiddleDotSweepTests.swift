@@ -26,6 +26,7 @@ final class NoMiddleDotSweepTests: XCTestCase {
         "OfficialSpotService.swift|[spots] 読めなかった・重複した索引の行・区分を\\(parsed.dropped)件落としました",
         "OfficialSpotService.swift|[spots] 読めなかった・重複した区分の行を\\(list.dropped)件落としました",
         "ShareCardMap.swift|（）()、，,・ 　/",            // 利用者の書いた地名を切る字
+        "PlaceCandidates.swift|、,，/／・",              // 利用者の打った撮影地を切る字（写真の候補をしぼる・2026-12-26）
         "ShareCardText.swift|・",                       // 利用者の書いた題を折り返す字
         "PhotoTrip.swift|,，、（(・･/／",                 // 利用者の書いた撮影地を切る字（観光スポットの名前と比べる）
         "TripPlanFixture.swift|金沢・福井の旅",            // 見本の利用者の題（利用者の書いた文の見本）

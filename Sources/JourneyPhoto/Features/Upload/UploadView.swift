@@ -96,6 +96,10 @@ struct UploadView: View {
     @State private var recentPlaceNames: [String] = []
     /// 写真の近くの場所（寺、公園、店など）と観光スポットの候補（2026-12-14・`UploadPlaceHintsModel`）
     @StateObject private var placeHints = UploadPlaceHintsModel()
+    /// 位置情報の無い写真から見つけた、撮影地の候補（2026-12-26）
+    @StateObject private var placeCandidates = UploadPlaceCandidatesModel()
+    /// 候補を探す係（画面が出たときに作る。名前の表を持つので、画面ごとに1つ）
+    @State private var placeSearch: PlaceCandidateSearch?
 
     /// 最初から入れておくタグ（今日のテーマの「参加する」から来たとき）。
     /// **入れるだけで、消せる**——決めつけない
@@ -1062,6 +1066,10 @@ struct UploadView: View {
         .task(id: placeHintKey) {
             await placeHints.refresh(wanted: chipItems, in: model.items, attaches: model.attachesLocation)
         }
+        // 位置情報の無い写真の候補（写真を選んだ時から裏で。欄を出している写真だけ・2026-12-26）
+        .task(id: placeCandidates.key(shown: shownItems, in: model.items, attaches: model.attachesLocation)) {
+            await searchPlaceCandidates()
+        }
         // 画面写真の試験だけ: 公開一覧の1枚を元の写真に選んだ状態にする（`PreviewSession.showsInspiredSample`・
         // Debug のみ。画面の状態だけで、控えにもサーバーにも書かない）
         .task {
@@ -1532,14 +1540,32 @@ struct UploadView: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
+    /// 欄を出している写真（1組だけ書く投稿では先頭だけ）
+    private var shownItems: [PendingPhoto] { model.sharesFields ? Array(model.items.prefix(1)) : model.items }
+
+    private func searchPlaceCandidates() async {
+        let search = placeSearch ?? PreviewPlaceCandidates.search(spots: environment.spots)
+            ?? PlaceCandidateSearch(spots: environment.spots)
+        placeSearch = search
+        let items = model.items
+        let attaches = model.attachesLocation
+        await placeCandidates.refresh(
+            shown: shownItems, in: items, attaches: attaches,
+            using: .init(find: { await search.find(for: $0, in: items, attaches: attaches) },
+                         saved: { model.savedPlaces[$0] },
+                         restore: { await search.restore($0) },
+                         details: { [spots = environment.spots] in await spots.withDetails($0, for: $0) },
+                         answered: { model.notePlaceAnswer($0, for: $1) }))
+    }
+
     /// 近くの観光スポットのチップを作る索引が要るか（チップを出す写真があって、近くを探す位置があるとき）
     private var wantsChipSpots: Bool {
         chipItems.contains { placeHints.center(for: $0, in: model.items, attaches: model.attachesLocation) != nil }
     }
 
-    /// 撮影地の候補のチップを出す写真
+    /// 写真の位置の近くのチップを出す写真。**位置のある写真だけ**（無い写真は候補の札・`placeCandidates`）
     private var chipItems: [PendingPhoto] {
-        model.items.filter { placeStatusOf($0).showsChips }
+        model.items.filter { $0.prepared.coords != nil && placeStatusOf($0).showsChips }
     }
 
     /// 近くの場所を探し直す合図（チップを出す写真と「地図に位置を載せる」）
@@ -1562,7 +1588,7 @@ struct UploadView: View {
     private var detailSection: some View {
         // 2026-11-18 判断（案 B3「何枚かの投稿」・owner 採用）: 1つの投稿では撮影地・題・説明を**1組だけ**（先頭の写真の欄）。
         // 送るときに全部の写真に写す（`UploadViewModel.applySharedFields`）。写真ごとに書くのは畳んだ「写真ごとに書く ›」から
-        detailFields(model.sharesFields ? Array(model.items.prefix(1)) : model.items)
+        detailFields(shownItems)
         if model.sharesFields {
             // 欄に見えているのは先頭の地名だけなので、ほかの写真が自分の撮影地で送られることを一言で言う（2026-12-21・#1011）
             if UploadSharedFields.othersKeepOwnPlace(model.items) {
@@ -1622,7 +1648,8 @@ struct UploadView: View {
                                      pickedSpot: photo.pickedSpot, pickedNearby: photo.pickedNearby, boxed: true,
                                      externalPick: Binding(get: { placeChipPicks[item.id] },
                                                            set: { placeChipPicks[item.id] = $0 }),
-                                     focusRequests: placeFocusRequests[item.id] ?? 0)
+                                     focusRequests: placeFocusRequests[item.id] ?? 0,
+                                     showsCards: placeCandidates.area(for: item, attaches: model.attachesLocation).isCards)
                         // 🔴 撮影地の長さを止める(2026-11-07)。サーバーは 200 で黙って切る(`PostLimits.location`)ので、
                         // 画面の字と保存された字が食い違っていた。題・説明と同じ止め方
                         .onChange(of: item.location) { old, value in
@@ -1646,8 +1673,13 @@ struct UploadView: View {
                         .padding(.horizontal, 4)
                         .accessibilityIdentifier("upload.sampleNote")
                     }
-                    // 撮影地が入ったか・入らなかったかの一言と、候補のチップ（2026-11-16 判断・A11）
-                    placeStatus(item)
+                    // 位置情報の無い写真は、写真から見つけた候補の札（2026-12-26）。ほかは、撮影地が入ったか・
+                    // 入らなかったかの一言と、候補のチップ（2026-11-16 判断・A11）
+                    if placeCandidates.tracks(item.id) {
+                        placeCandidateArea(item).viewTypeBoundary()
+                    } else {
+                        placeStatus(item)
+                    }
                     // 「地図に位置を載せる」の1行は1枚目の欄の下だけ（投稿の全部の写真に効く・2026-11-16 判断 A11）
                     if item.id == model.items.first?.id { locationToggle }
                     // 撮影スポットに結ぶ切り替え（撮影地の欄の下・板 UploadIOS・Web の `upload-auto-spot`）
@@ -2060,45 +2092,30 @@ struct UploadView: View {
         .accessibilityIdentifier("upload.attachLocation")
     }
 
+    /// 写真から見つけた候補の札（無いときは `placeStatus`）
+    private func placeCandidateArea(_ item: PendingPhoto) -> some View {
+        PlaceCandidateSection(area: placeCandidates.area(for: item, attaches: model.attachesLocation),
+                              fromDraft: placeCandidates.fromDraft.contains(item.id),
+                              holds: focusedField != nil, disabled: model.isWorking,
+                              onPick: { candidate in
+                                  placeCandidates.notePicked(candidate, for: item.id)
+                                  placeChipPicks[item.id] = candidate.chip
+                              },
+                              // 欄を空にして、候補の札に戻す（打ちたい人は欄を押す）
+                              onChange: { model.photoBinding(item).wrappedValue.location = "" },
+                              rest: { VStack(alignment: .leading, spacing: 6) { placeStatus(item) }.viewTypeBoundary() })
+    }
+
     /// 撮影地の欄の下の一言（真鍮 12）と「変える」、候補のチップ（2026-11-16 判断・A11・`UploadPlaceStatus`）
     @ViewBuilder
     private func placeStatus(_ item: PendingPhoto) -> some View {
         let status = placeStatusOf(item)
-        let center = placeHints.center(for: item, in: model.items, attaches: model.attachesLocation)
-        let hinted = placeHints.nearby(for: item, in: model.items, attaches: model.attachesLocation).isEmpty
-            ? nil : center?.source
-        if let line = status.line(hintedFrom: hinted) {
-            HStack(alignment: .firstTextBaseline, spacing: JPSpace.s) {
-                // 黒地の上の合図なので真鍮（板: 真鍮＝合図と手がかり）
-                Text(line)
-                    .font(JPFont.caption)
-                    .foregroundStyle(WebTheme.accent)
-                    .fixedSize(horizontal: false, vertical: true)
-                if status.offersChange {
-                    Button {
-                        // 欄を空にして候補を出し、字を打てるようにする（空にしたので写真の座標も送らない・`locationClearedByUser`）
-                        model.photoBinding(item).wrappedValue.location = ""
-                        placeFocusRequests[item.id, default: 0] += 1
-                    } label: {
-                        Text(UploadPlaceStatus.changeTitle)
-                            .font(JPFont.caption.weight(.semibold))
-                            .foregroundStyle(WebTheme.text)
-                            .underline()
-                            .frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)
-                            .contentShape(Rectangle())
-                            .viewTypeBoundary()
-                    }
-                    .buttonStyle(.plain)
-                    // 当たりの 44 は保ったまま、一言の行の高さを広げない
-                    .padding(.vertical, -UploadPlaceChipLayout.changeOverhang)
-                    .disabled(model.isWorking)
-                    .accessibilityLabel(L("撮影地を変える", "Change the place"))
-                    .accessibilityIdentifier("upload.place.change")
-                }
-            }
-            .padding(.horizontal, 4)
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("upload.place.status")
+        if let line = status.line {
+            PlaceStatusLine(text: line, disabled: model.isWorking, onChange: !status.offersChange ? nil : {
+                // 欄を空にして候補を出し、字を打てるようにする（空にしたので写真の座標も送らない・`locationClearedByUser`）
+                model.photoBinding(item).wrappedValue.location = ""
+                placeFocusRequests[item.id, default: 0] += 1
+            })
         }
         if status.showsChips {
             let chips = placeChips(for: item)
@@ -2114,8 +2131,11 @@ struct UploadView: View {
     }
 
     /// その写真のチップ（すぐ近くの観光スポット → 写真の近くの場所 → 残りの観光スポット → 最近使った撮影地・
-    /// `UploadPlaceStatus.chips`）。写真の位置から入れた回は、最近使った撮影地を混ぜない
+    /// `UploadPlaceStatus.chips`）。写真の位置から入れた回は、最近使った撮影地を混ぜない。
+    /// 位置の無い写真は最近使った撮影地だけ（ほかの写真の位置から見つけた所は、候補の札に出る）
     private func placeChips(for item: PendingPhoto) -> [UploadPlaceStatus.Chip] {
+        let recent = placeStatusOf(item).showsRecentChips ? recentPlaceNames : []
+        guard item.prepared.coords != nil else { return UploadPlaceStatus.chips(nearSpots: [], recent: recent) }
         let center = placeHints.center(for: item, in: model.items, attaches: model.attachesLocation)
         var near: [OfficialSpot] = []
         var closeSpot = false
@@ -2126,7 +2146,6 @@ struct UploadView: View {
             } ?? false
         }
         let nearby = placeHints.nearby(for: item, in: model.items, attaches: model.attachesLocation)
-        let recent = placeStatusOf(item).showsRecentChips ? recentPlaceNames : []
         return UploadPlaceStatus.chips(nearSpots: near, nearby: nearby, recent: recent, closeSpot: closeSpot)
     }
 
@@ -2370,6 +2389,9 @@ extension UploadView {
             ("songRow", D.type { (v: V) in v.songRow }),
             ("albumRow", D.type { (v: V) in v.albumRow }),
             ("locationToggle", D.type { (v: V) in v.locationToggle }),
+            ("placeCandidateArea", D.type { (v: V, a: PendingPhoto) in v.placeCandidateArea(a) }),
+            ("PlaceCandidateSection.body", PlaceCandidateSection<AnyView>.Body.self),
+            ("PlaceStatusLine.body", PlaceStatusLine.Body.self),
             ("placeStatus", D.type { (v: V, a: PendingPhoto) in v.placeStatus(a) }),
             ("placeChip", D.type { (v: V, a: UploadPlaceStatus.Chip, b: UUID) in v.placeChip(a, itemId: b) }),
             ("audienceRow", D.type { (v: V) in v.audienceRow }),

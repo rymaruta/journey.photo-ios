@@ -2,6 +2,17 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.6.21",
+      "date": "2026-12-26",
+      "items": [
+        {
+          "symbol": "mappin.and.ellipse",
+          "title": { "ja": "どこで撮ったか、写真から探す", "en": "Find where a photo was taken" },
+          "detail": { "ja": "位置情報の無い写真を選ぶと、同じ頃に撮った写真の位置や、写真に写った看板の字から、撮影地の候補を出します。合えば押すだけで入ります。探すのは iPhone の中だけで、待たずに投稿できます。下書きにしておくと、その間にも探します。", "en": "Pick a photo with no location and we'll suggest places, using photos you took around the same time and signs in the picture. Tap one if it's right. It all happens on your iPhone, and you can post without waiting. Drafts are checked in the background too." }
+        }
+      ]
+    },
+    {
       "version": "1.6.20",
       "date": "2026-12-26",
       "items": [

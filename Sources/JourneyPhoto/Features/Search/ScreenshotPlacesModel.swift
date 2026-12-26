@@ -53,7 +53,7 @@ final class ScreenshotPlacesModel: ObservableObject {
     private var pages: [[ImageTextLine]] = []
     private var capacity: @MainActor ([ScreenshotPlaces.Found]) -> Capacity = { _ in ([], .max) }
     private var work: Task<Void, Never>?
-    private var catalogLoad: Task<ScreenshotPlaceCatalog?, Never>?
+    private let names = ScreenshotPlaceCatalogLoader()
 
     var isWorking: Bool {
         switch phase {
@@ -66,7 +66,7 @@ final class ScreenshotPlacesModel: ObservableObject {
 
     /// 名前の表を先に用意する（選んでいる間に済ませて、読み終えてから待たせない）
     func prepare(environment: AppEnvironment) async {
-        _ = await catalog(environment: environment)
+        _ = await names.catalog(spots: environment.spots)
     }
 
     func begin(_ source: Source, environment: AppEnvironment,
@@ -155,33 +155,19 @@ final class ScreenshotPlacesModel: ObservableObject {
 
     private func match(environment: AppEnvironment) async {
         phase = .matching
-        let names = await catalog(environment: environment)
+        let table = await names.catalog(spots: environment.spots)
         guard !Task.isCancelled else { return }
-        guard let names else {
+        guard let table else {
             phase = .spotsFailed
             return
         }
         let read = pages
-        let found = await OffMain.run { ScreenshotPlaces.find(pages: read, in: names) }
+        let found = await OffMain.run { ScreenshotPlaces.find(pages: read, in: table) }
         guard !Task.isCancelled else { return }
         let limits = capacity(found.found)
         result = found
         selected = ScreenshotPlaces.initialSelection(found.found, taken: limits.taken, room: limits.room)
         phase = .results
-    }
-
-    /// 名前の表。読み込みは1本に寄せ、読めなかった回は次に読み直す
-    private func catalog(environment: AppEnvironment) async -> ScreenshotPlaceCatalog? {
-        if let catalogLoad { return await catalogLoad.value }
-        let load = Task { () -> ScreenshotPlaceCatalog? in
-            guard let index = try? await environment.spots.fetchIndex(), !index.isEmpty else { return nil }
-            let aliases = await environment.spots.fetchAliases()
-            return await OffMain.run { ScreenshotPlaceCatalog(index: index, aliases: aliases) }
-        }
-        catalogLoad = load
-        let made = await load.value
-        if made == nil { catalogLoad = nil }
-        return made
     }
 
     /// 見つかった場所の写真（索引の行は写真を持たない）。読めなければ印のまま

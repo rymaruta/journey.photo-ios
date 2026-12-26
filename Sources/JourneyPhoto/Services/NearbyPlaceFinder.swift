@@ -38,7 +38,9 @@ enum NearbyPlaceFinder {
             guard let name = item.name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return nil }
             let coordinate = item.placemark.coordinate
             return NearbyPlace(name: name, coords: Photo.Coords(lat: coordinate.latitude, lng: coordinate.longitude),
-                               kind: kind(of: item.pointOfInterestCategory))
+                               kind: kind(of: item.pointOfInterestCategory),
+                               area: item.placemark.isoCountryCode == "JP" ? item.placemark.administrativeArea
+                                   : item.placemark.country)
         }
     }
 

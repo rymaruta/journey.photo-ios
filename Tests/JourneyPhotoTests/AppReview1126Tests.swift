@@ -307,7 +307,7 @@ final class AppReview1126Tests: XCTestCase {
     func testPlaceSearchShowsOSMCredit() throws {
         XCTAssertEqual(PlaceSearchCredit.text, "© OpenStreetMap contributors")
         let field = try AppSources.code("Sources/JourneyPhoto/Features/Upload/PlaceSearchField.swift")
-        XCTAssertTrue(field.contains("if !suggestions.isEmpty {\n                Text(PlaceSearchCredit.text)"),
+        XCTAssertTrue(field.contains("if !suggestions.isEmpty, !showsCards {\n                Text(PlaceSearchCredit.text)"),
                       "地名の候補に OpenStreetMap の出典が無い")
         XCTAssertTrue(field.contains(".accessibilityIdentifier(\"place.osmCredit\")"))
     }

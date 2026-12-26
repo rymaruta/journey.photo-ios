@@ -754,6 +754,25 @@ final class UploadViewModel: ObservableObject {
     /// 最近使った撮影地の置き場（試験は差し替える・2026-11-16 判断 A11）
     var recentPlaces = RecentSearchesStore.places()
 
+    /// 位置情報の無い写真の、探し終えた撮影地の候補（見つからなければ空）。下書きに保存するときに一緒に残す（2026-12-26）
+    private(set) var placeAnswers: [UUID: [PlaceCandidate]] = [:]
+    func notePlaceAnswer(_ candidates: [PlaceCandidate], for id: UUID) { placeAnswers[id] = candidates }
+    /// 下書きの間に見つけてあった候補（開き直した写真ごと。探し終えて無かった写真は空の配列）
+    private(set) var savedPlaces: [UUID: [DraftPlaceStore.Place]] = [:]
+
+    /// 下書きに、撮った時刻と、もう見つけてある候補を添える。探し終えていない写真は裏の係が続きを探す（`DraftPlaceFinder`）
+    private func savePlaces(in drafts: UploadDraftStore, for owner: String) {
+        guard let saved = drafts.draft(for: owner)?.items, saved.count == items.count else { return }
+        var records: [String: DraftPlaceStore.Record] = [:]
+        for (photo, item) in zip(items, saved) where photo.prepared.coords == nil {
+            guard let key = item.key else { continue }
+            let record = DraftPlaceStore.Record(takenAt: photo.prepared.placeHint?.takenAt,
+                                                places: placeAnswers[photo.id]?.map(DraftPlaceStore.Place.init) ?? savedPlaces[photo.id])
+            if record != .init() { records[key] = record }
+        }
+        drafts.places(for: owner)?.write(records)
+    }
+
     /// 投稿を書く画面の撮影地の候補に出す、最近使った撮影地（新しい順）
     func recentPlaceNames() -> [String] {
         recentPlaces.words(userId: locationOwner ?? draftOwner)
@@ -1311,6 +1330,7 @@ final class UploadViewModel: ObservableObject {
         let ok = drafts.save(draftInputs(), fields: draftFields(now: now), for: draftOwner)
         if ok {
             restoredDraft = true
+            savePlaces(in: drafts, for: draftOwner)
             // 今の写真で書き直したので、× で外した写真はもう記録に無い
             pendingEntryRemovals = []
             // 本人の下書きに移したので、黙って残した書きかけ・この画面の送信の控えは要らない
@@ -1593,12 +1613,17 @@ final class UploadViewModel: ObservableObject {
             }
             return false
         }
+        let places = drafts.places(for: draftOwner)?.read() ?? [:]
         for (index, saved) in restorable.enumerated() {
-            let prepared = ImagePreparer.Prepared(
+            var prepared = ImagePreparer.Prepared(
                 data: images[index], fileName: saved.fileName, contentType: saved.contentType,
                 exif: saved.exif, coords: saved.coords, takenOn: saved.takenOn,
                 dominantColor: saved.dominantColor, thumbnail: thumbnails[index])
+            // 下書きに残した撮った時刻と、下書きの間に見つけた候補（位置情報の無い写真だけ・`DraftPlaceStore`）
+            let place = prepared.coords == nil ? saved.key.flatMap { places[$0] } : nil
+            if let takenAt = place?.takenAt { prepared.placeHint = PhotoPlaceHint(takenAt: takenAt) }
             var photo = PendingPhoto(prepared: prepared)
+            savedPlaces[photo.id] = place?.places
             photo.title = saved.title
             photo.caption = saved.caption
             photo.restorePlace(location: saved.location, photoPlaceName: saved.photoPlaceName,
@@ -3193,6 +3218,8 @@ final class UploadViewModel: ObservableObject {
         sharable = []
         // 撮影スポットの切り替えは写真ごと（写真が入れ替わるので捨てる）。索引は持ったまま
         autoSpotDecisions = [:]
+        placeAnswers = [:]
+        savedPlaces = [:]
     }
 
     /// 帯のサムネを作って入れる（2026-10-03）。以前は 1920px の本体をそのまま `UIImage(data:)` にして

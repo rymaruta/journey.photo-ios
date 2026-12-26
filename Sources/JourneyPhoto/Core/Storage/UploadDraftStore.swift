@@ -345,7 +345,7 @@ final class UploadDraftStore {
         var bytes: [UInt8] = []
         var i = hex.startIndex
         while i < hex.endIndex {
-            let j = hex.index(i, offsetBy: 2)
+            guard let j = hex.index(i, offsetBy: 2, limitedBy: hex.endIndex) else { return nil }
             guard let b = UInt8(hex[i..<j], radix: 16) else { return nil }
             bytes.append(b)
             i = j
@@ -410,6 +410,12 @@ final class UploadDraftStore {
 
     /// 画像の置き場所（一覧の縮図を読む・大きさを数える）
     func imageURL(_ item: Item) -> URL { fileURL(item.imageFile) }
+
+    /// 撮影地の候補の控え（本人の下書きだけ・`DraftPlaceStore`）
+    func places(for userId: String) -> DraftPlaceStore? {
+        guard entryId != nil, let key = storageKey(userId) else { return nil }
+        return DraftPlaceStore(url: fileURL("\(DraftPlaceStore.filePrefix)\(Self.hex(key)).json"))
+    }
 
     /// 下書きがあるか（開いたときに「下書きを続けますか？」を出すか）
     func hasDraft(for userId: String) -> Bool { draft(for: userId) != nil }
@@ -536,6 +542,7 @@ final class UploadDraftStore {
         let kept = Set(saved.items.map(\.imageFile))
         if saved.items.isEmpty {
             defaults.removeObject(forKey: key)
+            places(for: userId)?.remove()
         } else if let encoded = try? JSONEncoder().encode(saved) {
             defaults.set(encoded, forKey: key)
         } else {
@@ -576,6 +583,7 @@ final class UploadDraftStore {
         _ = bump(key)
         for name in files(atKey: key) { try? FileManager.default.removeItem(at: fileURL(name)) }
         defaults.removeObject(forKey: key)
+        places(for: userId)?.remove()
     }
 
     /// 退会した人の書きかけを消す（`AccountLocalData`）。**記録から外れた画像も**、その人の鍵の
@@ -603,6 +611,11 @@ final class UploadDraftStore {
         for name in names where name.hasPrefix(Self.filePrefix) && name.hasSuffix(".jpg")
             && !referenced.contains(name) {
             try? FileManager.default.removeItem(at: fileURL(name))
+        }
+        // 下書きの無くなった、撮影地の候補の控え（`DraftPlaceStore`）
+        for name in names where name.hasPrefix(DraftPlaceStore.filePrefix) {
+            let key = Self.unhex(String(name.dropFirst(DraftPlaceStore.filePrefix.count).dropLast(".json".count)))
+            if key.flatMap(defaults.data(forKey:)) == nil { try? FileManager.default.removeItem(at: fileURL(name)) }
         }
     }
 }
