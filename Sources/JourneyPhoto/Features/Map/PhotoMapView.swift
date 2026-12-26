@@ -70,6 +70,10 @@ struct PhotoMapView: View {
     /// 取れた現在地。**この画面が開いている間だけ**持つ
     /// （保存も送信もしない——`CurrentLocation` の約束をここでも守る）
     @State private var here: Photo.Coords?
+    /// `here` を取った時刻。古くなったら、戻ってきたときに取り直す（`refreshHere`）
+    @State private var hereAt: Date?
+    /// 静かに取り直している回か。**取れても地図を動かさない**
+    @State private var refreshingHere = false
     @State private var showNearby = false
     /// 「近くに写真はありません」の帯を下げたか。「全体を見る」を押したか、
     /// 指で地図を動かしたら下げる（現在地を取り直したら、また出す）
@@ -153,7 +157,11 @@ struct PhotoMapView: View {
             mapArea(topInset: geo.safeAreaInsets.top).viewTypeBoundary()
         }
         // 行きたい場所の札の旅行プランの件数（板 18b）。読むのはこの見えない部品だけ
-        .background { MapTripPlanCountLoader(plans: tripPlans, wants: !wishlist.spotIds.isEmpty) }
+        .background {
+            MapTripPlanCountLoader(plans: tripPlans, wants: !wishlist.spotIds.isEmpty)
+            // 前面に戻ったことを知るのも、この見えない部品だけ（地図の本体に見張らせない）
+            MapReturnWatcher { if isOnScreen { refreshHere() } }
+        }
         .webScreen()
         .navigationTitle(Labels.Navigation.mapTab)  // 見た目はロゴ（AppHeaderItems）。この字は次の画面の「戻る」と読み上げに使う
         .navigationBarTitleDisplayMode(.inline)
@@ -281,13 +289,21 @@ struct PhotoMapView: View {
         // **寄せたあとは自分の位置を追う**（普通の地図アプリと同じ）。
         // 追うのは地図（MapKit）の中だけで、位置は保存も送信もしない
         .onChange(of: location.state) { _, state in
-            guard case .located(let latitude, let longitude) = state else { return }
+            guard case .located(let latitude, let longitude) = state else {
+                if state == .failed { refreshingHere = false }
+                return
+            }
+            // 取り直しの途中で現在地のボタンを押した回は、いつもどおり寄せる
+            let quiet = refreshingHere && !location.requestedByUser
+            refreshingHere = false
             here = Photo.Coords(lat: latitude, lng: longitude)
+            hereAt = Date()
             // 絞り込みを先に外していたら、いつもどおり現在地へ寄せる
             if placeWaiting, model.place != nil {
                 framePlaceIfReady()
                 return
             }
+            if quiet { return }
             // 探すからの語で寄せている間・指で動かしたあとは、開いたときの自動の現在地で
             // 上書きしない（ボタンで取った回は寄せる）
             guard queryFraming.followsLocation(requestedByUser: location.requestedByUser) else { return }
@@ -340,7 +356,8 @@ struct PhotoMapView: View {
         // 札から開く行きたい場所と旅行プランのシート（板 18c）。中で開いた写真でブロックした回も、閉じたときに落とす
         .sheet(item: $wishSheet, onDismiss: { if needsDrop { dropHidden() } }) { tab in
             MapWishlistSheet(initialTab: tab, keys: wishlist.spotIds, photos: model.photos,
-                             officialSpots: model.officialSpots, photosKnown: model.photosKnown, plans: tripPlans)
+                             officialSpots: model.officialSpots, photosKnown: model.photosKnown, plans: tripPlans,
+                             here: { SavedSpotsNearest.here(here, takenAt: hereAt, finding: findingHere, now: Date()) })
         }
         // 一覧のシートの中の詳細でブロックした回は、地図は見え続けていて
         // `onAppear` が来ない。閉じたときに落とす
@@ -1437,7 +1454,9 @@ struct PhotoMapView: View {
 
     /// 現在地の様子。**取れる前・拒否・失敗を言葉にする**（黙って何も起きない状態にしない・`CurrentLocation.note`）
     private var locationNote: CurrentLocation.Note? {
-        CurrentLocation.note(state: location.state, requestedByUser: location.requestedByUser)
+        // 静かに取り直している回は、利用者は何も頼んでいないので「探しています」を出さない
+        if refreshingHere, !location.requestedByUser { return nil }
+        return CurrentLocation.note(state: location.state, requestedByUser: location.requestedByUser)
     }
 
     /// 「このエリアを検索」。適用中は**数えた結果**と解除の口に変わる。
@@ -1561,6 +1580,7 @@ struct PhotoMapView: View {
     /// （地図の写真の値 `photosKnown` を渡す所を地図の本体に残す・`MapPhotosKnownTests`）
     private var wishlistBar: some View {
         MapWishlistBar(wishCount: wishlist.spotIds.count, plans: tripPlans) { tab in
+            refreshHere()
             wishSheet = tab
         }
     }
@@ -2160,6 +2180,27 @@ struct PhotoMapView: View {
         }
     }
 
+    /// 前に取った現在地が古ければ、許可済みのときだけ静かに取り直す（尋ねない・地図は動かさない）。
+    ///
+    /// 2026-12-26 判断: 前は開いた最初の1回だけだったので、朝に開いたまま別の町へ行くと、行きたい場所の
+    /// 「現在地から近い順」が前の町からの順になる。現在地で並べているシートを見ている間は取り直さない（行が動く）
+    private func refreshHere() {
+        guard hereAt != nil, !SavedSpotsNearest.isFresh(takenAt: hereAt, now: Date()),
+              !showList, !showNearby else { return }
+        location.relocateIfAllowed()
+        // 許可が無くなっていれば何も始まらない
+        refreshingHere = location.state == .locating && !location.requestedByUser
+    }
+
+    /// 現在地を取っている最中か。取れた値が `here` に入る前の一瞬（知らせは次の描き直しで来る）も「最中」に数える
+    private var findingHere: Bool {
+        switch location.state {
+        case .locating: return true
+        case .located: return here == nil || refreshingHere
+        case .idle, .asking, .denied, .failed: return false
+        }
+    }
+
     /// 選んでいた札を、読み直したピンに差し替える（札は押した時点の写しなので、
     /// そのままだと前の人あての写真を持ち続ける）。ピンが消えていれば下げる
     private func refreshSelected() {
@@ -2170,6 +2211,7 @@ struct PhotoMapView: View {
     /// 前面が確定したときだけ、ピンの落下と探すから来た語を受ける
     private func landMapFront() {
         isOnScreen = true
+        refreshHere()
         tabRouter.mapRootOnScreen = true
         if needsDrop { dropHidden() }
         applyPendingQuery()

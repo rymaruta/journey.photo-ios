@@ -2,6 +2,17 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.6.19",
+      "date": "2026-12-26",
+      "items": [
+        {
+          "symbol": "location",
+          "title": { "ja": "行きたい場所が近い順に", "en": "Your saved places, closest first" },
+          "detail": { "ja": "位置情報を許可していると、マップの「行きたい場所」が現在地から近い順に並び、おおよその距離が出ます。行きたい場所の地図には、自分の位置も出ます。", "en": "If you allow location, Want to go on the map lists your places closest first with rough distances. The map of your places also shows where you are." }
+        }
+      ]
+    },
+    {
       "version": "1.6.18",
       "date": "2026-12-26",
       "items": [

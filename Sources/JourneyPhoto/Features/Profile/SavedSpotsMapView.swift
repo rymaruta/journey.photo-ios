@@ -17,6 +17,7 @@ import MapKit
 ///    押すと作る流れの日付の段へ（`TripCreateView`・板 WishlistTab と同じ流れ）
 ///  - 旅行プランに入っている場所はピンの右上に小さな印（プランの一覧と突き合わせるだけ）
 ///  - 座標の無いものは札の下の「地図に置けない場所」から一覧で見る（黙って消さない）
+///  - 位置を許可している人には、自分の点と、札の場所までの距離を出す（2026-12-26。尋ねない）
 ///  - 0件のときは「観光スポットを探す」（地図のタブ）への出口
 ///
 /// 押す回数: 開くのは「ピン、開く」の2回、3か所でプランを作るのは「ピン3、作る」の4回（前と同じ）。
@@ -33,6 +34,11 @@ struct SavedSpotsMapView: View {
     let photos: [Photo]
     /// 写真の一覧が読めているか（`OfficialSpotView.photosKnown`）
     let photosKnown: Bool
+    /// 開いた側（マップの札のシート）がもう知っている現在地。シートの行と同じ距離を言う。無ければこの画面が1回だけ取る
+    var here: Photo.Coords? = nil
+
+    /// 自分で取る現在地（許可済みのときだけ・尋ねない・札の距離を出すだけ）
+    @StateObject private var location = CurrentLocation()
 
     @EnvironmentObject private var environment: AppEnvironment
     @ToastSender private var toasts
@@ -164,6 +170,8 @@ struct SavedSpotsMapView: View {
 
     private var map: some View {
         Map(position: $camera) {
+            // 自分の位置の点。許可がある人にだけ出て、これ自体は尋ねない
+            UserAnnotation()
             ForEach(split.pinned) { item in
                 // 題は MapKit がピンの下に字で描く（地図のタブの撮影スポットと同じ）
                 Annotation(item.name, coordinate: coordinate(item)) {
@@ -171,6 +179,7 @@ struct SavedSpotsMapView: View {
                 }
             }
         }
+        .task { if here == nil { location.locateIfAllowed() } }
         // 地図そのものにラベルを付けない（1つの要素にまとまってピンに入れなくなりうる・`TripDayMapView` と同じ）
     }
 
@@ -247,6 +256,13 @@ struct SavedSpotsMapView: View {
             try? await Task.sleep(nanoseconds: 200_000_000)
             UIAccessibility.post(notification: .announcement, argument: text)
         }
+    }
+
+    /// 札の距離の起点
+    private var origin: Photo.Coords? {
+        if let here { return here }
+        guard case .located(let latitude, let longitude) = location.state else { return nil }
+        return Photo.Coords(lat: latitude, lng: longitude)
     }
 
     private func coordinate(_ item: SavedSpotsMap.Item) -> CLLocationCoordinate2D {
@@ -327,7 +343,7 @@ struct SavedSpotsMapView: View {
         }
     }
 
-    /// 押した場所の行（写真・名前・地域・「開く ›」）。選べない場所は一行の断り
+    /// 押した場所の行（写真・名前・距離と地域・「開く ›」）。選べない場所は一行の断り
     private func focusedRow(_ item: SavedSpotsMap.Item) -> some View {
         let inPlans = SavedSpotsTrip.plans(containing: item, in: membership)
         let detail = SavedSpotsTrip.membershipPhrase(inPlans) ?? item.subtitle
@@ -353,12 +369,14 @@ struct SavedSpotsMapView: View {
                         .foregroundStyle(WebTheme.text)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
-                    if let detail {
-                        Text(detail)
-                            .font(.footnote)
-                            .foregroundStyle(WebTheme.text3)
-                            .lineLimit(1)
+                    SpotDistanceLine(distance: SavedSpotsNearest.distance(to: item, from: origin)) {
+                        if let detail {
+                            Text(detail)
+                                .foregroundStyle(WebTheme.text3)
+                                .lineLimit(1)
+                        }
                     }
+                    .font(.footnote)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .combine)

@@ -21,9 +21,11 @@ enum MapWishlistSheetText {
         var id: String { rawValue }
     }
 
-    /// 行きたい場所の側の眉。天気を出すときだけ「と天気」
-    static func eyebrow(showsWeather: Bool) -> String {
-        showsWeather ? L("今日の日の入りと天気", "Today's sunset and weather")
+    /// 行きたい場所の側の眉。近い順に並んでいる回はその並び（日の入りと天気は、行の字を読めば分かる）。
+    /// ほかの回は今日の日の入り。天気を出すときだけ「と天気」
+    static func eyebrow(showsWeather: Bool, nearestFirst: Bool) -> String {
+        if nearestFirst { return L("現在地から近い順", "Closest first") }
+        return showsWeather ? L("今日の日の入りと天気", "Today's sunset and weather")
                      : L("今日の日の入り", "Today's sunset")
     }
 
@@ -117,8 +119,9 @@ enum MapWishlistSheetText {
 
     // MARK: - 読み上げ
 
-    static func rowAccessibility(name: String, line: String?, selected: Bool, order: Int?) -> String {
+    static func rowAccessibility(name: String, distance: String?, line: String?, selected: Bool, order: Int?) -> String {
         var parts = [name]
+        if let distance { parts.append(distance) }
         if let line { parts.append(line) }
         if selected, let order {
             parts.append(L("\(order)番目に選んでいます", "Selected, number \(order)"))

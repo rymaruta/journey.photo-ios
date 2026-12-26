@@ -8571,6 +8571,10 @@ final class ScreenshotTests: JPUITestCase {
         let row = app.buttons["map.wishSheet.row"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 20), "シートに行きたい場所の行が出ない")
         XCTAssertEqual(app.buttons.matching(identifier: "map.wishSheet.row").count, 5, "行きたい場所が見本の5か所でない")
+        // 現在地が取れている回（近くの写真の口が出る）は、近い順に並んで距離が付く
+        if nearby.exists {
+            XCTAssertTrue(row.label.contains("km"), "現在地が分かっているのに行に距離が無い: \(row.label)")
+        }
         XCTAssertGreaterThan(row.frame.minY, app.frame.height * 0.4, "シートが半分の高さで開いていない（地図が隠れる）")
         XCTAssertGreaterThanOrEqual(row.frame.height, 44, "行きたい場所の行が 44pt 未満")
         let create = app.buttons["map.wishSheet.create"].firstMatch

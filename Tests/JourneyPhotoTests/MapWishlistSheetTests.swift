@@ -122,16 +122,25 @@ final class MapWishlistSheetTests: XCTestCase {
     // MARK: - 言葉
 
     func testWords() {
-        XCTAssertEqual(MapWishlistSheetText.eyebrow(showsWeather: true), "今日の日の入りと天気")
-        XCTAssertEqual(MapWishlistSheetText.eyebrow(showsWeather: false), "今日の日の入り")
+        XCTAssertEqual(MapWishlistSheetText.eyebrow(showsWeather: true, nearestFirst: false), "今日の日の入りと天気")
+        XCTAssertEqual(MapWishlistSheetText.eyebrow(showsWeather: false, nearestFirst: false), "今日の日の入り")
         // 作る口は今ある入口と同じ字
         XCTAssertEqual(MapWishlistSheetText.createLabel(selected: 0), MyPageWishlistText.makeTrip)
         XCTAssertEqual(MapWishlistSheetText.createLabel(selected: 3), SavedSpotsTrip.createLabel(count: 3))
         XCTAssertEqual(MapWishlistSheetText.line(sunset: "05:42", weather: .rain), "日の入り 5:42、雨")
         XCTAssertNil(MapWishlistSheetText.line(sunset: nil, weather: .clear), "日の入りが無いのに天気だけ言う")
-        XCTAssertEqual(MapWishlistSheetText.rowAccessibility(name: "白川郷", line: "日の入り 16:39", selected: true, order: 2),
+        XCTAssertEqual(MapWishlistSheetText.rowAccessibility(name: "白川郷", distance: nil, line: "日の入り 16:39", selected: true, order: 2),
                        "白川郷、日の入り 16:39、2番目に選んでいます")
-        XCTAssertEqual(MapWishlistSheetText.rowAccessibility(name: "白川郷", line: nil, selected: false, order: nil), "白川郷")
+        XCTAssertEqual(MapWishlistSheetText.rowAccessibility(name: "白川郷", distance: nil, line: nil, selected: false, order: nil), "白川郷")
+    }
+
+    /// 近い順に並んでいる回は、眉がその並びを言う。読み上げは名前のすぐ後に距離
+    func testNearestFirstWords() {
+        XCTAssertEqual(MapWishlistSheetText.eyebrow(showsWeather: false, nearestFirst: true), "現在地から近い順")
+        XCTAssertEqual(MapWishlistSheetText.eyebrow(showsWeather: true, nearestFirst: true), "現在地から近い順")
+        XCTAssertEqual(MapWishlistSheetText.rowAccessibility(name: "白川郷", distance: "約3.2km", line: "日の入り 16:39",
+                                                             selected: false, order: nil),
+                       "白川郷、約3.2km、日の入り 16:39")
     }
 
     func testPlanLine() {
@@ -143,7 +152,7 @@ final class MapWishlistSheetTests: XCTestCase {
 
     /// 文に中黒を使わない（画面の言葉の決まり）
     func testNoMiddleDot() throws {
-        let words = [MapWishlistSheetText.eyebrow(showsWeather: true), MapWishlistSheetText.mapLink,
+        let words = [MapWishlistSheetText.eyebrow(showsWeather: true, nearestFirst: false), MapWishlistSheetText.mapLink,
                      MapWishlistSheetText.allPlansLink, MapWishlistSheetText.noPlansTitle,
                      MapWishlistSheetText.plansFailed, MapWishlistSheetText.rowHint]
         for w in words { XCTAssertFalse(w.contains("・") || w.contains("·"), w) }

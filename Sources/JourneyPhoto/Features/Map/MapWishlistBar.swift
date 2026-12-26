@@ -150,3 +150,20 @@ struct MapTripPlanCountLoader: View {
             }
     }
 }
+
+/// アプリが前面に戻ったことだけを知らせる見えない部品。`scenePhase` を地図の本体に見張らせると、
+/// 出入りのたびに地図ぜんぶを描き直すので、ここだけで読む
+struct MapReturnWatcher: View {
+    let onReturn: () -> Void
+
+    @Environment(\.scenePhase) private var scenePhase
+
+    var body: some View {
+        Color.clear
+            .frame(width: 0, height: 0)
+            .accessibilityHidden(true)
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { onReturn() }
+            }
+    }
+}
