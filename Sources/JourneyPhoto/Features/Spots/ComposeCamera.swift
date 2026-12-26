@@ -3,7 +3,6 @@
 @preconcurrency import AVFoundation
 import AVKit
 import ImageIO
-import Photos
 import SwiftUI
 import UIKit
 
@@ -334,44 +333,6 @@ final class ComposeCamera: ObservableObject {
                 if fast { settings.photoQualityPrioritization = .speed }
                 output.capturePhoto(with: settings, delegate: delegate)
             }
-        }
-    }
-
-    /// 撮った1枚を端末の写真に足す（追加だけの許可）
-    static func save(_ data: Data) async -> ComposeGuide.SaveOutcome {
-        await save([data])
-    }
-
-    /// 撮った写真を、渡した順に端末の写真へ足す。**全部入るか、1枚も入らないか**（1回の変更にまとめる）ので、
-    /// 空き容量が足りずに失敗しても、押し直して同じ写真が二重に入らない
-    static func save(_ photos: [Data]) async -> ComposeGuide.SaveOutcome {
-        // 見本の写真は端末の写真に入れない
-        if PreviewSession.burst { return .saved }
-        let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
-        guard status == .authorized || status == .limited else { return .denied }
-        do {
-            try await PHPhotoLibrary.shared().performChanges {
-                for data in photos {
-                    PHAssetCreationRequest.forAsset().addResource(with: .photo, data: data, options: nil)
-                }
-            }
-            return .saved
-        } catch {
-            return .failed
-        }
-    }
-
-    /// 自分の旅から作った動画を端末の写真に足す（追加だけの許可・旅を縦の動画にする `TripReelView`）
-    static func saveVideo(at url: URL) async -> ComposeGuide.SaveOutcome {
-        let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
-        guard status == .authorized || status == .limited else { return .denied }
-        do {
-            try await PHPhotoLibrary.shared().performChanges {
-                PHAssetCreationRequest.forAsset().addResource(with: .video, fileURL: url, options: nil)
-            }
-            return .saved
-        } catch {
-            return .failed
         }
     }
 }

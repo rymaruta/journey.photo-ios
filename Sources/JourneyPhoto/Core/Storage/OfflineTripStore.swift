@@ -484,7 +484,7 @@ final class OfflineTripStore: ObservableObject {
     }
 
     /// iCloud のバックアップから外す（下の階層も外れる）
-    static func excludeFromBackup(_ url: URL) {
+    nonisolated static func excludeFromBackup(_ url: URL) {
         #if os(Linux)
         _ = url
         #else

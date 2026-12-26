@@ -79,6 +79,13 @@ struct CameraPicker: UIViewControllerRepresentable {
 
     /// 撮れた1枚。閉じただけなら呼ばれない。**JPEG にするのは受け取った側**（画面の処理の外で）
     let onCapture: (CameraCapture) -> Void
+    /// 写真アプリに残せなかったときに知らせる画面
+    let savePlace: PhotoSaveCenter.Place
+
+    init(savePlace: PhotoSaveCenter.Place = .camera, onCapture: @escaping (CameraCapture) -> Void) {
+        self.savePlace = savePlace
+        self.onCapture = onCapture
+    }
 
     @Environment(\.dismiss) private var dismiss
 
@@ -98,7 +105,7 @@ struct CameraPicker: UIViewControllerRepresentable {
     func updateUIViewController(_ uiViewController: UIImagePickerController, context: Context) {}
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(onCapture: onCapture, dismiss: { dismiss() })
+        Coordinator(savePlace: savePlace, onCapture: onCapture, dismiss: { dismiss() })
     }
 
     final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
@@ -106,7 +113,10 @@ struct CameraPicker: UIViewControllerRepresentable {
         private let onCapture: (CameraCapture) -> Void
         private let dismiss: () -> Void
 
-        init(onCapture: @escaping (CameraCapture) -> Void, dismiss: @escaping () -> Void) {
+        private let savePlace: PhotoSaveCenter.Place
+
+        init(savePlace: PhotoSaveCenter.Place, onCapture: @escaping (CameraCapture) -> Void, dismiss: @escaping () -> Void) {
+            self.savePlace = savePlace
             self.onCapture = onCapture
             self.dismiss = dismiss
         }
@@ -120,16 +130,17 @@ struct CameraPicker: UIViewControllerRepresentable {
             // 🔴 **撮った写真は端末にも残す。** この画面のカメラは写真アプリに
             // 保存しないので、投稿せずに閉じる・投稿に失敗して諦めると、撮った
             // 写真がどこにも残らなかった（`NSPhotoLibraryAddUsageDescription` は
-            // このために宣言してある）。断られていたら黙って何もしない。
-            // **画面の処理の外で**（書き出しに画像の変換が入る。主スレッドの外から呼んでよいことは
-            // 実機で確かめていない——落ちる・保存されないなら主スレッドに戻す）
-            Task.detached(priority: .utility) {
-                UIImageWriteToSavedPhotosAlbum(image, nil, nil, nil)
-            }
+            // このために宣言してある）。断られていたら1回だけ知らせる（`PhotoSaveCenter`・出すのは投稿の画面など）。
             // **`[String: Any]` で受ける**（`NSDictionary` から CFString の鍵の辞書へ直に変えると
             // 失敗しうる）。鍵は同じ文字列なので、読む側の形（CFString の鍵）へは1つずつ移す
             let raw = info[.mediaMetadata] as? [String: Any] ?? [:]
-            onCapture(CameraCapture(image: image, metadata: CameraCapture.metadata(from: raw), capturedAt: Date()))
+            let capture = CameraCapture(image: image, metadata: CameraCapture.metadata(from: raw), capturedAt: Date())
+            Task { [savePlace] in
+                // JPEG にするのは画面の処理の外で
+                guard let data = await Task.detached(priority: .utility, operation: { capture.jpegData() }).value else { return }
+                await PhotoSaveCenter.shared.save([.photo(data)], from: savePlace, automatic: true)
+            }
+            onCapture(capture)
         }
 
         func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {

@@ -870,7 +870,7 @@ struct StoryCameraContent: View {
                 }
                 photoTick += 1
                 // 撮った原本は端末にも残す（投稿せずに閉じても残る・前のカメラと同じ）
-                Task.detached(priority: .utility) { _ = await ComposeCamera.save(data) }
+                Task { await PhotoSaveCenter.shared.save([.photo(data)], from: .story, automatic: true) }
                 onPhoto(data)
                 dismiss()
             }
@@ -903,7 +903,8 @@ struct StoryCameraContent: View {
         switch finished.result {
         case .saved(let url):
             if finished.hitLimit { limitTick += 1 } else { stopTick += 1 }
-            UISaveVideoAtPathToSavedPhotosAlbum(url.path, nil, nil, nil)
+            let copy = PhotoSaveCenter.ownCopy(of: url)
+            Task { await PhotoSaveCenter.shared.save([.video(copy)], from: .story, automatic: true) }
             onVideo(url)
             dismiss()
         case .failed:

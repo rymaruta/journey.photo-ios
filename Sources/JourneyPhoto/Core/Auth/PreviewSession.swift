@@ -1349,8 +1349,55 @@ enum PreviewSession {
         #endif
     }
 
+    /// 端末の写真への保存を見本に替える（Debug のみ・UI テストだけ）。写真アプリには何も足さない。Release では必ず nil
+    ///
+    /// - `-JPPreviewPhotoSave denied`: 許可を断られた形（2026-12-26 判断: 許可の窓は模擬機の状態で出たり出なかったりするため）
+    /// - `-JPPreviewPhotoSave allowedLater`: はじめは断られ、前面に戻ったら許可されている形
+    /// - `-JPPreviewBurst YES`: いつも保存できた形
+    static let photoSaveKey = "JPPreviewPhotoSave"
+
+    static var photoSaveWriter: PhotoSaveWriter? {
+        #if DEBUG
+        let mode = UserDefaults.standard.string(forKey: photoSaveKey)
+        guard mode != nil || burst else { return nil }
+        let left = PreviewBackgroundWatch()
+        return PhotoSaveWriter(status: {
+            switch mode {
+            case nil: return .authorized
+            case "allowedLater": return left.happened ? .authorized : .denied
+            default: return .denied
+            }
+        }, request: { mode == nil ? .authorized : .denied }, write: { _ in })
+        #else
+        return nil
+        #endif
+    }
+
     /// 圏外として撮る（`developState == "offline"`）
     static var developOffline: Bool { developState == "offline" }
     /// 一部の写真だけ許可として撮る（`developState == "limited"`）
     static var developLimited: Bool { developState == "limited" }
+}
+
+/// 一度でも背面へ回ったか（見本の許可・`photoSaveWriter`。設定を開いて戻った形）
+private final class PreviewBackgroundWatch: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = false
+
+    var happened: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return value
+    }
+
+    init() {
+        NotificationCenter.default.addObserver(forName: Notification.Name("UIApplicationDidEnterBackgroundNotification"),
+                                               object: nil, queue: nil) { [weak self] _ in self?.mark() }
+    }
+
+    private func mark() {
+        lock.lock()
+        defer { lock.unlock() }
+        value = true
+    }
 }

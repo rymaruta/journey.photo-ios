@@ -306,6 +306,8 @@ struct JPStateBand: View {
     var actionTitle: String?
     var isBusy = false
     var actionIdentifier: String?
+    /// 字を1行ずつに保ち、横に並ばないとき（狭い幅、大きい文字）はボタンを下へ送る（既定は、並べたまま字を折る）
+    var stacksWhenNarrow = false
     var action: (() -> Void)?
 
     /// 札の角（板の 16）・ガラスの角（22）
@@ -318,53 +320,103 @@ struct JPStateBand: View {
     static var retryTitle: String { L("もう一度", "Retry") }
 
     var body: some View {
-        HStack(spacing: JPSpace.s) {
-            Image(systemName: kind.symbol)
-                .font(.system(size: 17, weight: .regular))
-                .frame(width: 20, height: 20)
-                .foregroundStyle(skin == .glass ? WebTheme.foreground : WebTheme.text2)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(JPFont.bodyEmphasis)
-                    .foregroundStyle(WebTheme.text)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let message {
-                    Text(message)
-                        .font(JPFont.caption)
-                        // ガラスの上は透過の白（地図が透けるので不透明の灰にしない）
-                        .foregroundStyle(skin == .glass ? WebTheme.muted2 : WebTheme.text3)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .combine)
-            if let action {
-                Button(action: action) {
-                    Text(actionTitle ?? Self.retryTitle)
-                        .font(JPFont.footnote.weight(.semibold))
-                        .foregroundStyle(WebTheme.accentText)
-                        .lineLimit(1)
-                        .padding(.horizontal, JPSpace.m)
-                        .frame(minHeight: JPHeight.inlineButton)
-                        .background(Color.white.opacity(0.94), in: Capsule())
-                        // 見た目は 36、当たりは 44（ラベルの中で広げる）
-                        .frame(minHeight: WebTheme.minTapTarget)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .disabled(isBusy)
-                .opacity(isBusy ? 0.4 : 1)
-                .accessibilityIdentifier(actionIdentifier ?? "")
-                .fixedSize()
-                .viewTypeBoundary()
-            }
+        // 中身は型の境目で切る（重ねた画面の型を深くしない・`ScreenTypeStackTests`）
+        Group {
+            if stacksWhenNarrow { adaptive.viewTypeBoundary() } else { row.viewTypeBoundary() }
         }
         .padding(.leading, JPSpace.m)
         .padding(.trailing, 14)
         .padding(.vertical, action == nil ? 14 : 4)
         .background { skinBackground }
         .accessibilityElement(children: .contain)
+    }
+
+    private var row: some View {
+        HStack(spacing: JPSpace.s) {
+            icon
+            texts
+            button
+        }
+    }
+
+    private var adaptive: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: JPSpace.s) {
+                icon
+                texts.viewTypeBoundary().lineLimit(1)
+                button
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .top, spacing: JPSpace.s) {
+                    icon
+                    texts.viewTypeBoundary()
+                }
+                .padding(.top, action == nil ? 0 : JPSpace.xs)
+                button
+            }
+        }
+    }
+
+    /// 型の境目で切った部品の、具体的な型（`GalleryView.typeSegments` に並べて `ScreenTypeStackTests` が深さを測る）
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = JPStateBand
+        typealias D = ViewTypeDepth
+        return [
+            ("JPStateBand.body", V.Body.self),
+            ("JPStateBand.row", D.type { (v: V) in v.row }),
+            ("JPStateBand.adaptive", D.type { (v: V) in v.adaptive }),
+            ("JPStateBand.texts", D.type { (v: V) in v.texts }),
+        ]
+    }
+
+    private var icon: some View {
+        Image(systemName: kind.symbol)
+            .font(.system(size: 17, weight: .regular))
+            .frame(width: 20, height: 20)
+            .foregroundStyle(skin == .glass ? WebTheme.foreground : WebTheme.text2)
+            .accessibilityHidden(true)
+    }
+
+    private var texts: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(JPFont.bodyEmphasis)
+                .foregroundStyle(WebTheme.text)
+                .fixedSize(horizontal: false, vertical: true)
+            if let message {
+                Text(message)
+                    .font(JPFont.caption)
+                    // ガラスの上は透過の白（地図が透けるので不透明の灰にしない）
+                    .foregroundStyle(skin == .glass ? WebTheme.muted2 : WebTheme.text3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private var button: some View {
+        if let action {
+            Button(action: action) {
+                Text(actionTitle ?? Self.retryTitle)
+                    .font(JPFont.footnote.weight(.semibold))
+                    .foregroundStyle(WebTheme.accentText)
+                    .lineLimit(1)
+                    .padding(.horizontal, JPSpace.m)
+                    .frame(minHeight: JPHeight.inlineButton)
+                    .background(Color.white.opacity(0.94), in: Capsule())
+                    // 見た目は 36、当たりは 44（ラベルの中で広げる）
+                    .frame(minHeight: WebTheme.minTapTarget)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(isBusy)
+            .opacity(isBusy ? 0.4 : 1)
+            .accessibilityIdentifier(actionIdentifier ?? "")
+            .fixedSize()
+            .viewTypeBoundary()
+        }
     }
 
     @ViewBuilder

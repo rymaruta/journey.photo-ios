@@ -254,6 +254,7 @@ extension View {
     /// 決まった提案が無いときの大きさ（本物は `frame(minWidth:idealWidth:maxWidth:minHeight:idealHeight:maxHeight:alignment:)`・時間帯の写真の札）
     public func frame(idealWidth: Double? = nil, idealHeight: Double? = nil, alignment: Alignment = .center) -> Self { self }
     public func padding(_ length: Double? = nil) -> ModifiedContent<Self, Mod.Layout> { ModifiedContent() }
+    public func padding(_ insets: EdgeInsets) -> some View { self }
     public func padding(_ edges: Edge.Set, _ length: Double? = nil) -> ModifiedContent<Self, Mod.Layout> { ModifiedContent() }
     /// 安全な領域の分だけ内側へ（本物は iOS 17〜・①現像と②「1年前」の上の丸・2026-11-12）
     public func safeAreaPadding(_ edges: Edge.Set, _ length: Double? = nil) -> ModifiedContent<Self, Mod.Layout> { ModifiedContent() }

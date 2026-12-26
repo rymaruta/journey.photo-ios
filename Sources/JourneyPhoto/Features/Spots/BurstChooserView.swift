@@ -348,7 +348,7 @@ struct BurstChooserView: View {
         guard saving != .working, !ids.isEmpty else { return }
         saving = .working
         let kept = shots(ids)
-        let outcome = await ComposeCamera.save(kept.map(\.data))
+        let outcome = await PhotoSaveCenter.shared.save(kept.map { .photo($0.data) }, from: .compose)
         if outcome == .failed {
             saving = .failed
             UIAccessibility.post(notification: .announcement, argument: BurstShooting.saveFailed)

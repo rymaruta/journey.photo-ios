@@ -1360,11 +1360,10 @@ extension GalleryView {
             ("WhatsNewHomeBadge", WhatsNewHomeBadge.Body.self),
             ("JPUndoBar", JPUndoBar.Body.self),
             ("DownsampledRemoteImage", DownsampledRemoteImage.Body.self),
-            ("JPStateBand", JPStateBand.Body.self),
             ("EmptyState", EmptyState.Body.self),
         ]
         let parts = [
-            HomeSideSwitch.typeSegments(), DiscoverFeedView.typeSegments(), StoriesRow.typeSegments(),
+            JPStateBand.typeSegments(), HomeSideSwitch.typeSegments(), DiscoverFeedView.typeSegments(), StoriesRow.typeSegments(),
             HomeNearbyWishCard.typeSegments(), HomeTopCardView.typeSegments(), TopCardFace.typeSegments(),
             HomePlanEntryCard.typeSegments(), WeeklyThemeCard.typeSegments(), HomeTripDraftCard.typeSegments(),
             HomeTodayStoryButton.typeSegments(), HomeFeedTile.typeSegments(), HomeTileLikeButton.typeSegments(),

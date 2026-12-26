@@ -316,8 +316,7 @@ struct PhotoEditScreen: Equatable {
     static func saveMessage(for outcome: ComposeGuide.SaveOutcome) -> String {
         switch outcome {
         case .saved: return L("編集した写真を保存しました", "Saved the edited photo")
-        case .denied: return L("写真への保存が許可されていません。設定の「写真」から許可できます",
-                               "Saving to Photos isn't allowed. You can allow it in Settings.")
+        case .denied, .restricted: return ComposeGuide.message(for: outcome)
         case .failed: return L("保存できませんでした。もう一度お試しください", "Couldn't save. Please try again.")
         }
     }
