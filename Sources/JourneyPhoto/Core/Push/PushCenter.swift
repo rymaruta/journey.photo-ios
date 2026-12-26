@@ -422,7 +422,8 @@ final class PushCenter: ObservableObject {
         if (try? await service().unregister(token: token)) != nil {
             noteUnregistered(by: userId)
         }
-        isRegistered = false
+        // 待ちきれずに先にログアウトした回（`AuthStore.startSigningOut`）は、終わるころに次の人がもう預けていることがある
+        if self.userId == nil || self.userId == userId { isRegistered = false }
     }
 
     /// 前の持ち主からこの端末を外し、いまの人が引き取る（`owner`）。

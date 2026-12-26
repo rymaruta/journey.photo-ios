@@ -444,14 +444,44 @@ final class AuthStore: ObservableObject {
     ///
     /// - Parameter releaseDevice: 通知の宛先を外す（`PushCenter.signingOut`）。
     ///   **ログアウトの前に呼ぶ**——あとだと認証が通らず外せない
+    /// - Parameter limit: 宛先を外すのを待つ上限（秒）。2026-12-26 判断: 前は終わるまで待ったので、電波が悪い・通知の窓口が
+    ///   返らないと、押してメニューが閉じたあと何も起きなかった。過ぎたら先にログアウトを済ませる。外すほうは裏で続き、
+    ///   外せなければ印が残って、あとで片づく（`PushCenter.signingOut`）
     @discardableResult
-    func startSigningOut(releaseDevice: @escaping @MainActor () async -> Void) -> Task<Void, Never>? {
+    func startSigningOut(limit: TimeInterval = 8, releaseDevice: @escaping @MainActor () async -> Void) -> Task<Void, Never>? {
         guard userId != nil, !isSigningOut else { return nil }
         isSigningOut = true
         return Task {
             defer { isSigningOut = false }
-            await releaseDevice()
+            await Self.waitUpTo(limit, for: releaseDevice)
             await signOut(cause: .user)
+        }
+    }
+
+    /// `work` が終わるか、`limit` 秒が過ぎるまで待つ。過ぎても `work` は止めない
+    /// （タスクの組で待つと、取り消しを見ない `work` が終わるまで抜けられない）
+    static func waitUpTo(_ limit: TimeInterval, for work: @escaping @MainActor () async -> Void) async {
+        let gate = OnceGate()
+        await withCheckedContinuation { (waiter: CheckedContinuation<Void, Never>) in
+            gate.waiter = waiter
+            Task { @MainActor in
+                await work()
+                gate.open()
+            }
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: UInt64(max(0, limit) * 1_000_000_000))
+                gate.open()
+            }
+        }
+    }
+
+    /// 先に終わったほうの1回だけ通す
+    @MainActor
+    private final class OnceGate {
+        var waiter: CheckedContinuation<Void, Never>?
+        func open() {
+            waiter?.resume()
+            waiter = nil
         }
     }
 
