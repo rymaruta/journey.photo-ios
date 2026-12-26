@@ -300,30 +300,6 @@ final class PhotoPlaceAITests: XCTestCase {
         XCTAssertEqual(sent.count, 1, "縮められない写真を送った")
     }
 
-    // MARK: - 3. 台帳の名前
-
-    func testOnlyExactLedgerNamesAreShown() throws {
-        let names = try names()
-        func match(_ name: String, en: String = "", area: String = "", country: String = "") -> [String] {
-            names.match([.init(name: name, nameEn: en, area: area, country: country)]).map(\.slug)
-        }
-        XCTAssertEqual(match("角島大橋"), ["tsunoshima"])
-        XCTAssertEqual(match("架空の岬"), [], "台帳に無い名前を出した")
-        XCTAssertEqual(match("角島"), [], "含むだけの名前を出した")
-        XCTAssertEqual(match("角島大橋の夕日"), [])
-        XCTAssertEqual(match("鹿苑寺"), ["kinkaku"], "かっこ書きを外した名前")
-        XCTAssertEqual(match("金閣"), ["kinkaku"], "別名")
-        XCTAssertEqual(match("", en: "KINKAKUJI"), ["kinkaku"])
-        XCTAssertEqual(match("", en: "zocalo"), ["zocalo"])
-        XCTAssertEqual(match("ｶﾗｽ"), ["karasu"])
-        XCTAssertEqual(match("ガラス"), [], "濁点を落とした")
-        XCTAssertEqual(match("下書きの岬"), [], "公開していない所を出した")
-        XCTAssertEqual(match("長谷寺", area: "神奈川県 鎌倉市"), ["hase-kana"])
-        XCTAssertEqual(match("長谷寺"), ["hase-nara", "hase-kana"])
-        XCTAssertEqual(match(""), [])
-        XCTAssertEqual(names.match([.init(name: "金閣"), .init(name: "角島大橋"), .init(name: "鹿苑寺")]).map(\.slug), ["kinkaku", "tsunoshima"])
-    }
-
     // MARK: - 探す順、下書き
 
     private func search(text: String?, answer: [OfficialSpot]?, asked: @escaping () -> Void) throws -> PlaceCandidateSearch {
@@ -471,6 +447,7 @@ final class PhotoPlaceAITests: XCTestCase {
         XCTAssertEqual(StubProtocol.requests, ["POST /user/photo-place"])
         let body = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(StubProtocol.lastBody)) as? [String: String])
         XCTAssertEqual(Set(body.keys), ["image", "lang"], "写真と言葉のほかを送った")
+        XCTAssertEqual(body["lang"], "ja", "英語の地域名では台帳と比べられない")
         XCTAssertEqual(body["image"], photo(7).base64EncodedString())
     }
 

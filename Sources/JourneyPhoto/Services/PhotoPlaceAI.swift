@@ -38,7 +38,7 @@ struct PhotoPlaceReply: Decodable, Sendable {
     }
 }
 
-/// 写真を1枚送って、撮影地の名前を聞く口。送るのは縮めた写真と、言葉（日本語か英語）だけ
+/// 写真を1枚送って、撮影地の名前を聞く口。送るのは縮めた写真だけ
 @MainActor
 struct PhotoPlaceService {
     enum Failure: Error, Equatable {
@@ -53,7 +53,8 @@ struct PhotoPlaceService {
 
     private struct Request: Encodable {
         let image: String
-        let lang: String
+        /// 地域と国の言葉。**台帳との突き合わせにしか使わないので、アプリの言葉によらず日本語**（台帳の県と国は日本語）
+        let lang = "ja"
     }
 
     let api: APIClient
@@ -63,7 +64,7 @@ struct PhotoPlaceService {
         // 審査 5.1.2(i): 許していない人、いま入っていない人の写真は、ここで必ず止める
         guard AIServerConsent.currentUserId == userId else { throw AIServerConsent.NotAccepted() }
         try PhotoPlaceConsent.requireAccepted(userId: userId, defaults: defaults)
-        let body = Request(image: jpeg.base64EncodedString(), lang: L("ja", "en"))
+        let body = Request(image: jpeg.base64EncodedString())
         let sink = APIErrorBody()
         do {
             return try await APIClient.$errorBodySink.withValue(sink) {
