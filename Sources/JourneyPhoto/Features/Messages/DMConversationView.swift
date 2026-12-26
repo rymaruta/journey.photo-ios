@@ -258,7 +258,8 @@ struct DMConversationView: View {
         // 届いたリンクのうち、このサイトの写真・人・観光スポットは会話の上に積む
         .modifier(ConversationLinks(peerId: peerId, notice: $actionError))
         .modifier(DMAttachExits(findingSpots: $findingSpots, makingPlan: $makingPlan, plans: tripPlans,
-                                owner: auth.userId) { createdTripId = $0 })
+                                owner: auth.userId, onMade: { createdTripId = $0 },
+                                onClosedUnsaved: { Task { await loadAttach(.plan) } }))
         .viewTypeBoundary()   // 型の境目（修飾子を足した分、型の入れ子を深くしない・`viewTypeBoundary`）
         // 承認した直後の知らせ（上に出す。下は書く欄とキーボード・2026-11-16 判断 A8・模型 MBEk の A8）
         .overlay(alignment: .top) {
@@ -985,8 +986,7 @@ struct DMConversationView: View {
                 try? await environment.spots.fetchIndex()
             }
         case .plan:
-            guard force || tripPlans.status != .loaded else { return }
-            await tripPlans.load(environment: environment)
+            await DMAttachModel.loadPlans(tripPlans, environment: environment)
         }
     }
 

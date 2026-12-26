@@ -93,6 +93,12 @@ final class DMAttachModel: ObservableObject {
         }
     }
 
+    /// 旅行プランを読む。**札を開くたび、会話に戻るたびに読み直す**: 観光スポットの頁の「旅行プランに入れる」は自分の一覧で作るので、
+    /// 読めているからと読まないと、作って戻っても「まだありません」のまま。読めている一覧は、読む間も失敗しても出したまま（`load`）
+    static func loadPlans(_ plans: TripPlansModel, environment: AppEnvironment) async {
+        await plans.load(environment: environment)
+    }
+
     /// 旅行プランの札の中身（一覧の口は旅行プランを作る流れと同じ `TripPlansModel`）。読めた分があれば失敗でも出す
     nonisolated static func plans(status: TripPlansModel.Status, plans: [TripPlan], me: String?) -> DMAttach.Load<TripPlan> {
         let mine = DMAttach.plans(plans, me: me)

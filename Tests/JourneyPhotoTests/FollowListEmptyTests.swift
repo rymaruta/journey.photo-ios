@@ -35,13 +35,33 @@ final class FollowListEmptyTests: XCTestCase {
         XCTAssertNotNil(empty(.following, profile: false).actionTitle, "ホームへ行くのにプロフィールは要らない")
     }
 
-    /// ホームでだれかをフォローして戻った: 「まだだれもフォローしていません」を残さず読み直す
-    func testStaleOnlyAfterFollowingSomeone() {
-        XCTAssertTrue(FollowListEmpty.isStale(isMine: true, total: 0, myFollowing: ["a"]))
-        XCTAssertFalse(FollowListEmpty.isStale(isMine: true, total: 0, myFollowing: []), "0人のまま戻るたびに読み直す")
-        XCTAssertFalse(FollowListEmpty.isStale(isMine: true, total: 0, myFollowing: nil), "分からないのに読み直す")
-        XCTAssertFalse(FollowListEmpty.isStale(isMine: true, total: nil, myFollowing: ["a"]), "読めていない一覧を0人と見ている")
-        XCTAssertFalse(FollowListEmpty.isStale(isMine: true, total: 1, myFollowing: ["a"]))
-        XCTAssertFalse(FollowListEmpty.isStale(isMine: false, total: 0, myFollowing: ["a"]), "ほかの人の0人で読み直す")
+    /// 0人の一覧のまま、だれかをフォローした（この一覧の札、QR で読み取った人、ホームから戻った）: 残さず読み直す
+    func testReloadsOnlyAfterFollowingSomeone() {
+        func reloads(mine: Bool = true, total: Int? = 0, _ old: Set<String>?, _ new: Set<String>?) -> Bool {
+            FollowListEmpty.reloads(isMine: mine, total: total, from: old, to: new)
+        }
+        XCTAssertTrue(reloads([], ["a"]), "フォローしたのに「まだだれも…」が残る")
+        XCTAssertTrue(reloads(nil, ["a"]))
+        XCTAssertFalse(reloads(["a"], []), "0人に戻っただけで読み直す")
+        XCTAssertFalse(reloads([], nil), "分からないのに読み直す")
+        XCTAssertFalse(reloads(total: nil, [], ["a"]), "読めていない一覧を0人と見ている")
+        XCTAssertFalse(reloads(total: 1, [], ["a"]))
+        XCTAssertFalse(reloads(mine: false, [], ["a"]), "ほかの人の0人で読み直す")
+    }
+
+    /// 一覧がフォローに追いつかず、読み直しても0人と返り続ける: 読み直しは1回で止まる
+    func testReloadDoesNotRepeatWhenListLags() {
+        var following: Set<String>? = []
+        var loads = 0
+        /// 画面と同じ: フォロー中の人を書くと見直し、要れば一覧を読む。読むとフォロー中の人もまた書く
+        func write(_ next: Set<String>) {
+            let old = following
+            following = next
+            guard loads < 10, FollowListEmpty.reloads(isMine: true, total: 0, from: old, to: next) else { return }
+            loads += 1
+            write(["a"])
+        }
+        write(["a"])
+        XCTAssertEqual(loads, 1, "読み直しが続く")
     }
 }

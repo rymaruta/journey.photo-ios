@@ -55,9 +55,6 @@ struct NotificationsView: View {
             }
         }
         .webScreen()
-        // お知らせはシートなので、アプリの根の知らせはシートの下に隠れて見えなかった（写真を開けない・ストーリーの終了の一言）。
-        // ここに重ねる（2026-11-30・`ProfileQRView` と同じ）
-        .overlay(alignment: .bottom) { ToastOverlay().padding(.bottom, JPSpace.l) }
         // 人が替わったら前の人の中身を捨て、開いていた行き先も閉じる
         .onChange(of: auth.userId) { _, _ in
             model.forget()

@@ -1241,6 +1241,7 @@ struct RootView: View {
                             }
                         }
                 }
+                .sheetToasts()
             }
     }
 
@@ -1467,6 +1468,7 @@ struct RootView: View {
                     }
                 }
         }
+        .sheetToasts()
     }
 
     /// 投稿の画面（旅の写真・投稿・ストーリー）

@@ -20,6 +20,15 @@ struct ToastOverlayHost: View {
     }
 }
 
+extension View {
+    /// 会話を開くシート（受信箱、お知らせ、ストーリーの会話）の知らせ。アプリの根の知らせはシートの下に隠れるので、ここに重ねる。
+    /// **`NavigationStack` の外側に付ける**（2026-12-26）。中の根の画面に付けると、その上に積んだ画面（会話から開いた
+    /// 観光スポットなど）に隠れ、「行きたい」の失敗の訳も「元に戻す」も見えなかった
+    func sheetToasts() -> some View {
+        overlay(alignment: .bottom) { ToastOverlay().padding(.bottom, ToastPlacement.aboveSheetBar) }
+    }
+}
+
 struct ToastOverlay: View {
 
     @EnvironmentObject private var toasts: ToastCenter

@@ -196,6 +196,8 @@ final class ToastCenter: ObservableObject {
 enum ToastPlacement {
     static let base: CGFloat = 116
     static let gap: CGFloat = 8
+    /// 会話を開くシートの中（`sheetToasts`）。タブが無い分だけ低く、会話の欄（44 と上下の余白）には重ねない
+    static let aboveSheetBar: CGFloat = 84
 
     static func bottomPadding(containerMaxY: CGFloat, keepClearAbove: CGFloat?) -> CGFloat {
         guard let top = keepClearAbove, top.isFinite, top > 0, top < containerMaxY else { return base }

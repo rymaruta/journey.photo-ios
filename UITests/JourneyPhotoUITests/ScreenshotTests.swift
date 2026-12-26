@@ -13084,6 +13084,18 @@ final class ScreenshotTests: JPUITestCase {
         let prefectures = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'prefectures.tile.'")).firstMatch
         XCTAssertTrue(prefectures.waitForExistence(timeout: 20), "観光スポットを探す画面が開かない")
         shoot(app, "86m12a-メッセージ（観光スポットを探す）")
+        // 会話の上に積んだ県の一覧で「行きたい」を押した知らせが、シートの上に見える（見本の通信は断るので失敗の知らせ）
+        prefectures.tap()
+        let flag = app.buttons["spotRow.wish"].firstMatch
+        XCTAssertTrue(flag.waitForExistence(timeout: 20) && waitUntilStill(flag, hittable: true), "県の一覧に「行きたい」の旗が無い")
+        flag.tap()
+        let notice = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '行きたい場所に入れ'"))
+        XCTAssertTrue(pollUntil(timeout: 10, what: "「行きたい」の知らせ") {
+            notice.allElementsBoundByIndex.contains { $0.isHittable }
+        }, "「行きたい」を押した知らせがシートの上に出ない")
+        shoot(app, "86m12b-メッセージ（「行きたい」の知らせ）")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(prefectures.waitForExistence(timeout: 10), "県の一覧から戻らない")
         app.navigationBars.buttons.element(boundBy: 0).tap()
         assertReturned("観光スポットを探す画面")
 

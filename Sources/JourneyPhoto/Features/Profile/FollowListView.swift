@@ -177,8 +177,16 @@ struct FollowListView: View {
         }
         .refreshable { await load() }
         // プロフィールの QR とリンク（マイページの QR と同じ画面）
-        .sheet(isPresented: $showQR) {
+        // 読み取った相手をフォローして閉じることがある（下の画面の `onAppear` は来ない）
+        .sheet(isPresented: $showQR, onDismiss: { Task { await refreshMyFollowing() } }) {
             if let ownProfile { NavigationStack { ProfileQRView(profile: ownProfile) } }
+        }
+        // だれかをフォローした（この一覧の札、QR で読み取った人、ホームから戻った）のに、フォロー中が0人のまま。
+        // 「まだだれも…」を残さず読み直す
+        .onChange(of: myFollowing) { old, new in
+            if FollowListEmpty.reloads(isMine: isMine, total: lists[.following]?.total, from: old, to: new) {
+                Task { await load() }
+            }
         }
         // ログイン画面のシート（`SignInSheet`: 閉じるボタン・ログインできたら閉じる、を持つ共通の部品）。
         // 閉じたら読み直す——同じ人で入り直したときは `.task(id: auth.userId)` が走り直さない
@@ -198,12 +206,7 @@ struct FollowListView: View {
                     try? await Task.sleep(nanoseconds: FrontConfirm.settleNanoseconds)
                     guard !Task.isCancelled, front.confirm() else { return }
                     dropped = hidden.snapshot
-                    Task {
-                        await refreshMyFollowing()
-                        // 0人の一覧の「写真を見に行く」でだれかをフォローして戻った。「まだだれも…」を残さない
-                        if FollowListEmpty.isStale(isMine: isMine, total: lists[.following]?.total,
-                                                   myFollowing: myFollowing) { await load() }
-                    }
+                    Task { await refreshMyFollowing() }
                 }
             }
         }
@@ -494,9 +497,10 @@ enum FollowListEmpty: Equatable {
         }
     }
 
-    /// 自分のフォロー中を0人と読んだあとで、だれかをフォローしていた（一覧を読み直す）
-    static func isStale(isMine: Bool, total: Int?, myFollowing: Set<String>?) -> Bool {
-        isMine && total == 0 && myFollowing?.isEmpty == false
+    /// 自分のフォロー中を0人と読んだあとで、だれかをフォローしていた（一覧を読み直す）。
+    /// **フォロー中の人が変わったときだけ**。一覧がまだ追いつかず0人と返しても、同じ人なら読み直しを繰り返さない
+    static func reloads(isMine: Bool, total: Int?, from old: Set<String>?, to new: Set<String>?) -> Bool {
+        isMine && total == 0 && new?.isEmpty == false && old != new
     }
 
     var title: String? {

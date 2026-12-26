@@ -138,6 +138,8 @@ struct StoryViewerView: View {
     @State private var sentConversation: String?
     /// 「メッセージを見る」で開いた会話（シート）
     @State private var openedConversation: DMSheetTarget?
+    /// 会話の中の知らせの「見る」でマイページへ移る（会話のシートが閉じたら、ストーリーも閉じる）
+    @State private var leavesForMyPage = false
     @State private var viewers: [StoryViewer] = []
     @State private var showInsights = false
     @State private var replies: [StoryReply] = []
@@ -628,12 +630,12 @@ struct StoryViewerView: View {
             await loadDMGate(for: story)
         }
         // 「メッセージを見る」で開く会話（見ている間は止める・`frozen` の sheetOpen）
-        .sheet(item: $openedConversation, onDismiss: { leaveIfBlocked(story) }) { target in
-            NavigationStack {
-                DMConversationView(conversationId: target.id)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) { SheetCloseButton() }
-                    }
+        .sheet(item: $openedConversation, onDismiss: {
+            if leavesForMyPage { dismiss() } else { leaveIfBlocked(story) }
+        }) { target in
+            StoryConversationSheet(conversationId: target.id) {
+                leavesForMyPage = true
+                openedConversation = nil
             }
         }
         .onAppear {
@@ -3140,5 +3142,24 @@ extension StoryViewerView {
             ("ownCircle", D.name(v.ownCircle(symbol:))),
             ("viewerFaces", D.name { v.viewerFaces }),
         ]
+    }
+}
+
+/// ストーリーの「メッセージを見る」で開く会話。会話の先で出た知らせの「見る」（行きたい場所の一覧）は下の札へ移るので、
+/// 上に残って行き先を隠さないよう、閉じる合図を返す
+struct StoryConversationSheet: View {
+    let conversationId: String
+    let onLeaveForMyPage: () -> Void
+    @ObservedObject private var tabRouter = TabRouter.shared
+
+    var body: some View {
+        NavigationStack {
+            DMConversationView(conversationId: conversationId)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { SheetCloseButton() }
+                }
+        }
+        .sheetToasts()
+        .onChange(of: tabRouter.myPageRequests) { _, _ in onLeaveForMyPage() }
     }
 }

@@ -12,9 +12,17 @@ struct DMAttachExits: ViewModifier {
     /// 書きかけの旅行プランを残す持ち主
     let owner: String?
     let onMade: (String) -> Void
+    /// 保存せずに閉じた。返事だけを失って、サーバーには出来ていることがあるので読み直す（`TripPlansView` と同じ）
+    let onClosedUnsaved: () -> Void
 
     /// 保存したプラン。**板が閉じ切ってから積む**（閉じている途中に積むと捨てられる・`TripPlansView` と同じ）
     @State private var made: String?
+
+    /// 板が閉じ切った
+    func closed(made planId: String?) {
+        guard let planId else { return onClosedUnsaved() }
+        onMade(planId)
+    }
 
     func body(content: Content) -> some View {
         content
@@ -22,9 +30,9 @@ struct DMAttachExits: ViewModifier {
                 PrefectureGridView(spots: [], photos: [], photosKnown: false)
             }
             .fullScreenCover(isPresented: $makingPlan, onDismiss: {
-                guard let planId = made else { return }
+                let planId = made
                 made = nil
-                onMade(planId)
+                closed(made: planId)
             }) {
                 TripCreateView(plans: plans, draftOwner: owner) { planId in
                     guard makingPlan else { return }
