@@ -1,0 +1,36 @@
+import SwiftUI
+
+/// 会話の「＋」で行きたい場所、旅行プランが0件のときの一手の行き先（2026-12-26）。
+///
+/// どちらも**会話の上に重ねる**ので、戻れば会話、書きかけの文、開いたトレイがそのまま残る。
+/// - 観光スポットを探す: 47都道府県の画面を積む。地図のタブへは移らない（受信箱のシートが閉じ、会話に戻れなくなる）
+/// - 旅行プランを作る: いつもの作る画面。保存したら、板が閉じ切ってからそのプランを積む
+struct DMAttachExits: ViewModifier {
+    @Binding var findingSpots: Bool
+    @Binding var makingPlan: Bool
+    let plans: TripPlansModel
+    /// 書きかけの旅行プランを残す持ち主
+    let owner: String?
+    let onMade: (String) -> Void
+
+    /// 保存したプラン。**板が閉じ切ってから積む**（閉じている途中に積むと捨てられる・`TripPlansView` と同じ）
+    @State private var made: String?
+
+    func body(content: Content) -> some View {
+        content
+            .navigationDestination(isPresented: $findingSpots) {
+                PrefectureGridView(spots: [], photos: [], photosKnown: false)
+            }
+            .fullScreenCover(isPresented: $makingPlan, onDismiss: {
+                guard let planId = made else { return }
+                made = nil
+                onMade(planId)
+            }) {
+                TripCreateView(plans: plans, draftOwner: owner) { planId in
+                    guard makingPlan else { return }
+                    made = planId
+                    makingPlan = false
+                }
+            }
+    }
+}

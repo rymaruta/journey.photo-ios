@@ -609,11 +609,14 @@ struct SavedSpotsMapView: View {
 /// 撮影スポットを名前・近い順で探せるのは地図のタブ（`OfficialPins` の注記——検索の画面には節を足さない）。
 /// **写真の無い画面の主ボタン1つ＝真鍮の塗り＋墨の字**（デザインシステム・CLAUDE.md）
 struct FindSpotsButton: View {
+    /// 会話の「＋」の空の画面（`DMAttachTray`）も同じ言葉
+    static var title: String { L("観光スポットを探す", "Find photo spots") }
+
     var body: some View {
         Button {
             TabRouter.shared.openMap()
         } label: {
-            Text(L("観光スポットを探す", "Find photo spots"))
+            Text(Self.title)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(WebTheme.accentText)
                 .padding(.horizontal, 24)
