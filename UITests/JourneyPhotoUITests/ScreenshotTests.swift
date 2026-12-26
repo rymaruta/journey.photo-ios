@@ -1193,6 +1193,7 @@ final class ScreenshotTests: JPUITestCase {
         guard card.waitForExistence(timeout: 25) else { return XCTFail("候補の札が出ない") }
         waitUntilStill(card)
         if let before { XCTAssertEqual(title.frame.minY, before, accuracy: 1, "候補が出たときに題の欄が動いた") }
+        XCTAssertFalse(app.buttons["upload.place.askAI"].firstMatch.exists, "端末の中で見つかったのに、AI に見せる口が出た")
         shoot(app, "42e-投稿（写真から見つけた候補）")
 
         let place = app.textFields["upload.place"].firstMatch
@@ -4607,6 +4608,8 @@ final class ScreenshotTests: JPUITestCase {
         let sheet = app.descendants(matching: .any)["aiConsent.sheet"].firstMatch
         guard sheet.waitForExistence(timeout: 20) else { return unreached(app, "aiConsent.sheet") }
         Thread.sleep(forTimeInterval: 1)
+        XCTAssertTrue(app.staticTexts["aiConsent.title"].firstMatch.label.contains("AI に送信"), "写真の同意と文が入れ替わった")
+        XCTAssertTrue(app.descendants(matching: .any)["aiConsent.privacy"].firstMatch.exists, "プライバシーポリシーへの行が無い")
         shoot(app, "65s1-AI に送る前の同意")
         let cancel = app.buttons["aiConsent.cancel"].firstMatch
         guard cancel.waitForExistence(timeout: 5), cancel.isHittable else { return unreached(app, "aiConsent.cancel") }
