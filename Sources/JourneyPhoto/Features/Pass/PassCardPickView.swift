@@ -16,6 +16,7 @@ struct PassCardPickView: View {
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var auth: AuthStore
     @EnvironmentObject private var store: StoreService
+    @Environment(\.tabMovesReachable) private var tabMovesReachable
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -74,6 +75,9 @@ struct PassCardPickView: View {
             || (destinationCustom && PassExchange.labelProblem(destinationText) != nil)
     }
 
+    /// 読めて、選べる写真が1枚も無い
+    private var hasNoCard: Bool { PassCardLoad.isEmpty(loading: isLoading, failed: loadFailed, photos: photos) }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: JPSpace.m) {
@@ -96,20 +100,30 @@ struct PassCardPickView: View {
                 grid
                 noteField
                 routeSection
-                Button(action: save) {
-                    Text(L("この写真を乗車券にする", "Use this photo for my ticket")).jpPillButton(.main(onPhoto: true))
+                // 選べる写真が無い間は出さない（押せない主ボタンを「写真を投稿する」の下に並べない）
+                if !hasNoCard {
+                    Button(action: save) {
+                        Text(L("この写真を乗車券にする", "Use this photo for my ticket")).jpPillButton(.main(onPhoto: true))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(selected == nil || noteTooLong)
+                    .opacity(selected == nil || noteTooLong ? 0.5 : 1)
+                    .padding(.top, JPSpace.xxs)
+                    .accessibilityIdentifier("pass.pick.save")
                 }
-                .buttonStyle(.plain)
-                .disabled(selected == nil || noteTooLong)
-                .opacity(selected == nil || noteTooLong ? 0.5 : 1)
-                .padding(.top, JPSpace.xxs)
-                .accessibilityIdentifier("pass.pick.save")
             }
             .padding(.horizontal, JPSpace.gutter)
             .padding(.top, JPSpace.xs)
             .padding(.bottom, JPSpace.emptyTop)
         }
         .scrollDismissesKeyboard(.interactively)
+        // 投稿して戻ったら、上がった写真を選べるようにする（`PostedPhotos` が公開の一覧に先に重ねる）
+        .tabRouterHooks { tabRouter in
+            Color.clear.onChange(of: tabRouter.postSheetsClosed) { _, _ in
+                guard let me = auth.userId else { return }
+                Task { await loadPhotos(me: me) }
+            }
+        }
         .webScreen()
         .navigationTitle(L("わたしの乗車券", "My ticket"))
         .navigationBarTitleDisplayMode(.inline)
@@ -181,8 +195,10 @@ struct PassCardPickView: View {
             if !photos.isEmpty { photoGrid }
         } else if photos.isEmpty {
             EmptyState(title: L("全体に公開している写真がありません", "No public photos yet"),
-                       message: L("乗車券にできるのは、全体に公開している写真だけです。投稿してからもう一度開いてください。",
-                                  "Only photos shared with everyone can go on your ticket. Post one, then come back."))
+                       message: L("乗車券にできるのは、全体に公開している写真だけです。投稿すると、ここで選べます。",
+                                  "Only photos shared with everyone can go on your ticket. Post one and pick it here."),
+                       actionTitle: tabMovesReachable ? MyPageEmpty.postTitle : nil,
+                       actionIdentifier: "pass.pick.post") { TabRouter.shared.openPost(.photo) }
         } else {
             photoGrid
         }
@@ -516,6 +532,9 @@ enum PassCardLoad {
         if chosen == nil { chosen = photos.first?.id }
         return Pick(photos: photos, selected: chosen, failed: false)
     }
+
+    /// 読めたうえで0枚か（読み込み中と失敗は「無い」と言わない）
+    static func isEmpty(loading: Bool, failed: Bool, photos: [Photo]) -> Bool { !loading && !failed && photos.isEmpty }
 
     /// 設定の行の写真。読めなかったら**前の写真を保つ**（同じ写真を指しているときだけ）
     static func cardPhoto(id: String?, fetched: [Photo]?, previous: Photo?) -> (photo: Photo?, failed: Bool) {

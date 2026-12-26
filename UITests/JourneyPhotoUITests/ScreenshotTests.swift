@@ -8377,6 +8377,50 @@ final class ScreenshotTests: JPUITestCase {
         }
     }
 
+    /// **手持ちのラベルが0枚 →「写真を投稿する」（2026-12-26）**。メニュー、トランク、貼る画面、一覧のシートと4つ重なった所から、
+    /// 全部閉じて写真の一覧（投稿の入口）が前に出ることを確かめる（92c・92d）
+    func testTrunkEmptyPocketOpensPost() {
+        let app = launchTrunk(["-JPPreviewTrunk", "empty"])
+        guard openTrunk(app) else { return XCTFail("旅のトランクを開けない") }
+        guard openTrunkPocket(app) else { return XCTFail("手持ちのラベルの一覧を開けない") }
+        tapEmptyPost(app, "trunk.pocket.post", shot: "92c-手持ちのラベル（0枚）", opened: "92d-手持ちのラベルから投稿へ")
+    }
+
+    /// **お知らせが0件 →「写真を投稿する」（2026-12-26）**。お知らせのシートが閉じて、写真の一覧が前に出る（86n1・86n2）
+    func testNotificationsEmptyOpensPost() {
+        let app = XCUIApplication.jp()
+        app.launchArguments += ["-legal.consent.version", "0"]
+        app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
+        app.launchArguments += ["-JPUserApiBaseURL", "https://gu7kxwdc5l.execute-api.ap-northeast-1.amazonaws.com"]
+        app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
+        app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
+        app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
+        app.launchArguments += ["-JPPreviewLocalBackend", "YES", "-JPPreviewFollowNone", "YES"]
+        app.launch()
+        let agree = app.buttons["legal.agree"]
+        if agree.waitForExistence(timeout: 25) { agree.tap() }
+        let bell = app.buttons["header.notifications"].firstMatch
+        guard bell.waitForExistence(timeout: 20) else { return XCTFail("お知らせのベルが無い") }
+        bell.tap()
+        tapEmptyPost(app, "notifications.emptyPost", shot: "86n1-お知らせ（0件）", opened: "86n2-お知らせから投稿へ")
+    }
+
+    /// 空の画面の「写真を投稿する」を押し、投稿の入口（写真の一覧）が前に出て押せることを確かめる
+    private func tapEmptyPost(_ app: XCUIApplication, _ id: String, shot: String, opened: String) {
+        let post = app.buttons[id].firstMatch
+        guard post.waitForExistence(timeout: 20), waitUntilStill(post, hittable: true) else {
+            shoot(app, shot + "（ボタンが出ない）")
+            return XCTFail("\(id) が出ない、または押せない")
+        }
+        XCTAssertGreaterThanOrEqual(post.frame.height, 43.5, "\(id) の的が 44pt 未満")
+        shoot(app, shot)
+        post.tap()
+        let entry = app.buttons["post.choice.photo"].firstMatch
+        XCTAssertTrue(pollUntil(timeout: 20, what: "投稿の入口が前に出る") { entry.exists && entry.isHittable },
+                      "「写真を投稿する」を押しても投稿の画面が前に出ない")
+        shoot(app, opened)
+    }
+
     /// **旅のトランクの最初の画面の状態**（2026-12-12 案1「集める棚と飾る棚」）: カードの置き場は変えず、
     /// やることがあるカードにだけ真鍮の数（ラベルあり →「ラベルを貼る」、ラベル0で硬貨あり →「カプセル」）。
     /// 初めて →「写真を投稿」。読み込み中、圏外（前に読んだトランクを薄く出してお知らせ）。出なければ撮らずに抜ける。

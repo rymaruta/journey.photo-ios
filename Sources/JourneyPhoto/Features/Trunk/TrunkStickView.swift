@@ -45,6 +45,9 @@ struct TrunkStickView: View {
     @State private var selectedId: String?
     /// 手持ちのラベルの一覧と設定（2026-12-12 案1: トランクの画面の「手持ちのラベル」の行をここへ寄せた）
     @State private var showPocket = false
+    /// 一覧の「写真を投稿する」を押した（シートと、この画面が閉じてから投稿の画面を開く）
+    @State private var wantsPost = false
+    @Environment(\.tabMovesReachable) private var tabMovesReachable
     /// 保存を待っている置き場（ラベルごと・回した・動かした）。画面の上にはこれを出す（`TrunkPlaceCommitter`）
     @StateObject private var places = TrunkPlaceCommitter()
     /// 2本指で回している最中の置き場。**この画面は見張らない**（見張るのはトランクと選んでいる枠だけ・
@@ -126,9 +129,17 @@ struct TrunkStickView: View {
         }
         .sensoryFeedback(.impact(weight: .medium), trigger: stickTicks)
         // 一覧はシートで重ねる（押して進むと貼る画面の `.onDisappear` が走り、置きかけを送ってしまう）
-        .sheet(isPresented: $showPocket) {
+        .sheet(isPresented: $showPocket, onDismiss: {
+            guard wantsPost else { return }
+            wantsPost = false
+            // 貼りかけを「完了」と同じ道で送ってから閉じる（送れなければ閉じず、いつもの確かめが出る）
+            Task { if await finish() { TabRouter.shared.openPost(.photo) } }
+        }) {
             NavigationStack {
-                TrunkPocketView(model: model)
+                TrunkPocketView(model: model, onPost: {
+                    wantsPost = true
+                    showPocket = false
+                })
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
                             Button(Labels.Common.close) { showPocket = false }
@@ -136,6 +147,7 @@ struct TrunkStickView: View {
                         }
                     }
             }
+            .sheetToasts(tabMoves: tabMovesReachable)
         }
         .task {
             places.bind(model)
@@ -186,12 +198,14 @@ struct TrunkStickView: View {
     private var overrides: [String: TrunkPos] { places.overrides }
 
     /// 「完了」: 溜まった置き場を送ってから閉じる。送れなければ閉じずに、もう一度か保存せずに閉じるかを聞く
-    private func finish() async {
+    @discardableResult
+    private func finish() async -> Bool {
         if let turn = liveTurn.take() { places.note(turn.id, from: turn.from, to: turn.to) }
         saving = true
         let ok = await places.flush()
         saving = false
         if ok { dismiss() } else { showSaveFailed = true }
+        return ok
     }
 
     /// 描く貼ったラベル（待っている1枚を先頭に）

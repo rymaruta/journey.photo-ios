@@ -26,6 +26,8 @@ struct DMAttachTray: View {
     /// 押して送れるか（圏外・送っている最中・共有を待つ間は false・`DMAttach.canBegin`）
     let enabled: Bool
     let onRetry: (DMAttach.Tab) -> Void
+    /// 投稿の画面へ移れるか（ストーリーの上の会話などでは移れないので、ボタンを出さない）
+    let canPost: Bool
     let onPost: () -> Void
     /// 行きたい場所が0件: 観光スポットを探す画面を会話の上に積む
     let onFindSpots: () -> Void
@@ -72,10 +74,12 @@ struct DMAttachTray: View {
                 switch photoEmpty {
                 case .noPosts:
                     EmptyState(icon: nil, title: DMAttach.emptyPhotosTitle, message: DMAttach.emptyPhotosMessage,
-                               actionTitle: L("写真を投稿する", "Post a photo"), actionIdentifier: "dm.attach.post",
+                               actionTitle: canPost ? MyPageEmpty.postTitle : nil, actionIdentifier: "dm.attach.post",
                                action: onPost)
                 case .noPublic:
-                    EmptyState(icon: nil, title: DMAttach.noPublicPhotosTitle, message: DMAttach.noPublicPhotosMessage)
+                    EmptyState(icon: nil, title: DMAttach.noPublicPhotosTitle, message: DMAttach.noPublicPhotosMessage,
+                               actionTitle: canPost ? MyPageEmpty.postTitle : nil, actionIdentifier: "dm.attach.post",
+                               action: onPost)
                 }
             }
         case .loaded(let items):

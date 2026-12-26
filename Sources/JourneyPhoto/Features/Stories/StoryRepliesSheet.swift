@@ -114,6 +114,7 @@ struct StoryRepliesSheet: View {
         }
         // **このシートの上にもトーストを重ねる**（シートの上には根のトーストが出ず、ブロックの結果・
         // 失敗が裏に隠れていた・`PassViewerView` と同じ形）
+        .environment(\.tabMovesReachable, false)
         .overlay(alignment: .top) { ToastOverlay(tabMoves: false) }
         .presentationBackground(WebTheme.card)
         // 板 v2 StoryReplies: シートは**上から約 160 で止まる**（後ろにストーリーの写真が覗く）。

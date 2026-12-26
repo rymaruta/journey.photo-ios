@@ -45,6 +45,14 @@ final class TrunkModelTests: XCTestCase {
         XCTAssertFalse(s.receiveLabels)
     }
 
+    /// 手持ちが0枚の画面: 受け取りを止めている人に「投稿すると届く」と言わず、ボタンも出さない
+    func testEmptyPocketDoesNotPromiseLabelsWhenTurnedOff() {
+        XCTAssertTrue(TrunkPocketEmpty.offersPost(receives: true, reachable: true))
+        XCTAssertFalse(TrunkPocketEmpty.offersPost(receives: false, reachable: true))
+        XCTAssertFalse(TrunkPocketEmpty.offersPost(receives: true, reachable: false), "投稿の画面が裏に隠れる所で出る")
+        XCTAssertNotEqual(TrunkPocketEmpty.message(receives: false), TrunkPocketEmpty.message(receives: true))
+    }
+
     /// 新しい項目は全部欠けても読める（古いサーバー・書き込みの応答の `posts` 無し）
     func testMissingFieldsFallBack() throws {
         let s = try decode(TrunkState.self, #"{"pocket": []}"#)
