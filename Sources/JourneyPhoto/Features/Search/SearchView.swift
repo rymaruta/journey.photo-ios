@@ -74,7 +74,7 @@ struct SearchView: View {
     /// （2026-11-13 判断・札 #590）。作り直している間は前のものを使う
     @State var spotSearchIndex: OfficialSpotIndex.Prepared?
     /// 0件のときの「もしかして」（`SpotSuggest`・最高の案「新しい案」2）。語が変わったときだけ、主スレッドの外で作る
-    @State var didYouMean: (query: String, spots: [OfficialSpot]) = ("", [])
+    @State var didYouMean = SpotSuggest.Found()
     /// `spotSearchIndex` を作った世代（`spotMaterialGeneration` のどれで作ったか）
     @State private var spotSearchIndexGeneration: Int?
     /// 当てる材料（`SearchSpotHits.sameMaterial`）か別名が替わったときだけ進む。詳細を重ねただけでは進まない

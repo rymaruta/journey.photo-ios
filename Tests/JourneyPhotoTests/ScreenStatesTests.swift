@@ -276,10 +276,21 @@ final class ScreenStatesTests: XCTestCase {
                        "if choice == .offlineNothing {", "skin: .glass",
                        "} else if choice == .failed {", "skin: .glass",
                        "} else if choice == .areaEmpty {", "actionTitle: L(\"写真全体を見る\"", "model.clearArea()",
-                       "} else if choice == .empty", "} else if choice == .location",
+                       "} else if choice == .empty", "didYouMean",
+                       "} else if choice == .location",
                        "} else if choice == .offlinePinsAndLocation, let note = locationNote {",
                        "JPStateBand(kind: .offline", "locationBand(note)",
-                       "} else if choice == .offlinePins {", "前に見たピンだけを出しています"], in: line, "地図の上の帯")
+                       "} else if choice == .offlinePins {", "前に見たピンだけを出しています",
+                       "let category = model.activeCategory {", "didYouMean",
+                       "if model.searchesCloseSpots {",
+                       "MapDidYouMean(query: model.textQuery, spots: model.officialSpots, choose: choose(suggested:))"],
+                      in: line, "地図の上の帯")
+        // 🔴 見頃の前線を出したまま「もしかして」を押すと、ピンも札も出なかった（前線を下ろしてから札を開く）
+        assertInOrder(["private func choose(suggested spot: OfficialSpot) {", "seasonOn = false",
+                       "model.choose(suggested: spot)"], in: line, "もしかして")
+        // 🔴 打っている間、下の段がキーボードの上まで上がって「もしかして」の行に重なり、押しを取った
+        assertInOrder(["if searchFocused && model.searchesCloseSpots {", "EmptyView()", "} else if seasonOn {",
+                       "bottomControls.viewTypeBoundary()"], in: map, "打っている間の下の段")
         // 右の操作列に重ねない（2026-12-11: 帯と操作列を同じ段に横に並べる）
         let controls = slice(map, from: "private var topControls: some View", to: "// MARK: - 地図")
         assertInOrder(["HStack(alignment: .top, spacing: JPSpace.xs) {", "statusLine", "mapControls"], in: controls, "帯と操作列")

@@ -73,6 +73,26 @@ enum SpotSuggest {
         return Array((meant + near.filter { n in !meant.contains { $0.spotId == n.spotId } }).prefix(limit))
     }
 
+    /// 画面で覚える答え。語が変わったら前の答えは出さない（`spots(for:)`）
+    struct Found: Equatable {
+        var query = ""
+        var spots: [OfficialSpot] = []
+
+        func spots(for query: String) -> [OfficialSpot] { query == self.query ? spots : [] }
+    }
+
+    /// 欄に打っている途中の画面で、探し始めるまで待つ間（続けて打っている間は数えない）
+    static let typingPause: Duration = .milliseconds(300)
+
+    /// `closest` を主スレッドの外で数える。語が変わって取り消された回は nil（裏の計算も止める）
+    static func find(query: String, spots: [OfficialSpot], after pause: Duration = .zero) async -> Found? {
+        if pause > .zero { try? await Task.sleep(for: pause) }
+        guard !Task.isCancelled else { return nil }
+        let work = Task.detached(priority: .userInitiated) { closest(query: query, spots: spots) }
+        let found = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+        return Task.isCancelled ? nil : Found(query: query, spots: found)
+    }
+
     /// 1つに決まる打ち間違い（`AskTypo`。「AI に聞く」と同じ決まり）なら、その所か、その種類の所（「鍾乳胴」→ 鍾乳洞）
     private static func meant(query: String, spots: [OfficialSpot], limit: Int) -> [OfficialSpot] {
         let spots = spots.filter { !$0.isDraft }

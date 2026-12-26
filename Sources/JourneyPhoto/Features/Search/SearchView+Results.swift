@@ -330,8 +330,8 @@ extension SearchView {
                     .foregroundStyle(WebTheme.text)
                     .multilineTextAlignment(.center)
                 // 観光スポットにも当たらないときは、名前と読みの近いものを「もしかして」で（3件まで）
-                if spotHitsResult.isEmpty, !spotHitsResult.pending, didYouMean.query == searched, !didYouMean.spots.isEmpty {
-                    didYouMeanList(didYouMean.spots).viewTypeBoundary()
+                if spotHitsResult.isEmpty, !spotHitsResult.pending, !didYouMean.spots(for: searched).isEmpty {
+                    didYouMeanList(didYouMean.spots(for: searched)).viewTypeBoundary()
                 }
                 // 打った語を地図へ持っていく（地図で打ち直させない。タグの語は除く）。
                 // 2026-11-16 判断（A10・案の模型）: 0件の画面の一手なので**主ボタン**（写真の無い画面＝真鍮の塗りに墨・高さ 50）
@@ -353,12 +353,7 @@ extension SearchView {
             // 観光スポットに当たっている間と、まだ分からない間は計算しない（重い索引を作っても、出す所が無い・2026-12-25）
             .task(id: "\(officialSpots.count)#\(searched)#\(spotHitsResult.isEmpty && !spotHitsResult.pending)") {
                 guard spotHitsResult.isEmpty, !spotHitsResult.pending else { return }
-                let query = searched, spots = officialSpots
-                let work = Task.detached(priority: .userInitiated) { SpotSuggest.closest(query: query, spots: spots) }
-                // 語が変わって取り消されたら、裏の計算も止める
-                let found = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
-                guard !Task.isCancelled else { return }
-                didYouMean = (query, found)
+                if let found = await SpotSuggest.find(query: searched, spots: officialSpots) { didYouMean = found }
             }
         }
     }

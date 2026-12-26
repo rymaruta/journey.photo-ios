@@ -571,6 +571,8 @@ final class TripPlanStage1FollowUpTests: XCTestCase {
         // 2026-11-12: 入れる日をシートの中で替えられるので、その日の季節の一文を行ごとに引く
         XCTAssertTrue(pick.contains("let season = seasonLine(choice, day)"))
         XCTAssertTrue(pick.contains("if let season {"))
+        // 0件のときの「もしかして」（2026-12-26・探すと同じ計算）
+        XCTAssertTrue(pick.contains(".findsCloseSpots(query, in: index, into: $didYouMean)\n                group(SpotSuggest.heading, TripPlanSearch.choices(didYouMean.spots(for: query)))"))
         XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripPlanDetailView.swift").contains("seasonLine: { choice, day in seasonLine(for: choice, day: day) }"))
     }
 }

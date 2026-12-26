@@ -53,6 +53,9 @@ struct TripPlanPickSheet: View {
     /// 字をそろえ終えた索引。台帳か別名が替わったときだけ、主スレッドの外で作る（1字ごとに全件をそろえ直さない・2026-12-25）
     @State private var prepared: OfficialSpotIndex.Prepared?
 
+    /// 0件のときの「もしかして」（探すと同じ計算・`SpotSuggest`）
+    @State private var didYouMean = SpotSuggest.Found()
+
     /// `prepared` を作る材料
     private struct Material: Equatable {
         let index: [OfficialSpot]
@@ -128,6 +131,8 @@ struct TripPlanPickSheet: View {
                     .foregroundStyle(WebTheme.text2)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("trips.pick.noResults")
+                    .findsCloseSpots(query, in: index, into: $didYouMean)
+                group(SpotSuggest.heading, TripPlanSearch.choices(didYouMean.spots(for: query)))
             }
             group(L("行きたい場所", "Want to go"), g.wanted)
             group(L("観光スポット", "Photo spots"), g.spots)

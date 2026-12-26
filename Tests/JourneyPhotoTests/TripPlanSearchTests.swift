@@ -35,6 +35,14 @@ final class TripPlanSearchTests: XCTestCase {
         XCTAssertTrue(g.spots.isEmpty)
     }
 
+    /// 0件のときの「もしかして」: 押すと入るのは台帳の鍵。運営の下書きは勧めない
+    func testCloseSpotsBecomeChoices() throws {
+        let kenroku = try spot("kenroku", name: "兼六園", reading: "けんろくえん")
+        let draft = try spot("draft", name: "兼六", stage: "review")
+        XCTAssertTrue(TripPlanSearch.groups(query: "兼六縁", wanted: [], index: [kenroku]).isEmpty, "0件でない")
+        XCTAssertEqual(TripPlanSearch.choices([draft, kenroku]), [choice(kenroku)])
+    }
+
     /// ひらがなの読みで台帳の観光スポットが当たる（行きたい場所に入れていなくても）
     func testHiraganaReadingFindsLedgerSpot() throws {
         let tojinbo = try spot("tojinbo", name: "東尋坊", reading: "とうじんぼう", prefecture: "福井県")
