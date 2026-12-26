@@ -440,6 +440,8 @@ struct StoryComposerView: View {
                     photoArea
                         .viewTypeBoundary()
                         .dynamicTypeSize(...StoryViewerView.chromeTypeLimit)
+                        // 撮った物を写真アプリに残せなかった知らせ（1回だけ・`PhotoSaveCenter`）。写真に重ねず「載せる」の上
+                        .photoSaveNoticeBelow(.story, shown: typingId == nil)
                         .ignoresSafeArea(edges: StoryComposeRail.topBarPlacement == .overPhoto ? .top : [])
                     if !votePanelOpen && !sidePanelOpen {
                         footer
@@ -649,6 +651,7 @@ struct StoryComposerView: View {
             // カメラを開いたときもここへ来るが、そのときは止めない（覆いの一時停止に任せる・戻ったら続きから）。
             // カメラを開いたまま外から閉じられたときは `songOwner` が消えるときに止める
             if !showCamera { songOwner.stop() }
+            PhotoSaveCenter.shared.close(.story)
         }
         // **開いた直後に一度だけ尋ねる。** 黙って書きかけを復元すると、
         // 新しく作りにきた人が前の写真に驚く

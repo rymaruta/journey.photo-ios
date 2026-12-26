@@ -94,6 +94,7 @@ struct MichiStampCapture: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .photoSaveNotice(.camera)
             .fullScreenCover(isPresented: $camera) {
                 CameraPicker { capture in
                     Task {

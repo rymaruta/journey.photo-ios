@@ -229,6 +229,15 @@ struct JourneyPhotoApp: App {
                 // `AppDelegate` の起動から居る1つ（`PassStore.shared`）を配る
                 .environmentObject(PassStore.shared)
                 .task { connectivity.start() }
+                // 設定で写真への保存を許可してアプリが終わった回の続きと、人が替わったときの後始末（`PhotoSaveCenter`）
+                .task(id: auth.state) {
+                    guard !auth.isResolving, !auth.isSignedOutUncertain else { return }
+                    switch await PhotoSaveCenter.shared.use(userId: auth.userId) {
+                    case .saved(let text)?: toasts.show(text)
+                    case .failed(let text)?: toasts.show(text, kind: .failure)
+                    case nil: break
+                    }
+                }
                 // 前の起動が残した一時ファイル（動画・編集の元）を片づける。起動の山が過ぎてから、画面の処理の外で1回
                 .task {
                     try? await Task.sleep(nanoseconds: 5_000_000_000)

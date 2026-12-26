@@ -358,7 +358,7 @@ final class PhotoEditScreenToolsTests: XCTestCase {
         XCTAssertEqual(PhotoEditScreen.degreesText(0), "0°")
         XCTAssertEqual(PhotoEditScreen.degreesText(-2), "−2.0°")
         XCTAssertEqual(PhotoEditScreen.saveButtonLabel, L("写真に保存", "Save to Photos"))
-        for outcome in [ComposeGuide.SaveOutcome.saved, .denied, .failed] {
+        for outcome in [ComposeGuide.SaveOutcome.saved, .denied, .restricted, .failed] {
             let message = PhotoEditScreen.saveMessage(for: outcome)
             XCTAssertFalse(message.isEmpty)
             XCTAssertFalse(message.contains("・"))

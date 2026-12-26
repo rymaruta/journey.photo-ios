@@ -1908,6 +1908,8 @@ struct RootView: View {
             // 端末の写真の一冊は前面にいる間だけ読む（`DeviceTripShelfStore.setActive`・2026-10-16）
             DeviceTripShelfStore.shared.setActive(phase == .active)
             if phase == .active { ShareInboxOpener.openIfAny() }
+            // 設定で写真への保存を許可して戻ったら、待っている物を保存する（`PhotoSaveCenter`）
+            if phase == .active { Task { await PhotoSaveCenter.shared.returned() } }
             if phase == .active { Task { await refreshUnread(keepOnFailure: true, announce: true) } }
             if phase == .background { cancelActivityWait() }
         }

@@ -255,6 +255,9 @@ struct ComposeGuideView: View {
             // 構図の線と重ねない。隠している間は上下の帯ごと消し、撮れる範囲を画面いっぱいに見せる
             if !uiHidden { topBar.viewTypeBoundary() }
             viewfinder.viewTypeBoundary()
+            // 写真に保存できなかった知らせ。映像に重ねず、下の操作の上に置く（見くらべる画面の分も、戻ったらここに残る）
+            PhotoSaveNotice(.compose, .compare, padding: EdgeInsets(top: JPSpace.xs, leading: JPSpace.gutter,
+                                                                   bottom: 0, trailing: JPSpace.gutter))
             if !uiHidden { controls.viewTypeBoundary() }
         }
         .background { Color.black.ignoresSafeArea() }
@@ -310,6 +313,11 @@ struct ComposeGuideView: View {
             level.stop()
             noticeTask?.cancel()
             again.cancelLoading()
+            // 見くらべる画面を重ねたときもここへ来る。そのときは保存できなかった知らせを引き継ぐ
+            if comparison == nil {
+                PhotoSaveCenter.shared.close(.compose)
+                PhotoSaveCenter.shared.close(.compare)
+            }
         }
     }
 
@@ -1395,7 +1403,8 @@ struct ComposeGuideView: View {
         let outcome = await keep(shot)
         guard let earlier, let earlierImage else { return }
         comparison = AgainComparison(candidate: earlier, before: earlierImage, shot: shot, thumb: lastShotThumb,
-                                     saveProblem: outcome == .saved ? nil : ComposeGuide.message(for: outcome))
+                                     // 許可の無い回は `PhotoSaveNotice` が言う
+                                     saveProblem: outcome == .saved || outcome == .denied ? nil : ComposeGuide.message(for: outcome))
         camera.stop()
         level.stop()
     }
@@ -1404,10 +1413,20 @@ struct ComposeGuideView: View {
     @discardableResult
     private func keep(_ shot: ComposeShot, savedMessage: String? = nil) async -> ComposeGuide.SaveOutcome {
         remember([shot])
-        let outcome = await ComposeCamera.save(shot.data)
-        let message = ComposeGuide.message(for: outcome)
-        show(outcome == .saved ? savedMessage ?? message : message, isError: outcome != .saved)
+        let outcome = await PhotoSaveCenter.shared.save([.photo(shot.data)], from: .compose)
+        showSaved(outcome, message: savedMessage)
         return outcome
+    }
+
+    /// 保存の結果を言う。許可の無い回は、閉じるまで消えない `PhotoSaveNotice` が言う（二重に出さない）
+    private func showSaved(_ outcome: ComposeGuide.SaveOutcome, message: String?) {
+        switch outcome {
+        case .denied:
+            noticeTask?.cancel()
+            notice = nil
+        case .saved: show(message ?? ComposeGuide.message(for: outcome), isError: false)
+        case .restricted, .failed: show(ComposeGuide.message(for: outcome), isError: true)
+        }
     }
 
     /// 左下の見本と「投稿」に出す写真。投稿の画面が一度に受けられる枚数までを持つ
@@ -1452,10 +1471,8 @@ struct ComposeGuideView: View {
         case .kept(let shots, let outcome):
             remember(shots)
             resumeCamera()
-            show(outcome == .saved
-                    ? BurstShooting.savedMessage(count: shots.count, postLimit: onPost == nil ? nil : UploadViewModel.maxSelection)
-                    : ComposeGuide.message(for: outcome),
-                 isError: outcome != .saved)
+            showSaved(outcome, message: BurstShooting.savedMessage(count: shots.count,
+                                                                   postLimit: onPost == nil ? nil : UploadViewModel.maxSelection))
         case .dropped:
             resumeCamera()
         }

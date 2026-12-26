@@ -78,7 +78,6 @@ final class ComposeGuideTests: XCTestCase {
         XCTAssertTrue(view.contains("libraryImage = image"))
         XCTAssertTrue(view.contains("reference.useLibrary()"))
         XCTAssertTrue(camera.contains("output.capturePhoto(with: settings, delegate: delegate)"))
-        XCTAssertTrue(camera.contains("PHAssetCreationRequest.forAsset().addResource(with: .photo, data: data"))
         XCTAssertFalse(view.contains("uploadProfileImage"), "参考画像をサーバーに送っている")
     }
 
@@ -301,7 +300,8 @@ final class ComposeGuideTests: XCTestCase {
 
     func testSaveMessages() {
         XCTAssertEqual(ComposeGuide.message(for: .saved), "保存しました")
-        XCTAssertTrue(ComposeGuide.message(for: .denied).contains("設定"))
+        XCTAssertEqual(ComposeGuide.message(for: .denied), "写真に保存できません")
+        XCTAssertFalse(ComposeGuide.message(for: .restricted).contains("設定"), "変えられない制限で設定を勧めた")
         XCTAssertEqual(ComposeGuide.message(for: .failed), "保存できませんでした")
     }
 

@@ -1338,8 +1338,46 @@ enum PreviewSession {
         #endif
     }
 
+    /// 端末の写真への保存を見本に替える（Debug のみ・UI テストだけ）。写真アプリには何も足さない。Release では必ず nil
+    ///
+    /// - `-JPPreviewPhotoSave denied`: 許可を断られた形（2026-12-26 判断: 許可の窓は模擬機の状態で出たり出なかったりするため）
+    /// - `-JPPreviewPhotoSave allowedLater`: はじめは断られ、前面に戻ったら許可されている形
+    /// - `-JPPreviewBurst YES`: いつも保存できた形
+    static let photoSaveKey = "JPPreviewPhotoSave"
+
+    static var photoSaveWriter: PhotoSaveWriter? {
+        #if DEBUG
+        let mode = UserDefaults.standard.string(forKey: photoSaveKey)
+        guard mode != nil || burst else { return nil }
+        let asks = PreviewCounter()
+        return PhotoSaveWriter(status: {
+            switch mode {
+            case nil: return .authorized
+            // 保存のたびに1回、戻ったときに1回読まれる。最初の保存だけ断る
+            case "allowedLater": return asks.next() == 1 ? .denied : .authorized
+            default: return .denied
+            }
+        }, request: { mode == nil ? .authorized : .denied }, write: { _ in })
+        #else
+        return nil
+        #endif
+    }
+
     /// 圏外として撮る（`developState == "offline"`）
     static var developOffline: Bool { developState == "offline" }
     /// 一部の写真だけ許可として撮る（`developState == "limited"`）
     static var developLimited: Bool { developState == "limited" }
+}
+
+/// 何回目かを数える（見本の許可・`photoSaveWriter`）
+private final class PreviewCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+
+    func next() -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        count += 1
+        return count
+    }
 }

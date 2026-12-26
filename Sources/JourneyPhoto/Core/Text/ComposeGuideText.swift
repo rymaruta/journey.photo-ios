@@ -280,14 +280,16 @@ enum ComposeGuide {
         case saved
         /// 写真への追加が許可されていない
         case denied
+        /// 端末の制限（スクリーンタイムなど）で足せない。設定の「写真」では変えられない
+        case restricted
         case failed
     }
 
     static func message(for outcome: SaveOutcome) -> String {
         switch outcome {
         case .saved: return L("保存しました", "Saved to Photos")
-        case .denied: return L("写真への保存が許可されていません。設定アプリで許可してください",
-                               "Saving to Photos isn't allowed. Turn it on in Settings.")
+        case .denied: return L("写真に保存できません", "Can't save to Photos")
+        case .restricted: return L("この iPhone では、写真への保存が制限されています", "Saving to Photos is restricted on this iPhone")
         case .failed: return L("保存できませんでした", "Couldn't save the photo")
         }
     }

@@ -20,7 +20,7 @@ enum TempFileSweep {
         }
         let top = files(directory).filter { url in
             let name = url.lastPathComponent
-            return name.hasPrefix(StoryVideoPipeline.temporaryPrefix)
+            return name.hasPrefix(StoryVideoPipeline.temporaryPrefix) || name.hasPrefix(PhotoSaveCenter.copyPrefix)
                 || (name.hasPrefix(TripReelRenderer.temporaryPrefix) && name.hasSuffix(".mp4"))
         }
         return top + files(directory.appendingPathComponent(PhotoEditSources.folderName, isDirectory: true))

@@ -348,6 +348,7 @@ struct UploadView: View {
         let _ = PerfTimeline.shared.count("body.upload")
         uploadLifecycle
         .viewTypeBoundary()
+        .photoSaveNotice(.camera)
         // 書きかけがある間は、下へ払っても閉じず、**左上の「キャンセル」と同じ閉じる確認を出す**
         // （2026-11-14・#188・点検「直すべき 1」。前は跳ね返るだけで何も言わなかった）。送っている間は止めるだけ
         .sheetSwipeGuard(SheetSwipe.from(leave)) { attemptClose() }

@@ -41,14 +41,15 @@ final class BurstShootingUITests: JPUITestCase {
         shootButton.tap()
     }
 
-    func testHoldingTheShutterOpensTheChooserAndKeepsThePickedShots() {
+    /// 見本のカメラで起動し、撮る画面を開く
+    private func launchCamera(_ extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication.jp()
         app.launchArguments += ["-legal.consent.version", "0"]
         app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
         app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
         app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
         app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
-        app.launchArguments += ["-JPPreviewBurst", "YES", "-composeGuide.burstHintShown", "NO"]
+        app.launchArguments += ["-JPPreviewBurst", "YES", "-composeGuide.burstHintShown", "NO"] + extra
         logMainStalls(app, "burst")
         app.launch()
         let agree = app.buttons["legal.agree"]
@@ -56,6 +57,36 @@ final class BurstShootingUITests: JPUITestCase {
         let tabBar = app.tabBars.firstMatch
         XCTAssertTrue(tabBar.waitForExistence(timeout: 20), "下のタブが出ない")
         openCamera(app, tabBar)
+        return app
+    }
+
+    /// **写真への保存を断られていたら、消えない知らせから設定を開け、許可して戻ると押し直さずに保存する**
+    /// （2026-12-26・`PhotoSaveCenter`）。許可は見本（`-JPPreviewPhotoSave allowedLater`・はじめは断られ、戻ったら許可されている）。
+    /// 前は文が4秒で消えるだけだった
+    func testDeniedSaveOffersSettingsAndSavesOnReturn() {
+        let app = launchCamera(["-JPPreviewPhotoSave", "allowedLater"])
+        let shutter = app.buttons["composeGuide.shutter"].firstMatch
+        XCTAssertTrue(waitForPredicate(shutter, "exists == true AND isEnabled == true AND isHittable == true"), "シャッターを押せない")
+        shutter.tap()
+        let settings = app.buttons["photoSave.settings"].firstMatch
+        XCTAssertTrue(settings.waitForExistence(timeout: 10), "断られたのに「設定を開く」が無い")
+        XCTAssertGreaterThanOrEqual(settings.frame.height, 44, "「設定を開く」の当たりが 44pt 未満")
+        shoot(app, "写真に保存できない（構図のカメラ）")
+        // 前の文は4秒で消えた
+        XCTAssertFalse(settings.waitForNonExistence(timeout: 6), "読んでいる間に消えた")
+        XCTAssertTrue(shutter.isHittable, "知らせがシャッターに重なる")
+        settings.tap()
+        let system = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+        XCTAssertTrue(system.wait(for: .runningForeground, timeout: 15), "設定が開かない")
+        app.activate()
+        XCTAssertTrue(app.staticTexts["写真に保存しました"].firstMatch.waitForExistence(timeout: 10), "許可して戻っても保存しない")
+        shoot(app, "写真に保存できない（許可して戻った）")
+        XCTAssertTrue(settings.waitForNonExistence(timeout: 5))
+        system.terminate()
+    }
+
+    func testHoldingTheShutterOpensTheChooserAndKeepsThePickedShots() {
+        let app = launchCamera()
 
         // 押し続けられることを一度だけ伝える
         let shutter = app.buttons["composeGuide.shutter"].firstMatch
