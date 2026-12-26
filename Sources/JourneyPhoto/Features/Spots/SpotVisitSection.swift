@@ -85,12 +85,17 @@ struct SpotVisitSection: View {
 
 /// 本文が前に読み込んだものの時の1行（圏外・電波が弱い）。時間や料金は変わるので、本文の節のいちばん上で断る
 struct SpotBodyPreviousNote: View {
+    /// 新しい本文に替わったら字だけ消す（高さは残す）
+    let shown: Bool
+
     var body: some View {
         Text(SpotBodyText.previousNote)
             .font(.caption)
             .foregroundStyle(WebTheme.text3)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, JPSpace.m)
+            .opacity(shown ? 1 : 0)
+            .accessibilityHidden(!shown)
             .accessibilityIdentifier("spot.official.previousBody")
     }
 }

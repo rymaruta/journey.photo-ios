@@ -734,7 +734,7 @@ struct EditPhotoView: View {
                 needed: attaches && photo.coords != nil && EditPlaceRules.needsSpotIndex(
                     openedLocation: photo.location, currentLocation: location, pickedCoords: false,
                     photoCoords: prepared.coords),
-                fetch: { [spots = environment.spots] in await spots.fetchIndexRows() })
+                fetch: { [spots = environment.spots] in await spots.fetchIndexRows(waitsForLatest: true) })
             let keep = EditPlaceRules.keepsCoordsOnReplace(openedLocation: photo.location,
                                                            openedHasCoords: photo.coords != nil,
                                                            currentLocation: location,
@@ -884,7 +884,7 @@ struct EditPhotoView: View {
         let spots = await PlaceCoordsRule.lookup(
             current: [],
             needed: EditPhotoChanges.needsIndexBeforeSave(photo: photo, fields: fields, others: others),
-            fetch: { [spots = environment.spots] in await spots.fetchIndexRows() })
+            fetch: { [spots = environment.spots] in await spots.fetchIndexRows(waitsForLatest: true) })
         let jobs = EditPhotoChanges.jobs(photo: photo, openedAudience: openedAudience, fields: fields,
                                          others: others, spots: spots)
 

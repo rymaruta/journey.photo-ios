@@ -18,26 +18,29 @@ struct SpotBodyStore: Sendable {
 
     let directory: URL
     private let limit: Int
+    private let write: @Sendable (Data, URL) throws -> Void
 
-    init(directory: URL? = nil, limit: Int = SpotBodyStore.limit) {
+    /// - Parameter write: ファイルへの書き方（試験で「容量が足りない回」を作る）
+    init(directory: URL? = nil, limit: Int = SpotBodyStore.limit,
+         write: @escaping @Sendable (Data, URL) throws -> Void = { try $0.write(to: $1, options: .atomic) }) {
         self.directory = directory
             ?? FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
                 .appendingPathComponent("spot-bodies", isDirectory: true)
         self.limit = limit
+        self.write = write
     }
 
     /// `slug` は呼ぶ側が綴りを確かめたもの（`OfficialSpotService.isSafeKey`）
     private func file(_ slug: String) -> URL { directory.appendingPathComponent("\(slug).json") }
 
-    /// 読めた本文の中身を残す。書けなくても何も言わない（控えが取れないだけで、頁は出ている）
+    /// 読めた本文の中身を残す。大きすぎる・書けない回は**前の中身も消す**（残すと、直す前の文を出し続ける）。
+    /// 何も言わない（控えが取れないだけで、頁は出ている）
     func save(_ data: Data, slug: String) {
-        guard data.count <= Self.maxBytes else {
-            // 前の中身を残すと、直す前の文を出し続ける
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        guard data.count <= Self.maxBytes, (try? write(data, file(slug))) != nil else {
             remove(slug)
             return
         }
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        guard (try? data.write(to: file(slug), options: .atomic)) != nil else { return }
         trim(keeping: file(slug).lastPathComponent)
     }
 

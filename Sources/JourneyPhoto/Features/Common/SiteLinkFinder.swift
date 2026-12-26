@@ -25,9 +25,11 @@ enum SiteLinkFinder {
                      offline: Bool) async -> SiteLinkFound {
         switch link {
         case .spot(let slug):
-            guard let spots = try? await environment.spots.fetchIndex() else { return .failed(SiteLinkText.spotFailed) }
-            guard let spot = spots.first(where: { $0.slug == slug }) else { return .gone(SiteLinkText.spotGone) }
-            return .target(.spot(RequestedSpot(spot: spot, spots: spots)))
+            switch await environment.spots.lookUp({ $0.slug == slug }) {
+            case .found(let spot, let index): return .target(.spot(RequestedSpot(spot: spot, spots: index)))
+            case .absent: return .gone(SiteLinkText.spotGone)
+            case .unknown: return .failed(SiteLinkText.spotFailed)
+            }
         case .person(let userId):
             return .target(.person(userId))
         case .pass(let pass):

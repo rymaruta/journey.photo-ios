@@ -44,15 +44,15 @@ final class SpotWeakSignalTests: XCTestCase {
     /// 同じ端末でアプリを開き直した形（置き場は同じ・メモリは空）
     private func service(_ gate: Gate? = nil, slowWait: TimeInterval = 0.05, bodyLifetime: TimeInterval = 60) -> OfficialSpotService {
         OfficialSpotService(url: url, session: session, snapshot: SpotSnapshotStore(fileName: "\(prefix)-legacy"),
-                            beforeRequest: gate.map { gate in { await gate.wait() } }, bodyLifetime: bodyLifetime,
+                            beforeRequest: gate.map { gate in { @Sendable () async in await gate.wait() } }, bodyLifetime: bodyLifetime,
                             bodyStore: SpotBodyStore(directory: bodies), slowWait: slowWait, feedSnapshotPrefix: prefix)
     }
 
-    /// 遅い通信の門。開け忘れても2秒で開く（先に返す仕組みが壊れた回に、試験ごと止まらない）
+    /// 遅い通信の門。開け忘れても10秒で開く（先に返す仕組みが壊れた回に、試験ごと止まらない）
     private func slowGate() -> Gate {
         let gate = Gate()
         Task {
-            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            try? await Task.sleep(nanoseconds: 10_000_000_000)
             await gate.open()
         }
         return gate
@@ -67,10 +67,23 @@ final class SpotWeakSignalTests: XCTestCase {
         StubProtocol.respond(path: "/app/data/spot-feed/fr.json", status: 200, body: SpotFeedShardsTests.france)
     }
 
-    /// 前に開いた回（端末に索引と区分の控えができる）
-    private func openedBefore() async throws {
-        serve()
-        _ = try await service().fetchIndex()
+    /// 前に開いた回（端末に索引と区分の控えができる）。`force` は読み終えるまで戻らない（途中で前の分に倒れない）
+    private func openedBefore(index: String = SpotFeedShardsTests.index()) async throws {
+        serve(index: index)
+        try await Self.readToTheEnd(service())
+    }
+
+    private static func readToTheEnd(_ spots: OfficialSpotService) async throws {
+        _ = try await spots.fetchIndex(force: true)
+    }
+
+    /// 東京駅がまだ公開されていないころの索引
+    private static var beforeTokyo: String {
+        get throws {
+            var file = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(SpotFeedShardsTests.index().utf8)) as? [String: Any])
+            file["shards"] = try XCTUnwrap(file["shards"] as? [[String: Any]]).filter { $0["key"] as? String == "fr" }
+            return String(decoding: try JSONSerialization.data(withJSONObject: file), as: UTF8.self)
+        }
     }
 
     /// 裏の通信が終わるまで待つ（上限つき）
@@ -138,12 +151,12 @@ final class SpotWeakSignalTests: XCTestCase {
         XCTAssertEqual(count(indexPath), 1, "引き下げ更新が、取り直しを待たずに前回の索引を返している")
     }
 
-    /// 同時の呼び出し（`fetchIndex` と `fetchIndexRows`）は1本。後から来た呼び出しは、始めてからの残りしか待たない
-    func testConcurrentCallsShareOneRequestAndOneWait() async throws {
+    /// 同時の呼び出し（`fetchIndex` と `fetchIndexRows`）は1本
+    func testConcurrentCallsShareOneRequest() async throws {
         try await openedBefore()
         StubProtocol.clearRequests()
         let gate = slowGate()
-        let spots = service(gate, slowWait: 0.8)
+        let spots = service(gate)
         async let a = spots.fetchIndex()
         async let b = spots.fetchIndex()
         async let c = spots.fetchIndexRows()
@@ -151,12 +164,148 @@ final class SpotWeakSignalTests: XCTestCase {
         XCTAssertEqual(counts, [2, 2, 2])
         let arrived = await gate.arrived
         XCTAssertEqual(arrived, 1, "同じ索引の通信を何本も始めている")
-        let started = Date()
-        _ = try await spots.fetchIndex()
-        XCTAssertLessThan(Date().timeIntervalSince(started), 0.5, "後から来た呼び出しが、また最初から待っている")
         await gate.open()
         await eventually("裏の通信が終わらない") { self.count(self.indexPath) == 1 }
         _ = try await spots.fetchIndex(force: true)
+    }
+
+    /// 後から乗った呼び出しは、始めてからの残りしか待たない
+    func testLateJoinerWaitsOnlyTheRest() async {
+        let gate = slowGate()
+        let running = Running<Int>(task: Task { await gate.wait(); return 1 }, startedAt: Date().addingTimeInterval(-60))
+        let result = await running.result(within: 30)
+        XCTAssertNil(result, "始めて60秒たった読み込みを、また30秒待っている")
+        await gate.open()
+    }
+
+    // MARK: - 前回の索引に無いだけで「無い」と決めない
+
+    /// 🔴 控えのあとに公開された所を引くと、続けている通信の終わりまで待って見つける
+    func testLookUpWaitsForTheLatestIndexBeforeSayingGone() async throws {
+        try await openedBefore(index: try Self.beforeTokyo)
+        serve()
+        let gate = slowGate()
+        let spots = service(gate)
+        let early = try await spots.readIndex()
+        XCTAssertEqual(early.rows.map(\.slug), ["versailles"])
+        XCTAssertTrue(early.isPrevious)
+        // 前からある所は待たない
+        guard case .found = await spots.lookUp({ $0.slug == "versailles" }) else { return XCTFail("前回の索引にある所を返していない") }
+        XCTAssertEqual(count(indexPath), 0)
+        async let tokyo = spots.lookUp { $0.slug == "tokyo-station" }
+        async let never = spots.lookUp { $0.slug == "nowhere" }
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        await gate.open()
+        guard case .found(let spot, let index) = await tokyo else { return XCTFail("公開中の所を「無い」と決めている") }
+        XCTAssertEqual(spot.name, "東京駅")
+        XCTAssertEqual(index.count, 2)
+        guard case .absent = await never else { return XCTFail("いまの索引に無い所を「無い」と言えていない") }
+        XCTAssertEqual(count(indexPath), 1, "引き直すたびに通信している")
+    }
+
+    /// 圏外で前回の索引にしか当たれない回は「分からない」。電波が戻れば、読んだばかりでも引き直す
+    func testLookUpIsUnknownOffline() async throws {
+        try await openedBefore(index: try Self.beforeTokyo)
+        goOffline()
+        let spots = service()
+        guard case .unknown = await spots.lookUp({ $0.slug == "tokyo-station" }) else {
+            return XCTFail("圏外なのに「無い」と決めている")
+        }
+        serve()
+        guard case .found = await spots.lookUp({ $0.slug == "tokyo-station" }) else {
+            return XCTFail("電波が戻っても前回の索引のまま")
+        }
+    }
+
+    /// サイトのリンク: 前回の索引に無いだけで「見つかりませんでした」と言わない
+    @MainActor
+    func testSiteLinkOpensASpotPublishedAfterTheSnapshot() async throws {
+        serve(index: try Self.beforeTokyo)
+        try await Self.readToTheEnd(service())
+        serve()
+        let gate = slowGate()
+        let spots = service(gate)
+        _ = try await spots.fetchIndex()
+        AppConfig.testOverrides = [
+            "JPEnvironmentName": "staging", "JPSiteBaseURL": "https://site.example.test",
+            "JPUserApiBaseURL": "https://api.example.test", "JPCognitoUserPoolId": "pool",
+            "JPCognitoClientId": "client", "JPCognitoRegion": "ap-northeast-1",
+        ]
+        defer { AppConfig.testOverrides = nil }
+        let environment = AppEnvironment(tokenProvider: StubTokenProvider(token: "t"), spots: spots)
+        let opening = Task { @MainActor in
+            await SiteLinkFinder.find(.spot("tokyo-station"), environment: environment, me: nil,
+                                      hiding: ModerationSnapshot(), offline: false)
+        }
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        await gate.open()
+        guard case .target(.spot(let opened)) = await opening.value else { return XCTFail("公開中の観光スポットを開けていない") }
+        XCTAssertEqual(opened.spot.slug, "tokyo-station")
+    }
+
+    /// 前回の索引を受け取った画面が、戻った時に受け取る分。読み終えるまでは nil で、通信も待ちもしない
+    func testFinishedIndexIsOnlyTheOneReadFromTheNetwork() async throws {
+        try await openedBefore(index: try Self.beforeTokyo)
+        goOffline()
+        let spots = service()
+        let early = try await spots.readIndex()
+        XCTAssertTrue(early.isPrevious, "圏外で出した前回の索引を、新しいものとして返している")
+        let none = await spots.finishedIndex()
+        XCTAssertNil(none)
+        serve()
+        let latest = try await spots.readIndex(waitsForLatest: true)
+        XCTAssertFalse(latest.isPrevious)
+        let finished = await spots.finishedIndex()
+        XCTAssertEqual(finished?.rows.count, 2)
+        XCTAssertNotEqual(finished?.version, early.version)
+        let again = try await spots.readIndex(waitsForLatest: true)
+        XCTAssertEqual(again.version, latest.version)
+        XCTAssertEqual(count(indexPath), 1, "読んだばかりなのに取り直している")
+    }
+
+    /// 🔴 前回の索引を受け取ったホームは、戻った時に新しい行へ替わる。読み終えるまでは動かさず、替えるのは1度だけ
+    func testHeldIndexIsReplacedOnReturn() async throws {
+        try await openedBefore(index: try Self.beforeTokyo)
+        serve()
+        let gate = slowGate()
+        let spots = service(gate)
+        var held = HeldSpotIndex(try await spots.readIndex())
+        let early = await held.onReturn(spots)
+        XCTAssertNil(early, "読み終える前に行を動かしている")
+        XCTAssertEqual(count(indexPath), 0)
+        await gate.open()
+        await eventually("裏の索引が読み終わらない") { await spots.finishedIndex() != nil }
+        let onReturn = await held.onReturn(spots)
+        let latest = try XCTUnwrap(onReturn, "戻っても前回の索引のまま")
+        XCTAssertEqual(latest.rows.count, 2)
+        XCTAssertTrue(held.replace(with: latest))
+        let again = await held.onReturn(spots)
+        XCTAssertNil(again, "新しくなったあとも、戻るたびに入れ替えている")
+        XCTAssertFalse(held.replace(with: latest), "中身が同じなのに行を入れ替えている")
+        XCTAssertEqual(count(indexPath), 1)
+    }
+
+    /// 「探す」の引き下げ: 通信の終わりまで待って新しい行に替える。圏外で前回の分しか無ければ、手元の行のまま
+    func testPullReplacesTheHeldIndex() async throws {
+        try await openedBefore(index: try Self.beforeTokyo)
+        goOffline()
+        let spots = service()
+        var held = HeldSpotIndex(try await spots.readIndex())
+        let offline = try await spots.readIndex(waitsForLatest: true)
+        XCTAssertFalse(held.replace(with: offline))
+        XCTAssertTrue(held.isPrevious, "前回の分を、新しくなったと覚えている")
+        serve()
+        let pulled = try await spots.readIndex(waitsForLatest: true)
+        XCTAssertTrue(held.replace(with: pulled), "引き下げても前回の索引のまま")
+        XCTAssertEqual(pulled.rows.count, 2)
+    }
+
+    /// 行きたい場所が全部載っているか（撮影地の鍵は数えない）
+    func testCoversWishlist() async throws {
+        try await openedBefore(index: try Self.beforeTokyo)
+        let read = try await service().readIndex(waitsForLatest: true)
+        XCTAssertTrue(read.covers(wishlist: [SavedSpotKey.official("versailles"), "kagawa"]))
+        XCTAssertFalse(read.covers(wishlist: [SavedSpotKey.official("tokyo-station")]))
     }
 
     /// 🔴 裏の答えが 404（下げた）なら、前回の索引を出し続けない
@@ -185,7 +334,9 @@ final class SpotWeakSignalTests: XCTestCase {
         let spots = service(gate)
         let early = try await spots.fetchIndex()
         await gate.open()
-        let after = try await spots.fetchIndex()
+        // 切れた通信が出終わってから次へ（後の `serve` の答えを受け取らせない）
+        await eventually("裏の通信が出ていない") { self.count(self.indexPath) == 1 }
+        let after = try await spots.fetchIndex(force: true)
         XCTAssertEqual([early.count, after.count], [2, 2])
 
         SpotSnapshotStore(fileName: "\(prefix)-index.json").save(Data("{\"v\":1,".utf8))
@@ -205,7 +356,7 @@ final class SpotWeakSignalTests: XCTestCase {
     func testLeavingTheScreenKeepsTheRequest() async throws {
         serve()
         let gate = slowGate()
-        let spots = service(gate, slowWait: 3)
+        let spots = service(gate, slowWait: 60)
         let load = Task { try await spots.fetchIndex() }
         await gate.untilWaiting(1)
         load.cancel()
@@ -278,7 +429,7 @@ final class SpotWeakSignalTests: XCTestCase {
         serveBody(body("前"))
         _ = await service().fetchBody(slug: "kinkakuji")
         serveBody(body("今"))
-        let quick = await service(slowWait: 3).fetchBody(slug: "kinkakuji")
+        let quick = await service(slowWait: 60).fetchBody(slug: "kinkakuji")
         XCTAssertEqual(quick.body?.highlights, ["今"], "すぐ返るのに前の本文を出している")
         XCTAssertFalse(quick.showsPreviousNote)
 
@@ -314,6 +465,45 @@ final class SpotWeakSignalTests: XCTestCase {
         goOffline()
         let reopened = await service().fetchBody(slug: "kinkakuji")
         XCTAssertNil(reopened.body, "下げた頁の本文が端末に残っている")
+    }
+
+    /// 🔴 前の本文を先に出した頁は、届いた答えに替わる。下げた頁なら前の本文も下がる。読めなかった回と圏外はそのまま
+    func testOpenPageReceivesTheFinishedBody() async {
+        serveBody(body("前"))
+        _ = await service().fetchBody(slug: "kinkakuji")
+        for (json, status) in [(body("今"), 200), ("", 404), ("", 503)] {
+            SpotBodyStore(directory: bodies).save(Data(body("前").utf8), slug: "kinkakuji")
+            serveBody(json, status: status)
+            let gate = slowGate()
+            let spots = service(gate)
+            let shown = await spots.fetchBody(slug: "kinkakuji")
+            XCTAssertTrue(shown.showsPreviousNote)
+            async let next = spots.finishedBody(slug: "kinkakuji")
+            await gate.open()
+            let latest = await next
+            switch status {
+            case 200:
+                XCTAssertEqual(latest?.body?.highlights, ["今"], "開いている頁が前の本文のまま")
+                XCTAssertEqual(latest?.showsPreviousNote, false)
+            case 404: XCTAssertEqual(latest, .missing, "下げた頁の前の本文が、開いている間残る")
+            default: XCTAssertNil(latest, "読めなかった回に、前の本文を下げている")
+            }
+        }
+        goOffline()
+        let offline = service()
+        _ = await offline.fetchBody(slug: "kinkakuji")
+        StubProtocol.clearRequests()
+        let nothing = await offline.finishedBody(slug: "kinkakuji")
+        XCTAssertNil(nothing)
+        XCTAssertEqual(count(bodyPath), 0, "圏外で、要らない通信をしている")
+    }
+
+    /// 容量が足りずに書けなかった回は、直す前の本文も残さない
+    func testFailedWriteForgetsTheOldBody() {
+        SpotBodyStore(directory: bodies).save(Data(body("前").utf8), slug: "kinkakuji")
+        SpotBodyStore(directory: bodies, write: { _, _ in throw CocoaError(.fileWriteOutOfSpace) })
+            .save(Data(body("今").utf8), slug: "kinkakuji")
+        XCTAssertNil(SpotBodyStore(directory: bodies).load("kinkakuji"), "直す前の本文が端末に残っている")
     }
 
     /// 控えの無い初回と「もう一度」は、答えが出るまで待つ。画面が離れても、読めた本文は控えに入る
@@ -354,7 +544,8 @@ final class SpotWeakSignalTests: XCTestCase {
         }
         store.save(Data(body("池").utf8), slug: "kinkakuji")
         serveBody("login")
-        let portal = await service().fetchBody(slug: "kinkakuji")
+        // `refresh` は答えが出るまで待つ（途中で前の本文に倒れない）
+        let portal = await service().fetchBody(slug: "kinkakuji", refresh: true)
         XCTAssertEqual(portal, .failed)
         XCTAssertNotNil(store.load("kinkakuji"), "ログイン画面を掴んだだけで控えを消している")
     }

@@ -158,6 +158,8 @@ struct TripNowGuide: Equatable {
     func camera(_ kind: Kind, offline: Bool) -> Camera {
         guard kind == .spot else { return .none }
         if offline, !saved.isEmpty { return .overlay(saved) }
+        // 圏外で出した前の本文は、作例の画像までは持っていない（重ねる入口を出すと何も重ならない）
+        if offline, case .previous = body { return .composition }
         if let samples = body?.body?.samples, !samples.isEmpty { return .overlay(samples) }
         if spot != nil, body == nil { return .loading }
         return saved.isEmpty ? .composition : .overlay(saved)

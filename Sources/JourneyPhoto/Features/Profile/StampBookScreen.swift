@@ -157,7 +157,8 @@ final class StampBookModel: ObservableObject {
     private func refresh(userId: String, environment: AppEnvironment) async {
         do {
             async let photos = environment.photos.myPhotos()
-            async let index = try? await environment.spots.fetchIndex()
+            // 前回の索引と新しい結びの表を混ぜない（スタンプの数が少なく出る）。続けている通信の終わりまで待つ
+            async let index = try? await environment.spots.readIndex(waitsForLatest: true).rows
             async let links = environment.spots.fetchPhotoLinks()
             async let match = environment.spots.fetchMatchIndex()
             let mine = try await photos

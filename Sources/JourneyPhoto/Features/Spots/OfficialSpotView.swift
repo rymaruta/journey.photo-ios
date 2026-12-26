@@ -67,6 +67,8 @@ struct OfficialSpotView: View {
     /// 2026-12-21 判断: 読む間は本文の節の高さの骨組み、読めなかった回は「もう一度」の帯を出す
     /// （本文が後から入って下が跳ね、読めないと黙って消えていた）。無い（404）回は今までどおり何も出さない
     @State private var bodyFetch: SpotBodyFetch?
+    /// 「前に読み込んだ内容です」を出した場所。断りが消えても行の高さは残す（読んでいる文を動かさない）
+    @State private var previousNoteSlug: String?
     /// 「もう一度」を押した回数（本文を取る `.task` を走り直させる）
     @State private var bodyRetry = 0
     /// 取れた本文。無い・読めない・読んでいる最中は nil
@@ -281,7 +283,12 @@ struct OfficialSpotView: View {
             }
             let fetched = await environment.spots.fetchBody(slug: spot.slug, refresh: bodyRetry > 0)
             guard !Task.isCancelled else { return }
+            if fetched.showsPreviousNote { previousNoteSlug = spot.slug }
             bodyFetch = fetched
+            // 前の本文を先に出した回は、続けている通信の答えに替えて断りを消す。下げた頁なら前の本文も下げる
+            guard case .previous = fetched, let latest = await environment.spots.finishedBody(slug: spot.slug),
+                  !Task.isCancelled else { return }
+            bodyFetch = latest
         }
         // 自動の結びの表（2026-10-31 #425）。索引と同じ口で控えがあれば通信しない。
         // 写真の詳細で外した・戻したら（`SpotLinkRevision`）読み直し、端末に重ねた分をすぐ映す
@@ -798,7 +805,9 @@ struct OfficialSpotView: View {
 
     @ViewBuilder
     private var loadedBodySections: some View {
-        if bodyFetch?.showsPreviousNote == true { SpotBodyPreviousNote() }
+        if previousNoteSlug == spot.slug, spotBody != nil {
+            SpotBodyPreviousNote(shown: bodyFetch?.showsPreviousNote == true)
+        }
         if let body = spotBody, body.hasContent {
             if body.description != nil || !body.highlights.isEmpty {
                 VStack(alignment: .leading, spacing: JPSpace.s) {

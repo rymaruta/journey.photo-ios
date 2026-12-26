@@ -211,7 +211,7 @@ struct MyPageView: View {
         .task(id: auth.userId) {
             guard auth.userId != nil else { return }
             PerfRecorder.shared.event("mypage.spotIndex>")
-            officialSpots = (try? await environment.spots.fetchIndex()) ?? officialSpots
+            await loadOfficialSpots()
             PerfRecorder.shared.event("mypage.spotIndex<")
         }
         // 「行きたい」のスポットの詳細（行の写真・地図の札）。分けた置き場の索引だけの行のときだけ読む
@@ -223,6 +223,16 @@ struct MyPageView: View {
             guard !Task.isCancelled else { return }
             officialSpots = merged
         }
+    }
+
+    private func loadOfficialSpots() async {
+        guard let read = try? await environment.spots.readIndex() else { return }
+        officialSpots = read.rows
+        // 前回の索引に無い「行きたい」があれば、続けている通信の答えで名前を足す
+        guard read.isPrevious, !read.covers(wishlist: wishlist.spotIds) else { return }
+        guard let latest = try? await environment.spots.readIndex(waitsForLatest: true),
+              !latest.isPrevious, !Task.isCancelled else { return }
+        officialSpots = latest.rows
     }
 
     /// 出入りの段

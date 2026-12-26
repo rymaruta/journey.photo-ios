@@ -135,6 +135,11 @@ final class TripNowGuideTests: XCTestCase {
         XCTAssertEqual(guide.tips(.spot, offline: false), .lines(["見どころ0", "見どころ1", "見どころ2"]))
         XCTAssertEqual(guide.strip(.spot, offline: false).map(\.id), ["p0", "p1", "p2"])
         XCTAssertEqual(guide.camera(.spot, offline: false), .overlay(body.samples))
+        // 圏外で開き直した回の前の本文: 作例の画像は読めないので、構図の線だけで撮る。電波が弱いだけなら重ねられる
+        var reopened = guide
+        reopened.body = .previous(body)
+        XCTAssertEqual(reopened.camera(.spot, offline: true), .composition)
+        XCTAssertEqual(reopened.camera(.spot, offline: false), .overlay(body.samples))
         guide.photos = []
         XCTAssertEqual(guide.strip(.spot, offline: false), [], "無ければ段ごと出さない")
     }

@@ -13,7 +13,7 @@ import FoundationNetworking
 /// 🔴 **下げた頁と直す前の文を出し続けない:**
 /// - 前に読み込んだ本文は `.previous` で返し、画面が「前に読み込んだ内容です」と添える
 /// - 404（下げた）なら控えも消す。読めた回は毎回書き替える
-/// - 待ち切れずに控えを出した回も通信は続け、答えを控えに入れる。**次に開いた時は新しい**
+/// - 待ち切れずに控えを出した回も通信は続け、答えを控えに入れる。開いている頁も、届いたら替える（`finished`）
 actor SpotBodyLoader {
 
     private let directory: URL
@@ -81,6 +81,16 @@ actor SpotBodyLoader {
             if let body = previous(slug) { return .previous(body) }
         }
         return (try? await running.task.valueReleasingOnCancel()) ?? fallback(slug)
+    }
+
+    /// `.previous` を返したあとも続けている通信の答え。**頁に映してよいもの（新しい本文・下げた）だけ**を返す。
+    /// 続けている通信が無い（圏外など）・読めなかった回は nil＝前の本文のまま
+    func finished(slug: String) async -> SpotBodyFetch? {
+        let result = loads[slug] == nil ? fresh(slug) : try? await loads[slug]?.task.valueReleasingOnCancel()
+        switch result {
+        case .loaded, .missing: return result
+        case .previous, .failed, nil: return nil
+        }
     }
 
     private func load(_ slug: String) async -> SpotBodyFetch {
