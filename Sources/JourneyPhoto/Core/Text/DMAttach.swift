@@ -194,6 +194,8 @@ enum DMAttach {
     static var emptyPlanMessage: String {
         L("自分で作った旅行プランを、ここから送れます", "Trip plans you make can be sent from here.")
     }
+    /// 旅行プランが0件のとき「旅行プランを作る」を出すか。共有できない会話では、作っても送れないので出さない
+    static func offersMakePlan(lock: String?) -> Bool { lock == nil }
     static var failedTitle: String { L("読み込めませんでした", "Couldn't load") }
     static var failedMessage: String { L("通信が途切れたようです", "The connection seems to have dropped.") }
 }

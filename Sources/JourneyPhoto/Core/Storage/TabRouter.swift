@@ -58,6 +58,21 @@ final class TabRouter: ObservableObject {
     /// 「新しくなったこと」の項目から（2026-10-04）。押した回数で伝える（上と同じ理由）
     @Published private(set) var homeRequests = 0
     func openHome() { homeRequests += 1 }
+
+    /// ホームに積まれているかもしれない画面から、写真の並びまで戻る（フォロー中0人の「写真を見に行く」・2026-12-26）。
+    /// ふつうの `openHome` は札を替えるだけなので、ホームに積まれた画面で押すと何も起きなかった
+    func openHomeRoot() {
+        wantsHomeRoot = true
+        openHome()
+    }
+    private var wantsHomeRoot = false
+
+    /// `homeRequests` を受けた回に、ホームの積み重ねを根まで戻すか。**`openHomeRoot` で来て、ホームが前にあり、上に何も
+    /// 重なっていないときだけ**（別の札やシートから来た回、ふつうの `openHome` の回は、ホームの位置を残す）
+    func takeHomeRootReset(homeSelected: Bool, covered: Bool) -> Bool {
+        defer { wantsHomeRoot = false }
+        return wantsHomeRoot && homeSelected && !covered
+    }
     /// **ホームの札に替えて、その画面を積む**（「新しくなったこと」の項目から・2026-11-10 札 #519）。
     /// 札を替えてメニューのシートを下ろすのは `homeRequests` と同じ道（`RootView`）。積むのはホーム
     /// （`GalleryView`）が、シートが閉じきってから受け取る（`takePendingHomeScreen`）。回数で伝えるのは上と同じ理由

@@ -13,6 +13,17 @@
       ]
     },
     {
+      "version": "1.6.25",
+      "date": "2026-12-27",
+      "items": [
+        {
+          "symbol": "arrow.right.circle",
+          "title": { "ja": "まだ何も無い画面から、次へ進めるように", "en": "Get started from empty screens" },
+          "detail": { "ja": "メッセージの＋で行きたい場所や旅行プランがまだ無いとき、その場で観光スポットを探したり、旅行プランを作ったりできます。戻っても、書きかけのメッセージは残ります。フォロワーがまだいないときは、一覧からプロフィールのリンクを送れます。", "en": "When you tap + in a message and have no saved places or trip plans yet, you can find photo spots or make a trip plan right there. Your unsent message stays. If you have no followers yet, you can send your profile link from the list." }
+        }
+      ]
+    },
+    {
       "version": "1.6.24",
       "date": "2026-12-27",
       "items": [

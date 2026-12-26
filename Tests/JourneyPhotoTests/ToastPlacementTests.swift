@@ -20,6 +20,26 @@ final class ToastPlacementTests: XCTestCase {
         XCTAssertEqual(ToastPlacement.bottomPadding(containerMaxY: 956, keepClearAbove: 1200), 116)
     }
 
+    /// ストーリーの上のシートでは、下の札を替える「見る」を出さない（札はストーリーの裏で替わる）。受信箱やお知らせでは出す。
+    /// 札を替えない一手（もう一度、など）と「元に戻す」は、どちらでも出す
+    @MainActor
+    func testTabMovingActionIsHiddenOverStories() throws {
+        let toasts = ToastCenter()
+        toasts.showWished("行きたい場所に入れました", kind: .success)
+        let wished = try XCTUnwrap(toasts.current)
+        XCTAssertEqual(wished.text, "行きたい場所に入れました")
+        XCTAssertTrue(wished.offersAction(tabMoves: true), "受信箱の「見る」まで消えた")
+        XCTAssertFalse(wished.offersAction(tabMoves: false), "ストーリーの上で「見る」が出る")
+
+        toasts.show("失敗しました", kind: .failure, actionTitle: "もう一度") {}
+        XCTAssertEqual(toasts.current?.offersAction(tabMoves: false), true, "札を替えない一手まで消えた")
+        toasts.show("外しました")
+        XCTAssertEqual(toasts.current?.offersAction(tabMoves: true), false)
+        toasts.show("外しました", undo: ToastCenter.Undo(title: "元に戻す") { true })
+        XCTAssertNotNil(toasts.undo)
+        toasts.dismiss()
+    }
+
     /// 地図の札が出ている間だけ上端を置き、消えたら外す。知らせはその値で高さを決める
     func testMapCardAndRootAreWired() throws {
         let map = try AppSources.text("Sources/JourneyPhoto/Features/Map/PhotoMapView.swift")

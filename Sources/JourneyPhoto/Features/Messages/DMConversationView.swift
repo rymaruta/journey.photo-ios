@@ -135,6 +135,9 @@ struct DMConversationView: View {
     @State private var openedGroup: GroupOpen?
     /// 欄の左の「＋」のトレイ（2026-12-11・札 #875・`DMAttachModel`）。旅行プランは上の `tripPlans`（同じ一覧の口）を使う
     @StateObject private var attach = DMAttachModel()
+    /// 「＋」の空の画面の一手（観光スポットを探す、旅行プランを作る・`DMAttachExits`）
+    @State private var findingSpots = false
+    @State private var makingPlan = false
 
     /// 送っている・送れなかった通の箱と、その置き場（`DMOutbox`）
     private var outbox: DMOutbox { DMOutbox.shared }
@@ -254,6 +257,9 @@ struct DMConversationView: View {
         }
         // 届いたリンクのうち、このサイトの写真・人・観光スポットは会話の上に積む
         .modifier(ConversationLinks(peerId: peerId, notice: $actionError))
+        .modifier(DMAttachExits(findingSpots: $findingSpots, makingPlan: $makingPlan, plans: tripPlans,
+                                owner: auth.userId, onMade: { createdTripId = $0 },
+                                onClosedUnsaved: { Task { await loadAttach(.plan) } }))
         .viewTypeBoundary()   // 型の境目（修飾子を足した分、型の入れ子を深くしない・`viewTypeBoundary`）
         // 承認した直後の知らせ（上に出す。下は書く欄とキーボード・2026-11-16 判断 A8・模型 MBEk の A8）
         .overlay(alignment: .top) {
@@ -952,6 +958,8 @@ struct DMConversationView: View {
                          setAttachOpen(false)
                          TabRouter.shared.openPost(.photo)
                      },
+                     onFindSpots: { findingSpots = true },
+                     onMakePlan: { makingPlan = true },
                      onPickPhoto: { photo in Task { await sendAttached(photo: photo) } },
                      onPickSpot: { spot in Task { await sendAttached(spot: spot) } },
                      onPickPlan: { plan in Task { await sendAttached(plan: plan) } })
@@ -968,19 +976,8 @@ struct DMConversationView: View {
 
     /// 札の中身を読む（口はこの画面の環境から渡す）
     private func loadAttach(_ tab: DMAttach.Tab, force: Bool = false) async {
-        switch tab {
-        case .photo:
-            await attach.loadPhotos(force: force, me: auth.userId) {
-                await ProfileImageFromPhoto.myPhotos(environment: environment)
-            }
-        case .wish:
-            await attach.loadSpots(force: force, keys: wishlist.spotIds, siteBase: AppConfig.siteBaseURL) {
-                try? await environment.spots.fetchIndex()
-            }
-        case .plan:
-            guard force || tripPlans.status != .loaded else { return }
-            await tripPlans.load(environment: environment)
-        }
+        await attach.load(tab, force: force, me: auth.userId, wishKeys: wishlist.spotIds, plans: tripPlans,
+                          environment: environment)
     }
 
     /// トレイから次の1通を送り始められるか（`DMAttach.canBegin`・トレイの `enabled` と送り始める門で同じ）

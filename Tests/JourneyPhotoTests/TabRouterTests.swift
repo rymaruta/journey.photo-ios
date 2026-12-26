@@ -173,4 +173,23 @@ final class TabRouterTests: XCTestCase {
         XCTAssertEqual(router.mapLocateRequests, 0)
         XCTAssertEqual(router.takePendingMapQuery(rootOnScreen: true), "京都")
     }
+
+    /// フォロー中0人の「写真を見に行く」: ホームに積まれた一覧からなら根まで戻す。
+    /// 別の札、シートの中、ふつうの `openHome` では、ホームの位置を残す
+    func testHomeRootResetOnlyFromHomeStack() async {
+        let router = TabRouter()
+        router.openHomeRoot()
+        XCTAssertEqual(router.homeRequests, 1)
+        XCTAssertTrue(router.takeHomeRootReset(homeSelected: true, covered: false), "ホームに積まれた一覧で押しても何も起きない")
+        XCTAssertFalse(router.takeHomeRootReset(homeSelected: true, covered: false), "次の回まで残る")
+
+        router.openHome()
+        XCTAssertFalse(router.takeHomeRootReset(homeSelected: true, covered: false), "ふつうの回でホームの位置を失う")
+        router.openHomeRoot()
+        XCTAssertFalse(router.takeHomeRootReset(homeSelected: false, covered: false), "マイページから来てホームの位置を失う")
+        router.openHomeRoot()
+        XCTAssertFalse(router.takeHomeRootReset(homeSelected: true, covered: true), "シートから来てホームの位置を失う")
+        router.openHome()
+        XCTAssertFalse(router.takeHomeRootReset(homeSelected: true, covered: false), "使わなかった合図が後の回に残る")
+    }
 }
