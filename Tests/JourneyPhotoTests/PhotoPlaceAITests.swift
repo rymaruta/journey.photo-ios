@@ -381,12 +381,12 @@ final class PhotoPlaceAITests: XCTestCase {
                                             selectedAlbumId: nil, groupsAsOnePost: false, savedAt: UploadDraftStore.savedAtString(Date()))
         XCTAssertTrue(store.save([.init(imageData: photo(1), item: item)], fields: fields, for: "a"))
         let irabu = try spot("irabu", "伊良部大橋", prefecture: "沖縄県")
-        var allowed = false, asked = 0
+        var allowed = false, asked = 0, answer = [irabu]
         let finder = DraftPlaceFinder(library: library, defaults: defaults, directory: directory)
         finder.isQuiet = { true }
         finder.sleep = { _ in await Task.yield() }
         finder.canAskAI = { allowed }
-        finder.makeSearch = { try! self.search(text: "", answer: allowed ? [irabu] : nil, asked: { asked += allowed ? 1 : 0 }) }
+        finder.makeSearch = { try! self.search(text: "", answer: allowed ? answer : nil, asked: { asked += allowed ? 1 : 0 }) }
         func settle() async throws {
             for _ in 0..<2_000 where finder.isRunning { try await Task.sleep(nanoseconds: 2_000_000) }
             XCTAssertFalse(finder.isRunning)
@@ -407,9 +407,16 @@ final class PhotoPlaceAITests: XCTestCase {
         XCTAssertEqual(record()?.places?.map(\.name), ["伊良部大橋"])
         XCTAssertEqual(record()?.places?.map(\.source), [PlaceCandidate.Source.ai.rawValue])
         XCTAssertEqual(record()?.askedAI, true)
+        // 見せても無かった写真を、前面に戻るたびに見せない
+        XCTAssertTrue(store.save([.init(imageData: photo(2), item: item)], fields: fields, for: "a"))
+        answer = []
         finder.becameActive()
         try await settle()
-        XCTAssertEqual(asked, 1, "見せた写真をまた見せた")
+        XCTAssertEqual(record()?.places, [])
+        XCTAssertEqual(asked, 2)
+        finder.becameActive()
+        try await settle()
+        XCTAssertEqual(asked, 2, "見せた写真をまた見せた")
     }
 
     func testScreenLooksAgainOnlyAfterAllowing() async throws {
