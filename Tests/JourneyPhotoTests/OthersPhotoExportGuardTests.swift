@@ -158,6 +158,7 @@ final class OthersPhotoExportGuardTests: XCTestCase {
         "Services/StoryService.swift#Body": "同上（ストーリーを上げる本文）",
         "Core/Storage/UploadDraftStore.swift#Item": "自分の投稿の下書き",
         "Services/UploadService.swift#SaveBody": "自分の写真を上げる本文",
+        "Services/PhotoPlaceAI.swift#Request": "撮影地を探すために、自分が選んだ写真と自分の下書きの写真を縮めて送る本文（許した人だけ・`PhotoPlaceConsent`・2026-12-26）",
         "Services/PhotoService.swift#Replace": "自分の写真の差し替え（サーバーが持ち主を確かめる）",
         "Services/ProfileService.swift#ProfilePatch": "自分の写真をプロフィールの先頭に留める（サーバーが持ち主を確かめる）",
         "Services/HighlightService.swift#Body": "自分のストーリーをハイライトの表紙に",
