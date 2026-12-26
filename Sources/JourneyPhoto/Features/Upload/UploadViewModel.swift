@@ -329,6 +329,14 @@ struct PendingPhoto: Identifiable {
         return picked
     }
 
+    /// 候補から入れた撮影地を外して、押す前に戻す（`UploadPlaceCandidatesModel.undoPick`・2026-12-26）
+    mutating func dropPickedPlace(clearedByUser: Bool) {
+        restorePlace(location: "", photoPlaceName: nil, clearedByUser: clearedByUser)
+        pickedCoords = nil
+        pickedSpot = nil
+        pickedNearby = nil
+    }
+
     /// 「撮影地の位置を付ける」をオフにしたときに、写真の位置から自動で入れた撮影地を外す（2026-10-18 判断）。
     /// **自動で入れた地名を一字も変えていないときだけ**（本人が直した・候補から選んだ・スポットの名前は残す）。
     /// 外したのは本人の「空にした」操作ではないので、空にした印は立てない（オンに戻すと引き直せる）
@@ -764,10 +772,14 @@ final class UploadViewModel: ObservableObject {
     private func savePlaces(in drafts: UploadDraftStore, for owner: String) {
         guard let saved = drafts.draft(for: owner)?.items, saved.count == items.count else { return }
         var records: [String: DraftPlaceStore.Record] = [:]
-        for (photo, item) in zip(items, saved) where photo.prepared.coords == nil {
+        for (photo, item) in zip(items, saved) {
             guard let key = item.key else { continue }
-            let record = DraftPlaceStore.Record(takenAt: photo.prepared.placeHint?.takenAt,
-                                                places: placeAnswers[photo.id]?.map(DraftPlaceStore.Place.init) ?? savedPlaces[photo.id])
+            // 撮った時刻は位置のある写真の分も残す（ほかの写真が「同じ頃か」を決める。位置は下書きにある約1kmの値だけ）
+            var record = DraftPlaceStore.Record(takenAt: photo.prepared.placeHint?.takenAt,
+                                                takenAtIsExact: photo.prepared.placeHint?.takenAtIsExact == true ? true : nil)
+            if photo.prepared.coords == nil {
+                record.places = placeAnswers[photo.id]?.map(DraftPlaceStore.Place.init) ?? savedPlaces[photo.id]
+            }
             if record != .init() { records[key] = record }
         }
         drafts.places(for: owner)?.write(records)
@@ -1614,17 +1626,20 @@ final class UploadViewModel: ObservableObject {
             }
             return false
         }
-        let places = drafts.places(for: draftOwner)?.read() ?? [:]
+        // 自動の書きかけ、送信の控えから戻すときは、元の下書きの控えを読む（読まずに保存し直すと、見つけてあった候補が消える）。
+        // 元の下書きの続きと見なさなかった回は、新しい1件なので控えは無い
+        let continues = slot == .auto || isSend(slot)
+        let places = (continues ? self.drafts : drafts)?.places(for: draftOwner)?.read() ?? [:]
         for (index, saved) in restorable.enumerated() {
             var prepared = ImagePreparer.Prepared(
                 data: images[index], fileName: saved.fileName, contentType: saved.contentType,
                 exif: saved.exif, coords: saved.coords, takenOn: saved.takenOn,
                 dominantColor: saved.dominantColor, thumbnail: thumbnails[index])
-            // 下書きに残した撮った時刻と、下書きの間に見つけた候補（位置情報の無い写真だけ・`DraftPlaceStore`）
-            let place = prepared.coords == nil ? saved.key.flatMap { places[$0] } : nil
-            if let takenAt = place?.takenAt { prepared.placeHint = PhotoPlaceHint(takenAt: takenAt) }
+            // 下書きに残した撮った時刻と、下書きの間に見つけた候補（候補は位置情報の無い写真だけ・`DraftPlaceStore`）
+            let place = (continues ? saved.savedKey : saved.key).flatMap { places[$0] }
+            if let hint = place?.hint { prepared.placeHint = hint }
             var photo = PendingPhoto(prepared: prepared)
-            savedPlaces[photo.id] = place?.places
+            if prepared.coords == nil { savedPlaces[photo.id] = place?.places }
             photo.title = saved.title
             photo.caption = saved.caption
             photo.restorePlace(location: saved.location, photoPlaceName: saved.photoPlaceName,

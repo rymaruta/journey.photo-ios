@@ -111,7 +111,7 @@ enum PlaceCandidates {
 
     /// 写真の字から。**観光スポットの名前に確かに当たったものだけ**（人の名前、表札、店の名前は、名前の表に無いので出ない）。
     /// - 「角島大橋 5km」のような、よそを指す道しるべの行は読まない
-    /// - 同じ頃の写真の位置（`anchor`）があれば、離れた場所は出さない（ポスターや土産の字）
+    /// - 確かに同じ頃の写真の位置（`anchor`・`PhotoPlaceHints.Center.isSure`）があれば、離れた場所は出さない（ポスターや土産の字）
     /// - 無ければ、書いてある場所が3つまでで、互いに近いときだけ（案内板や旅の本の写真では、どこか決められない）
     static func fromText(_ lines: [ImageTextLine], in catalog: ScreenshotPlaceCatalog, anchor: Photo.Coords?) -> [PlaceCandidate] {
         let distances = lines.filter { isDistance($0.texts.first ?? "") }
@@ -126,6 +126,14 @@ enum PlaceCandidates {
             trusted = spots.count <= textLimit && together ? spots : []
         }
         return trusted.prefix(textLimit).map { PlaceCandidate(place: .spot($0), source: .text) }
+    }
+
+    /// 写真の字の場所と、同じ頃の写真の位置（`center`）が離れていたら、位置の方の候補を下げる。
+    /// 確かな位置と合わない字は `fromText` がもう落としているので、ここに残る食い違いは位置の方が当てにならない
+    static func agreeing(_ found: [PlaceCandidate], center: Photo.Coords?) -> [PlaceCandidate] {
+        let texts = found.filter { $0.source == .text }
+        guard !texts.isEmpty, !texts.contains(where: { near($0.coords, center) }) else { return found }
+        return found.filter { $0.source != .sameTime }
     }
 
     private static func near(_ a: Photo.Coords?, _ b: Photo.Coords?) -> Bool {
@@ -175,7 +183,7 @@ enum PlaceCandidates {
     /// 探し終えた結果
     struct Outcome: Equatable, Sendable {
         var found: [PlaceCandidate]
-        /// 最後まで調べられたか（圏外で観光スポットの一覧を読めなかった回は false。あとで探し直す）
+        /// 最後まで調べられたか（圏外や時間切れで、一覧、近くの場所、字のどれかを読めなかった回は false。あとで探し直す）
         var isComplete = true
     }
 

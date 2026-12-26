@@ -11,6 +11,8 @@ final class UploadPlaceCandidatesModel: ObservableObject {
     @Published private(set) var searches: [UUID: PlaceCandidates.Search] = [:]
     /// 候補から入れた名前。欄がこのままの間は「候補から入れました　変える」
     @Published private(set) var picked: [UUID: String] = [:]
+    /// 候補を押す前に、本人が撮影地を空にしていたか
+    private var clearedBefore: [UUID: Bool] = [:]
     /// 下書きの間に見つけてあった候補の写真（言い方だけ替える）
     private(set) var fromDraft = Set<UUID>()
     /// 候補が見つからなかったときの、同じ投稿の写真
@@ -34,10 +36,24 @@ final class UploadPlaceCandidatesModel: ObservableObject {
     func tracks(_ id: UUID) -> Bool { searches[id] != nil }
 
     func area(for item: PendingPhoto, attaches: Bool) -> PlaceCandidates.Area {
-        PlaceCandidates.area(searches[item.id], location: item.location, picked: picked[item.id], attaches: attaches)
+        // 選んだ場所が残っている間だけ「候補から入れました」（書き換えると欄が座標と結びを外す。同じ字に打ち直しても戻らない）
+        let keeps = item.pickedCoords != nil || item.pickedSpot != nil
+        return PlaceCandidates.area(searches[item.id], location: item.location, picked: keeps ? picked[item.id] : nil,
+                                    attaches: attaches)
     }
 
-    func notePicked(_ candidate: PlaceCandidate, for id: UUID) { picked[id] = candidate.name }
+    /// 候補を押した。`item` は押す前の写真（「変える」で戻す）
+    func notePicked(_ candidate: PlaceCandidate, for item: PendingPhoto) {
+        picked[item.id] = candidate.name
+        clearedBefore[item.id] = item.locationClearedByUser
+    }
+
+    /// 「変える」: 押す前に戻す。**本人が撮影地を空にした扱いにしない**（すると「1つの投稿」で、ほかの写真に
+    /// 自動で入った撮影地と位置まで空で上書きする）
+    func undoPick(_ item: inout PendingPhoto) {
+        item.dropPickedPlace(clearedByUser: clearedBefore[item.id] ?? false)
+        picked[item.id] = nil
+    }
 
     /// 外から借りる口
     struct Finder {
@@ -62,7 +78,7 @@ final class UploadPlaceCandidatesModel: ObservableObject {
         guard attaches else { return }
         // 下書きの間に探して、無かった写真: 探している札を出さない
         for item in shown where wants(item) && searches[item.id] == nil && finder.saved(item.id)?.isEmpty == true {
-            settle(item.id, [], with: ids, finder)
+            settle(item.id, [], with: ids)
         }
         let wanted = shown.filter { item in
             guard wants(item) else { return false }
@@ -79,27 +95,24 @@ final class UploadPlaceCandidatesModel: ObservableObject {
                 if Task.isCancelled { return }
                 if !restored.isEmpty {
                     fromDraft.insert(item.id)
-                    settle(item.id, restored, with: ids, finder)
+                    // 今の索引に無くて落ちた候補があっても、下書きの控えは減らさない（答えとして渡さない）
+                    settle(item.id, restored, with: ids)
                     continue
                 }
             }
             let outcome = await AsyncTimeout.firstWithin(seconds: limit) { await finder.find(item) }
             // 画面を閉じた・写真が替わった。探しかけのまま残し、次の回で続ける
             if Task.isCancelled { return }
-            if let outcome, outcome.isComplete || !outcome.found.isEmpty {
-                settle(item.id, outcome.found, with: ids, finder)
-            } else {
-                searchedWith[item.id] = ids
-                searches[item.id] = .done([])
-            }
+            // 途中までの札は出す。答えとして残すのは、最後まで調べられた回だけ
+            settle(item.id, outcome?.found ?? [], with: ids)
+            if let outcome, outcome.isComplete { finder.answered(outcome.found, item.id) }
         }
         await loadPhotos(finder.details)
     }
 
-    private func settle(_ id: UUID, _ found: [PlaceCandidate], with ids: [UUID], _ finder: Finder) {
+    private func settle(_ id: UUID, _ found: [PlaceCandidate], with ids: [UUID]) {
         searchedWith[id] = ids
         searches[id] = .done(found)
-        finder.answered(found, id)
     }
 
     /// 札の写真（索引の行は写真を持たない）。名前を先に出し、写真は読めたら入る

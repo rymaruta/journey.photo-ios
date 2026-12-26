@@ -51,13 +51,13 @@ final class PlaceCandidateSearch {
     private let sources: Sources
     /// 読み終えた字（写真ごと。ほかの写真を足して探し直すときに、読み直さない）
     private var lines: [UUID: [ImageTextLine]] = [:]
-    /// いま探している1枚で、観光スポットの一覧を読めなかった
-    private var missedSpots = false
+    /// いま探している1枚で、最後まで調べられなかった（観光スポットの一覧、近くの場所、写真の字のどれかを読めなかった）
+    private var isPartial = false
 
     init(sources: Sources, hints: UploadPlaceHintsModel? = nil) {
         self.sources = sources
         self.hints = hints ?? UploadPlaceHintsModel(findNearby: { center in
-            await AsyncTimeout.firstWithin(seconds: Self.networkLimit) { await NearbyPlaceFinder.places(around: center) } ?? []
+            await AsyncTimeout.firstWithin(seconds: Self.networkLimit) { await NearbyPlaceFinder.places(around: center) }
         })
     }
 
@@ -84,13 +84,14 @@ final class PlaceCandidateSearch {
     /// `item` の候補（確かな順）。`items` は同じ投稿の写真
     func find(for item: PendingPhoto, in items: [PendingPhoto], attaches: Bool) async -> PlaceCandidates.Outcome {
         guard attaches, item.prepared.coords == nil else { return .init(found: []) }
-        missedSpots = false
+        isPartial = false
         let steps = [
             PlaceCandidateStep(source: .sameTime) { await self.sameTime(item, in: items) },
             PlaceCandidateStep(source: .text) { await self.text(item, in: items) },
         ]
-        let found = await PlaceCandidates.run(steps + extraSteps(item))
-        return .init(found: found, isComplete: !missedSpots)
+        let all = await PlaceCandidates.run(steps + extraSteps(item))
+        let found = PlaceCandidates.agreeing(all, center: hints.center(for: item, in: items, attaches: true)?.coords)
+        return .init(found: found, isComplete: !isPartial)
     }
 
     /// 下書きの間に見つけた場所を、今の索引で候補に戻す
@@ -104,10 +105,11 @@ final class PlaceCandidateSearch {
     private func sameTime(_ item: PendingPhoto, in items: [PendingPhoto]) async -> [PlaceCandidate] {
         await hints.refresh(wanted: [item], in: items, attaches: true)
         guard !Task.isCancelled, let center = hints.center(for: item, in: items, attaches: true) else { return [] }
+        if hints.nearbyByKey[PhotoPlaceHints.cacheKey(center.coords)] == nil { isPartial = true }
         if hints.spotIndex == nil {
             let index = await sources.spots()
             // 読めなかった回は覚えない（電波が戻ってから探し直せるように）
-            if index.isEmpty { missedSpots = true } else { hints.useSpots(index) }
+            if index.isEmpty { isPartial = true } else { hints.useSpots(index) }
         }
         return PlaceCandidates.sameTime(center: center.coords, nearSpots: hints.nearSpots(around: center.coords),
                                         nearby: hints.nearby(for: item, in: items, attaches: true))
@@ -116,16 +118,22 @@ final class PlaceCandidateSearch {
     private func text(_ item: PendingPhoto, in items: [PendingPhoto]) async -> [PlaceCandidate] {
         if lines[item.id] == nil {
             let read = await sources.readLines(item.prepared.data)
-            // 途中で止めた回は覚えない
             guard !Task.isCancelled else { return [] }
-            lines[item.id] = read ?? []
+            // 読み切れなかった回は「字が無かった」と覚えない
+            guard let read else {
+                isPartial = true
+                return []
+            }
+            lines[item.id] = read
         }
         guard let read = lines[item.id], !read.isEmpty else { return [] }
         guard let catalog = await sources.catalog(), !Task.isCancelled else {
-            missedSpots = true
+            isPartial = true
             return []
         }
-        let anchor = hints.center(for: item, in: items, attaches: true)?.coords
+        // 確かな位置だけが、字の場所を消せる
+        let center = hints.center(for: item, in: items, attaches: true)
+        let anchor = center?.isSure == true ? center?.coords : nil
         return await OffMain.run { PlaceCandidates.fromText(read, in: catalog, anchor: anchor) }
     }
 }

@@ -39,10 +39,11 @@ final class PlaceCandidatesTests: XCTestCase {
             .map { PlaceCandidate(place: .spot($0), source: source) }
     }
 
-    private func photo(_ byte: UInt8 = 1, coords: Photo.Coords? = nil, takenAt: Date? = nil) -> PendingPhoto {
+    private func photo(_ byte: UInt8 = 1, coords: Photo.Coords? = nil, takenAt: Date? = nil,
+                       exact: Bool = false) -> PendingPhoto {
         var prepared = ImagePreparer.Prepared(data: Data(repeating: byte, count: 16), fileName: "p\(byte).jpg",
                                               contentType: "image/jpeg", exif: nil, coords: coords, takenOn: nil)
-        prepared.placeHint = PhotoPlaceHint(exactCoords: coords, takenAt: takenAt)
+        prepared.placeHint = PhotoPlaceHint(exactCoords: coords, takenAt: takenAt, takenAtIsExact: exact)
         return PendingPhoto(prepared: prepared)
     }
 
@@ -147,11 +148,12 @@ final class PlaceCandidatesTests: XCTestCase {
 
     // MARK: - 3. 探す
 
-    private func search(lines: @escaping (Data) async -> [ImageTextLine]?, library: Photo.Coords? = nil,
+    private func search(lines: @escaping (Data) async -> [ImageTextLine]?, library: PhotoPlaceHints.Stay? = nil,
+                        nearby: [NearbyPlace]? = [],
                         offline: Bool = false) throws -> PlaceCandidateSearch {
         let index = offline ? [] : try index()
         let catalog = offline ? nil : try catalog()
-        let hints = UploadPlaceHintsModel(findNearby: { _ in [] }, libraryCoordsNear: { _ in library }, canReadLibrary: { true })
+        let hints = UploadPlaceHintsModel(findNearby: { _ in nearby }, libraryCoordsNear: { _ in library }, canReadLibrary: { true })
         return PlaceCandidateSearch(sources: .init(readLines: lines, spots: { index }, catalog: { catalog }), hints: hints)
     }
 
@@ -166,14 +168,14 @@ final class PlaceCandidatesTests: XCTestCase {
         XCTAssertEqual(reads, 0, "オフの回と、位置のある写真では読まない")
         let first = await finder.find(for: item, in: [item], attaches: true)
         XCTAssertEqual(first.found.map(\.name), ["角島大橋"])
-        // 京都の写真を足した: 読み直さず、位置に合わない字を下げる
+        // 時刻の分からない京都の写真を足した: 読み直さず、字の場所も消さない。離れた京都の候補は出さない
         let again = await finder.find(for: item, in: [item, located], attaches: true)
-        XCTAssertEqual(again.found.map(\.name), ["清水寺", "伏見稲荷大社"])
+        XCTAssertEqual(again.found.map(\.name), ["角島大橋"])
         XCTAssertEqual(reads, 1)
     }
 
     func testSearchUsesTheLibraryPosition() async throws {
-        let finder = try search(lines: { _ in nil }, library: Photo.Coords(lat: 34.99, lng: 135.79))
+        let finder = try search(lines: { _ in [] }, library: .init(coords: kyoto, isSameTime: true))
         let item = photo(takenAt: Date(timeIntervalSince1970: 1_800_000_000))
         let found = await finder.find(for: item, in: [item], attaches: true)
         XCTAssertEqual(found.found.first?.name, "清水寺")
@@ -182,6 +184,104 @@ final class PlaceCandidatesTests: XCTestCase {
         let none = await finder.find(for: untimed, in: [untimed], attaches: true)
         XCTAssertTrue(none.found.isEmpty)
         XCTAssertTrue(none.isComplete)
+    }
+
+    private let kyoto = Photo.Coords(lat: 34.99, lng: 135.79)
+    private let sometime = Date(timeIntervalSince1970: 1_800_000_000)
+
+    /// 字と位置が食い違うとき: 確かな位置なら字（ポスター）を、確かでない位置なら位置の方を下げる
+    func testUncertainPositionNeverRemovesTheText() async throws {
+        func names(_ item: PendingPhoto, _ others: [PendingPhoto] = [], stay: PhotoPlaceHints.Stay? = nil,
+                   text: String = "角島大橋") async throws -> [String] {
+            let finder = try search(lines: { _ in ScreenshotPlaces.lines(from: text) }, library: stay)
+            return await finder.find(for: item, in: [item] + others, attaches: true).found.map(\.name)
+        }
+        let poster = try await names(photo(takenAt: sometime, exact: true), stay: .init(coords: kyoto, isSameTime: true))
+        XCTAssertEqual(poster, ["清水寺", "伏見稲荷大社"])
+        let noOffset = try await names(photo(takenAt: sometime), stay: .init(coords: kyoto, isSameTime: true))
+        XCTAssertEqual(noOffset, ["角島大橋"], "時差の無い時刻でずれた位置が、看板の場所を消した")
+        let outing = try await names(photo(takenAt: sometime, exact: true), stay: .init(coords: kyoto, isSameTime: false))
+        XCTAssertEqual(outing, ["角島大橋"], "出かける前と帰った後の家の位置が、看板の場所を消した")
+        let untimed = try await names(photo(), [photo(2, coords: kyoto)])
+        XCTAssertEqual(untimed, ["角島大橋"], "時刻の分からない写真の位置が、看板の場所を消した")
+        // 食い違わなければ、確かでない位置の候補も並ぶ
+        let agrees = try await names(photo(takenAt: sometime), stay: .init(coords: kyoto, isSameTime: true), text: "伏見稲荷大社")
+        XCTAssertEqual(agrees, ["伏見稲荷大社", "清水寺"])
+        let noText = try await names(photo(takenAt: sometime), stay: .init(coords: kyoto, isSameTime: false), text: "")
+        XCTAssertEqual(noText, ["清水寺", "伏見稲荷大社"])
+    }
+
+    /// 字を読み切れなかった回、近くの場所を引けなかった回は、最後まで調べたことにしない。字は次に読み直す
+    func testPartialSearchIsNotComplete() async throws {
+        var reads = 0
+        let finder = try search(lines: { _ in reads += 1; return reads == 1 ? nil : ScreenshotPlaces.lines(from: "角島大橋") })
+        let item = photo()
+        let first = await finder.find(for: item, in: [item], attaches: true)
+        XCTAssertEqual(first, .init(found: [], isComplete: false))
+        let second = await finder.find(for: item, in: [item], attaches: true)
+        XCTAssertEqual(second.found.map(\.name), ["角島大橋"])
+        XCTAssertTrue(second.isComplete)
+
+        let timed = photo(takenAt: sometime)
+        let offline = try search(lines: { _ in [] }, library: .init(coords: kyoto, isSameTime: true), nearby: nil)
+        let partial = await offline.find(for: timed, in: [timed], attaches: true)
+        XCTAssertEqual(partial.found.map(\.name), ["清水寺", "伏見稲荷大社"], "分かった分は出す")
+        XCTAssertFalse(partial.isComplete)
+        // 途中までの札は画面に出すが、答えとして残さない
+        let model = UploadPlaceCandidatesModel()
+        await model.refresh(shown: [timed], in: [timed], attaches: true, using: .init(
+            find: { _ in partial }, answered: { _, _ in XCTFail("途中までの答えを残した") }))
+        XCTAssertTrue(model.area(for: timed, attaches: true).isCards)
+    }
+
+    /// 「変える」は押す前に戻す。1つの投稿で、ほかの写真に自動で入った撮影地と位置を空にしない
+    func testChangeAfterPickingRestoresTheState() throws {
+        let candidate = try candidates("tsunoshima")[0]
+        let model = UploadPlaceCandidatesModel()
+        func pick(_ lead: inout PendingPhoto) {
+            model.notePicked(candidate, for: lead)
+            lead.location = candidate.name
+            lead.pickedCoords = candidate.coords
+        }
+        var lead = photo()
+        var other = photo(2, coords: kyoto)
+        other.fillAutomatically("京都市, 京都府")
+        pick(&lead)
+        XCTAssertEqual(model.area(for: lead, attaches: true), .picked)
+        model.undoPick(&lead)
+        XCTAssertTrue(lead.hasNoPlace)
+        XCTAssertNil(lead.pickedCoords)
+        other.copySharedFields(from: lead)
+        XCTAssertEqual(other.location, "京都市, 京都府")
+        XCTAssertEqual(other.coordsToSend(spots: []), kyoto)
+        // 押す前に本人が空にしていたなら、その扱いに戻る
+        lead.location = "どこか"
+        lead.location = ""
+        pick(&lead)
+        model.undoPick(&lead)
+        XCTAssertTrue(lead.locationClearedByUser)
+    }
+
+    /// 名前が同じでも、選んだ場所が外れていたら「候補から入れました」と言わない
+    func testSameNameTypedByHandIsNotPicked() async throws {
+        let found = try candidates("tsunoshima")
+        let model = UploadPlaceCandidatesModel()
+        var item = photo()
+        await refresh(model, [item]) { _ in found }
+        model.notePicked(found[0], for: item)
+        item.location = "角島大橋"
+        item.pickedCoords = found[0].coords
+        XCTAssertEqual(model.area(for: item, attaches: true), .picked)
+        item.pickedCoords = nil
+        XCTAssertEqual(model.area(for: item, attaches: true), .cards(found, query: "角島大橋"), "押し直せる")
+    }
+
+    /// 札が出たときだけ、打っている欄へ送り直す（下がるときは高さを残すので欄は動かない）
+    func testFieldIsFollowedOnlyWhenCardsAppear() {
+        let cards = UploadDetails.placeCardsRow(UUID())
+        XCTAssertTrue(UploadDetails.placeRowsMoveField(old: [""], new: ["", cards]))
+        XCTAssertFalse(UploadDetails.placeRowsMoveField(old: ["", cards], new: [""]))
+        XCTAssertTrue(UploadDetails.placeRowsMoveField(old: ["", cards], new: ["sp_1|true"]), "観光スポットの札は今までどおり")
     }
 
     /// 圏外で観光スポットの一覧を読めなかった回を「無かった」と覚えない

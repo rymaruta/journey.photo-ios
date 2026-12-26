@@ -140,24 +140,32 @@ enum PhotoPlaceHints {
     }
 
     /// 前後90分の外でも「同じ所に居た」と言える間（前と後ろのどちらも、この時間の中に写真があるとき）
-    static let stayWindow: TimeInterval = 6 * 60 * 60
+    static let stayWindow: TimeInterval = 3 * 60 * 60
     /// 前と後ろの写真がこれより近ければ、間もそこに居たと見る（km）
     static let stayKm: Double = 1
 
-    /// 端末の写真から決める、その時刻に居た所（2026-12-26）。
+    /// 端末の写真から決めた、その時刻に居た所
+    struct Stay: Equatable, Sendable {
+        let coords: Photo.Coords
+        /// 前後90分の写真で決まったか（前と後ろの写真から推した所は false）
+        let isSameTime: Bool
+    }
+
+    /// その時刻に居た所（2026-12-26）。
     /// 1. 前後90分のいちばん近い写真（`nearestInTime`）
     /// 2. 無ければ、**同じ日の前と後ろの写真がどちらも同じ所**（`stayWindow` の中、`stayKm` 以内）のとき、近い方の位置。
     ///    🔴 片側だけの遠い時刻の写真は使わない。朝に京都、夕方に大阪の日の昼は、どちらでも当て推量になる
     static func placeAt(_ target: Date, among shots: [(date: Date, coords: Photo.Coords)],
-                        calendar: Calendar = .current) -> Photo.Coords? {
-        if let near = nearestInTime(to: target, among: shots) { return near }
+                        calendar: Calendar = .current) -> Stay? {
+        if let near = nearestInTime(to: target, among: shots) { return Stay(coords: near, isSameTime: true) }
         let sameDay = shots.filter {
             abs($0.date.timeIntervalSince(target)) <= stayWindow && calendar.isDate($0.date, inSameDayAs: target)
         }
         guard let before = sameDay.filter({ $0.date <= target }).max(by: { $0.date < $1.date }),
               let after = sameDay.filter({ $0.date > target }).min(by: { $0.date < $1.date }),
               TravelDistance.kilometers(from: before.coords, to: after.coords) <= stayKm else { return nil }
-        return target.timeIntervalSince(before.date) <= after.date.timeIntervalSince(target) ? before.coords : after.coords
+        let nearer = target.timeIntervalSince(before.date) <= after.date.timeIntervalSince(target) ? before : after
+        return Stay(coords: nearer.coords, isSameTime: false)
     }
 
     /// EXIF の撮影日時（`2026:09:13 08:21:05`）を時刻にする。時差（`+09:00`）が読めればそれで、
@@ -198,6 +206,10 @@ enum PhotoPlaceHints {
         /// `coords` が丸める前の位置か
         let exact: Bool
         let source: Source
+        /// その写真をここで撮ったと言えるか（2026-12-26）。写真そのものの位置か、**どちらの時刻も確かで**前後90分の写真の位置だけ。
+        /// 時差の無い撮影日時、保存した時刻、時刻の無い写真、前と後ろから推した所は false。
+        /// 🔴 false の位置で、写真の字から分かった場所を消さない（`PlaceCandidates.agreeing`）
+        let isSure: Bool
     }
 
     /// 写真1枚ぶんの材料
@@ -219,9 +231,9 @@ enum PhotoPlaceHints {
     ///    90分より離れているなら、別の日や別の所の写真かもしれないので使わない）
     ///
     /// 🔴 **「地図に位置を載せる」がオフなら探さない**（オフは「写真の位置を使わない」・今までの決まりと同じ線）
-    static func center(for shot: Shot, in post: [Shot], library: Photo.Coords?, attaches: Bool) -> Center? {
+    static func center(for shot: Shot, in post: [Shot], library: Stay?, attaches: Bool) -> Center? {
         guard attaches else { return nil }
-        if let own = shot.bestCoords { return Center(coords: own, exact: shot.hasExact, source: .photo) }
+        if let own = shot.bestCoords { return Center(coords: own, exact: shot.hasExact, source: .photo, isSure: true) }
         let others = post.filter { $0.id != shot.id && $0.bestCoords != nil }
         if let target = shot.hint?.takenAt {
             var best: (gap: TimeInterval, shot: Shot)?
@@ -232,13 +244,17 @@ enum PhotoPlaceHints {
                 if best == nil || gap < best!.gap { best = (gap, other) }
             }
             if let found = best?.shot, let coords = found.bestCoords {
-                return Center(coords: coords, exact: found.hasExact, source: .otherPhoto)
+                return Center(coords: coords, exact: found.hasExact, source: .otherPhoto,
+                              isSure: shot.hint?.takenAtIsExact == true && found.hint?.takenAtIsExact == true)
             }
         }
-        if let library { return Center(coords: library, exact: true, source: .library) }
+        if let library {
+            return Center(coords: library.coords, exact: true, source: .library,
+                          isSure: library.isSameTime && shot.hint?.takenAtIsExact == true)
+        }
         let untimed = others.first { shot.hint?.takenAt == nil || $0.hint?.takenAt == nil }
         if let other = untimed, let coords = other.bestCoords {
-            return Center(coords: coords, exact: other.hasExact, source: .otherPhoto)
+            return Center(coords: coords, exact: other.hasExact, source: .otherPhoto, isSure: false)
         }
         return nil
     }

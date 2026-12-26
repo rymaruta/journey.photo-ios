@@ -1036,8 +1036,8 @@ struct UploadView: View {
                     }
                 }
             }
-            .onChange(of: autoSpotLayoutKey) { _, _ in
-                guard let field = focusedField else { return }
+            .onChange(of: autoSpotLayoutKey) { old, new in
+                guard let field = focusedField, UploadDetails.placeRowsMoveField(old: old, new: new) else { return }
                 // 札を描いた後の回に送る（札の高さが決まってから欄の位置を求めさせる）
                 DispatchQueue.main.async {
                     withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
@@ -1759,6 +1759,8 @@ struct UploadView: View {
     /// 変わったら打っている欄へ送り直す（`form` の `onChange`・#607）
     private var autoSpotLayoutKey: [String] {
         model.items.map { item in model.autoSpotRow(for: item).map { "\($0.spotId)|\($0.on)" } ?? "" }
+            + shownItems.filter { placeCandidates.area(for: $0, attaches: model.attachesLocation).isTall }
+                .map { UploadDetails.placeCardsRow($0.id) }
     }
 
     /// 「撮影スポット「◯◯」に結ぶ」（2026-10-31 判断・journey.photo-ios#425・板 UploadIOS）。
@@ -2098,11 +2100,11 @@ struct UploadView: View {
                               fromDraft: placeCandidates.fromDraft.contains(item.id),
                               holds: focusedField != nil, disabled: model.isWorking,
                               onPick: { candidate in
-                                  placeCandidates.notePicked(candidate, for: item.id)
+                                  placeCandidates.notePicked(candidate, for: item)
                                   placeChipPicks[item.id] = candidate.chip
                               },
                               // 欄を空にして、候補の札に戻す（打ちたい人は欄を押す）
-                              onChange: { model.photoBinding(item).wrappedValue.location = "" },
+                              onChange: { placeCandidates.undoPick(&model.photoBinding(item).wrappedValue) },
                               rest: { VStack(alignment: .leading, spacing: 6) { placeStatus(item) }.viewTypeBoundary() })
     }
 

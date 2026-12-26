@@ -25,8 +25,15 @@ struct DraftPlaceStore {
     struct Record: Codable, Equatable, Sendable {
         /// 撮った時刻（同じ頃の写真の位置から探すため）
         var takenAt: Date?
+        /// その時刻が確かか（`PhotoPlaceHint.takenAtIsExact`）。無ければ確かとしない
+        var takenAtIsExact: Bool?
         /// 見つけた場所。nil はまだ探していない、空は探したが無かった
         var places: [Place]?
+
+        /// 撮った時刻の手がかり（位置は残していない）
+        var hint: PhotoPlaceHint? {
+            takenAt.map { PhotoPlaceHint(takenAt: $0, takenAtIsExact: takenAtIsExact == true) }
+        }
     }
 
     static let filePrefix = "draft-places-"

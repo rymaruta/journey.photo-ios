@@ -126,8 +126,8 @@ enum PhotoLibrary {
     ///
     /// **許可が無ければ読まない**（ここで許可を尋ねない）。読むのは撮影日時と位置だけで、画像は読まない。
     /// 位置は**端末の中だけ**で使う（サーバーへは送らない。Apple の地図に渡すのは呼び手が約1kmに丸めた位置）。
-    /// 重くしない: 前後6時間の写真だけを PhotoKit に絞らせる。画面の処理（MainActor）の外で読む
-    static func coords(takenNear date: Date) async -> Photo.Coords? {
+    /// 重くしない: 前後3時間の写真だけを PhotoKit に絞らせる。画面の処理（MainActor）の外で読む
+    static func coords(takenNear date: Date) async -> PhotoPlaceHints.Stay? {
         guard canRead(status) else { return nil }
         return await Task.detached(priority: .utility) {
             let window = PhotoPlaceHints.stayWindow

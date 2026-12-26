@@ -124,6 +124,17 @@ enum UploadDetails {
         return changed.contains { !below.contains($0) }
     }
 
+    private static let placeCardsPrefix = "cards|"
+    /// 撮影地の候補の札が出ている写真の行（打っている欄を見失わせない鍵・`UploadView.autoSpotLayoutKey`）
+    static func placeCardsRow(_ id: UUID) -> String { placeCardsPrefix + id.uuidString }
+
+    /// 撮影地の欄の下が変わったときに、打っている欄へ送り直すか。候補の札は**出たときだけ**。下がるときは
+    /// `PlaceCandidateSection` が高さを残すので欄は動かない（送ると、動いていない欄が跳ねる）
+    static func placeRowsMoveField(old: [String], new: [String]) -> Bool {
+        func others(_ rows: [String]) -> [String] { rows.filter { !$0.hasPrefix(placeCardsPrefix) } }
+        return others(old) != others(new) || !Set(new).subtracting(old).isEmpty
+    }
+
     /// 「ライブラリから選ぶ」を押したときに `showLibrary` に入れる値の順。
     /// **立ったままなら一度下ろしてから立てる**（true に true を入れても変化にならず、開かない）
     static func libraryOpenSteps(isPresented: Bool) -> [Bool] {

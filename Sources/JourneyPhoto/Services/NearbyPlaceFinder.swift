@@ -4,7 +4,7 @@ import MapKit
 /// 写真の近くの場所を Apple の地図（MapKit）から引く（撮影地の候補・`PhotoPlaceHints`・2026-12-14）。
 ///
 /// - **渡すのは約1kmに丸めた位置だけ**（`PhotoPlaceHints.requestCenter`）。近い順に並べ直すのは呼び手が端末の中で行う
-/// - **当サイトのサーバーを通らない**（費用は増えない）。引けなかった・圏外のときは空（候補が出ないだけ）
+/// - **当サイトのサーバーを通らない**（費用は増えない）。引けなかった・圏外のときは nil（候補が出ないだけ）
 /// - 撮影地にならない種類（ATM、駐車場、病院、コンビニなど）は頼む時点で外す
 @MainActor
 enum NearbyPlaceFinder {
@@ -25,15 +25,20 @@ enum NearbyPlaceFinder {
         .bakery, .brewery, .cafe, .foodMarket, .nightlife, .restaurant, .winery,
     ]
 
-    /// 近くの地点（並べ直す前）
-    static func places(around center: Photo.Coords) async -> [NearbyPlace] {
+    /// 近くの地点（並べ直す前）。**引けなかった回は nil、近くに何も無い回は空**（引けなかった回を「無かった」と覚えない）
+    static func places(around center: Photo.Coords) async -> [NearbyPlace]? {
         let rounded = PhotoPlaceHints.requestCenter(center)
         let request = MKLocalPointsOfInterestRequest(
             center: CLLocationCoordinate2D(latitude: rounded.lat, longitude: rounded.lng),
             radius: PhotoPlaceHints.requestRadiusMeters
         )
         request.pointOfInterestFilter = MKPointOfInterestFilter(excluding: excluded)
-        guard let response = try? await MKLocalSearch(request: request).start() else { return [] }
+        let response: MKLocalSearch.Response
+        do {
+            response = try await MKLocalSearch(request: request).start()
+        } catch {
+            return (error as? MKError)?.code == .placemarkNotFound ? [] : nil
+        }
         return response.mapItems.compactMap { item in
             guard let name = item.name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return nil }
             let coordinate = item.placemark.coordinate

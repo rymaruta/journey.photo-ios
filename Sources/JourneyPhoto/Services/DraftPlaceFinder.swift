@@ -156,17 +156,17 @@ final class DraftPlaceFinder {
         let url = store.imageURL(item)
         let data = await Task.detached(priority: .utility) { try? Data(contentsOf: url) }.value
         guard let data, !Task.isCancelled else { return }
-        let target = Self.photo(item, data: data, takenAt: records[key]?.takenAt)
+        let target = Self.photo(item, data: data, hint: records[key]?.hint)
         // 同じ下書きのほかの写真は、位置と時刻だけを使う（画像は読まない）
         let others = UploadDraftStore.restorable(draft).items.filter { $0.key != key }.map { other in
-            Self.photo(other, data: Data(), takenAt: other.key.flatMap { records[$0]?.takenAt })
+            Self.photo(other, data: Data(), hint: other.key.flatMap { records[$0]?.hint })
         }
         let outcome = await AsyncTimeout.firstWithin(seconds: Self.limit) {
             await search.find(for: target, in: [target] + others, attaches: true)
         }
         guard !Task.isCancelled, userId == owner else { return }
-        // 読み切れなかった回は「無かった」と覚えない
-        guard let outcome, outcome.isComplete || !outcome.found.isEmpty else { return }
+        // 最後まで調べられた回だけ残す（途中までの答えで確定すると、残りを二度と探さない）
+        guard let outcome, outcome.isComplete else { return }
         // 探している間に消えた、保存し直した、撮影地が入った下書きには書かない
         guard !library.hidden.contains(id), let latest = store.draft(for: owner),
               DraftPlaceStore.searchItems(of: latest).contains(where: { $0.key == key }) else { return }
@@ -177,10 +177,10 @@ final class DraftPlaceFinder {
         if !outcome.found.isEmpty { library.noteChanged() }
     }
 
-    private static func photo(_ item: UploadDraftStore.Item, data: Data, takenAt: Date?) -> PendingPhoto {
+    private static func photo(_ item: UploadDraftStore.Item, data: Data, hint: PhotoPlaceHint?) -> PendingPhoto {
         var prepared = ImagePreparer.Prepared(data: data, fileName: item.fileName, contentType: item.contentType, exif: nil,
                                               coords: item.coords, takenOn: item.takenOn)
-        prepared.placeHint = takenAt.map { PhotoPlaceHint(takenAt: $0) }
+        prepared.placeHint = hint
         return PendingPhoto(prepared: prepared)
     }
 }
