@@ -214,3 +214,24 @@ extension MapFraming {
         static let driftTolerance = 0.25
     }
 }
+
+/// 地図を開いて最初の1回だけ、写真の範囲へ寄せる印。**何かの理由で地図が一度動いたら、もう写真の範囲へは引き戻さない**
+/// （詳細から戻るたびに読み込みが走り直し、見ていた場所から引き戻していた）
+struct MapFirstFraming: Equatable {
+    private(set) var isDone = false
+
+    /// 語、場所、指で地図が動いた
+    mutating func moved() { isDone = true }
+
+    /// 現在地が取れた。静かに取り直しただけの回は地図が動いていないので、まだ寄せたことにしない
+    mutating func located(quiet: Bool) {
+        if !quiet { isDone = true }
+    }
+
+    /// 写真が読めた。まだどこへも寄せていなければ、寄せる枠を1回だけ返す
+    mutating func photosLoaded(_ frame: MapFraming.Frame?) -> MapFraming.Frame? {
+        guard !isDone, let frame else { return nil }
+        isDone = true
+        return frame
+    }
+}

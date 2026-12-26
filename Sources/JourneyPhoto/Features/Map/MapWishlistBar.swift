@@ -150,3 +150,22 @@ struct MapTripPlanCountLoader: View {
             }
     }
 }
+
+/// アプリが前面に戻ったことだけを知らせる見えない部品。`scenePhase` を地図の本体に見張らせると、
+/// 出入りのたびに地図ぜんぶを描き直すので、ここだけで読む。マップ、行きたい場所のシートと地図で使う。
+/// 通知の一覧を引き下ろしただけの出入りは知らせない（`SavedSpotsNearest.AwayMark`）
+struct MapReturnWatcher: View {
+    let onReturn: () -> Void
+
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var away = SavedSpotsNearest.AwayMark()
+
+    var body: some View {
+        Color.clear
+            .frame(width: 0, height: 0)
+            .accessibilityHidden(true)
+            .onChange(of: scenePhase) { _, phase in
+                if away.changed(isActive: phase == .active, isBackground: phase == .background) { onReturn() }
+            }
+    }
+}

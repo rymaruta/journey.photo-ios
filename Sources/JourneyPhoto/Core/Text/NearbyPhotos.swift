@@ -93,11 +93,16 @@ enum NearbyPhotos {
     ///     「全体を見る」を押した    → 下げる
     ///     利用者が地図を動かした    → 下げる
     ///     こちらが地図を動かした    → そのまま
+    ///     静かに取り直した          → 出ていなかったなら、出さない（地図は現在地に寄っていない）
     struct NoneNearbyBanner: Equatable {
         private(set) var dismissed = false
 
         mutating func located() { dismissed = false }
         mutating func showedAll() { dismissed = true }
+        /// 静かに取り直した位置を入れる前に呼ぶ。地図が現在地を追っているか、もう帯が出ている回はそのまま
+        mutating func relocatedQuietly(wasNoneNearby: Bool, followsLocation: Bool) {
+            if !wasNoneNearby, !followsLocation { dismissed = true }
+        }
         mutating func cameraMoved(byUser: Bool) {
             if byUser { dismissed = true }
         }

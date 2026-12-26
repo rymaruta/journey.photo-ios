@@ -15,6 +15,8 @@ import SwiftUI
 /// - 行きたい場所の側: 場所ごとに今日の日の入り（端末で計算）と、Pro の人には夕方の天気（光と天気の知らせと同じ口）。
 ///   行を押すと選ぶ／外す。作る口は、何も選んでいなければ全部から、選んだらその場所で作る流れの日付の段を開く。
 ///   押す回数: 行きたい場所から旅行プランを作るまで 3 → 2（札、作る）
+/// - 2026-12-26: マップがもう現在地を知っていれば、行を**近い順**に並べて距離を添える（`SavedSpotsNearest`）。眉は「現在地から近い順」。
+///   並びは開いたときの位置で決め、開いている間は動かさない（離れて戻った回に古ければ、1回だけ決め直す）。分からない回は今までのまま（ここでは位置を取らない・尋ねない）
 /// - 旅行プランの側: プランの一覧。押すとそのプランの日程を開く
 /// - 今までの行き先（ピンを選ぶ地図・旅行プランの一覧）は、それぞれの側のいちばん下の行から開く
 /// - 天気を出すときは Apple Weather の印と法的な出典を添える（WeatherKit の表示の決まり・`AppleWeatherAttributionRow`）
@@ -27,6 +29,8 @@ struct MapWishlistSheet: View {
     let photosKnown: Bool
     /// 札と同じ旅行プランの一覧（札が件数を読んでいる・読み直しもここで）
     @ObservedObject var plans: TripPlansModel
+    /// マップが知っている現在地（ここでは取らない）
+    let here: SavedSpotsNearest.Source
 
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var auth: AuthStore
@@ -36,6 +40,13 @@ struct MapWishlistSheet: View {
     @State private var detent: PresentationDetent = .medium
     /// 行きたい場所の行。読み終えるまで nil（骨組み）。写真をなめるのでメインの外で作る
     @State private var split: SavedSpotsMap.Split?
+    /// 出す順の行と距離（`split` と一緒に作る）
+    @State private var rows = SavedSpotsNearest.Rows(items: [], km: [:])
+    /// 開いたときに1回だけ決めた現在地。**あとから取り直されても替えない**（見ている行を動かさない）
+    @State private var origin: SavedSpotsNearest.Fix?
+    @State private var originSettled = false
+    /// 起点を決め直した回数（行を作り直す合図）
+    @State private var originRound = 0
     @State private var selection = SavedSpotsTrip.Selection()
     @State private var weather: Weather = .unknown
     /// 日の入りを計算した時刻（開いたとき）
@@ -57,20 +68,19 @@ struct MapWishlistSheet: View {
     }
 
     init(initialTab: MapWishlistSheetText.Tab, keys: Set<String>, photos: [Photo], officialSpots: [OfficialSpot],
-         photosKnown: Bool, plans: TripPlansModel) {
+         photosKnown: Bool, plans: TripPlansModel,
+         here: SavedSpotsNearest.Source) {
         self.initialTab = initialTab
         self.keys = keys
         self.photos = photos
         self.officialSpots = officialSpots
         self.photosKnown = photosKnown
+        self.here = here
         _plans = ObservedObject(wrappedValue: plans)
         _tab = State(initialValue: initialTab)
     }
 
-    private var items: [SavedSpotsMap.Item] {
-        guard let split else { return [] }
-        return split.pinned + split.unplaced
-    }
+    private var items: [SavedSpotsMap.Item] { rows.items }
 
     private var selectedItems: [SavedSpotsMap.Item] { selection.items(in: items) }
 
@@ -90,7 +100,8 @@ struct MapWishlistSheet: View {
             .viewTypeBoundary()
             .navigationDestination(isPresented: $showMap) {
                 if let split {
-                    SavedSpotsMapView(split: split, officialSpots: officialSpots, photos: photos, photosKnown: photosKnown)
+                    SavedSpotsMapView(split: split, officialSpots: officialSpots, photos: photos, photosKnown: photosKnown,
+                                      here: origin)
                 }
             }
             .navigationDestination(isPresented: $showAllPlans) { TripPlansView() }
@@ -115,8 +126,9 @@ struct MapWishlistSheet: View {
         // 先の画面を開いたら全部の高さにする（半分のまま日程や地図を読ませない）
         .onChange(of: showMap) { _, shown in if shown { detent = .large } }
         .onChange(of: showAllPlans) { _, shown in if shown { detent = .large } }
-        // シートの中の画面で行きたいを外したら、行を作り直す
-        .task(id: keys) { await loadItems() }
+        .background { MapReturnWatcher { renewOrigin() } }
+        .task(id: LoadKey(keys: keys, hasIndex: !officialSpots.isEmpty, photosKnown: photosKnown,
+                          round: originRound)) { await loadItems() }
         .task(id: auth.state) { await loadWeather() }
     }
 
@@ -179,10 +191,10 @@ struct MapWishlistSheet: View {
     @ViewBuilder
     private var wishes: some View {
         HStack(alignment: .center, spacing: JPSpace.s) {
-            Text(eyebrow: MapWishlistSheetText.eyebrow(showsWeather: showsWeather))
+            Text(eyebrow: MapWishlistSheetText.eyebrow(showsWeather: showsWeather, nearestFirst: rows.isNearestFirst))
                 .jpEyebrow()
-                // 天気を出すかが決まるまでは字を伏せる（「と天気」が後から足されて跳ねない）
-                .opacity(weather == .unknown ? 0 : 1)
+                // 字が決まるまでは伏せる（「と天気」や「近い順」に後から替わって跳ねない）
+                .opacity(eyebrowSettled ? 1 : 0)
             Spacer(minLength: JPSpace.xs)
             Button { startCreate() } label: {
                 Text(MapWishlistSheetText.createLabel(selected: selection.count))
@@ -220,9 +232,15 @@ struct MapWishlistSheet: View {
         }
     }
 
+    /// 眉の字が決まったか。近い順か決まるのは行ができたとき。近い順なら天気を待たない
+    private var eyebrowSettled: Bool {
+        split != nil && originSettled && (rows.isNearestFirst || weather != .unknown)
+    }
+
     private func row(_ item: SavedSpotsMap.Item, forecast: LightForecast.Place?) -> some View {
         let order = selection.number(of: item.key)
         let line = MapWishlistSheetText.line(for: item, forecast: forecast, now: now)
+        let distance = rows.distance(of: item)
         return Button { toggle(item) } label: {
             HStack(spacing: JPSpace.s) {
                 thumbnail(item)
@@ -231,7 +249,7 @@ struct MapWishlistSheet: View {
                         .jpSystemFont(15, weight: .semibold)
                         .foregroundStyle(WebTheme.text)
                         .lineLimit(1)
-                    secondLine(item, line: line)
+                    secondLine(item, line: line, distance: distance)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 mark(order: order, selectable: SavedSpotsTrip.canSelect(item))
@@ -244,7 +262,7 @@ struct MapWishlistSheet: View {
             Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(MapWishlistSheetText.rowAccessibility(name: item.name, line: line ?? item.subtitle,
+        .accessibilityLabel(MapWishlistSheetText.rowAccessibility(name: item.name, distance: distance, line: line ?? item.subtitle,
                                                                    selected: order != nil, order: order))
         .accessibilityHint(SavedSpotsTrip.canSelect(item) ? MapWishlistSheetText.rowHint : "")
         .accessibilityAddTraits(order != nil ? [.isButton, .isSelected] : .isButton)
@@ -257,8 +275,13 @@ struct MapWishlistSheet: View {
         return true
     }
 
+    private func secondLine(_ item: SavedSpotsMap.Item, line: String?, distance: String?) -> some View {
+        SpotDistanceLine(distance: distance) { detailLine(item, line: line) }
+            .font(JPFont.mono(12))
+    }
+
     @ViewBuilder
-    private func secondLine(_ item: SavedSpotsMap.Item, line: String?) -> some View {
+    private func detailLine(_ item: SavedSpotsMap.Item, line: String?) -> some View {
         if waitsForWeather(item) {
             Capsule()
                 .fill(WebTheme.border)
@@ -266,7 +289,6 @@ struct MapWishlistSheet: View {
                 .padding(.vertical, 3)
         } else if let text = line ?? item.subtitle {
             Text(text)
-                .font(JPFont.mono(12))
                 .foregroundStyle(WebTheme.text2)
                 .lineLimit(1)
         }
@@ -442,20 +464,49 @@ struct MapWishlistSheet: View {
 
     // MARK: - 読む
 
-    /// 行きたい場所の行を作る（マイページの「地図で見る」と同じ並べ方・写真をなめるのでメインの外で）
+    /// 行を作り直す合図: シートの中の画面で行きたいを外した、索引か写真が後から届いた（届く前の行は名前も座標も無い）、
+    /// 起点を決め直した
+    private struct LoadKey: Equatable {
+        let keys: Set<String>
+        let hasIndex: Bool
+        let photosKnown: Bool
+        let round: Int
+    }
+
+    /// 離れて戻った: 起点が古いか、まだ無ければ決め直す。選んだ場所と順は鍵で持っているので残る。
+    /// 決まるまで、行の順は動かさず距離だけ下げる
+    private func renewOrigin() {
+        guard !SavedSpotsNearest.isFresh(takenAt: origin?.takenAt, now: Date()) else { return }
+        rows = SavedSpotsNearest.withoutDistance(rows)
+        origin = nil
+        originSettled = false
+        originRound += 1
+    }
+
+    /// 行きたい場所の行を作る（分け方はマイページの「地図で見る」と同じ・位置が分かっていれば近い順・写真をなめるのでメインの外で）
     private func loadItems() async {
+        if !originSettled {
+            let found = await SavedSpotsNearest.settle(here)
+            // 待つ間に合図が変わった: 次の回が決める
+            guard !Task.isCancelled else { return }
+            origin = found
+            originSettled = true
+        }
         let keys = keys
         let photos = photos
         let index = officialSpots
-        let made = await OffMain.run {
-            SavedSpotsMap.split(places: ProfileSections.wantedPlaces(keys: keys, pool: photos),
-                                officialRows: OfficialWishlist.rows(keys: keys, index: index))
+        let from = origin?.coords
+        let (made, ordered) = await OffMain.run {
+            let split = SavedSpotsMap.split(places: ProfileSections.wantedPlaces(keys: keys, pool: photos),
+                                            officialRows: OfficialWishlist.rows(keys: keys, index: index))
+            return (split, SavedSpotsNearest.rows(split, from: from))
         }
         guard !Task.isCancelled else { return }
         now = Date()
         split = made
+        rows = ordered
         // 消えた行を選びにも残さない（ボタンの「N か所」と、作るプランの中身がずれる）
-        selection.keep(only: Set((made.pinned + made.unplaced).map(\.key)))
+        selection.keep(only: Set(ordered.items.map(\.key)))
     }
 
     /// 天気は Pro の人だけ読む（光と天気の知らせと同じ口・サーバーが1時間控えている）。読めなければ日の入りだけ
@@ -491,7 +542,8 @@ extension MapWishlistSheet {
             ("tabButton", D.type { (v: V, a: MapWishlistSheetText.Tab, b: String) in v.tabButton(a, title: b) }),
             ("wishes", D.type { (v: V) in v.wishes }),
             ("row", D.type { (v: V, a: SavedSpotsMap.Item, b: LightForecast.Place?) in v.row(a, forecast: b) }),
-            ("secondLine", D.type { (v: V, a: SavedSpotsMap.Item, b: String?) in v.secondLine(a, line: b) }),
+            ("secondLine", D.type { (v: V, a: SavedSpotsMap.Item, b: String?, c: String?) in v.secondLine(a, line: b, distance: c) }),
+            ("detailLine", D.type { (v: V, a: SavedSpotsMap.Item, b: String?) in v.detailLine(a, line: b) }),
             ("thumbnail", D.type { (v: V, a: SavedSpotsMap.Item) in v.thumbnail(a) }),
             ("mark", D.type { (v: V, a: Int?, b: Bool) in v.mark(order: a, selectable: b) }),
             ("linkRow", D.type { (v: V, a: String, b: String, c: String, d: @escaping () -> Void) in v.linkRow(a, systemImage: b, id: c, action: d) }),

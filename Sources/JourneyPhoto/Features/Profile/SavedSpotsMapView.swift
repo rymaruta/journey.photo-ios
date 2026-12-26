@@ -17,6 +17,7 @@ import MapKit
 ///    押すと作る流れの日付の段へ（`TripCreateView`・板 WishlistTab と同じ流れ）
 ///  - 旅行プランに入っている場所はピンの右上に小さな印（プランの一覧と突き合わせるだけ）
 ///  - 座標の無いものは札の下の「地図に置けない場所」から一覧で見る（黙って消さない）
+///  - 位置を許可している人には、自分の点と、札の場所までの距離を出す（2026-12-26。尋ねない）
 ///  - 0件のときは「観光スポットを探す」（地図のタブ）への出口
 ///
 /// 押す回数: 開くのは「ピン、開く」の2回、3か所でプランを作るのは「ピン3、作る」の4回（前と同じ）。
@@ -33,6 +34,14 @@ struct SavedSpotsMapView: View {
     let photos: [Photo]
     /// 写真の一覧が読めているか（`OfficialSpotView.photosKnown`）
     let photosKnown: Bool
+    /// 開いた側（マップの札のシート）がもう知っている現在地。シートの行と同じ距離を言う。無いか古ければこの画面が取る
+    var here: SavedSpotsNearest.Fix? = nil
+
+    /// 自分で取る現在地（許可済みのときだけ・尋ねない・札の距離を出すだけ）
+    @StateObject private var location = CurrentLocation()
+    @State private var ownFix: SavedSpotsNearest.Fix?
+    /// これより前に取った位置は使わない（古いと分かって取り直した時刻）
+    @State private var hereSince: Date?
 
     @EnvironmentObject private var environment: AppEnvironment
     @ToastSender private var toasts
@@ -164,6 +173,8 @@ struct SavedSpotsMapView: View {
 
     private var map: some View {
         Map(position: $camera) {
+            // 自分の位置の点。許可がある人にだけ出て、これ自体は尋ねない
+            UserAnnotation()
             ForEach(split.pinned) { item in
                 // 題は MapKit がピンの下に字で描く（地図のタブの撮影スポットと同じ）
                 Annotation(item.name, coordinate: coordinate(item)) {
@@ -171,6 +182,12 @@ struct SavedSpotsMapView: View {
                 }
             }
         }
+        .task { refreshOrigin() }
+        .onChange(of: location.state) { _, state in
+            guard case .located(let latitude, let longitude) = state else { return }
+            ownFix = .init(coords: Photo.Coords(lat: latitude, lng: longitude), takenAt: Date())
+        }
+        .background { MapReturnWatcher { refreshOrigin() } }
         // 地図そのものにラベルを付けない（1つの要素にまとまってピンに入れなくなりうる・`TripDayMapView` と同じ）
     }
 
@@ -221,6 +238,7 @@ struct SavedSpotsMapView: View {
     /// ピンを押した（`SavedSpotsTrip.tap`）。上限なら知らせだけ
     private func tap(_ item: SavedSpotsMap.Item) {
         guard !isBusy else { return }
+        refreshOrigin()
         let wasSelected = selection.contains(item.key)
         let result = SavedSpotsTrip.tap(item, selection: selection, focused: focused)
         focused = result.focused
@@ -247,6 +265,18 @@ struct SavedSpotsMapView: View {
             try? await Task.sleep(nanoseconds: 200_000_000)
             UIAccessibility.post(notification: .announcement, argument: text)
         }
+    }
+
+    /// 札の距離の起点
+    private var origin: SavedSpotsNearest.Fix? { SavedSpotsNearest.latest([here, ownFix], since: hereSince) }
+
+    /// 起点が無ければ取り、古ければ使うのをやめて取り直す（尋ねない）。取れるまで距離は出さない。
+    /// 見るのは、開いたとき、離れて戻ったとき、ピンを押したとき
+    private func refreshOrigin() {
+        let now = Date()
+        guard !SavedSpotsNearest.isFresh(takenAt: origin?.takenAt, now: now) else { return }
+        if origin != nil { hereSince = now }
+        location.refreshIfAllowed()
     }
 
     private func coordinate(_ item: SavedSpotsMap.Item) -> CLLocationCoordinate2D {
@@ -327,10 +357,11 @@ struct SavedSpotsMapView: View {
         }
     }
 
-    /// 押した場所の行（写真・名前・地域・「開く ›」）。選べない場所は一行の断り
+    /// 押した場所の行（写真・名前・距離と地域・「開く ›」）。選べない場所は一行の断り
     private func focusedRow(_ item: SavedSpotsMap.Item) -> some View {
         let inPlans = SavedSpotsTrip.plans(containing: item, in: membership)
-        let detail = SavedSpotsTrip.membershipPhrase(inPlans) ?? item.subtitle
+        let planPhrase = SavedSpotsTrip.membershipPhrase(inPlans)
+        let detail = planPhrase ?? item.subtitle
         return VStack(alignment: .leading, spacing: JPSpace.xs) {
             HStack(spacing: JPSpace.s) {
                 Group {
@@ -353,12 +384,16 @@ struct SavedSpotsMapView: View {
                         .foregroundStyle(WebTheme.text)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
-                    if let detail {
-                        Text(detail)
-                            .font(.footnote)
-                            .foregroundStyle(WebTheme.text3)
-                            .lineLimit(1)
+                    // プランの名前が途中で切れないように、プランに入っている回だけ2行に
+                    SpotDistanceLine(distance: SavedSpotsNearest.distance(to: item, from: origin?.coords),
+                                     stacks: planPhrase != nil) {
+                        if let detail {
+                            Text(detail)
+                                .foregroundStyle(WebTheme.text3)
+                                .lineLimit(1)
+                        }
                     }
+                    .font(.footnote)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .combine)
