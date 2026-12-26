@@ -115,7 +115,7 @@ struct PhotoMapView: View {
     @State private var autoLocateStarted = false
     /// 写真の範囲へ一度寄せたか。**寄せるのは最初の1回だけ**——詳細から戻るたびに
     /// `.task` が走り直し、見ていた場所から写真の範囲へ引き戻していた
-    @State private var framedToPhotos = false
+    @State private var firstFraming = MapFirstFraming()
     /// 探すから受け取った語で寄せる印（`MapQueryFraming`）。読み込みの前に受け取った回は
     /// 枠が決まってから寄せ、開いたときの自動の現在地で上書きしない
     @State private var queryFraming = MapQueryFraming()
@@ -196,11 +196,8 @@ struct PhotoMapView: View {
             dropHidden()
             // 探すから語を受け取っていれば、その当たりへ寄せる（現在地が先でも）
             frameToQueryIfReady()
-            // 現在地が先に取れていたら、写真の読み込みで引き戻さない
-            if here == nil, !framedToPhotos, let photosFrame = model.frame {
-                framedToPhotos = true
-                frame(photosFrame)
-            }
+            // 現在地が先に取れて寄せていたら、写真の読み込みで引き戻さない（静かに取り直しただけの回は、まだ寄せていない）
+            if let photosFrame = firstFraming.photosLoaded(model.frame) { frame(photosFrame) }
         }
         // 絞りが変わったら、残ったピンに寄せ直す（範囲で絞ったときは
         // 見ている場所を動かさない——押した範囲がそのまま答え）
@@ -304,6 +301,7 @@ struct PhotoMapView: View {
                 return
             }
             setHere(fix, quiet: quiet)
+            firstFraming.located(quiet: quiet)
             // 絞り込みを先に外していたら、いつもどおり現在地へ寄せる
             if placeWaiting, model.place != nil {
                 framePlaceIfReady()
@@ -437,7 +435,7 @@ struct PhotoMapView: View {
         guard placeWaiting, let place = model.place, model.officialIndexState == .ready,
               let target = place.frame(model.officialSpots, from: here) else { return }
         placeWaiting = false
-        framedToPhotos = true
+        firstFraming.moved()
         frame(target)
     }
 
@@ -448,7 +446,7 @@ struct PhotoMapView: View {
         // 別名まで取り終えてから「当たらなかった」と決める（別名だけで当たる語がある）
         let settled = model.officialIndexState != .loading && model.aliasesSettled
         guard let queryFrame = queryFraming.frameIfReady(model.frame, settled: settled) else { return }
-        framedToPhotos = true
+        firstFraming.moved()
         frame(queryFrame)
     }
 
@@ -1150,7 +1148,7 @@ struct PhotoMapView: View {
         if camera.positionedByUser {
             queryFraming.userMovedCamera()
             placeWaiting = false
-            framedToPhotos = true
+            firstFraming.moved()
             // 「このエリアを検索」を出す（2026-11-16 判断 A9・`MapAreaButton`）
             if !movedSinceAreaSearch {
                 withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { movedSinceAreaSearch = true }
@@ -1290,7 +1288,7 @@ struct PhotoMapView: View {
     private func choose(suggested spot: OfficialSpot) {
         searchFocused = false
         queryFraming.userMovedCamera()
-        framedToPhotos = true
+        firstFraming.moved()
         // 見頃の前線を出している間は、観光スポットのピンも札も出ない
         seasonOn = false
         guard let pin = model.choose(suggested: spot) else { return }

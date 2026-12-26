@@ -594,6 +594,18 @@ final class ScreenshotTests: JPUITestCase {
         return false
     }
 
+    /// 位置の許可を、まだ聞かれていない状態に戻す。前に流れた試験が地図を開いたまま札に答えないと、
+    /// 次の試験の操作で「許可しない」が押され、あとの試験でずっと現在地が取れない。
+    /// 残った札を片付けるのが先（逆だと、その札がまた「許可しない」にされる）
+    private func resetLocationPermission() {
+        let left = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        if left.exists {
+            left.buttons.element(boundBy: 0).tap()
+            _ = left.waitForNonExistence(timeout: 5)
+        }
+        XCUIApplication().resetAuthorizationStatus(for: .location)
+    }
+
     /// **位置の許可の札に答える。** 地図は開いた最初の1回に現在地を取りにいく
     /// （2026-09-26〜）ので、初めて開くと iOS が許可を尋ねる。この札は
     /// アプリの外（SpringBoard）に出て、**残るとあとのタブが押せなくなる**。
@@ -8524,6 +8536,7 @@ final class ScreenshotTests: JPUITestCase {
     /// 近くの写真は現在地が取れた回だけ出るので、位置の許可の札に答えてから見る。
     /// 2026-12-21（板 18c）: 口を押すと地図の上に半分の高さのシートが開くことも見る
     func testCapturesMapWishlistBar() {
+        resetLocationPermission()
         let app = launchTrunk(["-JPTripPlanFixture", "YES", "-JPPreviewWishlist", "YES"])
         defer { app.terminate() }
         let tabBar = app.tabBars.firstMatch

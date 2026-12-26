@@ -174,4 +174,23 @@ final class MapFramingTests: XCTestCase {
         let raw = abs(tokyo.latitude - niigata.latitude)
         XCTAssertGreaterThan(frame.latitudeSpan, raw, "余白が入っていない")
     }
+
+    /// 🔴 最初に位置も写真も取れなかった回: 静かな取り直しは地図を動かさないので、あとから写真が読めたら
+    /// 写真の範囲へ1回だけ寄せる（現在地が入っただけで「寄せた」とみなし、寄せずに終わっていた）
+    func testFirstFramingAfterQuietFix() {
+        let photos = MapFraming.Frame(latitude: 35, longitude: 139, latitudeSpan: 1, longitudeSpan: 1)
+        var framing = MapFirstFraming()
+        XCTAssertNil(framing.photosLoaded(nil), "写真がまだ無い")
+        framing.located(quiet: true)
+        XCTAssertEqual(framing.photosLoaded(photos), photos)
+        XCTAssertNil(framing.photosLoaded(photos), "詳細から戻るたびに引き戻している")
+
+        var located = MapFirstFraming()
+        located.located(quiet: false)
+        XCTAssertNil(located.photosLoaded(photos), "現在地へ寄せたのに、写真の読み込みで引き戻した")
+
+        var moved = MapFirstFraming()
+        moved.moved()
+        XCTAssertNil(moved.photosLoaded(photos), "指で動かした場所から引き戻した")
+    }
 }
