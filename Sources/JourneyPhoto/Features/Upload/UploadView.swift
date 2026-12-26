@@ -447,6 +447,12 @@ struct UploadView: View {
         UploadDraftRules.leave(hasDraft: model.hasDraft, isWorking: model.isWorking)
     }
 
+    /// 閉じる。撮影地の候補のために、まだ送っていない写真を AI に見せない（投稿したあと、やめたあとに送らない）
+    private func close() {
+        placeCandidates.close()
+        dismiss()
+    }
+
     /// 「投稿する」（下の帯・プレビューの中・「n枚目からもう一度」）。**裏の係に渡して、すぐ閉じる**（2026-11-18・案 B2）。
     /// 渡せない（読み込み中・写真が無い・もう送っている）ときは閉じない。写真と文は係が持ち、失敗しても消さない
     private func sendInBackground() {
@@ -458,7 +464,7 @@ struct UploadView: View {
             }
             return
         }
-        dismiss()
+        close()
     }
 
     /// 左上の「キャンセル」と、書きかけのまま下へ払ったとき（`sheetSwipeGuard`）の同じ手。
@@ -470,7 +476,7 @@ struct UploadView: View {
         case .now:
             // 中身が無くなった自動の書きかけ・この画面の控えを片づけてから閉じる（モデルの注記）
             model.closeWithoutDraft()
-            dismiss()
+            close()
         case .wait:
             break
         }
@@ -520,7 +526,7 @@ struct UploadView: View {
         // やめると決めたので、黙って残した書きかけ・この画面の送信の控えも消す（次に開いて尋ねない）
         model.discardAutoDraft()
         model.discardJournal()
-        dismiss()
+        close()
     }
 
     /// 圏外の「下書きに保存」を出してよいか。閉じる確認と同じ決まり（いっぱい・読み込み中・送りかけなら出さない）
@@ -550,7 +556,7 @@ struct UploadView: View {
         if model.saveDraft() {
             draftLibrary.noteChanged()
             toasts.show(update ? DraftsText.updatedToast : DraftsText.savedToast)
-            dismiss()
+            close()
         } else {
             model.errorMessage = L("下書きを保存できませんでした（端末の空き容量を確かめてください）",
                                    "Couldn't save the draft. Check your device's free space.")
@@ -562,7 +568,7 @@ struct UploadView: View {
         if model.saveDraftAsNew() {
             draftLibrary.noteChanged()
             toasts.show(DraftsText.savedAsNewToast)
-            dismiss()
+            close()
         } else {
             model.errorMessage = L("下書きを保存できませんでした（端末の空き容量を確かめてください）",
                                    "Couldn't save the draft. Check your device's free space.")
@@ -598,7 +604,7 @@ struct UploadView: View {
         guard entry.kind == .post else {
             TabRouter.shared.openDraft(entry)
             model.closeWithoutDraft()
-            dismiss()
+            close()
             return
         }
         Task {
@@ -974,7 +980,7 @@ struct UploadView: View {
     private func chooseFlowEntry(_ entry: PostEntry) {
         createFlow?.choose(entry)
         model.closeWithoutDraft()
-        dismiss()
+        close()
     }
 
     /// 欄の並びと送るボタンの帯の段（いちばん内側）
@@ -1070,6 +1076,12 @@ struct UploadView: View {
         // 位置情報の無い写真の候補（写真を選んだ時から裏で。欄を出している写真だけ・2026-12-26）
         .task(id: placeCandidates.key(shown: shownItems, in: model.items, attaches: model.attachesLocation)) {
             await searchPlaceCandidates()
+        }
+        .task(id: PlaceRetrySignal(isReady: !connectivity.isOffline && scenePhase == .active, isTyping: focusedField != nil)) {
+            if focusedField == nil { placeCandidates.showLate(in: model.items) }
+            guard !connectivity.isOffline, scenePhase == .active else { return }
+            PhotoPlaceAI.shared.backOnline()
+            placeCandidates.lookAgain()
         }
         // 画面写真の試験だけ: 公開一覧の1枚を元の写真に選んだ状態にする（`PreviewSession.showsInspiredSample`・
         // Debug のみ。画面の状態だけで、控えにもサーバーにも書かない）
@@ -1544,6 +1556,12 @@ struct UploadView: View {
     /// 欄を出している写真（1組だけ書く投稿では先頭だけ）
     private var shownItems: [PendingPhoto] { model.sharesFields ? Array(model.items.prefix(1)) : model.items }
 
+    /// 決まっていない写真を探し直す合図（電波が戻った、前面に戻った、打ち終わった）
+    private struct PlaceRetrySignal: Equatable {
+        let isReady: Bool
+        let isTyping: Bool
+    }
+
     private func searchPlaceCandidates() async {
         let search = placeSearch ?? PreviewPlaceCandidates.search(spots: environment.spots)
             ?? PlaceCandidateSearch(spots: environment.spots)
@@ -1556,7 +1574,18 @@ struct UploadView: View {
                          saved: { model.savedPlaces[$0] },
                          restore: { await search.restore($0) },
                          details: { [spots = environment.spots] in await spots.withDetails($0, for: $0) },
-                         answered: { model.notePlaceAnswer($0, for: $1) }))
+                         answered: { model.notePlaceAnswer($0, for: $1) },
+                         askAI: !PhotoPlaceAI.shared.isOn || model.draftOwner != AIServerConsent.currentUserId ? nil : { item in
+                             await search.askAI(for: item, in: items) {
+                                 !placeCandidates.isClosed && model.mayShowToAI(item.id, userId: AIServerConsent.currentUserId)
+                             }
+                         },
+                         canAskAI: { PhotoPlaceAI.shared.canAsk },
+                         savedAskedAI: { model.savedAskedAI.contains($0) },
+                         isTyping: { focusedField != nil }))
+        await placeCandidates.finishAsking()
+        if Task.isCancelled { return }
+        await placeCandidates.lookAgainLater(after: PhotoPlaceAI.shared.wait)
     }
 
     /// 近くの観光スポットのチップを作る索引が要るか（チップを出す写真があって、近くを探す位置があるとき）
@@ -2106,7 +2135,14 @@ struct UploadView: View {
                               },
                               // 欄を空にして、候補の札に戻す（打ちたい人は欄を押す）
                               onChange: { placeCandidates.undoPick(&model.photoBinding(item).wrappedValue) },
-                              rest: { VStack(alignment: .leading, spacing: 6) { placeStatus(item) }.viewTypeBoundary() })
+                              rest: {
+                                  VStack(alignment: .leading, spacing: 6) {
+                                      placeStatus(item)
+                                      PlaceAskAILink(isShown: placeCandidates.foundNothing(for: item, attaches: model.attachesLocation)
+                                                        && !model.savedAskedAI.contains(item.id),
+                                                     disabled: model.isWorking) { placeCandidates.allowedAI(in: shownItems) }
+                                  }.viewTypeBoundary()
+                              })
     }
 
     /// 撮影地の欄の下の一言（真鍮 12）と「変える」、候補のチップ（2026-11-16 判断・A11・`UploadPlaceStatus`）
@@ -2395,6 +2431,7 @@ extension UploadView {
             ("placeCandidateArea", D.type { (v: V, a: PendingPhoto) in v.placeCandidateArea(a) }),
             ("PlaceCandidateSection.body", PlaceCandidateSection<AnyView>.Body.self),
             ("PlaceStatusLine.body", PlaceStatusLine.Body.self),
+            ("PlaceAskAILink.body", PlaceAskAILink.Body.self),
             ("placeStatus", D.type { (v: V, a: PendingPhoto) in v.placeStatus(a) }),
             ("placeChip", D.type { (v: V, a: UploadPlaceStatus.Chip, b: UUID) in v.placeChip(a, itemId: b) }),
             ("audienceRow", D.type { (v: V) in v.audienceRow }),

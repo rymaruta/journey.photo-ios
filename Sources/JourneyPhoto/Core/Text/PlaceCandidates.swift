@@ -8,7 +8,7 @@ struct PlaceCandidate: Identifiable, Equatable, Sendable {
         case text
         /// 同じ頃に撮った写真の位置
         case sameTime
-        /// AI に写真を見せた答え（次の版で足す。まだ作る所は無い）
+        /// AI に写真を見せた答え（`PhotoPlaceAI`）
         case ai
     }
 
@@ -52,11 +52,9 @@ struct PlaceCandidate: Identifiable, Equatable, Sendable {
     }
 }
 
-/// 候補を作る係の1つ。**順に試す列**にして渡す（同じ頃の写真 → 字 → 次の版で AI）
+/// 候補を作る係の1つ。**順に試す列**にして渡す（同じ頃の写真 → 字）
 struct PlaceCandidateStep {
     let source: PlaceCandidate.Source
-    /// 前の係で1つでも見つかっていれば動かさない（費用のかかる係に付ける）
-    var onlyWhenEmpty = false
     let find: @MainActor () async -> [PlaceCandidate]
 }
 
@@ -80,7 +78,6 @@ enum PlaceCandidates {
         var found: [PlaceCandidate] = []
         for step in steps {
             if Task.isCancelled { return [] }
-            if step.onlyWhenEmpty, !found.isEmpty { continue }
             found = merged(found, await step.find())
         }
         return found
@@ -136,7 +133,7 @@ enum PlaceCandidates {
         return found.filter { $0.source != .sameTime }
     }
 
-    private static func near(_ a: Photo.Coords?, _ b: Photo.Coords?) -> Bool {
+    static func near(_ a: Photo.Coords?, _ b: Photo.Coords?) -> Bool {
         guard let a, let b else { return false }
         return TravelDistance.kilometers(from: a, to: b) <= agreeKm
     }
@@ -185,6 +182,19 @@ enum PlaceCandidates {
         var found: [PlaceCandidate]
         /// 最後まで調べられたか（圏外や時間切れで、一覧、近くの場所、字のどれかを読めなかった回は false。あとで探し直す）
         var isComplete = true
+        /// AI にも見せて答えが来たか（前に来た答えを使った回も）
+        var askedAI = false
+
+        /// 端末の中では最後まで調べて、1つも無かった（AI に見せてよい）
+        var isEmptyHanded: Bool { isComplete && found.isEmpty }
+    }
+
+    /// AI に見せた結果
+    enum AIAnswer: Equatable, Sendable {
+        /// 答えが来た（空は、当たる観光スポットが無かった）
+        case found([PlaceCandidate])
+        /// 頼めなかった（圏外、休み、許していない、撮影地を打った）。「無かった」ではない
+        case notAsked
     }
 
     // MARK: 欄の下に出す物
@@ -239,7 +249,13 @@ enum PlaceCandidates {
 /// 候補の画面の言葉
 enum PlaceCandidateText {
     static var searching: String { L("写真から撮影地を探しています", "Looking for the place in your photo") }
-    static func found(query: String, fromDraft: Bool = false) -> String {
+    /// - Parameter byAI: AI が推した候補。当たりは半分に届かないので、言い切らない
+    static func found(query: String, fromDraft: Bool = false, byAI: Bool = false) -> String {
+        if byAI, query.isEmpty {
+            return fromDraft
+                ? L("もしかして、ここですか？下書きの間に AI が選びました", "Could it be here? Picked by AI while in your drafts")
+                : L("もしかして、ここですか？AI が写真から選びました", "Could it be here? Picked by AI from your photo")
+        }
         if fromDraft, query.isEmpty {
             return L("下書きの間に見つけた候補です。合えば押してください",
                      "Found while this was in your drafts. Tap one if it\u{2019}s right.")
@@ -248,8 +264,14 @@ enum PlaceCandidateText {
             : L("「\(query)」に合う候補です", "Matches for \u{201C}\(query)\u{201D}")
     }
     static var picked: String { L("候補から入れました", "Added from the suggestions") }
+    /// 札に出す名前。英語の画面では台帳の英語名（無ければ日本語の名前）
+    static func cardName(_ candidate: PlaceCandidate) -> String {
+        guard case .spot(let spot) = candidate.place, let english = spot.nameEn, !english.isEmpty else { return candidate.name }
+        return L(candidate.name, english)
+    }
     static func cardLabel(_ candidate: PlaceCandidate) -> String {
-        guard let area = candidate.area else { return L("\(candidate.name) を撮影地に入れる", "Use \(candidate.name) as the place") }
-        return L("\(candidate.name)、\(area) を撮影地に入れる", "Use \(candidate.name), \(area) as the place")
+        let name = cardName(candidate)
+        guard let area = candidate.area else { return L("\(name) を撮影地に入れる", "Use \(name) as the place") }
+        return L("\(name)、\(area) を撮影地に入れる", "Use \(name), \(area) as the place")
     }
 }

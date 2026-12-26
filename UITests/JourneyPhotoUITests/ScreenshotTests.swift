@@ -1193,6 +1193,7 @@ final class ScreenshotTests: JPUITestCase {
         guard card.waitForExistence(timeout: 25) else { return XCTFail("候補の札が出ない") }
         waitUntilStill(card)
         if let before { XCTAssertEqual(title.frame.minY, before, accuracy: 1, "候補が出たときに題の欄が動いた") }
+        XCTAssertFalse(app.buttons["upload.place.askAI"].firstMatch.exists, "端末の中で見つかったのに、AI に見せる口が出た")
         shoot(app, "42e-投稿（写真から見つけた候補）")
 
         let place = app.textFields["upload.place"].firstMatch
@@ -1242,6 +1243,36 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertTrue(app.staticTexts["下書きの間に見つけた候補です。合えば押してください"].firstMatch.exists,
                       "下書きの間に見つけた候補を使わず、探し直している")
         shoot(app, "42k-投稿（下書きの間に見つけた候補）")
+    }
+
+    /// 42l・42m（2026-12-26 owner 承認）: 端末の中で分からなかった写真の「AI に写真を見せて探す」→ はじめに1回だけ聞く画面 →
+    /// 許すと AI の候補の札。答えは見本で、サーバーへは送らない
+    func testCapturesPlaceAskAI() {
+        let app = launchTrunk(["-JPPreviewUploadSample", "YES", "-JPPreviewPlaceAsk", "YES",
+                               "-\(CriticalFlowTests.postedCardHabitKey)", "0"])
+        defer { app.terminate() }
+        let tabBar = app.tabBars.firstMatch
+        guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 2 else { return XCTFail("下の札が出ない") }
+        tabBar.buttons.element(boundBy: 2).tap()
+        let link = app.buttons["upload.place.askAI"].firstMatch
+        guard link.waitForExistence(timeout: 25) else { return XCTFail("「AI に写真を見せて探す」が出ない") }
+        waitUntilStill(link)
+        XCTAssertGreaterThanOrEqual(link.frame.height, 44, "当たりが 44 に足りない")
+        link.tap()
+        let agree = app.buttons["photoPlaceConsent.agree"].firstMatch
+        guard agree.waitForExistence(timeout: 10) else { return XCTFail("聞く画面が出ない") }
+        waitUntilStill(agree)
+        let automatic = app.staticTexts["このあとは、選んだ写真も下書きの写真も、聞かずに自動で送ります"].firstMatch
+        XCTAssertTrue(automatic.exists && automatic.frame.maxY < agree.frame.minY, "自動で送ることが、押す前に見えていない")
+        XCTAssertFalse(app.buttons["upload.place.card"].firstMatch.exists, "許す前に候補が出た")
+        shoot(app, "42l-写真を AI に見せてよいかを聞く")
+        agree.tap()
+        let card = app.buttons["upload.place.card"].firstMatch
+        guard card.waitForExistence(timeout: 25) else { return XCTFail("AI の候補の札が出ない") }
+        waitUntilStill(card)
+        XCTAssertTrue(app.staticTexts["もしかして、ここですか？AI が写真から選びました"].firstMatch.exists, "AI が選んだと分からない")
+        XCTAssertFalse(link.exists, "許したのに、まだ口が出ている")
+        shoot(app, "42m-投稿（AI の候補）")
     }
 
     /// 42b・42c: 「撮影地の位置を付ける」のオンとオフ（2026-10-18）。撮ったらオンに戻す
@@ -4577,6 +4608,8 @@ final class ScreenshotTests: JPUITestCase {
         let sheet = app.descendants(matching: .any)["aiConsent.sheet"].firstMatch
         guard sheet.waitForExistence(timeout: 20) else { return unreached(app, "aiConsent.sheet") }
         Thread.sleep(forTimeInterval: 1)
+        XCTAssertTrue(app.staticTexts["aiConsent.title"].firstMatch.label.contains("AI に送信"), "写真の同意と文が入れ替わった")
+        XCTAssertTrue(app.descendants(matching: .any)["aiConsent.privacy"].firstMatch.exists, "プライバシーポリシーへの行が無い")
         shoot(app, "65s1-AI に送る前の同意")
         let cancel = app.buttons["aiConsent.cancel"].firstMatch
         guard cancel.waitForExistence(timeout: 5), cancel.isHittable else { return unreached(app, "aiConsent.cancel") }

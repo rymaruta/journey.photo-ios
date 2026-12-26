@@ -10,7 +10,8 @@ App Store Connect の「App Review に関する情報」に入れる文と、そ
 
 ## Notes に貼る文面
 
-審査官は英語を読むので、**貼るのは英語**（3,996字。上限 4,000 字。Python の `len()` で数えた）。日本語は owner が中身を確かめる用。
+審査官は英語を読むので、**貼るのは英語**（3,976字。上限 4,000 字。Python の `len()` で数えた）。日本語は owner が中身を確かめる用。
+2026-12-26 に、撮影地の候補のために写真を AI に送る確かめを足した（字数を空けるため、ほかの行を短くした）。
 2026-12-25 に、1.6 の版に向けて観光スポットの数を直した。
 2026-12-22 に 1.5 の版に合わせた（観光スポットの数、グループの会話、写真と位置の使い道、カレンダー、Face ID、プロフィールのフル尺の曲）。
 2026-12-12 に、メッセージの行を承認前の写真の決まり（相手自身の写真だけ送れる・札 #883）に合わせた。字数を空けるため、同じ行の言い方を短くした。
@@ -24,46 +25,47 @@ ID とパスワードはここに書かず、「サインイン情報」の欄�
 ### 英語（貼る）
 
 ```
-Journey Photo is a social network for travel photos with a guide to 9,000+ sightseeing spots. Browsing needs no account; posting, stories, likes, comments and messages need an account (email, Apple or Google). The demo account is in the sign-in fields. It has one public photo and mutually follows an account run by our team, which sent it a message and is in its trip plan (one chat message). You may report or block it.
+Journey Photo is a social network for travel photos with a guide to 9,000+ sightseeing spots. Browsing needs no account; posting and messages need an account (email, Apple or Google). The demo account is in the sign-in fields. It mutually follows our team's account, which sent it a message and is in its trip plan. You may report or block it.
 
 USER-GENERATED CONTENT (1.2)
 - Terms banning objectionable content are accepted on first launch.
 - Text in posts, comments, profiles, messages, stories and trip plans is checked on our server; abusive words are blocked.
-- Photos and comments: "..." > Report (8 reasons + note) or Block. Reported or blocked content disappears for the reporter at once. Unblock: Settings > Blocked people.
+- Photos and comments: "..." > Report (8 reasons + note) or Block. It disappears for the reporter at once. Unblock: Settings > Blocked people.
 - Stories: Report and Block in the viewer; "..." on each story reply.
 - Profiles: "..." > Report or Block.
-- Messages (1:1 and groups, Home top right): in a chat, "..." > Report or Block. Reports include the latest 20 messages. Until accepted: max 3 messages, no links, only the recipient's own photos.
+- Messages (1:1 and groups, Home top right): "..." > Report or Block. Reports include the latest 20 messages. Until accepted: max 3 messages, no links, only the recipient's own photos.
 - Trip plan chat (members invited by link): long-press a message > Report or Block.
 - Pass cards: Report, Block and Remove on each card.
-- Reports reach journey.photo.official@gmail.com; we review them within 24 hours and remove violations.
+- We review reports within 24 hours and remove violations (journey.photo.official@gmail.com).
 
 ACCOUNT
 - Delete account: My Page > Settings > Delete account.
-- Sign-in: email, Google, or Sign in with Apple, shown next to Google (4.8).
+- Sign-in: email, Google, or Sign in with Apple (4.8).
 
 PERMISSIONS (asked in context)
 - Camera: posts, stories, composition overlay, profile QR codes.
 - Microphone: story video sound only, asked when recording.
-- Photos: add-only to save; read to pick photos, find past trips and suggest places, all on device. Only photos you choose are uploaded.
+- Photos: add-only to save; read to pick photos, find past trips and suggest places on device. Only photos you choose are uploaded.
 - Location (When In Use): position on the map, nearby spots, travel times; never sent to us. EXIF/GPS is stripped before upload; places are rounded to ~1 km.
 - Notifications: After the first post or follow, a short explanation appears with one button that leads to the iOS prompt; declining keeps the app fully usable.
-- Calendar: write-only, to add a trip plan. Face ID: team-only admin screen, not shown to other accounts.
+- Calendar: write-only, to add a trip plan. Face ID: team-only admin screen.
 
 BACKGROUND BLUETOOTH FOR "PASS" (bluetooth-central, bluetooth-peripheral)
 - Optional, OFF by default. Starts only after My Page > Settings > Pass, an explanation with a single "Continue" button and the iOS prompt. While on, swapping continues with the app closed.
 - Only swaps a small card with nearby users of this app: id of one chosen public photo, a short note, from/to text, ticket design, prefecture on/off. No location, contacts or device IDs.
-- Swapping needs two iPhones and two accounts; one iPhone shows the explanation and prompt. A recording of two iPhones swapping can be sent on request.
+- Swapping needs two iPhones and two accounts. A recording of two iPhones swapping can be sent on request.
 
 MUSIC
-- Stories: song search and 30-second previews use the iTunes Search API, with a link to Apple Music.
+- Stories: song search and 30-second previews use the iTunes Search API, linking to Apple Music.
 - On profiles, "Full song" opens YouTube's visible embedded player for a link the owner added.
 
-AI (TRIP PLANS, ASK AI)
-- On device with Apple Intelligence where supported. Otherwise, for Pro users, text goes to our servers and an AI provider acting for us, only after explicit permission before the first send (withdraw in Settings). Daily and monthly limits apply.
+AI (TRIP PLANS, ASK AI, PLACE IDEAS)
+- On device with Apple Intelligence where supported. Otherwise, for Pro users, text goes to our servers and an AI provider acting for us, only after explicit permission (withdraw in Settings).
+- Place ideas: "Show the photo to AI to find the place" under the place field asks permission first. Then only photos (picked or drafts) with no location that the device can't place are sent automatically, downsized, no metadata, not kept. Off: Settings > Privacy.
 - Every AI answer and AI trip plan has "Report this answer".
 
 IN-APP PURCHASE (3.1.2)
-- Subscription group "Journey Photo Pro": monthly (com.journeyphoto.JourneyPhoto.pro.monthly, 500 JPY) and yearly (com.journeyphoto.JourneyPhoto.pro.yearly, 5,000 JPY). No free trial.
+- Subscription group "Journey Photo Pro": monthly (com.journeyphoto.JourneyPhoto.pro.monthly, 500 JPY) and yearly (com.journeyphoto.JourneyPhoto.pro.yearly, 5,000 JPY).
 - Test: My Page > Settings > Pro > pick a plan > "Start Pro" (Sandbox). Restore is under the plans.
 - Supporter badge is granted for production purchases only; in Sandbox, Pro features work but the badge is not shown.
 - A subscription bought with a sandbox Apple ID stays with the account that bought it; after deleting the demo account, please use a different sandbox Apple ID to test Pro.
@@ -93,7 +95,8 @@ Journey Photo は、9,000か所以上の観光スポットの案内がついた�
 権限（使う場面で尋ねます）
 - カメラ：投稿、ストーリー、作例を重ねた撮影、プロフィールの QR。
 - マイク：ストーリーの動画の音声だけ。撮るときに尋ねます。
-- 写真：撮った写真の保存（追加のみ）。読み取りは、投稿する写真の選択、過去の旅を見つけること、場所の候補を出すこと。どれも端末の中だけで、送るのは選んだ写真だけです。
+- 写真：撮った写真の保存（追加のみ）。読み取りは、投稿する写真の選択、過去の旅を見つけること、場所の候補を出すこと。どれも端末の中で行い、投稿するのは選んだ写真だけです。
+- AI による撮影地の候補（任意、5.1.2(i)）：撮影地の欄の下の「AI に写真を見せて探す」を押し、確かめの画面で「見せて探す」を選ぶまで、写真は送りません。許可したあとは、位置情報が無く端末の中で分からない写真（選んだ写真と下書きの写真）だけを、小さくして付帯情報を除き、自動でサーバーへ送り、委託先の AI で処理します。残しません。設定の「プライバシー」でいつでもやめられます。
 - 位置情報（使用中のみ）：地図の現在地、近くの観光スポット、行きたい場所を近い順に並べること、車、電車、徒歩の所要時間と道すじ。サーバーへは送りません。写真の EXIF と GPS は送る前に取り除き、場所は約1kmに丸めます。
 - 通知：初めて投稿したとき、またはフォローしたときに、短い説明とボタン1つを出し、押すと iOS の確認が出ます。断ってもアプリはすべて使えます。
 - カレンダー：旅行プランを入れるだけ（書き込みのみ）。Face ID：運営だけの管理画面を開くとき。ほかのアカウントには出ません。
@@ -186,6 +189,7 @@ URL が入るまでは今の一文のままにする（無い URL を貼らな�
 | 5.1.2 | App のプライバシーと実際の取り方 | 下の表（`PrivacyInfo.xcprivacy` の10種と同じ）。**判断が分かれる所が1つ**（意見に添える記録） | ほぼ合っている | 下の「判断が分かれる所」 |
 | 5.1.2 | プライバシーポリシー | 2026-11-15 版で、メッセージの写真と観光スポット、ストーリーの動画とマイク、旅行プランの会話の通報、意見に添える記録、行った県を足した | 合っている。2026-12-25 版で、経路の画面が丸めない現在地を Apple の地図に渡すことを足した | journey.photo-web #650（本番）、#651（develop）、#1097（本番）、#1098（develop） |
 | 5.1.1 / 5.1.2 | 写真の権限 | 選ぶ、保存（追加のみ）、端末の写真から旅（説明の札の「続ける」で初めて尋ねる）。説明文は用途を3つとも書いている | 合っている | `project.yml` の `NSPhotoLibraryUsageDescription`、`NSPhotoLibraryAddUsageDescription`、`DeviceTrips.swift` |
+| 5.1.2(i) | 写真を AI に渡す前の同意 | 撮影地の欄の下の口を押した人にだけ聞き、「見せて探す」を押すまで1枚も送らない。許したあとは、位置情報が無く端末で分からない写真（下書きも）を自動で送ると、その画面に書いてある。設定の「プライバシー」でやめられる（2026-12-26） | アプリは合っている。プライバシーポリシーの第9条に足すのは Web の側 | `PhotoPlaceConsent.swift`、`PhotoPlaceAI.swift` |
 | 5.1.1 / 5.1.2 | 位置 | 使用中のみ。撮影地マップの現在地、許可済みのときだけ観光スポットと行きたい場所を近い順（距離は端末の中で計算・行きたい場所は 2026-12-26）、すれちがいの市区町村名（約1kmに丸めて Apple の地図へ）、観光スポットの頁の車の所要時間（約1kmに丸めて Apple の地図へ・2026-12-19）、経路の画面の時間と道すじ（**丸めない**今いる場所を Apple の地図へ。アプリが自分で取るのは km 級の位置だけで、丸めない出発点は `MKMapItem.forCurrentLocation()` で MapKit が端末から取る。返った道すじは描くためにメモリの中だけで持ち、保存も送信もしない。「現在地を使う」を押したときに尋ねる・2026-12-23）、許可済みのときだけカメラでこの近くで前に撮った自分の写真を選ぶ（端末の中だけ・2026-12-22）。サーバーへは送らない。説明文にこの6つを書いてある | 合っている | `NSLocationWhenInUseUsageDescription`、`CurrentLocation.swift`、`PassRadio.swift`、`SpotDirections.driveSeconds`、`SpotRouteModel.swift` |
 | 5.1.1 / 4.5.4 | 通知 | 起動時には尋ねない。初めての投稿かフォローのあとに短い説明とボタン1つを出し（`PushPrimerStore.reachedOut`）、押したときに `requestAuthorization`。通知の画面、設定、すれちがい、光の知らせで「受け取る」を押したときも同じ。断っても使える | 合っている | `PushCenter.enable`、呼ぶのは `PushPrimerView`、`NotificationsView`、`SettingsView`、`PassSettingsView`、`LightAlertSettingsRows` |
 | 5.1.1 | マイク | ストーリーの動画を撮るときだけ | 合っている | `StoryCameraView.swift`（`AVCaptureDevice.requestAccess(for: .audio)`）、`NSMicrophoneUsageDescription` |
@@ -217,6 +221,7 @@ URL が入るまでは今の一文のままにする（無い URL を貼らな�
 
 **集めないもの**（端末の中だけ）: 端末の写真から作る旅の要約、行った県の記録、すれちがいのカードと場所、現在地、
 MetricKit の診断（端末のログに出すだけ）、連絡先、健康、閲覧履歴、検索履歴。
+撮影地の候補のために AI に見せる写真も、読んで答えるだけで残さない（写真、答えとも。残すのは枚数と費用だけ・2026-12-26）。写真はもともと「はい」なので、申告の表は変わらない。
 AI で旅行プランを作るとき、AI に頼むときに書いた文も**集めない**（AI に頼むの会話の控えは端末の中だけ、`AskHistoryStore`。端末の AI では端末の外へ出さない。サーバーの AI では読んで答えるだけで残さず、
 Amazon Bedrock の記録もしていない。Apple の「集める」は、答えに要る間より長く手にできる形で送ること）。
 
