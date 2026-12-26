@@ -50,6 +50,8 @@ struct RootView: View {
     @State private var selection: Tab = .home
     /// 地図の札の積み重ねの番号。上げると地図の札が根から作り直される（詳細を積んだ所から語を持って地図へ送るとき）
     @State private var mapStackId = 0
+    /// ホームの積み重ねを根まで戻すときに替える（`TabRouter.takeHomeRootReset`）
+    @State private var homeStackId = 0
     @State private var unread = 0
     /// 留守の間に届いたもの（`AwayDigest`・頁32 下の案5）。ホームの上に1回だけ出す札
     @State private var awayDigest: AwayDigest?
@@ -1359,6 +1361,10 @@ struct RootView: View {
             .viewTypeBoundary()   // 型の境目（1.1.99 の起動で落ちた件・`viewTypeBoundary`）
         // 「新しくなったこと」の項目 → ホームの札へ
         .onChange(of: tabRouter.homeRequests) { _, _ in
+            // シートを閉じる前に見る（シートの中から来た回はホームの位置を残す）
+            if tabRouter.takeHomeRootReset(homeSelected: selection == .home, covered: ModalProbe.isPresenting()) {
+                homeStackId += 1
+            }
             showMenu = false
             // 見頃のお知らせやサイトのリンクは、お知らせを閉じてからホームに積む（下で開いて見えなかった・2026-12-21）
             closeHeaderSheetsIfAlone()
@@ -1831,6 +1837,7 @@ struct RootView: View {
                     .equatable()
                     .perfMark("tab.home.appear")
             }
+            .id(homeStackId)
             .tint(WebTheme.foreground)
             .tabItem { Label(L("ホーム", "Home"), systemImage: "house") }
             .tag(Tab.home)

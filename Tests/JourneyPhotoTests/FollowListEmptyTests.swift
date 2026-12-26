@@ -35,6 +35,17 @@ final class FollowListEmptyTests: XCTestCase {
         XCTAssertNotNil(empty(.following, profile: false).actionTitle, "ホームへ行くのにプロフィールは要らない")
     }
 
+    /// 一覧の側の取得が失敗しても、マイページで読めているプロフィールで「プロフィールを送る」を出す。新しく読めたらそちら
+    func testSendsTheProfileMyPageAlreadyHas() throws {
+        func profile(_ name: String) throws -> UserProfile {
+            try JSONDecoder.api.decode(UserProfile.self, from: Data(#"{"userId":"me","displayName":"\#(name)"}"#.utf8))
+        }
+        let known = try profile("前"), loaded = try profile("今")
+        XCTAssertEqual(FollowListView.profileToSend(loaded: nil, known: known)?.displayName, "前")
+        XCTAssertEqual(FollowListView.profileToSend(loaded: loaded, known: known)?.displayName, "今")
+        XCTAssertNil(FollowListView.profileToSend(loaded: nil, known: nil))
+    }
+
     /// 0人の一覧のまま、だれかをフォローした（この一覧の札、QR で読み取った人、ホームから戻った）: 残さず読み直す
     func testReloadsOnlyAfterFollowingSomeone() {
         func reloads(mine: Bool = true, total: Int? = 0, _ old: Set<String>?, _ new: Set<String>?) -> Bool {

@@ -38,6 +38,8 @@ struct FollowListView: View {
 
     let userId: String
     let kind: Kind
+    /// マイページで読めている自分のプロフィール（ここでの2回目の取得が失敗しても「プロフィールを送る」を出す）
+    var knownProfile: UserProfile?
 
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var auth: AuthStore
@@ -48,7 +50,7 @@ struct FollowListView: View {
     @State private var lists: [Kind: SocialService.FollowList] = [:]
     /// 題に出す名前（取れなければ一覧の種類を題にする）
     @State private var ownerName: String?
-    /// 自分のプロフィール（フォロワーが0人のときの「プロフィールを送る」に使う。読めるまでボタンを出さない）
+    /// ここで読めた自分のプロフィール
     @State private var ownProfile: UserProfile?
     @State private var showQR = false
     /// 自分がフォローしている人。**取れたときだけ札を出す**
@@ -95,6 +97,11 @@ struct FollowListView: View {
     }
     /// 見えている高さ（札の中身の最低の高さ・`ProfileTabSection`）
     @State private var viewport: CGFloat = 0
+
+    /// 「プロフィールを送る」で見せるプロフィール。新しく読めた方を先に。どちらも無ければボタンを出さない
+    private var profileToSend: UserProfile? { Self.profileToSend(loaded: ownProfile, known: knownProfile) }
+
+    nonisolated static func profileToSend(loaded: UserProfile?, known: UserProfile?) -> UserProfile? { loaded ?? known }
 
     private var isMine: Bool { !userId.isEmpty && userId == auth.userId }
 
@@ -179,7 +186,7 @@ struct FollowListView: View {
         // プロフィールの QR とリンク（マイページの QR と同じ画面）
         // 読み取った相手をフォローして閉じることがある（下の画面の `onAppear` は来ない）
         .sheet(isPresented: $showQR, onDismiss: { Task { await refreshMyFollowing() } }) {
-            if let ownProfile { NavigationStack { ProfileQRView(profile: ownProfile) } }
+            if let profileToSend { ProfileQRSheet(profile: profileToSend, isPresented: $showQR) }
         }
         // だれかをフォローした（この一覧の札、QR で読み取った人、ホームから戻った）のに、フォロー中が0人のまま。
         // 「まだだれも…」を残さず読み直す
@@ -270,7 +277,7 @@ struct FollowListView: View {
             ErrorBanner(message: errorMessage, isBusy: isLoading) { Task { await load() } }
                 .padding(.vertical, JPSpace.xs)
         } else if loaded.isEmpty && !isLoading && count == 0 {
-            let empty = FollowListEmpty.of(which, isMine: isMine, hasProfile: ownProfile != nil)
+            let empty = FollowListEmpty.of(which, isMine: isMine, hasProfile: profileToSend != nil)
             EmptyState(icon: "person.2", title: empty.title, message: empty.message, actionTitle: empty.actionTitle,
                        actionIdentifier: empty.identifier) { act(empty) }
         }
@@ -309,7 +316,7 @@ struct FollowListView: View {
     /// 0人の画面のボタン
     private func act(_ empty: FollowListEmpty) {
         switch empty {
-        case .myFollowing: TabRouter.shared.openHome()
+        case .myFollowing: TabRouter.shared.openHomeRoot()
         case .myFollowers: showQR = true
         case .theirs: break
         }

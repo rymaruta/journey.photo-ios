@@ -721,3 +721,16 @@ extension ProfileQRScanner: AVCaptureMetadataOutputObjectsDelegate {
         }
     }
 }
+
+/// プロフィールの QR のシート（マイページと、フォロワー0人の一覧から）。読み取って開いた人の頁の「ほかの人の写真を探す」は
+/// 下の札へ移るので、上に残って行き先を隠さないよう閉じる
+struct ProfileQRSheet: View {
+    let profile: UserProfile
+    @Binding var isPresented: Bool
+    @ObservedObject private var tabRouter = TabRouter.shared
+
+    var body: some View {
+        NavigationStack { ProfileQRView(profile: profile) }
+            .onChange(of: tabRouter.searchRequests) { _, _ in isPresented = false }
+    }
+}

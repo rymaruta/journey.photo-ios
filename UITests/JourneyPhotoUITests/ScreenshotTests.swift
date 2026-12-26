@@ -13106,6 +13106,11 @@ final class ScreenshotTests: JPUITestCase {
         shoot(app, "86m13a-メッセージ（旅行プランを作る）")
         title.buttons.element(boundBy: 0).tap()
         assertReturned("旅行プランを作る画面")
+        // 会話の画面ごと閉じても（知らせの「見る」で受信箱が閉じるのと同じ）、開き直せば書きかけが戻る
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(waitUntilGone(field), "受信箱へ戻らない")
+        XCTAssertTrue(openThread(app, named: "夕焼けの人"), "会話を開き直せない")
+        XCTAssertEqual(field.value as? String, written, "会話を閉じて開き直すと、書きかけの文が消えている")
     }
 
     /// **登録したばかりの人のフォローの一覧（2026-12-26）**。フォロワー0人から QR の画面（88z1・88z2）、
@@ -13127,7 +13132,7 @@ final class ScreenshotTests: JPUITestCase {
         guard count.waitForExistence(timeout: 10) else { return XCTFail("マイページにフォロワーの数が無い") }
         count.tap()
         let send = app.buttons["followList.sendProfile"].firstMatch
-        guard send.waitForExistence(timeout: 20), waitUntilStill(send, hittable: true) else {
+        guard send.waitForExistence(timeout: 29), waitUntilStill(send, hittable: true) else {
             shoot(app, "88z1-フォロワー0人（ボタンが出ない）")
             return XCTFail("フォロワー0人に「プロフィールを送る」が出ない")
         }

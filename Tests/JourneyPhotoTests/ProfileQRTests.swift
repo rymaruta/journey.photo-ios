@@ -257,7 +257,7 @@ final class ProfileQRTests: XCTestCase {
         let edit = try XCTUnwrap(rest.range(of: "editLink()"))
         XCTAssertLessThan(name.lowerBound, qr.lowerBound)
         XCTAssertLessThan(qr.lowerBound, edit.lowerBound, "QR の印が名前の横でない")
-        XCTAssertTrue(page.contains("NavigationStack { ProfileQRView(profile: profile) }"))
+        XCTAssertTrue(page.contains("ProfileQRSheet(profile: profile, isPresented: $showQR)"))
         XCTAssertTrue(page.contains(#".accessibilityIdentifier("mypage.qr")"#))
         // 人のページには置かない（QR は本人にだけ見える）
         let other = try AppSources.text("Sources/JourneyPhoto/Features/Profile/UserProfileView.swift")
