@@ -215,7 +215,7 @@ struct AskService {
 
     static func reasonText(from data: Data?) -> String? {
         guard let data else { return nil }
-        return (try? JSONDecoder().decode(LimitBody.self, from: data))?.reason
+        return (try? JSONDecoder().decode(ReasonBody.self, from: data))?.reason
     }
 
     /// 429 の本文の `quota`（帯の数に使う）

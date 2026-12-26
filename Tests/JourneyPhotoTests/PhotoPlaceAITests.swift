@@ -8,7 +8,7 @@ import FoundationNetworking
 /// 端末の中で分からなかった写真を AI に見せる（2026-12-26 owner 承認）。固定したいのは:
 ///  1. 許す前、オフにした後、別の人、「地図に位置を載せる」がオフの時は、1枚も送らない
 ///  2. 1枚につき1回。上限に届いたらその日（その月）は頼まない。圏外と失敗は続けて試さない
-///  3. 台帳に丸ごと同じ名前が無ければ出さない
+///  3. 画面: 頼めなかった写真を「無かった」と決めない。遅れた答えで、打っている欄を動かさない（名前の突き合わせは `PhotoPlaceNamesTests`）
 @MainActor
 final class PhotoPlaceAITests: XCTestCase {
 
@@ -30,14 +30,16 @@ final class PhotoPlaceAITests: XCTestCase {
         try? FileManager.default.removeItem(at: directory)
     }
 
-    private func spot(_ slug: String, _ name: String, en: String? = nil, prefecture: String? = nil, country: String? = nil,
-                      stage: String = "published") throws -> OfficialSpot {
+    private func spot(_ slug: String, _ name: String, en: String? = nil, prefecture: String? = nil, city: String? = nil,
+                      country: String? = nil, aliases: [String]? = nil, stage: String = "published") throws -> OfficialSpot {
         var region: [String: Any] = [:]
         region["prefecture"] = prefecture
         region["country"] = country
+        region["city"] = city
         var row: [String: Any] = ["spotId": "sp_\(slug)", "slug": slug, "name": name, "stage": stage, "region": region,
                                   "coords": ["lat": 34.35, "lng": 130.89]]
         row["nameEn"] = en
+        row["aliases"] = aliases
         return try JSONDecoder.api.decode(OfficialSpot.self, from: JSONSerialization.data(withJSONObject: row))
     }
 
@@ -286,6 +288,44 @@ final class PhotoPlaceAITests: XCTestCase {
         }
     }
 
+    /// 送ったあとで返事を失った写真は、もう1回だけ送る（アプリを開き直しても数えている）
+    func testLostReplyIsSentAgainOnlyOnce() async throws {
+        await accept()
+        let names = try names()
+        for round in 1...4 {
+            let ai = ai { throw PhotoPlaceService.Failure.lost }
+            let found = await ai.spots(for: photo(1), names: names)
+            XCTAssertEqual(found, round == 1 ? nil : [])
+            clock.addTimeInterval(3600)
+        }
+        XCTAssertEqual(sent.count, 2)
+        // 返事を失ったあとの混雑は、送った回に数えない
+        sent = []
+        var answers: [PhotoPlaceService.Failure?] = [.lost, .unavailable, .offline, nil]
+        for _ in 0..<4 {
+            let ai = ai { if let failure = answers.removeFirst() { throw failure }; return .init(candidates: [.init(name: "角島大橋")]) }
+            let found = await ai.spots(for: photo(2), names: names)
+            XCTAssertEqual(found?.count, answers.isEmpty ? 1 : nil)
+            clock.addTimeInterval(3600)
+        }
+    }
+
+    func testBackOnlineEndsOnlyTheOfflineRest() async throws {
+        await accept()
+        let names = try names()
+        for (failure, ready) in [(PhotoPlaceService.Failure.offline, true), (.unavailable, false)] {
+            let ai = ai { throw failure }
+            _ = await ai.spots(for: photo(1), names: names)
+            XCTAssertFalse(ai.canAsk)
+            XCTAssertEqual(ai.wait, ready ? PhotoPlaceAI.offlinePause : PhotoPlaceAI.failurePause)
+            ai.backOnline()
+            XCTAssertEqual(ai.canAsk, ready)
+        }
+        let full = ai { throw PhotoPlaceService.Failure.limit(.month) }
+        _ = await full.spots(for: photo(1), names: names)
+        XCTAssertNil(full.wait, "上限の休みを画面で待つ")
+    }
+
     func testUnreadablePhotoIsNotTriedAgain() async throws {
         await accept()
         let names = try names()
@@ -305,7 +345,7 @@ final class PhotoPlaceAITests: XCTestCase {
     private func search(text: String?, answer: [OfficialSpot]?, asked: @escaping () -> Void) throws -> PlaceCandidateSearch {
         let catalog = ScreenshotPlaceCatalog(index: [try spot("tsunoshima", "角島大橋", prefecture: "山口県")], aliases: [:], offices: [])
         return PlaceCandidateSearch(sources: .init(readLines: { _ in text.map(ScreenshotPlaces.lines) }, spots: { answer ?? [] },
-                                                   catalog: { catalog }, ai: { _ in asked(); return answer }),
+                                                   catalog: { catalog }, ai: { _, mayAsk in guard mayAsk() else { return nil }; asked(); return answer }),
                                     hints: UploadPlaceHintsModel(findNearby: { _ in [] }, libraryCoordsNear: { _ in nil },
                                                                  canReadLibrary: { false }))
     }
@@ -315,34 +355,48 @@ final class PhotoPlaceAITests: XCTestCase {
                                                       coords: coords, takenOn: nil))
     }
 
-    func testAIIsAskedOnlyWhenTheDeviceFinishedWithNothing() async throws {
+    func testDeviceSearchNeverAsksAndAnswersAreKeptPerPhoto() async throws {
         let irabu = try spot("irabu", "伊良部大橋", prefecture: "沖縄県")
         var asked = 0
-        func find(_ text: String?, _ item: PendingPhoto, attaches: Bool = true) async -> PlaceCandidates.Outcome {
-            await (try! search(text: text, answer: [irabu], asked: { asked += 1 })).find(for: item, in: [item], attaches: attaches)
-        }
-        let text = await find("角島大橋", pending())
-        XCTAssertEqual(text.found.map(\.name), ["角島大橋"])
-        XCTAssertFalse(text.askedAI)
-        let unread = await find(nil, pending())
-        XCTAssertFalse(unread.isComplete)
-        _ = await find("", pending(coords: .init(lat: 35, lng: 135)))
-        _ = await find("", pending(), attaches: false)
-        XCTAssertEqual(asked, 0, "端末で見つかった、読み切れない、位置のある、オフの写真を見せた")
-        let shown = await find("", pending())
-        XCTAssertEqual(shown.found.map(\.source), [.ai])
-        XCTAssertTrue(shown.askedAI)
-        XCTAssertEqual(asked, 1)
+        let item = pending(), located = pending(coords: .init(lat: 35, lng: 135))
+        let text = try search(text: "角島大橋", answer: [irabu], asked: { asked += 1 })
+        let found = await text.find(for: item, in: [item], attaches: true)
+        XCTAssertEqual(found.found.map(\.name), ["角島大橋"])
+        XCTAssertFalse(found.isEmptyHanded)
+        let unread = await (try search(text: nil, answer: [irabu], asked: { asked += 1 })).find(for: item, in: [item], attaches: true)
+        XCTAssertFalse(unread.isEmptyHanded, "読み切れない写真を AI に回した")
+        let quiet = try search(text: "", answer: [irabu], asked: { asked += 1 })
+        let nothing = await quiet.find(for: item, in: [item], attaches: true)
+        XCTAssertTrue(nothing.isEmptyHanded)
+        XCTAssertEqual(asked, 0, "端末の中の探しで AI に見せた")
 
-        // ほかの写真を足して探し直しても、同じ写真は見せない
-        let keeps = try search(text: "", answer: [], asked: { asked += 1 })
-        let item = pending()
-        _ = await keeps.find(for: item, in: [item], attaches: true)
-        _ = await keeps.find(for: item, in: [item, pending()], attaches: true)
-        XCTAssertEqual(asked, 2)
-        // 頼めなかった回は、端末の分は探し終え、AI には見せていない
-        let refused = try await search(text: "", answer: nil, asked: {}).find(for: item, in: [item], attaches: true)
-        XCTAssertEqual(refused, .init(found: [], isComplete: true, askedAI: false))
+        let own = await quiet.askAI(for: located, in: [located])
+        let typed = await quiet.askAI(for: item, in: [item]) { false }
+        XCTAssertEqual(own, .notAsked)
+        XCTAssertEqual(typed, .notAsked)
+        XCTAssertEqual(asked, 0)
+        let first = await quiet.askAI(for: item, in: [item])
+        let second = await quiet.askAI(for: item, in: [item, pending()])
+        XCTAssertEqual(first, second)
+        guard case .found(let cards) = first else { return XCTFail("答えが無い") }
+        XCTAssertEqual(cards.map(\.source), [.ai])
+        XCTAssertEqual(asked, 1, "同じ写真をまた見せた")
+    }
+
+    /// 送る直前に見直す: 縮めている間に撮影地を打った写真は送らない
+    func testTypedPhotoIsNotSent() async throws {
+        await accept()
+        let ai = ai(), names = try names()
+        var typed = false
+        let gate = DispatchSemaphore(value: 0)
+        ai.shrink = { gate.wait(); return $0 }
+        let work = Task { await ai.spots(for: self.photo(1), names: names, mayAsk: { !typed }) }
+        try await Task.sleep(nanoseconds: 50_000_000)
+        typed = true
+        gate.signal()
+        let found = await work.value
+        XCTAssertNil(found)
+        XCTAssertEqual(sent, [], "撮影地を打った写真を送った")
     }
 
     func testDraftsContinueWithAIOnceAllowed() async throws {
@@ -378,7 +432,7 @@ final class PhotoPlaceAITests: XCTestCase {
         XCTAssertEqual(asked, 0)
 
         allowed = true
-        finder.allowedAI()
+        finder.lookAgain()
         try await settle()
         XCTAssertEqual(record()?.places?.map(\.name), ["伊良部大橋"])
         XCTAssertEqual(record()?.places?.map(\.source), [PlaceCandidate.Source.ai.rawValue])
@@ -393,6 +447,68 @@ final class PhotoPlaceAITests: XCTestCase {
         finder.becameActive()
         try await settle()
         XCTAssertEqual(asked, 2, "見せた写真をまた見せた")
+    }
+
+    /// 探している間に消した、撮影地を入れた下書きの写真は、送る直前に止める
+    func testDraftGoneOrFilledWhileReadingIsNotSent() async throws {
+        for fills in [true, false] {
+            let library = DraftLibrary(defaults: defaults, directory: directory)
+            library.heldDraftIds = { [] }
+            let store = UploadDraftStore(defaults: defaults, directory: directory, slot: .entry(UUID().uuidString))
+            func item(_ location: String) -> UploadDraftStore.Item {
+                UploadDraftStore.Item(imageFile: "", fileName: "a.jpg", contentType: "image/jpeg", exif: nil, latitude: nil, longitude: nil,
+                                      takenOn: nil, dominantColor: nil, title: "", caption: "", location: location, photoPlaceName: nil,
+                                      locationClearedByUser: false, pickedLatitude: nil, pickedLongitude: nil, recipe: nil)
+            }
+            let fields = UploadDraftStore.Draft(items: [], tagsText: "", category: "", published: true, audience: "everyone", song: nil,
+                                                selectedAlbumId: nil, groupsAsOnePost: false, savedAt: UploadDraftStore.savedAtString(Date()))
+            XCTAssertTrue(store.save([.init(imageData: photo(1), item: item(""))], fields: fields, for: "a"))
+            var asked = 0
+            let finder = DraftPlaceFinder(library: library, defaults: defaults, directory: directory)
+            finder.isQuiet = { true }
+            finder.sleep = { _ in await Task.yield() }
+            finder.canAskAI = { true }
+            finder.aiWait = { nil }
+            finder.makeSearch = {
+                PlaceCandidateSearch(sources: .init(readLines: { _ in
+                    // 字を読んでいる間に
+                    if fills { _ = store.save([.init(imageData: self.photo(1), item: item("白石城"))], fields: fields, for: "a") } else { store.clear(for: "a") }
+                    return []
+                }, spots: { [] }, catalog: { nil }, ai: { _, mayAsk in if mayAsk() { asked += 1 }; return [] }),
+                hints: UploadPlaceHintsModel(findNearby: { _ in [] }, libraryCoordsNear: { _ in nil }, canReadLibrary: { false }))
+            }
+            finder.userChanged(to: "a")
+            for _ in 0..<2_000 where finder.isRunning { try await Task.sleep(nanoseconds: 2_000_000) }
+            XCTAssertEqual(asked, 0, fills ? "撮影地を入れた写真を送った" : "消した下書きの写真を送った")
+        }
+    }
+
+    /// 休みが明けたら、アプリを開いたままでも下書きの続きを探す
+    func testDraftsLookAgainWhenTheRestEnds() async throws {
+        let library = DraftLibrary(defaults: defaults, directory: directory)
+        library.heldDraftIds = { [] }
+        let store = UploadDraftStore(defaults: defaults, directory: directory, slot: .entry(UUID().uuidString))
+        let item = UploadDraftStore.Item(imageFile: "", fileName: "a.jpg", contentType: "image/jpeg", exif: nil, latitude: nil, longitude: nil,
+                                         takenOn: nil, dominantColor: nil, title: "", caption: "", location: "", photoPlaceName: nil,
+                                         locationClearedByUser: false, pickedLatitude: nil, pickedLongitude: nil, recipe: nil)
+        let fields = UploadDraftStore.Draft(items: [], tagsText: "", category: "", published: true, audience: "everyone", song: nil,
+                                            selectedAlbumId: nil, groupsAsOnePost: false, savedAt: UploadDraftStore.savedAtString(Date()))
+        XCTAssertTrue(store.save([.init(imageData: photo(1), item: item)], fields: fields, for: "a"))
+        let irabu = try spot("irabu", "伊良部大橋", prefecture: "沖縄県")
+        var answer: [OfficialSpot]?, waited: [Double] = []
+        let finder = DraftPlaceFinder(library: library, defaults: defaults, directory: directory)
+        finder.isQuiet = { true }
+        finder.canAskAI = { true }
+        finder.aiWait = { answer == nil ? 1800 : 0 }
+        finder.sleep = { seconds in
+            if seconds > 100 { waited.append(seconds); answer = [irabu] }
+            await Task.yield()
+        }
+        finder.makeSearch = { try! self.search(text: "", answer: answer, asked: {}) }
+        finder.userChanged(to: "a")
+        for _ in 0..<2_000 where store.places(for: "a")?.read().values.first?.askedAI != true { try await Task.sleep(nanoseconds: 2_000_000) }
+        XCTAssertEqual(store.places(for: "a")?.read().values.first?.places?.map(\.name), ["伊良部大橋"])
+        XCTAssertEqual(waited, [1801])
     }
 
     func testScreenLooksAgainOnlyAfterAllowing() async throws {
@@ -412,13 +528,87 @@ final class PhotoPlaceAITests: XCTestCase {
         XCTAssertEqual(model.area(for: item, attaches: true), .cards(cards, query: ""))
 
         // 下書きの間に端末の中では無かった写真は、開いてから AI に続きを頼む。見せてあれば探さない
-        for continues in [true, false] {
+        for asked in [false, true] {
             let opened = UploadPlaceCandidatesModel()
             var looked = 0
             await opened.refresh(shown: [item], in: [item], attaches: true, using: .init(
-                find: { _ in looked += 1; return .init(found: cards) }, saved: { _ in [] }, continuesWithAI: { _ in continues }))
-            XCTAssertEqual(looked, continues ? 1 : 0)
+                find: { _ in .init(found: []) }, saved: { _ in [] }, askAI: { _ in looked += 1; return .found(cards) },
+                canAskAI: { true }, savedAskedAI: { _ in asked }))
+            XCTAssertEqual(looked, asked ? 0 : 1)
         }
+    }
+
+    // MARK: - 画面: 決まっていない写真、遅れた答え
+
+    private func cards() throws -> [PlaceCandidate] { [PlaceCandidate(place: .spot(try spot("irabu", "伊良部大橋")), source: .ai)] }
+
+    /// 圏外や休みで頼めなかった写真を「無かった」と決めない。合図があれば、何も出さずに探し直す
+    func testUnaskedPhotoIsLookedAtAgainQuietly() async throws {
+        let item = pending(), cards = try cards()
+        var typed = item
+        typed.location = "白石城"
+        let model = UploadPlaceCandidatesModel()
+        var answers: [PlaceCandidates.AIAnswer] = [.notAsked, .notAsked, .found(cards)], notes: [PlaceCandidates.Outcome] = []
+        var now = item
+        func finder() -> UploadPlaceCandidatesModel.Finder {
+            .init(find: { _ in .init(found: []) }, answered: { answer, _ in notes.append(answer) }, askAI: { _ in answers.removeFirst() },
+                  canAskAI: { true }, current: { _ in now })
+        }
+        await model.refresh(shown: [item], in: [item], attaches: true, using: finder())
+        XCTAssertEqual(notes, [.init(found: [])], "見せていないのに、AI にも見せたと残した")
+        await model.refresh(shown: [item], in: [item], attaches: true, using: finder())
+        XCTAssertEqual(answers.count, 2, "合図も無いのに探し直した")
+        let key = model.key(shown: [item], in: [item], attaches: true)
+        model.lookAgain()
+        XCTAssertNotEqual(model.key(shown: [item], in: [item], attaches: true), key)
+        XCTAssertEqual(model.area(for: item, attaches: true), .plain, "探し直しの札を出した")
+        await model.refresh(shown: [item], in: [item], attaches: true, using: finder())
+        XCTAssertEqual(answers.count, 1)
+        // 撮影地を打った写真は探し直さない
+        model.lookAgain()
+        await model.refresh(shown: [typed], in: [typed], attaches: true, using: finder())
+        XCTAssertEqual(answers.count, 1)
+        // 休みが明けるまで待ってから
+        var waited: [Double] = []
+        model.sleep = { waited.append($0) }
+        await model.lookAgainLater(after: 1800)
+        XCTAssertEqual(waited, [1801])
+        await model.refresh(shown: [item], in: [item], attaches: true, using: finder())
+        XCTAssertEqual(model.area(for: item, attaches: true), .cards(cards, query: ""))
+        // 決まったら、もう待たない
+        await model.lookAgainLater(after: 0)
+        XCTAssertEqual(waited.count, 1)
+        now = item
+    }
+
+    /// 端末の中の上限は AI の答えにかからない。遅れて届いた答えは、撮影地が空なら出し、打っている間は待つ
+    func testLateAnswersAppearWithoutMovingTheFieldBeingTyped() async throws {
+        let cards = try cards()
+        for (typing, location, shown) in [(false, "", true), (true, "", true), (false, "白石城", false)] {
+            let item = pending()
+            let model = UploadPlaceCandidatesModel()
+            let gate = AsyncStream<Void>.makeStream()
+            var now = item, done: [PlaceCandidates.Outcome] = []
+            await model.refresh(shown: [item], in: [item], attaches: true, limit: 5, aiLimit: 0.05, using: .init(
+                find: { _ in .init(found: []) }, answered: { answer, _ in done.append(answer) },
+                askAI: { _ in for await _ in gate.stream { break }; return .found(cards) },
+                canAskAI: { true }, current: { _ in now }, isTyping: { typing }))
+            XCTAssertEqual(model.area(for: item, attaches: true), .plain, "待ち切れない札が残っている")
+            now.location = location
+            gate.continuation.yield()
+            for _ in 0..<500 where done.last?.askedAI != true { try await Task.sleep(nanoseconds: 2_000_000) }
+            XCTAssertEqual(done.last, .init(found: cards, askedAI: true), "遅れた答えを捨てた")
+            if typing {
+                XCTAssertEqual(model.area(for: now, attaches: true), .plain, "打っている間に札を出した")
+                model.showLate(in: [now])
+            }
+            XCTAssertEqual(model.area(for: item, attaches: true).isCards, shown, "\(typing) \(location)")
+        }
+        // 端末の中が早く終われば、AI は端末の上限より長くても待つ
+        let item = pending(), model = UploadPlaceCandidatesModel()
+        await model.refresh(shown: [item], in: [item], attaches: true, limit: 0.05, aiLimit: 5, using: .init(
+            find: { _ in .init(found: []) }, askAI: { _ in try? await Task.sleep(nanoseconds: 200_000_000); return .found(cards) }, canAskAI: { true }))
+        XCTAssertTrue(model.area(for: item, attaches: true).isCards)
     }
 
     // MARK: - 送る口
@@ -448,6 +638,7 @@ final class PhotoPlaceAITests: XCTestCase {
         let body = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(StubProtocol.lastBody)) as? [String: String])
         XCTAssertEqual(Set(body.keys), ["image", "lang"], "写真と言葉のほかを送った")
         XCTAssertEqual(body["lang"], "ja", "英語の地域名では台帳と比べられない")
+        XCTAssertEqual(StubProtocol.lastRequest?.timeoutInterval, 30, "サーバーの打ち切りより先にあきらめる")
         XCTAssertEqual(body["image"], photo(7).base64EncodedString())
     }
 
@@ -472,10 +663,18 @@ final class PhotoPlaceAITests: XCTestCase {
         }
         let bad = await failure(400, #"{"error":"x","code":"bad_image"}"#)
         XCTAssertEqual(bad, .badImage)
-        for (status, body) in [(404, "Not Found"), (500, ""), (403, "{}"), (200, "<html>"), (200, "{}")] {
+        for (status, body) in [(404, "Not Found"), (503, #"{"code":"ai_busy"}"#), (429, #"{"message":"Too Many Requests"}"#), (403, "{}"), (200, "<html>"), (200, "{}")] {
             let got = await failure(status, body)
             XCTAssertEqual(got, .unavailable, "\(status) \(body)")
         }
+        let crashed = await failure(500, "")
+        XCTAssertEqual(crashed, .lost)
+        for (code, want) in [(URLError.Code.timedOut, PhotoPlaceService.Failure.lost), (.networkConnectionLost, .lost),
+                             (.notConnectedToInternet, .offline), (.cannotConnectToHost, .offline)] {
+            StubProtocol.fail(with: URLError(code))
+            do { _ = try await service().find(photo(1), for: "a"); XCTFail() } catch { XCTAssertEqual(error as? PhotoPlaceService.Failure, want) }
+        }
+        StubProtocol.reset()
         // 口がまだ無くても、画面には「候補なし」としか伝わらない
         let ai = PhotoPlaceAI(defaults: defaults, currentUserId: { "a" })
         ai.shrink = { $0 }

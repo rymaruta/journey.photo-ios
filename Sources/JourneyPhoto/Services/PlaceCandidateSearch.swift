@@ -51,7 +51,8 @@ final class PlaceCandidateSearch {
         /// 名前の表
         var catalog: () async -> ScreenshotPlaceCatalog?
         /// AI に見せた答え。頼まなかった、答えが来なかった回は nil
-        var ai: (Data) async -> [OfficialSpot]? = { _ in nil }
+        /// （2つめは、送る直前に、まだ探してよい写真かを確かめる口）
+        var ai: @MainActor (Data, @escaping @MainActor () -> Bool) async -> [OfficialSpot]? = { _, _ in nil }
     }
 
     /// 1枚の字を読む上限（秒）
@@ -89,13 +90,14 @@ final class PlaceCandidateSearch {
             catalog: {
                 await AsyncTimeout.firstWithin(seconds: Self.networkLimit) { await names.catalog(spots: spots) }
             },
-            ai: { await Self.askAI($0, names: names, spots: spots) }))
+            ai: { await Self.askAI($0, names: names, spots: spots, mayAsk: $1) }))
     }
 
     /// 許した人の写真だけを AI に見せる（決まりは `PhotoPlaceAI`）
-    static func askAI(_ photo: Data, names: ScreenshotPlaceCatalogLoader, spots: OfficialSpotService) async -> [OfficialSpot]? {
+    static func askAI(_ photo: Data, names: ScreenshotPlaceCatalogLoader, spots: OfficialSpotService,
+                      mayAsk: @MainActor () -> Bool) async -> [OfficialSpot]? {
         guard PhotoPlaceAI.shared.isOn, let table = await names.photoPlaceNames(spots: spots) else { return nil }
-        return await PhotoPlaceAI.shared.spots(for: photo, names: table)
+        return await PhotoPlaceAI.shared.spots(for: photo, names: table, mayAsk: mayAsk)
     }
 
     private nonisolated static func readLines(_ data: Data, deadline: MichiReadDeadline) -> [ImageTextLine]? {
@@ -104,7 +106,7 @@ final class PlaceCandidateSearch {
         return try? ImageTextReader.lines(in: image, deadline: deadline)
     }
 
-    /// `item` の候補（確かな順）。`items` は同じ投稿の写真
+    /// `item` の、端末の中で見つけた候補（確かな順）。`items` は同じ投稿の写真。AI には見せない（`askAI`）
     func find(for item: PendingPhoto, in items: [PendingPhoto], attaches: Bool) async -> PlaceCandidates.Outcome {
         guard attaches, item.prepared.coords == nil else { return .init(found: []) }
         isPartial = false
@@ -112,10 +114,9 @@ final class PlaceCandidateSearch {
             PlaceCandidateStep(source: .sameTime) { await self.sameTime(item, in: items) },
             PlaceCandidateStep(source: .text) { await self.text(item, in: items) },
         ]
-        let ai = PlaceCandidateStep(source: .ai, onlyWhenEmpty: true) { await self.ai(item, in: items) }
-        let all = await PlaceCandidates.run(steps + extraSteps(item) + [ai])
+        let all = await PlaceCandidates.run(steps + extraSteps(item))
         let found = PlaceCandidates.agreeing(all, center: hints.center(for: item, in: items, attaches: true)?.coords)
-        return .init(found: found, isComplete: !isPartial, askedAI: aiAnswers[item.id] != nil)
+        return .init(found: found, isComplete: !isPartial)
     }
 
     /// 下書きの間に見つけた場所を、今の索引で候補に戻す
@@ -161,17 +162,17 @@ final class PlaceCandidateSearch {
         return await OffMain.run { PlaceCandidates.fromText(read, in: catalog, anchor: anchor) }
     }
 
-    /// 端末の中で最後まで調べて、1つも無かった写真だけ
-    private func ai(_ item: PendingPhoto, in items: [PendingPhoto]) async -> [PlaceCandidate] {
-        guard !isPartial else { return [] }
+    /// AI に見せる。端末の中で最後まで調べて、1つも無かった写真だけ（`Outcome.isEmptyHanded`）
+    /// - Parameter mayAsk: 送る直前に、まだ探してよい写真か
+    func askAI(for item: PendingPhoto, in items: [PendingPhoto], mayAsk: @escaping @MainActor () -> Bool = { true }) async -> PlaceCandidates.AIAnswer {
         if aiAnswers[item.id] == nil {
-            guard let spots = await sources.ai(item.prepared.data) else { return [] }
+            guard item.prepared.coords == nil, let spots = await sources.ai(item.prepared.data, mayAsk) else { return .notAsked }
             aiAnswers[item.id] = spots
         }
         // 確かに同じ頃の写真の位置があれば、離れた場所は出さない（字と同じ決まり）
         let center = hints.center(for: item, in: items, attaches: true)
         let anchor = center?.isSure == true ? center?.coords : nil
-        return (aiAnswers[item.id] ?? []).filter { anchor == nil || PlaceCandidates.near($0.coords, anchor) }
-            .map { PlaceCandidate(place: .spot($0), source: .ai) }
+        return .found((aiAnswers[item.id] ?? []).filter { anchor == nil || PlaceCandidates.near($0.coords, anchor) }
+            .map { PlaceCandidate(place: .spot($0), source: .ai) })
     }
 }

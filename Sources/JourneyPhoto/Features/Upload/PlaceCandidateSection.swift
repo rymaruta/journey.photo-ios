@@ -185,7 +185,7 @@ private struct PlaceCandidateCard: View {
     var body: some View {
         PlaceCandidateCardFrame(
             photo: { width in photo(width).viewTypeBoundary() },
-            name: Text(candidate.name).foregroundStyle(WebTheme.text),
+            name: Text(PlaceCandidateText.cardName(candidate)).foregroundStyle(WebTheme.text),
             // 県の分からない所も、行の高さは残す
             area: Text(candidate.area ?? " ").foregroundStyle(WebTheme.text3))
     }

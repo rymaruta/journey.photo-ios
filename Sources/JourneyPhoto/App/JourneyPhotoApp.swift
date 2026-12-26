@@ -237,6 +237,11 @@ struct JourneyPhotoApp: App {
                 }
                 // 意見箱: 電波が戻ったら、圏外で残した下書きを送る（2026-11-11 札 #546）。ログインの確認中は待つ
                 .onChange(of: connectivity.isOffline) { _, offline in
+                    // 下書きの写真の撮影地も、圏外で AI に頼めなかった続きを探す（2026-12-26）
+                    if !offline {
+                        PhotoPlaceAI.shared.backOnline()
+                        DraftPlaceFinder.shared.lookAgain()
+                    }
                     guard !offline, !auth.isResolving, !auth.isSignedOutUncertain else { return }
                     FeedbackOutboxRunner.flush(environment: environment, userId: auth.userId)
                     // 送れていない旅行プランの直しも送る（2026-12-22）
@@ -377,7 +382,7 @@ struct JourneyPhotoApp: App {
                         DraftPlaceFinder.shared.makeSearch = { [spotService] in
                             PreviewPlaceCandidates.search(spots: spotService) ?? PlaceCandidateSearch(spots: spotService, qos: .background)
                         }
-                        PhotoPlaceConsent.shared.onAccept = { DraftPlaceFinder.shared.allowedAI() }
+                        PhotoPlaceConsent.shared.onAccept = { DraftPlaceFinder.shared.lookAgain() }
                         DraftPlaceFinder.shared.userChanged(to: auth.userId)
                     }
                     // ストーリーを裏で送る係。様子（送っています・載せました・送れませんでした）は知らせで出す（板 P41 案3）

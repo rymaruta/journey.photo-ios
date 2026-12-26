@@ -1070,6 +1070,12 @@ struct UploadView: View {
         .task(id: placeCandidates.key(shown: shownItems, in: model.items, attaches: model.attachesLocation)) {
             await searchPlaceCandidates()
         }
+        .task(id: PlaceRetrySignal(isReady: !connectivity.isOffline && scenePhase == .active, isTyping: focusedField != nil)) {
+            if focusedField == nil { placeCandidates.showLate(in: model.items) }
+            guard !connectivity.isOffline, scenePhase == .active else { return }
+            PhotoPlaceAI.shared.backOnline()
+            placeCandidates.lookAgain()
+        }
         // 画面写真の試験だけ: 公開一覧の1枚を元の写真に選んだ状態にする（`PreviewSession.showsInspiredSample`・
         // Debug のみ。画面の状態だけで、控えにもサーバーにも書かない）
         .task {
@@ -1543,6 +1549,14 @@ struct UploadView: View {
     /// 欄を出している写真（1組だけ書く投稿では先頭だけ）
     private var shownItems: [PendingPhoto] { model.sharesFields ? Array(model.items.prefix(1)) : model.items }
 
+    private func currentPhoto(_ id: UUID) -> PendingPhoto? { model.items.first { $0.id == id } }
+
+    /// 決まっていない写真を探し直す合図（電波が戻った、前面に戻った、打ち終わった）
+    private struct PlaceRetrySignal: Equatable {
+        let isReady: Bool
+        let isTyping: Bool
+    }
+
     private func searchPlaceCandidates() async {
         let search = placeSearch ?? PreviewPlaceCandidates.search(spots: environment.spots)
             ?? PlaceCandidateSearch(spots: environment.spots)
@@ -1556,7 +1570,18 @@ struct UploadView: View {
                          restore: { await search.restore($0) },
                          details: { [spots = environment.spots] in await spots.withDetails($0, for: $0) },
                          answered: { model.notePlaceAnswer($0, for: $1) },
-                         continuesWithAI: { !model.savedAskedAI.contains($0) && PhotoPlaceAI.shared.canAsk }))
+                         askAI: !PhotoPlaceAI.shared.isOn ? nil : { item in
+                             await search.askAI(for: item, in: items) {
+                                 // 送る直前の今の撮影地。もう打ってあれば、外した写真なら、送らない
+                                 model.attachesLocation && currentPhoto(item.id)?.location
+                                     .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true
+                             }
+                         },
+                         canAskAI: { PhotoPlaceAI.shared.canAsk },
+                         savedAskedAI: { model.savedAskedAI.contains($0) },
+                         current: { currentPhoto($0) },
+                         isTyping: { focusedField != nil }))
+        await placeCandidates.lookAgainLater(after: PhotoPlaceAI.shared.wait)
     }
 
     /// 近くの観光スポットのチップを作る索引が要るか（チップを出す写真があって、近くを探す位置があるとき）

@@ -52,11 +52,9 @@ struct PlaceCandidate: Identifiable, Equatable, Sendable {
     }
 }
 
-/// 候補を作る係の1つ。**順に試す列**にして渡す（同じ頃の写真 → 字 → AI）
+/// 候補を作る係の1つ。**順に試す列**にして渡す（同じ頃の写真 → 字）
 struct PlaceCandidateStep {
     let source: PlaceCandidate.Source
-    /// 前の係で1つでも見つかっていれば動かさない（費用のかかる係に付ける）
-    var onlyWhenEmpty = false
     let find: @MainActor () async -> [PlaceCandidate]
 }
 
@@ -80,7 +78,6 @@ enum PlaceCandidates {
         var found: [PlaceCandidate] = []
         for step in steps {
             if Task.isCancelled { return [] }
-            if step.onlyWhenEmpty, !found.isEmpty { continue }
             found = merged(found, await step.find())
         }
         return found
@@ -187,6 +184,17 @@ enum PlaceCandidates {
         var isComplete = true
         /// AI にも見せて答えが来たか（前に来た答えを使った回も）
         var askedAI = false
+
+        /// 端末の中では最後まで調べて、1つも無かった（AI に見せてよい）
+        var isEmptyHanded: Bool { isComplete && found.isEmpty }
+    }
+
+    /// AI に見せた結果
+    enum AIAnswer: Equatable, Sendable {
+        /// 答えが来た（空は、当たる観光スポットが無かった）
+        case found([PlaceCandidate])
+        /// 頼めなかった（圏外、休み、許していない、撮影地を打った）。「無かった」ではない
+        case notAsked
     }
 
     // MARK: 欄の下に出す物
@@ -256,8 +264,14 @@ enum PlaceCandidateText {
             : L("「\(query)」に合う候補です", "Matches for \u{201C}\(query)\u{201D}")
     }
     static var picked: String { L("候補から入れました", "Added from the suggestions") }
+    /// 札に出す名前。英語の画面では台帳の英語名（無ければ日本語の名前）
+    static func cardName(_ candidate: PlaceCandidate) -> String {
+        guard case .spot(let spot) = candidate.place, let english = spot.nameEn, !english.isEmpty else { return candidate.name }
+        return L(candidate.name, english)
+    }
     static func cardLabel(_ candidate: PlaceCandidate) -> String {
-        guard let area = candidate.area else { return L("\(candidate.name) を撮影地に入れる", "Use \(candidate.name) as the place") }
-        return L("\(candidate.name)、\(area) を撮影地に入れる", "Use \(candidate.name), \(area) as the place")
+        let name = cardName(candidate)
+        guard let area = candidate.area else { return L("\(name) を撮影地に入れる", "Use \(name) as the place") }
+        return L("\(name)、\(area) を撮影地に入れる", "Use \(name), \(area) as the place")
     }
 }
