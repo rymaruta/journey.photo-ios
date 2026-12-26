@@ -8,7 +8,7 @@
         {
           "symbol": "mappin.and.ellipse",
           "title": { "ja": "どこで撮ったか、写真から探す", "en": "Find where a photo was taken" },
-          "detail": { "ja": "位置情報の無い写真を選ぶと、同じ頃に撮った写真の位置や、写真に写った看板の字から、撮影地の候補を出します。合えば押すだけで入ります。探すのは iPhone の中だけで、待たずに投稿できます。下書きにしておくと、その間にも探します。", "en": "Pick a photo with no location and we'll suggest places, using photos you took around the same time and signs in the picture. Tap one if it's right. It all happens on your iPhone, and you can post without waiting. Drafts are checked in the background too." }
+          "detail": { "ja": "位置情報の無い写真を選ぶと、同じ頃に撮った写真の位置や、写真に写った看板の字から、撮影地の候補を出します。合えば押すだけで入ります。写真は iPhone の外に送らず、待たずに投稿できます。下書きにしておくと、その間にも探します。", "en": "Pick a photo with no location and we'll suggest places, using photos you took around the same time and signs in the picture. Tap one if it's right. Your photo isn't sent anywhere to do this, and you can post without waiting. Drafts are checked in the background too." }
         }
       ]
     },
