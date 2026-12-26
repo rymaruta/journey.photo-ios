@@ -8,19 +8,23 @@ struct PhotoSaveNotice: View {
     let places: [PhotoSaveCenter.Place]
     /// 知らせの周りの余白（出していない間は、余白も取らない）
     var padding = EdgeInsets()
+    /// 余白まで黒で埋める
+    var backed = false
 
     @ObservedObject private var center = PhotoSaveCenter.shared
     @Environment(\.openURL) private var openURL
 
-    init(_ places: PhotoSaveCenter.Place..., padding: EdgeInsets = EdgeInsets()) {
+    init(_ places: PhotoSaveCenter.Place..., padding: EdgeInsets = EdgeInsets(), backed: Bool = false) {
         self.places = places
         self.padding = padding
+        self.backed = backed
     }
 
     var body: some View {
         if let notice = center.notice(in: places) {
             band(notice)
                 .padding(padding)
+                .background(backed ? Color.black : Color.clear)
                 // 字の外の余白も含めて、押したら閉じる
                 .contentShape(Rectangle())
                 .onTapGesture { center.close(notice.place) }
@@ -41,16 +45,12 @@ struct PhotoSaveNotice: View {
             JPStateBand(kind: .partial, title: notice.title, message: notice.message,
                         actionTitle: L("設定を開く", "Open Settings"), actionIdentifier: "photoSave.settings",
                         stacksWhenNarrow: true) {
-                Task {
-                    await center.openSettings {
-                        if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
-                    }
-                }
+                if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
             }
-        case .failed:
+        case .failed where notice.canRetry:
             JPStateBand(kind: .partial, title: notice.title, message: notice.message,
                         actionIdentifier: "photoSave.retry", stacksWhenNarrow: true) { Task { await center.retry() } }
-        case .restricted:
+        case .restricted, .failed:
             JPStateBand(kind: .partial, title: notice.title, message: notice.message, stacksWhenNarrow: true)
         case .saved:
             JPStateBand(kind: .empty(symbol: "checkmark.circle"), title: notice.title)
@@ -59,15 +59,15 @@ struct PhotoSaveNotice: View {
 }
 
 extension View {
-    /// 画面の上端に、写真に保存できなかった知らせを出す（中身を下げて、写真やボタンに重ねない）
-    func photoSaveNotice(_ place: PhotoSaveCenter.Place) -> AnyView {
-        self
-            .safeAreaInset(edge: .top, spacing: 0) {
-                PhotoSaveNotice(place, padding: EdgeInsets(top: JPSpace.xs, leading: JPSpace.gutter,
-                                                           bottom: JPSpace.xs, trailing: JPSpace.gutter))
-            }
-            .onDisappear { PhotoSaveCenter.shared.close(place) }
-            .viewTypeBoundary()
+    /// 画面の上端か下端に固定して、写真に保存できなかった知らせを出す（中身をよけて、写真やボタンに重ねない。縦に送る画面でも隠れない）。
+    /// 画面が無くなったら、待っている物を手放す
+    func photoSaveNotice(_ place: PhotoSaveCenter.Place, edge: VerticalEdge = .top) -> AnyView {
+        modifier(PhotoSaveNoticeInset(place: place, edge: edge)).viewTypeBoundary()
+    }
+
+    /// 画面が無くなったら、待っている物を手放す（知らせは画面の中に自分で置く）
+    func photoSaveScreen(_ place: PhotoSaveCenter.Place) -> AnyView {
+        modifier(PhotoSaveScreenLife(place: place)).viewTypeBoundary()
     }
 
     /// 写真のすぐ下（写真の外）に出す。出している間だけ、写真を**縦横の比を変えずに**縮めて場所を空ける
@@ -75,6 +75,30 @@ extension View {
     /// - Parameter shown: 写真の上で文字を打っている間などは false（元の大きさに戻し、知らせも隠す）
     func photoSaveNoticeBelow(_ place: PhotoSaveCenter.Place, shown: Bool) -> AnyView {
         modifier(PhotoSaveNoticeBelow(place: place, shown: shown)).viewTypeBoundary()
+    }
+}
+
+private struct PhotoSaveScreenLife: ViewModifier {
+    @StateObject private var screen: PhotoSaveScreen
+
+    init(place: PhotoSaveCenter.Place) { _screen = StateObject(wrappedValue: PhotoSaveScreen(place)) }
+
+    func body(content: Content) -> some View { content }
+}
+
+private struct PhotoSaveNoticeInset: ViewModifier {
+    let place: PhotoSaveCenter.Place
+    let edge: VerticalEdge
+
+    func body(content: Content) -> some View {
+        content
+            .safeAreaInset(edge: edge, spacing: 0) {
+                PhotoSaveNotice(place, padding: EdgeInsets(top: JPSpace.xs, leading: JPSpace.gutter,
+                                                           bottom: JPSpace.xs, trailing: JPSpace.gutter),
+                                // 後ろを送られていく写真に重ねない
+                                backed: true)
+            }
+            .photoSaveScreen(place)
     }
 }
 

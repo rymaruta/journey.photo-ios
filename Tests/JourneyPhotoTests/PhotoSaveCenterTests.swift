@@ -24,7 +24,12 @@ final class PhotoSaveCenterTests: XCTestCase {
                             write: { items in
                                 self.writes += 1
                                 if self.fails { throw CocoaError(.fileWriteOutOfSpace) }
-                                self.saved += items
+                                // 端末に置いた写真は中身で比べる
+                                self.saved += try items.map {
+                                    if case .photoFile(let url) = $0 { return .photo(try Data(contentsOf: url)) }
+                                    if case .video(let url) = $0 { _ = try Data(contentsOf: url) }
+                                    return $0
+                                }
                             })
         }
     }
@@ -35,8 +40,8 @@ final class PhotoSaveCenterTests: XCTestCase {
     private let one = PhotoSaveItem.photo(Data([1]))
     private let two = PhotoSaveItem.photo(Data([2]))
 
-    private func center() -> PhotoSaveCenter {
-        PhotoSaveCenter(writer: library.writer, stash: PhotoSaveStash(root: root), defaults: defaults)
+    private func center(maxBytes: Int = PhotoSaveStash.maxBytes) -> PhotoSaveCenter {
+        PhotoSaveCenter(writer: library.writer, stash: PhotoSaveStash(root: root, maxBytes: maxBytes), defaults: defaults)
     }
 
     private func launchedCenter() async -> PhotoSaveCenter {
@@ -63,7 +68,6 @@ final class PhotoSaveCenterTests: XCTestCase {
     func testAllowingAndReturningSavesOnce() async {
         let center = await launchedCenter()
         await center.save([one], key: "recap", from: .recap)
-        await center.openSettings {}
         await center.returned()
         XCTAssertEqual(center.notice?.kind, .denied, "許可していないのに知らせが消えた")
         library.status = .authorized
@@ -106,19 +110,80 @@ final class PhotoSaveCenterTests: XCTestCase {
         XCTAssertEqual(library.saved, [two])
     }
 
-    /// 原寸の写真を持ち続けない
-    func testWaitingIsCapped() async {
+    /// 何枚撮っても、許可したら全部残る
+    func testManyShotsAreAllSaved() async {
         let center = await launchedCenter()
-        for n in 0..<(PhotoSaveCenter.waitingLimit + 5) { await center.save([.photo(Data([UInt8(n)]))], from: .compose) }
+        let shots = (0..<15).map { PhotoSaveItem.photo(Data([UInt8($0)])) }
+        for shot in shots { await center.save([shot], from: .compose) }
         library.status = .authorized
         await center.returned()
-        XCTAssertEqual(library.saved.count, PhotoSaveCenter.waitingLimit)
-        XCTAssertEqual(library.saved.last, .photo(Data([UInt8(PhotoSaveCenter.waitingLimit + 4)])), "新しい写真を落とした")
+        XCTAssertEqual(library.saved, shots, "古い写真を黙って捨てた")
+        assertNothingKept("保存したのに残った")
+    }
+
+    /// 端末に置ける大きさを超えたら、残せる枚数を言う。先に撮った分は守る
+    func testOverTheLimitSaysHowMany() async {
+        let center = center(maxBytes: 2)
+        _ = await center.use(userId: "me")
+        for shot in [one, two, .photo(Data([3]))] { await center.save([shot], from: .compose) }
+        XCTAssertEqual(center.notice?.message, PhotoSaveCenter.onlyText(2), "残せないのに、保存すると言い続けた")
+        library.status = .authorized
+        await center.returned()
+        XCTAssertEqual(library.saved, [one, two])
+
+        library.status = .denied
+        await center.save([.photo(Data([1, 2, 3]))], from: .edit)
+        XCTAssertEqual(center.notice?.message, PhotoSaveCenter.noRoomText)
+        XCTAssertNotEqual(center.notice?.kind, .denied, "許可しても残らないのに、設定を勧めた")
+        XCTAssertEqual(center.notice?.canRetry, false)
+    }
+
+    // MARK: 画面を閉じた
+
+    /// 画面が無くなったら手放す。カメラや編集を重ねただけ（画面は生きている）では手放さず、2枚目も一緒に待つ
+    func testOnlyClosingTheScreenGivesUp() async {
+        for place in [PhotoSaveCenter.Place.camera, .story] {
+            defaults.removeObject(forKey: PhotoSaveCenter.toldKey)
+            library.status = .denied
+            library.saved = []
+            let center = await launchedCenter()
+            var screen: PhotoSaveScreen? = PhotoSaveScreen(place, center: center)
+            await center.save([one], from: place, automatic: true)
+            let first = center.notice
+            XCTAssertNotNil(first)
+            await center.save([two], from: place, automatic: true)
+            XCTAssertEqual(center.notice, first, "同じ知らせを出し直した")
+            library.status = .authorized
+            await center.returned()
+            XCTAssertEqual(library.saved, [one, two], "2枚目を黙って捨てた")
+
+            library.status = .denied
+            await center.save([one], from: place, automatic: true)
+            XCTAssertNotNil(center.notice)
+            _ = screen
+            screen = nil
+            for _ in 0..<50 where center.notice != nil { await Task.yield() }
+            XCTAssertNil(center.notice, "閉じた画面の知らせが残った")
+            assertNothingKept("閉じたのに写真が残った")
+        }
+    }
+
+    /// 見くらべる画面の分は、構図のカメラを閉じたら手放す
+    func testClosingTheCameraDropsTheComparison() async {
+        let center = await launchedCenter()
+        var screen: PhotoSaveScreen? = PhotoSaveScreen(.compose, center: center)
+        await center.save([one], from: .compose)
+        await center.save([two], key: "pair", from: .compare)
+        _ = screen
+        screen = nil
+        for _ in 0..<50 where center.notice != nil { await Task.yield() }
+        XCTAssertNil(center.notice)
     }
 
     // MARK: 設定で許可を変えて、アプリが終わった
 
-    /// 「設定を開く」を押したところでアプリが終わった形（写真1枚と動画1本）
+    /// 断られた知らせが出たまま、アプリが終わった形（写真1枚と動画1本）。`openSettings` のような口は要らない——
+    /// 自分で設定アプリを開いた回も、一度戻ってからの回も同じ
     private func closedBySettings() async throws {
         library.status = .denied
         let center = await launchedCenter()
@@ -126,16 +191,14 @@ final class PhotoSaveCenterTests: XCTestCase {
         try Data([9]).write(to: video)
         defer { try? FileManager.default.removeItem(at: video) }
         await center.save([one, .video(video)], from: .compose)
-        var opened = false
-        await center.openSettings { opened = true }
-        XCTAssertTrue(opened)
+        // 許可せずに一度戻った
+        await center.returned()
+        XCTAssertNotNil(center.notice)
     }
 
-    /// 端末に置いた物が何も残っていない（取り出した物の置き場も）
+    /// 端末に置いた物が何も残っていない
     private func assertNothingKept(_ why: String, line: UInt = #line) {
-        let parent = root.deletingLastPathComponent()
-        let left = (try? FileManager.default.contentsOfDirectory(atPath: parent.path))?
-            .filter { $0.hasPrefix(root.lastPathComponent) } ?? []
+        let left = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
         XCTAssertEqual(left, [], why, line: line)
     }
 
@@ -166,7 +229,7 @@ final class PhotoSaveCenterTests: XCTestCase {
         library.status = .authorized
         library.writes = 0
         // 取り出したところで終わった
-        XCTAssertNotNil(PhotoSaveStash(root: root).take())
+        XCTAssertEqual(PhotoSaveStash(root: root).takeLeft(owner: "me").count, 2)
         let after = await center().use(userId: "me")
         XCTAssertNil(after)
         XCTAssertEqual(library.writes, 0, "保存できていたかもしれない物を、もう一度保存した")
@@ -178,17 +241,49 @@ final class PhotoSaveCenterTests: XCTestCase {
         for next in ["other", nil] {
             try await closedBySettings()
             library.status = .authorized
+            library.writes = 0
             let result = await center().use(userId: next)
             XCTAssertNil(result)
             XCTAssertEqual(library.writes, 0, "前の人の写真を保存した")
             assertNothingKept("前の人の写真が端末に残った")
         }
-        PhotoSaveStash(root: root).write([one], owner: nil)
+        _ = PhotoSaveStash(root: root).add([one], order: 1, owner: nil)
         _ = await center().use(userId: "me")
         XCTAssertEqual(library.writes, 0)
-        PhotoSaveStash(root: root).write([one], owner: nil)
+        _ = PhotoSaveStash(root: root).add([one], order: 1, owner: nil)
         _ = await center().use(userId: nil)
         XCTAssertEqual(library.writes, 1, "ログインしていない人の撮った1枚が残らない")
+    }
+
+    /// 保存の途中でアプリが終わった回は、開いたままの保存でも二重にしない。失敗した回は次の起動でも残せる
+    func testInterruptedSaveIsNotRepeated() async {
+        let stash = PhotoSaveStash(root: root)
+        _ = stash.add([one], order: 1, owner: "me")
+        stash.seal()
+        library.status = .authorized
+        _ = await center().use(userId: "me")
+        XCTAssertEqual(library.writes, 0)
+
+        library.status = .denied
+        let center = await launchedCenter()
+        await center.save([one], from: .compose)
+        library.status = .authorized
+        library.fails = true
+        await center.returned()
+        library.fails = false
+        _ = await self.center().use(userId: "me")
+        XCTAssertEqual(library.saved, [one], "空き容量が足りなかっただけの写真を失った")
+    }
+
+    /// ログインの確かめより先に撮った物は、確かめが済んだ人の物
+    func testShotBeforeSignInIsResolvedIsKept() async {
+        let center = center()
+        await center.save([one], from: .compose)
+        let resumed = await center.use(userId: "me")
+        XCTAssertNil(resumed)
+        library.status = .authorized
+        _ = await self.center().use(userId: "me")
+        XCTAssertEqual(library.saved, [one])
     }
 
     /// 開いたままの間に人が替わったら、前の人が待たせていた物を手放す
@@ -209,8 +304,8 @@ final class PhotoSaveCenterTests: XCTestCase {
         XCTAssertNil(refused)
         assertNothingKept("許可しなかったのに残った")
 
-        PhotoSaveStash(root: root).write([one], owner: "me")
-        XCTAssertNil(PhotoSaveStash(root: root).take(now: Date().addingTimeInterval(PhotoSaveStash.maxAge + 60)), "1日を過ぎた物を使った")
+        _ = PhotoSaveStash(root: root).add([one], order: 1, owner: "me")
+        XCTAssertEqual(PhotoSaveStash(root: root).takeLeft(owner: "me", now: Date().addingTimeInterval(PhotoSaveStash.maxAge + 60)), [], "1日を過ぎた物を使った")
         assertNothingKept("期限が切れたのに残った")
 
         try await closedBySettings()
@@ -223,9 +318,8 @@ final class PhotoSaveCenterTests: XCTestCase {
         library.status = .denied
         let center = await launchedCenter()
         await center.save([one], from: .compose)
-        await center.openSettings {}
-        await center.returned()
-        assertNothingKept("戻ったのに残った")
+        center.close(.compose)
+        assertNothingKept("知らせを閉じたのに残った")
     }
 
     // MARK: 許可と関係の無い失敗
@@ -287,7 +381,11 @@ final class PhotoSaveCenterTests: XCTestCase {
         let center = await launchedCenter()
         await center.save([one], from: .recap)
         XCTAssertLessThanOrEqual(center.notice?.title.count ?? 99, 11)
-        XCTAssertLessThanOrEqual(center.notice?.message?.count ?? 99, 14)
+        for line in [center.notice?.message, PhotoSaveCenter.onlyText(200), PhotoSaveCenter.noRoomText] {
+            // 英数字と空白は、およそ半分の幅
+            let width = (line ?? "").reduce(0.0) { $0 + ($1.isASCII ? 0.6 : 1) }
+            XCTAssertLessThanOrEqual(width, 14, line ?? "")
+        }
     }
 
     /// 写真の下に出す分だけ縮める。大きすぎる文字でも、写真を潰さない
@@ -316,10 +414,14 @@ final class PhotoSaveCenterTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: original) }
         library.status = .authorized
         let center = await launchedCenter()
-        let copy = PhotoSaveCenter.ownCopy(of: original)
+        var copy = PhotoSaveCenter.ownCopy(of: original)
         XCTAssertNotEqual(copy, original)
         await center.save([.video(copy)], from: .story, automatic: true)
         XCTAssertFalse(FileManager.default.fileExists(atPath: copy.path))
+        library.status = .denied
+        copy = PhotoSaveCenter.ownCopy(of: original)
+        await center.save([.video(copy)], from: .story, automatic: true)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: copy.path), "待つ物の置き場と二重に持った")
         XCTAssertTrue(FileManager.default.fileExists(atPath: original.path))
     }
 }

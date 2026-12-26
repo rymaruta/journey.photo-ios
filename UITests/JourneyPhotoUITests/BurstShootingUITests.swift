@@ -75,11 +75,16 @@ final class BurstShootingUITests: JPUITestCase {
         // 前の文は4秒で消えた
         XCTAssertFalse(settings.waitForNonExistence(timeout: 6), "読んでいる間に消えた")
         XCTAssertTrue(shutter.isHittable, "知らせがシャッターに重なる")
+        // 知らせを出したまま、もう1枚
+        XCTAssertTrue(waitForPredicate(shutter, "isEnabled == true"), "続けて押せない")
+        shutter.tap()
+        XCTAssertTrue(waitForPredicate(shutter, "isEnabled == true"), "2枚目を撮り終えない")
+        XCTAssertTrue(waitForPredicate(settings, "exists == true AND isHittable == true"), "2枚目で知らせが消えた")
         settings.tap()
         let system = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
         XCTAssertTrue(system.wait(for: .runningForeground, timeout: 15), "設定が開かない")
         app.activate()
-        XCTAssertTrue(app.staticTexts["写真に保存しました"].firstMatch.waitForExistence(timeout: 10), "許可して戻っても保存しない")
+        XCTAssertTrue(app.staticTexts["2件を写真に保存しました"].firstMatch.waitForExistence(timeout: 10), "許可して戻っても、撮った2枚を保存しない")
         shoot(app, "写真に保存できない（許可して戻った）")
         XCTAssertTrue(settings.waitForNonExistence(timeout: 5))
         system.terminate()

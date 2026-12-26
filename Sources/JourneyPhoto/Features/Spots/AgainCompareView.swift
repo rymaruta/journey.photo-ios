@@ -45,8 +45,6 @@ struct AgainCompareHost: View {
     private func closed() {
         guard let item = posting else { return onClosed() }
         posting = nil
-        PhotoSaveCenter.shared.close(.compare)
-        PhotoSaveCenter.shared.close(.compose)
         onPost(item)
     }
 }

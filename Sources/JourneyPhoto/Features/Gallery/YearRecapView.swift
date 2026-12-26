@@ -49,7 +49,8 @@ struct YearRecapView: View {
             NavigationStack { StoryComposerView(seed: seed) }
         }
         .accessibilityIdentifier("yearRecap")
-        .onDisappear { PhotoSaveCenter.shared.close(.recap) }
+        // 縦に送る画面なので、知らせは下に固定する（中身の終わりに置くと、画面の外に隠れた）
+        .photoSaveNotice(.recap, edge: .bottom)
     }
 
     private var statsRow: some View {
@@ -192,7 +193,6 @@ struct YearRecapView: View {
                 .accessibilityIdentifier("yearRecap.save")
             }
             .disabled(working != nil)
-            PhotoSaveNotice(.recap)
             if let failed {
                 HStack(spacing: JPSpace.xs) {
                     Text(L("写真を読み込めませんでした。通信を確かめてください", "Couldn't load the photos. Check your connection."))

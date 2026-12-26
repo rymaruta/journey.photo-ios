@@ -56,11 +56,9 @@ struct TripReelView: View {
                 }
             }
             .task(id: attempt) { await make() }
-            .onDisappear {
-                stop()
-                PhotoSaveCenter.shared.close(.reel)
-            }
+            .onDisappear { stop() }
         }
+        .photoSaveScreen(.reel)
     }
 
     // MARK: - 見本

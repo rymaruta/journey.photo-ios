@@ -1349,12 +1349,11 @@ enum PreviewSession {
         #if DEBUG
         let mode = UserDefaults.standard.string(forKey: photoSaveKey)
         guard mode != nil || burst else { return nil }
-        let asks = PreviewCounter()
+        let left = PreviewBackgroundWatch()
         return PhotoSaveWriter(status: {
             switch mode {
             case nil: return .authorized
-            // 保存のたびに1回、戻ったときに1回読まれる。最初の保存だけ断る
-            case "allowedLater": return asks.next() == 1 ? .denied : .authorized
+            case "allowedLater": return left.happened ? .authorized : .denied
             default: return .denied
             }
         }, request: { mode == nil ? .authorized : .denied }, write: { _ in })
@@ -1369,15 +1368,25 @@ enum PreviewSession {
     static var developLimited: Bool { developState == "limited" }
 }
 
-/// 何回目かを数える（見本の許可・`photoSaveWriter`）
-private final class PreviewCounter: @unchecked Sendable {
+/// 一度でも背面へ回ったか（見本の許可・`photoSaveWriter`。設定を開いて戻った形）
+private final class PreviewBackgroundWatch: @unchecked Sendable {
     private let lock = NSLock()
-    private var count = 0
+    private var value = false
 
-    func next() -> Int {
+    var happened: Bool {
         lock.lock()
         defer { lock.unlock() }
-        count += 1
-        return count
+        return value
+    }
+
+    init() {
+        NotificationCenter.default.addObserver(forName: Notification.Name("UIApplicationDidEnterBackgroundNotification"),
+                                               object: nil, queue: nil) { [weak self] _ in self?.mark() }
+    }
+
+    private func mark() {
+        lock.lock()
+        defer { lock.unlock() }
+        value = true
     }
 }

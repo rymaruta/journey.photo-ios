@@ -94,9 +94,9 @@ struct MichiStampCapture: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .photoSaveNotice(.camera)
+            .photoSaveNotice(.stamp)
             .fullScreenCover(isPresented: $camera) {
-                CameraPicker { capture in
+                CameraPicker(savePlace: .stamp) { capture in
                     Task {
                         reading = true
                         // JPEG にするのは画面の処理の外で（約1200万画素・`CameraCapture.jpegData`）

@@ -149,6 +149,7 @@ struct StoryComposerView: View {
     @State private var showSongStart = false
     /// 付けた曲をその場で流す（Issue #403・`StoryComposerSong`）。この画面が鳴らした回（`MusicPreviewPlayer.session`）と中身
     @StateObject private var songOwner = StoryComposerSong.Owner()
+    @StateObject private var saveScreen = PhotoSaveScreen(.story)
     @State private var message: String?
     /// 前に書きかけて閉じたもの。**開いた直後に一度だけ尋ねる**
     @State private var showRestore = false
@@ -651,7 +652,6 @@ struct StoryComposerView: View {
             // カメラを開いたときもここへ来るが、そのときは止めない（覆いの一時停止に任せる・戻ったら続きから）。
             // カメラを開いたまま外から閉じられたときは `songOwner` が消えるときに止める
             if !showCamera { songOwner.stop() }
-            PhotoSaveCenter.shared.close(.story)
         }
         // **開いた直後に一度だけ尋ねる。** 黙って書きかけを復元すると、
         // 新しく作りにきた人が前の写真に驚く

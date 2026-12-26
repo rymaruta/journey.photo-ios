@@ -32,6 +32,7 @@ struct PhotoEditView: View {
 
     @State private var screen: PhotoEditScreen
     @StateObject private var preview = PhotoEditPreview()
+    @StateObject private var saveScreen = PhotoSaveScreen(.edit)
     @State private var confirmDiscard = false
     /// 写真に保存している途中か
     @State private var saving = false
@@ -322,10 +323,7 @@ struct PhotoEditView: View {
             // 枠の大きさが 0 の回は待ち、次に大きさが取れたときに始める（`PhotoEditLoadSteps`）
             .onAppear { startPreview(box: proxy.size) }
             .onChange(of: proxy.size) { _, size in startPreview(box: size) }
-            .onDisappear {
-                preview.stop()
-                PhotoSaveCenter.shared.close(.edit)
-            }
+            .onDisappear { preview.stop() }
         }
     }
 
