@@ -233,9 +233,12 @@ final class TripNowGuideTests: XCTestCase {
         defer { StubProtocol.reset() }
         let base = "https://site.example.test/app/data/"
         let names = (spots: UUID().uuidString, photos: UUID().uuidString)
+        let bodies = FileManager.default.temporaryDirectory.appendingPathComponent("spot-bodies-\(names.spots)")
+        defer { try? FileManager.default.removeItem(at: bodies) }
         defer { removeSnapshots([names.spots, names.photos, "\(names.spots)-spot-photo-links.json"]) }
         let spots = OfficialSpotService(url: URL(string: base + "spots.json")!, session: session,
-                                        snapshot: SpotSnapshotStore(fileName: names.spots), feedSnapshotPrefix: names.spots)
+                                        snapshot: SpotSnapshotStore(fileName: names.spots),
+                                        bodyStore: SpotBodyStore(directory: bodies), feedSnapshotPrefix: names.spots)
         let gallery = PublicGalleryService(url: URL(string: base + "photos.json")!, session: session,
                                            snapshot: PhotoSnapshotStore(fileName: names.photos))
         let photos = #"[{"id":"p1","src":"https://journey-photo.com/p1.jpg","published":true,"spotId":"sp_1"}]"#
@@ -256,6 +259,16 @@ final class TripNowGuideTests: XCTestCase {
         XCTAssertEqual(model.round, 1)
         await model.load([target], offline: false, spots: spots, gallery: gallery, dropped: ModerationSnapshot())
         XCTAssertEqual(model.guide(target).tips(.spot, offline: false), .lines(["霞ヶ池"]))
+
+        // 圏外で開き直しても、端末に残した見どころが出る
+        StubProtocol.reset()
+        StubProtocol.fail(with: URLError(.notConnectedToInternet))
+        let relaunched = OfficialSpotService(url: URL(string: base + "spots.json")!, session: session,
+                                             snapshot: SpotSnapshotStore(fileName: names.spots),
+                                             bodyStore: SpotBodyStore(directory: bodies), feedSnapshotPrefix: names.spots)
+        let reopened = TripNowGuideModel()
+        await reopened.load([target], offline: true, spots: relaunched, gallery: gallery, dropped: ModerationSnapshot())
+        XCTAssertEqual(reopened.guide(target).tips(.spot, offline: true), .lines(["霞ヶ池"]))
     }
 
     private func removeSnapshots(_ names: [String]) {

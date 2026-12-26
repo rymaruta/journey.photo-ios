@@ -53,7 +53,8 @@ enum OfflineTripLive {
         switch stop.item {
         case .spot(let spotId, _):
             guard let spot = index.first(where: { $0.spotId == spotId }) else { return [] }
-            let body = await spots.fetchBody(slug: spot.slug).body
+            // 端末に保存する作例は、いまの本文から選ぶ（電波が弱い回に、前の本文で済ませない）
+            let body = await spots.fetchBody(slug: spot.slug, refresh: true).body
             let fromBody = (body?.samples ?? []).map {
                 OfflineSampleSource(url: $0.src, title: $0.title, credit: $0.credit,
                                     sourceUrl: $0.sourceUrl, licenseUrl: $0.licenseUrl)

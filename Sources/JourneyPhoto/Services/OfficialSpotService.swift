@@ -14,6 +14,9 @@ import FoundationNetworking
 ///
 ///     控え（60秒） → 通信 → 圏外なら前回のぶん → 読めなければ前回のぶん
 ///
+/// **電波が弱い回は、通信を待ち切らずに前回のぶんを先に出す**（`slowWait`・2026-12-26）。通信は裏で続け、
+/// 終われば端末の控えに入るので、新しい行は次に読む画面から出る（開いている画面の行は途中で入れ替えない）。
+///
 /// 違いは**取れなくても写真の機能を止めない**こと。本番は Web の変更が
 /// `main` に入るまでこの URL が 404 で、そのあいだ地図はスポットのピンを
 /// 出さないだけ——呼ぶ側（`PhotoMapViewModel`）は `try?` で受ける。
@@ -40,11 +43,11 @@ actor OfficialSpotService {
     /// 試験が「索引が遅い回」を作るのに使う（`PublicGalleryService` の
     /// `beforeLiveRequest` と同じ理由）
     private let beforeRequest: (@Sendable () async -> Void)?
-    /// 取れた本文を使い回す長さ。**短く**（下書きに戻した・文を直した場所の古い本文を出し続けない）
-    let bodyLifetime: TimeInterval
-    /// 「無い（404）」を覚える長さ。こちらは長くてよい（無いものを開くたびに叩かない）。
-    /// 読めない中身は 404 と違い一時的なことがあるので、`bodyLifetime` で覚える
-    let missingBodyLifetime: TimeInterval
+    /// 撮影スポットの本文を読む係（`fetchBody`）
+    nonisolated let bodyLoader: SpotBodyLoader
+    /// 前回の控えがあるとき、通信をここまで待つ（秒）。過ぎたら控えを先に返す
+    private let slowWait: TimeInterval
+    static let slowWait: TimeInterval = 3
 
     /// 分けた置き場の索引（`spot-feed/index.json`）。**nil なら古い置き場だけを読む**（`splitFeed`）
     private let feedIndexURL: URL?
@@ -65,6 +68,8 @@ actor OfficialSpotService {
          beforeRequest: (@Sendable () async -> Void)? = nil,
          bodyLifetime: TimeInterval = OfficialSpotService.cacheLifetime,
          missingBodyLifetime: TimeInterval = OfficialSpotService.cacheLifetime * 10,
+         bodyStore: SpotBodyStore = SpotBodyStore(),
+         slowWait: TimeInterval = OfficialSpotService.slowWait,
          splitFeed: Bool = true,
          feedSnapshotPrefix: String = "spot-feed",
          detailPrefetchBudget: Int = OfficialSpotService.detailPrefetchBudget,
@@ -78,10 +83,10 @@ actor OfficialSpotService {
         self.detailPrefetchBudget = detailPrefetchBudget
         self.snapshot = snapshot
         self.beforeRequest = beforeRequest
-        self.bodyLifetime = bodyLifetime
-        self.missingBodyLifetime = missingBodyLifetime
+        self.slowWait = slowWait
+        let used: URLSession
         if let session {
-            self.session = session
+            used = session
         } else {
             let config = URLSessionConfiguration.default
             config.timeoutIntervalForRequest = APIClient.requestTimeout
@@ -89,8 +94,13 @@ actor OfficialSpotService {
             // 自分で持つ（`snapshot` と版の印）ので、URLSession には溜めさせない
             // （要求の側でも付けている——`ConditionalGet.plainRequest`）
             config.requestCachePolicy = .reloadIgnoringLocalCacheData
-            self.session = URLSession(configuration: StoreDemo.guarded(config))
+            used = URLSession(configuration: StoreDemo.guarded(config))
         }
+        self.session = used
+        self.bodyLoader = SpotBodyLoader(directory: url.deletingLastPathComponent().appendingPathComponent("spots"),
+                                         session: used, store: bodyStore, lifetime: bodyLifetime,
+                                         missingLifetime: missingBodyLifetime, slowWait: slowWait,
+                                         beforeRequest: beforeRequest)
     }
 
     /// 直前に取れた索引と、その時刻。**短い間だけ使い回す**
@@ -119,19 +129,30 @@ actor OfficialSpotService {
     /// 行きたい場所の札・友だちの札がほぼ同時に呼び、60秒の控え（`freshCache`）が空のうちは、それぞれが約 1.1MB の
     /// 索引を取りに行って解析し直していた（actor でも `await` の間に次の呼び出しが入る）。走っている取得があれば、
     /// それを待つだけにする（公開一覧の `staticInFlight` と同じ形）。返す行は同じ。`force` は待たずに取り直す
+    ///
+    /// **始めてから `slowWait` 秒を過ぎても終わらず、端末に前回の索引があれば、それを返す**（2026-12-26）。
+    /// 通信は止めない。60秒の控え（`cached`）には入れない。前回の索引が無い回と `force` は、今までどおり待つ
     func fetchIndex(force: Bool = false) async throws -> [OfficialSpot] {
         if !force, let fresh = freshCache { return withLoadedDetails(fresh) }
-        let task: Task<[OfficialSpot], Error>
-        if !force, let running = indexInFlight {
-            task = running.task
+        let running: Running<[OfficialSpot]>
+        if !force, let current = indexInFlight {
+            running = current.running
         } else {
             indexSeq += 1
             let seq = indexSeq
-            task = Task { try await self.loadIndex(seq: seq) }
-            indexInFlight = (seq, task)
+            running = Running(task: Task { try await self.loadIndex(seq: seq, force: force) })
+            indexInFlight = (seq, running)
         }
         do {
-            return try await task.valueReleasingOnCancel()
+            if !force {
+                if let result = await running.result(within: slowWait) { return try result.get() }
+                if !Task.isCancelled, let rows = snapshotRows() {
+                    // 詳細も端末にある分だけ重ねる（通信しない）
+                    await loadShards(Set(shardTable.keys), network: false)
+                    return withLoadedDetails(rows)
+                }
+            }
+            return try await running.task.valueReleasingOnCancel()
         } catch is CancellationError {
             // 待っていた側が取り消された（取得は続き、終われば控えに入る）。手元の控えがあれば出す
             if let cached { return withLoadedDetails(cached) }
@@ -140,13 +161,46 @@ actor OfficialSpotService {
     }
 
     /// 走っている索引の取得（`fetchIndex` がまとめる）。番号は始めた順
-    private var indexInFlight: (seq: Int, task: Task<[OfficialSpot], Error>)?
+    private var indexInFlight: (seq: Int, running: Running<[OfficialSpot]>)?
     private var indexSeq = 0
 
-    private func loadIndex(seq: Int) async throws -> [OfficialSpot] {
+    /// 走っている分けた置き場の索引の通信。`fetchIndex` と `fetchIndexRows` で1本（電波が弱いとき、同じ約1MB を2本取らない）
+    private var feedInFlight: (seq: Int, running: Running<[OfficialSpot]?>)?
+
+    private func startFeed(_ indexURL: URL, force: Bool) -> Running<[OfficialSpot]?> {
+        if !force, let feedInFlight { return feedInFlight.running }
+        indexSeq += 1
+        let seq = indexSeq
+        let running = Running<[OfficialSpot]?>(task: Task {
+            await self.beforeRequest?()
+            let rows = await self.fetchFeedIndex(indexURL)
+            if self.feedInFlight?.seq == seq { self.feedInFlight = nil }
+            return rows
+        })
+        feedInFlight = (seq, running)
+        return running
+    }
+
+    /// 端末に残っている前回の索引の行（通信しない）。無ければ nil。
+    ///
+    /// 走っている通信が先に同じ索引を持っていれば持ち直さない（`adopt` は指紋の無い詳細を捨てるので、
+    /// 圏外で出している前回の写真まで外れる）
+    private func snapshotRows() -> [OfficialSpot]? {
+        guard feedIndexURL != nil, let parsed = snapshotIndex(feedIndexStore) else { return nil }
+        return shardTable == parsed.table ? parsed.rows : adopt(parsed)
+    }
+
+    private var feedIndexStore: SpotSnapshotStore { SpotSnapshotStore(fileName: "\(feedSnapshotPrefix)-index.json") }
+
+    private func loadIndex(seq: Int, force: Bool) async throws -> [OfficialSpot] {
         defer { if indexInFlight?.seq == seq { indexInFlight = nil } }
-        await beforeRequest?()
-        if let feedIndexURL, let rows = await fetchFeedIndex(feedIndexURL) {
+        var feedRows: [OfficialSpot]?
+        if let feedIndexURL {
+            feedRows = try await startFeed(feedIndexURL, force: force).task.value
+        } else {
+            await beforeRequest?()
+        }
+        if let rows = feedRows {
             let keys = Set(shardTable.keys)
             await loadShards(keys, network: totalDetailBytes <= detailPrefetchBudget)
             // 🔴 **区分を読み終えてから控える**（2026-10-07 のレビュー）。先に控えると、読んでいる間に
@@ -165,11 +219,16 @@ actor OfficialSpotService {
     /// 詳細の和が小さいうちは全区分を読み終えるまで返らないので、遅い通信では索引が手元にあるのに
     /// 待ちの上限（2秒）を過ぎて「索引なし」に倒れ、近くのスポットを書いた写真の座標を落としていた
     /// （2026-10-09 のレビュー）。**60秒の控えには置かない**——置くと、地図などが詳細の無い行を受け取る。
-    /// 取れなければ nil（呼ぶ側は「分からない」として扱う）
+    /// 取れなければ nil（呼ぶ側は「分からない」として扱う）。電波が弱い回に前回の索引を先に返すのは `fetchIndex` と同じ
     func fetchIndexRows() async -> [OfficialSpot]? {
         if let fresh = freshCache { return withLoadedDetails(fresh) }
-        if let feedIndexURL, let rows = await fetchFeedIndex(feedIndexURL) {
-            return withLoadedDetails(rows)
+        if let feedIndexURL {
+            let running = startFeed(feedIndexURL, force: false)
+            let result = await running.result(within: slowWait)
+            if result == nil, let rows = snapshotRows() { return withLoadedDetails(rows) }
+            let rows = result == nil ? try? await running.task.valueReleasingOnCancel() : try? result?.get()
+            if let rows { return withLoadedDetails(rows) }
+            guard !Task.isCancelled else { return nil }
         }
         // 分けた置き場が使えない Web。古い置き場は1ファイルに全部（`fetchIndex` と同じ道）
         resetFeedState()
@@ -313,7 +372,7 @@ actor OfficialSpotService {
 
     /// 索引を読む。**nil は「分けた置き場は使えない」＝古い置き場へ**
     private func fetchFeedIndex(_ indexURL: URL) async -> [OfficialSpot]? {
-        let store = SpotSnapshotStore(fileName: "\(feedSnapshotPrefix)-index.json")
+        let store = feedIndexStore
         func fromSnapshot() -> [OfficialSpot]? {
             guard let parsed = snapshotIndex(store) else { return nil }
             return adopt(parsed)
@@ -662,69 +721,9 @@ actor OfficialSpotService {
 
     // MARK: - 本文（`/app/data/spots/<slug>.json`・2026-09-27）
 
-    /// 取れた本文と、取れなかった（404）ことの控え。**開くたびに叩き直さない**
-    /// 本文の控え。`until` を過ぎたら取り直す（本文・無い・読めない で長さが違う）
-    private var bodies: [String: (result: SpotBodyFetch, until: Date)] = [:]
-
-    /// 撮影スポットの本文。索引の隣の `spots/<slug>.json`。投げない。
-    ///
-    /// - `.loaded`: 取れた本文
-    /// - `.missing`: 本文が無い（まだ本番に無い 404・綴りがおかしい slug・中身の slug が違う）
-    /// - `.failed`: 読めなかった（圏外・5xx・HTML・壊れた中身）。圏外のときは前回見た本文があればそれを返す
-    ///
-    /// 2026-12-21 判断: 「無い」と「読めなかった」を分けて返す。観光スポットの頁が、読めなかった回に
-    /// 本文の節を黙って消さず「もう一度」を出せるように（無い回は今までどおり何も出さない）。
-    /// `refresh` は控えを飛ばして取り直す（「もう一度」を押した回）。
-    /// 綴りが `[a-z0-9-]` でない slug は叩かない（パスに混ぜない）
+    /// 撮影スポットの本文。索引の隣の `spots/<slug>.json`（決まりは `SpotBodyLoader`）
     func fetchBody(slug: String, refresh: Bool = false) async -> SpotBodyFetch {
-        guard !slug.isEmpty, slug.allSatisfy({ $0.isASCII && ($0.isLowercase || $0.isNumber || $0 == "-") }) else {
-            return .missing
-        }
-        if !refresh, let hit = bodies[slug], Date() < hit.until {
-            return hit.result
-        }
-        let bodyURL = url.deletingLastPathComponent()
-            .appendingPathComponent("spots")
-            .appendingPathComponent("\(slug).json")
-        let data: Data
-        let response: URLResponse
-        do {
-            try RequestCancellation.throwIfCancelled()
-            (data, response) = try await session.data(from: bodyURL)
-        } catch {
-            // 圏外は前回見た本文を出す（開き直すまでの間だけ・端末に書き残さない）
-            return Self.offlineFallback(bodies[slug]?.result)
-        }
-        guard let http = response as? HTTPURLResponse else { return Self.offlineFallback(bodies[slug]?.result) }
-        guard (200..<300).contains(http.statusCode), !Self.isHTML(http) else {
-            if http.statusCode == 404 {
-                // 無い（下書きに戻した・まだ出ていない）。**古い本文を出さない**
-                bodies[slug] = (.missing, Date().addingTimeInterval(missingBodyLifetime))
-                return .missing
-            }
-            return Self.offlineFallback(bodies[slug]?.result)
-        }
-        guard let body = try? JSONDecoder.api.decode(SpotBody.self, from: data) else {
-            DevLog.print("[spots] 本文が読めませんでした: \(slug)")
-            // 読めない本文で前回のぶんを出し続けない。覚えるのは**本文と同じ短さ**——
-            // 開くたびに取り直さないが、`text/html` を名乗らないログイン画面（キャプティブ
-            // ポータル）を掴んだ回を10分引きずらない
-            bodies[slug] = (.failed, Date().addingTimeInterval(bodyLifetime))
-            return .failed
-        }
-        guard body.slug == slug else {
-            // 別の場所の本文は出さない（この場所の本文は無いものとして扱う）
-            bodies[slug] = (.missing, Date().addingTimeInterval(bodyLifetime))
-            return .missing
-        }
-        bodies[slug] = (.loaded(body), Date().addingTimeInterval(bodyLifetime))
-        return .loaded(body)
-    }
-
-    /// 通信できなかった回に返すもの。前回見た本文か「無い」はそのまま、それ以外は「読めなかった」
-    static func offlineFallback(_ previous: SpotBodyFetch?) -> SpotBodyFetch {
-        guard let previous else { return .failed }
-        return previous
+        await bodyLoader.fetch(slug: slug, refresh: refresh)
     }
 
     // MARK: - 写真の自動の結び（`spot-photo-links.json`・`spot-match.json`・2026-10-31・#425）
@@ -764,23 +763,32 @@ actor OfficialSpotService {
     /// 小さな静的 JSON の読み終えた中身（nil は「無い・読めない」）と、使い回せる時刻
     private var smallFiles: [String: (data: Data?, until: Date)] = [:]
     /// 走っている読み込み（名前ごとに1本だけ・呼んだ側の取り消しを受けない・`fetchAliases` と同じ理由）
-    private var smallLoads: [String: Task<Data?, Never>] = [:]
+    private var smallLoads: [String: Running<Data?>] = [:]
 
-    /// 索引の隣の小さな JSON を読む。`isValid` を通った中身だけを控え、返す
+    /// 索引の隣の小さな JSON を読む。`isValid` を通った中身だけを控え、返す。
+    /// 電波が弱い回に前回の控えを先に返すのは索引と同じ（地図のピンは、索引と写真の結びの表がそろってから出る）
     private func fetchSmallFile(_ name: String, isValid: @escaping @Sendable (Data) -> Bool) async -> Data? {
         if let hit = smallFiles[name], hit.until > Date() { return hit.data }
-        if smallLoads[name] == nil {
+        let store = SpotSnapshotStore(fileName: "\(feedSnapshotPrefix)-\(name)")
+        let running: Running<Data?>
+        if let current = smallLoads[name] {
+            running = current
+        } else {
             let fileURL = url.deletingLastPathComponent().appendingPathComponent(name)
-            let store = SpotSnapshotStore(fileName: "\(feedSnapshotPrefix)-\(name)")
-            let session = self.session
-            smallLoads[name] = Task {
-                await Self.loadSmallFile(fileURL, store: store, session: session, isValid: isValid)
-            }
+            running = Running(task: Task {
+                await self.beforeRequest?()
+                let data = await Self.loadSmallFile(fileURL, store: store, session: self.session, isValid: isValid)
+                self.smallLoads[name] = nil
+                self.smallFiles[name] = (data, Date().addingTimeInterval(Self.cacheLifetime))
+                return data
+            })
+            smallLoads[name] = running
         }
-        let data = await smallLoads[name]?.value ?? nil
-        smallLoads[name] = nil
-        smallFiles[name] = (data, Date().addingTimeInterval(Self.cacheLifetime))
-        return data
+        if let result = await running.result(within: slowWait) { return (try? result.get()) ?? nil }
+        // 待っている間に読み終えていれば、それが正（404 で下げたものを控えから出さない）
+        if let hit = smallFiles[name], hit.until > Date() { return hit.data }
+        if let previous = store.loadData(), isValid(previous) { return previous }
+        return (try? await running.task.value) ?? nil
     }
 
     /// 読み方は古い置き場（`fetchLegacyIndex`）と同じ:
@@ -882,29 +890,12 @@ actor OfficialSpotService {
     }
 
     /// `Content-Type` が `text/html` か。鍵の大小は見ない（サーバーによって違う）
-    private static func isHTML(_ response: HTTPURLResponse) -> Bool {
+    static func isHTML(_ response: HTTPURLResponse) -> Bool {
         for (key, value) in response.allHeaderFields {
             guard let name = key as? String, name.lowercased() == "content-type",
                   let type = value as? String else { continue }
             return type.lowercased().hasPrefix("text/html")
         }
         return false
-    }
-}
-
-/// 撮影スポットの本文を取りに行った結果（`OfficialSpotService.fetchBody`）。
-/// 2026-12-21 判断: 「無い」と「読めなかった」を呼び手が分けられるようにした
-enum SpotBodyFetch: Equatable {
-    /// 取れた本文
-    case loaded(SpotBody)
-    /// 本文が無い（404 など）。画面は本文の節を出さない
-    case missing
-    /// 読めなかった（圏外・5xx・壊れた中身）。画面は「もう一度」を出す
-    case failed
-
-    /// 取れた本文（無い・読めなかったは nil）
-    var body: SpotBody? {
-        if case .loaded(let body) = self { return body }
-        return nil
     }
 }

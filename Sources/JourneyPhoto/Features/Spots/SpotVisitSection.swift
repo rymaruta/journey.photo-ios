@@ -82,3 +82,15 @@ struct SpotVisitSection: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
+
+/// 本文が前に読み込んだものの時の1行（圏外・電波が弱い）。時間や料金は変わるので、本文の節のいちばん上で断る
+struct SpotBodyPreviousNote: View {
+    var body: some View {
+        Text(SpotBodyText.previousNote)
+            .font(.caption)
+            .foregroundStyle(WebTheme.text3)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, JPSpace.m)
+            .accessibilityIdentifier("spot.official.previousBody")
+    }
+}

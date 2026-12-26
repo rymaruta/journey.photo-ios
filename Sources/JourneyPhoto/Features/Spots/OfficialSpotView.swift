@@ -791,13 +791,14 @@ struct OfficialSpotView: View {
                             bodyRetry += 1
                         })
                 .padding(.horizontal, JPSpace.m)
-        case .loaded, .missing:
+        case .loaded, .previous, .missing:
             loadedBodySections
         }
     }
 
     @ViewBuilder
     private var loadedBodySections: some View {
+        if bodyFetch?.showsPreviousNote == true { SpotBodyPreviousNote() }
         if let body = spotBody, body.hasContent {
             if body.description != nil || !body.highlights.isEmpty {
                 VStack(alignment: .leading, spacing: JPSpace.s) {

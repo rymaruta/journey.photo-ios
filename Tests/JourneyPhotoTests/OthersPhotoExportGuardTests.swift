@@ -243,7 +243,8 @@ final class OthersPhotoExportGuardTests: XCTestCase {
         "Features/Trips/TripTraceModel.swift": "たどった場所の線をなぞる窓の小さい版の先読み（`DownsampledRemoteImage.unkeptImage`・見せるだけで、外へ出す道も保存も無い・2026-12-22）",
         "Features/Trips/OfflineTripLive.swift": "電波なしで使う旅の材料をアプリの中にだけ置く",
         "Services/DailyQuizService.swift": "クイズの JSON",
-        "Services/OfficialSpotService.swift": "観光スポットの JSON・本文",
+        "Services/OfficialSpotService.swift": "観光スポットの索引、詳細、別名の JSON",
+        "Services/SpotBodyLoader.swift": "観光スポットの本文の JSON（文章だけを端末に残す。人の写真は取らない）",
         "Services/SpotWantsService.swift": "みんなの行きたいの JSON",
         "Core/Networking/PreviewBackend.swift": "Debug の見本",
         // 2026-11-25（審査 5.2.5・札 #604）: Apple の公開の出典の口の JSON。印の画像は画面が見せるだけ（人の写真ではない）
