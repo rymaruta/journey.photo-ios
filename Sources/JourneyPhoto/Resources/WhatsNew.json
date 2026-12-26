@@ -2,6 +2,17 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.6.22",
+      "date": "2026-12-26",
+      "items": [
+        {
+          "symbol": "envelope.badge",
+          "title": { "ja": "新規登録を続きから", "en": "Pick up your sign-up where you left off" },
+          "detail": { "ja": "メールで確認コードを見ている間にアプリが終わっても、開き直してログインの画面を開くと、コードを入れるところから続けられます。コードのあとに、パスワードを1回入れてください。", "en": "If the app closes while you're checking your email for the code, open the sign-in screen again and you'll be back at the code. After the code, enter your password once." }
+        }
+      ]
+    },
+    {
       "version": "1.6.21",
       "date": "2026-12-26",
       "items": [

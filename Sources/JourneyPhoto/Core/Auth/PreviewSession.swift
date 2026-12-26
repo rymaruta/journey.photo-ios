@@ -70,6 +70,19 @@ enum PreviewSession {
         #endif
     }
 
+    /// 確認コード待ちの登録の続きが端末に残っていることにする（Debug のみ・UI テストだけ）。`-JPPreviewResumeSignUp YES`。
+    /// アプリが終わって開き直した形を、パスワードの無いまま見るため（`-JPPreviewVerificationCode` は登録した直後の形で、
+    /// パスワードを持つ）。コードは5分前に送ったことにする。Release には入らない
+    static let resumeSignUpKey = "JPPreviewResumeSignUp"
+
+    #if DEBUG
+    static var signUpResume: SignUpResume? {
+        guard UserDefaults.standard.bool(forKey: resumeSignUpKey) else { return nil }
+        return SignUpResume(email: PreviewBackend.email, username: PreviewBackend.signUpUsername,
+                            codeSentAt: Date().addingTimeInterval(-300))
+    }
+    #endif
+
     /// 起動のときに、見本の利用者の「フォロー中をどこまで見たか」（`FollowingSeenStore`）を空にする（Debug のみ・UI テストだけ）。
     /// `-JPPreviewForgetFollowingSeen YES`。2026-11-28 判断（札 #594 の2回目）: 見本の通信の写真の投稿日は毎回同じなので、
     /// 前の試験でホームを開いて「見た」と覚えると、次の試験ではフォロー中の新しい写真の段が出ず、

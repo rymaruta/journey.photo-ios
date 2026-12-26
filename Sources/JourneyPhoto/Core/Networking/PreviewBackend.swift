@@ -96,6 +96,8 @@ enum PreviewBackend {
                       password == PreviewBackend.password else { throw WrongCredentials() }
                 return true
             },
+            // 登録は本物へ送らない。見本の ID を返し、見本のコードで確かめられる
+            signUp: { _, _ in PreviewBackend.signUpUsername },
             // 登録の確認（2026-11-23）: 見本のコードだけ通し、ほかは Cognito と同じ「コードが違う」で断る
             confirmSignUp: { username, code in
                 guard username == PreviewBackend.signUpUsername, code == PreviewBackend.verificationCode else {

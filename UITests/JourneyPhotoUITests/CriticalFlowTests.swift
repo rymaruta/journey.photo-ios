@@ -32,15 +32,15 @@ final class CriticalFlowTests: JPUITestCase {
         continueAfterFailure = false
     }
 
-    /// 見本の利用者・見本の通信で起動し、同意を済ませてタブまで出す
-    private func launch(_ extra: [String] = []) -> XCUIApplication {
+    /// 見本の利用者・見本の通信で起動し、同意を済ませてタブまで出す。`signedIn: false` はログインしていない形
+    private func launch(_ extra: [String] = [], signedIn: Bool = true) -> XCUIApplication {
         let app = XCUIApplication.jp()
         app.launchArguments += ["-legal.consent.version", "0"]
         app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
         // 公開のいいね数を読む口（読むだけ。書く口は `PreviewBackend` が端末の中で答える）
         app.launchArguments += ["-JPUserApiBaseURL", "https://gu7kxwdc5l.execute-api.ap-northeast-1.amazonaws.com"]
         app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
-        app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
+        if signedIn { app.launchArguments += ["-JPPreviewUserId", Self.previewUserId] }
         app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
         app.launchArguments += ["-JPPreviewLocalBackend", "YES"]
         // 投稿のあとの共有カードを、閉じた回数に関係なく毎回出す（`PostedCardHabit`）。引数の値は起動の間ずっと
@@ -992,6 +992,32 @@ final class CriticalFlowTests: JPUITestCase {
         field.typeText("13")
         XCTAssertTrue(nameLine.waitForExistence(timeout: 30), "正しい6桁で押さずに確かめてログインしない")
         XCTAssertTrue(form.waitForNonExistence(timeout: 10), "ログインしたのに確認コードの画面が残っている")
+    }
+
+    /// **確認コードを入れる前にアプリが終わっても、続きから登録できる**（2026-12-26・`SignUpResume`）。
+    /// 登録の続きが端末に残った形で、ログインしていないまま起動する（`-JPPreviewResumeSignUp`）: マイページを開くと確認コードの
+    /// 画面 → 正しい6桁 → 失敗の文を出さずに、メールの入ったログインの欄へ移り、パスワードの欄を打てる
+    func testRelaunchResumesSignUpAtTheCode() {
+        let app = launch(["-JPPreviewResumeSignUp", "YES"], signedIn: false)
+        tab(app, 4)
+        let field = app.textFields["signin.code"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 20), "登録の続きがあるのに、確認コードの画面から始まらない")
+        XCTAssertTrue(app.staticTexts["登録の続きです。届いているコードを使えます。"].exists, "続きだと言っていない")
+        XCTAssertTrue(app.buttons["signin.code.resend"].exists, "5分前のコードなのに、送り直せない")
+        attach(app, "登録の続き（確認コード）")
+        enter("482913", into: field, "確認コードの欄")
+
+        let email = app.textFields["signin.email"].firstMatch
+        XCTAssertTrue(email.waitForExistence(timeout: 15), "コードが通ったのに、ログインの欄へ移らない")
+        XCTAssertEqual(email.value as? String, Self.previewEmail, "メールを打ち直すことになる")
+        XCTAssertTrue(app.staticTexts["確認できました。パスワードを入れてログインしてください。"].exists, "次に何をするか言っていない")
+        XCTAssertFalse(app.descendants(matching: .any)["signin.error"].exists, "パスワードを入れる前に失敗の文が出た")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "パスワードの欄に焦点が来ない")
+        let submit = app.buttons["signin.submit"].firstMatch
+        XCTAssertTrue(submit.isHittable, "ログインのボタンがキーボードに隠れた")
+        attach(app, "登録の続き（パスワードを入れる）")
+        app.typeText(Self.previewPassword)
+        XCTAssertTrue(waitForPredicate(submit, "enabled == true", timeout: 5), "パスワードを入れてもログインを押せない")
     }
 
     /// **ログインに失敗した文は、欄のすぐ上に見える所で出る**（2026-11-23・模型 NL2x「失敗の文が下端より下に押し出されて見えない」）。

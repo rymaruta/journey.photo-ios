@@ -212,6 +212,11 @@ enum SignInRecovery {
         "この登録はもう使えません。もう一度登録するか、パスワードをお忘れの場合は「パスワードを忘れた」から再設定してください。",
         "This sign-up can no longer be used. Sign up again, or use \"Forgot password?\" if you forgot your password.")
 
+    /// 送り直しの断られ方から選ぶ（Cognito は、確認済みの利用者への送り直しを InvalidParameter で断る）
+    static func notice(forUnusable failure: AuthFailure) -> String {
+        failure == .invalidParameter ? alreadyConfirmedNotice : unusableSignUpNotice
+    }
+
     /// 登録で「すでに登録されています」と断られ、控えの登録にも送り直せなかった回（Web の
     /// `app/signup/page.tsx` と同じ文）
     static let existingAccountMessage = L(

@@ -44,6 +44,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         MainActor.assumeIsolated { PassCoordinator.shared.launch() }
         // 登録の確認の控えの鍵を、メールアドレスそのまま（前の形）からハッシュへ移す（2026-10-16）
         PendingVerificationStore().migrateLegacyKeys()
+        // 期限（24時間）を過ぎた登録の続きを、ログインの画面を開かなくても端末から消す
+        MainActor.assumeIsolated { _ = SignUpResumeStore.shared.current() }
         return true
     }
 
