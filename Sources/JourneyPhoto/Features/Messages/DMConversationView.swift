@@ -976,18 +976,8 @@ struct DMConversationView: View {
 
     /// 札の中身を読む（口はこの画面の環境から渡す）
     private func loadAttach(_ tab: DMAttach.Tab, force: Bool = false) async {
-        switch tab {
-        case .photo:
-            await attach.loadPhotos(force: force, me: auth.userId) {
-                await ProfileImageFromPhoto.myPhotos(environment: environment)
-            }
-        case .wish:
-            await attach.loadSpots(force: force, keys: wishlist.spotIds, siteBase: AppConfig.siteBaseURL) {
-                try? await environment.spots.fetchIndex()
-            }
-        case .plan:
-            await DMAttachModel.loadPlans(tripPlans, environment: environment)
-        }
+        await attach.load(tab, force: force, me: auth.userId, wishKeys: wishlist.spotIds, plans: tripPlans,
+                          environment: environment)
     }
 
     /// トレイから次の1通を送り始められるか（`DMAttach.canBegin`・トレイの `enabled` と送り始める門で同じ）

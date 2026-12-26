@@ -79,8 +79,6 @@ struct ProfileQRView: View {
         .navigationDestination(item: $opened) { person in
             UserProfileView(userId: person.userId)
         }
-        // シートの中なので、知らせはこの画面の上に出す（「新しい QR コードにしました」）
-        .overlay(alignment: .bottom) { ToastOverlay().padding(.bottom, JPSpace.l) }
         // **前の QR に戻せない操作なので一度聞く**（資料 第10章・「直感的で簡単に」の物差しで確かめを出す所）
         .confirmationDialog(ProfileQRText.renewTitle, isPresented: $confirmingRenew, titleVisibility: .visible) {
             Button(ProfileQRText.renewConfirm) { Task { await renew() } }
@@ -731,6 +729,8 @@ struct ProfileQRSheet: View {
 
     var body: some View {
         NavigationStack { ProfileQRView(profile: profile) }
+            // シートの中なので、知らせはここに出す（「新しい QR コードにしました」と、読み取った人の頁から進んだ先の知らせ）
+            .sheetToasts(tabMoves: false)
             .onChange(of: tabRouter.searchRequests) { _, _ in isPresented = false }
     }
 }

@@ -309,7 +309,7 @@ final class ProfileQRTests: XCTestCase {
         XCTAssertTrue(view.contains("let url = try await source.renew(for: profile.userId)"))
         XCTAssertTrue(view.contains("code = .ready(url)"))
         XCTAssertTrue(view.contains("toasts.show(ProfileQRText.renewed)"))
-        XCTAssertTrue(view.contains("ToastOverlay()"))
+        XCTAssertTrue(view.contains(".sheetToasts(tabMoves: false)"))
         // 押せる高さ 44pt
         XCTAssertTrue(view.contains(".frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)"))
     }

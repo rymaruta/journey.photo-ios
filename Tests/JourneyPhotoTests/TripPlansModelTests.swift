@@ -123,14 +123,15 @@ final class TripPlansModelTests: XCTestCase {
     func testTrayReadsPlansMadeElsewhere() async {
         let env = environment()
         let model = TripPlansModel()
+        let tray = DMAttachModel()
         StubProtocol.respond(status: 200, body: #"{"plans":[]}"#)
-        await DMAttachModel.loadPlans(model, environment: env)
+        await tray.load(.plan, me: "me", wishKeys: [], plans: model, environment: env)
         XCTAssertEqual(DMAttachModel.plans(status: model.status, plans: model.plans, me: "me"), .loaded([]))
         StubProtocol.respond(status: 200, body: #"{"plans":[{"planId":"p1","title":"冬","days":[]}]}"#)
-        await DMAttachModel.loadPlans(model, environment: env)
+        await tray.load(.plan, me: "me", wishKeys: [], plans: model, environment: env)
         XCTAssertEqual(model.plans.map(\.planId), ["p1"], "作って戻っても「まだありません」のまま")
         StubProtocol.respond(status: 500, body: "")
-        await DMAttachModel.loadPlans(model, environment: env)
+        await tray.load(.plan, me: "me", wishKeys: [], plans: model, environment: env)
         XCTAssertEqual(DMAttachModel.plans(status: model.status, plans: model.plans, me: "me").items?.map(\.planId), ["p1"])
     }
 

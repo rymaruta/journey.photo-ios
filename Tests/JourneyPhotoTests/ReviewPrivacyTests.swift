@@ -339,7 +339,7 @@ final class ReviewPrivacyTests: XCTestCase {
     /// 🔴 シートの上には根のトーストが出ない——ブロックの結果・失敗が裏に隠れていた
     func testReplySheetShowsToasts() throws {
         let sheet = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryRepliesSheet.swift")
-        XCTAssertTrue(sheet.contains(".overlay(alignment: .top) { ToastOverlay() }"), "シートにトーストを重ねていない")
+        XCTAssertTrue(sheet.contains(".overlay(alignment: .top) { ToastOverlay(tabMoves: false) }"), "シートにトーストを重ねていない")
     }
 
     /// Bluetooth の利用目的の文に、居住地を出す設定のとき相手に都道府県が出ることを書く

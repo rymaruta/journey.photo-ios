@@ -598,9 +598,7 @@ struct OfficialSpotView: View {
         guard let notice = WishlistSync.notice(for: outcome) else { return }
         switch WishlistSync.noticeAction(for: outcome) {
         case .view:
-            toasts.show(notice.text, kind: notice.kind, actionTitle: L("見る", "View")) {
-                TabRouter.shared.openMyPage(tab: .wishlist)
-            }
+            toasts.showWished(notice.text, kind: notice.kind)
         case .undo:
             // 取り消しは知らせの「取り消す」の部品（`ToastCenter.Undo`）を使い回す。戻せなければ部品が失敗の一言を出す
             let key = wishKey, store = wishlist, service = environment.savedSpots

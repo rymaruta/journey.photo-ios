@@ -22,6 +22,8 @@ final class ToastCenter: ObservableObject {
         /// 押せる一手（1.1.83「カードにする」）。無ければ知らせだけ
         var actionTitle: String? = nil
         var action: (() -> Void)? = nil
+        /// 一手が下の札を替える物か（「行きたい場所に入れました」の「見る」）。ストーリーの上のシートでは出さない（`offersAction`）
+        var actionMovesTab = false
         /// 2つ目の一手（札 #630: ログインしていない人の知らせの「ログイン」。1つ目は「新規登録」）。1つ目が無ければ出さない
         var secondaryTitle: String? = nil
         var secondaryAction: (() -> Void)? = nil
@@ -33,7 +35,13 @@ final class ToastCenter: ObservableObject {
         static func == (lhs: Message, rhs: Message) -> Bool {
             lhs.id == rhs.id && lhs.text == rhs.text && lhs.kind == rhs.kind && lhs.actionTitle == rhs.actionTitle
                 && lhs.secondaryTitle == rhs.secondaryTitle && lhs.detail == rhs.detail && lhs.tag == rhs.tag
-                && lhs.shelf == rhs.shelf
+                && lhs.shelf == rhs.shelf && lhs.actionMovesTab == rhs.actionMovesTab
+        }
+
+        /// 押せる一手を出すか。`tabMoves` が偽の所（ストーリーの上に出るシート）では、下の札を替える一手を出さない
+        /// （札はストーリーの裏で替わり、押しても何も起きないように見える）。文と「元に戻す」はどこでも出す
+        func offersAction(tabMoves: Bool) -> Bool {
+            actionTitle != nil && action != nil && (tabMoves || !actionMovesTab)
         }
 
         /// `info`: 成功でも失敗でもない案内（届く時期など・2026-10-09）
@@ -82,6 +90,12 @@ final class ToastCenter: ObservableObject {
     /// 1.1.84 のまとめ: 「元に戻す」（`undo`・トランク）と同じ部品に両方を残す。こちらで出すと前の「元に戻す」は消える
     func show(_ text: String, kind: Message.Kind = .success, actionTitle: String? = nil, action: (() -> Void)? = nil) {
         show(text, kind: kind, actionTitle: actionTitle, action: action, secondaryTitle: nil, secondaryAction: nil)
+    }
+
+    /// 「行きたい」に入れた知らせ。「見る」で行きたい場所の一覧（マイページの札）へ移る
+    func showWished(_ text: String, kind: Message.Kind) {
+        show(text, kind: kind, actionTitle: L("見る", "View")) { TabRouter.shared.openMyPage(tab: .wishlist) }
+        current?.actionMovesTab = true
     }
 
     /// 2行で出す（札 #710 の案1・7）。1行目は太い字、2行目（`detail`）は小さな字。空の2行目は出さない。

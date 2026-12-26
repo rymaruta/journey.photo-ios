@@ -93,10 +93,22 @@ final class DMAttachModel: ObservableObject {
         }
     }
 
-    /// 旅行プランを読む。**札を開くたび、会話に戻るたびに読み直す**: 観光スポットの頁の「旅行プランに入れる」は自分の一覧で作るので、
-    /// 読めているからと読まないと、作って戻っても「まだありません」のまま。読めている一覧は、読む間も失敗しても出したまま（`load`）
-    static func loadPlans(_ plans: TripPlansModel, environment: AppEnvironment) async {
-        await plans.load(environment: environment)
+    /// 札の中身を読む（札を開いた、会話に戻った、「もう一度」）。**読み直すかどうかはここだけで決める**（画面は呼ぶだけ）。
+    /// 写真と行きたい場所は、読めていれば読み直さない。旅行プランは毎回読む: 観光スポットの頁の「旅行プランに入れる」は
+    /// 自分の一覧で作るので、読めているからと読まないと、作って戻っても「まだありません」のまま。
+    /// 読めている一覧は、読む間も失敗しても出したまま（`TripPlansModel.load`）
+    func load(_ tab: DMAttach.Tab, force: Bool = false, me: String?, wishKeys: Set<String>, plans: TripPlansModel,
+              environment: AppEnvironment) async {
+        switch tab {
+        case .photo:
+            await loadPhotos(force: force, me: me) { await ProfileImageFromPhoto.myPhotos(environment: environment) }
+        case .wish:
+            await loadSpots(force: force, keys: wishKeys, siteBase: AppConfig.siteBaseURL) {
+                try? await environment.spots.fetchIndex()
+            }
+        case .plan:
+            await plans.load(environment: environment)
+        }
     }
 
     /// 旅行プランの札の中身（一覧の口は旅行プランを作る流れと同じ `TripPlansModel`）。読めた分があれば失敗でも出す
