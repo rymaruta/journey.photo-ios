@@ -53,6 +53,8 @@ final class PlaceCandidateSearch {
         /// AI に見せた答え。頼まなかった、答えが来なかった回は nil
         /// （2つめは、送る直前に、まだ探してよい写真かを確かめる口）
         var ai: @MainActor (Data, @escaping @MainActor () -> Bool) async -> [OfficialSpot]? = { _, _ in nil }
+        /// その写真の、名前は同じで決まらなかった所（`PhotoPlaceNames.sameNames`）。AI には頼まない
+        var sameNames: @MainActor (Data) async -> [OfficialSpot] = { _ in [] }
     }
 
     /// 1枚の字を読む上限（秒）
@@ -90,7 +92,11 @@ final class PlaceCandidateSearch {
             catalog: {
                 await AsyncTimeout.firstWithin(seconds: Self.networkLimit) { await names.catalog(spots: spots) }
             },
-            ai: { await Self.askAI($0, names: names, spots: spots, mayAsk: $1) }))
+            ai: { await Self.askAI($0, names: names, spots: spots, mayAsk: $1) },
+            sameNames: { photo in
+                guard let table = await names.photoPlaceNames(spots: spots) else { return [] }
+                return await PhotoPlaceAI.shared.sameNames(for: photo, names: table)
+            }))
     }
 
     /// 許した人の写真だけを AI に見せる（決まりは `PhotoPlaceAI`）
@@ -169,10 +175,15 @@ final class PlaceCandidateSearch {
             guard item.prepared.coords == nil, let spots = await sources.ai(item.prepared.data, mayAsk) else { return .notAsked }
             aiAnswers[item.id] = spots
         }
-        // 確かに同じ頃の写真の位置があれば、離れた場所は出さない（字と同じ決まり）
-        let center = hints.center(for: item, in: items, attaches: true)
-        let anchor = center?.isSure == true ? center?.coords : nil
-        return .found((aiAnswers[item.id] ?? []).filter { anchor == nil || PlaceCandidates.near($0.coords, anchor) }
-            .map { PlaceCandidate(place: .spot($0), source: .ai) })
+        let spots = aiAnswers[item.id] ?? []
+        let sameNames = await sources.sameNames(item.prepared.data)
+        // 行けない所を消してよいのは、時刻が確かで、位置を記録しないカメラの写真だけ
+        let hint = item.prepared.placeHint
+        let sureTime = hint?.takenAtIsExact == true && PhotoPlaceHints.isStandaloneCamera(item.prepared.exif?.camera) ? hint?.takenAt : nil
+        // 並べ直す物も、消せる物も無ければ、写真ライブラリも読まない
+        let around = spots.count > 1 || !sameNames.isEmpty || (sureTime != nil && !spots.isEmpty) ? await hints.whereabouts(for: item, in: items) : []
+        // 止められた回は、手がかりを読み切れていない。その並びを答えにせず、次の回が控えの答えから並べ直す
+        if Task.isCancelled { return .notAsked }
+        return .found(PlaceCandidates.fromAI(spots, sameNames: sameNames, around: around, takenAt: sureTime))
     }
 }
