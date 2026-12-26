@@ -1140,6 +1140,8 @@ struct SignInView: View {
             }
             if codeExits.signInLine {
                 switchLine
+                    // 「確認できました」を見せている間に押すと、メールを空けた欄へ完了の案内が重なる
+                    .disabled(codeEntry.phase == .verified)
                     .viewTypeBoundary()
                     .padding(.top, JPSpace.xs)
             }
@@ -1337,7 +1339,7 @@ struct SignInView: View {
             return
         case .signIn(let verifiedEmail):
             let wasResumed = resumedSignUp
-            clearMessages()
+            clearOwnNotice()
             leaveCodeScreen()
             pendingUsername = nil
             mode = .signIn
@@ -1348,7 +1350,7 @@ struct SignInView: View {
                 email = ""
             }
         case .resume(let next):
-            clearMessages()
+            clearOwnNotice()
             leaveCodeScreen()
             email = next.email
             password = ""
@@ -1697,8 +1699,14 @@ struct SignInView: View {
     }
 
     private func clearMessages() {
-        notice = nil
         auth.errorMessage = nil
+        clearOwnNotice()
+    }
+
+    /// この画面だけの案内を下げる。`auth.errorMessage` は開いているログインの画面が全部で使うので、ほかの画面の
+    /// 続き（`followResume`）では触らない（操作している側に出たばかりの理由が消える）
+    private func clearOwnNotice() {
+        notice = nil
         // 確認への入口も前の失敗についての案内——画面を移ったら下げる
         offerVerification = false
     }

@@ -1012,9 +1012,13 @@ final class CriticalFlowTests: JPUITestCase {
         XCTAssertEqual(email.value as? String, Self.previewEmail, "メールを打ち直すことになる")
         XCTAssertTrue(app.staticTexts["確認できました。パスワードを入れてログインしてください。"].exists, "次に何をするか言っていない")
         XCTAssertFalse(app.descendants(matching: .any)["signin.error"].exists, "パスワードを入れる前に失敗の文が出た")
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "パスワードの欄に焦点が来ない")
+        let password = app.secureTextFields["signin.password"].firstMatch
+        if password.responds(to: NSSelectorFromString("hasKeyboardFocus")) {
+            XCTAssertTrue(waitForPredicate(password, "hasKeyboardFocus == true", timeout: 8), "パスワードの欄に焦点が来ない")
+        }
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "キーボードが出ない")
         let submit = app.buttons["signin.submit"].firstMatch
-        XCTAssertTrue(submit.isHittable, "ログインのボタンがキーボードに隠れた")
+        XCTAssertTrue(waitUntilStill(submit, timeout: 5, hittable: true), "ログインのボタンがキーボードに隠れた")
         attach(app, "登録の続き（パスワードを入れる）")
         app.typeText(Self.previewPassword)
         XCTAssertTrue(waitForPredicate(submit, "enabled == true", timeout: 5), "パスワードを入れてもログインを押せない")
