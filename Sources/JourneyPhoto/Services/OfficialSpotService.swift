@@ -15,7 +15,8 @@ import FoundationNetworking
 ///     控え（60秒） → 通信 → 圏外なら前回のぶん → 読めなければ前回のぶん
 ///
 /// **電波が弱い回は、通信を待ち切らずに前回のぶんを先に出す**（`slowWait`・2026-12-26）。通信は裏で続け、
-/// 終われば端末の控えに入るので、新しい行は次に読む時から出る（開いている画面の行は途中で入れ替えない）。
+/// 終われば端末の控えに入るので、新しい行は次に読む時から出る。開いている画面の行は途中で入れ替えない
+/// （ホームと「探す」は一度読んだ索引を持ち続けるので、アプリを開き直した時に新しくなる）。
 /// 前回の索引に載っていないだけでは「無い」と決めない（`lookUp`・`readIndex(waitsForLatest:)`）。
 ///
 /// 違いは**取れなくても写真の機能を止めない**こと。本番は Web の変更が
@@ -108,10 +109,18 @@ actor OfficialSpotService {
     /// （地図を開くたびに 1,400件を落とし直さない）
     private var cached: [OfficialSpot]?
     private var cachedAt: Date?
-    /// `cached` が前回の控えか（通信できなかった回）と、中身の指紋
+    /// `cached` が前回の分か（通信できずに控えか、固定された古い置き場に倒れた回）
     private var cachedIsPrevious = false
-    private var cachedVersion: String?
     static let cacheLifetime: TimeInterval = 60
+
+    /// 読み終えた索引を覚える。**遅れて失敗した読み込みで、先に読めた新しい索引を上書きしない**
+    /// （引き下げ更新が先に終わり、前から走っていた通信があとで時間切れになった回）
+    private func remember(_ read: IndexRead) {
+        if read.isPrevious, freshCache != nil, !cachedIsPrevious { return }
+        cached = read.rows
+        cachedAt = Date()
+        cachedIsPrevious = read.isPrevious
+    }
 
     private var freshCache: [OfficialSpot]? {
         guard let cached, let cachedAt,
@@ -145,8 +154,6 @@ actor OfficialSpotService {
         let rows: [OfficialSpot]
         /// 通信できない・待ち切れないので、端末に残っている前回の分を返した。**載っていないことを「無い」と決めない**
         let isPrevious: Bool
-        /// 中身の指紋。同じなら画面の行を入れ替えなくてよい（古い置き場は nil）
-        let version: String?
 
         /// 行きたい場所の観光スポットが全部載っているか
         func covers(wishlist keys: Set<String>) -> Bool {
@@ -160,7 +167,7 @@ actor OfficialSpotService {
     ///   （`force` と違い、読んだばかりなら取り直さない）。答えを残す・「無い」と決める所だけに使う
     func readIndex(force: Bool = false, waitsForLatest: Bool = false) async throws -> IndexRead {
         if !force, let fresh = freshCache, !(waitsForLatest && cachedIsPrevious) {
-            return IndexRead(rows: withLoadedDetails(fresh), isPrevious: cachedIsPrevious, version: cachedVersion)
+            return IndexRead(rows: withLoadedDetails(fresh), isPrevious: cachedIsPrevious)
         }
         let running: Running<IndexRead>
         if !force, let current = indexInFlight {
@@ -175,25 +182,23 @@ actor OfficialSpotService {
             if !force, !waitsForLatest {
                 if let result = await running.result(within: slowWait) { return try result.get() }
                 if !Task.isCancelled, let rows = snapshotRows() {
-                    let version = parsedIndex?.fingerprint
                     // 詳細も端末にある分だけ重ねる（通信しない）
                     await loadShards(Set(shardTable.keys), network: false)
-                    return IndexRead(rows: withLoadedDetails(rows), isPrevious: true, version: version)
+                    return IndexRead(rows: withLoadedDetails(rows), isPrevious: true)
                 }
             }
             return try await running.task.valueReleasingOnCancel()
         } catch is CancellationError {
             // 待っていた側が取り消された（取得は続き、終われば控えに入る）。手元の控えがあれば出す
-            if let cached { return IndexRead(rows: withLoadedDetails(cached), isPrevious: true, version: cachedVersion) }
+            if let cached { return IndexRead(rows: withLoadedDetails(cached), isPrevious: true) }
             throw APIError.unreachable
         }
     }
 
-    /// 最後に**通信で**読み終えた索引（通信も待ちもしない）。まだ無ければ nil。
-    /// 前回の分を受け取った画面が、戻った時に行を入れ替えるのに使う（見ている間は動かさない）
-    func finishedIndex() -> IndexRead? {
-        guard let cached, !cachedIsPrevious else { return nil }
-        return IndexRead(rows: withLoadedDetails(cached), isPrevious: false, version: cachedVersion)
+    /// いまの索引だけ。通信の終わりまで待ち、前回の分しか読めなければ nil（答えがプランなどに残る所に使う）
+    func latestIndex() async -> [OfficialSpot]? {
+        guard let read = try? await readIndex(waitsForLatest: true), !read.isPrevious else { return nil }
+        return read.rows
     }
 
     /// 1か所を引いた結果
@@ -223,13 +228,13 @@ actor OfficialSpotService {
     private var indexSeq = 0
 
     /// 走っている分けた置き場の索引の通信。`fetchIndex` と `fetchIndexRows` で1本（電波が弱いとき、同じ約1MB を2本取らない）
-    private var feedInFlight: (seq: Int, running: Running<IndexRead?>)?
+    private var feedInFlight: (seq: Int, running: Running<FeedRead>)?
 
-    private func startFeed(_ indexURL: URL, force: Bool) -> Running<IndexRead?> {
+    private func startFeed(_ indexURL: URL, force: Bool) -> Running<FeedRead> {
         if !force, let feedInFlight { return feedInFlight.running }
         indexSeq += 1
         let seq = indexSeq
-        let running = Running<IndexRead?>(task: Task {
+        let running = Running<FeedRead>(task: Task {
             await self.beforeRequest?()
             let read = await self.fetchFeedIndex(indexURL)
             if self.feedInFlight?.seq == seq { self.feedInFlight = nil }
@@ -252,30 +257,21 @@ actor OfficialSpotService {
 
     private func loadIndex(seq: Int, force: Bool) async throws -> IndexRead {
         defer { if indexInFlight?.seq == seq { indexInFlight = nil } }
-        var feed: IndexRead?
-        if let feedIndexURL {
-            feed = try await startFeed(feedIndexURL, force: force).task.value
-        } else {
+        guard let feedIndexURL else {
             await beforeRequest?()
+            resetFeedState()
+            return try await fetchLegacyIndex(isPrevious: false)
         }
-        if let feed {
-            let keys = Set(shardTable.keys)
-            await loadShards(keys, network: totalDetailBytes <= detailPrefetchBudget)
-            // 🔴 **区分を読み終えてから控える**（2026-10-07 のレビュー）。先に控えると、読んでいる間に
-            // 来た別の呼び出しが60秒の控えから「索引だけの行」を受け取り、写真・季節の文が欠けた画面になる
-            cached = feed.rows
-            cachedAt = Date()
-            cachedIsPrevious = feed.isPrevious
-            cachedVersion = feed.version
-            return IndexRead(rows: withLoadedDetails(feed.rows), isPrevious: feed.isPrevious, version: feed.version)
+        let feed = try await startFeed(feedIndexURL, force: force).task.value
+        guard case .read(let read) = feed else {
+            resetFeedState()
+            return try await fetchLegacyIndex(isPrevious: feed.failed)
         }
-        resetFeedState()
-        // 読み終えるまで、手元の行は下げた置き場のもの（`finishedIndex` に出さない）
-        cachedIsPrevious = true
-        let rows = try await fetchLegacyIndex()
-        cachedIsPrevious = false
-        cachedVersion = nil
-        return IndexRead(rows: rows, isPrevious: false, version: nil)
+        await loadShards(Set(shardTable.keys), network: totalDetailBytes <= detailPrefetchBudget)
+        // 🔴 **区分を読み終えてから控える**（2026-10-07 のレビュー）。先に控えると、読んでいる間に
+        // 来た別の呼び出しが60秒の控えから「索引だけの行」を受け取り、写真・季節の文が欠けた画面になる
+        remember(read)
+        return IndexRead(rows: withLoadedDetails(read.rows), isPrevious: read.isPrevious)
     }
 
     /// **索引の行だけ**（名前・別名・座標・地域）。区分の詳細は待たない。
@@ -285,24 +281,40 @@ actor OfficialSpotService {
     /// 待ちの上限（2秒）を過ぎて「索引なし」に倒れ、近くのスポットを書いた写真の座標を落としていた
     /// （2026-10-09 のレビュー）。**60秒の控えには置かない**——置くと、地図などが詳細の無い行を受け取る。
     /// 取れなければ nil（呼ぶ側は「分からない」として扱う）。電波が弱い回に前回の索引を先に返すのは `fetchIndex` と同じ。
-    /// 載っていないことで何かを消す所は `waitsForLatest` で通信の終わりまで待つ
+    ///
+    /// `waitsForLatest`: 載っていないことで何かを消す所（写真の位置のピン）が使う。通信の終わりまで待ち、
+    /// 🔴 **前回の分しか読めなければ nil**（前回の索引に無いだけでピンを消すと、サーバーの座標が戻せない）
     func fetchIndexRows(waitsForLatest: Bool = false) async -> [OfficialSpot]? {
-        if let fresh = freshCache { return withLoadedDetails(fresh) }
+        if let fresh = freshCache, !(waitsForLatest && cachedIsPrevious) { return withLoadedDetails(fresh) }
+        var feedFailed = false
         if let feedIndexURL {
             let running = startFeed(feedIndexURL, force: false)
             if !waitsForLatest, await running.result(within: slowWait) == nil, let rows = snapshotRows() {
                 return withLoadedDetails(rows)
             }
-            if let read = (try? await running.task.valueReleasingOnCancel()) ?? nil { return withLoadedDetails(read.rows) }
-            guard !Task.isCancelled else { return nil }
+            guard let feed = try? await running.task.valueReleasingOnCancel() else { return nil }
+            if case .read(let read) = feed {
+                return waitsForLatest && read.isPrevious ? nil : withLoadedDetails(read.rows)
+            }
+            feedFailed = feed.failed
         }
         // 分けた置き場が使えない Web。古い置き場は1ファイルに全部（`fetchIndex` と同じ道）
         resetFeedState()
-        return try? await fetchLegacyIndex()
+        guard let read = try? await fetchLegacyIndex(isPrevious: feedFailed) else { return nil }
+        return waitsForLatest && read.isPrevious ? nil : read.rows
     }
 
-    /// 古い置き場（`spots.json`・1ファイルに全部）。**2026-10-07 の行で固定**されている
-    private func fetchLegacyIndex() async throws -> [OfficialSpot] {
+    /// 古い置き場（`spots.json`・1ファイルに全部）。**2026-10-07 の行で固定**されている。
+    /// - Parameter isPrevious: 分けた置き場があるのに読めなかった回。固定の行に無いだけでは「無い」と言えない
+    private func fetchLegacyIndex(isPrevious: Bool) async throws -> IndexRead {
+        func keep(_ rows: [OfficialSpot]) -> IndexRead {
+            let read = IndexRead(rows: rows, isPrevious: isPrevious)
+            remember(read)
+            return read
+        }
+        func fromSnapshot() -> IndexRead? {
+            snapshot.load().map { IndexRead(rows: $0, isPrevious: true) }
+        }
         let data: Data
         let response: URLResponse
         do {
@@ -315,15 +327,13 @@ actor OfficialSpotService {
             }
             switch outcome {
             case .notModified(let spots):
-                cached = spots
-                cachedAt = Date()
-                return spots
+                return keep(spots)
             case .fetched(let body, let reply):
                 (data, response) = (body, reply)
             }
         } catch {
             // **圏外なら前回のぶんを出す。** 出せなければそのとき初めて諦める
-            if let cached = snapshot.load() { return cached }
+            if let previous = fromSnapshot() { return previous }
             throw APIError.unreachable
         }
         guard let http = response as? HTTPURLResponse else {
@@ -334,11 +344,9 @@ actor OfficialSpotService {
                 // 索引が無い＝下げた。古い控えを出さず、控えも消す。
                 // 60秒は「無い」を覚える（地図を開くたびに叩き直さない）
                 snapshot.clear()
-                cached = []
-                cachedAt = Date()
-                return []
+                return keep([])
             }
-            if let cached = snapshot.load() { return cached }
+            if let previous = fromSnapshot() { return previous }
             throw APIError.server(status: http.statusCode, message: "")
         }
         // **200 の HTML は読もうとする前に退ける。** キャプティブポータル
@@ -347,7 +355,7 @@ actor OfficialSpotService {
         // ——控えに落とすと、次から圏外でその HTML が「索引」として出る
         if Self.isHTML(http) {
             DevLog.print("[spots] 索引の応答が HTML でした（キャプティブポータルの可能性）")
-            if let cached = snapshot.load() { return cached }
+            if let previous = fromSnapshot() { return previous }
             throw APIError.decoding("索引の応答が HTML でした")
         }
         do {
@@ -365,11 +373,9 @@ actor OfficialSpotService {
                 // 控えていない中身の印を残さない（`PublicGalleryService` と同じ）
                 snapshot.validators.clear()
             }
-            cached = spots
-            cachedAt = Date()
-            return spots
+            return keep(spots)
         } catch {
-            if let cached = snapshot.load() { return cached }
+            if let previous = fromSnapshot() { return previous }
             throw APIError.decoding(String(describing: error))
         }
     }
@@ -436,15 +442,29 @@ actor OfficialSpotService {
         shardOf = [:]
     }
 
-    /// 索引を読む。**nil は「分けた置き場は使えない」＝古い置き場へ**
-    private func fetchFeedIndex(_ indexURL: URL) async -> IndexRead? {
-        let store = feedIndexStore
-        func fromSnapshot() -> IndexRead? {
-            guard let parsed = snapshotIndex(store) else { return nil }
-            return IndexRead(rows: adopt(parsed), isPrevious: true, version: parsedIndex?.fingerprint)
+    /// 分けた置き場の読み方の結果。`.read` 以外は古い置き場へ
+    private enum FeedRead: Sendable {
+        case read(IndexRead)
+        /// 分けた置き場が無い（404）・知らない版
+        case unavailable
+        /// 通信できない・壊れた中身で、端末の控えも無い
+        case failed
+
+        var failed: Bool {
+            if case .failed = self { return true }
+            return false
         }
-        func latest(_ parsed: ParsedFeedIndex) -> IndexRead {
-            IndexRead(rows: adopt(parsed), isPrevious: false, version: parsedIndex?.fingerprint)
+    }
+
+    /// 索引を読む
+    private func fetchFeedIndex(_ indexURL: URL) async -> FeedRead {
+        let store = feedIndexStore
+        func fromSnapshot() -> FeedRead {
+            guard let parsed = snapshotIndex(store) else { return .failed }
+            return .read(IndexRead(rows: adopt(parsed), isPrevious: true))
+        }
+        func latest(_ parsed: ParsedFeedIndex) -> FeedRead {
+            .read(IndexRead(rows: adopt(parsed), isPrevious: false))
         }
         do {
             try RequestCancellation.throwIfCancelled()
@@ -463,7 +483,7 @@ actor OfficialSpotService {
                     // 分けた置き場が無い（まだ出していない・下げた）。控えを出し続けない
                     store.clear()
                     parsedIndex = nil
-                    return nil
+                    return .unavailable
                 }
                 guard (200..<300).contains(http.statusCode), !Self.isHTML(http) else { return fromSnapshot() }
                 switch decodeIndex(data) {
@@ -481,7 +501,7 @@ actor OfficialSpotService {
                     DevLog.print("[spots] 分けた置き場の索引が知らない版でした。古い置き場を読みます")
                     store.clear()
                     parsedIndex = nil
-                    return nil
+                    return .unavailable
                 case .broken:
                     // 壊れた索引は控えない（解析した結果も持たない・`parsedIndex` は前回の良い控えのまま）。
                     // **前回の良い控え**か、無ければ古い置き場へ

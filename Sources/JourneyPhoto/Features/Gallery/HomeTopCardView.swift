@@ -86,8 +86,6 @@ struct HomeTopCardView: View {
     @State private var spots: [OfficialSpot] = []
     /// `spots` を書き換えた回数（段の中身を `seasonShelf` へ渡し直す合図。1,400件の配列を毎回比べない）
     @State private var spotsRevision = 0
-    /// `spots` の新しさ（`takeFinishedSpots`）
-    @State private var heldSpots = HeldSpotIndex()
     @ToastSender private var toasts
     /// 「N枚を載せる」を押して、写真を読んでいる途中の旅。読む間は札を出さない（もう一度押すと投稿の画面が2回開く）
     @State private var openingDevelopId: String?
@@ -886,27 +884,17 @@ struct HomeTopCardView: View {
 
     // MARK: - 読み込み
 
-    /// 撮影スポットの索引。**取れたら二度と取りに行かない**（画面が生きている間。前回の索引だった回は `takeFinishedSpots`）。
+    /// 撮影スポットの索引。**取れたら二度と取りに行かない**（画面が生きている間）。
     /// 取れなかった回は空のまま（札が出ないだけ）
     private func loadSpots() async {
         guard spots.isEmpty else { return }
-        let read = try? await environment.spots.readIndex()
+        let fetched = try? await environment.spots.fetchIndex()
         guard !Task.isCancelled else { return }
         spotsTried = true
-        guard let read else { return }
-        spots = read.rows
-        heldSpots = HeldSpotIndex(read)
+        guard let fetched else { return }
+        spots = fetched
         spotsRevision &+= 1
         PerfRecorder.shared.mark("home.spots.loaded")
-        scheduleSeasonReminder()
-    }
-
-    /// 前回の索引を受け取っていたら、ホームに戻った時に新しい索引へ替える（決まりは `HeldSpotIndex`）
-    private func takeFinishedSpots() async {
-        guard let latest = await heldSpots.onReturn(environment.spots), isShown,
-              heldSpots.replace(with: latest) else { return }
-        spots = latest.rows
-        spotsRevision &+= 1
         scheduleSeasonReminder()
     }
 
@@ -968,7 +956,6 @@ struct HomeTopCardView: View {
         applyPendingQuiz()
         applyPendingPlans()
         scheduleSeasonReminder()
-        Task { await takeFinishedSpots() }
         if reloadPlansOnReturn {
             reloadPlansOnReturn = false
             returnReloads &+= 1

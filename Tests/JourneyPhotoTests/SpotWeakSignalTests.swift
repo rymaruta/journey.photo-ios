@@ -243,61 +243,115 @@ final class SpotWeakSignalTests: XCTestCase {
         XCTAssertEqual(opened.spot.slug, "tokyo-station")
     }
 
-    /// 前回の索引を受け取った画面が、戻った時に受け取る分。読み終えるまでは nil で、通信も待ちもしない
-    func testFinishedIndexIsOnlyTheOneReadFromTheNetwork() async throws {
+    /// 🔴 前回の索引に無いだけで、写真の位置のピンを消さない（消すとサーバーの座標が戻せない）。
+    /// 圏外の答えを60秒覚えている間も、控えが無く固定の古い置き場に倒れた回も同じ
+    func testEditKeepsThePinWhenOnlyThePreviousIndexIsKnown() async throws {
+        let photo = try JSONDecoder.api.decode(Photo.self, from: Data(
+            #"{"id":"e","src":"/uploads/e.jpg","location":"皇居","coords":{"lat":35.68,"lng":139.76}}"#.utf8))
+        var fields = EditPhotoChanges.Fields(opening: photo)
+        fields.location = "東京駅"
+        func clearsPin(_ spots: OfficialSpotService) async -> Bool {
+            let rows = await spots.fetchIndexRows(waitsForLatest: true)
+            return EditPhotoChanges.patch(photo: photo, openedAudience: .everyone, fields: fields, spots: rows).clearCoords
+        }
         try await openedBefore(index: try Self.beforeTokyo)
         goOffline()
         let spots = service()
-        let early = try await spots.readIndex()
-        XCTAssertTrue(early.isPrevious, "圏外で出した前回の索引を、新しいものとして返している")
-        let none = await spots.finishedIndex()
-        XCTAssertNil(none)
+        _ = try await spots.readIndex(waitsForLatest: true)
+        let remembered = await clearsPin(spots)
+        XCTAssertFalse(remembered, "覚えている前回の索引で、ピンを消している")
+        let offline = await clearsPin(service())
+        XCTAssertFalse(offline, "前回の索引しか読めないのに、ピンを消している")
+
+        SpotSnapshotStore(fileName: "\(prefix)-index.json").clear()
+        serveOnlyLegacy()
+        let legacy = await clearsPin(service())
+        XCTAssertFalse(legacy, "固定の古い置き場に無いだけで、ピンを消している")
+
+        // いまの索引を読めれば決められる（近くの観光スポットを指すなら残し、指さないなら消す）
         serve()
-        let latest = try await spots.readIndex(waitsForLatest: true)
-        XCTAssertFalse(latest.isPrevious)
-        let finished = await spots.finishedIndex()
-        XCTAssertEqual(finished?.rows.count, 2)
-        XCTAssertNotEqual(finished?.version, early.version)
-        let again = try await spots.readIndex(waitsForLatest: true)
-        XCTAssertEqual(again.version, latest.version)
+        let near = await clearsPin(service())
+        XCTAssertFalse(near)
+        fields.location = "札幌"
+        let elsewhere = await clearsPin(service())
+        XCTAssertTrue(elsewhere)
+    }
+
+    /// 分けた置き場は 503、固定の古い置き場（東京駅が無い）は読める
+    private func serveOnlyLegacy() {
+        StubProtocol.reset()
+        StubProtocol.respond(path: indexPath, status: 503, body: "")
+        StubProtocol.respond(path: "/app/data/spots.json", status: 200, body: SpotFeedShardsTests.france)
+    }
+
+    /// 控えの無い初回に固定の古い置き場へ倒れた回は「分からない」。置き場が無い（404）Web なら、古い置き場が正
+    func testLegacyFallbackAfterAFailureIsNotTheLatest() async throws {
+        serveOnlyLegacy()
+        let spots = service()
+        let read = try await spots.readIndex()
+        XCTAssertEqual(read.rows.map(\.slug), ["versailles"])
+        XCTAssertTrue(read.isPrevious)
+        guard case .unknown = await spots.lookUp({ $0.slug == "tokyo-station" }) else {
+            return XCTFail("固定の古い置き場に無いだけで「無い」と決めている")
+        }
+        StubProtocol.reset()
+        StubProtocol.respond(path: indexPath, status: 404, body: "")
+        StubProtocol.respond(path: "/app/data/spots.json", status: 200, body: SpotFeedShardsTests.france)
+        guard case .absent = await service().lookUp({ $0.slug == "tokyo-station" }) else {
+            return XCTFail("古い置き場しか無い Web で「無い」と言えていない")
+        }
+    }
+
+    /// 引き下げ更新で新しい索引を読めたあとに、前から走っていた通信が失敗しても、前回の分に戻さない
+    func testLateFailureDoesNotReplaceTheLatestIndex() async throws {
+        serve()
+        let gate = Gate(holds: 1)
+        let spots = service(gate)
+        let slow = Task { try await spots.readIndex(waitsForLatest: true) }
+        await gate.untilWaiting(1)
+        let pulled = try await spots.readIndex(force: true)
+        XCTAssertFalse(pulled.isPrevious)
+        goOffline()
+        await gate.open()
+        let failed = try await slow.value
+        XCTAssertTrue(failed.isPrevious, "前から走っていた通信が失敗していない（試験の形が崩れている）")
+        let after = try await spots.readIndex()
+        XCTAssertFalse(after.isPrevious, "遅れて失敗した通信が、読んだばかりの索引を前回の分に戻している")
+    }
+
+    /// 答えが残る所（旅の写し）には、いまの索引だけを渡す
+    func testLatestIndexIsNilWhenOnlyThePreviousOneIsKnown() async throws {
+        try await openedBefore(index: try Self.beforeTokyo)
+        goOffline()
+        let spots = service()
+        let offline = await spots.latestIndex()
+        XCTAssertNil(offline)
+        serve()
+        let latest = await spots.latestIndex()
+        XCTAssertEqual(latest?.count, 2, "電波が戻ったのに、覚えている前回の分で諦めている")
+        _ = await spots.latestIndex()
         XCTAssertEqual(count(indexPath), 1, "読んだばかりなのに取り直している")
     }
 
-    /// 🔴 前回の索引を受け取ったホームは、戻った時に新しい行へ替わる。読み終えるまでは動かさず、替えるのは1度だけ
-    func testHeldIndexIsReplacedOnReturn() async throws {
-        try await openedBefore(index: try Self.beforeTokyo)
-        serve()
-        let gate = slowGate()
-        let spots = service(gate)
-        var held = HeldSpotIndex(try await spots.readIndex())
-        let early = await held.onReturn(spots)
-        XCTAssertNil(early, "読み終える前に行を動かしている")
-        XCTAssertEqual(count(indexPath), 0)
-        await gate.open()
-        await eventually("裏の索引が読み終わらない") { await spots.finishedIndex() != nil }
-        let onReturn = await held.onReturn(spots)
-        let latest = try XCTUnwrap(onReturn, "戻っても前回の索引のまま")
-        XCTAssertEqual(latest.rows.count, 2)
-        XCTAssertTrue(held.replace(with: latest))
-        let again = await held.onReturn(spots)
-        XCTAssertNil(again, "新しくなったあとも、戻るたびに入れ替えている")
-        XCTAssertFalse(held.replace(with: latest), "中身が同じなのに行を入れ替えている")
-        XCTAssertEqual(count(indexPath), 1)
-    }
-
-    /// 「探す」の引き下げ: 通信の終わりまで待って新しい行に替える。圏外で前回の分しか無ければ、手元の行のまま
-    func testPullReplacesTheHeldIndex() async throws {
+    /// 写真の詳細: 分からない回を「スポットなし」と覚えない。索引を読めて無ければ覚える
+    func testPhotoSpotIsNotRememberedWhenUnknown() async throws {
         try await openedBefore(index: try Self.beforeTokyo)
         goOffline()
-        let spots = service()
-        var held = HeldSpotIndex(try await spots.readIndex())
-        let offline = try await spots.readIndex(waitsForLatest: true)
-        XCTAssertFalse(held.replace(with: offline))
-        XCTAssertTrue(held.isPrevious, "前回の分を、新しくなったと覚えている")
+        let unknown = await PhotoTrip.load(spotId: "sp_tokyo000001", from: service())
+        XCTAssertNil(unknown, "前回の索引に無いだけの観光スポットを「無い」と覚えている")
+        let known = await PhotoTrip.load(spotId: "sp_paris0000001", from: service())
+        XCTAssertEqual(known?.spot?.slug, "versailles", "前回の索引にある所まで出せていない")
         serve()
-        let pulled = try await spots.readIndex(waitsForLatest: true)
-        XCTAssertTrue(held.replace(with: pulled), "引き下げても前回の索引のまま")
-        XCTAssertEqual(pulled.rows.count, 2)
+        let found = await PhotoTrip.load(spotId: "sp_tokyo000001", from: service())
+        XCTAssertEqual(found?.spot?.slug, "tokyo-station")
+        let gone = await PhotoTrip.load(spotId: "sp_gone", from: service())
+        XCTAssertNotNil(gone)
+        XCTAssertNil(gone?.spot)
+        StubProtocol.reset()
+        StubProtocol.fail(with: URLError(.notConnectedToInternet))
+        SpotSnapshotStore(fileName: "\(prefix)-index.json").clear()
+        let unread = await PhotoTrip.load(spotId: "sp_paris0000001", from: service())
+        XCTAssertNil(unread, "索引が読めなかった回を読み終わりとして覚えている")
     }
 
     /// 行きたい場所が全部載っているか（撮影地の鍵は数えない）
@@ -491,7 +545,8 @@ final class SpotWeakSignalTests: XCTestCase {
         }
         goOffline()
         let offline = service()
-        _ = await offline.fetchBody(slug: "kinkakuji")
+        // `refresh` は答えが出るまで待つ（通信が出終わってから数える）
+        _ = await offline.fetchBody(slug: "kinkakuji", refresh: true)
         StubProtocol.clearRequests()
         let nothing = await offline.finishedBody(slug: "kinkakuji")
         XCTAssertNil(nothing)

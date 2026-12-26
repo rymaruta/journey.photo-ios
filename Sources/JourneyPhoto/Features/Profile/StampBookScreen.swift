@@ -158,11 +158,11 @@ final class StampBookModel: ObservableObject {
         do {
             async let photos = environment.photos.myPhotos()
             // 前回の索引と新しい結びの表を混ぜない（スタンプの数が少なく出る）。続けている通信の終わりまで待つ
-            async let index = try? await environment.spots.readIndex(waitsForLatest: true).rows
+            async let index = try? await environment.spots.readIndex(waitsForLatest: true)
             async let links = environment.spots.fetchPhotoLinks()
             async let match = environment.spots.fetchMatchIndex()
             let mine = try await photos
-            guard let spotRows = await index else {
+            guard let read = await index else {
                 // 索引が読めなくても、写真の県は画面と同じ当て方（撮影地の文字）で出す（札と画面の数をそろえる）。
                 // 読んでいる間に人が替わっていたら書かない
                 writePhotoPrefectures(VisitedPhotoPrefectures.resolve(mine, spots: []), readBy: userId)
@@ -171,6 +171,12 @@ final class StampBookModel: ObservableObject {
             let table = await links
             let matchIndex = await match
             try Task.checkCancellation()
+            // 前回の索引しか読めず、もう帳面があるなら作り直さない（新しい結びの表と混ざって、スタンプが減って見える）
+            if read.isPrevious, memory?.userId == userId {
+                phase = .loaded
+                return
+            }
+            let spotRows = read.rows
             let key = StampBook.fingerprint(me: userId, photos: mine, spots: spotRows, links: table,
                                             matchRows: matchIndex?.rows.count)
             showingSaved = false

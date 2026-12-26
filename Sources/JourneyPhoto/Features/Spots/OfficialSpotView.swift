@@ -329,6 +329,13 @@ struct OfficialSpotView: View {
     private var page: some View {
         pageLoads
         .viewTypeBoundary()
+        // 作例の並びと始める番号は開いた時点のもの（`ComposeGuide.Launch` の注記）。
+        // 撮った1枚は「投稿」でこのスポットの投稿へ進める（2026-10-14・写真から次の旅へ）。
+        // 撮る画面を**閉じきってから**投稿画面を開く（`RootView` の作例なしの入口と同じ順）。
+        // 作例の節ではなく頁に付ける: 撮っている間に本文が替わり作例の節が無くなっても、撮る画面を閉じない（2026-12-26）
+        .composeGuidePresenter(composeLauncher, spotName: spot.name, lightPlace: composeLightPlace,
+                               onPost: { capture in pendingCapture = capture },
+                               onDismiss: { if SpotComposePost.opensUpload(pendingCapture) { showUpload = true } })
         .webScreen()
         .navigationTitle(spot.name)
         .navigationBarTitleDisplayMode(.inline)
@@ -934,12 +941,6 @@ struct OfficialSpotView: View {
             }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("spot.official.samples")
-            // 作例の並びと始める番号は開いた時点のもの（`ComposeGuide.Launch` の注記）。
-            // 撮った1枚は「投稿」でこのスポットの投稿へ進める（2026-10-14・写真から次の旅へ）。
-            // 撮る画面を**閉じきってから**投稿画面を開く（`RootView` の作例なしの入口と同じ順）
-            .composeGuidePresenter(composeLauncher, spotName: spot.name, lightPlace: composeLightPlace,
-                                   onPost: { capture in pendingCapture = capture },
-                                   onDismiss: { if SpotComposePost.opensUpload(pendingCapture) { showUpload = true } })
         }
     }
 

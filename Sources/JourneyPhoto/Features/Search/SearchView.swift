@@ -66,8 +66,6 @@ struct SearchView: View {
     /// 語で探したとき、写真とは別の節でガイドへ案内する（2026-09-30 のレビュー:
     /// 「銀山温泉」で写真0件・ガイドは在るのに案内されない。Web の「さがす」と同じ直し）
     @State var officialSpots: [OfficialSpot] = []
-    /// `officialSpots` の新しさ（引き下げで、中身が替わった時だけ入れ替える）
-    @State private var heldSpots = HeldSpotIndex()
     /// 撮影スポットの別名（slug → 別名・`fetchAliases`）。取れなければ空で、名前と読みだけで当てる
     @State private var spotAliases: [String: [String]] = [:]
     /// 撮影スポットの節の行の控え（`spotHits`・2026-11-13 札 #590）。参照の型なので、body の中で控えても描き直しは起きない
@@ -630,27 +628,11 @@ struct SearchView: View {
     /// 失敗を空と分けて覚える（場所の段が「読み込めませんでした」の帯を出し、札の件数を骨格のままにしない・札 #524・#797）。
     /// 語の検索での使い方は前と同じ（取れなければ空で、節を出さないだけ）。
     /// 2026-11-11（確かめ役の指摘）: 以前は引き下げが索引を別に読んでいて、取れても段が「読み込めませんでした」のままだった
-    ///
-    /// 2026-12-26: 引き下げでは、行があっても読み直す（`waitsForLatest`＝続けている通信の終わりまで待つ）。手元に行があれば、
-    /// 中身が新しくなった時だけ入れ替え（`HeldSpotIndex`）、読めなければそのまま。詳細を開いている間は入れ替えない
-    /// （押した元の行が消えると、開いている画面が閉じる）
-    private func loadSpotIndex(force: Bool, waitsForLatest: Bool = false) async {
+    private func loadSpotIndex(force: Bool) async {
         let service = environment.spots
-        var read: OfficialSpotService.IndexRead?
-        guard let result = await SpotPrefectureIndex.loaded({
-            let latest = try await service.readIndex(force: force, waitsForLatest: waitsForLatest)
-            read = latest
-            return latest.rows
-        }) else { return }
-        if officialSpots.isEmpty {
-            if let read {
-                officialSpots = read.rows
-                heldSpots = HeldSpotIndex(read)
-            }
-            spotIndexLoad = result.load
-        } else if let read, isOnScreen, heldSpots.replace(with: read) {
-            officialSpots = read.rows
-        }
+        guard let result = await SpotPrefectureIndex.loaded({ try await service.fetchIndex(force: force) }) else { return }
+        if let spots = result.spots { officialSpots = spots }
+        spotIndexLoad = result.load
     }
 
     /// 段の「もう一度」（圏外から戻ったときなど）。404 の「無い」を覚えていても読み直す（`force`）
@@ -671,9 +653,13 @@ struct SearchView: View {
         defer { isReloading = false }
         await model.reloadPhotos(environment: environment, force: true, hidden: hidden.snapshot)
         await model.search(searched, environment: environment)
-        // 撮影スポットの索引も読み直す（`.task(id:)` は語・絞り込みが変わらないと走らない）。発見の顔の「季節・時間帯から探す」も
-        // 索引を使うので、語が無くても読む。force は付けない——404 の「無い」は60秒覚えたまま叩かない
-        await loadSpotIndex(force: false, waitsForLatest: !officialSpots.isEmpty)
+        // 撮影スポットの索引も、取れていなければ取り直す（`.task(id:)` は
+        // 語・絞り込みが変わらないと走らないので、引き下げても節が出ないままだった）。
+        // 発見の顔の「季節・時間帯から探す」も索引を使うので、語が無くても取る。force は付けない——取り損ねた回
+        // （圏外）は控えが無いので取り直し、404 の「無い」は60秒覚えたまま叩かない
+        if officialSpots.isEmpty {
+            await loadSpotIndex(force: false)
+        }
         // 別名も同じ（詳細を開いている間に届いた回は捨てているので、ここで取り直す）
         // 引き下げの途中で詳細を開いたら入れ替えない（`.task(id: query)` の 🔴）
         if !searched.isEmpty, spotAliases.isEmpty {

@@ -172,7 +172,7 @@ private struct TripRouteCopyCover: View {
 private enum TripRouteCopyLoader {
     static func route(of book: TripBook.Trip, photos: [Photo], environment: AppEnvironment) async -> TripRouteCopy.Route? {
         // 前回の索引では作らない（あとから公開された観光スポットが撮影地の名前になり、プランに残る）
-        guard let index = try? await environment.spots.readIndex(waitsForLatest: true).rows else { return nil }
+        guard let index = await environment.spots.latestIndex() else { return nil }
         let aliases = await environment.spots.fetchAliases()
         let links = await environment.spots.fetchPhotoLinks()
         guard !Task.isCancelled else { return nil }

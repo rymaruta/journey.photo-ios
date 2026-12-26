@@ -3013,14 +3013,9 @@ struct PhotoDetailView: View {
         if tripLoaded?.spotId != id {
             // 🔴 **読めなかった（nil）回は覚えない**——覚えると同じ画面で読み直さない。
             // 入れなければ段は「読み込み中」のまま（行きたいを出さない）で、次の `.task` で読み直す
-            guard var rows = await environment.spots.fetchIndexRows(), stillHere() else { return }
-            // 前回の索引に無いだけかもしれない（控えのあとに公開された所）。続けている通信の答えで引き直す
-            if PhotoTrip.spot(id: id, in: rows) == nil,
-               case .found(_, let latest) = await environment.spots.lookUp({ $0.spotId == id }) { rows = latest }
-            guard stillHere() else { return }
+            guard let read = await PhotoTrip.load(spotId: id, from: environment.spots), stillHere() else { return }
             // **索引を読んだ時点で段を出す**（写真の一覧の取り直しを待たない）。写真は後から足す
-            tripLoaded = PhotoTrip.Loaded(spotId: id, spot: PhotoTrip.spot(id: id, in: rows),
-                                          index: rows, photos: nil)
+            tripLoaded = read
         }
         guard let loaded = tripLoaded, loaded.spotId == id, loaded.photos == nil else { return }
         // スポットの頁の「この撮影スポットの写真」に渡す公開写真（控えがあれば通信しない）。

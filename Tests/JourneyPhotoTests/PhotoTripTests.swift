@@ -363,10 +363,8 @@ final class PhotoTripTests: XCTestCase {
         XCTAssertTrue(view.contains("await environment.spots.fetchIndexRows()"))
         // 読んだ spotId を覚え、今の写真の spotId と同じときだけ使う（値の決まりは下の `testStage…`）
         XCTAssertTrue(view.contains("PhotoTrip.stage(photoSpotId: linkedSpotId, loaded: tripLoaded)"))
-        XCTAssertTrue(view.contains("tripLoaded = PhotoTrip.Loaded(spotId: id, spot: PhotoTrip.spot(id: id, in: rows),\n                                          index: rows, photos: nil)"),
-                      "索引を読んだ時点で段を出していない（写真の一覧を待っている）")
-        XCTAssertTrue(view.contains("guard let rows = await environment.spots.fetchIndexRows(), stillHere() else { return }"),
-                      "索引が読めなかった回を読み終わりとして覚えている")
+        // 読めなかった・分からない回を覚えないことは、動きで確かめる（`SpotWeakSignalTests.testPhotoSpotIsNotRememberedWhenUnknown`）
+        XCTAssertTrue(view.contains("await PhotoTrip.load(spotId: id, from: environment.spots), stillHere() else { return }"))
         XCTAssertTrue(view.contains("tripLoaded = loaded.withPhotos(photos)"))
         XCTAssertTrue(view.contains("nameShown: Bool) -> some View {\n        NavigationLink {\n            // 写真は"),
                       "観光スポットの行が OfficialSpotView へ行かない")
