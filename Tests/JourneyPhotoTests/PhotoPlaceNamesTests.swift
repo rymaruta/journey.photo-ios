@@ -126,6 +126,8 @@ final class PhotoPlaceNamesTests: XCTestCase {
             try spot("york-pa", "ヨーク農業博物館", prefecture: "ペンシルベニア州", city: "ヨーク", country: "アメリカ"),
             try spot("lal-agra", "アーグラ城塞", prefecture: "ウッタル・プラデーシュ州", country: "インド", aliases: ["ラール・キラー"]),
             try spot("lal-delhi", "赤い城", prefecture: "デリー", country: "インド", aliases: ["ラール・キラー"]),
+            try spot("echternach", "エヒタナハ修道院", city: "エヒタナハ", country: "ルクセンブルク"),
+            try spot("adolphe", "アドルフ橋", city: "ルクセンブルク", country: "ルクセンブルク"),
             try spot("mysore", "マイソール宮殿", prefecture: "カルナータカ州", country: "インド"),
         ], aliases: [:], offices: Self.offices)
         func match(_ name: String, _ area: String, _ country: String) -> [String] {
@@ -133,6 +135,7 @@ final class PhotoPlaceNamesTests: XCTestCase {
         }
         XCTAssertEqual(match("マーライオン公園", "シンガポール", "シンガポール"), ["merlion"], "国と同じ名前の地域を、別の地域と数えた")
         XCTAssertEqual(match("マーライオン公園", "シンガポール", ""), ["merlion"])
+        XCTAssertEqual(match("エヒタナハ修道院", "ルクセンブルク", "ルクセンブルク"), ["echternach"], "国と同じ名前の市と読んで落とした")
         XCTAssertEqual(match("サン・ピエトロ大聖堂", "バチカン市国", "バチカン市国"), ["pietro"], "都市国家は、国が合えば地域も合う")
         XCTAssertEqual(match("サン・ピエトロ大聖堂", "ローマ", "イタリア"), [])
         XCTAssertEqual(match("マッターホルン", "ツェルマット", "スイス"), ["matterhorn"], "地域の書いていない行を落とした")
