@@ -220,6 +220,30 @@ final class PhotoPlaceAITests: XCTestCase {
         XCTAssertEqual(sent.count, 1, "同じ写真を送り直した")
     }
 
+    /// 名前は同じで決まらなかった所も一緒に覚える（送り直さない）。その欄の無い前の版の控えも読める
+    func testSameNamesAreRememberedWithTheAnswer() async throws {
+        await accept()
+        let names = try names()
+        let ai = ai { .init(candidates: [.init(name: "長谷寺", country: "日本")]) }
+        let unasked = await ai.sameNames(for: photo(1), names: names)
+        XCTAssertEqual(unasked, [])
+        let found = await ai.spots(for: photo(1), names: names)
+        XCTAssertEqual(found, [])
+        let reopened = await self.ai().sameNames(for: photo(1), names: names)
+        XCTAssertEqual(reopened.map(\.slug), ["hase-nara", "hase-kana"])
+
+        let key = try XCTUnwrap(PerUserFlag.key(base: PhotoPlaceAI.answersKey, userId: "a"))
+        var rows = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(defaults.data(forKey: key))) as? [[String: Any]])
+        rows[0]["sameNames"] = nil
+        rows[0]["spots"] = ["sp_tsunoshima"]
+        defaults.set(try JSONSerialization.data(withJSONObject: rows), forKey: key)
+        let before = await ai.spots(for: photo(1), names: names)
+        let none = await ai.sameNames(for: photo(1), names: names)
+        XCTAssertEqual(before?.map(\.name), ["角島大橋"])
+        XCTAssertEqual(none, [])
+        XCTAssertEqual(sent.count, 1)
+    }
+
     func testSamePhotoAskedTwiceAtOnceIsSentOnceAndSurvivesClosing() async throws {
         await accept()
         let names = try names()
