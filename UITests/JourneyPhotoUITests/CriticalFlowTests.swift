@@ -994,6 +994,73 @@ final class CriticalFlowTests: JPUITestCase {
         XCTAssertTrue(form.waitForNonExistence(timeout: 10), "ログインしたのに確認コードの画面が残っている")
     }
 
+    /// **確認コードを入れる前にアプリが終わっても、続きから登録できる**（2026-12-26・`SignUpResume`）。
+    /// 登録の続きが端末に残った形で、ログインしていないまま起動する（`-JPPreviewResumeSignUp`）: マイページを開くと確認コードの
+    /// 画面 → 正しい6桁 → 失敗の文を出さずに、メールの入ったログインの欄へ移り、パスワードの欄を打てる
+    func testRelaunchResumesSignUpAtTheCode() {
+        let app = launch(["-JPPreviewResumeSignUp", "YES"])
+        tab(app, 4)
+        let field = app.textFields["signin.code"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 20), "登録の続きがあるのに、確認コードの画面から始まらない")
+        XCTAssertTrue(app.staticTexts["登録の続きです。届いているコードを使えます。"].exists, "続きだと言っていない")
+        XCTAssertTrue(app.buttons["signin.code.resend"].exists, "5分前のコードなのに、送り直せない")
+        attach(app, "登録の続き（確認コード）")
+        enter("482913", into: field, "確認コードの欄")
+
+        let email = app.textFields["signin.email"].firstMatch
+        XCTAssertTrue(email.waitForExistence(timeout: 15), "コードが通ったのに、ログインの欄へ移らない")
+        XCTAssertEqual(email.value as? String, Self.previewEmail, "メールを打ち直すことになる")
+        XCTAssertTrue(app.staticTexts["確認できました。パスワードを入れてログインしてください。"].exists, "次に何をするか言っていない")
+        XCTAssertFalse(app.descendants(matching: .any)["signin.error"].exists, "パスワードを入れる前に失敗の文が出た")
+        let password = app.secureTextFields["signin.password"].firstMatch
+        if password.responds(to: NSSelectorFromString("hasKeyboardFocus")) {
+            XCTAssertTrue(waitForPredicate(password, "hasKeyboardFocus == true", timeout: 8), "パスワードの欄に焦点が来ない")
+        }
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "キーボードが出ない")
+        let submit = app.buttons["signin.submit"].firstMatch
+        XCTAssertTrue(waitUntilStill(submit, timeout: 5, hittable: true), "ログインのボタンがキーボードに隠れた")
+        attach(app, "登録の続き（パスワードを入れる）")
+        app.typeText(Self.previewPassword)
+        XCTAssertTrue(waitForPredicate(submit, "enabled == true", timeout: 5), "パスワードを入れてもログインを押せない")
+    }
+
+    /// **続きから開いた確認コードの画面で、出口が無くならない**（2026-12-26 確かめ役の指摘）。画面いっぱいのストーリーの側で
+    /// 「閉じる」が押せて、閉じても続きは残る。「ログイン」を押すとログインの欄へ移り、先に開いていたマイページもそろう
+    func testResumedSignUpKeepsCloseAndSignIn() {
+        let app = launch(["-JPPreviewResumeSignUp", "YES"])
+        let code = app.textFields["signin.code"].firstMatch
+        let email = app.textFields["signin.email"].firstMatch
+        tab(app, 4)
+        XCTAssertTrue(code.waitForExistence(timeout: 20), "確認コードの画面から始まらない")
+        XCTAssertFalse(app.buttons["signin.code.back"].exists, "続きの画面に左上の丸が出ている")
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "開いただけでキーボードが下のタブを隠した")
+        attach(app, "登録の続き（マイページ）")
+
+        for closes in [true, false] {
+            tab(app, 2)
+            let story = app.descendants(matching: .any)["post.choice.story"].firstMatch
+            XCTAssertTrue(story.waitForExistence(timeout: 15), "投稿とストーリーの切り替えが無い")
+            story.tap()
+            let close = app.navigationBars.buttons["閉じる"].firstMatch
+            XCTAssertTrue(close.waitForExistence(timeout: 10), "画面いっぱいの確認コードの画面に「閉じる」が無い")
+            XCTAssertTrue(close.isHittable)
+            if closes {
+                attach(app, "登録の続き（画面いっぱい）")
+            } else {
+                XCTAssertTrue(code.exists, "閉じただけで続きが消えた")
+                let signIn = app.buttons["signin.switch"].firstMatch
+                XCTAssertTrue(signIn.waitForExistence(timeout: 5), "ログインの欄へ行く口が無い")
+                signIn.tap()
+                XCTAssertTrue(email.waitForExistence(timeout: 10), "「ログイン」を押してもログインの欄へ移らない")
+            }
+            close.tap()
+            XCTAssertTrue(close.waitForNonExistence(timeout: 10), "「閉じる」を押しても閉じない")
+        }
+        tab(app, 4)
+        XCTAssertTrue(email.waitForExistence(timeout: 10), "続きをやめたのに、マイページに確認コードの画面が残っている")
+        XCTAssertFalse(code.exists)
+    }
+
     /// **ログインに失敗した文は、欄のすぐ上に見える所で出る**（2026-11-23・模型 NL2x「失敗の文が下端より下に押し出されて見えない」）。
     /// 違うパスワードでログイン → 失敗の文（`signin.error`）が出る・キーボードを下ろした1画面で送らずに見える・メールの欄のすぐ上・
     /// 主ボタンも1画面に残る。

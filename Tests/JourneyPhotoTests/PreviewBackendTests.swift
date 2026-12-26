@@ -49,6 +49,23 @@ final class PreviewBackendTests: XCTestCase {
         XCTAssertFalse(PreviewSession.localBackend, "引数が無ければ見本の利用者でも本物の口")
     }
 
+    /// 登録の続きの形（`-JPPreviewResumeSignUp`）は未ログインで、見本のコードを端末の中で確かめる
+    /// （本物の認証へ聞きに行くと、見本のコードは断られて先へ進まない・2026-12-26 の Mac の回）
+    func testResumedSignUpIsSignedOutAndChecksTheSampleCodeLocally() async throws {
+        let d = UserDefaults.standard
+        let keys = [PreviewSession.defaultsKey, PreviewSession.localBackendKey, PreviewSession.resumeSignUpKey]
+        let before = keys.map { d.object(forKey: $0) }
+        defer { for (key, value) in zip(keys, before) { d.set(value, forKey: key) } }
+        d.set("preview-user", forKey: PreviewSession.defaultsKey)
+        d.set(true, forKey: PreviewSession.localBackendKey)
+        d.set(true, forKey: PreviewSession.resumeSignUpKey)
+        XCTAssertNil(PreviewSession.userId, "登録の途中なのにログインしている")
+        let gateway = try XCTUnwrap(PreviewBackend.authGateway, "見本のコードを本物の認証へ確かめに行く")
+        let signedIn = await gateway.isSignedIn()
+        XCTAssertFalse(signedIn)
+        try await gateway.confirmSignUp(try XCTUnwrap(PreviewSession.signUpResume).username, PreviewBackend.verificationCode)
+    }
+
     /// 投稿の本体は答え手へ直に渡る。**空の本体は断る**（写真の中身が届いていないのに投稿が通ったように見せない）
     func testTransferRefusesAnEmptyBodyAndKeepsTheRest() async throws {
         let transfer = PreviewBackend.PreviewTransfer()

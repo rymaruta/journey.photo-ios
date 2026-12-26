@@ -26,7 +26,11 @@ final class AuthStore: ObservableObject {
         didSet {
             guard oldValue != state else { return }
             // この端末でログインしたことがある（ログインの画面を開く側・`SignInHistory`）
-            if userId != nil { signInHistory.noteSignedIn() }
+            if userId != nil {
+                signInHistory.noteSignedIn()
+                // どの入り方でも、入れたら登録の続きは要らない（Apple・Google で入った回も）
+                signUpResume.forget()
+            }
             FaceImage.setOwner(userId: userId)
             AIServerConsent.userChanged(to: userId)
             DMOutbox.shared.userChanged(to: userId, mayReturn: signedOutByExpiry || isSignedOutUncertain)
@@ -115,6 +119,8 @@ final class AuthStore: ObservableObject {
     var externalSignInMemory = ExternalSignInMemory()
     /// この端末でログインしたことがあるかの印（ログアウトでは残し、退会で外す。試験で差し替える）
     var signInHistory = SignInHistory()
+    /// 確認コード待ちの登録の続き（アプリが終わっても続けられるように・`SignUpResumeStore`。試験で差し替える）
+    var signUpResume = SignUpResumeStore.shared
 
     /// UI テストの見本の通信（`-JPPreviewLocalBackend`）のときだけ見本の認証（`PreviewBackend.authGateway`・Debug のみ）
     init(gateway: AuthStoreGateway = PreviewBackend.authGateway ?? .live) {
@@ -597,18 +603,25 @@ final class AuthStore: ObservableObject {
     func signUp(email: String, password: String) async -> String? {
         var username: String?
         await run {
-            username = try await AuthGateway.signUp(email: email, password: password)
+            username = try await gateway.signUp(email, password)
         }
+        if let username { signUpResume.remember(email: email, username: username) }
         return username
     }
 
     /// 確認コードを送り直す。**届かない／消したときの出口**が無いと、
     /// 登録の途中で詰んだ人はアカウントを作り直すしかなくなる。
-    func resendSignUpCode(username: String) async -> Bool {
+    /// - Parameter email: 送り先（送れたら続きを覚え直す）
+    func resendSignUpCode(username: String, email: String) async -> Bool {
         var ok = false
         await run {
             try await gateway.resendSignUpCode(username)
             ok = true
+        }
+        if ok {
+            signUpResume.remember(email: email, username: username)
+        } else if lastFailure.isPermanent {
+            signUpResume.forget(username: username)
         }
         return ok
     }
@@ -682,6 +695,8 @@ final class AuthStore: ObservableObject {
             lastFailure = .none
             errorMessage = nil
         }
+        // 確認が済んだ・別のアカウントが確認済みで、このコードを入れる画面に続きは無い
+        if ok || lastFailure == .aliasExists { signUpResume.forget(username: username, verified: ok) }
         // 別のアカウントがこのメールで確認済み（同じ人が登録し直した）。次の手を言う
         if lastFailure == .aliasExists {
             errorMessage = L("このメールアドレスはすでに登録されています。そのアカウントでログインするか、パスワードを再設定してください",
@@ -738,6 +753,10 @@ struct AuthStoreGateway: Sendable {
     }
     /// 外のアカウントの部品の中のログインを外す（ログアウト・退会のとき・`GoogleSignInClient.signOut`）。試験で差し替える
     var forgetProviderSessions: @MainActor @Sendable () -> Void = { GoogleSignInClient.signOut() }
+    /// 登録する（`AuthGateway.signUp`）。返すのは確認コードの送り先の ID
+    var signUp: @Sendable (_ email: String, _ password: String) async throws -> String = { email, password in
+        try await AuthGateway.signUp(email: email, password: password)
+    }
     /// 登録の確認コードを確かめる・送り直す（`AuthGateway.confirmSignUp`・`resendSignUpCode`）。UI テストの見本の認証で差し替える
     /// （確認コードの画面の6桁で自動で確かめる流れ・2026-11-23）
     var confirmSignUp: @Sendable (_ username: String, _ code: String) async throws -> Void = { username, code in

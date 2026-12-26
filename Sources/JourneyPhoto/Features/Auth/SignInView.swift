@@ -86,12 +86,75 @@ struct SignInView: View {
     @State private var isResending = false
     /// 再設定: 6桁そろったら新しいパスワードの欄を出す（一度出したら、コードを直しても消さない）
     @State private var resetPasswordShown = false
+    /// 前に終わった登録の続きから開いた確認コードの画面か（`SignUpResume`）
+    @State private var resumedSignUp = false
+    /// 登録の続きがほかの画面で終わったのを受ける（`followResume`）
+    @ObservedObject private var resumes = SignUpResumeStore.shared
 
     /// - Parameter entry: 開いたときの側。お願いの「新規登録」から来たら登録の側で開く（札 #630・2026-11-15）。
     ///   **画面の見た目と流れは変えない**——今の「新規登録」を押した後と同じ状態から始めるだけ
-    init(reason: String?, entry: SignInEntry) {
+    /// - Parameter resume: 確認コード待ちの登録の続き。あれば、どちらの側を頼まれても確認コードの画面から開く
+    init(reason: String?, entry: SignInEntry, resume: SignUpResume? = SignUpResumeStore.shared.current()) {
         self.reason = reason
-        _mode = State(initialValue: entry == .signUp ? .signUp : .signIn)
+        let start = Start(entry: entry, resume: resume)
+        _mode = State(initialValue: start.mode)
+        guard let resume else { return }
+        _email = State(initialValue: resume.email)
+        _pendingUsername = State(initialValue: resume.username)
+        _displayName = State(initialValue: pending.displayName(for: resume.email) ?? "")
+        _cooldown = State(initialValue: ResendCooldown(sentAt: start.codeSentAt))
+        _notice = State(initialValue: start.notice)
+        _resumedSignUp = State(initialValue: true)
+    }
+
+    /// 確認コードの画面の出口。**続きから開いた回は、本人が頼んだ画面ではない**ので、開いた元の「閉じる」「戻る」・設定の
+    /// 並ぶ上のバーを残す（画面いっぱいで出る所は払っても閉じず、出口が無くなる・2026-12-26 確かめ役の指摘）。
+    /// 左上の丸は、戻るが2つ並ぶので出さない。ログインしたい人には、欄の画面と同じ切り替えの一行を出す
+    struct CodeExits: Equatable {
+        let bar: Bool
+        let backButton: Bool
+        let signInLine: Bool
+        let swipe: SheetSwipe
+
+        init(resumed: Bool) {
+            bar = resumed
+            backButton = !resumed
+            signInLine = resumed
+            swipe = resumed ? .close : .hold
+        }
+    }
+
+    private var codeExits: CodeExits { CodeExits(resumed: resumedSignUp) }
+
+    /// 欄の画面でも `body` の型を1段深くしないよう、2つの変化を1つの `onChange` で見る（`ScreenTypeStackTests`）
+    private struct Watched: Equatable {
+        let email: String
+        let ended: SignUpResumeStore.Ended?
+    }
+
+    /// 開いたときの形
+    struct Start: Equatable {
+        let mode: Mode
+        /// 送り直しの待ち時間の起点
+        var codeSentAt: Date?
+        var notice: String?
+
+        init(entry: SignInEntry, resume: SignUpResume?, now: Date = Date()) {
+            guard let resume else {
+                mode = entry == .signUp ? .signUp : .signIn
+                return
+            }
+            // 「メールアドレスを変える」で登録の欄へ戻る
+            mode = .signUp
+            // 時計を戻した端末で、待ち時間が終わらなくならないように
+            codeSentAt = resume.codeSentAt <= now ? resume.codeSentAt : nil
+            notice = SignInView.resumeNotice
+        }
+    }
+
+    nonisolated static var resumeNotice: String {
+        L("登録の続きです。届いているコードを使えます。",
+          "Picking up where you left off. You can use the code we already sent.")
     }
 
     /// 側を名指ししないで開く（マイページ・お知らせ・投稿など、押したのがログインとも登録とも決まっていない所）。
@@ -146,11 +209,13 @@ struct SignInView: View {
                 formScreen.viewTypeBoundary()
             }
         }
-        // 確認コードの画面の間は上のバー（シートの「閉じる」）を隠す。戻るは左上のガラスの丸だけ（2つ並べない）
-        .toolbar(showsCodeScreen ? .hidden : .automatic, for: .navigationBar)
+        // 確認コードの画面の間は上のバー（シートの「閉じる」）を隠す。戻るは左上のガラスの丸だけ（2つ並べない）。
+        // 登録の続きから開いた回は逆（バーを残し、丸を出さない・`CodeExits`）
+        .toolbar(showsCodeScreen && !codeExits.bar ? .hidden : .automatic, for: .navigationBar)
         // シートの中で出たとき、確認コードの間は下へ払っても閉じない（メールを見に行って戻った人が払うと、登録が最初からに
-        // なっていた・2026-12-21）。やめるのは左上の「ログインに戻る」。シートの外（マイページなど）では何もしない
-        .sheetSwipeGuard(showsCodeScreen ? .hold : .close)
+        // なっていた・2026-12-21）。やめるのは左上の「ログインに戻る」。シートの外（マイページなど）では何もしない。
+        // 登録の続きから開いた回は、払って閉じられる（続きは残る）
+        .sheetSwipeGuard(showsCodeScreen ? codeExits.swipe : .close)
         // **黒地にする。** 付け忘れていたので、ここだけ既定の灰色の
         // 段が並び、アプリの中で1枚だけ別のアプリに見えていた
         // （実機の絵で確認・run 38）
@@ -165,7 +230,10 @@ struct SignInView: View {
         // Google の画面から戻ってきた URL（URL の型 `GoogleSignInConfig.urlScheme`）を部品に渡す
         .onOpenURL { url in _ = GoogleSignInClient.handle(url) }
         // 確認への入口は、失敗したときのメールアドレスについての案内——打ち直したら下げる
-        .onChange(of: email) { _, _ in offerVerification = false }
+        .onChange(of: Watched(email: email, ended: resumes.ended)) { old, new in
+            if old.email != new.email { offerVerification = false }
+            if old.ended != new.ended { followResume() }
+        }
     }
 
     /// 確認コードの画面か（登録の確認・パスワードの再設定のコードと新しいパスワード）
@@ -564,7 +632,11 @@ struct SignInView: View {
     /// 「アカウントをお持ちの方は ログイン」の1行（当たり 44・リンクは真鍮。黒地の上なので板の決まりどおり）
     private var switchLine: some View {
         Button {
-            mode = mode == .signIn ? .signUp : .signIn
+            if showsCodeScreen {
+                leaveResumedSignUp()
+            } else {
+                mode = mode == .signIn ? .signUp : .signIn
+            }
             clearMessages()
         } label: {
             HStack(spacing: 6) {
@@ -882,7 +954,8 @@ struct SignInView: View {
             notice = Self.unverifiedElsewhereNotice
             return
         }
-        if await auth.resendSignUpCode(username: saved) {
+        if await auth.resendSignUpCode(username: saved, email: email) {
+            pending.remember(email: email, username: saved)
             pendingUsername = saved
             startCodeScreen(sent: true)
             notice = L("確認コードを送り直しました。メールをご確認ください。",
@@ -905,9 +978,7 @@ struct SignInView: View {
                 // 指している）。「確認が済んでいる」とは言わず、登録した所で確認するよう案内する
                 notice = Self.unverifiedElsewhereNotice
             } else {
-                notice = auth.lastFailure == .invalidParameter
-                    ? SignInRecovery.alreadyConfirmedNotice
-                    : SignInRecovery.unusableSignUpNotice
+                notice = Self.unusableNotice(for: auth.lastFailure)
             }
             return
         }
@@ -927,6 +998,7 @@ struct SignInView: View {
         pendingUsername = saved
         // 送り直せなかったので、待たずにすぐ送り直せる形で開く
         startCodeScreen(sent: false)
+        auth.signUpResume.rememberEarlierCode(email: email, in: pending)
         notice = L("確認コードを送り直せませんでした。前に届いたコードがあれば、そのまま入力できます。",
                    "We couldn't send a new code. If you have an earlier code, you can enter it.")
     }
@@ -968,9 +1040,12 @@ struct SignInView: View {
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    codeBackButton
-                        // 丸は画面の端から 12（本文は 24）
-                        .padding(.leading, JPSpace.s - JPSpace.xl)
+                    if codeExits.backButton {
+                        codeBackButton
+                            .viewTypeBoundary()
+                            // 丸は画面の端から 12（本文は 24）
+                            .padding(.leading, JPSpace.s - JPSpace.xl)
+                    }
                     Text(isResetCode ? Self.resetTitle : L("確認コードを入力", "Enter the code"))
                         .font(JPFont.screenTitle)
                         .foregroundStyle(WebTheme.foreground)
@@ -1009,13 +1084,8 @@ struct SignInView: View {
                             .viewTypeBoundary()
                             .padding(.top, JPSpace.xxs)
                     }
-                    if let notice {
-                        Text(notice)
-                            .font(.footnote)
-                            .foregroundStyle(WebTheme.muted2)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(.top, JPSpace.xs)
-                    }
+                    codeFooter
+                        .viewTypeBoundary()
                 }
                 .padding(.horizontal, JPSpace.xl)
                 .padding(.top, JPSpace.xxs)
@@ -1028,6 +1098,8 @@ struct SignInView: View {
         }
         // 開いたらすぐ打てるように（数字のキーボードの上に「メールから」の候補が出る）。画面が替わり終えてから焦点を当てる
         .task {
+            // 続きから開いた回は、頼んでいないキーボードで下のタブや「ログイン」を隠さない（箱を押せば出る）
+            guard !resumedSignUp else { return }
             try? await Task.sleep(nanoseconds: 350_000_000)
             // 前の画面の焦点（メールの欄など）が残っていても当て直す
             if codeEntry.phase != .verified { focusedField = .code }
@@ -1052,6 +1124,26 @@ struct SignInView: View {
         .onChange(of: codeEntry.phase) { _, _ in
             if let text = codeEntry.announcement {
                 UIAccessibility.post(notification: .announcement, argument: text)
+            }
+        }
+    }
+
+    /// 案内の文と、続きから開いた回の「アカウントをお持ちの方は ログイン」
+    private var codeFooter: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let notice {
+                Text(notice)
+                    .font(.footnote)
+                    .foregroundStyle(WebTheme.muted2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, JPSpace.xs)
+            }
+            if codeExits.signInLine {
+                switchLine
+                    // 「確認できました」を見せている間に押すと、メールを空けた欄へ完了の案内が重なる
+                    .disabled(codeEntry.phase == .verified)
+                    .viewTypeBoundary()
+                    .padding(.top, JPSpace.xs)
             }
         }
     }
@@ -1099,15 +1191,17 @@ struct SignInView: View {
 
     /// 「メールアドレスを変える」（真鍮・当たり 44）。打ち間違えたアドレスへ送った人の戻り道。
     /// 登録の確認は登録（またはログイン）の欄へ、再設定はメールアドレスの欄へ戻り、メールアドレスの欄を打てる状態で開く。
-    /// 控え（`pending`）は捨てない——正しいアドレスだったなら、次のログインで「未確認」から同じ画面に戻れる
+    /// 控え（`pending`）は捨てない——正しいアドレスだったなら、次のログインで「未確認」から同じ画面に戻れる。
+    /// 開いただけでこの画面に進む続き（`SignUpResume`）は忘れる
     private var changeEmailButton: some View {
         Button {
             let reset = isResetCode
             leaveCodeScreen()
+            if !reset { auth.signUpResume.forget() }
             pendingUsername = nil
             if reset { mode = .resetRequested }
             clearMessages()
-            focusedField = .email
+            focusOnForm(.email)
         } label: {
             Text(VerificationCodeEntry.changeEmailText)
                 .jpSystemFont(14, weight: .semibold)
@@ -1209,6 +1303,7 @@ struct SignInView: View {
     /// 確認コードの画面を開いた（コードを送った・送り直せなかったが前のコードで続ける）。空の箱から打つ
     /// - Parameter sent: いまコードを送った（送り直しの待ち時間を数え始める）
     private func startCodeScreen(sent: Bool) {
+        resumedSignUp = false
         codeEntry.restart()
         code = ""
         resetPasswordShown = false
@@ -1222,7 +1317,78 @@ struct SignInView: View {
         codeEntry.restart()
         code = ""
         resetPasswordShown = false
+        resumedSignUp = false
         cooldown.clear()
+        focusedField = nil
+    }
+
+    /// 続きの画面で「ログイン」を押した。別のアカウントで入りたい人なので、続きを忘れ、入っていたメールも空ける
+    private func leaveResumedSignUp() {
+        auth.signUpResume.forget()
+        leaveCodeScreen()
+        pendingUsername = nil
+        mode = .signIn
+        email = ""
+    }
+
+    /// 登録の続きが、ほかのログインの画面で終わった・替わった
+    private func followResume() {
+        let acting = isSending || isResending || codeEntry.phase == .checking || codeEntry.phase == .verified
+        switch resumes.follow(showing: pendingUsername, acting: acting) {
+        case .stay:
+            return
+        case .signIn(let verifiedEmail):
+            let wasResumed = resumedSignUp
+            clearOwnNotice()
+            leaveCodeScreen()
+            pendingUsername = nil
+            mode = .signIn
+            if let verifiedEmail {
+                email = verifiedEmail
+                notice = Self.verifiedNotice
+            } else if wasResumed {
+                email = ""
+            }
+        case .resume(let next):
+            clearOwnNotice()
+            leaveCodeScreen()
+            email = next.email
+            password = ""
+            pendingUsername = next.username
+            let start = Start(entry: .signUp, resume: next)
+            mode = start.mode
+            cooldown = ResendCooldown(sentAt: start.codeSentAt)
+            notice = start.notice
+            resumedSignUp = true
+        }
+    }
+
+    private static var verifiedNotice: String {
+        L("確認できました。パスワードを入れてログインしてください。", "Verified. Please sign in with your password.")
+    }
+
+    /// 登録がもう使えないと分かった回の文。**画面が替わるので読み上げでも伝える**（`errorMessage` ではないので、
+    /// `body` の読み上げには乗らない）
+    static func unusableNotice(for failure: AuthFailure, announce: (String) -> Void = {
+        UIAccessibility.post(notification: .announcement, argument: $0)
+    }) -> String {
+        let message = SignInRecovery.notice(forUnusable: failure)
+        announce(message)
+        return message
+    }
+
+    /// 確認コードの画面から欄の画面へ移ったときの焦点。登録の続きから開いた回は欄の画面をまだ一度も描いておらず、
+    /// 見せられる高さ（`viewportHeight`）はキーボードの無い間にしか測らないので、下りるのを待ってから当てる
+    private func focusOnForm(_ field: AuthFieldFlow.Field) {
+        guard viewportHeight == 0 else {
+            focusedField = field
+            return
+        }
+        Task {
+            try? await Task.sleep(nanoseconds: 600_000_000)
+            guard !showsCodeScreen, focusedField == nil else { return }
+            focusedField = field
+        }
     }
 
     /// 欄の字が変わった。6桁に整えて欄へ書き戻し（数字以外・7桁目は入れない）、そろったら次へ進む
@@ -1299,7 +1465,14 @@ struct SignInView: View {
         clearMessages()
         let sent: Bool
         if let username = pendingUsername {
-            sent = await auth.resendSignUpCode(username: username)
+            sent = await auth.resendSignUpCode(username: username, email: email)
+            if sent {
+                // 控えの期限（24時間）も、新しいコードに合わせて延ばす（預かった名前は残る）
+                pending.remember(email: email, username: username)
+            } else if auth.lastFailure.isPermanent {
+                leaveUnusableSignUp()
+                return
+            }
         } else {
             sent = await auth.startPasswordReset(email: email)
         }
@@ -1312,6 +1485,18 @@ struct SignInView: View {
         focusedField = .code
         UIAccessibility.post(notification: .announcement,
                              argument: L("新しいコードを送りました。メールをご確認ください。", "We sent a new code. Please check your email."))
+    }
+
+    /// 「コードを送り直す」で、この登録はもう使えないと分かった（別の所で確認が済んだ・消えた）。
+    /// ここではどのコードも通らないので、ログインの欄へ移して次の手を言う（`resumeVerification` と同じ文）
+    private func leaveUnusableSignUp() {
+        let message = Self.unusableNotice(for: auth.lastFailure)
+        pending.forgetSignUp(email: email)
+        clearMessages()
+        leaveCodeScreen()
+        pendingUsername = nil
+        mode = .signIn
+        notice = message
     }
 
     /// 登録の確認（6桁そろったら自動で呼ばれる）
@@ -1327,8 +1512,9 @@ struct SignInView: View {
             // 確認が済んだらそのままログインする。
             // **失敗しても行き止まりにしない**——「すでに登録
             // されています」から来た人は、登録欄に打った
-            // パスワードが古いものと違うことがある
-            await auth.signIn(email: email, password: password)
+            // パスワードが古いものと違うことがある。
+            // 登録の続きから開いた回はパスワードを持っていない（端末に残さない）ので、ログインの欄で入れてもらう
+            if !password.isEmpty { await auth.signIn(email: email, password: password) }
             // 「確認できました」を少し見せてから進む（模型 NL2x「成功」）
             let shown = Date().timeIntervalSince(verifiedAt)
             if shown < VerificationCodeLayout.verifiedHold {
@@ -1342,8 +1528,8 @@ struct SignInView: View {
                 // 登録の欄のまま「ログインしてください」と言われ、
                 // 押すと「すでに登録されています」に戻っていた
                 mode = .signIn
-                notice = L("確認できました。パスワードを入れてログインしてください。",
-                           "Verified. Please sign in with your password.")
+                notice = Self.verifiedNotice
+                if password.isEmpty { focusOnForm(.password) }
                 return
             }
             // **控えを捨てるのは、名前を入れ終えてから。**
@@ -1513,8 +1699,14 @@ struct SignInView: View {
     }
 
     private func clearMessages() {
-        notice = nil
         auth.errorMessage = nil
+        clearOwnNotice()
+    }
+
+    /// この画面だけの案内を下げる。`auth.errorMessage` は開いているログインの画面が全部で使うので、ほかの画面の
+    /// 続き（`followResume`）では触らない（操作している側に出たばかりの理由が消える）
+    private func clearOwnNotice() {
+        notice = nil
         // 確認への入口も前の失敗についての案内——画面を移ったら下げる
         offerVerification = false
     }
@@ -1708,6 +1900,7 @@ extension SignInView {
             ("appleButton", D.type { (v: V) in v.appleButton }),
             ("googleButton", D.type { (v: V) in v.googleButton }),
             ("codeScreen", D.type { (v: V) in v.codeScreen }),
+            ("codeFooter", D.type { (v: V) in v.codeFooter }),
             ("codeBackButton", D.type { (v: V) in v.codeBackButton }),
             ("sentLine", D.type { (v: V) in v.sentLine }),
             ("changeEmailButton", D.type { (v: V) in v.changeEmailButton }),

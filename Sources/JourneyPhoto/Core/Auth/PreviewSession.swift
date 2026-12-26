@@ -70,6 +70,19 @@ enum PreviewSession {
         #endif
     }
 
+    /// 確認コード待ちの登録の続きが端末に残っていることにする（Debug のみ・UI テストだけ）。`-JPPreviewResumeSignUp YES`。
+    /// アプリが終わって開き直した形を、ログインしていない・パスワードの無いまま見るため（`-JPPreviewVerificationCode` は登録した直後の形で、
+    /// パスワードを持つ）。コードは5分前に送ったことにする。Release には入らない
+    static let resumeSignUpKey = "JPPreviewResumeSignUp"
+
+    #if DEBUG
+    static var signUpResume: SignUpResume? {
+        guard UserDefaults.standard.bool(forKey: resumeSignUpKey) else { return nil }
+        return SignUpResume(email: PreviewBackend.email, username: PreviewBackend.signUpUsername,
+                            codeSentAt: Date().addingTimeInterval(-300))
+    }
+    #endif
+
     /// 起動のときに、見本の利用者の「フォロー中をどこまで見たか」（`FollowingSeenStore`）を空にする（Debug のみ・UI テストだけ）。
     /// `-JPPreviewForgetFollowingSeen YES`。2026-11-28 判断（札 #594 の2回目）: 見本の通信の写真の投稿日は毎回同じなので、
     /// 前の試験でホームを開いて「見た」と覚えると、次の試験ではフォロー中の新しい写真の段が出ず、
@@ -88,6 +101,8 @@ enum PreviewSession {
     /// 鍵を持たずに入っている利用者 ID。入っていなければ `nil`。
     static var userId: String? {
         #if DEBUG
+        // 登録の続きの形は、まだログインしていない人
+        if signUpResume != nil { return nil }
         let raw = UserDefaults.standard.string(forKey: defaultsKey)?
             .trimmingCharacters(in: .whitespacesAndNewlines)
         if let raw, !raw.isEmpty { return raw }
@@ -960,7 +975,8 @@ enum PreviewSession {
 
     static var localBackend: Bool {
         #if DEBUG
-        guard userId != nil else { return false }
+        // 登録の続きの形（`signUpResume`）は未ログインでも端末の中で答える（見本のコードを本物の認証へ確かめに行かない）
+        guard userId != nil || signUpResume != nil else { return false }
         // App Store の見本（`StoreDemo`）は必ず端末の中で答える（アプリの URLSession の要求は外へ出さない。出るものは `StoreDemo` の注記）
         if StoreDemo.isOn { return true }
         return UserDefaults.standard.bool(forKey: localBackendKey)
