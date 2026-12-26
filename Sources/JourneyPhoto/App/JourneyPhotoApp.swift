@@ -300,6 +300,9 @@ struct JourneyPhotoApp: App {
                     if phase == .background { wentToBackground = true }
                     // 前に居るまま終わったときの足跡（札 #596・`ExitTrail`）。背面での終わりは数えない
                     if phase == .background { ExitTrail.enteredBackground() }
+                    // 下書きの写真の撮影地を探す係: 裏では短い猶予の間だけ続ける（2026-12-26）
+                    if phase == .background { DraftPlaceFinder.shared.enteredBackground() }
+                    if phase == .active, wentToBackground { DraftPlaceFinder.shared.becameActive() }
                     if phase == .active { ExitTrail.mark("app.active") }
                     guard phase == .active, wentToBackground else { return }
                     wentToBackground = false
@@ -361,6 +364,13 @@ struct JourneyPhotoApp: App {
                         await PostedShelf.resolve(posted: posted, known: known,
                                                   mine: { [photoService] in try? await photoService.myPhotos() },
                                                   index: { [spotService] in await spotService.fetchIndexRows() })
+                    }
+                    // 下書きの写真の撮影地を裏で探す係（2026-12-26）。UI テストでは、見本を出す回だけ動かす
+                    if PreviewSession.userId == nil || PreviewSession.showsPlaceCandidates {
+                        DraftPlaceFinder.shared.makeSearch = { [spotService] in
+                            PreviewPlaceCandidates.search(spots: spotService) ?? PlaceCandidateSearch(spots: spotService, qos: .background)
+                        }
+                        DraftPlaceFinder.shared.userChanged(to: auth.userId)
                     }
                     // ストーリーを裏で送る係。様子（送っています・載せました・送れませんでした）は知らせで出す（板 P41 案3）
                     StoryUploadCenter.shared.configure(

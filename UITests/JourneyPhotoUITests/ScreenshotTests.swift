@@ -1171,6 +1171,79 @@ final class ScreenshotTests: JPUITestCase {
         Thread.sleep(forTimeInterval: 1)
     }
 
+    /// 42d〜42g（2026-12-26 owner 承認）: 位置の無い写真から見つけた撮影地の候補。探している間の薄い札 → 写真つきの札 →
+    /// 打ってしぼる → 押すと入る。題の欄が動かないこと（薄い札と写真つきの札の高さが同じ）も数で見る
+    func testCapturesPlaceCandidates() {
+        let app = launchTrunk(["-JPPreviewUploadSample", "YES", "-JPPreviewPlaceCandidates", "YES",
+                               "-\(CriticalFlowTests.postedCardHabitKey)", "0"])
+        defer { app.terminate() }
+        let tabBar = app.tabBars.firstMatch
+        guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 2 else { return XCTFail("下の札が出ない") }
+        tabBar.buttons.element(boundBy: 2).tap()
+        let title = app.textFields["upload.title"].firstMatch
+        let searching = app.descendants(matching: .any)["upload.place.searching"].firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 20), "見本の写真が入らない")
+        var before: CGFloat?
+        if searching.waitForExistence(timeout: 3) {
+            XCTAssertTrue(app.buttons["upload.submit"].firstMatch.isEnabled, "探している間に投稿できない")
+            before = title.frame.minY
+            shoot(app, "42d-投稿（撮影地を探している）")
+        }
+        let card = app.buttons["upload.place.card"].firstMatch
+        guard card.waitForExistence(timeout: 25) else { return XCTFail("候補の札が出ない") }
+        waitUntilStill(card)
+        if let before { XCTAssertEqual(title.frame.minY, before, accuracy: 1, "候補が出たときに題の欄が動いた") }
+        shoot(app, "42e-投稿（写真から見つけた候補）")
+
+        let place = app.textFields["upload.place"].firstMatch
+        place.tap()
+        place.typeText("沖縄")
+        pollUntil(timeout: 5, what: "沖縄の札だけになる") { card.exists && card.label.contains("沖縄") }
+        shoot(app, "42f-投稿（候補を打ってしぼる）")
+        let narrowed = app.buttons["upload.place.card"].firstMatch
+        guard narrowed.waitForExistence(timeout: 5) else { return XCTFail("打った字に合う候補が残らない") }
+        narrowed.tap()
+        let change = app.buttons["upload.place.change"].firstMatch
+        XCTAssertTrue(change.waitForExistence(timeout: 5), "候補から入れた一言が出ない")
+        XCTAssertNotEqual(place.value as? String, "沖縄")
+        shoot(app, "42g-投稿（候補から入れた）")
+        change.tap()
+        XCTAssertTrue(app.buttons["upload.place.card"].firstMatch.waitForExistence(timeout: 5), "「変える」で札に戻らない")
+    }
+
+    /// 42i〜42k（2026-12-26 owner 採用）: 下書きの間に見つけた撮影地の候補。格子の上の帯 → 行の「撮影地の候補が◯つあります」→
+    /// 開くと札が並んでいる
+    func testCapturesDraftPlaceCandidates() {
+        let app = launchTrunk(["-JPPreviewDrafts", "YES", "-JPPreviewPlaceCandidates", "YES"])
+        defer { app.terminate() }
+        let tabBar = app.tabBars.firstMatch
+        guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 4 else { return XCTFail("下の札が出ない") }
+        tabBar.buttons.element(boundBy: 4).tap()
+        let tile = app.buttons["mypage.drafts"].firstMatch
+        guard tile.waitForExistence(timeout: 15) else { return XCTFail("下書きの枠が出ない") }
+        tile.tap()
+        let found = NSPredicate(format: "label CONTAINS %@", "撮影地の候補が")
+        let cell = app.buttons.matching(identifier: "drafts.cell").matching(found).firstMatch
+        guard cell.waitForExistence(timeout: 25) else { return XCTFail("候補の見つかった下書きが無い") }
+        shoot(app, "42i-下書きの一覧（格子と、候補の帯）")
+        app.buttons["drafts.layout.rows"].firstMatch.tap()
+        let row = app.buttons.matching(identifier: "drafts.row").matching(found).firstMatch
+        let hasRow = row.waitForExistence(timeout: 5)
+        if hasRow { shoot(app, "42j-下書きの一覧（行と、候補の数）") }
+        // 表示の形は端末が覚えるので、落ちる前に格子へ戻す（あとの `testCapturesDrafts` は格子から始まる）
+        app.buttons["drafts.layout.grid"].firstMatch.tap()
+        XCTAssertTrue(hasRow, "行に候補の数が出ない")
+        guard cell.waitForExistence(timeout: 5) else { return XCTFail("格子に戻らない") }
+        cell.tap()
+        guard app.buttons["upload.place.card"].firstMatch.waitForExistence(timeout: 20) else {
+            return XCTFail("下書きを開いても候補が並んでいない")
+        }
+        waitUntilStill(app.buttons["upload.place.card"].firstMatch)
+        XCTAssertTrue(app.staticTexts["下書きの間に見つけた候補です。合えば押してください"].firstMatch.exists,
+                      "下書きの間に見つけた候補を使わず、探し直している")
+        shoot(app, "42k-投稿（下書きの間に見つけた候補）")
+    }
+
     /// 42b・42c: 「撮影地の位置を付ける」のオンとオフ（2026-10-18）。撮ったらオンに戻す
     private func captureLocationToggle(_ app: XCUIApplication) {
         let toggle = app.switches["upload.attachLocation"].firstMatch
@@ -12500,6 +12573,7 @@ final class ScreenshotTests: JPUITestCase {
             Thread.sleep(forTimeInterval: 1)
             shoot(app, "107d2-下書きの一覧（行・一番下）")
             let lastRow = app.buttons.matching(identifier: "drafts.row").allElementsBoundByIndex.last
+            XCTAssertNotNil(lastRow, "下書きの行がボタンとして見つからない")
             if let lastRow, tabBar.exists {
                 XCTAssertLessThanOrEqual(lastRow.frame.maxY, tabBar.frame.minY + 1,
                                          "一番下の行が下のタブの帯に隠れる")

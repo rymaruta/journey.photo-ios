@@ -247,6 +247,10 @@ public struct MapSelection<Value: Hashable>: Hashable {
 
 /// 地点（本物は `CLPlacemark` の子）。`title` は1行の住所
 open class MKPlacemark: NSObject {
+    // 本物は `CLPlacemark` から受け継ぐ
+    public var administrativeArea: String?
+    public var country: String?
+    public var isoCountryCode: String?
     public let coordinate: CLLocationCoordinate2D
     public var title: String? { nil }
     /// 地点の範囲（本物は親の `CLPlacemark` の口）

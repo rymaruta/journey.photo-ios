@@ -124,6 +124,17 @@ enum UploadDetails {
         return changed.contains { !below.contains($0) }
     }
 
+    private static let placeCardsPrefix = "cards|"
+    /// 撮影地の候補の札が出ている写真の行（打っている欄を見失わせない鍵・`UploadView.autoSpotLayoutKey`）
+    static func placeCardsRow(_ id: UUID) -> String { placeCardsPrefix + id.uuidString }
+
+    /// 撮影地の欄の下が変わったときに、打っている欄へ送り直すか。候補の札は**出たときだけ**。下がるときは
+    /// `PlaceCandidateSection` が高さを残すので欄は動かない（送ると、動いていない欄が跳ねる）
+    static func placeRowsMoveField(old: [String], new: [String]) -> Bool {
+        func others(_ rows: [String]) -> [String] { rows.filter { !$0.hasPrefix(placeCardsPrefix) } }
+        return others(old) != others(new) || !Set(new).subtracting(old).isEmpty
+    }
+
     /// 「ライブラリから選ぶ」を押したときに `showLibrary` に入れる値の順。
     /// **立ったままなら一度下ろしてから立てる**（true に true を入れても変化にならず、開かない）
     static func libraryOpenSteps(isPresented: Bool) -> [Bool] {
@@ -166,24 +177,11 @@ enum UploadPlaceStatus: Equatable {
     }
 
     /// 欄の下の一言。出さないなら nil
-    var line: String? { line(hintedFrom: nil) }
-
-    /// 欄の下の一言（2026-12-14）。位置の無い写真で、ほかの写真の位置から近くの場所の候補を出せたときは、そう言う
-    /// （`hintedFrom` はその候補を探した位置の出どころ。近くの場所の候補が無ければ nil）
-    func line(hintedFrom source: PhotoPlaceHints.Center.Source?) -> String? {
+    var line: String? {
         switch self {
         case .fromPhoto: return L("写真の位置から入れました", "Filled in from the photo's location")
         case .needsPlace:
-            switch source {
-            case .library:
-                return L("写真に位置情報が無いので、同じ頃に撮った写真の位置から候補を出しました",
-                         "This photo has no location, so here are places near photos you took around the same time.")
-            case .otherPhoto:
-                return L("写真に位置情報が無いので、一緒に選んだ写真の位置から候補を出しました",
-                         "This photo has no location, so here are places near the other photos you picked.")
-            case .photo, nil:
-                return L("写真に位置情報が無いので、入れてください", "This photo has no location. Please add the place.")
-            }
+            return L("写真に位置情報が無いので、入れてください", "This photo has no location. Please add the place.")
         case .choose, .none: return nil
         }
     }
@@ -257,4 +255,14 @@ enum UploadPlaceStatus: Equatable {
 
     /// 先に出す観光スポットの近さ（km）。観光スポットの座標は約1kmに丸めてあるので、狭くしすぎない
     static let closeSpotKm: Double = 1.5
+}
+
+extension PlaceCandidate {
+    /// 欄に入れる道は、チップと同じ（`PlaceSearchField.externalPick`）
+    var chip: UploadPlaceStatus.Chip {
+        switch place {
+        case .spot(let spot): return .spot(spot)
+        case .nearby(let place): return .nearby(place)
+        }
+    }
 }

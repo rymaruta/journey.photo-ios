@@ -49,11 +49,12 @@ struct SpotThumbImage: View {
     }
 }
 
-/// 観光スポットの行の写真の四角（角 10・飾り）。写真の無い所はカメラの印。
+/// 観光スポットの行と札の写真の四角（角 10・飾り）。`height` が無ければ正方形。写真の無い所はカメラの印。
 /// 索引だけの行で写真を読んでいる間は地だけにする（印から写真へ替わって見えないように）
 struct SpotThumbTile: View {
     let spot: OfficialSpot
     let side: CGFloat
+    var height: CGFloat? = nil
 
     var body: some View {
         Group {
@@ -67,7 +68,7 @@ struct SpotThumbTile: View {
                 Color.clear
             }
         }
-        .frame(width: side, height: side)
+        .frame(width: side, height: height ?? side)
         .background(WebTheme.surface3)
         .clipShape(RoundedRectangle(cornerRadius: JPRadius.s))
         .accessibilityHidden(true)

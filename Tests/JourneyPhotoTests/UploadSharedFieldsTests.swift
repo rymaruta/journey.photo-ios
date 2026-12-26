@@ -382,7 +382,8 @@ final class UploadSharedFieldsTests: XCTestCase {
 
     func testScreenShowsOneSetAndFoldedLink() async throws {
         let view = try AppSources.text("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
-        XCTAssertTrue(view.contains("detailFields(model.sharesFields ? Array(model.items.prefix(1)) : model.items)"),
+        XCTAssertTrue(view.contains("detailFields(shownItems)")
+                          && view.contains("shownItems: [PendingPhoto] { model.sharesFields ? Array(model.items.prefix(1)) : model.items }"),
                       "1つの投稿でも写真の数だけ欄を出している")
         XCTAssertTrue(view.contains("Text(L(\"写真ごとに書く\", \"Write for each photo\"))"))
         XCTAssertTrue(view.contains("Button { model.openPerPhotoFields() } label: {"))

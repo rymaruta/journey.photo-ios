@@ -42,6 +42,9 @@ struct PlaceSearchField: View {
     var externalPick: Binding<UploadPlaceStatus.Chip?>? = nil
     /// 増えたら欄に字を打てるようにする（「変える」・2026-11-16 判断 A11）
     var focusRequests = 0
+    /// 欄の下に、打った字に合う写真の候補の札が出ているか（投稿画面・2026-12-26）。出ている間は、この欄の候補を重ねない。
+    /// 合う札が無くなれば、今までの地名の検索に戻る
+    var showsCards = false
 
     @EnvironmentObject private var environment: AppEnvironment
     @State private var suggestions: [DiscoveryService.Place] = []
@@ -93,7 +96,7 @@ struct PlaceSearchField: View {
                 }
 
             // 撮影スポット（公開済み）の候補。名前と座標を入れ、投稿画面では紐付け（`pickedSpot`）も入れる
-            ForEach(spotSuggestions) { spot in
+            ForEach(showsCards ? [] : spotSuggestions) { spot in
                 Button {
                     pick(spot: spot)
                 } label: {
@@ -108,7 +111,7 @@ struct PlaceSearchField: View {
                                       "Photo spot \(spot.name)\(spot.regionLabel.map { ", " + $0 } ?? "")"))
             }
 
-            ForEach(suggestions) { place in
+            ForEach(showsCards ? [] : suggestions) { place in
                 Button {
                     // **`location` より先に覚える。** あとにすると
                     // `.onChange(of: location)` が「選んだ地名ではない」と
@@ -130,14 +133,16 @@ struct PlaceSearchField: View {
                 .buttonStyle(.borderless)
             }
             // 地名の候補の出どころ（2026-11-26・審査 5.2）。候補はサーバーが OpenStreetMap（Nominatim）から引いている
-            if !suggestions.isEmpty {
+            if !suggestions.isEmpty, !showsCards {
                 Text(PlaceSearchCredit.text)
                     .font(JPFont.caption)
                     .foregroundStyle(WebTheme.text3)
                     .accessibilityIdentifier("place.osmCredit")
             }
 
-            if isSearching {
+            if showsCards {
+                EmptyView()
+            } else if isSearching {
                 Text(L("探しています…", "Searching…")).font(.caption).foregroundStyle(WebTheme.text3)
             } else if let failedQuery {
                 HStack(spacing: JPSpace.xs) {
@@ -244,7 +249,8 @@ struct PlaceSearchField: View {
         }
         searchTask = Task {
             try? await Task.sleep(for: .milliseconds(400))
-            guard !Task.isCancelled else { return }
+            // 打った字に合う札が出ていれば、探しに行かない
+            guard !Task.isCancelled, !showsCards else { return }
             await searchPlaces(trimmed)
         }
     }

@@ -1,0 +1,255 @@
+import Foundation
+
+/// 位置情報の無い写真の、撮影地の候補1つ（2026-12-26・owner「たまにどこで撮ったかわからなくなる」）。
+struct PlaceCandidate: Identifiable, Equatable, Sendable {
+    /// 何から見つけたか。並びの順（確かな方が先）
+    enum Source: Int, Sendable {
+        /// 写真に写った字（看板など）
+        case text
+        /// 同じ頃に撮った写真の位置
+        case sameTime
+        /// AI に写真を見せた答え（次の版で足す。まだ作る所は無い）
+        case ai
+    }
+
+    /// 実在する場所だけ（観光スポットの索引か、Apple の地図の地点）。字だけの候補は作れない
+    enum Place: Equatable, Sendable {
+        case spot(OfficialSpot)
+        case nearby(NearbyPlace)
+    }
+
+    var place: Place
+    let source: Source
+
+    var id: String {
+        switch place {
+        case .spot(let spot): return "spot:\(spot.spotId)"
+        case .nearby(let place): return "nearby:\(place.id)"
+        }
+    }
+
+    var name: String {
+        switch place {
+        case .spot(let spot): return spot.name
+        case .nearby(let place): return place.name
+        }
+    }
+
+    /// 県（日本の外は国）
+    var area: String? {
+        switch place {
+        case .spot(let spot): return ScreenshotPlacesText.area(of: spot)
+        case .nearby(let place): return place.area
+        }
+    }
+
+    /// 選んだときに送る座標（どちらも約1kmに丸めた公開の値）
+    var coords: Photo.Coords? {
+        switch place {
+        case .spot(let spot): return spot.coords
+        case .nearby(let place): return place.coordsToSend
+        }
+    }
+}
+
+/// 候補を作る係の1つ。**順に試す列**にして渡す（同じ頃の写真 → 字 → 次の版で AI）
+struct PlaceCandidateStep {
+    let source: PlaceCandidate.Source
+    /// 前の係で1つでも見つかっていれば動かさない（費用のかかる係に付ける）
+    var onlyWhenEmpty = false
+    let find: @MainActor () async -> [PlaceCandidate]
+}
+
+/// 候補の並び、絞り方、出す条件（画面も通信も持たない）。
+///
+/// **違う候補を出すくらいなら出さない。** 1つも無ければ画面は今のまま。
+enum PlaceCandidates {
+
+    /// 横に並べる数
+    static let limit = 8
+    /// 写真の字から取る数。これより多くの場所が書いてあるのは、案内板や地図や本の写真
+    static let textLimit = 3
+    /// 写真の字の場所どうし、字の場所と同じ頃の写真の位置が、これより離れていたら信じない（km）
+    static let agreeKm: Double = 30
+
+    // MARK: 作る
+
+    /// 係を順に試して、見つかった候補を1つの並びに
+    @MainActor
+    static func run(_ steps: [PlaceCandidateStep]) async -> [PlaceCandidate] {
+        var found: [PlaceCandidate] = []
+        for step in steps {
+            if Task.isCancelled { return [] }
+            if step.onlyWhenEmpty, !found.isEmpty { continue }
+            found = merged(found, await step.find())
+        }
+        return found
+    }
+
+    /// 確かな方（字 → 同じ頃の写真 → AI）が先。同じ名前は1つ
+    static func merged(_ a: [PlaceCandidate], _ b: [PlaceCandidate]) -> [PlaceCandidate] {
+        let all = (a + b).enumerated()
+            .sorted { ($0.element.source.rawValue, $0.offset) < ($1.element.source.rawValue, $1.offset) }
+        var names = Set<String>()
+        return Array(all.map(\.element).filter { names.insert(MapSearch.fold($0.name)).inserted }.prefix(limit))
+    }
+
+    /// 同じ頃に撮った写真の位置（`center`）の近くの場所。並びは今までのチップと同じ（`UploadPlaceStatus.chips`）
+    static func sameTime(center: Photo.Coords, nearSpots: [OfficialSpot], nearby: [NearbyPlace]) -> [PlaceCandidate] {
+        let close = nearSpots.first?.coords.map {
+            TravelDistance.kilometers(from: center, to: $0) <= UploadPlaceStatus.closeSpotKm
+        } ?? false
+        let chips = UploadPlaceStatus.chips(nearSpots: nearSpots, nearby: nearby, recent: [], closeSpot: close, limit: limit)
+        return chips.compactMap { chip in
+            switch chip {
+            case .spot(let spot): return PlaceCandidate(place: .spot(spot), source: .sameTime)
+            case .nearby(let place): return PlaceCandidate(place: .nearby(place), source: .sameTime)
+            case .recent: return nil
+            }
+        }
+    }
+
+    /// 写真の字から。**観光スポットの名前に確かに当たったものだけ**（人の名前、表札、店の名前は、名前の表に無いので出ない）。
+    /// - 「角島大橋 5km」のような、よそを指す道しるべの行は読まない
+    /// - 確かに同じ頃の写真の位置（`anchor`・`PhotoPlaceHints.Center.isSure`）があれば、離れた場所は出さない（ポスターや土産の字）
+    /// - 無ければ、書いてある場所が3つまでで、互いに近いときだけ（案内板や旅の本の写真では、どこか決められない）
+    static func fromText(_ lines: [ImageTextLine], in catalog: ScreenshotPlaceCatalog, anchor: Photo.Coords?) -> [PlaceCandidate] {
+        let distances = lines.filter { isDistance($0.texts.first ?? "") }
+        let readable = lines.filter { line in !distances.contains { isSameRow(line, $0) } }
+        let spots = ScreenshotPlaces.find(pages: [readable], in: catalog).found
+            .filter(\.isSure).map(\.spot).filter { $0.coords != nil }
+        let trusted: [OfficialSpot]
+        if let anchor {
+            trusted = spots.filter { near($0.coords, anchor) }
+        } else {
+            let together = spots.allSatisfy { a in spots.allSatisfy { near(a.coords, $0.coords) } }
+            trusted = spots.count <= textLimit && together ? spots : []
+        }
+        return trusted.prefix(textLimit).map { PlaceCandidate(place: .spot($0), source: .text) }
+    }
+
+    /// 写真の字の場所と、同じ頃の写真の位置（`center`）が離れていたら、位置の方の候補を下げる。
+    /// 確かな位置と合わない字は `fromText` がもう落としているので、ここに残る食い違いは位置の方が当てにならない
+    static func agreeing(_ found: [PlaceCandidate], center: Photo.Coords?) -> [PlaceCandidate] {
+        let texts = found.filter { $0.source == .text }
+        guard !texts.isEmpty, !texts.contains(where: { near($0.coords, center) }) else { return found }
+        return found.filter { $0.source != .sameTime }
+    }
+
+    private static func near(_ a: Photo.Coords?, _ b: Photo.Coords?) -> Bool {
+        guard let a, let b else { return false }
+        return TravelDistance.kilometers(from: a, to: b) <= agreeKm
+    }
+
+    /// 「5km」「12 キロ」と距離の書いてある行
+    static func isDistance(_ line: String) -> Bool {
+        line.precomposedStringWithCompatibilityMapping.lowercased()
+            .range(of: #"\d\s*(km|キロ)"#, options: .regularExpression) != nil
+    }
+
+    /// 同じ行か（距離の数字だけが別の行に読めることがある）
+    private static func isSameRow(_ a: ImageTextLine, _ b: ImageTextLine) -> Bool {
+        a == b || (a.box != .zero && b.box != .zero && abs(a.box.midY - b.box.midY) < max(a.box.height, b.box.height))
+    }
+
+    // MARK: 絞る
+
+    /// 打った字に合う候補だけ。空なら全部。区切って打った字（「沖縄 橋」）は、全部に合うもの
+    static func filter(_ candidates: [PlaceCandidate], query: String) -> [PlaceCandidate] {
+        let words = query.split { $0.isWhitespace || "、,，/／・".contains($0) }.map(String.init)
+        return candidates.filter { candidate in words.allSatisfy { matches(candidate, $0) } }
+    }
+
+    private static func matches(_ candidate: PlaceCandidate, _ word: String) -> Bool {
+        let needle = MapSearch.fold(word)
+        guard !needle.isEmpty else { return true }
+        var words: [String?] = [candidate.name, candidate.area]
+        if case .spot(let spot) = candidate.place {
+            words += [spot.reading, spot.nameEn, spot.region?.prefecture, spot.region?.city, spot.region?.country]
+            if OfficialSpotIndex.aliasMatches(spot.aliases?.value, needle: needle) { return true }
+        }
+        if words.contains(where: { $0.map { MapSearch.fold($0).contains(needle) } ?? false }) { return true }
+        return startsArea(of: candidate, kana: word)
+    }
+
+    /// 変換の途中（「おき」→「おきなわ」→「沖縄」）で候補が出たり消えたりしないよう、県の名前は読みの頭でも当てる
+    private static func startsArea(of candidate: PlaceCandidate, kana word: String) -> Bool {
+        let romaji = KanaRomaji.fold(KanaRomaji.romaji(word))
+        guard !romaji.isEmpty, case .spot(let spot) = candidate.place, let prefecture = spot.region?.prefecture,
+              let english = PrefectureAreas.englishName(of: prefecture) else { return false }
+        return KanaRomaji.fold(english).hasPrefix(romaji)
+    }
+
+    /// 探し終えた結果
+    struct Outcome: Equatable, Sendable {
+        var found: [PlaceCandidate]
+        /// 最後まで調べられたか（圏外や時間切れで、一覧、近くの場所、字のどれかを読めなかった回は false。あとで探し直す）
+        var isComplete = true
+    }
+
+    // MARK: 欄の下に出す物
+
+    /// 写真ごとの、探し具合
+    enum Search: Equatable {
+        case searching
+        case done([PlaceCandidate])
+    }
+
+    /// 撮影地の欄の下
+    enum Area: Equatable {
+        /// 今の画面のまま（探していない、候補が無い、打った字に合う候補が無い）
+        case plain
+        case searching
+        /// `query` は打った字（空なら全部）
+        case cards([PlaceCandidate], query: String)
+        /// 候補から入れたまま
+        case picked
+
+        var isCards: Bool {
+            if case .cards = self { return true }
+            return false
+        }
+
+        /// 札の高さを使っているか
+        var isTall: Bool {
+            switch self {
+            case .searching, .cards: return true
+            case .plain, .picked: return false
+            }
+        }
+    }
+
+    /// - Parameters:
+    ///   - picked: 候補から入れた名前
+    ///   - attaches: 「地図に位置を載せる」。オフなら探さず、見つけた分も出さない
+    static func area(_ search: Search?, location: String, picked: String?, attaches: Bool) -> Area {
+        let typed = location.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !typed.isEmpty, typed == picked { return .picked }
+        guard attaches, let search else { return .plain }
+        switch search {
+        case .searching:
+            return .searching
+        case .done(let all):
+            let shown = filter(all, query: typed)
+            return shown.isEmpty ? .plain : .cards(shown, query: typed)
+        }
+    }
+}
+
+/// 候補の画面の言葉
+enum PlaceCandidateText {
+    static var searching: String { L("写真から撮影地を探しています", "Looking for the place in your photo") }
+    static func found(query: String, fromDraft: Bool = false) -> String {
+        if fromDraft, query.isEmpty {
+            return L("下書きの間に見つけた候補です。合えば押してください",
+                     "Found while this was in your drafts. Tap one if it\u{2019}s right.")
+        }
+        return query.isEmpty ? L("写真から見つけた候補です。合えば押してください", "Places found from your photo. Tap one if it\u{2019}s right.")
+            : L("「\(query)」に合う候補です", "Matches for \u{201C}\(query)\u{201D}")
+    }
+    static var picked: String { L("候補から入れました", "Added from the suggestions") }
+    static func cardLabel(_ candidate: PlaceCandidate) -> String {
+        guard let area = candidate.area else { return L("\(candidate.name) を撮影地に入れる", "Use \(candidate.name) as the place") }
+        return L("\(candidate.name)、\(area) を撮影地に入れる", "Use \(candidate.name), \(area) as the place")
+    }
+}

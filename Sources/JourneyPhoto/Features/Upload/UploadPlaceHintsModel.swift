@@ -14,25 +14,25 @@ import SwiftUI
 /// - サーバーは使わない（費用0円）。同じ丸めた位置は1回だけ引く
 @MainActor
 final class UploadPlaceHintsModel: ObservableObject {
-    /// 丸めた位置（`PhotoPlaceHints.cacheKey`）ごとの近くの場所。引いて0件でも空の配列で覚える（引き直さない）
+    /// 丸めた位置（`PhotoPlaceHints.cacheKey`）ごとの近くの場所。引いて0件でも空の配列で覚える（引き直さない）。引けなかった回は入れない
     @Published private(set) var nearbyByKey: [String: [NearbyPlace]] = [:]
     /// 写真ライブラリで同じ頃に撮った写真の位置（位置の無い写真ごと）。見つからなかった写真は入れない
-    @Published private(set) var libraryCoords: [UUID: Photo.Coords] = [:]
+    @Published private(set) var libraryCoords: [UUID: PhotoPlaceHints.Stay] = [:]
     /// 近くの観光スポットを探す索引（まだ読んでいなければ nil。読めなければ空）
     @Published private(set) var spotIndex: [OfficialSpot]?
     /// 位置ごとの近くの観光スポット。画面は描くたびに写真ごとに聞くので、7,000行あまりを毎回たどらない
     /// （2026-12-23。何枚かを並べて開くと、写真の数×描く回数だけたどって画面が固まっていた）
     private var spotsByPosition: [Photo.Coords: [OfficialSpot]] = [:]
 
-    private let findNearby: (Photo.Coords) async -> [NearbyPlace]
-    private let libraryCoordsNear: (Date) async -> Photo.Coords?
+    private let findNearby: (Photo.Coords) async -> [NearbyPlace]?
+    private let libraryCoordsNear: (Date) async -> PhotoPlaceHints.Stay?
     private let canReadLibrary: () -> Bool
     private let findSpots: (Photo.Coords, [OfficialSpot]) -> [OfficialSpot]
     /// ライブラリを引き終えた写真（見つからなかった写真も入れる・引き直さない）
     private var libraryLooked = Set<UUID>()
 
-    init(findNearby: @escaping (Photo.Coords) async -> [NearbyPlace] = { await NearbyPlaceFinder.places(around: $0) },
-         libraryCoordsNear: @escaping (Date) async -> Photo.Coords? = { await PhotoLibrary.coords(takenNear: $0) },
+    init(findNearby: @escaping (Photo.Coords) async -> [NearbyPlace]? = { await NearbyPlaceFinder.places(around: $0) },
+         libraryCoordsNear: @escaping (Date) async -> PhotoPlaceHints.Stay? = { await PhotoLibrary.coords(takenNear: $0) },
          canReadLibrary: @escaping () -> Bool = { PhotoLibrary.canRead(PhotoLibrary.status) },
          findSpots: @escaping (Photo.Coords, [OfficialSpot]) -> [OfficialSpot] = {
              PlaceSpotSuggestions.suggestions(query: "", near: $0, index: $1)
@@ -95,7 +95,7 @@ final class UploadPlaceHintsModel: ObservableObject {
             guard nearbyByKey[key] == nil else { continue }
             let found = await findNearby(PhotoPlaceHints.requestCenter(center.coords))
             if Task.isCancelled { return }
-            nearbyByKey[key] = found
+            if let found { nearbyByKey[key] = found }
         }
     }
 }
