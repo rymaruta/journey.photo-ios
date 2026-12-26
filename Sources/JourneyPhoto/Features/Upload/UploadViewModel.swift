@@ -765,6 +765,13 @@ final class UploadViewModel: ObservableObject {
     /// 位置情報の無い写真の、探し終えた撮影地の候補（見つからなければ空）。下書きに保存するときに一緒に残す（2026-12-26）
     private(set) var placeAnswers: [UUID: PlaceCandidates.Outcome] = [:]
     func notePlaceAnswer(_ answer: PlaceCandidates.Outcome, for id: UUID) { placeAnswers[id] = answer }
+    /// この写真を AI に見せてよいか（送る直前にも確かめる）。写真の持ち主がいまの人（`userId`）で、送信中でなく、
+    /// まだ画面にあって、撮影地が空のときだけ
+    func mayShowToAI(_ id: UUID, userId: String?) -> Bool {
+        guard !isWorking, attachesLocation, let draftOwner, draftOwner == userId else { return false }
+        return items.first { $0.id == id }?.location.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true
+    }
+
     /// 下書きの間に見つけてあった候補（開き直した写真ごと。探し終えて無かった写真は空の配列）
     private(set) var savedPlaces: [UUID: [DraftPlaceStore.Place]] = [:]
     /// そのうち、AI にも見せてあった写真

@@ -269,6 +269,25 @@ final class PhotoPlaceAITests: XCTestCase {
         XCTAssertEqual(known?.count, 1)
     }
 
+    /// 休みは送った時刻の日と月で決める。答えが境目をまたいで届いても、次の日や月まで休まない
+    func testRestIsCountedFromWhenThePhotoWasSent() async throws {
+        await accept()
+        let names = try names()
+        for refused in [true, false] {
+            // 日本時間の月末 23:59:58 に送り、次の月の 0:00:01 に届く
+            clock = ISO8601DateFormatter().date(from: "2026-12-31T14:59:58Z")!
+            defaults.removeObject(forKey: "\(PhotoPlaceAI.restKey):a")
+            let ai = ai { [unowned self] in
+                self.clock.addTimeInterval(3)
+                if refused { throw PhotoPlaceService.Failure.limit(.month) }
+                return .init(candidates: [], remaining: .init(day: 0, month: 0))
+            }
+            _ = await ai.spots(for: photo(refused ? 1 : 2), names: names)
+            XCTAssertEqual(sent.count, refused ? 1 : 2)
+            XCTAssertTrue(ai.canAsk, "新しい月を丸ごと休んだ")
+        }
+    }
+
     func testFailuresAreNotRememberedNorRetriedRightAway() async throws {
         await accept()
         let names = try names()
@@ -549,10 +568,9 @@ final class PhotoPlaceAITests: XCTestCase {
         typed.location = "白石城"
         let model = UploadPlaceCandidatesModel()
         var answers: [PlaceCandidates.AIAnswer] = [.notAsked, .notAsked, .found(cards)], notes: [PlaceCandidates.Outcome] = []
-        var now = item
         func finder() -> UploadPlaceCandidatesModel.Finder {
             .init(find: { _ in .init(found: []) }, answered: { answer, _ in notes.append(answer) }, askAI: { _ in answers.removeFirst() },
-                  canAskAI: { true }, current: { _ in now })
+                  canAskAI: { true })
         }
         await model.refresh(shown: [item], in: [item], attaches: true, using: finder())
         XCTAssertEqual(notes, [.init(found: [])], "見せていないのに、AI にも見せたと残した")
@@ -578,13 +596,65 @@ final class PhotoPlaceAITests: XCTestCase {
         // 決まったら、もう待たない
         await model.lookAgainLater(after: 0)
         XCTAssertEqual(waited.count, 1)
-        now = item
     }
 
-    /// 端末の中の上限は AI の答えにかからない。遅れて届いた答えは、撮影地が空なら出し、打っている間は待つ
+    /// 画面を閉じた（投稿した、やめた）ら、まだ送っていない写真を送らない。待ち切れずに札を下げたあとでも
+    func testClosingStopsPhotosNotYetSent() async throws {
+        enum Way: CaseIterable { case cancelled, closed, cancelledLate }
+        for way in Way.allCases {
+            let item = pending(), model = UploadPlaceCandidatesModel()
+            let started = AsyncStream<Void>.makeStream()
+            var sent = 0, stopped = 0
+            let finder = UploadPlaceCandidatesModel.Finder(find: { _ in .init(found: []) }, askAI: { _ in
+                started.continuation.yield()
+                // 表の読み込みと、写真の縮小
+                try? await Task.sleep(nanoseconds: 300_000_000)
+                if Task.isCancelled { stopped += 1; return .notAsked }
+                sent += 1
+                return .found([])
+            }, canAskAI: { true })
+            let screen = Task {
+                await model.refresh(shown: [item], in: [item], attaches: true, aiLimit: way == .cancelledLate ? 0.02 : 5, using: finder)
+                await model.finishAsking()
+            }
+            for await _ in started.stream { break }
+            if way == .cancelledLate { try await Task.sleep(nanoseconds: 100_000_000) }
+            if way == .closed { model.close() } else { screen.cancel() }
+            await screen.value
+            for _ in 0..<500 where sent + stopped == 0 { try await Task.sleep(nanoseconds: 2_000_000) }
+            XCTAssertEqual(sent, 0, "\(way): 閉じたあとに送った")
+            XCTAssertEqual(stopped, 1)
+        }
+        // 閉じたあとは、新しく頼みもしない
+        let model = UploadPlaceCandidatesModel()
+        model.close()
+        await model.refresh(shown: [pending()], in: [], attaches: true, using: .init(
+            find: { _ in .init(found: []) }, askAI: { _ in XCTFail("閉じたのに頼んだ"); return .notAsked }, canAskAI: { true }))
+    }
+
+    /// 送る直前の確かめ: 写真の持ち主がいまの人で、撮影地が空で、まだ画面にある
+    func testOnlyTheOwnersBlankPhotoMayBeShown() {
+        let session = URLSession(configuration: .ephemeral)
+        let api = APIClient(baseURL: URL(string: "https://api.example.test")!, tokenProvider: StubTokenProvider(token: "t"), session: session)
+        let model = UploadViewModel(uploads: UploadService(api: api, session: session), albums: AlbumService(api: api),
+                                    photos: PhotoService(api: api), discovery: DiscoveryService(api: api))
+        model.locationPreference = UploadLocationPreference(defaults: defaults)
+        let item = pending()
+        model.items = [item]
+        XCTAssertFalse(model.mayShowToAI(item.id, userId: nil), "持ち主の分からない写真")
+        model.draftOwner = "a"
+        XCTAssertTrue(model.mayShowToAI(item.id, userId: "a"))
+        XCTAssertFalse(model.mayShowToAI(item.id, userId: "b"), "前の人の写真を、次の人の同意で送った")
+        XCTAssertFalse(model.mayShowToAI(item.id, userId: nil))
+        XCTAssertFalse(model.mayShowToAI(UUID(), userId: "a"), "外した写真")
+        model.items[0].location = "白石城"
+        XCTAssertFalse(model.mayShowToAI(item.id, userId: "a"))
+    }
+
+    /// 端末の中の上限は AI の答えにかからない。遅れて届いた答えも出し、下の欄を打っている間は待つ
     func testLateAnswersAppearWithoutMovingTheFieldBeingTyped() async throws {
         let cards = try cards()
-        for (typing, location, shown) in [(false, "", true), (true, "", true), (false, "白石城", false)] {
+        for (typing, location) in [(false, ""), (true, ""), (false, "白石城"), (true, "伊良部")] {
             let item = pending()
             let model = UploadPlaceCandidatesModel()
             let gate = AsyncStream<Void>.makeStream()
@@ -592,7 +662,7 @@ final class PhotoPlaceAITests: XCTestCase {
             await model.refresh(shown: [item], in: [item], attaches: true, limit: 5, aiLimit: 0.05, using: .init(
                 find: { _ in .init(found: []) }, answered: { answer, _ in done.append(answer) },
                 askAI: { _ in for await _ in gate.stream { break }; return .found(cards) },
-                canAskAI: { true }, current: { _ in now }, isTyping: { typing }))
+                canAskAI: { true }, isTyping: { typing }))
             XCTAssertEqual(model.area(for: item, attaches: true), .plain, "待ち切れない札が残っている")
             now.location = location
             gate.continuation.yield()
@@ -602,7 +672,9 @@ final class PhotoPlaceAITests: XCTestCase {
                 XCTAssertEqual(model.area(for: now, attaches: true), .plain, "打っている間に札を出した")
                 model.showLate(in: [now])
             }
-            XCTAssertEqual(model.area(for: item, attaches: true).isCards, shown, "\(typing) \(location)")
+            // 打った字に合わなければ見えず、合えば出る。欄を空に戻したら出る
+            XCTAssertEqual(model.area(for: now, attaches: true).isCards, location != "白石城", "\(typing) \(location)")
+            XCTAssertTrue(model.area(for: item, attaches: true).isCards, "字がある間に届いた答えを捨てた")
         }
         // 端末の中が早く終われば、AI は端末の上限より長くても待つ
         let item = pending(), model = UploadPlaceCandidatesModel()

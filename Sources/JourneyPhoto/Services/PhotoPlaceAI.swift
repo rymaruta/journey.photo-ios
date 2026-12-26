@@ -202,10 +202,12 @@ final class PhotoPlaceAI {
         // 前に1回、返事を失っている。送る前に覚えておく（送っている間にアプリが終わっても数える）
         let resending = record(mark, of: person) != nil
         remember(Record(mark: mark, spots: nil), of: person)
+        // サーバーは受け取った時刻の日と月で数える。答えが境目をまたいで届いても、次の日や月まで休まない
+        let sentAt = now()
         do {
             let reply = try await send(small, person)
             if let left = reply.remaining {
-                if left.month <= 0 { rest(.month, person) } else if left.day <= 0 { rest(.day, person) }
+                if left.month <= 0 { rest(.month, person, from: sentAt) } else if left.day <= 0 { rest(.day, person, from: sentAt) }
             }
             return await OffMain.run { names.match(reply.candidates).map(\.spotId) }
         } catch PhotoPlaceService.Failure.lost {
@@ -218,7 +220,7 @@ final class PhotoPlaceAI {
             // 処理されていない。送らなかったのと同じ
             if !resending { forget(mark, of: person) }
             switch error {
-            case PhotoPlaceService.Failure.limit(let reason): rest(reason, person)
+            case PhotoPlaceService.Failure.limit(let reason): rest(reason, person, from: sentAt)
             case PhotoPlaceService.Failure.offline: pause(Self.offlinePause, offline: true)
             // 送る直前にオフにした、人が替わった
             case is AIServerConsent.NotAccepted: break
@@ -235,9 +237,9 @@ final class PhotoPlaceAI {
 
     // MARK: - 上限の休み
 
-    private func rest(_ reason: AskLimitReason, _ person: String) {
+    private func rest(_ reason: AskLimitReason, _ person: String, from sentAt: Date) {
         guard let key = PerUserFlag.key(base: Self.restKey, userId: person) else { return }
-        let until = reason == .month ? Self.nextJSTMonth(after: now()) : FeedbackService.nextJSTMidnight(after: now())
+        let until = reason == .month ? Self.nextJSTMonth(after: sentAt) : FeedbackService.nextJSTMidnight(after: sentAt)
         defaults.set(until.timeIntervalSince1970, forKey: key)
     }
 

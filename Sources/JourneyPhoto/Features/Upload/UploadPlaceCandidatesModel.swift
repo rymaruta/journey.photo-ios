@@ -26,9 +26,15 @@ final class UploadPlaceCandidatesModel: ObservableObject {
     /// 字を打っている間に届いた候補。打ち終わってから出す（打っている欄を動かさない）
     private var late: [UUID: [PlaceCandidate]] = [:]
 
+    /// AI に頼んでいる最中の写真。画面を閉じたら、まだ送っていない分を止める
+    /// （送り始めた1枚の答えは `PhotoPlaceAI` が最後まで受け取る）
+    private let asking = Locked<[UUID: Task<PlaceCandidates.AIAnswer, Never>]>([:])
+    /// 投稿した、やめた。閉じる動きの間も、もう頼まない
+    private(set) var isClosed = false
+
     /// 端末の中で1枚を探す上限（秒）。過ぎたら札を下げる
     static let limit: Double = 15
-    /// AI の答えを待って、探している札を出しておく上限（秒）。過ぎても答えは受け取り、撮影地が空なら出す
+    /// AI の答えを待って、探している札を出しておく上限（秒）。過ぎても答えは受け取り、あとから出す
     static let aiLimit: Double = 15
     /// 頼めなかった写真を探し直すまでの、いちばん短い間（秒）
     static let retryDelay: Double = 120
@@ -82,11 +88,26 @@ final class UploadPlaceCandidatesModel: ObservableObject {
         if !Task.isCancelled { lookAgain() }
     }
 
-    /// 打ち終わった。待たせていた候補を、撮影地が空のままの写真に出す
+    /// 投稿画面を閉じる
+    func close() {
+        isClosed = true
+        asking.value.values.forEach { $0.cancel() }
+    }
+
+    /// 遅れている答えを待つ。待っている間に画面が閉じたら、まだ送っていない分を止める
+    func finishAsking() async {
+        await stoppingAsks { for task in self.asking.value.values { _ = await task.value } }
+    }
+
+    private func stoppingAsks(_ work: () async -> Void) async {
+        await withTaskCancellationHandler(operation: work) { [asking] in asking.value.values.forEach { $0.cancel() } }
+    }
+
+    /// 打ち終わった。待たせていた候補を出す（撮影地に字があれば、その字に合う物だけが見える・`PlaceCandidates.area`）
     func showLate(in items: [PendingPhoto]) {
         let waiting = late
         late = [:]
-        for item in items where foundNothing(for: item, attaches: true) {
+        for item in items where searches[item.id] == .done([]) {
             guard let found = waiting[item.id] else { continue }
             searches[item.id] = .done(found)
             // 札の写真を読みに行く
@@ -124,8 +145,6 @@ final class UploadPlaceCandidatesModel: ObservableObject {
         var canAskAI: () -> Bool = { false }
         /// 下書きの間に、AI にも見せてあったか
         var savedAskedAI: (UUID) -> Bool = { _ in false }
-        /// 今の写真（探し始めたあとに打った撮影地を見る）
-        var current: (UUID) -> PendingPhoto? = { _ in nil }
         /// 下の欄を打っているか
         var isTyping: () -> Bool = { false }
     }
@@ -133,6 +152,11 @@ final class UploadPlaceCandidatesModel: ObservableObject {
     /// 探す（まだ探していない写真と、前は見つからなかったがほかの写真を足した写真だけ）
     func refresh(shown: [PendingPhoto], in items: [PendingPhoto], attaches: Bool, limit: Double = limit, aiLimit: Double = aiLimit,
                  using finder: Finder) async {
+        await stoppingAsks { await self.search(shown: shown, in: items, attaches: attaches, limit: limit, aiLimit: aiLimit, using: finder) }
+    }
+
+    private func search(shown: [PendingPhoto], in items: [PendingPhoto], attaches: Bool, limit: Double, aiLimit: Double,
+                        using finder: Finder) async {
         let ids = items.map(\.id)
         let present = Set(ids)
         // 外した写真、替えた写真の分は捨てる
@@ -192,14 +216,19 @@ final class UploadPlaceCandidatesModel: ObservableObject {
     /// AI に見せる。待ち切れなければ札を下げ、遅れて届いた答えはあとから出す
     private func ask(_ item: PendingPhoto, with ids: [UUID], aiLimit: Double, using finder: Finder,
                      _ askAI: @escaping (PendingPhoto) async -> PlaceCandidates.AIAnswer) async {
-        let asking = Task { await askAI(item) }
-        let answer = await AsyncTimeout.firstWithin(seconds: aiLimit) { await asking.value }
+        guard !isClosed, !Task.isCancelled else { return }
+        let task = Task { await askAI(item) }
+        asking.value[item.id] = task
+        let answer = await AsyncTimeout.firstWithin(seconds: aiLimit) { await task.value }
+        if answer != nil || Task.isCancelled { asking.value[item.id] = nil }
         // 探し直す次の回が、同じ1枚の答えを受け取る（`PhotoPlaceAI` は送り直さない）
-        if Task.isCancelled { return }
+        if Task.isCancelled { return task.cancel() }
         note(answer ?? .notAsked, for: item.id, with: ids, using: finder)
         guard answer == nil else { return }
         Task { [weak self] in
-            guard case .found(let found) = await asking.value else { return }
+            let late = await task.value
+            self?.asking.value[item.id] = nil
+            guard case .found(let found) = late else { return }
             self?.note(.found(found), for: item.id, with: ids, using: finder)
             await self?.loadPhotos(finder.details)
         }
@@ -219,11 +248,10 @@ final class UploadPlaceCandidatesModel: ObservableObject {
         }
     }
 
-    /// 札を出す。もう「無い」と見せたあとに見つかった候補は、撮影地が空で、字を打っていないときだけ
+    /// 札を出す。もう「無い」と見せたあとに見つかった候補は、下の欄を打っている間だけ待たせる
     private func show(_ found: [PlaceCandidate], for id: UUID, with ids: [UUID], using finder: Finder) {
         guard searches[id] == .done([]), !found.isEmpty else { return settle(id, found, with: ids) }
         searchedWith[id] = ids
-        guard let now = finder.current(id), foundNothing(for: now, attaches: true) else { return }
         if finder.isTyping() { late[id] = found } else { searches[id] = .done(found) }
     }
 
