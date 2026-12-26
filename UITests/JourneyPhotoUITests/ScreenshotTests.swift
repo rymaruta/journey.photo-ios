@@ -8521,7 +8521,7 @@ final class ScreenshotTests: JPUITestCase {
     /// **マップの行きたい場所と旅行プランの札**（板「12 最高の案」18b・2026-12-20）。行きたい場所を5か所と、
     /// 見本の旅行プラン3つ（`-JPTripPlanFixture`: 金沢・福井、函館、京都とブラジル）を持つ見本の利用者で地図を開く。札が2つの口（行きたい場所・旅行プランの件数）で、
     /// 近くの写真と1段に並ぶことを確かめる。
-    /// 近くの写真は現在地が取れた回だけ出るので、出たときだけ同じ段かを見る。
+    /// 近くの写真は現在地が取れた回だけ出るので、位置の許可の札に答えてから見る。
     /// 2026-12-21（板 18c）: 口を押すと地図の上に半分の高さのシートが開くことも見る
     func testCapturesMapWishlistBar() {
         let app = launchTrunk(["-JPTripPlanFixture", "YES", "-JPPreviewWishlist", "YES"])
@@ -8533,6 +8533,8 @@ final class ScreenshotTests: JPUITestCase {
         // 現在地は下のタブが出てから渡す（近くの写真の試験と同じ順）
         simulateLocation()
         tabBar.buttons.element(boundBy: 3).tap()
+        // 許可の札に答えないと現在地が取れず、下の「近い順と距離」の確かめが走らない
+        answerLocationPrompt()
         let wish = app.buttons["map.wishlist"].firstMatch
         guard wish.waitForExistence(timeout: 25) else { return unreached(app, "マップの行きたい場所の札", probes: ["map.wishlist"]) }
         let plans = app.buttons["map.tripPlans"].firstMatch
@@ -8550,11 +8552,11 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertGreaterThanOrEqual(plans.frame.width, 44, "旅行プランの口の幅が 44pt 未満")
         XCTAssertEqual(wish.frame.midY, plans.frame.midY, accuracy: 1, "2つの口が1つの札に並んでいない")
         XCTAssertLessThanOrEqual(wish.frame.maxX, plans.frame.minX + 1, "2つの口が重なっている")
-        if nearby.exists {
+        let hasHere = nearby.exists
+        XCTAssertTrue(hasHere, "現在地を渡して許可したのに、近くの写真が出ない")
+        if hasHere {
             XCTAssertEqual(nearby.frame.midY, wish.frame.midY, accuracy: 2, "近くの写真が行きたい場所の札と同じ段に無い")
             XCTAssertLessThan(plans.frame.maxX, nearby.frame.minX, "旅行プランの口と近くの写真が重なっている")
-        } else {
-            note(app, "マップの行きたい場所の札", "現在地が取れず、近くの写真が出なかった（同じ段かは見ていない）")
         }
         // 板 18c（2026-12-21）: 口を押すと地図の上に半分の高さのシート。右の口は旅行プランの側から開く
         guard plans.isHittable else { return XCTFail("旅行プランの口が押せない") }
@@ -8571,8 +8573,9 @@ final class ScreenshotTests: JPUITestCase {
         let row = app.buttons["map.wishSheet.row"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 20), "シートに行きたい場所の行が出ない")
         XCTAssertEqual(app.buttons.matching(identifier: "map.wishSheet.row").count, 5, "行きたい場所が見本の5か所でない")
-        // 現在地が取れている回（近くの写真の口が出る）は、近い順に並んで距離が付く
-        if nearby.exists {
+        // 近い順に並んで距離が付く（観光スポットの索引が後から届いた回は、届いてから）
+        if hasHere {
+            waitForPredicate(row, "label CONTAINS %@", ["km"], timeout: 20)
             XCTAssertTrue(row.label.contains("km"), "現在地が分かっているのに行に距離が無い: \(row.label)")
         }
         XCTAssertGreaterThan(row.frame.minY, app.frame.height * 0.4, "シートが半分の高さで開いていない（地図が隠れる）")

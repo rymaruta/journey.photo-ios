@@ -25,8 +25,8 @@ extension CLLocationManager: LocationRequesting {}
 /// 近いか遠いかを決めるだけ・2026-12-23 `SpotRouteView`。時間と道すじを聞くときの出発点は MapKit が端末から取り、ここを通らない）と、
 /// **行きたい場所の地図を、マイページかメニューから開いたとき**（`locateIfAllowed`・尋ねない・押した場所までの距離を出すだけ・
 /// 2026-12-26 `SavedSpotsMapView`。マップの札から開いた回は、地図がもう取った位置を受け取る）。
-/// 経路の画面と地図のタブは、10分を過ぎて戻ったときにもう1回取り直す（`relocateIfAllowed`・許可済みのときだけ・尋ねない。
-/// 地図のタブの分は、行きたい場所などを近い順に並べる起点を新しくするだけで、地図は動かさない）。
+/// 経路の画面、地図のタブ、行きたい場所の地図は、10分を過ぎて戻ったときなどにもう1回取り直す（`relocateIfAllowed`・許可済みのときだけ・尋ねない。
+/// 決め方は `SavedSpotsNearest.needsRefresh`・取れずに終わった回も。地図のタブの分は、行きたい場所などを近い順に並べる起点を新しくするだけで、地図は動かさない）。
 ///
 /// 使い道は「地図をそこへ寄せる」と「近くの写真」の中心。**このクラスは
 /// 追跡しない・保存しない・送らない**——取った座標はカメラに渡して終わり。
@@ -199,6 +199,12 @@ final class CurrentLocation: NSObject, ObservableObject {
         default:
             break
         }
+    }
+
+    /// 許されているときだけ取る。**まだ取っていなければ最初の1回、取り終えていれば取り直し**（尋ねない）。
+    /// `relocateIfAllowed` だけだと、画面を開いた直後（許可の知らせの前）に頼んだ分が消える
+    func refreshIfAllowed() {
+        if state == .idle { locateIfAllowed() } else { relocateIfAllowed() }
     }
 
     /// 画面に出す現在地の様子

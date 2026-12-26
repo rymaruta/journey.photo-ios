@@ -60,6 +60,28 @@ final class CurrentLocationTests: XCTestCase {
         XCTAssertEqual(location.state, .located(latitude: 35, longitude: 139))
     }
 
+    /// `refreshIfAllowed`: 許可の知らせの前に頼んだ分は知らせのあとで取り、取り終えたあとと失敗のあとは取り直す。尋ねない
+    func testRefreshIfAllowedCoversFirstAndLater() async {
+        let fake = FakeRequester(status: .authorizedWhenInUse)
+        let location = CurrentLocation(manager: fake, waitsForStatusNotice: true)
+        location.refreshIfAllowed()
+        XCTAssertEqual(fake.locationRequests, 0)
+        location.handle(status: .authorizedWhenInUse)
+        XCTAssertEqual(fake.locationRequests, 1, "開いた直後に頼んだ分が消えた")
+        location.handle(latitude: 35, longitude: 135)
+        location.refreshIfAllowed()
+        XCTAssertEqual(fake.locationRequests, 2)
+        location.refreshIfAllowed()
+        XCTAssertEqual(fake.locationRequests, 2, "取っている最中に重ねて頼んでいる")
+        location.handle(error: URLError(.unknown))
+        location.refreshIfAllowed()
+        XCTAssertEqual(fake.locationRequests, 3)
+
+        let undecided = FakeRequester(status: .notDetermined)
+        CurrentLocation(manager: undecided).refreshIfAllowed()
+        XCTAssertEqual(undecided.authorizationRequests, 0)
+    }
+
     /// 既に断られているなら、尋ね直さずに「拒否」を返す
     func testAlreadyDeniedReportsWithoutAsking() async {
         let fake = FakeRequester(status: .denied)

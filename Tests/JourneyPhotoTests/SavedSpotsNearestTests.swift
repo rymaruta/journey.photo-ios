@@ -71,32 +71,98 @@ final class SavedSpotsNearestTests: XCTestCase {
         XCTAssertFalse(SavedSpotsNearest.isFresh(takenAt: now.addingTimeInterval(-600), now: now))
         XCTAssertFalse(SavedSpotsNearest.isFresh(takenAt: now.addingTimeInterval(60), now: now))
         XCTAssertFalse(SavedSpotsNearest.isFresh(takenAt: nil, now: now))
-        typealias N = SavedSpotsNearest
-        let old = now.addingTimeInterval(-3600)
-        XCTAssertEqual(N.here(kyotoStation, takenAt: now, finding: true, now: now), .known(kyotoStation))
-        XCTAssertEqual(N.here(kyotoStation, takenAt: old, finding: true, now: now), .finding)
-        XCTAssertEqual(N.here(kyotoStation, takenAt: old, finding: false, now: now), .unknown)
-        XCTAssertEqual(N.here(nil, takenAt: nil, finding: false, now: now), .unknown)
     }
 
-    /// 開いた直後に位置を取っている最中なら少しだけ待つ。間に合わなければ位置なしで進み、分からない回は待たない
+    private func fix(_ at: Date, lat: Double = 34.99) -> SavedSpotsNearest.Fix {
+        SavedSpotsNearest.Fix(coords: Photo.Coords(lat: lat, lng: 135.76), takenAt: at)
+    }
+
+    func testHereIsKnownOnlyWhileFresh() {
+        typealias N = SavedSpotsNearest
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let old = fix(now.addingTimeInterval(-3600))
+        XCTAssertEqual(N.here(fix(now), finding: true, now: now), .known(fix(now)))
+        XCTAssertEqual(N.here(old, finding: true, now: now), .finding)
+        XCTAssertEqual(N.here(old, finding: false, now: now), .unknown)
+        XCTAssertEqual(N.here(nil, finding: false, now: now), .unknown)
+    }
+
+    /// 取り直すのは、古くなった回と、前の1回が取れずに終わった回（圏外、断っていた人があとから設定で許した）。
+    /// 最初の1回の途中と取れた直後は取り直さない（地図を現在地へ寄せる回を横取りしない）
+    func testNeedsRefresh() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        func needs(_ takenAt: Date?, _ state: CurrentLocation.State) -> Bool {
+            SavedSpotsNearest.needsRefresh(takenAt: takenAt, state: state, now: now)
+        }
+        let located = CurrentLocation.State.located(latitude: 35, longitude: 135)
+        XCTAssertTrue(needs(nil, .failed), "失敗した人が二度と取りに行かない")
+        XCTAssertTrue(needs(nil, .denied), "あとから許した人が取りに行かない")
+        for state in [CurrentLocation.State.idle, .asking, .locating, located] {
+            XCTAssertFalse(needs(nil, state), "\(state)")
+        }
+        XCTAssertTrue(needs(now.addingTimeInterval(-601), located))
+        XCTAssertTrue(needs(now.addingTimeInterval(-601), .failed), "取り直しに失敗した回も、次でまた試す")
+        XCTAssertFalse(needs(now.addingTimeInterval(-60), located))
+    }
+
+    /// 地図の札の起点は新しい方。古いと分かって取り直したあとは、それより前の位置を使わない
+    func testLatestFixIgnoresExpired() {
+        typealias N = SavedSpotsNearest
+        let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+        let given = fix(t0), own = fix(t0.addingTimeInterval(60), lat: 35)
+        XCTAssertEqual(N.latest([given, nil], since: nil), given)
+        XCTAssertEqual(N.latest([given, own], since: nil), own)
+        XCTAssertEqual(N.latest([own, given], since: nil), own)
+        let returned = t0.addingTimeInterval(3600)
+        XCTAssertNil(N.latest([given, own], since: returned), "取れるまでの間に古い距離を出している")
+        let renewed = fix(returned.addingTimeInterval(2), lat: 34.7)
+        XCTAssertEqual(N.latest([given, renewed], since: returned), renewed)
+        XCTAssertNil(N.latest([nil, nil], since: nil))
+    }
+
+    /// 決め直す間は、順を動かさずに距離と「近い順」だけ下げる
+    func testWithoutDistanceKeepsOrder() {
+        let rows = SavedSpotsNearest.rows(mixed, from: kyotoStation)
+        let waiting = SavedSpotsNearest.withoutDistance(rows)
+        XCTAssertEqual(waiting.items, rows.items)
+        XCTAssertFalse(waiting.isNearestFirst)
+        XCTAssertTrue(waiting.items.allSatisfy { waiting.distance(of: $0) == nil })
+    }
+
+    /// 背面へ行って戻った回だけ「戻った」と数える。通知の一覧を見ただけの出入りでは行を動かさない
+    func testAwayMarkIgnoresShortInterruptions() {
+        var mark = SavedSpotsNearest.AwayMark()
+        XCTAssertFalse(mark.changed(isActive: false, isBackground: false))
+        XCTAssertFalse(mark.changed(isActive: true, isBackground: false), "通知の一覧を見ただけで戻ったことにしている")
+        XCTAssertFalse(mark.changed(isActive: false, isBackground: true))
+        XCTAssertFalse(mark.changed(isActive: false, isBackground: false))
+        XCTAssertTrue(mark.changed(isActive: true, isBackground: false))
+        XCTAssertFalse(mark.changed(isActive: true, isBackground: false), "1回の戻りを2度数えている")
+    }
+
+    /// 開いた直後に位置を取っている最中なら少しだけ待つ。間に合わなければ位置なしで進み、分からない回は待たない。
+    /// 取り直しを頼むのは1回だけ
     @MainActor
     func testOriginIsSettledOnce() async {
-        var reads = 0
-        let late = await SavedSpotsNearest.settle(tries: 5, pause: 1000) {
-            reads += 1
-            return reads < 3 ? .finding : .known(self.kyotoStation)
+        var reads = 0, asks = 0
+        let found = fix(Date(timeIntervalSince1970: 1_800_000_000))
+        func settle(_ read: @escaping @MainActor () -> SavedSpotsNearest.Here) async -> SavedSpotsNearest.Fix? {
+            reads = 0
+            asks = 0
+            return await SavedSpotsNearest.settle(.init(ask: { asks += 1 }, read: { reads += 1; return read() }),
+                                                  tries: 5, pause: 1000)
         }
-        XCTAssertEqual(late, kyotoStation)
+        let late = await settle { reads < 3 ? .finding : .known(found) }
+        XCTAssertEqual(late, found)
         XCTAssertEqual(reads, 3)
+        XCTAssertEqual(asks, 1)
 
-        reads = 0
-        let never = await SavedSpotsNearest.settle(tries: 5, pause: 1000) { reads += 1; return .finding }
+        let never = await settle { .finding }
         XCTAssertNil(never)
         XCTAssertEqual(reads, 6)
+        XCTAssertEqual(asks, 1, "待つ間に何度も頼んでいる")
 
-        reads = 0
-        let unknown = await SavedSpotsNearest.settle(tries: 5, pause: 1000) { reads += 1; return .unknown }
+        let unknown = await settle { .unknown }
         XCTAssertNil(unknown)
         XCTAssertEqual(reads, 1, "位置を許していない人を待たせている")
     }

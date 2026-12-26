@@ -107,6 +107,17 @@ final class NearbyPhotosTests: XCTestCase {
         banner.located()
         XCTAssertFalse(banner.dismissed)
     }
+
+    /// 静かに取り直した位置では、動かない地図の上に帯を新しく出さない。もう出ている帯と、現在地を追っている地図はそのまま
+    func testQuietRelocationDoesNotRaiseBanner() {
+        for (was, follows, dismissed) in [(false, false, true), (true, false, false), (false, true, false)] {
+            var banner = NearbyPhotos.NoneNearbyBanner()
+            banner.relocatedQuietly(wasNoneNearby: was, followsLocation: follows)
+            XCTAssertEqual(banner.dismissed, dismissed, "\(was) \(follows)")
+            banner.located()
+            XCTAssertFalse(banner.dismissed, "現在地のボタンで取り直しても帯が戻らない")
+        }
+    }
 }
 
 /// 写真の詳細の「この近くで撮られた写真」（板 02）

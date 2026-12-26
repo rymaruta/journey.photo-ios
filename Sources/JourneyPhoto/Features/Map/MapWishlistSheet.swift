@@ -16,7 +16,7 @@ import SwiftUI
 ///   行を押すと選ぶ／外す。作る口は、何も選んでいなければ全部から、選んだらその場所で作る流れの日付の段を開く。
 ///   押す回数: 行きたい場所から旅行プランを作るまで 3 → 2（札、作る）
 /// - 2026-12-26: マップがもう現在地を知っていれば、行を**近い順**に並べて距離を添える（`SavedSpotsNearest`）。眉は「現在地から近い順」。
-///   並びは開いたときの位置で決め、開いている間は動かさない。分からない回は今までのまま（ここでは位置を取らない・尋ねない）
+///   並びは開いたときの位置で決め、開いている間は動かさない（離れて戻った回に古ければ、1回だけ決め直す）。分からない回は今までのまま（ここでは位置を取らない・尋ねない）
 /// - 旅行プランの側: プランの一覧。押すとそのプランの日程を開く
 /// - 今までの行き先（ピンを選ぶ地図・旅行プランの一覧）は、それぞれの側のいちばん下の行から開く
 /// - 天気を出すときは Apple Weather の印と法的な出典を添える（WeatherKit の表示の決まり・`AppleWeatherAttributionRow`）
@@ -29,8 +29,8 @@ struct MapWishlistSheet: View {
     let photosKnown: Bool
     /// 札と同じ旅行プランの一覧（札が件数を読んでいる・読み直しもここで）
     @ObservedObject var plans: TripPlansModel
-    /// マップが知っている現在地を読む（ここでは取らない）
-    let here: @MainActor () -> SavedSpotsNearest.Here
+    /// マップが知っている現在地（ここでは取らない）
+    let here: SavedSpotsNearest.Source
 
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var auth: AuthStore
@@ -43,8 +43,10 @@ struct MapWishlistSheet: View {
     /// 出す順の行と距離（`split` と一緒に作る）
     @State private var rows = SavedSpotsNearest.Rows(items: [], km: [:])
     /// 開いたときに1回だけ決めた現在地。**あとから取り直されても替えない**（見ている行を動かさない）
-    @State private var origin: Photo.Coords?
+    @State private var origin: SavedSpotsNearest.Fix?
     @State private var originSettled = false
+    /// 起点を決め直した回数（行を作り直す合図）
+    @State private var originRound = 0
     @State private var selection = SavedSpotsTrip.Selection()
     @State private var weather: Weather = .unknown
     /// 日の入りを計算した時刻（開いたとき）
@@ -67,7 +69,7 @@ struct MapWishlistSheet: View {
 
     init(initialTab: MapWishlistSheetText.Tab, keys: Set<String>, photos: [Photo], officialSpots: [OfficialSpot],
          photosKnown: Bool, plans: TripPlansModel,
-         here: @escaping @MainActor () -> SavedSpotsNearest.Here) {
+         here: SavedSpotsNearest.Source) {
         self.initialTab = initialTab
         self.keys = keys
         self.photos = photos
@@ -124,8 +126,9 @@ struct MapWishlistSheet: View {
         // 先の画面を開いたら全部の高さにする（半分のまま日程や地図を読ませない）
         .onChange(of: showMap) { _, shown in if shown { detent = .large } }
         .onChange(of: showAllPlans) { _, shown in if shown { detent = .large } }
-        // シートの中の画面で行きたいを外したら、行を作り直す
-        .task(id: keys) { await loadItems() }
+        .background { MapReturnWatcher { renewOrigin() } }
+        .task(id: LoadKey(keys: keys, hasIndex: !officialSpots.isEmpty, photosKnown: photosKnown,
+                          round: originRound)) { await loadItems() }
         .task(id: auth.state) { await loadWeather() }
     }
 
@@ -231,7 +234,7 @@ struct MapWishlistSheet: View {
 
     /// 眉の字が決まったか。近い順か決まるのは行ができたとき。近い順なら天気を待たない
     private var eyebrowSettled: Bool {
-        split != nil && (rows.isNearestFirst || weather != .unknown)
+        split != nil && originSettled && (rows.isNearestFirst || weather != .unknown)
     }
 
     private func row(_ item: SavedSpotsMap.Item, forecast: LightForecast.Place?) -> some View {
@@ -461,11 +464,30 @@ struct MapWishlistSheet: View {
 
     // MARK: - 読む
 
+    /// 行を作り直す合図: シートの中の画面で行きたいを外した、索引か写真が後から届いた（届く前の行は名前も座標も無い）、
+    /// 起点を決め直した
+    private struct LoadKey: Equatable {
+        let keys: Set<String>
+        let hasIndex: Bool
+        let photosKnown: Bool
+        let round: Int
+    }
+
+    /// 離れて戻った: 起点が古いか、まだ無ければ決め直す。選んだ場所と順は鍵で持っているので残る。
+    /// 決まるまで、行の順は動かさず距離だけ下げる
+    private func renewOrigin() {
+        guard !SavedSpotsNearest.isFresh(takenAt: origin?.takenAt, now: Date()) else { return }
+        rows = SavedSpotsNearest.withoutDistance(rows)
+        origin = nil
+        originSettled = false
+        originRound += 1
+    }
+
     /// 行きたい場所の行を作る（分け方はマイページの「地図で見る」と同じ・位置が分かっていれば近い順・写真をなめるのでメインの外で）
     private func loadItems() async {
         if !originSettled {
             let found = await SavedSpotsNearest.settle(here)
-            // 待つ間に行きたい場所が変わった: 次の回が決める
+            // 待つ間に合図が変わった: 次の回が決める
             guard !Task.isCancelled else { return }
             origin = found
             originSettled = true
@@ -473,11 +495,11 @@ struct MapWishlistSheet: View {
         let keys = keys
         let photos = photos
         let index = officialSpots
-        let origin = origin
+        let from = origin?.coords
         let (made, ordered) = await OffMain.run {
             let split = SavedSpotsMap.split(places: ProfileSections.wantedPlaces(keys: keys, pool: photos),
                                             officialRows: OfficialWishlist.rows(keys: keys, index: index))
-            return (split, SavedSpotsNearest.rows(split, from: origin))
+            return (split, SavedSpotsNearest.rows(split, from: from))
         }
         guard !Task.isCancelled else { return }
         now = Date()
