@@ -771,6 +771,7 @@ final class UploadViewModel: ObservableObject {
             if record != .init() { records[key] = record }
         }
         drafts.places(for: owner)?.write(records)
+        DraftPlaceFinder.shared.wake(after: DraftPlaceFinder.savedDelay)
     }
 
     /// 投稿を書く画面の撮影地の候補に出す、最近使った撮影地（新しい順）

@@ -64,6 +64,8 @@ final class DraftLibrary: ObservableObject {
         let cover: URL?
         /// 画像の大きさの合計（バイト）
         let bytes: Int64
+        /// 下書きの間に見つけた撮影地の候補の数（`DraftPlaceFinder`・2026-12-26）
+        var placeCount = 0
 
         /// 読める写真の枚数（「残りの n 枚で続ける」）
         var readableCount: Int { max(0, photoCount - missingCount) }
@@ -218,14 +220,14 @@ final class DraftLibrary: ObservableObject {
             let store = uploads.sibling(.entry(id))
             if let draft = store.draft(for: userId) {
                 candidates.append((false, UploadDraftStore.savedDate(draft.savedAt) ?? .distantPast, id,
-                                   { self.postEntry(id: id, draft: draft, store: store) }))
+                                   { self.postEntry(id: id, draft: draft, store: store, userId: userId) }))
             }
         }
         if !hidden.contains(Self.autoPostId) {
             let auto = uploads.sibling(.auto)
             if let draft = auto.draft(for: userId), !UploadDraftStore.restorable(draft).items.isEmpty {
                 candidates.append((true, UploadDraftStore.savedDate(draft.savedAt) ?? .distantPast, Self.autoPostId,
-                                   { self.postEntry(id: Self.autoPostId, draft: draft, store: auto, isAuto: true) }))
+                                   { self.postEntry(id: Self.autoPostId, draft: draft, store: auto, userId: userId, isAuto: true) }))
             }
         }
         for id in StoryDraftStore.entryIds(for: userId, defaults: defaults) where !hidden.contains(id) {
@@ -323,7 +325,7 @@ final class DraftLibrary: ObservableObject {
     nonisolated static func isFull(count: Int) -> Bool { count >= limit }
 
     private func postEntry(id: String, draft: UploadDraftStore.Draft, store: UploadDraftStore,
-                           isAuto: Bool = false) -> Entry {
+                           userId: String, isAuto: Bool = false) -> Entry {
         let items = UploadDraftStore.restorable(draft).items
         let present = store.presentItems(items)
         let title = items.lazy.map { $0.title.trimmingCharacters(in: .whitespacesAndNewlines) }.first { !$0.isEmpty } ?? ""
@@ -334,7 +336,8 @@ final class DraftLibrary: ObservableObject {
                      title: title, place: place, photoCount: items.count,
                      missingCount: items.count - present.count,
                      cover: present.first.map(store.imageURL),
-                     bytes: present.reduce(0) { $0 + Self.fileSize(store.imageURL($1)) })
+                     bytes: present.reduce(0) { $0 + Self.fileSize(store.imageURL($1)) },
+                     placeCount: store.places(for: userId)?.count(for: draft) ?? 0)
     }
 
     private func storyEntry(id: String, draft: StoryDraftStore.Draft, store: StoryDraftStore,
@@ -444,7 +447,16 @@ final class DraftLibrary: ObservableObject {
             guard !inputs.isEmpty else { return nil }
             draft.savedAt = UploadDraftStore.savedAtString(now())
             draft.entryId = nil
-            ok = uploadStore(.entry(newId)).save(inputs, fields: draft, for: userId)
+            let copy = uploadStore(.entry(newId))
+            ok = copy.save(inputs, fields: draft, for: userId)
+            // 撮影地の候補の控えも写す（写真の印は新しくなるので、並びで結び直す）
+            if ok, inputs.count == items.count, let records = source.places(for: userId)?.read(), !records.isEmpty,
+               let saved = copy.draft(for: userId)?.items {
+                let pairs = zip(items, saved).compactMap { old, new in
+                    old.key.flatMap { records[$0] }.flatMap { record in new.key.map { ($0, record) } }
+                }
+                copy.places(for: userId)?.write(Dictionary(pairs, uniquingKeysWith: { first, _ in first }))
+            }
         case .story:
             let source = id == Self.autoStoryId ? storyStore(.auto, userId: userId) : storyStore(.entry(id), userId: userId)
             guard let draft = source.draft else { return nil }

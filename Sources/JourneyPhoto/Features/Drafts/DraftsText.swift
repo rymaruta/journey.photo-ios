@@ -62,6 +62,18 @@ enum DraftsText {
 
     static var autoNote: String { L("アプリが途中で終了", "App closed mid-post") }
 
+    /// 下書きの間に見つけた撮影地の候補（2026-12-26）
+    static func places(_ count: Int) -> String {
+        L(count < 10 ? "撮影地の候補が\(count)つあります" : "撮影地の候補が\(count)件あります",
+          count == 1 ? "1 place suggestion" : "\(count) place suggestions")
+    }
+
+    /// 格子の上の帯（格子のマスは写真だけなので、写真の上には置かない）
+    static func placesBand(_ drafts: Int) -> String {
+        L("下書き\(drafts)件に、撮影地の候補が見つかりました。",
+          drafts == 1 ? "Found places for 1 draft." : "Found places for \(drafts) drafts.")
+    }
+
     /// 種類 · 枚数
     static func kindAndPhotos(_ entry: DraftLibrary.Entry) -> String {
         "\(kind(entry.kind))\u{2002}\(photos(entry.photoCount))"
@@ -75,6 +87,7 @@ enum DraftsText {
         parts.append(saved(entry.savedAt, now: now))
         let days = DraftLibrary.daysLeft(kind: entry.kind, savedAt: entry.lifetimeStart, now: now)
         if DraftLibrary.showsDaysLeft(days), let days { parts.append(daysLeftLong(days)) }
+        if entry.placeCount > 0 { parts.append(places(entry.placeCount)) }
         if entry.missingCount > 0 { parts.append(missing(entry.missingCount)) }
         return parts.joined(separator: "\u{2002}")
     }

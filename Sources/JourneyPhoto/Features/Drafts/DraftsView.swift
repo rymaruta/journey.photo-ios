@@ -171,6 +171,10 @@ struct DraftsView: View {
         if soon > 0 && !selecting {
             band(symbol: "clock", text: DraftsText.expiringBand(soon))
         }
+        let placed = visible.filter { $0.placeCount > 0 }.count
+        if placed > 0 && layout == .grid && !selecting {
+            band(symbol: "mappin.and.ellipse", text: DraftsText.placesBand(placed))
+        }
     }
 
     private func band(symbol: String, text: String) -> some View {
@@ -766,6 +770,7 @@ private struct DraftRow<Trailing: View>: View {
                             .foregroundStyle(WebTheme.text2)
                         }
                         detailLine(days: days)
+                        if entry.placeCount > 0 { DraftPlacesLine(count: entry.placeCount) }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -808,6 +813,20 @@ private struct DraftRow<Trailing: View>: View {
     }
 }
 
+/// 「撮影地の候補が6つあります」（真鍮・黒地の上。写真の上には置かない・2026-12-26）
+private struct DraftPlacesLine: View {
+    let count: Int
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "mappin.and.ellipse").accessibilityHidden(true)
+            Text(DraftsText.places(count)).fixedSize(horizontal: false, vertical: true)
+        }
+        .font(JPFont.caption)
+        .foregroundStyle(WebTheme.accent)
+    }
+}
+
 /// 長押しで浮く縮図と詳細（題・撮影地・種類・枚数・日時・期限・読めない写真）
 struct DraftPreviewCard: View {
     let entry: DraftLibrary.Entry
@@ -834,6 +853,7 @@ struct DraftPreviewCard: View {
                 if DraftLibrary.showsDaysLeft(days), let days {
                     Text(DraftsText.daysLeftLong(days)).font(JPFont.caption).foregroundStyle(WebTheme.accent)
                 }
+                if entry.placeCount > 0 { DraftPlacesLine(count: entry.placeCount) }
                 if entry.missingCount > 0 {
                     Text(DraftsText.missing(entry.missingCount)).font(JPFont.caption).foregroundStyle(WebTheme.danger)
                 }
