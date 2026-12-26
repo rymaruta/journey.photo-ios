@@ -29,6 +29,8 @@ struct DraftPlaceStore {
         var takenAtIsExact: Bool?
         /// 見つけた場所。nil はまだ探していない、空は探したが無かった
         var places: [Place]?
+        /// AI にも見せたか。無ければ見せていない（あとで AI を許したら、そこだけ続きを探す）
+        var askedAI: Bool?
 
         /// 撮った時刻の手がかり（位置は残していない）
         var hint: PhotoPlaceHint? {

@@ -136,6 +136,8 @@ struct AskService {
         let sources: [Source]
     }
 
+    /// 理由だけを読む（`quota` の形が違っても、今日の分と取り違えない）
+    private struct ReasonBody: Decodable { let reason: String? }
     private struct LimitBody: Decodable { let reason: String?; let quota: AskUsage? }
 
     /// 試験の差し替え口（nil なら本物のサーバー）
@@ -224,7 +226,7 @@ struct AskService {
 
     /// 429 の本文の `reason`。読めなければ今日の分（いちばん控えめな言い方）
     static func reason(from data: Data?) -> AskLimitReason {
-        guard let data, let body = try? JSONDecoder().decode(LimitBody.self, from: data),
+        guard let data, let body = try? JSONDecoder().decode(ReasonBody.self, from: data),
               let raw = body.reason, let reason = AskLimitReason(rawValue: raw) else { return .day }
         return reason
     }

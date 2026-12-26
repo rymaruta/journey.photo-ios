@@ -763,10 +763,12 @@ final class UploadViewModel: ObservableObject {
     var recentPlaces = RecentSearchesStore.places()
 
     /// 位置情報の無い写真の、探し終えた撮影地の候補（見つからなければ空）。下書きに保存するときに一緒に残す（2026-12-26）
-    private(set) var placeAnswers: [UUID: [PlaceCandidate]] = [:]
-    func notePlaceAnswer(_ candidates: [PlaceCandidate], for id: UUID) { placeAnswers[id] = candidates }
+    private(set) var placeAnswers: [UUID: PlaceCandidates.Outcome] = [:]
+    func notePlaceAnswer(_ answer: PlaceCandidates.Outcome, for id: UUID) { placeAnswers[id] = answer }
     /// 下書きの間に見つけてあった候補（開き直した写真ごと。探し終えて無かった写真は空の配列）
     private(set) var savedPlaces: [UUID: [DraftPlaceStore.Place]] = [:]
+    /// そのうち、AI にも見せてあった写真
+    private(set) var savedAskedAI = Set<UUID>()
 
     /// 下書きに、撮った時刻と、もう見つけてある候補を添える。探し終えていない写真は裏の係が続きを探す（`DraftPlaceFinder`）
     private func savePlaces(in drafts: UploadDraftStore, for owner: String) {
@@ -778,7 +780,8 @@ final class UploadViewModel: ObservableObject {
             var record = DraftPlaceStore.Record(takenAt: photo.prepared.placeHint?.takenAt,
                                                 takenAtIsExact: photo.prepared.placeHint?.takenAtIsExact == true ? true : nil)
             if photo.prepared.coords == nil {
-                record.places = placeAnswers[photo.id]?.map(DraftPlaceStore.Place.init) ?? savedPlaces[photo.id]
+                record.places = placeAnswers[photo.id]?.found.map(DraftPlaceStore.Place.init) ?? savedPlaces[photo.id]
+                if placeAnswers[photo.id]?.askedAI == true || savedAskedAI.contains(photo.id) { record.askedAI = true }
             }
             if record != .init() { records[key] = record }
         }
@@ -1639,7 +1642,10 @@ final class UploadViewModel: ObservableObject {
             let place = (continues ? saved.savedKey : saved.key).flatMap { places[$0] }
             if let hint = place?.hint { prepared.placeHint = hint }
             var photo = PendingPhoto(prepared: prepared)
-            if prepared.coords == nil { savedPlaces[photo.id] = place?.places }
+            if prepared.coords == nil {
+                savedPlaces[photo.id] = place?.places
+                if place?.askedAI == true { savedAskedAI.insert(photo.id) }
+            }
             photo.title = saved.title
             photo.caption = saved.caption
             photo.restorePlace(location: saved.location, photoPlaceName: saved.photoPlaceName,
@@ -3236,6 +3242,7 @@ final class UploadViewModel: ObservableObject {
         autoSpotDecisions = [:]
         placeAnswers = [:]
         savedPlaces = [:]
+        savedAskedAI = []
     }
 
     /// 帯のサムネを作って入れる（2026-10-03）。以前は 1920px の本体をそのまま `UIImage(data:)` にして

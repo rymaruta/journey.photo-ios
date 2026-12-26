@@ -1555,7 +1555,8 @@ struct UploadView: View {
                          saved: { model.savedPlaces[$0] },
                          restore: { await search.restore($0) },
                          details: { [spots = environment.spots] in await spots.withDetails($0, for: $0) },
-                         answered: { model.notePlaceAnswer($0, for: $1) }))
+                         answered: { model.notePlaceAnswer($0, for: $1) },
+                         continuesWithAI: { !model.savedAskedAI.contains($0) && PhotoPlaceAI.shared.canAsk }))
     }
 
     /// 近くの観光スポットのチップを作る索引が要るか（チップを出す写真があって、近くを探す位置があるとき）
@@ -2105,7 +2106,14 @@ struct UploadView: View {
                               },
                               // 欄を空にして、候補の札に戻す（打ちたい人は欄を押す）
                               onChange: { placeCandidates.undoPick(&model.photoBinding(item).wrappedValue) },
-                              rest: { VStack(alignment: .leading, spacing: 6) { placeStatus(item) }.viewTypeBoundary() })
+                              rest: {
+                                  VStack(alignment: .leading, spacing: 6) {
+                                      placeStatus(item)
+                                      PlaceAskAILink(isShown: placeCandidates.foundNothing(for: item, attaches: model.attachesLocation)
+                                                        && !model.savedAskedAI.contains(item.id),
+                                                     disabled: model.isWorking) { placeCandidates.allowedAI(in: shownItems) }
+                                  }.viewTypeBoundary()
+                              })
     }
 
     /// 撮影地の欄の下の一言（真鍮 12）と「変える」、候補のチップ（2026-11-16 判断・A11・`UploadPlaceStatus`）
@@ -2394,6 +2402,7 @@ extension UploadView {
             ("placeCandidateArea", D.type { (v: V, a: PendingPhoto) in v.placeCandidateArea(a) }),
             ("PlaceCandidateSection.body", PlaceCandidateSection<AnyView>.Body.self),
             ("PlaceStatusLine.body", PlaceStatusLine.Body.self),
+            ("PlaceAskAILink.body", PlaceAskAILink.Body.self),
             ("placeStatus", D.type { (v: V, a: PendingPhoto) in v.placeStatus(a) }),
             ("placeChip", D.type { (v: V, a: UploadPlaceStatus.Chip, b: UUID) in v.placeChip(a, itemId: b) }),
             ("audienceRow", D.type { (v: V) in v.audienceRow }),

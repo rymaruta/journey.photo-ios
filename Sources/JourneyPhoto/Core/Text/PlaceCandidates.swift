@@ -8,7 +8,7 @@ struct PlaceCandidate: Identifiable, Equatable, Sendable {
         case text
         /// 同じ頃に撮った写真の位置
         case sameTime
-        /// AI に写真を見せた答え（次の版で足す。まだ作る所は無い）
+        /// AI に写真を見せた答え（`PhotoPlaceAI`）
         case ai
     }
 
@@ -52,7 +52,7 @@ struct PlaceCandidate: Identifiable, Equatable, Sendable {
     }
 }
 
-/// 候補を作る係の1つ。**順に試す列**にして渡す（同じ頃の写真 → 字 → 次の版で AI）
+/// 候補を作る係の1つ。**順に試す列**にして渡す（同じ頃の写真 → 字 → AI）
 struct PlaceCandidateStep {
     let source: PlaceCandidate.Source
     /// 前の係で1つでも見つかっていれば動かさない（費用のかかる係に付ける）
@@ -136,7 +136,7 @@ enum PlaceCandidates {
         return found.filter { $0.source != .sameTime }
     }
 
-    private static func near(_ a: Photo.Coords?, _ b: Photo.Coords?) -> Bool {
+    static func near(_ a: Photo.Coords?, _ b: Photo.Coords?) -> Bool {
         guard let a, let b else { return false }
         return TravelDistance.kilometers(from: a, to: b) <= agreeKm
     }
@@ -185,6 +185,8 @@ enum PlaceCandidates {
         var found: [PlaceCandidate]
         /// 最後まで調べられたか（圏外や時間切れで、一覧、近くの場所、字のどれかを読めなかった回は false。あとで探し直す）
         var isComplete = true
+        /// AI にも見せて答えが来たか（前に来た答えを使った回も）
+        var askedAI = false
     }
 
     // MARK: 欄の下に出す物
@@ -239,7 +241,13 @@ enum PlaceCandidates {
 /// 候補の画面の言葉
 enum PlaceCandidateText {
     static var searching: String { L("写真から撮影地を探しています", "Looking for the place in your photo") }
-    static func found(query: String, fromDraft: Bool = false) -> String {
+    /// - Parameter byAI: AI が推した候補。当たりは半分に届かないので、言い切らない
+    static func found(query: String, fromDraft: Bool = false, byAI: Bool = false) -> String {
+        if byAI, query.isEmpty {
+            return fromDraft
+                ? L("もしかして、ここですか？下書きの間に AI が選びました", "Could it be here? Picked by AI while in your drafts")
+                : L("もしかして、ここですか？AI が写真から選びました", "Could it be here? Picked by AI from your photo")
+        }
         if fromDraft, query.isEmpty {
             return L("下書きの間に見つけた候補です。合えば押してください",
                      "Found while this was in your drafts. Tap one if it\u{2019}s right.")

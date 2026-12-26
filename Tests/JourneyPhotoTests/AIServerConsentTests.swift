@@ -620,6 +620,11 @@ final class AIServerConsentTests: XCTestCase {
         let callers = files.filter { $0.text.contains("\"/user/trip-ai\"") }.map(\.name).sorted()
         XCTAssertEqual(callers, ["AskService.swift", "TripAIService.swift"], "サーバーの AI の口を呼ぶ所が増えた。同意を通してから足す")
 
+        // 写真を送る口は1つのファイルだけ。写真の同意（`PhotoPlaceConsent`）を先に通す
+        let photo = files.filter { $0.text.contains("\"/user/photo-place\"") }
+        XCTAssertEqual(photo.map(\.name), ["PhotoPlaceAI.swift"], "写真を AI に送る所が増えた。同意を通してから足す")
+        XCTAssertEqual(photo[0].text.components(separatedBy: "PhotoPlaceConsent.requireAccepted(").count - 1, 1)
+
         let regex = try NSRegularExpression(pattern: #"action(?:\s*=|:)\s*"([a-z]+)""#)
         var actions = Set<String>()
         for f in files where callers.contains(f.name) {

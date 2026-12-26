@@ -252,6 +252,13 @@ enum AIServerConsentText {
         L("端末で AI を使えないときだけ、サーバーの AI へ送ります", "Only when on-device AI isn\u{2019}t available")
     }
 
+    static var sheet: AIServerConsentSheet.Copy {
+        .init(title: title, lead: lead,
+              points: [.init(symbol: "text.bubble", text: askItem), .init(symbol: "map", text: tripItem),
+                       .init(symbol: "lock", text: notSentItem)],
+              note: revokeNote, agree: agree, cancel: cancel, identifier: "aiConsent")
+    }
+
     /// シートと設定の行に出す文すべて（内部の名前が混じっていないかの見張りに使う）
     static var all: [String] {
         [eyebrow, title, lead, askItem, tripItem, notSentItem, revokeNote, privacyLink, agree, cancel, settingTitle, settingDetail]

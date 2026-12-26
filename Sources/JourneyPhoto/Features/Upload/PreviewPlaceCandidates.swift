@@ -9,8 +9,10 @@ enum PreviewPlaceCandidates {
     /// 見本の探す係（見本の写真で開いた投稿画面と、見本の下書き）。ふだんは nil（本物の係を使う）
     static func search(spots: OfficialSpotService) -> PlaceCandidateSearch? {
         guard PreviewSession.opensUploadSample || PreviewSession.showsPlaceCandidates else { return nil }
+        let names = ScreenshotPlaceCatalogLoader()
         let search = PlaceCandidateSearch(sources: .init(readLines: { _ in [] }, spots: { (try? await spots.fetchIndex()) ?? [] },
-                                                         catalog: { nil }),
+                                                         catalog: { nil },
+                                                         ai: { await PlaceCandidateSearch.askAI($0, names: names, spots: spots) }),
                                           hints: UploadPlaceHintsModel(canReadLibrary: { false }))
         guard PreviewSession.showsPlaceCandidates else { return search }
         search.extraSteps = { _ in
@@ -21,6 +23,12 @@ enum PreviewPlaceCandidates {
             }]
         }
         return search
+    }
+
+    /// AI の見本の答え（`PreviewSession.asksPhotoPlace`）。台帳に無い名前も1つ混ぜる
+    static func reply() async throws -> PhotoPlaceReply {
+        try await Task.sleep(nanoseconds: 2_000_000_000)
+        return PhotoPlaceReply(candidates: (names + ["架空の岬"]).map { .init(name: $0) })
     }
 
     static func candidates(spots: OfficialSpotService) async -> [PlaceCandidate] {

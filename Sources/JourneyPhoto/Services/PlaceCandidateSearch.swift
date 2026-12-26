@@ -5,6 +5,17 @@ import ImageIO
 @MainActor
 final class ScreenshotPlaceCatalogLoader {
     private var load: Task<ScreenshotPlaceCatalog?, Never>?
+    private var aiNames: PhotoPlaceNames?
+
+    /// AI の答えを突き合わせる表。別名まで読めた回だけ作る（足りない表で突き合わせて「無かった」と覚えない）
+    func photoPlaceNames(spots: OfficialSpotService) async -> PhotoPlaceNames? {
+        if let aiNames { return aiNames }
+        guard let index = try? await spots.fetchIndex(), !index.isEmpty else { return nil }
+        let aliases = await spots.fetchAliases()
+        guard !aliases.isEmpty else { return nil }
+        aiNames = await OffMain.run { PhotoPlaceNames(index: index, aliases: aliases) }
+        return aiNames
+    }
 
     /// 読み込みは1本に寄せ、読めなかった回は次に読み直す
     func catalog(spots: OfficialSpotService) async -> ScreenshotPlaceCatalog? {
@@ -23,8 +34,9 @@ final class ScreenshotPlaceCatalogLoader {
 
 /// 位置情報の無い写真1枚の、撮影地の候補を探す（2026-12-26 owner 承認）。
 ///
-/// - **写真も、写真の字も、端末の外へ出さない。** Apple の地図に渡すのは、同じ頃の写真の位置を約1kmに丸めた値だけ
-/// - 順に、同じ頃に撮った写真の位置 → 写真の字。次の版の AI は `extraSteps` に足す（`onlyWhenEmpty`）
+/// - 順に、同じ頃に撮った写真の位置 → 写真の字 → どちらでも1つも無かったときだけ AI
+/// - はじめの2つは端末の中だけ。Apple の地図に渡すのは、同じ頃の写真の位置を約1kmに丸めた値だけ
+/// - AI には、許した人の写真だけを送る（`PhotoPlaceConsent`、`PhotoPlaceAI`）
 /// - 字を読むのは専用の列で、時間を区切って、1枚ずつ（`MichiReadRunner`）。呼んだ側の Task を止めれば読むのも止まる
 /// - 「地図に位置を載せる」がオフなら探さない（`UploadPlaceHintsModel` と同じ）
 @MainActor
@@ -38,6 +50,8 @@ final class PlaceCandidateSearch {
         var spots: () async -> [OfficialSpot]
         /// 名前の表
         var catalog: () async -> ScreenshotPlaceCatalog?
+        /// AI に見せた答え。頼まなかった、答えが来なかった回は nil
+        var ai: (Data) async -> [OfficialSpot]? = { _ in nil }
     }
 
     /// 1枚の字を読む上限（秒）
@@ -46,13 +60,15 @@ final class PlaceCandidateSearch {
     static let networkLimit: Double = 6
 
     let hints: UploadPlaceHintsModel
-    /// 足す係（次の版の AI）
+    /// 足す係（画面写真の見本）
     var extraSteps: (PendingPhoto) -> [PlaceCandidateStep] = { _ in [] }
     private let sources: Sources
     /// 読み終えた字（写真ごと。ほかの写真を足して探し直すときに、読み直さない）
     private var lines: [UUID: [ImageTextLine]] = [:]
     /// いま探している1枚で、最後まで調べられなかった（観光スポットの一覧、近くの場所、写真の字のどれかを読めなかった）
     private var isPartial = false
+    /// AI の答え（写真ごと。直した写真を送り直さない）
+    private var aiAnswers: [UUID: [OfficialSpot]] = [:]
 
     init(sources: Sources, hints: UploadPlaceHintsModel? = nil) {
         self.sources = sources
@@ -72,7 +88,14 @@ final class PlaceCandidateSearch {
             },
             catalog: {
                 await AsyncTimeout.firstWithin(seconds: Self.networkLimit) { await names.catalog(spots: spots) }
-            }))
+            },
+            ai: { await Self.askAI($0, names: names, spots: spots) }))
+    }
+
+    /// 許した人の写真だけを AI に見せる（決まりは `PhotoPlaceAI`）
+    static func askAI(_ photo: Data, names: ScreenshotPlaceCatalogLoader, spots: OfficialSpotService) async -> [OfficialSpot]? {
+        guard PhotoPlaceAI.shared.isOn, let table = await names.photoPlaceNames(spots: spots) else { return nil }
+        return await PhotoPlaceAI.shared.spots(for: photo, names: table)
     }
 
     private nonisolated static func readLines(_ data: Data, deadline: MichiReadDeadline) -> [ImageTextLine]? {
@@ -89,9 +112,10 @@ final class PlaceCandidateSearch {
             PlaceCandidateStep(source: .sameTime) { await self.sameTime(item, in: items) },
             PlaceCandidateStep(source: .text) { await self.text(item, in: items) },
         ]
-        let all = await PlaceCandidates.run(steps + extraSteps(item))
+        let ai = PlaceCandidateStep(source: .ai, onlyWhenEmpty: true) { await self.ai(item, in: items) }
+        let all = await PlaceCandidates.run(steps + extraSteps(item) + [ai])
         let found = PlaceCandidates.agreeing(all, center: hints.center(for: item, in: items, attaches: true)?.coords)
-        return .init(found: found, isComplete: !isPartial)
+        return .init(found: found, isComplete: !isPartial, askedAI: aiAnswers[item.id] != nil)
     }
 
     /// 下書きの間に見つけた場所を、今の索引で候補に戻す
@@ -135,5 +159,19 @@ final class PlaceCandidateSearch {
         let center = hints.center(for: item, in: items, attaches: true)
         let anchor = center?.isSure == true ? center?.coords : nil
         return await OffMain.run { PlaceCandidates.fromText(read, in: catalog, anchor: anchor) }
+    }
+
+    /// 端末の中で最後まで調べて、1つも無かった写真だけ
+    private func ai(_ item: PendingPhoto, in items: [PendingPhoto]) async -> [PlaceCandidate] {
+        guard !isPartial else { return [] }
+        if aiAnswers[item.id] == nil {
+            guard let spots = await sources.ai(item.prepared.data) else { return [] }
+            aiAnswers[item.id] = spots
+        }
+        // 確かに同じ頃の写真の位置があれば、離れた場所は出さない（字と同じ決まり）
+        let center = hints.center(for: item, in: items, attaches: true)
+        let anchor = center?.isSure == true ? center?.coords : nil
+        return (aiAnswers[item.id] ?? []).filter { anchor == nil || PlaceCandidates.near($0.coords, anchor) }
+            .map { PlaceCandidate(place: .spot($0), source: .ai) }
     }
 }

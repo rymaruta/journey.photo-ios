@@ -17,7 +17,7 @@ final class DraftPlaceFinder {
     static let returnDelay: Double = 6
     static let savedDelay: Double = 3
     /// 1枚の上限（秒）
-    static let limit: Double = 20
+    static let limit: Double = 40
 
     /// 探す係を作る口（起動のときに渡す。無ければ動かない）
     var makeSearch: (() -> PlaceCandidateSearch)?
@@ -27,6 +27,9 @@ final class DraftPlaceFinder {
     }
     /// 待つ口（試験は差し替える）
     var sleep: (Double) async -> Void = { try? await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000)) }
+
+    /// AI に頼めるか（試験は差し替える）
+    var canAskAI: () -> Bool = { PhotoPlaceAI.shared.canAsk }
 
     private let library: DraftLibrary
     private let defaults: UserDefaults
@@ -61,6 +64,12 @@ final class DraftPlaceFinder {
         inBackground = false
         window?.end()
         window = nil
+        tried = []
+        wake(after: Self.returnDelay)
+    }
+
+    /// 写真を AI に見せることを許した。端末の中で見つからなかった写真の続きを探す
+    func allowedAI() {
         tried = []
         wake(after: Self.returnDelay)
     }
@@ -111,7 +120,6 @@ final class DraftPlaceFinder {
 
     /// 下書きを1件ずつ見る。続けられなくなったら false
     private func pass(for owner: String) async -> Bool {
-        guard UploadLocationPreference(defaults: defaults).attachesLocation(userId: owner) else { return true }
         let ids = store(UUID().uuidString).entryIds(for: owner).sorted()
         guard ids.contains(where: { next(in: $0, owner: owner) != nil }), let search = makeSearch?() else { return true }
         for id in ids {
@@ -138,12 +146,17 @@ final class DraftPlaceFinder {
 
     /// その下書きの、まだ探していない1枚。消す待ちの下書きと、送っている投稿の元の下書きは触らない
     private func next(in id: String, owner: String) -> UploadDraftStore.Item? {
-        guard !library.hidden.contains(id), !library.heldDraftIds().contains(id) else { return nil }
+        guard UploadLocationPreference(defaults: defaults).attachesLocation(userId: owner),
+              !library.hidden.contains(id), !library.heldDraftIds().contains(id) else { return nil }
         let store = store(id)
         guard let draft = store.draft(for: owner) else { return nil }
         let records = store.places(for: owner)?.read() ?? [:]
         return DraftPlaceStore.searchItems(of: draft).first { item in
-            guard let key = item.key, !tried.contains(key), records[key]?.places == nil else { return false }
+            guard let key = item.key, !tried.contains(key) else { return false }
+            if let places = records[key]?.places {
+                // 端末の中では無かった写真を、AI にはまだ見せていない
+                guard places.isEmpty, records[key]?.askedAI != true, canAskAI() else { return false }
+            }
             return store.hasImage(item)
         }
     }
@@ -173,6 +186,7 @@ final class DraftPlaceFinder {
         let keys = Set(latest.items.compactMap(\.key))
         var next = places.read().filter { keys.contains($0.key) }
         next[key, default: .init()].places = outcome.found.map(DraftPlaceStore.Place.init)
+        if outcome.askedAI { next[key]?.askedAI = true }
         places.write(next)
         if !outcome.found.isEmpty { library.noteChanged() }
     }

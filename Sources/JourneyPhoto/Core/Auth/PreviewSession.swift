@@ -502,6 +502,17 @@ enum PreviewSession {
     /// 読めた1つと読めなかった1つ（候補は近くの駅）。絵は持たない。Release では必ず nil
     static let michiPromptKey = "JPPreviewMichiPrompt"
 
+    /// UI テストで、端末の中では分からなかった形にして「AI に写真を見せて探す」を出す（Debug のみ・2026-12-26）。
+    /// `-JPPreviewPlaceAsk YES`。毎回まだ答えていない形で始め、答えは見本（サーバーへは送らない）
+    static let asksPhotoPlaceKey = "JPPreviewPlaceAsk"
+    static var asksPhotoPlace: Bool {
+        #if DEBUG
+        return userId != nil && UserDefaults.standard.bool(forKey: asksPhotoPlaceKey)
+        #else
+        return false
+        #endif
+    }
+
     /// UI テストで、位置の無い見本の写真に撮影地の候補の札を出す（Debug のみ・2026-12-26）。`-JPPreviewPlaceCandidates YES`。
     /// 無ければ、見本の写真では探さない（模擬機の字の読み取りを待たせない）
     static let placeCandidatesKey = "JPPreviewPlaceCandidates"

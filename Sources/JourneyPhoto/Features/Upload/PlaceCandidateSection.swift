@@ -54,7 +54,8 @@ struct PlaceCandidateSection<Rest: View>: View {
             PlaceCandidateSkeleton()
         case .cards(let candidates, let query):
             VStack(alignment: .leading, spacing: PlaceCandidateLayout.lineGap) {
-                PlaceStatusLine(text: PlaceCandidateText.found(query: query, fromDraft: fromDraft))
+                PlaceStatusLine(text: PlaceCandidateText.found(query: query, fromDraft: fromDraft,
+                                                                       byAI: candidates.allSatisfy { $0.source == .ai }))
                 cards(candidates).viewTypeBoundary()
             }
         case .picked:
@@ -128,6 +129,34 @@ struct PlaceStatusLine: View {
         .padding(.horizontal, 4)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("upload.place.status")
+    }
+}
+
+/// 端末の中で1つも無かった写真の、欄の下の「AI に写真を見せて探す」。**まだ答えていない人にだけ**出す
+/// （許した人は自動で探し、「使わない」と答えた人には二度と出さない。`PhotoPlaceConsent`）
+struct PlaceAskAILink: View {
+    let isShown: Bool
+    let disabled: Bool
+    let onAllowed: () -> Void
+    @ObservedObject private var consent = PhotoPlaceConsent.shared
+
+    var body: some View {
+        if isShown, consent.answer == .unanswered, PhotoPlaceAI.shared.send != nil {
+            Button {
+                Task { if await consent.request() { onAllowed() } }
+            } label: {
+                Text(PhotoPlaceConsentText.link)
+                    .font(JPFont.caption.weight(.semibold))
+                    .foregroundStyle(WebTheme.text)
+                    .underline()
+                    .frame(minHeight: WebTheme.minTapTarget)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(disabled)
+            .padding(.horizontal, 4)
+            .accessibilityIdentifier("upload.place.askAI")
+        }
     }
 }
 

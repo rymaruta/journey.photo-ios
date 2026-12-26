@@ -17,6 +17,8 @@ final class UploadPlaceCandidatesModel: ObservableObject {
     private(set) var fromDraft = Set<UUID>()
     /// 候補が見つからなかったときの、同じ投稿の写真
     private var searchedWith: [UUID: [UUID]] = [:]
+    /// 写真を AI に見せることを許した回数（増えたら `.task(id:)` が走り直す）
+    @Published private var allowed = 0
 
     /// 1枚を探す上限（秒）。過ぎたら札を下げる
     static let limit: Double = 15
@@ -29,7 +31,7 @@ final class UploadPlaceCandidatesModel: ObservableObject {
 
     /// `.task(id:)` の鍵。探す写真、同じ投稿の写真、「地図に位置を載せる」が変わったら探し直す
     func key(shown: [PendingPhoto], in items: [PendingPhoto], attaches: Bool) -> [String] {
-        ["\(attaches)"] + shown.filter(wants).map(\.id.uuidString) + ["|"] + items.map(\.id.uuidString)
+        ["\(attaches)", "\(allowed)"] + shown.filter(wants).map(\.id.uuidString) + ["|"] + items.map(\.id.uuidString)
     }
 
     /// この写真の欄の下に、候補の置き場を組むか
@@ -40,6 +42,17 @@ final class UploadPlaceCandidatesModel: ObservableObject {
         let keeps = item.pickedCoords != nil || item.pickedSpot != nil
         return PlaceCandidates.area(searches[item.id], location: item.location, picked: keeps ? picked[item.id] : nil,
                                     attaches: attaches)
+    }
+
+    /// 探し終えて1つも無かったか（「AI に写真を見せて探す」を出してよい）
+    func foundNothing(for item: PendingPhoto, attaches: Bool) -> Bool {
+        attaches && searches[item.id] == .done([]) && item.location.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// 写真を AI に見せることを許した。見つからなかった写真を、続きから探す
+    func allowedAI(in items: [PendingPhoto]) {
+        for item in items where foundNothing(for: item, attaches: true) { searches[item.id] = .searching }
+        allowed += 1
     }
 
     /// 候補を押した。`item` は押す前の写真（「変える」で戻す）
@@ -65,7 +78,9 @@ final class UploadPlaceCandidatesModel: ObservableObject {
         /// 札の写真を読む
         var details: ([OfficialSpot]) async -> [OfficialSpot] = { $0 }
         /// 最後まで探せた写真の答え（下書きに保存するときに添える）
-        var answered: ([PlaceCandidate], UUID) -> Void = { _, _ in }
+        var answered: (PlaceCandidates.Outcome, UUID) -> Void = { _, _ in }
+        /// 下書きの間に無かった写真を、これから AI に見せられるか（まだ見せていなくて、頼める）
+        var continuesWithAI: (UUID) -> Bool = { _ in false }
     }
 
     /// 探す（まだ探していない写真と、前は見つからなかったがほかの写真を足した写真だけ）
@@ -77,7 +92,8 @@ final class UploadPlaceCandidatesModel: ObservableObject {
         if !searches.keys.allSatisfy(present.contains) { searches = searches.filter { present.contains($0.key) } }
         guard attaches else { return }
         // 下書きの間に探して、無かった写真: 探している札を出さない
-        for item in shown where wants(item) && searches[item.id] == nil && finder.saved(item.id)?.isEmpty == true {
+        for item in shown where wants(item) && searches[item.id] == nil && finder.saved(item.id)?.isEmpty == true
+            && !finder.continuesWithAI(item.id) {
             settle(item.id, [], with: ids)
         }
         let wanted = shown.filter { item in
@@ -105,7 +121,7 @@ final class UploadPlaceCandidatesModel: ObservableObject {
             if Task.isCancelled { return }
             // 途中までの札は出す。答えとして残すのは、最後まで調べられた回だけ
             settle(item.id, outcome?.found ?? [], with: ids)
-            if let outcome, outcome.isComplete { finder.answered(outcome.found, item.id) }
+            if let outcome, outcome.isComplete { finder.answered(outcome, item.id) }
         }
         await loadPhotos(finder.details)
     }

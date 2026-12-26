@@ -64,6 +64,9 @@ enum AccountLocalData {
         AskHistoryStore(defaults: defaults).removeAll(userId: userId)
         // サーバーの AI への同意（札 #826・2026-12-04。人ごとの鍵）
         AIServerConsent.removeData(for: userId, defaults: defaults)
+        // 写真を AI に見せる同意と、答えの控え、上限の休み（2026-12-26）
+        PhotoPlaceConsent.removeData(for: userId, defaults: defaults)
+        PhotoPlaceAI.removeData(for: userId, defaults: defaults)
         // 投稿の撮影地の候補に出す「最近使った撮影地」（2026-11-16・A11）
         RecentSearchesStore.places(defaults: defaults).removeData(for: userId)
         StoryDraftStore(defaults: defaults, directory: draftDirectory).removeData(for: userId)
