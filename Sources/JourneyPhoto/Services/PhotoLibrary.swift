@@ -141,14 +141,39 @@ enum PhotoLibrary {
             var shots: [(date: Date, coords: Photo.Coords)] = []
             for index in 0..<result.count {
                 let asset = result.object(at: index)
-                // スクリーンショットの位置は撮った場所ではない（地図や予約の画面）
-                if asset.mediaSubtypes.contains(.photoScreenshot) { continue }
-                guard let taken = asset.creationDate, let coordinate = asset.location?.coordinate else { continue }
-                guard !(coordinate.latitude == 0 && coordinate.longitude == 0) else { continue }
-                shots.append((taken, Photo.Coords(lat: coordinate.latitude, lng: coordinate.longitude)))
+                guard let taken = asset.creationDate, let coords = position(of: asset) else { continue }
+                shots.append((taken, coords))
             }
             return PhotoPlaceHints.placeAt(date, among: shots)
         }.value
+    }
+
+    /// `date` の前後24時間に撮った写真の位置（2026-12-26・AI の答えの並べ直し）。決まりは `coords(takenNear:)` と同じ
+    /// （許可が無ければ読まない、位置だけ、端末の中だけ、画面の処理の外）。
+    /// 重くしない: 前と後ろの、時刻の近い方から100枚ずつまで
+    static func coords(onDayOf date: Date) async -> [Photo.Coords] {
+        guard canRead(status) else { return [] }
+        return await Task.detached(priority: .utility) {
+            [true, false].flatMap { isBefore -> [Photo.Coords] in
+                let options = PHFetchOptions()
+                options.fetchLimit = 100
+                #if canImport(Darwin)
+                options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: !isBefore)]
+                let end = date.addingTimeInterval(isBefore ? -PhotoPlaceHints.dayWindow : PhotoPlaceHints.dayWindow)
+                options.predicate = NSPredicate(format: "creationDate >= %@ AND creationDate <= %@",
+                                                min(date, end) as NSDate, max(date, end) as NSDate)
+                #endif
+                let result = PHAsset.fetchAssets(with: .image, options: options)
+                return (0..<result.count).compactMap { index in position(of: result.object(at: index)) }
+            }
+        }.value
+    }
+
+    /// 撮った場所と言える位置。スクリーンショットの位置は撮った場所ではない（地図や予約の画面）
+    private static func position(of asset: PHAsset) -> Photo.Coords? {
+        guard !asset.mediaSubtypes.contains(.photoScreenshot), let coordinate = asset.location?.coordinate,
+              !(coordinate.latitude == 0 && coordinate.longitude == 0) else { return nil }
+        return Photo.Coords(lat: coordinate.latitude, lng: coordinate.longitude)
     }
 
     /// 写真の本体（元のファイルの中身）。**iCloud にしか無い写真も落とす。**

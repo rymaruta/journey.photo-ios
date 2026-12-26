@@ -2,6 +2,17 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.6.26",
+      "date": "2026-12-27",
+      "items": [
+        {
+          "symbol": "mappin.and.ellipse",
+          "title": { "ja": "撮影地の候補が見つかりやすく", "en": "Better place ideas for your photos" },
+          "detail": { "ja": "AI が選んだ候補のうち、同じ日に撮ったほかの写真に近い所を先に出します。同じ名前の場所がいくつかあるときも、近い方を選べるようになりました。ほかの写真の位置は iPhone の中だけで使い、AI には送りません。", "en": "Places picked by AI that are close to your other photos from the same day now come first. When several places share a name, we can pick the one nearby. Your other photos' locations stay on your iPhone and are never sent to AI." }
+        }
+      ]
+    },
+    {
       "version": "1.6.24",
       "date": "2026-12-27",
       "items": [

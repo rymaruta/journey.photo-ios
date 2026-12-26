@@ -168,6 +168,19 @@ enum PhotoPlaceHints {
         return Stay(coords: nearer.coords, isSameTime: false)
     }
 
+    /// 「同じ日」と呼ぶ時間（前後24時間）。時差の無い撮影日時は最大で半日あまりずれるので、日付では切らない
+    static let dayWindow: TimeInterval = 24 * 60 * 60
+
+    /// 同じ投稿のほかの写真のうち、同じ日に撮った写真の位置。どちらかの時刻が分からない写真は、一緒に選んだので入れる。
+    /// 🔴 候補の並びと、同じ名前の所を選ぶためだけに使う。**ここから離れていても、候補を消さない**（`PlaceCandidates.fromAI`）
+    static func whereabouts(of shot: Shot, in post: [Shot]) -> [Photo.Coords] {
+        post.compactMap { other in
+            guard other.id != shot.id, let coords = other.bestCoords else { return nil }
+            guard let a = shot.hint?.takenAt, let b = other.hint?.takenAt else { return coords }
+            return abs(a.timeIntervalSince(b)) <= dayWindow ? coords : nil
+        }
+    }
+
     /// EXIF の撮影日時（`2026:09:13 08:21:05`）を時刻にする。時差（`+09:00`）が読めればそれで、
     /// 読めなければ `fallback`（端末の時間帯）で読む。読めない値は nil
     static func takenAt(dateTimeOriginal raw: String?, offset: String?, fallback: TimeZone = .current) -> Date? {

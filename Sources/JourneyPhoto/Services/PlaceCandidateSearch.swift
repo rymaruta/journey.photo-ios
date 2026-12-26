@@ -53,6 +53,8 @@ final class PlaceCandidateSearch {
         /// AI に見せた答え。頼まなかった、答えが来なかった回は nil
         /// （2つめは、送る直前に、まだ探してよい写真かを確かめる口）
         var ai: @MainActor (Data, @escaping @MainActor () -> Bool) async -> [OfficialSpot]? = { _, _ in nil }
+        /// その写真の、名前は同じで決まらなかった所（`PhotoPlaceNames.sameNames`）。AI には頼まない
+        var sameNames: @MainActor (Data) async -> [OfficialSpot] = { _ in [] }
     }
 
     /// 1枚の字を読む上限（秒）
@@ -90,7 +92,11 @@ final class PlaceCandidateSearch {
             catalog: {
                 await AsyncTimeout.firstWithin(seconds: Self.networkLimit) { await names.catalog(spots: spots) }
             },
-            ai: { await Self.askAI($0, names: names, spots: spots, mayAsk: $1) }))
+            ai: { await Self.askAI($0, names: names, spots: spots, mayAsk: $1) },
+            sameNames: { photo in
+                guard let table = await names.photoPlaceNames(spots: spots) else { return [] }
+                return await PhotoPlaceAI.shared.sameNames(for: photo, names: table)
+            }))
     }
 
     /// 許した人の写真だけを AI に見せる（決まりは `PhotoPlaceAI`）
@@ -169,10 +175,10 @@ final class PlaceCandidateSearch {
             guard item.prepared.coords == nil, let spots = await sources.ai(item.prepared.data, mayAsk) else { return .notAsked }
             aiAnswers[item.id] = spots
         }
-        // 確かに同じ頃の写真の位置があれば、離れた場所は出さない（字と同じ決まり）
-        let center = hints.center(for: item, in: items, attaches: true)
-        let anchor = center?.isSure == true ? center?.coords : nil
-        return .found((aiAnswers[item.id] ?? []).filter { anchor == nil || PlaceCandidates.near($0.coords, anchor) }
-            .map { PlaceCandidate(place: .spot($0), source: .ai) })
+        let spots = aiAnswers[item.id] ?? []
+        let sameNames = await sources.sameNames(item.prepared.data)
+        // 並べ直す物が無ければ、写真ライブラリも読まない
+        let around = spots.count > 1 || !sameNames.isEmpty ? await hints.whereabouts(for: item, in: items) : []
+        return .found(PlaceCandidates.fromAI(spots, sameNames: sameNames, around: around))
     }
 }

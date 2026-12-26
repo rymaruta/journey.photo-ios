@@ -78,6 +78,25 @@ struct PhotoPlaceNames: Sendable {
         return Array(answers.compactMap(index(of:)).filter { seen.insert($0).inserted }.map { spots[$0] }.prefix(PlaceCandidates.limit))
     }
 
+    /// 名前は同じだが、地域が食い違う、または1つに決まらなくて出さなかった所（AI の自信の順）。
+    /// 🔴 **このままでは出さない。** 同じ日の写真が近くにあるときだけ候補にする（`PlaceCandidates.fromAI`）。
+    /// 国が違う所と、どこにでもある名前で地域が食い違う所（鎌倉の「長谷寺」と奈良）は入れない
+    func sameNames(_ answers: [PhotoPlaceReply.Candidate]) -> [OfficialSpot] {
+        var seen = Set<Int>()
+        let hits = answers.filter { index(of: $0) == nil }.flatMap { answer -> [Int] in
+            let key = Self.key(answer.name), common = Self.isCommon(answer.name)
+            let named = (owners[key] ?? []) + (looseOwners[Self.loose(key)] ?? [])
+            return (named.isEmpty ? owners[Self.key(answer.nameEn)] ?? [] : named).filter { i in
+                switch fit(i, answer) {
+                case .agrees, .unknown: return true
+                case .conflicts: return !common
+                case .abroad: return false
+                }
+            }
+        }
+        return hits.filter { seen.insert($0).inserted }.map { spots[$0] }
+    }
+
     private func index(of answer: PhotoPlaceReply.Candidate) -> Int? {
         let key = Self.key(answer.name)
         let byName = owners[key] ?? looseOwners[Self.loose(key)] ?? []
@@ -89,8 +108,9 @@ struct PhotoPlaceNames: Sendable {
         let byEnglish = owners[Self.key(answer.nameEn)] ?? []
         let agreed = byEnglish.filter { fit($0, answer) == .agrees }
         if !agreed.isEmpty { return agreed.count == 1 ? agreed[0] : nil }
-        // 日本の外の英語名は、つづりの違う別の所と重なりにくい。名前が台帳に無ければ、同じ名前と見る
-        guard byName.isEmpty, byEnglish.allSatisfy({ regions[$0].country != Self.homeKey }) else { return nil }
+        // 日本の外の英語名は、つづりの違う別の所と重なりにくい。名前が台帳に無ければ、同じ名前と見る。
+        // 国の無い答えでは見ない（「Córdoba」はスペインとアルゼンチン、「Trujillo」はスペインとペルー）
+        guard byName.isEmpty, !Self.key(answer.country).isEmpty, byEnglish.allSatisfy({ regions[$0].country != Self.homeKey }) else { return nil }
         return only(byEnglish, answer, name: answer.nameEn)
     }
 

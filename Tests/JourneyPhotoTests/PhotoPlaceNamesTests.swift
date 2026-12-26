@@ -182,6 +182,33 @@ final class PhotoPlaceNamesTests: XCTestCase {
         XCTAssertEqual(match("妻籠", "木曽郡南木曽町", "日本"), [])
     }
 
+    /// 名前は合うのに出さなかった所。どこにでもある名前で地域が食い違う所と、国が違う所は入れない
+    func testSameNamesAreKeptAside() throws {
+        let names = PhotoPlaceNames(index: [
+            try spot("sugar", "台湾糖業博物館", prefecture: "高雄市", country: "台湾"),
+            try spot("hase-nara", "長谷寺", prefecture: "奈良県", city: "桜井市"),
+            try spot("hase-kana", "長谷寺", prefecture: "神奈川県", city: "鎌倉市"),
+            try spot("bou", "棒ノ折山", prefecture: "埼玉県", city: "飯能市", aliases: ["棒ノ嶺"]),
+        ], aliases: [:], offices: Self.offices)
+        func ask(_ name: String, _ area: String, _ country: String) -> [[String]] {
+            let answer = [PhotoPlaceReply.Candidate(name: name, area: area, country: country)]
+            return [names.match(answer), names.sameNames(answer)].map { $0.map(\.slug) }
+        }
+        XCTAssertEqual(ask("棒の嶺", "秩父市", "日本"), [[], ["bou"]])
+        XCTAssertEqual(ask("長谷寺", "", "日本"), [[], ["hase-nara", "hase-kana"]])
+        XCTAssertEqual(ask("長谷寺", "長野市", "日本"), [[], []], "長野の長谷寺を、奈良や鎌倉の写真の近くで出してしまう")
+        XCTAssertEqual(ask("台湾糖業博物館", "台南市", "日本"), [[], []])
+        XCTAssertEqual(ask("長谷寺", "鎌倉市", "日本"), [["hase-kana"], []], "決まった答えの、同じ名前の別の所まで残した")
+    }
+
+    /// 国の無い答えでは、日本の外の英語名を見ない
+    func testEnglishNameNeedsACountry() throws {
+        let names = PhotoPlaceNames(index: [try spot("cordoba", "コルドバ（スペイン）", en: "Córdoba", prefecture: "コルドバ県", country: "スペイン")],
+                                    aliases: [:], offices: Self.offices)
+        XCTAssertEqual(names.match([.init(name: "コルドバ市", nameEn: "Córdoba")]).map(\.slug), [], "アルゼンチンのコルドバかもしれない")
+        XCTAssertEqual(names.match([.init(name: "コルドバ市", nameEn: "Córdoba", country: "スペイン")]).map(\.slug), ["cordoba"])
+    }
+
     func testReadsJapaneseAreas() throws {
         let areas = JapanAreas(offices: Self.offices, spots: [])
         XCTAssertEqual(areas.read("神奈川県鎌倉市").cities, ["神奈川県/鎌倉市"])

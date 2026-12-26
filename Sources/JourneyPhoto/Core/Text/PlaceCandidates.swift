@@ -133,6 +133,24 @@ enum PlaceCandidates {
         return found.filter { $0.source != .sameTime }
     }
 
+    /// 同じ日の写真の位置（`PhotoPlaceHints.whereabouts`）から、これより近ければ「その日に行ける所」と見る（km）
+    static let dayKm: Double = 50
+
+    /// AI の答えを、同じ日の写真の位置（`around`）で並べ直す。**遠くても消さない。**
+    /// 朝は東京、夜は福岡の日、時計のずれ、人からもらった写真では、遠い方が正しい
+    /// - 近い所を先に。近い所どうし、遠い所どうしは、AI の自信の順のまま
+    /// - `sameNames`（名前は同じで、地域が食い違う、決まらない所）は、近くに1つだけのときに足す
+    static func fromAI(_ spots: [OfficialSpot], sameNames: [OfficialSpot], around: [Photo.Coords]) -> [PlaceCandidate] {
+        func isNear(_ spot: OfficialSpot) -> Bool {
+            guard let coords = spot.coords else { return false }
+            return around.contains { TravelDistance.kilometers(from: coords, to: $0) <= dayKm }
+        }
+        let close = sameNames.filter(isNear)
+        let near = spots.filter(isNear) + (close.count == 1 ? close : [])
+        let known = Set(near.map(\.spotId))
+        return (near + spots.filter { !known.contains($0.spotId) }).prefix(limit).map { PlaceCandidate(place: .spot($0), source: .ai) }
+    }
+
     static func near(_ a: Photo.Coords?, _ b: Photo.Coords?) -> Bool {
         guard let a, let b else { return false }
         return TravelDistance.kilometers(from: a, to: b) <= agreeKm
