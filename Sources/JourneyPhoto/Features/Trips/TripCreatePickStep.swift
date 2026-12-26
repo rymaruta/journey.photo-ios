@@ -240,7 +240,8 @@ struct TripCreatePickStep: View {
     @ViewBuilder
     private var searchList: some View {
         let rows = results?.rows ?? []
-        let close = rows.isEmpty ? TripPlanSearch.choices(didYouMean.spots(for: query))
+        // 「もしかして」を出している間だけ（探している途中に、選んだ所を「選んだ場所」から外さない）
+        let close = loaded && rows.isEmpty && results?.query == query ? TripPlanSearch.choices(didYouMean.spots(for: query))
             .map { TripDraft.place(for: $0.item, index: index, places: places) } : []
         // 前の字が0件だった間に次の字を打った回は、探し終えるまで「見つかりません」と言わない
         if !loaded || results == nil || (rows.isEmpty && results?.query != query) {

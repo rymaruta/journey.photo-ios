@@ -754,7 +754,10 @@ struct PhotoMapView: View {
         // 左上のピンと重なっていた（実機の絵・run 45）。札が出ているときは
         // その上に乗る
         .overlay(alignment: .bottom) {
-            if seasonOn {
+            if searchFocused && model.searchesCloseSpots {
+                // 打っている間は下の段がキーボードの上まで上がり、「もしかして」の行に重なって押しを取る
+                EmptyView()
+            } else if seasonOn {
                 // 見頃の前線を出している間は、札をこの1枚にする（行きたい場所、範囲、ピンの札は前線を閉じてから）
                 SeasonFrontCard(snapshot: model.seasonFront,
                                 loaded: model.loaded,
@@ -1168,9 +1171,7 @@ struct PhotoMapView: View {
         } else if choice == .empty, let message = emptyMessage {
             VStack(alignment: .leading, spacing: JPSpace.xs) {
                 mapBand(JPStateBand(kind: .empty(symbol: "mappin"), title: message, skin: .glass))
-                if model.searchesCloseSpots {
-                    MapDidYouMean(query: model.textQuery, spots: model.officialSpots, choose: choose(suggested:))
-                }
+                didYouMean
             }
         } else if choice == .location, let note = locationNote {
             // 現在地の様子が先（押した回の答えを隠さない・`loadFailedNote` の注記）
@@ -1204,12 +1205,16 @@ struct PhotoMapView: View {
             })
         } else if choice == .categoryEmpty, let category = model.activeCategory {
             // 種類で絞って、この辺りにその種類の写真が無い（観光スポットのピンは残る・2026-12-11）。1回で外せる
-            mapBand(JPStateBand(kind: .empty(symbol: "photo"),
-                                title: Self.categoryEmptyLine(Labels.Category.name(category)),
-                                skin: .glass, actionTitle: L("種類を外す", "Clear filter"),
-                                actionIdentifier: "map.categoryEmpty.clear") {
-                model.select(category: nil)
-            })
+            VStack(alignment: .leading, spacing: JPSpace.xs) {
+                mapBand(JPStateBand(kind: .empty(symbol: "photo"),
+                                    title: Self.categoryEmptyLine(Labels.Category.name(category)),
+                                    skin: .glass, actionTitle: L("種類を外す", "Clear filter"),
+                                    actionIdentifier: "map.categoryEmpty.clear") {
+                    model.select(category: nil)
+                })
+                // 語も打っていて何にも当たらない回は、種類ではなく打ち間違いのことがある
+                didYouMean
+            }
         } else if choice == .photosFailed, let note = loadFailedNote {
             mapBand(JPStateBand(kind: .partial, title: note, skin: .glass, isBusy: model.isLoading,
                                 actionIdentifier: "map.retry") {
@@ -1248,12 +1253,22 @@ struct PhotoMapView: View {
         }
     }
 
+    /// 「もしかして」（語が何にも当たらないときだけ）
+    @ViewBuilder
+    private var didYouMean: some View {
+        if model.searchesCloseSpots {
+            MapDidYouMean(query: model.textQuery, spots: model.officialSpots, choose: choose(suggested:))
+        }
+    }
+
     /// 「もしかして」を押した。その所へ動いて、ピンを押したときと同じ札を開く。
     /// 枠へ寄せるのは語が変わったとき（`mapEvents`）。あとから届く自動の現在地へは引き戻さない
     private func choose(suggested spot: OfficialSpot) {
         searchFocused = false
         queryFraming.userMovedCamera()
         framedToPhotos = true
+        // 見頃の前線を出している間は、観光スポットのピンも札も出ない
+        seasonOn = false
         guard let pin = model.choose(suggested: spot) else { return }
         spotSelectTicks += 1
         withAnimation(reduceMotion ? nil : Self.pinSelectAnimation) { selectedOfficial = pin }

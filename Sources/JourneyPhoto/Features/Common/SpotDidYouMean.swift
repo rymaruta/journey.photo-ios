@@ -28,7 +28,14 @@ struct MapDidYouMean: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if !rows.isEmpty { card.viewTypeBoundary() }
+            if !rows.isEmpty {
+                // 大きい文字で3件がキーボードの裏へはみ出す回だけ、中を送れるようにする
+                ViewThatFits(in: .vertical) {
+                    card
+                    ScrollView { card }
+                }
+                .viewTypeBoundary()
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .findsCloseSpots(query, in: spots, into: $found)
