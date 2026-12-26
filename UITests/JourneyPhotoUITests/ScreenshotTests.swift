@@ -1228,13 +1228,19 @@ final class ScreenshotTests: JPUITestCase {
         shoot(app, "42i-下書きの一覧（格子と、候補の帯）")
         app.buttons["drafts.layout.rows"].firstMatch.tap()
         let row = app.buttons.matching(identifier: "drafts.row").matching(found).firstMatch
-        guard row.waitForExistence(timeout: 5) else { return XCTFail("行に候補の数が出ない") }
-        shoot(app, "42j-下書きの一覧（行と、候補の数）")
-        row.tap()
+        let hasRow = row.waitForExistence(timeout: 5)
+        if hasRow { shoot(app, "42j-下書きの一覧（行と、候補の数）") }
+        // 表示の形は端末が覚えるので、落ちる前に格子へ戻す（あとの `testCapturesDrafts` は格子から始まる）
+        app.buttons["drafts.layout.grid"].firstMatch.tap()
+        XCTAssertTrue(hasRow, "行に候補の数が出ない")
+        guard cell.waitForExistence(timeout: 5) else { return XCTFail("格子に戻らない") }
+        cell.tap()
         guard app.buttons["upload.place.card"].firstMatch.waitForExistence(timeout: 20) else {
             return XCTFail("下書きを開いても候補が並んでいない")
         }
         waitUntilStill(app.buttons["upload.place.card"].firstMatch)
+        XCTAssertTrue(app.staticTexts["下書きの間に見つけた候補です。合えば押してください"].firstMatch.exists,
+                      "下書きの間に見つけた候補を使わず、探し直している")
         shoot(app, "42k-投稿（下書きの間に見つけた候補）")
     }
 
@@ -12567,6 +12573,7 @@ final class ScreenshotTests: JPUITestCase {
             Thread.sleep(forTimeInterval: 1)
             shoot(app, "107d2-下書きの一覧（行・一番下）")
             let lastRow = app.buttons.matching(identifier: "drafts.row").allElementsBoundByIndex.last
+            XCTAssertNotNil(lastRow, "下書きの行がボタンとして見つからない")
             if let lastRow, tabBar.exists {
                 XCTAssertLessThanOrEqual(lastRow.frame.maxY, tabBar.frame.minY + 1,
                                          "一番下の行が下のタブの帯に隠れる")

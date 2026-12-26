@@ -77,5 +77,7 @@ enum PreviewDraftsSample {
                        savedAt: DraftLibrary.storyStamp(now.addingTimeInterval(-story.ago)))
         }
         DraftLibrary.shared.noteChanged()
+        // 並べる前に裏の係が1周し終えていることがある（撮影地の候補の見本）
+        DraftPlaceFinder.shared.wake(after: 0)
     }
 }

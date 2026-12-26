@@ -9,7 +9,8 @@ enum PreviewPlaceCandidates {
     /// 見本の探す係（見本の写真で開いた投稿画面と、見本の下書き）。ふだんは nil（本物の係を使う）
     static func search(spots: OfficialSpotService) -> PlaceCandidateSearch? {
         guard PreviewSession.opensUploadSample || PreviewSession.showsPlaceCandidates else { return nil }
-        let search = PlaceCandidateSearch(sources: .init(readLines: { _ in [] }, spots: { [] }, catalog: { nil }),
+        let search = PlaceCandidateSearch(sources: .init(readLines: { _ in [] }, spots: { (try? await spots.fetchIndex()) ?? [] },
+                                                         catalog: { nil }),
                                           hints: UploadPlaceHintsModel(canReadLibrary: { false }))
         guard PreviewSession.showsPlaceCandidates else { return search }
         search.extraSteps = { _ in

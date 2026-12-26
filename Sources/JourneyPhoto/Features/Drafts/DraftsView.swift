@@ -778,7 +778,7 @@ private struct DraftRow<Trailing: View>: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityElement(children: .ignore)
+            // 読み上げの字だけを差し替える（`accessibilityElement(children: .ignore)` を付けると、ボタンだと読まれなくなる・2026-12-26）
             .accessibilityLabel(DraftsText.accessibility(entry, now: now))
             .accessibilityAddTraits(selecting && selected ? .isSelected : [])
             .accessibilityIdentifier("drafts.row")
