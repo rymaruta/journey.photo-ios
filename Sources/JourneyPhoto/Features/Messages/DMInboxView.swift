@@ -143,8 +143,6 @@ struct DMInboxView: View {
         .dmDeleteConfirm(isPresented: $showDeleteConfirm) {
             if let thread = deleting { Task { await remove(thread) } }
         }
-        // 受信箱はシートなので、アプリの根の知らせはシートの下に隠れる。ここに重ねる（`ProfileQRView` と同じ）
-        .overlay(alignment: .bottom) { ToastOverlay().padding(.bottom, JPSpace.l) }
         .task(id: auth.userId) { await reload() }
         // つながったら読み直す（画面案「圏外: つながったら自動で更新する」）
         .onChange(of: connectivity.isOffline) { _, offline in

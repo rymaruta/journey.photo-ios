@@ -13037,6 +13037,123 @@ final class ScreenshotTests: JPUITestCase {
         }
     }
 
+    /// **登録したばかりの人の「＋」（2026-12-26）**。行きたい場所と旅行プランが0件のとき、空の画面のボタンから
+    /// 47都道府県（86m12）と旅行プランを作る画面（86m13）を開き、戻ると書きかけの文と開いたトレイが残っていることを確かめる
+    func testDMAttachEmptyNextSteps() {
+        guard let app = openDMAttachThread(extra: ["-JPTripPlanFixture", "YES", "-JPTripPlanFixtureNone", "YES"]) else {
+            return XCTFail("見本の会話が開かない")
+        }
+        let field = app.descendants(matching: .any)["dm.field"].firstMatch
+        guard field.waitForExistence(timeout: 10) else { return XCTFail("会話の欄が無い") }
+        field.tap()
+        guard typeIntoFocusedField(app, "kakikake", log: { print("[dm-empty] \($0)") }) else {
+            return XCTFail("欄に打てない")
+        }
+        let plus = app.buttons["dm.attach"].firstMatch
+        plus.tap()
+        let tray = app.descendants(matching: .any)["dm.attach.tray"].firstMatch
+        XCTAssertTrue(tray.waitForExistence(timeout: 10), "＋ を押してもトレイが出ない")
+
+        // 欄から離れたときの字の直し（予測変換）は数えない。トレイを開いたあとの文と比べる
+        let written = field.value as? String ?? ""
+        XCTAssertTrue(written.lowercased().hasPrefix("kaki"), "トレイを開くと書きかけの文が消えた: \(written)")
+
+        /// 札を選び、空の画面のボタンを押す
+        func open(tab: String, button id: String, shot: String) -> Bool {
+            app.buttons[tab].firstMatch.tap()
+            let button = app.buttons[id].firstMatch
+            guard button.waitForExistence(timeout: 20), waitUntilStill(button, hittable: true) else {
+                shoot(app, shot + "（ボタンが出ない）")
+                XCTFail("\(id) が出ない、または押せない")
+                return false
+            }
+            XCTAssertGreaterThanOrEqual(button.frame.height, 43.5, "\(id) の的が 44pt 未満")
+            shoot(app, shot)
+            button.tap()
+            return true
+        }
+        /// 会話に戻った: 書きかけの文とトレイが残っている
+        func assertReturned(_ from: String) {
+            XCTAssertTrue(pollUntil(timeout: 10, what: "\(from)から会話に戻る") { tray.exists && field.exists },
+                          "\(from)から戻ると、トレイか欄が無い")
+            XCTAssertEqual(field.value as? String, written, "\(from)から戻ると、書きかけの文が消えている")
+        }
+
+        guard open(tab: "dm.attach.tab.wish", button: "dm.attach.findSpots",
+                   shot: "86m12-メッセージ（＋の行きたい場所が0件）") else { return }
+        let prefectures = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'prefectures.tile.'")).firstMatch
+        XCTAssertTrue(prefectures.waitForExistence(timeout: 20), "観光スポットを探す画面が開かない")
+        shoot(app, "86m12a-メッセージ（観光スポットを探す）")
+        // 会話の上に積んだ県の一覧で「行きたい」を押した知らせが、シートの上に見える（見本の通信は断るので失敗の知らせ）
+        prefectures.tap()
+        let flag = app.buttons["spotRow.wish"].firstMatch
+        XCTAssertTrue(flag.waitForExistence(timeout: 20) && waitUntilStill(flag, hittable: true), "県の一覧に「行きたい」の旗が無い")
+        flag.tap()
+        let notice = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '行きたい場所に入れ'"))
+        XCTAssertTrue(pollUntil(timeout: 10, what: "「行きたい」の知らせ") {
+            notice.allElementsBoundByIndex.contains { $0.isHittable }
+        }, "「行きたい」を押した知らせがシートの上に出ない")
+        shoot(app, "86m12b-メッセージ（「行きたい」の知らせ）")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(prefectures.waitForExistence(timeout: 10), "県の一覧から戻らない")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        assertReturned("観光スポットを探す画面")
+
+        guard open(tab: "dm.attach.tab.plan", button: "dm.attach.makePlan",
+                   shot: "86m13-メッセージ（＋の旅行プランが0件）") else { return }
+        let title = app.navigationBars["旅行プランを作る"].firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 20), "旅行プランを作る画面が開かない")
+        shoot(app, "86m13a-メッセージ（旅行プランを作る）")
+        title.buttons.element(boundBy: 0).tap()
+        assertReturned("旅行プランを作る画面")
+        // 会話の画面ごと閉じても（知らせの「見る」で受信箱が閉じるのと同じ）、開き直せば書きかけが戻る
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(waitUntilGone(field), "受信箱へ戻らない")
+        XCTAssertTrue(openThread(app, named: "夕焼けの人"), "会話を開き直せない")
+        XCTAssertEqual(field.value as? String, written, "会話を閉じて開き直すと、書きかけの文が消えている")
+    }
+
+    /// **登録したばかりの人のフォローの一覧（2026-12-26）**。フォロワー0人から QR の画面（88z1・88z2）、
+    /// フォロー中0人からホーム（88z3）へ進めることを確かめる
+    func testFollowListEmptyNextSteps() {
+        let app = XCUIApplication.jp()
+        app.launchArguments += ["-legal.consent.version", "0"]
+        app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
+        app.launchArguments += ["-JPUserApiBaseURL", "https://gu7kxwdc5l.execute-api.ap-northeast-1.amazonaws.com"]
+        app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
+        app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
+        app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
+        app.launchArguments += ["-JPPreviewLocalBackend", "YES", "-JPPreviewFollowNone", "YES"]
+        app.launch()
+        let agree = app.buttons["legal.agree"]
+        if agree.waitForExistence(timeout: 25) { agree.tap() }
+        guard openMyPage(app, "フォローの一覧が0人") else { return }
+        let count = app.buttons.matching(NSPredicate(format: "label CONTAINS 'フォロワー'")).firstMatch
+        guard count.waitForExistence(timeout: 10) else { return XCTFail("マイページにフォロワーの数が無い") }
+        count.tap()
+        let send = app.buttons["followList.sendProfile"].firstMatch
+        guard send.waitForExistence(timeout: 29), waitUntilStill(send, hittable: true) else {
+            shoot(app, "88z1-フォロワー0人（ボタンが出ない）")
+            return XCTFail("フォロワー0人に「プロフィールを送る」が出ない")
+        }
+        shoot(app, "88z1-フォロワー0人")
+        send.tap()
+        let qr = app.navigationBars["プロフィールの QR"].firstMatch
+        XCTAssertTrue(qr.waitForExistence(timeout: 15), "プロフィールの QR が開かない")
+        shoot(app, "88z2-フォロワー0人からプロフィールの QR")
+        qr.buttons.element(boundBy: 0).tap()
+        guard waitUntilGone(qr) else { return XCTFail("プロフィールの QR が閉じない") }
+        app.buttons["followList.tab.following"].firstMatch.tap()
+        let browse = app.buttons["followList.browse"].firstMatch
+        guard browse.waitForExistence(timeout: 10), waitUntilStill(browse, hittable: true) else {
+            return XCTFail("フォロー中0人に「写真を見に行く」が出ない")
+        }
+        shoot(app, "88z3-フォロー中0人")
+        browse.tap()
+        XCTAssertTrue(pollUntil(timeout: 15, what: "ホームへ移る") { app.tabBars.buttons.element(boundBy: 0).isSelected },
+                      "「写真を見に行く」でホームへ移らない")
+    }
+
     /// 見本の通信で、承認済みの会話（夕焼けの人）を開く。開けなければ nil
     private func openDMAttachThread(extra: [String]) -> XCUIApplication? {
         let app = XCUIApplication.jp()

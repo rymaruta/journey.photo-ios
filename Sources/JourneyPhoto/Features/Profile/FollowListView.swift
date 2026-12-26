@@ -38,6 +38,8 @@ struct FollowListView: View {
 
     let userId: String
     let kind: Kind
+    /// マイページで読めている自分のプロフィール（ここでの2回目の取得が失敗しても「プロフィールを送る」を出す）
+    var knownProfile: UserProfile?
 
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var auth: AuthStore
@@ -48,6 +50,9 @@ struct FollowListView: View {
     @State private var lists: [Kind: SocialService.FollowList] = [:]
     /// 題に出す名前（取れなければ一覧の種類を題にする）
     @State private var ownerName: String?
+    /// ここで読めた自分のプロフィール
+    @State private var ownProfile: UserProfile?
+    @State private var showQR = false
     /// 自分がフォローしている人。**取れたときだけ札を出す**
     /// ——取れていないのに「フォローする」と出すと、既にフォロー中の人を押し直させる
     @State private var myFollowing: Set<String>?
@@ -93,6 +98,13 @@ struct FollowListView: View {
     /// 見えている高さ（札の中身の最低の高さ・`ProfileTabSection`）
     @State private var viewport: CGFloat = 0
 
+    /// 「プロフィールを送る」で見せるプロフィール。新しく読めた方を先に。どちらも無ければボタンを出さない
+    private var profileToSend: UserProfile? { Self.profileToSend(loaded: ownProfile, known: knownProfile) }
+
+    nonisolated static func profileToSend(loaded: UserProfile?, known: UserProfile?) -> UserProfile? { loaded ?? known }
+
+    private var isMine: Bool { !userId.isEmpty && userId == auth.userId }
+
     private func users(_ which: Kind) -> [FollowUser] { dropped.follows(lists[which]?.users ?? []) }
     private func total(_ which: Kind) -> Int { lists[which]?.total ?? 0 }
 
@@ -101,7 +113,7 @@ struct FollowListView: View {
     /// 語で探すとき、一覧に載っていない人まで探せるか。**自分のフォロー中だけ**——ほかの人の一覧とフォロワーは、
     /// 全員の ID をサーバーが返さないので、読めている分だけを探す
     private func searchesEveryone(_ which: Kind) -> Bool {
-        which == .following && userId == auth.userId && total(which) > (lists[which]?.users.count ?? 0) && myFollowing != nil
+        which == .following && isMine && total(which) > (lists[which]?.users.count ?? 0) && myFollowing != nil
     }
 
     /// 並べる人（語があれば、当たる人だけ）
@@ -171,6 +183,18 @@ struct FollowListView: View {
             await load()
         }
         .refreshable { await load() }
+        // プロフィールの QR とリンク（マイページの QR と同じ画面）
+        // 読み取った相手をフォローして閉じることがある（下の画面の `onAppear` は来ない）
+        .sheet(isPresented: $showQR, onDismiss: { Task { await refreshMyFollowing() } }) {
+            if let profileToSend { ProfileQRSheet(profile: profileToSend, isPresented: $showQR) }
+        }
+        // だれかをフォローした（この一覧の札、QR で読み取った人、ホームから戻った）のに、フォロー中が0人のまま。
+        // 「まだだれも…」を残さず読み直す
+        .onChange(of: myFollowing) { old, new in
+            if FollowListEmpty.reloads(isMine: isMine, total: lists[.following]?.total, from: old, to: new) {
+                Task { await load() }
+            }
+        }
         // ログイン画面のシート（`SignInSheet`: 閉じるボタン・ログインできたら閉じる、を持つ共通の部品）。
         // 閉じたら読み直す——同じ人で入り直したときは `.task(id: auth.userId)` が走り直さない
         .sheet(item: $signInOpen, onDismiss: { Task { await load() } }) { request in
@@ -253,7 +277,9 @@ struct FollowListView: View {
             ErrorBanner(message: errorMessage, isBusy: isLoading) { Task { await load() } }
                 .padding(.vertical, JPSpace.xs)
         } else if loaded.isEmpty && !isLoading && count == 0 {
-            EmptyState(icon: "person.2", message: L("まだいません", "No one yet"))
+            let empty = FollowListEmpty.of(which, isMine: isMine, hasProfile: profileToSend != nil)
+            EmptyState(icon: "person.2", title: empty.title, message: empty.message, actionTitle: empty.actionTitle,
+                       actionIdentifier: empty.identifier) { act(empty) }
         }
 
         if !needsSignIn, !loaded.isEmpty {
@@ -284,6 +310,15 @@ struct FollowListView: View {
                 .frame(maxWidth: .infinity)
                 .multilineTextAlignment(.center)
                 .padding(.vertical, JPSpace.s)
+        }
+    }
+
+    /// 0人の画面のボタン
+    private func act(_ empty: FollowListEmpty) {
+        switch empty {
+        case .myFollowing: TabRouter.shared.openHomeRoot()
+        case .myFollowers: showQR = true
+        case .theirs: break
         }
     }
 
@@ -401,6 +436,7 @@ struct FollowListView: View {
         if let name = ownerProfile?.displayName, !name.isEmpty {
             ownerName = name
         }
+        if isMine, let ownerProfile { ownProfile = ownerProfile }
         await refreshMyFollowing()
     }
 
@@ -448,6 +484,64 @@ struct FollowListView: View {
             failedFollow = follow
             actionError = (error as? LocalizedError)?.errorDescription
                 ?? L("もう一度お試しください", "Please try again")
+        }
+    }
+}
+
+/// 0人の画面（2026-12-26）。**自分の一覧だけ、次の一手を1つ出す。** ほかの人の0人には、見る人にできることが無い
+enum FollowListEmpty: Equatable {
+    /// 自分がだれもフォローしていない → ホーム（写真と「おすすめの人」が並ぶ）
+    case myFollowing
+    /// 自分のフォロワーがいない → プロフィールの QR とリンク。プロフィールを読めていなければボタンを出さない
+    case myFollowers(canSend: Bool)
+    case theirs
+
+    static func of(_ kind: FollowListView.Kind, isMine: Bool, hasProfile: Bool) -> FollowListEmpty {
+        guard isMine else { return .theirs }
+        switch kind {
+        case .following: return .myFollowing
+        case .followers: return .myFollowers(canSend: hasProfile)
+        }
+    }
+
+    /// 自分のフォロー中を0人と読んだあとで、だれかをフォローしていた（一覧を読み直す）。
+    /// **フォロー中の人が変わったときだけ**。一覧がまだ追いつかず0人と返しても、同じ人なら読み直しを繰り返さない
+    static func reloads(isMine: Bool, total: Int?, from old: Set<String>?, to new: Set<String>?) -> Bool {
+        isMine && total == 0 && new?.isEmpty == false && old != new
+    }
+
+    var title: String? {
+        switch self {
+        case .myFollowing: return L("まだだれもフォローしていません", "Not following anyone yet")
+        case .myFollowers(true): return L("フォロワーはまだいません", "No followers yet")
+        case .myFollowers(false), .theirs: return nil
+        }
+    }
+
+    var message: String {
+        switch self {
+        case .myFollowing: return L("気になる人をフォローすると、新しい写真がホームに並びます",
+                                    "Follow people you like to see their new photos on Home.")
+        case .myFollowers(true): return L("リンクを送ると、友だちがあなたのプロフィールを開けます",
+                                          "Send a link so friends can open your profile.")
+        case .myFollowers(false): return L("フォロワーはまだいません", "No followers yet")
+        case .theirs: return L("まだいません", "No one yet")
+        }
+    }
+
+    var actionTitle: String? {
+        switch self {
+        case .myFollowing: return MyPageEmpty.browseTitle
+        case .myFollowers(true): return L("プロフィールを送る", "Send your profile")
+        case .myFollowers(false), .theirs: return nil
+        }
+    }
+
+    var identifier: String? {
+        switch self {
+        case .myFollowing: return "followList.browse"
+        case .myFollowers: return "followList.sendProfile"
+        case .theirs: return nil
         }
     }
 }

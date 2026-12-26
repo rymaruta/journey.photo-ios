@@ -118,6 +118,23 @@ final class TripPlansModelTests: XCTestCase {
         XCTAssertNotNil(model.errorMessage, "取り直せなかったことを黙っている")
     }
 
+    /// 会話の「＋」: 0件と読めたあとに、別の画面（観光スポットの頁）で作って戻った。札を開き直すと出る。
+    /// そのあと読めない回があっても、一覧は消さない
+    func testTrayReadsPlansMadeElsewhere() async {
+        let env = environment()
+        let model = TripPlansModel()
+        let tray = DMAttachModel()
+        StubProtocol.respond(status: 200, body: #"{"plans":[]}"#)
+        await tray.load(.plan, me: "me", wishKeys: [], plans: model, environment: env)
+        XCTAssertEqual(DMAttachModel.plans(status: model.status, plans: model.plans, me: "me"), .loaded([]))
+        StubProtocol.respond(status: 200, body: #"{"plans":[{"planId":"p1","title":"冬","days":[]}]}"#)
+        await tray.load(.plan, me: "me", wishKeys: [], plans: model, environment: env)
+        XCTAssertEqual(model.plans.map(\.planId), ["p1"], "作って戻っても「まだありません」のまま")
+        StubProtocol.respond(status: 500, body: "")
+        await tray.load(.plan, me: "me", wishKeys: [], plans: model, environment: env)
+        XCTAssertEqual(DMAttachModel.plans(status: model.status, plans: model.plans, me: "me").items?.map(\.planId), ["p1"])
+    }
+
     /// 作ったら**増えた1件**を返す（作った直後にそのプランを開く）。一覧は応答そのもの
     func testCreateReturnsTheNewPlan() async {
         let env = environment()

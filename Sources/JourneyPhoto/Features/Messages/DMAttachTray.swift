@@ -27,6 +27,10 @@ struct DMAttachTray: View {
     let enabled: Bool
     let onRetry: (DMAttach.Tab) -> Void
     let onPost: () -> Void
+    /// 行きたい場所が0件: 観光スポットを探す画面を会話の上に積む
+    let onFindSpots: () -> Void
+    /// 旅行プランが0件: 旅行プランを作る画面を開く
+    let onMakePlan: () -> Void
     let onPickPhoto: (Photo) -> Void
     let onPickSpot: (DMAttach.Spot) -> Void
     let onPickPlan: (TripPlan) -> Void
@@ -127,7 +131,11 @@ struct DMAttachTray: View {
         case .failed:
             failed(.wish)
         case .loaded(let items) where items.isEmpty:
-            ScrollView { EmptyState(icon: nil, title: DMAttach.emptyWishTitle, message: DMAttach.emptyWishMessage) }
+            ScrollView {
+                EmptyState(icon: nil, title: DMAttach.emptyWishTitle, message: DMAttach.emptyWishMessage,
+                           actionTitle: FindSpotsButton.title, actionIdentifier: "dm.attach.findSpots",
+                           action: onFindSpots)
+            }
         case .loaded(let items):
             ScrollView {
                 LazyVStack(spacing: 0) {
@@ -158,7 +166,12 @@ struct DMAttachTray: View {
         case .failed:
             failed(.plan)
         case .loaded(let items) where items.isEmpty:
-            ScrollView { EmptyState(icon: nil, title: DMAttach.emptyPlanTitle, message: DMAttach.emptyPlanMessage) }
+            // 共有できない会話（承認前）では、作っても送れない。訳だけを言い、ボタンは出さない
+            ScrollView {
+                EmptyState(icon: nil, title: DMAttach.emptyPlanTitle, message: planLock ?? DMAttach.emptyPlanMessage,
+                           actionTitle: DMAttach.offersMakePlan(lock: planLock) ? HomePlanEntryText.createAction : nil,
+                           actionIdentifier: "dm.attach.makePlan", action: onMakePlan)
+            }
         case .loaded(let items):
             ScrollView {
                 paneNote(planLock ?? planNote, identifier: planLock == nil ? "dm.attach.planNote" : "dm.attach.planLock")

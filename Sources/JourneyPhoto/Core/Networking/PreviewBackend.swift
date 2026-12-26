@@ -471,6 +471,10 @@ enum PreviewBackend {
         // フォローする・外すは受けたことにするだけ（何も覚えない）
         case ("GET", let p) where followNone && p == ["user", "following"]:
             return .json(["userIds": [String]()])
+        // 自分のフォロワー、フォロー中の一覧も0人（登録したばかりの人の空の画面を撮る・2026-12-26）
+        case ("GET", let p) where followNone && p.count == 3 && p[0] == "users" && p[1] == uid
+            && (p[2] == "followers" || p[2] == "following"):
+            return .json(["users": [[String: Any]](), "total": 0])
         case (let m, let p) where followNone && (m == "POST" || m == "DELETE")
             && p.count == 3 && p[0] == "users" && p[2] == "follow":
             return .json(["following": m == "POST", "followers": 1])

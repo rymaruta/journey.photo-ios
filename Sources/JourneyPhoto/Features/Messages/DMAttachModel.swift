@@ -23,6 +23,8 @@ final class DMAttachModel: ObservableObject {
     @Published private(set) var photoEmpty: DMAttach.PhotoEmpty = .noPosts
     /// 読めた観光スポットの索引（「行きたい」が変わったら、読み直さずに一覧を作り直す・`rebuildSpots`）
     private var spotIndex: [OfficialSpot]?
+    /// 今の一覧を作ったときの「行きたい」の鍵
+    private var spotKeys: Set<String> = []
     /// 「視差効果を減らす」で開いたときの、次の描画を待つ処理（閉じた・開き直したら取り消す。試験のあとに残さない）
     private var settleTask: Task<Void, Never>?
 
@@ -68,20 +70,44 @@ final class DMAttachModel: ObservableObject {
     /// 「行きたい」が変わった（トレイを開いたまま外した・足した）: 読めた索引から一覧を作り直す。まだ読めていなければ何もしない
     func rebuildSpots(keys: Set<String>, siteBase: URL) {
         guard let spotIndex else { return }
+        spotKeys = keys
         spots = .loaded(DMAttach.spots(keys: keys, index: spotIndex, siteBase: siteBase))
     }
 
-    /// 行きたい場所を読む（観光スポットの索引と、自分の「行きたい」の鍵から）。`fetchIndex` は読めなければ nil
+    /// 行きたい場所を読む（観光スポットの索引と、自分の「行きたい」の鍵から）。`fetchIndex` は読めなければ nil。
+    /// もう読めていて鍵だけ違うとき（観光スポットを探す画面で「行きたい」を押して戻った）は、読み直さずに作り直す
     func loadSpots(force: Bool = false, keys: Set<String>, siteBase: URL,
                    fetchIndex: () async -> [OfficialSpot]?) async {
-        guard force || spots.items == nil else { return }
+        guard force || spots.items == nil else {
+            if keys != spotKeys { rebuildSpots(keys: keys, siteBase: siteBase) }
+            return
+        }
         if spots.items == nil { spots = .loading }
         let index = await fetchIndex()
         if let index {
             spotIndex = index
+            spotKeys = keys
             spots = .loaded(DMAttach.spots(keys: keys, index: index, siteBase: siteBase))
         } else if spots.items == nil {
             spots = .failed
+        }
+    }
+
+    /// 札の中身を読む（札を開いた、会話に戻った、「もう一度」）。**読み直すかどうかはここだけで決める**（画面は呼ぶだけ）。
+    /// 写真と行きたい場所は、読めていれば読み直さない。旅行プランは毎回読む: 観光スポットの頁の「旅行プランに入れる」は
+    /// 自分の一覧で作るので、読めているからと読まないと、作って戻っても「まだありません」のまま。
+    /// 読めている一覧は、読む間も失敗しても出したまま（`TripPlansModel.load`）
+    func load(_ tab: DMAttach.Tab, force: Bool = false, me: String?, wishKeys: Set<String>, plans: TripPlansModel,
+              environment: AppEnvironment) async {
+        switch tab {
+        case .photo:
+            await loadPhotos(force: force, me: me) { await ProfileImageFromPhoto.myPhotos(environment: environment) }
+        case .wish:
+            await loadSpots(force: force, keys: wishKeys, siteBase: AppConfig.siteBaseURL) {
+                try? await environment.spots.fetchIndex()
+            }
+        case .plan:
+            await plans.load(environment: environment)
         }
     }
 

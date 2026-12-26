@@ -635,6 +635,7 @@ struct StoryViewerView: View {
                         ToolbarItem(placement: .cancellationAction) { SheetCloseButton() }
                     }
             }
+            .sheetToasts(tabMoves: false)
         }
         .onAppear {
             isForeground = scenePhase == .active
@@ -683,6 +684,7 @@ struct StoryViewerView: View {
                             ToolbarItem(placement: .cancellationAction) { SheetCloseButton() }
                         }
                 }
+                .sheetToasts(tabMoves: false)
                 // 閲覧画面の中から開いたページ。**顔の輪を出さない**（押すと閲覧画面が二重に重なる・`StoryAvatar`）
                 .environment(\.insideStoryViewer, true)
             }
@@ -695,6 +697,7 @@ struct StoryViewerView: View {
                         ToolbarItem(placement: .cancellationAction) { SheetCloseButton() }
                     }
             }
+            .sheetToasts(tabMoves: false)
             // 閲覧画面の中から開いたページ。**顔の輪を出さない**（押すと閲覧画面が二重に重なる・`StoryAvatar`）
             .environment(\.insideStoryViewer, true)
         }
@@ -742,6 +745,7 @@ struct StoryViewerView: View {
                                   seed: StoryInsightsView.Seed.from(viewers: viewers, viewersLoaded: viewersLoaded,
                                                                     replies: replies, repliesLoaded: repliesLoaded))
             }
+            .sheetToasts(tabMoves: false)
         }
     }
 

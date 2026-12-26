@@ -296,7 +296,7 @@ struct MyPageView: View {
         // プロフィールの QR（見せる／読み取るを1枚で切り替える・`ProfileQRView`）
         .sheet(isPresented: $showQR) {
             if let profile = model.profile {
-                NavigationStack { ProfileQRView(profile: profile) }
+                ProfileQRSheet(profile: profile, isPresented: $showQR)
             }
         }
         // 画面写真の試験だけの Pro の案内（`PreviewSession.opensPaywall`・Debug のみ・1度だけ）
@@ -803,14 +803,16 @@ struct MyPageView: View {
         HStack(alignment: .bottom, spacing: MyPageHeaderLayout.statColumnGap) {
             statCell(value: ProfileLine.statValue(model.photoCount), label: L("投稿", "Posts"), unit: ProfileLine.postUnit)
             NavigationLink {
-                FollowListView(userId: model.profile?.userId ?? auth.userId ?? "", kind: .followers)
+                FollowListView(userId: model.profile?.userId ?? auth.userId ?? "", kind: .followers,
+                               knownProfile: model.profile)
             } label: {
                 statCell(value: ProfileLine.statValue(model.followerCount), label: L("フォロワー", "Followers"),
                          unit: ProfileLine.personUnit)
             }
             .buttonStyle(.plain)
             NavigationLink {
-                FollowListView(userId: model.profile?.userId ?? auth.userId ?? "", kind: .following)
+                FollowListView(userId: model.profile?.userId ?? auth.userId ?? "", kind: .following,
+                               knownProfile: model.profile)
             } label: {
                 statCell(value: ProfileLine.statValue(model.followingCount), label: L("フォロー中", "Following"),
                          unit: ProfileLine.personUnit)

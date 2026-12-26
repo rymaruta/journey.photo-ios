@@ -140,7 +140,7 @@ struct StoryReelView: View {
             // （`TripPickerView` と同じ）。ブロックして次の人へ回ると、閲覧画面は作り直されて
             // 自分の知らせを持ち越せない。足元の返信欄（60pt 前後）に重ねない
             .overlay(alignment: .bottom) {
-                ToastOverlay().padding(.bottom, 84)
+                ToastOverlay(tabMoves: false).padding(.bottom, 84)
             }
             .scaleEffect(StoryReel.dragScale(dy: dragY))
             .offset(y: max(0, dragY))

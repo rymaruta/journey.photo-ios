@@ -79,8 +79,6 @@ struct ProfileQRView: View {
         .navigationDestination(item: $opened) { person in
             UserProfileView(userId: person.userId)
         }
-        // シートの中なので、知らせはこの画面の上に出す（「新しい QR コードにしました」）
-        .overlay(alignment: .bottom) { ToastOverlay().padding(.bottom, JPSpace.l) }
         // **前の QR に戻せない操作なので一度聞く**（資料 第10章・「直感的で簡単に」の物差しで確かめを出す所）
         .confirmationDialog(ProfileQRText.renewTitle, isPresented: $confirmingRenew, titleVisibility: .visible) {
             Button(ProfileQRText.renewConfirm) { Task { await renew() } }
@@ -719,5 +717,20 @@ extension ProfileQRScanner: AVCaptureMetadataOutputObjectsDelegate {
         MainActor.assumeIsolated {
             if lastCode != text, gate.accepts(text) { lastCode = text }
         }
+    }
+}
+
+/// プロフィールの QR のシート（マイページと、フォロワー0人の一覧から）。読み取って開いた人の頁の「ほかの人の写真を探す」は
+/// 下の札へ移るので、上に残って行き先を隠さないよう閉じる
+struct ProfileQRSheet: View {
+    let profile: UserProfile
+    @Binding var isPresented: Bool
+    @ObservedObject private var tabRouter = TabRouter.shared
+
+    var body: some View {
+        NavigationStack { ProfileQRView(profile: profile) }
+            // シートの中なので、知らせはここに出す（「新しい QR コードにしました」と、読み取った人の頁から進んだ先の知らせ）
+            .sheetToasts(tabMoves: false)
+            .onChange(of: tabRouter.searchRequests) { _, _ in isPresented = false }
     }
 }
