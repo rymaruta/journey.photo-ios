@@ -3,9 +3,10 @@ import Foundation
 /// AI の答えた名前を、公開の観光スポットに突き合わせる表（2026-12-26）。**迷えば出さない。**
 ///
 /// - 丸ごと同じ名前だけ（含む、似ている、地図にある、では出さない）。そろえ方はサーバーの測る道具（`photo-place-score.ts` の `norm`）と同じ
-/// - 当たりが1件でも、AI の答えた国や地域と食い違えば落とす（「独立広場」ウクライナ → マレーシア、鎌倉の「長谷寺」→ 奈良）
+/// - 当たりが1件でも、AI の答えた国や地域と食い違えば落とす（「独立広場」ウクライナ → マレーシア、鎌倉の「長谷寺」→ 奈良）。
+///   食い違いと言えるのは、同じ段（市どうし、州どうし、県どうし）で違う時だけ。段が違う、台帳に書いていない時は「分からない」
 /// - 日本の名前で見つかれば英語名は見ない（「Jindaiji」は深大寺と甚大寺の2か所）。英語名で当てるのは、地域まで合うときだけ
-/// - 地域が書いていない、読めないときは、その名前の所が台帳に1件だけで、どこにでもある名前（`isCommon`）でないときだけ
+/// - 地域が分からないときは、食い違わない所が1件だけで、どこにでもある名前（`isCommon`）でないときだけ
 /// - 1つに決まらなければ1つも出さない（同じ名前を2枚並べない）
 struct PhotoPlaceNames: Sendable {
 
@@ -13,25 +14,30 @@ struct PhotoPlaceNames: Sendable {
     private let owners: [String: [Int]]
     private let regions: [Region]
     private let japan: JapanAreas
-    /// 国ごとの、台帳にある地域の名前（日本の外）
-    private let abroadStems: [String: Set<String>]
+    /// 国ごとの、台帳にある地域の名前と、その段（日本の外）
+    private let abroad: [String: [String: Set<AbroadAreas.Level>]]
+    /// 国と県が同じ名前の国（シンガポール、マカオ、香港、バチカン市国）。国が合えば地域も合う
+    private let cityStates: Set<String>
 
     /// 観光スポットの国と地域（比べる形）
     private struct Region: Sendable {
         let country: String
-        /// 日本の外の州や市（語尾を外した形）
-        var stems: Set<String> = []
+        /// 日本の外の、段ごとの地域の名前
+        var abroad: [AbroadAreas.Level: Set<String>] = [:]
         /// 日本の県と市
         var japan = JapanAreas.Said()
     }
 
-    private enum Fit { case agrees, unknown, conflicts }
+    private enum Fit {
+        case agrees, unknown, conflicts
+        /// 国が違う
+        case abroad
+    }
 
     init(index: [OfficialSpot], aliases: [String: [String]], offices: [MunicipalOffices.Entry] = MunicipalOffices.bundled) {
         spots = index.filter { !$0.isDraft }
         japan = JapanAreas(offices: offices, spots: spots)
         var owners: [String: [Int]] = [:]
-        var stems: [String: Set<String>] = [:]
         var regions: [Region] = []
         for (i, spot) in spots.enumerated() {
             let bare = spot.name.replacingOccurrences(of: #"[（(].*?[）)]"#, with: "", options: .regularExpression)
@@ -41,16 +47,23 @@ struct PhotoPlaceNames: Sendable {
             let country = spot.isAbroad ? Self.country(spot.region?.country ?? "") : Self.homeKey
             var region = Region(country: country)
             if spot.isAbroad {
-                region.stems = Set([spot.region?.prefecture, spot.region?.city].compactMap { $0 }.flatMap(Self.stems))
-                stems[country, default: []].formUnion(region.stems)
+                region.abroad = AbroadAreas.levels(prefecture: spot.region?.prefecture, city: spot.region?.city, country: country)
             } else {
                 region.japan = japan.read((spot.region?.prefecture ?? "") + (spot.region?.city ?? ""))
             }
             regions.append(region)
         }
         self.owners = owners
-        self.regions = regions
-        abroadStems = stems
+        self.regions = AbroadAreas.filled(regions, keyPath: \.abroad) { $0.country }
+        abroad = Dictionary(grouping: self.regions.filter { !$0.abroad.isEmpty }, by: \.country).mapValues { rows in
+            var levels: [String: Set<AbroadAreas.Level>] = [:]
+            for row in rows { for (level, names) in row.abroad { for name in names { levels[name, default: []].insert(level) } } }
+            return levels
+        }
+        cityStates = Set(spots.filter(\.isAbroad).compactMap { spot in
+            let country = Self.country(spot.region?.country ?? "")
+            return Self.key(spot.region?.prefecture ?? "") == country ? country : nil
+        })
     }
 
     // MARK: 突き合わせ
@@ -65,7 +78,7 @@ struct PhotoPlaceNames: Sendable {
         let byName = owners[Self.key(answer.name)] ?? []
         if let hit = only(byName, answer, name: answer.name) { return hit }
         // 日本の名前で見つかって決まらなかった所は、全部が食い違うときだけ英語名を見る
-        guard byName.allSatisfy({ fit($0, answer) == .conflicts }) else { return nil }
+        guard byName.allSatisfy({ [.conflicts, .abroad].contains(fit($0, answer)) }) else { return nil }
         let agreed = (owners[Self.key(answer.nameEn)] ?? []).filter { fit($0, answer) == .agrees }
         return agreed.count == 1 ? agreed[0] : nil
     }
@@ -73,29 +86,33 @@ struct PhotoPlaceNames: Sendable {
     private func only(_ hits: [Int], _ answer: PhotoPlaceReply.Candidate, name: String) -> Int? {
         let agreed = hits.filter { fit($0, answer) == .agrees }
         if !agreed.isEmpty { return agreed.count == 1 ? agreed[0] : nil }
-        guard hits.count == 1, fit(hits[0], answer) == .unknown, !Self.isCommon(name) else { return nil }
-        return hits[0]
+        // その国に、同じ名前の所が1件だけのとき
+        let there = hits.filter { fit($0, answer) != .abroad }
+        return there.count == 1 && fit(there[0], answer) == .unknown && !Self.isCommon(name) ? there[0] : nil
     }
 
     /// AI の答えた国と地域に、観光スポットの場所が合うか
     private func fit(_ i: Int, _ answer: PhotoPlaceReply.Candidate) -> Fit {
         let region = regions[i]
         let area = Self.key(answer.area)
-        let said = Self.country(answer.country)
+        // 国が空で、地域に国の名前だけを書いた答え（「シンガポール」）
+        let written = Self.country(answer.country), named = Self.country(answer.area)
+        let said = written.isEmpty && (named == Self.homeKey || abroad[named] != nil) ? named : written
         if !said.isEmpty {
             // 香港、マカオ、台湾は、国に「中国」と答えることがある
             let within = said == "中国" && ["香港", "マカオ", "台湾"].contains(region.country) && area.contains(region.country)
-            guard said == region.country || within else { return .conflicts }
+            guard said == region.country || within else { return .abroad }
         }
         let home = said.isEmpty || said == Self.homeKey ? japan.read(answer.area) : JapanAreas.Said()
         if region.country == Self.homeKey { return Self.fit(region.japan, home) }
         // 国が無く、地域が日本のどこか
-        if said.isEmpty, !home.isEmpty { return .conflicts }
-        guard !area.isEmpty else { return .unknown }
-        if region.stems.contains(where: area.contains) { return .agrees }
-        // 同じ国の、ほかの地域の名前
-        let others = abroadStems[region.country] ?? []
-        return others.contains(where: area.contains) ? .conflicts : .unknown
+        if said.isEmpty, !home.isEmpty { return .abroad }
+        let answered = AbroadAreas.read(area, in: abroad[region.country] ?? [:])
+        if answered.contains(where: { name, levels in levels.contains { region.abroad[$0]?.contains(name) == true } }) { return .agrees }
+        // 読めた名前の、どの段でも、こちらの地域と違う
+        let differs = answered.contains { _, levels in levels.allSatisfy { region.abroad[$0] != nil } }
+        if differs { return .conflicts }
+        return !said.isEmpty && cityStates.contains(region.country) ? .agrees : .unknown
     }
 
     private static func fit(_ spot: JapanAreas.Said, _ said: JapanAreas.Said) -> Fit {
@@ -128,17 +145,6 @@ struct PhotoPlaceNames: Sendable {
         let key = key(name)
         return key.isEmpty ? "" : Self.key(countries[key] ?? key)
     }
-
-    /// 日本の外の州や市の、比べる形（かっこ書きと語尾を外す）。1字の名前は当てにしない
-    private static func stems(_ name: String) -> [String] {
-        name.replacingOccurrences(of: #"[（(].*?[）)]"#, with: "", options: .regularExpression)
-            .components(separatedBy: CharacterSet(charactersIn: "/、,")).map { piece in
-                let full = key(piece)
-                guard let suffix = suffixes.first(where: { full.hasSuffix($0) && full.count - $0.count >= 2 }) else { return full }
-                return String(full.dropLast(suffix.count))
-            }.filter { $0.count >= 2 }
-    }
-    private static let suffixes = ["特別市", "広域市", "自治州", "特別自治道", "準州", "地方", "地域", "州", "県", "省", "市", "区", "郡", "道", "府"]
 
     // MARK: どこにでもある名前
 
@@ -175,6 +181,95 @@ struct PhotoPlaceNames: Sendable {
         "chinatown", "main", "street", "station", "port", "harbor", "harbour", "beach", "lake", "island", "hill", "mountain", "clock",
         "lighthouse", "people", "s", "memorial", "monument", "library", "opera", "house", "theatre", "theater", "fort", "wall", "walls",
     ]
+}
+
+/// 日本の外の州、県、市の読み取り。台帳の地域の欄は、国によって州のことも県のこともある
+enum AbroadAreas {
+
+    /// 地域の段。違う段の名前は比べない（「セビリア県」と「アンダルシア州」は食い違いではない）
+    enum Level: Hashable, Sendable {
+        /// 州、地域圏、地方
+        case state
+        /// 県、省、道と、そこに並ぶ大きな市
+        case province
+        /// 語尾の無い地域（イングランド、首都圏）
+        case plain
+        case city
+    }
+
+    private static let states = ["自治州", "準州", "地域圏", "地方", "地域", "州"]
+    private static let provinces = ["特別自治道", "特別自治市", "特別市", "広域市", "直轄市", "自治区", "県", "省", "市", "郡", "道", "府", "区"]
+    private static let suffixes = (states.map { ($0, Level.state) } + provinces.map { ($0, .province) }).sorted { $0.0.count > $1.0.count }
+
+    /// 台帳の1行の地域。国と同じ名前は地域に数えない
+    static func levels(prefecture: String?, city: String?, country: String) -> [Level: Set<String>] {
+        var found: [Level: Set<String>] = [:]
+        for piece in pieces(prefecture) {
+            let (name, level) = cut(PhotoPlaceNames.key(piece))
+            if counts(name, in: country) { found[level ?? .plain, default: []].insert(name) }
+        }
+        for piece in pieces(city) {
+            let name = cut(PhotoPlaceNames.key(piece)).name
+            if counts(name, in: country) { found[.city, default: []].insert(name) }
+            // 「シティ・オブ・ロンドン」は「ロンドン」とも読む
+            let words = piece.components(separatedBy: CharacterSet(charactersIn: "・＝"))
+            if words.count > 1, let last = words.last.map(PhotoPlaceNames.key), last.count >= 3, counts(last, in: country) {
+                found[.city, default: []].insert(last)
+            }
+        }
+        return found
+    }
+
+    private static func counts(_ name: String, in country: String) -> Bool {
+        name.count >= 2 && name != country && name != cut(country).name
+    }
+
+    private static func pieces(_ name: String?) -> [String] {
+        (name ?? "").replacingOccurrences(of: #"[（(].*?[）)]"#, with: "", options: .regularExpression)
+            .components(separatedBy: CharacterSet(charactersIn: "/、,"))
+    }
+
+    /// 語尾を外した名前と、その語尾の段。外すと1字になる名前は外さない
+    private static func cut(_ key: String) -> (name: String, level: Level?) {
+        for (suffix, level) in suffixes where key.hasSuffix(suffix) && key.count - suffix.count >= 2 {
+            return (String(key.dropLast(suffix.count)), level)
+        }
+        return (key, nil)
+    }
+
+    /// 書いていない段を、同じ国の同じ市（や県）の行から補う。行によって違う名前が書いてあれば補わない
+    static func filled<Row>(_ rows: [Row], keyPath: WritableKeyPath<Row, [Level: Set<String>]>, country: (Row) -> String) -> [Row] {
+        var known: [String: [Level: Set<Set<String>>]] = [:]
+        func places(_ row: Row) -> [String] {
+            [Level.city, .province].flatMap { level in (row[keyPath: keyPath][level] ?? []).map { "\(country(row))/\(level)/\($0)" } }
+        }
+        for row in rows {
+            for place in places(row) { for (level, names) in row[keyPath: keyPath] { known[place, default: [:]][level, default: []].insert(names) } }
+        }
+        return rows.map { row in
+            var next = row
+            for place in places(row) {
+                for (level, all) in known[place] ?? [:] where level != .city && all.count == 1 && next[keyPath: keyPath][level] == nil {
+                    next[keyPath: keyPath][level] = all.first
+                }
+            }
+            return next
+        }
+    }
+
+    /// AI の答えた地域（そろえた形）に入っている、台帳の地域の名前と、読める段。長い名前の一部は読まない（「ニューヨーク」の「ヨーク」）
+    static func read(_ area: String, in known: [String: Set<Level>]) -> [(name: String, levels: Set<Level>)] {
+        let hits = known.keys.filter(area.contains)
+        return hits.filter { name in !hits.contains { $0 != name && $0.contains(name) } }.map { name in
+            // 「マラガ県」と書いてあれば、市の「マラガ」とは読まない
+            let rest = area.range(of: name).map { area[$0.upperBound...] } ?? ""
+            let written = suffixes.first { rest.hasPrefix($0.0) }?.0
+            let all = known[name] ?? []
+            guard let written, written != "市" else { return (name, all) }
+            let level: Level = states.contains(written) ? .state : .province
+            return (name, all.contains(level) ? [level] : all)
+        }
+    }
 }
 
 /// 日本の県と市区町村の読み取り（「神奈川県 鎌倉市」「調布」「京都市左京区」「木曽郡大桑村」）

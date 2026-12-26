@@ -48,6 +48,7 @@ final class PhotoPlaceNamesTests: XCTestCase {
         XCTAssertEqual(match("金閣"), ["kinkaku"], "別名")
         XCTAssertEqual(match("", en: "KINKAKUJI", area: "京都府"), ["kinkaku"])
         XCTAssertEqual(match("", en: "zocalo", country: "メキシコ"), [], "英語名だけで、地域が合うと確かめていない")
+        XCTAssertEqual(match("", en: "Tsunoshima Bridge", country: "日本"), [], "日本の所を、地域を確かめずに英語名だけで出した")
         XCTAssertEqual(match("ｶﾗｽ"), ["karasu"])
         XCTAssertEqual(match("ガラス"), [], "濁点を落とした")
         XCTAssertEqual(match("下書きの岬"), [], "公開していない所を出した")
@@ -101,6 +102,51 @@ final class PhotoPlaceNamesTests: XCTestCase {
         XCTAssertEqual(match("エッフェル塔", "Eiffel Tower", "パリ", "フランス"), ["eiffel"])
         XCTAssertEqual(match("エッフェル塔", "Eiffel Tower", "", "フランス"), ["eiffel"])
         XCTAssertEqual(match("エッフェル塔", "Eiffel Tower", "ラスベガス", "アメリカ"), [])
+    }
+
+    /// 食い違いと言えるのは、同じ段で違う時だけ。台帳に地域の無い行、市だけの行、都市国家も、正しい答えなら出す
+    func testMissingOrOtherLevelRegionsAreNotConflicts() throws {
+        let names = PhotoPlaceNames(index: [
+            try spot("merlion", "マーライオン公園", city: "ダウンタウン・コア", country: "シンガポール"),
+            try spot("changi", "チャンギ博物館", prefecture: "シンガポール", city: "シンガポール", country: "シンガポール"),
+            try spot("pietro", "サン・ピエトロ大聖堂", country: "バチカン市国"),
+            try spot("vatican", "バチカン美術館", prefecture: "バチカン市国", country: "バチカン市国"),
+            try spot("matterhorn", "マッターホルン", country: "スイス"),
+            try spot("zermatt", "ツェルマット", prefecture: "ヴァレー州", city: "ツェルマット", country: "スイス"),
+            try spot("guell", "グエル公園", city: "バルセロナ", country: "スペイン"),
+            try spot("sagrada", "サグラダ・ファミリア", prefecture: "カタルーニャ州", city: "バルセロナ", country: "スペイン"),
+            try spot("alcazar", "セビリアのアルカサル", prefecture: "セビリア県", city: "セビリア", country: "スペイン"),
+            try spot("giralda", "ヒラルダの塔", prefecture: "アンダルシア州", city: "セビリア", country: "スペイン"),
+            try spot("malaga", "ヒブラルファロ城", prefecture: "マラガ県", city: "マラガ", country: "スペイン"),
+            try spot("bigben", "ビッグ・ベン", city: "ロンドン", country: "イギリス"),
+            try spot("greenwich", "グリニッジ天文台", prefecture: "イングランド", city: "ロンドン", country: "イギリス"),
+            try spot("edinburgh", "カールトン・ヒル", prefecture: "スコットランド", city: "エディンバラ", country: "イギリス"),
+            try spot("stpaul", "セント・ポール大聖堂", city: "シティ・オブ・ロンドン", country: "イギリス"),
+            try spot("york", "フリック・コレクション", prefecture: "ニューヨーク州", city: "ニューヨーク", country: "アメリカ"),
+            try spot("york-pa", "ヨーク農業博物館", prefecture: "ペンシルベニア州", city: "ヨーク", country: "アメリカ"),
+            try spot("lal-agra", "アーグラ城塞", prefecture: "ウッタル・プラデーシュ州", country: "インド", aliases: ["ラール・キラー"]),
+            try spot("lal-delhi", "赤い城", prefecture: "デリー", country: "インド", aliases: ["ラール・キラー"]),
+            try spot("mysore", "マイソール宮殿", prefecture: "カルナータカ州", country: "インド"),
+        ], aliases: [:], offices: Self.offices)
+        func match(_ name: String, _ area: String, _ country: String) -> [String] {
+            names.match([.init(name: name, area: area, country: country)]).map(\.slug)
+        }
+        XCTAssertEqual(match("マーライオン公園", "シンガポール", "シンガポール"), ["merlion"], "国と同じ名前の地域を、別の地域と数えた")
+        XCTAssertEqual(match("マーライオン公園", "シンガポール", ""), ["merlion"])
+        XCTAssertEqual(match("サン・ピエトロ大聖堂", "バチカン市国", "バチカン市国"), ["pietro"], "都市国家は、国が合えば地域も合う")
+        XCTAssertEqual(match("サン・ピエトロ大聖堂", "ローマ", "イタリア"), [])
+        XCTAssertEqual(match("マッターホルン", "ツェルマット", "スイス"), ["matterhorn"], "地域の書いていない行を落とした")
+        XCTAssertEqual(match("グエル公園", "カタルーニャ州", "スペイン"), ["guell"], "市だけの行を、州の答えで落とした")
+        XCTAssertEqual(match("グエル公園", "アンダルシア州", "スペイン"), [], "同じ市の行から分かる州と違う")
+        XCTAssertEqual(match("ビッグ・ベン", "イングランド", "イギリス"), ["bigben"])
+        XCTAssertEqual(match("ビッグ・ベン", "スコットランド", "イギリス"), [])
+        XCTAssertEqual(match("ビッグ・ベン", "エディンバラ", "イギリス"), [])
+        XCTAssertEqual(match("セビリアのアルカサル", "アンダルシア州", "スペイン"), ["alcazar"])
+        XCTAssertEqual(match("セビリアのアルカサル", "マラガ県", "スペイン"), [], "県どうしが違う")
+        XCTAssertEqual(match("セント・ポール大聖堂", "ロンドン", "イギリス"), ["stpaul"])
+        XCTAssertEqual(match("ヨーク農業博物館", "ニューヨーク", "アメリカ"), [], "「ニューヨーク」を「ヨーク」と読んだ")
+        XCTAssertEqual(match("ラール・キラー", "カルナータカ州", "インド"), [], "同じ国に2か所ある名前を、残った方だけ出した")
+        XCTAssertEqual(match("ラール・キラー", "デリー", "インド"), ["lal-delhi"])
     }
 
     func testReadsJapaneseAreas() throws {
