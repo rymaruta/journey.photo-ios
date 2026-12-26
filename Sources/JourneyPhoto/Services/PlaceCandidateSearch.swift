@@ -182,6 +182,8 @@ final class PlaceCandidateSearch {
         let sureTime = hint?.takenAtIsExact == true && PhotoPlaceHints.isStandaloneCamera(item.prepared.exif?.camera) ? hint?.takenAt : nil
         // 並べ直す物も、消せる物も無ければ、写真ライブラリも読まない
         let around = spots.count > 1 || !sameNames.isEmpty || (sureTime != nil && !spots.isEmpty) ? await hints.whereabouts(for: item, in: items) : []
+        // 止められた回は、手がかりを読み切れていない。その並びを答えにせず、次の回が控えの答えから並べ直す
+        if Task.isCancelled { return .notAsked }
         return .found(PlaceCandidates.fromAI(spots, sameNames: sameNames, around: around, takenAt: sureTime))
     }
 }

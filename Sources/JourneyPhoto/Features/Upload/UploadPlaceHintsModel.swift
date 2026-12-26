@@ -72,7 +72,7 @@ final class UploadPlaceHintsModel: ObservableObject {
                                attaches: attaches)
     }
 
-    /// 同じ日に居た所（同じ投稿の写真と、写真ライブラリの写真の位置）。端末の中だけで使う。
+    /// 同じ日に居た所（同じ投稿の写真と、写真ライブラリの写真の位置）。並べ直しにだけ使い、AI にも地図にも渡さない。
     /// ライブラリは、もう許可があるときだけ読み、長くは待たない
     func whereabouts(for item: PendingPhoto, in items: [PendingPhoto]) async -> [PhotoPlaceHints.Sighting] {
         let shot = Self.shot(item)

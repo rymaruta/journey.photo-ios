@@ -178,15 +178,21 @@ final class PlaceCandidatesTests: XCTestCase {
 
     // MARK: - AI の答えと、同じ日の写真
 
-    private func aiNames(_ slugs: [String], sameNames: [String] = [], _ item: PendingPhoto, _ others: [PendingPhoto] = [],
-                         stay: PhotoPlaceHints.Stay? = nil, day: @escaping (Date) async -> [PhotoPlaceHints.Sighting] = { _ in [] },
-                         readable: Bool = true) async throws -> [String] {
+    private func aiFinder(_ slugs: [String], sameNames: [String] = [], stay: PhotoPlaceHints.Stay? = nil,
+                          day: @escaping (Date) async -> [PhotoPlaceHints.Sighting] = { _ in [] },
+                          readable: Bool = true, asked: @escaping () -> Void = {}) throws -> PlaceCandidateSearch {
         let all = try index()
         func pick(_ slugs: [String]) -> [OfficialSpot] { slugs.compactMap { slug in all.first { $0.slug == slug } } }
         let hints = UploadPlaceHintsModel(findNearby: { _ in [] }, libraryCoordsNear: { _ in stay }, libraryOfDay: day,
                                           canReadLibrary: { readable })
-        let finder = PlaceCandidateSearch(sources: .init(readLines: { _ in [] }, spots: { [] }, catalog: { nil },
-                                                         ai: { _, _ in pick(slugs) }, sameNames: { _ in pick(sameNames) }), hints: hints)
+        return PlaceCandidateSearch(sources: .init(readLines: { _ in [] }, spots: { [] }, catalog: { nil },
+                                                   ai: { _, _ in asked(); return pick(slugs) }, sameNames: { _ in pick(sameNames) }), hints: hints)
+    }
+
+    private func aiNames(_ slugs: [String], sameNames: [String] = [], _ item: PendingPhoto, _ others: [PendingPhoto] = [],
+                         stay: PhotoPlaceHints.Stay? = nil, day: @escaping (Date) async -> [PhotoPlaceHints.Sighting] = { _ in [] },
+                         readable: Bool = true) async throws -> [String] {
+        let finder = try aiFinder(slugs, sameNames: sameNames, stay: stay, day: day, readable: readable)
         _ = await finder.find(for: item, in: [item] + others, attaches: true)
         guard case .found(let cards) = await finder.askAI(for: item, in: [item] + others) else { return ["頼めなかった"] }
         return cards.map(\.name)
@@ -271,6 +277,43 @@ final class PlaceCandidatesTests: XCTestCase {
         XCTAssertEqual(two, [], "近くに2つあって決められない")
         let nothing = try await aiNames(["irabu"], sameNames: ["kiyomizu"], item)
         XCTAssertEqual(nothing, ["伊良部大橋"], "手がかりが無いのに足した")
+        // 別々の答えが同じ所を指した
+        let same = try await aiNames(["irabu", "kiyomizu"], sameNames: ["kiyomizu"], item, day: { [kyoto] _ in [.init(coords: kyoto)] })
+        XCTAssertEqual(same, ["清水寺", "伊良部大橋"], "同じ札が2枚並んだ")
+        let known = try await aiNames(["kiyomizu"], sameNames: ["kiyomizu", "inari"], item, day: { [kyoto] _ in [.init(coords: kyoto)] })
+        XCTAssertEqual(known, ["清水寺"], "近くに2つあるのに、残りの1つに決めた")
+    }
+
+    /// 朝は京都、夕方は山口の日: 夕方の写真からその時間では行けない京都の所は、同じ名前の数にも入れない
+    func testSameNameOutOfReachIsNotCounted() async throws {
+        let day: (Date) async -> [PhotoPlaceHints.Sighting] = { [kyoto, sometime] _ in
+            [.init(coords: kyoto, at: sometime.addingTimeInterval(-8 * 3600)),
+             .init(coords: .init(lat: 34.36, lng: 130.9), at: sometime.addingTimeInterval(-60))]
+        }
+        let camera = photo(takenAt: sometime, exact: true, camera: "SONY ILCE-7M5")
+        let gone = try await aiNames([], sameNames: ["kiyomizu"], camera, day: day)
+        XCTAssertEqual(gone, [], "1分前に山口に居たのに、京都の所を足した")
+        let here = try await aiNames([], sameNames: ["kiyomizu", "tsunoshima"], camera, day: day)
+        XCTAssertEqual(here, ["角島大橋"], "行けない京都の所と数えて、決められなかった")
+    }
+
+    /// 写真ライブラリを読んでいる間に止められた回は、手がかりの無い並びを答えにしない。次の回は、送り直さずに正しい並びを出す
+    func testStoppedWhileReadingTheDayIsNotAnAnswer() async throws {
+        var reads = 0, asked = 0
+        let finder = try aiFinder(["irabu", "kiyomizu"], day: { [kyoto] _ in
+            reads += 1
+            if reads == 1 { try? await Task.sleep(nanoseconds: 20_000_000_000) }
+            return [.init(coords: kyoto)]
+        }, asked: { asked += 1 })
+        let item = photo(takenAt: sometime)
+        let first = Task { await finder.askAI(for: item, in: [item]) }
+        while reads == 0 { await Task.yield() }
+        first.cancel()
+        let stopped = await first.value
+        XCTAssertEqual(stopped, .notAsked)
+        guard case .found(let cards) = await finder.askAI(for: item, in: [item]) else { return XCTFail("答えが無い") }
+        XCTAssertEqual(cards.map(\.name), ["清水寺", "伊良部大橋"])
+        XCTAssertEqual(asked, 1, "写真を送り直した")
     }
 
     /// 並べ直す物が無い、許可が無い、撮った時刻が分からないときは、写真ライブラリを読まない

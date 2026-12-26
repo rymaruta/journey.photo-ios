@@ -8,7 +8,7 @@
         {
           "symbol": "mappin.and.ellipse",
           "title": { "ja": "撮影地の候補が見つかりやすく", "en": "Better place ideas for your photos" },
-          "detail": { "ja": "AI が選んだ候補のうち、同じ日に撮ったほかの写真に近い所を先に出します。同じ名前の場所がいくつかあるときも、近い方を選べるようになりました。ほかの写真の位置は iPhone の中だけで使い、AI には送りません。", "en": "Places picked by AI that are close to your other photos from the same day now come first. When several places share a name, we can pick the one nearby. Your other photos' locations stay on your iPhone and are never sent to AI." }
+          "detail": { "ja": "AI が選んだ候補のうち、同じ日に撮ったほかの写真に近い所を先に出します。同じ名前の場所がいくつかあるときも、近い方を選べるようになりました。電車などで移動している日にも、候補が出やすくなりました。ほかの写真の位置は AI には送りません。", "en": "Places picked by AI that are close to your other photos from the same day now come first. When several places share a name, we can pick the one nearby. You'll also see ideas more often on days you're on the move, like on a train. Your other photos' locations are never sent to AI." }
         }
       ]
     },
