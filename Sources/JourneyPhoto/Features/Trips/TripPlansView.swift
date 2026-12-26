@@ -35,6 +35,8 @@ struct TripPlansView: View {
     @State private var aiIndex: [OfficialSpot] = [] { didSet { aiIndexRevision &+= 1 } }
     /// 台帳を入れ替えた回数（行き先の札の鍵・件数が同じまま中身が替わっても作り直す）
     @State private var aiIndexRevision = 0
+    /// 台帳を読めなかった（札が出ないので、空の画面の文を替える）
+    @State private var aiIndexFailed = false
     /// 「自分で頼む」の行き先の札。台帳か行きたい場所が変わったときだけ、メインの外で作る（`makePlaceChoices`・札 #840）
     @State private var placeChoices: [TripAIPlaceChoice] = []
     /// 今の `placeChoices` を作った鍵。今の鍵と違う間は「作っている」（行き先の列に読み込み中の印を出す）
@@ -108,9 +110,15 @@ struct TripPlansView: View {
                            placeChoicesLoading: placeChoicesKey != currentPlaceChoicesKey,
                            start: startAIAfterSheet,
                            index: aiIndex,
-                           wishlist: wishlist.spotIds)
+                           wishlist: wishlist.spotIds,
+                           loadIndex: loadIndexForAsk)
         }
-        .refreshable { await reload() }
+        .refreshable {
+            // 台帳を読めていなければ、一緒に読み直す（引っぱる動きが途中で止まっても続ける）
+            let ai = aiIndex.isEmpty ? Task { await loadAI() } : nil
+            await reload()
+            await ai?.value
+        }
         // 一覧が取れたら、プランが無くなった旅の途中のもの（保存を止めたあとにプランを消した）を片づける
         .onChange(of: model.status == .loaded ? model.plans.map(\.planId) : nil) { _, ids in
             if let ids { offline.removeOrphanPartials(keeping: Set(ids)) }
@@ -188,8 +196,27 @@ struct TripPlansView: View {
     /// 台帳と今月の回数を読み、札を作る（AI は使わない）
     private func loadAI() async {
         guard auth.userId != nil else { return }
+        await readIndex()
+        await makeSuggestions()
+        await reloadUsage()
+    }
+
+    /// 台帳を読む。取り消された回（画面を離れたなど）は「読めなかった」にしない
+    private func readIndex() async {
         let fetched = try? await environment.spots.fetchIndex()
-        if let fetched { aiIndex = fetched }
+        if let fetched, !fetched.isEmpty { aiIndex = fetched }
+        if !Task.isCancelled || !aiIndex.isEmpty { aiIndexFailed = aiIndex.isEmpty }
+    }
+
+    /// 「自分で頼む」を台帳が空のまま開いた・「もう一度」を押した。読めたら上の札も作る
+    private func loadIndexForAsk() async -> [OfficialSpot] {
+        await readIndex()
+        if !aiIndex.isEmpty, aiSuggestions.isEmpty { Task { await makeSuggestions() } }
+        return aiIndex
+    }
+
+    /// 一覧の上の札を作る
+    private func makeSuggestions() async {
         // 台帳を全部読むので、メインの外で作る（札 #840 と同じ重さ・2026-12-10 判断）
         let spots = aiIndex, wished = wishlist.spotIds
         let base = await OffMain.run { TripAISuggestion.make(spots: spots, wishlist: wished) }
@@ -202,7 +229,6 @@ struct TripPlansView: View {
             TripAISuggestion(kind: s.kind, ask: s.ask, title: s.title, subtitle: s.subtitle,
                              photoSpots: s.photoSpots.map { lookup[$0.spotId] ?? $0 })
         }
-        await reloadUsage()
     }
 
     private func reloadUsage() async {
@@ -363,8 +389,7 @@ struct TripPlansView: View {
             if model.plans.isEmpty {
                 // 空の状態（v2 Components 06: 明朝の見出し → どうすれば埋まるか）
                 EmptyState(title: L("旅行プランはまだありません", "No trips yet"),
-                           message: L("上のカードを押すと、AI が日ごとの日程を作ります。自分で選んで作ることもできます。",
-                                      "Tap a card above and AI makes a day-by-day plan. You can also pick places yourself."))
+                           message: Self.emptyMessage(hasCards: !aiIndexFailed || !aiSuggestions.isEmpty))
                     .padding(.top, JPSpace.xl)
             } else {
                 LazyVStack(spacing: 10) {
@@ -374,6 +399,15 @@ struct TripPlansView: View {
                 }
             }
         }
+    }
+
+    /// 空の画面の文。台帳を読めず上に札が無いときは「上のカード」と言わない
+    nonisolated static func emptyMessage(hasCards: Bool) -> String {
+        hasCards
+            ? L("上のカードを押すと、AI が日ごとの日程を作ります。自分で選んで作ることもできます。",
+                "Tap a card above and AI makes a day-by-day plan. You can also pick places yourself.")
+            : L("「自分で頼む」を押すと、AI が日ごとの日程を作ります。自分で選んで作ることもできます。",
+                "Tap Ask in your own words and AI makes a day-by-day plan. You can also pick places yourself.")
     }
 
     private var chevron: some View {

@@ -89,6 +89,37 @@ final class AuthSessionEndTests: XCTestCase {
         XCTAssertEqual(again, 2, "1回目の印が残って、次のログアウトが効かない")
     }
 
+    /// 通知の宛先を外すほうが終わらなくても（電波が悪い、通知の窓口が返らない）、上限を過ぎたらログアウトする。
+    /// 前は終わるまで待ったので、押してメニューが閉じたあと何も起きなかった
+    func testSignOutFinishesEvenIfReleasingTheDeviceNeverReturns() async {
+        let signOuts = SignOutCounter()
+        let auth = AuthStore(gateway: gateway(signOuts: signOuts))
+        await auth.restore()
+        XCTAssertEqual(auth.userId, "u1", "下ごしらえ: ログイン中になる")
+        let stuck = Gate()
+        let signingOut = auth.startSigningOut(limit: 0.05) { await stuck.wait() }
+        for _ in 0..<200 where auth.isSigningOut { try? await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertNil(auth.userId, "宛先を外すのを待ったまま、ログアウトしない")
+        XCTAssertFalse(auth.isSigningOut)
+        let count = await signOuts.count
+        XCTAssertEqual(count, 1)
+        await stuck.open()
+        await signingOut?.value
+    }
+
+    /// 間に合う回は、宛先を外し終えてからログアウトする（あとだと認証が通らず外せない）
+    func testSignOutWaitsForReleasingTheDevice() async {
+        let auth = AuthStore(gateway: gateway(signOuts: SignOutCounter()))
+        await auth.restore()
+        var userWhileReleasing: String?
+        await auth.startSigningOut {
+            try? await Task.sleep(nanoseconds: 50_000_000)
+            userWhileReleasing = auth.userId
+        }?.value
+        XCTAssertEqual(userWhileReleasing, "u1", "宛先を外し終える前にログアウトした")
+        XCTAssertNil(auth.userId)
+    }
+
     /// 走り終えた後なら、次の期限切れ（入り直した後）でまたログアウトできる
     func testExpiryCanRunAgainAfterTheFirstFinished() async {
         let signOuts = SignOutCounter()

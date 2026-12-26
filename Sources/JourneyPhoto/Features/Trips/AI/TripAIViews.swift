@@ -113,8 +113,12 @@ struct TripAIAskSheet: View {
     let index: [OfficialSpot]
     /// 行きたい場所（おまかせの行き先を決める2番目の手がかり）
     var wishlist: Set<String> = []
+    /// 索引が空で開いたときに読む口（読めなければ空を返す）。渡さなければ読みに行かない
+    var loadIndex: (@MainActor () async -> [OfficialSpot])? = nil
+    @EnvironmentObject private var connectivity: Connectivity
     @Environment(\.dismiss) private var dismiss
     @State private var editing: Slot?
+    @StateObject private var load = TripAIAskLoad()
 
     enum Slot { case place, days, preference }
 
@@ -131,9 +135,12 @@ struct TripAIAskSheet: View {
                     HStack(spacing: JPSpace.xs) {
                         JPTextField(TripAIText.placeholder, text: $ask.extra)
                             // 打った時点で 200 字に切る（`TripAILimits.maxRequest`）
-                            .onChange(of: ask.extra) { _, new in ask.extra = TripAILimits.clipped(new) }
+                            .onChange(of: ask.extra) { _, new in
+                                ask.extra = TripAILimits.clipped(new)
+                                load.cancelPress()
+                            }
                             .submitLabel(.done)
-                            .onSubmit(readExtra)
+                            .onSubmit { readExtra(index) }
                             .accessibilityIdentifier("tripAI.extra")
                     }
                     .jpFieldBox()
@@ -147,30 +154,68 @@ struct TripAIAskSheet: View {
             .navigationTitle(L("自分で頼む", "Ask in your own words"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { SheetCloseButton() } }
-            .safeAreaInset(edge: .bottom) {
-                Button {
-                    readExtra()
-                    let made = ask.withAutoPlace(spots: index, wishlist: wishlist)
-                    guard made.isComplete else {
-                        editing = made.hasPlace ? .days : .place
-                        return
-                    }
-                    dismiss()
-                    start(made)
-                } label: {
-                    Text(L("この内容で作る", "Make it")).jpPillButton(.main(onPhoto: false))
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("tripAI.askStart")
-                .jpBottomBar()
+            .safeAreaInset(edge: .bottom) { bottomBar.viewTypeBoundary() }
+            .onAppear {
+                if ask.days == nil { editing = .days }
+                loadIfNeeded()
             }
-            .onAppear { if ask.days == nil { editing = .days } }
         }
     }
 
+    /// 「この内容で作る」。索引を読めなかったときだけ、上にわけと「もう一度」を出す
+    private var bottomBar: some View {
+        VStack(spacing: JPSpace.xs) {
+            if load.hasFailed, index.isEmpty {
+                JPStateBand(kind: connectivity.isOffline ? .offline : .partial, title: TripAIAskLoadText.failed,
+                            message: ErrorBanner.defaultMessage, isBusy: load.isLoading,
+                            actionIdentifier: "tripAI.askRetry", action: loadIfNeeded)
+            }
+            Button(action: pressMake) {
+                Text(load.isWaiting ? TripAIAskLoadText.loading : L("この内容で作る", "Make it"))
+                    .jpPillButton(.main(onPhoto: false))
+            }
+            .buttonStyle(.plain)
+            .disabled(load.isWaiting)
+            .opacity(load.isWaiting ? 0.6 : 1)
+            .accessibilityIdentifier("tripAI.askStart")
+        }
+        .jpBottomBar()
+        // 閉じたあとに読めても、作り始めない
+        .onDisappear { load.cancelPress() }
+    }
+
+    /// 「この内容で作る」を押した。索引をまだ読めていなければ、読めてから続ける
+    private func pressMake() {
+        guard index.isEmpty, loadIndex != nil else { return make(with: index) }
+        readExtra(index)
+        guard ask.days != nil else {
+            editing = .days
+            return
+        }
+        load.press()
+        loadIfNeeded()
+    }
+
+    private func loadIfNeeded() {
+        guard index.isEmpty, let loadIndex else { return }
+        Task { await load.load(loadIndex, make: make(with:)) }
+    }
+
+    /// 行き先を決めて作り始める。足りない札があれば、その列を開く
+    private func make(with spots: [OfficialSpot]) {
+        readExtra(spots)
+        let made = ask.withAutoPlace(spots: spots, wishlist: wishlist)
+        guard made.isComplete else {
+            editing = made.hasPlace ? .days : .place
+            return
+        }
+        dismiss()
+        start(made)
+    }
+
     /// 足した1行から、行き先・日数・好みを読み直す（読めた札だけ替える）
-    private func readExtra() {
-        let read = TripAIAsk.reading(ask.extra, spots: index)
+    private func readExtra(_ spots: [OfficialSpot]) {
+        let read = TripAIAsk.reading(ask.extra, spots: spots)
         if read.hasPlace { ask.place = read.place; ask.prefectures = read.prefectures; ask.cities = read.cities; ask.mustSpotIds = [] }
         if let d = read.days { ask.days = d }
         if let p = read.preference { ask.preference = p }
@@ -178,7 +223,10 @@ struct TripAIAskSheet: View {
 
     private func slot(_ s: Slot, _ title: String, _ value: String?) -> some View {
         let need = value == nil
-        return Button { editing = editing == s ? nil : s } label: {
+        return Button {
+            load.cancelPress()
+            editing = editing == s ? nil : s
+        } label: {
             VStack(alignment: .leading, spacing: 0) {
                 Text(title).font(JPFont.eyebrow).foregroundStyle(WebTheme.text3)
                 Text(value ?? L("選んでください", "Choose"))
@@ -222,7 +270,10 @@ struct TripAIAskSheet: View {
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: JPSpace.xs) {
                 ForEach(Array(options.enumerated()), id: \.offset) { _, o in
-                    Button(action: o.1) {
+                    Button {
+                        load.cancelPress()
+                        o.1()
+                    } label: {
                         Text(o.0)
                             .jpOutlineButton(.inline)
                     }
@@ -230,7 +281,7 @@ struct TripAIAskSheet: View {
                     .accessibilityIdentifier("tripAI.choice")
                 }
                 // 行き先の候補を作っている間（台帳を全部読むのでメインの外で作る）。「おまかせ」だけで終わりに見せない
-                if s == .place, placeChoicesLoading {
+                if s == .place, placeChoicesLoading || load.isLoading {
                     ProgressView()
                         .controlSize(.small)
                         .tint(WebTheme.text3)

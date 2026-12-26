@@ -179,7 +179,8 @@ struct AskScreen: View {
                 }
             }
             .modifier(AskPlanFlow(ask: $planAsk, index: officialSpots, placeChoices: placeChoices,
-                                  placeChoicesLoading: placeChoicesKey != placeChoicesTaskKey))
+                                  placeChoicesLoading: placeChoicesKey != placeChoicesTaskKey,
+                                  loadIndex: loadIndex))
             .background {
                 if let planJob { AskPlanJobWatch(job: planJob) { settle(planJob, $0) } }
             }
@@ -638,9 +639,8 @@ struct AskScreen: View {
         #endif
     }
 
-    /// 観光スポットの索引と公開の写真（控えがあれば通信しない）
-    /// 段ごとに `DetailPullProbe.stamp` の印を付ける（UI テストの事実取りだけ・札 #837。ふだんは何もしない）
-    private func load() async {
+    /// 観光スポットの索引をまだ読めていなければ読む（読めなければ空）。旅行プランの頼みのシートの「もう一度」も使う
+    private func loadIndex() async -> [OfficialSpot] {
         if officialSpots.isEmpty,
            let result = await SpotPrefectureIndex.loaded({ try await environment.spots.fetchIndex(force: false) }),
            let spots = result.spots {
@@ -649,6 +649,13 @@ struct AskScreen: View {
             AskSpotIndexCache.warm(spots)
             DetailPullProbe.stamp("spotsSet")
         }
+        return officialSpots
+    }
+
+    /// 観光スポットの索引と公開の写真（控えがあれば通信しない）
+    /// 段ごとに `DetailPullProbe.stamp` の印を付ける（UI テストの事実取りだけ・札 #837。ふだんは何もしない）
+    private func load() async {
+        _ = await loadIndex()
         if !photosLoaded {
             // 取るのは控えの公開一覧、「見せない」を掛けるのはメインの外（`AskPhotoSource`・札 #837）
             let gallery = environment.gallery, snapshot = hidden.snapshot
@@ -785,6 +792,10 @@ struct AskPlanFlow: ViewModifier {
     let index: [OfficialSpot]
     let placeChoices: [TripAIPlaceChoice]
     var placeChoicesLoading = false
+    /// 索引が空のまま開いたシートから読み直す口（読めなければ空）
+    let loadIndex: @MainActor () async -> [OfficialSpot]
+    /// シートから読めた索引。すぐ作り始めるので、`index` に届くのを待たない
+    @State private var loadedIndex: [OfficialSpot] = []
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var auth: AuthStore
     @EnvironmentObject private var wishlist: WishlistStore
@@ -798,7 +809,8 @@ struct AskPlanFlow: ViewModifier {
             .sheet(isPresented: Binding(get: { ask != nil }, set: { if !$0 { ask = nil } })) {
                 if let ask {
                     TripAIAskSheet(ask: ask, placeChoices: placeChoices, placeChoicesLoading: placeChoicesLoading,
-                                   start: startAfterSheet, index: index, wishlist: wishlist.spotIds)
+                                   start: startAfterSheet, index: index, wishlist: wishlist.spotIds,
+                                   loadIndex: loadIndexForSheet)
                 }
             }
             .navigationDestination(isPresented: $showJob) {
@@ -806,12 +818,18 @@ struct AskPlanFlow: ViewModifier {
             }
     }
 
+    private func loadIndexForSheet() async -> [OfficialSpot] {
+        loadedIndex = await loadIndex()
+        return loadedIndex
+    }
+
     /// シートが閉じ切ってから日程の画面を積む（閉じている途中に積むと捨てられる・`TripPlansView` と同じ）
     private func startAfterSheet(_ ask: TripAIAsk) {
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 350_000_000)
             guard let owner = auth.userId else { return }
-            let backend = TripAIJobs.Backend.live(environment: environment, auth: auth, owner: owner, index: index,
+            let backend = TripAIJobs.Backend.live(environment: environment, auth: auth, owner: owner,
+                                                  index: index.isEmpty ? loadedIndex : index,
                                                   wishlist: wishlist.spotIds, connectivity: connectivity)
             job = TripAIJobs.shared.start(ask, owner: owner, usage: nil, backend: backend)
             showJob = true
