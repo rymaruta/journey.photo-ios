@@ -160,6 +160,11 @@ actor OfficialSpotService {
             let wanted = Set(keys.compactMap(SavedSpotKey.slug(fromOfficial:)))
             return wanted.isEmpty || wanted.isSubset(of: Set(rows.map(\.slug)))
         }
+
+        /// プランの観光スポットが全部載っているか
+        func covers(spotIds: Set<String>) -> Bool {
+            spotIds.isEmpty || spotIds.isSubset(of: Set(rows.map(\.spotId)))
+        }
     }
 
     /// `fetchIndex` と同じ読み方で、前回の分かも返す。
@@ -193,6 +198,14 @@ actor OfficialSpotService {
             if let cached { return IndexRead(rows: withLoadedDetails(cached), isPrevious: true) }
             throw APIError.unreachable
         }
+    }
+
+    /// 前回の索引で足りる（要る所が全部載っている）ならすぐ返し、**足りない時だけ**続けている通信の終わりまで待つ。
+    /// 最新を読めなければ前回の分を返す
+    func fetchIndex(ifPrevious isEnough: @Sendable (IndexRead) -> Bool) async throws -> [OfficialSpot] {
+        let read = try await readIndex()
+        guard read.isPrevious, !isEnough(read) else { return read.rows }
+        return ((try? await readIndex(waitsForLatest: true)) ?? read).rows
     }
 
     /// いまの索引だけ。通信の終わりまで待ち、前回の分しか読めなければ nil（答えがプランなどに残る所に使う）

@@ -333,6 +333,65 @@ final class SpotWeakSignalTests: XCTestCase {
         XCTAssertEqual(count(indexPath), 1, "読んだばかりなのに取り直している")
     }
 
+    /// 🔴 端末に保存する旅: 画面が前回の索引を持っていても、前回に無い観光スポットを名前も位置も無いまま保存しない
+    @MainActor
+    func testOfflineTripIsPlannedWithTheLatestIndex() async throws {
+        serve(index: try Self.beforeTokyo)
+        try await Self.readToTheEnd(service())
+        serve()
+        let gate = slowGate()
+        let spots = service(gate)
+        let previous = try await spots.fetchIndex()
+        XCTAssertEqual(previous.map(\.slug), ["versailles"])
+        AppConfig.testOverrides = [
+            "JPEnvironmentName": "staging", "JPSiteBaseURL": "https://site.example.test",
+            "JPUserApiBaseURL": "https://api.example.test", "JPCognitoUserPoolId": "pool",
+            "JPCognitoClientId": "client", "JPCognitoRegion": "ap-northeast-1",
+        ]
+        defer { AppConfig.testOverrides = nil }
+        let environment = AppEnvironment(tokenProvider: StubTokenProvider(token: "t"), spots: spots)
+        func plan(_ ids: [String]) -> TripPlan {
+            TripPlan(planId: "p", title: "旅", startDate: nil, endDate: nil,
+                     days: [TripDay(items: ids.map { .spot(spotId: $0, note: nil) })])
+        }
+        // 前回の索引に全部あるプランは、通信を待たない
+        let known = await OfflineTripLive.plannedStops(plan: plan(["sp_paris0000001"]), environment: environment,
+                                                       index: previous, places: [])
+        XCTAssertEqual(known.stops.count, 1)
+        XCTAssertEqual(count(indexPath), 0)
+
+        await gate.open()
+        let planned = await OfflineTripLive.plannedStops(plan: plan(["sp_paris0000001", "sp_tokyo000001"]),
+                                                         environment: environment, index: previous, places: [])
+        XCTAssertEqual(planned.stops.map(\.coords?.lat), [48.80, 35.68], "位置の無い場所を保存しようとしている")
+        XCTAssertTrue(planned.index.contains { $0.name == "東京駅" }, "作例と地図に渡す索引が前回のまま")
+
+        // 最新を読めない回は、手元の分で保存する
+        goOffline()
+        let offline = await OfflineTripLive.plannedStops(plan: plan(["sp_paris0000001", "sp_tokyo000001"]),
+                                                         environment: AppEnvironment(tokenProvider: StubTokenProvider(token: "t"),
+                                                                                     spots: service()),
+                                                         index: previous, places: [])
+        XCTAssertEqual(offline.stops.map(\.coords?.lat), [48.80, nil])
+    }
+
+    /// 日程の画面・行きたい場所からの旅行プラン: 前回の索引で足りればすぐ、足りない時だけ最新を待つ
+    func testFetchIndexWaitsOnlyWhenThePreviousOneIsNotEnough() async throws {
+        try await openedBefore(index: try Self.beforeTokyo)
+        serve()
+        let gate = slowGate()
+        let spots = service(gate)
+        let enough = try await spots.fetchIndex(ifPrevious: { $0.covers(spotIds: ["sp_paris0000001"]) })
+        XCTAssertEqual(enough.count, 1)
+        XCTAssertEqual(count(indexPath), 0, "足りているのに通信を待っている")
+        await gate.open()
+        let latest = try await spots.fetchIndex(ifPrevious: { $0.covers(spotIds: ["sp_tokyo000001"]) })
+        XCTAssertEqual(latest.count, 2, "プランの観光スポットが無い前回の索引で済ませている")
+        goOffline()
+        let offline = try await service().fetchIndex(ifPrevious: { $0.covers(spotIds: ["sp_gone"]) })
+        XCTAssertEqual(offline.count, 2, "最新を読めない回に、前回の索引まで失っている")
+    }
+
     /// 写真の詳細: 分からない回を「スポットなし」と覚えない。索引を読めて無ければ覚える
     func testPhotoSpotIsNotRememberedWhenUnknown() async throws {
         try await openedBefore(index: try Self.beforeTokyo)

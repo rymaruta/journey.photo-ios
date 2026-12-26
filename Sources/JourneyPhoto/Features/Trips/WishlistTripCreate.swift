@@ -45,12 +45,9 @@ struct WishlistTripCreateCover: View {
 
     /// 索引と公開の写真を読む（どちらもサービスが控えを持つ。作る流れの①と同じ読み方）
     private func load() async {
-        var read = try? await environment.spots.readIndex()
         // 前回の索引に無い「行きたい」があれば、続けている通信を待つ（黙ってプランから落とさない）
-        if let previous = read, previous.isPrevious, !previous.covers(wishlist: wishlist.spotIds) {
-            read = (try? await environment.spots.readIndex(waitsForLatest: true)) ?? previous
-        }
-        let index = read?.rows ?? []
+        let wanted = wishlist.spotIds
+        let index = (try? await environment.spots.fetchIndex(ifPrevious: { $0.covers(wishlist: wanted) })) ?? []
         let photos = (try? await environment.gallery.fetchPhotos()) ?? []
         guard !Task.isCancelled else { return }
         // 撮影地の行は公開の写真を全部なめるので、主スレッドの外で作る（2026-12-14 軽量化・札 #899）。

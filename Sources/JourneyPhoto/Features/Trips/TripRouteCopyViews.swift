@@ -36,7 +36,9 @@ struct TripRouteCopyBar: View {
         .task(id: book.photos.map(\.id)) {
             // 撮影地の文字があれば必ず1か所は置ける。無いときだけ、写真と観光スポットの結びを読んで決める
             guard !TripRouteCopy.hasNamedPlace(book.photos) else { return }
-            let route = await TripRouteCopyLoader.route(of: book, photos: book.photos, environment: environment)
+            // 出すかを決めるだけなので、前回の索引でもよい（作る時は `TripRouteCopyCover` がいまの索引を読む）
+            let route = await TripRouteCopyLoader.route(of: book, photos: book.photos, environment: environment,
+                                                        allowsPrevious: true)
             guard !Task.isCancelled else { return }
             foundSpot = route.map { !$0.isEmpty } ?? false
         }
@@ -170,9 +172,12 @@ private struct TripRouteCopyCover: View {
 /// （名前の分かる観光スポットまで撮影地として入れてしまうので、読めないまま作らない）
 @MainActor
 private enum TripRouteCopyLoader {
-    static func route(of book: TripBook.Trip, photos: [Photo], environment: AppEnvironment) async -> TripRouteCopy.Route? {
-        // 前回の索引では作らない（あとから公開された観光スポットが撮影地の名前になり、プランに残る）
-        guard let index = await environment.spots.latestIndex() else { return nil }
+    /// - Parameter allowsPrevious: プランを作る時は false。前回の索引では作らない
+    ///   （あとから公開された観光スポットが撮影地の名前になり、プランに残る）
+    static func route(of book: TripBook.Trip, photos: [Photo], environment: AppEnvironment,
+                      allowsPrevious: Bool = false) async -> TripRouteCopy.Route? {
+        let spots = environment.spots
+        guard let index = allowsPrevious ? try? await spots.fetchIndex() : await spots.latestIndex() else { return nil }
         let aliases = await environment.spots.fetchAliases()
         let links = await environment.spots.fetchPhotoLinks()
         guard !Task.isCancelled else { return nil }

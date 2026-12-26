@@ -11,9 +11,14 @@ enum OfflineTripLive {
 
     /// 保存の前の下ごしらえ: 索引の行に詳細（時刻帯・写真）を重ねてから場所を並べる。
     /// **時刻帯が無いと、時刻帯が複数ある国の光の時刻を決められない**（`SunTimes.timeZone(named:country:)`）
+    ///
+    /// 渡された索引に無い観光スポットがあれば、いまの索引を読んでから並べる（電波が弱い回の前回の索引のままだと、
+    /// 名前も位置も無い場所が端末に残り、旅先の圏外で直せない）。読めなければ渡された分で保存する
     static func plannedStops(plan: TripPlan, environment: AppEnvironment, index: [OfficialSpot],
                              places: [DerivedSpot.Place]) async -> (stops: [OfflineTripPlan.Stop], index: [OfficialSpot]) {
         let ids = TripPlanEdit.spotIds(in: plan.days)
+        var index = index
+        if !ids.isSubset(of: Set(index.map(\.spotId))), let latest = await environment.spots.latestIndex() { index = latest }
         let needed = index.filter { ids.contains($0.spotId) }
         let detailed = needed.isEmpty ? index : await environment.spots.withDetails(index, for: needed)
         return (OfflineTripPlan.stops(of: plan, index: detailed, places: places), detailed)
