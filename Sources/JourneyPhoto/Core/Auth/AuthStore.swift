@@ -696,7 +696,7 @@ final class AuthStore: ObservableObject {
             errorMessage = nil
         }
         // 確認が済んだ・別のアカウントが確認済みで、このコードを入れる画面に続きは無い
-        if ok || lastFailure == .aliasExists { signUpResume.forget(username: username) }
+        if ok || lastFailure == .aliasExists { signUpResume.forget(username: username, verified: ok) }
         // 別のアカウントがこのメールで確認済み（同じ人が登録し直した）。次の手を言う
         if lastFailure == .aliasExists {
             errorMessage = L("このメールアドレスはすでに登録されています。そのアカウントでログインするか、パスワードを再設定してください",

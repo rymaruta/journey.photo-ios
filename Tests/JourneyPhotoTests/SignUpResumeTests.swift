@@ -165,6 +165,86 @@ final class SignUpResumeTests: XCTestCase {
         XCTAssertEqual(SignInRecovery.notice(forUnusable: .userNotFound), SignInRecovery.unusableSignUpNotice)
     }
 
+    /// その文は読み上げでも伝える（ログインの欄へ画面が替わるため）
+    func testUnusableSignUpIsAnnounced() {
+        var spoken: [String] = []
+        let shown = SignInView.unusableNotice(for: .invalidParameter) { spoken.append($0) }
+        XCTAssertEqual(spoken, [shown])
+        XCTAssertEqual(shown, SignInRecovery.alreadyConfirmedNotice)
+    }
+
+    /// 送り直せず、前のコードで続ける回も覚える。期限は前に送ったときから数え、延ばさない
+    func testEarlierCodeIsRememberedWithoutExtending() throws {
+        let now = Date()
+        let sent = now.addingTimeInterval(-3600 * 23)
+        let pending = PendingVerificationStore(defaults: defaults)
+        relaunched().rememberEarlierCode(email: email, in: pending, now: now)
+        XCTAssertNil(relaunched().current(now: now), "登録の控えが無いのに続きを作った")
+        pending.remember(email: email, username: "id-1", now: sent)
+        relaunched().rememberEarlierCode(email: email, in: pending, now: now)
+        let resume = try XCTUnwrap(relaunched().current(now: now), "アプリが終わると、前のコードで続けられない")
+        XCTAssertEqual(resume.username, "id-1")
+        XCTAssertEqual(resume.codeSentAt.timeIntervalSince(sent), 0, accuracy: 0.01)
+        XCTAssertNil(relaunched().current(now: now.addingTimeInterval(3600)), "期限が延びた")
+    }
+
+    // MARK: 出口
+
+    /// 続きから開いた画面は、開いた元の「閉じる」「戻る」のあるバーを残し、払って閉じられ、ログインの欄へも行ける。
+    /// いま登録した本人の画面は今までどおり（バーを隠し、左上の丸だけ）
+    func testResumedCodeScreenKeepsItsExits() {
+        let resumed = SignInView.CodeExits(resumed: true)
+        XCTAssertTrue(resumed.bar, "画面いっぱいで開くと、閉じる口が無い")
+        XCTAssertTrue(resumed.signInLine, "マイページで、ログインの欄へ行けない")
+        XCTAssertFalse(resumed.backButton, "戻るが2つ並ぶ")
+        XCTAssertEqual(resumed.swipe, .close)
+        let fresh = SignInView.CodeExits(resumed: false)
+        XCTAssertFalse(fresh.bar)
+        XCTAssertTrue(fresh.backButton)
+        XCTAssertFalse(fresh.signInLine)
+        XCTAssertEqual(fresh.swipe, .hold)
+    }
+
+    // MARK: ほかに開いているログインの画面（マイページのタブとシートなど）
+
+    /// 確認が済んだら、メールを入れたログインの欄へ
+    func testOtherScreenFollowsVerification() async {
+        await signedUp()
+        let auth = auth()
+        XCTAssertEqual(auth.signUpResume.follow(showing: "id-1", acting: false), .stay, "終わっていないのに動いた")
+        _ = await auth.confirmSignUp(username: "id-1", code: "482913")
+        XCTAssertEqual(auth.signUpResume.follow(showing: "id-1", acting: false), .signIn(verifiedEmail: email))
+        XCTAssertEqual(auth.signUpResume.follow(showing: "id-1", acting: true), .stay, "確かめている本人の画面を動かした")
+        XCTAssertEqual(auth.signUpResume.follow(showing: nil, acting: false), .stay)
+        XCTAssertEqual(auth.signUpResume.follow(showing: "id-2", acting: false), .stay)
+    }
+
+    /// やめた・ログインした・使えない登録だった回もログインの欄へ（メールは入れない）
+    func testOtherScreenFollowsLeaving() async {
+        for leave in [{ $0.signUpResume.forget() },
+                      { await $0.signIn(email: "b@example.com", password: "x") }] as [@MainActor (AuthStore) async -> Void] {
+            await signedUp()
+            let auth = auth()
+            await leave(auth)
+            XCTAssertEqual(auth.signUpResume.follow(showing: "id-1", acting: false), .signIn(verifiedEmail: nil))
+        }
+        await signedUp()
+        let auth = auth(resend: .userNotFound)
+        _ = await auth.resendSignUpCode(username: "id-1", email: email)
+        XCTAssertEqual(auth.signUpResume.follow(showing: "id-1", acting: false), .signIn(verifiedEmail: nil))
+    }
+
+    /// 別の登録に替わったら、その続きへ。送り直しただけ（同じ登録）では動かさない
+    func testOtherScreenFollowsAnotherSignUp() throws {
+        let store = relaunched()
+        store.remember(email: "old@example.com", username: "old")
+        store.remember(email: "old@example.com", username: "old")
+        XCTAssertEqual(store.follow(showing: "old", acting: false), .stay)
+        store.remember(email: email, username: "id-1")
+        XCTAssertEqual(store.follow(showing: "old", acting: false), .resume(try XCTUnwrap(store.current())))
+        XCTAssertEqual(store.follow(showing: "id-1", acting: false), .stay)
+    }
+
     // MARK: 登録のあとの続き（#1084）と合わせて
 
     /// 開き直してホームの札から入り、コードのあとログインすると、押した札の画面へ進む

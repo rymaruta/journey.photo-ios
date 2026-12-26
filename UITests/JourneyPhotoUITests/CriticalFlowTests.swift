@@ -1020,6 +1020,43 @@ final class CriticalFlowTests: JPUITestCase {
         XCTAssertTrue(waitForPredicate(submit, "enabled == true", timeout: 5), "パスワードを入れてもログインを押せない")
     }
 
+    /// **続きから開いた確認コードの画面で、出口が無くならない**（2026-12-26 確かめ役の指摘）。画面いっぱいのストーリーの側で
+    /// 「閉じる」が押せて、閉じても続きは残る。「ログイン」を押すとログインの欄へ移り、先に開いていたマイページもそろう
+    func testResumedSignUpKeepsCloseAndSignIn() {
+        let app = launch(["-JPPreviewResumeSignUp", "YES"], signedIn: false)
+        let code = app.textFields["signin.code"].firstMatch
+        let email = app.textFields["signin.email"].firstMatch
+        tab(app, 4)
+        XCTAssertTrue(code.waitForExistence(timeout: 20), "確認コードの画面から始まらない")
+        XCTAssertFalse(app.buttons["signin.code.back"].exists, "続きの画面に左上の丸が出ている")
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "開いただけでキーボードが下のタブを隠した")
+        attach(app, "登録の続き（マイページ）")
+
+        for closes in [true, false] {
+            tab(app, 2)
+            let story = app.descendants(matching: .any)["post.choice.story"].firstMatch
+            XCTAssertTrue(story.waitForExistence(timeout: 15), "投稿とストーリーの切り替えが無い")
+            story.tap()
+            let close = app.navigationBars.buttons["閉じる"].firstMatch
+            XCTAssertTrue(close.waitForExistence(timeout: 10), "画面いっぱいの確認コードの画面に「閉じる」が無い")
+            XCTAssertTrue(close.isHittable)
+            if closes {
+                attach(app, "登録の続き（画面いっぱい）")
+            } else {
+                XCTAssertTrue(code.exists, "閉じただけで続きが消えた")
+                let signIn = app.buttons["signin.switch"].firstMatch
+                XCTAssertTrue(signIn.waitForExistence(timeout: 5), "ログインの欄へ行く口が無い")
+                signIn.tap()
+                XCTAssertTrue(email.waitForExistence(timeout: 10), "「ログイン」を押してもログインの欄へ移らない")
+            }
+            close.tap()
+            XCTAssertTrue(close.waitForNonExistence(timeout: 10), "「閉じる」を押しても閉じない")
+        }
+        tab(app, 4)
+        XCTAssertTrue(email.waitForExistence(timeout: 10), "続きをやめたのに、マイページに確認コードの画面が残っている")
+        XCTAssertFalse(code.exists)
+    }
+
     /// **ログインに失敗した文は、欄のすぐ上に見える所で出る**（2026-11-23・模型 NL2x「失敗の文が下端より下に押し出されて見えない」）。
     /// 違うパスワードでログイン → 失敗の文（`signin.error`）が出る・キーボードを下ろした1画面で送らずに見える・メールの欄のすぐ上・
     /// 主ボタンも1画面に残る。

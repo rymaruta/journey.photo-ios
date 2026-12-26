@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 /// 確認コード待ちの登録の続き（2026-12-26 判断）。
@@ -24,17 +25,38 @@ struct SignUpResume: Codable, Equatable {
 ///
 /// - 置き場は Application Support のファイル。鍵を開けるまで読めない守りを付け、バックアップから外す。
 ///   UserDefaults にはメールを平文で置かない決まり（`PendingVerification.key`）で、鍵束（Keychain）はアプリを消しても残る
-/// - 消すとき: 確認が済んだ、ログインした、別の登録を始めた（上書き）、24時間たった、本人が確認コードの画面から戻った・
-///   メールアドレスを変えた
+/// - 消すとき: 確認が済んだ、ログインした、別の登録を始めた（上書き）、24時間たった、本人が続きの画面で「ログイン」か
+///   「メールアドレスを変える」を押した。閉じる・戻る・下へ払うでは残す
+/// - 消えた・替わったことは `ended` で伝える。ログインの画面は、マイページのタブとシートなど同時に2つ以上あることがある
 /// - `current` は描くたびに呼ばれるので、ファイルを読むのは1回だけ
 @MainActor
-final class SignUpResumeStore {
+final class SignUpResumeStore: ObservableObject {
 
     #if DEBUG
     static let shared = SignUpResumeStore(preview: PreviewSession.signUpResume)
     #else
     static let shared = SignUpResumeStore()
     #endif
+
+    /// 続きが終わった知らせ
+    struct Ended: Equatable {
+        let username: String
+        /// 確認が済んで終わった回のメール（やめた・替わった・ログインした回は nil）
+        let verifiedEmail: String?
+    }
+
+    /// 開いたままの確認コードの画面が、`ended` を受けてすること
+    enum Follow: Equatable {
+        case stay
+        /// ログインの欄へ。確認が済んでいたら、そのメールを入れる
+        case signIn(verifiedEmail: String?)
+        /// 別の登録に替わった。その続きに替える
+        case resume(SignUpResume)
+    }
+
+    /// いちばん最後に終わった続き。**描いている最中に呼ばれる `current` では書き換えない**（期限切れは伝えない——
+    /// 開いている画面からは、まだコードを送り直せる）
+    @Published private(set) var ended: Ended?
 
     private let fileURL: URL
     private var held: SignUpResume?
@@ -61,7 +83,7 @@ final class SignUpResumeStore {
         load()
         guard let held else { return nil }
         guard held.isFresh(now: now) else {
-            forget()
+            clear()
             return nil
         }
         return held
@@ -71,6 +93,9 @@ final class SignUpResumeStore {
     func remember(email: String, username: String, now: Date = Date()) {
         let resume = SignUpResume(email: email.trimmingCharacters(in: .whitespacesAndNewlines),
                                   username: username, codeSentAt: now)
+        load()
+        let replaced = held.flatMap { $0.username == username ? nil : Ended(username: $0.username, verifiedEmail: nil) }
+        ended = replaced
         held = resume
         loaded = true
         do {
@@ -88,16 +113,41 @@ final class SignUpResumeStore {
         }
     }
 
+    /// 送り直せないまま、前に届いたコードで続ける回も覚える。時刻は前に送ったとき（`PendingVerificationStore`）のまま——
+    /// コードは新しくないので、期限を延ばさない
+    func rememberEarlierCode(email: String, in pending: PendingVerificationStore, now: Date = Date()) {
+        guard let username = pending.username(for: email, now: now),
+              let savedAt = pending.savedAt(for: email) else { return }
+        remember(email: email, username: username, now: savedAt)
+    }
+
     func forget() {
-        held = nil
-        loaded = true
-        try? FileManager.default.removeItem(at: fileURL)
+        load()
+        if let held { ended = Ended(username: held.username, verifiedEmail: nil) }
+        clear()
     }
 
     /// その登録の続きだけを消す（別のメールの続きを巻き込まない）
-    func forget(username: String) {
-        guard current()?.username == username else { return }
-        forget()
+    /// - Parameter verified: 確認が済んだ
+    func forget(username: String, verified: Bool = false) {
+        guard let held = current(), held.username == username else { return }
+        ended = Ended(username: username, verifiedEmail: verified ? held.email : nil)
+        clear()
+    }
+
+    /// - Parameters:
+    ///   - showing: その画面が待っている登録
+    ///   - acting: その画面で確かめている・送り直している最中（自分で次へ進むので動かさない）
+    func follow(showing: String?, acting: Bool) -> Follow {
+        guard let ended, let showing, ended.username == showing, !acting else { return .stay }
+        if let next = current(), next.username != showing { return .resume(next) }
+        return .signIn(verifiedEmail: ended.verifiedEmail)
+    }
+
+    private func clear() {
+        held = nil
+        loaded = true
+        try? FileManager.default.removeItem(at: fileURL)
     }
 
     private func load() {

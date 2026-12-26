@@ -133,6 +133,12 @@ struct PendingVerificationStore {
         return entry.signUpDone == true || entry.username.isEmpty ? nil : entry.username
     }
 
+    /// 最後にコードを送った時刻
+    func savedAt(for email: String) -> Date? {
+        defaults.data(forKey: entryKey(for: email))
+            .flatMap { try? JSONDecoder().decode(Entry.self, from: $0) }?.savedAt
+    }
+
     /// **登録の ID を使い終えた印を付ける**（預かった表示名は残す・ID で退会の後始末が探せる）。
     ///
     /// 確認が済んだ・そのメールでログインできた・同じメールの別のアカウントが確認済み
