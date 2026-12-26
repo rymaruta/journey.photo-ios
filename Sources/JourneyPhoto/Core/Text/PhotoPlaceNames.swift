@@ -2,16 +2,19 @@ import Foundation
 
 /// AI の答えた名前を、公開の観光スポットに突き合わせる表（2026-12-26）。**迷えば出さない。**
 ///
-/// - 丸ごと同じ名前だけ（含む、似ている、地図にある、では出さない）。そろえ方はサーバーの測る道具（`photo-place-score.ts` の `norm`）と同じ
+/// - 丸ごと同じ名前だけ（含む、似ている、地図にある、では出さない）。そろえ方はサーバーの測る道具（`photo-place-score.ts` の `norm`）と同じ。
+///   台帳に無ければ、決まった書き方のゆれだけをそろえて見る（`loose`）
 /// - 当たりが1件でも、AI の答えた国や地域と食い違えば落とす（「独立広場」ウクライナ → マレーシア、鎌倉の「長谷寺」→ 奈良）。
 ///   食い違いと言えるのは、同じ段（市どうし、州どうし、県どうし）で違う時だけ。段が違う、台帳に書いていない時は「分からない」
-/// - 日本の名前で見つかれば英語名は見ない（「Jindaiji」は深大寺と甚大寺の2か所）。英語名で当てるのは、地域まで合うときだけ
+/// - 日本の名前で見つかれば英語名は見ない（「Jindaiji」は深大寺と甚大寺の2か所）。日本の所を英語名で当てるのは、地域まで合うときだけ
 /// - 地域が分からないときは、食い違わない所が1件だけで、どこにでもある名前（`isCommon`）でないときだけ
 /// - 1つに決まらなければ1つも出さない（同じ名前を2枚並べない）
 struct PhotoPlaceNames: Sendable {
 
     let spots: [OfficialSpot]
     private let owners: [String: [Int]]
+    /// 書き方のゆれをそろえた名前（`loose`）から
+    private let looseOwners: [String: [Int]]
     private let regions: [Region]
     private let japan: JapanAreas
     /// 国ごとの、台帳にある地域の名前と、その段（日本の外）
@@ -54,6 +57,7 @@ struct PhotoPlaceNames: Sendable {
             regions.append(region)
         }
         self.owners = owners
+        looseOwners = Dictionary(owners.map { (Self.loose($0.key), $0.value) }, uniquingKeysWith: { Array(Set($0 + $1)) })
         self.regions = AbroadAreas.filled(regions, keyPath: \.abroad) { $0.country }
         abroad = Dictionary(grouping: self.regions.filter { !$0.abroad.isEmpty }, by: \.country).mapValues { rows in
             var levels: [String: Set<AbroadAreas.Level>] = [:]
@@ -75,12 +79,19 @@ struct PhotoPlaceNames: Sendable {
     }
 
     private func index(of answer: PhotoPlaceReply.Candidate) -> Int? {
-        let byName = owners[Self.key(answer.name)] ?? []
+        let key = Self.key(answer.name)
+        let byName = owners[key] ?? looseOwners[Self.loose(key)] ?? []
         if let hit = only(byName, answer, name: answer.name) { return hit }
-        // 日本の名前で見つかって決まらなかった所は、全部が食い違うときだけ英語名を見る
+        // 日本の名前で見つかって決まらなかった所は、全部が食い違うときだけ、書き方のゆれと英語名を見る
         guard byName.allSatisfy({ [.conflicts, .abroad].contains(fit($0, answer)) }) else { return nil }
-        let agreed = (owners[Self.key(answer.nameEn)] ?? []).filter { fit($0, answer) == .agrees }
-        return agreed.count == 1 ? agreed[0] : nil
+        let varied = (looseOwners[Self.loose(key)] ?? []).filter { fit($0, answer) == .agrees }
+        if !varied.isEmpty { return varied.count == 1 ? varied[0] : nil }
+        let byEnglish = owners[Self.key(answer.nameEn)] ?? []
+        let agreed = byEnglish.filter { fit($0, answer) == .agrees }
+        if !agreed.isEmpty { return agreed.count == 1 ? agreed[0] : nil }
+        // 日本の外の英語名は、つづりの違う別の所と重なりにくい。名前が台帳に無ければ、同じ名前と見る
+        guard byName.isEmpty, byEnglish.allSatisfy({ regions[$0].country != Self.homeKey }) else { return nil }
+        return only(byEnglish, answer, name: answer.nameEn)
     }
 
     private func only(_ hits: [Int], _ answer: PhotoPlaceReply.Candidate, name: String) -> Int? {
@@ -132,6 +143,16 @@ struct PhotoPlaceNames: Sendable {
             .filter { $0.unicodeScalars.contains { $0.properties.isAlphabetic || $0.properties.numericType == .decimal } }
     }
 
+    /// 書き方のゆれ（「白糸ノ滝」と「白糸の滝」、「ヴィクトリア」と「ビクトリア」、長音の有無）をそろえる。
+    /// そのままの名前が台帳に無いか、全部が食い違うときだけ使う。`key` を通した名前に掛ける
+    static func loose(_ key: String) -> String {
+        var out = key
+        for (a, b) in [("ヴァ", "バ"), ("ヴィ", "ビ"), ("ヴェ", "ベ"), ("ヴォ", "ボ"), ("ヴ", "ブ"), ("ー", ""), ("ヶ", "ケ"), ("ノ", "の")] {
+            out = out.replacingOccurrences(of: a, with: b)
+        }
+        return out
+    }
+
     private static let homeKey = "日本"
 
     /// 国の言い方のゆれを、台帳の書き方に
@@ -160,6 +181,8 @@ struct PhotoPlaceNames: Sendable {
         var cut = false
         while let kind = kinds.first(where: rest.hasSuffix) {
             rest = String(rest.dropLast(kind.count))
+            // 「白糸の滝」は「白糸」
+            if rest.last == "の" || rest.last == "ノ" { rest.removeLast() }
             cut = true
         }
         return rest.isEmpty || (cut && rest.count <= 2) || commonHeads.contains(rest)

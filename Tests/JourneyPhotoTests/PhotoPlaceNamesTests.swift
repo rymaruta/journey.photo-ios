@@ -47,7 +47,8 @@ final class PhotoPlaceNamesTests: XCTestCase {
         XCTAssertEqual(match("鹿苑寺", area: "京都市", country: "日本"), ["kinkaku"], "かっこ書きを外した名前")
         XCTAssertEqual(match("金閣"), ["kinkaku"], "別名")
         XCTAssertEqual(match("", en: "KINKAKUJI", area: "京都府"), ["kinkaku"])
-        XCTAssertEqual(match("", en: "zocalo", country: "メキシコ"), [], "英語名だけで、地域が合うと確かめていない")
+        XCTAssertEqual(match("", en: "zocalo", country: "メキシコ"), ["zocalo"])
+        XCTAssertEqual(match("", en: "zocalo", country: "スペイン"), [])
         XCTAssertEqual(match("", en: "Tsunoshima Bridge", country: "日本"), [], "日本の所を、地域を確かめずに英語名だけで出した")
         XCTAssertEqual(match("ｶﾗｽ"), ["karasu"])
         XCTAssertEqual(match("ガラス"), [], "濁点を落とした")
@@ -150,6 +151,35 @@ final class PhotoPlaceNamesTests: XCTestCase {
         XCTAssertEqual(match("ヨーク農業博物館", "ニューヨーク", "アメリカ"), [], "「ニューヨーク」を「ヨーク」と読んだ")
         XCTAssertEqual(match("ラール・キラー", "カルナータカ州", "インド"), [], "同じ国に2か所ある名前を、残った方だけ出した")
         XCTAssertEqual(match("ラール・キラー", "デリー", "インド"), ["lal-delhi"])
+    }
+
+    /// 決まった書き方のゆれだけを、台帳の1件に決まるときにそろえる（実際の答えで見つかった形）
+    func testSpellingVariantsMeetTheLedgerName() throws {
+        let names = PhotoPlaceNames(index: [
+            try spot("shiraito", "白糸ノ滝（富士宮）", prefecture: "静岡県", city: "富士宮市"),
+            try spot("shiraito-itoshima", "白糸の滝", prefecture: "福岡県", city: "糸島市"),
+            try spot("victoria", "ヴィクトリアの滝", prefecture: "北マタベレランド州", country: "ジンバブエ"),
+            try spot("mbs", "マリーナベイ・サンズ", city: "ダウンタウン・コア", country: "シンガポール"),
+            try spot("gorge", "ロイヤルゴージ", prefecture: "コロラド州", country: "アメリカ"),
+            try spot("qingshui", "清水断崖", prefecture: "花蓮県", city: "秀林郷", country: "台湾"),
+            try spot("zakimi", "座喜味城跡", prefecture: "沖縄県", city: "読谷村"),
+            try spot("tsumago", "妻籠宿", prefecture: "長野県", city: "木曽郡南木曽町"),
+        ], aliases: [:], offices: Self.offices)
+        func match(_ name: String, _ area: String, _ country: String) -> [String] {
+            names.match([.init(name: name, area: area, country: country)]).map(\.slug)
+        }
+        XCTAssertEqual(match("白糸の滝", "富士宮市", "日本"), ["shiraito"], "糸島の白糸の滝と食い違うので、ゆれを見る")
+        XCTAssertEqual(match("白糸の滝", "糸島市", "日本"), ["shiraito-itoshima"])
+        XCTAssertEqual(match("白糸の滝", "", "日本"), [])
+        XCTAssertEqual(match("白糸ノ滝", "富士宮市", "日本"), ["shiraito"])
+        XCTAssertEqual(match("ビクトリアの滝", "ビクトリアフォールズ", "ジンバブエ"), ["victoria"])
+        XCTAssertEqual(match("ビクトリアの滝", "", "ザンビア"), [], "国が違う")
+        XCTAssertEqual(match("マリナベイサンズ", "シンガポール市", "シンガポール"), ["mbs"])
+        XCTAssertEqual(match("ロイヤル・ゴージ", "コロラド州", "アメリカ合衆国"), ["gorge"])
+        XCTAssertEqual(match("清水断崖", "花蓮県", "台湾"), ["qingshui"])
+        XCTAssertEqual(match("座喜味城跡", "沖縄県中頭郡読谷村", "日本"), ["zakimi"])
+        XCTAssertEqual(match("妻籠宿", "木曽郡南木曽町", "日本"), ["tsumago"])
+        XCTAssertEqual(match("妻籠", "木曽郡南木曽町", "日本"), [])
     }
 
     func testReadsJapaneseAreas() throws {
