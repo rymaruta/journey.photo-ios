@@ -62,7 +62,8 @@ final class SignInAskSignUpTests: XCTestCase {
     /// ログイン画面は**開いたときの側を選ぶだけ**。登録の側は今の「新規登録」を押した後と同じ `.signUp`
     func testSignInViewStartsOnRequestedSide() throws {
         let view = try AppSources.code("Sources/JourneyPhoto/Features/Auth/SignInView.swift")
-        XCTAssertTrue(view.contains("init(reason: String?, entry: SignInEntry) {\n        self.reason = reason\n        _mode = State(initialValue: entry == .signUp ? .signUp : .signIn)\n    }"))
+        XCTAssertEqual(SignInView.Start(entry: .signUp, resume: nil).mode, .signUp)
+        XCTAssertEqual(SignInView.Start(entry: .signIn, resume: nil).mode, .signIn)
         XCTAssertTrue(view.contains("mode = mode == .signIn ? .signUp : .signIn"), "「新規登録」の切り替えが変わった")
         XCTAssertTrue(view.contains(#"L("新規登録", "Create an account")"#), "ログイン画面の字を変えている")
     }

@@ -13,6 +13,17 @@
       ]
     },
     {
+      "version": "1.6.22",
+      "date": "2026-12-26",
+      "items": [
+        {
+          "symbol": "envelope.badge",
+          "title": { "ja": "新規登録を続きから", "en": "Pick up your sign-up where you left off" },
+          "detail": { "ja": "メールで確認コードを見ている間にアプリが終わっても、開き直してログインの画面を開くと、コードを入れるところから続けられます。コードのあとに、パスワードを1回入れてください。", "en": "If the app closes while you're checking your email for the code, open the sign-in screen again and you'll be back at the code. After the code, enter your password once." }
+        }
+      ]
+    },
+    {
       "version": "1.6.21",
       "date": "2026-12-26",
       "items": [

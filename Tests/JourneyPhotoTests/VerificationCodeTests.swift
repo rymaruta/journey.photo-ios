@@ -243,8 +243,10 @@ final class VerificationCodeTests: XCTestCase {
         XCTAssertLessThan(try XCTUnwrap(back.range(of: "let wasReset = isResetCode")).lowerBound,
                           try XCTUnwrap(back.range(of: "mode = .signIn")).lowerBound, "再設定かを mode を変えた後に見ている")
         XCTAssertTrue(back.contains("if wasReset { password = \"\" }"))
-        XCTAssertTrue(view.contains(".toolbar(showsCodeScreen ? .hidden : .automatic, for: .navigationBar)"),
-                      "コードの画面でシートの閉じると戻るが2つ並ぶ")
+        for resumed in [true, false] {
+            let exits = SignInView.CodeExits(resumed: resumed)
+            XCTAssertNotEqual(exits.bar, exits.backButton, "コードの画面でシートの閉じると戻るが2つ並ぶ")
+        }
         XCTAssertTrue(screen.contains("codeEntry.errorText ?? (resetPasswordVisible ? nil : auth.errorMessage)"),
                       "再設定でパスワードの節が出ていない間の失敗が出ない")
         XCTAssertTrue(screen.contains("if codeEntry.phase != .verified { focusedField = .code }"), "開いたとき焦点を当て直さない")
