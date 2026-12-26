@@ -224,7 +224,7 @@ final class DraftPlaceFinder {
     }
 
     private static func photo(_ item: UploadDraftStore.Item, data: Data, hint: PhotoPlaceHint?) -> PendingPhoto {
-        var prepared = ImagePreparer.Prepared(data: data, fileName: item.fileName, contentType: item.contentType, exif: nil,
+        var prepared = ImagePreparer.Prepared(data: data, fileName: item.fileName, contentType: item.contentType, exif: item.exif,
                                               coords: item.coords, takenOn: item.takenOn)
         prepared.placeHint = hint
         return PendingPhoto(prepared: prepared)

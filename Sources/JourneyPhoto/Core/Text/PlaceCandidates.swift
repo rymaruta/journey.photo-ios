@@ -136,14 +136,20 @@ enum PlaceCandidates {
     /// 同じ日の写真の位置（`PhotoPlaceHints.whereabouts`）から、これより近ければ「その日に行ける所」と見る（km）
     static let dayKm: Double = 50
 
-    /// AI の答えを、同じ日の写真の位置（`around`）で並べ直す。**遠くても消さない。**
+    /// AI の答えを、同じ日の写真の位置（`around`）で並べ直す。**遠いだけでは消さない。**
     /// 朝は東京、夜は福岡の日、時計のずれ、人からもらった写真では、遠い方が正しい
+    /// - 消すのは、撮った時刻が確かで（`takenAt`）、前後90分の写真からその時間では行けない所だけ（`PhotoPlaceHints.isOutOfReach`）
     /// - 近い所を先に。近い所どうし、遠い所どうしは、AI の自信の順のまま
     /// - `sameNames`（名前は同じで、地域が食い違う、決まらない所）は、近くに1つだけのときに足す
-    static func fromAI(_ spots: [OfficialSpot], sameNames: [OfficialSpot], around: [Photo.Coords]) -> [PlaceCandidate] {
+    static func fromAI(_ spots: [OfficialSpot], sameNames: [OfficialSpot], around: [PhotoPlaceHints.Sighting],
+                       takenAt: Date? = nil) -> [PlaceCandidate] {
+        let spots = spots.filter { spot in
+            guard let takenAt, let coords = spot.coords else { return true }
+            return !PhotoPlaceHints.isOutOfReach(coords, at: takenAt, seen: around)
+        }
         func isNear(_ spot: OfficialSpot) -> Bool {
             guard let coords = spot.coords else { return false }
-            return around.contains { TravelDistance.kilometers(from: coords, to: $0) <= dayKm }
+            return around.contains { TravelDistance.kilometers(from: coords, to: $0.coords) <= dayKm }
         }
         let close = sameNames.filter(isNear)
         let near = spots.filter(isNear) + (close.count == 1 ? close : [])

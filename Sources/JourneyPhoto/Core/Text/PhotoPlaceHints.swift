@@ -171,14 +171,50 @@ enum PhotoPlaceHints {
     /// 「同じ日」と呼ぶ時間（前後24時間）。時差の無い撮影日時は最大で半日あまりずれるので、日付では切らない
     static let dayWindow: TimeInterval = 24 * 60 * 60
 
-    /// 同じ投稿のほかの写真のうち、同じ日に撮った写真の位置。どちらかの時刻が分からない写真は、一緒に選んだので入れる。
-    /// 🔴 候補の並びと、同じ名前の所を選ぶためだけに使う。**ここから離れていても、候補を消さない**（`PlaceCandidates.fromAI`）
-    static func whereabouts(of shot: Shot, in post: [Shot]) -> [Photo.Coords] {
+    /// 同じ日に居た所
+    struct Sighting: Equatable, Sendable {
+        let coords: Photo.Coords
+        /// そこに居た時刻。確かなときだけ
+        var at: Date?
+    }
+
+    /// 同じ投稿のほかの写真のうち、同じ日に撮った写真の位置。どちらかの時刻が分からない写真は、一緒に選んだので入れる
+    static func whereabouts(of shot: Shot, in post: [Shot]) -> [Sighting] {
         post.compactMap { other in
             guard other.id != shot.id, let coords = other.bestCoords else { return nil }
-            guard let a = shot.hint?.takenAt, let b = other.hint?.takenAt else { return coords }
-            return abs(a.timeIntervalSince(b)) <= dayWindow ? coords : nil
+            if let a = shot.hint?.takenAt, let b = other.hint?.takenAt, abs(a.timeIntervalSince(b)) > dayWindow { return nil }
+            return Sighting(coords: coords, at: other.hint?.takenAtIsExact == true ? other.hint?.takenAt : nil)
         }
+    }
+
+    // MARK: - 行けない所
+
+    /// その時間で動ける広さ（km）。飛行機の速さに、遠くから写した山などの分（100km）を足す。
+    /// 🔴 車や新幹線の速さまで狭めない。飛行機で移動した日の正しい候補を消す
+    static func reachKm(_ gap: TimeInterval) -> Double { 100 + 900 * abs(gap) / 3600 }
+
+    /// 前後90分の写真の位置（`seen`）から、`place` に行けないと言えるか。いちばん近い時刻の写真で決める。
+    /// その写真とほかの写真が互いに行けない距離なら、どれかは人からもらった写真なので、何も言えない
+    static func isOutOfReach(_ place: Photo.Coords, at time: Date, seen: [Sighting]) -> Bool {
+        let shots = seen.compactMap { one in one.at.map { (gap: $0.timeIntervalSince(time), coords: one.coords) } }
+            .filter { abs($0.gap) <= timeWindow }
+        guard let nearest = shots.min(by: { abs($0.gap) < abs($1.gap) }) else { return false }
+        func far(_ a: Photo.Coords, _ b: Photo.Coords, _ gap: TimeInterval) -> Bool {
+            TravelDistance.kilometers(from: a, to: b) > reachKm(gap)
+        }
+        return far(place, nearest.coords, nearest.gap)
+            && !shots.contains { far($0.coords, nearest.coords, $0.gap - nearest.gap) }
+    }
+
+    /// 位置を記録しないのがふつうのカメラ（`ExifFields.camera`）か。
+    /// 🔴 スマホの写真に位置が無いのは、人からもらった写真のことが多い。持ち主の居た所とは比べない。知らない機種も同じ
+    static func isStandaloneCamera(_ camera: String?) -> Bool {
+        guard let name = camera?.lowercased() else { return false }
+        // ソニーとパナソニックは、同じ名前のスマホがある
+        if name.hasPrefix("sony") { return ["ilce-", "ilme-", "ilca-", "dsc-", "zv-", "slt-", "nex-"].contains(where: name.contains) }
+        if name.hasPrefix("panasonic") { return ["dc-", "dmc-"].contains(where: name.contains) }
+        return ["canon", "nikon", "fujifilm", "olympus", "om digital", "ricoh", "pentax", "sigma", "hasselblad", "leica camera"]
+            .contains(where: name.hasPrefix)
     }
 
     /// EXIF の撮影日時（`2026:09:13 08:21:05`）を時刻にする。時差（`+09:00`）が読めればそれで、

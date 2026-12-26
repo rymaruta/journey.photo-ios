@@ -177,8 +177,11 @@ final class PlaceCandidateSearch {
         }
         let spots = aiAnswers[item.id] ?? []
         let sameNames = await sources.sameNames(item.prepared.data)
-        // 並べ直す物が無ければ、写真ライブラリも読まない
-        let around = spots.count > 1 || !sameNames.isEmpty ? await hints.whereabouts(for: item, in: items) : []
-        return .found(PlaceCandidates.fromAI(spots, sameNames: sameNames, around: around))
+        // 行けない所を消してよいのは、時刻が確かで、位置を記録しないカメラの写真だけ
+        let hint = item.prepared.placeHint
+        let sureTime = hint?.takenAtIsExact == true && PhotoPlaceHints.isStandaloneCamera(item.prepared.exif?.camera) ? hint?.takenAt : nil
+        // 並べ直す物も、消せる物も無ければ、写真ライブラリも読まない
+        let around = spots.count > 1 || !sameNames.isEmpty || (sureTime != nil && !spots.isEmpty) ? await hints.whereabouts(for: item, in: items) : []
+        return .found(PlaceCandidates.fromAI(spots, sameNames: sameNames, around: around, takenAt: sureTime))
     }
 }

@@ -148,13 +148,13 @@ enum PhotoLibrary {
         }.value
     }
 
-    /// `date` の前後24時間に撮った写真の位置（2026-12-26・AI の答えの並べ直し）。決まりは `coords(takenNear:)` と同じ
+    /// `date` の前後24時間に撮った写真の位置と時刻（2026-12-26・AI の答えの並べ直し）。決まりは `coords(takenNear:)` と同じ
     /// （許可が無ければ読まない、位置だけ、端末の中だけ、画面の処理の外）。
     /// 重くしない: 前と後ろの、時刻の近い方から100枚ずつまで
-    static func coords(onDayOf date: Date) async -> [Photo.Coords] {
+    static func sightings(onDayOf date: Date) async -> [PhotoPlaceHints.Sighting] {
         guard canRead(status) else { return [] }
         return await Task.detached(priority: .utility) {
-            [true, false].flatMap { isBefore -> [Photo.Coords] in
+            [true, false].flatMap { isBefore -> [PhotoPlaceHints.Sighting] in
                 let options = PHFetchOptions()
                 options.fetchLimit = 100
                 #if canImport(Darwin)
@@ -164,7 +164,10 @@ enum PhotoLibrary {
                                                 min(date, end) as NSDate, max(date, end) as NSDate)
                 #endif
                 let result = PHAsset.fetchAssets(with: .image, options: options)
-                return (0..<result.count).compactMap { index in position(of: result.object(at: index)) }
+                return (0..<result.count).compactMap { index in
+                    let asset = result.object(at: index)
+                    return position(of: asset).map { PhotoPlaceHints.Sighting(coords: $0, at: asset.creationDate) }
+                }
             }
         }.value
     }
