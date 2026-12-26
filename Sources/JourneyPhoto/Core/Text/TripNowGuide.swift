@@ -99,7 +99,7 @@ struct TripNowGuide: Equatable {
     func tips(_ kind: Kind, offline: Bool) -> Tips {
         guard kind == .spot, spot != nil else { return .none }
         switch body {
-        case .loaded(let body):
+        case .loaded(let body), .previous(let body):
             return body.highlights.isEmpty ? .none : .lines(Array(body.highlights.prefix(Self.tipLimit)))
         case .missing: return .none
         // 圏外で保存した作例があるときは、写真とカメラだけにする（押しても読めない「もう一度」を出さない）
@@ -158,6 +158,8 @@ struct TripNowGuide: Equatable {
     func camera(_ kind: Kind, offline: Bool) -> Camera {
         guard kind == .spot else { return .none }
         if offline, !saved.isEmpty { return .overlay(saved) }
+        // 圏外で出した前の本文は、作例の画像までは持っていない（重ねる入口を出すと何も重ならない）
+        if offline, case .previous = body { return .composition }
         if let samples = body?.body?.samples, !samples.isEmpty { return .overlay(samples) }
         if spot != nil, body == nil { return .loading }
         return saved.isEmpty ? .composition : .overlay(saved)

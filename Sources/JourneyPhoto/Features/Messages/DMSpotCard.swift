@@ -161,12 +161,15 @@ struct DMSpotCard: View {
 
     /// 端末の索引からスラッグで引き、写真の無い行は詳細を重ねる。見つからなければリンクの文のまま
     private func load() async {
-        guard let index = try? await environment.spots.fetchIndex() else {
-            if !Task.isCancelled { settle(.missing, failed: true) }
-            return
-        }
-        guard let row = index.first(where: { $0.slug == slug }), !row.isDraft else {
+        let slug = slug
+        let row: OfficialSpot, index: [OfficialSpot]
+        switch await environment.spots.lookUp({ $0.slug == slug }) {
+        case .found(let spot, let rows) where !spot.isDraft: (row, index) = (spot, rows)
+        case .found, .absent:
             if !Task.isCancelled { settle(.missing, failed: false) }
+            return
+        case .unknown:
+            if !Task.isCancelled { settle(.missing, failed: true) }
             return
         }
         let detailed = row.isIndexOnly ? await environment.spots.withDetails([row], for: [row]).first ?? row : row

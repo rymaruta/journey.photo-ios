@@ -2,6 +2,17 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.6.20",
+      "date": "2026-12-26",
+      "items": [
+        {
+          "symbol": "antenna.radiowaves.left.and.right.slash",
+          "title": { "ja": "電波が弱い所でも観光スポットを", "en": "Spots, even with a weak signal" },
+          "detail": { "ja": "一度開いた観光スポットの見どころ、時間、料金、行き方を、圏外でも読めるようになりました。電波が弱い所では、マップの観光スポットを前に読み込んだ内容で先に出します。", "en": "Once you've opened a spot, you can read its highlights, hours, fees and directions with no signal. When the signal is weak, the map shows the spots it loaded earlier first." }
+        }
+      ]
+    },
+    {
       "version": "1.6.19",
       "date": "2026-12-26",
       "items": [

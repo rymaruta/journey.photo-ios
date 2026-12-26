@@ -7,7 +7,7 @@ import UIKit
 // MARK: - 読む
 
 /// 「いま」の札の中身を読む。**次の場所の分も先に読んでおく**——「着いた」を押したらすぐ中身が出て、
-/// 着いた所で電波が無くても、見どころは手元にある（`OfficialSpotService.fetchBody` の控え）
+/// 着いた所で電波が無くても、見どころは手元にある（`SpotBodyStore`。アプリを閉じても残る）
 @MainActor
 final class TripNowGuideModel: ObservableObject {
 

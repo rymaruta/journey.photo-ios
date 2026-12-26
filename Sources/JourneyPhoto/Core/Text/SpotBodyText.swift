@@ -8,6 +8,9 @@ import Foundation
 /// 季節は今の季節から巡る順、時間帯は夜明け→夜の順に並べる。
 enum SpotBodyText {
 
+    /// 圏外・電波が弱い時に、前に読めた本文を出している断り（`SpotBodyFetch.showsPreviousNote`）
+    static var previousNote: String { L("前に読み込んだ内容です", "Loaded earlier") }
+
     /// 季節の巡り（`spring` → `winter`。並べるときは今の季節から巡らせる）
     static let seasonOrder = ["spring", "summer", "autumn", "winter"]
     /// 時間帯の並び（夜明け→夜）

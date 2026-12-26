@@ -264,7 +264,9 @@ struct TripPlanDetailView: View {
     private func loadSources() async {
         // 2026-11-23 判断: 写真の一覧と索引を同時に聞く（前は写真の一覧を待ってから索引を聞き、その間 `sp_…` が見えていた）
         async let photosCall = try? await environment.gallery.fetchPhotos()
-        async let indexCall = try? await environment.spots.fetchIndex()
+        // プランの観光スポットが前回の索引に無ければ、続けている通信を待つ（名前の無い行を出さない）。入れるのは1回だけ
+        let planned = TripPlanEdit.spotIds(in: days)
+        async let indexCall = try? await environment.spots.fetchIndex(ifPrevious: { $0.covers(spotIds: planned) })
         let fetchedIndex = await indexCall
         if let fetchedIndex { index = fetchedIndex; gotIndex = true }
         indexTried = true

@@ -166,12 +166,16 @@ final class SpotBodyServiceTests: XCTestCase {
 
     override func tearDown() {
         StubProtocol.reset()
+        try? FileManager.default.removeItem(at: bodies)
         super.tearDown()
     }
 
+    /// 本文の端末の置き場（試験ごとに別）
+    private let bodies = FileManager.default.temporaryDirectory.appendingPathComponent("spot-bodies-\(UUID().uuidString)")
+
     private func service(bodyLifetime: TimeInterval = OfficialSpotService.cacheLifetime) -> OfficialSpotService {
         OfficialSpotService(url: url, session: session, snapshot: SpotSnapshotStore(fileName: UUID().uuidString),
-                            bodyLifetime: bodyLifetime)
+                            bodyLifetime: bodyLifetime, bodyStore: SpotBodyStore(directory: bodies))
     }
 
     func testFetchesTheBodyNextToTheIndex() async {
@@ -215,6 +219,7 @@ final class SpotBodyServiceTests: XCTestCase {
         StubProtocol.respond(status: 503, body: "")
         let after = await s.fetchBody(slug: "kinkakuji")
         XCTAssertEqual(after.body?.slug, "kinkakuji", "前回見た本文を出していない")
+        XCTAssertTrue(after.showsPreviousNote, "前の本文を、いま取れたものとして出している")
     }
 
     /// 2026-12-21:「もう一度」（`refresh`）は、読めなかった回の控えを飛ばして取り直す
@@ -230,11 +235,17 @@ final class SpotBodyServiceTests: XCTestCase {
         XCTAssertEqual(retried.body?.slug, "kinkakuji", "「もう一度」で取り直していない")
     }
 
-    /// 通信できなかった回に返すもの（前回の本文か「無い」はそのまま・それ以外は「読めなかった」）
-    func testOfflineFallback() {
-        XCTAssertEqual(OfficialSpotService.offlineFallback(nil), .failed)
-        XCTAssertEqual(OfficialSpotService.offlineFallback(.failed), .failed)
-        XCTAssertEqual(OfficialSpotService.offlineFallback(.missing), .missing)
+    /// 通信できなかった回: 「無い」と分かっている所は「無い」のまま、何も知らない所は「読めなかった」
+    func testOfflineFallback() async {
+        let s = OfficialSpotService(url: url, session: session, snapshot: SpotSnapshotStore(fileName: UUID().uuidString),
+                                    missingBodyLifetime: 0, bodyStore: SpotBodyStore(directory: bodies))
+        StubProtocol.respond(status: 404, body: "")
+        _ = await s.fetchBody(slug: "kinkakuji")
+        StubProtocol.fail(with: URLError(.notConnectedToInternet))
+        let missing = await s.fetchBody(slug: "kinkakuji")
+        XCTAssertEqual(missing, .missing)
+        let unknown = await s.fetchBody(slug: "ginkakuji")
+        XCTAssertEqual(unknown, .failed)
     }
 
     /// 🔴 **下書きに戻した（404 になった）場所の古い本文を出さない**
@@ -250,8 +261,8 @@ final class SpotBodyServiceTests: XCTestCase {
 
     /// 既定の控えは短い（索引と同じ60秒）。長く覚えるのは「無い」だけ（10分）
     func testBodyMemoIsShort() async {
-        let s = OfficialSpotService(url: url, session: session, snapshot: SpotSnapshotStore(fileName: UUID().uuidString))
-        let (body, missing) = await (s.bodyLifetime, s.missingBodyLifetime)
+        let s = OfficialSpotService(url: url, session: session, snapshot: SpotSnapshotStore(fileName: UUID().uuidString)).bodyLoader
+        let (body, missing) = await (s.lifetime, s.missingLifetime)
         XCTAssertEqual(body, 60)
         XCTAssertEqual(missing, 600)
     }
@@ -271,7 +282,7 @@ final class SpotBodyServiceTests: XCTestCase {
     /// 本文の寿命が過ぎたら取り直し、正しい本文を出す
     func testUnreadableBodyIsRetriedAfterTheShortMemo() async {
         let s = OfficialSpotService(url: url, session: session, snapshot: SpotSnapshotStore(fileName: UUID().uuidString),
-                                    bodyLifetime: 0, missingBodyLifetime: 600)
+                                    bodyLifetime: 0, missingBodyLifetime: 600, bodyStore: SpotBodyStore(directory: bodies))
         StubProtocol.respond(status: 200, body: "<html>login</html>", contentType: "text/plain")
         let portal = await s.fetchBody(slug: "kinkakuji")
         XCTAssertEqual(portal, .failed)

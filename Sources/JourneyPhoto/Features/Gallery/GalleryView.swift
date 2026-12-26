@@ -443,10 +443,10 @@ struct GalleryView: View {
             case .officialSpot(let slug):
                 // 索引から引く（60秒の控えがあればそれ）。**引けなければ「行きたい場所」へ**
                 // （圏外・消えたスポットで、押しても何も起きないに落とさない）
-                let spots = (try? await environment.spots.fetchIndex()) ?? []
+                let found = await environment.spots.lookUp { $0.slug == slug }
                 guard !Task.isCancelled else { return }
-                if let spot = spots.first(where: { $0.slug == slug }) {
-                    requestedSpot = RequestedSpot(spot: spot, spots: spots)
+                if case .found(let spot, let index) = found {
+                    requestedSpot = RequestedSpot(spot: spot, spots: index)
                 } else {
                     tabRouter.openMyPage(tab: .wishlist)
                 }

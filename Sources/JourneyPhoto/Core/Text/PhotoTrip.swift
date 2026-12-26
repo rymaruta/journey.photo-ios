@@ -175,6 +175,18 @@ enum PhotoTrip {
         }
     }
 
+    /// 台帳の行を索引から引く。**読めない・分からない回は nil**（覚えずに、次に読み直す）。
+    /// 前回の索引に無いだけかもしれない（控えのあとに公開された所）ので、続けている通信の答えで引き直す
+    static func load(spotId id: String, from spots: OfficialSpotService) async -> Loaded? {
+        guard let rows = await spots.fetchIndexRows() else { return nil }
+        if let spot = spot(id: id, in: rows) { return Loaded(spotId: id, spot: spot, index: rows, photos: nil) }
+        switch await spots.lookUp({ $0.spotId == id }) {
+        case .found(let spot, let latest): return Loaded(spotId: id, spot: spot, index: latest, photos: nil)
+        case .absent: return Loaded(spotId: id, spot: nil, index: rows, photos: nil)
+        case .unknown: return nil
+        }
+    }
+
     /// 今の写真に対する読み込みの段階
     enum Stage {
         /// `spotId` の無い写真（読みに行かない）
