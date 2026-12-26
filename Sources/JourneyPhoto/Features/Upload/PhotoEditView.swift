@@ -32,6 +32,7 @@ struct PhotoEditView: View {
 
     @State private var screen: PhotoEditScreen
     @StateObject private var preview = PhotoEditPreview()
+    @StateObject private var saveScreen = PhotoSaveScreen(.edit)
     @State private var confirmDiscard = false
     /// 写真に保存している途中か
     @State private var saving = false
@@ -92,6 +93,8 @@ struct PhotoEditView: View {
                     .padding(.bottom, 8)
                     .accessibilityIdentifier("photoEdit.note")
             }
+            // 写真に保存できなかった知らせ。写真に重ねない
+            PhotoSaveNotice(.edit, padding: EdgeInsets(top: 0, leading: JPSpace.gutter, bottom: JPSpace.xs, trailing: JPSpace.gutter))
             photo
                 // 2026-11-12（説明なしで分かる 項目7）: 「写真を長押しすると、編集前と比べられます」の一言を外した。
                 // 比べる口は写真の右下の「元の写真」の印（`originalButton`）。写真の長押しも近道として残す
@@ -207,9 +210,14 @@ struct PhotoEditView: View {
                 try? PhotoRenderer.shared.exportForLibrary(data: source(), recipe: recipe)
             }.value
             let outcome: ComposeGuide.SaveOutcome
-            if let data { outcome = await ComposeCamera.save(data) } else { outcome = .failed }
+            if let data {
+                outcome = await PhotoSaveCenter.shared.save([.photo(data)], key: "edit", from: .edit)
+            } else {
+                outcome = .failed
+            }
             saving = false
-            showSaveMessage(PhotoEditScreen.saveMessage(for: outcome))
+            // 許可の無い回は `PhotoSaveNotice` が言う（読み上げも）
+            if outcome != .denied { showSaveMessage(PhotoEditScreen.saveMessage(for: outcome)) }
         }
     }
 

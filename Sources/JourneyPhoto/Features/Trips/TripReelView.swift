@@ -58,6 +58,7 @@ struct TripReelView: View {
             .task(id: attempt) { await make() }
             .onDisappear { stop() }
         }
+        .photoSaveScreen(.reel)
     }
 
     // MARK: - 見本
@@ -128,6 +129,7 @@ struct TripReelView: View {
     private var buttons: some View {
         let url: URL? = if case .ready(let made) = phase { made } else { nil }
         VStack(spacing: JPSpace.xs) {
+            PhotoSaveNotice(.reel)
             Button {
                 guard let url else { return }
                 Task { await save(url) }
@@ -206,12 +208,14 @@ struct TripReelView: View {
     private func save(_ url: URL) async {
         saving = true
         defer { saving = false }
-        switch await ComposeCamera.saveVideo(at: url) {
+        let outcome = await PhotoSaveCenter.shared.save([.video(url)], key: "reel", from: .reel)
+        switch outcome {
         case .saved:
             toasts.show(L("動画を写真に保存しました", "Saved the video to Photos"))
         case .denied:
-            toasts.show(L("写真への保存が許可されていません。設定の「写真」から許可できます",
-                          "Saving to Photos isn't allowed. You can allow it in Settings."), kind: .failure)
+            break
+        case .restricted:
+            toasts.show(ComposeGuide.message(for: outcome), kind: .failure)
         case .failed:
             toasts.show(L("保存できませんでした。もう一度お試しください", "Couldn't save. Please try again."), kind: .failure,
                         actionTitle: L("もう一度", "Try again")) {

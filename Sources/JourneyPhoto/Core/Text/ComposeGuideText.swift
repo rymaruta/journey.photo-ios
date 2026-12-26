@@ -280,14 +280,16 @@ enum ComposeGuide {
         case saved
         /// 写真への追加が許可されていない
         case denied
+        /// 端末の制限（スクリーンタイムなど）で足せない。設定の「写真」では変えられない
+        case restricted
         case failed
     }
 
     static func message(for outcome: SaveOutcome) -> String {
         switch outcome {
         case .saved: return L("保存しました", "Saved to Photos")
-        case .denied: return L("写真への保存が許可されていません。設定アプリで許可してください",
-                               "Saving to Photos isn't allowed. Turn it on in Settings.")
+        case .denied: return L("写真に保存できません", "Can't save to Photos")
+        case .restricted: return L("この iPhone では、写真への保存が制限されています", "Saving to Photos is restricted on this iPhone")
         case .failed: return L("保存できませんでした", "Couldn't save the photo")
         }
     }
@@ -339,6 +341,7 @@ struct ReferenceOverlayState: Equatable {
     var hidden = false
     var mirrored = false
     var scale = 1.0
+    /// 指で動かした量。**枠の幅と高さに対する割合**（pt で持つと、枠が縮んだときに映像とずれる）
     var offsetX = 0.0
     var offsetY = 0.0
 
@@ -366,10 +369,19 @@ struct ReferenceOverlayState: Equatable {
         scale = min(max(value, Self.scaleRange.lowerBound), Self.scaleRange.upperBound)
     }
 
-    mutating func moveBy(x: Double, y: Double) {
+    /// 枠の上で指が動いた分を足す
+    mutating func moveBy(_ translation: CGSize, in frame: CGSize) {
+        guard frame.width > 0, frame.height > 0 else { return }
+        let x = Double(translation.width / frame.width), y = Double(translation.height / frame.height)
         guard x.isFinite, y.isFinite else { return }
         offsetX += x
         offsetY += y
+    }
+
+    /// 写真の真ん中を枠のどこに置くか（`dragging` は動かしている途中の指の分）
+    func center(in frame: CGSize, dragging: CGSize = .zero) -> CGPoint {
+        CGPoint(x: frame.width * CGFloat(0.5 + offsetX) + dragging.width,
+                y: frame.height * CGFloat(0.5 + offsetY) + dragging.height)
     }
 }
 

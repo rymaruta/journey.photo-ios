@@ -114,7 +114,7 @@ final class ScreenTypeStackTests: XCTestCase {
                          "Gallery/HomeSuggestedPeopleView": ["HomeSuggestedPeopleView"], "Gallery/HomeTodayStoryButton": ["HomeTodayStoryButton"],
                          "Gallery/HomeTopCardView": ["HomeTopCardView"], "Gallery/HomeTripDraftCard": ["HomeTripDraftCard"],
                          "Gallery/TopCardFace": ["TopCardFace"], "Gallery/WeeklyThemeCard": ["WeeklyThemeCard"],
-                         "Stories/StoriesRow": ["StoriesRow"], "Common/ErrorBanner": ["JPLoadingState"], "Common/PhotoGrid": ["PhotoTile"],
+                         "Stories/StoriesRow": ["StoriesRow"], "Common/ErrorBanner": ["JPLoadingState", "JPStateBand"], "Common/PhotoGrid": ["PhotoTile"],
                          "Common/RemoteImage": ["RemoteImage"], "Common/DownsampledRemoteImage": ["ImageRetryButton"],
                          "Auth/VerificationCodeField": ["VerificationCodeField"]]
         let partNames = (GalleryView.typeSegments() + SignInView.typeSegments()).map { $0.name.split(separator: ".").map(String.init) }

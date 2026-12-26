@@ -149,6 +149,7 @@ struct StoryComposerView: View {
     @State private var showSongStart = false
     /// 付けた曲をその場で流す（Issue #403・`StoryComposerSong`）。この画面が鳴らした回（`MusicPreviewPlayer.session`）と中身
     @StateObject private var songOwner = StoryComposerSong.Owner()
+    @StateObject private var saveScreen = PhotoSaveScreen(.story)
     @State private var message: String?
     /// 前に書きかけて閉じたもの。**開いた直後に一度だけ尋ねる**
     @State private var showRestore = false
@@ -440,6 +441,8 @@ struct StoryComposerView: View {
                     photoArea
                         .viewTypeBoundary()
                         .dynamicTypeSize(...StoryViewerView.chromeTypeLimit)
+                        // 撮った物を写真アプリに残せなかった知らせ（1回だけ・`PhotoSaveCenter`）。写真に重ねず「載せる」の上
+                        .photoSaveNoticeBelow(.story, shown: typingId == nil)
                         .ignoresSafeArea(edges: StoryComposeRail.topBarPlacement == .overPhoto ? .top : [])
                     if !votePanelOpen && !sidePanelOpen {
                         footer

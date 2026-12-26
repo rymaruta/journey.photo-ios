@@ -188,6 +188,9 @@ struct ComposeGuideView: View {
     @State private var notice: String?
     @State private var noticeIsError = false
     @State private var noticeTask: Task<Void, Never>?
+    @StateObject private var saveScreen = PhotoSaveScreen(.compose)
+    /// 映像の枠の大きさ（参考写真を動かした量を、枠に対する割合にする）
+    @State private var frameSize = CGSize.zero
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
@@ -255,6 +258,9 @@ struct ComposeGuideView: View {
             // 構図の線と重ねない。隠している間は上下の帯ごと消し、撮れる範囲を画面いっぱいに見せる
             if !uiHidden { topBar.viewTypeBoundary() }
             viewfinder.viewTypeBoundary()
+            // 写真に保存できなかった知らせ。映像に重ねず、下の操作の上に置く（見くらべる画面の分も、戻ったらここに残る）
+            PhotoSaveNotice(.compose, .compare, padding: EdgeInsets(top: JPSpace.xs, leading: JPSpace.gutter,
+                                                                   bottom: 0, trailing: JPSpace.gutter))
             if !uiHidden { controls.viewTypeBoundary() }
         }
         .background { Color.black.ignoresSafeArea() }
@@ -362,6 +368,7 @@ struct ComposeGuideView: View {
                 cameraLayers
                     .viewTypeBoundary()
                     .frame(width: size.width, height: size.height)
+                    .onGeometryChange(for: CGSize.self) { $0.size } action: { frameSize = $0 }
                     // 押した瞬間の暗転（シャッターの手応え・標準のカメラ App と同じ）
                     .overlay { Color.black.opacity(shutterFlash ? 1 : 0).allowsHitTesting(false) }
                     .overlay { focusOverlay(frame: frame).viewTypeBoundary() }
@@ -690,14 +697,17 @@ struct ComposeGuideView: View {
     /// 参考写真を回す（構図の線と同じ角度・2026-10-16）。90°/270° のときは**縦横を入れ替えた枠に収めてから**
     /// 回す——線と同じく、回した後の写真が撮れる範囲にちょうど収まる（引き伸ばさない・切り抜かない）。
     /// 順は線と同じ「反転（ライブラリの左右反転）→ 回転 → 指で動かした位置」
-    private func rotatedReference<Content: View>(_ content: Content) -> some View {
+    /// 位置は枠に対する割合で持つので、枠の大きさが変わっても（知らせが出た、操作を隠した）映像との重なりはずれない
+    private func rotatedReference<Content: View>(_ content: Content, dragging: CGSize = .zero, moved: Bool = false) -> some View {
         GeometryReader { geo in
             // 縦横の入れ替えは決まった角度で（ひねりの途中 45° で写真の大きさが跳ねない・確かめ役の指摘）
             let swap = ComposeControls.referenceSwapsAxes(committedRotation: rotation)
+            let center = moved ? reference.center(in: geo.size, dragging: dragging)
+                               : CGPoint(x: geo.size.width / 2, y: geo.size.height / 2)
             content
                 .frame(width: swap ? geo.size.height : geo.size.width, height: swap ? geo.size.width : geo.size.height)
                 .rotationEffect(.degrees(shownRotation))
-                .position(x: Double(geo.size.width) / 2, y: Double(geo.size.height) / 2)
+                .position(x: Double(center.x), y: Double(center.y))
         }
     }
 
@@ -729,18 +739,17 @@ struct ComposeGuideView: View {
                         .resizable()
                         .aspectRatio(contentMode: .fit)
                         .scaleEffect(x: (reference.mirrored ? -1 : 1) * reference.scale * pinchFactor,
-                                     y: reference.scale * pinchFactor)
+                                     y: reference.scale * pinchFactor),
+                    dragging: dragTranslation, moved: true
                 )
                     .viewTypeBoundary()
-                    .offset(x: reference.offsetX + Double(dragTranslation.width),
-                            y: reference.offsetY + Double(dragTranslation.height))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .contentShape(Rectangle())
                     // 2026-10-16: 動かし始めの幅を 0 → 4pt に。タップ（ピント）を外の指に通す
                     .gesture(DragGesture(minimumDistance: 4)
                         .updating($dragTranslation) { value, state, _ in state = value.translation }
                         .onEnded { value in
-                            reference.moveBy(x: Double(value.translation.width), y: Double(value.translation.height))
+                            reference.moveBy(value.translation, in: frameSize)
                         })
                     .simultaneousGesture(MagnificationGesture()
                         .updating($pinchFactor) { value, state, _ in state = value }
@@ -1395,7 +1404,8 @@ struct ComposeGuideView: View {
         let outcome = await keep(shot)
         guard let earlier, let earlierImage else { return }
         comparison = AgainComparison(candidate: earlier, before: earlierImage, shot: shot, thumb: lastShotThumb,
-                                     saveProblem: outcome == .saved ? nil : ComposeGuide.message(for: outcome))
+                                     // 許可の無い回は `PhotoSaveNotice` が言う
+                                     saveProblem: outcome == .saved || outcome == .denied ? nil : ComposeGuide.message(for: outcome))
         camera.stop()
         level.stop()
     }
@@ -1404,10 +1414,20 @@ struct ComposeGuideView: View {
     @discardableResult
     private func keep(_ shot: ComposeShot, savedMessage: String? = nil) async -> ComposeGuide.SaveOutcome {
         remember([shot])
-        let outcome = await ComposeCamera.save(shot.data)
-        let message = ComposeGuide.message(for: outcome)
-        show(outcome == .saved ? savedMessage ?? message : message, isError: outcome != .saved)
+        let outcome = await PhotoSaveCenter.shared.save([.photo(shot.data)], from: .compose)
+        showSaved(outcome, message: savedMessage)
         return outcome
+    }
+
+    /// 保存の結果を言う。許可の無い回は、閉じるまで消えない `PhotoSaveNotice` が言う（二重に出さない）
+    private func showSaved(_ outcome: ComposeGuide.SaveOutcome, message: String?) {
+        switch outcome {
+        case .denied:
+            noticeTask?.cancel()
+            notice = nil
+        case .saved: show(message ?? ComposeGuide.message(for: outcome), isError: false)
+        case .restricted, .failed: show(ComposeGuide.message(for: outcome), isError: true)
+        }
     }
 
     /// 左下の見本と「投稿」に出す写真。投稿の画面が一度に受けられる枚数までを持つ
@@ -1452,10 +1472,8 @@ struct ComposeGuideView: View {
         case .kept(let shots, let outcome):
             remember(shots)
             resumeCamera()
-            show(outcome == .saved
-                    ? BurstShooting.savedMessage(count: shots.count, postLimit: onPost == nil ? nil : UploadViewModel.maxSelection)
-                    : ComposeGuide.message(for: outcome),
-                 isError: outcome != .saved)
+            showSaved(outcome, message: BurstShooting.savedMessage(count: shots.count,
+                                                                   postLimit: onPost == nil ? nil : UploadViewModel.maxSelection))
         case .dropped:
             resumeCamera()
         }

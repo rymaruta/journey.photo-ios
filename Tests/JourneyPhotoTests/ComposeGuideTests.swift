@@ -51,12 +51,12 @@ final class ComposeGuideTests: XCTestCase {
         state.mirrored.toggle()
         state.hidden.toggle()
         state.setScale(9)
-        state.moveBy(x: 42, y: -18)
+        state.moveBy(CGSize(width: 75, height: -50), in: CGSize(width: 300, height: 400))
         XCTAssertTrue(state.mirrored)
         XCTAssertTrue(state.hidden)
         XCTAssertEqual(state.scale, 4)
-        XCTAssertEqual(state.offsetX, 42)
-        XCTAssertEqual(state.offsetY, -18)
+        XCTAssertEqual(state.offsetX, 0.25)
+        XCTAssertEqual(state.offsetY, -0.125)
         state.resetPosition()
         XCTAssertEqual(state.scale, 1)
         XCTAssertEqual(state.offsetX, 0)
@@ -65,9 +65,28 @@ final class ComposeGuideTests: XCTestCase {
         state.setScale(0.1)
         XCTAssertEqual(state.scale, 0.5)
         state.setScale(.nan)
-        state.moveBy(x: .infinity, y: 1)
+        state.moveBy(CGSize(width: CGFloat.infinity, height: 1), in: CGSize(width: 300, height: 400))
+        state.moveBy(CGSize(width: 1, height: 1), in: .zero)
         XCTAssertEqual(state.scale, 0.5)
         XCTAssertEqual(state.offsetY, 0)
+    }
+
+    /// 指で合わせた参考写真は、枠が縮んでも（保存できない知らせ、操作の出し入れ）映像の同じ所に重なる
+    func testReferenceStaysOnTheSamePointWhenTheFrameShrinks() {
+        var state = ReferenceOverlayState()
+        let frame = CGSize(width: 300, height: 400), small = CGSize(width: 240, height: 320)
+        state.moveBy(CGSize(width: 60, height: -40), in: frame)
+        let before = state.center(in: frame), after = state.center(in: small)
+        XCTAssertEqual(before.x, 210, accuracy: 0.001)
+        XCTAssertEqual(before.y, 160, accuracy: 0.001)
+        XCTAssertEqual(after.x / small.width, before.x / frame.width, accuracy: 0.0001)
+        XCTAssertEqual(after.y / small.height, before.y / frame.height, accuracy: 0.0001)
+        // 動かしている途中は指の分だけ動き、離しても跳ねない
+        let drag = CGSize(width: 24, height: 16)
+        let held = state.center(in: small, dragging: drag)
+        state.moveBy(drag, in: small)
+        XCTAssertEqual(state.center(in: small).x, held.x, accuracy: 0.001)
+        XCTAssertEqual(state.center(in: small).y, held.y, accuracy: 0.001)
     }
 
     func testLibraryPhotoOnlyLivesInTheViewfinderAndCaptureKeepsRawData() throws {
@@ -78,7 +97,6 @@ final class ComposeGuideTests: XCTestCase {
         XCTAssertTrue(view.contains("libraryImage = image"))
         XCTAssertTrue(view.contains("reference.useLibrary()"))
         XCTAssertTrue(camera.contains("output.capturePhoto(with: settings, delegate: delegate)"))
-        XCTAssertTrue(camera.contains("PHAssetCreationRequest.forAsset().addResource(with: .photo, data: data"))
         XCTAssertFalse(view.contains("uploadProfileImage"), "参考画像をサーバーに送っている")
     }
 
@@ -301,7 +319,8 @@ final class ComposeGuideTests: XCTestCase {
 
     func testSaveMessages() {
         XCTAssertEqual(ComposeGuide.message(for: .saved), "保存しました")
-        XCTAssertTrue(ComposeGuide.message(for: .denied).contains("設定"))
+        XCTAssertEqual(ComposeGuide.message(for: .denied), "写真に保存できません")
+        XCTAssertFalse(ComposeGuide.message(for: .restricted).contains("設定"), "変えられない制限で設定を勧めた")
         XCTAssertEqual(ComposeGuide.message(for: .failed), "保存できませんでした")
     }
 

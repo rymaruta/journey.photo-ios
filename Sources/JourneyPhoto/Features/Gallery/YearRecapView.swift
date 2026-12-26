@@ -15,7 +15,8 @@ struct YearRecapView: View {
     @EnvironmentObject private var auth: AuthStore
     @State private var rendered: Data?
     @State private var working: Action?
-    @State private var failed = false
+    /// 写真を読めずに止まった操作（「もう一度」で同じ操作をやり直す）
+    @State private var failed: Action?
     @State private var storySeed: StoryComposerSeed?
 
     enum Action: Equatable { case story, save }
@@ -48,6 +49,8 @@ struct YearRecapView: View {
             NavigationStack { StoryComposerView(seed: seed) }
         }
         .accessibilityIdentifier("yearRecap")
+        // 縦に送る画面なので、知らせは下に固定する（中身の終わりに置くと、画面の外に隠れた）
+        .photoSaveNotice(.recap, edge: .bottom)
     }
 
     private var statsRow: some View {
@@ -190,12 +193,12 @@ struct YearRecapView: View {
                 .accessibilityIdentifier("yearRecap.save")
             }
             .disabled(working != nil)
-            if failed {
+            if let failed {
                 HStack(spacing: JPSpace.xs) {
                     Text(L("写真を読み込めませんでした。通信を確かめてください", "Couldn't load the photos. Check your connection."))
                         .font(JPFont.caption)
                         .foregroundStyle(WebTheme.text2)
-                    Button(L("もう一度", "Try again")) { Task { await run(.story) } }
+                    Button(L("もう一度", "Try again")) { Task { await run(failed) } }
                         .font(JPFont.caption.weight(.semibold))
                         .foregroundStyle(WebTheme.text)
                         .frame(minHeight: 44)
@@ -218,23 +221,28 @@ struct YearRecapView: View {
         guard working == nil else { return }
         working = action
         defer { working = nil }
-        failed = false
+        failed = nil
         guard let data = await renderedData() else {
-            failed = true
+            failed = action
             return
         }
         switch action {
         case .story:
             storySeed = StoryComposerSeed(photo: data, text: "")
         case .save:
-            switch await ComposeCamera.save(data) {
+            let outcome = await PhotoSaveCenter.shared.save([.photo(data)], key: "recap", from: .recap)
+            switch outcome {
             case .saved:
                 toasts.show(L("写真に保存しました", "Saved to Photos"))
             case .denied:
-                toasts.show(L("写真への保存が許可されていません。設定の「写真」から許可できます",
-                              "Saving to Photos isn't allowed. You can allow it in Settings."), kind: .failure)
+                break
+            case .restricted:
+                toasts.show(ComposeGuide.message(for: outcome), kind: .failure)
             case .failed:
-                toasts.show(L("保存できませんでした。もう一度お試しください", "Couldn't save. Please try again."), kind: .failure)
+                toasts.show(L("保存できませんでした。もう一度お試しください", "Couldn't save. Please try again."), kind: .failure,
+                            actionTitle: L("もう一度", "Try again")) {
+                    Task { await run(.save) }
+                }
             }
         }
     }

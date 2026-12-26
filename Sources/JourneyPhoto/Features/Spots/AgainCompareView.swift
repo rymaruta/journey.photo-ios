@@ -71,6 +71,8 @@ struct AgainCompareView: View {
     @State private var today: UIImage?
     @State private var todayFailed = false
     @State private var saving = Saving.idle
+    @ObservedObject private var saves = PhotoSaveCenter.shared
+    private static let pairKey = "again.pair"
 
     private var problem: String? {
         if case .failed(let text) = saving { return text }
@@ -85,14 +87,22 @@ struct AgainCompareView: View {
         VStack(spacing: JPSpace.m) {
             header
             comparison
-            Text(problem ?? L("指で左右に動かすと、あの日と今日が入れ替わる", "Drag left or right to switch between then and today"))
-                .font(JPFont.body)
-                .foregroundStyle(problem == nil ? WebTheme.text2 : WebTheme.danger)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, JPSpace.m)
-                .accessibilityIdentifier("again.note")
+            if saves.notice(in: [.compose, .compare]) != nil {
+                PhotoSaveNotice(.compose, .compare, padding: EdgeInsets(top: 0, leading: JPSpace.m, bottom: 0, trailing: JPSpace.m))
+            } else {
+                Text(problem ?? L("指で左右に動かすと、あの日と今日が入れ替わる", "Drag left or right to switch between then and today"))
+                    .font(JPFont.body)
+                    .foregroundStyle(problem == nil ? WebTheme.text2 : WebTheme.danger)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, JPSpace.m)
+                    .accessibilityIdentifier("again.note")
+            }
             buttons
+        }
+        // 設定から戻って並べた1枚も保存できた
+        .onChange(of: saves.notice) { _, notice in
+            if notice?.keys.contains(Self.pairKey) == true { saving = .saved }
         }
         // 送れない1画面なので、文字の大きさに上限を付ける（写真とボタンを画面の外へ出さない）
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
@@ -252,7 +262,7 @@ struct AgainCompareView: View {
         }
     }
 
-    /// 並べた絵を描いて写真へ（撮った1枚と同じ、追加だけの許可の道・`ComposeCamera.save`）
+    /// 並べた絵を描いて写真へ（撮った1枚と同じ、追加だけの許可の道・`PhotoSaveCenter`）
     private func savePair() async {
         guard let today, saving != .working, saving != .saved else { return }
         saving = .working
@@ -262,8 +272,17 @@ struct AgainCompareView: View {
             AgainPairRenderer.jpeg(before: before, after: today, labels: AgainPair.labels(before: days.0, after: days.1))
         }.value
         let outcome: ComposeGuide.SaveOutcome
-        if let data { outcome = await ComposeCamera.save(data) } else { outcome = .failed }
-        saving = outcome == .saved ? .saved : .failed(ComposeGuide.message(for: outcome))
+        if let data {
+            outcome = await saves.save([.photo(data)], key: Self.pairKey, from: .compare)
+        } else {
+            outcome = .failed
+        }
+        switch outcome {
+        case .saved: saving = .saved
+        // `PhotoSaveNotice` が言う（読み上げも）
+        case .denied: return saving = .idle
+        case .restricted, .failed: saving = .failed(ComposeGuide.message(for: outcome))
+        }
         UIAccessibility.post(notification: .announcement, argument: ComposeGuide.message(for: outcome))
     }
 }

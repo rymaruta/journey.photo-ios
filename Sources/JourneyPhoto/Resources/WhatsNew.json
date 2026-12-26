@@ -2,6 +2,17 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.6.24",
+      "date": "2026-12-27",
+      "items": [
+        {
+          "symbol": "square.and.arrow.down",
+          "title": { "ja": "写真に保存できないとき、すぐ直せるように", "en": "Fix it right away when saving to Photos fails" },
+          "detail": { "ja": "写真への保存が許可されていないとき、その場で「設定を開く」を押せます。許可して戻ると、撮った写真や作った画像が保存されます。押し直す必要はありません。", "en": "If saving to Photos isn't allowed, you can tap Open Settings right there. Allow it and come back, and the photos you took or images you made are saved. No need to tap again." }
+        }
+      ]
+    },
+    {
       "version": "1.6.23",
       "date": "2026-12-26",
       "items": [
