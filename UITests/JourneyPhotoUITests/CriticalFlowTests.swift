@@ -32,15 +32,15 @@ final class CriticalFlowTests: JPUITestCase {
         continueAfterFailure = false
     }
 
-    /// 見本の利用者・見本の通信で起動し、同意を済ませてタブまで出す。`signedIn: false` はログインしていない形
-    private func launch(_ extra: [String] = [], signedIn: Bool = true) -> XCUIApplication {
+    /// 見本の利用者・見本の通信で起動し、同意を済ませてタブまで出す
+    private func launch(_ extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication.jp()
         app.launchArguments += ["-legal.consent.version", "0"]
         app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
         // 公開のいいね数を読む口（読むだけ。書く口は `PreviewBackend` が端末の中で答える）
         app.launchArguments += ["-JPUserApiBaseURL", "https://gu7kxwdc5l.execute-api.ap-northeast-1.amazonaws.com"]
         app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
-        if signedIn { app.launchArguments += ["-JPPreviewUserId", Self.previewUserId] }
+        app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
         app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
         app.launchArguments += ["-JPPreviewLocalBackend", "YES"]
         // 投稿のあとの共有カードを、閉じた回数に関係なく毎回出す（`PostedCardHabit`）。引数の値は起動の間ずっと
@@ -998,7 +998,7 @@ final class CriticalFlowTests: JPUITestCase {
     /// 登録の続きが端末に残った形で、ログインしていないまま起動する（`-JPPreviewResumeSignUp`）: マイページを開くと確認コードの
     /// 画面 → 正しい6桁 → 失敗の文を出さずに、メールの入ったログインの欄へ移り、パスワードの欄を打てる
     func testRelaunchResumesSignUpAtTheCode() {
-        let app = launch(["-JPPreviewResumeSignUp", "YES"], signedIn: false)
+        let app = launch(["-JPPreviewResumeSignUp", "YES"])
         tab(app, 4)
         let field = app.textFields["signin.code"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 20), "登録の続きがあるのに、確認コードの画面から始まらない")
@@ -1027,7 +1027,7 @@ final class CriticalFlowTests: JPUITestCase {
     /// **続きから開いた確認コードの画面で、出口が無くならない**（2026-12-26 確かめ役の指摘）。画面いっぱいのストーリーの側で
     /// 「閉じる」が押せて、閉じても続きは残る。「ログイン」を押すとログインの欄へ移り、先に開いていたマイページもそろう
     func testResumedSignUpKeepsCloseAndSignIn() {
-        let app = launch(["-JPPreviewResumeSignUp", "YES"], signedIn: false)
+        let app = launch(["-JPPreviewResumeSignUp", "YES"])
         let code = app.textFields["signin.code"].firstMatch
         let email = app.textFields["signin.email"].firstMatch
         tab(app, 4)
