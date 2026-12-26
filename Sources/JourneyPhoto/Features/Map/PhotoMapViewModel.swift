@@ -51,6 +51,26 @@ final class PhotoMapViewModel: ObservableObject {
         }
     }
 
+    // MARK: - もしかして（2026-12-26）
+
+    /// 「もしかして」で選んだ所の枠。名前の似た所や同じ名前の撮影地がほかにあっても、選んだ所へ寄せる。
+    /// 語でもほかの絞り込みでも、絞り直したら捨てる（`refresh`）
+    private var suggestedFrame: MapFraming.Frame?
+
+    /// 語が何にも当たらないと決まったか（索引と別名を取り終えてから。ほかの絞り込みで隠れた所は、打ち間違いではない）
+    var searchesCloseSpots: Bool {
+        hasNothingToShow && !MapSearch.fold(textQuery).isEmpty && !withoutPhotos && place == nil
+            && officialIndexState == .ready && aliasesSettled
+    }
+
+    /// 「もしかして」で選んだ所を欄の語にして、そのピンを返す（画面は枠へ寄せて札を開く）
+    func choose(suggested spot: OfficialSpot) -> OfficialPins.Pin? {
+        areaFrame = nil
+        query = spot.name
+        suggestedFrame = spot.coords.flatMap { MapFraming.frame(for: [(latitude: $0.lat, longitude: $0.lng)]) }
+        return officialPins.first { $0.spotId == spot.spotId }
+    }
+
     /// 検索欄に打っている字（欄の束ね先）。**打つたびには絞り直さない**——
     /// 1字ごとに全件を絞り、ピンを束ね直していた（docs/QUALITY_2026-10-03.md の P2）。
     /// 打つのが `queryDebounce` だけ止まったら `query` へ写す。確定（return）は `commitTypedQuery()`、
@@ -245,6 +265,7 @@ final class PhotoMapViewModel: ObservableObject {
     /// 絞り直す。条件が変わったときにだけ呼ぶ
     private func refresh() {
         refreshCount += 1
+        suggestedFrame = nil
         let typed = CategoryChoices.named(query)
         if typed != typedCategory { typedCategory = typed }
         if place != nil {
@@ -717,6 +738,7 @@ final class PhotoMapViewModel: ObservableObject {
     /// 入れ替わったときだけ捨てる（`query` が変わると `refresh` が必ず `pins` を入れ直す）。
     /// 分けて覚えるのは、地図を動かすたびに入れ替わる `officialPins` で写真の枠まで捨てないため
     var frame: MapFraming.Frame? {
+        if let suggestedFrame { return suggestedFrame }
         if let photos = photoFrame { return photos }
         guard !MapSearch.fold(textQuery).isEmpty else { return nil }
         return spotFrame

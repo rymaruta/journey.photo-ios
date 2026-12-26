@@ -53,6 +53,22 @@ final class SearchFoldTests: XCTestCase {
         XCTAssertTrue(PhotoQuery.match(photos, query: "朝寺").isEmpty, "題の終わりと説明の頭をまたいで当てない")
     }
 
+    /// 画面から呼ぶ口: 主スレッドの外で数え、語が変わって取り消された回は答えない。前の語の答えは次の語に出さない
+    @MainActor
+    func testFindAnswersOnlyTheCurrentWord() async throws {
+        let spots = [try spot("kinkakuji", name: "金閣寺", reading: "きんかくじ")]
+        let found = await SpotSuggest.find(query: "金閣時", spots: spots)
+        XCTAssertEqual(found?.spots(for: "金閣時").map(\.slug), ["kinkakuji"])
+        XCTAssertEqual(found?.spots(for: "金閣").map(\.slug), [], "前の語の答えを次の語に出した")
+        // 打っている途中（待つ間）に取り消されたら、数えずに終わる
+        let started = Date()
+        let cancelled = Task { await SpotSuggest.find(query: "金閣時", spots: spots, after: .seconds(30)) }
+        cancelled.cancel()
+        let late = await cancelled.value
+        XCTAssertNil(late)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 10)
+    }
+
     /// 「もしかして」: 1字の打ち間違いは出し、まったく別の語は出さない。近い順に3件まで
     func testSuggestCloseNamesOnly() throws {
         let spots = [

@@ -25,6 +25,8 @@ struct TripCreatePickStep: View {
     @State private var aliases: [String: [String]] = [:]
     /// 打った字の結果。まだ探し終えていない間は nil（「見つかりません」と先に言わない）
     @State private var results: SearchResults?
+    /// 0件のときの「もしかして」（探すと同じ計算・`SpotSuggest`）
+    @State private var didYouMean = SpotSuggest.Found()
     /// 行きたい場所の一覧の控え（打つたび・選ぶたびに作り直さない）
     @State private var wishedMemo = DerivedMemo<WishedKey, Wished>()
 
@@ -238,6 +240,8 @@ struct TripCreatePickStep: View {
     @ViewBuilder
     private var searchList: some View {
         let rows = results?.rows ?? []
+        let close = rows.isEmpty ? TripPlanSearch.choices(didYouMean.spots(for: query))
+            .map { TripDraft.place(for: $0.item, index: index, places: places) } : []
         // 前の字が0件だった間に次の字を打った回は、探し終えるまで「見つかりません」と言わない
         if !loaded || results == nil || (rows.isEmpty && results?.query != query) {
             JPLoadingState(kind: .rows)
@@ -250,19 +254,24 @@ struct TripCreatePickStep: View {
                 .foregroundStyle(WebTheme.text2)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("tripCreate.noResults")
+                .findsCloseSpots(query, in: index, into: $didYouMean)
+            if !close.isEmpty { section(SpotSuggest.heading, close) }
         } else {
             VStack(spacing: 0) { ForEach(rows) { choiceRow($0) } }
         }
-        let chosen = TripPlanSearch.extraRows(found: [], picked: model.picked, listed: Set(rows.map(\.id)))
-        if !chosen.isEmpty {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(L("選んだ場所", "Selected"))
-                    .font(JPFont.caption)
-                    .foregroundStyle(WebTheme.text3)
-                    .accessibilityAddTraits(.isHeader)
-                    .padding(.top, JPSpace.xs)
-                ForEach(chosen) { choiceRow($0) }
-            }
+        let chosen = TripPlanSearch.extraRows(found: [], picked: model.picked, listed: Set((rows + close).map(\.id)))
+        if !chosen.isEmpty { section(L("選んだ場所", "Selected"), chosen) }
+    }
+
+    /// 小さな見出しと行（「もしかして」「選んだ場所」）
+    private func section(_ title: String, _ rows: [TripDraft.Place]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(title)
+                .font(JPFont.caption)
+                .foregroundStyle(WebTheme.text3)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.top, JPSpace.xs)
+            ForEach(rows) { choiceRow($0) }
         }
     }
 

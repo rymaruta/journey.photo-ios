@@ -1459,6 +1459,31 @@ final class CriticalFlowTests: JPUITestCase {
         submit.tap()
     }
 
+    /// マップで名前を打ち間違えても、「もしかして」を1回押せばその所の札が開く（2026-12-26・`MapDidYouMean`）
+    func testMapDidYouMeanOpensSpotCard() {
+        let app = launch()
+        tab(app, 3)
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        if springboard.alerts.firstMatch.waitForExistence(timeout: 5) {
+            springboard.alerts.firstMatch.buttons.element(boundBy: 0).tap()
+        }
+        let field = app.textFields["map.search"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 20), "マップの探す欄が無い")
+        enter("兼六縁", into: field, "マップの探す欄")
+        let row = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label BEGINSWITH %@", "map.didYouMean", "兼六園")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 25), "打ち間違えても「もしかして」に兼六園が出ない")
+        XCTAssertGreaterThanOrEqual(row.frame.height, 44, "「もしかして」の行の当たりが 44pt 未満")
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "マップのもしかして"
+        shot.lifetime = .keepAlways
+        add(shot)
+        row.tap()
+        let card = app.descendants(matching: .any).matching(identifier: "map.officialCard").firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 15), "「もしかして」を押しても観光スポットの札が開かない")
+        XCTAssertEqual(field.value as? String, "兼六園", "欄の字が直っていない")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "札がキーボードの裏に隠れる")
+    }
+
     /// A7・A9: 一覧は地図の下の「リストで見る」（2026-12-11 札 #875 の案4）。「このエリアを検索」は地図を動かした後だけ。
     /// 観光スポットの札に「行きたい」があり、押すと入る。札の × は無く、地図を押すと閉じる
     func testMapSpotCardWishAndTapMapToClose() {

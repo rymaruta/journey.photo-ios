@@ -2,6 +2,17 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.6.18",
+      "date": "2026-12-26",
+      "items": [
+        {
+          "symbol": "mappin.and.ellipse",
+          "title": { "ja": "マップと旅行プランでも「もしかして」", "en": "Did you mean, on the map and in trips" },
+          "detail": { "ja": "マップや旅行プランで観光スポットの名前を打ち間違えても、近い名前の所が出ます。押すと、マップではその場所へ動き、旅行プランではそのまま足せます。", "en": "Mistype a spot name on the map or in a trip plan and we'll show the closest names. Tap one to go there on the map or add it to your trip." }
+        }
+      ]
+    },
+    {
       "version": "1.6.17",
       "date": "2026-12-26",
       "items": [

@@ -276,7 +276,9 @@ final class ScreenStatesTests: XCTestCase {
                        "if choice == .offlineNothing {", "skin: .glass",
                        "} else if choice == .failed {", "skin: .glass",
                        "} else if choice == .areaEmpty {", "actionTitle: L(\"写真全体を見る\"", "model.clearArea()",
-                       "} else if choice == .empty", "} else if choice == .location",
+                       "} else if choice == .empty", "if model.searchesCloseSpots {",
+                       "MapDidYouMean(query: model.textQuery, spots: model.officialSpots, choose: choose(suggested:))",
+                       "} else if choice == .location",
                        "} else if choice == .offlinePinsAndLocation, let note = locationNote {",
                        "JPStateBand(kind: .offline", "locationBand(note)",
                        "} else if choice == .offlinePins {", "前に見たピンだけを出しています"], in: line, "地図の上の帯")

@@ -636,6 +636,76 @@ extension PhotoMapViewModelTests {
         XCTAssertTrue(model.stillShown(official: nil) == false)
     }
 
+    /// 「もしかして」を探すのは、語が何にも当たらないと決まったときだけ。押すと、欄の語がその名前になり、
+    /// ピンが返り、枠は**選んだ所だけ**（名前の似た所や同じ名前の撮影地に引っぱられない）
+    func testChoosingACloseSpot() async throws {
+        // 「高屋神社」の名前を持つ所が、離れた所にもう1つある
+        let twin = spotsJSON.replacingOccurrences(of: "金刀比羅宮", with: "高屋神社 奥宮")
+        let model = PhotoMapViewModel()
+        model.query = "高屋神杜"
+        XCTAssertFalse(model.searchesCloseSpots, "読む前に探し始めた")
+        await model.load(environment: environment(spots: twin))
+        await model.awaitIndex()
+        XCTAssertTrue(model.searchesCloseSpots)
+        model.query = "たかや"
+        XCTAssertFalse(model.searchesCloseSpots, "当たっているのに探した")
+        model.query = "高屋神杜"
+        // 範囲で絞っていても、押した所へ出られる
+        model.update(visible: MapFraming.Frame(latitude: 48.85, longitude: 2.35, latitudeSpan: 0.2, longitudeSpan: 0.2))
+        model.applyArea()
+
+        let spot = try XCTUnwrap(model.officialSpots.first { $0.slug == "takaya-jinja" })
+        let pin = model.choose(suggested: spot)
+        XCTAssertEqual(pin?.spotId, "sp_a1", "札を開くピンが無い")
+        XCTAssertEqual(model.query, "高屋神社")
+        XCTAssertNil(model.areaFrame)
+        XCTAssertTrue(model.reframesOnFilterChange)
+        XCTAssertEqual(model.officialPins.count, 2)
+        XCTAssertEqual(try XCTUnwrap(model.frame).latitude, 34.14, accuracy: 0.0001)
+        XCTAssertFalse(model.searchesCloseSpots)
+        // 語を変えたら、いつもの枠に戻る
+        model.query = "網走"
+        XCTAssertEqual(try XCTUnwrap(model.frame).latitude, 44.02, accuracy: 0.0001)
+    }
+
+    /// 🔴 「もしかして」で選んだ所の枠は、ほかの絞り込みを変えたら捨てる。語が同じままなので残っていて、
+    /// 種類のチップを押すと（画面はそこで寄せ直す）当たった写真ではなく選んだ所へ戻っていた
+    func testSuggestedFrameIsDroppedWhenFiltersChange() async throws {
+        // 観光スポット「東京」（北の離れた所）と、撮影地が「東京」の写真
+        let model = await loaded(spots: spotsJSON.replacingOccurrences(of: "網走の流氷", with: "東京"))
+        let spot = try XCTUnwrap(model.officialSpots.first { $0.spotId == "sp_c3" })
+        let changes: [(String, (PhotoMapViewModel) -> Void)] = [
+            ("種類", { $0.select(category: "街") }),
+            ("範囲", { $0.applyArea() }),
+            ("写真がまだ無い所を入れて外す", { $0.toggleWithoutPhotos(); $0.toggleWithoutPhotos() }),
+        ]
+        model.update(visible: MapFraming.Frame(latitude: 35.68, longitude: 139.76, latitudeSpan: 1, longitudeSpan: 1))
+        for (name, change) in changes {
+            _ = model.choose(suggested: spot)
+            XCTAssertEqual(try XCTUnwrap(model.frame).latitude, 44.02, accuracy: 0.0001, name)
+            change(model)
+            XCTAssertEqual(model.query, "東京")
+            XCTAssertEqual(try XCTUnwrap(model.frame).latitude, 35.68, accuracy: 0.0001, "\(name): 選んだ所の枠が残った")
+            model.select(category: nil)
+        }
+        _ = model.choose(suggested: spot)
+        model.show(place: .castle)
+        XCTAssertNil(model.frame, "場所のバッジで絞ったのに、選んだ所の枠が残った")
+    }
+
+    /// 索引が届くまでは「もしかして」を探さない（写真だけ先に読めた間に、空の索引で「似た名前は無い」と決めない）
+    func testWaitsForIndexBeforeLookingForCloseSpots() async {
+        let gate = Gate()
+        let model = PhotoMapViewModel()
+        model.query = "高屋神杜"
+        await model.load(environment: environment(spots: spotsJSON, indexGate: gate))
+        XCTAssertTrue(model.hasNothingToShow)
+        XCTAssertFalse(model.searchesCloseSpots)
+        await gate.open()
+        await model.awaitIndex()
+        XCTAssertTrue(model.searchesCloseSpots)
+    }
+
     /// 🔴 **別名でも当てる（「さがす」と同じ当て方）。** 「さがす」で別名に当たったスポットを
     /// 地図へ持ってくると、地図は名前・読み・地域だけで当てていて「見つかりませんでした」になった
     func testQueryMatchesSpotAliasesLikeSearch() async {

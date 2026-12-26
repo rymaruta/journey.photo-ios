@@ -65,6 +65,14 @@ enum TripPlanSearch {
         return Groups(wanted: wantedHits, spots: Array(spots.prefix(max(limit, 0))))
     }
 
+    /// 0件のときの「もしかして」の行（下書きは勧めない）
+    static func choices(_ spots: [OfficialSpot]) -> [TripPlanText.Choice] {
+        spots.filter { !$0.isDraft }.map {
+            TripPlanText.Choice(item: .spot(spotId: $0.spotId, note: nil), name: $0.name,
+                                regionLabel: $0.regionLabel, isDraft: false)
+        }
+    }
+
     /// 打った字の観光スポットの結果をまだ出せないか（台帳は届いたが、索引をそろえている）。
     /// その間は「見つかりません」と言わない
     static func isPreparing(_ query: String, index: [OfficialSpot], prepared: OfficialSpotIndex.Prepared?) -> Bool {
