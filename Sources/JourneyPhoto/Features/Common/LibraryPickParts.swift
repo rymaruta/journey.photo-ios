@@ -139,12 +139,15 @@ enum LibraryAccessRows {
     }
 }
 
-/// 一覧の上の入口のチップ（「旅の写真からまとめて」「下書き n」・前の選ぶシートの行から移した）。
-/// チップは見た目 34・当たり 44（DesignSystem 03）
+/// 一覧の上の入口のチップ（「旅の下書き n」「旅の写真からまとめて」「下書き n」・前の選ぶシートの行から移した）。
+/// チップの高さは `CreateFlowRules.chipHeight`
 struct LibraryEntryChips: View {
 
     let entries: [CreateFlowRules.Entry]
     let onTrip: () -> Void
+    /// 端末が見つけた旅の下書き（`entries` の `.tripDrafts` の中身）
+    var tripDrafts: [TripDraftShelf.Draft] = []
+    var onTripDraft: (TripDraftShelf.Draft) -> Void = { _ in }
     let onDrafts: () -> Void
     /// 投稿の入口の中なら、チップの行の場所を知らせる（行の横の送りで投稿とストーリーを替えない・`CreateFlowRules.swiped`）
     @Environment(\.createFlow) private var createFlow
@@ -174,6 +177,8 @@ struct LibraryEntryChips: View {
     @ViewBuilder
     private func chip(_ entry: CreateFlowRules.Entry) -> some View {
         switch entry {
+        case .tripDrafts(let count):
+            tripDraftsChip(count).viewTypeBoundary()
         case .trip:
             Button(action: onTrip) {
                 chipLabel(symbol: "suitcase", title: L("旅の写真からまとめて", "From a trip in your photos"), count: nil)
@@ -191,7 +196,31 @@ struct LibraryEntryChips: View {
         }
     }
 
-    private func chipLabel(symbol: String, title: String, count: Int?) -> some View {
+    /// 旅の下書き。1件ならそのまま開き、2件以上ならどの旅かをメニューで選ぶ
+    @ViewBuilder
+    private func tripDraftsChip(_ count: Int) -> some View {
+        let label = chipLabel(symbol: "suitcase.fill", title: TripDraftsText.title, count: count, accented: true)
+        Group {
+            if tripDrafts.count == 1, let only = tripDrafts.first {
+                Button { onTripDraft(only) } label: { label }
+            } else {
+                Menu {
+                    ForEach(tripDrafts) { draft in
+                        Button { onTripDraft(draft) } label: {
+                            Text(draft.title)
+                            Text(TripAlbumDraft.dateRange(draft.trip))
+                        }
+                    }
+                } label: { label }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(TripDraftsText.accessibility(count))
+        .accessibilityIdentifier("post.choice.tripDrafts")
+    }
+
+    /// `accented`: 真鍮の字と縁（板 EntryPostA の旅の下書き。黒地の上の合図）
+    private func chipLabel(symbol: String, title: String, count: Int?, accented: Bool = false) -> some View {
         HStack(spacing: 6) {
             Image(systemName: symbol)
                 .font(.subheadline.weight(.semibold))
@@ -204,12 +233,45 @@ struct LibraryEntryChips: View {
                 CountBadge(count: count)
             }
         }
-        .foregroundStyle(WebTheme.chipText)
+        .foregroundStyle(accented ? WebTheme.accent : WebTheme.chipText)
         .padding(.horizontal, 16)
         .frame(minHeight: CreateFlowRules.chipHeight)
         .background(Color.white.opacity(0.07), in: Capsule())
-        .overlay(Capsule().strokeBorder(WebTheme.hairline, lineWidth: 1))
+        .overlay(Capsule().strokeBorder(accented ? WebTheme.accent.opacity(0.7) : WebTheme.hairline, lineWidth: 1))
         .contentShape(Capsule())
+    }
+}
+
+/// 「旅の下書き」のチップの言葉
+enum TripDraftsText {
+    static var title: String { L("旅の下書き", "Trip drafts") }
+    static func accessibility(_ count: Int) -> String {
+        L("旅の下書き、\(count)件", count == 1 ? "1 trip draft" : "\(count) trip drafts")
+    }
+}
+
+/// 一覧の段が出ている間、旅の下書きを読み、変わったら読み直す
+struct TripDraftWatch: ViewModifier {
+    @ObservedObject private var shelf = TripDraftShelf.shared
+    @ObservedObject private var trips = DeviceTripShelfStore.shared
+    /// 投稿の入口の外（テーマや観光スポットから開いた回）では読まない
+    let active: Bool
+    let userId: String?
+    @Binding var drafts: [TripDraftShelf.Draft]
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear(perform: read)
+            .onChange(of: shelf.revision) { _, _ in read() }
+            .onChange(of: trips.hasCompleted) { _, _ in read() }
+            .onChange(of: trips.trips) { _, _ in read() }
+            .onChange(of: trips.names) { _, _ in read() }
+            .onChange(of: userId) { _, _ in read() }
+    }
+
+    private func read() {
+        let next = active ? shelf.drafts(for: userId) : []
+        if next != drafts { drafts = next }
     }
 }
 

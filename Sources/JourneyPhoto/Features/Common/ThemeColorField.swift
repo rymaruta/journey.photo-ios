@@ -15,7 +15,7 @@ struct ThemeColorField: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(L("プロフィールの色", "Profile color"))
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(WebTheme.text2)
             // **丸は Web と同じ 36、押せる枠は 44**（`ThemeColorLayout`）
             HStack(spacing: 0) {
                 customSwatch

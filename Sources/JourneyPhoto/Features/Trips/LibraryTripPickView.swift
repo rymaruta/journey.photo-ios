@@ -31,6 +31,9 @@ struct LibraryTripPickView: View {
     /// 読み終えた写真が呼び手へ届き、次の投稿に混ざっていた
     @State private var loadTask: Task<Void, Never>?
 
+    /// 題の見出しが上の帯に隠れるまで送ったか（隠れたら、帯に題を出す）
+    @State private var headingHidden = false
+
     private let limit = UploadViewModel.maxSelection
 
     init(trip: LibraryTrip, title: String, model: LibraryTripModel,
@@ -54,27 +57,42 @@ struct LibraryTripPickView: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 20) {
+                // 見出しは Lazy の外に置く（中だと、速く送ったときに隠れた知らせが来る前に外される）
                 header
-                ForEach(current.days) { day in
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(eyebrow: LibraryTrips.dayLabel(day, place: model.name(for: day.center)))
-                            .jpEyebrow()
-                            .foregroundStyle(WebTheme.accent)
-                            .padding(.horizontal, 16)
-                            .accessibilityAddTraits(.isHeader)
-                        LazyVGrid(columns: columns, spacing: WebTheme.gridSpacing) {
-                            ForEach(day.shots, id: \.id) { shot in cell(shot) }
+                LazyVStack(alignment: .leading, spacing: 20) {
+                    ForEach(current.days) { day in
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(eyebrow: LibraryTrips.dayLabel(day, place: model.name(for: day.center)))
+                                .jpEyebrow()
+                                .foregroundStyle(WebTheme.accent)
+                                .padding(.horizontal, 16)
+                                .accessibilityAddTraits(.isHeader)
+                            LazyVGrid(columns: columns, spacing: WebTheme.gridSpacing) {
+                                ForEach(day.shots, id: \.id) { shot in cell(shot) }
+                            }
+                            .padding(.horizontal, JPSpace.m)
                         }
-                        .padding(.horizontal, JPSpace.m)
                     }
                 }
             }
             .padding(.vertical, 16)
         }
         .webScreen()
+        // 戻るボタンと読み上げのために題は持つ。帯の真ん中に見せるのは、見出しが隠れてから
+        // （2026-12-27 判断。前は帯と見出しに同じ題が2つ並んだ）
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Text(title)
+                    .font(.headline)
+                    .foregroundStyle(WebTheme.text)
+                    .lineLimit(1)
+                    .opacity(headingHidden ? 1 : 0)
+                    .accessibilityHidden(!headingHidden)
+            }
+        }
         .safeAreaInset(edge: .bottom) { bottomBar }
         // **戻る・閉じるは読み込み中も止めない**（iCloud からの読み込みには時間の上限が無い）。
         // 画面が消えたら読み込みを取り消す。閉じたあとに届いた写真は呼び手が捨てる
@@ -103,6 +121,9 @@ struct LibraryTripPickView: View {
                 .font(JPFont.cardTitle)
                 .foregroundStyle(WebTheme.text)
                 .accessibilityAddTraits(.isHeader)
+                .onGeometryChange(for: Bool.self) {
+                    Self.headingIsHidden(bottom: $0.frame(in: .scrollView).maxY)
+                } action: { headingHidden = $0 }
             Text("\(LibraryTrips.periodText(current))\u{2002}\(PhotoMapViewModel.photoCountLabel(current.shots.count))")
                 .font(JPFont.mono(12))
                 .foregroundStyle(WebTheme.text2)
@@ -112,8 +133,12 @@ struct LibraryTripPickView: View {
                 .foregroundStyle(WebTheme.text3)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 16)
     }
+
+    /// 見出しの題が帯の下に隠れきったか（`bottom` は見えている所の上端から測った題の下端）
+    nonisolated static func headingIsHidden(bottom: CGFloat) -> Bool { bottom <= 0 }
 
     private func cell(_ shot: LibraryShot) -> some View {
         let isOn = selected.contains(shot.id)

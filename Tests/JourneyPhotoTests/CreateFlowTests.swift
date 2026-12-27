@@ -220,4 +220,44 @@ final class CreateFlowTests: XCTestCase {
         XCTAssertEqual(model.items.map { $0.prepared.data }, [Data([1])],
                        "読み込み中に押した別のマスが、先に押したマスを押しのけた・一緒に並んだ")
     }
+
+    // MARK: - 旅の下書き（2026-12-27・札 #874 の 6）
+
+    /// 旅の下書きはいちばん前。0件なら出さず、投稿の入口の外でも出さない
+    func testTripDraftsChipComesFirst() {
+        XCTAssertEqual(CreateFlowRules.entries(inCreateFlow: true, tripDrafts: 2, drafts: 1), [.tripDrafts(2), .trip, .drafts(1)])
+        XCTAssertEqual(CreateFlowRules.entries(inCreateFlow: true, tripDrafts: 0, drafts: 0), [.trip])
+        XCTAssertEqual(CreateFlowRules.entries(inCreateFlow: false, tripDrafts: 2, drafts: 0), [])
+    }
+
+    private func trip() -> LibraryTrip {
+        let base = Date(timeIntervalSince1970: 1_789_138_800)
+        let shots = (0..<6).map { LibraryShot(id: "k\($0)", date: base.addingTimeInterval(Double(10 + $0) * 3600),
+                                              lat: 35.01, lng: 135.77) }
+        return LibraryTrips.find(shots, home: (lat: 35.68, lng: 139.76), timeZone: TimeZone(identifier: "Asia/Tokyo")!)[0]
+    }
+
+    /// 旅の下書きから読んだ写真は「旅の写真から」の投稿になり、撮影日の無い写真には写真アプリの日が入る
+    @MainActor
+    func testTripDraftLoadsAsATripPost() async {
+        let model = model(reading: ["k0": Data([1]), "k1": Data([2])])
+        await model.loadLibraryAssets(["k0", "k1"], trip: trip())
+        XCTAssertEqual(model.items.count, 2)
+        XCTAssertTrue(model.fromTripImport)
+        XCTAssertTrue(model.groupsForSubmit)
+        XCTAssertEqual(model.items.map(\.prepared.takenOn), ["2026-09-12", "2026-09-12"])
+    }
+
+    /// 1枚も読めなかった旅のあとに一覧から選んだ写真は、ふつうの投稿のまま
+    @MainActor
+    func testUnreadableTripDraftLeavesNoMark() async {
+        let model = model(reading: ["a": Data([1])])
+        await model.loadLibraryAssets(["k0"], trip: trip())
+        XCTAssertTrue(model.items.isEmpty)
+        XCTAssertFalse(model.fromTripImport)
+        XCTAssertNotNil(model.errorMessage, "読めなかったことを黙った")
+        await model.loadLibraryAssets(["a"])
+        XCTAssertFalse(model.fromTripImport)
+        XCTAssertNil(model.items.first?.prepared.takenOn)
+    }
 }

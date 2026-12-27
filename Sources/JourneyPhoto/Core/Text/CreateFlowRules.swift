@@ -100,6 +100,8 @@ enum CreateFlowRules {
 
     /// 一覧の上に出す入口（前の選ぶシートの行を、チップにして持ってきた）
     enum Entry: Equatable {
+        /// 旅の下書き n（端末が見つけた旅。1件以上あるとき・2026-12-27、札 #874 の 6）
+        case tripDrafts(Int)
         /// 旅の写真からまとめて（投稿の入口から開いたときだけ）
         case trip
         /// 下書き n（1件以上あるとき）
@@ -107,8 +109,10 @@ enum CreateFlowRules {
     }
 
     /// 出すチップ。旅の写真からは入口から開いたときだけ（テーマ・観光スポットから開いた投稿の画面では出さない）
-    static func entries(inCreateFlow: Bool, drafts: Int) -> [Entry] {
+    /// 旅の下書きも同じく入口の中だけで、いちばん前（板 EntryPostA）
+    static func entries(inCreateFlow: Bool, tripDrafts: Int = 0, drafts: Int) -> [Entry] {
         var list: [Entry] = []
+        if inCreateFlow, tripDrafts > 0 { list.append(.tripDrafts(tripDrafts)) }
         if inCreateFlow { list.append(.trip) }
         if drafts > 0 { list.append(.drafts(drafts)) }
         return list

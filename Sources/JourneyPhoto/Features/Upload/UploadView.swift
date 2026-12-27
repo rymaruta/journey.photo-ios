@@ -64,6 +64,11 @@ struct UploadView: View {
     /// 一覧の「選択」（何枚かに印を付けて「次へ（N枚）」）
     @State private var librarySelecting = false
     @State private var libraryMarked: [String] = []
+    /// 一覧の上の「旅の下書き」（`TripDraftWatch` が読む）と、開いている見直し
+    @State private var tripDrafts: [TripDraftShelf.Draft] = []
+    @State private var reviewingDraft: TripDraftShelf.Draft?
+    /// 見直しで「N枚を載せる」を押した（見直しが閉じきってから読み込む）
+    @State private var pickedDraft: (trip: LibraryTrip, ids: [String])?
     /// 一覧で押して読み込んでいる1枚（そのマスに丸を出す）
     @State private var loadingAssetId: String?
     /// 許可の無い人の埋め込みの写真選びで選んだもの（「次へ（N枚）」で読み込む）
@@ -826,8 +831,11 @@ struct UploadView: View {
                     .padding(.horizontal, 16)
                     .padding(.bottom, 8)
             }
-            LibraryEntryChips(entries: CreateFlowRules.entries(inCreateFlow: createFlow != nil, drafts: shownDraftCount),
+            LibraryEntryChips(entries: CreateFlowRules.entries(inCreateFlow: createFlow != nil,
+                                                               tripDrafts: tripDrafts.count, drafts: shownDraftCount),
                               onTrip: { chooseFlowEntry(.trip) },
+                              tripDrafts: tripDrafts,
+                              onTripDraft: { if !model.isLoadingPicked { reviewingDraft = $0 } },
                               onDrafts: { openDraftList(tidying: false) })
             switch libraryFeed.content {
             case .grid(let limited):
@@ -873,7 +881,13 @@ struct UploadView: View {
             }
             libraryFooter.viewTypeBoundary()
         }
+        .viewTypeBoundary()
         .background { WebTheme.background.ignoresSafeArea() }
+        .modifier(TripDraftWatch(active: createFlow != nil, userId: auth.userId, drafts: $tripDrafts))
+        // 旅の下書きの見直し（ホームの札と同じ画面）。戻れば写真の一覧、載せればそのまま投稿の欄へ
+        .fullScreenCover(item: $reviewingDraft, onDismiss: loadPickedDraft) { draft in
+            TripDraftReviewView(trip: draft.trip, name: draft.name) { ids in pickedDraft = (draft.trip, ids) }
+        }
         // 許可の段は開くたび・設定から戻ったたびに読み直す
         .onAppear { libraryFeed.refresh() }
         .onChange(of: scenePhase) { _, phase in
@@ -973,6 +987,26 @@ struct UploadView: View {
             libraryMarked = StoryLibraryRules.toggled(libraryMarked, id: item.id, limit: UploadViewModel.maxSelection)
         case .ignore:
             break
+        }
+    }
+
+    /// 見直しで選んだ写真を、一覧で選んだ写真と同じ道で読み込む（進み具合と「やめる」は一覧の下に出る）。
+    /// 旅を下書きから下ろすのは、1枚でも並んだとき（1枚も読めなかった回は残し、もう一度開ける）
+    private func loadPickedDraft() {
+        guard let picked = pickedDraft else { return }
+        pickedDraft = nil
+        let userId = auth.userId
+        // 欄は1枚目が並んだら出る。「詳しい設定」は出る前に開いておく（書いている途中で下が開いて欄がずれないように）
+        let opensDetails = UploadDetails.opensAtStart(fromTripImport: true)
+        if opensDetails { showsDetails = true }
+        Task {
+            await model.loadLibraryAssets(picked.ids, trip: picked.trip)
+            guard !model.items.isEmpty else {
+                if opensDetails { showsDetails = false }
+                return
+            }
+            openedDetailsForTrip = true
+            TripDraftShelf.shared.close(picked.trip.id, for: userId)
         }
     }
 
@@ -2053,15 +2087,31 @@ struct UploadView: View {
 
     /// 「一緒に行った人」の行（最高の案 21h）。押すと、おたがいにフォローしている人から選ぶシート。
     /// 選んだ人の名前を並べ、相手が認めると写真に名前が出ることを1行で添える
+    ///
+    /// 前後の「題」「説明」と同じ、欄の名前と箱（板 CompanionPick: 高さ48、角12、縁つき。2026-12-27 判断。前は枠も地も無い行だった）
     private var companionsRow: some View {
-        VStack(alignment: .leading, spacing: JPSpace.xxs) {
+        let names = PhotoCompanions.fieldText(model.companions)
+        return VStack(alignment: .leading, spacing: 6) {
+            JPFieldTitle(PhotoCompanions.title)
             Button { showCompanionPicker = true } label: {
-                JPRowLabel(title: PhotoCompanions.title, systemImage: "person.2",
-                           detail: model.companions.isEmpty ? PhotoCompanions.addHint
-                               : model.companions.map(\.displayName).joined(separator: L("、", ", ")))
+                HStack(spacing: JPSpace.xs) {
+                    Text(names ?? PhotoCompanions.addHint)
+                        .font(.subheadline)
+                        .foregroundStyle(names == nil ? WebTheme.placeholder : WebTheme.text)
+                        .multilineTextAlignment(.leading)
+                        .padding(.vertical, 12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: JPRowStyle.chevronSize, weight: .semibold))
+                        .foregroundStyle(Color.white.opacity(JPRowStyle.chevronOpacity))
+                }
+                .jpFieldBox()
+                .contentShape(RoundedRectangle(cornerRadius: JPRadius.field))
             }
-            .buttonStyle(JPRowButtonStyle())
+            .buttonStyle(.plain)
             .disabled(model.isWorking)
+            .accessibilityLabel(PhotoCompanions.title)
+            .accessibilityValue(names ?? PhotoCompanions.addHint)
             .accessibilityIdentifier("upload.companions")
             if !model.companions.isEmpty {
                 Text(PhotoCompanions.acceptNote)

@@ -13,7 +13,7 @@ struct CategoryField: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(L("カテゴリ", "Category"))
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(WebTheme.text2)
             FlowLayout(spacing: FormChip.spacing, lineSpacing: FormChip.lineSpacing) {
                 ForEach(CategoryChoices.all, id: \.self) { choice in
                     chip(choice)
