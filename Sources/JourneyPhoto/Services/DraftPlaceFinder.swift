@@ -39,6 +39,11 @@ final class DraftPlaceFinder {
     /// 休みが明けるまでの秒数（許していない、上限で休んでいるなら nil）
     var aiWait: () -> Double? = { PhotoPlaceAI.shared.wait }
 
+    /// 代表写真と見比べられるか（部品がそろっている・`PlacePartsCenter`。試験は差し替える）
+    var canCompare: () -> Bool = { PlacePartsCenter.shared.isReady }
+    /// 見比べる用意をする。できなければ false
+    var prepareCompare: () async -> Bool = { await PlacePartsCenter.shared.currentMatcher() != nil }
+
     private let library: DraftLibrary
     private let defaults: UserDefaults
     private let directory: URL?
@@ -144,13 +149,16 @@ final class DraftPlaceFinder {
     /// 下書きを1件ずつ見る。続けられなくなったら false
     private func pass(for owner: String) async -> Bool {
         let ids = store(UUID().uuidString).entryIds(for: owner).sorted()
-        guard ids.contains(where: { next(in: $0, owner: owner) != nil }), let search = makeSearch?() else { return true }
+        guard ids.contains(where: { hasWork(in: $0, owner: owner) }), let search = makeSearch?() else { return true }
         for id in ids {
-            while next(in: id, owner: owner) != nil {
+            while hasWork(in: id, owner: owner) {
                 guard await waitUntilQuiet() else { return false }
                 // 待っている間に消えた、直した下書きは選び直す
-                guard let item = next(in: id, owner: owner) else { break }
-                await find(item, in: id, owner: owner, search: search)
+                if let item = next(in: id, owner: owner) {
+                    await find(item, in: id, owner: owner, search: search)
+                } else if let item = comparable(in: id, owner: owner) {
+                    await compareAgain(item, in: id, owner: owner, search: search)
+                } else { break }
                 await sleep(1)
                 if Task.isCancelled { return false }
             }
@@ -182,9 +190,29 @@ final class DraftPlaceFinder {
         }?.item
     }
 
-    /// その下書きの、撮影地がまだ見つかっていない写真（`isSearched`: 端末の中は最後まで調べて、無かった）。
-    /// 消す待ちの下書きと、送っている投稿の元の下書きは触らない
+    private func hasWork(in id: String, owner: String) -> Bool {
+        next(in: id, owner: owner) != nil || comparable(in: id, owner: owner) != nil
+    }
+
+    /// 部品が届く前に AI の答えが来ていて、まだ見比べていない1枚。前の版の控えには国が無いので、入らない
+    private func comparable(in id: String, owner: String) -> UploadDraftStore.Item? {
+        guard canCompare() else { return nil }
+        return openItems(in: id, owner: owner).first { item, record in
+            item.key.map(tried.contains) == false && record?.askedAI == true && record?.answer != nil && record?.answer?.isCompared != true
+        }?.item
+    }
+
+    /// その下書きの、撮影地がまだ見つかっていない写真（`isSearched`: 端末の中は最後まで調べて、無かった）
     private func unfound(in id: String, owner: String) -> [(item: UploadDraftStore.Item, isSearched: Bool)] {
+        openItems(in: id, owner: owner).compactMap { item, record in
+            guard let places = record?.places else { return (item, false) }
+            return places.isEmpty && record?.askedAI != true ? (item, true) : nil
+        }
+    }
+
+    /// その下書きの、撮影地を探してよい写真と、その控え。
+    /// 消す待ちの下書きと、送っている投稿の元の下書きは触らない
+    private func openItems(in id: String, owner: String) -> [(item: UploadDraftStore.Item, record: DraftPlaceStore.Record?)] {
         guard UploadLocationPreference(defaults: defaults).attachesLocation(userId: owner),
               !library.hidden.contains(id), !library.heldDraftIds().contains(id) else { return [] }
         let store = store(id)
@@ -192,24 +220,14 @@ final class DraftPlaceFinder {
         let records = store.places(for: owner)?.read() ?? [:]
         return DraftPlaceStore.searchItems(of: draft).compactMap { item in
             guard let key = item.key, store.hasImage(item) else { return nil }
-            guard let places = records[key]?.places else { return (item, false) }
-            return places.isEmpty && records[key]?.askedAI != true ? (item, true) : nil
+            return (item, records[key])
         }
     }
 
     private func find(_ item: UploadDraftStore.Item, in id: String, owner: String, search: PlaceCandidateSearch) async {
-        let store = store(id)
-        guard let key = item.key, let draft = store.draft(for: owner), let places = store.places(for: owner) else { return }
+        guard let key = item.key, let places = store(id).places(for: owner) else { return }
         tried.insert(key)
-        let records = places.read()
-        let url = store.imageURL(item)
-        let data = await Task.detached(priority: .utility) { try? Data(contentsOf: url) }.value
-        guard let data, !Task.isCancelled else { return }
-        let target = Self.photo(item, data: data, hint: records[key]?.hint)
-        // 同じ下書きのほかの写真は、位置と時刻だけを使う（画像は読まない）
-        let others = UploadDraftStore.restorable(draft).items.filter { $0.key != key }.map { other in
-            Self.photo(other, data: Data(), hint: other.key.flatMap { records[$0]?.hint })
-        }
+        guard let (target, others) = await photos(of: item, in: id, owner: owner) else { return }
         let device = await AsyncTimeout.firstWithin(seconds: Self.limit) {
             await search.find(for: target, in: [target] + others, attaches: true)
         }
@@ -243,6 +261,36 @@ final class DraftPlaceFinder {
         next[key]?.answer = outcome.answer
         places.write(next)
         if !outcome.found.isEmpty { library.noteChanged() }
+    }
+
+    /// AI の答えの来ている写真を、端末の中で見比べ直す。**AI には送らない。** 用意ができて試したら、結果によらず1回で終わり
+    private func compareAgain(_ item: UploadDraftStore.Item, in id: String, owner: String, search: PlaceCandidateSearch) async {
+        guard let key = item.key, let places = store(id).places(for: owner), let record = places.read()[key], let answer = record.answer else { return }
+        tried.insert(key)
+        guard await prepareCompare(), !Task.isCancelled, let (target, others) = await photos(of: item, in: id, owner: owner) else { return }
+        let outcome = await AsyncTimeout.firstWithin(seconds: Self.limit) {
+            await search.compareAgain(record.places ?? [], answer: answer, for: target, in: [target] + others)
+        }
+        guard !Task.isCancelled, let outcome, waiting(key, in: id, owner: owner) != nil else { return }
+        var next = places.read()
+        guard next[key] == record else { return }
+        next[key]?.answer?.isCompared = true
+        next[key]?.places = outcome.found.map(DraftPlaceStore.Place.init)
+        places.write(next)
+        if next[key]?.places != record.places { library.noteChanged() }
+    }
+
+    /// 探す1枚（画像を読む）と、同じ下書きのほかの写真（位置と時刻だけを使うので、画像は読まない）
+    private func photos(of item: UploadDraftStore.Item, in id: String, owner: String) async -> (PendingPhoto, [PendingPhoto])? {
+        let store = store(id)
+        guard let draft = store.draft(for: owner), let records = store.places(for: owner)?.read() else { return nil }
+        let url = store.imageURL(item)
+        let data = await Task.detached(priority: .utility) { try? Data(contentsOf: url) }.value
+        guard let data, !Task.isCancelled else { return nil }
+        let others = UploadDraftStore.restorable(draft).items.filter { $0.key != item.key }.map { other in
+            Self.photo(other, data: Data(), hint: other.key.flatMap { records[$0]?.hint })
+        }
+        return (Self.photo(item, data: data, hint: item.key.flatMap { records[$0]?.hint }), others)
     }
 
     /// まだ探してよい写真か（下書きが残っていて、撮影地が空）。よければ今の下書き

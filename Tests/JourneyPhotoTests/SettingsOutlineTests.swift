@@ -30,7 +30,7 @@ final class SettingsOutlineTests: XCTestCase {
         XCTAssertEqual(SettingsOutline.Part.audience.items, ["settings.closeFriends", "settings.blocked"])
         XCTAssertEqual(SettingsOutline.Part.privacy.items,
                        ["settings.pass", "settings.searchHidden", "settings.aiConsent",
-                        "settings.photoPlaceAI", "settings.trunkPrivacy"])
+                        "settings.photoPlaceAI", "settings.placeParts", "settings.trunkPrivacy"])
         XCTAssertEqual(SettingsOutline.Part.trips.items,
                        ["settings.lightForecast", "settings.compositionCatalog", "settings.appIcon", "settings.storage",
                         "settings.offlineTrips"])
@@ -51,7 +51,7 @@ final class SettingsOutlineTests: XCTestCase {
     /// 🔴 人によって出たり消えたりする行は、どれも節の最後（出なくてもほかの行の位置が動かない・2026-12-10 判断）
     func testConditionalRowsSitAtTheEndOfTheirPart() {
         XCTAssertEqual(SettingsOutline.conditional,
-                       ["settings.signinMethods", "settings.admin", "settings.supporterCard", "settings.trunkPrivacy",
+                       ["settings.signinMethods", "settings.admin", "settings.supporterCard", "settings.placeParts", "settings.trunkPrivacy",
                         "settings.offlineTrips"])
         for part in SettingsOutline.Part.allCases {
             let items = part.items

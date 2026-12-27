@@ -138,7 +138,7 @@ final class PlaceMatcherTests: XCTestCase {
         let answer = await finder.askAI(for: item, in: [item])
         XCTAssertEqual(ids(answer), ["a"], "見当違いの札を残した、似た所を足さない")
         guard case .found(_, let said) = answer else { return XCTFail("答えが無い") }
-        XCTAssertEqual(said, .init(country: "日本", area: "山口県"))
+        XCTAssertEqual(said, .init(country: "日本", area: "山口県", isCompared: true))
     }
 
     /// 見比べる係が無い、答えを出さない、時間のかかる、前の版の控えのときは、今までの札のまま
@@ -295,10 +295,14 @@ final class PlaceMatcherTests: XCTestCase {
         XCTAssertEqual(store.read(), ["one": old, "two": old])
     }
 
-    /// 下書きの裏の係も、同じ所を通って、国と地域を残す
-    func testDraftsKeepTheCheckedCardsAndTheAnswer() async throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: directory) }
+    // MARK: - 下書き
+
+    private var directory: URL!
+
+    /// 1枚の下書きと、その控え
+    private func draft(_ record: DraftPlaceStore.Record? = nil) throws -> (UploadDraftStore, DraftLibrary) {
+        directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        addTeardownBlock { [directory] in if let directory { try? FileManager.default.removeItem(at: directory) } }
         let library = DraftLibrary(defaults: defaults, directory: directory)
         library.heldDraftIds = { [] }
         let store = UploadDraftStore(defaults: defaults, directory: directory, slot: .entry(UUID().uuidString))
@@ -308,17 +312,91 @@ final class PlaceMatcherTests: XCTestCase {
         let fields = UploadDraftStore.Draft(items: [], tagsText: "", category: "", published: true, audience: "everyone", song: nil,
                                             selectedAlbumId: nil, groupsAsOnePost: false, savedAt: UploadDraftStore.savedAtString(Date()))
         XCTAssertTrue(store.save([.init(imageData: Data([1]), item: item)], fields: fields, for: "a"))
-        let spots = try spots(), matcher = try matcher([1, 0])
+        if let record { store.places(for: "a")?.write([try XCTUnwrap(store.draft(for: "a")?.items.first?.key): record]) }
+        return (store, library)
+    }
+
+    private func finder(_ library: DraftLibrary, _ search: @escaping () -> PlaceCandidateSearch) -> DraftPlaceFinder {
         let finder = DraftPlaceFinder(library: library, defaults: defaults, directory: directory)
         finder.isQuiet = { true }
         finder.sleep = { _ in await Task.yield() }
         finder.canAskAI = { true }
-        finder.makeSearch = { self.search(cards: [spots[1]]) { matcher.compare($0, answer: $1, cards: $2, among: spots) } }
-        finder.userChanged(to: "a")
+        finder.canCompare = { false }
+        finder.makeSearch = search
+        return finder
+    }
+
+    private func settle(_ finder: DraftPlaceFinder) async throws {
         for _ in 0..<2_000 where finder.isRunning { try await Task.sleep(nanoseconds: 2_000_000) }
+        XCTAssertFalse(finder.isRunning)
+    }
+
+    /// 下書きの裏の係も、同じ所を通って、国と地域を残す
+    func testDraftsKeepTheCheckedCardsAndTheAnswer() async throws {
+        let (store, library) = try draft(), spots = try spots(), matcher = try matcher([1, 0])
+        let finder = finder(library) { self.search(cards: [spots[1]]) { matcher.compare($0, answer: $1, cards: $2, among: spots) } }
+        finder.userChanged(to: "a")
+        try await settle(finder)
         let record = store.places(for: "a")?.read().values.first
         XCTAssertEqual(record?.places?.map(\.spotId), ["a"])
-        XCTAssertEqual(record?.answer, .init(country: "日本", area: "山口県"))
+        XCTAssertEqual(record?.answer, .init(country: "日本", area: "山口県", isCompared: true))
+    }
+
+    /// 部品が届く前に AI の答えが来ていた下書きは、届いてから1回だけ、AI に送らずに見比べ直す
+    func testDraftsAnsweredBeforeThePartsAreComparedOnceWithoutAI() async throws {
+        let spots = try spots(), place = DraftPlaceStore.Place(spotId: "b", name: "名前b", source: PlaceCandidate.Source.ai.rawValue)
+        for (feature, want) in [([1, 0] as [Float]?, "a"), (nil, "b")] {
+            let (store, library) = try draft(.init(places: [place], askedAI: true, answer: .init(country: "日本", area: "山口県")))
+            let matcher = try matcher(feature)
+            var compared = 0, sent = 0, isPrepared = true
+            let finder = finder(library) {
+                PlaceCandidateSearch(sources: .init(readLines: { _ in [] }, spots: { spots }, catalog: { nil }, ai: { _, _ in sent += 1; return [] },
+                                                    compare: { compared += 1; return matcher.compare($0, answer: $1, cards: $2, among: spots) }),
+                                     hints: UploadPlaceHintsModel(canReadLibrary: { false }))
+            }
+            finder.prepareCompare = { isPrepared }
+            func record() -> DraftPlaceStore.Record? { store.places(for: "a")?.read().values.first }
+            finder.userChanged(to: "a")
+            try await settle(finder)
+            XCTAssertEqual(compared, 0, "部品が無いのに見比べた")
+
+            // 部品はあるが、読み込めない回は、試したことにしない
+            finder.canCompare = { true }
+            isPrepared = false
+            finder.lookAgain()
+            try await settle(finder)
+            XCTAssertNil(record()?.answer?.isCompared)
+
+            isPrepared = true
+            finder.lookAgain()
+            try await settle(finder)
+            XCTAssertEqual(record()?.places?.map(\.spotId), [want])
+            XCTAssertEqual(record()?.answer?.isCompared, true)
+            finder.becameActive()
+            try await settle(finder)
+            XCTAssertEqual(compared, 1, "同じ写真をまた見比べた")
+            XCTAssertEqual(sent, 0, "AI に送り直した")
+        }
+    }
+
+    /// 前の版の控え（国が無い）と、AI に見せていない写真は、見比べ直さない。今の索引に無い場所の控えは、減らさない
+    func testDraftsWithoutACountryAreLeftAlone() async throws {
+        let spots = try spots(), answer = PhotoPlaceAnswer(country: "日本", area: "山口県")
+        let place = DraftPlaceStore.Place(spotId: "b", name: "名前b", source: 2), gone = DraftPlaceStore.Place(spotId: "z", name: "消えた所", source: 2)
+        for record in [DraftPlaceStore.Record(places: [place], askedAI: true), .init(places: [place], answer: answer),
+                       .init(places: [place, gone], askedAI: true, answer: answer)] {
+            let (store, library) = try draft(record), matcher = try matcher([1, 0])
+            let finder = finder(library) {
+                PlaceCandidateSearch(sources: .init(readLines: { _ in [] }, spots: { spots }, catalog: { nil },
+                                                    compare: { matcher.compare($0, answer: $1, cards: $2, among: spots) }),
+                                     hints: UploadPlaceHintsModel(canReadLibrary: { false }))
+            }
+            finder.canCompare = { true }
+            finder.prepareCompare = { true }
+            finder.userChanged(to: "a")
+            try await settle(finder)
+            XCTAssertEqual(store.places(for: "a")?.read().values.first, record)
+        }
     }
 }
 

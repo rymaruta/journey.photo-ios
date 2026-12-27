@@ -56,8 +56,8 @@ final class ReviewPrivacyTests: XCTestCase {
     /// 理由は 85F4.1（本人に見せるだけ）
     func testDiskSpaceIsDeclaredWithDisplayReason() throws {
         let apis = try accessedAPIs()
-        XCTAssertEqual(apis["NSPrivacyAccessedAPICategoryDiskSpace"], ["85F4.1"],
-                       "ディスクの空きの申告（85F4.1）が無い")
+        XCTAssertEqual(apis["NSPrivacyAccessedAPICategoryDiskSpace"], ["85F4.1", "E174.1"],
+                       "ディスクの空きの申告（85F4.1、書く前に確かめる E174.1）が無い")
         XCTAssertEqual(apis["NSPrivacyAccessedAPICategoryUserDefaults"], ["CA92.1"])
     }
 

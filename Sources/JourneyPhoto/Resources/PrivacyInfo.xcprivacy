@@ -203,10 +203,11 @@
         </dict>
 
         <!--
-          ディスクの空き（`OfflineSavedView.freeSpace` の `volumeAvailableCapacityForImportantUsageKey`）。
+          ディスクの空き（`DeviceSpace.free` の `volumeAvailableCapacityForImportantUsageKey`）。
           2026-10-16 判断: 理由コード 85F4.1 = 空きを画面に出して本人に見せる（「電波なしで使える旅」の
-          画面の「iPhone の空き 〇」と使っている割合の線）。端末の外へは送らない。書く前に空きを確かめて止める・消す使い方
-          （E174.1）はしていない——容量不足は書いたときの失敗（`NSFileWriteOutOfSpaceError`）で知る。
+          画面の「iPhone の空き 〇」と使っている割合の線）。端末の外へは送らない。旅の保存では、容量不足は書いたときの
+          失敗（`NSFileWriteOutOfSpaceError`）で知る。
+          2026-12-27: E174.1 = 撮影地を探す部品（約42MB）を落とす前に、空きが足りるか確かめる（`PlacePartsCenter`）。
           確かめ方を変えたら理由も足すこと
         -->
         <dict>
@@ -215,6 +216,7 @@
             <key>NSPrivacyAccessedAPITypeReasons</key>
             <array>
                 <string>85F4.1</string>
+                <string>E174.1</string>
             </array>
         </dict>
 

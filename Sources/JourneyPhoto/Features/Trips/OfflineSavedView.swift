@@ -83,7 +83,7 @@ struct OfflineSavedView: View {
         .toolbar {
             ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }
         }
-        .task { freeSpace = Self.freeSpace() }
+        .task { freeSpace = DeviceSpace.free() }
         .navigationDestination(isPresented: $showPlans) { TripPlansView() }
         .confirmationDialog(L("「\(removing?.displayTitle ?? "")」を端末から削除しますか？", "Remove \"\(removing?.displayTitle ?? "")\" from this iPhone?"),
                             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
@@ -107,20 +107,6 @@ struct OfflineSavedView: View {
 
     /// 0件の一手。行き先の画面の名前と同じ語（設定・メニューの「旅行プラン」）
     nonisolated static var openPlansTitle: String { L("旅行プランを開く", "Open trip plans") }
-
-    /// iPhone の空き（設定アプリの「iPhone ストレージ」に近い数え方）。読めなければ nil（出さない）
-    ///
-    /// **理由の申告が要る API**（ディスクの空き）。`PrivacyInfo.xcprivacy` に 85F4.1（本人に見せるだけ・外へ送らない）
-    /// で申告してある。書く前の確かめや送信に使うなら理由を足すこと（2026-10-16）
-    private static func freeSpace() -> Int64? {
-        #if os(Linux)
-        return nil
-        #else
-        let home = URL(fileURLWithPath: NSHomeDirectory())
-        return (try? home.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
-            .volumeAvailableCapacityForImportantUsage
-        #endif
-    }
 
     /// 使っている容量の札（v2 の板 OfflineSaved: 12 の名前 → 細い大きな数字と 13 の単位 → 真鍮の線 → 空き）
     private var usageCard: some View {

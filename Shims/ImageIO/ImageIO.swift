@@ -40,13 +40,17 @@ public struct CGBitmapInfo: OptionSet {
     public let rawValue: UInt32
     public init(rawValue: UInt32) { self.rawValue = rawValue }
     public static let byteOrder32Big = CGBitmapInfo(rawValue: 1 << 0)
+    public static let byteOrder32Little = CGBitmapInfo(rawValue: 2 << 12)
 }
 
 public enum CGImageAlphaInfo: UInt32 {
     case none = 0
     case premultipliedLast = 1
     case noneSkipLast = 6
+    case noneSkipFirst = 5
 }
+/// 縮めて描くときの質（本物と同じ名前）
+public enum CGInterpolationQuality: Int32 { case `default`, none, low, medium, high }
 
 public final class CGContext {
     /// 自前の入れ物に描く版（代表色を数えるのに使う）
@@ -54,6 +58,10 @@ public final class CGContext {
                  bitsPerComponent: Int, bytesPerRow: Int,
                  space: CGColorSpace, bitmapInfo: UInt32) { return nil }
     public func draw(_ image: CGImage, in rect: CGRect) {}
+    public var interpolationQuality: CGInterpolationQuality {
+        get { .default }
+        set {}
+    }
     /// 描いた画素を絵にする（本物と同じ・旅の本棚の背の細い絵）
     public func makeImage() -> CGImage? { nil }
     /// 描いた画素の入れ物（本物と同じ。`data: nil` で作った文脈の画素を読む）

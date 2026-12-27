@@ -190,8 +190,23 @@ final class PlaceCandidateSearch {
             aiAnswers[item.id] = spots
         }
         let spots = aiAnswers[item.id] ?? []
-        let sameNames = await sources.sameNames(item.prepared.data)
-        let answer = await sources.answer(item.prepared.data)
+        return await cards(spots, sameNames: await sources.sameNames(item.prepared.data), answer: await sources.answer(item.prepared.data),
+                           for: item, in: items)
+    }
+
+    /// 部品が届く前に来ていた AI の答えを、控えの国と地域で見比べ直す。**AI には送らない。**
+    /// 控えの場所を今の索引に戻せない、止められたら nil（今の札のまま）
+    func compareAgain(_ places: [DraftPlaceStore.Place], answer: PhotoPlaceAnswer, for item: PendingPhoto,
+                      in items: [PendingPhoto]) async -> PlaceCandidates.Outcome? {
+        let spots = await restore(places).compactMap { card -> OfficialSpot? in if case .spot(let spot) = card.place { return spot } else { return nil } }
+        guard spots.count == places.count,
+              case .found(let found, let answer) = await cards(spots, sameNames: [], answer: answer, for: item, in: items) else { return nil }
+        return .init(found: found, askedAI: true, answer: answer)
+    }
+
+    /// AI の答えを、同じ日の写真の位置で並べ直し、代表写真と見比べて札にする
+    private func cards(_ spots: [OfficialSpot], sameNames: [OfficialSpot], answer: PhotoPlaceAnswer?, for item: PendingPhoto,
+                       in items: [PendingPhoto]) async -> PlaceCandidates.AIAnswer {
         // 前の版で来た答えには国が無い。見比べずに、今までどおりの札を出す
         let comparison = await compare(item.prepared.data, answer, with: spots + sameNames)
         // 行けない所を消してよいのは、時刻が確かで、位置を記録しないカメラの写真だけ
@@ -203,7 +218,8 @@ final class PlaceCandidateSearch {
         // 止められた回は、手がかりを読み切れていない。その並びを答えにせず、次の回が控えの答えから並べ直す
         if Task.isCancelled { return .notAsked }
         let cards = PlaceCandidates.fromAI(spots, sameNames: sameNames, around: around, takenAt: sureTime)
-        guard let comparison else { return .found(cards, answer: answer) }
+        guard let comparison, var answer else { return .found(cards, answer: answer) }
+        answer.isCompared = true
         let refined = await OffMain.run { PlaceCandidates.refined(cards, with: comparison, around: around, takenAt: sureTime) }
         return Task.isCancelled ? .notAsked : .found(refined, answer: answer)
     }

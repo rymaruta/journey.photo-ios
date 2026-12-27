@@ -69,6 +69,9 @@ enum AccountLocalData {
         // 写真を AI に見せる同意と、答えの控え、上限の休み（2026-12-26）
         PhotoPlaceConsent.removeData(for: userId, defaults: defaults)
         PhotoPlaceAI.removeData(for: userId, defaults: defaults)
+        // 撮影地を探す部品と、それを削除した印（2026-12-27）
+        PlacePartsCenter.shared.disallowed()
+        PlacePartsCenter.removeData(for: userId, defaults: defaults)
         // 投稿の撮影地の候補に出す「最近使った撮影地」（2026-11-16・A11）
         RecentSearchesStore.places(defaults: defaults).removeData(for: userId)
         StoryDraftStore(defaults: defaults, directory: draftDirectory).removeData(for: userId)

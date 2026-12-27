@@ -49,3 +49,41 @@ struct PhotoPlaceConsentSettingRow: View {
         })
     }
 }
+
+/// 設定の「プライバシー」の1行: 端末に落とした、撮影地を探す部品の大きさと削除（2026-12-27・`PlacePartsCenter`）。
+/// 落とす前と、落としていない人には出さない
+struct PlacePartsSettingRow: View {
+
+    @ObservedObject private var parts = PlacePartsCenter.shared
+    @State private var isConfirming = false
+
+    var body: some View {
+        if parts.size > 0 {
+            JPCardDivider()
+            Button { isConfirming = true } label: {
+                JPRowLabel(title: PlacePartsText.title, detail: PlacePartsText.detail, value: OfflineTripBytes.label(Int64(parts.size)), chevron: false,
+                           accessory: AnyView(Text(PlacePartsText.remove).font(.subheadline).foregroundStyle(WebTheme.accent)))
+            }
+            .buttonStyle(JPRowButtonStyle())
+            .accessibilityIdentifier("settings.placeParts")
+            .confirmationDialog(PlacePartsText.confirm, isPresented: $isConfirming, titleVisibility: .visible) {
+                Button(PlacePartsText.remove, role: .destructive) { parts.removeByUser() }
+                Button(L("キャンセル", "Cancel"), role: .cancel) {}
+            } message: {
+                Text(PlacePartsText.confirmDetail)
+            }
+        }
+    }
+}
+
+enum PlacePartsText {
+    static var title: String { L("撮影地を探す部品", "Place matching files") }
+    static var detail: String { L("iPhone の中で、観光スポットの写真と見比べます", "Compares your photo with spot photos on this iPhone") }
+    static var remove: String { L("削除", "Delete") }
+    static var confirm: String { L("撮影地を探す部品を削除しますか？", "Delete the place matching files?") }
+    /// 削除したあとの動きと、戻し方
+    static var confirmDetail: String {
+        L("撮影地の候補は、これからも出ます。もう一度使うときは、「\(PhotoPlaceConsentText.settingTitle)」をオフにしてから、オンにしてください。",
+          "You\u{2019}ll still get place ideas. To use the files again, turn \u{201C}\(PhotoPlaceConsentText.settingTitle)\u{201D} off and on.")
+    }
+}

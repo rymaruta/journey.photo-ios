@@ -2,6 +2,17 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.6.35",
+      "date": "2026-12-28",
+      "items": [
+        {
+          "symbol": "mappin.and.ellipse",
+          "title": { "ja": "撮影地の候補を、写真で見比べます", "en": "Place ideas, compared by photo" },
+          "detail": { "ja": "AI に写真を見せて撮影地を探すとき、観光スポットの写真とも見比べます。合わない候補を減らし、似た場所を足します。見比べるのは iPhone の中だけです。使う部品（約42MB）は、Wi-Fi のときに自動で受け取ります。", "en": "When AI looks for where a photo was taken, your iPhone now also compares it with photos of spots, to drop ideas that don't fit and add similar places. The comparison stays on your iPhone. The files it needs (about 42 MB) download automatically on Wi-Fi." }
+        }
+      ]
+    },
+    {
       "version": "1.6.33",
       "date": "2026-12-28",
       "items": [

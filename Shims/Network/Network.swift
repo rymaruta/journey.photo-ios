@@ -7,6 +7,10 @@ public struct NWPath: Sendable {
     public enum Status: Equatable, Sendable { case satisfied, unsatisfied, requiresConnection }
     public let status: Status
     public init(status: Status) { self.status = status }
+    public enum InterfaceType: Sendable { case other, wifi, cellular, wiredEthernet, loopback }
+    public func usesInterfaceType(_ type: InterfaceType) -> Bool { false }
+    public var isExpensive: Bool { false }
+    public var isConstrained: Bool { false }
 }
 
 /// 本物と同じく Sendable（2026-11-25・知らせの受け手も `@Sendable`）

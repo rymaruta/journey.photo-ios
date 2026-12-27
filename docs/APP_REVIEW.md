@@ -10,8 +10,8 @@ App Store Connect の「App Review に関する情報」に入れる文と、そ
 
 ## Notes に貼る文面
 
-審査官は英語を読むので、**貼るのは英語**（3,995字。上限 4,000 字。Python の `len()` で数えた）。日本語は owner が中身を確かめる用。
-2026-12-27 に、下書きに保存したときにもこの確かめを1回だけ出すことを足した。
+審査官は英語を読むので、**貼るのは英語**（3,999字。上限 4,000 字。Python の `len()` で数えた）。日本語は owner が中身を確かめる用。
+2026-12-27 に、下書きに保存したときにもこの確かめを1回だけ出すことと、端末の中で見比べる部品を Wi-Fi で受け取ることを足した（字数を空けるため、ほかの行を短くした）。
 2026-12-26 に、撮影地の候補のために写真を AI に送る確かめを足した（字数を空けるため、ほかの行を短くした）。
 2026-12-25 に、1.6 の版に向けて観光スポットの数を直した。
 2026-12-22 に 1.5 の版に合わせた（観光スポットの数、グループの会話、写真と位置の使い道、カレンダー、Face ID、プロフィールのフル尺の曲）。
@@ -29,15 +29,15 @@ ID とパスワードはここに書かず、「サインイン情報」の欄�
 Journey Photo is a social network for travel photos with a guide to 9,000+ sightseeing spots. Browsing needs no account; posting and messages need an account (email, Apple or Google). The demo account is in the sign-in fields. It mutually follows our team's account, which sent it a message and is in its trip plan. You may report or block it.
 
 USER-GENERATED CONTENT (1.2)
-- Terms banning objectionable content are accepted on first launch.
+- Terms banning objectionable content are accepted at launch.
 - Text in posts, comments, profiles, messages, stories and trip plans is checked on our server; abusive words are blocked.
-- Photos and comments: "..." > Report (8 reasons + note) or Block. It disappears for the reporter at once. Unblock: Settings > Blocked people.
+- Photos and comments: "..." > Report (8 reasons + note) or Block. It hides for the reporter at once. Unblock: Settings > Blocked people.
 - Stories: Report and Block in the viewer; "..." on each story reply.
 - Profiles: "..." > Report or Block.
 - Messages (1:1 and groups, Home top right): "..." > Report or Block. Reports include the latest 20 messages. Until accepted: max 3 messages, no links, only the recipient's own photos.
 - Trip plan chat (members invited by link): long-press a message > Report or Block.
 - Pass cards: Report, Block and Remove on each card.
-- We review reports within 24 hours and remove violations (journey.photo.official@gmail.com).
+- We review reports in 24 hours and remove violations (journey.photo.official@gmail.com).
 
 ACCOUNT
 - Delete account: My Page > Settings > Delete account.
@@ -61,9 +61,9 @@ MUSIC
 - On profiles, "Full song" opens YouTube's visible embedded player for a link the owner added.
 
 AI (TRIP PLANS, ASK AI, PLACE IDEAS)
-- On device with Apple Intelligence where supported. Otherwise, for Pro users, text goes to our servers and an AI provider acting for us, only after explicit permission (withdraw in Settings).
-- Place ideas: "Show the photo to AI to find the place" in the post form, or saving a draft (once), asks permission first. Then only picked or draft photos with no location that the device can't place are sent automatically, downsized, no metadata, not kept. Off: Settings > Privacy.
-- Every AI answer and AI trip plan has "Report this answer".
+- On device with Apple Intelligence if supported. Otherwise, for Pro users, text goes to our servers and our AI provider, only with permission (withdraw in Settings).
+- Place ideas: "Show the photo to AI to find the place" in the post form, or saving a draft (once), asks permission first. Then only picked or draft photos with no location that the device can't place are sent automatically, downsized, no metadata, not kept. On-device matching files (42 MB) load on Wi-Fi. Off: Settings > Privacy.
+- AI answers and AI trip plans have "Report this answer".
 
 IN-APP PURCHASE (3.1.2)
 - Subscription group "Journey Photo Pro": monthly (com.journeyphoto.JourneyPhoto.pro.monthly, 500 JPY) and yearly (com.journeyphoto.JourneyPhoto.pro.yearly, 5,000 JPY).
@@ -97,7 +97,7 @@ Journey Photo は、9,000か所以上の観光スポットの案内がついた�
 - カメラ：投稿、ストーリー、作例を重ねた撮影、プロフィールの QR。
 - マイク：ストーリーの動画の音声だけ。撮るときに尋ねます。
 - 写真：撮った写真の保存（追加のみ）。読み取りは、投稿する写真の選択、過去の旅を見つけること、場所の候補を出すこと。どれも端末の中で行い、投稿するのは選んだ写真だけです。
-- AI による撮影地の候補（任意、5.1.2(i)）：撮影地の欄の下の「AI に写真を見せて探す」を押したとき、または位置情報の無い写真を下書きにしまったとき（下書きの一覧を開いたときも含めて1回だけ）に確かめの画面を出し、「見せて探す」を選ぶまで、写真は送りません。許可したあとは、位置情報が無く端末の中で分からない写真（選んだ写真と下書きの写真）だけを、小さくして付帯情報を除き、自動でサーバーへ送り、委託先の AI で処理します。残しません。設定の「プライバシー」でいつでもやめられます。
+- AI による撮影地の候補（任意、5.1.2(i)）：撮影地の欄の下の「AI に写真を見せて探す」を押したとき、または位置情報の無い写真を下書きにしまったとき（下書きの一覧を開いたときも含めて1回だけ）に確かめの画面を出し、「見せて探す」を選ぶまで、写真は送りません。許可したあとは、位置情報が無く端末の中で分からない写真（選んだ写真と下書きの写真）だけを、小さくして付帯情報を除き、自動でサーバーへ送り、委託先の AI で処理します。残しません。答えの国の観光スポットの写真とは、iPhone の中だけで見比べます。そのための部品（約42MB。プログラムではなく、数の表とモデル）は、許可した人だけ、Wi-Fi のときに自動で受け取り、設定から削除できます。設定の「プライバシー」でいつでもやめられます。
 - 位置情報（使用中のみ）：地図の現在地、近くの観光スポット、行きたい場所を近い順に並べること、車、電車、徒歩の所要時間と道すじ。サーバーへは送りません。写真の EXIF と GPS は送る前に取り除き、場所は約1kmに丸めます。
 - 通知：初めて投稿したとき、またはフォローしたときに、短い説明とボタン1つを出し、押すと iOS の確認が出ます。断ってもアプリはすべて使えます。
 - カレンダー：旅行プランを入れるだけ（書き込みのみ）。Face ID：運営だけの管理画面を開くとき。ほかのアカウントには出ません。
@@ -196,7 +196,7 @@ URL が入るまでは今の一文のままにする（無い URL を貼らな�
 | 5.1.1 | マイク | ストーリーの動画を撮るときだけ | 合っている | `StoryCameraView.swift`（`AVCaptureDevice.requestAccess(for: .audio)`）、`NSMicrophoneUsageDescription` |
 | 2.5.4 | 背景の Bluetooth | すれちがい乗車券だけ。既定はオフ。差し戻されたときの返答は Artifact の 3-4 | 合っている（差し戻しの心配は残る） | `PassRadio.swift`、`UIBackgroundModes` |
 | 3.1.2 | 自動更新の定期購入 | 値段、期間、自動更新の一文、利用規約とプライバシーポリシーのリンク、購入の復元 | 合っている | `PaywallView.swift`、`ProPaywallText` |
-| 2.1 | プライバシーマニフェスト | 収集10種と、理由の要る API（UserDefaults: CA92.1、ディスクの空き: 85F4.1、起動からの時間: 35F9.1） | 合っている | `Resources/PrivacyInfo.xcprivacy` |
+| 2.1 | プライバシーマニフェスト | 収集10種と、理由の要る API（UserDefaults: CA92.1、ディスクの空き: 85F4.1 と E174.1、起動からの時間: 35F9.1） | 合っている | `Resources/PrivacyInfo.xcprivacy` |
 | 2.3.7 | 名前とキーワードに他社の名前を入れない | 入れていない | 合っている | `docs/APP_STORE_METADATA.md` |
 | 2.5.1 | 非公開 API を使わない | 依存は Amplify Swift だけ | 合っている | `project.yml` |
 
@@ -223,6 +223,7 @@ URL が入るまでは今の一文のままにする（無い URL を貼らな�
 **集めないもの**（端末の中だけ）: 端末の写真から作る旅の要約、行った県の記録、すれちがいのカードと場所、現在地、
 MetricKit の診断（端末のログに出すだけ）、連絡先、健康、閲覧履歴、検索履歴。
 撮影地の候補のために AI に見せる写真も、読んで答えるだけで残さない（写真、答えとも。残すのは枚数と費用だけ・2026-12-26）。写真はもともと「はい」なので、申告の表は変わらない。
+端末の中で観光スポットの写真と見比べる部品（2026-12-27・`PlacePartsCenter`）は、サイトから受け取るだけで、写真も結果も外へ送らない。
 AI で旅行プランを作るとき、AI に頼むときに書いた文も**集めない**（AI に頼むの会話の控えは端末の中だけ、`AskHistoryStore`。端末の AI では端末の外へ出さない。サーバーの AI では読んで答えるだけで残さず、
 Amazon Bedrock の記録もしていない。Apple の「集める」は、答えに要る間より長く手にできる形で送ること）。
 

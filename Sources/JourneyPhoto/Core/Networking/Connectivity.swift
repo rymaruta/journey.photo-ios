@@ -11,6 +11,11 @@ import Network
 final class Connectivity: ObservableObject {
 
     @Published private(set) var isOffline = false
+    /// 大きな物を裏で落としてよい回線か。Wi-Fi で、使った分だけ払う回線（テザリングなど）でも、節約（データ量を抑える）でもない。
+    /// 画面には出さないので、変わっても描き直さない
+    private(set) var isUnmetered = false
+    /// `isUnmetered` が変わった
+    var onUnmeteredChange: (() -> Void)?
 
     private let monitor = NWPathMonitor()
     private var started = false
@@ -27,9 +32,14 @@ final class Connectivity: ObservableObject {
         }
         monitor.pathUpdateHandler = { [weak self] path in
             let offline = path.status != .satisfied
+            let unmetered = !offline && path.usesInterfaceType(.wifi) && !path.isExpensive && !path.isConstrained
             Task { @MainActor [weak self] in
-                guard let self, self.isOffline != offline else { return }
-                self.isOffline = offline
+                guard let self else { return }
+                if self.isOffline != offline { self.isOffline = offline }
+                if self.isUnmetered != unmetered {
+                    self.isUnmetered = unmetered
+                    self.onUnmeteredChange?()
+                }
             }
         }
         monitor.start(queue: DispatchQueue(label: "photo.journey.connectivity"))

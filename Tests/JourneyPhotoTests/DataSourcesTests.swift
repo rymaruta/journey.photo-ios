@@ -5,7 +5,7 @@ import XCTest
 final class DataSourcesTests: XCTestCase {
     /// 同梱したデータの3つを並べる。国土数値情報は決まり（CC BY 4.0）が求める「〜を加工して作成」の形
     func testListsTheBundledDataSources() {
-        XCTAssertEqual(DataSources.all.map(\.id), ["ksj", "soumu", "naturalEarth", "mlitMichi", "wikidata", "flagIcons"])
+        XCTAssertEqual(DataSources.all.map(\.id), ["ksj", "soumu", "naturalEarth", "mlitMichi", "wikidata", "flagIcons", "tinyClip"])
         let ksj = DataSources.all[0]
         XCTAssertEqual(ksj.title, "国土数値情報（国土交通省）")
         // 加工したのはデータ（規約ではない）と読める形（2026-11-19 確かめ役の指摘）
@@ -33,6 +33,11 @@ final class DataSourcesTests: XCTestCase {
         XCTAssertTrue(flags.detail.contains("Copyright (c) 2013 Panayiotis Lipiridis"), flags.detail)
         XCTAssertTrue(flags.detail.contains("The above copyright notice and this permission notice shall be included"))
         XCTAssertTrue(flags.detail.contains("THE SOFTWARE IS PROVIDED \"AS IS\""))
+        // 撮影地の候補の見比べの部品（MIT）も同じ
+        let matching = DataSources.all[6]
+        XCTAssertTrue(matching.detail.contains("Copyright (c) Microsoft Corporation."), matching.detail)
+        XCTAssertTrue(matching.detail.contains("The above copyright notice and this permission notice shall be included"))
+        XCTAssertTrue(matching.detail.contains("THE SOFTWARE IS PROVIDED \"AS IS\""))
         for source in DataSources.all {
             XCTAssertEqual(source.url.scheme, "https", source.id)
             // 中黒で区切らない（owner の好み・2026-11-12）

@@ -280,6 +280,8 @@ struct SettingsView: View {
             AIServerConsentSettingRow()
             // 撮影地を探すために写真を AI に見せる（2026-12-26）
             PhotoPlaceConsentSettingRow()
+            // 落としてある間だけ出る（2026-12-27）
+            PlacePartsSettingRow()
             if showsTrunkPrivacy {
                 JPCardDivider()
                 NavigationLink {
@@ -446,7 +448,7 @@ enum SettingsOutline {
             case .pro: return ["settings.pro", "settings.nameSide", "settings.supporterCard"]
             case .audience: return ["settings.closeFriends", "settings.blocked"]
             case .privacy: return ["settings.pass", "settings.searchHidden", "settings.aiConsent",
-                                    "settings.photoPlaceAI", "settings.trunkPrivacy"]
+                                    "settings.photoPlaceAI", "settings.placeParts", "settings.trunkPrivacy"]
             case .trips: return ["settings.lightForecast", "settings.compositionCatalog", "settings.appIcon",
                                  "settings.storage", "settings.offlineTrips"]
             case .help: return ["settings.help", "settings.whatsNew", "settings.feedback", "settings.contact", "settings.legal"]
@@ -458,7 +460,7 @@ enum SettingsOutline {
     /// 人によって出たり消えたりする行（サーバーが対応しているとき・サポーターだけ・出せる人だけ・Pro か保存がある人だけ）。
     /// **どれも節の最後に置く**ので、出なくてもほかの行の位置は動かない（2026-12-10 判断・テストで見張る）
     static let conditional: Set<String> = ["settings.signinMethods", "settings.admin", "settings.supporterCard",
-                                           "settings.trunkPrivacy", "settings.offlineTrips"]
+                                           "settings.placeParts", "settings.trunkPrivacy", "settings.offlineTrips"]
 
     /// 下の画面へ移した行（行の目印 → その画面の中の目印）
     static let subpages: [String: [String]] = [

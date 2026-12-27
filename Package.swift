@@ -55,6 +55,9 @@ let package = Package(
         .target(name: "CoreImage", dependencies: ["ImageIO"], path: "Shims/CoreImage"),
         // 写真の字を読む（道の駅のスタンプの駅の名前・`MichiStampReader`・札 #829）
         .target(name: "Vision", dependencies: ["ImageIO"], path: "Shims/Vision"),
+        // 写真を特徴にする（撮影地の候補の見比べ・`PhotoFeatureModel`・2026-12-27）
+        .target(name: "CoreVideo", dependencies: ["ImageIO"], path: "Shims/CoreVideo"),
+        .target(name: "CoreML", dependencies: ["CoreVideo"], path: "Shims/CoreML"),
         .target(name: "UniformTypeIdentifiers", path: "Shims/UniformTypeIdentifiers"),
         // Apple でサインイン（`SignInWithAppleButton`・札 #601）。ボタンは SwiftUI の部品なので SwiftUI を読む
         .target(name: "AuthenticationServices", dependencies: ["SwiftUI"], path: "Shims/AuthenticationServices"),
@@ -79,7 +82,7 @@ let package = Package(
                 "SwiftUI", "Combine", "UIKit", "PhotosUI", "Photos", "MapKit", "CoreLocation",
                 "AVFoundation", "AVKit", "ImageIO", "CoreImage", "Vision", "UniformTypeIdentifiers", "UserNotifications",
                 "StoreKit", "QuartzCore", "Network", "CoreMotion", "CoreBluetooth", "AudioToolbox", "Amplify", "AWSCognitoAuthPlugin", "AWSPluginsCore",
-                "AuthenticationServices", "CryptoKit", "WebKit", "LocalAuthentication",
+                "AuthenticationServices", "CryptoKit", "WebKit", "LocalAuthentication", "CoreML", "CoreVideo",
             ],
             path: "Sources/JourneyPhoto",
             exclude: ["Resources", "Assets.xcassets"],

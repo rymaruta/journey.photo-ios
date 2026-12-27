@@ -4,6 +4,8 @@ import Foundation
 struct PhotoPlaceAnswer: Codable, Equatable, Sendable {
     let country: String
     let area: String
+    /// 観光スポットの代表写真と、もう見比べた（下書きの控えにだけ残す。1枚につき1回）
+    var isCompared: Bool?
 }
 
 /// AI の答えた国と地域の字を、台帳の国と県（州）に読み替える表（2026-12-27）。見比べる相手の国を決める（`PlaceMatchRules`）。

@@ -34,6 +34,8 @@ final class PhotoPlaceConsent: ObservableObject {
     @Published private(set) var answer: Answer
     /// 許した時に呼ぶ（下書きの写真を探し直す）
     var onAccept: (() -> Void)?
+    /// 「使わない」と答えた、許しを取り消した時に呼ぶ（落とした部品を消す・`PlacePartsCenter`）
+    var onDecline: (() -> Void)?
     private(set) var userId: String?
     private let defaults: UserDefaults
     private let presenter: Presenter
@@ -89,7 +91,9 @@ final class PhotoPlaceConsent: ObservableObject {
     private func set(_ value: Int, for person: String) {
         guard let key = PerUserFlag.key(base: Self.baseKey, userId: person) else { return }
         defaults.set(value, forKey: key)
-        if person == userId { answer = Self.answer(of: person, defaults: defaults) }
+        guard person == userId else { return }
+        answer = Self.answer(of: person, defaults: defaults)
+        if answer == .declined { onDecline?() }
     }
 
     nonisolated static func answer(of userId: String?, defaults: UserDefaults = .standard) -> Answer {

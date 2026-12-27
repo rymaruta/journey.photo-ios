@@ -65,7 +65,35 @@ enum DataSources {
                detail: L("海外の国と地域の国旗の絵: flag-icons を加工して作成（MIT License）",
                          "Country flag images: adapted from flag-icons (MIT License)") + "\n\n" + flagIconsLicense,
                url: URL(string: "https://github.com/lipis/flag-icons")!),
+        // 2026-12-27: 撮影地の候補を、端末の中で代表写真と見比べる部品（`PlacePartsCenter` が落とす）。表示の中身は、配っている
+        // `LICENSE-TinyCLIP.txt` と同じ
+        Source(id: "tinyClip",
+               title: "TinyCLIP",
+               detail: L("撮影地の候補を探すとき、iPhone の中で写真を見比べる部品: TinyCLIP を iPhone 向けに変換して使用（MIT License）",
+                         "On-device photo matching for place ideas: TinyCLIP, converted for iPhone (MIT License)") + "\n\n" + tinyClipLicense,
+               url: URL(string: "https://github.com/microsoft/Cream/tree/main/TinyCLIP")!),
     ]
+
+    /// TinyCLIP の許諾の文面（行の折り返しだけ外した）
+    static let tinyClipLicense = """
+        MIT License
+        Copyright (c) Microsoft Corporation.
+
+        """ + "\n" + mitTerms + """
+
+
+        MIT license: CLIP (https://github.com/openai/CLIP), CoFi (https://github.com/princeton-nlp/CoFiPruning), OpenCLIP (https://github.com/mlfoundations/open_clip)
+        BSD-style license: PyTorch (https://github.com/pytorch/pytorch)
+        """
+
+    /// MIT License の、著作権の表示より後ろ（どの部品でも同じ）
+    private static let mitTerms = """
+        Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+        The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+        THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+        """
 
     /// flag-icons の MIT License の文面（配られている `LICENSE` のまま。行の折り返しだけ外した）
     static let flagIconsLicense = """
@@ -73,10 +101,5 @@ enum DataSources {
 
         Copyright (c) 2013 Panayiotis Lipiridis
 
-        Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
-
-        The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
-
-        THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-        """
+        """ + "\n" + mitTerms
 }

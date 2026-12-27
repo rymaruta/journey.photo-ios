@@ -316,7 +316,10 @@ struct JourneyPhotoApp: App {
                     if phase == .background { ExitTrail.enteredBackground() }
                     // 下書きの写真の撮影地を探す係: 裏では短い猶予の間だけ続ける（2026-12-26）
                     if phase == .background { DraftPlaceFinder.shared.enteredBackground() }
-                    if phase == .active, wentToBackground { DraftPlaceFinder.shared.becameActive() }
+                    if phase == .active, wentToBackground {
+                        DraftPlaceFinder.shared.becameActive()
+                        PlacePartsCenter.shared.wake()
+                    }
                     if phase == .active { ExitTrail.mark("app.active") }
                     guard phase == .active, wentToBackground else { return }
                     wentToBackground = false
@@ -386,12 +389,25 @@ struct JourneyPhotoApp: App {
                     } else if PreviewSession.asksPhotoPlace {
                         PhotoPlaceAI.shared.send = { _, _ in try await PreviewPlaceCandidates.reply() }
                     }
+                    // 撮影地を探す部品を裏で落とす係（許した人だけ、Wi-Fi のときだけ・2026-12-27）。UI テストでは落とさない、動かさない
+                    if PreviewSession.userId == nil {
+                        PlaceMatcher.load = { await PlacePartsCenter.shared.currentMatcher() }
+                        PlacePartsCenter.shared.start(.init(base: AppConfig.siteBaseURL.appendingPathComponent("app/data/photo-match"),
+                                                            isUnmetered: { [connectivity] in connectivity.isUnmetered },
+                                                            onReady: { DraftPlaceFinder.shared.lookAgain() }))
+                        PhotoPlaceConsent.shared.onDecline = { PlacePartsCenter.shared.disallowed() }
+                        connectivity.onUnmeteredChange = { PlacePartsCenter.shared.wake() }
+                        PlacePartsCenter.shared.wake()
+                    }
                     // 下書きの写真の撮影地を裏で探す係（2026-12-26）。UI テストでは、見本を出す回だけ動かす
                     if PreviewSession.userId == nil || PreviewSession.showsPlaceCandidates {
                         DraftPlaceFinder.shared.makeSearch = { [spotService] in
                             PreviewPlaceCandidates.search(spots: spotService) ?? PlaceCandidateSearch(spots: spotService, qos: .background)
                         }
-                        PhotoPlaceConsent.shared.onAccept = { DraftPlaceFinder.shared.lookAgain() }
+                        PhotoPlaceConsent.shared.onAccept = {
+                            DraftPlaceFinder.shared.lookAgain()
+                            PlacePartsCenter.shared.allowed()
+                        }
                         DraftPlaceOffer.shared.isOffline = { [connectivity] in connectivity.isOffline }
                         DraftPlaceOffer.shared.isToastShown = { [toasts] in toasts.current != nil }
                         DraftPlaceFinder.shared.userChanged(to: auth.userId)
