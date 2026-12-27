@@ -263,7 +263,7 @@ struct AvatarCropView: View {
         // 同じ写真をもう一度選んでも届くように、受け取ったら空ける
         deviceItem = nil
         model.pick(.device) {
-            guard let data = try await item.loadTransferable(type: Data.self) else { throw ProfileImageFromPhoto.Failure.unreadable }
+            guard let data = await PickedPhoto.read(item) else { throw ProfileImageFromPhoto.Failure.unreadable }
             return data
         }
     }

@@ -97,19 +97,20 @@ struct FriendWishPhotoLine: View {
 struct FriendWishTalkSheet: View {
     let photo: Photo
     let place: String
-    let peerId: String
 
     @EnvironmentObject private var auth: AuthStore
     @EnvironmentObject private var environment: AppEnvironment
     @ToastSender private var toasts
     @Environment(\.dismiss) private var dismiss
-    @State private var text = ""
-    @State private var sending = false
-    @State private var failure: String?
-    /// 送れなかった1通の鍵（押し直しで二重に届けない・`DMPhotoSend.Keys`）
-    @State private var sendKeys = DMPhotoSend.Keys()
+    @StateObject private var model: FriendWishTalkModel
     /// 当たりの一辺（下の高さのシートの中は 46・`jpSheetDetents`・札 #768）
     @Environment(\.jpTapTarget) private var tapTarget
+
+    init(photo: Photo, place: String, peerId: String) {
+        self.photo = photo
+        self.place = place
+        _model = StateObject(wrappedValue: FriendWishTalkModel(photoId: photo.id, peerId: peerId))
+    }
 
     var body: some View {
         NavigationStack {
@@ -141,7 +142,7 @@ struct FriendWishTalkSheet: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: JPSpace.xs) {
                         ForEach(Array(zip(FriendWish.suggestionChips, FriendWish.suggestions)), id: \.0) { chip, line in
-                            Button { text = line } label: {
+                            Button { model.text = line } label: {
                                 Text(chip)
                                     .font(.footnote)
                                     .foregroundStyle(WebTheme.chipText)
@@ -157,13 +158,13 @@ struct FriendWishTalkSheet: View {
                         }
                     }
                 }
-                if let failure {
+                if let failure = model.failure {
                     Text(failure)
                         .font(.footnote)
                         .foregroundStyle(WebTheme.danger)
                 }
                 HStack(spacing: JPSpace.xs) {
-                    JPTextField(L("メッセージを書く", "Write a message"), text: $text, axis: .vertical)
+                    JPTextField(L("メッセージを書く", "Write a message"), text: $model.text, axis: .vertical)
                         .lineLimit(1...4)
                         .padding(.horizontal, 16)
                         // 欄は当たりだけを広げられないので、欄そのものを当たりの高さにする
@@ -174,7 +175,7 @@ struct FriendWishTalkSheet: View {
                     // 送っている間は印を輪に替え、押したことが見て分かるようにする
                     Button { Task { await send() } } label: {
                         ZStack {
-                            if sending {
+                            if model.sending {
                                 ProgressView().tint(WebTheme.accentText)
                             } else {
                                 Image(systemName: "arrow.up")
@@ -187,38 +188,74 @@ struct FriendWishTalkSheet: View {
                         .webTappable()
                     }
                     .buttonStyle(.plain)
-                    .disabled(sending)
+                    .disabled(model.sending)
                     .accessibilityLabel(Labels.Common.send)
-                    .accessibilityValue(sending ? L("送っています", "Sending") : "")
+                    .accessibilityValue(model.sending ? L("送っています", "Sending") : "")
                     .accessibilityIdentifier("friendWish.send")
                 }
             }
             .padding(.horizontal, JPSpace.gutter)
             .padding(.bottom, JPSpace.s)
             .background(Color.black)
+            .viewTypeBoundary()
             // 下の高さのシートなので、「閉じる」は中身の見出しの行（バーの「閉じる」は縮んで 44pt を割る・札 #779）
-            .jpSheetHeader(photo.displayName ?? FriendWish.talk, closeIdentifier: "friendWish.close", background: .black)
+            .jpSheetHeader(photo.displayName ?? FriendWish.talk, closeIdentifier: "friendWish.close",
+                           closeDisabled: model.sending, background: .black)
         }
         .jpSheetDetents([.medium])
+        // 送っている間は閉じさせない（閉じると、送れなかったときの訳が見えない）
+        .sheetSwipeGuard(.busy(model.sending))
     }
 
-    /// 写真の引用と文を1通で送る（相手には「行きたい場所と合った」とは知らせない）
+    /// 送れたら知らせてシートを閉じる。送れなければ訳を出して残る
     private func send() async {
-        guard !sending else { return }
+        guard await model.send(service: environment.dm, me: auth.userId) else { return }
+        toasts.show(L("送りました", "Sent"))
+        dismiss()
+    }
+}
+
+/// 「話す」のシートの中身（2026-12-28 に画面から分けた）。打ちかけの文と送り直しの鍵はシートの外（`TypingDrafts`）に
+/// 置き、シートを閉じて開き直しても続きから書ける・同じ1通として送り直せる
+@MainActor
+final class FriendWishTalkModel: ObservableObject {
+    /// 欄の文。打つたびに覚える
+    @Published var text: String {
+        didSet { TypingDrafts.remember(text, on: place, in: drafts) }
+    }
+    @Published private(set) var sending = false
+    @Published private(set) var failure: String?
+
+    private let photoId: String
+    private let peerId: String
+    private let drafts: Locked<TypingDrafts>
+    private var place: TypingDrafts.Place { .photoTalk(photoId: photoId, peerId: peerId) }
+
+    init(photoId: String, peerId: String, drafts: Locked<TypingDrafts> = TypingDrafts.session) {
+        self.photoId = photoId
+        self.peerId = peerId
+        self.drafts = drafts
+        text = TypingDrafts.recalled(.photoTalk(photoId: photoId, peerId: peerId), from: drafts)
+    }
+
+    /// 写真の引用と文を1通で送る（相手には「行きたい場所と合った」とは知らせない）。送れたら true
+    func send(service: DMService, me: String?) async -> Bool {
+        guard !sending else { return false }
         sending = true
         defer { sending = false }
         failure = nil
         // 送っている間も欄は打てるので、押した時点の文で送り、同じ文で鍵を片づける
         let line = text
-        let key = sendKeys.key(itemId: photo.id, peerId: peerId, text: line)
+        let key = drafts.withLock { $0.photoKeys.key(itemId: photoId, peerId: peerId, text: line) }
         do {
-            try await DMPhotoSend.send(service: environment.dm, me: auth.userId, peerId: peerId, photoId: photo.id,
-                                       text: line, clientId: key)
-            sendKeys.sent(itemId: photo.id, peerId: peerId, text: line)
-            toasts.show(L("送りました", "Sent"))
-            dismiss()
+            try await DMPhotoSend.send(service: service, me: me, peerId: peerId, photoId: photoId, text: line, clientId: key)
+            drafts.withLock { $0.photoKeys.sent(itemId: photoId, peerId: peerId, text: line) }
+            // 送っている間に続きを打っていたら、その文は残す（`TypingDrafts.sent`）
+            TypingDrafts.sent(line, on: place, in: drafts)
+            return true
         } catch {
             failure = (error as? LocalizedError)?.errorDescription ?? L("送れませんでした", "Couldn't send")
+            return false
         }
     }
 }

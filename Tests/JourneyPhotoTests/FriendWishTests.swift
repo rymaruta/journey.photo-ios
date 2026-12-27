@@ -86,7 +86,7 @@ final class FriendWishTests: XCTestCase {
         XCTAssertEqual(FriendWish.suggestions.count, 3)
         XCTAssertEqual(FriendWish.suggestionChips.count, 3)
         let text = try AppSources.text("Sources/JourneyPhoto/Features/Gallery/FriendWishViews.swift")
-        XCTAssertTrue(text.contains("Button { text = line }"), "候補を押したら欄に入るだけ")
+        XCTAssertTrue(text.contains("Button { model.text = line }"), "候補を押したら欄に入るだけ")
         XCTAssertEqual(text.components(separatedBy: "DMPhotoSend.send(").count - 1, 1, "送るのは送るボタンの1か所だけ")
         // 保存・書き出しの道を作らない
         for word in ["UIImageWriteToSavedPhotosAlbum", "ShareLink", "PHPhotoLibrary", "fileExporter"] {

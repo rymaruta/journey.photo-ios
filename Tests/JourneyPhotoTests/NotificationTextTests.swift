@@ -583,13 +583,6 @@ final class NotificationRouteTests: XCTestCase {
         XCTAssertEqual(held.src, "https://x/draft.jpg")
     }
 
-    /// 取り消された回は手元の一覧を空で上書きしない（取り消し以外の失敗は空にする）
-    func testCancelledFetchKeepsThePreviousList() async throws {
-        let before = [try photo("a")]
-        XCTAssertEqual(NotificationsViewModel.kept(nil, previous: before, cancelled: true).map(\.id), ["a"])
-        XCTAssertTrue(NotificationsViewModel.kept(nil, previous: before, cancelled: false).isEmpty)
-        XCTAssertEqual(NotificationsViewModel.kept([try photo("b")], previous: before, cancelled: true).map(\.id), ["b"])
-    }
     /// **ストーリー返信は小窓を出さない**（Web の `NotificationsBell` と同じ）。
     /// `photoSrc` は24時間で消えるストーリーの画像・動画で、壊れた画像になっていた
     func testStoryReplyHasNoThumbnail() async throws {

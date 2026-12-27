@@ -63,15 +63,16 @@ enum NowRoute {
         let sun = SunTimes.compute(today, lat: here.lat, lng: here.lng)
         return Input(here: here, now: TripTimes.minuteOfDay(date, zone: zone) ?? TripTimes.defaultStart,
                      today: today, tomorrow: tomorrow,
-                     sunrise: TripTimes.minuteOfDay(sun?.sunrise, zone: zone),
+                     sunrise: TripTimes.lightMinute(sun?.sunrise, zone: zone),
                      light: light(sun, zone: zone),
                      tomorrowLight: light(SunTimes.compute(tomorrow, lat: here.lat, lng: here.lng), zone: zone),
                      wished: wished)
     }
 
     private static func light(_ sun: SunTimes?, zone: TimeZone) -> TripTimes.Light? {
-        guard let set = TripTimes.minuteOfDay(sun?.sunset, zone: zone) else { return nil }
-        return TripTimes.Light(sunset: set, goldenStart: TripTimes.minuteOfDay(sun?.eveningGolden.start, zone: zone))
+        guard let set = TripTimes.eveningMinute(sun?.sunset, sunrise: sun?.sunrise, zone: zone) else { return nil }
+        return TripTimes.Light(sunset: set, goldenStart: TripTimes.eveningMinute(sun?.eveningGolden.start,
+                                                                                 sunrise: sun?.sunrise, zone: zone))
     }
 
     /// いつ回るか

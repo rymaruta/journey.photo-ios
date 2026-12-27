@@ -196,12 +196,12 @@ final class ContentRejectedTests: XCTestCase {
         XCTAssertFalse(TripAutosave.liftsOnEdit(nil))
     }
 
-    /// アルバムの名前: 言葉の断りだけ、欄を開き直して理由を出す
-    func testAlbumNameProblemOnlyForContentRejection() {
-        XCTAssertEqual(AlbumsViewModel.nameProblem(APIError.server(status: 400, message: APIError.contentRejectedMessage)),
+    /// アルバムの名前: 言葉の断りも、ほかの失敗も、欄を開き直して理由を出す（2026-12-28 に通信の失敗へ広げた）
+    func testAlbumNameProblemSaysWhy() {
+        XCTAssertEqual(AlbumsViewModel.nameProblem(APIError.server(status: 400, message: APIError.contentRejectedMessage), fallback: "x"),
                        APIError.contentRejectedText())
-        XCTAssertNil(AlbumsViewModel.nameProblem(APIError.unreachable))
-        XCTAssertNil(AlbumsViewModel.nameProblem(APIError.server(status: 400, message: "名前が長すぎます")))
+        XCTAssertEqual(AlbumsViewModel.nameProblem(APIError.unreachable, fallback: "x"), APIError.unreachable.errorDescription)
+        XCTAssertEqual(AlbumsViewModel.nameProblem(URLError(.unknown) as NSError, fallback: "作れませんでした").isEmpty, false)
     }
 
     /// 登録のときに預かった名前: 言葉の断りなら控えを捨てる（ログインのたびに送り直さない）。通信の失敗は残す

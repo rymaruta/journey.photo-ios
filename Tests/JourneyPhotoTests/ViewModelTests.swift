@@ -2555,19 +2555,28 @@ final class ViewModelTests: XCTestCase {
         let page = #"{"items":[{"type":"like","byId":"a","photoId":"p","t":"2026-09-21T10:00:00.000Z"}],"unread":1}"#
         for (putStatus, expected) in [(500, false), (200, true)] {
             prepare()
-            // 公開一覧・自分の写真・お知らせは読める。最後（既読化）だけ `putStatus`
-            StubProtocol.respondInOrder([(200, page), (200, page), (200, page), (putStatus, "{}")])
+            // お知らせは読める。既読化だけ `putStatus`（同じ道なので順番返し。写真の一覧は待たないので、止めて順番に混ぜない）
+            let photos = Gate()
+            let watchdog = photos.opensByItself()
+            defer { watchdog.cancel() }
+            StubProtocol.respondInOrder([(200, page), (putStatus, "{}")])
             let env = AppEnvironment(tokenProvider: StubTokenProvider(token: "t"),
                                      gallery: PublicGalleryService(
                                         url: URL(string: "https://site.example.test/app/data/photos.json")!,
                                         session: session,
-                                        snapshot: PhotoSnapshotStore(fileName: UUID().uuidString)),
-                                     api: api())
+                                        snapshot: PhotoSnapshotStore(fileName: UUID().uuidString),
+                                        beforeStaticRequest: { await photos.wait() }),
+                                     api: api(gates: PathGates(["/user/photos": photos])))
             let model = NotificationsViewModel()
             let ok = await model.load(environment: env, viewerId: nil)
             XCTAssertEqual(StubProtocol.requests.last, "PUT /user/notifications")
             XCTAssertEqual(model.rows.count, 1)
             XCTAssertEqual(ok, expected, "既読化 \(putStatus) の回の返り値が違う（false でないとアイコンだけ 0 になる）")
+            // 止めたまま終えない（次の回の答えを取らないよう、両方が通り終わるまで待つ）
+            await photos.open()
+            for _ in 0..<400 where model.feedState == .loading || model.mineState == .loading {
+                try? await Task.sleep(nanoseconds: 5_000_000)
+            }
         }
     }
 }

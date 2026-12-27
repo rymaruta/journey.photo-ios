@@ -397,6 +397,25 @@ enum ModalProbe {
         return false
     }
 
+    /// 画面の上に重なっている数（シート、確認の枠、共有の画面）。シートの中の画面が「自分の上に何か出たか」を知るには、
+    /// `isPresenting`（自分のシートも数える）ではなく、ふだんの数と比べる（2026-12-28）
+    static func depth() -> Int {
+        var deepest = 0
+        for scene in UIApplication.shared.connectedScenes {
+            guard let windowScene = scene as? UIWindowScene else { continue }
+            for window in windowScene.windows {
+                var count = 0
+                var controller = window.rootViewController?.presentedViewController
+                while let current = controller {
+                    count += 1
+                    controller = current.presentedViewController
+                }
+                deepest = max(deepest, count)
+            }
+        }
+        return deepest
+    }
+
     /// 画面を出す・下ろす動きの最中か(札 #500: カメラを先頭に出すのを、動きが終わるまで待つ)。
     /// 読むだけ。出ている画面の鎖を最後までたどり、1つでも動いていれば true
     static func isTransitioning() -> Bool {
