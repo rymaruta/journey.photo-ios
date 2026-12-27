@@ -777,7 +777,10 @@ final class UploadViewModel: ObservableObject {
     /// そのうち、AI にも見せてあった写真
     private(set) var savedAskedAI = Set<UUID>()
 
-    /// 下書きに、撮った時刻と、もう見つけてある候補を添える。探し終えていない写真は裏の係が続きを探す（`DraftPlaceFinder`）
+    /// 下書きの写真を AI に見せてよいかを、こちらから1回だけ聞く係（試験は差し替える）
+    var placeOffer = DraftPlaceOffer.shared
+
+    /// 下書きに、撮った時刻と、もう見つけてある候補を添える
     private func savePlaces(in drafts: UploadDraftStore, for owner: String) {
         guard let saved = drafts.draft(for: owner)?.items, saved.count == items.count else { return }
         var records: [String: DraftPlaceStore.Record] = [:]
@@ -793,7 +796,6 @@ final class UploadViewModel: ObservableObject {
             if record != .init() { records[key] = record }
         }
         drafts.places(for: owner)?.write(records)
-        DraftPlaceFinder.shared.wake(after: DraftPlaceFinder.savedDelay)
     }
 
     /// 投稿を書く画面の撮影地の候補に出す、最近使った撮影地（新しい順）
@@ -1360,6 +1362,9 @@ final class UploadViewModel: ObservableObject {
             // （次に開いて二重に尋ねない・同じ写真を2か所から送らない）
             discardAutoDraft()
             discardJournal()
+            // 探し終えていない写真は、裏の係が続きを探す。AI に見せてよいかまだ聞いていない人には、画面が閉じてから聞く
+            DraftPlaceFinder.shared.wake(after: DraftPlaceFinder.savedDelay)
+            placeOffer.draftSaved(drafts.entryId)
         }
         return ok
     }

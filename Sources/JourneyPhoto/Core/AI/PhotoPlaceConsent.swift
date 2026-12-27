@@ -5,7 +5,10 @@ import Combine
 ///
 /// 文を送る同意（`AIServerConsent`）とは別に聞く。送る物が写真で、許したあとは自動で送るため。
 ///
-/// - 撮影地の欄の下の「AI に写真を見せて探す」を押した人にだけ、はじめの1回聞く。「見せて探す」を押すまで1枚も送らない
+/// - 聞くのは、撮影地の欄の下の「AI に写真を見せて探す」を押したときと、こちらから1回だけ（撮影地の見つからない写真が
+///   下書きにあるとき・`DraftPlaceOffer`・2026-12-27）。「見せて探す」を押すまで1枚も送らない
+/// - こちらから聞くのは1人1回。シートが一度でも出た人（押して開いた、払って閉じた）には、こちらからは出さない。
+///   シートを出せなかった回は数えない。許した人は、許しと一緒に忘れる（ログアウトして入り直したら、また1回聞ける）
 /// - 許したあとは、選んだ写真も下書きの写真も自動で送る（シートの文に書いてある）
 /// - 「iPhone の中だけで探す」を押したら二度と聞かない。設定でいつでも変えられる。払って閉じただけなら、答えていない
 /// - 人ごとに、端末だけに覚える。ログアウトで消すのは「許した」だけ（「使わない」は残し、入り直しても聞かない）。退会で全部消す
@@ -18,6 +21,8 @@ final class PhotoPlaceConsent: ObservableObject {
     /// 送る内容や送り先を変えたら上げる。上げると、許した人にもう一度聞く
     nonisolated static let currentVersion = 1
     nonisolated static let baseKey = "ai.photoPlace.consent"
+    /// シートを見せた版（こちらから聞くのは1回だけ）
+    nonisolated static let shownKey = "ai.photoPlace.shown"
     nonisolated private static let declinedValue = -1
 
     static let shared = PhotoPlaceConsent(presenter: { handle, onDecline in
@@ -29,7 +34,7 @@ final class PhotoPlaceConsent: ObservableObject {
     @Published private(set) var answer: Answer
     /// 許した時に呼ぶ（下書きの写真を探し直す）
     var onAccept: (() -> Void)?
-    private var userId: String?
+    private(set) var userId: String?
     private let defaults: UserDefaults
     private let presenter: Presenter
     private var isAsking = false
@@ -48,13 +53,21 @@ final class PhotoPlaceConsent: ObservableObject {
         answer = Self.answer(of: userId, defaults: defaults)
     }
 
+    /// こちらから聞いてよいか。まだ答えていなくて、シートを一度も見せていない人だけ
+    var mayOffer: Bool {
+        guard !isAsking, answer == .unanswered, let key = PerUserFlag.key(base: Self.shownKey, userId: userId) else { return false }
+        return defaults.integer(forKey: key) < Self.currentVersion
+    }
+
     /// 聞く。許したら true。出ている間にもう一度頼まれても、2枚目は出さない
     func request() async -> Bool {
         guard let asked = userId, !asked.isEmpty, !isAsking else { return false }
         if answer == .accepted { return true }
         isAsking = true
         defer { isAsking = false }
-        let ok = await presenter(AIConsentSheetHandle()) { [weak self] in self?.set(Self.declinedValue, for: asked) }
+        let handle = AIConsentSheetHandle()
+        handle.onShown = { [weak self] in self?.noteShown(to: asked) }
+        let ok = await presenter(handle) { [weak self] in self?.set(Self.declinedValue, for: asked) }
         // 答えたのは聞いた人（待つ間に人が替わっても、次の人の答えにしない）
         if ok { set(Self.currentVersion, for: asked) }
         guard ok, userId == asked else { return false }
@@ -66,6 +79,11 @@ final class PhotoPlaceConsent: ObservableObject {
     func decline() {
         guard let userId else { return }
         set(Self.declinedValue, for: userId)
+    }
+
+    private func noteShown(to person: String) {
+        guard let key = PerUserFlag.key(base: Self.shownKey, userId: person) else { return }
+        defaults.set(Self.currentVersion, forKey: key)
     }
 
     private func set(_ value: Int, for person: String) {
@@ -91,7 +109,9 @@ final class PhotoPlaceConsent: ObservableObject {
     }
 
     nonisolated static func removeData(for userId: String?, defaults: UserDefaults) {
-        if let key = PerUserFlag.key(base: baseKey, userId: userId) { defaults.removeObject(forKey: key) }
+        for base in [baseKey, shownKey] {
+            if let key = PerUserFlag.key(base: base, userId: userId) { defaults.removeObject(forKey: key) }
+        }
     }
 }
 

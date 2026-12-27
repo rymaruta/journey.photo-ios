@@ -22,6 +22,8 @@ final class DraftPlaceFinder {
     static let aiLimit: Double = 40
     /// 頼めなかった写真を探し直すまでの、いちばん短い間（秒）
     static let retryDelay: Double = 120
+    /// 端末の中を調べ切れない回がこれだけ続いたら、iPhone の中では分からない写真として AI に見せる（許した人だけ）
+    static let missLimit = 2
 
     /// 探す係を作る口（起動のときに渡す。無ければ動かない）
     var makeSearch: (() -> PlaceCandidateSearch)?
@@ -46,6 +48,8 @@ final class DraftPlaceFinder {
     private var work: Task<Void, Never>?
     private var generation = 0
     private var again = false
+    /// 端末の中を最後まで調べられなかった回数（写真ごと）
+    private var misses: [String: Int] = [:]
     /// もう試した写真。読み切れなかった（圏外、時間切れ）、答えを書けなかった写真を、続けて何度も試さない。
     /// 前面に戻ったら、また試す
     private var tried = Set<String>()
@@ -66,6 +70,7 @@ final class DraftPlaceFinder {
         stop()
         userId = id
         tried = []
+        misses = [:]
         wake(after: PreviewSession.showsPlaceCandidates ? 1 : Self.launchDelay)
     }
 
@@ -162,20 +167,33 @@ final class DraftPlaceFinder {
         return false
     }
 
-    /// その下書きの、まだ探していない1枚。消す待ちの下書きと、送っている投稿の元の下書きは触らない
+    /// 撮影地がまだ見つかっていなくて、AI にも見せていない写真が、その人の下書きにあるか（`ids` を渡せばその下書きだけ）。
+    /// 許しを聞く意味があるかを `DraftPlaceOffer` が見る
+    func hasPhotosForAI(of owner: String, in ids: [String]? = nil) -> Bool {
+        guard owner == userId, !owner.isEmpty else { return false }
+        return (ids ?? store(UUID().uuidString).entryIds(for: owner)).contains { !unfound(in: $0, owner: owner).isEmpty }
+    }
+
+    /// その下書きの、まだ探していない1枚
     private func next(in id: String, owner: String) -> UploadDraftStore.Item? {
+        unfound(in: id, owner: owner).first { photo in
+            // 端末の中では無かった写真は、AI に頼めるときだけ
+            !(photo.item.key.map(tried.contains) ?? true) && (!photo.isSearched || canAskAI())
+        }?.item
+    }
+
+    /// その下書きの、撮影地がまだ見つかっていない写真（`isSearched`: 端末の中は最後まで調べて、無かった）。
+    /// 消す待ちの下書きと、送っている投稿の元の下書きは触らない
+    private func unfound(in id: String, owner: String) -> [(item: UploadDraftStore.Item, isSearched: Bool)] {
         guard UploadLocationPreference(defaults: defaults).attachesLocation(userId: owner),
-              !library.hidden.contains(id), !library.heldDraftIds().contains(id) else { return nil }
+              !library.hidden.contains(id), !library.heldDraftIds().contains(id) else { return [] }
         let store = store(id)
-        guard let draft = store.draft(for: owner) else { return nil }
+        guard let draft = store.draft(for: owner) else { return [] }
         let records = store.places(for: owner)?.read() ?? [:]
-        return DraftPlaceStore.searchItems(of: draft).first { item in
-            guard let key = item.key, !tried.contains(key) else { return false }
-            if let places = records[key]?.places {
-                // 端末の中では無かった写真を、AI にはまだ見せていない
-                guard places.isEmpty, records[key]?.askedAI != true, canAskAI() else { return false }
-            }
-            return store.hasImage(item)
+        return DraftPlaceStore.searchItems(of: draft).compactMap { item in
+            guard let key = item.key, store.hasImage(item) else { return nil }
+            guard let places = records[key]?.places else { return (item, false) }
+            return places.isEmpty && records[key]?.askedAI != true ? (item, true) : nil
         }
     }
 
@@ -195,15 +213,26 @@ final class DraftPlaceFinder {
         let device = await AsyncTimeout.firstWithin(seconds: Self.limit) {
             await search.find(for: target, in: [target] + others, attaches: true)
         }
-        // 最後まで調べられた回だけ残す（途中までの答えで確定すると、残りを二度と探さない）
-        guard !Task.isCancelled, userId == owner, var outcome = device, outcome.isComplete else { return }
-        if outcome.isEmptyHanded {
+        guard !Task.isCancelled, userId == owner else { return }
+        var outcome = device ?? .init(found: [], isComplete: false)
+        if !outcome.isComplete {
+            // 最後まで調べられた回だけ残す（途中までの答えで確定すると、残りを二度と探さない）。1回目は少し待ってもう一度試し、
+            // 続けて調べ切れない写真は、止まったままにせず AI に見せる
+            let count = misses[key, default: 0] + 1
+            misses[key] = count
+            if count < Self.missLimit { isOwed = true }
+            guard count >= Self.missLimit, outcome.found.isEmpty else { return }
+        }
+        if outcome.found.isEmpty {
             // 送る直前にも、下書きが残っていて、撮影地が空のままかを確かめる
             let answer = await AsyncTimeout.firstWithin(seconds: Self.aiLimit) {
                 await search.askAI(for: target, in: [target] + others) { [weak self] in self?.waiting(key, in: id, owner: owner) != nil }
             }
             guard !Task.isCancelled else { return }
-            if case .found(let found) = answer { outcome = .init(found: found, askedAI: true) } else { isOwed = true }
+            if case .found(let found) = answer { outcome = .init(found: found, askedAI: true) } else {
+                guard outcome.isComplete else { return }
+                isOwed = true
+            }
         }
         // 探している間に消えた、保存し直した、撮影地が入った下書きには書かない
         guard let latest = waiting(key, in: id, owner: owner) else { return }
