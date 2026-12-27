@@ -374,6 +374,15 @@ enum TripNow {
     /// 日の入りの言い方。3時間より前は時刻、3時間を切ったら残り、沈んだあとは言わない
     static let sunsetCountdown = 3 * 60
 
+    /// 次の場所の光の一行を、座標と日付から。今日でない日（日付をまたいで開いたままの画面）は言わない。
+    /// 今の時刻は切り捨て、日の入りは四捨五入（日程の見出しと同じ時刻を言う・`TripTimes.lightMinute`）
+    static func lightLine(ymd: String, coords: Photo.Coords, now: Date, zone: TimeZone) -> String? {
+        guard TripPlanText.ymd(pickedIn: zone, now) == ymd,
+              let times = SunTimes.compute(ymd, lat: coords.lat, lng: coords.lng),
+              let minute = TripTimes.minuteOfDay(now, zone: zone) else { return nil }
+        return lightLine(now: minute, sunset: TripTimes.lightMinute(times.sunset, zone: zone))
+    }
+
     /// 次の場所の光の一行。`now` と `sunset` はその日の 0:00 からの分（端末の時計）
     static func lightLine(now: Int, sunset: Int?) -> String? {
         guard let sunset, now < sunset else { return nil }

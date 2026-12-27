@@ -235,12 +235,23 @@ enum TripTimes {
     /// 日の出・日の入りの計算（`TripDraft.Sun`）を、その土地の時計の分にする
     static func light(_ sun: TripDraft.Sun?) -> Light? {
         guard let sun else { return nil }
-        let set = minuteOfDay(sun.sunsetDate, zone: sun.zone)
-        let golden = minuteOfDay(sun.goldenStart, zone: sun.zone)
+        let set = lightMinute(sun.sunsetDate, zone: sun.zone)
+        let golden = lightMinute(sun.goldenStart, zone: sun.zone)
         guard set != nil || golden != nil else { return nil }
         return Light(sunset: set, goldenStart: golden)
     }
 
+    /// 光の時刻（日の出、日の入り、斜光の始まり）を、その土地の時計の分にする。**四捨五入**（2026-12-28 判断）。
+    /// 見出しの時刻（`SunTimes.clock`）が四捨五入なので、切り捨てると同じ日の入りが行だけ1分早くなる。
+    /// 四捨五入で日付をまたいだ分は 24:00 と数える（0:00 にすると、その日の初めに沈んだことになる）
+    static func lightMinute(_ date: Date?, zone: TimeZone) -> Int? {
+        guard let date, let cut = minuteOfDay(date, zone: zone) else { return nil }
+        let rounded = SunTimes.roundedToMinute(date)
+        guard let minute = minuteOfDay(rounded, zone: zone) else { return nil }
+        return minute == 0 && cut == 24 * 60 - 1 ? 24 * 60 : minute
+    }
+
+    /// 今の時刻など、時計に出ている分（秒は切り捨て）。光の時刻には使わない（`lightMinute`）
     static func minuteOfDay(_ date: Date?, zone: TimeZone) -> Int? {
         guard let date else { return nil }
         var c = Calendar(identifier: .gregorian)
