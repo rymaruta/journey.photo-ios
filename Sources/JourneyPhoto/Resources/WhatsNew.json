@@ -2,6 +2,17 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.6.33",
+      "date": "2026-12-28",
+      "items": [
+        {
+          "symbol": "hand.tap",
+          "title": { "ja": "行きたい場所のページをすぐに", "en": "Open a saved place faster" },
+          "detail": { "ja": "マップの「行きたい場所」の一覧で、写真か名前を押すと、その場所のページが開きます。旅行プランに入れる場所は、右の丸を押して選びます。", "en": "In the wishlist on the Map tab, tap a place's photo or name to open its page. To pick places for a trip, tap the circle on the right." }
+        }
+      ]
+    },
+    {
       "version": "1.6.31",
       "date": "2026-12-28",
       "items": [

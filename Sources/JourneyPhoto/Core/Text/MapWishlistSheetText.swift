@@ -117,17 +117,44 @@ enum MapWishlistSheetText {
         return Dictionary(forecast.places.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
-    // MARK: - 読み上げ
+    // MARK: - 行を押したとき
 
-    static func rowAccessibility(name: String, distance: String?, line: String?, selected: Bool, order: Int?) -> String {
-        var parts = [name]
-        if let distance { parts.append(distance) }
-        if let line { parts.append(line) }
-        if selected, let order {
-            parts.append(L("\(order)番目に選んでいます", "Selected, number \(order)"))
-        }
-        return parts.joined(separator: L("、", ", "))
+    /// 行の左（写真と名前）を押した答え
+    enum LeftTap: Equatable {
+        case open
+        case select
+        /// 開けず、選べもしない（索引に無い観光スポット）
+        case none
     }
 
-    static var rowHint: String { L("押すと選ぶ、もう一度押すと外す", "Tap to select, tap again to deselect") }
+    /// 開ける場所はページを開く。開けない場所は、選べるなら今までどおり選ぶ。右の丸はいつも選ぶ
+    static func leftTap(_ item: SavedSpotsMap.Item) -> LeftTap {
+        if item.canOpen { return .open }
+        return SavedSpotsTrip.canSelect(item) ? .select : .none
+    }
+
+    // MARK: - 読み上げ
+
+    static func rowAccessibility(name: String, distance: String?, line: String?) -> String {
+        [name, distance, line].compactMap { $0 }.joined(separator: L("、", ", "))
+    }
+
+    static func leftHint(_ item: SavedSpotsMap.Item) -> String {
+        switch leftTap(item) {
+        case .open: return SavedSpotsMap.openHint(item)
+        case .select: return selectHint
+        case .none: return ""
+        }
+    }
+
+    /// 右の丸
+    static func selectAccessibility(name: String) -> String {
+        L("「\(name)」を旅行プランに選ぶ", "Select \(name) for a trip")
+    }
+
+    static func selectedValue(order: Int?) -> String {
+        order.map { L("\($0)番目に選んでいます", "Selected, number \($0)") } ?? ""
+    }
+
+    static var selectHint: String { L("押すと選ぶ、もう一度押すと外す", "Tap to select, tap again to deselect") }
 }

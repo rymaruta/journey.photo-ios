@@ -110,8 +110,8 @@ final class ScreenStatesTests: XCTestCase {
     /// 空の印: 失敗・開けない・狭い所は印なし、合う所は合う印
     func testEmptyIconsFitTheirPlace() throws {
         let none: [(String, String)] = [
-            ("Features/Profile/SavedSpotsMapView.swift", "EmptyState(icon: nil, message: L(\"この観光スポットは開けません\""),
-            ("Features/Profile/SavedSpotsMapView.swift", "EmptyState(icon: nil, message: L(\"この撮影地は開けません\""),
+            ("Features/Profile/SavedSpotDestination.swift", "EmptyState(icon: nil, message: L(\"この観光スポットは開けません\""),
+            ("Features/Profile/SavedSpotDestination.swift", "EmptyState(icon: nil, message: L(\"この撮影地は開けません\""),
             ("Features/Profile/SavedSpotsMapView.swift", "EmptyState(icon: nil, message: L(\"行きたい場所はまだありません。"),
             ("Features/Messages/DMConversationView.swift", "EmptyState(icon: nil, title: L(\"ブロック中です\""),
             ("Features/Messages/DMConversationView.swift", "EmptyState(icon: nil, title: L(\"メッセージを送れません\""),

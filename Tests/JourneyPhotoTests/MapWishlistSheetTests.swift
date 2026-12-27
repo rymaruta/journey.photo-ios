@@ -119,6 +119,41 @@ final class MapWishlistSheetTests: XCTestCase {
         XCTAssertTrue(MapWishlistSheetText.forecastByKey(nil).isEmpty)
     }
 
+    // MARK: - 行を押したとき（1.6.33）
+
+    /// 写真と名前は、開ける場所ならページを開く。開けない場所は今までどおり選び、選べもしない場所は何もしない
+    func testLeftTapOpensThePlace() throws {
+        let fushimi = try official(try spot("fushimi-inari", lat: 34.9671, lng: 135.7727))
+        XCTAssertEqual(MapWishlistSheetText.leftTap(fushimi), .open)
+        XCTAssertEqual(MapWishlistSheetText.leftTap(place("arashiyama", 35.0094, 135.6668)), .open)
+
+        let base = place("arashiyama", 35.0094, 135.6668)
+        let closed = SavedSpotsMap.Item(target: base.target, key: base.key, name: base.name, subtitle: nil, coords: base.coords,
+                                        imageURL: nil, canOpen: false, isDraft: false)
+        XCTAssertEqual(MapWishlistSheetText.leftTap(closed), .select, "開けないが選べる場所を押しても選ばない")
+
+        let unknown = SavedSpotsMap.item(try XCTUnwrap(OfficialWishlist.rows(keys: ["SPOT-takaya-jinja"], index: []).first))
+        XCTAssertEqual(MapWishlistSheetText.leftTap(unknown), .none)
+    }
+
+    /// 読み上げは「開く」と「旅行プランに選ぶ」を別の操作で言い、選んだ順は丸の側が言う
+    func testOpenAndSelectAreSpokenApart() throws {
+        let fushimi = try official(try spot("fushimi-inari", lat: 34.9671, lng: 135.7727))
+        XCTAssertEqual(MapWishlistSheetText.leftHint(fushimi), "観光スポットの画面を開きます")
+        XCTAssertEqual(MapWishlistSheetText.selectAccessibility(name: "白川郷"), "「白川郷」を旅行プランに選ぶ")
+        XCTAssertEqual(MapWishlistSheetText.selectedValue(order: 2), "2番目に選んでいます")
+        XCTAssertEqual(MapWishlistSheetText.selectedValue(order: nil), "")
+        let unknown = SavedSpotsMap.item(try XCTUnwrap(OfficialWishlist.rows(keys: ["SPOT-takaya-jinja"], index: []).first))
+        XCTAssertEqual(MapWishlistSheetText.leftHint(unknown), "", "押せない行に操作の案内がある")
+    }
+
+    /// 右の丸の当たりは、半分の高さのシートで縮んで描かれても 56pt 以上
+    @MainActor
+    func testSelectTargetStaysWide() async {
+        XCTAssertGreaterThanOrEqual(MapWishlistSheet.selectWidth * JPSheetTap.floatingScale, 56)
+        XCTAssertGreaterThanOrEqual(MapWishlistSheet.rowHeight * JPSheetTap.floatingScale, 56)
+    }
+
     // MARK: - 言葉
 
     func testWords() {
@@ -129,17 +164,15 @@ final class MapWishlistSheetTests: XCTestCase {
         XCTAssertEqual(MapWishlistSheetText.createLabel(selected: 3), SavedSpotsTrip.createLabel(count: 3))
         XCTAssertEqual(MapWishlistSheetText.line(sunset: "05:42", weather: .rain), "日の入り 5:42、雨")
         XCTAssertNil(MapWishlistSheetText.line(sunset: nil, weather: .clear), "日の入りが無いのに天気だけ言う")
-        XCTAssertEqual(MapWishlistSheetText.rowAccessibility(name: "白川郷", distance: nil, line: "日の入り 16:39", selected: true, order: 2),
-                       "白川郷、日の入り 16:39、2番目に選んでいます")
-        XCTAssertEqual(MapWishlistSheetText.rowAccessibility(name: "白川郷", distance: nil, line: nil, selected: false, order: nil), "白川郷")
+        XCTAssertEqual(MapWishlistSheetText.rowAccessibility(name: "白川郷", distance: nil, line: "日の入り 16:39"), "白川郷、日の入り 16:39")
+        XCTAssertEqual(MapWishlistSheetText.rowAccessibility(name: "白川郷", distance: nil, line: nil), "白川郷")
     }
 
     /// 近い順に並んでいる回は、眉がその並びを言う。読み上げは名前のすぐ後に距離
     func testNearestFirstWords() {
         XCTAssertEqual(MapWishlistSheetText.eyebrow(showsWeather: false, nearestFirst: true), "現在地から近い順")
         XCTAssertEqual(MapWishlistSheetText.eyebrow(showsWeather: true, nearestFirst: true), "現在地から近い順")
-        XCTAssertEqual(MapWishlistSheetText.rowAccessibility(name: "白川郷", distance: "約3.2km", line: "日の入り 16:39",
-                                                             selected: false, order: nil),
+        XCTAssertEqual(MapWishlistSheetText.rowAccessibility(name: "白川郷", distance: "約3.2km", line: "日の入り 16:39"),
                        "白川郷、約3.2km、日の入り 16:39")
     }
 
@@ -154,7 +187,7 @@ final class MapWishlistSheetTests: XCTestCase {
     func testNoMiddleDot() throws {
         let words = [MapWishlistSheetText.eyebrow(showsWeather: true, nearestFirst: false), MapWishlistSheetText.mapLink,
                      MapWishlistSheetText.allPlansLink, MapWishlistSheetText.noPlansTitle,
-                     MapWishlistSheetText.plansFailed, MapWishlistSheetText.rowHint]
+                     MapWishlistSheetText.plansFailed, MapWishlistSheetText.selectHint]
         for w in words { XCTAssertFalse(w.contains("・") || w.contains("·"), w) }
     }
 }

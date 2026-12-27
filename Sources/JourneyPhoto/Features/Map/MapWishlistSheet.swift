@@ -13,7 +13,8 @@ import SwiftUI
 /// 2026-12-21 判断（ひゃんさんの許可「最高の案作業していいよ！」）:
 /// - 地図は上に見えたまま（半分の高さ。上に引けば全部の高さ）。地図の見える所を減らす帯は足さない（札を押したときだけ開く）
 /// - 行きたい場所の側: 場所ごとに今日の日の入り（端末で計算）と、Pro の人には夕方の天気（光と天気の知らせと同じ口）。
-///   行を押すと選ぶ／外す。作る口は、何も選んでいなければ全部から、選んだらその場所で作る流れの日付の段を開く。
+///   写真と名前を押すとその場所のページ、右の丸を押すと選ぶ／外す（2026-12-28。前は行のどこを押しても選ぶだけで、
+///   ページまで4回かかった → 2回。選ぶのは1回のまま）。作る口は、何も選んでいなければ全部から、選んだらその場所で作る流れの日付の段を開く。
 ///   押す回数: 行きたい場所から旅行プランを作るまで 3 → 2（札、作る）
 /// - 2026-12-26: マップがもう現在地を知っていれば、行を**近い順**に並べて距離を添える（`SavedSpotsNearest`）。眉は「現在地から近い順」。
 ///   並びは開いたときの位置で決め、開いている間は動かさない（離れて戻った回に古ければ、1回だけ決め直す）。分からない回は今までのまま（ここでは位置を取らない・尋ねない）
@@ -57,6 +58,9 @@ struct MapWishlistSheet: View {
     @State private var pendingPlanId: String?
     @State private var openedPlanId: String?
     @State private var showMap = false
+    /// 行から開いた場所の写しと、そのページを開いているか
+    @State private var openedItem: SavedSpotsMap.Item?
+    @State private var showPlace = false
     @State private var showAllPlans = false
 
     /// 天気（Pro の人の観光スポットだけ）
@@ -96,24 +100,7 @@ struct MapWishlistSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
-            page
-            .viewTypeBoundary()
-            .navigationDestination(isPresented: $showMap) {
-                if let split {
-                    SavedSpotsMapView(split: split, officialSpots: officialSpots, photos: photos, photosKnown: photosKnown,
-                                      here: origin)
-                }
-            }
-            .navigationDestination(isPresented: $showAllPlans) { TripPlansView() }
-            // シートの中に積む（地図の札はもう前にあり、`openMap` では何も起きない）。「行きたい」を押して戻ると一覧に並ぶ
-            .navigationDestination(isPresented: $findingSpots) {
-                PrefectureGridView(spots: officialSpots, photos: photos, photosKnown: photosKnown)
-            }
-            .navigationDestination(item: $openedPlanId) { planId in
-                TripPlanDetailView(planId: planId, model: plans)
-            }
-        }
+        pages
         .viewTypeBoundary()   // 行き先と知らせを足した分、型の入れ子を深くしない（`ScreenTypeStackTests` の上限 24）
         .sheetToasts(tabMoves: false)
         .jpSheetDetents([.medium, .large], selection: $detent)
@@ -138,6 +125,31 @@ struct MapWishlistSheet: View {
         .task(id: LoadKey(keys: keys, hasIndex: !officialSpots.isEmpty, photosKnown: photosKnown,
                           round: originRound)) { await loadItems() }
         .task(id: auth.state) { await loadWeather() }
+    }
+
+    /// 見出しの2つの口の一覧と、シートの中に積む画面
+    private var pages: some View {
+        NavigationStack {
+            page
+            .viewTypeBoundary()
+            .navigationDestination(isPresented: $showPlace) {
+                SavedSpotDestination(item: openedItem, officialSpots: officialSpots, photos: photos, photosKnown: photosKnown)
+            }
+            .navigationDestination(isPresented: $showMap) {
+                if let split {
+                    SavedSpotsMapView(split: split, officialSpots: officialSpots, photos: photos, photosKnown: photosKnown,
+                                      here: origin)
+                }
+            }
+            .navigationDestination(isPresented: $showAllPlans) { TripPlansView() }
+            // シートの中に積む（地図の札はもう前にあり、`openMap` では何も起きない）。「行きたい」を押して戻ると一覧に並ぶ
+            .navigationDestination(isPresented: $findingSpots) {
+                PrefectureGridView(spots: officialSpots, photos: photos, photosKnown: photosKnown)
+            }
+            .navigationDestination(item: $openedPlanId) { planId in
+                TripPlanDetailView(planId: planId, model: plans)
+            }
+        }
     }
 
     /// 見出しの2つの口と、その下の一覧
@@ -246,36 +258,90 @@ struct MapWishlistSheet: View {
         split != nil && originSettled && (rows.isNearestFirst || weather != .unknown)
     }
 
+    /// 左（写真と名前）はその場所のページ、右の丸は旅行プランに選ぶ。開けない場所の左は、選べるなら選ぶ（`leftTap`）
     private func row(_ item: SavedSpotsMap.Item, forecast: LightForecast.Place?) -> some View {
-        let order = selection.number(of: item.key)
+        HStack(spacing: 0) {
+            placeButton(item, forecast: forecast).viewTypeBoundary()
+            selectButton(item).viewTypeBoundary()
+        }
+        .fixedSize(horizontal: false, vertical: true)   // 大きな文字で行が伸びても、丸の当たりは行の高さいっぱい
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
+        }
+    }
+
+    private func placeButton(_ item: SavedSpotsMap.Item, forecast: LightForecast.Place?) -> some View {
         let line = MapWishlistSheetText.line(for: item, forecast: forecast, now: now)
         let distance = rows.distance(of: item)
-        return Button { toggle(item) } label: {
+        let tap = MapWishlistSheetText.leftTap(item)
+        return Button {
+            switch tap {
+            case .open: open(item)
+            case .select: toggle(item)
+            case .none: break
+            }
+        } label: {
             HStack(spacing: JPSpace.s) {
                 thumbnail(item)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(item.name)
-                        .jpSystemFont(15, weight: .semibold)
-                        .foregroundStyle(WebTheme.text)
-                        .lineLimit(1)
+                    nameLine(item, opens: tap == .open)
                     secondLine(item, line: line, distance: distance)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                mark(order: order, selectable: SavedSpotsTrip.canSelect(item))
             }
             .frame(minHeight: MapWishlistSheet.rowHeight)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
-        }
+        .allowsHitTesting(tap != .none)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(MapWishlistSheetText.rowAccessibility(name: item.name, distance: distance, line: line ?? item.subtitle,
-                                                                   selected: order != nil, order: order))
-        .accessibilityHint(SavedSpotsTrip.canSelect(item) ? MapWishlistSheetText.rowHint : "")
-        .accessibilityAddTraits(order != nil ? [.isButton, .isSelected] : .isButton)
+        .accessibilityLabel(MapWishlistSheetText.rowAccessibility(name: item.name, distance: distance, line: line ?? item.subtitle))
+        .accessibilityHint(MapWishlistSheetText.leftHint(item))
+        .accessibilityAddTraits(tap == .none ? [] : .isButton)
         .accessibilityIdentifier("map.wishSheet.row")
+    }
+
+    /// 名前。開ける場所だけ、すぐ後ろに小さな「›」（右の丸と離し、「名前は開く、丸は選ぶ」と分かれて見える。
+    /// フィードの写真の題と同じ形）。長い名前は名前の側を切る
+    private func nameLine(_ item: SavedSpotsMap.Item, opens: Bool) -> some View {
+        HStack(spacing: JPSpace.xxs) {
+            Text(item.name)
+                .jpSystemFont(15, weight: .semibold)
+                .foregroundStyle(WebTheme.text)
+                .lineLimit(1)
+            if opens {
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(WebTheme.text3)
+            }
+        }
+    }
+
+    /// 右の丸。当たりは行の高さいっぱい、幅は丸の左右に 20 ずつ（右はシートの端まで。丸の位置は行の右端のまま）。
+    /// 選べない場所は幅だけ空ける（名前の切れる所をそろえる）
+    @ViewBuilder
+    private func selectButton(_ item: SavedSpotsMap.Item) -> some View {
+        if SavedSpotsTrip.canSelect(item) {
+            let order = selection.number(of: item.key)
+            Button { toggle(item) } label: {
+                mark(order: order)
+                    .frame(width: MapWishlistSheet.selectWidth)
+                    .frame(minHeight: MapWishlistSheet.rowHeight, maxHeight: .infinity)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.trailing, -JPSpace.l)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(MapWishlistSheetText.selectAccessibility(name: item.name))
+            .accessibilityValue(MapWishlistSheetText.selectedValue(order: order))
+            .accessibilityHint(MapWishlistSheetText.selectHint)
+            .accessibilityAddTraits(order != nil ? [.isButton, .isSelected] : .isButton)
+            .accessibilityIdentifier("map.wishSheet.select")
+        } else {
+            Color.clear
+                .frame(width: MapWishlistSheet.selectWidth - JPSpace.l, height: MapWishlistSheet.markSize)
+                .accessibilityHidden(true)
+        }
     }
 
     /// 予報を待つ行か（Pro かどうか読んでいる間の観光スポット）。待つ間は字の代わりに薄い棒（後から字が替わって跳ねない）
@@ -320,12 +386,10 @@ struct MapWishlistSheet: View {
         .accessibilityHidden(true)
     }
 
-    /// 右の丸。選んだら真鍮の塗りに墨の番号（色だけで言わない——数も出す）。選べない場所は出さない
+    /// 右の丸。選んだら真鍮の塗りに墨の番号（色だけで言わない——数も出す）
     @ViewBuilder
-    private func mark(order: Int?, selectable: Bool) -> some View {
-        if !selectable {
-            Color.clear.frame(width: MapWishlistSheet.markSize, height: MapWishlistSheet.markSize)
-        } else if let order {
+    private func mark(order: Int?) -> some View {
+        if let order {
             Text("\(order)")
                 .font(JPFont.number(13, weight: .semibold, relativeTo: .footnote))
                 .foregroundStyle(WebTheme.accentText)
@@ -463,6 +527,12 @@ struct MapWishlistSheet: View {
         openedPlanId = planId
     }
 
+    private func open(_ item: SavedSpotsMap.Item) {
+        openedItem = item
+        detent = .large
+        showPlace = true
+    }
+
     private func toggle(_ item: SavedSpotsMap.Item) {
         guard SavedSpotsTrip.canSelect(item) else { return }
         guard selection.toggle(item.key) else {
@@ -533,10 +603,11 @@ struct MapWishlistSheet: View {
         weather = forecast.map(Weather.loaded) ?? .none
     }
 
-    /// 行の高さ（板 18c の 68）・写真の四角（52・角 10）・右の丸（24）
+    /// 行の高さ（板 18c の 68）・写真の四角（52・角 10）・右の丸（24）と、その当たりの幅
     static let rowHeight: CGFloat = 68
     static let thumbSize: CGFloat = 52
     static let markSize: CGFloat = 24
+    static let selectWidth: CGFloat = markSize + JPSpace.l * 2
 }
 
 extension MapWishlistSheet {
@@ -546,15 +617,19 @@ extension MapWishlistSheet {
         typealias D = ViewTypeDepth
         return [
             ("body", V.Body.self),
+            ("pages", D.type { (v: V) in v.pages }),
             ("page", D.type { (v: V) in v.page }),
             ("tabs", D.type { (v: V) in v.tabs }),
             ("tabButton", D.type { (v: V, a: MapWishlistSheetText.Tab, b: String) in v.tabButton(a, title: b) }),
             ("wishes", D.type { (v: V) in v.wishes }),
             ("row", D.type { (v: V, a: SavedSpotsMap.Item, b: LightForecast.Place?) in v.row(a, forecast: b) }),
+            ("placeButton", D.type { (v: V, a: SavedSpotsMap.Item, b: LightForecast.Place?) in v.placeButton(a, forecast: b) }),
+            ("nameLine", D.type { (v: V, a: SavedSpotsMap.Item, b: Bool) in v.nameLine(a, opens: b) }),
+            ("selectButton", D.type { (v: V, a: SavedSpotsMap.Item) in v.selectButton(a) }),
             ("secondLine", D.type { (v: V, a: SavedSpotsMap.Item, b: String?, c: String?) in v.secondLine(a, line: b, distance: c) }),
             ("detailLine", D.type { (v: V, a: SavedSpotsMap.Item, b: String?) in v.detailLine(a, line: b) }),
             ("thumbnail", D.type { (v: V, a: SavedSpotsMap.Item) in v.thumbnail(a) }),
-            ("mark", D.type { (v: V, a: Int?, b: Bool) in v.mark(order: a, selectable: b) }),
+            ("mark", D.type { (v: V, a: Int?) in v.mark(order: a) }),
             ("linkRow", D.type { (v: V, a: String, b: String, c: String, d: @escaping () -> Void) in v.linkRow(a, systemImage: b, id: c, action: d) }),
             ("planList", D.type { (v: V) in v.planList }),
             ("planRow", D.type { (v: V, a: TripPlan) in v.planRow(a) }),

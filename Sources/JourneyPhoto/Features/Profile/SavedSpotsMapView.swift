@@ -586,22 +586,11 @@ struct SavedSpotsMapView: View {
         opened = item.key
     }
 
-    @ViewBuilder
+    /// 開く先（マップの札のシートと同じ `SavedSpotDestination`）
     private func destination(for key: String) -> some View {
-        let item = openedItem?.key == key ? openedItem
-            : split.pinned.first { $0.key == key } ?? split.unplaced.first { $0.key == key }
-        switch item?.target {
-        case .place(let place):
-            SpotDetailView(spot: place, photos: photos)
-        case .official(let row):
-            if let spot = row.spot {
-                OfficialSpotView(spot: spot, spots: officialSpots, photos: photos, photosKnown: photosKnown)
-            } else {
-                EmptyState(icon: nil, message: L("この観光スポットは開けません", "This spot can't be opened"))
-            }
-        case nil:
-            EmptyState(icon: nil, message: L("この撮影地は開けません", "This place can't be opened"))
-        }
+        SavedSpotDestination(item: openedItem?.key == key ? openedItem
+                                 : split.pinned.first { $0.key == key } ?? split.unplaced.first { $0.key == key },
+                             officialSpots: officialSpots, photos: photos, photosKnown: photosKnown)
     }
 }
 
