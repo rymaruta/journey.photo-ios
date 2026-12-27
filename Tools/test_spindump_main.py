@@ -45,6 +45,32 @@ class SpindumpMainTests(unittest.TestCase):
         self.assertEqual(len(tool.main_thread(SAMPLE, limit=2)), 2)
         self.assertEqual(tool.main_thread("Process: launchd [1]\n"), [])
 
+    def test_counts_app_functions_beyond_the_line_limit(self):
+        """アプリの関数が、切った行より後ろにだけ出る積み。前は「どの画面か」が分からなかった"""
+        app = "(JourneyPhoto.debug.dylib + 123) [0x1] 1-9"
+        filler = "".join(f"      1  AG::Graph::update_{i}() + 8 (AttributeGraph + 1) [0x2] {i}\n" for i in range(tool.MAX_LINES + 20))
+        deep = (f"      7  PlaceSpotListView.body.getter + 40 {app}\n"
+                f"        5  closure #1 in PlaceSpotListView.content(_:) + 12 {app}\n"
+                f"          4  PlaceSpotListView.body.getter + 88 {app}\n"       # 自分の中の自分は足さない
+                f"        2  objc_msgSend + 1 (libobjc.A.dylib + 9) [0x3] 8-9\n"
+                f"      3  PlaceSpotListView.body.getter + 40 {app}\n"          # 別の時の標本は足す
+                f"      1  closure #1 in OfficialSpotView.page.getter (JourneyPhoto + 5) [0x4] (running) 1\n"
+                f"      6  runner + 1 (JourneyPhotoUITests + 9) [0x5] 1-6\n")
+        text = SAMPLE.replace("    1001  ViewGraph", filler + deep + "    1001  ViewGraph")
+        self.assertFalse(any("PlaceSpotListView" in l for l in tool.main_thread(text)), "積みの中には出ていない見本")
+        self.assertEqual(tool.app_functions(tool.main_thread(text, limit=None)),
+                         [("PlaceSpotListView.body.getter", 10), ("closure #1 in PlaceSpotListView.content(_:)", 5),
+                          ("closure #1 in OfficialSpotView.page.getter", 1)])
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            (root / "A.txt").write_text(text)
+            (root / "manifest.json").write_text(json.dumps([{"testIdentifier": "T/test()", "attachments": [
+                {"exportedFileName": "A.txt", "suggestedHumanReadableName": "Spindump_0.txt"}]}]))
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(tool.main([folder]), 0)
+            self.assertIn("    10  PlaceSpotListView.body.getter\n", out.getvalue())
+
     def test_reads_by_the_manifest_name_and_never_fails(self):
         with tempfile.TemporaryDirectory() as folder:
             root = pathlib.Path(folder)

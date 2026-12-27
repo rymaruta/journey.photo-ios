@@ -7,6 +7,9 @@
 何をしていて固まったのかが読めなかった。同じ回の xcresult には Spindump（全部のプロセスの積み・数万行）が入っているのに、
 ログには名前しか出ていなかった。主スレッドの分だけなら百行ほどで、関数の名前しか載らないので、公開のログに出してよい。
 
+2026-12-27: 積みは 160 行で切るので、426 標本のうち初めの 16 標本ほどしか読めなかった。切る前の主スレッド全体から、
+**アプリの関数ごとの標本数**を多い順に足して出す（どの画面の計算が何標本に出ているかが、その場で分かる）。
+
 **落とさない。** 読めなければ、その旨を1行出して 0 で終わる。
 """
 import pathlib
@@ -15,10 +18,15 @@ import sys
 
 APP = "JourneyPhoto"
 MAX_LINES = 160
+MAX_FUNCTIONS = 30
 PREFIX = "measured [spindump] "
 
 PROCESS = re.compile(r"^Process:\s+(\S+)")
 THREAD = re.compile(r"^\s*Thread\s+0x[0-9a-f]+", re.I)
+
+# 積みの1行: 字下げ、標本数、関数、`(アプリの入れ物 + 位置)`。Debug の組み立てでは入れ物が `JourneyPhoto.debug.dylib` になる
+FRAME = re.compile(r"^(\s*)\*?(\d+)\s+(.+)$")
+APP_FRAME = re.compile(r"^(.*?)(?: \+ \d+)? \(JourneyPhoto(?:\.debug\.dylib)? \+ \d+\)")
 
 
 def is_app(name):
@@ -27,7 +35,7 @@ def is_app(name):
 
 
 def main_thread(text, limit=MAX_LINES):
-    """アプリのプロセスの主スレッドの行。無ければ空"""
+    """アプリのプロセスの主スレッドの行（`limit` が None なら全部）。無ければ空"""
     out, inside, on = [], False, False
     for line in text.splitlines():
         process = PROCESS.match(line)
@@ -44,9 +52,28 @@ def main_thread(text, limit=MAX_LINES):
             on = "com.apple.main-thread" in line
         if on and line.strip():
             out.append(line.rstrip())
-            if len(out) >= limit:
+            if limit is not None and len(out) >= limit:
                 break
     return out
+
+
+def app_functions(lines):
+    """[(関数, 標本数)] を多い順に。標本数は、その関数が積みのどこかに居た標本の数
+    （自分を呼び直した分は、いちばん外の1つだけ数える）"""
+    totals, stack = {}, []
+    for line in lines:
+        frame = FRAME.match(line)
+        if not frame:
+            continue
+        indent, count = len(frame.group(1)), int(frame.group(2))
+        while stack and stack[-1][0] >= indent:
+            stack.pop()
+        app = APP_FRAME.match(frame.group(3))
+        name = app.group(1) if app else None
+        if name and all(outer != name for _, outer in stack):
+            totals[name] = totals.get(name, 0) + count
+        stack.append((indent, name))
+    return sorted(totals.items(), key=lambda item: (-item[1], item[0]))
 
 
 def spindumps(folder):
@@ -69,10 +96,16 @@ def main(folders):
     for folder in folders:
         try:
             for test, path in spindumps(folder):
-                lines = main_thread(path.read_text(errors="replace"))
+                whole = main_thread(path.read_text(errors="replace"), limit=None)
+                lines = whole[:MAX_LINES]
                 print(f"{PREFIX}{test}: " + (f"主スレッドの積み {len(lines)} 行" if lines else "アプリの主スレッドが見つからない"))
                 for line in lines:
                     print(PREFIX + line[:300])
+                functions = app_functions(whole)
+                if functions:
+                    print(f"{PREFIX}アプリの関数ごとの標本数（主スレッド全体 {len(whole)} 行、{len(functions)} 種類のうち多い順）")
+                for name, count in functions[:MAX_FUNCTIONS]:
+                    print(f"{PREFIX}{count:>6}  {name[:240]}")
         except Exception as error:  # 読めなくてもテストの結果は変えない
             print(f"{PREFIX}読めませんでした: {error}")
     return 0
