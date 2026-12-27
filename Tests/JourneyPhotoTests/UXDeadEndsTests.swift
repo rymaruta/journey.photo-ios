@@ -93,6 +93,25 @@ final class UXDeadEndsTests: XCTestCase {
         XCTAssertNil(PhotoTrip.stage(photoSpotId: "other", loaded: loaded).loaded)
     }
 
+    /// 撮影地の頁の行: 調べている間は場所を取り、近くに無い、読めなかった、座標が無いときだけ詰める
+    func testNearbyRowHoldsItsPlaceWhileSearching() async throws {
+        func kind(_ row: PhotoTrip.NearbyRow) -> String {
+            switch row {
+            case .hidden: return "hidden"
+            case .searching: return "searching"
+            case .found(_, let spot): return spot.spotId
+            }
+        }
+        let found = PhotoTrip.Loaded(spotId: "a", spot: try spot("near", lat: 35, lng: 135), index: [], photos: nil)
+        let none = PhotoTrip.Loaded(spotId: "a", spot: nil, index: [], photos: nil)
+        XCTAssertEqual(kind(PhotoTrip.nearbyRow(key: nil, loaded: nil, failedKey: nil)), "hidden")
+        XCTAssertEqual(kind(PhotoTrip.nearbyRow(key: "a", loaded: nil, failedKey: nil)), "searching")
+        XCTAssertEqual(kind(PhotoTrip.nearbyRow(key: "b", loaded: found, failedKey: "a")), "searching", "前の撮影地の行を出した")
+        XCTAssertEqual(kind(PhotoTrip.nearbyRow(key: "a", loaded: none, failedKey: nil)), "hidden")
+        XCTAssertEqual(kind(PhotoTrip.nearbyRow(key: "a", loaded: nil, failedKey: "a")), "hidden", "骨組みが残る")
+        XCTAssertEqual(kind(PhotoTrip.nearbyRow(key: "a", loaded: found, failedKey: "a")), "near")
+    }
+
     /// 写真の詳細と撮影地の頁が行を出し、台帳の撮影スポットの頁（`OfficialSpotView`）へ行く
     func testNearbySpotRowsAreWired() async throws {
         let detail = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")

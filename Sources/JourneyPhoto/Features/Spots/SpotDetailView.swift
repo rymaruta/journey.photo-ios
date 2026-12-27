@@ -23,6 +23,7 @@ struct SpotDetailView: View {
     @State private var tripAdd: TripAddTarget?
     @EnvironmentObject private var wishlist: WishlistStore
     @ToastSender private var toasts
+    @Environment(\.tabMovesReachable) private var tabMovesReachable
     @EnvironmentObject private var environment: AppEnvironment
     /// 渡された写真は開いた時点の写しなので、ブロック／通報をここで反映する。
     /// **見ている最中には絞らない**（`FavoritesView` の `photos` の注記）——
@@ -39,6 +40,9 @@ struct SpotDetailView: View {
     @State private var camera: MapCameraPosition = .automatic
     /// この近くの撮影スポット（台帳・2026-10-16）。`spotId` の欄には読んだ座標の鍵を入れる（`nearbySpotKey`）
     @State private var nearbySpotLoaded: PhotoTrip.Loaded?
+    /// 台帳を読めなかった座標の鍵（骨組みを出したままにしない）
+    @State private var nearbySpotFailed: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// 2026-12-14 軽量化・札 #899: 見えている写真、地点、見出しの写真、近くの撮影地は、写真と落とした人が
     /// 変わったときだけ作り直す。前は描き直すたびに（見出しの写真を払うたびにも）何度も数え直していた。
@@ -268,7 +272,8 @@ struct SpotDetailView: View {
         // v2 の板 SpotDetail: 同じ幅の札を 8 のすき間で並べる（札は `SpotDetailParts.actionLabel`）。
         // 2026-11-10（札 #521）: 「旅行プランに入れる」を足し、「地図で見る」は札の行の下の1行へ（撮影スポットの頁と同じ形）
         VStack(spacing: JPSpace.xs) {
-        HStack(spacing: JPSpace.xs) {
+        // 名前が入らない字の大きさでは縦に積む（観光スポットの頁、写真の詳細「次の旅へ」と同じ並び）
+        ActionTilesLayout() {
             // 🔴 **鍵（スラッグ）が空の地点には「行きたい」を出さない。** 記号だけの
             // 撮影地（「---」など）はスラッグが空になり、押しても `WishlistStore` は
             // 何も残さない——以前は押すと「追加しました」と知らせて、どこにも出なかった
@@ -278,12 +283,14 @@ struct SpotDetailView: View {
                     // ログイン中はサーバーへ送る。失敗したら戻して知らせる（`WishlistSync`）
                     Task {
                         let outcome = await WishlistSync.toggle(spot.slug, store: wishlist, service: environment.savedSpots)
-                        if let notice = WishlistSync.notice(for: outcome) { toasts.show(notice.text, kind: notice.kind) }
+                        WishlistSync.tell(outcome, key: spot.slug, store: wishlist, service: environment.savedSpots,
+                                          toasts: toasts, tabMoves: tabMovesReachable)
                     }
                 } label: {
                     // 行きたい＝旗（2026-11-14 判断・#593。いいねのハートと紛れないよう旗にそろえる。保存済みは塗り・まだは線）
                     SpotDetailParts.actionLabel(icon: wanted ? "flag.fill" : "flag",
-                                                title: L("行きたい", "Want to go"), filled: wanted)
+                                                title: L("行きたい", "Want to go"), filled: wanted, fillsHeight: true)
+                        .viewTypeBoundary()
                 }
                 .buttonStyle(.plain)
                 // 読み上げでも、もう入れてあるかが分かるように（見た目は旗の塗りだけで分けている）
@@ -294,7 +301,8 @@ struct SpotDetailView: View {
                     tripAdd = TripAddTarget(place: TripDraft.place(location: spot), wishKey: spot.slug)
                 } label: {
                     SpotDetailParts.actionLabel(icon: "calendar.badge.plus", title: L("旅行プランに入れる", "Add to trip"),
-                                                filled: false)
+                                                filled: false, fillsHeight: true)
+                        .viewTypeBoundary()
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("spot.place.trip")
@@ -305,14 +313,15 @@ struct SpotDetailView: View {
             // （2026-10-07。共有されたリンクが検索に強いページへ人を戻す）。
             // 公開の写真が無い撮影地には付けない（ページが建たない・`SpotScreen.locationPageURL`）
             ShareLink(item: shareText) {
-                SpotDetailParts.actionLabel(icon: "square.and.arrow.up", title: Labels.Common.share, filled: false)
+                SpotDetailParts.actionLabel(icon: "square.and.arrow.up", title: Labels.Common.share, filled: false,
+                                            fillsHeight: true)
+                    .viewTypeBoundary()
             }
             .buttonStyle(.plain)
-
         }
             if let url = mapURL {
                 Link(destination: url) {
-                    SpotDetailParts.mapRowLabel(title: L("マップで開く", "Open in Maps"))
+                    SpotDetailParts.mapRowLabel(title: L("マップで開く", "Open in Maps"), external: true)
                 }
                 .buttonStyle(.plain)
             }
@@ -359,9 +368,24 @@ struct SpotDetailView: View {
     /// 「この近くの撮影スポット · [名前] ›」（2026-10-16・行き止まりの直し）。撮影地の集まりの頁から、
     /// 台帳の撮影スポットの頁（撮り方・季節・経路）へ。選び方は写真の詳細と同じ（`PhotoTrip.nearbySpot`・2km）。
     /// 黒地の上なので、合図の字は真鍮・名前は白・矢印は白 50%（写真の詳細の「この写真を見て撮影」の行と同じ形）。当たり 44pt
+    ///
+    /// 調べている間は同じ高さの骨組みで場所を取る（2026-12-27。前は見つかってから行が入り、下の近くの撮影地と地図がずれた）。
+    /// 近くに無い、読めなかったと分かったときだけ詰める
     @ViewBuilder
     private var nearbySpotRow: some View {
-        if let loaded = nearbySpotLoaded, loaded.spotId == nearbySpotKey, let official = loaded.spot {
+        switch PhotoTrip.nearbyRow(key: nearbySpotKey, loaded: nearbySpotLoaded, failedKey: nearbySpotFailed) {
+        case .hidden:
+            EmptyView()
+        case .searching:
+            Text(PhotoTrip.nearbySpotTitle)
+                .font(.footnote.weight(.semibold))
+                .lineLimit(1)
+                .foregroundStyle(Color.clear)
+                .background(RoundedRectangle(cornerRadius: 4).fill(WebTheme.surface4))
+                .frame(minHeight: WebTheme.minTapTarget)
+                .padding(.horizontal, 16)
+                .accessibilityHidden(true)
+        case .found(let loaded, let official):
             NavigationLink {
                 OfficialSpotView(spot: official, spots: loaded.index, photos: dropped.visible(loaded.photos ?? []),
                                  photosKnown: loaded.photos != nil)
@@ -401,14 +425,29 @@ struct SpotDetailView: View {
         let coords = nearbyCoords
         let stillHere = { !Task.isCancelled && nearbySpotKey == key }
         if nearbySpotLoaded?.spotId != key {
-            guard let rows = await environment.spots.fetchIndexRows(), stillHere() else { return }
-            nearbySpotLoaded = PhotoTrip.Loaded(spotId: key, spot: PhotoTrip.nearbySpot(to: coords, in: rows),
-                                                index: rows, photos: nil)
+            let rows = await environment.spots.fetchIndexRows()
+            guard stillHere() else { return }
+            guard let rows else {
+                closeNearbyRow { nearbySpotFailed = key }
+                return
+            }
+            let found = PhotoTrip.Loaded(spotId: key, spot: PhotoTrip.nearbySpot(to: coords, in: rows),
+                                         index: rows, photos: nil)
+            if found.spot == nil {
+                closeNearbyRow { nearbySpotLoaded = found }
+            } else {
+                nearbySpotLoaded = found
+            }
         }
         guard let loaded = nearbySpotLoaded, loaded.spotId == key, loaded.spot != nil, loaded.photos == nil else { return }
         guard let feed = try? await environment.gallery.fetchPhotos(), stillHere(),
               nearbySpotLoaded?.spotId == key else { return }
         nearbySpotLoaded = loaded.withPhotos(feed)
+    }
+
+    /// 骨組みを静かに詰める（「視差効果を減らす」の人には動かさない）
+    private func closeNearbyRow(_ change: () -> Void) {
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { change() }
     }
 
     // MARK: - 写真と近くのスポット

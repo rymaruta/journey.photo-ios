@@ -89,6 +89,7 @@ struct DiscoverFeedView: View {
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var wishlist: WishlistStore
     @ToastSender private var toasts
+    @Environment(\.tabMovesReachable) private var tabMovesReachable
     @StateObject private var location = CurrentLocation()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -617,7 +618,8 @@ struct DiscoverFeedView: View {
         guard let key = wishKey(photo) else { return }
         Task {
             let outcome = await WishlistSync.toggle(key, store: wishlist, service: environment.savedSpots)
-            if let notice = WishlistSync.notice(for: outcome) { toasts.show(notice.text, kind: notice.kind) }
+            WishlistSync.tell(outcome, key: key, store: wishlist, service: environment.savedSpots,
+                              toasts: toasts, tabMoves: tabMovesReachable)
         }
     }
 

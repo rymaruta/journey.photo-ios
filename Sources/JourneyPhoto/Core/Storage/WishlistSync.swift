@@ -205,6 +205,32 @@ enum WishlistSync {
     /// 「元に戻す」で戻したときの知らせ
     static var restoredNotice: String { L("行きたい場所に戻しました", "Back in Want to go") }
 
+    /// 「行きたい」の旗やボタンを押した結果を知らせる。**どの画面もここを通す**（2026-12-27 判断。前は観光スポットの頁だけ
+    /// 一手が付き、撮影地の頁、一覧の旗、地図、写真の詳細、ホームなどでは文だけだった）。
+    ///
+    /// - 入れたら「見る」。下の札を替えても行き先が見えない画面（`tabMoves` が偽）では付けない
+    /// - 外したら「元に戻す」。戻せなければ知らせの部品（`ToastCenter.Undo`）が失敗の一言を出す
+    static func tell(_ outcome: Outcome, key: String, store: WishlistStore, service: SavedSpotService,
+                     toasts: ToastCenter, tabMoves: Bool) {
+        guard let notice = notice(for: outcome) else { return }
+        switch noticeAction(for: outcome) {
+        case .view:
+            toasts.showWished(notice.text, kind: notice.kind, tabMoves: tabMoves)
+        case .undo:
+            let owner = store.owner
+            toasts.show(notice.text, kind: notice.kind, undo: ToastCenter.Undo(title: L("元に戻す", "Undo")) { [toasts] in
+                // 知らせが出ている間に人が替わったら、次の人の一覧に入れない
+                guard store.owner == owner else { return false }
+                let back = await set(key, wanted: true, store: store, service: service)
+                guard noticeAction(for: back) == .view else { return false }
+                toasts.show(restoredNotice)
+                return true
+            })
+        case nil:
+            toasts.show(notice.text, kind: notice.kind)
+        }
+    }
+
     /// 外した直後に**黙って済ませない**知らせ（一覧の外すボタン用——成功は行が消えるので言わない）。
     /// 失敗と「この端末だけ外した」は言う
     static func removalNotice(for outcome: Outcome) -> (text: String, kind: ToastCenter.Message.Kind)? {
