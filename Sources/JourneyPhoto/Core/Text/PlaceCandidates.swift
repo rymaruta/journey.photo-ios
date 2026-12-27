@@ -133,6 +133,32 @@ enum PlaceCandidates {
         return found.filter { $0.source != .sameTime }
     }
 
+    /// 同じ日の写真の位置（`PhotoPlaceHints.whereabouts`）から、これより近ければ「その日に行ける所」と見る（km）
+    static let dayKm: Double = 50
+
+    /// AI の答えを、同じ日の写真の位置（`around`）で並べ直す。**遠いだけでは消さない。**
+    /// 朝は東京、夜は福岡の日、時計のずれ、人からもらった写真では、遠い方が正しい
+    /// - 消すのは、撮った時刻が確かで（`takenAt`）、前後90分の写真からその時間では行けない所だけ（`PhotoPlaceHints.isOutOfReach`）
+    /// - 近い所を先に。近い所どうし、遠い所どうしは、AI の自信の順のまま
+    /// - `sameNames`（名前は同じで、地域が食い違う、決まらない所）は、行けない所を除いて、近くに1つだけのときに足す
+    static func fromAI(_ spots: [OfficialSpot], sameNames: [OfficialSpot], around: [PhotoPlaceHints.Sighting],
+                       takenAt: Date? = nil) -> [PlaceCandidate] {
+        func canReach(_ spot: OfficialSpot) -> Bool {
+            guard let takenAt, let coords = spot.coords else { return true }
+            return !PhotoPlaceHints.isOutOfReach(coords, at: takenAt, seen: around)
+        }
+        func isNear(_ spot: OfficialSpot) -> Bool {
+            guard let coords = spot.coords else { return false }
+            return around.contains { TravelDistance.kilometers(from: coords, to: $0.coords) <= dayKm }
+        }
+        let spots = spots.filter(canReach), known = Set(spots.map(\.spotId))
+        let close = sameNames.filter { canReach($0) && isNear($0) }
+        // 別々の答えが同じ所を指すことがある（同じ札を2枚並べない）
+        let added = close.count == 1 ? close.filter { !known.contains($0.spotId) } : []
+        return (spots.filter(isNear) + added + spots.filter { !isNear($0) }).prefix(limit)
+            .map { PlaceCandidate(place: .spot($0), source: .ai) }
+    }
+
     static func near(_ a: Photo.Coords?, _ b: Photo.Coords?) -> Bool {
         guard let a, let b else { return false }
         return TravelDistance.kilometers(from: a, to: b) <= agreeKm

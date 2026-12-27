@@ -122,6 +122,8 @@ final class PhotoPlaceAI {
     nonisolated static let restKey = "ai.photoPlace.rest"
     /// 覚える枚数
     static let memory = 300
+    /// 1枚につき覚える、名前は同じで決まらなかった所の数（「稲荷神社」のような名前は多い）
+    nonisolated static let sameNameMemory = 20
     /// 失敗のあと、頼まない時間（秒）
     static let offlinePause: TimeInterval = 2 * 60
     static let failurePause: TimeInterval = 30 * 60
@@ -163,7 +165,7 @@ final class PhotoPlaceAI {
     /// - Parameter mayAsk: 送る直前に、まだ探してよい写真か（撮影地を打った、下書きを消した写真は送らない）
     func spots(for photo: Data, names: PhotoPlaceNames, mayAsk: @MainActor () -> Bool = { true }) async -> [OfficialSpot]? {
         guard let person else { return nil }
-        let mark = await OffMain.run { SHA256.hash(data: photo).prefix(16).map { String(format: "%02x", $0) }.joined() }
+        let mark = await Self.mark(photo)
         let ids: [String]?
         if let known = record(mark, of: person)?.spots {
             ids = known
@@ -177,6 +179,22 @@ final class PhotoPlaceAI {
             ids = await running[person + mark]?.value
         }
         guard let ids, self.person == person else { return nil }
+        return Self.spots(ids, in: names)
+    }
+
+    /// 答えを受け取った写真の、名前は同じで決まらなかった所（`PhotoPlaceNames.sameNames`）。控えを読むだけで、何も送らない
+    func sameNames(for photo: Data, names: PhotoPlaceNames) async -> [OfficialSpot] {
+        guard let person else { return [] }
+        let ids = record(await Self.mark(photo), of: person)?.sameNames ?? []
+        return self.person == person ? Self.spots(ids, in: names) : []
+    }
+
+    private static func mark(_ photo: Data) async -> String {
+        await OffMain.run { SHA256.hash(data: photo).prefix(16).map { String(format: "%02x", $0) }.joined() }
+    }
+
+    private static func spots(_ ids: [String], in names: PhotoPlaceNames) -> [OfficialSpot] {
+        guard !ids.isEmpty else { return [] }
         let byId = Dictionary(names.spots.map { ($0.spotId, $0) }, uniquingKeysWith: { first, _ in first })
         return ids.compactMap { byId[$0] }
     }
@@ -186,18 +204,19 @@ final class PhotoPlaceAI {
         let key = person + mark
         if let same = running[key] { return same }
         let task = Task { () -> [String]? in
-            let ids = await self.result(small, mark: mark, person: person, names: names)
-            if let ids { self.remember(Record(mark: mark, spots: ids), of: person) }
+            let answer = await self.result(small, mark: mark, person: person, names: names)
+            if let answer { self.remember(answer, of: person) }
             self.running[key] = nil
-            return ids
+            return answer?.spots
         }
         running[key] = task
         return task
     }
 
-    private func result(_ small: Data?, mark: String, person: String, names: PhotoPlaceNames) async -> [String]? {
+    private func result(_ small: Data?, mark: String, person: String, names: PhotoPlaceNames) async -> Record? {
+        let none = Record(mark: mark, spots: [])
         // 小さすぎる、読めない写真は送れない（何度試しても同じ）
-        guard let small else { return [] }
+        guard let small else { return none }
         guard let send else { return nil }
         // 前に1回、返事を失っている。送る前に覚えておく（送っている間にアプリが終わっても数える）
         let resending = record(mark, of: person) != nil
@@ -209,13 +228,16 @@ final class PhotoPlaceAI {
             if let left = reply.remaining {
                 if left.month <= 0 { rest(.month, person, from: sentAt) } else if left.day <= 0 { rest(.day, person, from: sentAt) }
             }
-            return await OffMain.run { names.match(reply.candidates).map(\.spotId) }
+            return await OffMain.run {
+                Record(mark: mark, spots: names.match(reply.candidates).map(\.spotId),
+                       sameNames: Array(names.sameNames(reply.candidates).map(\.spotId).prefix(Self.sameNameMemory)))
+            }
         } catch PhotoPlaceService.Failure.lost {
             pause(Self.offlinePause, offline: false)
             // 2回とも返事が来なかった写真は、もう送らない
-            return resending ? [] : nil
+            return resending ? none : nil
         } catch PhotoPlaceService.Failure.badImage {
-            return []
+            return none
         } catch {
             // 処理されていない。送らなかったのと同じ
             if !resending { forget(mark, of: person) }
@@ -257,6 +279,8 @@ final class PhotoPlaceAI {
         let mark: String
         /// 答え（空は、見せたが無かった）。nil は、送ったが返事をまだ受け取っていない
         let spots: [String]?
+        /// 名前は同じで決まらなかった所。前の版の控えには無い
+        var sameNames: [String]?
     }
 
     private func records(of person: String) -> [Record] {
