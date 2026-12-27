@@ -101,7 +101,7 @@ struct PassCardPickView: View {
                 faceSection
                 JPEyebrowLine(L("あなたの写真から選ぶ", "Choose from your photos"))
                 grid
-                // 選べる写真が無い間は、保存と、保存する中身の欄を出さない（書いても残せない。押せない主ボタンも並べない）
+                // 選べる写真が無いと分かったら、保存する中身の欄を出さない（書いても残せない。主ボタンは `showsSaveBar`）
                 if !hasNoCard {
                     noteField
                     routeSection
@@ -113,7 +113,9 @@ struct PassCardPickView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         // 2026-12-27: 主ボタンを画面の下に固定する。前は写真、ひとこと、区間のさらに下で、投稿が多い人ほど遠かった
-        .safeAreaInset(edge: .bottom) { if !hasNoCard { saveBar.viewTypeBoundary() } }
+        .safeAreaInset(edge: .bottom) {
+            if PassCardLoad.showsSaveBar(selected: selected, hasPhotos: !photos.isEmpty) { saveBar.viewTypeBoundary() }
+        }
         // 投稿して戻ったら、上がった写真を選べるようにする（`PostedPhotos` が公開の一覧に先に重ねる）
         .tabRouterHooks { tabRouter in
             Color.clear.onChange(of: tabRouter.postSheetsClosed) { _, _ in
@@ -537,6 +539,10 @@ struct PassCardPickView: View {
 /// 乗車券の写真の読み方（2026-10-21）。**読めなかった回と0枚の回を分ける**——前は読めないと空の一覧になり、
 /// 「公開している写真がありません」と出て、前に選んだ写真まで外れていた（保存すると乗車券が変わった）
 enum PassCardLoad {
+    /// 主ボタンの帯を出すか。選べる写真も前に選んだ写真も無い間（読み込み中・失敗・0枚）は出さない
+    /// （2026-12-27 判断: 押せないボタンが出てから、0枚と分かって消えるのが見えた）
+    static func showsSaveBar(selected: String?, hasPhotos: Bool) -> Bool { selected != nil || hasPhotos }
+
     /// 主ボタンを押せない訳（1つだけ）。選べる写真がまだ読めていない間は言わない
     static func blockedReason(selected: String?, hasPhotos: Bool, problems: [String]) -> String? {
         if selected == nil { return hasPhotos ? L("写真を1枚選んでください", "Choose a photo first") : nil }

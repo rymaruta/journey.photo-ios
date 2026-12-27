@@ -233,7 +233,8 @@ struct DMInboxView: View {
     }
 
     private var stage: DMInboxStore.InboxStage {
-        DMInboxStore.inboxStage(phase: store.phase, trips: store.tripsLoad, groups: store.groupsLoad, waited: waitedForSides)
+        DMInboxStore.inboxStage(phase: store.phase, trips: store.tripsLoad, groups: store.groupsLoad, waited: waitedForSides,
+                                isEmpty: store.hasNoRows(hiding: hidden.blockedUserIds))
     }
 
     /// 1対1は読めて、ほかの2つを待っている
@@ -323,8 +324,7 @@ struct DMInboxView: View {
                     }
                 }
             case .list(let partial):
-                // 圏外の間は、上の圏外の帯だけ（帯を2本重ねない）
-                list(partial: partial && DMOfflineStrip.showsFailure(offline: connectivity.isOffline)).viewTypeBoundary()
+                list(partial: partial).viewTypeBoundary()
             }
         }
     }
@@ -359,8 +359,11 @@ struct DMInboxView: View {
 
     /// 一覧の行（リクエスト → 空の案内か、会話・旅行プラン・グループ）
     private func rows(_ items: [MessagesInboxItem], requestCount: Int, partial: Bool) -> some View {
-        List {
-            if partial {
+        // 圏外の間は、上の圏外の帯だけ（帯を2本重ねない）
+        let note = DMInboxStore.listNote(partial: partial, isEmpty: items.isEmpty && requestCount == 0,
+                                         showsFailure: DMOfflineStrip.showsFailure(offline: connectivity.isOffline))
+        return List {
+            if note == .partialBand {
                 partialBand.viewTypeBoundary()
                     .padding(.vertical, JPSpace.xs)
                     .inboxRow()
@@ -368,8 +371,7 @@ struct DMInboxView: View {
             if requestCount > 0 {
                 requestEntry.inboxRow()
             }
-            // 一部を読めていないときは「まだメッセージはありません」と言わない（帯の「もう一度」で確かめる）
-            if items.isEmpty && requestCount == 0 && !partial {
+            if note == .empty {
                 // 2026-11-10 判断: 一手は「新しいメッセージ」（フォロー中の人から選ぶ）。ストーリーへの返信も残るが、
                 // 始め方の主はこちら
                 EmptyState(icon: "bubble.left.and.bubble.right", title: L("まだメッセージはありません", "No messages yet"),

@@ -37,13 +37,16 @@ final class DMInboxStore: ObservableObject {
     nonisolated static let sideWaitSeconds: Double = 3
 
     /// 2026-12-27 判断: 3種類がそろうまで骨組みを出す。前は1対1が読めた時点で一覧を出し、旅行プランとグループの行が
-    /// あとから割り込んで並びが動いた。待つのは `sideWaitSeconds` まで（`waited`）
-    nonisolated static func inboxStage(phase: Phase, trips: SideLoad, groups: SideLoad, waited: Bool) -> InboxStage {
+    /// あとから割り込んで並びが動いた。待つのは `sideWaitSeconds` まで（`waited`）。
+    /// 出せる行がまだ1つも無い（`isEmpty`）なら、隠している会話も無いので、待ち切っても読み終えるまで骨組みを続ける
+    /// （「まだメッセージはありません」と言ってから、グループの行に入れ替わらない）
+    nonisolated static func inboxStage(phase: Phase, trips: SideLoad, groups: SideLoad, waited: Bool,
+                                       isEmpty: @autoclosure () -> Bool) -> InboxStage {
         switch phase {
         case .loading: return .loading
         case .failed: return .failed
         case .loaded:
-            if !waited, trips == .pending || groups == .pending { return .loading }
+            if trips == .pending || groups == .pending, !waited || isEmpty() { return .loading }
             return .list(partial: trips == .failed || groups == .failed)
         }
     }
@@ -57,6 +60,22 @@ final class DMInboxStore: ObservableObject {
         if case .server(let code, _)? = error as? APIError { status = code }
         if status == 404 || status == 403 { return .ready }
         return .failed
+    }
+
+    /// 一覧に、会話の行のほかに出すもの（`listNote`）
+    enum ListNote: Equatable {
+        case none
+        /// 旅行プランかグループを読めなかった帯
+        case partialBand
+        /// 「まだメッセージはありません」
+        case empty
+    }
+
+    /// 2026-12-27 判断: 空の案内は、3種類とも読めて0件のときだけ。一部を読めていなければ、圏外で帯を隠す間も出さない
+    /// （画面の上の圏外の帯だけにする・`showsFailure` は `DMOfflineStrip.showsFailure`）
+    nonisolated static func listNote(partial: Bool, isEmpty: Bool, showsFailure: Bool) -> ListNote {
+        if partial { return showsFailure ? .partialBand : .none }
+        return isEmpty ? .empty : .none
     }
 
     @Published private(set) var inbox: DMInbox = .empty
@@ -95,6 +114,12 @@ final class DMInboxStore: ObservableObject {
     func hasUnread(hiding blocked: Set<String>) -> Bool {
         inbox.unreadConversations(hiding: blocked) > 0 || (groupsAvailable && groups.unreadGroups() > 0)
             || trips.contains { $0.unread > 0 }
+    }
+
+    /// 受信箱に出せる行が1つも無いか（会話・旅行プラン・グループ・リクエスト）
+    func hasNoRows(hiding blocked: Set<String>) -> Bool {
+        trips.isEmpty && !(groupsAvailable && !groups.groups.isEmpty)
+            && inbox.conversations.allSatisfy { blocked.contains($0.peerId) } && requestTotal(hiding: blocked) == 0
     }
 
     /// 3種類（1対1・旅行プラン・グループ）を同時に読み直す。順に待つと、そろうまでの時間が3本分になる

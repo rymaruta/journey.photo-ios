@@ -177,6 +177,13 @@ struct HighlightsListView: View {
         return failed ? .failed : .empty
     }
 
+    /// 0件の文。ほかの人の一覧で、自分が残す話をしない
+    nonisolated static func emptyMessage(isMine: Bool) -> String {
+        isMine
+            ? L("ストーリーをハイライトに残すと、ここに並びます。", "Stories saved to a highlight show up here.")
+            : L("この人がハイライトを作ると、ここに並びます。", "Highlights this person creates will show up here.")
+    }
+
     var body: some View {
         List {
             ForEach(highlights) { highlight in
@@ -227,7 +234,7 @@ struct HighlightsListView: View {
             ErrorBanner(message: Labels.Common.loadFailed) { Task { await load() } }
         case .empty:
             EmptyState(title: L("まだハイライトがありません", "No highlights yet"),
-                       message: L("ストーリーをハイライトに残すと、ここに並びます。", "Stories saved to a highlight show up here."))
+                       message: Self.emptyMessage(isMine: isMine))
         }
     }
 
