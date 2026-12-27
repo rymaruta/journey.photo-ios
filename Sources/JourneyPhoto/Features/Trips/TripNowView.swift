@@ -145,7 +145,10 @@ struct TripNowView: View {
         }
         .onDisappear { onScreen = false }
         // 日程が変わった・次の日になった: その日の印を読み直す（前の日の「済」を持ち越さない）
-        .onChange(of: day) { _, next in readProgress(next) }
+        // 場所の並びが同じなら触らない（材料が後から届いただけで「元に戻す」の帯を消さない）
+        .onChange(of: day) { old, next in
+            if !next.sharesProgress(with: old) { readProgress(next) }
+        }
         // 裏から戻った: 残りの時間と、今日の日を直す。上に日程を開いている間は触らない（戻ったときに読み直す）
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active, onScreen else { return }

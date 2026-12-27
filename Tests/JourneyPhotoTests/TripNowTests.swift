@@ -313,6 +313,24 @@ final class TripNowTests: XCTestCase {
         XCTAssertNil(TripNow.pickingNext(9, day, .init(), here: nil))
     }
 
+    /// 🔴 開いた直後に材料（名前、座標、撮影地）が後から届いただけでは、進み具合を読み直さない（「元に戻す」の帯が消えない）
+    func testLateMaterialsKeepTheUndoBar() {
+        func today(_ stops: [TripNow.Stop], plan: String = "p", ymd: String = "2026-12-28", settled: Bool = false) -> TripNowDay {
+            TripNowDay(planId: plan, title: "金沢", dayNumber: 1, dayIndex: 0, ymd: ymd, stops: stops,
+                       placesSettled: settled, tomorrowFirst: nil, tomorrowStart: 540)
+        }
+        let first = today([higashi, noCoords])
+        let filled = TripNow.Stop(key: noCoords.key, name: "主計町", coords: port.coords, stay: 30, times: ["dusk"])
+        let late = today([higashi, filled], settled: true)
+        XCTAssertNotEqual(first, late, "前提: 材料が届くと日の値は変わる")
+        XCTAssertTrue(late.sharesProgress(with: first), "材料が届いただけで帯が消える")
+        // 場所、並び、日、プランが変わったら読み直す
+        XCTAssertFalse(today([higashi]).sharesProgress(with: first))
+        XCTAssertFalse(today([noCoords, higashi]).sharesProgress(with: first))
+        XCTAssertFalse(today([higashi, noCoords], ymd: "2026-12-29").sharesProgress(with: first))
+        XCTAssertFalse(today([higashi, noCoords], plan: "q").sharesProgress(with: first))
+    }
+
     /// 「飛ばす」も同じ形。いま居る所はそのまま
     func testSkippingCanBeUndone() throws {
         let before = TripNow.arriving(at: 0, day, .init(), now: nine)
