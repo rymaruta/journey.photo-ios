@@ -57,6 +57,15 @@ actor Gate {
         waiters.forEach { $0.resume() }
         waiters = []
     }
+
+    /// `seconds` たったら自分で開く。**壊れた実装が門を待ったまま試験ごと固まらないように**（固まると、
+    /// `timeout` で止めても試験の処理だけが残る・2026-12-27）。試験の終わりに `cancel()` する
+    nonisolated func opensByItself(after seconds: TimeInterval = 5) -> Task<Void, Never> {
+        Task {
+            guard (try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))) != nil else { return }
+            await self.open()
+        }
+    }
 }
 
 /// トークンを渡す前に `gate` で待つ提供者。**API の要求を「飛んでいる途中」にする**
