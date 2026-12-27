@@ -1,7 +1,7 @@
 import XCTest
 @testable import JourneyPhoto
 
-/// 観光スポットの「撮影に向く時間帯」（案6・2026-12-11）
+/// 観光スポットの「おすすめの時間」の、写真が多く撮られた時間（案6・2026-12-11）
 final class SpotShotHoursTests: XCTestCase {
 
     /// 時刻の分かる写真が10枚に満たなければ棒は出さない
@@ -29,13 +29,8 @@ final class SpotShotHoursTests: XCTestCase {
         XCTAssertEqual(SpotShotHours.barHeight(10, in: h), 1)
     }
 
-    /// 京都の今日の光は、その土地の時計で日の出が日の入りより前
-    func testLightInLocalClock() throws {
-        let now = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-12-07T03:00:00Z"))
-        let light = try XCTUnwrap(SpotShotHours.light(country: "日本", timeZone: nil, lat: 34.967, lng: 135.773, now: now))
-        XCTAssertTrue(light.sunrise.hasPrefix("6:") || light.sunrise.hasPrefix("7:"), light.sunrise)
-        XCTAssertTrue(light.sunset.hasPrefix("16:"), light.sunset)
-        XCTAssertTrue(light.glow.hasSuffix("〜\(light.sunset)"))
+    /// 時の頭の0は付けない
+    func testClockText() {
         XCTAssertEqual(SpotShotHours.clockText("06:58"), "6:58")
         XCTAssertEqual(SpotShotHours.clockText("16:45"), "16:45")
     }

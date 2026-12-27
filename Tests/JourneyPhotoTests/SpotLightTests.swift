@@ -194,7 +194,7 @@ final class SpotLightTests: XCTestCase {
     func testNote() {
         XCTAssertTrue(SpotLight.note(tokyo).hasPrefix("時刻は日本時間。"))
         XCTAssertTrue(SpotLight.note(TimeZone(identifier: "Europe/Paris")!).hasPrefix("時刻は現地時間（Europe/Paris）。"))
-        XCTAssertTrue(SpotLight.note(tokyo).contains("ゴールデンアワーは太陽の高さが 6° から −4°"))
+        XCTAssertTrue(SpotLight.note(tokyo).hasSuffix("天気や山、建物の影は含みません。"))
     }
 
     /// 旅行プランの日程から開いたとき: 旅の日で始まる。過ぎた旅・日付の無いプラン・遠すぎる日は今日のまま
@@ -220,18 +220,35 @@ final class SpotLightTests: XCTestCase {
         XCTAssertNil(SpotLight.planDayNote(nil, showing: sheet.ymd))
     }
 
-    /// 台帳の時間帯の文: 夜明け・朝は朝の段、夕方の斜光・日没後は夕の段、日中・夜は撮影ガイドに残す。
-    /// 節を出さないときは全部を撮影ガイドに残す
-    func testGuidesSplit() throws {
-        let json = """
-        [{"time":"night","text":"夜景"},{"time":"goldenHour","text":"夕日"},
-         {"time":"dawn","text":"朝霧"},{"time":"day","text":"日中"},{"time":"dusk","text":"残照"}]
-        """
-        let list = try JSONDecoder().decode([SpotBody.TimeOfDay].self, from: Data(json.utf8))
-        let split = SpotLight.guides(list)
-        XCTAssertEqual(split.morning.map(\.time), ["dawn"])
-        XCTAssertEqual(split.evening.map(\.time), ["goldenHour", "dusk"])
-        XCTAssertEqual(SpotLight.guideTimes(list, lightShown: true).map(\.time), ["day", "night"])
-        XCTAssertEqual(SpotLight.guideTimes(list, lightShown: false).map(\.time), ["dawn", "day", "goldenHour", "dusk", "night"])
+    /// ふつうの日は、朝と夕を横に並べた3行の表。日の出と日の入り、ゴールデンアワー、ブルーアワーの順で、値は段の行と同じ
+    func testTableLinesUpMorningAndEvening() throws {
+        let now = Date(timeIntervalSince1970: 1_791_041_400)
+        let sheet = try XCTUnwrap(SpotLight.sheet(.init(country: "日本", timeZone: nil, lat: 35.68, lng: 139.77), offset: 0, now: now))
+        let rows = try XCTUnwrap(SpotLight.table(sheet.blocks))
+        XCTAssertEqual(rows.map(\.label), ["日の出、日の入り", "ゴールデンアワー", "ブルーアワー"])
+        XCTAssertEqual(rows.map { SpotLight.kind(of: $0.morning) }, [nil, .golden, .blue])
+        XCTAssertEqual(rows.map { SpotLight.kind(of: $0.evening) }, [nil, .golden, .blue])
+        XCTAssertEqual([rows[0].morning.label, rows[0].evening.label], ["日の出", "日の入り"])
+        let shown = Set(rows.flatMap { [$0.morning.value, $0.evening.value] })
+        XCTAssertEqual(shown, Set(sheet.blocks.flatMap(\.rows).map(\.value)), "表で落ちた時刻がある")
+    }
+
+    /// 白夜や極夜の前後（朝と夕がそろわない日）は表にせず、1行ずつ並べる。その日でも段はある
+    func testTableFallsBackWhenMorningAndEveningDiffer() throws {
+        let tromso = SpotLight.Place(country: "ノルウェー", timeZone: "Europe/Oslo", lat: 69.65, lng: 18.96)
+        for day in ["2026-06-21T10:00:00Z", "2026-12-21T10:00:00Z", "2026-11-20T10:00:00Z"] {
+            let at = try XCTUnwrap(ISO8601DateFormatter().date(from: day))
+            let sheet = try XCTUnwrap(SpotLight.sheet(tromso, offset: 0, now: at), day)
+            XCTAssertFalse(sheet.blocks.isEmpty, day)
+            XCTAssertNil(SpotLight.table(sheet.blocks), day)
+        }
+    }
+
+    /// 札の時刻は、上の1行（「7:42 まで」）と同じく時の頭に0を付けない
+    func testShortClock() {
+        XCTAssertEqual(SpotLight.shortClock("06:30–07:42"), "6:30–7:42")
+        XCTAssertEqual(SpotLight.shortClock("23:10–翌00:12"), "23:10–翌0:12")
+        XCTAssertEqual(SpotLight.shortClock("10:05"), "10:05")
+        XCTAssertEqual(SpotLight.shortClock("15:39–（翌朝まで）"), "15:39–（翌朝まで）")
     }
 }

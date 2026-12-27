@@ -307,7 +307,7 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertTrue(waitUntilGone(close, timeout: 5), "「下見」が閉じない")
     }
 
-    /// 撮影スポットの画面で、光の時刻の日付の帯を画面の上の方へ寄せる（朝・夕の段と注記まで1枚に入れる）。
+    /// 観光スポットの頁で、「おすすめの時間」の札を画面に収める（日付の帯を真ん中へ寄せ、上の光の帯から下の注記まで1枚に入れる）。
     /// 帯が出なければ `false`（撮らない）
     private func scrollToSpotLight(_ app: XCUIApplication) -> Bool {
         let date = app.descendants(matching: .any).matching(identifier: "spot.official.light.date").firstMatch
@@ -319,7 +319,7 @@ final class ScreenshotTests: JPUITestCase {
         }
         guard date.exists, date.isHittable else { return false }
         date.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)))
+            .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
         Thread.sleep(forTimeInterval: 1)
         return true
     }

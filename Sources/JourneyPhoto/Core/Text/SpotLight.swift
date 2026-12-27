@@ -1,6 +1,6 @@
 import Foundation
 
-/// 撮影スポットの画面の「**光の時刻**」の節（2026-10-03）。写真が無い場所でも役に立つ、
+/// 観光スポットの頁の「**おすすめの時間**」の札の時刻（2026-10-03）。写真が無い場所でも役に立つ、
 /// その日の日の出・日の入りの時刻と方角、ゴールデンアワー・ブルーアワーの時間帯。
 ///
 /// **計算は端末の中だけ**（`SunTimes`・Meeus 25章の太陽の式）。通信しない・有料の API を使わない。
@@ -17,8 +17,8 @@ import Foundation
 ///    （朝は帯の終わりの順・夕は帯の始まりの順。朝のゴールデンアワーは −4° から始まり日の出より前に始まるが、
 ///    日の出を段の真ん中に置く）
 ///  - 白夜・極夜で時刻が無い日は、**作り話の時刻を出さず**「白夜（沈まない）」「極夜（昇らない）」と言う
-///  - 台帳の `timeOfDayGuide` のうち、夜明け・朝は「朝」の段、夕方の斜光・日没後は「夕」の段に並べる
-///    （日中・夜は撮影ガイドの時間帯に残す）。節を出さないときは全部を撮影ガイドに残す（`guideTimes`）
+///  - 2026-12-29: 今日の光の帯（`SpotDayBand`）と同じ1つの札にまとめた。ふつうの日は朝と夕を横に並べた表（`table`）、
+///    白夜や極夜の前後は1行ずつの並び。台帳の `timeOfDayGuide` の文は全部、撮影ガイドに置く
 enum SpotLight {
 
     /// 1行: 札（日の出・ゴールデンアワー…）・値（時刻か言い分け）・添え（方角）
@@ -34,6 +34,15 @@ enum SpotLight {
         /// 朝の段か（台帳の時間帯の文をどちらに並べるかに使う）
         let isMorning: Bool
         let rows: [Row]
+    }
+
+    /// 札の場所（台帳の座標と、時刻帯を決める手がかり）
+    struct Place: Equatable {
+        let country: String?
+        /// 台帳の行の時刻帯（IANA 名）
+        let timeZone: String?
+        let lat: Double
+        let lng: Double
     }
 
     /// 節に出すもの一式（その日の段と、言う時刻帯）
@@ -72,6 +81,10 @@ enum SpotLight {
         let list = blocks(day, lat: lat, lng: lng, in: zone)
         guard !list.isEmpty else { return nil }
         return Sheet(timeZone: zone, todayYMD: today, ymd: day, blocks: list)
+    }
+
+    static func sheet(_ place: Place, offset: Int, now: Date) -> Sheet? {
+        sheet(country: place.country, timeZone: place.timeZone, lat: place.lat, lng: place.lng, offset: offset, now: now)
     }
 
     private static func calendar(_ zone: TimeZone) -> Calendar {
@@ -236,8 +249,7 @@ enum SpotLight {
 
     /// その日の朝・夕の段。行が1つも無い段は落とす。光の時間帯は `lightSpans`
     static func blocks(_ times: SunTimes, altitude: (max: Double, min: Double)?, in zone: TimeZone) -> [Block] {
-        let golden = L("ゴールデンアワー", "Golden hour")
-        let blue = L("ブルーアワー", "Blue hour")
+        let golden = goldenLabel, blue = blueLabel
         let noSun = noSunWord(altitude)
         let spans = lightSpans(times, altitude: altitude)
         func rows(morning: Bool, _ kind: LightSpan.Kind) -> [Row] {
@@ -281,38 +293,46 @@ enum SpotLight {
         return blocks(times, altitude: SunTimes.altitudeRange(ymd, lat: lat, lng: lng), in: zone)
     }
 
-    // MARK: - 台帳の時間帯の文
+    // MARK: - 札の並べ方
 
-    /// 朝の段に並べる時間帯（夜明け・朝）
-    static let morningTimes = ["dawn", "morning"]
-    /// 夕の段に並べる時間帯（夕方の斜光・日没後）
-    static let eveningTimes = ["goldenHour", "dusk"]
+    static var goldenLabel: String { L("ゴールデンアワー", "Golden hour") }
+    static var blueLabel: String { L("ブルーアワー", "Blue hour") }
 
-    /// 台帳の `timeOfDayGuide` を朝・夕に分ける（並びは `SpotBodyText.orderedTimes`）
-    static func guides(_ list: [SpotBody.TimeOfDay]) -> (morning: [SpotBody.TimeOfDay], evening: [SpotBody.TimeOfDay]) {
-        let ordered = SpotBodyText.orderedTimes(list)
-        return (ordered.filter { morningTimes.contains($0.time) },
-                ordered.filter { eveningTimes.contains($0.time) })
+    /// その行の光の時間帯（帯の色の見本を付ける）。日の出と日の入りは nil
+    static func kind(of row: Row) -> LightSpan.Kind? {
+        row.label == goldenLabel ? .golden : row.label == blueLabel ? .blue : nil
     }
 
-    /// 撮影ガイドの「時間帯」に出す文。光の時刻の節を出すときは、そちらに並べたぶん（夜明け・朝・
-    /// 夕方の斜光・日没後）を除いた残り（日中・夜）。節を出さないときは全部
-    static func guideTimes(_ list: [SpotBody.TimeOfDay], lightShown: Bool) -> [SpotBody.TimeOfDay] {
-        let ordered = SpotBodyText.orderedTimes(list)
-        guard lightShown else { return ordered }
-        return ordered.filter { !morningTimes.contains($0.time) && !eveningTimes.contains($0.time) }
+    /// 朝と夕を横に並べた表の1行
+    struct TableRow: Equatable {
+        let label: String
+        let morning: Row
+        let evening: Row
+    }
+
+    /// 朝と夕を横に並べた表（日の出と日の入り、ゴールデンアワー、ブルーアワーの順）。
+    /// 朝と夕の行が3つずつそろわない日（白夜、極夜、昼をまたいで1本につながる日）は nil。1行ずつ並べる
+    static func table(_ blocks: [Block]) -> [TableRow]? {
+        guard let morning = blocks.first(where: \.isMorning)?.rows, let evening = blocks.first(where: { !$0.isMorning })?.rows,
+              morning.map(kind) == [.blue, nil, .golden], evening.map(kind) == [.golden, nil, .blue] else { return nil }
+        return [TableRow(label: L("日の出、日の入り", "Sunrise, sunset"), morning: morning[1], evening: evening[1]),
+                TableRow(label: goldenLabel, morning: morning[2], evening: evening[0]),
+                TableRow(label: blueLabel, morning: morning[0], evening: evening[2])]
+    }
+
+    /// 札の時刻の書き方。時の頭の0を付けない（"06:30–07:42" → "6:30–7:42"。上の1行の「7:42 まで」とそろえる）
+    static func shortClock(_ text: String) -> String {
+        text.replacingOccurrences(of: #"(?<!\d)0(\d:\d\d)"#, with: "$1", options: .regularExpression)
     }
 
     // MARK: - 注記
 
-    /// 節の下の注記
+    /// 札の下の注記（どこの時刻かと、含まないものだけ）
     static func note(_ zone: TimeZone) -> String {
         let id = zone.identifier
         let clock = id == "Asia/Tokyo"
             ? L("時刻は日本時間。", "Times in Japan Standard Time.")
             : L("時刻は現地時間（\(id)）。", "Times in local time (\(id)).")
-        return clock + L(
-            "端末で計算した値です。ゴールデンアワーは太陽の高さが 6° から −4°、ブルーアワーは −4° から −6° の間。方角は北から時計回り。天気や山、建物の影は含みません。",
-            " Calculated on this device. Golden hour is when the sun is between 6° and −4°, blue hour between −4° and −6°. Directions are measured clockwise from north. Weather and shadows from terrain or buildings are not included.")
+        return clock + L("天気や山、建物の影は含みません。", " Weather and shadows from terrain or buildings are not included.")
     }
 }
