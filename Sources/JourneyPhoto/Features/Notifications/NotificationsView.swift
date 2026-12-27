@@ -141,6 +141,7 @@ struct NotificationsView: View {
     private func open(_ target: NotificationsViewModel.Route) {
         if case .findPhoto(let photoId, let commentId) = target {
             // 手元に無い写真は取り直して引き当てる（2026-11-30 判断）。読んでいる間は押した行に印を出し、二度押しは受けない。
+            // 別の行やプッシュ通知を押したら、前の引き当てをやめて新しい方へ替える（`findPhoto`）。
             // 無ければ「削除されたか、見られなくなった」、読めなければ「もう一度」を添えて言う（どちらも開かない）
             Task {
                 switch await model.findPhoto(photoId, commentId: commentId, environment: environment,
@@ -995,13 +996,14 @@ final class NotificationsViewModel: ObservableObject {
     /// 手元で見つからなかった写真を引き当てる（`findPhoto`）。順に、読み込み中の公開の一覧 → **取り直した一覧**
     /// （公開・範囲を絞った写真）→ 自分の写真（読み込み中なら待ち、読めていなければ読み直す）。
     ///
-    /// - 引き当てている間に押されたら（どの行でも）nil（何もしない・二度押しで2本読まない）。人が替わった回、やめた回も nil
+    /// - 引き当てている間に**同じ写真**を押されたら nil（二度押しで2本読まない）。**別の写真なら前の引き当てをやめて
+    ///   新しい方へ替える**（2026-12-27。前は新しい方を捨て、先に押した写真が開いた）。人が替わった回、やめた回も nil
     /// - **圏外では「消えた」と言わない**: 一覧は圏外だと端末の控えを返すので、控えに無いだけかもしれない（`offline`）
     /// - **どちらかの一覧を読めなかった回も「消えた」と言わない**（2026-12-27）。もう一度押すと、読めなかった方も読み直す
     func findPhoto(_ photoId: String, commentId: String?, environment: AppEnvironment,
                    offline: Bool = false) async -> PhotoLookup? {
-        guard findingPhotoId == nil else { return nil }
-        findingTurn += 1
+        guard findingPhotoId != photoId else { return nil }
+        cancelFinding()
         let turn = findingTurn
         findingPhotoId = photoId
         defer { if turn == findingTurn { findingPhotoId = nil } }
