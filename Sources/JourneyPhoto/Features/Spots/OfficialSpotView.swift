@@ -82,6 +82,8 @@ struct OfficialSpotView: View {
     @State private var detailed: OfficialSpot?
     /// 詳細を待つのをやめた行（`SpotScreen.hero`）。行が替わったら効かないように、行の印で持つ
     @State private var detailGaveUp: String?
+    /// 頭の写真の枠の形。開いた時に決める（`heroShape`）
+    @State private var heroPin: SpotScreen.HeroShape?
     /// 読み込めなかった作例（出典のページで覚える）。その1枚を出典ごと隠す
     @State private var brokenSamples: Set<URL> = []
     /// 「作例を重ねて撮る」の撮る画面（2026-10-17 から全員無料。Pro もログインも確かめない）
@@ -249,16 +251,14 @@ struct OfficialSpotView: View {
             // v2（2026-10-14）: 間は 20 で一つにそろえる（板 SpotDetail は頭の段 12・節の間 32。
             // 下書きの帯・説明の帯が節の間に挟まるので、一つの値にした）
             VStack(alignment: .leading, spacing: JPSpace.l) {
-                // 写真があれば写真を主役に（板 SpotDetail の 460pt・題は写真の下端に白で）。
-                // 無ければ地図と、その下の黒地に題（板 SpotLanding C・眉は真鍮）
+                // 写真があれば写真を主役に（切らずに全体・題は写真のすぐ下）。待つ間も同じ部品・同じ高さ。
+                // 無ければ地図と、その下に題（板 SpotLanding C）
                 switch SpotScreen.hero(shown, detailGaveUp: detailGaveUp == spot.spotId) {
-                case .photo:
-                    if let photo = shown.photo { heroPhoto(photo).viewTypeBoundary() }
-                case .waiting:
-                    heroWaiting.viewTypeBoundary()
+                case .photo, .waiting:
+                    hero(shown.photo).viewTypeBoundary()
                 case .map:
                     heroMap.viewTypeBoundary()
-                    header(onPhoto: false).viewTypeBoundary()
+                    header.viewTypeBoundary()
                 }
                 if let notice = SpotScreen.reviewNotice(review: spot.isDraft, draftedAt: shown.draftedAt) {
                     draftNotice(notice).viewTypeBoundary()
@@ -298,6 +298,7 @@ struct OfficialSpotView: View {
         pageScroll
         .viewTypeBoundary()
         .onAppear {
+            heroPin = heroShape
             switch front.appear() {
             case .first:
                 landOfficialFront()
@@ -342,7 +343,11 @@ struct OfficialSpotView: View {
         .task(id: "wants|\(spot.slug)") {
             // 下書きには出さない（公開した撮影スポットだけを数える）
             guard !spot.isDraft else { wantEntry = nil; return }
-            wantEntry = await environment.spotWants.file()?.entry(slug: spot.slug)
+            let asked = ContinuousClock.now
+            let entry = await environment.spotWants.file()?.entry(slug: spot.slug)
+            guard !Task.isCancelled else { return }
+            wantEntry = SpotWants.pageEntry(current: wantEntry, answer: entry, slug: spot.slug,
+                                            waited: asked.duration(to: .now))
         }
         // 着く頃の光（頁40 案2）: 頁を開いたら、許可がある人だけ位置を1回取り、取れたら車の所要時間を1回聞く。
         // 頁を離れたら取り消す（`.task` が止める）。スポットや位置が変わったときだけ聞き直す
@@ -516,61 +521,37 @@ struct OfficialSpotView: View {
 
     // MARK: - 代表写真（Wikimedia Commons・2026-09-26）
 
-    /// 横いっぱいの写真（v2 の板 SpotDetail の 460pt）と、その下に出典の1行。
-    /// 写真の下端は黒へ溶かし、題（眉・明朝 32・地域と枚数）を白で載せる（写真の上は白だけ・CLAUDE.md）。
-    /// **出典は写真と必ず一緒に**（CC BY・CC BY-SA の条件）。押すと Commons のページへ
-    private func heroPhoto(_ photo: SpotImage) -> some View {
-        VStack(alignment: .trailing, spacing: 6) {
-            Color.clear
-                .frame(height: Self.heroHeight)
-                .overlay(RemoteImage(url: photo.url))
-                .clipped()
-                // `Color.clear` は読み上げの対象にならないので、1つの画像としてまとめて名前を付ける
-                .accessibilityElement(children: .ignore)
-                .accessibilityAddTraits(.isImage)
-                .accessibilityLabel(L("\(spot.name) の写真", "Photo of \(spot.name)"))
-                // 下端を黒へ溶かす（板: 下 220pt・黒 4% の位置から透明へ）。題の字を写真から切り離す
-                .overlay(alignment: .bottom) {
-                    LinearGradient(colors: [Color.black.opacity(0), Color.black],
-                                   startPoint: .top, endPoint: .bottom)
-                        .frame(height: Self.heroFadeHeight)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
+    /// 切らずに全体を見せる写真と、そのすぐ下の題（2026-12-27 owner 承認）。写真の上には何も置かない。
+    /// 枠の高さは写真の形で決まり（`SpotScreen.heroHeight`）、`photo` が nil（写真の住所を待つ間）でも同じ。
+    /// **出典は写真と必ず一緒に**（CC BY・CC BY-SA の条件・`SpotHeroCreditRow`）
+    private func hero(_ photo: SpotImage?) -> some View {
+        VStack(alignment: .leading, spacing: SpotHeroCredit.topSpace) {
+            SpotHeroFrame(ratio: heroShape.ratio) {
+                if let photo {
+                    RemoteImage(url: photo.url, contentMode: .fit, letterbox: WebTheme.background)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityAddTraits(.isImage)
+                        .accessibilityLabel(L("\(spot.name) の写真", "Photo of \(spot.name)"))
+                } else {
+                    WebTheme.surface.accessibilityHidden(true)
                 }
-                .overlay(alignment: .bottomLeading) {
-                    header(onPhoto: true)
-                        .viewTypeBoundary()
-                        .padding(.bottom, JPSpace.m)
-                }
-            // 当たりは1行全体で 44pt 以上（2026-10-03・`CreditLink` の注記）。見た目は `SpotImageCredit` のまま
-            CreditLinksMenu(links: photo.creditLinks, accessibilityLabel: photo.credit, alignment: .topTrailing) {
-                SpotImageCredit(photo: photo)
-                    .font(.caption)
-                    .foregroundStyle(WebTheme.text3)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.trailing)
             }
-            .padding(.horizontal, JPSpace.m)
-            .accessibilityIdentifier("spot.official.photoCredit")
+            heroTitle(photo).viewTypeBoundary()
         }
     }
 
-    /// 写真の住所を待つ間の面。写真のときと同じ高さ・同じ題の位置（届いたときに並びが跳ねない）。下の余白は出典の行の分
-    private var heroWaiting: some View {
-        WebTheme.surface
-            .frame(height: Self.heroHeight)
-            .accessibilityHidden(true)
-            .overlay(alignment: .bottomLeading) {
-                header(onPhoto: true)
-                    .viewTypeBoundary()
-                    .padding(.bottom, JPSpace.m)
-            }
-            .padding(.bottom, 6 + 44)
+    /// 写真の下の題（眉と出典の行 → 名前 → 地域と枚数）
+    private func heroTitle(_ photo: SpotImage?) -> some View {
+        VStack(alignment: .leading, spacing: Self.titleSpacing) {
+            SpotHeroCreditRow(photo: photo) { eyebrow }
+            titleLines
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, JPSpace.m)
     }
 
-    /// 頭の写真の高さ（板 SpotDetail 460）・下端の溶かしの高さ（板 220）
-    nonisolated static let heroHeight: CGFloat = 460
-    nonisolated static let heroFadeHeight: CGFloat = 220
+    /// 頭の写真の枠の形（`SpotScreen.HeroShape`・開いた時に決めた形）
+    private var heroShape: SpotScreen.HeroShape { SpotScreen.heroShape(pinned: heroPin, spot: spot) }
 
     // MARK: - 地図（写真が無いスポットは、代表画像の位置に地図を置く）
 
@@ -599,42 +580,54 @@ struct OfficialSpotView: View {
 
     // MARK: - 頭
 
-    /// 頭（眉・名前・地域と枚数）。**v2（2026-10-14・板 SpotDetail / SpotLanding）**:
-    /// - 写真の上（`onPhoto`）: 眉は白 88%・名前は明朝 32 の白・地域と枚数は白 82%。影で写真から切り離す
-    /// - 地図の下の黒地: 眉は真鍮（下書きは灰）・名前は明朝 32・地域と枚数は text-2
-    private func header(onPhoto: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            // 小見出し（モックの "PHOTO SPOT"）。**下書きなら「下書き・未確認」**
-            // 眉ラベルの部品に揃える。真鍮は黒地の上だけ（写真の上は白・下書きの札は色で目立たせない）
-            Text(eyebrow: SpotScreen.eyebrow(review: spot.isDraft))
-                .jpEyebrow()
-                .foregroundStyle(onPhoto ? Color.white.opacity(0.88) : (spot.isDraft ? WebTheme.muted : WebTheme.accent))
-            Text(spot.name)
-                .font(JPFont.photoTitle)
-                .foregroundStyle(WebTheme.foreground)
-            // 「[都道府県] · [市区町村] · N枚の写真」。N は数えた値。表を待つ間と読めなかった回は、枚数も誘いも言わない
-            let subtitle = SpotScreen.subtitle(region: spot.regionLabel, photoCount: photosStage.count(linked.count))
-            // 地域も枚数も無い（ストーリーから開いた地域の無いスポット）なら行を置かない。
-            // 枚数を待っているだけなら行の高さは取る（届いたときに題が動かない）
-            if !subtitle.isEmpty || photosStage.phase == .waiting {
-                Text(subtitle.isEmpty ? " " : subtitle)
-                    .accessibilityHidden(subtitle.isEmpty)
-                    .font(JPFont.mono(JPTypeScale.footnote, relativeTo: .footnote))
-                    .foregroundStyle(onPhoto ? WebTheme.muted : WebTheme.text2)
-            }
-            // 「今月の行きたい 1,284 · 全国1位」（題の下・数が10以上のときだけ。無いときは行を置かない）
-            if let wantEntry {
-                Text(SpotWants.line(wantEntry))
-                    .font(JPFont.mono(JPTypeScale.footnote, relativeTo: .footnote))
-                    .foregroundStyle(onPhoto ? WebTheme.muted : WebTheme.text2)
-                    .accessibilityIdentifier("spot.official.wants")
-            }
+    /// 地図の下の題（眉 → 名前 → 地域と枚数）。写真のある場所は `heroTitle`（眉の行に出典が並ぶ）
+    private var header: some View {
+        VStack(alignment: .leading, spacing: Self.titleSpacing) {
+            eyebrow
+            titleLines
         }
-        // 写真の上だけ字の影（`jpPhotoTextShadow` と同じ 0 2 14 / 60%）。黒地の上は影なし
-        .shadow(color: Color.black.opacity(onPhoto ? 0.6 : 0), radius: 7, x: 0, y: 2)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, JPSpace.m)
     }
+
+    /// 小見出し（モックの "PHOTO SPOT"）。**下書きなら「下書き・未確認」**。真鍮で、下書きの札は色で目立たせない
+    private var eyebrow: some View {
+        Text(eyebrow: SpotScreen.eyebrow(review: spot.isDraft))
+            .jpEyebrow()
+            .foregroundStyle(spot.isDraft ? WebTheme.muted : WebTheme.accent)
+    }
+
+    /// 名前（明朝 32）と、その下の行
+    @ViewBuilder
+    private var titleLines: some View {
+        Text(spot.name)
+            .font(JPFont.photoTitle)
+            .foregroundStyle(WebTheme.foreground)
+        // 「[都道府県] · [市区町村] · N枚の写真」。N は数えた値。表を待つ間と読めなかった回は、枚数も誘いも言わない
+        let subtitle = SpotScreen.subtitle(region: spot.regionLabel, photoCount: photosStage.count(linked.count))
+        // 地域も枚数も無い（ストーリーから開いた地域の無いスポット）なら行を置かない。
+        // 枚数が後から付く頁では、いちばん長い文の高さを初めから取る（狭い画面や大きな文字で折り返しても、下のボタンが動かない）
+        let longest = SpotScreen.longestSubtitle(region: spot.regionLabel, hasList: photosStage.phase != .noList)
+        if !longest.isEmpty {
+            ZStack(alignment: .topLeading) {
+                Text(longest).hidden()
+                Text(subtitle)
+                    .accessibilityHidden(subtitle.isEmpty)
+            }
+            .font(JPFont.mono(JPTypeScale.footnote, relativeTo: .footnote))
+            .foregroundStyle(WebTheme.text2)
+        }
+        // 「今月の行きたい 1,284 · 全国1位」（題の下・数が10以上のときだけ。無いときと、遅れて届いた回は行を置かない）
+        if let wantEntry {
+            Text(SpotWants.line(wantEntry))
+                .font(JPFont.mono(JPTypeScale.footnote, relativeTo: .footnote))
+                .foregroundStyle(WebTheme.text2)
+                .accessibilityIdentifier("spot.official.wants")
+        }
+    }
+
+    /// 題の行の間
+    nonisolated static let titleSpacing: CGFloat = 6
 
     /// 下書きの帯。文は `SpotScreen.reviewNotice` が日付ごと組み立てる
     /// （生の `draftedAt` を `Text` に渡さない）
@@ -1808,10 +1801,11 @@ extension OfficialSpotView {
             ("pageLoads", D.type { (v: V) in v.pageLoads }),
             ("pageScroll", D.type { (v: V) in v.pageScroll }),
             ("sendSheet", D.type { (v: V) in v.sendSheet }),
-            ("heroPhoto", D.type { (v: V, p: SpotImage) in v.heroPhoto(p) }),
-            ("heroWaiting", D.type { (v: V) in v.heroWaiting }),
+            ("hero", D.type { (v: V, p: SpotImage?) in v.hero(p) }),
+            ("heroTitle", D.type { (v: V, p: SpotImage?) in v.heroTitle(p) }),
+            ("SpotHeroCreditRow", SpotHeroCreditRow<Text>.Body.self),
             ("heroMap", D.type { (v: V) in v.heroMap }),
-            ("header", D.type { (v: V, b: Bool) in v.header(onPhoto: b) }),
+            ("header", D.type { (v: V) in v.header }),
             ("draftNotice", D.type { (v: V, s: String) in v.draftNotice(s) }),
             ("actions", D.type { (v: V) in v.actions }),
             ("actionButton", D.type { (v: V, a: SpotScreen.OfficialAction) in v.actionButton(a) }),

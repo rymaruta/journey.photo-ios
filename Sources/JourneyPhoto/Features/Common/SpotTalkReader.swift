@@ -27,7 +27,7 @@ final class SpotTalkReader: ObservableObject {
         let number: Int
         let total: Int
         /// 曲に重ねて読んでいるか（帯に「流している曲は小さくなります」と添える）
-        let overMusic: Bool
+        var overMusic: Bool
     }
 
     @Published private(set) var now: Now?
@@ -78,6 +78,8 @@ final class SpotTalkReader: ObservableObject {
         case .line(let index):
             guard lines.indices.contains(index), index + 1 != now.number else { return }
             self.now = Now(owner: now.owner, text: lines[index].text, number: index + 1, total: now.total, overMusic: now.overMusic)
+        case .overMusic:
+            self.now?.overMusic = true
         case .ended:
             stop()
         }
@@ -90,7 +92,9 @@ final class SpotTalkReader: ObservableObject {
 enum SpotTalkEvent: Equatable, Sendable {
     /// この行（0から）を読み始めた
     case line(Int)
-    /// 読み終えた、または途中で途切れた
+    /// ほかのアプリの曲に重ねて読む（音の場の用意ができたときに分かる）
+    case overMusic
+    /// 読み終えた、途中で途切れた、または音の場が取れなかった
     case ended
 }
 
@@ -100,7 +104,7 @@ protocol SpotTalkVoicing: AnyObject {
     var onEvent: ((SpotTalkEvent) -> Void)? { get set }
     /// その言葉の声が端末にあるか
     func find(language: String) async -> Bool
-    /// 頭から読む（前の分は止める）。返すのは、曲に重ねて読むか
+    /// 頭から読む（前の分は止める）。返すのは、アプリの曲に重ねて読むか
     func speak(_ lines: [String]) -> Bool
     func stop()
 }
@@ -116,23 +120,28 @@ final class SpotTalkVoice: NSObject, SpotTalkVoicing {
 
     var onEvent: ((SpotTalkEvent) -> Void)?
 
-    /// 読む前の音の場
-    private struct Scene {
-        let category: AVAudioSession.Category
-        let mode: AVAudioSession.Mode
-        let options: AVAudioSession.CategoryOptions
-    }
-
     private var synthesizer: AVSpeechSynthesizer?
     private var voiceId: String?
     private var queue: [AVSpeechUtterance] = []
     /// 止めた分。遅れて届く取り消しの知らせを、次に読む分と取り違えないよう、次に止めるまで持っておく
     private var stopped: [AVSpeechUtterance] = []
-    /// 場を変えたときだけ持つ（返し終えたら nil）
-    private var before: Scene?
+    /// 場の準備の返事を待っている札。**声は返事が来てから出す**（待っている間に止めたら閉じる）
+    private var preparing: AudioClaim?
+    /// 返事を待っているか、声に渡した行の数（どちらもテスト用に読める）
+    var waitsForScene: Bool { preparing != nil }
+    private(set) var spokenLines = 0
+    /// 場の形を変えたか（返し終えたら false）
+    private var changedScene = false
     private var giveBack: Task<Void, Never>?
 
-    private var music: MusicPreviewPlayer { .shared }
+    private let scene: AudioScene
+    private let music: MusicPreviewPlayer
+
+    init(scene: AudioScene = .shared, music: MusicPreviewPlayer = .shared) {
+        self.scene = scene
+        self.music = music
+        super.init()
+    }
 
     /// 行と行の間（秒）
     private static let pause: TimeInterval = 0.35
@@ -146,9 +155,7 @@ final class SpotTalkVoice: NSObject, SpotTalkVoicing {
 
     func speak(_ lines: [String]) -> Bool {
         silence()
-        let overMusic = music.isSounding || AVAudioSession.sharedInstance().isOtherAudioPlaying
-        openSession()
-        let synthesizer = self.synthesizer ?? makeSynthesizer()
+        let overSong = music.isSounding
         let voice = voiceId.flatMap { AVSpeechSynthesisVoice(identifier: $0) }
         queue = lines.map { line in
             let utterance = AVSpeechUtterance(string: line)
@@ -158,8 +165,8 @@ final class SpotTalkVoice: NSObject, SpotTalkVoicing {
         }
         // 読んでいる途中で画面が自動で消えると、アプリが裏に回って声が切れる
         UIApplication.shared.isIdleTimerDisabled = true
-        for utterance in queue { synthesizer.speak(utterance) }
-        return overMusic
+        openSession(overSong: overSong)
+        return overSong
     }
 
     func stop() {
@@ -176,6 +183,8 @@ final class SpotTalkVoice: NSObject, SpotTalkVoicing {
     }
 
     private func silence() {
+        preparing?.close()
+        preparing = nil
         guard !queue.isEmpty else { return }
         stopped = queue
         queue = []
@@ -196,48 +205,54 @@ final class SpotTalkVoice: NSObject, SpotTalkVoicing {
 
     // MARK: 音の場
 
-    private func openSession() {
+    private func openSession(overSong: Bool) {
         giveBack?.cancel()
         giveBack = nil
-        let songOwnsSession = music.isSounding
         music.beginTalk { [weak self] in self?.onEvent?(.ended) }
-        guard !songOwnsSession else { return }
-        let session = AVAudioSession.sharedInstance()
-        if before == nil {
-            before = Scene(category: session.category, mode: session.mode, options: session.categoryOptions)
+        // アプリの曲が鳴っていれば、その場にそのまま重ねる（曲の場がまだ準備中なら、済むのを待つ）
+        if !overSong { changedScene = true }
+        preparing = scene.prepare(overSong ? .asIs : .talk) { [weak self] outcome in self?.sceneAnswered(outcome) }
+    }
+
+    /// 場の返事（止めたあとの返事は、札を閉じてあるので来ない）
+    private func sceneAnswered(_ outcome: AudioScene.Outcome) {
+        preparing = nil
+        switch outcome {
+        case .ready(let overOthers):
+            if overOthers { onEvent?(.overMusic) }
+            for utterance in queue {
+                spokenLines += 1
+                (synthesizer ?? makeSynthesizer()).speak(utterance)
+            }
+        case .failed:
+            onEvent?(.ended)
         }
-        try? session.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
-        try? session.setActive(true)
     }
 
     /// 場を返す（ほかのアプリの音楽が元の大きさに戻る）。止めた直後は断られることがあるので、少し待ってから何度か
     private func closeSession() {
         music.endTalk()
-        guard before != nil else { return }
+        guard changedScene else { return }
         giveBack = Task { [weak self] in
             for wait in [200, 500, 1000] {
                 try? await Task.sleep(for: .milliseconds(wait))
-                guard !Task.isCancelled, let self, !self.returnSession() else { return }
+                guard !Task.isCancelled, let self else { return }
+                let done = await self.scene.giveBack(self.howToGiveBack)
+                // 待っている間に次を読み始めていたら、その分は次に止めたときに返す
+                guard !Task.isCancelled else { return }
+                if done {
+                    self.changedScene = false
+                    return
+                }
             }
         }
     }
 
-    /// 返せたら true
-    private func returnSession() -> Bool {
-        guard let before else { return true }
-        let session = AVAudioSession.sharedInstance()
-        if music.isSounding {
-            // 読んでいる間に曲が鳴り始めた。場は曲のものにする（`MusicPreviewPlayer.start` と同じ形）
-            try? session.setCategory(.playback, mode: .default)
-        } else {
-            // ストーリーの動画などが使っている間は、場は返さずに形だけ戻す
-            if music.activeStoryViewers == 0 {
-                do { try session.setActive(false, options: .notifyOthersOnDeactivation) } catch { return false }
-            }
-            try? session.setCategory(before.category, mode: before.mode, options: before.options)
-        }
-        self.before = nil
-        return true
+    private var howToGiveBack: AudioScene.Return {
+        // 読んでいる間に曲が鳴り始めた。場は曲のものにする
+        if music.isSounding { return .handToSong }
+        // ストーリーの動画などが使っている間は、場は返さずに形だけ戻す
+        return music.activeStoryViewers == 0 ? .releaseAndRestore : .restore
     }
 }
 

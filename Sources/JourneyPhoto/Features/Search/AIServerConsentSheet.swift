@@ -190,7 +190,7 @@ enum AIServerConsentPresenter {
             }
             host.presentationController?.delegate = delegate
             top.present(host, animated: true) { [weak host] in
-                if host?.presentingViewController == nil { handle.closeIfOpen(); once.finish(false) }
+                if host?.presentingViewController == nil { handle.closeIfOpen(); once.finish(false) } else { handle.onShown?() }
             }
             // 出し損ねると UIKit は出し終わりを呼ばないことがある。1 秒後に出ていなければ「やめる」
             Task { @MainActor [weak host] in

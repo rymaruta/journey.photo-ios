@@ -21,7 +21,7 @@ enum SoundEffect: String, CaseIterable, Sendable {
     static func allowed(environment: [String: String], arguments: [String]) -> Bool {
         if arguments.contains(muteArgument) || arguments.contains("-" + PreviewSession.defaultsKey) { return false }
         if environment["XCODE_RUNNING_FOR_PREVIEWS"] == "1" { return false }
-        if environment["XCTestConfigurationFilePath"] != nil || environment["XCTestBundlePath"] != nil { return false }
+        if UnitTestRun.isRunning(environment: environment) { return false }
         return true
     }
 

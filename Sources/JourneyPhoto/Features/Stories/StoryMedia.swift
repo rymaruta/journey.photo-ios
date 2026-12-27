@@ -61,6 +61,8 @@ private struct StoryVideo: View {
     var onProgress: (@MainActor @Sendable (Double, Double, Bool) -> Void)? = nil
 
     @State private var player: AVPlayer?
+    /// 前の曲や声の「返す」が済むのを待っている札（`AudioScene.afterRelease`）。止めた、閉じたら閉じる
+    @State private var waiting: AudioClaim?
     /// 位置の見張り（`addPeriodicTimeObserver`）。外さないと画面を閉じたあとも知らせが飛ぶ
     @State private var timeObserver: Any?
     /// 再生の状態（止める・待つ・鳴る）が替わった瞬間の見張り
@@ -155,9 +157,11 @@ private struct StoryVideo: View {
                         Task { @MainActor in report?(seconds, length, playing) }
                     }
                 }
-                if !isPaused { player?.play() }
+                if !isPaused { play() }
             }
             .onDisappear {
+                waiting?.close()
+                waiting = nil
                 statusObserver?.invalidate()
                 statusObserver = nil
                 player?.pause()
@@ -180,7 +184,7 @@ private struct StoryVideo: View {
             // ここで `play()` を呼び直すので、`onAppear` 側と二重にならないよう
             // 変化したときだけ
             .onChange(of: isPaused) { _, paused in
-                if paused { player?.pause() } else { player?.play() }
+                if paused { pause() } else { play() }
                 // 止めた・再開した瞬間にバーも止める・動かす（0.5 秒の知らせを待たない）
                 if let player {
                     // 再開は**実際に鳴り出してから**伸ばす（まだ読み込み中なら次の知らせで動く）
@@ -201,10 +205,24 @@ private struct StoryVideo: View {
                     onEnded?()
                 case .seekToStart:
                     player?.seek(to: .zero)
-                    if !isPaused { player?.play() }
+                    if !isPaused { play() }
                 }
             }
             .accessibilityLabel(L("動画のストーリー", "Video story"))
+    }
+
+    /// 場の「返す」が動いている間に鳴らすと、済んだときに止められたままになるので、済んでから鳴らす。
+    /// 待っている間に止めたら札を閉じるので、鳴り出すのは止めていないときだけ
+    private func play() {
+        guard let player else { return }
+        waiting?.close()
+        waiting = AudioScene.shared.afterRelease { player.play() }
+    }
+
+    private func pause() {
+        waiting?.close()
+        waiting = nil
+        player?.pause()
     }
 }
 

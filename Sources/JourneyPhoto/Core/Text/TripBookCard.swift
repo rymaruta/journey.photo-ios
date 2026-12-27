@@ -9,6 +9,8 @@ import Foundation
 /// 「直線」と書く（道のりではない・`TravelDistance`）。URL は載せない（一冊にはサイトの
 /// ページが無い・`TripBook.shareText`）。載せるのはサイトの名前だけ。
 ///
+/// **表紙の写真が5対4より横長なら、切らずに上に置き、字は下の黒い所へ**（`TripBookCard+Wide.swift`・2026-12-28）。
+///
 /// 描くのは `TripBookCardRenderer`（UIKit）。ここは文字と切り抜きの計算だけで、Linux で試験する。
 enum TripBookCard {
 

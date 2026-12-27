@@ -183,7 +183,7 @@ final class SpotThumbTests: XCTestCase {
 
     /// 大きな枠（スポットの画面の頭・地図の札の頭・旅を選ぶ札）は元の画像のまま。縮小版を伸ばさない
     func testLargeImagesKeepTheFullURL() throws {
-        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Spots/OfficialSpotView.swift").contains(".overlay(RemoteImage(url: photo.url))"))
+        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Spots/OfficialSpotView.swift").contains("RemoteImage(url: photo.url, contentMode: .fit"))
         XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Map/PhotoMapView.swift").contains(".overlay(RemoteImage(url: photo.url))"))
         XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripPickerView.swift").contains("photoFrame(photo.url)"))
         XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Gallery/HomeTopCardView.swift").contains("backdropURL: spot.photo?.url"))

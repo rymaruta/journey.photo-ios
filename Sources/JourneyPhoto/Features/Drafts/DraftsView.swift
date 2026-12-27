@@ -106,6 +106,10 @@ struct DraftsView: View {
     /// 中身と題と上のバー
     private var page: some View {
         content.viewTypeBoundary()
+            // 撮影地の見つからない写真があれば、AI に見せてよいかを1回だけ聞く（ストーリーの一覧と、整理しに来た回では聞かない）
+            .task {
+                if !tidying, initialFilter != .story { await DraftPlaceOffer.shared.listOpened() }
+            }
             .webScreen()
             .navigationTitle(selecting ? DraftsText.selectionTitle(selection.count) : DraftsText.title)
             .navigationBarTitleDisplayMode(.inline)

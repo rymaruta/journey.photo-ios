@@ -76,11 +76,11 @@ final class MapSpotsV2Tests: XCTestCase {
 
     // MARK: - 撮影スポットの頁（板 SpotDetail）
 
-    /// 写真は 460pt の主役。下端を黒へ溶かし、題（眉は白 88%・明朝 32・白 82%）を写真の上に白で載せる。
-    /// 写真が無ければ地図の下の黒地に題（眉は真鍮）
-    func testSpotPageHeroCarriesTheTitle() throws {
-        XCTAssertEqual(OfficialSpotView.heroHeight, 460)
-        XCTAssertEqual(OfficialSpotView.heroFadeHeight, 220)
+    /// 写真は切らずに全体を見せる主役（2026-12-27 owner 承認）。高さは写真の形どおりで、上限は 460。題は写真の下
+    /// （高さの決まりは `SpotHeroTests`）
+    func testSpotPageHeroShowsTheWholePhoto() throws {
+        XCTAssertEqual(SpotScreen.heroMaxHeight, 460)
+        XCTAssertEqual(SpotScreen.heroHeight(width: 390, ratio: 1.5), 260, accuracy: 0.01)
     }
 
     /// 行動の札は同じ幅の大きな札（高さ 64・角 14・印 18 と 13 の太字を縦に）。押した状態は白 94% に墨

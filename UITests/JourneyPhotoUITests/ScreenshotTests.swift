@@ -8765,10 +8765,29 @@ final class ScreenshotTests: JPUITestCase {
         let create = app.buttons["map.wishSheet.create"].firstMatch
         XCTAssertTrue(create.waitForExistence(timeout: 10), "シートに旅行プランを作る口が無い")
         XCTAssertTrue(create.label.contains("この中から旅行プランを作る"), "何も選んでいないのに作る口の字が違う: \(create.label)")
-        row.tap()
+        // 右の丸で選ぶ（1.6.33）
+        let select = app.buttons["map.wishSheet.select"].firstMatch
+        guard select.waitForExistence(timeout: 20) else { return XCTFail("行きたい場所の行に選ぶ丸が無い") }
+        XCTAssertGreaterThanOrEqual(select.frame.width, 56, "選ぶ丸の当たりの幅が 56pt 未満")
+        XCTAssertGreaterThanOrEqual(select.frame.height, 56, "選ぶ丸の当たりの高さが 56pt 未満")
+        XCTAssertLessThanOrEqual(row.frame.maxX, select.frame.minX + 1, "名前と丸の当たりが重なっている")
+        select.tap()
         waitForPredicate(create, "label CONTAINS %@", ["1か所で旅行プランを作る"], timeout: 10)
         waitUntilStill(row)
         shoot(app, "13y-マップのシート（行きたい場所を1か所選んだ・18c）")
+        // 写真と名前を押すと、シートの中でその場所のページが開く。戻ると、並びと選んだ物が残る
+        let firstName = row.label
+        row.tap()
+        let share = app.buttons["spot.official.share"].firstMatch
+        XCTAssertTrue(share.waitForExistence(timeout: 20), "名前を押しても、その場所のページが開かない")
+        waitUntilStill(share)
+        shoot(app, "13y2-マップのシート（名前を押して開いた場所のページ・1.6.33）")
+        goBack(app)
+        guard create.waitForExistence(timeout: 10) else { return XCTFail("場所のページから一覧へ戻れない") }
+        waitUntilStill(row)
+        XCTAssertEqual(row.label, firstName, "戻ったら並びが変わっている")
+        XCTAssertTrue(create.label.contains("1か所で旅行プランを作る"), "戻ったら選んだ場所が外れている: \(create.label)")
+        XCTAssertTrue(select.isSelected, "戻ったら丸の印が消えている")
         // 旅行プランの一覧へは、シートの旅行プランの側のいちばん下の行から
         app.buttons["map.wishSheet.tab.plans"].firstMatch.tap()
         guard allPlans.waitForExistence(timeout: 10) else { return XCTFail("旅行プランの一覧への行が無い") }

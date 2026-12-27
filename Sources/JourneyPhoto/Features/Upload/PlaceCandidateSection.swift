@@ -133,7 +133,8 @@ struct PlaceStatusLine: View {
 }
 
 /// 端末の中で1つも無かった写真の、欄の下の「AI に写真を見せて探す」。**まだ答えていない人にだけ**出す
-/// （許した人は自動で探し、「使わない」と答えた人には二度と出さない。`PhotoPlaceConsent`）
+/// （許した人は自動で探し、「使わない」と答えた人には二度と出さない。`PhotoPlaceConsent`）。
+/// 下書きにしまった人にはこちらから1回だけ聞く（`DraftPlaceOffer`）。それを払って閉じた人にも、この口は残る
 struct PlaceAskAILink: View {
     let isShown: Bool
     let disabled: Bool
