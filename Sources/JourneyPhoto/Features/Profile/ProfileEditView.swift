@@ -90,6 +90,8 @@ struct ProfileEditView: View {
     @State private var showAvatarCrop = false
     /// 積んだ画面（切り抜き）が開いている（その間は「編集を閉じた」と数えない・`ProfileReward.editorOpen`）
     @State private var childOpen = false
+    /// マイページの額縁から来て、カバーのシートをもう自動で開いた
+    @State private var openedCover = false
 
     var body: some View {
         editor
@@ -97,7 +99,11 @@ struct ProfileEditView: View {
         .task {
             await load()
             // マイページの額縁から来たときは、開いてすぐカバーを選べる（読めてから。読めないと保存できない）
-            if opensCover, loaded { showCoverSheet = true }
+            // **1回だけ**——`.task` は積んだ画面やほかのタブから戻るたびに走り直す
+            if opensCover, loaded, !openedCover {
+                openedCover = true
+                showCoverSheet = true
+            }
         }
         .onChange(of: coverItem) { _, item in
             // 選んだ写真の ID は「完了」で決める（キャンセルしたら前の選択のまま）

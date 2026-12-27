@@ -22,7 +22,6 @@ final class OwnAlbumModel: ObservableObject {
     func load(_ id: String, albums: AlbumService) async {
         let mine = generation.begin()
         if album == nil { phase = .loading }
-        moreFailed = false
         do {
             let first = try await albums.own(id: id)
             let filled = try await AlbumPaging.filled(.init(photos: first.photos, next: first.next)) { before in
@@ -31,7 +30,8 @@ final class OwnAlbumModel: ObservableObject {
             guard !Task.isCancelled, !generation.isStale(mine) else { return }
             generation.show(mine)
             page = AlbumPaging.merged(first: filled, previous: page)
-            // 続きが無くなったら、続きの「もう一度」も出さない（押しても何も起きない）
+            // 続きが無くなったら、続きの「もう一度」も出さない（押しても何も起きない）。残っていれば消さない
+            // （格子の最後の写真はもう見えていて、続きを読む合図が来ないことがある）
             if page.next == nil { moreFailed = false }
             album = first.album
             phase = .loaded

@@ -175,22 +175,6 @@ final class SpotPhotosStageTests: XCTestCase {
         XCTAssertEqual(SpotPhotoLinks.expected([try photo("a", #""location":"金閣, 京都府""#)], for: try spot(name: "金閣")).count, 0)
     }
 
-    /// 頁は、置き場所をこの決まりで分ける（描く所は Linux で動かせないので、つなぎだけを見る）
-    func testPageUsesTheStage() throws {
-        let page = try AppSources.code("Sources/JourneyPhoto/Features/Spots/OfficialSpotView.swift")
-        XCTAssertTrue(page.contains("if photosStage.place == .aboveBody { spotPhotos.viewTypeBoundary() }"))
-        XCTAssertTrue(page.contains("if photosStage.place == .belowBody { spotPhotos.viewTypeBoundary() }"))
-        XCTAssertTrue(page.contains("photoCount: photosStage.count(linked.count))"))
-        XCTAssertFalse(page.contains("photosKnown || !linked.isEmpty"), "表を待たずに枚数を言う所が残っている")
-        XCTAssertTrue(page.contains("linksState = linksState.next(answer: nil, waited: SpotPhotosStage.waitSeconds)"))
-        XCTAssertTrue(page.contains(".onChange(of: pinnedPhotosPlace) { _, place in photosPlace = place }"))
-        XCTAssertTrue(page.contains("isBusy: linksRetrying"))
-        XCTAssertFalse(page.contains("linksState = .waiting"), "「もう一度」で骨組みに戻る")
-        // ホームは写真の一覧より先に頁を開ける（共有リンクの冷えた起動、季節の段）。読めたかをそのまま渡す
-        XCTAssertFalse(page.contains("var photosKnown = true"), "渡し忘れた入口が「読めた」になる")
-        let home = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/GalleryView.swift")
-        XCTAssertEqual(home.components(separatedBy: "photos: visibleAllPhotos, photosKnown: model.allPhotosKnown").count - 1, 2)
-    }
 }
 
 /// 観光スポットの小さな写真の枠（札 #1099 の6）
@@ -214,15 +198,6 @@ final class SpotThumbContentTests: XCTestCase {
         let detailed = known.merged(with: try row(image))
         XCTAssertEqual(SpotThumbContent(detailed), .photo(try XCTUnwrap(detailed.photo)))
         XCTAssertEqual(SpotThumbContent(known.merged(with: try row(""))), .none)
-    }
-
-    /// 行、候補、札の枠は、カメラの印を自分で描かずに同じ部品を使う
-    func testRowsShareTheFace() throws {
-        for path in ["Spots/OfficialSpotRow", "Search/SearchSuggestionsView", "Search/SearchHomeSections"] {
-            let code = try AppSources.code("Sources/JourneyPhoto/Features/\(path).swift")
-            XCTAssertTrue(code.contains("SpotThumbFace(spot:"), path)
-            XCTAssertFalse(code.contains(#"Image(systemName: "camera"#), "\(path): 写真を待つ間にも印が出る")
-        }
     }
 }
 
@@ -248,11 +223,6 @@ final class PinPhotosSheetTests: XCTestCase {
         let list = PinPhotosSheet(pin: try XCTUnwrap(MapPin.group(photos).first)).visiblePhotos
         XCTAssertEqual(Set(list.shown(hiding: nil).map(\.id)), ["mine", "blocked", "reported"])
         XCTAssertEqual(list.shown(hiding: ModerationSnapshot(blocked: ["u2"], reported: ["reported"])).map(\.id), ["mine"])
-        // 描く所は Linux で動かせないので、絞った写真で格子を組んでいることだけを見る
-        let code = try AppSources.code("Sources/JourneyPhoto/Features/Map/SheetPhotoGrid.swift")
-        XCTAssertTrue(code.contains("VisiblePhotos(photos: pin.photos) { photos in"))
-        XCTAssertEqual(code.components(separatedBy: "pin.photos").count, 2, "絞る前の写真を使っている")
-        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Map/VisiblePhotos.swift").contains("content(shown(hiding: dropped))"))
     }
 
     /// マスの読み上げ: 題 → 撮影地 → 「写真」。近くの写真だけ距離を続ける
@@ -265,15 +235,9 @@ final class PinPhotosSheetTests: XCTestCase {
                        "朝の鳥居" + L("、", ", ") + "約1km")
     }
 
-    /// 近くの写真とピンの一覧は、同じ格子と見出しの行（系統の一覧に戻さない）
-    func testBothMapSheetsShareTheGrid() throws {
+    /// 近くの写真とピンの一覧は、同じ格子と見出しの行（3列、すき間2）
+    func testBothMapSheetsShareTheGrid() {
         XCTAssertEqual(SheetPhotoGrid.columnCount, 3)
         XCTAssertEqual(SheetPhotoGrid.spacing, 2)
-        let parts = try AppSources.code("Sources/JourneyPhoto/Features/Map/SheetPhotoGrid.swift")
-        XCTAssertTrue(parts.contains(#".jpSheetHeader(Self.title(pin), closeIdentifier: "map.pinPhotos.close")"#))
-        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Map/NearbyPhotosSheet.swift").contains("SheetPhotoGrid(items:"))
-        let map = try AppSources.code("Sources/JourneyPhoto/Features/Map/PhotoMapView.swift")
-        XCTAssertTrue(map.contains("PinPhotosSheet(pin: pin).viewTypeBoundary()"))
-        XCTAssertFalse(map.contains("List(photos)"))
     }
 }

@@ -294,6 +294,29 @@ final class GroupAlbumTests: XCTestCase {
         XCTAssertFalse(model.loadingMore)
     }
 
+    /// 続きを読めなかったあとに読み直しても、続きが残っていれば「もう一度」を消さない
+    /// （格子の最後の写真はもう見えていて、続きを読む合図が来ないことがある）
+    @MainActor
+    func testRetryForTheLaterPageStaysWhileSomethingIsLeft() async {
+        ScriptedProtocol.reset()
+        ScriptedProtocol.script = [
+            .init(match: "/album", status: 200, body: page(["c", "b"], next: "b"), once: true),
+            .init(match: "/album", status: 500, body: #"{"error":"x"}"#, once: true),
+            .init(match: "/album", status: 200, body: page(["new", "c", "b"], next: "b"), once: true),
+            .init(match: "/album", status: 200, body: page(["a"], next: nil), once: true),
+        ]
+        let service = groups(tokens: GatedTokenProvider(token: "t", gate: Gate(holds: 0)))
+        let model = GroupAlbumModel()
+        await model.load("g1", groups: service)
+        await model.loadMore("g1", groups: service)
+        XCTAssertTrue(model.moreFailed)
+        await model.load("g1", groups: service)
+        XCTAssertTrue(model.moreFailed, "続きを読む手がかりが消えた")
+        await model.loadMore("g1", groups: service)
+        XCTAssertFalse(model.moreFailed)
+        XCTAssertEqual(model.photos.map(\.id), ["new", "c", "b", "a"])
+    }
+
     /// 読み直しの間に続きを読めず、読み直したら全部だった: 押しても何も起きない「もう一度」を残さない
     @MainActor
     func testRetryForTheLaterPageGoesAwayWhenNothingIsLeft() async {

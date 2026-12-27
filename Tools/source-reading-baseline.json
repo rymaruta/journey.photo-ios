@@ -261,6 +261,7 @@
     "ScreenWiringTests.swift": 29,
     "SheetClosePlacementTests.swift": 14,
     "SheetSwipeGuardTests.swift": 8,
+    "SpotAndAlbumWiringTests.swift": 7,
     "StoreDemoTests.swift": 4,
     "TextAndColorSweepTests.swift": 3,
     "UploadCacheControlTests.swift": 3,

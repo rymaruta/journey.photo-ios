@@ -164,6 +164,12 @@ struct OfficialSpotView: View {
         photosStage.phase == .waiting || keepsPhotoFrame ? expectedPhotos : LinkedPhotos([])
     }
 
+    /// 「撮影に向く時間帯」の札で、高さだけ取っておく棒。写真の一覧が遅れて届いた回（写真の段が本文の下に決まった回）は、
+    /// もう読んでいる本文を途中で下げないように取らない
+    private var expectedShotHours: SpotShotHours.Hours? {
+        photosStage.place == .aboveBody ? SpotShotHours.hours(reservedPhotos.photos) : nil
+    }
+
     private var nearby: [(spot: OfficialSpot, km: Double)] {
         let key = NearbyKey(spot: spot, spots: spots)
         return nearbyMemo.value(for: key) { OfficialSpotIndex.nearby(spot, in: spots) }
@@ -258,7 +264,8 @@ struct OfficialSpotView: View {
                 actions.viewTypeBoundary()
                 // 撮影に向く時間帯（案6・板 15g）: 今日の日の出・夕焼け・日の入りと、写真が多く撮られた時間の棒
                 // 2026-12-16（頁29 案1）: 帯を作れる日は、3つの時刻の代わりに1日の光の帯
-                SpotGoldenCard(light: goldenLight, hours: shotHours, expectedHours: SpotShotHours.hours(reservedPhotos.photos),
+                SpotGoldenCard(light: goldenLight, hours: shotHours, expectedHours: expectedShotHours,
+                               hoursUnread: photosStage.phase == .unread,
                                band: dayBand, travelSeconds: driveSeconds, travelPending: drivePending)
                 // 「この観光スポットから、次の一枚へ（見つける → 行く → 撮る → 残す）」の説明の帯は消した
                 // （2026-11-23 判断: CLAUDE.md「見れば分かる・説明文に頼らない」。押せない説明の行で、各段は
@@ -1576,15 +1583,16 @@ struct OfficialSpotView: View {
     }
 
     /// 表を読めなかったときの、骨組みと同じ高さの枠（本文を動かさない・`SpotPhotosStage.keepsFrame`）。
-    /// 今ある写真を上から並べ、空いた所に帯を出す。見込んだ写真が全部並んでいて空きが無ければ、帯は写真の下端に重ねる
+    /// 今ある写真を上から並べ、空いた所に帯を出す。見込んだ写真が全部並んでいて空きが無ければ、帯は写真の上端に重ねる
     @ViewBuilder
     private var keptPhotoFrame: some View {
         if linked.count >= reservedPhotos.photos.count {
-            ZStack(alignment: .bottom) {
+            // 上端に重ねる（題と撮影地は写真の左下にあるので隠さない）
+            ZStack(alignment: .top) {
                 photoGrid(linked).viewTypeBoundary()
                 photosRetryBand(skin: .glass)
                     .viewTypeBoundary()
-                    .padding(.bottom, JPSpace.xs)
+                    .padding(.top, JPSpace.xs)
             }
         } else {
             let fitted = EditorialLayout.leading(linked, leavingLastRowOf: reservedPhotos.photos)

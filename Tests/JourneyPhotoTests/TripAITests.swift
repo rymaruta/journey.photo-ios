@@ -106,6 +106,17 @@ final class TripAITests: XCTestCase {
         XCTAssertLessThanOrEqual(TripAICandidates.pick(text: "金沢", match: m, spots: rows, wishlist: [], limit: 2).count, 2)
     }
 
+    /// 行きたい場所を先に選ぶ。鍵は端末に残る形（`SPOT-<slug>`）で比べる
+    func testCandidatesPreferWishedPlaces() throws {
+        let rows = try ledger()
+        let m = try XCTUnwrap(TripAIDestination.match("来月、金沢に1泊2日。紅葉", spots: rows))
+        func order(_ wishlist: Set<String>) -> [String] {
+            TripAICandidates.pick(text: "来月、金沢に1泊2日。紅葉", match: m, spots: rows, wishlist: wishlist).map(\.slug)
+        }
+        XCTAssertEqual(order([]).first, "kenrokuen")
+        XCTAssertEqual(order([SavedSpotKey.official("higashi-chaya")]).first, "higashi-chaya", "行きたい場所が先に来ない")
+    }
+
     // MARK: - AI の答えを確かめる
 
     func testSanitizedDropsUnknownAndDuplicateNumbers() throws {

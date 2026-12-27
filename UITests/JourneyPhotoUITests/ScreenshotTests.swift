@@ -8692,7 +8692,8 @@ final class ScreenshotTests: JPUITestCase {
         open.tap()
         let close = app.buttons["map.pinPhotos.close"].firstMatch
         guard close.waitForExistence(timeout: 10) else { return XCTFail("写真のピンの一覧の「閉じる」が無い") }
-        Thread.sleep(forTimeInterval: 4)
+        waitUntilStill(close)
+        pollUntil(what: "ピンの一覧の絵") { app.activityIndicators.count == 0 }
         shoot(app, "13i2-写真のピンの一覧（格子）")
         XCTAssertGreaterThanOrEqual(close.frame.height, 44, "「閉じる」が 44pt 未満")
         close.tap()
@@ -13909,7 +13910,8 @@ final class ScreenshotTests: JPUITestCase {
         rows.element(boundBy: 0).tap()
         let photo = app.buttons["album.photo"].firstMatch
         guard expect(photo.waitForExistence(timeout: 20), "アルバムの写真の格子", app) else { return }
-        Thread.sleep(forTimeInterval: 2)
+        waitUntilStill(photo)
+        pollUntil(what: "アルバムの絵") { app.activityIndicators.count == 0 }
         shoot(app, "87a2-自分のアルバム（写真）")
         XCTAssertFalse(app.staticTexts["共同アルバムに招待されています"].exists, "自分のアルバムで招待と言っている")
         XCTAssertTrue(app.buttons["album.own.add"].firstMatch.exists, "「写真を足す」が無い")
@@ -13921,8 +13923,9 @@ final class ScreenshotTests: JPUITestCase {
         app.navigationBars.buttons.firstMatch.tap()
         guard expect(rows.element(boundBy: 1).waitForExistence(timeout: 10), "写真の無いアルバムの行", app) else { return }
         rows.element(boundBy: 1).tap()
-        guard expect(app.staticTexts["まだ写真がありません"].firstMatch.waitForExistence(timeout: 15), "空の状態", app) else { return }
-        Thread.sleep(forTimeInterval: 1)
+        let empty = app.staticTexts["まだ写真がありません"].firstMatch
+        guard expect(empty.waitForExistence(timeout: 15), "空の状態", app) else { return }
+        waitUntilStill(empty)
         shoot(app, "87a3-自分のアルバム（空）")
     }
 

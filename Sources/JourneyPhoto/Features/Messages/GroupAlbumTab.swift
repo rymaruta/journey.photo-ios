@@ -86,7 +86,6 @@ final class GroupAlbumModel: ObservableObject {
     func load(_ groupId: String, groups: GroupService) async {
         let mine = generation.begin()
         if albumId == nil && photos.isEmpty { phase = .loading }
-        moreFailed = false
         do {
             var first = try await groups.album(groupId)
             if first.album == nil { first = try await groups.openAlbum(groupId) }
@@ -152,7 +151,8 @@ final class GroupAlbumModel: ObservableObject {
         albumId = first.album?.id
         photos = joined.photos
         next = joined.next
-        // 続きが無くなったら、続きの「もう一度」も出さない（押しても何も起きない）
+        // 続きが無くなったら、続きの「もう一度」も出さない（押しても何も起きない）。残っていれば消さない
+        // （格子の最後の写真はもう見えていて、続きを読む合図が来ないことがある）
         if next == nil { moreFailed = false }
         phase = .loaded
         loads += 1

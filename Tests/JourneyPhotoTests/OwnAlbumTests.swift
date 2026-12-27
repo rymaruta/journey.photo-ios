@@ -168,6 +168,29 @@ final class OwnAlbumTests: XCTestCase {
         XCTAssertFalse(model.loadingMore)
     }
 
+    /// 続きを読めなかったあとに読み直しても、続きが残っていれば「もう一度」を消さない
+    /// （格子の最後の写真はもう見えていて、続きを読む合図が来ないことがある）
+    @MainActor
+    func testRetryForTheLaterPageStaysWhileSomethingIsLeft() async {
+        ScriptedProtocol.reset()
+        ScriptedProtocol.script = [
+            .init(match: "/albums/a1", status: 200, body: page(["c", "b"], next: "b"), once: true),
+            .init(match: "/albums/a1", status: 500, body: #"{"error":"x"}"#, once: true),
+            .init(match: "/albums/a1", status: 200, body: page(["new", "c", "b"], next: "b"), once: true),
+            .init(match: "/albums/a1", status: 200, body: page(["a"], next: nil), once: true),
+        ]
+        let service = albums(tokens: GatedTokenProvider(token: "t", gate: Gate(holds: 0)))
+        let model = OwnAlbumModel()
+        await model.load("a1", albums: service)
+        await model.loadMore("a1", albums: service)
+        XCTAssertTrue(model.moreFailed)
+        await model.load("a1", albums: service)
+        XCTAssertTrue(model.moreFailed, "続きを読む手がかりが消えた")
+        await model.loadMore("a1", albums: service)
+        XCTAssertFalse(model.moreFailed)
+        XCTAssertEqual(model.page.photos.map(\.id), ["new", "c", "b", "a"])
+    }
+
     /// 読み直しの間に続きを読めず、読み直したら全部だった: 押しても何も起きない「もう一度」を残さない
     @MainActor
     func testRetryForTheLaterPageGoesAwayWhenNothingIsLeft() async {
@@ -205,27 +228,6 @@ final class OwnAlbumTests: XCTestCase {
         XCTAssertEqual(AlbumText.counts(members: 4, photos: 86, language: "ja"), "4人\u{2002}86枚")
         XCTAssertEqual(AlbumText.counts(members: 4, photos: nil, language: "ja"), "4人")
         XCTAssertEqual(AlbumText.counts(members: 1, photos: 1, language: "en"), "1 member\u{2002}1 photo")
-    }
-
-    /// 一覧の行から中を開き、写真の並びは招待の画面と同じ部品を使う（写しを作らない）。参加済みの招待は招待と言わない
-    func testWiring() throws {
-        let list = try AppSources.code("Sources/JourneyPhoto/Features/Albums/AlbumsView.swift")
-        XCTAssertTrue(list.contains("Button { openedOwn = album }"), "作ったアルバムの行を押しても開かない")
-        XCTAssertTrue(list.contains(".navigationDestination(item: $openedOwn) { OwnAlbumView(album: $0) }"))
-        // 人が替わったら、開いている中身も閉じる（前の人のアルバムを次の人に出さない）
-        let change = try XCTUnwrap(list.range(of: ".onChange(of: auth.userId)"))
-        let closing = list[change.upperBound...].prefix(300)
-        for line in ["model.forget()", "openedOwn = nil", "openedToken = nil"] {
-            XCTAssertTrue(closing.contains(line), "人が替わっても \(line) をしていない")
-        }
-        let invite = try AppSources.code("Sources/JourneyPhoto/Features/Albums/InviteView.swift")
-        XCTAssertTrue(invite.contains("standing: alreadyJoined ? .joined : .invited"))
-        let own = try AppSources.code("Sources/JourneyPhoto/Features/Albums/OwnAlbumView.swift")
-        XCTAssertTrue(own.contains("standing: .own"))
-        for text in [invite, own] {
-            XCTAssertTrue(text.contains(".albumModeration($dropped)"), "ブロックした人の写真を落とす控えが無い")
-            XCTAssertFalse(text.contains("LazyVGrid"), "写真の並びの写しがある")
-        }
     }
 
     /// 見本の通信（UI テスト）の形が本物と合う

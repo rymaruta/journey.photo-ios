@@ -15,6 +15,8 @@ struct SpotGoldenCard: View {
     let hours: SpotShotHours.Hours?
     /// 写真との結びの表を待つ間に見込んだ棒。**見せずに高さだけ取る**（届いてから棒が割り込んで下を押し下げない）
     var expectedHours: SpotShotHours.Hours? = nil
+    /// その表を読めなかったか。棒の場所を空けたままにせず、理由を書く
+    var hoursUnread = false
     var band: SpotDayBand? = nil
     /// 今いる場所からの車の所要時間（秒）。帯の下の「いま出ると…に着きます」に使う（頁40 案2・`SpotArrival`）
     var travelSeconds: Int? = nil
@@ -42,6 +44,7 @@ struct SpotGoldenCard: View {
                     hoursChart(band.map { shown.padded(firstHour: $0.axisStartHour, lastHour: $0.axisEndHour - 1) } ?? shown)
                         .opacity(hours == nil ? 0 : 1)
                         .accessibilityHidden(hours == nil)
+                        .overlay { if hours == nil { hoursPlaceholder.viewTypeBoundary() } }
                 }
             }
             .padding(14)
@@ -50,6 +53,22 @@ struct SpotGoldenCard: View {
             .padding(.horizontal, JPSpace.m)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("spot.official.golden")
+        }
+    }
+
+    /// 棒の場所: 待つ間は灰の骨組み、読めなかった回は1行（「もう一度」は下の写真の段にある）
+    @ViewBuilder
+    private var hoursPlaceholder: some View {
+        if hoursUnread {
+            Text(L("写真が多い時間を読み込めませんでした", "Couldn't load the busiest hours for photos"))
+                .font(JPFont.body)
+                .foregroundStyle(WebTheme.text2)
+                .multilineTextAlignment(.center)
+        } else {
+            RoundedRectangle(cornerRadius: JPRadius.s)
+                .fill(WebTheme.surface4)
+                .revealsLate()
+                .accessibilityHidden(true)
         }
     }
 

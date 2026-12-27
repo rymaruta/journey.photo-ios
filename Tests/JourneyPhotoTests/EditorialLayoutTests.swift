@@ -69,11 +69,6 @@ final class EditorialLayoutTests: XCTestCase {
         XCTAssertEqual(EditorialLayout.aspect(for: .hero(p[0])), 1.6)
         XCTAssertEqual(EditorialLayout.aspect(for: .pair(p[0], nil)), 1.6, "1枚で横いっぱいの段が正方形になる")
         XCTAssertEqual(EditorialLayout.aspect(for: .pair(p[0], p[1])), 1)
-        // 格子と骨組みは、比を自分で書かずにここから読む（別々に書くと、写真に替わったときに高さがずれる）
-        let grid = try AppSources.code("Sources/JourneyPhoto/Features/Common/PhotoGrid.swift")
-        XCTAssertEqual(grid.components(separatedBy: "EditorialLayout.aspect(for: row)").count - 1, 2)
-        XCTAssertFalse(grid.contains("10.0"), "比を直に書いた所がある")
-        XCTAssertFalse(grid.contains("aspect: 1,") || grid.contains("bone(1"), "比を直に書いた所がある")
     }
 
     /// 横幅を1とした並びの高さ（すき間は除く）
