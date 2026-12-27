@@ -4,9 +4,9 @@ import XCTest
 @testable import JourneyPhoto
 
 /// 撮影地を探す部品を落とす、置く、貸し出す、消す（`PlacePartsCenter`、`PlacePartsStore`）。固定したいのは:
-///  1. 許した人が、Wi-Fi で、空きがあるときだけ。足りない物だけを落とし、うまくいかなければ間を置く
+///  1. 許した人が、Wi-Fi で、空きがあるときだけ。足りない物だけを落とし、切れたら続きから。サーバーの失敗は間を置く
 ///  2. 壊れた物、途中までの物、知らない版は使わず、前の物のまま
-///  3. 許しを取り消した、削除したら消す。削除した人には、もう一度許すまで落とさない
+///  3. 許しを取り消した、削除したら、いつでも必ず消す（落とす前の待ちの間でも止まらない）。削除した人には、もう一度許すまで落とさない
 ///  4. 読み込みは1回だけ。失敗したらその起動では試さず、使い終わったら放す
 @MainActor
 final class PlacePartsTests: XCTestCase {
@@ -17,7 +17,10 @@ final class PlacePartsTests: XCTestCase {
     private var isAllowed = true, isWiFi = true, person: String? = "a"
     private var clock = Date(timeIntervalSince1970: 1_790_000_000)
     private var readied = 0
-    /// 「使い終わって少し」を待つ所。`idle` 以外の待ちはすぐ終わる
+    /// 落とす前の待ちを、本当に待たせるか（取り消せば抜ける）
+    private var sleepsForReal = false
+    private var isActive = true
+    /// 「使い終わって少し」を待つ所
     private var idleWaits: [CheckedContinuation<Void, Never>] = []
 
     override func setUp() async throws {
@@ -37,12 +40,14 @@ final class PlacePartsTests: XCTestCase {
     private func center(free: Int64? = nil, make: @escaping @Sendable (PlacePartsStore, PlacePartsManifest) -> PlaceMatcher? = { _, _ in nil })
         -> PlacePartsCenter {
         let center = PlacePartsCenter()
-        center.start(.init(base: FakeSite.base, store: store, defaults: defaults, fetch: { [site] in try site.fetch($0, to: $1) },
+        center.start(.init(base: FakeSite.base, store: store, defaults: defaults, fetch: { [site] in try site.fetch($0, $1) },
                            isAllowed: { [unowned self] in self.isAllowed }, person: { [unowned self] in self.person },
-                           isUnmetered: { [unowned self] in self.isWiFi }, freeSpace: { free }, makeMatcher: make,
+                           isUnmetered: { [unowned self] in self.isWiFi }, isActive: { [unowned self] in self.isActive },
+                           freeSpace: { free }, makeMatcher: make,
                            now: { [unowned self] in self.clock },
                            sleep: { [unowned self] seconds in
-                               if seconds == PlacePartsCenter.idle { await withCheckedContinuation { self.idleWaits.append($0) } }
+                               if seconds == PlacePartsCenter.idle { return await withCheckedContinuation { self.idleWaits.append($0) } }
+                               if self.sleepsForReal { try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)) }
                            },
                            onReady: { [unowned self] in self.readied += 1 }))
         return center
@@ -50,8 +55,12 @@ final class PlacePartsTests: XCTestCase {
 
     private func fetch(_ center: PlacePartsCenter) async throws {
         center.wake()
+        try await settle(center)
+    }
+
+    private func settle(_ center: PlacePartsCenter) async throws {
         for _ in 0..<2_000 where center.isWorking { try await Task.sleep(nanoseconds: 2_000_000) }
-        XCTAssertFalse(center.isWorking)
+        XCTAssertFalse(center.isWorking, "終わらない")
     }
 
     private func names() -> Set<String> { Set((try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []) }
@@ -104,8 +113,8 @@ final class PlacePartsTests: XCTestCase {
         XCTAssertFalse(names().contains(old.table.path))
     }
 
-    /// 失敗したら続けて試さない。届いていた物は落とし直さない
-    func testFailureWaitsAndKeepsWhatArrived() async throws {
+    /// サーバーの失敗は続けて試さない。届いていた物は落とし直さない
+    func testServerFailureWaitsAndKeepsWhatArrived() async throws {
         site.failing = [site.manifest.files[1].path]
         let center = center()
         try await fetch(center)
@@ -119,6 +128,81 @@ final class PlacePartsTests: XCTestCase {
         try await fetch(center)
         XCTAssertEqual(site.asked, ["manifest.json", site.manifest.files[1].path, site.manifest.files[2].path])
         XCTAssertEqual(center.size, site.manifest.bytes)
+    }
+
+    /// 途中で切れたら、間を置かずに続きから。アプリを開き直しても、届いた分は落とし直さない
+    func testCutTransfersContinueFromWhereTheyStopped() async throws {
+        let weight = site.manifest.files[2]
+        XCTAssertEqual(weight.bytes, 8)
+        for (range, isReopened) in [("3-6", false), ("6-8", true)] {
+            site.cutting = ["\(weight.path) \(range)"]
+            let center = center()
+            center.piece = 3
+            try await fetch(center)
+            XCTAssertFalse(center.isReady, "\(isReopened)")
+        }
+        site.cutting = []
+        XCTAssertEqual(site.ranges.filter { $0.hasPrefix(weight.path) }.map { String($0.dropFirst(weight.path.count + 1)) }, ["0-3", "3-6", "3-6", "6-8"])
+        site.clear()
+        let center = center()
+        center.piece = 3
+        try await fetch(center)
+        XCTAssertEqual(site.ranges, ["manifest.json", "\(weight.path) 6-8"], "届いた分を落とし直した")
+        XCTAssertEqual(store.installed(), site.manifest)
+        XCTAssertTrue(store.isIntact(site.manifest))
+    }
+
+    /// 裏で止まって切れた回は、前面に戻った合図が切れたと分かる前に来る。その合図で続ける
+    func testReturningBeforeTheCutIsNoticedContinues() async throws {
+        let center = center(), gate = DispatchSemaphore(value: 0)
+        site.cutting = ["\(site.manifest.files[0].path) 0-\(site.manifest.files[0].bytes)"]
+        site.gate = gate
+        center.wake()
+        while site.asked.count < 2 { try await Task.sleep(nanoseconds: 2_000_000) }
+        center.wake()
+        site.whenCut = { [site] in site.cutting = [] }
+        site.gate = nil
+        gate.signal()
+        try await settle(center)
+        XCTAssertTrue(center.isReady)
+    }
+
+    /// 範囲を無視して全部を返すサーバーでも、1回で済む
+    func testWholeAnswersAreUsed() async throws {
+        site.ignoresRange = true
+        let center = center()
+        center.piece = 3
+        try await fetch(center)
+        XCTAssertEqual(site.asked.count, 4)
+        XCTAssertTrue(center.isReady)
+    }
+
+    /// 部品が端末に無ければ、「3日後に見る」を待たない（機種を替えると、部品だけが戻らない）
+    func testMissingPartsAreFetchedWithoutWaiting() async throws {
+        try await fetch(center())
+        try FileManager.default.removeItem(at: root)
+        site.clear()
+        let moved = center()
+        try await fetch(moved)
+        XCTAssertEqual(site.asked.count, 4)
+        XCTAssertTrue(moved.isReady)
+    }
+
+    /// 途中までの物は、目録が替わったら捨てる。一時フォルダには何も残さない
+    func testHalfFilesAreCleanedUp() async throws {
+        func temporary() -> Set<String> {
+            Set((try? FileManager.default.contentsOfDirectory(atPath: FileManager.default.temporaryDirectory.path)) ?? []).filter { $0.hasPrefix("place-part") }
+        }
+        site.cutting = ["\(site.manifest.files[0].path) 3-6"]
+        let center = center(), incoming = root.appendingPathComponent("incoming")
+        center.piece = 3
+        try await fetch(center)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: incoming.path), ["\(site.manifest.table.path).part"])
+        site.serve(table: "表5", model: "型1")
+        site.cutting = ["\(site.manifest.files[1].path) 3-6"]
+        try await fetch(center)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: incoming.path).sorted(), [site.manifest.model.path, site.manifest.table.path])
+        XCTAssertEqual(temporary(), [])
     }
 
     // MARK: - 2. 壊れた物
@@ -137,6 +221,12 @@ final class PlacePartsTests: XCTestCase {
             try await fetch(center)
             XCTAssertEqual(store.installed(), old)
             XCTAssertTrue(store.isIntact(old))
+            guard !isCut else { continue }
+            // 最後まで落として違った物を、すぐに何度も落とさない
+            site.clear()
+            clock.addTimeInterval(PlacePartsCenter.retryAfter + 1)
+            try await fetch(center)
+            XCTAssertEqual(site.asked, [])
         }
         XCTAssertEqual(readied, 1)
     }
@@ -191,7 +281,7 @@ final class PlacePartsTests: XCTestCase {
         XCTAssertFalse(center.isReady, "許しを取り消したのに使う")
         center.disallowed()
         XCTAssertEqual(center.size, 0)
-        _ = await center.currentMatcher()
+        try await settle(center)
         XCTAssertFalse(FileManager.default.fileExists(atPath: root.path))
         // もう一度許したら、間を置かずに落とす
         isAllowed = true
@@ -206,7 +296,7 @@ final class PlacePartsTests: XCTestCase {
         let first = center()
         try await fetch(first)
         first.removeByUser()
-        _ = await first.currentMatcher()
+        try await settle(first)
         XCTAssertEqual(names(), [])
         site.clear()
         clock.addTimeInterval(30 * 86_400)
@@ -226,7 +316,59 @@ final class PlacePartsTests: XCTestCase {
         reopened.removeByUser()
         PlacePartsCenter.removeData(for: "a", defaults: defaults)
         XCTAssertEqual(defaults.dictionaryRepresentation().keys.filter { $0.hasPrefix(PlacePartsCenter.refusedKey) }, [])
-        _ = await reopened.currentMatcher()
+        try await settle(reopened)
+    }
+
+    /// 落とす前の20秒の待ちの間に取り消しても、削除しても、止まらずに消える。そのあと許し直せば、また使える
+    func testRemovingDuringTheWaitBeforeFetching() async throws {
+        for byUser in [false, true] {
+            let center = center { _, _ in Self.matcher() }
+            try await fetch(center)
+            XCTAssertTrue(center.isReady)
+            clock.addTimeInterval(PlacePartsCenter.checkAfter + 1)
+            sleepsForReal = true
+            center.wake()
+            await Task.yield()
+            XCTAssertTrue(center.isWorking)
+            if byUser { center.removeByUser() } else { center.disallowed() }
+            // 消えるのを待たずに、係を頼む
+            let made = await center.currentMatcher()
+            XCTAssertNil(made)
+            try await settle(center)
+            XCTAssertEqual(names(), [], "部品が残った")
+            sleepsForReal = false
+            center.allowed()
+            try await settle(center)
+            let again = await center.currentMatcher()
+            XCTAssertNotNil(again, "許し直しても使えない")
+            center.disallowed()
+            try await settle(center)
+        }
+    }
+
+    /// 壊れた部品を消す仕事と、落とす前の待ちが重なっても止まらない
+    func testBrokenPartsAreRemovedWhileWaitingToFetch() async throws {
+        try await fetch(center())
+        try Data(repeating: 0, count: site.manifest.files[2].bytes).write(to: root.appendingPathComponent(site.manifest.files[2].path))
+        clock.addTimeInterval(PlacePartsCenter.checkAfter + 1)
+        let loads = Locked(0), center = center { _, _ in loads.withLock { $0 += 1; return $0 } == 1 ? nil : Self.matcher() }
+        sleepsForReal = true
+        center.wake()
+        let broken = await center.currentMatcher()
+        XCTAssertNil(broken)
+        for _ in 0..<2_000 where !names().isEmpty { try await Task.sleep(nanoseconds: 2_000_000) }
+        XCTAssertEqual(names(), [])
+        // すぐには落とし直さない。間を置けば落とし直して、また使える（3日は待たない）
+        sleepsForReal = false
+        center.disallowed()
+        try await settle(center)
+        site.clear()
+        try await fetch(center)
+        XCTAssertEqual(site.asked, [])
+        clock.addTimeInterval(PlacePartsCenter.retryAfter + 1)
+        try await fetch(center)
+        let made = await center.currentMatcher()
+        XCTAssertNotNil(made)
     }
 
     /// 落としている間に許しを取り消したら、置かない
@@ -239,7 +381,7 @@ final class PlacePartsTests: XCTestCase {
         center.disallowed()
         site.gate = nil
         gate.signal()
-        _ = await center.currentMatcher()
+        try await settle(center)
         XCTAssertEqual(names(), [])
         XCTAssertEqual(site.asked.count, 2, "取り消したあとも落とした")
         XCTAssertEqual(readied, 0)
@@ -312,12 +454,87 @@ final class PlacePartsTests: XCTestCase {
         try Data(repeating: 0, count: site.manifest.files[2].bytes).write(to: weight)
         let next = self.center { _, _ in nil }
         _ = await next.currentMatcher()
-        _ = await next.currentMatcher()
+        try await settle(next)
         XCTAssertNil(store.installed(), "壊れた物を残した")
         XCTAssertEqual(next.size, 0)
     }
 
-    /// 読み込みの途中で2回アプリが終わったモデルは、もう読み込まない
+    /// 許し直した時と、部品が替わった時は、もう一度試す
+    func testFailedModelIsTriedAgainAfterAllowingOrNewParts() async throws {
+        let loads = Locked(0)
+        let center = center { _, _ in loads.withLock { $0 += 1 }; return nil }
+        try await fetch(center)
+        _ = await center.currentMatcher()
+        XCTAssertFalse(center.isReady)
+        center.allowed()
+        try await settle(center)
+        XCTAssertTrue(center.isReady)
+        _ = await center.currentMatcher()
+        XCTAssertFalse(center.isReady)
+        site.serve(table: "表7", model: "型7")
+        clock.addTimeInterval(PlacePartsCenter.checkAfter + 1)
+        try await fetch(center)
+        XCTAssertTrue(center.isReady)
+        XCTAssertEqual(loads.value, 2)
+    }
+
+    /// 待ち切れなかっただけの読み込みは、失敗にしない。終わったら読み直さずに使う
+    func testSlowModelIsUsedOnceItIsReady() async throws {
+        let gate = DispatchSemaphore(value: 0), loads = Locked(0)
+        let center = center { _, _ in
+            loads.withLock { $0 += 1 }
+            gate.wait()
+            return Self.matcher()
+        }
+        center.loadLimit = 0.05
+        try await fetch(center)
+        let late = await center.currentMatcher()
+        XCTAssertNil(late)
+        XCTAssertFalse(center.isReady, "終わらない読み込みを、写真ごとに待つ")
+        let before = readied
+        gate.signal()
+        for _ in 0..<2_000 where !center.isReady { try await Task.sleep(nanoseconds: 2_000_000) }
+        XCTAssertEqual(readied, before + 1, "待たせていた写真に知らせない")
+        let made = await center.currentMatcher()
+        XCTAssertNotNil(made)
+        XCTAssertEqual(loads.value, 1)
+    }
+
+    /// 裏で始めた読み込みと、途中で画面を離れた読み込みは、落ちた回に数えない。許し直しと削除で数を消す
+    func testOnlyCrashesWhileLookingAreCounted() async throws {
+        let seen = Locked<[Int]>([])
+        nonisolated(unsafe) let defaults = self.defaults!
+        @Sendable func count() -> Int { (defaults.dictionary(forKey: PlacePartsCenter.trialKey) as? [String: Int])?.values.first ?? 0 }
+        let gate = DispatchSemaphore(value: 0)
+        func make() -> PlacePartsCenter {
+            center { _, _ in
+                seen.withLock { $0.append(count()) }
+                gate.wait()
+                seen.withLock { $0.append(count()) }
+                return Self.matcher()
+            }
+        }
+        try await fetch(make())
+        for (active, leaves) in [(true, false), (false, false), (true, true)] {
+            isActive = active
+            let center = make(), start = seen.value.count
+            let work = Task { await center.currentMatcher() }
+            while seen.value.count == start { try await Task.sleep(nanoseconds: 2_000_000) }
+            if leaves { NotificationCenter.default.post(name: UIApplication.willResignActiveNotification, object: nil) }
+            gate.signal()
+            _ = await work.value
+        }
+        XCTAssertEqual(seen.value, [1, 1, 0, 0, 1, 0])
+        for clears in [{ $0.allowed() }, { $0.disallowed() }] as [(PlacePartsCenter) -> Void] {
+            defaults.set(["x": 2], forKey: PlacePartsCenter.trialKey)
+            let center = make()
+            clears(center)
+            XCTAssertNil(defaults.object(forKey: PlacePartsCenter.trialKey))
+            try await settle(center)
+        }
+    }
+
+    /// 読み込みの途中で2回アプリが落ちたモデルは、もう読み込まない
     func testModelThatEndedTheAppTwiceIsNotLoaded() async throws {
         try await fetch(center())
         for (ended, want) in [(1, 1), (2, 0)] {
@@ -368,13 +585,21 @@ private final class FakeSite: @unchecked Sendable {
     private let lock = NSLock()
     private var files: [String: Data] = [:]
     private var log: [String] = []
+    private var rangeLog: [String] = []
     private(set) var manifest = PlacePartsManifest(format: 0, version: "", table: .init(path: "", bytes: 0, sha256: ""), model: .init(path: "", files: []))
+    /// サーバーが断る物
     var failing: Set<String> = []
+    /// 回線が切れる所（「道 頭-終わり」）
+    var cutting: Set<String> = []
+    var whenCut: (() -> Void)?
+    var ignoresRange = false
     /// 2つ目からを、ここで止める
     var gate: DispatchSemaphore?
 
     var asked: [String] { lock.lock(); defer { lock.unlock() }; return log }
-    func clear() { lock.lock(); defer { lock.unlock() }; log = [] }
+    /// 範囲つき。目録は道だけ
+    var ranges: [String] { lock.lock(); defer { lock.unlock() }; return rangeLog }
+    func clear() { lock.lock(); defer { lock.unlock() }; log = []; rangeLog = [] }
 
     private static func file(_ path: String, _ data: Data) -> PlacePartsManifest.File {
         .init(path: path, bytes: data.count, sha256: SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined())
@@ -391,14 +616,21 @@ private final class FakeSite: @unchecked Sendable {
 
     func replace(_ path: String, with data: Data) { files[path] = data }
 
-    func fetch(_ url: URL, to place: URL) throws {
+    func fetch(_ url: URL, _ range: Range<Int>?) throws -> Data {
         let path = String(url.path.dropFirst(Self.base.path.count + 1))
+        let name = path + (range.map { " \($0.lowerBound)-\($0.upperBound)" } ?? "")
         lock.lock()
         log.append(path)
+        rangeLog.append(name)
         let count = log.count
         lock.unlock()
         if count > 1 { gate?.wait() }
-        guard !failing.contains(path), let data = files[path] else { throw URLError(.networkConnectionLost) }
-        try data.write(to: place)
+        if cutting.contains(name) {
+            whenCut?()
+            throw URLError(.networkConnectionLost)
+        }
+        guard !failing.contains(path), let data = files[path] else { throw URLError(.badServerResponse) }
+        guard let range, !ignoresRange else { return data }
+        return range.lowerBound < data.count ? data.subdata(in: range.clamped(to: 0..<data.count)) : Data()
     }
 }

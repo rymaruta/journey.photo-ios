@@ -49,7 +49,7 @@ struct PlacePartsManifest: Codable, Equatable, Sendable {
 
 /// 撮影地を探す部品の、端末の置き場（2026-12-27）。どれも重いので、画面の外で呼ぶ。
 ///
-/// - 届いた物は `incoming` に置き、大きさと SHA-256 を確かめる。全部そろってから本来の名前へ移し、**最後に目録を書く**。
+/// - 届いた分は `incoming` に書き足し（途中で切れても、続きから落とせる）、最後まで届いたら大きさと SHA-256 を確かめる。全部そろってから本来の名前へ移し、**最後に目録を書く**。
 ///   使うのは目録に載っている物だけなので、途中で終わっても、前の物がそのまま使える
 /// - 名前には中身の指紋が入っている。前の版の物は、新しい目録を書いてから消す
 /// - iCloud の控えには入れない（いつでも落とし直せる）
@@ -78,15 +78,44 @@ struct PlacePartsStore: Sendable {
         return manifest.files.filter { !ready.contains($0) && !Self.matches(incoming.appendingPathComponent($0.path), $0) }
     }
 
-    /// 届いた1つを確かめて `incoming` に置く。合わなければ捨てて投げる
-    func accept(_ downloaded: URL, as file: PlacePartsManifest.File) throws {
-        defer { try? FileManager.default.removeItem(at: downloaded) }
-        guard Self.matches(downloaded, file) else { throw Failure.broken }
-        let place = incoming.appendingPathComponent(file.path)
+    /// 途中まで届いた分の大きさ（次はその続きから落とす）
+    func received(_ file: PlacePartsManifest.File) -> Int {
+        guard let size = Self.size(of: part(of: file)), size <= file.bytes else { return 0 }
+        return size
+    }
+
+    /// 届いた分を、`offset` から後ろに書き足す
+    func append(_ data: Data, to file: PlacePartsManifest.File, at offset: Int) throws {
+        let place = part(of: file)
         try FileManager.default.createDirectory(at: place.deletingLastPathComponent(), withIntermediateDirectories: true)
         OfflineTripStore.excludeFromBackup(root)
-        try? FileManager.default.removeItem(at: place)
-        try FileManager.default.moveItem(at: downloaded, to: place)
+        if offset == 0 { return try data.write(to: place) }
+        let handle = try FileHandle(forWritingTo: place)
+        defer { try? handle.close() }
+        try handle.truncate(atOffset: UInt64(offset))
+        try handle.seekToEnd()
+        try handle.write(contentsOf: data)
+    }
+
+    /// 最後まで届いた1つを確かめる。中身が違えば捨てて投げる
+    func finish(_ file: PlacePartsManifest.File) throws {
+        let place = part(of: file), done = incoming.appendingPathComponent(file.path)
+        guard Self.matches(place, file) else {
+            try? FileManager.default.removeItem(at: place)
+            throw Failure.broken
+        }
+        try? FileManager.default.removeItem(at: done)
+        try FileManager.default.moveItem(at: place, to: done)
+    }
+
+    private func part(of file: PlacePartsManifest.File) -> URL { incoming.appendingPathComponent(file.path + ".part") }
+
+    /// 前の目録の、途中まで届いた物を捨てる
+    func dropStale(_ manifest: PlacePartsManifest) {
+        let keep = [manifest.table.path, manifest.table.path + ".part", manifest.model.path]
+        for old in (try? FileManager.default.contentsOfDirectory(atPath: incoming.path)) ?? [] where !keep.contains(old) {
+            try? FileManager.default.removeItem(at: incoming.appendingPathComponent(old))
+        }
     }
 
     /// 全部そろっていれば入れ替える。そろっていなければ投げて、前の物のまま

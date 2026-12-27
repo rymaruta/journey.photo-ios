@@ -39,6 +39,9 @@ final class DraftPlaceFinder {
     /// 休みが明けるまでの秒数（許していない、上限で休んでいるなら nil）
     var aiWait: () -> Double? = { PhotoPlaceAI.shared.wait }
 
+    /// 見比べる用意を待つ上限（秒）
+    static let prepareLimit: Double = 60
+
     /// 代表写真と見比べられるか（部品がそろっている・`PlacePartsCenter`。試験は差し替える）
     var canCompare: () -> Bool = { PlacePartsCenter.shared.isReady }
     /// 見比べる用意をする。できなければ false
@@ -55,6 +58,8 @@ final class DraftPlaceFinder {
     private var again = false
     /// 端末の中を最後まで調べられなかった回数（写真ごと）
     private var misses: [String: Int] = [:]
+    /// 見比べ直しができなかった回数（写真ごと）。読めない写真を、前面に戻るたびに試さない
+    private var compareMisses: [String: Int] = [:]
     /// もう試した写真。読み切れなかった（圏外、時間切れ）、答えを書けなかった写真を、続けて何度も試さない。
     /// 前面に戻ったら、また試す
     private var tried = Set<String>()
@@ -76,6 +81,7 @@ final class DraftPlaceFinder {
         userId = id
         tried = []
         misses = [:]
+        compareMisses = [:]
         wake(after: PreviewSession.showsPlaceCandidates ? 1 : Self.launchDelay)
     }
 
@@ -198,7 +204,10 @@ final class DraftPlaceFinder {
     private func comparable(in id: String, owner: String) -> UploadDraftStore.Item? {
         guard canCompare() else { return nil }
         return openItems(in: id, owner: owner).first { item, record in
-            item.key.map(tried.contains) == false && record?.askedAI == true && record?.answer != nil && record?.answer?.isCompared != true
+            guard let key = item.key, !tried.contains(key), compareMisses[key, default: 0] < Self.missLimit, let record, record.askedAI == true,
+                  let answer = record.answer, answer.isCompared != true else { return false }
+            // 写真の字や、同じ頃の写真から見つけた場所は、点で落とさない
+            return (record.places ?? []).allSatisfy { $0.source == PlaceCandidate.Source.ai.rawValue }
         }?.item
     }
 
@@ -263,15 +272,21 @@ final class DraftPlaceFinder {
         if !outcome.found.isEmpty { library.noteChanged() }
     }
 
-    /// AI の答えの来ている写真を、端末の中で見比べ直す。**AI には送らない。** 用意ができて試したら、結果によらず1回で終わり
+    /// AI の答えの来ている写真を、端末の中で見比べ直す。**AI には送らない。** 見比べられたら、その1回で終わり。
+    /// できなかった回（時間切れ、止められた、写真を読めない）は印を付けず、次に前面へ戻ったときに試す
     private func compareAgain(_ item: UploadDraftStore.Item, in id: String, owner: String, search: PlaceCandidateSearch) async {
         guard let key = item.key, let places = store(id).places(for: owner), let record = places.read()[key], let answer = record.answer else { return }
         tried.insert(key)
-        guard await prepareCompare(), !Task.isCancelled, let (target, others) = await photos(of: item, in: id, owner: owner) else { return }
+        guard await AsyncTimeout.firstWithin(seconds: Self.prepareLimit, { await self.prepareCompare() }) == true, !Task.isCancelled, let (target, others) = await photos(of: item, in: id, owner: owner) else { return }
         let outcome = await AsyncTimeout.firstWithin(seconds: Self.limit) {
             await search.compareAgain(record.places ?? [], answer: answer, for: target, in: [target] + others)
         }
-        guard !Task.isCancelled, let outcome, waiting(key, in: id, owner: owner) != nil else { return }
+        guard !Task.isCancelled else { return }
+        guard let outcome, outcome.answer?.isCompared == true else {
+            compareMisses[key, default: 0] += 1
+            return
+        }
+        guard waiting(key, in: id, owner: owner) != nil else { return }
         var next = places.read()
         guard next[key] == record else { return }
         next[key]?.answer?.isCompared = true

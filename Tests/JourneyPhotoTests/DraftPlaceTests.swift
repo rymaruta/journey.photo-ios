@@ -349,6 +349,10 @@ final class DraftPlaceTests: XCTestCase {
         XCTAssertTrue(opened.saveDraft(now: now))
         XCTAssertEqual(records(id).values.compactMap(\.places).flatMap { $0 }.map(\.name), ["角島大橋"])
         XCTAssertEqual(records(id).values.compactMap(\.answer), [.init(country: "日本", area: "下関市")], "AI の答えた国と地域を失った")
+        // 端末の中で見つけ直した場所には、前の AI の答えを付けない
+        opened.notePlaceAnswer(.init(found: [PlaceCandidate(place: .spot(index[1]), source: .sameTime)]), for: first.id)
+        XCTAssertTrue(opened.saveDraft(now: now))
+        XCTAssertEqual(records(id).values.compactMap(\.answer), [])
     }
 
     private func photo(_ byte: UInt8, coords: Photo.Coords? = nil, takenAt: Date?, exact: Bool = false) -> PendingPhoto {

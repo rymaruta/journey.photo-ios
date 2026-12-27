@@ -794,7 +794,9 @@ final class UploadViewModel: ObservableObject {
             if photo.prepared.coords == nil {
                 record.places = placeAnswers[photo.id]?.found.map(DraftPlaceStore.Place.init) ?? savedPlaces[photo.id]
                 if placeAnswers[photo.id]?.askedAI == true || savedAskedAI.contains(photo.id) { record.askedAI = true }
-                record.answer = placeAnswers[photo.id]?.answer ?? savedAnswers[photo.id]
+                // 端末の中で見つけ直した場所に、前の AI の答えを付けない
+                let found = placeAnswers[photo.id]
+                record.answer = found?.answer ?? (found?.found.isEmpty ?? true ? savedAnswers[photo.id] : nil)
             }
             if record != .init() { records[key] = record }
         }

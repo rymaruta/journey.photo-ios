@@ -67,6 +67,8 @@ final class PlaceCandidateSearch {
     static let networkLimit: Double = 6
     /// 代表写真と見比べる上限（秒）。過ぎたら AI の答えのまま出す
     static let compareLimit: Double = 6
+    /// 下書きの見比べ直しの上限（秒）。待っている人がいないので、名前の表を作る時間まで見込む
+    static let againLimit: Double = 15
 
     /// 見比べを待つ秒数（試験は短くする）
     var compareLimit = PlaceCandidateSearch.compareLimit
@@ -200,15 +202,15 @@ final class PlaceCandidateSearch {
                       in items: [PendingPhoto]) async -> PlaceCandidates.Outcome? {
         let spots = await restore(places).compactMap { card -> OfficialSpot? in if case .spot(let spot) = card.place { return spot } else { return nil } }
         guard spots.count == places.count,
-              case .found(let found, let answer) = await cards(spots, sameNames: [], answer: answer, for: item, in: items) else { return nil }
+              case .found(let found, let answer) = await cards(spots, sameNames: [], answer: answer, for: item, in: items, limit: Self.againLimit) else { return nil }
         return .init(found: found, askedAI: true, answer: answer)
     }
 
     /// AI の答えを、同じ日の写真の位置で並べ直し、代表写真と見比べて札にする
     private func cards(_ spots: [OfficialSpot], sameNames: [OfficialSpot], answer: PhotoPlaceAnswer?, for item: PendingPhoto,
-                       in items: [PendingPhoto]) async -> PlaceCandidates.AIAnswer {
+                       in items: [PendingPhoto], limit: Double? = nil) async -> PlaceCandidates.AIAnswer {
         // 前の版で来た答えには国が無い。見比べずに、今までどおりの札を出す
-        let comparison = await compare(item.prepared.data, answer, with: spots + sameNames)
+        let comparison = await compare(item.prepared.data, answer, with: spots + sameNames, limit: limit ?? compareLimit)
         // 行けない所を消してよいのは、時刻が確かで、位置を記録しないカメラの写真だけ
         let hint = item.prepared.placeHint
         let sureTime = hint?.takenAtIsExact == true && PhotoPlaceHints.isStandaloneCamera(item.prepared.exif?.camera) ? hint?.takenAt : nil
@@ -224,8 +226,9 @@ final class PlaceCandidateSearch {
         return Task.isCancelled ? .notAsked : .found(refined, answer: answer)
     }
 
-    private func compare(_ photo: Data, _ answer: PhotoPlaceAnswer?, with cards: [OfficialSpot]) async -> PlaceComparison? {
+    private func compare(_ photo: Data, _ answer: PhotoPlaceAnswer?, with cards: [OfficialSpot],
+                         limit: Double) async -> PlaceComparison? {
         guard let answer else { return nil }
-        return await AsyncTimeout.firstWithin(seconds: compareLimit) { [sources] in await sources.compare(photo, answer, cards) }
+        return await AsyncTimeout.firstWithin(seconds: limit) { [sources] in await sources.compare(photo, answer, cards) }
     }
 }
