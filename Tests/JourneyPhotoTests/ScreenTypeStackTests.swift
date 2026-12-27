@@ -68,6 +68,8 @@ final class ScreenTypeStackTests: XCTestCase {
          ("GroupDetailView", GroupDetailView.typeSegments()),
          ("SignatureShareCardSheet", SignatureShareCardSheet.typeSegments()),
          ("AlbumsView", AlbumsView.typeSegments()),
+         ("OwnAlbumView", OwnAlbumView.typeSegments()),
+         ("AlbumPhotosContent", AlbumPhotosContent.typeSegments()),
          ("DailyQuizView", DailyQuizView.typeSegments()),
          ("DraftsView", DraftsView.typeSegments()),
          ("CloseFriendsView", CloseFriendsView.typeSegments())]
@@ -105,7 +107,8 @@ final class ScreenTypeStackTests: XCTestCase {
                      "DMInboxView": "Messages/DMInboxView", "DMRequestsView": "Messages/DMRequestsView",
                      "GroupDetailView": "Messages/GroupDetailView",
                      "SignatureShareCardSheet": "Common/SignatureShareCardSheet",
-                     "AlbumsView": "Albums/AlbumsView", "DailyQuizView": "Gallery/DailyQuizView",
+                     "AlbumsView": "Albums/AlbumsView", "OwnAlbumView": "Albums/OwnAlbumView",
+                     "AlbumPhotosContent": "Albums/AlbumPhotosContent", "DailyQuizView": "Gallery/DailyQuizView",
                      "DraftsView": "Drafts/DraftsView", "CloseFriendsView": "Social/CloseFriendsView"]
         // ホームに直に並ぶ部品、読み込み中の骨組み、確認コードの欄（札 #1074）。並びの名前は「型.部品」
         let homeParts = ["Gallery/DiscoverFeedView": ["HomeSideSwitch", "DiscoverFeedView"], "Gallery/HomeMosaic": ["HomeFeedTile", "HomeTileLikeButton"],

@@ -100,24 +100,24 @@ final class GroupAlbumTests: XCTestCase {
     func testReloadKeepsTheLaterPagesAndTheirCursor() {
         // 前は 2 頁読んでいた（a b | c d・まだ続きあり）。読み直すと新しい1枚が増え、最初の頁から b が押し出された。
         // 🔴 b が抜けない（つなぎ目は最初の頁の最後の写真の id で探す）。続きの位置は前のまま
-        let merged = GroupAlbumRules.merged(first: [photo("new"), photo("a")], firstNext: "a",
-                                            previous: [photo("a"), photo("b"), photo("c"), photo("d")], previousNext: "d")
+        let merged = AlbumPaging.merged(first: .init(photos: [photo("new"), photo("a")], next: "a"),
+                                        previous: .init(photos: [photo("a"), photo("b"), photo("c"), photo("d")], next: "d"))
         XCTAssertEqual(merged.photos.map(\.id), ["new", "a", "b", "c", "d"])
         XCTAssertEqual(merged.next, "d")
         // 最初の頁で全部なら、それだけ
-        let single = GroupAlbumRules.merged(first: [photo("a")], firstNext: nil, previous: [photo("a"), photo("b")], previousNext: nil)
+        let single = AlbumPaging.merged(first: .init(photos: [photo("a")], next: nil), previous: .init(photos: [photo("a"), photo("b")], next: nil))
         XCTAssertEqual(single.photos.map(\.id), ["a"])
         XCTAssertNil(single.next)
         // 前の並びと重ならなければ、新しい最初の頁だけ（続きはその位置から読み直す）
-        let apart = GroupAlbumRules.merged(first: [photo("x"), photo("y")], firstNext: "y", previous: [photo("a")], previousNext: "a")
+        let apart = AlbumPaging.merged(first: .init(photos: [photo("x"), photo("y")], next: "y"), previous: .init(photos: [photo("a")], next: "a"))
         XCTAssertEqual(apart.photos.map(\.id), ["x", "y"])
         XCTAssertEqual(apart.next, "y")
     }
 
     func testMergeDropsDuplicates() {
         // 写真が外れて並びが詰まり、前の続きに最初の頁と同じ写真が入っていても、1枚にする
-        let merged = GroupAlbumRules.merged(first: [photo("a"), photo("c"), photo("b")], firstNext: "b",
-                                            previous: [photo("a"), photo("b"), photo("c"), photo("d")], previousNext: nil)
+        let merged = AlbumPaging.merged(first: .init(photos: [photo("a"), photo("c"), photo("b")], next: "b"),
+                                        previous: .init(photos: [photo("a"), photo("b"), photo("c"), photo("d")], next: nil))
         XCTAssertEqual(merged.photos.map(\.id), ["a", "c", "b", "c", "d"].reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } })
         XCTAssertEqual(merged.photos.map(\.id).count, Set(merged.photos.map(\.id)).count)
     }

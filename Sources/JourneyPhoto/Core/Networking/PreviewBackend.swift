@@ -308,6 +308,12 @@ enum PreviewBackend {
             }
         }
 
+        // 自分のアルバム（`-JPPreviewGroups` のときだけ・2026-12-27 札 #1099）。中の写真は公開の一覧の写真
+        if groups, parts.first == "albums" {
+            let photos = parts.count == 2 ? Array(await publicFeed().filter { $0["id"] is String && $0["src"] is String }.prefix(14)) : []
+            if let answer = ownAlbumReply(method: method, parts: parts, photos: photos) { return answer }
+        }
+
         // 自分の写真は無いことにする（上の「仲間と同じ日の写真」の見本のときだけ。載せた写真を外すのに読む）
         if groups, PreviewSession.develop, method == "GET", parts == ["user", "photos"] { return .json([Any]()) }
 

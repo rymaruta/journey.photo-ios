@@ -13858,6 +13858,41 @@ final class ScreenshotTests: JPUITestCase {
         shoot(app, "86g10-グループ（写真を足す）")
     }
 
+    /// **自分のアルバムの中を見る**（2026-12-27・札 #1099）。メニュー → 共同アルバム → 招待リンクの無いアルバムの行 →
+    /// 組み絵と4列の格子と「写真を足す」。写真の無いアルバムは空の状態。写真を押すと詳細が開く
+    func testCapturesOwnAlbum() {
+        guard let app = launchDMPreview(["-JPPreviewGroups", "YES"]) else { return XCTFail("見本の通信で起動しない") }
+        let menu = app.buttons["header.menu"].firstMatch
+        guard expect(menu.waitForExistence(timeout: 20), "見出しのメニュー", app) else { return }
+        menu.tap()
+        let albums = app.buttons["menu.albums"].firstMatch
+        guard expect(albums.waitForExistence(timeout: 10), "メニューの共同アルバム", app) else { return }
+        scrollTo(albums, in: app)
+        albums.tap()
+        let rows = app.buttons.matching(identifier: "albums.own.open")
+        guard expect(rows.firstMatch.waitForExistence(timeout: 20), "作ったアルバムの行", app) else { return }
+        XCTAssertGreaterThanOrEqual(rows.firstMatch.frame.height, 43.9, "行の当たりが 44pt 未満")
+        shoot(app, "87a1-共同アルバム（作ったアルバムの行）")
+        rows.element(boundBy: 0).tap()
+        let photo = app.buttons["album.photo"].firstMatch
+        guard expect(photo.waitForExistence(timeout: 20), "アルバムの写真の格子", app) else { return }
+        Thread.sleep(forTimeInterval: 2)
+        shoot(app, "87a2-自分のアルバム（写真）")
+        XCTAssertFalse(app.staticTexts["共同アルバムに招待されています"].exists, "自分のアルバムで招待と言っている")
+        XCTAssertTrue(app.buttons["album.own.add"].firstMatch.exists, "「写真を足す」が無い")
+        scrollTo(photo, in: app)
+        photo.tap()
+        XCTAssertTrue(photo.waitForNonExistence(timeout: 10), "写真の詳細が開かない")
+        app.navigationBars.buttons.firstMatch.tap()
+        guard expect(photo.waitForExistence(timeout: 10), "詳細から戻ったアルバム", app) else { return }
+        app.navigationBars.buttons.firstMatch.tap()
+        guard expect(rows.element(boundBy: 1).waitForExistence(timeout: 10), "写真の無いアルバムの行", app) else { return }
+        rows.element(boundBy: 1).tap()
+        guard expect(app.staticTexts["まだ写真がありません"].firstMatch.waitForExistence(timeout: 15), "空の状態", app) else { return }
+        Thread.sleep(forTimeInterval: 1)
+        shoot(app, "87a3-自分のアルバム（空）")
+    }
+
     /// **旅の写真を、グループに持ち寄る**（2026-12-22・板 Tz1New・`GroupPhotoShare`）。見本の旅（`-JPPreviewDevelop`・同じ絵が続く
     /// 20枚）のうち、仲間が写真を足した1日目と2日目の18枚を、格子の上の札で差し出す → 「選んで足す」→ 見直し →
     /// 「N枚を載せる」→ 写真の並んだ投稿の画面 → やめて戻る → × で札が消え、「写真」を開き直しても出ない

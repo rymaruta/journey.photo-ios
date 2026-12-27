@@ -100,6 +100,20 @@ extension PreviewBackend {
         }
     }
 
+    /// 自分のアルバムの見本（`-JPPreviewGroups` のときだけ・2026-12-27 札 #1099）。招待リンクの無い1冊と、写真の無い1冊。
+    /// 形は本物の `GET /albums` と `GET /albums/{id}`。知らない口は nil
+    static func ownAlbumReply(method: String, parts: [String], photos: [[String: Any]]) -> Reply? {
+        guard method == "GET", parts.first == "albums" else { return nil }
+        let albums: [[String: Any]] = [
+            ["id": "preview-album-1", "title": "夏の能登半島", "createdAt": "2026-08-03T00:00:00.000Z", "memberCount": 4],
+            ["id": "preview-album-2", "title": "立山と黒部", "createdAt": "2026-07-01T00:00:00.000Z", "memberCount": 1],
+        ]
+        if parts.count == 1 { return .json(["albums": albums]) }
+        guard parts.count == 2, let album = albums.first(where: { $0["id"] as? String == parts[1] }) else { return nil }
+        let inside = parts[1] == "preview-album-1" ? photos : []
+        return .json(["album": album, "photos": inside, "next": NSNull()])
+    }
+
     /// `/groups` の答え。知らない口は nil（ふだんの 503 へ）。`names` は名前の表（見本の相手とフォロー中の人）
     static func groupReply(method: String, parts: [String], json: [String: Any], me: String, now: Date,
                            names: [String: String], albumSample: [[String: Any]] = [],

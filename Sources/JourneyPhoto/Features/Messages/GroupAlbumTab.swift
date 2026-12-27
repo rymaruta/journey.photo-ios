@@ -48,27 +48,6 @@ enum GroupAlbumRules {
         for photo in photos where !ids.contains(photo.id) { ids.append(photo.id) }
         return Array(ids.prefix(announceMax))
     }
-
-    /// 空の頁（見せられない写真ばかり）が続いたときに、続けて読む回数の上限（サーバーも1回に読む数に上限がある）
-    static let emptyPageFollowMax = 3
-
-    /// 読み直した最初の頁に、前に読んでいた続きをつなぐ（札を開き直しても、下の方の写真と見ていた位置を失わない）。
-    ///
-    /// 🔴 **つなぎ目は写真の id で探す**（2026-12-11 確かめ役。前は「前の最初の頁の枚数」で切っていて、新しい写真が増えると
-    /// 最初の頁から押し出された写真が抜けた）。新しい最初の頁の最後の写真を前の並びで探し、その後ろだけをつなぐ。
-    /// 見つからなければ（前の並びと重ならない）、新しい最初の頁だけにする（抜けた写真を、続きで読み直せる形に戻す）。
-    /// 最初の頁で全部（`firstNext` が無い）なら、それだけ。重なった写真は1枚にする
-    static func merged(first: [Photo], firstNext: String?, previous: [Photo], previousNext: String?)
-        -> (photos: [Photo], next: String?) {
-        guard firstNext != nil, let anchor = first.last?.id,
-              let at = previous.firstIndex(where: { $0.id == anchor }) else { return (first, firstNext) }
-        let rest = previous[previous.index(after: at)...]
-        guard !rest.isEmpty else { return (first, firstNext) }
-        var seen = Set(first.map(\.id))
-        var joined = first
-        for photo in rest where seen.insert(photo.id).inserted { joined.append(photo) }
-        return (joined, previousNext)
-    }
 }
 
 /// 写真の側の中身（会話の画面が持つ。札を替えても、読めた写真と見ていた位置を失わない）
@@ -120,50 +99,30 @@ final class GroupAlbumModel: ObservableObject {
         }
     }
 
-    /// 下の端まで来た: 続きの頁を読む。続きは**手元の並びの最後の写真**より古いものから。
-    /// 新しく並んだ写真が0枚（見せられない写真ばかり・重なりを除いたら0枚）なら、空の頁と同じく続けて読む（上限まで）
+    /// 下の端まで来た: 続きの頁を読む（`AlbumPaging.more`）
     func loadMore(_ groupId: String, groups: GroupService) async {
         guard next != nil, !loadingMore, phase == .loaded else { return }
         loadingMore = true
         moreFailed = false
         defer { loadingMore = false }
-        var before = photos.last?.id ?? next
-        for _ in 0...GroupAlbumRules.emptyPageFollowMax {
-            guard let cursor = before else { break }
-            let more: GroupAlbumPage
-            do {
-                more = try await groups.album(groupId, before: cursor)
-            } catch {
-                if !Task.isCancelled { moreFailed = true }
-                break
-            }
-            guard more.album != nil else { break }
-            var seen = Set(photos.map(\.id))
-            let added = more.photos.filter { seen.insert($0.id).inserted }
-            photos += added
-            next = more.next
-            // 次に読むのはサーバーが読み終えた位置から（同じ所を読み直さない）
-            before = more.next
-            if !added.isEmpty { break }
+        let more = await AlbumPaging.more(.init(photos: photos, next: next)) { before in
+            let page = try await groups.album(groupId, before: before)
+            return page.album == nil ? nil : .init(photos: page.photos, next: page.next)
         }
+        photos = more.page.photos
+        next = more.page.next
+        moreFailed = more.failed
         refreshCount()
     }
 
-    /// 最初の頁が空（見せられない写真ばかり）で続きがあれば、見せる前に読み進める（上限まで）。
-    /// 空のまま見せると「まだ写真がありません」で止まる（2026-12-11 確かめ役）。
-    /// 空の頁のまま続きを読めなかったら投げる（呼ぶ側が失敗と「もう一度」を出す）
+    /// 最初の頁が空で続きがあれば、見せる前に読み進める（`AlbumPaging.filled`）
     func filled(_ first: GroupAlbumPage, groupId: String, groups: GroupService) async throws -> GroupAlbumPage {
-        guard first.album != nil, first.photos.isEmpty, first.next != nil else { return first }
-        var next = first.next
-        var found: [Photo] = []
-        for _ in 0..<GroupAlbumRules.emptyPageFollowMax {
-            guard let before = next else { break }
+        guard first.album != nil else { return first }
+        let page = try await AlbumPaging.filled(.init(photos: first.photos, next: first.next)) { before in
             let more = try await groups.album(groupId, before: before)
-            found = more.photos
-            next = more.next
-            if !found.isEmpty { break }
+            return .init(photos: more.photos, next: more.next)
         }
-        return GroupAlbumPage(album: first.album, photos: found, next: next, announcedCount: first.announcedCount)
+        return GroupAlbumPage(album: first.album, photos: page.photos, next: page.next, announcedCount: first.announcedCount)
     }
 
     /// 投稿の画面が全部を送り終えた: 上がった写真を1回だけ会話に知らせ、格子を読み直す
@@ -183,7 +142,7 @@ final class GroupAlbumModel: ObservableObject {
     }
 
     private func show(_ first: GroupAlbumPage) {
-        let joined = GroupAlbumRules.merged(first: first.photos, firstNext: first.next, previous: photos, previousNext: next)
+        let joined = AlbumPaging.merged(first: .init(photos: first.photos, next: first.next), previous: .init(photos: photos, next: next))
         albumId = first.album?.id
         photos = joined.photos
         next = joined.next
