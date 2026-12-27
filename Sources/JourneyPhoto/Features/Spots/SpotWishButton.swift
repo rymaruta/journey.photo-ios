@@ -12,6 +12,7 @@ struct SpotWishButton<Face: View>: View {
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var wishlist: WishlistStore
     @ToastSender private var toasts
+    @Environment(\.tabMovesReachable) private var tabMovesReachable
 
     var body: some View {
         let key = SavedSpotKey.official(spot.slug)
@@ -19,7 +20,8 @@ struct SpotWishButton<Face: View>: View {
         Button {
             Task {
                 let outcome = await WishlistSync.toggle(key, store: wishlist, service: environment.savedSpots)
-                if let notice = WishlistSync.notice(for: outcome) { toasts.show(notice.text, kind: notice.kind) }
+                WishlistSync.tell(outcome, key: key, store: wishlist, service: environment.savedSpots,
+                                  toasts: toasts, tabMoves: tabMovesReachable)
             }
         } label: {
             face(wanted)

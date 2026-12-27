@@ -69,6 +69,24 @@ enum SpotWants {
         }
     }
 
+    /// 県の一覧に「今月いちばん行きたい」を出すかを、**一覧を出す前に1度だけ**決める（2026-12-27。前は一覧が出たあとに
+    /// 頭へ差し込まれ、見ていた行が下がった）。`longestWait` までに数が届かなければ、この回は出さずに一覧を先に出す。
+    /// 遅れて届いた数は `SpotWantsService` が覚えるので、次に開いたときに出る
+    struct ListTop: Equatable {
+        /// 数を待つ上限（秒）。小さな JSON 1つなので、ふつうはこれより早く届く
+        static let longestWait: TimeInterval = 0.6
+
+        private(set) var file: File?
+        private(set) var isDecided = false
+
+        /// 届いた数（読めなければ nil）か、待つ上限（nil）で決める。決めたあとの分は捨てる
+        mutating func decide(_ file: File?) {
+            guard !isDecided else { return }
+            self.file = file
+            isDecided = true
+        }
+    }
+
     /// 県の一覧の頭の「今月いちばん行きたい」3つ（その県の撮影スポットのうち、数の多い順）
     static func areaTop(_ file: File?, slugs: [String], limit: Int = 3) -> [Entry] {
         guard let file else { return [] }

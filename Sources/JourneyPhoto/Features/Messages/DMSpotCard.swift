@@ -25,6 +25,7 @@ struct DMSpotCard: View {
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var wishlist: WishlistStore
     @ToastSender private var toasts
+    @Environment(\.tabMovesReachable) private var tabMovesReachable
 
     private typealias Phase = DMSpotCardPhase
     /// 読み終えた中身から始める（`DMSpotCardMemory`）。作り直した行で読み込み中の灰色が一瞬出ず、
@@ -106,7 +107,8 @@ struct DMSpotCard: View {
                 Task {
                     let outcome = await WishlistSync.set(key, wanted: true, store: wishlist,
                                                          service: environment.savedSpots)
-                    if let notice = WishlistSync.notice(for: outcome) { toasts.show(notice.text, kind: notice.kind) }
+                    WishlistSync.tell(outcome, key: key, store: wishlist, service: environment.savedSpots,
+                                      toasts: toasts, tabMoves: tabMovesReachable)
                 }
             } label: {
                 DMSpotCardWishLabel(wanted: wanted)
