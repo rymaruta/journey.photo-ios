@@ -168,6 +168,36 @@ enum TripNow {
         return next
     }
 
+    /// 6秒の「元に戻す」の帯で戻す先（押す前の進み具合と、いま居た所）と、帯の文。読み上げにも同じ文を送る
+    struct Undo: Equatable {
+        let id = UUID()
+        let text: String
+        let before: Progress
+        let here: Here?
+    }
+
+    /// 進み具合を変える操作の結果
+    struct Step: Equatable {
+        let progress: Progress
+        let here: Here?
+        let undo: Undo
+    }
+
+    /// 行を押した・「最後の場所に戻す」。何も変わらない（もう次の）行は nil（帯も出さない）。
+    /// 着いた時刻と飛ばした印も消えるので、うっかり押しても戻せるようにする（2026-12-27）
+    static func pickingNext(_ index: Int, _ stops: [Stop], _ progress: Progress, here: Here?) -> Step? {
+        let next = makingNext(index, stops, progress)
+        guard next != progress else { return nil }
+        return Step(progress: next, here: nil, undo: Undo(text: madeNextText(stops[index].name), before: progress, here: here))
+    }
+
+    /// 「飛ばす」。いま居る所の案内はそのまま
+    static func leavingOut(_ index: Int, _ stops: [Stop], _ progress: Progress, here: Here?) -> Step? {
+        let next = skipping(index, stops, progress)
+        guard next != progress else { return nil }
+        return Step(progress: next, here: here, undo: Undo(text: skippedText(stops[index].name), before: progress, here: here))
+    }
+
     // MARK: - どの札を出すか（2026-12-22）
 
     /// いま居る所＝最後に「着いた」を押した場所と、押した時刻。**位置は見ない**（「着いた」を押した所だけ）
@@ -378,6 +408,8 @@ enum TripNow {
     static var skipTitle: String { L("飛ばす", "Skip") }
     static var skipHint: String { L("行かないことにして、その次の場所に進みます", "Leaves this stop out and moves on to the one after it") }
     static func skippedText(_ name: String) -> String { L("\(name)を飛ばしました", "Skipped \(name)") }
+    /// 行を押して次の場所を替えたときの帯
+    static func madeNextText(_ name: String) -> String { L("\(name)を次の場所にしました", "\(name) is now your next stop") }
     static var directionsTitle: String { L("経路", "Directions") }
 
     static var doneTitle: String { L("今日はここまで", "That's everything for today") }

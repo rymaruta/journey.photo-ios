@@ -27,8 +27,8 @@ struct TripNowView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     /// 着いた場所、飛ばした場所、着いた時刻
     @State private var progress = TripNow.Progress()
-    /// 「飛ばしました」の帯（元に戻すの戻り先を持つ・6秒）
-    @State private var skipped: Skipped?
+    /// 飛ばした・行を押して次の場所を替えた、のあとの「元に戻す」の帯（戻り先を持つ・6秒）
+    @State private var undo: TripNow.Undo?
     /// 「経路」から開く画面
     @State private var routeRequest: SpotRouteRequest?
     /// いま居る所（最後に「着いた」を押した場所）
@@ -38,12 +38,6 @@ struct TripNowView: View {
     @State private var now = Date()
     @State private var onScreen = false
 
-    private struct Skipped: Equatable {
-        let id = UUID()
-        let name: String
-        let before: TripNow.Progress
-        let here: TripNow.Here?
-    }
     /// 今日の道順（`stops` の番号・`TripNow.route`）と、その間の区間
     private struct Route {
         let order: [Int]
@@ -118,9 +112,9 @@ struct TripNowView: View {
         }
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 0) {
-                if let skipped {
-                    JPUndoBar(text: TripNow.skippedText(skipped.name), undoTitle: L("元に戻す", "Undo"),
-                              identifier: "tripNow.skip.undo") { undoSkip(skipped) }
+                if let undo {
+                    JPUndoBar(text: undo.text, undoTitle: L("元に戻す", "Undo"),
+                              identifier: "tripNow.skip.undo") { setProgress(undo.before, here: undo.here) }
                 }
                 SpotTalkBand(screen: TripNowHereCard.talkScreen)
                 postButton.viewTypeBoundary()
@@ -171,11 +165,11 @@ struct TripNowView: View {
             if !isOffline { travel.request(route.legs) }
         }
         // 「元に戻す」の帯は6秒で消える
-        .task(id: skipped) {
-            guard skipped != nil else { return }
+        .task(id: undo) {
+            guard undo != nil else { return }
             try? await Task.sleep(nanoseconds: UInt64(ToastCenter.undoDuration * 1_000_000_000))
             guard !Task.isCancelled else { return }
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { skipped = nil }
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { undo = nil }
         }
     }
 
@@ -184,7 +178,7 @@ struct TripNowView: View {
     }
 
     private func readProgress(_ day: TripNowDay) {
-        if skipped != nil { skipped = nil }
+        if undo != nil { undo = nil }
         progress = TripNowProgress.shared.progress(planId: day.planId, ymd: day.ymd, stops: day.stops)
         here = TripNowProgress.shared.here(planId: day.planId, ymd: day.ymd)
     }
@@ -683,28 +677,28 @@ struct TripNowView: View {
 
     /// 行を押した・「最後の場所に戻す」: その場所を次にする。何も変わらない（もう次の）行は、下げてある札を開く
     private func makeNext(_ index: Int) {
-        let next = TripNow.makingNext(index, day.stops, progress)
-        guard next != progress else { return setShowsNext(true) }
-        setProgress(next, here: nil)
+        guard let step = TripNow.pickingNext(index, day.stops, progress, here: here) else { return setShowsNext(true) }
+        take(step)
     }
 
-    /// 「飛ばす」: 行かないことにして、その次の場所へ進む。いま居る所の案内はそのまま
+    /// 「飛ばす」: 行かないことにして、その次の場所へ進む
     private func skip(_ row: TripNow.Row) {
-        let undo = Skipped(name: row.stop.name, before: progress, here: here)
-        setProgress(TripNow.skipping(row.index, day.stops, progress), here: here)
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { skipped = undo }
-        UIAccessibility.post(notification: .announcement, argument: TripNow.skippedText(row.stop.name))
+        guard let step = TripNow.leavingOut(row.index, day.stops, progress, here: here) else { return }
+        take(step)
     }
 
-    private func undoSkip(_ undo: Skipped) {
-        setProgress(undo.before, here: undo.here)
+    /// 進み具合を替えて、「元に戻す」の帯を出す（帯は下に出るので、読み上げでも伝える）
+    private func take(_ step: TripNow.Step) {
+        setProgress(step.progress, here: step.here)
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { undo = step.undo }
+        UIAccessibility.post(notification: .announcement, argument: step.undo.text)
     }
 
     private func setProgress(_ next: TripNow.Progress, here nextHere: TripNow.Here?) {
         withAnimation(.easeOut(duration: 0.2)) {
             progress = next
             // 次の操作をしたら、前の「元に戻す」は出しておかない（古い進み具合へ戻さない）
-            skipped = nil
+            undo = nil
             here = nextHere
             showsNext = false
         }
