@@ -2,6 +2,56 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.6.34",
+      "date": "2026-12-28",
+      "items": [
+        {
+          "symbol": "square.and.pencil",
+          "title": {
+            "ja": "旅の下書きを投稿の画面から",
+            "en": "Trip drafts where you post"
+          },
+          "detail": {
+            "ja": "旅から帰ると用意される「旅の下書き」を、投稿の写真の一覧の上から開けます。写真を選ぶと、そのまま投稿に並びます。",
+            "en": "Open the trip drafts made after you travel from the top of the photo list when you post. The photos you pick go straight into your post."
+          }
+        },
+        {
+          "symbol": "bell",
+          "title": {
+            "ja": "お知らせとメッセージを見やすく",
+            "en": "Clearer notifications and messages"
+          },
+          "detail": {
+            "ja": "何人もが反応したお知らせに、2人の顔が並びます。メッセージの一覧は、開いたあとに行が動きにくくなりました。",
+            "en": "When several people react, the notification shows two of their faces. Your message list also shifts less after it opens."
+          }
+        },
+        {
+          "symbol": "flag",
+          "title": {
+            "ja": "「行きたい」のあとに、すぐ見る、戻す",
+            "en": "View or undo after saving a place"
+          },
+          "detail": {
+            "ja": "写真のページやマップなどで「行きたい」を押すと、知らせの「見る」で一覧へ行けます。間違えて外したときは「元に戻す」で戻せます。",
+            "en": "After you save a place on a photo page, the map and more, tap View to open your list. Removed one by mistake? Tap Undo."
+          }
+        },
+        {
+          "symbol": "key",
+          "title": {
+            "ja": "パスワードの決まりが、打ちながら分かります",
+            "en": "See password rules as you type"
+          },
+          "detail": {
+            "ja": "新規登録とパスワードの再設定で、満たした決まりに印が付きます。",
+            "en": "When you sign up or reset your password, each rule is checked off as you meet it."
+          }
+        }
+      ]
+    },
+    {
       "version": "1.6.33",
       "date": "2026-12-28",
       "items": [
@@ -34,7 +84,7 @@
     },
     {
       "version": "1.6.32",
-      "date": "2026-12-28",
+      "date": "2026-12-27",
       "items": [
         {
           "symbol": "rectangle.stack",
@@ -56,7 +106,7 @@
     },
     {
       "version": "1.6.31",
-      "date": "2026-12-28",
+      "date": "2026-12-27",
       "items": [
         {
           "symbol": "text.below.photo",
@@ -67,7 +117,7 @@
     },
     {
       "version": "1.6.30",
-      "date": "2026-12-28",
+      "date": "2026-12-27",
       "items": [
         {
           "symbol": "text.bubble",
@@ -88,7 +138,7 @@
     },
     {
       "version": "1.6.29",
-      "date": "2026-12-28",
+      "date": "2026-12-27",
       "items": [
         {
           "symbol": "bell",
@@ -109,7 +159,7 @@
     },
     {
       "version": "1.6.28",
-      "date": "2026-12-28",
+      "date": "2026-12-27",
       "items": [
         {
           "symbol": "photo",
@@ -120,7 +170,7 @@
     },
     {
       "version": "1.6.27",
-      "date": "2026-12-28",
+      "date": "2026-12-27",
       "items": [
         {
           "symbol": "plus.circle",

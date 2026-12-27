@@ -1,5 +1,6 @@
 import XCTest
 import PhotosUI
+import SwiftUI
 @testable import JourneyPhoto
 
 /// 「投稿」を押したらすぐ写真の一覧（2026-11-18 owner 採用・案 B1「投稿の入口」）。
