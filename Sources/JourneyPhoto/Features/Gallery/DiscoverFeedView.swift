@@ -91,7 +91,6 @@ struct DiscoverFeedView: View {
     @ToastSender private var toasts
     @StateObject private var location = CurrentLocation()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.dynamicTypeSize) private var typeSize
 
     @State private var arranged = DiscoverFeed.Arranged(fresh: [], seen: [])
     @State private var arrangedKey: ArrangeKey?
@@ -113,6 +112,10 @@ struct DiscoverFeedView: View {
     private static let endID = "discover-end"
     /// 撮った人の名前の行の高さ（見た目 32）と、押せる高さ 44 の差の半分
     nonisolated static let bylineTapSlack: CGFloat = (WebTheme.minTapTarget - 32) / 2
+    /// 題の行の上のすき間。名前の行の広げた当たり（下へ `bylineTapSlack`）が終わる所から始める（並びの間 4 を引いた残り）
+    nonisolated static let titleTapGap: CGFloat = bylineTapSlack - JPSpace.xxs
+    /// 題の行の当たりを、字の下へ広げる分（字の段の下の余白いっぱい。字の高さ 20 と合わせて 44）
+    nonisolated static let titleTapSlack: CGFloat = JPSpace.xl
     private var memory: DiscoverFeedMemory { DiscoverFeedMemory() }
 
     var body: some View {
@@ -377,23 +380,41 @@ struct DiscoverFeedView: View {
                     .foregroundStyle(WebTheme.muted)
                     .lineLimit(1)
                     // 2026-12-21 判断: 押せる高さは 44（`minTapTarget`）。並びの上の高さは今までの max(32, 字) のまま
-                    // （見た目を変えない。上下に広げた当たりは場所の名前の行と撮影情報の行に重なるだけ）
+                    // （見た目を変えない。上に広げた当たりは場所の名前の行に重なるだけ。下は題の行の当たりの手前で終わる）
                     .frame(minHeight: 32, alignment: .leading)
                     .padding(.vertical, Self.bylineTapSlack)
                     .contentShape(Rectangle())
                     .padding(.vertical, -Self.bylineTapSlack)
             }
             .buttonStyle(.plain)
-            // 大きな文字では撮影情報をたたむ（板 31j）
-            if !typeSize.isAccessibilitySize, let exif = PhotoMetaLine.exifLine(photo.exif) {
-                Text(exif)
-                    .font(JPFont.mono(12))
-                    .foregroundStyle(WebTheme.muted2)
-                    .lineLimit(1)
-            }
+            titleRow(photo, place: place).viewTypeBoundary()
         }
         .shadow(color: Color.black.opacity(0.4), radius: 4, x: 0, y: 1)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// 写真の題（無ければ「写真とコメント」）と「›」。押すと写真のページが開く。
+    ///
+    /// 2026-12-28 判断（1.6.31）: 撮影情報の行と入れ替えた。写真のページへの道が長押しのメニューだけで、画面に手がかりが
+    /// 無かった。撮影情報は写真のページで見られる。押せるのは字の幅だけ（余白は今までどおり、押すと写真だけになる）
+    private func titleRow(_ photo: Photo, place: String) -> some View {
+        Button { opened = .detail(photo.id) } label: {
+            HStack(spacing: JPSpace.xxs) {
+                Text(DiscoverFeed.titleLine(photo, place: place))
+                    .font(JPFont.bodyEmphasis)
+                    .lineLimit(1)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+            }
+            .foregroundStyle(Color.white)
+            .frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget - Self.titleTapSlack, alignment: .leading)
+            .modifier(DiscoverEdgeProbe(id: photo.id, side: .title, probe: probe))
+            .padding(.bottom, Self.titleTapSlack)
+            .contentShape(Rectangle())
+            .padding(.bottom, -Self.titleTapSlack)
+        }
+        .buttonStyle(.plain)
+        .padding(.top, Self.titleTapGap)
     }
 
     /// 右の列（板 31a: いいね、行きたい、行き先。間は 12）
@@ -666,6 +687,7 @@ struct DiscoverFeedView: View {
             ("DiscoverFeedView.page", D.type { (v: V, p: Photo, s: CGSize) in v.page(p, size: s) }),
             ("DiscoverFeedView.landscapeBody", D.type { (v: V, p: Photo, s: CGSize) in v.landscapeBody(p, size: s) }),
             ("DiscoverFeedView.caption", D.type { (v: V, p: Photo) in v.caption(p) }),
+            ("DiscoverFeedView.titleRow", D.type { (v: V, p: Photo, t: String) in v.titleRow(p, place: t) }),
             ("DiscoverFeedView.column", D.type { (v: V, p: Photo) in v.column(p) }),
             ("DiscoverFeedView.columnButton", D.type { (v: V, t: String) in v.columnButton(icon: t, title: t, selected: false, identifier: t) {} }),
             ("DiscoverFeedView.menu", D.type { (v: V, p: Photo) in v.menu(p) }),
@@ -771,58 +793,5 @@ private struct DiscoverPillStyle: ButtonStyle {
             .frame(minHeight: WebTheme.minTapTarget)
             .background(filled ? WebTheme.accentBackground : WebTheme.surface, in: Capsule())
             .opacity(configuration.isPressed ? 0.7 : 1)
-    }
-}
-
-
-// MARK: - UI テストのときだけ（`PreviewSession.discoverProbe`）
-
-/// 文字の段の左右の端（画面の座標）。写真ごとに覚える
-final class DiscoverProbe: ObservableObject {
-    enum Side { case caption, column }
-    @Published var captionMinX: [String: CGFloat] = [:]
-    @Published var columnMaxX: [String: CGFloat] = [:]
-}
-
-/// 場所名の段の左端と、右の列の右端を測る。UI テストのときだけ。ふだんは何も足さない
-struct DiscoverEdgeProbe: ViewModifier {
-    let id: String
-    let side: DiscoverProbe.Side
-    let probe: DiscoverProbe
-
-    func body(content: Content) -> some View {
-        if PreviewSession.discoverProbe {
-            content.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
-                switch side {
-                case .caption: probe.captionMinX[id] = frame.minX
-                case .column: probe.columnMaxX[id] = frame.maxX
-                }
-            }
-        } else {
-            content
-        }
-    }
-}
-
-/// 見えている写真の形と、文字の段の左右の端を出す見えない要素（`discover.probe`）
-private struct DiscoverProbeLabel: View {
-    @ObservedObject var probe: DiscoverProbe
-    let current: String?
-    let landscape: Bool?
-
-    var body: some View {
-        Text(".")
-            .font(.caption2)
-            .foregroundStyle(Color.clear)
-            .allowsHitTesting(false)
-            .accessibilityIdentifier("discover.probe")
-            .accessibilityValue(value)
-    }
-
-    private var value: String {
-        guard let current, let landscape else { return "none" }
-        let left = probe.captionMinX[current].map { String(Int($0.rounded())) } ?? "?"
-        let right = probe.columnMaxX[current].map { String(Int($0.rounded())) } ?? "?"
-        return "\(landscape ? "landscape" : "portrait") \(left) \(right)"
     }
 }

@@ -3,7 +3,7 @@
   "files": {
     "JourneyPhotoUITests/CreateFlowLibraryTests.swift": [9, 2, 3, 0, 0],
     "JourneyPhotoUITests/CriticalFlowTests.swift": [1, 18, 24, 0, 0],
-    "JourneyPhotoUITests/DiscoverFeedUITests.swift": [3, 1, 3, 0, 0],
+    "JourneyPhotoUITests/DiscoverFeedUITests.swift": [3, 1, 3, 0, 1],
     "JourneyPhotoUITests/JPUITestCase.swift": [1, 0, 0, 5, 1],
     "JourneyPhotoUITests/MedalViewerTests.swift": [2, 0, 1, 1, 0],
     "JourneyPhotoUITests/PerformanceTests.swift": [36, 6, 5, 0, 0],

@@ -11,13 +11,14 @@ final class DiscoverFeedTests: XCTestCase {
 
     private func photo(_ id: String, likes: Int? = nil, featured: Bool? = nil,
                        at date: String = "2026-01-01T00:00:00Z", taken: String? = nil,
-                       user: String? = "u", group: String? = nil, location: String? = nil,
+                       title: String? = nil, user: String? = "u", group: String? = nil, location: String? = nil,
                        spot: String? = nil, coords: (Double, Double)? = nil,
                        audience: String? = nil, published: Bool? = nil) throws -> Photo {
         var fields = ["\"id\":\"\(id)\"", "\"src\":\"https://x/\(id).jpg\"", "\"createdAt\":\"\(date)\""]
         if let likes { fields.append("\"likes\":\(likes)") }
         if let featured { fields.append("\"featured\":\(featured)") }
         if let taken { fields.append("\"date\":\"\(taken)\"") }
+        if let title { fields.append("\"title\":\"\(title)\"") }
         if let user { fields.append("\"userId\":\"\(user)\"") }
         if let group { fields.append("\"groupId\":\"\(group)\"") }
         if let location { fields.append("\"location\":\"\(location)\"") }
@@ -194,6 +195,46 @@ final class DiscoverFeedTests: XCTestCase {
         XCTAssertEqual(rgb?.blue, 0)
         XCTAssertNil(DiscoverFeed.rgb("nope"))
         XCTAssertNil(DiscoverFeed.rgb(nil))
+    }
+
+    // MARK: - 題の行と読み上げ
+
+    /// 題の行の字。題があればそのまま（長い題も切らずに渡す。切るのは画面）。無い・空白だけ・サーバーが入れた「無題」は「写真とコメント」
+    func testTitleLineShowsTheTitleOrAFallback() throws {
+        let fallback = L("写真とコメント", "Photo and comments")
+        XCTAssertEqual(DiscoverFeed.titleLine(try photo("a", title: " 白鳥と湖 ", location: "屈斜路湖"), place: "屈斜路湖"), "白鳥と湖")
+        let long = String(repeating: "朝の光が差しこむ", count: 20)
+        XCTAssertEqual(DiscoverFeed.titleLine(try photo("b", title: long), place: "清水寺"), long)
+        for title in [nil, "", "  ", "　", "無題", "Untitled"] {
+            XCTAssertEqual(DiscoverFeed.titleLine(try photo("c", title: title), place: "清水寺"), fallback, "\(title ?? "nil")")
+            XCTAssertEqual(DiscoverFeed.titleLine(try photo("c", title: title), place: ""), fallback, "場所も無い写真")
+        }
+    }
+
+    /// 場所の名前と同じ題は、すぐ上の行の繰り返しになるので出さない。場所の名前を含むだけの題は出す
+    func testTitleLineDoesNotRepeatThePlace() throws {
+        let fallback = L("写真とコメント", "Photo and comments")
+        XCTAssertEqual(DiscoverFeed.titleLine(try photo("a", title: "清水寺", location: "京都"), place: "清水寺"), fallback)
+        XCTAssertEqual(DiscoverFeed.titleLine(try photo("b", title: "パリ, フランス", location: "パリ, フランス"), place: "パリ"), fallback)
+        XCTAssertEqual(DiscoverFeed.titleLine(try photo("c", title: "paris"), place: "Paris"), fallback)
+        XCTAssertEqual(DiscoverFeed.titleLine(try photo("d", title: "清水寺の朝"), place: "清水寺"), "清水寺の朝")
+    }
+
+    /// 1枚の読み上げは、題が場所の名前を含むとき場所を2度読まない
+    func testSpokenDoesNotRepeatThePlace() throws {
+        let separator = L("、", ", ")
+        XCTAssertEqual(DiscoverFeed.spoken(photo: try photo("a", title: "清水寺"), place: "清水寺", byline: "あおい"),
+                       "清水寺\(separator)あおい")
+        XCTAssertEqual(DiscoverFeed.spoken(photo: try photo("b", title: "朝の舞台"), place: "清水寺", byline: "あおい"),
+                       ["清水寺", "朝の舞台", "あおい"].joined(separator: separator))
+        let untitled = DiscoverFeed.spoken(photo: try photo("c", location: "金沢"), place: "金沢", byline: "")
+        XCTAssertEqual(untitled.components(separatedBy: "金沢").count, 2, untitled)
+    }
+
+    /// 題の行は、撮った人の名前の広げた当たりが終わる所から始まり、字の段の下の余白の中で 44 に届く
+    func testTitleRowTapAreaStartsBelowTheByline() {
+        XCTAssertEqual(JPSpace.xxs + DiscoverFeedView.titleTapGap, DiscoverFeedView.bylineTapSlack)
+        XCTAssertLessThanOrEqual(DiscoverFeedView.titleTapSlack, JPSpace.xl, "当たりが1枚の下の端から出る")
     }
 
     // MARK: - 端末で覚えること

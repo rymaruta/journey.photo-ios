@@ -2,6 +2,17 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.6.31",
+      "date": "2026-12-28",
+      "items": [
+        {
+          "symbol": "text.below.photo",
+          "title": { "ja": "フィードに写真の題", "en": "Photo titles in the feed" },
+          "detail": { "ja": "ホームのフィードで、写真の題を表示します。題を押すと、写真のページが開いて、説明やコメントを読めます。撮影情報も写真のページで見られます。", "en": "The Home feed now shows each photo's title. Tap it to open the photo's page, with its description, comments, and camera info." }
+        }
+      ]
+    },
+    {
       "version": "1.6.30",
       "date": "2026-12-28",
       "items": [

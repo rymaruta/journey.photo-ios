@@ -3,7 +3,7 @@ import XCTest
 /// **ホームの発見フィード**（頁31・2026-12-16）。「一覧 | フィード」の切り替えで、全画面の写真を縦にめくる。
 ///
 /// 確かめること: (1) フィードで開くと写真のページ（無ければ空の状態）が出る (2) 上へ払うと次の写真へ進む
-/// (3) 長押しでメニューが出る (4)「一覧」に切り替えると今までのホームに戻り、「フィード」でまた戻る。
+/// (2') 題の行を押すと写真のページが開き、戻ると同じ写真 (3) 長押しでメニューが出る (4)「一覧」に切り替えると今までのホームに戻り、「フィード」でまた戻る。
 /// 公開の写真を読むので、ページが1枚も出ない回（通信の都合）は絵だけ撮って抜ける
 final class DiscoverFeedUITests: JPUITestCase {
 
@@ -28,7 +28,7 @@ final class DiscoverFeedUITests: JPUITestCase {
             app.launchArguments[index + 1] = "feed"
         }
         app.launchArguments += ["-legal.consent.version", "0"]
-        // 見えている写真の形（縦か横）と文字の段の左右の端を、見えない要素 `discover.probe` に出す
+        // 見えている写真の形（縦か横）と文字の段の左右の端、題の行の中心を、見えない要素 `discover.probe` に出す
         app.launchArguments += ["-JPDiscoverProbe", "YES"]
         app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
         app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
@@ -87,11 +87,25 @@ final class DiscoverFeedUITests: JPUITestCase {
         print("発見フィードで測った写真の形: \(shapes.sorted().joined(separator: ", "))（\(swipes)枚めくった）")
         XCTAssertTrue(shapes.contains("portrait"), "縦の写真に当たらず、縦の写真の文字の位置を確かめられていない")
         XCTAssertTrue(shapes.contains("landscape"), "横の写真に当たらず、横の写真の文字の位置を確かめられていない")
-        let nextPage = app.descendants(matching: .any).matching(identifier: "discover.page")
-            .allElementsBoundByIndex.first { $0.isHittable }
+        var nextPage = visiblePage(app)
         shoot(app, "31-発見フィード（1枚めくった）")
         if let nextPage {
             XCTAssertNotEqual(nextPage.label, firstLabel, "上へ払っても次の写真に進んでいない")
+        }
+
+        // (2') 題の行を押すと写真のページが開く。戻ると、見ていた写真のまま
+        if let title = titleRowCenter(app) {
+            let label = (nextPage ?? page).label
+            app.coordinate(withNormalizedOffset: .zero).withOffset(title).tap() // ui-ratchet:allow 画面の左上を原点にして、測った題の行の中心を押す
+            XCTAssertTrue(app.buttons["photo.like"].firstMatch.waitForExistence(timeout: 10),
+                          "題の行を押しても写真のページが開かない")
+            shoot(app, "31-発見フィード（題を押した先）")
+            app.navigationBars.buttons["BackButton"].firstMatch.tap()
+            XCTAssertTrue(pollUntil(timeout: 10, what: "写真のページから戻る") { visiblePage(app)?.label == label },
+                          "戻ったら、見ていた写真と違う")
+            nextPage = visiblePage(app)
+        } else {
+            XCTAssertNil(nextPage, "写真のページなのに題の行が出ていない")
         }
 
         // (3) 長押しでメニュー
@@ -145,6 +159,20 @@ private extension DiscoverFeedUITests {
         return only.minY
     }
 
+    /// 見えている写真のページ（ほかの頁や画面の裏にあるものは数えない）
+    func visiblePage(_ app: XCUIApplication) -> XCUIElement? {
+        app.descendants(matching: .any).matching(identifier: "discover.page")
+            .allElementsBoundByIndex.first { $0.isHittable }
+    }
+
+    /// 見えている写真の題の行の中心（画面の座標）。写真のページでなければ nil
+    func titleRowCenter(_ app: XCUIApplication) -> CGVector? {
+        let value = app.descendants(matching: .any)["discover.probe"].firstMatch.value as? String ?? ""
+        let numbers = value.split(separator: " ").suffix(2).compactMap { Double($0) }
+        guard numbers.count == 2, let x = numbers.first, let y = numbers.last else { return nil }
+        return CGVector(dx: x, dy: y)
+    }
+
     /// 見えている写真の、場所名の段の左端と右の列の右端が、画面の左右の余白（16pt）の内側か。写真の形を `shapes` に足す
     func assertTextInsideMargins(_ app: XCUIApplication, when: String, shapes: inout Set<String>,
                                  file: StaticString = #filePath, line: UInt = #line) {
@@ -155,7 +183,7 @@ private extension DiscoverFeedUITests {
         }
         let parts = value.split(separator: " ").map(String.init)
         // 新しい写真が尽きたところのページ（文字の段が無い）は数えない
-        guard parts.count == 3, let left = Double(parts[1]), let right = Double(parts[2]) else { return }
+        guard parts.count == 5, let left = Double(parts[1]), let right = Double(parts[2]) else { return }
         shapes.insert(parts[0])
         let width = Double(app.frame.width)
         XCTAssertGreaterThanOrEqual(left, 16 - 1, "\(when)（\(parts[0])）: 場所名が左の余白の外に出ている（左端 \(left)）",
