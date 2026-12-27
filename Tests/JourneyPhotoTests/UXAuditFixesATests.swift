@@ -214,9 +214,9 @@ final class UXAuditFixesATests: XCTestCase {
 
     func testEmptySpotCardDoesNotSayZero() async throws {
         let spot = try AppSources.code("Sources/JourneyPhoto/Features/Spots/OfficialSpotView.swift")
-        let card = slice(spot, from: "if showsEmptyPhotosCard {", to: "postButton")
+        let card = slice(spot, from: "private var emptyPhotosCard: some View {", to: "postButton")
         XCTAssertFalse(card.contains("\\(linked.count)"), "0枚の札の見出しが「（0）」と言う")
-        XCTAssertTrue(spot.contains("Label(Self.postLabel(hasLinked: !linked.isEmpty), systemImage: \"camera\")"))
+        XCTAssertTrue(spot.contains("Label(Self.postLabel(hasLinked: !photosStage.invitesFirst(shown: linked.count)), systemImage: \"camera\")"))
     }
 
     func testHomeShelfCreditIsGentleButStillSaysSource() async {

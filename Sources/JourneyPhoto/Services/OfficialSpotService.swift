@@ -839,10 +839,15 @@ actor OfficialSpotService {
     /// **索引と同じ読み方**（控え 60秒 → 条件付きの通信 → 圏外・5xx・HTML・壊れた中身は前回の控え →
     /// 404 は控えも消して空）。読めなければ空の表（`spotId` だけで引く・写真の機能は止めない）。
     /// この端末で本人が外した・戻した分（`noteSpotAuto`）を重ねて返す
-    func fetchPhotoLinks() async -> SpotPhotoLinks {
-        let data = await fetchSmallFile("spot-photo-links.json") { SpotPhotoLinks.decode($0) != nil }
-        let table = data.flatMap(SpotPhotoLinks.decode) ?? .empty
-        return table.with(autoOverrides)
+    func fetchPhotoLinks() async -> SpotPhotoLinks { await readPhotoLinks().table }
+
+    /// 上と同じ読み方で、**表を読めたか**も返す（2026-12-27 札 #1099）。圏外や 5xx で前の控えも無い回は `isKnown` が false
+    /// ——空の表と同じに扱うと、写真のある観光スポットで「まだ写真がありません」と言ってしまう。404（表を下げた）は読めた扱い。
+    /// `retry` は「もう一度」を押した回: 読めなかった控え（60秒）を飛ばして通信する
+    func readPhotoLinks(retry: Bool = false) async -> (table: SpotPhotoLinks, isKnown: Bool) {
+        let file = await readSmallFile("spot-photo-links.json", retry: retry) { SpotPhotoLinks.decode($0) != nil }
+        let table = file.data.flatMap(SpotPhotoLinks.decode) ?? .empty
+        return (table.with(autoOverrides), file != .unread)
     }
 
     /// 投稿画面が候補を選ぶ索引（`SpotMatcher`・約 400KB・圧縮して配られる）。読めなければ nil
@@ -867,56 +872,76 @@ actor OfficialSpotService {
         autoOverrides[photoId] = override
     }
 
-    /// 小さな静的 JSON の読み終えた中身（nil は「無い・読めない」）と、使い回せる時刻
-    private var smallFiles: [String: (data: Data?, until: Date)] = [:]
+    /// 小さな静的 JSON を読んだ結果
+    private enum SmallFile: Equatable, Sendable {
+        case loaded(Data)
+        /// 置いていない（404）
+        case missing
+        /// 読めなかった（圏外、5xx、壊れた中身）。前の控えも無い
+        case unread
+
+        var data: Data? {
+            if case .loaded(let data) = self { return data }
+            return nil
+        }
+    }
+
+    /// 小さな静的 JSON の読み終えた結果と、使い回せる時刻
+    private var smallFiles: [String: (file: SmallFile, until: Date)] = [:]
     /// 走っている読み込み（名前ごとに1本だけ・呼んだ側の取り消しを受けない・`fetchAliases` と同じ理由）
-    private var smallLoads: [String: Running<Data?>] = [:]
+    private var smallLoads: [String: Running<SmallFile>] = [:]
 
     /// 索引の隣の小さな JSON を読む。`isValid` を通った中身だけを控え、返す。
     /// 電波が弱い回に前回の控えを先に返すのは索引と同じ（地図のピンは、索引と写真の結びの表がそろってから出る）
     private func fetchSmallFile(_ name: String, isValid: @escaping @Sendable (Data) -> Bool) async -> Data? {
-        if let hit = smallFiles[name], hit.until > Date() { return hit.data }
+        await readSmallFile(name, isValid: isValid).data
+    }
+
+    private func readSmallFile(_ name: String, retry: Bool = false,
+                               isValid: @escaping @Sendable (Data) -> Bool) async -> SmallFile {
+        if let hit = smallFiles[name], hit.until > Date(), !(retry && hit.file == .unread) { return hit.file }
         let store = SpotSnapshotStore(fileName: "\(feedSnapshotPrefix)-\(name)")
-        let running: Running<Data?>
+        let running: Running<SmallFile>
         if let current = smallLoads[name] {
             running = current
         } else {
             let fileURL = url.deletingLastPathComponent().appendingPathComponent(name)
             running = Running(task: Task {
                 await self.beforeRequest?()
-                let data = await Self.loadSmallFile(fileURL, store: store, session: self.session, isValid: isValid)
+                let file = await Self.loadSmallFile(fileURL, store: store, session: self.session, isValid: isValid)
                 self.smallLoads[name] = nil
-                self.smallFiles[name] = (data, Date().addingTimeInterval(Self.cacheLifetime))
-                return data
+                self.smallFiles[name] = (file, Date().addingTimeInterval(Self.cacheLifetime))
+                return file
             })
             smallLoads[name] = running
         }
-        if let result = await running.result(within: slowWait) { return (try? result.get()) ?? nil }
+        if let result = await running.result(within: slowWait) { return (try? result.get()) ?? .unread }
         // 待っている間に読み終えていれば、それが正（404 で下げたものを控えから出さない）
-        if let hit = smallFiles[name], hit.until > Date() { return hit.data }
-        if let previous = store.loadData(), isValid(previous) { return previous }
-        return (try? await running.task.value) ?? nil
+        if smallLoads[name] == nil, let hit = smallFiles[name], hit.until > Date() { return hit.file }
+        if let previous = store.loadData(), isValid(previous) { return .loaded(previous) }
+        return (try? await running.task.value) ?? .unread
     }
 
     /// 読み方は古い置き場（`fetchLegacyIndex`）と同じ:
     ///   - 304 → 控え ／ 200 で読める → 控えて返す
-    ///   - 404 → 控えも消して nil（下げたものを圏外で出し続けない）
-    ///   - 5xx・HTML（キャプティブポータル）・壊れた中身・圏外 → 前回の控え（無ければ nil）
+    ///   - 404 → 控えも消して `.missing`（下げたものを圏外で出し続けない）
+    ///   - 5xx・HTML（キャプティブポータル）・壊れた中身・圏外 → 前回の控え（無ければ `.unread`）
     private static func loadSmallFile(_ fileURL: URL, store: SpotSnapshotStore, session: URLSession,
-                                      isValid: @escaping @Sendable (Data) -> Bool) async -> Data? {
-        let previous: @Sendable () -> Data? = { store.loadData().flatMap { isValid($0) ? $0 : nil } }
+                                      isValid: @escaping @Sendable (Data) -> Bool) async -> SmallFile {
+        let previousData: @Sendable () -> Data? = { store.loadData().flatMap { isValid($0) ? $0 : nil } }
+        let previous: () -> SmallFile = { previousData().map(SmallFile.loaded) ?? .unread }
         do {
             let outcome: ConditionalGet.Outcome<Data> = try await ConditionalGet.fetch(
                 fileURL, session: session, validators: store.validators
-            ) { previous() }
+            ) { previousData() }
             switch outcome {
             case .notModified(let data):
-                return data
+                return .loaded(data)
             case .fetched(let data, let response):
                 guard let http = response as? HTTPURLResponse else { return previous() }
                 if http.statusCode == 404 {
                     store.clear()
-                    return nil
+                    return .missing
                 }
                 guard (200..<300).contains(http.statusCode), !isHTML(http) else { return previous() }
                 guard isValid(data) else {
@@ -926,7 +951,7 @@ actor OfficialSpotService {
                     return previous()
                 }
                 store.save(data, validator: HTTPValidator(response: http))
-                return data
+                return .loaded(data)
             }
         } catch {
             return previous()

@@ -8,7 +8,8 @@ extension SearchView {
     var quizSection: some View {
         if let quiz {
             NavigationLink {
-                DailyQuizView(photos: model.everything)
+                DailyQuizView(photos: model.everything,
+                              photosKnown: SpotScreen.photosKnown(loadFailed: model.loadFailed || !model.hasLoaded, photos: model.everything))
             } label: {
                 TopCardFace(eyebrow: L("今日の一問", "DAILY QUIZ"), eyebrowLabel: L("今日の一問", "Today's question"),
                             title: L("この写真はどこ？", "Where is this?"),
