@@ -10845,11 +10845,13 @@ final class ScreenshotTests: JPUITestCase {
         let probe = app.descendants(matching: .any)["home.feed.probe"].firstMatch
         _ = app.buttons["feed.photo"].firstMatch.waitForExistence(timeout: 20)
         var index = 0
+        var photoId: String?
         if probe.waitForExistence(timeout: 10), let value = probe.value as? String {
             var fields: [String: Int] = [:]
             for pair in value.split(separator: " ") {
                 let kv = pair.split(separator: "=", maxSplits: 1)
                 if kv.count == 2, let n = Int(kv[1]) { fields[String(kv[0])] = n }
+                if kv.count == 2, kv[0] == "newestOtherId", kv[1] != "-" { photoId = String(kv[1]) }
             }
             if let other = fields["newestOther"], other >= 0 {
                 index = other
@@ -10858,7 +10860,9 @@ final class ScreenshotTests: JPUITestCase {
             }
             XCTContext.runActivity(named: "新着の札: index=\(index) probe=\(value)") { _ in }
         }
-        let photo = app.buttons.matching(identifier: "feed.photo").element(boundBy: index)
+        // 写真の id で選ぶ。番号は、送って上へ消えた札が片づくとずれる（2026-12-27・Mac run 52049250081）
+        let tiles = app.buttons.matching(identifier: "feed.photo")
+        let photo = photoId.map { tiles.matching(NSPredicate(format: "value == %@", $0)).firstMatch } ?? tiles.element(boundBy: index)
         let lowPoint = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
         let highPoint = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
         var pushes = 0

@@ -79,6 +79,9 @@ final class HomeFeedTests: XCTestCase {
         XCTAssertEqual(HomeFeedPageMemo.newestOtherTile(rows, latest: latest, viewerId: "me"), 2,
                        "自分の写真の札を「新着の作者」の札にした（自分の輪を開いてしまう）")
         XCTAssertNil(HomeFeedPageMemo.newestOtherTile(rows, latest: [mine], viewerId: "me"))
+        // 番号は送るとずれるので、UI テストは写真の id で札を選ぶ（2026-12-27）
+        XCTAssertEqual(HomeFeedPageMemo.newestOtherPhotoId(rows, latest: latest, viewerId: "me"), "theirs")
+        XCTAssertNil(HomeFeedPageMemo.newestOtherPhotoId(rows, latest: [mine], viewerId: "me"))
     }
 
     /// 🔴 Mac の回 1239: 「ホーム」を押して頭へ戻る目印は、上の余白（8）の**外**（中身のいちばん上）。

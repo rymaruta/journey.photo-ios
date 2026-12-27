@@ -89,7 +89,9 @@ struct PhotoViewerView: View {
                     // 動かすのは見ている1枚だけ
                     DetailPullFollow(drag: shown ? pull : stillHolder.drag, part: .photo, reduceMotion: reduceMotion,
                                      content: RemoteImage(url: photo.detailImageURL, contentMode: .fit,
-                                                          onLayout: { size in fitted[offset] = size })
+                                                          onLayout: { size in fitted[offset] = size },
+                                                          // 「もう一度」は、小さい写真も出せないときだけ出る
+                                                          allowsManualRetry: true, smallPhoto: photo.smallPhoto)
                         // **拡大・移動は見ている1枚にだけ掛ける**（送りの途中で隣が拡大されて見えない）
                         .scaleEffect(shown ? zoom.liveScale(pinch: pinch) : 1)
                         .offset(x: shown ? Double(liveOffset.width) : 0, y: shown ? Double(liveOffset.height) : 0),

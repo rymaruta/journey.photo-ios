@@ -615,6 +615,7 @@ struct GalleryView: View {
         "pages=\(model.loadedPageCount) following=\(rows.following.count) main=\(rows.lead.count + rows.rest.count)"
             + " more=\(rows.truncated || model.hasMorePages) firstLatest=\(rows.firstLatestTile ?? -1)"
             + " newestOther=\(HomeFeedPageMemo.newestOtherTile(rows, latest: latest, viewerId: auth.userId) ?? -1)"
+            + " newestOtherId=\(HomeFeedPageMemo.newestOtherPhotoId(rows, latest: latest, viewerId: auth.userId) ?? "-")"
             + " top=\(String(format: "%.2f", Double(top))) topCardsAway=\(topCardsAway)"
             + " " + HomeFeedPageMemo.freshProbe(rows, now: model.freshClock)
     }
@@ -1082,6 +1083,14 @@ final class HomeFeedPageMemo {
         return (rows.following + rows.lead + rows.rest).firstIndex { owner($0.cover) == author }
     }
 
+    /// 同じ札の写真の id（`home.feed.probe` の `newestOtherId`。札の側は `feedProbe` のときだけ値に id を持つ）。
+    ///
+    /// 2026-12-27 判断: 何枚目かだけでは選べない。遅れて作る並び（`LazyVStack`）は、送って上へ消えた札を片づけるので、
+    /// 札が下にある日は番号がずれ、別の人の写真を開いて `testCapturesProfileColorRingOnUserPage` が落ちた（Mac run 52049250081）
+    static func newestOtherPhotoId(_ rows: Rows, latest: [Photo], viewerId: String?) -> String? {
+        newestOtherTile(rows, latest: latest, viewerId: viewerId).map { (rows.following + rows.lead + rows.rest)[$0].cover.id }
+    }
+
     /// UI テストのときだけ（`home.feed.probe`）: 2.・3. の並び（1. を除く）で、72 時間以内の投稿の札が上から何枚目か
     /// （0 から・`freshTiles=1,4,7`）と、その数（`freshMain`）。新しい投稿が 2・5・8 番目に来たかを数で見る（札 #537 案1）
     static func freshProbe(_ rows: Rows, now: Date) -> String {
@@ -1361,6 +1370,7 @@ extension GalleryView {
             ("JPUndoBar", JPUndoBar.Body.self),
             ("DownsampledRemoteImage", DownsampledRemoteImage.Body.self),
             ("EmptyState", EmptyState.Body.self),
+            ("SmallPhotoLayer", SmallPhotoLayer.Body.self),
         ]
         let parts = [
             JPStateBand.typeSegments(), HomeSideSwitch.typeSegments(), DiscoverFeedView.typeSegments(), StoriesRow.typeSegments(),
