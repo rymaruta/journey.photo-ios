@@ -114,6 +114,7 @@ struct MapWishlistSheet: View {
                 TripPlanDetailView(planId: planId, model: plans)
             }
         }
+        .viewTypeBoundary()   // 行き先と知らせを足した分、型の入れ子を深くしない（`ScreenTypeStackTests` の上限 24）
         .sheetToasts(tabMoves: false)
         .jpSheetDetents([.medium, .large], selection: $detent)
         .presentationDragIndicator(.visible)
