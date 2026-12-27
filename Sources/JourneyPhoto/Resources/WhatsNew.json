@@ -2,6 +2,17 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.6.27",
+      "date": "2026-12-28",
+      "items": [
+        {
+          "symbol": "plus.circle",
+          "title": { "ja": "写真がまだ無い画面から、すぐ投稿へ", "en": "Post right from empty screens" },
+          "detail": { "ja": "お知らせ、乗車券の写真選び、手持ちのラベルがまだ空のとき、その場から写真を投稿できます。「行きたい」などを押した結果の知らせも、隠れずに見えるようになりました。", "en": "When Activity, your ticket photos, or your label pocket is empty, you can post a photo right there. Messages about saving a place no longer hide behind the screen." }
+        }
+      ]
+    },
+    {
       "version": "1.6.26",
       "date": "2026-12-27",
       "items": [

@@ -34,6 +34,7 @@ struct MapWishlistSheet: View {
 
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var auth: AuthStore
+    @State private var findingSpots = false
     @ToastSender private var toasts
 
     @State private var tab: MapWishlistSheetText.Tab
@@ -105,10 +106,16 @@ struct MapWishlistSheet: View {
                 }
             }
             .navigationDestination(isPresented: $showAllPlans) { TripPlansView() }
+            // シートの中に積む（地図の札はもう前にあり、`openMap` では何も起きない）。「行きたい」を押して戻ると一覧に並ぶ
+            .navigationDestination(isPresented: $findingSpots) {
+                PrefectureGridView(spots: officialSpots, photos: photos, photosKnown: photosKnown)
+            }
             .navigationDestination(item: $openedPlanId) { planId in
                 TripPlanDetailView(planId: planId, model: plans)
             }
         }
+        .viewTypeBoundary()   // 行き先と知らせを足した分、型の入れ子を深くしない（`ScreenTypeStackTests` の上限 24）
+        .sheetToasts(tabMoves: false)
         .jpSheetDetents([.medium, .large], selection: $detent)
         .presentationDragIndicator(.visible)
         .presentationBackground(WebTheme.sheet)
@@ -126,6 +133,7 @@ struct MapWishlistSheet: View {
         // 先の画面を開いたら全部の高さにする（半分のまま日程や地図を読ませない）
         .onChange(of: showMap) { _, shown in if shown { detent = .large } }
         .onChange(of: showAllPlans) { _, shown in if shown { detent = .large } }
+        .onChange(of: findingSpots) { _, shown in if shown { detent = .large } }
         .background { MapReturnWatcher { renewOrigin() } }
         .task(id: LoadKey(keys: keys, hasIndex: !officialSpots.isEmpty, photosKnown: photosKnown,
                           round: originRound)) { await loadItems() }
@@ -211,7 +219,8 @@ struct MapWishlistSheet: View {
         if split != nil, keys.isEmpty {
             // シートの中で全部外した
             EmptyState(icon: nil, title: L("行きたい場所はまだありません", "No saved places yet"),
-                       message: MyPageEmpty.wishlistMessage)
+                       message: MyPageEmpty.wishlistMessage,
+                       actionTitle: FindSpotsButton.title, actionIdentifier: "map.wishSheet.findSpots") { findingSpots = true }
         } else if let split {
             let byKey = forecastByKey
             VStack(spacing: 0) {

@@ -135,6 +135,7 @@ struct DMConversationView: View {
     @State private var openedGroup: GroupOpen?
     /// 欄の左の「＋」のトレイ（2026-12-11・札 #875・`DMAttachModel`）。旅行プランは上の `tripPlans`（同じ一覧の口）を使う
     @StateObject private var attach = DMAttachModel()
+    @Environment(\.tabMovesReachable) private var tabMovesReachable
     /// 「＋」の空の画面の一手（観光スポットを探す、旅行プランを作る・`DMAttachExits`）
     @State private var findingSpots = false
     @State private var makingPlan = false
@@ -954,6 +955,7 @@ struct DMConversationView: View {
                      planLock: DMAttach.planShareLock(canShare: canSharePlan),
                      enabled: canBeginAttached,
                      onRetry: { tab in Task { await loadAttach(tab, force: true) } },
+                     canPost: tabMovesReachable,
                      onPost: {
                          setAttachOpen(false)
                          TabRouter.shared.openPost(.photo)

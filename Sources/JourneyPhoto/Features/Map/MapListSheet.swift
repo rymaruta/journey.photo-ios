@@ -60,7 +60,7 @@ struct MapListSheet: View {
             }
         }
         // シートの上では、アプリの下の知らせ（`RootView`）が隠れるので、ここにも置く（行の「行きたい」の旗）
-        .overlay(alignment: .bottom) { ToastOverlay().padding(.bottom, JPSpace.l) }
+        .sheetToasts(tabMoves: false, bottom: JPSpace.l)
         .jpSheetDetents([.medium, .large])
         .presentationBackground(WebTheme.sheet)
         .presentationCornerRadius(JPRadius.xl)

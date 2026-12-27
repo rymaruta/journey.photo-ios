@@ -103,6 +103,7 @@ struct MyPhotosMap: View {
                             ToolbarItem(placement: .cancellationAction) { SheetCloseButton() }
                         }
                     }
+                    .sheetToasts(tabMoves: false)
                 }
             }
         }

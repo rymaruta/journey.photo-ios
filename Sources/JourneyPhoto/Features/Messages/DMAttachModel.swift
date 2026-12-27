@@ -56,7 +56,8 @@ final class DMAttachModel: ObservableObject {
     /// 自分の写真を読む。`fetch` は読めなければ nil。`force` は「もう一度」（読めた分があっても読み直す）。
     /// 並べるのは `me` の写真だけ（`DMAttach.photos`）
     func loadPhotos(force: Bool = false, me: String?, fetch: () async -> [Photo]?) async {
-        guard force || photos.items == nil else { return }
+        // 送れる写真が0件のときは毎回読む（「写真を投稿する」で投稿して戻ったのに「まだありません」を残さない）
+        guard force || photos.items?.isEmpty != false else { return }
         if photos.items == nil { photos = .loading }
         let fetched = await fetch()
         if let fetched {
@@ -94,7 +95,7 @@ final class DMAttachModel: ObservableObject {
     }
 
     /// 札の中身を読む（札を開いた、会話に戻った、「もう一度」）。**読み直すかどうかはここだけで決める**（画面は呼ぶだけ）。
-    /// 写真と行きたい場所は、読めていれば読み直さない。旅行プランは毎回読む: 観光スポットの頁の「旅行プランに入れる」は
+    /// 写真（0件のほか）と行きたい場所は、読めていれば読み直さない。旅行プランは毎回読む: 観光スポットの頁の「旅行プランに入れる」は
     /// 自分の一覧で作るので、読めているからと読まないと、作って戻っても「まだありません」のまま。
     /// 読めている一覧は、読む間も失敗しても出したまま（`TripPlansModel.load`）
     func load(_ tab: DMAttach.Tab, force: Bool = false, me: String?, wishKeys: Set<String>, plans: TripPlansModel,

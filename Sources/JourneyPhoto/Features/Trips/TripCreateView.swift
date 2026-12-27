@@ -67,9 +67,7 @@ struct TripCreateView: View {
         }
         .sheetSwipeGuard(.busy(model.saving))
         // 全画面の板の上では、アプリの下の知らせ（`RootView`）が隠れるので、ここにも置く
-        .overlay(alignment: .bottom) {
-            ToastOverlay().padding(.bottom, 84)
-        }
+        .sheetToasts(tabMoves: false)
         .onAppear(perform: resumeDraft)
         // 閉じたときではなく変わるたびに残す（アプリごと終了しても続きがある）
         .onChange(of: draftOwner == nil ? nil : model.draft) { _, draft in

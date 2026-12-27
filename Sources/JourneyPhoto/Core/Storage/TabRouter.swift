@@ -180,6 +180,16 @@ final class TabRouter: ObservableObject {
         postRequests += 1
     }
 
+    /// カバーを選ぶシートの「写真を投稿する」。`reachable`（`tabMovesReachable`）が偽なら nil＝ボタンを出さない
+    /// （メニューの中の編集では、移るとメニューごと閉じて、保存していない編集が確認なしで消える）
+    func postAction(reachable: Bool, closing: @escaping () -> Void) -> (() -> Void)? {
+        guard reachable else { return nil }
+        return { [self] in
+            closing()
+            openPost(.photo)
+        }
+    }
+
     func takePendingPost() -> PostEntry? {
         defer { pendingPost = nil }
         return pendingPost
