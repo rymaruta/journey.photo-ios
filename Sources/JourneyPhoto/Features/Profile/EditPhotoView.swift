@@ -687,7 +687,7 @@ struct EditPhotoView: View {
 
     /// 閉じるときの確認の言葉（投稿の形で公開を選んでいる間は投稿の言葉）
     private var closeWording: EditPhotoChanges.CloseWording {
-        EditPhotoChanges.closeWording(posting: posting, published: published)
+        EditPhotoChanges.closeWording(posting: posting, published: published, readingPick: isReadingPick)
     }
 
     /// 保存・差し替え・色の編集の元を読んでいる最中か（閉じる・保存・先へ進むを止める門）
@@ -714,7 +714,8 @@ struct EditPhotoView: View {
     private var leave: UnsavedLeave {
         EditPhotoChanges.leave(photo: photo, openedAudience: openedAudience, fields: fields,
                                isSaving: PhotoRecolor.blocksClosing(isSaving: isSaving, isReplacing: isReplacing,
-                                                    isLoadingRecolor: isReading))
+                                                    isLoadingRecolor: isReading),
+                               readingPick: isReadingPick)
     }
 
     /// 差し替える写真を選んだ。読み込みの仕事を持っておく（閉じたら取り消す）
@@ -743,6 +744,8 @@ struct EditPhotoView: View {
                                    // 中身を取り出せなかった（iCloud から落とせない等）ときは黙らない（`ProfileEditView` と同じ）
                                    messageIsError = true
                                    message = L("画像を読み込めませんでした", "Couldn't load the image")
+                                   // 直した欄が無ければ、閉じる確認も下げる（もう確かめることが無い）
+                                   if leave == .now { showLeaveConfirm = false }
                                },
                                use: { await sendReplacement($0) })
     }

@@ -68,6 +68,29 @@ final class UnsavedEditCloseTests: XCTestCase {
                                               fields: EditPhotoChanges.Fields(opening: p), isSaving: true), .wait)
     }
 
+    /// 🔴 差し替える写真を読んでいる間は、欄を直していなくても確かめる（払って閉じる途中に読み終えて送らない）。
+    /// 送っている間は今までどおり閉じさせない
+    func testEditPhotoAsksWhileReadingAPick() {
+        let p = sample
+        func leave(saving: Bool, reading: Bool) -> UnsavedLeave {
+            EditPhotoChanges.leave(photo: p, openedAudience: EditPhotoChanges.openedAudience(p),
+                                   fields: EditPhotoChanges.Fields(opening: p), isSaving: saving, readingPick: reading)
+        }
+        XCTAssertEqual(leave(saving: false, reading: true), .confirm, "読んでいる間に確かめずに閉じる")
+        XCTAssertEqual(leave(saving: false, reading: false), .now)
+        XCTAssertEqual(leave(saving: true, reading: true), .wait)
+    }
+
+    /// 読んでいる間の確かめは、その写真が入らないことを頭で言う（投稿の形でも）。読んでいなければ付けない
+    func testCloseWordingSaysTheLoadingPhotoIsLeftOut() {
+        for posting in [false, true] {
+            let plain = EditPhotoChanges.closeWording(posting: posting, published: true)
+            let reading = EditPhotoChanges.closeWording(posting: posting, published: true, readingPick: true)
+            XCTAssertEqual(reading.message, "読み込み中の写真は入りません（いまの写真のままです）。" + plain.message)
+            XCTAssertEqual(reading.save, plain.save)
+        }
+    }
+
     /// 知らない公開範囲の写真は、範囲を触れない（送らない）ので変更にもならない
     func testEditPhotoUnknownAudienceIsNotAChange() {
         let p = photo(#"{"id":"p2","src":"https://x/p2.jpg","audience":"mystery"}"#)

@@ -160,27 +160,34 @@ enum EditPhotoChanges {
     /// 閉じるときの確認の言葉。**投稿の形（「投稿として残す」）で公開を選んでいる間は投稿の言葉**で聞く
     /// ——「変更を保存しますか？」だと、投稿をやめたのか分からない。閉じても写真は非公開で残る
     /// （ストーリーの「写真にしました ›」とマイページから開き直せる）ことを書く。「捨てる」は使わない
-    static func closeWording(posting: Bool, published: Bool) -> CloseWording {
+    /// - readingPick: 差し替える写真を読んでいる最中。閉じるとその写真は使わないので、文の頭でそう言う
+    static func closeWording(posting: Bool, published: Bool, readingPick: Bool = false) -> CloseWording {
+        let left = readingPick
+            ? L("読み込み中の写真は入りません（いまの写真のままです）。",
+                "The photo still loading won't be included (the current photo stays). ")
+            : ""
         if posting && published {
             return CloseWording(
                 title: L("投稿しますか？", "Post this photo?"),
                 save: L("投稿する", "Post"),
                 discard: L("投稿せずに閉じる", "Close without posting"),
-                message: L("投稿せずに閉じても、写真は非公開でマイページに残ります。",
+                message: left + L("投稿せずに閉じても、写真は非公開でマイページに残ります。",
                            "If you close without posting, the photo stays private on your page."))
         }
         return CloseWording(
             title: L("変更を保存しますか？", "Save your changes?"),
             save: L("保存して閉じる", "Save and close"),
             discard: L("保存せずに閉じる", "Close without saving"),
-            message: L("保存せずに閉じると、直した内容は残りません。",
+            message: left + L("保存せずに閉じると、直した内容は残りません。",
                        "If you close without saving, your edits will be lost."))
     }
 
-    /// 閉じようとしたときの扱い（`UnsavedLeave`）。保存・差し替えの最中は閉じさせない
+    /// 閉じようとしたときの扱い（`UnsavedLeave`）。保存・差し替えの最中は閉じさせない。
+    /// **差し替える写真を読んでいる間（`readingPick`）は、欄を直していなくても確かめる**——選んだ写真も変更のうち。
+    /// 確かめずに下へ払えると、閉じ終わるまで取り消しが届かず、その間に読み終えた写真を送ってしまう
     static func leave(photo: Photo, openedAudience: Audience?, fields: Fields,
-                      isSaving: Bool) -> UnsavedLeave {
-        UnsavedLeave.decide(hasChanges: hasChanges(photo: photo, openedAudience: openedAudience, fields: fields),
+                      isSaving: Bool, readingPick: Bool = false) -> UnsavedLeave {
+        UnsavedLeave.decide(hasChanges: readingPick || hasChanges(photo: photo, openedAudience: openedAudience, fields: fields),
                             isSaving: isSaving)
     }
 }

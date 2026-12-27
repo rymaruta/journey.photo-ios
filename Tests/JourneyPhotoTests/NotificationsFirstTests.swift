@@ -287,4 +287,37 @@ final class NotificationsFirstTests: XCTestCase {
         if trigger() != before { await refresh() }
         XCTAssertEqual(answers.entrance, .ready(count: 2))
     }
+
+    /// 🔴 プッシュ通知の読み込み中に人が行を押したら、あとから通知の行き先を開かない。
+    /// 人の替わりや画面を離れただけ（引き当てをやめただけ）では、通知の行き先を捨てない
+    func testARowTappedDuringAPushLoadWins() async {
+        let model = NotificationsViewModel()
+        let push = model.beginPush(hasTarget: true)
+        model.cancelFinding()
+        XCTAssertTrue(model.isLatest(push), "何も開いていないのに、押した通知を捨てた")
+        model.noteOpened()   // 人が行を押した
+        XCTAssertFalse(model.isLatest(push), "あとから押した行を、通知の行き先で置き換える")
+        XCTAssertTrue(model.isLatest(model.beginPush(hasTarget: true)), "次に押した通知が開かない")
+    }
+
+    /// 🔴 行の写真を待つ間にプッシュ通知を押したら、読んでいる間に見つかっても先の行は開かない。
+    /// 同じ写真の別のコメントの通知でも、通知の方を引き当てられる。行き先の無い読み込みでは行の引き当てを続ける
+    func testAPushStopsTheRowWaitingForItsPhoto() async throws {
+        StubProtocol.respond(path: "/user/photos", status: 200, body: Self.mine)
+        let mine = gate()
+        let env = environment(mine: mine)
+        let model = NotificationsViewModel()
+        _ = await model.load(environment: env, viewerId: "me")
+        let row = Task { await model.findPhoto("draft", commentId: nil, environment: env) }
+        await until("読んでいる印が出ない") { model.findingPhotoId == "draft" }
+        _ = model.beginPush(hasTarget: false)
+        XCTAssertEqual(model.findingPhotoId, "draft", "行き先の無い読み込みで、押した行をやめた")
+        _ = model.beginPush(hasTarget: true)
+        let push = Task { await model.findPhoto("draft", commentId: "c2", environment: env) }
+        await until("通知の写真を引き当てない") { model.findingPhotoId == "draft" }
+        await mine.open()
+        let first = await row.value
+        XCTAssertNil(first, "先に押した行の写真が開く")
+        guard case .found(.comment(_, false, "c2"))? = await push.value else { return XCTFail("押した通知のコメントが開かない") }
+    }
 }

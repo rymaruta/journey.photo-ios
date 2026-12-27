@@ -139,6 +139,7 @@ struct NotificationsView: View {
     /// 行き先を開く。ストーリーの返信の一覧はシート、メンションのストーリーは全画面、
     /// 終わったストーリーは短い知らせで出す（ほかは積む）
     private func open(_ target: NotificationsViewModel.Route) {
+        model.noteOpened()
         if case .findPhoto(let photoId, let commentId) = target {
             // 手元に無い写真は取り直して引き当てる（2026-11-30 判断）。読んでいる間は押した行に印を出し、二度押しは受けない。
             // 別の行やプッシュ通知を押したら、前の引き当てをやめて新しい方へ替える（`findPhoto`）。
@@ -327,6 +328,7 @@ struct NotificationsView: View {
             // 行を押して進んだ・閉じた）はそのまま捨てる——残すと、戻ったときに走り直した
             // この task が、押したことを忘れた頃に勝手に積んでいた
             let target = router.takePendingTarget()
+            let opened = model.beginPush(hasTarget: target != nil)
             // **読めたときだけ消す。** サーバーは未読数を載せるが、既読に
             // したことは端末のアイコンに伝わらない——誰も消さないと増える
             // 一方。ただし圏外で開いた回に消すと、タブは 3・アイコンは 0 に割れる
@@ -334,7 +336,8 @@ struct NotificationsView: View {
             // 押した通知の行き先を積む（読み終えてから——写真は読んだ一覧から引き当てる）。
             // 引けなければ一覧に留まる
             // **ブロックした人の通知は開かない**（ブロックの前に届いたプッシュを後で押した回・`opensPushTarget`）
-            guard !Task.isCancelled, let target,
+            // 読んでいる間に人が行を押していたら、そちらを残す（`isLatest`）
+            guard !Task.isCancelled, let target, model.isLatest(opened),
                   Self.opensPushTarget(target, blocked: hidden.blockedUserIds),
                   let destination = model.route(for: target) else { return }
             open(destination)
@@ -992,6 +995,23 @@ final class NotificationsViewModel: ObservableObject {
         // 一覧を待っている回も、届くのを待たずにすぐ終わらせる
         wakePoolWaiters()
     }
+
+    /// 行き先を開いた回数。**引き当ての回（`findingTurn`）では見分けない**——人の替わりや画面を離れたときにも進む
+    private var openCount = 0
+
+    /// 行き先を開いた（行を押した・引き当てた写真を開いた・プッシュ通知の行き先を開いた）
+    func noteOpened() { openCount += 1 }
+
+    /// 押したプッシュ通知の行き先を受け取った（一覧を読む前）。**先に押した行の引き当てはここでやめる**——読んでいる間に
+    /// 見つかると、あとから押した通知ではなく先の行の写真が開く。行き先の無い読み込みでは何もやめない
+    /// - Returns: このときの印。読み終えたら `isLatest` に渡す
+    func beginPush(hasTarget: Bool) -> Int {
+        if hasTarget { cancelFinding() }
+        return openCount
+    }
+
+    /// 印を取ってから何も開いていないか。開いていれば、人があとから選んだ方が新しいので、通知の行き先は開かない
+    func isLatest(_ opened: Int) -> Bool { opened == openCount }
 
     /// 手元で見つからなかった写真を引き当てる（`findPhoto`）。順に、読み込み中の公開の一覧 → **取り直した一覧**
     /// （公開・範囲を絞った写真）→ 自分の写真（読み込み中なら待ち、読めていなければ読み直す）。
