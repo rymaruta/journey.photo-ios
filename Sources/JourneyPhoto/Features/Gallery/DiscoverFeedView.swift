@@ -56,7 +56,7 @@ struct HomeSideSwitch: View {
     }
 }
 
-/// 発見フィードの右の列（いいね、行きたい、行き先）の大きさ。
+/// 発見フィードの右の列（いいね、行きたい、行き先、共有）の大きさ。
 ///
 /// 2026-12-16 owner「いいねとか行きたいのボタンもなんか大きすぎるな」で、印を 26〜28pt から 20pt、
 /// 太さを中くらいに下げ、押せる所を 56〜64×56 から 52×44 にした（押せる高さ 44 は保つ）。字は本文系の最小の 12pt
@@ -65,12 +65,47 @@ enum DiscoverColumnMetrics {
     static let weight: Font.Weight = .medium
     static let width: CGFloat = 52
     static let height: CGFloat = WebTheme.minTapTarget
+    /// ボタンの間
+    static let spacing: CGFloat = JPSpace.s
+    /// 列（と文字の段）の下の余白
+    static let bottom: CGFloat = JPSpace.xl
+    /// 横の写真の下端と、列の上端のすき間
+    static let photoGap: CGFloat = JPSpace.xs
+
+    /// ボタンが `count` 個のときの、列の高さ
+    static func columnHeight(_ count: Int) -> CGFloat {
+        CGFloat(count) * height + CGFloat(max(0, count - 1)) * spacing
+    }
+
+    /// 横の写真の大きさと、まん中からの縦のずれ（右の列に重ねない）。
+    ///
+    /// 2026-12-28 判断: 共有を足して列が4つになり、小さい画面（375×667）で写真の右下に重なった。高さの 8% だけ
+    /// 上げていたのを、列に届く分はその上まで上げる形にした。上げても入らない正方形に近い写真だけ、切らずに縮める
+    /// （まわりは写真をぼかした地）
+    /// - Parameters:
+    ///   - page: 見えている1枚の大きさ
+    ///   - ratio: 写真の縦横比（幅 ÷ 高さ）
+    ///   - buttons: 列に出すボタンの数
+    static func landscapePhoto(in page: CGSize, ratio: CGFloat, buttons: Int) -> (size: CGSize, offsetY: CGFloat) {
+        let full = fullWidthPhoto(in: page, ratio: ratio)
+        let room = max(0, page.height - bottom - columnHeight(buttons) - photoGap)
+        let height = min(full.height, room)
+        let size = height < full.height ? CGSize(width: full.width * height / full.height, height: height) : full
+        // 下端が `room` に収まるまで上げる。1枚の上の端からは出さない
+        let lift = min(-page.height * 0.08, room - (page.height + height) / 2)
+        return (size, max(lift, (height - page.height) / 2))
+    }
+
+    /// 横幅いっぱいの写真の大きさ（写真だけを見ているとき）
+    static func fullWidthPhoto(in page: CGSize, ratio: CGFloat) -> CGSize {
+        CGSize(width: page.width, height: page.width / max(ratio, 0.1))
+    }
 }
 
 /// **発見フィード**（頁31・2026-12-16）。全画面の写真を縦に1枚ずつめくる。並べ方は `DiscoverFeed`。
 ///
 /// 操作（頁31 c〜f）: 1回押すと写真だけ（もう1回で戻る）、2回押すといいね（付けるだけで外さない）、
-/// 長押しでメニュー、左へ払うと観光スポットの頁（無ければ撮影地の頁）。右の列は いいね、行きたい、行き先（スポットか撮影地）。
+/// 長押しでメニュー、左へ払うと観光スポットの頁（無ければ撮影地の頁）。右の列は いいね、行きたい、行き先（スポットか撮影地）、共有。
 ///
 /// 🔴 **他人の写真は保存も書き出しもしない**（CLAUDE.md「他人の写真は、その人のもの」）。共有はリンクだけ。
 /// 曲の付いた写真でも音は流さない（めくるたびに音が急に鳴らないように）
@@ -106,6 +141,8 @@ struct DiscoverFeedView: View {
     @State private var placesReady = false
     @State private var opened: Opened?
     @State private var reporting: Photo?
+    /// 読み上げの「リンクを共有」で、共有の画面を開く写真（渡すのはページのリンクだけ）
+    @State private var sharing: Photo?
     @State private var prefetched = Set<URL>()
     /// UI テストのときだけ: 文字の段の左右の端を測る（`PreviewSession.discoverProbe`。ふだんは何も測らない）
     @StateObject private var probe = DiscoverProbe()
@@ -142,6 +179,11 @@ struct DiscoverFeedView: View {
         .navigationDestination(item: $opened) { destination($0) }
         .sheet(item: $reporting) { photo in
             ReportSheet(photoId: photo.id, ownerId: DiscoverFeed.owner(of: photo))
+        }
+        .sheet(item: $sharing) { photo in
+            if let url = HomeTileText.shareURL(photo) {
+                LinkShareSheet(url: url).ignoresSafeArea()
+            }
         }
     }
 
@@ -291,7 +333,7 @@ struct DiscoverFeedView: View {
                         .modifier(DiscoverEdgeProbe(id: photo.id, side: .column, probe: probe))
                 }
                 .padding(.horizontal, JPSpace.m)
-                .padding(.bottom, JPSpace.xl)
+                .padding(.bottom, DiscoverColumnMetrics.bottom)
                 // 文字の段の幅も1枚の幅に固定する（写真の大きさに引きずられない）
                 .frame(width: size.width)
                 .viewTypeBoundary()
@@ -315,11 +357,16 @@ struct DiscoverFeedView: View {
         .contextMenu { menu(photo) }
         .viewTypeBoundary()
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(DiscoverFeed.spoken(photo: photo, place: placeLabel(photo), byline: byline(photo)))
+        .accessibilityLabel(DiscoverFeed.spoken(photo: photo, place: placeLabel(photo),
+                                                region: DiscoverFeed.region(photo, spot: spot(for: photo), place: placeLabel(photo)),
+                                                byline: byline(photo)))
         .accessibilityAction(named: DiscoverFeed.like) { doubleTaps[photo.id, default: 0] += 1 }
         .modifier(DiscoverWishAction(key: wishKey(photo)) { toggleWish(photo) })
-        .modifier(DiscoverPlaceAction(enabled: hasPlace(photo),
+        .modifier(DiscoverNamedAction(enabled: hasPlace(photo),
                                       label: spot(for: photo) != nil ? DiscoverFeed.menuSpot : DiscoverFeed.menuPlace) { openPlace(photo) })
+        // 共有も、右の列のボタンに読み上げでは届かない。`ShareLink` はコードから開けないので、共有の画面を出す
+        .modifier(DiscoverNamedAction(enabled: HomeTileText.shareURL(photo) != nil,
+                                      label: DiscoverFeed.menuShare) { sharing = photo })
         // 撮った人を見る（長押しのメニューと同じ言葉。頁は1つの要素なので、名前のボタンに読み上げでは届かない）
         .modifier(DiscoverPersonAction(owner: DiscoverFeed.owner(of: photo)) { opened = .person($0) })
         .accessibilityAction(named: DiscoverFeed.menuDetail) { opened = .detail(photo.id) }
@@ -346,7 +393,8 @@ struct DiscoverFeedView: View {
     /// 横の写真は切らない。地はその写真をぼかし、文字は写真の下に置く（板 31b）
     private func landscapeBody(_ photo: Photo, size: CGSize) -> some View {
         let ratio = CGFloat(photo.aspectRatio ?? 1.5)
-        let height = size.width / max(ratio, 0.1)
+        let placed = photoOnly ? (size: DiscoverColumnMetrics.fullWidthPhoto(in: size, ratio: ratio), offsetY: 0)
+            : DiscoverColumnMetrics.landscapePhoto(in: size, ratio: ratio, buttons: columnCount(photo))
         return ZStack {
             if !reduceMotion {
                 DownsampledRemoteImage(url: photo.gridImageURL, contentMode: .fill)
@@ -358,9 +406,9 @@ struct DiscoverFeedView: View {
             }
             DownsampledRemoteImage(url: photo.detailImageURL, contentMode: .fit,
                                    aspectRatio: ratio, allowsManualRetry: true)
-                .frame(width: size.width, height: height)
-                // 文字の段の分だけ上へ（写真に文字を重ねない）
-                .offset(y: photoOnly ? 0 : -size.height * 0.08)
+                .frame(width: placed.size.width, height: placed.size.height)
+                // 文字の段と右の列の分だけ上へ（写真に重ねない）
+                .offset(y: placed.offsetY)
                 .accessibilityHidden(true)
         }
         .frame(width: size.width, height: size.height)
@@ -374,6 +422,12 @@ struct DiscoverFeedView: View {
                     .font(JPFont.cardTitle)
                     .foregroundStyle(Color.white)
                     .lineLimit(2)
+            }
+            if let region = DiscoverFeed.region(photo, spot: spot(for: photo), place: place) {
+                Text(region)
+                    .font(JPFont.footnote)
+                    .foregroundStyle(WebTheme.muted2)
+                    .lineLimit(1)
             }
             Button { if let owner = DiscoverFeed.owner(of: photo) { opened = .person(owner) } } label: {
                 Text(byline(photo))
@@ -418,9 +472,11 @@ struct DiscoverFeedView: View {
         .padding(.top, Self.titleTapGap)
     }
 
-    /// 右の列（板 31a: いいね、行きたい、行き先。間は 12）
+    /// 右の列（板 31a: いいね、行きたい、行き先、共有。間は 12）。
+    /// 2026-12-28 判断: 共有を足した（長押しのメニューにしか無かった）。渡すのは写真のページのリンクだけ。
+    /// 行き先の無い写真でも上の2つの位置が変わらないよう、いちばん下に置く
     private func column(_ photo: Photo) -> some View {
-        VStack(spacing: JPSpace.s) {
+        VStack(spacing: DiscoverColumnMetrics.spacing) {
             HomeTileLikeButton(photo: photo, doubleTaps: doubleTaps[photo.id] ?? 0, style: .column)
             if let key = wishKey(photo) {
                 let wanted = wishlist.contains(key)
@@ -433,28 +489,43 @@ struct DiscoverFeedView: View {
                              selected: false, identifier: "discover.place") { openPlace(photo) }
                     .viewTypeBoundary()
             }
+            if let url = HomeTileText.shareURL(photo) {
+                ShareLink(item: url) {
+                    columnLabel(icon: "square.and.arrow.up", title: Labels.Common.share).viewTypeBoundary()
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("discover.share")
+                .viewTypeBoundary()
+            }
         }
+    }
+
+    /// 右の列に出すボタンの数（`column` の条件と同じ）。いいねはいつも出る
+    private func columnCount(_ photo: Photo) -> Int {
+        1 + [wishKey(photo) != nil, hasPlace(photo), HomeTileText.shareURL(photo) != nil].filter { $0 }.count
     }
 
     private func columnButton(icon: String, title: String, selected: Bool, identifier: String,
                               action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 2) {
-                Image(systemName: icon)
-                    .font(.system(size: DiscoverColumnMetrics.icon, weight: DiscoverColumnMetrics.weight))
-                Text(title)
-                    .font(JPFont.caption)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-            .foregroundStyle(Color.white)
-            .shadow(color: Color.black.opacity(0.45), radius: 4, x: 0, y: 1)
-            .frame(width: DiscoverColumnMetrics.width, height: DiscoverColumnMetrics.height)
-            .contentShape(Rectangle())
+        Button(action: action) { columnLabel(icon: icon, title: title).viewTypeBoundary() }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            .accessibilityIdentifier(identifier)
+    }
+
+    private func columnLabel(icon: String, title: String) -> some View {
+        VStack(spacing: 2) {
+            Image(systemName: icon)
+                .font(.system(size: DiscoverColumnMetrics.icon, weight: DiscoverColumnMetrics.weight))
+            Text(title)
+                .font(JPFont.caption)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
         }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-        .accessibilityIdentifier(identifier)
+        .foregroundStyle(Color.white)
+        .shadow(color: Color.black.opacity(0.45), radius: 4, x: 0, y: 1)
+        .frame(width: DiscoverColumnMetrics.width, height: DiscoverColumnMetrics.height)
+        .contentShape(Rectangle())
     }
 
     @ViewBuilder
@@ -479,7 +550,7 @@ struct DiscoverFeedView: View {
         Button { opened = .detail(photo.id) } label: {
             Label(DiscoverFeed.menuDetail, systemImage: "text.bubble")
         }
-        if CollectionScreen.isShareable(photo), let url = PhotoLink.url(photoId: photo.id, isPublished: true) {
+        if let url = HomeTileText.shareURL(photo) {
             ShareLink(item: url) { Label(DiscoverFeed.menuShare, systemImage: "link") }
         }
         Divider()
@@ -692,6 +763,7 @@ struct DiscoverFeedView: View {
             ("DiscoverFeedView.titleRow", D.type { (v: V, p: Photo, t: String) in v.titleRow(p, place: t) }),
             ("DiscoverFeedView.column", D.type { (v: V, p: Photo) in v.column(p) }),
             ("DiscoverFeedView.columnButton", D.type { (v: V, t: String) in v.columnButton(icon: t, title: t, selected: false, identifier: t) {} }),
+            ("DiscoverFeedView.columnLabel", D.type { (v: V, t: String) in v.columnLabel(icon: t, title: t) }),
             ("DiscoverFeedView.menu", D.type { (v: V, p: Photo) in v.menu(p) }),
             ("DiscoverFeedView.endPage", D.type { (v: V, s: CGSize) in v.endPage(s) }),
             ("DiscoverFeedView.destination", D.type { (v: V, o: Opened) in v.destination(o) }),
@@ -754,8 +826,8 @@ private struct DiscoverWishAction: ViewModifier {
     }
 }
 
-/// 読み上げの行き先（観光スポットか撮影地のページがあるときだけ。言葉は長押しのメニューと同じ）
-private struct DiscoverPlaceAction: ViewModifier {
+/// 読み上げの行き先と共有（できる写真だけ。言葉は長押しのメニューと同じ）
+private struct DiscoverNamedAction: ViewModifier {
     let enabled: Bool
     let label: String
     let action: () -> Void

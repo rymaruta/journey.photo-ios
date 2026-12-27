@@ -31,9 +31,8 @@ struct PhotoLikersSheet: View {
     @State private var working: Set<String> = []
     @State private var showUnfollow = false
     @State private var unfollowTargetId: String?
-    @State private var actionError: String?
-    /// 失敗した操作（フォローする＝true・外す＝false）。知らせの題に使う
-    @State private var failedFollow = true
+    /// フォローを変えられなかった人と、その文（押したボタンの行のすぐ下に出す・`FollowListView` と同じ）
+    @State private var followErrors: [String: String] = [:]
     /// 開いた時点のブロックの写し（行から開いた人のページでブロックしても、行を消してページを閉じない）
     @State private var dropped = ModerationSnapshot()
 
@@ -61,13 +60,6 @@ struct PhotoLikersSheet: View {
             }
             .unfollowConfirmation(isPresented: $showUnfollow) {
                 if let id = unfollowTargetId { Task { await setFollowing(id, to: false) } }
-            }
-            // フォロー一覧（`FollowListView`）と同じ知らせ方
-            .alert(Labels.Common.followFailed(wanted: failedFollow),
-                   isPresented: Binding(get: { actionError != nil }, set: { if !$0 { actionError = nil } })) {
-                Button(Labels.Common.close, role: .cancel) {}
-            } message: {
-                Text(actionError ?? "")
             }
         }
         .sheetToasts(tabMoves: false)
@@ -106,6 +98,7 @@ struct PhotoLikersSheet: View {
         }
         ForEach(shown) { user in
             row(user)
+                .followFailure(followErrors[user.id], identifier: "photoLikers.followError")
                 .frame(minHeight: JPHeight.tallRow)
                 .overlay(alignment: .bottom) {
                     Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
@@ -243,6 +236,7 @@ struct PhotoLikersSheet: View {
         guard !working.contains(id) else { return }
         working.insert(id)
         defer { working.remove(id) }
+        followErrors[id] = nil
         let viewer = auth.userId
         do {
             let result = follow
@@ -252,8 +246,7 @@ struct PhotoLikersSheet: View {
             if result.following { myFollowing?.insert(id) } else { myFollowing?.remove(id) }
         } catch {
             guard auth.userId == viewer else { return }
-            failedFollow = follow
-            actionError = (error as? LocalizedError)?.errorDescription ?? L("もう一度お試しください", "Please try again")
+            followErrors[id] = FollowFailure.message(error, wanted: follow)
         }
     }
 }

@@ -806,6 +806,62 @@ final class ViewModelTests: XCTestCase {
         XCTAssertTrue(model.followBackSending.isEmpty)
     }
 
+    /// フォローバックできなかった訳は、押した相手にだけ付く（その行の下に出す）。押し直して通れば消え、
+    /// 人が替わっても残らない
+    func testFollowBackFailureBelongsToThePressedPerson() async {
+        prepare()
+        StubProtocol.respond(path: "/users/u1/follow", status: 500, body: #"{"error":"フォローの上限です"}"#)
+        StubProtocol.respond(path: "/users/u2/follow", status: 200, body: #"{"following":true,"followers":1}"#)
+        let env = AppEnvironment(tokenProvider: StubTokenProvider(token: "t"), api: api())
+        let model = NotificationsViewModel()
+        await model.followBack("u1", environment: env)
+        await model.followBack("u2", environment: env)
+        XCTAssertEqual(Array(model.followBackErrors.keys), ["u1"])
+        StubProtocol.reset()
+        StubProtocol.respond(path: "/users/u1/follow", status: 200, body: #"{"following":true,"followers":2}"#)
+        await model.followBack("u1", environment: env)
+        XCTAssertTrue(model.followBackErrors.isEmpty, "通ったのに失敗の文が残っている")
+        StubProtocol.reset()
+        StubProtocol.respond(path: "/users/u1/follow", status: 500, body: "{}")
+        await model.followBack("u1", environment: env)
+        XCTAssertNotNil(model.followBackErrors["u1"])
+        model.forget()
+        XCTAssertTrue(model.followBackErrors.isEmpty, "前の人の失敗が残っている")
+    }
+
+    /// お知らせを読み直せたら、前のフォローの失敗は消える。読み直せなかった回は残す
+    func testFollowBackFailureClearsWhenTheListReloads() async {
+        prepare()
+        StubProtocol.respond(path: "/users/u1/follow", status: 500, body: "{}")
+        StubProtocol.respond(path: "/user/notifications", status: 500, body: "{}")
+        let env = AppEnvironment(tokenProvider: StubTokenProvider(token: "t"), api: api())
+        let model = NotificationsViewModel()
+        await model.followBack("u1", environment: env)
+        _ = await model.load(environment: env, viewerId: "me", refreshing: true)
+        XCTAssertNotNil(model.followBackErrors["u1"], "読み直せなかったのに失敗の文が消えた")
+        StubProtocol.reset()
+        StubProtocol.respond(path: "/user/notifications", status: 200, body: #"{"items":[],"unread":0}"#)
+        _ = await model.load(environment: env, viewerId: "me", refreshing: true)
+        XCTAssertTrue(model.followBackErrors.isEmpty, "読み直せたのに失敗の文が残っている")
+    }
+
+    /// 読み直したあとに残す失敗（お知らせとフォロー一覧で同じ）: 送っている人と、待っている間に出た失敗だけ
+    func testFollowFailureAfterReload() {
+        let before = ["old": "x", "sending": "x", "again": "x"]
+        let now = before.merging(["again": "y", "new": "x"]) { $1 }
+        XCTAssertEqual(FollowFailure.afterReload(now, before: before, sending: ["sending"]),
+                       ["sending": "x", "again": "y", "new": "x"])
+        XCTAssertEqual(FollowFailure.afterReload(before, before: before, sending: []), [:])
+    }
+
+    /// 取り消された回は失敗と言わない。訳の分かる失敗はその文、分からない失敗は向きに合わせた文
+    func testFollowFailureMessage() async {
+        XCTAssertNil(FollowFailure.message(CancellationError(), wanted: true))
+        XCTAssertEqual(FollowFailure.message(APIError.unreachable, wanted: true), Labels.Common.unreachable)
+        struct Plain: Error {}
+        XCTAssertEqual(FollowFailure.message(Plain(), wanted: false), Labels.Common.followFailed(wanted: false))
+    }
+
     /// **送っている間に見ている人が替わったら、前の人の答えを書かない。**
     /// 書くと前の人の「フォロー中」が次の人の画面に出て、次の人の読み込みも直さなかった
     func testProfileFollowAnswerForThePreviousViewerIsDropped() async {
@@ -2644,13 +2700,16 @@ final class NotificationDestinationTests: XCTestCase {
         XCTAssertEqual(photo.id, "p1")
     }
 
-    /// **手元の一覧に無い写真は押せないまま。** 非公開にされた／消された
-    /// 写真を押して空振りさせない。
-    func testLikeForAMissingPhotoGoesNowhere() async throws {
-        let n = try notification(#"{"type":"like","photoId":"gone"}"#)
-        guard case .none = model(feed: []).destination(for: n) else {
-            return XCTFail("無い写真へ飛ばしている")
+    /// **手元の一覧に無い写真は、どの種類の知らせでも引き当てに行く。** 消された・非公開にされた写真は、
+    /// そこで「削除されたか、見られなくなった」と言う（2026-12-28。前は押しても何も起きなかった）。
+    /// 崩れた id は通信に載せない
+    func testMissingPhotoIsLookedUpForEveryKind() async throws {
+        for type in ["like", "comment", "inspired", "storyshare", "commentreply", "commentmention"] {
+            let n = try notification(#"{"type":"\#(type)","photoId":"gone"}"#)
+            XCTAssertEqual(model(feed: []).route(for: n), .findPhoto(photoId: "gone", commentId: nil), type)
         }
+        let broken = try notification(#"{"type":"like","photoId":"../x"}"#)
+        XCTAssertNil(model(feed: []).route(for: broken))
     }
 
     /// ストーリーへの返信は、そのストーリーがまだ出ていると分かるまで行き先が無い（24時間で消えるため）。
