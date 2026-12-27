@@ -226,6 +226,8 @@ struct HomeFeedTile: View {
             // 今日のテーマの「参加する」に当たって**ログイン画面を
             // 『写真の詳細』として撮って**いた（run 49 の絵で判明）
             .accessibilityIdentifier("feed.photo")
+            // UI テストのときだけ: どの写真の札か（`home.feed.probe` の `newestOtherId` と突き合わせる）。ふだんは空＝値なし
+            .accessibilityValue(PreviewSession.feedProbe ? photo.id : "")
             // 読み上げの操作: 写真の操作の一覧に「とっておく・送る・ストーリーで紹介」（`PhotoLiftOverlay` が実行する）
             .accessibilityAction(named: L("保存", "Save")) { liftByAction(.save) }
             .accessibilityAction(named: L("送る", "Send")) { liftByAction(nil) }
