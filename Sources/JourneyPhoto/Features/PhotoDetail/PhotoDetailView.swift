@@ -218,6 +218,9 @@ struct PhotoDetailView: View {
     /// 出し、押されたら先に取り直してから判断する（`toggleFollow`）。
     /// 失敗を nil のまま放置すると、ボタンが二度と出なかった
     @State private var followLookupFailed = false
+    /// フォローできなかったわけ。**押したボタンのある作者の行のすぐ下に出す**（2026-12-27 判断、札 #1099。
+    /// 前は写真の下の操作の段に出て、離れていて気づきにくかった）
+    @State private var followError: String?
     /// いまの `isFollowing` を**どの鍵（持ち主・自分・ブロック）で取ったか**。
     /// 同じ鍵で取り直す回（大きく見る画面を閉じた後など）は、分かっている値を残す
     /// （`PhotoDetailRules.followStart`）
@@ -589,6 +592,7 @@ struct PhotoDetailView: View {
             // 前の1枚の「ブロックしました」・保存の失敗を持ち越さない
             actionNotice = nil
             actionError = nil
+            followError = nil
             await model.load(gate: likeCounts)
             guard !Task.isCancelled else { return }
             // ログインしたあとの続き（いいね・保存）は、今の人のハートを読み終えてから（外す向きに化けさせない）
@@ -1667,22 +1671,28 @@ struct PhotoDetailView: View {
     @ViewBuilder
     private var authorRow: some View {
         if let ownerId {
-            PhotoAuthorRow(
-                ownerId: ownerId, owner: model.owner, photoDisplayName: shown.displayName,
-                me: auth.userId,
-                showsFollow: PhotoDetailRules.showsFollow(isMine: isMine, signedIn: auth.userId != nil,
-                                                          signInResolving: auth.isResolving,
-                                                          isFollowing: isFollowing, lookupFailed: followLookupFailed,
-                                                          ownerBlocked: hidden.blockedUserIds.contains(ownerId)),
-                showsMessage: AuthorMessage.shows(postPreview: postPreview, viewerId: auth.userId, ownerId: ownerId,
-                                                  isMine: isMine, isFollowing: isFollowing,
-                                                  blocked: hidden.blockedUserIds),
-                draft: AuthorMessage.draft(photoId: shown.id, ownerId: ownerId, title: shown.displayTitle,
-                                           location: shown.location, imageURL: shown.gridImageURL,
-                                           canQuote: canSendPhoto),
-                backToConversation: messageBack(ownerId)) {
-                // 取れなかった回も「フォロー」で出す（押されたら取り直してから送る）
-                followButton(ownerId, following: isFollowing ?? false).viewTypeBoundary()
+            VStack(alignment: .leading, spacing: JPSpace.xs) {
+                PhotoAuthorRow(
+                    ownerId: ownerId, owner: model.owner, photoDisplayName: shown.displayName,
+                    me: auth.userId,
+                    showsFollow: PhotoDetailRules.showsFollow(isMine: isMine, signedIn: auth.userId != nil,
+                                                              signInResolving: auth.isResolving,
+                                                              isFollowing: isFollowing, lookupFailed: followLookupFailed,
+                                                              ownerBlocked: hidden.blockedUserIds.contains(ownerId)),
+                    showsMessage: AuthorMessage.shows(postPreview: postPreview, viewerId: auth.userId, ownerId: ownerId,
+                                                      isMine: isMine, isFollowing: isFollowing,
+                                                      blocked: hidden.blockedUserIds),
+                    draft: AuthorMessage.draft(photoId: shown.id, ownerId: ownerId, title: shown.displayTitle,
+                                               location: shown.location, imageURL: shown.gridImageURL,
+                                               canQuote: canSendPhoto),
+                    backToConversation: messageBack(ownerId)) {
+                    // 取れなかった回も「フォロー」で出す（押されたら取り直してから送る）
+                    followButton(ownerId, following: isFollowing ?? false).viewTypeBoundary()
+                }
+                .viewTypeBoundary()
+                if let followError {
+                    JPFailureLine(message: followError, identifier: "photo.followError").viewTypeBoundary()
+                }
             }
         }
     }
@@ -1737,7 +1747,9 @@ struct PhotoDetailView: View {
     /// 片方だけ消すと、消えずに残るもう片方が新しい知らせを隠すか、成功の直後に古い失敗が出てくる
     private func clearNotices() {
         actionError = nil
+        followError = nil
         model.errorMessage = nil
+        model.commentErrors = [:]
         // 成功の知らせ（ブロックしました）も同じ扱い——古いものを新しい失敗の後に残さない
         actionNotice = nil
     }
@@ -1764,7 +1776,7 @@ struct PhotoDetailView: View {
             } catch {
                 // 待つ間に別の人の写真へ送っていたら、今の人に前の人の失敗を出さない
                 guard ownerId == userId else { return }
-                actionError = L("フォローの状態を確かめられませんでした", "Couldn't check follow status")
+                followError = L("フォローの状態を確かめられませんでした", "Couldn't check follow status")
                 return
             }
             // **待つ間に別の人の写真へ送ったら書かない**（前の人の状態が次の人のボタンに出る）
@@ -1777,7 +1789,7 @@ struct PhotoDetailView: View {
             isFollowing = false
         }
         // **失敗は黙らない**（圏外で押して何も起きないと、押せていないのか分からない）。
-        // 知らせは、ブロックの失敗と同じ `actionError` に出す
+        // 知らせは押したボタンの下（`followError`）に出す
         do {
             let result = wantsFollow
                 ? try await environment.social.follow(userId: userId)
@@ -1790,7 +1802,7 @@ struct PhotoDetailView: View {
         } catch {
             // 待つ間に別の人の写真へ送っていたら、今の人に前の人の失敗を出さない
             guard ownerId == userId else { return }
-            actionError = (error as? LocalizedError)?.errorDescription
+            followError = (error as? LocalizedError)?.errorDescription
                 ?? Labels.Common.followFailed(wanted: wantsFollow)
         }
     }
@@ -2509,16 +2521,7 @@ struct PhotoDetailView: View {
             // **送れなかったら欄のすぐ上に出す**（2026-10-21 判断）。前は操作の段（欄から遠い上の方）に
             // 出ていて、欄だけ見ている人には黙って失敗したように見えた。書いた文は欄に残っている
             if let failure = model.commentPostError {
-                Label {
-                    Text(failure)
-                } icon: {
-                    Image(systemName: "exclamationmark.circle")
-                }
-                .font(JPFont.footnote)
-                .foregroundStyle(WebTheme.danger)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityElement(children: .combine)
-                .viewTypeBoundary()
+                JPFailureLine(message: failure).viewTypeBoundary()
             }
             // **「〇〇さんに返信中」と ×**（札 #541 の ②・案の模型 2-B: 12 の灰・× の当たり 44）。
             // 下の帯は写真の上を流れるので、不透明の text-3 ではなく白 60%（`faint`・板の「写真の上は透過の白」）
@@ -2718,6 +2721,11 @@ struct PhotoDetailView: View {
                         return .handled
                     })
                 commentFoot(comment)
+                // いいね、削除の失敗は、押したコメントの下に出す（2026-12-27 判断、札 #1099）
+                if let failure = model.commentErrors[comment.id] {
+                    JPFailureLine(message: failure, identifier: "photo.commentError").viewTypeBoundary()
+                        .padding(.top, JPSpace.xs)
+                }
             }
             commentLike(comment)
         }

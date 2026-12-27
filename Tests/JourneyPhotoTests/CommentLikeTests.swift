@@ -145,7 +145,23 @@ final class CommentLikeTests: XCTestCase {
         await model.toggleCommentLike(comment)
         XCTAssertEqual(model.comments.first?.likedByMe, false, "失敗したのに押したままにしている")
         XCTAssertEqual(model.comments.first?.likeCount, 2)
-        XCTAssertNotNil(model.errorMessage)
+        XCTAssertNil(model.errorMessage, "写真の下の、離れた所に出している")
+        XCTAssertNotNil(model.commentErrors["c1"], "押したコメントの下に出していない")
+
+        // 読み直してコメントが無くなっていたら、知らせも残さない
+        StubProtocol.reset()
+        StubProtocol.respond(path: "/user/comments/p1", status: 200, body: #"{"items":[],"count":0}"#)
+        await model.reloadComments()
+        XCTAssertEqual(model.commentErrors, [:], "消えたコメントの知らせが残っている")
+    }
+
+    /// 隣の写真へ送ったら、前の写真のコメントの失敗を持ち越さない
+    func testCommentErrorsDoNotFollowToTheNextPhoto() {
+        prepare()
+        let model = PhotoDetailViewModel(photoId: "p1", social: SocialService(api: api()))
+        model.commentErrors = ["c1": "x"]
+        model.show(photoId: "p2", initialLikes: nil, liked: false)
+        XCTAssertEqual(model.commentErrors, [:])
     }
 
     /// ログインしていなければ何も送らない

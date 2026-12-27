@@ -62,8 +62,10 @@ enum TrunkArrivalCopy {
 
 extension TrunkGachaText {
     /// 主ボタン（硬貨を入れて、そのまま回す）
-    static func spinTitle(coins: Int) -> String {
-        coins > 0 ? L("硬貨を入れて回す", "Insert a coin and turn") : L("硬貨がありません", "No coins")
+    /// まだ枚数が分からない間（`coins` が nil）は「硬貨がありません」と言わない
+    static func spinTitle(coins: Int?) -> String {
+        guard let coins else { return L("読み込み中", "Loading") }
+        return coins > 0 ? L("硬貨を入れて回す", "Insert a coin and turn") : L("硬貨がありません", "No coins")
     }
 
     /// 主ボタンの下の一行。2026-11-23（札 #716・案の頁の「言葉」）: 起きたことは動きで見せ、文は次にできることだけ。
@@ -147,6 +149,17 @@ enum TrunkGachaFlow {
         inserting || phase == .turning || phase == .waiting ? max(0, stored - 1) : stored
     }
 
+    /// トランクを読めているか（2026-12-27 判断、札 #1099: 読めるまで「0 枚」「写真を投稿する」を出さない）
+    enum Reading: Equatable {
+        case ready, loading, offline
+        case failed(String)
+    }
+
+    /// 数の行に出す枚数。読めるまでは前の画面から渡された数（`known`）、それも無ければ nil（「—」と出す）
+    static func shownCoins(stored: Int?, known: Int?, phase: TrunkGachaPhase, inserting: Bool) -> Int? {
+        (stored ?? known).map { shownCoins(stored: $0, phase: phase, inserting: inserting) }
+    }
+
     /// 待っているときの操作（2026-11-23 札 #716）
     struct Idle: Equatable {
         /// 「硬貨を入れて回す」を押せる
@@ -159,7 +172,8 @@ enum TrunkGachaFlow {
 
     /// 0枚は投稿への一手（回せない・ハンドルは揺れる）。圏外は一言を出して押せない（ハンドルは揺れる）。
     /// 部品が全部そろった（`complete`・2026-11-29 判断（札 #763））は機械を止める（回せない・一言も出さない）
-    static func idle(coins: Int, offline: Bool, busy: Bool = false, complete: Bool = false) -> Idle {
+    static func idle(reading: Reading = .ready, coins: Int, offline: Bool, busy: Bool = false, complete: Bool = false) -> Idle {
+        guard reading == .ready else { return Idle(canTurn: false, offlineNote: false, crankTurns: false) }
         guard coins > 0, !complete else { return Idle(canTurn: false, offlineNote: false, crankTurns: false) }
         if offline { return Idle(canTurn: false, offlineNote: true, crankTurns: false) }
         return Idle(canTurn: !busy, offlineNote: false, crankTurns: !busy)

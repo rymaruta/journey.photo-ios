@@ -101,6 +101,16 @@ final class TrunkViewModel: ObservableObject {
     /// 見本で動いているか（画面写真の起動の鍵）
     var isPreview: Bool { preview != nil }
 
+    /// カプセルの機械から見た読み具合。読めたトランクがあれば、読み直しの具合に関わらず使える
+    var reading: TrunkGachaFlow.Reading {
+        if state != nil { return .ready }
+        switch phase {
+        case .loading, .loaded: return .loading
+        case .offline: return .offline
+        case .failed(let message): return .failed(message)
+        }
+    }
+
     /// 届いたラベルが1枚も無い（手持ちも貼ったものも空）
     var isEmpty: Bool { (state?.pocket.isEmpty ?? true) && (state?.stuck.isEmpty ?? true) }
 

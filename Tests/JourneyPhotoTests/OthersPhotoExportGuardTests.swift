@@ -230,7 +230,7 @@ final class OthersPhotoExportGuardTests: XCTestCase {
         "Features/Trips/TripBookView.swift": "旅の一冊の絵。自分の一冊だけ（`TripBook.canShare(_:isMine:)`）",
         "Features/Gallery/YearRecapView.swift": "今年の旅の絵。自分の写真だけ（`PhotoOwnership.isMine`・2026-12-13）",
         "Features/Trips/TripReelView.swift": "旅の縦の動画の写真。自分の一冊の公開した写真だけ（入口は `TripBook.canShare(_:isMine:)`、5. で見張る）",
-        "Features/Profile/AvatarCropView.swift": "自分の写真をアイコンに（候補は `ProfileImageFromPhoto.myPhotos`）",
+        "Features/Profile/AvatarCropModel.swift": "自分の写真をアイコンに（候補は `ProfileImageFromPhoto.myPhotos`）",
         "Features/Profile/ProfileEditView.swift": "自分の写真をカバーに（候補は `ProfileImageFromPhoto.myPhotos`）",
         "Features/Profile/EditPhotoView.swift": "自分の写真の編集（写真の詳細で `isMine` のときだけ開く）",
         "Features/Stories/StoryComposerView.swift": "自分のストーリーの絵（`StoryFilterRenderer.coverData`・名前が同じだけ）",
@@ -312,7 +312,7 @@ final class OthersPhotoExportGuardTests: XCTestCase {
             "Features/Stories/StoryViewerView.swift": .upstream("自分のストーリーから「写真にしました」で作った自分の写真"),
         ],
         "ProfileImageFromPhoto.download(": [
-            "Features/Profile/AvatarCropView.swift": .upstream("候補は自分の写真（`ProfileImageFromPhoto.myPhotos`）"),
+            "Features/Profile/AvatarCropModel.swift": .upstream("候補は自分の写真（`ProfileImageFromPhoto.myPhotos`）"),
             "Features/Profile/ProfileEditView.swift": .calls("ProfileImageFromPhoto.myPhotos("),
         ],
         "PhotoRecolor.fetchSource(": [

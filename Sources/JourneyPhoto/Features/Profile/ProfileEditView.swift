@@ -124,7 +124,7 @@ struct ProfileEditView: View {
         .onChange(of: coverCrop?.id) { _, open in childOpen = open != nil }
         // アイコンを自分の写真から丸く切り抜く（板 50b）。決めたら見本に入り、保存で反映（カバーと同じ約束）
         .navigationDestination(isPresented: $showAvatarCrop) {
-            AvatarCropView(photos: myPhotos ?? []) { data, image in
+            AvatarCropView(photos: myPhotos) { data, image in
                 pendingAvatar = data
                 avatarPreview = image
                 message = Self.stagedNote
