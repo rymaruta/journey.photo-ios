@@ -61,6 +61,13 @@ enum SpotWants {
         return L("今月の行きたい \(count(e.n))\u{2002}全国\(rank)位", "Want to go this month \(count(e.n))\u{2002}#\(rank) in Japan")
     }
 
+    /// 観光スポットの頁の題の下に出す数。**遅れて届いた1行は足さない**（2026-12-27 判断: 題が写真の下に移り、行が増えると
+    /// 読み始めた頁のボタンが下がる。読めた中身はその日のあいだ覚えるので、次に開くと出る）。もう出ている同じ場所の行は残す
+    static func pageEntry(current: Entry?, answer: Entry?, slug: String, waited: Duration) -> Entry? {
+        if waited <= .seconds(SpotPhotosStage.settleSeconds) { return answer }
+        return current?.slug == slug ? current : nil
+    }
+
     /// 撮影スポットの頁の「行きたい」を押した結果が、数える「行きたい」か（入れた・端末に入れた）。外した・失敗は数えない
     static func counts(_ outcome: WishlistSync.Outcome) -> Bool {
         switch outcome {

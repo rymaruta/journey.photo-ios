@@ -9,6 +9,11 @@
           "symbol": "hand.tap",
           "title": { "ja": "行きたい場所のページをすぐに", "en": "Open a saved place faster" },
           "detail": { "ja": "マップの「行きたい場所」の一覧で、写真か名前を押すと、その場所のページが開きます。旅行プランに入れる場所は、右の丸を押して選びます。", "en": "In the wishlist on the Map tab, tap a place's photo or name to open its page. To pick places for a trip, tap the circle on the right." }
+        },
+        {
+          "symbol": "photo",
+          "title": { "ja": "観光スポットの写真を全体で", "en": "See the whole photo of a spot" },
+          "detail": { "ja": "観光スポットのページで、いちばん上の写真を切り取らずに見られます。名前と写真の出典は、写真の下に移りました。", "en": "The photo at the top of a spot's page is no longer cropped. The name and photo credit are now below it." }
         }
       ]
     },
