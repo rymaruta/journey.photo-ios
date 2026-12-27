@@ -33,6 +33,17 @@ enum ProfileSections {
         case couldNotLoad
     }
 
+    /// 失敗の札（「もう一度」つき）が札の中身に出ているか。出ていれば、上の知らせで同じ失敗を重ねて言わない（2026-12-27 判断）
+    /// - Parameter saved: 保存のタブが空のときの理由。写真が並んでいれば nil。`wishlist` と同じく、開いているタブの分だけ計算する
+    static func failureCardShown(tab: ProfileTab, saved: @autoclosure () -> LikedPhotos.EmptyState?,
+                                 wishlist: @autoclosure () -> WishlistState) -> Bool {
+        switch tab {
+        case .favorites: return saved() == .unresolved
+        case .wishlist: return wishlist() == .couldNotLoad
+        default: return false
+        }
+    }
+
     /// 「行きたい」の撮影地の行を引き当てる写真。**公開一覧と自分の写真を合わせる**。
     ///
     /// 🔴 **自分の写真だけでは足りない。** 「行きたい」を押すスポットの画面は、

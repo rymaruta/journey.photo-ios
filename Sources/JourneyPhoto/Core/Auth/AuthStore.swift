@@ -878,11 +878,6 @@ enum AuthMessage {
         L("パスワードは8文字以上で、英大文字、小文字、数字、記号（!@#$%など）をそれぞれ1文字以上含める必要があります",
           "Password must be at least 8 characters and include an uppercase letter, a lowercase letter, a number and a symbol (!@#$% etc.)")
 
-    /// 確認コードの画面の新しいパスワードの欄の下の短い決まり（模型 NL2x「パスワードの再設定」・2026-11-23）
-    static let passwordRuleShort =
-        L("8文字以上で、英大文字、小文字、数字、記号をそれぞれ1文字以上",
-          "At least 8 characters, with an uppercase letter, a lowercase letter, a number and a symbol")
-
     static func text(for failure: AuthFailure) -> String {
         switch failure {
         case .usernameExists, .aliasExists:

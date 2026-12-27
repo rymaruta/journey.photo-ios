@@ -190,11 +190,11 @@ struct SiteMenuView: View {
         .proPaywall($paywall)
     }
 
-    /// 一番上の Pro の行（板 18g）。Pro でないと読めた人は Pro の案内、ほか（Pro・読めていない）は Pro の頁
-    /// （頁の中の行は、Pro でない人が押すと案内を出す）
+    /// 一番上の Pro の行（板 18g）。Pro でないと読めた人は Pro の案内、ほか（Pro、支払いができていない、読めていない）は Pro の頁。
+    /// 読めていない人には、頁が読み終えてから会員の中身か案内を出す（`ProPagePhase`）
     private var proRow: some View {
         Button {
-            if myProfile?.isPro == false {
+            if ProStatusText.settingsAction(isPro: myProfile?.isPro, state: store.subscription) == .paywall {
                 paywall.open(store: store)
             } else {
                 showProPage = true
