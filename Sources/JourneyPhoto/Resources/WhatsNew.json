@@ -2,6 +2,17 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.6.28",
+      "date": "2026-12-28",
+      "items": [
+        {
+          "symbol": "photo",
+          "title": { "ja": "写真を開くと、すぐ見えるように", "en": "Photos show up as soon as you open them" },
+          "detail": { "ja": "一覧で写真を押すと、一覧で見えていた写真を先に出します。細かい所まで見える写真は、読み込みが終わると入れ替わります。電波が弱くて読み込めないときも、先に出した写真は残ります。", "en": "When you tap a photo, you'll see the one from the list right away. The sharper version replaces it once it loads. If your connection is too weak to load it, the first photo stays on screen." }
+        }
+      ]
+    },
+    {
       "version": "1.6.27",
       "date": "2026-12-28",
       "items": [

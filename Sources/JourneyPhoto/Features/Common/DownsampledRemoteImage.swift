@@ -582,6 +582,16 @@ extension DownsampledRemoteImage {
         return await GridImageDecodeInFlight.shared.image(data: data, for: url, pixels: pixels)?.image
     }
 
+    /// 元の写真より先に見せる小さい写真（`SmallPhotoLayer`）が控えに無いとき（`SmallPhoto.find`）に、小さい版の大きさで読んで控える
+    /// （詳細から大きく見る画面を開いたときに、もう一度読まない）。読めなければ nil
+    static func smallImage(_ url: URL) async -> UIImage? {
+        guard let data = try? await GridImageInFlight.shared.data(for: url),
+              let decoded = await GridImageDecodeInFlight.shared.image(data: data, for: url, pixels: SmallPhoto.pixels),
+              !Task.isCancelled else { return nil }
+        memory.store(decoded.image, pixels: SmallPhoto.pixels, for: url, cost: decoded.cost)
+        return decoded.image
+    }
+
     /// 縮めて展開した絵の控えを全部空にする（写真と人の顔。顔の「無い」の覚えも。旅の本棚の絵 `BookCoverCache` も）。ログアウト（`AuthStore.settleSignedOut`）と設定の「控えを空にする」
     static func removeAllMemory() {
         memory.removeAll()
