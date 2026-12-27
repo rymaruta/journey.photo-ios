@@ -117,7 +117,11 @@ struct StoryTextTypingView: View {
                         .overlay(alignment: .bottom) {
                             if overflow.any {
                                 Text(Self.notice(overflow))
-                                    .font(.system(size: 12))
+                                    .jpSystemFont(12, relativeTo: .caption)
+                                    // 大きな文字でも1行に収める（帯の高さ `noticeHeight` ぶんだけ字を上に寄せている）
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.7)
+                                    .dynamicTypeSize(...StoryViewerView.chromeTypeLimit)
                                     .foregroundStyle(.white)
                                     .padding(.horizontal, 10)
                                     .padding(.vertical, 4)
@@ -206,7 +210,7 @@ struct StoryTextTypingView: View {
     private var topBar: some View {
         ZStack {
             Text(Self.title(for: overlay.kind))
-                .font(.system(size: Self.barFontSize, weight: .semibold))
+                .jpSystemFont(Self.barFontSize, weight: .semibold, relativeTo: .body)
                 .foregroundStyle(.white)
                 .lineLimit(1)
                 .accessibilityAddTraits(.isHeader)
@@ -225,6 +229,8 @@ struct StoryTextTypingView: View {
                     .accessibilityIdentifier("story.typing.done")
             }
         }
+        // 文字の大きさの設定に付いていき、作る画面のほかの飾りと同じ所で止める（2026-12-27）
+        .dynamicTypeSize(...StoryViewerView.chromeTypeLimit)
     }
 
     /// 上の段の字のボタン（板 v2: 17pt・左右 8・高さ 44）
@@ -233,7 +239,7 @@ struct StoryTextTypingView: View {
     private func barButton(_ title: String, weight: Font.Weight, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: Self.barFontSize, weight: weight))
+                .jpSystemFont(Self.barFontSize, weight: weight, relativeTo: .body)
                 .foregroundStyle(.white)
                 .lineLimit(1)
                 .padding(.horizontal, 8)
@@ -538,7 +544,8 @@ struct StoryTextTypingView: View {
 
     private func sizeMark(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 12, weight: .semibold))
+            .jpSystemFont(12, weight: .semibold, relativeTo: .caption)
+            .dynamicTypeSize(...StoryViewerView.chromeTypeLimit)
             .foregroundStyle(.white)
             .shadow(color: .black.opacity(0.5), radius: 2)
             .accessibilityHidden(true)

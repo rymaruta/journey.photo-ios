@@ -418,7 +418,7 @@ struct SignInView: View {
     // MARK: - ログイン・新規登録
 
     private var canSubmit: Bool {
-        !auth.isWorking && !email.isEmpty && !password.isEmpty
+        !auth.isWorking && SignInLayout.isReady(mode: mode, email: email, password: password)
     }
 
     /// ログイン・新規登録の欄を出している（登録の確認・パスワードの再設定ではない）
@@ -458,20 +458,12 @@ struct SignInView: View {
 
     /// 主ボタンの字。送っている間は字の左に輪を出す（字は消さない＝何を待っているか分かる・高さは変わらない）
     private func primaryLabel(_ title: String, style: JPPillStyle = SignInLayout.primaryStyle, height: CGFloat? = nil) -> some View {
-        HStack(spacing: JPSpace.xs) {
-            if isSending {
-                ProgressView()
-                    .controlSize(.small)
-                    .tint(WebTheme.accentText)
-                    .accessibilityHidden(true)
-            }
-            Text(title)
-        }
-        .jpPillButton(style, height: height)
+        JPBusyLabel(title: title, isBusy: isSending)
+            .jpPillButton(style, height: height)
     }
 
     /// 主ボタンの読み上げに足す言葉（輪は見えない人に届かない）
-    private var sendingValue: String { isSending ? L("送信中", "Sending") : "" }
+    private var sendingValue: String { JPBusyLabel.spokenValue(isBusy: isSending) }
 
     /// ログインで打った中身が違っていたか（欄の縁を赤にし、欄の読み上げにも失敗の文を足す）
     private var wrongCredentials: Bool {
@@ -550,6 +542,10 @@ struct SignInView: View {
             }
                 .viewTypeBoundary()
             if mode == .signUp {
+                // 2026-12-27 判断: 決まりはパスワードの欄のすぐ下で、打ちながら満たした物に印が付く（パスワードを変える画面と同じ部品）。
+                // 前は表示名の下の長い1文で、足りているかは送って断られるまで分からなかった
+                PasswordRuleList(password: password)
+                    .viewTypeBoundary()
                 authField(L("表示名（あとで変えられます）", "Display name (you can change it later)")) {
                     JPTextField(placeholder(L("表示名（あとで変えられます）", "Display name (you can change it later)"), regular: ""),
                                 text: $displayName)
@@ -565,10 +561,6 @@ struct SignInView: View {
                         }
                 }
                     .viewTypeBoundary()
-                Text(AuthMessage.passwordRule)
-                    .font(.caption)
-                    .foregroundStyle(WebTheme.faint)
-                    .fixedSize(horizontal: false, vertical: true)
             }
             if mode == .signIn {
                 // 板: 欄の下に右寄せ・13px・白72%
@@ -1262,7 +1254,7 @@ struct SignInView: View {
         }
     }
 
-    /// 再設定: 新しいパスワードの欄、短い決まり、失敗の文、「パスワードを変える」（真鍮の塗り）
+    /// 再設定: 新しいパスワードの欄、決まりの一覧（打ちながら印が付く）、失敗の文、「パスワードを変える」（真鍮の塗り）
     private var resetPasswordSection: some View {
         VStack(alignment: .leading, spacing: JPSpace.xs) {
             JPField(L("新しいパスワード", "New password")) {
@@ -1273,10 +1265,8 @@ struct SignInView: View {
                     .onSubmit { advance(from: .newPassword) }
                     .accessibilityIdentifier("signin.reset.password")
             }
-            Text(AuthMessage.passwordRuleShort)
-                .font(.caption)
-                .foregroundStyle(WebTheme.faint)
-                .fixedSize(horizontal: false, vertical: true)
+            PasswordRuleList(password: password)
+                .viewTypeBoundary()
             if let error = auth.errorMessage, codeEntry.errorText == nil {
                 // パスワードの決まりなど、コード以外の失敗は押した所のすぐ上
                 errorLine(error, identifier: "signin.code.error")
@@ -1297,7 +1287,7 @@ struct SignInView: View {
     }
 
     private var canConfirmReset: Bool {
-        !auth.isWorking && codeEntry.isComplete && !password.isEmpty && codeEntry.phase != .checking
+        !auth.isWorking && codeEntry.isComplete && PasswordRule.allMet(password) && codeEntry.phase != .checking
     }
 
     /// 確認コードの画面を開いた（コードを送った・送り直せなかったが前のコードで続ける）。空の箱から打つ
@@ -1721,6 +1711,13 @@ enum SignInLayout {
         enabled || sending ? 1 : 0.4
     }
 
+    /// 主ボタンを押せるだけ欄が埋まっているか。登録は決まりを全部満たすまで押せない（送ってから断られるのを減らす・
+    /// パスワードを変える画面と同じ）。ログインは決まりを見ない（前の決まりで作ったパスワードもありうる）
+    static func isReady(mode: SignInView.Mode, email: String, password: String) -> Bool {
+        guard !email.isEmpty, !password.isEmpty else { return false }
+        return mode != .signUp || PasswordRule.allMet(password)
+    }
+
     /// 欄の縁を赤にするか。**ログインで、メールアドレスかパスワードが違うときだけ**——圏外、期限切れ、回数の上限、
     /// Apple と Google の失敗は、欄を直しても変わらない。どちらが違うかは言わない（アカウントの有無が分かってしまう）ので両方の欄に付ける。
     /// Apple と Google の失敗も種類は同じ `notAuthorized` になるので、出している文でも見分ける（`AuthStore.signInWithApple`）
@@ -1805,7 +1802,7 @@ enum SignInLayout {
         }
     }
 
-    // 形を決める見積もりの寸法（標準の字の大きさ。375 幅）
+    // 形を決める見積もりの寸法（標準の字の大きさ。375 幅）。`rule` は決まりの一覧（`PasswordRuleList`）の2行分
     static let estimate = (fieldLabel: CGFloat(22), rule: CGFloat(48),
                            forgot: CGFloat(44), error: CGFloat(36), orLine: CGFloat(18), reason: CGFloat(20))
 

@@ -35,7 +35,7 @@ final class OthersPhotoExportGuardTests: XCTestCase {
     /// ファイル → 許す道と理由
     static let allowedExits: [String: (rules: Set<String>, why: String)] = [
         "Features/Common/ShareSheet.swift": (["shareSheet", "pasteboardImage"],
-            "共有シートの部品そのもの。貼り付けに入れるのは文だけ"),
+            "共有シートの部品そのもの。貼り付けに入れるのは文だけ。`LinkShareSheet` が受け取るのはページのリンクだけ"),
         "Features/Common/SignatureShareCardSheet.swift": (["shareSheet"],
             "共有カード。開くのは自分の写真だけ（`PhotoDetailRules.showsSocialCard` → `SocialShareSheet`、投稿した直後の `PostedShareCard`）"),
         "Features/Common/TravelStorySheet.swift": (["shareSheet", "pasteboardImage"],
@@ -53,7 +53,7 @@ final class OthersPhotoExportGuardTests: XCTestCase {
         "Features/Common/SendSheet.swift": (["shareLink"], "写真のページのリンクと文（画像は渡さない）"),
         "Features/Gallery/CollectionPhotosScreen.swift": (["shareLink"], "まとめの題・件数・リンクの文"),
         "Features/Gallery/DailyQuizView.swift": (["shareLink"], "クイズの結果の文"),
-        "Features/Gallery/DiscoverFeedView.swift": (["shareLink"], "発見フィードの長押し。写真のページのリンク（`PhotoLink.url`、画像は渡さない）"),
+        "Features/Gallery/DiscoverFeedView.swift": (["shareLink"], "発見フィードの右の列と長押し。写真のページのリンク（`HomeTileText.shareURL`、画像は渡さない）"),
         "Features/Gallery/HomeMosaic.swift": (["shareLink"], "ホームの写真の長押し「リンクを送る」。写真のページのリンク（`HomeTileText.shareURL`、画像は渡さない）"),
         "Features/PhotoDetail/PhotoViewerView.swift": (["shareLink"], "写真のページのリンク（`shareURL`）"),
         "Features/Profile/ProfileQRView.swift": (["shareLink"], "プロフィールのリンク"),

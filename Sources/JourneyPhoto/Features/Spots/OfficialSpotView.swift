@@ -652,27 +652,6 @@ struct OfficialSpotView: View {
 
     // MARK: - 行動（行きたい・地図で見る・経路）
 
-    /// 「行きたい」を押した知らせ（2026-12-02 札 #797・案A）。入れたら「見る」で行きたい場所の一覧（マイページの札）、
-    /// 外したら「元に戻す」で入れ直す。確かめのダイアログは出さない（取り消せるので）
-    private func showWishNotice(_ outcome: WishlistSync.Outcome) {
-        guard let notice = WishlistSync.notice(for: outcome) else { return }
-        switch WishlistSync.noticeAction(for: outcome) {
-        case .view:
-            toasts.showWished(notice.text, kind: notice.kind, tabMoves: tabMovesReachable)
-        case .undo:
-            // 取り消しは知らせの「取り消す」の部品（`ToastCenter.Undo`）を使い回す。戻せなければ部品が失敗の一言を出す
-            let key = wishKey, store = wishlist, service = environment.savedSpots
-            toasts.show(notice.text, kind: notice.kind, undo: ToastCenter.Undo(title: L("元に戻す", "Undo")) { [toasts] in
-                let back = await WishlistSync.set(key, wanted: true, store: store, service: service)
-                guard WishlistSync.noticeAction(for: back) == .view else { return false }
-                toasts.show(WishlistSync.restoredNotice)
-                return true
-            })
-        case nil:
-            toasts.show(notice.text, kind: notice.kind)
-        }
-    }
-
     /// 札の行（`SpotScreen.officialActions`）。**シェアは右上の1つだけ**（判断は `officialActions` の注記）
     private var actions: some View {
         // v2 の板 SpotDetail: 同じ幅の札を 8 のすき間で並べる（札は `SpotDetailParts.actionLabel`）
@@ -722,7 +701,8 @@ struct OfficialSpotView: View {
                 // ログイン中はサーバーへ送る。失敗したら戻して知らせる（`WishlistSync`）
                 Task {
                     let outcome = await WishlistSync.toggle(wishKey, store: wishlist, service: environment.savedSpots)
-                    showWishNotice(outcome)
+                    WishlistSync.tell(outcome, key: wishKey, store: wishlist, service: environment.savedSpots,
+                                      toasts: toasts, tabMoves: tabMovesReachable)
                     // みんなの「行きたい」に数える（2026-11-11・撮影スポットを払うの②）。入れたときだけ・その場で送る
                     if SpotWants.counts(outcome), !spot.isDraft {
                         SpotWantSender.want(spot.slug, service: environment.spotWants)
@@ -755,7 +735,7 @@ struct OfficialSpotView: View {
             NavigationLink {
                 OfficialSpotMapView(spot: shown)
             } label: {
-                SpotDetailParts.mapRowLabel(title: L("地図で見る", "View on map"), chevron: false)
+                SpotDetailParts.mapRowLabel(title: L("地図で見る", "View on map"))
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("spot.official.map")

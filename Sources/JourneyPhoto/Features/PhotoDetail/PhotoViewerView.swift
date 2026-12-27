@@ -61,7 +61,7 @@ struct PhotoViewerView: View {
     @State private var burst = 0
     /// いいねを付けた回数（下のハートが震えて弾む合図・`LikePop`・案1）
     @State private var likePops = 0
-    /// 未ログインで2回叩いたときの「ログインする」とログイン画面（`SignInPrompt`・2026-10-11）。
+    /// 未ログインで2回叩いたとき、ハートを押したときの「ログインする」とログイン画面（`SignInPrompt`・2026-10-11）。
     /// 全画面の上に出すので、詳細画面ではなくここに持つ
     @State private var signInAsk: SignInRequest?
     @State private var signInOpen: SignInRequest?
@@ -330,7 +330,8 @@ struct PhotoViewerView: View {
     /// v2: 題は明朝 20、機材（機種 · レンズ）と撮影設定（焦点距離 · f · s · ISO）を等幅の数字 12 で2行に
     /// （以前は1行に詰めて、長い機種名で設定が切れていた）。色は写真の上なので白 72%（`muted2`）。
     /// 撮影地は板に無いが、以前ここに札で出していたので消さない（題の下に1行で）。
-    /// **いいねはログイン中だけ**——押しても「ログインしてください」しか返らないボタンを写真の上に置かない
+    /// 2026-12-28 判断: **ハートはログインしていない人にも出す**。押すとログインを案内し、ログインできたらいいねまで済ませる
+    /// （ホームと写真の詳細のハート、2回たたいたときと同じ）
     @ViewBuilder
     private var caption: some View {
         if let photo = current {
@@ -366,11 +367,10 @@ struct PhotoViewerView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .jpPhotoTextShadow()
 
-                if isSignedIn && acceptsLike(photo) {
+                if acceptsLike(photo) {
                     let liked = isLiked(photo)
                     Button {
-                        if !liked { likePops += 1 }
-                        onToggleLike(photo)
+                        pressHeart(photo, liked: liked)
                     } label: {
                         // v2 の板: 26 の細い線のハート。**白のまま**（写真の上・CLAUDE.md の owner の決まり）
                         Image(systemName: liked ? "heart.fill" : "heart")
@@ -383,6 +383,7 @@ struct PhotoViewerView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(L("いいね", "Like"))
+                    .accessibilityIdentifier("viewer.like")
                     .accessibilityAddTraits(liked ? .isSelected : [])
                 }
             }
@@ -443,6 +444,18 @@ struct PhotoViewerView: View {
                 }
             }
         }
+    }
+
+    private func pressHeart(_ photo: Photo, liked: Bool) {
+        guard isSignedIn else {
+            // ログインを確かめている途中は nil（何もしない）
+            signInAsk = SignInPrompt.request(SignInPrompt.like, signUpReason: SignInPrompt.likeSignUp,
+                                             followUp: .like(photoId: photo.id),
+                                             userId: nil, isResolving: signInResolving)
+            return
+        }
+        if !liked { likePops += 1 }
+        onToggleLike(photo)
     }
 
     private func handleDoubleTap(_ tapped: Photo, at offset: Int) {

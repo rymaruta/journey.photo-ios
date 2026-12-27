@@ -34,6 +34,8 @@ struct InviteView: View {
     /// 未ログインの「新規登録」「ログイン」から開くログイン画面（札 #630）
     @State private var signInAsk: SignInRequest?
     @State private var signInOpen: SignInRequest?
+    /// 参加しているアルバムの「写真を足す」から開く投稿の画面
+    @State private var showUpload = false
 
     /// 既に参加しているか（端末が覚えている分）。
     private var alreadyJoined: Bool {
@@ -118,7 +120,8 @@ struct InviteView: View {
         }
         // 「このアルバムに参加する」は下に固定、断られた理由は写真の格子の下。写真が多いと画面の外に出るので送る（2026-12-22 判断）
         .jpScrolls(to: Self.errorRow, whenShown: message)
-        .safeAreaInset(edge: .bottom) { joinBar(preview) }
+        .safeAreaInset(edge: .bottom) { joinBar(preview, isEmpty: photos.isEmpty) }
+        .sheet(isPresented: $showUpload) { uploadScreen(preview.album) }
         // 未ログインの「新規登録」「ログイン」から今のログイン画面（ログインできたら閉じて、参加のボタンが出る）
         .signInPrompt(ask: $signInAsk, open: $signInOpen)
         .webScreen()
@@ -130,9 +133,10 @@ struct InviteView: View {
     nonisolated static var signUpReason: String { L("登録すると、このアルバムに参加できます", "Sign up to join this album") }
 
     /// 下に固定の参加の帯（`jpBottomBar`）。主ボタンは写真のある画面なので白
-    /// （`JPPillStyle.main(onPhoto: true)`）。参加済み・未ログインはボタンの代わりに一行
+    /// （`JPPillStyle.main(onPhoto: true)`）。未ログインは一行と登録の口、
+    /// 参加済みは「写真を足す」（2026-12-27。前は投稿画面へ行くよう文で案内するだけだった）
     @ViewBuilder
-    private func joinBar(_ preview: AlbumService.InvitePreview) -> some View {
+    private func joinBar(_ preview: AlbumService.InvitePreview, isEmpty: Bool) -> some View {
         VStack(spacing: 10) {
             if auth.userId == nil {
                 Text(Self.signInReason)
@@ -142,11 +146,7 @@ struct InviteView: View {
                 // 新規登録を主（写真のある画面なので白）、ログインを線のボタンで並べる
                 SignInAskButtons(reason: Self.signInReason, signUpReason: Self.signUpReason, onPhoto: true, identifier: "invite") { signInOpen = $0 }
             } else if alreadyJoined {
-                Text(L("参加しています。投稿画面でこのアルバムを選べます。",
-                       "You're in. Choose this album when you post."))
-                    .font(JPFont.body)
-                    .foregroundStyle(WebTheme.text2)
-                    .multilineTextAlignment(.center)
+                AlbumAddButton(empty: isEmpty, identifier: "invite.add") { showUpload = true }
             } else {
                 Button {
                     Task { await join(preview) }
@@ -169,6 +169,20 @@ struct InviteView: View {
             }
         }
         .jpBottomBar()
+    }
+
+    /// 投稿の画面（行き先はこのアルバム）。全部を送り終えたら、骨組みに戻さずに読み直す。読めなければ前のまま
+    private func uploadScreen(_ album: Album) -> some View {
+        NavigationStack {
+            UploadView(initialAlbum: album,
+                       onSaved: { TabRouter.shared.notePosted($0) },
+                       onSubmitFinished: { _ in Task { await refreshQuietly() } })
+        }
+    }
+
+    private func refreshQuietly() async {
+        let refreshed = try? await environment.albums.invite(token: token)
+        if let refreshed { preview = refreshed }
     }
 
     private func load() async {
@@ -207,8 +221,7 @@ struct InviteView: View {
             // **サーバーが返した ID を使う**（プレビューと食い違ったら、そちらが正）
             joined.remember(id: result.albumId, title: preview.album.title, token: token, for: owner)
             // 人数を取り直す（参加しても「N 人」のままだった）。取れなければ前のまま
-            let refreshed = try? await environment.albums.invite(token: token)
-            if let refreshed { self.preview = refreshed }
+            await refreshQuietly()
         } catch {
             message = (error as? LocalizedError)?.errorDescription
                 ?? L("参加できませんでした", "Couldn't join")

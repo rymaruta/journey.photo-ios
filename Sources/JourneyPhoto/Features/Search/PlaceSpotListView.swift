@@ -49,7 +49,7 @@ struct PlaceSpotListView: View {
     /// 開いたときの一度だけの準備（並びを読む・県を開いた回数を数える）
     @State private var prepared = false
     /// みんなの「行きたい」（県の一覧の頭の3つ・2026-11-11 撮影スポットを払うの②。数が無ければ置かない）
-    @State private var wants: SpotWants.File?
+    @State private var wants = SpotWants.ListTop()
     /// 出す物（範囲の件数・チップ・行）。入力が替わったときだけ主スレッドの外で作る（`SpotListBuild`）
     @State private var built: SpotListBuild?
     /// 探すから渡された索引が替わった回数（配列を比べずに作り直す合図）
@@ -76,12 +76,18 @@ struct PlaceSpotListView: View {
                             hasSource: !source.isEmpty, aliasesCount: aliases.count)
     }
 
+    /// 画面に出す物。県の一覧は「今月いちばん行きたい」を出すか決まるまで、読み込み中のまま（`SpotWants.ListTop`）
+    private var ready: SpotListBuild? {
+        if case .prefecture = kind, !wants.isDecided { return nil }
+        return built
+    }
+
     var body: some View {
-        let list = built ?? SpotListBuild()
+        let list = ready ?? SpotListBuild()
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 // 読み終えるまでは件数を出さない（「0件」が出てから数に跳ねていた・2026-12-12）
-                header(total: built == nil ? nil : list.total)
+                header(total: ready == nil ? nil : list.total)
                 if showsFilterBox(total: list.total) {
                     SearchBox(prompt: filterPrompt, text: $state.name, identifier: "placeList.field")
                         .padding(.horizontal, JPSpace.gutter)
@@ -128,7 +134,16 @@ struct PlaceSpotListView: View {
         .task { if spots.isEmpty { await index.load(environment: environment) } }
         .task { aliases = await environment.spots.fetchAliases() }
         .task {
-            if case .prefecture = kind { wants = await environment.spotWants.file() }
+            guard case .prefecture = kind, !wants.isDecided else { return }
+            let file = await environment.spotWants.file()
+            guard !Task.isCancelled else { return }
+            wants.decide(file)
+        }
+        .task {
+            guard case .prefecture = kind, !wants.isDecided else { return }
+            try? await Task.sleep(nanoseconds: UInt64(SpotWants.ListTop.longestWait * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            wants.decide(nil)
         }
         // 入力（絞り込み・並び・県のチップ・現在地・索引）が替わったときだけ、主スレッドの外で作り直す。
         // 作っている間は前の行を出したまま（ちらつかせない）。次の字を打ったら前の分は取り消す（`OffMain.run`）
@@ -389,7 +404,7 @@ struct PlaceSpotListView: View {
                 Task { await index.load(environment: environment, force: true) }
             }
             .padding(.top, JPSpace.l)
-        } else if source.isEmpty || nearWaiting || built == nil {
+        } else if source.isEmpty || nearWaiting || ready == nil {
             JPLoadingState(kind: .places)
         } else if case .near = kind, location.state == .denied {
             nearDenied
@@ -449,7 +464,7 @@ struct PlaceSpotListView: View {
     /// 「今月いちばん行きたい」3つ（数が無ければ置かない・`SpotWants.areaTop`）
     @ViewBuilder
     private func wantsTop(_ shown: [SpotListRules.Row]) -> some View {
-        let top = SpotWants.areaTop(wants, slugs: shown.map(\.spot.slug))
+        let top = SpotWants.areaTop(wants.file, slugs: shown.map(\.spot.slug))
         if !top.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 JPEyebrowLine(L("今月いちばん行きたい", "Most wanted this month"))

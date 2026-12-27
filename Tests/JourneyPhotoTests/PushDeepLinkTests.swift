@@ -84,12 +84,13 @@ final class PushDeepLinkTests: XCTestCase {
         XCTAssertTrue(fromPublicFeed)
     }
 
-    /// 引けない写真（消された・圏外で一覧が空）と、出ているか分からないストーリー（id の無いもの）の返信は、一覧に留まる。
+    /// 手元に無い写真は引き当てに行く（無ければ「削除されたか、見られなくなった」と言う・2026-12-28）。出ているか分からないストーリー（id の無いもの）の返信は、一覧に留まる。
     /// 出ている自分のストーリーへの返信は返信の一覧へ行く（2026-10-16・`UXDeadEndsTests`）
     func testStaysOnTheListWhenThereIsNowhereToGo() async throws {
         let model = NotificationsViewModel()
         model.setFeedForTesting([])
-        XCTAssertNil(model.route(for: try XCTUnwrap(AppNotification.fromPush(["type": "like", "photoId": "gone"]))))
+        XCTAssertEqual(model.route(for: try XCTUnwrap(AppNotification.fromPush(["type": "like", "photoId": "gone"]))),
+                       .findPhoto(photoId: "gone", commentId: nil))
         XCTAssertNil(model.route(for: try XCTUnwrap(AppNotification.fromPush(["type": "storyreply", "byId": "u1"]))))
     }
 

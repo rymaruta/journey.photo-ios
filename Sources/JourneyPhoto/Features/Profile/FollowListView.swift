@@ -72,10 +72,8 @@ struct FollowListView: View {
     /// 閉じる合図で相手が先に nil になり「外す」が黙って効かない（`AlbumsView` の注記と同じ）
     @State private var showUnfollow = false
     @State private var unfollowTargetId: String?
-    /// フォローの操作に失敗した。**アラートで出す**（一覧の先頭の知らせは下に流すと見えない）
-    @State private var actionError: String?
-    /// 失敗した操作（フォローする＝true・外す＝false）。知らせの題に使う
-    @State private var failedFollow = true
+    /// フォローを変えられなかった人と、その文。**押したボタンの行のすぐ下に出す**（一覧の先頭の知らせは下に流すと見えない）
+    @State private var followErrors: [String: String] = [:]
     @State private var isLoading = true
     @State private var errorMessage: String?
     /// 一覧の読み込みが「ログインしていない」で断られた。**失敗（赤）ではなく案内として出す**
@@ -166,19 +164,15 @@ struct FollowListView: View {
                 Task { await setFollowing(id, to: false) }
             }
         }
-        .alert(Labels.Common.followFailed(wanted: failedFollow),
-               isPresented: Binding(get: { actionError != nil },
-                                    set: { if !$0 { actionError = nil } })) {
-            Button(Labels.Common.close, role: .cancel) {}
-        } message: {
-            Text(actionError ?? "")
-        }
         // 見ている人が替わったら「フォロー中」の控えを捨てて読み直す（前の人の値で
         // ボタンを出さない）
         .task(id: auth.userId) {
             // **人が替わったときだけ**捨てる（戻るたびに捨てると札が消えてから出る・
             // 圏外で戻ると出ないまま）
-            if loadedFor != auth.userId { myFollowing = nil }
+            if loadedFor != auth.userId {
+                myFollowing = nil
+                followErrors = [:]
+            }
             loadedFor = auth.userId
             await load()
         }
@@ -289,6 +283,7 @@ struct FollowListView: View {
 
         ForEach(shown) { user in
             row(user)
+                .followFailure(followErrors[user.id], identifier: "followList.followError")
                 // 板 v2 Components 05 の人の行: 64・アイコン 44・区切りは白 8%
                 .frame(minHeight: JPHeight.tallRow)
                 .overlay(alignment: .bottom) {
@@ -416,6 +411,7 @@ struct FollowListView: View {
         isLoading = true
         errorMessage = nil
         needsSignIn = false
+        let followErrorsBefore = followErrors
         defer { isLoading = false }
         // **切り替えの数を出すので、両方を一度に取る**
         async let followersList = environment.social.followers(userId: userId)
@@ -424,6 +420,7 @@ struct FollowListView: View {
         do {
             let (followers, following) = try await (followersList, followingList)
             lists = [.followers: followers, .following: following]
+            followErrors = FollowFailure.afterReload(followErrors, before: followErrorsBefore, sending: working)
         } catch is CancellationError {
             // 取り消された（画面を離れた・引き下げの途中で描き直された）。失敗と言わない
         } catch where Self.needsSignIn(error) {
@@ -465,6 +462,7 @@ struct FollowListView: View {
         followEdits &+= 1
         working.insert(id)
         defer { working.remove(id) }
+        followErrors[id] = nil
         // 押した人。**待っている間に人が替わったら、答えを次の人の一覧に混ぜない**
         let viewer = auth.userId
         do {
@@ -481,9 +479,7 @@ struct FollowListView: View {
         } catch {
             // 前の人が押した失敗を、次の人の画面に出さない（成功の側は上で捨てている）
             guard auth.userId == viewer else { return }
-            failedFollow = follow
-            actionError = (error as? LocalizedError)?.errorDescription
-                ?? L("もう一度お試しください", "Please try again")
+            followErrors[id] = FollowFailure.message(error, wanted: follow)
         }
     }
 }

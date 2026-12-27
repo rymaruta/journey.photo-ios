@@ -31,6 +31,7 @@ struct HomeSpotShelfView: View {
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var wishlist: WishlistStore
     @ToastSender private var toasts
+    @Environment(\.tabMovesReachable) private var tabMovesReachable
     /// アクセシビリティ用の大きさでは出典の行数の上限を外す（`credit` の注記）
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -140,9 +141,8 @@ struct HomeSpotShelfView: View {
             Button {
                 Task {
                     let outcome = await WishlistSync.toggle(wishKey, store: wishlist, service: environment.savedSpots)
-                    if let notice = WishlistSync.notice(for: outcome) {
-                        toasts.show(notice.text, kind: notice.kind)
-                    }
+                    WishlistSync.tell(outcome, key: wishKey, store: wishlist, service: environment.savedSpots,
+                                      toasts: toasts, tabMoves: tabMovesReachable)
                 }
             } label: {
                 wishLabel(wanted: wanted, busy: wishlist.isSending(wishKey)).viewTypeBoundary()

@@ -128,6 +128,8 @@ struct HomeTopCardView: View {
     @Environment(\.scenePhase) private var scenePhase
     /// 端末の写真の一冊（①現像の「現像前の旅」を探す・2026-11-12 札 #543）。読むのは店（起動・ログインで後ろで読む）
     @ObservedObject private var deviceTrips = DeviceTripShelfStore.shared
+    /// 投稿の入口から載せた旅の知らせ（`TripDraftShelf.close`）
+    @ObservedObject private var tripDraftShelf = TripDraftShelf.shared
     /// 旅の下書きの見直し（案3・板 15e）。閉じたあとに投稿の画面を開くなら `draftPost`
     @State private var draftReviewing: LibraryTrip?
     @State private var draftPost: (trip: LibraryTrip, ids: [String])?
@@ -176,6 +178,8 @@ struct HomeTopCardView: View {
                 removal.userChanged()
                 removal.loadHidden(userId: userId, today: cardsDay)
             }
+            // 投稿の入口の「旅の下書き」から載せた旅も、札から下ろす
+            .onChange(of: tripDraftShelf.revision) { _, _ in developRevision += 1 }
             // 旅の下書きの見直し（案3・板 15e）。「N枚を載せる」なら、閉じきってから今の投稿の画面へ
             .fullScreenCover(item: $draftReviewing, onDismiss: {
                 guard let post = draftPost else { developRevision += 1; return }

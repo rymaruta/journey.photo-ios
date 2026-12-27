@@ -124,6 +124,10 @@ struct DeleteAccountView: View {
         }
         .navigationTitle(L("アカウントの削除", "Delete account"))
         .navigationBarTitleDisplayMode(.inline)
+        // 題は本文の頭の明朝の1つだけ（板は戻るだけの帯。設定の下の画面とそろえる）。戻るボタンの文言のために題は持つ
+        .toolbar {
+            ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }
+        }
         // 消している最中は戻らせない（戻って開き直すと、2本目の退会が走る。`ProfileEditView` と同じ）
         .navigationBarBackButtonHidden(isWorking)
         .sheetSwipeGuard(.busy(isWorking))

@@ -30,6 +30,8 @@ struct ProfileEditPreview: View {
     let songs: [Photo.Song]
     /// 名前の横の印（公式・Pro・初期メンバー・飾ったバッジ）を出すための、読めたプロフィール
     let profile: UserProfile?
+    /// 中身を読んでいる間（名前と紹介の所を骨組みにする）
+    var isWaiting = false
     let disabled: Bool
     let onCover: () -> Void
     let onAvatar: () -> Void
@@ -67,6 +69,10 @@ struct ProfileEditPreview: View {
                     .padding(.top, showsCover ? -Self.avatarOverlap : JPSpace.m)
                     .padding(.bottom, JPSpace.xxs)
                 nameLine
+                    .jpBone(isWaiting, width: 150, height: 24)
+                if isWaiting {
+                    aboutBones
+                }
                 if let line = ProfileLine.handleAndHome(username: username, home: home) {
                     ProfileHandleLine(line: line, showsPin: false)
                 }
@@ -94,6 +100,17 @@ struct ProfileEditPreview: View {
         .overlay(RoundedRectangle(cornerRadius: JPRadius.l).strokeBorder(WebTheme.hairline, lineWidth: 1))
         // 行の中に押せるものが複数ある（カバー・アイコン・曲）。既定の形だと行全体が1つのボタンになる
         .buttonStyle(.borderless)
+    }
+
+    /// ユーザー名と紹介の骨組み。読み上げはここの「読み込み中」1つ
+    private var aboutBones: some View {
+        VStack(alignment: .leading, spacing: JPSpace.xs) {
+            JPBoneBar(width: 120, height: 13)
+            JPBoneBar(width: 220, height: 15)
+        }
+        .padding(.vertical, JPSpace.xxs)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(L("読み込み中", "Loading"))
     }
 
     // MARK: カバー

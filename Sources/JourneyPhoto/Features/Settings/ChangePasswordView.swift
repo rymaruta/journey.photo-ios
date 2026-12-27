@@ -20,6 +20,8 @@ struct ChangePasswordView: View {
 
     @State private var current = ""
     @State private var updated = ""
+    /// 送っている間。**押したその場で立てる**（続けて押しても2回送らない・ボタンに輪を出す）
+    @State private var isSending = false
 
     /// いま打っている欄。**右下のキーで「新しいパスワード」へ進み、そこで押すと変える**
     /// （2026-11-14 判断・ログインと同じ決まり `AuthFieldFlow`）
@@ -76,12 +78,13 @@ struct ChangePasswordView: View {
                     submit()
                 } label: {
                     // 写真の無い画面の主ボタンは真鍮の塗り（owner「デザインの箇所は白より真鍮色が好き」（2026-09-29））
-                    Text(L("変える", "Change"))
+                    JPBusyLabel(title: L("変える", "Change"), isBusy: isSending)
                         .jpPillButton(ChangePasswordLayout.submitStyle)
                 }
                 .buttonStyle(.plain)
-                .disabled(!canSubmit)
-                .opacity(canSubmit ? 1 : 0.4)
+                .disabled(!canSubmit || isSending)
+                .opacity(SignInLayout.primaryOpacity(enabled: canSubmit, sending: isSending))
+                .accessibilityValue(JPBusyLabel.spokenValue(isBusy: isSending))
             }
             .jpFormRow()
         }
@@ -99,8 +102,10 @@ struct ChangePasswordView: View {
     }
 
     private func submit() {
-        guard canSubmit else { return }
+        guard canSubmit, !isSending else { return }
+        isSending = true
         Task {
+            defer { isSending = false }
             auth.errorMessage = nil
             if await auth.changePassword(current: current, new: updated) {
                 toasts.show(L("パスワードを変えました", "Password changed"))
@@ -147,7 +152,8 @@ enum ChangePasswordLayout {
     static let focusGlowOpacity = 0.18
 }
 
-/// 新しいパスワードの決まり（Cognito のパスワードの決まりと同じ5つ・`AuthMessage.passwordRule`）。打ちながら1つずつ確かめる
+/// 新しいパスワードの決まり（Cognito のパスワードの決まりと同じ5つ・`AuthMessage.passwordRule`、サーバーは photo-gallery の
+/// `scripts/provision-env.js` の `PasswordPolicy`）。打ちながら1つずつ確かめる
 enum PasswordRule: CaseIterable, Equatable {
     case length, upper, lower, digit, symbol
 
@@ -168,8 +174,11 @@ enum PasswordRule: CaseIterable, Equatable {
         case .upper: return password.unicodeScalars.contains { ("A"..."Z").contains($0) }
         case .lower: return password.unicodeScalars.contains { ("a"..."z").contains($0) }
         case .digit: return password.unicodeScalars.contains { ("0"..."9").contains($0) }
-        // 英数字と空白でない、見える ASCII の字（Cognito の記号の決まり）
-        case .symbol: return password.unicodeScalars.contains { $0.isASCII && $0.properties.isPunctuationOrSymbol }
+        // 見える ASCII の記号か、先頭と末尾を除く途中の空白（Cognito の記号の決まり。AWS の文書
+        // 「Adding user pool password requirements」の "Non-leading, non-trailing space characters"、2026-12-27 確認）
+        case .symbol:
+            return password.unicodeScalars.contains { $0.isASCII && $0.properties.isPunctuationOrSymbol }
+                || password.trimmingCharacters(in: .whitespacesAndNewlines).unicodeScalars.contains(" ")
         }
     }
 
@@ -189,7 +198,7 @@ private extension Unicode.Scalar.Properties {
     }
 }
 
-/// 決まりの一覧（満たした物は真鍮の ✓、まだの物は灰の丸。色だけでなく印の形でも分かる）
+/// 決まりの一覧。新規登録、パスワードの再設定、パスワードを変える画面で同じ物を使う（満たした物は真鍮の ✓、まだの物は灰の丸。色だけでなく印の形でも分かる）
 struct PasswordRuleList: View {
     let password: String
 

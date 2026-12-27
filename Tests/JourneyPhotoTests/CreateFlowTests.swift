@@ -1,4 +1,6 @@
 import XCTest
+import PhotosUI
+import SwiftUI
 @testable import JourneyPhoto
 
 /// 「投稿」を押したらすぐ写真の一覧（2026-11-18 owner 採用・案 B1「投稿の入口」）。
@@ -219,5 +221,124 @@ final class CreateFlowTests: XCTestCase {
         await first.value
         XCTAssertEqual(model.items.map { $0.prepared.data }, [Data([1])],
                        "読み込み中に押した別のマスが、先に押したマスを押しのけた・一緒に並んだ")
+    }
+
+    // MARK: - 旅の下書き（2026-12-27・札 #874 の 6）
+
+    /// 旅の下書きはいちばん前。0件なら出さず、投稿の入口の外でも出さない
+    func testTripDraftsChipComesFirst() {
+        XCTAssertEqual(CreateFlowRules.entries(inCreateFlow: true, tripDrafts: 2, drafts: 1), [.tripDrafts(2), .trip, .drafts(1)])
+        XCTAssertEqual(CreateFlowRules.entries(inCreateFlow: true, tripDrafts: 0, drafts: 0), [.trip])
+        XCTAssertEqual(CreateFlowRules.entries(inCreateFlow: false, tripDrafts: 2, drafts: 0), [])
+    }
+
+    private func trip() -> LibraryTrip {
+        let base = Date(timeIntervalSince1970: 1_789_138_800)
+        let shots = (0..<6).map { LibraryShot(id: "k\($0)", date: base.addingTimeInterval(Double(10 + $0) * 3600),
+                                              lat: 35.01, lng: 135.77) }
+        return LibraryTrips.find(shots, home: (lat: 35.68, lng: 139.76), timeZone: TimeZone(identifier: "Asia/Tokyo")!)[0]
+    }
+
+    /// 旅の下書きから読んだ写真は「旅の写真から」の投稿になり、撮影日の無い写真には写真アプリの日が入る
+    @MainActor
+    func testTripDraftLoadsAsATripPost() async {
+        let model = model(reading: ["k0": Data([1]), "k1": Data([2])])
+        await model.loadLibraryAssets(["k0", "k1"], trip: trip())
+        XCTAssertEqual(model.items.count, 2)
+        XCTAssertTrue(model.fromTripImport)
+        XCTAssertTrue(model.groupsForSubmit)
+        XCTAssertEqual(model.items.map(\.prepared.takenOn), ["2026-09-12", "2026-09-12"])
+    }
+
+    /// 一覧を開いたあとに見つかった旅は、先頭に割り込まない（次に開いたときに出す）。出ているチップの中身は追う
+    func testLateTripDraftsWaitForTheNextOpening() {
+        XCTAssertEqual(CreateFlowRules.tripDrafts(shown: [], latest: ["a"], opening: false), [], "押そうとしたチップがずれる")
+        XCTAssertEqual(CreateFlowRules.tripDrafts(shown: [], latest: ["a"], opening: true), ["a"])
+        XCTAssertEqual(CreateFlowRules.tripDrafts(shown: ["a"], latest: ["b", "a"], opening: false), ["b", "a"])
+        XCTAssertEqual(CreateFlowRules.tripDrafts(shown: ["a"], latest: [], opening: false), [], "載せた旅が残った")
+    }
+
+    /// 1枚も読めなかった旅は、選んだ写真と旅を残し、読み直しても旅の投稿になる
+    @MainActor
+    func testUnreadableTripDraftCanBeRetriedAsATrip() async throws {
+        let model = model(reading: [:])
+        await model.loadLibraryAssets(["k1", "k0"], trip: trip())
+        XCTAssertTrue(model.items.isEmpty)
+        XCTAssertNotNil(model.errorMessage, "読めなかったことを黙った")
+        let left = try XCTUnwrap(model.unreadDraft, "読み直す口が無い")
+        XCTAssertEqual(left.ids, ["k1", "k0"])
+        XCTAssertEqual(left.trip.id, trip().id)
+
+        model.readLibraryAsset = { id, _ in Data([id == "k1" ? 1 : 2]) }
+        await model.loadLibraryAssets(left.ids, trip: left.trip)
+        XCTAssertEqual(model.items.map(\.prepared.data), [Data([1]), Data([2])], "選んだ順に並ばない")
+        XCTAssertEqual(model.items.map(\.prepared.takenOn), ["2026-09-12", "2026-09-12"])
+        XCTAssertTrue(model.fromTripImport, "読み直したら旅の投稿でなくなった")
+        XCTAssertNil(model.unreadDraft)
+        XCTAssertNil(model.errorMessage)
+    }
+
+    /// 1枚も並ばないうちに読み込みをやめた旅も、選んだ写真を残す
+    @MainActor
+    func testStoppedTripDraftKeepsTheChosenPhotos() async throws {
+        let model = model(reading: [:])
+        model.readLibraryAsset = { id, _ in
+            if id == "k0" { return nil }
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            return nil
+        }
+        let trip = trip()
+        let load = Task { await model.loadLibraryAssets(["k0", "k1", "k2"], trip: trip) }
+        while model.loadProgress?.done != 1 { await Task.yield() }
+        XCTAssertNil(model.unreadDraft, "読み込み中に「もう一度」を出した")
+        model.stopLoading()
+        _ = await load.value
+        XCTAssertEqual(try XCTUnwrap(model.unreadDraft).ids, ["k0", "k1", "k2"])
+        XCTAssertEqual(model.pickerLimit, UploadViewModel.maxSelection, "やめた旅の分だけ、アルバムで選べる枚数が減った")
+        XCTAssertFalse(model.hasDraft, "旅の下書きに残っているのに、閉じる確認が出る")
+    }
+
+    /// 1枚も読めなかった旅のあとに一覧から選んだ写真は、ふつうの投稿のまま
+    @MainActor
+    func testPickingAfterAnUnreadableTripDraftIsAPlainPost() async {
+        let model = model(reading: ["a": Data([1])])
+        await model.loadLibraryAssets(["k0"], trip: trip())
+        await model.loadLibraryAssets(["a"])
+        XCTAssertFalse(model.fromTripImport)
+        XCTAssertTrue(model.unreadableAssets.isEmpty, "やめた旅の写真が残った")
+        XCTAssertNil(model.items.first?.prepared.takenOn)
+    }
+
+    /// 旅の下書きの写真を全部外して選び直したら、一覧からでもアルバム（OS の写真選び）からでもふつうの投稿に戻る
+    @MainActor
+    func testReplacingEveryTripDraftPhotoMakesAPlainPost() async throws {
+        for viaAlbum in [false, true] {
+            let model = model(reading: ["k0": Data([1]), "k1": Data([2]), "a": Data([3])])
+            model.loadPickedData = { _ in Data([3]) }
+            await model.loadLibraryAssets(["k0", "k1", "gone"], trip: trip())
+            model.remove(try XCTUnwrap(model.items.first).id)
+            XCTAssertTrue(model.fromTripImport, "1枚外しただけで旅の投稿でなくなった")
+            model.remove(try XCTUnwrap(model.items.first).id)
+            if viaAlbum {
+                model.pickerItems = [PhotosPickerItem(itemIdentifier: "a")]
+                while model.items.isEmpty || model.isLoadingPicked { await Task.yield() }
+            } else {
+                await model.loadLibraryAssets(["a"])
+            }
+            XCTAssertEqual(model.items.map(\.prepared.data), [Data([3])])
+            XCTAssertFalse(model.fromTripImport, viaAlbum ? "アルバムから" : "一覧から")
+            XCTAssertFalse(model.canRetryUnreadable, "やめた旅の写真が残った")
+        }
+    }
+
+    /// 旅の写真の流れ（ホームの札、旅の写真からまとめて）から来た画面は、写真を全部入れ替えても旅の投稿のまま（2026-10-02 判断）
+    @MainActor
+    func testReplacingEveryPhotoInTheTripFlowStaysATripPost() async throws {
+        let model = model(reading: ["a": Data([3])])
+        model.applyInitialPhotos([prepared(1)], startPrivate: false)
+        model.remove(try XCTUnwrap(model.items.first).id)
+        await model.loadLibraryAssets(["a"])
+        XCTAssertEqual(model.items.count, 1)
+        XCTAssertTrue(model.fromTripImport, "旅の写真の流れの投稿が、選び直しで旅の一冊から外れた")
     }
 }

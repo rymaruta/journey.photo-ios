@@ -261,6 +261,60 @@ final class WishlistSyncTests: XCTestCase {
         XCTAssertEqual(StubProtocol.requestCount, 0)
     }
 
+    // MARK: - 押した知らせ（どの画面も同じ・`WishlistSync.tell`）
+
+    private func quietToasts() -> ToastCenter {
+        ToastCenter(voice: ToastVoice(isRunning: { false }, wait: 0, speak: { _ in }))
+    }
+
+    /// 入れたら「見る」。下の札を替えても行き先が見えない画面では、文だけで出す
+    func testTellAddsViewOnlyWhereTheTabIsReachable() async {
+        let wishlist = store(defaults(), user: nil), toasts = quietToasts()
+        let outcome = await WishlistSync.toggle("パリ", store: wishlist, service: service())
+        WishlistSync.tell(outcome, key: "パリ", store: wishlist, service: service(), toasts: toasts, tabMoves: true)
+        XCTAssertEqual(toasts.current?.actionTitle, "見る")
+        XCTAssertNil(toasts.undo)
+        WishlistSync.tell(outcome, key: "パリ", store: wishlist, service: service(), toasts: toasts, tabMoves: false)
+        XCTAssertNotNil(toasts.current)
+        XCTAssertNil(toasts.current?.actionTitle, "押しても何も起きない「見る」を出した")
+    }
+
+    /// 外したら「元に戻す」。押すと入れ直し、戻したと知らせる
+    func testTellUndoPutsThePlaceBack() async {
+        let wishlist = store(defaults(), user: nil), toasts = quietToasts()
+        wishlist.set("パリ", wanted: true)
+        let outcome = await WishlistSync.toggle("パリ", store: wishlist, service: service())
+        XCTAssertFalse(wishlist.contains("パリ"))
+        WishlistSync.tell(outcome, key: "パリ", store: wishlist, service: service(), toasts: toasts, tabMoves: true)
+        XCTAssertEqual(toasts.undo?.title, "元に戻す")
+        await toasts.performUndo()
+        XCTAssertTrue(wishlist.contains("パリ"), "「元に戻す」で戻らない")
+        XCTAssertEqual(toasts.current?.text, WishlistSync.restoredNotice)
+    }
+
+    /// 知らせが出ている間に人が替わったら、次の人の一覧には入れない
+    func testTellUndoDoesNotTouchTheNextPerson() async {
+        let wishlist = store(defaults(), user: "u1"), toasts = quietToasts()
+        WishlistSync.tell(.synced(wanted: false), key: "パリ", store: wishlist, service: service(), toasts: toasts, tabMoves: true)
+        wishlist.use(userId: "u2")
+        await toasts.performUndo()
+        XCTAssertFalse(wishlist.contains("パリ"), "次の人の一覧に入れた")
+        XCTAssertEqual(StubProtocol.requestCount, 0)
+        XCTAssertEqual(toasts.current?.kind, .failure)
+    }
+
+    /// 失敗には一手を付けず、何もしなかった回は黙る
+    func testTellFailureHasNoAction() async {
+        let wishlist = store(defaults(), user: "u1"), toasts = quietToasts()
+        WishlistSync.tell(.ignored, key: "パリ", store: wishlist, service: service(), toasts: toasts, tabMoves: true)
+        XCTAssertNil(toasts.current)
+        WishlistSync.tell(.failed(wanted: true, message: "x"), key: "パリ", store: wishlist, service: service(),
+                          toasts: toasts, tabMoves: true)
+        XCTAssertEqual(toasts.current?.kind, .failure)
+        XCTAssertNil(toasts.current?.actionTitle)
+        XCTAssertNil(toasts.undo)
+    }
+
     /// 🔴 **送っている間に人が替わったら、失敗の巻き戻しを次の人の控えに書かない**
     func testFailureAfterUserSwitchDoesNotTouchTheNextPerson() async {
         let d = defaults()

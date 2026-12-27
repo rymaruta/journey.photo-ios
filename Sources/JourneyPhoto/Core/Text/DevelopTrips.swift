@@ -26,11 +26,24 @@ enum DevelopTrips {
     /// - 端末が選ぶコマが2枚に届かない旅は出さない（一冊は2枚から・`LibraryTrips.canAddToTrips`）
     static func candidate(books: [LibraryTrip], now: Date, closed: Set<String>,
                           timeZone: TimeZone = .current) -> LibraryTrip? {
-        guard let latest = books.max(by: { $0.end < $1.end }) else { return nil }
-        let since = daysSince(latest.end, now: now, timeZone: timeZone)
-        guard since >= 1, since <= freshDays, !closed.contains(latest.id),
-              LibraryTrips.canAddToTrips(count: frames(of: latest).count) else { return nil }
+        guard let latest = books.max(by: { $0.end < $1.end }),
+              isDraft(latest, now: now, closed: closed, timeZone: timeZone) else { return nil }
         return latest
+    }
+
+    /// 投稿の入口の「旅の下書き」に並べる旅（新しい順・2026-12-27 判断・札 #874 の 6・板 EntryPostA）。
+    /// 旅ごとの決まりはホームの札と同じ。違うのは、いちばん新しい旅だけに絞らないこと（本人が見に来た一覧なので、
+    /// 同じ週の旅を全部選べる）
+    static func drafts(books: [LibraryTrip], now: Date, closed: Set<String>,
+                       timeZone: TimeZone = .current) -> [LibraryTrip] {
+        books.filter { isDraft($0, now: now, closed: closed, timeZone: timeZone) }.sorted { $0.end > $1.end }
+    }
+
+    /// 下書きとして出してよい旅か（上の 終わった・`freshDays` 日以内・閉じていない・2枚以上）
+    private static func isDraft(_ trip: LibraryTrip, now: Date, closed: Set<String>, timeZone: TimeZone) -> Bool {
+        let since = daysSince(trip.end, now: now, timeZone: timeZone)
+        return since >= 1 && since <= freshDays && !closed.contains(trip.id)
+            && LibraryTrips.canAddToTrips(count: frames(of: trip).count)
     }
 
     /// `date` の日から `now` の日まで何日か（端末の暦の日で数える）
@@ -160,6 +173,12 @@ final class DevelopProgressStore {
         return Set(all(for: userId).filter { entry in
             entry.value.closed || entry.value.laterAt.map { now.timeIntervalSince($0) < window } == true
         }.map(\.key))
+    }
+
+    /// もう出さない旅だけ（閉じた旅）。投稿の入口の「旅の下書き」が使う。ホームで「あとで」と畳んだ旅は、
+    /// 畳んでいる間もここから開ける（2026-12-27 判断）
+    func closed(for userId: String?) -> Set<String> {
+        Set(all(for: userId).filter(\.value.closed).map(\.key))
     }
 
     /// 「あとで」。1回目は畳むだけ（`laterDays` 日後にもう一度出す）。2回目は閉じる（もう出さない）

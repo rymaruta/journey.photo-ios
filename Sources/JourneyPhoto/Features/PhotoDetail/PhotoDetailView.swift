@@ -1803,8 +1803,7 @@ struct PhotoDetailView: View {
         } catch {
             // 待つ間に別の人の写真へ送っていたら、今の人に前の人の失敗を出さない
             guard ownerId == userId else { return }
-            followError = (error as? LocalizedError)?.errorDescription
-                ?? Labels.Common.followFailed(wanted: wantsFollow)
+            followError = FollowFailure.message(error, wanted: wantsFollow)
         }
     }
 

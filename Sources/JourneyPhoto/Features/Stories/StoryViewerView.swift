@@ -2431,6 +2431,7 @@ struct StoryViewerView: View {
             }
             .onLongPressGesture(minimumDuration: 0.35, perform: {
                 guard !isSending else { return }
+                StoryReactionHint.markShown()
                 showReactions = true
             })
             .accessibilityElement()
@@ -2452,6 +2453,11 @@ struct StoryViewerView: View {
                 reactionPicker(for: story).storyTypeBoundary()
                     .dynamicTypeSize(...Self.chromeTypeLimit)
             }
+        }
+        .overlay(alignment: .bottomTrailing) {
+            StoryReactionHintBubble(reacted: reacted, held: frozen, voiceOver: voiceOverOn).storyTypeBoundary()
+                // ♡ の当たり（44）の真上（足元の行を押し広げない）
+                .offset(y: -52)
         }
     }
 

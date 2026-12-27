@@ -320,4 +320,16 @@ extension OfflineTripTests {
         XCTAssertFalse(detail.contains(L("電波", "online")))
         XCTAssertNotEqual(detail, OfflineTripText.bannerDetail(savedAt: Date(timeIntervalSince1970: 0)))
     }
+
+    /// 保存した写真が無い場所の頁は、写真の枠を出さず、題を上へ引き上げない
+    func testSpotWithoutPhotosHasNoPhotoFrame() throws {
+        func stop(_ samples: String) throws -> OfflineTripManifest.Stop {
+            try JSONDecoder().decode(OfflineTripManifest.Stop.self, from: Data(
+                #"{"number":1,"key":"location:x","name":"[場所]","samples":[\#(samples)]}"#.utf8))
+        }
+        XCTAssertFalse(OfflineSpotView.hasPhoto(try stop("")))
+        XCTAssertTrue(OfflineSpotView.hasPhoto(try stop(#"{"file":"a.jpg","title":"[題]","credit":"[作者]"}"#)))
+        XCTAssertLessThan(OfflineSpotView.titleTop(hasPhoto: true), 0)
+        XCTAssertGreaterThan(OfflineSpotView.titleTop(hasPhoto: false), 0, "題が画面の上に隠れる")
+    }
 }

@@ -30,13 +30,16 @@ struct ErrorBanner: View {
     /// 読み直している最中（「もう一度試す」を止める。続けて押すと古い答えが新しい答えを上書きする）
     var isBusy = false
     var look: Look = .standard
+    /// 「もう一度試す」の道しるべ（UI テスト）。渡さなければ付けない
+    var retryIdentifier: String?
 
     init(title: String? = nil, message: String, isBusy: Bool = false, look: Look = .standard,
-         retry: (() -> Void)? = nil) {
+         retryIdentifier: String? = nil, retry: (() -> Void)? = nil) {
         self.title = title
         self.message = message
         self.isBusy = isBusy
         self.look = look
+        self.retryIdentifier = retryIdentifier
         self.retry = retry
     }
 
@@ -94,8 +97,16 @@ struct ErrorBanner: View {
     @ViewBuilder
     private var retryButton: some View {
         if let retry {
-            RetryButton(isBusy: isBusy, action: retry)
-                .padding(.top, JPSpace.xs)
+            Group {
+                // 渡されない回は付けない（空の道しるべで、外側に付けたものを消さない）
+                if let retryIdentifier {
+                    RetryButton(isBusy: isBusy, action: retry)
+                        .accessibilityIdentifier(retryIdentifier)
+                } else {
+                    RetryButton(isBusy: isBusy, action: retry)
+                }
+            }
+            .padding(.top, JPSpace.xs)
         }
     }
 }
@@ -447,12 +458,14 @@ struct JPStateBand: View {
 struct JPLoadingState: View {
     enum Kind: Equatable {
         case grid, rows, people, bubbles
-        /// 写真の格子だけ（3 列・正方形）。すき間 2・角なしが既定（旅の下書きの見直しだけ、束の縁のぶん広く角を丸める）
-        case photoGrid(count: Int, spacing: CGFloat = 2, corner: CGFloat = 0)
+        /// 写真の格子だけ（正方形）。3 列、すき間 2、角なしが既定（旅の下書きの見直しは束の縁のぶん広く角を丸め、カバーの候補は 4 列）
+        case photoGrid(count: Int, spacing: CGFloat = 2, corner: CGFloat = 0, columns: Int = 3)
         /// 人の行（顔 44・2 行の字・行 72）。右に何を置くか
         case personRows(trailing: PersonTrailing)
         /// 場所の行（写真 56・角 10・2 行の字・行 76）
         case places
+        /// 絵と2行の字の行（絵の一辺、角、行の高さ、行の数を渡す。丸い顔は角を半分に）。曲、ハイライト、ストーリーの反応と返信
+        case mediaRows(side: CGFloat, corner: CGFloat, rowHeight: CGFloat, count: Int = 5)
         /// 横に並ぶ写真の札（探すの撮影スポットの段）
         case cards(width: CGFloat, height: CGFloat)
         /// コメント（顔 32・2 行の字）
@@ -523,12 +536,14 @@ struct JPLoadingState: View {
             bubbles.viewTypeBoundary()
         case .grid, .rows:
             gridOrRows.viewTypeBoundary()
-        case .photoGrid(let count, let spacing, let corner):
-            photoGrid(count, spacing: spacing, corner: corner).viewTypeBoundary()
+        case .photoGrid(let count, let spacing, let corner, let columns):
+            photoGrid(count, spacing: spacing, corner: corner, columns: columns).viewTypeBoundary()
         case .personRows(let trailing):
             personRows(trailing).viewTypeBoundary()
         case .places:
             places.viewTypeBoundary()
+        case .mediaRows(let side, let corner, let rowHeight, let count):
+            mediaRows(side: side, corner: corner, rowHeight: rowHeight, count: count).viewTypeBoundary()
         case .cards(let width, let height):
             cards(width: width, height: height).viewTypeBoundary()
         case .comments:
@@ -589,9 +604,9 @@ struct JPLoadingState: View {
         .padding(.vertical, JPSpace.m)
     }
 
-    /// 写真の格子（3 列・正方形。既定はすき間 2・角なし）
-    private func photoGrid(_ count: Int, spacing: CGFloat = 2, corner: CGFloat = 0) -> some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: spacing), count: 3), spacing: spacing) {
+    /// 写真の格子（正方形。既定は 3 列、すき間 2、角なし）
+    private func photoGrid(_ count: Int, spacing: CGFloat = 2, corner: CGFloat = 0, columns: Int = 3) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: spacing), count: columns), spacing: spacing) {
             ForEach(0..<count, id: \.self) { _ in
                 RoundedRectangle(cornerRadius: corner).fill(bone).aspectRatio(1, contentMode: .fit)
             }
@@ -641,6 +656,22 @@ struct JPLoadingState: View {
                 }
                 .frame(minHeight: 76)
                 .overlay(alignment: .bottom) { hairline }
+            }
+        }
+    }
+
+    private func mediaRows(side: CGFloat, corner: CGFloat, rowHeight: CGFloat, count: Int) -> some View {
+        VStack(spacing: 0) {
+            ForEach(0..<count, id: \.self) { i in
+                HStack(spacing: JPSpace.s) {
+                    RoundedRectangle(cornerRadius: corner).fill(bone).frame(width: side, height: side)
+                    VStack(alignment: .leading, spacing: JPSpace.xs) {
+                        block(Self.personBars[i % Self.personBars.count].name, 14)
+                        block(Self.personBars[i % Self.personBars.count].line, 12)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .frame(minHeight: rowHeight)
             }
         }
     }
@@ -723,6 +754,9 @@ struct JPLoadingState: View {
             ("JPLoadingState.photoGrid", D.type { (v: V, n: Int) in v.photoGrid(n) }),
             ("JPLoadingState.personRows", D.type { (v: V, t: PersonTrailing) in v.personRows(t) }),
             ("JPLoadingState.places", D.type { (v: V) in v.places }),
+            ("JPLoadingState.mediaRows", D.type { (v: V, w: CGFloat) in
+                v.mediaRows(side: w, corner: w, rowHeight: w, count: 1)
+            }),
             ("JPLoadingState.cards", D.type { (v: V, w: CGFloat) in v.cards(width: w, height: w) }),
             ("JPLoadingState.comments", D.type { (v: V) in v.comments }),
             ("JPLoadingState.albums", D.type { (v: V) in v.albums }),

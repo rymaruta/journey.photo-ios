@@ -100,15 +100,26 @@ enum CreateFlowRules {
 
     /// 一覧の上に出す入口（前の選ぶシートの行を、チップにして持ってきた）
     enum Entry: Equatable {
+        /// 旅の下書き n（端末が見つけた旅。1件以上あるとき・2026-12-27、札 #874 の 6）
+        case tripDrafts(Int)
         /// 旅の写真からまとめて（投稿の入口から開いたときだけ）
         case trip
         /// 下書き n（1件以上あるとき）
         case drafts(Int)
     }
 
+    /// 一覧に出す旅の下書き。**一覧を開いたときに無かったら、開いている間は足さない**（次に開いたときに出す・2026-12-27 判断）。
+    /// 端末の写真や自分の写真を読み終えてから先頭にチップが入ると、押そうとしたチップが右へずれて別の物を押す。
+    /// もう出ているチップの中身は、いまの物に合わせる
+    static func tripDrafts<Draft>(shown: [Draft], latest: [Draft], opening: Bool) -> [Draft] {
+        opening || !shown.isEmpty ? latest : []
+    }
+
     /// 出すチップ。旅の写真からは入口から開いたときだけ（テーマ・観光スポットから開いた投稿の画面では出さない）
-    static func entries(inCreateFlow: Bool, drafts: Int) -> [Entry] {
+    /// 旅の下書きも同じく入口の中だけで、いちばん前（板 EntryPostA）
+    static func entries(inCreateFlow: Bool, tripDrafts: Int = 0, drafts: Int) -> [Entry] {
         var list: [Entry] = []
+        if inCreateFlow, tripDrafts > 0 { list.append(.tripDrafts(tripDrafts)) }
         if inCreateFlow { list.append(.trip) }
         if drafts > 0 { list.append(.drafts(drafts)) }
         return list
