@@ -220,6 +220,23 @@ final class DiscoverFeedTests: XCTestCase {
         XCTAssertEqual(DiscoverFeed.titleLine(try photo("d", title: "清水寺の朝"), place: "清水寺"), "清水寺の朝")
     }
 
+    /// 場所の名前の下の地域: 結んだ観光スポットは台帳の県と市、ほかは撮影地に書かれた残り。場所の名前は繰り返さない
+    func testRegionUnderThePlace() throws {
+        let spot = try JSONDecoder.api.decode(OfficialSpot.self, from: Data(
+            #"{"spotId":"s","slug":"kiyomizu","name":"清水寺","stage":"published","region":{"prefecture":"京都府","city":"京都市"}}"#.utf8))
+        XCTAssertEqual(DiscoverFeed.region(try photo("a", location: "京都"), spot: spot, place: "清水寺"), spot.regionLabel)
+        XCTAssertNotNil(spot.regionLabel)
+        func region(_ location: String?) throws -> String? {
+            let shown = try photo("b", location: location)
+            return DiscoverFeed.region(shown, spot: nil, place: HomeTileText.place(shown.location))
+        }
+        XCTAssertEqual(try region("パリ, フランス"), "フランス")
+        XCTAssertEqual(try region("蔵王キツネ村, 福岡八宮, 白石市, 宮城県, 989-0733, 日本"), "宮城県白石市")
+        XCTAssertNil(try region("金沢"))
+        XCTAssertNil(try region("金沢, 金沢"))
+        XCTAssertNil(try region(nil))
+    }
+
     /// 1枚の読み上げは、題が場所の名前を含むとき場所を2度読まない
     func testSpokenDoesNotRepeatThePlace() throws {
         let separator = L("、", ", ")
@@ -227,6 +244,8 @@ final class DiscoverFeedTests: XCTestCase {
                        "清水寺\(separator)あおい")
         XCTAssertEqual(DiscoverFeed.spoken(photo: try photo("b", title: "朝の舞台"), place: "清水寺", byline: "あおい"),
                        ["清水寺", "朝の舞台", "あおい"].joined(separator: separator))
+        XCTAssertEqual(DiscoverFeed.spoken(photo: try photo("b", title: "朝の舞台"), place: "清水寺", region: "京都府", byline: "あおい"),
+                       ["清水寺", "京都府", "朝の舞台", "あおい"].joined(separator: separator))
         let untitled = DiscoverFeed.spoken(photo: try photo("c", location: "金沢"), place: "金沢", byline: "")
         XCTAssertEqual(untitled.components(separatedBy: "金沢").count, 2, untitled)
     }

@@ -56,7 +56,7 @@ struct HomeSideSwitch: View {
     }
 }
 
-/// 発見フィードの右の列（いいね、行きたい、行き先）の大きさ。
+/// 発見フィードの右の列（いいね、行きたい、行き先、共有）の大きさ。
 ///
 /// 2026-12-16 owner「いいねとか行きたいのボタンもなんか大きすぎるな」で、印を 26〜28pt から 20pt、
 /// 太さを中くらいに下げ、押せる所を 56〜64×56 から 52×44 にした（押せる高さ 44 は保つ）。字は本文系の最小の 12pt
@@ -70,7 +70,7 @@ enum DiscoverColumnMetrics {
 /// **発見フィード**（頁31・2026-12-16）。全画面の写真を縦に1枚ずつめくる。並べ方は `DiscoverFeed`。
 ///
 /// 操作（頁31 c〜f）: 1回押すと写真だけ（もう1回で戻る）、2回押すといいね（付けるだけで外さない）、
-/// 長押しでメニュー、左へ払うと観光スポットの頁（無ければ撮影地の頁）。右の列は いいね、行きたい、行き先（スポットか撮影地）。
+/// 長押しでメニュー、左へ払うと観光スポットの頁（無ければ撮影地の頁）。右の列は いいね、行きたい、行き先（スポットか撮影地）、共有。
 ///
 /// 🔴 **他人の写真は保存も書き出しもしない**（CLAUDE.md「他人の写真は、その人のもの」）。共有はリンクだけ。
 /// 曲の付いた写真でも音は流さない（めくるたびに音が急に鳴らないように）
@@ -314,7 +314,9 @@ struct DiscoverFeedView: View {
         .contextMenu { menu(photo) }
         .viewTypeBoundary()
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(DiscoverFeed.spoken(photo: photo, place: placeLabel(photo), byline: byline(photo)))
+        .accessibilityLabel(DiscoverFeed.spoken(photo: photo, place: placeLabel(photo),
+                                                region: DiscoverFeed.region(photo, spot: spot(for: photo), place: placeLabel(photo)),
+                                                byline: byline(photo)))
         .accessibilityAction(named: DiscoverFeed.like) { doubleTaps[photo.id, default: 0] += 1 }
         .modifier(DiscoverWishAction(key: wishKey(photo)) { toggleWish(photo) })
         .modifier(DiscoverPlaceAction(enabled: hasPlace(photo),
@@ -374,6 +376,12 @@ struct DiscoverFeedView: View {
                     .foregroundStyle(Color.white)
                     .lineLimit(2)
             }
+            if let region = DiscoverFeed.region(photo, spot: spot(for: photo), place: place) {
+                Text(region)
+                    .font(JPFont.footnote)
+                    .foregroundStyle(WebTheme.muted2)
+                    .lineLimit(1)
+            }
             Button { if let owner = DiscoverFeed.owner(of: photo) { opened = .person(owner) } } label: {
                 Text(byline(photo))
                     .font(JPFont.footnote.weight(.semibold))
@@ -417,7 +425,9 @@ struct DiscoverFeedView: View {
         .padding(.top, Self.titleTapGap)
     }
 
-    /// 右の列（板 31a: いいね、行きたい、行き先。間は 12）
+    /// 右の列（板 31a: いいね、行きたい、行き先、共有。間は 12）。
+    /// 2026-12-28 判断: 共有を足した（長押しのメニューにしか無かった）。渡すのは写真のページのリンクだけ。
+    /// 行き先の無い写真でも上の2つの位置が変わらないよう、いちばん下に置く
     private func column(_ photo: Photo) -> some View {
         VStack(spacing: JPSpace.s) {
             HomeTileLikeButton(photo: photo, doubleTaps: doubleTaps[photo.id] ?? 0, style: .column)
@@ -432,28 +442,38 @@ struct DiscoverFeedView: View {
                              selected: false, identifier: "discover.place") { openPlace(photo) }
                     .viewTypeBoundary()
             }
+            if let url = HomeTileText.shareURL(photo) {
+                ShareLink(item: url) {
+                    columnLabel(icon: "square.and.arrow.up", title: Labels.Common.share).viewTypeBoundary()
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("discover.share")
+                .viewTypeBoundary()
+            }
         }
     }
 
     private func columnButton(icon: String, title: String, selected: Bool, identifier: String,
                               action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 2) {
-                Image(systemName: icon)
-                    .font(.system(size: DiscoverColumnMetrics.icon, weight: DiscoverColumnMetrics.weight))
-                Text(title)
-                    .font(JPFont.caption)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-            .foregroundStyle(Color.white)
-            .shadow(color: Color.black.opacity(0.45), radius: 4, x: 0, y: 1)
-            .frame(width: DiscoverColumnMetrics.width, height: DiscoverColumnMetrics.height)
-            .contentShape(Rectangle())
+        Button(action: action) { columnLabel(icon: icon, title: title).viewTypeBoundary() }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            .accessibilityIdentifier(identifier)
+    }
+
+    private func columnLabel(icon: String, title: String) -> some View {
+        VStack(spacing: 2) {
+            Image(systemName: icon)
+                .font(.system(size: DiscoverColumnMetrics.icon, weight: DiscoverColumnMetrics.weight))
+            Text(title)
+                .font(JPFont.caption)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
         }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-        .accessibilityIdentifier(identifier)
+        .foregroundStyle(Color.white)
+        .shadow(color: Color.black.opacity(0.45), radius: 4, x: 0, y: 1)
+        .frame(width: DiscoverColumnMetrics.width, height: DiscoverColumnMetrics.height)
+        .contentShape(Rectangle())
     }
 
     @ViewBuilder
@@ -478,7 +498,7 @@ struct DiscoverFeedView: View {
         Button { opened = .detail(photo.id) } label: {
             Label(DiscoverFeed.menuDetail, systemImage: "text.bubble")
         }
-        if CollectionScreen.isShareable(photo), let url = PhotoLink.url(photoId: photo.id, isPublished: true) {
+        if let url = HomeTileText.shareURL(photo) {
             ShareLink(item: url) { Label(DiscoverFeed.menuShare, systemImage: "link") }
         }
         Divider()
@@ -690,6 +710,7 @@ struct DiscoverFeedView: View {
             ("DiscoverFeedView.titleRow", D.type { (v: V, p: Photo, t: String) in v.titleRow(p, place: t) }),
             ("DiscoverFeedView.column", D.type { (v: V, p: Photo) in v.column(p) }),
             ("DiscoverFeedView.columnButton", D.type { (v: V, t: String) in v.columnButton(icon: t, title: t, selected: false, identifier: t) {} }),
+            ("DiscoverFeedView.columnLabel", D.type { (v: V, t: String) in v.columnLabel(icon: t, title: t) }),
             ("DiscoverFeedView.menu", D.type { (v: V, p: Photo) in v.menu(p) }),
             ("DiscoverFeedView.endPage", D.type { (v: V, s: CGSize) in v.endPage(s) }),
             ("DiscoverFeedView.destination", D.type { (v: V, o: Opened) in v.destination(o) }),

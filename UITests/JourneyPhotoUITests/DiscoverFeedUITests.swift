@@ -64,7 +64,7 @@ final class DiscoverFeedUITests: JPUITestCase {
         var shapes = Set<String>()
         assertTextInsideMargins(app, when: "開いたところ", shapes: &shapes)
         // 右の列のボタンは控えめな大きさで、押せる高さ 44 は保つ（2026-12-16 owner「ボタンもなんか大きすぎる」）
-        for id in ["discover.wish", "discover.place"] {
+        for id in ["discover.wish", "discover.place", "discover.share"] {
             let button = app.buttons[id].firstMatch
             guard button.exists else { continue }
             XCTAssertGreaterThanOrEqual(button.frame.height, 44, "\(id) の押せる高さが 44 より低い")
