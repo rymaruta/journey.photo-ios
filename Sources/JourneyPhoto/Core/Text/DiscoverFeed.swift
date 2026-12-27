@@ -279,10 +279,21 @@ enum DiscoverFeed {
     static var undoHide: String { L("元に戻す", "Undo") }
     static var hiddenNotice: String { L("この写真はフィードに出しません", "This photo won't appear in your feed") }
 
-    /// 1枚の読み上げ（撮影地、撮った人、撮影情報を1つに）
+    /// 題の行の字（押すと写真のページが開く）。題が無い・場所の名前と同じ写真は「写真とコメント」。
+    /// 場所は画面に出した名前（`place`）と、写真に書かれた撮影地の両方と比べる（「パリ, フランス」は画面では「パリ」）
+    static func titleLine(_ photo: Photo, place: String) -> String {
+        let title = photo.displayTitle
+        let places = [place, photo.location ?? ""].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        let repeatsPlace = places.contains { $0.caseInsensitiveCompare(title) == .orderedSame }
+        return title.isEmpty || repeatsPlace ? L("写真とコメント", "Photo and comments") : title
+    }
+
+    /// 1枚の読み上げ（撮影地、題、撮った人、撮影情報を1つに）。題（無い写真は「金沢 の写真」）が場所の名前を
+    /// 含むときは、場所を2度読まない（一覧の札の `HomeTileText.readout` と同じ）
     static func spoken(photo: Photo, place: String, byline: String) -> String {
-        [place.isEmpty ? nil : place, photo.accessibilityText, byline.isEmpty ? nil : byline,
-         PhotoMetaLine.exifLine(photo.exif)]
+        let base = photo.accessibilityText
+        return [place.isEmpty || base.contains(place) ? nil : place, base, byline.isEmpty ? nil : byline,
+                PhotoMetaLine.exifLine(photo.exif)]
             .compactMap { $0 }
             .joined(separator: L("、", ", "))
     }
