@@ -26,7 +26,7 @@ enum PerfChangeLog {
         // 回数と、頁を開いたあとの分だけ `_logChanges`（待たせないログ）を残す
         let name = "\(type)"
         PlaceListProbe.shared.hit("b.\(name)")
-        if PlaceListProbe.shared.shouldLog(name) { V._logChanges() }
+        if PlaceListProbe.shared.shouldLog(name), #available(iOS 17.1, *) { V._logChanges() }
     }
 
     /// `.equatable()` の `==` が「違う」と答えたとき、**渡された値のどれが違ったか**を `chg.<画面>.neq.<値>` で数える

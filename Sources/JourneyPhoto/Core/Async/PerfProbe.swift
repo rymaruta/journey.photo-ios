@@ -426,7 +426,7 @@ final class PlaceListProbe: @unchecked Sendable {
     /// 標準出力の管（`PerfChangeLog.start`）はこの枝では使わない（詰まると主スレッドを待たせる）
     static let usesPipe = false
     /// 一覧が読む `openURL`。`-JPPlaceListNoOpenURL YES` なら、同じ型の動かない値に替える（一覧から `openURL` を外した形）
-    nonisolated(unsafe) static let openURLPath: KeyPath<EnvironmentValues, OpenURLAction> = {
+    @MainActor static let openURLPath: KeyPath<EnvironmentValues, OpenURLAction> = {
         #if DEBUG
         return UserDefaults.standard.bool(forKey: "JPPlaceListNoOpenURL") ? \.placeListStillOpenURL : \.openURL
         #else
@@ -563,15 +563,9 @@ final class PlaceListProbe: @unchecked Sendable {
 }
 
 /// 動かない `openURL`（測り用の枝だけ）。いつも同じ値なので、環境が配り直されても「変わった」にならない
-private struct PlaceListStillOpenURLKey: EnvironmentKey {
-    nonisolated(unsafe) static let defaultValue = EnvironmentValues().openURL
-}
-
 extension EnvironmentValues {
-    var placeListStillOpenURL: OpenURLAction {
-        get { self[PlaceListStillOpenURLKey.self] }
-        set { self[PlaceListStillOpenURLKey.self] = newValue }
-    }
+    @MainActor private static let still = EnvironmentValues().openURL
+    @MainActor var placeListStillOpenURL: OpenURLAction { Self.still }
 }
 
 /// メインスレッドの停止の数え方（画面の表示の刻みの間隔が閾値を超えた回数・最大の間隔）。
