@@ -2,6 +2,17 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.6.34",
+      "date": "2026-12-28",
+      "items": [
+        {
+          "symbol": "photo",
+          "title": { "ja": "旅の一冊の絵で、横の写真を切らずに", "en": "Wide covers, uncropped" },
+          "detail": { "ja": "旅の本棚の「この一冊を送る」で、表紙が横長の写真のとき、写真の全体が見える絵になりました。題や日付は写真の下に並びます。", "en": "When a trip book's cover is a wide photo, the picture you send now shows the whole photo, with the title and dates below it." }
+        }
+      ]
+    },
+    {
       "version": "1.6.33",
       "date": "2026-12-28",
       "items": [

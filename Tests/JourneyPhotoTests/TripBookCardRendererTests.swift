@@ -80,6 +80,33 @@ final class TripBookCardRendererTests: XCTestCase {
         XCTAssertLessThan(bottom.max() ?? 255, 70, "下の端が暗くない \(bottom)")
     }
 
+    /// 横長の表紙: 写真の左右の端まで元の色のまま見え、写真の下は黒い（字は黒い所だけ）
+    func testWideCoverIsShownWhole() throws {
+        // 左端が赤、右端が青、間は明るい灰の 3:2
+        let photo = UIGraphicsImageRenderer(size: CGSize(width: 1800, height: 1200), format: .unitScale).jpegData(withCompressionQuality: 0.95) { ctx in
+            UIColor(white: 0.8, alpha: 1).setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 1800, height: 1200))
+            UIColor.red.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 150, height: 1200))
+            UIColor.blue.setFill()
+            ctx.fill(CGRect(x: 1650, y: 0, width: 150, height: 1200))
+        }
+        let zao = try lines(place: "蔵王キツネ村, 白石市, 宮城県, 989-0733, 日本")
+        let image = try attach(TripBookCardRenderer.render(zao, cover: photo, focal: nil), "旅の一冊の共有_横長の写真")
+        XCTAssertEqual(image.size, TripBookCard.size)
+        for y in [20, 360, 700] {
+            let left = try rgb(image, 40, y), right = try rgb(image, 1040, y), middle = try rgb(image, 540, y)
+            XCTAssertGreaterThan(left[0], 200, "左の端が切れた \(left)")
+            XCTAssertGreaterThan(right[2], 200, "右の端が切れた \(right)")
+            XCTAssertGreaterThan(middle.min() ?? 0, 185, "写真が暗くなった、または字が乗った \(middle)")
+        }
+        // 写真（高さ 720）のすぐ下と、下の余白は黒
+        for y in [735, 1340] {
+            let black = try rgb(image, 540, y)
+            XCTAssertLessThan(black.max() ?? 255, 12, "写真の下が黒くない \(black)")
+        }
+    }
+
     /// 暗い写真・表紙の無い旅・長い題も、描けて大きさが合う（絵は添付で見る）
     func testOtherCardsRender() throws {
         let kanazawa = try lines(place: "金沢")
