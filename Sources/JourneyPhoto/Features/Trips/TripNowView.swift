@@ -458,11 +458,8 @@ struct TripNowView: View {
 
     /// 次の場所の日の入り（端末の時計・座標から計算する。圏外でも出る）
     private func lightLine(_ stop: TripNow.Stop) -> String? {
-        guard let c = stop.coords, let times = SunTimes.compute(day.ymd, lat: c.lat, lng: c.lng),
-              let nowMinute = TripTimes.minuteOfDay(now, zone: .current) else { return nil }
-        // 今日でない日（日付をまたいで開いたままの画面）は言わない
-        guard TripPlanText.ymd(pickedIn: .current, now) == day.ymd else { return nil }
-        return TripNow.lightLine(now: nowMinute, sunset: TripTimes.minuteOfDay(times.sunset, zone: .current))
+        guard let c = stop.coords else { return nil }
+        return TripNow.lightLine(ymd: day.ymd, coords: c, now: now, zone: .current)
     }
 
     private var doneCard: some View {

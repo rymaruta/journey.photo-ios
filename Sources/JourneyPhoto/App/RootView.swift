@@ -1017,12 +1017,15 @@ struct RootView: View {
     }
 
     /// 知らせ「ラベルが届きました　見る」。投稿の知らせ（「投稿しました　カードにする」）を上書きしないよう、
-    /// 出ている知らせが消えるまで少し待つ（最長 8 秒。過ぎたら出す）
+    /// 出ている知らせが消えるまで少し待つ（最長 8 秒、VoiceOver の間は 23 秒・`ToastCenter.longestWait`。過ぎたら出す）。
+    /// 待っている間に人が替わったら出さない（前の人のラベルを次の人に見せない）
     private func showLabelNotice(_ batch: TrunkArrivals.Batch) async {
-        for _ in 0..<16 where toasts.current != nil {
+        let owner = auth.userId
+        let steps = Int(ToastCenter.longestWait(voiceOver: ToastVoice.system.isRunning()) / 0.5)
+        for _ in 0..<steps where toasts.current != nil {
             try? await Task.sleep(nanoseconds: 500_000_000)
         }
-        let owner = auth.userId
+        guard auth.userId == owner else { return }
         toasts.show(PostedSummaryText.labelsRow(batch.arrivals.count), kind: .success,
                     actionTitle: PostedSummaryText.labelsAction) {
             guard auth.userId == owner, trunkBatch == nil else { return }

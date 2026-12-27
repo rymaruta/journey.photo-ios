@@ -257,7 +257,8 @@ final class ProBadgeGridTests: XCTestCase {
         XCTAssertFalse(cell.contains(".disabled(!locked)"), "Pro の人にも押せる")
         XCTAssertTrue(cell.contains("let note = ProChapters.arrivalNote(item)"))
         XCTAssertTrue(cell.contains("toasts.show(note, kind: .info)"))
-        XCTAssertTrue(cell.contains("UIAccessibility.post(notification: .announcement, argument: note)"))
+        // 読み上げは知らせの側が1回だけ送る（ここでも送ると二度読む・`ToastVoiceTests`）
+        XCTAssertFalse(cell.contains("UIAccessibility.post"))
         XCTAssertTrue(cell.contains(": note)"), "読み上げのヒントも同じ文")
         // Pro でない人は今までどおり Pro の案内
         XCTAssertTrue(cell.contains("if locked {\n                openPaywall()"))

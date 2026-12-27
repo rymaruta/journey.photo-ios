@@ -2096,7 +2096,7 @@ final class UploadViewModel: ObservableObject {
         }
     }
 
-    /// 帯の × で外した直後の1枚。「取り消す」（約6秒・`ToastCenter.undoDuration`）で戻せる間だけ持つ
+    /// 帯の × で外した直後の1枚。「元に戻す」（約6秒、VoiceOver の間は約15秒・`ToastCenter.shownSeconds`）で戻せる間だけ持つ
     /// （2026-12-16・デザインの頁28 案2・ひゃんさん「4つとも作る」）
     struct PendingRemoval {
         let item: PendingPhoto
@@ -2113,7 +2113,9 @@ final class UploadViewModel: ObservableObject {
     /// 外したときの知らせ（「取り消す」を添える）
     static var removedToast: String { L("写真を外しました", "Photo removed") }
     /// 戻せる時間（知らせの「取り消す」と同じ長さに少し足す。知らせが消える前に片付けない）
-    static let removalUndoSeconds: TimeInterval = ToastCenter.undoDuration + 0.5
+    static func removalUndoSeconds(voiceOver: Bool = ToastVoice.system.isRunning()) -> TimeInterval {
+        ToastCenter.shownSeconds(ToastCenter.undoDuration, pressable: true, voiceOver: voiceOver) + 0.5
+    }
 
     /// 帯の × から外す。**戻せる形で外したら true**（画面が「取り消す」付きの知らせを出す）。
     /// 写真を読み込んでいる間は戻せる形にしない（選択の読み直しと重なるため、今までどおり外して false）
@@ -2136,7 +2138,7 @@ final class UploadViewModel: ObservableObject {
         // 読み直しが走ると、戻す前に端末の写しを片付けてしまう
         if let pickerIndex { setSelectionQuietly(pickerItems.enumerated().filter { $0.offset != pickerIndex }.map(\.element)) }
         pendingRemovalCommit?.cancel()
-        let seconds = Self.removalUndoSeconds
+        let seconds = Self.removalUndoSeconds()
         pendingRemovalCommit = Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
             guard !Task.isCancelled else { return }

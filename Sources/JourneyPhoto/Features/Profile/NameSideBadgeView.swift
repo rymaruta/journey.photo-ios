@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 
 /// 名前の横の画面（板 BadgePicker・2026-10-09）。マイページの名前の行を押すと開く。
 ///
@@ -490,13 +489,8 @@ struct NameSideBadgeView: View {
             if locked {
                 openPaywall()
             } else {
-                // Pro の人: 届く時期を知らせる（VoiceOver には読み上げでも同じ文）
+                // Pro の人: 届く時期を知らせる（読み上げは知らせの側が送る・`ToastCenter`）
                 toasts.show(note, kind: .info)
-                // 押した名前の読み上げと重ならないよう少し待つ（`SavedSpotsMapView` の `announce` と同じ）
-                Task { @MainActor in
-                    try? await Task.sleep(nanoseconds: 200_000_000)
-                    UIAccessibility.post(notification: .announcement, argument: note)
-                }
             }
         } label: {
             VStack(spacing: 4) {
