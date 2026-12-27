@@ -2099,7 +2099,8 @@ struct TripPlanDetailView: View {
         }
         aiHistory.append(TripReplan.Step(before: days, after: next, shelf: added))
         replan = nil
-        apply(next, said: L("プランを入れ替えました", "Plan replaced"))
+        // 読み上げは知らせの側が送る（ここでも送ると二度読む）
+        days = next
         toasts.show(L("プランを入れ替えました", "Plan replaced"))
         if let note = aiNotes.note(planId) {
             aiNotes.set(planId, TripAINote(reason: proposal.reason.isEmpty ? note.reason : proposal.reason, mode: .ai,
@@ -2144,7 +2145,8 @@ struct TripPlanDetailView: View {
         }
         let step = TripReplan.Step(before: days, after: result.days, shelf: added)
         aiHistory.append(step)
-        apply(result.days, said: result.line)
+        // 読み上げは知らせの側が送る（ここでも送ると二度読む）
+        days = result.days
         // 帯の「元に戻す」は、この組み直しがまだいちばん新しいときだけ戻す（あとで別の組み直しをしていたら、列の「元に戻す」で順に戻す）
         toasts.show(result.line, undo: ToastCenter.Undo(
             title: L("元に戻す", "Undo"),

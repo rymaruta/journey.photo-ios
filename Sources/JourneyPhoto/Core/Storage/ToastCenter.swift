@@ -1,6 +1,7 @@
 import Foundation
 import SwiftUI
 import Combine
+import UIKit
 
 /// 短い知らせ（トースト）。**Web の `useToast` と同じ役目。**
 ///
@@ -59,6 +60,14 @@ final class ToastCenter: ObservableObject {
 
     /// 出している時間。Web と同じ 3 秒
     static let duration: TimeInterval = 3
+    /// 押せる知らせ（一手や「元に戻す」）を、VoiceOver が動いている間だけ出しておく長さ（2026-12-28 判断）。
+    /// 読み上げを聞いてから指を送ってボタンまで行くので、目で見る人の6秒では間に合わない
+    nonisolated static let voiceOverPressableSeconds: TimeInterval = 15
+
+    /// 実際に出しておく長さ。押せない知らせと、VoiceOver が止まっているときは決めた長さのまま
+    nonisolated static func shownSeconds(_ base: TimeInterval, pressable: Bool, voiceOver: Bool) -> TimeInterval {
+        pressable && voiceOver ? max(base, voiceOverPressableSeconds) : base
+    }
     /// 「元に戻す」を添えた知らせの時間（下書きの「元に戻す」と同じ約6秒・`DraftLibrary.undoSeconds`）
     static let undoDuration: TimeInterval = 6
 
@@ -68,6 +77,9 @@ final class ToastCenter: ObservableObject {
         let title: String
         var failure: String = L("元に戻せませんでした。電波の届く所でもう一度お試しください",
                                 "Couldn\u{2019}t undo. Try again where you have a signal.")
+        /// 戻せる時間に終わりがあるとき（管理の削除は8秒後に送る）。VoiceOver の間もこれより長くは出さない
+        /// （出したままだと、押しても戻せない「元に戻す」が残る）
+        var limit: TimeInterval?
         let run: @MainActor () async -> Bool
     }
     /// 押せる一手の付いた知らせの時間（読んで押すまでの間を取る・1.1.83）
@@ -78,6 +90,14 @@ final class ToastCenter: ObservableObject {
     @Published private(set) var undo: Undo?
 
     private var hideTask: Task<Void, Never>?
+    /// 読み上げの口と、VoiceOver が動いているか（試験では差し替える）
+    private let voice: ToastVoice
+    /// 出したばかりの知らせの読み上げを待っているもの（試験はこれを待ってから数える）
+    private(set) var announcing: Task<Void, Never>?
+
+    init(voice: ToastVoice = .system) {
+        self.voice = voice
+    }
 
     /// 知らせで覆ってはいけない所の上端（画面全体の座標・`ToastPlacement`）。地図の札のように、画面の下に押せる物を並べた
     /// 画面が出している間だけ置く。nil ならいつもの所（タブの上）
@@ -86,14 +106,19 @@ final class ToastCenter: ObservableObject {
     /// 押したあとの知らせ（下から 116 の所・2行で約 780〜840）が重なり、もう一度押すと知らせを閉じるだけで「行きたい」が戻らなかった
     @Published var keepClearAbove: CGFloat?
 
+    /// いまの知らせを出しておく長さ（試験が見る）
+    private(set) var shownSeconds: TimeInterval = 0
+
     /// 押せる一手（`actionTitle`・`action`）を付けて出す（1.1.83「カードにする」）。どちらも無ければ知らせだけ。
     /// 1.1.84 のまとめ: 「元に戻す」（`undo`・トランク）と同じ部品に両方を残す。こちらで出すと前の「元に戻す」は消える
     func show(_ text: String, kind: Message.Kind = .success, actionTitle: String? = nil, action: (() -> Void)? = nil) {
         show(text, kind: kind, actionTitle: actionTitle, action: action, secondaryTitle: nil, secondaryAction: nil)
     }
 
-    /// 「行きたい」に入れた知らせ。「見る」で行きたい場所の一覧（マイページの札）へ移る
-    func showWished(_ text: String, kind: Message.Kind) {
+    /// 「行きたい」に入れた知らせ。「見る」で行きたい場所の一覧（マイページの札）へ移る。
+    /// `tabMoves` が偽の画面（ストーリーの上のシート）では「見る」が出ないので、付けずに出す（無いボタンを読み上げない）
+    func showWished(_ text: String, kind: Message.Kind, tabMoves: Bool = true) {
+        guard tabMoves else { return show(text, detail: nil, kind: kind, seconds: Self.actionDuration) }
         show(text, kind: kind, actionTitle: L("見る", "View")) { TabRouter.shared.openMyPage(tab: .wishlist) }
         current?.actionMovesTab = true
     }
@@ -126,6 +151,7 @@ final class ToastCenter: ObservableObject {
                           secondaryTitle: hasSecond ? secondaryTitle : nil, secondaryAction: hasSecond ? secondaryAction : nil)
         undo = nil
         scheduleHide(current?.action == nil ? Self.duration : Self.actionDuration)
+        announce()
     }
 
     /// 「元に戻す」を添えて出す（約6秒）。押すと `run` を1回だけ流して知らせを消す
@@ -141,9 +167,49 @@ final class ToastCenter: ObservableObject {
         current = Message(id: UUID(), text: trimmed, kind: kind)
         self.undo = undo
         scheduleHide(max(1, seconds))
+        announce()
     }
 
-    private func scheduleHide(_ seconds: TimeInterval) {
+    /// 出した知らせを VoiceOver で1回読み上げる（2026-12-28）。
+    ///
+    /// 🔴 **送るのはここだけ。** 知らせの部品（`ToastOverlay`）はシートにも重なっていて、部品の側で送ると同じ知らせを
+    /// 二度読む。`show` を呼ぶ画面も、同じ文を自分で送らない。
+    ///
+    /// 少し待ってから、そのとき出ている中身で組み立てる。押したボタンの読み上げに消されないためと、1行で出してから
+    /// 2行目を足す作り（`show(_:detail:)`・`updateDetail`）でも1回にするため。待っている間に別の知らせに替わったら、
+    /// 新しい方だけを読む。下ろされたら読まない
+    private func announce() {
+        announcing?.cancel()
+        announcing = nil
+        guard voice.isRunning() else { return }
+        announcing = Task { [weak self, wait = voice.wait] in
+            if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000)) }
+            guard !Task.isCancelled, let self, let message = self.current else { return }
+            self.voice.speak(Self.spoken(message, undoTitle: self.undo?.title))
+        }
+    }
+
+    /// 読み上げる文。1行目、2行目、押せるボタンの名前の順
+    nonisolated static func spoken(_ message: Message, undoTitle: String?) -> String {
+        var parts = [message.text]
+        if let detail = message.detail { parts.append(detail) }
+        // 1つの知らせに出るのは「元に戻す」か一手のどちらか（`ToastOverlay` と同じ選び方）
+        let buttons = undoTitle.map { [$0] } ?? [message.actionTitle, message.secondaryTitle].compactMap { $0 }
+        if !buttons.isEmpty {
+            let names = buttons.map { L("「\($0)」", $0) }.joined(separator: L("と", " and "))
+            parts.append(L("\(names)のボタンがあります", buttons.count > 1 ? "\(names) buttons available" : "\(names) button available"))
+        }
+        // 文の終わりの印が付いている文には重ねない
+        return parts.dropFirst().reduce(parts[0]) { said, next in
+            let ended = said.last.map { "。.!?！？".contains($0) } ?? true
+            return said + (ended ? L("", " ") : L("。", ". ")) + next
+        }
+    }
+
+    private func scheduleHide(_ base: TimeInterval) {
+        let seconds = min(undo?.limit ?? .infinity, Self.shownSeconds(base, pressable: undo != nil || current?.action != nil,
+                                                            voiceOver: voice.isRunning()))
+        shownSeconds = seconds
         // **前の消し時計を止める。** 止めないと、2つ目を出した直後に
         // 1つ目の時計が来て**すぐ消える**
         hideTask?.cancel()
@@ -180,6 +246,7 @@ final class ToastCenter: ObservableObject {
 
     func dismiss() {
         hideTask?.cancel()
+        announcing?.cancel()
         current = nil
         undo = nil
     }
@@ -204,6 +271,19 @@ final class ToastCenter: ObservableObject {
         dismiss()
         if !(await undo.run()) { show(undo.failure, kind: .failure) }
     }
+}
+
+/// 知らせの読み上げの口（`ToastCenter`）。試験では送った文を控える物に差し替える
+struct ToastVoice: Sendable {
+    /// VoiceOver が動いているか
+    var isRunning: @MainActor @Sendable () -> Bool
+    /// 送るまでの待ち（秒）。押したボタンの読み上げや、シートが閉じて焦点が移るときの読み上げと重なると、消えることがある
+    var wait: TimeInterval = 0.7
+    /// 読み上げに送る
+    var speak: @MainActor @Sendable (String) -> Void
+
+    static let system = ToastVoice(isRunning: { UIAccessibility.isVoiceOverRunning },
+                                   speak: { UIAccessibility.post(notification: .announcement, argument: $0) })
 }
 
 /// 知らせを出す高さ（下からの余白）。いつもはタブの上（116）。覆ってはいけない所があれば、その上端より 8 上に出す

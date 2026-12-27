@@ -393,8 +393,13 @@ struct AdminNoticeToast: ViewModifier {
                 }
                 return
             }
-            let undo = taken.undo.map { action in
-                ToastCenter.Undo(title: L("元に戻す", "Undo"), failure: AdminText.undoFailure(action)) { await model.undo(action) }
+            let undo = taken.undo.map { action -> ToastCenter.Undo in
+                // 削除の取りやめは送るまでの8秒だけ効く。ほかは後からでも戻せる
+                var limit: TimeInterval?
+                if case .cancelDelete = action { limit = taken.seconds }
+                return ToastCenter.Undo(title: L("元に戻す", "Undo"), failure: AdminText.undoFailure(action), limit: limit) {
+                    await model.undo(action)
+                }
             }
             toasts.show(taken.text, kind: taken.isFailure ? .failure : .success, seconds: taken.seconds, undo: undo)
         }

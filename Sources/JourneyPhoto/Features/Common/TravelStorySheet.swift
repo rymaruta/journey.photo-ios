@@ -351,11 +351,9 @@ struct TravelStorySheet: View {
                 UIPasteboard.general.setItems([["public.png": output.data]],
                                               options: [.localOnly: true,
                                                         .expirationDate: Date().addingTimeInterval(600)])
-                // 知らせはアプリの共通の部品（`ToastOverlay`）で。読み上げにも伝える
-                let note = L("コピーしました。Instagram のストーリーで貼り付けられます",
-                             "Copied. Paste it into your Instagram story")
-                toasts.show(note)
-                UIAccessibility.post(notification: .announcement, argument: note)
+                // 知らせはアプリの共通の部品（`ToastOverlay`）で。読み上げは知らせの側が送る（`ToastCenter`）
+                toasts.show(L("コピーしました。Instagram のストーリーで貼り付けられます",
+                              "Copied. Paste it into your Instagram story"))
             } else {
                 shareItem = ShareItem(data: output.data)
             }

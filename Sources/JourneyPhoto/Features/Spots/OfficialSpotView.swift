@@ -52,6 +52,8 @@ struct OfficialSpotView: View {
     @State private var sendingTo: String?
     /// 送れなかった1通の鍵（`DMPhotoSend.Keys`）
     @State private var sendKeys = DMPhotoSend.Keys()
+    /// 下の札へ移れる所か（ストーリーの上では移れない）。知らせの「見る」を付けるかを決める
+    @Environment(\.tabMovesReachable) private var tabMovesReachable
     /// 渡された写真は開いた時点の写しなので、ブロック／通報をここで反映する。
     /// **見ている最中には絞らない**（`FavoritesView` の `photos` の注記）——
     /// 押した元の `NavigationLink` が消えると、開いている詳細がその場で閉じ、
@@ -598,7 +600,7 @@ struct OfficialSpotView: View {
         guard let notice = WishlistSync.notice(for: outcome) else { return }
         switch WishlistSync.noticeAction(for: outcome) {
         case .view:
-            toasts.showWished(notice.text, kind: notice.kind)
+            toasts.showWished(notice.text, kind: notice.kind, tabMoves: tabMovesReachable)
         case .undo:
             // 取り消しは知らせの「取り消す」の部品（`ToastCenter.Undo`）を使い回す。戻せなければ部品が失敗の一言を出す
             let key = wishKey, store = wishlist, service = environment.savedSpots
