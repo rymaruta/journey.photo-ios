@@ -161,11 +161,11 @@ final class GroupAlbumTests: XCTestCase {
 
     private static let albumHost = "group-album-model.example.test"
 
-    private func groups() -> GroupService {
+    private func groups(tokens: TokenProviding = StubTokenProvider(token: "t")) -> GroupService {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [ScriptedProtocol.self]
         return GroupService(api: APIClient(baseURL: URL(string: "https://\(Self.albumHost)")!,
-                                           tokenProvider: StubTokenProvider(token: "t"), session: URLSession(configuration: config)))
+                                           tokenProvider: tokens, session: URLSession(configuration: config)))
     }
 
     private func page(_ ids: [String], next: String?) -> String {
@@ -223,6 +223,97 @@ final class GroupAlbumTests: XCTestCase {
         XCTAssertNil(model.next)
         // 続きは手元の並びの最後の写真（b）から。0枚だった頁のあとはサーバーが読み終えた位置（z1）から
         XCTAssertEqual(albumQueries, [nil, "before=b", "before=z1"])
+    }
+
+    // MARK: - 読み直しと重なったとき（2026-12-27 確かめ役）
+
+    /// 続きを待つ間に読み直しが終わっても、足したばかりの写真が消えない。捨てた続きは新しい並びから読み直す
+    @MainActor
+    func testReloadFinishingWhileLoadingMoreKeepsTheNewPhoto() async {
+        ScriptedProtocol.reset()
+        ScriptedProtocol.script = [
+            .init(match: "/album", status: 200, body: page(["c", "b"], next: "b"), once: true),
+            // 読み直し（先に終わる）→ 古い並びの続き（捨てる）→ 新しい並びの続き
+            .init(match: "/album", status: 200, body: page(["new", "c"], next: "c"), once: true),
+            .init(match: "/album", status: 200, body: page(["a"], next: nil), once: true),
+            .init(match: "/album", status: 200, body: page(["a"], next: nil), once: true),
+        ]
+        let gate = Gate(holds: 1, skip: 1)
+        let service = groups(tokens: GatedTokenProvider(token: "t", gate: gate))
+        let model = GroupAlbumModel()
+        await model.load("g1", groups: service)
+        let more = Task { await model.loadMore("g1", groups: service) }
+        await gate.untilWaiting(2)
+        XCTAssertTrue(model.loadingMore)
+        await model.load("g1", groups: service)
+        XCTAssertEqual(model.photos.map(\.id), ["new", "c", "b"])
+        await gate.open()
+        await more.value
+        XCTAssertEqual(model.photos.map(\.id), ["new", "c", "b", "a"])
+        XCTAssertFalse(model.loadingMore, "読み込み中の印が残った")
+        XCTAssertFalse(model.moreFailed)
+        XCTAssertNil(model.next)
+    }
+
+    /// 先に始めた読み込みがあとから返っても、新しい並びを古い並びに戻さない
+    @MainActor
+    func testLateAnswerOfAnOlderLoadIsDropped() async {
+        ScriptedProtocol.reset()
+        ScriptedProtocol.script = [.init(match: "/album", status: 200, body: page(["new", "a"], next: nil), once: true), .init(match: "/album", status: 200, body: page(["a"], next: nil), once: true)]
+        let gate = Gate(holds: 1)
+        let service = groups(tokens: GatedTokenProvider(token: "t", gate: gate))
+        let model = GroupAlbumModel()
+        let old = Task { await model.load("g1", groups: service) }
+        await gate.untilWaiting(1)
+        await model.load("g1", groups: service)
+        await gate.open()
+        await old.value
+        XCTAssertEqual(model.phase, .loaded)
+        XCTAssertEqual(model.photos.map(\.id), ["new", "a"])
+    }
+
+    /// 続きを待つ間に読み直しが失敗したら、読めた続きをそのまま出す（捨てて止まらない）
+    @MainActor
+    func testFailedReloadDoesNotDropTheLaterPage() async {
+        ScriptedProtocol.reset()
+        ScriptedProtocol.script = [
+            .init(match: "/album", status: 200, body: page(["c", "b"], next: "b"), once: true),
+            .init(match: "/album", status: 500, body: #"{"error":"x"}"#, once: true),
+            .init(match: "/album", status: 200, body: page(["a"], next: nil), once: true),
+        ]
+        let gate = Gate(holds: 1, skip: 1)
+        let service = groups(tokens: GatedTokenProvider(token: "t", gate: gate))
+        let model = GroupAlbumModel()
+        await model.load("g1", groups: service)
+        let more = Task { await model.loadMore("g1", groups: service) }
+        await gate.untilWaiting(2)
+        await model.load("g1", groups: service)
+        await gate.open()
+        await more.value
+        XCTAssertEqual(model.photos.map(\.id), ["c", "b", "a"])
+        XCTAssertFalse(model.loadingMore)
+    }
+
+    /// 読み直しの間に続きを読めず、読み直したら全部だった: 押しても何も起きない「もう一度」を残さない
+    @MainActor
+    func testRetryForTheLaterPageGoesAwayWhenNothingIsLeft() async {
+        ScriptedProtocol.reset()
+        ScriptedProtocol.script = [
+            .init(match: "/album", status: 200, body: page(["c", "b"], next: "b"), once: true),
+            .init(match: "/album", status: 500, body: #"{"error":"x"}"#, once: true),
+            .init(match: "/album", status: 200, body: page(["c"], next: nil), once: true),
+        ]
+        let gate = Gate(holds: 1, skip: 1)
+        let service = groups(tokens: GatedTokenProvider(token: "t", gate: gate))
+        let model = GroupAlbumModel()
+        await model.load("g1", groups: service)
+        let reload = Task { await model.load("g1", groups: service) }
+        await gate.untilWaiting(2)
+        await model.loadMore("g1", groups: service)
+        XCTAssertTrue(model.moreFailed)
+        await gate.open()
+        await reload.value
+        XCTAssertFalse(model.moreFailed)
     }
 
     // MARK: - 見本の通信（UI テスト）が本物の形と合う

@@ -75,6 +75,7 @@ final class GroupAlbumModel: ObservableObject {
     @Published private(set) var shownCount: Int?
     /// 最初の頁を読み終えた回数（読み直すたびに、下の `share` の札を決め直す合図。続きの頁では増やさない）
     @Published private(set) var loads = 0
+    private var generation = AlbumPaging.Generation()
 
     /// 仲間と同じ日に撮った自分の写真の札（`GroupPhotoShare`・2026-12-22）と、投稿の画面を開く口。
     /// 会話の画面はこれを見張らない（札が変わっても会話ごと描き直さない）
@@ -83,6 +84,7 @@ final class GroupAlbumModel: ObservableObject {
     /// 開いた（札を押した・開き直した・引っぱった・もう一度）。まだ結んでいなければ、ここで作って結ぶ
     /// （**前からあるグループも初めての1回で**）。読めていれば中身を出したまま静かに読み直す
     func load(_ groupId: String, groups: GroupService) async {
+        let mine = generation.begin()
         if albumId == nil && photos.isEmpty { phase = .loading }
         moreFailed = false
         do {
@@ -90,9 +92,9 @@ final class GroupAlbumModel: ObservableObject {
             if first.album == nil { first = try await groups.openAlbum(groupId) }
             let filled = try await self.filled(first, groupId: groupId, groups: groups)
             guard !Task.isCancelled else { return }
-            show(filled)
+            show(filled, generation: mine)
         } catch {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, !generation.isStale(mine) else { return }
             // 一度写真を出せていれば中身を残す（圏外の間は「前に見た写真」を出す）。出せる写真が無いまま読めなかったら、
             // 「まだ写真がありません」ではなく失敗と「もう一度」（続きが残っているのに空と言わない・2026-12-11 確かめ役）
             phase = photos.isEmpty ? .failed : .loaded
@@ -105,7 +107,7 @@ final class GroupAlbumModel: ObservableObject {
         loadingMore = true
         moreFailed = false
         defer { loadingMore = false }
-        let more = await AlbumPaging.more(.init(photos: photos, next: next)) { before in
+        let more = await AlbumPaging.more(current: { (.init(photos: photos, next: next), generation.shown) }) { before in
             let page = try await groups.album(groupId, before: before)
             return page.album == nil ? nil : .init(photos: page.photos, next: page.next)
         }
@@ -129,23 +131,29 @@ final class GroupAlbumModel: ObservableObject {
     func announce(_ saved: [Photo], groupId: String, groups: GroupService) async {
         let ids = GroupAlbumRules.announced(saved)
         guard !ids.isEmpty else { return }
+        let mine = generation.begin()
         do {
             let first = try await groups.openAlbum(groupId, addedPhotoIds: ids)
             if let text = GroupAlbumRules.addedNotice(announcedCount: first.announcedCount) {
                 notice = GroupConversationNotice(text: text)
             }
-            show(try await filled(first, groupId: groupId, groups: groups))
+            show(try await filled(first, groupId: groupId, groups: groups), generation: mine)
         } catch {
             // 写真はもう足せている。格子だけ読み直す
             await load(groupId, groups: groups)
         }
     }
 
-    private func show(_ first: GroupAlbumPage) {
+    /// 読み終えた最初の頁を出す。待つ間に、もっと新しい読み直しが出ていれば捨てる
+    private func show(_ first: GroupAlbumPage, generation mine: Int) {
+        guard !generation.isStale(mine) else { return }
+        generation.show(mine)
         let joined = AlbumPaging.merged(first: .init(photos: first.photos, next: first.next), previous: .init(photos: photos, next: next))
         albumId = first.album?.id
         photos = joined.photos
         next = joined.next
+        // 続きが無くなったら、続きの「もう一度」も出さない（押しても何も起きない）
+        if next == nil { moreFailed = false }
         phase = .loaded
         loads += 1
         refreshCount()

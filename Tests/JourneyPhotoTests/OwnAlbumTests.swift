@@ -9,11 +9,11 @@ final class OwnAlbumTests: XCTestCase {
 
     private static let host = "own-album.example.test"
 
-    private func albums() -> AlbumService {
+    private func albums(tokens: TokenProviding = StubTokenProvider(token: "t")) -> AlbumService {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [ScriptedProtocol.self]
         return AlbumService(api: APIClient(baseURL: URL(string: "https://\(Self.host)")!,
-                                           tokenProvider: StubTokenProvider(token: "t"), session: URLSession(configuration: config)))
+                                           tokenProvider: tokens, session: URLSession(configuration: config)))
     }
 
     private func page(_ ids: [String], next: String? = nil, title: String = "夏の能登") -> String {
@@ -99,6 +99,97 @@ final class OwnAlbumTests: XCTestCase {
         XCTAssertEqual(calls.map(\.query), [nil, "before=b", "before=b"])
     }
 
+    // MARK: - 読み直しと重なったとき（2026-12-27 確かめ役）
+
+    /// 続きを待つ間に読み直しが終わっても、足したばかりの写真が消えない。捨てた続きは新しい並びから読み直す
+    @MainActor
+    func testReloadFinishingWhileLoadingMoreKeepsTheNewPhoto() async {
+        ScriptedProtocol.reset()
+        ScriptedProtocol.script = [
+            .init(match: "/albums/a1", status: 200, body: page(["c", "b"], next: "b"), once: true),
+            // 読み直し（先に終わる）→ 古い並びの続き（捨てる）→ 新しい並びの続き
+            .init(match: "/albums/a1", status: 200, body: page(["new", "c"], next: "c"), once: true),
+            .init(match: "/albums/a1", status: 200, body: page(["a"], next: nil), once: true),
+            .init(match: "/albums/a1", status: 200, body: page(["a"], next: nil), once: true),
+        ]
+        let gate = Gate(holds: 1, skip: 1)
+        let service = albums(tokens: GatedTokenProvider(token: "t", gate: gate))
+        let model = OwnAlbumModel()
+        await model.load("a1", albums: service)
+        let more = Task { await model.loadMore("a1", albums: service) }
+        await gate.untilWaiting(2)
+        XCTAssertTrue(model.loadingMore)
+        await model.load("a1", albums: service)
+        XCTAssertEqual(model.page.photos.map(\.id), ["new", "c", "b"])
+        await gate.open()
+        await more.value
+        XCTAssertEqual(model.page.photos.map(\.id), ["new", "c", "b", "a"])
+        XCTAssertFalse(model.loadingMore, "読み込み中の印が残った")
+        XCTAssertFalse(model.moreFailed)
+        XCTAssertNil(model.page.next)
+    }
+
+    /// 先に始めた読み込みがあとから返っても、新しい並びを古い並びに戻さない
+    @MainActor
+    func testLateAnswerOfAnOlderLoadIsDropped() async {
+        ScriptedProtocol.reset()
+        ScriptedProtocol.script = [.init(match: "/albums/a1", status: 200, body: page(["new", "a"], next: nil), once: true), .init(match: "/albums/a1", status: 200, body: page(["a"], next: nil), once: true)]
+        let gate = Gate(holds: 1)
+        let service = albums(tokens: GatedTokenProvider(token: "t", gate: gate))
+        let model = OwnAlbumModel()
+        let old = Task { await model.load("a1", albums: service) }
+        await gate.untilWaiting(1)
+        await model.load("a1", albums: service)
+        await gate.open()
+        await old.value
+        XCTAssertEqual(model.phase, .loaded)
+        XCTAssertEqual(model.page.photos.map(\.id), ["new", "a"])
+    }
+
+    /// 続きを待つ間に読み直しが失敗したら、読めた続きをそのまま出す（捨てて止まらない）
+    @MainActor
+    func testFailedReloadDoesNotDropTheLaterPage() async {
+        ScriptedProtocol.reset()
+        ScriptedProtocol.script = [
+            .init(match: "/albums/a1", status: 200, body: page(["c", "b"], next: "b"), once: true),
+            .init(match: "/albums/a1", status: 500, body: #"{"error":"x"}"#, once: true),
+            .init(match: "/albums/a1", status: 200, body: page(["a"], next: nil), once: true),
+        ]
+        let gate = Gate(holds: 1, skip: 1)
+        let service = albums(tokens: GatedTokenProvider(token: "t", gate: gate))
+        let model = OwnAlbumModel()
+        await model.load("a1", albums: service)
+        let more = Task { await model.loadMore("a1", albums: service) }
+        await gate.untilWaiting(2)
+        await model.load("a1", albums: service)
+        await gate.open()
+        await more.value
+        XCTAssertEqual(model.page.photos.map(\.id), ["c", "b", "a"])
+        XCTAssertFalse(model.loadingMore)
+    }
+
+    /// 読み直しの間に続きを読めず、読み直したら全部だった: 押しても何も起きない「もう一度」を残さない
+    @MainActor
+    func testRetryForTheLaterPageGoesAwayWhenNothingIsLeft() async {
+        ScriptedProtocol.reset()
+        ScriptedProtocol.script = [
+            .init(match: "/albums/a1", status: 200, body: page(["c", "b"], next: "b"), once: true),
+            .init(match: "/albums/a1", status: 500, body: #"{"error":"x"}"#, once: true),
+            .init(match: "/albums/a1", status: 200, body: page(["c"], next: nil), once: true),
+        ]
+        let gate = Gate(holds: 1, skip: 1)
+        let service = albums(tokens: GatedTokenProvider(token: "t", gate: gate))
+        let model = OwnAlbumModel()
+        await model.load("a1", albums: service)
+        let reload = Task { await model.load("a1", albums: service) }
+        await gate.untilWaiting(2)
+        await model.loadMore("a1", albums: service)
+        XCTAssertTrue(model.moreFailed)
+        await gate.open()
+        await reload.value
+        XCTAssertFalse(model.moreFailed)
+    }
+
     /// 「招待されています」と言うのは、まだ参加していない人にだけ
     func testOnlyInvitedPeopleAreToldTheyAreInvited() {
         typealias Standing = AlbumPhotosContent.Standing
@@ -121,6 +212,12 @@ final class OwnAlbumTests: XCTestCase {
         let list = try AppSources.code("Sources/JourneyPhoto/Features/Albums/AlbumsView.swift")
         XCTAssertTrue(list.contains("Button { openedOwn = album }"), "作ったアルバムの行を押しても開かない")
         XCTAssertTrue(list.contains(".navigationDestination(item: $openedOwn) { OwnAlbumView(album: $0) }"))
+        // 人が替わったら、開いている中身も閉じる（前の人のアルバムを次の人に出さない）
+        let change = try XCTUnwrap(list.range(of: ".onChange(of: auth.userId)"))
+        let closing = list[change.upperBound...].prefix(300)
+        for line in ["model.forget()", "openedOwn = nil", "openedToken = nil"] {
+            XCTAssertTrue(closing.contains(line), "人が替わっても \(line) をしていない")
+        }
         let invite = try AppSources.code("Sources/JourneyPhoto/Features/Albums/InviteView.swift")
         XCTAssertTrue(invite.contains("standing: alreadyJoined ? .joined : .invited"))
         let own = try AppSources.code("Sources/JourneyPhoto/Features/Albums/OwnAlbumView.swift")

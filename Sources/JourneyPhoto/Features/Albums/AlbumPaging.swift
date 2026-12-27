@@ -11,6 +11,26 @@ enum AlbumPaging {
         var next: String?
     }
 
+    /// 読み込みの世代の番号。待っている間に別の読み直しが終わっていたら、古い答えで上書きしない。
+    /// 比べるのは「始めた」番号ではなく**「画面に出した」番号**——あとから始めた読み直しが取り消されたり失敗したりしても、
+    /// 先に始めた方の答えは出せる（どちらも捨てて、読み込み中や古い並びのまま止まることが無い）
+    struct Generation {
+        private var started = 0
+        /// 画面に出している答えの番号
+        private(set) var shown = 0
+
+        /// 最初の頁を読み始める
+        mutating func begin() -> Int {
+            started += 1
+            return started
+        }
+
+        /// もっと新しい読み直しが、先に画面に出たか（出ていたら、この答えは捨てる）
+        func isStale(_ generation: Int) -> Bool { generation < shown }
+
+        mutating func show(_ generation: Int) { shown = generation }
+    }
+
     /// 空の頁（見せられない写真ばかり）が続いたときに、続けて読む回数の上限（サーバーも1回に読む数に上限がある）
     static let emptyPageFollowMax = 3
 
@@ -30,7 +50,7 @@ enum AlbumPaging {
     /// 続きの頁を読んで、手元の並びにつなぐ。続きは**手元の並びの最後の写真**より古いものから。
     /// 新しく並んだ写真が0枚（見せられない写真ばかり・重なりを除いたら0枚）なら、空の頁と同じく続けて読む（上限まで）。
     /// `read` が nil（アルバムがもう無い）なら、そこで止める
-    static func more(_ shown: Page, read: (_ before: String) async throws -> Page?) async -> (page: Page, failed: Bool) {
+    private static func more(_ shown: Page, read: (_ before: String) async throws -> Page?) async -> (page: Page, failed: Bool) {
         var page = shown
         // 1回目のあとは、サーバーが読み終えた位置から（同じ所を読み直さない）
         var before = shown.photos.last?.id ?? shown.next
@@ -50,6 +70,20 @@ enum AlbumPaging {
             if !added.isEmpty { break }
         }
         return (page, false)
+    }
+
+    /// 今の並びの続きを読む。**待つ間に読み直しが画面に出たら、古い並びにつないだ答えは捨て**、新しい並びから読み直す
+    /// （2026-12-27 確かめ役: 前は足したばかりの写真が、古い並びの写しで消えた）。
+    /// 捨てて終わりにしないのは、格子の最後の写真はもう見えていて、続きを読む合図が二度と来ないことがあるため
+    static func more(current: () -> (page: Page, generation: Int),
+                     read: (_ before: String) async throws -> Page?) async -> (page: Page, failed: Bool) {
+        while true {
+            let start = current()
+            let answer = await more(start.page, read: read)
+            let now = current()
+            if now.generation == start.generation { return answer }
+            guard now.page.next != nil, !Task.isCancelled else { return (now.page, false) }
+        }
     }
 
     /// 読み直した最初の頁に、前に読んでいた続きをつなぐ（読み直しても、下の方の写真と見ていた位置を失わない）。

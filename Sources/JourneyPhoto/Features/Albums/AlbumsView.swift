@@ -80,7 +80,12 @@ struct AlbumsView: View {
             }
         }
         .navigationTitle(Labels.Navigation.albums)
-        .onChange(of: auth.userId) { _, _ in model.forget() }
+        .onChange(of: auth.userId) { _, _ in
+            model.forget()
+            // 開いている中身も前の人の物。残すと、次の人がログインして一覧が戻ったときに開き直る
+            openedOwn = nil
+            openedToken = nil
+        }
     }
 
     // **段ごとに割ってある。** 一本の長い `List { … }` にすると、Swift の

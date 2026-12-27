@@ -16,9 +16,11 @@ final class OwnAlbumModel: ObservableObject {
     @Published private(set) var page = AlbumPaging.Page(photos: [], next: nil)
     @Published private(set) var loadingMore = false
     @Published private(set) var moreFailed = false
+    private var generation = AlbumPaging.Generation()
 
     /// 開いた・引っぱった・もう一度・写真を足した。読めていれば中身を出したまま静かに読み直す
     func load(_ id: String, albums: AlbumService) async {
+        let mine = generation.begin()
         if album == nil { phase = .loading }
         moreFailed = false
         do {
@@ -26,8 +28,11 @@ final class OwnAlbumModel: ObservableObject {
             let filled = try await AlbumPaging.filled(.init(photos: first.photos, next: first.next)) { before in
                 try await Self.read(id, before: before, albums: albums)
             }
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, !generation.isStale(mine) else { return }
+            generation.show(mine)
             page = AlbumPaging.merged(first: filled, previous: page)
+            // 続きが無くなったら、続きの「もう一度」も出さない（押しても何も起きない）
+            if page.next == nil { moreFailed = false }
             album = first.album
             phase = .loaded
         } catch {
@@ -44,7 +49,9 @@ final class OwnAlbumModel: ObservableObject {
         loadingMore = true
         moreFailed = false
         defer { loadingMore = false }
-        let more = await AlbumPaging.more(page) { before in try await Self.read(id, before: before, albums: albums) }
+        let more = await AlbumPaging.more(current: { (page, generation.shown) }) { before in
+            try await Self.read(id, before: before, albums: albums)
+        }
         page = more.page
         moreFailed = more.failed
     }
