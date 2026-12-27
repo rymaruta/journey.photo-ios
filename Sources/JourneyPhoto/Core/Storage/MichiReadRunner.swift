@@ -86,10 +86,11 @@ enum MichiReadRunner {
 
     /// `work` を専用の列で走らせる。`limit` 秒を過ぎたら待たずに nil（`work` には取り消しを伝える）。
     /// 呼んだ側の Task が止められても nil
-    static func run<T: Sendable>(limit: TimeInterval, qos: DispatchQoS.QoSClass = .background,
+    /// - Parameter queue: 決まった1本の列に並べる（渡さなければ、呼ぶたびに別の列）。並んでいる間に上限を過ぎた分は `work` を呼ばない
+    static func run<T: Sendable>(limit: TimeInterval, qos: DispatchQoS.QoSClass = .background, on queue: DispatchQueue? = nil,
                                  _ work: @escaping @Sendable (MichiReadDeadline) -> T?) async -> T? {
         let deadline = MichiReadDeadline(seconds: limit)
-        let queue = DispatchQueue(label: "michi-stamp-read", qos: DispatchQoS(qosClass: qos, relativePriority: 0))
+        let queue = queue ?? DispatchQueue(label: "michi-stamp-read", qos: DispatchQoS(qosClass: qos, relativePriority: 0))
         return await withTaskCancellationHandler {
             await withCheckedContinuation { (continuation: CheckedContinuation<T?, Never>) in
                 let once = Once(continuation)

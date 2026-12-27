@@ -109,9 +109,7 @@ final class PlaceCandidateSearch {
             compare: { photo, answer, cards in
                 guard let load = PlaceMatcher.load, let table = await names.photoPlaceNames(spots: spots), let matcher = await load()
                 else { return nil }
-                return await MichiReadRunner.run(limit: Self.compareLimit, qos: qos) { deadline in
-                    matcher.compare(photo, answer: answer, cards: cards, among: table.spots, isOver: { deadline.isOver })
-                }
+                return await matcher.compare(photo, answer: answer, cards: cards, among: table.spots, limit: Self.compareLimit)
             }))
     }
 

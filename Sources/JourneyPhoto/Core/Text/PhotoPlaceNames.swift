@@ -130,9 +130,7 @@ struct PhotoPlaceNames: Sendable {
         let written = Self.country(answer.country), named = Self.country(answer.area)
         let said = written.isEmpty && (named == Self.homeKey || abroad[named] != nil) ? named : written
         if !said.isEmpty {
-            // 香港、マカオ、台湾は、国に「中国」と答えることがある
-            let within = said == "中国" && ["香港", "マカオ", "台湾"].contains(region.country) && area.contains(region.country)
-            guard said == region.country || within else { return .abroad }
+            guard said == region.country || Self.writtenAsChina(said, area: area).contains(region.country) else { return .abroad }
         }
         let home = said.isEmpty || said == Self.homeKey ? japan.read(answer.area) : JapanAreas.Said()
         if region.country == Self.homeKey { return Self.fit(region.japan, home) }
@@ -185,6 +183,11 @@ struct PhotoPlaceNames: Sendable {
     static func country(_ name: String) -> String {
         let key = key(name)
         return key.isEmpty ? "" : Self.key(countries[key] ?? key)
+    }
+
+    /// 香港、マカオ、台湾は、国に「中国」と答えることがある。`said` が「中国」のとき、地域の字にあるそれらの名前（どちらもそろえた形）
+    static func writtenAsChina(_ said: String, area: String) -> [String] {
+        said == "中国" ? ["香港", "マカオ", "台湾"].filter(area.contains) : []
     }
 
     // MARK: どこにでもある名前

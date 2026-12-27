@@ -41,6 +41,7 @@ final class PlaceMatchRulesTests: XCTestCase {
         let close = points([0.60, 0.59, 0.58, 0.57, 0.41, 0.39])
         XCTAssertEqual(PlaceMatchRules.cards(["f", "e"], answered: home, points: close), ["e"])
         XCTAssertEqual(PlaceMatchRules.cards(["x", "f"], answered: home, points: close), ["x"], "代表写真の無い所は残す")
+        XCTAssertEqual(PlaceMatchRules.cards(["f", "e"], answered: home, trusted: ["f"], points: close), ["f", "e"], "ほかの手がかりのある札を落とした")
         // 比べるのは、その札の国の中
         let abroad = points([0.90], country: "フランス", from: "p") + points([0.65], country: "スイス", from: "s")
         XCTAssertEqual(PlaceMatchRules.cards(["s", "f"], answered: nil, points: close + abroad), ["s"], "ほかの国の1位と比べた")
@@ -85,6 +86,7 @@ final class PlaceMatchRulesTests: XCTestCase {
             ("東京都", "府中市", nil), ("広島県", "府中市", nil), ("広島県", "府中市", nil), ("山口県", "", nil),
             ("カリフォルニア州", "サンフランシスコ", "アメリカ"), ("ニューヨーク州", "ニューヨーク", "アメリカ"), ("イングランド", "ロンドン", "イギリス"),
             ("", "シンガポール", "シンガポール"), ("広東省", "広州市", "中国"), ("イル＝ド＝フランス", "パリ", "フランス"), ("ソウル特別市", "", "韓国"),
+            ("香港", "中西区", "香港"), ("台北市", "", "台湾"),
         ].enumerated().map { try Self.spot("\($0)", prefecture: $1.0, city: $1.1, country: $1.2) }
         let areas = PlaceAreas(spots: spots)
         // 測ったときの道具の答え
@@ -95,6 +97,10 @@ final class PlaceMatchRulesTests: XCTestCase {
             ("アメリカ合衆国", "ニューヨーク", "アメリカ", "ニューヨーク州"), ("アメリカ", "カリフォルニア", "アメリカ", "カリフォルニア州"),
             ("アメリカ", "テキサス州", "アメリカ", nil), ("英国", "ロンドン", "イギリス", "イングランド"), ("大韓民国", "ソウル特別市", "韓国", "ソウル特別市"),
             ("中華人民共和国", "広州市天河区", "中国", "広東省"), ("中国", "広東", "中国", nil), ("シンガポール", "シンガポール", "シンガポール", nil),
+            // 県の名前の途中から、別の県を読まない
+            ("日本", "東京都府中市", "日本", "東京都"), ("日本", "日本の東京都府中市", "日本", "東京都"),
+            // 国を「中国」と答えた、香港と台湾
+            ("中国", "香港", "香港", "香港"), ("中華人民共和国", "台湾 台北市", "台湾", nil), ("中国", "マカオ", "中国", nil),
             ("フランス", "パリ", "フランス", "イル＝ド＝フランス"), ("ウクライナ", "キーウ", nil, nil), ("", "鎌倉市", nil, nil),
         ]
         for (country, area, wantCountry, wantPrefecture) in cases {
@@ -104,13 +110,14 @@ final class PlaceMatchRulesTests: XCTestCase {
         }
     }
 
-    static func spot(_ id: String, prefecture: String? = nil, city: String? = nil, country: String? = nil) throws -> OfficialSpot {
+    static func spot(_ id: String, prefecture: String? = nil, city: String? = nil, country: String? = nil,
+                     lat: Double = 34.35, lng: Double = 130.89) throws -> OfficialSpot {
         var region: [String: Any] = [:]
         region["prefecture"] = prefecture
         region["city"] = city
         region["country"] = country
         return try JSONDecoder.api.decode(OfficialSpot.self, from: JSONSerialization.data(withJSONObject: [
-            "spotId": id, "slug": id, "name": "名前\(id)", "stage": "published", "region": region, "coords": ["lat": 34.35, "lng": 130.89],
+            "spotId": id, "slug": id, "name": "名前\(id)", "stage": "published", "region": region, "coords": ["lat": lat, "lng": lng],
         ]))
     }
 }

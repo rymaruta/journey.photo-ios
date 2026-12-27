@@ -144,10 +144,7 @@ enum PlaceCandidates {
     static func fromAI(_ spots: [OfficialSpot], sameNames: [OfficialSpot], around: [PhotoPlaceHints.Sighting],
                        takenAt: Date? = nil) -> [PlaceCandidate] {
         func canReach(_ spot: OfficialSpot) -> Bool { Self.canReach(spot, around: around, takenAt: takenAt) }
-        func isNear(_ spot: OfficialSpot) -> Bool {
-            guard let coords = spot.coords else { return false }
-            return around.contains { TravelDistance.kilometers(from: coords, to: $0.coords) <= dayKm }
-        }
+        func isNear(_ spot: OfficialSpot) -> Bool { Self.isNear(spot, around: around) }
         let spots = spots.filter(canReach), known = Set(spots.map(\.spotId))
         let close = sameNames.filter { canReach($0) && isNear($0) }
         // 別々の答えが同じ所を指すことがある（同じ札を2枚並べない）
@@ -156,24 +153,33 @@ enum PlaceCandidates {
             .map { PlaceCandidate(place: .spot($0), source: .ai) }
     }
 
-    /// 撮った時刻が確かな写真で、前後90分の写真からその時間では行けない所か
+    /// 同じ日の写真の近くか
+    private static func isNear(_ spot: OfficialSpot, around: [PhotoPlaceHints.Sighting]) -> Bool {
+        guard let coords = spot.coords else { return false }
+        return around.contains { TravelDistance.kilometers(from: coords, to: $0.coords) <= dayKm }
+    }
+
+    /// 撮った時刻が確かな写真で、前後90分の写真からその時間で行ける所か
     private static func canReach(_ spot: OfficialSpot, around: [PhotoPlaceHints.Sighting], takenAt: Date?) -> Bool {
         guard let takenAt, let coords = spot.coords else { return true }
         return !PhotoPlaceHints.isOutOfReach(coords, at: takenAt, seen: around)
     }
 
     /// AI の札（`fromAI`）を、代表写真と見比べた結果で確かめ、似た所を足す（決まりは `PlaceMatchRules`）。
-    /// 足す所にも、行けない所を入れない
+    /// - 行けない所は、見比べる相手にも入れない（そこが1位になると、正しい札まで落とす）
+    /// - 同じ日の写真の近くの札は、点が低くても落とさない
     static func refined(_ cards: [PlaceCandidate], with comparison: PlaceComparison, around: [PhotoPlaceHints.Sighting],
                         takenAt: Date? = nil) -> [PlaceCandidate] {
         let known = Dictionary(cards.compactMap { card -> (String, PlaceCandidate)? in
             if case .spot(let spot) = card.place { return (spot.spotId, card) } else { return nil }
         }, uniquingKeysWith: { first, _ in first })
-        let ids = cards.compactMap { card in if case .spot(let spot) = card.place { return spot.spotId } else { return nil } }
-        return PlaceMatchRules.cards(ids, answered: comparison.answered, points: comparison.points).compactMap { id in
-            if let card = known[id] { return card }
-            guard let spot = comparison.spots[id], canReach(spot, around: around, takenAt: takenAt) else { return nil }
-            return PlaceCandidate(place: .spot(spot), source: .ai)
+        let spots = cards.compactMap { card -> OfficialSpot? in if case .spot(let spot) = card.place { return spot } else { return nil } }
+        let near = Set(spots.filter { isNear($0, around: around) }.map(\.spotId))
+        let points = comparison.points.filter { point in
+            comparison.spots[point.id].map { canReach($0, around: around, takenAt: takenAt) } ?? false
+        }
+        return PlaceMatchRules.cards(spots.map(\.spotId), answered: comparison.answered, trusted: near, points: points).compactMap { id in
+            known[id] ?? comparison.spots[id].map { PlaceCandidate(place: .spot($0), source: .ai) }
         }
     }
 

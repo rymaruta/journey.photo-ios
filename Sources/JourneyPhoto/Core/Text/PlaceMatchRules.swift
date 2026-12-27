@@ -34,11 +34,12 @@ enum PlaceMatchRules {
     /// - Parameters:
     ///   - ai: AI の札（自信の順）
     ///   - answered: AI の1つ目の答えの国と県。国が読めなければ nil（確かめるだけで、足さない）
+    ///   - trusted: AI の札のうち、ほかの手がかりがあるので点で落とさない所
     ///   - points: 点。`answered` の国と、AI の札の国の分は全部入れる
-    static func cards(_ ai: [String], answered: Area?, points: [Point]) -> [String] {
+    static func cards(_ ai: [String], answered: Area?, trusted: Set<String> = [], points: [Point]) -> [String] {
         var cards = ai.filter { id in
             // 代表写真の無い所は確かめようがないので残す
-            guard let own = points.first(where: { $0.id == id }) else { return true }
+            guard !trusted.contains(id), let own = points.first(where: { $0.id == id }) else { return true }
             let best = points.lazy.filter { $0.area.country == own.area.country }.map(\.score).max() ?? own.score
             return best - own.score < checkGap
         }

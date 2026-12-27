@@ -108,6 +108,9 @@ struct PlaceMatcher: Sendable {
     /// 係を用意する口（起動のときに渡す）。**無い、nil を返す間は、撮影地の候補は AI の答えのまま**
     @MainActor static var load: (@MainActor () async -> PlaceMatcher?)?
 
+    /// 見比べの計算を並べる、アプリで1本の列。待つのをやめても計算は途中で止まらないので、前の1枚が終わるまで次を始めない
+    static let line = DispatchQueue(label: "photo.journey.place-match", qos: .utility)
+
     private let extractor: any PlaceFeatureExtractor
     private let table: PlaceFeatureTable
 
@@ -115,6 +118,14 @@ struct PlaceMatcher: Sendable {
     init?(extractor: any PlaceFeatureExtractor, table: PlaceFeatureTable) {
         guard extractor.version == table.version else { return nil }
         (self.extractor, self.table) = (extractor, table)
+    }
+
+    /// 順番を待って見比べる。`limit` 秒までに終わらなければ nil
+    func compare(_ photo: Data, answer: PhotoPlaceAnswer, cards: [OfficialSpot], among spots: [OfficialSpot],
+                 limit: TimeInterval) async -> PlaceComparison? {
+        await MichiReadRunner.run(limit: limit, on: Self.line) { deadline in
+            compare(photo, answer: answer, cards: cards, among: spots, isOver: { deadline.isOver })
+        }
     }
 
     /// AI の答えた国と、AI の札の国の中の点。比べる物が無い、特徴を作れない、途中で止められたら nil。重いので画面の外で呼ぶ

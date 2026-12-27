@@ -187,6 +187,48 @@ final class PlaceMatcherTests: XCTestCase {
         }
     }
 
+    /// 行けない所がいちばん似ていても、正しい AI の札を落とさない
+    func testPlaceOutOfReachDoesNotRemoveTheRightCard() async throws {
+        let far = try PlaceMatchRulesTests.spot("a", prefecture: "山口県", lat: 43.06, lng: 141.35), others = Array(try spots().dropFirst())
+        let spots = [far] + others, matcher = try matcher([1, 0]), now = Date(timeIntervalSince1970: 1_790_000_000)
+        let seen = PhotoPlaceHints.Sighting(coords: .init(lat: 34.35, lng: 130.89), at: now.addingTimeInterval(-30 * 60))
+        // 30分前に山口。札幌には行けない（50km より離れた、行ける所の札で、近さでは残らないようにする）
+        let near = try PlaceMatchRulesTests.spot("c", prefecture: "沖縄県", lat: 35.35, lng: 130.89)
+        let finder = search(cards: [near], day: [seen]) { matcher.compare($0, answer: $1, cards: $2, among: [far, spots[1], near, spots[3]]) }
+        let item = photo(takenAt: now)
+        let answer = await finder.askAI(for: item, in: [item])
+        XCTAssertEqual(ids(answer)?.first, "c", "行けない所と比べて、正しい札を落とした")
+        XCTAssertEqual(ids(answer)?.contains("a"), false)
+    }
+
+    /// 同じ日の写真の近くの札は、点が低くても残す（遠ければ落とす）
+    func testCardsNearTheSameDayAreKept() async throws {
+        let spots = try spots(), matcher = try matcher([1, 0])
+        for (lat, want) in [(34.4, ["a", "b"]), (43.0, ["a"])] {
+            let finder = search(cards: [spots[1]], day: [.init(coords: .init(lat: lat, lng: 130.89))]) {
+                matcher.compare($0, answer: $1, cards: $2 + [spots[1]], among: spots)
+            }
+            let item = photo(takenAt: Date(timeIntervalSince1970: 1_790_000_000)), other = photo(2)
+            let answer = await finder.askAI(for: item, in: [item, other])
+            XCTAssertEqual(ids(answer).map { $0.sorted() }, want)
+        }
+    }
+
+    /// 遅い計算に待ち切れなくなっても、次の計算を重ねて始めない。待つ間に上限を過ぎた分は計算しない
+    func testFeaturesAreComputedOneAtATime() async throws {
+        let slow = SlowExtractor(), spots = try spots(), answer = PhotoPlaceAnswer(country: "日本", area: "")
+        let matcher = try XCTUnwrap(PlaceMatcher(extractor: slow, table: XCTUnwrap(PlaceFeatureTable(file()))))
+        async let one = matcher.compare(Data(), answer: answer, cards: [], among: spots, limit: 0.05)
+        async let two = matcher.compare(Data(), answer: answer, cards: [], among: spots, limit: 0.05)
+        async let three = matcher.compare(Data(), answer: answer, cards: [], among: spots, limit: 0.05)
+        let late = await [one, two, three]
+        XCTAssertTrue(late.allSatisfy { $0 == nil })
+        let last = await matcher.compare(Data(), answer: answer, cards: [], among: spots, limit: 20)
+        XCTAssertNotNil(last)
+        XCTAssertEqual(slow.counts.value.most, 1, "計算が重なった")
+        XCTAssertLessThanOrEqual(slow.counts.value.all, 2, "上限を過ぎてから計算した")
+    }
+
     // MARK: - 2. 控え
 
     private func names() throws -> PhotoPlaceNames { PhotoPlaceNames(index: try spots(), aliases: [:], offices: []) }
@@ -277,6 +319,18 @@ final class PlaceMatcherTests: XCTestCase {
         let record = store.places(for: "a")?.read().values.first
         XCTAssertEqual(record?.places?.map(\.spotId), ["a"])
         XCTAssertEqual(record?.answer, .init(country: "日本", area: "山口県"))
+    }
+}
+
+/// 0.3秒かかる係。同時に走った数を数える
+private struct SlowExtractor: PlaceFeatureExtractor {
+    let version = "v1"
+    let counts = Locked((now: 0, most: 0, all: 0))
+    func feature(of photo: Data) throws -> [Float] {
+        counts.withLock { $0.now += 1; $0.all += 1; $0.most = max($0.most, $0.now) }
+        Thread.sleep(forTimeInterval: 0.3)
+        counts.withLock { $0.now -= 1 }
+        return [1, 0]
     }
 }
 

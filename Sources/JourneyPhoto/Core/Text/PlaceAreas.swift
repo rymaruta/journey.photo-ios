@@ -44,9 +44,13 @@ struct PlaceAreas: Sendable {
 
     /// 台帳に無い国は nil。県が読めなければ国だけ
     func read(_ answer: PhotoPlaceAnswer) -> PlaceMatchRules.Area? {
-        guard let country = countries[PhotoPlaceNames.country(answer.country)] else { return nil }
+        let said = PhotoPlaceNames.country(answer.country)
+        let within = PhotoPlaceNames.writtenAsChina(said, area: PhotoPlaceNames.key(answer.area)).lazy.compactMap { countries[$0] }.first
+        guard let country = within ?? countries[said] else { return nil }
         let area = answer.area
-        if country == Self.home, let written = homePrefectures.first(where: area.contains) { return .init(country: country, prefecture: written) }
+        // いちばん前に書いてある県（「東京都府中市」の中の「京都府」は読まない）
+        if country == Self.home, let written = homePrefectures.compactMap({ name in area.range(of: name).map { (name, $0.lowerBound) } })
+            .min(by: { $0.1 < $1.1 })?.0 { return .init(country: country, prefecture: written) }
         // 「京都市左京区」は「京都市」
         let city = area.dropFirst().firstIndex(of: "市").map { String(area[...$0]) } ?? ""
         let names = country == Self.home ? [city, Self.withoutCounty(area), area, Self.cut(area)] : [area, Self.cut(area), city]
