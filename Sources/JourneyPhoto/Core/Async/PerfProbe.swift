@@ -1,5 +1,9 @@
 import Foundation
 import SwiftUI
+#if os(iOS)
+import Combine
+import OSLog
+#endif
 
 /// 札 #435（起動直後に操作が効かない／ホームに戻される）と #429（アプリの重さ）の**原因を数で取る記録**
 /// （2026-11-04 判断）。
@@ -419,9 +423,126 @@ final class PlaceListProbe: @unchecked Sendable {
         #endif
     }()
 
+    /// 標準出力の管（`PerfChangeLog.start`）はこの枝では使わない（詰まると主スレッドを待たせる）
+    static let usesPipe = false
+    /// 一覧が読む `openURL`。`-JPPlaceListNoOpenURL YES` なら、同じ型の動かない値に替える（一覧から `openURL` を外した形）
+    nonisolated(unsafe) static let openURLPath: KeyPath<EnvironmentValues, OpenURLAction> = {
+        #if DEBUG
+        return UserDefaults.standard.bool(forKey: "JPPlaceListNoOpenURL") ? \.placeListStillOpenURL : \.openURL
+        #else
+        return \.openURL
+        #endif
+    }()
+
     private let lock = NSLock()
     private var names: [String] = []
     private var counts: [String: (count: Int, firstMs: Int)] = [:]
+    /// 前の描画で読んだ値（中身の並びと、置き場が使い回されないよう持っておく値）
+    private var seen: [String: (bytes: [UInt8], kept: Any)] = [:]
+    /// 頁を開いてから `_logChanges` を書いた回数（画面ごとに 200 回まで）
+    private var logged: [String: Int] = [:]
+    private var openedAt: Date?
+    /// ログから読んだ理由（読むたびに置き換える）
+    private var reasons: [String: Int] = [:]
+    #if os(iOS)
+    private var watching: [AnyCancellable] = []
+    #endif
+
+    /// 画面が読む値が前の描画と違えば `v.<名前>` を1つ足す。SwiftUI が比べるのと同じ、値の中身の並びで比べる
+    /// （すき間の字まで比べるので、多めに出ることはある）
+    func track<T>(_ name: String, _ value: T) {
+        guard PerfRecorder.shared.isEnabled else { return }
+        let bytes = withUnsafeBytes(of: value) { Array($0) }
+        lock.lock()
+        let old = seen[name]
+        seen[name] = (bytes, value)
+        lock.unlock()
+        if let old, old.bytes != bytes { hit("v.\(name)") }
+    }
+
+    /// 頁が開いたあとだけ、画面ごとに 200 回まで `_logChanges` を書く
+    func shouldLog(_ view: String) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard openedAt != nil, logged[view, default: 0] < 200 else { return false }
+        logged[view, default: 0] += 1
+        return true
+    }
+
+    /// 頁の body が初めて走った（ここから理由を取る）
+    func pageOpened() {
+        guard PerfRecorder.shared.isEnabled else { return }
+        lock.lock()
+        let first = openedAt == nil
+        if first { openedAt = Date() }
+        let base = counts["list"]?.count ?? 0
+        lock.unlock()
+        #if os(iOS) && DEBUG
+        guard first else { return }
+        // 一覧の body が開いてから 50 回を超えたら（描き直しの輪）、別の糸でログを読む。輪の無い周では読まない
+        let thread = Thread { [self] in
+            for _ in 0..<240 {
+                Thread.sleep(forTimeInterval: 0.25)
+                guard count("list") - base > 50 else { continue }
+                Thread.sleep(forTimeInterval: 1)
+                readLog()
+                Thread.sleep(forTimeInterval: 5)
+                readLog()
+                return
+            }
+        }
+        thread.name = "placeList.log"
+        thread.start()
+        #endif
+    }
+
+    private func count(_ name: String) -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return counts[name]?.count ?? 0
+    }
+
+    #if os(iOS)
+    /// 見ている物が「変わる」と知らせた回数を `s.<名前>` で数える（1つの物に1回だけ付ける）
+    func watch<O: ObservableObject>(_ name: String, _ object: O) {
+        guard PerfRecorder.shared.isEnabled else { return }
+        let cancellable = object.objectWillChange.sink { [self] _ in hit("s.\(name)") }
+        lock.lock()
+        watching.append(cancellable)
+        lock.unlock()
+    }
+
+    /// `_logChanges` の行を読み、`l.<画面>.<理由>` に数える
+    private func readLog() {
+        lock.lock()
+        let from = openedAt ?? Date()
+        lock.unlock()
+        var found: [String: Int] = [:]
+        do {
+            let store = try OSLogStore(scope: .currentProcessIdentifier)
+            let entries = try store.getEntries(at: store.position(date: from.addingTimeInterval(-1)),
+                                               matching: NSPredicate(format: "subsystem == %@", "com.apple.SwiftUI"))
+            var odd = 0
+            for entry in entries {
+                let text = entry.composedMessage
+                let keys = PerfChangeLog.keys(fromLine: text)
+                for key in keys { found["l." + key.dropFirst(4), default: 0] += 1 }
+                if keys.isEmpty, odd < 5 {
+                    odd += 1
+                    found["l.読めない行." + String(text.prefix(60).map { $0.isLetter || $0.isNumber || $0 == "." || $0 == "_" ? $0 : "_" }), default: 0] += 1
+                }
+            }
+            found["logRead", default: 0] += 1
+        } catch {
+            found["logFailed", default: 0] += 1
+        }
+        lock.lock()
+        reasons = found
+        lock.unlock()
+    }
+    #else
+    func watch<O: ObservableObject>(_ name: String, _ object: O) {}
+    #endif
 
     func hit(_ name: String) {
         guard PerfRecorder.shared.isEnabled else { return }
@@ -436,7 +557,20 @@ final class PlaceListProbe: @unchecked Sendable {
     func summary() -> String {
         lock.lock()
         defer { lock.unlock() }
-        return names.map { "\($0):\(counts[$0]?.count ?? 0)@\(counts[$0]?.firstMs ?? 0)" }.joined(separator: ",")
+        return (names.map { "\($0):\(counts[$0]?.count ?? 0)@\(counts[$0]?.firstMs ?? 0)" }
+            + reasons.keys.sorted().map { "\($0):\(reasons[$0] ?? 0)@0" }).joined(separator: ",")
+    }
+}
+
+/// 動かない `openURL`（測り用の枝だけ）。いつも同じ値なので、環境が配り直されても「変わった」にならない
+private struct PlaceListStillOpenURLKey: EnvironmentKey {
+    nonisolated(unsafe) static let defaultValue = EnvironmentValues().openURL
+}
+
+extension EnvironmentValues {
+    var placeListStillOpenURL: OpenURLAction {
+        get { self[PlaceListStillOpenURLKey.self] }
+        set { self[PlaceListStillOpenURLKey.self] = newValue }
     }
 }
 

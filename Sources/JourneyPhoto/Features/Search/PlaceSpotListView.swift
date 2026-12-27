@@ -35,7 +35,7 @@ struct PlaceSpotListView: View {
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var auth: AuthStore
     @ToastSender private var toasts
-    @Environment(\.openURL) private var openURL
+    @Environment(PlaceListProbe.openURLPath) private var openURL
     @StateObject private var location = CurrentLocation()
     @State private var state = SpotListState()
     /// 季節の一覧の県のチップ（nil は全国）
@@ -100,6 +100,7 @@ struct PlaceSpotListView: View {
     var body: some View {
         let _ = PlaceListProbe.shared.hit("list")
         let _ = PerfChangeLog.note(Self.self)
+        let _ = trackInputs()
         let list = ready ?? SpotListBuild()
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
@@ -144,6 +145,7 @@ struct PlaceSpotListView: View {
         .modifier(destinations)
         .viewTypeBoundary()
         .onAppear(perform: prepare)
+        .onAppear(perform: watchObjects)
         .task { if spots.isEmpty { await index.load(environment: environment) } }
         .task { aliases = await environment.spots.fetchAliases() }
         .task {
@@ -177,6 +179,33 @@ struct PlaceSpotListView: View {
         .onChange(of: spots.count) { _, _ in spotsGeneration += 1 }
         .onChange(of: location.state) { _, next in locationChanged(next) }
         .onChange(of: state.sort) { _, sort in SpotListSortStore().save(sort, userId: auth.userId) }
+    }
+
+    /// body が読む物の、前の描画との違いを数える（測り用の枝だけ）。body が読まない `opened` などは、読むと見張る物が増えるので入れない
+    private func trackInputs() {
+        let probe = PlaceListProbe.shared
+        probe.track("openURL", openURL)
+        probe.track("kind", kind)
+        probe.track("spots", spots)
+        probe.track("photos", photos)
+        probe.track("photosKnown", photosKnown)
+        probe.track("state", state)
+        probe.track("prefectureChip", prefectureChip)
+        probe.track("aliases", aliases)
+        probe.track("depth", depth)
+        probe.track("wants", wants)
+        probe.track("built", built)
+        probe.track("spotsGeneration", spotsGeneration)
+        probe.track("index.spots", index.spots)
+        probe.track("location.state", location.state)
+    }
+
+    private func watchObjects() {
+        let probe = PlaceListProbe.shared
+        probe.watch("environment", environment)
+        probe.watch("auth", auth)
+        probe.watch("location", location)
+        probe.watch("index", index)
     }
 
     /// 行き先（測り用の枝だけ: 直す前は「地図で見る」の `isPresented`、直した形は `item` が1つ）
@@ -476,6 +505,7 @@ struct PlaceSpotListView: View {
                     .accessibilityIdentifier("placeList.row")
                     .spotWishFlag(row.spot, inset: JPSpace.gutter)
                     .onAppear {
+                        PlaceListProbe.shared.hit("rowAppear")
                         let next = depth.seen(i, query: depthKey, category: nil)
                         if next != depth { depth = next }
                     }
@@ -490,6 +520,7 @@ struct PlaceSpotListView: View {
                     .accessibilityIdentifier("placeList.row")
                     .spotWishFlag(row.spot, inset: JPSpace.gutter)
                     .onAppear {
+                        PlaceListProbe.shared.hit("rowAppear")
                         let next = depth.seen(i, query: depthKey, category: nil)
                         if next != depth { depth = next }
                     }

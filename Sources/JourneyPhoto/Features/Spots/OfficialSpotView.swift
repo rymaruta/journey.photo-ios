@@ -244,6 +244,7 @@ struct OfficialSpotView: View {
 
     var body: some View {
         let _ = PlaceListProbe.shared.hit("page")
+        let _ = PlaceListProbe.shared.pageOpened()
         let _ = PerfChangeLog.note(Self.self)
         page
             .viewTypeBoundary()

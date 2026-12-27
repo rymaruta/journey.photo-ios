@@ -22,7 +22,11 @@ enum PerfChangeLog {
     @MainActor
     static func note<V: View>(_ type: V.Type) {
         guard PerfRecorder.shared.isEnabled else { return }
-        V._printChanges()
+        // 測り用の枝だけ: `_printChanges` は標準出力の管が詰まると主スレッドを待たせる（run 52164897440 の周2）ので使わない。
+        // 回数と、頁を開いたあとの分だけ `_logChanges`（待たせないログ）を残す
+        let name = "\(type)"
+        PlaceListProbe.shared.hit("b.\(name)")
+        if PlaceListProbe.shared.shouldLog(name) { V._logChanges() }
     }
 
     /// `.equatable()` の `==` が「違う」と答えたとき、**渡された値のどれが違ったか**を `chg.<画面>.neq.<値>` で数える
@@ -84,7 +88,7 @@ enum PerfChangeLog {
 
     /// 標準出力を読み始める（`PerfStallWatcher.start` から・主スレッド）
     static func start() {
-        guard PerfRecorder.shared.isEnabled, !started else { return }
+        guard PerfRecorder.shared.isEnabled, !started, PlaceListProbe.usesPipe else { return }
         started = true
         var fds: [Int32] = [0, 0]
         guard pipe(&fds) == 0 else { return }

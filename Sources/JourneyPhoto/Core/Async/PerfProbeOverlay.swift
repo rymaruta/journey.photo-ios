@@ -179,8 +179,7 @@ final class PerfMainSampler: @unchecked Sendable {
             let line = PerfMainTrace.line(ms: Int((sent - origin) * 1000),
                                           timelineMs: Int(((sent - PerfRecorder.shared.origin) * 1000).rounded()),
                                           wall: sentWall,
-                                          pingMs: ping, counts: PerfRecorder.shared.sampleCounts() + "," + PlaceListProbe.shared.summary()
-                                              + "," + PerfTimeline.shared.placeListReasons(),
+                                          pingMs: ping, counts: PerfRecorder.shared.sampleCounts() + "," + PlaceListProbe.shared.summary(),
                                           frames: captureFrames() ?? []) + "\n"
             handle.write(Data(line.utf8))
             lines += 1

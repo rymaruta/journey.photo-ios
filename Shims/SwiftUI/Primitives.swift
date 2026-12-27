@@ -146,6 +146,7 @@ public protocol DynamicProperty {}
 public enum ScenePhase: Equatable { case active, inactive, background }
 
 public struct EnvironmentValues {
+    public init() {}
     public var dismiss: DismissAction { DismissAction() }
     public var scenePhase: ScenePhase { .active }
     /// 本物と同じく書ける（`.environment(\.openURL, OpenURLAction { … })` で、リンクを押したときを受ける）
