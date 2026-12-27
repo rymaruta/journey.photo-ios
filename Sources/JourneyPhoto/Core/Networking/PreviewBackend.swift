@@ -854,7 +854,11 @@ enum PreviewBackend {
             out.append(row)
             if seen.count == 1 {
                 var second = story("preview-story-\(seen.count)b", src: src, user: user, name: photo["displayName"])
-                if sharedStory, let photoId = photo["id"] as? String { second["sharedPhotoId"] = photoId }
+                if sharedStory, let photoId = photo["id"] as? String {
+                    second["sharedPhotoId"] = photoId
+                    // 長い方の秒数にする。既定だと、遅い Mac では「写真を見る」を見つけてから押すまでに次へ送られる（run 52056160280）
+                    second["durationSec"] = 15
+                }
                 out.append(second)
             }
         }
