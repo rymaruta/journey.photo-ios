@@ -112,6 +112,22 @@ enum SongPickerText {
         L("\(title)、試し聴き中", "\(title), previewing")
     }
 
+    /// 一覧の所に出すもの
+    enum Stage: Equatable {
+        /// 曲の行（検索の途中でも、前の結果があればそれを残す）
+        case rows
+        /// 曲の行の形の骨組み
+        case skeleton
+        /// 探したが無かった
+        case notFound
+    }
+
+    static func stage(isSearching: Bool, hasRows: Bool, foundNone: Bool) -> Stage {
+        if hasRows { return .rows }
+        if isSearching { return .skeleton }
+        return foundNone ? .notFound : .rows
+    }
+
     /// 検索の回の番号。**くるくるを戻すのは最新の回だけ**（`isCurrent` と同じ考え方）。
     /// 古い検索の返事が遅れて届いたとき、新しい検索の途中の表示を消さないため
     struct SearchRuns {

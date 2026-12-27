@@ -16,6 +16,10 @@ final class StoryDynamicTypeTests: XCTestCase {
     private static let allowed: [String: [String]] = [
         // 52pt の升に入れる絵文字のスタンプ（絵として選ぶもの。文字ではない）
         "Stories/StickerTray.swift": [".font(.system(size: 30))"],
+        // 印（揃え、戻る、消す）と、幅の決まった1列に並ぶ書体の名前、背景の「A」、色の丸の印
+        "Stories/StoryTextTypingView.swift": [".system(size: 17, weight: .semibold)", ".system(size: 15, weight: .semibold)",
+                                              ".system(size: 13, weight: .semibold)", ".system(size: 16, weight: .bold)",
+                                              ".system(size: 14, weight: .bold)"],
     ]
 
     private static let files = [
@@ -26,6 +30,7 @@ final class StoryDynamicTypeTests: XCTestCase {
         "Stories/StickerTray.swift",
         "Stories/StoriesRow.swift",
         "Stories/StoryComposerView.swift",
+        "Stories/StoryTextTypingView.swift",
     ]
 
     func testStoryScreensDoNotUseFixedTextSizes() throws {

@@ -101,6 +101,10 @@ struct DMInboxView: View {
     @State private var showDeleteConfirm = false
     /// 消している途中の会話（行を薄くして押せなくする・二度押しで2回送らない）
     @State private var removing: Set<String> = []
+    /// 1対1が読めてから、旅行プランとグループを待ち切った（`DMInboxStore.sideWaitSeconds`）
+    @State private var waitedForSides = false
+    /// 一部が読めなかった帯の「もう一度」で読み直している
+    @State private var retryingSides = false
 
     var body: some View {
         // UI テストのときだけ: body の評価を数える（`PerfTimeline`・札 #594 の下調べ。無効なら何もしない）
@@ -148,7 +152,12 @@ struct DMInboxView: View {
         .onChange(of: connectivity.isOffline) { _, offline in
             if !offline { Task { await reload() } }
         }
-        .onChange(of: auth.userId) { _, _ in route = nil }
+        .onChange(of: auth.userId) { _, _ in route = nil; waitedForSides = false }
+        .task(id: waitsForSides) {
+            guard waitsForSides else { return }
+            try? await Task.sleep(for: .seconds(DMInboxStore.sideWaitSeconds))
+            if !Task.isCancelled { waitedForSides = true }
+        }
         .onAppear { takeOpenRequest() }
         .onChange(of: openConversation) { _, _ in takeOpenRequest() }
     }
@@ -220,10 +229,23 @@ struct DMInboxView: View {
     }
 
     private func reload() async {
-        await store.refresh(service: environment.dm, owner: auth.userId)
-        await store.refreshTrips(service: environment.tripShare, owner: auth.userId)
-        // グループ（2026-11-20 札 #582）。口が無いサーバーでは読めず、一覧も入口も今のまま
-        await store.refreshGroups(service: environment.groups, owner: auth.userId)
+        await store.refreshAll(dm: environment.dm, trips: environment.tripShare, groups: environment.groups, owner: auth.userId)
+    }
+
+    private var stage: DMInboxStore.InboxStage {
+        DMInboxStore.inboxStage(phase: store.phase, trips: store.tripsLoad, groups: store.groupsLoad, waited: waitedForSides,
+                                isEmpty: store.hasNoRows(hiding: hidden.blockedUserIds))
+    }
+
+    /// 1対1は読めて、ほかの2つを待っている
+    private var waitsForSides: Bool { store.phase == .loaded && stage == .loading }
+
+    /// 帯の「もう一度」
+    private func retrySides() async {
+        guard !retryingSides else { return }
+        retryingSides = true
+        defer { retryingSides = false }
+        await reload()
     }
 
     /// 払う・長押しの「削除」→ 確かめ
@@ -287,7 +309,7 @@ struct DMInboxView: View {
                 DMOfflineStrip(text: L("圏外です。つながると新しいメッセージが届きます",
                                        "You're offline. New messages will arrive when you reconnect."))
             }
-            switch store.phase {
+            switch stage {
             case .loading:
                 ScrollView { JPLoadingState(kind: .people).padding(.horizontal, JPSpace.gutter) }
             case .failed:
@@ -301,20 +323,29 @@ struct DMInboxView: View {
                         .padding(.top, JPSpace.emptyTop)
                     }
                 }
-            case .loaded:
-                list.viewTypeBoundary()
+            case .list(let partial):
+                list(partial: partial).viewTypeBoundary()
             }
         }
     }
 
-    private var list: some View {
+    /// 旅行プランかグループを読めなかった知らせ。読めた会話はそのまま出す
+    private var partialBand: some View {
+        JPStateBand(kind: .partial, title: L("一部の会話を読み込めませんでした", "Couldn't load some chats"),
+                    message: L("旅行プランやグループの会話が、抜けていることがあります", "Trip plan or group chats may be missing"),
+                    isBusy: retryingSides, actionIdentifier: "dm.partial.retry") {
+            Task { await retrySides() }
+        }
+    }
+
+    private func list(partial: Bool) -> some View {
         // 2026-12-14 軽量化・札 #899: ブロックした人の会話を除く、一覧を混ぜる、リクエストを数えるのは、
         // 描き直し1回につき1回だけ。前は空の判定、行の並び、読み直しの鍵で、それぞれ何度も作り直していた
         let threads = self.threads
         // 1対1・旅行プラン・グループを時刻の順に混ぜた一覧（2026-11-20 判断・案の画面 4。前は旅行プランを上にまとめていた）
         let items = MessagesInboxItem.merged(dms: threads, trips: trips, groups: groups)
         let requestCount = self.requestCount
-        return rows(items, requestCount: requestCount)
+        return rows(items, requestCount: requestCount, partial: partial)
         .viewTypeBoundary()
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
@@ -327,12 +358,20 @@ struct DMInboxView: View {
     }
 
     /// 一覧の行（リクエスト → 空の案内か、会話・旅行プラン・グループ）
-    private func rows(_ items: [MessagesInboxItem], requestCount: Int) -> some View {
-        List {
+    private func rows(_ items: [MessagesInboxItem], requestCount: Int, partial: Bool) -> some View {
+        // 圏外の間は、上の圏外の帯だけ（帯を2本重ねない）
+        let note = DMInboxStore.listNote(partial: partial, isEmpty: items.isEmpty && requestCount == 0,
+                                         showsFailure: DMOfflineStrip.showsFailure(offline: connectivity.isOffline))
+        return List {
+            if note == .partialBand {
+                partialBand.viewTypeBoundary()
+                    .padding(.vertical, JPSpace.xs)
+                    .inboxRow()
+            }
             if requestCount > 0 {
                 requestEntry.inboxRow()
             }
-            if items.isEmpty && requestCount == 0 {
+            if note == .empty {
                 // 2026-11-10 判断: 一手は「新しいメッセージ」（フォロー中の人から選ぶ）。ストーリーへの返信も残るが、
                 // 始め方の主はこちら
                 EmptyState(icon: "bubble.left.and.bubble.right", title: L("まだメッセージはありません", "No messages yet"),
@@ -484,8 +523,9 @@ extension DMInboxView {
             ("destinationView", D.type { (v: V, a: DMRoute) in v.destinationView(a) }),
             ("page", D.type { (v: V) in v.page }),
             ("content", D.type { (v: V) in v.content }),
-            ("list", D.type { (v: V) in v.list }),
-            ("rows", D.type { (v: V, a: [MessagesInboxItem], b: Int) in v.rows(a, requestCount: b) }),
+            ("list", D.type { (v: V) in v.list(partial: true) }),
+            ("partialBand", D.type { (v: V) in v.partialBand }),
+            ("rows", D.type { (v: V, a: [MessagesInboxItem], b: Int) in v.rows(a, requestCount: b, partial: true) }),
             ("itemRow", D.type { (v: V, a: MessagesInboxItem) in v.itemRow(a) }),
             ("newMessageButton", D.type { (v: V) in v.newMessageButton }),
             ("requestEntry", D.type { (v: V) in v.requestEntry }),

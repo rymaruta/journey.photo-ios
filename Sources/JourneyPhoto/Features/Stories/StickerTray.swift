@@ -51,9 +51,6 @@ struct StickerTray: View {
                             .accessibilityIdentifier("story.add.\(kind.rawValue)")
                     }
                 }
-                Text(L("スタンプ", "Stickers"))
-                    .font(.caption)
-                    .foregroundStyle(WebTheme.muted2)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 52), spacing: 4)], spacing: 4) {
                     ForEach(TextOverlay.stamps, id: \.self) { emoji in
                         Button { onPick(.stamp(emoji)) } label: {
@@ -77,6 +74,8 @@ struct StickerTray: View {
             .padding(16)
         }
         .background(WebTheme.background)
+        // 選ぶだけのシートも、左上のガラスの「閉じる」と題（板 Components の「シート」・2026-12-27）
+        .jpSheetHeader(L("スタンプ", "Stickers"), closeIdentifier: "story.stickers.close")
     }
 
     /// 板 43d: 眉ラベル「撮った時間帯」（板は「この写真の光」。初めて見る人に分かる言葉へ・2026-12-22）（真鍮・黒地の上）と右の「撮った時刻と場所から」、光のチップ、区切りの線
