@@ -2,6 +2,27 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.6.30",
+      "date": "2026-12-28",
+      "items": [
+        {
+          "symbol": "text.bubble",
+          "title": { "ja": "書きかけの文と名前が消えにくく", "en": "Your words stay put" },
+          "detail": { "ja": "「話す」で書いた文は、閉じてもアプリを終了するまで残ります。アルバムやグループの名前も、通信できずに保存できなかったときは、入力した名前のままもう一度送れます。", "en": "What you write in Talk stays until you quit the app, even if you close it. If an album or group name can't be saved because of a connection problem, you can send it again without retyping." }
+        },
+        {
+          "symbol": "speaker.wave.2",
+          "title": { "ja": "画面の下の知らせを読み上げ", "en": "Messages are read aloud" },
+          "detail": { "ja": "VoiceOver を使っているとき、保存や送信などの結果を知らせる文を読み上げます。「元に戻す」などのボタンがある知らせは、長めに表示します。", "en": "With VoiceOver on, messages at the bottom of the screen, like when something is saved or sent, are now read aloud. Messages with a button such as Undo stay up longer." }
+        },
+        {
+          "symbol": "sunset",
+          "title": { "ja": "日の入りの時刻のずれを直しました", "en": "Sunset times now match" },
+          "detail": { "ja": "旅行プランで、同じ日の入りの時刻が場所によって1分ずれて表示されることがありました。", "en": "In trip plans, the same sunset could show up one minute apart in different places." }
+        }
+      ]
+    },
+    {
       "version": "1.6.29",
       "date": "2026-12-28",
       "items": [
