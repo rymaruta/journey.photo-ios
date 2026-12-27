@@ -9,6 +9,11 @@
           "symbol": "photo",
           "title": { "ja": "旅の一冊の絵で、横の写真を切らずに", "en": "Wide covers, uncropped" },
           "detail": { "ja": "旅の本棚の「この一冊を送る」で、表紙が横長の写真のとき、写真の全体が見える絵になりました。題や日付は写真の下に並びます。", "en": "When a trip book's cover is a wide photo, the picture you send now shows the whole photo, with the title and dates below it." }
+        },
+        {
+          "symbol": "mappin.and.ellipse",
+          "title": { "ja": "下書きの写真の撮影地を、自動で探します", "en": "Finds places for photos in your drafts" },
+          "detail": { "ja": "位置情報の無い写真を下書きに保存すると、撮影地の候補を裏で探します。iPhone の中で分からない写真を AI に見せてよいかは、最初に1回だけ聞きます。候補を出すだけで、勝手に入れません。", "en": "Save a photo without a location as a draft, and the app looks for where it was taken in the background. It asks once before showing photos your iPhone can't place to AI. It only suggests places and fills nothing in for you." }
         }
       ]
     },

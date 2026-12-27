@@ -392,6 +392,8 @@ struct JourneyPhotoApp: App {
                             PreviewPlaceCandidates.search(spots: spotService) ?? PlaceCandidateSearch(spots: spotService, qos: .background)
                         }
                         PhotoPlaceConsent.shared.onAccept = { DraftPlaceFinder.shared.lookAgain() }
+                        DraftPlaceOffer.shared.isOffline = { [connectivity] in connectivity.isOffline }
+                        DraftPlaceOffer.shared.isToastShown = { [toasts] in toasts.current != nil }
                         DraftPlaceFinder.shared.userChanged(to: auth.userId)
                     }
                     // ストーリーを裏で送る係。様子（送っています・載せました・送れませんでした）は知らせで出す（板 P41 案3）
