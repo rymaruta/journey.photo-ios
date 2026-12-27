@@ -7,6 +7,8 @@ import XCTest
 final class PickedPhotoTests: XCTestCase {
 
     /// 取り消しても返らない読み込み（iCloud の写真の形）。合図で返す
+    /// 中の型は外側の @MainActor を継がない。付けないと Mac のビルドだけが落ちる（run 52064385070）
+    @MainActor
     private final class Stuck {
         private var waiting: CheckedContinuation<Data?, Never>?
         private(set) var started = false
@@ -25,6 +27,7 @@ final class PickedPhotoTests: XCTestCase {
     }
 
     /// 画面の側に起きたこと
+    @MainActor
     private final class Screen {
         var viewer: String? = "me"
         var reading = false
