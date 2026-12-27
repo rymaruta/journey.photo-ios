@@ -235,9 +235,10 @@ final class SafetyWiringTests: XCTestCase {
     func testStickScreenFlushesOnClose() throws {
         let stick = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkStickView.swift")
         XCTAssertTrue(stick.contains("let ok = await places.flush()"), "「完了」が溜まった置き場を送らずに閉じる")
-        XCTAssertTrue(stick.contains("if ok { dismiss() } else { showSaveFailed = true }"), "送れなかったのに閉じる・出る道が無い")
+        XCTAssertTrue(stick.contains("if ok { leave() } else { showSaveFailed = true }"), "送れなかったのに閉じる・出る道が無い")
         XCTAssertTrue(stick.contains("Button(L(\"保存せずに閉じる\", \"Close without saving\"))"))
-        XCTAssertTrue(stick.contains("places.discardAll()\n                dismiss()"), "保存せずに閉じても送る")
+        XCTAssertTrue(stick.contains("places.discardAll()\n                leave()"), "保存せずに閉じても送る")
+        XCTAssertTrue(stick.contains("private func leave() {\n        dismiss()"), "閉じる道が閉じていない")
         XCTAssertTrue(stick.contains("Text(L(\"保存しています\", \"Saving\"))"), "送っている間に何も出さない")
         XCTAssertTrue(stick.contains(".onDisappear {\n            if let turn = liveTurn.take() { places.note(turn.id, from: turn.from, to: turn.to) }\n            places.sendLeftovers()"), "閉じたときに残りを捨てる")
         XCTAssertTrue(stick.contains("guard outcome == .saved else { return }"), "断られたのに、運んだよれ・音が付く")

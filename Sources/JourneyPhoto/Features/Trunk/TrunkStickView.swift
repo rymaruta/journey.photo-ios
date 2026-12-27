@@ -45,6 +45,9 @@ struct TrunkStickView: View {
     @State private var selectedId: String?
     /// 手持ちのラベルの一覧と設定（2026-12-12 案1: トランクの画面の「手持ちのラベル」の行をここへ寄せた）
     @State private var showPocket = false
+    /// 一覧の「写真を投稿する」を押した（シートと、この画面が閉じてから投稿の画面を開く）
+    @State private var postIntent = TrunkPostIntent()
+    @Environment(\.tabMovesReachable) private var tabMovesReachable
     /// 保存を待っている置き場（ラベルごと・回した・動かした）。画面の上にはこれを出す（`TrunkPlaceCommitter`）
     @StateObject private var places = TrunkPlaceCommitter()
     /// 2本指で回している最中の置き場。**この画面は見張らない**（見張るのはトランクと選んでいる枠だけ・
@@ -126,9 +129,15 @@ struct TrunkStickView: View {
         }
         .sensoryFeedback(.impact(weight: .medium), trigger: stickTicks)
         // 一覧はシートで重ねる（押して進むと貼る画面の `.onDisappear` が走り、置きかけを送ってしまう）
-        .sheet(isPresented: $showPocket) {
+        .sheet(isPresented: $showPocket, onDismiss: {
+            // 貼りかけを「完了」と同じ道で送ってから閉じる（送れなければ閉じず、いつもの確かめが出る。頼みはそのあいだ持っておく）
+            if postIntent.isWaiting { Task { await finish() } }
+        }) {
             NavigationStack {
-                TrunkPocketView(model: model)
+                TrunkPocketView(model: model, onPost: {
+                    postIntent.request()
+                    showPocket = false
+                })
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
                             Button(Labels.Common.close) { showPocket = false }
@@ -136,6 +145,7 @@ struct TrunkStickView: View {
                         }
                     }
             }
+            .sheetToasts(tabMoves: tabMovesReachable)
         }
         .task {
             places.bind(model)
@@ -169,9 +179,9 @@ struct TrunkStickView: View {
             Button(L("保存せずに閉じる", "Close without saving")) {
                 // 溜まった置き場は送らない（トランクは元の置き場で描く）
                 places.discardAll()
-                dismiss()
+                leave()
             }
-            Button(Labels.Common.cancel, role: .cancel) {}
+            Button(Labels.Common.cancel, role: .cancel) { postIntent.cancel() }
         } message: {
             Text(model.actionError ?? TrunkText.placeNotSaved)
         }
@@ -191,7 +201,13 @@ struct TrunkStickView: View {
         saving = true
         let ok = await places.flush()
         saving = false
-        if ok { dismiss() } else { showSaveFailed = true }
+        if ok { leave() } else { showSaveFailed = true }
+    }
+
+    /// 閉じる。一覧の「写真を投稿する」から来ていれば、閉じたあとで投稿の画面を開く
+    private func leave() {
+        dismiss()
+        if postIntent.take() { TabRouter.shared.openPost(.photo) }
     }
 
     /// 描く貼ったラベル（待っている1枚を先頭に）
@@ -255,6 +271,7 @@ struct TrunkStickView: View {
                 Spacer()
                 Button {
                     // 回して間もなく閉じても、溜まった置き場を送ってから閉じる。送れなければ閉じずに一言
+                    postIntent.cancel()
                     Task { await finish() }
                 } label: {
                     HStack(spacing: 6) {
@@ -613,7 +630,10 @@ struct TrunkStickView: View {
                 .foregroundStyle(TrunkStyle.faint)
             Spacer()
             // 一覧と設定（削除・好きなデザイン・受け取りのスイッチ）。当たりは 44 ちょうどにしない（端数で 44 を割る）
-            Button { showPocket = true } label: {
+            Button {
+                postIntent.cancel()
+                showPocket = true
+            } label: {
                 HStack(spacing: 3) {
                     Text(L("一覧と設定", "List and settings"))
                         .font(JPFont.caption.weight(.semibold))
@@ -858,5 +878,19 @@ struct TrunkStickView: View {
             }
         }
         if ok { steps.removeLast() }
+    }
+}
+
+/// 一覧の「写真を投稿する」の頼み。置き場の保存に失敗しても、「もう一度」か「保存せずに閉じる」で閉じるまで持っておく。
+/// 「キャンセル」と、一覧を開き直したときは下ろす（あとで「完了」を押しただけで投稿の画面が開かない）
+struct TrunkPostIntent: Equatable {
+    private(set) var isWaiting = false
+
+    mutating func request() { isWaiting = true }
+    mutating func cancel() { isWaiting = false }
+    /// この画面を閉じた: 投稿の画面を開くか（1度だけ）
+    mutating func take() -> Bool {
+        defer { isWaiting = false }
+        return isWaiting
     }
 }

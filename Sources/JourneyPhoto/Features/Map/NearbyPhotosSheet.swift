@@ -68,6 +68,7 @@ struct NearbyPhotosSheet: View {
             // 見出しの行（`jpSheetHeader`）のガラスの「閉じる」にする
             .jpSheetHeader(L("近くの写真", "Photos near me"), closeIdentifier: "nearby.close")
         }
+        .sheetToasts(tabMoves: false)
     }
 
     /// 範囲の丸チップ（絞り込みの形・板 03）

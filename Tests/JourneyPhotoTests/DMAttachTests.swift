@@ -226,6 +226,19 @@ final class DMAttachTests: XCTestCase {
         XCTAssertEqual(model.photos.items?.map(\.id), ["p1"], "読み直しの失敗で、読めていた写真を消している")
     }
 
+    /// 送れる写真が0件のあと投稿して戻った（会話の画面が残っている回）: もう一度開いたら出る。読めなければ今の0件のまま
+    @MainActor
+    func testEmptyPhotosAreReadAgainAfterPosting() async throws {
+        let model = DMAttachModel()
+        await model.loadPhotos(me: "me") { [] }
+        XCTAssertEqual(model.photos, .loaded([]))
+        await model.loadPhotos(me: "me") { nil }
+        XCTAssertEqual(model.photos, .loaded([]), "読み直しの失敗で失敗の画面に替わる")
+        let posted = [try photo("p1")]
+        await model.loadPhotos(me: "me") { posted }
+        XCTAssertEqual(model.photos.items?.map(\.id), ["p1"], "投稿して戻っても「まだ投稿がありません」のまま")
+    }
+
     /// 行きたい場所も同じ（索引が読めなければ失敗、読めたら公開の観光スポットだけ）
     @MainActor
     func testTrayLoadsSpotsFromIndex() async throws {

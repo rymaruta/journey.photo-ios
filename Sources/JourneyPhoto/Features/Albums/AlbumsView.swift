@@ -118,6 +118,7 @@ struct AlbumsView: View {
         }
         .sheet(item: $openedToken) { opened in
             NavigationStack { InviteView(token: opened.token) }
+                .sheetToasts(tabMoves: false)
         }
         // **消す前に一度聞く**（Web の `/user/albums` と同じ文言）。削除は戻せない
         .confirmationDialog(deleteTitle, isPresented: $showDelete, titleVisibility: .visible) {

@@ -208,9 +208,7 @@ struct AskScreen: View {
         }
         // 2026-11-21 判断（確かめ役の指摘）: 全画面の AI の画面の上では、アプリの下の知らせ（`RootView`）が裏に隠れる。
         // ここにも置く（`TripCreateView` と同じ）。下の欄と「AI の答えは間違うことがあります」の上に出す
-        .overlay(alignment: .bottom) {
-            ToastOverlay().padding(.bottom, AskScreen.toastBottomPadding(composer: composerHeight))
-        }
+        .sheetToasts(tabMoves: false, bottom: AskScreen.toastBottomPadding(composer: composerHeight))
         .task {
             probeMark("loadStart")
             await load()

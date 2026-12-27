@@ -52,6 +52,12 @@ struct TrunkView: View {
                 showConvertedIfNeeded()
             }
             .refreshable { await model.load(offline: connectivity.isOffline, saved: savedState) }
+            // 投稿して戻ったら、届いたラベルを出す
+            .tabRouterHooks { tabRouter in
+                Color.clear.onChange(of: tabRouter.postSheetsClosed) { _, _ in
+                    Task { await model.load(offline: connectivity.isOffline, saved: savedState) }
+                }
+            }
             // 測る起動（`-JPPreviewTrunkDiag rastercost`・Debug のみ）のときだけ: 回す箱の絵を塗る時間の内訳（2026-11-11・測るだけ）
             .task(id: model.state != nil) {
                 guard let state = model.state else { return }

@@ -45,6 +45,28 @@ final class TrunkModelTests: XCTestCase {
         XCTAssertFalse(s.receiveLabels)
     }
 
+    /// 手持ちが0枚の画面: 受け取りを止めている人に「投稿すると届く」と言わず、ボタンも出さない
+    func testEmptyPocketDoesNotPromiseLabelsWhenTurnedOff() {
+        XCTAssertTrue(TrunkPocketEmpty.offersPost(receives: true, reachable: true))
+        XCTAssertFalse(TrunkPocketEmpty.offersPost(receives: false, reachable: true))
+        XCTAssertFalse(TrunkPocketEmpty.offersPost(receives: true, reachable: false), "投稿の画面が裏に隠れる所で出る")
+        XCTAssertNotEqual(TrunkPocketEmpty.message(receives: false), TrunkPocketEmpty.message(receives: true))
+    }
+
+    /// 一覧の「写真を投稿する」: 置き場を保存できなくても頼みは残り、閉じたときに1度だけ開く。やめたら開かない
+    func testPostIntentSurvivesFailedSaveUntilClosedOrCancelled() {
+        var intent = TrunkPostIntent()
+        XCTAssertFalse(intent.take(), "頼んでいないのに「完了」で投稿の画面が開く")
+        intent.request()
+        // 保存に失敗して確かめが出ている間（閉じていないので take しない）
+        XCTAssertTrue(intent.isWaiting)
+        XCTAssertTrue(intent.take(), "「もう一度」か「保存せずに閉じる」のあと、投稿の画面が開かない")
+        XCTAssertFalse(intent.take(), "2度開く")
+        intent.request()
+        intent.cancel()
+        XCTAssertFalse(intent.take(), "キャンセルしたのに、あとで投稿の画面が開く")
+    }
+
     /// 新しい項目は全部欠けても読める（古いサーバー・書き込みの応答の `posts` 無し）
     func testMissingFieldsFallBack() throws {
         let s = try decode(TrunkState.self, #"{"pocket": []}"#)

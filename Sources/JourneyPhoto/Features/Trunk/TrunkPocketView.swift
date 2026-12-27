@@ -10,7 +10,10 @@ import SwiftUI
 /// 2026-12-12（案1）: 入口は貼る画面の「一覧と設定」（シート）。いちばん下に受け取りのスイッチ。
 struct TrunkPocketView: View {
     @ObservedObject var model: TrunkViewModel
+    /// 0枚のときの「写真を投稿する」（貼る画面ごと閉じてから投稿の画面を開く）
+    let onPost: () -> Void
 
+    @Environment(\.tabMovesReachable) private var tabMovesReachable
     @ToastSender private var toasts
     @State private var selectedId: String?
     @State private var confirmDelete = false
@@ -52,7 +55,7 @@ struct TrunkPocketView: View {
             // 買えたかもしれない: 上限（150 枚）を読み直す
             Task { await model.refreshAfterPaywall() }
         }) { PaywallView(origin: .trunk) }
-        // 知らせは `RootView` の全体の知らせで出る（押して進む画面なので重ねない・2026-10-17 の読み直し）
+        // 知らせは、置いた側のシートに重ねる（`TrunkStickView`）
     }
 
     private func content(_ state: TrunkState) -> some View {
@@ -67,8 +70,10 @@ struct TrunkPocketView: View {
                 }
                 if state.pocket.isEmpty {
                     EmptyState(title: L("手持ちのラベルはありません", "Your pocket is empty"),
-                               message: L("写真を投稿すると、お礼のラベルがここに届きます。",
-                                          "Post a photo and a thank-you label will arrive here."))
+                               message: TrunkPocketEmpty.message(receives: state.receiveLabels),
+                               actionTitle: TrunkPocketEmpty.offersPost(receives: state.receiveLabels, reachable: tabMovesReachable)
+                                   ? MyPageEmpty.postTitle : nil,
+                               actionIdentifier: "trunk.pocket.post", action: onPost)
                         // 子の目印（押せるもの）を消さないよう、入れ物の要素にしてから名前を付ける（2026-10-17・run 464）
                         .accessibilityElement(children: .contain)
                         .accessibilityIdentifier("trunk.pocket.empty")
@@ -314,5 +319,17 @@ struct TrunkPocketView: View {
             selectedId = nil
             toasts.show(L("ラベルを削除しました", "Label deleted"))
         }
+    }
+}
+
+/// 手持ちのラベルが0枚のときの文
+enum TrunkPocketEmpty {
+    /// 「写真を投稿する」を出すか。受け取りを止めている間は投稿しても届かず、`reachable` が偽の所では投稿の画面が裏に隠れる
+    static func offersPost(receives: Bool, reachable: Bool) -> Bool { receives && reachable }
+
+    static func message(receives: Bool) -> String {
+        receives ? L("写真を投稿すると、お礼のラベルがここに届きます。", "Post a photo and a thank-you label will arrive here.")
+                 : L("ラベルの受け取りを止めています。下のスイッチを入れると、次の投稿から届きます。",
+                     "Labels are turned off. Turn on the switch below to get one with your next post.")
     }
 }

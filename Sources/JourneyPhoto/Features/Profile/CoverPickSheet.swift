@@ -30,6 +30,7 @@ struct CoverPickSheet: View {
     let onChoose: (Choice) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.tabMovesReachable) private var tabMovesReachable
     @State private var deviceItem: PhotosPickerItem?
 
     var body: some View {
@@ -37,10 +38,7 @@ struct CoverPickSheet: View {
             VStack(alignment: .leading, spacing: JPSpace.l) {
                 CoverPickRow(photos: photos, sort: $sort, selectedId: selectedId, disabled: false,
                              onPick: { choose(.photo($0)) },
-                             onPost: {
-                                 dismiss()
-                                 TabRouter.shared.openPost(.photo)
-                             })
+                             onPost: TabRouter.shared.postAction(reachable: tabMovesReachable) { dismiss() })
                 VStack(spacing: 0) {
                     PhotosPicker(selection: $deviceItem, matching: .images) {
                         CoverSheetRow(title: L("端末の写真から選ぶ", "Choose from your device"), systemImage: "photo.on.rectangle")

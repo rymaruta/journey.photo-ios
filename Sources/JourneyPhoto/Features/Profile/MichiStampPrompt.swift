@@ -40,6 +40,7 @@ struct MichiStampPromptHost: ViewModifier {
             }
             .sheet(item: $offer) { offer in
                 MichiStampReadSheet(offer: offer)
+                    .sheetToasts(tabMoves: false, bottom: ToastPlacement.base)
                     .jpSheetDetents([.large])
             }
     }
@@ -134,6 +135,7 @@ struct MichiStampCapture: ViewModifier {
             }
             .sheet(item: $offer) { offer in
                 MichiStampReadSheet(offer: offer)
+                    .sheetToasts(tabMoves: false, bottom: ToastPlacement.base)
                     .jpSheetDetents([.large])
             }
     }
