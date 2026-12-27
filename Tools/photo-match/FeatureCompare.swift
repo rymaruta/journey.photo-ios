@@ -24,7 +24,7 @@ func picture(_ url: URL) throws -> CGImage {
     guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
           let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
               kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
-              kCGImageSourceShouldCacheImmediately: true, kCGImageSourceThumbnailMaxPixelSize: 512] as CFDictionary)
+              kCGImageSourceShouldCacheImmediately: true, kCGImageSourceThumbnailMaxPixelSize: 512] as [CFString: Any] as CFDictionary)
     else { throw Failure(description: "読めない写真") }
     return image
 }
@@ -33,7 +33,7 @@ func picture(_ url: URL) throws -> CGImage {
 func square(_ image: CGImage) throws -> CVPixelBuffer {
     var made: CVPixelBuffer?
     CVPixelBufferCreate(nil, 224, 224, kCVPixelFormatType_32BGRA,
-                        [kCVPixelBufferCGBitmapContextCompatibilityKey: true, kCVPixelBufferIOSurfacePropertiesKey: [String: String]()] as CFDictionary, &made)
+                        [kCVPixelBufferCGBitmapContextCompatibilityKey: true, kCVPixelBufferIOSurfacePropertiesKey: [String: String]()] as [CFString: Any] as CFDictionary, &made)
     guard let buffer = made else { throw Failure(description: "置き場を作れない") }
     CVPixelBufferLockBaseAddress(buffer, [])
     defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
