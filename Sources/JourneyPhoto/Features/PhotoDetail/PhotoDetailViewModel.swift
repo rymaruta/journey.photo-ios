@@ -40,6 +40,9 @@ final class PhotoDetailViewModel: ObservableObject {
     }
     let comment = CommentDraft()
     @Published var errorMessage: String?
+    /// コメントのいいね、削除の失敗（コメントの id → 文）。**押したコメントの下に出す**（2026-12-27 判断、札 #1099。
+    /// 前は写真の下の `errorMessage` に出て、押した所から離れて見えなかった）
+    @Published var commentErrors: [String: String] = [:]
     /// **返信している相手のコメント**（2026-11-11・札 #541 の ②）。コメントの下の「返信」で入り、
     /// 欄の上に「〇〇さんに返信中」と ×。送れたら外す。隣へ送る（`show`）・相手のコメントが一覧から
     /// 消えた（`applyComments`・`deleteComment`）ときも外す——無い相手に「返信中」を出さない
@@ -175,6 +178,7 @@ final class PhotoDetailViewModel: ObservableObject {
             commentLikeMarks = [:]
             // 前の人の「送れなかった」を次の人の欄に出さない（2026-10-21）
             commentPostError = nil
+            commentErrors = [:]
             // 前の人のフォロー中を、次の人の候補に出さない
             comment.picks = []
             comment.following = []
@@ -214,6 +218,7 @@ final class PhotoDetailViewModel: ObservableObject {
             comment.picks = []
             errorMessage = nil
             commentPostError = nil
+            commentErrors = [:]
         } else if !likesFromServer, let initialLikes {
             // 🔴 **開いた1枚でも、サーバーの数を得るまでは渡された数に合わせる。**
             // ホームで♥を押して 5→6 になっても、init は一覧の 5 で始まるので、
@@ -337,6 +342,8 @@ final class PhotoDetailViewModel: ObservableObject {
                                          sending: likingCommentIds)
         commentCount = merged.count
         commentsPhotoId = id
+        // 読み直したら無くなっていたコメントの知らせは残さない
+        commentErrors = commentErrors.filter { error in comments.contains { $0.id == error.key } }
         if let target = replyingTo, !comments.contains(where: { $0.id == target.id }) { replyingTo = nil }
         restoreReplyTarget()
     }
@@ -571,7 +578,7 @@ final class PhotoDetailViewModel: ObservableObject {
     ///
     /// **先に画面を変え、答えで合わせる。** 押してから何も起きない時間を作らない。
     /// 数はサーバーの答えを使う（二重に押した回、別の端末で押した回でずれないように）。
-    /// 失敗したら押す前に戻し、操作の段に知らせる。知らせはサーバーが送らない
+    /// 失敗したら押す前に戻し、そのコメントの下に知らせる（`commentErrors`）。知らせはサーバーが送らない
     func toggleCommentLike(_ comment: PhotoComment) async {
         guard isSignedIn else { return }
         guard !likingCommentIds.contains(comment.id) else { return }
@@ -581,6 +588,7 @@ final class PhotoDetailViewModel: ObservableObject {
         likingCommentIds.insert(comment.id)
         defer { likingCommentIds.remove(comment.id) }
         errorMessage = nil
+        commentErrors = [:]
         let id = photoId
         setCommentLike(comment.id, liked: liked, count: before.likeCount + (liked ? 1 : -1))
         do {
@@ -590,9 +598,9 @@ final class PhotoDetailViewModel: ObservableObject {
             setCommentLike(comment.id, liked: before.likedByMe, count: before.likeCount)
             guard id == photoId else { return }
             if SocialService.isNotFound(error) {
-                errorMessage = L("このコメントはもうありません", "This comment is no longer available.")
+                commentErrors[comment.id] = L("このコメントはもうありません", "This comment is no longer available.")
             } else {
-                errorMessage = (error as? LocalizedError)?.errorDescription
+                commentErrors[comment.id] = (error as? LocalizedError)?.errorDescription
                     ?? L("いいねできませんでした", "Couldn't like the comment")
             }
         }
@@ -605,6 +613,14 @@ final class PhotoDetailViewModel: ObservableObject {
         commentLikeMarks[commentId] = mark
         guard let index = comments.firstIndex(where: { $0.id == commentId }) else { return }
         comments[index] = mark.applied(to: comments[index])
+    }
+
+    /// 消えたコメントを一覧から外す。その下の知らせと、その人への「返信中」も残さない
+    private func dropComment(_ id: String) {
+        comments.removeAll { $0.id == id }
+        commentCount = commentCount.map { max(0, $0 - 1) }
+        commentErrors[id] = nil
+        if replyingTo?.id == id { replyingTo = nil }
     }
 
     /// ブロックした人への「返信中」を外す（2026-12-25。ブロックしたあとも「〇〇さんに返信中」が残っていた）
@@ -630,29 +646,24 @@ final class PhotoDetailViewModel: ObservableObject {
         deletingComments[comment.id] = id
         defer { deletingComments[comment.id] = nil }
         errorMessage = nil
+        commentErrors = [:]
         do {
             try await social.deleteComment(photoId: id, commentId: comment.id)
             // 消えたことは束を送った後でも覚えておく（戻ってきたときに出さない）
             deletedCommentIds.insert(comment.id)
-            guard id == photoId else { return }
-            comments.removeAll { $0.id == comment.id }
-            commentCount = commentCount.map { max(0, $0 - 1) }
-            if replyingTo?.id == comment.id { replyingTo = nil }
+            if id == photoId { dropComment(comment.id) }
         } catch where SocialService.isNotFound(error) && !isJustPosted(comment.id) {
             // もう無い: 消せたのと同じ（束を送った後でも、戻ったときに出さない）
             deletedCommentIds.insert(comment.id)
-            guard id == photoId else { return }
-            comments.removeAll { $0.id == comment.id }
-            commentCount = commentCount.map { max(0, $0 - 1) }
-            if replyingTo?.id == comment.id { replyingTo = nil }
+            if id == photoId { dropComment(comment.id) }
         } catch where SocialService.isNotFound(error) {
             guard id == photoId else { return }
             // 投稿の直後でサーバーにまだ見えていない（「見つかりません」と言わない）
-            errorMessage = L("まだ反映されていないため削除できませんでした。少し待ってからもう一度お試しください",
-                             "Couldn't delete it yet. Please wait a moment and try again.")
+            commentErrors[comment.id] = L("まだ反映されていないため削除できませんでした。少し待ってからもう一度お試しください",
+                                          "Couldn't delete it yet. Please wait a moment and try again.")
         } catch {
             guard id == photoId else { return }
-            errorMessage = (error as? LocalizedError)?.errorDescription ?? L("削除できませんでした", "Couldn't delete")
+            commentErrors[comment.id] = (error as? LocalizedError)?.errorDescription ?? L("削除できませんでした", "Couldn't delete")
         }
     }
 }

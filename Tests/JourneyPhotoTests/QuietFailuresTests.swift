@@ -31,8 +31,13 @@ final class QuietFailuresTests: XCTestCase {
         let view = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
         let composer = slice(view, from: "private var composer: some View {", to: "CommentInputRow(")
         XCTAssertTrue(composer.contains("model.commentPostError"), "入力欄の近くに送れなかったことを出していない")
-        XCTAssertTrue(composer.contains("WebTheme.danger"), "失敗の色は danger")
-        XCTAssertTrue(composer.contains(".font(JPFont.footnote)"), "失敗の字は JPFont の 13pt")
+        XCTAssertTrue(composer.contains("JPFailureLine("), "失敗の1行の部品（丸に「!」、13、danger）を使っていない")
+
+        // フォローの失敗は作者の行の下、コメントの失敗はそのコメントの下（札 #1099。前は写真の下の操作の段）
+        XCTAssertTrue(slice(view, from: "private var authorRow: some View {", to: "private func messageBack(").contains("JPFailureLine(message: followError"))
+        XCTAssertTrue(slice(view, from: "private func commentRow(", to: "private func commentHead(").contains("model.commentErrors[comment.id]"))
+        let follow = slice(view, from: "private func toggleFollow(_ userId: String", to: "private func prepareThreads()")
+        XCTAssertFalse(follow.contains("actionError ="), "フォローの失敗を、離れた操作の段に出している")
     }
 
     // MARK: - 2. ストーリー作成の下の並び

@@ -42,7 +42,7 @@ struct TrunkWelcomeView: View {
         NavigationStack {
             content
                 .toolbar(.hidden, for: .navigationBar)
-                .navigationDestination(isPresented: $showGacha) { TrunkGachaView(model: model) }
+                .navigationDestination(isPresented: $showGacha) { TrunkGachaView(model: model, knownCoins: grant.coins) }
         }
         .task { model.bind(environment.trunk, userId: auth.userId) }
         .onAppear {

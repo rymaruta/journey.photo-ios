@@ -2095,12 +2095,13 @@ final class ViewModelTests: XCTestCase {
         await model.deleteComment(loaded)
         XCTAssertFalse(model.comments.contains { $0.id == "c1" }, "もう無いコメントが残っている")
         XCTAssertEqual(model.commentCount, 1, "もう無いコメントを外したのに数を減らしていない")
-        XCTAssertNil(model.errorMessage)
+        XCTAssertEqual(model.commentErrors, [:])
 
         await model.deleteComment(posted)
         XCTAssertTrue(model.comments.contains { $0.id == "c2" }, "投稿直後の 404 で外している（サーバーには残る）")
         XCTAssertEqual(model.commentCount, 1)
-        XCTAssertEqual(model.errorMessage,
+        XCTAssertNil(model.errorMessage, "写真の下の、離れた所に出している")
+        XCTAssertEqual(model.commentErrors["c2"],
                        L("まだ反映されていないため削除できませんでした。少し待ってからもう一度お試しください",
                          "Couldn't delete it yet. Please wait a moment and try again."),
                        "「見つかりません」と言っている")
@@ -2110,7 +2111,7 @@ final class ViewModelTests: XCTestCase {
         model.now = { later }
         await model.deleteComment(posted)
         XCTAssertFalse(model.comments.contains { $0.id == "c2" }, "時間が経っても外せず詰まる")
-        XCTAssertNil(model.errorMessage, "前の失敗の文が残っている")
+        XCTAssertEqual(model.commentErrors, [:], "消えたコメントの失敗の文が残っている")
     }
 
     /// **いいねの数は自分で足さない。** サーバーが返した数を使う。

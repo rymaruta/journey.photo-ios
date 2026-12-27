@@ -101,8 +101,35 @@ final class TrunkViewModel: ObservableObject {
     /// 見本で動いているか（画面写真の起動の鍵）
     var isPreview: Bool { preview != nil }
 
+    /// カプセルの機械と部品箱から見た読み具合。読めたトランクがあれば、読み直しの具合に関わらず使える
+    var reading: TrunkGachaFlow.Reading {
+        if state != nil { return .ready }
+        switch phase {
+        case .loading, .loaded: return .loading
+        case .offline: return .offline
+        case .failed(let message): return .failed(message)
+        }
+    }
+
+    /// 部品箱の画面に出す物。読めなかったら骨組みのまま終わらせない（札 #1099）
+    enum PartsBox {
+        case content(TrunkState)
+        case unread(TrunkGachaFlow.Failure)
+        case loading
+    }
+
+    var partsBox: PartsBox {
+        if let state { return .content(state) }
+        return reading.failure.map { .unread($0) } ?? .loading
+    }
+
     /// 届いたラベルが1枚も無い（手持ちも貼ったものも空）
     var isEmpty: Bool { (state?.pocket.isEmpty ?? true) && (state?.stuck.isEmpty ?? true) }
+
+    /// カプセルの機械と部品箱から読む。圏外なら、この起動で前に読んだトランクを出す（トランクの画面と同じ）
+    func loadOrSaved(offline: Bool) async {
+        await load(offline: offline, saved: userId.flatMap { TrunkEntryStore.shared.state(for: $0) })
+    }
 
     /// - Parameters:
     ///   - offline: いま電波が無いか（`Connectivity`）。読めなかったときに「圏外」で出すかを決める
