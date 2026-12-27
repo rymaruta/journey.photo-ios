@@ -169,6 +169,7 @@ final class SheetClosePlacementTests: XCTestCase {
             ("Features/Trips/TripAddSheet.swift", 1),             // 旅行プランに入れる
             ("Features/Stories/StoryRepliesSheet.swift", 1),      // ストーリーの返信
             ("Features/Map/NearbyPhotosSheet.swift", 1),          // 近くの写真（高いシートでもバーの「閉じる」は 36pt だった・PR #845）
+            ("Features/Map/SheetPhotoGrid.swift", 1),             // 写真のピンの一覧（近くの写真と同じ見出しの行・札 #1099）
             ("Features/Profile/StampBookScreen.swift", 1),        // スタンプの詳しい札（道の駅の枝と合わせたあと）
         ]
         for (path, uses) in cases {

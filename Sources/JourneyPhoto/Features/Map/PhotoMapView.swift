@@ -367,32 +367,7 @@ struct PhotoMapView: View {
         // 一覧のシートの中の詳細でブロックした回は、地図は見え続けていて
         // `onAppear` が来ない。閉じたときに落とす
         .sheet(item: $listing, onDismiss: { if needsDrop { dropHidden() } }) { pin in
-            NavigationStack {
-                // シートの中の詳細でブロックして戻ったら、ここでも落とす（`VisiblePhotos`）
-                VisiblePhotos(photos: pin.photos) { photos in
-                List(photos) { photo in
-                    NavigationLink {
-                        PhotoDetailView(photo: photo, context: photos)
-                    } label: {
-                        HStack(spacing: 10) {
-                            DownsampledRemoteImage(url: photo.gridImageURL, contentMode: .fill,
-                                                   aspectRatio: photo.aspectRatio.map { CGFloat($0) },
-                                                   alignment: photo.gridAlignment,
-                                                   assumedRatioLimit: PhotoFrame.assumedRatioLimit)
-                                .frame(width: 44, height: 44)
-                                .clipShape(RoundedRectangle(cornerRadius: 6))
-                            Text(photo.displayTitle.isEmpty ? (photo.location.map { LocationMatch.display($0) } ?? L("写真", "Photo")) : photo.displayTitle)
-                        }
-                    }
-                }
-                }
-                .navigationTitle(pin.hasPlaceName ? LocationMatch.display(pin.title) : L("場所の名前なし", "No place name"))
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { SheetCloseButton() }
-                }
-            }
-            .sheetToasts(tabMoves: false)
+            PinPhotosSheet(pin: pin).viewTypeBoundary()
         }
         // 「リストで見る」（案4）。下から半分の高さで出し、上へ引くと全体。地図は後ろに見えたまま。
         // 中の詳細でブロックした回は、閉じたときに落とす（一覧のシートと同じ）

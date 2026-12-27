@@ -126,9 +126,6 @@ final class PlaceScreensLightweightTests: XCTestCase {
     func testNearbySheetBindsTheFoundPhotosOnce() throws {
         let code = try AppSources.code("Sources/JourneyPhoto/Features/Map/NearbyPhotosSheet.swift")
         XCTAssertTrue(code.contains("let found = self.found\n        if photos.isEmpty && couldNotLoad {"))
-        XCTAssertTrue(code.contains("let context = found.map(\\.photo)"))
-        XCTAssertTrue(code.contains("PhotoDetailView(photo: item.photo, context: context)"))
-        XCTAssertFalse(code.contains("context: found.map(\\.photo)"), "マスごとに前後の写真を作り直している")
     }
 
     // MARK: - 3. 観光スポットの頁（OfficialSpotView）

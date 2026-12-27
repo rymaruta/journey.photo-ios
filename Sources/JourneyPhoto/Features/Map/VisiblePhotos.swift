@@ -20,8 +20,11 @@ struct VisiblePhotos<Content: View>: View {
     @State private var front = FrontConfirm()
     @State private var frontSettle: Task<Void, Never>?
 
+    /// `content` に渡す写真（写しを取る前は、渡されたまま）
+    func shown(hiding dropped: ModerationSnapshot?) -> [Photo] { dropped?.visible(photos) ?? photos }
+
     var body: some View {
-        content(dropped?.visible(photos) ?? photos)
+        content(shown(hiding: dropped))
             .onAppear {
                 switch front.appear() {
                 case .first:

@@ -7,23 +7,18 @@ import UIKit
 /// - 上: 写真の上に丸。丸の外は黒 60% で沈める。**丸の縁は写真の上なので白**。指で動かす・2本指で大きさ
 /// - 中: 決めたあとの出方（マイページ 56・写真の詳細 32・コメント 28）
 /// - 下: あなたの写真（最近の10枚・全体に公開しているものだけ）と「端末の写真から」（いままでの「アイコンを変える」と同じ）
-/// - 右上の「決める」はヘッダーの文字の操作＝真鍮（黒地の上）。決めたら編集へ戻り、保存で反映される（編集の約束どおり）
+/// - 右上の「完了」はヘッダーの文字の操作＝真鍮（黒地の上）。決めたら編集へ戻り、保存で反映される（編集の約束どおり）
 struct AvatarCropView: View {
-    /// 候補の元（自分の写真）。読めていなければ空
-    let photos: [Photo]
+    /// 候補の元（自分の写真）
+    let photos: DMAttach.Load<Photo>
+    /// 写真を読めなかったときの「もう一度」
+    let onRetry: () -> Void
     /// 決めた: 切り抜いた JPEG と見本の絵
     let onDone: (Data, UIImage) -> Void
 
     @Environment(\.dismiss) private var dismiss
-    @State private var selectedId: String?
-    @State private var image: UIImage?
-    @State private var loading = false
-    @State private var failed = false
+    @StateObject private var model = AvatarCropModel()
     @State private var deviceItem: PhotosPickerItem?
-    @State private var zoom: Double = 1
-    @State private var zoomBase: Double = 1
-    @State private var offset: CGSize = .zero
-    @State private var offsetBase: CGSize = .zero
 
     /// 丸の一辺（板 50b: 280）
     nonisolated static let circle: CGFloat = 280
@@ -31,8 +26,12 @@ struct AvatarCropView: View {
     nonisolated static let stageHeight: CGFloat = 340
     /// 丸の外を沈める輪の太さ（写真の場所の対角より大きければよい）
     nonisolated static let dimWidth: CGFloat = 1200
+    /// 読んでいる間に残す前の写真の薄さ
+    nonisolated static let waitingOpacity: Double = 0.35
 
-    private var candidates: [Photo] { CoverCandidates.avatar(photos) }
+    private static let columns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 5)
+
+    private var candidates: [Photo] { CoverCandidates.avatar(photos.items ?? []) }
 
     var body: some View {
         ScrollView {
@@ -55,18 +54,16 @@ struct AvatarCropView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Button(L("完了", "Done")) { decide() }
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(image == nil ? WebTheme.muted2 : WebTheme.accent)
-                    .disabled(image == nil || loading)
+                    .foregroundStyle(model.ready == nil ? WebTheme.muted2 : WebTheme.accent)
+                    .disabled(model.ready == nil)
                     .accessibilityIdentifier("avatarCrop.done")
             }
         }
-        .task {
-            // 開いたときは最近の1枚目を丸に入れる（板 50b）
-            if image == nil, let first = candidates.first { await select(first) }
+        .task(id: candidates.first?.id) {
+            // 開いたときは最近の1枚目を丸に入れる（板 50b）。候補があとから届いても、もう選んでいれば変えない
+            if model.selected == nil, let first = candidates.first { model.select(first) }
         }
-        .onChange(of: deviceItem) { _, item in
-            Task { await loadDevice(item) }
-        }
+        .onChange(of: deviceItem) { _, item in loadDevice(item) }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("avatarCrop")
     }
@@ -79,18 +76,13 @@ struct AvatarCropView: View {
             .frame(maxWidth: .infinity)
             .frame(height: Self.stageHeight)
             .overlay {
-                if let image {
+                if let image = model.image {
                     let base = AvatarCropMath.fillSize(image: image.size, side: Self.circle)
                     Image(uiImage: image)
                         .resizable()
-                        .frame(width: base.width * zoom, height: base.height * zoom)
-                        .offset(x: offset.width, y: offset.height)
-                } else if loading {
-                    ProgressView()
-                } else if failed {
-                    Text(L("写真を読み込めませんでした", "Couldn't load the photo"))
-                        .font(JPFont.footnote)
-                        .foregroundStyle(WebTheme.text3)
+                        .frame(width: base.width * model.zoom, height: base.height * model.zoom)
+                        .offset(x: model.offset.width, y: model.offset.height)
+                        .opacity(model.ready == nil ? Self.waitingOpacity : 1)
                 }
             }
             .overlay {
@@ -114,31 +106,41 @@ struct AvatarCropView: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(L("丸く切り抜く範囲。指で動かし、2本指で大きさを合わせる",
                                   "The circle crop. Drag to move, pinch to resize."))
+            // 読み込み中と失敗は、写真の所に出す（読み上げと「もう一度」のため、切り抜く範囲の要素の外に重ねる）
+            .overlay { status }
+    }
+
+    @ViewBuilder
+    private var status: some View {
+        switch model.phase {
+        case .loading:
+            ProgressView()
+                .tint(.white)
+                .accessibilityLabel(L("写真を読み込んでいます", "Loading the photo"))
+                .accessibilityIdentifier("avatarCrop.loading")
+        case .failed:
+            VStack(spacing: JPSpace.s) {
+                JPFailureLine(message: L("写真を読み込めませんでした", "Couldn't load the photo"),
+                              identifier: "avatarCrop.failed")
+                RetryButton { model.retry() }
+                    .accessibilityIdentifier("avatarCrop.retry")
+            }
+            .frame(maxWidth: Self.circle - JPSpace.xl)
+        case .idle, .ready:
+            EmptyView()
+        }
     }
 
     private var drag: some Gesture {
         DragGesture()
-            .onChanged { value in
-                guard let image else { return }
-                offset = AvatarCropMath.clamp(
-                    offset: CGSize(width: offsetBase.width + value.translation.width,
-                                   height: offsetBase.height + value.translation.height),
-                    zoom: zoom, image: image.size, side: Self.circle)
-            }
-            .onEnded { _ in offsetBase = offset }
+            .onChanged { model.drag(by: $0.translation, side: Self.circle) }
+            .onEnded { _ in model.endDrag() }
     }
 
     private var pinch: some Gesture {
         MagnifyGesture()
-            .onChanged { value in
-                guard let image else { return }
-                zoom = min(AvatarCropMath.maxZoom, max(1, zoomBase * value.magnification))
-                offset = AvatarCropMath.clamp(offset: offset, zoom: zoom, image: image.size, side: Self.circle)
-            }
-            .onEnded { _ in
-                zoomBase = zoom
-                offsetBase = offset
-            }
+            .onChanged { model.magnify(by: $0.magnification, side: Self.circle) }
+            .onEnded { _ in model.endMagnify() }
     }
 
     // MARK: 出方の見本
@@ -159,14 +161,15 @@ struct AvatarCropView: View {
             WebTheme.card
                 .frame(width: side, height: side)
                 .overlay {
-                    if let image {
+                    if let image = model.image {
                         // 丸の中と同じ範囲を、小さな丸に描く
                         let scale = side / Self.circle
                         let base = AvatarCropMath.fillSize(image: image.size, side: Self.circle)
                         Image(uiImage: image)
                             .resizable()
-                            .frame(width: base.width * zoom * scale, height: base.height * zoom * scale)
-                            .offset(x: offset.width * scale, y: offset.height * scale)
+                            .frame(width: base.width * model.zoom * scale, height: base.height * model.zoom * scale)
+                            .offset(x: model.offset.width * scale, y: model.offset.height * scale)
+                            .opacity(model.ready == nil ? Self.waitingOpacity : 1)
                     }
                 }
                 .clipShape(Circle())
@@ -188,22 +191,49 @@ struct AvatarCropView: View {
                 PhotosPicker(selection: $deviceItem, matching: .images) {
                     Label(L("端末の写真から", "From your library"), systemImage: "photo.on.rectangle")
                         .font(JPFont.footnote)
-                        .foregroundStyle(WebTheme.text2)
+                        // 端末から選んだ1枚を丸に入れている間は、こちらが選んでいる印（真鍮）
+                        .foregroundStyle(model.selected == .device ? WebTheme.accent : WebTheme.text2)
                         .frame(minHeight: WebTheme.minTapTarget)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(model.selected == .device ? .isSelected : [])
                 .accessibilityIdentifier("avatarCrop.device")
             }
+            choices.viewTypeBoundary()
+        }
+        .padding(.horizontal, ProfileV2.gutter)
+        .padding(.top, 12)
+        .padding(.bottom, 24)
+        .overlay(alignment: .top) { Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline) }
+    }
+
+    /// 候補の並び。読めなかったのに「写真を投稿すると」と言わない
+    @ViewBuilder
+    private var choices: some View {
+        switch photos {
+        case .loading:
+            LazyVGrid(columns: Self.columns, spacing: 6) {
+                ForEach(0..<CoverCandidates.avatarCount, id: \.self) { _ in
+                    RoundedRectangle(cornerRadius: 8).fill(WebTheme.surface4)
+                        .aspectRatio(1, contentMode: .fit)
+                }
+            }
+            .padding(4)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(L("読み込み中", "Loading"))
+        case .failed:
+            ProfilePhotosFailedBand(identifier: "avatarCrop.library.retry", retry: onRetry)
+        case .loaded:
             if candidates.isEmpty {
                 Text(L("写真を投稿すると、ここから選べます。", "Post photos to pick from them here."))
                     .font(JPFont.footnote)
                     .foregroundStyle(WebTheme.text3)
             } else {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 5), spacing: 6) {
+                LazyVGrid(columns: Self.columns, spacing: 6) {
                     ForEach(Array(candidates.enumerated()), id: \.element.id) { index, photo in
-                        let on = selectedId == photo.id
-                        Button { Task { await select(photo) } } label: {
+                        let on = model.selected == .photo(photo.id)
+                        Button { model.select(photo) } label: {
                             Color.clear
                                 .aspectRatio(1, contentMode: .fit)
                                 .overlay { RemoteImage(url: photo.gridImageURL) }
@@ -224,54 +254,23 @@ struct AvatarCropView: View {
                 .padding(4)
             }
         }
-        .padding(.horizontal, ProfileV2.gutter)
-        .padding(.top, 12)
-        .padding(.bottom, 24)
-        .overlay(alignment: .top) { Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline) }
     }
 
-    // MARK: 読み込み・決める
+    // MARK: 端末の写真、決める
 
-    private func select(_ photo: Photo) async {
-        guard let url = photo.detailImageURL else { return }
-        selectedId = photo.id
-        await load { try await ProfileImageFromPhoto.download(url) }
-    }
-
-    private func loadDevice(_ item: PhotosPickerItem?) async {
+    private func loadDevice(_ item: PhotosPickerItem?) {
         guard let item else { return }
-        defer { deviceItem = nil }
-        selectedId = nil
-        await load {
+        // 同じ写真をもう一度選んでも届くように、受け取ったら空ける
+        deviceItem = nil
+        model.pick(.device) {
             guard let data = await PickedPhoto.read(item) else { throw ProfileImageFromPhoto.Failure.unreadable }
             return data
         }
     }
 
-    private func load(_ fetch: () async throws -> Data) async {
-        loading = true
-        failed = false
-        defer { loading = false }
-        do {
-            let data = try await fetch()
-            // 位置情報を落とした JPEG にしてから扱う（端末から選ぶいままでの流れと同じ・`ImagePreparer`）
-            let prepared = try await Task.detached(priority: .userInitiated) {
-                try ImagePreparer.prepare(data: data, fileName: "profile").data
-            }.value
-            guard let picked = UIImage(data: prepared) else { throw ProfileImageFromPhoto.Failure.unreadable }
-            image = picked
-            zoom = 1
-            zoomBase = 1
-            offset = .zero
-            offsetBase = .zero
-        } catch {
-            failed = true
-        }
-    }
-
     private func decide() {
-        guard let image else { return }
-        let data = AvatarCropMath.render(image, side: Self.circle, zoom: zoom, offset: offset)
+        guard let image = model.ready else { return }
+        let data = AvatarCropMath.render(image, side: Self.circle, zoom: model.zoom, offset: model.offset)
         guard let preview = UIImage(data: data) else { return }
         onDone(data, preview)
         dismiss()

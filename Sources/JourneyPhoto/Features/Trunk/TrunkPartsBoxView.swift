@@ -30,9 +30,12 @@ struct TrunkPartsBoxView: View {
 
     var body: some View {
         Group {
-            if let state = model.state {
-                content(state)
-            } else {
+            switch model.partsBox {
+            case .content(let state):
+                content(state).viewTypeBoundary()
+            case .unread(let failure):
+                unread(failure).viewTypeBoundary()
+            case .loading:
                 JPLoadingState(kind: .grid).padding(.horizontal, 20)
             }
         }
@@ -49,10 +52,19 @@ struct TrunkPartsBoxView: View {
             .presentationDragIndicator(.visible)
         }
         .sensoryFeedback(.impact(weight: .light), trigger: picks)
-        .task { if model.state == nil { await model.load(offline: false) } }
+        .task { if model.state == nil { await model.loadOrSaved(offline: connectivity.isOffline) } }
         // 子の目印（押せるもの）を消さないよう、入れ物の要素にしてから名前を付ける
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("trunk.parts")
+    }
+
+    /// トランクを読めなかった
+    private func unread(_ failure: TrunkGachaFlow.Failure) -> some View {
+        ErrorBanner(title: failure.title, message: failure.message,
+                    retry: { Task { await model.loadOrSaved(offline: connectivity.isOffline) } })
+            .frame(maxHeight: .infinity)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("trunk.parts.unread")
     }
 
     private func content(_ state: TrunkState) -> some View {

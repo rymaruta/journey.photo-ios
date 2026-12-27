@@ -164,4 +164,24 @@ final class YearRecapTests: XCTestCase {
                                       photoCards: memo.photoCards(key), timeZone: utc)
         XCTAssertEqual(after, before)
     }
+
+    /// 「もう一度」は止まった操作をやり直す（保存で止まったのにストーリーを作り始めない・札 #1099）
+    func testRetryRepeatsTheFailedAction() {
+        for action in [YearRecapProgress.Action.save, .story] {
+            var progress = YearRecapProgress()
+            XCTAssertTrue(progress.begin(action))
+            XCTAssertFalse(progress.begin(action == .save ? .story : .save), "動いている間に別の操作が始まる")
+            progress.prepared(false)
+            progress.end()
+            XCTAssertEqual(progress.failed, action, "止まった操作と違うものをやり直す")
+            // やり直している間は帯を残し、うまくいったら消す
+            XCTAssertTrue(progress.begin(action))
+            XCTAssertEqual(progress.failed, action)
+            progress.prepared(true)
+            progress.end()
+            XCTAssertNil(progress.failed)
+            XCTAssertNil(progress.working)
+        }
+        XCTAssertNotEqual(YearRecapProgress.title(.save), YearRecapProgress.title(.story))
+    }
 }

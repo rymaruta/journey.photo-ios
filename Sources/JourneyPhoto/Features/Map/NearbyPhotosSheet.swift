@@ -33,8 +33,6 @@ struct NearbyPhotosSheet: View {
         NearbyPhotos.photos(dropped?.visible(photos) ?? photos, near: center, withinKm: radius)
     }
 
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 2), count: 3)
-
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -115,60 +113,13 @@ struct NearbyPhotosSheet: View {
                            message: L("ほかの場所で開くと見つかることがあります", "Try again somewhere else."))
             }
         } else {
-            HStack(alignment: .firstTextBaseline) {
-                Text(NearbyPhotos.heading(radiusKm: radius, count: found.count))
-                    .font(JPFont.footnote.weight(.semibold))
-                    .foregroundStyle(WebTheme.text)
-                Spacer(minLength: 8)
-                Text(L("距離はおおよそです（1km単位）", "Distances are approximate (about 1 km)"))
-                    .font(JPFont.caption)
-                    .foregroundStyle(WebTheme.text3)
-            }
-            .padding(.horizontal, JPSpace.m)
-            .padding(.top, JPSpace.s)
-            .padding(.bottom, JPSpace.xs)
-            // 写真の詳細の前後の写真。マスごとに作り直さず、1回だけ作って渡す
-            let context = found.map(\.photo)
-            LazyVGrid(columns: columns, spacing: 2) {
-                ForEach(found, id: \.photo.id) { item in
-                    NavigationLink {
-                        PhotoDetailView(photo: item.photo, context: context)
-                    } label: {
-                        cell(item)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
+            SheetPhotoHeading(title: NearbyPhotos.heading(radiusKm: radius, count: found.count),
+                              note: L("距離はおおよそです（1km単位）", "Distances are approximate (about 1 km)"))
+            // 距離は写真の上のガラスの札
+            SheetPhotoGrid(items: found.map {
+                SheetPhotoGrid.Item(photo: $0.photo, chip: NearbyPhotos.chipLabel(km: $0.km),
+                                    spokenChip: NearbyPhotos.label(km: $0.km))
+            })
         }
-    }
-
-    /// 格子の1枚（正方形・角なし）。距離は写真の上のガラスの札（白の字・写真の上に真鍮は置かない）
-    private func cell(_ item: (photo: Photo, km: Double)) -> some View {
-        Color.clear
-            .aspectRatio(1, contentMode: .fit)
-            .overlay {
-                DownsampledRemoteImage(url: item.photo.gridImageURL, contentMode: .fill,
-                                       aspectRatio: item.photo.aspectRatio.map { CGFloat($0) },
-                                       alignment: item.photo.gridAlignment,
-                                       assumedRatioLimit: PhotoFrame.assumedRatioLimit)
-            }
-            .clipped()
-            .overlay(alignment: .bottomLeading) {
-                Text(NearbyPhotos.chipLabel(km: item.km))
-                    .font(JPFont.meta)
-                    .foregroundStyle(WebTheme.foreground)
-                    .padding(.horizontal, 6)
-                    .frame(minHeight: 20)
-                    .jpGlass(in: Capsule())
-                    .padding(6)
-            }
-            .contentShape(Rectangle())
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(title(item.photo) + L("、", ", ") + NearbyPhotos.label(km: item.km))
-            .accessibilityAddTraits(.isButton)
-    }
-
-    private func title(_ photo: Photo) -> String {
-        photo.displayTitle.isEmpty ? (photo.location.map { LocationMatch.display($0) } ?? L("写真", "Photo")) : photo.displayTitle
     }
 }

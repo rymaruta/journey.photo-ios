@@ -624,6 +624,7 @@ struct TripPlanDetailView: View {
                                   choices: pickChoices,
                                   index: index,
                                   aliases: aliases,
+                                  lookup: lookup,
                                   seasonLine: { choice, day in seasonLine(for: choice, day: day) },
                                   onAdd: { item, day in add(item, to: day) },
                                   onUndo: { item, day in

@@ -58,11 +58,21 @@ enum EditorialLayout {
     }
 
     /// 段の高さの比（横幅に対する割合）。
-    /// 大きい段は 16:9 寄り、2枚の段は正方形。
+    /// 大きい段と、相方が無く横いっぱいの段は 16:9 寄り、2枚の段は正方形。`PhotoGrid` と骨組みの両方がここを読む
     static func aspect(for row: Row) -> Double {
         switch row {
-        case .hero: return 16.0 / 10.0
-        case .pair: return 1.0
+        case .hero, .pair(_, nil): return 16.0 / 10.0
+        case .pair(_, .some): return 1.0
+        }
+    }
+
+    /// `expected` を並べた高さのうち、最後の1段を空けて収まる分だけの写真（空いた段に状態の帯を置く）
+    static func leading(_ photos: [Photo], leavingLastRowOf expected: [Photo]) -> [Photo] {
+        rows(photos).prefix(max(0, rows(expected).count - 1)).flatMap { row -> [Photo] in
+            switch row {
+            case .hero(let photo): return [photo]
+            case .pair(let first, let second): return [first, second].compactMap { $0 }
+            }
         }
     }
 }

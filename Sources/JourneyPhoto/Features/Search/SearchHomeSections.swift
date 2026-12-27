@@ -213,18 +213,10 @@ struct SearchRecentSpotsSection: View {
 
     private func card(_ spot: OfficialSpot) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Group {
-                if let photo = spot.photo {
-                    SpotThumbImage(image: photo)
-                } else {
-                    Image(systemName: "camera")
-                        .font(.system(size: 22))
-                        .foregroundStyle(WebTheme.text3)
-                }
-            }
-            .frame(width: Self.cardWidth, height: Self.photoHeight)
-            .background(WebTheme.surface3)
-            .clipShape(RoundedRectangle(cornerRadius: JPRadius.m))
+            SpotThumbFace(spot: spot, symbolFont: .system(size: 22))
+                .frame(width: Self.cardWidth, height: Self.photoHeight)
+                .background(WebTheme.surface3)
+                .clipShape(RoundedRectangle(cornerRadius: JPRadius.m))
             Text(spot.name)
                 .font(JPFont.rowTitle)
                 .foregroundStyle(WebTheme.text)

@@ -33,8 +33,9 @@ struct OfficialSpotView: View {
     let photos: [Photo]
     /// `photos` が公開写真の全部か。**false なら「この場所の写真（0）まだありません」を言わない**
     /// ——写真の一覧を持たない画面（ストーリーの撮影地から開いたとき）が空を渡すと、
-    /// 紐づいた写真があっても「まだありません」と事実と違うことを言っていた
-    var photosKnown = true
+    /// 紐づいた写真があっても「まだありません」と事実と違うことを言っていた。
+    /// 既定値は置かない（渡し忘れた入口が、読み込みの途中で「まだありません」と言っていた・2026-12-27）
+    let photosKnown: Bool
     /// 旅行プランの日程から開いたときの、その旅の日。「おすすめの時間」の節をこの日で始める（`SpotLight.startOffset`）
     var planDay: SpotLight.PlanDay? = nil
 
@@ -117,6 +118,16 @@ struct OfficialSpotView: View {
 
     /// 自動の結びの表（`spot-photo-links.json`・2026-10-31 #425）。読み終えるまで空（`spotId` だけ）
     @State private var photoLinks = SpotPhotoLinks.empty
+    /// 上の表が届いたか。届くまで枚数と「最初の1枚」を言わない（`SpotPhotosStage`・2026-12-27 札 #1099）
+    @State private var linksState = SpotPhotosStage.Links.waiting
+    /// 表の「もう一度」を押した回数
+    @State private var linksRetry = 0
+    /// 「もう一度」の答えを待っている（帯のボタンを止める。骨組みには戻さない）
+    @State private var linksRetrying = false
+    /// 置き場所を決める時（`SpotPhotosStage.settleSeconds`）を過ぎたか
+    @State private var photosSettled = false
+    /// 写真の段の置き場所。一度決めたら、この画面を開いている間は動かさない
+    @State private var photosPlace: SpotPhotosStage.Place?
     /// みんなの「行きたい」（今月の数が10以上のときだけ・2026-11-11 撮影スポットを払うの②）
     @State private var wantEntry: SpotWants.Entry?
     /// 写真の詳細で外した・戻したときに上がる（開いたままのこの頁も読み直す）
@@ -129,6 +140,38 @@ struct OfficialSpotView: View {
     /// 自動で結んだ写真を含むか（節の見出しの下に断る・Web の `autoNote`）
     private var linkedHasAuto: Bool { linkedPhotos.hasAuto }
 
+    /// 表が読めるまでの、並びそうな写真（場所を先に取るためだけに使う・`SpotPhotoLinks.expected`）
+    private var expectedPhotos: LinkedPhotos {
+        guard linksState != .read else { return LinkedPhotos([]) }
+        let key = LinkedKey(photos: photos, spotId: spot.spotId, links: photoLinks, dropped: dropped)
+        return expectedMemo.value(for: key) {
+            LinkedPhotos(dropped.visible(SpotPhotoLinks.expected(photos, for: spot)))
+        }
+    }
+
+    /// 写真の段の状態と置き場所
+    private var photosStage: SpotPhotosStage {
+        SpotPhotosStage(photosKnown: photosKnown, links: linksState, shown: linked.count,
+                        expected: expectedPhotos.photos.count, pinned: photosPlace)
+    }
+
+    /// 写真の段の、決めておく置き場所（`SpotPhotosStage.pin`）
+    private var pinnedPhotosPlace: SpotPhotosStage.Place? {
+        SpotPhotosStage.pin(photosPlace, current: photosStage.place, hasList: photosKnown && !photos.isEmpty,
+                            links: linksState, settled: photosSettled)
+    }
+
+    /// 高さだけを取っておく写真。表を待つ間と、読めなかったあとに枠を残す回だけ
+    private var reservedPhotos: LinkedPhotos {
+        photosStage.phase == .waiting || keepsPhotoFrame ? expectedPhotos : LinkedPhotos([])
+    }
+
+    /// 「撮影に向く時間帯」の札で、高さだけ取っておく棒。写真の一覧が遅れて届いた回（写真の段が本文の下に決まった回）は、
+    /// もう読んでいる本文を途中で下げないように取らない
+    private var expectedShotHours: SpotShotHours.Hours? {
+        photosStage.place == .aboveBody ? SpotShotHours.hours(reservedPhotos.photos) : nil
+    }
+
     private var nearby: [(spot: OfficialSpot, km: Double)] {
         let key = NearbyKey(spot: spot, spots: spots)
         return nearbyMemo.value(for: key) { OfficialSpotIndex.nearby(spot, in: spots) }
@@ -138,6 +181,7 @@ struct OfficialSpotView: View {
     /// 前は描き直すたびに、写真の結びを十数回、近くの観光スポット（索引の全部との距離と並べ替え）を毎回作っていた。
     /// 格子のマスごとの前後の写真でも作り直していた。初めて描くときにその場で作るので、中身は前と同じ
     @State private var linkedMemo = DerivedMemo<LinkedKey, LinkedPhotos>()
+    @State private var expectedMemo = DerivedMemo<LinkedKey, LinkedPhotos>()
     @State private var nearbyMemo = DerivedMemo<NearbyKey, [(spot: OfficialSpot, km: Double)]>()
 
     struct LinkedKey: Equatable {
@@ -222,14 +266,15 @@ struct OfficialSpotView: View {
                 actions.viewTypeBoundary()
                 // 撮影に向く時間帯（案6・板 15g）: 今日の日の出・夕焼け・日の入りと、写真が多く撮られた時間の棒
                 // 2026-12-16（頁29 案1）: 帯を作れる日は、3つの時刻の代わりに1日の光の帯
-                SpotGoldenCard(light: goldenLight, hours: shotHours, band: dayBand, travelSeconds: driveSeconds,
-                               travelPending: drivePending)
+                SpotGoldenCard(light: goldenLight, hours: shotHours, expectedHours: expectedShotHours,
+                               hoursUnread: photosStage.phase == .unread,
+                               band: dayBand, travelSeconds: driveSeconds, travelPending: drivePending)
                 // 「この観光スポットから、次の一枚へ（見つける → 行く → 撮る → 残す）」の説明の帯は消した
                 // （2026-11-23 判断: CLAUDE.md「見れば分かる・説明文に頼らない」。押せない説明の行で、各段は
                 // この頁の本物の操作——経路・作例を重ねて撮る・投稿する——が担う。板 SpotDetail にも無い）
                 summary
-                // **写真が主役。** 写真がある場所は本文より先に出す
-                if !linked.isEmpty { spotPhotos.viewTypeBoundary() }
+                // **写真が主役。** 写真がある場所は本文より先に出す（表を待つ間は、並びそうな写真があれば場所を取る）
+                if photosStage.place == .aboveBody { spotPhotos.viewTypeBoundary() }
                 // 光の時刻（計算値・写真が無くても出せる）→ 本文の節。ひとつの並びの上限を越えないようまとめる
                 Group {
                     lightSection.viewTypeBoundary()
@@ -238,7 +283,7 @@ struct OfficialSpotView: View {
                 // 写真が0枚の場所は、本文の後に「まだありません」（1画面目を空にしない）
                 // 下の3つはまとめる（ひとつの並びに置ける数の上限を越えないように）
                 Group {
-                    if linked.isEmpty { spotPhotos.viewTypeBoundary() }
+                    if photosStage.place == .belowBody { spotPhotos.viewTypeBoundary() }
                     nearbySpots.viewTypeBoundary()
                     countrySpots.viewTypeBoundary()
                     checkLine
@@ -302,10 +347,29 @@ struct OfficialSpotView: View {
         // 着く頃の光（頁40 案2）: 頁を開いたら、許可がある人だけ位置を1回取り、取れたら車の所要時間を1回聞く。
         // 頁を離れたら取り消す（`.task` が止める）。スポットや位置が変わったときだけ聞き直す
         .task(id: driveTaskKey) { await loadDriveTime() }
-        .task(id: "links|\(spot.spotId)|\(linkRevision.value)") {
-            let links = await environment.spots.fetchPhotoLinks()
+        .task(id: "links|\(spot.spotId)|\(linkRevision.value)|\(linksRetry)") {
+            let links = await environment.spots.readPhotoLinks(retry: linksRetry > 0)
             guard !Task.isCancelled else { return }
-            photoLinks = links
+            let next = linksState.next(answer: links.isKnown, waited: 0)
+            // 読み直せなかった回は、前に読めた表に、この端末で外した・戻した分だけを重ねる
+            photoLinks = !links.isKnown && next == .read ? photoLinks.with(links.table.overrides) : links.table
+            linksState = next
+            linksRetrying = false
+        }
+        // 骨組みが見え始める時に、置き場所を決める
+        .task(id: "photosSettle|\(spot.spotId)") {
+            try? await Task.sleep(for: .seconds(SpotPhotosStage.settleSeconds))
+            guard !Task.isCancelled else { return }
+            photosSettled = true
+        }
+        // 上の `.task` は始めた時の `photos` を持ち続けるので、決めるのは描き直した値で行う（遅れて届いた一覧を見落とさない）
+        .onChange(of: pinnedPhotosPlace) { _, place in photosPlace = place }
+        // 上限を過ぎたら待つのをやめる（届けば写真に替わる）。「もう一度」のボタンも同じ長さで押せるように戻す
+        .task(id: "linksWait|\(spot.spotId)|\(linksRetry)") {
+            try? await Task.sleep(for: .seconds(SpotPhotosStage.waitSeconds))
+            guard !Task.isCancelled else { return }
+            linksState = linksState.next(answer: nil, waited: SpotPhotosStage.waitSeconds)
+            linksRetrying = false
         }
         // 索引だけの行で開いたら、その区分の詳細（写真・概要）を重ねる（分けた置き場・2026-10-07）
         .task(id: "\(spot.spotId)|\(spot.isIndexOnly)") {
@@ -548,12 +612,13 @@ struct OfficialSpotView: View {
             Text(spot.name)
                 .font(JPFont.photoTitle)
                 .foregroundStyle(WebTheme.foreground)
-            // 「[都道府県] · [市区町村] · N枚の写真」。N は数えた値
-            let subtitle = SpotScreen.subtitle(region: spot.regionLabel,
-                                               photoCount: photosKnown || !linked.isEmpty ? linked.count : nil)
-            // 地域も枚数も無い（ストーリーから開いた地域の無いスポット）なら行を置かない
-            if !subtitle.isEmpty {
-                Text(subtitle)
+            // 「[都道府県] · [市区町村] · N枚の写真」。N は数えた値。表を待つ間と読めなかった回は、枚数も誘いも言わない
+            let subtitle = SpotScreen.subtitle(region: spot.regionLabel, photoCount: photosStage.count(linked.count))
+            // 地域も枚数も無い（ストーリーから開いた地域の無いスポット）なら行を置かない。
+            // 枚数を待っているだけなら行の高さは取る（届いたときに題が動かない）
+            if !subtitle.isEmpty || photosStage.phase == .waiting {
+                Text(subtitle.isEmpty ? " " : subtitle)
+                    .accessibilityHidden(subtitle.isEmpty)
                     .font(JPFont.mono(JPTypeScale.footnote, relativeTo: .footnote))
                     .foregroundStyle(onPhoto ? WebTheme.muted : WebTheme.text2)
             }
@@ -1427,17 +1492,23 @@ struct OfficialSpotView: View {
     private var spotPhotos: some View {
         VStack(alignment: .leading, spacing: JPSpace.s) {
             // 写真が0枚の回は下の破線の札が見出しを持つ（同じことを二度言わない）
-            if (photosKnown || !linked.isEmpty) && !showsEmptyPhotosCard {
-                // 数の書き方は撮影地の頁とそろえる（2026-12-21 判断:「この観光スポットの写真 12枚」）
-                SpotDetailParts.sectionHeader(L("この観光スポットの写真 \(linked.count)枚", "Photos here: \(linked.count)"))
+            if photosStage.phase != .noList && !showsEmptyPhotosCard && !holdsEmptyCard {
+                // 数の書き方は撮影地の頁とそろえる（2026-12-21 判断:「この観光スポットの写真 12枚」）。
+                // 表を待つ間と読めなかった回は、数を付けない
+                SpotDetailParts.sectionHeader(photosStage.count(linked.count).map {
+                    L("この観光スポットの写真 \($0)枚", "Photos here: \($0)")
+                } ?? L("この観光スポットの写真", "Photos here"))
             }
-            if linkedHasAuto {
+            if linkedHasAuto || reservedPhotos.hasAuto {
                 // 自動で結んだ写真を含むときだけ（案の板 SpotIOS・Web の `spot-auto-note`）。黒地の注記は text-3
                 Text(SpotAutoLink.spotPageNote)
                     .font(JPFont.caption)
                     .foregroundStyle(WebTheme.text3)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, JPSpace.m)
+                    // 表を待つ間は行の高さだけ取る（届いたときに写真が下がらない）
+                    .opacity(linkedHasAuto ? 1 : 0)
+                    .accessibilityHidden(!linkedHasAuto)
                     .accessibilityIdentifier("spot.official.autoNote")
             }
             if postedHere {
@@ -1450,39 +1521,24 @@ struct OfficialSpotView: View {
                     .padding(.horizontal, JPSpace.m)
             }
             if showsEmptyPhotosCard {
-                // **空を隠さない。** 紐づいた写真が無いことをそのまま言う。
-                // v2 の板 SpotDetail の「写真0枚」: 破線の札に明朝 18 の見出し・13 の text-2・投稿のボタン
-                // 2026-11-23（札 #710 の案7）: お願いする言い方に。見出し「まだ写真がありません」、本文「あなたの1枚が、
-                // この場所の最初の写真になります」、ボタン「最初の1枚を投稿する」。破線は真鍮（黒地の上の合図）
-                VStack(spacing: JPSpace.xs) {
-                    // 0 は数として出さない（2026-10-21・「（0）」と出ていた）。下の文とボタンが最初の1枚へ誘う
-                    Text(FirstPhoto.emptyTitle)
-                        .font(JPFont.rowTitle)
-                        .foregroundStyle(WebTheme.foreground)
-                        .multilineTextAlignment(.center)
-                        .accessibilityAddTraits(.isHeader)
-                    Text(FirstPhoto.emptyMessage)
-                        .font(.footnote)
-                        .lineSpacing(4)
-                        .foregroundStyle(WebTheme.text2)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                    postButton
-                        .viewTypeBoundary()
-                        .padding(.top, JPSpace.xs)
-                }
-                .padding(.horizontal, JPSpace.l)
-                .padding(.vertical, JPSpace.xl)
-                .frame(maxWidth: .infinity)
-                .overlay(RoundedRectangle(cornerRadius: JPRadius.l)
-                    .strokeBorder(WebTheme.accent.opacity(Self.emptyDashOpacity),
-                                  style: StrokeStyle(lineWidth: Self.emptyDashWidth, dash: [4, 4])))
-                .padding(.horizontal, JPSpace.m)
-            } else {
-                if !linked.isEmpty {
-                    PhotoGrid(photos: linked) { photo in
-                        PhotoDetailView(photo: photo, context: linked)
+                emptyPhotosCard.viewTypeBoundary()
+            } else if holdsEmptyCard {
+                // 札の高さは文字の大きさで変わるので、同じ札を見せずに置いて場所を取る
+                emptyPhotosCard
+                    .viewTypeBoundary()
+                    .hidden()
+                    .accessibilityHidden(true)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: JPRadius.l)
+                            .fill(WebTheme.surface)
+                            .padding(.horizontal, JPSpace.m)
+                            .revealsLate()
+                            .accessibilityHidden(true)
                     }
+            } else {
+                linkedGrid.viewTypeBoundary()
+                if photosStage.phase == .unread && !keepsPhotoFrame {
+                    photosRetryBand().viewTypeBoundary()
                 }
                 postButton
                     .viewTypeBoundary()
@@ -1507,10 +1563,121 @@ struct OfficialSpotView: View {
         }
     }
 
-    /// 写真0枚の破線の札を出すか（読めていて、紐づいた写真が無く、この画面から投稿していない）
-    private var showsEmptyPhotosCard: Bool {
-        linked.isEmpty && !postedHere && photosKnown
+    /// 写真の格子。表を待っていて、まだ並びそうな写真があるときは、同じ高さの骨組み
+    @ViewBuilder
+    private var linkedGrid: some View {
+        if holdsPhotoGrid {
+            PhotoGridBones(photos: reservedPhotos.photos)
+        } else if keepsPhotoFrame {
+            keptPhotoFrame.viewTypeBoundary()
+        } else {
+            photoGrid(linked)
+        }
     }
+
+    @ViewBuilder
+    private func photoGrid(_ photos: [Photo]) -> some View {
+        if !photos.isEmpty {
+            PhotoGrid(photos: photos) { photo in
+                PhotoDetailView(photo: photo, context: linked)
+            }
+        }
+    }
+
+    /// 表を読めなかったときの、骨組みと同じ高さの枠（本文を動かさない・`SpotPhotosStage.keepsFrame`）。
+    /// 今ある写真を上から並べ、空いた所に帯を出す。見込んだ写真が全部並んでいて空きが無ければ、帯は写真の上端に重ねる
+    @ViewBuilder
+    private var keptPhotoFrame: some View {
+        if linked.count >= reservedPhotos.photos.count {
+            // 上端に重ねる（題と撮影地は写真の左下にあるので隠さない）
+            ZStack(alignment: .top) {
+                photoGrid(linked).viewTypeBoundary()
+                photosRetryBand(skin: .glass)
+                    .viewTypeBoundary()
+                    .padding(.top, JPSpace.xs)
+            }
+        } else {
+            let fitted = EditorialLayout.leading(linked, leavingLastRowOf: reservedPhotos.photos)
+            ZStack(alignment: fitted.isEmpty ? .center : .top) {
+                PhotoGridBones(photos: reservedPhotos.photos)
+                    .viewTypeBoundary()
+                    .hidden()
+                    .accessibilityHidden(true)
+                VStack(spacing: JPSpace.s) {
+                    photoGrid(fitted).viewTypeBoundary()
+                    photosRetryBand().viewTypeBoundary()
+                }
+            }
+            .background {
+                RoundedRectangle(cornerRadius: PhotoTile.corner)
+                    .fill(WebTheme.surface)
+                    .padding(.horizontal, PhotoGridBones.gap)
+            }
+        }
+    }
+
+    /// 写真を読み込めなかった帯。「もう一度」の答えを待つ間は、帯のままボタンだけを止める
+    private func photosRetryBand(skin: JPStateBand.Skin = .card) -> some View {
+        JPStateBand(kind: .partial,
+                    title: linked.isEmpty ? L("写真を読み込めませんでした", "Couldn't load photos")
+                                          : L("写真の一部を読み込めませんでした", "Couldn't load some photos"),
+                    skin: skin,
+                    isBusy: linksRetrying,
+                    actionIdentifier: "spot.official.photosRetry",
+                    action: {
+                        linksRetrying = true
+                        linksRetry += 1
+                    })
+            .padding(.horizontal, JPSpace.m)
+    }
+
+    /// 写真0枚の札
+    private var emptyPhotosCard: some View {
+        // **空を隠さない。** 紐づいた写真が無いことをそのまま言う。
+        // v2 の板 SpotDetail の「写真0枚」: 破線の札に明朝 18 の見出し・13 の text-2・投稿のボタン
+        // 2026-11-23（札 #710 の案7）: お願いする言い方に。見出し「まだ写真がありません」、本文「あなたの1枚が、
+        // この場所の最初の写真になります」、ボタン「最初の1枚を投稿する」。破線は真鍮（黒地の上の合図）
+        VStack(spacing: JPSpace.xs) {
+            // 0 は数として出さない（2026-10-21・「（0）」と出ていた）。下の文とボタンが最初の1枚へ誘う
+            Text(FirstPhoto.emptyTitle)
+                .font(JPFont.rowTitle)
+                .foregroundStyle(WebTheme.foreground)
+                .multilineTextAlignment(.center)
+                .accessibilityAddTraits(.isHeader)
+            Text(FirstPhoto.emptyMessage)
+                .font(.footnote)
+                .lineSpacing(4)
+                .foregroundStyle(WebTheme.text2)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            postButton
+                .viewTypeBoundary()
+                .padding(.top, JPSpace.xs)
+        }
+        .padding(.horizontal, JPSpace.l)
+        .padding(.vertical, JPSpace.xl)
+        .frame(maxWidth: .infinity)
+        .overlay(RoundedRectangle(cornerRadius: JPRadius.l)
+            .strokeBorder(WebTheme.accent.opacity(Self.emptyDashOpacity),
+                          style: StrokeStyle(lineWidth: Self.emptyDashWidth, dash: [4, 4])))
+        .padding(.horizontal, JPSpace.m)
+    }
+
+    /// 写真0枚の破線の札を出すか（表まで読めていて、紐づいた写真が無く、この画面から投稿していない）
+    private var showsEmptyPhotosCard: Bool {
+        photosStage.showsEmptyCard(shown: linked.count, postedHere: postedHere)
+    }
+
+    /// 写真の格子の場所を取って待っているか
+    private var holdsPhotoGrid: Bool {
+        photosStage.showsBones(shown: linked.count, expected: expectedPhotos.photos.count)
+    }
+
+    /// 読めなかったあとも、骨組みと同じ高さの枠を残しているか
+    private var keepsPhotoFrame: Bool { photosStage.keepsFrame(expected: expectedPhotos.photos.count) }
+
+    /// 上の札の場所だけを取るか（表を待っていて、並びそうな写真が無い）
+    private var holdsEmptyCard: Bool { photosStage.holdsEmptyCard(postedHere: postedHere) }
 
     /// 「投稿」のボタンの字。**0枚のときは「最初の1枚を投稿」**（`SpotScreen.firstPhotoInvite` と同じ向き・2026-10-21）
     nonisolated static func postLabel(hasLinked: Bool) -> String {
@@ -1528,13 +1695,15 @@ struct OfficialSpotView: View {
     private var postButton: some View {
         Button {
             // 「最初の1枚」と言ってよいかは、押した時点で0枚と読めていたかで決める（`FirstPhoto.announces`）
-            firstAtOpen = FirstPhoto.announces(photosKnown: photosKnown, count: linked.count) && !postedHere
+            firstAtOpen = FirstPhoto.announces(photosKnown: photosStage.phase == .ready, count: linked.count) && !postedHere
             SpotTalkReader.shared.stop()
             showUpload = true
         } label: {
-            Label(Self.postLabel(hasLinked: !linked.isEmpty), systemImage: "camera")
+            // 0枚と分かるまで「最初の1枚」と言わない。写真の場所を取って待つ間は、並んだあとと同じ形（届いたときに替わらない）
+            Label(Self.postLabel(hasLinked: !photosStage.invitesFirst(shown: linked.count)), systemImage: "camera")
                 .jpPillButton(Self.postButtonStyle(hasCover: shown.photo != nil,
-                                                   hasLinked: !linked.isEmpty, postedHere: postedHere))
+                                                   hasLinked: !linked.isEmpty || holdsPhotoGrid || keepsPhotoFrame,
+                                                   postedHere: postedHere))
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("spot.official.post")
@@ -1660,6 +1829,11 @@ extension OfficialSpotView {
             ("seasonGroup", D.type { (v: V, s: [SpotBody.Seasonal]) in v.seasonGroup(s) }),
             ("checkLine", D.type { (v: V) in v.checkLine }),
             ("spotPhotos", D.type { (v: V) in v.spotPhotos }),
+            ("linkedGrid", D.type { (v: V) in v.linkedGrid }),
+            ("photoGrid", D.type { (v: V, p: [Photo]) in v.photoGrid(p) }),
+            ("keptPhotoFrame", D.type { (v: V) in v.keptPhotoFrame }),
+            ("photosRetryBand", D.type { (v: V) in v.photosRetryBand() }),
+            ("emptyPhotosCard", D.type { (v: V) in v.emptyPhotosCard }),
             ("postButton", D.type { (v: V) in v.postButton }),
             ("nearbySpots", D.type { (v: V) in v.nearbySpots }),
             ("nearbyRow", D.type { (v: V, s: OfficialSpot) in v.nearbyRow(s, km: 0) }),

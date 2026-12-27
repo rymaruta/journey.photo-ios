@@ -8678,6 +8678,25 @@ final class ScreenshotTests: JPUITestCase {
         }
         XCTAssertFalse(app.segmentedControls.firstMatch.exists, "灰のセグメントが残っている")
         close.tap()
+        shootPinPhotos(app)
+    }
+
+    /// 写真のピンの札の「写真を見る」から開く一覧（札 #1099）。近くの写真と同じ格子で、系統の一覧に戻っていないこと。
+    /// 本数は本番のデータと位置で変わるので、押せる写真のピンが無い回は撮らずに抜ける
+    private func shootPinPhotos(_ app: XCUIApplication) {
+        let pin = app.descendants(matching: .any).matching(identifier: "map.photoPin").firstMatch
+        guard pin.waitForExistence(timeout: 5), pin.isHittable else { return }
+        pin.tap()
+        let open = app.buttons["写真を見る"].firstMatch
+        guard open.waitForExistence(timeout: 5), open.isHittable else { return }
+        open.tap()
+        let close = app.buttons["map.pinPhotos.close"].firstMatch
+        guard close.waitForExistence(timeout: 10) else { return XCTFail("写真のピンの一覧の「閉じる」が無い") }
+        waitUntilStill(close)
+        pollUntil(what: "ピンの一覧の絵") { app.activityIndicators.count == 0 }
+        shoot(app, "13i2-写真のピンの一覧（格子）")
+        XCTAssertGreaterThanOrEqual(close.frame.height, 44, "「閉じる」が 44pt 未満")
+        close.tap()
     }
 
     /// **マップの行きたい場所と旅行プランの札**（板「12 最高の案」18b・2026-12-20）。行きたい場所を5か所と、
@@ -13890,6 +13909,43 @@ final class ScreenshotTests: JPUITestCase {
         add.tap()
         Thread.sleep(forTimeInterval: 3)
         shoot(app, "86g10-グループ（写真を足す）")
+    }
+
+    /// **自分のアルバムの中を見る**（2026-12-27・札 #1099）。メニュー → 共同アルバム → 招待リンクの無いアルバムの行 →
+    /// 組み絵と4列の格子と「写真を足す」。写真の無いアルバムは空の状態。写真を押すと詳細が開く
+    func testCapturesOwnAlbum() {
+        guard let app = launchDMPreview(["-JPPreviewGroups", "YES"]) else { return XCTFail("見本の通信で起動しない") }
+        let menu = app.buttons["header.menu"].firstMatch
+        guard expect(menu.waitForExistence(timeout: 20), "見出しのメニュー", app) else { return }
+        menu.tap()
+        let albums = app.buttons["menu.albums"].firstMatch
+        guard expect(albums.waitForExistence(timeout: 10), "メニューの共同アルバム", app) else { return }
+        scrollTo(albums, in: app)
+        albums.tap()
+        let rows = app.buttons.matching(identifier: "albums.own.open")
+        guard expect(rows.firstMatch.waitForExistence(timeout: 20), "作ったアルバムの行", app) else { return }
+        XCTAssertGreaterThanOrEqual(rows.firstMatch.frame.height, 43.9, "行の当たりが 44pt 未満")
+        shoot(app, "87a1-共同アルバム（作ったアルバムの行）")
+        rows.element(boundBy: 0).tap()
+        let photo = app.buttons["album.photo"].firstMatch
+        guard expect(photo.waitForExistence(timeout: 20), "アルバムの写真の格子", app) else { return }
+        waitUntilStill(photo)
+        pollUntil(what: "アルバムの絵") { app.activityIndicators.count == 0 }
+        shoot(app, "87a2-自分のアルバム（写真）")
+        XCTAssertFalse(app.staticTexts["共同アルバムに招待されています"].exists, "自分のアルバムで招待と言っている")
+        XCTAssertTrue(app.buttons["album.own.add"].firstMatch.exists, "「写真を足す」が無い")
+        scrollTo(photo, in: app)
+        photo.tap()
+        XCTAssertTrue(photo.waitForNonExistence(timeout: 10), "写真の詳細が開かない")
+        app.navigationBars.buttons.firstMatch.tap()
+        guard expect(photo.waitForExistence(timeout: 10), "詳細から戻ったアルバム", app) else { return }
+        app.navigationBars.buttons.firstMatch.tap()
+        guard expect(rows.element(boundBy: 1).waitForExistence(timeout: 10), "写真の無いアルバムの行", app) else { return }
+        rows.element(boundBy: 1).tap()
+        let empty = app.staticTexts["まだ写真がありません"].firstMatch
+        guard expect(empty.waitForExistence(timeout: 15), "空の状態", app) else { return }
+        waitUntilStill(empty)
+        shoot(app, "87a3-自分のアルバム（空）")
     }
 
     /// **旅の写真を、グループに持ち寄る**（2026-12-22・板 Tz1New・`GroupPhotoShare`）。見本の旅（`-JPPreviewDevelop`・同じ絵が続く

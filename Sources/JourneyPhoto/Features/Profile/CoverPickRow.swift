@@ -8,8 +8,10 @@ import SwiftUI
 /// 眉ラベルは黒地の上なので真鍮。並べ方は選んでいる方を白い塗り（板どおり・ほかの画面の絞り込みと同じ形）。
 /// 選んだ1枚は真鍮の輪（黒地の上）と、写真の上の白い印。いいねの数は出さない（競う数にしない）
 struct CoverPickRow: View {
-    /// 自分の写真（nil は読み込み中・読めなかった）
-    let photos: [Photo]?
+    /// 自分の写真
+    let photos: DMAttach.Load<Photo>
+    /// 写真を読めなかったときの「もう一度」
+    let onRetry: () -> Void
     @Binding var sort: CoverCandidates.Sort
     let selectedId: String?
     let disabled: Bool
@@ -27,23 +29,31 @@ struct CoverPickRow: View {
                     .jpEyebrow()
                     .foregroundStyle(WebTheme.accent)
                 Spacer(minLength: 8)
-                if let photos, !CoverCandidates.cover(photos, sort: sort).isEmpty {
+                if let photos = photos.items, !CoverCandidates.cover(photos, sort: sort).isEmpty {
                     sortPicker
                 }
             }
-            if let photos {
-                let thumbs = CoverCandidates.cover(photos, sort: sort)
-                if thumbs.isEmpty {
-                    empty
-                } else {
-                    grid(thumbs)
-                }
-            } else {
-                ProgressView().frame(maxWidth: .infinity, minHeight: 60)
-            }
+            candidates.viewTypeBoundary()
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("profileEdit.coverPick")
+    }
+
+    @ViewBuilder
+    private var candidates: some View {
+        switch photos {
+        case .loading:
+            ProgressView().frame(maxWidth: .infinity, minHeight: 60)
+        case .failed:
+            ProfilePhotosFailedBand(identifier: "profileEdit.coverRetry", retry: onRetry)
+        case .loaded(let photos):
+            let thumbs = CoverCandidates.cover(photos, sort: sort)
+            if thumbs.isEmpty {
+                empty
+            } else {
+                grid(thumbs)
+            }
+        }
     }
 
     private var sortPicker: some View {
