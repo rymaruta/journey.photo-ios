@@ -87,6 +87,35 @@ final class SpotPhotoLinksServiceTests: XCTestCase {
         XCTAssertEqual(offline.links["p1"], "sp_a", "圏外で表が消えた")
     }
 
+    /// 表を読めなかった回と、表が空・下げた回を分ける（空と同じに扱うと、頁が「まだ写真がありません」と言う・札 #1099）
+    func testUnreadTableIsNotAnEmptyTable() async {
+        let path = "/app/data/spot-photo-links.json"
+        StubProtocol.fail(with: URLError(.notConnectedToInternet))
+        let s = service(prefix: UUID().uuidString)
+        let offline = await s.readPhotoLinks()
+        XCTAssertFalse(offline.isKnown)
+        XCTAssertEqual(offline.table, .empty)
+
+        // 「もう一度」は、読めなかった控え（60秒）を飛ばして通信する。ふつうの読み直しは叩かない
+        StubProtocol.reset()
+        StubProtocol.respond(path: path, status: 200, body: table)
+        let soon = await s.readPhotoLinks()
+        XCTAssertFalse(soon.isKnown)
+        XCTAssertEqual(StubProtocol.requestCount, 0)
+        let again = await s.readPhotoLinks(retry: true)
+        XCTAssertTrue(again.isKnown)
+        XCTAssertEqual(again.table.links["p1"], "sp_a")
+
+        // 読めている控えは「もう一度」でも使い回す
+        _ = await s.readPhotoLinks(retry: true)
+        XCTAssertEqual(StubProtocol.requestCount, 1)
+
+        StubProtocol.reset()
+        StubProtocol.respond(path: path, status: 404, body: "")
+        let gone = await service(prefix: UUID().uuidString).readPhotoLinks()
+        XCTAssertTrue(gone.isKnown, "表を下げた回まで「読めなかった」と言う")
+    }
+
     /// 404 は「下げた」。控えも消して空（`spotId` だけで引く）
     func testNotFoundClearsTheSnapshot() async {
         let prefix = UUID().uuidString

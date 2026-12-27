@@ -126,9 +126,11 @@ final class PlaceScreensLightweightTests: XCTestCase {
     func testNearbySheetBindsTheFoundPhotosOnce() throws {
         let code = try AppSources.code("Sources/JourneyPhoto/Features/Map/NearbyPhotosSheet.swift")
         XCTAssertTrue(code.contains("let found = self.found\n        if photos.isEmpty && couldNotLoad {"))
-        XCTAssertTrue(code.contains("let context = found.map(\\.photo)"))
-        XCTAssertTrue(code.contains("PhotoDetailView(photo: item.photo, context: context)"))
-        XCTAssertFalse(code.contains("context: found.map(\\.photo)"), "マスごとに前後の写真を作り直している")
+        // 格子はピンの一覧と同じ部品（`SheetPhotoGrid`・2026-12-27）
+        let grid = try AppSources.code("Sources/JourneyPhoto/Features/Map/SheetPhotoGrid.swift")
+        XCTAssertTrue(grid.contains("let context = items.map(\\.photo)"))
+        XCTAssertTrue(grid.contains("PhotoDetailView(photo: item.photo, context: context)"))
+        XCTAssertFalse(grid.contains("context: items.map(\\.photo)"), "マスごとに前後の写真を作り直している")
     }
 
     // MARK: - 3. 観光スポットの頁（OfficialSpotView）

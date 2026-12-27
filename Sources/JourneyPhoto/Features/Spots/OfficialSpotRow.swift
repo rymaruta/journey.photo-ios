@@ -28,25 +28,14 @@ struct OfficialSpotRow: View {
 
     var body: some View {
         HStack(spacing: JPSpace.s) {
-            if let photo = row.spot.photo {
-                // 写真があれば写真の丸・真鍮の縁（地図のピンと同じ見分け方）。40pt なので縮小版
-                // （読めなければ元の画像・`SpotThumbImage`）
-                SpotThumbImage(image: photo)
-                    .frame(width: Self.markSize, height: Self.markSize)
-                    .background(Self.markFill)
-                    .clipShape(Circle())
-                    .overlay(Circle().strokeBorder(WebTheme.accent, lineWidth: JPStroke.emphasis))
-                    .accessibilityHidden(true)
-            } else {
-                // 写真の無いスポット: 灰の地に灰のカメラ、縁だけ真鍮（写真の丸と同じ縁で、撮影スポットと分かる）
-                Image(systemName: "camera.fill")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(WebTheme.text3)
-                    .frame(width: Self.markSize, height: Self.markSize)
-                    .background(Self.markFill, in: Circle())
-                    .overlay(Circle().strokeBorder(WebTheme.accent, lineWidth: JPStroke.emphasis))
-                    .accessibilityHidden(true)
-            }
+            // 写真があれば写真の丸、真鍮の縁（地図のピンと同じ見分け方）。40pt なので縮小版（読めなければ元の画像）。
+            // 写真の無いスポットは灰の地に灰のカメラ、縁だけ真鍮
+            SpotThumbFace(spot: row.spot, symbol: "camera.fill", symbolFont: .system(size: 15, weight: .semibold))
+                .frame(width: Self.markSize, height: Self.markSize)
+                .background(Self.markFill)
+                .clipShape(Circle())
+                .overlay(Circle().strokeBorder(WebTheme.accent, lineWidth: JPStroke.emphasis))
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.spot.name)
                     .font(JPFont.rowTitle)
@@ -110,20 +99,8 @@ struct PlaceSpotRow: View {
 
     var body: some View {
         HStack(spacing: JPSpace.s) {
-            Group {
-                if let photo = spot.photo {
-                    SpotThumbImage(image: photo)
-                } else {
-                    Image(systemName: "camera")
-                        .font(.system(size: 20))
-                        .foregroundStyle(WebTheme.text3)
-                }
-            }
-            .frame(width: abroad ? Self.abroadPhotoSize.width : Self.photoSize,
-                   height: abroad ? Self.abroadPhotoSize.height : Self.photoSize)
-            .background(WebTheme.surface3)
-            .clipShape(RoundedRectangle(cornerRadius: JPRadius.s))
-            .accessibilityHidden(true)
+            SpotThumbTile(spot: spot, side: abroad ? Self.abroadPhotoSize.width : Self.photoSize,
+                          height: abroad ? Self.abroadPhotoSize.height : nil)
             VStack(alignment: .leading, spacing: 3) {
                 Text(spot.name)
                     .font(JPFont.rowTitle)

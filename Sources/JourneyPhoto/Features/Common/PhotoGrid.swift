@@ -14,7 +14,7 @@ struct PhotoGrid<Destination: View>: View {
     @ViewBuilder let destination: (Photo) -> Destination
 
     /// 段どうし・段の中の隙間
-    private let gap: CGFloat = 10
+    private let gap = PhotoGridBones.gap
 
     var body: some View {
         // 1つの投稿に2枚以上入っている写真。**この並びの中で数える**
@@ -72,6 +72,60 @@ struct PhotoGrid<Destination: View>: View {
         }
         .buttonStyle(.plain)
     }
+}
+
+/// 写真の一覧を待つ間の骨組み（2026-12-27 札 #1099）。`PhotoGrid` と同じ段、同じ高さなので、写真に替わっても下が動かない。
+/// 場所は初めから取り、灰は 0.3 秒たってから出す（一瞬で読めた回にちらつかせない・`JPLoadingState` の決まり）
+struct PhotoGridBones: View {
+    /// 並びそうな写真（段の数と形を決めるだけで、中身は出さない）
+    let photos: [Photo]
+
+    /// 段どうし・段の中の隙間（`PhotoGrid` も使う）
+    nonisolated static let gap: CGFloat = 10
+
+    var body: some View {
+        VStack(spacing: Self.gap) {
+            ForEach(EditorialLayout.rows(photos)) { row in
+                if case .pair(_, .some) = row {
+                    HStack(spacing: Self.gap) {
+                        bone(1)
+                        bone(1)
+                    }
+                } else {
+                    bone(16.0 / 10.0)
+                }
+            }
+        }
+        .padding(.horizontal, Self.gap)
+        .revealsLate()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(L("読み込み中", "Loading"))
+    }
+
+    private func bone(_ aspect: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: PhotoTile.corner)
+            .fill(WebTheme.surface4)
+            .aspectRatio(aspect, contentMode: .fit)
+    }
+}
+
+/// 場所は初めから取ったまま、0.3 秒（`JPLoadingState.revealDelay`）たってから見せる
+private struct LateReveal: ViewModifier {
+    @State private var revealed = false
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(revealed ? 1 : 0)
+            .task {
+                try? await Task.sleep(for: JPLoadingState.revealDelay)
+                revealed = true
+            }
+    }
+}
+
+extension View {
+    /// 骨組みを 0.3 秒たってから見せる（高さは初めから変えない）
+    func revealsLate() -> some View { modifier(LateReveal()) }
 }
 
 /// 先頭の大きい1枚の字（板 12）。撮影地を大きく、その下に @投稿者、右にいいね。

@@ -13,6 +13,8 @@ import SwiftUI
 struct SpotGoldenCard: View {
     let light: SpotShotHours.Light?
     let hours: SpotShotHours.Hours?
+    /// 写真との結びの表を待つ間に見込んだ棒。**見せずに高さだけ取る**（届いてから棒が割り込んで下を押し下げない）
+    var expectedHours: SpotShotHours.Hours? = nil
     var band: SpotDayBand? = nil
     /// 今いる場所からの車の所要時間（秒）。帯の下の「いま出ると…に着きます」に使う（頁40 案2・`SpotArrival`）
     var travelSeconds: Int? = nil
@@ -36,7 +38,11 @@ struct SpotGoldenCard: View {
                 } else if let light {
                     lightRow(light)
                 }
-                if let hours { hoursChart(band.map { hours.padded(firstHour: $0.axisStartHour, lastHour: $0.axisEndHour - 1) } ?? hours) }
+                if let shown = hours ?? expectedHours {
+                    hoursChart(band.map { shown.padded(firstHour: $0.axisStartHour, lastHour: $0.axisEndHour - 1) } ?? shown)
+                        .opacity(hours == nil ? 0 : 1)
+                        .accessibilityHidden(hours == nil)
+                }
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)

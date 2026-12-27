@@ -49,29 +49,56 @@ struct SpotThumbImage: View {
     }
 }
 
-/// 観光スポットの行と札の写真の四角（角 10・飾り）。`height` が無ければ正方形。写真の無い所はカメラの印。
-/// 索引だけの行で写真を読んでいる間は地だけにする（印から写真へ替わって見えないように）
+/// 観光スポットの小さな写真の枠に何を出すか（2026-12-27 札 #1099: 行、札、候補で同じ決まりにした）
+enum SpotThumbContent: Equatable {
+    case photo(SpotImage)
+    /// 写真はあるが、詳細（写真の住所）がまだ届いていない。無地の枠で待つ（カメラの印から写真へ替わって見えないように）
+    case waiting
+    /// 写真の無い観光スポット。カメラの印
+    case none
+
+    init(_ spot: OfficialSpot) {
+        if let photo = spot.photo {
+            self = .photo(photo)
+        } else {
+            self = spot.hasPhoto ? .waiting : .none
+        }
+    }
+}
+
+/// 上の決まりの中身だけ。大きさ、地、角は呼ぶ側が付ける
+struct SpotThumbFace: View {
+    let spot: OfficialSpot
+    /// 写真の無いときの印
+    var symbol = "camera"
+    var symbolFont: Font = .system(size: 20)
+
+    var body: some View {
+        switch SpotThumbContent(spot) {
+        case .photo(let image):
+            SpotThumbImage(image: image)
+        case .waiting:
+            Color.clear
+        case .none:
+            Image(systemName: symbol)
+                .font(symbolFont)
+                .foregroundStyle(WebTheme.text3)
+        }
+    }
+}
+
+/// 観光スポットの行と札の写真の四角（角 10・飾り）。`height` が無ければ正方形。中身の決まりは `SpotThumbContent`
 struct SpotThumbTile: View {
     let spot: OfficialSpot
     let side: CGFloat
     var height: CGFloat? = nil
 
     var body: some View {
-        Group {
-            if let image = spot.photo {
-                SpotThumbImage(image: image)
-            } else if !spot.hasPhoto {
-                Image(systemName: "camera")
-                    .font(.system(size: 20))
-                    .foregroundStyle(WebTheme.text3)
-            } else {
-                Color.clear
-            }
-        }
-        .frame(width: side, height: height ?? side)
-        .background(WebTheme.surface3)
-        .clipShape(RoundedRectangle(cornerRadius: JPRadius.s))
-        .accessibilityHidden(true)
+        SpotThumbFace(spot: spot)
+            .frame(width: side, height: height ?? side)
+            .background(WebTheme.surface3)
+            .clipShape(RoundedRectangle(cornerRadius: JPRadius.s))
+            .accessibilityHidden(true)
     }
 }
 

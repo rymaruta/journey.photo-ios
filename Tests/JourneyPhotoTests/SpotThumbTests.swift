@@ -106,7 +106,7 @@ final class SpotThumbTests: XCTestCase {
         // 地図の一覧の丸は探すの撮影スポットの一覧と同じ行の部品（`OfficialSpotRow`・札 #524）
         XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Map/MapListSheet.swift").contains("OfficialSpotRow(row: row"),
                       "地図の一覧の行（spotRow）")
-        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Spots/OfficialSpotRow.swift").contains("SpotThumbImage(image: photo)"),
+        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Spots/OfficialSpotRow.swift").contains("SpotThumbFace(spot: row.spot"),
                       "地図の一覧・探すの観光スポットの一覧の丸（OfficialSpotRow）")
         XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripCreateView.swift")
             .contains(".overlay(SpotThumbImage(image: photo))"), "旅の下書きの行")

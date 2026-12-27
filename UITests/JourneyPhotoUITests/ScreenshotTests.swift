@@ -8678,6 +8678,24 @@ final class ScreenshotTests: JPUITestCase {
         }
         XCTAssertFalse(app.segmentedControls.firstMatch.exists, "灰のセグメントが残っている")
         close.tap()
+        shootPinPhotos(app)
+    }
+
+    /// 写真のピンの札の「写真を見る」から開く一覧（札 #1099）。近くの写真と同じ格子で、系統の一覧に戻っていないこと。
+    /// 本数は本番のデータと位置で変わるので、押せる写真のピンが無い回は撮らずに抜ける
+    private func shootPinPhotos(_ app: XCUIApplication) {
+        let pin = app.descendants(matching: .any).matching(identifier: "map.photoPin").firstMatch
+        guard pin.waitForExistence(timeout: 5), pin.isHittable else { return }
+        pin.tap()
+        let open = app.buttons["写真を見る"].firstMatch
+        guard open.waitForExistence(timeout: 5), open.isHittable else { return }
+        open.tap()
+        let close = app.buttons["map.pinPhotos.close"].firstMatch
+        guard close.waitForExistence(timeout: 10) else { return XCTFail("写真のピンの一覧の「閉じる」が無い") }
+        Thread.sleep(forTimeInterval: 4)
+        shoot(app, "13i2-写真のピンの一覧（格子）")
+        XCTAssertGreaterThanOrEqual(close.frame.height, 44, "「閉じる」が 44pt 未満")
+        close.tap()
     }
 
     /// **マップの行きたい場所と旅行プランの札**（板「12 最高の案」18b・2026-12-20）。行きたい場所を5か所と、

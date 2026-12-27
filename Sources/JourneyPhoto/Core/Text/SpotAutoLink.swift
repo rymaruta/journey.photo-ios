@@ -122,6 +122,21 @@ struct SpotPhotoLinks: Equatable, Sendable {
         photos.filter { links.spotId(for: $0) == spotId }
     }
 
+    /// 表を待つ間に、並びそうな写真を見込む（2026-12-27 判断・札 #1099）。本人が選んだ `spotId` と、投稿の候補と同じ
+    /// 突き合わせ（`SpotMatcher`・この1件だけの索引）に当たる写真。**場所を先に取るためだけに使い、枚数としては出さない**
+    /// （別名では当てないので表より少ないことがあり、ほかの観光スポットと競って外れる写真の分だけ多いこともある）
+    static func expected(_ photos: [Photo], for spot: OfficialSpot) -> [Photo] {
+        let name = SpotMatcher.normalize(spot.name)
+        let row = SpotMatchIndex.Row(id: spot.spotId, name: spot.name, key: name.utf16.count >= 3 ? name : "",
+                                     aliases: [], coords: spot.coords, prefecture: spot.region?.prefecture)
+        let matcher = SpotMatcher(index: SpotMatchIndex(rows: [row]))
+        return photos.filter { photo in
+            if let chosen = SpotAutoLink.explicitSpotId(photo) { return chosen == spot.spotId }
+            guard photo.spotAutoMark != SpotAutoLink.off, photo.published != false else { return false }
+            return matcher.match(photo) == spot.spotId
+        }
+    }
+
     func with(_ overrides: [String: Override]) -> SpotPhotoLinks {
         var copy = self
         copy.overrides = overrides
