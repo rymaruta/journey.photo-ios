@@ -110,10 +110,15 @@ struct RemoteImage: View {
     @ViewBuilder
     private func smallPhotoLayer(original: URL) -> some View {
         if let smallPhoto, SmallPhoto.isLaid(smallPhoto, original: original, finished: finishedURL) {
-            SmallPhotoLayer(small: smallPhoto, contentMode: contentMode, alignment: alignment, attempt: attempt,
-                            onShown: { shownSmallURL = smallPhoto.url })
+            layer(for: smallPhoto)
                 .id(smallPhoto.url)
         }
+    }
+
+    /// 敷き方と測る口は元の写真と同じものを渡す（試験から渡した物を確かめられるように internal）
+    func layer(for small: SmallPhoto) -> SmallPhotoLayer {
+        SmallPhotoLayer(small: small, contentMode: contentMode, alignment: alignment, attempt: attempt,
+                        onLayout: onLayout, onShown: { shownSmallURL = small.url })
     }
 
     /// 読めた絵を敷く。**寄せるのは写真だけ。** `ZStack` ごと寄せると、
@@ -121,13 +126,7 @@ struct RemoteImage: View {
     private func loaded(_ image: Image) -> some View {
         image.resizable().aspectRatio(contentMode: contentMode)
             .background {
-                if let onLayout {
-                    GeometryReader { g in
-                        Color.clear
-                            .onAppear { onLayout(g.size) }
-                            .onChange(of: g.size) { _, size in onLayout(size) }
-                    }
-                }
+                if let onLayout { ImageLayoutReader(onLayout: onLayout) }
                 // 淡い出が終わったら、下の小さい写真を外す（メモリに2枚残さない）
                 if smallPhoto != nil {
                     Color.clear.task(id: url) {

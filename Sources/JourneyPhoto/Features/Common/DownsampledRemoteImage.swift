@@ -582,10 +582,9 @@ extension DownsampledRemoteImage {
         return await GridImageDecodeInFlight.shared.image(data: data, for: url, pixels: pixels)?.image
     }
 
-    /// 元の写真より先に見せる小さい写真（`SmallPhotoLayer`）。控えに在れば大きさを問わずにそれを、無ければ小さい版の
-    /// 大きさで読んで控える（詳細から大きく見る画面を開いたときに、もう一度読まない）。読めなければ nil
+    /// 元の写真より先に見せる小さい写真（`SmallPhotoLayer`）が控えに無いとき（`SmallPhoto.find`）に、小さい版の大きさで読んで控える
+    /// （詳細から大きく見る画面を開いたときに、もう一度読まない）。読めなければ nil
     static func smallImage(_ url: URL) async -> UIImage? {
-        if let kept = SmallPhoto.kept(url, in: memory) { return kept }
         guard let data = try? await GridImageInFlight.shared.data(for: url),
               let decoded = await GridImageDecodeInFlight.shared.image(data: data, for: url, pixels: SmallPhoto.pixels),
               !Task.isCancelled else { return nil }

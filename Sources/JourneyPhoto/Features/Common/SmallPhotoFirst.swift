@@ -7,6 +7,8 @@ import UIKit
 /// URL が別なので、開くたびに灰色の面から始まっていた。一覧で読んだ絵の控えをそのまま引いて、最初の描画から出す
 struct SmallPhoto: Equatable {
     let url: URL
+    /// 元の写真の URL。ホームの大きい枠と発見の写真は、一覧でもこちらを縮めて控えている（控えを引くだけで、ここからは読まない）
+    let original: URL
     /// 元の写真の縦横比（幅 ÷ 高さ）。分かれば、小さい写真をこの形ちょうどに敷く
     let aspectRatio: CGFloat?
 
@@ -14,6 +16,7 @@ struct SmallPhoto: Equatable {
     init?(url: URL?, original: URL?, aspectRatio: CGFloat? = nil) {
         guard let url, let original, url != original else { return nil }
         self.url = url
+        self.original = original
         self.aspectRatio = aspectRatio
     }
 
@@ -45,9 +48,22 @@ struct SmallPhoto: Equatable {
         return shown != small.url
     }
 
-    /// 控えの絵を**大きさを問わずに**引く。敷く枠の画素数で引くと、一覧の大きさで読んだ控えには当たらない
-    static func kept<Image>(_ url: URL, in memory: DecodedImageMemory<Image>) -> Image? {
-        memory.entry(for: url)?.image
+    /// 控えの絵を、小さい版 → 元の写真の URL の順に、**大きさを問わずに**引く。敷く枠の画素数で引くと、一覧の大きさで
+    /// 読んだ控えには当たらない。`usable` は出してよい絵か（形が違う絵は飛ばして次を見る）
+    func kept<Image>(in memory: DecodedImageMemory<Image>, usable: (Image) -> Bool) -> Image? {
+        for url in [url, original] {
+            if let image = memory.entry(for: url)?.image, usable(image) { return image }
+        }
+        return nil
+    }
+
+    /// 控えに在ればそれを返し、**無いときだけ**小さい版を `fetch` で読む
+    @MainActor
+    func find<Image>(in memory: DecodedImageMemory<Image>, usable: (Image) -> Bool,
+                     fetch: (URL) async -> Image?) async -> Image? {
+        if let image = kept(in: memory, usable: usable) { return image }
+        guard let image = await fetch(url), usable(image) else { return nil }
+        return image
     }
 }
 
@@ -65,6 +81,8 @@ struct SmallPhotoLayer: View {
     let alignment: Alignment
     /// 元の写真を読み直した回数。増えたら、まだ出ていない小さい写真も読み直す
     let attempt: Int
+    /// 敷いた大きさ（`RemoteImage.onLayout` と同じ口）。大きく見る画面が、動かせる範囲をこの間も写真の大きさで決める
+    let onLayout: ((CGSize) -> Void)?
     let onShown: () -> Void
 
     /// 控えの絵も持っておく（見せている間に OS が控えを捨てても消えない）
@@ -72,10 +90,11 @@ struct SmallPhotoLayer: View {
 
     var body: some View {
         ZStack {
-            if let image = image ?? Self.usable(SmallPhoto.kept(small.url, in: DownsampledRemoteImage.memory), for: small) {
+            if let image = image ?? small.kept(in: DownsampledRemoteImage.memory, usable: usable) {
                 // 元の写真と同じ敷き方（`RemoteImage.loaded`）。形が分かっていれば元の写真の形ちょうどに敷く
                 Image(uiImage: image).resizable()
                     .aspectRatio(small.aspectRatio ?? image.size.width / image.size.height, contentMode: contentMode)
+                    .background { if let onLayout { ImageLayoutReader(onLayout: onLayout) } }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
             }
         }
@@ -86,14 +105,27 @@ struct SmallPhotoLayer: View {
 
     private func load() async {
         guard image == nil else { return }
-        guard let found = Self.usable(await DownsampledRemoteImage.smallImage(small.url), for: small),
+        guard let found = await small.find(in: DownsampledRemoteImage.memory, usable: usable,
+                                           fetch: { await DownsampledRemoteImage.smallImage($0) }),
               !Task.isCancelled else { return }
         withAnimation(.easeOut(duration: 0.15)) { image = found }
         onShown()
     }
 
-    private static func usable(_ image: UIImage?, for small: SmallPhoto) -> UIImage? {
-        guard let image, SmallPhoto.matches(size: image.size, original: small.aspectRatio) else { return nil }
-        return image
+    private func usable(_ image: UIImage) -> Bool {
+        SmallPhoto.matches(size: image.size, original: small.aspectRatio)
+    }
+}
+
+/// 敷いた絵の大きさを知らせる（元の写真と小さい写真で同じ物を使う）。`aspectRatio` の直後、`frame` の前の背景に置く
+struct ImageLayoutReader: View {
+    let onLayout: (CGSize) -> Void
+
+    var body: some View {
+        GeometryReader { g in
+            Color.clear
+                .onAppear { onLayout(g.size) }
+                .onChange(of: g.size) { _, size in onLayout(size) }
+        }
     }
 }

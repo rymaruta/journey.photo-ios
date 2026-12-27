@@ -55,12 +55,50 @@ final class SmallPhotoFirstTests: XCTestCase {
     }
 
     /// 🔴 控えは**大きさを問わずに**引く。大きい枠の画素数で引くと一覧の控えに当たらず、灰色から始まる
-    func testListPictureIsFoundWhateverItsSize() {
+    func testListPictureIsFoundWhateverItsSize() throws {
+        let small = try XCTUnwrap(SmallPhoto(url: thumb, original: big))
         let memory = DecodedImageMemory<String>()
-        memory.store("一覧の絵", pixels: 256, for: thumb, cost: 1)
+        XCTAssertNil(small.kept(in: memory) { _ in true })
+        memory.store("小さい版", pixels: 256, for: thumb, cost: 1)
         XCTAssertNil(memory.entry(for: thumb, atLeast: DownsampledImageSize.maximum))
-        XCTAssertEqual(SmallPhoto.kept(thumb, in: memory), "一覧の絵")
-        XCTAssertNil(SmallPhoto.kept(big, in: memory))
+        XCTAssertEqual(small.kept(in: memory) { _ in true }, "小さい版")
+    }
+
+    /// 🔴 ホームの大きい枠と発見の写真は、一覧でも**元の写真の URL** で縮めて控えている。その控えにも当てて、通信しない
+    @MainActor
+    func testPictureKeptUnderTheOriginalURLIsUsedWithoutFetching() async throws {
+        let small = try XCTUnwrap(SmallPhoto(url: thumb, original: big))
+        let memory = DecodedImageMemory<String>()
+        var fetched: [URL] = []
+        let fetch: (URL) async -> String? = { fetched.append($0); return "読んだ小さい版" }
+
+        memory.store("ホームの大きい枠", pixels: 1024, for: big, cost: 1)
+        XCTAssertEqual(small.kept(in: memory) { _ in true }, "ホームの大きい枠")
+        let home = await small.find(in: memory, usable: { _ in true }, fetch: fetch)
+        XCTAssertEqual(home, "ホームの大きい枠")
+        XCTAssertEqual(fetched, [], "控えに在るのに通信している")
+
+        // 両方在れば小さい版が先。形が違う（切り抜かれた）小さい版は飛ばして、元の写真の控えを使う
+        memory.store("小さい版", pixels: 512, for: thumb, cost: 1)
+        XCTAssertEqual(small.kept(in: memory) { _ in true }, "小さい版")
+        XCTAssertEqual(small.kept(in: memory) { $0 != "小さい版" }, "ホームの大きい枠")
+
+        // どちらも無いときだけ、小さい版を1回読む（元の写真は読まない）
+        let read = await small.find(in: DecodedImageMemory<String>(), usable: { _ in true }, fetch: fetch)
+        XCTAssertEqual(read, "読んだ小さい版")
+        XCTAssertEqual(fetched, [thumb])
+    }
+
+    /// 小さい写真だけが見えている間も、敷いた大きさを同じ口へ知らせる（大きく見る画面で、拡大した写真を外まで動かせない）
+    @MainActor
+    func testSmallPhotoReportsItsLayoutToTheSameCallback() throws {
+        let small = try XCTUnwrap(SmallPhoto(url: thumb, original: big))
+        var sizes: [CGSize] = []
+        let image = RemoteImage(url: big, contentMode: .fit, onLayout: { sizes.append($0) }, smallPhoto: small)
+        let report = try XCTUnwrap(image.layer(for: small).onLayout, "測る口を渡していない")
+        report(CGSize(width: 390, height: 260))
+        XCTAssertEqual(sizes, [CGSize(width: 390, height: 260)])
+        XCTAssertNil(RemoteImage(url: big, smallPhoto: small).layer(for: small).onLayout)
     }
 
     /// 切り抜かれた小さい写真は出さない（替わる瞬間に絵が動く）。縮めたときの丸めのずれは通す
