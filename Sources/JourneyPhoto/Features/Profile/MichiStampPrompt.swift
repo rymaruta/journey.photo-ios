@@ -121,7 +121,7 @@ struct MichiStampCapture: ViewModifier {
                 picked = []
                 Task {
                     reading = true
-                    let data = try? await item.loadTransferable(type: Data.self)
+                    let data = await PickedPhoto.read(item)
                     // 写真の位置と撮影日は原本から読む（`ImagePreparer`。位置は約1kmに丸めたもの・どこにも送らない）。画面の処理の外で
                     let loaded = await Task.detached(priority: .userInitiated) { () -> (Data, Photo.Coords?, String)? in
                         guard let data, let prepared = try? ImagePreparer.prepare(data: data, fileName: "stamp.jpg") else { return nil }

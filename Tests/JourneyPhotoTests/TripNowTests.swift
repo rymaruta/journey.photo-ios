@@ -288,12 +288,67 @@ final class TripNowTests: XCTestCase {
         XCTAssertEqual(stacked[0].minY, 78)
     }
 
+    /// 🔴 予定の行をうっかり押しても、押す前に戻せる（着いた印、飛ばした印、着いた時刻、いま居る所の全部）
+    func testPickingARowCanBeUndone() throws {
+        var before = TripNow.arriving(at: 0, day, .init(), now: nine)
+        before = TripNow.skipping(1, day, before)
+        before = TripNow.arriving(at: 2, day, before, now: nine.addingTimeInterval(3600))
+        let here = TripNow.Here(key: TripNow.arrivedKeys(day)[2], at: nine.addingTimeInterval(3600))
+
+        // 着いた行: 後ろの印と時刻が消える
+        let back = try XCTUnwrap(TripNow.pickingNext(0, day, before, here: here))
+        XCTAssertEqual(back.progress, TripNow.Progress(), "前提: 行を押すと印と時刻が消える")
+        XCTAssertNil(back.here)
+        XCTAssertEqual(back.undo.before, before, "押す前の印と時刻に戻せない")
+        XCTAssertEqual(back.undo.here, here, "いま居る所に戻せない")
+        XCTAssertEqual(back.undo.text, "ひがし茶屋街を次の場所にしました")
+
+        // まだの行: 間が「飛ばした」になる
+        let ahead = try XCTUnwrap(TripNow.pickingNext(2, day, .init(), here: nil))
+        XCTAssertEqual(marks(day, ahead.progress), [.skipped, .skipped, .next])
+        XCTAssertEqual(ahead.undo.before, TripNow.Progress())
+
+        // もう次の行・無い行: 何も変わらないので帯を出さない
+        XCTAssertNil(TripNow.pickingNext(0, day, .init(), here: nil))
+        XCTAssertNil(TripNow.pickingNext(9, day, .init(), here: nil))
+    }
+
+    /// 🔴 開いた直後に材料（名前、座標、撮影地）が後から届いただけでは、進み具合を読み直さない（「元に戻す」の帯が消えない）
+    func testLateMaterialsKeepTheUndoBar() {
+        func today(_ stops: [TripNow.Stop], plan: String = "p", ymd: String = "2026-12-28", settled: Bool = false) -> TripNowDay {
+            TripNowDay(planId: plan, title: "金沢", dayNumber: 1, dayIndex: 0, ymd: ymd, stops: stops,
+                       placesSettled: settled, tomorrowFirst: nil, tomorrowStart: 540)
+        }
+        let first = today([higashi, noCoords])
+        let filled = TripNow.Stop(key: noCoords.key, name: "主計町", coords: port.coords, stay: 30, times: ["dusk"])
+        let late = today([higashi, filled], settled: true)
+        XCTAssertNotEqual(first, late, "前提: 材料が届くと日の値は変わる")
+        XCTAssertTrue(late.sharesProgress(with: first), "材料が届いただけで帯が消える")
+        // 場所、並び、日、プランが変わったら読み直す
+        XCTAssertFalse(today([higashi]).sharesProgress(with: first))
+        XCTAssertFalse(today([noCoords, higashi]).sharesProgress(with: first))
+        XCTAssertFalse(today([higashi, noCoords], ymd: "2026-12-29").sharesProgress(with: first))
+        XCTAssertFalse(today([higashi, noCoords], plan: "q").sharesProgress(with: first))
+    }
+
+    /// 「飛ばす」も同じ形。いま居る所はそのまま
+    func testSkippingCanBeUndone() throws {
+        let before = TripNow.arriving(at: 0, day, .init(), now: nine)
+        let here = TripNow.Here(key: TripNow.arrivedKeys(day)[0], at: nine)
+        let step = try XCTUnwrap(TripNow.leavingOut(1, day, before, here: here))
+        XCTAssertEqual(marks(day, step.progress), [.done, .skipped, .next])
+        XCTAssertEqual(step.here, here)
+        XCTAssertEqual(step.undo.before, before)
+        XCTAssertEqual(step.undo.text, "兼六園を飛ばしました")
+        XCTAssertNil(TripNow.leavingOut(0, day, before, here: here), "着いた場所を飛ばした")
+    }
+
     /// 画面の言葉の決まり（中黒で区切らない・「捨てる」「撮りどき」「この場所」を使わない）
     func testWordingRules() {
         let texts = [TripNow.doneTitle, TripNow.emptyTitle, TripNow.offlineNote, TripNow.estimateNote,
                      TripNow.Mark.done.label, TripNow.Mark.next.label, TripNow.Mark.later.label,
                      TripNow.moveLine(from: higashi, to: kenrokuen) ?? "", TripNow.moveLine(from: kenrokuen, to: port) ?? "",
-                     TripNow.Mark.skipped.label, TripNow.skipTitle, TripNow.skipHint, TripNow.skippedText("兼六園"),
+                     TripNow.Mark.skipped.label, TripNow.skipTitle, TripNow.skipHint, TripNow.skippedText("兼六園"), TripNow.madeNextText("兼六園"),
                      TripTravel.missesSunset("千里浜"),
                      TripNow.lightLine(now: 900, sunset: 1000) ?? "", TripNow.tomorrowLine(firstName: "白山", start: 540) ?? ""]
         for text in texts {

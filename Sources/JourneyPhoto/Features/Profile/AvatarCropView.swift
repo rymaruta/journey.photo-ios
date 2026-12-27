@@ -243,7 +243,7 @@ struct AvatarCropView: View {
         defer { deviceItem = nil }
         selectedId = nil
         await load {
-            guard let data = try await item.loadTransferable(type: Data.self) else { throw ProfileImageFromPhoto.Failure.unreadable }
+            guard let data = await PickedPhoto.read(item) else { throw ProfileImageFromPhoto.Failure.unreadable }
             return data
         }
     }

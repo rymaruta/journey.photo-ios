@@ -132,15 +132,17 @@ struct NotificationsView: View {
                                onFollowBack: { await model.followBack($0, environment: environment) },
                                // 押した行の未読の点は、その場で消す（最高の案「新しい案」5・2026-12-21。前は開き直すまで残った）
                                onOpen: target.map { target in { model.markRead(entry.memberIds); open(target) } },
-                               onOpenProfile: { model.markRead(entry.memberIds); route = .user($0) },
+                               onOpenProfile: { model.markRead(entry.memberIds); open(.user($0)) },
                                isOpening: target.map(model.isFinding) ?? false)
     }
 
     /// 行き先を開く。ストーリーの返信の一覧はシート、メンションのストーリーは全画面、
     /// 終わったストーリーは短い知らせで出す（ほかは積む）
     private func open(_ target: NotificationsViewModel.Route) {
+        model.noteOpened()
         if case .findPhoto(let photoId, let commentId) = target {
             // 手元に無い写真は取り直して引き当てる（2026-11-30 判断）。読んでいる間は押した行に印を出し、二度押しは受けない。
+            // 別の行やプッシュ通知を押したら、前の引き当てをやめて新しい方へ替える（`findPhoto`）。
             // 無ければ「削除されたか、見られなくなった」、読めなければ「もう一度」を添えて言う（どちらも開かない）
             Task {
                 switch await model.findPhoto(photoId, commentId: commentId, environment: environment,
@@ -158,6 +160,8 @@ struct NotificationsView: View {
             }
             return
         }
+        // 別の行き先を開いた: 引き当てている写真を、あとから上に積まない
+        model.cancelFinding()
         if case .storyEnded = target {
             toasts.show(DMText.storyEnded, kind: .info)
             return
@@ -324,6 +328,7 @@ struct NotificationsView: View {
             // 行を押して進んだ・閉じた）はそのまま捨てる——残すと、戻ったときに走り直した
             // この task が、押したことを忘れた頃に勝手に積んでいた
             let target = router.takePendingTarget()
+            let opened = model.beginPush(hasTarget: target != nil)
             // **読めたときだけ消す。** サーバーは未読数を載せるが、既読に
             // したことは端末のアイコンに伝わらない——誰も消さないと増える
             // 一方。ただし圏外で開いた回に消すと、タブは 3・アイコンは 0 に割れる
@@ -331,7 +336,8 @@ struct NotificationsView: View {
             // 押した通知の行き先を積む（読み終えてから——写真は読んだ一覧から引き当てる）。
             // 引けなければ一覧に留まる
             // **ブロックした人の通知は開かない**（ブロックの前に届いたプッシュを後で押した回・`opensPushTarget`）
-            guard !Task.isCancelled, let target,
+            // 読んでいる間に人が行を押していたら、そちらを残す（`isLatest`）
+            guard !Task.isCancelled, let target, model.isLatest(opened),
                   Self.opensPushTarget(target, blocked: hidden.blockedUserIds),
                   let destination = model.route(for: target) else { return }
             open(destination)
@@ -342,6 +348,8 @@ struct NotificationsView: View {
         .fullScreenCover(item: $mentionedStory) { story in
             StoryViewerView(stories: [story], startIndex: 0, viewerId: auth.userId)
         }
+        // 離れた・閉じたあとに、引き当てた写真を積んだり「削除された」と言ったりしない
+        .onDisappear { model.cancelFinding() }
         // 許可の段階をまだ読んでいなければ読む（帯を出すか決める。前面に戻ったときは `PushCenter.use` が読み直す）
         .task { if push.permission == .unknown { await push.refreshAuthorization() } }
         .refreshable {
@@ -772,6 +780,13 @@ final class NotificationsViewModel: ObservableObject {
     @Published private(set) var rows: [AppNotification] = []
     /// 写真を引き当てるための手元の一覧（公開のぶん）
     private var feed: [Photo] = []
+    /// 手元の一覧を読めたか。**お知らせの行はこれを待たずに出す**（2026-12-27）ので、いいねとコメントの行の行き先は
+    /// 一覧が届くと変わる。届いたら描き直すように `@Published`
+    enum PoolState { case idle, loading, loaded, failed }
+    @Published private(set) var feedState = PoolState.idle
+    @Published private(set) var mineState = PoolState.idle
+    /// 手元の一覧が届くのを待っている `findPhoto`（届く・読めない・人が替わる、のどれでも起こす）
+    private var poolWaiters: [CheckedContinuation<Void, Never>] = []
     /// 自分の写真。**いいね・コメントの相手は必ず自分の写真**なので、
     /// 公開一覧に無い回はこちらから引き当てる。
     ///
@@ -825,16 +840,16 @@ final class NotificationsViewModel: ObservableObject {
     /// 既読化の前に取り消されたとき、古い回も既読化を飛ばしてバッジが残った
     private var userEra = 0
 
-    /// 人が替わった。**前の人のお知らせ・写真の手元の一覧・フォロー中を捨てる。**
-    /// シートは人が替わっても閉じないので、捨てないと次の人のログイン直後に
-    /// 前の人の行が描かれ、押すと前の人の写真（下書きを含む）が開いていた。
-    /// 走っている前の人の読み込みの答えも、世代を進めて書かせない
     /// 押した行を既読にする（端末の中だけ。サーバーは一覧を読めた時点で全部を既読にしている）
     func markRead(_ ids: [String]) {
         guard !ids.isEmpty, !unreadIds.isDisjoint(with: ids) else { return }
         unreadIds.subtract(ids)
     }
 
+    /// 人が替わった。**前の人のお知らせ・写真の手元の一覧・フォロー中を捨てる。**
+    /// シートは人が替わっても閉じないので、捨てないと次の人のログイン直後に
+    /// 前の人の行が描かれ、押すと前の人の写真（下書きを含む）が開いていた。
+    /// 走っている前の人の読み込みの答えも、世代を進めて書かせない
     func forget() {
         userEra += 1
         generation += 1
@@ -843,6 +858,9 @@ final class NotificationsViewModel: ObservableObject {
         rows = []
         feed = []
         mine = []
+        feedState = .idle
+        mineState = .idle
+        cancelFinding()
         unread = 0
         unreadIds = []
         firstReactions = [:]
@@ -877,8 +895,9 @@ final class NotificationsViewModel: ObservableObject {
     /// - フォローは相手のプロフィール
     /// - いいね・コメントはその写真。公開一覧に無ければ**自分の一覧**から
     ///   引き当てる（投稿直後・下書きは公開一覧に載っていない）。
-    ///   どちらにも無ければ押せないまま
-    ///   にする（非公開にされた／消された写真を押して空振りさせない）
+    ///   両方を読めて、どちらにも無ければ押せないまま
+    ///   にする（非公開にされた／消された写真を押して空振りさせない）。
+    ///   **まだ届いていない・読めなかった一覧があれば `.findPhoto`**（押したら届くのを待って引き当てる・2026-12-27）
     /// - この写真を見て撮影（`inspired`）は**付けた人の新しい写真**（`photoId`）。引き当て方は
     ///   いいね・コメントと同じ（公開でしか届かないので、ふつうは公開一覧に居る）
     /// - ストーリーへの返信は、**そのストーリーがまだ出ている間だけ**自分の返信の一覧（2026-10-16）。
@@ -915,12 +934,15 @@ final class NotificationsViewModel: ObservableObject {
             if let photo = feed.first(where: { $0.id == id }) {
                 return commentId.map { .comment(photo, fromPublicFeed: true, commentId: $0) } ?? .photo(photo, fromPublicFeed: true)
             }
-            if let photo = mine.first(where: { $0.id == id }) {
+            // 公開の一覧が一度も届いていない間は、公開の写真か分からない（共有の口が消える）ので、押したときに引き当てる
+            if !(feedState == .loading && feed.isEmpty), let photo = mine.first(where: { $0.id == id }) {
                 return commentId.map { .comment(photo, fromPublicFeed: false, commentId: $0) } ?? .photo(photo, fromPublicFeed: false)
             }
             // 返信の付いた**人の写真**は、範囲を絞っていると手元の一覧に無いことがある（自分の一覧にも無い）。
             // 押せないままにせず、押したときに取り直して引き当てる（`findPhoto`）
-            if notification.kind == .commentreply || notification.kind == .commentmention, PathID.isSafe(id) {
+            // いいねなどの行も、手元の一覧がそろっていない間は「無い」と決めない
+            let unsure = [feedState, mineState].contains { $0 == .loading || $0 == .failed }
+            if unsure || notification.kind == .commentreply || notification.kind == .commentmention, PathID.isSafe(id) {
                 return .findPhoto(photoId: id, commentId: commentId)
             }
             return .none
@@ -952,37 +974,141 @@ final class NotificationsViewModel: ObservableObject {
 
     /// いま引き当てている写真（押した行に印を出し、二度押しを止める）。1度に1枚だけ
     @Published private(set) var findingPhotoId: String?
+    /// 引き当ての回。やめた回（`cancelFinding`）の答えは捨てる
+    private var findingTurn = 0
 
-    /// その行き先を読んでいる最中か（行の印）
+    /// その行き先を読んでいる最中か（行の印）。**引き当てている間に手元の一覧が届いて、行の行き先が写真に変わっても
+    /// 印を外さない**——外すと、もう一度押せて同じ写真を2回積む
     func isFinding(_ route: Route) -> Bool {
-        if case .findPhoto(let photoId, _) = route { return findingPhotoId == photoId }
-        return false
+        guard let findingPhotoId else { return false }
+        switch route {
+        case .findPhoto(let photoId, _): return photoId == findingPhotoId
+        case .photo(let photo, _), .comment(let photo, _, _): return photo.id == findingPhotoId
+        default: return false
+        }
     }
 
-    /// 手元の一覧に無い写真を、**取り直した一覧**（公開・範囲を絞った写真・自分の写真）から引き当てる（`findPhoto`）。
-    /// 手元の一覧（`feed`）は書き換えない（読み直しの順番の印を持つのは `load` の側）。
+    /// 引き当てるのをやめる（別の行き先を開いた・画面を離れた・人が替わった）。遅れて届いた答えは `findPhoto` が nil にする
+    func cancelFinding() {
+        findingTurn += 1
+        if findingPhotoId != nil { findingPhotoId = nil }
+        // 一覧を待っている回も、届くのを待たずにすぐ終わらせる
+        wakePoolWaiters()
+    }
+
+    /// 行き先を開いた回数。**引き当ての回（`findingTurn`）では見分けない**——人の替わりや画面を離れたときにも進む
+    private var openCount = 0
+
+    /// 行き先を開いた（行を押した・引き当てた写真を開いた・プッシュ通知の行き先を開いた）
+    func noteOpened() { openCount += 1 }
+
+    /// 押したプッシュ通知の行き先を受け取った（一覧を読む前）。**先に押した行の引き当てはここでやめる**——読んでいる間に
+    /// 見つかると、あとから押した通知ではなく先の行の写真が開く。行き先の無い読み込みでは何もやめない
+    /// - Returns: このときの印。読み終えたら `isLatest` に渡す
+    func beginPush(hasTarget: Bool) -> Int {
+        if hasTarget { cancelFinding() }
+        return openCount
+    }
+
+    /// 印を取ってから何も開いていないか。開いていれば、人があとから選んだ方が新しいので、通知の行き先は開かない
+    func isLatest(_ opened: Int) -> Bool { opened == openCount }
+
+    /// 手元で見つからなかった写真を引き当てる（`findPhoto`）。順に、読み込み中の公開の一覧 → **取り直した一覧**
+    /// （公開・範囲を絞った写真）→ 自分の写真（読み込み中なら待ち、読めていなければ読み直す）。
     ///
-    /// - 引き当てている間に押されたら（どの行でも）nil（何もしない・二度押しで2本読まない）。人が替わった回も nil
+    /// - 引き当てている間に**同じ写真**を押されたら nil（二度押しで2本読まない）。**別の写真なら前の引き当てをやめて
+    ///   新しい方へ替える**（2026-12-27。前は新しい方を捨て、先に押した写真が開いた）。人が替わった回、やめた回も nil
     /// - **圏外では「消えた」と言わない**: 一覧は圏外だと端末の控えを返すので、控えに無いだけかもしれない（`offline`）
+    /// - **どちらかの一覧を読めなかった回も「消えた」と言わない**（2026-12-27）。もう一度押すと、読めなかった方も読み直す
     func findPhoto(_ photoId: String, commentId: String?, environment: AppEnvironment,
                    offline: Bool = false) async -> PhotoLookup? {
-        guard findingPhotoId == nil else { return nil }
+        guard findingPhotoId != photoId else { return nil }
+        cancelFinding()
+        let turn = findingTurn
         findingPhotoId = photoId
-        defer { findingPhotoId = nil }
-        let era = userEra
-        let fetched: [Photo]
-        do {
-            fetched = try await environment.gallery.fetchPhotos(force: true)
-        } catch {
-            return era == userEra ? .failed : nil
+        defer { if turn == findingTurn { findingPhotoId = nil } }
+
+        func found(_ photo: Photo, fromPublicFeed: Bool) -> PhotoLookup {
+            .found(commentId.map { .comment(photo, fromPublicFeed: fromPublicFeed, commentId: $0) }
+                ?? .photo(photo, fromPublicFeed: fromPublicFeed))
         }
-        guard era == userEra else { return nil }
-        guard let photo = fetched.first(where: { $0.id == photoId }) ?? mine.first(where: { $0.id == photoId }) else {
-            return offline ? .failed : .gone
+
+        // お知らせの読み込みと一緒に走っている公開の一覧。読み込みが無い回（前からそろっていた）は取り直すところから
+        if feedState == .loading {
+            while feedState == .loading, turn == findingTurn { await nextPoolAnswer() }
+            guard turn == findingTurn else { return nil }
+            if let photo = feed.first(where: { $0.id == photoId }) { return found(photo, fromPublicFeed: true) }
+            if let photo = mine.first(where: { $0.id == photoId }) { return found(photo, fromPublicFeed: false) }
         }
-        let fromPublicFeed = fetched.contains { $0.id == photoId }
-        return .found(commentId.map { .comment(photo, fromPublicFeed: fromPublicFeed, commentId: $0) }
-            ?? .photo(photo, fromPublicFeed: fromPublicFeed))
+        let fetched = await Self.withinLimit { try await environment.gallery.fetchPhotos(force: true) }
+        guard turn == findingTurn else { return nil }
+        if let photo = fetched?.first(where: { $0.id == photoId }) { return found(photo, fromPublicFeed: true) }
+
+        while mineState == .loading, turn == findingTurn { await nextPoolAnswer() }
+        guard turn == findingTurn else { return nil }
+        if mineState == .failed {
+            let generation = self.generation
+            let reread = await Self.withinLimit { try await environment.photos.myPhotos() }
+            guard turn == findingTurn else { return nil }
+            settleMine(reread, generation: generation)
+        }
+        if let photo = mine.first(where: { $0.id == photoId }) { return found(photo, fromPublicFeed: false) }
+        return fetched == nil || offline || mineState == .failed || mineState == .loading ? .failed : .gone
+    }
+
+    // MARK: - 手元の一覧
+
+    /// 公開の一覧と自分の写真を読み始める。**お知らせはどちらも待たない**（2026-12-27 判断）。前は順に待っていたので、
+    /// 自分の写真の口が遅いと、もう読めるお知らせまで最長20秒出なかった。
+    ///
+    /// 画面の `task` には乗せない（乗せると、行を押して進んだときに取り消され、引き当てを待つ `findPhoto` まで
+    /// 読めなかったことになる）。遅れて届いた答えは `claimPools` と世代で止める
+    private func startPools(environment: AppEnvironment, generation: Int) {
+        feedState = .loading
+        mineState = .loading
+        Task { settleFeed(await Self.withinLimit { try await environment.gallery.fetchPhotos() }, generation: generation) }
+        Task { settleMine(await Self.withinLimit { try await environment.photos.myPhotos() }, generation: generation) }
+    }
+
+    /// 写真の一覧を待つ上限（秒）。通信の時間切れ（20秒）より少し長く。**通信の手前（ログインの鍵など）で返らない回も
+    /// 必ず「読めなかった」で終わらせる**——終わらないと、押した行が「開いています」のまま残る
+    nonisolated static let photosLimit: TimeInterval = 30
+
+    private static func withinLimit(_ read: @escaping () async throws -> [Photo]) async -> [Photo]? {
+        await AsyncTimeout.firstWithin(seconds: photosLimit) { () async -> [Photo]? in try? await read() }
+    }
+
+    /// 読めた一覧を入れる（nil は読めなかった）。**より新しい回が書いたあとの一覧を、古い回で上書きしない。**
+    /// 読めなかった回は前の一覧を残す（空にすると、読み直しに失敗しただけで行が押せなくなる）
+    private func settleFeed(_ fetched: [Photo]?, generation: Int) {
+        if let fetched, claimPools(generation) {
+            feed = fetched
+            feedState = .loaded
+        } else if generation == self.generation, feedState == .loading {
+            feedState = .failed
+        }
+        wakePoolWaiters()
+    }
+
+    private func settleMine(_ fetched: [Photo]?, generation: Int) {
+        if let fetched, claimPools(generation) {
+            mine = fetched
+            mineState = .loaded
+        } else if generation == self.generation, mineState == .loading {
+            mineState = .failed
+        }
+        wakePoolWaiters()
+    }
+
+    /// 手元の一覧のどちらかに答えが出るまで待つ
+    private func nextPoolAnswer() async {
+        await withCheckedContinuation { poolWaiters.append($0) }
+    }
+
+    private func wakePoolWaiters() {
+        let waiters = poolWaiters
+        poolWaiters = []
+        waiters.forEach { $0.resume() }
     }
 
     func route(for notification: AppNotification) -> Route? {
@@ -1119,14 +1245,6 @@ final class NotificationsViewModel: ObservableObject {
         return generation
     }
 
-    /// 手元の一覧を取り直した結果。**取り消された回は前の値を保つ**
-    /// ——遷移で `.task` が取り消されると `try?` が nil になり、空で上書きすると
-    /// 戻ったときに行が押せなくなる。取り消し以外の失敗は従来どおり空にする
-    static func kept(_ fetched: [Photo]?, previous: [Photo], cancelled: Bool) -> [Photo] {
-        if let fetched { return fetched }
-        return cancelled ? previous : []
-    }
-
     /// - Parameter refreshing: 引っぱって読み直した回。**このときだけ**未読の点を
     ///   サーバーの数で入れ替える（`apply` を参照）
     /// - Returns: 読めて、未読を既読にできた（または未読が無かった）か。
@@ -1146,17 +1264,8 @@ final class NotificationsViewModel: ObservableObject {
         }
         #endif
         do {
-            // 一覧は控えから即返るので、押し先の引き当てのために先に読む
-            // **より新しい回が書いたあとの一覧を、古い回で上書きしない**
-            // （遅れて返った古い回の失敗が `[]` を書くと、行が押せなくなる）
-            let fetchedFeed = try? await environment.gallery.fetchPhotos()
-            if claimPools(generation) {
-                feed = Self.kept(fetchedFeed, previous: feed, cancelled: Task.isCancelled)
-            }
-            let fetchedMine = try? await environment.photos.myPhotos()
-            if claimPools(generation) {
-                mine = Self.kept(fetchedMine, previous: mine, cancelled: Task.isCancelled)
-            }
+            // 押し先の引き当てに使う写真の一覧は、お知らせと同時に読み始めるだけ（待たない）
+            startPools(environment: environment, generation: generation)
             let page = try await environment.notifications.fetch()
             // 古い読み込みは画面に移さない（既読化も新しい方に任せる）
             guard apply(page, refreshing: refreshing, generation: generation) else { return false }

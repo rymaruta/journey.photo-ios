@@ -101,6 +101,9 @@ struct CompositionExplanationView: View {
     @State private var showGuideLines = true
     @State private var selectedPhoto: PhotosPickerItem?
     @State private var exampleImage: UIImage?
+    /// 選んだ写真を読んでいる最中（iCloud から落とすこともある・`PickedPhoto`）
+    @State private var isReadingPhoto = false
+    @ToastSender private var toasts
     /// 開いている解説の段。最初は「どういう構図か」だけ開く（長い文を一度に並べない）
     @State private var openParts: Set<CompositionLesson.Part> = [.what]
     /// 「この構図で撮る」（2026-12-22）。撮る画面と、そこから投稿までの流れは観光スポットの頁と同じ部品
@@ -222,17 +225,35 @@ struct CompositionExplanationView: View {
         }
         .navigationTitle(kind.name)
         .navigationBarTitleDisplayMode(.inline)
-        .onChange(of: selectedPhoto) { _, item in
-            guard let item else { return }
-            Task {
-                guard let data = try? await item.loadTransferable(type: Data.self) else { return }
-                let image = await Task.detached(priority: .userInitiated) {
-                    try? ReferencePhotoLoader.previewJPEG(from: data)
-                }.value
-                guard let image, let preview = UIImage(data: image) else { return }
-                exampleImage = preview
-            }
+        // 画面を離れたら読むのをやめる（知らせも出さない）。戻ってきたら、選んだままの写真を読み直す
+        .task(id: selectedPhoto) {
+            guard let selectedPhoto else { return }
+            await show(selectedPhoto)
         }
+    }
+
+    /// 選んだ写真を読んで、構図の線の下に敷く。読めなければ知らせる（前は黙って何も起きなかった）
+    private func show(_ item: PhotosPickerItem) async {
+        await PickedPhoto.take(viewer: { nil }, setReading: { isReadingPhoto = $0 },
+                               read: { await PickedPhoto.read(item) },
+                               unreadable: { finishPick(nil) },
+                               use: { data in
+                                   let image = await Task.detached(priority: .userInitiated) {
+                                       try? ReferencePhotoLoader.previewJPEG(from: data)
+                                   }.value
+                                   guard !Task.isCancelled else { return }
+                                   finishPick(image.flatMap { UIImage(data: $0) })
+                               })
+    }
+
+    private func finishPick(_ image: UIImage?) {
+        if let image {
+            exampleImage = image
+        } else {
+            toasts.show(L("写真を読み込めませんでした", "Couldn't load the photo"), kind: .failure)
+        }
+        // 選択を戻す。戻さないと、同じ写真をもう一度選んでも何も起きない
+        selectedPhoto = nil
     }
 
     /// 主ボタンは、いちばんしたい「この構図で撮る」。写真のある画面なので白（CLAUDE.md）。
@@ -245,15 +266,26 @@ struct CompositionExplanationView: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("composition.explanation.shoot")
-            PhotosPicker(selection: $selectedPhoto, matching: .images) {
-                Text(L("自分の写真で構図を確認", "Try with your photo"))
-                    .font(JPFont.footnote)
-                    .foregroundStyle(WebTheme.text2)
-                    .frame(maxWidth: .infinity, minHeight: WebTheme.minTapTarget)
-                    .contentShape(Rectangle())
+            if isReadingPhoto {
+                // 読んでいる間は、写真の編集の「写真を読み込んでいます…」と同じ形の1行に替える
+                HStack(spacing: JPSpace.xs) {
+                    ProgressView()
+                    Text(L("写真を読み込んでいます…", "Loading the photo…"))
+                        .font(JPFont.footnote)
+                        .foregroundStyle(WebTheme.text2)
+                }
+                .frame(maxWidth: .infinity, minHeight: WebTheme.minTapTarget)
+            } else {
+                PhotosPicker(selection: $selectedPhoto, matching: .images) {
+                    Text(L("自分の写真で構図を確認", "Try with your photo"))
+                        .font(JPFont.footnote)
+                        .foregroundStyle(WebTheme.text2)
+                        .frame(maxWidth: .infinity, minHeight: WebTheme.minTapTarget)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("composition.explanation.choosePhoto")
             }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("composition.explanation.choosePhoto")
         }
         .jpBottomBar()
     }

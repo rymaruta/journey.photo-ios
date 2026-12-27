@@ -24,6 +24,12 @@ struct TripNowDay: Equatable {
     /// 明日の出発の時刻（分）
     let tomorrowStart: Int
 
+    /// 進み具合（着いた、飛ばした）をそのまま使える日か。同じプラン、同じ日、同じ場所の並び。
+    /// **場所は鍵だけで比べる**——名前、座標、滞在の目安は、材料が後から届くと変わる（進み具合の鍵も場所の鍵だけから作る）
+    func sharesProgress(with other: TripNowDay) -> Bool {
+        planId == other.planId && ymd == other.ymd && stops.map(\.key) == other.stops.map(\.key)
+    }
+
     /// プランから作る。今日がプランの日に入っていなければ nil
     @MainActor
     static func make(plan: TripPlan, index: [OfficialSpot], places: [DerivedSpot.Place], placesSettled: Bool = true,

@@ -2,6 +2,27 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.6.29",
+      "date": "2026-12-28",
+      "items": [
+        {
+          "symbol": "bell",
+          "title": { "ja": "お知らせがすぐ開くように", "en": "Activity opens faster" },
+          "detail": { "ja": "写真の読み込みを待たずに、お知らせの一覧が出るようになりました。", "en": "Your activity list now appears without waiting for photos to load." }
+        },
+        {
+          "symbol": "arrow.uturn.backward",
+          "title": { "ja": "「旅のいま」で押し間違えても戻せる", "en": "Undo a wrong tap in Trip now" },
+          "detail": { "ja": "今日の予定の行を押して次の場所が変わったとき、「元に戻す」を押すと、着いた記録も元どおりになります。", "en": "If tapping a stop changes where you're headed next, tap Undo to bring everything back, including the stops you've reached." }
+        },
+        {
+          "symbol": "icloud.and.arrow.down",
+          "title": { "ja": "写真の読み込みが長いときも閉じられる", "en": "Leave anytime while a photo loads" },
+          "detail": { "ja": "iCloud にある写真への差し替えや、カバーの変更で、読み込みが長いときは途中で画面を閉じられるようになりました。閉じると、その写真への変更は取りやめになります。", "en": "When you replace a photo or change your cover with one stored in iCloud, you can now close the screen while it loads. Closing cancels that change." }
+        }
+      ]
+    },
+    {
       "version": "1.6.28",
       "date": "2026-12-28",
       "items": [

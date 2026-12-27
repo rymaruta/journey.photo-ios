@@ -21,17 +21,9 @@ struct CommentAnswersHost<Content: View>: View {
         self.content = content()
     }
 
-    /// 決め直すきっかけ（コメントの知らせ、人、ブロック、消した写真が変わったとき）
-    private struct Trigger: Equatable {
-        let comments: [String]
-        let me: String?
-        let blocked: Set<String>
-        let gone: Set<String>
-    }
-
     var body: some View {
-        let trigger = Trigger(comments: notifications.rows.filter { $0.kind == .comment }.map(\.id),
-                              me: auth.userId, blocked: hidden.blockedUserIds, gone: hidden.gonePhotoIds)
+        let trigger = CommentAnswersTrigger(notifications, me: auth.userId, blocked: hidden.blockedUserIds,
+                                            gone: hidden.gonePhotoIds)
         content
             .environmentObject(commentAnswers)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: commentAnswers.entrance)
@@ -43,6 +35,27 @@ struct CommentAnswersHost<Content: View>: View {
             .fullScreenCover(item: $commentAnswers.session) { session in
                 CommentAnswerScreen(session: session) { commentAnswers.session = nil }
             }
+    }
+}
+
+/// 入口を決め直すきっかけ（コメントの知らせ、人、ブロック、消した写真、写真の一覧の届き方が変わったとき）。
+/// **写真の一覧はお知らせより後に届く**（2026-12-27）。入れないと、写真が届いても決め直さず、入口が出ない
+struct CommentAnswersTrigger: Equatable {
+    let comments: [String]
+    let me: String?
+    let blocked: Set<String>
+    let gone: Set<String>
+    let feed: NotificationsViewModel.PoolState
+    let mine: NotificationsViewModel.PoolState
+
+    @MainActor
+    init(_ notifications: NotificationsViewModel, me: String?, blocked: Set<String>, gone: Set<String>) {
+        comments = notifications.rows.filter { $0.kind == .comment }.map(\.id)
+        self.me = me
+        self.blocked = blocked
+        self.gone = gone
+        feed = notifications.feedState
+        mine = notifications.mineState
     }
 }
 

@@ -62,8 +62,11 @@ struct ProfileEditView: View {
     /// 保存の失敗。**アラートで出す**——保存は右上なので、フォームの中に出すと
     /// 下に流していれば上の画面外、上にいれば下の画面外になる
     @State private var saveError: String?
-    /// 写真の準備中は保存と戻るを止める。
+    /// 写真の準備中は保存と選び直しを止める。**戻るは止めない**（2026-12-27 判断）——iCloud の写真や弱い電波では
+    /// 長くかかり、画面に閉じ込める。準備はまだ何も送っていないので、戻ったら取り消すだけで済む
     @State private var preparingImage: ProfileService.ImageKind?
+    /// 写真を準備する仕事。戻ったら取り消し、遅れて届いた写真で位置を合わせる画面を開かない
+    @State private var imageLoad: Task<Void, Never>?
     /// 変えた欄があるときの戻るの確認（`unsavedLeaveGuard`）
     @State private var showLeaveConfirm = false
     /// 読めたプロフィール（名前の横の印を見本に出す）
@@ -101,7 +104,7 @@ struct ProfileEditView: View {
         }
         .onChange(of: coverItem) { _, item in
             // 選んだ写真の ID は「完了」で決める（キャンセルしたら前の選択のまま）
-            Task { await stage(item, kind: .cover) }
+            startStage(item, kind: .cover)
         }
         // カバーを選ぶシート。**選んだことは閉じ終わってから行う**（閉じる途中に位置を合わせる画面を重ねない）
         .sheet(isPresented: $showCoverSheet, onDismiss: { runCoverChoice() }) {
@@ -137,7 +140,10 @@ struct ProfileEditView: View {
             ProfileReward.shared.editorOpen = true
         }
         .onDisappear {
-            if !childOpen { ProfileReward.shared.editorOpen = false }
+            if !childOpen {
+                ProfileReward.shared.editorOpen = false
+                imageLoad?.cancel()
+            }
         }
     }
 
@@ -174,18 +180,27 @@ struct ProfileEditView: View {
         .overlay { if isLoading { ProgressView() } }
         // 写真も含め、保存前の変更を戻る確認に含める。
         // 変えた欄がある間は標準の戻るを隠し、自前の戻るで「保存して戻る／保存せずに戻る」を
-        // 確かめる（親しい友達・旅行プランと同じ `unsavedLeaveGuard`）。画像の準備中・保存中は
+        // 確かめる（親しい友達・旅行プランと同じ `unsavedLeaveGuard`）。保存中は
         // 戻らせない（戻れると保存の結果を見届けられない。以前の戻るを隠す門と同じ）
         .unsavedLeaveGuard(leave, isPresented: $showLeaveConfirm, canSave: loaded,
-                           message: L("保存せずに戻ると、直した内容は残りません。",
-                                      "If you go back without saving, your edits will be lost."),
+                           message: preparingImage == nil
+                               ? L("保存せずに戻ると、直した内容は残りません。",
+                                   "If you go back without saving, your edits will be lost.")
+                               // 保存しても、準備中の写真は使わない（前に決めた写真があれば、そちらが保存される）
+                               : L("準備中の写真は入りません。保存せずに戻ると、直した内容は残りません。",
+                                   "The photo still being prepared won't be included. If you go back without saving, your edits will be lost."),
                            onSave: {
                                // 右上の「保存」と同じ門（押したその場で閉じる）。成功したら `save` が閉じる
-                               guard loaded, !isSaving, preparingImage == nil else { return }
+                               guard loaded, !isSaving else { return }
+                               // 準備中の写真はやめて、直した内容だけを保存する（写真の編集と同じ）
+                               imageLoad?.cancel()
                                isSaving = true
                                Task { await save() }
                            },
-                           onDiscard: { dismiss() })
+                           onDiscard: {
+                               imageLoad?.cancel()
+                               dismiss()
+                           })
         .alert(L("保存できませんでした", "Couldn't save"),
                isPresented: Binding(get: { saveError != nil },
                                     set: { if !$0 { saveError = nil } })) {
@@ -313,7 +328,7 @@ struct ProfileEditView: View {
         coverChoice = nil
         switch choice {
         case .photo(let photo):
-            Task { await stagePhoto(photo) }
+            startStage(photo)
         case .device(let item):
             coverItem = item
         case .adjust:
@@ -634,7 +649,7 @@ struct ProfileEditView: View {
         let textChanged = original.map { ProfileDraft.patch(from: $0, to: edited) != nil } ?? false
         return UnsavedLeave.decide(
             hasChanges: textChanged || pendingAvatar != nil || pendingCover != nil,
-            isSaving: isSaving || preparingImage != nil
+            isSaving: isSaving
         )
     }
 
@@ -728,27 +743,73 @@ struct ProfileEditView: View {
         }
     }
 
-    /// 候補から選んだ写真を取り直して、位置を合わせる画面を開く（決めたら見本に入る）
-    private func stagePhoto(_ photo: Photo) async {
-        guard let url = photo.detailImageURL else { return }
-        guard preparingImage == nil, !isSaving else {
-            message = isSaving
-                ? L("保存が終わるまでお待ちください", "Please wait until saving finishes")
-                : L("いま準備中です。終わってから選んでください", "Still preparing. Please choose again when it finishes")
-            return
+    /// 写真を準備し始めてよいか。忙しければ理由を出す（黙って選択だけ消すと壊れているように見える）
+    private func canStage() -> Bool {
+        guard preparingImage != nil || isSaving else { return true }
+        message = isSaving
+            ? L("保存が終わるまでお待ちください", "Please wait until saving finishes")
+            : L("いま準備中です。終わってから選んでください", "Still preparing. Please choose again when it finishes")
+        return false
+    }
+
+    /// 準備を終えた。やめた回は、戻ってきたとき（別のタブへ移った・保存に失敗して残った）に分かるよう一言残す。
+    /// 人が替わった回は「準備しています…」も一言も残さない
+    private func finishStaging(owner: String?) {
+        preparingImage = nil
+        if auth.userId != owner {
+            message = nil
+        } else if Task.isCancelled {
+            message = L("写真の準備をやめました。もう一度選んでください", "We stopped preparing the photo. Please choose it again.")
         }
+    }
+
+    /// 戻る前の確かめを出している間は、位置を合わせる画面を上に重ねない（重ねると、どちらかが出ないことがある）。
+    /// 「キャンセル」で閉じたら続け、「戻る」を選んだら仕事ごと取り消される
+    private func leaveConfirmClosed() async {
+        guard showLeaveConfirm else { return }
+        while showLeaveConfirm, !Task.isCancelled { try? await Task.sleep(nanoseconds: 100_000_000) }
+        // 閉じる動きが終わるまで
+        try? await Task.sleep(nanoseconds: 400_000_000)
+    }
+
+    /// 候補から選んだ写真を準備し始める
+    private func startStage(_ photo: Photo) {
+        guard let url = photo.detailImageURL, canStage() else { return }
         preparingImage = .cover
         message = L("カバーを準備しています…", "Preparing cover…")
-        defer { preparingImage = nil }
+        imageLoad = Task { await stagePhoto(photo, url: url) }
+    }
+
+    /// 端末から選んだ写真を準備し始める
+    private func startStage(_ item: PhotosPickerItem?, kind: ProfileService.ImageKind) {
+        guard let item else { return }
+        // 準備の仕事を持つのは始めた1本だけ（断った回で上書きすると、走っている方を取り消せなくなる）
+        guard canStage() else {
+            coverItem = nil
+            return
+        }
+        preparingImage = kind
+        message = kind == .avatar ? L("アイコンを準備しています…", "Preparing avatar…")
+                                  : L("カバーを準備しています…", "Preparing cover…")
+        imageLoad = Task { await stage(item, kind: kind) }
+    }
+
+    /// 候補から選んだ写真を取り直して、位置を合わせる画面を開く（決めたら見本に入る）
+    private func stagePhoto(_ photo: Photo, url: URL) async {
+        let owner = auth.userId
+        defer { finishStaging(owner: owner) }
         coverSource = nil
         do {
             let data = try await ProfileImageFromPhoto.download(url)
             let display = try await Task.detached(priority: .userInitiated) {
                 try CoverCropMath.display(from: data)
             }.value
+            await leaveConfirmClosed()
+            guard !Task.isCancelled, auth.userId == owner else { return }
             message = nil
             coverCrop = CoverCropRequest(sourceData: data, display: display, photoId: photo.id)
         } catch {
+            guard !Task.isCancelled else { return }
             message = (error as? LocalizedError)?.errorDescription ?? L("画像を準備できませんでした", "Couldn't prepare the image")
         }
     }
@@ -758,36 +819,32 @@ struct ProfileEditView: View {
         sender != nil && sender == viewer
     }
 
-    private func stage(_ item: PhotosPickerItem?, kind: ProfileService.ImageKind) async {
-        guard let item else { return }
-        guard preparingImage == nil, !isSaving else {
-            coverItem = nil
-            // 黙って選択だけ消すと壊れているように見える——忙しい理由を出す
-            message = isSaving
-                ? L("保存が終わるまでお待ちください", "Please wait until saving finishes")
-                : L("いま準備中です。終わってから選んでください", "Still preparing. Please choose again when it finishes")
-            return
-        }
-        preparingImage = kind
-        message = kind == .avatar ? L("アイコンを準備しています…", "Preparing avatar…")
-                                  : L("カバーを準備しています…", "Preparing cover…")
+    /// 選んだ写真を読んで、見本に入れられる形にする（`PickedPhoto.take`）。読んでいる間に戻った・人が替わったら捨てる
+    private func stage(_ item: PhotosPickerItem, kind: ProfileService.ImageKind) async {
+        let owner = auth.userId
         defer {
-            preparingImage = nil
+            finishStaging(owner: owner)
             coverItem = nil
         }
         // 新しいカバーを読む前に、前に選んだ元を手放す（2つ同時に持たない）
         if kind == .cover { coverSource = nil }
+        await PickedPhoto.take(viewer: { auth.userId }, setReading: { _ in },
+                               read: { await PickedPhoto.read(item) },
+                               unreadable: { message = L("画像を読み込めませんでした", "Couldn't load the image") },
+                               use: { await prepare($0, kind: kind) })
+    }
+
+    private func prepare(_ data: Data, kind: ProfileService.ImageKind) async {
+        let owner = auth.userId
         do {
-            guard let data = try await item.loadTransferable(type: Data.self) else {
-                message = L("画像を読み込めませんでした", "Couldn't load the image")
-                return
-            }
             if kind == .cover {
                 // カバーは位置を合わせてから（owner 2026-10-28）。切り抜いた絵は `CoverCropMath.render` が
                 // `ImagePreparer` と同じ関所（GPS/EXIF を落とせたと確かめたものだけ）を通す
                 let display = try await Task.detached(priority: .userInitiated) {
                     try CoverCropMath.display(from: data)
                 }.value
+                await leaveConfirmClosed()
+                guard !Task.isCancelled, auth.userId == owner else { return }
                 message = nil
                 coverCrop = CoverCropRequest(sourceData: data, display: display, photoId: nil)
                 return
@@ -796,6 +853,7 @@ struct ProfileEditView: View {
             let prepared = try await Task.detached(priority: .userInitiated) {
                 try ImagePreparer.prepare(data: data, fileName: "profile")
             }.value
+            guard !Task.isCancelled, auth.userId == owner else { return }
             guard let preview = UIImage(data: prepared.data) else {
                 message = L("画像を表示できませんでした", "Couldn't preview the image")
                 return
@@ -809,6 +867,7 @@ struct ProfileEditView: View {
             }
             message = Self.stagedNote
         } catch {
+            guard !Task.isCancelled else { return }
             message = (error as? LocalizedError)?.errorDescription ?? L("画像を準備できませんでした", "Couldn't prepare the image")
         }
     }
