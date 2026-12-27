@@ -56,6 +56,10 @@ struct EditPhotoView: View {
     /// 写真そのものの差し替え（Web の `/user/edit` と同じ操作）
     @State private var replaceItem: PhotosPickerItem?
     @State private var isReplacing = false
+    /// 差し替える写真を読んでいる最中（iCloud から落とすこともある・`PickedPhoto`）。**この間は閉じられる**
+    @State private var isReadingPick = false
+    /// 差し替える写真を読む仕事。閉じたら取り消し、遅れて届いた写真を送らない
+    @State private var pickLoad: Task<Void, Never>?
     /// この画面で差し替えた画像（送った本体から作る）。**見本はこちらを出す**（`EditPreview`）
     @State private var replacedPreview: Image?
     /// 未保存の変更があるときの「閉じる」・下へ払うの確認（`unsavedCloseGuard`）
@@ -187,7 +191,10 @@ struct EditPhotoView: View {
                            message: closeWording.message,
                            // 保存は成功したときだけ閉じる（失敗なら開いたまま知らせを出す・`save`）
                            onSave: { Task { await save() } },
-                           onDiscard: { dismiss() })
+                           onDiscard: {
+                               cancelReading()
+                               dismiss()
+                           })
         // 保存の失敗は画面のどこにいても見える形で（`saveError` の注記・`ProfileEditView` と同じ形）
         .alert(L("保存できませんでした", "Couldn't save"),
                isPresented: Binding(get: { saveError != nil },
@@ -197,7 +204,7 @@ struct EditPhotoView: View {
             Text(saveError ?? "")
         }
         .onChange(of: replaceItem) { _, item in
-            Task { await replace(item) }
+            startReplace(item)
         }
         // 色の編集（投稿のときと同じ画面を全画面で・`UploadView` と同じ出し方）。
         // レシピは無編集から始める——投稿時の編集は公開中の画像にもう焼き込まれている
@@ -218,7 +225,7 @@ struct EditPhotoView: View {
                 Button {
                     switch leave {
                     case .now:
-                        recolorLoad?.cancel()
+                        cancelReading()
                         dismiss()
                     case .confirm: showLeaveConfirm = true
                     case .wait: break
@@ -230,12 +237,12 @@ struct EditPhotoView: View {
                         .foregroundStyle(WebTheme.text2)
                 }
                 .disabled(PhotoRecolor.blocksClosing(isSaving: isSaving, isReplacing: isReplacing,
-                                                    isLoadingRecolor: isLoadingRecolor))
+                                                    isLoadingRecolor: isReading))
             }
             ToolbarItem(placement: .confirmationAction) { saveButton }
         }
         // 下へ払って閉じた回・「変更を捨てる」で閉じた回も、読み込みを残さない
-        .onDisappear { recolorLoad?.cancel() }
+        .onDisappear { cancelReading() }
     }
 
     /// 欄の並び（写真 → 知らせ → 投稿への反映 → 題と説明 → 撮影地 → 曲 → 公開）
@@ -412,7 +419,7 @@ struct EditPhotoView: View {
             VStack(alignment: .leading, spacing: JPSpace.xs) {
                 if isReplacing {
                     busyLine(L("差し替えています…", "Replacing…"))
-                } else if isLoadingRecolor {
+                } else if isLoadingRecolor || isReadingPick {
                     busyLine(L("写真を読み込んでいます…", "Loading the photo…"))
                 } else {
                     PhotosPicker(selection: $replaceItem, matching: .images) {
@@ -682,7 +689,16 @@ struct EditPhotoView: View {
     }
 
     /// 保存・差し替え・色の編集の元を読んでいる最中か（閉じる・保存・先へ進むを止める門）
-    private var isBusy: Bool { isSaving || isReplacing || isLoadingRecolor }
+    private var isBusy: Bool { isSaving || isReplacing || isReading }
+
+    /// 色の編集の元か、差し替える写真を読んでいる最中か（閉じられる・`PhotoRecolor.blocksClosing`）
+    private var isReading: Bool { isLoadingRecolor || isReadingPick }
+
+    /// 読み込みをやめる（閉じる・保存）。**送り始めた差し替えは止めない**（途中で切ると、替わったか分からなくなる）
+    private func cancelReading() {
+        recolorLoad?.cancel()
+        if isReadingPick { pickLoad?.cancel() }
+    }
 
     /// いま欄に入っている姿（`EditPhotoChanges`）
     private var fields: EditPhotoChanges.Fields {
@@ -696,29 +712,46 @@ struct EditPhotoView: View {
     private var leave: UnsavedLeave {
         EditPhotoChanges.leave(photo: photo, openedAudience: openedAudience, fields: fields,
                                isSaving: PhotoRecolor.blocksClosing(isSaving: isSaving, isReplacing: isReplacing,
-                                                    isLoadingRecolor: isLoadingRecolor))
+                                                    isLoadingRecolor: isReading))
     }
 
-    /// 写真そのものを差し替える。**EXIF は端末で落としてから送る**（投稿と同じ関所）。
-    private func replace(_ item: PhotosPickerItem?) async {
+    /// 差し替える写真を選んだ。読み込みの仕事を持っておく（閉じたら取り消す）
+    private func startReplace(_ item: PhotosPickerItem?) {
         guard let item else { return }
-        isReplacing = true
+        guard !isBusy else {
+            replaceItem = nil
+            return
+        }
+        // **仕事を作る前に印を立てる**（二度押しで2本走らない・`startRecolorLoad` と同じ）
+        isReadingPick = true
         message = nil
         // 写真そのものを替えるので、前の画像に重ねる「もう一度」は残さない
         recolorRetry = nil
-        defer {
-            isReplacing = false
-            // **選択を戻す。** 戻さないと、同じ写真をもう一度選んでも
-            // `onChange` が起きず、何も起きない
-            replaceItem = nil
-        }
+        pickLoad = Task { await replace(item) }
+    }
+
+    /// 選んだ写真を読んで、差し替える（`PickedPhoto.take`）。読んでいる間に閉じた・人が替わったら送らない
+    private func replace(_ item: PhotosPickerItem) async {
+        // **選択を戻す。** 戻さないと、同じ写真をもう一度選んでも
+        // `onChange` が起きず、何も起きない
+        defer { replaceItem = nil }
+        await PickedPhoto.take(viewer: { auth.userId }, setReading: { isReadingPick = $0 },
+                               read: { await PickedPhoto.read(item) },
+                               unreadable: {
+                                   // 中身を取り出せなかった（iCloud から落とせない等）ときは黙らない（`ProfileEditView` と同じ）
+                                   messageIsError = true
+                                   message = L("画像を読み込めませんでした", "Couldn't load the image")
+                               },
+                               use: { await sendReplacement($0) })
+    }
+
+    /// 写真そのものを差し替える。**EXIF は端末で落としてから送る**（投稿と同じ関所）。
+    private func sendReplacement(_ data: Data) async {
+        isReplacing = true
+        // 読んでいる間に出した閉じる確認は下げる（ここから先は、送り終えるまで閉じさせない）
+        showLeaveConfirm = false
+        defer { isReplacing = false }
         do {
-            // 中身を取り出せなかった（iCloud から落とせない等）ときは黙らない（`ProfileEditView` と同じ）
-            guard let data = try await item.loadTransferable(type: Data.self) else {
-                messageIsError = true
-                message = L("画像を読み込めませんでした", "Couldn't load the image")
-                return
-            }
             // **縮小・EXIF の書き直しは主スレッドの外で**（投稿の `prepareOffMain` と同じ）。
             // 大きい写真だと、差し替え中の表示ごと画面が固まっていた
             let prepared = try await Task.detached(priority: .userInitiated) {
@@ -857,8 +890,8 @@ struct EditPhotoView: View {
         // **色の編集の元を読んでいる間は止めない**（確認の「保存して閉じる」が何もしなかった）。
         // 読み込みは取り消してから保存する（`PhotoRecolor.blocksSaving`）
         guard !PhotoRecolor.blocksSaving(isSaving: isSaving, isReplacing: isReplacing,
-                                         isLoadingRecolor: isLoadingRecolor) else { return }
-        recolorLoad?.cancel()
+                                         isLoadingRecolor: isReading) else { return }
+        cancelReading()
         isSaving = true
         message = nil
         defer { isSaving = false }

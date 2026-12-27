@@ -313,7 +313,7 @@ struct FeedbackSheet: View {
         isPreparingPhoto = true
         defer { isPreparingPhoto = false }
         do {
-            guard let data = try await item.loadTransferable(type: Data.self) else {
+            guard let data = await PickedPhoto.read(item) else {
                 errorMessage = L("写真を読み込めませんでした", "Couldn't load the photo")
                 return
             }

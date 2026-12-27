@@ -1547,7 +1547,7 @@ struct ComposeGuideView: View {
             librarySelection = nil // 同じ画像を選び直せるようにする
         }
         do {
-            guard let data = try await item.loadTransferable(type: Data.self) else {
+            guard let data = await PickedPhoto.read(item) else {
                 show(L("写真を読み込めませんでした", "Couldn't load the photo"), isError: true)
                 return
             }

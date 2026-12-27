@@ -250,7 +250,7 @@ struct MichiStampDetailView: View {
     private func replace(with item: PhotosPickerItem, station: MichiStation) async {
         replacing = true
         defer { replacing = false }
-        let data = try? await item.loadTransferable(type: Data.self)
+        let data = await PickedPhoto.read(item)
         let target = station.id
         let prepared = await Task.detached(priority: .userInitiated) { () -> ImagePreparer.Prepared? in
             guard let data else { return nil }
