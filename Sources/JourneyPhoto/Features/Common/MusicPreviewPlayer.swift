@@ -93,7 +93,7 @@ final class MusicPreviewPlayer: ObservableObject {
 
     private var player: AVPlayer?
 
-    /// 曲を鳴らす前に、音の場（`AudioScene`）が用意できているか（2026-12-28・1.6.35）
+    /// 曲を鳴らす前に、音の場（`AudioScene`）が用意できているか（2026-12-28・1.6.33）
     private enum SceneState {
         /// 待つものは無い（鳴らしてよい）
         case ready

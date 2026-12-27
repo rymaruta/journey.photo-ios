@@ -3,7 +3,7 @@ import XCTest
 import AVFoundation
 import UIKit
 
-/// 音の場の切り替え（`AudioScene`）と、それを待って鳴らす曲と声（2026-12-28・1.6.35）。
+/// 音の場の切り替え（`AudioScene`）と、それを待って鳴らす曲と声（2026-12-28・1.6.33）。
 /// **本物の場は触らない**——触る口（`AudioSceneDriving`）を、記録だけする口に差し替える
 @MainActor
 final class AudioSceneTests: XCTestCase {
