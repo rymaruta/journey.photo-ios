@@ -14,12 +14,11 @@ struct YearRecapView: View {
     @ToastSender private var toasts
     @EnvironmentObject private var auth: AuthStore
     @State private var rendered: Data?
-    @State private var working: Action?
-    /// 写真を読めずに止まった操作（「もう一度」で同じ操作をやり直す）
-    @State private var failed: Action?
+    /// いま動いている操作と、写真を読めずに止まった操作
+    @State private var progress = YearRecapProgress()
     @State private var storySeed: StoryComposerSeed?
 
-    enum Action: Equatable { case story, save }
+    typealias Action = YearRecapProgress.Action
 
     private var lead: Photo? { summary.best ?? summary.seasons.last?.photo }
 
@@ -192,16 +191,12 @@ struct YearRecapView: View {
                 .jpPillButton(.outline)
                 .accessibilityIdentifier("yearRecap.save")
             }
-            .disabled(working != nil)
-            if let failed {
-                HStack(spacing: JPSpace.xs) {
-                    Text(L("写真を読み込めませんでした。通信を確かめてください", "Couldn't load the photos. Check your connection."))
-                        .font(JPFont.caption)
-                        .foregroundStyle(WebTheme.text2)
-                    Button(L("もう一度", "Try again")) { Task { await run(failed) } }
-                        .font(JPFont.caption.weight(.semibold))
-                        .foregroundStyle(WebTheme.text)
-                        .frame(minHeight: 44)
+            .disabled(progress.working != nil)
+            if let failed = progress.failed {
+                JPFailureBand(title: YearRecapProgress.title(failed),
+                              reason: L("写真を読み込めませんでした。通信を確かめてください", "Couldn't load the photos. Check your connection."),
+                              isBusy: progress.working != nil, identifier: "yearRecap.failed") {
+                    Task { await run(failed) }
                 }
             }
         }
@@ -210,22 +205,19 @@ struct YearRecapView: View {
 
     private func label(_ text: String, for action: Action) -> some View {
         ZStack {
-            Text(text).opacity(working == action ? 0 : 1)
-            if working == action { ProgressView().tint(action == .story ? .black : .white) }
+            Text(text).opacity(progress.working == action ? 0 : 1)
+            if progress.working == action { ProgressView().tint(action == .story ? .black : .white) }
         }
         .frame(maxWidth: .infinity)
     }
 
     /// 絵を作り（1度だけ）、ストーリーの作る画面を開くか、端末の写真に保存する
     private func run(_ action: Action) async {
-        guard working == nil else { return }
-        working = action
-        defer { working = nil }
-        failed = nil
-        guard let data = await renderedData() else {
-            failed = action
-            return
-        }
+        guard progress.begin(action) else { return }
+        defer { progress.end() }
+        let made = await renderedData()
+        progress.prepared(made != nil)
+        guard let data = made else { return }
         switch action {
         case .story:
             storySeed = StoryComposerSeed(photo: data, text: "")
@@ -269,5 +261,33 @@ struct YearRecapView: View {
     private static func load(_ url: URL?) async -> Data? {
         guard let url else { return nil }
         return await TripBookCardRenderer.coverData(url)
+    }
+}
+
+/// 今年の旅の2つの操作の進み具合（2026-12-27 判断、札 #1099）。止まった操作を覚え、「もう一度」は同じ操作をやり直す
+struct YearRecapProgress: Equatable {
+    enum Action: Equatable { case story, save }
+
+    private(set) var working: Action?
+    private(set) var failed: Action?
+
+    /// 始める。動いている間は断る。同じ操作のやり直しの間は失敗の帯を残し、下の中身を動かさない
+    mutating func begin(_ action: Action) -> Bool {
+        guard working == nil else { return false }
+        working = action
+        if failed != action { failed = nil }
+        return true
+    }
+
+    /// 絵を作れたか
+    mutating func prepared(_ ok: Bool) { failed = ok ? nil : working }
+
+    mutating func end() { working = nil }
+
+    static func title(_ action: Action) -> String {
+        switch action {
+        case .story: return L("ストーリーを作れませんでした", "Couldn't make the story")
+        case .save: return L("画像を保存できませんでした", "Couldn't save the image")
+        }
     }
 }

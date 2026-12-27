@@ -116,9 +116,10 @@ final class TripAIRunner: ObservableObject {
     static func candidates(for ask: TripAIAsk, index: [OfficialSpot], wishlist: Set<String>) -> [OfficialSpot] {
         guard ask.hasPlace else { return [] }
         let match = TripAIDestination.Match(prefectures: ask.prefectures, cities: ask.cities)
-        var picked = TripAICandidates.pick(text: ask.requestText, match: match, spots: index, wishlist: wishlist.union(ask.mustSpotIds))
         // 札の元になった行きたい場所は必ず候補に入れる（20件の中に）
         let must = index.filter { ask.mustSpotIds.contains($0.spotId) }
+        var picked = TripAICandidates.pick(text: ask.requestText, match: match, spots: index,
+                                           wishlist: wishlist.union(must.map { SavedSpotKey.official($0.slug) }))
         for s in must where !picked.contains(where: { $0.spotId == s.spotId }) {
             if picked.count >= TripAILimits.maxCandidates { picked.removeLast() }
             picked.insert(s, at: 0)

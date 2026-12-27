@@ -2,6 +2,28 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.6.32",
+      "date": "2026-12-28",
+      "items": [
+        {
+          "symbol": "rectangle.stack",
+          "title": { "ja": "作ったアルバムの写真が見られます", "en": "Open the albums you made" },
+          "detail": { "ja": "共同アルバムの一覧で、自分が作ったアルバムを押すと、中の写真が並びます。招待リンクを作っていなくても見られて、その場で写真も足せます。", "en": "Tap an album you made in Shared Albums to see its photos. You don't need an invite link, and you can add photos right there." }
+        },
+        {
+          "symbol": "map",
+          "title": { "ja": "旅行プランに写真", "en": "Photos in trip plans" },
+          "detail": { "ja": "旅行プランの一覧と、場所を選ぶ画面に、観光スポットの写真が出ます。AI でプランを作るときは、行きたい場所に入れた観光スポットを優先して候補にします。", "en": "Your trip list and the place picker now show photos of the spots. When AI makes a plan, spots in your Want to go list are considered first." },
+          "destination": "tripPlans"
+        },
+        {
+          "symbol": "arrow.clockwise",
+          "title": { "ja": "読み込めないときも、分かりやすく", "en": "Clearer when something doesn't load" },
+          "detail": { "ja": "アイコン選び、カプセル、観光スポットのページで、写真などを読み込めなかったときに理由を出し、その場でもう一度試せます。観光スポットのページは、読んでいる途中で文がずれにくくなりました。", "en": "When something can't load while choosing your icon, opening capsules, or viewing a spot, you'll see why and can try again right there. Spot pages also shift less while you're reading." }
+        }
+      ]
+    },
+    {
       "version": "1.6.31",
       "date": "2026-12-28",
       "items": [

@@ -336,7 +336,7 @@ struct DMConversationView: View {
             pendingTripId = nil
             createdTripId = planId
         }) {
-            DMTripCreateView(peerName: peerName, found: tripFound, plans: tripPlans) { planId in
+            DMTripCreateView(peerName: peerName, found: tripFound, lookup: trip.lookup, plans: tripPlans) { planId in
                 pendingTripId = planId
                 showTrip = false
             }

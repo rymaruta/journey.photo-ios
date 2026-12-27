@@ -229,7 +229,7 @@ enum TripAICandidates {
         func score(_ s: OfficialSpot) -> Double {
             var v = 0.0
             if match.cities.contains(s.region?.city ?? "") { v += 100 }
-            if wishlist.contains(s.spotId) { v += 60 }
+            if wishlist.contains(SavedSpotKey.official(s.slug)) { v += 60 }
             if let c = s.coords, !anchors.isEmpty { v -= anchors.map { km(c, $0) }.min() ?? 0 }
             if let season, s.hasSeason(season) { v += 15 }
             if !s.timeKeys.isEmpty { v += 3 }

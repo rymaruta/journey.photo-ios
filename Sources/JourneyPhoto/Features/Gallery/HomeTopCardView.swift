@@ -628,7 +628,7 @@ struct HomeTopCardView: View {
             .accessibilityIdentifier("home.yearRecap")
         case .inSeason(let spot, let season, let guide):
             NavigationLink {
-                OfficialSpotView(spot: spot, spots: spots, photos: themePhotos)
+                OfficialSpotView(spot: spot, spots: spots, photos: themePhotos, photosKnown: inviteCensus.known)
             } label: {
                 // 見出しは**季節の名前**（「秋の撮影スポット」）。「いま見頃」とは言わない
                 card(eyebrow: HomeTopCard.seasonCardEyebrow(season),
@@ -643,7 +643,7 @@ struct HomeTopCardView: View {
             .buttonStyle(.plain)
         case .wishlistSeason(let spot, let season, let guide):
             NavigationLink {
-                OfficialSpotView(spot: spot, spots: spots, photos: themePhotos)
+                OfficialSpotView(spot: spot, spots: spots, photos: themePhotos, photosKnown: inviteCensus.known)
             } label: {
                 card(eyebrow: L(HomeTopCard.wishlistEyebrow(season), "WISHLIST"),
                      eyebrowLabel: HomeTopCard.wishlistEyebrow(season),
@@ -728,7 +728,7 @@ struct HomeTopCardView: View {
             WeeklyThemeCard(photos: themePhotos, myPhotos: myPhotos, inCarousel: inCarousel)
         case .quiz(let quiz):
             NavigationLink {
-                DailyQuizView(photos: themePhotos)
+                DailyQuizView(photos: themePhotos, photosKnown: inviteCensus.known)
             } label: {
                 card(eyebrow: L("今日の一問", "DAILY QUIZ"), eyebrowLabel: L("今日の一問", "Today's question"),
                      title: L("この写真はどこ？", "Where is this?"),

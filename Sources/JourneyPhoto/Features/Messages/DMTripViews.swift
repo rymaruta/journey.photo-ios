@@ -16,6 +16,8 @@ import SwiftUI
 final class DMTripModel: ObservableObject {
 
     @Published private(set) var index: [OfficialSpot] = []
+    /// 索引の鍵の表（下書きの行の写真を引く）
+    private(set) var lookup: TripPlanText.SpotLookup?
     @Published private(set) var aliases: [String: [String]] = [:]
     /// 公開の写真（ID → 写真・読んだときに1回だけ作る）
     @Published private(set) var photosById: [String: Photo] = [:]
@@ -50,6 +52,7 @@ final class DMTripModel: ObservableObject {
     /// 読んだ結果を映す。**読めなかった分は前の表を残す**（空の表で上書きしない・2026-11-12 確かめ役の指摘）
     func apply(index fetchedIndex: [OfficialSpot]?, aliases fetchedAliases: [String: [String]], photos fetchedPhotos: [Photo]?) {
         if let fetchedIndex {
+            lookup = TripPlanText.SpotLookup(fetchedIndex)
             index = fetchedIndex
             aliases = fetchedAliases
             names = DMTripPlaces.NameTable(fetchedIndex, aliases: fetchedAliases)
@@ -138,6 +141,8 @@ struct DMTripCreateView: View {
 
     let peerName: String
     let found: [DMTripPlaces.Found]
+    /// 索引の鍵の表（行の写真を引く）
+    let lookup: TripPlanText.SpotLookup?
     @ObservedObject var plans: TripPlansModel
     let onSaved: (String) -> Void
 
@@ -145,9 +150,10 @@ struct DMTripCreateView: View {
     @State private var showDates = false
     @EnvironmentObject private var environment: AppEnvironment
 
-    init(peerName: String, found: [DMTripPlaces.Found], plans: TripPlansModel, onSaved: @escaping (String) -> Void) {
+    init(peerName: String, found: [DMTripPlaces.Found], lookup: TripPlanText.SpotLookup?, plans: TripPlansModel, onSaved: @escaping (String) -> Void) {
         self.peerName = peerName
         self.found = found
+        self.lookup = lookup
         self.plans = plans
         self.onSaved = onSaved
         _model = StateObject(wrappedValue: TripCreateModel(initial: found.map(\.place)))
@@ -155,7 +161,7 @@ struct DMTripCreateView: View {
 
     var body: some View {
         NavigationStack {
-            DMTripDraftStep(peerName: peerName, found: found, model: model, next: { showDates = true })
+            DMTripDraftStep(peerName: peerName, found: found, lookup: lookup, model: model, next: { showDates = true })
                 .navigationDestination(isPresented: $showDates) {
                     TripCreateDatesStep(model: model, next: save, finishTitle: L("旅行プランを作る", "Create trip"))
                 }
@@ -178,6 +184,7 @@ struct DMTripDraftStep: View {
 
     let peerName: String
     let found: [DMTripPlaces.Found]
+    let lookup: TripPlanText.SpotLookup?
     @ObservedObject var model: TripCreateModel
     let next: () -> Void
 
@@ -207,7 +214,9 @@ struct DMTripDraftStep: View {
                 }
                 VStack(spacing: 0) {
                     ForEach(found) { item in
-                        TripChoiceRow(place: item.place, isOn: model.isSelected(item.id), locked: false,
+                        TripChoiceRow(place: item.place,
+                                      spots: TripPlanText.photoSpots(for: [item.place.item], lookup: lookup, failed: true),
+                                      isOn: model.isSelected(item.id), locked: false,
                                       detail: item.detail) {
                             model.toggle(item.place)
                         }
@@ -304,7 +313,7 @@ struct DMTripCandidatesSheet: View {
                     } else {
                         VStack(spacing: 0) {
                             ForEach(shown) { spot in
-                                TripChoiceRow(place: TripDraft.place(spot: spot), isOn: false, locked: false) {
+                                TripChoiceRow(place: TripDraft.place(spot: spot), spots: [spot], isOn: false, locked: false) {
                                     onPick(spot)
                                 }
                                 .accessibilityIdentifier("dmTrip.candidate")

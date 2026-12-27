@@ -9,7 +9,7 @@ import Foundation
 /// 上限は 429、読み取れなかった回は 422、AI が答えなかった回は 502（どれも回数は減らない）
 struct TripAIService {
 
-    struct Usage: Decodable, Equatable {
+    struct Usage: Codable, Equatable {
         /// free | pro | admin
         let tier: String
         let used: Int

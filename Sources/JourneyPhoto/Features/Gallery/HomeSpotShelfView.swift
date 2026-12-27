@@ -23,6 +23,8 @@ struct HomeSpotShelfView: View {
     let spots: [OfficialSpot]
     /// 撮影スポットの画面に渡す公開写真（この場所の写真）
     let photos: [Photo]
+    /// `photos` を読めているか（`OfficialSpotView.photosKnown`）
+    let photosKnown: Bool
     /// 変わったら、本文が取れなかった場所を取り直す（引っぱって更新・前面に戻った・`HomeTopCardView` と同じ合図）
     var reloadToken: Int = 0
 
@@ -87,7 +89,7 @@ struct HomeSpotShelfView: View {
         let picture = loaded ? HomeSpotShelf.picture(for: entry.spot, body: spotBody, season: shelf.season, broken: broken) : nil
         return VStack(alignment: .leading, spacing: 0) {
             NavigationLink {
-                OfficialSpotView(spot: entry.spot, spots: spots, photos: photos)
+                OfficialSpotView(spot: entry.spot, spots: spots, photos: photos, photosKnown: photosKnown)
             } label: {
                 VStack(alignment: .leading, spacing: 0) {
                     photoArea(picture, loaded: loaded)

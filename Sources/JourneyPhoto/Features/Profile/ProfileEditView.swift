@@ -72,8 +72,8 @@ struct ProfileEditView: View {
     /// 読めたプロフィール（名前の横の印を見本に出す）
     @State private var loadedProfile: UserProfile?
     // #304（2026-10-18）: アイコン・カバーを自分の写真から
-    /// 自分の写真（カバーの候補・アイコンの切り抜きの元）。nil は読み込み中・読めなかった
-    @State private var myPhotos: [Photo]?
+    /// 自分の写真（カバーの候補・アイコンの切り抜きの元）
+    @StateObject private var myPhotos = ProfilePhotosModel()
     @State private var coverSort: CoverCandidates.Sort = .likes
     /// 候補から選んだカバーの写真（端末から選んだら nil）。保存が通ったら「いまのカバー」として覚える
     @State private var pickedCoverId: String?
@@ -93,6 +93,8 @@ struct ProfileEditView: View {
     @State private var showAvatarCrop = false
     /// 積んだ画面（切り抜き）が開いている（その間は「編集を閉じた」と数えない・`ProfileReward.editorOpen`）
     @State private var childOpen = false
+    /// マイページの額縁から来て、カバーのシートをもう自動で開いた
+    @State private var openedCover = false
 
     var body: some View {
         editor
@@ -100,7 +102,11 @@ struct ProfileEditView: View {
         .task {
             await load()
             // マイページの額縁から来たときは、開いてすぐカバーを選べる（読めてから。読めないと保存できない）
-            if opensCover, loaded { showCoverSheet = true }
+            // **1回だけ**——`.task` は積んだ画面やほかのタブから戻るたびに走り直す
+            if opensCover, loaded, !openedCover {
+                openedCover = true
+                showCoverSheet = true
+            }
         }
         .onChange(of: coverItem) { _, item in
             // 選んだ写真の ID は「完了」で決める（キャンセルしたら前の選択のまま）
@@ -108,7 +114,7 @@ struct ProfileEditView: View {
         }
         // カバーを選ぶシート。**選んだことは閉じ終わってから行う**（閉じる途中に位置を合わせる画面を重ねない）
         .sheet(isPresented: $showCoverSheet, onDismiss: { runCoverChoice() }) {
-            CoverPickSheet(photos: myPhotos, sort: $coverSort, selectedId: pickedCoverId,
+            CoverPickSheet(photos: myPhotos.photos, onRetry: loadMyPhotos, sort: $coverSort, selectedId: pickedCoverId,
                            canAdjust: coverSource != nil,
                            onChoose: { coverChoice = $0 })
         }
@@ -127,7 +133,7 @@ struct ProfileEditView: View {
         .onChange(of: coverCrop?.id) { _, open in childOpen = open != nil }
         // アイコンを自分の写真から丸く切り抜く（板 50b）。決めたら見本に入り、保存で反映（カバーと同じ約束）
         .navigationDestination(isPresented: $showAvatarCrop) {
-            AvatarCropView(photos: myPhotos ?? []) { data, image in
+            AvatarCropView(photos: myPhotos.photos, onRetry: loadMyPhotos) { data, image in
                 pendingAvatar = data
                 avatarPreview = image
                 message = Self.stagedNote
@@ -633,8 +639,13 @@ struct ProfileEditView: View {
                 hasRemoteCover = await ProfileImageFromPhoto.exists(userId: owner, kind: .cover)
             }
         }
-        // 候補の元（読めなくても編集はできる。候補の節が出ないだけ）
-        myPhotos = await ProfileImageFromPhoto.myPhotos(environment: environment) ?? []
+        // 候補の元（読めなくても編集はできる）
+        loadMyPhotos()
+    }
+
+    /// 自分の写真を読む（候補の所の「もう一度」も）
+    private func loadMyPhotos() {
+        myPhotos.load { [environment] in await ProfileImageFromPhoto.myPhotos(environment: environment) }
     }
 
     /// いま欄に入っている姿

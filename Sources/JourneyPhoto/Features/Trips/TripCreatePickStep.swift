@@ -13,6 +13,8 @@ struct TripCreatePickStep: View {
     @ToastSender private var toasts
 
     @State private var index: [OfficialSpot] = []
+    /// 索引の鍵の表（行の写真を引く）。索引と一緒に入れる
+    @State private var lookup: TripPlanText.SpotLookup?
     @State private var places: [DerivedSpot.Place] = []
     @State private var loaded = false
     @State private var failed = false
@@ -160,7 +162,10 @@ struct TripCreatePickStep: View {
                 let snapshot = hidden.snapshot
                 fetchedPlaces = await OffMain.run { DerivedSpot.allMergedBySlug(in: snapshot.visible(fetchedPhotos)) }
             }
-            if let fetchedIndex { index = fetchedIndex }
+            if let fetchedIndex {
+                lookup = await OffMain.run { TripPlanText.SpotLookup(fetchedIndex) }
+                index = fetchedIndex
+            }
             if let fetchedPlaces { places = fetchedPlaces }
             failed = fetchedIndex == nil || fetchedPhotos == nil
             loaded = true
@@ -188,7 +193,8 @@ struct TripCreatePickStep: View {
                     .font(JPFont.caption)
                     .foregroundStyle(WebTheme.text3)
                     .padding(.bottom, JPSpace.xs)
-                ForEach(rows) { choiceRow($0) }
+                // 見えている行の写真だけを読む
+                LazyVStack(spacing: 0) { ForEach(rows) { choiceRow($0) } }
             }
         }
     }
@@ -258,7 +264,7 @@ struct TripCreatePickStep: View {
                 .findsCloseSpots(query, in: index, into: $didYouMean)
             if !close.isEmpty { section(SpotSuggest.heading, close) }
         } else {
-            VStack(spacing: 0) { ForEach(rows) { choiceRow($0) } }
+            LazyVStack(spacing: 0) { ForEach(rows) { choiceRow($0) } }
         }
         let chosen = TripPlanSearch.extraRows(found: [], picked: model.picked, listed: Set((rows + close).map(\.id)))
         if !chosen.isEmpty { section(L("選んだ場所", "Selected"), chosen) }
@@ -272,12 +278,18 @@ struct TripCreatePickStep: View {
                 .foregroundStyle(WebTheme.text3)
                 .accessibilityAddTraits(.isHeader)
                 .padding(.top, JPSpace.xs)
-            ForEach(rows) { choiceRow($0) }
+            LazyVStack(spacing: 0) { ForEach(rows) { choiceRow($0) } }
         }
     }
 
+    /// 行の左の絵に渡す観光スポット。読み終えても索引が無ければ読めなかった回なので、待たずに印を出す
+    nonisolated static func photos(for place: TripDraft.Place, lookup: TripPlanText.SpotLookup?, loaded: Bool) -> [OfficialSpot]? {
+        TripPlanText.photoSpots(for: [place.item], lookup: lookup, failed: loaded)
+    }
+
     private func choiceRow(_ place: TripDraft.Place) -> some View {
-        TripChoiceRow(place: place, isOn: model.isSelected(place.id),
+        TripChoiceRow(place: place, spots: Self.photos(for: place, lookup: lookup, loaded: loaded),
+                      isOn: model.isSelected(place.id),
                       locked: model.isFull && !model.isSelected(place.id)) {
             if model.toggle(place) {
                 // 行きたい場所に無い所は覚えておく（外しても行が残り、押し直せば戻せる）
@@ -339,9 +351,11 @@ struct TripCreateTabs: View {
     }
 }
 
-/// 選ぶ行（板 TripPlanPick: 48 の枠の印 → 名前（撮影スポットは明朝）・県と市 → 選んだ印）
+/// 選ぶ行（板 TripPlanPick: 48 の写真か印 → 名前（撮影スポットは明朝）・県と市 → 選んだ印）
 struct TripChoiceRow: View {
     let place: TripDraft.Place
+    /// 写真を出す観光スポット（`TripPlanText.photoSpots`）。nil は索引を読んでいる
+    let spots: [OfficialSpot]?
     let isOn: Bool
     let locked: Bool
     /// 2行目を差し替える（DM の会話から作る下書きの「撮影スポット · 送られた写真から」・2026-11-12）。nil は県と市
@@ -351,12 +365,7 @@ struct TripChoiceRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: JPSpace.s) {
-                Image(systemName: place.isSpot ? "mappin.and.ellipse" : "map")
-                    .font(.system(size: 17))
-                    .foregroundStyle(WebTheme.text2)
-                    .frame(width: TripStyle.pickThumb, height: TripStyle.pickThumb)
-                    .background(WebTheme.sheet, in: RoundedRectangle(cornerRadius: JPRadius.s))
-                    .accessibilityHidden(true)
+                TripPickThumb(item: place.item, spots: spots)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(place.name)
                         .font(place.isSpot ? JPFont.rowTitle : JPFont.bodyEmphasis)

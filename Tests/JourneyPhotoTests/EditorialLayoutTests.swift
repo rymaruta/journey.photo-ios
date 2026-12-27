@@ -62,4 +62,33 @@ final class EditorialLayoutTests: XCTestCase {
             return XCTFail("1枚のときに大きい段になっていない")
         }
     }
+
+    /// 段の比: 大きい段と相方の無い段は横長、2枚の段は正方形
+    func testAspectOfEachRow() throws {
+        let p = try photos(2)
+        XCTAssertEqual(EditorialLayout.aspect(for: .hero(p[0])), 1.6)
+        XCTAssertEqual(EditorialLayout.aspect(for: .pair(p[0], nil)), 1.6, "1枚で横いっぱいの段が正方形になる")
+        XCTAssertEqual(EditorialLayout.aspect(for: .pair(p[0], p[1])), 1)
+    }
+
+    /// 横幅を1とした並びの高さ（すき間は除く）
+    private func height(_ photos: [Photo]) -> Double {
+        EditorialLayout.rows(photos).reduce(0) { sum, row in
+            if case .pair(_, .some) = row { return sum + 0.5 / EditorialLayout.aspect(for: row) }
+            return sum + 1 / EditorialLayout.aspect(for: row)
+        }
+    }
+
+    /// 一部だけ分かっている写真を並べても、見込んだ高さに収まり、帯を置く空きが残る
+    func testLeadingPhotosLeaveRoomForTheBand() throws {
+        for expected in 1...12 {
+            let all = try photos(expected)
+            for shown in 0..<expected {
+                let fitted = EditorialLayout.leading(Array(all.prefix(shown)), leavingLastRowOf: all)
+                XCTAssertEqual(fitted.map(\.id), all.prefix(fitted.count).map(\.id), "順番が変わった")
+                XCTAssertGreaterThanOrEqual(height(all) - height(fitted), 0.37, "\(shown)/\(expected)")
+            }
+        }
+        XCTAssertEqual(EditorialLayout.leading(try photos(3), leavingLastRowOf: try photos(5)).count, 3, "収まる写真まで隠した")
+    }
 }

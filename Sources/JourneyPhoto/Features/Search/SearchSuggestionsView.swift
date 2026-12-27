@@ -399,18 +399,10 @@ struct SearchSuggestionsView: View {
                 .background(round ? WebTheme.surface8 : WebTheme.surface3,
                             in: RoundedRectangle(cornerRadius: round ? 20 : JPRadius.s))
         case .spot(let spot):
-            Group {
-                if let photo = spot.photo {
-                    SpotThumbImage(image: photo)
-                } else {
-                    Image(systemName: "camera")
-                        .font(.system(size: 16))
-                        .foregroundStyle(WebTheme.text3)
-                }
-            }
-            .frame(width: 40, height: 40)
-            .background(WebTheme.surface3)
-            .clipShape(RoundedRectangle(cornerRadius: JPRadius.s))
+            SpotThumbFace(spot: spot, symbolFont: .system(size: 16))
+                .frame(width: 40, height: 40)
+                .background(WebTheme.surface3)
+                .clipShape(RoundedRectangle(cornerRadius: JPRadius.s))
         case .person(let user):
             // 検索の結果の人の行と同じ、プロフィールの色の輪（札 #772・候補と結果で顔の形を割らない）
             FaceImage(profile: user, url: user.avatarURL())

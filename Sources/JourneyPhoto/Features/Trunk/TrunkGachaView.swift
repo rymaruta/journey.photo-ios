@@ -19,6 +19,8 @@ import SwiftUI
 /// ふた、溜め、落ちる弾み、揺れを出さず、終わった形をすぐ出す（触覚は残す）
 struct TrunkGachaView: View {
     @ObservedObject var model: TrunkViewModel
+    /// 前の画面が知っている硬貨の数（はじめての硬貨の案内）。トランクを読めるまで数の行に出す
+    var knownCoins: Int? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ToastSender private var toasts
@@ -69,22 +71,28 @@ struct TrunkGachaView: View {
     private static let slotAbove = CGPoint(x: 92, y: 326.5)
     private static let slotInside = CGPoint(x: 92, y: 352.5)
 
-    private var coins: Int {
+    /// 数の行に出す枚数（まだ分からなければ nil）
+    private var shownCoins: Int? {
         // 入れた硬貨は、入れる動きの間から、回し終えてサーバーが答えるまで手元の数から引いて見せる
-        TrunkGachaFlow.shownCoins(stored: model.state?.coins ?? 0, phase: phase, inserting: inserting)
+        TrunkGachaFlow.shownCoins(stored: model.state?.coins, known: knownCoins, phase: phase, inserting: inserting)
     }
+
+    private var coins: Int { shownCoins ?? 0 }
+
+    /// トランクを読めているか。読めるまで、硬貨が 0 枚のとき・回すときの操作は出さない（2026-12-27 判断、札 #1099）
+    private var ready: Bool { model.reading == .ready }
 
     /// 待っているときの操作（0枚・圏外・全部そろったは回せず、ハンドルは揺れるだけ・`TrunkGachaFlow.idle`）
     private var idleControls: TrunkGachaFlow.Idle {
-        TrunkGachaFlow.idle(coins: coins, offline: offline, busy: model.busy, complete: complete)
+        TrunkGachaFlow.idle(reading: model.reading, coins: coins, offline: offline, busy: model.busy, complete: complete)
     }
 
     /// 圏外と分かっている（回す前に言い、ボタンを押せない）
     private var offline: Bool { connectivity.isOffline }
     /// 部品が全部そろった（2026-11-29 判断（札 #763）: 機械を止めて「部品が全部そろいました」）
     private var complete: Bool { TrunkPartsBoxText.allCollected(model.state?.ownedParts ?? []) }
-    /// 回せない（0枚・圏外・全部そろった）。入れ口と目盛りを暗く、ハンドルは触ると揺れるだけ
-    private var cannotTurn: Bool { coins == 0 || offline || complete }
+    /// 回せない（読めていない・0枚・圏外・全部そろった）。入れ口と目盛りを暗く、ハンドルは触ると揺れるだけ
+    private var cannotTurn: Bool { !ready || coins == 0 || offline || complete }
 
     var body: some View {
         stage
@@ -108,7 +116,7 @@ struct TrunkGachaView: View {
         }
         .sensoryFeedback(.selection, trigger: ticks)
         .sensoryFeedback(.impact(weight: .heavy), trigger: drops)
-        .task { if model.state == nil { await model.load(offline: false) } }
+        .task { if model.state == nil { await model.loadOrSaved(offline: connectivity.isOffline) } }
         .onAppear {
             visible = true
             // 押した瞬間に遅れなく鳴るよう、先に読み込む（2026-11-25）
@@ -327,7 +335,7 @@ struct TrunkGachaView: View {
         .contentShape(Circle())
         .gesture(crankGesture)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(phase == .idle ? TrunkGachaText.spinTitle(coins: coins) : TrunkGachaText.turningTitle)
+        .accessibilityLabel(phase == .idle ? TrunkGachaText.spinTitle(coins: ready ? coins : nil) : TrunkGachaText.turningTitle)
         .accessibilityValue("\(crank.percent)%")
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { turnTap() }
@@ -563,16 +571,18 @@ struct TrunkGachaView: View {
     private var coinRow: some View {
         HStack(spacing: 10) {
             TrunkCoinStackView(coins: coins, size: 26)
+                // まだ枚数が分からない間は、0枚の影絵を見せない（場所だけ取る）
+                .opacity(shownCoins == nil ? 0 : 1)
                 .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named(Self.space)) }, action: { stackFrame = $0 })
             HStack(spacing: 4) {
                 Text(L("硬貨", "Coins"))
                     .font(.subheadline)
                 // 数は SF の等幅の数字（`JPFont.mono`）
-                Text("\(coins)")
+                Text(shownCoins.map { "\($0)" } ?? "—")
                     .font(JPFont.mono(15, medium: true, relativeTo: .subheadline))
                 // 英語は数のあとに字を置かない（空の字と余白を残さない）
                 let unit = L("枚", "")
-                if !unit.isEmpty {
+                if !unit.isEmpty, shownCoins != nil {
                     Text(unit)
                         .font(.subheadline)
                 }
@@ -599,9 +609,12 @@ struct TrunkGachaView: View {
             }
             switch phase {
             case .idle:
-                if complete {
+                switch TrunkGachaFlow.bottom(reading: model.reading, coins: coins, complete: complete) {
+                case .unread:
+                    unread.viewTypeBoundary()
+                case .complete:
                     completeControls
-                } else if coins > 0 {
+                case .spin:
                     if idleControls.offlineNote {
                         // 圏外と分かっている: 回す前に言う（押してから1周して断らない・2026-11-23 札 #716）
                         Text(TrunkGachaText.offlineNote)
@@ -617,7 +630,7 @@ struct TrunkGachaView: View {
                     // 圏外の間は押せない（薄くするのは `TrunkButtonFace` が押せないのを見て行う）
                     .disabled(!idleControls.canTurn)
                     .accessibilityIdentifier("trunk.gacha.insert")
-                } else {
+                case .post:
                     // 硬貨 0: 埋め方の一手（投稿へ1回で・2026-11-12 判断）
                     Button { tabRouter.openPost(.photo) } label: {
                         TrunkButtonFace(title: L("写真を投稿する", "Post a photo"))
@@ -643,7 +656,7 @@ struct TrunkGachaView: View {
                 .accessibilityIdentifier("trunk.gacha.openCapsule")
             }
             // 結果は動きで見せ、文は次にできることだけ（空の回も高さを取って帯を跳ねさせない）。全部そろったら出さない
-            let hint = complete && phase == .idle ? "" : TrunkGachaText.spinHint(coins: coins, phase: phase, offline: offline)
+            let hint = phase == .idle && (complete || !ready) ? "" : TrunkGachaText.spinHint(coins: coins, phase: phase, offline: offline)
             Text(hint.isEmpty ? " " : hint)
                 .font(JPFont.footnote)
                 .foregroundStyle(TrunkStyle.faint)
@@ -652,6 +665,23 @@ struct TrunkGachaView: View {
         }
         .padding(.horizontal, 20)
         .padding(.bottom, 26)
+    }
+
+    /// 読めるまで: 主ボタンの形の灰。読めなければ、わけと「もう一度」（0枚のときの「写真を投稿する」は出さない）
+    @ViewBuilder
+    private var unread: some View {
+        if let failure = model.reading.failure {
+            JPStateBand(kind: failure.isOffline ? .offline : .partial, title: failure.title, message: failure.message,
+                        actionIdentifier: "trunk.gacha.retry") {
+                Task { await model.loadOrSaved(offline: connectivity.isOffline) }
+            }
+        } else {
+            Capsule().fill(WebTheme.surface4)
+                .frame(height: JPHeight.primaryButton)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(L("読み込み中", "Loading"))
+                .accessibilityIdentifier("trunk.gacha.loading")
+        }
     }
 
     /// 全部そろった（2026-11-29 判断（札 #763））: 見出しと一行と「部品箱を見る」だけ（回すボタンは出さない）
@@ -1582,6 +1612,7 @@ extension TrunkGachaView {
             ("outlet", D.type { (v: V) in v.outlet }),
             ("coinRow", D.type { (v: V) in v.coinRow }),
             ("bottom", D.type { (v: V) in v.bottom }),
+            ("unread", D.type { (v: V) in v.unread }),
             ("completeControls", D.type { (v: V) in v.completeControls }),
         ]
     }

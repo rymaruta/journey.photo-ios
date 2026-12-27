@@ -141,7 +141,7 @@ final class SpotAutoLinkWiringTests: XCTestCase {
                       "失敗したときに元の表示に戻していない")
         let spotView = try AppSources.text("Sources/JourneyPhoto/Features/Spots/OfficialSpotView.swift")
         XCTAssertTrue(spotView.contains("SpotPhotoLinks.photos(photos, linkedTo: spot.spotId, links: photoLinks)"))
-        XCTAssertTrue(spotView.contains("let links = await environment.spots.fetchPhotoLinks()"))
+        XCTAssertTrue(spotView.contains("let links = await environment.spots.readPhotoLinks(retry: linksRetry > 0)"))
         let map = try AppSources.text("Sources/JourneyPhoto/Features/Map/MapListSheet.swift")
         XCTAssertTrue(map.contains("OfficialSpotList.rows(spots, photos: model.photos, from: center, links: model.photoLinks)"))
         XCTAssertTrue(map.contains("aliases: model.spotAliases, links: model.photoLinks, from: center)"))
