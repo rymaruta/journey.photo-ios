@@ -30,13 +30,16 @@ struct ErrorBanner: View {
     /// 読み直している最中（「もう一度試す」を止める。続けて押すと古い答えが新しい答えを上書きする）
     var isBusy = false
     var look: Look = .standard
+    /// 「もう一度試す」の道しるべ（UI テスト）。渡さなければ付けない
+    var retryIdentifier: String?
 
     init(title: String? = nil, message: String, isBusy: Bool = false, look: Look = .standard,
-         retry: (() -> Void)? = nil) {
+         retryIdentifier: String? = nil, retry: (() -> Void)? = nil) {
         self.title = title
         self.message = message
         self.isBusy = isBusy
         self.look = look
+        self.retryIdentifier = retryIdentifier
         self.retry = retry
     }
 
@@ -94,8 +97,16 @@ struct ErrorBanner: View {
     @ViewBuilder
     private var retryButton: some View {
         if let retry {
-            RetryButton(isBusy: isBusy, action: retry)
-                .padding(.top, JPSpace.xs)
+            Group {
+                // 渡されない回は付けない（空の道しるべで、外側に付けたものを消さない）
+                if let retryIdentifier {
+                    RetryButton(isBusy: isBusy, action: retry)
+                        .accessibilityIdentifier(retryIdentifier)
+                } else {
+                    RetryButton(isBusy: isBusy, action: retry)
+                }
+            }
+            .padding(.top, JPSpace.xs)
         }
     }
 }

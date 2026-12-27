@@ -526,6 +526,7 @@ final class GalleryViewModel: ObservableObject {
             myPhotos = []
             myPhotosOwner = nil
             myPhotosWanted = next
+            TripDraftShelf.shared.note(photos: [], owner: nil)
             snapshotWritten = false
             allPhotosKnown = false
             state = .loading
@@ -629,6 +630,7 @@ final class GalleryViewModel: ObservableObject {
             myPhotos = []
             myPhotosOwner = nil
             justPosted = nil
+            TripDraftShelf.shared.note(photos: [], owner: nil)
             return
         }
         // 先に足した控えは、この読み直しが**成功・失敗・取り消しのどれで終わっても**手放す
@@ -651,6 +653,8 @@ final class GalleryViewModel: ObservableObject {
             myPhotos = []
             myPhotosOwner = nil
         }
+        // 投稿の入口の「旅の下書き」が、投稿済みの旅を外すのに使う
+        TripDraftShelf.shared.note(photos: myPhotos, owner: myPhotosOwner)
     }
 
     /// 投稿したばかりで、まだ読み直しの結果に合わせていない写真（`PostedPhotos`・2026-10-03）
@@ -664,6 +668,7 @@ final class GalleryViewModel: ObservableObject {
         justPosted = PostedPhotos.Pending(photos: posted, receivedAt: now)
         guard myPhotosOwner == viewerId else { return }
         myPhotos = PostedPhotos.merge(loaded: myPhotos, posted: posted, owner: viewerId)
+        TripDraftShelf.shared.note(photos: myPhotos, owner: myPhotosOwner)
     }
 
     /// `myPhotos` が誰のものか（`followingOwner` と同じ考え方）。ホームの上の札が「新しい人か」を

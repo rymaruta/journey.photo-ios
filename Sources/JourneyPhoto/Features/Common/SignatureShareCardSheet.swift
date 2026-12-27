@@ -242,20 +242,11 @@ struct SignatureShareCardSheet: View {
                     VStack(spacing: 12) {
                         ProgressView()
                         Text(ShareCardWording.preparing)
+                            .font(JPFont.footnote)
+                            .foregroundStyle(WebTheme.text2)
                     }
                 } else {
-                    VStack(spacing: 8) {
-                        Image(systemName: "photo.badge.exclamationmark")
-                        Text(ShareCardWording.failed)
-                        Text(L("別の比率を選ぶか、もう一度お試しください", "Choose another ratio or try again"))
-                        Button(Labels.Common.retry) {
-                            renderedByKey.removeValue(forKey: CardKey(ratio: ratio, style: style,
-                                showsDate: ShareCardDateChoice.drawsDate(style) ? showsDate : true,
-                                volume: style == .magazine ? volume : nil))
-                            retryCount += 1
-                        }
-                            .accessibilityIdentifier("signatureShare.retry")
-                    }
+                    failedView.viewTypeBoundary()
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -275,6 +266,19 @@ struct SignatureShareCardSheet: View {
             .padding(.horizontal)
             .padding(.bottom, posted == nil ? 16 : 0)
             if let posted { postedActions(posted).viewTypeBoundary() }
+        }
+    }
+
+    /// 作れなかったとき。ほかの画面の失敗と同じ形（`ErrorBanner`）。低い画面や大きな文字で見本の場所に入らなければ送って読める
+    var failedView: some View {
+        let banner = ErrorBanner(title: ShareCardWording.failed, message: ShareCardWording.failedHint,
+                                 retryIdentifier: "signatureShare.retry") {
+            // 作れなかった組は `renderedByKey` に入っていないので、数を上げるだけで作り直す
+            retryCount += 1
+        }
+        return ViewThatFits(in: .vertical) {
+            banner
+            ScrollView { banner }
         }
     }
 }
@@ -396,6 +400,7 @@ enum ShareCardWording {
     static var share: String { L("カードを共有", "Share card") }
     static var preparing: String { L("カードを作っています…", "Making your card…") }
     static var failed: String { L("カードを作れませんでした", "Couldn\u{2019}t make the card") }
+    static var failedHint: String { L("別の比率を選ぶか、もう一度お試しください", "Choose another ratio or try again") }
     static var preview: String { L("カードの見本", "Card preview") }
     static var style: String { L("カードの型", "Card style") }
     static var ratio: String { L("カードの比率", "Card ratio") }
@@ -541,6 +546,7 @@ extension SignatureShareCardSheet {
         return [
             ("body", V.Body.self),
             ("sheetContent", D.type { (v: V) in v.sheetContent }),
+            ("failedView", D.type { (v: V) in v.failedView }),
             ("postedHeader", D.type { (v: V) in v.postedHeader }),
             ("postedActions", D.type { (v: V, a: Posted) in v.postedActions(a) }),
             ("postedShareButtons", D.type { (v: V, a: Posted) in v.postedShareButtons(a) }),

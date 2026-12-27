@@ -568,10 +568,30 @@ final class UploadViewModel: ObservableObject {
     /// 旅の写真の流れから来た投稿か（最初の写真を受けた）。束の印に `UploadGrouping.tripPrefix`
     /// を付ける——旅の記録の一冊になるのはこの束だけ。`reset()` でも下ろさない（同じ画面の続き）。
     /// **いつも1つの投稿にまとめる**（`groupsForSubmit`）。
-    /// 写真を全部入れ替えても `trip-` が付くのは、画面が旅の流れのままなので意図どおり（2026-10-02 判断）
+    /// 写真を全部入れ替えても `trip-` が付くのは、画面が旅の流れのままなので意図どおり（2026-10-02 判断）。
+    /// 例外は投稿の入口の「旅の下書き」から来た回（`draftTrip`）だけ。一覧に戻って別の写真を選び直したら、
+    /// ふつうの投稿に戻す（`endDraftTrip`・2026-12-27 判断）
     ///
     /// 旅の写真からの投稿の下書きを開き直した画面も同じ（`UploadDraftStore.Draft.fromTrip`・2026-12-25）
     private(set) var fromTripImport = false
+    /// 旅の下書きから読んでいる旅（撮影日の無い写真に、写真アプリの日を入れる・`ImagePreparer.fillingTakenDate`）
+    private var draftTrip: LibraryTrip?
+
+    /// 旅の下書きの写真が1枚も並ばなかったときの、旅と選んだ写真（選んだ順）。一覧の段が「もう一度」を出す
+    var unreadDraft: (trip: LibraryTrip, ids: [String])? {
+        guard let draftTrip, items.isEmpty, !unreadableAssets.isEmpty, canRetryUnreadable else { return nil }
+        return (draftTrip, unreadableAssets)
+    }
+
+    /// 旅の下書きをやめて、ふつうの投稿に戻す（写真が1枚も無い所から、別の写真を選んだ・別の下書きを開いた）。
+    /// 旅の下書きから来た回でなければ何もしない（`fromTripImport` の注記）
+    private func endDraftTrip() {
+        guard draftTrip != nil else { return }
+        draftTrip = nil
+        fromTripImport = false
+        for id in unreadableAssets { unreadableAnchors[id] = nil }
+        unreadableAssets = []
+    }
 
     /// 送るときに束ねるか。**旅の流れではいつも束ねる**（「それぞれ別の投稿」にすると groupId が
     /// 付かず、非公開で始まった写真がどこの棚にも出なかった）
@@ -1641,6 +1661,7 @@ final class UploadViewModel: ObservableObject {
             }
             return false
         }
+        endDraftTrip()
         // 自動の書きかけ、送信の控えから戻すときは、元の下書きの控えを読む（読まずに保存し直すと、見つけてあった候補が消える）。
         // 元の下書きの続きと見なさなかった回は、新しい1件なので控えは無い
         let continues = slot == .auto || isSend(slot)
@@ -2310,6 +2331,8 @@ final class UploadViewModel: ObservableObject {
             if interrupted { errorMessage = Self.notLoadedMessage(unreadableAssets.count) }
             return
         }
+        // 旅の下書きの写真が1枚も残っていない所から選び直した（一覧から選び直した回と同じ・`loadLibraryAssets`）
+        if items.isEmpty, !retryingUnreadable { endDraftTrip() }
         // 一覧から読めなかった写真を、写真選びで選び直した。ここで読むので「もう一度読み込む」には残さない（2枚入らない）
         let reloading = Set(added.compactMap(\.itemIdentifier))
         unreadableAssets.removeAll { reloading.contains($0) }
@@ -2494,7 +2517,9 @@ final class UploadViewModel: ObservableObject {
         loadTask = nil
         if items.isEmpty {
             unreadable = []
-            unreadableAssets = []
+            // 旅の下書きは選んだ写真を残し、一覧の段の「もう一度」で読み直せるようにする（`unreadDraft`・2026-12-27）。
+            // 別の写真を選べば `endDraftTrip` が忘れるので、選び直しの邪魔はしない
+            unreadableAssets = draftTrip == nil ? [] : unreadableAssets + pendingAssets
             unreadableAnchors = [:]
             pendingAssets = []
             setSelectionQuietly([])
@@ -2526,7 +2551,9 @@ final class UploadViewModel: ObservableObject {
     /// 写真の一覧（`LibraryGrid`）のマスの中身を読む口（端末の写真ライブラリの1枚）。試験でだけ差し替える。
     /// 2つ目の引数は、iCloud から落とし始めたときに呼ぶ（`PhotoLibrary.imageData` の `onDownload`）
     var readLibraryAsset: (String, @escaping @Sendable () -> Void) async -> Data? = { id, onDownload in
-        await PhotoLibrary.imageData(for: id, onDownload: onDownload)
+        // 画面写真の試験の旅（`DevelopPreview`）は同梱の絵。ふだんは見本の id が無いので通らない
+        if let sample = DevelopPreview.sampleData(for: id) { return sample }
+        return await PhotoLibrary.imageData(for: id, onDownload: onDownload)
     }
 
     /// 写真の一覧（`LibraryGrid`・2026-11-18 判断・案 B1）で選んだ写真を、選んだ順に読み込んで並べる。
@@ -2541,13 +2568,22 @@ final class UploadViewModel: ObservableObject {
     /// - Returns: 最後まで読んだか。受けなかった（読み込み中・送っている）回と、途中でやめた・選び直された回は false
     ///   （画面は true のときだけ一覧の「選択」の印を下ろす。やめた回は印を残して選び直しやすくする）
     @discardableResult
-    func loadLibraryAssets(_ ids: [String], retrying: Bool = false) async -> Bool {
+    func loadLibraryAssets(_ ids: [String], retrying: Bool = false, trip: LibraryTrip? = nil) async -> Bool {
         guard !ids.isEmpty, !isWorking, !isLoadingPicked else { return false }
         let room = max(0, Self.maxSelection - items.count)
         // もう並んでいる写真は読まない（同じ写真を2枚入れない）
         let present = Set(items.compactMap { $0.pickerItem?.itemIdentifier })
         let wanted = Array(ids.filter { !present.contains($0) }.prefix(room))
         guard !wanted.isEmpty else { return false }
+        // 旅の下書きから来た回は、読む前に「旅の写真から」の投稿にする（1枚目が並んだ瞬間から、まとめて投稿の形で出す）。
+        // 旅の下書きの写真を全部外した・1枚も読めなかったあと、一覧から選び直した回は、ふつうの投稿に戻す
+        if items.isEmpty, !retrying {
+            endDraftTrip()
+            if let trip {
+                draftTrip = trip
+                fromTripImport = true
+            }
+        }
         pickGeneration += 1
         let generation = pickGeneration
         isLoadingPicked = true
@@ -2616,9 +2652,15 @@ final class UploadViewModel: ObservableObject {
                 // 印が無いので「外した」と読まれて消える。「もう一度読み込む」に残す（2026-12-25）
                 if let url { try? FileManager.default.removeItem(at: url) }
                 fail(id)
-            case .success(let (prepared, source)):
+            case .success(let (made, source)):
                 pendingAssets.removeAll { $0 == id }
                 loadProgress?.done += 1
+                let prepared: ImagePreparer.Prepared
+                if let trip = draftTrip, let shot = trip.shots.first(where: { $0.id == id }) {
+                    prepared = ImagePreparer.fillingTakenDate(made, takenAt: shot.date, timeZone: trip.timeZone)
+                } else {
+                    prepared = made
+                }
                 // 「追加」で OS の写真選びを開いたときに印が付くよう、選択にも入れる（読み直しは走らせない）
                 let mark = PhotosPickerItem(itemIdentifier: id)
                 append(prepared, pickerItem: mark, editSource: source, anchor: unreadableAnchors.removeValue(forKey: id))

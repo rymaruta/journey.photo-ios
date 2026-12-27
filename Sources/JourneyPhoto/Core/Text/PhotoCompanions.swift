@@ -22,6 +22,11 @@ enum PhotoCompanions {
         return selected + [user]
     }
 
+    /// 投稿の欄に出す字（選んだ人の名前）。まだ誰も選んでいなければ nil（見本の字 `addHint` を出す）
+    static func fieldText(_ selected: [FollowUser]) -> String? {
+        selected.isEmpty ? nil : selected.map(\.displayName).joined(separator: L("、", ", "))
+    }
+
     static var title: String { L("一緒に行った人", "Went with") }
     static var addHint: String { L("付ける（任意）", "Add (optional)") }
     static var pickNote: String { L("おたがいにフォローしている人から選べます", "Choose from people you follow who follow you back") }
