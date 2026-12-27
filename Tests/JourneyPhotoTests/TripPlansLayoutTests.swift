@@ -58,6 +58,46 @@ final class TripPlansLayoutTests: XCTestCase {
         XCTAssertNil(Band.next(shown: usage(3), fetched: usage(30), canGrow: true))
     }
 
+    /// 一覧が見えている間は、画面の外でプランができても行を足さない
+    func testBandGrowsOnlyWhenNothingMoves() {
+        typealias V = TripPlansView
+        XCTAssertFalse(V.bandCanGrow(.planChanged, cardsMade: true, status: .loaded, isOnScreen: true), "見ている一覧が下へ動く")
+        XCTAssertTrue(V.bandCanGrow(.planChanged, cardsMade: true, status: .loaded, isOnScreen: false))
+        XCTAssertTrue(V.bandCanGrow(.pulled, cardsMade: true, status: .loaded, isOnScreen: true))
+        XCTAssertTrue(V.bandCanGrow(.opened, cardsMade: false, status: .loading, isOnScreen: true))
+        XCTAssertFalse(V.bandCanGrow(.opened, cardsMade: true, status: .loading, isOnScreen: true))
+        XCTAssertFalse(V.bandCanGrow(.opened, cardsMade: false, status: .loaded, isOnScreen: true))
+    }
+
+    /// 一覧の「もう一度」は、台帳も読めていなければカードも読み直す
+    func testListRetryAlsoReadsCards() {
+        var calls: [String] = []
+        TripPlansView.retry(indexEmpty: true, cards: { calls.append("cards") }, list: { calls.append("list") })
+        XCTAssertEqual(calls, ["cards", "list"])
+        calls = []
+        TripPlansView.retry(indexEmpty: false, cards: { calls.append("cards") }, list: { calls.append("list") })
+        XCTAssertEqual(calls, ["list"], "読めているカードを骨組みに戻さない")
+    }
+
+    /// 画面の状態からカードの場所へ: まだ作っていない（nil）と、作って0枚を混ぜない
+    func testEntryCardsFromScreenState() {
+        typealias V = TripPlansView
+        let seen = TripAIEntryMemory.Entry(cards: 2, usage: nil)
+        XCTAssertEqual(V.entryCards(suggestions: nil, indexFailed: false, remembered: .init()), .loading(count: 1))
+        XCTAssertEqual(V.entryCards(suggestions: nil, indexFailed: false, remembered: seen), .loading(count: 2))
+        XCTAssertEqual(V.entryCards(suggestions: nil, indexFailed: true, remembered: seen), .failed(count: 2))
+        XCTAssertEqual(V.entryCards(suggestions: [], indexFailed: false, remembered: seen), .ready([]))
+    }
+
+    /// 行きたい場所のカードの文: 長い順で、どれにも数が残る（入らないときに字を切らずに替える）
+    func testWishlistCardHasShorterLines() {
+        let lines = TripAISuggestion.wishlistSubtitles(count: 12, season: "冬")
+        XCTAssertEqual(lines.count, 3)
+        XCTAssertEqual(lines.map(\.count), lines.map(\.count).sorted(by: >))
+        XCTAssertTrue(lines.allSatisfy { $0.contains("12") })
+        XCTAssertEqual(TripAISuggestion.wishlistSubtitles(count: 12, season: nil), Array(lines.dropFirst()))
+    }
+
     func testEntryMemoryIsPerPerson() throws {
         let name = "trip-ai-entry-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
@@ -86,6 +126,23 @@ final class TripPlansLayoutTests: XCTestCase {
         XCTAssertEqual(TripPlanText.photoSpots(for: items, lookup: nil, failed: true), [])
         XCTAssertEqual(TripPlanText.photoSpots(for: [.location(slug: "金沢", note: nil)], lookup: nil), [])
         XCTAssertEqual(TripPlanText.photoSpots(for: [], lookup: nil), [])
+    }
+
+    /// 画面の状態から写真の枠へ: プランのカードと、場所を選ぶ行2つ
+    func testScreensPassTheirStateToTheFrame() throws {
+        let lookup = try TripPlanText.SpotLookup([spot("a"), spot("b")])
+        let plan = TripPlan(planId: "p", title: "", days: [TripDay(items: [item("b")]), TripDay(items: [item("a")])])
+        XCTAssertEqual(TripPlansView.photos(for: plan, lookup: lookup, indexFailed: false)?.map(\.spotId), ["b", "a"], "2日目からも出す")
+        XCTAssertNil(TripPlansView.photos(for: plan, lookup: nil, indexFailed: false), "読んでいる間に印を出している")
+        XCTAssertEqual(TripPlansView.photos(for: plan, lookup: nil, indexFailed: true), [], "読めなかったのに待ち続ける")
+
+        let place = try TripDraft.place(spot: spot("a"))
+        XCTAssertEqual(TripCreatePickStep.photos(for: place, lookup: lookup, loaded: true)?.map(\.spotId), ["a"])
+        XCTAssertNil(TripCreatePickStep.photos(for: place, lookup: nil, loaded: false))
+        XCTAssertEqual(TripCreatePickStep.photos(for: place, lookup: nil, loaded: true), [])
+
+        let choice = TripPlanText.Choice(item: item("b"), name: "b", regionLabel: nil)
+        XCTAssertEqual(TripPlanPickSheet.photos(for: choice, lookup: lookup)?.map(\.spotId), ["b"])
     }
 
     /// 写真があると分かっている間は印を出さず、読み終えても無かった所だけ外す

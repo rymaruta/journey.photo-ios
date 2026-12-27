@@ -199,6 +199,11 @@ struct TripPlanPickSheet: View {
         }
     }
 
+    /// 行の左の絵に渡す観光スポット（索引は親が読み終えている）
+    nonisolated static func photos(for choice: TripPlanText.Choice, lookup: TripPlanText.SpotLookup) -> [OfficialSpot]? {
+        TripPlanText.photoSpots(for: [choice.item], lookup: lookup)
+    }
+
     private func row(_ choice: TripPlanText.Choice) -> some View {
         let state = TripPlanSearch.state(of: choice.item, days: days, selectedDay: day, addedHere: addedHere)
         let locked = state == .full || { if case .inPlan = state { return true } else { return false } }()
@@ -208,7 +213,7 @@ struct TripPlanPickSheet: View {
             tap(choice, state: state)
         } label: {
             HStack(spacing: JPSpace.s) {
-                TripPickThumb(item: choice.item, spots: TripPlanText.photoSpots(for: [choice.item], lookup: lookup))
+                TripPickThumb(item: choice.item, spots: Self.photos(for: choice, lookup: lookup))
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: JPSpace.xs) {
                         // 撮影スポットは明朝（台帳の場所）、撮影地は SF の太字（板 TripPlanPick）。大きな文字では折り返す

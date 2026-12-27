@@ -282,8 +282,13 @@ struct TripCreatePickStep: View {
         }
     }
 
+    /// 行の左の絵に渡す観光スポット。読み終えても索引が無ければ読めなかった回なので、待たずに印を出す
+    nonisolated static func photos(for place: TripDraft.Place, lookup: TripPlanText.SpotLookup?, loaded: Bool) -> [OfficialSpot]? {
+        TripPlanText.photoSpots(for: [place.item], lookup: lookup, failed: loaded)
+    }
+
     private func choiceRow(_ place: TripDraft.Place) -> some View {
-        TripChoiceRow(place: place, spots: TripPlanText.photoSpots(for: [place.item], lookup: lookup, failed: loaded),
+        TripChoiceRow(place: place, spots: Self.photos(for: place, lookup: lookup, loaded: loaded),
                       isOn: model.isSelected(place.id),
                       locked: model.isFull && !model.isSelected(place.id)) {
             if model.toggle(place) {

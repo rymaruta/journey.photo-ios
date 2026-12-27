@@ -94,7 +94,7 @@ enum TripAIAutoPlace {
             return Pick(place: read.place, prefectures: read.prefectures, cities: read.cities, source: .text)
         }
         let domestic = spots.filter { ($0.region?.country ?? "").isEmpty && !$0.isDraft && $0.region?.prefecture != nil }
-        if let pref = TripAISuggestion.groupsByPrefecture(domestic.filter { wishlist.contains($0.spotId) }).first?.prefecture {
+        if let pref = TripAISuggestion.groupsByPrefecture(domestic.filter { wishlist.contains(SavedSpotKey.official($0.slug)) }).first?.prefecture {
             return pick(pref, .wishlist)
         }
         var cal = Calendar(identifier: .gregorian)
@@ -140,8 +140,17 @@ struct TripAISuggestion: Identifiable, Equatable {
     let title: String
     /// 「行きたい場所の5か所から　紅葉」
     let subtitle: String
+    /// 1行に入らないときに代わりに出す文（長い順）。カードの高さを骨組みとそろえる
+    var shorterSubtitles: [String] = []
     /// 札の写真（3枚まで）
     let photoSpots: [OfficialSpot]
+
+    /// 行きたい場所のカードの文（長い順）。どれも文として終わるので、字を途中で切らずに入るものを選べる
+    static func wishlistSubtitles(count: Int, season: String?) -> [String] {
+        let base = L("行きたい場所の\(count)か所から", "From \(count) saved places")
+        let full = season.map { base + L("　\($0)の案内あり", "  \($0) notes") }
+        return [full, base, L("行きたい\(count)か所", "\(count) saved")].compactMap { $0 }
+    }
 
     static func make(spots: [OfficialSpot], wishlist: Set<String>, now: Date = Date(), limit: Int = 2) -> [TripAISuggestion] {
         let domestic = spots.filter { ($0.region?.country ?? "").isEmpty && !$0.isDraft && $0.region?.prefecture != nil }
@@ -152,7 +161,7 @@ struct TripAISuggestion: Identifiable, Equatable {
         var out: [TripAISuggestion] = []
 
         // ① 行きたい場所が3か所以上ある県
-        let wished = domestic.filter { wishlist.contains($0.spotId) }
+        let wished = domestic.filter { wishlist.contains(SavedSpotKey.official($0.slug)) }
         let byPref = Self.groupsByPrefecture(wished).filter { $0.rows.count >= 3 }
         for (pref, rows) in byPref.prefix(limit) {
             let cityCount = Dictionary(grouping: rows) { $0.region?.city ?? "" }
@@ -166,10 +175,10 @@ struct TripAISuggestion: Identifiable, Equatable {
             let ask = TripAIAsk(place: place, prefectures: [pref], cities: useCity ? [topCity!.key] : [],
                                 days: min(days, 3), preference: hasSeason ? seasonWord : nil,
                                 mustSpotIds: rows.map(\.spotId))
-            var sub = L("行きたい場所の\(rows.count)か所から", "From \(rows.count) saved places")
-            if hasSeason, let seasonWord { sub += L("　\(seasonWord)の案内あり", "  \(seasonWord) notes") }
+            let lines = wishlistSubtitles(count: rows.count, season: hasSeason ? seasonWord : nil)
             out.append(TripAISuggestion(kind: .wishlist, ask: ask, title: "\(place)　\(TripAIAsk.daysLabel(ask.days ?? 1))",
-                                        subtitle: sub, photoSpots: Array(rows.filter(\.hasPhoto).prefix(3))))
+                                        subtitle: lines[0], shorterSubtitles: Array(lines.dropFirst()),
+                                        photoSpots: Array(rows.filter(\.hasPhoto).prefix(3))))
         }
 
         // ② 今月の季節の案内が多い県（行きたい場所の県と重ねない）

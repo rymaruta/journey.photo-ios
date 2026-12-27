@@ -52,6 +52,8 @@ struct TripPlansView: View {
     /// 前回のカードの枚数と残りの回数（人が替わったときだけ読む）
     @State private var entryMemo = DerivedMemo<String?, TripAIEntryMemory.Entry>()
 
+    /// この一覧が見えているか（日程の画面を上に開いている間は false）
+    @State private var isOnScreen = false
     @State private var showAsk = false
     @State private var aiJob: TripAIJobs.Job?
     @State private var showAIJob = false
@@ -100,7 +102,7 @@ struct TripPlansView: View {
             await loadAI()
         }
         // 残りの回数はカードを待たずに聞く（一覧が出る前に届けば、行を足しても押し下げない）
-        .task(id: auth.userId) { await reloadUsage(canGrow: { aiSuggestions == nil && model.status == .loading }) }
+        .task(id: auth.userId) { await reloadUsage(.opened) }
         // 2026-12-10 判断（札 #840）: 行き先の札は台帳を全部読むので重い（6,043 件で 0.9〜1.3 秒・Mac の回 2179）。
         // 前は `body` の計算で作り、一覧を描き直すたびにメインの流れが止まっていた。鍵が変わったときだけメインの外で作る
         .task(id: currentPlaceChoicesKey) {
@@ -114,7 +116,7 @@ struct TripPlansView: View {
         .onChange(of: planChanges.revision) { _, _ in
             Task {
                 await reload()
-                await reloadUsage(canGrow: { true })
+                await reloadUsage(.planChanged)
             }
         }
         .navigationDestination(isPresented: $showAIJob) {
@@ -133,7 +135,7 @@ struct TripPlansView: View {
             // 台帳を読めていなければ、一緒に読み直す（引っぱる動きが途中で止まっても続ける）
             let ai = aiIndex.isEmpty ? Task { await loadAI() } : nil
             await reload()
-            await reloadUsage(canGrow: { true })
+            await reloadUsage(.pulled)
             await ai?.value
         }
         // 一覧が取れたら、プランが無くなった旅の途中のもの（保存を止めたあとにプランを消した）を片づける
@@ -206,6 +208,8 @@ struct TripPlansView: View {
             .padding(.top, JPSpace.xs)
             .padding(.bottom, JPSpace.screenEnd)
         }
+        .onAppear { isOnScreen = true }
+        .onDisappear { isOnScreen = false }
     }
 
     // MARK: - AI で作る（札 #621）
@@ -261,7 +265,13 @@ struct TripPlansView: View {
 
     /// 「AI で作る」のカードの場所
     private var entryCards: TripAIEntryCards {
-        TripAIEntryCards.make(made: aiSuggestions, failed: aiIndexFailed, remembered: rememberedEntry.cards)
+        Self.entryCards(suggestions: aiSuggestions, indexFailed: aiIndexFailed, remembered: rememberedEntry)
+    }
+
+    /// まだ作っていない（nil）間は骨組みで場所を取る。作って0枚だったときと混ぜない
+    nonisolated static func entryCards(suggestions: [TripAISuggestion]?, indexFailed: Bool,
+                                       remembered: TripAIEntryMemory.Entry) -> TripAIEntryCards {
+        TripAIEntryCards.make(made: suggestions, failed: indexFailed, remembered: remembered.cards)
     }
 
     /// 残りの回数の行
@@ -269,13 +279,27 @@ struct TripPlansView: View {
         bandDecided ? bandUsage : TripAIRemainingBand.remembered(rememberedEntry.usage)
     }
 
-    /// - Parameter canGrow: 行を足してよいか（一覧がまだ出ていない、引っぱって更新した、など）。答えが届いた時点で見る
-    private func reloadUsage(canGrow: () -> Bool) async {
+    /// 残りの回数を聞き直すきっかけ
+    enum UsageTrigger { case opened, planChanged, pulled }
+
+    /// 残りの回数の行を足してよいか。見えている一覧を下へ動かさない（引っぱって更新した回だけは、本人が頼んだので足す）
+    nonisolated static func bandCanGrow(_ trigger: UsageTrigger, cardsMade: Bool, status: TripPlansModel.Status,
+                                        isOnScreen: Bool) -> Bool {
+        switch trigger {
+        case .opened: return !cardsMade && status == .loading
+        case .planChanged: return !isOnScreen
+        case .pulled: return true
+        }
+    }
+
+    /// 行を足してよいかは、答えが届いた時点の画面で決める（待つ間に一覧へ戻っていることがある）
+    private func reloadUsage(_ trigger: UsageTrigger) async {
         guard let owner = auth.userId, !connectivity.isOffline,
               let usage = try? await environment.tripAI.status(), owner == auth.userId else { return }
         aiUsage = usage
         TripAIEntryMemory().update(for: owner) { $0.usage = usage }
-        bandUsage = TripAIRemainingBand.next(shown: remainingBand, fetched: usage, canGrow: canGrow())
+        let canGrow = Self.bandCanGrow(trigger, cardsMade: aiSuggestions != nil, status: model.status, isOnScreen: isOnScreen)
+        bandUsage = TripAIRemainingBand.next(shown: remainingBand, fetched: usage, canGrow: canGrow)
         bandDecided = true
     }
 
@@ -315,7 +339,7 @@ struct TripPlansView: View {
         make: @escaping @Sendable ([String], [OfficialSpot]) -> [TripAIPlaceChoice] = { TripAIPlaceChoices.make(first: $0, spots: $1) }
     ) async -> [TripAIPlaceChoice] {
         await OffMain.run {
-            let first = TripAIDestination.suggestions(wishlist: spots.filter { wishlist.contains($0.spotId) })
+            let first = TripAIDestination.suggestions(wishlist: spots.filter { wishlist.contains(SavedSpotKey.official($0.slug)) })
             return make(first, spots)
         }
     }
@@ -344,6 +368,17 @@ struct TripPlansView: View {
         if retry { retries += 1 }
         await model.load(environment: environment)
         if retry { retries -= 1 }
+    }
+
+    /// 一覧の「もう一度」
+    private func retryList() {
+        Self.retry(indexEmpty: aiIndex.isEmpty, cards: retryAI, list: { Task { await reload() } })
+    }
+
+    /// 台帳も読めていなければ、カードも一緒に読み直す（引っぱって更新と同じ。「もう一度」を2か所で押させない）
+    nonisolated static func retry(indexEmpty: Bool, cards: () -> Void, list: () -> Void) {
+        if indexEmpty { cards() }
+        list()
     }
 
     private var shownStatus: TripPlansModel.Status { isRetrying ? .failed : model.status }
@@ -394,9 +429,8 @@ struct TripPlansView: View {
         JPStateBand(kind: connectivity.isOffline ? .offline : .partial, title: Self.failedTitle,
                     message: ErrorBanner.defaultMessage,
                     isBusy: isRetrying || model.status == .loading,
-                    actionIdentifier: "trips.retry") {
-            Task { await reload() }
-        }
+                    actionIdentifier: "trips.retry",
+                    action: retryList)
     }
 
     /// 端末に保存した旅（圏外で一覧が読めなくても開ける・板 72c）
@@ -425,9 +459,8 @@ struct TripPlansView: View {
         case .failed:
             // 保存した旅が無いときは、一覧の入る所の真ん中に理由と「もう一度」。**赤にしない**——読めないのは人の誤りではない
             if !savedFirst {
-                ErrorBanner(title: Self.failedTitle, message: ErrorBanner.defaultMessage, isBusy: isRetrying) {
-                    Task { await reload() }
-                }
+                ErrorBanner(title: Self.failedTitle, message: ErrorBanner.defaultMessage, isBusy: isRetrying,
+                            retry: retryList)
             }
         case .loaded:
             if model.plans.isEmpty {
@@ -537,6 +570,11 @@ struct TripPlansView: View {
         }
     }
 
+    /// プランの札の左の枠に渡す観光スポット（日をまたいで並んだ順）。台帳を読んでいる間は nil（印を出さずに待つ）
+    nonisolated static func photos(for plan: TripPlan, lookup: TripPlanText.SpotLookup?, indexFailed: Bool) -> [OfficialSpot]? {
+        TripPlanText.photoSpots(for: plan.days.flatMap(\.items), lookup: lookup, failed: indexFailed)
+    }
+
     /// プランの札（v2 の板 TripPlans: 左に 64 の枠・眉「出発まで 3 日」（近いときだけ）・明朝の題・
     /// 「期間 · N か所」。帰ってきたプランは題を灰にして「帰着済み」）
     private func card(_ plan: TripPlan, face: Bool = true) -> some View {
@@ -545,7 +583,7 @@ struct TripPlansView: View {
         let eyebrow = finished ? nil : TripStyle.departureEyebrow(start: plan.startDate, today: today)
         return HStack(spacing: 14) {
             // 入っている観光スポットの写真の組（4枚まで）。場所が無いか写真の無いプランだけ旗（板 TripPlans）
-            SpotPhotoFrame(spots: TripPlanText.photoSpots(for: plan.days.flatMap(\.items), lookup: spotLookup, failed: aiIndexFailed),
+            SpotPhotoFrame(spots: Self.photos(for: plan, lookup: spotLookup, indexFailed: aiIndexFailed),
                            side: TripStyle.planThumb, corner: JPRadius.field, symbol: "flag", symbolFont: .title3,
                            symbolColor: finished ? WebTheme.text3 : WebTheme.accent, retry: connectivity.isOffline)
             VStack(alignment: .leading, spacing: 3) {

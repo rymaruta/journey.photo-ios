@@ -132,8 +132,13 @@ struct TripAIEntrySection: View {
         } title: {
             Text(s.title).font(JPFont.rowTitle).foregroundStyle(WebTheme.foreground)
         } subtitle: {
-            Text(s.subtitle).font(JPFont.caption).foregroundStyle(WebTheme.text2)
-                .fixedSize(horizontal: false, vertical: true)
+            // 骨組みと同じ1行に収める。長ければ短い文に替え、それでも入らない大きな字のときだけ字を縮める
+            ViewThatFits(in: .horizontal) {
+                ForEach([s.subtitle] + s.shorterSubtitles, id: \.self) { line in
+                    Text(line).font(JPFont.caption).foregroundStyle(WebTheme.text2)
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                }
+            }
         }
     }
 
