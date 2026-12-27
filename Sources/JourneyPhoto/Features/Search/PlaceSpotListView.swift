@@ -57,9 +57,12 @@ struct PlaceSpotListView: View {
 
     /// 開いている先（押した時だけ立つ。行は頁を持たない・`SpotPageTarget`）
     @State private var opened: Opened?
+    /// 直す前の形の「地図で見る」（測り用の枝だけ）
+    @State private var legacyMap: SpotListMap?
+    @State private var legacyShowMap = false
 
     /// 一覧から開く先: 押した行の観光スポットか、「地図で見る」（押したときの一覧の写し）
-    private enum Opened: Hashable {
+    fileprivate enum Opened: Hashable {
         case spot(SpotPageTarget)
         case map(SpotListMap)
 
@@ -95,6 +98,8 @@ struct PlaceSpotListView: View {
     }
 
     var body: some View {
+        let _ = PlaceListProbe.shared.hit("list")
+        let _ = PerfChangeLog.note(Self.self)
         let list = ready ?? SpotListBuild()
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
@@ -136,15 +141,7 @@ struct PlaceSpotListView: View {
                 .accessibilityIdentifier("placeList.map")
             }
         }
-        // 行き先はここに1つだけ（`LazyVStack` の中には置かない）
-        .navigationDestination(item: $opened) { target in
-            switch target {
-            case .spot(let target):
-                SpotPage(spot: target.spot, spots: source, photos: photos, photosKnown: photosKnown)
-            case .map(let map):
-                SpotListMapView(list: map, source: source, photos: photos, photosKnown: photosKnown)
-            }
-        }
+        .modifier(destinations)
         .viewTypeBoundary()
         .onAppear(perform: prepare)
         .task { if spots.isEmpty { await index.load(environment: environment) } }
@@ -180,6 +177,22 @@ struct PlaceSpotListView: View {
         .onChange(of: spots.count) { _, _ in spotsGeneration += 1 }
         .onChange(of: location.state) { _, next in locationChanged(next) }
         .onChange(of: state.sort) { _, sort in SpotListSortStore().save(sort, userId: auth.userId) }
+    }
+
+    /// 行き先（測り用の枝だけ: 直す前は「地図で見る」の `isPresented`、直した形は `item` が1つ）
+    private var destinations: some ViewModifier {
+        PlaceListDestinations(opened: $opened, legacyShowMap: $legacyShowMap) { target in
+            switch target {
+            case .spot(let target):
+                SpotPage(spot: target.spot, spots: source, photos: photos, photosKnown: photosKnown)
+            case .map(let map):
+                SpotListMapView(list: map, source: source, photos: photos, photosKnown: photosKnown)
+            }
+        } legacyMap: {
+            if let legacyMap {
+                SpotListMapView(list: legacyMap, source: source, photos: photos, photosKnown: photosKnown)
+            }
+        }
     }
 
     // MARK: - 頭
@@ -247,7 +260,13 @@ struct PlaceSpotListView: View {
 
     /// いま出している一覧（絞り込みのあと）だけの地図を、この画面の先に開く
     private func openMap(_ rows: [SpotListRules.Row]) {
-        opened = .map(SpotListMap(rows: rows.map(\.spot), kind: kind, state: state, prefectureChip: prefectureChip, source: source))
+        let map = SpotListMap(rows: rows.map(\.spot), kind: kind, state: state, prefectureChip: prefectureChip, source: source)
+        guard !PlaceListProbe.legacy else {
+            legacyMap = map
+            legacyShowMap = true
+            return
+        }
+        opened = .map(map)
     }
 
     private var sortable: Bool {
@@ -445,17 +464,35 @@ struct PlaceSpotListView: View {
             nowRouteEntry(nearestKm: shown.first?.km)
             // 絞っていない県の一覧の頭に「今月いちばん行きたい」3つ（並びの既定は変えない）
             if case .prefecture = kind, state.filter == nil, state.name.isEmpty { wantsTop(shown) }
-            ForEach(Array(shown.enumerated()), id: \.element.id) { i, row in
-                Button { opened = .spot(SpotPageTarget(spot: row.spot)) } label: {
-                    PlaceSpotRow(spot: row.spot, km: showsDistance ? row.km : nil, abroad: kind.isCountry)
-                        .padding(.horizontal, JPSpace.gutter)
+            if PlaceListProbe.legacy {
+                ForEach(Array(shown.enumerated()), id: \.element.id) { i, row in
+                    NavigationLink {
+                        OfficialSpotView(spot: row.spot, spots: source, photos: photos, photosKnown: photosKnown)
+                    } label: {
+                        PlaceSpotRow(spot: row.spot, km: showsDistance ? row.km : nil, abroad: kind.isCountry)
+                            .padding(.horizontal, JPSpace.gutter)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("placeList.row")
+                    .spotWishFlag(row.spot, inset: JPSpace.gutter)
+                    .onAppear {
+                        let next = depth.seen(i, query: depthKey, category: nil)
+                        if next != depth { depth = next }
+                    }
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("placeList.row")
-                .spotWishFlag(row.spot, inset: JPSpace.gutter)
-                .onAppear {
-                    let next = depth.seen(i, query: depthKey, category: nil)
-                    if next != depth { depth = next }
+            } else {
+                ForEach(Array(shown.enumerated()), id: \.element.id) { i, row in
+                    Button { opened = .spot(SpotPageTarget(spot: row.spot)) } label: {
+                        PlaceSpotRow(spot: row.spot, km: showsDistance ? row.km : nil, abroad: kind.isCountry)
+                            .padding(.horizontal, JPSpace.gutter)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("placeList.row")
+                    .spotWishFlag(row.spot, inset: JPSpace.gutter)
+                    .onAppear {
+                        let next = depth.seen(i, query: depthKey, category: nil)
+                        if next != depth { depth = next }
+                    }
                 }
             }
             Text(L("\(shown.count.formatted())か所", shown.count == 1 ? "1 spot" : "\(shown.count.formatted()) spots"))
@@ -484,26 +521,7 @@ struct PlaceSpotListView: View {
                     .padding(.bottom, JPSpace.xs)
                 ForEach(Array(top.enumerated()), id: \.element.slug) { index, entry in
                     if let row = shown.first(where: { $0.spot.slug == entry.slug }) {
-                        Button { opened = .spot(SpotPageTarget(spot: row.spot)) } label: {
-                            HStack(spacing: JPSpace.s) {
-                                Text("\(index + 1)")
-                                    .font(JPFont.rowTitle)
-                                    .foregroundStyle(WebTheme.accent)
-                                    .frame(width: 24)
-                                Text(row.spot.name)
-                                    .font(JPFont.bodyEmphasis)
-                                    .foregroundStyle(WebTheme.foreground)
-                                    .lineLimit(1)
-                                Spacer(minLength: 0)
-                                Text(SpotWants.count(entry.n))
-                                    .font(JPFont.mono(JPTypeScale.footnote, relativeTo: .footnote))
-                                    .foregroundStyle(WebTheme.text2)
-                            }
-                            .frame(minHeight: JPHeight.row)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("spotIndex.wantsTop")
+                        wantsTopRow(row.spot, rank: index + 1, count: entry.n)
                         .viewTypeBoundary()
                     }
                 }
@@ -512,6 +530,43 @@ struct PlaceSpotListView: View {
             .padding(.top, JPSpace.s)
             .padding(.bottom, JPSpace.m)
         }
+    }
+
+    /// 「今月いちばん行きたい」の1行（測り用の枝だけ: 直す前の形と切り替える）
+    @ViewBuilder
+    private func wantsTopRow(_ spot: OfficialSpot, rank: Int, count: Int) -> some View {
+        if PlaceListProbe.legacy {
+            NavigationLink {
+                OfficialSpotView(spot: spot, spots: source, photos: photos, photosKnown: photosKnown)
+            } label: {
+                wantsTopFace(spot, rank: rank, count: count)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("spotIndex.wantsTop")
+        } else {
+            Button { opened = .spot(SpotPageTarget(spot: spot)) } label: { wantsTopFace(spot, rank: rank, count: count) }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("spotIndex.wantsTop")
+        }
+    }
+
+    private func wantsTopFace(_ spot: OfficialSpot, rank: Int, count: Int) -> some View {
+        HStack(spacing: JPSpace.s) {
+            Text("\(rank)")
+                .font(JPFont.rowTitle)
+                .foregroundStyle(WebTheme.accent)
+                .frame(width: 24)
+            Text(spot.name)
+                .font(JPFont.bodyEmphasis)
+                .foregroundStyle(WebTheme.foreground)
+                .lineLimit(1)
+            Spacer(minLength: 0)
+            Text(SpotWants.count(count))
+                .font(JPFont.mono(JPTypeScale.footnote, relativeTo: .footnote))
+                .foregroundStyle(WebTheme.text2)
+        }
+        .frame(minHeight: JPHeight.row)
+        .contentShape(Rectangle())
     }
 
     private var showsDistance: Bool {
@@ -630,10 +685,28 @@ extension PlaceSpotListView {
             ("sortBar", D.type { (v: V, a: Int) in v.sortBar(count: a) }),
             ("content", D.type { (v: V, a: SpotListBuild) in v.content(a) }),
             ("nowRouteEntry", D.type { (v: V, a: Double?) in v.nowRouteEntry(nearestKm: a) }),
+            ("wantsTopRow", D.type { (v: V, a: OfficialSpot) in v.wantsTopRow(a, rank: 1, count: 1) }),
             ("wantsTop", D.type { (v: V, a: [SpotListRules.Row]) in v.wantsTop(a) }),
             ("emptyScope", D.type { (v: V) in v.emptyScope }),
             ("nearDenied", D.type { (v: V) in v.nearDenied }),
             ("prefecturesLink", D.type { (v: V) in v.prefecturesLink }),
         ]
+    }
+}
+
+/// 行き先の付け方の切り替え（測り用の枝だけ）。起動の間は変わらないので、画面は入れ替わらない
+private struct PlaceListDestinations<Page: View, Map: View>: ViewModifier {
+    @Binding var opened: PlaceSpotListView.Opened?
+    @Binding var legacyShowMap: Bool
+    @ViewBuilder let page: (PlaceSpotListView.Opened) -> Page
+    @ViewBuilder let legacyMap: () -> Map
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if PlaceListProbe.legacy {
+            content.navigationDestination(isPresented: $legacyShowMap) { legacyMap() }
+        } else {
+            content.navigationDestination(item: $opened) { page($0) }
+        }
     }
 }

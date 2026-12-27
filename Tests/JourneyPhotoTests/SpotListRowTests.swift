@@ -13,7 +13,7 @@ final class SpotListRowTests: XCTestCase {
     /// **長い一覧の行は、観光スポットの頁を持たない**（2026-12-27、県の一覧から頁を開いた直後に主スレッドが数分返らなかった）。
     /// 頁は、押した所を1つだけ持つ `navigationDestination(item:)` から `SpotPage` で開く
     func testLongListsDoNotBuildSpotPagesPerRow() throws {
-        for path in ["Search/PlaceSpotListView", "Spots/OfficialSpotIndexView", "Map/MapListSheet", "Search/SearchView+Results"] {
+        for path in ["Spots/OfficialSpotIndexView", "Map/MapListSheet", "Search/SearchView+Results"] {
             let code = try AppSources.code("Sources/JourneyPhoto/Features/\(path).swift")
             XCTAssertFalse(code.contains("OfficialSpotView("), "\(path): 行が頁を抱えている")
             // 探すの行き先は `SearchView` の `destination` が1つ持つ

@@ -404,6 +404,42 @@ final class PerfRecorder: @unchecked Sendable {
     }
 }
 
+/// **測り用の枝 `claude/place-list-loop` だけの物（main に入れない）。** 県の一覧から観光スポットの頁を開く所で、
+/// 一覧、行、頁の body と、頁の値を作った回数、「行きたい」が出た時刻を数える。UI テスト `testPlaceListOpenLoop` が、
+/// 主スレッドの記録のファイルから読む（固まって画面の木を読めない時も読める）
+final class PlaceListProbe: @unchecked Sendable {
+    static let shared = PlaceListProbe()
+
+    /// `-JPPlaceListLegacy YES`: 直す前の形（行が頁を抱える、控えは `@State`）で描く
+    static let legacy: Bool = {
+        #if DEBUG
+        return UserDefaults.standard.bool(forKey: "JPPlaceListLegacy")
+        #else
+        return false
+        #endif
+    }()
+
+    private let lock = NSLock()
+    private var names: [String] = []
+    private var counts: [String: (count: Int, firstMs: Int)] = [:]
+
+    func hit(_ name: String) {
+        guard PerfRecorder.shared.isEnabled else { return }
+        let ms = Int(((ProcessInfo.processInfo.systemUptime - PerfRecorder.shared.origin) * 1000).rounded())
+        lock.lock()
+        defer { lock.unlock() }
+        if counts[name] == nil { names.append(name) }
+        counts[name] = ((counts[name]?.count ?? 0) + 1, counts[name]?.firstMs ?? ms)
+    }
+
+    /// `list:12@3400,row:40@3500`（名前:回数@初めの ms。`PerfTimeline` の時計）
+    func summary() -> String {
+        lock.lock()
+        defer { lock.unlock() }
+        return names.map { "\($0):\(counts[$0]?.count ?? 0)@\(counts[$0]?.firstMs ?? 0)" }.joined(separator: ",")
+    }
+}
+
 /// メインスレッドの停止の数え方（画面の表示の刻みの間隔が閾値を超えた回数・最大の間隔）。
 /// 刻みを渡すだけの純粋な型にして、Linux の試験でも確かめる
 struct StallMeter: Equatable {

@@ -78,7 +78,9 @@ ONLY_WHEN_NAMED = ["PerformanceTests/testLaunchTime", "PerformanceTests/testLaun
                    "PerformanceTests/testUsageSurveyProbe",
                    # 2026-11-14（#599 の見直し）: 書きかけの投稿に親しい友達を積んで払ったときの姿を取る（合否なし）。
                    # `screens=testMeasuresUploadStackedSwipe`
-                   "CriticalFlowTests/testMeasuresUploadStackedSwipe"]
+                   "CriticalFlowTests/testMeasuresUploadStackedSwipe",
+                   # 2026-12-27: 県の一覧から頁を開く所を、直す前の形と直した形で交互にくり返す（14分・測り用の枝だけ）
+                   "CriticalFlowTests/testPlaceListOpenLoop"]
 
 # クラスの直下（字下げ4つ）の関数だけを区切りにする。中の入れ子の関数は本体に含める
 MEMBER = re.compile(r"^    (?:@\w+\s+)*(?:(?:private|fileprivate|override|static|final)\s+)*func\s+(\w+)\s*\(", re.M)

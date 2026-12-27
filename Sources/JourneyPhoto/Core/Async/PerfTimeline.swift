@@ -137,6 +137,15 @@ final class PerfTimeline: @unchecked Sendable {
     // MARK: - body の回数
 
     /// `body` を 1 回評価した（`let _ = PerfTimeline.shared.count("body.map")`）。名前は `PerfRecorder` の `hit` と同じ形
+    /// 描き直しの理由のうち、県の一覧から頁を開く所の画面の分（測り用の枝だけ・`PlaceListProbe`）。`名前:回数@0`
+    func placeListReasons() -> String {
+        let views = ["PlaceSpotListView", "PlaceSpotRow", "SpotPage", "OfficialSpotView", "SearchView"].map { "chg.\($0)." }
+        lock.lock()
+        defer { lock.unlock() }
+        return counts.keys.filter { key in views.contains { key.hasPrefix($0) } }.sorted()
+            .map { "\($0.dropFirst(4)):\(counts[$0] ?? 0)@0" }.joined(separator: ",")
+    }
+
     func count(_ name: @autoclosure () -> String) {
         guard isEnabled else { return }
         let key = name()

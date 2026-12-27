@@ -179,9 +179,9 @@ final class PlaceScreensLightweightTests: XCTestCase {
         let code = try AppSources.code("Sources/JourneyPhoto/Features/Spots/OfficialSpotView.swift")
         XCTAssertTrue(code.contains("private var linked: [Photo] { linkedPhotos.photos }"))
         XCTAssertTrue(code.contains("private var linkedHasAuto: Bool { linkedPhotos.hasAuto }"))
-        XCTAssertTrue(code.contains("@StateObject private var memos = Memos()"), "頁の値を作るたびに控えが新しくなる")
-        XCTAssertTrue(code.contains("memos.linked.value(for: key) {"))
-        XCTAssertTrue(code.contains("memos.nearby.value(for: key) { OfficialSpotIndex.nearby(spot, in: spots) }"))
+        XCTAssertTrue(code.contains("@StateObject private var objectMemos = Memos()"), "頁の値を作るたびに控えが新しくなる")
+        XCTAssertTrue(code.contains("objectMemos.linked).value(for: key) {"))
+        XCTAssertTrue(code.contains("objectMemos.nearby).value(for: key) { OfficialSpotIndex.nearby(spot, in: spots) }"))
         XCTAssertEqual(code.components(separatedBy: "OfficialSpotIndex.nearby(").count - 1, 1)
         XCTAssertEqual(code.components(separatedBy: "SpotPhotoLinks.photos(").count - 1, 1)
     }
