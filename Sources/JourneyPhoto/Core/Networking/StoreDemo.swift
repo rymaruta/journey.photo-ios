@@ -324,7 +324,7 @@ enum StoreDemo {
                 "seasonalGuide": s.seasons.map { ["season": $0.0, "text": $0.1] },
                 "timeOfDayGuide": s.times.map { ["time": $0.0, "text": $0.1] },
                 "seasons": s.seasons.map(\.0), "times": s.times.map(\.0),
-                "timeZone": "Asia/Tokyo", "hasImage": true,
+                "timeZone": "Asia/Tokyo", "hasImage": true, "ar": 0.75,  // 同梱の写真は全部 864×1152
             ] as [String: Any]
         }
     }

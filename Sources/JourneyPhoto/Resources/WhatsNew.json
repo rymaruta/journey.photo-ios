@@ -11,6 +11,11 @@
           "detail": { "ja": "マップの「行きたい場所」の一覧で、写真か名前を押すと、その場所のページが開きます。旅行プランに入れる場所は、右の丸を押して選びます。", "en": "In the wishlist on the Map tab, tap a place's photo or name to open its page. To pick places for a trip, tap the circle on the right." }
         },
         {
+          "symbol": "photo",
+          "title": { "ja": "観光スポットの写真を全体で", "en": "See the whole photo of a spot" },
+          "detail": { "ja": "観光スポットのページで、いちばん上の写真を切り取らずに見られます。名前と写真の出典は、写真の下に移りました。", "en": "The photo at the top of a spot's page is no longer cropped. The name and photo credit are now below it." }
+        },
+        {
           "symbol": "mappin.and.ellipse",
           "title": { "ja": "下書きの写真の撮影地を、自動で探します", "en": "Finds places for photos in your drafts" },
           "detail": { "ja": "位置情報の無い写真を下書きに保存すると、撮影地の候補を裏で探します。iPhone の中で分からない写真を AI に見せてよいかは、最初に1回だけ聞きます。候補を出すだけで、勝手に入れません。", "en": "Save a photo without a location as a draft, and the app looks for where it was taken in the background. It asks once before showing photos your iPhone can't place to AI. It only suggests places and fills nothing in for you." }

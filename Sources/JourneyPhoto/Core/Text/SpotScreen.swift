@@ -14,7 +14,7 @@ enum SpotScreen {
     /// 観光スポットの頁の頭に置くもの
     enum Hero: Equatable {
         case photo
-        /// 写真はあるが、詳細（写真の住所）がまだ届いていない。写真と同じ高さの面で待つ
+        /// 写真はあるが、詳細（写真の住所）がまだ届いていない。写真と同じ高さの枠で待つ
         case waiting
         case map
     }
@@ -29,6 +29,31 @@ enum SpotScreen {
 
     /// 写真の住所を待つ上限（秒）。過ぎたら地図を出す（届けば写真に替わる）
     static let heroWaitSeconds: Double = 4
+
+    /// 頭の写真の枠の形。頁を開いた時に決めて、その頁を開いている間は変えない（詳細や新しい索引が後から届いても、
+    /// 下の字とボタンを動かさない）
+    struct HeroShape: Equatable {
+        let spotId: String
+        /// 写真の縦横比（幅 ÷ 高さ）。分からないまま開いたら nil（`heroFallbackRatio` の枠）
+        let ratio: Double?
+    }
+
+    /// 決めてある形があればそれ、無ければ今分かっている形（別の場所の形は使わない）
+    static func heroShape(pinned: HeroShape?, spot: OfficialSpot) -> HeroShape {
+        if let pinned, pinned.spotId == spot.spotId { return pinned }
+        return HeroShape(spotId: spot.spotId, ratio: spot.knownPhotoRatio)
+    }
+
+    /// 頭の写真の枠の高さの上限。縦長の写真はこの高さに全体を収め、左右を黒く空ける
+    static let heroMaxHeight: Double = 460
+    /// 縦横比の分からない写真の枠（3 対 2）
+    static let heroFallbackRatio: Double = 1.5
+
+    /// 頭の写真の枠の高さ。幅は画面いっぱい、高さは写真の形どおり（2026-12-27 owner 承認: 切らずに全体を見せる）
+    static func heroHeight(width: Double, ratio: Double?) -> Double {
+        guard width.isFinite, width > 0 else { return 0 }
+        return min(heroMaxHeight, width / (LenientPhotoRatio(ratio).value ?? heroFallbackRatio))
+    }
 
     /// 「1/10」。**数えた数だけ**（紐づいた公開写真の枚数そのもの）。
     ///
@@ -198,6 +223,11 @@ enum SpotScreen {
                          : L("\(photoCount)枚の写真", photoCount == 1 ? "1 photo" : "\(photoCount) photos"))
         }
         return parts.joined(separator: "\u{2002}")
+    }
+
+    /// 上の行がなりうる、いちばん長い文（場所を取るためだけに使う）。写真の一覧を持たない頁（`hasList` が false）には枚数が付かない
+    static func longestSubtitle(region: String?, hasList: Bool) -> String {
+        subtitle(region: region, photoCount: hasList ? 0 : nil)
     }
 
     /// 写真がまだ0枚の撮影スポットに添える誘い（数の代わり）。地図の一覧の行・スポットの見出しで同じ言葉
