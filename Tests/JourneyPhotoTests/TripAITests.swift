@@ -177,7 +177,7 @@ final class TripAITests: XCTestCase {
 
     /// 画面の文に「・」「·」の区切りと「撮りどき」「捨てる」を使わない（CLAUDE.md の言葉の決まり）
     func testWordingRules() throws {
-        for file in ["Core/Text/TripAI.swift", "Core/Text/TripAIAsk.swift", "Features/Trips/AI/TripAIViews.swift",
+        for file in ["Core/Text/TripAI.swift", "Core/Text/TripAIAsk.swift", "Features/Trips/AI/TripAIViews.swift", "Features/Trips/AI/TripAIEntrySection.swift",
                      "Features/Trips/AI/TripAICard.swift", "Features/Trips/AI/TripAIJobs.swift", "Features/Trips/AI/TripAIRunner.swift"] {
             let src = try AppSources.text("Sources/JourneyPhoto/" + file)
             let shown = src.components(separatedBy: "L(\"").dropFirst().map { $0.components(separatedBy: "\"").first ?? "" }
@@ -215,7 +215,7 @@ final class TripAITests: XCTestCase {
 
     func testSuggestionsComeFromWishlistPrefectureWithThreeOrMore() throws {
         let rows = try ledger()
-        let wished: Set<String> = ["sp_kenrokuen", "sp_kanazawa-castle", "sp_higashi-chaya", "sp_owakudani"]
+        let wished: Set<String> = ["SPOT-kenrokuen", "SPOT-kanazawa-castle", "SPOT-higashi-chaya", "SPOT-owakudani"]
         let november = Date(timeIntervalSince1970: 1_794_700_000)   // 2026-11
         let cards = TripAISuggestion.make(spots: rows, wishlist: wished, now: november)
         let first = try XCTUnwrap(cards.first)
@@ -242,11 +242,11 @@ final class TripAITests: XCTestCase {
             try spot("d1", prefecture: "京都府", seasons: ["spring"]),
         ]
         // 1. 頼みの文に地名があればそれ（行きたい場所より先）
-        let text = try XCTUnwrap(TripAIAutoPlace.choose(text: "香川でうどん", spots: rows, wishlist: ["sp_c1"], now: november))
+        let text = try XCTUnwrap(TripAIAutoPlace.choose(text: "香川でうどん", spots: rows, wishlist: ["SPOT-c1"], now: november))
         XCTAssertEqual(text.source, .text)
         XCTAssertEqual(text.prefectures, ["香川県"])
         // 2. 行きたい場所の多い県
-        let wished = try XCTUnwrap(TripAIAutoPlace.choose(text: "", spots: rows, wishlist: ["sp_b1", "sp_b2", "sp_a1"], now: november))
+        let wished = try XCTUnwrap(TripAIAutoPlace.choose(text: "", spots: rows, wishlist: ["SPOT-b1", "SPOT-b2", "SPOT-a1"], now: november))
         XCTAssertEqual(wished.source, .wishlist)
         XCTAssertEqual(wished.prefectures, ["香川県"])
         XCTAssertEqual(wished.place, "香川")

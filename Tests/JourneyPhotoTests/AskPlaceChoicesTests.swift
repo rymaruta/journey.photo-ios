@@ -43,7 +43,7 @@ final class AskPlaceChoicesTests: XCTestCase {
                      try AIQuality1123Tests.spot("b", name: "B", prefecture: "京都府", city: "京都市")]
         let chiba = try AIQuality1123Tests.spot("c", name: "C")
         let record = Record()
-        let made = await TripPlansView.makePlaceChoices(wishlist: ["sp_a", "sp_b", "sp_c"], spots: kyoto + [chiba]) { first, spots in
+        let made = await TripPlansView.makePlaceChoices(wishlist: ["SPOT-a", "SPOT-b", "SPOT-c"], spots: kyoto + [chiba]) { first, spots in
             record.add(first, onMain: Thread.isMainThread)
             XCTAssertEqual(spots.count, 3, "台帳の全部を渡していない")
             return [TripAIPlaceChoice(label: "京都", prefectures: first, cities: [])]
@@ -58,7 +58,7 @@ final class AskPlaceChoicesTests: XCTestCase {
     func testTripPlansDefaultMakerKeepsTheSameChoices() async throws {
         let spots = [try AIQuality1123Tests.spot("a", name: "A", prefecture: "京都府", city: "京都市"),
                      try AIQuality1123Tests.spot("c", name: "C")]
-        let made = await TripPlansView.makePlaceChoices(wishlist: ["sp_a"], spots: spots)
+        let made = await TripPlansView.makePlaceChoices(wishlist: ["SPOT-a"], spots: spots)
         XCTAssertEqual(made, TripAIPlaceChoices.make(first: TripAIDestination.suggestions(wishlist: [spots[0]]), spots: spots))
     }
 
