@@ -33,7 +33,7 @@ struct GroupDetailView: View {
     @State private var notice: String?
     @State private var showRename = false
     @State private var renameText = ""
-    /// 名前を断られた理由（言葉の判定・2026-11-26）。名前の欄を、打った名前のまま開き直して上に出す
+    /// 名前を送れなかった理由（言葉の判定・通信の失敗・2026-12-28）。名前の欄を、打った名前のまま開き直して上に出す
     @State private var renameProblem: String?
     @State private var showAdd = false
     @State private var confirmLeave = false
@@ -364,22 +364,43 @@ struct GroupDetailView: View {
         onChange(m)
     }
 
-    private func rename(_ raw: String) async {
+    /// 名前を送った結果
+    enum RenameOutcome: Equatable {
+        case saved(GroupMembership?)
+        /// 送れなかった理由（名前の欄を、打った名前のまま開き直して上に出す）
+        case failed(String)
+    }
+
+    static func sendName(_ raw: String, groupId: String, service: GroupService) async -> RenameOutcome {
         let trimmed = String(raw.trimmingCharacters(in: .whitespacesAndNewlines).prefix(GroupRules.nameMax))
+        do {
+            return .saved(try await service.rename(groupId, to: trimmed.isEmpty ? nil : trimmed).membership)
+        } catch {
+            let rejected = APIError.isContentRejected(error)
+            return .failed(GroupText.message(for: error, fallback: rejected ? APIError.contentRejectedText()
+                                                                 : L("名前を変えられませんでした", "Couldn't rename")))
+        }
+    }
+
+    private func rename(_ raw: String) async {
         guard !working else { return }
+        let pressed = Date()
         working = true
         defer { working = false }
         errorMessage = nil
-        do {
-            let detail = try await environment.groups.rename(groupId, to: trimmed.isEmpty ? nil : trimmed)
-            if let m = detail.membership { apply(m) }
-        } catch where APIError.isContentRejected(error) {
-            // 言葉の判定の断り: 打った名前を消さずに欄を開き直す（打ち直させない）
+        switch await Self.sendName(raw, groupId: groupId, service: environment.groups) {
+        case .saved(let m):
+            if let m { apply(m) }
+        case .failed(let reason):
+            // 打った名前を消さずに欄を開き直す（打ち直させない）。待っている間に別の窓を開いていたら、その上には開かず一言だけ
+            await NameFieldRetry.waitUntilClosed(since: pressed)
+            guard !showRename, !showAdd, !confirmLeave, !showReport, removeTarget == nil, profileTarget == nil else {
+                errorMessage = reason
+                return
+            }
             renameText = raw
-            renameProblem = GroupText.message(for: error, fallback: APIError.contentRejectedText())
+            renameProblem = reason
             showRename = true
-        } catch {
-            errorMessage = GroupText.message(for: error, fallback: L("名前を変えられませんでした", "Couldn't rename"))
         }
     }
 

@@ -20,7 +20,8 @@ struct AlbumsView: View {
     @State private var showRename = false
     @State private var renamingId = ""
     @State private var renameTitle = ""
-    /// 名前を断られた理由（言葉の判定・2026-11-26）。名前の欄を、打った名前のまま開き直して上に出す（作る・名前を変える）
+    /// 名前を送れなかった理由（言葉の判定・通信の失敗・2026-12-28）。名前の欄を、打った名前のまま開き直して上に出す
+    /// （作る・名前を変える）
     @State private var nameProblem: String?
     /// 消す前の確認。**表示と対象を別々に持つ**（名前変更と同じ理由——
     /// ダイアログが閉じる合図で対象を nil にすると、「消す」の中身が走るときに
@@ -103,12 +104,16 @@ struct AlbumsView: View {
             Button(Labels.Common.save) {
                 let id = renamingId
                 let title = renameTitle
+                let pressed = Date()
                 Task {
-                    // 言葉の判定で断られたら、打った名前のまま開き直す
+                    // 送れなかったら、打った名前のまま開き直す
                     if let problem = await model.rename(id, title: title, environment: environment) {
-                        renameTitle = title
-                        nameProblem = problem
-                        showRename = true
+                        await reopen(problem, since: pressed) {
+                            // 待っている間に別のアルバムの欄を開いていたかもしれないので、対象も戻す
+                            renamingId = id
+                            renameTitle = title
+                            showRename = true
+                        }
                     }
                 }
             }
@@ -611,6 +616,17 @@ struct AlbumsView: View {
         }
     }
 
+    /// 名前の欄を、理由を添えて開き直す。待っている間に別の窓を開いていたら、その上には開かず一覧の知らせで言う
+    private func reopen(_ problem: String, since pressed: Date, open: () -> Void) async {
+        await NameFieldRetry.waitUntilClosed(since: pressed)
+        guard !showRename, !showCreate, !showJoin, !showDelete, !showInviteAsk, openedToken == nil else {
+            model.flash(problem)
+            return
+        }
+        nameProblem = problem
+        open()
+    }
+
     @ViewBuilder
     private var joinAlertButtons: some View {
         TextField(L("リンクか招待コード", "Link or invite code"), text: $inviteText)
@@ -626,12 +642,12 @@ struct AlbumsView: View {
             guard !model.isCreating else { return }
             let title = newTitle
             newTitle = ""
+            let pressed = Date()
             Task {
-                // 言葉の判定で断られたら、打った名前のまま開き直す（打ち直させない）
+                // 送れなかったら、打った名前のまま開き直す（打ち直させない）
                 if let problem = await model.create(title: title, environment: environment) {
                     newTitle = title
-                    nameProblem = problem
-                    showCreate = true
+                    await reopen(problem, since: pressed) { showCreate = true }
                 }
             }
         }
@@ -662,6 +678,8 @@ final class AlbumsViewModel: ObservableObject {
         let message: String
     }
 
+    /// 一覧を一度でも読めたか。読めていないうちは「作る前に無かったアルバム」を見分けられない
+    private var hasLoaded = false
     /// 何回目の読み込みか。**古い読み込みの返事が新しい返事を上書きしない**
     private var loadGeneration = 0
     /// この画面で書いた分。**読み込んだ一覧に重ねる**（`AlbumMerge`）
@@ -677,6 +695,7 @@ final class AlbumsViewModel: ObservableObject {
     func forget() {
         era += 1
         loadGeneration += 1
+        hasLoaded = false
         albums = []
         writes = AlbumMerge.Writes()
         inviteWorking = []
@@ -718,6 +737,7 @@ final class AlbumsViewModel: ObservableObject {
             guard generation == loadGeneration else { return }
             writes = AlbumMerge.settled(writes, loaded: list)
             albums = AlbumMerge.merge(loaded: list, writes: writes)
+            hasLoaded = true
             isLoading = false
         } catch is CancellationError {
             // 取り消された（画面を離れた・引き下げの途中で描き直された）。失敗と言わない
@@ -730,8 +750,10 @@ final class AlbumsViewModel: ObservableObject {
         }
     }
 
-    /// 作る。**言葉の判定で断られたら、その理由を返す**（画面が名前の欄を打った名前のまま開き直す・2026-11-26）。
-    /// それ以外の失敗は今までどおり知らせ（`flash`）に出して nil
+    /// 作る。**送れなかったら、その理由を返す**（画面が名前の欄を打った名前のまま開き直す・2026-12-28 に通信の失敗へも広げた）。
+    ///
+    /// 時間切れなどでは、サーバーでは出来ていることがある。そのまま欄を開き直すと、押し直しで同じアルバムが2つできるので、
+    /// 先に一覧を読み直し、作る前に無かった同じ名前のアルバムがあれば、作れたことにする
     @discardableResult
     func create(title: String, environment: AppEnvironment) async -> String? {
         guard !isCreating else { return nil }
@@ -741,32 +763,49 @@ final class AlbumsViewModel: ObservableObject {
         isCreating = true
         defer { isCreating = false }
         let myEra = era
+        let before: Set<String>? = hasLoaded ? Set(albums.map(\.id)).union(writes.deleted) : nil
         do {
             let album = try await environment.albums.create(title: trimmed)
             guard myEra == era else { return nil }
-            writes.created.append(.init(value: album, at: Date()))
-            // 🔴 **既に並んでいれば足さない。** 作っている間に始めた読み込みが先に返ると、
-            // 作ったアルバムはもう一覧に居る。そこへ足すと同じ id が2つ並んでいた
-            // （ForEach の id が重なる）
-            albums.removeAll { $0.id == album.id }
-            albums.insert(album, at: 0)
+            adopt(album)
             return nil
         } catch {
             guard myEra == era else { return nil }
-            if let problem = Self.nameProblem(error) { return problem }
-            flash((error as? LocalizedError)?.errorDescription ?? L("作れませんでした", "Couldn't create"))
-            return nil
+            if let before, NameFieldRetry.mayHaveSucceeded(error) {
+                let service = environment.albums
+                let list = await AsyncTimeout.firstWithin(seconds: Self.recheckSeconds) { try? await service.list() }
+                guard myEra == era else { return nil }
+                if let made = NameFieldRetry.created(title: trimmed, before: before, in: list ?? []) {
+                    adopt(made)
+                    return nil
+                }
+            }
+            return Self.nameProblem(error, fallback: L("作れませんでした", "Couldn't create"))
         }
     }
 
-    /// 名前の欄を開き直して出す理由（言葉の判定の断りだけ）。ほかの失敗は nil
-    nonisolated static func nameProblem(_ error: Error) -> String? {
-        APIError.isContentRejected(error) ? APIError.contentRejectedText() : nil
+    /// 作れたかを確かめる読み直しを待つ長さ（電波の悪い所で、開き直しをこれ以上待たせない）
+    private static let recheckSeconds: Double = 8
+
+    /// 作ったアルバムを一覧の頭に足す
+    private func adopt(_ album: Album) {
+        writes.created.append(.init(value: album, at: Date()))
+        // 🔴 **既に並んでいれば足さない。** 作っている間に始めた読み込みが先に返ると、
+        // 作ったアルバムはもう一覧に居る。そこへ足すと同じ id が2つ並んでいた
+        // （ForEach の id が重なる）
+        albums.removeAll { $0.id == album.id }
+        albums.insert(album, at: 0)
+    }
+
+    /// 名前の欄を開き直して出す理由（言葉の判定の断りも、通信の失敗も）
+    nonisolated static func nameProblem(_ error: Error, fallback: String) -> String {
+        if APIError.isContentRejected(error) { return APIError.contentRejectedText() }
+        return (error as? LocalizedError)?.errorDescription ?? fallback
     }
 
     /// 名前を変える。**画面はサーバーが受けてから直す**
     /// （先に直すと、断られたときに画面だけ新しい名前になる）。
-    /// 言葉の判定で断られたら、その理由を返す（`create` と同じ）
+    /// 送れなかったら、その理由を返す（`create` と同じ。名前を変えるのは二度送っても同じなので、読み直さない）
     @discardableResult
     func rename(_ id: String, title: String, environment: AppEnvironment) async -> String? {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -786,10 +825,7 @@ final class AlbumsViewModel: ObservableObject {
             return nil
         } catch {
             guard myEra == era else { return nil }
-            if let problem = Self.nameProblem(error) { return problem }
-            flash((error as? LocalizedError)?.errorDescription
-                ?? L("名前を変えられませんでした", "Couldn't rename"))
-            return nil
+            return Self.nameProblem(error, fallback: L("名前を変えられませんでした", "Couldn't rename"))
         }
     }
 
