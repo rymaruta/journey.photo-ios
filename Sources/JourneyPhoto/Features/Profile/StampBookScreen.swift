@@ -506,6 +506,7 @@ struct StampBookPageView: View {
         }
         .sheet(item: $opened) { stamp in
             StampDetailSheet(stamp: stamp, spot: spots.first { $0.spotId == stamp.spotId }, spots: spots)
+                .sheetToasts(tabMoves: false)
                 .jpSheetDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }

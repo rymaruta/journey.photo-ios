@@ -13,6 +13,17 @@
       ]
     },
     {
+      "version": "1.6.27",
+      "date": "2026-12-28",
+      "items": [
+        {
+          "symbol": "plus.circle",
+          "title": { "ja": "写真がまだ無い画面から、すぐ投稿へ", "en": "Post right from empty screens" },
+          "detail": { "ja": "お知らせ、乗車券の写真選び、手持ちのラベルがまだ空のとき、その場から写真を投稿できます。「行きたい」などを押した結果の知らせも、隠れずに見えるようになりました。", "en": "When Activity, your ticket photos, or your label pocket is empty, you can post a photo right there. Messages about saving a place no longer hide behind the screen." }
+        }
+      ]
+    },
+    {
       "version": "1.6.26",
       "date": "2026-12-27",
       "items": [

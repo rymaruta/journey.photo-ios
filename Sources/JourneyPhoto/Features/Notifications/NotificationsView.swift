@@ -208,8 +208,8 @@ struct NotificationsView: View {
     /// **「1件も無い」と「この種類が無い」を分ける**
     ///
     /// **v2（2026-10-14・Components 06）: 共通の `EmptyState`**（明朝 20 の見出し → 15 の text-2）。
-    /// 板の空の状態にある「写真を投稿する」の主ボタンと季節のスポット2件は置かない
-    /// ——お知らせはシートで開き、投稿は下の札の「投稿」が持ち場（同じ入口を2つ作らない）
+    /// 2026-12-26 判断: 板の「写真を投稿する」を、1件も無いときだけ置く。シートは下の札を隠すので、同じ入口は見えていない。
+    /// 押すとお知らせを閉じてから投稿の画面が開く。「この種類が無い」側は、すぐ上に「すべて」があるので置かない
     private var emptyState: some View {
         let total = Self.emptyIsTotal(rows: model.rows, blocked: hidden.blockedUserIds)
         return EmptyState(icon: "bell", title: total
@@ -219,7 +219,10 @@ struct NotificationsView: View {
                        ? L("写真を投稿すると、いいねやコメント、フォローがここに届きます。",
                            "Likes, comments and follows on your photos will show up here.")
                        : L("「すべて」に戻すと、ほかの種類のお知らせが見られます。",
-                           "Switch back to All to see other activity."))
+                           "Switch back to All to see other activity."),
+                   actionTitle: total ? MyPageEmpty.postTitle : nil, actionIdentifier: "notifications.emptyPost") {
+            TabRouter.shared.openPost(.photo)
+        }
         .padding(.top, JPSpace.xl)
     }
 

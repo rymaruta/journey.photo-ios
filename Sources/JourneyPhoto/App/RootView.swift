@@ -1451,6 +1451,7 @@ struct RootView: View {
             }
             .sheet(isPresented: $showMenu, onDismiss: { tabRouter.menuSheetClosed() }) {
                 NavigationStack { SiteMenuView() }
+                    .sheetToasts(bottom: ToastPlacement.base)
             }
             // お知らせを閉じたら数え直す（タブではなくシートになったので）
             .sheet(isPresented: $showNotifications, onDismiss: { Task { await refreshUnread(keepOnFailure: true) } }) {
@@ -1668,8 +1669,8 @@ struct RootView: View {
                 guard let kind = tabRouter.takePendingPost(),
                       PostRequestGate.opens(busy: postScreensShown) else { return }
                 // 会話の「＋」の「写真を投稿する」など、受信箱やお知らせの中から来た回は、そのシートを閉じてから開く
-                // （2026-12-25。前はシートの上に出せず、何も起きないまま旗だけ残った）
-                guard !showMessages, !showNotifications else {
+                // （2026-12-25。前はシートの上に出せず、何も起きないまま旗だけ残った）。メニューや、閉じている途中の全画面も同じ
+                guard !showMessages, !showNotifications, !ModalProbe.isPresenting() else {
                     choosePostAfterHeaderSheets(kind)
                     return
                 }
@@ -1719,13 +1720,19 @@ struct RootView: View {
     /// 受信箱とお知らせのシートを閉じ、閉じきってから投稿の画面を開く
     private func choosePostAfterHeaderSheets(_ kind: PostEntry) {
         Task { @MainActor in
-            guard await TabRouter.waitUntilFree(closing: { closeHeaderSheetsIfAlone() }, isFree: { postScreensAreFree() }) else {
+            guard await TabRouter.waitUntilFree(closing: { closeSheetsForPost() }, isFree: { postScreensAreFree() }) else {
                 toasts.show(L("投稿の画面を開けませんでした。もう一度お試しください",
                               "Couldn\u{2019}t open the post screen. Please try again."), kind: .failure)
                 return
             }
             choosePost(kind)
         }
+    }
+
+    /// 投稿の画面の前に、見出しから開いたシートを閉じる（上に別の画面が重なっている間は閉じない）
+    private func closeSheetsForPost() {
+        closeHeaderSheetsIfAlone()
+        if !ModalProbe.isStacked() { showMenu = false }
     }
 
     /// 下書きを開く。ほかの投稿の画面・シートが出ている間は少し待つ（最大およそ3秒・出ないままなら開かない——
@@ -2005,6 +2012,7 @@ struct RootView: View {
                                     set: { if !$0 { tripAIJobs.openPlanId = nil } })) {
             if let planId = tripAIJobs.openPlanId {
                 NavigationStack { TripAIOpenView(planId: planId) }
+                    .sheetToasts(tabMoves: false)
             }
         }
         // メニューの「マイページ」が押されたら、マイページの札へ移る

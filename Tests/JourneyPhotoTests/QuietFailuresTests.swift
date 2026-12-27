@@ -88,6 +88,14 @@ final class QuietFailuresTests: XCTestCase {
         XCTAssertEqual(loaded.selected, "p2")
     }
 
+    /// 「写真を投稿する」を勧めて「この写真を乗車券にする」を隠すのは、読めて0枚のときだけ（読み込み中と失敗では隠さない）
+    func testCardPickIsEmptyOnlyWhenLoaded() throws {
+        XCTAssertTrue(PassCardLoad.isEmpty(loading: false, failed: false, photos: []))
+        XCTAssertFalse(PassCardLoad.isEmpty(loading: true, failed: false, photos: []), "読み込み中を0枚と言う")
+        XCTAssertFalse(PassCardLoad.isEmpty(loading: false, failed: true, photos: []), "読めなかったのを0枚と言う")
+        XCTAssertFalse(PassCardLoad.isEmpty(loading: false, failed: false, photos: [try photo("p1")]))
+    }
+
     /// 失敗の時は読み直しのボタン（`ErrorBanner` の retry）を出す
     func testCardPickShowsRetryOnFailure() throws {
         let view = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassCardPickView.swift")

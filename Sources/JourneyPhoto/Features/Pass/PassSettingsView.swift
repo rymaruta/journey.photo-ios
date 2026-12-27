@@ -255,7 +255,8 @@ struct PassSettingsView: View {
             // 居住地が無い訳のときは、押すとプロフィールの編集を開く（その場で入れられる）
             if pass.settings.mode == .traveling, let reason = travelUnknownReason {
                 if pass.homePrefecture == nil {
-                    NavigationLink { ProfileEditView() } label: {
+                    // メニューのシートの中から来ることがあり、「写真を投稿する」で移るとメニューごと閉じて、保存していない編集が消える
+                    NavigationLink { ProfileEditView().environment(\.tabMovesReachable, false) } label: {
                         travelWarning(reason, opens: true)
                     }
                     .buttonStyle(.plain)
