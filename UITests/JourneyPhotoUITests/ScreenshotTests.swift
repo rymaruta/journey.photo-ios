@@ -12039,6 +12039,15 @@ final class ScreenshotTests: JPUITestCase {
         return element.exists && isClear()
     }
 
+    /// 画面の中に在って押せるか。シートが動いている途中や画面の外の要素は、押す点が決まらず `isHittable` を読むだけで
+    /// 試験が落ちる（2026-12-25 の run 51751206553、2026-12-27 の run 52049269126）。枠が画面の中に入ってから読む
+    private func isHittableOnScreen(_ app: XCUIApplication, _ element: XCUIElement) -> Bool {
+        guard element.exists else { return false }
+        let frame = element.frame
+        guard !frame.isEmpty, app.windows.firstMatch.frame.contains(CGPoint(x: frame.midX, y: frame.midY)) else { return false }
+        return element.isHittable
+    }
+
     /// 要素が押せるまで短い引きで送る（上限あり）
     private func scrollUntilHittable(_ app: XCUIApplication, _ element: XCUIElement, limit: Int = 8) {
         var pushes = 0
@@ -12409,6 +12418,8 @@ final class ScreenshotTests: JPUITestCase {
             shoot(app, "63e-ストーリー（作者の顔に輪が無い）")
             return
         }
+        // 「ひとことの候補」の裏でも押せると返る（run 52056160280 は候補の「行ってみたいです」に当たった）
+        guard expect(revealAboveComposer(app, ring), "コメントの帯より上の輪", app) else { return }
         note("2-before-ring (押す輪: \(ring.label))")
         ring.tap()
         Thread.sleep(forTimeInterval: 3)
@@ -14714,10 +14725,8 @@ final class ScreenshotTests: JPUITestCase {
         ring.tap()
         Thread.sleep(forTimeInterval: 3)
         let viewPhoto = app.buttons["story.viewer.sharedPhoto"].firstMatch
-        if !viewPhoto.waitForExistence(timeout: 3) {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.45)).tap()
-        }
-        guard expect(viewPhoto.waitForExistence(timeout: 10), "紹介のストーリーの「写真を見る」", app) else { return }
+        // 叩かずに2本目へ送られるのを待つ（`testCapturesSharedPhotoStory` と同じ。叩くと2本目を飛ばすことがある）
+        guard expect(viewPhoto.waitForExistence(timeout: 25), "紹介のストーリーの「写真を見る」", app) else { return }
         viewPhoto.tap()
         guard expect(app.buttons["photo.like"].firstMatch.waitForExistence(timeout: 20), "シートの写真の詳細", app) else { return }
         Thread.sleep(forTimeInterval: 2)
@@ -14741,8 +14750,7 @@ final class ScreenshotTests: JPUITestCase {
         // （下に積んだ詳細にも同じ1つの記録の目印があるが、閲覧画面の裏で UI テストの木に出るかは確かめていない）
         let rawNow = probe.exists ? probe.value as? String : nil
         // シートが閉じて、閲覧画面の「写真を見る」がまた押せるまで
-        let back = XCTWaiter().wait(for: [XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "hittable == true"), object: viewPhoto)], timeout: 6) == .completed
+        let back = pollUntil(timeout: 10, what: "シートが閉じて「写真を見る」が押せる") { isHittableOnScreen(app, viewPhoto) }
         Thread.sleep(forTimeInterval: 0.5)
         let rawLater = probe.exists ? probe.value as? String : nil
         let raw = rawLater ?? rawNow ?? "読めない"
@@ -14784,14 +14792,7 @@ final class ScreenshotTests: JPUITestCase {
         guard expect(author.waitForExistence(timeout: 10) && author.isHittable, "ストーリーの作者の名前", app) else { return }
         author.tap()
         let cell = app.buttons["profile.photo"].firstMatch
-        // シートが出ている途中や画面の外のマスは、押す点が決まらず `isHittable` を読むだけで落ちる
-        // （2026-12-25 の run 51751206553）。枠が画面の中に入ってから読む
-        func cellIsReady() -> Bool {
-            guard cell.exists else { return false }
-            let frame = cell.frame
-            guard !frame.isEmpty, app.windows.firstMatch.frame.contains(CGPoint(x: frame.midX, y: frame.midY)) else { return false }
-            return cell.isHittable
-        }
+        func cellIsReady() -> Bool { isHittableOnScreen(app, cell) }
         _ = cell.waitForExistence(timeout: 5)
         waitUntilStill(cell)
         var pushes = 0
