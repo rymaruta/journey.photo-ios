@@ -1,0 +1,231 @@
+import Foundation
+import AVFoundation
+
+/// 音の場（`AVAudioSession`）の切り替えを、画面を動かす列（main）の外で、頼んだ順に1つずつ行う部品（2026-12-28・1.6.35）。
+///
+/// 場の切り替えは、端末の音声の仕組みが詰まると返ってこないことがある（Mac の試験で約50秒）。main で呼ぶと、その間
+/// 画面が固まる。場を触るのはこの部品だけにし、曲（`MusicPreviewPlayer`）と「見どころを聞く」（`SpotTalkVoice`）が使う。
+///
+/// - 頼む側は、返事（`Outcome`）が来てから音を出す。前の「返す」が残っていても、列の順に「返す → 取る → 鳴らす」と
+///   なるので、遅れた「返す」が新しい音を止めない
+/// - まだ始まっていない準備は `AudioClaim.close()` で、まだ始まっていない「返す」は `keep()` で取りやめられる
+/// - `limit` 秒待っても返事が無ければ、できなかったことにして知らせる（再生中の印だけが残らないように）
+@MainActor
+final class AudioScene {
+
+    /// 単体テストの間は本物の場を触らない（試験の速さと結果が、その Mac の音声の仕組みに左右されないように）
+    static let shared = AudioScene(driver: UnitTestRun.isRunning() ? QuietAudioScene() : DeviceAudioScene())
+
+    /// 何のために場を取るか
+    enum Use: Sendable {
+        /// 曲の試聴（ほかのアプリの音は止まる。消音スイッチに従わない）
+        case song
+        /// 声（ほかのアプリの音は小さくする）。前の形を控えておき、返すときに戻す
+        case talk
+        /// 場はそのまま使う。先に頼まれた切り替えが済むのを待つだけ
+        case asIs
+    }
+
+    enum Outcome: Equatable, Sendable {
+        /// 鳴らしてよい。`overOthers` は、声を重ねる前にほかのアプリの音が鳴っていたか
+        case ready(overOthers: Bool)
+        /// 取れなかった、または返事が来なかった
+        case failed
+    }
+
+    /// 場の返し方
+    enum Return: Sendable {
+        /// 返す（ほかのアプリの音楽が戻る）
+        case release
+        /// 返してから、控えた形に戻す
+        case releaseAndRestore
+        /// 使っている音があるので返さず、控えた形にだけ戻す
+        case restore
+        /// 曲が使っているので返さず、曲の形にする
+        case handToSong
+    }
+
+    private let driver: any AudioSceneDriving
+    private let limit: Duration
+    private let queue = DispatchQueue(label: "JourneyPhoto.AudioScene", qos: .userInitiated)
+    /// まだ始まっていない「返す」の札（`keep` でまとめて取りやめる）
+    private var releases = AudioClaim()
+
+    init(driver: any AudioSceneDriving, limit: Duration = .seconds(8)) {
+        self.driver = driver
+        self.limit = limit
+    }
+
+    /// 場を取る。返事は main に1回だけ届く（札を閉じたら届かない）
+    @discardableResult
+    func prepare(_ use: Use, answer: @escaping @MainActor @Sendable (Outcome) -> Void) -> AudioClaim {
+        keep()
+        let claim = AudioClaim()
+        let driver = driver
+        let limit = limit
+        let watch = Task { @MainActor in
+            guard (try? await Task.sleep(for: limit)) != nil else { return }
+            if claim.close() { answer(.failed) }
+        }
+        queue.async {
+            defer { watch.cancel() }
+            guard claim.isOpen else { return }
+            let outcome = Self.take(use, with: driver)
+            Task { @MainActor in
+                if claim.close() { answer(outcome) }
+            }
+        }
+        return claim
+    }
+
+    /// 場を返す。返せたら true（`keep` で取りやめた、または断られたら false）
+    func giveBack(_ how: Return) async -> Bool {
+        let claim = releases
+        let driver = driver
+        return await withCheckedContinuation { answer in
+            queue.async { answer.resume(returning: Self.giveBack(how, claim: claim, with: driver)) }
+        }
+    }
+
+    /// 場を使い続ける。まだ始まっていない「返す」を取りやめる
+    func keep() {
+        releases.close()
+        releases = AudioClaim()
+    }
+
+    // MARK: 列の上で動く所
+
+    nonisolated private static func take(_ use: Use, with driver: any AudioSceneDriving) -> Outcome {
+        var overOthers = false
+        switch use {
+        case .asIs:
+            return .ready(overOthers: false)
+        case .song:
+            driver.setShape(.song)
+        case .talk:
+            overOthers = driver.isOtherAudioPlaying
+            driver.keepShape()
+            driver.setShape(.talk)
+        }
+        do { try driver.activate() } catch { return .failed }
+        return .ready(overOthers: overOthers)
+    }
+
+    nonisolated private static func giveBack(_ how: Return, claim: AudioClaim, with driver: any AudioSceneDriving) -> Bool {
+        switch how {
+        case .release, .releaseAndRestore:
+            guard claim.isOpen else { return false }
+            do { try driver.deactivate() } catch { return false }
+            if case .releaseAndRestore = how { driver.restoreShape() }
+        case .restore:
+            driver.restoreShape()
+        case .handToSong:
+            driver.forgetShape()
+            driver.setShape(.song)
+        }
+        return true
+    }
+}
+
+/// 頼んだことの札。閉じたら、まだ始まっていない分は動かず、返事も届かない
+final class AudioClaim: @unchecked Sendable {  // 中身は鍵（`lock`）で守る
+    private let lock = NSLock()
+    private var open = true
+
+    var isOpen: Bool { lock.withLock { open } }
+
+    /// 閉じる。いま閉じたなら true（もう閉じていたら false）
+    @discardableResult
+    func close() -> Bool {
+        lock.withLock {
+            defer { open = false }
+            return open
+        }
+    }
+}
+
+// MARK: - 場を触る口
+
+/// 場の形
+enum AudioSceneShape: Sendable { case song, talk }
+
+/// 場を触る口。`AudioScene` の列の上でだけ呼ばれる（試験は、触らない口に差し替える）
+protocol AudioSceneDriving: Sendable {
+    /// ほかのアプリの音が鳴っているか
+    var isOtherAudioPlaying: Bool { get }
+    func setShape(_ shape: AudioSceneShape)
+    func activate() throws
+    /// 場を返し、ほかのアプリに知らせる
+    func deactivate() throws
+    /// いまの形を控える（もう控えていれば、そのまま）
+    func keepShape()
+    /// 控えた形に戻して、控えを消す（控えが無ければ何もしない）
+    func restoreShape()
+    func forgetShape()
+}
+
+/// 本物の場
+final class DeviceAudioScene: AudioSceneDriving, @unchecked Sendable {  // `kept` は `AudioScene` の列の上でだけ触る
+
+    struct Look {
+        let category: AVAudioSession.Category
+        let mode: AVAudioSession.Mode
+        let options: AVAudioSession.CategoryOptions
+    }
+
+    private var kept: Look?
+    private var session: AVAudioSession { .sharedInstance() }
+
+    /// **どちらも `.playback`。`.ambient` にしない。** あれは消音スイッチに従うので、本人が ▶ を押したのに
+    /// マナーモードだと何も鳴らず、壊れているとしか読めない。曲はほかのアプリの音を止め、声は小さくする（`.duckOthers`）
+    static func look(of shape: AudioSceneShape) -> Look {
+        switch shape {
+        case .song: return Look(category: .playback, mode: .default, options: [])
+        case .talk: return Look(category: .playback, mode: .spokenAudio, options: [.duckOthers])
+        }
+    }
+
+    var isOtherAudioPlaying: Bool { session.isOtherAudioPlaying }
+
+    func setShape(_ shape: AudioSceneShape) { apply(Self.look(of: shape)) }
+
+    func activate() throws { try session.setActive(true) }
+
+    func deactivate() throws { try session.setActive(false, options: .notifyOthersOnDeactivation) }
+
+    func keepShape() {
+        guard kept == nil else { return }
+        let session = session
+        kept = Look(category: session.category, mode: session.mode, options: session.categoryOptions)
+    }
+
+    func restoreShape() {
+        guard let kept else { return }
+        apply(kept)
+        self.kept = nil
+    }
+
+    func forgetShape() { kept = nil }
+
+    private func apply(_ look: Look) {
+        try? session.setCategory(look.category, mode: look.mode, options: look.options)
+    }
+}
+
+/// 何も触らない場（単体テストの間の `AudioScene.shared`）
+struct QuietAudioScene: AudioSceneDriving {
+    var isOtherAudioPlaying: Bool { false }
+    func setShape(_ shape: AudioSceneShape) {}
+    func activate() throws {}
+    func deactivate() throws {}
+    func keepShape() {}
+    func restoreShape() {}
+    func forgetShape() {}
+}
+
+/// 単体テストの中で動いているか（UI テストで起動したアプリは含まない）
+enum UnitTestRun {
+    static func isRunning(environment: [String: String] = ProcessInfo.processInfo.environment) -> Bool {
+        environment["XCTestConfigurationFilePath"] != nil || environment["XCTestBundlePath"] != nil
+    }
+}

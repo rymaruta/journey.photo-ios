@@ -2,6 +2,17 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.6.35",
+      "date": "2026-12-28",
+      "items": [
+        {
+          "symbol": "speaker.wave.2",
+          "title": { "ja": "曲と音声の鳴らし始めを見直し", "en": "Smoother starts for music and voice" },
+          "detail": { "ja": "曲の試聴や「見どころを聞く」を始めるとき、端末の音の準備に時間がかかっても、画面の操作を待たせにくくしました。音は、準備ができてから鳴ります。", "en": "When you start a song preview or listen to a spot's highlights, a slow audio start on your iPhone is less likely to hold up the screen. The sound begins once it's ready." }
+        }
+      ]
+    },
+    {
       "version": "1.6.34",
       "date": "2026-12-28",
       "items": [
