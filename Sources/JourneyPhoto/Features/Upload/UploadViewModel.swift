@@ -361,7 +361,8 @@ final class UploadViewModel: ObservableObject {
     /// **印の付かない写真**（カメラ・下書き・id の分からない写真）と、読めずに残っている一覧の写真だけ。
     /// 前はいつも10で、カメラの写真などと合わせると10枚を超えられた。1 を切ったら開かせない
     var pickerLimit: Int {
-        Self.maxSelection - unreadableAssets.count - items.filter { $0.pickerItem?.itemIdentifier == nil }.count
+        // 1枚も並んでいない旅の下書きの分は引かない。別の写真を選べば忘れる（`endDraftTrip`）
+        Self.maxSelection - (keepsOnlyTripDraft ? 0 : unreadableAssets.count) - items.filter { $0.pickerItem?.itemIdentifier == nil }.count
     }
 
     /// 「ライブラリから選ぶ」を開けるか。🔴 **写真の一覧の分を読んでいる間は開かせない**（2026-12-25）——
@@ -576,6 +577,9 @@ final class UploadViewModel: ObservableObject {
     private(set) var fromTripImport = false
     /// 旅の下書きから読んでいる旅（撮影日の無い写真に、写真アプリの日を入れる・`ImagePreparer.fillingTakenDate`）
     private var draftTrip: LibraryTrip?
+
+    /// 残っているのは、読めなかった・読むのをやめた旅の下書きの写真だけか（並んでいる写真も、写真選びの分も無い）
+    private var keepsOnlyTripDraft: Bool { draftTrip != nil && items.isEmpty && unreadable.isEmpty }
 
     /// 旅の下書きの写真が1枚も並ばなかったときの、旅と選んだ写真（選んだ順）。一覧の段が「もう一度」を出す
     var unreadDraft: (trip: LibraryTrip, ids: [String])? {
@@ -1219,7 +1223,8 @@ final class UploadViewModel: ObservableObject {
         if !companions.isEmpty { return true }
         return !items.isEmpty || isLoadingPicked || preparingCaptures > 0 || isRestoringDraft
             // 読めなかった写真も選んだ写真（2026-12-06・札 #793）。読めた写真が無くても、確かめずに閉じて黙って失わない
-            || !unreadableLibraryIds.isEmpty
+            // 旅の下書きの分だけは数えない。閉じても「旅の下書き」に残っている
+            || (!unreadableLibraryIds.isEmpty && !keepsOnlyTripDraft)
             // 公開範囲は初期値と比べる（旅の写真から来たときは非公開で始まる。
             // 投稿し終えて片付けた画面を「書きかけ」にしない）
             || song != nil || inspired != nil || selectedAlbumId != presetAlbum?.id || published != initialPublished || audience != .everyone

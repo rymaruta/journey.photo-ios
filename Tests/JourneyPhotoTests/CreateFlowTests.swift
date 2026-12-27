@@ -294,6 +294,8 @@ final class CreateFlowTests: XCTestCase {
         model.stopLoading()
         _ = await load.value
         XCTAssertEqual(try XCTUnwrap(model.unreadDraft).ids, ["k0", "k1", "k2"])
+        XCTAssertEqual(model.pickerLimit, UploadViewModel.maxSelection, "やめた旅の分だけ、アルバムで選べる枚数が減った")
+        XCTAssertFalse(model.hasDraft, "旅の下書きに残っているのに、閉じる確認が出る")
     }
 
     /// 1枚も読めなかった旅のあとに一覧から選んだ写真は、ふつうの投稿のまま
