@@ -223,6 +223,98 @@ final class AudioSceneTests: XCTestCase {
         XCTAssertEqual(player.soundStarts, 0)
     }
 
+    // MARK: - もう始まっている「返す」（ストーリーの動画、曲の再開）
+
+    /// 「返す」の途中で止めた形を作る
+    private func releasing(_ device: FakeAudioScene, _ scene: AudioScene) async -> Task<Bool, Never> {
+        device.close()
+        let release = Task { await scene.giveBack(.release) }
+        await wait("返し始める") { device.calls.last == "deactivate" }
+        return release
+    }
+
+    /// 動画は「返す」が無ければその場で1回鳴らす。途中なら、使い続けると伝えても待ち、済んでから1回だけ鳴らす
+    func testVideoWaitsForARunningRelease() async {
+        let device = FakeAudioScene()
+        let scene = AudioScene(driver: device)
+        var plays = 0
+        XCTAssertNil(scene.afterRelease { plays += 1 })
+        XCTAssertEqual(plays, 1, "「返す」が無いのに待たせた")
+        let release = await releasing(device, scene)
+        scene.keep()
+        let waiting = scene.afterRelease { plays += 1 }
+        // 待つ間に止めた動画（札を閉じた）は、あとから鳴り出さない
+        var paused = 0
+        scene.afterRelease { paused += 1 }?.close()
+        try? await Task.sleep(for: .milliseconds(30))
+        XCTAssertEqual(plays, 1, "「返す」の途中で鳴らした（済んだときに止められる）")
+        XCTAssertNotNil(waiting)
+        device.open()
+        _ = await release.value
+        XCTAssertEqual(plays, 2)
+        XCTAssertEqual(paused, 0, "止めた動画が鳴り出した")
+        XCTAssertFalse(scene.isReleasing)
+    }
+
+    /// 「返す」が並んだだけなら、取りやめた時点ですぐ鳴らす（前に詰まっている切り替えを待たせない）。
+    /// 場を使い続けると言わない所（動画の切り出し）は、並んだ「返す」を取りやめずに待つ
+    func testVideoDoesNotWaitForADroppedRelease() async {
+        let device = FakeAudioScene(blocked: true)
+        let scene = AudioScene(driver: device)
+        scene.prepare(.song) { _ in }
+        await wait("列がふさがる") { device.calls.last == "activate" }
+        let release = Task { await scene.giveBack(.release) }
+        await wait("並ぶ") { scene.isReleasing }
+        var plays = 0
+        _ = scene.afterRelease { plays += 1 }
+        XCTAssertEqual(plays, 0)
+        XCTAssertTrue(scene.isReleasing, "必要な「返す」まで取りやめた")
+        scene.keep()
+        XCTAssertEqual(plays, 1)
+        device.open()
+        _ = await release.value
+        XCTAssertEqual(plays, 1)
+    }
+
+    /// 待っても済まなければ先に鳴らし、あとで済んだときにもう一度鳴らす（止められたままにならない）
+    func testVideoPlaysAgainWhenTheReleaseEndsAfterTheLimit() async {
+        let device = FakeAudioScene()
+        let scene = AudioScene(driver: device, limit: .milliseconds(60))
+        let release = await releasing(device, scene)
+        var plays = 0
+        let waiting = scene.afterRelease { plays += 1 }
+        await wait("先に鳴らす") { plays == 1 }
+        XCTAssertEqual(waiting?.isOpen, true)
+        device.open()
+        _ = await release.value
+        XCTAssertEqual(plays, 2, "遅れて済んだ「返す」に止められたままになる")
+    }
+
+    /// 一時停止した曲の再開も、「返す」の途中なら済むのを待ち、場を取り直して1回だけ鳴らす
+    func testResumeWaitsForARunningRelease() async {
+        let device = FakeAudioScene()
+        let scene = AudioScene(driver: device)
+        let player = MusicPreviewPlayer(scene: scene)
+        player.play(songA)
+        await wait("鳴る") { player.soundStarts == 1 }
+        player.pause()
+        let release = await releasing(device, scene)
+        player.resume()
+        player.resume()
+        XCTAssertFalse(player.isPaused, "印は押した瞬間に変わる")
+        XCTAssertEqual(player.soundStarts, 1, "「返す」の途中で鳴らした")
+        device.open()
+        _ = await release.value
+        await wait("鳴る") { player.soundStarts == 2 }
+        await settle(scene)
+        XCTAssertEqual(player.soundStarts, 2)
+        XCTAssertEqual(device.calls.suffix(3), ["deactivate", "shape song", "activate"])
+        player.pause()
+        player.resume()
+        XCTAssertEqual(player.soundStarts, 3, "「返す」が無いのに待たせた")
+        player.stop(releaseSession: false)
+    }
+
     // MARK: - 「見どころを聞く」の声
 
     private func talk(_ device: FakeAudioScene, limit: Duration = .seconds(8))

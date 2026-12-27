@@ -9,6 +9,7 @@ import AVFoundation
 /// - 頼む側は、返事（`Outcome`）が来てから音を出す。前の「返す」が残っていても、列の順に「返す → 取る → 鳴らす」と
 ///   なるので、遅れた「返す」が新しい音を止めない
 /// - まだ始まっていない準備は `AudioClaim.close()` で、まだ始まっていない「返す」は `keep()` で取りやめられる
+/// - もう始まっている「返す」は止められない。場を取らずに鳴らす所（動画の `AVPlayer`）は `afterRelease` を通し、済んでから鳴らす
 /// - `limit` 秒待っても返事が無ければ、できなかったことにして知らせる（再生中の印だけが残らないように）
 @MainActor
 final class AudioScene {
@@ -43,13 +44,22 @@ final class AudioScene {
         case restore
         /// 曲が使っているので返さず、曲の形にする
         case handToSong
+
+        var deactivates: Bool {
+            switch self {
+            case .release, .releaseAndRestore: return true
+            case .restore, .handToSong: return false
+            }
+        }
     }
 
     private let driver: any AudioSceneDriving
     private let limit: Duration
     private let queue = DispatchQueue(label: "JourneyPhoto.AudioScene", qos: .userInitiated)
-    /// まだ始まっていない「返す」の札（`keep` でまとめて取りやめる）
-    private var releases = AudioClaim()
+    /// 頼まれて、まだ済んでいない「返す」の札（始まっていない分は `keep` でまとめて取りやめる）
+    private var releases: [AudioClaim] = []
+    /// 「返す」が済むのを待っている再生（`afterRelease`）
+    private var waiters: [(claim: AudioClaim, play: @MainActor () -> Void, watch: Task<Void, Never>)] = []
 
     init(driver: any AudioSceneDriving, limit: Duration = .seconds(8)) {
         self.driver = driver
@@ -69,7 +79,7 @@ final class AudioScene {
         }
         queue.async {
             defer { watch.cancel() }
-            guard claim.isOpen else { return }
+            guard claim.begin() else { return }
             let outcome = Self.take(use, with: driver)
             Task { @MainActor in
                 if claim.close() { answer(outcome) }
@@ -80,17 +90,52 @@ final class AudioScene {
 
     /// 場を返す。返せたら true（`keep` で取りやめた、または断られたら false）
     func giveBack(_ how: Return) async -> Bool {
-        let claim = releases
+        let claim = AudioClaim()
         let driver = driver
-        return await withCheckedContinuation { answer in
+        if how.deactivates { releases.append(claim) }
+        let done = await withCheckedContinuation { answer in
             queue.async { answer.resume(returning: Self.giveBack(how, claim: claim, with: driver)) }
+        }
+        releases.removeAll { $0 === claim }
+        playWaiters()
+        return done
+    }
+
+    /// 「返す」が動いているか、これから動くか（取りやめた分は数えない）。この間に鳴らすと、済んだときに止められる
+    var isReleasing: Bool { releases.contains { $0.isOpen || $0.hasBegun } }
+
+    /// 場を取らずに鳴らす。**「返す」が無ければその場で、あれば済んでから `play` を呼ぶ。**
+    /// 止めた、画面を閉じたときは、返した札を閉じる（あとから鳴り出さない）。
+    /// `limit` 秒待っても済まなければ先に鳴らし、済んだときにもう一度呼ぶ（そこで止められていても、鳴り直す）
+    func afterRelease(_ play: @escaping @MainActor () -> Void) -> AudioClaim? {
+        guard isReleasing else {
+            play()
+            return nil
+        }
+        let claim = AudioClaim()
+        let limit = limit
+        let watch = Task { @MainActor in
+            guard (try? await Task.sleep(for: limit)) != nil else { return }
+            if claim.isOpen { play() }
+        }
+        waiters.append((claim, play, watch))
+        return claim
+    }
+
+    private func playWaiters() {
+        guard !waiters.isEmpty, !isReleasing else { return }
+        let ready = waiters
+        waiters = []
+        for waiter in ready {
+            waiter.watch.cancel()
+            if waiter.claim.close() { waiter.play() }
         }
     }
 
     /// 場を使い続ける。まだ始まっていない「返す」を取りやめる
     func keep() {
-        releases.close()
-        releases = AudioClaim()
+        for release in releases { release.close() }
+        playWaiters()
     }
 
     // MARK: 列の上で動く所
@@ -114,7 +159,7 @@ final class AudioScene {
     nonisolated private static func giveBack(_ how: Return, claim: AudioClaim, with driver: any AudioSceneDriving) -> Bool {
         switch how {
         case .release, .releaseAndRestore:
-            guard claim.isOpen else { return false }
+            guard claim.begin() else { return false }
             do { try driver.deactivate() } catch { return false }
             if case .releaseAndRestore = how { driver.restoreShape() }
         case .restore:
@@ -131,8 +176,19 @@ final class AudioScene {
 final class AudioClaim: @unchecked Sendable {  // 中身は鍵（`lock`）で守る
     private let lock = NSLock()
     private var open = true
+    private var begun = false
 
     var isOpen: Bool { lock.withLock { open } }
+    /// 列の上で始まったか（始まったあとに閉じても true のまま）
+    var hasBegun: Bool { lock.withLock { begun } }
+
+    /// 列の上で始める。閉じていたら false。`close` とすれ違わないよう、同じ鍵の中で確かめて印を付ける
+    func begin() -> Bool {
+        lock.withLock {
+            if open { begun = true }
+            return open
+        }
+    }
 
     /// 閉じる。いま閉じたなら true（もう閉じていたら false）
     @discardableResult

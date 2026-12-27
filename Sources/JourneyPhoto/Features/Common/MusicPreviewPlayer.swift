@@ -297,7 +297,8 @@ final class MusicPreviewPlayer: ObservableObject {
         case .ready:
             // 声が終わったあとの「返す」が列に残っていたら、この曲を止めないように取りやめる
             scene.keep()
-            sound()
+            // もう始まっている「返す」は止められない。済んでから場を取り直して鳴らす
+            if scene.isReleasing { prepareScene() } else { sound() }
         case .preparing: break
         case .dropped: prepareScene()
         }
