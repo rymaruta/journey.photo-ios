@@ -70,8 +70,9 @@ enum NowRoute {
     }
 
     private static func light(_ sun: SunTimes?, zone: TimeZone) -> TripTimes.Light? {
-        guard let set = TripTimes.lightMinute(sun?.sunset, zone: zone) else { return nil }
-        return TripTimes.Light(sunset: set, goldenStart: TripTimes.lightMinute(sun?.eveningGolden.start, zone: zone))
+        guard let set = TripTimes.eveningMinute(sun?.sunset, sunrise: sun?.sunrise, zone: zone) else { return nil }
+        return TripTimes.Light(sunset: set, goldenStart: TripTimes.eveningMinute(sun?.eveningGolden.start,
+                                                                                 sunrise: sun?.sunrise, zone: zone))
     }
 
     /// いつ回るか

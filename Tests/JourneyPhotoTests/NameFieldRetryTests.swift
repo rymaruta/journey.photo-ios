@@ -123,4 +123,54 @@ final class NameFieldRetryTests: XCTestCase {
         XCTAssertEqual(NameFieldRetry.created(title: long, before: [], in: [cut])?.id, "n")
         XCTAssertNil(NameFieldRetry.created(title: long, before: ["n"], in: [cut]))
     }
+
+    /// 作る方も読み直しも届かなかった回は覚えておき、押し直しでは送る前に一覧で確かめる（2つ作らない）
+    func testRetryAfterAnUnsureCreateDoesNotMakeTwo() async {
+        let env = environment()
+        let model = await loaded(env, #"{"albums":[{"id":"old","title":"冬の旅"}]}"#)
+        StubProtocol.fail(with: URLError(.timedOut))
+        let first = await model.create(title: "冬の旅", environment: env)
+        XCTAssertNotNil(first)
+        // まだ圏外: 確かめられないので送らない
+        let second = await model.create(title: "冬の旅", environment: env)
+        XCTAssertEqual(second, APIError.unreachable.errorDescription)
+        StubProtocol.respond(status: 200, body: #"{"albums":[{"id":"old","title":"冬の旅"},{"id":"new","title":"冬の旅"}]}"#)
+        let third = await model.create(title: "冬の旅", environment: env)
+        XCTAssertNil(third)
+        XCTAssertEqual(model.albums.map(\.id), ["new", "old"])
+        XCTAssertEqual(StubProtocol.requests.filter { $0.hasPrefix("POST") }.count, 1, "同じアルバムを2つ作る")
+    }
+
+    /// 確かめて無ければ送る。別の名前・人が替わった後は、確かめずに送る
+    func testUnsureCreateIsSettledOnlyByTheSameName() async {
+        let env = environment()
+        let model = await loaded(env, #"{"albums":[]}"#)
+        StubProtocol.fail(with: URLError(.timedOut))
+        _ = await model.create(title: "冬の旅", environment: env)
+        StubProtocol.clearRequests()
+        StubProtocol.respondInOrder([(200, #"{"albums":[]}"#), (200, #"{"album":{"id":"a1","title":"冬の旅"}}"#)])
+        let made = await model.create(title: "冬の旅", environment: env)
+        XCTAssertNil(made)
+        XCTAssertEqual(StubProtocol.requests, ["GET /albums", "POST /albums"])
+
+        for forgets in [false, true] {
+            StubProtocol.fail(with: URLError(.timedOut))
+            _ = await model.create(title: "春の旅", environment: env)
+            if forgets { model.forget() }
+            StubProtocol.clearRequests()
+            StubProtocol.respond(status: 200, body: #"{"album":{"id":"a2","title":"夏の旅"}}"#)
+            _ = await model.create(title: forgets ? "春の旅" : "夏の旅", environment: env)
+            XCTAssertEqual(StubProtocol.requests, ["POST /albums"])
+        }
+    }
+
+    /// 共有の画面などが上に出ている・見えていないときは、欄を開かない。メニューのシートの中（ふだんから1つ重なる）でも開き直せる
+    func testReopensOnlyWhenNothingIsOnTop() {
+        XCTAssertEqual(NameFieldRetry.step(visible: true, ownWindowOpen: false), .open)
+        XCTAssertEqual(NameFieldRetry.step(visible: true, ownWindowOpen: false, depth: 1, base: 1), .open, "メニューの中で二度と開かない")
+        XCTAssertEqual(NameFieldRetry.step(visible: true, ownWindowOpen: false, depth: 1, base: 0), .tell)
+        XCTAssertEqual(NameFieldRetry.step(visible: true, ownWindowOpen: false, depth: 2, base: 1), .tell)
+        XCTAssertEqual(NameFieldRetry.step(visible: true, ownWindowOpen: true), .tell)
+        XCTAssertEqual(NameFieldRetry.step(visible: false, ownWindowOpen: false), .tellOnReturn)
+    }
 }

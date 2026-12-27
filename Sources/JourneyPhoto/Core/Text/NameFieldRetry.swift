@@ -20,6 +20,21 @@ enum NameFieldRetry {
         try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
     }
 
+    /// 欄を開き直すか、一言だけにするか
+    enum Step: Equatable {
+        case open
+        /// 一言だけ（自分の別の窓や、共有の画面が上に出ている。開くと、出ないまま「開いている」ことになる）
+        case tell
+        /// 画面が見えていない（別のタブなど）。戻ってから一言
+        case tellOnReturn
+    }
+
+    /// - `depth`・`base`: いま上に重なっている数と、この画面のふだんの数（メニューのシートの中なら 1・`ModalProbe.depth`）
+    static func step(visible: Bool, ownWindowOpen: Bool, depth: Int = 0, base: Int = 0) -> Step {
+        guard visible else { return .tellOnReturn }
+        return ownWindowOpen || depth > base ? .tell : .open
+    }
+
     /// 失敗したが、サーバーでは済んでいるかもしれないか（時間切れ・サーバーの失敗・読めない答え）。
     /// はっきり断られた（4xx）、送っていない（未ログインなど）は false
     static func mayHaveSucceeded(_ error: Error) -> Bool {
@@ -29,6 +44,13 @@ enum NameFieldRetry {
         case .server(let status, _): return status >= 500 || status == 408
         case .notAuthenticated, .invalidIdentifier: return false
         }
+    }
+
+    /// 作れたか分からないまま終わった1回（作る方も、確かめの読み直しも答えが来なかった）
+    struct Unsure: Equatable {
+        let title: String
+        /// 作る前にあったアルバム
+        let before: Set<String>
     }
 
     /// 作る前に無かった、同じ名前のアルバム。作れていたと見なせるもの（無ければ nil）

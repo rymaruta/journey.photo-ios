@@ -235,8 +235,8 @@ enum TripTimes {
     /// 日の出・日の入りの計算（`TripDraft.Sun`）を、その土地の時計の分にする
     static func light(_ sun: TripDraft.Sun?) -> Light? {
         guard let sun else { return nil }
-        let set = lightMinute(sun.sunsetDate, zone: sun.zone)
-        let golden = lightMinute(sun.goldenStart, zone: sun.zone)
+        let set = eveningMinute(sun.sunsetDate, sunrise: sun.sunriseDate, zone: sun.zone)
+        let golden = eveningMinute(sun.goldenStart, sunrise: sun.sunriseDate, zone: sun.zone)
         guard set != nil || golden != nil else { return nil }
         return Light(sunset: set, goldenStart: golden)
     }
@@ -249,6 +249,15 @@ enum TripTimes {
         let rounded = SunTimes.roundedToMinute(date)
         guard let minute = minuteOfDay(rounded, zone: zone) else { return nil }
         return minute == 0 && cut == 24 * 60 - 1 ? 24 * 60 : minute
+    }
+
+    /// 夕方の光（日の入り、斜光の始まり）の分。日の出より前の時刻なら、翌日の 0:00 過ぎのこと（6月のレイキャビクの
+    /// 日の入りは 0:04 ごろ）なので 24:00 からの続きで数える。そのまま使うと、その日の初めに沈んだことになる。
+    /// 日の入りと斜光の始まりを同じ決まりで通すので、順番は入れ替わらない
+    static func eveningMinute(_ date: Date?, sunrise: Date?, zone: TimeZone) -> Int? {
+        guard let minute = lightMinute(date, zone: zone) else { return nil }
+        guard let rise = lightMinute(sunrise, zone: zone), minute < rise else { return minute }
+        return minute + 24 * 60
     }
 
     /// 今の時刻など、時計に出ている分（秒は切り捨て）。光の時刻には使わない（`lightMinute`）

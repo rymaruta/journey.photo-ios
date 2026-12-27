@@ -35,6 +35,8 @@ struct GroupDetailView: View {
     @State private var renameText = ""
     /// 名前を送れなかった理由（言葉の判定・通信の失敗・2026-12-28）。名前の欄を、打った名前のまま開き直して上に出す
     @State private var renameProblem: String?
+    /// この画面が見えているか（上に別の画面を積んだら偽）
+    @State private var onScreen = true
     @State private var showAdd = false
     @State private var confirmLeave = false
     @State private var removeTarget: GroupMember?
@@ -90,6 +92,9 @@ struct GroupDetailView: View {
                 }
             }
         }
+        .viewTypeBoundary()
+        .onAppear { onScreen = true }
+        .onDisappear { onScreen = false }
         .alert(group?.name == nil ? L("名前を付ける", "Name the group") : L("名前を変える", "Rename"), isPresented: $showRename) {
             TextField(L("グループの名前", "Group name"), text: $renameText)
             Button(Labels.Common.save) {
@@ -394,7 +399,9 @@ struct GroupDetailView: View {
         case .failed(let reason):
             // 打った名前を消さずに欄を開き直す（打ち直させない）。待っている間に別の窓を開いていたら、その上には開かず一言だけ
             await NameFieldRetry.waitUntilClosed(since: pressed)
-            guard !showRename, !showAdd, !confirmLeave, !showReport, removeTarget == nil, profileTarget == nil else {
+            // この画面はシートの中にあるので、`ModalProbe.isPresenting` は使えない（いつも真）。一言の行は戻っても残る
+            let own = showRename || showAdd || confirmLeave || showReport || removeTarget != nil || profileTarget != nil
+            guard NameFieldRetry.step(visible: onScreen, ownWindowOpen: own) == .open else {
                 errorMessage = reason
                 return
             }

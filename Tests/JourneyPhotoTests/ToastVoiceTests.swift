@@ -123,4 +123,11 @@ final class ToastVoiceTests: XCTestCase {
         XCTAssertFalse(ToastCenter.spoken(message, undoTitle: nil).contains("。。"))
         XCTAssertFalse(ToastCenter.spoken(message, undoTitle: nil).contains("。."))
     }
+
+    /// 「ラベルが届きました」は、VoiceOver の間に長く出ている投稿の知らせが消えるまで待つ
+    func testNextNoticeWaitsLongerThanAPressableToast() {
+        XCTAssertEqual(ToastCenter.longestWait(voiceOver: false), 8)
+        let shown = ToastCenter.shownSeconds(ToastCenter.actionDuration, pressable: true, voiceOver: true)
+        XCTAssertGreaterThan(ToastCenter.longestWait(voiceOver: true), shown, "押せる知らせを途中で上書きする")
+    }
 }

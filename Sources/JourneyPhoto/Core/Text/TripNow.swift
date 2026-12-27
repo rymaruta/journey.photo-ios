@@ -380,7 +380,7 @@ enum TripNow {
         guard TripPlanText.ymd(pickedIn: zone, now) == ymd,
               let times = SunTimes.compute(ymd, lat: coords.lat, lng: coords.lng),
               let minute = TripTimes.minuteOfDay(now, zone: zone) else { return nil }
-        return lightLine(now: minute, sunset: TripTimes.lightMinute(times.sunset, zone: zone))
+        return lightLine(now: minute, sunset: TripTimes.eveningMinute(times.sunset, sunrise: times.sunrise, zone: zone))
     }
 
     /// 次の場所の光の一行。`now` と `sunset` はその日の 0:00 からの分（端末の時計）

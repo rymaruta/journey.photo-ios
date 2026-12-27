@@ -68,6 +68,12 @@ final class ToastCenter: ObservableObject {
     nonisolated static func shownSeconds(_ base: TimeInterval, pressable: Bool, voiceOver: Bool) -> TimeInterval {
         pressable && voiceOver ? max(base, voiceOverPressableSeconds) : base
     }
+
+    /// 出ている知らせが自分で消えるのを、次の知らせが待つ上限。VoiceOver の間は押せる知らせが長く出るので、その分だけ延ばす
+    /// （足す8秒は、写真の列が後から付いて長さが掛け直る分）
+    nonisolated static func longestWait(voiceOver: Bool) -> TimeInterval {
+        voiceOver ? voiceOverPressableSeconds + 8 : 8
+    }
     /// 「元に戻す」を添えた知らせの時間（下書きの「元に戻す」と同じ約6秒・`DraftLibrary.undoSeconds`）
     static let undoDuration: TimeInterval = 6
 

@@ -8,7 +8,7 @@
         {
           "symbol": "text.bubble",
           "title": { "ja": "書きかけの文と名前が消えにくく", "en": "Your words stay put" },
-          "detail": { "ja": "「話す」で書いた文は、閉じてもアプリを終了するまで残ります。アルバムやグループの名前も、通信できずに保存できなかったときは、入力した名前のままもう一度送れます。", "en": "What you write in Talk stays until you quit the app, even if you close it. If an album or group name can't be saved because of a connection problem, you can send it again without retyping." }
+          "detail": { "ja": "「話す」で書いた文は、送る前に閉じても、開き直すと残っています（アプリを終了すると消えます）。アルバムやグループの名前も、通信できずに保存できなかったときは、入力した名前のままもう一度送れます。", "en": "If you close the Message sheet on a photo before sending, your text is still there when you reopen it, until you quit the app. If an album or group name can't be saved because of a connection problem, you can send it again without retyping." }
         },
         {
           "symbol": "speaker.wave.2",
