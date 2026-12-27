@@ -421,7 +421,7 @@ final class PhotoPlaceAITests: XCTestCase {
         let first = await quiet.askAI(for: item, in: [item])
         let second = await quiet.askAI(for: item, in: [item, pending()])
         XCTAssertEqual(first, second)
-        guard case .found(let cards) = first else { return XCTFail("答えが無い") }
+        guard case .found(let cards, _) = first else { return XCTFail("答えが無い") }
         XCTAssertEqual(cards.map(\.source), [.ai])
         XCTAssertEqual(asked, 1, "同じ写真をまた見せた")
     }
@@ -677,7 +677,7 @@ final class PhotoPlaceAITests: XCTestCase {
 
     /// 端末の中の上限は AI の答えにかからない。遅れて届いた答えも出し、下の欄を打っている間は待つ
     func testLateAnswersAppearWithoutMovingTheFieldBeingTyped() async throws {
-        let cards = try cards()
+        let cards = try cards(), said = PhotoPlaceAnswer(country: "日本", area: "宮古島市")
         for (typing, location) in [(false, ""), (true, ""), (false, "白石城"), (true, "伊良部")] {
             let item = pending()
             let model = UploadPlaceCandidatesModel()
@@ -685,13 +685,13 @@ final class PhotoPlaceAITests: XCTestCase {
             var now = item, done: [PlaceCandidates.Outcome] = []
             await model.refresh(shown: [item], in: [item], attaches: true, limit: 5, aiLimit: 0.05, using: .init(
                 find: { _ in .init(found: []) }, answered: { answer, _ in done.append(answer) },
-                askAI: { _ in for await _ in gate.stream { break }; return .found(cards) },
+                askAI: { _ in for await _ in gate.stream { break }; return .found(cards, answer: said) },
                 canAskAI: { true }, isTyping: { typing }))
             XCTAssertEqual(model.area(for: item, attaches: true), .plain, "待ち切れない札が残っている")
             now.location = location
             gate.continuation.yield()
             for _ in 0..<500 where done.last?.askedAI != true { try await Task.sleep(nanoseconds: 2_000_000) }
-            XCTAssertEqual(done.last, .init(found: cards, askedAI: true), "遅れた答えを捨てた")
+            XCTAssertEqual(done.last, .init(found: cards, askedAI: true, answer: said), "遅れた答えを捨てた")
             if typing {
                 XCTAssertEqual(model.area(for: now, attaches: true), .plain, "打っている間に札を出した")
                 model.showLate(in: [now])

@@ -322,7 +322,8 @@ final class DraftPlaceTests: XCTestCase {
         }
         let writing = model(entry: id)
         writing.items = [photo(1), photo(2)]
-        writing.notePlaceAnswer(.init(found: [PlaceCandidate(place: .spot(index[0]), source: .text)]), for: writing.items[0].id)
+        writing.notePlaceAnswer(.init(found: [PlaceCandidate(place: .spot(index[0]), source: .ai)], askedAI: true, answer: .init(country: "日本", area: "下関市")),
+                                for: writing.items[0].id)
         XCTAssertTrue(writing.saveDraft(now: now))
 
         let opened = model(entry: id)
@@ -347,6 +348,7 @@ final class DraftPlaceTests: XCTestCase {
         // もう一度しまっても残る
         XCTAssertTrue(opened.saveDraft(now: now))
         XCTAssertEqual(records(id).values.compactMap(\.places).flatMap { $0 }.map(\.name), ["角島大橋"])
+        XCTAssertEqual(records(id).values.compactMap(\.answer), [.init(country: "日本", area: "下関市")], "AI の答えた国と地域を失った")
     }
 
     private func photo(_ byte: UInt8, coords: Photo.Coords? = nil, takenAt: Date?, exact: Bool = false) -> PendingPhoto {

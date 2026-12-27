@@ -31,6 +31,8 @@ struct DraftPlaceStore {
         var places: [Place]?
         /// AI にも見せたか。無ければ見せていない（あとで AI を許したら、そこだけ続きを探す）
         var askedAI: Bool?
+        /// AI の答えた国と地域。前の版の控えには無い（そのときは見つけた場所のまま。AI に見せ直さない）
+        var answer: PhotoPlaceAnswer?
 
         /// 撮った時刻の手がかり（位置は残していない）
         var hint: PhotoPlaceHint? {
@@ -74,6 +76,16 @@ struct DraftPlaceStore {
         return Self.searchItems(of: draft).reduce(0) { sum, item in
             sum + (item.key.flatMap { records[$0]?.places?.count } ?? 0)
         }
+    }
+}
+
+extension DraftPlaceStore.Record {
+    /// 読めない欄は、無かったことにする（1つの欄のために、ほかの写真の控えまで失わない）
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(takenAt: try? c.decode(Date.self, forKey: .takenAt), takenAtIsExact: try? c.decode(Bool.self, forKey: .takenAtIsExact),
+                  places: try? c.decode([DraftPlaceStore.Place].self, forKey: .places), askedAI: try? c.decode(Bool.self, forKey: .askedAI),
+                  answer: try? c.decode(PhotoPlaceAnswer.self, forKey: .answer))
     }
 }
 

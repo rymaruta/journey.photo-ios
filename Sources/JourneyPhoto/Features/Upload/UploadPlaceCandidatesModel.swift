@@ -228,18 +228,18 @@ final class UploadPlaceCandidatesModel: ObservableObject {
         Task { [weak self] in
             let late = await task.value
             self?.asking.value[item.id] = nil
-            guard case .found(let found) = late else { return }
-            self?.note(.found(found), for: item.id, with: ids, using: finder)
+            guard case .found(let found, let said) = late else { return }
+            self?.note(.found(found, answer: said), for: item.id, with: ids, using: finder)
             await self?.loadPhotos(finder.details)
         }
     }
 
     private func note(_ answer: PlaceCandidates.AIAnswer, for id: UUID, with ids: [UUID], using finder: Finder) {
         switch answer {
-        case .found(let found):
+        case .found(let found, let said):
             unsettled.remove(id)
             show(found, for: id, with: ids, using: finder)
-            finder.answered(.init(found: found, askedAI: true), id)
+            finder.answered(.init(found: found, askedAI: true, answer: said), id)
         case .notAsked:
             // 「無かった」と決めない。端末の中には無かったことだけを下書きに残す
             unsettled.insert(id)

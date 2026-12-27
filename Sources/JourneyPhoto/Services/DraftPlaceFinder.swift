@@ -229,7 +229,7 @@ final class DraftPlaceFinder {
                 await search.askAI(for: target, in: [target] + others) { [weak self] in self?.waiting(key, in: id, owner: owner) != nil }
             }
             guard !Task.isCancelled else { return }
-            if case .found(let found) = answer { outcome = .init(found: found, askedAI: true) } else {
+            if case .found(let found, let said) = answer { outcome = .init(found: found, askedAI: true, answer: said) } else {
                 guard outcome.isComplete else { return }
                 isOwed = true
             }
@@ -240,6 +240,7 @@ final class DraftPlaceFinder {
         var next = places.read().filter { keys.contains($0.key) }
         next[key, default: .init()].places = outcome.found.map(DraftPlaceStore.Place.init)
         if outcome.askedAI { next[key]?.askedAI = true }
+        next[key]?.answer = outcome.answer
         places.write(next)
         if !outcome.found.isEmpty { library.noteChanged() }
     }

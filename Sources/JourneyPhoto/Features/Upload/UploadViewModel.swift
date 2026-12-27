@@ -776,6 +776,8 @@ final class UploadViewModel: ObservableObject {
     private(set) var savedPlaces: [UUID: [DraftPlaceStore.Place]] = [:]
     /// そのうち、AI にも見せてあった写真
     private(set) var savedAskedAI = Set<UUID>()
+    /// そのときの、AI の答えた国と地域
+    private var savedAnswers: [UUID: PhotoPlaceAnswer] = [:]
 
     /// 下書きの写真を AI に見せてよいかを、こちらから1回だけ聞く係（試験は差し替える）
     var placeOffer = DraftPlaceOffer.shared
@@ -792,6 +794,7 @@ final class UploadViewModel: ObservableObject {
             if photo.prepared.coords == nil {
                 record.places = placeAnswers[photo.id]?.found.map(DraftPlaceStore.Place.init) ?? savedPlaces[photo.id]
                 if placeAnswers[photo.id]?.askedAI == true || savedAskedAI.contains(photo.id) { record.askedAI = true }
+                record.answer = placeAnswers[photo.id]?.answer ?? savedAnswers[photo.id]
             }
             if record != .init() { records[key] = record }
         }
@@ -1657,6 +1660,7 @@ final class UploadViewModel: ObservableObject {
             if prepared.coords == nil {
                 savedPlaces[photo.id] = place?.places
                 if place?.askedAI == true { savedAskedAI.insert(photo.id) }
+                savedAnswers[photo.id] = place?.answer
             }
             photo.title = saved.title
             photo.caption = saved.caption

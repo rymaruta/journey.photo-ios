@@ -189,6 +189,13 @@ final class PhotoPlaceAI {
         return self.person == person ? Self.spots(ids, in: names) : []
     }
 
+    /// 答えを受け取った写真の、AI の答えた国と地域。控えを読むだけで、何も送らない。前の版の控えには無い（nil）
+    func answer(for photo: Data) async -> PhotoPlaceAnswer? {
+        guard let person else { return nil }
+        let answer = record(await Self.mark(photo), of: person)?.answer
+        return self.person == person ? answer : nil
+    }
+
     private static func mark(_ photo: Data) async -> String {
         await OffMain.run { SHA256.hash(data: photo).prefix(16).map { String(format: "%02x", $0) }.joined() }
     }
@@ -230,7 +237,8 @@ final class PhotoPlaceAI {
             }
             return await OffMain.run {
                 Record(mark: mark, spots: names.match(reply.candidates).map(\.spotId),
-                       sameNames: Array(names.sameNames(reply.candidates).map(\.spotId).prefix(Self.sameNameMemory)))
+                       sameNames: Array(names.sameNames(reply.candidates).map(\.spotId).prefix(Self.sameNameMemory)),
+                       answer: reply.candidates.first.map { PhotoPlaceAnswer(country: $0.country, area: $0.area) })
             }
         } catch PhotoPlaceService.Failure.lost {
             pause(Self.offlinePause, offline: false)
@@ -281,11 +289,26 @@ final class PhotoPlaceAI {
         let spots: [String]?
         /// 名前は同じで決まらなかった所。前の版の控えには無い
         var sameNames: [String]?
+        /// AI の1つ目の答えの国と地域。前の版の控えには無い
+        var answer: PhotoPlaceAnswer?
+
+        init(mark: String, spots: [String]?, sameNames: [String]? = nil, answer: PhotoPlaceAnswer? = nil) {
+            (self.mark, self.spots, self.sameNames, self.answer) = (mark, spots, sameNames, answer)
+        }
+
+        /// 読めない欄は無かったことにする。答えの欄だけは、読めなくても「答えは来た」（空）とする（送り直さない）
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            let isAnswered = c.contains(.spots) && (try? c.decodeNil(forKey: .spots)) != true
+            self.init(mark: try c.decode(String.self, forKey: .mark),
+                      spots: isAnswered ? (try? c.decode([String].self, forKey: .spots)) ?? [] : nil,
+                      sameNames: try? c.decode([String].self, forKey: .sameNames), answer: try? c.decode(PhotoPlaceAnswer.self, forKey: .answer))
+        }
     }
 
     private func records(of person: String) -> [Record] {
         guard let key = PerUserFlag.key(base: Self.answersKey, userId: person), let data = defaults.data(forKey: key) else { return [] }
-        return (try? JSONDecoder().decode([Record].self, from: data)) ?? []
+        return ((try? JSONDecoder().decode([Lenient<Record>].self, from: data)) ?? []).compactMap(\.value)
     }
 
     private func record(_ mark: String, of person: String) -> Record? { records(of: person).last { $0.mark == mark } }

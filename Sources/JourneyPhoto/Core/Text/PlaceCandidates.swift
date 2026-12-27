@@ -143,10 +143,7 @@ enum PlaceCandidates {
     /// - `sameNames`（名前は同じで、地域が食い違う、決まらない所）は、行けない所を除いて、近くに1つだけのときに足す
     static func fromAI(_ spots: [OfficialSpot], sameNames: [OfficialSpot], around: [PhotoPlaceHints.Sighting],
                        takenAt: Date? = nil) -> [PlaceCandidate] {
-        func canReach(_ spot: OfficialSpot) -> Bool {
-            guard let takenAt, let coords = spot.coords else { return true }
-            return !PhotoPlaceHints.isOutOfReach(coords, at: takenAt, seen: around)
-        }
+        func canReach(_ spot: OfficialSpot) -> Bool { Self.canReach(spot, around: around, takenAt: takenAt) }
         func isNear(_ spot: OfficialSpot) -> Bool {
             guard let coords = spot.coords else { return false }
             return around.contains { TravelDistance.kilometers(from: coords, to: $0.coords) <= dayKm }
@@ -157,6 +154,27 @@ enum PlaceCandidates {
         let added = close.count == 1 ? close.filter { !known.contains($0.spotId) } : []
         return (spots.filter(isNear) + added + spots.filter { !isNear($0) }).prefix(limit)
             .map { PlaceCandidate(place: .spot($0), source: .ai) }
+    }
+
+    /// 撮った時刻が確かな写真で、前後90分の写真からその時間では行けない所か
+    private static func canReach(_ spot: OfficialSpot, around: [PhotoPlaceHints.Sighting], takenAt: Date?) -> Bool {
+        guard let takenAt, let coords = spot.coords else { return true }
+        return !PhotoPlaceHints.isOutOfReach(coords, at: takenAt, seen: around)
+    }
+
+    /// AI の札（`fromAI`）を、代表写真と見比べた結果で確かめ、似た所を足す（決まりは `PlaceMatchRules`）。
+    /// 足す所にも、行けない所を入れない
+    static func refined(_ cards: [PlaceCandidate], with comparison: PlaceComparison, around: [PhotoPlaceHints.Sighting],
+                        takenAt: Date? = nil) -> [PlaceCandidate] {
+        let known = Dictionary(cards.compactMap { card -> (String, PlaceCandidate)? in
+            if case .spot(let spot) = card.place { return (spot.spotId, card) } else { return nil }
+        }, uniquingKeysWith: { first, _ in first })
+        let ids = cards.compactMap { card in if case .spot(let spot) = card.place { return spot.spotId } else { return nil } }
+        return PlaceMatchRules.cards(ids, answered: comparison.answered, points: comparison.points).compactMap { id in
+            if let card = known[id] { return card }
+            guard let spot = comparison.spots[id], canReach(spot, around: around, takenAt: takenAt) else { return nil }
+            return PlaceCandidate(place: .spot(spot), source: .ai)
+        }
     }
 
     static func near(_ a: Photo.Coords?, _ b: Photo.Coords?) -> Bool {
@@ -210,6 +228,8 @@ enum PlaceCandidates {
         var isComplete = true
         /// AI にも見せて答えが来たか（前に来た答えを使った回も）
         var askedAI = false
+        /// AI の答えた国と地域（見せていない、答えが空だった回は nil）
+        var answer: PhotoPlaceAnswer?
 
         /// 端末の中では最後まで調べて、1つも無かった（AI に見せてよい）
         var isEmptyHanded: Bool { isComplete && found.isEmpty }
@@ -218,7 +238,7 @@ enum PlaceCandidates {
     /// AI に見せた結果
     enum AIAnswer: Equatable, Sendable {
         /// 答えが来た（空は、当たる観光スポットが無かった）
-        case found([PlaceCandidate])
+        case found([PlaceCandidate], answer: PhotoPlaceAnswer? = nil)
         /// 頼めなかった（圏外、休み、許していない、撮影地を打った）。「無かった」ではない
         case notAsked
     }

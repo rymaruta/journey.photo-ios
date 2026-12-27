@@ -194,7 +194,7 @@ final class PlaceCandidatesTests: XCTestCase {
                          readable: Bool = true) async throws -> [String] {
         let finder = try aiFinder(slugs, sameNames: sameNames, stay: stay, day: day, readable: readable)
         _ = await finder.find(for: item, in: [item] + others, attaches: true)
-        guard case .found(let cards) = await finder.askAI(for: item, in: [item] + others) else { return ["頼めなかった"] }
+        guard case .found(let cards, _) = await finder.askAI(for: item, in: [item] + others) else { return ["頼めなかった"] }
         return cards.map(\.name)
     }
 
@@ -311,7 +311,7 @@ final class PlaceCandidatesTests: XCTestCase {
         first.cancel()
         let stopped = await first.value
         XCTAssertEqual(stopped, .notAsked)
-        guard case .found(let cards) = await finder.askAI(for: item, in: [item]) else { return XCTFail("答えが無い") }
+        guard case .found(let cards, _) = await finder.askAI(for: item, in: [item]) else { return XCTFail("答えが無い") }
         XCTAssertEqual(cards.map(\.name), ["清水寺", "伊良部大橋"])
         XCTAssertEqual(asked, 1, "写真を送り直した")
     }

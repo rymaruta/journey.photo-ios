@@ -55,13 +55,21 @@ final class PlaceCandidateSearch {
         var ai: @MainActor (Data, @escaping @MainActor () -> Bool) async -> [OfficialSpot]? = { _, _ in nil }
         /// その写真の、名前は同じで決まらなかった所（`PhotoPlaceNames.sameNames`）。AI には頼まない
         var sameNames: @MainActor (Data) async -> [OfficialSpot] = { _ in [] }
+        /// その写真の、AI の答えた国と地域。AI には頼まない
+        var answer: @MainActor (Data) async -> PhotoPlaceAnswer? = { _ in nil }
+        /// 端末の中で、観光スポットの代表写真と見比べた結果（3つめは AI の答えた観光スポット）。見比べられなければ nil
+        var compare: @MainActor (Data, PhotoPlaceAnswer, [OfficialSpot]) async -> PlaceComparison? = { _, _, _ in nil }
     }
 
     /// 1枚の字を読む上限（秒）
     static let readLimit: TimeInterval = 8
     /// 近くの場所と索引を待つ上限（秒）。圏外や遅い回線で、探しているままにしない
     static let networkLimit: Double = 6
+    /// 代表写真と見比べる上限（秒）。過ぎたら AI の答えのまま出す
+    static let compareLimit: Double = 6
 
+    /// 見比べを待つ秒数（試験は短くする）
+    var compareLimit = PlaceCandidateSearch.compareLimit
     let hints: UploadPlaceHintsModel
     /// 足す係（画面写真の見本）
     var extraSteps: (PendingPhoto) -> [PlaceCandidateStep] = { _ in [] }
@@ -96,6 +104,14 @@ final class PlaceCandidateSearch {
             sameNames: { photo in
                 guard let table = await names.photoPlaceNames(spots: spots) else { return [] }
                 return await PhotoPlaceAI.shared.sameNames(for: photo, names: table)
+            },
+            answer: { await PhotoPlaceAI.shared.answer(for: $0) },
+            compare: { photo, answer, cards in
+                guard let load = PlaceMatcher.load, let table = await names.photoPlaceNames(spots: spots), let matcher = await load()
+                else { return nil }
+                return await MichiReadRunner.run(limit: Self.compareLimit, qos: qos) { deadline in
+                    matcher.compare(photo, answer: answer, cards: cards, among: table.spots, isOver: { deadline.isOver })
+                }
             }))
     }
 
@@ -177,13 +193,25 @@ final class PlaceCandidateSearch {
         }
         let spots = aiAnswers[item.id] ?? []
         let sameNames = await sources.sameNames(item.prepared.data)
+        let answer = await sources.answer(item.prepared.data)
+        // 前の版で来た答えには国が無い。見比べずに、今までどおりの札を出す
+        let comparison = await compare(item.prepared.data, answer, with: spots + sameNames)
         // 行けない所を消してよいのは、時刻が確かで、位置を記録しないカメラの写真だけ
         let hint = item.prepared.placeHint
         let sureTime = hint?.takenAtIsExact == true && PhotoPlaceHints.isStandaloneCamera(item.prepared.exif?.camera) ? hint?.takenAt : nil
         // 並べ直す物も、消せる物も無ければ、写真ライブラリも読まない
-        let around = spots.count > 1 || !sameNames.isEmpty || (sureTime != nil && !spots.isEmpty) ? await hints.whereabouts(for: item, in: items) : []
+        let around = spots.count > 1 || !sameNames.isEmpty || (sureTime != nil && !(spots.isEmpty && comparison == nil))
+            ? await hints.whereabouts(for: item, in: items) : []
         // 止められた回は、手がかりを読み切れていない。その並びを答えにせず、次の回が控えの答えから並べ直す
         if Task.isCancelled { return .notAsked }
-        return .found(PlaceCandidates.fromAI(spots, sameNames: sameNames, around: around, takenAt: sureTime))
+        let cards = PlaceCandidates.fromAI(spots, sameNames: sameNames, around: around, takenAt: sureTime)
+        guard let comparison else { return .found(cards, answer: answer) }
+        let refined = await OffMain.run { PlaceCandidates.refined(cards, with: comparison, around: around, takenAt: sureTime) }
+        return Task.isCancelled ? .notAsked : .found(refined, answer: answer)
+    }
+
+    private func compare(_ photo: Data, _ answer: PhotoPlaceAnswer?, with cards: [OfficialSpot]) async -> PlaceComparison? {
+        guard let answer else { return nil }
+        return await AsyncTimeout.firstWithin(seconds: compareLimit) { [sources] in await sources.compare(photo, answer, cards) }
     }
 }
