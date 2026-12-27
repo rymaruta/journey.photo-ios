@@ -14,8 +14,8 @@ struct CoverPickRow: View {
     let selectedId: String?
     let disabled: Bool
     let onPick: (Photo) -> Void
-    /// 投稿が無い人の「写真を投稿する」
-    let onPost: () -> Void
+    /// 投稿が無い人の「写真を投稿する」。nil なら出さない（`TabRouter.postAction`）
+    let onPost: (() -> Void)?
 
     /// 当たりの一辺（下の高さのシート `CoverPickSheet` の中は 46。縮んで描かれても 44 を割らない・`JPSheetTap`）
     @Environment(\.jpTapTarget) private var tapTarget
@@ -118,15 +118,17 @@ struct CoverPickRow: View {
                 .foregroundStyle(WebTheme.text2)
                 .fixedSize(horizontal: false, vertical: true)
             // 写真の無い画面の主ボタン＝真鍮の塗りに墨（owner の好み）
-            Button(action: onPost) {
-                Text(L("写真を投稿する", "Post a photo"))
-                    .font(JPFont.body.weight(.semibold))
-                    .foregroundStyle(WebTheme.accentText)
-                    .padding(.horizontal, 16)
-                    .frame(minHeight: tapTarget)
-                    .background(WebTheme.accentFill, in: Capsule())
+            if let onPost {
+                Button(action: onPost) {
+                    Text(L("写真を投稿する", "Post a photo"))
+                        .font(JPFont.body.weight(.semibold))
+                        .foregroundStyle(WebTheme.accentText)
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: tapTarget)
+                        .background(WebTheme.accentFill, in: Capsule())
+                }
+                .buttonStyle(.borderless)
             }
-            .buttonStyle(.borderless)
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)

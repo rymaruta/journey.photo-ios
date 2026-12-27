@@ -144,6 +144,7 @@ struct LabelArrivedView: View {
         }
         .sheet(isPresented: $showStampBook) {
             NavigationStack { StampBookEntry.destination() }
+                .sheetToasts(tabMoves: false)
         }
         .sensoryFeedback(.impact(weight: .light), trigger: landed)
         .sensoryFeedback(.impact(weight: .light), trigger: coinLanded)

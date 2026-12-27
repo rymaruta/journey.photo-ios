@@ -8,7 +8,7 @@
         {
           "symbol": "plus.circle",
           "title": { "ja": "写真がまだ無い画面から、すぐ投稿へ", "en": "Post right from empty screens" },
-          "detail": { "ja": "お知らせ、乗車券の写真選び、手持ちのラベルがまだ空のとき、その場から写真を投稿できます。地図の行きたい場所が空のときは、そのまま観光スポットを探せます。「行きたい」などを押した結果の知らせも、隠れずに見えるようになりました。", "en": "When Activity, your ticket photos, or your label pocket is empty, you can post a photo right there. If your saved places on the map are empty, you can find photo spots without leaving. Messages about saving a place no longer hide behind the screen." }
+          "detail": { "ja": "お知らせ、乗車券の写真選び、手持ちのラベルがまだ空のとき、その場から写真を投稿できます。「行きたい」などを押した結果の知らせも、隠れずに見えるようになりました。", "en": "When Activity, your ticket photos, or your label pocket is empty, you can post a photo right there. Messages about saving a place no longer hide behind the screen." }
         }
       ]
     },

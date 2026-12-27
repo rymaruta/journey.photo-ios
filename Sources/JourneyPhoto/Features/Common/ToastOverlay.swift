@@ -39,16 +39,20 @@ extension View {
     /// 観光スポットなど）に隠れ、「行きたい」の失敗の訳も「元に戻す」も見えなかった
     ///
     /// `tabMoves: false` … ストーリーの上に出るシートなど、下の札を替えても行き先が見えない所（`Message.offersAction`）
-    /// `bottom` … 下から空ける高さ（下の帯が高い画面だけ替える）
-    func sheetToasts(tabMoves: Bool = true, bottom: CGFloat = ToastPlacement.aboveSheetBar) -> some View {
-        environment(\.tabMovesReachable, tabMoves)
-            .overlay(alignment: .bottom) { ToastOverlay(tabMoves: tabMoves).padding(.bottom, bottom) }
+    /// `bottom` … 下から空ける高さ（下の帯が高い画面だけ替える）。`top` なら上に出し、この高さは使わない
+    ///
+    /// 知らせの「見る」と、中の画面の「写真を投稿する」は同じ環境の値（`tabMovesReachable`）を見る（2026-12-27。
+    /// 知らせにだけ伝えて中の画面に伝え忘れ、押しても投稿へ行けないボタンが6画面に残っていた）
+    func sheetToasts(tabMoves: Bool = true, top: Bool = false,
+                     bottom: CGFloat = ToastPlacement.aboveSheetBar) -> some View {
+        overlay(alignment: top ? .top : .bottom) { ToastOverlay().padding(.bottom, top ? 0 : bottom) }
+            .environment(\.tabMovesReachable, tabMoves)
     }
 }
 
 struct ToastOverlay: View {
-    /// 下の札を替える一手（「見る」）を出すか
-    var tabMoves = true
+    /// 下の札を替える一手（「見る」）を出すか。値は置いた側（`sheetToasts`）が配る
+    @Environment(\.tabMovesReachable) private var tabMovesReachable
 
     @EnvironmentObject private var toasts: ToastCenter
 
@@ -86,7 +90,7 @@ struct ToastOverlay: View {
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("toast.undo")
                     } else if let title = message.actionTitle, let action = message.action,
-                              message.offersAction(tabMoves: tabMoves) {
+                              message.offersAction(tabMoves: tabMovesReachable) {
                         // 押せる一手（1.1.83「カードにする」）。当たりは 44
                         // 1.1.84 のまとめ: 「取り消す」と同じ所に置く（1つの知らせにはどちらか1つ・`ToastCenter.show`）
                         Button {

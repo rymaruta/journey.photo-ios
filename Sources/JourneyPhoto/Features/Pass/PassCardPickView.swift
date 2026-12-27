@@ -98,10 +98,10 @@ struct PassCardPickView: View {
                 faceSection
                 JPEyebrowLine(L("あなたの写真から選ぶ", "Choose from your photos"))
                 grid
-                noteField
-                routeSection
-                // 選べる写真が無い間は出さない（押せない主ボタンを「写真を投稿する」の下に並べない）
+                // 選べる写真が無い間は、保存と、保存する中身の欄を出さない（書いても残せない。押せない主ボタンも並べない）
                 if !hasNoCard {
+                    noteField
+                    routeSection
                     Button(action: save) {
                         Text(L("この写真を乗車券にする", "Use this photo for my ticket")).jpPillButton(.main(onPhoto: true))
                     }

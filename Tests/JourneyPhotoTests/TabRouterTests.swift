@@ -192,4 +192,15 @@ final class TabRouterTests: XCTestCase {
         router.openHome()
         XCTAssertFalse(router.takeHomeRootReset(homeSelected: true, covered: false), "使わなかった合図が後の回に残る")
     }
+
+    /// カバーを選ぶシートの「写真を投稿する」: メニューの中の編集では出さない（移ると、保存していない編集が消える）
+    func testCoverPostActionOnlyWhereReachable() async {
+        let router = TabRouter()
+        var closed = 0
+        XCTAssertNil(router.postAction(reachable: false) { closed += 1 }, "編集を失うボタンが出る")
+        router.postAction(reachable: true) { closed += 1 }?()
+        XCTAssertEqual(closed, 1, "シートを閉じずに移る")
+        XCTAssertEqual(router.postRequests, 1)
+        XCTAssertEqual(router.takePendingPost(), .photo)
+    }
 }

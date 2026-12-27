@@ -122,7 +122,7 @@ struct PassViewerView: View {
         .fullScreenCover(item: $fullPhoto) { photo in PassPhotoFullView(photo: photo) }
         // **この画面の上にもトーストを重ねる**（全面の上には根のトーストが出ず、ブロックの失敗・通報の受付が
         // 見えなかった・`PhotoViewerView` と同じ形）
-        .overlay(alignment: .top) { ToastOverlay(tabMoves: false) }
+        .sheetToasts(tabMoves: false, top: true)
         .blockConfirmation(presenting: $blockTarget) { target in
             Task {
                 if await PassCardModeration.block(target, hidden: hidden, environment: environment, toasts: toasts) {
