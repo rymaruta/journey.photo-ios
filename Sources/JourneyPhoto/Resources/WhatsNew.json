@@ -8,12 +8,12 @@
         {
           "symbol": "rectangle.stack",
           "title": { "ja": "作ったアルバムの写真が見られます", "en": "Open the albums you made" },
-          "detail": { "ja": "共同アルバムの一覧で、自分が作ったアルバムを押すと、中の写真が並びます。招待リンクを作っていなくても見られて、その場で写真も足せます。", "en": "Tap an album you made in Shared albums to see its photos. You don't need an invite link, and you can add photos right there." }
+          "detail": { "ja": "共同アルバムの一覧で、自分が作ったアルバムを押すと、中の写真が並びます。招待リンクを作っていなくても見られて、その場で写真も足せます。", "en": "Tap an album you made in Shared Albums to see its photos. You don't need an invite link, and you can add photos right there." }
         },
         {
           "symbol": "map",
           "title": { "ja": "旅行プランに写真", "en": "Photos in trip plans" },
-          "detail": { "ja": "旅行プランの一覧と、場所を選ぶ画面に、観光スポットの写真が出ます。AI でプランを作るときは、行きたい場所に入れた観光スポットを優先して候補にします。", "en": "Your trip list and the place picker now show photos of the spots. When AI makes a plan, spots on your Wishlist are considered first." },
+          "detail": { "ja": "旅行プランの一覧と、場所を選ぶ画面に、観光スポットの写真が出ます。AI でプランを作るときは、行きたい場所に入れた観光スポットを優先して候補にします。", "en": "Your trip list and the place picker now show photos of the spots. When AI makes a plan, spots in your Want to go list are considered first." },
           "destination": "tripPlans"
         },
         {
