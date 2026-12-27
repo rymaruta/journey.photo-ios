@@ -183,7 +183,6 @@ struct ProfileEditView: View {
                 }
             }
         }
-        .overlay { if isLoading { ProgressView() } }
         // 写真も含め、保存前の変更を戻る確認に含める。
         // 変えた欄がある間は標準の戻るを隠し、自前の戻るで「保存して戻る／保存せずに戻る」を
         // 確かめる（親しい友達・旅行プランと同じ `unsavedLeaveGuard`）。保存中は
@@ -272,6 +271,7 @@ struct ProfileEditView: View {
             // アイコンの周りの細い輪の色（見本の顔にすぐ出る）
             Section {
                 ThemeColorField(themeColor: $themeColor)
+                    .jpBone(isWaiting, width: 88, height: 36)
                     .listRowInsets(EdgeInsets(top: 8, leading: ProfileV2.gutter, bottom: 8, trailing: ProfileV2.gutter))
             }
             .listRowBackground(Color.clear)
@@ -316,6 +316,7 @@ struct ProfileEditView: View {
                 name: displayName, username: username, home: homeLocation,
                 status: statusText, bio: bio, themeColor: themeColor, songs: ProfileSongs.playable(songs),
                 profile: loadedProfile,
+                isWaiting: isWaiting,
                 disabled: !loaded || isSaving || preparingImage != nil,
                 onCover: { showCoverSheet = true },
                 onAvatar: {
@@ -413,6 +414,7 @@ struct ProfileEditView: View {
                     .foregroundStyle(WebTheme.text)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityLabel(title)
+                    .jpBone(isWaiting, width: 140, height: 16)
             }
             .padding(.vertical, 14)
             .frame(minHeight: JPHeight.row)
@@ -495,6 +497,7 @@ struct ProfileEditView: View {
                                     "\(ProfileSongs.remaining(songs)) more can be added"),
                             systemImage: songs.isEmpty ? "music.note" : "plus")
                         .viewTypeBoundary()
+                        .jpBone(isWaiting, width: 200, height: 16)
                 }
                 .buttonStyle(.plain)
                 .listRowInsets(EdgeInsets(top: 0, leading: ProfileV2.gutter, bottom: 0, trailing: ProfileV2.gutter))
@@ -603,6 +606,8 @@ struct ProfileEditView: View {
         guard !loaded else { return }
         isLoading = true
         defer { isLoading = false }
+        // 前に読んだ自分の情報（マイページなどが読んだもの）があれば先に出す。欄は読み終えるまで押せないまま（`loaded`）
+        if original == nil, let known = MyProfileCache.shared.profile(for: auth.userId) { fill(with: known) }
         guard let profile = try? await environment.profiles.myProfile() else {
             loadFailed = true
             message = L("いまの内容を読み込めませんでした。もう一度試してください（このまま保存すると消えてしまいます）",
@@ -613,6 +618,30 @@ struct ProfileEditView: View {
             loadFailed = false
             message = nil
         }
+        fill(with: profile)
+        loaded = true
+        // カバーが置かれているか（無ければ見本の帯を額縁にする）。待たずに次へ
+        let owner = profile.userId
+        // UI テストの見本（`-JPPreviewNoCover`）は、マイページと同じくカバーが無い姿で撮る
+        Task {
+            if PreviewSession.forcesNoCover {
+                hasRemoteCover = false
+            } else {
+                hasRemoteCover = await ProfileImageFromPhoto.exists(userId: owner, kind: .cover)
+            }
+        }
+        // 候補の元（読めなくても編集はできる）
+        loadMyPhotos()
+    }
+
+    /// まだ何も出せるものが無い（欄を骨組みにする）
+    private var isWaiting: Bool { Self.showsBones(isLoading: isLoading, hasContent: original != nil) }
+
+    /// 骨組みを出すのは、読んでいて、手元に前の中身も無い間だけ
+    nonisolated static func showsBones(isLoading: Bool, hasContent: Bool) -> Bool { isLoading && !hasContent }
+
+    /// 読んだ中身を欄に入れる
+    private func fill(with profile: UserProfile) {
         userId = profile.userId
         loadedProfile = profile
         var draft = ProfileDraft(profile: profile)
@@ -628,19 +657,6 @@ struct ProfileEditView: View {
         homeLocation = draft.homeLocation
         themeColor = draft.themeColor
         songs = draft.songs
-        loaded = true
-        // カバーが置かれているか（無ければ見本の帯を額縁にする）。待たずに次へ
-        let owner = profile.userId
-        // UI テストの見本（`-JPPreviewNoCover`）は、マイページと同じくカバーが無い姿で撮る
-        Task {
-            if PreviewSession.forcesNoCover {
-                hasRemoteCover = false
-            } else {
-                hasRemoteCover = await ProfileImageFromPhoto.exists(userId: owner, kind: .cover)
-            }
-        }
-        // 候補の元（読めなくても編集はできる）
-        loadMyPhotos()
     }
 
     /// 自分の写真を読む（候補の所の「もう一度」も）

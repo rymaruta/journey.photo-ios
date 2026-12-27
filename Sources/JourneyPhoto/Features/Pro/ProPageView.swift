@@ -12,7 +12,9 @@ import SwiftUI
 ///     見せ方             名前の横のバッジ・サポーター証
 ///
 /// 行はどれも設定やメニューにある行と同じ部品・同じ行き先（写しを作らない）。読めない数は出さない（「0」と言い切らない）。
-/// Pro でない人は今までどおり Pro の案内（`PaywallView`）で、この頁には来ない（`ProStatusText.settingsAction`）
+/// Pro でないと分かっている人は Pro の案内（`PaywallView`）が開き、この頁には来ない（`ProStatusText.settingsAction`）。
+/// まだ分からないまま開いた人には、読めるまで会員の中身を出さず、Pro でなければこの場で案内に替える（`ProPagePhase`・2026-12-27 判断。
+/// 前は入っていない人にも「App Store で管理」の札が出たままだった）
 struct ProPageView: View {
 
     /// 開いた側が読んでいたプロフィール（無ければこの頁で読む）
@@ -27,10 +29,80 @@ struct ProPageView: View {
     @State private var loaded: UserProfile?
     @State private var aiRemaining: Int?
     @State private var showManage = false
+    /// プロフィールを読んでいる最中
+    @State private var isReading = true
 
     private var shown: UserProfile? { loaded ?? profile }
 
+    private var phase: ProPagePhase {
+        ProPagePhase.of(isPro: shown?.isPro, isReading: isReading, state: store.subscription)
+    }
+
     var body: some View {
+        content
+            .viewTypeBoundary()
+            .manageSubscriptionsSheet(isPresented: $showManage)
+            .task {
+                await store.refreshSubscription()
+            }
+            .task(id: auth.userId) { await read() }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch phase {
+        case .paywall:
+            // 案内は自分の「閉じる」を持つ。上の帯の戻ると2つ並べない
+            PaywallView()
+                .toolbar(.hidden, for: .navigationBar)
+                .viewTypeBoundary()
+        case .member:
+            memberPage.viewTypeBoundary()
+        case .loading:
+            SettingsPage(ProPageText.title) { skeleton }.viewTypeBoundary()
+        case .failed:
+            SettingsPage(ProPageText.title) {
+                ErrorBanner(message: Labels.Common.loadFailed, isBusy: isReading) { Task { await read() } }
+            }
+            .viewTypeBoundary()
+        }
+    }
+
+    /// 読み込み中: 会員の札と、下の行の形
+    private var skeleton: some View {
+        VStack(alignment: .leading, spacing: SettingsLayout.sectionSpacing) {
+            JPBoneBar(width: 200, height: 24)
+                .frame(maxWidth: .infinity, minHeight: 120, alignment: .leading)
+                .padding(.horizontal, 18)
+                .background(WebTheme.sheet, in: RoundedRectangle(cornerRadius: JPRadius.l))
+            SettingsGroup(ProPageText.featuresTitle) {
+                ForEach(0..<5, id: \.self) { row in
+                    if row > 0 { JPCardDivider() }
+                    SettingsRowSkeleton()
+                }
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(L("読み込み中", "Loading"))
+    }
+
+    private func read() async {
+        guard auth.userId != nil else {
+            isReading = false
+            return
+        }
+        isReading = true
+        let fresh = try? await environment.profiles.myProfile()
+        if let fresh { loaded = fresh }
+        guard !Task.isCancelled else { return }
+        isReading = false
+        // 旅行プランの AI の今月の残り（読むだけ・数えない）。読めなければ出さない
+        let usage = try? await environment.tripAI.status()
+        if let usage { aiRemaining = usage.remaining }
+        await trunkAvailability.refresh(userId: auth.userId, service: environment.trunk)
+    }
+
+    private var memberPage: some View {
         SettingsPage(ProPageText.title) {
             membershipCard
             SettingsGroup(ProPageText.featuresTitle) {
@@ -65,19 +137,6 @@ struct ProPageView: View {
                     ProShowRows(profile: shown)
                 }
             }
-        }
-        .manageSubscriptionsSheet(isPresented: $showManage)
-        .task {
-            await store.refreshSubscription()
-        }
-        .task(id: auth.userId) {
-            guard auth.userId != nil else { return }
-            let fresh = try? await environment.profiles.myProfile()
-            if let fresh { loaded = fresh }
-            // 旅行プランの AI の今月の残り（読むだけ・数えない）。読めなければ出さない
-            let usage = try? await environment.tripAI.status()
-            if let usage { aiRemaining = usage.remaining }
-            await trunkAvailability.refresh(userId: auth.userId, service: environment.trunk)
         }
     }
 

@@ -447,8 +447,8 @@ struct JPStateBand: View {
 struct JPLoadingState: View {
     enum Kind: Equatable {
         case grid, rows, people, bubbles
-        /// 写真の格子だけ（3 列・正方形）。すき間 2・角なしが既定（旅の下書きの見直しだけ、束の縁のぶん広く角を丸める）
-        case photoGrid(count: Int, spacing: CGFloat = 2, corner: CGFloat = 0)
+        /// 写真の格子だけ（正方形）。3 列、すき間 2、角なしが既定（旅の下書きの見直しは束の縁のぶん広く角を丸め、カバーの候補は 4 列）
+        case photoGrid(count: Int, spacing: CGFloat = 2, corner: CGFloat = 0, columns: Int = 3)
         /// 人の行（顔 44・2 行の字・行 72）。右に何を置くか
         case personRows(trailing: PersonTrailing)
         /// 場所の行（写真 56・角 10・2 行の字・行 76）
@@ -523,8 +523,8 @@ struct JPLoadingState: View {
             bubbles.viewTypeBoundary()
         case .grid, .rows:
             gridOrRows.viewTypeBoundary()
-        case .photoGrid(let count, let spacing, let corner):
-            photoGrid(count, spacing: spacing, corner: corner).viewTypeBoundary()
+        case .photoGrid(let count, let spacing, let corner, let columns):
+            photoGrid(count, spacing: spacing, corner: corner, columns: columns).viewTypeBoundary()
         case .personRows(let trailing):
             personRows(trailing).viewTypeBoundary()
         case .places:
@@ -589,9 +589,9 @@ struct JPLoadingState: View {
         .padding(.vertical, JPSpace.m)
     }
 
-    /// 写真の格子（3 列・正方形。既定はすき間 2・角なし）
-    private func photoGrid(_ count: Int, spacing: CGFloat = 2, corner: CGFloat = 0) -> some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: spacing), count: 3), spacing: spacing) {
+    /// 写真の格子（正方形。既定は 3 列、すき間 2、角なし）
+    private func photoGrid(_ count: Int, spacing: CGFloat = 2, corner: CGFloat = 0, columns: Int = 3) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: spacing), count: columns), spacing: spacing) {
             ForEach(0..<count, id: \.self) { _ in
                 RoundedRectangle(cornerRadius: corner).fill(bone).aspectRatio(1, contentMode: .fit)
             }

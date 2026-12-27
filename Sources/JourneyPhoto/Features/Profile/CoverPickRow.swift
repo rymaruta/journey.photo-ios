@@ -33,6 +33,8 @@ struct CoverPickRow: View {
                     sortPicker
                 }
             }
+            // 読めて並べ方の札が出ても、見出しの高さが変わらない
+            .frame(minHeight: isLoading ? tapTarget : nil)
             candidates.viewTypeBoundary()
         }
         .accessibilityElement(children: .contain)
@@ -43,7 +45,7 @@ struct CoverPickRow: View {
     private var candidates: some View {
         switch photos {
         case .loading:
-            ProgressView().frame(maxWidth: .infinity, minHeight: 60)
+            loadingGrid
         case .failed:
             ProfilePhotosFailedBand(identifier: "profileEdit.coverRetry", retry: onRetry)
         case .loaded(let photos):
@@ -55,6 +57,29 @@ struct CoverPickRow: View {
             }
         }
     }
+
+    private var isLoading: Bool {
+        if case .loading = photos { return true }
+        return false
+    }
+
+    /// 読み込み中: 候補の列と同じ形（`grid`）の骨組み。場所は最初から取る（骨組みは 0.3 秒待って出るので、出たときに下を押さない）
+    private var loadingGrid: some View {
+        HStack(spacing: Self.spacing) {
+            ForEach(0..<CoverCandidates.coverCount, id: \.self) { _ in
+                Color.clear.aspectRatio(1, contentMode: .fit)
+            }
+        }
+        .overlay(alignment: .top) {
+            JPLoadingState(kind: .photoGrid(count: CoverCandidates.coverCount, spacing: Self.spacing, corner: Self.corner,
+                                            columns: CoverCandidates.coverCount))
+        }
+        .padding(4)
+    }
+
+    /// 候補のすき間と角
+    private static let spacing: CGFloat = 10
+    private static let corner: CGFloat = 10
 
     private var sortPicker: some View {
         HStack(spacing: 6) {
@@ -83,14 +108,14 @@ struct CoverPickRow: View {
     }
 
     private func grid(_ thumbs: [Photo]) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: Self.spacing) {
             ForEach(Array(thumbs.enumerated()), id: \.element.id) { index, photo in
                 let on = selectedId == photo.id
                 Button { onPick(photo) } label: {
                     Color.clear
                         .aspectRatio(1, contentMode: .fit)
                         .overlay { RemoteImage(url: photo.gridImageURL) }
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                        .clipShape(RoundedRectangle(cornerRadius: Self.corner))
                         .overlay(alignment: .topTrailing) {
                             if on {
                                 // 写真の上なので白

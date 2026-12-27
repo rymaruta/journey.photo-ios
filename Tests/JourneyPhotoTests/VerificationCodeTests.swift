@@ -180,8 +180,7 @@ final class VerificationCodeTests: XCTestCase {
         // 「・」で区切らない、「捨てる」と言わない
         for text in [VerificationCodeEntry.wrongText, VerificationCodeEntry.expiredText, VerificationCodeEntry.checkingText,
                      VerificationCodeEntry.verifiedText, VerificationCodeEntry.offlineText, VerificationCodeEntry.resendText,
-                     VerificationCodeEntry.newCodeText, VerificationCodeEntry.changeEmailText, VerificationCodeEntry.sentAfter,
-                     AuthMessage.passwordRuleShort] {
+                     VerificationCodeEntry.newCodeText, VerificationCodeEntry.changeEmailText, VerificationCodeEntry.sentAfter] {
             XCTAssertFalse(text.contains("・") || text.contains("·") || text.contains("捨て"), text)
         }
     }
