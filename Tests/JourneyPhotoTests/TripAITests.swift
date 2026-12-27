@@ -177,7 +177,7 @@ final class TripAITests: XCTestCase {
 
     /// 画面の文に「・」「·」の区切りと「撮りどき」「捨てる」を使わない（CLAUDE.md の言葉の決まり）
     func testWordingRules() throws {
-        for file in ["Core/Text/TripAI.swift", "Core/Text/TripAIAsk.swift", "Features/Trips/AI/TripAIViews.swift",
+        for file in ["Core/Text/TripAI.swift", "Core/Text/TripAIAsk.swift", "Features/Trips/AI/TripAIViews.swift", "Features/Trips/AI/TripAIEntrySection.swift",
                      "Features/Trips/AI/TripAICard.swift", "Features/Trips/AI/TripAIJobs.swift", "Features/Trips/AI/TripAIRunner.swift"] {
             let src = try AppSources.text("Sources/JourneyPhoto/" + file)
             let shown = src.components(separatedBy: "L(\"").dropFirst().map { $0.components(separatedBy: "\"").first ?? "" }

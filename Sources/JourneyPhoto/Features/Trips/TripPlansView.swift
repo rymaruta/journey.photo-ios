@@ -41,8 +41,16 @@ struct TripPlansView: View {
     @State private var placeChoices: [TripAIPlaceChoice] = []
     /// 今の `placeChoices` を作った鍵。今の鍵と違う間は「作っている」（行き先の列に読み込み中の印を出す）
     @State private var placeChoicesKey: PlaceChoicesKey?
-    @State private var aiSuggestions: [TripAISuggestion] = []
+    /// 台帳の鍵の表（プランのカードの写真を引く）。台帳と一緒に入れ替える
+    @State private var spotLookup: TripPlanText.SpotLookup?
+    /// 「AI で作る」のカード。作り終えるまで nil（その間は同じ高さの骨組み・`TripAIEntryCards`）
+    @State private var aiSuggestions: [TripAISuggestion]?
     @State private var aiUsage: TripAIService.Usage?
+    /// 残りの回数の行に出している値（今の値を聞き終えるまでは、前に聞いた値）
+    @State private var bandUsage: TripAIService.Usage?
+    @State private var bandDecided = false
+    /// 前回のカードの枚数と残りの回数（人が替わったときだけ読む）
+    @State private var entryMemo = DerivedMemo<String?, TripAIEntryMemory.Entry>()
 
     @State private var showAsk = false
     @State private var aiJob: TripAIJobs.Job?
@@ -73,7 +81,13 @@ struct TripPlansView: View {
         .toolbar {
             ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }
         }
-        .onChange(of: auth.userId) { _, _ in model.forget() }
+        .onChange(of: auth.userId) { _, _ in
+            model.forget()
+            aiSuggestions = nil
+            aiUsage = nil
+            bandUsage = nil
+            bandDecided = false
+        }
     }
 
     private var content: some View {
@@ -85,6 +99,8 @@ struct TripPlansView: View {
             aiJobs.use(userId: auth.userId)
             await loadAI()
         }
+        // 残りの回数はカードを待たずに聞く（一覧が出る前に届けば、行を足しても押し下げない）
+        .task(id: auth.userId) { await reloadUsage(canGrow: { aiSuggestions == nil && model.status == .loading }) }
         // 2026-12-10 判断（札 #840）: 行き先の札は台帳を全部読むので重い（6,043 件で 0.9〜1.3 秒・Mac の回 2179）。
         // 前は `body` の計算で作り、一覧を描き直すたびにメインの流れが止まっていた。鍵が変わったときだけメインの外で作る
         .task(id: currentPlaceChoicesKey) {
@@ -98,14 +114,14 @@ struct TripPlansView: View {
         .onChange(of: planChanges.revision) { _, _ in
             Task {
                 await reload()
-                await reloadUsage()
+                await reloadUsage(canGrow: { true })
             }
         }
         .navigationDestination(isPresented: $showAIJob) {
             if let job = aiJob { TripAIBuildingView(job: job, plans: model) }
         }
         .sheet(isPresented: $showAsk) {
-            TripAIAskSheet(ask: aiSuggestions.first?.ask ?? TripAIAsk(place: "", prefectures: [], cities: [], days: nil, preference: nil),
+            TripAIAskSheet(ask: aiSuggestions?.first?.ask ?? TripAIAsk(place: "", prefectures: [], cities: [], days: nil, preference: nil),
                            placeChoices: placeChoices,
                            placeChoicesLoading: placeChoicesKey != currentPlaceChoicesKey,
                            start: startAIAfterSheet,
@@ -117,6 +133,7 @@ struct TripPlansView: View {
             // 台帳を読めていなければ、一緒に読み直す（引っぱる動きが途中で止まっても続ける）
             let ai = aiIndex.isEmpty ? Task { await loadAI() } : nil
             await reload()
+            await reloadUsage(canGrow: { true })
             await ai?.value
         }
         // 一覧が取れたら、プランが無くなった旅の途中のもの（保存を止めたあとにプランを消した）を片づける
@@ -193,48 +210,73 @@ struct TripPlansView: View {
 
     // MARK: - AI で作る（札 #621）
 
-    /// 台帳と今月の回数を読み、札を作る（AI は使わない）
+    /// 台帳を読み、カードを作る（AI は使わない）
     private func loadAI() async {
         guard auth.userId != nil else { return }
         await readIndex()
         await makeSuggestions()
-        await reloadUsage()
+    }
+
+    /// 読めなかったカードを読み直す（待つ間は骨組みに戻す。高さは同じ）
+    private func retryAI() {
+        aiIndexFailed = false
+        Task { await loadAI() }
     }
 
     /// 台帳を読む。取り消された回（画面を離れたなど）は「読めなかった」にしない
     private func readIndex() async {
         let fetched = try? await environment.spots.fetchIndex()
-        if let fetched, !fetched.isEmpty { aiIndex = fetched }
+        if let fetched, !fetched.isEmpty {
+            let lookup = await OffMain.run { TripPlanText.SpotLookup(fetched) }
+            aiIndex = fetched
+            spotLookup = lookup
+        }
         if !Task.isCancelled || !aiIndex.isEmpty { aiIndexFailed = aiIndex.isEmpty }
     }
 
-    /// 「自分で頼む」を台帳が空のまま開いた・「もう一度」を押した。読めたら上の札も作る
+    /// 「自分で頼む」を台帳が空のまま開いた・「もう一度」を押した。読めたら上のカードも作る
     private func loadIndexForAsk() async -> [OfficialSpot] {
         await readIndex()
-        if !aiIndex.isEmpty, aiSuggestions.isEmpty { Task { await makeSuggestions() } }
+        if !aiIndex.isEmpty, aiSuggestions?.isEmpty ?? true { Task { await makeSuggestions() } }
         return aiIndex
     }
 
-    /// 一覧の上の札を作る
+    /// 一覧の上のカードを作る。写真（詳細）はカードの枠が読む（`SpotPhotoFrame`）ので、字は待たずに出る
     private func makeSuggestions() async {
+        // 台帳を読めなかった回は決めない（骨組みの場所のまま、読めなかったことを出す）
+        guard !aiIndex.isEmpty else { return }
         // 台帳を全部読むので、メインの外で作る（札 #840 と同じ重さ・2026-12-10 判断）
+        let owner = auth.userId
         let spots = aiIndex, wished = wishlist.spotIds
-        let base = await OffMain.run { TripAISuggestion.make(spots: spots, wishlist: wished) }
-        // 札の写真は詳細から（索引だけの行は写真を持たない）
-        let needed = base.flatMap(\.photoSpots)
-        var detailed: [OfficialSpot] = []
-        if !needed.isEmpty { detailed = await environment.spots.withDetails(needed, for: needed) }
-        let lookup = Dictionary(detailed.map { ($0.spotId, $0) }, uniquingKeysWith: { a, _ in a })
-        aiSuggestions = base.map { s in
-            TripAISuggestion(kind: s.kind, ask: s.ask, title: s.title, subtitle: s.subtitle,
-                             photoSpots: s.photoSpots.map { lookup[$0.spotId] ?? $0 })
-        }
+        let made = await OffMain.run { TripAISuggestion.make(spots: spots, wishlist: wished) }
+        guard !Task.isCancelled, owner == auth.userId else { return }
+        aiSuggestions = made
+        TripAIEntryMemory().update(for: owner) { $0.cards = made.count }
     }
 
-    private func reloadUsage() async {
-        guard auth.userId != nil, !connectivity.isOffline else { return }
-        let usage = try? await environment.tripAI.status()
-        if let usage { aiUsage = usage }
+    /// 前回の「AI で作る」の段（開いた瞬間から同じ高さで場所を取るため）
+    private var rememberedEntry: TripAIEntryMemory.Entry {
+        entryMemo.value(for: auth.userId) { TripAIEntryMemory().entry(for: auth.userId) }
+    }
+
+    /// 「AI で作る」のカードの場所
+    private var entryCards: TripAIEntryCards {
+        TripAIEntryCards.make(made: aiSuggestions, failed: aiIndexFailed, remembered: rememberedEntry.cards)
+    }
+
+    /// 残りの回数の行
+    private var remainingBand: TripAIService.Usage? {
+        bandDecided ? bandUsage : TripAIRemainingBand.remembered(rememberedEntry.usage)
+    }
+
+    /// - Parameter canGrow: 行を足してよいか（一覧がまだ出ていない、引っぱって更新した、など）。答えが届いた時点で見る
+    private func reloadUsage(canGrow: () -> Bool) async {
+        guard let owner = auth.userId, !connectivity.isOffline,
+              let usage = try? await environment.tripAI.status(), owner == auth.userId else { return }
+        aiUsage = usage
+        TripAIEntryMemory().update(for: owner) { $0.usage = usage }
+        bandUsage = TripAIRemainingBand.next(shown: remainingBand, fetched: usage, canGrow: canGrow())
+        bandDecided = true
     }
 
     /// 「自分で頼む」から。シートが閉じ切ってから積む（閉じている途中に積むと捨てられる）
@@ -334,13 +376,15 @@ struct TripPlansView: View {
     /// 2026-11-15（札 #621・owner が採った磨き直しの案）: 「AI で作る」の札（押すと1回で日程）と
     /// 「自分で頼む」。今の作る流れは「＋ 自分で選んで作る」の1行に下げる（入口の数は増やさない）
     private var aiEntry: some View {
-        TripAIEntrySection(suggestions: aiSuggestions, usage: aiUsage,
+        TripAIEntrySection(cards: entryCards,
+                           remaining: remainingBand,
                            start: startAI,
                            ask: { showAsk = true },
                            pickYourself: {
                                createdPlanId = nil
                                showCreate = true
-                           })
+                           },
+                           retry: retryAI)
     }
 
     private static var failedTitle: String { L("旅行プランを読み込めませんでした", "Couldn't load your trips") }
@@ -389,7 +433,7 @@ struct TripPlansView: View {
             if model.plans.isEmpty {
                 // 空の状態（v2 Components 06: 明朝の見出し → どうすれば埋まるか）
                 EmptyState(title: L("旅行プランはまだありません", "No trips yet"),
-                           message: Self.emptyMessage(hasCards: !aiIndexFailed || !aiSuggestions.isEmpty))
+                           message: Self.emptyMessage(hasCards: entryCards.hasCards))
                     .padding(.top, JPSpace.xl)
             } else {
                 LazyVStack(spacing: 10) {
@@ -500,13 +544,10 @@ struct TripPlansView: View {
         let finished = TripStyle.isFinished(end: plan.endDate ?? plan.startDate, today: today)
         let eyebrow = finished ? nil : TripStyle.departureEyebrow(start: plan.startDate, today: today)
         return HStack(spacing: 14) {
-            // 旗の印（板の写真の無いプランの枠）。プランの一覧は場所の写真を持たない
-            Image(systemName: "flag")
-                .font(.title3)
-                .foregroundStyle(finished ? WebTheme.text3 : WebTheme.accent)
-                .frame(width: TripStyle.planThumb, height: TripStyle.planThumb)
-                .background(WebTheme.sheet, in: RoundedRectangle(cornerRadius: JPRadius.field))
-                .accessibilityHidden(true)
+            // 入っている観光スポットの写真の組（4枚まで）。場所が無いか写真の無いプランだけ旗（板 TripPlans）
+            SpotPhotoFrame(spots: TripPlanText.photoSpots(for: plan.days.flatMap(\.items), lookup: spotLookup, failed: aiIndexFailed),
+                           side: TripStyle.planThumb, corner: JPRadius.field, symbol: "flag", symbolFont: .title3,
+                           symbolColor: finished ? WebTheme.text3 : WebTheme.accent, retry: connectivity.isOffline)
             VStack(alignment: .leading, spacing: 3) {
                 if let eyebrow {
                     Text(eyebrow: eyebrow)

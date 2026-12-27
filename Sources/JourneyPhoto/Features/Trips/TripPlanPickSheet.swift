@@ -38,6 +38,8 @@ struct TripPlanPickSheet: View {
     /// 撮影スポットの索引と別名（打った字で観光スポットを探す）
     var index: [OfficialSpot] = []
     var aliases: [String: [String]] = [:]
+    /// 索引の鍵の表（行の写真を引く。親が索引と一緒に作ってあるもの）
+    let lookup: TripPlanText.SpotLookup
     /// 候補の季節の一文（その日の月の季節の案内がある行だけ・板 TripPlanPick F30）
     var seasonLine: (TripPlanText.Choice, Int) -> String? = { _, _ in nil }
     /// 入れる（入ったら true）
@@ -187,8 +189,11 @@ struct TripPlanPickSheet: View {
             VStack(alignment: .leading, spacing: 0) {
                 JPEyebrowLine(title)
                     .padding(.bottom, JPSpace.xxs)
-                ForEach(rows) { choice in
-                    row(choice)
+                // 見えている行の写真だけを読む
+                LazyVStack(spacing: 0) {
+                    ForEach(rows) { choice in
+                        row(choice)
+                    }
                 }
             }
         }
@@ -203,12 +208,7 @@ struct TripPlanPickSheet: View {
             tap(choice, state: state)
         } label: {
             HStack(spacing: JPSpace.s) {
-                Image(systemName: choice.isOfficial ? "mappin.and.ellipse" : "map")
-                    .font(.system(size: 17))
-                    .foregroundStyle(WebTheme.text2)
-                    .frame(width: TripStyle.pickThumb, height: TripStyle.pickThumb)
-                    .background(WebTheme.sheet, in: RoundedRectangle(cornerRadius: JPRadius.s))
-                    .accessibilityHidden(true)
+                TripPickThumb(item: choice.item, spots: TripPlanText.photoSpots(for: [choice.item], lookup: lookup))
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: JPSpace.xs) {
                         // 撮影スポットは明朝（台帳の場所）、撮影地は SF の太字（板 TripPlanPick）。大きな文字では折り返す
@@ -299,6 +299,21 @@ struct TripPlanPickSheet: View {
         let day = L("\(dayIndex + 1)日目", "Day \(dayIndex + 1)")
         guard let date, !date.isEmpty else { return day }
         return "\(day)\u{2002}\(date)"
+    }
+}
+
+/// 選ぶ行の左の絵（板 TripPlanPick: 48・角 10）。観光スポットは写真、撮影地と写真の無い所は印
+struct TripPickThumb: View {
+    let item: TripItem
+    /// 写真を出す観光スポット（`TripPlanText.photoSpots`）。nil は索引を読んでいる
+    let spots: [OfficialSpot]?
+
+    var body: some View {
+        SpotPhotoFrame(spots: spots, side: TripStyle.pickThumb, corner: JPRadius.s, symbol: Self.symbol(for: item))
+    }
+
+    nonisolated static func symbol(for item: TripItem) -> String {
+        if case .spot = item { return "mappin.and.ellipse" } else { return "map" }
     }
 }
 

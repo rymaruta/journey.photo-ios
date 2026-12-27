@@ -116,7 +116,7 @@ final class TripPlanStage1Tests: XCTestCase {
         let list = try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripPlansView.swift")
         XCTAssertTrue(list.contains("TripCreateView(plans: model, draftOwner: auth.userId)"))
         // 2026-11-15（札 #621）: 作る流れの口「＋ 自分で選んで作る」は `TripAIEntrySection` の中（目印は同じ）
-        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Trips/AI/TripAIViews.swift").contains("\"trips.create\""))
+        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Trips/AI/TripAIEntrySection.swift").contains("\"trips.create\""))
         XCTAssertTrue(list.contains("TripAIEntrySection("))
         XCTAssertFalse(list.contains("TextField(L(\"例: 冬のフィンランド\""), "空のプランを作る題の欄が残っている")
         XCTAssertFalse(list.contains("TripPickerView("), "写真から選ぶは作る流れのタブへ移した")

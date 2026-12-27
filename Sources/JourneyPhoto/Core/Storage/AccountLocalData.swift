@@ -49,6 +49,8 @@ enum AccountLocalData {
         SiteMenuDotMemory(defaults: defaults).removeData(for: userId)
         // AI で作った旅行プランの「まだ見ていない」印（札 #621）
         TripAIUnseen.removeData(for: userId, defaults: defaults)
+        // 旅行プランの一覧の「AI で作る」のカードの枚数と残りの回数の控え（2026-12-27）
+        TripAIEntryMemory(defaults: defaults).removeData(for: userId)
         JoinedAlbumsStore(defaults: defaults).removeData(for: userId)
         SeenStoriesStore(defaults: defaults).removeData(for: userId)
         RecentSongsStore(defaults: defaults).removeData(for: userId)
