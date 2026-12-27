@@ -1362,7 +1362,8 @@ jobs:
       # 片方が落ちても、もう片方は最後まで流す（どちらの失敗も1回で見える）
       fail-fast: false
       matrix:
-        part: [unit, first]
+        # 測り用の枝だけ: Mac の取り合いで UI の台が 15分で取り消されるので、UI だけ流す（単体は 1a6158f5e で全部通った。main に入れない）
+        part: [first]
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/mac-test-part
