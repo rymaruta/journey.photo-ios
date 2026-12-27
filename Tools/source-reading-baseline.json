@@ -262,6 +262,7 @@
     "SheetClosePlacementTests.swift": 14,
     "SheetSwipeGuardTests.swift": 8,
     "SpotAndAlbumWiringTests.swift": 7,
+    "SpotListRowTests.swift": 1,
     "StoreDemoTests.swift": 4,
     "TextAndColorSweepTests.swift": 3,
     "UploadCacheControlTests.swift": 3,

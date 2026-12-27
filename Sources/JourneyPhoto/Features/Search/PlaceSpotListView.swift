@@ -55,9 +55,21 @@ struct PlaceSpotListView: View {
     /// 探すから渡された索引が替わった回数（配列を比べずに作り直す合図）
     @State private var spotsGeneration = 0
 
-    /// 「地図で見る」で開いた、押したときの一覧の写し
-    @State private var mapList: SpotListMap?
-    @State private var showMap = false
+    /// 開いている先（押した時だけ立つ。行は頁を持たない・`SpotPageTarget`）
+    @State private var opened: Opened?
+
+    /// 一覧から開く先: 押した行の観光スポットか、「地図で見る」（押したときの一覧の写し）
+    private enum Opened: Hashable {
+        case spot(SpotPageTarget)
+        case map(SpotListMap)
+
+        private var key: String? {
+            if case .spot(let target) = self { return target.id }
+            return nil
+        }
+        static func == (lhs: Self, rhs: Self) -> Bool { lhs.key == rhs.key }
+        func hash(into hasher: inout Hasher) { hasher.combine(key) }
+    }
 
     private var month: Int { Calendar.current.component(.month, from: Date()) }
     private var source: [OfficialSpot] { index.spots ?? spots }
@@ -124,9 +136,13 @@ struct PlaceSpotListView: View {
                 .accessibilityIdentifier("placeList.map")
             }
         }
-        .navigationDestination(isPresented: $showMap) {
-            if let mapList {
-                SpotListMapView(list: mapList, source: source, photos: photos, photosKnown: photosKnown)
+        // 行き先はここに1つだけ（`LazyVStack` の中には置かない）
+        .navigationDestination(item: $opened) { target in
+            switch target {
+            case .spot(let target):
+                SpotPage(spot: target.spot, spots: source, photos: photos, photosKnown: photosKnown)
+            case .map(let map):
+                SpotListMapView(list: map, source: source, photos: photos, photosKnown: photosKnown)
             }
         }
         .viewTypeBoundary()
@@ -231,8 +247,7 @@ struct PlaceSpotListView: View {
 
     /// いま出している一覧（絞り込みのあと）だけの地図を、この画面の先に開く
     private func openMap(_ rows: [SpotListRules.Row]) {
-        mapList = SpotListMap(rows: rows.map(\.spot), kind: kind, state: state, prefectureChip: prefectureChip, source: source)
-        showMap = true
+        opened = .map(SpotListMap(rows: rows.map(\.spot), kind: kind, state: state, prefectureChip: prefectureChip, source: source))
     }
 
     private var sortable: Bool {
@@ -431,9 +446,7 @@ struct PlaceSpotListView: View {
             // 絞っていない県の一覧の頭に「今月いちばん行きたい」3つ（並びの既定は変えない）
             if case .prefecture = kind, state.filter == nil, state.name.isEmpty { wantsTop(shown) }
             ForEach(Array(shown.enumerated()), id: \.element.id) { i, row in
-                NavigationLink {
-                    OfficialSpotView(spot: row.spot, spots: source, photos: photos, photosKnown: photosKnown)
-                } label: {
+                Button { opened = .spot(SpotPageTarget(spot: row.spot)) } label: {
                     PlaceSpotRow(spot: row.spot, km: showsDistance ? row.km : nil, abroad: kind.isCountry)
                         .padding(.horizontal, JPSpace.gutter)
                 }
@@ -471,9 +484,7 @@ struct PlaceSpotListView: View {
                     .padding(.bottom, JPSpace.xs)
                 ForEach(Array(top.enumerated()), id: \.element.slug) { index, entry in
                     if let row = shown.first(where: { $0.spot.slug == entry.slug }) {
-                        NavigationLink {
-                            OfficialSpotView(spot: row.spot, spots: source, photos: photos, photosKnown: photosKnown)
-                        } label: {
+                        Button { opened = .spot(SpotPageTarget(spot: row.spot)) } label: {
                             HStack(spacing: JPSpace.s) {
                                 Text("\(index + 1)")
                                     .font(JPFont.rowTitle)

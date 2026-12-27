@@ -137,7 +137,7 @@ struct OfficialSpotView: View {
     private var expectedPhotos: LinkedPhotos {
         guard linksState != .read else { return LinkedPhotos([]) }
         let key = LinkedKey(photos: photos, spotId: spot.spotId, links: photoLinks, dropped: dropped)
-        return expectedMemo.value(for: key) {
+        return memos.expected.value(for: key) {
             LinkedPhotos(dropped.visible(SpotPhotoLinks.expected(photos, for: spot)))
         }
     }
@@ -167,15 +167,23 @@ struct OfficialSpotView: View {
 
     private var nearby: [(spot: OfficialSpot, km: Double)] {
         let key = NearbyKey(spot: spot, spots: spots)
-        return nearbyMemo.value(for: key) { OfficialSpotIndex.nearby(spot, in: spots) }
+        return memos.nearby.value(for: key) { OfficialSpotIndex.nearby(spot, in: spots) }
     }
 
     /// 2026-12-14 軽量化・札 #899: この観光スポットの写真と、近くの観光スポットは、入力が変わったときだけ作り直す。
     /// 前は描き直すたびに、写真の結びを十数回、近くの観光スポット（索引の全部との距離と並べ替え）を毎回作っていた。
     /// 格子のマスごとの前後の写真でも作り直していた。初めて描くときにその場で作るので、中身は前と同じ
-    @State private var linkedMemo = DerivedMemo<LinkedKey, LinkedPhotos>()
-    @State private var expectedMemo = DerivedMemo<LinkedKey, LinkedPhotos>()
-    @State private var nearbyMemo = DerivedMemo<NearbyKey, [(spot: OfficialSpot, km: Double)]>()
+    ///
+    /// 2026-12-27: 控えは1つの入れ物にまとめ、`@StateObject` で持つ。`@State` の初めの値に置くと、頁の値を作るたびに
+    /// （行の中で作り捨てる分も）参照が3つ新しくなる。`@StateObject` なら頁が画面に載った時の1回だけ
+    @StateObject private var memos = Memos()
+
+    /// 上の控えの入れ物。**`@Published` を付けない**（控えを書くたびに頁を描き直す輪になる）
+    final class Memos: ObservableObject {
+        let linked = DerivedMemo<LinkedKey, LinkedPhotos>()
+        let expected = DerivedMemo<LinkedKey, LinkedPhotos>()
+        let nearby = DerivedMemo<NearbyKey, [(spot: OfficialSpot, km: Double)]>()
+    }
 
     struct LinkedKey: Equatable {
         let photos: [Photo]
@@ -203,7 +211,7 @@ struct OfficialSpotView: View {
     /// 上の `linked` の中身（落とした人の写真は除く）。入力が同じなら前の答えを返す
     private var linkedPhotos: LinkedPhotos {
         let key = LinkedKey(photos: photos, spotId: spot.spotId, links: photoLinks, dropped: dropped)
-        return linkedMemo.value(for: key) {
+        return memos.linked.value(for: key) {
             LinkedPhotos(dropped.visible(SpotPhotoLinks.photos(photos, linkedTo: spot.spotId, links: photoLinks)))
         }
     }

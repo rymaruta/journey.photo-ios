@@ -179,10 +179,30 @@ final class PlaceScreensLightweightTests: XCTestCase {
         let code = try AppSources.code("Sources/JourneyPhoto/Features/Spots/OfficialSpotView.swift")
         XCTAssertTrue(code.contains("private var linked: [Photo] { linkedPhotos.photos }"))
         XCTAssertTrue(code.contains("private var linkedHasAuto: Bool { linkedPhotos.hasAuto }"))
-        XCTAssertTrue(code.contains("linkedMemo.value(for: key) {"))
-        XCTAssertTrue(code.contains("nearbyMemo.value(for: key) { OfficialSpotIndex.nearby(spot, in: spots) }"))
+        XCTAssertTrue(code.contains("@StateObject private var memos = Memos()"), "頁の値を作るたびに控えが新しくなる")
+        XCTAssertTrue(code.contains("memos.linked.value(for: key) {"))
+        XCTAssertTrue(code.contains("memos.nearby.value(for: key) { OfficialSpotIndex.nearby(spot, in: spots) }"))
         XCTAssertEqual(code.components(separatedBy: "OfficialSpotIndex.nearby(").count - 1, 1)
         XCTAssertEqual(code.components(separatedBy: "SpotPhotoLinks.photos(").count - 1, 1)
+    }
+
+    /// 控えに書いても頁を描き直させない（入れ物が「変わった」と知らせると、描く → 控える → 描く の輪になる）
+    func testOfficialSpotMemosDoNotAskForARedraw() throws {
+        let here = try spot("takaya", lat: 34.14, lng: 133.68)
+        let memos = OfficialSpotView.Memos()
+        // 知らせを数えるのは本物の Combine だけ（Linux の模型は `sink` を持たない）
+        #if os(iOS)
+        var asked = 0
+        let watching = memos.objectWillChange.sink { asked += 1 }
+        defer { watching.cancel() }
+        #endif
+        for spots in [[here], [here, try spot("kotohira", lat: 34.18, lng: 133.81)]] {
+            _ = memos.nearby.value(for: OfficialSpotView.NearbyKey(spot: here, spots: spots)) { OfficialSpotIndex.nearby(here, in: spots) }
+        }
+        XCTAssertEqual(memos.nearby.computeCount, 2)
+        #if os(iOS)
+        XCTAssertEqual(asked, 0)
+        #endif
     }
 
     // MARK: - 4. 人のページ（UserProfileView）

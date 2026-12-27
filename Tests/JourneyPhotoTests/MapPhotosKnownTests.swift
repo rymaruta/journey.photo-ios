@@ -87,7 +87,7 @@ final class MapPhotosKnownTests: XCTestCase {
         XCTAssertFalse(model.photosKnown)
     }
 
-    /// 地図の5か所（「スポット」の行・リストの行・札の撮影スポット・リストの撮影スポット・
+    /// 地図の5か所（リストの写真の行・リストの撮影スポットの行き先・札の撮影スポット・
     /// 2026-11-12 の地図の下の「行きたい場所」の行き先）は全部この値を渡す。
     /// 画面ごとに式を書き直したり `true` に固定したりしない
     func testMapPassesModelValueEverywhere() throws {
@@ -99,7 +99,8 @@ final class MapPhotosKnownTests: XCTestCase {
         let mapBody = text.components(separatedBy: "enum MapWishlistLink {").first ?? text
         let passed = mapBody.components(separatedBy: "photosKnown:").count - 1
         // 2026-11-23（札 #710 の案7）: 札の「最初の1枚を投稿する」も同じ値で決める
-        XCTAssertEqual(passed, 6)
+        // 2026-12-27: リストの行と県の段の行は頁を持たず、行き先は1つ（`SpotPage`）になったので 6 → 5
+        XCTAssertEqual(passed, 5)
         XCTAssertEqual(mapBody.components(separatedBy: "photosKnown: model.photosKnown").count - 1, passed,
                        "地図に模型の値でない photosKnown がある")
     }
