@@ -47,12 +47,19 @@ struct RemoteImage: View {
     /// `NavigationLink` を取ってしまう（2026-10-02 のレビュー）。周りに押す操作が無い所だけで
     /// 呼ぶ側が true にする
     var allowsManualRetry = false
+    /// 元の写真を読み終えるまで先に見せる小さい写真（`SmallPhoto`・2026-12-27）。**既定は無し**（灰色の面から）。
+    /// 元の写真が出終わったら外す。読めなかったときは、記号に替えずこの写真を残す
+    var smallPhoto: SmallPhoto? = nil
 
     /// 読み直した回数。**`AsyncImage` の `.id` に使う**——替えると作り直されて、もう一度読む
     @State private var attempt = 0
     /// 自動で読み直した回数・押して読み直した回数（上限は `RemoteImageRetry`）
     @State private var automaticRetries = 0
     @State private var manualRetries = 0
+    /// 元の写真を出し終えた URL（小さい写真をもう敷かない）
+    @State private var finishedURL: URL?
+    /// いま見えている小さい写真の URL（読めなかったときに記号を出さない）
+    @State private var shownSmallURL: URL?
 
     var body: some View {
         ZStack {
@@ -63,6 +70,7 @@ struct RemoteImage: View {
                 loaded(Image(uiImage: local)).viewTypeBoundary()
             // 見本の間は、見本の置き場でない画像を読まない（URL の無い写真と同じ姿）
             } else if let url = StoreDemo.allowsImage(url) ? url : nil {
+                smallPhotoLayer(original: url)
                 AsyncImage(url: url, transaction: Transaction(animation: .easeOut(duration: 0.15))) { phase in
                     switch phase {
                     case .success(let image):
@@ -76,8 +84,10 @@ struct RemoteImage: View {
                             // 署名の無い URL・期限内の失敗では何もしない（`SignedImageExpiry`）
                             .onAppear { SignedImageExpiry.report(url) }
                     case .empty:
-                        // 読み込み中は地の灰色の面だけ（回る輪は出さない・2026-12-23 判断・札 #1055）
+                        // 読み込み中は地の灰色の面だけ（回る輪は出さない・2026-12-23 判断・札 #1055）。小さい写真があれば下に見えている
                         Color.clear
+                            // 読み直しに戻ったら、小さい写真をまた敷く
+                            .onAppear { if finishedURL == url { finishedURL = nil } }
                     @unknown default:
                         placeholder
                     }
@@ -96,6 +106,16 @@ struct RemoteImage: View {
         }
     }
 
+    /// 元の写真が出終わるまで下に敷く小さい写真（渡されていなければ何も置かない）
+    @ViewBuilder
+    private func smallPhotoLayer(original: URL) -> some View {
+        if let smallPhoto, SmallPhoto.isLaid(smallPhoto, original: original, finished: finishedURL) {
+            SmallPhotoLayer(small: smallPhoto, contentMode: contentMode, alignment: alignment, attempt: attempt,
+                            onShown: { shownSmallURL = smallPhoto.url })
+                .id(smallPhoto.url)
+        }
+    }
+
     /// 読めた絵を敷く。**寄せるのは写真だけ。** `ZStack` ごと寄せると、
     /// 失敗の記号まで隅に寄って、44〜56pt の枠では切れて見えなくなる
     private func loaded(_ image: Image) -> some View {
@@ -106,6 +126,15 @@ struct RemoteImage: View {
                         Color.clear
                             .onAppear { onLayout(g.size) }
                             .onChange(of: g.size) { _, size in onLayout(size) }
+                    }
+                }
+                // 淡い出が終わったら、下の小さい写真を外す（メモリに2枚残さない）
+                if smallPhoto != nil {
+                    Color.clear.task(id: url) {
+                        try? await Task.sleep(nanoseconds: UInt64(SmallPhoto.removalDelay * 1_000_000_000))
+                        guard !Task.isCancelled else { return }
+                        finishedURL = url
+                        shownSmallURL = nil
                     }
                 }
             }
@@ -128,17 +157,25 @@ struct RemoteImage: View {
                     automaticRetries += 1
                     attempt += 1
                 }
-        case .offerTap:
-            ImageRetryButton(symbol: placeholderSymbol) {
-                manualRetries += 1
-                attempt += 1
+        case .offerTap, .giveUp:
+            Group {
+                if !showsFailureMark {
+                    // 小さい写真を残す（写真の上に記号や「もう一度」を重ねない）
+                    Color.clear
+                } else if step == .offerTap {
+                    ImageRetryButton(symbol: placeholderSymbol) {
+                        manualRetries += 1
+                        attempt += 1
+                    }
+                } else {
+                    placeholder
+                }
             }
             .onAppear { onSettled?(false) }
-        case .giveUp:
-            placeholder
-                .onAppear { onSettled?(false) }
         }
     }
+
+    private var showsFailureMark: Bool { SmallPhoto.showsFailureMark(smallPhoto, shown: shownSmallURL) }
 
     /// 型の境目で切った段と部品の、具体的な型（`GalleryView.typeSegments` に並べて `ScreenTypeStackTests` が深さを測る）
     static func typeSegments() -> [(name: String, type: Any.Type)] {

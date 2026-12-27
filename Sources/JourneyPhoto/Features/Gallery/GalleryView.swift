@@ -1361,6 +1361,7 @@ extension GalleryView {
             ("JPUndoBar", JPUndoBar.Body.self),
             ("DownsampledRemoteImage", DownsampledRemoteImage.Body.self),
             ("EmptyState", EmptyState.Body.self),
+            ("SmallPhotoLayer", SmallPhotoLayer.Body.self),
         ]
         let parts = [
             JPStateBand.typeSegments(), HomeSideSwitch.typeSegments(), DiscoverFeedView.typeSegments(), StoriesRow.typeSegments(),

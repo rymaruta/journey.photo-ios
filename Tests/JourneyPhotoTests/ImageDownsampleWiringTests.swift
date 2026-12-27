@@ -88,7 +88,7 @@ final class ImageDownsampleWiringTests: XCTestCase {
     func testLargeFramesKeepTheRemoteImage() throws {
         let view = try AppSources.text("Sources/JourneyPhoto/Features/PhotoDetail/PhotoDetailView.swift")
         let hero = try block("private func heroImage(", until: "\n    private ", in: view)
-        XCTAssertTrue(hero.contains("RemoteImage(url: item.detailImageURL, alignment: item.gridAlignment)"))
+        XCTAssertTrue(hero.contains("RemoteImage(url: item.detailImageURL, alignment: item.gridAlignment, smallPhoto: item.smallPhoto)"))
         XCTAssertFalse(hero.contains("DownsampledRemoteImage("), "大きな写真を縮めて読む部品に替えている（run 793 で閉じた後のメモリが増えた）")
         let book = try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripBookView.swift")
         let cover = try block("private var cover: some View", until: "\n    private ", in: book)

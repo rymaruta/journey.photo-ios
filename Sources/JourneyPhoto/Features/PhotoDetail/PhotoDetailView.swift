@@ -1110,7 +1110,8 @@ struct PhotoDetailView: View {
             // 枠（画面の幅 × 520pt・3倍の画面）を覆うには長い辺 1,792〜2,048px が要り、元の画像（1,920px）と
             // ほぼ同じで縮まない。替えた回（Mac run 793）は開いた時のメモリの山が 156.9→159.0MB と減らず、
             // 閉じた後のメモリが 132.4→154.9MB に増えた（縮めた絵の控えに残る）ので、元に戻した
-            RemoteImage(url: item.detailImageURL, alignment: item.gridAlignment)
+            // 読み終えるまでは、一覧で見えていた小さい写真を見せる（2026-12-27）
+            RemoteImage(url: item.detailImageURL, alignment: item.gridAlignment, smallPhoto: item.smallPhoto)
         }
     }
 
