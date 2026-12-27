@@ -20,6 +20,8 @@ final class PlacePartsTests: XCTestCase {
     /// 落とす前の待ちを、本当に待たせるか（取り消せば抜ける）
     private var sleepsForReal = false
     private var isActive = true
+    /// 端末に置けたところで Wi-Fi が切れる
+    private var losesWiFiOnceStored = false
     /// 「使い終わって少し」を待つ所
     private var idleWaits: [CheckedContinuation<Void, Never>] = []
 
@@ -42,7 +44,8 @@ final class PlacePartsTests: XCTestCase {
         let center = PlacePartsCenter()
         center.start(.init(base: FakeSite.base, store: store, defaults: defaults, fetch: { [site] in try site.fetch($0, $1) },
                            isAllowed: { [unowned self] in self.isAllowed }, person: { [unowned self] in self.person },
-                           isUnmetered: { [unowned self] in self.isWiFi }, isActive: { [unowned self] in self.isActive },
+                           isUnmetered: { [unowned self] in self.isWiFi && !(self.losesWiFiOnceStored && self.store.installed() == self.site.manifest) },
+                           isActive: { [unowned self] in self.isActive },
                            freeSpace: { free }, makeMatcher: make,
                            now: { [unowned self] in self.clock },
                            sleep: { [unowned self] seconds in
@@ -152,13 +155,72 @@ final class PlacePartsTests: XCTestCase {
         XCTAssertTrue(store.isIntact(site.manifest))
     }
 
+    /// 1つも届かずに切れた回と、端末に書けなかった回は、前面に戻るたびに同じ所を受け取り直さない
+    func testNoProgressWaitsBeforeTryingAgain() async throws {
+        let table = site.manifest.files[0]
+        site.cutting = ["\(table.path) 0-3"]
+        let center = center()
+        center.piece = 3
+        try await fetch(center)
+        XCTAssertEqual(site.asked, ["manifest.json", table.path])
+        site.clear()
+        site.cutting = []
+        try await fetch(center)
+        XCTAssertEqual(site.asked, [], "届かなかったすぐあとに、また受け取った")
+        // 置き場に書けない
+        clock.addTimeInterval(PlacePartsCenter.stallAfter + 1)
+        try? FileManager.default.removeItem(at: root)
+        try Data().write(to: root)
+        try await fetch(center)
+        XCTAssertEqual(site.asked, ["manifest.json", table.path])
+        site.clear()
+        clock.addTimeInterval(PlacePartsCenter.stallAfter + 1)
+        try await fetch(center)
+        XCTAssertEqual(site.asked, [], "書けないのに、また受け取った")
+        try FileManager.default.removeItem(at: root)
+        clock.addTimeInterval(PlacePartsCenter.retryAfter + 1)
+        try await fetch(center)
+        XCTAssertTrue(center.isReady)
+    }
+
+    /// 端末に置けたところで Wi-Fi が切れても、置けた版をそのまま使う
+    func testLosingWiFiWhileStoringStillUsesTheNewParts() async throws {
+        let center = center()
+        try await fetch(center)
+        site.serve(table: "表7", model: "型70")
+        losesWiFiOnceStored = true
+        clock.addTimeInterval(PlacePartsCenter.checkAfter + 1)
+        try await fetch(center)
+        XCTAssertEqual(store.installed(), site.manifest)
+        XCTAssertEqual(center.size, site.manifest.bytes, "端末に無い前の版を使おうとしている")
+        XCTAssertEqual(readied, 2)
+    }
+
+    /// 前の版が読めなくても、端末にもうそろっている新しい版は消さずに使う
+    func testBrokenOldPartsDoNotRemoveTheNewOnes() async throws {
+        let old = center()
+        try await fetch(old)
+        site.serve(table: "表8", model: "型80")
+        clock.addTimeInterval(PlacePartsCenter.checkAfter + 1)
+        try await fetch(center())
+        XCTAssertNotEqual(old.size, site.manifest.bytes)
+        let made = await old.currentMatcher()
+        XCTAssertNil(made)
+        try await settle(old)
+        XCTAssertEqual(store.installed(), site.manifest, "そろっていた新しい版まで消した")
+        XCTAssertEqual(old.size, site.manifest.bytes)
+        XCTAssertTrue(old.isReady)
+    }
+
     /// 裏で止まって切れた回は、前面に戻った合図が切れたと分かる前に来る。その合図で続ける
     func testReturningBeforeTheCutIsNoticedContinues() async throws {
         let center = center(), gate = DispatchSemaphore(value: 0)
-        site.cutting = ["\(site.manifest.files[0].path) 0-\(site.manifest.files[0].bytes)"]
+        center.piece = 3
+        site.cutting = ["\(site.manifest.files[0].path) 3-6"]
         site.gate = gate
         center.wake()
-        while site.asked.count < 2 { try await Task.sleep(nanoseconds: 2_000_000) }
+        gate.signal()
+        while site.asked.count < 3 { try await Task.sleep(nanoseconds: 2_000_000) }
         center.wake()
         site.whenCut = { [site] in site.cutting = [] }
         site.gate = nil
@@ -486,6 +548,8 @@ final class PlacePartsTests: XCTestCase {
             gate.wait()
             return Self.matcher()
         }
+        // 外側の上限が先に切れると、遅いと分からないまま写真ごとに待つ
+        XCTAssertGreaterThan(DraftPlaceFinder.prepareLimit, PlacePartsCenter.loadLimit + 5)
         center.loadLimit = 0.05
         try await fetch(center)
         let late = await center.currentMatcher()

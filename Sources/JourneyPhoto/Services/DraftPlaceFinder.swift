@@ -40,7 +40,7 @@ final class DraftPlaceFinder {
     var aiWait: () -> Double? = { PhotoPlaceAI.shared.wait }
 
     /// 見比べる用意を待つ上限（秒）
-    static let prepareLimit: Double = 60
+    static let prepareLimit: Double = PlacePartsCenter.loadLimit + 15
 
     /// 代表写真と見比べられるか（部品がそろっている・`PlacePartsCenter`。試験は差し替える）
     var canCompare: () -> Bool = { PlacePartsCenter.shared.isReady }

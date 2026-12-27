@@ -50,8 +50,10 @@ final class PlacePartsCenter: ObservableObject {
     /// 起動、前面に戻った、許した、のあとに待つ秒数
     static let startDelay: Double = 20
     /// 1回に受け取る大きさ。切れたときに捨てるのは、いちばん多くてこの分だけ
-    static let piece = 4_000_000
-    /// サーバーの失敗のあと、次に試すまで（秒）。回線が切れただけの回は、待たずに続きから
+    static let piece = 1_000_000
+    /// 1つも受け取れずに切れたあと、次に試すまで（秒）。遅い回線で、同じ所を何度も受け取っては捨てない
+    static let stallAfter: TimeInterval = 30 * 60
+    /// サーバーや置き場の失敗のあと、次に試すまで（秒）。少しでも進んで切れた回は、待たずに続きから
     static let retryAfter: TimeInterval = 6 * 3600
     /// そろったあと、新しい物があるか見に行くまで。最後まで届いて中身が違ったときも、何度も落とさないようにこれだけ置く（秒）
     static let checkAfter: TimeInterval = 3 * 86_400
@@ -91,6 +93,8 @@ final class PlacePartsCenter: ObservableObject {
     private var fetching: Task<Void, Never>?
     /// 落としている間に、また見に行くように頼まれた
     private var again = false
+    /// 今の回で、受け取り始めたか、1つでも届いたか
+    private var hasAsked = false, hasReceived = false
     private let watches = Locked<[NSObjectProtocol]>([])
 
     init() {}
@@ -203,7 +207,14 @@ final class PlacePartsCenter: ObservableObject {
     private func dropIfBroken(_ manifest: PlacePartsManifest, _ sources: Sources) {
         enqueue { center in
             let store = sources.store
-            guard await OffMain.run({ !store.isIntact(manifest) }), center.installed == manifest else { return }
+            let (isIntact, found) = await OffMain.run { (store.isIntact(manifest), store.installed()) }
+            guard center.installed == manifest else { return }
+            // 端末にはもう別の版がそろっている（それを消さずに使う）
+            if let found, found != manifest {
+                center.use(found)
+                return
+            }
+            guard !isIntact else { return }
             center.use(nil)
             center.wait(Self.retryAfter, sources)
             await OffMain.run { store.removeAll() }
@@ -288,6 +299,7 @@ final class PlacePartsCenter: ObservableObject {
         guard mayFetch else { return false }
         let window = BackgroundWindow(name: "place-parts")
         defer { window.end() }
+        (hasAsked, hasReceived) = (false, false)
         do {
             let list = try await sources.fetch(sources.base.appendingPathComponent(PlacePartsManifest.name), nil)
             let manifest = try JSONDecoder().decode(PlacePartsManifest.self, from: list)
@@ -309,7 +321,8 @@ final class PlacePartsCenter: ObservableObject {
             try stopIfNeeded(sources)
             if manifest != installed {
                 try await OffMain.run { Result { try store.install(manifest) } }.get()
-                try stopIfNeeded(sources)
+                // 置けたら回線は見ない（端末には新しい版しか無い。ここでやめると、無い版を使おうとする）
+                guard !Task.isCancelled, sources.isAllowed() else { throw Stopped() }
                 use(manifest)
                 sources.onReady()
             }
@@ -324,8 +337,13 @@ final class PlacePartsCenter: ObservableObject {
         } catch URLError.badServerResponse {
             wait(Self.retryAfter, sources)
             return false
-        } catch {
+        } catch where error is Stopped || error is URLError || error is CancellationError {
+            if hasAsked, !hasReceived, !Task.isCancelled { wait(Self.stallAfter, sources) }
             return true
+        } catch {
+            // 端末に書けない、移せない
+            if !Task.isCancelled { wait(Self.retryAfter, sources) }
+            return false
         }
     }
 
@@ -339,6 +357,7 @@ final class PlacePartsCenter: ObservableObject {
         var received = await OffMain.run { store.received(file) }
         while received < file.bytes {
             try stopIfNeeded(sources)
+            hasAsked = true
             let range = received..<min(received + piece, file.bytes)
             let data = try await sources.fetch(url, range)
             // 範囲を無視して全部を返した答えも、捨てずに使う
@@ -347,6 +366,7 @@ final class PlacePartsCenter: ObservableObject {
             let start = isWhole ? 0 : received
             try await OffMain.run { Result { try store.append(data, to: file, at: start) } }.get()
             received = start + data.count
+            hasReceived = true
         }
         try await OffMain.run { Result { try store.finish(file) } }.get()
     }
