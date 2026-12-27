@@ -341,7 +341,7 @@ struct GalleryView: View {
         .navigationDestination(isPresented: $showVisitedMap) { VisitedMapScreen() }
         .navigationDestination(isPresented: $showTripPlans) { TripPlansView() }
         .navigationDestination(item: $requestedSpot) { opened in
-            OfficialSpotView(spot: opened.spot, spots: opened.spots, photos: visibleAllPhotos)
+            OfficialSpotView(spot: opened.spot, spots: opened.spots, photos: visibleAllPhotos, photosKnown: model.allPhotosKnown)
                 .id(opened)   // 開いたまま別の観光スポットのリンクを押したとき、前の頁の状態を引き継がない
         }
         .navigationDestination(item: $linkedPhoto) { opened in
@@ -878,7 +878,7 @@ struct GalleryView: View {
         // 写真が0枚の日は段を出さない——空の知らせのすぐ下に作例の段が並ぶと、空なのか分からなくなる
         if !isEmpty, let seasonShelf {
             HomeSpotShelfView(shelf: seasonShelf.shelf, spots: seasonShelf.spots,
-                              photos: visibleAllPhotos,
+                              photos: visibleAllPhotos, photosKnown: model.allPhotosKnown,
                               reloadToken: storiesRefresh &+ closedSheets.menus)
                 // 板: 段の上 12＋写真の隙間 4・下 8＋4（一覧の段の間 24 から詰める）
                 .padding(.top, Self.seasonShelfTopTrim)

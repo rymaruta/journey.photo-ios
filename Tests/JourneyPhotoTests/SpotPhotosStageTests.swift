@@ -88,6 +88,65 @@ final class SpotPhotosStageTests: XCTestCase {
         }
     }
 
+    // MARK: - 待つ上限と「もう一度」
+
+    /// 時間と答えから次の状態を決める
+    func testNextLinksFollowTheAnswerAndTheLimit() {
+        typealias Links = SpotPhotosStage.Links
+        let limit = SpotPhotosStage.waitSeconds
+        XCTAssertEqual(Links.waiting.next(answer: nil, waited: limit - 0.1), .waiting)
+        XCTAssertEqual(Links.waiting.next(answer: nil, waited: limit), .unread, "上限を過ぎても待ち続ける")
+        XCTAssertEqual(Links.waiting.next(answer: true, waited: 0), .read)
+        XCTAssertEqual(Links.waiting.next(answer: false, waited: 0), .unread)
+        // 上限を過ぎて届いた答えも使う
+        XCTAssertEqual(Links.unread.next(answer: true, waited: limit * 2), .read)
+        // 「もう一度」を待つ間と、また読めなかった回は、待つ形（骨組み）に戻らない
+        XCTAssertEqual(Links.unread.next(answer: nil, waited: 0), .unread)
+        XCTAssertEqual(Links.unread.next(answer: false, waited: 0), .unread)
+        // 一度読めた表は手放さない
+        XCTAssertEqual(Links.read.next(answer: false, waited: 0), .read)
+        XCTAssertEqual(Links.read.next(answer: nil, waited: limit), .read)
+    }
+
+    /// 本文の上で場所を取っていた回は、読めなくても枠を残し、届いたら写真に替わる（本文が動かない）
+    func testFrameStaysAboveTheBodyAfterTheLimit() {
+        let late = stage(.unread, shown: 0, expected: 3, pinned: .aboveBody)
+        XCTAssertTrue(late.keepsFrame(expected: 3))
+        XCTAssertFalse(late.showsBones(shown: 0, expected: 3))
+        XCTAssertTrue(stage(.unread, shown: 3, expected: 3, pinned: .aboveBody).keepsFrame(expected: 3), "帯の分だけ本文が下がる")
+        XCTAssertFalse(stage(.read, shown: 3, pinned: .aboveBody).keepsFrame(expected: 0))
+        XCTAssertFalse(stage(.waiting, expected: 3).keepsFrame(expected: 3))
+        XCTAssertFalse(stage(.unread, pinned: .aboveBody).keepsFrame(expected: 0), "見込みの無い枠を残す")
+        XCTAssertFalse(stage(.unread, expected: 3, pinned: .belowBody).keepsFrame(expected: 3))
+    }
+
+    // MARK: - 置き場所を決める時
+
+    /// 写真の一覧が無いまま 0.3 秒を過ぎたら本文の下に決め、あとから届いても上へ動かさない
+    func testLatePhotoListStaysBelowTheBody() {
+        func pin(_ pinned: SpotPhotosStage.Place?, _ s: SpotPhotosStage, list: Bool, links: SpotPhotosStage.Links,
+                 settled: Bool) -> SpotPhotosStage.Place? {
+            SpotPhotosStage.pin(pinned, current: s.place, hasList: list, links: links, settled: settled)
+        }
+        // 一覧が無い間は、表が先に読めても 0.3 秒までは決めない
+        XCTAssertNil(pin(nil, stage(.read, known: false), list: false, links: .read, settled: false))
+        let pinned = pin(nil, stage(.waiting, known: false), list: false, links: .waiting, settled: true)
+        XCTAssertEqual(pinned, .belowBody)
+        // 0.3 秒までに届いた一覧は、見込みで上に置ける
+        XCTAssertNil(pin(nil, stage(.waiting, expected: 3), list: true, links: .waiting, settled: false))
+        XCTAssertEqual(pin(nil, stage(.waiting, expected: 3), list: true, links: .waiting, settled: true), .aboveBody)
+        XCTAssertEqual(pin(nil, stage(.read, shown: 2), list: true, links: .read, settled: false), .aboveBody)
+
+        // あとから届いた一覧: 下のまま、写真の骨組みを出す。「最初の1枚」とも言わない
+        let arrived = stage(.waiting, expected: 3, pinned: pinned)
+        XCTAssertEqual(pin(pinned, arrived, list: true, links: .waiting, settled: true), .belowBody)
+        XCTAssertEqual(arrived.place, .belowBody)
+        XCTAssertTrue(arrived.showsBones(shown: 0, expected: 3))
+        XCTAssertFalse(arrived.holdsEmptyCard(postedHere: false), "写真がありそうなのに0枚の札の場所を取る")
+        XCTAssertFalse(arrived.invitesFirst(shown: 0), "写真がありそうなのに「最初の1枚」と言う")
+        XCTAssertEqual(stage(.read, shown: 3, pinned: pinned).place, .belowBody)
+    }
+
     // MARK: - 並びそうな写真の見込み
 
     private func spot(name: String = "高屋神社", id: String = "sp_takaya") throws -> OfficialSpot {
@@ -123,6 +182,14 @@ final class SpotPhotosStageTests: XCTestCase {
         XCTAssertTrue(page.contains("if photosStage.place == .belowBody { spotPhotos.viewTypeBoundary() }"))
         XCTAssertTrue(page.contains("photoCount: photosStage.count(linked.count))"))
         XCTAssertFalse(page.contains("photosKnown || !linked.isEmpty"), "表を待たずに枚数を言う所が残っている")
+        XCTAssertTrue(page.contains("linksState = linksState.next(answer: nil, waited: SpotPhotosStage.waitSeconds)"))
+        XCTAssertTrue(page.contains(".onChange(of: pinnedPhotosPlace) { _, place in photosPlace = place }"))
+        XCTAssertTrue(page.contains("isBusy: linksRetrying"))
+        XCTAssertFalse(page.contains("linksState = .waiting"), "「もう一度」で骨組みに戻る")
+        // ホームは写真の一覧より先に頁を開ける（共有リンクの冷えた起動、季節の段）。読めたかをそのまま渡す
+        XCTAssertFalse(page.contains("var photosKnown = true"), "渡し忘れた入口が「読めた」になる")
+        let home = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/GalleryView.swift")
+        XCTAssertEqual(home.components(separatedBy: "photos: visibleAllPhotos, photosKnown: model.allPhotosKnown").count - 1, 2)
     }
 }
 
@@ -171,6 +238,21 @@ final class PinPhotosSheetTests: XCTestCase {
         XCTAssertEqual(PinPhotosSheet.title(named), "高屋神社")
         let unnamed = try XCTUnwrap(MapPin.group([try photo("b")]).first)
         XCTAssertEqual(PinPhotosSheet.title(unnamed), L("場所の名前なし", "No place name"))
+    }
+
+    /// シートの中の詳細でブロックや報告をして戻ったら、一覧からも落ちる
+    @MainActor
+    func testBlockedPhotosLeaveTheSheet() throws {
+        let photos = [try photo("mine", #","userId":"u1""#), try photo("blocked", #","userId":"u2""#),
+                      try photo("reported", #","userId":"u3""#)]
+        let list = PinPhotosSheet(pin: try XCTUnwrap(MapPin.group(photos).first)).visiblePhotos
+        XCTAssertEqual(Set(list.shown(hiding: nil).map(\.id)), ["mine", "blocked", "reported"])
+        XCTAssertEqual(list.shown(hiding: ModerationSnapshot(blocked: ["u2"], reported: ["reported"])).map(\.id), ["mine"])
+        // 描く所は Linux で動かせないので、絞った写真で格子を組んでいることだけを見る
+        let code = try AppSources.code("Sources/JourneyPhoto/Features/Map/SheetPhotoGrid.swift")
+        XCTAssertTrue(code.contains("VisiblePhotos(photos: pin.photos) { photos in"))
+        XCTAssertEqual(code.components(separatedBy: "pin.photos").count, 2, "絞る前の写真を使っている")
+        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Map/VisiblePhotos.swift").contains("content(shown(hiding: dropped))"))
     }
 
     /// マスの読み上げ: 題 → 撮影地 → 「写真」。近くの写真だけ距離を続ける

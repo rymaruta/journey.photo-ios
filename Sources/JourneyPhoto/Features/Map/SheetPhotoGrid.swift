@@ -107,23 +107,27 @@ struct PinPhotosSheet: View {
 
     var body: some View {
         NavigationStack {
-            // シートの中の詳細でブロックして戻ったら、ここでも落とす（`VisiblePhotos`）
-            VisiblePhotos(photos: pin.photos) { photos in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 0) {
-                        if photos.isEmpty {
-                            EmptyState(icon: nil, message: LikedPhotos.nothingShownMessage)
-                        } else {
-                            SheetPhotoHeading(title: L("写真\(photos.count)枚", PhotoMapViewModel.photoCountLabel(photos.count)))
-                            SheetPhotoGrid(items: photos.map { SheetPhotoGrid.Item(photo: $0) })
-                        }
-                    }
-                    .padding(.bottom, JPSpace.xl)
-                }
-            }
-            .webScreen()
-            .jpSheetHeader(Self.title(pin), closeIdentifier: "map.pinPhotos.close")
+            visiblePhotos
+                .webScreen()
+                .jpSheetHeader(Self.title(pin), closeIdentifier: "map.pinPhotos.close")
         }
         .sheetToasts(tabMoves: false)
+    }
+
+    /// シートの中の詳細でブロックして戻ったら、ここでも落とす（`VisiblePhotos`）
+    var visiblePhotos: VisiblePhotos<some View> {
+        VisiblePhotos(photos: pin.photos) { photos in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    if photos.isEmpty {
+                        EmptyState(icon: nil, message: LikedPhotos.nothingShownMessage)
+                    } else {
+                        SheetPhotoHeading(title: L("写真\(photos.count)枚", PhotoMapViewModel.photoCountLabel(photos.count)))
+                        SheetPhotoGrid(items: photos.map { SheetPhotoGrid.Item(photo: $0) })
+                    }
+                }
+                .padding(.bottom, JPSpace.xl)
+            }
+        }
     }
 }

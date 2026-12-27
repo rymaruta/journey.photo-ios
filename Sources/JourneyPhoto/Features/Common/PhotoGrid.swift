@@ -27,6 +27,7 @@ struct PhotoGrid<Destination: View>: View {
         // 幅いっぱいに取る `LazyVStack` でも組み上がりは同じ
         LazyVStack(spacing: gap) {
             ForEach(EditorialLayout.rows(photos)) { row in
+                let aspect = CGFloat(EditorialLayout.aspect(for: row))
                 switch row {
                 case .hero(let photo):
                     if captionsLead && photo.id == photos.first?.id {
@@ -35,7 +36,7 @@ struct PhotoGrid<Destination: View>: View {
                         } label: {
                             // **札自身の字は消す。** 残すと題の帯の上に
                             // `LeadCaption` が重なり、字が二重に見える
-                            PhotoTile(photo: photo, aspect: 16.0 / 10.0,
+                            PhotoTile(photo: photo, aspect: aspect,
                                       isMultiple: multiple.contains(photo.id),
                                       showsCaption: false)
                                 .overlay(alignment: .bottom) { LeadCaption(photo: photo) }
@@ -43,18 +44,18 @@ struct PhotoGrid<Destination: View>: View {
                         }
                         .buttonStyle(.plain)
                     } else {
-                        link(photo, aspect: 16.0 / 10.0, multiple: multiple)
+                        link(photo, aspect: aspect, multiple: multiple)
                     }
                 case .pair(let first, let second):
                     if let second {
                         HStack(spacing: gap) {
-                            link(first, aspect: 1, multiple: multiple)
-                            link(second, aspect: 1, multiple: multiple)
+                            link(first, aspect: aspect, multiple: multiple)
+                            link(second, aspect: aspect, multiple: multiple)
                         }
                     } else {
                         // **相方が無い段は1枚で横いっぱい。**
                         // 半分だけ写真がある段を作らない
-                        link(first, aspect: 16.0 / 10.0, multiple: multiple)
+                        link(first, aspect: aspect, multiple: multiple)
                     }
                 }
             }
@@ -86,13 +87,14 @@ struct PhotoGridBones: View {
     var body: some View {
         VStack(spacing: Self.gap) {
             ForEach(EditorialLayout.rows(photos)) { row in
+                let aspect = CGFloat(EditorialLayout.aspect(for: row))
                 if case .pair(_, .some) = row {
                     HStack(spacing: Self.gap) {
-                        bone(1)
-                        bone(1)
+                        bone(aspect)
+                        bone(aspect)
                     }
                 } else {
-                    bone(16.0 / 10.0)
+                    bone(aspect)
                 }
             }
         }

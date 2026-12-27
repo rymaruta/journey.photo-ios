@@ -543,7 +543,7 @@ struct DiscoverFeedView: View {
         switch opened {
         case .spot(let slug):
             if let rows = spotRows, let spot = rows.first(where: { $0.slug == slug }) {
-                OfficialSpotView(spot: spot, spots: rows, photos: photos)
+                OfficialSpotView(spot: spot, spots: rows, photos: photos, photosKnown: !photos.isEmpty)
             }
         case .place(let label):
             if let place = DerivedSpot.place(label, in: photos) {
