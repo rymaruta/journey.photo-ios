@@ -35,7 +35,7 @@ final class OthersPhotoExportGuardTests: XCTestCase {
     /// ファイル → 許す道と理由
     static let allowedExits: [String: (rules: Set<String>, why: String)] = [
         "Features/Common/ShareSheet.swift": (["shareSheet", "pasteboardImage"],
-            "共有シートの部品そのもの。貼り付けに入れるのは文だけ"),
+            "共有シートの部品そのもの。貼り付けに入れるのは文だけ。`LinkShareSheet` が受け取るのはページのリンクだけ"),
         "Features/Common/SignatureShareCardSheet.swift": (["shareSheet"],
             "共有カード。開くのは自分の写真だけ（`PhotoDetailRules.showsSocialCard` → `SocialShareSheet`、投稿した直後の `PostedShareCard`）"),
         "Features/Common/TravelStorySheet.swift": (["shareSheet", "pasteboardImage"],

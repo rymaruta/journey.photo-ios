@@ -411,6 +411,7 @@ struct FollowListView: View {
         isLoading = true
         errorMessage = nil
         needsSignIn = false
+        let followErrorsBefore = followErrors
         defer { isLoading = false }
         // **切り替えの数を出すので、両方を一度に取る**
         async let followersList = environment.social.followers(userId: userId)
@@ -419,6 +420,7 @@ struct FollowListView: View {
         do {
             let (followers, following) = try await (followersList, followingList)
             lists = [.followers: followers, .following: following]
+            followErrors = FollowFailure.afterReload(followErrors, before: followErrorsBefore, sending: working)
         } catch is CancellationError {
             // 取り消された（画面を離れた・引き下げの途中で描き直された）。失敗と言わない
         } catch where Self.needsSignIn(error) {

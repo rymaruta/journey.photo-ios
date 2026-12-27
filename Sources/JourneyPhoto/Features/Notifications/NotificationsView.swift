@@ -1278,6 +1278,7 @@ final class NotificationsViewModel: ObservableObject {
     func load(environment: AppEnvironment, viewerId: String?, refreshing: Bool = false) async -> Bool {
         let generation = beginLoad()
         let era = userEra
+        let followErrorsBefore = followBackErrors
         isLoading = true
         errorMessage = nil
         defer { if generation == self.generation { isLoading = false } }
@@ -1295,6 +1296,8 @@ final class NotificationsViewModel: ObservableObject {
             let page = try await environment.notifications.fetch()
             // 古い読み込みは画面に移さない（既読化も新しい方に任せる）
             guard apply(page, refreshing: refreshing, generation: generation) else { return false }
+            followBackErrors = FollowFailure.afterReload(followBackErrors, before: followErrorsBefore,
+                                                         sending: followBackSending)
             noteFirstReactions(page.items, viewerId: viewerId)
             // **フォローバックを出すかの判断に要る。** 取れなくても
             // お知らせ自体は出す（ボタンが出ないだけ）

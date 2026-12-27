@@ -305,11 +305,11 @@ enum DiscoverFeed {
     }
 
     /// 1枚の読み上げ（撮影地、地域、題、撮った人、撮影情報を1つに）。題（無い写真は「金沢 の写真」）が場所の名前を
-    /// 含むときは、場所を2度読まない（一覧の札の `HomeTileText.readout` と同じ）
+    /// 含むときは、場所を2度読まない（一覧の札の `HomeTileText.readout` と同じ）。地域も同じ（「パリ, フランス の写真」）
     static func spoken(photo: Photo, place: String, region: String? = nil, byline: String) -> String {
         let base = photo.accessibilityText
-        return [place.isEmpty || base.contains(place) ? nil : place, region, base, byline.isEmpty ? nil : byline,
-                PhotoMetaLine.exifLine(photo.exif)]
+        return [place.isEmpty || base.contains(place) ? nil : place, region.flatMap { base.contains($0) ? nil : $0 }, base,
+                byline.isEmpty ? nil : byline, PhotoMetaLine.exifLine(photo.exif)]
             .compactMap { $0 }
             .joined(separator: L("、", ", "))
     }

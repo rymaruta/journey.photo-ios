@@ -829,6 +829,31 @@ final class ViewModelTests: XCTestCase {
         XCTAssertTrue(model.followBackErrors.isEmpty, "前の人の失敗が残っている")
     }
 
+    /// お知らせを読み直せたら、前のフォローの失敗は消える。読み直せなかった回は残す
+    func testFollowBackFailureClearsWhenTheListReloads() async {
+        prepare()
+        StubProtocol.respond(path: "/users/u1/follow", status: 500, body: "{}")
+        StubProtocol.respond(path: "/user/notifications", status: 500, body: "{}")
+        let env = AppEnvironment(tokenProvider: StubTokenProvider(token: "t"), api: api())
+        let model = NotificationsViewModel()
+        await model.followBack("u1", environment: env)
+        _ = await model.load(environment: env, viewerId: "me", refreshing: true)
+        XCTAssertNotNil(model.followBackErrors["u1"], "読み直せなかったのに失敗の文が消えた")
+        StubProtocol.reset()
+        StubProtocol.respond(path: "/user/notifications", status: 200, body: #"{"items":[],"unread":0}"#)
+        _ = await model.load(environment: env, viewerId: "me", refreshing: true)
+        XCTAssertTrue(model.followBackErrors.isEmpty, "読み直せたのに失敗の文が残っている")
+    }
+
+    /// 読み直したあとに残す失敗（お知らせとフォロー一覧で同じ）: 送っている人と、待っている間に出た失敗だけ
+    func testFollowFailureAfterReload() {
+        let before = ["old": "x", "sending": "x", "again": "x"]
+        let now = before.merging(["again": "y", "new": "x"]) { $1 }
+        XCTAssertEqual(FollowFailure.afterReload(now, before: before, sending: ["sending"]),
+                       ["sending": "x", "again": "y", "new": "x"])
+        XCTAssertEqual(FollowFailure.afterReload(before, before: before, sending: []), [:])
+    }
+
     /// 取り消された回は失敗と言わない。訳の分かる失敗はその文、分からない失敗は向きに合わせた文
     func testFollowFailureMessage() async {
         XCTAssertNil(FollowFailure.message(CancellationError(), wanted: true))

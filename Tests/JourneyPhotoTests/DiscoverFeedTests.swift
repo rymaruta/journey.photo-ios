@@ -248,6 +248,51 @@ final class DiscoverFeedTests: XCTestCase {
                        ["清水寺", "京都府", "朝の舞台", "あおい"].joined(separator: separator))
         let untitled = DiscoverFeed.spoken(photo: try photo("c", location: "金沢"), place: "金沢", byline: "")
         XCTAssertEqual(untitled.components(separatedBy: "金沢").count, 2, untitled)
+        // 題が無く、撮影地が「パリ, フランス」の写真は、地域も2度読まない
+        let paris = try photo("d", location: "パリ, フランス")
+        let region = DiscoverFeed.region(paris, spot: nil, place: "パリ")
+        XCTAssertEqual(region, "フランス", "前提")
+        let spoken = DiscoverFeed.spoken(photo: paris, place: "パリ", region: region, byline: "あおい")
+        XCTAssertEqual(spoken, [paris.accessibilityText, "あおい"].joined(separator: separator))
+        XCTAssertEqual(spoken.components(separatedBy: "フランス").count, 2, spoken)
+    }
+
+    /// 横の写真は、右の列に重ならず、1枚の上の端からも出ず、縦横比も変わらない（切らない）。
+    /// 見えている高さは、画面から上の安全域、切り替え 44、タブバー（下の安全域を含む）を引いた分
+    func testLandscapePhotoStaysAboveTheColumn() {
+        let pages = [("375×667", CGSize(width: 375, height: 667 - 20 - 44 - 49)),
+                     ("390×844", CGSize(width: 390, height: 844 - 47 - 44 - 83))]
+        for (name, page) in pages {
+            for ratio: CGFloat in [1.06, 4.0 / 3, 1.5, 16.0 / 9, 3] {
+                for buttons in 1...4 {
+                    let placed = DiscoverColumnMetrics.landscapePhoto(in: page, ratio: ratio, buttons: buttons)
+                    let top = (page.height - placed.size.height) / 2 + placed.offsetY
+                    let columnTop = page.height - 24 - CGFloat(buttons * 44 + (buttons - 1) * 12)
+                    let what = "\(name) 比 \(ratio) ボタン \(buttons)"
+                    XCTAssertLessThanOrEqual(top + placed.size.height, columnTop - 8 + 0.01, "\(what): 列に重なる")
+                    XCTAssertGreaterThanOrEqual(top, -0.01, "\(what): 上の端から出る")
+                    XCTAssertEqual(placed.size.width / placed.size.height, ratio, accuracy: 0.001, "\(what): 形が変わる")
+                    XCTAssertLessThanOrEqual(placed.size.width, page.width, what)
+                }
+            }
+        }
+    }
+
+    /// よくある 3:2 の写真は、どちらの画面でも横幅いっぱいのまま。列に届かない大きい画面では、今までの位置（高さの 8%）のまま
+    func testLandscapePhotoKeepsItsWidthAndPlace() {
+        let small = DiscoverColumnMetrics.landscapePhoto(in: CGSize(width: 375, height: 554), ratio: 1.5, buttons: 4)
+        XCTAssertEqual(small.size, CGSize(width: 375, height: 250))
+        XCTAssertLessThan(small.offsetY, -554 * 0.08, "列の分だけ上がっていない")
+        let large = DiscoverColumnMetrics.landscapePhoto(in: CGSize(width: 390, height: 670), ratio: 1.5, buttons: 4)
+        XCTAssertEqual(large.size, CGSize(width: 390, height: 260))
+        XCTAssertEqual(large.offsetY, -670 * 0.08, accuracy: 0.01)
+    }
+
+    /// 大きさがまだ決まらない回（0×0）でも、負の大きさを返さない
+    func testLandscapePhotoBeforeLayout() {
+        let placed = DiscoverColumnMetrics.landscapePhoto(in: .zero, ratio: 1.5, buttons: 4)
+        XCTAssertEqual(placed.size, .zero)
+        XCTAssertEqual(placed.offsetY, 0)
     }
 
     /// 題の行は、撮った人の名前の広げた当たりが終わる所から始まり、字の段の下の余白の中で 44 に届く

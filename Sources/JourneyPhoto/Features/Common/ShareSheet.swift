@@ -33,3 +33,20 @@ struct ShareSheet: UIViewControllerRepresentable {
 
     func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
 }
+
+/// ページのリンクだけを渡す共有の画面。読み上げの操作のように、`ShareLink` のボタンを押せない所で使う。
+/// 🔴 受け取るのは URL だけ（画像を渡す口を作らない）。クリップボードには触らない
+struct LinkShareSheet: UIViewControllerRepresentable {
+
+    let url: URL
+
+    @Environment(\.dismiss) private var dismiss
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        let controller = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        controller.completionWithItemsHandler = { _, _, _, _ in dismiss() }
+        return controller
+    }
+
+    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
+}
