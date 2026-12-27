@@ -250,7 +250,7 @@ enum TripDraftsText {
     }
 }
 
-/// 一覧の段が出ている間、旅の下書きを読み、変わったら読み直す
+/// 一覧の段が出たときに旅の下書きを読み、出ている間に変わったら読み直す（あとから足さない・`CreateFlowRules.tripDrafts`）
 struct TripDraftWatch: ViewModifier {
     @ObservedObject private var shelf = TripDraftShelf.shared
     @ObservedObject private var trips = DeviceTripShelfStore.shared
@@ -261,7 +261,7 @@ struct TripDraftWatch: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onAppear(perform: read)
+            .onAppear { read(opening: true) }
             .onChange(of: shelf.revision) { _, _ in read() }
             .onChange(of: trips.hasCompleted) { _, _ in read() }
             .onChange(of: trips.trips) { _, _ in read() }
@@ -269,8 +269,9 @@ struct TripDraftWatch: ViewModifier {
             .onChange(of: userId) { _, _ in read() }
     }
 
-    private func read() {
-        let next = active ? shelf.drafts(for: userId) : []
+    private func read(opening: Bool = false) {
+        let latest = active ? shelf.drafts(for: userId) : []
+        let next = CreateFlowRules.tripDrafts(shown: drafts, latest: latest, opening: opening)
         if next != drafts { drafts = next }
     }
 }

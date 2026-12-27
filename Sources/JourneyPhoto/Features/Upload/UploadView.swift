@@ -920,6 +920,10 @@ struct UploadView: View {
                 if let message {
                     alertLine(message)
                 }
+                // 旅の下書きの写真が1枚も読めなかった。選んだ写真と旅のまま読み直す
+                if let draft = model.unreadDraft {
+                    retryUnreadableButton { loadDraft(draft.trip, ids: draft.ids) }.viewTypeBoundary()
+                }
                 if loadingElsewhere {
                     HStack(spacing: 8) {
                         ProgressView().tint(WebTheme.foreground)
@@ -990,23 +994,28 @@ struct UploadView: View {
         }
     }
 
-    /// 見直しで選んだ写真を、一覧で選んだ写真と同じ道で読み込む（進み具合と「やめる」は一覧の下に出る）。
-    /// 旅を下書きから下ろすのは、1枚でも並んだとき（1枚も読めなかった回は残し、もう一度開ける）
+    /// 見直しが閉じきった。「N枚を載せる」を押していたら、選んだ写真を読み込む
     private func loadPickedDraft() {
         guard let picked = pickedDraft else { return }
         pickedDraft = nil
+        loadDraft(picked.trip, ids: picked.ids)
+    }
+
+    /// 旅の下書きの写真を、一覧で選んだ写真と同じ道で読み込む（進み具合と「やめる」は一覧の下に出る）。
+    /// 旅を下書きから下ろすのは、1枚でも並んだとき（1枚も読めなかった回は残し、一覧の下の「もう一度」でここへ戻る）
+    private func loadDraft(_ trip: LibraryTrip, ids: [String]) {
         let userId = auth.userId
         // 欄は1枚目が並んだら出る。「詳しい設定」は出る前に開いておく（書いている途中で下が開いて欄がずれないように）
         let opensDetails = UploadDetails.opensAtStart(fromTripImport: true)
         if opensDetails { showsDetails = true }
         Task {
-            await model.loadLibraryAssets(picked.ids, trip: picked.trip)
+            await model.loadLibraryAssets(ids, trip: trip)
             guard !model.items.isEmpty else {
                 if opensDetails { showsDetails = false }
                 return
             }
             openedDetailsForTrip = true
-            TripDraftShelf.shared.close(picked.trip.id, for: userId)
+            TripDraftShelf.shared.close(trip.id, for: userId)
         }
     }
 
@@ -2305,6 +2314,16 @@ struct UploadView: View {
             .disabled(model.isWorking)
     }
 
+    /// 読めなかった写真（時間切れ・iCloud から落とせなかった）を読み直す口（2026-10-03）。
+    /// 「残りをやめる」と同じ縁取りの丸ボタン（線のボタン・高さ 44pt）。文言は今日の一問の再試行と同じ
+    private func retryUnreadableButton(_ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(Labels.Common.retry).jpPillButton(.outline)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("upload.retryUnreadable")
+    }
+
     /// 送信の途中・失敗の知らせと、残りをやめる口
     @ViewBuilder
     private var progressAndErrors: some View {
@@ -2334,13 +2353,7 @@ struct UploadView: View {
             .accessibilityIdentifier("upload.resend")
         }
         if model.canRetryUnreadable {
-            // 読めなかった写真（時間切れ・iCloud から落とせなかった）を読み直す口（2026-10-03）。
-            // 隣の「残りをやめる」と同じ縁取りの丸ボタン（線のボタン・高さ 44pt）。文言は今日の一問の再試行と同じ
-            Button { model.retryUnreadable() } label: {
-                Text(Labels.Common.retry).jpPillButton(.outline)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("upload.retryUnreadable")
+            retryUnreadableButton { model.retryUnreadable() }
             // 読み直しても読めない写真（写真へのアクセスを許していない・消された）を外す口（2026-12-06・札 #793）。
             // 無いと、知らせと「もう一度読み込む」が消えず、下書きにも残り続けた
             Button { model.dropUnreadable() } label: {
@@ -2487,6 +2500,7 @@ extension UploadView {
             ("audienceRow", D.type { (v: V) in v.audienceRow }),
             ("choiceLabel", D.type { (v: V, a: String, b: Bool) in v.choiceLabel(a, selected: b) }),
             ("tagsAndCategory", D.type { (v: V) in v.tagsAndCategory }),
+            ("retryUnreadableButton", D.type { (v: V, a: @escaping () -> Void) in v.retryUnreadableButton(a) }),
             ("progressAndErrors", D.type { (v: V) in v.progressAndErrors }),
         ]
     }

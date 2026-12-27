@@ -568,12 +568,30 @@ final class UploadViewModel: ObservableObject {
     /// 旅の写真の流れから来た投稿か（最初の写真を受けた）。束の印に `UploadGrouping.tripPrefix`
     /// を付ける——旅の記録の一冊になるのはこの束だけ。`reset()` でも下ろさない（同じ画面の続き）。
     /// **いつも1つの投稿にまとめる**（`groupsForSubmit`）。
-    /// 写真を全部入れ替えても `trip-` が付くのは、画面が旅の流れのままなので意図どおり（2026-10-02 判断）
+    /// 写真を全部入れ替えても `trip-` が付くのは、画面が旅の流れのままなので意図どおり（2026-10-02 判断）。
+    /// 例外は投稿の入口の「旅の下書き」から来た回（`draftTrip`）だけ。一覧に戻って別の写真を選び直したら、
+    /// ふつうの投稿に戻す（`endDraftTrip`・2026-12-27 判断）
     ///
     /// 旅の写真からの投稿の下書きを開き直した画面も同じ（`UploadDraftStore.Draft.fromTrip`・2026-12-25）
     private(set) var fromTripImport = false
     /// 旅の下書きから読んでいる旅（撮影日の無い写真に、写真アプリの日を入れる・`ImagePreparer.fillingTakenDate`）
     private var draftTrip: LibraryTrip?
+
+    /// 旅の下書きの写真が1枚も並ばなかったときの、旅と選んだ写真（選んだ順）。一覧の段が「もう一度」を出す
+    var unreadDraft: (trip: LibraryTrip, ids: [String])? {
+        guard let draftTrip, items.isEmpty, !unreadableAssets.isEmpty, canRetryUnreadable else { return nil }
+        return (draftTrip, unreadableAssets)
+    }
+
+    /// 旅の下書きをやめて、ふつうの投稿に戻す（写真が1枚も無い所から、別の写真を選んだ・別の下書きを開いた）。
+    /// 旅の下書きから来た回でなければ何もしない（`fromTripImport` の注記）
+    private func endDraftTrip() {
+        guard draftTrip != nil else { return }
+        draftTrip = nil
+        fromTripImport = false
+        for id in unreadableAssets { unreadableAnchors[id] = nil }
+        unreadableAssets = []
+    }
 
     /// 送るときに束ねるか。**旅の流れではいつも束ねる**（「それぞれ別の投稿」にすると groupId が
     /// 付かず、非公開で始まった写真がどこの棚にも出なかった）
@@ -1638,6 +1656,7 @@ final class UploadViewModel: ObservableObject {
             }
             return false
         }
+        endDraftTrip()
         // 自動の書きかけ、送信の控えから戻すときは、元の下書きの控えを読む（読まずに保存し直すと、見つけてあった候補が消える）。
         // 元の下書きの続きと見なさなかった回は、新しい1件なので控えは無い
         let continues = slot == .auto || isSend(slot)
@@ -2307,6 +2326,8 @@ final class UploadViewModel: ObservableObject {
             if interrupted { errorMessage = Self.notLoadedMessage(unreadableAssets.count) }
             return
         }
+        // 旅の下書きの写真が1枚も残っていない所から選び直した（一覧から選び直した回と同じ・`loadLibraryAssets`）
+        if items.isEmpty, !retryingUnreadable { endDraftTrip() }
         // 一覧から読めなかった写真を、写真選びで選び直した。ここで読むので「もう一度読み込む」には残さない（2枚入らない）
         let reloading = Set(added.compactMap(\.itemIdentifier))
         unreadableAssets.removeAll { reloading.contains($0) }
@@ -2491,7 +2512,9 @@ final class UploadViewModel: ObservableObject {
         loadTask = nil
         if items.isEmpty {
             unreadable = []
-            unreadableAssets = []
+            // 旅の下書きは選んだ写真を残し、一覧の段の「もう一度」で読み直せるようにする（`unreadDraft`・2026-12-27）。
+            // 別の写真を選べば `endDraftTrip` が忘れるので、選び直しの邪魔はしない
+            unreadableAssets = draftTrip == nil ? [] : unreadableAssets + pendingAssets
             unreadableAnchors = [:]
             pendingAssets = []
             setSelectionQuietly([])
@@ -2548,13 +2571,14 @@ final class UploadViewModel: ObservableObject {
         let wanted = Array(ids.filter { !present.contains($0) }.prefix(room))
         guard !wanted.isEmpty else { return false }
         // 旅の下書きから来た回は、読む前に「旅の写真から」の投稿にする（1枚目が並んだ瞬間から、まとめて投稿の形で出す）。
-        // 写真を全部外して一覧から選び直した回は、ふつうの投稿に戻す
+        // 旅の下書きの写真を全部外した・1枚も読めなかったあと、一覧から選び直した回は、ふつうの投稿に戻す
         if items.isEmpty, !retrying {
-            draftTrip = trip
-            fromTripImport = trip != nil
+            endDraftTrip()
+            if let trip {
+                draftTrip = trip
+                fromTripImport = true
+            }
         }
-        // 1枚も並ばなかったら、次に一覧から選ぶ写真を旅の投稿にしない
-        defer { if items.isEmpty, !isLoadingPicked { fromTripImport = false } }
         pickGeneration += 1
         let generation = pickGeneration
         isLoadingPicked = true
