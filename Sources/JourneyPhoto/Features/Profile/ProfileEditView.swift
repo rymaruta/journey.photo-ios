@@ -180,6 +180,8 @@ struct ProfileEditView: View {
                     // **読めるまで押させない。** 押せてしまうと、
                     // 空の欄がそのまま「消す」として送られる
                     .disabled(!loaded || preparingImage != nil)
+                    .jpWaitingRing(isRereading)
+                    .viewTypeBoundary()
                 }
             }
         }
@@ -639,6 +641,17 @@ struct ProfileEditView: View {
 
     /// 骨組みを出すのは、読んでいて、手元に前の中身も無い間だけ
     nonisolated static func showsBones(isLoading: Bool, hasContent: Bool) -> Bool { isLoading && !hasContent }
+
+    /// 前に読んだ中身を出したまま読み直している（右上の「保存する」の所に輪を出す）
+    private var isRereading: Bool {
+        Self.showsRereading(isLoading: isLoading, hasContent: original != nil, loadFailed: loadFailed)
+    }
+
+    /// 2026-12-27 判断: 中身が見えているのに欄も「保存する」も押せない間は、待っている理由を1つだけ出す。
+    /// 骨組みの間と、「もう一度」の中に輪が出ている間（`loadFailed`）は重ねない
+    nonisolated static func showsRereading(isLoading: Bool, hasContent: Bool, loadFailed: Bool) -> Bool {
+        isLoading && hasContent && !loadFailed
+    }
 
     /// 読んだ中身を欄に入れる
     private func fill(with profile: UserProfile) {

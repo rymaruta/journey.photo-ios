@@ -58,8 +58,40 @@ private struct JPBoneCover: ViewModifier {
     }
 }
 
+/// 待つ間だけ、ボタンの場所を取ったまま小さい輪に替える（帯の高さも隣の位置も動かない）。
+/// 0.3 秒より早く終わったら出さない（`JPLoadingState` と同じ決まり）
+private struct JPWaitingRing: ViewModifier {
+    let isWaiting: Bool
+
+    @State private var revealed = false
+
+    private var showsRing: Bool { isWaiting && revealed }
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(showsRing ? 0 : 1)
+            .accessibilityHidden(showsRing)
+            .overlay {
+                if showsRing {
+                    ProgressView()
+                        .controlSize(.small)
+                        .accessibilityLabel(L("読み込み中", "Loading"))
+                }
+            }
+            .task(id: isWaiting) {
+                revealed = false
+                guard isWaiting else { return }
+                try? await Task.sleep(for: JPLoadingState.revealDelay)
+                guard !Task.isCancelled else { return }
+                revealed = true
+            }
+    }
+}
+
 extension View {
     func jpBone(_ isWaiting: Bool, width: CGFloat, height: CGFloat) -> some View {
         modifier(JPBoneCover(isWaiting: isWaiting, width: width, height: height))
     }
+
+    func jpWaitingRing(_ isWaiting: Bool) -> some View { modifier(JPWaitingRing(isWaiting: isWaiting)) }
 }

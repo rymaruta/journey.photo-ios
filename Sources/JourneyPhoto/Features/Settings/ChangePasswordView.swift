@@ -174,8 +174,11 @@ enum PasswordRule: CaseIterable, Equatable {
         case .upper: return password.unicodeScalars.contains { ("A"..."Z").contains($0) }
         case .lower: return password.unicodeScalars.contains { ("a"..."z").contains($0) }
         case .digit: return password.unicodeScalars.contains { ("0"..."9").contains($0) }
-        // 英数字と空白でない、見える ASCII の字（Cognito の記号の決まり）
-        case .symbol: return password.unicodeScalars.contains { $0.isASCII && $0.properties.isPunctuationOrSymbol }
+        // 見える ASCII の記号か、先頭と末尾を除く途中の空白（Cognito の記号の決まり。AWS の文書
+        // 「Adding user pool password requirements」の "Non-leading, non-trailing space characters"、2026-12-27 確認）
+        case .symbol:
+            return password.unicodeScalars.contains { $0.isASCII && $0.properties.isPunctuationOrSymbol }
+                || password.trimmingCharacters(in: .whitespacesAndNewlines).unicodeScalars.contains(" ")
         }
     }
 

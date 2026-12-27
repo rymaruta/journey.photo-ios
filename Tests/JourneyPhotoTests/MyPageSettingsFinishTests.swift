@@ -27,6 +27,14 @@ final class MyPageSettingsFinishTests: XCTestCase {
         XCTAssertTrue(PasswordRule.allMet("rywhiX-6zybfe-xarmox"))
     }
 
+    /// サーバーは途中の空白も記号と数える。先頭と末尾の空白、全角の空白、タブは数えない
+    func testInnerSpaceCountsAsSymbol() {
+        XCTAssertTrue(PasswordRule.allMet("Abcd efg1"), "サーバーで通る、途中に空白のあるパスワードを断った")
+        for password in [" Abcdefg1", "Abcdefg1 ", "  Abcdefg1  ", "Abcd\u{3000}efg1", "Abcd\tefg1", "   "] {
+            XCTAssertFalse(PasswordRule.symbol.isMet(by: password), "記号と数えた: [\(password)]")
+        }
+    }
+
     // MARK: - 送っている間のボタン
 
     func testBusyButtonSaysSending() {
@@ -41,6 +49,17 @@ final class MyPageSettingsFinishTests: XCTestCase {
         XCTAssertTrue(ProfileEditView.showsBones(isLoading: true, hasContent: false))
         XCTAssertFalse(ProfileEditView.showsBones(isLoading: true, hasContent: true), "前の中身があるのに骨組みで隠した")
         XCTAssertFalse(ProfileEditView.showsBones(isLoading: false, hasContent: false), "読めなかったのに骨組みのまま")
+    }
+
+    /// 前の中身を出して読み直している間だけ、右上に輪を出す。骨組みや「もう一度」の輪と重ねない
+    func testProfileEditSaysItIsRereading() {
+        func ring(_ isLoading: Bool, _ hasContent: Bool, _ loadFailed: Bool) -> Bool {
+            ProfileEditView.showsRereading(isLoading: isLoading, hasContent: hasContent, loadFailed: loadFailed)
+        }
+        XCTAssertTrue(ring(true, true, false), "中身が見えているのに押せない間、待っている印が無い")
+        XCTAssertFalse(ring(true, false, false), "骨組みと輪を2つ出した")
+        XCTAssertFalse(ring(true, true, true), "「もう一度」の輪と2つ出した")
+        XCTAssertFalse(ring(false, true, false), "読み終えたのに輪が残った")
     }
 
     // MARK: - Pro の頁
