@@ -1,6 +1,6 @@
 import Foundation
 
-/// **打ちかけの文**（ストーリーへの返信・1対1とグループのメッセージ・写真のコメント・旅行プランの会話）。
+/// **打ちかけの文**（ストーリーへの返信・1対1とグループのメッセージ・写真のコメント・旅行プランの会話・「話す」のシート）。
 /// 別の画面へ移っても、戻ったら欄に戻す（2026-11-30 判断・owner「細かいとこまでこだわりたい」）。
 ///
 /// - 以前は欄の文を画面の中（`@State`・ViewModel）だけに持っていたので、会話や写真から戻ると打ちかけの文が消えた。
@@ -27,6 +27,8 @@ struct TypingDrafts: Equatable {
         /// 旅行プランの会話（プランの id）。2026-12-21 判断（細かい直し 11）: 日程やお金のタブへ替えると会話の画面ごと
         /// 作り直され、打ちかけが消えていた。1対1の会話と同じく開いたときに戻し、送れたら忘れる
         case trip(String)
+        /// 「話す」のシート（写真の id と相手の id・2026-12-28）。閉じても、開き直せば欄に戻す
+        case photoTalk(photoId: String, peerId: String)
     }
 
     private struct Entry: Equatable {
@@ -42,6 +44,9 @@ struct TypingDrafts: Equatable {
     /// 文だけ戻って相手が消え、返信のつもりの文がふつうのコメントで出ていた。
     /// 「返信」を押してから打ち始めるので文とは別に持ち、**文が無ければ返さない**（`replyTarget`）
     private var replyTargets: [Place: String] = [:]
+    /// 「話す」で送れなかった1通の鍵（2026-12-28）。シートと一緒に消えると、開き直して押し直したときに別の鍵になり、
+    /// 答えだけ落ちて届いていた1通が二重に届く。書きかけと同じく、開いている間だけ持ち、人が替わったら捨てる
+    var photoKeys = DMPhotoSend.Keys()
     /// 書きかけを持っている人（人が替わったら捨てる）
     private var owner: String?
 
@@ -69,6 +74,7 @@ struct TypingDrafts: Equatable {
         if let owner, owner != next {
             drafts = [:]
             replyTargets = [:]
+            photoKeys = DMPhotoSend.Keys()
         }
         owner = next
     }
