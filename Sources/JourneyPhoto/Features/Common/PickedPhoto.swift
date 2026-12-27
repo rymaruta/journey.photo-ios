@@ -39,4 +39,18 @@ enum PickedPhoto {
         guard let data else { return unreadable() }
         await use(data)
     }
+
+    /// 整えてから送る。**取り消せないのは、実際に送っている間（`setSending(true)`）だけ。**
+    ///
+    /// 整えている間に閉じた・人が替わった（`wanted` が false）ら送らずに nil。閉じる動きの途中で読み終えると、
+    /// 画面はもう閉じるのに、やめたはずの写真が公開中の写真に送られていた（2026-12-27）
+    @MainActor
+    static func send<Ready, Answer>(wanted: () -> Bool, setSending: (Bool) -> Void, prepare: () async throws -> Ready,
+                                    send: (Ready) async throws -> Answer) async throws -> Answer? {
+        let ready = try await prepare()
+        guard wanted() else { return nil }
+        setSending(true)
+        defer { setSending(false) }
+        return try await send(ready)
+    }
 }

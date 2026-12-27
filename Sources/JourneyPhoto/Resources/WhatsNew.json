@@ -18,7 +18,7 @@
         {
           "symbol": "icloud.and.arrow.down",
           "title": { "ja": "写真の読み込みが長いときも閉じられる", "en": "Leave anytime while a photo loads" },
-          "detail": { "ja": "iCloud にある写真への差し替えや、カバーの変更で、読み込みを待たずに画面を閉じられるようになりました。読み込めなかったときはお知らせします。", "en": "When you replace a photo or change your cover with one stored in iCloud, you can close the screen without waiting. We'll let you know if a photo couldn't be loaded." }
+          "detail": { "ja": "iCloud にある写真への差し替えや、カバーの変更で、読み込みが長いときは途中で画面を閉じられるようになりました。閉じると、その写真への変更は取りやめになります。", "en": "When you replace a photo or change your cover with one stored in iCloud, you can now close the screen while it loads. Closing cancels that change." }
         }
       ]
     },

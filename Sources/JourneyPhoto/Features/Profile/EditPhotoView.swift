@@ -60,6 +60,8 @@ struct EditPhotoView: View {
     @State private var isReadingPick = false
     /// 差し替える写真を読む仕事。閉じたら取り消し、遅れて届いた写真を送らない
     @State private var pickLoad: Task<Void, Never>?
+    /// 差し替えを実際に送っている間（`isReplacing` のうち、整え終えたあと）。この間だけは取り消さない
+    @State private var isSendingPick = false
     /// この画面で差し替えた画像（送った本体から作る）。**見本はこちらを出す**（`EditPreview`）
     @State private var replacedPreview: Image?
     /// 未保存の変更があるときの「閉じる」・下へ払うの確認（`unsavedCloseGuard`）
@@ -697,7 +699,7 @@ struct EditPhotoView: View {
     /// 読み込みをやめる（閉じる・保存）。**送り始めた差し替えは止めない**（途中で切ると、替わったか分からなくなる）
     private func cancelReading() {
         recolorLoad?.cancel()
-        if isReadingPick { pickLoad?.cancel() }
+        if !isSendingPick { pickLoad?.cancel() }
     }
 
     /// いま欄に入っている姿（`EditPhotoChanges`）
@@ -751,49 +753,64 @@ struct EditPhotoView: View {
         // 読んでいる間に出した閉じる確認は下げる（ここから先は、送り終えるまで閉じさせない）
         showLeaveConfirm = false
         defer { isReplacing = false }
+        // 整えている間に閉じた・人が替わったら送らず、知らせも出さない（`PickedPhoto.send`）
+        let owner = auth.userId
+        let wanted = { !Task.isCancelled && auth.userId == owner }
         do {
-            // **縮小・EXIF の書き直しは主スレッドの外で**（投稿の `prepareOffMain` と同じ）。
-            // 大きい写真だと、差し替え中の表示ごと画面が固まっていた
-            let prepared = try await Task.detached(priority: .userInitiated) {
-                try ImagePreparer.prepare(data: data, fileName: "photo", withThumbnail: true)
-            }.value
-            // ピンの無い写真・この画面で撮影地を消した写真に、差し替えた写真の位置を書かない。
-            // 索引を読めなかった（nil）ときは、分からないのでピンを残す（`keepsCoordsOnReplace`）
-            // 「撮影地の位置を付ける」（2026-10-18・投稿と同じ人ごとの覚え）。持ち主はログインしている人
-            // （取れなければ写真の人＝自分の写真）。オフなら差し替えた写真の位置を送らない
-            let attaches = UploadLocationPreference().attachesLocation(userId: auth.userId ?? photo.userId)
-            let spots = await PlaceCoordsRule.lookup(
-                current: [],
-                needed: attaches && photo.coords != nil && EditPlaceRules.needsSpotIndex(
-                    openedLocation: photo.location, currentLocation: location, pickedCoords: false,
-                    photoCoords: prepared.coords),
-                fetch: { [spots = environment.spots] in await spots.fetchIndexRows(waitsForLatest: true) })
-            let keep = EditPlaceRules.keepsCoordsOnReplace(openedLocation: photo.location,
-                                                           openedHasCoords: photo.coords != nil,
-                                                           currentLocation: location,
-                                                           newPhotoCoords: prepared.coords, spots: spots,
-                                                           attachesPhotoLocation: attaches)
-            let keptOldDate = try await environment.photos.replace(photoId: photo.id, prepared: prepared,
-                                                                   uploads: environment.uploads,
-                                                                   keepCoords: keep)
+            let sent = try await PickedPhoto.send(wanted: wanted, setSending: { isSendingPick = $0 },
+                                                  prepare: { try await prepareReplacement(data) },
+                                                  send: { ready in
+                let keptOldDate = try await environment.photos.replace(photoId: photo.id, prepared: ready.prepared,
+                                                                       uploads: environment.uploads,
+                                                                       keepCoords: ready.keepsCoords)
+                return (prepared: ready.prepared, keptOldDate: keptOldDate)
+            })
+            guard let sent else { return }
             // 続けて色を編集するときの元（`photo.src` は前の画像のまま）
-            replacedData = prepared.data
+            replacedData = sent.prepared.data
             // 見本を差し替えた画像に替える（サーバーの小さい版は作り直しに数分かかる）
-            if let image = UIImage(data: prepared.data) {
+            if let image = UIImage(data: sent.prepared.data) {
                 replacedPreview = Image(uiImage: image)
             }
             messageIsError = false
             message = L("差し替えました（反映まで数分かかります）", "Replaced. It takes a few minutes to appear.")
             // 撮影日を載せなかった回は、前の撮影日が残ることを言う（黙って古い日付を残さない）
-            if keptOldDate {
+            if sent.keptOldDate {
                 message = (message ?? "") + "\n" + L("撮影日は前のままです（1990年より前、未来の日付は入れられません）",
                                                      "The date taken is unchanged (dates before 1990 or in the future can't be set).")
             }
         } catch {
+            guard wanted() else { return }
             messageIsError = true
             message = (error as? LocalizedError)?.errorDescription
                 ?? L("差し替えられませんでした", "Couldn't replace it")
         }
+    }
+
+    /// 送る形に整える（まだ何も送らない）
+    private func prepareReplacement(_ data: Data) async throws -> (prepared: ImagePreparer.Prepared, keepsCoords: Bool) {
+        // **縮小・EXIF の書き直しは主スレッドの外で**（投稿の `prepareOffMain` と同じ）。
+        // 大きい写真だと、差し替え中の表示ごと画面が固まっていた
+        let prepared = try await Task.detached(priority: .userInitiated) {
+            try ImagePreparer.prepare(data: data, fileName: "photo", withThumbnail: true)
+        }.value
+        // ピンの無い写真・この画面で撮影地を消した写真に、差し替えた写真の位置を書かない。
+        // 索引を読めなかった（nil）ときは、分からないのでピンを残す（`keepsCoordsOnReplace`）
+        // 「撮影地の位置を付ける」（2026-10-18・投稿と同じ人ごとの覚え）。持ち主はログインしている人
+        // （取れなければ写真の人＝自分の写真）。オフなら差し替えた写真の位置を送らない
+        let attaches = UploadLocationPreference().attachesLocation(userId: auth.userId ?? photo.userId)
+        let spots = await PlaceCoordsRule.lookup(
+            current: [],
+            needed: attaches && photo.coords != nil && EditPlaceRules.needsSpotIndex(
+                openedLocation: photo.location, currentLocation: location, pickedCoords: false,
+                photoCoords: prepared.coords),
+            fetch: { [spots = environment.spots] in await spots.fetchIndexRows(waitsForLatest: true) })
+        let keep = EditPlaceRules.keepsCoordsOnReplace(openedLocation: photo.location,
+                                                       openedHasCoords: photo.coords != nil,
+                                                       currentLocation: location,
+                                                       newPhotoCoords: prepared.coords, spots: spots,
+                                                       attachesPhotoLocation: attaches)
+        return (prepared, keep)
     }
 
     /// 「色を編集」。読み込みの仕事を持っておく（閉じたら取り消す）

@@ -183,8 +183,12 @@ struct ProfileEditView: View {
         // 確かめる（親しい友達・旅行プランと同じ `unsavedLeaveGuard`）。保存中は
         // 戻らせない（戻れると保存の結果を見届けられない。以前の戻るを隠す門と同じ）
         .unsavedLeaveGuard(leave, isPresented: $showLeaveConfirm, canSave: loaded,
-                           message: L("保存せずに戻ると、直した内容は残りません。",
-                                      "If you go back without saving, your edits will be lost."),
+                           message: preparingImage == nil
+                               ? L("保存せずに戻ると、直した内容は残りません。",
+                                   "If you go back without saving, your edits will be lost.")
+                               // 保存しても、準備中の写真は使わない（前に決めた写真があれば、そちらが保存される）
+                               : L("準備中の写真は入りません。保存せずに戻ると、直した内容は残りません。",
+                                   "The photo still being prepared won't be included. If you go back without saving, your edits will be lost."),
                            onSave: {
                                // 右上の「保存」と同じ門（押したその場で閉じる）。成功したら `save` が閉じる
                                guard loaded, !isSaving else { return }
@@ -748,10 +752,15 @@ struct ProfileEditView: View {
         return false
     }
 
-    /// 準備を終えた。やめた回・人が替わった回は「準備しています…」を残さない
+    /// 準備を終えた。やめた回は、戻ってきたとき（別のタブへ移った・保存に失敗して残った）に分かるよう一言残す。
+    /// 人が替わった回は「準備しています…」も一言も残さない
     private func finishStaging(owner: String?) {
         preparingImage = nil
-        if Task.isCancelled || auth.userId != owner { message = nil }
+        if auth.userId != owner {
+            message = nil
+        } else if Task.isCancelled {
+            message = L("写真の準備をやめました。もう一度選んでください", "We stopped preparing the photo. Please choose it again.")
+        }
     }
 
     /// 戻る前の確かめを出している間は、位置を合わせる画面を上に重ねない（重ねると、どちらかが出ないことがある）。

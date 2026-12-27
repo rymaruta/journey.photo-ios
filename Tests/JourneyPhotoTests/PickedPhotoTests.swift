@@ -114,4 +114,34 @@ final class PickedPhotoTests: XCTestCase {
         await screen.take { throw URLError(.notConnectedToInternet) }
         XCTAssertEqual(screen.log, ["使う 3", "読めない"])
     }
+
+    /// 🔴 整えている間に閉じたら送らない（閉じる動きの途中で読み終えた回）。知らせのもとになる答えも返さない
+    func testClosingWhilePreparingDoesNotSend() async throws {
+        let stuck = Stuck(), screen = Screen()
+        let work = Task {
+            try await PickedPhoto.send(wanted: { !Task.isCancelled }, setSending: { screen.reading = $0 },
+                                       prepare: { await stuck.read() },
+                                       send: { (_: Data?) in screen.log.append("送る") })
+        }
+        await until("整え始めない") { stuck.started }
+        XCTAssertFalse(screen.reading, "まだ送っていないのに、取り消せない印が立っている")
+        work.cancel()
+        stuck.answer(Data([1]))
+        let answer: Void? = try await work.value
+        XCTAssertNil(answer)
+        XCTAssertEqual(screen.log, [], "閉じたあとに、公開中の写真へ送った")
+    }
+
+    /// 送っている間だけ取り消せない印を立て、送り終えたら（失敗でも）下ろす
+    func testSendingFlagIsUpOnlyWhileSending() async throws {
+        let screen = Screen()
+        let answer = try await PickedPhoto.send(wanted: { true }, setSending: { screen.reading = $0 }, prepare: { 1 },
+                                                send: { ready in screen.reading ? ready + 1 : 0 })
+        XCTAssertEqual(answer, 2)
+        XCTAssertFalse(screen.reading)
+        let failed: Int? = try? await PickedPhoto.send(wanted: { true }, setSending: { screen.reading = $0 }, prepare: { 1 },
+                                                       send: { _ in throw URLError(.notConnectedToInternet) })
+        XCTAssertNil(failed)
+        XCTAssertFalse(screen.reading)
+    }
 }
