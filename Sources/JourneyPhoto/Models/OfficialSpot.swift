@@ -66,6 +66,9 @@ struct OfficialSpot: Decodable, Identifiable, Equatable {
     var timeKinds: LenientStringList? = nil
     /// 索引の「写真が詳細にある」
     var hasImage: LenientFlag? = nil
+    /// 索引の「その写真の縦横比」（幅 ÷ 高さ・索引の鍵は `ar`・2026-12-27〜）。写真の住所が届く前に、頁の頭の枠の高さを決める。
+    /// 古い索引には無い（nil）
+    var photoRatio: LenientPhotoRatio? = nil
     /// 索引の「頁に代表写真か作例がある」（Web の `spotPageHasEditorialPhotos`・利用者の写真は数えない・2026-11-29）。
     /// 写真の無い観光スポットへの誘い（`FirstPhotoInvite`）が読む。古い索引・古い置き場の行には無い（nil）
     var pagePhotos: LenientFlag? = nil
@@ -91,6 +94,7 @@ struct OfficialSpot: Decodable, Identifiable, Equatable {
         case seasonKinds = "seasons"
         case timeKinds = "times"
         case sightKinds = "sights"
+        case photoRatio = "ar"
     }
 
     /// 季節の案内がある季節（台帳の綴り）。**絞り込み・候補選びはこちらを使う**——
@@ -161,6 +165,9 @@ struct OfficialSpot: Decodable, Identifiable, Equatable {
     /// 出してよい写真。作者とライセンスが揃っていて、https の画像だけ
     var photo: SpotImage? { image?.value }
 
+    /// 写真の縦横比（幅 ÷ 高さ）。索引の値を先に使う（詳細が届く前と後で答えを変えない）。分からなければ nil
+    var knownPhotoRatio: Double? { photoRatio?.value ?? photo?.ratio }
+
     /// 出してよい季節の案内（`SpotBody` の本文と同じ決まりで落としたもの）
     var seasons: [SpotBody.Seasonal] { seasonalGuide?.value ?? [] }
 
@@ -220,6 +227,8 @@ struct SpotImage: Equatable {
     /// 小さな縮小版（短い辺 約240px の JPEG・Web の索引の `image.thumbUrl`・2026-10-08〜）。
     /// **縮小版を作れた行だけ**サイトが載せる。無い・読めない値は nil（行も写真も落とさない）
     var thumbUrl: URL? = nil
+    /// 写真の縦横比（幅 ÷ 高さ・Web の詳細の `image.ar`・2026-12-27〜）。無い・使えない値は nil（写真は落とさない）
+    var ratio: Double? = nil
 
     /// 小さな枠（〜100pt・地図のピン・一覧の丸・行の頭）に出す画像。**縮小版があればそれ、
     /// 無ければ元の画像**。元の画像は平均 約148KB で、40pt の丸には大きすぎる。
@@ -281,10 +290,11 @@ struct LenientSpotImage: Decodable, Equatable {
         let licenseUrl: String?
     }
 
-    /// 縮小版の欄だけ別に読む。**文字でない・壊れた値でも `Raw` ごと落とさない**ため
+    /// 縮小版と縦横比の欄だけ別に読む。**型の違う・壊れた値でも `Raw` ごと落とさない**ため
     /// （`Raw` に入れると、型違いの1つで写真そのものが消える）
-    private struct Thumb: Decodable {
+    private struct Extras: Decodable {
         let thumbUrl: Lenient<String>?
+        let ar: LenientPhotoRatio?
     }
 
     init(from decoder: Decoder) throws {
@@ -294,9 +304,10 @@ struct LenientSpotImage: Decodable, Equatable {
         guard let s = raw.url, let url = URL(string: s), url.scheme == "https",
               !author.isEmpty, !license.isEmpty else { value = nil; return }
         let page = Self.httpsURL(raw.pageUrl)
-        let thumb = (try? Thumb(from: decoder))?.thumbUrl?.value
+        let extras = try? Extras(from: decoder)
         value = SpotImage(url: url, author: author, license: license, pageUrl: page,
-                          licenseUrl: Self.httpsURL(raw.licenseUrl), thumbUrl: Self.thumbURL(thumb))
+                          licenseUrl: Self.httpsURL(raw.licenseUrl), thumbUrl: Self.thumbURL(extras?.thumbUrl?.value),
+                          ratio: extras?.ar?.value)
     }
 
     /// 縮小版の URL。**https の絶対 URL だけ**（元の画像と同じ線）。http・相対・空は nil で、
@@ -342,6 +353,19 @@ struct LenientFlag: Decodable, Equatable {
     init(from decoder: Decoder) throws {
         value = (try? Bool(from: decoder)) ?? false
     }
+}
+
+/// 写真の縦横比（幅 ÷ 高さ）を**決して投げずに**読む入れ物。数でない・0・負・数の限りの無い値と、
+/// 写真としてありえない細長さ（`allowed` の外）は nil にする（枠が潰れたり、際限なく伸びたりしないように）。
+/// 2026-12-27 の実データは 0.45〜3.49
+struct LenientPhotoRatio: Decodable, Equatable {
+    let value: Double?
+
+    static let allowed: ClosedRange<Double> = 0.2...5
+
+    init(_ value: Double?) { self.value = value.flatMap { Self.allowed.contains($0) ? $0 : nil } }
+
+    init(from decoder: Decoder) throws { self.init(try? Double(from: decoder)) }
 }
 
 /// 知られ具合を**決して投げずに**読む入れ物（索引の `fame`）。整数でなければ 0、範囲の外は 0〜9 に収める

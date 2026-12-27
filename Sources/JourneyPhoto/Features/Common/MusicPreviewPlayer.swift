@@ -3,6 +3,7 @@ import Foundation
 // ファイルは再輸出で使えるが、ここは読んでいないので明示する
 import Combine
 import AVFoundation
+import UIKit
 
 /// 曲の試聴（30秒）。
 ///
@@ -74,10 +75,12 @@ final class MusicPreviewPlayer: ObservableObject {
         return waiting ? .loading : .ready
     }
 
-    /// 見張りから呼ぶ。**いま鳴らしている再生器の知らせだけ**受ける（前の曲の遅れた知らせで上書きしない）
+    /// 見張りから呼ぶ。**いま鳴らしている再生器の知らせだけ**受ける（前の曲の遅れた知らせで上書きしない）。
+    /// 音の場の準備を待っている間も「まだ音が出ていない」に数える
     func noteLoad(itemFailed: Bool, waiting: Bool, from source: AVPlayer?) {
         guard source == nil || source === player else { return }
-        let next = Self.previewLoad(itemFailed: itemFailed, waiting: waiting, playing: playingURL != nil)
+        let next = Self.previewLoad(itemFailed: itemFailed, waiting: waiting || sceneState.isPreparing,
+                                    playing: playingURL != nil)
         if previewLoad != next { previewLoad = next }
     }
 
@@ -89,12 +92,30 @@ final class MusicPreviewPlayer: ObservableObject {
     }
 
     private var player: AVPlayer?
+
+    /// 曲を鳴らす前に、音の場（`AudioScene`）が用意できているか（2026-12-28・1.6.33）
+    private enum SceneState {
+        /// 待つものは無い（鳴らしてよい）
+        case ready
+        /// 返事を待っている。**印（`playingURL`）は押した瞬間に変え、音は返事が来てから出す**
+        case preparing(AudioClaim)
+        /// 待っている間に電話が来た、イヤホンが外れた、裏に回ったので取りやめた。次に鳴らすときに頼み直す
+        case dropped
+
+        var isPreparing: Bool { claim != nil }
+        var claim: AudioClaim? {
+            if case .preparing(let claim) = self { return claim }
+            return nil
+        }
+    }
+    private var sceneState = SceneState.ready
+    private let scene: AudioScene
+    /// 音を出し始めた回数（テスト用に読める。準備を待っている間に音が出ていないことを見る）
+    private(set) var soundStarts = 0
+
     /// 場を返す予約。**鳴らし直したら取り消す**——止めた直後（200ms 以内）に
-    /// 次の曲を鳴らすと、遅れて届いた `setActive(false)` が新しい曲を止めていた
+    /// 次の曲を鳴らすと、遅れて届いた「返す」が新しい曲を止めていた
     private var deactivateTask: Task<Void, Never>?
-    /// 場（`.playback`）を持ったまま返していないか。閲覧画面が開いている間に
-    /// 止めた曲の場を、閉じたとき（`endStoryViewing`）に返すために覚えておく
-    private var sessionHeld = false
     /// 鳴り終わり・途中で途切れたときの見張り。**外さないと積み上がる**
     private var endObservers: [NSObjectProtocol] = []
     /// 開始位置の頭出しの見張り（`startSeeker`）と、それを付けたプレイヤー
@@ -104,8 +125,12 @@ final class MusicPreviewPlayer: ObservableObject {
     private var interruptionObserver: NSObjectProtocol?
     /// 音の出口の変化の見張り(イヤホン・Bluetooth の切断)。アプリ全体で1つなので外さない
     private var routeChangeObserver: NSObjectProtocol?
+    /// アプリが裏に回った見張り。アプリ全体で1つなので外さない
+    private var backgroundObserver: NSObjectProtocol?
 
-    private init() {
+    /// アプリは `shared` だけを使う（作るのは、場の口を差し替えた試験だけ）
+    init(scene: AudioScene = .shared) {
+        self.scene = scene
         // 🔴 **中断されたら「一時停止」に揃える。** OS はプレイヤーを止めるが、
         // こちらの状態は「再生中」のまま残り、無音なのにミニプレイヤーと ▶ が
         // 再生中の表示のまま・▶ を2回押さないと鳴らなかった
@@ -128,6 +153,16 @@ final class MusicPreviewPlayer: ObservableObject {
                 self?.audioCut()
             }
         }
+        // 準備を待っている間に裏へ回ったら、鳴らさずに一時停止に揃える（裏で場を取ったり、鳴り出したりしない）。
+        // もう鳴っている曲は OS に任せる（前からの動き）
+        backgroundObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.sceneState.isPreparing else { return }
+                self.markInterrupted()
+            }
+        }
     }
 
     /// 音の出口の変化で止めるか。**2 = 前の出口が無くなった**(`AVAudioSession.RouteChangeReason.oldDeviceUnavailable`・
@@ -142,14 +177,19 @@ final class MusicPreviewPlayer: ObservableObject {
         talkCut?()
     }
 
-    /// 中断された（`interruptionNotification` の始まり）。鳴っていれば一時停止の扱いにする
+    /// 中断された（`interruptionNotification` の始まり）。鳴っていれば一時停止の扱いにする。
+    /// 場の準備を待っていたら取りやめる（電話の最中に場を取りに行かない）
     func markInterrupted() {
+        if let claim = sceneState.claim {
+            claim.close()
+            sceneState = .dropped
+        }
         guard playingURL != nil, !isPaused else { return }
         player?.pause()
         update(\.isPaused, true)
     }
 
-    // deinit は置かない（2026-11-25 Swift 6）。作るのは `shared` の1つだけ（`private init`）で、アプリの終わりまで消えない。
+    // deinit は置かない（2026-11-25 Swift 6）。アプリが使うのは `shared` の1つだけで、終わりまで消えない。
     // deinit はアクタに属さず、知らせの受け手の控え（`endObservers`）に触れない
 
     private func removeEndObserver() {
@@ -248,11 +288,46 @@ final class MusicPreviewPlayer: ObservableObject {
         update(\.isPaused, true)
     }
 
-    /// `pause()` の続きから鳴らす。鳴らしていなければ何もしない
+    /// `pause()` の続きから鳴らす。鳴らしていなければ何もしない。
+    /// 場の準備を待っている間は印だけ変え、音は準備ができたときに出す
     func resume() {
         guard player != nil else { return }
-        player?.play()
         update(\.isPaused, false)
+        switch sceneState {
+        case .ready:
+            // 声が終わったあとの「返す」が列に残っていたら、この曲を止めないように取りやめる
+            scene.keep()
+            // もう始まっている「返す」は止められない。済んでから場を取り直して鳴らす
+            if scene.isReleasing { prepareScene() } else { sound() }
+        case .preparing: break
+        case .dropped: prepareScene()
+        }
+    }
+
+    // MARK: 音の場の準備（`AudioScene`）
+
+    private func sound() {
+        player?.play()
+        soundStarts += 1
+    }
+
+    /// 場を頼む。返事が来たら音を出す
+    private func prepareScene() {
+        let mine = session
+        sceneState = .preparing(scene.prepare(.song) { [weak self] outcome in self?.sceneAnswered(outcome, for: mine) })
+    }
+
+    /// 場の返事。**いまの回が待っていた返事だけ**受ける（止めたあと、別の曲に替わったあとの返事では鳴らさない）
+    private func sceneAnswered(_ outcome: AudioScene.Outcome, for asked: Int) {
+        guard asked == session, sceneState.isPreparing, player != nil else { return }
+        sceneState = .ready
+        switch outcome {
+        case .ready:
+            if !isPaused { sound() }
+        case .failed:
+            // 取れない、返事が来ない: 「再生中」の印だけを残さない。もう一度押せば頼み直す
+            stop()
+        }
     }
 
     /// 曲の音が出ているか（一時停止は含めない）
@@ -269,6 +344,8 @@ final class MusicPreviewPlayer: ObservableObject {
 
     /// いまの曲の音の大きさ（テスト用に読める）。鳴らしていなければ nil
     var songVolume: Float? { player?.volume }
+    /// 消音しているか（テスト用に読める）。鳴らしていなければ nil
+    var isMuted: Bool? { player?.isMuted }
 
     /// 声で読み始める。曲を小さくし、**曲が先に終わっても場を返さない**（返すと声まで切れる）
     func beginTalk(onCut: @escaping () -> Void) {
@@ -296,17 +373,12 @@ final class MusicPreviewPlayer: ObservableObject {
     private func start(_ url: URL, song: Photo.Song?, loops: Bool = false,
                        origin: PlaybackOrigin = .app, from startSeconds: Double = 0, length: Double? = nil) {
         let startTime = CMTime(seconds: max(0, startSeconds), preferredTimescale: 600)
-        deactivateTask?.cancel()
-        deactivateTask = nil
+        cancelRelease()
         session += 1
         update(\.isPaused, false)
-        sessionHeld = true
-        // **`.ambient` にしない。** あれは消音スイッチに従うので、
-        // 本人が ▶ を押したのに**マナーモードだと何も鳴らない**
-        // ——「壊れている」としか読めない。押したのは本人の意思なので
-        // `.playback` にする（他のアプリの音は止まるが、それが普通の作法）
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
-        try? AVAudioSession.sharedInstance().setActive(true)
+        // 前の曲の準備がまだ始まっていなければ、飛ばす（続けて押したとき、列に溜めない）
+        sceneState.claim?.close()
+        prepareScene()
 
         let player = AVPlayer(url: url)
         if talkToken != nil { player.volume = Self.talkVolume }
@@ -317,7 +389,7 @@ final class MusicPreviewPlayer: ObservableObject {
         // **30秒で鳴り終わったら自分で止める。**
         //
         // 見張らないと (1) ボタンが「一時停止」のまま固まる
-        // (2) `.playback` で奪った場を返さないので、**他のアプリの音楽が
+        // (2) 奪った場を返さないので、**他のアプリの音楽が
         // 二度と戻らない**——止めるつもりで押した人しか回復できない
         removeEndObserver()
         // 読み込みの状態を見張る（2026-11-12）。項目の失敗（圏外）は鳴り終わり・失敗の知らせでは来ないので、
@@ -346,7 +418,7 @@ final class MusicPreviewPlayer: ObservableObject {
         })
         // **途中で再生に失敗したときも止める。** そのときは
         // 鳴り終わりの知らせは来ないので、ボタンが「一時停止」のまま固まり、
-        // 奪った場（`.playback`）も返さない＝他のアプリの音楽が戻らない。
+        // 奪った場も返さない＝他のアプリの音楽が戻らない。
         // ループ中でも鳴らし直さない（同じ理由でまた落ちるだけ）。
         // ⚠️ 回線が細って止まる（stalled）・読み込みの時点で失敗する（status .failed）
         // はこの知らせを出さないので、ここでは拾えない（実機で未確認）
@@ -381,13 +453,15 @@ final class MusicPreviewPlayer: ObservableObject {
             // 試聴が幅より短ければ、試聴の終わりで同じ知らせが来る
             player.currentItem?.forwardPlaybackEndTime = CMTime(seconds: end, preferredTimescale: 600)
         }
-        player.play()
+        // 音は `sceneAnswered` で出す（場の準備ができてから）
     }
 
     /// 止める。`releaseSession` が false なら場は返さない——ストーリーの中で
     /// 曲の無い1本に移るとき、場を返すと**その1本の動画の音まで切れる**
     func stop(releaseSession: Bool = true) {
         removeEndObserver()
+        let waiting = sceneState.claim
+        sceneState = .ready
         player?.pause()
         player = nil
         update(\.playingURL, nil)
@@ -395,7 +469,9 @@ final class MusicPreviewPlayer: ObservableObject {
         update(\.origin, nil)
         update(\.isPaused, false)
         if previewLoad != .idle { previewLoad = .idle }
+        // 返さないときは、頼んだ準備をそのまま済ませる（ストーリーの次の動画が、その場で鳴る）
         guard releaseSession else { return }
+        if activeStoryViewers == 0 { waiting?.close() }
         scheduleRelease()
     }
 
@@ -419,11 +495,17 @@ final class MusicPreviewPlayer: ObservableObject {
     func beginStoryViewing(_ token: UUID) {
         storyViewers.insert(token)
         // 直前に止めた曲の予約が、この画面の動画の音を切らないように
-        deactivateTask?.cancel()
-        deactivateTask = nil
+        cancelRelease()
     }
 
-    /// **`sessionHeld` を見ない。** 閲覧画面の動画（`StoryMedia`）はこの再生器を
+    /// 返す予約を取り消す。待っている間の分も、列に並んでまだ始まっていない分も
+    private func cancelRelease() {
+        deactivateTask?.cancel()
+        deactivateTask = nil
+        scene.keep()
+    }
+
+    /// **曲を鳴らしたかは見ない。** 閲覧画面の動画（`StoryMedia`）はこの再生器を
     /// 通らずに場を有効にするので、曲を鳴らしていなくても返す（有効でない場を
     /// 返しても害は無い）
     func endStoryViewing(_ token: UUID) {
@@ -434,26 +516,20 @@ final class MusicPreviewPlayer: ObservableObject {
 
     private func scheduleRelease() {
         // **止めたら場を返す。** 返さないと、止めたあとも他のアプリの
-        // 音楽が戻らない（`.playback` で奪ったまま）。
+        // 音楽が戻らない（奪ったまま）。
         //
-        // **少し待ってから返す。** 止めた直後は `isBusy` で断られることが
-        // あり、`try?` で握り潰すと場を占めたままになる
+        // **少し待ってから返す。** 止めた直後は `isBusy` で断られることがある
         // 閲覧画面が開いている間は返さない（閉じたときに返す）
         guard activeStoryViewers == 0 else { return }
         deactivateTask?.cancel()
         deactivateTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 200_000_000)
+            // 待つ間に鳴らし直した・閲覧画面が開いたなら、取り消されている（`cancelRelease`）
+            guard !Task.isCancelled, let scene = self?.scene else { return }
+            // 返せなかった（isBusy など）ときは、次に止めたとき・閲覧画面を閉じたときに返し直す
+            _ = await scene.giveBack(.release)
             guard !Task.isCancelled else { return }
             self?.deactivateTask = nil
-            // 待つ間に鳴らし直した・閲覧画面が開いたなら返さない
-            guard let self, self.player == nil, self.activeStoryViewers == 0 else { return }
-            // 返せなかった（isBusy など）ときは覚えたまま残す（次に止めたとき・
-            // 閲覧画面を閉じたときに返し直す）
-            do {
-                try AVAudioSession.sharedInstance()
-                    .setActive(false, options: .notifyOthersOnDeactivation)
-                self.sessionHeld = false
-            } catch {}
         }
     }
 }

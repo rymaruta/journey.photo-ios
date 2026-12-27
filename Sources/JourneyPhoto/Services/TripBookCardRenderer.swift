@@ -11,6 +11,7 @@ import FoundationNetworking
 /// 表紙の写真を枠いっぱいに敷き、**文字の上から下だけを、写真の上に重ねたグラデーションで暗くして**
 /// 白の文字を載せる（板「TripBookShare」B の表紙カード・写真の上には白しか置かない）。
 /// 表紙の写真が無い・読めないときは黒地に文字だけ。
+/// **表紙が5対4より横長のときだけ別の置き方**（`TripBookCard.wideLayout`）: 写真を切らず、暗くせず、字は写真の下の黒い所に置く。
 ///
 /// 上から: 眉ラベル「TRIP BOOK」→ 題（明朝・1行に入るまで縮める）→ 地域（「宮城県白石市」）→
 /// 期間 → 数字 → サイトの名前。サイトの名前は前は右上に置いていたが、明るい空の上では読めなかったので、
@@ -35,7 +36,8 @@ enum TripBookCardRenderer {
     static func render(_ lines: TripBookCard.Lines, cover: Data?, focal: Photo.FocalPoint?,
                        quality: Double = 0.88) -> Data {
         let size = TripBookCard.size
-        let layout = Layout(lines, width: size.width - TripBookCard.margin * 2, canvasHeight: size.height)
+        let source = cover.flatMap { UIImage(data: $0) }
+        let wide = source.flatMap { wideLayout(lines, image: $0.size) }
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = true
@@ -43,7 +45,14 @@ enum TripBookCardRenderer {
         return renderer.jpegData(withCompressionQuality: quality) { context in
             UIColor.black.setFill()
             context.fill(CGRect(origin: .zero, size: size))
-            if let image = coverImage(cover, filling: size) {
+            if let source, let wide {
+                shrunk(source, filling: wide.photo.size).draw(in: wide.photo)
+                drawWideText(lines, layout: wide, context: context.cgContext)
+                return
+            }
+            let layout = Layout(lines, width: size.width - TripBookCard.margin * 2, canvasHeight: size.height)
+            if let source {
+                let image = shrunk(source, filling: size)
                 image.draw(in: TripBookCard.coverRect(image: image.size, in: size, focal: focal))
                 shade(context.cgContext, top: TripBookCard.shadeTop(textTop: layout.top, canvasHeight: size.height),
                       textTop: layout.top, size: size)
@@ -55,8 +64,7 @@ enum TripBookCardRenderer {
     // MARK: - 表紙
 
     /// 枠を埋めるのに要る大きさまで**縮めて**展開する（元の大きさの写真を丸ごと展開しない）
-    private static func coverImage(_ data: Data?, filling canvas: CGSize) -> UIImage? {
-        guard let data, let image = UIImage(data: data) else { return nil }
+    private static func shrunk(_ image: UIImage, filling canvas: CGSize) -> UIImage {
         let target = TripBookCard.fillSize(image: image.size, canvas: canvas)
         guard target.width < image.size.width else { return image }
         return image.preparingThumbnail(of: target) ?? image
@@ -69,13 +77,20 @@ enum TripBookCardRenderer {
         // Linux の SDK 模型には CoreGraphics のグラデーションが無い。描くのは iOS の Xcode で確かめる
         // （`TripBookCardRendererTests`・`SignatureShareCardRenderer` と同じ）
         let stops = TripBookCard.shadeStops(top: top, textTop: textTop, bottom: size.height)
-        let colors = stops.map { UIColor.black.withAlphaComponent($0.alpha).cgColor } as CFArray
-        let locations = stops.map { CGFloat($0.location) }
-        guard let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
-                                        colors: colors, locations: locations) else { return }
-        cg.drawLinearGradient(gradient, start: CGPoint(x: 0, y: top), end: CGPoint(x: 0, y: size.height), options: [])
+        drawGradient(cg, colors: stops.map { UIColor.black.withAlphaComponent($0.alpha) },
+                     locations: stops.map { CGFloat($0.location) },
+                     from: CGPoint(x: 0, y: top), to: CGPoint(x: 0, y: size.height))
         #endif
     }
+
+    #if !os(Linux)
+    private static func drawGradient(_ cg: CGContext, colors: [UIColor], locations: [CGFloat],
+                                     from start: CGPoint, to end: CGPoint) {
+        guard let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                                        colors: colors.map(\.cgColor) as CFArray, locations: locations) else { return }
+        cg.drawLinearGradient(gradient, start: start, end: end, options: [])
+    }
+    #endif
 
     // MARK: - 文字
 
@@ -169,6 +184,68 @@ enum TripBookCardRenderer {
         y += layout.statsHeight + TripBookCard.gapBeforeFooter
         (lines.footer as NSString).draw(at: CGPoint(x: x, y: y),
                                         withAttributes: [.font: Fonts.footer, .foregroundColor: faint])
+    }
+
+    // MARK: - 横長の表紙（`TripBookCard.wideLayout`）
+
+    private static func wideLayout(_ lines: TripBookCard.Lines, image: CGSize) -> TripBookCard.WideLayout? {
+        let heights = TripBookCard.WideHeights(
+            eyebrow: Fonts.eyebrow.lineHeight,
+            region: lines.region.isEmpty ? 0 : Fonts.region(TripBookCard.Font.region).lineHeight,
+            period: Fonts.period.lineHeight, stats: Fonts.stats.lineHeight,
+            titleRatio: Fonts.display(TripBookCard.Font.title).lineHeight / TripBookCard.Font.title)
+        return TripBookCard.wideLayout(image: image, title: lines.title, heights: heights) { text, size in
+            width(text, font: Fonts.display(size))
+        }
+    }
+
+    /// 字は黒い所だけに置く。眉は真鍮（黒地の上・`BRAND` の眉）、ほかは白と灰
+    private static func drawWideText(_ lines: TripBookCard.Lines, layout: TripBookCard.WideLayout, context cg: CGContext) {
+        let x = TripBookCard.margin
+        let textWidth = TripBookCard.size.width - x * 2
+        let muted = SignatureShareCardRenderer.secondary
+        let faint = UIColor(white: 154.0 / 255, alpha: 1) // BrandPalette.text3
+        let eyebrow = lines.eyebrow as NSString
+        let eyebrowStyle: [NSAttributedString.Key: Any] = [
+            .font: Fonts.eyebrow, .foregroundColor: SignatureShareCardRenderer.brass,
+            .kern: TripBookCard.Font.eyebrowKern(for: lines.eyebrow)]
+        eyebrow.draw(at: CGPoint(x: x, y: layout.eyebrowTop), withAttributes: eyebrowStyle)
+        let footerWidth = width(lines.footer, font: Fonts.footer)
+        (lines.footer as NSString).draw(at: CGPoint(x: TripBookCard.size.width - x - footerWidth, y: layout.eyebrowTop),
+                                        withAttributes: [.font: Fonts.footer, .foregroundColor: faint])
+        if let rule = TripBookCard.wideRule(eyebrowWidth: eyebrow.size(withAttributes: eyebrowStyle).width, footerWidth: footerWidth,
+                                            top: layout.eyebrowTop, height: Fonts.eyebrow.lineHeight) {
+            drawRule(cg, in: rule)
+        }
+        let titleFont = Fonts.display(layout.title.size)
+        for (index, line) in layout.title.lines.enumerated() {
+            (line as NSString).draw(at: CGPoint(x: x, y: layout.titleTop + Double(index) * layout.titlePitch),
+                                    withAttributes: [.font: titleFont, .foregroundColor: UIColor.white])
+        }
+        let region = TripBookCard.regionFit(lines.region, width: textWidth) { text, size in
+            width(text, font: Fonts.region(size))
+        }
+        if let text = region.lines.first {
+            (text as NSString).draw(at: CGPoint(x: x, y: layout.regionTop),
+                                    withAttributes: [.font: Fonts.region(region.size), .foregroundColor: muted])
+        }
+        // 1行ぶんの枠（入らなければ末尾を「…」）
+        draw(lines.period, font: Fonts.period, color: .white, x: x, y: layout.periodTop,
+             width: textWidth, height: Fonts.period.lineHeight + 1)
+        draw(lines.stats, font: Fonts.stats, color: muted, x: x, y: layout.statsTop,
+             width: textWidth, height: Fonts.stats.lineHeight + 1)
+    }
+
+    /// 眉の右へ消えていく細い線
+    private static func drawRule(_ cg: CGContext, in rect: CGRect) {
+        #if !os(Linux)
+        let brass = SignatureShareCardRenderer.brass
+        cg.saveGState()
+        cg.clip(to: rect)
+        drawGradient(cg, colors: [brass.withAlphaComponent(TripBookCard.Wide.ruleAlpha), brass.withAlphaComponent(0)],
+                     locations: [0, 1], from: CGPoint(x: rect.minX, y: 0), to: CGPoint(x: rect.maxX, y: 0))
+        cg.restoreGState()
+        #endif
     }
 
     /// 枠の中に折り返して描く。収まらない最後の行は「…」で切る

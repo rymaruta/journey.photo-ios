@@ -88,8 +88,14 @@ extension NSNotification.Name {
 }
 
 public final class AVAudioSession {
-    public struct Category { public static let ambient = Category(), playback = Category() }
-    public struct Mode { public static let `default` = Mode(), spokenAudio = Mode() }
+    public struct Category: Equatable {
+        public let rawValue: String
+        public static let ambient = Category(rawValue: "ambient"), playback = Category(rawValue: "playback")
+    }
+    public struct Mode: Equatable {
+        public let rawValue: String
+        public static let `default` = Mode(rawValue: "default"), spokenAudio = Mode(rawValue: "spokenAudio")
+    }
     /// 本物と同じ形（ほかの音との重ね方）
     public struct CategoryOptions: OptionSet {
         public let rawValue: UInt

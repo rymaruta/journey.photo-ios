@@ -50,6 +50,8 @@ struct RemoteImage: View {
     /// 元の写真を読み終えるまで先に見せる小さい写真（`SmallPhoto`・2026-12-27）。**既定は無し**（灰色の面から）。
     /// 元の写真が出終わったら外す。読めなかったときは、記号に替えずこの写真を残す
     var smallPhoto: SmallPhoto? = nil
+    /// 絵が出たあと、絵の外の余白（`.fit` で敷いたときの左右や上下）を塗る色。**既定は無し**（読み込み中と同じ灰色の面のまま）
+    var letterbox: Color? = nil
 
     /// 読み直した回数。**`AsyncImage` の `.id` に使う**——替えると作り直されて、もう一度読む
     @State private var attempt = 0
@@ -138,6 +140,7 @@ struct RemoteImage: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
+            .background(letterbox ?? Color.clear)
             .onAppear { onSettled?(true) }
     }
 

@@ -10,7 +10,8 @@ App Store Connect の「App Review に関する情報」に入れる文と、そ
 
 ## Notes に貼る文面
 
-審査官は英語を読むので、**貼るのは英語**（3,976字。上限 4,000 字。Python の `len()` で数えた）。日本語は owner が中身を確かめる用。
+審査官は英語を読むので、**貼るのは英語**（3,995字。上限 4,000 字。Python の `len()` で数えた）。日本語は owner が中身を確かめる用。
+2026-12-27 に、下書きに保存したときにもこの確かめを1回だけ出すことを足した。
 2026-12-26 に、撮影地の候補のために写真を AI に送る確かめを足した（字数を空けるため、ほかの行を短くした）。
 2026-12-25 に、1.6 の版に向けて観光スポットの数を直した。
 2026-12-22 に 1.5 の版に合わせた（観光スポットの数、グループの会話、写真と位置の使い道、カレンダー、Face ID、プロフィールのフル尺の曲）。
@@ -61,7 +62,7 @@ MUSIC
 
 AI (TRIP PLANS, ASK AI, PLACE IDEAS)
 - On device with Apple Intelligence where supported. Otherwise, for Pro users, text goes to our servers and an AI provider acting for us, only after explicit permission (withdraw in Settings).
-- Place ideas: "Show the photo to AI to find the place" under the place field asks permission first. Then only photos (picked or drafts) with no location that the device can't place are sent automatically, downsized, no metadata, not kept. Off: Settings > Privacy.
+- Place ideas: "Show the photo to AI to find the place" in the post form, or saving a draft (once), asks permission first. Then only picked or draft photos with no location that the device can't place are sent automatically, downsized, no metadata, not kept. Off: Settings > Privacy.
 - Every AI answer and AI trip plan has "Report this answer".
 
 IN-APP PURCHASE (3.1.2)
@@ -96,7 +97,7 @@ Journey Photo は、9,000か所以上の観光スポットの案内がついた�
 - カメラ：投稿、ストーリー、作例を重ねた撮影、プロフィールの QR。
 - マイク：ストーリーの動画の音声だけ。撮るときに尋ねます。
 - 写真：撮った写真の保存（追加のみ）。読み取りは、投稿する写真の選択、過去の旅を見つけること、場所の候補を出すこと。どれも端末の中で行い、投稿するのは選んだ写真だけです。
-- AI による撮影地の候補（任意、5.1.2(i)）：撮影地の欄の下の「AI に写真を見せて探す」を押し、確かめの画面で「見せて探す」を選ぶまで、写真は送りません。許可したあとは、位置情報が無く端末の中で分からない写真（選んだ写真と下書きの写真）だけを、小さくして付帯情報を除き、自動でサーバーへ送り、委託先の AI で処理します。残しません。設定の「プライバシー」でいつでもやめられます。
+- AI による撮影地の候補（任意、5.1.2(i)）：撮影地の欄の下の「AI に写真を見せて探す」を押したとき、または位置情報の無い写真を下書きにしまったとき（下書きの一覧を開いたときも含めて1回だけ）に確かめの画面を出し、「見せて探す」を選ぶまで、写真は送りません。許可したあとは、位置情報が無く端末の中で分からない写真（選んだ写真と下書きの写真）だけを、小さくして付帯情報を除き、自動でサーバーへ送り、委託先の AI で処理します。残しません。設定の「プライバシー」でいつでもやめられます。
 - 位置情報（使用中のみ）：地図の現在地、近くの観光スポット、行きたい場所を近い順に並べること、車、電車、徒歩の所要時間と道すじ。サーバーへは送りません。写真の EXIF と GPS は送る前に取り除き、場所は約1kmに丸めます。
 - 通知：初めて投稿したとき、またはフォローしたときに、短い説明とボタン1つを出し、押すと iOS の確認が出ます。断ってもアプリはすべて使えます。
 - カレンダー：旅行プランを入れるだけ（書き込みのみ）。Face ID：運営だけの管理画面を開くとき。ほかのアカウントには出ません。
@@ -189,7 +190,7 @@ URL が入るまでは今の一文のままにする（無い URL を貼らな�
 | 5.1.2 | App のプライバシーと実際の取り方 | 下の表（`PrivacyInfo.xcprivacy` の10種と同じ）。**判断が分かれる所が1つ**（意見に添える記録） | ほぼ合っている | 下の「判断が分かれる所」 |
 | 5.1.2 | プライバシーポリシー | 2026-11-15 版で、メッセージの写真と観光スポット、ストーリーの動画とマイク、旅行プランの会話の通報、意見に添える記録、行った県を足した | 合っている。2026-12-25 版で、経路の画面が丸めない現在地を Apple の地図に渡すことを足した | journey.photo-web #650（本番）、#651（develop）、#1097（本番）、#1098（develop） |
 | 5.1.1 / 5.1.2 | 写真の権限 | 選ぶ、保存（追加のみ）、端末の写真から旅（説明の札の「続ける」で初めて尋ねる）。説明文は用途を3つとも書いている | 合っている | `project.yml` の `NSPhotoLibraryUsageDescription`、`NSPhotoLibraryAddUsageDescription`、`DeviceTrips.swift` |
-| 5.1.2(i) | 写真を AI に渡す前の同意 | 撮影地の欄の下の口を押した人にだけ聞き、「見せて探す」を押すまで1枚も送らない。許したあとは、位置情報が無く端末で分からない写真（下書きも）を自動で送ると、その画面に書いてある。設定の「プライバシー」でやめられる（2026-12-26） | アプリは合っている。プライバシーポリシーの第9条に足すのは Web の側 | `PhotoPlaceConsent.swift`、`PhotoPlaceAI.swift` |
+| 5.1.2(i) | 写真を AI に渡す前の同意 | 撮影地の欄の下の口を押したときと、こちらから1回だけ（撮影地の見つからない写真を下書きに保存したとき、下書きの一覧を開いたとき・2026-12-27）聞き、「見せて探す」を押すまで1枚も送らない。許したあとは、位置情報が無く端末で分からない写真（下書きも）を自動で送ると、その画面に書いてある。設定の「プライバシー」でやめられる（2026-12-26） | アプリは合っている。プライバシーポリシーの第9条に足すのは Web の側 | `PhotoPlaceConsent.swift`、`PhotoPlaceAI.swift`、`DraftPlaceOffer.swift` |
 | 5.1.1 / 5.1.2 | 位置 | 使用中のみ。撮影地マップの現在地、許可済みのときだけ観光スポットと行きたい場所を近い順（距離は端末の中で計算・行きたい場所は 2026-12-26）、すれちがいの市区町村名（約1kmに丸めて Apple の地図へ）、観光スポットの頁の車の所要時間（約1kmに丸めて Apple の地図へ・2026-12-19）、経路の画面の時間と道すじ（**丸めない**今いる場所を Apple の地図へ。アプリが自分で取るのは km 級の位置だけで、丸めない出発点は `MKMapItem.forCurrentLocation()` で MapKit が端末から取る。返った道すじは描くためにメモリの中だけで持ち、保存も送信もしない。「現在地を使う」を押したときに尋ねる・2026-12-23）、許可済みのときだけカメラでこの近くで前に撮った自分の写真を選ぶ（端末の中だけ・2026-12-22）。サーバーへは送らない。説明文にこの6つを書いてある | 合っている | `NSLocationWhenInUseUsageDescription`、`CurrentLocation.swift`、`PassRadio.swift`、`SpotDirections.driveSeconds`、`SpotRouteModel.swift` |
 | 5.1.1 / 4.5.4 | 通知 | 起動時には尋ねない。初めての投稿かフォローのあとに短い説明とボタン1つを出し（`PushPrimerStore.reachedOut`）、押したときに `requestAuthorization`。通知の画面、設定、すれちがい、光の知らせで「受け取る」を押したときも同じ。断っても使える | 合っている | `PushCenter.enable`、呼ぶのは `PushPrimerView`、`NotificationsView`、`SettingsView`、`PassSettingsView`、`LightAlertSettingsRows` |
 | 5.1.1 | マイク | ストーリーの動画を撮るときだけ | 合っている | `StoryCameraView.swift`（`AVCaptureDevice.requestAccess(for: .audio)`）、`NSMicrophoneUsageDescription` |

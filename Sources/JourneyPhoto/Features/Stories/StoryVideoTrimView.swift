@@ -608,6 +608,8 @@ final class StoryTrimPlayback: ObservableObject {
     }
 
     private let url: URL
+    /// 曲の「返す」が済むのを待っている札（`AudioScene.afterRelease`・音を消していても止められうる）
+    private var waiting: AudioClaim?
 
     init(url: URL, start: Double, end: Double) {
         self.url = url
@@ -637,8 +639,7 @@ final class StoryTrimPlayback: ObservableObject {
 
     /// 画面が消えるとき: 止めて見張りを外す
     func stop() {
-        player.pause()
-        isPlaying = false
+        pause()
         if let observer {
             player.removeTimeObserver(observer)
             self.observer = nil
@@ -653,11 +654,14 @@ final class StoryTrimPlayback: ObservableObject {
     }
 
     func play() {
-        player.play()
+        waiting?.close()
+        waiting = AudioScene.shared.afterRelease { [weak self] in self?.player.play() }
         isPlaying = true
     }
 
     func pause() {
+        waiting?.close()
+        waiting = nil
         player.pause()
         isPlaying = false
     }

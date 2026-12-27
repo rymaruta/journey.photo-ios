@@ -281,6 +281,8 @@ final class AIConsentOnce: @unchecked Sendable {
 /// ボタン以外の理由（時間切れ、出たか確かめられなかった）で返事を返すときに呼び、残ったシートの上に次のシートを重ねない
 final class AIConsentSheetHandle: @unchecked Sendable {
     var close: (() -> Void)?
+    /// シートが本当に出たときに呼ぶ（出し損ねた回は呼ばない）
+    var onShown: (@MainActor () -> Void)?
     /// 閉じる（1回だけ）
     func closeIfOpen() {
         let c = close
