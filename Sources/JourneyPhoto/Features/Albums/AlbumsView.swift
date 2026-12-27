@@ -13,6 +13,8 @@ struct AlbumsView: View {
     @State private var inviteText = ""
     /// 開いている招待。リンクを貼った直後と、参加済みの行を押したとき
     @State private var openedToken: InviteToken?
+    /// 中を開いている自分のアルバム（`OwnAlbumView`・2026-12-27 札 #1099。前は招待リンクからしか中を見られなかった）
+    @State private var openedOwn: Album?
     /// 名前を変えている最中のアルバム（Web の `/user/albums` と同じ操作）
     /// **シートの表示と、対象と、入力を別々に持つ。** ひとつの `Album?` で
     /// 兼ねると、`isPresented` の setter が閉じる合図で対象を nil にするため、
@@ -78,7 +80,12 @@ struct AlbumsView: View {
             }
         }
         .navigationTitle(Labels.Navigation.albums)
-        .onChange(of: auth.userId) { _, _ in model.forget() }
+        .onChange(of: auth.userId) { _, _ in
+            model.forget()
+            // 開いている中身も前の人の物。残すと、次の人がログインして一覧が戻ったときに開き直る
+            openedOwn = nil
+            openedToken = nil
+        }
     }
 
     // **段ごとに割ってある。** 一本の長い `List { … }` にすると、Swift の
@@ -86,6 +93,7 @@ struct AlbumsView: View {
     // （"unable to type-check this expression in reasonable time"）。
     private var list: some View {
         rows
+        .navigationDestination(item: $openedOwn) { OwnAlbumView(album: $0) }
         .viewTypeBoundary()
         .listStyle(.plain)
         .webScreen()
@@ -321,12 +329,16 @@ struct AlbumsView: View {
     /// （Web は `/j?t=` が中身を見せてから聞く）。ダイアログの「開く」と同じ1本
     private func openInvite() {
         let token = InviteLink.token(from: inviteText)
-        openedToken = token.isEmpty ? nil : InviteToken(id: token)
-        if openedToken == nil {
+        guard !token.isEmpty else {
             // 貼った文は残す（開き直すと欄に入ったまま、直して開ける）
-            model.flash(L("招待リンクを読み取れませんでした", "Couldn't read that invite link"))
+            return model.flash(L("招待リンクを読み取れませんでした", "Couldn't read that invite link"))
+        }
+        inviteText = ""
+        // 自分のアルバムのリンクなら、「参加する」ではなく自分のアルバムを開く
+        if let own = model.albums.first(where: { $0.inviteToken == token }) {
+            openedOwn = own
         } else {
-            inviteText = ""
+            openedToken = InviteToken(id: token)
         }
     }
 
@@ -352,8 +364,7 @@ struct AlbumsView: View {
                         } label: {
                             HStack(spacing: JPSpace.s) {
                                 VStack(alignment: .leading, spacing: 3) {
-                                    Text(entry.title.isEmpty
-                                         ? L("無題のアルバム", "Untitled album") : entry.title)
+                                    Text(AlbumText.title(entry.title))
                                         .font(JPFont.rowTitle)
                                         .foregroundStyle(entry.title.isEmpty ? WebTheme.text2 : WebTheme.foreground)
                                     Text(L("招待リンクから参加", "Joined with a link"))
@@ -388,21 +399,13 @@ struct AlbumsView: View {
     }
 
     /// 1つのアルバム（板 v2 Albums: 明朝 18 の名前・人数は等幅の数字・右に「アルバムの操作」の丸）。
+    /// 名前の所を押すと中を開く。「…」と招待リンクの操作は別に押せる（参加しているアルバムの行と同じ形）。
     /// 2026-10-14 判断: 板の左の3枚の組み絵は出さない——`GET /albums` が表紙の写真を返さない
     /// （サーバーに触らない段）。名前を変える・消すは払いと右の「…」の両方から
     private func row(_ album: Album) -> some View {
         VStack(alignment: .leading, spacing: JPSpace.xxs) {
             HStack(alignment: .top, spacing: JPSpace.s) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(album.title.isEmpty ? L("無題のアルバム", "Untitled album") : album.title)
-                        .font(JPFont.rowTitle)
-                        .foregroundStyle(album.title.isEmpty ? WebTheme.text2 : WebTheme.foreground)
-                    // 英語は1人なら単数（「1 members」にしない）
-                    Text(L("\(album.members)人", album.members == 1 ? "1 member" : "\(album.members) members"))
-                        .font(JPFont.meta)
-                        .foregroundStyle(WebTheme.text3)
-                }
-                Spacer(minLength: 0)
+                openRow(album).viewTypeBoundary()
                 albumMenu(album).viewTypeBoundary()
             }
             inviteControls(album).viewTypeBoundary()
@@ -426,6 +429,25 @@ struct AlbumsView: View {
                 Label(L("名前を変える", "Rename"), systemImage: "pencil")
             }
         }
+    }
+
+    /// 行の名前と人数。押すと中の写真を開く（招待リンクが無くても、期限が切れていても開ける）
+    private func openRow(_ album: Album) -> some View {
+        Button { openedOwn = album } label: {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(AlbumText.title(album.title))
+                    .font(JPFont.rowTitle)
+                    .foregroundStyle(album.title.isEmpty ? WebTheme.text2 : WebTheme.foreground)
+                Text(AlbumText.members(album.members))
+                    .font(JPFont.meta)
+                    .foregroundStyle(WebTheme.text3)
+            }
+            .frame(maxWidth: .infinity, minHeight: WebTheme.minTapTarget, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        // 行に押せるものが複数ある（既定だと行のどこを押しても全部が反応する）
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("albums.own.open")
     }
 
     /// 行の右の「アルバムの操作」（板 v2 Albums の「…」の丸・44pt）。払いの操作と同じ2つ
@@ -874,6 +896,7 @@ extension AlbumsView {
             ("joinCard", D.type { (v: V) in v.joinCard }),
             ("joinedSection", D.type { (v: V) in v.joinedSection }),
             ("row", D.type { (v: V, a: Album) in v.row(a) }),
+            ("openRow", D.type { (v: V, a: Album) in v.openRow(a) }),
             ("albumMenu", D.type { (v: V, a: Album) in v.albumMenu(a) }),
             ("joinedMenu", D.type { (v: V, a: JoinedAlbumsStore.Entry) in v.joinedMenu(a) }),
             ("inviteControls", D.type { (v: V, a: Album) in v.inviteControls(a) }),

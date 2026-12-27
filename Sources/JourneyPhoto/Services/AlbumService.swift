@@ -61,6 +61,21 @@ struct AlbumService {
         try await api.authorizedVoid(.delete, "/albums/\(encoded(albumId))/invite")
     }
 
+    /// 自分が作ったアルバムの中の1頁
+    struct OwnPage: Decodable {
+        let album: Album
+        let photos: [Photo]
+        /// 続きの頁の位置（写真の id・無ければ最後の頁）
+        let next: String?
+    }
+
+    /// 自分が作ったアルバムの中を見る（持ち主だけ・招待リンクは要らない。2026-12-27・札 #1099）。
+    /// 写真は、見る人に今見せてよいものだけ（サーバーが決める）。`before` は前の答えの `next`
+    func own(id: String, before: String? = nil) async throws -> OwnPage {
+        try await api.authorized(.get, "/albums/\(encoded(id))",
+                                 query: before.map { ["before": $0] } ?? [:], as: OwnPage.self)
+    }
+
     struct InvitePreview: Decodable {
         let album: Album
         let photos: [Photo]
@@ -82,7 +97,7 @@ struct AlbumService {
     }
 }
 
-struct Album: Decodable, Identifiable, Equatable {
+struct Album: Decodable, Identifiable, Hashable {
     let id: String
     let title: String
     let createdAt: String?
