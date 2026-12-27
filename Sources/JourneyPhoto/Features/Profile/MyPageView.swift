@@ -949,9 +949,8 @@ struct MyPageView: View {
         // 計算は控えから（入力が変わったときだけ計算し直す・`MyPageTabMemo`）
         let publicPool = tabMemo.visibleFeed(feed, hidden: dropped)
         let saved = tabMemo.savedPhotos(ids: savedIds, publicPool: publicPool, mine: model.photos)
-        if saved.isEmpty {
-            switch LikedPhotos.emptyState(idCount: savedIds.count, loaded: feedLoaded && !model.isLoading,
-                                          failed: feedFailed) {
+        if let emptyState = savedEmptyState {
+            switch emptyState {
             case .loading:
                 // v2: 読み込みは中身と同じ形の骨格（0.3 秒より早ければ出さない）
                 JPLoadingState(kind: .grid)
@@ -1001,6 +1000,29 @@ struct MyPageView: View {
         }
     }
 
+    /// 保存のタブに写真が1枚も並ばない理由（並ぶなら nil）
+    private var savedEmptyState: LikedPhotos.EmptyState? {
+        let publicPool = tabMemo.visibleFeed(feed, hidden: dropped)
+        guard tabMemo.savedPhotos(ids: savedIds, publicPool: publicPool, mine: model.photos).isEmpty else { return nil }
+        return LikedPhotos.emptyState(idCount: savedIds.count, loaded: feedLoaded && !model.isLoading, failed: feedFailed)
+    }
+
+    /// 自分の写真の初回が取れていない回も「取れていない」（非公開の写真・一覧に
+    /// まだ載っていない投稿の撮影地は、公開一覧からは引けない）
+    private var wishlistSourceFailed: Bool { feedFailed || model.errorMessage != nil }
+
+    /// 行きたい場所のタブに何を出すか。**「まだ無い」と「取れていない」を分ける**（`ProfileSections`）。
+    /// 数えるのは撮影地の行とスポットの行の両方。「取れていない」は
+    /// **公開一覧の読み込みの失敗**で決める（件数の食い違いでは決めない）
+    private var wishlistState: ProfileSections.WishlistState {
+        let pool = tabMemo.wishlistPool(own: model.photos, feed: feed, hidden: dropped)
+        let shown = tabMemo.wantedPlaces(keys: wishIds, pool: pool).count
+            + tabMemo.officialWishRows(keys: wishIds, index: officialSpots).count
+        // 読み直しのたびに輪へ戻さない（一度読めたら「読めた」）
+        return ProfileSections.wishlist(wantedCount: shown, savedIdCount: wishIds.count,
+                                        loaded: feedLoaded && model.hasLoadedPhotos, sourceFailed: wishlistSourceFailed)
+    }
+
     /// 行きたい場所（モック2）。**サーバーの一覧の控え**（`WishlistStore`・`/user/spots`）。
     /// Web の「行きたい場所」と同じ一覧なので、「この端末に覚えています」の注記は外した
     @ViewBuilder
@@ -1022,9 +1044,7 @@ struct MyPageView: View {
         let reachable = feedFailed
             ? tabMemo.unfilteredWantedPlaces(keys: wishIds, pool: unfiltered).count
             : wanted.count
-        // 自分の写真の初回が取れていない回も「取れていない」（非公開の写真・一覧に
-        // まだ載っていない投稿の撮影地は、公開一覧からは引けない）
-        let sourceFailed = feedFailed || model.errorMessage != nil
+        let sourceFailed = wishlistSourceFailed
         // 台帳の撮影スポット（`SPOT-<slug>`）。索引と突き合わせて名前を引く。
         // **索引が無くても行は出す**（`OfficialWishlist`）——スポットの画面で
         // 押した直後に「まだありません」と言わない
@@ -1032,14 +1052,7 @@ struct MyPageView: View {
         // 行きたい場所に行けた（札 #710 の案1）: 自分の写真と鍵を毎回突き合わせて導く（保存しない）
         let visits = tabMemo.wishVisits(keys: wishIds, mine: model.photos, spots: officialSpots)
         VStack(alignment: .leading, spacing: 10) {
-            // **「まだ無い」と「取れていない」を分ける**（`ProfileSections`）。
-            // 数えるのは撮影地の行とスポットの行の両方。「取れていない」は
-            // **公開一覧の読み込みの失敗**で決める（件数の食い違いでは決めない）
-            switch ProfileSections.wishlist(wantedCount: wanted.count + officialRows.count,
-                                            savedIdCount: wishIds.count,
-                                            // 読み直しのたびに輪へ戻さない（一度読めたら「読めた」）
-                                            loaded: feedLoaded && model.hasLoadedPhotos,
-                                            sourceFailed: sourceFailed) {
+            switch wishlistState {
             case .loading:
                 // v2 WishlistTab B2: 行と同じ形の骨格
                 JPLoadingState(kind: .rows)
@@ -1492,8 +1505,10 @@ struct MyPageView: View {
     /// 札の上の知らせ（どの札でも同じ所に出す）
     @ViewBuilder
     private var photoBanners: some View {
+        // 下に「もう一度」のある札が出ていれば、同じ失敗を上で重ねない（札の「もう一度」が自分の写真も読み直す）
+        let cardBelow = ProfileSections.failureCardShown(tab: tab, saved: savedEmptyState, wishlist: wishlistState)
         // **読み直しの失敗は、格子の上に再試行つきで出す**（格子は残す）
-        if let reloadError = model.reloadError {
+        if !cardBelow, let reloadError = model.reloadError {
             ErrorBanner(message: reloadError, look: .classic) { Task { await model.load(for: auth.userId) } }
         }
         if let action = model.actionMessage {
@@ -1502,7 +1517,7 @@ struct MyPageView: View {
                 .font(.footnote)
                 .foregroundStyle(WebTheme.danger)
                 .padding(.horizontal, ProfileV2.gutter)
-        } else if tab == .wishlist || tab == .favorites, let error = model.errorMessage {
+        } else if !cardBelow, tab == .wishlist || tab == .favorites, let error = model.errorMessage {
             // この2つは読み込みの失敗で覆わないが、**自分の写真から導くぶん**
             // （撮影地の地点・自分の非公開写真の保存）は欠けるので、一行添える
             Text(error)

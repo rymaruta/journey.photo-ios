@@ -242,6 +242,39 @@ final class DeviceTripScanTests: XCTestCase {
         XCTAssertFalse(store.isScanning)
     }
 
+    /// 投稿の入口の「旅の下書き」（`TripDraftShelf`）。端末の写真を読み終え、自分の写真も分かるまでは数を出さない。
+    /// 投稿済みの旅と、載せると決めた旅は出さない。別の人には出さない
+    @MainActor
+    func testTripDraftsWaitForBothReadings() async throws {
+        let store = try makeStore(FakeTripSource(library()), box: Box(), url: nil)
+        let progress = DevelopProgressStore(defaults: try XCTUnwrap(UserDefaults(suiteName: "TripDrafts-\(UUID().uuidString)")))
+        let shelf = TripDraftShelf()
+        let later = base.addingTimeInterval(2 * 86_400 + 43_200)
+        func drafts(_ user: String? = "me") -> [TripDraftShelf.Draft] {
+            shelf.drafts(for: user, trips: store, store: progress, now: later)
+        }
+        shelf.note(photos: [], owner: "me")
+        XCTAssertTrue(drafts().isEmpty, "端末の写真を読み終える前に数を出した")
+        store.startIfAllowed()
+        await store.waitUntilIdle()
+        XCTAssertEqual(drafts().map(\.title), [L("京都市の旅", "Trip to 京都市")])
+        XCTAssertTrue(drafts("other").isEmpty, "別の人の写真で数えた")
+        shelf.note(photos: [], owner: nil)
+        XCTAssertTrue(drafts().isEmpty, "自分の写真が読めていないのに数を出した（投稿済みの旅が混ざる）")
+
+        let posted = try JSONDecoder.api.decode(Photo.self, from: Data(
+            #"{"id":"p","src":"https://x/p.jpg","userId":"me","date":"2026-09-12"}"#.utf8))
+        shelf.note(photos: [posted], owner: "me")
+        XCTAssertTrue(drafts().isEmpty, "投稿済みの旅が下書きに残った")
+
+        shelf.note(photos: [], owner: "me")
+        let id = try XCTUnwrap(drafts().first?.id)
+        let revision = shelf.revision
+        shelf.close(id, for: "me", store: progress, now: later)
+        XCTAssertTrue(drafts().isEmpty, "載せると決めた旅が残った")
+        XCTAssertGreaterThan(shelf.revision, revision, "画面に知らせていない")
+    }
+
     /// 次の起動は端末に覚えた要約から（ライブラリを読み直さない）
     @MainActor
     func testNextLaunchStartsFromTheStoredSummary() async throws {

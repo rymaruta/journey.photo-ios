@@ -58,6 +58,29 @@ final class DevelopTripsTests: XCTestCase {
                                             timeZone: tokyo))
     }
 
+    /// 投稿の入口の「旅の下書き」は、同じ週の旅を全部、新しい順に並べる（ホームの札と違い、いちばん新しい旅に絞らない）
+    func testDraftListHasEveryFreshTripNewestFirst() {
+        let old = trip(startDay: 0, prefix: "a")
+        let new = trip(startDay: 4, prefix: "b")
+        let now = after(new, days: 1)
+        XCTAssertEqual(DevelopTrips.drafts(books: [old, new], now: now, closed: [], timeZone: tokyo).map(\.id), [new.id, old.id])
+        XCTAssertEqual(DevelopTrips.drafts(books: [old, new], now: now, closed: [new.id], timeZone: tokyo).map(\.id), [old.id],
+                       "閉じた旅が並んだ")
+        XCTAssertEqual(DevelopTrips.drafts(books: [old, new], now: after(old, days: 8), closed: [], timeZone: tokyo).map(\.id),
+                       [new.id], "終わって8日目の旅が並んだ")
+        XCTAssertTrue(DevelopTrips.drafts(books: [new], now: after(new, days: 0), closed: [], timeZone: tokyo).isEmpty,
+                      "旅の最中の旅が並んだ")
+    }
+
+    /// ホームで「あとで」と畳んだ旅は、投稿の入口からは開ける。「この旅は出さない」の旅は出さない
+    func testLaterTripStaysInTheDraftList() throws {
+        let store = DevelopProgressStore(defaults: try XCTUnwrap(UserDefaults(suiteName: "DevelopTripsTests-\(UUID().uuidString)")))
+        store.later("folded", for: "me")
+        store.close("gone", for: "me")
+        XCTAssertEqual(store.hidden(for: "me"), ["folded", "gone"])
+        XCTAssertEqual(store.closed(for: "me"), ["gone"])
+    }
+
     /// 投稿した日がある旅は棚（`DeviceTrips.books`）で落ちているので札にも出ない
     func testPostedTripDropsOutViaShelf() {
         let t = trip()

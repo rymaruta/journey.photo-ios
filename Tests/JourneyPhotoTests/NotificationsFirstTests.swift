@@ -91,12 +91,14 @@ final class NotificationsFirstTests: XCTestCase {
         await mine.open()
         await feed.open()
         _ = await loading.value
-        // 届いたら、写真へ直に。どちらにも無いと分かった写真は押せないまま
+        // 届いたら、写真へ直に。どちらにも無い写真も押せる（押すと「見られなくなった」と言う・2026-12-28）
         await until("写真が届かない") { model.feedState == .loaded && model.mineState == .loaded }
         guard case .photo(let draft, false)? = model.route(for: try row("draft", in: model)) else { return XCTFail("下書きを直に開けない") }
         XCTAssertEqual(draft.id, "draft")
         guard case .photo(_, true)? = model.route(for: try row("pub", in: model)) else { return XCTFail("公開の写真を直に開けない") }
-        XCTAssertNil(model.route(for: try row("gone", in: model)))
+        XCTAssertEqual(model.route(for: try row("gone", in: model)), .findPhoto(photoId: "gone", commentId: nil))
+        let gone = await model.findPhoto("gone", commentId: nil, environment: env)
+        XCTAssertEqual(gone, .gone)
     }
 
     /// 公開の一覧だけが遅い間、公開の写真を「公開でない」として開かない（写真の頁から共有の口が消える）
@@ -184,7 +186,7 @@ final class NotificationsFirstTests: XCTestCase {
         await mine.open()
         await until("自分の写真の口を叩いていない") { StubProtocol.requests.contains("GET /user/photos") }
         try? await Task.sleep(nanoseconds: 100_000_000)
-        XCTAssertNil(model.route(for: like), "前の人の写真が残っている")
+        XCTAssertEqual(model.route(for: like), .findPhoto(photoId: "draft", commentId: nil), "前の人の写真が残っている")
         XCTAssertEqual(model.mineState, .idle)
     }
 

@@ -17,11 +17,12 @@ struct HomeSuggestedPeopleView: View {
     let onSeeFeed: (Set<String>) -> Void
 
     @EnvironmentObject private var environment: AppEnvironment
-    @ToastSender private var toasts
     /// この場でフォローした人（押し直しで外せる）
     @State private var followedHere: Set<String> = []
     /// 送っている最中の人（連打で2回送らない）
     @State private var busy: Set<String> = []
+    /// フォローできなかった人と、その文（押したボタンの行のすぐ下に出す）
+    @State private var failures: [String: String] = [:]
 
     var body: some View {
         VStack(alignment: .leading, spacing: JPSpace.m) {
@@ -100,6 +101,8 @@ struct HomeSuggestedPeopleView: View {
                 .accessibilityIdentifier("home.suggested.person")
                 followButton(person)
             }
+            .viewTypeBoundary()
+            .followFailure(failures[person.userId], identifier: "home.suggested.followError")
             photoRow(person)
         }
     }
@@ -154,23 +157,21 @@ struct HomeSuggestedPeopleView: View {
         ]
     }
 
-    /// フォローする・外す。失敗したら元に戻して知らせる（黙らない）
+    /// フォローする・外す。失敗したら元のままにして、その人の行の下で知らせる（黙らない）
     private func toggle(_ person: SuggestedPeople.Person) async {
         let id = person.userId
         guard !busy.contains(id) else { return }
         busy.insert(id)
         defer { busy.remove(id) }
+        failures[id] = nil
         let wants = !followedHere.contains(id)
         do {
             let result = wants
                 ? try await environment.social.follow(userId: id)
                 : try await environment.social.unfollow(userId: id)
             if result.following { followedHere.insert(id) } else { followedHere.remove(id) }
-        } catch is CancellationError {
-            return
         } catch {
-            toasts.show((error as? LocalizedError)?.errorDescription
-                        ?? Labels.Common.followFailed(wanted: wants), kind: .failure)
+            failures[id] = FollowFailure.message(error, wanted: wants)
         }
     }
 }

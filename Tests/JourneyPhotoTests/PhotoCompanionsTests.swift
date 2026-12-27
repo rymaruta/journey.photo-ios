@@ -13,6 +13,12 @@ final class PhotoCompanionsTests: XCTestCase {
         XCTAssertEqual(picked.map(\.id), ["mika", "ken"])
     }
 
+    /// 投稿の欄の字。誰も選んでいなければ見本の字、選んだら名前を並べる
+    func testFieldTextListsNames() {
+        XCTAssertNil(PhotoCompanions.fieldText([]))
+        XCTAssertEqual(PhotoCompanions.fieldText([user("mika"), user("ken")]), L("mika、ken", "mika, ken"))
+    }
+
     /// 5人まで。押し直すと外れる
     func testToggleStopsAtFive() {
         var selected: [FollowUser] = []

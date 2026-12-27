@@ -140,6 +140,7 @@ final class SheetClosePlacementTests: XCTestCase {
             "Features/Trips/SpotSwipeView.swift",           // 行きたい場所を探す
             "Features/Upload/InspiredPickerView.swift",     // 元の写真を選ぶ
             "Features/Common/TravelStorySheet.swift",       // ストーリーに
+            "Features/Stories/SongStartSheet.swift",        // 曲の流し始め（前は字の「キャンセル」・2026-12-27）
             "Features/Common/SignatureShareCardSheet.swift",// SNSに共有
             "Features/Profile/NameSideBadgeView.swift",     // 名前の横（前は左上の ×）
             "Features/Trips/LibraryTripFlowView.swift",     // 写真の旅（前は左上の ×）
@@ -168,6 +169,7 @@ final class SheetClosePlacementTests: XCTestCase {
             ("Features/Trips/TripLegViews.swift", 2),             // 旅の移動（狭い・広いの2つの姿）
             ("Features/Trips/TripAddSheet.swift", 1),             // 旅行プランに入れる
             ("Features/Stories/StoryRepliesSheet.swift", 1),      // ストーリーの返信
+            ("Features/Stories/StickerTray.swift", 1),            // ストーリーのスタンプ（前は題も閉じるも無かった・2026-12-27）
             ("Features/Map/NearbyPhotosSheet.swift", 1),          // 近くの写真（高いシートでもバーの「閉じる」は 36pt だった・PR #845）
             ("Features/Map/SheetPhotoGrid.swift", 1),             // 写真のピンの一覧（近くの写真と同じ見出しの行・札 #1099）
             ("Features/Profile/StampBookScreen.swift", 1),        // スタンプの詳しい札（道の駅の枝と合わせたあと）

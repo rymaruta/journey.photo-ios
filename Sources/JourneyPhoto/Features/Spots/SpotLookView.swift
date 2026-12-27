@@ -16,7 +16,7 @@ struct SpotLookEntry: View {
             SpotTalkReader.shared.stop()
             showing = true
         } label: {
-            SpotDetailParts.mapRowLabel(title: SpotLook.entryTitle, icon: "rotate.3d", chevron: false)
+            SpotDetailParts.mapRowLabel(title: SpotLook.entryTitle, icon: "rotate.3d")
         }
         .buttonStyle(.plain)
         .accessibilityLabel(SpotLook.entrySpoken(name: spot.name))

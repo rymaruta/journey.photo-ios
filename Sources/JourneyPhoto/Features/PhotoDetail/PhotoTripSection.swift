@@ -42,6 +42,7 @@ struct PhotoTripSection: View {
 
     @EnvironmentObject private var wishlist: WishlistStore
     @ToastSender private var toasts
+    @Environment(\.tabMovesReachable) private var tabMovesReachable
     @EnvironmentObject private var environment: AppEnvironment
 
     /// 「経路」から開く画面
@@ -106,7 +107,8 @@ struct PhotoTripSection: View {
             // ログイン中はサーバーへ送る。失敗したら戻して知らせる（`WishlistSync`・スポットの頁と同じ）
             Task {
                 let outcome = await WishlistSync.toggle(key, store: wishlist, service: environment.savedSpots)
-                if let notice = WishlistSync.notice(for: outcome) { toasts.show(notice.text, kind: notice.kind) }
+                WishlistSync.tell(outcome, key: key, store: wishlist, service: environment.savedSpots,
+                                  toasts: toasts, tabMoves: tabMovesReachable)
             }
         } label: {
             SpotDetailParts.actionLabel(icon: wanted ? "flag.fill" : "flag", title: L("行きたい", "Want to go"),

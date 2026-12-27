@@ -376,9 +376,7 @@ struct ReportSheet: View {
             // **赤字はボタンのすぐ上。** 札の末尾に置くと、理由7行の下で
             // スクロールしないと見えず、押しても何も起きないように見える
             if let errorMessage {
-                Text(errorMessage)
-                    .font(.callout)
-                    .foregroundStyle(WebTheme.danger)
+                JPFailureLine(message: errorMessage, identifier: "report.error")
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             Button {

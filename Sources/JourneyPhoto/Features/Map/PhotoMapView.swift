@@ -37,8 +37,9 @@ struct PhotoMapView: View {
     @EnvironmentObject private var connectivity: Connectivity
     /// 「行きたい」の鍵（地図の下の「行きたい場所 · 旅行プランを作る」・2026-11-12）
     @EnvironmentObject private var wishlist: WishlistStore
-    /// 札の「行きたい」が送れなかったときの知らせ（`WishlistSync.notice`）
+    /// 札の「行きたい」を押した知らせ（`WishlistSync.tell`）
     @ToastSender private var toasts
+    @Environment(\.tabMovesReachable) private var tabMovesReachable
     /// ブロック／通報があったが、まだピンから落としていない。
     /// **見ている最中には絞らない**（`FavoritesView` の `photos` の注記）——
     /// 押した元の `NavigationLink` が消えると、開いている詳細がその場で閉じ、
@@ -1922,9 +1923,10 @@ struct PhotoMapView: View {
     /// 札の「行きたい」。ログイン中はサーバーへ送り、送れなければ戻して知らせる（`WishlistSync`・撮影スポットの画面と同じ）。
     /// 入れたときは、みんなの「行きたい」にも数える（下書きのスポットは数えない・`OfficialSpotView` と同じ）
     private func toggleWish(_ pin: OfficialPins.Pin) async {
-        let outcome = await WishlistSync.toggle(SavedSpotKey.official(pin.slug), store: wishlist,
-                                                service: environment.savedSpots)
-        if let notice = WishlistSync.notice(for: outcome) { toasts.show(notice.text, kind: notice.kind) }
+        let key = SavedSpotKey.official(pin.slug)
+        let outcome = await WishlistSync.toggle(key, store: wishlist, service: environment.savedSpots)
+        WishlistSync.tell(outcome, key: key, store: wishlist, service: environment.savedSpots,
+                          toasts: toasts, tabMoves: tabMovesReachable)
         if SpotWants.counts(outcome), !pin.isDraft {
             SpotWantSender.want(pin.slug, service: environment.spotWants)
             SpotWantSender.flush(service: environment.spotWants)

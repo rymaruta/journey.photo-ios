@@ -305,6 +305,21 @@ final class NotificationTextTests: XCTestCase {
 
     // MARK: 押した行の既読と、種類ごとの未読の数（最高の案「新しい案」5・2026-12-21）
 
+    /// まとめた行は、先頭とは別の人の、いちばん新しい1件を2人目として持つ（顔を2つ重ねる）。
+    /// 同じ人の重ねたいいねと、1人だけの行では2人目を作らない
+    func testCollapsedEntryKeepsTheSecondPerson() throws {
+        let entries = NotificationText.collapse([
+            try row("like", by: "a", photo: "p1", t: "2026-09-21T16:00:00.000Z"),
+            try row("like", by: "a", photo: "p1", t: "2026-09-21T15:00:00.000Z"),
+            try row("like", by: "b", photo: "p1", t: "2026-09-21T14:00:00.000Z"),
+            try row("like", by: "c", photo: "p1", t: "2026-09-21T13:00:00.000Z"),
+            try row("like", by: "d", photo: "p2", t: "2026-09-21T12:00:00.000Z"),
+            try row("like", by: "d", photo: "p2", t: "2026-09-21T11:00:00.000Z"),
+        ])
+        XCTAssertEqual(entries.map(\.lead.byId), ["a", "d"])
+        XCTAssertEqual(entries.map { $0.second?.byId }, ["b", nil])
+    }
+
     /// まとめた行は、中の行の id を全部持つ（押したら全部の点を消す）
     func testCollapsedEntryKeepsMemberIds() throws {
         let rows = [try row("like", by: "a", t: "2026-09-21T11:00:00.000Z"),
@@ -557,14 +572,14 @@ final class NotificationRouteTests: XCTestCase {
     }
 
     /// 「この写真を見て撮影」は**付けた人の新しい写真**（`photoId`）へ。元の写真（`sourcePhotoId`）ではない。
-    /// 引けなければ押せないまま（いいね・コメントと同じ）
+    /// 手元に無ければ引き当てに行く（いいね・コメントと同じ・2026-12-28）
     func testInspiredOpensTheNewPhoto() async throws {
         let model = NotificationsViewModel()
         model.setFeedForTesting([try photo("new1"), try photo("mine1")])
         let n = try notification(#"{"type":"inspired","photoId":"new1","sourcePhotoId":"mine1","byId":"u2"}"#)
         XCTAssertEqual(model.route(for: n), .photo(try photo("new1"), fromPublicFeed: true))
         model.setFeedForTesting([try photo("mine1")])
-        XCTAssertNil(model.route(for: n))
+        XCTAssertEqual(model.route(for: n), .findPhoto(photoId: "new1", commentId: nil))
         let unknown = try notification(#"{"type":"mystery","photoId":"mine1","byId":"u2"}"#)
         XCTAssertNil(model.route(for: unknown))
     }

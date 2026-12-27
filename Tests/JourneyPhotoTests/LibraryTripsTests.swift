@@ -28,6 +28,14 @@ final class LibraryTripsTests: XCTestCase {
         (0..<count).map { shot("\(prefix)\($0)", hours: startHours + Double($0), kyoto) }
     }
 
+    /// 旅の写真を選ぶ画面: 上の帯の題は、見出しの題が隠れきってから出す（同じ題を2つ並べない）
+    func testPickScreenShowsBarTitleOnlyAfterHeadingLeaves() {
+        XCTAssertFalse(LibraryTripPickView.headingIsHidden(bottom: 46), "開いてすぐに題が2つ並ぶ")
+        XCTAssertFalse(LibraryTripPickView.headingIsHidden(bottom: 1))
+        XCTAssertTrue(LibraryTripPickView.headingIsHidden(bottom: 0))
+        XCTAssertTrue(LibraryTripPickView.headingIsHidden(bottom: -300))
+    }
+
     // MARK: - 家
 
     /// 家を渡さなければ、位置のある写真でいちばん多い約10kmの升を家とみなす

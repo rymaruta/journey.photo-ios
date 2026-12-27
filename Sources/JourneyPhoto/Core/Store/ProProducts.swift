@@ -373,6 +373,21 @@ struct ProSubscriptionState: Equatable {
     }
 }
 
+/// Pro の頁に何を出すか。**Pro と確かめられるまで会員の中身を出さない**
+enum ProPagePhase: Equatable {
+    case loading, member, paywall, failed
+
+    /// - Parameter state: App Store の定期購入。プロフィールが読めなくても、定期購入が見えていれば会員の中身（管理へ行ける）
+    static func of(isPro: Bool?, isReading: Bool, state: ProSubscriptionState?) -> ProPagePhase {
+        guard let isPro else {
+            if isReading { return .loading }
+            return state == nil ? .failed : .member
+        }
+        // 支払いができていない人は、もう一度買う案内ではなく管理へ（`settingsAction` と同じ）
+        return ProStatusText.settingsAction(isPro: isPro, state: state) == .paywall ? .paywall : .member
+    }
+}
+
 enum ProStatusText {
 
     /// 支払いができていないときの1行（過ぎた「次の更新」の代わり）

@@ -288,12 +288,28 @@ enum DiscoverFeed {
         return title.isEmpty || repeatsPlace ? L("写真とコメント", "Photo and comments") : title
     }
 
-    /// 1枚の読み上げ（撮影地、題、撮った人、撮影情報を1つに）。題（無い写真は「金沢 の写真」）が場所の名前を
-    /// 含むときは、場所を2度読まない（一覧の札の `HomeTileText.readout` と同じ）
-    static func spoken(photo: Photo, place: String, byline: String) -> String {
+    /// 場所の名前の下に出す地域（「京都府 京都市」・板 P31Portrait・2026-12-28 判断）。観光スポットに結んだ写真は台帳の県と市、
+    /// ほかは撮影地に書かれた残り（「パリ, フランス」の「フランス」）。場所の名前と同じ・分からない写真は nil。
+    ///
+    /// 板にある「日の入りの18分前」は出さない。公開の写真の撮影時刻には時差が無く、旅先では何時間もずれる（`LightSticker` と同じ決まり）
+    static func region(_ photo: Photo, spot: OfficialSpot?, place: String) -> String? {
+        let region: String
+        if let spot {
+            region = spot.regionLabel ?? ""
+        } else {
+            let whole = LocationMatch.display(photo.location)
+            guard !place.isEmpty, whole.hasPrefix(place) else { return nil }
+            region = whole.dropFirst(place.count).trimmingCharacters(in: CharacterSet(charactersIn: "（）(),，、 "))
+        }
+        return region.isEmpty || region == place ? nil : region
+    }
+
+    /// 1枚の読み上げ（撮影地、地域、題、撮った人、撮影情報を1つに）。題（無い写真は「金沢 の写真」）が場所の名前を
+    /// 含むときは、場所を2度読まない（一覧の札の `HomeTileText.readout` と同じ）。地域も同じ（「パリ, フランス の写真」）
+    static func spoken(photo: Photo, place: String, region: String? = nil, byline: String) -> String {
         let base = photo.accessibilityText
-        return [place.isEmpty || base.contains(place) ? nil : place, base, byline.isEmpty ? nil : byline,
-                PhotoMetaLine.exifLine(photo.exif)]
+        return [place.isEmpty || base.contains(place) ? nil : place, region.flatMap { base.contains($0) ? nil : $0 }, base,
+                byline.isEmpty ? nil : byline, PhotoMetaLine.exifLine(photo.exif)]
             .compactMap { $0 }
             .joined(separator: L("、", ", "))
     }

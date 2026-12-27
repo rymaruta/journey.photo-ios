@@ -1493,6 +1493,21 @@ final class CriticalFlowTests: JPUITestCase {
         XCTAssertTrue(waitForPredicate(like, "selected == true", timeout: 20), "ログインしても、押したいいねが済んでいない（押し直しが要る）")
     }
 
+    /// 大きく見る画面でも、ログインしていない人にハートが出て、押すと登録の側のログインの画面が開く（2026-12-28）
+    func testSignedOutViewerHeartAsksToSignIn() {
+        let app = launch()
+        _ = signOutToForm(app)
+        openFirstFeedPhoto(app)
+        let hero = app.buttons["detail.hero"].firstMatch
+        XCTAssertTrue(hero.waitForExistence(timeout: 15), "写真の詳細の写真が押せない")
+        hero.tap()
+        let heart = app.buttons["viewer.like"].firstMatch
+        XCTAssertTrue(heart.waitForExistence(timeout: 10), "ログインしていないと、大きく見る画面にハートが無い")
+        heart.tap()
+        XCTAssertTrue(app.staticTexts["登録すると、いいねできます"].firstMatch.waitForExistence(timeout: 10),
+                      "ハートを押しても登録の側のログインの画面が開かない")
+    }
+
     /// ホームの「登録するとできること」の「写真を載せる」から入ると、押し直さずに写真の一覧が開く（2026-12-25・`SignUpNextStep`）
     func testHomeBenefitOpensLibraryAfterSignIn() {
         let app = launch()

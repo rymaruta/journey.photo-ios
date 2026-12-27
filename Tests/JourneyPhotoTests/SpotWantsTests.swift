@@ -98,6 +98,21 @@ final class SpotWantsTests: XCTestCase {
         XCTAssertTrue(text.contains("aiuse#"), "結びつける理由（AI の月の回数）を注記している")
     }
 
+    /// 県の一覧の頭の段は、出すかを一度だけ決める。待つ上限を過ぎて届いた数で、出ている一覧の上に割り込まない
+    func testListTopIsDecidedOnce() throws {
+        let file = try XCTUnwrap(SpotWants.decode(json))
+        var inTime = SpotWants.ListTop()
+        XCTAssertFalse(inTime.isDecided)
+        inTime.decide(file)
+        inTime.decide(nil)
+        XCTAssertEqual(inTime.file, file, "間に合った数を、待つ上限で消した")
+        var late = SpotWants.ListTop()
+        late.decide(nil)
+        XCTAssertTrue(late.isDecided)
+        late.decide(file)
+        XCTAssertNil(late.file, "一覧が出たあとに割り込んだ")
+    }
+
     func testRightSwipeAndSpotPageSendWants() throws {
         // 送る口の名前は分けて書く（検査が「@MainActor の静的メンバを試験から呼んでいる」と読まないように）
         let sender = "SpotWant" + "Sender"

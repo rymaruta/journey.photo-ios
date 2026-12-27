@@ -129,6 +129,7 @@ struct NotificationsView: View {
         let target = model.route(for: entry.lead)
         return NotificationRow(entry: entry, following: model.following,
                                followBackSending: model.followBackSending,
+                               followBackErrors: model.followBackErrors,
                                onFollowBack: { await model.followBack($0, environment: environment) },
                                // 押した行の未読の点は、その場で消す（最高の案「新しい案」5・2026-12-21。前は開き直すまで残った）
                                onOpen: target.map { target in { model.markRead(entry.memberIds); open(target) } },
@@ -357,14 +358,6 @@ struct NotificationsView: View {
                 await push.clearBadge(keepingMessages: messagesUnread)
             }
         }
-        // フォローバックの失敗（形は親しい友達の保存の失敗と同じ）
-        .alert(L("フォローできませんでした", "Couldn't follow"),
-               isPresented: Binding(get: { model.followBackError != nil },
-                                    set: { if !$0 { model.followBackError = nil } })) {
-            Button(Labels.Common.close, role: .cancel) {}
-        } message: {
-            Text(model.followBackError ?? "")
-        }
     }
 }
 
@@ -484,6 +477,8 @@ private struct NotificationRow: View {
     /// いまフォローバックを送っている相手。**ボタンの側で印を下ろさない**
     /// ——先に終わった2回目が印を下ろすと、1回目の送信中にまた押せる
     var followBackSending: Set<String> = []
+    /// フォローバックできなかった相手と、その文（押したボタンの行のすぐ下に出す）
+    var followBackErrors: [String: String] = [:]
     var onFollowBack: ((String) async -> Void)?
     /// 行の本体を押したとき。nil なら押せない（行き先が無い）
     var onOpen: (() -> Void)?
@@ -502,6 +497,7 @@ private struct NotificationRow: View {
                 main(line)
                 followBackButton
             }
+            .followFailure(followBackTarget.flatMap { followBackErrors[$0] }, identifier: "notifications.followError")
             .frame(minHeight: NotificationsView.rowHeight)
             // **未読の印は行の頭の真鍮の点**（板 15）。真鍮＝合図
             .overlay(alignment: .leading) {
@@ -635,24 +631,64 @@ private struct NotificationRow: View {
 
     @ViewBuilder
     private var personAvatar: some View {
-        let userId = notification.byId.flatMap { $0.isEmpty ? nil : $0 }
-        let face = FaceImage(url: notification.deleted == true ? nil
-                             : userId.flatMap { UserProfile.profileAssetURL(userId: $0, suffix: nil, cacheBust: nil) },
-                             name: notification.deleted == true || userId == nil ? nil : notification.byName)
-            .frame(width: 42, height: 42)
-            .background(WebTheme.surface)
-            .clipShape(Circle())
+        let userId = Self.personId(notification)
         if let userId, notification.deleted != true, let onOpenProfile {
             // 顔は 42pt、押せるのは 44pt 四方（見た目は変えない）
             Button { onOpenProfile(userId) } label: {
-                face.frame(width: 44, height: 44).contentShape(Rectangle())
+                faces.contentShape(Rectangle())
             }
                 .buttonStyle(.plain)
                 .accessibilityLabel(NotificationText.openProfileLabel(notification))
         } else {
             // 押せない顔も同じ 44pt の枠に入れる（押せる顔と左端・字の位置をそろえる）
-            face.frame(width: 44, height: 44).accessibilityHidden(true)
+            faces.accessibilityHidden(true)
         }
+    }
+
+    /// 顔の 44pt の枠。まとめた行は、2人の顔を左上と右下に重ねる（2026-12-28 判断・板 Notifications: 32 を2つ、黒 2 の輪）。
+    /// 押した先は今までどおり先頭の人
+    @ViewBuilder
+    private var faces: some View {
+        if let second = entry.second {
+            ZStack {
+                ringedFace(notification)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                ringedFace(second)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            }
+            .frame(width: 44, height: 44)
+        } else {
+            face(notification, size: 42).frame(width: 44, height: 44)
+        }
+    }
+
+    private func ringedFace(_ row: AppNotification) -> some View {
+        face(row, size: 32)
+            .padding(2)
+            .background(WebTheme.background, in: Circle())
+            .padding(-2)
+    }
+
+    /// 1人の顔。退会した人と id の無い古い通知は影だけ
+    private func face(_ row: AppNotification, size: CGFloat) -> some View {
+        let userId = row.deleted == true ? nil : Self.personId(row)
+        return FaceImage(url: userId.flatMap { UserProfile.profileAssetURL(userId: $0, suffix: nil, cacheBust: nil) },
+                         name: userId == nil ? nil : row.byName)
+            .frame(width: size, height: size)
+            .background(WebTheme.surface)
+            .clipShape(Circle())
+    }
+
+    private static func personId(_ row: AppNotification) -> String? {
+        row.byId.flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    /// フォローバックを出す相手。出さない行は nil。退会した人には出さない（押してもサーバーが 404 を返し、何も起きない）
+    private var followBackTarget: String? {
+        guard notification.kind == .follow, notification.deleted != true, onFollowBack != nil,
+              let userId = notification.byId ?? notification.targetUserId,
+              NotificationsViewModel.showsFollowBack(to: userId, following: following) else { return nil }
+        return userId
     }
 
     /// フォローバック（モック10）。
@@ -661,11 +697,7 @@ private struct NotificationRow: View {
     /// 既にフォローしている相手に出すと、押しても何も変わらないボタンになる。
     @ViewBuilder
     private var followBackButton: some View {
-        // 退会した人には出さない（押してもサーバーが 404 を返し、何も起きない）
-        if notification.kind == .follow, notification.deleted != true,
-           let userId = notification.byId ?? notification.targetUserId,
-           NotificationsViewModel.showsFollowBack(to: userId, following: following),
-           let onFollowBack {
+        if let userId = followBackTarget, let onFollowBack {
             Button {
                 // 印は `followBack` が持つ。ここで下ろすと、無視した2回目が1回目の送信中にボタンを戻す
                 Task { await onFollowBack(userId) }
@@ -706,8 +738,8 @@ final class NotificationsViewModel: ObservableObject {
         case storyReplies(String)
         /// 写真を開いて、そのコメントの位置へ（コメントへの返信・札 #541）
         case comment(Photo, fromPublicFeed: Bool, commentId: String)
-        /// 手元の一覧に無い写真（範囲を絞った写真・一覧の控えが古い）。押したら取り直して引き当て、
-        /// 無ければ「今は開けません」（コメントへの返信だけ・札 #541）
+        /// 手元の一覧に無い写真（範囲を絞った写真・一覧の控えが古い・消えた写真）。押したら取り直して引き当て、
+        /// 無ければ「削除されたか、見られなくなった」と言う（札 #541・全部の種類で 2026-12-28）
         case findPhoto(photoId: String, commentId: String?)
         /// まだ出ているストーリーを1本だけ開く（メンションされたストーリー・2026-11-30）
         case story(Story)
@@ -814,9 +846,9 @@ final class NotificationsViewModel: ObservableObject {
     @Published private(set) var othersLiveStories: [String: Story]?
     @Published private(set) var isLoading = false
     @Published var errorMessage: String?
-    /// フォローバックの失敗。**読み込みの失敗（`errorMessage`）と分ける**——同じ所に出すと
-    /// 一覧の上端（下の行で押すと画面の外）に出て、「読み込めていない」とも読める。アラートで出す
-    @Published var followBackError: String?
+    /// フォローバックできなかった相手と、その文。**読み込みの失敗（`errorMessage`）と分ける**——同じ所に出すと
+    /// 一覧の上端（下の行で押すと画面の外）に出て、「読み込めていない」とも読める。押した人の行のすぐ下に出す
+    @Published private(set) var followBackErrors: [String: String] = [:]
     /// いまフォローバックを送っている相手。**送りの頭で止める**
     ///
     /// 🔴 **ボタンの `disabled` だけでは2本走る**（2026-10-17）。描き直しの前にもう一度押すと、
@@ -869,7 +901,7 @@ final class NotificationsViewModel: ObservableObject {
         othersLiveStories = nil
         isLoading = false
         errorMessage = nil
-        followBackError = nil
+        followBackErrors = [:]
     }
 
     /// テストから手元の一覧を差し替える口。
@@ -895,9 +927,7 @@ final class NotificationsViewModel: ObservableObject {
     /// - フォローは相手のプロフィール
     /// - いいね・コメントはその写真。公開一覧に無ければ**自分の一覧**から
     ///   引き当てる（投稿直後・下書きは公開一覧に載っていない）。
-    ///   両方を読めて、どちらにも無ければ押せないまま
-    ///   にする（非公開にされた／消された写真を押して空振りさせない）。
-    ///   **まだ届いていない・読めなかった一覧があれば `.findPhoto`**（押したら届くのを待って引き当てる・2026-12-27）
+    ///   **どちらにも無ければ `.findPhoto`**（押したら取り直して引き当て、消えた写真ならそう言う・2026-12-28）
     /// - この写真を見て撮影（`inspired`）は**付けた人の新しい写真**（`photoId`）。引き当て方は
     ///   いいね・コメントと同じ（公開でしか届かないので、ふつうは公開一覧に居る）
     /// - ストーリーへの返信は、**そのストーリーがまだ出ている間だけ**自分の返信の一覧（2026-10-16）。
@@ -938,14 +968,10 @@ final class NotificationsViewModel: ObservableObject {
             if !(feedState == .loading && feed.isEmpty), let photo = mine.first(where: { $0.id == id }) {
                 return commentId.map { .comment(photo, fromPublicFeed: false, commentId: $0) } ?? .photo(photo, fromPublicFeed: false)
             }
-            // 返信の付いた**人の写真**は、範囲を絞っていると手元の一覧に無いことがある（自分の一覧にも無い）。
-            // 押せないままにせず、押したときに取り直して引き当てる（`findPhoto`）
-            // いいねなどの行も、手元の一覧がそろっていない間は「無い」と決めない
-            let unsure = [feedState, mineState].contains { $0 == .loading || $0 == .failed }
-            if unsure || notification.kind == .commentreply || notification.kind == .commentmention, PathID.isSafe(id) {
-                return .findPhoto(photoId: id, commentId: commentId)
-            }
-            return .none
+            // 手元に無い写真は、押したときに取り直して引き当てる（`findPhoto`）。範囲を絞った人の写真は手元の一覧に載らない。
+            // 2026-12-28 判断: いいねやコメントの行も同じにした。見つからなければ「削除されたか、見られなくなった」と言う
+            // （前は、消えた写真の行だけが、ほかの行と同じ見た目なのに押しても何も起きなかった）
+            return PathID.isSafe(id) ? .findPhoto(photoId: id, commentId: commentId) : .none
         case .badge:
             guard let key = notification.key, BadgeCatalog.isKnown(key) else { return .none }
             return .shelf
@@ -1170,6 +1196,7 @@ final class NotificationsViewModel: ObservableObject {
         // 送っている間の同じ相手は送らない。別の相手は止めない（行が並んでいる）
         guard followBackSending.insert(userId).inserted else { return }
         defer { followBackSending.remove(userId) }
+        followBackErrors[userId] = nil
         // 送っている間に人が替わった（`forget`）ら、答えも失敗も次の人の画面に書かない
         let era = userEra
         do {
@@ -1179,8 +1206,7 @@ final class NotificationsViewModel: ObservableObject {
             if result.following { following?.insert(userId) }
         } catch {
             guard era == userEra else { return }
-            followBackError = (error as? LocalizedError)?.errorDescription
-                ?? L("フォローできませんでした", "Couldn't follow")
+            followBackErrors[userId] = FollowFailure.message(error, wanted: true)
         }
     }
 
@@ -1252,6 +1278,7 @@ final class NotificationsViewModel: ObservableObject {
     func load(environment: AppEnvironment, viewerId: String?, refreshing: Bool = false) async -> Bool {
         let generation = beginLoad()
         let era = userEra
+        let followErrorsBefore = followBackErrors
         isLoading = true
         errorMessage = nil
         defer { if generation == self.generation { isLoading = false } }
@@ -1269,6 +1296,8 @@ final class NotificationsViewModel: ObservableObject {
             let page = try await environment.notifications.fetch()
             // 古い読み込みは画面に移さない（既読化も新しい方に任せる）
             guard apply(page, refreshing: refreshing, generation: generation) else { return false }
+            followBackErrors = FollowFailure.afterReload(followBackErrors, before: followErrorsBefore,
+                                                         sending: followBackSending)
             noteFirstReactions(page.items, viewerId: viewerId)
             // **フォローバックを出すかの判断に要る。** 取れなくても
             // お知らせ自体は出す（ボタンが出ないだけ）

@@ -317,9 +317,10 @@ struct OfflineSpotView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                hero
+                // 保存した写真が無い場所は、写真の枠を出さずに名前から始める（2026-12-27。前は灰色の空の枠が出ていた）
+                if hasPhoto { hero }
                 VStack(alignment: .leading, spacing: JPSpace.m) {
-                    // 写真の下端の上に重ねる題（写真の上なので白・灰は透過の `muted2`）
+                    // 写真の下端の上に重ねる題（写真の上なので白・灰は透過の `muted2`。写真が無ければ黒地の上の `text2`）
                     VStack(alignment: .leading, spacing: 2) {
                         Text(stop.name)
                             .font(JPFont.screenTitle)
@@ -329,7 +330,7 @@ struct OfflineSpotView: View {
                         if let address = stop.address {
                             Text(address)
                                 .font(JPFont.footnote)
-                                .foregroundStyle(WebTheme.muted2)
+                                .foregroundStyle(hasPhoto ? WebTheme.muted2 : WebTheme.text2)
                         }
                     }
 
@@ -353,7 +354,7 @@ struct OfflineSpotView: View {
                     placeSection
                 }
                 .padding(.horizontal, JPSpace.gutter)
-                .padding(.top, -58)
+                .padding(.top, Self.titleTop(hasPhoto: hasPhoto))
                 .padding(.bottom, JPSpace.screenEnd)
             }
         }
@@ -364,6 +365,14 @@ struct OfflineSpotView: View {
             OfflineSampleViewer(samples: stop.samples, start: target.index, url: url)
         }
     }
+
+    private var hasPhoto: Bool { Self.hasPhoto(stop) }
+
+    /// 頭に出せる写真を保存してあるか
+    nonisolated static func hasPhoto(_ stop: OfflineTripManifest.Stop) -> Bool { !stop.samples.isEmpty }
+
+    /// 題の上の余白。写真があるときは、その下端に重ねる
+    nonisolated static func titleTop(hasPhoto: Bool) -> CGFloat { hasPhoto ? -58 : JPSpace.m }
 
     /// 頭の写真（1枚目の作例）。下を黒へ溶かす（v2 の板 OfflineSpot: 250pt・溶け 140pt）
     private var hero: some View {

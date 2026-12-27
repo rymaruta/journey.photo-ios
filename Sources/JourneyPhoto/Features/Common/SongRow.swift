@@ -20,7 +20,7 @@ struct SongRow: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(song.title).font(.subheadline.weight(.semibold)).lineLimit(1)
                 if let artist = song.artist, !artist.isEmpty {
-                    Text(artist).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                    Text(artist).font(.footnote).foregroundStyle(WebTheme.text2).lineLimit(1)
                 }
                 // 曲の頁へのリンク（2026-11-26・審査 5.2.5）
                 AppleMusicLink(song: song)

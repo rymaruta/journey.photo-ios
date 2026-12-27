@@ -14076,7 +14076,7 @@ final class ScreenshotTests: JPUITestCase {
     }
 
     /// **今日撮った写真の札**（2026-12-21・板 41b・`TodayDraft`）。見本（`-JPPreviewDevelopToday`・家の近くで今日6枚、
-    /// 1枚は位置なし）で、ホームの札 → 見直し（6枚すべてを選んだまま）→ 戻って「ストーリーにする」で作る画面（板 43f）→
+    /// 1枚は位置なし）で、ホームの札 → 見直し（位置の付いた5枚を選んだまま）→ 戻って「ストーリーにする」で作る画面（板 43f）→
     /// 開き直して × で札が畳まれる、を見る
     func testCapturesTodayDraft() {
         let app = launchTrunk(["-JPPreviewDevelop", "YES", "-JPPreviewDevelopToday", "YES"])
@@ -14091,8 +14091,8 @@ final class ScreenshotTests: JPUITestCase {
         review.tap()
         let post = app.buttons["tripDraft.post"].firstMatch
         guard expect(post.waitForExistence(timeout: 10), "今日の写真の見直し", app) else { return }
-        // 位置の無い1枚も初めから選んである
-        XCTAssertTrue(post.label.contains("6"), "今日の6枚が初めから選ばれていない（\(post.label)）")
+        // 初めから選ぶのは位置の付いた5枚だけ。位置の無い1枚は並べるだけで選ばない（`TodayDraft.preferred`・2026-12-22）
+        XCTAssertTrue(post.label.contains("5"), "位置の付いた5枚だけが初めから選ばれていない（\(post.label)）")
         waitUntilStill(post)
         shoot(app, "121b-今日の写真（場所ごとの見直し）")
         app.buttons["tripDraft.close"].firstMatch.tap()

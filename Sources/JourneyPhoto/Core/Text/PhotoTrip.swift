@@ -175,6 +175,25 @@ enum PhotoTrip {
         }
     }
 
+    /// 撮影地の頁の「この近くの観光スポット」の行に出す物
+    enum NearbyRow {
+        /// 座標が無い、近くに無い、読めなかった（行ごと出さない）
+        case hidden
+        /// 調べている（行と同じ高さの骨組み）
+        case searching
+        case found(Loaded, OfficialSpot)
+    }
+
+    /// - Parameters:
+    ///   - key: いまの撮影地の鍵（座標が無ければ nil）
+    ///   - loaded: 読み終えた分。**鍵が違えば使わない**
+    ///   - failedKey: 索引を読めなかった鍵。あとで読めたら `loaded` を優先する
+    static func nearbyRow(key: String?, loaded: Loaded?, failedKey: String?) -> NearbyRow {
+        guard let key else { return .hidden }
+        if let loaded, loaded.spotId == key { return loaded.spot.map { .found(loaded, $0) } ?? .hidden }
+        return failedKey == key ? .hidden : .searching
+    }
+
     /// 台帳の行を索引から引く。**読めない・分からない回は nil**（覚えずに、次に読み直す）。
     /// 前回の索引に無いだけかもしれない（控えのあとに公開された所）ので、続けている通信の答えで引き直す
     static func load(spotId id: String, from spots: OfficialSpotService) async -> Loaded? {

@@ -16,7 +16,7 @@ struct TagField: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(L("タグ", "Tags"))
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(WebTheme.text2)
             FlowLayout(spacing: FormChip.spacing, lineSpacing: FormChip.lineSpacing) {
                 ForEach(TagInput.suggest(PostSuggest.orderedChoices(suggested: suggested), current: tagsText),
                         id: \.self) { tag in
