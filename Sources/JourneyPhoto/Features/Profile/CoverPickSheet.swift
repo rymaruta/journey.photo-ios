@@ -22,7 +22,9 @@ struct CoverPickSheet: View {
         case adjust
     }
 
-    let photos: [Photo]?
+    let photos: DMAttach.Load<Photo>
+    /// 写真を読めなかったときの「もう一度」
+    let onRetry: () -> Void
     @Binding var sort: CoverCandidates.Sort
     let selectedId: String?
     /// この編集の間に選んだ写真があるか（あれば「位置を調整」を出す）
@@ -36,7 +38,7 @@ struct CoverPickSheet: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: JPSpace.l) {
-                CoverPickRow(photos: photos, sort: $sort, selectedId: selectedId, disabled: false,
+                CoverPickRow(photos: photos, onRetry: onRetry, sort: $sort, selectedId: selectedId, disabled: false,
                              onPick: { choose(.photo($0)) },
                              onPost: TabRouter.shared.postAction(reachable: tabMovesReachable) { dismiss() })
                 VStack(spacing: 0) {

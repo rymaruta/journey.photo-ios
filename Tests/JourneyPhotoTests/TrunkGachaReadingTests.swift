@@ -58,11 +58,50 @@ final class TrunkGachaReadingTests: XCTestCase {
         XCTAssertTrue(TrunkGachaFlow.idle(reading: .ready, coins: 12, offline: false).canTurn)
     }
 
-    /// 画面の並び: 読めていない回の分けが「写真を投稿する」より先
-    func testViewAsksReadingBeforeOfferingToPost() throws {
-        let view = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkGachaView.swift")
-        let unread = try XCTUnwrap(view.range(of: "case .idle where !ready:"))
-        let post = try XCTUnwrap(view.range(of: "tabRouter.openPost(.photo)"))
-        XCTAssertLessThan(unread.lowerBound, post.lowerBound)
+    /// 読めなかったら、カプセルの機械も部品箱も、わけの文を持つ。圏外は圏外と言う。枚数の話にはしない（渡された枚数が出ている）
+    func testUnreadFailureTexts() async throws {
+        XCTAssertNil(TrunkGachaFlow.Reading.loading.failure)
+        XCTAssertNil(TrunkGachaFlow.Reading.ready.failure)
+
+        let model = makeModel()
+        defer { ScriptedProtocol.reset() }
+        ScriptedProtocol.script = [.init(match: "/user/trunk", status: 500, body: "{}")]
+        await model.loadOrSaved(offline: false)
+        let failed = try XCTUnwrap(model.reading.failure)
+        XCTAssertEqual(failed.title, "トランクを読み込めませんでした")
+        XCTAssertFalse(failed.message.isEmpty)
+        XCTAssertFalse(failed.isOffline)
+
+        ScriptedProtocol.script = [.init(match: "/user/trunk", status: 0, body: "", offline: true)]
+        await model.loadOrSaved(offline: true)
+        let offline = try XCTUnwrap(model.reading.failure)
+        XCTAssertEqual(offline.title, JPStateBand.offlineTitle)
+        XCTAssertTrue(offline.isOffline)
+    }
+
+    /// 部品箱は、読めなければ失敗を出し、「もう一度」で読めたら中身を出す（骨組みのまま終わっていた）
+    func testPartsBoxShowsFailureThenContent() async {
+        let model = makeModel()
+        defer { ScriptedProtocol.reset() }
+        guard case .loading = model.partsBox else { return XCTFail("読む前から失敗か中身を出している") }
+
+        ScriptedProtocol.script = [.init(match: "/user/trunk", status: 500, body: "{}")]
+        await model.loadOrSaved(offline: false)
+        guard case .unread = model.partsBox else { return XCTFail("読めなかったのに骨組みのまま") }
+
+        ScriptedProtocol.script = [.init(match: "/user/trunk", status: 200, body: #"{"pocket":[],"stuck":[],"coins":4}"#)]
+        await model.loadOrSaved(offline: false)
+        guard case .content = model.partsBox else { return XCTFail("読み直せたのに中身を出していない") }
+    }
+
+    /// 読めていない回は、0枚でも「写真を投稿する」を出さない。渡された枚数があっても回すボタンを出さない
+    func testUnreadComesBeforeOfferingToPost() {
+        for reading in [TrunkGachaFlow.Reading.loading, .offline, .failed("x")] {
+            XCTAssertEqual(TrunkGachaFlow.bottom(reading: reading, coins: 0, complete: false), .unread, "\(reading)")
+            XCTAssertEqual(TrunkGachaFlow.bottom(reading: reading, coins: 12, complete: false), .unread, "\(reading)")
+        }
+        XCTAssertEqual(TrunkGachaFlow.bottom(reading: .ready, coins: 0, complete: false), .post)
+        XCTAssertEqual(TrunkGachaFlow.bottom(reading: .ready, coins: 1, complete: false), .spin)
+        XCTAssertEqual(TrunkGachaFlow.bottom(reading: .ready, coins: 1, complete: true), .complete)
     }
 }

@@ -116,7 +116,7 @@ struct TrunkGachaView: View {
         }
         .sensoryFeedback(.selection, trigger: ticks)
         .sensoryFeedback(.impact(weight: .heavy), trigger: drops)
-        .task { if model.state == nil { await load() } }
+        .task { if model.state == nil { await model.loadOrSaved(offline: connectivity.isOffline) } }
         .onAppear {
             visible = true
             // 押した瞬間に遅れなく鳴るよう、先に読み込む（2026-11-25）
@@ -162,12 +162,6 @@ struct TrunkGachaView: View {
             }
             .coordinateSpace(.named(Self.space))
         }
-    }
-
-    /// 読む。圏外なら、この起動で前に読んだトランクを出す（トランクの画面と同じ）
-    private func load() async {
-        await model.load(offline: connectivity.isOffline,
-                         saved: model.userId.flatMap { TrunkEntryStore.shared.state(for: $0) })
     }
 
     // MARK: 機械（モックの絵の寸法そのまま）
@@ -614,12 +608,13 @@ struct TrunkGachaView: View {
                     .multilineTextAlignment(.center)
             }
             switch phase {
-            case .idle where !ready:
-                unread.viewTypeBoundary()
             case .idle:
-                if complete {
+                switch TrunkGachaFlow.bottom(reading: model.reading, coins: coins, complete: complete) {
+                case .unread:
+                    unread.viewTypeBoundary()
+                case .complete:
                     completeControls
-                } else if coins > 0 {
+                case .spin:
                     if idleControls.offlineNote {
                         // 圏外と分かっている: 回す前に言う（押してから1周して断らない・2026-11-23 札 #716）
                         Text(TrunkGachaText.offlineNote)
@@ -635,7 +630,7 @@ struct TrunkGachaView: View {
                     // 圏外の間は押せない（薄くするのは `TrunkButtonFace` が押せないのを見て行う）
                     .disabled(!idleControls.canTurn)
                     .accessibilityIdentifier("trunk.gacha.insert")
-                } else {
+                case .post:
                     // 硬貨 0: 埋め方の一手（投稿へ1回で・2026-11-12 判断）
                     Button { tabRouter.openPost(.photo) } label: {
                         TrunkButtonFace(title: L("写真を投稿する", "Post a photo"))
@@ -675,15 +670,12 @@ struct TrunkGachaView: View {
     /// 読めるまで: 主ボタンの形の灰。読めなければ、わけと「もう一度」（0枚のときの「写真を投稿する」は出さない）
     @ViewBuilder
     private var unread: some View {
-        switch model.reading {
-        case .failed(let message):
-            JPStateBand(kind: .partial, title: L("硬貨の枚数を読み込めませんでした", "Couldn\u{2019}t load your coins"),
-                        message: message, actionIdentifier: "trunk.gacha.retry") { Task { await load() } }
-        case .offline:
-            JPStateBand(kind: .offline, title: JPStateBand.offlineTitle,
-                        message: L("電波の届く所で、もう一度お試しください", "Try again where you have a signal"),
-                        actionIdentifier: "trunk.gacha.retry") { Task { await load() } }
-        case .loading, .ready:
+        if let failure = model.reading.failure {
+            JPStateBand(kind: failure.isOffline ? .offline : .partial, title: failure.title, message: failure.message,
+                        actionIdentifier: "trunk.gacha.retry") {
+                Task { await model.loadOrSaved(offline: connectivity.isOffline) }
+            }
+        } else {
             Capsule().fill(WebTheme.surface4)
                 .frame(height: JPHeight.primaryButton)
                 .accessibilityElement(children: .ignore)

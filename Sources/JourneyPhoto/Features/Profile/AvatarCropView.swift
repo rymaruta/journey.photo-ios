@@ -9,8 +9,10 @@ import UIKit
 /// - 下: あなたの写真（最近の10枚・全体に公開しているものだけ）と「端末の写真から」（いままでの「アイコンを変える」と同じ）
 /// - 右上の「完了」はヘッダーの文字の操作＝真鍮（黒地の上）。決めたら編集へ戻り、保存で反映される（編集の約束どおり）
 struct AvatarCropView: View {
-    /// 候補の元（自分の写真）。まだ読んでいる間は nil
-    let photos: [Photo]?
+    /// 候補の元（自分の写真）
+    let photos: DMAttach.Load<Photo>
+    /// 写真を読めなかったときの「もう一度」
+    let onRetry: () -> Void
     /// 決めた: 切り抜いた JPEG と見本の絵
     let onDone: (Data, UIImage) -> Void
 
@@ -29,7 +31,7 @@ struct AvatarCropView: View {
 
     private static let columns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 5)
 
-    private var candidates: [Photo] { CoverCandidates.avatar(photos ?? []) }
+    private var candidates: [Photo] { CoverCandidates.avatar(photos.items ?? []) }
 
     var body: some View {
         ScrollView {
@@ -198,17 +200,32 @@ struct AvatarCropView: View {
                 .accessibilityAddTraits(model.selected == .device ? .isSelected : [])
                 .accessibilityIdentifier("avatarCrop.device")
             }
-            if photos == nil {
-                LazyVGrid(columns: Self.columns, spacing: 6) {
-                    ForEach(0..<CoverCandidates.avatarCount, id: \.self) { _ in
-                        RoundedRectangle(cornerRadius: 8).fill(WebTheme.surface4)
-                            .aspectRatio(1, contentMode: .fit)
-                    }
+            choices.viewTypeBoundary()
+        }
+        .padding(.horizontal, ProfileV2.gutter)
+        .padding(.top, 12)
+        .padding(.bottom, 24)
+        .overlay(alignment: .top) { Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline) }
+    }
+
+    /// 候補の並び。読めなかったのに「写真を投稿すると」と言わない
+    @ViewBuilder
+    private var choices: some View {
+        switch photos {
+        case .loading:
+            LazyVGrid(columns: Self.columns, spacing: 6) {
+                ForEach(0..<CoverCandidates.avatarCount, id: \.self) { _ in
+                    RoundedRectangle(cornerRadius: 8).fill(WebTheme.surface4)
+                        .aspectRatio(1, contentMode: .fit)
                 }
-                .padding(4)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(L("読み込み中", "Loading"))
-            } else if candidates.isEmpty {
+            }
+            .padding(4)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(L("読み込み中", "Loading"))
+        case .failed:
+            ProfilePhotosFailedBand(identifier: "avatarCrop.library.retry", retry: onRetry)
+        case .loaded:
+            if candidates.isEmpty {
                 Text(L("写真を投稿すると、ここから選べます。", "Post photos to pick from them here."))
                     .font(JPFont.footnote)
                     .foregroundStyle(WebTheme.text3)
@@ -237,10 +254,6 @@ struct AvatarCropView: View {
                 .padding(4)
             }
         }
-        .padding(.horizontal, ProfileV2.gutter)
-        .padding(.top, 12)
-        .padding(.bottom, 24)
-        .overlay(alignment: .top) { Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline) }
     }
 
     // MARK: 端末の写真、決める
