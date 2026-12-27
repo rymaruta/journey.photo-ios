@@ -166,6 +166,17 @@ struct HighlightsListView: View {
     /// 直近の読み込みが失敗した。**「まだハイライトがありません」と分ける**
     @State private var failed = false
 
+    /// 一覧の下に出すもの
+    enum Note: Equatable {
+        case none, skeleton, failed, empty
+    }
+
+    nonisolated static func note(isEmpty: Bool, loaded: Bool, failed: Bool) -> Note {
+        guard isEmpty else { return .none }
+        guard loaded else { return .skeleton }
+        return failed ? .failed : .empty
+    }
+
     var body: some View {
         List {
             ForEach(highlights) { highlight in
@@ -194,21 +205,30 @@ struct HighlightsListView: View {
                 }
                 .listRowBackground(Color.clear)
             }
-            if loaded && highlights.isEmpty && failed {
-                // 共通の札（「もう一度」は `RetryButton`・2026-11-30 判断でほかの画面とそろえた）
-                ErrorBanner(message: Labels.Common.loadFailed) { Task { await load() } }
-                    .listRowBackground(Color.clear)
-            } else if loaded && highlights.isEmpty {
-                Text(L("まだハイライトがありません。", "No highlights yet."))
-                    .font(JPFont.body)
-                    .foregroundStyle(WebTheme.faint)
-                    .listRowBackground(Color.clear)
-            }
+            noteRow
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
         }
         .webScreen()
         .navigationTitle(L("ストーリーハイライト", "Story highlights"))
         .task { await load() }
         .refreshable { await load() }
+    }
+
+    @ViewBuilder
+    private var noteRow: some View {
+        switch Self.note(isEmpty: highlights.isEmpty, loaded: loaded, failed: failed) {
+        case .none:
+            EmptyView()
+        case .skeleton:
+            JPLoadingState(kind: .mediaRows(side: 52, corner: 26, rowHeight: 74))
+        case .failed:
+            // 共通の札（「もう一度」は `RetryButton`・2026-11-30 判断でほかの画面とそろえた）
+            ErrorBanner(message: Labels.Common.loadFailed) { Task { await load() } }
+        case .empty:
+            EmptyState(title: L("まだハイライトがありません", "No highlights yet"),
+                       message: L("ストーリーをハイライトに残すと、ここに並びます。", "Stories saved to a highlight show up here."))
+        }
     }
 
     private func load() async {

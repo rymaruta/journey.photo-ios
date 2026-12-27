@@ -64,11 +64,10 @@ struct StoryRepliesSheet: View {
                         }
                     } else if !loaded {
                         // **読み込み中に「まだ返信はありません」と言わない**（丸のバッジと同じ）
-                        ProgressView().frame(maxWidth: .infinity).padding(.vertical, JPSpace.xl)
+                        JPLoadingState(kind: .mediaRows(side: Self.avatarSize, corner: Self.avatarSize / 2, rowHeight: 76, count: 4))
                     } else if shown.isEmpty {
-                        Text(L("まだ返信はありません", "No replies yet"))
-                            .font(JPFont.body)
-                            .foregroundStyle(WebTheme.text2)
+                        EmptyState(icon: "message", title: L("まだ返信はありません", "No replies yet"),
+                                   message: L("届いた返信が、ここに並びます", "Replies you get will show up here"))
                     }
                     ForEach(shown) { item in
                         row(item)

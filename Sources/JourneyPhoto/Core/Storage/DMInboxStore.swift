@@ -18,7 +18,50 @@ final class DMInboxStore: ObservableObject {
         case failed(String)
     }
 
+    /// 旅行プランとグループの一覧が、**今の人で**読めているか（1対1は `phase`）。
+    /// 一度読めたら、あとの読み直しが失敗しても `ready` のまま（最後に読めた一覧を出している）
+    enum SideLoad: Equatable {
+        case pending, ready, failed
+    }
+
+    /// 受信箱に出すもの（`inboxStage`）
+    enum InboxStage: Equatable {
+        /// 骨組み（1対1か、ほかの2つのどちらかがまだ）
+        case loading
+        case failed
+        /// `partial` は、旅行プランかグループを1回も読めていない（一部が抜けている）
+        case list(partial: Bool)
+    }
+
+    /// 1対1が読めてから、ほかの2つを待つ長さの上限。遅い1つのために、読めた会話を隠し続けない
+    nonisolated static let sideWaitSeconds: Double = 3
+
+    /// 2026-12-27 判断: 3種類がそろうまで骨組みを出す。前は1対1が読めた時点で一覧を出し、旅行プランとグループの行が
+    /// あとから割り込んで並びが動いた。待つのは `sideWaitSeconds` まで（`waited`）
+    nonisolated static func inboxStage(phase: Phase, trips: SideLoad, groups: SideLoad, waited: Bool) -> InboxStage {
+        switch phase {
+        case .loading: return .loading
+        case .failed: return .failed
+        case .loaded:
+            if !waited, trips == .pending || groups == .pending { return .loading }
+            return .list(partial: trips == .failed || groups == .failed)
+        }
+    }
+
+    /// 読めなかった答えを、次の状態にする。取り消しは失敗に数えない（画面を離れただけ）
+    nonisolated static func sideLoad(after error: Error, now: SideLoad) -> SideLoad {
+        if now == .ready || error is CancellationError || Task.isCancelled { return now }
+        // 口が無いサーバー（404・403）は「そもそも無い」。読めなかったとは言わない
+        // （グループの口の 4xx は `DMService.Refused` に包まれて来る）
+        var status = (error as? DMService.Refused)?.status
+        if case .server(let code, _)? = error as? APIError { status = code }
+        if status == 404 || status == 403 { return .ready }
+        return .failed
+    }
+
     @Published private(set) var inbox: DMInbox = .empty
+    @Published private(set) var tripsLoad: SideLoad = .pending
+    @Published private(set) var groupsLoad: SideLoad = .pending
     /// グループの一覧（2026-11-20 札 #582）。**`groupsAvailable` が偽の間は使わない**
     @Published private(set) var groups: GroupInbox = .empty
     /// グループの口がこのサーバーに在るか。**今の人で一覧が1回でも読めたときだけ真**（本番にまだ口が無い間・
@@ -54,16 +97,37 @@ final class DMInboxStore: ObservableObject {
             || trips.contains { $0.unread > 0 }
     }
 
+    /// 3種類（1対1・旅行プラン・グループ）を同時に読み直す。順に待つと、そろうまでの時間が3本分になる
+    func refreshAll(dm: DMService, trips: TripShareService, groups: GroupService, owner: String?) async {
+        use(owner: owner)
+        async let direct: Void = refresh(service: dm, owner: owner)
+        async let planned: Void = refreshTrips(service: trips, owner: owner)
+        async let grouped: Void = refreshGroups(service: groups, owner: owner)
+        _ = await (direct, planned, grouped)
+    }
+
     /// 旅行プランの会話の一覧を読み直す。読めなければ前の一覧のまま。**アイコンの数字には足さない**（サーバーの数え方と同じ）
     func refreshTrips(service: TripShareService, owner: String?) async {
         use(owner: owner)
         guard owner != nil else { return }
         tripGeneration += 1
         let mine = tripGeneration
-        guard let fetched = try? await service.inbox(), mine == tripGeneration, owner == self.owner else { return }
-        // 仲間が1人だけ（自分だけ）のプランは会話の相手がいないので並べない
-        let next = fetched.filter { $0.members.count > 1 }
-        if next != trips { trips = next }
+        do {
+            let fetched = try await service.inbox()
+            guard mine == tripGeneration, owner == self.owner else { return }
+            // 仲間が1人だけ（自分だけ）のプランは会話の相手がいないので並べない
+            let next = fetched.filter { $0.members.count > 1 }
+            if next != trips { trips = next }
+            settle(\.tripsLoad, .ready)
+        } catch {
+            guard mine == tripGeneration, owner == self.owner else { return }
+            settle(\.tripsLoad, Self.sideLoad(after: error, now: tripsLoad))
+        }
+    }
+
+    /// 変わったときだけ書く（同じ値でも知らせると、ホームまで描き直す）
+    private func settle(_ key: ReferenceWritableKeyPath<DMInboxStore, SideLoad>, _ next: SideLoad) {
+        if self[keyPath: key] != next { self[keyPath: key] = next }
     }
 
     /// 旅行プランの会話を読んだ（サーバーは読んだ人の側を既読にする）。旅行プランの頁から直に読んだ回も、点をすぐ消す。
@@ -96,11 +160,13 @@ final class DMInboxStore: ObservableObject {
             pendingGroupChanges = []
             groupsRefreshing = false
             groupsAvailable = true
+            settle(\.groupsLoad, .ready)
         } catch {
             // 口が無い（404・403）・圏外・混み合い: 入口は出さないまま（一度読めていれば残す）
             guard mine == groupGeneration, owner == self.owner else { return }
             pendingGroupChanges = []
             groupsRefreshing = false
+            settle(\.groupsLoad, Self.sideLoad(after: error, now: groupsLoad))
         }
     }
 
@@ -154,6 +220,8 @@ final class DMInboxStore: ObservableObject {
         groupsRefreshing = false
         trips = []
         tripGeneration += 1
+        tripsLoad = .pending
+        groupsLoad = .pending
         mutual = .unknownAll
         mutualAt = nil
     }
@@ -212,6 +280,8 @@ final class DMInboxStore: ObservableObject {
         self.owner = owner
         self.inbox = inbox
         phase = .loaded
+        tripsLoad = .ready
+        groupsLoad = .ready
         if let groups {
             self.groups = groups
             groupsAvailable = true

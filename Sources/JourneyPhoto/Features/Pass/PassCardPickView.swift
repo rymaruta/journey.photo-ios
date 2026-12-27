@@ -69,10 +69,13 @@ struct PassCardPickView: View {
     }
 
     /// ひとことが長すぎる（字数か、電波に載る大きさ）
-    private var noteTooLong: Bool {
-        PassExchange.noteProblem(note) != nil
-            || (originChoice == .custom && PassExchange.labelProblem(originText) != nil)
-            || (destinationCustom && PassExchange.labelProblem(destinationText) != nil)
+    private var noteTooLong: Bool { !textProblems.isEmpty }
+
+    /// 書いた言葉の直す所（ひとこと → 発 → 着）
+    private var textProblems: [String] {
+        [PassExchange.noteProblem(note),
+         originChoice == .custom ? PassExchange.labelProblem(originText) : nil,
+         destinationCustom ? PassExchange.labelProblem(destinationText) : nil].compactMap { $0 }
     }
 
     /// 読めて、選べる写真が1枚も無い
@@ -102,14 +105,6 @@ struct PassCardPickView: View {
                 if !hasNoCard {
                     noteField
                     routeSection
-                    Button(action: save) {
-                        Text(L("この写真を乗車券にする", "Use this photo for my ticket")).jpPillButton(.main(onPhoto: true))
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(selected == nil || noteTooLong)
-                    .opacity(selected == nil || noteTooLong ? 0.5 : 1)
-                    .padding(.top, JPSpace.xxs)
-                    .accessibilityIdentifier("pass.pick.save")
                 }
             }
             .padding(.horizontal, JPSpace.gutter)
@@ -117,6 +112,8 @@ struct PassCardPickView: View {
             .padding(.bottom, JPSpace.emptyTop)
         }
         .scrollDismissesKeyboard(.interactively)
+        // 2026-12-27: 主ボタンを画面の下に固定する。前は写真、ひとこと、区間のさらに下で、投稿が多い人ほど遠かった
+        .safeAreaInset(edge: .bottom) { if !hasNoCard { saveBar.viewTypeBoundary() } }
         // 投稿して戻ったら、上がった写真を選べるようにする（`PostedPhotos` が公開の一覧に先に重ねる）
         .tabRouterHooks { tabRouter in
             Color.clear.onChange(of: tabRouter.postSheetsClosed) { _, _ in
@@ -145,6 +142,30 @@ struct PassCardPickView: View {
             faceChoice = PassTicketFaceStyle.fromWire(pass.settings.faceStyle)
             await load()
         }
+    }
+
+    /// 押せないときは、訳をボタンの上に一行で出す（直す欄が画面の外にあることがある）
+    private var saveBar: some View {
+        let reason = PassCardLoad.blockedReason(selected: selected, hasPhotos: !photos.isEmpty, problems: textProblems)
+        let blocked = selected == nil || noteTooLong
+        return VStack(spacing: JPSpace.xs) {
+            if let reason {
+                Text(reason)
+                    .font(JPFont.caption)
+                    .foregroundStyle(WebTheme.text2)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("pass.pick.blockedReason")
+            }
+            Button(action: save) {
+                Text(L("この写真を乗車券にする", "Use this photo for my ticket")).jpPillButton(.main(onPhoto: true))
+            }
+            .buttonStyle(.plain)
+            .disabled(blocked)
+            .opacity(blocked ? 0.5 : 1)
+            .accessibilityIdentifier("pass.pick.save")
+        }
+        .jpBottomBar()
     }
 
     private func load() async {
@@ -516,6 +537,12 @@ struct PassCardPickView: View {
 /// 乗車券の写真の読み方（2026-10-21）。**読めなかった回と0枚の回を分ける**——前は読めないと空の一覧になり、
 /// 「公開している写真がありません」と出て、前に選んだ写真まで外れていた（保存すると乗車券が変わった）
 enum PassCardLoad {
+    /// 主ボタンを押せない訳（1つだけ）。選べる写真がまだ読めていない間は言わない
+    static func blockedReason(selected: String?, hasPhotos: Bool, problems: [String]) -> String? {
+        if selected == nil { return hasPhotos ? L("写真を1枚選んでください", "Choose a photo first") : nil }
+        return problems.first
+    }
+
     struct Pick {
         var photos: [Photo]
         var selected: String?

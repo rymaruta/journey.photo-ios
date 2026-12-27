@@ -275,7 +275,7 @@ struct StoryInsightsView: View {
     private func viewerList(_ scope: Scope) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if isLoading {
-                ProgressView().frame(maxWidth: .infinity).padding(.vertical, 20)
+                JPLoadingState(kind: .mediaRows(side: Self.avatarSize, corner: Self.avatarSize / 2, rowHeight: Self.rowHeight))
             } else if let errorMessage {
                 Text(errorMessage).font(.footnote).foregroundStyle(WebTheme.danger)
                 retryButton
@@ -290,18 +290,21 @@ struct StoryInsightsView: View {
                 retryButton
             } else if shownViewers(scope).isEmpty {
                 // **「まだ0人」と「読めなかった」を混ぜない**
-                Text(scope == .reactions
-                     ? L("まだリアクションはありません", "No reactions yet")
-                     : StoryInsightsView.noViewersYet)
-                    .font(.subheadline)
-                    .foregroundStyle(WebTheme.faint)
-                    .padding(.vertical, 12)
+                emptyState(scope)
             } else {
                 ForEach(shownViewers(scope)) { viewer in
                     viewerRow(viewer)
                 }
             }
         }
+    }
+
+    private func emptyState(_ scope: Scope) -> some View {
+        let reactions = scope == .reactions
+        return EmptyState(icon: reactions ? "heart" : "eye",
+                          title: reactions ? L("まだリアクションはありません", "No reactions yet") : Self.noViewersYet,
+                          message: reactions ? L("届いた反応が、ここに並びます", "Reactions you get will show up here")
+                                             : L("見てくれた人が、ここに並びます", "People who view it will show up here"))
     }
 
     /// 絞ったあとの一覧。**リアクションは見た人の一部**（別の口では引かない）

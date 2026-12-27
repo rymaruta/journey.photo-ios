@@ -93,7 +93,7 @@ struct SongStartSheet: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button(Labels.Common.cancel) { dismiss() }
+                SheetCloseButton()
             }
         }
         .sensoryFeedback(.selection, trigger: moveTick)

@@ -103,7 +103,9 @@ struct OwnAlbumView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         // 主な操作は画面の下に（空のときも同じ帯・グループの写真 `GroupAlbumTab` と同じ形）
         .safeAreaInset(edge: .bottom) {
-            if model.phase == .loaded { addButton(empty: photos.isEmpty).jpBottomBar() }
+            if model.phase == .loaded {
+                AlbumAddButton(empty: photos.isEmpty, identifier: "album.own.add") { showUpload = true }.jpBottomBar()
+            }
         }
         .viewTypeBoundary()
         .webScreen()
@@ -170,17 +172,6 @@ struct OwnAlbumView: View {
 
     private func loadMore() { Task { await model.loadMore(album.id, albums: environment.albums) } }
 
-    /// 写真のある画面の主ボタンは白、無ければ真鍮（`JPPillStyle.main`）
-    private func addButton(empty: Bool) -> some View {
-        Button { showUpload = true } label: {
-            Label(empty ? L("最初の写真を足す", "Add the first photo") : L("写真を足す", "Add photos"),
-                  systemImage: "photo.on.rectangle")
-                .jpPillButton(.main(onPhoto: !empty))
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("album.own.add")
-    }
-
     /// 投稿の画面（行き先はこのアルバム）。全部を送り終えたら読み直す
     private var uploadScreen: some View {
         NavigationStack {
@@ -200,8 +191,30 @@ struct OwnAlbumView: View {
             ("body", V.Body.self),
             ("content", D.type { (v: V) in v.content([]) }),
             ("loaded", D.type { (v: V) in v.loaded([]) }),
-            ("addButton", D.type { (v: V) in v.addButton(empty: true) }),
+            ("addButton", AlbumAddButton.Body.self),
             ("uploadScreen", D.type { (v: V) in v.uploadScreen }),
         ]
+    }
+}
+
+/// 共同アルバムの下の帯の「写真を足す」（自分のアルバムと、参加しているアルバムで同じ形）。
+/// 写真のある画面の主ボタンは白、無ければ真鍮（`JPPillStyle.main`）
+struct AlbumAddButton: View {
+    let empty: Bool
+    let identifier: String
+    let action: () -> Void
+
+    /// ボタンの文
+    nonisolated static func title(empty: Bool) -> String {
+        empty ? L("最初の写真を足す", "Add the first photo") : L("写真を足す", "Add photos")
+    }
+
+    var body: some View {
+        Button(action: action) {
+            Label(Self.title(empty: empty), systemImage: "photo.on.rectangle")
+                .jpPillButton(.main(onPhoto: !empty))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(identifier)
     }
 }

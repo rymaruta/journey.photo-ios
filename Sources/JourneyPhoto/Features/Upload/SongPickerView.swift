@@ -21,6 +21,8 @@ struct SongPickerView: View {
     @State private var message: String?
     /// 検索が通信などで失敗した（「見つかりませんでした」とは分け、その場で「もう一度試す」を出す・2026-12-12）
     @State private var searchFailed = false
+    /// 探したが1曲も無かった
+    @State private var foundNone = false
 
     private let recentStore = RecentSongsStore()
 
@@ -28,8 +30,22 @@ struct SongPickerView: View {
         SongPickerText.rows(query: query, results: results.map(\.asPhotoSong), recent: recent)
     }
 
+    private var stage: SongPickerText.Stage {
+        SongPickerText.stage(isSearching: isSearching, hasRows: !rows.isEmpty, foundNone: foundNone)
+    }
+
     var body: some View {
         List {
+            if stage == .skeleton {
+                JPLoadingState(kind: .mediaRows(side: Self.artworkSize, corner: Self.artworkRadius, rowHeight: Self.rowHeight))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            } else if stage == .notFound {
+                EmptyState(icon: "magnifyingglass", title: L("曲が見つかりませんでした", "No songs found"),
+                           message: L("曲名かアーティスト名を変えて、もう一度探してください", "Try another title or artist"))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
             if let message {
                 HStack(spacing: JPSpace.xs) {
                     Text(message)
@@ -65,9 +81,11 @@ struct SongPickerView: View {
             if value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 results = []
                 message = nil
+                foundNone = false
             }
         }
-        .overlay { if isSearching { ProgressView() } }
+        // 前の結果を残したまま探し直している間だけ（行が無ければ骨組み）
+        .overlay { if isSearching && stage == .rows { ProgressView() } }
         // **シートの中に再生バーを置く**（板 23）。全体のバーは `RootView` の
         // 上に重なっていて、シートがそれを覆うので、ここでは見えない。
         // 部品と再生の係は全体のバーと同じもの（二重に作らない）
@@ -161,6 +179,7 @@ struct SongPickerView: View {
         isSearching = true
         message = nil
         searchFailed = false
+        foundNone = false
         // **最新の回だけが戻す。** 古い検索が遅れて終わったとき、新しい検索の
         // 途中のくるくるを消さない
         let run = searchRuns.begin()
@@ -171,7 +190,7 @@ struct SongPickerView: View {
             let found = try await environment.discovery.searchSongs(sent)
             guard SongPickerText.isCurrent(sent: sent, now: query) else { return }
             results = found
-            if found.isEmpty { message = L("見つかりませんでした", "No results") }
+            foundNone = found.isEmpty
         } catch {
             guard SongPickerText.isCurrent(sent: sent, now: query) else { return }
             message = (error as? LocalizedError)?.errorDescription ?? L("検索できませんでした", "Search failed")

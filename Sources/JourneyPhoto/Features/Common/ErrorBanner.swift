@@ -453,6 +453,8 @@ struct JPLoadingState: View {
         case personRows(trailing: PersonTrailing)
         /// 場所の行（写真 56・角 10・2 行の字・行 76）
         case places
+        /// 絵と2行の字の行（絵の一辺、角、行の高さ、行の数を渡す。丸い顔は角を半分に）。曲、ハイライト、ストーリーの反応と返信
+        case mediaRows(side: CGFloat, corner: CGFloat, rowHeight: CGFloat, count: Int = 5)
         /// 横に並ぶ写真の札（探すの撮影スポットの段）
         case cards(width: CGFloat, height: CGFloat)
         /// コメント（顔 32・2 行の字）
@@ -529,6 +531,8 @@ struct JPLoadingState: View {
             personRows(trailing).viewTypeBoundary()
         case .places:
             places.viewTypeBoundary()
+        case .mediaRows(let side, let corner, let rowHeight, let count):
+            mediaRows(side: side, corner: corner, rowHeight: rowHeight, count: count).viewTypeBoundary()
         case .cards(let width, let height):
             cards(width: width, height: height).viewTypeBoundary()
         case .comments:
@@ -645,6 +649,22 @@ struct JPLoadingState: View {
         }
     }
 
+    private func mediaRows(side: CGFloat, corner: CGFloat, rowHeight: CGFloat, count: Int) -> some View {
+        VStack(spacing: 0) {
+            ForEach(0..<count, id: \.self) { i in
+                HStack(spacing: JPSpace.s) {
+                    RoundedRectangle(cornerRadius: corner).fill(bone).frame(width: side, height: side)
+                    VStack(alignment: .leading, spacing: JPSpace.xs) {
+                        block(Self.personBars[i % Self.personBars.count].name, 14)
+                        block(Self.personBars[i % Self.personBars.count].line, 12)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .frame(minHeight: rowHeight)
+            }
+        }
+    }
+
     private func cards(width: CGFloat, height: CGFloat) -> some View {
         HStack(alignment: .top, spacing: JPSpace.xs) {
             ForEach(0..<3, id: \.self) { _ in
@@ -723,6 +743,9 @@ struct JPLoadingState: View {
             ("JPLoadingState.photoGrid", D.type { (v: V, n: Int) in v.photoGrid(n) }),
             ("JPLoadingState.personRows", D.type { (v: V, t: PersonTrailing) in v.personRows(t) }),
             ("JPLoadingState.places", D.type { (v: V) in v.places }),
+            ("JPLoadingState.mediaRows", D.type { (v: V, w: CGFloat) in
+                v.mediaRows(side: w, corner: w, rowHeight: w, count: 1)
+            }),
             ("JPLoadingState.cards", D.type { (v: V, w: CGFloat) in v.cards(width: w, height: w) }),
             ("JPLoadingState.comments", D.type { (v: V) in v.comments }),
             ("JPLoadingState.albums", D.type { (v: V) in v.albums }),
