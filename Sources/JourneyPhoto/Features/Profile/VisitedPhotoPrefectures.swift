@@ -60,7 +60,7 @@ final class VisitedPhotoPrefectures: ObservableObject {
     }
 
     /// その人の写真の県を、この起動で読み終えたか（0県でも読み終えていれば true）。
-    /// マイページの旅の記録の札は、読み終えるまで行った県の数を骨組みにする（「0 / 47」から跳ねない・札 #794）
+    /// マイページの旅の記録の一行は、読み終えるまで行った県の数を骨組みにする（「0 / 47」から跳ねない・札 #794）
     func hasRead(for userId: String?) -> Bool {
         guard let userId else { return false }
         return userId == self.userId

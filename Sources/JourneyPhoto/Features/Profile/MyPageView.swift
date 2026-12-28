@@ -470,7 +470,7 @@ struct MyPageView: View {
             VStack(alignment: .leading, spacing: 14) {
                 // **設定の丸は中身と一緒に流す。** 画面に留めると、送ったときに
                 // 格子の右上の写真に被さり、そこを押すと設定が開いた
-                // 板: 見出し・数・旅の実績の間は 12pt、その下の段は 14pt
+                // 板: 見出しと旅の記録の間は 12pt（曲が2曲以上のとき、点がこの間に入る・`ProfileBgmCarousel`）、その下の段は 14pt
                 VStack(alignment: .leading, spacing: 12) {
                     ZStack(alignment: .topTrailing) {
                         // **丸を先に置く**（読み上げで見出しの途中に「設定」が挟まらない）。
@@ -512,8 +512,9 @@ struct MyPageView: View {
                     }
                     // 数は見出しの中（顔の右）へ移した（`header`・2026-10-30 owner #415）
                     if model.profile != nil {
-                        // 旅の記録と行った県は札1枚（2026-12-02 owner 案 A・札 #794・`TravelSummaryCard`）。記録が0でも出す
-                        travelSummary
+                        // 旅の記録と行った県は一行（2026-12-28・`TravelSummaryCard`）。記録が0でも出す。
+                        // 高さ 44 の行は字の上下にもう空きがあるので、下の段との間を 8 に詰める（外の間 14 から 6 を引く）
+                        travelSummary.padding(.bottom, -6)
                     }
                 }
                 .viewTypeBoundary()
@@ -845,12 +846,11 @@ struct MyPageView: View {
         .accessibilityIdentifier("mypage.stats")
     }
 
-    /// 旅の記録の札（2026-12-02 owner「マイページは確かにこのかんじいいね！」・札 #794・案 A）。旅した距離・国と地域・
-    /// 行った県の3つを高さ 64 の札1枚にまとめた（`TravelSummaryCard`）。今までの距離と国の節（写真をつないだ線）は札を押した先の
-    /// 旅の記録の画面へ、行った県の札はその画面の中と、札の「行った県」の列から。
+    /// 旅の記録の一行（2026-12-28・`TravelSummaryCard`）: 小さい日本地図・行った県・国と地域・旅した距離。押すと旅の記録の
+    /// 画面（写真をつないだ線と、行った県の札）。2026-12-02 の高さ 64 の札は、枠が場所を取るのでやめた。
     ///
     /// マイページは**自分の写真すべて**から作る（今までどおり・人のページは公開写真だけ）。写真を読み終えるまでは骨組み、
-    /// 読めなければ距離と国は「—」。計算は控えから（写真が変わったときだけ数える・`MyPageTabMemo`・2026-10-28）
+    /// 読めなければ「読み込めませんでした」と「もう一度」。計算は控えから（写真が変わったときだけ数える・`MyPageTabMemo`・2026-10-28）
     private var travelSummary: some View {
         let summary: ProfileTravelRecord.Summary?
         switch model.photoCount {

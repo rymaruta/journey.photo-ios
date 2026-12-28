@@ -12,7 +12,7 @@ enum VisitedMapText {
 
     static var title: String { L("行った県", "Prefectures visited") }
 
-    /// 「31 / 47」（2026-12-02 札 #794: 読み上げ・旅の記録の札・スタンプ帳の「3 / 68」と同じく、/ の前後に空き）
+    /// 「31 / 47」（2026-12-02 札 #794: 読み上げ・旅の記録の一行・スタンプ帳の「3 / 68」と同じく、/ の前後に空き）
     static func ratio(_ visited: Int) -> String { "\(visited) / \(VisitedPrefectures.total)" }
 
     /// 入口の札の読み上げ（「行った県、31 / 47、スタンプ 12」）。スタンプの数が無ければ言わない

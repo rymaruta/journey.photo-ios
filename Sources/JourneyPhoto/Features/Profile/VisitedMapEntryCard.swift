@@ -14,7 +14,7 @@ extension PrefectureMapGeometry {
 
 /// 旅の記録の画面（`TravelRecordScreen`）の札「行った県 31/47」（札 #503・提案書 第2版）。押すと専用の画面（`VisitedMapScreen`）。
 /// 2026-12-02（札 #794・マイページ案 A）: マイページの見出しの下から、旅の記録の画面へ移した。マイページでは
-/// 旅の記録の札（`TravelSummaryCard`）の「行った県」の列から、同じ画面へ1回で行ける
+/// 旅の記録の一行（`TravelSummaryCard`）を押すとこの札のある画面が開く（2026-12-28）
 /// 右の薄い絵は**色の段の縮図**（見るだけ。県を押せる地図は画面の中）。
 ///
 /// - 数は端末の記録（`VisitedPrefectureStore`）と、写真で分かった県（`VisitedPhotoPrefectures`・行った県の画面と同じ置き場）を
@@ -27,8 +27,8 @@ extension PrefectureMapGeometry {
 /// 2026-11-29 判断（札 #763）: 数の右に「スタンプ 12」（マイページの「スタンプ帳」の荷札をなくし、入口をここへまとめた）。
 /// 帳面はこの起動でまだ作っていないときだけ読む（前の荷札と同じ・マイページを開くたびには読まない）
 ///
-/// 2026-12-28 判断: 写真の県はスタンプ帳を待たず、渡された自分の写真から出す（マイページの札と同じ `readsPhotoPrefectures`）。
-/// 読み終えるまでは数の所を骨組み、写真が読めなければ「—」（端末の記録だけの少ない数を先に出さない・マイページの札と同じ決まり）
+/// 2026-12-28 判断: 写真の県はスタンプ帳を待たず、渡された自分の写真から出す（マイページの一行と同じ `readsPhotoPrefectures`）。
+/// 読み終えるまでは数の所を骨組み、写真が読めなければ「—」（端末の記録だけの少ない数を先に出さない・マイページの一行と同じ決まり）
 struct VisitedMapEntryCard: View {
 
     /// 読み終えた自分の写真。まだ・読めなかったは nil
@@ -47,7 +47,7 @@ struct VisitedMapEntryCard: View {
         Self.shown(stored: stored, photoPrefectures: photoPrefectures.prefectures(for: auth.userId))
     }
 
-    /// 端末の記録に写真で分かった県を重ねた、画面に出す記録。マイページの旅の記録の札（`TravelSummaryCard`）と
+    /// 端末の記録に写真で分かった県を重ねた、画面に出す記録。マイページの旅の記録の一行（`TravelSummaryCard`）と
     /// この札で同じ数を出す（2026-12-02・写しを作らない）
     nonisolated static func shown(stored: VisitedPrefectures, photoPrefectures: [String]) -> VisitedPrefectures {
         var record = stored
@@ -55,7 +55,7 @@ struct VisitedMapEntryCard: View {
         return record
     }
 
-    /// 数の所に出すもの（マイページの札と同じ決まり）
+    /// 数の所に出すもの（マイページの一行と同じ決まり）
     private func figure(_ record: VisitedPrefectures) -> TravelSummaryCardModel.Prefectures {
         TravelSummaryCardModel.prefectureFigure(isMine: true, count: record.visitedCount,
                                                 read: photoPrefectures.hasRead(for: auth.userId), failed: failed)
@@ -65,7 +65,7 @@ struct VisitedMapEntryCard: View {
     nonisolated static func ratio(_ figure: TravelSummaryCardModel.Prefectures) -> String? {
         switch figure {
         case .count(let count): return VisitedMapText.ratio(count)
-        case .unknown: return "\(TravelSummaryCardModel.unknown) / \(VisitedPrefectures.total)"
+        case .unknown: return "— / \(VisitedPrefectures.total)"
         case .pending, .hidden: return nil
         }
     }
