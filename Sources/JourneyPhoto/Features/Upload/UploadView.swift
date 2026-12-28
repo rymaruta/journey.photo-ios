@@ -812,10 +812,11 @@ struct UploadView: View {
         auth.userId == nil || libraryStage
     }
 
-    /// 一覧で写真を選んでいる最中か（この間は「投稿 | ストーリー」を出さず、ほかの入口も押せない。替えると印が全部消える）
+    /// 写真を選んでいる最中か（この間は「投稿 | ストーリー」を出さず、ほかの入口も押せない。替えると選んだ写真が全部消える）
     private var pickingPhotos: Bool {
         guard auth.userId != nil, libraryStage else { return false }
-        return libraryGridShown ? librarySelecting : (!systemPicks.isEmpty || startingSystemPicks || model.isLoadingPicked)
+        return CreateFlowRules.picking(marking: libraryGridShown ? librarySelecting : (!systemPicks.isEmpty || startingSystemPicks),
+                                       loading: model.isLoadingPicked, singleTap: loadingAssetId != nil)
     }
 
     /// 一覧の段。上に見出しの行（閉じる・新規投稿・アルバム・選択）、入口のチップ（旅の写真から・下書き）、
@@ -868,7 +869,7 @@ struct UploadView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             case .systemPicker(let offer):
                 if let offer {
-                    LibraryAccessRows.offer(offer, idPrefix: "post.library",
+                    LibraryAccessRows.offer(offer, idPrefix: "post.library", enabled: !pickingPhotos,
                                             onAsk: { Task { await libraryFeed.requestAccess() } },
                                             onSettings: {
                                                 if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }

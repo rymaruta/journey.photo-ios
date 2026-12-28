@@ -1201,8 +1201,9 @@ struct StoryComposerView: View {
 
     /// 写真を選んでいる最中か（`UploadView.pickingPhotos` と同じ決まり。替えたり別の画面へ移ったりすると印が消える）
     private var pickingPhotos: Bool {
-        if case .grid = libraryFeed.content { return librarySelecting }
-        return !librarySelection.isEmpty
+        var marking = !librarySelection.isEmpty
+        if case .grid = libraryFeed.content { marking = librarySelecting }
+        return CreateFlowRules.picking(marking: marking, loading: loadingPicks > 0, singleTap: loadingAssetId != nil)
     }
 
     /// 写真が0枚のとき。**開いてすぐ最近の写真と動画の一覧**。
@@ -1266,7 +1267,7 @@ struct StoryComposerView: View {
                 libraryFooter.viewTypeBoundary()
             case .systemPicker(let offer):
                 if let offer {
-                    LibraryAccessRows.offer(offer, idPrefix: "story.library",
+                    LibraryAccessRows.offer(offer, idPrefix: "story.library", enabled: !pickingPhotos,
                                             onAsk: { Task { await libraryFeed.requestAccess() } },
                                             onSettings: {
                                                 if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }

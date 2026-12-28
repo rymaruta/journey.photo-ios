@@ -111,9 +111,10 @@ enum LibraryAccessRows {
         .padding(.horizontal, 16)
     }
 
-    /// 許可の無い人の1行（埋め込みの写真選びの上・押すと許可のダイアログか設定）
+    /// 許可の無い人の1行（埋め込みの写真選びの上・押すと許可のダイアログか設定）。写真を選んでいる間は押せない
+    /// （許可すると一覧に替わり、写真選びで付けた印が消える）
     @MainActor
-    static func offer(_ offer: StoryLibraryRules.AccessOffer, idPrefix: String,
+    static func offer(_ offer: StoryLibraryRules.AccessOffer, idPrefix: String, enabled: Bool,
                       onAsk: @escaping () -> Void, onSettings: @escaping () -> Void) -> some View {
         Button {
             switch offer {
@@ -136,6 +137,8 @@ enum LibraryAccessRows {
         .buttonStyle(.plain)
         .accessibilityHint(StoryLibraryRules.offerHint(offer))
         .accessibilityIdentifier("\(idPrefix).allow")
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.4)
     }
 }
 

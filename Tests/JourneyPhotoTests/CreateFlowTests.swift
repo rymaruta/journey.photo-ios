@@ -95,6 +95,15 @@ final class CreateFlowTests: XCTestCase {
         XCTAssertFalse(CreateFlowRules.showsSwitcher(libraryShown: false, picking: true))
     }
 
+    /// アルバム、旅の下書き、カメラから選んだ写真の読み込み中も、選んでいる最中。1枚だけ押した読み込みは数えない
+    func testPickingCoversLoadingFromAlbumsAndDrafts() {
+        XCTAssertTrue(CreateFlowRules.picking(marking: false, loading: true, singleTap: false), "読み込み中に替えられて、選んだ写真が消える")
+        XCTAssertFalse(CreateFlowRules.picking(marking: false, loading: true, singleTap: true), "1枚押すたびに切り替えが出入りする")
+        XCTAssertTrue(CreateFlowRules.picking(marking: true, loading: false, singleTap: false))
+        XCTAssertTrue(CreateFlowRules.picking(marking: true, loading: true, singleTap: true), "「次へ」の読み込み中に切り替えが出る")
+        XCTAssertFalse(CreateFlowRules.picking(marking: false, loading: false, singleTap: false))
+    }
+
     /// 「キャンセル」で選ぶのをやめたら、切り替えが戻る
     @MainActor
     func testPickingStopsSwitchingAndCancelBringsItBack() async {

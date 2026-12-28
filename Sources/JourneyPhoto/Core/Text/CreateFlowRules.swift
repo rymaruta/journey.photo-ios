@@ -97,6 +97,10 @@ enum CreateFlowRules {
     /// 写真を選んでいる間（`picking`）も替えさせない。替えると画面が入れ替わり、付けた印が全部消える
     static func showsSwitcher(libraryShown: Bool, picking: Bool) -> Bool { libraryShown && !picking }
 
+    /// 写真を選んでいる最中か（投稿とストーリーで同じ）。印を付けている間（`marking`）と、アルバム、旅の下書き、カメラから
+    /// 選んだ写真を読んでいる間（`loading`）。1枚だけ押した読み込み（`singleTap`）は数えない（一瞬の読み込みで切り替えを出し入れしない）
+    static func picking(marking: Bool, loading: Bool, singleTap: Bool) -> Bool { marking || (loading && !singleTap) }
+
     // MARK: - 一覧の上のチップ
 
     /// 一覧の上に出す入口（前の選ぶシートの行を、チップにして持ってきた）

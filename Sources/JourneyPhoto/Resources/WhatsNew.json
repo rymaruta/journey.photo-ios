@@ -8,12 +8,23 @@
         {
           "symbol": "checkmark.circle",
           "title": {
-            "ja": "選んだ写真が外れません",
+            "ja": "選んでいる写真が途中で消えないように",
             "en": "Your photo picks stay put"
           },
           "detail": {
-            "ja": "投稿やストーリーで写真を何枚か選んでいるときに、選んだ写真が外れてしまうことがなくなりました。",
-            "en": "When you pick several photos for a post or story, they no longer get deselected by accident."
+            "ja": "投稿やストーリーで写真を何枚か選んでいるときは、左右にスワイプしても、選んだ写真が消えません。",
+            "en": "While you're picking several photos for a post or story, swiping sideways no longer clears them."
+          }
+        },
+        {
+          "symbol": "person.2",
+          "title": {
+            "ja": "一緒に行った人の確認を見落とさないように",
+            "en": "Don't miss companion requests"
+          },
+          "detail": {
+            "ja": "お知らせを引っぱると、一緒に行った人の確認も読み直します。読み込めなかったときは、その場でもう一度試せます。",
+            "en": "Pull down in Activity to refresh requests from people who added you to their photos. If they don't load, you can try again right there."
           }
         }
       ]
