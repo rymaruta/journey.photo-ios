@@ -2208,8 +2208,8 @@ final class CriticalFlowTests: JPUITestCase {
 private enum PlaceListForm: String, CaseIterable {
     case b = "B", c = "C", d = "D", e = "E", f = "F"
 
-    /// B〜F を3回、最後に B C D（途中で止まっても、形ごとの数がそろう）
-    static let order: [PlaceListForm] = [.b, .c, .d, .e, .f, .b, .c, .d, .e, .f, .b, .c, .d, .e, .f, .b, .c, .d]
+    /// 直しの候補 D を続けて14周、そのあと今の形 B を3周（B で固まってアプリを止めると、試験ごと終わることがあるので最後）
+    static let order: [PlaceListForm] = Array(repeating: .d, count: 14) + [.b, .b, .b]
     /// 型の比べ方の表をその場で作らせる変数（公開の書き起こしからの見込み。現物にあるかは1周目に見る）
     static let layoutsVariable = "AG_ASYNC_LAYOUTS"
 
