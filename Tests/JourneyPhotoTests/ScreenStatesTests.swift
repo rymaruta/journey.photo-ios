@@ -176,7 +176,7 @@ final class ScreenStatesTests: XCTestCase {
         let states = try AppSources.code("Sources/JourneyPhoto/Features/Common/ErrorBanner.swift")
         let loading = slice(states, from: "struct JPLoadingState", to: "\n}\n")
         for part in ["case .photoGrid(let count, let spacing, let corner, let columns):", "case .personRows(let trailing):", "case .places:",
-                     "case .cards(let width, let height):", "case .comments:", "case .albums:", "case .profile:",
+                     "case .cards(let width, let height):", "case .comments:", "case .albums:", "case .profile(let mainAction):",
                      "spacing: CGFloat = 2", "GridItem(.flexible(), spacing: spacing), count: columns"] {
             XCTAssertTrue(loading.contains(part), "骨格の形「\(part)」が無い")
         }
@@ -360,7 +360,7 @@ final class ScreenStatesTests: XCTestCase {
     func testUserProfileStates() throws {
         let user = try AppSources.code("Sources/JourneyPhoto/Features/Profile/UserProfileView.swift")
         assertInOrder(["if model.profile == nil && model.isLoading && model.errorMessage == nil {",
-                       "JPLoadingState(kind: .profile)", "} else {", "header"], in: user, "頭の骨格")
+                       "JPLoadingState(kind: .profile(", "} else {", "header"], in: user, "頭の骨格")
         assertInOrder(["let empty = UserProfileEmpty(isSelf: userId == auth.userId)",
                        "EmptyState(title: UserProfileEmpty.title, message: empty.message,",
                        "if empty.isSelf { TabRouter.shared.openPost(.photo) } else { TabRouter.shared.openSearch() }"],

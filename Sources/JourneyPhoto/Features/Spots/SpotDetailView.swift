@@ -269,59 +269,45 @@ struct SpotDetailView: View {
     }
 
     private var actions: some View {
-        // v2 の板 SpotDetail: 同じ幅の札を 8 のすき間で並べる（札は `SpotDetailParts.actionLabel`）。
-        // 2026-11-10（札 #521）: 「旅行プランに入れる」を足し、「地図で見る」は札の行の下の1行へ（撮影スポットの頁と同じ形）
+        // 観光スポットの頁と同じ形: 主ボタン「行きたい」、副の「旅行プランに入れる」、その下に小さい操作。
+        // **シェアは右上の1つだけ**（2026-12-28 の板。前は札の行にもあり、同じ操作が2つあった）
         VStack(spacing: JPSpace.xs) {
-        // 名前が入らない字の大きさでは縦に積む（観光スポットの頁、写真の詳細「次の旅へ」と同じ並び）
-        ActionTilesLayout() {
             // 🔴 **鍵（スラッグ）が空の地点には「行きたい」を出さない。** 記号だけの
             // 撮影地（「---」など）はスラッグが空になり、押しても `WishlistStore` は
             // 何も残さない——以前は押すと「追加しました」と知らせて、どこにも出なかった
             if !spot.slug.isEmpty {
-                let wanted = wishlist.contains(spot.slug)
-                Button {
-                    // ログイン中はサーバーへ送る。失敗したら戻して知らせる（`WishlistSync`）
-                    Task {
-                        let outcome = await WishlistSync.toggle(spot.slug, store: wishlist, service: environment.savedSpots)
-                        WishlistSync.tell(outcome, key: spot.slug, store: wishlist, service: environment.savedSpots,
-                                          toasts: toasts, tabMoves: tabMovesReachable)
+                // 名前が入らない字の大きさでは縦に積む
+                ActionTilesLayout(scale: 1, weights: SpotDetailParts.mainActionWeights) {
+                    let wanted = wishlist.contains(spot.slug)
+                    Button {
+                        // ログイン中はサーバーへ送る。失敗したら戻して知らせる（`WishlistSync`）
+                        Task {
+                            let outcome = await WishlistSync.toggle(spot.slug, store: wishlist, service: environment.savedSpots)
+                            WishlistSync.tell(outcome, key: spot.slug, store: wishlist, service: environment.savedSpots,
+                                              toasts: toasts, tabMoves: tabMovesReachable)
+                        }
+                    } label: {
+                        SpotDetailParts.wishActionLabel(wanted: wanted)
+                            .viewTypeBoundary()
                     }
-                } label: {
-                    // 行きたい＝旗（2026-11-14 判断・#593。いいねのハートと紛れないよう旗にそろえる。保存済みは塗り・まだは線）
-                    SpotDetailParts.actionLabel(icon: wanted ? "flag.fill" : "flag",
-                                                title: L("行きたい", "Want to go"), filled: wanted, fillsHeight: true)
-                        .viewTypeBoundary()
-                }
-                .buttonStyle(.plain)
-                // 読み上げでも、もう入れてあるかが分かるように（見た目は旗の塗りだけで分けている）
-                .accessibilityAddTraits(wanted ? .isSelected : [])
+                    .buttonStyle(.plain)
+                    // 読み上げでも、もう入れてあるかが分かるように
+                    .accessibilityAddTraits(wanted ? .isSelected : [])
 
-                // 旅行プランに入れる（撮影地のまま入る・入れた場所は「行きたい」にも入る）
-                Button {
-                    tripAdd = TripAddTarget(place: TripDraft.place(location: spot), wishKey: spot.slug)
-                } label: {
-                    SpotDetailParts.actionLabel(icon: "calendar.badge.plus", title: L("旅行プランに入れる", "Add to trip"),
-                                                filled: false, fillsHeight: true)
-                        .viewTypeBoundary()
+                    // 旅行プランに入れる（撮影地のまま入る・入れた場所は「行きたい」にも入る）
+                    Button {
+                        tripAdd = TripAddTarget(place: TripDraft.place(location: spot), wishKey: spot.slug)
+                    } label: {
+                        SpotDetailParts.tripActionLabel()
+                            .viewTypeBoundary()
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("spot.place.trip")
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("spot.place.trip")
             }
-
-            // **シェアは文字で配る**（モック5-6）。名前・地域・地図のリンクに加えて、
-            // **公開の写真がある撮影地はサイトのページ（`/location/<スラッグ>`）も配る**
-            // （2026-10-07。共有されたリンクが検索に強いページへ人を戻す）。
-            // 公開の写真が無い撮影地には付けない（ページが建たない・`SpotScreen.locationPageURL`）
-            ShareLink(item: shareText) {
-                SpotDetailParts.actionLabel(icon: "square.and.arrow.up", title: Labels.Common.share, filled: false,
-                                            fillsHeight: true)
-                    .viewTypeBoundary()
-            }
-            .buttonStyle(.plain)
-        }
             if let url = mapURL {
                 Link(destination: url) {
-                    SpotDetailParts.mapRowLabel(title: L("マップで開く", "Open in Maps"), external: true)
+                    SpotDetailParts.mapRowLabel(title: L("マップで開く", "Open in Maps"))
                 }
                 .buttonStyle(.plain)
             }
@@ -330,7 +316,8 @@ struct SpotDetailView: View {
         .tripAddSheet($tripAdd)
     }
 
-    /// 配る文（`SpotScreen`）。**この画面は実機の絵で確かめられない**
+    /// 右上の「共有」で配る文（`SpotScreen`）。名前と地域と地図のリンクに加えて、公開の写真がある撮影地は
+    /// サイトの頁（`/location/<スラッグ>`）も付ける。公開の写真が無い撮影地には付けない（頁が建たない）。**この画面は実機の絵で確かめられない**
     /// ので、決まりは外に出してテストで動かしている。
     /// 行動の札・数え札・節の見出し・近くの札は `SpotDetailParts`
     /// （台帳の撮影スポットの画面 `OfficialSpotView` と共用）

@@ -126,21 +126,27 @@ enum SpotScreen {
 
     // MARK: - 台帳の撮影スポット（モック13・`OfficialSpotView`）
 
-    /// 撮影スポットの頁の行動の札（名前の下の3つ）。
+    /// 観光スポットの頁の行動（名前の下）
     enum OfficialAction: Hashable {
         /// 行きたい（♥）
         case wish
         /// 旅行プランに入れる（`TripAddSheet`・2026-11-10 札 #521）
         case trip
-        /// アプリの中の地図でこのスポットを開く（`OfficialSpotMapView`）。**札の行の下の段**（`officialMapActions`）
+        /// アプリの中の地図でこのスポットを開く（`OfficialSpotMapView`）
         case map
-        /// 下見（空から見た立体の地図・`SpotLookView`・2026-12-22）。「地図で見る」の右
+        /// 下見（空から見た立体の地図・`SpotLookView`・2026-12-22）
         case look
         /// 経路（今いる場所からの時間と道すじ・`SpotRouteView`）
         case directions
     }
 
-    /// 並べる札。**座標が無ければ「地図で見る」「経路」を出さない**（無い地点に押せる札を置かない）。
+    /// 大きなボタン: 主の「行きたい」と、副の「旅行プランに入れる」。どの観光スポットにも出す。
+    ///
+    /// 2026-12-28 判断（板 SpotDetail）: 同じ強さの札が5つ並び、何を押せばよいか分からなかったので、
+    /// ボタン2つと小さい札（`officialTiles`）に分けた
+    static let officialActions: [OfficialAction] = [.wish, .trip]
+
+    /// その下の小さい札。**座標が無ければ出さない**（無い地点に押せる札を置かない）。
     ///
     /// 2026-10-11 判断（owner「おすすめで」）:
     ///  - 「地図で見る」は**アプリの中の地図**へ。以前はここだけ Apple のマップへ飛んでいた
@@ -148,22 +154,9 @@ enum SpotScreen {
     ///  - 外の地図へ出るのは「経路」として別に1つ（頁に経路が無かった）。地図のタブの札
     ///    （`PhotoMapView.officialCard`）の「経路」と同じ語・同じ挙動
     ///  - **シェアは右上の1つだけ**。板 SpotDetail は右上と札の行の両方に置いているが、同じ操作が
-    ///    1画面に2つあった（owner の指摘）。右上は板の「写真の上」の型（戻る・シェア）なので残し、
-    ///    札の行のシェアの枠に「経路」を入れた
-    ///
-    /// 2026-11-10（札 #521）: 「旅行プランに入れる」を足した。札が4つになると字が切れるので、
-    /// 「地図で見る」は札の行の下の段へ寄せた（`officialMapActions`）
-    static func officialActions(hasCoords: Bool) -> [OfficialAction] {
-        hasCoords ? [.wish, .trip, .directions] : [.wish, .trip]
-    }
-
-    /// 札の行の下の段（座標があるときだけ）。
-    ///
-    /// 2026-12-22 判断: 「下見」は上の札の行に足さず、「地図で見る」と半分ずつ並べる。上に4つ並べると、390 の画面でも
-    /// 札1つが 84pt しかなく「旅行プランに入れる」が入らない（全部が縦に積まれて頁が 200pt ほど長くなる）。
-    /// どちらも場所を地図で見る操作なので同じ段に置き、頁の長さも変わらない
-    static func officialMapActions(hasCoords: Bool) -> [OfficialAction] {
-        hasCoords ? [.map, .look] : []
+    ///    1画面に2つあった（owner の指摘）
+    static func officialTiles(hasCoords: Bool) -> [OfficialAction] {
+        hasCoords ? [.directions, .map, .look] : []
     }
 
     /// 小見出し（モックの "PHOTO SPOT"）。

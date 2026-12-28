@@ -20,8 +20,9 @@ enum ProfileV2 {
 
     /// 見出しの横の線のボタン（「プロフィールを編集」）の見た目の高さ（板 v2: 36）。当たりは 44
     nonisolated static let headerButtonHeight: CGFloat = JPHeight.inlineButton
-    /// 人のページの「フォローする」の見た目の高さ（板 v2 UserProfile: 40）。当たりは 44
-    nonisolated static let followButtonHeight: CGFloat = 40
+    /// 人のページの「フォローする」「フォロー中」「メッセージ」の高さ（2026-12-28 の板 UserProfile。
+    /// フォローの前と後でボタンの場所も高さも動かない）
+    nonisolated static let followButtonHeight: CGFloat = JPHeight.primaryButton
 
     /// 見た目の高さ `visible` のものを、当たり 44 まで上下に広げる量（それぞれ）
     nonisolated static func tapSlack(visible: CGFloat) -> CGFloat {
@@ -36,7 +37,7 @@ enum ProfileV2 {
     }
 }
 
-/// 数の札（板 v2 の `.st`: 数字が上・12pt の text-3 の名前が下）。マイページの3列と人のページの並びで同じ形。
+/// 数の札（板 v2 の `.st`: 数字が上・12pt の text-3 の名前が下）。並びには `ProfileStatCell` で置く。
 ///
 /// **数字は `JPFont.statNumber`（SF の title3 semibold）のまま**——板は 20 の regular だが、
 /// 2026-10-02 の owner の好み（白い大きい数字を SF らしく締める）が板より優先（CLAUDE.md）。
@@ -66,6 +67,60 @@ struct ProfileStat: View {
     }
 }
 
+/// 顔の右の3列に置く数の札（マイページと人のページで同じもの）。列の幅いっぱい、高さ 44（そのまま押せる）
+struct ProfileStatCell: View {
+    let value: String?
+    let label: String
+    let unit: String
+
+    var body: some View {
+        ProfileStat(value: value, label: label, spokenUnit: unit)
+            // 顔の右で列が狭い（幅 375 で約 65〜79pt）。6 桁や大きい文字でも数と名前を折らずに1行で縮める
+            .lineLimit(1)
+            .minimumScaleFactor(MyPageHeaderLayout.statMinimumScale)
+            // 顔の段の中なので 44pt をそのまま取る（顔の下端にそろい、名前の段へ張り出さない）
+            .frame(maxWidth: .infinity, minHeight: WebTheme.minTapTarget, alignment: .leading)
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .combine)
+    }
+}
+
+/// 顔の段（マイページと人のページ、読み込み中の骨組みで同じもの）。顔の右に数を置き、顔の下端にそろえる。
+/// 字を大きくしている人では、数がカバーの写真に掛からないよう顔の下へ（`MyPageHeaderLayout.statsBelowFace`）
+struct ProfileFaceRow<Face: View, Stats: View>: View {
+    @ViewBuilder let face: Face
+    @ViewBuilder let stats: Stats
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        if MyPageHeaderLayout.statsBelowFace(typeSize) {
+            VStack(alignment: .leading, spacing: JPSpace.s) {
+                face
+                stats
+            }
+        } else {
+            HStack(alignment: .bottom, spacing: MyPageHeaderLayout.avatarStatsGap) {
+                face
+                stats
+            }
+        }
+    }
+}
+
+/// 数の3列。アクセシビリティの大きさでは、3つに割ると名前が切れるので縦に並べる
+struct ProfileStatColumns<Cells: View>: View {
+    @ViewBuilder let cells: Cells
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: JPSpace.xs) { cells }
+        } else {
+            HStack(alignment: .bottom, spacing: MyPageHeaderLayout.statColumnGap) { cells }
+        }
+    }
+}
+
 /// 見出しの横の線のボタン（「プロフィールを編集」・板 v2 Components 01 の副ボタンの形）。
 /// 見た目は 36・透明の地に白 14% の縁（`WebTheme.line`）・13pt semibold。**当たりは 44**。
 /// 形は土台の `jpOutlineButton(.inline)`（2026-10-14 判断: 線の小ボタンを1つに寄せた）
@@ -83,8 +138,7 @@ struct ProfileOutlinePill: View {
 ///
 /// **形で分ける**（色だけで状態を言わない）: フォローしていなければ白 94% の塗りに墨の字、
 /// フォロー中は透明の地に白 14% の線と下向きの印（押すと外す確認が出ることの手がかり）。
-/// 人のページは写真のある画面なので主ボタンは白（CLAUDE.md の owner の好み）。
-/// 見た目は 40・**当たりは 44**
+/// 人のページは写真のある画面なので主ボタンは白（CLAUDE.md の owner の好み）
 struct ProfileFollowButtonLabel: View {
 
     let isFollowing: Bool
@@ -92,8 +146,6 @@ struct ProfileFollowButtonLabel: View {
     var body: some View {
         HStack(spacing: 6) {
             Text(isFollowing ? L("フォロー中", "Following") : L("フォローする", "Follow"))
-                .font(JPFont.bodyEmphasis)
-                .lineLimit(1)
             if isFollowing {
                 Image(systemName: "chevron.down")
                     .font(.caption.weight(.semibold))
@@ -109,25 +161,26 @@ struct ProfileFollowButtonLabel: View {
 /// 塗りにしない——主ボタンは1画面に1つ（板 v2 Components 03）
 struct ProfileMessageButtonLabel: View {
     var body: some View {
-        Text(DMText.messageButtonTitle)
-            .font(JPFont.bodyEmphasis)
-            .lineLimit(1)
-            .profileHeaderButton(filled: false)
+        HStack(spacing: JPSpace.xs) {
+            Image(systemName: "bubble.left")
+                .accessibilityHidden(true)
+            Text(DMText.messageButtonTitle)
+        }
+        .profileHeaderButton(filled: false)
     }
 }
 
 extension View {
     /// 人のページの見出しのボタンの形（「フォローする／フォロー中」と「メッセージ」で同じ・2026-11-10 に分けた）。
-    /// 塗り＝白 94% に墨の字、線＝透明の地に白 14% の線。見た目 40・**当たりは 44**
+    /// 塗り＝白 94% に墨の字、線＝透明の地に白 14% の線。幅いっぱい、高さ 50。大きな文字では折り返す
     func profileHeaderButton(filled: Bool) -> some View {
         self
-            .foregroundStyle(filled ? WebTheme.accentText : WebTheme.foreground)
-            .padding(.horizontal, filled ? 22 : 18)
-            .frame(minHeight: ProfileV2.followButtonHeight)
-            .background(filled ? WebTheme.accentBackground : Color.clear, in: Capsule())
-            .overlay(Capsule().strokeBorder(filled ? Color.clear : WebTheme.line, lineWidth: JPStroke.hairline))
-            .padding(.vertical, ProfileV2.tapSlack(visible: ProfileV2.followButtonHeight))
-            .contentShape(Rectangle())
+            .jpCapsuleFace(font: filled ? .callout.weight(.semibold) : JPFont.bodyEmphasis,
+                           text: filled ? WebTheme.accentText : WebTheme.foreground,
+                           fill: filled ? WebTheme.accentBackground : Color.clear,
+                           border: filled ? Color.clear : WebTheme.line,
+                           fullWidth: true, minHeight: ProfileV2.followButtonHeight, textInset: JPSpace.s, wraps: true)
+            .contentShape(Capsule())
     }
 }
 

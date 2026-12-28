@@ -88,14 +88,25 @@ final class SpotLookTests: XCTestCase {
 
     // MARK: - 札の並び
 
-    /// 375 の画面で、頁の札の行の下の段（2つ）に名前が入る。前提の幅は印 20・余白 16×2・すき間 12×2 と、15pt の字5つ
-    func testMapRowFitsTwoOnSmallPhone() async {
-        let need: CGFloat = 20 + JPSpace.m * 2 + JPSpace.s * 2 + 15 * 5
+    /// 幅 375 の画面で、「行きたい」と「旅行プランに入れる」が縮まずに1段に並ぶ（字は 16 が4つと 15 が9つ）。
+    /// 半分ずつに割ると長い方が入らないので、割合で分ける。字を大きくして入らなくなったら縦に積む
+    func testMainActionsFitSmallPhone() {
         let row: CGFloat = 375 - JPSpace.m * 2
-        XCTAssertTrue(ActionTilesLayout.fitsInOneRow(ideals: [need, need], available: row, spacing: JPSpace.xs, minScale: 1))
-        // 上の札の行に4つ並べると「旅行プランに入れる」（13pt の字9つ）が入らない
-        let trip: CGFloat = 13 * 9
-        XCTAssertFalse(ActionTilesLayout.fitsInOneRow(ideals: Array(repeating: trip, count: 4), available: row,
-                                                      spacing: JPSpace.xs, minScale: 0.923))
+        let extra = SpotDetailParts.mainActionExtra
+        let ideals = [extra + 16 * 4, extra + 15 * 9]
+        let weights = SpotDetailParts.mainActionWeights
+        XCTAssertTrue(ActionTilesLayout.fitsInOneRow(ideals: ideals, available: row, spacing: JPSpace.xs, minScale: 1, weights: weights))
+        XCTAssertFalse(ActionTilesLayout.fitsInOneRow(ideals: ideals, available: row, spacing: JPSpace.xs, minScale: 1))
+        XCTAssertFalse(ActionTilesLayout.fitsInOneRow(ideals: [extra + 32 * 4, extra + 30 * 9], available: row,
+                                                      spacing: JPSpace.xs, minScale: 1, weights: weights))
+    }
+
+    /// 札の幅は、すき間を引いた残りを割合で分けた値。合わせて並びの幅になる。数が合わない割合は使わず等分にする
+    func testTileColumnsFollowWeights() {
+        let columns = ActionTilesLayout.columns(available: 358, count: 3, spacing: 8, weights: SpotDetailParts.tileWeights)
+        XCTAssertEqual(columns.reduce(0, +) + 16, 358, accuracy: 0.01)
+        XCTAssertEqual(columns[0], columns[1] * 1.4, accuracy: 0.01)
+        XCTAssertEqual(columns[1], columns[2], accuracy: 0.01)
+        XCTAssertEqual(ActionTilesLayout.columns(available: 358, count: 2, spacing: 8, weights: [1, 1, 1]), [175, 175])
     }
 }

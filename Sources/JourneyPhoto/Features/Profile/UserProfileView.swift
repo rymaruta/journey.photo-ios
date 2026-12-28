@@ -231,21 +231,21 @@ struct UserProfileView: View {
                         ProfileCover(url: model.profile?.coverURL(cacheBust: model.cacheBust),
                                      reserve: hasCover) { hasCover = $0 }
                         if model.profile == nil && model.isLoading && model.errorMessage == nil {
-                            // 2026-11-12 判断（第2章「画面の状態とそろえ」）: 開き始めは**頭の形の灰**（顔 88・名前・数）。
+                            // 2026-11-12 判断（第2章「画面の状態とそろえ」）: 開き始めは**頭の形の灰**（顔 88・数・名前・「フォローする」）。
                             // 空の丸と名前の無い頭を出さない。下の札の行と格子の骨格はそのまま続く
-                            JPLoadingState(kind: .profile)
+                            JPLoadingState(kind: .profile(mainAction: ProfileLine.reservesFollow(
+                                viewerId: auth.userId, userId: userId, blocked: hidden.blockedUserIds)))
                         } else {
                             header.viewTypeBoundary()
                         }
                     }
                     if model.profile != nil {
-                        counts.viewTypeBoundary()
-                        // 「A、B ほかN人がフォローしています」（案8・板 40p: 数のすぐ下）
+                        // 「A、B ほかN人がフォローしています」（案8）
                         mutualRow
-                        // 旅のトランク（板 ProfileTrunk: 数のすぐ下・訪れた場所の上）
+                        // 旅のトランク（訪れた場所の上）
                         theirTrunk.viewTypeBoundary()
                         // 旅の記録と旅の一冊（2026-10-16 owner「他人のプロフィールでも旅の記録を」）。
-                        // 板 UserProfile F33 の並び: 数 → 旅 → ハイライト。旅の記録はマイページと同じく数のすぐ下
+                        // 板 UserProfile F33 の並び: 旅 → ハイライト
                         travelRecord
                         tripsLine
                         if canAct {
@@ -460,45 +460,13 @@ struct UserProfileView: View {
         }
     }
 
-    /// 見出し（板 v2 UserProfile）: 88pt のアイコン（黒い 4pt の縁）と右に「フォローする」、
-    /// その下に明朝 26 の名前・「@ユーザー名 · 居住地」・ひとことと自己紹介。
-    ///
-    /// 2026-10-09 判断（owner）: 右のフォロー一覧の丸（人と＋の印）は消した。「フォローする」と
-    /// 並んで「人を足す」に見え、行き先は下の数の札（フォロワー・フォロー中）と同じだったため。
-    /// 一覧へは数の札から開く
+    /// 見出し（2026-12-28 の板 UserProfile。マイページと同じ並び）: 88pt のアイコン（黒い 4pt の縁）の右に数の3列、
+    /// その下に明朝 26 の名前、「@ユーザー名 居住地」、幅いっぱいの「フォローする」、ひとことと自己紹介、曲。
+    /// ボタンは自己紹介より上に置く（長い自己紹介で最初の画面の外へ押し出されない）。
+    /// フォロワーとフォロー中の一覧へは数の札から開く
     private var header: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .bottom) {
-                // **ストーリーがあれば顔に輪を描き、押すとその人のストーリーから**（2026-10-22・`StoryAvatar`）。
-                // ストーリーが無いときだけ、その人が選んだプロフィールの色の細い輪（2026-11-29 判断・`ProfileColorRing`。
-                // マイページと Web の人のページも同じ形。黒い地で見えにくい色は出さない）
-                StoryAvatar(userId: userId, name: model.shownName ?? "", diameter: ProfileCover.avatarSize) {
-                    FaceImage(profile: model.profile, url: model.profile?.avatarURL(cacheBust: model.cacheBust))
-                        .background(WebTheme.card)
-                } plain: {
-                    FaceImage(profile: model.profile, url: model.profile?.avatarURL(cacheBust: model.cacheBust))
-                        .frame(width: ProfileCover.avatarSize, height: ProfileCover.avatarSize)
-                        .background(WebTheme.card)
-                        .clipShape(Circle())
-                        .profileColorRing(ProfileColorRing.shownColor(model.profile?.themeColor, userId: userId), probe: "profile.colorRing")
-                }
-                .frame(width: ProfileCover.avatarSize, height: ProfileCover.avatarSize)
-                // **板どおり黒の縁**（板 31）。カバーの写真の上でも丸が割れない。色の輪はこの縁の内側（顔の縁）
-                .coverCutout(true)
-                Spacer(minLength: 8)
-                // 読めなかった間は、フォローの状態が分からないので押す札を出さない（下の断りの「もう一度」が先）
-                if canAct && model.profile != nil {
-                    HStack(spacing: JPSpace.xs) {
-                        followButton.viewTypeBoundary()
-                        if showsMessageButton { messageButton.viewTypeBoundary() }
-                    }
-                } else if ProfileLine.showsSignedOutFollow(viewerId: auth.userId, resolving: auth.isResolving,
-                                                           userId: userId, blocked: hidden.blockedUserIds) {
-                    // 2026-11-16 判断（使い勝手の見直し A4）: ログインしていなくても「フォローする」を出す
-                    followButton.viewTypeBoundary()
-                }
-            }
-            actionFailureBand
+            faceRow.viewTypeBoundary()
             VStack(alignment: .leading, spacing: JPSpace.xxs) {
                 HStack(spacing: 6) {
                     Text(model.shownName ?? "—")
@@ -515,17 +483,17 @@ struct UserProfileView: View {
                                                         home: model.profile?.homeLocation) {
                     ProfileHandleLine(line: line, showsPin: false)
                 }
-                // ひとことと自己紹介。**以前は自己紹介だけ**で、ひとことを出していなかった
-                // v2: 本文 15・text-2・行間 1.7
-                ForEach(ProfileLine.about(status: model.profile?.statusText,
-                                          bio: model.profile?.bio), id: \.self) { text in
-                    Text(text)
-                        .font(JPFont.body)
-                        .lineSpacing(6)
-                        .foregroundStyle(WebTheme.text2)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, JPSpace.xxs)
-                }
+            }
+            mainActions.viewTypeBoundary()
+            actionFailureBand
+            // ひとことと自己紹介。v2: 本文 15・text-2・行間 1.7
+            ForEach(ProfileLine.about(status: model.profile?.statusText,
+                                      bio: model.profile?.bio), id: \.self) { text in
+                Text(text)
+                    .font(JPFont.body)
+                    .lineSpacing(6)
+                    .foregroundStyle(WebTheme.text2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             // BGM（2026-12-15）: マイページと同じ曲の行（2曲以上は左右に払って切り替え・`ProfileBgmCarousel`）。
             // 前は人のページに出しておらず、編集で選んだ曲がほかの人には聴けなかった。公開プロフィールの口
@@ -536,6 +504,54 @@ struct UserProfileView: View {
         }
         .padding(.horizontal, ProfileV2.gutter)
         .padding(.top, hasCover ? -ProfileCover.avatarOverlap : 8)
+    }
+
+    /// 顔の段（マイページと同じ `ProfileFaceRow`）
+    private var faceRow: some View {
+        ProfileFaceRow {
+            face
+        } stats: {
+            // 読めなかった間は数を出さない（下の断りの「もう一度」が先）
+            if model.profile != nil { counts }
+        }
+    }
+
+    private var face: some View {
+        // **ストーリーがあれば顔に輪を描き、押すとその人のストーリーから**（2026-10-22・`StoryAvatar`）。
+        // ストーリーが無いときだけ、その人が選んだプロフィールの色の細い輪（2026-11-29 判断・`ProfileColorRing`。
+        // マイページと Web の人のページも同じ形。黒い地で見えにくい色は出さない）
+        StoryAvatar(userId: userId, name: model.shownName ?? "", diameter: ProfileCover.avatarSize) {
+            FaceImage(profile: model.profile, url: model.profile?.avatarURL(cacheBust: model.cacheBust))
+                .background(WebTheme.card)
+        } plain: {
+            FaceImage(profile: model.profile, url: model.profile?.avatarURL(cacheBust: model.cacheBust))
+                .frame(width: ProfileCover.avatarSize, height: ProfileCover.avatarSize)
+                .background(WebTheme.card)
+                .clipShape(Circle())
+                .profileColorRing(ProfileColorRing.shownColor(model.profile?.themeColor, userId: userId), probe: "profile.colorRing")
+        }
+        .frame(width: ProfileCover.avatarSize, height: ProfileCover.avatarSize)
+        // **板どおり黒の縁**（板 31）。カバーの写真の上でも丸が割れない。色の輪はこの縁の内側（顔の縁）
+        .coverCutout(true)
+    }
+
+    /// 主の操作。フォローする前は幅いっぱいの「フォローする」1つ。フォローしたら同じ場所に「フォロー中」と
+    /// 「メッセージ」を半分ずつ（名前が入らない字の大きさでは縦に積む）。自分とブロック中の人には出さない
+    @ViewBuilder
+    private var mainActions: some View {
+        // 読めなかった間は、フォローの状態が分からないので押す札を出さない（下の断りの「もう一度」が先）
+        if canAct && model.profile != nil {
+            ActionTilesLayout(scale: 1) {
+                followButton.viewTypeBoundary()
+                if showsMessageButton { messageButton.viewTypeBoundary() }
+            }
+            .padding(.top, JPSpace.xxs)
+        } else if ProfileLine.showsSignedOutFollow(viewerId: auth.userId, resolving: auth.isResolving,
+                                                   userId: userId, blocked: hidden.blockedUserIds) {
+            // 2026-11-16 判断（使い勝手の見直し A4）: ログインしていなくても「フォローする」を出す
+            followButton.viewTypeBoundary()
+                .padding(.top, JPSpace.xxs)
+        }
     }
 
     /// 押した操作の失敗。**押したボタンのすぐ下**に出し、その場でやり直せる（2026-12-23 判断、札 #1055。
@@ -581,33 +597,35 @@ struct UserProfileView: View {
         UIAccessibility.post(notification: .announcement, argument: failure.spoken)
     }
 
-    /// 数の並び（板 v2 UserProfile: 数字の下に名前の札を間 24 で「フォロワー・フォロー中・写真」）。
-    /// v1（板 31）は「000 フォロワー」の1行だった。形はマイページと同じ `ProfileStat`。
+    /// 数の並び（投稿、フォロワー、フォロー中）。顔の右の3列で、形はマイページと同じ `ProfileStatCell`。
+    /// ブロックした人では「投稿」を外して左へ詰め、列の幅は3つのときのまま。
     ///
     /// 写真の数は**下の格子に並べている枚数そのもの**（公開一覧からこの人のぶんを
     /// 選り分けたもの）。**読み終えるまで出さず、取れなければ「—」**（`PhotoCount`）。
-    /// ブロックして一覧を伏せたあとも出さない。
     /// 押して一覧を開けるのは、ログインしていて1人以上いるときだけ
     /// （`FollowCounts.isTappable`）。一覧の口は認証が要るので、未ログインで
     /// 押せると赤字だけの行き止まりになる。
     /// フォロワー・フォロー中も写真と同じく、読み終えるまで出さず取れなければ「—」
     /// （以前は読み込み中に 0 と出ていた。マイページの `statValue` と同じ決まり）
     private var counts: some View {
-        HStack(alignment: .top, spacing: JPSpace.xl) {
-            ForEach(ProfileLine.counts(followers: model.followerCount, following: model.followingCount,
-                                       photos: isBlocked ? .pending : model.photoCount.shown(shownPhotos.count))) { item in
-                switch item.kind {
-                case .followers:
-                    countLink(item, kind: .followers, count: model.followers)
-                case .following:
-                    countLink(item, kind: .following, count: model.following)
-                case .photos:
-                    countText(item)
-                }
-            }
-            Spacer(minLength: 0)
+        ProfileStatColumns {
+            countCells
+            if isBlocked { Color.clear.frame(maxWidth: .infinity, maxHeight: 0) }
         }
-        .padding(.horizontal, ProfileV2.gutter)
+    }
+
+    private var countCells: some View {
+        ForEach(ProfileLine.counts(followers: model.followerCount, following: model.followingCount,
+                                   photos: isBlocked ? nil : model.photoCount.shown(shownPhotos.count))) { item in
+            switch item.kind {
+            case .followers:
+                countLink(item, kind: .followers, count: model.followers)
+            case .following:
+                countLink(item, kind: .following, count: model.following)
+            case .photos:
+                countText(item)
+            }
+        }
     }
 
     /// 共通のフォロー（2026-12-19 板「最高の案」の案8・40p）。顔を3つ重ね、名前を2人まで。押すとこの人のフォロワーの一覧。
@@ -673,10 +691,6 @@ struct UserProfileView: View {
                 FollowListView(userId: userId, kind: kind)
             } label: {
                 countText(item)
-                    // 押せる高さは 44pt、並びの上では字の高さに近く詰める
-                    .frame(minHeight: WebTheme.minTapTarget)
-                    .contentShape(Rectangle())
-                    .padding(.vertical, -Self.countTapSlack)
             }
             .buttonStyle(.plain)
             // 一覧への口はここだけ（見出しの丸は 2026-10-09 に消した）。画面写真の試験が押す
@@ -688,14 +702,9 @@ struct UserProfileView: View {
 
     private func countText(_ item: ProfileLine.Count) -> some View {
         // 読み上げの単位はマイページと同じ（2026-12-21・細かい直し 19）
-        ProfileStat(value: item.value, label: item.label,
-                    spokenUnit: item.kind == .photos ? ProfileLine.postUnit : ProfileLine.personUnit)
-            .accessibilityElement(children: .combine)
+        ProfileStatCell(value: item.value, label: item.label,
+                        unit: item.kind == .photos ? ProfileLine.postUnit : ProfileLine.personUnit)
     }
-
-    /// 数の札の、見た目より外へ押せる範囲を張り出す量（上下それぞれ）。
-    /// v2 の札は2段（数字 20＋名前 12 ≈ 42pt）なので、44 に足りない分だけ
-    private static let countTapSlack: CGFloat = 1
 
     /// 「メッセージ」を出すか（2026-11-10 owner「普通にDMできる機能がいい」）。**フォローしていると分かっているときだけ**
     /// ——サーバーは、相手をフォローしている人からの新しい会話しか受けない（`dm.ts` の `sendDm`）。
@@ -1166,9 +1175,12 @@ extension UserProfileView {
             ("tripsLine", D.type { (v: V) in v.tripsLine }),
             ("tabContent", D.type { (v: V, a: ProfileTab) in v.tabContent(a) }),
             ("header", D.type { (v: V) in v.header }),
+            ("faceRow", D.type { (v: V) in v.faceRow }),
+            ("mainActions", D.type { (v: V) in v.mainActions }),
             ("actionFailureBand", D.type { (v: V) in v.actionFailureBand }),
             ("blockedState", D.type { (v: V) in v.blockedState }),
             ("counts", D.type { (v: V) in v.counts }),
+            ("countCells", D.type { (v: V) in v.countCells }),
             ("mutualRow", D.type { (v: V) in v.mutualRow }),
             ("countLink", D.type { (v: V, a: ProfileLine.Count, b: FollowListView.Kind, c: Int) in v.countLink(a, kind: b, count: c) }),
             ("countText", D.type { (v: V, a: ProfileLine.Count) in v.countText(a) }),

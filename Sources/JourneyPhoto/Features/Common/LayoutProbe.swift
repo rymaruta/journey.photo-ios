@@ -26,10 +26,18 @@ struct LayoutProbe: View {
 ///
 /// 値は `need=<名前の要る幅> column=<札1つの幅> minScale=<縮める下限> layout=<row|stack> fits=<yes|no>`。
 /// `need` は今の字の大きさで1行に組んだ幅（縮める前）。`column` は1段に並べるなら等分した幅（すき間 `JPSpace.xs` を引く）、
-/// 縦に積むなら並びの幅（`ActionTilesLayout.fitsInOneRow` と同じ決め方）。`fits` は `need × minScale ≤ column`
+/// 縦に積むなら並びの幅（`ActionTilesLayout.fitsInOneRow` と同じ決め方）。`fits` は `need × minScale ≤ column`。
+/// 幅を割合で分けた並び（`weights`）では、いちばん長い名前がいちばん広い札にある前提で、その札の幅を見る
 struct ActionRowFitProbe: View {
     let identifier: String
     let titles: [String]
+    var font: Font = SpotDetailParts.actionTitleFont
+    /// 名前のほかに要る幅（横に並ぶ印と内側の余白）
+    var extra: CGFloat = 0
+    var scale: CGFloat = ActionTilesLayout.minScale
+    var weights: [CGFloat] = []
+    /// 縦に積んでも入らない名前は折り返すか（折り返すなら切れない）
+    var wraps = false
 
     @State private var rowWidth: CGFloat = 0
     @State private var need: CGFloat = 0
@@ -45,7 +53,7 @@ struct ActionRowFitProbe: View {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(titles, id: \.self) { title in
                         Text(title)
-                            .font(SpotDetailParts.actionTitleFont)
+                            .font(font)
                             .lineLimit(1)
                             .fixedSize()
                     }
@@ -62,7 +70,8 @@ struct ActionRowFitProbe: View {
             }
             .overlay(alignment: .topLeading) {
                 LayoutProbe(identifier: identifier,
-                            value: Self.describe(need: need, rowWidth: rowWidth, count: titles.count))
+                            value: Self.describe(need: need + extra, rowWidth: rowWidth, count: titles.count,
+                                                 scale: scale, weights: weights, wraps: wraps))
             }
             .allowsHitTesting(false)
         }
@@ -73,13 +82,14 @@ struct ActionRowFitProbe: View {
         ActionTilesLayout.column(available: rowWidth, count: count, spacing: JPSpace.xs)
     }
 
-    static func describe(need: CGFloat, rowWidth: CGFloat, count: Int) -> String {
-        let scale = ActionTilesLayout.minScale
-        // 並びと同じ決め方（いちばん長い名前を下限まで縮めて、等分した幅に入れば1段）
-        let row = ActionTilesLayout.fitsInOneRow(ideals: Array(repeating: need, count: max(count, 1)),
-                                                 available: rowWidth, spacing: JPSpace.xs, minScale: scale)
-        let placed = row ? column(rowWidth: rowWidth, count: count) : rowWidth
-        let fits = need * scale <= placed + 0.5
+    static func describe(need: CGFloat, rowWidth: CGFloat, count: Int,
+                         scale: CGFloat = ActionTilesLayout.minScale, weights: [CGFloat] = [],
+                         wraps: Bool = false) -> String {
+        // 並びと同じ決め方（いちばん長い名前を下限まで縮めて、札の幅に入れば1段）
+        let widest = ActionTilesLayout.columns(available: rowWidth, count: count, spacing: JPSpace.xs, weights: weights).max() ?? rowWidth
+        let row = need * scale <= widest + 0.5
+        let placed = row ? widest : rowWidth
+        let fits = need * scale <= placed + 0.5 || (!row && wraps)
         return String(format: "need=%.1f column=%.1f minScale=%.3f layout=%@ fits=%@",
                       need, placed, scale, row ? "row" : "stack", fits ? "yes" : "no")
     }

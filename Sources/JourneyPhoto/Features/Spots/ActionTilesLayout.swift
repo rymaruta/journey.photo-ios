@@ -11,12 +11,17 @@ import SwiftUI
 /// で 147.3 × 0.923 = 136.0 > 130.7、アクセシビリティの大きさ（AXL）では両方の画面で 278.0 に対し 130.7。
 /// `ViewThatFits` は理想の幅の**合計**で選ぶので、同じ幅に割る並びとは食い違う（`TabRowLayout` の注記と同じ件）。
 /// ここでは等分した幅で決める
+///
+/// 2026-12-28: 幅の割合（`weights`）を渡すと、等分ではなくその割合で並べる（観光スポットの頁の「行きたい」と
+/// 「旅行プランに入れる」、「経路」だけ広い札の行）。割合があるときは、札ごとに自分の幅に入るかを見る
 struct ActionTilesLayout: Layout {
 
     var spacing: CGFloat = JPSpace.xs
     /// 名前を縮める下限。nil なら行動の札の値（`minScale`）。字を縮めない部品（線のボタン `jpOutlineButton`）は 1
     /// （2026-11-14・すれちがいの「ありがとう」の並びでも使う）
     var scale: CGFloat? = nil
+    /// 札ごとの幅の割合。空、または数が札と合わないときは等分
+    var weights: [CGFloat] = []
 
     private var rowScale: CGFloat { scale ?? Self.minScale }
 
@@ -29,19 +34,29 @@ struct ActionTilesLayout: Layout {
         return (available - spacing * CGFloat(count - 1)) / CGFloat(count)
     }
 
-    /// 1段に並べてよいか（いちばん長い名前を下限まで縮めて、等分した幅に入る）。誤差の 0.5 は許す
+    /// 札それぞれの幅（すき間を引いた残りを割合で分ける）
+    nonisolated static func columns(available: CGFloat, count: Int, spacing: CGFloat, weights: [CGFloat] = []) -> [CGFloat] {
+        let even = column(available: available, count: count, spacing: spacing)
+        let total = weights.reduce(0, +)
+        guard weights.count == count, total > 0 else { return Array(repeating: even, count: count) }
+        return weights.map { even * CGFloat(count) * $0 / total }
+    }
+
+    /// 1段に並べてよいか（どの名前も、下限まで縮めれば自分の幅に入る）。誤差の 0.5 は許す
     nonisolated static func fitsInOneRow(ideals: [CGFloat], available: CGFloat, spacing: CGFloat,
-                                         minScale: CGFloat) -> Bool {
-        guard let widest = ideals.max() else { return true }
-        return widest * minScale <= column(available: available, count: ideals.count, spacing: spacing) + 0.5
+                                         minScale: CGFloat, weights: [CGFloat] = []) -> Bool {
+        let columns = Self.columns(available: available, count: ideals.count, spacing: spacing, weights: weights)
+        return zip(ideals, columns).allSatisfy { ideal, column in ideal * minScale <= column + 0.5 }
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let ideals = subviews.map { $0.sizeThatFits(.unspecified).width }
         let available = proposal.width ?? (ideals.reduce(0, +) + spacing * CGFloat(max(0, ideals.count - 1)))
-        if Self.fitsInOneRow(ideals: ideals, available: available, spacing: spacing, minScale: rowScale) {
-            let column = Self.column(available: available, count: subviews.count, spacing: spacing)
-            let height = subviews.map { $0.sizeThatFits(ProposedViewSize(width: column, height: nil)).height }.max() ?? 0
+        if Self.fitsInOneRow(ideals: ideals, available: available, spacing: spacing, minScale: rowScale, weights: weights) {
+            let columns = Self.columns(available: available, count: subviews.count, spacing: spacing, weights: weights)
+            let height = zip(subviews, columns).map { subview, column in
+                subview.sizeThatFits(ProposedViewSize(width: column, height: nil)).height
+            }.max() ?? 0
             return CGSize(width: available, height: height)
         }
         let heights = subviews.map { $0.sizeThatFits(ProposedViewSize(width: available, height: nil)).height }
@@ -50,10 +65,10 @@ struct ActionTilesLayout: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let ideals = subviews.map { $0.sizeThatFits(.unspecified).width }
-        if Self.fitsInOneRow(ideals: ideals, available: bounds.width, spacing: spacing, minScale: rowScale) {
-            let column = Self.column(available: bounds.width, count: subviews.count, spacing: spacing)
+        if Self.fitsInOneRow(ideals: ideals, available: bounds.width, spacing: spacing, minScale: rowScale, weights: weights) {
+            let columns = Self.columns(available: bounds.width, count: subviews.count, spacing: spacing, weights: weights)
             var x = bounds.minX
-            for subview in subviews {
+            for (subview, column) in zip(subviews, columns) {
                 subview.place(at: CGPoint(x: x, y: bounds.minY),
                               proposal: ProposedViewSize(width: column, height: bounds.height))
                 x += column + spacing
