@@ -52,12 +52,12 @@
         {
           "symbol": "person.crop.circle.badge.checkmark",
           "title": {
-            "ja": "ログアウトしたら、開いていた画面も閉じます",
-            "en": "Signing out closes what you had open"
+            "ja": "ログアウトしたら、ホームで開いていた写真も閉じます",
+            "en": "Signing out closes photos opened on Home"
           },
           "detail": {
-            "ja": "アカウントを切り替えたあとに、前の人が開いていた写真や旅行プランが残らないようにしました。",
-            "en": "Photos and trip plans opened by the previous account no longer stay on screen after you switch accounts."
+            "ja": "アカウントを切り替えたあとに、前の人がホームとマイページで開いていた画面が残らないようにしました。",
+            "en": "Screens the previous account opened on Home and My Page no longer stay after you switch accounts."
           }
         }
       ]

@@ -1942,13 +1942,13 @@ struct RootView: View {
         // （ログインの確認が終わった nil → ID は「替わった」ではない）
         .onChange(of: auth.userId) { previous, userId in
             if previous != nil { cancelActivityWait() }
-            // 積んである画面に、前の人あての写真を残さない
+            // ホームとマイページに積んだ画面へ、前の人あての写真を残さない。
+            // 🔴 探すとマップはまだ閉じない: 探すを作り直すと、次に開いた画面を UI テストが読めなくなる
+            // （Mac の回で2回とも同じ・2026-12-28）。わけが分かるまで、前の版と同じ動きのままにする
             let owner = previous ?? stackOwner, byExpiry = auth.signedOutByExpiry
             func resets(rootOnScreen: Bool) -> Bool {
                 TabRouter.resetsStack(owner: owner, to: userId, byExpiry: byExpiry, rootOnScreen: rootOnScreen)
             }
-            if resets(rootOnScreen: tabRouter.searchRootOnScreen) { resetStack(.search) }
-            if resets(rootOnScreen: tabRouter.mapRootOnScreen) { resetStack(.map) }
             if resets(rootOnScreen: tabRouter.myPageRootOnScreen) { resetStack(.mypage) }
             if resets(rootOnScreen: tabRouter.homeRootOnScreen) {
                 Task {
