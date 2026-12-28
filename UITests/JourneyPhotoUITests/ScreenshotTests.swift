@@ -6260,20 +6260,22 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertTrue(join.waitForExistence(timeout: 10), "「自分の写真を入れる」が出ない")
         let photos = app.descendants(matching: .any).matching(identifier: "tripBook.photo")
         XCTAssertTrue(photos.firstMatch.waitForExistence(timeout: 10), "あおの写真が並ばない")
-        XCTAssertEqual(photos.count, 2, "入れる前は、あおの2枚だけ")
+        // 写真は撮った人ごとに分かれ、下の方は送るまで並ばないことがあるので、枚数ではなく撮った人で見る
+        let mine = photos.matching(NSPredicate(format: "label CONTAINS %@", "わたし")).firstMatch
+        XCTAssertFalse(mine.exists, "入れる前なのに自分の写真が並んでいる")
         Thread.sleep(forTimeInterval: 1)
         shoot(app, "66g-旅行プラン（みんなの一冊・入れる前）")
         guard join.exists else { return }
         join.tap()
         let leave = app.buttons["tripBook.leave"].firstMatch
         XCTAssertTrue(leave.waitForExistence(timeout: 10), "入れたあとに「入れるのをやめる」が出ない")
-        XCTAssertEqual(photos.count, 4, "入れたあとは自分の2枚も並ぶ")
+        XCTAssertTrue(mine.waitForExistence(timeout: 5), "入れたあとに自分の写真が並ばない")
         Thread.sleep(forTimeInterval: 1)
         shoot(app, "66h-旅行プラン（みんなの一冊・入れたあと）")
         guard leave.exists else { return }
         leave.tap()
         XCTAssertTrue(app.buttons["tripBook.join"].firstMatch.waitForExistence(timeout: 10), "やめたあとに「入れる」へ戻らない")
-        XCTAssertEqual(photos.count, 2, "やめたあとは、あおの2枚だけ")
+        XCTAssertFalse(mine.exists, "やめたあとも自分の写真が残っている")
     }
 
     /// 旅行プランの会話の1通を通報する（2026-11-14・札 #597・審査ガイドライン 1.2）。見本（`-JPTripShareFixture`）の

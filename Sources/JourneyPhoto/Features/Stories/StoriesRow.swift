@@ -74,13 +74,11 @@ struct StoriesRow: View {
         // 🔴 **入れ物は中身が空にならない形にする**（2026-10-16 判断）。前は `Group` の中を `if` だけにして
         // いたので、読み込み中（輪の列を出さない間）は中身が無く、`Group` に付けた `.task` が一度も走らな
         // かった。読み込まない → `settled` が立たない → 輪の列がいつまでも出ない（1.1.5 でホームの
-        // ストーリーが消えた）。出さない間も高さ 0 の見えない1枚を置き、`.task` を必ず走らせる
+        // ストーリーが消えた）。ログインしていない間も高さ 0 の見えない1枚を置き、`.task` を必ず走らせる
         VStack(spacing: 0) {
-            // **読み込み中は輪の列を出さない**（板 Main の `showRings: !loading`）。ただし既に持っている
-            // 輪・送っている輪があれば出したまま（読み直しのたびに列を消すとちらつく・`showsRings`）
-            if auth.userId != nil,
-               Self.showsRings(settled: model.settled, hasRings: !model.stories.isEmpty,
-                                uploading: uploads.isBusy || posts.isBusy) {
+            // 2026-12-29 判断（板 StoriesRow「読み込んでいる間」）: **読み込み中から列を出す**（自分の輪と灰色の丸）。
+            // 前は読み終えてから出していて、下の写真が押し下げられた。どの形でも列の高さは同じ（`ringSizer`）
+            if auth.userId != nil {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: StoryRingMetrics.spacing) {
                         // **1人＝1つの輪。自分は先頭、未読 → 既読の順**（板 27・v2 StoryRings）
@@ -94,7 +92,11 @@ struct StoriesRow: View {
                         } else if ordered.mine == nil && ordered.others.isEmpty && model.loaded {
                             // **フォロー中の輪が無いとき**（v2 StoryRings の4つ目）。丸1つだけ置くと
                             // 何の列か分からないので、入口の行と「探す」への道を出す
-                            emptyRow.viewTypeBoundary()
+                            // 顔は 44 で輪より低いが、列の高さは読み込み中と同じにする（下の写真を動かさない）
+                            ZStack(alignment: .leading) {
+                                ringSizer.hidden()
+                                emptyRow.viewTypeBoundary()
+                            }
                         } else {
                             mineRing(ordered.mine).viewTypeBoundary()
                         }
@@ -105,6 +107,10 @@ struct StoriesRow: View {
                         if Self.offersRetry(settled: model.settled, loaded: model.loaded,
                                             hasRings: !model.stories.isEmpty) {
                             ringsRetry.viewTypeBoundary()
+                        }
+                        // 一覧を読み終えるまでは、人の輪の代わりに灰色の丸
+                        if Self.showsPlaceholders(settled: model.settled, hasRings: !model.stories.isEmpty) {
+                            ringPlaceholders.viewTypeBoundary()
                         }
                         ForEach(ordered.others) { story in
                             // **見たものは輪を落とす。** 全部同じ輪だと
@@ -615,10 +621,44 @@ struct StoriesRow: View {
         }
     }
 
-    /// 輪の列を出すか。**一覧の読み込みが一度終わるまでは出さない**（板 Main の `showRings: !loading`）。
-    /// 既に輪を持っている（読み直し中）・送っている輪があるなら出したまま（ちらつかせない）
-    nonisolated static func showsRings(settled: Bool, hasRings: Bool, uploading: Bool) -> Bool {
-        settled || hasRings || uploading
+    /// 灰色の丸を出すか。**一覧の読み込みが一度終わるまで**。輪を持っていれば（読み直し中）出さない
+    nonisolated static func showsPlaceholders(settled: Bool, hasRings: Bool) -> Bool {
+        !settled && !hasRings
+    }
+
+    /// 灰色の丸の数（板の4つ）
+    nonisolated static let placeholderCount = 4
+
+    /// 読み込み中の人の輪（丸と名前の棒）。0.3 秒より早く読めたら見せない（場所は初めから取る・`revealsLate`）
+    private var ringPlaceholders: some View {
+        HStack(alignment: .top, spacing: StoryRingMetrics.spacing) {
+            ForEach(0..<Self.placeholderCount, id: \.self) { _ in
+                ringSizer.hidden()
+                    .overlay(alignment: .top) {
+                        Circle().fill(WebTheme.surface4)
+                            .frame(width: StoryRingMetrics.size, height: StoryRingMetrics.size)
+                    }
+                    .overlay(alignment: .bottom) {
+                        Capsule().fill(WebTheme.surface4)
+                            .frame(width: 48, height: 10)
+                            .padding(.bottom, 2)
+                    }
+            }
+        }
+        .revealsLate()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(L("読み込み中", "Loading"))
+        .accessibilityIdentifier("stories.loading")
+    }
+
+    /// 輪1つと名前の大きさだけを取る見えない形。輪の列の高さを、読み込み中も、だれも載せていないときも同じにする
+    private var ringSizer: some View {
+        VStack(spacing: StoryRingMetrics.nameSpacing) {
+            Color.clear.frame(width: StoryRingMetrics.size, height: StoryRingMetrics.size)
+            ringName(L("あなた", "You"), color: Color.clear)
+        }
+        .frame(width: StoryRingMetrics.size)
+        .accessibilityHidden(true)
     }
 
     /// 小さな「もう一度」を出すか。**一度も一覧を読めていない（読み込みは終わった）ときだけ**（2026-11-30）。
@@ -653,7 +693,7 @@ struct StoriesRow: View {
         }
     }
 
-    /// 輪の列を出さない間に置く、高さ 0 の見えない1枚。**これが無いと入れ物が空になり、`.task` が走らない**
+    /// 輪の列を出さない間（ログインしていない）に置く、高さ 0 の見えない1枚。**これが無いと入れ物が空になり、`.task` が走らない**
     static var loadingAnchor: some View {
         Color.clear.frame(height: 0).accessibilityHidden(true)
     }
@@ -791,6 +831,7 @@ struct StoriesRow: View {
             ("StoriesRow.yearAgoRing", D.type { (v: V, p: YearAgoTrips.Pick?) in v.yearAgoRing(p) }),
             ("StoriesRow.emptyRow", D.type { (v: V) in v.emptyRow }),
             ("StoriesRow.ringsRetry", D.type { (v: V) in v.ringsRetry }),
+            ("StoriesRow.ringPlaceholders", D.type { (v: V) in v.ringPlaceholders }),
             ("StoriesRow.ringItem", D.type { (v: V, s: Story, n: String) in v.ringItem(story: s, count: 1, unseen: true, name: n) }),
             ("StoriesRow.plusBadge", D.type { (v: V) in v.plusBadge }),
         ]
@@ -806,9 +847,9 @@ final class StoriesViewModel: ObservableObject {
     private var siblingIndex: StorySiblingIndex?
     /// 一度でも一覧を読めたか（読み終える前に「輪が無い」の行を出さない・2026-10-14）
     @Published private(set) var loaded = false
-    /// 一度でも読み込みが終わったか（**取れなかった回も含む**）。終わるまで輪の列を出さない
-    /// （`StoriesRow.showsRings`）。取れなかった回も立てる——立てないと、圏外で開いた人に
-    /// 投稿の入口（自分の「＋」）がいつまでも出なかった（2026-10-16 判断）
+    /// 一度でも読み込みが終わったか（**取れなかった回も含む**）。終わるまで灰色の丸を出す
+    /// （`StoriesRow.showsPlaceholders`）。取れなかった回も立てる——立てないと、圏外で開いた人に
+    /// 灰色の丸がいつまでも残る
     @Published private(set) var settled = false
 
     /// その1本と**同じ投稿者の束**（輪の色は束ごとに決める——1本でも

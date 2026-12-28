@@ -95,14 +95,12 @@ final class StoryV2RingsFixTests: XCTestCase {
                        L("nagi のストーリー1本（見た）", "nagi's story, 1 item (seen)"))
     }
 
-    // MARK: - 41 読み込み中は輪の列を出さない
+    // MARK: - 41 読み込み中は灰色の丸を出す（2026-12-29・前は列ごと出さず、読み終えると下の写真がずれた）
 
-    func testRingsHideWhileFirstLoading() throws {
-        XCTAssertFalse(StoriesRow.showsRings(settled: false, hasRings: false, uploading: false),
-                       "読み込み中に輪の列が出る")
-        XCTAssertTrue(StoriesRow.showsRings(settled: false, hasRings: true, uploading: false),
-                      "持っている輪を読み直しのたびに消す（ちらつく）")
-        XCTAssertTrue(StoriesRow.showsRings(settled: false, hasRings: false, uploading: true))
-        XCTAssertTrue(StoriesRow.showsRings(settled: true, hasRings: false, uploading: false))
+    func testPlaceholdersOnlyWhileFirstLoading() throws {
+        XCTAssertTrue(StoriesRow.showsPlaceholders(settled: false, hasRings: false))
+        XCTAssertFalse(StoriesRow.showsPlaceholders(settled: false, hasRings: true), "持っている輪の横に灰色の丸が出る")
+        XCTAssertFalse(StoriesRow.showsPlaceholders(settled: true, hasRings: false), "読み終えても灰色の丸が残る")
+        XCTAssertEqual(StoriesRow.placeholderCount, 4)
     }
 }

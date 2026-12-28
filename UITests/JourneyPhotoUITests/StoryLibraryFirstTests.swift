@@ -66,7 +66,7 @@ final class StoryLibraryFirstTests: JPUITestCase {
         // 輪が無い形になる（run 1861 の大きい字: 「あなたのストーリー」は無く「ストーリーを追加」の1行があった）。どちらからでも開く
         let mine = app.buttons["あなたのストーリー"].firstMatch
         let emptyAdd = app.buttons["stories.empty.add"].firstMatch
-        // ストーリーの行は一覧を読み終えるまで出ない（`StoriesRow.showsRings`）。読み終えるのは遅くてもアプリの待ち
+        // 一覧を読み終えるまでは灰色の丸が並ぶ（`StoriesRow.showsPlaceholders`）。読み終えるのは遅くてもアプリの待ち
         // （`APIClient.requestTimeout` 20秒）が切れたとき。20 秒ちょうどで待つのをやめると、その境目で落ちた（run 1859）
         let ringDeadline = Date().addingTimeInterval(30)
         while Date() < ringDeadline, !mine.exists, !emptyAdd.exists { Thread.sleep(forTimeInterval: 0.5) }

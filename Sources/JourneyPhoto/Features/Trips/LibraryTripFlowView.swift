@@ -82,6 +82,8 @@ final class LibraryTripModel: ObservableObject {
     @Published private(set) var loaded = false
     /// 自分の投稿の撮影日（`YYYY-MM-DD`）と撮影地（`LibraryTrips.postedDays` の突き合わせ）
     @Published private(set) var posted: [LibraryTrips.PostedShot] = []
+    /// 旅の表紙の寸法（鍵は写真の id）。先頭の大きな写真を切らずに出すため、一覧を出す前にまとめて引く（あとから高さを変えない）
+    @Published private(set) var coverSizes: [String: TripBookReading.PixelSize] = [:]
     /// 引いた地名。鍵は `LibraryTrips.lookupKey`。**流れをまたいで控える**（`knownNames`）
     @Published private(set) var names: [String: String] = [:]
     /// 選び足しの画面を出している（二度押しで画面が重ならないように）
@@ -147,7 +149,9 @@ final class LibraryTripModel: ObservableObject {
         guard !loaded, !isLoading, PhotoLibrary.canRead(status) else { return }
         isLoading = true
         async let posted = myPhotos()
-        trips = await Self.findTrips(preloaded)
+        let found = await Self.findTrips(preloaded)
+        coverSizes = await Self.coverSizes(of: found)
+        trips = found
         preloaded = nil
         self.posted = LibraryTrips.postedShots(of: await posted)
         isLoading = false
@@ -164,8 +168,14 @@ final class LibraryTripModel: ObservableObject {
         // 出せなかったら何もしない（黙って探し直さない）
         guard presented else { return }
         isLoading = true
-        trips = await Self.findTrips()
+        let found = await Self.findTrips()
+        coverSizes = await Self.coverSizes(of: found)
+        trips = found
         isLoading = false
+    }
+
+    private static func coverSizes(of trips: [LibraryTrip]) async -> [String: TripBookReading.PixelSize] {
+        await PhotoLibrary.sizes(for: trips.compactMap { $0.cover?.id })
     }
 
     private static func findTrips(_ preloaded: [LibraryShot]? = nil) async -> [LibraryTrip] {
