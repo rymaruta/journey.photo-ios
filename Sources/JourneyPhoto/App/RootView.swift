@@ -22,6 +22,8 @@ struct RootView: View {
     @State private var signinMethodsWait: Task<Void, Never>?
     /// 「AI に頼む」の画面（札 #675）と、開くときに欄に入れる字
     @State private var showAsk = false
+    /// メニューの中（Pro の頁）から AI に頼むを押した。メニューが閉じ切ってから開く（閉じる途中に出すと、出ないことがある）
+    @State private var opensAskAfterMenu = false
     @State private var askPrefill: String?
     /// AI に頼むの会話（札 #678・2026-11-21 判断）。画面を閉じても手放さない（開き直すと続きが出る）。人が替わったら空にする。
     /// 2026-12-04 判断（札 #837）: `@StateObject` にしない（持つだけで、変わるたびの知らせを受けない）。`@StateObject` だと、
@@ -1148,14 +1150,19 @@ struct RootView: View {
         tabsWithSigninMethods
             .viewTypeBoundary()   // 型の境目（1.1.99 の起動で落ちた件・`viewTypeBoundary`）
             .onChange(of: tabRouter.askRequests) { _, _ in
-                showMenu = false
                 // 字は覗くだけ。受け取って消すのは AI の画面（回 1658: 全画面の中身が古い askPrefill（nil）で作られ、字が欄に入らなかった）
                 askPrefill = tabRouter.pendingAskText
                 #if DEBUG
                 // UI テストの事実取り（`-JPPreviewPullProbe`）: 開く頼みを受けた時刻を印にする（札 #837・2026-12-04）
                 if PreviewSession.pullProbe { DetailPullProbe.shared.mark("askTap", reset: true) }
                 #endif
-                showAsk = true
+                if showMenu, ModalProbe.isPresenting() {
+                    opensAskAfterMenu = true
+                    showMenu = false
+                } else {
+                    showMenu = false
+                    showAsk = true
+                }
             }
             .fullScreenCover(isPresented: $showAsk) {
                 let _ = DetailPullProbe.stamp("cover")
@@ -1462,7 +1469,13 @@ struct RootView: View {
             } message: { notice in
                 Text(notice.message)
             }
-            .sheet(isPresented: $showMenu, onDismiss: { tabRouter.menuSheetClosed() }) {
+            .sheet(isPresented: $showMenu, onDismiss: {
+                tabRouter.menuSheetClosed()
+                if opensAskAfterMenu {
+                    opensAskAfterMenu = false
+                    showAsk = true
+                }
+            }) {
                 NavigationStack { SiteMenuView() }
                     .sheetToasts(bottom: ToastPlacement.base)
             }

@@ -11,6 +11,11 @@ final class ProPageTests: XCTestCase {
         XCTAssertEqual(ProPageText.aiRemaining(0), "今月 あと 0回")
     }
 
+    /// AI に頼む行の回数は、Pro の1日の上限（札 #874 の4）
+    func testAskValue() {
+        XCTAssertEqual(ProPageText.askValue, "1日 \(AskLimits.proDay)回まで")
+    }
+
     /// 乗車券の値は選んでいる券面の名前。選んでいない・読めない値は既定の券面
     func testPassValue() {
         XCTAssertEqual(ProPageText.passValue(faceStyle: nil), PassTicketFaceStyle.mars.name)
@@ -25,7 +30,7 @@ final class ProPageTests: XCTestCase {
     /// 中黒で区切らない（画面の言葉の決まり）
     func testWordsHaveNoMiddleDot() {
         for w in [ProPageText.title, ProPageText.manage, ProPageText.featuresTitle, ProPageText.showTitle,
-                  ProPageText.aiTripTitle, ProPageText.passTitle, ProPageText.menuNote, ProPageText.trunkValue] {
+                  ProPageText.askValue, ProPageText.aiTripTitle, ProPageText.passTitle, ProPageText.menuNote, ProPageText.trunkValue] {
             XCTAssertFalse(w.contains("・") || w.contains("·"), w)
         }
     }

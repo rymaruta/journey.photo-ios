@@ -65,6 +65,8 @@ struct PhotoMapView: View {
     /// 行きたい場所の札に出す旅行プランの件数（板 18b）。**地図の本体では見張らない**（`@State` に置くだけ）
     /// ——件数が届くたびに地図ぜんぶを描き直さない。見張るのは札（`MapWishlistBar`）だけ
     @State private var tripPlans = TripPlansModel()
+    /// 旅行プランが1つ以上あるか（行きたい場所が無くても札を出す・`MapTripPlanCountLoader` が有無の替わり目だけ知らせる）
+    @State private var hasTripPlans = false
     /// 行きたい場所と旅行プランのシート（板 18c）。札のどちらの口から開いたか
     @State private var wishSheet: MapWishlistSheetText.Tab?
     @StateObject private var location = CurrentLocation()
@@ -161,7 +163,7 @@ struct PhotoMapView: View {
         }
         // 行きたい場所の札の旅行プランの件数（板 18b）。読むのはこの見えない部品だけ
         .background {
-            MapTripPlanCountLoader(plans: tripPlans, wants: !wishlist.spotIds.isEmpty)
+            MapTripPlanCountLoader(plans: tripPlans, hasWishes: !wishlist.spotIds.isEmpty, hasPlans: $hasTripPlans)
             // 前面に戻ったことを知るのも、この見えない部品だけ（地図の本体に見張らせない）
             MapReturnWatcher { if isOnScreen { refreshHere() } }
         }
@@ -1556,9 +1558,9 @@ struct PhotoMapView: View {
         .accessibilityLabel(label)
     }
 
-    /// 地図の下の「行きたい場所」の口を出すか: 地図を見ていて、行きたい場所があり、札が出ていないとき
+    /// 地図の下の行きたい場所と旅行プランの札を出すか: どちらかが1つ以上あり、ピンの札が出ていないとき
     private var showsWishlistLink: Bool {
-        MapWishlistLink.shows(wishCount: wishlist.spotIds.count, cardShown: shownCard != nil)
+        MapWishlistLink.shows(wishCount: wishlist.spotIds.count, hasPlans: hasTripPlans, cardShown: shownCard != nil)
     }
 
     /// 行きたい場所と旅行プランの札（板 18b・`MapWishlistBar`）。行き先はここで作る
@@ -2404,13 +2406,24 @@ struct MapPinSkeleton: View {
 /// 地図の下の「行きたい場所」の口（2026-11-12・案 第10章。2026-12-20 に板 18b の2つの口 `MapWishlistBar` にした）。
 /// 出す決まりと文（試験で見る）
 enum MapWishlistLink {
-    static func shows(wishCount: Int, cardShown: Bool) -> Bool {
-        wishCount > 0 && !cardShown
+    /// 行きたい場所も旅行プランも無いときは出さない（2026-12-28 判断・札 #874 の1。前は行きたい場所が無いと、旅行プランがあっても出なかった）
+    static func shows(wishCount: Int, hasPlans: Bool, cardShown: Bool) -> Bool {
+        (wishCount > 0 || hasPlans) && !cardShown
+    }
+
+    /// 旅行プランの件数を読むか。`knownNone` は、1つも無いと少し前に読めている（`TripPlanMemory.knowsNone`）
+    static func readsPlans(hasWishes: Bool, hasPlans: Bool, knownNone: Bool) -> Bool {
+        hasWishes || hasPlans || !knownNone
     }
 
     /// 左の口の字（板 18b「行きたい場所 12」）
     static func title(count: Int) -> String {
         L("行きたい場所 \(count)", "Wishlist \(count)")
+    }
+
+    /// 旅行プランの側の題（シートの切り替えと、行きたい場所が無いときの札）
+    static func planTitle(count: Int) -> String {
+        L("旅行プラン \(count)", "Trip plans \(count)")
     }
 
     static func wishAccessibility(count: Int) -> String {

@@ -402,4 +402,17 @@ final class TripPlanMemoryTests: XCTestCase {
         XCTAssertFalse(memory.isFresh(revision: 0, now: now.addingTimeInterval(61)))
         XCTAssertFalse(memory.isFresh(revision: 1, now: now), "ほかの画面で書き換えたのに読み直さない")
     }
+
+    /// 「1つも無い」と読めていれば、マップを開くたびには聞き直さない（札 #874 の1）
+    func testKnowsThereAreNoPlans() {
+        let memory = TripPlanMemory(), now = Date(timeIntervalSince1970: 1_800_000_000)
+        memory.use("a")
+        XCTAssertFalse(memory.knowsNone(revision: 0, now: now), "読めていないのに「無い」と決めた")
+        memory.adopt([], ticket: memory.ticket(revision: 0), now: now)
+        XCTAssertTrue(memory.knowsNone(revision: 0, now: now.addingTimeInterval(599)))
+        XCTAssertFalse(memory.knowsNone(revision: 0, now: now.addingTimeInterval(601)), "ほかの端末で作った分がいつまでも出ない")
+        XCTAssertFalse(memory.knowsNone(revision: 1, now: now))
+        memory.adopt([plan("a1")], ticket: memory.ticket(revision: 0), now: now)
+        XCTAssertFalse(memory.knowsNone(revision: 0, now: now), "作ったばかりのプランを見落とした")
+    }
 }

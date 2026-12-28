@@ -7863,6 +7863,16 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertTrue(app.buttons["proPage.pass"].firstMatch.exists, "Pro の頁に特別な乗車券の行が無い")
         waitUntilStill(manage)
         shoot(app, "102p-Pro の頁（18m）")
+        // AI に頼むの行（札 #874 の4）: メニューが閉じてから、上の帯と同じ全画面が開く
+        let ask = app.buttons["proPage.ask"].firstMatch
+        guard ask.exists, ask.isHittable else { return XCTFail("Pro の頁に「AI に頼む」の行が無い") }
+        XCTAssertGreaterThanOrEqual(ask.frame.height, 44, "Pro の頁の「AI に頼む」が 44pt 未満")
+        ask.tap()
+        let close = app.buttons["ask.close"].firstMatch
+        guard close.waitForExistence(timeout: 15) else { return XCTFail("Pro の頁の「AI に頼む」を押しても AI の画面が開かない") }
+        close.tap()
+        XCTAssertTrue(menu.waitForExistence(timeout: 10), "AI の画面を閉じても元の画面に戻らない")
+        XCTAssertFalse(manage.exists, "メニューが閉じずに残っている")
     }
 
     /// 「サインインの方法」（札 #601・2026-11-23 owner）。設定の「アカウント」の行 → 画面 → 「解除」→ 確かめ → 解除した後。
@@ -8802,6 +8812,30 @@ final class ScreenshotTests: JPUITestCase {
         allPlans.tap()
         XCTAssertTrue(app.navigationBars["旅行プラン"].firstMatch.waitForExistence(timeout: 20),
                       "シートから旅行プランの一覧が開かない")
+    }
+
+    /// **行きたい場所が無くても、旅行プランがあればマップに札が出る**（札 #874 の1・2026-12-28）。
+    /// 口は1つで「旅行プラン 3」。押すとシートの旅行プランの側が開く
+    func testCapturesMapPlansOnlyBar() {
+        let app = launchTrunk(["-JPTripPlanFixture", "YES"])
+        defer { app.terminate() }
+        let tabBar = app.tabBars.firstMatch
+        guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 3 else {
+            return unreached(app, "下のタブ")
+        }
+        tabBar.buttons.element(boundBy: 3).tap()
+        answerLocationPrompt()
+        let plans = app.buttons["map.tripPlans"].firstMatch
+        guard plans.waitForExistence(timeout: 25) else { return XCTFail("旅行プランがあるのに、マップに札が出ない") }
+        XCTAssertFalse(app.buttons["map.wishlist"].firstMatch.exists, "行きたい場所が無いのに、その口が出ている")
+        XCTAssertTrue(plans.label.contains("旅行プラン 3件"), "旅行プランの件数が見本の3件でない: \(plans.label)")
+        XCTAssertGreaterThanOrEqual(plans.frame.height, 44, "旅行プランの口が 44pt 未満")
+        waitUntilStill(plans)
+        shoot(app, "13w2-マップ（旅行プランだけの札）")
+        plans.tap()
+        let allPlans = app.buttons["map.wishSheet.allPlans"].firstMatch
+        XCTAssertTrue(allPlans.waitForExistence(timeout: 20), "札を押してもシートの旅行プランの側が開かない")
+        XCTAssertEqual(app.buttons.matching(identifier: "map.wishSheet.plan").count, 3, "シートに見本の旅行プラン3件が並ばない")
     }
 
     /// **はじめてのいいね**（お知らせ・`-JPPreviewFirstReaction`・2026-11-08・案 A）。見本の行は必ず出るが、
