@@ -12,33 +12,24 @@ import SwiftUI
 /// 一律の「読み込めませんでした」は使わない（「プランが見つかりません」の上に「読み込めませんでした」と
 /// 出て意味が合わず、「◯◯を読み込めませんでした」の上では同じ言葉が2度並んだ・確かめ役の指摘）。
 /// 印は赤（`danger`）にしない。読めないのは人の誤りではない。
-///
-/// **マイページは見た目を変えない（owner の決まり）**: `look: .classic` で 2026-11-12 より前の形
-/// （三角の印・見出しは渡したときだけ）のまま出す
+/// 2026-12-28: マイページだけに残していた三角の印の形（`.classic`）は消した。どの画面もこの1つの形
 struct ErrorBanner: View {
-    /// 見た目の版
-    enum Look: Equatable {
-        /// 第2章の形（丸に「!」・見出しを必ず出す）
-        case standard
-        /// 2026-11-12 より前の形（三角・見出しは任意）。マイページだけ
-        case classic
-    }
-
     var title: String?
     let message: String
     var retry: (() -> Void)?
     /// 読み直している最中（「もう一度試す」を止める。続けて押すと古い答えが新しい答えを上書きする）
     var isBusy = false
-    var look: Look = .standard
+    /// 「もう一度」をガラスの札にする（ストーリーの閲覧画面）
+    var glassRetry = false
     /// 「もう一度試す」の道しるべ（UI テスト）。渡さなければ付けない
     var retryIdentifier: String?
 
-    init(title: String? = nil, message: String, isBusy: Bool = false, look: Look = .standard,
+    init(title: String? = nil, message: String, isBusy: Bool = false, glassRetry: Bool = false,
          retryIdentifier: String? = nil, retry: (() -> Void)? = nil) {
         self.title = title
         self.message = message
         self.isBusy = isBusy
-        self.look = look
+        self.glassRetry = glassRetry
         self.retryIdentifier = retryIdentifier
         self.retry = retry
     }
@@ -72,25 +63,12 @@ struct ErrorBanner: View {
     }
 
     var body: some View {
-        switch look {
-        case .standard:
-            let text = Self.resolvedText(title: title, message: message, fallbackMessage: Self.defaultMessage)
-            StateLayout {
-                JPStateIcon(symbol: JPStateIcon.failed)
-                StateTitle(text: text.title)
-                StateMessage(text: text.message)
-                retryButton
-            }
-        case .classic:
-            StateLayout {
-                Image(systemName: "exclamationmark.triangle")
-                    .font(.title2)
-                    .foregroundStyle(WebTheme.faint)
-                    .accessibilityHidden(true)
-                if let title { StateTitle(text: title) }
-                StateMessage(text: message)
-                retryButton
-            }
+        let text = Self.resolvedText(title: title, message: message, fallbackMessage: Self.defaultMessage)
+        StateLayout {
+            JPStateIcon(symbol: JPStateIcon.failed)
+            StateTitle(text: text.title)
+            StateMessage(text: text.message)
+            retryButton
         }
     }
 
@@ -100,10 +78,10 @@ struct ErrorBanner: View {
             Group {
                 // 渡されない回は付けない（空の道しるべで、外側に付けたものを消さない）
                 if let retryIdentifier {
-                    RetryButton(isBusy: isBusy, action: retry)
+                    RetryButton(isBusy: isBusy, glass: glassRetry, action: retry)
                         .accessibilityIdentifier(retryIdentifier)
                 } else {
-                    RetryButton(isBusy: isBusy, action: retry)
+                    RetryButton(isBusy: isBusy, glass: glassRetry, action: retry)
                 }
             }
             .padding(.top, JPSpace.xs)
@@ -196,8 +174,9 @@ struct EmptyState: View {
     }
 }
 
-/// 状態の表示の並べ方（中央・間 12・外の余白 24）。`EmptyState`・`ErrorBanner` が同じ形で出す
-private struct StateLayout<Content: View>: View {
+/// 状態の表示の並べ方（中央・間 12・外の余白 24）。`EmptyState`・`ErrorBanner` が同じ形で出す。
+/// 間に別の物を挟む画面（探すの0件の「もしかして」）は、この3つの部品で組む
+struct StateLayout<Content: View>: View {
     let content: Content
 
     init(@ViewBuilder content: () -> Content) {
@@ -212,7 +191,7 @@ private struct StateLayout<Content: View>: View {
 }
 
 /// 状態の見出し（明朝 20・白・2 行まで）
-private struct StateTitle: View {
+struct StateTitle: View {
     let text: String
 
     var body: some View {
@@ -226,7 +205,7 @@ private struct StateTitle: View {
 }
 
 /// 状態の説明（本文 15・text-2・切り詰めず折り返す）
-private struct StateMessage: View {
+struct StateMessage: View {
     let text: String
 
     var body: some View {
@@ -249,6 +228,8 @@ private struct StateMessage: View {
 struct RetryButton: View {
     var isBusy = false
     var compact = false
+    /// ガラスの札（ストーリーの閲覧画面の読めなかった写真）
+    var glass = false
     let action: () -> Void
 
     var body: some View {
@@ -271,6 +252,16 @@ struct RetryButton: View {
                 .padding(.horizontal, JPSpace.s)
                 .frame(minHeight: 30)
                 .background(Color.white.opacity(0.12), in: Capsule())
+        } else if glass {
+            HStack(spacing: 6) {
+                Image(systemName: "arrow.clockwise")
+                Text(Labels.Common.retry)
+            }
+            .font(JPFont.bodyEmphasis)
+            .foregroundStyle(Color.white)
+            .padding(.horizontal, 18)
+            .frame(minHeight: JPHeight.secondaryButton)
+            .jpGlass(in: Capsule(), border: 0)
         } else {
             Text(Labels.Common.retry)
                 .font(JPFont.bodyEmphasis)

@@ -1,6 +1,6 @@
 import Foundation
 
-/// 保存した写真（`SavedPhotosView`・マイページの「お気に入り」タブ）と
+/// 保存した写真（マイページの「保存」タブ）と
 /// いいねした写真（`FavoritesView`）を、ID から写真に引き当てる決まり。
 ///
 /// いいねした写真の ID は `FavoritesStore.listedIds(server:)`——サーバーの一覧

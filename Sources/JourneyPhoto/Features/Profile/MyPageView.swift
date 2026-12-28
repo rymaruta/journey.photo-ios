@@ -29,8 +29,8 @@ struct MyPageView: View {
     @State private var feedFailed = false
     /// 「お気に入り」タブに出す保存の ID。**描画のたびに `savedPhotos.ids` を
     /// 読まない**——詳細でしおりを外した瞬間に `ForEach` から元の
-    /// `NavigationLink` が消え、**見ている詳細が閉じる**（`SavedPhotosView`・
-    /// `FavoritesView` と同じ理由）。取り直すのは戻ってきたとき・タブを開いたとき・
+    /// `NavigationLink` が消え、**見ている詳細が閉じる**
+    /// （`FavoritesView` と同じ理由）。取り直すのは戻ってきたとき・タブを開いたとき・
     /// 引き当て先を読み終えたとき（`refreshSavedIds`）。
     /// 写真の束ではなく ID を控えるのは、投稿を閉じた合図などで `model.photos`
     /// が読み直されても、控えた ID のぶんは引き当て直せるように
@@ -949,8 +949,8 @@ struct MyPageView: View {
     /// 保存した写真の格子（空・読み込み中・失敗の形も）
     @ViewBuilder
     private var savedPhotosArea: some View {
-        // ブロック・通報した人の写真を落とす（`FavoritesView`・`SavedPhotosView` と同じ）
-        // **先に公開一覧を絞ってから引き当てる**（`SavedPhotosView` と同じ順）。引き当ててから
+        // ブロック・通報した人の写真を落とす（`FavoritesView` と同じ）
+        // **先に公開一覧を絞ってから引き当てる**。引き当ててから
         // 絞ると、公開一覧の古い写しが先に当たって落ち、自分の非公開の写し（新しい方）が
         // 使われずに、非公開にした自分の写真が保存から消えた
         // 計算は控えから（入力が変わったときだけ計算し直す・`MyPageTabMemo`）
@@ -963,16 +963,17 @@ struct MyPageView: View {
                 JPLoadingState(kind: .grid)
             case .none:
                 // 2026-10-16: 保存は写真の詳細のしおりから。写真に出会う所（ホーム）へ1手
-                // マイページは見た目を変えない（owner・2026-11-12 第2章）: 空は印なし
-                EmptyState(icon: nil, message: SavedPhotosView.emptyMessage,
+                EmptyState(icon: "bookmark", title: MyPageEmpty.savedTitle, message: MyPageEmpty.savedMessage,
                            actionTitle: MyPageEmpty.browseTitle, actionIdentifier: "mypage.emptySaved") {
                     tabRouter.openHome()
                 }
             case .nothingShown:
-                EmptyState(icon: nil, message: LikedPhotos.nothingShownMessage)
+                EmptyState(icon: "bookmark", title: LikedPhotos.nothingShownMessage, message: MyPageEmpty.savedGoneMessage,
+                           actionTitle: MyPageEmpty.browseTitle, actionIdentifier: "mypage.savedGone") {
+                    tabRouter.openHome()
+                }
             case .unresolved:
-                // マイページは見た目を変えない（owner・2026-11-12 第2章）: 失敗は前の形（三角・見出しは渡したときだけ）
-                ErrorBanner(message: SavedPhotosView.unresolvedMessage, look: .classic) {
+                ErrorBanner(title: MyPageEmpty.savedFailedTitle, message: Labels.Common.checkConnection) {
                     Task {
                         await loadFeed()
                         await model.load(for: auth.userId)
@@ -981,7 +982,7 @@ struct MyPageView: View {
             }
         } else {
             // 保存は他人の写真と自分の写真が混ざる。公開一覧から引き当てた写真だけ
-            // 個別ページが在る（`LikedPhotos.fromPublicFeed`・`SavedPhotosView` と同じ）
+            // 個別ページが在る（`LikedPhotos.fromPublicFeed`）
             let isPublic = LikedPhotos.fromPublicFeed(publicPool)
             // 板 v2 MyPage（保存）: 投稿と同じ 3 列・縦長 4:5 の格子と、何の一覧かの一行
             LazyVGrid(columns: columns, spacing: ProfileV2.gridSpacing) {
@@ -1067,19 +1068,18 @@ struct MyPageView: View {
                 JPLoadingState(kind: .rows)
                     .padding(.horizontal, ProfileV2.gutter)
             case .couldNotLoad:
-                // 2026-11-30 判断: 文は下の「もう一度試す」と合わせる（前は「引き下げて読み直してください」）。形は古いまま
-                ErrorBanner(message: official.phase == .current ? Labels.Common.loadFailedCheckConnection : WishSpotIndexText.failedMessage,
-                            isBusy: isReloading || official.phase == .retrying, look: .classic) {
+                // 地図とシートの行きたい場所と同じ失敗の形
+                WishPlacesError(phase: official.phase, isLoadingPhotos: isReloading) {
                     Task { await reloadAll() }
                 }
             case .empty:
                 // v2 WishlistTab B1: 何が無いか（明朝の見出し）→ どうすれば埋まるか → 一手
                 // 2026-10-16: 見出しと本文で「まだありません」を重ねない（本文は「どうすれば埋まるか」だけ）
-                EmptyState(icon: nil, title: L("行きたい場所はまだありません", "No places yet"),
-                           message: MyPageEmpty.wishlistMessage)
-                // 板 WishlistTab の B1（空）の「撮影スポットを探す」
-                FindSpotsButton()
-                    .frame(maxWidth: .infinity)
+                EmptyState(icon: "flag", title: L("行きたい場所はまだありません", "No places yet"),
+                           message: MyPageEmpty.wishlistMessage,
+                           actionTitle: FindSpotsButton.title, actionIdentifier: FindSpotsButton.identifier) {
+                    tabRouter.openMap()
+                }
             case .list:
                 // 先頭に「この中から旅行プランを作る」（2026-12-11 札 #875・12-02 の決定）。押すと行きたい場所を全部選んだ状態で
                 // 日付の画面（ホームの先頭の旅行プランの札と同じ行き先・押す回数 1）。写真のある画面の主ボタン＝白
@@ -1521,7 +1521,13 @@ struct MyPageView: View {
         let cardBelow = ProfileSections.failureCardShown(tab: tab, saved: savedEmptyState, wishlist: wishlistState)
         // **読み直しの失敗は、格子の上に再試行つきで出す**（格子は残す）
         if !cardBelow, let reloadError = model.reloadError {
-            ErrorBanner(message: reloadError, look: .classic) { Task { await model.load(for: auth.userId) } }
+            // 一部だけ読めない回の共通の帯（写真は残っているので、真ん中の失敗にしない）
+            let text = ErrorBanner.resolvedText(title: nil, message: reloadError, fallbackMessage: Labels.Common.checkConnection)
+            JPStateBand(kind: .partial, title: text.title, message: text.message, isBusy: model.isLoading,
+                        actionIdentifier: "mypage.reloadRetry", stacksWhenNarrow: true) {
+                Task { await model.load(for: auth.userId) }
+            }
+            .padding(.horizontal, ProfileV2.gutter)
         }
         if let action = model.actionMessage {
             // **一覧の代わりではなく、一覧に添える。**
@@ -1557,7 +1563,7 @@ struct MyPageView: View {
             // **写真の有無とは無関係。** 保存は他人の写真にもする
             favoritesArea
         } else if let error = model.errorMessage {
-            ErrorBanner(message: error, look: .classic) { Task { await model.load(for: auth.userId) } }
+            ErrorBanner(message: error) { Task { await model.load(for: auth.userId) } }
             // **旅の記録のタブでは、共同アルバム・旅行プランの札を残す**（2026-10-07 判断）。
             // どちらも自分の写真の読み込みと無関係なのに、最初の読み込みの失敗で入口ごと消えていた
             if tab == .trips {
@@ -1579,8 +1585,7 @@ struct MyPageView: View {
             if draftCount > 0 {
                 LazyVGrid(columns: columns, spacing: ProfileV2.gridSpacing) { draftsTile }
             }
-            // マイページは見た目を変えない（owner・2026-11-12 第2章）: 空は印なし
-            EmptyState(icon: nil, message: L("まだ写真がありません", "No photos yet"),
+            EmptyState(title: L("まだ写真がありません", "No photos yet"), message: MyPageEmpty.postsMessage,
                        actionTitle: MyPageEmpty.postTitle, actionIdentifier: "mypage.emptyPost") {
                 tabRouter.openPost(.photo)
             }
@@ -2200,11 +2205,26 @@ final class MyPageViewModel: ObservableObject {
 enum MyPageEmpty {
     /// 投稿0枚の次の一手（下の「投稿」の「写真を投稿」と同じ語）
     static var postTitle: String { L("写真を投稿する", "Post a photo") }
+    /// 投稿0枚の本文
+    static var postsMessage: String {
+        L("最初の1枚を投稿すると、ここに並びます。", "Post your first photo and it shows up here.")
+    }
+    /// 保存0枚の見出しと本文
+    static var savedTitle: String { L("保存した写真はまだありません", "No saved photos yet") }
+    static var savedMessage: String {
+        L("写真の詳細で保存の印を押すと、ここに入ります。", "Tap Save on a photo to keep it here.")
+    }
+    /// 保存はあるのに、出せる写真が1枚も無い（消された、非公開になった、ブロックした人の写真だけ）
+    static var savedGoneMessage: String {
+        L("保存した写真は、削除されたか、見られなくなっています。", "The photos you saved were removed or are no longer available.")
+    }
+    /// 保存はあるのに、引き当て先を読めなかった（「まだありません」と言うと、保存が消えたように読める）
+    static var savedFailedTitle: String { L("保存した写真を読み込めませんでした", "Couldn't load your saved photos") }
     /// 保存0枚の次の一手（写真に出会うホームへ）
     static var browseTitle: String { L("写真を見に行く", "Browse photos") }
     /// 行きたい場所0件の本文。見出しが「まだありません」と言うので、ここは埋め方だけ
     static var wishlistMessage: String {
-        L("観光スポットの画面で「行きたい」を押すと、ここに並びます",
+        L("観光スポットの画面で「行きたい」を押すと、ここに並びます。",
           "Tap “Want to go” on a place to add it here.")
     }
 }

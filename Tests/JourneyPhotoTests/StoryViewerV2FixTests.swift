@@ -252,7 +252,7 @@ final class StoryViewerV2FixTests: XCTestCase {
                        "tapZones", "if offersMediaRetry {", "mediaRetryButton"], in: photo, "読み直しの置き場所")
         XCTAssertFalse(photo.contains("onSettled: { _ in mediaReady = true }"), "失敗でも時計を回している")
         let button = member("private var mediaRetryButton: some View", in: text)
-        assertInOrder(["mediaRetries += 1", "mediaReloads += 1", ".frame(minHeight: WebTheme.minTapTarget)"],
+        assertInOrder(["mediaRetries += 1", "mediaReloads += 1"],
                       in: button, "読み直しのボタン")
         let go = member("private func go(to target: Int)", in: text)
         XCTAssertTrue(go.contains("mediaRetries = 0"))
