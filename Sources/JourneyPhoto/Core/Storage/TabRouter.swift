@@ -387,3 +387,24 @@ final class TabRouter: ObservableObject {
         }
     }
 }
+
+/// 人が替わったときに作り直す札の控え（2026-12-28）。
+///
+/// 🔴 **前に出ていない札の積み重ねは、その場で作り直さない。** 観光スポットの頁を積んだままの「探す」を、ホームでログアウト
+/// した瞬間に作り直すと、次に「探す」を押したあと画面を読めなくなった（Mac の回 52274765250）。
+/// 前からある2か所（`takeHomeRootReset`、`resetsMapStack`）と同じく、札が前にあるときだけ作り直す
+struct StackResets<Tab: Hashable> {
+    private(set) var waiting: Set<Tab> = []
+
+    /// 作り直しを頼む。いま前に出ていれば true（その場で作り直す）、出ていなければ控える
+    mutating func ask(_ tab: Tab, selected: Tab) -> Bool {
+        guard tab != selected else { return true }
+        waiting.insert(tab)
+        return false
+    }
+
+    /// 札が前に出た。控えてあれば true（1回だけ）
+    mutating func arrive(at tab: Tab) -> Bool {
+        waiting.remove(tab) != nil
+    }
+}

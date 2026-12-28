@@ -58,6 +58,8 @@ struct RootView: View {
     @State private var stackOwner: String?
     /// ホームの積み重ねを根まで戻すときに替える（`TabRouter.takeHomeRootReset`・`resetsStack`）
     @State private var homeStackId = 0
+    /// 人が替わったあと、前に出たときに作り直す札（`StackResets`）
+    @State private var stackResets = StackResets<Tab>()
     @State private var unread = 0
     /// 留守の間に届いたもの（`AwayDigest`・頁32 下の案5）。ホームの上に1回だけ出す札
     @State private var awayDigest: AwayDigest?
@@ -1367,6 +1369,9 @@ struct RootView: View {
     private var tabsWithWhatsNew: some View {
         tabs
             .viewTypeBoundary()   // 型の境目（1.1.99 の起動で落ちた件・`viewTypeBoundary`）
+        .onChange(of: selection) { _, now in
+            if stackResets.arrive(at: now) { rebuildStack(now) }
+        }
         // 「新しくなったこと」の項目 → ホームの札へ
         .onChange(of: tabRouter.homeRequests) { _, _ in
             // シートを閉じる前に見る（シートの中から来た回はホームの位置を残す）
@@ -1832,6 +1837,21 @@ struct RootView: View {
         selection = tab
     }
 
+    /// 札の積み重ねを根から作り直す。**前に出ていない札は、前に出たときに**（`StackResets`）
+    private func resetStack(_ tab: Tab) {
+        if stackResets.ask(tab, selected: selection) { rebuildStack(tab) }
+    }
+
+    private func rebuildStack(_ tab: Tab) {
+        switch tab {
+        case .home: homeStackId += 1
+        case .search: searchStackId += 1
+        case .map: mapStackId += 1
+        case .mypage: myPageStackId += 1
+        case .post: break
+        }
+    }
+
     /// 下の札（`TabView` と5つの札の中身）。上の修飾子（`tabsBase`）とは型の境目で切る（1.1.99 の起動で落ちた件）
     private var tabBar: some View {
         // **同じ札をもう一度押したことを拾う。** `$selection` のままだと
@@ -1927,15 +1947,15 @@ struct RootView: View {
             func resets(rootOnScreen: Bool) -> Bool {
                 TabRouter.resetsStack(owner: owner, to: userId, byExpiry: byExpiry, rootOnScreen: rootOnScreen)
             }
-            if resets(rootOnScreen: tabRouter.searchRootOnScreen) { searchStackId += 1 }
-            if resets(rootOnScreen: tabRouter.mapRootOnScreen) { mapStackId += 1 }
-            if resets(rootOnScreen: tabRouter.myPageRootOnScreen) { myPageStackId += 1 }
+            if resets(rootOnScreen: tabRouter.searchRootOnScreen) { resetStack(.search) }
+            if resets(rootOnScreen: tabRouter.mapRootOnScreen) { resetStack(.map) }
+            if resets(rootOnScreen: tabRouter.myPageRootOnScreen) { resetStack(.mypage) }
             if resets(rootOnScreen: tabRouter.homeRootOnScreen) {
                 Task {
                     // ホームは作り直すとすぐ一覧を読むので、前の人の口が外れてから
                     if userId == nil { await environment.gallery.previousRestrictedLoaderGone() }
                     // 待つ間に根へ戻っていれば、見えている根は作り直さない（根が自分で読み直す）
-                    if !tabRouter.homeRootOnScreen { homeStackId += 1 }
+                    if !tabRouter.homeRootOnScreen { resetStack(.home) }
                 }
             }
             stackOwner = TabRouter.stackOwner(owner, to: userId, byExpiry: byExpiry)

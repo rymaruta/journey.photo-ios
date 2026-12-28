@@ -84,6 +84,16 @@ final class TabRouterTests: XCTestCase {
         XCTAssertNil(change("a", nil, false).1, "自分で抜けたあとは誰の画面でもない")
     }
 
+    /// 🔴 前に出ていない札は、前に出たときに1回だけ作り直す（見えないまま作り直すと、次に開いた画面が読めなくなった）
+    func testHiddenTabIsRebuiltOnceWhenItComesForward() async {
+        var resets = StackResets<RootView.Tab>()
+        XCTAssertTrue(resets.ask(.home, selected: .home), "前にある札を作り直さない")
+        XCTAssertFalse(resets.ask(.search, selected: .home), "見えていない札をその場で作り直した")
+        XCTAssertFalse(resets.arrive(at: .map))
+        XCTAssertTrue(resets.arrive(at: .search), "前に出ても前の人の画面のまま")
+        XCTAssertFalse(resets.arrive(at: .search), "開くたびに作り直す")
+    }
+
     /// 下の札と合図の対応。取り違えると「マップ」でホームが上へ飛ぶ
     func testTabsMapToTheirReselectSignal() async {
         XCTAssertEqual(RootView.Tab.home.reselectable, .home)
