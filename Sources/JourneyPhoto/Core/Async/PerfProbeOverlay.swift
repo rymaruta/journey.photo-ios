@@ -52,6 +52,7 @@ final class PerfStallWatcher: NSObject {
         PerfMainSampler.shared.start()
         // body を評価し直した理由（`_printChanges` の出力）を数える（2026-11-14 札 #594）
         PerfChangeLog.start()
+        PlaceListProbe.shared.start()
         #endif
         let link = CADisplayLink(target: self, selector: #selector(tick(_:)))
         link.add(to: .main, forMode: .common)
@@ -179,7 +180,7 @@ final class PerfMainSampler: @unchecked Sendable {
             let line = PerfMainTrace.line(ms: Int((sent - origin) * 1000),
                                           timelineMs: Int(((sent - PerfRecorder.shared.origin) * 1000).rounded()),
                                           wall: sentWall,
-                                          pingMs: ping, counts: PerfRecorder.shared.sampleCounts(),
+                                          pingMs: ping, counts: PerfRecorder.shared.sampleCounts() + "," + PlaceListProbe.shared.summary(),
                                           frames: captureFrames() ?? []) + "\n"
             handle.write(Data(line.utf8))
             lines += 1
@@ -251,7 +252,7 @@ final class PerfMainSampler: @unchecked Sendable {
     }
 
     /// 「画像`名前」。名前は Swift の綴りに戻す。長いものは切る。名前が無ければ画像と番地
-    private static func describe(_ address: UnsafeMutableRawPointer) -> String {
+    static func describe(_ address: UnsafeMutableRawPointer, limit: Int = 110) -> String {
         var info = Dl_info()
         guard dladdr(address, &info) != 0 else { return "?" }
         let image = info.dli_fname.map { String(cString: $0).split(separator: "/").last.map(String.init) ?? "?" } ?? "?"
@@ -269,7 +270,7 @@ final class PerfMainSampler: @unchecked Sendable {
         if let range = name.range(of: " in conformance ") {
             name = String(name.prefix(36)) + "…" + String(name[range.upperBound...].prefix(70))
         }
-        let cut = String(name.prefix(110))
+        let cut = String(name.prefix(limit))
             .replacingOccurrences(of: ";", with: ",")
             .replacingOccurrences(of: "^", with: "~")
         return "\(image)`\(cut)"

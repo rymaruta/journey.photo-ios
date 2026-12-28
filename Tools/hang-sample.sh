@@ -79,12 +79,25 @@ stack() {
         fi
     fi
     if [ -s "$out" ]; then
+        graph_threads "$out"
         # 主スレッドの積み（最初の 80 行）と、全部のスレッドの頭の行。lldb の形（thread #1）も読む
         awk '/com.apple.main-thread|^\* thread #1|^  thread #1/{on=1} on{print; n++} n>=80{exit}' "$out" | sed 's/^/measured [hang-sample] main /' | tee -a "$LOG"
         # 全部のスレッドの上の段（1つにつき 15 行、全部で 400 行まで。sample の形と lldb の形）
         awk '/^ +[0-9]+ Thread_|^[ *] thread #/{on=1; blk=0} on && blk<15 && seen<400 {print; blk++; seen++}' "$out" \
             | sed 's/^/measured [hang-sample] thread /' | tee -a "$LOG"
     fi
+}
+
+# 主スレッドの外で AttributeGraph の仕事をしている糸だけ、糸の頭と当たった行（1つの糸 25 行、全部で 200 行まで・2026-12-28）。
+# 型の比べ方の表を裏で作っている最中か（LayoutDescriptor、make_layout、drain_queue）を見る。居なければ「無い」と1行
+graph_threads() {
+    awk '
+        function flush_thread() { if (head != "" && hits != "") { print head; printf "%s", hits; found++ } }
+        /^ +[0-9]+ Thread_/ { flush_thread(); head = ($0 ~ /com.apple.main-thread/) ? "" : $0; hits = ""; n = 0; next }
+        /^Total number in stack|^Binary Images/ { flush_thread(); head = ""; hits = "" }
+        head != "" && /LayoutDescriptor|make_layout|drain_queue|TypeDescriptorCache|AttributeGraph/ && n < 25 { hits = hits $0 "\n"; n++ }
+        END { flush_thread(); if (!found) print "無い（主スレッドの外に AttributeGraph の行を持つ糸）" }
+    ' "$1" | head -200 | sed 's/^/measured [hang-sample] graph /' | tee -a "$LOG"
 }
 
 # いまの時刻（ミリ秒）。perl が無ければ秒に 000 を足す
@@ -139,6 +152,16 @@ say "見張りを始めた（${LOG}）"
 while if [ -n "$pending" ]; then line="$pending"; pending=""; else IFS= read -r line <&3; fi; do
     case "$line" in
         *"measured [hang-sample]"*) ;;
+        *"measured [placeLoop] 輪を見つけた "*pid=*)
+            # 測り用の枝だけ: 描き直しの輪の最中に、全部の糸の積みを取る（`testPlaceListOpenLoop`）
+            pid="${line##*pid=}"
+            pid="${pid%%[!0-9]*}"
+            [ -n "$pid" ] || continue
+            case "$idle" in *" $pid "*) continue ;; esac
+            idle="$idle$pid "
+            say "pid=$pid 描き直しの輪。積みを取る（状態 $(state "$pid")）"
+            stack "$pid" 動いている &
+            ;;
         *"Failed to terminate com.journeyphoto."*)
             pid="${line#*Failed to terminate com.journeyphoto.}"
             pid="${pid#*:}"

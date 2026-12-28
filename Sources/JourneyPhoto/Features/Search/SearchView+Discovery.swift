@@ -99,6 +99,7 @@ extension SearchView {
     /// 積む。候補からは焦点を外してから（キーボードを下ろし、戻ったときに最初の画面か結果に戻る）
     func openDestination(_ target: SearchDestination) {
         fieldFocused = false
+        PlaceListProbe.shared.beginStarving()
         destination = .opening(target, over: destination, with: pageInput)
     }
 

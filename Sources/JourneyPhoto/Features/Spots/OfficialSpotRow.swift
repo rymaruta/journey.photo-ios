@@ -23,6 +23,8 @@ struct SpotPage: View {
     let photosKnown: Bool
 
     var body: some View {
+        let _ = PlaceListProbe.shared.hit(.thin)
+        let _ = PerfChangeLog.note(Self.self)
         OfficialSpotView(spot: spot, spots: spots, photos: photos, photosKnown: photosKnown)
     }
 }
@@ -125,6 +127,8 @@ struct PlaceSpotRow: View {
     nonisolated static let rowHeight: CGFloat = 72
 
     var body: some View {
+        let _ = PlaceListProbe.shared.hit(.row)
+        let _ = PerfChangeLog.note(Self.self)
         HStack(spacing: JPSpace.s) {
             SpotThumbTile(spot: spot, side: abroad ? Self.abroadPhotoSize.width : Self.photoSize,
                           height: abroad ? Self.abroadPhotoSize.height : nil)

@@ -85,6 +85,24 @@ class HangSampleTests(unittest.TestCase):
         log = self.log.read_text()
         self.assertNotIn(f"pid={pid} 閉じると言われて", log, "消えたアプリの積みを取りに行った")
 
+    def test_redraw_loop_takes_the_background_graph_threads(self):
+        """描き直しの輪の行で積みを取り、主スレッドの外で AttributeGraph の仕事をしている糸だけを `graph` の行に出す"""
+        self.tool.write_text(
+            "#!/bin/bash\n"
+            'out=""; while [ $# -gt 0 ]; do [ "$1" = -file ] && out="$2"; shift; done\n'
+            'cat > "$out" <<SAMPLE\nCall graph:\n'
+            "    10 Thread_1   DispatchQueue_1: com.apple.main-thread  (serial)\n    + 10 AG::Graph::update  (in AttributeGraph)\n"
+            "    10 Thread_2: placeList.starve\n    + 10 closure  (in JourneyPhoto)\n"
+            "    10 Thread_3   DispatchQueue_9: com.apple.root.utility-qos  (concurrent)\n"
+            "    + 10 AG::LayoutDescriptor::make_layout  (in AttributeGraph)\nSAMPLE\n")
+        self.append(f"measured [placeLoop] 輪を見つけた 周=3 pid={self.app.pid}")
+        self.wait_for("measured [hang-sample] graph     + 10 AG::LayoutDescriptor::make_layout")
+        self.wait_for("measured [hang-sample] graph     10 Thread_3")
+        text = self.log.read_text()
+        self.assertIn(f"pid={self.app.pid} 描き直しの輪", text)
+        self.assertNotIn("graph     10 Thread_2", text)
+        self.assertNotIn("graph     + 10 AG::Graph::update", text)
+
     def test_failed_to_terminate_line_says_whether_the_pid_is_still_there(self):
         self.append("/Users/runner/work/journey.photo-ios/journey.photo-ios/UITests/JourneyPhotoUITests/SmokeTests.swift:109: "
                     "error: -[JourneyPhotoUITests.SmokeTests testHeaderIconHitAreaReachesBeyondTheDrawnBox] : "

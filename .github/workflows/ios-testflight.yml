@@ -1329,6 +1329,9 @@ jobs:
     needs: shard-plan
     # ビルドだけの回の品を使い回すときは組まない（下の pre・ui は skipped のこの job を通して進む）
     if: ${{ needs.shard-plan.outputs.sharded == 'true' && needs.shard-plan.outputs.products-run == '' }}
+    permissions:
+      contents: read
+      actions: read
     runs-on: xcode-27
     # 控えが外れて依存を丸ごと組むと50分を超える（run #8）
     timeout-minutes: 90
@@ -1342,12 +1345,21 @@ jobs:
         id: build
         uses: ./.github/actions/mac-test-build
 
+      # 測り用の枝だけ（main に入れない）: 段ごとに別の Mac を待つと取り消される回数が増えるので、組んだ台でそのまま UI を流す
+      - name: 組んだ台で UI を流す
+        uses: ./.github/actions/mac-test-part
+        with:
+          part: first
+          xcode: ${{ steps.build.outputs.xcode }}
+          github-token: ${{ github.token }}
+          screens: ${{ inputs.screens }}
+
   pre:
     name: ${{ matrix.part == 'unit' && '単体テスト' || 'UI テスト（先に流す分・変えた画面）' }}
     needs: [shard-plan, test-build]
     # 組んだ品が、この回の「テスト用ビルドを準備」か、同じ sha のビルドだけの回にあるときだけ（組むのが落ちたら skipped）
     if: >-
-      ${{ !cancelled() && needs.shard-plan.outputs.sharded == 'true'
+      ${{ false && !cancelled() && needs.shard-plan.outputs.sharded == 'true'
       && (needs.test-build.result == 'success'
       || (needs.test-build.result == 'skipped' && needs.shard-plan.outputs.products-run != '')) }}
     # 画面写真を非公開の S3 に置く役割に OIDC で入る（`Tools/upload-shots.sh`・2026-11-12）。
@@ -1362,7 +1374,8 @@ jobs:
       # 片方が落ちても、もう片方は最後まで流す（どちらの失敗も1回で見える）
       fail-fast: false
       matrix:
-        part: [unit, first]
+        # 測り用の枝だけ: Mac の取り合いで UI の台が 15分で取り消されるので、UI だけ流す（単体は 1a6158f5e で全部通った。main に入れない）
+        part: [first]
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/mac-test-part

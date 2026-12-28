@@ -145,6 +145,7 @@ struct SearchView: View {
         // 段ごとの評価回数と、なぜ評価し直したか（UI テストのときだけ・札 #594・地図の `body.map` と同じ形・2026-11-24）
         let _ = PerfTimeline.shared.count("body.search")
         let _ = PerfChangeLog.note(Self.self)
+        let _ = PlaceListProbe.shared.hit(.searchBody)
         // 修飾子は元の並びのまま、まとまりごとの関数で順に重ねる
         // 段の頭ごとに型の境目で切る（札 #1068・`viewTypeBoundary`）。修飾子や部品を足すときは近い段に入れて、
         // `ScreenTypeStackTests` の上限（24）を守る

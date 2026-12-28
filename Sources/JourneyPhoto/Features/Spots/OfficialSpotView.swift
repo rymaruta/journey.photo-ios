@@ -240,6 +240,8 @@ struct OfficialSpotView: View {
     // 修飾子や部品を足すときは、近い段に入れて `ScreenTypeStackTests` の上限（24）を守る
 
     var body: some View {
+        let _ = PlaceListProbe.shared.hit(.page)
+        let _ = PerfChangeLog.note(Self.self)
         page
             .viewTypeBoundary()
             .safeAreaInset(edge: .bottom, spacing: 0) { SpotTalkBand(screen: talkOwner.screen) }
@@ -715,6 +717,7 @@ struct OfficialSpotView: View {
             // 読み上げでも、もう入れてあるかが分かるように（見た目は旗の塗りだけで分けている）
             .accessibilityAddTraits(wanted ? .isSelected : [])
             .accessibilityIdentifier("spot.official.wish")
+            .onAppear { PlaceListProbe.shared.hit(.wish) }
         case .trip:
             // 旅行プランに入れる（出発が近いプランを先に選んで開く・入れた場所は「行きたい」にも入る）
             Button {

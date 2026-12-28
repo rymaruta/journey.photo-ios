@@ -36,6 +36,8 @@ struct PrefectureGridView: View {
     private let jumps = PrefectureAreas.all.map { JumpItem(id: $0.name, title: $0.title) }
 
     var body: some View {
+        let _ = PlaceListProbe.shared.hit(.prefectures)
+        let _ = PerfChangeLog.note(Self.self)
         let counts = counts
         JumpList(items: jumps, name: "prefectures", spokenBar: L("地方へ移動", "Go to region")) {
             header(total: counts.map { $0.values.reduce(0, +) })

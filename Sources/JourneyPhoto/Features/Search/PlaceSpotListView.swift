@@ -82,6 +82,8 @@ struct PlaceSpotListView: View {
     }
 
     var body: some View {
+        let _ = PlaceListProbe.shared.hit(.list)
+        let _ = PerfChangeLog.note(Self.self)
         let list = ready ?? SpotListBuild()
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
@@ -160,12 +162,14 @@ struct PlaceSpotListView: View {
         .onChange(of: spots.count) { _, _ in spotsGeneration += 1 }
         .onChange(of: location.state) { _, next in locationChanged(next) }
         .onChange(of: state.sort) { _, sort in SpotListSortStore().save(sort, userId: auth.userId) }
+        let _ = PlaceListProbe.shared.hit(.listEnd)
     }
 
     /// 開く先へ渡す索引と写真（今の値）
     private var pageInput: SpotPageInput { SpotPageInput(spots: source, photos: photos, photosKnown: photosKnown) }
 
     private func open(_ target: SpotDestination) {
+        if case .spot = target { PlaceListProbe.shared.markOpen() }
         opened = .opening(target, over: opened, with: pageInput)
     }
 
@@ -441,6 +445,7 @@ struct PlaceSpotListView: View {
                 .accessibilityIdentifier("placeList.row")
                 .spotWishFlag(row.spot, inset: JPSpace.gutter)
                 .onAppear {
+                    PlaceListProbe.shared.hit(.rowAppear)
                     let next = depth.seen(i, query: depthKey, category: nil)
                     if next != depth { depth = next }
                 }

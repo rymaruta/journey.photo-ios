@@ -28,6 +28,8 @@ struct CountryGridView: View {
     private var pageInput: SpotPageInput { SpotPageInput(spots: source, photos: photos, photosKnown: photosKnown) }
 
     var body: some View {
+        let _ = PlaceListProbe.shared.hit(.countries)
+        let _ = PerfChangeLog.note(Self.self)
         let areas = tally?.areas ?? []
         JumpList(items: areas.map { JumpItem(id: $0.id, title: $0.title) }, name: "countries",
                  spokenBar: L("地域へ移動", "Go to region"), fill: .brass) {

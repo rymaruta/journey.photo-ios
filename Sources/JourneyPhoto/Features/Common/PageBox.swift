@@ -50,20 +50,31 @@ extension PageBox: Hashable {
 struct PageHost<Target: BoxedPage>: View {
     let box: PageBox<Target>
 
-    var body: some View { PageContent(box: box).id(box.id) }
+    var body: some View {
+        let _ = PlaceListProbe.shared.hit(Target.self == SearchDestination.self ? .host : .pageHost)
+        let _ = PerfChangeLog.note(Self.self)
+        PageContent(box: box).id(box.id)
+    }
 }
 
 /// 薄い画面の中身。箱の中身が替わったときだけ描き直す
 struct PageContent<Target: BoxedPage>: View {
     @ObservedObject var box: PageBox<Target>
 
-    var body: some View { box.target.page(box.input) }
+    var body: some View {
+        let _ = PlaceListProbe.shared.hit(Target.self == SearchDestination.self ? .hostContent : .pageHostContent)
+        let _ = PerfChangeLog.note(Self.self)
+        box.target.page(box.input)
+    }
 }
 
 extension View {
     /// 箱の画面を積む。`input` は呼ぶ画面の今の値——開いたあとに替わった分も、箱を通して開いた画面に届く
     func boxedDestination<Target: BoxedPage>(item: Binding<PageBox<Target>?>, input: Target.Input) -> some View {
-        navigationDestination(item: item) { PageHost(box: $0) }
+        navigationDestination(item: item) { box in
+            let _ = PlaceListProbe.shared.hit(Target.self == SearchDestination.self ? .searchClosure : .listClosure)
+            PageHost(box: box)
+        }
             .onChange(of: input) { _, next in item.wrappedValue?.update(next) }
     }
 }
