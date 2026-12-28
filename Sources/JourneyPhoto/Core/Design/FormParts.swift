@@ -394,8 +394,9 @@ extension View {
     }
 }
 
-/// **削除の確かめの札**（画面の中に開く「〜を削除しますか？」と「キャンセル｜削除する」）。
-/// 旅行プランの日の削除・プランの削除・端末から削除の3か所が、ここ1つを通る（画面ごとに割らない・CLAUDE.md）。
+/// **札の中に開く削除の確かめ**（「〜を削除しますか？」と「キャンセル｜削除する」）。
+/// 使うのは、札の中で開くと板 OfflineSaveStates 5 が決めている「端末から削除」だけ（保存し直せる）。
+/// ふつうの「消す」は中央の警告で聞く（`View.deleteConfirmation`・2026-12-28 判断、札 #1108）。
 ///
 /// 2026-11-21 判断（owner「削除する。キャンセルする。の確認バナーはもう少し大きめに」「一般的な削除するの色にしたい」・札 #679）:
 /// - 問いは 17pt semibold の白（板 Components「確認」の題と同じ。前は 13pt の灰色で、何を聞かれているか目に入りにくかった）
@@ -403,7 +404,6 @@ extension View {
 ///   キャンセルは白 14% の線に白の字
 /// - 並びは iOS の確認と板の系統の確認と同じ「キャンセル｜削除する」（消す側が右）。横に入らない大きな文字では縦に積み、
 ///   消す側を上に置く（系統の確認の縦の並びと同じ）
-/// - 札の内側は 20（前は 16・`carded` のとき）
 ///
 /// 2026-12-22 判断（owner「旅行プラン削除するとき見切れてる」）: 開いたら札ぜんたいが見える所まで自分で送り
 /// （`jpRevealsWhenShown`）、読み上げの焦点を問いへ移す。使う側の用意は要らない
@@ -412,10 +412,6 @@ struct JPDeleteConfirm: View {
     /// 問いの下の補足（消えるものの大きさなど）
     var detail: String?
     let confirmTitle: String
-    /// 自前の札の面（地と縁）を付けるか。もう札の中にある所（電波なしで使う札）は false
-    var carded = true
-    /// 送っている間は押せない（二度押しを受けない）
-    var busy = false
     var identifier: String?
     let onConfirm: () -> Void
     let onCancel: () -> Void
@@ -432,9 +428,8 @@ struct JPDeleteConfirm: View {
             }
     }
 
-    @ViewBuilder
     private var card: some View {
-        let content = VStack(alignment: .leading, spacing: JPSpace.s) {
+        VStack(alignment: .leading, spacing: JPSpace.s) {
             VStack(alignment: .leading, spacing: JPSpace.xxs) {
                 Text(question)
                     .font(JPFont.headline)
@@ -462,16 +457,8 @@ struct JPDeleteConfirm: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        if carded {
-            content
-                .padding(JPSpace.l)
-                .jpCardFace()
-                .jpRevealsWhenShown()
-        } else {
-            // 使う側の札の余白（16）の分まで見せる
-            content
-                .jpRevealsWhenShown(margin: ScrollRevealRule.margin + Double(JPSpace.m))
-        }
+        // 使う側の札の余白（16）の分まで見せる
+        .jpRevealsWhenShown(margin: ScrollRevealRule.margin + Double(JPSpace.m))
     }
 
     private var sideBySide: some View {
@@ -493,8 +480,6 @@ struct JPDeleteConfirm: View {
             Text(confirmTitle).jpOutlineButton(.confirm, tone: .danger, fullWidth: true)
         }
         .buttonStyle(.plain)
-        .disabled(busy)
-        .opacity(busy ? 0.5 : 1)
         .accessibilityIdentifier(identifier.map { "\($0).confirm" } ?? "delete.confirm")
     }
 

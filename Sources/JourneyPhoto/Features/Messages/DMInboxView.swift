@@ -69,7 +69,7 @@ struct GroupOpen: Hashable {
 /// 空の受信箱には「フォロー中」の顔の列（押すとその人との会話・最初の1通が 4 → 3 押し）
 ///
 /// **2026-11-30 判断（会話を行から消す）**: 1対1の行を左へ払うと「削除」、長押しで「会話を削除」（会話の「…」と同じ文）。
-/// 消すと戻せないので確かめを1回（`dmDeleteConfirm`）。既読は送らない（`DMInboxStore.remove`）。払うために一覧を `List` にした
+/// 消すと戻せないので確かめを1回（`deleteConfirmation`）。既読は送らない（`DMInboxStore.remove`）。払うために一覧を `List` にした
 /// （`swipeActions` は `List` の中だけで効く）。行の形・余白は前の `LazyVStack` と同じ（線なし・左右 gutter）
 struct DMInboxView: View {
 
@@ -144,7 +144,7 @@ struct DMInboxView: View {
                 }
             }
         }
-        .dmDeleteConfirm(isPresented: $showDeleteConfirm) {
+        .deleteConfirmation(.conversation, isPresented: $showDeleteConfirm) {
             if let thread = deleting { Task { await remove(thread) } }
         }
         .task(id: auth.userId) { await reload() }

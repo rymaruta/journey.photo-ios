@@ -81,18 +81,6 @@ enum HomeTripCardMenu {
         return share.isOwner(me) ? .sharedOwner : .sharedMember
     }
 
-    // MARK: - 確かめ（仲間全員から削除だけ）
-
-    static func confirmTitle(_ planTitle: String) -> String {
-        L("「\(planTitle)」を仲間全員から削除しますか？", "Delete \"\(planTitle)\" for everyone?")
-    }
-
-    static var confirmMessage: String {
-        L("仲間のプランと会話も消えます。", "It will also be removed for everyone in the trip, along with the chat.")
-    }
-
-    static var confirmButton: String { L("仲間全員から削除", "Delete for everyone") }
-
     // MARK: - 知らせ（元に戻す）
 
     /// 押したあとの知らせの文

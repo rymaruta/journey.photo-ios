@@ -112,7 +112,7 @@ extension View {
         }
     }
 
-    /// 題の文字と、右端の操作（前の会話の「すべて消す」）を渡す形
+    /// 題の文字と、右端の操作（前の会話の「すべて削除」）を渡す形
     func jpSheetHeader<Trailing: View>(_ title: String?, closeAction: (() -> Void)? = nil, closeIdentifier: String? = nil,
                                        closeDisabled: Bool = false, background: Color = WebTheme.background,
                                        @ViewBuilder trailing: () -> Trailing) -> some View {

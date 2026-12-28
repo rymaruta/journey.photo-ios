@@ -41,7 +41,7 @@ final class TrunkWiringTests: XCTestCase {
         }
         let pocket = try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkPocketView.swift")
         XCTAssertTrue(pocket.contains("kind: .danger"), "削除が危険の字になっていない")
-        XCTAssertTrue(pocket.contains(".confirmationDialog("), "削除を確かめていない")
+        XCTAssertTrue(pocket.contains(".deleteConfirmation(.trunkLabel"), "削除を確かめていない")
     }
 
     /// 画面写真の見本の鍵は Debug だけ（Release では必ず効かない）

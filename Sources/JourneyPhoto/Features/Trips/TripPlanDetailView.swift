@@ -139,11 +139,13 @@ struct TripPlanDetailView: View {
     /// 「地図で見る」を押した日（`TripDayMapView`）
     @State private var mapDay: MapTarget?
     /// 消すか確かめている日（予定の入った日だけ・`TripPlanEdit.confirmsRemoving`）。
-    /// **画面の中に開く札で確かめる**（プランの削除と同じ形）。系統の確認ダイアログにすると、
-    /// 保存の返事を待つ間に出した確認の上にエラーのアラートが立てず、以後の知らせが止まった
-    /// （37b96ec のレビュー）
+    /// 2026-12-28 判断（札 #1108）: 確かめは中央の警告（`deleteConfirmation`・板 TripPlanDays）。前は、保存の失敗の
+    /// アラートと重ならないよう画面の中の札で聞いていた。失敗は 2026-11-25 から下の帯（`failureBand`）なので重ならない
     @State private var removingDay: RemoveDayTarget?
     @State private var confirmingDelete = false
+    @State private var confirmingLeave = false
+    /// プランの削除（抜ける）を送っている間。もう一度押させない
+    @State private var removingPlan = false
     // MARK: 仲間（2026-11-12・札 #553）
     /// 選んでいる「日程 | 会話」（nil の間は `startTab`）
     @State private var chosenTab: TripShareText.Tab?
@@ -205,7 +207,7 @@ struct TripPlanDetailView: View {
 
     private struct PickTarget: Identifiable { let day: Int; var id: Int { day } }
     /// 消すか確かめている日（何日目と、**押したときの日程まるごと**）。
-    /// 日程が変わったら札を出さない・消さない（`TripPlanEdit.removeDay`）
+    /// 日程が変わったら確かめを閉じる・消さない（`TripPlanEdit.removeDay`）
     private struct RemoveDayTarget {
         let index: Int
         let days: [TripDay]
@@ -593,8 +595,12 @@ struct TripPlanDetailView: View {
             }
             .jpSheetDetents([.medium, .large])
         }
-        // 日程が変わったら日の削除の札を閉じる。控えを残すと、日程が元の形に戻ったときに
-        // 押していない札がまた開いた（a229438 のレビュー）
+        // 日を消す前の確かめ。消すのは**押したときの日程**のまま
+        .deleteConfirmation(presenting: $removingDay, text: { .tripDay($0.index + 1) }) { target in
+            removeDay(target.index, confirmedOn: target.days)
+        }
+        // 日程が変わったら日の削除の確かめを閉じる。控えを残すと、日程が元の形に戻ったときに
+        // 押していない確かめがまた開いた（a229438 のレビュー）
         .onChange(of: days) { _, now in
             if let target = removingDay, target.days != now { removingDay = nil }
         }
@@ -1350,7 +1356,7 @@ struct TripPlanDetailView: View {
                             removeDay(di, confirmedOn: days)
                         }
                     } label: {
-                        Label(L("この日を削除", "Remove this day"), systemImage: "trash")
+                        Label(L("この日を削除", "Delete this day"), systemImage: "trash")
                     }
                 } label: {
                     Image(systemName: "ellipsis")
@@ -1399,12 +1405,6 @@ struct TripPlanDetailView: View {
 
             // v2: 札で囲まず、行の下に白 8% の区切り線（板 TripPlanDays の `.st`）
             VStack(spacing: 0) {
-                // 札は**消える日の箱の中の先頭**に開く（別の箱にすると、どちらが消えるのか分かりにくい・
-                // プランの削除の札も押したボタンと同じ箱の中）
-                if isConfirmingRemove(di) {
-                    removeDayConfirm(di)
-                    divider
-                }
                 if day.items.isEmpty {
                     Text(L("まだ何も入っていません。", "Nothing planned."))
                         .font(JPFont.footnote)
@@ -1633,31 +1633,13 @@ struct TripPlanDetailView: View {
         return true
     }
 
-    /// 札を出している日か。**押したときから日程が変わっていたら出さない**
-    private func isConfirmingRemove(_ di: Int) -> Bool {
-        guard let target = removingDay else { return false }
-        return target.index == di && target.days == days
-    }
-
     /// 日を消す。消せたら読み上げで知らせる（焦点は次の日のゴミ箱に残るので、消えたことが聞こえない）
     private func removeDay(_ di: Int, confirmedOn snapshot: [TripDay]) {
         removingDay = nil
         guard let next = TripPlanEdit.removeDay(days, at: di, snapshot: snapshot) else { return }
         days = next
         removedShelf = TripPlanEdit.shelfAfterRemovingDay(removedShelf, removedDay: di)
-        announce(L("\(di + 1)日目を削除しました", "Removed day \(di + 1)"))
-    }
-
-    /// 日を消す前の札（プランの削除の札と同じ形・v2 の板 OfflineSaveStates 5 の確かめと同じ部品）
-    private func removeDayConfirm(_ di: Int) -> some View {
-        JPDeleteConfirm(question: L("\(di + 1)日目と、その日の予定を削除しますか？", "Remove day \(di + 1) and its plans?"),
-                        confirmTitle: L("削除", "Remove"), identifier: "trip.day.remove") {
-            guard let target = removingDay else { return }
-            removeDay(di, confirmedOn: target.days)
-        } onCancel: {
-            removingDay = nil
-        }
-        .padding(.vertical, JPSpace.s)
+        announce(L("\(di + 1)日目を削除しました", "Deleted day \(di + 1)"))
     }
 
     private var divider: some View {
@@ -2549,7 +2531,10 @@ struct TripPlanDetailView: View {
 
     /// 削除（抜ける）を送る。断られたら下の帯の「もう一度」で送り直す（2026-11-25 判断・窓をやめた）
     private func removePlan() {
+        guard !removingPlan else { return }
+        removingPlan = true
         Task {
+            defer { removingPlan = false }
             if await model.remove(planId, environment: environment) {
                 dismiss()
             } else {
@@ -2562,39 +2547,34 @@ struct TripPlanDetailView: View {
     /// **消す前に一度聞く。** 日程ごと消えるうえ、戻す手が無い（Web と同じ）。
     ///
     /// v2 の板 TripPlanDays: 一番下に `WebTheme.danger` の字の行を1つだけ（札で囲まない）。
-    /// 確かめは**画面の中に開く**（板は系統の確認の札だが、保存のアラートと重ならないよう前のまま）
+    /// 確かめは中央の警告（板 TripPlanDays。2026-12-28 判断、札 #1108 で画面の中の札から替えた）
     private func deleteCard(_ plan: TripPlan) -> some View {
         let title = plan.displayTitle
         // 共有したプランの仲間（作った人でない）は「抜ける」。作った人の削除は仲間全員から消える（サーバーが分ける）
         let leaving = plan.share != nil && !(plan.share?.isOwner(auth.userId) ?? false)
-        return VStack(spacing: JPSpace.xs) {
-            Button {
-                confirmingDelete.toggle()
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: leaving ? "rectangle.portrait.and.arrow.right" : "trash").accessibilityHidden(true)
-                    Text(leaving ? TripShareText.leave : L("「\(title)」を削除", "Delete \(title)"))
-                }
-                .font(JPFont.body)
-                .foregroundStyle(WebTheme.danger)
-                .frame(maxWidth: .infinity, minHeight: WebTheme.minTapTarget)
-                .contentShape(Rectangle())
+        return Button {
+            if leaving { confirmingLeave = true } else { confirmingDelete = true }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: leaving ? "rectangle.portrait.and.arrow.right" : "trash").accessibilityHidden(true)
+                Text(leaving ? TripShareText.leave : L("「\(title)」を削除", "Delete \(title)"))
             }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("tripPlan.delete")
-
-            if confirmingDelete {
-                JPDeleteConfirm(question: leaving ? TripShareText.leaveConfirm
-                                : plan.share != nil ? L("仲間全員から、この旅行プランと会話を削除しますか？", "Delete this trip and its chat for everyone?")
-                                : L("この旅行プランを削除しますか？", "Delete this trip?"),
-                                confirmTitle: leaving ? L("抜ける", "Leave") : Labels.Common.delete,
-                                busy: model.busy != nil, identifier: "trip.delete") {
-                    confirmingDelete = false
-                    removePlan()
-                } onCancel: {
-                    confirmingDelete = false
-                }
-            }
+            .font(JPFont.body)
+            .foregroundStyle(WebTheme.danger)
+            .frame(maxWidth: .infinity, minHeight: WebTheme.minTapTarget)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(removingPlan)
+        .opacity(removingPlan ? TripStyle.disabledOpacity : 1)
+        .accessibilityIdentifier("tripPlan.delete")
+        .deleteConfirmation(plan.share == nil ? .tripPlan(title) : .sharedTripPlan(title, canUndo: false),
+                            isPresented: $confirmingDelete) { removePlan() }
+        .alert(TripShareText.leaveConfirmTitle, isPresented: $confirmingLeave) {
+            Button(L("抜ける", "Leave"), role: .destructive) { removePlan() }
+            Button(Labels.Common.cancel, role: .cancel) {}
+        } message: {
+            Text(TripShareText.leaveConfirmMessage)
         }
         .padding(.top, JPSpace.xs)
     }
@@ -2818,7 +2798,6 @@ extension TripPlanDetailView {
             ("daySection", D.type { (v: V, a: Int, b: TripDay, c: [Int], d: TravelLayout) in v.daySection(a, b, numbers: c, layout: d) }),
             ("viaSheet", D.type { (v: V, a: TripVia.Target) in v.viaSheet(a) }),
             ("dropLine", D.type { (v: V, a: DropSpot) in v.dropLine(a) }),
-            ("removeDayConfirm", D.type { (v: V, a: Int) in v.removeDayConfirm(a) }),
             ("divider", D.type { (v: V) in v.divider }),
             ("itemRow", D.type { (v: V, a: Int, b: Int, c: TripItem, d: Int, e: String?, f: [TripDraft.TimeChip]) in v.itemRow(a, b, c, number: d, season: e, chips: f) }),
             ("homecomingSlot", D.type { (v: V, a: TripPlan) in v.homecomingSlot(a) }),

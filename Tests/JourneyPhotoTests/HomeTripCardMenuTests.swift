@@ -60,9 +60,6 @@ final class HomeTripCardMenuTests: XCTestCase {
         XCTAssertEqual(HomeTripCardMenu.Item.leave.title, "このプランから抜ける")
         XCTAssertEqual(HomeTripCardMenu.Item.leave.title, TripShareText.leave, "日程の画面と同じ言い方（1.1.84 のまとめ）")
         XCTAssertEqual(HomeTripCardMenu.Item.deleteForEveryone.title, "仲間全員から削除")
-        // 持ち主の削除は、仲間からも消えることが分かる言葉
-        XCTAssertTrue(HomeTripCardMenu.confirmTitle("鎌倉").contains("仲間全員から"))
-        XCTAssertTrue(HomeTripCardMenu.confirmMessage.contains("仲間"))
         XCTAssertEqual(HomeTripCardMenu.doneText(.delete, planTitle: "鎌倉"), "「鎌倉」を削除しました")
         XCTAssertEqual(HomeTripCardMenu.doneText(.leave, planTitle: "鎌倉"), "「鎌倉」から抜けました")
         XCTAssertEqual(HomeTripCardMenu.doneText(.hideFromHome, planTitle: "鎌倉"), "「鎌倉」をホームに出しません")
@@ -72,7 +69,7 @@ final class HomeTripCardMenuTests: XCTestCase {
         let all = HomeTripCardMenu.Item.allCases.map(\.title)
             + HomeTripCardMenu.Item.allCases.map { HomeTripCardMenu.doneText($0, planTitle: "x") }
             + HomeTripCardMenu.Item.allCases.map { HomeTripCardMenu.failedText($0, planTitle: "x") }
-            + [HomeTripCardMenu.confirmTitle("x"), HomeTripCardMenu.confirmMessage, HomeTripCardMenu.menuLabel]
+            + [HomeTripCardMenu.menuLabel]
         for text in all {
             XCTAssertFalse(text.contains("捨て"), text)
             XCTAssertFalse(text.contains("・") || text.contains("·"), text)

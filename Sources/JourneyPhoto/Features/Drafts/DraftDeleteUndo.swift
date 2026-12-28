@@ -135,17 +135,7 @@ struct DraftDialogs: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .confirmationDialog(DraftsText.deleteConfirmTitle(confirmDelete?.count ?? 0),
-                                isPresented: Binding(get: { confirmDelete != nil }, set: { if !$0 { confirmDelete = nil } }),
-                                titleVisibility: .visible) {
-                Button(DraftsText.delete, role: .destructive) {
-                    if let ids = confirmDelete { onDelete(ids) }
-                    confirmDelete = nil
-                }
-                Button(Labels.Common.cancel, role: .cancel) { confirmDelete = nil }
-            } message: {
-                Text(DraftsText.deleteConfirmMessage)
-            }
+            .deleteConfirmation(presenting: $confirmDelete, text: { .drafts($0.count) }, onConfirm: onDelete)
             .confirmationDialog(DraftsText.missingTitle(missingTarget?.missingCount ?? 0),
                                 isPresented: Binding(get: { missingTarget != nil }, set: { if !$0 { missingTarget = nil } }),
                                 titleVisibility: .visible) {

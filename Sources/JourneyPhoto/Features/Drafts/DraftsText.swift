@@ -126,15 +126,6 @@ enum DraftsText {
         count == 0 ? L("削除", "Delete") : L("\(count)件を削除", "Delete \(count)")
     }
 
-    static func deleteConfirmTitle(_ count: Int) -> String {
-        L("\(count)件の下書きを削除しますか？", count == 1 ? "Delete 1 draft?" : "Delete \(count) drafts?")
-    }
-
-    static var deleteConfirmMessage: String {
-        L("写真と書いた題、説明は、この端末から消えます。すぐ後なら「元に戻す」で戻せます。",
-          "The photos and text will be removed from this device. You can undo right after.")
-    }
-
     static func deleted(_ count: Int) -> String {
         L("\(count)件を削除しました", count == 1 ? "Deleted 1 draft" : "Deleted \(count) drafts")
     }
@@ -145,7 +136,7 @@ enum DraftsText {
 
     static var continueEditing: String { L("続きから編集", "Continue editing") }
     static var duplicate: String { L("複製", "Duplicate") }
-    static var delete: String { L("削除", "Delete") }
+    static var delete: String { Labels.Common.delete }
     static var duplicateFailed: String {
         L("複製できませんでした（下書きがいっぱいか、端末の空き容量が足りません）",
           "Couldn\u{2019}t duplicate (drafts are full or storage is low)")

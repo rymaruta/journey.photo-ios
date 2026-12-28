@@ -2055,7 +2055,7 @@ struct StoryViewerView: View {
                 }
                 .task(id: keptPhoto) { await loadKeptCounts(keptPhoto) }
             } else {
-            // v2: **キャンセル｜削除 の2つ並び**（系統の確認の形・削除は右で #F0565A）。
+            // v2: **キャンセル｜削除する の2つ並び**（系統の確認の形・削除は右で #F0565A。字はアプリ全体で同じ・札 #1108）。
             // 横に入らない文字の大きさでは縦に積む（削除が上・2026-11-14 上限を外したため）
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 0) {
@@ -2063,13 +2063,13 @@ struct StoryViewerView: View {
                         showDeleteConfirm = false
                     }
                     Rectangle().fill(Color.white.opacity(0.12)).frame(width: JPStroke.hairline)
-                    confirmButton(L("削除", "Delete"), color: Self.storyDanger, weight: .semibold) {
+                    confirmButton(DeleteConfirmationText.confirm, color: Self.storyDanger, weight: .semibold) {
                         showDeleteConfirm = false
                         Task { await deleteStory(story) }
                     }
                 }
                 VStack(spacing: 0) {
-                    confirmButton(L("削除", "Delete"), color: Self.storyDanger, weight: .semibold) {
+                    confirmButton(DeleteConfirmationText.confirm, color: Self.storyDanger, weight: .semibold) {
                         showDeleteConfirm = false
                         Task { await deleteStory(story) }
                     }

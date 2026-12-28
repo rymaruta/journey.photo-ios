@@ -369,12 +369,7 @@ enum DMText {
     /// 読めなかったときの説明（画面案「失敗」）
     static var loadFailedMessage: String { Labels.Common.checkConnection }
 
-    /// 会話を消す前の確かめ（会話の「…」と、受信箱の行を左へ払う・長押しで同じ文・2026-11-30 判断）
-    static var deleteConfirmTitle: String { L("この会話を削除しますか？", "Delete this conversation?") }
-    static var deleteConfirmMessage: String {
-        L("あなたの画面から会話が消えます。相手の画面には残ります。", "The conversation is removed from your screen. It stays on theirs.")
-    }
-    /// 会話を消すボタン（「…」・長押しのメニュー・確かめ）
+    /// 会話を消すボタン（「…」・長押しのメニュー）。確かめの文は `DeleteConfirmationText.conversation`
     static var deleteConversation: String { L("会話を削除", "Delete conversation") }
     /// 送れなかった1通の訳（通信の側に言葉が無いとき・開き直して戻した通）
     static var sendFailed: String { L("送れませんでした", "Couldn't send") }

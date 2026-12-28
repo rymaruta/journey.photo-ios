@@ -339,6 +339,46 @@ final class TripPlansModelTests: XCTestCase {
         XCTAssertEqual(model.plans.map(\.planId), ["p1"])
     }
 
+    /// 自動保存を送っている最中に「削除する」を押したら、保存の返事を待ってから消す（断られて失敗の帯が出ない）
+    func testRemoveWaitsForTheSaveInFlight() async {
+        let (gate, env, model, saving) = await savingInFlight()
+        let removing = Task { await model.remove("p1", environment: env) }
+        for _ in 0..<20 { await Task.yield() }
+        XCTAssertFalse(StubProtocol.allRequests.contains { $0.httpMethod == "DELETE" }, "保存の返事の前に消しに行った")
+        await gate.open()
+        _ = await saving.value
+        let removed = await removing.value
+        XCTAssertTrue(removed, "保存の最中に押した削除が断られた")
+        XCTAssertEqual(StubProtocol.allRequests.last?.httpMethod, "DELETE")
+        XCTAssertNil(model.busy)
+    }
+
+    /// 待っている間に人が替わったら、前の人の削除を次の人として送らない
+    func testWaitingRemoveIsDroppedWhenTheUserChanges() async {
+        let (gate, env, model, saving) = await savingInFlight()
+        let removing = Task { await model.remove("p1", environment: env) }
+        for _ in 0..<20 { await Task.yield() }
+        model.forget()
+        await gate.open()
+        _ = await saving.value
+        let removed = await removing.value
+        XCTAssertFalse(removed)
+        XCTAssertFalse(StubProtocol.allRequests.contains { $0.httpMethod == "DELETE" }, "人が替わったのに消しに行った")
+    }
+
+    /// p1 の保存がトークンの手前で止まっている（`busy`）ところまで進める
+    private func savingInFlight() async -> (Gate, AppEnvironment, TripPlansModel, Task<Bool, Never>) {
+        let gate = Gate(holds: 1)
+        let env = environment(tokens: GatedTokenProvider(token: "t", gate: gate))
+        let model = TripPlansModel()
+        StubProtocol.respond(path: "/user/trips/p1", status: 200, body: #"{"plans":[]}"#)
+        var patch = TripPlanService.Patch()
+        patch.title = "冬"
+        let saving = Task { await model.update("p1", patch, environment: env) }
+        await gate.untilWaiting()
+        return (gate, env, model, saving)
+    }
+
     /// 失敗したあとも `busy` は戻る（戻らないと、以後どのボタンも押せない）
     func testBusyResetsAfterFailure() async {
         let env = environment()

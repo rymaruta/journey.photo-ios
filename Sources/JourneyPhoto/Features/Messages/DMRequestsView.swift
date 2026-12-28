@@ -109,12 +109,7 @@ struct DMRequestsView: View {
             } message: { _ in
                 Text(BlockConfirmationText.message)
             }
-            .alert(L("リクエストをすべて削除しますか？", "Delete all requests?"), isPresented: $confirmDeleteAll) {
-                Button(L("すべて削除", "Delete all"), role: .destructive) { Task { await declineAll() } }
-                Button(Labels.Common.cancel, role: .cancel) {}
-            } message: {
-                Text(L("相手には知らされません。", "They won't be told."))
-            }
+            .deleteConfirmation(.allMessageRequests, isPresented: $confirmDeleteAll) { Task { await declineAll() } }
             // 通報と一緒にブロックしたら、閉じたときに札を外す（ブロックした相手の会話は両者の画面から隠れる）
             .sheet(item: $reportTarget, onDismiss: dropBlockedRequests) { target in
                 ReportSheet(photoId: "", ownerId: target.peerId,

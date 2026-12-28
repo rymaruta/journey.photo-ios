@@ -194,13 +194,10 @@ struct AskScreen: View {
                 Button(L("キャンセル", "Cancel"), role: .cancel) {}
             }
             .sheet(isPresented: $showConversations) { conversationsSheet.viewTypeBoundary() }
-            // 何も頼んでいない画面の「すべて消す」（一覧のシートの中は、シートの上で聞く）
-            .confirmationDialog(clearConfirmTitle, isPresented: Binding(get: { confirmClearConversations && !showConversations },
-                                                                        set: { confirmClearConversations = $0 }),
-                                titleVisibility: .visible) {
-                Button(L("すべて消す", "Clear all"), role: .destructive) { clearConversations() }
-                Button(L("キャンセル", "Cancel"), role: .cancel) {}
-            }
+            // 何も頼んでいない画面の「すべて削除」（一覧のシートの中は、シートの上で聞く）
+            .deleteConfirmation(clearConfirmation,
+                                isPresented: Binding(get: { confirmClearConversations && !showConversations },
+                                                     set: { confirmClearConversations = $0 })) { clearConversations() }
             .fullScreenCover(isPresented: $showPaywall, onDismiss: { Task { await loadPro() } }) {
                 PaywallView()
             }
@@ -434,7 +431,7 @@ struct AskScreen: View {
         .webTappable(width: false)
     }
 
-    /// 前の会話の見出し（眉ラベルと「すべて消す」）
+    /// 前の会話の見出し（眉ラベルと「すべて削除」）
     private var conversationsHeader: some View {
         HStack(alignment: .center) {
             JPEyebrowLine(AskEntry.conversationsTitle)
@@ -444,13 +441,13 @@ struct AskScreen: View {
 
     private var clearConversationsButton: some View {
         Button { confirmClearConversations = true } label: {
-            Text(L("すべて消す", "Clear all"))
+            Text(L("すべて削除", "Delete all"))
                 .font(JPFont.footnote)
                 .foregroundStyle(WebTheme.text3)
                 .webTappable(alignment: .trailing)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(L("前の会話をすべて消す", "Clear all earlier conversations"))
+        .accessibilityLabel(L("前の会話をすべて削除", "Delete all earlier conversations"))
         .accessibilityIdentifier("ask.conversations.clearAll")
     }
 
@@ -458,6 +455,8 @@ struct AskScreen: View {
         AskHistoryStore().removeConversation(conversation.id, userId: auth.userId)
         reloadConversations()
     }
+
+    private var clearConfirmation: DeleteConfirmationText { .askConversations(keepsOpen: engine.conversationId != nil) }
 
     private func clearConversations() {
         AskHistoryStore().removeConversations(keeping: engine.conversationId, userId: auth.userId)
@@ -490,15 +489,10 @@ struct AskScreen: View {
             .jpSheetHeader(AskEntry.conversationsTitle, closeIdentifier: "ask.conversations.close") {
                 clearConversationsButton
             }
-            .confirmationDialog(clearConfirmTitle, isPresented: $confirmClearConversations, titleVisibility: .visible) {
-                Button(L("すべて消す", "Clear all"), role: .destructive) { clearConversations() }
-                Button(L("キャンセル", "Cancel"), role: .cancel) {}
-            }
+            .deleteConfirmation(clearConfirmation, isPresented: $confirmClearConversations) { clearConversations() }
         }
         .jpSheetDetents([.medium, .large])
     }
-
-    private var clearConfirmTitle: String { L("前の会話をすべて消しますか？", "Clear all earlier conversations?") }
 
     private var plan: AskConversationRule.Plan { AskConversationRule.plan(usage: engine.usage, profile: profilePro) }
     /// 無料と分かっているとき（読めていない間は Pro の案内を出さない）

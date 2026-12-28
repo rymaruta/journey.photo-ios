@@ -256,7 +256,7 @@ struct DayWordsEdit: Identifiable, Equatable {
     let day: String
     let dayNumber: Int
     let text: String
-    /// もう残してある日か（「ことばを消す」を出す）
+    /// もう残してある日か（「ことばを削除」を出す）
     let isKept: Bool
     var id: String { day }
 }
@@ -325,7 +325,7 @@ struct DayWordsEditorSheet: View {
                 .accessibilityIdentifier("trips.dayWords.save")
                 if edit.isKept {
                     Button { confirmDelete = true } label: {
-                        Text(L("ことばを消す", "Delete words"))
+                        Text(L("ことばを削除", "Delete words"))
                             .font(JPFont.body)
                             .foregroundStyle(WebTheme.danger)
                             .frame(maxWidth: .infinity, minHeight: WebTheme.minTapTarget)
@@ -358,11 +358,7 @@ struct DayWordsEditorSheet: View {
             model.clearError(day: edit.day)
             focused = true
         }
-        .confirmationDialog(L("この日のことばを消しますか？", "Delete the words for this day?"),
-                            isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button(L("消す", "Delete"), role: .destructive) { Task { await keep(deleting: true) } }
-            Button(Labels.Common.cancel, role: .cancel) {}
-        }
+        .deleteConfirmation(.dayWords, isPresented: $confirmDelete) { Task { await keep(deleting: true) } }
     }
 
     /// 残す（消すときは空で送る）。残せたら閉じる。残せなければ文はそのまま
