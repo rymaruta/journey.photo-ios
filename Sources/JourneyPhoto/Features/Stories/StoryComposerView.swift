@@ -83,9 +83,12 @@ struct StoryComposerView: View {
     /// ライブラリから選んだもの。**まとめて選べる**（モック4-5）
     /// ——1枚ずつしか選べないと、10枚出すのに10回開くことになる
     @State private var pickerItems: [PhotosPickerItem] = []
-    /// 読み込んでいる最中の回数（`load` の始めで足し、終わりで引く）。
-    /// **0 より大きい間は投稿・下書き保存を止める**——届いていない写真が黙って落ちる
-    @State private var loadingPicks = 0
+    /// 選んだ写真と動画を読む係（進みと「残りの読み込みをやめる」）
+    @StateObject private var picks = StoryPickLoader()
+    /// カメラで撮った物を整えている最中の回数
+    @State private var preparingCaptures = 0
+    /// 読み込んでいる最中の回数。**0 より大きい間は投稿・下書き保存を止める**——届いていない写真が黙って落ちる
+    private var loadingPicks: Int { picks.running + preparingCaptures }
     /// 選んだ写真の並び（モック4-5 のメディアストリップ）。
     ///
     /// **1枚＝1本のストーリー。** サーバーは `POST /stories` に1枚ずつ渡す形で、
@@ -494,6 +497,8 @@ struct StoryComposerView: View {
                                         onDelete: { deleteTyping() },
                                         onCancel: { cancelTyping() }) { finishTyping() }
                 }
+                // UI テストのときだけ: 読み込みの段の時刻（`StoryPickLoader`）を読めるように、この画面の中にも置く
+                if PerfRecorder.shared.isEnabled { PerfProbeOverlay() }
                 // UI テストのときだけ: 札の動きの記録を見えない要素 `story.probe` に出す（`-JPPreviewStoryProbe YES`・札 #499）
                 if StoryComposeProbe.isEnabled {
                     StoryComposeProbeView(snapshot: storyProbeSnapshot)
@@ -718,7 +723,7 @@ struct StoryComposerView: View {
                         // 今日撮った写真の束（板 43f）。一覧で選んだマスと同じ道（上限時間・「n枚を読み込めませんでした」）。
                         // 札は1枚目に置くので、読み終えたら1枚目を見せる
                         await loadLibraryItems(ids.map { StoryLibraryRules.Item(id: $0, isVideo: false, duration: 0, date: nil) },
-                                               readPhoto: { await DevelopPhotos.imageData(for: $0) })
+                                               readPhoto: { id, _ in await DevelopPhotos.imageData(for: id) })
                         if !shots.isEmpty { current = 0 }
                     }
                     if !seed.text.isEmpty, shots.indices.contains(current),
@@ -892,6 +897,7 @@ struct StoryComposerView: View {
                            },
                            onDiscard: {
                                stopWaitingToPost()
+                               picks.stop()
                                discardAllVideos()
                                // 保存せずに閉じると決めたので、黙って残した書きかけも消す
                                clearAutoDraft()
@@ -1085,6 +1091,13 @@ struct StoryComposerView: View {
                 if showTextHint && typingId == nil && !draggingOverlay && !votePanelOpen && !sidePanelOpen && !currentHasText {
                     textHint
                 }
+                if picks.running > 0 && typingId == nil && !votePanelOpen && !sidePanelOpen {
+                    photoLoading
+                        .viewTypeBoundary()
+                        .opacity(draggingOverlay ? 0 : 1)
+                        .allowsHitTesting(!draggingOverlay)
+                        .accessibilityHidden(draggingOverlay)
+                }
                 if typingId == nil && !votePanelOpen && !sidePanelOpen && prepared != nil && !photoNotes.isEmpty {
                     VStack(spacing: 6) {
                         ForEach(photoNotes, id: \.self) { note in
@@ -1234,11 +1247,13 @@ struct StoryComposerView: View {
             }
 
             // 写真選びの手前に下書きの入口（2026-10-29・#400）。下書きが無ければ出さない
-            if draftCount > 0 && loadingPicks == 0 {
+            // 選んでいる間と読んでいる間は薄くして押せなくする。行ごと消すと、「次へ」を押した瞬間に写真選びがずれる
+            if draftCount > 0 {
+                let locked = pickingPhotos || loadingPicks > 0
                 draftsEntryRow
                     .viewTypeBoundary()
-                    .disabled(pickingPhotos)
-                    .opacity(pickingPhotos ? 0.4 : 1)
+                    .disabled(locked)
+                    .opacity(locked ? 0.4 : 1)
                     .padding(.bottom, 4)
             }
 
@@ -1380,17 +1395,19 @@ struct StoryComposerView: View {
     /// 一覧のときの下（知らせと、「選択」の間だけ白い「次へ（N枚）」）
     private var libraryFooter: some View {
         let next = StorySimpleRules.nextButton(selected: libraryMarked.count, loading: loadingPicks > 0)
-        let shown = message != nil || librarySelecting
+        let shown = message != nil || librarySelecting || picks.running > 0
         return VStack(spacing: 10) {
             if let message {
                 Text(message).font(JPFont.footnote).foregroundStyle(WebTheme.text2)
             }
+            if picks.running > 0 { pickLoading.viewTypeBoundary() }
             if librarySelecting {
                 nextPill(next) {
                     // 選んだ順に読む。読み終えたら「選択」を下ろす（全部外して戻ったときに前の印を残さない）
                     let picked = libraryFeed.picked(libraryMarked)
                     Task {
-                        await loadLibraryItems(picked)
+                        // 途中でやめた回は印を残す（投稿と同じ。同じ写真を選び直しやすい）
+                        guard await loadLibraryItems(picked) else { return }
                         librarySelecting = false
                         libraryMarked = []
                     }
@@ -1415,6 +1432,7 @@ struct StoryComposerView: View {
             if let message {
                 Text(message).font(JPFont.footnote).foregroundStyle(WebTheme.text2)
             }
+            if picks.running > 0 { pickLoading.viewTypeBoundary() }
             nextPill(next) {
                 // 読み込みは前の `load`（読めたものから並びに入り、1枚入ると仕上げる段に移る）
                 let items = librarySelection
@@ -1424,6 +1442,36 @@ struct StoryComposerView: View {
         .padding(.horizontal, 16)
         .padding(.top, 10)
         .padding(.bottom, 8)
+    }
+
+    /// 写真を選ぶ段の、読み込みの進みと「残りの読み込みをやめる」（投稿の一覧の段と同じ部品）
+    private var pickLoading: some View {
+        VStack(spacing: 10) {
+            if showsLoadingRow {
+                PhotoLoadingRow(progress: picks.progress, fromCloud: picks.fromCloud)
+                    .frame(minHeight: WebTheme.minTapTarget)
+            }
+            StopLoadingButton(hint: "", identifier: "story.stopLoading") { picks.stop() }
+        }
+    }
+
+    private var showsLoadingRow: Bool {
+        StorySimpleRules.showsLoadingRow(total: picks.progress?.total, tileSpinner: loadingAssetId != nil,
+                                         fromCloud: picks.fromCloud)
+    }
+
+    /// 仕上げる段の、読み込みの進みと「残りの読み込みをやめる」。写真の下の帯は高さを変えられないので、
+    /// ほかの知らせと同じく写真の下の方に重ねる（ガラスの地も同じ）
+    private var photoLoading: some View {
+        VStack(spacing: 6) {
+            PhotoLoadingRow(progress: picks.progress, fromCloud: picks.fromCloud, onPhoto: true)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .jpGlass(in: Capsule())
+            StopLoadingButton(hint: L("読めた写真だけで載せられます", "You can share the photos that have loaded"),
+                              identifier: "story.stopLoading") { picks.stop() }
+                .background { Color.clear.jpGlass(in: Capsule()) }
+        }
     }
 
     /// 写真を選ぶ段の白い「次へ（N枚）」（埋め込みの写真選びと一覧の「選択」で同じ1つ・札 #627）
@@ -2532,78 +2580,46 @@ struct StoryComposerView: View {
 
     // MARK: - 共通
 
-    /// 選ばれたぶんを順に足す。**1枚も読めなかったときだけ断りを出す**
-    /// ——何枚か読めた回に「読み込めませんでした」だけ出すと、
-    /// 並んでいるものが見えているのに失敗したように読める。
+    /// 写真選びで選ばれたぶんを、選んだ順に足す（`StoryPickLoader`）
     private func load(_ items: [PhotosPickerItem]) async {
-        await loadPicks(items, isVideo: { StoryVideoPipeline.isVideo($0) },
-                        importVideo: { try await StoryVideoPipeline.importClip(from: $0) },
-                        readPhoto: { try await $0.loadTransferable(type: Data.self) })
+        let finished = await loadPicks(items, from: .init(
+            isVideo: { StoryVideoPipeline.isVideo($0) },
+            readPhoto: { item, _ in try await item.loadTransferable(type: Data.self) },
+            importVideo: { try await StoryVideoPipeline.importClip(from: $0) }))
+        // 1枚も読めないうちにやめたら、埋め込みの写真選びの印も外す（投稿と同じ。選び直せる）
+        if !finished, shots.isEmpty { librarySelection = [] }
         // **選び終えたら空にする。** 残すと、次に同じ写真を選んでも
         // `onChange` が動かない（同じ値なので知らせが来ない）
         pickerItems = []
     }
 
-    /// 一覧（`LibraryGrid`）で選んだマスを順に足す（札 #627）。写真選び（`load`）と同じ道——
-    /// 1件ごとの上限時間・動画の断りの理由・「n枚を読み込めませんでした」。読んでいるマスに丸を出す
+    /// 一覧（`LibraryGrid`）で選んだマスを順に足す（札 #627）。写真選び（`load`）と同じ道。読んでいるマスに丸を出す
     /// `readPhoto` は今日の写真の束だけ替える（画面写真の試験の見本の絵も読める `DevelopPhotos.imageData`）
+    /// - Returns: 最後まで読んだか（途中でやめたら false）
+    @discardableResult
     private func loadLibraryItems(_ items: [StoryLibraryRules.Item],
-                                  readPhoto: @escaping @Sendable (String) async -> Data? = { await PhotoLibrary.imageData(for: $0) }) async {
-        await loadPicks(items, isVideo: { $0.isVideo },
-                        importVideo: { try await StoryVideoPipeline.importAsset(id: $0.id) },
-                        readPhoto: { await readPhoto($0.id) },
-                        willRead: { loadingAssetId = $0.id })
+                                  readPhoto: @escaping @Sendable (String, @escaping @Sendable () -> Void) async -> Data?
+                                      = { await PhotoLibrary.imageData(for: $0, onDownload: $1) }) async -> Bool {
+        let finished = await loadPicks(items, from: .init(
+            isVideo: { $0.isVideo },
+            readPhoto: { await readPhoto($0.id, $1) },
+            importVideo: { try await StoryVideoPipeline.importAsset(id: $0.id) },
+            willRead: { loadingAssetId = $0.id }))
         loadingAssetId = nil
+        return finished
     }
 
-    /// 選ばれたぶんを、選んだ順のまま1件ずつ足す（写真と動画が混ざってもよい）。写真は `readPicks` を通す。
-    /// 写真選びの1件（`PhotosPickerItem`）でも一覧のマス（`StoryLibraryRules.Item`）でも同じ決まりで読む
-    private func loadPicks<Item: Sendable>(_ items: [Item], isVideo: (Item) -> Bool,  // 1件は読みの糸へ渡す（2026-11-25 Swift 6）
-                                 importVideo: @escaping (Item) async throws -> StoryVideoPipeline.Imported,
-                                 readPhoto: @escaping (Item) async throws -> Data?,
-                                 willRead: (Item) -> Void = { _ in }) async {
-        guard !items.isEmpty else { return }
-        loadingPicks += 1
-        defer { loadingPicks -= 1 }
-        // **1枚ごとに上限時間**（`StorySimpleRules.pickLoadTimeout`）。返らない1枚で
-        // 読み込み中が解けず、「シェアする」・「＋」が止まったままにならないように
-        var failed = 0
-        // 動画の読み込みの断り（60秒超え・読めない）。**写真と同じ一言にせず理由を言う**（札 #500）
-        var videoProblem: StoryVideoRules.Problem?
-        for item in items {
-            willRead(item)
-            if isVideo(item) {
-                // 写真と同じ上限時間(`StorySimpleRules.pickLoadTimeout`)。iCloud から落ちてこない動画で
-                // 読み込み中が解けず、「シェアする」・「＋」が止まったままにならないように
-                let result: Result<StoryVideoPipeline.Imported, Error>? = await AsyncTimeout.firstWithin(
-                    seconds: StorySimpleRules.pickLoadTimeout
-                ) { () async -> Result<StoryVideoPipeline.Imported, Error>? in
-                    do { return .success(try await importVideo(item)) }
-                    catch { return .failure(error) }
-                }
-                switch result {
-                case .success(let imported)?:
-                    await acceptVideo(imported)
-                case .failure(let error)?:
-                    failed += 1
-                    videoProblem = (error as? StoryVideoRules.Problem) ?? .importFailed
-                case nil:
-                    failed += 1
-                    videoProblem = .importTimedOut
-                }
-            } else {
-                failed += await StorySimpleRules.readPicks([item], read: readPhoto, accept: { data in
-                    await accept(data)
-                })
+    private func loadPicks<Item: Sendable>(_ items: [Item], from source: StoryPickLoader.Source<Item>) async -> Bool {
+        // 前の知らせ（読み込めなかった、やめた）は、選び直したら下ろす
+        if !items.isEmpty { message = nil }
+        let outcome = await picks.load(items, from: source) { loaded in
+            switch loaded {
+            case .photo(let prepared): add(prepared)
+            case .video(let imported, let poster): add(imported, poster: poster)
             }
         }
-        if let videoProblem {
-            message = videoProblem.message
-        } else if failed > 0 {
-            message = failed == items.count
-                ? L("写真を読み込めませんでした", "Couldn't load the photos")
-                : L("\(failed)枚を読み込めませんでした", "Couldn't load \(failed) of them")
-        }
+        if let text = outcome.message(hasShots: !shots.isEmpty) { message = text }
+        return !outcome.stopped
     }
 
     /// カメラで撮った1枚。**写真を選ぶ段で印を付けていた写真があれば、先にそれを読み込む**
@@ -2613,9 +2629,9 @@ struct StoryComposerView: View {
     /// （「次へ」・投稿を押させない）
     private func acceptFromCamera(_ capture: CameraCapture) {
         let pending = StorySimpleRules.picksToLoadBeforeCamera(librarySelection, hasShots: !shots.isEmpty)
-        loadingPicks += 1
+        preparingCaptures += 1
         Task {
-            defer { loadingPicks -= 1 }
+            defer { preparingCaptures -= 1 }
             await load(pending)
             // 読み込めなかった断り（`load` の知らせ）は、撮った1枚が入っても消さない
             // （先に読むものが無かった回は、前の知らせを持ち越さない——以前と同じ）
@@ -2646,74 +2662,62 @@ struct StoryComposerView: View {
     }
 
     private func accept(_ data: Data, sharedPhotoId: String? = nil) async {
-        do {
-            // **縮小・EXIF の書き直しは画面の処理の外で**（投稿の `prepareOffMain`・`EditPhotoView` と同じ）。
-            // 1枚に数百ミリ秒かかり、選んだ枚数ぶん画面が止まっていた
-            let prepared = try await Task.detached(priority: .userInitiated) {
-                try ImagePreparer.prepare(data: data, fileName: "story")
-            }.value
-            guard shots.count < StoryQueue.maxShots else {
-                message = L("一度に投稿できるのは\(StoryQueue.maxShots)枚までです",
-                            "You can post up to \(StoryQueue.maxShots) at once")
-                return
-            }
-            let shot = StoryShot(prepared: prepared, image: UIImage(data: prepared.data), sharedPhotoId: sharedPhotoId)
-            shots.append(shot)
-            startThumb(for: shot)
-            // 足したらそれを編集する（選んだ直後に文字を置ける）。
-            // **打っている間も移らない**（打つ先は `typingShotId` で引くが、見えている写真と打っている
-            // 写真が違うと、完了した後に別の写真が出て驚く）
-            // 投票の欄を打っている間も移らない（移ると欄が閉じてキーボードも消えた）
-            // 札とスタンプのトレイ（閉じてから置く `pendingPick` の間も）・曲を選ぶシートを開いている間も
-            // 移らない（選んだ札や曲の札が、開いたときの写真でなく届いた写真に置かれた）
-            if typingId == nil && !votePanelOpen && !showStickerTray && pendingPick == nil && !showSongPicker
-                && trimmingShotId == nil {
-                current = shots.count - 1
-            }
-            self.message = nil
-        } catch {
-            message = (error as? LocalizedError)?.errorDescription ?? L("写真を読み込めませんでした", "Couldn't load the photo")
+        // **縮小・EXIF の書き直しは画面の処理の外で**（1枚に数百ミリ秒かかり、選んだ枚数ぶん画面が止まっていた）
+        switch await picks.prepared(data) {
+        case .success(let prepared): add(prepared, sharedPhotoId: sharedPhotoId)
+        case .failure(let failure): message = failure.message ?? L("写真を読み込めませんでした", "Couldn't load the photo")
         }
     }
 
+    /// 整えた1枚を並びの後ろに足す
+    private func add(_ prepared: ImagePreparer.Prepared, sharedPhotoId: String? = nil) {
+        guard hasRoom() else { return }
+        append(StoryShot(prepared: prepared, image: UIImage(data: prepared.data), sharedPhotoId: sharedPhotoId))
+    }
 
-    /// 動画を1本受け取る（札 #500）。**表紙の1コマを写真と同じ道で整え**（縮小・EXIF の書き直し）、
-    /// 動画の本体は `StoryShot.video` に持つ。上限（枚数）を超えたら一時ファイルを片づける
-    private func acceptVideo(_ imported: StoryVideoPipeline.Imported) async {
-        do {
-            let poster = imported.posterJPEG
-            let prepared = try await Task.detached(priority: .userInitiated) {
-                try ImagePreparer.prepare(data: poster, fileName: "story")
-            }.value
-            guard shots.count < StoryQueue.maxShots else {
-                discard(imported.clip)
-                message = L("一度に投稿できるのは\(StoryQueue.maxShots)枚までです",
-                            "You can post up to \(StoryQueue.maxShots) at once")
-                return
-            }
-            let shot = StoryShot(prepared: prepared, image: UIImage(data: prepared.data), video: imported.clip)
-            videoTemp.add(imported.clip.url)
-            shots.append(shot)
-            startThumb(for: shot)
-            // 写真の `accept` と同じ（打っている間・トレイを開いている間は移らない）
-            if typingId == nil && !votePanelOpen && !showStickerTray && pendingPick == nil && !showSongPicker
-                && trimmingShotId == nil {
-                current = shots.count - 1
-            }
-            self.message = nil
-            // 60 秒を超える動画は先頭の 60 秒を選んである。**切り取りの画面をすぐ開いて**範囲を選ばせる
-            // （2026-11-09・以前は断っていた）。何本か同時に入れたときは先の1本だけ開き、残りは知らせで言う
-            if imported.clip.durationSec > StoryVideoRules.maxSeconds + 0.5 {
-                if trimmingShotId == nil, typingId == nil, !votePanelOpen, !showStickerTray, pendingPick == nil,
-                   !showSongPicker, !showCamera {
-                    trimmingShotId = shot.id
-                }
-                message = L("60秒を超える動画は、最初の60秒を使います。「編集」の「動画を切り取る」で範囲を選べます",
-                            "Videos over 60 seconds use their first 60 seconds. Choose a different part in Edit > Trim video")
-            }
-        } catch {
+    /// 上限（枚数）を超えるなら、そう知らせて false
+    private func hasRoom() -> Bool {
+        guard shots.count >= StoryQueue.maxShots else { return true }
+        message = L("一度に投稿できるのは\(StoryQueue.maxShots)枚までです",
+                    "You can post up to \(StoryQueue.maxShots) at once")
+        return false
+    }
+
+    private func append(_ shot: StoryShot) {
+        shots.append(shot)
+        startThumb(for: shot)
+        // 足したらそれを編集する（選んだ直後に文字を置ける）。
+        // **打っている間も移らない**（打つ先は `typingShotId` で引くが、見えている写真と打っている
+        // 写真が違うと、完了した後に別の写真が出て驚く）
+        // 投票の欄を打っている間も移らない（移ると欄が閉じてキーボードも消えた）
+        // 札とスタンプのトレイ（閉じてから置く `pendingPick` の間も）・曲を選ぶシートを開いている間も
+        // 移らない（選んだ札や曲の札が、開いたときの写真でなく届いた写真に置かれた）
+        if typingId == nil && !votePanelOpen && !showStickerTray && pendingPick == nil && !showSongPicker
+            && trimmingShotId == nil {
+            current = shots.count - 1
+        }
+        message = nil
+    }
+
+    /// 動画を1本足す（札 #500）。`poster` は写真と同じ道で整えた表紙の1コマで、動画の本体は `StoryShot.video` に持つ。
+    /// 上限（枚数）を超えたら一時ファイルを片づける
+    private func add(_ imported: StoryVideoPipeline.Imported, poster: ImagePreparer.Prepared) {
+        guard hasRoom() else {
             discard(imported.clip)
-            message = StoryVideoRules.Problem.importFailed.message
+            return
+        }
+        let shot = StoryShot(prepared: poster, image: UIImage(data: poster.data), video: imported.clip)
+        videoTemp.add(imported.clip.url)
+        append(shot)
+        // 60 秒を超える動画は先頭の 60 秒を選んである。**切り取りの画面をすぐ開いて**範囲を選ばせる
+        // （2026-11-09・以前は断っていた）。何本か同時に入れたときは先の1本だけ開き、残りは知らせで言う
+        if imported.clip.durationSec > StoryVideoRules.maxSeconds + 0.5 {
+            if trimmingShotId == nil, typingId == nil, !votePanelOpen, !showStickerTray, pendingPick == nil,
+               !showSongPicker, !showCamera {
+                trimmingShotId = shot.id
+            }
+            message = L("60秒を超える動画は、最初の60秒を使います。「編集」の「動画を切り取る」で範囲を選べます",
+                        "Videos over 60 seconds use their first 60 seconds. Choose a different part in Edit > Trim video")
         }
     }
 
@@ -2721,13 +2725,18 @@ struct StoryComposerView: View {
     private func acceptRecordedVideo(_ url: URL) {
         // 写真と同じく、写真を選ぶ段で印を付けていた写真を先に読む（`acceptFromCamera`）
         let pending = StorySimpleRules.picksToLoadBeforeCamera(librarySelection, hasShots: !shots.isEmpty)
-        loadingPicks += 1
+        preparingCaptures += 1
         Task {
-            defer { loadingPicks -= 1 }
+            defer { preparingCaptures -= 1 }
             await load(pending)
             do {
                 let imported = try await StoryVideoPipeline.importRecorded(at: url)
-                await acceptVideo(imported)
+                guard case .success(let poster) = await picks.prepared(imported.posterJPEG) else {
+                    discard(imported.clip)
+                    message = StoryVideoRules.Problem.importFailed.message
+                    return
+                }
+                add(imported, poster: poster)
             } catch {
                 message = ((error as? StoryVideoRules.Problem) ?? .importFailed).message
             }
@@ -3342,6 +3351,7 @@ struct StoryComposerView: View {
     /// 自動の書きかけも消す
     private func closeWithoutChanges() {
         stopWaitingToPost()
+        picks.stop()
         clearAutoDraft()
         dismiss()
     }
@@ -3814,6 +3824,8 @@ struct StoryComposerView: View {
             ("libraryFooter", D.type { (v: V) in v.libraryFooter }),
             ("pickFooter", D.type { (v: V) in v.pickFooter }),
             ("draftsEntryRow", D.type { (v: V) in v.draftsEntryRow }),
+            ("pickLoading", D.type { (v: V) in v.pickLoading }),
+            ("photoLoading", D.type { (v: V) in v.photoLoading }),
             ("rail", D.type { (v: V) in v.rail }),
             ("textRailButton", D.type { (v: V) in v.textRailButton }),
             ("addMenu", D.type { (v: V) in v.addMenu }),

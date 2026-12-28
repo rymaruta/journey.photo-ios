@@ -2,6 +2,23 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.7.5",
+      "date": "2026-12-29",
+      "items": [
+        {
+          "symbol": "photo.stack",
+          "title": {
+            "ja": "ストーリーの写真の読み込みを待たなくてよいように",
+            "en": "No more waiting on slow photos in stories"
+          },
+          "detail": {
+            "ja": "ストーリーで写真や動画を何枚か選ぶと、何枚目まで読み込んだかが出ます。時間がかかるときは残りの読み込みをやめて、読み込めた分だけで載せられます。",
+            "en": "When you pick several photos or videos for a story, you can see how many have loaded. If it takes a while, stop loading the rest and share the ones that are ready."
+          }
+        }
+      ]
+    },
+    {
       "version": "1.7.4",
       "date": "2026-12-29",
       "items": [

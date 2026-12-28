@@ -108,28 +108,10 @@ enum StorySimpleRules {
     /// 「シェアする」・並びの「＋」・カメラが止まったままだった（閉じて開き直すまで）
     static let pickLoadTimeout: TimeInterval = 60
 
-    /// 選んだ写真を順に読み、読めたものを `accept` に渡す。**1枚ごとに上限時間を設ける**
-    /// （`AsyncTimeout.firstWithin`——取り消しに応えない読み込みでも時間切れが効く。
-    /// 呼んだ側が取り消されたときもすぐ戻る）。
-    ///
-    /// - Returns: 読めなかった（時間切れ・失敗・取り消し）枚数
-    @MainActor
-    static func readPicks<Item: Sendable>(_ items: [Item], timeout: TimeInterval = pickLoadTimeout,  // 1件は読みの糸へ渡す（2026-11-25 Swift 6）
-                                read: @escaping (Item) async throws -> Data?,
-                                accept: (Data) async -> Void) async -> Int {
-        var failed = 0
-        for item in items {
-            // nil は時間切れ・取り消し・読めなかった
-            let data = await AsyncTimeout.firstWithin(seconds: timeout) { () async -> Data? in
-                try? await read(item)
-            }
-            if let data {
-                await accept(data)
-            } else {
-                failed += 1
-            }
-        }
-        return failed
+    /// 読み込みの1行（何枚目か）を出すか。一覧で1枚だけ押した回は、マスに丸が出るので出さない（iCloud から落とす間は遅い理由を言う）
+    static func showsLoadingRow(total: Int?, tileSpinner: Bool, fromCloud: Bool) -> Bool {
+        guard let total else { return false }
+        return total > 1 || !tileSpinner || fromCloud
     }
 
     // MARK: - カメラ・並びの帯

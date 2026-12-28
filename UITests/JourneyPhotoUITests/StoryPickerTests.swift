@@ -48,7 +48,10 @@ final class StoryPickerTests: JPUITestCase {
         // 見本の利用者は章を持っていて、まだ名前の横に飾っていないと、新しいシミュレータの
         // 最初の3回の起動で全画面が上に被さり、タブも名前の行も押せなくなる（run 403）
         app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
+        // 落ちたとき、写真1枚ごとの「読み始め、届いた、整え終わり」の時刻を残す（どの段で止まったか・`StoryPickLoader`）
+        enablePerfProbe(app)
         app.launch()
+        attachPerfProbeOnFailure(app)
 
         let agree = app.buttons["legal.agree"]
         if agree.waitForExistence(timeout: 30) { agree.tap() }

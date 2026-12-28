@@ -2333,7 +2333,7 @@ final class UploadViewModel: ObservableObject {
         // （印を捨てると、途中まで上がった投稿が2つに割れる）
         if items.isEmpty { groupId = nil }
         guard !added.isEmpty else {
-            if interrupted { errorMessage = Self.notLoadedMessage(unreadableAssets.count) }
+            if interrupted { errorMessage = UploadSubmitBar.notLoadedMessage(unreadableAssets.count) }
             return
         }
         // 旅の下書きの写真が1枚も残っていない所から選び直した（一覧から選び直した回と同じ・`loadLibraryAssets`）
@@ -2415,7 +2415,7 @@ final class UploadViewModel: ObservableObject {
                 : L("\(failed)枚は読み込めませんでした", "\(failed) photo(s) couldn't be loaded")
         } else if !unreadableAssets.isEmpty {
             // 写真の一覧の分がまだ残っている（上の `errorMessage = nil` で消えた知らせを言い直す）
-            errorMessage = Self.notLoadedMessage(unreadableAssets.count)
+            errorMessage = UploadSubmitBar.notLoadedMessage(unreadableAssets.count)
         }
     }
 
@@ -2430,11 +2430,6 @@ final class UploadViewModel: ObservableObject {
         pendingAssets = []
         finishLoading()
         return true
-    }
-
-    /// 読み込んでいない写真が残っている知らせ
-    private static func notLoadedMessage(_ count: Int) -> String {
-        L("読み込んでいない写真が\(count)枚あります", "\(count) photo(s) weren\u{2019}t loaded")
     }
 
     /// 読めなかった写真があるか（画面が「もう一度読み込む」を出す）。OS の写真選びの分（`unreadable`）と、
@@ -2529,7 +2524,7 @@ final class UploadViewModel: ObservableObject {
             pendingAssets = []
             setSelectionQuietly([])
             finishLoading()
-            errorMessage = L("写真の読み込みをやめました", "Stopped loading the photos")
+            errorMessage = UploadSubmitBar.stoppedMessage
             return
         }
         // OS の写真選びの分: 選んだのにまだ並んでいない写真
@@ -2543,7 +2538,7 @@ final class UploadViewModel: ObservableObject {
         pendingAssets = []
         let left = notLoaded.count + unreadableAssets.count
         finishLoading()
-        errorMessage = left > 0 ? Self.notLoadedMessage(left) : nil
+        errorMessage = left > 0 ? UploadSubmitBar.notLoadedMessage(left) : nil
     }
 
     /// 読み込み中の印と進み具合を下ろす（読み込みの終わり・やめたとき）

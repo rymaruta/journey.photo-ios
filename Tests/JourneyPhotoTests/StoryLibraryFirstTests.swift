@@ -136,12 +136,11 @@ final class StoryLibraryFirstTests: XCTestCase {
         let picker = try XCTUnwrap(composer.range(of: "case .systemPicker(let offer):"))
         XCTAssertTrue(String(composer[picker.lowerBound...].prefix(800)).contains("(selection: $librarySelection,"), "許可の無い人に前の写真選びが出ない")
         // 写真選び（PHPicker）と一覧は同じ読み込みの道（写しを作らない）
-        XCTAssertEqual(composer.components(separatedBy: "AsyncTimeout.firstWithin(").count, 2,
-                       "動画の読み込みの上限時間を2か所に書いている")
+        XCTAssertFalse(composer.contains("AsyncTimeout.firstWithin("), "読み込みの上限時間を画面にも書いている")
         XCTAssertTrue(composer.contains("importVideo: { try await StoryVideoPipeline.importAsset(id: $0.id) }"))
         // 読み方の既定は端末の写真（今日の写真の束だけ、試験の見本も読める読み方を渡す・`TodayStory`）
-        XCTAssertTrue(composer.contains("readPhoto: { await readPhoto($0.id) }"))
-        XCTAssertTrue(composer.contains("= { await PhotoLibrary.imageData(for: $0) }"))
+        XCTAssertTrue(composer.contains("readPhoto: { await readPhoto($0.id, $1) }"))
+        XCTAssertTrue(composer.contains("= { await PhotoLibrary.imageData(for: $0, onDownload: $1) }"))
     }
 
     /// ライブラリの動画は、写す前に長さを確かめ、編集後のものを使い、iCloud からも落とす

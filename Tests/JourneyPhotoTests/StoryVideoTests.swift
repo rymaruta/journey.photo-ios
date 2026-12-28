@@ -253,7 +253,6 @@ final class StoryVideoTests: XCTestCase {
         XCTAssertFalse(video.contains(.resetFraming), "動画に合わせ方を出している")
         XCTAssertTrue(composer.contains("StoryComposeRail.adjustRows(videoLength: currentClip?.durationLabel,"),
                       "「編集」が今の1枚が動画かどうかを見ていない")
-        XCTAssertTrue(composer.contains("AsyncTimeout.firstWithin(\n                    seconds: StorySimpleRules.pickLoadTimeout"), "動画の読み込みに時間切れが無い")
         XCTAssertTrue(composer.contains("hasVideo: hasVideoShot"))
         // 閉じる・外す・投稿のどの経路でも消す
         XCTAssertTrue(composer.contains("discardAllVideos()"))
