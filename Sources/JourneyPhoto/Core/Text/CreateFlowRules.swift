@@ -93,8 +93,9 @@ enum CreateFlowRules {
     static let headerHeight: CGFloat = 44
 
     /// 一覧の段で、切り替え（カプセル）を出すか。**一覧を見ている間だけ**——欄を書く・作る段では替えさせない
-    /// （書きかけの投稿を、払っただけで失わない）。ログインの画面でも出す（どちらでもログインが要る）
-    static func showsSwitcher(libraryShown: Bool) -> Bool { libraryShown }
+    /// （書きかけの投稿を、払っただけで失わない）。ログインの画面でも出す（どちらでもログインが要る）。
+    /// 写真を選んでいる間（`picking`）も替えさせない。替えると画面が入れ替わり、付けた印が全部消える
+    static func showsSwitcher(libraryShown: Bool, picking: Bool) -> Bool { libraryShown && !picking }
 
     // MARK: - 一覧の上のチップ
 

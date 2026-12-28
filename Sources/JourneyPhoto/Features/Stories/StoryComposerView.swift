@@ -1199,6 +1199,12 @@ struct StoryComposerView: View {
 
     // MARK: - 写真を選ぶ段
 
+    /// 写真を選んでいる最中か（`UploadView.pickingPhotos` と同じ決まり。替えたり別の画面へ移ったりすると印が消える）
+    private var pickingPhotos: Bool {
+        if case .grid = libraryFeed.content { return librarySelecting }
+        return !librarySelection.isEmpty
+    }
+
     /// 写真が0枚のとき。**開いてすぐ最近の写真と動画の一覧**。
     ///
     /// 2026-11-15 判断（札 #627・owner「ストーリーを追加押すとカメラ起動しちゃう！」）: 今のインスタと同じ形。
@@ -1230,6 +1236,8 @@ struct StoryComposerView: View {
             if draftCount > 0 && loadingPicks == 0 {
                 draftsEntryRow
                     .viewTypeBoundary()
+                    .disabled(pickingPhotos)
+                    .opacity(pickingPhotos ? 0.4 : 1)
                     .padding(.bottom, 4)
             }
 
@@ -1288,6 +1296,7 @@ struct StoryComposerView: View {
             createFlow?.noteLibrary(true, from: .story)
         }
         .onDisappear { createFlow?.noteLibrary(false, from: .story) }
+        .modifier(CreateFlowPickingNote(picking: pickingPhotos, sender: .story))
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { libraryFeed.refresh() }
         }

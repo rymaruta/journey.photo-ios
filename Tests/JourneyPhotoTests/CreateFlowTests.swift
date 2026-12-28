@@ -72,18 +72,64 @@ final class CreateFlowTests: XCTestCase {
     }
 
     /// 切り替えは一覧を見ている間だけ（欄を書く・作る段で払っても書きかけを失わない）
-    func testSwitcherOnlyWhileTheLibraryIsShown() throws {
-        XCTAssertTrue(CreateFlowRules.showsSwitcher(libraryShown: true))
-        XCTAssertFalse(CreateFlowRules.showsSwitcher(libraryShown: false))
-        let parts = try AppSources.text("Sources/JourneyPhoto/Features/Common/LibraryPickParts.swift")
-        XCTAssertTrue(parts.contains("including: flow.libraryShown ? .all : .subviews"),
-                      "作る段でも払う手が中の指の操作を奪う")
-        XCTAssertTrue(parts.contains("guard flow.libraryShown,"), "欄を書いている段でも払って替わる")
+    @MainActor
+    func testSwitcherOnlyWhileTheLibraryIsShown() async throws {
+        let flow = CreateFlow(mode: .post)
+        XCTAssertTrue(flow.canSwitch)
+        flow.noteLibrary(false, from: .post)
+        XCTAssertFalse(flow.canSwitch)
+        flow.switchMode(to: .story)
+        XCTAssertEqual(flow.mode, .post, "欄を書いている段でも替わる")
         // 中の画面が一覧を離れたら知らせる（投稿は欄の段・ストーリーは作る段）
         let upload = try AppSources.text("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
         XCTAssertTrue(upload.contains(".onChange(of: libraryShownForFlow) { _, shown in createFlow?.noteLibrary(shown, from: .post) }"))
         let story = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
         XCTAssertTrue(story.contains(".onDisappear { createFlow?.noteLibrary(false, from: .story) }"))
+    }
+
+    /// 写真を選んでいる間は切り替えを出さない（替えると印が全部消える）
+    func testSwitcherHidesWhilePicking() {
+        XCTAssertFalse(CreateFlowRules.showsSwitcher(libraryShown: true, picking: true))
+        XCTAssertTrue(CreateFlowRules.showsSwitcher(libraryShown: true, picking: false))
+        XCTAssertFalse(CreateFlowRules.showsSwitcher(libraryShown: false, picking: false))
+        XCTAssertFalse(CreateFlowRules.showsSwitcher(libraryShown: false, picking: true))
+    }
+
+    /// 「キャンセル」で選ぶのをやめたら、切り替えが戻る
+    @MainActor
+    func testPickingStopsSwitchingAndCancelBringsItBack() async {
+        let flow = CreateFlow(mode: .post)
+        flow.notePicking(true, from: .post)
+        XCTAssertFalse(flow.canSwitch)
+        XCTAssertEqual(flow.mode, .post)
+        flow.notePicking(false, from: .post)
+        XCTAssertTrue(flow.canSwitch)
+    }
+
+    /// 替えたあとに、離れた画面から届いた知らせは受けない
+    @MainActor
+    func testLeftScreenCannotChangePicking() async {
+        let flow = CreateFlow(mode: .story)
+        flow.switchMode(to: .post)
+        flow.notePicking(true, from: .story)
+        XCTAssertTrue(flow.canSwitch, "離れたストーリーの知らせで、投稿の切り替えが消えた")
+        flow.notePicking(true, from: .post)
+        flow.notePicking(false, from: .story)
+        XCTAssertFalse(flow.canSwitch, "離れたストーリーの知らせで、選んでいる間に切り替えが出た")
+    }
+
+    /// 選んでいる間は替えようとしても替わらない。選んでいなければ替わり、替えた先は選んでいない形で始まる
+    @MainActor
+    func testSwitchingWhilePickingIsIgnored() async {
+        let flow = CreateFlow(mode: .post)
+        flow.notePicking(true, from: .post)
+        flow.switchMode(to: .story)
+        XCTAssertEqual(flow.mode, .post, "選んでいる間に替わって、印が消える")
+        flow.notePicking(false, from: .post)
+        flow.switchMode(to: .story)
+        XCTAssertEqual(flow.mode, .story)
+        XCTAssertFalse(flow.picking)
+        XCTAssertTrue(flow.canSwitch)
     }
 
     /// 題・字・道しるべ（前の選ぶシートの `post.choice.photo` / `post.choice.story` を切り替えが引き継ぐ）
@@ -131,9 +177,8 @@ final class CreateFlowTests: XCTestCase {
     func testLeftScreenCannotHideTheSwitcher() async {
         let flow = CreateFlow(mode: .story)
         flow.noteLibrary(true, from: .story)
-        // 投稿に替えた（`select`）→ 投稿の画面が一覧を出す → 離れたストーリーの画面の onDisappear
-        flow.mode = .post
-        flow.libraryShown = true
+        // 投稿に替えた（`switchMode`）→ 投稿の画面が一覧を出す → 離れたストーリーの画面の onDisappear
+        flow.switchMode(to: .post)
         flow.noteLibrary(true, from: .post)
         flow.noteLibrary(false, from: .story)
         XCTAssertTrue(flow.libraryShown, "離れたストーリーの画面の知らせで、投稿の切り替えが消える")

@@ -7,7 +7,7 @@ import XCTest
 /// 2. 許可した後の一覧（4列・正方形・先頭がカメラ）
 /// 3. 「ストーリー」に替える → 左から右へ払って投稿に戻す
 /// 4. 1枚押した後の欄の段（押す回数: 投稿 → 写真 の2回で欄に届く）→ 外すと一覧に戻る
-/// 5. 「選択」で2枚に印 →「次へ（2枚）」→ 1つの投稿で欄は1組（案 B3）→「写真ごとに書く ›」
+/// 5. 「選択」で2枚に印 → 下は「次へ（2枚）」だけで、払っても替わらない →「次へ（2枚）」→ 1つの投稿で欄は1組（案 B3）→「写真ごとに書く ›」
 /// を撮る。案の模型（https://claude.ai/artifact/MBEkPZ71qmZ8d3F9uWNec8 の B1）と比べる絵。
 ///
 /// 🔴 **写真の許可は終わったら元に戻す**（`resetAuthorizationStatus`・`StoryLibraryFirstTests` と同じ理由）
@@ -108,8 +108,7 @@ final class CreateFlowLibraryTests: JPUITestCase {
         shoot(app, "40f-投稿の入口（ストーリーに替えた）")
         let storyFirst = app.buttons.matching(identifier: "story.library.item").firstMatch
         guard storyFirst.waitForExistence(timeout: 10) else { return unreached(app, "ストーリーの一覧に写真が並ばない") }
-        storyFirst.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5))
-            .press(forDuration: 0.05, thenDragTo: storyFirst.coordinate(withNormalizedOffset: CGVector(dx: 3.5, dy: 0.5)))
+        dragSideways(storyFirst, from: 0.2, to: 3.5)
         guard camera.waitForExistence(timeout: 10) else { return unreached(app, "右へ払っても投稿に戻らない") }
         XCTAssertTrue(app.staticTexts["新規投稿"].firstMatch.exists, "題が「新規投稿」に戻らない")
         // 🔴 ストーリーから投稿に戻したあとも、下の切り替えが残っているか（前の画面が離れた知らせで消えないか）。
@@ -149,6 +148,24 @@ final class CreateFlowLibraryTests: JPUITestCase {
         XCTAssertTrue(next.label.contains("2枚"), "「次へ（2枚）」でない（\(next.label)）")
         Thread.sleep(forTimeInterval: 1)
         shoot(app, "40g-投稿の入口（選択で2枚）")
+
+        // 5b. 選んでいる間は、下は「次へ」だけ。払っても替わらず、上のチップも押せない（替えると印が消える）
+        XCTAssertFalse(toStory.exists || toPost.exists, "写真を選んでいるのに、下に「投稿 | ストーリー」が残っている")
+        // 2枚目のマス（左から3つ目か4つ目）から左へ。右への払い（3番）と同じ手
+        dragSideways(items.element(boundBy: 1), from: 0.8, to: -1.2)
+        XCTAssertFalse(storyCamera.waitForExistence(timeout: 2), "選んでいる間に払ったら、ストーリーに替わった")
+        XCTAssertTrue(app.staticTexts["新規投稿"].firstMatch.exists, "選んでいる間に払ったら、題が替わった")
+        XCTAssertTrue(next.exists && next.label.contains("2枚"), "払ったら印が消えた")
+        let trip = app.buttons["post.choice.trip"].firstMatch
+        XCTAssertTrue(trip.exists && !trip.isEnabled, "選んでいる間も「旅の写真からまとめて」が押せる")
+        // 「キャンセル」で切り替えが戻り、もう一度選べる
+        select.tap()
+        XCTAssertTrue(toStory.waitForExistence(timeout: 5), "「キャンセル」を押しても、下の「投稿 | ストーリー」が戻らない")
+        XCTAssertTrue(trip.isEnabled, "「キャンセル」を押しても「旅の写真からまとめて」が押せない")
+        select.tap()
+        items.element(boundBy: 0).tap()
+        items.element(boundBy: 1).tap()
+        XCTAssertTrue(next.waitForExistence(timeout: 5) && next.label.contains("2枚"), "選び直しても「次へ（2枚）」にならない")
         next.tap()
         guard app.buttons["upload.thumb.1"].firstMatch.waitForExistence(timeout: 30) else {
             return unreached(app, "「次へ（2枚）」で2枚の欄の段に進まない")
@@ -198,6 +215,12 @@ final class CreateFlowLibraryTests: JPUITestCase {
         XCTAssertNotNil(closedAt, "「投稿する」で画面が閉じない（送り終えるのを待っている）")
         XCTAssertNotNil(cardAt, "裏で送っても「投稿しました　SNS に載せる」が出ない")
         shoot(app, "40l-投稿（投稿しました　カードにする）")
+    }
+
+    /// 部品の上から横へ払う（`from` と `to` は部品の幅を1とした位置）
+    private func dragSideways(_ element: XCUIElement, from: CGFloat, to: CGFloat) {
+        element.coordinate(withNormalizedOffset: CGVector(dx: from, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: element.coordinate(withNormalizedOffset: CGVector(dx: to, dy: 0.5)))
     }
 
     // MARK: - 記録
