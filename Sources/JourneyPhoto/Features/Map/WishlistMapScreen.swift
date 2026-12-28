@@ -20,11 +20,22 @@ struct WishlistMapScreen: View {
     /// 読んだ回数（並べ直す合図）と、「もう一度」を押した回数
     @State private var round = 0
     @State private var attempt = 0
+    @State private var isLoadingPhotos = false
     @State private var shown: Shown?
 
-    private struct Shown {
+    /// 並べる行と、作ったときの読み具合
+    struct Shown {
         let split: SavedSpotsMap.Split
         let phase: WishSpotIndex.Phase
+        /// 作ったときに写真を読めていたか、行きたい場所がいくつあったか
+        let photosKnown: Bool
+        let keyCount: Int
+
+        /// 一覧の様子（マイページの行きたい場所と同じ決まり）
+        var state: ProfileSections.WishlistState {
+            ProfileSections.wishlist(wantedCount: split.count, savedIdCount: keyCount, loaded: true,
+                                     sourceFailed: !photosKnown, spots: phase)
+        }
     }
 
     private struct BuildKey: Equatable {
@@ -42,14 +53,13 @@ struct WishlistMapScreen: View {
 
     @ViewBuilder
     private var content: some View {
-        if let shown, !shown.split.isEmpty || shown.phase == .current {
+        if let shown, shown.state == .list || shown.state == .empty {
             SavedSpotsMapView(split: shown.split, officialSpots: spotIndex.spots, photos: photos ?? [], photosKnown: photosKnown,
                               spotBand: WishSpotIndexBand(phase: shown.phase, hasSpots: !spotIndex.spots.isEmpty) { attempt += 1 })
         } else {
             Group {
-                if let shown, shown.phase == .failed || shown.phase == .retrying {
-                    ErrorBanner(title: WishSpotIndexText.failed, message: ErrorBanner.defaultMessage,
-                                isBusy: shown.phase == .retrying, retryIdentifier: "wishSpots.retry") { attempt += 1 }
+                if let shown, shown.state == .couldNotLoad {
+                    WishPlacesError(phase: shown.phase, isLoadingPhotos: isLoadingPhotos) { attempt += 1 }
                 } else {
                     JPLoadingState(kind: .rows)
                 }
@@ -75,6 +85,8 @@ struct WishlistMapScreen: View {
     }
 
     private func loadPhotos() async {
+        isLoadingPhotos = true
+        defer { isLoadingPhotos = false }
         let fetched = try? await environment.gallery.fetchPhotos()
         guard !Task.isCancelled else { return }
         // 読み直しに失敗しても、出している写真は残す
@@ -86,12 +98,12 @@ struct WishlistMapScreen: View {
     /// 並べる行を作る（写真をなめるのでメインの外で）。写真と索引の両方の答えが出るまでは骨組み
     private func build() async {
         guard let photos else { return }
-        let keys = keys, index = spotIndex
+        let keys = keys, index = spotIndex, known = photosKnown
         let made = await OffMain.run {
             let listing = index.listing(keys: keys)
             return Shown(split: SavedSpotsMap.split(places: ProfileSections.wantedPlaces(keys: keys, pool: photos),
                                                     officialRows: listing.rows),
-                         phase: listing.phase)
+                         phase: listing.phase, photosKnown: known, keyCount: keys.count)
         }
         guard !Task.isCancelled, made.phase != .firstRead else { return }
         shown = made

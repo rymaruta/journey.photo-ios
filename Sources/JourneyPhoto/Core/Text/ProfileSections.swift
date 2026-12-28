@@ -102,8 +102,10 @@ enum ProfileSections {
         if spots == .firstRead { return .loading }
         if wantedCount > 0 { return .list }
         guard savedIdCount > 0 else { return .empty }
+        // まだ読んでいる観光スポットがあるうちは、失敗と言い切らない
+        if spots == .catchingUp { return .loading }
         if sourceFailed || spots == .failed || spots == .retrying { return .couldNotLoad }
-        if !loaded || spots == .catchingUp { return .loading }
+        if !loaded { return .loading }
         return .empty
     }
 }

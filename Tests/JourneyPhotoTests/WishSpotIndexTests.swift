@@ -131,6 +131,20 @@ final class WishSpotIndexTests: XCTestCase {
         XCTAssertEqual(state(1, .failed), .list)
     }
 
+    /// 撮影地だけを入れている人が公開の写真を読めなかった回に、メニューの地図で「まだありません」と言わない
+    func testWishlistMapNeverSaysEmptyWhenPhotosFailed() {
+        func shown(photosKnown: Bool, keyCount: Int, _ phase: WishSpotIndex.Phase = .current) -> ProfileSections.WishlistState {
+            WishlistMapScreen.Shown(split: SavedSpotsMap.split(places: [], officialRows: []), phase: phase,
+                                    photosKnown: photosKnown, keyCount: keyCount).state
+        }
+        XCTAssertEqual(shown(photosKnown: false, keyCount: 2), .couldNotLoad)
+        XCTAssertEqual(shown(photosKnown: true, keyCount: 2), .empty)
+        XCTAssertEqual(shown(photosKnown: false, keyCount: 0), .empty, "1つも入れていない人に失敗と言う")
+        XCTAssertEqual(shown(photosKnown: false, keyCount: 2, .catchingUp), .loading, "まだ読んでいるのに失敗と言い切っている")
+        XCTAssertEqual(WishSpotIndexText.errorTitle(.current), "行きたい場所を読み込めませんでした")
+        XCTAssertEqual(WishSpotIndexText.errorTitle(.retrying), "観光スポットを読み込めませんでした")
+    }
+
     func testBandWords() {
         XCTAssertNil(WishSpotIndexText.band(.current, hasSpots: true))
         XCTAssertNil(WishSpotIndexText.band(.firstRead, hasSpots: false))

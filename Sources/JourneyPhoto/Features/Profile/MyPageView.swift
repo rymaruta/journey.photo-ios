@@ -221,13 +221,19 @@ struct MyPageView: View {
         }
         // 「行きたい」のスポットの詳細（行の写真・地図の札）。分けた置き場の索引だけの行のときだけ読む
         // （`SpotDetailNeeds`・2026-10-07）
-        .task(id: SpotDetailNeeds.key(SpotDetailNeeds.wished(wishIds, spots: officialSpots))) {
+        // 索引が替わったら読み直す（前の索引に重ねた行で、新しい索引を上書きしない）
+        .task(id: SpotDetailKey(needs: SpotDetailNeeds.key(SpotDetailNeeds.wished(wishIds, spots: officialSpots)), phase: spotIndex.phase)) {
             let needs = SpotDetailNeeds.wished(wishIds, spots: officialSpots)
             guard !needs.isEmpty else { return }
             let merged = await environment.spots.withDetails(officialSpots, for: needs)
             guard !Task.isCancelled else { return }
             spotIndex.spots = merged
         }
+    }
+
+    private struct SpotDetailKey: Equatable {
+        let needs: String
+        let phase: WishSpotIndex.Phase
     }
 
     private struct SpotReadKey: Equatable {

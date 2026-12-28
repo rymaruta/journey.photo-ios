@@ -362,7 +362,9 @@ struct PhotoMapView: View {
         .sheet(item: $wishSheet, onDismiss: { if needsDrop { dropHidden() } }) { tab in
             MapWishlistSheet(initialTab: tab, keys: wishlist.spotIds, photos: model.photos,
                              spotIndex: WishSpotIndex(spots: model.officialSpots, isCurrent: model.officialSpotsAreCurrent),
-                             photosKnown: model.photosKnown, plans: tripPlans,
+                             photosKnown: model.photosKnown,
+                             retryPhotos: model.loaded && model.loadFailed ? { retryLoad() } : nil,
+                             isLoadingPhotos: model.isLoading, plans: tripPlans,
                              here: .init(ask: { refreshHere() },
                                          read: { SavedSpotsNearest.here(hereFix, finding: findingHere, now: Date()) }))
         }

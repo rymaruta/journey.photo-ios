@@ -27,6 +27,9 @@ struct MapWishlistSheet: View {
     let keys: Set<String>
     let photos: [Photo]
     let photosKnown: Bool
+    /// 地図が写真を読めなかったときの読み直し（読めている間と読んでいる途中は nil）
+    let retryPhotos: (() -> Void)?
+    let isLoadingPhotos: Bool
     /// 札と同じ旅行プランの一覧（札が件数を読んでいる・読み直しもここで）
     @ObservedObject var plans: TripPlansModel
     /// マップが知っている現在地（ここでは取らない）
@@ -34,6 +37,9 @@ struct MapWishlistSheet: View {
 
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var auth: AuthStore
+    @EnvironmentObject private var store: StoreService
+    /// Pro の1行から開く案内
+    @State private var paywall = ProPaywallGate()
     @State private var findingSpots = false
     @ToastSender private var toasts
 
@@ -47,6 +53,8 @@ struct MapWishlistSheet: View {
     @State private var spotPhase = WishSpotIndex.Phase.current
     /// 行きたい場所の行。読み終えるまで nil（骨組み）。写真をなめるのでメインの外で作る
     @State private var split: SavedSpotsMap.Split?
+    /// `split` を作ったとき、写真を読めていたか
+    @State private var splitPhotosKnown = false
     /// 出す順の行と距離（`split` と一緒に作る）
     @State private var rows = SavedSpotsNearest.Rows(items: [], km: [:])
     /// 開いたときに1回だけ決めた現在地。**あとから取り直されても替えない**（見ている行を動かさない）
@@ -85,12 +93,14 @@ struct MapWishlistSheet: View {
     }
 
     init(initialTab: MapWishlistSheetText.Tab, keys: Set<String>, photos: [Photo], spotIndex: WishSpotIndex,
-         photosKnown: Bool, plans: TripPlansModel,
+         photosKnown: Bool, retryPhotos: (() -> Void)?, isLoadingPhotos: Bool, plans: TripPlansModel,
          here: SavedSpotsNearest.Source) {
         self.initialTab = initialTab
         self.keys = keys
         self.photos = photos
         self.photosKnown = photosKnown
+        self.retryPhotos = retryPhotos
+        self.isLoadingPhotos = isLoadingPhotos
         self.here = here
         _plans = ObservedObject(wrappedValue: plans)
         _tab = State(initialValue: initialTab)
@@ -114,6 +124,8 @@ struct MapWishlistSheet: View {
     /// シートの中身と、読む仕事
     private var loads: some View {
         pages
+        .viewTypeBoundary()
+        .proPaywall($paywall)
         .viewTypeBoundary()
         .task(id: SpotReadKey(keys: keys, attempt: spotAttempt)) { await loadSpots() }
         .task(id: LoadKey(keys: keys, spotPhase: spotIndex.phase, spotCount: spotIndex.spots.count, photosKnown: photosKnown,
@@ -248,22 +260,25 @@ struct MapWishlistSheet: View {
             .accessibilityIdentifier("map.wishSheet.create")
         }
         .viewTypeBoundary()
-        if split != nil, keys.isEmpty {
-            // シートの中で全部外した
+        switch wishesState {
+        case .empty:
+            // シートの中で全部外した、または写真が消えて1つも引けない
             EmptyState(icon: nil, title: L("行きたい場所はまだありません", "No saved places yet"),
                        message: MyPageEmpty.wishlistMessage,
                        actionTitle: FindSpotsButton.title, actionIdentifier: "map.wishSheet.findSpots") { findingSpots = true }
-        } else if items.isEmpty, spotPhase == .failed || spotPhase == .retrying {
-            ErrorBanner(title: WishSpotIndexText.failed, message: ErrorBanner.defaultMessage,
-                        isBusy: spotPhase == .retrying, retryIdentifier: "wishSpots.retry") { spotAttempt += 1 }
-        } else if let split, !(items.isEmpty && spotPhase == .catchingUp) {
+        case .couldNotLoad:
+            WishPlacesError(phase: spotPhase, isLoadingPhotos: isLoadingPhotos) {
+                spotAttempt += 1
+                retryPhotos?()
+            }
+        case .list:
             let byKey = forecastByKey
             spotBand
             VStack(spacing: 0) {
                 ForEach(items) { item in
                     row(item, forecast: byKey[item.key]).viewTypeBoundary()
                 }
-                if !split.pinned.isEmpty {
+                if split?.pinned.isEmpty == false {
                     linkRow(MapWishlistSheetText.mapLink, systemImage: "map", id: "map.wishSheet.map") { showMap = true }.viewTypeBoundary()
                 }
             }
@@ -274,11 +289,18 @@ struct MapWishlistSheet: View {
             }
             // いちばん下に置く（Pro かどうかがあとから分かっても、並びを押し下げない）
             if MapWishlistSheetText.showsProLine(needsPro: weather == .needsPro, items: items, spots: spotPhase) {
-                MapWishProLine().viewTypeBoundary()
+                MapWishProLine { paywall.open(store: store) }.viewTypeBoundary()
             }
-        } else {
+        case .loading:
             JPLoadingState(kind: .rows)
         }
+    }
+
+    /// 一覧の様子（マイページの行きたい場所と同じ決まり）
+    private var wishesState: ProfileSections.WishlistState {
+        guard split != nil else { return .loading }
+        return ProfileSections.wishlist(wantedCount: keys.isEmpty ? 0 : items.count, savedIdCount: keys.count, loaded: splitPhotosKnown,
+                                        sourceFailed: !photosKnown && retryPhotos != nil, spots: spotPhase)
     }
 
     /// 観光スポットを読めていないときの帯（一覧の上と「地図で見る」の先で同じもの）
@@ -286,9 +308,9 @@ struct MapWishlistSheet: View {
         WishSpotIndexBand(phase: spotPhase, hasSpots: !spotIndex.spots.isEmpty) { spotAttempt += 1 }
     }
 
-    /// 眉の字が決まったか。近い順か決まるのは行ができたとき。近い順なら天気を待たない。1行も読めていない間は出さない
+    /// 眉の字が決まったか。近い順か決まるのは行ができたとき。近い順なら天気を待たない。1行も並んでいない間は出さない
     private var eyebrowSettled: Bool {
-        split != nil && !(items.isEmpty && spotPhase != .current) && originSettled && (rows.isNearestFirst || weather != .unknown)
+        wishesState == .list && originSettled && (rows.isNearestFirst || weather != .unknown)
     }
 
     /// 左（写真と名前）はその場所のページ、右の丸は旅行プランに選ぶ。開けない場所の左は、選べるなら選ぶ（`leftTap`）
@@ -624,7 +646,7 @@ struct MapWishlistSheet: View {
             originSettled = true
         }
         let keys = keys
-        let photos = photos
+        let photos = photos, photosKnown = photosKnown
         let index = spotIndex
         let from = origin?.coords
         let (made, ordered, phase) = await OffMain.run {
@@ -638,6 +660,7 @@ struct MapWishlistSheet: View {
         now = Date()
         spotPhase = phase
         split = made
+        splitPhotosKnown = photosKnown
         rows = ordered
         // 消えた行を選びにも残さない（ボタンの「N か所」と、作るプランの中身がずれる）
         selection.keep(only: Set(ordered.items.map(\.key)))
