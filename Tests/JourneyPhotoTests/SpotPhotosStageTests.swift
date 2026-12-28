@@ -225,19 +225,22 @@ final class PinPhotosSheetTests: XCTestCase {
         XCTAssertEqual(list.shown(hiding: ModerationSnapshot(blocked: ["u2"], reported: ["reported"])).map(\.id), ["mine"])
     }
 
-    /// マスの読み上げ: 題 → 撮影地 → 「写真」。近くの写真だけ距離を続ける
-    func testSpokenLabels() throws {
-        typealias Item = SheetPhotoGrid.Item
-        XCTAssertEqual(Item(photo: try photo("a", #","title":"朝の鳥居","location":"高屋神社""#)).spokenLabel, "朝の鳥居")
-        XCTAssertEqual(Item(photo: try photo("b", #","location":"高屋神社""#)).spokenLabel, "高屋神社")
-        XCTAssertEqual(Item(photo: try photo("c")).spokenLabel, L("写真", "Photo"))
-        XCTAssertEqual(Item(photo: try photo("d", #","title":"朝の鳥居""#), chip: "1km", spokenChip: "約1km").spokenLabel,
-                       "朝の鳥居" + L("、", ", ") + "約1km")
+    /// 近くの写真の距離は写真の下の字。読み上げは「約3km」と言う
+    func testNearbyCaptionsCarryTheDistance() throws {
+        let captions = NearbyPhotosSheet.captions([(try photo("a"), 0.4), (try photo("b"), 3.2)])
+        XCTAssertEqual(captions["a"], PhotoGridCaption(text: NearbyPhotos.chipLabel(km: 0.4), spoken: NearbyPhotos.label(km: 0.4)))
+        XCTAssertEqual(captions["b"]?.text, L("約3km", "~3 km"))
+        XCTAssertEqual(captions.count, 2)
     }
 
-    /// 近くの写真とピンの一覧は、同じ格子と見出しの行（3列、すき間2）
-    func testBothMapSheetsShareTheGrid() {
-        XCTAssertEqual(SheetPhotoGrid.columnCount, 3)
-        XCTAssertEqual(SheetPhotoGrid.spacing, 2)
+    /// 札の見本は2枚目から（左の写真と同じ物を2度出さない）。枚数の合計は合う
+    func testPinCardSamplesSkipTheFirstPhoto() throws {
+        for count in 1...12 {
+            let photos = try (0..<count).map { try photo("p\($0)") }
+            let samples = PhotoMapView.pinSamples(photos)
+            XCTAssertFalse(samples.photos.contains { $0.id == "p0" })
+            XCTAssertLessThanOrEqual(samples.photos.count, 2)
+            XCTAssertEqual(1 + samples.photos.count + samples.more, count)
+        }
     }
 }

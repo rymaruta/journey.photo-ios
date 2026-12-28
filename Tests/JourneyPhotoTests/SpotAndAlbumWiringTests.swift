@@ -45,7 +45,7 @@ final class SpotAndAlbumWiringTests: XCTestCase {
 
     /// 写真のピンの一覧: ブロックした人の写真を落とした並びで格子を組む
     func testPinPhotosAreFiltered() throws {
-        let code = try AppSources.code("Sources/JourneyPhoto/Features/Map/SheetPhotoGrid.swift")
+        let code = try AppSources.code("Sources/JourneyPhoto/Features/Map/PinPhotosSheet.swift")
         XCTAssertTrue(code.contains("VisiblePhotos(photos: pin.photos) { photos in"))
         XCTAssertEqual(code.components(separatedBy: "pin.photos").count, 2, "絞る前の写真を使っている")
         XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Map/VisiblePhotos.swift").contains("content(shown(hiding: dropped))"))

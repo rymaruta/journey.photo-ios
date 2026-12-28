@@ -1632,25 +1632,12 @@ struct PhotoMapView: View {
         return L("現在地へ", "Go to my location")
     }
 
-    /// 押したピンの札:
+    /// 押したピンの札（2026-12-28 の板 MapPinCard）:
     ///
     ///     ┌──┐ 日本・宮城県
     ///     │📷│ この周辺の写真 12枚
-    ///     └──┘ 写真を見る ›   撮影地の詳細 ›（名前のある地点だけ）
-    /// 札のリンクの形（印、字、右の ›）。押せる高さは 44
-    private func pinCardLink(icon: String, title: String) -> some View {
-        HStack(spacing: 4) {
-            Image(systemName: icon)
-            Text(title)
-            Image(systemName: "chevron.right").font(.caption2)
-                .accessibilityHidden(true)
-        }
-        .font(.subheadline.weight(.semibold))
-        .foregroundStyle(WebTheme.foreground)
-        .frame(minHeight: WebTheme.minTapTarget)
-        .contentShape(Rectangle())
-    }
-
+    ///     └──┘ □ □ +9
+    ///     [ 写真を見る ] [ 撮影地の詳細 ]（名前のある地点だけ）
     private func pinCard(_ pin: MapPin) -> some View {
         // **撮影地を地点として引く。** 名前の無いピンには出さない。
         // 1枚だけの地点も出さない——その写真の個別ページと中身が同じになる
@@ -1658,60 +1645,30 @@ struct PhotoMapView: View {
             guard pin.hasPlaceName else { return nil }
             return DerivedSpot.openable(pin.title, in: model.photos)
         }()
-        return HStack(alignment: .top, spacing: JPSpace.s) {
-            DownsampledRemoteImage(url: pin.photos.first?.gridImageURL, contentMode: .fill,
-                                       aspectRatio: pin.photos.first?.aspectRatio.map { CGFloat($0) },
-                                       alignment: pin.photos.first?.gridAlignment ?? .center,
-                                       assumedRatioLimit: PhotoFrame.assumedRatioLimit)
-                .frame(width: 64, height: 64)
-                .clipShape(RoundedRectangle(cornerRadius: JPRadius.field))
-            VStack(alignment: .leading, spacing: JPSpace.xxs) {
-                // 題は明朝（v2 の板 MapPlace の場所の名前）
-                Text(pin.hasPlaceName ? LocationMatch.display(pin.title) : L("場所の名前なし", "No place name"))
-                    .font(JPFont.rowTitle)
-                    .foregroundStyle(WebTheme.foreground)
-                    .lineLimit(1)
-                Text(PhotoMapViewModel.nearbyCountLabel(pin.photos.count))
-                    .font(.footnote)
-                    .foregroundStyle(WebTheme.muted2)
-                // 何が写っているかの見本（モック3-3）。**3枚まで＋残りの数**
-                // ——数は数えた値。押すと一覧へ（下のボタンと同じ行き先）
-                if pin.photos.count > 1 {
-                    Button {
-                        listing = pin
-                    } label: {
-                        HStack(spacing: 4) {
-                            ForEach(pin.photos.prefix(3)) { photo in
-                                DownsampledRemoteImage(url: photo.gridImageURL, contentMode: .fill,
-                                                       aspectRatio: photo.aspectRatio.map { CGFloat($0) },
-                                                       alignment: photo.gridAlignment,
-                                                       assumedRatioLimit: PhotoFrame.assumedRatioLimit)
-                                    .frame(width: 36, height: 36)
-                                    .clipShape(RoundedRectangle(cornerRadius: JPRadius.xs))
-                            }
-                            if pin.photos.count > 3 {
-                                Text("+\(pin.photos.count - 3)")
-                                    .font(JPFont.number(JPTypeScale.caption, weight: .semibold))
-                                    .foregroundStyle(WebTheme.muted2)
-                                    .frame(width: 36, height: 36)
-                                    .background(WebTheme.raised, in: RoundedRectangle(cornerRadius: JPRadius.xs))
-                            }
-                        }
-                        .frame(minHeight: WebTheme.minTapTarget)
-                        .contentShape(Rectangle())
-                    }
-                    // 見本は 36pt のまま、押せる高さだけ 44pt。張り出し（上下 4pt）は並びの上で詰める
-                    // ——下の「写真を見る」との間（spacing 4）に収まり、重ならない
-                    .padding(.vertical, -(WebTheme.minTapTarget - 36) / 2)
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(L("この撮影地の写真を見る", "See photos here"))
+        return VStack(alignment: .leading, spacing: JPSpace.m) {
+            HStack(alignment: .top, spacing: JPSpace.s) {
+                pinCardPhoto(pin).viewTypeBoundary()
+                VStack(alignment: .leading, spacing: JPSpace.xxs) {
+                    // 題は明朝（v2 の板 MapPlace の場所の名前）
+                    Text(pin.hasPlaceName ? LocationMatch.display(pin.title) : L("場所の名前なし", "No place name"))
+                        .font(JPFont.rowTitle)
+                        .foregroundStyle(WebTheme.foreground)
+                        .lineLimit(1)
+                    Text(PhotoMapViewModel.nearbyCountLabel(pin.photos.count))
+                        .font(.footnote)
+                        .foregroundStyle(WebTheme.muted2)
+                    if pin.photos.count > 1 { pinCardSamples(pin).viewTypeBoundary() }
                 }
-
-                // 2026-11-30 判断: 2つのリンクは同じ形（印、字、右の ›）。前は「写真を見る →」だけ矢印の字だった
+                Spacer(minLength: 0)
+                // 2026-11-16 判断（使い勝手の見直し A7）: 右上の × はやめ、地図を押せば閉じる（`MapCardDismiss`）
+            }
+            // 主の操作は白の「写真を見る」1つ。並ばない字の大きさでは縦に積む
+            ActionTilesLayout(scale: 1) {
                 Button {
                     listing = pin
                 } label: {
-                    pinCardLink(icon: "photo.on.rectangle", title: L("写真を見る", "See photos")).viewTypeBoundary()
+                    Self.cardButton(L("写真を見る", "See photos"), systemImage: "photo.on.rectangle", style: .primary)
+                        .viewTypeBoundary()
                 }
                 .buttonStyle(.plain)
                 // **撮影地を地点として開く。** 台帳（`OfficialSpot`）は
@@ -1723,14 +1680,13 @@ struct PhotoMapView: View {
                         SpotDetailView(spot: place, photos: model.photos)
                     } label: {
                         // 呼び名は写真の詳細と同じ「撮影地の詳細」。名前は札の上に出ているので繰り返さない（読み上げだけ名前を添える）
-                        pinCardLink(icon: "mappin.and.ellipse", title: Labels.Common.placeDetails).viewTypeBoundary()
+                        Self.cardButton(Labels.Common.placeDetails, systemImage: "mappin.and.ellipse", style: .outline)
+                            .viewTypeBoundary()
                             .accessibilityLabel(L("\(place.label)の撮影地の詳細", "Place details for \(place.label)"))
                     }
                     .buttonStyle(.plain)
                 }
             }
-            Spacer()
-            // 2026-11-16 判断（使い勝手の見直し A7）: 右上の × はやめ、地図を押せば閉じる（`MapCardDismiss`）
         }
         .modifier(MapCardStyle())
         // 札を1つの入れ物にしてから名前を付ける（2026-11-16 Mac run 1419・1423 の画面の木: 入れ物でないと、札の名前が
@@ -1742,28 +1698,107 @@ struct PhotoMapView: View {
         .accessibilityIdentifier("map.pinCard")
     }
 
+    /// 札の左の写真（1枚目）
+    private func pinCardPhoto(_ pin: MapPin) -> some View {
+        DownsampledRemoteImage(url: pin.photos.first?.gridImageURL, contentMode: .fill,
+                               aspectRatio: pin.photos.first?.aspectRatio.map { CGFloat($0) },
+                               alignment: pin.photos.first?.gridAlignment ?? .center,
+                               assumedRatioLimit: PhotoFrame.assumedRatioLimit)
+            .frame(width: 64, height: 64)
+            .clipShape(RoundedRectangle(cornerRadius: JPRadius.field))
+    }
+
+    /// 何が写っているかの見本（モック3-3）。左の写真と同じ物を2度出さないよう**2枚目から2枚＋残りの数**。
+    /// 押すと一覧へ（「写真を見る」と同じ行き先）
+    private func pinCardSamples(_ pin: MapPin) -> some View {
+        let samples = Self.pinSamples(pin.photos)
+        return Button {
+            listing = pin
+        } label: {
+            HStack(spacing: 4) {
+                ForEach(samples.photos) { photo in
+                    DownsampledRemoteImage(url: photo.gridImageURL, contentMode: .fill,
+                                           aspectRatio: photo.aspectRatio.map { CGFloat($0) },
+                                           alignment: photo.gridAlignment,
+                                           assumedRatioLimit: PhotoFrame.assumedRatioLimit)
+                        .frame(width: 36, height: 36)
+                        .clipShape(RoundedRectangle(cornerRadius: JPRadius.xs))
+                }
+                if samples.more > 0 {
+                    Text("+\(samples.more)")
+                        .font(JPFont.number(JPTypeScale.caption, weight: .semibold))
+                        .foregroundStyle(WebTheme.muted2)
+                        .frame(width: 36, height: 36)
+                        .background(WebTheme.raised, in: RoundedRectangle(cornerRadius: JPRadius.xs))
+                }
+            }
+            .frame(minHeight: WebTheme.minTapTarget)
+            .contentShape(Rectangle())
+        }
+        // 見本は 36pt のまま、押せる高さだけ 44pt。張り出し（上下 4pt）は並びの上で詰める
+        .padding(.vertical, -(WebTheme.minTapTarget - 36) / 2)
+        .buttonStyle(.plain)
+        .accessibilityLabel(L("この撮影地の写真を見る", "See photos here"))
+    }
+
+    /// 見本に出す写真（2枚目から2枚）と、残りの数
+    nonisolated static func pinSamples(_ photos: [Photo]) -> (photos: [Photo], more: Int) {
+        let samples = Array(photos.dropFirst().prefix(2))
+        return (samples, max(photos.count - 1 - samples.count, 0))
+    }
+
+    /// 札の下のボタンの顔（印と字。主は白の塗り、ほかは線。札はガラスの地なので真鍮は使わない・CLAUDE.md）
+    private static func cardButton(_ title: String, systemImage: String, style: JPPillStyle, busy: Bool = false) -> some View {
+        HStack(spacing: 6) {
+            if busy {
+                ProgressView().controlSize(.mini)
+                    .tint(style == .primary ? WebTheme.accentText : WebTheme.foreground)
+            } else {
+                Image(systemName: systemImage)
+                    .accessibilityHidden(true)
+            }
+            Text(title)
+        }
+        .font(JPFont.bodyEmphasis)
+        .jpPillButton(style, height: cardButtonHeight)
+    }
+
     /// 札のボタンの高さ。主（経路）と線（撮影スポットを見る・場所の詳細）が横に並ぶので 44 にそろえる
     /// （2026-10-14 判断: v2 は主 50・副 44 だが、地図の上の札は地図を広く残したい。板 MapPlace も 46）
     nonisolated static let cardButtonHeight: CGFloat = JPHeight.secondaryButton
-    /// 押した撮影スポット（台帳）の札。地点の札（`placeCard`）と同じ並び:
+    /// 押した観光スポット（台帳）の札（2026-12-28 の板 MapOfficialCard）:
     ///
-    ///     ◎ 高屋神社                                 ✕
-    ///       香川県 · 観音寺市  下書き
-    ///     [ 経路 ]  [ スポットを見る ]
+    ///     ┌ 写真 ┐
+    ///     写真: 作者 / ライセンス
+    ///     ◎ 高屋神社
+    ///       香川県 観音寺市
+    ///     [ 行きたい ]  [ 経路 ]
+    ///     観光スポットを見る            ›
     ///
-    /// 「経路」は端末の地図アプリ（`SpotScreen.mapURL`）。「スポットを見る」は
-    /// モック13の画面（`OfficialSpotView`）。**「公式」とは書かない**——
-    /// 索引の全件が運営未確認の下書きなので、その語を札に置く
+    /// 主の操作は「行きたい」1つ（白の塗り。観光スポットの頁と同じ）。入れたあとは線と塗りの旗。
+    /// 「経路」はアプリの中の経路の画面（`SpotRouteView`）。**「公式」とは書かない**——
+    /// 索引には運営が確かめていない行もあるので、その語を札に置く
     private func officialCard(_ pin: OfficialPins.Pin) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             // **写真があれば札の頭に大きく**（ピンの丸 40pt だけでは何の場所か
-            // 分からない・owner の指摘 2026-09-26）。出典は下の名前の行に出す
+            // 分からない・owner の指摘 2026-09-26）。
+            // **出典は写真と必ず一緒に**（CC BY・CC BY-SA の条件）。写真のすぐ下に、札の幅いっぱいを使って出す
+            // 押すと作者は出典のページへ・ライセンスは文面へ（`SpotImageCredit`）
             if let photo = pin.photo {
-                Color.clear
-                    .frame(height: 150)
-                    .overlay(RemoteImage(url: photo.url))
-                    .clipShape(RoundedRectangle(cornerRadius: JPRadius.l))
-                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 6) {
+                    Color.clear
+                        .frame(height: Self.officialPhotoHeight)
+                        .overlay(RemoteImage(url: photo.url))
+                        .clipShape(RoundedRectangle(cornerRadius: JPRadius.m))
+                        .accessibilityHidden(true)
+                    SpotImageCredit(photo: photo)
+                        .font(.caption)
+                        .foregroundStyle(WebTheme.muted2)
+                        .lineLimit(1)
+                        // 長い作者名で**ライセンスを消さない**（末尾から切ると
+                        // 「/ CC BY-SA」がまるごと落ちる）。作者の中ほどを削る
+                        .truncationMode(.middle)
+                }
             }
             HStack(alignment: .top, spacing: JPSpace.s) {
                 officialMarker(pin)
@@ -1792,17 +1827,6 @@ struct PhotoMapView: View {
                                 .webChip()
                         }
                     }
-                    // **出典は写真と必ず一緒に**（CC BY・CC BY-SA の条件）
-                    // 押すと作者は出典のページへ・ライセンスは文面へ（`SpotImageCredit`）
-                    if let photo = pin.photo {
-                        SpotImageCredit(photo: photo)
-                            .font(.caption)
-                            .foregroundStyle(WebTheme.muted2)
-                            .lineLimit(1)
-                            // 長い作者名で**ライセンスを消さない**（末尾から切ると
-                            // 「/ CC BY-SA」がまるごと落ちる）。作者の中ほどを削る
-                            .truncationMode(.middle)
-                    }
                 }
                 Spacer()
                 // 2026-11-16 判断（使い勝手の見直し A7）: 右上の × はやめ、地図を押せば閉じる（`MapCardDismiss`）
@@ -1824,24 +1848,23 @@ struct PhotoMapView: View {
                     target.announcesFirst = true
                     firstPost = TripStopPostTarget(spot: target)
                 } label: {
-                    cardActionFace(FirstPhoto.postLabel, systemImage: "camera").viewTypeBoundary()
+                    Self.cardButton(FirstPhoto.postLabel, systemImage: "camera", style: .outline).viewTypeBoundary()
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("map.officialCard.firstPost")
             }
 
-            // 2026-11-16 判断（使い勝手の見直し A7・案の模型）: 下の段は**同じ幅の3つ**「行きたい | 経路 | スポットを見る」。
-            // 行きたい場所に入れるのに ピン → 観光スポットを見る → 行きたい の3回だったのを、ピン → 行きたい の2回にする。
-            // 3つとも白 7% の地に白の字（高さ 44・角 12・すき間 8）。行きたい場所に入っていれば白の塗りに墨（形の印も旗の塗り）
-            HStack(spacing: JPSpace.xs) {
+            // 2026-12-28（板 MapOfficialCard）: 「行きたい」と「経路」を同じ幅で並べ、「観光スポットを見る」はその下の1行に。
+            // 前は3つを1段に並べていて、字が小さく狭く、どれを押すかも同じ強さだった。押す回数は変わらない
+            ActionTilesLayout(scale: 1) {
                 let wishKey = SavedSpotKey.official(pin.slug)
                 let wanted = wishlist.contains(wishKey)
                 Button {
                     Task { await toggleWish(pin) }
                 } label: {
                     // 行きたい＝旗（2026-11-14 判断・#593。いいねのハートと紛れないよう旗にそろえる）
-                    cardActionFace(L("行きたい", "Want to go"), systemImage: wanted ? "flag.fill" : "flag",
-                                   filled: wanted, busy: wishlist.isSending(wishKey))
+                    Self.cardButton(SpotDetailParts.wishActionTitle, systemImage: wanted ? "flag.fill" : "flag",
+                                    style: wanted ? .outline : .primary, busy: wishlist.isSending(wishKey))
                         .viewTypeBoundary()
                 }
                 .buttonStyle(.plain)
@@ -1854,23 +1877,38 @@ struct PhotoMapView: View {
                     route = model.officialSpot(for: pin).flatMap { SpotRouteRequest(spot: $0) }
                         ?? SpotRouteRequest(SpotRoute.Target(name: pin.name, coords: pin.coords, slug: pin.slug))
                 } label: {
-                    cardActionFace(L("経路", "Directions"), systemImage: "arrow.triangle.turn.up.right.diamond").viewTypeBoundary()
+                    Self.cardButton(L("経路", "Directions"), systemImage: "arrow.triangle.turn.up.right.diamond", style: .outline)
+                        .viewTypeBoundary()
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("map.officialCard.directions")
-                if let spot = model.officialSpot(for: pin) {
-                    NavigationLink {
-                        OfficialSpotView(spot: spot, spots: model.officialSpots, photos: model.photos,
-                                         photosKnown: model.photosKnown)
-                    } label: {
-                        // 案の模型は幅に入らないので「スポットを見る」と縮めていたが、行き先の名前は「観光スポットを見る」の
-                        // 決まり（2026-10-11 owner 承認・`PlaceTermWordingTests`）を守る。**この札だけ字の幅を取り**
-                        // （`fitsText`）、残りを「行きたい」「経路」が同じ幅で分ける。1行に収め、縮めても 12pt まで
-                        cardActionFace(L("観光スポットを見る", "See photo spot"), systemImage: nil, fitsText: true).viewTypeBoundary()
+            }
+            if let spot = model.officialSpot(for: pin) {
+                NavigationLink {
+                    OfficialSpotView(spot: spot, spots: model.officialSpots, photos: model.photos,
+                                     photosKnown: model.photosKnown)
+                } label: {
+                    HStack(spacing: JPSpace.xs) {
+                        Text(L("観光スポットを見る", "See photo spot"))
+                            .font(JPFont.bodyEmphasis)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Image(systemName: "chevron.right")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(WebTheme.muted2)
+                            .accessibilityHidden(true)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("map.officialCard.open")
+                    .foregroundStyle(WebTheme.foreground)
+                    .frame(minHeight: WebTheme.minTapTarget)
+                    .overlay(alignment: .top) {
+                        Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
+                    }
+                    .contentShape(Rectangle())
+                    .viewTypeBoundary()
                 }
+                .buttonStyle(.plain)
+                // 行の当たり（44）の下の余りぶん、札の下の余白を詰める（前より背を高くしない）
+                .padding(.bottom, -JPSpace.xs)
+                .accessibilityIdentifier("map.officialCard.open")
             }
         }
         .modifier(MapCardStyle())
@@ -1894,34 +1932,8 @@ struct PhotoMapView: View {
         .accessibilityIdentifier("map.officialCard")
     }
 
-    /// 撮影スポットの札の下の段のボタンの顔（2026-11-16 判断 A7・案の模型: 同じ幅・高さ 44・角 12・白 7% の地に白の字 13 太字。
-    /// 入れてあるもの（行きたい場所）は白の塗りに墨）。札はガラスの地（地図が透ける）なので真鍮は使わない（CLAUDE.md）
-    /// - Parameter fitsText: 字の幅だけ取る（長い名前の札）。ほかの札は残りを同じ幅で分ける
-    private func cardActionFace(_ title: String, systemImage: String?, filled: Bool = false,
-                                busy: Bool = false, fitsText: Bool = false) -> some View {
-        HStack(spacing: 5) {
-            if busy {
-                ProgressView().controlSize(.mini)
-                    .tint(filled ? WebTheme.accentText : WebTheme.foreground)
-            } else if let systemImage {
-                Image(systemName: systemImage)
-                    .font(.footnote.weight(.semibold))
-                    .accessibilityHidden(true)
-            }
-            Text(title)
-                .lineLimit(1)
-                // 大きな文字でも1行に。縮めるのは 0.93 まで（13pt × 0.93 ≈ 12pt: 本文の最小 12 を守る下限）
-                .minimumScaleFactor(0.93)
-        }
-        .font(.footnote.weight(.semibold))
-        .foregroundStyle(filled ? WebTheme.accentText : WebTheme.foreground)
-        .padding(.horizontal, fitsText ? JPSpace.s : 0)
-        .frame(maxWidth: fitsText ? nil : .infinity, minHeight: Self.cardButtonHeight)
-        .fixedSize(horizontal: fitsText, vertical: false)
-        .background(filled ? WebTheme.accentBackground : WebTheme.surface,
-                    in: RoundedRectangle(cornerRadius: JPRadius.field))
-        .contentShape(RoundedRectangle(cornerRadius: JPRadius.field))
-    }
+    /// 観光スポットの札の写真の高さ（板 MapOfficialCard の 128。前は 150 で、札が地図の下半分を覆っていた）
+    nonisolated static let officialPhotoHeight: CGFloat = 128
 
     /// 札の「行きたい」。ログイン中はサーバーへ送り、送れなければ戻して知らせる（`WishlistSync`・撮影スポットの画面と同じ）。
     /// 入れたときは、みんなの「行きたい」にも数える（下書きのスポットは数えない・`OfficialSpotView` と同じ）
@@ -2493,10 +2505,11 @@ extension PhotoMapView {
             ("wishlistBar", D.type { (v: V) in v.wishlistBar }),
             ("nearbyButton", D.type { (v: V) in v.nearbyButton }),
             ("locateButton", D.type { (v: V) in v.locateButton }),
-            ("pinCardLink", D.type { (v: V, a: String, b: String) in v.pinCardLink(icon: a, title: b) }),
+            ("pinCardPhoto", D.type { (v: V, a: MapPin) in v.pinCardPhoto(a) }),
+            ("pinCardSamples", D.type { (v: V, a: MapPin) in v.pinCardSamples(a) }),
+            ("cardButton", D.type { (_: V, a: String) in V.cardButton(a, systemImage: a, style: .primary) }),
             ("pinCard", D.type { (v: V, a: MapPin) in v.pinCard(a) }),
             ("officialCard", D.type { (v: V, a: OfficialPins.Pin) in v.officialCard(a) }),
-            ("cardActionFace", D.type { (v: V, a: String, b: String?) in v.cardActionFace(a, systemImage: b) }),
             ("placeCard", D.type { (v: V, a: ChosenPlace) in v.placeCard(a) }),
             ("placeInfo", D.type { (v: V, a: ChosenPlace) in v.placeInfo(a) }),
             ("placePhotos", D.type { (v: V, a: [Photo], b: DerivedSpot.Place?) in v.placePhotos(a, spot: b) }),

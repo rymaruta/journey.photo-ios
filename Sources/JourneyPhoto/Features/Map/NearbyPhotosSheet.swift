@@ -9,7 +9,7 @@ import SwiftUI
 /// 出せない。**持っていない精度を言わない**——出すのは「約Nkm」と件数。
 ///
 /// **1.1.83 の案（2026-11-12 判断）**: 系統の List（灰の区切り・青の「閉じる」・灰のセグメント）をやめ、アプリの黒と
-/// 真鍮にそろえた。写真は 3 列の格子（すき間 2・角なし）で、距離は写真の上のガラスの札（白の字）。範囲は絞り込みの
+/// 真鍮にそろえた。写真は、ほかの一覧と同じ組み（切らずに大きく・`PhotoGrid`・2026-12-28）で、距離は写真のすぐ下の字。範囲は絞り込みの
 /// 丸チップ（板 03）、閉じるは白の字。0 件は「広げる」の一手、読めていないときは「無い」と分けて言う
 struct NearbyPhotosSheet: View {
 
@@ -97,7 +97,7 @@ struct NearbyPhotosSheet: View {
                             message: L("地図が読み込めたら、ここに並びます", "They\u{2019}ll show here once the map loads."),
                             retry: onRetry)
             } else {
-                JPLoadingState(kind: .grid)
+                PhotoGridBones(photos: Self.bones)
                     .padding(.top, JPSpace.s)
             }
         } else if found.isEmpty {
@@ -113,13 +113,37 @@ struct NearbyPhotosSheet: View {
                            message: L("ほかの場所で開くと見つかることがあります", "Try again somewhere else."))
             }
         } else {
-            SheetPhotoHeading(title: NearbyPhotos.heading(radiusKm: radius, count: found.count),
-                              note: L("距離はおおよそです（1km単位）", "Distances are approximate (about 1 km)"))
-            // 距離は写真の上のガラスの札
-            SheetPhotoGrid(items: found.map {
-                SheetPhotoGrid.Item(photo: $0.photo, chip: NearbyPhotos.chipLabel(km: $0.km),
-                                    spokenChip: NearbyPhotos.label(km: $0.km))
-            })
+            heading(count: found.count)
+            let shown = found.map(\.photo)
+            // 距離は写真のすぐ下の字（写真には重ねない）
+            PhotoGrid(photos: shown, captions: Self.captions(found)) { photo in
+                PhotoDetailView(photo: photo, context: shown)
+            }
         }
     }
+
+    /// 枚数と、その下に断り書き
+    private func heading(count: Int) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(NearbyPhotos.heading(radiusKm: radius, count: count))
+                .font(JPFont.footnote.weight(.semibold))
+                .foregroundStyle(WebTheme.text)
+            Text(L("距離はおおよそです（1km単位）", "Distances are approximate (about 1 km)"))
+                .font(JPFont.caption)
+                .foregroundStyle(WebTheme.text3)
+        }
+        .padding(.horizontal, JPSpace.m)
+        .padding(.top, JPSpace.s)
+        .padding(.bottom, JPSpace.xs)
+    }
+
+    /// 写真ごとの距離（見える字は短く、読み上げは「約3km」）
+    nonisolated static func captions(_ found: [(photo: Photo, km: Double)]) -> [String: PhotoGridCaption] {
+        Dictionary(found.map { ($0.photo.id, PhotoGridCaption(text: NearbyPhotos.chipLabel(km: $0.km),
+                                                              spoken: NearbyPhotos.label(km: $0.km))) },
+                   uniquingKeysWith: { first, _ in first })
+    }
+
+    /// 待つ間の枠の形
+    private static let bones = PhotoBones.photos([(3, 2), (3, 2), (3, 4), (3, 4), (3, 2)])
 }
