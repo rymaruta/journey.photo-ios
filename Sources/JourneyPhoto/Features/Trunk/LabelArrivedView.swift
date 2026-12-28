@@ -3,8 +3,12 @@ import SwiftUI
 /// 投稿してラベルが届いた（モック LabelArrived.dc.html・全画面・2026-10-17）。
 ///
 /// 投稿が全部上がったあと、投稿の画面と共有の画面が閉じてから `RootView` が出す（`TrunkArrivals`）。
-/// 眉ラベル → 明朝の見出し「京都のラベルが届きました」→ お礼の一行 → 大きいラベル（後ろに真鍮の淡い光）→
-/// どんな図柄かの札 → 手持ちの棒 → 「トランクに貼る」「あとで貼る（手持ちへ）」。
+/// 眉ラベル → 明朝の見出し「京都のラベルが届きました」→ お礼の一行 → 写真とラベル（横に並べ、重ねない。ラベルの後ろに
+/// 真鍮の淡い光）→ 事実の一文 → どんな図柄かの札 → 図柄の候補と「作り直す」→ 進み具合と手持ちの棒 →
+/// 「トランクに貼る」、その下に「あとで貼る（手持ちへ）」と「共有」。
+///
+/// 2026-12-29 判断（板 LabelArrived）: **ふだんの大きさでは送らずに1画面に入る**。小さい iPhone と大きな文字では上の中身を
+/// 送れる（アクセシビリティの大きさでは、ボタンも中身の終わりに続けて送る）。写真は切らずに全体を見せる
 ///
 /// **作り直しは届いた画面のまま（札 #706・2026-11-23 owner 承認）**: 全員が1枚につき3回まで。押すたびに候補の列
 /// （最初の1枚と、作り直した1回目〜3回目の4つの枠）が横に増え、新しい図柄が選ばれた状態になる。候補を押すと
@@ -59,8 +63,10 @@ struct LabelArrivedView: View {
     @State private var showStampBook = false
     /// 事実の一文。**開いたときに1回だけ**決めて持つ（描き直すたびに写真の一覧を数え直さない）。nil＝言わない
     @State private var sentence: String?
-    /// 写真が読み込めなかった（写真の札は出さず、ラベルだけを真ん中に出す）
+    /// 写真が読み込めなかった（写真は出さず、ラベルだけを真ん中に出す）
     @State private var photoFailed = false
+    /// 読めた写真の縦横比（幅 ÷ 高さ）。鍵は写真の URL（次の1枚が同じ写真なら、読み直さないので消さない）
+    @State private var photoRatios: [URL: Double] = [:]
     /// 電波が無くて貼れなかった（ボタンの上の一言を、手持ちに入っていることを言う文にする）
     @State private var offlineFailed = false
     @EnvironmentObject private var connectivity: Connectivity
@@ -105,23 +111,27 @@ struct LabelArrivedView: View {
                     Spacer()
                 }
                 .padding(.horizontal, 8)
-                .frame(height: 56)
+                .frame(height: 48)
                 ScrollView {
                     VStack(spacing: 0) {
                         heading
                         stage
-                        TrunkCandidatesRow(model: model, label: label, rolling: rolling, idPrefix: "trunk.arrived")
-                            .padding(.horizontal, 20)
-                            .padding(.top, 4)
-                            .padding(.bottom, 8)
                         factLine
                         chips
                         stampMoment
-                        progress
-                        pocket
+                        redo
+                        VStack(spacing: 2) {
+                            progress
+                            pocket
+                        }
+                        .padding(.horizontal, JPSpace.m)
+                        .padding(.top, JPSpace.s)
+                        if typeSize.isAccessibilitySize { actions.padding(.top, JPSpace.l) }
                     }
+                    .padding(.bottom, JPSpace.xs)
                 }
-                actions
+                .scrollBounceBehavior(.basedOnSize)
+                if !typeSize.isAccessibilitySize { actions }
             }
         }
         .statusBarHidden(false)
@@ -167,104 +177,144 @@ struct LabelArrivedView: View {
             Text(eyebrow: L("新しいラベル\u{2002}投稿のお礼", "NEW LABEL\u{2002}THANK YOU"))
                 .font(JPFont.eyebrow)
                 .foregroundStyle(WebTheme.accent)
-                .padding(.top, 18)
             Text(TrunkArrivalCopy.title(count: count, place: arrival.label.place.name))
                 .font(JPFont.display(22, relativeTo: .title2))
                 .foregroundStyle(WebTheme.text)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 24)
-                .padding(.top, 10)
+                .padding(.top, JPSpace.xxs)
                 .accessibilityAddTraits(.isHeader)
             Text(customOffer ? TrunkText.customThanks : TrunkArrivalCopy.thanks(count: count, photoTitle: arrival.photoTitle))
                 .font(.subheadline)
                 .foregroundStyle(TrunkStyle.muted)
                 .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 24)
-                .padding(.top, 6)
+                .padding(.top, JPSpace.xxs)
         }
     }
 
-    /// 大きいラベル（260×176 の枠に形の比で収める・後ろに 340×250 の光）。
-    /// 写真があるときは、写真の札を左に置き、ラベルがその右下に貼りつく（写真 → ラベルが落ちる）。
-    /// 写真が無い・読めないときは、今までどおりラベルだけを真ん中に出す（動きはラベルが落ちるだけ）
+    /// 写真とラベルを横に並べる（重ねない）。写真の無い回は、ラベルだけを真ん中に大きく出す。
+    /// 狭い画面（表示を拡大した iPhone など）では、ラベルの側を縮める
     private var stage: some View {
-        let special = ArrivalFact.isSpecial(label)
-        return ZStack {
-            TrunkStyle.glow(width: 340, height: 250, strong: special)
+        Group {
             if let url = photoURL {
-                photoCard(url)
-                    .offset(x: -70, y: -16)
-                    .opacity(shown(.photo) ? 1 : 0)
-                    .scaleEffect(shown(.photo) ? 1 : 0.96)
+                ViewThatFits(in: .horizontal) {
+                    pair(url, side: TrunkArrivalLayout.labelSide)
+                    pair(url, side: TrunkArrivalLayout.narrowLabelSide)
+                }
+            } else {
+                labels(side: 260, height: 176)
             }
-            // 何枚も届いたら、残りのラベルを後ろに重ねて見せる（2 枚まで・2026-11-12 判断・案の「3 枚届きました」）
-            ForEach(Array(remaining.dropFirst().prefix(2).enumerated()), id: \.offset) { i, other in
-                TrunkLabelThumb(label: other.label, maxWidth: 200, maxHeight: 136, rot: i == 0 ? 8 : -12)
-                    .offset(x: (photoURL == nil ? 0 : 38) + (i == 0 ? 56 : -56), y: (photoURL == nil ? -14 : 30))
+        }
+        .frame(height: TrunkArrivalLayout.stageHeight(count: count))
+        .padding(.top, JPSpace.m)
+    }
+
+    private func pair(_ url: URL, side: Double) -> some View {
+        HStack(spacing: JPSpace.m) {
+            photoCard(url)
+                .opacity(shown(.photo) && photoRatios[url] != nil ? 1 : 0)
+                .scaleEffect(shown(.photo) ? 1 : 0.96)
+            labels(side: side, height: count > 1 ? 110 : 150)
+        }
+        .padding(.horizontal, JPSpace.m)
+    }
+
+    /// 届いたラベル（後ろに真鍮の淡い光）。何枚も届いたら、残りを後ろにずらして見せる（2枚まで・2026-11-12 判断）
+    private func labels(side: Double, height: Double) -> some View {
+        let behind = Array(remaining.dropFirst().prefix(2))
+        let crowded = !behind.isEmpty && photoURL != nil
+        return ZStack {
+            TrunkStyle.glow(width: side + 48, height: height + 60, strong: ArrivalFact.isSpecial(label))
+            ForEach(Array(behind.enumerated()), id: \.offset) { i, other in
+                TrunkLabelThumb(label: other.label, maxWidth: side * 0.56, maxHeight: height * 0.78, rot: i == 0 ? 8 : -12)
+                    .offset(x: side * (i == 0 ? 0.22 : -0.22), y: photoURL == nil ? -14 : (i == 0 ? -72 : 72))
                     .opacity(shown(.label) ? 0.9 : 0)
                     .accessibilityHidden(true)
             }
-            TrunkLabelThumb(label: label, maxWidth: photoURL == nil ? 260 : 236, maxHeight: photoURL == nil ? 176 : 160, rot: -4)
+            TrunkLabelThumb(label: label, maxWidth: side * (crowded ? 0.72 : 0.96), maxHeight: height, rot: -4)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(TrunkLabelDesign.accessibilityLabel(label))
                 .accessibilityAddTraits(.isImage)
-                .offset(x: photoURL == nil ? 0 : 38, y: (photoURL == nil ? 0 : 44) + (shown(.label) ? 0 : -150))
+                .offset(y: shown(.label) ? 0 : -150)
                 .opacity(shown(.label) ? 1 : 0)
         }
-        .frame(height: 270)
-        .padding(.top, 16)
+        .frame(width: side)
+    }
+
+    /// 作り直しの候補とボタン（#706）。好きなデザインで作れる回は主ボタンがそちらなので、作り直した跡（選び直せる候補）が
+    /// あるときだけ出す
+    @ViewBuilder
+    private var redo: some View {
+        if !customOffer || label.choices.count > 1 {
+            TrunkRedoSection(model: model, label: label, offline: connectivity.isOffline, rolling: $rolling,
+                             failed: $redoFailed, showsButton: !customOffer, idPrefix: "trunk.arrived")
+                .padding(.horizontal, JPSpace.m)
+                .padding(.top, JPSpace.m)
+        }
     }
 
     // MARK: 好きなデザインで作るまでの進み（#706）
 
-    /// 2行（「好きなデザインで作れるまで」／点と「あと N 回の投稿」）。作れる回数を持ちきっているか、この投稿で
-    /// 作れるようになったときは「好きなデザインで作れます」。サーバーが対応していなければ出さない
+    /// 1行（左に「好きなデザインで作れるまで」、右に点と「あと N 回の投稿」）。作れる回数を持ちきっているか、この投稿で
+    /// 作れるようになったときは「好きなデザインで作れます」と点だけ。サーバーが対応していなければ出さない
     @ViewBuilder
     private var progress: some View {
         if let p = model.state?.custom {
             let ready = p.canMake
-            VStack(spacing: 4) {
-                if !ready {
-                    Text(TrunkText.customProgressTitle)
-                        .font(JPFont.footnote)
-                        .foregroundStyle(TrunkStyle.muted)
-                }
-                HStack(spacing: 10) {
-                    HStack(spacing: 6) {
-                        ForEach(0..<p.every, id: \.self) { i in
-                            Circle()
-                                .fill(ready || i < p.posts ? WebTheme.accent : WebTheme.hairline)
-                                .frame(width: 10, height: 10)
-                        }
-                    }
-                    if ready {
-                        Text(TrunkText.customReady(tickets: p.tickets))
-                            .font(.subheadline)
-                            .foregroundStyle(WebTheme.accent)
-                    } else {
-                        Text(TrunkText.customPostsLeft(p.postsLeft))
-                            .font(.subheadline)
-                            .foregroundStyle(WebTheme.text)
+            factRow(ready ? TrunkText.customReady(tickets: p.tickets) : TrunkText.customProgressTitle) {
+                HStack(spacing: JPSpace.xxs) {
+                    ForEach(0..<p.every, id: \.self) { i in
+                        Circle()
+                            .fill(ready || i < p.posts ? WebTheme.accent : WebTheme.raised)
+                            .frame(width: 8, height: 8)
                     }
                 }
+                if !ready { Text(TrunkText.customPostsLeft(p.postsLeft)).foregroundStyle(WebTheme.text) }
             }
-            .padding(.top, 18)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(TrunkText.customProgressAccessibility(p))
             .accessibilityIdentifier("trunk.arrived.progress")
         }
     }
 
-    /// 投稿した写真の札（150×196・角は写真の札 14・細い縁）。読めなければ札ごと外す
+    /// 左に名前、右に値の1行（13）。横に入らない大きさの文字では2行に分ける
+    private func factRow<Value: View>(_ title: String, @ViewBuilder value: () -> Value) -> some View {
+        let value = HStack(spacing: JPSpace.xs) { value() }
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: JPSpace.xs) {
+                Text(title)
+                Spacer(minLength: JPSpace.xs)
+                value
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                value
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .font(JPFont.footnote)
+        .foregroundStyle(TrunkStyle.muted)
+        .frame(minHeight: 24)
+    }
+
+    /// 投稿した写真（幅 132 まで、縦横比のまま全体を見せる。角 14、細い縁、少し傾ける）。読めなければ写真ごと外す。
+    /// 縦横比は読めた絵から知る。それまでは出さない（出たあとに形を変えない）
     private func photoCard(_ url: URL) -> some View {
-        DownsampledRemoteImage(url: url, contentMode: .fill, assumedRatioLimit: 1.6,
-                               onSettled: { ok in if !ok { photoFailed = true } })
-            .frame(width: 150, height: 196)
-            .background(WebTheme.surface)
+        let size = TrunkArrivalLayout.photoSize(ratio: photoRatios[url])
+        return DownsampledRemoteImage(url: url, contentMode: .fill, assumedRatioLimit: 2,
+                                      onSettled: { ok in
+                                          guard ok else { photoFailed = true; return }
+                                          let image = DownsampledRemoteImage.memory.entry(for: url)?.image.size ?? .zero
+                                          photoRatios[url] = image.height > 0 ? Double(image.width / image.height) : 1
+                                      })
+            .frame(width: size.width, height: size.height)
             .clipShape(RoundedRectangle(cornerRadius: JPRadius.m))
             .overlay(RoundedRectangle(cornerRadius: JPRadius.m).strokeBorder(WebTheme.border, lineWidth: JPStroke.hairline))
             .rotationEffect(.degrees(-3))
+            .frame(width: TrunkArrivalLayout.photoWidth)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(arrival.photoTitle.isEmpty ? L("投稿した写真", "The photo you posted")
                                 : L("投稿した写真「\(arrival.photoTitle)」", "The photo you posted: \(arrival.photoTitle)"))
@@ -281,7 +331,7 @@ struct LabelArrivedView: View {
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 24)
-                .padding(.top, 4)
+                .padding(.top, JPSpace.s)
                 .opacity(shown(.sentence) ? 1 : 0)
                 .accessibilityIdentifier("trunk.arrived.fact")
         }
@@ -368,8 +418,8 @@ struct LabelArrivedView: View {
                 HStack(spacing: 8) { chipItems }
             }
         }
-        .padding(.horizontal, 20)
-        .padding(.top, 4)
+        .padding(.horizontal, JPSpace.m)
+        .padding(.top, JPSpace.xs)
     }
 
     @ViewBuilder
@@ -431,24 +481,20 @@ struct LabelArrivedView: View {
     @ViewBuilder
     private var pocket: some View {
         if let state = model.state {
-            HStack(spacing: 8) {
-                Text(L("手持ち", "Pocket"))
-                TrunkPocketBar(count: state.pocket.count, limit: state.limit)
-                    .frame(width: 120)
+            factRow(L("手持ち", "Pocket")) {
+                TrunkPocketBar(count: state.pocket.count, limit: state.limit, height: 4)
+                    .frame(width: 96)
                 Text(TrunkText.pocketCounter(count: state.pocket.count, limit: state.limit))
                     .font(JPFont.mono(13, relativeTo: .footnote))
                     .foregroundStyle(WebTheme.text)
                 Text(TrunkText.remaining(count: state.pocket.count, limit: state.limit))
             }
-            .font(JPFont.footnote)
-            .foregroundStyle(TrunkStyle.muted)
-            .padding(.top, 18)
             .accessibilityElement(children: .combine)
         }
     }
 
     private var actions: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: JPSpace.xs) {
             if offlineFailed {
                 Text(TrunkArrivalCopy.offlineNote)
                     .font(JPFont.footnote)
@@ -456,75 +502,89 @@ struct LabelArrivedView: View {
                     .multilineTextAlignment(.center)
                     .accessibilityIdentifier("trunk.arrived.offline")
             } else if let error = model.actionError, !(redoFailed && !model.lastWriteRefused) {
-                // 作り直しが届かなかったときの一言は作り直すボタンの上（`TrunkRedoButton`）
+                // 作り直しが届かなかったときの一言は候補の見出しの下（`TrunkRedoSection`）
                 Text(error)
                     .font(JPFont.footnote)
                     .foregroundStyle(WebTheme.danger)
                     .multilineTextAlignment(.center)
             }
-            if customOffer {
-                customActions
-            } else {
-                TrunkRedoButton(model: model, label: label, offline: connectivity.isOffline, rolling: $rolling,
-                                failed: $redoFailed, idPrefix: "trunk.arrived")
-                Button { Task { await stickAll() } } label: {
-                    // 写真のある画面の主ボタンは白（板 05・2026-11-12 判断）
-                    TrunkButtonFace(title: TrunkArrivalCopy.stickTitle(count: count), kind: .mainOnPhoto)
+            mainAction
+            // 副ボタンと共有を横に並べる。横に入らない大きさの文字では縦に積む
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: JPSpace.xs) {
+                    secondAction
+                    share(fullWidth: false)
                 }
-                .buttonStyle(.plain)
-                .disabled(model.busy)
-                .accessibilityIdentifier("trunk.arrived.stick")
-                Button { dismiss() } label: {
-                    TrunkButtonFace(title: TrunkArrivalCopy.laterTitle, kind: .secondary)
+                VStack(spacing: JPSpace.xs) {
+                    secondAction
+                    share(fullWidth: true)
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("trunk.arrived.keep")
             }
-            HStack(spacing: 8) {
-                // 共有は任意の副ボタン（公開の投稿だけ・押さなければ何も起きない・44pt）
-                if arrival.shareable,
-                   let url = PhotoLink.url(photoId: arrival.label.photoId, isPublished: false) {
-                    ShareLink(item: url) {
-                        HStack(spacing: 8) {
-                            Image(systemName: "square.and.arrow.up")
-                                .font(.callout)
-                                .accessibilityHidden(true)
-                            Text(Labels.Common.share)
-                                .font(.subheadline)
-                        }
-                        .foregroundStyle(WebTheme.accent)
-                        .frame(maxWidth: .infinity, minHeight: WebTheme.minTapTarget)
-                        .contentShape(Rectangle())
-                    }
-                    .accessibilityLabel(L("この写真を共有", "Share this photo"))
-                    .accessibilityIdentifier("trunk.arrived.share")
-                }
+            if customOffer {
+                Text(TrunkText.customLaterNote)
+                    .font(JPFont.footnote)
+                    .foregroundStyle(TrunkStyle.faint)
+                    .multilineTextAlignment(.center)
             }
         }
-        .padding(.horizontal, 20)
-        .padding(.bottom, 28)
+        .padding(.horizontal, JPSpace.m)
+        .padding(.top, JPSpace.xs)
+        .padding(.bottom, JPSpace.xs)
     }
 
-    /// 作れるようになった投稿の主ボタンと副（「好きなデザインで作る」「このまま貼る」・#706）
+    /// 主ボタン（写真のある画面なので白・板 05・2026-11-12 判断）。作れるようになった投稿では「好きなデザインで作る」（#706）
     @ViewBuilder
-    private var customActions: some View {
-        Button { showCustom = true } label: {
-            TrunkButtonFace(title: TrunkText.customTitle, kind: .mainOnPhoto)
+    private var mainAction: some View {
+        if customOffer {
+            Button { showCustom = true } label: {
+                TrunkButtonFace(title: TrunkText.customTitle, kind: .mainOnPhoto)
+            }
+            .buttonStyle(.plain)
+            .disabled(model.busy)
+            .accessibilityIdentifier("trunk.arrived.custom")
+        } else {
+            Button { Task { await stickAll() } } label: {
+                TrunkButtonFace(title: TrunkArrivalCopy.stickTitle(count: count), kind: .mainOnPhoto)
+            }
+            .buttonStyle(.plain)
+            .disabled(model.busy)
+            .accessibilityIdentifier("trunk.arrived.stick")
         }
-        .buttonStyle(.plain)
-        .disabled(model.busy)
-        .accessibilityIdentifier("trunk.arrived.custom")
-        Button { Task { await stickAll() } } label: {
-            TrunkButtonFace(title: count > 1 ? TrunkArrivalCopy.stickTitle(count: count) : TrunkText.customKeepTitle,
-                            kind: .secondary)
+    }
+
+    /// 副ボタン（ふだんは「あとで貼る（手持ちへ）」、好きなデザインで作れる回は「このまま貼る」）
+    @ViewBuilder
+    private var secondAction: some View {
+        if customOffer {
+            Button { Task { await stickAll() } } label: {
+                TrunkButtonFace(title: count > 1 ? TrunkArrivalCopy.stickTitle(count: count) : TrunkText.customKeepTitle,
+                                kind: .secondaryTall)
+            }
+            .buttonStyle(.plain)
+            .disabled(model.busy)
+            .accessibilityIdentifier("trunk.arrived.stick")
+        } else {
+            Button { dismiss() } label: {
+                TrunkButtonFace(title: TrunkArrivalCopy.laterTitle, kind: .secondaryTall)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("trunk.arrived.keep")
         }
-        .buttonStyle(.plain)
-        .disabled(model.busy)
-        .accessibilityIdentifier("trunk.arrived.stick")
-        Text(TrunkText.customLaterNote)
-            .font(JPFont.footnote)
-            .foregroundStyle(TrunkStyle.faint)
-            .multilineTextAlignment(.center)
+    }
+
+    /// 共有は任意の副ボタン（公開の投稿だけ・押さなければ何も起きない）
+    @ViewBuilder
+    private func share(fullWidth: Bool) -> some View {
+        if arrival.shareable,
+           let url = PhotoLink.url(photoId: arrival.label.photoId, isPublished: false) {
+            ShareLink(item: url) {
+                TrunkButtonFace(title: Labels.Common.share, kind: .secondaryTall, symbol: "square.and.arrow.up",
+                                fullWidth: fullWidth)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(L("この写真を共有", "Share this photo"))
+            .accessibilityIdentifier("trunk.arrived.share")
+        }
     }
 
     /// 届いたラベルを全部貼る（1 枚なら今までどおり1枚）。貼れたら閉じ、閉じたあとの知らせに「取り消す」を添える。
@@ -562,6 +622,24 @@ struct LabelArrivedView: View {
         current = next
         redoFailed = false
         rolling = false
+    }
+}
+
+/// 届いた画面の写真とラベルの寸法（板 LabelArrived）。左右の端 16 と間 16 を足して、幅 375 の iPhone にも並ぶ
+enum TrunkArrivalLayout {
+    static let photoWidth: Double = 132
+    static let photoMaxHeight: Double = 200
+    /// ラベルの側の幅
+    static let labelSide: Double = 194
+    /// 狭い画面（幅 320）でのラベルの側の幅
+    static let narrowLabelSide: Double = 140
+
+    /// 段の高さ（何枚も届いた回は、後ろのラベルをずらして見せる分だけ高い）
+    static func stageHeight(count: Int) -> CGFloat { count > 1 ? 252 : 212 }
+
+    /// 写真の大きさ。縦横比のまま、幅 132、高さ 200 の中にいちばん大きく（分からない間は 3:4 の場所だけ取る）
+    static func photoSize(ratio: Double?) -> CGSize {
+        AgainPair.fitted(aspect: ratio ?? 0.75, width: photoWidth, height: photoMaxHeight)
     }
 }
 

@@ -53,6 +53,8 @@ enum AccountLocalData {
         TripAIEntryMemory(defaults: defaults).removeData(for: userId)
         JoinedAlbumsStore(defaults: defaults).removeData(for: userId)
         SeenStoriesStore(defaults: defaults).removeData(for: userId)
+        // ホームのストーリーの列に、前回だれかいたか（2026-12-29）
+        StoryRowMemory(defaults: defaults).removeData(for: userId)
         RecentSongsStore(defaults: defaults).removeData(for: userId)
         // 探すの「最近の検索」（2026-11-14）
         RecentSearchesStore(defaults: defaults).removeData(for: userId)

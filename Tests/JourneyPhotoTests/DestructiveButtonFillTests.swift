@@ -39,7 +39,8 @@ final class DestructiveButtonFillTests: XCTestCase {
         XCTAssertEqual(JPOutlineTone.danger.border, Color.clear, "消すボタンに線が残っている")
         XCTAssertEqual(JPOutlineTone.plain.fill, Color.clear)
         XCTAssertEqual(JPPillStyle.danger.fill, WebTheme.dangerFill, "退会の最後のボタンと同じ赤でない")
-        XCTAssertEqual(TrunkButtonFace.fill(.danger), WebTheme.dangerFill, "トランクの削除が赤の塗りでない")
+        // 手持ちのラベルの「削除」だけは赤い字（2026-12-29・板 TrunkPocket。「貼る」と並ぶので控えめにし、必ず確かめる）
+        XCTAssertEqual(TrunkButtonFace.fill(.danger), Color.clear, "トランクの削除が塗りに戻っている")
         XCTAssertEqual(TrunkButtonFace.fill(.secondary), Color.clear)
     }
 
@@ -86,7 +87,7 @@ final class DestructiveButtonFillTests: XCTestCase {
         }
     }
 
-    /// 端末から削除の確かめが共通の札を通る。消す入口のボタン（DM・グループ・トランク）は消す形
+    /// 端末から削除の確かめが共通の札を通る。消す入口のボタン（DM・グループ）は消す形、トランクは赤い字
     func testConfirmsAndEntriesUseSharedParts() async throws {
         let offline = try AppSources.code("Sources/JourneyPhoto/Features/Trips/OfflineTripCard.swift")
         XCTAssertTrue(offline.contains("JPDeleteConfirm(question:"), "端末から削除の確かめ")
@@ -95,6 +96,6 @@ final class DestructiveButtonFillTests: XCTestCase {
         XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Messages/GroupConversationView.swift")
             .contains("Text(L(\"会話を削除\", \"Delete chat\")).jpOutlineButton(.regular, tone: .danger"))
         XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Trunk/TrunkPocketView.swift")
-            .contains("TrunkButtonFace(title: Labels.Common.delete, kind: .danger)"))
+            .contains("TrunkButtonFace(title: Labels.Common.delete, kind: .danger, fullWidth: stacked)"))
     }
 }

@@ -167,13 +167,13 @@ final class SafetyWiringTests: XCTestCase {
     }
 
     /// 🔴 1.1.5: 読み込み中は入れ物（`Group`）の中身が空で `.task` が走らず、ホームの輪の列がいつまでも
-    /// 出なかった。**出さない間も中身を置き、`.task` はその入れ物に付いている**
-    func testRowLoadsEvenWhileRingsAreHidden() throws {
+    /// 出なかった。**ログインしていない間も中身を置き、`.task` はその入れ物に付いている**
+    func testRowLoadsEvenWhileSignedOut() throws {
         let row = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoriesRow.swift")
         let body = slice(row, from: "private var ringsColumn: some View {", to: ".fullScreenCover(item: $opened")
         XCTAssertFalse(body.contains("        Group {\n"), "中身が空になりうる Group に .task を付けている")
         assertInOrder(["VStack(spacing: 0) {",
-                       "Self.showsRings(settled: model.settled",
+                       "if auth.userId != nil {", "Self.lead(settled: model.settled",
                        "} else {", "Self.loadingAnchor",
                        ".task(id: \"\\(auth.userId ?? \"-\")#\\(reloadToken)\")"],
                       in: body, "読み込み中も .task が走る形")

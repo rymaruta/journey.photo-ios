@@ -188,15 +188,11 @@ final class PostScreensDesign183Tests: XCTestCase {
         XCTAssertTrue(model.contains("resendFrom = UploadSummary.resendAfterSubmit(queue: queue, failed: failedIds, cancelled: cancelled)"))
     }
 
-    /// 下書きの件数は呼び手が開く前に数えて渡す（出てから数え直すと高さが跳ねる）。旅の札の「投稿済み n日」
-    func testDraftCountIsPassedAndPostedChip() async throws {
+    /// 下書きの件数は呼び手が開く前に数えて渡す（出てから数え直すと高さが跳ねる）
+    func testDraftCountIsPassed() async throws {
         let root = try AppSources.code("Sources/JourneyPhoto/App/RootView.swift")
         // 2026-11-18（案 B1）: 下の「投稿」は写真の一覧（選ぶシートの高さの跳ねは、シートごと無くなった）
         XCTAssertTrue(root.contains(".fullScreenCover(isPresented: $showPostChoice, onDismiss: createFlowDismissed) {\n                CreateFlowView(flow: createFlow)"))
-        let list = try AppSources.code("Sources/JourneyPhoto/Features/Trips/LibraryTripListView.swift")
-        let card = slice(list, from: "struct LibraryTripCard: View {", to: "\n}\n")
-        assertInOrder(["if postedDays > 0 {", "L(\"投稿済み\\(postedDays)日\"", ".foregroundStyle(WebTheme.foreground)",
-                       ".background(Color.black.opacity(0.55), in: Capsule())"], in: card, "投稿済みの札")
     }
 
     // MARK: - 03 下書きの一覧
@@ -226,8 +222,11 @@ final class PostScreensDesign183Tests: XCTestCase {
     // MARK: - 04 旅の写真からまとめて
 
     func testLibraryTripCardsAndWording() async throws {
-        XCTAssertEqual(LibraryTripCard.height, 120)
-        XCTAssertEqual(LibraryTripCard.leadHeight, 150)
+        XCTAssertEqual(LibraryTripCard.side, 88)
+        // 先頭の写真の場所は、幅の 4/3 より高くしない（細長い縦写真で題が画面の外へ出ない）
+        XCTAssertEqual(LibraryTripCard.leadFrameRatio(0.46), 0.75)
+        XCTAssertEqual(LibraryTripCard.leadFrameRatio(0.75), 0.75)
+        XCTAssertEqual(LibraryTripCard.leadFrameRatio(1.5), 1.5)
         XCTAssertEqual(LibraryTripCard.radius, 14)
         XCTAssertEqual(LibraryTrips.makePostTitle(11), "11枚で投稿をつくる")
         let list = try AppSources.code("Sources/JourneyPhoto/Features/Trips/LibraryTripListView.swift")
@@ -235,10 +234,6 @@ final class PostScreensDesign183Tests: XCTestCase {
         XCTAssertFalse(list.contains("opacity(postedDays > 0 ? 0.45"), "投稿済みの旅を薄くしている")
         XCTAssertFalse(list.contains("ProgressView()"), "探している間が回る印のまま")
         XCTAssertTrue(list.contains(".background(WebTheme.accentSoft"), "一部だけ許可が案内の帯でない")
-        // 写真の上は白だけ（札の中に真鍮を置かない）
-        let card = slice(list, from: "struct LibraryTripCard: View {", to: "\n}\n")
-        XCTAssertFalse(card.contains("WebTheme.accent"))
-        XCTAssertTrue(card.contains(".font(JPFont.rowTitle)"))
         // 見つからない: 次の一手（全部許可なら選び足しは出さない）
         let notFound = slice(list, from: "private var notFound: some View {", to: "private var list: some View {")
         assertInOrder(["if model.status == .limited {", "addMore()", "if let onPostSingly {"], in: notFound, "見つからないときの一手")

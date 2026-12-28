@@ -70,6 +70,51 @@ final class TripBookTogetherTests: XCTestCase {
         XCTAssertEqual(days[1].heading, "2日目\u{2002}2027年4月4日")
     }
 
+    /// 1日の中は撮った人ごとに分ける。自分が先頭、名前は見出しに出す（写真の上には出さない・2026-12-29 owner）
+    func testDaySplitsByPersonWithMeFirst() throws {
+        let photos = [
+            try photo("a1", owner: "u2", date: "2027-04-03", name: "あお"),
+            try photo("m1", owner: "u1", date: "2027-04-03", name: "ka_trip"),
+            try photo("a2", owner: "u2", date: "2027-04-03", name: "あお"),
+            try photo("n1", owner: "u3", date: "2027-04-03"),
+            try photo("x1", owner: "u4", date: "2027-04-03"),
+        ]
+        let day = try XCTUnwrap(TripBookTogether.days(photos, startDate: "2027-04-03", endDate: nil,
+                                                      members: [member("u3", "ゆき", in: true)], me: "u1").first)
+        XCTAssertEqual(day.people.map(\.id), ["u1", "u2", "u3", "u4"], "自分が先頭で、あとは出てきた順")
+        XCTAssertEqual(day.people.map(\.name), [L("あなた", "You"), "あお", "ゆき", L("ユーザー", "User")],
+                       "写真に名前が無ければ仲間の名前")
+        XCTAssertEqual(day.people[0].faceName, "ka_trip", "顔の頭文字は「あなた」から取らない")
+        XCTAssertNil(day.people[3].faceName)
+        XCTAssertEqual(day.people[1].photos.map(\.id), ["a1", "a2"])
+        XCTAssertEqual(day.photos.map(\.id), ["m1", "a1", "a2", "n1", "x1"], "写真の詳細で送る順は、画面に並ぶ順")
+    }
+
+    /// 写真は切らない: 段の高さと縦横比から出る幅が、段の幅を超えない
+    func testRowsShowWholePhotos() throws {
+        func shot(_ id: String, _ width: Double, _ height: Double) throws -> Photo {
+            let row: [String: Any] = ["id": id, "src": "https://x/\(id).jpg", "userId": "u", "width": width, "height": height]
+            return try JSONDecoder.api.decode(Photo.self, from: JSONSerialization.data(withJSONObject: row))
+        }
+        let photos = [try shot("a", 3000, 2000), try shot("b", 3000, 2000), try shot("c", 3000, 2000),
+                      try shot("d", 3000, 4000), try shot("e", 4000, 1000), try shot("f", 4000, 1000)]
+        let rows = TripBookTogether.rows(photos)
+        XCTAssertEqual(rows.map { $0.map(\.id) }, [["a", "b", "c"], ["d"], ["e"], ["f"]], "横に長い写真は詰め込まない")
+        for width in [288.0, 358.0, 408.0] {
+            for row in rows {
+                let ratios = row.map(TripBookTogether.ratio)
+                let height = Double(TripBookTogether.rowHeight(ratios: ratios, width: CGFloat(width)))
+                let used = ratios.reduce(0) { $0 + $1 * height } + 2 * Double(ratios.count - 1)
+                XCTAssertLessThanOrEqual(used, width + 0.001, "段からはみ出す")
+                XCTAssertLessThanOrEqual(height, 160)
+                XCTAssertGreaterThanOrEqual(height, 44, "押せる高さが足りない")
+            }
+        }
+        // 寸法の分からない写真は正方形の枠
+        XCTAssertEqual(TripBookTogether.ratio(try photo("z", owner: "u")), 1)
+        XCTAssertEqual(TripBookTogether.rowHeight(ratios: [], width: 358), 0)
+    }
+
     func testOneDayTripUsesEitherDate() throws {
         let photos = [try photo("a", owner: "u", date: "2027-04-03")]
         XCTAssertEqual(TripBookTogether.days(photos, startDate: "2027-04-03", endDate: nil).map(\.ymd), ["2027-04-03"])
@@ -106,7 +151,7 @@ final class TripBookTogetherTests: XCTestCase {
     func testWordingRules() {
         let texts = [TripBookTogether.title, TripBookTogether.tabTitle, TripBookTogether.joinButton, TripBookTogether.leaveButton,
                      TripBookTogether.joinNote, TripBookTogether.inLine, TripBookTogether.othersNote, TripBookTogether.noDates,
-                     TripBookTogether.emptyAll, TripBookTogether.emptyMine, TripBookTogether.joinFailed, TripBookTogether.offlineNote,
+                     TripBookTogether.emptyTitle(.all), TripBookTogether.emptyTitle(.mine), TripBookTogether.emptyNote, TripBookTogether.joinFailed, TripBookTogether.offlineNote,
                      TripBookTogether.scopeName(.all), TripBookTogether.scopeName(.mine)]
         for text in texts {
             XCTAssertFalse(text.contains("・") || text.contains("·"), "中黒で区切らない: \(text)")

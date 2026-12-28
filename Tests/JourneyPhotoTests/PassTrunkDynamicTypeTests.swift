@@ -88,8 +88,8 @@ final class PassTrunkDynamicTypeTests: XCTestCase {
     func testRowsStackAtAccessibilitySizes() throws {
         let expectations: [(file: String, member: String, needles: [String])] = [
             ("Trunk/TrunkPocketView.swift", "private func actionBar(_ state: TrunkState) -> some View {",
-             ["ViewThatFits(in: .horizontal)", "HStack(spacing: 8) { actionButtons(state, selected: selected) }",
-              "VStack(spacing: 8) { actionButtons(state, selected: selected) }"]),
+             ["ViewThatFits(in: .horizontal)", "HStack(spacing: 8) { actionButtons(state, selected: selected, stacked: false) }",
+              "VStack(spacing: 8) { actionButtons(state, selected: selected, stacked: true) }"]),
             ("Trunk/TrunkPocketView.swift", "private func header(_ state: TrunkState) -> some View {",
              ["ViewThatFits(in: .horizontal)", "VStack(alignment: .leading, spacing: 4) {"]),
             ("Trunk/LabelArrivedView.swift", "private var chips: some View {",

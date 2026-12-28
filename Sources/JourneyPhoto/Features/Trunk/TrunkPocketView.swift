@@ -4,7 +4,8 @@ import SwiftUI
 ///
 /// 上の札: まだ貼っていないラベルの数と上限の棒・いっぱいの間の説明・Pro の案内。
 /// 格子は3列（#121212 の札 104・選んでいる札は真鍮の 2pt の縁と右上のチェック）。
-/// 下の帯: 選んでいるラベル → 貼る（真鍮の塗り）・好きなデザインで作る（作れる回数があるときだけ・#706）・削除（危険の字）。
+/// ラベルの下に土地と時季の字。
+/// 下の帯: 選んでいるラベル → 貼る（真鍮の塗り）・好きなデザインで作る（作れる回数があるときだけ・#706）・削除（赤い字だけ）。
 /// 2026-11-23（札 #706）: Pro の月3回の作り直しはやめた（作り直しは届いた画面で、全員が1枚につき3回）。
 /// **「捨てる」とは言わない**（削除）。削除は確認してから（戻せない）。
 /// 2026-12-12（案1）: 入口は貼る画面の「一覧と設定」（シート）。いちばん下に受け取りのスイッチ。
@@ -19,10 +20,11 @@ struct TrunkPocketView: View {
     @State private var confirmDelete = false
     /// 好きなデザインで作るラベル（#706）
     @State private var customTarget: TrunkLabel?
-    /// 作り直しの最中・届かなかった（届いた画面と同じ部品 `TrunkRedoButton`・#706）
+    /// 作り直しの最中・届かなかった（届いた画面と同じ部品 `TrunkRedoSection`・#706）
     @State private var rolling = false
     @State private var redoFailed = false
     @EnvironmentObject private var connectivity: Connectivity
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var showPaywall = false
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: 3)
@@ -71,18 +73,20 @@ struct TrunkPocketView: View {
                         .accessibilityElement(children: .contain)
                         .accessibilityIdentifier("trunk.pocket.empty")
                 } else {
-                    LazyVGrid(columns: columns, spacing: 10) {
+                    LazyVGrid(columns: columns, spacing: JPSpace.s) {
                         ForEach(state.pocket) { label in cell(label) }
                     }
                 }
+                // 大きな文字では、作り直しの列を帯に入れると一覧が隠れるので、一覧の下に置いて送れるようにする
+                if typeSize.isAccessibilitySize { redoSection(state) }
                 receiveCard(state)
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, JPSpace.m)
             .padding(.top, 8)
-            // 下の帯の高さぶん空ける（作り直しの列が出ている間は、その高さも）
-            .padding(.bottom, state.pocket.isEmpty ? 24 : (redoShown(state) ? 330 : 150))
+            .padding(.bottom, JPSpace.xl)
         }
-        .overlay(alignment: .bottom) {
+        // 下の帯の高さは中身で変わる（作り直しの列、文字の大きさ）。一覧の終わりは、その分だけ自分で空く
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             if !state.pocket.isEmpty { actionBar(state) }
         }
     }
@@ -193,28 +197,34 @@ struct TrunkPocketView: View {
         return Button {
             selectedId = selected ? nil : label.id
         } label: {
-            TrunkLabelThumb(label: label, maxWidth: 92, maxHeight: 76)
-                .frame(maxWidth: .infinity)
-                .frame(height: 104)
-                .trunkCard(radius: 14)
-                .overlay {
-                    if selected {
-                        RoundedRectangle(cornerRadius: 14).strokeBorder(WebTheme.accent, lineWidth: 2)
+            VStack(spacing: 6) {
+                TrunkLabelThumb(label: label, maxWidth: 92, maxHeight: 76)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 104)
+                    .trunkCard(radius: 14)
+                    .overlay {
+                        if selected {
+                            RoundedRectangle(cornerRadius: 14).strokeBorder(WebTheme.accent, lineWidth: 2)
+                        }
                     }
-                }
-                .overlay(alignment: .topTrailing) {
-                    if selected {
-                        Image(systemName: "checkmark")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(WebTheme.accentText)
-                            .frame(width: 22, height: 22)
-                            .background(WebTheme.accent, in: Circle())
-                            .overlay(Circle().strokeBorder(Color.black, lineWidth: 2).padding(-2))
-                            .padding(6)
-                            .accessibilityHidden(true)
+                    .overlay(alignment: .topTrailing) {
+                        if selected {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(WebTheme.accentText)
+                                .frame(width: 22, height: 22)
+                                .background(WebTheme.accent, in: Circle())
+                                .overlay(Circle().strokeBorder(Color.black, lineWidth: 2).padding(-2))
+                                .padding(6)
+                                .accessibilityHidden(true)
+                        }
                     }
-                }
-                .contentShape(RoundedRectangle(cornerRadius: 14))
+                Text(TrunkLabelDesign.caption(label))
+                    .font(JPFont.caption.weight(selected ? .semibold : .regular))
+                    .foregroundStyle(selected ? WebTheme.accent : TrunkStyle.muted)
+                    .lineLimit(1)
+            }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(TrunkLabelDesign.accessibilityLabel(label))
@@ -227,9 +237,9 @@ struct TrunkPocketView: View {
         state.supportsLabelReroll && (state.custom?.tickets ?? 0) > 0
     }
 
-    /// 下の帯のボタン（貼る・好きなデザインで作る・削除）
+    /// 下の帯のボタン（貼る・好きなデザインで作る・削除）。縦に積むとき（`stacked`）は、どれも幅いっぱい
     @ViewBuilder
-    private func actionButtons(_ state: TrunkState, selected: TrunkLabel?) -> some View {
+    private func actionButtons(_ state: TrunkState, selected: TrunkLabel?, stacked: Bool) -> some View {
         Button {
             guard let selected else { return }
             Task {
@@ -249,7 +259,7 @@ struct TrunkPocketView: View {
                 guard let selected else { return }
                 customTarget = selected
             } label: {
-                TrunkButtonFace(title: TrunkText.customPocketTitle, kind: .secondary)
+                TrunkButtonFace(title: TrunkText.customPocketTitle, kind: .secondaryTall, fullWidth: stacked)
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("trunk.pocket.custom")
@@ -258,28 +268,26 @@ struct TrunkPocketView: View {
             guard selected != nil else { return }
             confirmDelete = true
         } label: {
-            TrunkButtonFace(title: Labels.Common.delete, kind: .danger)
+            TrunkButtonFace(title: Labels.Common.delete, kind: .danger, fullWidth: stacked)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("trunk.pocket.delete")
     }
 
-    /// 選んでいるラベルを作り直せるか（2026-11-23 確かめ役の指摘: 何枚も一緒に届いた2枚目から先も、手持ちから作り直せるように）
-    private func redoShown(_ state: TrunkState) -> Bool {
-        guard let selected = state.pocket.first(where: { $0.id == selectedId }) else { return false }
-        return TrunkText.redoStep(state, label: selected) != .hidden
+    /// 選んでいるラベルの作り直し（#706）: 届いた画面と同じ候補の列とボタン
+    @ViewBuilder
+    private func redoSection(_ state: TrunkState) -> some View {
+        if let selected = state.pocket.first(where: { $0.id == selectedId }) {
+            TrunkRedoSection(model: model, label: selected, offline: connectivity.isOffline, rolling: $rolling,
+                             failed: $redoFailed, idPrefix: "trunk.pocket")
+        }
     }
 
     /// 下の帯（選んでいるラベル・作り直しの列・貼る・好きなデザインで作る・削除）
     private func actionBar(_ state: TrunkState) -> some View {
         let selected = state.pocket.first { $0.id == selectedId }
-        return VStack(spacing: 10) {
-            // 作り直し（#706）: 届いた画面と同じ候補の列とボタン。回数が残っているラベルだけ
-            if let selected, redoShown(state) {
-                TrunkCandidatesRow(model: model, label: selected, rolling: rolling, idPrefix: "trunk.pocket")
-                TrunkRedoButton(model: model, label: selected, offline: connectivity.isOffline, rolling: $rolling,
-                                failed: $redoFailed, idPrefix: "trunk.pocket")
-            }
+        return VStack(spacing: JPSpace.s) {
+            if !typeSize.isAccessibilitySize { redoSection(state) }
             Text(selected.map { L("\(TrunkLabelDesign.caption($0)) を選んでいます", "\(TrunkLabelDesign.caption($0)) selected") }
                  ?? L("ラベルを選んでください", "Choose a label"))
                 .font(JPFont.footnote)
@@ -287,22 +295,25 @@ struct TrunkPocketView: View {
                 .lineLimit(1)
             // 横に入らない大きさ（文字の大きさの設定）では3つのボタンを縦に積む（2026-10-21・横 3 つでは字が切れる）
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) { actionButtons(state, selected: selected) }
-                VStack(spacing: 8) { actionButtons(state, selected: selected) }
+                HStack(spacing: 8) { actionButtons(state, selected: selected, stacked: false) }
+                VStack(spacing: 8) { actionButtons(state, selected: selected, stacked: true) }
             }
             // 薄くするのは `TrunkButtonFace`（押せない間。保存している間も薄くなる）
             .disabled(selected == nil || model.busy)
         }
-        .padding(.horizontal, 20)
-        .padding(.top, 14)
-        .padding(.bottom, 12)
-        // 下の帯の地（上は透けて、22% から黒・家のバーの下まで）
+        .padding(.horizontal, JPSpace.m)
+        .padding(.top, JPSpace.s)
+        .padding(.bottom, JPSpace.xs)
+        // 下の帯の地は黒（家のバーの下まで）。帯の上の 32 だけ、ラベルが黒に溶ける
         .background(alignment: .top) {
-            LinearGradient(stops: [Gradient.Stop(color: Color.black.opacity(0), location: 0),
-                                   Gradient.Stop(color: Color.black, location: 0.22),
-                                   Gradient.Stop(color: Color.black, location: 1)],
-                           startPoint: .top, endPoint: .bottom)
+            Color.black
                 .ignoresSafeArea(edges: .bottom)
+                .overlay(alignment: .top) {
+                    LinearGradient(colors: [Color.black.opacity(0), Color.black], startPoint: .top, endPoint: .bottom)
+                        .frame(height: JPSpace.section)
+                        .offset(y: -JPSpace.section)
+                        .allowsHitTesting(false)
+                }
         }
     }
 
