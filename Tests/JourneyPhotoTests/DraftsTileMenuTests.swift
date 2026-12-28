@@ -200,12 +200,8 @@ final class DraftsTileMenuTests: XCTestCase {
             XCTAssertTrue(tile.contains(".accessibilityAction(named: \(action)"), "読み上げの操作が無い: \(action)")
         }
         XCTAssertTrue(tile.contains(".accessibilityHint(DraftsText.tileHint)"))
-        XCTAssertTrue(tile.contains("DraftCover(url: cover, showsFailure: false)"), "枠の地に最新の縮図を敷いていない")
         XCTAssertTrue(tile.contains("Button(role: .destructive) { confirmDelete = [latest.id] }"))
         XCTAssertTrue(tile.contains(".draftDialogs(confirmDelete:"), "消す前の確かめ・読めない写真の問いが一覧と違う")
-        // 板: 78% 未満の重ねは「写真の上」——真鍮の件数バッジを置けない
-        XCTAssertGreaterThanOrEqual(MyPageDraftsTile.scrimOpacity, 0.78)
-        XCTAssertLessThan(MyPageDraftsTile.scrimOpacity, 1, "縮図が見えない")
 
         let mypage = try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
         XCTAssertTrue(mypage.contains("if draftCount > 0 { draftsTile }"), "0件のときの決まりを変えた")

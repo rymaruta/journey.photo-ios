@@ -110,6 +110,26 @@ final class StoryV2RingsFixTests: XCTestCase {
         XCTAssertEqual(StoriesRow.placeholderCount, 5)
     }
 
+    /// ホームの骨組みの列は、読み込み中の `StoriesRow` と同じ形。ログインを確かめている間は、この端末で最後に読めた列から決める。
+    /// 覚えは人ごとに1回だけ読む（描いている途中で形を変えない）
+    @MainActor
+    func testHomeBonesUseTheSameLead() async throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "story-guess-\(UUID().uuidString)"))
+        let memory = StoryRowMemory(defaults: defaults)
+        XCTAssertEqual(StoryRowGuess(memory: memory).lead(userId: nil), .emptyRow, "だれも読んでいない端末で高い列を取った")
+        memory.remember(true, for: "a")
+        let guess = StoryRowGuess(memory: memory)
+        XCTAssertEqual(guess.lead(userId: nil), .placeholders, "ログインを確かめている間に低い行を出した")
+        XCTAssertEqual(guess.lead(userId: "a"), .placeholders)
+        XCTAssertEqual(guess.lead(userId: "b"), .emptyRow, "だれもいなかった人の列が高い")
+        memory.remember(false, for: "a")
+        XCTAssertEqual(guess.lead(userId: "a"), .placeholders, "骨組みの途中で高さが変わる")
+        XCTAssertEqual(StoryRowGuess(memory: memory).lead(userId: nil), .emptyRow)
+        memory.remember(true, for: "a")
+        memory.removeData(for: "a")
+        XCTAssertFalse(memory.lastHadRings, "退会した人の覚えが残る")
+    }
+
     /// 覚えは人ごと。無ければ「いない」
     func testRowMemoryIsPerPerson() throws {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "story-row-\(UUID().uuidString)"))

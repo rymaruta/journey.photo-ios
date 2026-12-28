@@ -906,8 +906,6 @@ struct DraftPreviewCard: View {
 /// 縮図（下書きの写しの JPEG を小さくして読む・読めるまで骨格の色・読めなければ割れた写真の印）
 struct DraftCover: View {
     let url: URL?
-    /// 読めないときに割れた写真の印を出すか（マイページの枠の地に敷くときは出さない——札の字と重なる・#408）
-    var showsFailure = true
     @State private var image: UIImage?
     @State private var failed = false
 
@@ -918,7 +916,7 @@ struct DraftCover: View {
                 Image(uiImage: image)
                     .resizable()
                     .aspectRatio(contentMode: .fill)
-            } else if showsFailure && (url == nil || failed) {
+            } else if url == nil || failed {
                 Image(systemName: "photo.badge.exclamationmark")
                     .font(.system(size: 22, weight: .light))
                     .foregroundStyle(WebTheme.text3)

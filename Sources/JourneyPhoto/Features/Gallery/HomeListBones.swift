@@ -7,13 +7,19 @@ struct HomeListBones: View {
 
     /// ストーリーの列は、ログインしている人にだけ出る
     let showsStories: Bool
+    /// ログインを確かめている間は nil
+    let userId: String?
+
+    @StateObject private var guess = StoryRowGuess()
 
     /// 並べる枠の形（大きい横長1枚のあとに2枚。ホームのいちばん多い組み）
     static let photos = PhotoBones.photos([(3, 2), (3, 2), (3, 2), (3, 2)])
 
     var body: some View {
         VStack(spacing: GalleryView.feedSpacing) {
-            if showsStories { rings.viewTypeBoundary() }
+            if showsStories {
+                stories.viewTypeBoundary()
+            }
             topCard.viewTypeBoundary()
             VStack(spacing: JPSpace.xxs) {
                 ForEach(EditorialLayout.homeRows(Self.photos)) { row in
@@ -30,10 +36,32 @@ struct HomeListBones: View {
         .accessibilityLabel(L("読み込み中", "Loading"))
     }
 
+    /// ストーリーの列。`StoriesRow` が読み込み中に出す形と同じ高さ（前回だれかいた人は輪、いなかった人は低い行）
+    @ViewBuilder
+    private var stories: some View {
+        switch guess.lead(userId: userId) {
+        case .placeholders, .mine: rings
+        case .emptyRow: lowRow
+        }
+    }
+
+    /// だれも載せていない人の低い行（`StoriesRow` の「ストーリーに載せる」と同じ高さと余白）
+    private var lowRow: some View {
+        HStack(spacing: JPSpace.s) {
+            Circle().fill(WebTheme.surface4)
+                .frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)
+            JPTextBone(font: JPFont.bodyEmphasis, width: 128)
+        }
+        .frame(maxWidth: .infinity, minHeight: JPHeight.row, alignment: .leading)
+        .padding(.horizontal, JPSpace.gutter)
+        .padding(.top, 2)
+        .padding(.bottom, JPSpace.xs)
+    }
+
     /// 輪と名前（`StoriesRow` と同じ大きさと余白）
     private var rings: some View {
         HStack(alignment: .top, spacing: StoryRingMetrics.spacing) {
-            ForEach(0..<5, id: \.self) { _ in
+            ForEach(0..<StoriesRow.placeholderCount, id: \.self) { _ in
                 VStack(spacing: StoryRingMetrics.nameSpacing) {
                     Circle().fill(WebTheme.surface4)
                         .frame(width: StoryRingMetrics.size, height: StoryRingMetrics.size)
@@ -41,6 +69,8 @@ struct HomeListBones: View {
                 }
             }
         }
+        // 輪の名前と同じ上限で字を止める（大きな文字で列だけ高くならないように）
+        .dynamicTypeSize(...StoryViewerView.chromeTypeLimit)
         .fixedSize(horizontal: true, vertical: false)
         .padding(.leading, JPSpace.gutter)
         .padding(.top, 2)
@@ -68,9 +98,29 @@ struct HomeListBones: View {
         typealias D = ViewTypeDepth
         return [
             ("HomeListBones.body", V.Body.self),
+            ("HomeListBones.stories", D.type { (v: V) in v.stories }),
             ("HomeListBones.rings", D.type { (v: V) in v.rings }),
             ("HomeListBones.topCard", D.type { (v: V) in v.topCard }),
         ]
+    }
+}
+
+/// 骨組みのストーリーの列の形を決める。覚え（`StoryRowMemory`）は人ごとに1回だけ読む（描くたびに読まない）
+@MainActor
+final class StoryRowGuess: ObservableObject {
+    private let memory: StoryRowMemory
+    private var known: [String?: Bool] = [:]
+
+    init(memory: StoryRowMemory = StoryRowMemory()) { self.memory = memory }
+
+    /// 読み込み中の `StoriesRow` と同じ決まり。`userId` が nil（ログインを確かめている間）は、この端末で最後に読めた列から
+    func lead(userId: String?) -> StoriesRow.Lead {
+        StoriesRow.lead(settled: false, loaded: false, hasRings: false) {
+            if let kept = known[userId] { return kept }
+            let had = userId == nil ? memory.lastHadRings : memory.hadRings(for: userId)
+            known[userId] = had
+            return had
+        }
     }
 }
 

@@ -73,14 +73,17 @@ final class MapSpotsV2Tests: XCTestCase {
         XCTAssertEqual(RegionFoldHeader.height, 56)
     }
 
-    /// 県ごとの写真は切らない（高さをそろえ、幅は写真の形のまま）。細長い写真も押せて、1枚で行を埋めない
-    func testRegionPhotosKeepTheirShape() {
-        for aspect in [0.5625, 0.75, 1, 1.5, 1.78, 2.4] {
-            XCTAssertEqual(Double(MapListSheet.regionPhotoWidth(aspect) / MapListSheet.regionPhotoHeight), aspect, accuracy: 0.001)
+    /// 横に送る写真は切らない（高さをそろえ、幅は写真の形のまま）: 県ごと、探すの「おすすめ」、ホームの「ピックアップ」。
+    /// 細長い写真も押せて、1枚で画面からはみ出さない
+    func testPhotoStripsKeepTheirShape() {
+        for height in [MapListSheet.regionPhotoHeight, PhotoStrip.searchHeight, PhotoStrip.homeHeight] {
+            for aspect in [0.5625, 0.75, 1, 1.5, 1.77] {
+                XCTAssertEqual(Double(PhotoStrip.width(aspect, height: height) / height), aspect, accuracy: 0.001, "高さ \(height)")
+            }
+            XCTAssertEqual(PhotoStrip.width(nil, height: height), height)
+            XCTAssertGreaterThanOrEqual(PhotoStrip.width(0.2, height: height), WebTheme.minTapTarget)
+            XCTAssertLessThanOrEqual(PhotoStrip.width(5, height: height), 358)
         }
-        XCTAssertEqual(MapListSheet.regionPhotoWidth(nil), MapListSheet.regionPhotoHeight)
-        XCTAssertGreaterThanOrEqual(MapListSheet.regionPhotoWidth(0.2), WebTheme.minTapTarget)
-        XCTAssertLessThanOrEqual(MapListSheet.regionPhotoWidth(5), 358)
     }
 
     // MARK: - 撮影スポットの頁（板 SpotDetail）

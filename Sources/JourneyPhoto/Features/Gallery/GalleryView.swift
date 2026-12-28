@@ -201,7 +201,7 @@ struct GalleryView: View {
     private var homeLoading: some View {
         switch homeSide {
         case .list:
-            ScrollView { HomeListBones(showsStories: auth.userId != nil || auth.isResolving) }
+            ScrollView { HomeListBones(showsStories: auth.userId != nil || auth.isResolving, userId: auth.userId) }
                 .scrollDisabled(true)
         case .feed:
             DiscoverFeedBones().revealsLate()
@@ -608,7 +608,8 @@ struct GalleryView: View {
                                 PhotoDetailView(photo: photo, context: group.photos)
                             } label: {
                                 PhotoTile(photo: photo)
-                                    .frame(width: 240, height: 320)
+                                    .frame(width: PhotoStrip.width(photo.aspectRatio, height: PhotoStrip.homeHeight),
+                                           height: PhotoStrip.homeHeight)
                             }
                             .buttonStyle(.plain)
                         }

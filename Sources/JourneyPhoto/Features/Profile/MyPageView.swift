@@ -1727,11 +1727,8 @@ struct MyPageView: View {
 /// ——公開したつもりの写真が出ていない、がいちばん困る。
 ///
 /// v2（板 MyPage・2026-10-14）: 縦長 4:5。ピン留めと複数枚は右上の白い印（影つき・写真の上は白だけ）、
-/// 非公開は写真を 55% に沈めて左下に「非公開」の札（黒 60%・12pt）。**印は読み上げない**
-/// （格子の1枚の値として読む）。
-///
-/// 2026-10-29 判断（owner・#400）: 札は「下書き」から**「非公開」**に替えた。「下書き」は端末の書きかけ
-/// （`DraftsView`）だけを呼ぶ——投稿の画面でも同じものを「非公開」と呼んでいる
+/// 非公開は写真を 55% に沈めて、同じ並びに鍵の印（2026-12-28 owner「写真に字を重ねない」。前は左下に「非公開」の字の札）。
+/// **印は読み上げない**（格子の1枚の値として「非公開」と読む）
 struct MyPageGridCell: View {
 
     let photo: Photo
@@ -1741,17 +1738,13 @@ struct MyPageGridCell: View {
     var pinned = false
 
     var body: some View {
-        let draft = photo.published == false
-        return PhotoFrame(photo: photo, aspect: ProfileV2.gridAspect, corner: 0)
-            .opacity(draft ? 0.55 : 1)
+        PhotoFrame(photo: photo, aspect: ProfileV2.gridAspect, corner: 0)
+            .opacity(photo.published == false ? 0.55 : 1)
             .background(WebTheme.card)
             .overlay(alignment: .topTrailing) {
                 HStack(spacing: JPSpace.xxs) {
-                    if pinned {
-                        Image(systemName: "pin.fill")
-                    }
-                    if multiple {
-                        Image(systemName: "square.on.square")
+                    ForEach(Self.marks(isPrivate: photo.published == false, pinned: pinned, multiple: multiple), id: \.self) {
+                        Image(systemName: $0)
                     }
                 }
                 .font(.system(size: 14, weight: .semibold))
@@ -1760,18 +1753,11 @@ struct MyPageGridCell: View {
                 .padding(6)
                 .accessibilityHidden(true)
             }
-            .overlay(alignment: .bottomLeading) {
-                if draft {
-                    Text(L("非公開", "Private"))
-                        .font(JPFont.caption.weight(.semibold))
-                        .foregroundStyle(Color.white)
-                        .padding(.horizontal, JPSpace.xs)
-                        .padding(.vertical, 2)
-                        .background(Color.black.opacity(0.6), in: Capsule())
-                        .padding(6)
-                        .accessibilityHidden(true)
-                }
-            }
+    }
+
+    /// 右上に並べる印（左から 鍵＝非公開、ピン、複数枚）
+    nonisolated static func marks(isPrivate: Bool, pinned: Bool, multiple: Bool) -> [String] {
+        [isPrivate ? "lock.fill" : nil, pinned ? "pin.fill" : nil, multiple ? "square.on.square" : nil].compactMap { $0 }
     }
 }
 
