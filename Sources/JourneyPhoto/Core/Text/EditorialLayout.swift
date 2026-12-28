@@ -7,7 +7,7 @@ import Foundation
 /// `Photo.aspectRatio` から段を決める。読み込む前に分かる値なので、写真が届いても並びは動かない。
 ///
 /// **順番は変えない。先頭から順に決まる**——続きを読み足しても、前に並んだ段の組み合わせは変わらない
-/// （変わるのは、まだ相方を待っている最後の段だけ）。
+/// （変わるのは、まだ相方を待っている最後の段だけ。続きを読むホームは、その1枚を取っておく・`HomeFeed.holdingBackWaitingTile`）。
 ///
 /// 縦横比の無い写真だけは、今までどおり決まった枠（1枚なら 3:2、並べるなら正方形）に切って入れる。
 enum EditorialLayout {
@@ -52,6 +52,14 @@ enum EditorialLayout {
             }
         }
         return rows
+    }
+
+    /// ホームの組みで、最後の1枚が**相方を待っているか**（次の写真が届くと2枚の段に組み直される）
+    static func lastWaitsForPartner(_ photos: [Photo]) -> Bool {
+        let rows = homeRows(photos)
+        guard let last = rows.last, let photo = last.photos.first, last.photos.count == 1 else { return false }
+        let standsAlone = (rows.count - 1).isMultiple(of: 2) && soloRatio(photo) >= 1
+        return !standsAlone
     }
 
     // MARK: - 一覧（いいね、検索の結果、タグ、撮影地 など）

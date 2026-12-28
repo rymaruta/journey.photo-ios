@@ -95,6 +95,40 @@ final class EditorialLayoutTests: XCTestCase {
         }
     }
 
+    /// 🔴 続きを読むホーム: 続きを読み足しても、**最後の段も含めて**もう出ている段は変わらない。
+    /// 続きが無くなれば全部出る。1枚しか無いときも何かは出す
+    func testHomePagingNeverRebuildsShownRows() throws {
+        func rows(_ photos: [Photo], hasMore: Bool) -> [EditorialLayout.Row] {
+            let whole = HomeFeed.splitForSeasonShelf(PhotoGroups.group(photos))
+            let split = HomeFeed.holdingBackWaitingTile(lead: whole.lead, rest: whole.rest, hasMore: hasMore)
+            return EditorialLayout.homeRows(split.lead.map(\.cover)) + EditorialLayout.homeRows(split.rest.map(\.cover))
+        }
+        for ratios in mixes() where !ratios.isEmpty {
+            let input = try photos(ratios)
+            let all = rows(input, hasMore: false)
+            XCTAssertEqual(all.flatMap(\.photos).map(\.id), input.map(\.id), "続きが無いのに出していない写真がある")
+            for count in 1...input.count {
+                let shown = rows(Array(input.prefix(count)), hasMore: true)
+                XCTAssertGreaterThanOrEqual(shown.flatMap(\.photos).count, max(count - 1, 1), "取っておくのは1枚まで")
+                // 1枚だけの回は、待たずに見せる
+                guard count > 1 else { continue }
+                XCTAssertEqual(shown, Array(all.prefix(shown.count)), "\(count) 枚のときの段が組み直される \(ratios)")
+            }
+        }
+    }
+
+    /// 取っておいても、続きの目印は残る（`truncated` か続きのページがある限り）。並びの控えも同じ決まりを通す
+    func testFeedRowsHoldBackUntilTheLastPage() throws {
+        let input = try photos([1.5, 1.5])
+        func make(more: Bool) -> HomeFeedPageMemo.Rows {
+            HomeFeedPageMemo.make(HomeFeedPageMemo.Input(following: [], recommended: [], latest: input,
+                                                         latestHasMore: more, excluding: []), hidden: ModerationSnapshot())
+        }
+        XCTAssertEqual(make(more: true).lead.map(\.cover.id), ["p0"])
+        XCTAssertTrue(make(more: true).truncated)
+        XCTAssertEqual(make(more: false).lead.map(\.cover.id), ["p0", "p1"])
+    }
+
     func testEmptyStaysEmpty() {
         XCTAssertTrue(EditorialLayout.homeRows([]).isEmpty)
         XCTAssertTrue(EditorialLayout.listRows([]).isEmpty)

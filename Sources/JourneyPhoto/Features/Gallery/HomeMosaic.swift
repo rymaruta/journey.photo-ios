@@ -237,24 +237,30 @@ struct HomeFeedTile: View {
     }
 
     /// 上に載せる印。左に「はじめての投稿」（プレビューでは「あなたの投稿」）、右に複数枚の印。
-    /// **縦長の写真は幅が狭く、横に並べると重なる**ので、入らないときは複数枚の印を下の行へ送る
-    /// （右下のいいねの丸とは重ならない）
+    ///
+    /// 縦長の写真は幅が狭いので、入る形を上から順に選ぶ: 横に並べる → 複数枚の印を下の行へ送る → 札を出さない。
+    /// **字は切らず、縮めもしない。** 高さは、右下のいいねが当たる分（44）を空けて測る（重なるなら出さない）。
+    /// 出さなかった印も、写真の読み上げには入っている
     @ViewBuilder
     private var topMarks: some View {
-        if isFirstPost || marksAsYours {
-            ViewThatFits(in: .horizontal) {
+        if isFirstPost || marksAsYours || siblings.count > 1 {
+            ViewThatFits(in: [.horizontal, .vertical]) {
                 HStack(alignment: .top, spacing: 0) {
                     leadingMark
                     Spacer(minLength: 0)
                     multipleMark
                 }
+                .padding(.bottom, HomeTileText.likeTapHeight)
                 VStack(alignment: .leading, spacing: 0) {
                     leadingMark
                     multipleMark
                 }
+                .padding(.bottom, HomeTileText.likeTapHeight)
+                multipleMark
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .padding(.bottom, HomeTileText.likeTapHeight)
+                Color.clear.frame(width: 0, height: 0)
             }
-        } else if siblings.count > 1 {
-            multipleMark.frame(maxWidth: .infinity, alignment: .trailing)
         }
     }
 
@@ -277,7 +283,7 @@ struct HomeFeedTile: View {
             .font(JPFont.caption.weight(.semibold))
             .foregroundStyle(Color.white)
             .lineLimit(1)
-            .minimumScaleFactor(Self.markMinimumScale)
+            .fixedSize()
             .padding(.horizontal, JPSpace.xs)
             .padding(.vertical, 3)
             .background(Color.black.opacity(0.6), in: Capsule())
@@ -285,9 +291,6 @@ struct HomeFeedTile: View {
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
-
-    /// 狭い写真で、上の札の字をどこまで縮めてよいか
-    private static let markMinimumScale: CGFloat = 0.7
 
     /// 読み上げの操作から（指を使わない道）。行き先を直に選ぶ（送るは顔の段を開く）
     private func liftByAction(_ target: PhotoLift.Target?) {
@@ -331,7 +334,7 @@ struct HomeFeedTile: View {
     ///
     /// 形はデザインの板（XN38・DesignSystem「ガラス（写真、地図の上）: 黒 55%＋ぼかし 18＋白 10% の縁」）の
     /// **ガラスの札**（`jpGlass`）。写真の上なので字は**白だけ**（板「写真の上には白しか置かない」・真鍮は沈む）。
-    /// 字は 12pt の太字（本文系の最小・板の Caption。幅の狭い縦長の写真に入らないときだけ縮む）、高さ 24、左上の角から 8（右上の複数枚の印と同じ間）。
+    /// 字は 12pt の太字（本文系の最小・板の Caption。幅の狭い縦長の写真に入らないときは札ごと出さない・`topMarks`）、高さ 24、左上の角から 8（右上の複数枚の印と同じ間）。
     /// 押すものではない（押す回数は増えない）。読み上げは札の1つの読み上げに入れる（`HomeTileText.readout`）。
     /// Web の `HomeMosaic.tsx` の `home-first-post` と同じ言葉と形
     @ViewBuilder
@@ -341,7 +344,7 @@ struct HomeFeedTile: View {
                 .font(JPFont.caption.weight(.semibold))
                 .foregroundStyle(Color.white)
                 .lineLimit(1)
-                .minimumScaleFactor(Self.markMinimumScale)
+                .fixedSize()
                 .padding(.horizontal, HomeTileText.firstPostInset)
                 .frame(height: HomeTileText.firstPostHeight)
                 .jpGlass(in: Capsule())
@@ -459,8 +462,11 @@ struct HomeTileLikeButton: View {
                 .likePop(pops, spread: 12)
             // 0 は出さない（2026-12-12 判断: 探す・写真の詳細と同じ。数が分からない回も 0 に見えていた）
             if likeCount > 0 {
+                // 狭い写真でも数を折らない（折ると丸が縦に伸びる）
                 Text("\(likeCount)")
                     .font(JPFont.mono(12))
+                    .lineLimit(1)
+                    .fixedSize()
             }
         }
         .foregroundStyle(Color.white)
@@ -565,6 +571,8 @@ enum HomeTileText {
     static var firstPost: String { L("はじめての投稿", "First post") }
     /// 印の高さと字の左右（Web の `home-first-post` と同じ 24 と 8）
     nonisolated static let firstPostHeight: CGFloat = 24
+    /// 右下のいいねの当たりの高さ（見た目 32 ＋ 上下 6）。上の印はここに重ねない
+    nonisolated static let likeTapHeight: CGFloat = 44
     nonisolated static let firstPostInset: CGFloat = JPSpace.xs
 
     /// 読み上げ（題 → はじめての投稿 → 撮影地 → 撮った人 → 複数枚）。題が無い写真は

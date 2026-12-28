@@ -48,6 +48,19 @@ enum HomeFeed {
         return (Array(groups.prefix(count)), Array(groups.dropFirst(count)))
     }
 
+    /// 続きがある間は、相方を待っている**最後の1枚を出さずに取っておく**（`PhotoGroups.holdingBackTrailingGroup` と同じ考え）。
+    ///
+    /// 出してしまうと、続きが届いたときに2枚の段に組み直され、見ている写真が半分ほどに縮んで下がずれる。
+    /// 続きが無くなれば（`hasMore` が false）全部出す。その1枚しか無いときも出す（何も無い画面にしない）
+    static func holdingBackWaitingTile(lead: [PhotoGroups.Group], rest: [PhotoGroups.Group],
+                                       hasMore: Bool) -> (lead: [PhotoGroups.Group], rest: [PhotoGroups.Group]) {
+        guard hasMore, lead.count + rest.count > 1 else { return (lead, rest) }
+        if rest.isEmpty {
+            return EditorialLayout.lastWaitsForPartner(lead.map(\.cover)) ? (Array(lead.dropLast()), rest) : (lead, rest)
+        }
+        return EditorialLayout.lastWaitsForPartner(rest.map(\.cover)) ? (lead, Array(rest.dropLast())) : (lead, rest)
+    }
+
     /// 2. 選ばれた写真（`featured`）を先に、残りはいいねの多い順（今までの「おすすめ」の並び）
     static func recommended(_ photos: [Photo]) -> [Photo] {
         let sorted = GallerySort.popular.apply(photos)

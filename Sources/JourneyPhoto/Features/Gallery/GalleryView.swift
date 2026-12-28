@@ -1113,9 +1113,11 @@ final class HomeFeedPageMemo {
         // 1.（フォロー中の人の新しい写真）は並びの上に別に出るので混ぜない。数と中身は変えない（並びだけ）
         let mixed = input.now.map { HomeFreshMix.mix(arranged.main, now: $0) } ?? arranged.main
         let main = PhotoGroups.group(mixed)
-        let split = HomeFeed.splitForSeasonShelf(main)
+        let whole = HomeFeed.splitForSeasonShelf(main)
+        let split = HomeFeed.holdingBackWaitingTile(lead: whole.lead, rest: whole.rest,
+                                                    hasMore: arranged.truncated || input.latestHasMore)
         let following = PhotoGroups.group(arranged.following)
-        let firstLatest = main.firstIndex { arranged.fromLatest.contains($0.cover.id) }.map { following.count + $0 }
+        let firstLatest = (split.lead + split.rest).firstIndex { arranged.fromLatest.contains($0.cover.id) }.map { following.count + $0 }
         return Rows(following: following, lead: split.lead, rest: split.rest,
                     truncated: arranged.truncated, firstLatestTile: firstLatest)
     }
