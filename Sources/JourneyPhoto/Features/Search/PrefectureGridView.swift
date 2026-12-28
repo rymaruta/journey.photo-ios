@@ -22,6 +22,9 @@ struct PrefectureGridView: View {
     @EnvironmentObject private var environment: AppEnvironment
     @StateObject private var index = SpotIndexHolder()
 
+    /// 開いている先の箱（押した時だけ立つ・`PageBox`）
+    @State private var opened: PageBox<SpotDestination>?
+
     private var source: [OfficialSpot] { index.spots ?? spots }
 
     /// 県ごとの観光スポットの数（公開中だけ）。**索引が替わったときだけ、主スレッドの外で数える**
@@ -61,9 +64,7 @@ struct PrefectureGridView: View {
         .toolbar {
             ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) }
             ToolbarItem(placement: .topBarTrailing) {
-                NavigationLink {
-                    OfficialSpotIndexView(spots: source, photos: photos, photosKnown: photosKnown)
-                } label: {
+                Button { open(.index) } label: {
                     Text(L("一覧で見る", "All spots"))
                         .font(JPFont.footnote)
                         .foregroundStyle(WebTheme.text2)
@@ -74,6 +75,8 @@ struct PrefectureGridView: View {
                 .accessibilityIdentifier("prefectures.all")
             }
         }
+        // 行き先はここに1つだけ（札の並びは画面に出た分だけ作るので、その中には置かない）
+        .boxedDestination(item: $opened, input: pageInput)
         .task { if spots.isEmpty { await index.load(environment: environment) } }
         .task(id: "\(index.generation)|\(spots.count)") {
             let rows = source
@@ -82,6 +85,13 @@ struct PrefectureGridView: View {
             guard !Task.isCancelled else { return }
             counted = next
         }
+    }
+
+    /// 開く先へ渡す索引と写真（今の値）
+    private var pageInput: SpotPageInput { SpotPageInput(spots: source, photos: photos, photosKnown: photosKnown) }
+
+    private func open(_ target: SpotDestination) {
+        opened = .opening(target, over: opened, with: pageInput)
     }
 
     // MARK: - 頭
@@ -134,9 +144,7 @@ struct PrefectureGridView: View {
     }
 
     private func tile(_ prefecture: String, counts: [String: Int]?, shape: PlaceTile.Shape = .square) -> some View {
-        NavigationLink {
-            PlaceSpotListView(kind: .prefecture(prefecture), spots: source, photos: photos, photosKnown: photosKnown)
-        } label: {
+        Button { open(.list(.prefecture(prefecture))) } label: {
             PlaceTile(title: PrefectureAreas.displayName(prefecture), count: counts.map { $0[prefecture] ?? 0 },
                       cover: PlaceCover.prefecture(prefecture), shape: shape, loading: !index.failed)
         }

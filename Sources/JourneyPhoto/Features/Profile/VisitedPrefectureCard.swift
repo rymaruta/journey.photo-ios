@@ -26,6 +26,8 @@ struct VisitedPrefectureCard: View {
     @ObservedObject private var stamps = StampBookModel.shared
     /// 日付を直している記録（行を押すと、その下に暦を開く）
     @State private var editingDay: Int?
+    /// 開いているスタンプの県のページの箱（押した時だけ立つ・`PageBox`）
+    @State private var openedStamps: PageBox<StampBookPage>?
 
     private var count: Int { model.record.count(prefecture) }
     private var photoCount: Int { model.photosByPrefecture[prefecture]?.count ?? 0 }
@@ -63,9 +65,7 @@ struct VisitedPrefectureCard: View {
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(for: StampBookPage.self) { page in
-                StampBookPageView(page: page, book: stamps.book ?? .empty, spots: stamps.spots)
-            }
+            .boxedDestination(item: $openedStamps, input: stamps.pageInput)
         }
         // 確かめと「取り消す」は札の中にも出す（親の画面の帯は札の下に隠れる）
         .overlay(alignment: .bottom) { VisitedBottomBar(model: model) }
@@ -191,7 +191,9 @@ struct VisitedPrefectureCard: View {
             let total = book.totals[prefecture]
             let remaining = book.remaining(in: prefecture) ?? 1
             VStack(alignment: .leading, spacing: JPSpace.xs) {
-                NavigationLink(value: StampBookPage.prefecture(prefecture)) {
+                Button {
+                    openedStamps = .opening(.prefecture(prefecture), over: openedStamps, with: stamps.pageInput)
+                } label: {
                     HStack(alignment: .firstTextBaseline, spacing: JPSpace.xs) {
                         Text(eyebrow: VisitedMapText.stamps)
                             .jpEyebrow()

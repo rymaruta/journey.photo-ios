@@ -22,8 +22,8 @@ struct MapListSheet: View {
     let retry: () -> Void
 
     @EnvironmentObject private var environment: AppEnvironment
-    /// 押した行の観光スポット（行は頁を持たない・`SpotPageTarget`）
-    @State private var opened: SpotPageTarget?
+    /// 押した行の観光スポットの箱（行は頁を持たない・`PageBox`）
+    @State private var opened: PageBox<SpotDestination>?
     /// 写真の詳細で自動の結びを外した・戻した（`SpotLinkRevision`・#425）。行の枚数と県の段を読み直す
     @ObservedObject private var linkRevision = SpotLinkRevision.shared
 
@@ -55,9 +55,7 @@ struct MapListSheet: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .navigationDestination(item: $opened) { target in
-                SpotPage(spot: target.spot, spots: model.officialSpots, photos: model.photos, photosKnown: model.photosKnown)
-            }
+            .boxedDestination(item: $opened, input: pageInput)
             .jpSheetHeader(closeIdentifier: "map.list.close", background: WebTheme.sheet) {
                 listModePicker
             } trailing: {
@@ -72,6 +70,14 @@ struct MapListSheet: View {
         .presentationDragIndicator(.visible)
     }
 
+    /// 開く頁へ渡す索引と写真（今の値）
+    private var pageInput: SpotPageInput {
+        SpotPageInput(spots: model.officialSpots, photos: model.photos, photosKnown: model.photosKnown)
+    }
+
+    private func openPage(_ spot: OfficialSpot) {
+        opened = .opening(.spot(SpotPageTarget(spot: spot)), over: opened, with: pageInput)
+    }
 
     /// いま効いている絞り込みの行（「「人物」で絞り込み中 ×」）。地図の欄・種類の丸と同じ値（`PhotoMapViewModel.listFilters`）。
     /// 「観光スポット」の一覧では種類の行を出さない（種類で絞れるのは写真だけ。出すと観光スポットも絞れていると読める）。
@@ -181,7 +187,7 @@ struct MapListSheet: View {
                     // 記号になっていた（owner の実機の絵・2026-09-28）
                     LazyVStack(spacing: 0) {
                         ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                            Button { opened = SpotPageTarget(spot: row.spot) } label: {
+                            Button { openPage(row.spot) } label: {
                                 spotRow(row)
                             }
                             .buttonStyle(.plain)
@@ -367,7 +373,7 @@ struct MapListSheet: View {
                     regionPhotos(section.photos)
                 }
                 ForEach(section.spots) { row in
-                    Button { opened = SpotPageTarget(spot: row.spot) } label: {
+                    Button { openPage(row.spot) } label: {
                         spotRow(row)
                     }
                     .buttonStyle(.plain)

@@ -240,8 +240,9 @@ struct StampBookScreen: View {
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var auth: AuthStore
     @ObservedObject private var model = StampBookModel.shared
-    @State private var openedPrefecture: StampBookPage?
-    @State private var browsing = false
+    /// 開いている県のページと、全国の一覧の箱（押した時だけ立つ・`PageBox`）
+    @State private var openedPrefecture: PageBox<StampBookPage>?
+    @State private var browsing: PageBox<SpotDestination>?
     /// 道の駅の段（札 #829）: 開く頁と、撮る・選ぶ
     @State private var michiOpen: MichiBookStart?
     @State private var michiCamera = false
@@ -263,16 +264,16 @@ struct StampBookScreen: View {
         .webScreen()
         .navigationTitle(StampBookText.title)
         .navigationBarTitleDisplayMode(.inline)
-        .navigationDestination(item: $openedPrefecture) { page in
-            StampBookPageView(page: page, book: model.book ?? .empty, spots: model.spots)
-        }
-        .navigationDestination(isPresented: $browsing) {
-            OfficialSpotIndexView(spots: model.spots, photos: [], photosKnown: false)
-        }
+        .boxedDestination(item: $openedPrefecture, input: model.pageInput)
+        .boxedDestination(item: $browsing, input: model.pageInput.browsing)
         .navigationDestination(item: $michiOpen) { start in MichiStampBookView(start: start) }
         .michiStampCapture(camera: $michiCamera, library: $michiLibrary)
         .task(id: auth.userId) { await model.load(userId: auth.userId, environment: environment) }
         .accessibilityIdentifier("stampBook.screen")
+    }
+
+    private func open(_ page: StampBookPage) {
+        openedPrefecture = .opening(page, over: openedPrefecture, with: model.pageInput)
     }
 
     @ViewBuilder
@@ -312,7 +313,7 @@ struct StampBookScreen: View {
                     }
                     .padding(.horizontal, JPSpace.xxs)
                     StampBookMap(stamped: Set(book.prefectures)) { name in
-                        openedPrefecture = .prefecture(name)
+                        open(.prefecture(name))
                     }
                     .frame(maxWidth: 260)
                 }
@@ -324,7 +325,7 @@ struct StampBookScreen: View {
                 }
                 if !book.abroad.isEmpty {
                     if !book.prefectures.isEmpty { JPCardDivider() }
-                    Button { openedPrefecture = .abroad } label: {
+                    Button { open(.abroad) } label: {
                         JPRowLabel(title: StampBookText.abroad, value: StampBookText.countries(book.countryCount))
                     }
                     .buttonStyle(JPRowButtonStyle())
@@ -342,7 +343,7 @@ struct StampBookScreen: View {
     private func prefectureRow(_ name: String, book: StampBook) -> some View {
         let have = book.stamps(in: name).count
         let total = book.totals[name]
-        return Button { openedPrefecture = .prefecture(name) } label: {
+        return Button { open(.prefecture(name)) } label: {
             JPRowLabel(title: name, value: StampBookText.ratio(have, total))
         }
         .buttonStyle(JPRowButtonStyle())
@@ -386,7 +387,7 @@ struct StampBookScreen: View {
                 .fixedSize(horizontal: false, vertical: true)
             // 観光スポットの索引がまだ無い（見本の帳面・読めていない）間は押せない見た目にする（薄くして押せなくする）
             let browsable = !model.spots.isEmpty
-            Button { browsing = true } label: {
+            Button { browsing = .opening(.index, over: browsing, with: model.pageInput.browsing) } label: {
                 Text(StampBookText.browseSpots)
                     .font(JPFont.confirmButton)
                     .foregroundStyle(WebTheme.accentText)
@@ -426,6 +427,26 @@ enum StampBookPage: Hashable, Identifiable {
     }
 }
 
+/// 県のページへ渡す帳面と観光スポットの索引（今の値）
+struct StampPageInput: Equatable {
+    let book: StampBook
+    let spots: [OfficialSpot]
+
+    /// そこから開く観光スポットの一覧へ渡す物（帳面は公開写真を持たないので、写真の数は言わない）
+    var browsing: SpotPageInput { SpotPageInput(spots: spots, photos: [], photosKnown: false) }
+}
+
+extension StampBookModel {
+    var pageInput: StampPageInput { StampPageInput(book: book ?? .empty, spots: spots) }
+}
+
+/// 表紙と県の札から、箱に入れて積む（`PageBox`）
+extension StampBookPage: BoxedPage {
+    func page(_ input: StampPageInput) -> some View {
+        StampBookPageView(page: self, book: input.book, spots: input.spots)
+    }
+}
+
 /// 県のページ（紙の上にスタンプを3つずつ並べ、最後に点線の「つぎのひとつ」）と「まだの観光スポット」
 struct StampBookPageView: View {
     let page: StampBookPage
@@ -433,7 +454,9 @@ struct StampBookPageView: View {
     let spots: [OfficialSpot]
 
     @State private var opened: StampBook.Stamp?
-    @State private var browsing = false
+    /// 開いている県の一覧の箱（押した時だけ立つ・`PageBox`）
+    @State private var browsing: PageBox<SpotDestination>?
+    private var browsingInput: SpotPageInput { StampPageInput(book: book, spots: spots).browsing }
 
     private var stamps: [StampBook.Stamp] {
         switch page {
@@ -483,7 +506,9 @@ struct StampBookPageView: View {
                 }
                 if let prefecture, let remaining = book.remaining(in: prefecture), remaining > 0, !spots.isEmpty {
                     JPCard {
-                        Button { browsing = true } label: {
+                        Button {
+                            browsing = .opening(.list(.prefecture(prefecture), countsView: false), over: browsing, with: browsingInput)
+                        } label: {
                             JPRowLabel(title: StampBookText.remainingTitle, detail: StampBookText.remainingNote(prefecture),
                                        value: "\(remaining)")
                         }
@@ -499,11 +524,7 @@ struct StampBookPageView: View {
         .webScreen()
         .navigationTitle(page.title)
         .navigationBarTitleDisplayMode(.inline)
-        .navigationDestination(isPresented: $browsing) {
-            if let prefecture {
-                PlaceSpotListView(kind: .prefecture(prefecture), spots: spots, photos: [], photosKnown: false, countsView: false)
-            }
-        }
+        .boxedDestination(item: $browsing, input: browsingInput)
         .sheet(item: $opened) { stamp in
             StampDetailSheet(stamp: stamp, spot: spots.first { $0.spotId == stamp.spotId }, spots: spots)
                 .sheetToasts(tabMoves: false)

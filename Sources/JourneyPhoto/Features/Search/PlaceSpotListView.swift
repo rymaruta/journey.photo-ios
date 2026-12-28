@@ -55,21 +55,8 @@ struct PlaceSpotListView: View {
     /// 探すから渡された索引が替わった回数（配列を比べずに作り直す合図）
     @State private var spotsGeneration = 0
 
-    /// 開いている先（押した時だけ立つ。行は頁を持たない・`SpotPageTarget`）
-    @State private var opened: Opened?
-
-    /// 一覧から開く先: 押した行の観光スポットか、「地図で見る」（押したときの一覧の写し）
-    private enum Opened: Hashable {
-        case spot(SpotPageTarget)
-        case map(SpotListMap)
-
-        private var key: String? {
-            if case .spot(let target) = self { return target.id }
-            return nil
-        }
-        static func == (lhs: Self, rhs: Self) -> Bool { lhs.key == rhs.key }
-        func hash(into hasher: inout Hasher) { hasher.combine(key) }
-    }
+    /// 開いている先の箱（押した時だけ立つ。行は頁を持たない・`PageBox`）
+    @State private var opened: PageBox<SpotDestination>?
 
     private var month: Int { Calendar.current.component(.month, from: Date()) }
     private var source: [OfficialSpot] { index.spots ?? spots }
@@ -137,14 +124,7 @@ struct PlaceSpotListView: View {
             }
         }
         // 行き先はここに1つだけ（`LazyVStack` の中には置かない）
-        .navigationDestination(item: $opened) { target in
-            switch target {
-            case .spot(let target):
-                SpotPage(spot: target.spot, spots: source, photos: photos, photosKnown: photosKnown)
-            case .map(let map):
-                SpotListMapView(list: map, source: source, photos: photos, photosKnown: photosKnown)
-            }
-        }
+        .boxedDestination(item: $opened, input: pageInput)
         .viewTypeBoundary()
         .onAppear(perform: prepare)
         .task { if spots.isEmpty { await index.load(environment: environment) } }
@@ -180,6 +160,13 @@ struct PlaceSpotListView: View {
         .onChange(of: spots.count) { _, _ in spotsGeneration += 1 }
         .onChange(of: location.state) { _, next in locationChanged(next) }
         .onChange(of: state.sort) { _, sort in SpotListSortStore().save(sort, userId: auth.userId) }
+    }
+
+    /// 開く先へ渡す索引と写真（今の値）
+    private var pageInput: SpotPageInput { SpotPageInput(spots: source, photos: photos, photosKnown: photosKnown) }
+
+    private func open(_ target: SpotDestination) {
+        opened = .opening(target, over: opened, with: pageInput)
     }
 
     // MARK: - 頭
@@ -247,7 +234,7 @@ struct PlaceSpotListView: View {
 
     /// いま出している一覧（絞り込みのあと）だけの地図を、この画面の先に開く
     private func openMap(_ rows: [SpotListRules.Row]) {
-        opened = .map(SpotListMap(rows: rows.map(\.spot), kind: kind, state: state, prefectureChip: prefectureChip, source: source))
+        open(.map(SpotListMap(rows: rows.map(\.spot), kind: kind, state: state, prefectureChip: prefectureChip, source: source)))
     }
 
     private var sortable: Bool {
@@ -446,7 +433,7 @@ struct PlaceSpotListView: View {
             // 絞っていない県の一覧の頭に「今月いちばん行きたい」3つ（並びの既定は変えない）
             if case .prefecture = kind, state.filter == nil, state.name.isEmpty { wantsTop(shown) }
             ForEach(Array(shown.enumerated()), id: \.element.id) { i, row in
-                Button { opened = .spot(SpotPageTarget(spot: row.spot)) } label: {
+                Button { open(.spot(SpotPageTarget(spot: row.spot))) } label: {
                     PlaceSpotRow(spot: row.spot, km: showsDistance ? row.km : nil, abroad: kind.isCountry)
                         .padding(.horizontal, JPSpace.gutter)
                 }
@@ -484,7 +471,7 @@ struct PlaceSpotListView: View {
                     .padding(.bottom, JPSpace.xs)
                 ForEach(Array(top.enumerated()), id: \.element.slug) { index, entry in
                     if let row = shown.first(where: { $0.spot.slug == entry.slug }) {
-                        Button { opened = .spot(SpotPageTarget(spot: row.spot)) } label: {
+                        Button { open(.spot(SpotPageTarget(spot: row.spot))) } label: {
                             HStack(spacing: JPSpace.s) {
                                 Text("\(index + 1)")
                                     .font(JPFont.rowTitle)
@@ -553,9 +540,7 @@ struct PlaceSpotListView: View {
             EmptyState(icon: "mappin", title: L("まだ観光スポットがありません", "No spots yet"),
                        message: L("観光スポットは順に増やしています。ほかの国と地域から探せます。",
                                   "We're adding spots over time. Try another country or region."))
-            NavigationLink {
-                CountryGridView(spots: source, photos: photos, photosKnown: photosKnown)
-            } label: {
+            Button { open(.countries) } label: {
                 Text(L("すべての国と地域", "All countries and regions")).jpPillButton(.outline)
             }
             .buttonStyle(.plain)
@@ -588,9 +573,7 @@ struct PlaceSpotListView: View {
     }
 
     private var prefecturesLink: some View {
-        NavigationLink {
-            PrefectureGridView(spots: source, photos: photos, photosKnown: photosKnown)
-        } label: {
+        Button { open(.prefectures) } label: {
             Text(L("47都道府県から選ぶ", "All 47 prefectures"))
                 .jpPillButton(.outline)
         }
@@ -634,6 +617,7 @@ extension PlaceSpotListView {
             ("emptyScope", D.type { (v: V) in v.emptyScope }),
             ("nearDenied", D.type { (v: V) in v.nearDenied }),
             ("prefecturesLink", D.type { (v: V) in v.prefecturesLink }),
+            ("SpotDestination.page", D.type { (a: SpotDestination, b: SpotPageInput) in a.page(b) }),
         ]
     }
 }

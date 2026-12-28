@@ -99,30 +99,35 @@ extension SearchView {
     /// 積む。候補からは焦点を外してから（キーボードを下ろし、戻ったときに最初の画面か結果に戻る）
     func openDestination(_ target: SearchDestination) {
         fieldFocused = false
-        destination = target
+        destination = .opening(target, over: destination, with: pageInput)
     }
 
-    @ViewBuilder
-    func destinationView(_ target: SearchDestination) -> some View {
-        let known = SpotScreen.photosKnown(loadFailed: model.loadFailed || !model.hasLoaded, photos: model.everything)
-        switch target {
+    /// 積む画面へ渡す索引と写真（今の値）
+    var pageInput: SpotPageInput {
+        SpotPageInput(spots: officialSpots, photos: model.everything,
+                      photosKnown: SpotScreen.photosKnown(loadFailed: model.loadFailed || !model.hasLoaded, photos: model.everything))
+    }
+}
+
+extension SearchDestination: BoxedPage {
+    func page(_ input: SpotPageInput) -> some View {
+        let spots = input.spots, photos = input.photos, known = input.photosKnown
+        switch self {
         case .prefecture(let p, let city, let filter):
-            PlaceSpotListView(kind: .prefecture(p, city: city), spots: officialSpots, photos: model.everything,
-                              photosKnown: known, initialFilter: filter)
+            PlaceSpotListView(kind: .prefecture(p, city: city), spots: spots, photos: photos, photosKnown: known, initialFilter: filter)
         case .filtered(let filter):
-            PlaceSpotListView(kind: .filtered(filter), spots: officialSpots, photos: model.everything, photosKnown: known)
+            PlaceSpotListView(kind: .filtered(filter), spots: spots, photos: photos, photosKnown: known)
         case .near:
-            PlaceSpotListView(kind: .near, spots: officialSpots, photos: model.everything, photosKnown: known)
+            PlaceSpotListView(kind: .near, spots: spots, photos: photos, photosKnown: known)
         case .matched(let q, let slugs):
-            PlaceSpotListView(kind: .matched(query: q, slugs: slugs), spots: officialSpots, photos: model.everything,
-                              photosKnown: known)
+            PlaceSpotListView(kind: .matched(query: q, slugs: slugs), spots: spots, photos: photos, photosKnown: known)
         case .prefectures:
-            PrefectureGridView(spots: officialSpots, photos: model.everything, photosKnown: known)
+            PrefectureGridView(spots: spots, photos: photos, photosKnown: known)
         case .countries:
-            CountryGridView(spots: officialSpots, photos: model.everything, photosKnown: known)
+            CountryGridView(spots: spots, photos: photos, photosKnown: known)
         case .spot(let slug):
-            if let spot = officialSpots.first(where: { $0.slug == slug }) {
-                SpotPage(spot: spot, spots: officialSpots, photos: model.everything, photosKnown: known)
+            if let spot = spots.first(where: { $0.slug == slug }) {
+                SpotPage(spot: spot, spots: spots, photos: photos, photosKnown: known)
             }
         case .person(let userId):
             UserProfileView(userId: userId)

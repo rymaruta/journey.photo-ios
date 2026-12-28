@@ -139,7 +139,7 @@ extension SearchView {
                 JPCard {
                     ForEach(Array((expanded ? hits : Array(hits.prefix(5))).enumerated()), id: \.element.id) { i, spot in
                         if i > 0 { JPCardDivider() }
-                        // 「すべて表示」で行が多くなるので、行に頁を持たせない（`SpotPageTarget`・行き先は `destinationView`）
+                        // 「すべて表示」で行が多くなるので、行に頁を持たせない（`SpotPageTarget`・行き先は `SearchDestination`）
                         Button { openDestination(.spot(slug: spot.slug)) } label: {
                             spotRow(spot).viewTypeBoundary()
                         }

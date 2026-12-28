@@ -4,7 +4,7 @@ import Foundation
 /// 前はマップのタブへ移り、絞り込みが外れて別の観光スポットまで混ざっていた。
 ///
 /// 押したときの写しを持つ（開いている間に一覧の行が作り直されても、開いた頁が閉じない）
-struct SpotListMap: Sendable {
+struct SpotListMap: Equatable, Sendable {
 
     /// この数までは間引かず全部置く（「3か所」と書いて2つしか見えない地図にしない）。地図のタブが一度に置く上限と同じ
     static let limit = OfficialPins.limit
