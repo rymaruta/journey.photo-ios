@@ -185,6 +185,14 @@ final class SearchJumpChipsTests: XCTestCase {
         XCTAssertEqual(SearchCardRows.columnWidth(available: 343, columns: 2, spacing: gap), (343 - gap) / 2)
     }
 
+    /// 2段に折ったとき、字が上下の写真の真ん中に来ない（段の間は、写真と字の間の 8 より広い）
+    func testDayPartRowsKeepTheLabelWithItsPhoto() {
+        let gap = SearchCardRows(spacing: 8).rowSpacing
+        XCTAssertGreaterThanOrEqual(gap, 12)
+        XCTAssertEqual(SearchCardRows.rowTop(0, row: 200, rowSpacing: gap), 0)
+        XCTAssertEqual(SearchCardRows.rowTop(1, row: 200, rowSpacing: gap), 200 + gap)
+    }
+
     // MARK: - 時間帯の札の写真（2026-12-04 owner「探すは案で」）
 
     /// 札の写真は、その時間帯に撮られた写真の中で**いちばん人気の1枚**（カテゴリの札と同じ決まり）。

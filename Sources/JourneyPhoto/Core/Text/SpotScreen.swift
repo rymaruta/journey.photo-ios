@@ -55,10 +55,25 @@ enum SpotScreen {
     /// 縦横比の分からない写真の枠（3 対 2）
     static let heroFallbackRatio: Double = 1.5
 
+    /// 頭の写真の枠の高さの決まり（頁ごと）
+    enum HeroFit: Equatable {
+        /// 写真1枚の頁: 上限 460
+        case single
+        /// 何枚かを払って見る頁: 上限 460、下限は 3 対 2（先頭が細長い写真でも、払った先の写真を小さくしない）
+        case pager
+        /// 旅の一冊の表紙: 上限は 3 対 4（幅いっぱいの縦の写真）。どの幅の iPhone でも、3 対 4 の写真の左右に黒い帯を出さない
+        case bookCover
+    }
+
     /// 頭の写真の枠の高さ。幅は画面いっぱい、高さは写真の形どおり（2026-12-27 owner 承認: 切らずに全体を見せる）
-    static func heroHeight(width: Double, ratio: Double?, maxHeight: Double = heroMaxHeight) -> Double {
+    static func heroHeight(width: Double, ratio: Double?, fit: HeroFit = .single) -> Double {
         guard width.isFinite, width > 0 else { return 0 }
-        return min(maxHeight, width / (LenientPhotoRatio(ratio).value ?? heroFallbackRatio))
+        let whole = width / (LenientPhotoRatio(ratio).value ?? heroFallbackRatio)
+        switch fit {
+        case .single: return min(heroMaxHeight, whole)
+        case .pager: return min(heroMaxHeight, max(width / heroFallbackRatio, whole))
+        case .bookCover: return min(width * 4 / 3, whole)
+        }
     }
 
     /// 頭の写真を上のバーの裏へ伸ばす量（旅の一冊の表紙・板 TripBook）。バーの2倍に届かない平たい写真は、

@@ -9,7 +9,7 @@ import SwiftUI
 
 /// 表紙。写真は**切らずに全体**を見せ、眉、題、期間は写真の下の黒い地に置く（2026-12-28 owner「写真に字を重ねない」・板 TripBook。
 /// 前は 3:4 に切った写真の上に、黒い陰を敷いて字を重ねていた）。
-/// - 写真は画面の上端（状態バーの裏）から。高さは写真の形どおりで上限 520（`maxHeight`・板の 390×520）。それより縦長の写真は左右を黒く空ける
+/// - 写真は画面の上端（状態バーの裏）から。高さは写真の形どおりで上限は 3 対 4（板の 390×520・`SpotScreen.HeroFit.bookCover`）。それより縦長の写真は左右を黒く空ける
 /// - 枠の形は開いた時に決めて変えない（大きな写真が後から届いても、下の題は動かない・`SpotScreen.heroShape`）
 /// - 題は2行まで、括弧の前で折る。`badge` は期間の横（入らなければ下）
 struct TripBookCover<Photo: View, Badge: View>: View {
@@ -25,13 +25,10 @@ struct TripBookCover<Photo: View, Badge: View>: View {
     @Environment(\.tripBookReading) private var reading
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// 写真の高さの上限（板 TripBook の 520。3:4 の写真が幅 390 でちょうど幅いっぱい）
-    static var maxHeight: Double { 520 }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let shape {
-                SpotHeroFrame(ratio: SpotScreen.heroShape(pinned: pinned, now: shape).ratio, maxHeight: Self.maxHeight,
+                SpotHeroFrame(ratio: SpotScreen.heroShape(pinned: pinned, now: shape).ratio, fit: .bookCover,
                               barHeight: Double(topInset)) { photo() }
                     .onAppear { pinned = SpotScreen.heroShape(pinned: pinned, now: shape) }
             } else {

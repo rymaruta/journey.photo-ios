@@ -174,9 +174,9 @@ struct SpotDetailView: View {
             // 写真が1枚も紐づいていない地点。**灰色の枠で場所を取らない**
             EmptyView()
         } else {
-            // 切らずに全体を見せる（2026-12-28 owner・観光スポットの頁と同じ枠）。枠の形は先頭の写真で決め、
+            // 切らずに全体を見せる（2026-12-28 owner・観光スポットの頁と同じ枠）。枠の形は先頭の写真で決め（2枚以上なら 3 対 2 より低くしない）、
             // 払っても、写真を読み終えても、下の字は動かない。形の違う写真は枠の中に全体を収め、余りは黒
-            SpotHeroFrame(ratio: hero.first?.aspectRatio) {
+            SpotHeroFrame(ratio: hero.first?.aspectRatio, fit: hero.count > 1 ? .pager : .single) {
                 TabView(selection: $page) {
                     ForEach(Array(hero.enumerated()), id: \.element.id) { index, photo in
                         NavigationLink {

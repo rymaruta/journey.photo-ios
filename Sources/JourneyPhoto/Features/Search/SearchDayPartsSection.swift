@@ -197,7 +197,10 @@ struct SearchIconCard: View {
 /// - 高さは、いちばん高い札にそろえる（英語で2行に折れた札だけ背が伸びて、下の端がずれる、を作らない）。
 ///   `LazyVGrid` は札の高さをそろえない
 struct SearchCardRows: Layout {
+    /// 横の札の間
     var spacing: CGFloat
+    /// 段の間。字は写真の下にあるので、上の札の字が下の札の写真に寄らないよう横より広く取る
+    var rowSpacing: CGFloat = JPSpace.m
 
     /// 列の数。`maxIdeal` はいちばん広い札の、折らないときの幅
     nonisolated static func columns(count: Int, maxIdeal: CGFloat, available: CGFloat, spacing: CGFloat) -> Int {
@@ -210,6 +213,11 @@ struct SearchCardRows: Layout {
     nonisolated static func columnWidth(available: CGFloat, columns: Int, spacing: CGFloat) -> CGFloat {
         let cols = max(columns, 1)
         return max((available - spacing * CGFloat(cols - 1)) / CGFloat(cols), 0)
+    }
+
+    /// 段の頭の位置（いちばん高い札の高さ `row` と段の間から）
+    nonisolated static func rowTop(_ index: Int, row: CGFloat, rowSpacing: CGFloat) -> CGFloat {
+        CGFloat(index) * (row + rowSpacing)
     }
 
     private func measure(_ width: CGFloat?, _ subviews: Subviews) -> (columns: Int, column: CGFloat, row: CGFloat, width: CGFloat) {
@@ -227,7 +235,7 @@ struct SearchCardRows: Layout {
         guard !subviews.isEmpty else { return .zero }
         let m = measure(proposal.width.map { CGFloat($0) }, subviews)
         let rows = (subviews.count + m.columns - 1) / m.columns
-        return CGSize(width: m.width, height: m.row * CGFloat(rows) + spacing * CGFloat(rows - 1))
+        return CGSize(width: m.width, height: Self.rowTop(rows - 1, row: m.row, rowSpacing: rowSpacing) + m.row)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
@@ -236,7 +244,7 @@ struct SearchCardRows: Layout {
         for (i, subview) in subviews.enumerated() {
             let c = i % m.columns, r = i / m.columns
             subview.place(at: CGPoint(x: bounds.minX + CGFloat(c) * (m.column + spacing),
-                                      y: bounds.minY + CGFloat(r) * (m.row + spacing)),
+                                      y: bounds.minY + Self.rowTop(r, row: m.row, rowSpacing: rowSpacing)),
                           proposal: ProposedViewSize(width: m.column, height: m.row))
         }
     }
