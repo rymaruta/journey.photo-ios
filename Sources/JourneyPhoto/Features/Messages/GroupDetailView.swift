@@ -4,6 +4,8 @@ import SwiftUI
 ///
 /// - 上に重ねた顔 72・名前（明朝 20）・「名前を付ける」（誰でも変えられる・変えた人の名前が会話に残る）
 /// - 「人を足す」（誰でも・選ぶ画面は新しいメッセージと同じ `DMNewMessageView`）。足せるのは足す人がフォローしている人
+/// - 下は「メンバー」と「このグループの設定」の2つの見出しで分け、それぞれ角丸の束にする（板 GroupDetail・2026-12-29）。
+///   「グループを抜ける」は別の束に離す
 /// - メンバー（作った人に「作った人」の札・自分がブロックした人に「ブロック中」）と招待中の人
 /// - **外せるのは作った人だけ**: 人の行を左に払うと「外す」（確かめは出す・外された人は自分で戻れない）
 /// - 知らせ（このグループだけ止められる・既定はオン・設定の画面には足さない）・通報・グループを抜ける（確かめは出す）
@@ -130,7 +132,7 @@ struct GroupDetailView: View {
         .accessibilityIdentifier("group.detail")
     }
 
-    /// 一覧の行（見出し → 一言 → 人を足す → メンバー → 招待中 → 通知・通報・抜ける）
+    /// 一覧の行（見出し → 一言 → メンバーの束 → 設定の束 → 抜ける）
     private var rows: some View {
         List {
             headerSection
@@ -140,36 +142,16 @@ struct GroupDetailView: View {
                 DMNoteRow(text: errorMessage, error: true).profileListRow().id(Self.errorRow)
             }
             if let current {
-                if current.seatsLeft > 0 {
-                    addRow.profileListRow(divider: true)
-                }
-                ForEach(current.members) { member in
-                    memberRow(member, owner: current.isOwner)
-                        .profileListRow(divider: true)
-                        .swipeActions(allowsFullSwipe: false) {
-                            if Self.canRemove(member, isOwner: current.isOwner, me: auth.userId) {
-                                Button(role: .destructive) { removeTarget = member } label: {
-                                    Label(L("外す", "Remove"), systemImage: "person.badge.minus")
-                                }
-                            }
-                        }
-                }
-                ForEach(current.invited) { invitee in
-                    invitedRow(invitee, owner: current.isOwner)
-                        .profileListRow(divider: true)
-                        .swipeActions(allowsFullSwipe: false) {
-                            if current.isOwner {
-                                Button(role: .destructive) {
-                                    Task { await removeInvite(invitee) }
-                                } label: {
-                                    Label(L("招待を取り消す", "Cancel invite"), systemImage: "xmark")
-                                }
-                            }
-                        }
-                }
-                muteRow(current).profileListRow(divider: true)
-                reportRow.profileListRow(divider: true)
-                leaveRow.profileListRow(divider: true)
+                membersHeader
+                memberRows(current)
+                JPEyebrowLine(L("このグループの設定", "Group settings"))
+                    .padding(.top, JPSpace.m)
+                    .profileListRow()
+                muteRow(current).groupListRow(first: true, last: false)
+                reportRow.groupListRow(first: false, last: true)
+                // 取り消せない操作は、ほかの行と離して置く
+                Color.clear.frame(height: JPSpace.xxs).accessibilityHidden(true).profileListRow()
+                leaveRow.groupListRow(first: true, last: true)
             } else if gone {
                 // 外されたら操作を出さず、外された形にする（自分で戻れない・会話の画面は送れない形になる）
                 EmptyState(icon: nil, title: L("グループから外されました", "You were removed from this group"),
@@ -182,8 +164,48 @@ struct GroupDetailView: View {
                 }
                 .profileListRow()
             } else {
+                membersHeader
                 JPLoadingState(kind: .people).profileListRow()
             }
+        }
+    }
+
+    private var membersHeader: some View {
+        JPEyebrowLine(L("メンバー", "Members")).profileListRow()
+    }
+
+    /// 人を足す → メンバー → 招待中（1つの角丸の束）
+    @ViewBuilder
+    private func memberRows(_ current: GroupMembership) -> some View {
+        let canAdd = current.seatsLeft > 0
+        if canAdd {
+            addRow.groupListRow(first: true, last: current.members.isEmpty && current.invited.isEmpty)
+        }
+        ForEach(current.members) { member in
+            memberRow(member, owner: current.isOwner)
+                .groupListRow(first: !canAdd && member.id == current.members.first?.id,
+                              last: current.invited.isEmpty && member.id == current.members.last?.id)
+                .swipeActions(allowsFullSwipe: false) {
+                    if Self.canRemove(member, isOwner: current.isOwner, me: auth.userId) {
+                        Button(role: .destructive) { removeTarget = member } label: {
+                            Label(L("外す", "Remove"), systemImage: "person.badge.minus")
+                        }
+                    }
+                }
+        }
+        ForEach(current.invited) { invitee in
+            invitedRow(invitee, owner: current.isOwner)
+                .groupListRow(first: !canAdd && current.members.isEmpty && invitee.id == current.invited.first?.id,
+                              last: invitee.id == current.invited.last?.id)
+                .swipeActions(allowsFullSwipe: false) {
+                    if current.isOwner {
+                        Button(role: .destructive) {
+                            Task { await removeInvite(invitee) }
+                        } label: {
+                            Label(L("招待を取り消す", "Cancel invite"), systemImage: "xmark")
+                        }
+                    }
+                }
         }
     }
 
@@ -320,11 +342,18 @@ struct GroupDetailView: View {
 
     private var reportRow: some View {
         Button { showReport = true } label: {
-            Text(Labels.Common.report)
-                .font(JPFont.body)
-                .foregroundStyle(WebTheme.text)
-                .frame(maxWidth: .infinity, minHeight: GroupLook.infoRowHeight, alignment: .leading)
-                .contentShape(Rectangle())
+            HStack(spacing: JPSpace.xs) {
+                Text(Labels.Common.report)
+                    .font(JPFont.body)
+                    .foregroundStyle(WebTheme.text)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(WebTheme.text3)
+                    .accessibilityHidden(true)
+            }
+            .frame(minHeight: GroupLook.infoRowHeight)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("group.report")
@@ -475,6 +504,8 @@ extension GroupDetailView {
             ("body", V.Body.self),
             ("rows", D.type { (v: V) in v.rows }),
             ("headerSection", D.type { (v: V) in v.headerSection }),
+            ("membersHeader", D.type { (v: V) in v.membersHeader }),
+            ("memberRows", D.type { (v: V, a: GroupMembership) in v.memberRows(a) }),
             ("addRow", D.type { (v: V) in v.addRow }),
             ("memberRow", D.type { (v: V, a: GroupMember, b: Bool) in v.memberRow(a, owner: b) }),
             ("invitedRow", D.type { (v: V, a: GroupInvitee, b: Bool) in v.invitedRow(a, owner: b) }),

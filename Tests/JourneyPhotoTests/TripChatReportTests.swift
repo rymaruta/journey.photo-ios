@@ -44,6 +44,33 @@ final class TripChatReportTests: XCTestCase {
                         event: event ? .init(type: "added", item: .spot(spotId: "sp_1", note: nil), day: 0) : nil)
     }
 
+    // MARK: - 会話の並び
+
+    /// 旅行プランの会話の並び（2026-12-29・グループの会話と同じ `GroupRows`）: 日の区切り、名前と顔、時刻。
+    /// 続けて送った通は名前と時刻を省き、場所を足した札と日付の替わり目で続きを切る。時刻の読めない通には何も出さない
+    func testChatRowsFollowTheGroupChat() throws {
+        func text(_ id: String, _ from: String, _ t: String) -> TripChatMessage {
+            TripChatMessage(id: id, from: from, mine: from == "me", t: t, text: "こんにちは", event: nil)
+        }
+        let messages = [
+            text("a", "ao", "2026-11-10T03:00:00Z"), text("b", "ao", "2026-11-10T03:01:00Z"),
+            TripChatMessage(id: "c", from: "ao", mine: false, t: "2026-11-10T03:02:00Z", text: nil,
+                            event: .init(type: "added", item: .spot(spotId: "sp_1", note: nil), day: 0)),
+            text("d", "ao", "2026-11-10T03:03:00Z"), text("e", "me", "2026-11-11T03:00:00Z"), text("f", "yuki", ""),
+        ]
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Tokyo"))
+        let rows = GroupRows.build(messages.map(\.asDM), siteBase: URL(string: "https://example.test")!, calendar: calendar)
+        XCTAssertEqual(rows.map(\.id), messages.map(\.id))
+        XCTAssertEqual(rows.map(\.startsDay), [true, false, false, false, true, false])
+        XCTAssertEqual(rows.map(\.showsSender), [true, false, false, true, false, true])
+        XCTAssertEqual(rows.map(\.joinsPrevious), [false, true, false, false, false, false])
+        XCTAssertNil(rows[0].time, "続きの途中に時刻が出ている")
+        XCTAssertNotNil(rows[1].time)
+        XCTAssertNil(rows[2].time, "場所を足した札に時刻が出ている")
+        XCTAssertNil(rows[5].time, "時刻の読めない通に時刻が出ている")
+    }
+
     // MARK: - メニューに出る条件
 
     func testOthersTextMessageOffersCopyThenReportAndBlock() {

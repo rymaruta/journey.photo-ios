@@ -297,7 +297,7 @@ struct DMRequestsView: View {
         .jpCardFace()
     }
 
-    /// グループの招待の行（重ねた顔 52・名前・「〜さんがあなたを入れようとしています」・矢印）。押すと招待の札
+    /// グループの招待の行（重ねた顔 52・名前・「〜さんがあなたを招待しています」・矢印）。押すと招待の札
     private func inviteRow(_ invite: GroupInvite) -> some View {
         Button { inviteTarget = invite } label: {
             HStack(spacing: JPSpace.s) {

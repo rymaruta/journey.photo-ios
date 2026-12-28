@@ -268,7 +268,8 @@ struct TripInviteSheet: View {
     }
 }
 
-/// 会話（「日程 | 会話」の会話）。DM と同じ吹き出しで、場所を足した通は札で出す
+/// 会話（「日程 | 会話」の会話）。**グループの会話と同じ並び**（吹き出し・顔・時刻・日の区切り・`GroupRows`・2026-12-29 板 TripChat）で、
+/// 場所を足した通は札で出す
 struct TripChatPane: View {
     let planId: String
     let plan: TripPlan
@@ -291,6 +292,8 @@ struct TripChatPane: View {
     @State private var blockTarget: BlockTarget?
     @State private var blockError: String?
     @Environment(\.scenePhase) private var scenePhase
+    /// 会話の幅（吹き出しの最大幅を決める）
+    @State private var threadWidth: CGFloat = 0
 
     struct ReportTarget: Identifiable, Equatable {
         let message: ReportSheet.TripMessage
@@ -312,7 +315,7 @@ struct TripChatPane: View {
         VStack(spacing: 0) {
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: JPSpace.xs) {
+                    LazyVStack(alignment: .leading, spacing: 6) {
                         switch phase {
                         case .loading:
                             JPLoadingState(kind: .bubbles)
@@ -330,14 +333,20 @@ struct TripChatPane: View {
                                     .frame(maxWidth: .infinity, alignment: .center)
                                     .padding(.top, JPSpace.xl)
                             }
-                            ForEach(visible) { message in
-                                row(message).id(message.id)
+                            let messages = visible
+                            let rows = GroupRows.build(messages.map(\.asDM), siteBase: AppConfig.siteBaseURL)
+                            ForEach(Array(zip(messages, rows)), id: \.0.id) { message, look in
+                                if look.startsDay, let date = ServerDate.parse(message.t) {
+                                    DMDayDivider(text: DMText.dayLabel(date))
+                                }
+                                row(message, look: look).id(message.id)
                             }
                         }
                     }
                     .padding(.horizontal, JPSpace.gutter)
                     .padding(.vertical, JPSpace.s)
                 }
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { threadWidth = $0 }
                 .onChange(of: messages.last?.id) { _, last in
                     if let last { withAnimation { proxy.scrollTo(last, anchor: .bottom) } }
                 }
@@ -397,7 +406,7 @@ struct TripChatPane: View {
     }
 
     @ViewBuilder
-    private func row(_ message: TripChatMessage) -> some View {
+    private func row(_ message: TripChatMessage, look: GroupRow) -> some View {
         if let event = message.event {
             // 「ひがし茶屋街」「日程に足しました」「1日目」の札（真ん中寄せ・足した人の名前つき）。
             // 「日程に足しました」と「1日目」は余白で分ける（中黒で区切らない・2026-11-12）
@@ -423,25 +432,51 @@ struct TripChatPane: View {
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("tripShare.event")
         } else if let text = message.text {
-            VStack(alignment: message.mine ? .trailing : .leading, spacing: 2) {
-                if !message.mine {
-                    Text(name(message.from))
-                        .font(JPFont.caption)
-                        .foregroundStyle(WebTheme.text3)
-                        .padding(.horizontal, JPSpace.xxs)
-                }
-                DMBubble(text: text, mine: message.mine, time: nil)
-                    .modifier(TripMessageMenu(actions: TripShareText.messageActions(message, authorDeleted: isDeleted(message.from)),
-                                              copy: {
-                                                  UIPasteboard.general.string = text
-                                                  // 押せたことを知らせる（1対1とグループの会話と同じ・2026-12-21）
-                                                  toasts.show(DMBubble.copiedNotice)
-                                              },
-                                              report: { report(message, text: text) },
-                                              block: { blockTarget = BlockTarget(userId: message.from, name: name(message.from)) }))
+            if message.mine {
+                bubble(message, text: text, look: look)
+            } else {
+                theirs(message, text: text, look: look)
             }
-            .frame(maxWidth: .infinity, alignment: message.mine ? .trailing : .leading)
         }
+    }
+
+    /// 仲間の通: 上に名前、左に顔（どちらも続けて送った2通目からは省き、同じ幅を空ける・グループの会話と同じ）
+    private func theirs(_ message: TripChatMessage, text: String, look: GroupRow) -> some View {
+        let member = everyone.first { $0.id == message.from }
+        return VStack(alignment: .leading, spacing: 2) {
+            if look.showsSender {
+                Text(name(message.from))
+                    .font(JPFont.caption)
+                    .foregroundStyle(WebTheme.text3)
+                    .lineLimit(1)
+                    .padding(.leading, GroupLook.senderIndent + JPSpace.xxs)
+                    .padding(.top, JPSpace.xxs)
+                    .accessibilityHidden(true)
+            }
+            HStack(alignment: .bottom, spacing: GroupLook.senderGap) {
+                if look.showsSender {
+                    DMAvatar(userId: message.from, deleted: isDeleted(message.from), name: member?.name,
+                             username: member?.username, size: GroupLook.senderAvatar)
+                } else {
+                    Color.clear.frame(width: GroupLook.senderAvatar, height: 1)
+                }
+                bubble(message, text: text, look: look)
+            }
+        }
+    }
+
+    private func bubble(_ message: TripChatMessage, text: String, look: GroupRow) -> some View {
+        let width = message.mine ? threadWidth : threadWidth - GroupLook.senderIndent
+        return DMBubble(text: text, mine: message.mine, time: look.time, joinsPrevious: look.joinsPrevious,
+                        maxWidth: DMLook.bubbleMaxWidth(container: width), peerName: name(message.from))
+            .modifier(TripMessageMenu(actions: TripShareText.messageActions(message, authorDeleted: isDeleted(message.from)),
+                                      copy: {
+                                          UIPasteboard.general.string = text
+                                          // 押せたことを知らせる（1対1とグループの会話と同じ・2026-12-21）
+                                          toasts.show(DMBubble.copiedNotice)
+                                      },
+                                      report: { report(message, text: text) },
+                                      block: { blockTarget = BlockTarget(userId: message.from, name: name(message.from)) }))
     }
 
     private func report(_ message: TripChatMessage, text: String) {

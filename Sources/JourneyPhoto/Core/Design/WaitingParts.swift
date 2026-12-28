@@ -6,13 +6,15 @@ import SwiftUI
 struct JPBusyLabel: View {
     let title: String
     let isBusy: Bool
+    /// 輪の色（塗りのボタンは墨、線のボタンは白）
+    var tint = WebTheme.accentText
 
     var body: some View {
         HStack(spacing: JPSpace.xs) {
             if isBusy {
                 ProgressView()
                     .controlSize(.small)
-                    .tint(WebTheme.accentText)
+                    .tint(tint)
                     .accessibilityHidden(true)
             }
             Text(title)
