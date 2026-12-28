@@ -233,20 +233,17 @@ final class ScreenStatesTests: XCTestCase {
 
     // MARK: - 04 タグ・色・機材の格子
 
-    /// TagPhotos v2: 3 列・すき間 2・正方形・先頭 300 を端まで
-    func testTagPhotosGridIsV2() throws {
-        XCTAssertEqual(TagPhotoGridMetrics.leadHeight, 300)
-        XCTAssertEqual(TagPhotoGridMetrics.columnCount, 3)
-        XCTAssertEqual(TagPhotoGridMetrics.spacing, 2)
+    /// 端から端まで・すき間 2・角なし（写真は切らない・`EditorialLayoutTests`）
+    func testTagPhotosGridIsFlush() throws {
+        XCTAssertEqual(PhotoGridStyle.flush.gap, 2)
+        XCTAssertEqual(PhotoGridStyle.flush.edge, 0)
+        XCTAssertEqual(PhotoGridStyle.flush.corner, 0)
+        // 角の丸い一覧は、骨組みと同じ寸法（写真に替わっても下が動かない）
+        XCTAssertEqual(PhotoGridStyle.card.gap, PhotoGridBones.gap)
+        XCTAssertEqual(PhotoGridStyle.card.edge, PhotoGridBones.gap)
+        XCTAssertEqual(PhotoGridStyle.card.corner, PhotoTile.corner)
         let screen = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/CollectionPhotosScreen.swift")
-        XCTAssertTrue(screen.contains("TagPhotoGrid(photos: list)"), "タグの写真が v2 の格子でない")
         XCTAssertTrue(screen.contains("JPLoadingState(kind: .photoGrid(count: 9))"), "読み込み中が格子の骨格でない")
-        let tag = slice(try AppSources.code("Sources/JourneyPhoto/Features/Common/TagPhotoGrid.swift"), from: "struct TagPhotoGrid",
-                        to: "\nenum TagPhotoGridMetrics")
-        assertInOrder([".frame(height: Self.leadHeight)",
-                       "count: Self.columnCount", "PhotoFrame(photo: photo, aspect: 1, corner: 0)"], in: tag, "先頭 → 格子")
-        // 2026-12-28 owner: 一覧の写真に字を重ねない
-        XCTAssertFalse(tag.contains("Caption("), "先頭の写真に字が重なっている")
     }
 
     // MARK: - 02 主要画面

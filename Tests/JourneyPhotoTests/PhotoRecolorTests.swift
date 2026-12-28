@@ -100,6 +100,22 @@ final class PhotoRecolorTests: XCTestCase {
         XCTAssertNil(replace["dominantColor"])
     }
 
+    /// 🔴 差し替えたら、前の写真の寸法を残さない
+    func testReplaceForgetsTheOldSize() async throws {
+        ScriptedProtocol.script = [
+            .init(match: "/upload/presigned-url", status: 200, body: presignBody),
+            .init(match: "/put", status: 200, body: ""),
+            .init(match: "/photos/p1", status: 200, body: "{}"),
+        ]
+        let sizes = PhotoSizeLedger()
+        let old = try JSONDecoder.api.decode(Photo.self, from: Data(#"{"id":"p1","src":"https://x/uploads/u1/abc.jpg"}"#.utf8))
+        sizes.note(photoId: "p1", src: old.src, size: JPEGSize(width: 400, height: 300))
+        XCTAssertNotNil(sizes.apply(to: old).aspectRatio)
+        _ = try await PhotoService(api: api(), sizes: sizes)
+            .replace(photoId: "p1", prepared: preparedWithEverything(), uploads: uploads())
+        XCTAssertNil(sizes.apply(to: old).aspectRatio, "差し替えたのに前の写真の寸法が残っている")
+    }
+
     // MARK: - 「完了」
 
     private let source = Data([9, 9, 9])

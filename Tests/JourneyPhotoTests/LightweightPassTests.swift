@@ -76,8 +76,6 @@ final class LightweightPassTests: XCTestCase {
         let mine = try AppSources.code("Sources/JourneyPhoto/Features/Profile/MyPhotosMap.swift")
         XCTAssertTrue(mine.contains("PhotoPinImage(photo: pin.photos.first)"))
         XCTAssertEqual(plainRemoteImages(mine), 0)
-        let search = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchGrid.swift")
-        XCTAssertEqual(plainRemoteImages(search), 0, "探すの格子が展開した絵を控えない部品に戻っている")
         // 写真の詳細の近くの写真と「〇〇さんの写真」（案1）の格子は同じ部品（`DetailPhotoGrid`・2026-12-19 に切り出した）。
         // 大きな写真は今までどおり（ImageDownsampleWiringTests.testLargeFramesKeepTheRemoteImage）
         let grid = try AppSources.code("Sources/JourneyPhoto/Features/PhotoDetail/AuthorMorePhotosSection.swift")

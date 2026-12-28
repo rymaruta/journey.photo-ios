@@ -2,8 +2,8 @@ import SwiftUI
 
 /// ホームの写真の並び（板 01c）。
 ///
-/// **大きく1枚 → 2枚 → 2枚 の繰り返し**（`EditorialLayout` と同じリズム）を、
-/// 端から端まで・隙間 4pt・角なしで組む。いいねは右下の黒い丸で押せる。
+/// **大きく1枚 → 2枚 の繰り返し**を、写真を切らずに組む（`EditorialLayout.homeRows`・2026-12-28 owner）。
+/// 並ぶ2枚は高さをそろえ、幅は写真の形で分ける。いいねは右下の黒い丸で押せる。
 ///
 /// 2026-12-28 owner「写真一覧でタイトルまで出さなくていい。写真の良さが文字で隠れてる」: 撮影地と撮った人の字、
 /// その下の黒い帯をやめ、写真だけを見せる。どちらも写真の詳細で読める（読み上げは今までどおり読む）
@@ -43,20 +43,9 @@ struct HomeMosaic: View {
         let _ = PerfRecorder.shared.hit("home.mosaic.body")   // 起動直後の停止の切り分け（UI テストのときだけ・2026-11-07）
         let byCover = Dictionary(groups.map { ($0.cover.id, $0) }, uniquingKeysWith: { first, _ in first })
         LazyVStack(spacing: gap) {
-            ForEach(EditorialLayout.rows(groups.map(\.cover))) { row in
-                switch row {
-                case .hero(let photo):
-                    tile(photo, byCover: byCover, large: true)
-                case .pair(let first, let second):
-                    if let second {
-                        HStack(spacing: gap) {
-                            tile(first, byCover: byCover, large: false)
-                            tile(second, byCover: byCover, large: false)
-                        }
-                    } else {
-                        // **相方が無い段は1枚で横いっぱい**（半分だけ写真がある段を作らない）
-                        tile(first, byCover: byCover, large: true)
-                    }
+            ForEach(EditorialLayout.homeRows(groups.map(\.cover))) { row in
+                PhotoRow(row: row, gap: gap) { photo in
+                    tile(photo, byCover: byCover, large: row.isLarge)
                 }
             }
             if let footer { footer }
@@ -143,7 +132,7 @@ struct HomeFeedTile: View {
     let photo: Photo
     /// 同じ投稿の写真（`photo` を含む）。2枚以上なら右上に印
     var siblings: [Photo] = []
-    /// 大きい段（16:9・読み上げに投稿した時期も入れる）か、2枚の段（1:1）か
+    /// 1枚だけの大きい段（大きい絵で読み、読み上げに投稿した時期も入れる）か、2枚の段か。大きさは段（`PhotoRow`）が決める
     var large = false
     /// その人の**はじめての投稿**か（72 時間だけ・`HomeFreshMix.firstPostPhotoIds`）。左上に印を出す
     var isFirstPost = false
@@ -169,7 +158,6 @@ struct HomeFeedTile: View {
                 PhotoDetailView(photo: photo, context: siblings.isEmpty ? [photo] : siblings)
             } label: {
                 Color.clear
-                    .aspectRatio(large ? 16.0 / 9.0 : 1, contentMode: .fit)
                     .overlay {
                         if large {
                             // 2026-10-21 判断: 大きい枠は**枠の大きさ×画面の倍率まで縮めて**読む（`DownsampledRemoteImage`）。
@@ -187,11 +175,10 @@ struct HomeFeedTile: View {
                                                    appearAnimation: .easeOut(duration: 0.15), allowsManualRetry: true)
                         }
                     }
-                    .overlay(alignment: .topLeading) { firstPostMark }
-                    .overlay(alignment: .topTrailing) { multipleMark }
-                    .overlay(alignment: .topLeading) {
-                        if marksAsYours { yoursMark }
+                    .overlay {
+                        if marksAsYours { yoursFrame }
                     }
+                    .overlay(alignment: .topLeading) { topMarks }
                     // v2: 角 14（`HomeMosaic.corner`）
                     .clipShape(RoundedRectangle(cornerRadius: HomeMosaic.corner))
                     .contentShape(RoundedRectangle(cornerRadius: HomeMosaic.corner))
@@ -243,26 +230,66 @@ struct HomeFeedTile: View {
         typealias D = ViewTypeDepth
         return [
             ("HomeFeedTile.body", V.Body.self),
+            ("HomeFeedTile.topMarks", D.type { (v: V) in v.topMarks }),
             ("HomeFeedTile.yoursMark", D.type { (v: V) in v.yoursMark }),
             ("HomeFeedTile.firstPostMark", D.type { (v: V) in v.firstPostMark }),
         ]
     }
 
-    /// 「あなたの投稿」の枠と札（`marksAsYours`）。札は左上・黒 60% の地に白の 12pt（マイページの「非公開」の札と同じ形）
-    private var yoursMark: some View {
-        ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: HomeMosaic.corner)
-                .strokeBorder(Color.white, lineWidth: CGFloat(PostPreview.yoursFrameWidth))
-            Text(PostPreview.yoursTag)
-                .font(JPFont.caption.weight(.semibold))
-                .foregroundStyle(Color.white)
-                .padding(.horizontal, JPSpace.xs)
-                .padding(.vertical, 3)
-                .background(Color.black.opacity(0.6), in: Capsule())
-                .padding(JPSpace.xs)
+    /// 上に載せる印。左に「はじめての投稿」（プレビューでは「あなたの投稿」）、右に複数枚の印。
+    ///
+    /// 縦長の写真は幅が狭いので、入る形を上から順に選ぶ: 横に並べる → 複数枚の印を下の行へ送る → 札を出さない。
+    /// **字は切らず、縮めもしない。** 高さは、右下のいいねが当たる分（44）を空けて測る（重なるなら出さない）。
+    /// 出さなかった印も、写真の読み上げには入っている
+    @ViewBuilder
+    private var topMarks: some View {
+        if isFirstPost || marksAsYours || siblings.count > 1 {
+            ViewThatFits(in: [.horizontal, .vertical]) {
+                HStack(alignment: .top, spacing: 0) {
+                    leadingMark
+                    Spacer(minLength: 0)
+                    multipleMark
+                }
+                .padding(.bottom, HomeTileText.likeTapHeight)
+                VStack(alignment: .leading, spacing: 0) {
+                    leadingMark
+                    multipleMark
+                }
+                .padding(.bottom, HomeTileText.likeTapHeight)
+                multipleMark
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .padding(.bottom, HomeTileText.likeTapHeight)
+                Color.clear.frame(width: 0, height: 0)
+            }
         }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private var leadingMark: some View {
+        if marksAsYours { yoursMark } else { firstPostMark }
+    }
+
+    /// 「あなたの投稿」の白い枠（`marksAsYours`）
+    private var yoursFrame: some View {
+        RoundedRectangle(cornerRadius: HomeMosaic.corner)
+            .strokeBorder(Color.white, lineWidth: CGFloat(PostPreview.yoursFrameWidth))
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
+    /// 「あなたの投稿」の札。左上・黒 60% の地に白の 12pt（マイページの「非公開」の札と同じ形）
+    private var yoursMark: some View {
+        Text(PostPreview.yoursTag)
+            .font(JPFont.caption.weight(.semibold))
+            .foregroundStyle(Color.white)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, JPSpace.xs)
+            .padding(.vertical, 3)
+            .background(Color.black.opacity(0.6), in: Capsule())
+            .padding(JPSpace.xs)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 
     /// 読み上げの操作から（指を使わない道）。行き先を直に選ぶ（送るは顔の段を開く）
@@ -307,7 +334,7 @@ struct HomeFeedTile: View {
     ///
     /// 形はデザインの板（XN38・DesignSystem「ガラス（写真、地図の上）: 黒 55%＋ぼかし 18＋白 10% の縁」）の
     /// **ガラスの札**（`jpGlass`）。写真の上なので字は**白だけ**（板「写真の上には白しか置かない」・真鍮は沈む）。
-    /// 字は 12pt の太字（本文系の最小・板の Caption）、高さ 24、左上の角から 8（右上の複数枚の印と同じ間）。
+    /// 字は 12pt の太字（本文系の最小・板の Caption。幅の狭い縦長の写真に入らないときは札ごと出さない・`topMarks`）、高さ 24、左上の角から 8（右上の複数枚の印と同じ間）。
     /// 押すものではない（押す回数は増えない）。読み上げは札の1つの読み上げに入れる（`HomeTileText.readout`）。
     /// Web の `HomeMosaic.tsx` の `home-first-post` と同じ言葉と形
     @ViewBuilder
@@ -435,8 +462,11 @@ struct HomeTileLikeButton: View {
                 .likePop(pops, spread: 12)
             // 0 は出さない（2026-12-12 判断: 探す・写真の詳細と同じ。数が分からない回も 0 に見えていた）
             if likeCount > 0 {
+                // 狭い写真でも数を折らない（折ると丸が縦に伸びる）
                 Text("\(likeCount)")
                     .font(JPFont.mono(12))
+                    .lineLimit(1)
+                    .fixedSize()
             }
         }
         .foregroundStyle(Color.white)
@@ -541,6 +571,8 @@ enum HomeTileText {
     static var firstPost: String { L("はじめての投稿", "First post") }
     /// 印の高さと字の左右（Web の `home-first-post` と同じ 24 と 8）
     nonisolated static let firstPostHeight: CGFloat = 24
+    /// 右下のいいねの当たりの高さ（見た目 32 ＋ 上下 6）。上の印はここに重ねない
+    nonisolated static let likeTapHeight: CGFloat = 44
     nonisolated static let firstPostInset: CGFloat = JPSpace.xs
 
     /// 読み上げ（題 → はじめての投稿 → 撮影地 → 撮った人 → 複数枚）。題が無い写真は

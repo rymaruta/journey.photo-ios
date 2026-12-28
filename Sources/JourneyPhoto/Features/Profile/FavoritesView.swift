@@ -38,12 +38,6 @@ struct FavoritesView: View {
     /// 戻り `onAppear` のあと前面確定を待つ仕事（スワイプキャンセルで消す）
     @State private var frontSettle: Task<Void, Never>?
 
-    /// 板 v2 Favorites: 先頭の1枚の下は 3 列・すき間 2・正方形
-    private let columns = ProfileV2.gridItems
-
-    /// 先頭の大きな1枚の高さ（板 v2 Favorites: 280）
-    nonisolated static let heroHeight: CGFloat = 280
-
     var body: some View {
         ScrollView {
             header
@@ -85,32 +79,11 @@ struct FavoritesView: View {
             } else {
                 // 公開一覧から引き当てた写真だけ個別ページが在る（`LikedPhotos.fromPublicFeed`）
                 let isPublic = LikedPhotos.fromPublicFeed(hidden.visible(screen.shown.feed))
-                // 板 v2 Favorites: 先頭を大きな1枚に
-                if let first = photos.first {
-                    PhotoZoomLink(photo: first) {
-                        PhotoDetailView(photo: first, fromPublicFeed: isPublic(first), context: photos)
-                    } label: {
-                        hero(first)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(first.accessibilityText)
-                    .padding(.top, JPSpace.m)
-                    // 押した写真から写真の詳細が広がる（`PhotoZoom`）。先頭の1枚と格子は別の元（並ぶ写真をそれぞれに渡す）
-                    .photoZoomScope([first])
+                // 2026-12-28 owner: 写真を切らずに並べる（前は先頭が高さ 280、下が 3 列の正方形）
+                PhotoGrid(photos: photos, style: .flush) { photo in
+                    PhotoDetailView(photo: photo, fromPublicFeed: isPublic(photo), context: photos)
                 }
-                LazyVGrid(columns: columns, spacing: ProfileV2.gridSpacing) {
-                    ForEach(photos.dropFirst()) { photo in
-                        PhotoZoomLink(photo: photo) {
-                            PhotoDetailView(photo: photo, fromPublicFeed: isPublic(photo), context: photos)
-                        } label: {
-                            PhotoFrame(photo: photo, corner: 0)
-                                .background(WebTheme.card)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.top, ProfileV2.gridSpacing)
-                .photoZoomScope(Array(photos.dropFirst()))
+                .padding(.top, JPSpace.m)
             }
         }
         .webScreen()
@@ -172,23 +145,6 @@ struct FavoritesView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, ProfileV2.gutter)
         .padding(.top, JPSpace.xs)
-    }
-
-    /// 先頭の大きな1枚（板 v2 Favorites: 高さ 280）。題と撮影地は重ねない（2026-12-28 owner・開いた先で読める）
-    private func hero(_ photo: Photo) -> some View {
-        Color.clear
-            .frame(maxWidth: .infinity)
-            .frame(height: Self.heroHeight)
-            .overlay {
-                DownsampledRemoteImage(url: photo.gridImageURL, contentMode: .fill,
-                                       aspectRatio: photo.aspectRatio.map { CGFloat($0) },
-                                       alignment: photo.gridAlignment,
-                                       assumedRatioLimit: PhotoFrame.assumedRatioLimit,
-                                       appearAnimation: .easeOut(duration: 0.15))
-            }
-            .background(WebTheme.card)
-            .clipped()
-            .contentShape(Rectangle())
     }
 
     private func refilter() {

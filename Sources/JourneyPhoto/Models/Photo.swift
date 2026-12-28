@@ -111,9 +111,9 @@ struct Photo: Identifiable, Decodable, Equatable {
     /// 写真に付けた曲。30秒の試聴だけを持つ（`previewUrl` は必須）
     let song: Song?
     /// 元画像の表示寸法（EXIF の回転を反映済み）。**ビルドが書く**（`scripts/generate-thumbnails.js`
-    /// の `buildMetaFields`）ので、持たない写真も多い（`photos.json` の実測で 0/30 の頃がある）
-    let width: Double?
-    let height: Double?
+    /// の `buildMetaFields`）ので、投稿した直後の行には無い。その間は送った端末の覚えを入れる（`PhotoSizeLedger`・`var` はそのため）
+    var width: Double?
+    var height: Double?
 
     /// 縦横比（幅 ÷ 高さ）。寸法が無い・おかしいときは nil。
     /// **読み込む前に枠を取る**ために使う（旅の本で、遅れて出た絵が下のページを押し下げないように）

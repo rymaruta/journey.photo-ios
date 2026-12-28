@@ -74,7 +74,7 @@ final class HomeFeedTests: XCTestCase {
                                                                 latestHasMore: false, excluding: []),
                                          hidden: ModerationSnapshot())
         // 並び: r1, r2, theirs（いいね順で先に出た）, mine（4つめの新着）, r3
-        XCTAssertEqual(rows.lead.map(\.cover.id), ["r1", "r2", "theirs", "mine", "r3"])
+        XCTAssertEqual((rows.lead + rows.rest).map(\.cover.id), ["r1", "r2", "theirs", "mine", "r3"])
         XCTAssertEqual(rows.firstLatestTile, 3, "前提: 新着から入れた最初の札は自分の写真")
         XCTAssertEqual(HomeFeedPageMemo.newestOtherTile(rows, latest: latest, viewerId: "me"), 2,
                        "自分の写真の札を「新着の作者」の札にした（自分の輪を開いてしまう）")
@@ -267,14 +267,6 @@ final class HomeFeedTests: XCTestCase {
     }
 
     // MARK: - 季節の段・控え
-
-    /// 季節の段の前はひと回り（大1→2→2＝5）
-    func testSeasonShelfSplitsAfterOneCycle() {
-        let split = HomeFeed.splitForSeasonShelf(Array(1...8))
-        XCTAssertEqual(split.lead, [1, 2, 3, 4, 5])
-        XCTAssertEqual(split.rest, [6, 7, 8])
-        XCTAssertEqual(HomeFeed.splitForSeasonShelf([1, 2]).lead, [1, 2])
-    }
 
     /// 並びの控え: 材料と「見せない」が同じなら計算し直さない。ブロックした人の写真は並びに出さない
     func testPageMemoReusesTheAnswerAndDropsBlockedPhotos() throws {
