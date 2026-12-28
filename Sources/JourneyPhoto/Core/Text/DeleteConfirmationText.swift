@@ -132,10 +132,19 @@ extension DeleteConfirmationText {
                          "All requests are removed from your list. The senders won't be told."))
     }
 
-    /// AI との前の会話（この端末だけに残している）。いま開いている会話は消さない
-    static var askConversations: Self {
-        .init(title: L("前の会話をすべて削除しますか？", "Delete all earlier conversations?"),
-              message: sentences(L("この端末に残した会話が消えます。いま開いている会話は残ります。",
-                                   "Conversations kept on this device will be deleted. The one you have open will stay."), noUndo))
+    /// グループから外されたあとに残っている会話。ボタンの字は1対1の会話と同じ「会話を削除」なので、同じ題で聞く
+    static var removedGroupConversation: Self {
+        .init(title: conversation.title,
+              message: sentences(L("あなたの画面から会話が消えます。グループにいる人の画面には残ります。",
+                                   "The conversation is removed from your screen. It stays for people in the group."), noUndo))
+    }
+
+    /// AI との前の会話（この端末だけに残している）。
+    /// - Parameter keepsOpen: いま開いている会話があるか（消さずに残す）。開いていなければ「残ります」と言わない
+    static func askConversations(keepsOpen: Bool) -> Self {
+        let deleted = L("この端末に残した会話が消えます。", "Conversations kept on this device will be deleted.")
+        let kept = L("いま開いている会話は残ります。", "The one you have open will stay.")
+        return .init(title: L("前の会話をすべて削除しますか？", "Delete all earlier conversations?"),
+                     message: keepsOpen ? sentences(deleted, kept, noUndo) : sentences(deleted, noUndo))
     }
 }

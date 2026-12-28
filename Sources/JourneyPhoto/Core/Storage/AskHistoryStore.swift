@@ -66,7 +66,7 @@ struct AskHistoryStore {
         save(map, userId: userId)
     }
 
-    /// 全部消す（「すべて消す」、ログアウト、退会）。会話の控え（札 #678）も消す
+    /// 全部消す（ログアウト、退会）。会話の控え（札 #678）も消す
     func removeAll(userId: String?) {
         Self.bumpGeneration(userId)
         defaults.removeObject(forKey: Self.key(for: userId))

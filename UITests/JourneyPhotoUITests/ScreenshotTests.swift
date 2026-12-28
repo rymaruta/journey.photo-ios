@@ -12734,7 +12734,7 @@ final class ScreenshotTests: JPUITestCase {
         guard delete.waitForExistence(timeout: 5), delete.isHittable else { return }
         delete.tap()
         let confirm = app.alerts.buttons["削除する"].firstMatch
-        guard confirm.waitForExistence(timeout: 5) else { return }
+        guard confirm.waitForExistence(timeout: 5) else { return XCTFail("下書きを消す前の確かめ（中央の警告）が出ない") }
         confirm.tap()
         guard app.descendants(matching: .any)["drafts.empty"].firstMatch.waitForExistence(timeout: 10) else { return }
         Thread.sleep(forTimeInterval: 1)

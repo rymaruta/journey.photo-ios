@@ -1356,7 +1356,7 @@ struct TripPlanDetailView: View {
                             removeDay(di, confirmedOn: days)
                         }
                     } label: {
-                        Label(L("この日を削除", "Remove this day"), systemImage: "trash")
+                        Label(L("この日を削除", "Delete this day"), systemImage: "trash")
                     }
                 } label: {
                     Image(systemName: "ellipsis")
@@ -1639,7 +1639,7 @@ struct TripPlanDetailView: View {
         guard let next = TripPlanEdit.removeDay(days, at: di, snapshot: snapshot) else { return }
         days = next
         removedShelf = TripPlanEdit.shelfAfterRemovingDay(removedShelf, removedDay: di)
-        announce(L("\(di + 1)日目を削除しました", "Removed day \(di + 1)"))
+        announce(L("\(di + 1)日目を削除しました", "Deleted day \(di + 1)"))
     }
 
     private var divider: some View {
@@ -2535,8 +2535,6 @@ struct TripPlanDetailView: View {
         removingPlan = true
         Task {
             defer { removingPlan = false }
-            // 自動保存を送っている最中は `remove` が断られるので、返事を待ってから送る（通信の時間切れで必ず終わる）
-            while model.busy != nil { try? await Task.sleep(nanoseconds: 50_000_000) }
             if await model.remove(planId, environment: environment) {
                 dismiss()
             } else {

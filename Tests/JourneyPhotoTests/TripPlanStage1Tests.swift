@@ -252,7 +252,7 @@ final class TripPlanStage1Tests: XCTestCase {
         XCTAssertTrue(detail.contains("autosave.schedule { _ = await flush() }"), "手を止めてから待って送る（TripAutosaveDebouncer）")
         XCTAssertTrue(detail.contains(".draggable(TripPlanEdit.dragPayload(day: di, item: ii, of: item))"))
         XCTAssertTrue(detail.contains("TripPlanEdit.dropped(days, payload: payload, toDay: toDay, toItem: toItem)"))
-        XCTAssertTrue(detail.contains("Label(L(\"この日を削除\", \"Remove this day\"), systemImage: \"trash\")"))
+        XCTAssertTrue(detail.contains("Label(L(\"この日を削除\", \"Delete this day\"), systemImage: \"trash\")"))
         XCTAssertTrue(detail.contains("model.fetchFresh(environment: environment)"), "送る前に読み直す")
     }
 

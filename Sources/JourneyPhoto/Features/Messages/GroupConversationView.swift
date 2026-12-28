@@ -61,6 +61,7 @@ struct GroupConversationView: View {
     @State private var follow = DMBottomFollow()
     @State private var hasNew = false
     @State private var showDetail = false
+    @State private var confirmingForget = false
     @State private var profileTarget: String?
     @State private var reportTarget: ReportTarget?
     @State private var blockTarget: BlockTarget?
@@ -532,12 +533,15 @@ struct GroupConversationView: View {
                 if let actionError {
                     DMNoteRow(text: actionError, error: true)
                 }
-                Button { Task { await forget() } } label: {
+                Button { confirmingForget = true } label: {
                     Text(L("会話を削除", "Delete chat")).jpOutlineButton(.regular, tone: .danger, fullWidth: true)
                 }
                 .buttonStyle(.plain)
                 .disabled(working || connectivity.isOffline)
                 .accessibilityIdentifier("group.removed.forget")
+                // 1対1の「会話を削除」と同じく、戻せないので1回だけ聞く（札 #1108）
+                .deleteConfirmation(.removedGroupConversation, isPresented: $confirmingForget) { Task { await forget() } }
+                .viewTypeBoundary()
             }
             .jpBottomBar()
         } else {

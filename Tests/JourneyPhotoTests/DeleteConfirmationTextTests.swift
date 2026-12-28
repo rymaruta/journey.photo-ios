@@ -8,7 +8,8 @@ final class DeleteConfirmationTextTests: XCTestCase {
     private var all: [DeleteConfirmationText] {
         [.adminPhoto, .comment(by: "みなと"), .drafts(1), .drafts(3), .album("京都"), .album(""), .highlight, .trunkLabel,
          .tripPlan("冬の白川郷"), .sharedTripPlan("鎌倉", canUndo: true), .sharedTripPlan("鎌倉", canUndo: false),
-         .tripDay(2), .tripExpense, .dayWords, .conversation, .allMessageRequests, .askConversations]
+         .tripDay(2), .tripExpense, .dayWords, .conversation, .removedGroupConversation, .allMessageRequests,
+         .askConversations(keepsOpen: true), .askConversations(keepsOpen: false)]
     }
 
     func testButtonIsTheSameEverywhere() {
@@ -49,9 +50,12 @@ final class DeleteConfirmationTextTests: XCTestCase {
 
     /// 残るものを言う（会話は相手に、ハイライトの元のストーリーと旅の写真は手元に残る）
     func testSaysWhatStays() {
-        for text: DeleteConfirmationText in [.conversation, .highlight, .tripPlan("x"), .tripDay(1), .dayWords, .askConversations] {
+        for text: DeleteConfirmationText in [.conversation, .highlight, .tripPlan("x"), .tripDay(1), .dayWords, .removedGroupConversation,
+                                              .askConversations(keepsOpen: true)] {
             XCTAssertTrue(text.message.contains("残ります"), text.message)
         }
+        // 会話を開いていないのに「いま開いている会話は残ります」と言わない
+        XCTAssertFalse(DeleteConfirmationText.askConversations(keepsOpen: false).message.contains("残ります"))
         XCTAssertTrue(DeleteConfirmationText.album("x").message.contains("写真そのものは消えません"))
     }
 }

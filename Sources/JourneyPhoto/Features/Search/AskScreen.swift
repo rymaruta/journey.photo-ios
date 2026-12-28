@@ -195,7 +195,7 @@ struct AskScreen: View {
             }
             .sheet(isPresented: $showConversations) { conversationsSheet.viewTypeBoundary() }
             // 何も頼んでいない画面の「すべて削除」（一覧のシートの中は、シートの上で聞く）
-            .deleteConfirmation(.askConversations,
+            .deleteConfirmation(clearConfirmation,
                                 isPresented: Binding(get: { confirmClearConversations && !showConversations },
                                                      set: { confirmClearConversations = $0 })) { clearConversations() }
             .fullScreenCover(isPresented: $showPaywall, onDismiss: { Task { await loadPro() } }) {
@@ -456,6 +456,8 @@ struct AskScreen: View {
         reloadConversations()
     }
 
+    private var clearConfirmation: DeleteConfirmationText { .askConversations(keepsOpen: engine.conversationId != nil) }
+
     private func clearConversations() {
         AskHistoryStore().removeConversations(keeping: engine.conversationId, userId: auth.userId)
         reloadConversations()
@@ -487,7 +489,7 @@ struct AskScreen: View {
             .jpSheetHeader(AskEntry.conversationsTitle, closeIdentifier: "ask.conversations.close") {
                 clearConversationsButton
             }
-            .deleteConfirmation(.askConversations, isPresented: $confirmClearConversations) { clearConversations() }
+            .deleteConfirmation(clearConfirmation, isPresented: $confirmClearConversations) { clearConversations() }
         }
         .jpSheetDetents([.medium, .large])
     }

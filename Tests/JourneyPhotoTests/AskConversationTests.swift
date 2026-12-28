@@ -284,7 +284,7 @@ final class AskConversationTests: XCTestCase {
 
         store.saveConversation(id: "x", thread: thread, userId: "u1")
         store.removeAll(userId: "u1")
-        XCTAssertTrue(store.conversations(userId: "u1").items.isEmpty, "「すべて消す」で会話が残った")
+        XCTAssertTrue(store.conversations(userId: "u1").items.isEmpty, "全部消したのに会話が残った")
 
         store.saveConversation(id: "z", thread: thread, userId: "u9")
         AccountLocalData.remove(userId: "u9", username: nil, defaults: d,
@@ -295,7 +295,7 @@ final class AskConversationTests: XCTestCase {
         XCTAssertTrue(store.conversations(userId: "u9").items.isEmpty, "退会で会話が残った")
     }
 
-    /// 画面を閉じている間に「すべて消す」をした: 開き直すと、持っていた会話も外す。人が替わったら空にする
+    /// 画面を閉じている間に「すべて削除」をした: 開き直すと、持っていた会話も外す。人が替わったら空にする
     func testResumeDropsConversationClearedElsewhereAndResetOnAccountChange() async throws {
         let d = defaults()
         let calls = Calls()
@@ -376,7 +376,7 @@ final class AskConversationTests: XCTestCase {
         XCTAssertEqual(store.conversations(userId: "u1").items.map(\.id), ["c", "a"])
         store.removeConversations(keeping: "c", userId: "u1")
         let list = store.conversations(userId: "u1")
-        XCTAssertEqual(list.items.map(\.id), ["c"], "すべて消すで今の会話まで消えたか、前の会話が残った")
+        XCTAssertEqual(list.items.map(\.id), ["c"], "すべて削除で今の会話まで消えたか、前の会話が残った")
         XCTAssertEqual(list.currentId, "c")
         store.removeConversations(keeping: nil, userId: "u1")
         XCTAssertTrue(store.conversations(userId: "u1").items.isEmpty)
@@ -397,7 +397,7 @@ final class AskConversationTests: XCTestCase {
         store.remember([AskExchange(question: "京都で紅葉は？", answer: AskAnswer(engine: .device))], userId: "u1")
         store.saveConversation(id: "k", thread: [AskExchange(question: "京都で紅葉は？", answer: AskAnswer(engine: .device))], userId: "u1")
         store.removeConversations(keeping: nil, userId: "u1")
-        XCTAssertNil(store.today("京都で紅葉は？", userId: "u1"), "すべて消すでも答えの控えが残った")
+        XCTAssertNil(store.today("京都で紅葉は？", userId: "u1"), "すべて削除でも答えの控えが残った")
     }
 
     /// ログインしていない人の会話は端末に残さない（画面の中だけ）
