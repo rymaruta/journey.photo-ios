@@ -1,78 +1,104 @@
 import SwiftUI
 
-/// 初回に一度だけ出す同意画面（板 42「はじめる前に」）。
+/// 初回に一度だけ出す同意画面（板 LegalGate・2026-12-29）。
 ///
-/// 上に写真を敷き、左上にロゴ、明朝の見出し、3つの約束を札のアイコンで並べ、
-/// 下に固定した白いカプセルで同意する。
+/// 上に写真の低い帯、その下の黒い地にロゴ、明朝の見出し、3つの体験、安心の札。規約とプライバシーのリンクと
+/// 同意のボタンは下に留まる。**ふだんの大きさの iPhone では、送らなくても全部が1画面に入る**——写真の帯が残りの高さに
+/// 合わせて縮む（`LegalGateLayout.heroHeight`）。小さい画面と大きな文字では送れて、続きがあることを下の端のぼかしで見せる。
 ///
-/// **v2（2026-10-14・板 LegalGate）**: 写真 300 に上 30% の暗がりと下への黒の溶け、眉ラベルは**白**（写真の上・
-/// CLAUDE.md）、約束の印は 36 の角丸の箱（シートの面 #161617・角 10）に**白**の線、規約のリンクは真鍮、
-/// 主ボタンは白（写真のある画面・`JPPillStyle.main(onPhoto: true)`）。中身（3つの体験と安心の札）は
-/// owner が決めた今の文言のまま（板の「はじめる前に」の3段落には戻さない）
+/// 写真に字を重ねない（ロゴも写真の下）。規約のリンクは真鍮、主ボタンは白（写真のある画面・`JPPillStyle.main(onPhoto: true)`）
 struct LegalGateView: View {
 
     @EnvironmentObject private var consent: LegalConsent
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     /// 上に敷く写真。**アプリに同梱した作例写真から選ぶ**（`LegalGateLayout.heroAsset`・2026-10-21 判断）。
     /// 前は公開一覧の控え（`PhotoSnapshotStore`）の先頭を借りていて、スーパーの袋入りのぶどうが
     /// いちばん大きく出た（run 609 の 01）。新しく入れた直後（控えが空）は黒のままだった。
     /// 同梱の写真なら、同意の前に通信せず、初めての起動でも必ず出る
     private let heroAsset = LegalGateLayout.heroAsset()
+    /// 写真の下の中身の高さ（写真の帯の高さを決める）
+    @State private var contentHeight: CGFloat = 0
 
     var body: some View {
-        ZStack(alignment: .top) {
-            WebTheme.background.ignoresSafeArea()
-            // **写真は本文と一緒に流す。** 写真だけ上に留めると、背の低い端末で送ったとき
-            // 真鍮の印・字・リンクがグラデーションの無い写真の上を通る（真鍮は黒い地の上だけ）。
-            // 写真を上端から敷く形は写真詳細と同じ（ScrollView ごと上の安全域を無視し、
-            // 本文はその分だけ下げる）
-            GeometryReader { geo in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 18) {
-                        // 板 v2: ロゴは写真の左上、眉と見出しは写真の下の方（溶けの黒の上）に下げる
-                        AppLogo().padding(.top, geo.safeAreaInsets.top + 6).padding(.bottom, LegalGateLayout.logoToHeading)
-                        heading
-                        experience(L("撮りたい場所を見つける", "Find your next place to shoot"), detail: L("写真と地図から、次に行きたい観光スポットを探せます。", "Discover your next photo spot through photos and the map."), systemImage: "map")
-                        experience(L("写真と撮影情報を残す", "Keep the photo and how you shot it"), detail: L("作品だけでなく、カメラやレンズ、撮影地まで一緒に残せます。", "Keep the camera, lens and shooting location together with your work."), systemImage: "camera")
-                        experience(L("旅を、一冊にする", "Turn a journey into a book"), detail: L("旅の前から撮影後まで。写真を旅の記録としてまとめられます。", "From planning to the photos you bring home, keep the whole journey together."), systemImage: "book.closed")
-                        safetyNote
-                        links
-                    }.padding(.horizontal, 24).padding(.bottom, 24).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(alignment: .top) { heroImage }
+        GeometryReader { geo in
+            // 見えている高さ（写真は時計の裏まで敷く。下に留まる段は安全域として引かれている）
+            let visible = geo.size.height + geo.safeAreaInsets.top
+            let hero = LegalGateLayout.heroHeight(visible: visible, content: contentHeight)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    heroImage(height: hero)
+                    content
+                        .padding(.horizontal, JPSpace.xl)
+                        .padding(.vertical, JPSpace.m)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
                 }
-                .ignoresSafeArea(edges: .top)
             }
-        }.safeAreaInset(edge: .bottom) { agreeButton }
+            .ignoresSafeArea(edges: .top)
+            .overlay(alignment: .bottom) {
+                if hero + contentHeight > visible + 1 { moreFade }
+            }
+        }
+        .background(WebTheme.background, ignoresSafeAreaEdges: .all)
+        .safeAreaInset(edge: .bottom, spacing: 0) { dock }
     }
 
-    private var heroImage: some View {
-        Color.clear.frame(height: LegalGateLayout.heroHeight).overlay {
+    /// 写真の下の中身。大きな文字では注記とリンクもここに入れて送る（下に留めると、画面のほとんどを取る）
+    private var content: some View {
+        VStack(alignment: .leading, spacing: JPSpace.m) {
+            VStack(alignment: .leading, spacing: JPSpace.s) {
+                AppLogo()
+                heading
+            }
+            VStack(alignment: .leading, spacing: JPSpace.xs) {
+                experience(L("行きたい場所を見つける", "Find where to go next"), detail: L("写真と地図から、次に行きたい観光スポットを探せます。", "Discover your next photo spot through photos and the map."), systemImage: "map")
+                experience(L("写真と撮影情報を残す", "Keep the photo and how you shot it"), detail: L("作品だけでなく、カメラやレンズ、撮影地まで一緒に残せます。", "Keep the camera, lens and shooting location together with your work."), systemImage: "camera")
+                experience(L("旅を、一冊にする", "Turn a journey into a book"), detail: L("旅の前から撮影後まで。写真を旅の記録としてまとめられます。", "From planning to the photos you bring home, keep the whole journey together."), systemImage: "book.closed")
+            }
+            safetyNote
+            if typeSize.isAccessibilitySize {
+                agreeNote
+                links
+            }
+        }
+    }
+
+    private func heroImage(height: CGFloat) -> some View {
+        Color.clear.frame(height: height).overlay {
             // 作例写真（CC0・表記の要らない実写真・`Tools/composition-examples/photo-sources.json`）。
             // 出典の表記の決まりは「構図の作例」と同じで、CC0 なので札は要らない
             Image(heroAsset).resizable().aspectRatio(contentMode: .fill)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }.clipped()
-        // 板 v2: 上 30% の暗がり（時刻の帯とロゴを読ませる）→ 透明 → 下端の黒（98%）
+        // 上は時刻の帯を読ませる薄い暗がり、下は端だけ黒へ溶かす（写真の上に字は無い）
         .overlay {
-            LinearGradient(stops: [.init(color: Color.black.opacity(0.3), location: 0),
-                                   .init(color: Color.black.opacity(0), location: 0.3),
-                                   .init(color: Color.black, location: 0.98)],
+            LinearGradient(stops: [.init(color: Color.black.opacity(0.45), location: 0),
+                                   .init(color: Color.black.opacity(0), location: 0.5),
+                                   .init(color: Color.black.opacity(0), location: 0.7),
+                                   .init(color: Color.black, location: 1)],
                            startPoint: .top, endPoint: .bottom)
         }
         .accessibilityHidden(true)
     }
 
+    /// 続きがあることを見せる、下の端のぼかし
+    private var moreFade: some View {
+        LinearGradient(colors: [Color.black.opacity(0), Color.black], startPoint: .top, endPoint: .bottom)
+            .frame(height: JPSpace.section)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
     private var heading: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            // 眉ラベルは**白**（写真の上に重なる・CLAUDE.md「白のまま: 規約の眉ラベル」）
-            Text("JOURNEY PHOTO").jpEyebrow().foregroundStyle(Color.white.opacity(0.9)).accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: 6) {
             // 改行は「写真から、／次の旅が始まる。」に固定（2026-10-21・run 609 の 01 で「次の旅／が始まる。」と
             // 語の途中で折れていた）。字は一言（`Labels.Brand.tagline`）と同じ
             Text(Labels.Brand.taglineLines)
                 .font(JPFont.display(32, relativeTo: .largeTitle)).foregroundStyle(WebTheme.text).accessibilityAddTraits(.isHeader).fixedSize(horizontal: false, vertical: true)
             Text(L("写真から旅が始まり、旅がまた写真になる。", "Let a photo start the journey — and the journey become your next photo."))
                 .font(.subheadline).foregroundStyle(WebTheme.muted2).fixedSize(horizontal: false, vertical: true)
-        }.padding(.bottom, 4)
+        }
     }
 
     private func experience(_ title: String, detail: String, systemImage: String) -> some View {
@@ -105,27 +131,69 @@ struct LegalGateView: View {
         .overlay(RoundedRectangle(cornerRadius: JPRadius.m).strokeBorder(WebTheme.hairline, lineWidth: JPStroke.hairline))
     }
 
-    // 押せる高さは**リンクごとに** 44pt（外の枠だけ高くしても、押せるのは文字の高さだけ）
-    private var links: some View { VStack(alignment: .leading, spacing: 0) { HStack(spacing: 20) { Link(destination: LegalConsent.termsURL) { Text(L("利用規約", "Terms of Use")).underline().frame(minHeight: 44).contentShape(Rectangle()) }; Link(destination: LegalConsent.privacyURL) { Text(L("プライバシーポリシー", "Privacy Policy")).underline().frame(minHeight: 44).contentShape(Rectangle()) } }.font(JPFont.body).foregroundStyle(WebTheme.accent)
-        // 押すと何に同意するのかを、ボタンの上で言う（審査 1.2: 登録・ログインの前に規約へ同意させる・2026-11-25）
-        Text(LegalGateText.agreeNote).font(JPFont.caption).foregroundStyle(WebTheme.text3).fixedSize(horizontal: false, vertical: true) } }
+    /// 規約とプライバシーのリンク。押せる高さは**リンクごとに** 44pt（外の枠だけ高くしても、押せるのは文字の高さだけ）
+    private var links: some View {
+        HStack(spacing: JPSpace.l) {
+            legalLink(L("利用規約", "Terms of Use"), LegalConsent.termsURL)
+            legalLink(L("プライバシーポリシー", "Privacy Policy"), LegalConsent.privacyURL)
+        }
+        .font(JPFont.footnote)
+        .foregroundStyle(WebTheme.accent)
+    }
 
-    private var agreeButton: some View { Button { consent.accept() } label: { Text(LegalGateText.agree).jpPillButton(LegalGateLayout.agreeStyle) }.buttonStyle(.plain).accessibilityIdentifier("legal.agree").jpBottomBar() }
+    private func legalLink(_ title: String, _ url: URL) -> some View {
+        Link(destination: url) {
+            Text(title).underline().frame(minHeight: WebTheme.minTapTarget).contentShape(Rectangle())
+        }
+    }
+
+    /// 押すと何に同意するのかを、ボタンの上で言う（審査 1.2: 登録・ログインの前に規約へ同意させる・2026-11-25）
+    private var agreeNote: some View {
+        Text(LegalGateText.agreeNote)
+            .font(JPFont.caption).foregroundStyle(WebTheme.text3).fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// 下に留まる段（注記 → リンク → 同意のボタン）
+    private var dock: some View {
+        VStack(spacing: 0) {
+            if !typeSize.isAccessibilitySize {
+                agreeNote.multilineTextAlignment(.center)
+                links
+            }
+            Button { consent.accept() } label: { Text(LegalGateText.agree).jpPillButton(LegalGateLayout.agreeStyle) }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("legal.agree")
+        }
+        .padding(.horizontal, JPSpace.xl)
+        .padding(.top, JPSpace.xs)
+        .padding(.bottom, JPSpace.xs)
+        .frame(maxWidth: .infinity)
+        .background(WebTheme.background, ignoresSafeAreaEdges: .bottom)
+    }
 }
 
-/// 同意の画面の決まり（v2 の板 LegalGate・2026-10-14）。テストで見張る
+/// 同意の画面の決まり（板 LegalGate）。テストで見張る
 enum LegalGateLayout {
-    /// 写真の高さ（v2: 300・v1 は 250）
-    static let heroHeight: CGFloat = 300
+    /// 写真の帯の高さ（板: 140、小さい画面 110）と、1画面に収めるために縮めてよい下限
+    static let heroMax: CGFloat = 140
+    static let heroScrolling: CGFloat = 110
+    static let heroMin: CGFloat = 88
+
+    /// 写真の帯の高さ。見えている高さから中身を引いた残りに合わせて `heroMin`〜`heroMax` で縮める（送らずに全部を見せる）。
+    /// 下限でも入らない（小さい画面・大きな文字）ときは送れるので、縮めずに `heroScrolling`。まだ測れていない（0）ときは板の 140
+    static func heroHeight(visible: CGFloat, content: CGFloat) -> CGFloat {
+        guard visible > 0, content > 0 else { return heroMax }
+        let rest = visible - content
+        return rest < heroMin ? heroScrolling : min(heroMax, rest)
+    }
+
     /// 約束の印の箱（v2: 36・v1 は 44）。飾りなので押せない（44 の決まりの外）
     static let iconTile: CGFloat = 36
-    /// ロゴの下から眉ラベルまで（v2: 眉が写真の下端 54 の所＝黒 70% 以上の上に来る。v1 は 58）
-    static let logoToHeading: CGFloat = 140
     /// 主ボタン: 写真のある画面なので白（CLAUDE.md）
     static let agreeStyle = JPPillStyle.main(onPhoto: true)
 
     /// 上に敷く写真の候補（2026-10-21 判断）。アプリに同梱した構図の作例写真（すべて CC0 の実写真・
-    /// 出典は `Tools/composition-examples/photo-sources.json`）のうち、横長の帯（300pt）に切っても旅の写真に
+    /// 出典は `Tools/composition-examples/photo-sources.json`）のうち、横長の帯に切っても旅の写真に
     /// 見えるもの: 新倉山浅間公園の忠霊塔と富士山・山あいの湖・防波堤の灯台と夕空・アタカマの塩湖。
     /// 八坂の塔（人の後ろ姿が大きく写る）は、いちばん大きな写真には使わない（確かめ役の見直し）
     static let heroAssets = ["composition-ai-rootRectangle", "composition-ai-ratio16x9", "composition-ai-thirds",

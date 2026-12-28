@@ -116,8 +116,15 @@ final class V2SettingsProTests: XCTestCase {
     }
 
     func testLegalGate() throws {
-        XCTAssertEqual(LegalGateLayout.heroHeight, 300)
         XCTAssertEqual(LegalGateLayout.agreeStyle, .primary)
+        // 写真の帯は、送らずに全部が入るように残りの高さへ縮む（板 LegalGate・2026-12-29）
+        XCTAssertEqual(LegalGateLayout.heroHeight(visible: 0, content: 0), 140, "測れる前は板の高さ")
+        XCTAssertEqual(LegalGateLayout.heroHeight(visible: 760, content: 560), 140, "余っても高くしない")
+        XCTAssertEqual(LegalGateLayout.heroHeight(visible: 680, content: 560), 120)
+        for content in stride(from: CGFloat(500), through: 592, by: 4) {
+            XCTAssertLessThanOrEqual(LegalGateLayout.heroHeight(visible: 680, content: content) + content, 680, "送らないと全部が見えない")
+        }
+        XCTAssertEqual(LegalGateLayout.heroHeight(visible: 500, content: 560), 110, "入らない画面は送れるので、細い帯にしない")
     }
 
 }
