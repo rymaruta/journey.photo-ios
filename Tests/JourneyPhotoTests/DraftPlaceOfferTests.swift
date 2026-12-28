@@ -295,7 +295,10 @@ final class DraftPlaceOfferTests: XCTestCase {
         let silent = try launch(canSend: false)
         await silent.offer.listOpened()
         XCTAssertEqual(shown, 0)
-        // 端末の中で見つかった下書きでは聞かない
+        // 端末の中で見つかった下書きでは聞かない。前の2つの組は止める（同じ下書きを先に「見つからない」と書くと、found が探さない。
+        // 本物のアプリでは同時に2つは動かない）
+        kit.finder.userChanged(to: nil)
+        silent.finder.userChanged(to: nil)
         let found = try launch(text: { "伊良部大橋" })
         try await settle(found)
         await found.offer.listOpened()
