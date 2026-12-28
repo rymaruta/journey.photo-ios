@@ -297,6 +297,7 @@ struct MyPageView: View {
             frontSettle = nil
             front.disappear()
             isOnScreen = false
+            tabRouter.myPageRootOnScreen = false
         }
     }
 
@@ -381,6 +382,7 @@ struct MyPageView: View {
     /// 前面確定後: 写し・保存 ID・必要なら読み直し
     private func landOnScreen(reload: Bool) {
         isOnScreen = true
+        tabRouter.myPageRootOnScreen = true
         // 詳細でしおりを外したぶん・ブロック／通報したぶんは、戻ってきたこの時点で落とす
         refreshSavedIds()
         dropped = hidden.snapshot

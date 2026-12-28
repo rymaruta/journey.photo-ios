@@ -52,9 +52,11 @@ struct RootView: View {
     @State private var mapStackId = 0
     /// 探すの札の積み重ねの番号（人が替わったときに替える・`TabRouter.resetsStack`）
     @State private var searchStackId = 0
-    /// 探すと地図に積んである画面を開いた人（`TabRouter.stackOwner`）
+    /// マイページの積み重ねの番号（同じ・`TabRouter.resetsStack`）
+    @State private var myPageStackId = 0
+    /// 札に積んである画面を開いた人（`TabRouter.stackOwner`）
     @State private var stackOwner: String?
-    /// ホームの積み重ねを根まで戻すときに替える（`TabRouter.takeHomeRootReset`）
+    /// ホームの積み重ねを根まで戻すときに替える（`TabRouter.takeHomeRootReset`・`resetsStack`）
     @State private var homeStackId = 0
     @State private var unread = 0
     /// 留守の間に届いたもの（`AwayDigest`・頁32 下の案5）。ホームの上に1回だけ出す札
@@ -1894,6 +1896,7 @@ struct RootView: View {
                 MyPageView()
                     .perfMark("tab.mypage.appear")
             }
+            .id(myPageStackId)
             .tint(WebTheme.foreground)
             .tabItem { Label(Labels.Navigation.mypage, systemImage: "person") }
             .tag(Tab.mypage)
@@ -1921,10 +1924,19 @@ struct RootView: View {
             if previous != nil { cancelActivityWait() }
             // 積んである画面に、前の人あての写真を残さない
             let owner = previous ?? stackOwner, byExpiry = auth.signedOutByExpiry
-            if TabRouter.resetsStack(owner: owner, to: userId, byExpiry: byExpiry,
-                                     rootOnScreen: tabRouter.searchRootOnScreen) { searchStackId += 1 }
-            if TabRouter.resetsStack(owner: owner, to: userId, byExpiry: byExpiry,
-                                     rootOnScreen: tabRouter.mapRootOnScreen) { mapStackId += 1 }
+            func resets(rootOnScreen: Bool) -> Bool {
+                TabRouter.resetsStack(owner: owner, to: userId, byExpiry: byExpiry, rootOnScreen: rootOnScreen)
+            }
+            if resets(rootOnScreen: tabRouter.searchRootOnScreen) { searchStackId += 1 }
+            if resets(rootOnScreen: tabRouter.mapRootOnScreen) { mapStackId += 1 }
+            if resets(rootOnScreen: tabRouter.myPageRootOnScreen) { myPageStackId += 1 }
+            if resets(rootOnScreen: tabRouter.homeRootOnScreen) {
+                Task {
+                    // ホームは作り直すとすぐ一覧を読むので、前の人の口が外れてから
+                    if userId == nil { await environment.gallery.previousRestrictedLoaderGone() }
+                    homeStackId += 1
+                }
+            }
             stackOwner = TabRouter.stackOwner(owner, to: userId, byExpiry: byExpiry)
             awayDigest = nil
             // ホームの「登録するとできること」の札から入った人は、押した札の画面へ進む

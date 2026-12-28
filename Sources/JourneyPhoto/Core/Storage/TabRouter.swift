@@ -167,7 +167,7 @@ final class TabRouter: ObservableObject {
         hasQuery && mapSelected && !rootOnScreen
     }
 
-    /// **ログアウトや人の切り替えで、札（探す、地図）の積み重ねを根から作り直すか**（2026-12-28）。
+    /// **ログアウトや人の切り替えで、札（ホーム、探す、地図、マイページ）の積み重ねを根から作り直すか**（2026-12-28）。
     /// 公開範囲を絞った写真を人の替わり目に読み直すのは札の根だけで、上に画面を積んでいる間は止まっている。
     /// 積んだ2段目、3段目には、根へ戻るまで前の人あての写真が残っていた。
     /// - 根が見えている回は作り直さない（根が自分で読み直す）
@@ -277,6 +277,10 @@ final class TabRouter: ObservableObject {
     /// `onDisappear` で書く。**詳細を積んだまま押した1回目は iOS が根へ戻すだけ**で、字を打つのは次の1回
     /// （`mapRootOnScreen` と同じく、押した瞬間に見る）
     var searchRootOnScreen = false
+
+    /// ホームとマイページの一番上の画面が前に出ているか（`searchRootOnScreen` と同じ所で書く・`resetsStack`）
+    var homeRootOnScreen = false
+    var myPageRootOnScreen = false
 
     /// **下の「投稿」から出した写真・ストーリーの画面を閉じた回数。**
     ///
