@@ -125,23 +125,7 @@ struct PlaceSpotListView: View {
         .webScreen()
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            // 題は中身の頭に大きく出す（案の模型）。上の帯には出さない（戻るの字と読み上げには `navigationTitle` を使う）
-            ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button { openMap(list.rows) } label: {
-                    Text(L("地図で見る", "Map"))
-                        .font(JPFont.footnote)
-                        .foregroundStyle(WebTheme.text2)
-                        .frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .disabled(list.rows.isEmpty)
-                .opacity(list.rows.isEmpty ? 0.4 : 1)
-                .accessibilityIdentifier("placeList.map")
-            }
-        }
+        .modifier(PlaceListBar(canMap: !list.rows.isEmpty) { openMap(list.rows) })
         .modifier(destinations)
         .viewTypeBoundary()
         .onAppear(perform: prepare)
@@ -738,6 +722,36 @@ private struct PlaceListDestinations<Page: View, Map: View>: ViewModifier {
             content.navigationDestination(isPresented: $legacyShowMap) { legacyMap() }
         } else {
             content.navigationDestination(item: $opened) { page($0) }
+        }
+    }
+}
+
+/// 上の帯（測り用の枝だけ: 付けない形と切り替える）
+private struct PlaceListBar: ViewModifier {
+    let canMap: Bool
+    let openMap: () -> Void
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if PlaceListProbe.noToolbar {
+            content
+        } else {
+            content.toolbar {
+                ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(action: openMap) {
+                        Text(L("地図で見る", "Map"))
+                            .font(JPFont.footnote)
+                            .foregroundStyle(WebTheme.text2)
+                            .frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!canMap)
+                    .opacity(canMap ? 1 : 0.4)
+                    .accessibilityIdentifier("placeList.map")
+                }
+            }
         }
     }
 }

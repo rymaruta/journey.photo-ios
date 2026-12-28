@@ -23,10 +23,12 @@ enum PerfChangeLog {
     static func note<V: View>(_ type: V.Type) {
         guard PerfRecorder.shared.isEnabled else { return }
         // 測り用の枝だけ: `_printChanges` は標準出力の管が詰まると主スレッドを待たせる（run 52164897440 の周2）ので使わない。
-        // 回数と、頁を開いたあとの分だけ `_logChanges`（待たせないログ）を残す
+        // 回数と、頁を開いたあとの分だけ `_printChanges` をファイルに残す（`start`）
         let name = "\(type)"
         PlaceListProbe.shared.hit("b.\(name)")
-        if PlaceListProbe.shared.shouldLog(name), #available(iOS 17.1, *) { V._logChanges() }
+        #if DEBUG
+        if PlaceListProbe.shared.shouldLog(name) { _ = V._printChanges() }
+        #endif
     }
 
     /// `.equatable()` の `==` が「違う」と答えたとき、**渡された値のどれが違ったか**を `chg.<画面>.neq.<値>` で数える
@@ -88,8 +90,18 @@ enum PerfChangeLog {
 
     /// 標準出力を読み始める（`PerfStallWatcher.start` から・主スレッド）
     static func start() {
-        guard PerfRecorder.shared.isEnabled, !started, PlaceListProbe.usesPipe else { return }
+        guard PerfRecorder.shared.isEnabled, !started else { return }
         started = true
+        guard PlaceListProbe.usesPipe else {
+            // 標準出力をファイルにつなぎ替える（書く側は待たない）
+            fflush(stdout)
+            let file = open(PlaceListProbe.changesFile, O_WRONLY | O_CREAT | O_TRUNC, 0o644)
+            guard file >= 0 else { return }
+            setvbuf(stdout, nil, _IOLBF, 0)
+            dup2(file, STDOUT_FILENO)
+            close(file)
+            return
+        }
         var fds: [Int32] = [0, 0]
         guard pipe(&fds) == 0 else { return }
         let original = dup(STDOUT_FILENO)

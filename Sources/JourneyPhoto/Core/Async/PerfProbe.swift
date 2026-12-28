@@ -2,7 +2,6 @@ import Foundation
 import SwiftUI
 #if os(iOS)
 import Combine
-import OSLog
 #endif
 
 /// 札 #435（起動直後に操作が効かない／ホームに戻される）と #429（アプリの重さ）の**原因を数で取る記録**
@@ -434,6 +433,18 @@ final class PlaceListProbe: @unchecked Sendable {
         #endif
     }()
 
+    /// `-JPPlaceListNoToolbar YES`: 一覧の上の帯（`.toolbar`）を付けない形で描く
+    static let noToolbar: Bool = {
+        #if DEBUG
+        return UserDefaults.standard.bool(forKey: "JPPlaceListNoToolbar")
+        #else
+        return false
+        #endif
+    }()
+
+    /// `_printChanges` の行の置き場。管ではなくファイルなので、読む側が遅れても主スレッドを待たせない
+    static let changesFile = NSTemporaryDirectory() + "place-list-changes.txt"
+
     private let lock = NSLock()
     private var names: [String] = []
     private var counts: [String: (count: Int, firstMs: Int)] = [:]
@@ -512,29 +523,17 @@ final class PlaceListProbe: @unchecked Sendable {
         lock.unlock()
     }
 
-    /// `_logChanges` の行を読み、`l.<画面>.<理由>` に数える
+    /// `_printChanges` の行を読み、`l.<画面>.<理由>` に数える
     private func readLog() {
-        lock.lock()
-        let from = openedAt ?? Date()
-        lock.unlock()
+        fflush(stdout)
         var found: [String: Int] = [:]
-        do {
-            let store = try OSLogStore(scope: .currentProcessIdentifier)
-            let entries = try store.getEntries(at: store.position(date: from.addingTimeInterval(-1)),
-                                               matching: NSPredicate(format: "subsystem == %@", "com.apple.SwiftUI"))
-            var odd = 0
-            for entry in entries {
-                let text = entry.composedMessage
-                let keys = PerfChangeLog.keys(fromLine: text)
-                for key in keys { found["l." + key.dropFirst(4), default: 0] += 1 }
-                if keys.isEmpty, odd < 5 {
-                    odd += 1
-                    found["l.読めない行." + String(text.prefix(60).map { $0.isLetter || $0.isNumber || $0 == "." || $0 == "_" ? $0 : "_" }), default: 0] += 1
-                }
+        if let data = FileManager.default.contents(atPath: Self.changesFile) {
+            for line in String(decoding: data, as: UTF8.self).split(separator: "\n") {
+                for key in PerfChangeLog.keys(fromLine: String(line)) { found["l." + key.dropFirst(4), default: 0] += 1 }
             }
-            found["logRead", default: 0] += 1
-        } catch {
-            found["logFailed", default: 0] += 1
+            found["logRead"] = 1
+        } else {
+            found["logFailed"] = 1
         }
         lock.lock()
         reasons = found
