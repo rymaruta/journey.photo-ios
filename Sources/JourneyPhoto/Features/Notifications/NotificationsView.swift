@@ -24,7 +24,7 @@ struct NotificationsView: View {
     @StateObject private var model = NotificationsViewModel()
     @State private var filter: NotificationFilter = .all
     /// 写真の「一緒に行った人」の確認待ち（最高の案 21h・`CompanionRequestsSection`）
-    @State private var companionRequests: [CompanionService.Request] = []
+    @StateObject private var companions = CompanionRequestsModel()
     /// 押した先。**行を `NavigationLink` で包まない**——行の中にアイコンの
     /// ボタン（プロフィール）とフォローバックが並ぶので、包むと
     /// リンクの中にボタンが入れ子になり、押した所によって二重に遷移したり、
@@ -61,10 +61,9 @@ struct NotificationsView: View {
             route = nil
             mentionedStory = nil
         }
-        // 写真の「一緒に行った人」の確認待ち（最高の案 21h）。読めなければ出さない（一覧の本体は止めない）
-        .task(id: auth.userId ?? "") {
-            companionRequests = auth.userId == nil ? [] : ((try? await environment.companions.requests()) ?? [])
-        }
+        // 写真の「一緒に行った人」の確認待ち（最高の案 21h）。開いたとき、人が替わったとき、通知を押したときに読む
+        // （引っぱったときは `reload`）。一覧の本体とは別に読み、どちらも相手を待たない
+        .task(id: "\(auth.userId ?? "")#\(router.openActivityRequests)") { await loadCompanionRequests() }
         .navigationTitle(L("お知らせ", "Activity"))
         // 題は上のバーの真ん中に 17 の太字（板 Notifications の見出し・板 02 の Headline「ナビ、シートの題」）。
         // 2026-11-13 デザインの点検: 表示の形を決めておらず、シートの中で標準の大きい見出し（34 のゴシックの太字）が
@@ -82,6 +81,21 @@ struct NotificationsView: View {
                 .accessibilityIdentifier("notifications.settings")
             }
         }
+    }
+
+    private func loadCompanionRequests() async {
+        // 「はじめてのいいね」の見本はサーバーに何も送らない
+        guard !PreviewSession.opensFirstReaction else { return }
+        await companions.load(viewerId: auth.userId) { try await environment.companions.requests() }
+    }
+
+    /// 引っぱったとき、一覧の「もう一度」を押したとき。お知らせの一覧と確認待ちを一緒に読み直す
+    private func reload() async {
+        async let requests: Void = loadCompanionRequests()
+        if await model.load(environment: environment, viewerId: auth.userId, refreshing: true) {
+            await push.clearBadge(keepingMessages: messagesUnread)
+        }
+        await requests
     }
 
     /// アイコンの数字に残すメッセージの未読会話（お知らせを読んでも 0 にしない）
@@ -234,6 +248,12 @@ struct NotificationsView: View {
     private var list: some View {
         // 出す行は1回だけ絞る（空かどうかと並べる所の両方で使う・2026-12-13 軽量化・札 #899）
         let rows = shownRows
+        let requests = companions.visible(blocked: hidden.blockedUserIds)
+        // 一覧も読めなかった回は、一覧の「もう一度」が両方を読み直すので、失敗を2つ並べない
+        let requestsFailed = Self.showsRequestsFailure(requests: companions.state, listFailed: model.errorMessage != nil,
+                                                       listLoading: model.isLoading, hasRows: !model.rows.isEmpty)
+        let area = Self.emptyArea(isTotal: Self.emptyIsTotal(rows: model.rows, blocked: hidden.blockedUserIds),
+                                  hasRequests: !requests.isEmpty, requests: companions.state)
         return List {
             // 届かない端末では一覧のいちばん上で言う（決まりは `ActivityPushBanner`・2026-10-11）
             if let banner = ActivityPushBanner.state(permission: push.permission) {
@@ -247,10 +267,11 @@ struct NotificationsView: View {
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
                 .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
-            // 写真の「一緒に行った人」の確認待ち（最高の案 21h）。あるときだけ出し、その場で認める、断るができる
+            // 写真の「一緒に行った人」の確認待ち（最高の案 21h）。その場で認める、断るができる
             // お知らせを開いたまま、その人をブロックして戻ったときも外す（一覧の行と同じく描くたびに絞る）
-            if companionRequests.contains(where: { !hidden.blockedUserIds.contains($0.owner.uid) }) {
-                CompanionRequestsSection(requests: $companionRequests, blocked: hidden.blockedUserIds)
+            if !requests.isEmpty || requestsFailed {
+                CompanionRequestsSection(model: companions, requests: requests, showsFailure: requestsFailed,
+                                         onRetry: { Task { await loadCompanionRequests() } })
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
                     .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
@@ -260,21 +281,18 @@ struct NotificationsView: View {
             // 以前は赤い字だけだった——読めないのは人の誤りではなく、危険の色は使わない
             if let message = model.errorMessage {
                 ErrorBanner(message: message, isBusy: model.isLoading) {
-                    Task {
-                        if await model.load(environment: environment, viewerId: auth.userId, refreshing: true) {
-                            await push.clearBadge(keepingMessages: messagesUnread)
-                        }
-                    }
+                    Task { await reload() }
                 }
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
-            } else if model.rows.isEmpty && model.isLoading {
+            } else if (model.rows.isEmpty && model.isLoading) || (rows.isEmpty && area == .skeleton) {
+                // 一覧のあとに確認待ちを待つ間も同じ枝で描く（枝を分けると、骨格が一度消えてまた出る）
                 // 中身と同じ形の灰の骨格（0.3 秒より早ければ出さない）。
                 // 2026-11-12 判断（第2章）: 2本の線ではなくお知らせの行の形（顔 44・2 行の字・右に小さな写真）
                 JPLoadingState(kind: .personRows(trailing: .thumb))
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
-            } else if rows.isEmpty && !model.isLoading {
+            } else if rows.isEmpty && !model.isLoading && area == .message {
                 emptyState
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
@@ -353,11 +371,7 @@ struct NotificationsView: View {
         .onDisappear { model.cancelFinding() }
         // 許可の段階をまだ読んでいなければ読む（帯を出すか決める。前面に戻ったときは `PushCenter.use` が読み直す）
         .task { if push.permission == .unknown { await push.refreshAuthorization() } }
-        .refreshable {
-            if await model.load(environment: environment, viewerId: auth.userId, refreshing: true) {
-                await push.clearBadge(keepingMessages: messagesUnread)
-            }
-        }
+        .refreshable { await reload() }
     }
 }
 
@@ -393,6 +407,29 @@ extension NotificationsView {
     /// ——全部ブロックした人の行だったのに「『すべて』に戻すと…」と言わない
     nonisolated static func emptyIsTotal(rows: [AppNotification], blocked: Set<String>) -> Bool {
         BlockFilter.notifications(rows, blocked: blocked).filter { !$0.isInMessages }.isEmpty
+    }
+
+    /// 確認待ちの「読み込めませんでした」の1行を出すか。**読み直している間も消さない**（消すと、下の行が詰まってまた下がる）。
+    /// 一覧をまだ読めていない間は、先にこの1行だけを出さない（一覧も失敗したら、一覧の側の1つに替わるため）
+    nonisolated static func showsRequestsFailure(requests: CompanionRequestsModel.State, listFailed: Bool,
+                                                 listLoading: Bool, hasRows: Bool) -> Bool {
+        requests == .failed && !listFailed && !(listLoading && !hasRows)
+    }
+
+    /// お知らせの行が無いときに、一覧の場所へ出す物
+    enum EmptyArea: Equatable { case message, skeleton, nothing }
+
+    /// 「まだお知らせはありません」は、確認待ちも無いと分かってから出す。確認待ちがある間と、読めていない間は言わない。
+    /// 種類で絞って0件の「この種類のお知らせはありません」は、確認待ちに関わらず出す
+    nonisolated static func emptyArea(isTotal: Bool, hasRequests: Bool,
+                                      requests: CompanionRequestsModel.State) -> EmptyArea {
+        guard isTotal else { return .message }
+        if hasRequests { return .nothing }
+        switch requests {
+        case .unread: return .skeleton
+        case .loaded: return .message
+        case .failed: return .nothing
+        }
     }
 
     /// 押したプッシュの行き先を開くか（2026-10-16 判断）。**送り手をブロックしていたら開かない**——

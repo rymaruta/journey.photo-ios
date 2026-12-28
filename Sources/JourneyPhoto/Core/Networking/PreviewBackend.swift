@@ -392,6 +392,10 @@ enum PreviewBackend {
         case ("PUT", let p) where commentNotice && p == ["user", "notifications"]:
             return .json([:])
 
+        // 「一緒に行った人の確認」はいつも0件（お知らせの画面が必ず読む。答えないと、読めなかった1行が出る）
+        case ("GET", let p) where p == ["user", "companions", "requests"]:
+            return .json(["requests": [Any]()])
+
         // 投稿（置き場をもらう → 本体を置く → 1行作る）
         case ("POST", let p) where p == ["upload", "presigned-url"]:
             let name = (json["fileName"] as? String) ?? "photo.jpg"

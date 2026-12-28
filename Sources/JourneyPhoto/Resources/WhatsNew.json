@@ -2,6 +2,34 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.7.2",
+      "date": "2026-12-29",
+      "items": [
+        {
+          "symbol": "checkmark.circle",
+          "title": {
+            "ja": "選んでいる写真が途中で消えないように",
+            "en": "Your photo picks stay put"
+          },
+          "detail": {
+            "ja": "投稿やストーリーで写真を何枚か選んでいるときは、左右にスワイプしても、選んだ写真が消えません。",
+            "en": "While you're picking several photos for a post or story, swiping sideways no longer clears them."
+          }
+        },
+        {
+          "symbol": "person.2",
+          "title": {
+            "ja": "一緒に行った人の確認を見落とさないように",
+            "en": "Don't miss companion requests"
+          },
+          "detail": {
+            "ja": "お知らせを引っぱると、一緒に行った人の確認も読み直します。読み込めなかったときは、その場でもう一度試せます。",
+            "en": "Pull down in Activity to refresh requests from people who added you to their photos. If they don't load, you can try again right there."
+          }
+        }
+      ]
+    },
+    {
       "version": "1.7.1",
       "date": "2026-12-29",
       "items": [

@@ -73,6 +73,8 @@ struct UploadView: View {
     @State private var loadingAssetId: String?
     /// 許可の無い人の埋め込みの写真選びで選んだもの（「次へ（N枚）」で読み込む）
     @State private var systemPicks: [PhotosPickerItem] = []
+    /// 埋め込みの写真選びの「次へ」を押してから、読み込みが始まるまでの間（選んでいる最中として扱う・`pickingPhotos`）
+    @State private var startingSystemPicks = false
     /// 下書き・送れなかった投稿を戻している途中（戻し始める前の一瞬に一覧が出ないように）
     @State private var openingRestore = false
     /// 投稿の入口（下の「投稿」）の中で開いたか。中なら一覧に「旅の写真から」「構図」の入口を出す
@@ -810,6 +812,13 @@ struct UploadView: View {
         auth.userId == nil || libraryStage
     }
 
+    /// 写真を選んでいる最中か（この間は「投稿 | ストーリー」を出さず、ほかの入口も押せない。替えると選んだ写真が全部消える）
+    private var pickingPhotos: Bool {
+        guard auth.userId != nil, libraryStage else { return false }
+        return CreateFlowRules.picking(marking: libraryGridShown ? librarySelecting : (!systemPicks.isEmpty || startingSystemPicks),
+                                       loading: model.isLoadingPicked, singleTap: loadingAssetId != nil)
+    }
+
     /// 一覧の段。上に見出しの行（閉じる・新規投稿・アルバム・選択）、入口のチップ（旅の写真から・下書き）、
     /// 許可の段に合わせて一覧か埋め込みの写真選び、下に知らせと「次へ（N枚）」
     private var libraryStageView: some View {
@@ -836,7 +845,8 @@ struct UploadView: View {
                               onTrip: { chooseFlowEntry(.trip) },
                               tripDrafts: tripDrafts,
                               onTripDraft: { if !model.isLoadingPicked { reviewingDraft = $0 } },
-                              onDrafts: { openDraftList(tidying: false) })
+                              onDrafts: { openDraftList(tidying: false) },
+                              enabled: !pickingPhotos)
             switch libraryFeed.content {
             case .grid(let limited):
                 if limited {
@@ -859,7 +869,7 @@ struct UploadView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             case .systemPicker(let offer):
                 if let offer {
-                    LibraryAccessRows.offer(offer, idPrefix: "post.library",
+                    LibraryAccessRows.offer(offer, idPrefix: "post.library", enabled: !pickingPhotos,
                                             onAsk: { Task { await libraryFeed.requestAccess() } },
                                             onSettings: {
                                                 if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
@@ -883,6 +893,7 @@ struct UploadView: View {
         }
         .viewTypeBoundary()
         .background { WebTheme.background.ignoresSafeArea() }
+        .modifier(CreateFlowPickingNote(picking: pickingPhotos, sender: .post))
         .modifier(TripDraftWatch(active: createFlow != nil, userId: auth.userId, drafts: $tripDrafts))
         // 旅の下書きの見直し（ホームの札と同じ画面）。戻れば写真の一覧、載せればそのまま投稿の欄へ
         .fullScreenCover(item: $reviewingDraft, onDismiss: loadPickedDraft) { draft in
@@ -948,8 +959,11 @@ struct UploadView: View {
                             }
                         } else {
                             // 埋め込みの写真選びの分は、今の読み込みの道（`pickerItems`）へ渡す
+                            // 読み込みは次の回に始まる。それまで「投稿 | ストーリー」を一瞬出さない
+                            startingSystemPicks = true
                             model.pickerItems = systemPicks
                             systemPicks = []
+                            Task { startingSystemPicks = false }
                         }
                     } label: {
                         Group {
