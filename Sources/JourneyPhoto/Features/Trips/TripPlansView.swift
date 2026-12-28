@@ -455,7 +455,7 @@ struct TripPlansView: View {
     private var planList: some View {
         switch shownStatus {
         case .loading:
-            if !savedFirst { JPLoadingState(kind: .rows) }
+            if !savedFirst { JPLoadingState(kind: .tripPlans) }
         case .failed:
             // 保存した旅が無いときは、一覧の入る所の真ん中に理由と「もう一度」。**赤にしない**——読めないのは人の誤りではない
             if !savedFirst {

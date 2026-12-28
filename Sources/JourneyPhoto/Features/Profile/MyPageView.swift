@@ -960,7 +960,7 @@ struct MyPageView: View {
             switch emptyState {
             case .loading:
                 // v2: 読み込みは中身と同じ形の骨格（0.3 秒より早ければ出さない）
-                JPLoadingState(kind: .grid)
+                JPLoadingState(kind: .photoGrid(count: 9, aspect: ProfileV2.gridAspect))
             case .none:
                 // 2026-10-16: 保存は写真の詳細のしおりから。写真に出会う所（ホーム）へ1手
                 EmptyState(icon: "bookmark", title: MyPageEmpty.savedTitle, message: MyPageEmpty.savedMessage,
@@ -1589,6 +1589,9 @@ struct MyPageView: View {
                        actionTitle: MyPageEmpty.postTitle, actionIdentifier: "mypage.emptyPost") {
                 tabRouter.openPost(.photo)
             }
+        } else if model.photos.isEmpty && model.isLoading {
+            // はじめの読み込み: 格子と同じ形の骨組み（何も無い所へ、あとから写真が現れないように）
+            JPLoadingState(kind: .photoGrid(count: 9, aspect: ProfileV2.gridAspect))
         } else {
             let multiple = tabMemo.multiPhotoIds(model.photos)
             LazyVGrid(columns: columns, spacing: ProfileV2.gridSpacing) {

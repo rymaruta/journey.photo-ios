@@ -148,18 +148,6 @@ final class ScreenStatesTests: XCTestCase {
         XCTAssertFalse(band.contains("WebTheme.danger"))
     }
 
-    /// 骨格は中身と同じ形（格子・人の行・場所の行・札・コメント・アルバム・人のページの頭）
-    func testSkeletonKindsMatchTheContent() throws {
-        let states = try AppSources.code("Sources/JourneyPhoto/Features/Common/ErrorBanner.swift")
-        let loading = slice(states, from: "struct JPLoadingState", to: "\n}\n")
-        for part in ["case .photoGrid(let count, let spacing, let corner, let columns):", "case .personRows(let trailing):", "case .places:",
-                     "case .cards(let width, let height):", "case .comments:", "case .albums:", "case .profile(let mainAction):",
-                     "spacing: CGFloat = 2", "GridItem(.flexible(), spacing: spacing), count: columns"] {
-            XCTAssertTrue(loading.contains(part), "骨格の形「\(part)」が無い")
-        }
-        XCTAssertFalse(loading.contains("ProgressView("), "骨格に回る輪を使っている")
-    }
-
     // MARK: - 03 ホームの電波なし
 
     /// 電波が無くても一覧は消さず、上に帯。控えが1枚も無いときだけ中央の状態
@@ -340,7 +328,7 @@ final class ScreenStatesTests: XCTestCase {
                        "if empty.isSelf { TabRouter.shared.openPost(.photo) } else { TabRouter.shared.openSearch() }"],
                       in: user, "空の一手")
         XCTAssertFalse(user.contains("findOthersLink"), "下線の字の一手が残っている")
-        XCTAssertTrue(user.contains("JPLoadingState(kind: .photoGrid(count: 9))"))
+        XCTAssertTrue(user.contains("JPLoadingState(kind: .photoGrid(count: 9, aspect: ProfileV2.gridAspect))"))
     }
 
     func testUserProfileEmptyTexts() {

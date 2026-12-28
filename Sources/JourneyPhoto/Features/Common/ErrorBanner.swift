@@ -449,8 +449,9 @@ struct JPStateBand: View {
 struct JPLoadingState: View {
     enum Kind: Equatable {
         case grid, rows, people, bubbles
-        /// 写真の格子だけ（正方形）。3 列、すき間 2、角なしが既定（旅の下書きの見直しは束の縁のぶん広く角を丸め、カバーの候補は 4 列）
-        case photoGrid(count: Int, spacing: CGFloat = 2, corner: CGFloat = 0, columns: Int = 3)
+        /// 写真の格子だけ。3 列、すき間 2、角なし、正方形が既定（旅の下書きの見直しは束の縁のぶん広く角を丸め、カバーの候補は 4 列、
+        /// マイページと人のページは縦長 `ProfileV2.gridAspect`）
+        case photoGrid(count: Int, spacing: CGFloat = 2, corner: CGFloat = 0, columns: Int = 3, aspect: CGFloat = 1)
         /// 人の行（顔 44・2 行の字・行 72）。右に何を置くか
         case personRows(trailing: PersonTrailing)
         /// 場所の行（写真 56・角 10・2 行の字・行 76）
@@ -466,6 +467,8 @@ struct JPLoadingState: View {
         /// 人のページとマイページの頭（顔 88 と数の3列、名前、「@ユーザー名」、ひとこと）。`mainAction` は幅いっぱいの
         /// 「フォローする」の場所も取るか。下の札の行と格子は画面がそのまま出す（格子は `photoGrid`）
         case profile(mainAction: Bool)
+        /// 旅行プランの一覧の札（写真の枠 64、題と期間の2行。`TripPlansView` の札と同じ面）
+        case tripPlans
     }
 
     /// 人の行の右の形
@@ -528,8 +531,8 @@ struct JPLoadingState: View {
             bubbles.viewTypeBoundary()
         case .grid, .rows:
             gridOrRows.viewTypeBoundary()
-        case .photoGrid(let count, let spacing, let corner, let columns):
-            photoGrid(count, spacing: spacing, corner: corner, columns: columns).viewTypeBoundary()
+        case .photoGrid(let count, let spacing, let corner, let columns, let aspect):
+            photoGrid(count, spacing: spacing, corner: corner, columns: columns, aspect: aspect).viewTypeBoundary()
         case .personRows(let trailing):
             personRows(trailing).viewTypeBoundary()
         case .places:
@@ -544,6 +547,8 @@ struct JPLoadingState: View {
             albums.viewTypeBoundary()
         case .profile(let mainAction):
             profile(mainAction: mainAction).viewTypeBoundary()
+        case .tripPlans:
+            tripPlans.viewTypeBoundary()
         }
     }
 
@@ -596,11 +601,12 @@ struct JPLoadingState: View {
         .padding(.vertical, JPSpace.m)
     }
 
-    /// 写真の格子（正方形。既定は 3 列、すき間 2、角なし）
-    private func photoGrid(_ count: Int, spacing: CGFloat = 2, corner: CGFloat = 0, columns: Int = 3) -> some View {
+    /// 写真の格子（既定は 3 列、すき間 2、角なし、正方形）
+    private func photoGrid(_ count: Int, spacing: CGFloat = 2, corner: CGFloat = 0, columns: Int = 3,
+                           aspect: CGFloat = 1) -> some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: spacing), count: columns), spacing: spacing) {
             ForEach(0..<count, id: \.self) { _ in
-                RoundedRectangle(cornerRadius: corner).fill(bone).aspectRatio(1, contentMode: .fit)
+                RoundedRectangle(cornerRadius: corner).fill(bone).aspectRatio(aspect, contentMode: .fit)
             }
         }
     }
@@ -714,6 +720,24 @@ struct JPLoadingState: View {
         .padding(.vertical, JPSpace.s)
     }
 
+    /// 旅行プランの札（`TripPlansView.card` と同じ枠、同じ行の高さ）
+    private var tripPlans: some View {
+        VStack(spacing: 10) {
+            ForEach([CGFloat(150), 180, 130], id: \.self) { width in
+                HStack(spacing: 14) {
+                    RoundedRectangle(cornerRadius: JPRadius.field).fill(bone)
+                        .frame(width: TripStyle.planThumb, height: TripStyle.planThumb)
+                    VStack(alignment: .leading, spacing: 3) {
+                        JPTextBone(font: JPFont.rowTitle, width: width)
+                        JPTextBone(font: JPFont.meta, width: 160)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .tripPlanCard()
+            }
+        }
+    }
+
     /// 本物の頭（`UserProfileView.header`）と同じ場所、同じ大きさ。読み終えても並びが動かない
     private func profile(mainAction: Bool) -> some View {
         VStack(alignment: .leading, spacing: JPSpace.s) {
@@ -722,28 +746,27 @@ struct JPLoadingState: View {
             } stats: {
                 ProfileStatColumns {
                     ForEach(0..<3, id: \.self) { column in
-                        VStack(alignment: .leading, spacing: 6) {
-                            block(column == 1 ? 52 : 40, 18)
-                            block(column == 0 ? 28 : 56, 12)
+                        VStack(alignment: .leading, spacing: 2) {
+                            JPTextBone(font: JPFont.statNumber, width: column == 1 ? 52 : 40)
+                            JPTextBone(font: JPFont.caption, width: column == 0 ? 28 : 56)
                         }
                         .frame(maxWidth: .infinity, minHeight: WebTheme.minTapTarget, alignment: .leading)
                     }
                 }
             }
-            VStack(alignment: .leading, spacing: 10) {
-                block(148, 24)
-                    .frame(height: 32)
-                block(132, 13)
+            VStack(alignment: .leading, spacing: JPSpace.xxs) {
+                JPTextBone(font: JPFont.screenTitle, width: 148)
+                JPTextBone(font: JPFont.footnote, width: 132)
             }
             if mainAction {
                 Capsule().fill(bone).frame(maxWidth: .infinity)
                     .frame(height: JPHeight.primaryButton)
                     .padding(.top, JPSpace.xxs)
             }
-            block(260, 13)
+            JPTextBone(font: JPFont.body, width: 260)
         }
         .padding(.horizontal, JPSpace.gutter)
-        .padding(.vertical, JPSpace.xs)
+        .padding(.top, JPSpace.xs)
     }
 
     /// 型の境目で切った段と部品の、具体的な型（`GalleryView.typeSegments` に並べて `ScreenTypeStackTests` が深さを測る）
@@ -766,6 +789,7 @@ struct JPLoadingState: View {
             ("JPLoadingState.comments", D.type { (v: V) in v.comments }),
             ("JPLoadingState.albums", D.type { (v: V) in v.albums }),
             ("JPLoadingState.profile", D.type { (v: V, on: Bool) in v.profile(mainAction: on) }),
+            ("JPLoadingState.tripPlans", D.type { (v: V) in v.tripPlans }),
         ]
     }
 
@@ -786,5 +810,25 @@ struct JPLoadingState: View {
                 .frame(width: proxy.size.width * widthRatio, height: height)
         }
         .frame(height: height)
+    }
+}
+
+/// 字の1行ぶんの骨組み。**高さは本物の字と同じ**（見えない1字で取る）ので、字に替わっても下が動かない。
+/// 字の大きさの設定にもそのまま付いていく
+struct JPTextBone: View {
+    let font: Font
+    let width: CGFloat
+
+    var body: some View {
+        Text(verbatim: "0")
+            .font(font)
+            .lineLimit(1)
+            .hidden()
+            .frame(width: width, alignment: .leading)
+            .overlay {
+                RoundedRectangle(cornerRadius: JPRadius.xs).fill(WebTheme.surface4)
+                    .padding(.vertical, 2)
+            }
+            .accessibilityHidden(true)
     }
 }

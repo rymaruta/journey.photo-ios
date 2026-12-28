@@ -425,8 +425,8 @@ struct UserProfileView: View {
             }
         case .loading:
             // 🔴 地図の札でも、読み込み中に「撮影地の分かる写真がありません」と言わない。
-            // 2026-11-12 判断（第2章）: 字の線は付けず格子だけ（格子と同じ形）
-            JPLoadingState(kind: .photoGrid(count: 9))
+            // 2026-11-12 判断（第2章）: 字の線は付けず格子だけ（格子と同じ縦長の形）
+            JPLoadingState(kind: .photoGrid(count: 9, aspect: ProfileV2.gridAspect))
         case .empty:
             // 全部通報して戻った回も、白紙にせず案内を出す。
             // 2026-11-12 判断（第2章「画面の状態とそろえ」）: 空の一手も**ほかの画面と同じボタン1つ**
