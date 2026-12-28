@@ -57,9 +57,17 @@ final class TripPlanMemory: ObservableObject {
     }
 
     /// 読み直さなくてよいか。ほかの画面で旅行プランを書き換えていたら（`revision` が進んでいたら）読み直す
-    func isFresh(revision: Int, now: Date = Date()) -> Bool {
+    func isFresh(revision: Int, within seconds: TimeInterval = TripPlanMemory.freshSeconds, now: Date = Date()) -> Bool {
         guard plans != nil, let readAt, readRevision == revision else { return false }
-        return now.timeIntervalSince(readAt) < Self.freshSeconds
+        return now.timeIntervalSince(readAt) < seconds
+    }
+
+    /// この間に「1つも無い」と読めていれば、マップを開いても旅行プランを聞き直さない（`MapTripPlanCountLoader`）
+    static let noneSeconds: TimeInterval = 600
+
+    /// 旅行プランが1つも無いと、少し前に読めているか。このアプリで作れば控えが替わるので、すぐ false になる
+    func knowsNone(revision: Int, now: Date = Date()) -> Bool {
+        plans?.isEmpty == true && isFresh(revision: revision, within: Self.noneSeconds, now: now)
     }
 
     func clear() {

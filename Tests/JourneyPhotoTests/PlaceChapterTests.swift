@@ -10,12 +10,21 @@ final class PlaceChapterTests: XCTestCase {
     /// 地図の下の行きたい場所の札は、行きたい場所があり、札が出ていないときだけ
     /// （2026-12-11 案4: 地図はいつも出ている。一覧はシートなので切り替えの条件は無くした）
     func testMapWishlistLinkRule() {
-        XCTAssertTrue(MapWishlistLink.shows(wishCount: 3, cardShown: false))
-        XCTAssertFalse(MapWishlistLink.shows(wishCount: 0, cardShown: false), "行きたい場所が無いのに出す")
-        XCTAssertFalse(MapWishlistLink.shows(wishCount: 3, cardShown: true), "札と重なる")
+        XCTAssertTrue(MapWishlistLink.shows(wishCount: 3, hasPlans: false, cardShown: false))
+        XCTAssertTrue(MapWishlistLink.shows(wishCount: 0, hasPlans: true, cardShown: false), "旅行プランがあるのに出ない（札 #874 の1）")
+        XCTAssertFalse(MapWishlistLink.shows(wishCount: 0, hasPlans: false, cardShown: false), "どちらも無いのに出す")
+        XCTAssertFalse(MapWishlistLink.shows(wishCount: 3, hasPlans: true, cardShown: true), "札と重なる")
         // 板 18b（2026-12-20）: 左の口は「行きたい場所 N」だけ（旅行プランは右の口の件数）
         XCTAssertEqual(MapWishlistLink.title(count: 6), L("行きたい場所 6", "Wishlist 6"))
         XCTAssertEqual(MapWishlistLink.wishAccessibility(count: 12), L("行きたい場所 12か所", "Wishlist, 12 places"))
+    }
+
+    /// 行きたい場所も旅行プランも無いと分かっている人には、地図を開くたびに通信させない
+    func testMapReadsPlansOnlyWhenTheyMayExist() {
+        XCTAssertTrue(MapWishlistLink.readsPlans(hasWishes: true, hasPlans: false, knownNone: true), "件数を出す札があるのに読まない")
+        XCTAssertTrue(MapWishlistLink.readsPlans(hasWishes: false, hasPlans: false, knownNone: false), "一度も確かめていない")
+        XCTAssertTrue(MapWishlistLink.readsPlans(hasWishes: false, hasPlans: true, knownNone: true), "消したあとも古い件数の札が残る")
+        XCTAssertFalse(MapWishlistLink.readsPlans(hasWishes: false, hasPlans: false, knownNone: true))
     }
 
     /// 板 18b: 旅行プランの件数は**読めたときだけ数**。読んでいる間は骨組み、読めなかったら「—」（「0」と言い切らない）

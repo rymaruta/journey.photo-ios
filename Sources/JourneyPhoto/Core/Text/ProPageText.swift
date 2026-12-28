@@ -11,7 +11,10 @@ enum ProPageText {
     static var featuresTitle: String { L("Pro で使えるもの", "Included with Pro") }
     static var showTitle: String { L("見せ方", "How you appear") }
 
-    /// AI で旅行プランを作る行（回数は旅行プランの AI のもの。「AI に頼む」の数は読むだけの口が無いので出さない）
+    /// AI に頼む行の値（2026-12-28・札 #874 の4）。残りの回数は読むだけの口が無いので、Pro の1日の回数を出す
+    static var askValue: String { L("1日 \(AskLimits.proDay)回まで", "Up to \(AskLimits.proDay) a day") }
+
+    /// AI で旅行プランを作る行（回数は旅行プランの AI のもの）
     static var aiTripTitle: String { L("AI で旅行プランを作る", "Plan trips with AI") }
 
     /// 「今月 あと 280回」。読めていなければ nil（「0」と言い切らない）

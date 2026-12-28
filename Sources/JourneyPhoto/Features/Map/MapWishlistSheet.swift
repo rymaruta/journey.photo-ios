@@ -218,7 +218,7 @@ struct MapWishlistSheet: View {
 
     private var plansTitle: String {
         if case .known(let n) = MapWishlistLink.planCount(status: plans.status, count: plans.plans.count) {
-            return L("旅行プラン \(n)", "Trip plans \(n)")
+            return MapWishlistLink.planTitle(count: n)
         }
         return L("旅行プラン", "Trip plans")
     }
