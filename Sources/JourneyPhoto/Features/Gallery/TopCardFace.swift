@@ -30,7 +30,7 @@ struct TopCardFace: View {
 
     var body: some View {
         // **v2（2026-10-14・Main の板「上の札を写真つきの横長カードに」）**:
-        // 左に写真（幅 112・札の高さいっぱい・薄めない）、右に 眉（真鍮＋消える線）→ 明朝の題 →
+        // 左に写真（幅 88・札の高さいっぱい・薄めない）、右に 眉（真鍮＋消える線）→ 明朝の題 →
         // 12 の text-2 の一行 → 出典。地は札の面（#0E0E0F）に白 8% の縁・角 16。
         // 以前は写真を右に 35% の薄さで敷き、題は明朝 26 だった。写真を薄めずに置けるので、
         // 字を写真の上に重ねない（真鍮の眉を黒地の上に置ける・CLAUDE.md）
@@ -41,12 +41,12 @@ struct TopCardFace: View {
                 cardPhoto(backdrop: backdrop, backdropURL: backdropURL)
             }
             HStack(alignment: .center, spacing: JPSpace.xs) {
-                VStack(alignment: .leading, spacing: JPSpace.xxs) {
+                VStack(alignment: .leading, spacing: HomeTopCardView.lineSpacing) {
                     // 眉の読み上げは `eyebrowLabel`（英語の表示の大文字の眉を、ふつうの書き方で読ませる）
                     JPEyebrowLine(eyebrow, spoken: eyebrowLabel)
                         .padding(.trailing, reservesMenu ? HomeTopCardView.menuReserve : 0)
-                    // **#417 ③（2026-10-30 owner 採用）: 題・一行・出典は1行ずつ**（背を板の 116 に）。
-                    // 2行まで許していた間は、並びの背が一番高い札（出典の2行）に揃って 156 になり、
+                    // **#417 ③（2026-10-30 owner 採用）: 題・一行・出典は1行ずつ**。
+                    // 2行まで許していた間は、並びの背が一番高い札（出典の2行）に揃って高くなり、
                     // 下の写真の一覧が押し下がっていた。切れた全文は読み上げで読める（札は1つの要素）
                     Text(title)
                         .font(JPFont.rowTitle)
@@ -86,10 +86,10 @@ struct TopCardFace: View {
             .viewTypeBoundary()
             .padding(.leading, JPSpace.m)
             .padding(.trailing, JPSpace.s)
-            .padding(.vertical, JPSpace.s)
-            // 並びの中では高さいっぱい（隣の札と背を揃える）・文字は上に寄せる
+            .padding(.vertical, HomeTopCardView.verticalInset)
+            // 並びの中では高さいっぱい（隣の札と背を揃える）。字は背の真ん中に（2026-12-28 の板 HomeTopCards）
             .frame(maxWidth: .infinity, maxHeight: inCarousel ? .infinity : nil,
-                   alignment: inCarousel ? .topLeading : .leading)
+                   alignment: .leading)
         }
         .frame(maxWidth: .infinity, minHeight: HomeTopCardView.cardHeight,
                maxHeight: inCarousel ? .infinity : nil, alignment: .leading)
@@ -151,15 +151,15 @@ struct TopCardFace: View {
     }
 }
 
-/// 札の左の写真の枠（幅 112・札の背いっぱい）。**写真の縦横比で札の背を変えない**（2026-11-14）。
+/// 札の左の写真の枠（幅 88・札の背いっぱい）。**写真の縦横比で札の背を変えない**（2026-11-14）。
 ///
 /// 前は写真（`RemoteImage` の `resizable().aspectRatio(contentMode: .fill)`）に直に `.frame(maxHeight: .infinity)` を
 /// 付けていた。横にめくる並びは背を揃えるため高さを決めずに測る（`fixedSize(vertical:)`）ので、そのとき写真は
 /// 幅 112 に縦横比で合わせた背を返し、縦長の写真では札の背がそれに伸びていた。Mac run 1321 では
 /// 花の窟神社の写真（960×1280・3:4）で 112×1280/960 = 149.3 になり、並びの3枚とも 149.3 に揃った
-/// （横長の谷川岳 一ノ倉沢 960×720 なら 84 で、最小の 116 のまま。写真が読めるまでも 116）。
+/// （どちらも札が幅 112、背 116 だった頃の値。いまは 88 と 96）。
 /// 枠は背の要らない `Color.clear` で作り、写真は上に重ねて枠に合わせて切る（端末の写真の
-/// `LibraryShotImage` も同じ形）。高さを決めずに測っても写真の背を返さないので、札の背は最小の 116 か字の背で決まる
+/// `LibraryShotImage` も同じ形）。高さを決めずに測っても写真の背を返さないので、札の背は最小の `cardHeight` か字の背で決まる
 struct TopCardPhotoSlot<Content: View>: View {
     @ViewBuilder let content: Content
 

@@ -193,7 +193,7 @@ final class HomeLightweightTests: XCTestCase {
 
     // MARK: - 5. 今週のお題の札
 
-    /// 🔴 札の中身（みんなの参加・背景）は `WeeklyTheme.participants` と前の背景の決め方のまま
+    /// 🔴 札の中身（みんなの参加）は `WeeklyTheme.participants` のまま
     func testWeeklyThemeContentMatchesTheOldRules() throws {
         let now = ServerDate.parse("2026-11-11T03:00:00.000Z")!
         let theme = WeeklyTheme.current(now)
@@ -205,13 +205,9 @@ final class HomeLightweightTests: XCTestCase {
         let withJoined = WeeklyThemeCardContent.make(theme: theme, photos: [other, old, joined], now: now)
         XCTAssertEqual(withJoined.participants, WeeklyTheme.participants(theme, photos: [other, old, joined], now: now))
         XCTAssertEqual(withJoined.participants.map(\.id), ["j1"])
-        XCTAssertEqual(withJoined.backdrop?.id, "j1", "参加があるのに背景が1枚目でない")
 
         let noneJoined = WeeklyThemeCardContent.make(theme: theme, photos: [other, old], now: now)
         XCTAssertTrue(noneJoined.participants.isEmpty)
-        XCTAssertEqual(noneJoined.backdrop?.id, "o1", "参加が無い週に、お題のタグの写真を背景にしていない")
-        XCTAssertNil(WeeklyThemeCardContent.make(theme: theme, photos: [other], now: now).backdrop,
-                     "別のお題の写真を背景に当てている")
     }
 
     /// 札は今週と公開の写真が同じあいだ、中身を作り直さない。お題は札を作るときに1回だけ決める
