@@ -130,13 +130,16 @@ final class SearchJumpChipsTests: XCTestCase {
         XCTAssertEqual(SearchDiscovery.jumpRow(discovering: false, loading: false, jumps: all), .hidden)
     }
 
-    // MARK: - 真鍮のチップ
+    // MARK: - 今いる所のチップ
 
-    /// 真鍮の「今いる所」の札にはチェックの印を付けない（選び取る白の札だけ）
-    func testBrassChipHasNoCheckmark() {
-        XCTAssertFalse(PillChip.showsCheckmark(selected: true, removable: false, fill: .brass), "真鍮の札にチェックを付けている")
-        XCTAssertTrue(PillChip.showsCheckmark(selected: true, removable: false, fill: .white))
-        XCTAssertFalse(PillChip.showsCheckmark(selected: true, removable: true, fill: .white), "外せる札は × で見せる")
+    /// 「今いる所」の札は字の下の線、選び取る札はチェックで見せる
+    func testPlaceChipHasNoCheckmark() {
+        XCTAssertTrue(PillChip.showsUnderline(selected: true, marksPlace: true), "今いる所の印が色だけ")
+        XCTAssertFalse(PillChip.showsUnderline(selected: false, marksPlace: true))
+        XCTAssertFalse(PillChip.showsUnderline(selected: true, marksPlace: false), "選び取る札はチェックで見せる")
+        XCTAssertFalse(PillChip.showsCheckmark(selected: true, removable: false, marksPlace: true), "今いる所の札にチェックを付けている")
+        XCTAssertTrue(PillChip.showsCheckmark(selected: true, removable: false, marksPlace: false))
+        XCTAssertFalse(PillChip.showsCheckmark(selected: true, removable: true, marksPlace: false), "外せる札は × で見せる")
     }
 
     func testBottomIsMeasuredAgainstVisibleArea() {

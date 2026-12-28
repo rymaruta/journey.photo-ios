@@ -434,7 +434,7 @@ struct PhotoMapView: View {
     /// （`PhotoMapViewModel.typedCategory`）。
     ///
     /// **2026-12-11 判断（札 #875 の案4）**: 地図の上に浮かせたガラスの丸（高さ 44・左 12・右は種類の丸の分 64）。
-    /// 地図の上なので字と印は白（真鍮はガラスの上に置かない）。チップで種類を選んでいる間は、欄の右に白の「建築 ×」
+    /// 地図の上なので字と印は白（真鍮はガラスの上に置かない）。チップで種類を選んでいる間は、欄の右に「建築 ×」
     private var searchField: some View {
         HStack(spacing: JPSpace.xs) {
             Image(systemName: "magnifyingglass")
@@ -475,7 +475,7 @@ struct PhotoMapView: View {
         .jpGlass(in: Capsule())
     }
 
-    /// 欄の中の「建築 ×」（案4の模型: 高さ 30・左右 10・白の地に墨の字）。押すと種類の絞り込みを外す（当たりは欄の高さ 44）
+    /// 欄の中の「建築 ×」（案4の模型: 高さ 30・左右 10）。押すと種類の絞り込みを外す（当たりは欄の高さ 44）
     private func chosenCategoryChip(_ category: String) -> some View {
         chosenChip(Labels.Category.name(category), identifier: "map.category.clear") {
             model.select(category: nil)
@@ -489,7 +489,8 @@ struct PhotoMapView: View {
         }
     }
 
-    /// 欄の中の選択の札（白の地に墨の字と ×）。押すとその絞り込みを外す
+    /// 欄の中の選択の札（選んだチップと同じ真鍮の字と縁に ×。透けない暗い地を敷くので地図の上でも読める・`JPChosenLook`）。
+    /// 押すとその絞り込みを外す
     private func chosenChip(_ name: String, identifier: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: JPSpace.xxs) {
@@ -500,11 +501,11 @@ struct PhotoMapView: View {
                     .font(.caption2.weight(.bold))
                     .accessibilityHidden(true)
             }
-            .foregroundStyle(WebTheme.accentText)
+            .foregroundStyle(WebTheme.accent)
             .padding(.horizontal, 10)
             // 高さは字に合わせる（13pt で 30・案4の模型）。大きな文字の設定で字が切れないよう決め打ちにしない
             .padding(.vertical, Self.chosenChipInset)
-            .background(WebTheme.accentBackground, in: Capsule())
+            .jpChosenFace(true)
             .frame(minHeight: WebTheme.minTapTarget)
             .contentShape(Rectangle())
         }
@@ -592,7 +593,7 @@ struct PhotoMapView: View {
 
     /// チップ（**v2 の板 MapList の `.chip`**・2026-10-14）: 見た目 34・左右 14・13pt。
     /// 2026-12-11（案4）: 地図の上に浮かせたので、選んでいないものはガラス（白 7% の地は地図の上で読めない）。
-    /// 選んでいるものは白 94% に墨の字・太字＋チェックの印（色だけで選んだことを伝えない）。
+    /// 選んでいるものは、透けない暗い地に真鍮の字と縁・太字＋チェックの印（`JPChosenLook`・ほかの画面のチップと同じ）。
     /// 上下 5 の余白まで押せる＝**押せる範囲は 44**。押したら段を閉じる
     private func chip(_ title: String, symbol: String? = nil, selected: Bool,
                       action: @escaping () -> Void) -> some View {
@@ -615,10 +616,9 @@ struct PhotoMapView: View {
             }
                 .padding(.horizontal, 14)
                 .frame(minHeight: Self.chipHeight)
-                .foregroundStyle(selected ? WebTheme.accentText : WebTheme.text)
-                // 選んだものは白の地をガラスの上に重ねる（縁は消す）
-                .background(selected ? AnyShapeStyle(WebTheme.accentBackground) : AnyShapeStyle(Color.clear),
-                            in: Capsule())
+                .foregroundStyle(selected ? WebTheme.accent : WebTheme.text)
+                // 選んだものは暗い地をガラスの上に重ねる（ガラスの縁は消す）
+                .jpChosenFace(selected)
                 .jpGlass(in: Capsule(), border: selected ? 0 : 0.10)
                 .padding(.vertical, Self.chipTapSlack)
                 .frame(minHeight: WebTheme.minTapTarget)

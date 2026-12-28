@@ -180,6 +180,12 @@ struct TripChatMessage: Decodable, Equatable, Identifiable {
     let t: String
     let text: String?
     let event: Event?
+
+    /// グループの会話の並びの決まり（`GroupRows`: 日の区切り・名前と顔・時刻・つなげ方）に渡す形。
+    /// 場所を足した通は、グループの真ん中の1行と同じく続きを切る
+    var asDM: DMMessage {
+        DMMessage(id: id, from: from, mine: mine, text: text ?? "", t: t, groupEvent: event.map { GroupEvent(type: $0.type) })
+    }
 }
 
 struct TripChatPage: Decodable, Equatable {

@@ -25,6 +25,8 @@ struct GroupInviteView: View {
     @State private var showBlock = false
     /// 参加できた: この画面のまま会話に替える（積みを入れ替えない・戻ると一覧）
     @State private var joined = false
+    /// 下の返事を除いた高さ（顔と名前を真ん中に置く）
+    @State private var viewport: CGFloat = 0
 
     var body: some View {
         if joined {
@@ -34,23 +36,16 @@ struct GroupInviteView: View {
         }
     }
 
+    /// 顔と名前は画面の真ん中、返事の2つは下に留める（板 GroupInvite・2026-12-29）
     private var inviteBody: some View {
         ScrollView {
-            VStack(spacing: JPSpace.s) {
-                card
-                Text(L("参加するまで、会話は見えません", "You can't see the chat until you join"))
-                    .font(JPFont.caption)
-                    .foregroundStyle(WebTheme.text3)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, JPSpace.l)
-                if let errorMessage {
-                    DMNoteRow(text: errorMessage, error: true)
-                        .accessibilityIdentifier("group.invite.error")
-                }
-            }
-            .padding(.horizontal, JPSpace.gutter)
-            .padding(.top, JPSpace.m)
+            who
+                .padding(.horizontal, JPSpace.gutter)
+                .padding(.vertical, JPSpace.m)
+                .frame(maxWidth: .infinity, minHeight: viewport)
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { viewport = $0 }
+        .safeAreaInset(edge: .bottom, spacing: 0) { answers }
         .webScreen()
         .navigationTitle(L("招待", "Invite"))
         .navigationBarTitleDisplayMode(.inline)
@@ -76,53 +71,60 @@ struct GroupInviteView: View {
         .accessibilityIdentifier("group.invite")
     }
 
-    /// 招待の札（surface-1 の地・白 8% の縁・角 16・内側 16。重ねた顔 72・明朝 19 の名前・入れた人と人数 13）
-    private var card: some View {
-        VStack(spacing: 10) {
+    /// 重ねた顔 72・明朝 22 の名前・招待した人・人数
+    private var who: some View {
+        VStack(spacing: JPSpace.xs) {
             GroupFaces(faces: invite.info.faces, size: GroupLook.largeFaces)
+                .padding(.bottom, JPSpace.xs)
             Text(GroupText.title(invite.info))
-                .font(JPFont.rowTitle)
+                .font(JPFont.display(JPTypeScale.title2, relativeTo: .title2))
                 .foregroundStyle(WebTheme.text)
-                .multilineTextAlignment(.center)
-            VStack(spacing: 2) {
-                Text(GroupText.invitedLine(by: invite.invitedBy.name))
-                Text(GroupText.groupSize(invite.info.memberCount))
-                    .font(JPFont.footnote.monospacedDigit())
+                .accessibilityAddTraits(.isHeader)
+            Text(GroupText.invitedLine(by: invite.invitedBy.name))
+                .font(JPFont.body)
+                .foregroundStyle(WebTheme.text2)
+            Text(GroupText.groupSize(invite.info.memberCount))
+                .font(JPFont.footnote.monospacedDigit())
+                .foregroundStyle(WebTheme.text3)
+        }
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// 下に留まる返事（失敗の一言 → 断り書き → 断る｜参加する）
+    private var answers: some View {
+        VStack(spacing: JPSpace.s) {
+            if let errorMessage {
+                DMNoteRow(text: errorMessage, error: true)
+                    .accessibilityIdentifier("group.invite.error")
             }
-            .font(JPFont.footnote)
-            .foregroundStyle(WebTheme.text2)
-            .multilineTextAlignment(.center)
+            Text(L("参加するまで、会話は見えません", "You can't see the chat until you join"))
+                .font(JPFont.caption)
+                .foregroundStyle(WebTheme.text3)
+                .multilineTextAlignment(.center)
             HStack(spacing: JPSpace.xs) {
                 Button { Task { await decline() } } label: {
-                    HStack(spacing: JPSpace.xs) {
-                        if working == .decline { ProgressView().tint(WebTheme.text) }
-                        Text(L("断る", "Decline"))
-                    }
-                    .jpOutlineButton(.regular, tone: .plain, fullWidth: true)
+                    JPBusyLabel(title: L("断る", "Decline"), isBusy: working == .decline, tint: WebTheme.text)
+                        .jpPillButton(.outline, height: JPPillStyle.accent.height)
                 }
                 .buttonStyle(.plain)
+                .accessibilityValue(JPBusyLabel.spokenValue(isBusy: working == .decline))
                 .accessibilityIdentifier("group.invite.decline")
                 Button { Task { await join() } } label: {
-                    HStack(spacing: JPSpace.xs) {
-                        if working == .join { ProgressView().tint(WebTheme.accentText) }
-                        Text(L("参加する", "Join"))
-                    }
-                    .font(JPFont.bodyEmphasis)
-                    .foregroundStyle(WebTheme.accentText)
-                    .frame(maxWidth: .infinity, minHeight: WebTheme.minTapTarget)
-                    .background(WebTheme.accentFill, in: Capsule())
-                    .contentShape(Capsule())
+                    JPBusyLabel(title: L("参加する", "Join"), isBusy: working == .join)
+                        .jpPillButton(.accent)
                 }
                 .buttonStyle(.plain)
+                .accessibilityValue(JPBusyLabel.spokenValue(isBusy: working == .join))
                 .accessibilityIdentifier("group.invite.join")
             }
             .disabled(working != nil || connectivity.isOffline)
-            .padding(.top, JPSpace.xxs)
+            .opacity(connectivity.isOffline ? 0.4 : 1)
         }
-        .padding(JPSpace.m)
+        .padding(.horizontal, JPSpace.gutter)
+        .padding(.vertical, JPSpace.s)
         .frame(maxWidth: .infinity)
-        .jpCardFace()
-        .accessibilityElement(children: .contain)
+        .background(WebTheme.background, ignoresSafeAreaEdges: .bottom)
     }
 
     private func join() async {

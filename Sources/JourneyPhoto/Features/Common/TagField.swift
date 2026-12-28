@@ -42,22 +42,20 @@ struct TagField: View {
                 TagInput.dropFragment(TagChoices.all, current: tagsText), tag: tag)
         } label: {
             HStack(spacing: 3) {
-                // AI の候補の印（選ぶ前だけ。選んだら白の塗りに墨の字で「選んだ」だけを見せる）
+                // AI の候補の印（選ぶ前だけ。選んだらチェックで「選んだ」だけを見せる）
                 if isIdea {
                     Image(systemName: "sparkles")
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(WebTheme.accent)
                         .accessibilityHidden(true)
                 }
-                Text(tag)
+                FormChipLabel(title: tag, chosen: chosen)
             }
             .font(.caption)
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
-            // **選んでいるものは白の塗りに墨の字**（白＝選択）。以前は
-            // AccentColor の 20% で、黒地の上ではほとんど見分けがつかなかった
-            .foregroundStyle(chosen ? WebTheme.accentText : WebTheme.muted)
-            .formChipFace(fill: chosen ? WebTheme.accentBackground : WebTheme.surface)
+            .foregroundStyle(chosen ? WebTheme.accent : WebTheme.muted)
+            .formChipFace(chosen: chosen)
         }
         .buttonStyle(.borderless)
         .accessibilityAddTraits(chosen ? .isSelected : [])
@@ -89,13 +87,30 @@ enum FormChip {
     static let minWidth: CGFloat = WebTheme.minTapTarget - sideSlack * 2
 }
 
+/// タグとカテゴリの札の字。選んだら前にチェック（色だけで伝えない・`PillChip` と同じ形）
+struct FormChipLabel: View {
+    let title: String
+    let chosen: Bool
+
+    var body: some View {
+        HStack(spacing: JPSpace.xxs) {
+            if chosen {
+                Image(systemName: "checkmark")
+                    .font(.caption2.weight(.bold))
+                    .accessibilityHidden(true)
+            }
+            Text(title).fontWeight(chosen ? .semibold : .regular)
+        }
+    }
+}
+
 extension View {
 
-    /// 札の面（塗りのカプセル・見た目 `FormChip.height`）と、上下 44 の当たり
-    func formChipFace(fill: Color) -> some View {
+    /// 札の面（選んだら真鍮の縁・`jpChosenFace`、見た目 `FormChip.height`）と、上下 44 の当たり
+    func formChipFace(chosen: Bool) -> some View {
         self
             .frame(minWidth: FormChip.minWidth, minHeight: FormChip.height)
-            .background(fill, in: Capsule())
+            .jpChosenFace(chosen, rest: WebTheme.surface)
             // 字を大きくして札が 32 を超えても、上下に押せる余白が残る
             .padding(.vertical, FormChip.tapSlack)
             .padding(.horizontal, FormChip.sideSlack)

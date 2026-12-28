@@ -194,3 +194,40 @@ struct GroupPickedChip: View {
         .background(WebTheme.surface8, in: Capsule())
     }
 }
+
+/// 詳しい画面の角丸の束の1行ぶんの面。`List` の行は1つずつ描かれるので、束ぜんたいの面を上下へはみ出させて、
+/// 自分の行のところだけを切り出す（はじめの行は上の角、終わりの行は下の角が見える）
+struct GroupListFace: View {
+    let first: Bool
+    let last: Bool
+
+    /// 角がとなりの行に出ない分だけはみ出させる
+    private static let overflow = JPRadius.l * 2
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: JPRadius.l)
+            .fill(WebTheme.card)
+            .overlay(RoundedRectangle(cornerRadius: JPRadius.l).strokeBorder(WebTheme.hairline, lineWidth: JPStroke.hairline))
+            .padding(.top, first ? 0 : -Self.overflow)
+            .padding(.bottom, last ? 0 : -Self.overflow)
+            .overlay(alignment: .bottom) {
+                if !last {
+                    Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline).padding(.leading, JPSpace.m)
+                }
+            }
+            .clipped()
+            .padding(.horizontal, JPSpace.gutter)
+    }
+}
+
+extension View {
+    /// `List` の行を、角丸の束の1行にする
+    func groupListRow(first: Bool, last: Bool) -> some View {
+        self
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .listRowInsets(EdgeInsets(top: JPSpace.xxs, leading: JPSpace.gutter + JPSpace.m,
+                                      bottom: JPSpace.xxs, trailing: JPSpace.gutter + JPSpace.m))
+            .listRowBackground(GroupListFace(first: first, last: last))
+            .listRowSeparator(.hidden)
+    }
+}
