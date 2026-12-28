@@ -160,6 +160,22 @@ final class StoryAudienceTests: XCTestCase {
         }
     }
 
+    // MARK: - 載せる準備の途中
+
+    /// 準備をしたままシートを開かせない（選んでいる間に、前の相手へ載る）
+    func testOpeningTheSheetStopsThePreparation() {
+        XCTAssertEqual(StorySimpleRules.audienceTap(preparing: false, locked: false), .open)
+        XCTAssertEqual(StorySimpleRules.audienceTap(preparing: true, locked: false), .stopAndOpen)
+        XCTAssertEqual(StorySimpleRules.audienceTap(preparing: true, locked: true), .ignore)
+    }
+
+    /// 押した時点と今の画面で相手が違えば狭い方
+    func testNarrowestAudienceWins() {
+        XCTAssertEqual(StoryAudience.narrowest([.followers, .closeFriends]), .closeFriends)
+        XCTAssertEqual(StoryAudience.narrowest([.closeFriends, .followers]), .closeFriends)
+        XCTAssertEqual(StoryAudience.narrowest([.followers, .followers]), .followers)
+    }
+
     // MARK: - 下書き
 
     private func store(_ slot: StoryDraftStore.Slot) -> StoryDraftStore {

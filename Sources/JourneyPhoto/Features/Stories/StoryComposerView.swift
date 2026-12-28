@@ -2044,7 +2044,7 @@ struct StoryComposerView: View {
     /// 上の真ん中の「フォロワーへ ⌄」。誰に見せる（シート）。**いま選んでいる相手がそのまま題になる**（載せる直前に
     /// 分かる・札 #1108）。親しい友達のときは字と ★ の両方で言う（写真の上なので白）。前は写真の下の線のボタン
     private var audienceButton: some View {
-        Button { showAudience = true } label: {
+        Button { openAudience() } label: {
             HStack(spacing: 6) {
                 if audience == .closeFriends {
                     Image(systemName: "star.fill")
@@ -2069,6 +2069,16 @@ struct StoryComposerView: View {
         .accessibilityIdentifier("story.audience")
         .accessibilityHint(L("見せる相手と、返信を受け取るか、24時間後も残すかを選べます",
                              "Choose who can see it, replies and whether to keep it after 24 hours"))
+    }
+
+    /// 「誰に見せる？」を開く。載せる準備の途中なら、先に準備をやめる（`StorySimpleRules.audienceTap`）
+    private func openAudience() {
+        switch StorySimpleRules.audienceTap(preparing: isWaitingForSpots, locked: isBurning || isExportingVideo) {
+        case .open: break
+        case .stopAndOpen: stopWaitingToPost()
+        case .ignore: return
+        }
+        showAudience = true
     }
 
     /// 上の右の「下書きに保存」（文字のボタン）。前の右上の「…」の下書き保存と同じ処理・同じ条件。
@@ -3693,16 +3703,18 @@ struct StoryComposerView: View {
         let videos: [UUID: URL]
     }
 
-    /// 焼き込んだ画像（`images`・写真と同じ並び）を付けて、裏の係に渡す
+    /// 焼き込んだ画像（`images`・写真と同じ並び）を付けて、裏の係に渡す。
+    /// 見せる相手だけは、押した時点と今の画面の狭い方（待つ間に親しい友達へ替わっていたら、フォロワーに出さない）
     private func upload(_ posting: Posting, images: [Data]) {
         let shots = posting.shots
         let caption = posting.caption
         let placeText = posting.location
         let song = posting.song
+        let audience = StoryAudience.narrowest([posting.audience, self.audience])
         var jobs = zip(zip(shots, posting.coords), images).map { item, image -> StoryUploadCenter.Job in
             let (shot, shotCoords) = item
             return StoryUploadCenter.Job(
-                audience: posting.audience, imageData: image,
+                audience: audience, imageData: image,
                 caption: caption, location: placeText, coords: shotCoords,
                 // 写真を紹介した1枚は棚に残さない（札 #541・サーバーも書かない）
                 song: song, durationSec: posting.durationSec, archive: posting.archive && shot.sharedPhotoId == nil,

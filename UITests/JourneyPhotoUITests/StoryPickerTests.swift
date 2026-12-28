@@ -277,6 +277,7 @@ final class StoryPickerTests: JPUITestCase {
         shoot(app, "\(tag)-7-誰に見せる（撮影地の位置を付ける）")
         // 親しい友達を選ぶと、人数の行と「変更」が出る（札 #1108）。撮ったらフォロワーに戻す
         let close = app.buttons["story.audience.closeFriends"].firstMatch
+        XCTAssertTrue(close.exists, "「誰に見せる？」に親しい友達の行が無い")
         if close.exists, close.isHittable {
             close.tap()
             XCTAssertTrue(app.buttons["story.audience.edit"].firstMatch.waitForExistence(timeout: 5),
