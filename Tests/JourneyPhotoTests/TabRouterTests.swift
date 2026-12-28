@@ -59,11 +59,29 @@ final class TabRouterTests: XCTestCase {
     /// 🔴 **ログアウトや人の切り替えのときだけ、積み重ねを根から作り直す**（前の人あての写真を、積んだ画面に残さない）。
     /// ログインしていない人のログインと起動の確認（nil から）、根が見えている回は、見ている場所を残す
     func testStackResetsOnlyWhenAPersonLeaves() async {
-        XCTAssertTrue(TabRouter.resetsStack(from: "a", to: nil, rootOnScreen: false), "ログアウトしても積んだ画面が残る")
-        XCTAssertTrue(TabRouter.resetsStack(from: "a", to: "b", rootOnScreen: false), "別の人になっても積んだ画面が残る")
-        XCTAssertFalse(TabRouter.resetsStack(from: nil, to: "a", rootOnScreen: false), "ログインや起動の確認で見ていた場所を失う")
-        XCTAssertFalse(TabRouter.resetsStack(from: "a", to: "a", rootOnScreen: false))
-        XCTAssertFalse(TabRouter.resetsStack(from: "a", to: nil, rootOnScreen: true), "見えている根を作り直す")
+        func resets(_ owner: String?, _ to: String?, expiry: Bool = false, root: Bool = false) -> Bool {
+            TabRouter.resetsStack(owner: owner, to: to, byExpiry: expiry, rootOnScreen: root)
+        }
+        XCTAssertTrue(resets("a", nil), "ログアウトしても積んだ画面が残る")
+        XCTAssertTrue(resets("a", "b"), "別の人になっても積んだ画面が残る")
+        XCTAssertFalse(resets(nil, "a"), "ログインや起動の確認で見ていた場所を失う")
+        XCTAssertFalse(resets("a", "a"))
+        XCTAssertFalse(resets("a", nil, root: true), "見えている根を作り直す")
+    }
+
+    /// **期限切れでは積んだ画面を閉じない**（書いている途中の投稿ごと閉じない）。同じ人が入り直せばそのまま、
+    /// 別の人が入ったらそのとき作り直す
+    func testExpiryKeepsTheStackUntilSomeoneElseSignsIn() async {
+        func change(_ owner: String?, _ to: String?, _ expiry: Bool) -> (Bool, String?) {
+            (TabRouter.resetsStack(owner: owner, to: to, byExpiry: expiry, rootOnScreen: false),
+             TabRouter.stackOwner(owner, to: to, byExpiry: expiry))
+        }
+        let (closed, owner) = change("a", nil, true)
+        XCTAssertFalse(closed, "期限切れで書きかけの画面が閉じる")
+        XCTAssertEqual(owner, "a")
+        XCTAssertFalse(change(owner, "a", false).0, "同じ人が入り直したのに閉じる")
+        XCTAssertTrue(change(owner, "b", false).0, "別の人に前の人あての写真が残る")
+        XCTAssertNil(change("a", nil, false).1, "自分で抜けたあとは誰の画面でもない")
     }
 
     /// 下の札と合図の対応。取り違えると「マップ」でホームが上へ飛ぶ

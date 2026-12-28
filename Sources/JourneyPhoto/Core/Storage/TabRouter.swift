@@ -171,10 +171,20 @@ final class TabRouter: ObservableObject {
     /// 公開範囲を絞った写真を人の替わり目に読み直すのは札の根だけで、上に画面を積んでいる間は止まっている。
     /// 積んだ2段目、3段目には、根へ戻るまで前の人あての写真が残っていた。
     /// - 根が見えている回は作り直さない（根が自分で読み直す）
-    /// - ログインしていない人のログインと、起動のときのログインの確認（どちらも nil から）も作り直さない。
+    /// - ログインしていない人のログインと、起動のときのログインの確認（`owner` が nil）も作り直さない。
     ///   絞った写真はまだ無く、見ていた場所を失うだけになる
-    nonisolated static func resetsStack(from previous: String?, to userId: String?, rootOnScreen: Bool) -> Bool {
-        previous != nil && previous != userId && !rootOnScreen
+    /// - **期限切れ**では作り直さない。本人が抜けたのではなく、積んだ画面で書いている途中の投稿ごと閉じてしまう。
+    ///   同じ人が入り直せばそのまま、別の人が入ったらそのとき作り直す（`stackOwner`）
+    ///
+    /// - Parameter owner: いま積んである画面を開いた人（`stackOwner`）
+    nonisolated static func resetsStack(owner: String?, to userId: String?, byExpiry: Bool, rootOnScreen: Bool) -> Bool {
+        guard let owner, owner != userId, !rootOnScreen else { return false }
+        return userId != nil || !byExpiry
+    }
+
+    /// 人が替わったあとの、積んである画面の持ち主。期限切れの間は前の人のまま覚えておく
+    nonisolated static func stackOwner(_ owner: String?, to userId: String?, byExpiry: Bool) -> String? {
+        userId ?? (byExpiry ? owner : nil)
     }
 
     /// **空の画面の「次の一手」から、投稿の流れを開く**（2026-10-16 判断・行き止まりの直し）。

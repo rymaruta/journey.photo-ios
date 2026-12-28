@@ -52,6 +52,8 @@ struct RootView: View {
     @State private var mapStackId = 0
     /// 探すの札の積み重ねの番号（人が替わったときに替える・`TabRouter.resetsStack`）
     @State private var searchStackId = 0
+    /// 探すと地図に積んである画面を開いた人（`TabRouter.stackOwner`）
+    @State private var stackOwner: String?
     /// ホームの積み重ねを根まで戻すときに替える（`TabRouter.takeHomeRootReset`）
     @State private var homeStackId = 0
     @State private var unread = 0
@@ -1918,8 +1920,12 @@ struct RootView: View {
         .onChange(of: auth.userId) { previous, userId in
             if previous != nil { cancelActivityWait() }
             // 積んである画面に、前の人あての写真を残さない
-            if TabRouter.resetsStack(from: previous, to: userId, rootOnScreen: tabRouter.searchRootOnScreen) { searchStackId += 1 }
-            if TabRouter.resetsStack(from: previous, to: userId, rootOnScreen: tabRouter.mapRootOnScreen) { mapStackId += 1 }
+            let owner = previous ?? stackOwner, byExpiry = auth.signedOutByExpiry
+            if TabRouter.resetsStack(owner: owner, to: userId, byExpiry: byExpiry,
+                                     rootOnScreen: tabRouter.searchRootOnScreen) { searchStackId += 1 }
+            if TabRouter.resetsStack(owner: owner, to: userId, byExpiry: byExpiry,
+                                     rootOnScreen: tabRouter.mapRootOnScreen) { mapStackId += 1 }
+            stackOwner = TabRouter.stackOwner(owner, to: userId, byExpiry: byExpiry)
             awayDigest = nil
             // ホームの「登録するとできること」の札から入った人は、押した札の画面へ進む
             SignUpNextStep.shared.userChanged(from: previous, to: userId, current: { auth.userId },
