@@ -311,9 +311,9 @@ final class SNSShareReplyTests: XCTestCase {
         StubProtocol.respond(path: "/stories", status: 201, body: #"{"success":true}"#)
         let service = StoryService(api: api())
         let media = StoryService.UploadedMedia(key: "uploads/me/a.jpg", publicUrl: "https://cdn/uploads/me/a.jpg")
-        _ = try await service.createRecord(media, caption: nil, location: nil, coords: nil, sharedPhotoId: "p1")
+        _ = try await service.createRecord(media, audience: .followers, caption: nil, location: nil, coords: nil, sharedPhotoId: "p1")
         XCTAssertEqual(try bodyJSON()["sharedPhotoId"] as? String, "p1")
-        _ = try await service.createRecord(media, caption: nil, location: nil, coords: nil)
+        _ = try await service.createRecord(media, audience: .followers, caption: nil, location: nil, coords: nil)
         XCTAssertNil(try bodyJSON()["sharedPhotoId"], "紹介でないのに送っている")
     }
 
@@ -322,9 +322,9 @@ final class SNSShareReplyTests: XCTestCase {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("story-uploads-\(UUID().uuidString)")
         let center = StoryUploadCenter(directory: dir)
         var release = false
-        center.start([StoryUploadCenter.Job(imageData: Data([7]), caption: "", location: "", coords: nil,
+        center.start([StoryUploadCenter.Job(audience: .followers, imageData: Data([7]), caption: "", location: "", coords: nil,
                                             song: nil, durationSec: 5, archive: false, sharedPhotoId: "p1"),
-                      StoryUploadCenter.Job(imageData: Data([8]), caption: "", location: "", coords: nil,
+                      StoryUploadCenter.Job(audience: .followers, imageData: Data([8]), caption: "", location: "", coords: nil,
                                             song: nil, durationSec: 5, archive: false)],
                      ownerId: "me", currentUserId: { "me" },
                      send: { _, _ in

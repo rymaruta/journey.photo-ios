@@ -23,7 +23,7 @@ import SwiftUI
 /// 「保存して戻る／変更を捨てる／キャンセル」を確かめる（`UnsavedLeave`・`unsavedLeaveGuard`。
 /// 旅行プランの日程と共用）。
 ///
-/// 板との意図的な差: 説明文は「写真」向け（下の注記）・「フォロー中の一覧に
+/// 板との意図的な差: 説明文は写真とストーリーの両方を言う・「フォロー中の一覧に
 /// 出ない人」の段がある（上の注記）・選択の印は星（板はチェック）。
 struct CloseFriendsView: View {
 
@@ -114,9 +114,8 @@ struct CloseFriendsView: View {
     /// 一覧の行（説明 → 知らせか骨格か空 → 探す欄 → 一覧に出ない人 → フォロー中）
     private var rows: some View {
         List {
-            // **効くのは写真だけ。** ストーリーは常にフォロワーだけに出る
-            // （`api-user/src/storyVisibility.ts`・2026-09-22）。入口は写真の
-            // 公開範囲（投稿・編集）と設定の見せる相手（2026-09-26）
+            // 効くのは写真とストーリー（ストーリーは 2026-12-28・札 #1108 から）。入口は写真の公開範囲（投稿・編集）、
+            // ストーリーの「誰に見せる？」、設定の見せる相手（2026-09-26）
             Text(CloseFriendsText.lead)
                 .font(JPFont.footnote)
                 .lineSpacing(4)
@@ -221,11 +220,7 @@ struct CloseFriendsView: View {
     private func pickMark(_ picked: Bool) -> some View {
         ZStack {
             if picked {
-                Circle().fill(WebTheme.accent)
-                Image(systemName: "star.fill")
-                    .font(.caption.weight(.bold))
-                    .dynamicTypeSize(...DynamicTypeSize.large)
-                    .foregroundStyle(WebTheme.accentText)
+                CloseFriendMark()
             } else {
                 Circle().strokeBorder(Color.white.opacity(Self.unpickedRing), lineWidth: 1.5)
             }
@@ -408,6 +403,21 @@ struct CloseFriendsView: View {
     }
 }
 
+/// 親しい友達の印（真鍮の丸に墨の ★・v2 CloseFriends）。一覧の選んだ人と、ストーリーの「誰に見せる？」の人数の行で使う。
+/// **黒い地の上だけ**（写真の上は `StoryCloseFriendsMark`）
+struct CloseFriendMark: View {
+    var body: some View {
+        ZStack {
+            Circle().fill(WebTheme.accent)
+            Image(systemName: "star.fill")
+                .font(.caption.weight(.bold))
+                .dynamicTypeSize(...DynamicTypeSize.large)
+                .foregroundStyle(WebTheme.accentText)
+        }
+        .frame(width: CloseFriendsView.pickMarkSize, height: CloseFriendsView.pickMarkSize)
+    }
+}
+
 /// 親しい友達の画面の言葉（2026-12-10 判断・設定の案 A で縮めた。意味は同じ）
 enum CloseFriendsText {
     /// フォロー中の人の一覧の見出し
@@ -416,13 +426,13 @@ enum CloseFriendsText {
     static func chosenCount(_ count: Int) -> String { L("\(count)人を選択中", "\(count) selected") }
     /// 「公開範囲を」は、写真を載せる画面の公開範囲の選択と同じ言葉の「親しい友達」で分かるので省いた
     static var lead: String {
-        L("「親しい友達」にした写真は、選んだ人だけが見られます。相手には知らせません。",
-          "Photos shared with Close friends are visible only to people you pick. They aren't told.")
+        L("「親しい友達」にした写真は、選んだ人だけが見られます。ストーリーは、選んだ人のうち、あなたをフォローしている人だけが見られます。相手には知らせません。",
+          "Photos shared with Close friends are visible only to people you pick. Stories are visible only to those of them who follow you. They aren't told.")
     }
     /// 「保存すると」は右上の「保存」で分かるので省いた
     static var othersNote: String {
-        L("フォローを外した人などです。星を外すと、写真が見えなくなります。",
-          "People you unfollowed, for example. Remove the star to hide those photos from them.")
+        L("フォローを外した人などです。星を外すと、写真とストーリーが見えなくなります。",
+          "People you unfollowed, for example. Remove the star to hide those photos and stories from them.")
     }
     /// 0人の印（人の線画・`EmptyState`）
     static let emptyIcon = "person.2"

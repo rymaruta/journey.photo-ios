@@ -26,6 +26,7 @@ final class StoryDynamicTypeTests: XCTestCase {
         "Stories/StoryViewerView.swift",
         "Stories/StoryInsightsView.swift",
         "Stories/StoryAudienceSheet.swift",
+        "Stories/StoryCloseFriendsRow.swift",
         "Stories/SongStartSheet.swift",
         "Stories/StickerTray.swift",
         "Stories/StoriesRow.swift",

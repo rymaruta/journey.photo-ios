@@ -77,6 +77,27 @@ enum StorySimpleRules {
         return basedOn == savedStamp
     }
 
+    // MARK: - 載せる準備の途中の「誰に見せる？」（札 #1108）
+
+    enum AudienceTap: Equatable {
+        case open
+        /// 載せる準備をやめてから開く
+        case stopAndOpen
+        /// 開かない
+        case ignore
+    }
+
+    /// 🔴 **準備をしたまま相手を選ばせない。** 撮影地の索引を待つ間（最長2秒）はボタンが押せるので、開いたまま準備が
+    /// 進むと、シートで「親しい友達」を選んだときには、もうフォロワーに向けて載せ始めていることがある。
+    /// 選び終えたら、もう一度「載せる」を押してもらう。
+    /// - Parameters:
+    ///   - preparing: 「載せる」を押した後の支度の途中
+    ///   - locked: 編集を受けない間（焼き込み・動画の書き出し）。読み上げの操作からも開かせない
+    static func audienceTap(preparing: Bool, locked: Bool) -> AudienceTap {
+        if locked { return .ignore }
+        return preparing ? .stopAndOpen : .open
+    }
+
     // MARK: - 選んだ写真の読み込み
 
     /// ライブラリの写真1枚を読むのを待つ上限（秒）。過ぎたら「読めなかった」に回す。

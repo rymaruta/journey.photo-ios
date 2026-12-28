@@ -536,15 +536,15 @@ struct JPSectionTitle: View {
 struct JPRadioRow: View {
 
     let title: String
+    /// 題の下の説明（ストーリーの「誰に見せる？」）
+    var detail: String?
     let selected: Bool
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                Text(title)
-                    .font(.subheadline)
-                    .foregroundStyle(WebTheme.text)
+                JPRowText(title: title, detail: detail)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 ZStack {
                     Circle()
@@ -618,10 +618,10 @@ enum JPRowStyle {
     static var detailColor: Color { WebTheme.text2 }
 }
 
-/// 題（と PRO の札）と説明の2段。`JPRowLabel`・`JPToggleRow` が同じ形で使う
-private struct JPRowText: View {
+/// 題（と PRO の札）と説明の2段。`JPRowLabel`・`JPToggleRow`・`JPRadioRow`・`StoryCloseFriendsRow` が同じ形で使う
+struct JPRowText: View {
     let title: String
-    let detail: String?
+    var detail: String?
     var pro = false
     /// 大きな文字で右に収まらなかった値（題の下に出す・`JPRowLabel`）
     var valueBelow: String?

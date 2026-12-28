@@ -47,19 +47,19 @@ final class StorySongOnPhotoTests: XCTestCase {
 
     func testSentOnlyWhenTheStickerIsOnThePhoto() async throws {
         StubProtocol.respond(status: 201, body: #"{"success":true}"#)
-        _ = try await service().createRecord(media, caption: nil, location: nil, coords: nil,
+        _ = try await service().createRecord(media, audience: .followers, caption: nil, location: nil, coords: nil,
                                              song: song, songOnPhoto: true)
         XCTAssertEqual(try sentBody()["songOnPhoto"] as? Bool, true)
 
         StubProtocol.respond(status: 201, body: #"{"success":true}"#)
-        _ = try await service().createRecord(media, caption: nil, location: nil, coords: nil, song: song)
+        _ = try await service().createRecord(media, audience: .followers, caption: nil, location: nil, coords: nil, song: song)
         XCTAssertNil(try sentBody()["songOnPhoto"], "札を置いていないのに立てている")
     }
 
     /// 曲が無ければ立てない（札だけ残った・曲を外した）
     func testNotSentWithoutASong() async throws {
         StubProtocol.respond(status: 201, body: #"{"success":true}"#)
-        _ = try await service().createRecord(media, caption: nil, location: nil, coords: nil, songOnPhoto: true)
+        _ = try await service().createRecord(media, audience: .followers, caption: nil, location: nil, coords: nil, songOnPhoto: true)
         XCTAssertNil(try sentBody()["songOnPhoto"])
     }
 

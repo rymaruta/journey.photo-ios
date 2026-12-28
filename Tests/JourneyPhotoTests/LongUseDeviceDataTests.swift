@@ -131,7 +131,7 @@ final class LongUseDeviceDataTests: XCTestCase {
         func queue() async -> StoryUploadCenter {
             let center = StoryUploadCenter(directory: directory.appendingPathComponent("stories"))
             struct Offline: Error {}
-            center.start([.init(imageData: Data([1]), caption: "", location: "", coords: nil, song: nil,
+            center.start([.init(audience: .followers, imageData: Data([1]), caption: "", location: "", coords: nil, song: nil,
                                 durationSec: 5, archive: false)],
                          ownerId: "u1", currentUserId: { "u1" }, send: { _, _ in throw Offline() })
             for _ in 0..<400 { await Task.yield() }
