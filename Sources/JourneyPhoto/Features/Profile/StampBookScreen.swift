@@ -81,11 +81,14 @@ final class StampBookModel: ObservableObject {
     /// 同じ起動の間だけ覚える前回の帳面と材料の目印（開き直したとき・圏外のときにすぐ出す）。1人分だけ。端末には書かない
     private var memory: (userId: String, fingerprint: Int, book: StampBook, spots: [OfficialSpot], prefectures: [String])?
     private var running: (userId: String, task: Task<Void, Never>)?
+    /// 前の人の分を手放した回数。待っている間に進んだら、待っていた側は読み直さない
+    private var generation = 0
 
     /// 退会・ログアウトで前の人の帳面を残さない
     static func forget() { shared.reset() }
 
     private func reset() {
+        generation += 1
         running?.task.cancel()
         running = nil
         memory = nil
@@ -123,7 +126,9 @@ final class StampBookModel: ObservableObject {
         await load(userId: userId, environment: environment)
     }
 
-    /// 読み直す。同じ人の読み込みが動いていれば、それを待つ（2つ同時に作らない）
+    /// 読み直す。同じ人の読み込みが動いていれば、それを待つ（2つ同時に作らない）。
+    /// 2026-12-28 判断: **取り消された読み込みは待たない・待っていた分が取り消されたら読み直す**。前は、画面が消えて
+    /// 止まった読み込みを次に出た画面が待ち、何も読まずに終わっていた（ほかの待ち手も巻き込まれた）
     func load(userId: String?, environment: AppEnvironment) async {
         guard let userId else {
             reset()
@@ -144,14 +149,20 @@ final class StampBookModel: ObservableObject {
         } else if memory != nil {
             reset()
         }
-        if let running, running.userId == userId {
-            await withTaskCancellationHandler { await running.task.value } onCancel: { running.task.cancel() }
-            return
+        let started = generation
+        while !Task.isCancelled, generation == started {
+            let task: Task<Void, Never>
+            if let running, running.userId == userId, !running.task.isCancelled {
+                task = running.task
+            } else {
+                task = Task { await self.refresh(userId: userId, environment: environment) }
+                running = (userId, task)
+            }
+            await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
+            if running?.task == task { running = nil }
+            // 最後まで動いた、または別の人の読み込みが始まっていれば終わり
+            guard task.isCancelled, running.map({ $0.userId == userId }) ?? true else { return }
         }
-        let task = Task { await self.refresh(userId: userId, environment: environment) }
-        running = (userId, task)
-        await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
-        if running?.task == task { running = nil }
     }
 
     private func refresh(userId: String, environment: AppEnvironment) async {

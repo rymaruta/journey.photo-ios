@@ -26,7 +26,15 @@ extension PrefectureMapGeometry {
 ///
 /// 2026-11-29 判断（札 #763）: 数の右に「スタンプ 12」（マイページの「スタンプ帳」の荷札をなくし、入口をここへまとめた）。
 /// 帳面はこの起動でまだ作っていないときだけ読む（前の荷札と同じ・マイページを開くたびには読まない）
+///
+/// 2026-12-28 判断: 写真の県はスタンプ帳を待たず、渡された自分の写真から出す（マイページの札と同じ `readsPhotoPrefectures`）。
+/// 読み終えるまでは数の所を骨組み、写真が読めなければ「—」（端末の記録だけの少ない数を先に出さない・マイページの札と同じ決まり）
 struct VisitedMapEntryCard: View {
+
+    /// 読み終えた自分の写真。まだ・読めなかったは nil
+    let photos: [Photo]?
+    /// 自分の写真が読めなかった
+    let failed: Bool
 
     @EnvironmentObject private var auth: AuthStore
     @EnvironmentObject private var environment: AppEnvironment
@@ -47,6 +55,29 @@ struct VisitedMapEntryCard: View {
         return record
     }
 
+    /// 数の所に出すもの（マイページの札と同じ決まり）
+    private func figure(_ record: VisitedPrefectures) -> TravelSummaryCardModel.Prefectures {
+        TravelSummaryCardModel.prefectureFigure(isMine: true, count: record.visitedCount,
+                                                read: photoPrefectures.hasRead(for: auth.userId), failed: failed)
+    }
+
+    /// 数の字。読み終える前は nil（骨組み）
+    nonisolated static func ratio(_ figure: TravelSummaryCardModel.Prefectures) -> String? {
+        switch figure {
+        case .count(let count): return VisitedMapText.ratio(count)
+        case .unknown: return "\(TravelSummaryCardModel.unknown) / \(VisitedPrefectures.total)"
+        case .pending, .hidden: return nil
+        }
+    }
+
+    nonisolated static func accessibilityLabel(_ figure: TravelSummaryCardModel.Prefectures, stamps: Int?) -> String {
+        switch figure {
+        case .count(let count): return VisitedMapText.entryAccessibility(count, stamps: stamps)
+        case .unknown: return L("行った県、不明", "Prefectures visited, unknown")
+        case .pending, .hidden: return L("行った県、読み込み中", "Prefectures visited, loading")
+        }
+    }
+
     private var stampCount: Int? {
         guard let book = stamps.book, !book.isEmpty else { return nil }
         return book.stamps.count
@@ -56,6 +87,8 @@ struct VisitedMapEntryCard: View {
     nonisolated static let thumbnailSize = CGSize(width: 44, height: 50)
 
     var body: some View {
+        let record = record
+        let figure = figure(record)
         NavigationLink {
             VisitedMapScreen()
         } label: {
@@ -66,7 +99,11 @@ struct VisitedMapEntryCard: View {
                         .foregroundStyle(WebTheme.foreground)
                     // 「47 / 47」と「スタンプ 12」は区切りの記号を使わず、余白で分ける
                     HStack(spacing: JPSpace.s) {
-                        Text(VisitedMapText.ratio(record.visitedCount))
+                        if let ratio = Self.ratio(figure) {
+                            Text(ratio)
+                        } else {
+                            JPTextBone(font: JPFont.mono(JPTypeScale.footnote, relativeTo: .footnote), width: 52)
+                        }
                         if let stampCount { Text(VisitedMapText.stampCount(stampCount)) }
                     }
                     .font(JPFont.mono(JPTypeScale.footnote, relativeTo: .footnote))
@@ -90,13 +127,14 @@ struct VisitedMapEntryCard: View {
         .buttonStyle(.plain)
         .padding(.horizontal, ProfileV2.gutter)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(VisitedMapText.entryAccessibility(record.visitedCount, stamps: stampCount))
+        .accessibilityLabel(Self.accessibilityLabel(figure, stamps: stampCount))
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("profile.visitedMap")
         .task(id: auth.userId) {
             stored = Self.load(for: auth.userId)
             await stamps.loadIfNeeded(userId: auth.userId, environment: environment)
         }
+        .readsPhotoPrefectures(from: photos, for: auth.userId)
         .onAppear { stored = Self.load(for: auth.userId) }
     }
 

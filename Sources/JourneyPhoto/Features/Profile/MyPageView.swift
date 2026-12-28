@@ -854,11 +854,12 @@ struct MyPageView: View {
     private var travelSummary: some View {
         let summary: ProfileTravelRecord.Summary?
         switch model.photoCount {
-        case .loaded:
+        // 人が替わった直後の一瞬は、写真がまだ前の人のもの。次の人の分として数えない
+        case .loaded where model.activeUser == auth.userId:
             // UI テストのときだけ: 旅の記録が0の姿を撮る（`-JPPreviewNoTravel`・Release では必ず false）
             summary = PreviewSession.forcesNoTravel ? ProfileTravelRecord.Summary(photos: [])
                                                     : tabMemo.travelSummary(model.photos)
-        case .pending, .failed:
+        case .loaded, .pending, .failed:
             summary = nil
         }
         // 読めなかった回は、押した先の旅の記録の画面に失敗の状態と「もう一度」（引き下げと同じ読み直し）
@@ -1837,7 +1838,7 @@ final class MyPageViewModel: ObservableObject {
     /// 失敗した要求は番号を進めない（残った印で良い答えを捨てない）
     private var profileRequestSeq = 0
     /// いまの人（`load(for:)`・`forgetPhotos(for:)` が入れる）
-    private var activeUser: String?
+    private(set) var activeUser: String?
     /// 人が替わった回数（`forgetPhotos`）。走っている読み込みの答えを捨てる目印
     private var generation = 0
     private var shownProfileSeq = 0

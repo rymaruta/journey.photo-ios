@@ -42,8 +42,6 @@ struct TravelSummaryCard: View {
     @EnvironmentObject private var environment: AppEnvironment
     @State private var stored: VisitedPrefectures
     @State private var opened: TravelSummaryCardModel.Destination?
-    /// 写真で分かった県を読みに行き終えたか（読めなかった回も終わり。終わるまで行った県の列は骨組み）
-    @State private var photoCheckDone = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
     init(summary: ProfileTravelRecord.Summary?, failed: Bool = false, isMine: Bool, userId: String? = nil,
@@ -64,7 +62,7 @@ struct TravelSummaryCard: View {
         let count = VisitedMapEntryCard.shown(stored: stored, photoPrefectures: photoPrefectures.prefectures(for: userId)).visitedCount
         let figure = TravelSummaryCardModel.prefectureFigure(isMine: isMine, count: count,
                                                              read: photoPrefectures.hasRead(for: userId),
-                                                             checkDone: photoCheckDone)
+                                                             failed: failed)
         return TravelSummaryCardModel.input(summary: summary, failed: failed, prefectures: figure)
     }
 
@@ -104,15 +102,11 @@ struct TravelSummaryCard: View {
             .task(id: userId) {
                 guard isMine else { return }
                 stored = VisitedMapEntryCard.load(for: userId)
-                // 写真で分かった県は、スタンプ帳を読んだときに出る（`VisitedPhotoPrefectures`）。この起動でまだ読んでいなければ
-                // ここで読む（前のマイページの「行った県」の札と同じ。読まないと、札の数が行った県の画面より少なく出る・Mac run 2063）
+                // スタンプ帳（投稿の直後のスタンプの知らせに使う）を先に作っておく。行った県の数はこれを待たない
                 await StampBookModel.shared.loadIfNeeded(userId: userId, environment: environment)
-                // UI テストのときだけ（`-JPPreviewNoTravel`・Release では必ず false）: 旅の記録が0の人は写真の県も0県として
-                // 読み終えた形にする。見本の利用者は鍵が無くスタンプ帳を読めず「—」になり、0 の姿を撮れない（Mac run 2101）
-                if PreviewSession.forcesNoTravel { VisitedPhotoPrefectures.shared.update([], for: userId) }
-                // 読めなかった回も、ここで骨組みをやめて「—」にする（ずっと骨組みのままにしない。端末の記録だけの数は出さない）
-                photoCheckDone = true
             }
+            // 写真で分かった県は、距離と国と同じ自分の写真から出す（読み終えるまでは nil）
+            .readsPhotoPrefectures(from: summary == nil ? nil : myPhotos, for: isMine ? userId : nil)
             // 行った県の画面で記録を変えて戻ったとき、数を新しくする
             .onAppear { if isMine { stored = VisitedMapEntryCard.load(for: userId) } }
     }
@@ -397,7 +391,7 @@ struct TravelRecordScreen: View {
                 }
                 if isMine {
                     if let recap { YearRecapEntryCard(summary: recap, publicPhotos: publicPhotos) }
-                    VisitedMapEntryCard()
+                    VisitedMapEntryCard(photos: summary == nil ? nil : myPhotos, failed: failed)
                 }
             }
             .padding(.vertical, JPSpace.m)
@@ -478,20 +472,20 @@ enum TravelSummaryCardModel {
         case hidden
         /// 写真で分かった県をまだ読み終えていない（骨組み）
         case pending
-        /// 写真で分かった県を読めなかった（スタンプ帳の失敗・圏外）。端末の記録だけの数を出さず「—」（距離と国と同じ）
+        /// 自分の写真を読めなかった（圏外など）。端末の記録だけの数を出さず「—」（距離と国と同じ）
         case unknown
         case count(Int)
     }
 
-    /// 行った県の列。人のページは出さない。自分のページは、写真で分かった県を読み終えるまで骨組み、
-    /// 読みに行き終えても読めていなければ「—」
+    /// 行った県の列。人のページは出さない。自分のページは、写真で分かった県を読み終えるまで骨組み。
+    /// 「—」は自分の写真が読めなかったときだけ（2026-12-28 判断: 取り消された回は「—」にせず、また出たときに読み直す）
     /// - Parameters:
     ///   - read: 写真で分かった県をこの人の分で読み終えた
-    ///   - checkDone: 読みに行き終えた（読めなかった回も含む）
-    static func prefectureFigure(isMine: Bool, count: Int, read: Bool, checkDone: Bool) -> Prefectures {
+    ///   - failed: 自分の写真が読めなかった
+    static func prefectureFigure(isMine: Bool, count: Int, read: Bool, failed: Bool) -> Prefectures {
         guard isMine else { return .hidden }
         if read { return .count(count) }
-        return checkDone ? .unknown : .pending
+        return failed ? .unknown : .pending
     }
 
     /// 仕切りの左に › を置くか。行った県の列がある（自分のページ）ときは右端の1つだけなので置かない

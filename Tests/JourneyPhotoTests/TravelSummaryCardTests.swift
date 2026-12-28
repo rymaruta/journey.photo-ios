@@ -56,8 +56,8 @@ final class TravelSummaryCardTests: XCTestCase {
 
     /// 🔴 人のページは行った県を出さない（本人の端末の記録）。距離と国の2列。行った県の画面へも行かない
     func testOthersHaveNoPrefectureColumn() {
-        XCTAssertEqual(Model.prefectureFigure(isMine: false, count: 12, read: true, checkDone: false), .hidden)
-        XCTAssertEqual(Model.prefectureFigure(isMine: false, count: 12, read: false, checkDone: false), .hidden)
+        XCTAssertEqual(Model.prefectureFigure(isMine: false, count: 12, read: true, failed: false), .hidden)
+        XCTAssertEqual(Model.prefectureFigure(isMine: false, count: 12, read: false, failed: false), .hidden)
         guard case .figures(let columns) = Model.content(input(820, 2, .hidden), isMine: false) else {
             return XCTFail("数の列にならない")
         }
@@ -109,8 +109,8 @@ final class TravelSummaryCardTests: XCTestCase {
 
     /// 🔴 写真で分かった県を読み終えるまで、行った県は骨組み（「0 / 47」から跳ねない）。0 の文にもしない
     func testPrefecturesWaitForThePhotoPrefectures() {
-        XCTAssertEqual(Model.prefectureFigure(isMine: true, count: 31, read: false, checkDone: false), .pending)
-        XCTAssertEqual(Model.prefectureFigure(isMine: true, count: 31, read: true, checkDone: false), .count(31))
+        XCTAssertEqual(Model.prefectureFigure(isMine: true, count: 31, read: false, failed: false), .pending)
+        XCTAssertEqual(Model.prefectureFigure(isMine: true, count: 31, read: true, failed: false), .count(31))
         guard case .figures(let columns) = Model.content(input(12, 1, .pending), isMine: true) else {
             return XCTFail("読み終える前に数の列にならない")
         }
@@ -224,11 +224,11 @@ final class TravelSummaryCardTests: XCTestCase {
         XCTAssertEqual(Model.content(input(0, 0, .count(0)), isMine: true), .zero)
     }
 
-    /// 🔴 写真の県を読めなかったら（スタンプ帳の失敗・圏外）、端末の記録だけの数を出さず「—」
+    /// 🔴 自分の写真を読めなかったら（圏外など）、端末の記録だけの数を出さず「—」
     func testPrefecturesUnknownWhenPhotoReadFailed() {
-        XCTAssertEqual(Model.prefectureFigure(isMine: true, count: 31, read: false, checkDone: true), .unknown)
-        XCTAssertEqual(Model.prefectureFigure(isMine: true, count: 31, read: false, checkDone: false), .pending)
-        XCTAssertEqual(Model.prefectureFigure(isMine: true, count: 31, read: true, checkDone: true), .count(31))
+        XCTAssertEqual(Model.prefectureFigure(isMine: true, count: 31, read: false, failed: true), .unknown)
+        XCTAssertEqual(Model.prefectureFigure(isMine: true, count: 31, read: false, failed: false), .pending)
+        XCTAssertEqual(Model.prefectureFigure(isMine: true, count: 31, read: true, failed: true), .count(31))
         guard case .figures(let columns) = Model.content(input(820, 2, .unknown), isMine: true) else {
             return XCTFail("数の列にならない")
         }
