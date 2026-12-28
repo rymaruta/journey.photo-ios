@@ -334,7 +334,7 @@ struct GroupConversationView: View {
                 LazyVStack(alignment: .leading, spacing: 6) {
                     // 数えるのは届いた通の全部（隠している通も、サーバーの上限には入っている）
                     if DMRetention.showsNotice(log.messages, room: .group) { DMRetentionLine() }
-                    let rows = GroupRows.build(visible)
+                    let rows = GroupRows.build(visible, siteBase: AppConfig.siteBaseURL)
                     ForEach(rows) { row in
                         if row.startsDay, let date = ServerDate.parse(row.message.t) {
                             DMDayDivider(text: DMText.dayLabel(date))

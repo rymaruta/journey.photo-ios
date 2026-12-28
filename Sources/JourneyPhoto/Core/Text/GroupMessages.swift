@@ -274,7 +274,7 @@ struct GroupRow: Identifiable, Equatable {
 }
 
 enum GroupRows {
-    static func build(_ messages: [DMMessage], calendar: Calendar = .current) -> [GroupRow] {
+    static func build(_ messages: [DMMessage], siteBase: URL, calendar: Calendar = .current) -> [GroupRow] {
         messages.enumerated().map { index, message in
             let previous = index > 0 ? messages[index - 1] : nil
             let next = index + 1 < messages.count ? messages[index + 1] : nil
@@ -294,7 +294,7 @@ enum GroupRows {
             return GroupRow(message: message, startsDay: startsDay,
                             showsSender: !message.mine && samePrevious == nil,
                             time: time,
-                            joinsPrevious: samePrevious.map { DMText.joinsPrevious(current: message, previous: $0, calendar: calendar) } ?? false)
+                            joinsPrevious: DMText.joinsPrevious(current: message, previous: samePrevious, siteBase: siteBase, calendar: calendar))
         }
     }
 

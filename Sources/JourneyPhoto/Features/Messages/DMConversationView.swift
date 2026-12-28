@@ -566,7 +566,7 @@ struct DMConversationView: View {
                         let time = DMText.timeLabel(current: message, next: next)
                         if let text = parts.text {
                             DMBubble(text: text, mine: message.mine, time: time,
-                                     joinsPrevious: DMText.joinsPrevious(current: message, previous: previous),
+                                     joinsPrevious: DMText.joinsPrevious(current: message, previous: previous, siteBase: AppConfig.siteBaseURL),
                                      maxWidth: DMLook.bubbleMaxWidth(container: threadWidth), heart: message.heart,
                                      peerName: message.mine ? nil : peerName)
                                 // 相手の吹き出しを2回押すとハート、もう一度で外れる（案7・`DMHeart`）

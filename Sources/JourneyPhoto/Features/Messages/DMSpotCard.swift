@@ -153,6 +153,8 @@ struct DMSpotCard: View {
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .topLeading)
                         .contentShape(Rectangle())
                 }
+                // 読めた札と同じく、誰の札かを先に読む（グループでは送った人の名前から）
+                .accessibilityLabel(DMSpotShare.spoken(name: fallback, region: nil, mine: mine, sender: sender))
                 .accessibilityIdentifier("dm.spotCard.link")
             }
             .padding(.horizontal, JPSpace.s)

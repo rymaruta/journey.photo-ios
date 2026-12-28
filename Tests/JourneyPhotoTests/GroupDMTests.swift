@@ -263,14 +263,15 @@ final class GroupDMTests: XCTestCase {
         }
     }
 
-    func testRowsShowSenderOnceAndTimeAtTheEnd() {
+    func testRowsShowSenderOnceAndTimeAtTheEnd() throws {
+        let site = try XCTUnwrap(URL(string: "https://journey-photo.com"))
         let rows = GroupRows.build([
             msg("e", from: "yu", "2026-11-20T00:00:00.000Z", event: GroupEvent(type: "created")),
             msg("m1", from: "me", mine: true, "2026-11-20T00:01:00.000Z"),
             msg("k1", from: "ken", "2026-11-20T00:02:00.000Z"),
             msg("m2", from: "mio", "2026-11-20T00:03:00.000Z"),
             msg("m3", from: "mio", "2026-11-20T00:03:30.000Z"),
-        ], calendar: Self.utc)
+        ], siteBase: site, calendar: Self.utc)
         XCTAssertEqual(rows.map(\.showsSender), [false, false, true, true, false], "同じ人の続きは2通目から名前を省く")
         XCTAssertNotNil(rows[0].message.groupEvent)
         XCTAssertNotNil(rows[2].time, "次が別の人なら時刻を出す（相手どうしでも分ける）")
@@ -604,6 +605,22 @@ final class GroupDMTests: XCTestCase {
         XCTAssertEqual(try parts(#","text":"\#(link)","photo":{"id":"p1","state":"gone"}"#), .init(spot: nil, text: link))
         XCTAssertEqual(try parts(#","photo":{"id":"p1","state":"gone"}"#), .init(spot: nil, text: nil))
         XCTAssertEqual(try parts(#","event":{"type":"created"}"#), .init(spot: nil, text: nil), "真ん中の1行")
+    }
+
+    /// 札と吹き出しはつなげない（札だけの通のすぐ後の吹き出しの上の角が、相手も無いのに詰まっていた）。文の続きは今までどおりつなぐ
+    func testBubblesDoNotJoinASpotCard() throws {
+        let site = try XCTUnwrap(URL(string: "https://journey-photo.com"))
+        let link = "https://journey-photo.com/spots/kenrokuen"
+        func joins(_ first: String, _ second: String) -> Bool? {
+            GroupRows.build([
+                DMMessage(id: "a", from: "ken", mine: false, text: first, t: "2026-12-28T03:00:00.000Z"),
+                DMMessage(id: "b", from: "ken", mine: false, text: second, t: "2026-12-28T03:01:00.000Z"),
+            ], siteBase: site).last?.joinsPrevious
+        }
+        XCTAssertEqual(joins(link, "ここはどう？"), false, "札だけの通の後の吹き出し")
+        XCTAssertEqual(joins("ここはどう？", "これ \(link)"), false, "自分の札が間に入る吹き出し")
+        XCTAssertEqual(joins("これ \(link)", "行きたい"), true, "札の下の文には続けてつなぐ")
+        XCTAssertEqual(joins("行ける！", "楽しみ"), true)
     }
 
     /// 札の読み上げは、グループでは誰が送ったかを先に言う（吹き出しの「名前: 文」と同じ形）
