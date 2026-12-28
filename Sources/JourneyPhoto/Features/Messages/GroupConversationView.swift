@@ -8,6 +8,8 @@ import UIKit
 /// - 見出しに重ねた顔と名前と人数（押すと詳しい画面・右の丸い i も同じ）
 /// - 相手の通の上に名前と顔（同じ人が続けて送ったら2通目から省く・`GroupRows`）
 /// - 作った・足した・抜けた・名前を変えた、は会話の真ん中に短い1行（`GroupEventLine`）
+/// - 観光スポットの頁のリンクは、1対1と同じ札（`DMSpotCard`・2026-12-28 札 #1108）。**旅行プランの札は出ない**——サーバーの
+///   グループの会話（`groups.ts` の `shapeMessage`）は旅行プランの印を受け取らず、返しもしない
 /// - 空（作った直後）は重ねた顔と「けん、みおと話そう」と、はじめの一言の候補（押すと入力欄に入るだけ・AI ではない）
 /// - 外されたグループは、外されるまでの話を読めるが送れない（欄の代わりに理由と「会話を削除」）
 ///
@@ -343,11 +345,11 @@ struct GroupConversationView: View {
                         emptyIntro
                     }
                     ForEach(log.outgoing) { item in
-                        DMBubble(text: item.text, mine: true, time: nil,
-                                 maxWidth: DMLook.bubbleMaxWidth(container: threadWidth), outgoing: item.phase,
-                                 onRetry: { Task { await retry(item.clientId) } })
-                            .modifier(DMUnsentMenu(item: item) { removeUnsent(item.clientId) })
-                            .id(item.clientId)
+                        DMOutgoingRow(item: item, me: auth.userId, threadWidth: threadWidth) {
+                            Task { await retry(item.clientId) }
+                        }
+                        .modifier(DMUnsentMenu(item: item) { removeUnsent(item.clientId) })
+                        .id(item.clientId)
                     }
                     Color.clear.frame(height: 1).id(Self.bottomId)
                 }
@@ -396,8 +398,10 @@ struct GroupConversationView: View {
         if let event = message.groupEvent {
             GroupEventLine(text: GroupText.event(event, actor: message.from, names: names, me: auth.userId))
         } else if message.mine {
+            let parts = DMSpotShare.parts(of: message)
             if message.hasPhoto { photoCard(message) }
-            if let text = message.bubbleText {
+            if let spot = parts.spot { spotCard(spot, message: message, name: nil) }
+            if let text = parts.text {
                 DMBubble(text: text, mine: true, time: row.time, joinsPrevious: row.joinsPrevious,
                          maxWidth: DMLook.bubbleMaxWidth(container: threadWidth))
                     .contextMenu {
@@ -415,6 +419,7 @@ struct GroupConversationView: View {
     private func theirs(_ row: GroupRow) -> some View {
         let message = row.message
         let name = GroupText.name(message.from, in: names, me: auth.userId)
+        let parts = DMSpotShare.parts(of: message)
         return VStack(alignment: .leading, spacing: 2) {
             if row.showsSender {
                 Text(name)
@@ -446,7 +451,8 @@ struct GroupConversationView: View {
                                     onOpen: { quote in Task { await openPhoto(quote) } },
                                     menu: { theirMenu(message, name: name, text: nil) })
                     }
-                    if let text = message.bubbleText {
+                    if let spot = parts.spot { spotCard(spot, message: message, name: name).viewTypeBoundary() }
+                    if let text = parts.text {
                         DMBubble(text: text, mine: false, time: row.time, joinsPrevious: row.joinsPrevious,
                                  maxWidth: DMLook.bubbleMaxWidth(container: threadWidth - GroupLook.senderIndent))
                             .contextMenu { theirMenu(message, name: name, text: text) }
@@ -469,14 +475,30 @@ struct GroupConversationView: View {
         toasts.show(DMBubble.copiedNotice)
     }
 
-    /// 相手の文の長押し: コピー・通報・ブロック（言葉と印は DM・旅行プランの会話と同じ）
+    /// 観光スポットの札（1対1と同じ部品）。長押しは吹き出しと同じ: 自分の通はコピー、相手の通（`name` あり）は通報とブロックも。
+    /// 長押しの範囲を札の幅に合わせてから、右（自分）か左（相手）に寄せる
+    private func spotCard(_ spot: DMSpotShare.Parts.Spot, message: DMMessage, name: String?) -> some View {
+        DMSpotCard(slug: spot.slug, mine: message.mine, fallback: spot.link, sender: name)
+            .frame(width: DMSpotCard.width)
+            .contextMenu {
+                if let name {
+                    theirMenu(message, name: name, text: spot.link)
+                } else {
+                    Button { copy(spot.link) } label: { Label(L("コピー", "Copy"), systemImage: "doc.on.doc") }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: message.mine ? .trailing : .leading)
+    }
+
+    /// 相手の文の長押し: コピー・通報・ブロック（言葉と印は DM・旅行プランの会話と同じ）。`text` はコピーする文。
+    /// 通報には、札と吹き出しに分けた通でも、1通の文をまるごと付ける
     @ViewBuilder
     private func theirMenu(_ message: DMMessage, name: String, text: String?) -> some View {
         if let text {
             Button { copy(text) } label: { Label(L("コピー", "Copy"), systemImage: "doc.on.doc") }
         }
         Button {
-            reportTarget = ReportTarget(report: .init(groupId: groupId, messageId: message.id, authorName: name, text: text),
+            reportTarget = ReportTarget(report: .init(groupId: groupId, messageId: message.id, authorName: name, text: message.bubbleText),
                                         authorId: message.from)
         } label: { Label(Labels.Common.report, systemImage: Labels.Common.reportSymbol) }
         Button(role: .destructive) { blockTarget = BlockTarget(userId: message.from, name: name) } label: {
@@ -783,6 +805,7 @@ extension GroupConversationView {
             ("theirs", D.type { (v: V, a: GroupRow) in v.theirs(a) }),
             ("theirMenu", D.type { (v: V, a: DMMessage, b: String, c: String?) in v.theirMenu(a, name: b, text: c) }),
             ("photoCard", D.type { (v: V, a: DMMessage) in v.photoCard(a) }),
+            ("spotCard", D.type { (v: V, a: DMSpotShare.Parts.Spot, b: DMMessage, c: String?) in v.spotCard(a, message: b, name: c) }),
             ("emptyIntro", D.type { (v: V) in v.emptyIntro }),
             ("footer", D.type { (v: V) in v.footer }),
             ("composer", D.type { (v: V) in v.composer }),

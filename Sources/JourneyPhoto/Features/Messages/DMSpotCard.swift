@@ -21,6 +21,8 @@ struct DMSpotCard: View {
     let mine: Bool
     /// 札が作れなかったときに出す文（届いたリンクそのもの）
     let fallback: String
+    /// 送った人の名前（グループの会話の相手の通だけ・読み上げに使う）
+    let sender: String?
 
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var wishlist: WishlistStore
@@ -32,10 +34,11 @@ struct DMSpotCard: View {
     /// 索引だけの行の詳細を取り直さない（高さは枠で決まるので、固まる件の直しはこちらではない）
     @State private var phase: Phase
 
-    init(slug: String, mine: Bool, fallback: String) {
+    init(slug: String, mine: Bool, fallback: String, sender: String? = nil) {
         self.slug = slug
         self.mine = mine
         self.fallback = fallback
+        self.sender = sender
         _phase = State(initialValue: DMSpotCardMemory.phase(for: slug) ?? .loading)
     }
 
@@ -93,7 +96,7 @@ struct DMSpotCard: View {
             }
             .buttonStyle(.plain)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(DMSpotShare.spoken(name: spot.name, region: spot.regionLabel, mine: mine))
+            .accessibilityLabel(DMSpotShare.spoken(name: spot.name, region: spot.regionLabel, mine: mine, sender: sender))
             // 子を畳む（`.ignore`）とボタンの印が落ちる（Mac run 1096 で `dm.spotCard.open` が Button として見つからなかった）。
             // 送るシートの丸（`SendSheet.actionLabel`）と同じく、印を付け直す
             .accessibilityAddTraits(.isButton)
