@@ -33,15 +33,21 @@ enum SpotScreen {
     /// 頭の写真の枠の形。頁を開いた時に決めて、その頁を開いている間は変えない（詳細や新しい索引が後から届いても、
     /// 下の字とボタンを動かさない）
     struct HeroShape: Equatable {
-        let spotId: String
+        /// 観光スポットか写真の id
+        let id: String
         /// 写真の縦横比（幅 ÷ 高さ）。分からないまま開いたら nil（`heroFallbackRatio` の枠）
         let ratio: Double?
     }
 
     /// 決めてある形があればそれ、無ければ今分かっている形（別の場所の形は使わない）
     static func heroShape(pinned: HeroShape?, spot: OfficialSpot) -> HeroShape {
-        if let pinned, pinned.spotId == spot.spotId { return pinned }
-        return HeroShape(spotId: spot.spotId, ratio: spot.knownPhotoRatio)
+        heroShape(pinned: pinned, now: HeroShape(id: spot.spotId, ratio: spot.knownPhotoRatio))
+    }
+
+    /// 同じ写真なら決めてある形、違う写真なら今の形（旅の一冊の表紙も同じ決まり・`TripBookCover`）
+    static func heroShape(pinned: HeroShape?, now: HeroShape) -> HeroShape {
+        if let pinned, pinned.id == now.id { return pinned }
+        return now
     }
 
     /// 頭の写真の枠の高さの上限。縦長の写真はこの高さに全体を収め、左右を黒く空ける
@@ -49,20 +55,41 @@ enum SpotScreen {
     /// 縦横比の分からない写真の枠（3 対 2）
     static let heroFallbackRatio: Double = 1.5
 
-    /// 頭の写真の枠の高さ。幅は画面いっぱい、高さは写真の形どおり（2026-12-27 owner 承認: 切らずに全体を見せる）
-    static func heroHeight(width: Double, ratio: Double?) -> Double {
-        guard width.isFinite, width > 0 else { return 0 }
-        return min(heroMaxHeight, width / (LenientPhotoRatio(ratio).value ?? heroFallbackRatio))
+    /// 頭の写真の枠の高さの決まり（頁ごと）
+    enum HeroFit: Equatable {
+        /// 写真1枚の頁: 上限 460
+        case single
+        /// 何枚かを払って見る頁: 上限 460、下限は 3 対 2（先頭が細長い写真でも、払った先の写真を小さくしない）
+        case pager
+        /// 旅の一冊の表紙: 上限は 3 対 4（幅いっぱいの縦の写真）。どの幅の iPhone でも、3 対 4 の写真の左右に黒い帯を出さない
+        case bookCover
     }
 
-    /// 「1/10」。**数えた数だけ**（紐づいた公開写真の枚数そのもの）。
+    /// 頭の写真の枠の高さ。幅は画面いっぱい、高さは写真の形どおり（2026-12-27 owner 承認: 切らずに全体を見せる）
+    static func heroHeight(width: Double, ratio: Double?, fit: HeroFit = .single) -> Double {
+        guard width.isFinite, width > 0 else { return 0 }
+        let whole = width / (LenientPhotoRatio(ratio).value ?? heroFallbackRatio)
+        switch fit {
+        case .single: return min(heroMaxHeight, whole)
+        case .pager: return min(heroMaxHeight, max(width / heroFallbackRatio, whole))
+        case .bookCover: return min(width * 4 / 3, whole)
+        }
+    }
+
+    /// 頭の写真を上のバーの裏へ伸ばす量（旅の一冊の表紙・板 TripBook）。バーの2倍に届かない平たい写真は、
+    /// 伸ばすとほとんどがバーに隠れるので、バーの下から見せる
+    static func heroRise(height: Double, barHeight: Double) -> Double {
+        height >= barHeight * 2 ? max(0, barHeight) : 0
+    }
+
+    /// 「1 / 10」（写真の下の行・板 SpotsMore）。**数えた数だけ**（紐づいた公開写真の枚数そのもの）。
     ///
     /// **並びの外を指さない。** 絞り込みで写真が減った回に
     /// 「5/3」と出さないため、いまの位置は枚数で止める。
     static func pagerLabel(page: Int, count: Int) -> String? {
         guard count > 0 else { return nil }
         let shown = min(max(page + 1, 1), count)
-        return "\(shown)/\(count)"
+        return "\(shown) / \(count)"
     }
 
     /// シェアで配る文（モック5-6）。

@@ -97,7 +97,7 @@ final class ImageDownsampleWiringTests: XCTestCase {
         XCTAssertFalse(cover.contains("DownsampledRemoteImage("))
         let stage = try AppSources.text("Sources/JourneyPhoto/Features/Trips/TripBookStage.swift")
         let photo = try block("struct TripBookCoverPhoto: View {", until: "\n}\n", in: stage)
-        XCTAssertTrue(photo.contains("RemoteImage(url: cover.detailImageURL, alignment: cover.gridAlignment"))
+        XCTAssertTrue(photo.contains("RemoteImage(url: cover.detailImageURL, contentMode: .fit"), "表紙の写真を切っている")
         XCTAssertFalse(photo.contains("DownsampledRemoteImage("), "大きな表紙を縮めて読む部品に替えている")
     }
 

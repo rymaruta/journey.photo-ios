@@ -45,9 +45,9 @@ extension SearchView {
                     }
                     .buttonStyle(.plain)
                 }
-                // 156×116 の札を横に送る（板 11）
+                // 札を横に送る（板 11）。名前が2行になっても写真の上端はそろえる
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
+                    HStack(alignment: .top, spacing: 8) {
                         ForEach(spots) { spot in
                             spotLink(spot) { spotCard(spot).viewTypeBoundary() }
                         }
@@ -166,42 +166,29 @@ extension SearchView {
         }
     }
 
-    /// 撮影地の札（板 11: 156×116・角丸14・枚数は等幅 12——板の 10 は本文の最小 12 に上げた）。
-    /// **枚数は数えたもの**
+    /// 撮影地の札（板 11: 写真 156×116・角丸14）。
     ///
-    /// v2（2026-10-14・Search の板の PLACES）: 名前は明朝（板 16 → 明朝の下限の 18）。写真の上なので白だけ。
-    ///
-    /// 2026-10-30 判断（owner 採用・#419・Search の板の①）: **「◯枚の写真」の行を外し、名前だけにした。**
-    /// 枚数は選ぶ手がかりにならない（並びはもう多い順）。名前は札の下端から 10（板の `padding: 28px 12px 10px`）
+    /// - 名前は明朝 18 で、写真の**下**（2026-12-28 owner「写真に字を重ねない」。前は写真の上に白い字と黒いかげ）
+    /// - 2026-10-30 判断（owner 採用・#419・Search の板の①）: **「◯枚の写真」の行を外し、名前だけにした。**
+    ///   枚数は選ぶ手がかりにならない（並びはもう多い順）
     func spotCard(_ spot: DiscoverySections.Spot) -> some View {
-        Color.clear
-            .frame(width: 156, height: 116)
-            .overlay {
+        VStack(alignment: .leading, spacing: JPSpace.xs) {
+            TilePhotoFrame(aspect: 156.0 / 116.0) {
                 DownsampledRemoteImage(url: spot.cover.gridImageURL, contentMode: .fill,
                                        aspectRatio: spot.cover.aspectRatio.map { CGFloat($0) },
                                        alignment: spot.cover.gridAlignment,
                                        assumedRatioLimit: PhotoFrame.assumedRatioLimit)
             }
-            .overlay(alignment: .bottomLeading) {
-                Text(LocationMatch.display(spot.id))
-                    .font(JPFont.rowTitle)
-                    .foregroundStyle(Color.white)
-                    .lineLimit(1)
-                    .padding(.horizontal, JPSpace.s)
-                    .padding(.top, JPSpace.section)
-                    .padding(.bottom, Self.spotNameBottomInset)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(
-                    LinearGradient(colors: [Color.black.opacity(0), Color.black.opacity(0.8)],
-                                   startPoint: .top, endPoint: .bottom)
-                )
-            }
-            .clipShape(RoundedRectangle(cornerRadius: JPRadius.m))
-            .contentShape(RoundedRectangle(cornerRadius: JPRadius.m))
+            Text(LocationMatch.display(spot.id))
+                .font(JPFont.rowTitle)
+                .foregroundStyle(WebTheme.text)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(width: 156, alignment: .leading)
+        .contentShape(Rectangle())
     }
-
-    /// 撮影地の札の名前と札の下端のあいだ（板の 10・2026-10-30 owner 採用）
-    nonisolated static let spotNameBottomInset: CGFloat = 10
 
     /// 色から探す（モック9-5）。
     ///
@@ -306,7 +293,7 @@ extension SearchView {
 
     /// 機材の札（板: 390 幅で約112×88・内側 上下10 左右12・角14・地 surface-1・縁 白8%）
     private func gearCard(_ section: GearGroups.Section) -> some View {
-        // 今と同じ線のカメラの印（時間帯の札と同じ部品・`SearchIconCard`）
+        // 今と同じ線のカメラの印（`SearchIconCard`）
         SearchIconCard(symbol: "camera", title: section.group.label, detail: section.group.range)
     }
 

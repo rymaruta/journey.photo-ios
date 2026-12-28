@@ -1,16 +1,21 @@
 import SwiftUI
 
-/// 観光スポットの頁の頭の写真の枠（2026-12-27 owner 承認: 切らずに全体を見せる）。
+/// 頭の写真の枠（2026-12-27 owner 承認: 切らずに全体を見せる）。観光スポットの頁、撮影地の頁、旅の一冊の表紙で同じ部品。
 ///
 /// 幅は画面いっぱい、高さは写真の縦横比から決める（`SpotScreen.heroHeight`・上限 460）。**置く場所の幅を受け取ったその場で
 /// 決まる**ので、幅を測ってから組み直す形（`GeometryReader`）と違い、最初の1枚から高さが合う
 struct SpotHeroFrame: Layout {
     /// 写真の縦横比（幅 ÷ 高さ）。分からなければ nil（3 対 2 の枠）
     var ratio: Double?
+    /// 高さの決まり
+    var fit: SpotScreen.HeroFit = .single
+    /// 写真を裏へ伸ばす上のバーの高さ（伸ばさない頁は 0・`SpotScreen.heroRise`）
+    var barHeight: Double = 0
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = Self.width(proposed: proposal.width.map { Double($0) }, ratio: ratio)
-        return CGSize(width: width, height: SpotScreen.heroHeight(width: width, ratio: ratio))
+        let photo = SpotScreen.heroHeight(width: width, ratio: ratio, fit: fit)
+        return CGSize(width: width, height: photo - SpotScreen.heroRise(height: photo, barHeight: barHeight))
     }
 
     /// 枠の幅。置く場所の幅のとおり。幅の決まっていない提案（ちょうどよい大きさを聞かれた回）には、上限の高さに合う幅を返す
@@ -20,8 +25,11 @@ struct SpotHeroFrame: Layout {
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let photo = SpotScreen.heroHeight(width: Double(bounds.width), ratio: ratio, fit: fit)
+        let rise = SpotScreen.heroRise(height: photo, barHeight: barHeight)
         for subview in subviews {
-            subview.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+            subview.place(at: CGPoint(x: bounds.minX, y: bounds.minY - CGFloat(rise)),
+                          proposal: ProposedViewSize(width: bounds.width, height: CGFloat(photo)))
         }
     }
 }

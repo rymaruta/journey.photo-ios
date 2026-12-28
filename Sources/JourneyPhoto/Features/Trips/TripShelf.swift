@@ -882,19 +882,16 @@ struct SpineLettering: View {
 }
 
 /// 「投稿日でまとめています」の線の札（板 Trips・TripBook: 撮影日の無い写真だけの旅）。
-/// 黒地の上は text-2 の字に白 14% の線、写真の上は白の字に黒 45% の地・白 30% の線
+/// text-2 の字に白 14% の線
 struct UploadDateChip: View {
-    var onPhoto = false
-
     var body: some View {
         Text(L("投稿日でまとめています", "Grouped by upload date"))
             .font(JPFont.caption)
-            .foregroundStyle(onPhoto ? WebTheme.foreground : WebTheme.text2)
+            .foregroundStyle(WebTheme.text2)
             .padding(.horizontal, JPSpace.xs)
             .padding(.vertical, 1)
-            .background(onPhoto ? Color.black.opacity(0.45) : Color.clear, in: RoundedRectangle(cornerRadius: JPRadius.s))
             .overlay(RoundedRectangle(cornerRadius: JPRadius.s)
-                .strokeBorder(onPhoto ? Color.white.opacity(0.3) : WebTheme.line, lineWidth: JPStroke.hairline))
+                .strokeBorder(WebTheme.line, lineWidth: JPStroke.hairline))
     }
 }
 

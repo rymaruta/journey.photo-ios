@@ -43,18 +43,17 @@ final class SearchDiscoveryLayoutTests: XCTestCase {
 
     func testPlaceCardShowsNameOnly() throws {
         let search = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchView+Sections.swift")
-        let card = slice(search, from: "    func spotCard(", to: "nonisolated static let spotNameBottomInset")
+        let card = slice(search, from: "    func spotCard(", to: "var colors: some View")
         XCTAssertFalse(card.contains("枚の写真"), "撮影地の札に枚数の行が残っている")
         XCTAssertFalse(card.contains("spot.count"), "撮影地の札に枚数を出している")
         XCTAssertFalse(card.contains("JPFont.meta"), "撮影地の札に枚数の行（等幅）が残っている")
         XCTAssertEqual(card.components(separatedBy: "Text(").count - 1, 1, "札の字は名前の1つだけ")
-        // 札・写真・明朝の名前は今のまま
-        assertInOrder([".frame(width: 156, height: 116)", "RemoteImage(url: spot.cover.gridImageURL",
+        // 名前は写真の下（2026-12-28 owner「写真に字を重ねない」）
+        assertInOrder(["TilePhotoFrame(aspect: 156.0 / 116.0)", "RemoteImage(url: spot.cover.gridImageURL",
                        "Text(LocationMatch.display(spot.id))", ".font(JPFont.rowTitle)",
-                       ".foregroundStyle(Color.white)", ".padding(.bottom, Self.spotNameBottomInset)",
-                       ".clipShape(RoundedRectangle(cornerRadius: JPRadius.m))"],
-                      in: card, "札 → 写真 → 明朝の白い名前 → 下端から 10 → 角 14")
-        XCTAssertEqual(SearchView.spotNameBottomInset, 10, "名前は札の下端から 10（板）")
+                       ".foregroundStyle(WebTheme.text)", ".frame(width: 156"],
+                      in: card, "写真の枠 → 写真 → 明朝の名前 → 幅 156")
+        XCTAssertFalse(card.contains(".overlay") || card.contains("Gradient"), "写真の上に字かかげが残っている")
     }
 
     // MARK: - ② 機材は横に並べた札
@@ -86,7 +85,7 @@ final class SearchDiscoveryLayoutTests: XCTestCase {
                       in: gear, "眉と明朝の題 → 行き先 → 札 → 読み上げ → 道しるべ → 左右 16")
     }
 
-    /// 機材の札の形は、時間帯の札と同じ部品（`SearchIconCard`・2026-12-04）。機材の札はそこへ名前と焦点距離を渡す
+    /// 機材の札の形は `SearchIconCard`（2026-12-04）。機材の札はそこへ名前と焦点距離を渡す
     private func iconCard() throws -> String {
         let file = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchDayPartsSection.swift")
         return slice(file, from: "struct SearchIconCard: View {", to: "\n}\n")

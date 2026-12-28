@@ -38,14 +38,14 @@ final class SpotScreenTests: XCTestCase {
 
     /// 「1/10」は**数えた数**
     func testPagerCountsWhatIsThere() {
-        XCTAssertEqual(SpotScreen.pagerLabel(page: 0, count: 10), "1/10")
-        XCTAssertEqual(SpotScreen.pagerLabel(page: 2, count: 10), "3/10")
+        XCTAssertEqual(SpotScreen.pagerLabel(page: 0, count: 10), "1 / 10")
+        XCTAssertEqual(SpotScreen.pagerLabel(page: 2, count: 10), "3 / 10")
     }
 
     /// **並びの外を指さない。** 絞り込みで写真が減った回に「5/3」と出さない
     func testPagerNeverPointsOutsideTheList() {
-        XCTAssertEqual(SpotScreen.pagerLabel(page: 4, count: 3), "3/3")
-        XCTAssertEqual(SpotScreen.pagerLabel(page: -2, count: 3), "1/3")
+        XCTAssertEqual(SpotScreen.pagerLabel(page: 4, count: 3), "3 / 3")
+        XCTAssertEqual(SpotScreen.pagerLabel(page: -2, count: 3), "1 / 3")
     }
 
     /// 1枚も無ければ札を出さない（「0/0」と書かない）

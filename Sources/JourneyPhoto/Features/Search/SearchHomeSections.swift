@@ -92,7 +92,7 @@ struct SearchPlacesSection: View {
     let prefectures: [String]
     /// 県ごとの観光スポットの数。nil はまだ分からない
     let counts: [String: Int]?
-    /// 件数を読み込んでいる最中（札の件数は骨格）。読み込めなかったときは件数を空ける
+    /// 件数を読み込んでいる最中（札の件数は骨格）。読み込めなかったときは false（札の件数は「—」）
     var loading = false
     /// 「海外の国と地域から選ぶ」の出し分け（`CountriesEntry.make`）
     var countries: CountriesEntry = .hidden
@@ -252,18 +252,15 @@ struct SearchSightsSection: View {
             }
             .padding(.horizontal, JPSpace.gutter)
             if !tiles.isEmpty {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: JPSpace.xs, alignment: .top), count: 3),
-                          alignment: .leading, spacing: JPSpace.xs) {
+                PlaceTileGrid {
                     ForEach(tiles, id: \.filter) { item in
                         Button { open(.filtered(item.filter)) } label: {
-                            PlaceTile(title: item.filter.tileTitle, count: item.count, cover: PlaceCover.filter(item.filter),
-                                      shape: .season)
+                            PlaceTile(title: item.filter.tileTitle, count: item.count, cover: PlaceCover.filter(item.filter))
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("search.sight.\(Self.identifier(item.filter))")
                     }
                 }
-                .padding(.horizontal, JPSpace.gutter)
             }
         }
     }

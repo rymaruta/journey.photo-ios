@@ -180,25 +180,19 @@ struct CountryTile: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: JPSpace.xs) {
-            Color.clear
-                .aspectRatio(Self.aspect, contentMode: .fit)
-                .overlay {
-                    switch art {
-                    case .photo(let image):
-                        SpotThumbImage(image: image)
-                    case .loading:
+            TilePhotoFrame(aspect: Self.aspect) {
+                switch art {
+                case .photo(let image):
+                    SpotThumbImage(image: image)
+                case .loading:
+                    WebTheme.surface3
+                case .flag:
+                    ZStack {
                         WebTheme.surface3
-                    case .flag:
-                        ZStack {
-                            WebTheme.surface3
-                            CountryFlagImage(country: row.country, width: 72)
-                        }
+                        CountryFlagImage(country: row.country, width: 72)
                     }
                 }
-                .clipShape(RoundedRectangle(cornerRadius: JPRadius.m))
-                .overlay {
-                    RoundedRectangle(cornerRadius: JPRadius.m).strokeBorder(WebTheme.hairline, lineWidth: JPStroke.hairline)
-                }
+            }
             HStack(spacing: JPSpace.xs) {
                 CountryFlagImage(country: row.country, width: 28)
                 VStack(alignment: .leading, spacing: 1) {
