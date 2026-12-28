@@ -19,8 +19,17 @@ struct StoryRowMemory {
     func remember(_ hasRings: Bool, for userId: String?) {
         guard let userId, !userId.isEmpty else { return }
         defaults.set(hasRings, forKey: key(userId))
+        defaults.set(hasRings, forKey: Self.lastKey)
     }
 
+    /// この端末で最後に読めた列に、だれかいたか。ログインを確かめている間（まだ `userId` が無い）だけ使う
+    var lastHadRings: Bool { defaults.bool(forKey: Self.lastKey) }
+
+    private static let lastKey = "stories.row.lastHadRings"
+
     /// 退会した人の控えを消す（`AccountLocalData`）
-    func removeData(for userId: String) { defaults.removeObject(forKey: key(userId)) }
+    func removeData(for userId: String) {
+        defaults.removeObject(forKey: key(userId))
+        defaults.removeObject(forKey: Self.lastKey)
+    }
 }

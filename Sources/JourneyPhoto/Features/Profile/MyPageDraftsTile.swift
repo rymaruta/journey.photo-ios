@@ -9,13 +9,9 @@ import UIKit
 ///   メニューは「続きから編集」「下書きの一覧を開く」「この下書きを削除」。2件以上なら「最近の下書き」に
 ///   最大5件（`DraftsTileMenu`）。開くのは一覧と同じ `TabRouter.openDraft`、読めない写真があれば同じ問い
 ///   （`DraftDialogs`）、消すのは同じ「元に戻す」つきの削除（`DraftDeleteUndo`・呼び手が持つ）
-/// - **見た目**: 地に最新の下書きの縮図を淡く敷く（インスタの下書きの枠と同じ）。2026-10-30 判断 #408:
-///   縮図の上に黒 78% を重ねる——板の「78% 未満のスクリムは写真の上」の線を越えるので、上は黒い地として扱え、
-///   件数バッジ（真鍮＋墨＋黒 2px の縁）を今のまま置ける。字とアイコンは白（板: 写真の上は白）
+/// - **見た目**: ほかのマスと同じ 4:5 の中を上下に分け、上に最新の下書きの写真（暗くしない）、下の黒い地に
+///   「下書き」と件数（2026-12-28 owner「写真に字を重ねない」。前は写真に黒 78% を敷いて字を重ねていた）
 struct MyPageDraftsTile: View {
-    /// 縮図の上の黒の重ね（板の「写真の上」の線 78%）
-    nonisolated static let scrimOpacity: Double = 0.78
-
     /// バッジの件数（`DraftLibrary.shown`・呼び手が持つ。0 なら呼び手が枠ごと出さない）
     let count: Int
     /// 一覧と同じ並びの先頭から最大5件（`DraftLibrary.shown`）。**読むのは呼び手で、下書きが変わったときだけ**——
@@ -64,32 +60,39 @@ struct MyPageDraftsTile: View {
                           onOpen: onOpen, onDelete: onDelete)
     }
 
-    /// 枠の見た目（縦 4:5・地は札の地に白 8% の縁。最新の下書きの縮図を淡く敷き、白の字とアイコン、右上に件数）
+    /// 枠の見た目（縦 4:5・地は札の地に白 8% の縁）
     private func face(_ latest: DraftLibrary.Entry?) -> some View {
         Color.clear
             .aspectRatio(ProfileV2.gridAspect, contentMode: .fit)
             .background(WebTheme.card)
             .overlay {
-                if let cover = latest?.cover {
-                    DraftCover(url: cover, showsFailure: false)
-                        .overlay(Color.black.opacity(Self.scrimOpacity))
+                VStack(spacing: 0) {
+                    Color.clear
+                        .overlay {
+                            if let latest {
+                                DraftCover(url: latest.cover)
+                            } else {
+                                Image(systemName: "square.and.pencil")
+                                    .font(.system(size: 22, weight: .light))
+                                    .foregroundStyle(WebTheme.text2)
+                            }
+                        }
+                        .clipped()
+                    HStack(spacing: JPSpace.xxs) {
+                        Text(DraftsText.title)
+                            .font(JPFont.footnote)
+                            .foregroundStyle(WebTheme.text)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                        Spacer(minLength: 0)
+                        CountBadge(count: count).fixedSize()
+                    }
+                    .padding(.horizontal, JPSpace.xs)
+                    .padding(.vertical, JPSpace.xs)
                 }
             }
             .clipped()
             .overlay(Rectangle().strokeBorder(WebTheme.hairline, lineWidth: JPStroke.hairline))
-            .overlay {
-                VStack(spacing: 6) {
-                    Image(systemName: "square.and.pencil")
-                        .font(.system(size: 22, weight: .light))
-                    Text(DraftsText.title)
-                        .font(JPFont.footnote)
-                }
-                .foregroundStyle(WebTheme.text)
-            }
-            .overlay(alignment: .topTrailing) {
-                CountBadge(count: count)
-                    .padding(JPSpace.xs)
-            }
             .contentShape(Rectangle())
     }
 

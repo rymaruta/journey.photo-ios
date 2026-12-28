@@ -309,7 +309,7 @@ final class StoryDesignRestTests: XCTestCase {
     func testHighlightEditorWiring() throws {
         let view = try AppSources.text("Sources/JourneyPhoto/Features/Profile/HighlightEditorView.swift")
         XCTAssertFalse(view.contains("Form {"), "設定の表の形のまま")
-        XCTAssertTrue(view.contains("LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 3), spacing: 2)"))
+        XCTAssertTrue(view.contains("LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2, alignment: .top), count: 3), spacing: JPSpace.s)"))
         XCTAssertTrue(view.contains(".sheet(isPresented: $showCoverPicker) { coverPicker }"), "表紙を選べない")
         XCTAssertTrue(view.contains("coverId = id"))
         XCTAssertTrue(view.contains("actionIdentifier: \"highlightEditor.makeStory\") { showComposer = true }"),

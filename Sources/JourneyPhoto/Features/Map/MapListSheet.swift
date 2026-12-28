@@ -408,7 +408,7 @@ struct MapListSheet: View {
                                                 aspectRatio: photo.aspectRatio.map { CGFloat($0) },
                                                 alignment: photo.gridAlignment,
                                                 assumedRatioLimit: PhotoFrame.assumedRatioLimit)
-                            .frame(width: Self.regionPhotoWidth(photo.aspectRatio), height: Self.regionPhotoHeight)
+                            .frame(width: PhotoStrip.width(photo.aspectRatio, height: Self.regionPhotoHeight), height: Self.regionPhotoHeight)
                             .clipShape(RoundedRectangle(cornerRadius: JPRadius.field))
                             .contentShape(RoundedRectangle(cornerRadius: JPRadius.field))
                     }
@@ -427,11 +427,4 @@ struct MapListSheet: View {
 
     /// 県の写真の高さ
     nonisolated static let regionPhotoHeight: CGFloat = 132
-
-    /// 県の写真の幅（写真の形のまま）。押せる幅 44 は割らない。縦横比の無い写真は正方形、
-    /// 横に細長い写真は1枚で行を埋めないよう高さの 2.5 倍まで
-    nonisolated static func regionPhotoWidth(_ aspect: Double?) -> CGFloat {
-        let width = regionPhotoHeight * CGFloat(aspect ?? 1)
-        return min(max(width, WebTheme.minTapTarget), regionPhotoHeight * 2.5)
-    }
 }

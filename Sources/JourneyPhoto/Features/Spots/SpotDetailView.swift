@@ -553,6 +553,7 @@ struct SpotPhotoGrid: View {
                     PhotoFrame(photo: photo, aspect: 1, corner: 0)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(PhotoSpoken.label(photo))
             }
         }
         // 押したマスから写真の詳細が広がる（`PhotoZoom`）

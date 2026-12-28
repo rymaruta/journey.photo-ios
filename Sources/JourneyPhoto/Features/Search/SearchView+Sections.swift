@@ -117,6 +117,7 @@ extension SearchView {
                             PhotoFrame(photo: photo, aspect: 1, corner: 0)
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel(PhotoSpoken.label(photo))
                     }
                 }
                 // 押したマスから写真の詳細が広がる（`PhotoZoom`）
@@ -152,10 +153,12 @@ extension SearchView {
                             PhotoZoomLink(photo: photo, corner: JPRadius.s) {
                                 PhotoDetailView(photo: photo, context: group.photos)
                             } label: {
-                                PhotoFrame(photo: photo, aspect: 3.0 / 4.0, corner: JPRadius.s)
-                                    .frame(width: 120)
+                                let width = PhotoStrip.width(photo.aspectRatio, height: PhotoStrip.searchHeight)
+                                PhotoFrame(photo: photo, aspect: width / PhotoStrip.searchHeight, corner: JPRadius.s)
+                                    .frame(width: width, height: PhotoStrip.searchHeight)
                             }
                             .buttonStyle(.plain)
+                            .accessibilityLabel(PhotoSpoken.label(photo))
                         }
                     }
                     .padding(.horizontal, 16)

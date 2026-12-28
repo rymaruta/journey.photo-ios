@@ -142,4 +142,11 @@ final class ProfileV2DesignTests: XCTestCase {
     func testShelfMedals() throws {
         XCTAssertEqual(BadgeShelfRules.medalSide, 96)
     }
+
+    /// 格子の右上の印: 非公開は鍵（字の札は置かない・2026-12-28 owner「写真に字を重ねない」）
+    func testGridMarks() {
+        XCTAssertEqual(MyPageGridCell.marks(isPrivate: false, pinned: false, multiple: false), [])
+        XCTAssertEqual(MyPageGridCell.marks(isPrivate: true, pinned: false, multiple: false), ["lock.fill"])
+        XCTAssertEqual(MyPageGridCell.marks(isPrivate: true, pinned: true, multiple: true), ["lock.fill", "pin.fill", "square.on.square"])
+    }
 }

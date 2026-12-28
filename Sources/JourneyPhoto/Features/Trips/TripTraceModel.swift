@@ -13,8 +13,6 @@ final class TripTraceModel: ObservableObject {
     struct Picture {
         let id: String
         let image: UIImage
-        /// 切り抜きで残す側（前の1枚を下に敷く間も、その写真の側で切る）
-        let alignment: Alignment
     }
 
     @Published private(set) var trace: TripRouteTrace?
@@ -163,7 +161,7 @@ final class TripTraceModel: ObservableObject {
         if let image = films.image(for: grid)
             ?? photo.detailImageURL.flatMap({ DownsampledRemoteImage.memory.entry(for: $0)?.image }) {
             previousPicture = picture
-            picture = Picture(id: photo.id, image: image, alignment: photo.gridAlignment)
+            picture = Picture(id: photo.id, image: image)
         } else if !isDragging || films.hasFailed(grid) {
             previousPicture = nil
             picture = nil
