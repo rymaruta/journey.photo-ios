@@ -35,7 +35,8 @@ struct TravelSummaryCard: View {
     @ObservedObject private var photoPrefectures = VisitedPhotoPrefectures.shared
     @EnvironmentObject private var environment: AppEnvironment
     @State private var stored: VisitedPrefectures
-    @State private var opened: TravelSummaryCardModel.Destination?
+    /// 開いている画面の箱（押した時だけ立つ・`PageBox`）
+    @State private var opened: PageBox<TravelPage>?
 
     init(summary: ProfileTravelRecord.Summary?, failed: Bool = false, isMine: Bool, userId: String? = nil,
          retrying: Bool = false, retry: (() -> Void)? = nil, myPhotos: [Photo] = [], publicPhotos: [Photo] = []) {
@@ -57,26 +58,18 @@ struct TravelSummaryCard: View {
                                                              read: photoPrefectures.hasRead(for: userId), failed: failed)
         let content = TravelSummaryCardModel.content(summary: summary, failed: failed, prefectures: figure)
         TravelSummaryLine(content: content, visited: isMine ? TravelSummaryCardModel.visited(record, content: content) : nil,
-                          retrying: retrying, retry: retry, open: { opened = .record })
+                          retrying: retrying, retry: retry, open: { open(.record(isMine: isMine)) })
             .padding(.horizontal, ProfileV2.gutter)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(TravelSummaryCardModel.accessibilityLabel(content))
             .accessibilityHint(content == .loading ? "" : TravelSummaryCardModel.accessibilityHint(isMine: isMine))
             .accessibilityAddTraits(content == .loading ? [] : .isButton)
-            .accessibilityAction { if content != .loading { opened = .record } }
+            .accessibilityAction { if content != .loading { open(.record(isMine: isMine)) } }
             .modifier(NamedAction(name: TravelSummaryCardModel.visitedMapActionName,
-                                  action: isMine && content != .loading ? { opened = .visitedMap } : nil))
+                                  action: isMine && content != .loading ? { open(.visitedMap) } : nil))
             .modifier(NamedAction(name: Labels.Common.retry, action: content == .failed && !retrying ? retry : nil))
             .accessibilityIdentifier("profile.travelSummary")
-            .navigationDestination(item: $opened) { destination in
-                switch destination {
-                case .record:
-                    TravelRecordScreen(summary: summary, failed: failed, isMine: isMine, retrying: retrying, retry: retry,
-                                       myPhotos: myPhotos, publicPhotos: publicPhotos)
-                case .visitedMap:
-                    VisitedMapScreen()
-                }
-            }
+            .boxedDestination(item: $opened, input: pageInput)
             .task(id: userId) {
                 guard isMine else { return }
                 stored = VisitedMapEntryCard.load(for: userId)
@@ -88,6 +81,46 @@ struct TravelSummaryCard: View {
             // 行った県の画面で記録を変えて戻ったとき、数を新しくする
             .onAppear { if isMine { stored = VisitedMapEntryCard.load(for: userId) } }
     }
+
+    private var pageInput: TravelPageInput {
+        TravelPageInput(summary: summary, failed: failed, retrying: retrying, myPhotos: myPhotos, publicPhotos: publicPhotos,
+                        retry: Uncompared(retry))
+    }
+
+    private func open(_ page: TravelPage) {
+        opened = .opening(page, over: opened, with: pageInput)
+    }
+}
+
+/// 一行から開く画面（`PageBox`。写真の配列を持つ画面を直に積まない・2026-12-29）
+enum TravelPage: BoxedPage {
+    /// 旅の記録の画面（行のどこを押しても）
+    case record(isMine: Bool)
+    /// 行った県の画面（読み上げの操作の一覧から）
+    case visitedMap
+
+    func page(_ input: TravelPageInput) -> some View {
+        switch self {
+        case .record(let isMine): Self.recordScreen(input, isMine: isMine)
+        case .visitedMap: VisitedMapScreen()
+        }
+    }
+
+    @MainActor
+    static func recordScreen(_ input: TravelPageInput, isMine: Bool) -> TravelRecordScreen {
+        TravelRecordScreen(summary: input.summary, failed: input.failed, isMine: isMine, retrying: input.retrying,
+                           retry: input.retry.value, myPhotos: input.myPhotos, publicPhotos: input.publicPhotos)
+    }
+}
+
+/// 旅の記録の画面に渡す、開いたあとにも変わる中身
+struct TravelPageInput: Equatable {
+    var summary: ProfileTravelRecord.Summary?
+    var failed = false
+    var retrying = false
+    var myPhotos: [Photo] = []
+    var publicPhotos: [Photo] = []
+    var retry = Uncompared<(() -> Void)?>(nil)
 }
 
 /// 一行の見た目
@@ -297,14 +330,6 @@ enum TravelSummaryCardModel {
     static let itemGap: CGFloat = 14
     static let tightItemGap: CGFloat = JPSpace.xs
     static let boneWidth: CGFloat = 210
-
-    /// 開く画面
-    enum Destination: Hashable {
-        /// 旅の記録の画面（行のどこを押しても）
-        case record
-        /// 行った県の画面（読み上げの操作の一覧から）
-        case visitedMap
-    }
 
     enum ItemID: String, Hashable {
         case prefectures, countries, distance
