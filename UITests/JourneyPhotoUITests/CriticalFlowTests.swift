@@ -1,4 +1,5 @@
 import XCTest
+import Vision
 import CoreLocation
 
 /// **利用者の大事な流れを、画面を押して確かめる**（2026-10-22）。
@@ -1845,6 +1846,49 @@ final class CriticalFlowTests: JPUITestCase {
         XCTAssertTrue(app.staticTexts["search.title"].firstMatch.waitForExistence(timeout: 20), "ログアウトのあと、探すが根に戻っていない")
         XCTAssertFalse(wish.exists, "ログアウトのあとも、観光スポットの頁が開いたまま")
         XCTAssertFalse(app.descendants(matching: .any)["placeList.header"].firstMatch.exists, "ログアウトのあとも、県の一覧が開いたまま")
+    }
+
+    // MARK: 測定（ログアウトのあと、探すが読めなくなる）
+
+    func testMeasureStackResetNow() { measureStackReset("now") }
+    func testMeasureStackResetWith() { measureStackReset("with") }
+    func testMeasureStackResetAfter() { measureStackReset("after") }
+    func testMeasureStackResetNone() { measureStackReset("none") }
+
+    private func measureStackReset(_ mode: String) {
+        executionTimeAllowance = 600
+        continueAfterFailure = true
+        for round in 1...2 {
+            let app = launch(["-JPResetMode", mode])
+            openPrefecture(app, "北海道")
+            let row = app.buttons.matching(identifier: "placeList.row").firstMatch
+            _ = row.waitForExistence(timeout: 20)
+            row.tap()
+            _ = app.buttons["spot.official.wish"].firstMatch.waitForExistence(timeout: 20)
+            _ = signOutToForm(app)
+            readScreen(mode, round, "押す前")
+            tab(app, 1)
+            for wait in [1.0, 3, 8] {
+                Thread.sleep(forTimeInterval: wait)
+                readScreen(mode, round, "押して+\(wait)")
+            }
+            let began = Date()
+            let title = app.staticTexts["search.title"].firstMatch.exists
+            print("measured [stack-reset] \(mode)#\(round) search.title=\(title) かかった \(Int(Date().timeIntervalSince(began) * 1000))ms")
+            readScreen(mode, round, "聞いたあと")
+            app.terminate()
+        }
+    }
+
+    /// 画面の字を、アプリに問い合わせずに絵から読む
+    private func readScreen(_ mode: String, _ round: Int, _ when: String) {
+        guard let image = XCUIScreen.main.screenshot().image.cgImage else { return print("measured [stack-reset] 絵が無い") }
+        let request = VNRecognizeTextRequest()
+        request.recognitionLanguages = ["ja-JP", "en-US"]
+        request.recognitionLevel = .accurate
+        try? VNImageRequestHandler(cgImage: image).perform([request])
+        let words = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
+        print("measured [stack-reset] \(mode)#\(round) \(when) 字 \(words.count): \(words.prefix(24).joined(separator: " / "))")
     }
 
     /// 跳ぶチップの帯を左へ送り、`chip` を画面の中へ出す（押さない）。送った回数を返す。

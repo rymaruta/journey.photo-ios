@@ -52,6 +52,9 @@ struct RootView: View {
     @State private var mapStackId = 0
     /// 探すの札の積み重ねの番号（人が替わったときに替える・`TabRouter.resetsStack`）
     @State private var searchStackId = 0
+    /// 測定だけ: 作り直す時機（now / with / after / none）
+    @State private var searchResetWaits = false
+    private static let resetMode = UserDefaults.standard.string(forKey: "JPResetMode") ?? "now"
     /// 探すと地図に積んである画面を開いた人（`TabRouter.stackOwner`）
     @State private var stackOwner: String?
     /// ホームの積み重ねを根まで戻すときに替える（`TabRouter.takeHomeRootReset`）
@@ -1365,6 +1368,9 @@ struct RootView: View {
     private var tabsWithWhatsNew: some View {
         tabs
             .viewTypeBoundary()   // 型の境目（1.1.99 の起動で落ちた件・`viewTypeBoundary`）
+        .onChange(of: selection) { _, now in
+            if Self.resetMode == "after", now == .search, searchResetWaits { searchResetWaits = false; searchStackId += 1 }
+        }
         // 「新しくなったこと」の項目 → ホームの札へ
         .onChange(of: tabRouter.homeRequests) { _, _ in
             // シートを閉じる前に見る（シートの中から来た回はホームの位置を残す）
@@ -1827,6 +1833,7 @@ struct RootView: View {
     /// UI テストのときだけ、どこで・何から何へ・起動から何 ms かを `PerfRecorder` に残す。動作は `selection = tab` と同じ
     private func select(_ tab: Tab, at site: String) {
         PerfRecorder.shared.recordSelection(site: site, from: selection, to: tab)
+        if Self.resetMode == "with", tab == .search, searchResetWaits { searchResetWaits = false; searchStackId += 1 }
         selection = tab
     }
 
@@ -1922,7 +1929,9 @@ struct RootView: View {
             // 積んである画面に、前の人あての写真を残さない
             let owner = previous ?? stackOwner, byExpiry = auth.signedOutByExpiry
             if TabRouter.resetsStack(owner: owner, to: userId, byExpiry: byExpiry,
-                                     rootOnScreen: tabRouter.searchRootOnScreen) { searchStackId += 1 }
+                                     rootOnScreen: tabRouter.searchRootOnScreen) {
+                if Self.resetMode == "now" { searchStackId += 1 } else { searchResetWaits = true }
+            }
             if TabRouter.resetsStack(owner: owner, to: userId, byExpiry: byExpiry,
                                      rootOnScreen: tabRouter.mapRootOnScreen) { mapStackId += 1 }
             stackOwner = TabRouter.stackOwner(owner, to: userId, byExpiry: byExpiry)
