@@ -243,8 +243,12 @@ struct TripBookTogetherPane: View {
         PhotoZoomLink(photo: photo, corner: JPRadius.xs) {
             PhotoDetailView(photo: photo, context: day.photos)
         } label: {
-            DownsampledRemoteImage(url: photo.gridImageURL, contentMode: photo.aspectRatio == nil ? .fit : .fill,
-                                   aspectRatio: photo.aspectRatio.map { CGFloat($0) })
+            // 枠を先に取ってから写真を敷く。記録の比と実際の絵が違う写真が、枠を広げて隣や下の段に重ならない
+            Color.clear
+                .overlay {
+                    DownsampledRemoteImage(url: photo.gridImageURL, contentMode: photo.aspectRatio == nil ? .fit : .fill,
+                                           aspectRatio: photo.aspectRatio.map { CGFloat($0) })
+                }
                 .clipShape(RoundedRectangle(cornerRadius: JPRadius.xs))
                 .contentShape(Rectangle())
                 .accessibilityLabel(PhotoSpoken.label(photo))

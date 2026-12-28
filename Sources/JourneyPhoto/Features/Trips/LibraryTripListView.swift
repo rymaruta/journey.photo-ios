@@ -234,7 +234,8 @@ struct LibraryTripListView: View {
 
 /// 見つかった旅の1つ（2026-12-29 owner「写真の良さが文字で隠れてる」・前は写真の上に黒い溶けと白い字）。
 ///
-/// 写真には何も重ねない。先頭の旅は、写真を縦横比のまま全体で見せて、下に題、期間、日数と枚数。
+/// 写真には何も重ねない。先頭の旅は、写真を縦横比のまま全体で見せて、下に題、期間、日数と枚数
+/// （高さは幅の 4/3 まで。それより縦に長い写真は幅を縮めて、題を画面の中に残す）。
 /// 2つ目からは高さ 88 の札で、左に小さい写真、右に同じ字。投稿済みの日がある旅は題の上に「投稿済み n日」の札
 struct LibraryTripCard: View {
 
@@ -252,13 +253,20 @@ struct LibraryTripCard: View {
     /// 先頭の写真を、一覧の端（16）から左右へ広げる分（端は 8 になる）
     nonisolated static let leadBleed: CGFloat = JPSpace.xs
 
+    /// 先頭の写真の場所の縦横比。3:4 より縦に長くしない
+    nonisolated static func leadFrameRatio(_ ratio: Double) -> Double { max(ratio, 0.75) }
+
     var body: some View {
         Group {
             if let leadRatio {
                 VStack(alignment: .leading, spacing: JPSpace.xs) {
-                    cover(side: 400)
-                        .aspectRatio(CGFloat(leadRatio), contentMode: .fit)
-                        .clipShape(RoundedRectangle(cornerRadius: Self.radius))
+                    Color.clear
+                        .aspectRatio(CGFloat(Self.leadFrameRatio(leadRatio)), contentMode: .fit)
+                        .overlay(alignment: .leading) {
+                            cover(side: 400)
+                                .aspectRatio(CGFloat(leadRatio), contentMode: .fit)
+                                .clipShape(RoundedRectangle(cornerRadius: Self.radius))
+                        }
                         .padding(.horizontal, -Self.leadBleed)
                     HStack(spacing: JPSpace.xs) {
                         words

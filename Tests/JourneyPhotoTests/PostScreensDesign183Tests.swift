@@ -223,6 +223,10 @@ final class PostScreensDesign183Tests: XCTestCase {
 
     func testLibraryTripCardsAndWording() async throws {
         XCTAssertEqual(LibraryTripCard.side, 88)
+        // 先頭の写真の場所は、幅の 4/3 より高くしない（細長い縦写真で題が画面の外へ出ない）
+        XCTAssertEqual(LibraryTripCard.leadFrameRatio(0.46), 0.75)
+        XCTAssertEqual(LibraryTripCard.leadFrameRatio(0.75), 0.75)
+        XCTAssertEqual(LibraryTripCard.leadFrameRatio(1.5), 1.5)
         XCTAssertEqual(LibraryTripCard.radius, 14)
         XCTAssertEqual(LibraryTrips.makePostTitle(11), "11枚で投稿をつくる")
         let list = try AppSources.code("Sources/JourneyPhoto/Features/Trips/LibraryTripListView.swift")

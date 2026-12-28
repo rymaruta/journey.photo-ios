@@ -95,12 +95,34 @@ final class StoryV2RingsFixTests: XCTestCase {
                        L("nagi のストーリー1本（見た）", "nagi's story, 1 item (seen)"))
     }
 
-    // MARK: - 41 読み込み中は灰色の丸を出す（2026-12-29・前は列ごと出さず、読み終えると下の写真がずれた）
+    // MARK: - 41 読み込み中の列の形（2026-12-29）
 
-    func testPlaceholdersOnlyWhileFirstLoading() throws {
-        XCTAssertTrue(StoriesRow.showsPlaceholders(settled: false, hasRings: false))
-        XCTAssertFalse(StoriesRow.showsPlaceholders(settled: false, hasRings: true), "持っている輪の横に灰色の丸が出る")
-        XCTAssertFalse(StoriesRow.showsPlaceholders(settled: true, hasRings: false), "読み終えても灰色の丸が残る")
-        XCTAssertEqual(StoriesRow.placeholderCount, 4)
+    /// 前回だれかいた人は灰色の丸（自分の輪も）、いなかった人は低い行のまま。読み終えたら中身どおり
+    func testLeadShapeWhileLoading() throws {
+        func lead(_ settled: Bool, _ loaded: Bool, _ has: Bool, had: Bool) -> StoriesRow.Lead {
+            StoriesRow.lead(settled: settled, loaded: loaded, hasRings: has, hadRings: { had })
+        }
+        XCTAssertEqual(lead(false, false, false, had: true), .placeholders, "読み終える前に、自分の輪が押せる形で出る")
+        XCTAssertEqual(lead(false, false, false, had: false), .emptyRow, "だれもいなかった人の列が高くなる")
+        XCTAssertEqual(lead(true, true, false, had: true), .emptyRow)
+        XCTAssertEqual(lead(true, false, false, had: false), .mine, "読めなかった回は自分の輪と「もう一度」")
+        XCTAssertEqual(lead(false, false, true, had: false), .mine, "持っている輪を隠す")
+        XCTAssertEqual(StoriesRow.placeholderCount, 5)
+    }
+
+    /// 覚えは人ごと。無ければ「いない」
+    func testRowMemoryIsPerPerson() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "story-row-\(UUID().uuidString)"))
+        let memory = StoryRowMemory(defaults: defaults)
+        XCTAssertFalse(memory.hadRings(for: "a"))
+        memory.remember(true, for: "a")
+        XCTAssertTrue(memory.hadRings(for: "a"))
+        XCTAssertFalse(memory.hadRings(for: "b"))
+        XCTAssertFalse(memory.hadRings(for: nil))
+        memory.remember(false, for: "a")
+        XCTAssertFalse(memory.hadRings(for: "a"))
+        memory.remember(true, for: "a")
+        memory.removeData(for: "a")
+        XCTAssertFalse(memory.hadRings(for: "a"))
     }
 }

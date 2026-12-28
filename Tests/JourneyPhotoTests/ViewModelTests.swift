@@ -628,6 +628,27 @@ final class ViewModelTests: XCTestCase {
         XCTAssertEqual(homeIds(model), ["new", "pub"], "引き下げの新しい答えが、控えから返った回に負けた")
     }
 
+    /// 読めた回だけ、列にだれかいたかを覚える（次に開いたときの読み込み中の形・`StoriesRow.lead`）
+    func testStoriesRememberWhetherAnyoneWasThere() async throws {
+        prepare()
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "story-row-\(UUID().uuidString)"))
+        let model = StoriesViewModel(rowMemory: StoryRowMemory(defaults: defaults))
+        let env = AppEnvironment(tokenProvider: StubTokenProvider(token: "t"), api: api(gates: PathGates([:])))
+        StubProtocol.respond(path: "/stories", status: 200, body: #"[{"id":"s1","src":"https://x/s1.jpg","userId":"f"}]"#)
+        await model.load(environment: env, viewerId: "b")
+        XCTAssertTrue(model.hadRings(for: "b"))
+        XCTAssertFalse(model.hadRings(for: "c"), "別の人の覚えになっている")
+        // 読めなかった回は覚えを変えない
+        StubProtocol.reset()
+        StubProtocol.respond(path: "/stories", status: 500, body: #"{"error":"x"}"#)
+        await model.load(environment: env, viewerId: "b")
+        XCTAssertTrue(model.hadRings(for: "b"))
+        StubProtocol.reset()
+        StubProtocol.respond(path: "/stories", status: 200, body: "[]")
+        await model.load(environment: env, viewerId: "b")
+        XCTAssertFalse(model.hadRings(for: "b"), "だれもいなくなったのに、次も輪の高さを取る")
+    }
+
     /// **後の回が取れなかったときは、先の回で取れた一覧を捨てない**（3dbf727 のレビュー）。
     /// 番号だけで捨てていたので、後の回が圏外で落ちると輪が空のまま残った。
     /// 先の回の答えは、最後に頼まれたブロックの集合で絞る

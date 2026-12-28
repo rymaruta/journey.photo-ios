@@ -173,7 +173,7 @@ final class SafetyWiringTests: XCTestCase {
         let body = slice(row, from: "private var ringsColumn: some View {", to: ".fullScreenCover(item: $opened")
         XCTAssertFalse(body.contains("        Group {\n"), "中身が空になりうる Group に .task を付けている")
         assertInOrder(["VStack(spacing: 0) {",
-                       "if auth.userId != nil {", "Self.showsPlaceholders(settled: model.settled",
+                       "if auth.userId != nil {", "Self.lead(settled: model.settled",
                        "} else {", "Self.loadingAnchor",
                        ".task(id: \"\\(auth.userId ?? \"-\")#\\(reloadToken)\")"],
                       in: body, "読み込み中も .task が走る形")

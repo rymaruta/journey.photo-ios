@@ -22,18 +22,22 @@ struct TrunkRedoSection: View {
     var showsButton = true
     let idPrefix: String
 
-    @Environment(\.dynamicTypeSize) private var typeSize
+    /// 見出しの側に最低でも残す幅（一言が1行に約10字）。文字の大きさの設定に合わせて伸びる
+    @ScaledMetric(relativeTo: .caption) private var headingRoom: CGFloat = 120
 
     var body: some View {
         let step = TrunkText.redoStep(model.state, label: label)
         if step != .hidden {
             VStack(alignment: .leading, spacing: JPSpace.xs) {
-                // アクセシビリティの大きさでは、ボタンを字の下へ回す
-                if typeSize.isAccessibilitySize {
+                // 横に並べるのは、ボタンの左に `headingRoom` が残るときだけ。残らなければボタンを字の下へ回す
+                // （大きな文字で、見出しと一言が1行2字に潰れていた）。幅の理想を決めておき、`ViewThatFits` に選ばせる
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: JPSpace.xs) {
+                        heading(step).frame(idealWidth: headingRoom)
+                        button(step)
+                    }
+                    .frame(minHeight: WebTheme.minTapTarget)
                     VStack(alignment: .leading, spacing: JPSpace.xs) { heading(step); button(step) }
-                } else {
-                    HStack(spacing: JPSpace.xs) { heading(step); button(step) }
-                        .frame(minHeight: WebTheme.minTapTarget)
                 }
                 slots
             }

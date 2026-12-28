@@ -76,8 +76,8 @@ struct StoriesRow: View {
         // かった。読み込まない → `settled` が立たない → 輪の列がいつまでも出ない（1.1.5 でホームの
         // ストーリーが消えた）。ログインしていない間も高さ 0 の見えない1枚を置き、`.task` を必ず走らせる
         VStack(spacing: 0) {
-            // 2026-12-29 判断（板 StoriesRow「読み込んでいる間」）: **読み込み中から列を出す**（自分の輪と灰色の丸）。
-            // 前は読み終えてから出していて、下の写真が押し下げられた。どの形でも列の高さは同じ（`ringSizer`）
+            // 2026-12-29 判断（板 StoriesRow「読み込んでいる間」）: **読み込み中から列を出す**。前は読み終えてから出していて、
+            // 下の写真が押し下げられた。前回だれかいた人は輪と同じ高さの灰色の丸、いなかった人は低い行のまま（`lead`）
             if auth.userId != nil {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: StoryRingMetrics.spacing) {
@@ -86,31 +86,29 @@ struct StoriesRow: View {
                             StoryPlayback.rings(model.stories, isSeen: { seen.contains($0) }),
                             me: auth.userId,
                             isUnseen: { seen.hasUnseen(model.siblings(of: $0)) })
+                        let lead = Self.lead(settled: model.settled, loaded: model.loaded,
+                                             hasRings: ordered.mine != nil || !ordered.others.isEmpty,
+                                             hadRings: { model.hadRings(for: auth.userId) })
                         // **送っている間・失敗した残りがある間は、自分の輪がそれを示す**（板 27）
                         if uploads.isBusy || posts.isBusy {
                             uploadRing(ordered.mine).viewTypeBoundary()
-                        } else if ordered.mine == nil && ordered.others.isEmpty && model.loaded {
+                        } else if lead == .emptyRow {
                             // **フォロー中の輪が無いとき**（v2 StoryRings の4つ目）。丸1つだけ置くと
-                            // 何の列か分からないので、入口の行と「探す」への道を出す
-                            // 顔は 44 で輪より低いが、列の高さは読み込み中と同じにする（下の写真を動かさない）
-                            ZStack(alignment: .leading) {
-                                ringSizer.hidden()
-                                emptyRow.viewTypeBoundary()
-                            }
+                            // 何の列か分からないので、入口の行を出す。輪の列より低い（最初の写真を下げない）
+                            emptyRow.viewTypeBoundary()
+                        } else if lead == .placeholders {
+                            ringPlaceholders.viewTypeBoundary()
                         } else {
                             mineRing(ordered.mine).viewTypeBoundary()
                         }
                         // ②「1年前」の輪: 自分の輪の右、人の輪より前（章）。去年の旅は body で1回だけ探す
                         // （2026-12-14 軽量化・札 #899。前は輪の形と中身で2回探していた）
-                        yearAgoRing(yearAgoPick)
+                        // 灰色の丸の間は出さない（読み終えたときに横へ動く）
+                        if lead != .placeholders { yearAgoRing(yearAgoPick) }
                         // 一度も一覧を読めなかった（圏外で開いた）: 自分の輪の右に小さな「もう一度」（2026-11-30）
                         if Self.offersRetry(settled: model.settled, loaded: model.loaded,
                                             hasRings: !model.stories.isEmpty) {
                             ringsRetry.viewTypeBoundary()
-                        }
-                        // 一覧を読み終えるまでは、人の輪の代わりに灰色の丸
-                        if Self.showsPlaceholders(settled: model.settled, hasRings: !model.stories.isEmpty) {
-                            ringPlaceholders.viewTypeBoundary()
                         }
                         ForEach(ordered.others) { story in
                             // **見たものは輪を落とす。** 全部同じ輪だと
@@ -621,15 +619,29 @@ struct StoriesRow: View {
         }
     }
 
-    /// 灰色の丸を出すか。**一覧の読み込みが一度終わるまで**。輪を持っていれば（読み直し中）出さない
-    nonisolated static func showsPlaceholders(settled: Bool, hasRings: Bool) -> Bool {
-        !settled && !hasRings
+    /// 列の先頭に置く形
+    enum Lead: Equatable {
+        /// 自分の輪（うしろに人の輪が続く）
+        case mine
+        /// だれも載せていないときの低い行
+        case emptyRow
+        /// 読み込み中の灰色の丸。自分の輪も入る——読み終えるまで自分のストーリーがあるか分からず、
+        /// 「まだ載せていない」形で出すと、押したときに閲覧でなく作る画面が開いていた
+        case placeholders
     }
 
-    /// 灰色の丸の数（板の4つ）
-    nonisolated static let placeholderCount = 4
+    /// `hadRings` は前回読めたときにだれかいたか（`StoryRowMemory`）。読み込み中だけ聞く
+    nonisolated static func lead(settled: Bool, loaded: Bool, hasRings: Bool, hadRings: () -> Bool) -> Lead {
+        if hasRings { return .mine }
+        if !settled { return hadRings() ? .placeholders : .emptyRow }
+        // 一度も読めなかった回は、自分の輪と「もう一度」
+        return loaded ? .emptyRow : .mine
+    }
 
-    /// 読み込み中の人の輪（丸と名前の棒）。0.3 秒より早く読めたら見せない（場所は初めから取る・`revealsLate`）
+    /// 灰色の丸の数（自分の1つと、人の4つ）
+    nonisolated static let placeholderCount = 5
+
+    /// 読み込み中の輪（丸と名前の棒）。押せない。0.3 秒より早く読めたら見せない（場所は初めから取る・`revealsLate`）
     private var ringPlaceholders: some View {
         HStack(alignment: .top, spacing: StoryRingMetrics.spacing) {
             ForEach(0..<Self.placeholderCount, id: \.self) { _ in
@@ -651,7 +663,7 @@ struct StoriesRow: View {
         .accessibilityIdentifier("stories.loading")
     }
 
-    /// 輪1つと名前の大きさだけを取る見えない形。輪の列の高さを、読み込み中も、だれも載せていないときも同じにする
+    /// 輪1つと名前の大きさだけを取る見えない形。灰色の丸の高さを、本物の輪と同じにする
     private var ringSizer: some View {
         VStack(spacing: StoryRingMetrics.nameSpacing) {
             Color.clear.frame(width: StoryRingMetrics.size, height: StoryRingMetrics.size)
@@ -848,7 +860,7 @@ final class StoriesViewModel: ObservableObject {
     /// 一度でも一覧を読めたか（読み終える前に「輪が無い」の行を出さない・2026-10-14）
     @Published private(set) var loaded = false
     /// 一度でも読み込みが終わったか（**取れなかった回も含む**）。終わるまで灰色の丸を出す
-    /// （`StoriesRow.showsPlaceholders`）。取れなかった回も立てる——立てないと、圏外で開いた人に
+    /// （`StoriesRow.lead`）。取れなかった回も立てる——立てないと、圏外で開いた人に
     /// 灰色の丸がいつまでも残る
     @Published private(set) var settled = false
 
@@ -872,6 +884,13 @@ final class StoriesViewModel: ObservableObject {
     }
 
     private var deletedIds: Set<String> = []
+
+    private let rowMemory: StoryRowMemory
+
+    init(rowMemory: StoryRowMemory = StoryRowMemory()) { self.rowMemory = rowMemory }
+
+    /// 前回読めたときに、列にだれかいたか
+    func hadRings(for userId: String?) -> Bool { rowMemory.hadRings(for: userId) }
 
     /// いまの一覧を読んだ人（切り替えたら前の人の一覧を残さない）
     private var loadedFor: String?
@@ -918,6 +937,7 @@ final class StoriesViewModel: ObservableObject {
         if fetched != nil {
             loadedFor = viewerId
             loaded = true
+            rowMemory.remember(!stories.isEmpty, for: viewerId)
         }
         return fetched
     }
