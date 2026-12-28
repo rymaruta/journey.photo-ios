@@ -35,7 +35,8 @@ enum ProfileLine {
     struct Count: Equatable, Identifiable {
         enum Kind: Equatable { case followers, following, photos }
         let kind: Kind
-        let value: String
+        /// nil は読み込み中（場所だけ取り、数は出さない）
+        let value: String?
         let label: String
         var id: Kind { kind }
     }
@@ -44,7 +45,7 @@ enum ProfileLine {
     /// 取り、取れなくても画面は出すので、配列の長さをそのまま出すと
     /// 読み込み中・失敗のあいだ「0 写真」と嘘をつく
     enum PhotoCount: Equatable {
-        /// 読み込み中（ブロックして一覧を伏せたときも）。**札ごと出さない**
+        /// 読み込み中。**数を出さない**（場所だけ取る）
         case pending
         /// 取れなかった。「—」を出す（0 とは言わない）
         case failed
@@ -92,27 +93,22 @@ enum ProfileLine {
     }
 
     /// 人のページの数の並び。**フォロワー・フォロー中も写真と同じ決まり**——
-    /// 読み込み中は札ごと出さず、取れなければ「—」。0 と言うのは読めたときだけ
+    /// 読み込み中は数を出さずに場所だけ取り（顔の右の3列なので、後から増えると並びが動く）、
+    /// 取れなければ「—」。0 と言うのは読めたときだけ。
+    /// `photos` が nil（ブロックして一覧を伏せているとき）は「投稿」の列ごと外す
     /// （以前は読み込み中・失敗のあいだ「0」と出ていた。マイページの `statValue` と同じ）。
     ///
     /// **並びと名前はマイページと同じ「投稿・フォロワー・フォロー中」**（2026-10-21 判断・run 609 の 14 と 21）。
     /// 前は人のページだけ「フォロワー・フォロー中・写真」で、同じ部品なのに順も名前も違って見えた
-    static func counts(followers: PhotoCount, following: PhotoCount, photos: PhotoCount) -> [Count] {
+    static func counts(followers: PhotoCount, following: PhotoCount, photos: PhotoCount?) -> [Count] {
         var items: [Count] = []
-        if let value = statValue(photos) {
-            let n = photos.loadedValue
-            items.append(Count(kind: .photos, value: value,
-                               label: L("投稿", n == 1 ? "Post" : "Posts")))
+        if let photos {
+            items.append(Count(kind: .photos, value: statValue(photos),
+                               label: L("投稿", photos.loadedValue == 1 ? "Post" : "Posts")))
         }
-        if let value = statValue(followers) {
-            let n = followers.loadedValue
-            items.append(Count(kind: .followers, value: value,
-                               label: L("フォロワー", n == 1 ? "Follower" : "Followers")))
-        }
-        if let value = statValue(following) {
-            items.append(Count(kind: .following, value: value,
-                               label: L("フォロー中", "Following")))
-        }
+        items.append(Count(kind: .followers, value: statValue(followers),
+                           label: L("フォロワー", followers.loadedValue == 1 ? "Follower" : "Followers")))
+        items.append(Count(kind: .following, value: statValue(following), label: L("フォロー中", "Following")))
         return items
     }
 

@@ -472,8 +472,9 @@ struct JPLoadingState: View {
         case comments
         /// アルバムの札（写真 64・2 行の字）
         case albums
-        /// 人のページの頭（顔 88・名前・数）。下の札の行と格子は画面がそのまま出す（格子は `photoGrid`）
-        case profile
+        /// 人のページとマイページの頭（顔 88 と右に数の3列、名前、「@ユーザー名」、ひとこと）。`mainAction` は幅いっぱいの
+        /// 「フォローする」の場所も取るか。下の札の行と格子は画面がそのまま出す（格子は `photoGrid`）
+        case profile(mainAction: Bool)
     }
 
     /// 人の行の右の形
@@ -550,8 +551,8 @@ struct JPLoadingState: View {
             comments.viewTypeBoundary()
         case .albums:
             albums.viewTypeBoundary()
-        case .profile:
-            profile.viewTypeBoundary()
+        case .profile(let mainAction):
+            profile(mainAction: mainAction).viewTypeBoundary()
         }
     }
 
@@ -722,22 +723,34 @@ struct JPLoadingState: View {
         .padding(.vertical, JPSpace.s)
     }
 
-    private var profile: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: JPSpace.m) {
+    /// 本物の頭（`UserProfileView.header`）と同じ場所、同じ大きさ。読み終えても並びが動かない
+    private func profile(mainAction: Bool) -> some View {
+        VStack(alignment: .leading, spacing: JPSpace.s) {
+            HStack(alignment: .bottom, spacing: JPSpace.m) {
                 Circle().fill(bone).frame(width: 88, height: 88)
-                VStack(alignment: .leading, spacing: 10) {
-                    block(120, 22)
-                    block(150, 12)
+                HStack(spacing: JPSpace.xs) {
+                    ForEach(0..<3, id: \.self) { column in
+                        VStack(alignment: .leading, spacing: 6) {
+                            block(column == 1 ? 52 : 40, 18)
+                            block(column == 0 ? 28 : 56, 12)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: WebTheme.minTapTarget, alignment: .leading)
+                    }
                 }
             }
-            .padding(.horizontal, JPSpace.gutter)
-            HStack(spacing: JPSpace.xl) {
-                block(90, 20)
-                block(90, 20)
+            VStack(alignment: .leading, spacing: 10) {
+                block(148, 24)
+                    .frame(height: 32)
+                block(132, 13)
+                block(260, 13)
             }
-            .padding(.horizontal, JPSpace.gutter)
+            if mainAction {
+                Capsule().fill(bone).frame(maxWidth: .infinity)
+                    .frame(height: JPHeight.primaryButton)
+                    .padding(.top, JPSpace.xxs)
+            }
         }
+        .padding(.horizontal, JPSpace.gutter)
         .padding(.vertical, JPSpace.xs)
     }
 

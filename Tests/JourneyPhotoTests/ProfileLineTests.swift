@@ -39,12 +39,20 @@ final class ProfileLineTests: XCTestCase {
 
     /// **読み終える前と失敗したときに「0」と言わない**（フォロワー・フォロー中・写真）
     func testPhotoCountIsNotZeroUntilLoaded() {
+        // 顔の右の3列なので、読み込み中も場所は取る（後から列が増えて並びが動かない）。数は出さない
         let pending = ProfileLine.counts(followers: .pending, following: .pending, photos: .pending)
-        XCTAssertTrue(pending.isEmpty, "読み込み中に数の札を出している")
+        XCTAssertEqual(pending.map(\.kind), [.photos, .followers, .following])
+        XCTAssertEqual(pending.map(\.value), [nil, nil, nil], "読み込み中に数を出している")
         let photosOnly = ProfileLine.counts(followers: .pending, following: .pending, photos: .loaded(1))
-        XCTAssertEqual(photosOnly.map(\.kind), [.photos])
+        XCTAssertEqual(photosOnly.map(\.value), ["1", nil, nil])
         let failed = ProfileLine.counts(followers: .failed, following: .failed, photos: .failed)
         XCTAssertEqual(failed.map(\.value), ["—", "—", "—"])
+    }
+
+    /// ブロックして一覧を伏せている人では、「投稿」の列ごと外す（「読み込み中」とも「0」とも言わない）
+    func testCountsDropPostsWhenHidden() {
+        let counts = ProfileLine.counts(followers: .loaded(12), following: .loaded(3), photos: nil)
+        XCTAssertEqual(counts.map(\.kind), [.followers, .following])
     }
 
     /// マイページの3列の数も同じ決まり: 読み込み中は出さず、取れなければ「—」

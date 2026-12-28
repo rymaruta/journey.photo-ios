@@ -1613,7 +1613,7 @@ final class ViewModelTests: XCTestCase {
         XCTAssertEqual(model.followingCount, .pending)
         XCTAssertNil(ProfileLine.statValue(model.followerCount), "読み込み中に 0 と出している")
         XCTAssertTrue(ProfileLine.counts(followers: model.followerCount, following: model.followingCount,
-                                         photos: .pending).isEmpty)
+                                         photos: .pending).allSatisfy { $0.value == nil })
 
         StubProtocol.respond(path: "/profile/u1", status: 200, body: #"{"userId":"u1","displayName":"U"}"#)
         StubProtocol.respond(path: "/app/data/photos.json", status: 200, body: "[]")

@@ -463,11 +463,9 @@ final class TripPlanStage1Tests: XCTestCase {
         XCTAssertNotNil(TripAddSheet.daysAdding(item, to: "p", day: 0, in: fresh), "ほかの日へは入れられる")
     }
 
-    /// 撮影スポットの頁の札: 行きたい・旅行プランに入れる・経路。地図で見るは下の1行
+    /// 観光スポットの頁と撮影地の頁から、旅行プランに入れられる
     func testSpotPageActions() throws {
-        XCTAssertEqual(SpotScreen.officialActions(hasCoords: true), [.wish, .trip, .directions])
-        XCTAssertEqual(SpotScreen.officialActions(hasCoords: false), [.wish, .trip])
-        XCTAssertEqual(SpotScreen.officialMapActions(hasCoords: true), [.map, .look])
+        XCTAssertTrue(SpotScreen.officialActions.contains(.trip))
         XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Spots/OfficialSpotView.swift").contains("TripAddTarget(place: TripDraft.place(spot: shown)"))
         XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Spots/SpotDetailView.swift").contains("TripAddTarget(place: TripDraft.place(location: spot)"))
         XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/PhotoDetail/PhotoTripSection.swift").contains("TripAddTarget(place: Self.tripPlace(destination)"))

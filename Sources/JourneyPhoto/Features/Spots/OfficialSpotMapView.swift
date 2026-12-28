@@ -45,7 +45,7 @@ struct OfficialSpotMapView: View {
                     bottomBar
                 }
             } else {
-                // 座標の無いスポットには頁が「地図で見る」を出さない（`SpotScreen.officialActions`）。
+                // 座標の無いスポットには頁が「地図で見る」を出さない（`SpotScreen.officialTiles`）。
                 // 万一来ても空の地図にしない
                 Text(L("地図の場所が分かりません", "No map location"))
                     .font(.subheadline)

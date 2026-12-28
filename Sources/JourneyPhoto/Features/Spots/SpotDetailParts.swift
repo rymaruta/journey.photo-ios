@@ -8,37 +8,77 @@ import SwiftUI
 @MainActor
 enum SpotDetailParts {
 
-    /// 行動の札（行きたい・シェア・地図で見る・経路）。`filled` は白地＝押した状態。
+    /// 「行きたい」と「旅行プランに入れる」の幅の割合（板 SpotDetail の 1 対 1.3。長い名前の方を広く）
+    nonisolated static let mainActionWeights: [CGFloat] = [1, 1.3]
+    /// 大きなボタンの左右の内側（板の 12）
+    nonisolated static let mainActionInset: CGFloat = JPSpace.s
+    /// 大きなボタンの、名前のほかに要る幅（印、印と名前の間、左右の内側）
+    nonisolated static let mainActionExtra: CGFloat = actionIconSize + JPSpace.xs + mainActionInset * 2
+    static var wishActionTitle: String { L("行きたい", "Want to go") }
+    static var tripActionTitle: String { L("旅行プランに入れる", "Add to trip") }
+
+    /// 主ボタン「行きたい」（高さ 50）。まだなら白い塗りに墨、入れたら**真鍮の線と字と塗りの旗**
+    /// （黒い地の上。入れる前と後がひと目で見分けられる）。印は旗（2026-11-14 判断・#593。いいねのハートと紛れない）
+    static func wishActionLabel(wanted: Bool) -> some View {
+        HStack(spacing: JPSpace.xs) {
+            Image(systemName: wanted ? "flag.fill" : "flag")
+                .font(.system(size: actionIconSize))
+            Text(wishActionTitle)
+        }
+        .jpCapsuleFace(font: .callout.weight(.semibold),
+                       text: wanted ? WebTheme.accent : WebTheme.accentText,
+                       fill: wanted ? WebTheme.accentSoft : WebTheme.accentBackground,
+                       border: wanted ? WebTheme.accent.opacity(0.55) : Color.clear,
+                       fullWidth: true, minHeight: JPHeight.primaryButton, textInset: mainActionInset, wraps: true)
+        .contentShape(Capsule())
+    }
+
+    /// 副のボタン「旅行プランに入れる」（線のボタン。隣の主ボタンと高さをそろえて 50）
+    static func tripActionLabel() -> some View {
+        HStack(spacing: JPSpace.xs) {
+            Image(systemName: "calendar.badge.plus")
+                .font(.system(size: actionIconSize))
+            Text(tripActionTitle)
+        }
+        .jpCapsuleFace(font: JPFont.bodyEmphasis, text: WebTheme.foreground, fill: Color.clear, border: WebTheme.line,
+                       fullWidth: true, minHeight: JPHeight.primaryButton, textInset: mainActionInset, wraps: true)
+        .contentShape(Capsule())
+    }
+
+    /// 行動の小さい札（経路・地図で見る・下見、写真の詳細の「次の旅へ」）。`filled` は白地＝押した状態。
     ///
     /// **v2（2026-10-14・板 SpotDetail の `.act`）**: 同じ幅の大きな札（高さ 64・角 14・白 7%）に
     /// 印（18pt）と 13pt の太字の名前を縦に積む。印も白（押した状態は白 94% に墨）。v1 は 48 の横並び
     ///
-    /// `note` は名前の下の小さな真鍮の字（「経路」の「車 1時間12分」・頁40 案2）。
-    /// `fillsHeight` は、渡された高さまで札を伸ばす（`ActionTilesLayout` の並びで、1つだけ `note` で高くなっても
+    /// `note` は名前の右の小さな真鍮の字（「経路」の「車 1時間12分」・頁40 案2。2026-12-28 の板で名前の下から右へ）。
+    /// `fillsHeight` は、渡された高さまで札を伸ばす（`ActionTilesLayout` の並びで、名前が折り返して1つだけ高くなっても
     /// 札の高さがそろう）。高さを決めない並び（縦に積む・スクロールの中）では今までどおりの高さ
-    /// `notePending` は `note` を待っている間の骨組み（同じ字の大きさの灰の棒。届いてから札の高さが跳ねない）
+    /// `notePending` は `note` を待っている間の骨組み（同じ字の大きさの灰の棒。届いてから札の中が大きく動かない）
     static func actionLabel(icon: String, title: String, filled: Bool, note: String? = nil,
                             notePending: Bool = false, fillsHeight: Bool = false) -> some View {
         VStack(spacing: JPSpace.xxs) {
             Image(systemName: icon)
                 .font(.system(size: actionIconSize))
-            Text(title)
-                .font(actionTitleFont)
-                .lineLimit(1)
-                .minimumScaleFactor(WebTheme.minimumScale(forTextSize: JPTypeScale.footnote))
-            if let note {
-                Text(note)
-                    .font(JPFont.number(12, weight: .medium, relativeTo: .caption))
-                    .foregroundStyle(filled ? WebTheme.accentText : WebTheme.accent)
+            HStack(alignment: .firstTextBaseline, spacing: noteGap) {
+                Text(title)
+                    .font(actionTitleFont)
                     .lineLimit(1)
-                    .minimumScaleFactor(WebTheme.minimumScale(forTextSize: JPTypeScale.caption))
-            } else if notePending {
-                Text(L("車 00分", "Drive 00 min"))
-                    .font(JPFont.number(12, weight: .medium, relativeTo: .caption))
-                    .lineLimit(1)
-                    .foregroundStyle(Color.clear)
-                    .background(RoundedRectangle(cornerRadius: 4).fill(Color.white.opacity(0.08)))
-                    .accessibilityHidden(true)
+                    .minimumScaleFactor(WebTheme.minimumScale(forTextSize: JPTypeScale.footnote))
+                if let note {
+                    Text(note)
+                        .font(JPFont.number(12, weight: .medium, relativeTo: .caption))
+                        .foregroundStyle(filled ? WebTheme.accentText : WebTheme.accent)
+                        .lineLimit(1)
+                        // 縦に積んでも入らないほど大きな文字のときだけ縮む（1段に並ぶ間は `ActionTilesLayout` が幅を確かめている）
+                        .minimumScaleFactor(0.6)
+                } else if notePending {
+                    Text(L("車 0時間00分", "Drive 0 hr 00 min"))
+                        .font(JPFont.number(12, weight: .medium, relativeTo: .caption))
+                        .lineLimit(1)
+                        .foregroundStyle(Color.clear)
+                        .background(RoundedRectangle(cornerRadius: 4).fill(Color.white.opacity(0.08)))
+                        .accessibilityHidden(true)
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: fillsHeight ? .infinity : nil)
@@ -49,15 +89,10 @@ enum SpotDetailParts {
         .contentShape(RoundedRectangle(cornerRadius: JPRadius.m))
     }
 
-    /// 「地図で見る」の段（2026-11-10 札 #521: 行動の札に「旅行プランに入れる」を足して3つにしたので、
-    /// 地図は札の行の下の1行へ寄せた。撮影スポット・撮影地の頁で同じ形）
-    ///
-    /// アプリの中で開く行（観光スポットの頁の「地図で見る」と「下見」）は右の印を出さない。半分ずつ並べるので、375 の画面で
-    /// 名前が縮まず入るようにするため（2026-12-22）。アプリの外へ出る行（撮影地の頁の「マップで開く」）だけ「↗」を出す
-    /// （`external`・板 Components 07 の「アプリの外が開く ↗」・2026-12-27。前は中で進む行と同じ「›」だった）
-    static func mapRowLabel(title: String, icon: String = "map", external: Bool = false) -> some View {
+    /// 撮影地の頁の「マップで開く」の行。アプリの外へ出るので、右に「↗」を出す（板 Components 07）
+    static func mapRowLabel(title: String) -> some View {
         HStack(spacing: JPSpace.s) {
-            Image(systemName: icon)
+            Image(systemName: "map")
                 .font(.system(size: 16))
                 .foregroundStyle(WebTheme.text2)
                 .accessibilityHidden(true)
@@ -65,15 +100,13 @@ enum SpotDetailParts {
                 .font(JPFont.bodyEmphasis)
                 .foregroundStyle(WebTheme.foreground)
             Spacer(minLength: 0)
-            if external {
-                Image(systemName: "arrow.up.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(WebTheme.text3)
-                    .accessibilityHidden(true)
-            }
+            Image(systemName: "arrow.up.right")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(WebTheme.text3)
+                .accessibilityHidden(true)
         }
         .padding(.horizontal, JPSpace.m)
-        .frame(maxWidth: .infinity, minHeight: JPHeight.field)
+        .frame(maxWidth: .infinity, minHeight: JPHeight.row)
         .background(WebTheme.surface, in: RoundedRectangle(cornerRadius: JPRadius.m))
         .contentShape(RoundedRectangle(cornerRadius: JPRadius.m))
     }
@@ -84,6 +117,10 @@ enum SpotDetailParts {
     /// 行動の札の高さ（板 64）・印の大きさ（板 18）
     nonisolated static let actionHeight: CGFloat = JPHeight.tallRow
     nonisolated static let actionIconSize: CGFloat = 18
+    /// 札の行の幅の割合。所要時間が付く「経路」だけ広い（板の 1.4 対 1）
+    nonisolated static let tileWeights: [CGFloat] = [1.4, 1, 1]
+    /// 札の名前と、右の所要時間の間
+    nonisolated static let noteGap: CGFloat = 6
 
     /// 数え札。**数えたものだけ**に使う
     static func statPill(icon: String, value: String, label: String) -> some View {

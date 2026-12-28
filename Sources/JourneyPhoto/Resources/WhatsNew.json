@@ -2,6 +2,23 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.7.7",
+      "date": "2026-12-29",
+      "items": [
+        {
+          "symbol": "hand.tap",
+          "title": {
+            "ja": "いちばん使うボタンを見つけやすく",
+            "en": "Main buttons are easier to find"
+          },
+          "detail": {
+            "ja": "観光スポットと撮影地の「行きたい」、人のページの「フォローする」を大きなボタンにしました。Pro の案内は、値段を画面の下でいつでも見られます。",
+            "en": "Want to go on spot pages and Follow on profiles are now large buttons. On the Pro page, prices stay at the bottom of the screen."
+          }
+        }
+      ]
+    },
+    {
       "version": "1.7.5",
       "date": "2026-12-29",
       "items": [

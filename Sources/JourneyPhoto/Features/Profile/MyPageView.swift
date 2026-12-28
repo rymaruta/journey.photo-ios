@@ -503,7 +503,7 @@ struct MyPageView: View {
                             }
                         } else if model.isLoading {
                             // 読み込み中: 頭の形の骨組み（顔 88・名前・数・人のページと同じ）。上は設定の丸の高さだけ空ける
-                            JPLoadingState(kind: .profile)
+                            JPLoadingState(kind: .profile(mainAction: false))
                                 .padding(.top, WebTheme.minTapTarget)
                         } else {
                             // 失敗: 丸の高さだけ空けて、下の中身に被せない（知らせは下の札の中身が出す）
@@ -821,41 +821,27 @@ struct MyPageView: View {
     /// **顔の右**（`header` の顔の段・2026-10-30 owner #415）。列は残りの幅を三等分（間 8）し、押せる高さは 44pt
     private var stats: some View {
         HStack(alignment: .bottom, spacing: MyPageHeaderLayout.statColumnGap) {
-            statCell(value: ProfileLine.statValue(model.photoCount), label: L("投稿", "Posts"), unit: ProfileLine.postUnit)
+            ProfileStatCell(value: ProfileLine.statValue(model.photoCount), label: L("投稿", "Posts"), unit: ProfileLine.postUnit)
             NavigationLink {
                 FollowListView(userId: model.profile?.userId ?? auth.userId ?? "", kind: .followers,
                                knownProfile: model.profile)
             } label: {
-                statCell(value: ProfileLine.statValue(model.followerCount), label: L("フォロワー", "Followers"),
-                         unit: ProfileLine.personUnit)
+                ProfileStatCell(value: ProfileLine.statValue(model.followerCount), label: L("フォロワー", "Followers"),
+                                unit: ProfileLine.personUnit)
             }
             .buttonStyle(.plain)
             NavigationLink {
                 FollowListView(userId: model.profile?.userId ?? auth.userId ?? "", kind: .following,
                                knownProfile: model.profile)
             } label: {
-                statCell(value: ProfileLine.statValue(model.followingCount), label: L("フォロー中", "Following"),
-                         unit: ProfileLine.personUnit)
+                ProfileStatCell(value: ProfileLine.statValue(model.followingCount), label: L("フォロー中", "Following"),
+                                unit: ProfileLine.personUnit)
             }
             .buttonStyle(.plain)
         }
         // 試験が「顔の右に並ぶ」を測る目印（中の3つはそれぞれ読み上げる）
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("mypage.stats")
-    }
-
-    /// - Parameter value: nil は読み込み中。**数を出さずに高さだけ取る**（出たときに並びが動かない）
-    /// 形は人のページと同じ `ProfileStat`（v2: 数字の下に 12pt の text-3 の名前）
-    private func statCell(value: String?, label: String, unit: String) -> some View {
-        ProfileStat(value: value, label: label, spokenUnit: unit)
-            // 顔の右で列が狭い（幅 375 で約 65〜79pt）。6 桁や大きい文字でも数と名前を折らずに1行で縮める
-            // （人のページの `ProfileStat` は広いまま・2026-10-30 #415 の確かめ）
-            .lineLimit(1)
-            .minimumScaleFactor(MyPageHeaderLayout.statMinimumScale)
-        // 顔の段の中なので 44pt をそのまま取る（顔の下端にそろい、名前の段へ張り出さない）
-        .frame(maxWidth: .infinity, minHeight: WebTheme.minTapTarget, alignment: .leading)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
     }
 
     /// 旅の記録の札（2026-12-02 owner「マイページは確かにこのかんじいいね！」・札 #794・案 A）。旅した距離・国と地域・

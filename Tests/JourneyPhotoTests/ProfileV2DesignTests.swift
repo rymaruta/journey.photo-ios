@@ -59,8 +59,7 @@ final class ProfileV2DesignTests: XCTestCase {
     func testTapTargetsReach44() {
         XCTAssertEqual(ProfileV2.headerButtonHeight + 2 * ProfileV2.tapSlack(visible: ProfileV2.headerButtonHeight),
                        WebTheme.minTapTarget)
-        XCTAssertEqual(ProfileV2.followButtonHeight + 2 * ProfileV2.tapSlack(visible: ProfileV2.followButtonHeight),
-                       WebTheme.minTapTarget)
+        XCTAssertEqual(ProfileV2.followButtonHeight, 50, "人のページの「フォローする」は幅いっぱいの主ボタン（板 UserProfile）")
         XCTAssertEqual(JPHeight.inlineButton + 2 * ProfileV2.tapSlack(visible: JPHeight.inlineButton),
                        WebTheme.minTapTarget)
         XCTAssertEqual(ProfileV2.tapSlack(visible: 60), 0, "大きいものは広げない")
@@ -86,8 +85,7 @@ final class ProfileV2DesignTests: XCTestCase {
 
     // MARK: - マイページ・人のページ
 
-    /// 顔の右の狭い列でも、数と名前を1行に保つ（2 行に折れて「1234 / 5」にしない）。
-    /// マイページの列だけ（人のページの `ProfileStat` には付けない）
+    /// 顔の右の狭い列でも、数と名前を1行に保つ（2 行に折れて「1234 / 5」にしない）。マイページと人のページで同じ列
     func testMyPageStatStaysOnOneLine() throws {
         XCTAssertGreaterThan(MyPageHeaderLayout.statMinimumScale, 0.5, "縮めすぎ")
         XCTAssertLessThan(MyPageHeaderLayout.statMinimumScale, 1, "縮めない値")

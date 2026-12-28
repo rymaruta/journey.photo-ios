@@ -255,7 +255,7 @@ final class ScreenshotTests: JPUITestCase {
     }
 
     /// **撮影スポットの頁の上（行動の札・2026-10-11）**。前提: 頁が開いて「行きたい」が出ている。
-    /// 揃ったら、札の行に「旅行プランに入れる」「経路」、その下に「地図で見る」があり、シェアは右上の1つだけ（違えば落とす）。
+    /// 揃ったら、「行きたい」の右に「旅行プランに入れる」、その下に「経路」「地図で見る」「下見」があり、シェアは右上の1つだけ（違えば落とす）。
     /// 「地図で見る」を押して**アプリの中の地図**が出ることも見て撮り、頁へ戻す。
     /// 一覧の行（`map.spotRow`）から開くスポットは地図のピン＝座標があるので、2つの札は必ず出る
     private func shootSpotTop(_ app: XCUIApplication) {
@@ -265,8 +265,11 @@ final class ScreenshotTests: JPUITestCase {
         let toMap = app.buttons["spot.official.map"].firstMatch
         XCTAssertTrue(toMap.exists, "スポットの頁に「地図で見る」が無い")
         XCTAssertTrue(app.buttons["spot.official.directions"].firstMatch.exists, "スポットの頁に「経路」が無い")
-        // 2026-11-10（札 #521）: 「旅行プランに入れる」が札の行にある（地図で見るは札の行の下の1行）
-        XCTAssertTrue(app.buttons["spot.official.trip"].firstMatch.exists, "スポットの頁に「旅行プランに入れる」が無い")
+        let trip = app.buttons["spot.official.trip"].firstMatch
+        XCTAssertTrue(trip.exists, "スポットの頁に「旅行プランに入れる」が無い")
+        // 主ボタンと副のボタンは同じ段、小さい札はその下の段（標準の字の大きさ）
+        XCTAssertEqual(wish.frame.midY, trip.frame.midY, accuracy: 1, "「行きたい」と「旅行プランに入れる」が同じ段にない")
+        XCTAssertGreaterThanOrEqual(toMap.frame.minY, wish.frame.maxY, "「地図で見る」が主ボタンの下の段にない")
         let shares = app.buttons.matching(NSPredicate(format: "label == %@", "共有"))
         XCTAssertEqual(shares.count, 1, "スポットの頁に共有が2つある")
         shootSpotLook(app)
@@ -3407,6 +3410,9 @@ final class ScreenshotTests: JPUITestCase {
         // run 389 は 4 秒で撮り、上の写真がまだ黒かった
         Thread.sleep(forTimeInterval: 10)
         shoot(app, "81-Pro の案内")
+        // 値段と主ボタンは画面の下に固定してあり、送らなくても押せる
+        XCTAssertTrue(app.buttons["paywall.purchase"].firstMatch.isHittable, "開いた瞬間に「Pro をはじめる」が押せない")
+        XCTAssertTrue(app.buttons["paywall.plan.yearly"].firstMatch.isHittable, "開いた瞬間に値段が見えない")
         // **送れたときだけ下を撮る**（1画面に収まる端末では 81 と同じ絵になる・「15-マイページ（下）」と同じ決まり）
         let restore = app.buttons["paywall.restore"].firstMatch
         let before = restore.exists ? restore.frame.origin.y : nil
@@ -11538,6 +11544,8 @@ final class ScreenshotTests: JPUITestCase {
         guard let follow = (0..<follows.count).map({ follows.element(boundBy: $0) }).first(where: { $0.isHittable }) else {
             return XCTFail("「フォローする」が押せない")
         }
+        // 幅いっぱいの主ボタン（左右 16）
+        XCTAssertEqual(follow.frame.width, app.frame.width - 32, accuracy: 2, "「フォローする」が幅いっぱいでない")
         follow.tap()
         let retry = app.buttons["userProfile.actionFailed.retry"].firstMatch
         guard retry.waitForExistence(timeout: 15) else { return XCTFail("フォローできなかった帯が出ない") }
@@ -13627,6 +13635,7 @@ final class ScreenshotTests: JPUITestCase {
         guard hasButton, message.isHittable else { return }
         // 送ったあとの位置が端数だと、44 が 43.99999999999994 と返る（2026-12-24 run 51525156278）
         XCTAssertGreaterThanOrEqual(message.frame.height, 44 - 0.01, "「メッセージ」の当たりが 44pt 未満")
+        XCTAssertEqual(message.frame.width, (app.frame.width - 32 - 8) / 2, accuracy: 2, "「メッセージ」が半分の幅でない")
         message.tap()
         let conversation = app.descendants(matching: .any)["dm.conversation"].firstMatch
         guard conversation.waitForExistence(timeout: 15) else { return }

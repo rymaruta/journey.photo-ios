@@ -424,7 +424,7 @@ struct OfficialSpotView: View {
                 .webToolbarIcon()
                 // 絵だけのボタン。名前を明示する（OS 任せにすると版によって読まれ方が揺れる）
                 .accessibilityLabel(Labels.Common.share)
-                // シェアは頁にこの1つだけ（2026-10-11・`SpotScreen.officialActions`）
+                // シェアは頁にこの1つだけ（2026-10-11・`SpotScreen.officialTiles`）
                 .accessibilityIdentifier("spot.official.share")
             }
         }
@@ -646,28 +646,29 @@ struct OfficialSpotView: View {
         .accessibilityIdentifier("spot.official.draftNotice")
     }
 
-    // MARK: - 行動（行きたい・地図で見る・経路）
+    // MARK: - 行動
 
-    /// 札の行（`SpotScreen.officialActions`）。**シェアは右上の1つだけ**（判断は `officialActions` の注記）
+    /// 主ボタン「行きたい」と副の「旅行プランに入れる」、その下に小さい札（経路、地図で見る、下見）。
+    /// **シェアは右上の1つだけ**（判断は `SpotScreen.officialTiles` の注記）
     private var actions: some View {
-        // v2 の板 SpotDetail: 同じ幅の札を 8 のすき間で並べる（札は `SpotDetailParts.actionLabel`）
         VStack(spacing: JPSpace.xs) {
-            // 名前が入らない字の大きさでは縦に積む（`ActionTilesLayout`・写真の詳細「次の旅へ」と同じ）
-            ActionTilesLayout() {
-                ForEach(SpotScreen.officialActions(hasCoords: spot.coords != nil), id: \.self) { action in
+            // どちらの段も、名前が入らない字の大きさでは縦に積む（`ActionTilesLayout`）。字は縮めない（`scale: 1`）
+            ActionTilesLayout(scale: 1, weights: SpotDetailParts.mainActionWeights) {
+                ForEach(SpotScreen.officialActions, id: \.self) { action in
                     actionButton(action).viewTypeBoundary()
                 }
             }
             // UI テストのときだけ: 名前が札に入るかを値で出す（`ActionRowFitProbe`）
             .background {
                 ActionRowFitProbe(identifier: "spot.official.fit",
-                                  titles: SpotScreen.officialActions(hasCoords: spot.coords != nil).map(Self.actionTitle))
+                                  titles: [SpotDetailParts.wishActionTitle, SpotDetailParts.tripActionTitle],
+                                  font: JPFont.bodyEmphasis, extra: SpotDetailParts.mainActionExtra, scale: 1,
+                                  weights: SpotDetailParts.mainActionWeights, wraps: true)
             }
-            // 字は縮めない（`scale: 1`）。大きな文字で半分に入らなくなったら縦に積む
-            let mapActions = SpotScreen.officialMapActions(hasCoords: spot.coords != nil)
-            if !mapActions.isEmpty {
-                ActionTilesLayout(scale: 1) {
-                    ForEach(mapActions, id: \.self) { action in
+            let tiles = SpotScreen.officialTiles(hasCoords: spot.coords != nil)
+            if !tiles.isEmpty {
+                ActionTilesLayout(scale: 1, weights: SpotDetailParts.tileWeights) {
+                    ForEach(tiles, id: \.self) { action in
                         actionButton(action).viewTypeBoundary()
                     }
                 }
@@ -675,17 +676,6 @@ struct OfficialSpotView: View {
         }
         .padding(.horizontal, JPSpace.m)
         .tripAddSheet($tripAdd)
-    }
-
-    /// 札の名前（`actionButton` の札と同じ字・字が入るかを測る `ActionRowFitProbe` に渡す）
-    private static func actionTitle(_ action: SpotScreen.OfficialAction) -> String {
-        switch action {
-        case .wish: return L("行きたい", "Want to go")
-        case .trip: return L("旅行プランに入れる", "Add to trip")
-        case .map: return L("地図で見る", "View on map")
-        case .look: return SpotLook.entryTitle
-        case .directions: return L("経路", "Directions")
-        }
     }
 
     @ViewBuilder
@@ -706,9 +696,7 @@ struct OfficialSpotView: View {
                     }
                 }
             } label: {
-                // 行きたい＝旗（2026-11-14 判断・#593。いいねのハートと紛れないよう旗にそろえる。保存済みは塗り・まだは線）
-                SpotDetailParts.actionLabel(icon: wanted ? "flag.fill" : "flag",
-                                            title: L("行きたい", "Want to go"), filled: wanted, fillsHeight: true)
+                SpotDetailParts.wishActionLabel(wanted: wanted)
                     .viewTypeBoundary()
             }
             .buttonStyle(.plain)
@@ -720,18 +708,18 @@ struct OfficialSpotView: View {
             Button {
                 tripAdd = TripAddTarget(place: TripDraft.place(spot: shown), wishKey: wishKey)
             } label: {
-                SpotDetailParts.actionLabel(icon: "calendar.badge.plus", title: L("旅行プランに入れる", "Add to trip"),
-                                            filled: false, fillsHeight: true)
+                SpotDetailParts.tripActionLabel()
                     .viewTypeBoundary()
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("spot.official.trip")
         case .map:
-            // アプリの中の地図（マイページ・探すの「地図で見る」と同じくアプリの中・2026-10-11）。札の行の下の段の左
+            // アプリの中の地図（マイページ・探すの「地図で見る」と同じくアプリの中・2026-10-11）
             NavigationLink {
                 OfficialSpotMapView(spot: shown)
             } label: {
-                SpotDetailParts.mapRowLabel(title: L("地図で見る", "View on map"))
+                SpotDetailParts.actionLabel(icon: "map", title: L("地図で見る", "View on map"), filled: false, fillsHeight: true)
+                    .viewTypeBoundary()
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("spot.official.map")
@@ -745,7 +733,7 @@ struct OfficialSpotView: View {
             Button {
                 route = SpotRouteRequest(spot: shown, timeZone: spotBody?.timeZone)
             } label: {
-                // 名前の下に車の所要時間（頁40 案2・取れたときだけ）
+                // 名前の右に車の所要時間（頁40 案2・取れたときだけ）
                 SpotDetailParts.actionLabel(icon: "arrow.triangle.turn.up.right.diamond",
                                             title: L("経路", "Directions"),
                                             filled: false,
