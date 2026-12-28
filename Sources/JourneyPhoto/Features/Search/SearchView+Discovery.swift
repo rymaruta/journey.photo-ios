@@ -122,7 +122,7 @@ extension SearchView {
             CountryGridView(spots: officialSpots, photos: model.everything, photosKnown: known)
         case .spot(let slug):
             if let spot = officialSpots.first(where: { $0.slug == slug }) {
-                OfficialSpotView(spot: spot, spots: officialSpots, photos: model.everything, photosKnown: known)
+                SpotPage(spot: spot, spots: officialSpots, photos: model.everything, photosKnown: known)
             }
         case .person(let userId):
             UserProfileView(userId: userId)

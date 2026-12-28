@@ -25,6 +25,7 @@
     "SheetClosePlacementTests.swift": "シートの閉じるの置き場の決まりを全体で見張る",
     "SheetSwipeGuardTests.swift": "シートの下へ払う閉じ方の決まりを全体で見張る",
     "SpotAndAlbumWiringTests.swift": "札 #1099 の配線。人が替わったら前の人のアルバムを閉じる、ブロックした人の写真を落とす、観光スポットの頁で写真の段が後から本文を押し下げない。値は別の試験で見ていて、画面が使っていることは Linux では動かして確かめられない",
+    "SpotListRowTests.swift": "県の一覧から観光スポットの頁を開いた直後に主スレッドが数分返らなかった不具合（2026-12-27）の見張り。行が押す前から頁を抱えていないかは、型の値や動きでは Linux で確かめられない（1本だけ）",
     "StoreDemoTests.swift": "ストアの見本の決まりを全体で見張る",
     "TextAndColorSweepTests.swift": "12pt 未満の字・系統の赤緑・「どこで答えたか」の1行を、全ファイルを走って見張る規約の見張り",
     "UploadCacheControlTests.swift": "アップロードの設定（キャッシュ）の整合",

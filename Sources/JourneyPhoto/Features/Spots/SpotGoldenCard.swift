@@ -1,17 +1,18 @@
 import SwiftUI
 
-/// 観光スポットの頁の「撮影に向く時間帯」の札（案6・板 15g）。中身は `SpotShotHours`。
+/// 観光スポットの頁の「おすすめの時間」の札。**光のことは頁の中でこの1つだけ**（2026-12-29）。
+/// 前は「撮影に向く時間帯」の札と、紹介文や写真のあとの「おすすめの時間」の節に分かれ、同じ日の出と日の入りを2度出していた。
 ///
-/// - 黒地の札の上なので、眉と夕焼けの時刻と山の時は真鍮。ほかの時刻は白の等幅数字
-/// - 棒は時刻の分かる写真が10枚以上あるときだけ。山の2本だけ真鍮、ほかは白 28%
-/// - 大きな文字の設定では、3つの時刻を縦に積む（横に並べると切れる）
-/// - 光の時刻の節（日付を送れる詳しい表）はこの下にそのまま残す
-/// - 2026-12-16（頁29 案1）: 帯を作れる日は、3つの時刻の代わりに **1日の光の帯**（`SpotDayBand`）を出す。
-///   白い線が今、その上に「〜まで あと34分」。棒は帯と同じ目盛りにそろえる。帯を作れない日（白夜、極夜）は3つの時刻のまま
-/// - 2026-12-19（頁40 案2）: 帯の下に「いま出ると 16:42 に着きます」（`SpotDayBandView` の `travelSeconds`）。
-///   帯を作れない日は出さない（光との前後を言えないので）
+/// 上から:
+/// - 今日の**光の帯**（`SpotDayBandView`・頁29 案1）と「〜まで あと34分」「いま出ると 16:42 に着きます」（頁40 案2）。
+///   開いてすぐ見えるよう、いちばん上に置く。帯を作れない日（白夜、極夜の前後）は出さない
+/// - **日付を送れる朝と夕の時刻**（`SpotLightTimes`）。旅行プランの日程から開いたときは旅の日で始まる（帯は今日のまま）
+/// - 写真が多く撮られた時間の棒（`SpotShotHours`）。時刻の分かる写真が10枚以上あるときだけ。山の2本だけ真鍮、
+///   ほかは白 28%。帯のある日は帯と同じ目盛り。遅れて届く物なので最後に置き、上を動かさない
 struct SpotGoldenCard: View {
-    let light: SpotShotHours.Light?
+    /// 座標のある場所。無ければ時刻を出さない（棒だけ）
+    let place: SpotLight.Place?
+    var planDay: SpotLight.PlanDay? = nil
     let hours: SpotShotHours.Hours?
     /// 写真との結びの表を待つ間に見込んだ棒。**見せずに高さだけ取る**（届いてから棒が割り込んで下を押し下げない）
     var expectedHours: SpotShotHours.Hours? = nil
@@ -23,28 +24,41 @@ struct SpotGoldenCard: View {
     /// 所要時間を聞いている最中（帯の下に行の骨組みを出す）
     var travelPending = false
 
-    @Environment(\.dynamicTypeSize) private var typeSize
+    /// 自分で送った日（今日から何日ずらしたか・その土地の暦）。送る前は nil
+    @State private var pickedOffset: Int? = nil
 
     /// 棒の高さ（板の 64pt）
     static let chartHeight: CGFloat = 64
 
+    /// 見ている日。送る前は、旅行プランの日程から開いたならその旅の日、それ以外は今日
+    private var offset: Int {
+        pickedOffset ?? SpotLight.startOffset(for: planDay, country: place?.country, timeZone: place?.timeZone,
+                                              now: StoreDemo.lightNow(Date()))
+    }
+
     var body: some View {
-        if light != nil || hours != nil || band != nil {
+        let offset = self.offset
+        let sheet = place.flatMap { SpotLight.sheet($0, offset: offset, now: StoreDemo.lightNow(Date())) }
+        if sheet != nil || hours != nil {
             VStack(alignment: .leading, spacing: 10) {
-                Text(eyebrow: L("撮影に向く時間帯", "Best light"))
+                Text(eyebrow: L("おすすめの時間", "Best light"))
                     .jpEyebrow()
                     .foregroundStyle(WebTheme.accent)
                     .accessibilityAddTraits(.isHeader)
-                if let band {
-                    SpotDayBandView(band: band, travelSeconds: travelSeconds, arrivalPending: travelPending)
-                } else if let light {
-                    lightRow(light)
+                if let sheet {
+                    if let band {
+                        SpotDayBandView(band: band, travelSeconds: travelSeconds, arrivalPending: travelPending)
+                        JPCardDivider()
+                    }
+                    SpotLightTimes(sheet: sheet, offset: offset, planDay: planDay, pickedOffset: $pickedOffset)
                 }
                 if let shown = hours ?? expectedHours {
+                    if sheet != nil { JPCardDivider() }
                     hoursChart(band.map { shown.padded(firstHour: $0.axisStartHour, lastHour: $0.axisEndHour - 1) } ?? shown)
                         .opacity(hours == nil ? 0 : 1)
                         .accessibilityHidden(hours == nil)
                         .overlay { if hours == nil { hoursPlaceholder.viewTypeBoundary() } }
+                        .viewTypeBoundary()
                 }
             }
             .padding(14)
@@ -70,38 +84,6 @@ struct SpotGoldenCard: View {
                 .revealsLate()
                 .accessibilityHidden(true)
         }
-    }
-
-    // MARK: - 今日の光
-
-    @ViewBuilder
-    private func lightRow(_ light: SpotShotHours.Light) -> some View {
-        if typeSize.isAccessibilitySize {
-            VStack(alignment: .leading, spacing: 8) { lightCells(light) }
-        } else {
-            HStack(alignment: .top, spacing: 8) { lightCells(light) }
-        }
-    }
-
-    @ViewBuilder
-    private func lightCells(_ light: SpotShotHours.Light) -> some View {
-        lightCell(L("日の出", "Sunrise"), light.sunrise, glow: false)
-        lightCell(L("夕焼け", "Sunset glow"), light.glow, glow: true)
-        lightCell(L("日の入り", "Sunset"), light.sunset, glow: false)
-    }
-
-    private func lightCell(_ label: String, _ value: String, glow: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(label)
-                .font(JPFont.caption)
-                .foregroundStyle(WebTheme.text3)
-            Text(value)
-                .font(JPFont.mono(17, medium: true, relativeTo: .body))
-                .foregroundStyle(glow ? WebTheme.accent : WebTheme.foreground)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
     }
 
     // MARK: - 多く撮られた時間
@@ -150,5 +132,19 @@ struct SpotGoldenCard: View {
             .font(JPFont.body)
             .foregroundStyle(WebTheme.foreground)
             .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+extension SpotGoldenCard {
+    /// `ScreenTypeStackTests` が深さを測る部品（`OfficialSpotView.typeSegments` に並べる）
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = SpotGoldenCard
+        typealias D = ViewTypeDepth
+        return [
+            ("SpotGoldenCard.body", V.Body.self),
+            ("SpotGoldenCard.hoursPlaceholder", D.type { (v: V) in v.hoursPlaceholder }),
+            ("SpotGoldenCard.hoursChart", D.type { (v: V, h: SpotShotHours.Hours) in v.hoursChart(h) }),
+            ("SpotDayBandView.body", SpotDayBandView.Body.self),
+        ]
     }
 }

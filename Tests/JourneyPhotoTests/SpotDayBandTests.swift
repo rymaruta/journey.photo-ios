@@ -1,7 +1,7 @@
 import XCTest
 @testable import JourneyPhoto
 
-/// 観光スポットの「撮影に向く時間帯」の1日の光の帯（頁29 案1・2026-12-16）
+/// 観光スポットの「おすすめの時間」の1日の光の帯（頁29 案1・2026-12-16）
 final class SpotDayBandTests: XCTestCase {
 
     private func kyoto() throws -> SpotDayBand {

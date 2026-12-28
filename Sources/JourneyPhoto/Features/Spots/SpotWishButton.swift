@@ -55,7 +55,7 @@ struct SpotWishFlagSpace: View {
 }
 
 extension View {
-    /// 観光スポットの行に「行きたい」の旗を重ねる。**`NavigationLink` の中ではなく外に付ける**——中に置くと、
+    /// 観光スポットの行に「行きたい」の旗を重ねる。**行のボタンの中ではなく外に付ける**——中に置くと、
     /// 旗を押したのに頁が開くことがある。行の中身は右に `SpotWishFlagSpace` を空けておく。
     /// - Parameter inset: 行の中身の右の余白（旗の右端をそこにそろえる）
     func spotWishFlag(_ spot: OfficialSpot, inset: CGFloat = 0) -> some View {

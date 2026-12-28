@@ -36,7 +36,7 @@ struct OfficialSpotView: View {
     /// 紐づいた写真があっても「まだありません」と事実と違うことを言っていた。
     /// 既定値は置かない（渡し忘れた入口が、読み込みの途中で「まだありません」と言っていた・2026-12-27）
     let photosKnown: Bool
-    /// 旅行プランの日程から開いたときの、その旅の日。「おすすめの時間」の節をこの日で始める（`SpotLight.startOffset`）
+    /// 旅行プランの日程から開いたときの、その旅の日。「おすすめの時間」の札の時刻をこの日で始める（`SpotLight.startOffset`）
     var planDay: SpotLight.PlanDay? = nil
 
     @EnvironmentObject private var wishlist: WishlistStore
@@ -97,13 +97,6 @@ struct OfficialSpotView: View {
     @State private var postedHere = false
     /// 投稿の画面を開いたとき、写真が0枚と読めていたか（札 #710 の案7・投稿のあとの「最初の1枚になりました」）
     @State private var firstAtOpen = false
-    /// 「光の時刻」で自分で送った日（今日から何日ずらしたか・その土地の暦）。送る前は nil
-    @State private var pickedLightOffset: Int?
-    /// 「光の時刻」で見ている日。送る前は、旅行プランの日程から開いたならその旅の日、それ以外は今日
-    private var lightOffset: Int {
-        pickedLightOffset ?? SpotLight.startOffset(for: planDay, country: shown.region?.country,
-                                                   timeZone: shown.timeZone ?? spotBody?.timeZone, now: StoreDemo.lightNow(Date()))
-    }
     /// 「経路」から開く画面
     @State private var route: SpotRouteRequest?
     /// 今いる場所（頁40 案2「着く頃の光」）。**許可を尋ねない**——もう許されている人だけ km 級で1回取る（`locateIfAllowed`）
@@ -112,8 +105,6 @@ struct OfficialSpotView: View {
     @State private var driveSeconds: Int?
     /// 聞き終えた（取れた・取れなかった）。聞いている間だけ骨組みを出す（`drivePending`）
     @State private var driveSettled = false
-    /// 文字サイズ。アクセシビリティの大きさでは「光の時刻」の行を縦に積む
-    @Environment(\.dynamicTypeSize) private var typeSize
 
     /// 写真・概要・下書きの日付を出す行。**索引だけの行で開いたら、詳細を重ねたもの**（`SpotDetailNeeds`）
     private var shown: OfficialSpot { detailed?.spotId == spot.spotId ? detailed! : spot }
@@ -146,7 +137,7 @@ struct OfficialSpotView: View {
     private var expectedPhotos: LinkedPhotos {
         guard linksState != .read else { return LinkedPhotos([]) }
         let key = LinkedKey(photos: photos, spotId: spot.spotId, links: photoLinks, dropped: dropped)
-        return expectedMemo.value(for: key) {
+        return memos.expected.value(for: key) {
             LinkedPhotos(dropped.visible(SpotPhotoLinks.expected(photos, for: spot)))
         }
     }
@@ -168,7 +159,7 @@ struct OfficialSpotView: View {
         photosStage.phase == .waiting || keepsPhotoFrame ? expectedPhotos : LinkedPhotos([])
     }
 
-    /// 「撮影に向く時間帯」の札で、高さだけ取っておく棒。写真の一覧が遅れて届いた回（写真の段が本文の下に決まった回）は、
+    /// 「おすすめの時間」の札で、高さだけ取っておく棒。写真の一覧が遅れて届いた回（写真の段が本文の下に決まった回）は、
     /// もう読んでいる本文を途中で下げないように取らない
     private var expectedShotHours: SpotShotHours.Hours? {
         photosStage.place == .aboveBody ? SpotShotHours.hours(reservedPhotos.photos) : nil
@@ -176,15 +167,23 @@ struct OfficialSpotView: View {
 
     private var nearby: [(spot: OfficialSpot, km: Double)] {
         let key = NearbyKey(spot: spot, spots: spots)
-        return nearbyMemo.value(for: key) { OfficialSpotIndex.nearby(spot, in: spots) }
+        return memos.nearby.value(for: key) { OfficialSpotIndex.nearby(spot, in: spots) }
     }
 
     /// 2026-12-14 軽量化・札 #899: この観光スポットの写真と、近くの観光スポットは、入力が変わったときだけ作り直す。
     /// 前は描き直すたびに、写真の結びを十数回、近くの観光スポット（索引の全部との距離と並べ替え）を毎回作っていた。
     /// 格子のマスごとの前後の写真でも作り直していた。初めて描くときにその場で作るので、中身は前と同じ
-    @State private var linkedMemo = DerivedMemo<LinkedKey, LinkedPhotos>()
-    @State private var expectedMemo = DerivedMemo<LinkedKey, LinkedPhotos>()
-    @State private var nearbyMemo = DerivedMemo<NearbyKey, [(spot: OfficialSpot, km: Double)]>()
+    ///
+    /// 2026-12-27: 控えは1つの入れ物にまとめ、`@StateObject` で持つ。`@State` の初めの値に置くと、頁の値を作るたびに
+    /// （行の中で作り捨てる分も）参照が3つ新しくなる。`@StateObject` なら頁が画面に載った時の1回だけ
+    @StateObject private var memos = Memos()
+
+    /// 上の控えの入れ物。**`@Published` を付けない**（控えを書くたびに頁を描き直す輪になる）
+    final class Memos: ObservableObject {
+        let linked = DerivedMemo<LinkedKey, LinkedPhotos>()
+        let expected = DerivedMemo<LinkedKey, LinkedPhotos>()
+        let nearby = DerivedMemo<NearbyKey, [(spot: OfficialSpot, km: Double)]>()
+    }
 
     struct LinkedKey: Equatable {
         let photos: [Photo]
@@ -212,7 +211,7 @@ struct OfficialSpotView: View {
     /// 上の `linked` の中身（落とした人の写真は除く）。入力が同じなら前の答えを返す
     private var linkedPhotos: LinkedPhotos {
         let key = LinkedKey(photos: photos, spotId: spot.spotId, links: photoLinks, dropped: dropped)
-        return linkedMemo.value(for: key) {
+        return memos.linked.value(for: key) {
             LinkedPhotos(dropped.visible(SpotPhotoLinks.photos(photos, linkedTo: spot.spotId, links: photoLinks)))
         }
     }
@@ -264,9 +263,8 @@ struct OfficialSpotView: View {
                     draftNotice(notice).viewTypeBoundary()
                 }
                 actions.viewTypeBoundary()
-                // 撮影に向く時間帯（案6・板 15g）: 今日の日の出・夕焼け・日の入りと、写真が多く撮られた時間の棒
-                // 2026-12-16（頁29 案1）: 帯を作れる日は、3つの時刻の代わりに1日の光の帯
-                SpotGoldenCard(light: goldenLight, hours: shotHours, expectedHours: expectedShotHours,
+                // おすすめの時間: 今日の光の帯、着く頃、日付を送れる朝夕の時刻、写真が多く撮られた時間（光の札はこの1つだけ）
+                SpotGoldenCard(place: lightPlace, planDay: planDay, hours: shotHours, expectedHours: expectedShotHours,
                                hoursUnread: photosStage.phase == .unread,
                                band: dayBand, travelSeconds: driveSeconds, travelPending: drivePending)
                 // 「この観光スポットから、次の一枚へ（見つける → 行く → 撮る → 残す）」の説明の帯は消した
@@ -275,11 +273,7 @@ struct OfficialSpotView: View {
                 summary
                 // **写真が主役。** 写真がある場所は本文より先に出す（表を待つ間は、並びそうな写真があれば場所を取る）
                 if photosStage.place == .aboveBody { spotPhotos.viewTypeBoundary() }
-                // 光の時刻（計算値・写真が無くても出せる）→ 本文の節。ひとつの並びの上限を越えないようまとめる
-                Group {
-                    lightSection.viewTypeBoundary()
-                    bodySections
-                }
+                bodySections
                 // 写真が0枚の場所は、本文の後に「まだありません」（1画面目を空にしない）
                 // 下の3つはまとめる（ひとつの並びに置ける数の上限を越えないように）
                 Group {
@@ -883,8 +877,8 @@ struct OfficialSpotView: View {
         if let body = spotBody, body.hasContent {
             let seasons = SpotBodyText.orderedSeasons(body.seasonalGuide,
                                                       current: SpotBodyText.currentSeason(now: Date()))
-            // 朝・夕の文は「光の時刻」の節を出すときだけそちらに並べ、ここは残り（日中・夜）。出さなければ全部
-            let times = SpotLight.guideTimes(body.timeOfDayGuide, lightShown: lightSheet != nil)
+            // 時間帯の文は、朝も夕もここに並べる（上の「おすすめの時間」の札は時刻だけにして短く保つ・2026-12-29）
+            let times = SpotBodyText.orderedTimes(body.timeOfDayGuide)
             if !seasons.isEmpty || !times.isEmpty || !body.compositionTips.isEmpty {
                 VStack(alignment: .leading, spacing: JPSpace.s) {
                     SpotDetailParts.sectionHeader(L("撮影ガイド", "Shooting guide"),
@@ -1074,19 +1068,18 @@ struct OfficialSpotView: View {
         .accessibilityIdentifier("spot.official.sampleCredit")
     }
 
-    // MARK: - 光の時刻（日の出・日の入り・ゴールデンアワー・ブルーアワー・2026-10-03）
+    // MARK: - おすすめの時間（札は `SpotGoldenCard`）
 
-    /// 節の中身（端末で計算する・`SpotLight.sheet`）。座標が無い・時刻帯が引けない国・段が作れない日は nil
-    private var lightSheet: SpotLight.Sheet? {
+    /// 「おすすめの時間」の札の場所。座標が無い所は nil（時刻を出さない）
+    private var lightPlace: SpotLight.Place? {
         // 詳細を重ねた行で読む（時刻帯は詳細にだけ載る・分けた置き場・2026-10-07）
         guard let coords = shown.coords else { return nil }
         // 時刻帯は索引の行 → 本文 → 国の表の順（2026-10-07 判断・どれも同じ台帳の値）
-        return SpotLight.sheet(country: shown.region?.country, timeZone: shown.timeZone ?? spotBody?.timeZone,
-                               lat: coords.lat, lng: coords.lng,
-                               offset: lightOffset, now: StoreDemo.lightNow(Date()))
+        return SpotLight.Place(country: shown.region?.country, timeZone: shown.timeZone ?? spotBody?.timeZone,
+                               lat: coords.lat, lng: coords.lng)
     }
 
-    /// 構図を重ねて撮るカメラの「光の残り時間」の札の場所（頁40 案3。光の時刻の節と同じ座標と時刻帯）
+    /// 構図を重ねて撮るカメラの「光の残り時間」の札の場所（頁40 案3。「おすすめの時間」の札と同じ座標と時刻帯）
     private var composeLightPlace: ComposeLight.Place? {
         guard let coords = shown.coords else { return nil }
         return ComposeLight.place(lat: coords.lat, lng: coords.lng, timeZone: shown.timeZone ?? spotBody?.timeZone,
@@ -1096,186 +1089,11 @@ struct OfficialSpotView: View {
     /// 写真が多く撮られた時間（10枚に満たなければ nil）
     private var shotHours: SpotShotHours.Hours? { SpotShotHours.hours(linked) }
 
-    /// 「撮影に向く時間帯」の札の1日の光の帯（頁29 案1。光の時刻の節と同じ座標と時刻帯）
+    /// 「おすすめの時間」の札の1日の光の帯（頁29 案1。札の時刻と同じ座標と時刻帯）
     private var dayBand: SpotDayBand? {
-        guard let coords = shown.coords else { return nil }
-        return SpotDayBand.make(country: shown.region?.country, timeZone: shown.timeZone ?? spotBody?.timeZone,
-                                lat: coords.lat, lng: coords.lng, now: StoreDemo.lightNow(Date()), hours: shotHours)
-    }
-
-    /// 「撮影に向く時間帯」の札の今日の光（光の時刻の節と同じ座標と時刻帯で引く）
-    private var goldenLight: SpotShotHours.Light? {
-        guard let coords = shown.coords else { return nil }
-        return SpotShotHours.light(country: shown.region?.country, timeZone: shown.timeZone ?? spotBody?.timeZone,
-                                   lat: coords.lat, lng: coords.lng, now: StoreDemo.lightNow(Date()))
-    }
-
-    /// 日付は前後に送れる。黒地の札の上なので、合図（今日に戻す・眉）は真鍮、時刻は白の等幅数字
-    @ViewBuilder
-    private var lightSection: some View {
-        if let sheet = lightSheet {
-            let guides = SpotLight.guides(spotBody?.timeOfDayGuide ?? [])
-            VStack(alignment: .leading, spacing: JPSpace.s) {
-                SpotDetailParts.sectionHeader(L("おすすめの時間", "Light"),
-                                              eyebrow: SpotScreen.sectionEyebrow(.light).text,
-                                              spoken: SpotScreen.sectionEyebrow(.light).spoken)
-                lightDateBar(SpotLight.dateLabel(sheet.ymd, offset: lightOffset, todayYMD: sheet.todayYMD),
-                             note: SpotLight.planDayNote(planDay, showing: sheet.ymd))
-                    .viewTypeBoundary()
-                // v2 の札（`JPCard`・surface-1 と白 8% の縁）。朝と夕の間は札の中の線
-                JPCard {
-                    ForEach(Array(sheet.blocks.enumerated()), id: \.offset) { index, block in
-                        if index > 0 { JPCardDivider() }
-                        lightBlock(block, guides: block.isMorning ? guides.morning : guides.evening)
-                            .viewTypeBoundary()
-                    }
-                }
-                .padding(.horizontal, JPSpace.m)
-                Text(SpotLight.note(sheet.timeZone))
-                    .font(.caption)
-                    .foregroundStyle(WebTheme.text3)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 16)
-            }
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("spot.official.light")
-        }
-    }
-
-    /// 日付を送る帯: ‹ 10月3日（土）· 今日 ›。矢印・「今日」は当たり 44pt（label の内側で取る）。
-    /// 日付は**切らない**（年付きでも折り返す）。アクセシビリティの大きさでは日付を上の行に出し、
-    /// 矢印と「今日」をその下に並べる。`note`: 旅の日を見ているときの「旅の2日目」（日付の横に小さく。入らなければ折り返す）
-    @ViewBuilder
-    private func lightDateBar(_ label: String, note: String?) -> some View {
-        let date = lightDateText(label, note: note)
-            .fixedSize(horizontal: false, vertical: true)
-            .layoutPriority(1)
-            .accessibilityIdentifier("spot.official.light.date")
-        if typeSize.isAccessibilitySize {
-            VStack(alignment: .leading, spacing: 4) {
-                date.padding(.horizontal, 10)
-                HStack(spacing: 4) {
-                    lightStepButton(-1)
-                    lightStepButton(1)
-                    Spacer(minLength: 8)
-                    lightTodayButton
-                }
-            }
-            .padding(.horizontal, 6)
-        } else {
-            HStack(spacing: 4) {
-                lightStepButton(-1)
-                date
-                lightStepButton(1)
-                Spacer(minLength: 8)
-                lightTodayButton
-            }
-            .padding(.horizontal, 6)
-        }
-    }
-
-    private func lightDateText(_ label: String, note: String?) -> Text {
-        let date: Text = Text(label)
-            .font(JPFont.mono(15, medium: true, relativeTo: .subheadline))
-            .foregroundStyle(WebTheme.foreground)
-        guard let note else { return date }
-        return date + Text("\u{2002}\(note)").font(JPFont.caption).foregroundStyle(WebTheme.text3)
-    }
-
-    /// 前の日（-1）・次の日（+1）の矢印。当たりは 44pt
-    private func lightStepButton(_ step: Int) -> some View {
-        let atEdge = step < 0 ? lightOffset <= -SpotLight.maxOffset : lightOffset >= SpotLight.maxOffset
-        return Button {
-            pickedLightOffset = min(max(lightOffset + step, -SpotLight.maxOffset), SpotLight.maxOffset)
-        } label: {
-            Image(systemName: step < 0 ? "chevron.left" : "chevron.right")
-                .font(.subheadline.weight(.semibold))
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(WebTheme.foreground)
-        .disabled(atEdge)
-        .accessibilityLabel(step < 0 ? L("前の日", "Previous day") : L("次の日", "Next day"))
-        .accessibilityIdentifier(step < 0 ? "spot.official.light.prev" : "spot.official.light.next")
-    }
-
-    /// 今日でないときだけ「今日」に戻す文字ボタン（ヘッダーの文字アクションと同じ扱い＝黒地の上の手がかり＝真鍮）。
-    /// 当たり 44pt は label の内側（frame＋contentShape）で取る——Button の外に付けた frame は当たりにならない
-    @ViewBuilder
-    private var lightTodayButton: some View {
-        if lightOffset != 0 {
-            Button {
-                pickedLightOffset = 0
-            } label: {
-                Text(L("今日", "Today"))
-                    .font(.subheadline.weight(.semibold))
-                    .frame(minWidth: 44, minHeight: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(WebTheme.accent)
-            .accessibilityLabel(L("今日に戻す", "Back to today"))
-            .accessibilityIdentifier("spot.official.light.today")
-        }
-    }
-
-    /// 朝・夕の段: 眉（真鍮）→ 時刻の行 → 台帳の時間帯の文
-    private func lightBlock(_ block: SpotLight.Block, guides: [SpotBody.TimeOfDay]) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(eyebrow: block.title)
-                .jpEyebrow()
-                .foregroundStyle(WebTheme.accent)
-            ForEach(Array(block.rows.enumerated()), id: \.offset) { _, row in
-                lightRow(row)
-            }
-            ForEach(Array(guides.enumerated()), id: \.offset) { _, guide in
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text(SpotBodyText.timeLabel(guide.time) ?? "")
-                        .font(.caption.weight(.semibold))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 3)
-                        .background(WebTheme.surface, in: Capsule())
-                        .foregroundStyle(WebTheme.foreground)
-                    Text(guide.text)
-                        .font(JPFont.body)
-                        .foregroundStyle(WebTheme.text2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(.top, 2)
-                .accessibilityElement(children: .combine)
-            }
-        }
-        .padding(JPSpace.m)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    /// 1行（札・方角・時刻）。アクセシビリティの大きさでは縦に積む（横に並べると時刻が切れる・折れる）
-    @ViewBuilder
-    private func lightRow(_ row: SpotLight.Row) -> some View {
-        let label = Text(row.label).font(JPFont.body).foregroundStyle(WebTheme.text2)
-        let detail = row.detail.map {
-            Text($0).font(JPFont.mono(13, relativeTo: .footnote)).foregroundStyle(WebTheme.text3)
-        }
-        let value = Text(row.value)
-            .font(JPFont.mono(15, medium: true, relativeTo: .subheadline))
-            .foregroundStyle(WebTheme.foreground)
-        if typeSize.isAccessibilitySize {
-            VStack(alignment: .leading, spacing: 2) {
-                label
-                value.fixedSize(horizontal: false, vertical: true)
-                if let detail { detail }
-            }
-            .accessibilityElement(children: .combine)
-        } else {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                label
-                Spacer(minLength: 8)
-                if let detail { detail }
-                value.multilineTextAlignment(.trailing)
-            }
-            .accessibilityElement(children: .combine)
-        }
+        guard let place = lightPlace else { return nil }
+        return SpotDayBand.make(country: place.country, timeZone: place.timeZone, lat: place.lat, lng: place.lng,
+                                now: StoreDemo.lightNow(Date()), hours: shotHours)
     }
 
     /// 札（季節・時間帯）と一文の行を並べる小さな段
@@ -1794,9 +1612,6 @@ extension OfficialSpotView {
             ("samplesSection", D.type { (v: V) in v.samplesSection }),
             ("composeEntry", D.type { (v: V) in v.composeEntry }),
             ("sampleCard", D.type { (v: V, s: SpotSample) in v.sampleCard(s) }),
-            ("lightSection", D.type { (v: V) in v.lightSection }),
-            ("lightDateBar", D.type { (v: V, s: String) in v.lightDateBar(s, note: nil) }),
-            ("lightBlock", D.type { (v: V, b: SpotLight.Block) in v.lightBlock(b, guides: []) }),
             ("guideGroup", D.type { (v: V, s: String) in v.guideGroup(s, rows: []) }),
             ("compositionCatalogLink", D.type { (v: V) in v.compositionCatalogLink }),
             ("highlightList", D.type { (v: V, l: [String]) in v.highlightList(l) }),
@@ -1812,7 +1627,7 @@ extension OfficialSpotView {
             ("nearbySpots", D.type { (v: V) in v.nearbySpots }),
             ("nearbyRow", D.type { (v: V, s: OfficialSpot) in v.nearbyRow(s, km: 0) }),
             ("countrySpots", D.type { (v: V) in v.countrySpots }),
-        ]
+        ] + SpotGoldenCard.typeSegments() + SpotLightTimes.typeSegments()
     }
 }
 

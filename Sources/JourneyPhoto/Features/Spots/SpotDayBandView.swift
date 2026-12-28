@@ -1,11 +1,11 @@
 import SwiftUI
 
-/// 「撮影に向く時間帯」の札の **1日の光の帯**（頁29 案1・2026-12-16）。中身は `SpotDayBand`。
+/// 「おすすめの時間」の札の **1日の光の帯**（頁29 案1・2026-12-16）。中身は `SpotDayBand`。
 ///
 /// - 上に1行「夕方のゴールデンアワーまで あと34分」。帯の上の白い線が今。どちらも分ごとに描き直す（`TimelineView`）
 /// - 帯の色: ゴールデンアワーは真鍮（黒地の札の上）、ブルーアワーは青、昼は白 16%、夜は白 5%
-/// - 帯の下に日の出と日の入りの時刻を、その位置に置く。大きな文字の設定では、位置に置かず2行に積む
-/// - 帯は絵なので読み上げない。代わりに上の1行と、日の出と日の入りを言葉で読む
+/// - 日の出と日の入りの時刻と、色の見本は、下の時刻の表（`SpotLightTimes`）にだけ出す（同じ時刻を2度出さない・2026-12-29）
+/// - 帯は絵なので読み上げない。代わりに上の1行と、下の表を読む
 /// - 2026-12-19（頁40 案2「着く頃の光」）: 車の所要時間（`travelSeconds`）が分かれば、帯の下に
 ///   「いま出ると 16:42 に着きます」と光との前後の一文（`SpotArrival`）、帯の上の着く時刻に真鍮の輪。
 ///   分ごとに「いま」から数え直す。出せない日（夜、着くのが明日、所要時間が無い）は何も足さない
@@ -15,7 +15,6 @@ struct SpotDayBandView: View {
     /// 所要時間を聞いている最中か（その間は行の骨組みを出し、届いてから下の中身が押し下がらないようにする）
     var arrivalPending = false
 
-    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// 着く頃の行と輪が出たか（出るときの動き。視差効果を減らす設定では動かさない）
     @State private var arrivalShown = false
@@ -26,8 +25,6 @@ struct SpotDayBandView: View {
     static let nowOverhang: CGFloat = 4
     /// ブルーアワーの青（帯の中だけの色。文字には使わない）
     static let blue = Color(red: 0.17, green: 0.27, blue: 0.47)
-    /// 時刻の札の幅（位置に置くとき）
-    static let labelWidth: CGFloat = 120
     /// 着く時刻の輪（板 40d の 12pt・真鍮 2pt の縁・黒の中）
     static let arrivalRing: CGFloat = 12
 
@@ -37,22 +34,15 @@ struct SpotDayBandView: View {
             let now = band.minute(of: date)
             let arrival = SpotArrival.line(band: band, now: date, travelSeconds: travelSeconds)
             VStack(alignment: .leading, spacing: 8) {
-                VStack(alignment: .leading, spacing: 8) {
-                    if let now, let status = band.status(at: now) {
-                        Text(status)
-                            .font(JPFont.body.weight(.semibold))
-                            .foregroundStyle(WebTheme.foreground)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityIdentifier("spot.golden.status")
-                    }
-                    bar(now: now, arrival: arrival?.minute)
-                        .accessibilityHidden(true)
-                    times
-                    legend
-                        .accessibilityHidden(true)
+                if let now, let status = band.status(at: now) {
+                    Text(status)
+                        .font(JPFont.body.weight(.semibold))
+                        .foregroundStyle(WebTheme.foreground)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("spot.golden.status")
                 }
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("spot.golden.band")
+                bar(now: now, arrival: arrival?.minute)
+                    .accessibilityHidden(true)
                 if let arrival {
                     arrivalRow(arrival)
                 } else if arrivalPending, let now, let last = band.phases.last, now < last.end {
@@ -181,63 +171,5 @@ struct SpotDayBandView: View {
             .lineLimit(1)
             .foregroundStyle(Color.clear)
             .background(RoundedRectangle(cornerRadius: 4).fill(Color.white.opacity(0.08)))
-    }
-
-    // MARK: - 日の出と日の入り
-
-    private var sunriseText: String { L("日の出 \(band.clock(band.sunrise))", "Sunrise \(band.clock(band.sunrise))") }
-    private var sunsetText: String { L("日の入り \(band.clock(band.sunset))", "Sunset \(band.clock(band.sunset))") }
-
-    @ViewBuilder
-    private var times: some View {
-        if typeSize.isAccessibilitySize {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(sunriseText)
-                Text(sunsetText)
-            }
-            .font(JPFont.mono(12, relativeTo: .caption))
-            .foregroundStyle(WebTheme.text2)
-        } else {
-            GeometryReader { geo in
-                let width = geo.size.width
-                let w = min(Self.labelWidth, width / 2)
-                ZStack(alignment: .topLeading) {
-                    label(sunriseText, center: width * band.fraction(band.sunrise), width: w, in: width)
-                    label(sunsetText, center: width * band.fraction(band.sunset), width: w, in: width)
-                }
-            }
-            .frame(height: 18)
-            .font(JPFont.mono(12, relativeTo: .caption))
-            .foregroundStyle(WebTheme.text2)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(band.spoken)
-        }
-    }
-
-    /// 札を、その時刻の位置を中心に置く（端からはみ出さない）
-    private func label(_ text: String, center: CGFloat, width w: CGFloat, in width: CGFloat) -> some View {
-        Text(text)
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
-            .frame(width: w)
-            .offset(x: min(max(0, center - w / 2), max(0, width - w)))
-    }
-
-    // MARK: - 色の見本
-
-    private var legend: some View {
-        HStack(spacing: 14) {
-            swatch(WebTheme.accent, L("ゴールデンアワー", "Golden hour"))
-            swatch(Self.blue, L("ブルーアワー", "Blue hour"))
-        }
-        .font(JPFont.caption)
-        .foregroundStyle(WebTheme.text2)
-    }
-
-    private func swatch(_ color: Color, _ text: String) -> some View {
-        HStack(spacing: 5) {
-            RoundedRectangle(cornerRadius: 3, style: .continuous).fill(color).frame(width: 10, height: 10)
-            Text(text)
-        }
     }
 }

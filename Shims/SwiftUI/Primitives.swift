@@ -307,6 +307,8 @@ extension Axis {
 public enum TextAlignment { case leading, center, trailing }
 
 public struct Alignment {
+    /// 左端と、1行目の文字の下端（表の行をそろえる）
+    public static let leadingFirstTextBaseline = Alignment()
     public static let center = Alignment(), leading = Alignment(), trailing = Alignment()
     public static let top = Alignment(), topTrailing = Alignment(), topLeading = Alignment()
     public static let bottom = Alignment(), bottomLeading = Alignment(), bottomTrailing = Alignment()

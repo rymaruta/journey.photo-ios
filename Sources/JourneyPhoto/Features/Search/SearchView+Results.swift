@@ -139,10 +139,8 @@ extension SearchView {
                 JPCard {
                     ForEach(Array((expanded ? hits : Array(hits.prefix(5))).enumerated()), id: \.element.id) { i, spot in
                         if i > 0 { JPCardDivider() }
-                        NavigationLink {
-                            OfficialSpotView(spot: spot, spots: officialSpots, photos: model.everything,
-                                             photosKnown: SpotScreen.photosKnown(loadFailed: model.loadFailed || !model.hasLoaded, photos: model.everything))
-                        } label: {
+                        // 「すべて表示」で行が多くなるので、行に頁を持たせない（`SpotPageTarget`・行き先は `destinationView`）
+                        Button { openDestination(.spot(slug: spot.slug)) } label: {
                             spotRow(spot).viewTypeBoundary()
                         }
                         .buttonStyle(.plain)
@@ -368,11 +366,7 @@ extension SearchView {
             JPCard {
                 ForEach(Array(spots.enumerated()), id: \.element.id) { i, spot in
                     if i > 0 { JPCardDivider() }
-                    NavigationLink {
-                        OfficialSpotView(spot: spot, spots: officialSpots, photos: model.everything,
-                                         photosKnown: SpotScreen.photosKnown(loadFailed: model.loadFailed || !model.hasLoaded,
-                                                                             photos: model.everything))
-                    } label: {
+                    Button { openDestination(.spot(slug: spot.slug)) } label: {
                         spotRow(spot).viewTypeBoundary()
                     }
                     .buttonStyle(.plain)

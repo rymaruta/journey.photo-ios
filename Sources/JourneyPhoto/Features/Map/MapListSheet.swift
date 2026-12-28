@@ -22,6 +22,8 @@ struct MapListSheet: View {
     let retry: () -> Void
 
     @EnvironmentObject private var environment: AppEnvironment
+    /// 押した行の観光スポット（行は頁を持たない・`SpotPageTarget`）
+    @State private var opened: SpotPageTarget?
     /// 写真の詳細で自動の結びを外した・戻した（`SpotLinkRevision`・#425）。行の枚数と県の段を読み直す
     @ObservedObject private var linkRevision = SpotLinkRevision.shared
 
@@ -53,6 +55,9 @@ struct MapListSheet: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .navigationDestination(item: $opened) { target in
+                SpotPage(spot: target.spot, spots: model.officialSpots, photos: model.photos, photosKnown: model.photosKnown)
+            }
             .jpSheetHeader(closeIdentifier: "map.list.close", background: WebTheme.sheet) {
                 listModePicker
             } trailing: {
@@ -176,10 +181,7 @@ struct MapListSheet: View {
                     // 記号になっていた（owner の実機の絵・2026-09-28）
                     LazyVStack(spacing: 0) {
                         ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                            NavigationLink {
-                                OfficialSpotView(spot: row.spot, spots: model.officialSpots, photos: model.photos,
-                                                 photosKnown: model.photosKnown)
-                            } label: {
+                            Button { opened = SpotPageTarget(spot: row.spot) } label: {
                                 spotRow(row)
                             }
                             .buttonStyle(.plain)
@@ -365,10 +367,7 @@ struct MapListSheet: View {
                     regionPhotos(section.photos)
                 }
                 ForEach(section.spots) { row in
-                    NavigationLink {
-                        OfficialSpotView(spot: row.spot, spots: model.officialSpots, photos: model.photos,
-                                         photosKnown: model.photosKnown)
-                    } label: {
+                    Button { opened = SpotPageTarget(spot: row.spot) } label: {
                         spotRow(row)
                     }
                     .buttonStyle(.plain)

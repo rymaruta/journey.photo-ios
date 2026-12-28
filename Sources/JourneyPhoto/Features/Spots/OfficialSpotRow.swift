@@ -1,5 +1,32 @@
 import SwiftUI
 
+/// 長い一覧で押した観光スポット（`navigationDestination(item:)` の値）。同じ所かは `spotId` だけで見る。
+///
+/// **行に頁を持たせない**（2026-12-27）。`NavigationLink { OfficialSpotView(…) }` を行ごとに置くと、押す前から見えている行の数だけ
+/// 頁を作り、一覧が描き直されるたびに捨てて作り直す。県の一覧から頁を開いた直後に主スレッドが数分返らない固まり（12-24、12-27）の
+/// 積みに、この作り捨てが出ていた。行は `Button` にして押した所だけを1つの `@State` に入れ、行き先は `LazyVStack` の外に1つ置く
+struct SpotPageTarget: Identifiable, Hashable {
+    /// 押した時の行の値（一覧が作り直されて行が消えても、開いた頁はそのまま）
+    let spot: OfficialSpot
+
+    var id: String { spot.spotId }
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
+    func hash(into hasher: inout Hasher) { hasher.combine(id) }
+}
+
+/// 上の行き先。渡す値だけを持つ薄い画面（一覧の描き直しを、頁の中身まで届きにくくする）。
+/// `photos` と `photosKnown` は一覧の今の値を渡す（遅れて届いた写真が、開いた頁にも出る）
+struct SpotPage: View {
+    let spot: OfficialSpot
+    let spots: [OfficialSpot]
+    let photos: [Photo]
+    let photosKnown: Bool
+
+    var body: some View {
+        OfficialSpotView(spot: spot, spots: spots, photos: photos, photosKnown: photosKnown)
+    }
+}
+
 /// 撮影スポットの1行（地図の「スポット」の札と、探すの撮影スポットの一覧で同じ部品・札 #524 で
 /// `PhotoMapView` から切り出した。見た目は前と同じ）。
 ///
@@ -7,7 +34,7 @@ import SwiftUI
 /// 「1 km 以内 · 写真 N枚」は 12 の text-3 の等幅数字・行の下に白 8% の線。札に入れず黒地に直に並べる。
 /// 左の 40pt の丸（写真の丸・真鍮の縁）は地図のピンと同じ見分け方なので残す（板の行には無い）。
 /// 右は「行きたい」の旗（板 MapList の位置・2026-12-22）。行の外に重ねるので、この部品は場所だけ空ける
-/// （呼ぶ側が `NavigationLink` に `.spotWishFlag(_:)` を付ける）
+/// （呼ぶ側が行のボタンに `.spotWishFlag(_:)` を付ける）
 ///
 /// **2026-11-13 判断（デザインの点検「観光スポットの一覧の丸い印が真鍮の塗り」）**: 写真の無いスポットの丸を、
 /// 40pt の真鍮の塗り＋墨のカメラから、surface-3 の地＋text-3 のカメラ＋真鍮 2pt の縁に替えた。板 04
@@ -84,7 +111,7 @@ struct OfficialSpotRow: View {
 /// - 2行目は「市町村　種類」（郡は落とす・`SpotListRules.subline`）。区切りは全角の空白（「・」で区切らない）
 ///   近い順のときは、その後ろに距離（「約1.2km」・`NearbyPhotos.label`）
 /// - 右は「行きたい」の旗（2026-12-22）。行の外に重ねるので、この部品は場所だけ空ける
-///   （呼ぶ側が `NavigationLink` に `.spotWishFlag(_:)` を付ける）
+///   （呼ぶ側が行のボタンに `.spotWishFlag(_:)` を付ける）
 /// - 行の高さは 72 以上・下に白 8% の線
 /// - **国の一覧の行**（`abroad`・2026-12-23 owner の絵）は、写真を横長の 92×70 にし、2行目を「種類　州や地方」にする
 ///   （`SpotListRules.countrySubline`・知らない町の名前より、何の場所かを先に言う）

@@ -126,6 +126,16 @@ public struct ViewThatFits: View {
     public init<C: View>(in axes: Axis.Set = [.horizontal, .vertical], @ViewBuilder content: () -> C) {}
     public var body: Never { fatalError("模型") }
 }
+/// 表（行ごとに列の幅がそろう）
+public struct Grid: View {
+    public init<C: View>(alignment: Alignment = .center, horizontalSpacing: Double? = nil, verticalSpacing: Double? = nil,
+                         @ViewBuilder content: () -> C) {}
+    public var body: Never { fatalError("模型") }
+}
+public struct GridRow: View {
+    public init<C: View>(alignment: VerticalAlignment? = nil, @ViewBuilder content: () -> C) {}
+    public var body: Never { fatalError("模型") }
+}
 public struct Group: View {
     public init<C: View>(@ViewBuilder content: () -> C) {}
     public var body: Never { fatalError("模型") }
