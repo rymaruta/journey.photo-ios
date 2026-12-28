@@ -6,7 +6,7 @@ import UIKit
 
 // MARK: - 写真の窓
 
-/// 線の上の写真の窓（高さはいつも同じ）。いまの写真の場所と時刻を載せ、押すとその写真の詳細
+/// 線の上の写真の窓。下にいまの写真の場所と時刻（窓も字の段も、なぞる間ずっと同じ高さ）。押すとその写真の詳細
 struct TripTraceWindow: View {
     @ObservedObject var model: TripTraceModel
     let isPublic: (Photo) -> Bool
@@ -20,8 +20,8 @@ struct TripTraceWindow: View {
     }
 }
 
-/// 窓の絵と字。止まっている間は大きい版（`DownsampledRemoteImage`）、なぞっている間は先に読んだ小さい版だけを替える
-private struct TripTracePicture: View {
+/// 窓の絵と、その下の字（2026-12-28 owner「写真に字を重ねない」「写真は切らずに全体」）。絵は黒い地に全体を収める。止まっている間は大きい版（`DownsampledRemoteImage`）、なぞっている間は先に読んだ小さい版だけを替える
+struct TripTracePicture: View {
     @ObservedObject var model: TripTraceModel
     let frame: TripRouteTrace.Frame
 
@@ -29,13 +29,24 @@ private struct TripTracePicture: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        VStack(alignment: .leading, spacing: JPSpace.xs) {
+            window
+                .frame(maxWidth: .infinity)
+                .frame(height: TripStyle.routeWindowHeight)
+                .clipShape(RoundedRectangle(cornerRadius: JPRadius.l))
+            text
+        }
+        .contentShape(Rectangle())
+    }
+
+    private var window: some View {
         ZStack {
             WebTheme.surface
             if !model.isDragging {
-                DownsampledRemoteImage(url: frame.photo.detailImageURL, contentMode: .fill,
+                DownsampledRemoteImage(url: frame.photo.detailImageURL, contentMode: .fit,
                                        aspectRatio: frame.photo.aspectRatio.map { CGFloat($0) },
-                                       alignment: frame.photo.gridAlignment,
-                                       onSettled: { model.settleDetail(frame.photo.id, shown: $0) })
+                                       onSettled: { model.settleDetail(frame.photo.id, shown: $0) },
+                                       letterbox: WebTheme.background)
                     .id(frame.photo.id)
             } else if model.picture == nil {
                 Image(systemName: "photo")
@@ -43,50 +54,52 @@ private struct TripTracePicture: View {
                     .foregroundStyle(.tertiary)
             }
             if model.showsPicture, let picture = model.picture {
-                if let previous = model.previousPicture { fill(previous) }
-                fill(picture)
+                if let previous = model.previousPicture { whole(previous) }
+                whole(picture)
                     .id(picture.id)
                     // 前の絵の上に淡く出す（下の絵は残すので、間に地の色が見えない）
                     .transition(reduceMotion ? .identity : .asymmetric(insertion: .opacity, removal: .identity))
             }
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: model.picture?.id)
-        .frame(maxWidth: .infinity)
-        .frame(height: TripStyle.routeWindowHeight)
-        .overlay {
-            // 大きな文字では字が上へ伸びるので、陰も高い所から始める
-            LinearGradient(stops: [.init(color: .clear, location: typeSize.isAccessibilitySize ? 0.1 : 0.55),
-                                   .init(color: .black.opacity(0.75), location: 1)],
-                           startPoint: .top, endPoint: .bottom)
-        }
-        .overlay(alignment: .bottomLeading) { text }
-        .clipShape(RoundedRectangle(cornerRadius: JPRadius.l))
-        .contentShape(Rectangle())
     }
 
-    private func fill(_ picture: TripTraceModel.Picture) -> some View {
-        Color.clear
-            .overlay(alignment: picture.alignment) {
-                Image(uiImage: picture.image).resizable().aspectRatio(contentMode: .fill)
-            }
+    /// 1枚の全体。余りも黒く塗る（下に敷いた前の絵が、形の違う絵の脇から見えないように）
+    private func whole(_ picture: TripTraceModel.Picture) -> some View {
+        WebTheme.background
+            .overlay { Image(uiImage: picture.image).resizable().aspectRatio(contentMode: .fit) }
             .clipped()
     }
 
+    /// 場所の名前の行の数。長い名前と短い名前で段の高さが変わらないよう、いつもこの行数の高さを取る
+    nonisolated static func placeLines(_ size: DynamicTypeSize) -> Int { size.isAccessibilitySize ? 2 : 1 }
+
     private var text: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(frame.place)
+            let lines = Self.placeLines(typeSize)
+            Text(verbatim: Array(repeating: "旅A", count: lines).joined(separator: "\n"))
                 .font(JPFont.display(20, relativeTo: .title3))
-                .foregroundStyle(WebTheme.foreground)
-                .lineLimit(2)
-                .truncationMode(.tail)
-            Text(frame.time)
+                .hidden()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .overlay(alignment: .topLeading) {
+                    Text(frame.place)
+                        .font(JPFont.display(20, relativeTo: .title3))
+                        .foregroundStyle(WebTheme.foreground)
+                        .lineLimit(lines)
+                        .truncationMode(.tail)
+                }
+            Text(verbatim: "0")
                 .font(JPFont.mono(13, relativeTo: .footnote))
-                .foregroundStyle(Color.white.opacity(0.85))
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .hidden()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .overlay(alignment: .leading) {
+                    Text(frame.time)
+                        .font(JPFont.mono(13, relativeTo: .footnote))
+                        .foregroundStyle(WebTheme.text2)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
         }
-        .padding(.horizontal, JPSpace.m)
-        .padding(.bottom, 14)
         // 場所と時刻は溶け替えずに、すぐ替える
         .animation(nil, value: model.index)
     }

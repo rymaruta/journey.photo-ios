@@ -27,7 +27,7 @@ struct DMStoryReplyCard: View {
         }
     }
 
-    /// 2026-11-11 案C: 眉ラベル（黒地の上なので真鍮）の下に、写真を 104×138（角 14）で大きく。写真の上の名前は白。
+    /// 2026-11-11 案C: 眉ラベル（黒地の上なので真鍮）の下に、写真を 104×138（角 14）で大きく。名前は写真の下（2026-12-28 owner「写真に字を重ねない」）。
     /// 終わった・分からないは破線の枠（終わったときだけ「ストーリーは終了しました」）
     private func storyCardFace(_ message: DMMessage, state: DMStoryCardState) -> some View {
         let owner = message.mine ? peerName : L("あなた", "You")
@@ -35,24 +35,31 @@ struct DMStoryReplyCard: View {
             Text(eyebrow: L("ストーリーへの返信", "STORY REPLY"))
                 .jpEyebrow()
                 .foregroundStyle(WebTheme.accent)
-            storyThumb(state, owner: owner)
+            storyThumb(state)
                 .frame(width: DMLook.storyThumbWidth,
                        height: state.liveStoryId != nil ? DMLook.storyThumbHeight : 72)
                 .clipShape(RoundedRectangle(cornerRadius: JPRadius.m))
-                .contentShape(RoundedRectangle(cornerRadius: JPRadius.m))
+            if state.liveStoryId != nil {
+                Text(owner)
+                    .font(JPFont.caption.weight(.semibold))
+                    .foregroundStyle(WebTheme.text2)
+                    .lineLimit(1)
+                    .frame(width: DMLook.storyThumbWidth, alignment: message.mine ? .trailing : .leading)
+            }
         }
+        .contentShape(Rectangle())
         .frame(maxWidth: .infinity, alignment: message.mine ? .trailing : .leading)
         .padding(.top, JPSpace.xxs)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(DMText.storyCardSpoken(owner: owner, mine: message.mine, state: state))
     }
 
-    /// 札の絵（見られる写真は止め絵＋下に持ち主の名前（白）・動画は再生の印・終わった／分からないは破線の枠）
+    /// 札の絵（見られる写真は止め絵・動画は再生の印・終わった／分からないは破線の枠）
     @ViewBuilder
-    private func storyThumb(_ state: DMStoryCardState, owner: String) -> some View {
+    private func storyThumb(_ state: DMStoryCardState) -> some View {
         switch state {
         case .live(_, let image, _):
-            ZStack(alignment: .bottomLeading) {
+            ZStack {
                 if let image {
                     // 原寸（1920px・縮めた版はサーバーに無い）を 104×138pt の札に。札の大きさまで縮めて読む（2026-12-13）
                     DownsampledRemoteImage(url: image, contentMode: .fill,
@@ -65,12 +72,6 @@ struct DMStoryReplyCard: View {
                         .foregroundStyle(WebTheme.foreground)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-                LinearGradient(colors: [Color.black.opacity(0), Color.black.opacity(0.6)], startPoint: .center, endPoint: .bottom)
-                Text(owner)
-                    .font(JPFont.caption.weight(.semibold))
-                    .foregroundStyle(WebTheme.foreground)
-                    .lineLimit(1)
-                    .padding(JPSpace.xs)
             }
         case .ended:
             RoundedRectangle(cornerRadius: JPRadius.m)
