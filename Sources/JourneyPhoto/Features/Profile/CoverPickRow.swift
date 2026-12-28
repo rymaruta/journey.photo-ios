@@ -91,11 +91,10 @@ struct CoverPickRow: View {
                         Text(option.title)
                     }
                     .font(JPFont.caption.weight(.semibold))
-                    .foregroundStyle(on ? WebTheme.accentText : WebTheme.muted)
+                    .foregroundStyle(on ? WebTheme.accent : WebTheme.muted)
                     .padding(.horizontal, 12)
                     .frame(height: 32)
-                    .background(on ? WebTheme.accentBackground : Color.clear, in: Capsule())
-                    .overlay(Capsule().strokeBorder(on ? Color.clear : WebTheme.line, lineWidth: 1))
+                    .jpChosenFace(on, restBorder: WebTheme.line)
                     // 見た目は 32、当たりは 44（シートの中は 46）
                     .frame(minHeight: tapTarget)
                     .contentShape(Rectangle())

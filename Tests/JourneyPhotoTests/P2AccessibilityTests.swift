@@ -135,7 +135,7 @@ final class P2AccessibilityTests: XCTestCase {
             let code = try AppSources.code("Sources/JourneyPhoto/" + file)
             XCTAssertTrue(code.contains("FlowLayout(spacing: FormChip.spacing, lineSpacing: FormChip.lineSpacing)"),
                           "\(file) の行の間が当たりに合っていない")
-            XCTAssertTrue(code.contains(".formChipFace(fill: chosen ? WebTheme.accentBackground : WebTheme.surface)"),
+            XCTAssertTrue(code.contains(".formChipFace(chosen: chosen)"),
                           "\(file) の札が 44 の当たりを持たない")
             XCTAssertFalse(code.contains(".padding(-Self.tapSlack)"), "\(file) が前の 3pt だけの当たりに戻っている")
         }

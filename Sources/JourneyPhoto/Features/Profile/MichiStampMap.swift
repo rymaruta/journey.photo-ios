@@ -90,7 +90,7 @@ struct MichiStampMapView: View {
         .accessibilityIdentifier("michi.map.screen")
     }
 
-    /// 全国と、行った県のチップ（選んだら白の塗りとチェック・`PillChip`）
+    /// 全国と、行った県のチップ（`PillChip`）
     private var scopeChips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: JPSpace.xs) {

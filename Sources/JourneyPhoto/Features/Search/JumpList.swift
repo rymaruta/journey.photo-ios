@@ -14,7 +14,6 @@ struct JumpList<Header: View, Content: View>: View {
     let name: String
     /// チップの帯の読み上げ
     let spokenBar: String
-    var fill: PillChip.Fill = .white
     @ViewBuilder let header: () -> Header
     @ViewBuilder let content: () -> Content
 
@@ -73,7 +72,7 @@ struct JumpList<Header: View, Content: View>: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: JPSpace.xs) {
                 ForEach(items) { item in
-                    PillChip(title: item.title, selected: item.id == shown, fill: fill) { jump(to: item.id, proxy) }
+                    PillChip(title: item.title, selected: item.id == shown, marksPlace: true) { jump(to: item.id, proxy) }
                         .id(item.id)
                         .accessibilityIdentifier("\(name).jump.\(item.id)")
                 }
