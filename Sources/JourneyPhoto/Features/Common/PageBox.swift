@@ -64,6 +64,11 @@ extension View {
     /// 箱の画面を積む。`input` は呼ぶ画面の今の値——開いたあとに替わった分も、箱を通して開いた画面に届く
     func boxedDestination<Target: BoxedPage>(item: Binding<PageBox<Target>?>, input: Target.Input) -> some View {
         navigationDestination(item: item) { PageHost(box: $0) }
-            .onChange(of: input) { _, next in item.wrappedValue?.update(next) }
+            .feeds({ item.wrappedValue }, input: input)
+    }
+
+    /// 呼ぶ画面の今の値を、開いている箱へ届ける**ただ1つの配線**（ここが無いと、箱は押した時の値のまま）
+    func feeds<Target: BoxedPage>(_ box: @escaping () -> PageBox<Target>?, input: Target.Input) -> some View {
+        onChange(of: input) { _, next in box()?.update(next) }
     }
 }

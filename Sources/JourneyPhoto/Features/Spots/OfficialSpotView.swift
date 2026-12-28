@@ -1555,7 +1555,7 @@ struct OfficialSpotView: View {
             .padding(.horizontal, JPSpace.m)
             .accessibilityIdentifier("spot.official.country")
             // 開いたあとに届いた索引と写真を、箱を通して渡す
-            .onChange(of: pageInput) { _, next in memos.country?.update(next) }
+            .feeds({ memos.country }, input: pageInput)
         }
     }
 

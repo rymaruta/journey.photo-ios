@@ -143,4 +143,101 @@ final class PageBoxTests: XCTestCase {
         XCTAssertNotEqual(SpotDestination.list(.prefecture("香川県")), .list(.prefecture("香川県"), countsView: false))
         XCTAssertNotEqual(SpotDestination.prefectures, .countries)
     }
+
+    /// 「地図で見る」: 押したあとに行の写真が届いても同じ地図（続けて2回押しても作り直さない）。行が違えば別の地図
+    func testListMapIsTheSameWhenOnlyPhotosArrive() throws {
+        func row(_ slug: String, photo: Bool = false) throws -> OfficialSpot {
+            let image = photo ? ",\"image\":{\"url\":\"https://journey-photo.com/images/spots/\(slug).jpg\",\"author\":\"A\",\"license\":\"CC0\"}" : ""
+            let json = "{\"spotId\":\"sp_\(slug)\",\"slug\":\"\(slug)\",\"name\":\"\(slug)\",\"stage\":\"published\","
+                + "\"coords\":{\"lat\":34.1,\"lng\":133.6}\(image)}"
+            return try JSONDecoder.api.decode(OfficialSpot.self, from: Data(json.utf8))
+        }
+        func map(_ rows: [OfficialSpot]) -> SpotDestination {
+            .map(SpotListMap(rows: rows, kind: .prefecture("香川県"), state: SpotListState(), prefectureChip: nil, source: []))
+        }
+        let bare = try row("takaya"), withPhoto = try row("takaya", photo: true)
+        XCTAssertNotEqual(bare.hasPhoto, withPhoto.hasPhoto)
+        let first = PageBox<SpotDestination>.opening(map([bare]), over: nil, with: .none)
+        XCTAssertTrue(PageBox<SpotDestination>.opening(map([withPhoto]), over: first, with: .none) === first)
+        // 件数が同じでも、行が違えば別
+        XCTAssertNotEqual(map([bare]), map([try row("kotohira")]))
+        XCTAssertNotEqual(map([bare]), map([bare, try row("kotohira")]))
+    }
+
+    // MARK: - 値を届ける配線
+
+    /// 段ごとの箱の置き場（見本）。`shown` は、その段の画面が出たか
+    private final class Shelf: ObservableObject, Equatable {
+        @Published var opened: PageBox<Step>?
+        var shown = false
+        nonisolated static func == (lhs: Shelf, rhs: Shelf) -> Bool { lhs === rhs }
+    }
+
+    private final class Source: ObservableObject {
+        @Published var input = Input(photos: ["a"])
+    }
+
+    /// もう一段積む先
+    private struct Step: BoxedPage {
+        let shelf: Shelf
+        func page(_ input: Input) -> some View { Stage(shelf: shelf, input: input) }
+    }
+
+    /// 1段の画面。製品の画面と同じく、受け取った値を先の箱へ渡す
+    private struct Stage: View {
+        @ObservedObject var shelf: Shelf
+        let input: Input
+        var body: some View {
+            Text(verbatim: input.photos.joined())
+                .onAppear { shelf.shown = true }
+                .boxedDestination(item: $shelf.opened, input: input)
+        }
+    }
+
+    private struct Root: View {
+        @ObservedObject var source: Source
+        let shelf: Shelf
+        var body: some View { NavigationStack { Stage(shelf: shelf, input: source.input) } }
+    }
+
+    // 本物の SwiftUI で画面を積むので iOS だけ（Linux の模型は `onChange` を呼ばない）
+    #if os(iOS)
+    /// 最長 `seconds` 秒、条件が立つのを待つ
+    private func wait(_ seconds: Double = 5, until ready: () -> Bool) async -> Bool {
+        for _ in 0..<Int(seconds / 0.05) {
+            if ready() { return true }
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+        return ready()
+    }
+
+    /// **開いたあとに届いた写真が、1段目の箱にも、その先に積んだ2段目の箱にも届く**（`feeds`）
+    func testLatePhotosReachEveryOpenBox() async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let source = Source(), root = Shelf(), second = Shelf(), third = Shelf()
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: Root(source: source, shelf: root))
+        window.isHidden = false
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+        }
+        let rootShown = await wait { root.shown }
+        XCTAssertTrue(rootShown, "根が出ない")
+        let one = PageBox(target: Step(shelf: second), input: source.input)
+        root.opened = one
+        let secondShown = await wait { second.shown }
+        XCTAssertTrue(secondShown, "1段目が積まれない")
+        let two = PageBox(target: Step(shelf: third), input: one.input)
+        second.opened = two
+        let thirdShown = await wait { third.shown }
+        XCTAssertTrue(thirdShown, "2段目が積まれない")
+
+        source.input = Input(photos: ["a", "b"])
+        let reached = await wait { two.input.photos == ["a", "b"] }
+        XCTAssertEqual(one.input.photos, ["a", "b"], "1段目の箱に届かない")
+        XCTAssertTrue(reached, "2段目の箱に届かない: \(two.input.photos)")
+        XCTAssertTrue(root.opened === one && second.opened === two, "届いただけで積み直した")
+    }
+    #endif
 }
