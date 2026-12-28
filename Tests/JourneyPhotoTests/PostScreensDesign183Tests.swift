@@ -57,7 +57,7 @@ final class PostScreensDesign183Tests: XCTestCase {
         XCTAssertTrue(chip.contains(".accessibilityIdentifier(\"post.choice.drafts\")"))
         XCTAssertTrue(parts.contains("CountBadge(count: count)"), "件数が真鍮のバッジでない")
         let upload = try AppSources.code("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
-        XCTAssertTrue(upload.contains("onDrafts: { openDraftList(tidying: false) })"), "チップから下書きの一覧を開いていない")
+        XCTAssertTrue(upload.contains("onDrafts: { openDraftList(tidying: false) }"), "チップから下書きの一覧を開いていない")
         let root = try AppSources.code("Sources/JourneyPhoto/App/RootView.swift")
         XCTAssertTrue(root.contains("case .drafts:\n            showPostDrafts = true"), "空の画面の「下書き」で一覧を開いていない")
         // 1件を選ぶと、一覧を閉じてからマイページと同じ道で開く

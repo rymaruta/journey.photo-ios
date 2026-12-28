@@ -134,7 +134,7 @@ final class StoryLibraryFirstTests: XCTestCase {
         XCTAssertTrue(composer.contains("Task { await loadLibraryItems([item]) }"), "マスを押しても読み込まない")
         // 許可の無い人には前の埋め込みの写真選び（壊さない）
         let picker = try XCTUnwrap(composer.range(of: "case .systemPicker(let offer):"))
-        XCTAssertTrue(String(composer[picker.lowerBound...].prefix(600)).contains("(selection: $librarySelection,"), "許可の無い人に前の写真選びが出ない")
+        XCTAssertTrue(String(composer[picker.lowerBound...].prefix(800)).contains("(selection: $librarySelection,"), "許可の無い人に前の写真選びが出ない")
         // 写真選び（PHPicker）と一覧は同じ読み込みの道（写しを作らない）
         XCTAssertEqual(composer.components(separatedBy: "AsyncTimeout.firstWithin(").count, 2,
                        "動画の読み込みの上限時間を2か所に書いている")

@@ -36,8 +36,7 @@ struct ServerProfileQRSource: ProfileQRSource {
     /// サーバーが「この合図は使えない」と答えたか。**口の 404（`{ error }` つき）だけ。** 口がまだ配られていない 404
     /// （本文の無い・`isMissingRoute`）や圏外は「使えない」と言わない——使える QR を使えないと言ってしまう
     static func meansUnusable(_ error: APIError) -> Bool {
-        if case .server(404, _) = error { return !error.isMissingRoute }
-        return false
+        error.isNotFound
     }
 
     private func url(_ token: String) throws -> URL {

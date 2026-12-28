@@ -159,6 +159,12 @@ enum APIError: LocalizedError, Equatable {
         return false
     }
 
+    /// 対象がもう無い（文の付いた 404）。**道が無い 404（`isMissingRoute`）は含めない**
+    var isNotFound: Bool {
+        if case .server(404, _) = self { return !isMissingRoute }
+        return false
+    }
+
     /// 410 Gone（もう無い）。**退会済みとは限らない**——招待リンクの期限切れ・取り消しも 410
     /// （api-user の `invite.ts` の `inviteRejection`）。退会かどうかは `isAccountGone` で見る
     var isGone: Bool {

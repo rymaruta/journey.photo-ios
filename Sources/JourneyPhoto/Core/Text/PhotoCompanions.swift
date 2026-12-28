@@ -40,6 +40,10 @@ enum PhotoCompanions {
     static var leave: String { L("名前を外す", "Remove my name") }
     static var edit: String { L("付け直す", "Edit") }
     static var requestsTitle: String { L("一緒に行った人の確認", "Photos you were added to") }
+    static var requestsFailed: String {
+        L("一緒に行った人の確認を読み込めませんでした", "Couldn't load the photos you were added to")
+    }
+    static var requestGone: String { L("この確認は、もうありません", "This request is no longer available") }
     static var failed: String { L("うまくいきませんでした。もう一度お試しください", "That didn't work. Please try again.") }
 
     /// 付けた人の見る「確認待ち」の一文（持ち主だけ）

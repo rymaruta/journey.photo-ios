@@ -288,12 +288,15 @@ struct PhotoCompanionsLine: View {
     }
 }
 
-/// 通知の画面の上の「一緒に行った人の確認」。確認待ちがあるときだけ通知の画面が置き（読むのも通知の画面）、
-/// その場で認める、断るができる
+/// 通知の画面の上の「一緒に行った人の確認」。確認待ちがあるときと、読めなかったときだけ通知の画面が置き
+/// （読むのも通知の画面・`CompanionRequestsModel`）、その場で認める、断るができる
 struct CompanionRequestsSection: View {
-    @Binding var requests: [CompanionService.Request]
-    /// ブロックした人からの確認は出さない（お知らせを開いたままブロックした回も・2026-12-22）
-    let blocked: Set<String>
+    @ObservedObject var model: CompanionRequestsModel
+    /// 出す行（`CompanionRequestsModel.visible`）
+    let requests: [CompanionService.Request]
+    /// 「読み込めませんでした」の1行を出すか（前に読めた行の下に出す）
+    let showsFailure: Bool
+    let onRetry: () -> Void
 
     @EnvironmentObject private var environment: AppEnvironment
     @ToastSender private var toasts
@@ -301,14 +304,35 @@ struct CompanionRequestsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: JPSpace.xs) {
-            Text(PhotoCompanions.requestsTitle)
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(WebTheme.text2)
-            ForEach(requests.filter { !blocked.contains($0.owner.uid) }) { request in row(request) }
+            if !requests.isEmpty {
+                Text(PhotoCompanions.requestsTitle)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(WebTheme.text2)
+                ForEach(requests) { request in row(request) }
+            }
+            if showsFailure { failure }
         }
         .padding(.horizontal, JPSpace.gutter)
         .padding(.vertical, JPSpace.s)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("notifications.companionRequests")
+    }
+
+    private var failure: some View {
+        HStack(spacing: JPSpace.s) {
+            Text(PhotoCompanions.requestsFailed)
+                .font(JPFont.footnote)
+                .foregroundStyle(WebTheme.text2)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Button(action: onRetry) {
+                Text(Labels.Common.retry).jpOutlineButton(.inline)
+            }
+            .buttonStyle(.plain)
+            .disabled(model.isLoading)
+            .opacity(model.isLoading ? 0.5 : 1)
+            .accessibilityIdentifier("notifications.companionRequests.retry")
+        }
     }
 
     private func row(_ request: CompanionService.Request) -> some View {
@@ -345,9 +369,13 @@ struct CompanionRequestsSection: View {
         defer { busy = nil }
         do {
             _ = try await environment.companions.answer(photoId: request.photoId, accept: accept)
-            requests.removeAll { $0.photoId == request.photoId }
+            model.noteAnswered(request.photoId)
         } catch {
-            toasts.show(PhotoCompanions.failed, kind: .failure)
+            if model.noteAnswerFailed(request.photoId, error: error) {
+                toasts.show(PhotoCompanions.requestGone, kind: .info)
+            } else {
+                toasts.show(PhotoCompanions.failed, kind: .failure)
+            }
         }
     }
 }

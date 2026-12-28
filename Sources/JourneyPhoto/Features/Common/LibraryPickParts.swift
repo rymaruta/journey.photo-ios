@@ -111,9 +111,10 @@ enum LibraryAccessRows {
         .padding(.horizontal, 16)
     }
 
-    /// 許可の無い人の1行（埋め込みの写真選びの上・押すと許可のダイアログか設定）
+    /// 許可の無い人の1行（埋め込みの写真選びの上・押すと許可のダイアログか設定）。写真を選んでいる間は押せない
+    /// （許可すると一覧に替わり、写真選びで付けた印が消える）
     @MainActor
-    static func offer(_ offer: StoryLibraryRules.AccessOffer, idPrefix: String,
+    static func offer(_ offer: StoryLibraryRules.AccessOffer, idPrefix: String, enabled: Bool,
                       onAsk: @escaping () -> Void, onSettings: @escaping () -> Void) -> some View {
         Button {
             switch offer {
@@ -136,6 +137,8 @@ enum LibraryAccessRows {
         .buttonStyle(.plain)
         .accessibilityHint(StoryLibraryRules.offerHint(offer))
         .accessibilityIdentifier("\(idPrefix).allow")
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.4)
     }
 }
 
@@ -149,6 +152,8 @@ struct LibraryEntryChips: View {
     var tripDrafts: [TripDraftShelf.Draft] = []
     var onTripDraft: (TripDraftShelf.Draft) -> Void = { _ in }
     let onDrafts: () -> Void
+    /// 写真を選んでいる間は押せない（別の画面へ移ると、付けた印が消える）。薄さは隣の「アルバム」、カメラと同じ
+    var enabled: Bool = true
     /// 投稿の入口の中なら、チップの行の場所を知らせる（行の横の送りで投稿とストーリーを替えない・`CreateFlowRules.swiped`）
     @Environment(\.createFlow) private var createFlow
 
@@ -161,6 +166,8 @@ struct LibraryEntryChips: View {
                     }
                 }
                 .padding(.horizontal, 16)
+                .disabled(!enabled)
+                .opacity(enabled ? 1 : 0.4)
             }
             .background {
                 GeometryReader { geometry in
@@ -335,13 +342,17 @@ extension EnvironmentValues {
     }
 }
 
-/// 投稿の入口の状態（いまの切り替え・一覧を見ているか・選んだ入口）
+/// 投稿の入口の状態（いまの切り替え、一覧を見ているか、写真を選んでいるか、選んだ入口）
 @MainActor
 final class CreateFlow: ObservableObject {
 
-    @Published var mode: CreateFlowRules.Mode
-    /// 中の画面が一覧の段を出しているか（出している間だけ切り替えを出し、払って替えられる）
-    @Published var libraryShown = true
+    @Published private(set) var mode: CreateFlowRules.Mode
+    /// 中の画面が一覧の段を出しているか
+    @Published private(set) var libraryShown = true
+    /// 中の画面で写真を選んでいる最中か（`notePicking`）。何枚選んだかは持たない（1枚ごとに入口全体を描き直さない）
+    @Published private(set) var picking = false
+    /// 切り替えを出し、払って替えられるか
+    var canSwitch: Bool { CreateFlowRules.showsSwitcher(libraryShown: libraryShown, picking: picking) }
     /// 選んだ入口（旅の写真から・構図・下書き）。入口の画面を閉じきってから呼び手が開く
     private(set) var chosen: PostEntry?
     /// 写真を投稿した・ストーリーを作り始めた（閉じたあとにマイページ・ホームを読み直す）
@@ -391,13 +402,44 @@ final class CreateFlow: ObservableObject {
         if libraryShown != shown { libraryShown = shown }
         if !shown { used = true }
     }
+
+    /// 中の画面で写真を選び始めた、選び終えた。`noteLibrary` と同じく、今の切り替えの画面からの知らせだけを受ける
+    func notePicking(_ value: Bool, from sender: CreateFlowRules.Mode) {
+        guard sender == mode, picking != value else { return }
+        noteProbe("pick:\(sender.rawValue):\(value ? 1 : 0)")
+        picking = value
+    }
+
+    /// 投稿とストーリーを替える。替えた先も一覧から、選んでいない形で始まる（中の画面が離れたら知らせ直す）
+    func switchMode(to next: CreateFlowRules.Mode) {
+        guard next != mode, canSwitch else { return }
+        noteProbe("select:\(next.rawValue)")
+        mode = next
+        libraryShown = true
+        picking = false
+    }
+}
+
+/// 写真を選んでいる最中かを、投稿の入口へ知らせる（投稿の画面とストーリーの作る画面で同じ。入口の外では何もしない）
+struct CreateFlowPickingNote: ViewModifier {
+    let picking: Bool
+    let sender: CreateFlowRules.Mode
+    @Environment(\.createFlow) private var createFlow
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { createFlow?.notePicking(picking, from: sender) }
+            .onChange(of: picking) { _, value in createFlow?.notePicking(value, from: sender) }
+            .onDisappear { createFlow?.notePicking(false, from: sender) }
+    }
 }
 
 /// **下の「投稿」で開く画面**（案 B1）。投稿の画面（`UploadView`）とストーリーの作る画面（`StoryComposerView`）を
 /// 下の切り替えで入れ替える。どちらも最初の段は同じ写真の一覧（`LibraryGrid`）。
 ///
-/// 一覧を見ている間だけ、下にガラスの「投稿 | ストーリー」を出し、一覧を左右に払っても替わる
-/// （欄を書く・作る段では出さない・払っても替えない——書きかけを払っただけで失わない）
+/// 一覧を見ていて、写真を選んでいない間だけ（`CreateFlow.canSwitch`）、下にガラスの「投稿 | ストーリー」を出し、
+/// 一覧を左右に払っても替わる。欄を書く段、作る段、写真を選んでいる間は、出さず、払っても替えない
+/// （書きかけや選んだ印を、払っただけで失わない）
 struct CreateFlowView: View {
 
     @StateObject private var flow: CreateFlow
@@ -427,27 +469,27 @@ struct CreateFlowView: View {
             }
         }
         .environment(\.createFlow, flow)
-        // 一覧を見ている間だけ下に切り替え。中の画面の下の物（「次へ（N枚）」）はこの上に乗る
+        // 替えられる間だけ下に切り替え。中の画面の下の物（「次へ（N枚）」）はこの上に乗る
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if CreateFlowRules.showsSwitcher(libraryShown: flow.libraryShown) {
+            if flow.canSwitch {
                 CreateModeSwitcher(mode: flow.mode) { select($0) }
                     .padding(.top, 8)
                     .padding(.bottom, CreateFlowRules.capsuleBottomGap)
                     .frame(maxWidth: .infinity)
             }
         }
-        // 一覧を左右に払っても替わる（一覧の段だけ。作る段では中の指の操作だけを通す）。
+        // 一覧を左右に払っても替わる（替えられる間だけ。ほかでは中の指の操作だけを通す）。
         // 上のチップの行で始まった指は数えない（横に送っただけで替わらないように）
         .simultaneousGesture(
             DragGesture(minimumDistance: 20, coordinateSpace: .global)
                 .onEnded { value in
-                    guard flow.libraryShown,
+                    guard flow.canSwitch,
                           let next = CreateFlowRules.swiped(
                             from: flow.mode, dx: value.translation.width, dy: value.translation.height,
                             startsInChips: flow.chipsFrame?.contains(value.startLocation) ?? false) else { return }
                     select(next)
                 },
-            including: flow.libraryShown ? .all : .subviews
+            including: flow.canSwitch ? .all : .subviews
         )
         // UI テストだけ: 切り替えの段と、一覧を見ているかの知らせの順（`PreviewSession.createFlowProbe`）
         .overlay(alignment: .topLeading) {
@@ -458,18 +500,13 @@ struct CreateFlowView: View {
                     .allowsHitTesting(false)
                     .accessibilityIdentifier("createflow.probe")
                     .accessibilityValue("mode=\(flow.mode.rawValue) libraryShown=\(flow.libraryShown)"
+                                        + " picking=\(flow.picking)"
                                         + " log=\(flow.probeLog.joined(separator: ","))")
             }
         }
     }
 
     private func select(_ mode: CreateFlowRules.Mode) {
-        guard mode != flow.mode else { return }
-        flow.noteProbe("select:\(mode.rawValue)")
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) {
-            flow.mode = mode
-            // 替えた先も一覧から始まる（中の画面が離れたら知らせ直す）
-            flow.libraryShown = true
-        }
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { flow.switchMode(to: mode) }
     }
 }
