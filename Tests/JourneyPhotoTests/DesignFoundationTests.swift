@@ -304,22 +304,19 @@ final class DesignFoundationTests: XCTestCase {
         let states = try AppSources.code("Sources/JourneyPhoto/Features/Common/ErrorBanner.swift")
         // 2026-11-12（第2章）: 失敗は丸に「!」の印 → 見出し（必ず）→ 説明 → もう一度。空は印 → 見出し → 説明 → 一手
         assertInOrder(["StateLayout {", "JPStateIcon(symbol: JPStateIcon.failed)", "StateTitle(text: text.title)",
-                       "StateMessage(text: text.message)", "RetryButton(isBusy: isBusy, action: retry)"],
+                       "StateMessage(text: text.message)", "RetryButton(isBusy: isBusy, glass: glassRetry, action: retry)"],
                       in: declaration("ErrorBanner", in: states), "失敗の表示")
         assertInOrder(["StateLayout {", "if let icon { JPStateIcon(symbol: icon) }",
                        "if let title { StateTitle(text: title) }", "StateMessage(text: message)",
                        ".jpPillButton(actionLook)"],
                       in: declaration("EmptyState", in: states), "空の表示")
         XCTAssertEqual(EmptyState(message: "").actionLook, .main(onPhoto: false))
-        // 三角はマイページの「見た目を変えない」形（`.classic`）だけ。第2章の形に三角を戻さない
-        let standard = declaration("ErrorBanner", in: states)
-        let standardBranch = standard.components(separatedBy: "case .classic:").first ?? ""
-        XCTAssertFalse(standardBranch.contains("exclamationmark.triangle"), "失敗の印が三角に戻っている")
+        XCTAssertFalse(declaration("ErrorBanner", in: states).contains("exclamationmark.triangle"), "失敗の印が三角に戻っている")
         XCTAssertTrue(declaration("StateTitle", in: states).contains(".font(JPFont.stateTitle)"))
         let message = declaration("StateMessage", in: states)
         XCTAssertTrue(message.contains(".font(JPFont.body)"))
         XCTAssertTrue(message.contains(".foregroundStyle(WebTheme.muted2)"))
-        assertInOrder(["if compact {", "} else {", ".frame(minHeight: JPHeight.secondaryButton)",
+        assertInOrder(["if compact {", "} else if glass {", "} else {", ".frame(minHeight: JPHeight.secondaryButton)",
                        ".overlay(Capsule().strokeBorder(WebTheme.line"],
                       in: declaration("RetryButton", in: states), "「もう一度」の線のボタン")
         // 失敗の印を赤にしない・本文を .callout（16）に戻さない
@@ -333,14 +330,11 @@ final class DesignFoundationTests: XCTestCase {
         XCTAssertEqual(JPLoadingState.boneGray, 0x1C1C1E)
     }
 
-    /// 主な画面（ホーム・マイページ・人・地図）の空・失敗の表示が、共通の部品を通っている。
+    /// 主な画面（ホーム・人・地図）の空・失敗の表示が、共通の部品を通っている。
     /// 呼び出しを消したり、手書きの `Text` に戻したりすると落ちる
     func testMainScreensUseStateParts() throws {
         let expected: [(path: String, calls: [String])] = [
             ("Features/Gallery/GalleryView.swift", ["ErrorBanner(message: message, isBusy: isRefreshing)"]),
-            ("Features/Profile/MyPageView.swift", ["EmptyState(icon: nil, message: L(\"まだ写真がありません\"",
-                                                   "ErrorBanner(message: error, look: .classic)",
-                                                   "ErrorBanner(message: reloadError, look: .classic)"]),
             // 2026-11-12（第2章）: 見出し・説明・一手のボタンの空（下線の字の一手をやめた）
             ("Features/Profile/UserProfileView.swift", ["EmptyState(title: UserProfileEmpty.title, message: empty.message,"]),
             ("Features/Map/MapListSheet.swift", ["ErrorBanner(title: PhotoMapView.loadFailedText, message: ErrorBanner.defaultMessage",

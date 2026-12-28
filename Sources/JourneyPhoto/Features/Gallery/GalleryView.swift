@@ -117,10 +117,13 @@ struct GalleryView: View {
             // フィードの切り替え（おすすめ／フォロー中／新着）は札 #595（2026-11-13）で外し、1本の並びにした。
             // 2026-12-16（頁31）: その上に「一覧 | フィード」を置いた。一覧は今までのホームのまま。
             // フィードは全画面の縦写真をめくる発見フィード（`DiscoverFeedView`）。自分の写真はマイページが持ち場
+            // 切り替えは、読み込み中、失敗、圏外でもいつも同じ所に置く（読み終えたときに画面が跳ねない・2026-12-28）
+            if let side = homeSide {
+                HomeSideSwitch(side: Binding(get: { side }, set: { chooseSide($0) }))
+            }
             switch model.state {
             case .loading:
-                // v2（Components 06）: 中身と同じ形の灰の骨格（0.3 秒より早ければ出さない）
-                ScrollView { JPLoadingState(kind: .grid) }
+                homeLoading.viewTypeBoundary()
             case .failed(let message):
                 if connectivity.isOffline {
                     // 2026-11-12 判断（第2章「画面の状態とそろえ」）: **控えが1枚も無いときだけ**中央の状態。
@@ -143,9 +146,6 @@ struct GalleryView: View {
                 if connectivity.isOffline {
                     HomeOfflineBand(isBusy: isRefreshing) { retryHome() }
                     HomeOfflineTrips()
-                }
-                if let side = homeSide {
-                    HomeSideSwitch(side: Binding(get: { side }, set: { chooseSide($0) }))
                 }
                 // 一覧とフィードは重ねて両方残す（切り替えても、一覧の送った位置とフィードのめくった所を失わない）。
                 // フィードは一度開くまで作らない（一覧だけ見る人に並べ替えと読み込みをさせない）
@@ -192,6 +192,21 @@ struct GalleryView: View {
             PerfRecorder.shared.event("home.load>")   // 起動直後の停止の切り分け（UI テストのときだけ・2026-11-07 札 #435 / #429）
             await model.load()
             PerfRecorder.shared.event("home.load<")
+        }
+    }
+
+    /// 読み込み中。読み終えたあとと同じ形の骨組みを出す（0.3 秒より早く読めたら見せない）。
+    /// 見方を読むまでは出さない（一覧の骨組みからフィードへ替わらないように）
+    @ViewBuilder
+    private var homeLoading: some View {
+        switch homeSide {
+        case .list:
+            ScrollView { HomeListBones(showsStories: auth.userId != nil || auth.isResolving) }
+                .scrollDisabled(true)
+        case .feed:
+            DiscoverFeedBones().revealsLate()
+        case nil:
+            Color.clear
         }
     }
 
@@ -658,8 +673,6 @@ struct GalleryView: View {
             VStack(spacing: 0) {
             Color.clear.frame(height: 0).id(Self.feedTopID)
             VStack(spacing: Self.feedSpacing) {
-                // 並びの頭（高さ0）。前は「ホーム」の戻り先の目印だった。段の間（24）の位置を変えないために残す
-                Color.clear.frame(height: 0)
                 // **ストーリーはホームの一番上**（モック1）。
                 // 2026-09-20 に Web がトップから外してマイページへ移したが、
                 // アプリの提案図では**ホームに戻っている**ので合わせる
@@ -1346,6 +1359,7 @@ extension GalleryView {
         return [
             ("body", V.Body.self),
             ("homePage", D.type { (v: V) in v.homePage }),
+            ("homeLoading", D.type { (v: V) in v.homeLoading }),
             ("homeLoads", D.type { (v: V) in v.homeLoads }),
             ("homeSignals", D.type { (v: V) in v.homeSignals }),
             ("homeDestinations", D.type { (v: V) in v.homeDestinations }),
@@ -1362,6 +1376,7 @@ extension GalleryView {
     static func homePartSegments() -> [(name: String, type: Any.Type)] {
         let own: [(name: String, type: Any.Type)] = [
             ("HomeOfflineState", HomeOfflineState.Body.self),
+            ("DiscoverFeedBones", DiscoverFeedBones.Body.self),
             ("HomeOfflineBand", HomeOfflineBand.Body.self),
             ("HomeOfflineTrips", HomeOfflineTrips.Body.self),
             ("PassHomeSlot", PassHomeSlot.Body.self),
@@ -1382,7 +1397,7 @@ extension GalleryView {
             HomePlanEntryCard.typeSegments(), WeeklyThemeCard.typeSegments(), HomeTripDraftCard.typeSegments(),
             HomeTodayStoryButton.typeSegments(), HomeFeedTile.typeSegments(), HomeTileLikeButton.typeSegments(),
             HomeSpotShelfView.typeSegments(), HomeSuggestedPeopleView.typeSegments(), HomeSignUpBenefitsView.typeSegments(),
-            PhotoTile.typeSegments(), RemoteImage.typeSegments(), ImageRetryButton.typeSegments(), JPLoadingState.typeSegments(),
+            HomeListBones.typeSegments(), PhotoTile.typeSegments(), RemoteImage.typeSegments(), ImageRetryButton.typeSegments(), JPLoadingState.typeSegments(),
         ]
         return own + parts.flatMap { $0 }
     }

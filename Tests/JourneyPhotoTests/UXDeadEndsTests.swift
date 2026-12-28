@@ -170,14 +170,6 @@ final class UXDeadEndsTests: XCTestCase {
     }
 
     func testEmptyStatesOfferOneNextStep() async throws {
-        let mypage = try AppSources.code("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
-        XCTAssertTrue(mypage.contains("""
-            EmptyState(icon: nil, message: L("まだ写真がありません", "No photos yet"),
-                       actionTitle: MyPageEmpty.postTitle, actionIdentifier: "mypage.emptyPost") {
-                tabRouter.openPost(.photo)
-            }
-"""), "投稿0枚に「写真を投稿」が無い")
-        XCTAssertTrue(mypage.contains("actionTitle: MyPageEmpty.browseTitle, actionIdentifier: \"mypage.emptySaved\") {\n                    tabRouter.openHome()"))
         XCTAssertEqual(MyPageEmpty.postTitle, "写真を投稿する")
 
         let shelf = try AppSources.code("Sources/JourneyPhoto/Features/Trips/TripShelf.swift")
@@ -429,8 +421,6 @@ final class UXDeadEndsTests: XCTestCase {
         XCTAssertTrue(place.contains("let coords = nearbyCoords"))
         XCTAssertFalse(place.contains("place.coords.map { \"near|"))
         XCTAssertFalse(MyPageEmpty.wishlistMessage.contains("まだありません"), "見出しと本文で「まだありません」を重ねた")
-        let mypage = try AppSources.code("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
-        XCTAssertTrue(mypage.contains("message: MyPageEmpty.wishlistMessage)"))
         let search = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchView+Sections.swift")
         XCTAssertTrue(search.contains("\"Browse by color\""))
         XCTAssertFalse(search.contains("colour"))

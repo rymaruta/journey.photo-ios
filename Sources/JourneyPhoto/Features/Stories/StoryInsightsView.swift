@@ -277,17 +277,12 @@ struct StoryInsightsView: View {
             if isLoading {
                 JPLoadingState(kind: .mediaRows(side: Self.avatarSize, corner: Self.avatarSize / 2, rowHeight: Self.rowHeight))
             } else if let errorMessage {
-                Text(errorMessage).font(.footnote).foregroundStyle(WebTheme.danger)
-                retryButton
+                failure(message: errorMessage)
             } else if scope == .reactions && repliesFailed && !repliesLoaded {
                 // 反応だけ引けなかった回に「まだリアクションはありません」と言わない。
                 // 前に読めていれば、その一覧と数を出し続ける（上の升と食い違わせない）
-                // 読み直しは下の「もう一度試す」で言う（引き下げの案内を重ねない・2026-11-30）
-                Text(L("リアクションを読み込めませんでした", "Couldn't load reactions"))
-                    .font(.subheadline)
-                    .foregroundStyle(WebTheme.faint)
-                    .padding(.top, 12)
-                retryButton
+                failure(title: L("リアクションを読み込めませんでした", "Couldn't load reactions"),
+                        message: Labels.Common.checkConnection)
             } else if shownViewers(scope).isEmpty {
                 // **「まだ0人」と「読めなかった」を混ぜない**
                 emptyState(scope)
@@ -391,10 +386,10 @@ struct StoryInsightsView: View {
         replies.first { $0.uid == userId && ($0.emoji ?? "").isEmpty }?.text
     }
 
-    /// 読めなかった回の「もう一度試す」。**引き下げと同じ読み直し**（失敗したら短く知らせる）。
+    /// 読めなかった回の知らせと「もう一度」（ほかの画面と同じ形）。**引き下げと同じ読み直し**（失敗したら短く知らせる）。
     /// 引き下げを知らない人にも出口を（2026-10-02 の調査）
-    private var retryButton: some View {
-        RetryButton(isBusy: isRetrying) {
+    private func failure(title: String? = nil, message: String) -> some View {
+        ErrorBanner(title: title, message: message, isBusy: isRetrying) {
             // 読み直している間は重ねない（続けて押すと古い回が新しい回を上書きする）
             guard !isRetrying else { return }
             isRetrying = true
@@ -403,7 +398,6 @@ struct StoryInsightsView: View {
                 isRetrying = false
             }
         }
-        .padding(.vertical, 8)
     }
 
     private func hasReaction(from userId: String) -> Bool {

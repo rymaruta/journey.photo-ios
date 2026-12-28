@@ -35,11 +35,11 @@ final class HomeTidyTests: XCTestCase {
         XCTAssertEqual(other.prefix + "3" + other.suffix, L("3枚", "3 cards"))
     }
 
-    // MARK: - ③ 上段の札の背 116
+    // MARK: - ③ 上段の札の背（2026-12-28 に 116 → 96）
 
     func testTopCardsAreOneLineEach() throws {
-        XCTAssertEqual(HomeTopCardView.cardHeight, 116)
-        XCTAssertEqual(HomeTopCardView.lineLimit, 1, "札の字が2行に戻ると並びの背が 156 に伸びる")
+        XCTAssertEqual(HomeTopCardView.cardHeight, 96)
+        XCTAssertEqual(HomeTopCardView.lineLimit, 1, "札の字が2行に戻ると並びの背が伸びる")
     }
 
     /// 出典は1行（地域　作者とライセンス）。改行で2行にしない（`TopCardCredit`・2026-11-14 判断）
@@ -52,7 +52,7 @@ final class HomeTidyTests: XCTestCase {
         XCTAssertEqual(TopCardCredit(photo: photo).spoken, photo.credit)
     }
 
-    /// 今週のお題（#537 案2・前は今日のテーマ）: 「参加する」は題の右（見た目 36・当たり 44）・説明は1行・背は隣の札と同じ 116
+    /// 今週のお題（#537 案2・前は今日のテーマ）: 「参加する」は字の右（見た目 36・当たり 44）
     func testThemeJoinSitsRightOfTheTitle() throws {
         XCTAssertEqual(JPOutlineSize.inline.height, 36)
         XCTAssertEqual(JPOutlineSize.inline.height + JPOutlineSize.inline.tapSlack * 2, WebTheme.minTapTarget)

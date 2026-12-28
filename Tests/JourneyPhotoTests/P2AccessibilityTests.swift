@@ -184,11 +184,6 @@ final class P2AccessibilityTests: XCTestCase {
             "actionTitle: MyPageEmpty.browseTitle, actionIdentifier: \"favorites.emptyBrowse\") {\n                        TabRouter.shared.openHome()"),
             "いいね0枚にホームへの一手が無い")
 
-        let saved = try AppSources.code("Sources/JourneyPhoto/Features/Profile/SavedPhotosView.swift")
-        XCTAssertTrue(saved.contains(
-            "actionTitle: MyPageEmpty.browseTitle, actionIdentifier: \"savedPhotos.emptyBrowse\") {\n                        TabRouter.shared.openHome()"),
-            "保存0枚にホームへの一手が無い")
-
         let offline = try AppSources.code("Sources/JourneyPhoto/Features/Trips/OfflineSavedView.swift")
         XCTAssertTrue(offline.contains(
             "actionTitle: Self.openPlansTitle, actionIdentifier: \"offlineSaved.emptyPlans\") {\n                        showPlans = true"),

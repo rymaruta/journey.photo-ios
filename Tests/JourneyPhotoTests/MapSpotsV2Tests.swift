@@ -68,10 +68,19 @@ final class MapSpotsV2Tests: XCTestCase {
     // MARK: - 「リストで見る」の「観光スポット」「県ごと」（板 MapList）
 
     /// 県の見出しは明朝 20・高さ 56・下に線。いまいる県は真鍮の字と真鍮 50% の縁の札（黒地の上）。
-    /// 見出しは観光スポットの一覧と同じ部品（`RegionFoldHeader`・2026-11-30）。県の写真は 4:3
+    /// 見出しは観光スポットの一覧と同じ部品（`RegionFoldHeader`・2026-11-30）
     func testRegionHeaderIsV2() throws {
         XCTAssertEqual(RegionFoldHeader.height, 56)
-        XCTAssertEqual(MapListSheet.regionPhotoSize.width / MapListSheet.regionPhotoSize.height, 4.0 / 3.0, accuracy: 0.01)
+    }
+
+    /// 県ごとの写真は切らない（高さをそろえ、幅は写真の形のまま）。細長い写真も押せて、1枚で行を埋めない
+    func testRegionPhotosKeepTheirShape() {
+        for aspect in [0.5625, 0.75, 1, 1.5, 1.78, 2.4] {
+            XCTAssertEqual(Double(MapListSheet.regionPhotoWidth(aspect) / MapListSheet.regionPhotoHeight), aspect, accuracy: 0.001)
+        }
+        XCTAssertEqual(MapListSheet.regionPhotoWidth(nil), MapListSheet.regionPhotoHeight)
+        XCTAssertGreaterThanOrEqual(MapListSheet.regionPhotoWidth(0.2), WebTheme.minTapTarget)
+        XCTAssertLessThanOrEqual(MapListSheet.regionPhotoWidth(5), 358)
     }
 
     // MARK: - 撮影スポットの頁（板 SpotDetail）

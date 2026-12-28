@@ -22,6 +22,8 @@ struct PhotoGrid<Destination: View>: View {
 
     let photos: [Photo]
     var style: PhotoGridStyle = .card
+    /// 写真のすぐ下に置く一言（近くの写真の距離）。写真の id で引く。写真には重ねない
+    var captions: [String: PhotoGridCaption] = [:]
     @ViewBuilder let destination: (Photo) -> Destination
 
     /// 段どうし・段の中の隙間
@@ -37,14 +39,38 @@ struct PhotoGrid<Destination: View>: View {
         // 写真の読み込みを一度に作っていた
         LazyVStack(spacing: gap) {
             ForEach(EditorialLayout.listRows(photos)) { row in
-                PhotoRow(row: row, gap: gap) { photo in
-                    link(photo, large: row.isLarge, multiple: multiple)
+                if captions.isEmpty {
+                    photoRow(row, multiple: multiple)
+                } else {
+                    VStack(spacing: JPSpace.xxs) {
+                        photoRow(row, multiple: multiple)
+                        PhotoCaptionLayout(row: row, gap: gap) {
+                            ForEach(row.photos) { captionText($0) }
+                        }
+                        // 写真の読み上げに添えるので、字だけを別に読ませない
+                        .accessibilityHidden(true)
+                    }
                 }
             }
         }
         .padding(.horizontal, style.edge)
         // 押した札から写真の詳細が広がる（`PhotoZoom`）
         .photoZoomScope(photos)
+    }
+
+    private func photoRow(_ row: EditorialLayout.Row, multiple: Set<String>) -> some View {
+        PhotoRow(row: row, gap: gap) { photo in
+            link(photo, large: row.isLarge, multiple: multiple)
+        }
+    }
+
+    private func captionText(_ photo: Photo) -> some View {
+        Text(captions[photo.id]?.text ?? "")
+            .font(JPFont.meta)
+            .foregroundStyle(WebTheme.text2)
+            .lineLimit(1)
+            .minimumScaleFactor(0.9)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func link(_ photo: Photo, large: Bool, multiple: Set<String>) -> some View {
@@ -54,7 +80,14 @@ struct PhotoGrid<Destination: View>: View {
             PhotoTile(photo: photo, style: style, large: large, isMultiple: multiple.contains(photo.id))
         }
         .buttonStyle(.plain)
+        .accessibilityValue(captions[photo.id]?.spoken ?? "")
     }
+}
+
+/// 写真のすぐ下の一言（見える字と、読み上げの字）
+struct PhotoGridCaption: Equatable {
+    let text: String
+    let spoken: String
 }
 
 /// 写真の一覧を待つ間の骨組み（2026-12-27 札 #1099）。`PhotoGrid` と同じ段、同じ高さなので、写真に替わっても下が動かない。

@@ -5594,7 +5594,7 @@ final class ScreenshotTests: JPUITestCase {
         note.name = "66-撮影スポットを払う（札の出典の寸法）"
         note.lifetime = .keepAlways
         add(note)
-        // 2026-11-14 判断（`TopCardCredit`）: 札の背（116）と1行のまま、出典の頭（「写真: 作者」の頭）を必ず見せる。
+        // 2026-11-14 判断（`TopCardCredit`）: 札の背（96）と1行のまま、出典の頭（「写真: 作者」の頭）を必ず見せる。
         // 直す前（Mac run 1274）は「福岡県　久留米市　写…rio / CC BY-SA 4.0」（幅 222.0 に 307.0 要る字を真ん中で切った）
         guard probe.exists else { return XCTFail("札の寸法の要素（home.topCard.probe）が無い") }
         let parts = value.components(separatedBy: " | ")
@@ -5609,7 +5609,7 @@ final class ScreenshotTests: JPUITestCase {
                        "出典を1本の字（真ん中で切る小さい行）で出している: \(value)")
         for card in parts where card.hasPrefix("card ") {
             let height = card.components(separatedBy: "height=").last.flatMap { Double($0) } ?? 0
-            XCTAssertEqual(height, 116, accuracy: 0.5, "札の背が 116 から変わった: \(card)")
+            XCTAssertEqual(height, 96, accuracy: 0.5, "札の背が 96 から変わった: \(card)")
         }
     }
 
@@ -8689,7 +8689,7 @@ final class ScreenshotTests: JPUITestCase {
         shootPinPhotos(app)
     }
 
-    /// 写真のピンの札の「写真を見る」から開く一覧（札 #1099）。近くの写真と同じ格子で、系統の一覧に戻っていないこと。
+    /// 写真のピンの札の「写真を見る」から開く一覧（札 #1099）。ほかの一覧と同じ組み（写真を切らずに大きく）。
     /// 本数は本番のデータと位置で変わるので、押せる写真のピンが無い回は撮らずに抜ける
     private func shootPinPhotos(_ app: XCUIApplication) {
         let pin = app.descendants(matching: .any).matching(identifier: "map.photoPin").firstMatch
@@ -8702,7 +8702,7 @@ final class ScreenshotTests: JPUITestCase {
         guard close.waitForExistence(timeout: 10) else { return XCTFail("写真のピンの一覧の「閉じる」が無い") }
         waitUntilStill(close)
         pollUntil(what: "ピンの一覧の絵") { app.activityIndicators.count == 0 }
-        shoot(app, "13i2-写真のピンの一覧（格子）")
+        shoot(app, "13i2-写真のピンの一覧（切らずに大きく）")
         XCTAssertGreaterThanOrEqual(close.frame.height, 44, "「閉じる」が 44pt 未満")
         close.tap()
     }

@@ -293,7 +293,7 @@ final class SearchSpotHitsTests: XCTestCase {
                       "詳細を重ねただけで作り直す")
         XCTAssertTrue(search.contains("spotsEmpty: spotHits.isEmpty, spotsPending: spotHitsResult.pending,"),
                       "作っている最中に0件の文を上に出す")
-        XCTAssertTrue(search.contains("Text(spotHitsResult.isEmpty ? L(\"見つかりませんでした\""),
+        XCTAssertTrue(search.contains("StateTitle(text: spotHitsResult.isEmpty ? L(\"見つかりませんでした\""),
                       "作っている最中に「見つかりませんでした」と言う")
     }
 

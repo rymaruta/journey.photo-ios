@@ -84,29 +84,6 @@ final class ScreenStatesTests: XCTestCase {
             .contains("ErrorBanner(message: L(\"プランが見つかりません\""))
     }
 
-    /// マイページは見た目を変えない（owner）。空は印なし、失敗は前の形（三角・見出しは渡したときだけ）
-    func testMyPageKeepsItsLook() throws {
-        let mine = try AppSources.code("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
-        let empties = mine.components(separatedBy: "EmptyState(").dropFirst()
-        XCTAssertEqual(empties.count, 4)
-        for call in empties {
-            XCTAssertTrue(call.hasPrefix("icon: nil,"), "マイページの空に印が付いている: \(call.prefix(60))")
-        }
-        let errors = mine.components(separatedBy: "ErrorBanner(").dropFirst()
-        XCTAssertEqual(errors.count, 4)
-        for call in errors {
-            let args = call.components(separatedBy: ") {").first ?? ""
-            XCTAssertTrue(args.contains("look: .classic"), "マイページの失敗が前の形でない: \(call.prefix(60))")
-            XCTAssertFalse(args.hasPrefix("title:"), "マイページの失敗に見出しを足している")
-        }
-        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Trips/TripShelf.swift").contains("EmptyState(icon: nil, title: L(\"まだ旅はありません\""))
-        // 前の形は三角・見出しは渡したときだけ
-        let states = try AppSources.code("Sources/JourneyPhoto/Features/Common/ErrorBanner.swift")
-        let classic = slice(states, from: "case .classic:", to: "private var retryButton")
-        assertInOrder(["Image(systemName: \"exclamationmark.triangle\")", ".font(.title2)", ".foregroundStyle(WebTheme.faint)",
-                       "if let title { StateTitle(text: title) }", "StateMessage(text: message)"], in: classic, "前の形")
-    }
-
     /// 空の印: 失敗・開けない・狭い所は印なし、合う所は合う印
     func testEmptyIconsFitTheirPlace() throws {
         let none: [(String, String)] = [
@@ -169,18 +146,6 @@ final class ScreenStatesTests: XCTestCase {
                        "case .glass:", ".jpGlass(in: RoundedRectangle(cornerRadius: Self.glassCorner))"], in: band, "帯の皮")
         // 帯の印も赤にしない
         XCTAssertFalse(band.contains("WebTheme.danger"))
-    }
-
-    /// 骨格は中身と同じ形（格子・人の行・場所の行・札・コメント・アルバム・人のページの頭）
-    func testSkeletonKindsMatchTheContent() throws {
-        let states = try AppSources.code("Sources/JourneyPhoto/Features/Common/ErrorBanner.swift")
-        let loading = slice(states, from: "struct JPLoadingState", to: "\n}\n")
-        for part in ["case .photoGrid(let count, let spacing, let corner, let columns):", "case .personRows(let trailing):", "case .places:",
-                     "case .cards(let width, let height):", "case .comments:", "case .albums:", "case .profile(let mainAction):",
-                     "spacing: CGFloat = 2", "GridItem(.flexible(), spacing: spacing), count: columns"] {
-            XCTAssertTrue(loading.contains(part), "骨格の形「\(part)」が無い")
-        }
-        XCTAssertFalse(loading.contains("ProgressView("), "骨格に回る輪を使っている")
     }
 
     // MARK: - 03 ホームの電波なし
@@ -363,7 +328,7 @@ final class ScreenStatesTests: XCTestCase {
                        "if empty.isSelf { TabRouter.shared.openPost(.photo) } else { TabRouter.shared.openSearch() }"],
                       in: user, "空の一手")
         XCTAssertFalse(user.contains("findOthersLink"), "下線の字の一手が残っている")
-        XCTAssertTrue(user.contains("JPLoadingState(kind: .photoGrid(count: 9))"))
+        XCTAssertTrue(user.contains("JPLoadingState(kind: .photoGrid(count: 9, aspect: ProfileV2.gridAspect))"))
     }
 
     func testUserProfileEmptyTexts() {

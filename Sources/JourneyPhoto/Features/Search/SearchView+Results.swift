@@ -321,18 +321,17 @@ extension SearchView {
                 .padding(.vertical, 24)
             }
         } else {
-            VStack(spacing: 18) {
+            StateLayout {
+                JPStateIcon(symbol: "magnifyingglass")
                 // 上に撮影スポットが当たっているとき・まだ分からないとき（索引を作っている最中）は
                 // 「写真は」と言う（全部0件に読ませない・2026-11-13 札 #590）
-                Text(spotHitsResult.isEmpty ? L("見つかりませんでした", "No results")
-                     : L("写真は見つかりませんでした", "No photos found"))
-                    // 2026-11-16 判断（A10・案の模型）: 0件の見出しは明朝 20（空の部品 `EmptyState` と同じ段）
-                    .font(JPFont.stateTitle)
-                    .foregroundStyle(WebTheme.text)
-                    .multilineTextAlignment(.center)
+                StateTitle(text: spotHitsResult.isEmpty ? L("見つかりませんでした", "No results")
+                           : L("写真は見つかりませんでした", "No photos found"))
                 // 観光スポットにも当たらないときは、名前と読みの近いものを「もしかして」で（3件まで）
                 if spotHitsResult.isEmpty, !spotHitsResult.pending, !didYouMean.spots(for: searched).isEmpty {
                     didYouMeanList(didYouMean.spots(for: searched)).viewTypeBoundary()
+                } else {
+                    StateMessage(text: L("ほかの言葉で探すか、地図から探せます。", "Try other words, or look on the map."))
                 }
                 // 打った語を地図へ持っていく（地図で打ち直させない。タグの語は除く）。
                 // 2026-11-16 判断（A10・案の模型）: 0件の画面の一手なので**主ボタン**（写真の無い画面＝真鍮の塗りに墨・高さ 50）
@@ -347,9 +346,6 @@ extension SearchView {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("search.emptyMap")
             }
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 24)
             // 索引が後から届いたら探し直す（空の索引で出した「候補なし」を残さない・2026-12-22）
             // 観光スポットに当たっている間と、まだ分からない間は計算しない（重い索引を作っても、出す所が無い・2026-12-25）
             .task(id: "\(officialSpots.count)#\(searched)#\(spotHitsResult.isEmpty && !spotHitsResult.pending)") {

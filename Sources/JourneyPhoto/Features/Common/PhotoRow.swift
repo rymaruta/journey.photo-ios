@@ -46,3 +46,26 @@ struct PhotoRowLayout: Layout {
         }
     }
 }
+
+/// 段の写真のすぐ下に、写真と同じ幅で一言を並べる（写真には重ねない）
+struct PhotoCaptionLayout: Layout {
+
+    let row: EditorialLayout.Row
+    let gap: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let width = proposal.width.map({ CGFloat($0) }), width.isFinite, width > 0 else { return .zero }
+        let frames = PhotoRowLayout.frames(row: row, width: width, gap: gap)
+        let heights = zip(subviews, frames).map { subview, frame in
+            subview.sizeThatFits(ProposedViewSize(width: frame.width, height: nil)).height
+        }
+        return CGSize(width: width, height: heights.max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (subview, frame) in zip(subviews, PhotoRowLayout.frames(row: row, width: bounds.width, gap: gap)) {
+            subview.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY),
+                          proposal: ProposedViewSize(width: frame.width, height: bounds.height))
+        }
+    }
+}

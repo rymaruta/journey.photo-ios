@@ -76,11 +76,10 @@ final class WordingConsistencyTests: XCTestCase {
 
     /// 読めなかったときの文は、下の「もう一度試す」と合う（「引き下げて読み直せます」と言わない）
     func testLoadFailedTextMatchesTheRetryButton() {
-        XCTAssertEqual(Labels.Common.loadFailedCheckConnection,
-                       L("読み込めませんでした。通信を確かめて、もう一度お試しください。",
-                         "Couldn't load. Check your connection and try again."))
+        XCTAssertEqual(Labels.Common.checkConnection,
+                       L("通信を確かめて、もう一度お試しください。", "Check your connection and try again."))
         XCTAssertEqual(DMText.loadFailedMessage, Labels.Common.checkConnection)
-        XCTAssertFalse(Labels.Common.loadFailedCheckConnection.contains("引き下げ"))
+        XCTAssertFalse(Labels.Common.checkConnection.contains("引き下げ"))
     }
 
     /// 地方の名前は「・」で区切らずに出す（2026-12-02 から九州と沖縄は別の地方・`PrefectureAreas`）

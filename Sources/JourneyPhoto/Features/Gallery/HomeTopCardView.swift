@@ -805,12 +805,18 @@ struct HomeTopCardView: View {
     /// （当たり 44 から、札の右の余白 12・「›」の列・その間 8 で既に空いている分を除いた分）
     nonisolated static let menuReserve: CGFloat = 20
 
-    /// 札の背（板の 116）。字を大きくする設定ではそれより伸びる
-    nonisolated static let cardHeight: CGFloat = 116
+    /// 札の背。字を大きくする設定ではそれより伸びる。
+    /// 2026-12-28 判断: 116 → 96。開いた画面（390×844）で1枚目の写真が丸ごと見えるように低くした。
+    /// 板は3行 88、4行 116 だが、横にめくる並びは一番高い札に背がそろうので、4行（眉、題、一行、出典）が入る
+    /// いちばん低い背1つにした。右上の「⋯」と右下のボタンの当たり（44 ずつ）もこの中で重ならない
+    nonisolated static let cardHeight: CGFloat = 96
+    /// 札の行の間と、上下の余白
+    nonisolated static let lineSpacing: CGFloat = 2
+    nonisolated static let verticalInset: CGFloat = JPSpace.xs
     /// 札の字の行の上限（#417 ③: 題・一行・出典とも1行）
     nonisolated static let lineLimit = 1
-    /// 札の左の写真の幅（板の 112）
-    nonisolated static let photoWidth: CGFloat = 112
+    /// 札の左の写真の幅（板の 88）
+    nonisolated static let photoWidth: CGFloat = 88
 
     /// スポットの札の小さい行のうち、**写真の無い札**の分（地域だけ）。写真があれば出典の行（`spotCredit`）を出し、
     /// こちらは使わない（`TopCardFace` は `credit` を先に見る）。どちらも無ければ出さない（空の行が並んでいた）

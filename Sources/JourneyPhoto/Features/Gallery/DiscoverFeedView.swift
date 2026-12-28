@@ -607,17 +607,8 @@ struct DiscoverFeedView: View {
     }
 
     private func loadingPage(_ size: CGSize) -> some View {
-        ZStack(alignment: .bottomLeading) {
-            WebTheme.surface
-            VStack(alignment: .leading, spacing: 8) {
-                RoundedRectangle(cornerRadius: 6).fill(WebTheme.surface).frame(width: 180, height: 22)
-                RoundedRectangle(cornerRadius: 6).fill(WebTheme.surface).frame(width: 120, height: 14)
-            }
-            .padding(JPSpace.m)
-            .padding(.bottom, JPSpace.xl)
-        }
-        .frame(width: size.width, height: size.height)
-        .accessibilityLabel(L("読み込み中", "Loading"))
+        DiscoverFeedBones()
+            .frame(width: size.width, height: size.height)
     }
 
     // MARK: - 行き先
@@ -867,5 +858,22 @@ private struct DiscoverPillStyle: ButtonStyle {
             .frame(minHeight: WebTheme.minTapTarget)
             .background(filled ? WebTheme.accentBackground : WebTheme.surface, in: Capsule())
             .opacity(configuration.isPressed ? 0.7 : 1)
+    }
+}
+
+/// フィードを待つ間の骨組み（写真1枚ぶんの面と、左下の名前と場所）。ホームが写真の一覧を待つ間も同じ物を出す
+struct DiscoverFeedBones: View {
+    var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            WebTheme.surface
+            VStack(alignment: .leading, spacing: 8) {
+                RoundedRectangle(cornerRadius: 6).fill(WebTheme.surface).frame(width: 180, height: 22)
+                RoundedRectangle(cornerRadius: 6).fill(WebTheme.surface).frame(width: 120, height: 14)
+            }
+            .padding(JPSpace.m)
+            .padding(.bottom, JPSpace.xl)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(L("読み込み中", "Loading"))
     }
 }
