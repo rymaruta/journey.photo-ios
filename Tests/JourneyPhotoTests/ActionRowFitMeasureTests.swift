@@ -72,6 +72,27 @@ final class ActionRowFitMeasureTests: XCTestCase {
         }
     }
 
+    /// 「経路」の所要時間は、待っている間も、届いたあとも、出ないときも、札の段の高さを変えない（長い時間、長い名前でも）
+    func testDriveTimeDoesNotChangeTheRowHeight() {
+        for size in Self.sizes {
+            for row in [CGFloat(343)] + Self.rowWidths {
+                for (name, note) in [("経路", "車 12時間34分"), ("Directions", "Drive 12 hr 34 min")] {
+                    func height(_ note: String?, pending: Bool = false) -> CGFloat {
+                        fit(ActionTilesLayout(scale: 1, weights: SpotDetailParts.tileWeights) {
+                            SpotDetailParts.actionLabel(icon: "arrow.triangle.turn.up.right.diamond", title: name, filled: false,
+                                                        note: note, notePending: pending, fillsHeight: true)
+                            SpotDetailParts.actionLabel(icon: "map", title: "地図で見る", filled: false, fillsHeight: true)
+                            SpotDetailParts.actionLabel(icon: "rotate.3d", title: "下見", filled: false, fillsHeight: true)
+                        }.environment(\.dynamicTypeSize, size), width: row).height
+                    }
+                    let plain = height(nil)
+                    XCTAssertEqual(height(nil, pending: true), plain, accuracy: 0.5, "\(size) \(row) \(name): 待つ間に高さが変わる")
+                    XCTAssertEqual(height(note), plain, accuracy: 0.5, "\(size) \(row) \(name): 届いて高さが変わる")
+                }
+            }
+        }
+    }
+
     // MARK: - 前の写真の詳細の並び（2026-11-13 の直しの前・`PhotoTripSection` の `chip`）
 
     private func oldChip(_ icon: String, _ title: String) -> some View {

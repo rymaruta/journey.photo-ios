@@ -175,6 +175,14 @@ final class ReviewPrivacyTests: XCTestCase {
 
     // MARK: - 4. 自動更新の一文
 
+    /// 主ボタンのすぐ下の1行。自動で更新されることと、解約できることの両方を言う。くわしい一文より短い
+    func testPaywallShortRenewalLine() {
+        let line = ProPaywallText.renewSummary
+        XCTAssertTrue(line.contains("自動で更新"))
+        XCTAssertTrue(line.contains("解約できます"))
+        XCTAssertLessThanOrEqual(line.count, 28, "幅 375 の画面で1行に収まらない")
+    }
+
     func testPaywallStatesAutoRenewalAndHowToCancel() throws {
         let ja = ProPaywallText.autoRenewNotice
         // 2026-12-10: 言い回しを詰めた（開示の中身は同じ: 請求の時・自動で更新・次の期間の請求・解約のしかた）

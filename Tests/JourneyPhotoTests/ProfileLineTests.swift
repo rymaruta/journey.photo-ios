@@ -55,6 +55,14 @@ final class ProfileLineTests: XCTestCase {
         XCTAssertEqual(counts.map(\.kind), [.followers, .following])
     }
 
+    /// 骨組みで「フォローする」の場所を取るのは、ボタンが出る相手だけ（ログイン前も出る）
+    func testFollowPlaceIsReservedOnlyWhenButtonShows() {
+        XCTAssertTrue(ProfileLine.reservesFollow(viewerId: "me", userId: "u", blocked: []))
+        XCTAssertTrue(ProfileLine.reservesFollow(viewerId: nil, userId: "u", blocked: []))
+        XCTAssertFalse(ProfileLine.reservesFollow(viewerId: "u", userId: "u", blocked: []), "自分")
+        XCTAssertFalse(ProfileLine.reservesFollow(viewerId: "me", userId: "u", blocked: ["u"]), "ブロック中")
+    }
+
     /// マイページの3列の数も同じ決まり: 読み込み中は出さず、取れなければ「—」
     func testStatValueHidesPendingAndDashesFailure() {
         XCTAssertNil(ProfileLine.statValue(.pending))

@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import JourneyPhoto
 
@@ -99,6 +100,16 @@ final class ProfileV2DesignTests: XCTestCase {
         XCTAssertEqual(MyPageHeaderLayout.nameEditGap, 12)
         XCTAssertEqual(MyPageHeaderLayout.statsTrailingReserve(coverBand: true), 0)
         XCTAssertEqual(MyPageHeaderLayout.statsTrailingReserve(coverBand: false), WebTheme.minTapTarget)
+    }
+
+    /// 数は、標準の字までは顔の右、それより大きい字では顔の下の段（カバーの写真に掛けない）
+    func testStatsMoveBelowFaceForLargerText() {
+        for size in [DynamicTypeSize.xSmall, .medium, .large] {
+            XCTAssertFalse(MyPageHeaderLayout.statsBelowFace(size), "\(size)")
+        }
+        for size in [DynamicTypeSize.xLarge, .xxxLarge, .accessibility1, .accessibility5] {
+            XCTAssertTrue(MyPageHeaderLayout.statsBelowFace(size), "\(size)")
+        }
     }
 
     // MARK: - プロフィールの編集

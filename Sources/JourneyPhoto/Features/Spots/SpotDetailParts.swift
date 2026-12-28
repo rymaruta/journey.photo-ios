@@ -51,34 +51,32 @@ enum SpotDetailParts {
     /// 印（18pt）と 13pt の太字の名前を縦に積む。印も白（押した状態は白 94% に墨）。v1 は 48 の横並び
     ///
     /// `note` は名前の右の小さな真鍮の字（「経路」の「車 1時間12分」・頁40 案2。2026-12-28 の板で名前の下から右へ）。
+    /// **所要時間は札の幅にも高さにも効かない**（名前だけで大きさを決め、入る幅のときだけ右に添える）。時間が届く前後や
+    /// 英語、大きめの字で、札の並びが1段と縦積みの間を跳ねない。入らないときも読み上げと経路の画面では分かる
     /// `fillsHeight` は、渡された高さまで札を伸ばす（`ActionTilesLayout` の並びで、名前が折り返して1つだけ高くなっても
     /// 札の高さがそろう）。高さを決めない並び（縦に積む・スクロールの中）では今までどおりの高さ
-    /// `notePending` は `note` を待っている間の骨組み（同じ字の大きさの灰の棒。届いてから札の中が大きく動かない）
+    /// `notePending` は `note` を待っている間の骨組み（同じ字の大きさの灰の棒）
     static func actionLabel(icon: String, title: String, filled: Bool, note: String? = nil,
                             notePending: Bool = false, fillsHeight: Bool = false) -> some View {
         VStack(spacing: JPSpace.xxs) {
             Image(systemName: icon)
                 .font(.system(size: actionIconSize))
-            HStack(alignment: .firstTextBaseline, spacing: noteGap) {
-                Text(title)
-                    .font(actionTitleFont)
-                    .lineLimit(1)
-                    .minimumScaleFactor(WebTheme.minimumScale(forTextSize: JPTypeScale.footnote))
-                if let note {
-                    Text(note)
-                        .font(JPFont.number(12, weight: .medium, relativeTo: .caption))
-                        .foregroundStyle(filled ? WebTheme.accentText : WebTheme.accent)
-                        .lineLimit(1)
-                        // 縦に積んでも入らないほど大きな文字のときだけ縮む（1段に並ぶ間は `ActionTilesLayout` が幅を確かめている）
-                        .minimumScaleFactor(0.6)
-                } else if notePending {
-                    Text(L("車 0時間00分", "Drive 0 hr 00 min"))
-                        .font(JPFont.number(12, weight: .medium, relativeTo: .caption))
-                        .lineLimit(1)
-                        .foregroundStyle(Color.clear)
-                        .background(RoundedRectangle(cornerRadius: 4).fill(Color.white.opacity(0.08)))
-                        .accessibilityHidden(true)
-                }
+            if note == nil && !notePending {
+                actionName(title)
+            } else {
+                actionName(title)
+                    .hidden()
+                    .frame(maxWidth: .infinity)
+                    .overlay {
+                        ViewThatFits(in: .horizontal) {
+                            HStack(alignment: .firstTextBaseline, spacing: noteGap) {
+                                actionName(title)
+                                actionNote(note, filled: filled)
+                            }
+                            .padding(.horizontal, JPSpace.xxs)
+                            actionName(title)
+                        }
+                    }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: fillsHeight ? .infinity : nil)
@@ -87,6 +85,24 @@ enum SpotDetailParts {
                     in: RoundedRectangle(cornerRadius: JPRadius.m))
         .foregroundStyle(filled ? WebTheme.accentText : WebTheme.foreground)
         .contentShape(RoundedRectangle(cornerRadius: JPRadius.m))
+    }
+
+    /// 札の名前
+    private static func actionName(_ title: String) -> some View {
+        Text(title)
+            .font(actionTitleFont)
+            .lineLimit(1)
+            .minimumScaleFactor(WebTheme.minimumScale(forTextSize: JPTypeScale.footnote))
+    }
+
+    /// 名前の右の所要時間。nil は待っている間の灰の棒
+    private static func actionNote(_ note: String?, filled: Bool) -> some View {
+        Text(note ?? L("車 0時間00分", "Drive 0 hr 00 min"))
+            .font(JPFont.number(12, weight: .medium, relativeTo: .caption))
+            .lineLimit(1)
+            .foregroundStyle(note == nil ? Color.clear : filled ? WebTheme.accentText : WebTheme.accent)
+            .background(RoundedRectangle(cornerRadius: 4).fill(Color.white.opacity(note == nil ? 0.08 : 0)))
+            .accessibilityHidden(note == nil)
     }
 
     /// 撮影地の頁の「マップで開く」の行。アプリの外へ出るので、右に「↗」を出す（板 Components 07）

@@ -472,7 +472,7 @@ struct JPLoadingState: View {
         case comments
         /// アルバムの札（写真 64・2 行の字）
         case albums
-        /// 人のページとマイページの頭（顔 88 と右に数の3列、名前、「@ユーザー名」、ひとこと）。`mainAction` は幅いっぱいの
+        /// 人のページとマイページの頭（顔 88 と数の3列、名前、「@ユーザー名」、ひとこと）。`mainAction` は幅いっぱいの
         /// 「フォローする」の場所も取るか。下の札の行と格子は画面がそのまま出す（格子は `photoGrid`）
         case profile(mainAction: Bool)
     }
@@ -726,9 +726,10 @@ struct JPLoadingState: View {
     /// 本物の頭（`UserProfileView.header`）と同じ場所、同じ大きさ。読み終えても並びが動かない
     private func profile(mainAction: Bool) -> some View {
         VStack(alignment: .leading, spacing: JPSpace.s) {
-            HStack(alignment: .bottom, spacing: JPSpace.m) {
+            ProfileFaceRow {
                 Circle().fill(bone).frame(width: 88, height: 88)
-                HStack(spacing: JPSpace.xs) {
+            } stats: {
+                ProfileStatColumns {
                     ForEach(0..<3, id: \.self) { column in
                         VStack(alignment: .leading, spacing: 6) {
                             block(column == 1 ? 52 : 40, 18)
@@ -742,13 +743,13 @@ struct JPLoadingState: View {
                 block(148, 24)
                     .frame(height: 32)
                 block(132, 13)
-                block(260, 13)
             }
             if mainAction {
                 Capsule().fill(bone).frame(maxWidth: .infinity)
                     .frame(height: JPHeight.primaryButton)
                     .padding(.top, JPSpace.xxs)
             }
+            block(260, 13)
         }
         .padding(.horizontal, JPSpace.gutter)
         .padding(.vertical, JPSpace.xs)
@@ -773,7 +774,7 @@ struct JPLoadingState: View {
             ("JPLoadingState.cards", D.type { (v: V, w: CGFloat) in v.cards(width: w, height: w) }),
             ("JPLoadingState.comments", D.type { (v: V) in v.comments }),
             ("JPLoadingState.albums", D.type { (v: V) in v.albums }),
-            ("JPLoadingState.profile", D.type { (v: V) in v.profile }),
+            ("JPLoadingState.profile", D.type { (v: V, on: Bool) in v.profile(mainAction: on) }),
         ]
     }
 

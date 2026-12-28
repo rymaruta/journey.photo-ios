@@ -139,12 +139,19 @@ struct PaywallView: View {
 
     // MARK: - 値段と主ボタン
 
-    /// プランの札、知らせの1行、主ボタン。知らせは**主ボタンのすぐ上**（板 PaywallBuying。押した所で結果が読める）
+    /// プランの札、知らせの1行、主ボタン、自動更新の短い1行。知らせは**主ボタンのすぐ上**（板 PaywallBuying。押した所で結果が読める）
     private var purchaseArea: some View {
         VStack(spacing: JPSpace.s) {
             plans
             if let message { messageLine(message) }
             purchaseButton
+            Text(ProPaywallText.renewSummary)
+                .font(JPFont.caption)
+                .foregroundStyle(WebTheme.text3)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity)
+                .accessibilityIdentifier("paywall.renewSummary")
         }
     }
 

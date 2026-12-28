@@ -360,7 +360,7 @@ final class ScreenStatesTests: XCTestCase {
     func testUserProfileStates() throws {
         let user = try AppSources.code("Sources/JourneyPhoto/Features/Profile/UserProfileView.swift")
         assertInOrder(["if model.profile == nil && model.isLoading && model.errorMessage == nil {",
-                       "JPLoadingState(kind: .profile(mainAction: userId != auth.userId))", "} else {", "header"], in: user, "頭の骨格")
+                       "JPLoadingState(kind: .profile(", "} else {", "header"], in: user, "頭の骨格")
         assertInOrder(["let empty = UserProfileEmpty(isSelf: userId == auth.userId)",
                        "EmptyState(title: UserProfileEmpty.title, message: empty.message,",
                        "if empty.isSelf { TabRouter.shared.openPost(.photo) } else { TabRouter.shared.openSearch() }"],

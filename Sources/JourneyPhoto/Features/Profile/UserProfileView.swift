@@ -45,7 +45,6 @@ struct UserProfileView: View {
     /// 旅の記録・旅の棚の計算の控え（描き直しのたびに数え直さない・2026-10-28）
     @State private var travelMemo = OthersTravelMemo()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.dynamicTypeSize) private var typeSize
     /// カバー写真が出せたか（板 31。出せなければ帯を出さない）
     @State private var hasCover = false
     /// 中身が時計の下に入ったか（`ScrolledUnderClock`）
@@ -234,13 +233,14 @@ struct UserProfileView: View {
                         if model.profile == nil && model.isLoading && model.errorMessage == nil {
                             // 2026-11-12 判断（第2章「画面の状態とそろえ」）: 開き始めは**頭の形の灰**（顔 88・数・名前・「フォローする」）。
                             // 空の丸と名前の無い頭を出さない。下の札の行と格子の骨格はそのまま続く
-                            JPLoadingState(kind: .profile(mainAction: userId != auth.userId))
+                            JPLoadingState(kind: .profile(mainAction: ProfileLine.reservesFollow(
+                                viewerId: auth.userId, userId: userId, blocked: hidden.blockedUserIds)))
                         } else {
                             header.viewTypeBoundary()
                         }
                     }
                     if model.profile != nil {
-                        // 「A、B ほかN人がフォローしています」（案8。「フォローする」のすぐ下）
+                        // 「A、B ほかN人がフォローしています」（案8）
                         mutualRow
                         // 旅のトランク（訪れた場所の上）
                         theirTrunk.viewTypeBoundary()
@@ -461,7 +461,8 @@ struct UserProfileView: View {
     }
 
     /// 見出し（2026-12-28 の板 UserProfile。マイページと同じ並び）: 88pt のアイコン（黒い 4pt の縁）の右に数の3列、
-    /// その下に明朝 26 の名前、「@ユーザー名 居住地」、ひとことと自己紹介、曲。最後に幅いっぱいの「フォローする」。
+    /// その下に明朝 26 の名前、「@ユーザー名 居住地」、幅いっぱいの「フォローする」、ひとことと自己紹介、曲。
+    /// ボタンは自己紹介より上に置く（長い自己紹介で最初の画面の外へ押し出されない）。
     /// フォロワーとフォロー中の一覧へは数の札から開く
     private var header: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -482,17 +483,17 @@ struct UserProfileView: View {
                                                         home: model.profile?.homeLocation) {
                     ProfileHandleLine(line: line, showsPin: false)
                 }
-                // ひとことと自己紹介。**以前は自己紹介だけ**で、ひとことを出していなかった
-                // v2: 本文 15・text-2・行間 1.7
-                ForEach(ProfileLine.about(status: model.profile?.statusText,
-                                          bio: model.profile?.bio), id: \.self) { text in
-                    Text(text)
-                        .font(JPFont.body)
-                        .lineSpacing(6)
-                        .foregroundStyle(WebTheme.text2)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, JPSpace.xxs)
-                }
+            }
+            mainActions.viewTypeBoundary()
+            actionFailureBand
+            // ひとことと自己紹介。v2: 本文 15・text-2・行間 1.7
+            ForEach(ProfileLine.about(status: model.profile?.statusText,
+                                      bio: model.profile?.bio), id: \.self) { text in
+                Text(text)
+                    .font(JPFont.body)
+                    .lineSpacing(6)
+                    .foregroundStyle(WebTheme.text2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             // BGM（2026-12-15）: マイページと同じ曲の行（2曲以上は左右に払って切り替え・`ProfileBgmCarousel`）。
             // 前は人のページに出しておらず、編集で選んだ曲がほかの人には聴けなかった。公開プロフィールの口
@@ -500,28 +501,18 @@ struct UserProfileView: View {
             if let songs = model.profile?.bgmSongs, !songs.isEmpty, !PreviewSession.forcesNoSong {
                 ProfileBgmCarousel(songs: songs)
             }
-            mainActions.viewTypeBoundary()
-            actionFailureBand
         }
         .padding(.horizontal, ProfileV2.gutter)
         .padding(.top, hasCover ? -ProfileCover.avatarOverlap : 8)
     }
 
-    /// 顔の段: 顔の右に数の3列（顔の下端にそろえる）。アクセシビリティの大きさでは数を顔の下へ
-    @ViewBuilder
+    /// 顔の段（マイページと同じ `ProfileFaceRow`）
     private var faceRow: some View {
-        // 読めなかった間は数を出さない（下の断りの「もう一度」が先）
-        let showsCounts = model.profile != nil
-        if typeSize.isAccessibilitySize {
-            VStack(alignment: .leading, spacing: JPSpace.s) {
-                face
-                if showsCounts { counts }
-            }
-        } else {
-            HStack(alignment: .bottom, spacing: MyPageHeaderLayout.avatarStatsGap) {
-                face
-                if showsCounts { counts }
-            }
+        ProfileFaceRow {
+            face
+        } stats: {
+            // 読めなかった間は数を出さない（下の断りの「もう一度」が先）
+            if model.profile != nil { counts }
         }
     }
 
@@ -616,16 +607,10 @@ struct UserProfileView: View {
     /// 押せると赤字だけの行き止まりになる。
     /// フォロワー・フォロー中も写真と同じく、読み終えるまで出さず取れなければ「—」
     /// （以前は読み込み中に 0 と出ていた。マイページの `statValue` と同じ決まり）
-    @ViewBuilder
     private var counts: some View {
-        // アクセシビリティの大きさでは顔の下に縦に並ぶ（`faceRow`）。3列に割ると名前が切れる
-        if typeSize.isAccessibilitySize {
-            VStack(alignment: .leading, spacing: JPSpace.xs) { countCells }
-        } else {
-            HStack(alignment: .bottom, spacing: MyPageHeaderLayout.statColumnGap) {
-                countCells
-                if isBlocked { Color.clear.frame(maxWidth: .infinity, maxHeight: 0) }
-            }
+        ProfileStatColumns {
+            countCells
+            if isBlocked { Color.clear.frame(maxWidth: .infinity, maxHeight: 0) }
         }
     }
 

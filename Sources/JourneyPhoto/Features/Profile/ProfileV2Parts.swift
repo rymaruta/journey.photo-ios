@@ -85,6 +85,42 @@ struct ProfileStatCell: View {
     }
 }
 
+/// 顔の段（マイページと人のページ、読み込み中の骨組みで同じもの）。顔の右に数を置き、顔の下端にそろえる。
+/// 字を大きくしている人では、数がカバーの写真に掛からないよう顔の下へ（`MyPageHeaderLayout.statsBelowFace`）
+struct ProfileFaceRow<Face: View, Stats: View>: View {
+    @ViewBuilder let face: Face
+    @ViewBuilder let stats: Stats
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        if MyPageHeaderLayout.statsBelowFace(typeSize) {
+            VStack(alignment: .leading, spacing: JPSpace.s) {
+                face
+                stats
+            }
+        } else {
+            HStack(alignment: .bottom, spacing: MyPageHeaderLayout.avatarStatsGap) {
+                face
+                stats
+            }
+        }
+    }
+}
+
+/// 数の3列。アクセシビリティの大きさでは、3つに割ると名前が切れるので縦に並べる
+struct ProfileStatColumns<Cells: View>: View {
+    @ViewBuilder let cells: Cells
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: JPSpace.xs) { cells }
+        } else {
+            HStack(alignment: .bottom, spacing: MyPageHeaderLayout.statColumnGap) { cells }
+        }
+    }
+}
+
 /// 見出しの横の線のボタン（「プロフィールを編集」・板 v2 Components 01 の副ボタンの形）。
 /// 見た目は 36・透明の地に白 14% の縁（`WebTheme.line`）・13pt semibold。**当たりは 44**。
 /// 形は土台の `jpOutlineButton(.inline)`（2026-10-14 判断: 線の小ボタンを1つに寄せた）

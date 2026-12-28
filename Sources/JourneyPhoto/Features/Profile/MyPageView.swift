@@ -632,16 +632,17 @@ struct MyPageView: View {
     /// 顔の大きさは今までどおり、カバーがある人（額縁の人も）88pt・無い人 72pt
     private func header(_ profile: UserProfile) -> some View {
         VStack(alignment: .leading, spacing: JPSpace.s) {
-            HStack(alignment: .bottom, spacing: MyPageHeaderLayout.avatarStatsGap) {
+            ProfileFaceRow {
                 avatar(profile, side: bandShown ? ProfileCover.avatarSize : ProfileCover.compactAvatarSize)
                     .viewTypeBoundary()
                     // **板どおり黒の縁**（写真の上でも丸が割れない）。本人の色の輪は顔の中（`avatar` の `plain`）
                     .coverCutout(bandShown)
+            } stats: {
                 stats
                     .viewTypeBoundary()
                     // カバーが無い人は顔の段が右上の設定の丸と同じ高さに来る。丸の幅だけ右を空けて、
                     // 「フォロー中」を丸の下に潜らせない
-                    .padding(.trailing, MyPageHeaderLayout.statsTrailingReserve(coverBand: bandShown))
+                    .padding(.trailing, MyPageHeaderLayout.statsTrailingReserve(coverBand: bandShown || MyPageHeaderLayout.statsBelowFace(typeSize)))
             }
             VStack(alignment: .leading, spacing: JPSpace.xxs) {
                 HStack(alignment: .center, spacing: MyPageHeaderLayout.nameEditGap) {
@@ -818,9 +819,9 @@ struct MyPageView: View {
     private var nameTapSlack: CGFloat { max(0, (WebTheme.minTapTarget - nameLineHeight) / 2) }
 
     /// 数の並び（板 05c: 投稿・フォロワー・フォロー中の3列・数字（`JPFont.statNumber`）と名前）。
-    /// **顔の右**（`header` の顔の段・2026-10-30 owner #415）。列は残りの幅を三等分（間 8）し、押せる高さは 44pt
+    /// **顔の右**（`header` の顔の段・2026-10-30 owner #415。字を大きくしている人では顔の下）。列は残りの幅を三等分（間 8）し、押せる高さは 44pt
     private var stats: some View {
-        HStack(alignment: .bottom, spacing: MyPageHeaderLayout.statColumnGap) {
+        ProfileStatColumns {
             ProfileStatCell(value: ProfileLine.statValue(model.photoCount), label: L("投稿", "Posts"), unit: ProfileLine.postUnit)
             NavigationLink {
                 FollowListView(userId: model.profile?.userId ?? auth.userId ?? "", kind: .followers,
@@ -2251,6 +2252,10 @@ enum MyPageHeaderLayout {
     static let nameEditGap: CGFloat = JPSpace.s
     /// 名前の段の右端のボタンの字（読み上げは「プロフィールを編集」のまま）
     static var editTitle: String { L("編集", "Edit") }
+
+    /// 数を顔の下の段へ移すか。顔の右では、数はカバーの帯の下の 44pt（顔の下半分の横の黒い地）に収める。
+    /// 標準の字で 43pt なので、1段でも大きくすると写真に掛かる。カバーの有る無しで並びを変えない
+    nonisolated static func statsBelowFace(_ size: DynamicTypeSize) -> Bool { size > .large }
 
     /// 数の並びの右に空ける幅。**カバーが無い人だけ**、顔の段が右上の設定の丸（44pt）と
     /// 同じ高さに来るので、丸の幅だけ空ける。カバー（額縁を含む）がある人は丸が帯の上にあるので 0

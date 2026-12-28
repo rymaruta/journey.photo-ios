@@ -133,6 +133,12 @@ enum ProfileLine {
         viewerId == nil && !resolving && !userId.isEmpty && !blocked.contains(userId)
     }
 
+    /// 「フォローする」の場所を、プロフィールを読み終える前から取っておくか（骨組み）。
+    /// 自分とブロック中の人にはボタンが出ないと先に分かっているので取らない（読み終えて下が詰まらない）
+    static func reservesFollow(viewerId: String?, userId: String, blocked: Set<String>) -> Bool {
+        viewerId != userId && !blocked.contains(userId)
+    }
+
     /// ハイライトの列を作り直す鍵。**見られるかはフォローの状態で変わる**
     /// （本人とフォロワーだけ）ので、フォローを変えたら読み直す。
     /// `HighlightsRow` は `userId` が変わったときしか読み直さない
