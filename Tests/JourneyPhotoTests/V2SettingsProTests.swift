@@ -115,13 +115,41 @@ final class V2SettingsProTests: XCTestCase {
         XCTAssertEqual(SignInLayout.tileTilt, -4)
     }
 
+    /// 390×844 と 375×812 では、同意の画面が送らずに1画面へ入る（標準の字の大きさの見積もり。実際の高さは画面が測る）。
+    /// 行の高さ: 明朝 32 は 1.448 倍、システムは 15 が 18、13 が 16、12 が 15。折り返しは日本語の文を幅で割った行数
+    func testLegalGateFitsWithoutScrolling() {
+        let g = LegalGateLayout.self
+        for (size, bottom) in [(CGSize(width: 390, height: 844), CGFloat(34)), (CGSize(width: 375, height: 812), CGFloat(34))] {
+            let inner = size.width - 48
+            func lines(_ text: String, _ points: CGFloat, _ width: CGFloat) -> CGFloat { (CGFloat(text.count) * points / width).rounded(.up) }
+            func small(_ n: CGFloat) -> CGFloat { 16 * n + g.lineGap * (n - 1) }
+            let head = 27 + 8 + 94 + 6 + CGFloat(18)
+            let experiences = 3 * (18 + 2 + small(2)) + 16
+            let safety = 28 + 16 + 16 + small(lines(LegalGateText.zeroTolerance, 13, inner - 28)) + small(lines(LegalGateText.howToReport, 13, inner - 28))
+            let content = g.edge * 2 + head + experiences + safety + g.gap * 2
+            let dock = 8 + 15 * lines(LegalGateText.agreeNote, 12, inner) + 44 + g.agreeStyle.height + 8 + bottom
+            let visible = size.height - dock
+            // 見積もりが 1 割弱ずれても入る余裕を残す
+            XCTAssertGreaterThanOrEqual(visible - content, g.heroMin + 20, "\(size) で余裕が無い")
+            XCTAssertLessThanOrEqual(g.heroHeight(visible: visible, content: content) + content, visible)
+        }
+    }
+
+    /// 終わりまで送ったら、下の端のぼかしを消す
+    func testLegalGateFadeEndsAtTheBottom() {
+        XCTAssertFalse(LegalGateLayout.reachedEnd(bottom: 700, visible: 600))
+        XCTAssertTrue(LegalGateLayout.reachedEnd(bottom: 600.5, visible: 600))
+        XCTAssertTrue(LegalGateLayout.reachedEnd(bottom: 500, visible: 600), "全部見えているのにぼかす")
+        XCTAssertFalse(LegalGateLayout.reachedEnd(bottom: 500, visible: nil))
+    }
+
     func testLegalGate() throws {
         XCTAssertEqual(LegalGateLayout.agreeStyle, .primary)
         // 写真の帯は、送らずに全部が入るように残りの高さへ縮む（板 LegalGate・2026-12-29）
         XCTAssertEqual(LegalGateLayout.heroHeight(visible: 0, content: 0), 140, "測れる前は板の高さ")
         XCTAssertEqual(LegalGateLayout.heroHeight(visible: 760, content: 560), 140, "余っても高くしない")
         XCTAssertEqual(LegalGateLayout.heroHeight(visible: 680, content: 560), 120)
-        for content in stride(from: CGFloat(500), through: 592, by: 4) {
+        for content in stride(from: CGFloat(500), through: 608, by: 4) {
             XCTAssertLessThanOrEqual(LegalGateLayout.heroHeight(visible: 680, content: content) + content, 680, "送らないと全部が見えない")
         }
         XCTAssertEqual(LegalGateLayout.heroHeight(visible: 500, content: 560), 110, "入らない画面は送れるので、細い帯にしない")

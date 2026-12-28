@@ -108,12 +108,14 @@ struct GroupInviteView: View {
                         .jpPillButton(.outline, height: JPPillStyle.accent.height)
                 }
                 .buttonStyle(.plain)
+                .accessibilityValue(JPBusyLabel.spokenValue(isBusy: working == .decline))
                 .accessibilityIdentifier("group.invite.decline")
                 Button { Task { await join() } } label: {
                     JPBusyLabel(title: L("参加する", "Join"), isBusy: working == .join)
                         .jpPillButton(.accent)
                 }
                 .buttonStyle(.plain)
+                .accessibilityValue(JPBusyLabel.spokenValue(isBusy: working == .join))
                 .accessibilityIdentifier("group.invite.join")
             }
             .disabled(working != nil || connectivity.isOffline)

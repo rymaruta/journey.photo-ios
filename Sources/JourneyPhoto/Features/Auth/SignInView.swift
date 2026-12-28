@@ -17,8 +17,8 @@ enum GoogleButtonColors {
 /// 出口が無いと、その人はアカウントを作り直すしかなくなる。
 ///
 /// **形（板 SignIn・2026-12-29）**: 上に写真のタイル（4列×3段・-4°）、**ロゴと一言は写真の下の黒い地**（写真に字を重ねない）、
-/// その下に欄とボタン。白い塗りは主ボタン1つだけ（写真のある画面なので白・CLAUDE.md の owner の好み）で、
-/// Apple のボタンは黒い地に白い線
+/// その下に欄とボタン。主ボタンは白（写真のある画面・CLAUDE.md の owner の好み）で、
+/// Apple のボタンも白（Apple の決まり・`appleButton`）
 struct SignInView: View {
 
     var reason: String?
@@ -353,7 +353,8 @@ struct SignInView: View {
     /// 写真の下の黒い地に置く（2026-12-29・写真に字を重ねない）。一文は明朝 18（段の下限）
     ///
     /// **どの画面の大きさでも見出しと一文を出す**（2026-11-25 owner「タイトルとかも小さいし、サブタイトルも消えるの嫌だ」）。
-    /// 見出しの大きさは形で 32・28（`SignInLayout.Metrics.brand`・板 SignIn）
+    /// 見出しの大きさは形で 40・32・28（`SignInLayout.Metrics.brand`）。板 SignIn は 32 だが、入る画面では owner の
+    /// 「ロゴが小さい」（2026-11-25）を取って 40 のまま
     private var brand: some View {
         VStack(alignment: .leading, spacing: SignInLayout.brandGap) {
             AppLogo(size: .points(metrics.brand))
@@ -649,8 +650,8 @@ struct SignInView: View {
     /// 押す回数は Apple が2回（ボタン → Face ID）、Google が2〜3回（ボタン → アカウントを選ぶ（→ 続ける））。
     ///
     /// 🔴 **Apple の標準のボタン（`SignInWithAppleButton`）をそのまま使う**（審査指針 4.8・Apple の HIG。
-    /// 形・字・印を作り替えない）。Apple の黒の形（`.black`）を、黒い地で形が分かるように白い線で囲む（板 SignIn・2026-12-29。
-    /// 白い塗りは主ボタン1つにする）。**Apple がいちばん上、Google と同じ幅と高さ**
+    /// 形・字・印を作り替えない）。黒地なので白の形。**板 SignIn の「黒い地に白い線」にはしない**——Apple の決まりは、
+    /// 黒を「don't use it on black or dark backgrounds」、白を「Use this style on dark backgrounds」と言う（2026-12-28 に確認）。**Apple がいちばん上、Google と同じ幅と高さ**
     /// （小さい画面 46、ほか 50・模型 NL2x）、角はカプセル。登録の側では「Apple で登録」の字にする（押した後の流れは同じ）。
     ///
     /// 置き場所（2026-11-23 判断・模型 NL2x の案）: 欄の上。前は答えが来てから出るので、出たときにメールの欄が約 150pt
@@ -733,11 +734,10 @@ struct SignInView: View {
         } onCompletion: { result in
             Task { await finishApple(result) }
         }
-        .signInWithAppleButtonStyle(.black)
+        .signInWithAppleButtonStyle(.white)
         .frame(maxWidth: .infinity)
         .frame(height: metrics.external)
         .clipShape(Capsule())
-        .overlay(Capsule().strokeBorder(Color.white, lineWidth: JPStroke.hairline).allowsHitTesting(false))
         // 🔴 シートを開いている間も止める（続けて押して頼みを2つ開かない）
         .disabled(auth.isWorking || appleNonce != nil)
         .opacity(auth.isWorking || appleNonce != nil ? 0.4 : 1)
@@ -753,7 +753,7 @@ struct SignInView: View {
     /// 地 #131314・縁 #8E918F・字 #E3E3E3、左に Google の正式な「G」の印（色を変えない・`GoogleG` の素材）。
     /// 形は Apple のボタンにそろえて高さ 50・カプセル（Google の決まりは角の丸い形を許す）。字はシステムの中太
     /// （2026-11-23 判断: 板の決まり「本文はシステム」。Google は Roboto を勧めるが必須ではない）。
-    /// Apple のボタンと同じく、黒い地に線の形
+    /// 板の黒地に置いて浮かない色で、白の Apple のボタンより一段控えめに見える
     private var googleButton: some View {
         Button {
             Task { await startGoogle() }
@@ -1752,7 +1752,7 @@ enum SignInLayout {
     static let compactTypeLimit: DynamicTypeSize = .xxxLarge
 
     /// 4つの形（2026-11-23・模型 NL2x の案と owner「スクロールしないといけないのが嫌だ」）。
-    /// - `regular`: 390×844 以上の寸法（Apple と Google 50、欄 50、主ボタン 52、間 12、見出し 32）
+    /// - `regular`: 390×844 以上の寸法（Apple と Google 50、欄 50、主ボタン 52、間 12、見出し 40）
     /// - `compact`: 375×667 の寸法（46、44、48、間 10、見出し 32）
     /// - `tight`: シートの見出しや上の一文で `compact` でも入らないとき、欄の名前の行と「またはメールアドレスで」の線を消し、間 8、見出し 28
     /// - `paired`: `tight` では写真が細い帯になるとき（375×667）、Apple と Google を横に並べる（板 SignIn の小さい画面）
@@ -1779,7 +1779,7 @@ enum SignInLayout {
     static func metrics(_ density: Density) -> Metrics {
         switch density {
         case .regular:
-            return Metrics(external: 50, externalGap: 10, field: 50, primary: 52, gap: 12, brand: 32,
+            return Metrics(external: 50, externalGap: 10, field: 50, primary: 52, gap: 12, brand: 40,
                            fieldLabels: true, orLine: true, externalSideBySide: false)
         case .compact:
             return Metrics(external: 46, externalGap: 8, field: 44, primary: 48, gap: 10, brand: 32,
@@ -1798,7 +1798,7 @@ enum SignInLayout {
                            forgot: CGFloat(44), error: CGFloat(36), orLine: CGFloat(18), reason: CGFloat(20))
 
     /// 見出しと一文の高さの見積もり: 見出しの行（New York Bold の行の高さ ≈ 字の 1.2 倍）＋間＋一文（明朝 18 の行 ≈ 30）。
-    /// 32 なら 73、28 なら 68
+    /// 40 なら 82、32 なら 73、28 なら 68
     static func brandHeight(_ density: Density) -> CGFloat {
         (CGFloat(metrics(density).brand) * 1.2).rounded(.up) + brandGap + 30
     }

@@ -132,8 +132,11 @@ final class SearchJumpChipsTests: XCTestCase {
 
     // MARK: - 今いる所のチップ
 
-    /// 「今いる所」の札にはチェックの印を付けない（選び取る札だけ）
+    /// 「今いる所」の札は字の下の線、選び取る札はチェックで見せる
     func testPlaceChipHasNoCheckmark() {
+        XCTAssertTrue(PillChip.showsUnderline(selected: true, marksPlace: true), "今いる所の印が色だけ")
+        XCTAssertFalse(PillChip.showsUnderline(selected: false, marksPlace: true))
+        XCTAssertFalse(PillChip.showsUnderline(selected: true, marksPlace: false), "選び取る札はチェックで見せる")
         XCTAssertFalse(PillChip.showsCheckmark(selected: true, removable: false, marksPlace: true), "今いる所の札にチェックを付けている")
         XCTAssertTrue(PillChip.showsCheckmark(selected: true, removable: false, marksPlace: false))
         XCTAssertFalse(PillChip.showsCheckmark(selected: true, removable: true, marksPlace: false), "外せる札は × で見せる")

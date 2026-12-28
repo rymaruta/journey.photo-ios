@@ -19,6 +19,8 @@ struct LegalGateView: View {
     private let heroAsset = LegalGateLayout.heroAsset()
     /// 写真の下の中身の高さ（写真の帯の高さを決める）
     @State private var contentHeight: CGFloat = 0
+    /// 終わりまで見えているか（下の端のぼかしを消す）。ぼかしは重ねるだけで並びを変えないので、描き直しは続かない
+    @State private var reachedEnd = true
 
     var body: some View {
         GeometryReader { geo in
@@ -30,14 +32,18 @@ struct LegalGateView: View {
                     heroImage(height: hero)
                     content
                         .padding(.horizontal, JPSpace.xl)
-                        .padding(.vertical, JPSpace.m)
+                        .padding(.vertical, LegalGateLayout.edge)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
                 }
+                .onGeometryChange(for: Bool.self) { proxy in
+                    LegalGateLayout.reachedEnd(bottom: proxy.frame(in: .scrollView).maxY,
+                                               visible: proxy.bounds(of: .scrollView)?.height)
+                } action: { reachedEnd = $0 }
             }
             .ignoresSafeArea(edges: .top)
             .overlay(alignment: .bottom) {
-                if hero + contentHeight > visible + 1 { moreFade }
+                if !reachedEnd { moreFade }
             }
         }
         .background(WebTheme.background, ignoresSafeAreaEdges: .all)
@@ -46,8 +52,8 @@ struct LegalGateView: View {
 
     /// 写真の下の中身。大きな文字では注記とリンクもここに入れて送る（下に留めると、画面のほとんどを取る）
     private var content: some View {
-        VStack(alignment: .leading, spacing: JPSpace.m) {
-            VStack(alignment: .leading, spacing: JPSpace.s) {
+        VStack(alignment: .leading, spacing: LegalGateLayout.gap) {
+            VStack(alignment: .leading, spacing: JPSpace.xs) {
                 AppLogo()
                 heading
             }
@@ -109,7 +115,7 @@ struct LegalGateView: View {
                 .background(WebTheme.sheet, in: RoundedRectangle(cornerRadius: JPRadius.s)).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(JPFont.bodyEmphasis).foregroundStyle(WebTheme.text)
-                Text(detail).font(JPFont.footnote).lineSpacing(4).foregroundStyle(WebTheme.text2).fixedSize(horizontal: false, vertical: true)
+                Text(detail).font(JPFont.footnote).lineSpacing(LegalGateLayout.lineGap).foregroundStyle(WebTheme.text2).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -121,10 +127,10 @@ struct LegalGateView: View {
             // 2026-11-25 判断（審査 1.2 の差し戻し・札 #604）: 「一切許さない」と「消す・止める」を先に、太い白の字で言う。
             // 前は「認めません」だけで、審査で「不適切な内容と嫌がらせを許さないと規約に明記して」と言われた
             Text(LegalGateText.zeroTolerance)
-                .font(JPFont.footnote.weight(.semibold)).lineSpacing(4).foregroundStyle(WebTheme.text).fixedSize(horizontal: false, vertical: true)
+                .font(JPFont.footnote.weight(.semibold)).lineSpacing(LegalGateLayout.lineGap).foregroundStyle(WebTheme.text).fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("legal.zeroTolerance")
             Text(LegalGateText.howToReport)
-                .font(JPFont.footnote).lineSpacing(4).foregroundStyle(WebTheme.text2).fixedSize(horizontal: false, vertical: true)
+                .font(JPFont.footnote).lineSpacing(LegalGateLayout.lineGap).foregroundStyle(WebTheme.text2).fixedSize(horizontal: false, vertical: true)
         }.padding(14)
         // 板 v2 の札（surface-1・白 8% の縁・角 14）
         .background(WebTheme.card, in: RoundedRectangle(cornerRadius: JPRadius.m))
@@ -177,7 +183,11 @@ enum LegalGateLayout {
     /// 写真の帯の高さ（板: 140、小さい画面 110）と、1画面に収めるために縮めてよい下限
     static let heroMax: CGFloat = 140
     static let heroScrolling: CGFloat = 110
-    static let heroMin: CGFloat = 88
+    static let heroMin: CGFloat = 72
+    /// 中身の上下の端、まとまりの間、字の行間。390×844 と 375×812 で送らずに入る値（字は 12 以上、当たりは 44 のまま）
+    static let edge: CGFloat = 12
+    static let gap: CGFloat = 14
+    static let lineGap: CGFloat = 2
 
     /// 写真の帯の高さ。見えている高さから中身を引いた残りに合わせて `heroMin`〜`heroMax` で縮める（送らずに全部を見せる）。
     /// 下限でも入らない（小さい画面・大きな文字）ときは送れるので、縮めずに `heroScrolling`。まだ測れていない（0）ときは板の 140
@@ -185,6 +195,12 @@ enum LegalGateLayout {
         guard visible > 0, content > 0 else { return heroMax }
         let rest = visible - content
         return rest < heroMin ? heroScrolling : min(heroMax, rest)
+    }
+
+    /// 中身の終わりが、見えている所に入っているか。測れないときは続きがあるとみなす
+    nonisolated static func reachedEnd(bottom: CGFloat, visible: CGFloat?) -> Bool {
+        guard let visible else { return false }
+        return bottom <= visible + 1
     }
 
     /// 約束の印の箱（v2: 36・v1 は 44）。飾りなので押せない（44 の決まりの外）

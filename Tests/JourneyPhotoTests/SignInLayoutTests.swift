@@ -255,7 +255,7 @@ final class SignInLayoutTests: XCTestCase {
     /// 模型 NL2x の寸法（見出しは 2026-11-25 owner「タイトルとかも小さい」で 40・32・28）
     func testMetricsMatchMock() {
         XCTAssertEqual(SignInLayout.metrics(.regular),
-                       .init(external: 50, externalGap: 10, field: 50, primary: 52, gap: 12, brand: 32,
+                       .init(external: 50, externalGap: 10, field: 50, primary: 52, gap: 12, brand: 40,
                              fieldLabels: true, orLine: true, externalSideBySide: false))
         XCTAssertEqual(SignInLayout.metrics(.compact),
                        .init(external: 46, externalGap: 8, field: 44, primary: 48, gap: 10, brand: 32,
@@ -278,7 +278,7 @@ final class SignInLayoutTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(SignInLayout.metrics(density).brand, 28, "見出しが小さい（\(density)）")
             XCTAssertGreaterThanOrEqual(SignInLayout.brandHeight(density), 28 + 30, "見積もりに一文の分が無い（\(density)）")
         }
-        XCTAssertEqual(SignInLayout.brandHeight(.regular), 73)
+        XCTAssertEqual(SignInLayout.brandHeight(.regular), 82)
         let view = try AppSources.text("Sources/JourneyPhoto/Features/Auth/SignInView.swift")
         let brand = try slice(view, from: "private var brand: some View", to: "/// いまの形。")
         XCTAssertTrue(brand.contains("Text(Labels.Brand.tagline)"), "一文が無い")

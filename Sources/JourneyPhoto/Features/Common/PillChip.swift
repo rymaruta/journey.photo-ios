@@ -22,7 +22,8 @@ struct PillChip: View {
     /// 押すと外れる札（探すの「こう読みました」・札 #623・2026-11-15 判断）。選んだ見た目のまま、
     /// チェックの代わりに右に × を置く（押す前に「外れる」と分かる形）
     var removable = false
-    /// **今いる所の印**（段へ飛ぶチップ・2026-12-04）。押して選び取る札ではないのでチェックは付けず、太さと縁と読み上げで伝える
+    /// **今いる所の印**（段へ飛ぶチップ・2026-12-04）。押して選び取る札ではないのでチェックは付けず、
+    /// 字の下の線で見せる（色だけで伝えない。幅が変わらないので、流しても列が動かない）
     var marksPlace: Bool
     let action: () -> Void
 
@@ -30,6 +31,9 @@ struct PillChip: View {
     nonisolated static func showsCheckmark(selected: Bool, removable: Bool, marksPlace: Bool) -> Bool {
         selected && !removable && !marksPlace
     }
+
+    /// 字の下に線を引くか（「今いる所」の札だけ）
+    nonisolated static func showsUnderline(selected: Bool, marksPlace: Bool) -> Bool { selected && marksPlace }
 
     /// 見た目の札の高さ（板の chip 34。土台の `JPHeight` に無いのでここに持つ）
     nonisolated static let height: CGFloat = 34
@@ -59,6 +63,11 @@ struct PillChip: View {
                 Text(title)
                     .font(JPFont.footnote.weight(selected ? .semibold : .regular))
                     .lineLimit(1)
+                    .overlay(alignment: .bottom) {
+                        if Self.showsUnderline(selected: selected, marksPlace: marksPlace) {
+                            Capsule().fill(WebTheme.accent).frame(height: 2).offset(y: 4)
+                        }
+                    }
                 if let label = countText ?? count.map({ "\($0)" }) {
                     Text(label)
                         .font(JPFont.number(JPTypeScale.footnote, weight: .regular, relativeTo: .footnote))
