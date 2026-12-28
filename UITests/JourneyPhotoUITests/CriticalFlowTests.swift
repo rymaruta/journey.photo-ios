@@ -1868,10 +1868,12 @@ final class CriticalFlowTests: JPUITestCase {
             _ = signOutToForm(app)
             readScreen(mode, round, "押す前")
             tab(app, 1)
-            for wait in [1.0, 3, 8] {
-                _ = XCTWaiter().wait(for: [XCTestExpectation(description: "少し待つ")], timeout: wait)
-                readScreen(mode, round, "押して+\(wait)")
-            }
+            _ = XCTWaiter().wait(for: [XCTestExpectation(description: "少し待つ")], timeout: 1)
+            readScreen(mode, round, "押して+1")
+            _ = XCTWaiter().wait(for: [XCTestExpectation(description: "少し待つ")], timeout: 3)
+            readScreen(mode, round, "押して+4")
+            _ = XCTWaiter().wait(for: [XCTestExpectation(description: "少し待つ")], timeout: 8)
+            readScreen(mode, round, "押して+12")
             let began = Date()
             let title = app.staticTexts["search.title"].firstMatch.exists
             print("measured [stack-reset] \(mode)#\(round) search.title=\(title) かかった \(Int(Date().timeIntervalSince(began) * 1000))ms")
