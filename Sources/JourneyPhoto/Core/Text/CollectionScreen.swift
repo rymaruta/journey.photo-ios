@@ -2,7 +2,7 @@ import Foundation
 
 /// タグ・色・機材・いまの季節の写真（板 12）の、画面を持たない部分。
 ///
-/// 見出しの小さい字・先頭の大きい1枚の文字・シェアで配るもの。
+/// 見出しの小さい字・シェアで配るもの。
 /// どの入口から来ても同じ形にする（`CollectionPhotosScreen`）。
 enum CollectionScreen {
 
@@ -28,23 +28,6 @@ enum CollectionScreen {
         // 英語は1枚のとき単数形（地図の `photoCountLabel` を使い回す・2026-10-07）
         let counted = PhotoMapViewModel.photoCountLabel(count)
         return extra.isEmpty ? counted : "\(counted)\u{2002}\(extra)"
-    }
-
-    /// 先頭の大きい1枚に載せる大きい字（板 12 の「[撮影地]」）。
-    /// **撮影地が無ければ題**、どちらも無ければ出さない（空の帯を作らない）
-    static func leadHeadline(_ photo: Photo) -> String? {
-        let place = (photo.location ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        // 画面に出す形（郵便番号・通り・国を落とす・`LocationMatch.display`。画面写真 20b）
-        if !place.isEmpty { return LocationMatch.display(place) }
-        let title = photo.displayTitle
-        return title.isEmpty ? nil : title
-    }
-
-    /// 先頭の1枚の「@投稿者」。**写真に添えられた名前があるときだけ**
-    /// ——代わりの言葉（「ユーザー」）に @ を付けて人の名前のように見せない
-    static func leadAuthor(_ photo: Photo) -> String? {
-        let name = (photo.displayName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        return name.isEmpty ? nil : "@\(name)"
     }
 
     /// その集約の Web のページ。**撮影地だけ**——`/location/<スラッグ>` は

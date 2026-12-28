@@ -85,7 +85,7 @@ struct FavoritesView: View {
             } else {
                 // 公開一覧から引き当てた写真だけ個別ページが在る（`LikedPhotos.fromPublicFeed`）
                 let isPublic = LikedPhotos.fromPublicFeed(hidden.visible(screen.shown.feed))
-                // 板 v2 Favorites: 先頭を大きな1枚に（題は写真の上に白・写真の上は白だけ）
+                // 板 v2 Favorites: 先頭を大きな1枚に
                 if let first = photos.first {
                     PhotoZoomLink(photo: first) {
                         PhotoDetailView(photo: first, fromPublicFeed: isPublic(first), context: photos)
@@ -174,7 +174,7 @@ struct FavoritesView: View {
         .padding(.top, JPSpace.xs)
     }
 
-    /// 先頭の大きな1枚（板 v2 Favorites: 高さ 280・下 120pt を黒 70% へ・左下に明朝 20 の題と撮影地）
+    /// 先頭の大きな1枚（板 v2 Favorites: 高さ 280）。題と撮影地は重ねない（2026-12-28 owner・開いた先で読める）
     private func hero(_ photo: Photo) -> some View {
         Color.clear
             .frame(maxWidth: .infinity)
@@ -188,33 +188,6 @@ struct FavoritesView: View {
             }
             .background(WebTheme.card)
             .clipped()
-            .overlay(alignment: .bottom) {
-                LinearGradient(colors: [Color.black.opacity(0), Color.black.opacity(0.7)],
-                               startPoint: .top, endPoint: .bottom)
-                    .frame(height: 120)
-                    .allowsHitTesting(false)
-            }
-            .overlay(alignment: .bottomLeading) {
-                VStack(alignment: .leading, spacing: 2) {
-                    if !photo.displayTitle.isEmpty {
-                        Text(photo.displayTitle)
-                            .font(JPFont.stateTitle)
-                            .lineLimit(2)
-                    }
-                    let place = LocationMatch.display(photo.location)
-                    if !place.isEmpty {
-                        Text(place)
-                            .font(JPFont.footnote)
-                            .opacity(0.88)
-                            .lineLimit(1)
-                    }
-                }
-                // 写真の上は白だけ（CLAUDE.md）
-                .foregroundStyle(Color.white)
-                .padding(.horizontal, ProfileV2.gutter)
-                .padding(.bottom, 14)
-                .accessibilityHidden(true)
-            }
             .contentShape(Rectangle())
     }
 

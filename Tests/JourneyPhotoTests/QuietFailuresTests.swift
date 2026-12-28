@@ -135,7 +135,7 @@ final class QuietFailuresTests: XCTestCase {
 
     func testHomeLargeTileIsDownsampled() throws {
         let view = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/HomeMosaic.swift")
-        let tile = slice(view, from: "struct HomeFeedTile: View {", to: ".overlay(alignment: .bottomLeading) { caption }")
+        let tile = slice(view, from: "struct HomeFeedTile: View {", to: ".overlay(alignment: .topLeading) { firstPostMark }")
         XCTAssertTrue(tile.contains("DownsampledRemoteImage(url: photo.detailImageURL, contentMode: .fill"),
                       "大きい枠を原寸で読んでいる")
         XCTAssertTrue(tile.contains("aspectRatio: photo.aspectRatio"), "縦横比を渡さないと縦長の写真がぼやける")
