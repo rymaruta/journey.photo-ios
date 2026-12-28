@@ -361,7 +361,8 @@ struct PhotoMapView: View {
         // 札から開く行きたい場所と旅行プランのシート（板 18c）。中で開いた写真でブロックした回も、閉じたときに落とす
         .sheet(item: $wishSheet, onDismiss: { if needsDrop { dropHidden() } }) { tab in
             MapWishlistSheet(initialTab: tab, keys: wishlist.spotIds, photos: model.photos,
-                             officialSpots: model.officialSpots, photosKnown: model.photosKnown, plans: tripPlans,
+                             spotIndex: WishSpotIndex(spots: model.officialSpots, isCurrent: model.officialSpotsAreCurrent),
+                             photosKnown: model.photosKnown, plans: tripPlans,
                              here: .init(ask: { refreshHere() },
                                          read: { SavedSpotsNearest.here(hereFix, finding: findingHere, now: Date()) }))
         }

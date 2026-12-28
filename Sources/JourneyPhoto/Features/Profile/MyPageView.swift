@@ -12,11 +12,13 @@ struct MyPageView: View {
     @EnvironmentObject private var environment: AppEnvironment
     @ToastSender private var toasts
     @StateObject private var model = MyPageViewModel()
-    /// 「行きたい」の台帳のスポットの名前を引く索引（`app/data/spots.json`）。
-    /// 取れなければ空——鍵のぶんは slug から起こした名前で行だけ出す
     /// 引き下げ・「もう一度試す」の読み直しの最中（重ねて走らせない）
     @State private var isReloading = false
-    @State private var officialSpots: [OfficialSpot] = []
+    /// 「行きたい」の観光スポットの名前を引く索引と、その読み具合（札 #1108）
+    @State private var spotIndex = WishSpotIndex()
+    /// 引き下げ、「もう一度試す」の回数（索引を読み直す合図）
+    @State private var spotAttempt = 0
+    private var officialSpots: [OfficialSpot] { spotIndex.spots }
     /// 保存した写真を引き当てる先のうち**公開一覧**。もう一方の自分の写真は
     /// `model.photos`（`myPhotos()`・`PhotoPools` と同じ口）。公開一覧が無いと
     /// **他人の写真の保存が一度も出ない**
@@ -207,11 +209,14 @@ struct MyPageView: View {
                 Task { await trunkAvailability.refresh(userId: auth.userId, service: environment.trunk, force: true) }
             }
         }
-        // 「行きたい」のスポットの名前を引く索引。**取れなくても行は出る**
-        .task(id: auth.userId) {
+        // 「行きたい」のスポットの名前を引く索引（足りていれば読まない・`WishSpotIndex.load`）
+        .task(id: SpotReadKey(userId: auth.userId, keys: wishIds, attempt: spotAttempt)) {
             guard auth.userId != nil else { return }
             PerfRecorder.shared.event("mypage.spotIndex>")
-            officialSpots = (try? await environment.spots.fetchIndex()) ?? officialSpots
+            let service = environment.spots
+            await WishSpotIndex.load(keys: wishIds, from: spotIndex,
+                                     read: { try await service.readIndex(waitsForLatest: $0) },
+                                     apply: { spotIndex.apply($0) })
             PerfRecorder.shared.event("mypage.spotIndex<")
         }
         // 「行きたい」のスポットの詳細（行の写真・地図の札）。分けた置き場の索引だけの行のときだけ読む
@@ -221,8 +226,14 @@ struct MyPageView: View {
             guard !needs.isEmpty else { return }
             let merged = await environment.spots.withDetails(officialSpots, for: needs)
             guard !Task.isCancelled else { return }
-            officialSpots = merged
+            spotIndex.spots = merged
         }
+    }
+
+    private struct SpotReadKey: Equatable {
+        let userId: String?
+        let keys: Set<String>
+        let attempt: Int
     }
 
     /// 出入りの段
@@ -576,6 +587,7 @@ struct MyPageView: View {
         guard !isReloading else { return }
         isReloading = true
         defer { isReloading = false }
+        spotAttempt += 1
         await model.load(for: auth.userId)
         // 保存した写真の引き当て先（公開一覧）も読み直す。保存の ID は
         // **端末の控えを写すだけ**で、サーバーには聞き直さない——保存の一覧の
@@ -1016,11 +1028,12 @@ struct MyPageView: View {
     /// **公開一覧の読み込みの失敗**で決める（件数の食い違いでは決めない）
     private var wishlistState: ProfileSections.WishlistState {
         let pool = tabMemo.wishlistPool(own: model.photos, feed: feed, hidden: dropped)
-        let shown = tabMemo.wantedPlaces(keys: wishIds, pool: pool).count
-            + tabMemo.officialWishRows(keys: wishIds, index: officialSpots).count
+        let official = tabMemo.officialWishRows(keys: wishIds, index: spotIndex)
+        let shown = tabMemo.wantedPlaces(keys: wishIds, pool: pool).count + official.rows.count
         // 読み直しのたびに輪へ戻さない（一度読めたら「読めた」）
         return ProfileSections.wishlist(wantedCount: shown, savedIdCount: wishIds.count,
-                                        loaded: feedLoaded && model.hasLoadedPhotos, sourceFailed: wishlistSourceFailed)
+                                        loaded: feedLoaded && model.hasLoadedPhotos, sourceFailed: wishlistSourceFailed,
+                                        spots: official.phase)
     }
 
     /// 行きたい場所（モック2）。**サーバーの一覧の控え**（`WishlistStore`・`/user/spots`）。
@@ -1046,9 +1059,10 @@ struct MyPageView: View {
             : wanted.count
         let sourceFailed = wishlistSourceFailed
         // 台帳の撮影スポット（`SPOT-<slug>`）。索引と突き合わせて名前を引く。
-        // **索引が無くても行は出す**（`OfficialWishlist`）——スポットの画面で
-        // 押した直後に「まだありません」と言わない
-        let officialRows = tabMemo.officialWishRows(keys: wishIds, index: officialSpots)
+        // 名前がまだ分からない場所は行にせず、読んでいるか読めなかったかを言う（`WishSpotIndex`）
+        let official = tabMemo.officialWishRows(keys: wishIds, index: spotIndex)
+        let officialRows = official.rows
+        let spotBand = WishSpotIndexBand(phase: official.phase, hasSpots: !officialSpots.isEmpty) { spotAttempt += 1 }
         // 行きたい場所に行けた（札 #710 の案1）: 自分の写真と鍵を毎回突き合わせて導く（保存しない）
         let visits = tabMemo.wishVisits(keys: wishIds, mine: model.photos, spots: officialSpots)
         VStack(alignment: .leading, spacing: 10) {
@@ -1059,8 +1073,8 @@ struct MyPageView: View {
                     .padding(.horizontal, ProfileV2.gutter)
             case .couldNotLoad:
                 // 2026-11-30 判断: 文は下の「もう一度試す」と合わせる（前は「引き下げて読み直してください」）。形は古いまま
-                ErrorBanner(message: Labels.Common.loadFailedCheckConnection,
-                            isBusy: isReloading, look: .classic) {
+                ErrorBanner(message: official.phase == .current ? Labels.Common.loadFailedCheckConnection : WishSpotIndexText.failedMessage,
+                            isBusy: isReloading || official.phase == .retrying, look: .classic) {
                     Task { await reloadAll() }
                 }
             case .empty:
@@ -1087,21 +1101,24 @@ struct MyPageView: View {
                 wishlistMapLink(SavedSpotsMap.split(places: wanted, officialRows: officialRows),
                                 pool: pool,
                                 photosKnown: !sourceFailed && feedLoaded && model.hasLoadedPhotos,
-                                progress: WishVisit.progress(visited: visits.count, total: wanted.count + officialRows.count))
+                                // 伏せた場所があるうちは、行けた数を決められない
+                                progress: official.withheld > 0 ? nil
+                                    : WishVisit.progress(visited: visits.count, total: wanted.count + officialRows.count),
+                                withheld: official.withheld, spotBand: spotBand)
                     // 前から行っていた場所は、次の投稿で「行けました」と言わない（`WishVisitMemory`）
                     .task(id: visits.keys.sorted()) { WishVisitMemory().note(visits.keys, for: auth.userId) }
-                // 公開一覧の失敗のときだけ（自分の写真の失敗は上の一行が既に言う）
-                if ProfileSections.wishlistPartlyMissing(shownCount: reachable + officialRows.count,
-                                                         savedIdCount: wishIds.count,
-                                                         sourceFailed: feedFailed) {
+                // 公開一覧の失敗（自分の写真の失敗は上の一行が既に言う）か、観光スポットを読めていないとき
+                if let note = ProfileSections.wishlistPartlyMissing(shownCount: reachable + officialRows.count + official.withheld,
+                                                                    savedIdCount: wishIds.count, sourceFailed: feedFailed)
+                    ? L("一部の場所を読み込めませんでした。引き下げて読み直してください", "Some places couldn't be loaded. Pull to refresh.")
+                    : spotBand.title {
                     HStack(spacing: 8) {
-                        Text(L("一部の場所を読み込めませんでした。引き下げて読み直してください",
-                               "Some places couldn't be loaded. Pull to refresh."))
+                        Text(note)
                             .font(.footnote)
-                            .foregroundStyle(WebTheme.danger)
+                            .foregroundStyle(official.phase == .catchingUp && !feedFailed ? WebTheme.text2 : WebTheme.danger)
                         Spacer(minLength: 0)
                         // 引き下げを知らない人にも出口を（2026-10-02 の調査）
-                        RetryButton(isBusy: isReloading, compact: true) { Task { await reloadAll() } }
+                        RetryButton(isBusy: isReloading || spotBand.isBusy, compact: true) { Task { await reloadAll() } }
                     }
                     .padding(.horizontal, ProfileV2.gutter)
                 }
@@ -1183,10 +1200,10 @@ struct MyPageView: View {
     /// min-height 44」）。黒地の上の手がかりなので真鍮（owner の好み「デザインの箇所は白より真鍮」）。
     /// 件数は数なので白（数は合図ではない・CLAUDE.md の実例）
     private func wishlistMapLink(_ split: SavedSpotsMap.Split, pool: [Photo], photosKnown: Bool,
-                                 progress: String? = nil) -> some View {
+                                 progress: String? = nil, withheld: Int = 0, spotBand: WishSpotIndexBand? = nil) -> some View {
         HStack(spacing: JPSpace.s) {
             // v2 WishlistTab: 節の見出しは眉（真鍮＋消える線）。見出しの読み上げは部品が付ける
-            JPEyebrowLine(L("すべての行きたい場所\u{2002}\(split.count)", "All places\u{2002}\(split.count)"))
+            JPEyebrowLine(L("すべての行きたい場所\u{2002}\(split.count + withheld)", "All places\u{2002}\(split.count + withheld)"))
             // 行けた数（札 #710 の案1）。数は合図ではないので白の濃淡（text3）・等幅の数字。順位や目標は言わない
             if let progress {
                 Text(progress)
@@ -1198,7 +1215,7 @@ struct MyPageView: View {
             }
             NavigationLink {
                 SavedSpotsMapView(split: split, officialSpots: officialSpots, photos: pool,
-                                  photosKnown: photosKnown)
+                                  photosKnown: photosKnown, spotBand: spotBand)
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "map")

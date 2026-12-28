@@ -87,6 +87,7 @@ enum ProfileSections {
     ///   - savedIdCount: 控え（`WishlistStore`）が持っている鍵の数
     ///   - loaded: 引き当て先（公開一覧）を読み終えたか
     ///   - sourceFailed: 引き当て先（公開一覧）の最後の読み込みが失敗したか
+    ///   - spots: 名前がまだ分からない観光スポットの読み具合（`WishSpotIndex.Listing.phase`。無ければ `.current`）
     ///
     /// 🔴 **「まだ無い」と「取れていない」を分ける。** 入れた覚えがあるのに
     /// 「まだありません」と出ると、消えたように見える。
@@ -96,12 +97,13 @@ enum ProfileSections {
     /// 上げていない人（地点0件）は、公開一覧が取れていても「写真の一覧を取れません
     /// でした」と出ていた。逆に自分の写真が1枚でもあれば、公開一覧が取れていなくても
     /// 「まだありません」と言っていた
-    static func wishlist(wantedCount: Int, savedIdCount: Int,
-                         loaded: Bool, sourceFailed: Bool) -> WishlistState {
+    static func wishlist(wantedCount: Int, savedIdCount: Int, loaded: Bool, sourceFailed: Bool,
+                         spots: WishSpotIndex.Phase = .current) -> WishlistState {
+        if spots == .firstRead { return .loading }
         if wantedCount > 0 { return .list }
         guard savedIdCount > 0 else { return .empty }
-        if sourceFailed { return .couldNotLoad }
-        if !loaded { return .loading }
+        if sourceFailed || spots == .failed || spots == .retrying { return .couldNotLoad }
+        if !loaded || spots == .catchingUp { return .loading }
         return .empty
     }
 }

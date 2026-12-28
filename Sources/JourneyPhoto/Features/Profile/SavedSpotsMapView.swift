@@ -36,6 +36,8 @@ struct SavedSpotsMapView: View {
     let photosKnown: Bool
     /// 開いた側（マップの札のシート）がもう知っている現在地。シートの行と同じ距離を言う。無いか古ければこの画面が取る
     var here: SavedSpotsNearest.Fix? = nil
+    /// 観光スポットを読めていないときの帯（地図に出ていない場所があると言う）。言うことが無ければ何も出ない
+    var spotBand: WishSpotIndexBand? = nil
 
     /// 自分で取る現在地（許可済みのときだけ・尋ねない・札の距離を出すだけ）
     @StateObject private var location = CurrentLocation()
@@ -88,7 +90,7 @@ struct SavedSpotsMapView: View {
     }
 
     var body: some View {
-        content
+        bandedContent
             .viewTypeBoundary()
             .webScreen()
             .navigationTitle(L("行きたい場所", "Want to go"))
@@ -120,6 +122,19 @@ struct SavedSpotsMapView: View {
             .task(id: createdPlanId == nil) {
                 guard createdPlanId == nil else { return }
                 await plans.load(environment: environment)
+            }
+    }
+
+    /// 中身と、その上の帯
+    private var bandedContent: some View {
+        content
+            .viewTypeBoundary()
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if let spotBand, spotBand.title != nil {
+                    spotBand
+                        .padding(.horizontal, JPSpace.gutter)
+                        .padding(.vertical, JPSpace.xs)
+                }
             }
     }
 
@@ -675,6 +690,7 @@ extension SavedSpotsMapView {
         return [
             ("body", V.Body.self),
             ("unplacedSheet", D.type { (v: V) in v.unplacedSheet }),
+            ("bandedContent", D.type { (v: V) in v.bandedContent }),
             ("content", D.type { (v: V) in v.content }),
             ("map", D.type { (v: V) in v.map }),
             ("pin", D.type { (v: V, a: SavedSpotsMap.Item) in v.pin(a) }),

@@ -26,7 +26,6 @@ struct MapWishlistSheet: View {
     let initialTab: MapWishlistSheetText.Tab
     let keys: Set<String>
     let photos: [Photo]
-    let officialSpots: [OfficialSpot]
     let photosKnown: Bool
     /// 札と同じ旅行プランの一覧（札が件数を読んでいる・読み直しもここで）
     @ObservedObject var plans: TripPlansModel
@@ -40,6 +39,12 @@ struct MapWishlistSheet: View {
 
     @State private var tab: MapWishlistSheetText.Tab
     @State private var detent: PresentationDetent = .medium
+    /// 観光スポットの索引。地図が読んである分から始め、足りなければここで読む（札 #1108）
+    @State private var spotIndex: WishSpotIndex
+    /// 「もう一度」を押した回数（索引を読み直す合図）
+    @State private var spotAttempt = 0
+    /// 名前がまだ分からない観光スポットの読み具合（`split` と一緒に決まる）
+    @State private var spotPhase = WishSpotIndex.Phase.current
     /// 行きたい場所の行。読み終えるまで nil（骨組み）。写真をなめるのでメインの外で作る
     @State private var split: SavedSpotsMap.Split?
     /// 出す順の行と距離（`split` と一緒に作る）
@@ -67,22 +72,29 @@ struct MapWishlistSheet: View {
     enum Weather: Equatable {
         /// 読んでいる（Pro かどうかも含めて）
         case unknown
-        /// 出さない（Pro でない・ログインしていない・読めなかった）
+        /// Pro でないと分かっている（下に Pro の1行を出す）
+        case needsPro
+        /// 出さない（ログインしていない・読めなかった）
         case none
         case loaded(LightForecast)
+
+        /// 予報を読まない回の値。プロフィールを読めなかった人には Pro の1行を出さない
+        static func withoutForecast(_ profile: UserProfile?) -> Weather {
+            LightAlertSettingsText.knownNotPro(profile) ? .needsPro : .none
+        }
     }
 
-    init(initialTab: MapWishlistSheetText.Tab, keys: Set<String>, photos: [Photo], officialSpots: [OfficialSpot],
+    init(initialTab: MapWishlistSheetText.Tab, keys: Set<String>, photos: [Photo], spotIndex: WishSpotIndex,
          photosKnown: Bool, plans: TripPlansModel,
          here: SavedSpotsNearest.Source) {
         self.initialTab = initialTab
         self.keys = keys
         self.photos = photos
-        self.officialSpots = officialSpots
         self.photosKnown = photosKnown
         self.here = here
         _plans = ObservedObject(wrappedValue: plans)
         _tab = State(initialValue: initialTab)
+        _spotIndex = State(initialValue: spotIndex)
     }
 
     private var items: [SavedSpotsMap.Item] { rows.items }
@@ -99,8 +111,19 @@ struct MapWishlistSheet: View {
         return forecast.places.contains { $0.forecast }
     }
 
-    var body: some View {
+    /// シートの中身と、読む仕事
+    private var loads: some View {
         pages
+        .viewTypeBoundary()
+        .task(id: SpotReadKey(keys: keys, attempt: spotAttempt)) { await loadSpots() }
+        .task(id: LoadKey(keys: keys, spotPhase: spotIndex.phase, spotCount: spotIndex.spots.count, photosKnown: photosKnown,
+                          round: originRound)) { await loadItems() }
+        // Pro の案内で Pro になったら読み直す（`ProPaywallCover` が `profileRevision` を上げる）
+        .task(id: WeatherKey(account: auth.state, revision: auth.profileRevision)) { await loadWeather() }
+    }
+
+    var body: some View {
+        loads
         .viewTypeBoundary()   // 行き先と知らせを足した分、型の入れ子を深くしない（`ScreenTypeStackTests` の上限 24）
         .sheetToasts(tabMoves: false)
         .jpSheetDetents([.medium, .large], selection: $detent)
@@ -122,9 +145,6 @@ struct MapWishlistSheet: View {
         .onChange(of: showAllPlans) { _, shown in if shown { detent = .large } }
         .onChange(of: findingSpots) { _, shown in if shown { detent = .large } }
         .background { MapReturnWatcher { renewOrigin() } }
-        .task(id: LoadKey(keys: keys, hasIndex: !officialSpots.isEmpty, photosKnown: photosKnown,
-                          round: originRound)) { await loadItems() }
-        .task(id: auth.state) { await loadWeather() }
     }
 
     /// 見出しの2つの口の一覧と、シートの中に積む画面
@@ -133,18 +153,18 @@ struct MapWishlistSheet: View {
             page
             .viewTypeBoundary()
             .navigationDestination(isPresented: $showPlace) {
-                SavedSpotDestination(item: openedItem, officialSpots: officialSpots, photos: photos, photosKnown: photosKnown)
+                SavedSpotDestination(item: openedItem, officialSpots: spotIndex.spots, photos: photos, photosKnown: photosKnown)
             }
             .navigationDestination(isPresented: $showMap) {
                 if let split {
-                    SavedSpotsMapView(split: split, officialSpots: officialSpots, photos: photos, photosKnown: photosKnown,
-                                      here: origin)
+                    SavedSpotsMapView(split: split, officialSpots: spotIndex.spots, photos: photos, photosKnown: photosKnown,
+                                      here: origin, spotBand: spotBand)
                 }
             }
             .navigationDestination(isPresented: $showAllPlans) { TripPlansView() }
             // シートの中に積む（地図の札はもう前にあり、`openMap` では何も起きない）。「行きたい」を押して戻ると一覧に並ぶ
             .navigationDestination(isPresented: $findingSpots) {
-                PrefectureGridView(spots: officialSpots, photos: photos, photosKnown: photosKnown)
+                PrefectureGridView(spots: spotIndex.spots, photos: photos, photosKnown: photosKnown)
             }
             .navigationDestination(item: $openedPlanId) { planId in
                 TripPlanDetailView(planId: planId, model: plans)
@@ -233,8 +253,12 @@ struct MapWishlistSheet: View {
             EmptyState(icon: nil, title: L("行きたい場所はまだありません", "No saved places yet"),
                        message: MyPageEmpty.wishlistMessage,
                        actionTitle: FindSpotsButton.title, actionIdentifier: "map.wishSheet.findSpots") { findingSpots = true }
-        } else if let split {
+        } else if items.isEmpty, spotPhase == .failed || spotPhase == .retrying {
+            ErrorBanner(title: WishSpotIndexText.failed, message: ErrorBanner.defaultMessage,
+                        isBusy: spotPhase == .retrying, retryIdentifier: "wishSpots.retry") { spotAttempt += 1 }
+        } else if let split, !(items.isEmpty && spotPhase == .catchingUp) {
             let byKey = forecastByKey
+            spotBand
             VStack(spacing: 0) {
                 ForEach(items) { item in
                     row(item, forecast: byKey[item.key]).viewTypeBoundary()
@@ -248,14 +272,23 @@ struct MapWishlistSheet: View {
                 AppleWeatherAttributionRow(legalURL: forecast.attribution.legalURL)
                     .padding(.top, JPSpace.xs)
             }
+            // いちばん下に置く（Pro かどうかがあとから分かっても、並びを押し下げない）
+            if MapWishlistSheetText.showsProLine(needsPro: weather == .needsPro, items: items, spots: spotPhase) {
+                MapWishProLine().viewTypeBoundary()
+            }
         } else {
             JPLoadingState(kind: .rows)
         }
     }
 
-    /// 眉の字が決まったか。近い順か決まるのは行ができたとき。近い順なら天気を待たない
+    /// 観光スポットを読めていないときの帯（一覧の上と「地図で見る」の先で同じもの）
+    private var spotBand: WishSpotIndexBand {
+        WishSpotIndexBand(phase: spotPhase, hasSpots: !spotIndex.spots.isEmpty) { spotAttempt += 1 }
+    }
+
+    /// 眉の字が決まったか。近い順か決まるのは行ができたとき。近い順なら天気を待たない。1行も読めていない間は出さない
     private var eyebrowSettled: Bool {
-        split != nil && originSettled && (rows.isNearestFirst || weather != .unknown)
+        split != nil && !(items.isEmpty && spotPhase != .current) && originSettled && (rows.isNearestFirst || weather != .unknown)
     }
 
     /// 左（写真と名前）はその場所のページ、右の丸は旅行プランに選ぶ。開けない場所の左は、選べるなら選ぶ（`leftTap`）
@@ -543,11 +576,22 @@ struct MapWishlistSheet: View {
 
     // MARK: - 読む
 
-    /// 行を作り直す合図: シートの中の画面で行きたいを外した、索引か写真が後から届いた（届く前の行は名前も座標も無い）、
+    private struct SpotReadKey: Equatable {
+        let keys: Set<String>
+        let attempt: Int
+    }
+
+    private struct WeatherKey: Equatable {
+        let account: AuthStore.State
+        let revision: Int
+    }
+
+    /// 行を作り直す合図: シートの中の画面で行きたいを外した、索引の読み具合が進んだ、写真が後から届いた、
     /// 起点を決め直した
     private struct LoadKey: Equatable {
         let keys: Set<String>
-        let hasIndex: Bool
+        let spotPhase: WishSpotIndex.Phase
+        let spotCount: Int
         let photosKnown: Bool
         let round: Int
     }
@@ -562,6 +606,14 @@ struct MapWishlistSheet: View {
         originRound += 1
     }
 
+    /// 観光スポットの索引を読む（地図が読んである分で足りていれば読まない）
+    private func loadSpots() async {
+        let service = environment.spots
+        await WishSpotIndex.load(keys: keys, from: spotIndex,
+                                 read: { try await service.readIndex(waitsForLatest: $0) },
+                                 apply: { spotIndex.apply($0) })
+    }
+
     /// 行きたい場所の行を作る（分け方はマイページの「地図で見る」と同じ・位置が分かっていれば近い順・写真をなめるのでメインの外で）
     private func loadItems() async {
         if !originSettled {
@@ -573,15 +625,18 @@ struct MapWishlistSheet: View {
         }
         let keys = keys
         let photos = photos
-        let index = officialSpots
+        let index = spotIndex
         let from = origin?.coords
-        let (made, ordered) = await OffMain.run {
+        let (made, ordered, phase) = await OffMain.run {
+            let listing = index.listing(keys: keys)
             let split = SavedSpotsMap.split(places: ProfileSections.wantedPlaces(keys: keys, pool: photos),
-                                            officialRows: OfficialWishlist.rows(keys: keys, index: index))
-            return (split, SavedSpotsNearest.rows(split, from: from))
+                                            officialRows: listing.rows)
+            return (split, SavedSpotsNearest.rows(split, from: from), listing.phase)
         }
-        guard !Task.isCancelled else { return }
+        // 1度も読めていない間は骨組みのまま（撮影地の行だけ先に出して、あとから並びを変えない）
+        guard !Task.isCancelled, phase != .firstRead else { return }
         now = Date()
+        spotPhase = phase
         split = made
         rows = ordered
         // 消えた行を選びにも残さない（ボタンの「N か所」と、作るプランの中身がずれる）
@@ -594,8 +649,10 @@ struct MapWishlistSheet: View {
             weather = auth.isResolving ? .unknown : .none
             return
         }
-        guard (try? await environment.profiles.myProfile())?.isPro == true else {
-            if !Task.isCancelled { weather = .none }
+        let profile = try? await environment.profiles.myProfile()
+        guard !Task.isCancelled else { return }
+        guard profile?.isPro == true else {
+            weather = .withoutForecast(profile)
             return
         }
         let forecast = try? await LightForecastService(api: environment.api).fetch()
@@ -617,6 +674,7 @@ extension MapWishlistSheet {
         typealias D = ViewTypeDepth
         return [
             ("body", V.Body.self),
+            ("loads", D.type { (v: V) in v.loads }),
             ("pages", D.type { (v: V) in v.pages }),
             ("page", D.type { (v: V) in v.page }),
             ("tabs", D.type { (v: V) in v.tabs }),
