@@ -17,6 +17,8 @@ struct DMAttachExits: ViewModifier {
 
     /// 保存したプラン。**板が閉じ切ってから積む**（閉じている途中に積むと捨てられる・`TripPlansView` と同じ）
     @State private var made: String?
+    /// 47都道府県の画面の箱（渡す物は変わらないので、作り直さない・`PageBox`）
+    @StateObject private var finder = PageBox(target: SpotDestination.prefectures, input: .none)
 
     /// 板が閉じ切った
     func closed(made planId: String?) {
@@ -27,7 +29,7 @@ struct DMAttachExits: ViewModifier {
     func body(content: Content) -> some View {
         content
             .navigationDestination(isPresented: $findingSpots) {
-                PrefectureGridView(spots: [], photos: [], photosKnown: false)
+                PageHost(box: finder)
             }
             .fullScreenCover(isPresented: $makingPlan, onDismiss: {
                 let planId = made

@@ -936,13 +936,8 @@ struct UploadView: View {
                     retryUnreadableButton { loadDraft(draft.trip, ids: draft.ids) }.viewTypeBoundary()
                 }
                 if loadingElsewhere {
-                    HStack(spacing: 8) {
-                        ProgressView().tint(WebTheme.foreground)
-                        Text(UploadSubmitBar.loadingText(progress: model.loadProgress, fromCloud: model.loadingFromCloud))
-                            .font(JPFont.footnote)
-                            .foregroundStyle(WebTheme.text2)
-                    }
-                    .frame(minHeight: WebTheme.minTapTarget)
+                    PhotoLoadingRow(progress: model.loadProgress, fromCloud: model.loadingFromCloud)
+                        .frame(minHeight: WebTheme.minTapTarget)
                 }
                 // 読み込み中はいつでもやめられる（全部が iCloud にあって圏外だと、60 秒×枚数待つことになる）
                 if model.canStopLoading { stopLoadingButton }
@@ -1265,12 +1260,8 @@ struct UploadView: View {
     /// 下の帯と一覧の段の下に出す。帯は写真が透けるぼかしの上なので真鍮にせず、上の「もう一度読み込む」と同じ線の丸ボタン。
     /// やめた写真は「もう一度読み込む」で読み直せる。写真が1枚も無ければ一覧の段に戻る
     private var stopLoadingButton: some View {
-        Button { model.stopLoading() } label: {
-            Text(UploadSubmitBar.stopLoadingTitle).jpPillButton(.outline)
-        }
-        .buttonStyle(.plain)
-        .accessibilityHint(model.items.isEmpty ? "" : UploadSubmitBar.stopLoadingHint)
-        .accessibilityIdentifier("upload.stopLoading")
+        StopLoadingButton(hint: model.items.isEmpty ? "" : UploadSubmitBar.stopLoadingHint,
+                          identifier: "upload.stopLoading") { model.stopLoading() }
     }
 
     /// 帯の副ボタン「プレビュー」（札 #409）。目の印と字・線の 44。押すと投稿したあとの見え方のシート

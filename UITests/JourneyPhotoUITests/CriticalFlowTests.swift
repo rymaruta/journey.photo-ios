@@ -899,12 +899,13 @@ final class CriticalFlowTests: JPUITestCase {
     // MARK: - 4. ログアウト → ログイン
 
     /// メニューからログアウトし、マイページがログイン画面になるまで。マイページの名前の行とログインの欄の入れ物を返す
-    private func signOutToForm(_ app: XCUIApplication) -> (nameLine: XCUIElement, form: XCUIElement) {
+    /// - Parameter menuTab: メニューを開く札。ホームに画面を積んだままの試験は、ほかの札から開く
+    private func signOutToForm(_ app: XCUIApplication, menuTab: Int = 0) -> (nameLine: XCUIElement, form: XCUIElement) {
         tab(app, 4)
         let nameLine = app.descendants(matching: .any)["mypage.nameLine"].firstMatch
         XCTAssertTrue(nameLine.waitForExistence(timeout: 20), "ログイン中のマイページが出ない")
 
-        tab(app, 0)
+        tab(app, menuTab)
         let menu = app.buttons["header.menu"].firstMatch
         XCTAssertTrue(menu.waitForExistence(timeout: 15), "見出しにメニューが無い")
         menu.tap()
@@ -1822,6 +1823,23 @@ final class CriticalFlowTests: JPUITestCase {
         XCTAssertFalse(app.buttons["spot.official.wish"].firstMatch.exists, "旗を押したのに観光スポットの頁が開いた")
         flag.tap()
         XCTAssertTrue(waitForPredicate(flag, "value == '未保存'", timeout: 10), "もう一度押しても外れない")
+    }
+
+    /// **ホームで写真を開いたままログアウトしたら、ホームは根に戻る**（2026-12-28）。開いていた写真を次の人に残さない
+    func testSignOutClosesPagesStackedInHome() {
+        let app = launch()
+        openFirstFeedPhoto(app)
+        let like = app.buttons["photo.like"].firstMatch
+
+        // ログアウトしない移動では、開いた写真がそのまま残る
+        tab(app, 1)
+        tab(app, 0)
+        XCTAssertTrue(like.waitForExistence(timeout: 10), "ほかの札から戻っただけで、開いていた写真が閉じた")
+
+        _ = signOutToForm(app, menuTab: 1)
+        tab(app, 0)
+        XCTAssertTrue(app.buttons["header.menu"].firstMatch.waitForExistence(timeout: 20), "ログアウトのあと、ホームが根に戻っていない")
+        XCTAssertFalse(like.exists, "ログアウトのあとも、写真の詳細が開いたまま")
     }
 
     /// 跳ぶチップの帯を左へ送り、`chip` を画面の中へ出す（押さない）。送った回数を返す。

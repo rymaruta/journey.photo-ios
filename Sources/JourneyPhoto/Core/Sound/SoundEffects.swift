@@ -1,7 +1,7 @@
-import AudioToolbox
+import AVFoundation
 import Foundation
 
-/// アプリに同梱した短い効果音（2026-11-25・カプセルが開く、硬貨を入れる）。
+/// アプリに同梱した短い効果音（カプセル、硬貨、旅のトランクの手ざわり）。
 ///
 /// 音は `Tools/make-sounds.py` で自分で合成した物（他人の音源は使わない）。
 /// ファイルは `Resources/Sounds/<rawValue>.caf`（リニア PCM・16 bit・32 kHz・1つ 50KB 未満）
@@ -10,6 +10,12 @@ enum SoundEffect: String, CaseIterable, Sendable {
     case capsuleOpen = "capsule-open"
     /// 硬貨が入れ口に入る小さな「ちゃりん」（0.30 秒・-9 dBFS で控えめ）
     case coinIn = "coin-in"
+    /// カプセルが受け皿に落ちる「ことっ」（0.22 秒）
+    case capsuleDrop = "capsule-drop"
+    /// ハンドルの目盛りの小さな「こつ」（0.20 秒・続けて鳴るのでいちばん静か）
+    case trunkTick = "trunk-tick"
+    /// ラベルを貼った「ぺた」（0.20 秒）
+    case labelStick = "label-stick"
 
     static let fileExtension = "caf"
 
@@ -32,43 +38,58 @@ enum SoundEffect: String, CaseIterable, Sendable {
     }
 }
 
-/// 効果音を鳴らす1か所の部品（2026-11-25 判断）。
+/// 効果音を鳴らす1か所の部品。
 ///
-/// **鳴らし方は端末の効果音（`AudioServicesPlaySystemSound`）にした。** キーボードの「こつ」と同じ道で、
-/// - 消音スイッチがオンなら鳴らない（`.ambient` と同じ）
-/// - ほかのアプリの音楽も、このアプリの曲の試聴（`MusicPreviewPlayer` の `.playback`）も止めない・小さくしない
-///   （`.mixWithOthers` と同じ）。**音の場（`AVAudioSession`）に一切触らない**——カプセルのために場を `.ambient` に
-///   替えると、試聴中の曲が消音スイッチで黙ってしまう
-/// - 読み込みは `prepare` で先に済ませ、押した瞬間は番号を渡すだけ（遅れが出ない）
-/// - 大きさは端末の「着信音と通知音」の大きさに従う。旅のトランクの目盛りの音（`TrunkSound`）と同じ道なので、つり合う
+/// **2026-12-28 owner「ガチャガチャの効果音などはミュートにしたら鳴らさないで欲しい」**: 鳴らし方を端末の効果音
+/// （`AudioServicesPlaySystemSound`）から `AVAudioPlayer` に替えた。前の道は大きさが「着信音と通知音」に従うので、
+/// 横のボタンで音量を 0 にしても鳴った。いまは
+/// - マナーモード（消音）でも、横のボタンで音量を 0 にしても鳴らない（場の形が `.ambient`・`AudioScene.playEffect`）
+/// - ほかのアプリの音楽は止めない、小さくしない
+/// - アプリの曲や声が鳴っている間は鳴らさない（その間は消音に従わせられない）
+/// - 場の切り替えも音を出すのも、画面を動かす列（main）の外で行う
 ///
-/// 設定の切り替えは置かない（CLAUDE.md「既定で正しく動く」。止めたい人は消音スイッチで止められる）。
+/// 設定の切り替えは置かない（CLAUDE.md「既定で正しく動く」）。
 /// UI テスト・プレビュー・単体テストの間は鳴らさない（`SoundEffect.allowed`）
 @MainActor
 enum SoundEffects {
     static let isAllowed = SoundEffect.allowed(environment: ProcessInfo.processInfo.environment,
                                    arguments: ProcessInfo.processInfo.arguments)
 
-    /// 読み込んだ音の番号（一度読んだらアプリが終わるまで持つ。小さいので捨てない）
-    private static var loaded: [SoundEffect: SystemSoundID] = [:]
+    private static let players = SoundEffectPlayers()
 
-    /// 先に読み込む（画面が出たとき）。鳴らさない場面では何もしない
+    /// 先に読み込む（画面が出たとき。押した瞬間の遅れを無くす）。鳴らさない場面では何もしない
     static func prepare(_ effects: [SoundEffect]) {
         guard isAllowed else { return }
-        for effect in effects where loaded[effect] == nil {
-            guard let url = effect.url() else { continue }
-            var id: SystemSoundID = 0
-            if AudioServicesCreateSystemSoundID(url as CFURL, &id) == 0 {
-                loaded[effect] = id
-            }
-        }
+        let players = players
+        AudioScene.shared.playEffect(within: .seconds(5)) { effects.forEach { players.load($0)?.prepareToPlay() } }
     }
 
     /// 鳴らす。読み込みがまだなら、ここで読んでから鳴らす
     static func play(_ effect: SoundEffect) {
         guard isAllowed else { return }
-        prepare([effect])
-        guard let id = loaded[effect] else { return }
-        AudioServicesPlaySystemSound(id)
+        let players = players
+        AudioScene.shared.playEffect { players.play(effect) }
+    }
+}
+
+/// 読み込んだ音（一度読んだらアプリが終わるまで持つ。小さいので捨てない）。**`AudioScene` の列の上でだけ触る**
+private final class SoundEffectPlayers: @unchecked Sendable {
+    private var loaded: [SoundEffect: AVAudioPlayer] = [:]
+
+    func load(_ effect: SoundEffect) -> AVAudioPlayer? {
+        if let player = loaded[effect] { return player }
+        guard let url = effect.url(), let player = try? AVAudioPlayer(contentsOf: url) else { return nil }
+        loaded[effect] = player
+        return player
+    }
+
+    /// 前の音が残っていたら、頭から鳴らし直す。鳴らせなければ、読み直して1回だけ試す
+    /// （端末の音声の仕組みが作り直されると、持っていた分は使えなくなる）
+    func play(_ effect: SoundEffect) {
+        guard let player = load(effect) else { return }
+        player.currentTime = 0
+        if player.play() { return }
+        loaded[effect] = nil
+        load(effect)?.play()
     }
 }

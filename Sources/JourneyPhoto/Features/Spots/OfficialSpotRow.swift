@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 長い一覧で押した観光スポット（`navigationDestination(item:)` の値）。同じ所かは `spotId` だけで見る。
+/// 長い一覧で押した観光スポット（`SpotDestination.spot` の値）。同じ所かは `spotId` だけで見る。
 ///
 /// **行に頁を持たせない**（2026-12-27）。`NavigationLink { OfficialSpotView(…) }` を行ごとに置くと、押す前から見えている行の数だけ
 /// 頁を作り、一覧が描き直されるたびに捨てて作り直す。県の一覧から頁を開いた直後に主スレッドが数分返らない固まり（12-24、12-27）の
@@ -14,8 +14,8 @@ struct SpotPageTarget: Identifiable, Hashable {
     func hash(into hasher: inout Hasher) { hasher.combine(id) }
 }
 
-/// 上の行き先。渡す値だけを持つ薄い画面（一覧の描き直しを、頁の中身まで届きにくくする）。
-/// `photos` と `photosKnown` は一覧の今の値を渡す（遅れて届いた写真が、開いた頁にも出る）
+/// 上の行き先の中身（箱に入れて積む・`SpotDestination`）。
+/// `photos` と `photosKnown` は一覧の今の値が箱を通して届く（遅れて届いた写真が、開いた頁にも出る）
 struct SpotPage: View {
     let spot: OfficialSpot
     let spots: [OfficialSpot]

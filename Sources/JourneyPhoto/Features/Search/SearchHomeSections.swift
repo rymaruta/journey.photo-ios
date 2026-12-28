@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// 探すから積む画面（札 #797）。最初の画面の段と、打っている途中の候補が同じ道で積む
-/// （`SearchView` の `.navigationDestination(item:)`）。候補から積むときは、先に欄から焦点を外す——
+/// （`SearchView` の `.boxedDestination`）。候補から積むときは、先に欄から焦点を外す——
 /// 焦点を外すと候補の段が消えるので、候補の中の `NavigationLink` では積めない
 enum SearchDestination: Hashable {
     case prefecture(String, city: String? = nil, filter: SpotListFilter? = nil)

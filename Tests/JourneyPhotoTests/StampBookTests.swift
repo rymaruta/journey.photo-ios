@@ -247,7 +247,7 @@ final class StampBookTests: XCTestCase {
         XCTAssertFalse(try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageView.swift").contains("StampBookToolTag"), "マイページに荷札が残っている")
         XCTAssertFalse(try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageView.swift").contains("StampBookMyPageRow"))
         XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Profile/VisitedMapScreen.swift").contains("StampBookScreen()"), "行った県からスタンプ帳へ行けない")
-        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Profile/VisitedPrefectureCard.swift").contains("StampBookPageView(page: page"),
+        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Profile/VisitedPrefectureCard.swift").contains("boxedDestination(item: $openedStamps"),
                       "県の札から県のページへ行けない")
         XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Common/SiteMenuView.swift").contains("StampBookMenuRow()"))
         let entry = try AppSources.text("Sources/JourneyPhoto/Features/Profile/StampBookScreen.swift")

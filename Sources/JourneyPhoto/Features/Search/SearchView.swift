@@ -101,8 +101,8 @@ struct SearchView: View {
     @State var recentSpots: [OfficialSpot] = []
     /// 場所の札と季節の札の件数を数え直す合図（索引が替わった回数。数えるのは主スレッドの外）
     @State private var placeCountGeneration = 0
-    /// 探すから積む画面（最初の画面の段と候補・`SearchDestination`）
-    @State var destination: SearchDestination?
+    /// 探すから積む画面の箱（最初の画面の段と候補・`SearchDestination`・`PageBox`）
+    @State var destination: PageBox<SearchDestination>?
     /// 撮影スポットの側で当たるものがある時間帯（`ShootingTime.dayParts(photos: [], spots: officialSpots)`）。
     /// 🔴 **索引が替わったときだけ数える**（2026-11-14 札 #590）。以前は body の中で、時間帯のチップ1つごとに
     /// 全件（3,899 件）を見直していて、×で消した直後・打った直後の止まりの積みに出ていた（Mac の回 1235）
@@ -168,9 +168,7 @@ struct SearchView: View {
                 .accessibilitySortPriority(SearchReadOrder.field)
         }
         // 最初の画面の段と候補から積む画面（`SearchDestination`）。候補は焦点を外してから積む
-        .navigationDestination(item: $destination) { target in
-            destinationView(target)
-        }
+        .boxedDestination(item: $destination, input: pageInput)
         .webScreen()
         .navigationTitle(Labels.Navigation.searchTab)  // 見た目はロゴ（AppHeaderItems）。この字は次の画面の「戻る」と読み上げに使う
         .navigationBarTitleDisplayMode(.inline)
@@ -703,7 +701,7 @@ extension SearchView {
             ("shootingTimeChips", D.type { (v: V) in v.shootingTimeChips }),
             ("offlineBand", D.type { (v: V) in v.offlineBand }),
             ("discoverySection", D.type { (v: V, a: SearchDiscovery.Section) in v.discoverySection(a) }),
-            ("destinationView", D.type { (v: V, a: SearchDestination) in v.destinationView(a) }),
+            ("SearchDestination.page", D.type { (a: SearchDestination, b: SpotPageInput) in a.page(b) }),
             ("askRow", D.type { (v: V) in v.askRow }),
             ("readingSection", D.type { (v: V) in v.readingSection }),
             ("searchField", D.type { (v: V) in v.searchField }),

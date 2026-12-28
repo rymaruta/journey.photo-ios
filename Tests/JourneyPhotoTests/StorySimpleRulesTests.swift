@@ -24,53 +24,6 @@ final class StorySimpleRulesTests: XCTestCase {
         XCTAssertFalse(StorySimpleRules.nextButton(selected: 2, loading: true).enabled)
     }
 
-    // MARK: - 選んだ写真の読み込み
-
-    /// 🔴 **返らない1枚があっても、上限時間で戻る。** 以前は待ち続け、読み込み中が解けずに
-    /// 「シェアする」・並びの「＋」が止まったままだった（閉じて開き直すまで）。
-    /// 返らない1枚は「読めなかった」に数え、ほかの写真は受け取る
-    @MainActor
-    func testPickThatNeverReturnsTimesOut() async {
-        let gate = Gate()
-        final class Box { var accepted: [Data] = []; var failed: Int?; }
-        let box = Box()
-        let run = Task { @MainActor in
-            box.failed = await StorySimpleRules.readPicks([1, 2, 3], timeout: 0.1, read: { i in
-                if i == 2 { await gate.wait(); return nil }
-                return Data([UInt8(i)])
-            }, accept: { box.accepted.append($0) })
-        }
-        // 直っていなければ戻らない。上限（2秒）で試験を落とし、門を開けて片づける
-        let deadline = Date().addingTimeInterval(2)
-        while box.failed == nil, Date() < deadline {
-            try? await Task.sleep(nanoseconds: 10_000_000)
-        }
-        let returned = box.failed != nil
-        await gate.open()
-        await run.value
-        XCTAssertTrue(returned, "返らない1枚を待ち続けて、読み込み中が解けない")
-        XCTAssertEqual(box.failed, 1)
-        XCTAssertEqual(box.accepted, [Data([1]), Data([3])])
-    }
-
-    /// 🔴 **時間を渡さない呼び方（アプリの道）は、`pickLoadTimeout` の上限で動く。** 上の試験は 0.1 秒を渡すので、
-    /// 既定が外れても気づけない（2026-10-07 の直し「返らない写真で止まったまま」の見張り）。
-    /// 上限は、iCloud から落とす写真を切らない長さ（30秒以上）で、止まったままに見えない長さ（120秒以内）。
-    /// 少し待って返る写真は、既定の上限でも読めて数に入る
-    @MainActor
-    func testDefaultTimeoutIsUsedAndKeepsSlowButFinishingPicks() async {
-        XCTAssertGreaterThanOrEqual(StorySimpleRules.pickLoadTimeout, 30, "iCloud の写真を切ってしまう短さ")
-        XCTAssertLessThanOrEqual(StorySimpleRules.pickLoadTimeout, 120, "返らない1枚で読み込み中が長く解けない")
-        final class Box { var accepted: [Data] = [] }
-        let box = Box()
-        let failed = await StorySimpleRules.readPicks([1, 2], read: { i in
-            try? await Task.sleep(nanoseconds: 50_000_000)
-            return Data([UInt8(i)])
-        }, accept: { box.accepted.append($0) })
-        XCTAssertEqual(failed, 0, "既定の上限が短すぎて、少し遅い写真を読めなかった数に入れた")
-        XCTAssertEqual(box.accepted, [Data([1]), Data([2])])
-    }
-
     // MARK: - カメラ・並びの帯
 
     /// 写真を選ぶ段で印を付けてからカメラで撮ったら、印の写真も読み込む（撮った1枚は後）

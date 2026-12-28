@@ -4,7 +4,7 @@ import Foundation
 /// 前はマップのタブへ移り、絞り込みが外れて別の観光スポットまで混ざっていた。
 ///
 /// 押したときの写しを持つ（開いている間に一覧の行が作り直されても、開いた頁が閉じない）
-struct SpotListMap: Sendable {
+struct SpotListMap: Equatable, Sendable {
 
     /// この数までは間引かず全部置く（「3か所」と書いて2つしか見えない地図にしない）。地図のタブが一度に置く上限と同じ
     static let limit = OfficialPins.limit
@@ -26,6 +26,12 @@ struct SpotListMap: Sendable {
     private let leftOut: [TripMapLasso.Dot]
     /// 国の一覧か（下の行を一覧と同じ形で出す・`PlaceSpotRow.abroad`）
     let abroad: Bool
+
+    /// 同じ一覧の地図か。**行の写真や詳細が届いただけでは別の地図にしない**——続けて2回押したときに、
+    /// 開きかけの地図を初めから作り直さない（`PageBox.opening`）
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.title == rhs.title && lhs.detail == rhs.detail && lhs.dots.map(\.id) == rhs.dots.map(\.id)
+    }
 
     /// - Parameter source: 絞る前の索引（国の一覧で、本土がどこかを決めるのに使う）
     init(rows: [OfficialSpot], kind: SpotListKind, state: SpotListState, prefectureChip: String?, source: [OfficialSpot]) {

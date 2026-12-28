@@ -1,7 +1,7 @@
 import XCTest
 @testable import JourneyPhoto
 
-/// ホームの1枚に重ねる文字（板 01c: 「金沢」／「名前 · 2日前」）
+/// ホームの1枚の読み上げの文字（撮影地と撮った人は写真に重ねず、読み上げで届ける・2026-12-28）
 final class HomeTileTextTests: XCTestCase {
 
     func testPlaceTakesFirstSegment() {
@@ -10,7 +10,7 @@ final class HomeTileTextTests: XCTestCase {
         XCTAssertEqual(HomeTileText.place(" 鍋ヶ滝 "), "鍋ヶ滝")
     }
 
-    /// 撮影地が無い写真には文字を重ねない（空を返す）
+    /// 撮影地が無い写真は空を返す（読み上げに空の区切りを入れない）
     func testPlaceEmpty() {
         XCTAssertEqual(HomeTileText.place(nil), "")
         XCTAssertEqual(HomeTileText.place("  "), "")
@@ -21,7 +21,7 @@ final class HomeTileTextTests: XCTestCase {
         XCTAssertEqual(HomeTileText.place(", フランス"), "フランス")
     }
 
-    /// 題のある写真でも、絵の上の撮影地・名前・複数枚を読む
+    /// 題のある写真でも、撮影地、名前、複数枚を読む（画面に字が無いので、ここが手がかり）
     func testReadoutIncludesOverlayText() {
         XCTAssertEqual(HomeTileText.readout(base: "朝の運河", place: "パリ", byline: "旅人 · 2日前", multiple: "複数枚の投稿"),
                        "朝の運河, パリ, 旅人 · 2日前, 複数枚の投稿")

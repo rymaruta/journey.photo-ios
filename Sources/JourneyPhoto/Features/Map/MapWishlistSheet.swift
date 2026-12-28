@@ -40,7 +40,8 @@ struct MapWishlistSheet: View {
     @EnvironmentObject private var store: StoreService
     /// Pro の1行から開く案内
     @State private var paywall = ProPaywallGate()
-    @State private var findingSpots = false
+    /// 「観光スポットを探す」で開いている47都道府県の箱（押した時だけ立つ・`PageBox`）
+    @State private var findingSpots: PageBox<SpotDestination>?
     @ToastSender private var toasts
 
     @State private var tab: MapWishlistSheetText.Tab
@@ -109,6 +110,9 @@ struct MapWishlistSheet: View {
 
     private var items: [SavedSpotsMap.Item] { rows.items }
 
+    /// 47都道府県の画面へ渡す索引と写真（今の値）
+    private var pageInput: SpotPageInput { SpotPageInput(spots: spotIndex.spots, photos: photos, photosKnown: photosKnown) }
+
     private var selectedItems: [SavedSpotsMap.Item] { selection.items(in: items) }
 
     private var forecastByKey: [String: LightForecast.Place] {
@@ -155,7 +159,7 @@ struct MapWishlistSheet: View {
         // 先の画面を開いたら全部の高さにする（半分のまま日程や地図を読ませない）
         .onChange(of: showMap) { _, shown in if shown { detent = .large } }
         .onChange(of: showAllPlans) { _, shown in if shown { detent = .large } }
-        .onChange(of: findingSpots) { _, shown in if shown { detent = .large } }
+        .onChange(of: findingSpots) { _, shown in if shown != nil { detent = .large } }
         .background { MapReturnWatcher { renewOrigin() } }
     }
 
@@ -175,9 +179,7 @@ struct MapWishlistSheet: View {
             }
             .navigationDestination(isPresented: $showAllPlans) { TripPlansView() }
             // シートの中に積む（地図の札はもう前にあり、`openMap` では何も起きない）。「行きたい」を押して戻ると一覧に並ぶ
-            .navigationDestination(isPresented: $findingSpots) {
-                PrefectureGridView(spots: spotIndex.spots, photos: photos, photosKnown: photosKnown)
-            }
+            .boxedDestination(item: $findingSpots, input: pageInput)
             .navigationDestination(item: $openedPlanId) { planId in
                 TripPlanDetailView(planId: planId, model: plans)
             }
@@ -265,7 +267,9 @@ struct MapWishlistSheet: View {
             // シートの中で全部外した、または写真が消えて1つも引けない
             EmptyState(icon: nil, title: L("行きたい場所はまだありません", "No saved places yet"),
                        message: MyPageEmpty.wishlistMessage,
-                       actionTitle: FindSpotsButton.title, actionIdentifier: "map.wishSheet.findSpots") { findingSpots = true }
+                       actionTitle: FindSpotsButton.title, actionIdentifier: "map.wishSheet.findSpots") {
+                findingSpots = .opening(.prefectures, over: findingSpots, with: pageInput)
+            }
         case .couldNotLoad:
             WishPlacesError(phase: spotPhase, isLoadingPhotos: isLoadingPhotos) {
                 spotAttempt += 1

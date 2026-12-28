@@ -183,6 +183,8 @@ struct OfficialSpotView: View {
         let linked = DerivedMemo<LinkedKey, LinkedPhotos>()
         let expected = DerivedMemo<LinkedKey, LinkedPhotos>()
         let nearby = DerivedMemo<NearbyKey, [(spot: OfficialSpot, km: Double)]>()
+        /// その国の一覧の箱（`countryBox`）
+        var country: PageBox<SpotDestination>?
     }
 
     struct LinkedKey: Equatable {
@@ -1529,7 +1531,7 @@ struct OfficialSpotView: View {
     private var countrySpots: some View {
         if let country = shown.countryAbroad {
             NavigationLink {
-                PlaceSpotListView(kind: .country(country), spots: spots, photos: photos, photosKnown: photosKnown)
+                PageHost(box: countryBox(country))
             } label: {
                 HStack(spacing: JPSpace.s) {
                     CountryFlagImage(country: country, width: 28)
@@ -1552,7 +1554,20 @@ struct OfficialSpotView: View {
             .overlay(alignment: .bottom) { JPCardDivider() }
             .padding(.horizontal, JPSpace.m)
             .accessibilityIdentifier("spot.official.country")
+            // 開いたあとに届いた索引と写真を、箱を通して渡す
+            .feeds({ memos.country }, input: pageInput)
         }
+    }
+
+    private var pageInput: SpotPageInput { SpotPageInput(spots: spots, photos: photos, photosKnown: photosKnown) }
+
+    /// その国の一覧の箱（`PageBox`）。リンクの行き先は描くたびに作られるので、箱はこの頁で1つを使い回す。
+    /// ほかの一覧のように行き先（`boxedDestination`）を足さないのは、この頁を箱に入れずに開く入口が多いから
+    /// ——行き先を足すと、その入口との間に `PageBox` の注記の輪が新しくできる
+    private func countryBox(_ country: String) -> PageBox<SpotDestination> {
+        let box = PageBox<SpotDestination>.opening(.list(.country(country)), over: memos.country, with: pageInput)
+        memos.country = box
+        return box
     }
 
     /// 近くの1行（**v2 の板 SpotDetail**: 明朝の名前 → 13 の text-3 の等幅の距離・高さ 56）。

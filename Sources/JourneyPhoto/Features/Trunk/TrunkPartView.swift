@@ -1,5 +1,4 @@
 import SwiftUI
-import AudioToolbox
 
 /// 部品1点（モック Part.dc.html・96×96 の枠・2026-10-17 次の版）。手順は `TrunkPartDrawing`、
 /// ここは上から順に Canvas で塗り、字だけを SwiftUI の字で重ねる。
@@ -277,14 +276,13 @@ enum TrunkPartRenderer {
     }
 }
 
-/// 旅のトランクの手ざわりの音（貼る・ハンドルの目盛り・カプセルが落ちる・2026-10-17）。
-/// **消音の切り替えに従う**（端末の効果音）。音の番号は iOS のキーボードの「こつ」と同じ系統
+/// 旅のトランクの手ざわりの音（貼る・ハンドルの目盛り・カプセルが落ちる）。マナーモードと音量に従う（`SoundEffects`）
 @MainActor
 enum TrunkSound {
     /// ハンドルの目盛り
-    static func tick() { AudioServicesPlaySystemSound(1104) }
+    static func tick() { SoundEffects.play(.trunkTick) }
     /// ラベルを貼った
-    static func stick() { AudioServicesPlaySystemSound(1306) }
+    static func stick() { SoundEffects.play(.labelStick) }
     /// カプセルが落ちた
-    static func drop() { AudioServicesPlaySystemSound(1103) }
+    static func drop() { SoundEffects.play(.capsuleDrop) }
 }

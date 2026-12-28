@@ -2,6 +2,67 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.7.3",
+      "date": "2026-12-29",
+      "items": [
+        {
+          "symbol": "photo",
+          "title": {
+            "ja": "一覧では写真だけを見せます",
+            "en": "Just the photos in lists"
+          },
+          "detail": {
+            "ja": "ホームや検索の写真に重ねていた場所や題の文字をなくしました。写真を開くと読めます。",
+            "en": "Place names and titles no longer cover photos on Home and in search. Open a photo to read them."
+          }
+        },
+        {
+          "symbol": "bolt",
+          "title": {
+            "ja": "観光スポットが止まらずに開くように",
+            "en": "Spots open without freezing"
+          },
+          "detail": {
+            "ja": "県や国の一覧から観光スポットを開いたときに、しばらく動かなくなることがあるのを直しました。",
+            "en": "Fixed an issue where the app could freeze for a while when you opened a spot from a prefecture or country list."
+          }
+        },
+        {
+          "symbol": "speaker.slash",
+          "title": {
+            "ja": "ミュートのときは効果音を鳴らしません",
+            "en": "No sound effects when muted"
+          },
+          "detail": {
+            "ja": "マナーモードのときや音量を0にしたときは、ガチャやトランクの効果音が鳴らないようにしました。",
+            "en": "Capsule and trunk sounds now stay quiet in Silent Mode or when the volume is all the way down."
+          }
+        },
+        {
+          "symbol": "photo.stack",
+          "title": {
+            "ja": "ストーリーの写真の読み込みを待たなくてよいように",
+            "en": "No more waiting on slow photos in stories"
+          },
+          "detail": {
+            "ja": "ストーリーで写真や動画を何枚か選ぶと、何枚目まで読み込んだかが出ます。時間がかかるときは残りの読み込みをやめて、読み込めた分だけで載せられます。",
+            "en": "When you pick several photos or videos for a story, you can see how many have loaded. If it takes a while, stop loading the rest and share the ones that are ready."
+          }
+        },
+        {
+          "symbol": "person.crop.circle.badge.checkmark",
+          "title": {
+            "ja": "ログアウトしたら、ホームで開いていた写真も閉じます",
+            "en": "Signing out closes photos opened on Home"
+          },
+          "detail": {
+            "ja": "アカウントを切り替えたあとに、前の人がホームとマイページで開いていた画面が残らないようにしました。",
+            "en": "Screens the previous account opened on Home and My Page no longer stay after you switch accounts."
+          }
+        }
+      ]
+    },
+    {
       "version": "1.7.2",
       "date": "2026-12-29",
       "items": [

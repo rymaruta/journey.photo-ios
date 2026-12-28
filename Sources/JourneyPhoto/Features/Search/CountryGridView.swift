@@ -20,7 +20,12 @@ struct CountryGridView: View {
     /// 索引が替わったときだけ、主スレッドの外で作る。作る前は nil
     @State private var tally: CountryTally?
 
+    /// 開いている国の一覧の箱（押した時だけ立つ・`PageBox`）
+    @State private var opened: PageBox<SpotDestination>?
+
     private var source: [OfficialSpot] { index.spots ?? spots }
+    /// 開く先へ渡す索引と写真（今の値）
+    private var pageInput: SpotPageInput { SpotPageInput(spots: source, photos: photos, photosKnown: photosKnown) }
 
     var body: some View {
         let areas = tally?.areas ?? []
@@ -34,7 +39,9 @@ struct CountryGridView: View {
                     JumpSectionTitle(title: area.title, count: CountryText.count(area.count))
                     CountryTileGrid {
                         ForEach(area.rows) { row in
-                            CountryTileLink(row: row, covers: covers, spots: source, photos: photos, photosKnown: photosKnown)
+                            CountryTileLink(row: row, covers: covers) {
+                                opened = .opening(.list(.country(row.country)), over: opened, with: pageInput)
+                            }
                         }
                     }
                 }
@@ -52,6 +59,8 @@ struct CountryGridView: View {
         .toolbar {
             ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) }
         }
+        // 行き先はここに1つだけ（札の並びは画面に出た分だけ作るので、その中には置かない）
+        .boxedDestination(item: $opened, input: pageInput)
         .task { if spots.isEmpty { await index.load(environment: environment) } }
         .task(id: "\(index.generation)|\(spots.count)") {
             let rows = source
@@ -132,9 +141,7 @@ final class CountryCoverHolder: ObservableObject {
 struct CountryTileLink: View {
     let row: CountryTally.Row
     @ObservedObject var covers: CountryCoverHolder
-    let spots: [OfficialSpot]
-    let photos: [Photo]
-    let photosKnown: Bool
+    let open: () -> Void
 
     @EnvironmentObject private var environment: AppEnvironment
 
@@ -145,9 +152,7 @@ struct CountryTileLink: View {
     }
 
     var body: some View {
-        NavigationLink {
-            PlaceSpotListView(kind: .country(row.country), spots: spots, photos: photos, photosKnown: photosKnown)
-        } label: {
+        Button(action: open) {
             CountryTile(row: row, art: art)
         }
         .buttonStyle(.plain)

@@ -36,12 +36,11 @@ final class SoundEffectsTests: XCTestCase {
         XCTAssertTrue(launcher.contains("\"\(SoundEffect.muteArgument)\", \"YES\""), "UI テストの起動で効果音を止めていない")
     }
 
-    /// 音の場（`AVAudioSession`）に触らない。触ると、ほかのアプリの音楽やアプリの曲の試聴を止めたり、
-    /// 試聴中の曲を消音スイッチで黙らせたりする
-    func testDoesNotTouchAudioSession() throws {
+    /// 🔴 端末の効果音の道に戻さない。大きさが着信音に従い、横のボタンで音量を 0 にしても鳴る（2026-12-28 owner）
+    func testFollowsMuteAndVolume() throws {
         let source = try AppSources.code("Sources/JourneyPhoto/Core/Sound/SoundEffects.swift")
-        XCTAssertFalse(source.contains("AVAudioSession") || source.contains("setCategory") || source.contains("AVAudioPlayer"))
-        XCTAssertTrue(source.contains("AudioServicesPlaySystemSound("), "消音スイッチに従う端末の効果音の道で鳴らしていない")
+        XCTAssertFalse(source.contains("AudioServices"), "音量を 0 にしても鳴る道に戻っている")
+        XCTAssertEqual(DeviceAudioScene.look(of: .effect).category, .ambient, "マナーモードに従わない")
     }
 
     // MARK: 音のファイル

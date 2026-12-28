@@ -117,4 +117,44 @@ final class HomeViewerSwitchTests: XCTestCase {
         await switching.value
         XCTAssertEqual(ids(model.state), ["forA", "pub"], "ログインしても限定公開を読み直していない")
     }
+
+    // MARK: - ログアウトで積み重ねを作り直すとき（`RootView`）
+
+    /// 🔴 **前の人の口が外れるまで待ってから、ホームを作り直す。** 待たないと、作り直したホームの最初の読み込みが
+    /// 前の人の控えを読み、前の人あての写真が一瞬並ぶ
+    func testRebuiltHomeWaitsForThePreviousLoaderToGo() async throws {
+        let forA = try restricted("forA")
+        let service = gallery()
+        await service.setRestrictedLoader { forA }
+        let old = GalleryViewModel(gallery: service)
+        await old.load()
+        XCTAssertEqual(ids(old.state), ["forA", "pub"])
+
+        // ログアウトの知らせが先、口の差し替えが後の回
+        let rebuilt = Task { () -> [String]? in
+            await service.previousRestrictedLoaderGone()
+            let model = GalleryViewModel(gallery: service)
+            await model.load()
+            return ids(model.state)
+        }
+        try await Task.sleep(nanoseconds: 100_000_000)
+        await service.setRestrictedLoader(nil)
+        let shown = await rebuilt.value
+        XCTAssertEqual(shown, ["pub"], "作り直したホームに、前の人あての写真が並んだ")
+    }
+
+    /// もう外れているとき（差し替えが先の回）と、待つ間に次の人の口へ替わったときは、待ち続けない
+    func testWaitingForThePreviousLoaderAlwaysEnds() async {
+        let service = gallery()
+        await service.previousRestrictedLoaderGone()
+        await service.setRestrictedLoader { [] }
+        await service.setRestrictedLoader(nil)
+        await service.previousRestrictedLoaderGone()
+
+        await service.setRestrictedLoader { [] }
+        let waiting = Task { await service.previousRestrictedLoaderGone() }
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        await service.setRestrictedLoader { [] }
+        await waiting.value
+    }
 }

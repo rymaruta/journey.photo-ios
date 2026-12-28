@@ -53,4 +53,10 @@ enum UploadSubmitBar {
     static let stopLoadingTitle = L("残りの読み込みをやめる", "Stop loading the rest")
     /// 読み上げのヒント（読めた写真があるときだけ付ける）
     static let stopLoadingHint = L("読めた写真だけで投稿できます", "You can post the photos that have loaded")
+    /// 1枚も読めないうちにやめたときの知らせ
+    static var stoppedMessage: String { L("写真の読み込みをやめました", "Stopped loading the photos") }
+    /// 読み込んでいない写真が残っている知らせ
+    static func notLoadedMessage(_ count: Int) -> String {
+        L("読み込んでいない写真が\(count)枚あります", "\(count) photo(s) weren\u{2019}t loaded")
+    }
 }

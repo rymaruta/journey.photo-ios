@@ -120,7 +120,7 @@ struct TrunkGachaView: View {
         .onAppear {
             visible = true
             // 押した瞬間に遅れなく鳴るよう、先に読み込む（2026-11-25）
-            SoundEffects.prepare([.coinIn, .capsuleOpen])
+            SoundEffects.prepare([.coinIn, .trunkTick, .capsuleDrop, .capsuleOpen])
         }
         .onDisappear { visible = false }
         .fullScreenCover(isPresented: $showOpen, onDismiss: closedOpen) {

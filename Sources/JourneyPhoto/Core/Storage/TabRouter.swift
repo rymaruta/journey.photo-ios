@@ -167,6 +167,26 @@ final class TabRouter: ObservableObject {
         hasQuery && mapSelected && !rootOnScreen
     }
 
+    /// **ログアウトや人の切り替えで、札（ホーム、探す、地図、マイページ）の積み重ねを根から作り直すか**（2026-12-28）。
+    /// 公開範囲を絞った写真を人の替わり目に読み直すのは札の根だけで、上に画面を積んでいる間は止まっている。
+    /// 積んだ2段目、3段目には、根へ戻るまで前の人あての写真が残っていた。
+    /// - 根が見えている回は作り直さない（根が自分で読み直す）
+    /// - ログインしていない人のログインと、起動のときのログインの確認（`owner` が nil）も作り直さない。
+    ///   絞った写真はまだ無く、見ていた場所を失うだけになる
+    /// - **期限切れ**では作り直さない。本人が抜けたのではなく、積んだ画面で書いている途中の投稿ごと閉じてしまう。
+    ///   同じ人が入り直せばそのまま、別の人が入ったらそのとき作り直す（`stackOwner`）
+    ///
+    /// - Parameter owner: いま積んである画面を開いた人（`stackOwner`）
+    nonisolated static func resetsStack(owner: String?, to userId: String?, byExpiry: Bool, rootOnScreen: Bool) -> Bool {
+        guard let owner, owner != userId, !rootOnScreen else { return false }
+        return userId != nil || !byExpiry
+    }
+
+    /// 人が替わったあとの、積んである画面の持ち主。期限切れの間は前の人のまま覚えておく
+    nonisolated static func stackOwner(_ owner: String?, to userId: String?, byExpiry: Bool) -> String? {
+        userId ?? (byExpiry ? owner : nil)
+    }
+
     /// **空の画面の「次の一手」から、投稿の流れを開く**（2026-10-16 判断・行き止まりの直し）。
     /// マイページの投稿0枚 →「写真を投稿」、旅の記録0件 →「旅の写真からまとめて」。
     /// 開くのは下の「投稿」と同じ道（`RootView.choosePost`）——投稿の画面を写して作らない。
@@ -257,6 +277,10 @@ final class TabRouter: ObservableObject {
     /// `onDisappear` で書く。**詳細を積んだまま押した1回目は iOS が根へ戻すだけ**で、字を打つのは次の1回
     /// （`mapRootOnScreen` と同じく、押した瞬間に見る）
     var searchRootOnScreen = false
+
+    /// ホームとマイページの一番上の画面が前に出ているか（`searchRootOnScreen` と同じ所で書く・`resetsStack`）
+    var homeRootOnScreen = false
+    var myPageRootOnScreen = false
 
     /// **下の「投稿」から出した写真・ストーリーの画面を閉じた回数。**
     ///
@@ -361,5 +385,26 @@ final class TabRouter: ObservableObject {
             guard searchRootOnScreen else { return }
             searchFocusRequests += 1
         }
+    }
+}
+
+/// 人が替わったときに作り直す札の控え（2026-12-28）。
+///
+/// 🔴 **前に出ていない札の積み重ねは、その場で作り直さない。** 「探す」はこれでも直らなかった（作り直したあとの画面を
+/// UI テストが読めない・Mac の回 52274765250 と 52306523456）ので、探すとマップはまだ頼まない（`RootView`）。
+/// 前からある2か所（`takeHomeRootReset`、`resetsMapStack`）と同じく、札が前にあるときだけ作り直す
+struct StackResets<Tab: Hashable> {
+    private(set) var waiting: Set<Tab> = []
+
+    /// 作り直しを頼む。いま前に出ていれば true（その場で作り直す）、出ていなければ控える
+    mutating func ask(_ tab: Tab, selected: Tab) -> Bool {
+        guard tab != selected else { return true }
+        waiting.insert(tab)
+        return false
+    }
+
+    /// 札が前に出た。控えてあれば true（1回だけ）
+    mutating func arrive(at tab: Tab) -> Bool {
+        waiting.remove(tab) != nil
     }
 }

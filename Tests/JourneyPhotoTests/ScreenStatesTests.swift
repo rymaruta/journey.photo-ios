@@ -240,12 +240,13 @@ final class ScreenStatesTests: XCTestCase {
         XCTAssertEqual(TagPhotoGridMetrics.spacing, 2)
         let screen = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/CollectionPhotosScreen.swift")
         XCTAssertTrue(screen.contains("TagPhotoGrid(photos: list)"), "タグの写真が v2 の格子でない")
-        XCTAssertFalse(screen.contains("PhotoGrid(photos: list, captionsLead: true)"), "2 列の強弱の組みに戻っている")
         XCTAssertTrue(screen.contains("JPLoadingState(kind: .photoGrid(count: 9))"), "読み込み中が格子の骨格でない")
         let tag = slice(try AppSources.code("Sources/JourneyPhoto/Features/Common/TagPhotoGrid.swift"), from: "struct TagPhotoGrid",
                         to: "\nenum TagPhotoGridMetrics")
-        assertInOrder([".frame(height: Self.leadHeight)", ".overlay(alignment: .bottom) { LeadCaption(photo: lead) }",
+        assertInOrder([".frame(height: Self.leadHeight)",
                        "count: Self.columnCount", "PhotoFrame(photo: photo, aspect: 1, corner: 0)"], in: tag, "先頭 → 格子")
+        // 2026-12-28 owner: 一覧の写真に字を重ねない
+        XCTAssertFalse(tag.contains("Caption("), "先頭の写真に字が重なっている")
     }
 
     // MARK: - 02 主要画面

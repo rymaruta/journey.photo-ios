@@ -56,6 +56,44 @@ final class TabRouterTests: XCTestCase {
         XCTAssertEqual(router.mapLocateRequests, 1)
     }
 
+    /// 🔴 **ログアウトや人の切り替えのときだけ、積み重ねを根から作り直す**（前の人あての写真を、積んだ画面に残さない）。
+    /// ログインしていない人のログインと起動の確認（nil から）、根が見えている回は、見ている場所を残す
+    func testStackResetsOnlyWhenAPersonLeaves() async {
+        func resets(_ owner: String?, _ to: String?, expiry: Bool = false, root: Bool = false) -> Bool {
+            TabRouter.resetsStack(owner: owner, to: to, byExpiry: expiry, rootOnScreen: root)
+        }
+        XCTAssertTrue(resets("a", nil), "ログアウトしても積んだ画面が残る")
+        XCTAssertTrue(resets("a", "b"), "別の人になっても積んだ画面が残る")
+        XCTAssertFalse(resets(nil, "a"), "ログインや起動の確認で見ていた場所を失う")
+        XCTAssertFalse(resets("a", "a"))
+        XCTAssertFalse(resets("a", nil, root: true), "見えている根を作り直す")
+    }
+
+    /// **期限切れでは積んだ画面を閉じない**（書いている途中の投稿ごと閉じない）。同じ人が入り直せばそのまま、
+    /// 別の人が入ったらそのとき作り直す
+    func testExpiryKeepsTheStackUntilSomeoneElseSignsIn() async {
+        func change(_ owner: String?, _ to: String?, _ expiry: Bool) -> (Bool, String?) {
+            (TabRouter.resetsStack(owner: owner, to: to, byExpiry: expiry, rootOnScreen: false),
+             TabRouter.stackOwner(owner, to: to, byExpiry: expiry))
+        }
+        let (closed, owner) = change("a", nil, true)
+        XCTAssertFalse(closed, "期限切れで書きかけの画面が閉じる")
+        XCTAssertEqual(owner, "a")
+        XCTAssertFalse(change(owner, "a", false).0, "同じ人が入り直したのに閉じる")
+        XCTAssertTrue(change(owner, "b", false).0, "別の人に前の人あての写真が残る")
+        XCTAssertNil(change("a", nil, false).1, "自分で抜けたあとは誰の画面でもない")
+    }
+
+    /// 🔴 前に出ていない札は、前に出たときに1回だけ作り直す（見えないまま作り直すと、次に開いた画面が読めなくなった）
+    func testHiddenTabIsRebuiltOnceWhenItComesForward() async {
+        var resets = StackResets<RootView.Tab>()
+        XCTAssertTrue(resets.ask(.home, selected: .home), "前にある札を作り直さない")
+        XCTAssertFalse(resets.ask(.search, selected: .home), "見えていない札をその場で作り直した")
+        XCTAssertFalse(resets.arrive(at: .map))
+        XCTAssertTrue(resets.arrive(at: .search), "前に出ても前の人の画面のまま")
+        XCTAssertFalse(resets.arrive(at: .search), "開くたびに作り直す")
+    }
+
     /// 下の札と合図の対応。取り違えると「マップ」でホームが上へ飛ぶ
     func testTabsMapToTheirReselectSignal() async {
         XCTAssertEqual(RootView.Tab.home.reselectable, .home)

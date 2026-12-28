@@ -419,6 +419,7 @@ struct GalleryView: View {
             frontSettle = nil
             front.disappear()
             isOnScreen = false
+            tabRouter.homeRootOnScreen = false
             staleRefresh?.cancel()
             model.leaveScreen()
         }
@@ -513,6 +514,7 @@ struct GalleryView: View {
     /// 前面確定後: 写し・印・必要なら読み直し
     private func landOnScreen(reloadMy: Bool) {
         isOnScreen = true
+        tabRouter.homeRootOnScreen = true
         passNow = Date()
         openPendingPass()
         // 印は同期で立て（`markOnScreen`）、詳細を開いていた間に届いた「新着」の続きだけ

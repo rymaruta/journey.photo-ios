@@ -105,6 +105,14 @@ actor PublicGalleryService {
         return stream
     }
 
+    /// 前の人の読み出し口が外れるまで待つ（もう外れていればすぐ返る）。
+    /// ログアウトの知らせと口の差し替えの順は決まっていないので、ホームを作り直す前に待つ
+    /// ——待たないと、作り直したホームが前の人の口の控えを読み、前の人あての写真が一瞬並びうる
+    func previousRestrictedLoaderGone() async {
+        let start = restrictedEpoch
+        for await epoch in restrictedChanges() where restrictedLoader == nil || epoch != start { return }
+    }
+
     private func removeWatcher(_ id: UUID) {
         epochWatchers[id] = nil
     }

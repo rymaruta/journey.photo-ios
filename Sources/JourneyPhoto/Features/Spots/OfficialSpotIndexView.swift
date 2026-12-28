@@ -31,8 +31,8 @@ struct OfficialSpotIndexView: View {
     /// 詳細を重ねた索引（最初は受け取ったまま）
     @State private var detailed: [OfficialSpot]?
     @State private var depth = SpotDetailNeeds.ListDepth()
-    /// 押した行の観光スポット（行は頁を持たない・`SpotPageTarget`）
-    @State private var opened: SpotPageTarget?
+    /// 押した行の観光スポットの箱（行は頁を持たない・`PageBox`）
+    @State private var opened: PageBox<SpotDestination>?
     /// 出す段（入力が変わったときだけ作る・`Inputs`）。作る前は nil（「見つかりませんでした」と言わない）
     @State private var built: [RegionList.Section]?
     /// `built` を作ったときの絞る字。開け閉めはこれで見る（作り直している間に、前の段を絞った形で開かない）
@@ -136,6 +136,9 @@ struct OfficialSpotIndexView: View {
         foldStore.save(folds)
     }
 
+    /// 開く頁へ渡す索引と写真（今の値）
+    private var pageInput: SpotPageInput { SpotPageInput(spots: detailed ?? spots, photos: photos, photosKnown: photosKnown) }
+
     var body: some View {
         let source = detailed ?? spots
         let sections = built ?? []
@@ -173,7 +176,9 @@ struct OfficialSpotIndexView: View {
                                 .id(section.id)
                                 .modifier(TracksTop(id: section.id, box: top))
                                 ForEach(open ? section.spots : []) { row in
-                                    Button { opened = SpotPageTarget(spot: row.spot) } label: {
+                                    Button {
+                                        opened = .opening(.spot(SpotPageTarget(spot: row.spot)), over: opened, with: pageInput)
+                                    } label: {
                                         PlaceSpotRow(spot: row.spot, km: row.km)
                                     }
                                     .buttonStyle(.plain)
@@ -213,9 +218,7 @@ struct OfficialSpotIndexView: View {
         .webScreen()
         .navigationTitle(L("全国の一覧", "All spots"))
         .navigationBarTitleDisplayMode(.inline)
-        .navigationDestination(item: $opened) { target in
-            SpotPage(spot: target.spot, spots: source, photos: photos, photosKnown: photosKnown)
-        }
+        .boxedDestination(item: $opened, input: pageInput)
         // 許可済みのときだけ・まだ一度も取っていないときだけ（戻るたびに取り直して並びを動かさない）
         .onAppear { location.locateIfAllowed() }
         .onAppear {

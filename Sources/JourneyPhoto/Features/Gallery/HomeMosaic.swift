@@ -3,8 +3,10 @@ import SwiftUI
 /// ホームの写真の並び（板 01c）。
 ///
 /// **大きく1枚 → 2枚 → 2枚 の繰り返し**（`EditorialLayout` と同じリズム）を、
-/// 端から端まで・隙間 4pt・角なしで組む。撮影地と撮った人は写真の上に重ね、
-/// いいねは右下の黒い丸で押せる。
+/// 端から端まで・隙間 4pt・角なしで組む。いいねは右下の黒い丸で押せる。
+///
+/// 2026-12-28 owner「写真一覧でタイトルまで出さなくていい。写真の良さが文字で隠れてる」: 撮影地と撮った人の字、
+/// その下の黒い帯をやめ、写真だけを見せる。どちらも写真の詳細で読める（読み上げは今までどおり読む）
 ///
 /// 以前は縦1列の札（作者・写真・題・説明・タグ・4つの操作）だった
 /// （提案の絵・2026-09-21）。owner の「ホームをアーティファクト通りに・
@@ -36,11 +38,6 @@ struct HomeMosaic: View {
     nonisolated static let edge: CGFloat = JPSpace.xs
     /// 写真の角（v2 の radius-m・写真の札）
     nonisolated static let corner: CGFloat = JPRadius.m
-    /// 撮った人の行の右の余白（右下のいいねの丸を避ける・丸は見た目 32、外に 6 の当たり）
-    nonisolated static let likeClearance: CGFloat = 70
-    /// 撮影地の行の右の余白（2行目がいいねの丸の上の端にかかっても重ならない幅・丸 32 と外の 6 と間 6）
-    nonisolated static let placeClearance: CGFloat = 44
-
     var body: some View {
         let _ = PerfChangeLog.note(Self.self)   // なぜ評価し直したか（UI テストのときだけ・札 #594 の下調べ）
         let _ = PerfRecorder.shared.hit("home.mosaic.body")   // 起動直後の停止の切り分け（UI テストのときだけ・2026-11-07）
@@ -140,13 +137,13 @@ struct HomeFeedTileInputs: Equatable {
     let marksAsYours: Bool
 }
 
-/// ホームの1枚（板 01c）。写真・撮影地と撮った人の重ね・右下のいいね・複数枚の印
+/// ホームの1枚。写真、右下のいいね、複数枚の印（字は重ねない・2026-12-28）
 struct HomeFeedTile: View {
 
     let photo: Photo
     /// 同じ投稿の写真（`photo` を含む）。2枚以上なら右上に印
     var siblings: [Photo] = []
-    /// 大きい段（16:9・撮影地 22pt・投稿した時期も出す）か、2枚の段（1:1・18pt）か
+    /// 大きい段（16:9・読み上げに投稿した時期も入れる）か、2枚の段（1:1）か
     var large = false
     /// その人の**はじめての投稿**か（72 時間だけ・`HomeFreshMix.firstPostPhotoIds`）。左上に印を出す
     var isFirstPost = false
@@ -190,13 +187,12 @@ struct HomeFeedTile: View {
                                                    appearAnimation: .easeOut(duration: 0.15), allowsManualRetry: true)
                         }
                     }
-                    .overlay(alignment: .bottomLeading) { caption }
                     .overlay(alignment: .topLeading) { firstPostMark }
                     .overlay(alignment: .topTrailing) { multipleMark }
                     .overlay(alignment: .topLeading) {
                         if marksAsYours { yoursMark }
                     }
-                    // v2: 角 14（`HomeMosaic.corner`）。下の暗がりも同じ角で切る
+                    // v2: 角 14（`HomeMosaic.corner`）
                     .clipShape(RoundedRectangle(cornerRadius: HomeMosaic.corner))
                     .contentShape(RoundedRectangle(cornerRadius: HomeMosaic.corner))
                     .viewTypeBoundary()
@@ -214,8 +210,7 @@ struct HomeFeedTile: View {
             .highPriorityGesture(TapGesture(count: 2).onEnded { doubleTaps += 1 })
             // 2回押しのいいねは、読み上げでは名前の付いた操作で届ける
             .accessibilityAction(named: L("いいね", "Like")) { doubleTaps += 1 }
-            // 絵の上の文字（撮影地・撮った人・複数枚の印）も読む。題だけにすると、
-            // 題のある写真では**画面に出ている撮影地と名前が読まれない**
+            // 撮影地、撮った人、複数枚の印も読む（字は写真に重ねないので、見えない人にはここが手がかり）
             .accessibilityLabel(PostPreview.spokenTile(yours: marksAsYours, HomeTileText.readout(
                 base: photo.accessibilityText,
                 place: HomeTileText.place(photo.location),
@@ -248,7 +243,6 @@ struct HomeFeedTile: View {
         typealias D = ViewTypeDepth
         return [
             ("HomeFeedTile.body", V.Body.self),
-            ("HomeFeedTile.caption", D.type { (v: V) in v.caption }),
             ("HomeFeedTile.yoursMark", D.type { (v: V) in v.yoursMark }),
             ("HomeFeedTile.firstPostMark", D.type { (v: V) in v.firstPostMark }),
         ]
@@ -307,52 +301,6 @@ struct HomeFeedTile: View {
     private var byline: String {
         HomeTileText.byline(author: AuthorName.shown(profile: nil, photoDisplayName: photo.displayName),
                             ago: large ? RelativeTime.ago(photo.createdAt) : nil)
-    }
-
-    /// 撮影地と撮った人（板: 明朝の撮影地、その下に 11pt。本文系の最小に合わせて 12pt）。**撮影地が無い写真は
-    /// 文字を重ねず、下を薄く暗くするだけ**（いいねの丸を読ませるため）
-    @ViewBuilder
-    private var caption: some View {
-        let place = HomeTileText.place(photo.location)
-        if !place.isEmpty {
-            VStack(alignment: .leading, spacing: 2) {
-                // 写真の上は白だけ（CLAUDE.md）。明朝は字の段の 22（大きい段）と 18（2枚の段・明朝の下限）
-                // 2026-12-21 判断: 撮影地は右端まで使い、2行まで（2枚並びで5、6字で切れていた）。
-                // 撮った人の行は丸と同じ高さなので 70 空け、撮影地の行は丸の幅だけ（44）空ける
-                Text(place)
-                    .font(large ? JPFont.cardTitle : JPFont.rowTitle)
-                    .foregroundStyle(Color.white)
-                    .shadow(color: Color.black.opacity(0.4), radius: 4, x: 0, y: 1)
-                    .lineLimit(2)
-                    .padding(.trailing, HomeMosaic.placeClearance)
-                // 写真の上の副文は透過の白（不透明の灰は明るい写真の上で沈む・`WebTheme.muted2` の注記）
-                Text(byline)
-                    .font(large ? JPFont.footnote : JPFont.caption)
-                    .foregroundStyle(WebTheme.muted)
-                    .lineLimit(1)
-                    // いいねの丸と重ならないよう右を空ける
-                    .padding(.trailing, HomeMosaic.likeClearance)
-            }
-            .padding(.leading, JPSpace.m)
-            .padding(.bottom, JPSpace.m)
-            .padding(.top, JPSpace.emptyTop)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                LinearGradient(stops: [
-                    .init(color: Color.black.opacity(0), location: 0),
-                    .init(color: Color.black.opacity(0.78), location: 0.6),
-                    .init(color: Color.black.opacity(0.78), location: 1),
-                ], startPoint: .top, endPoint: .bottom)
-            )
-            .allowsHitTesting(false)
-            .viewTypeBoundary()
-        } else {
-            LinearGradient(colors: [Color.black.opacity(0), Color.black.opacity(0.55)],
-                           startPoint: .top, endPoint: .bottom)
-                .frame(height: 56)
-                .allowsHitTesting(false)
-                .viewTypeBoundary()
-        }
     }
 
     /// **はじめての投稿**の印（札 #537 案1・2026-11-15 判断）。初めて載せた人の1枚に、見る人が気づいて反応を返せるように。
@@ -607,7 +555,7 @@ enum HomeTileText {
         return parts.joined(separator: ", ")
     }
 
-    /// 撮影地の下の1行（板: 「名前 · 2日前」、2枚の段は名前だけ）
+    /// 撮った人と投稿した時期（2枚の段は名前だけ）
     static func byline(author: String, ago: String?) -> String {
         guard let ago, !ago.isEmpty else { return author }
         return "\(author)\u{2002}\(ago)"

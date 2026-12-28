@@ -14,11 +14,11 @@ final class ScreenWiringTests: XCTestCase {
         text.components(separatedBy: needle).count - 1
     }
 
-    /// ストーリー: 選んだ写真は上限時間つきで読む（`StorySimpleRules.readPicks`）
+    /// ストーリー: 選んだ写真は上限時間つきで読む（`StoryPickLoader`）
     func testStoryComposerReadsPicksWithTimeout() throws {
         let composer = try AppSources.code("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
-        XCTAssertTrue(composer.contains("StorySimpleRules.readPicks("), "上限時間を通らずに写真を読んでいる")
-        XCTAssertEqual(count("loadTransferable(", in: composer), 1, "readPicks の外で写真を読んでいる")
+        XCTAssertTrue(composer.contains("await picks.load("), "上限時間を通らずに写真を読んでいる")
+        XCTAssertEqual(count("loadTransferable(", in: composer), 1, "`StoryPickLoader` に渡す読み方の外で写真を読んでいる")
     }
 
     /// 🔴 ストーリー: 埋め込みの写真選びは**印を付けた瞬間に選択を渡す**（`.continuousAndOrdered`）。
