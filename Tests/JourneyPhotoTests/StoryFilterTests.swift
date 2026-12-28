@@ -129,7 +129,7 @@ final class StoryFilterTests: XCTestCase {
             StoryDraftStore.ShotInput(imageData: Data(n.utf8), fileName: "\(n).jpg", contentType: "image/jpeg",
                                       coords: nil, overlays: [], filter: filter)
         }
-        XCTAssertTrue(store.save(shots: [shot("a", StoryFilterChoice(id: "dusk", strength: 0.5)),
+        XCTAssertTrue(store.save(audience: .followers, shots: [shot("a", StoryFilterChoice(id: "dusk", strength: 0.5)),
                                          shot("b", .off),
                                          shot("c", StoryFilterChoice(id: "story-mono"))],
                                  caption: "", location: "", song: nil, durationSec: 7,

@@ -101,7 +101,7 @@ final class ContentRejectedTests: XCTestCase {
     // MARK: - ストーリー（再送の箱）
 
     private func job(_ n: UInt8, caption: String = "ひとこと", editable: Bool = true) -> StoryUploadCenter.Job {
-        var job = StoryUploadCenter.Job(imageData: Data([n]), caption: caption, location: "撮影地", coords: nil,
+        var job = StoryUploadCenter.Job(audience: .followers, imageData: Data([n]), caption: caption, location: "撮影地", coords: nil,
                                         song: nil, durationSec: 5, archive: true, allowReplies: false)
         if editable {
             job.editShot = StoryDraftStore.ShotInput(imageData: Data([n, n]), fileName: "\(n).jpg",

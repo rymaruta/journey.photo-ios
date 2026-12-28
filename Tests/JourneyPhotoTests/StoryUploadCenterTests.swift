@@ -11,7 +11,7 @@ final class StoryUploadCenterTests: XCTestCase {
     private struct Boom: LocalizedError { var errorDescription: String? { "通信できませんでした" } }
 
     private func job(_ n: UInt8) -> StoryUploadCenter.Job {
-        StoryUploadCenter.Job(imageData: Data([n]), caption: "", location: "", coords: nil,
+        StoryUploadCenter.Job(audience: .followers, imageData: Data([n]), caption: "", location: "", coords: nil,
                               song: nil, durationSec: 5, archive: false)
     }
 
@@ -265,7 +265,7 @@ final class StoryUploadCenterTests: XCTestCase {
         let center = StoryUploadCenter(directory: dir)
         let texts = StoryPostText.list(vote: .new(), caption: "港")
         var release = false
-        center.start([StoryUploadCenter.Job(imageData: Data([7]), caption: "港", location: "", coords: nil,
+        center.start([StoryUploadCenter.Job(audience: .followers, imageData: Data([7]), caption: "港", location: "", coords: nil,
                                             song: nil, durationSec: 5, archive: false, texts: texts)],
                      ownerId: "me", currentUserId: { "me" },
                      send: { _, _ in
@@ -290,9 +290,9 @@ final class StoryUploadCenterTests: XCTestCase {
         let dir = tempDir()
         let center = StoryUploadCenter(directory: dir)
         var release = false
-        center.start([StoryUploadCenter.Job(imageData: Data([7]), caption: "", location: "", coords: nil,
+        center.start([StoryUploadCenter.Job(audience: .followers, imageData: Data([7]), caption: "", location: "", coords: nil,
                                             song: nil, durationSec: 5, archive: false, songOnPhoto: true),
-                      StoryUploadCenter.Job(imageData: Data([8]), caption: "", location: "", coords: nil,
+                      StoryUploadCenter.Job(audience: .followers, imageData: Data([8]), caption: "", location: "", coords: nil,
                                             song: nil, durationSec: 5, archive: false)],
                      ownerId: "me", currentUserId: { "me" },
                      send: { _, _ in
@@ -317,9 +317,9 @@ final class StoryUploadCenterTests: XCTestCase {
         let dir = tempDir()
         let center = StoryUploadCenter(directory: dir)
         var release = false
-        center.start([StoryUploadCenter.Job(imageData: Data([7]), caption: "", location: "", coords: nil,
+        center.start([StoryUploadCenter.Job(audience: .followers, imageData: Data([7]), caption: "", location: "", coords: nil,
                                             song: nil, durationSec: 5, archive: false, photoText: "雲海の朝"),
-                      StoryUploadCenter.Job(imageData: Data([8]), caption: "", location: "", coords: nil,
+                      StoryUploadCenter.Job(audience: .followers, imageData: Data([8]), caption: "", location: "", coords: nil,
                                             song: nil, durationSec: 5, archive: false)],
                      ownerId: "me", currentUserId: { "me" },
                      send: { _, _ in
@@ -344,9 +344,9 @@ final class StoryUploadCenterTests: XCTestCase {
         let dir = tempDir()
         let center = StoryUploadCenter(directory: dir)
         var release = false
-        center.start([StoryUploadCenter.Job(imageData: Data([7]), caption: "", location: "高屋神社", coords: nil,
+        center.start([StoryUploadCenter.Job(audience: .followers, imageData: Data([7]), caption: "", location: "高屋神社", coords: nil,
                                             song: nil, durationSec: 5, archive: false, locationOnPhoto: true),
-                      StoryUploadCenter.Job(imageData: Data([8]), caption: "", location: "高屋神社", coords: nil,
+                      StoryUploadCenter.Job(audience: .followers, imageData: Data([8]), caption: "", location: "高屋神社", coords: nil,
                                             song: nil, durationSec: 5, archive: false)],
                      ownerId: "me", currentUserId: { "me" },
                      send: { _, _ in
@@ -492,7 +492,7 @@ final class StoryUploadCenterTests: XCTestCase {
         let dir = tempDir()
         let center = StoryUploadCenter(directory: dir)
         var release = false
-        let off = StoryUploadCenter.Job(imageData: Data([1]), caption: "", location: "", coords: nil,
+        let off = StoryUploadCenter.Job(audience: .followers, imageData: Data([1]), caption: "", location: "", coords: nil,
                                         song: nil, durationSec: 5, archive: false, allowReplies: false)
         center.start([off, job(2)], ownerId: "me", currentUserId: { "me" }, send: { _, _ in
             while !release { await Task.yield() }

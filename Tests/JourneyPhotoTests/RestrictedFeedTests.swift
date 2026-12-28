@@ -122,9 +122,8 @@ final class AudiencePatchTests: XCTestCase {
     }
 }
 
-/// もとは `StoryPlaybackTests` に在った。ストーリーの公開範囲は owner の
-/// 判断で無くなった（`api-user/src/storyVisibility.ts`）ので、**写真だけが
-/// この三択を使う**。検査もこちらへ移す。
+/// **この三択を使うのは写真だけ。** ストーリーはフォロワーか親しい友達の二択（`StoryAudience`・札 #1108。
+/// 試験は `StoryAudienceTests`）
 final class AudienceChoicesTests: XCTestCase {
 
     /// 三択ぶん、言葉が揃っていること（空の札を並べない）

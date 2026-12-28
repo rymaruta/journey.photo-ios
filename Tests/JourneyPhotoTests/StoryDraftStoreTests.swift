@@ -32,7 +32,7 @@ final class StoryDraftStoreTests: XCTestCase {
             StoryDraftStore.ShotInput(imageData: Data(n.utf8), fileName: "\(n).jpg",
                                       contentType: "image/jpeg", coords: nil, overlays: [])
         }
-        XCTAssertTrue(store.save(shots: [shot("a"), shot("b"), shot("c")], caption: "", location: "",
+        XCTAssertTrue(store.save(audience: .followers, shots: [shot("a"), shot("b"), shot("c")], caption: "", location: "",
                                  song: nil, durationSec: 7, savedAt: now))
         let before = try FileManager.default.contentsOfDirectory(atPath: dir.path)
         XCTAssertEqual(before.count, 3, "前提: 3枚書けていない")
@@ -236,7 +236,7 @@ final class StoryDraftStoreTests: XCTestCase {
 
     @discardableResult
     private func saveShots(_ store: StoryDraftStore, _ inputs: [StoryDraftStore.ShotInput]) -> Bool {
-        store.save(shots: inputs, caption: "並び", location: "", song: nil, durationSec: 5, savedAt: now)
+        store.save(audience: .followers, shots: inputs, caption: "並び", location: "", song: nil, durationSec: 5, savedAt: now)
     }
 
     /// 🔴 **3枚並べて保存したら3枚戻る。** 以前は表示中の1枚しか残さず、
@@ -297,7 +297,7 @@ final class StoryDraftStoreTests: XCTestCase {
     func testKeepsTheArchiveChoice() async throws {
         let (store, defaults, dir) = make()
         store.use(userId: "u1")
-        store.save(shots: [shot(1, text: "一")], caption: "", location: "", song: nil,
+        store.save(audience: .followers, shots: [shot(1, text: "一")], caption: "", location: "", song: nil,
                    durationSec: 5, archive: true, savedAt: now)
         let reopened = StoryDraftStore(defaults: defaults, directory: dir)
         reopened.use(userId: "u1")
@@ -348,7 +348,7 @@ final class StoryDraftStoreTests: XCTestCase {
     func testKeepsTheRepliesChoice() async throws {
         let (store, defaults, dir) = make()
         store.use(userId: "u1")
-        store.save(shots: [shot(1, text: "一")], caption: "", location: "", song: nil,
+        store.save(audience: .followers, shots: [shot(1, text: "一")], caption: "", location: "", song: nil,
                    durationSec: 5, allowReplies: false, savedAt: now)
         let reopened = StoryDraftStore(defaults: defaults, directory: dir)
         reopened.use(userId: "u1")

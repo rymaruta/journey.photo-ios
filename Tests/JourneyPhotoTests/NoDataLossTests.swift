@@ -519,7 +519,7 @@ final class NoDataLossTests: XCTestCase {
         let autoStore = StoryDraftStore(defaults: defaults, directory: directory, slot: .auto)
         autoStore.use(userId: "a")
         let ok = await autoStore.saveInBackground(
-            shots: [StoryDraftStore.ShotInput(imageData: Data([1]), fileName: "a.jpg", contentType: "image/jpeg",
+            audience: .followers, shots: [StoryDraftStore.ShotInput(imageData: Data([1]), fileName: "a.jpg", contentType: "image/jpeg",
                                               coords: nil, overlays: [])],
             caption: "", location: "", song: nil, durationSec: 5, archive: false, allowReplies: true,
             basedOn: "saved-1", savedAt: "2")

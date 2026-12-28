@@ -12,7 +12,7 @@ final class StoryUploadNoticeTests: XCTestCase {
     private struct Boom: LocalizedError { var errorDescription: String? { "通信できませんでした" } }
 
     private func job(_ n: UInt8) -> StoryUploadCenter.Job {
-        StoryUploadCenter.Job(imageData: Data([n]), caption: "", location: "", coords: nil,
+        StoryUploadCenter.Job(audience: .followers, imageData: Data([n]), caption: "", location: "", coords: nil,
                               song: nil, durationSec: 5, archive: false)
     }
 

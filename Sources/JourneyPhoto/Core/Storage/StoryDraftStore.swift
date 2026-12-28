@@ -48,6 +48,8 @@ final class StoryDraftStore: ObservableObject {
         /// 「返信を許可」。**切ったときだけ `false` を持つ**——前の版の下書きには無い
         /// （nil＝許可。既定と同じ）
         var allowReplies: Bool?
+        /// 見せる相手（札 #1108）。**フォロワーのときも書く**。前の版の下書きには無い（nil＝フォロワー）
+        var audience: StoryAudience? = nil
         /// 1枚目の写真の合わせ方（拡大・位置・回し）。合わせていなければ nil
         /// （前の版の下書きにも無い）
         var framing: PhotoFraming?
@@ -386,7 +388,8 @@ final class StoryDraftStore: ObservableObject {
               coords: Photo.Coords?, caption: String, location: String,
               overlays: [TextOverlay], song: Photo.Song?, durationSec: Int,
               savedAt: String) -> Bool {
-        save(shots: [ShotInput(imageData: imageData, fileName: fileName, contentType: contentType,
+        save(audience: .followers,
+             shots: [ShotInput(imageData: imageData, fileName: fileName, contentType: contentType,
                                coords: coords, overlays: overlays)],
              caption: caption, location: location, song: song, durationSec: durationSec,
              savedAt: savedAt)
@@ -395,7 +398,7 @@ final class StoryDraftStore: ObservableObject {
     /// 並びごと保存する。**画像を書けなかったら何も残さない**——道だけ覚えて
     /// 中身が無い状態を作らない
     @discardableResult
-    func save(shots inputs: [ShotInput], caption: String, location: String,
+    func save(audience: StoryAudience, shots inputs: [ShotInput], caption: String, location: String,
               song: Photo.Song?, durationSec: Int, archive: Bool = false, allowReplies: Bool = true,
               basedOn: String? = nil, savedAt: String) -> Bool {
         guard !inputs.isEmpty else { return false }
@@ -417,7 +420,7 @@ final class StoryDraftStore: ObservableObject {
             }
             return false
         }
-        return commit(inputs, files: files, storageKey: storageKey, caption: caption, location: location,
+        return commit(inputs, audience: audience, files: files, storageKey: storageKey, caption: caption, location: location,
                       song: song, durationSec: durationSec, archive: archive, allowReplies: allowReplies,
                       basedOn: basedOn, savedAt: savedAt)
     }
@@ -435,7 +438,7 @@ final class StoryDraftStore: ObservableObject {
 
     /// `save` と同じことを、画像の書き込みを主スレッドの外で（裏に回ったときの自動の書きかけ・2026-10-16）。
     /// 書いている間に新しい保存・`clear` が始まったら、この回の記録は書かない
-    func saveInBackground(shots inputs: [ShotInput], caption: String, location: String,
+    func saveInBackground(audience: StoryAudience, shots inputs: [ShotInput], caption: String, location: String,
                           song: Photo.Song?, durationSec: Int, archive: Bool, allowReplies: Bool,
                           basedOn: String?, savedAt: String) async -> Bool {
         guard !inputs.isEmpty else { return false }
@@ -460,13 +463,13 @@ final class StoryDraftStore: ObservableObject {
             for url in urls { try? FileManager.default.removeItem(at: url) }
             return false
         }
-        return commit(inputs, files: files, storageKey: storageKey, caption: caption, location: location,
+        return commit(inputs, audience: audience, files: files, storageKey: storageKey, caption: caption, location: location,
                       song: song, durationSec: durationSec, archive: archive, allowReplies: allowReplies,
                       basedOn: basedOn, savedAt: savedAt)
     }
 
     /// 画像を書き終えた後に記録を差し替え、前の画像を消す（**前の画像は差し替える時点で読む**）
-    private func commit(_ inputs: [ShotInput], files: [String], storageKey: String, caption: String,
+    private func commit(_ inputs: [ShotInput], audience: StoryAudience, files: [String], storageKey: String, caption: String,
                         location: String, song: Photo.Song?, durationSec: Int, archive: Bool,
                         allowReplies: Bool, basedOn: String?, savedAt: String) -> Bool {
         let written = files
@@ -491,6 +494,7 @@ final class StoryDraftStore: ObservableObject {
                           archive: archive ? true : nil,
                           allowReplies: allowReplies ? nil : false,
                           framing: first.framing, vote: first.vote)
+        saved.audience = audience
         saved.basedOn = basedOn
         saved.filter = first.filter
         saved.drawing = first.drawing

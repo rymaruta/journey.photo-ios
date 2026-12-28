@@ -119,7 +119,7 @@ final class StoryVideoTests: XCTestCase {
     /// 動画は mediaType=video で送り、位置・座標・表示秒数・撮影地の札の印は付けない（サーバーも捨てる）
     func testVideoBodyCarriesNoLocationCoordsOrDuration() async throws {
         StubProtocol.respond(status: 201, body: #"{"success":true}"#)
-        _ = try await service().createRecord(media, caption: "ひとこと", location: "高屋神社",
+        _ = try await service().createRecord(media, audience: .followers, caption: "ひとこと", location: "高屋神社",
                                              coords: Photo.Coords(lat: 34.1, lng: 133.6), durationSec: 10,
                                              locationOnPhoto: true, mediaType: "video")
         let body = try sentBody()
@@ -134,7 +134,7 @@ final class StoryVideoTests: XCTestCase {
     /// 写真は今までどおり（回帰）
     func testImageBodyStillCarriesLocationAndDuration() async throws {
         StubProtocol.respond(status: 201, body: #"{"success":true}"#)
-        _ = try await service().createRecord(media, caption: nil, location: "高屋神社",
+        _ = try await service().createRecord(media, audience: .followers, caption: nil, location: "高屋神社",
                                              coords: Photo.Coords(lat: 34.1, lng: 133.6), durationSec: 10)
         let body = try sentBody()
         XCTAssertEqual(body["mediaType"] as? String, "image")
@@ -168,7 +168,7 @@ final class StoryVideoTests: XCTestCase {
         try Data([1, 2, 3, 4]).write(to: source)
         let center = StoryUploadCenter(directory: dir)
         var release = false
-        center.start([StoryUploadCenter.Job(imageData: Data([9]), caption: "", location: "", coords: nil,
+        center.start([StoryUploadCenter.Job(audience: .followers, imageData: Data([9]), caption: "", location: "", coords: nil,
                                             song: nil, durationSec: 5, archive: false,
                                             video: StoryUploadCenter.Video(fileURL: source, fileType: "video/mp4"))],
                      ownerId: "me", currentUserId: { "me" },

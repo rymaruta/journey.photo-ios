@@ -90,7 +90,7 @@ struct StoryService {
         // 失敗を外へ持ち出してから片づける
         var failure: Error?
         do {
-            _ = try await createRecord(media, caption: job.caption, location: job.location,
+            _ = try await createRecord(media, audience: job.audience, caption: job.caption, location: job.location,
                                        coords: job.coords, song: job.song,
                                        durationSec: job.durationSec, archive: job.archive,
                                        allowReplies: job.allowReplies, texts: job.texts,
@@ -194,11 +194,10 @@ struct StoryService {
     /// 自分のストーリーを消すだけで相手のファイルを消せた
     /// （`api-user/src/stories.ts` の注記）。
     ///
-    /// 🔴 **公開範囲は受け取らない。** ストーリーはフォロワーだけが見る
-    /// （2026-09-22・owner の判断。`api-user/src/storyVisibility.ts`）。
-    /// サーバーは `visibility` を読まないので、送っても何も起きない。
+    /// 🔴 **見せる相手（`audience`）に既定の値を置かない**（札 #1108）。渡し忘れると、親しい友達だけの
+    /// つもりの1本がフォロワー全員に出る。サーバーは知らない値を 400 で断る（`api-user/src/storyAudience.ts`）。
     @discardableResult
-    func createRecord(_ media: UploadedMedia, caption: String?, location: String?,
+    func createRecord(_ media: UploadedMedia, audience: StoryAudience, caption: String?, location: String?,
                       coords: Photo.Coords?, song: Photo.Song? = nil, durationSec: Int? = nil,
                       archive: Bool = false, allowReplies: Bool = true,
                       texts: [StoryPostText]? = nil, songOnPhoto: Bool = false,
@@ -241,6 +240,8 @@ struct StoryService {
             /// 写真に焼き込んだ文字の文（`StoryTextEditing.photoText`・2026-12-22）。投稿として残したときの題と
             /// 読み上げに使う。`caption` に入れないのは、見る画面が下の欄にも描いて2度出るため
             let photoText: String?
+            /// 見せる相手。**親しい友達のときだけ `"closeFriends"` を送る**（フォロワーは欄ごと送らない）
+            let audience: String?
             struct Coords: Encodable { let lat: Double; let lng: Double }
         }
         // 座標は地名とセットのときだけ持つ（名前の無い点は画面に出しようがない）
@@ -262,7 +263,8 @@ struct StoryService {
             locationOnPhoto: StoryVideoRules.sendsLocation(mediaType: mediaType) && location?.isEmpty == false
                 && locationOnPhoto ? true : nil,
             sharedPhotoId: sharedPhotoId?.isEmpty == false ? sharedPhotoId : nil,
-            photoText: photoText?.isEmpty == false ? photoText : nil
+            photoText: photoText?.isEmpty == false ? photoText : nil,
+            audience: audience.wireValue
         )
         return try await api.authorized(.post, "/stories", body: body, as: Created.self).story
     }
@@ -408,8 +410,8 @@ struct Story: Decodable, Identifiable, Equatable {
     let sharedPhotoId: String?
     /// 写真に焼き込んだ文字の文（2026-12-22）。**画面には描かない**（写真の中に在る）。読み上げに使う
     let photoText: String?
-    /// 見せる範囲（`audience`）。**本人の行にだけ意味がある**（`api-user/src/storyAudience.ts`）。
-    /// 無い・`"everyone"` は全員向け。それ以外は親しい友達だけ（空や知らない値も狭い側に読む・サーバーの
+    /// 見せる相手（`audience`・`api-user/src/storyAudience.ts`）。本人にも、親しい友達として見る人にも返る
+    /// （どちらの見る画面にも「★ 親しい友達」を出す）。無い・`"everyone"` はフォロワー全員向け。それ以外は親しい友達だけ（空や知らない値も狭い側に読む・サーバーの
     /// `storyAudienceOf` と同じ）
     let audience: String?
 

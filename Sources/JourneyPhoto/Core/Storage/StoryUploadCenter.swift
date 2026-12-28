@@ -25,6 +25,8 @@ final class StoryUploadCenter: ObservableObject {
     /// 1本ぶん。**焼き込み済みの画像**を持つ（文字の配置は投稿画面の中の話）
     struct Job: Identifiable {
         let id: UUID
+        /// 見せる相手。**既定の値を置かない**（`StoryAudience` の注記）。送り直しも、起動し直しも、この値のまま送る
+        let audience: StoryAudience
         let imageData: Data
         let caption: String
         let location: String
@@ -55,7 +57,7 @@ final class StoryUploadCenter: ObservableObject {
         /// 動画の1本・起動し直して戻した並びは nil（戻せないので「やめる」だけ）
         var editShot: StoryDraftStore.ShotInput? = nil
 
-        init(id: UUID = UUID(), imageData: Data, caption: String, location: String,
+        init(id: UUID = UUID(), audience: StoryAudience, imageData: Data, caption: String, location: String,
              coords: Photo.Coords?, song: Photo.Song?, durationSec: Int, archive: Bool,
              allowReplies: Bool = true, texts: [StoryPostText]? = nil,
              songOnPhoto: Bool = false, locationOnPhoto: Bool = false,
@@ -63,6 +65,7 @@ final class StoryUploadCenter: ObservableObject {
              uploaded: StoryService.UploadedMedia? = nil,
              sharedPhotoId: String? = nil, photoText: String? = nil) {
             self.id = id
+            self.audience = audience
             self.imageData = imageData
             self.caption = caption
             self.location = location
@@ -246,6 +249,7 @@ final class StoryUploadCenter: ObservableObject {
 
     /// 作る画面へ戻す中身（残りの写真と、全部で1つの欄）
     struct TakenBack {
+        let audience: StoryAudience
         let shots: [StoryDraftStore.ShotInput]
         let caption: String
         let location: String
@@ -262,7 +266,7 @@ final class StoryUploadCenter: ObservableObject {
     func takeBackForEditing() -> TakenBack? {
         guard canTakeBackForEditing, let first = pending.first else { return nil }
         let posted = total - pending.count
-        let back = TakenBack(shots: pending.compactMap(\.editShot), caption: first.caption, location: first.location,
+        let back = TakenBack(audience: .narrowest(pending.map(\.audience)), shots: pending.compactMap(\.editShot), caption: first.caption, location: first.location,
                              song: first.song, durationSec: first.durationSec, archive: first.archive,
                              allowReplies: first.allowReplies, draftStamp: posted > 0 ? nil : draftToClear)
         discard()
@@ -444,6 +448,9 @@ final class StoryUploadCenter: ObservableObject {
             let sharedPhotoId: String?
             /// 写真に焼き込んだ文字の文。**書かないと、途中で落ちて戻したときに題と読み上げが無くなる**。前の版には無い
             let photoText: String?
+            /// 見せる相手（札 #1108）。**フォロワーのときも書く**——欄が無いのは前の版だけなので、フォロワーに戻してよい。
+            /// 読めない値は親しい友達に戻る（`StoryAudience`）
+            let audience: StoryAudience?
         }
         let ownerId: String
         let total: Int
@@ -490,7 +497,8 @@ final class StoryUploadCenter: ObservableObject {
                                locationOnPhoto: job.locationOnPhoto ? true : nil,
                                videoExtension: job.video.map { Self.videoExtension($0) },
                                videoFileType: job.video?.fileType,
-                               sharedPhotoId: job.sharedPhotoId, photoText: job.photoText)
+                               sharedPhotoId: job.sharedPhotoId, photoText: job.photoText,
+                               audience: job.audience)
             }, draftToClear: draftToClear)
             try JSONEncoder().encode(manifest).write(to: manifestURL, options: .atomic)
         } catch {
@@ -546,7 +554,7 @@ final class StoryUploadCenter: ObservableObject {
                 video = Video(fileURL: copy, fileType: entry.videoFileType
                     ?? StoryVideoRules.fileType(forExtension: ext) ?? StoryVideoRules.exportFileType)
             }
-            return Job(id: entry.id, imageData: image, caption: entry.caption, location: entry.location,
+            return Job(id: entry.id, audience: .restored(entry.audience), imageData: image, caption: entry.caption, location: entry.location,
                        coords: coords, song: entry.song, durationSec: entry.durationSec,
                        archive: entry.archive, allowReplies: entry.allowReplies != false,
                        texts: entry.texts, songOnPhoto: entry.songOnPhoto == true,
