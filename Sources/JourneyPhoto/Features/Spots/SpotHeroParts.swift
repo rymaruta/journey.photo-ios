@@ -9,23 +9,25 @@ struct SpotHeroFrame: Layout {
     var ratio: Double?
     /// 高さの決まり
     var fit: SpotScreen.HeroFit = .single
+    /// 高さの上限（観光スポットの頁の頭は `SpotScreen.heroMaxHeight`、会話の札はもっと低い）
+    var maxHeight: Double = SpotScreen.heroMaxHeight
     /// 写真を裏へ伸ばす上のバーの高さ（伸ばさない頁は 0・`SpotScreen.heroRise`）
     var barHeight: Double = 0
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = Self.width(proposed: proposal.width.map { Double($0) }, ratio: ratio)
-        let photo = SpotScreen.heroHeight(width: width, ratio: ratio, fit: fit)
+        let width = Self.width(proposed: proposal.width.map { Double($0) }, ratio: ratio, maxHeight: maxHeight)
+        let photo = SpotScreen.heroHeight(width: width, ratio: ratio, fit: fit, maxHeight: maxHeight)
         return CGSize(width: width, height: photo - SpotScreen.heroRise(height: photo, barHeight: barHeight))
     }
 
     /// 枠の幅。置く場所の幅のとおり。幅の決まっていない提案（ちょうどよい大きさを聞かれた回）には、上限の高さに合う幅を返す
-    static func width(proposed: Double?, ratio: Double?) -> Double {
+    static func width(proposed: Double?, ratio: Double?, maxHeight: Double = SpotScreen.heroMaxHeight) -> Double {
         if let proposed, proposed.isFinite { return max(0, proposed) }
-        return SpotScreen.heroMaxHeight * (LenientPhotoRatio(ratio).value ?? SpotScreen.heroFallbackRatio)
+        return maxHeight * (LenientPhotoRatio(ratio).value ?? SpotScreen.heroFallbackRatio)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let photo = SpotScreen.heroHeight(width: Double(bounds.width), ratio: ratio, fit: fit)
+        let photo = SpotScreen.heroHeight(width: Double(bounds.width), ratio: ratio, fit: fit, maxHeight: maxHeight)
         let rise = SpotScreen.heroRise(height: photo, barHeight: barHeight)
         for subview in subviews {
             subview.place(at: CGPoint(x: bounds.minX, y: bounds.minY - CGFloat(rise)),

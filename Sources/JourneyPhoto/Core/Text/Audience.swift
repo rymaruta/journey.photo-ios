@@ -54,6 +54,12 @@ extension Audience {
     var patchValue: String { wireValue ?? "" }
 
 
+    /// 非公開の写真の但し書き（投稿と写真の編集）
+    static var privatePhotoNote: String {
+        L("非公開の写真は、あなた以外には見えません。あとから公開できます。",
+          "Private photos stay yours. You can publish them later.")
+    }
+
     /// 写真に付けたときの但し書き。**ストーリーとは効き方が違う。**
     ///
     /// 絞った写真は静的サイト（`app/data/photos.json`）に載らない

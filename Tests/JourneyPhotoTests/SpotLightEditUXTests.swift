@@ -149,7 +149,7 @@ final class SpotLightEditUXTests: XCTestCase {
         let view = try AppSources.code("Sources/JourneyPhoto/Features/Pro/LightForecastView.swift")
         XCTAssertTrue(view.contains("LightForecastText.spot(for: $0, in: index)"))
         XCTAssertTrue(view.contains("SpotThumbImage(image: photo, assumedRatioLimit: 2)"), "札の四角に写真が無い")
-        XCTAssertTrue(view.contains(#"Image(systemName: isOpen ? "chevron.down" : "chevron.right")"#), "開閉の印が無い")
+        XCTAssertTrue(view.contains(#"Image(systemName: isOpen ? "chevron.up" : "chevron.down")"#), "開閉の印が無い")
         XCTAssertTrue(view.contains(".accessibilityValue(opens ? LightForecastText.disclosureValue(isOpen: isOpen)"))
         XCTAssertTrue(view.contains("OfficialSpotView(spot: spot, spots: index, photos: [], photosKnown: false)"))
         XCTAssertTrue(view.contains(#".accessibilityIdentifier("lightForecast.openSpot")"#))

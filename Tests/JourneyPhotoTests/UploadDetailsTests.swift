@@ -105,7 +105,7 @@ final class UploadDetailsTests: XCTestCase {
         // 公開範囲・親しい友達・曲・カテゴリは中身に残る（機能は消さない）。SNS の行は 1.1.83 で無くした（投稿のあとにカード）
         let rowsStart = try XCTUnwrap(source.range(of: "private var detailRows: some View {"))
         let rows = String(source[rowsStart.upperBound...].prefix(3000))
-        for part in ["songRow", "albumRow", "audienceRow", "CloseFriendsView()", "CategoryField("] {
+        for part in ["songRow", "albumRow", "audienceRow", "PostCloseFriendsRow()", "PostCategoryRow("] {
             XCTAssertTrue(rows.contains(part), "\(part) が詳しい設定から消えた")
         }
     }

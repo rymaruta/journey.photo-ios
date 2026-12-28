@@ -248,6 +248,17 @@ final class DirectMessageRedesignTests: XCTestCase {
         XCTAssertEqual(DMText.storyEnded, L("ストーリーは終了しました", "This story has ended"))
     }
 
+    /// 会話の写真は、写真の所だけを押せる（空いた所は押せない）。送った側と下の端に寄せる
+    func testPhotoHitAreaIsThePhoto() {
+        let slot = CGRect(x: 0, y: 0, width: 220, height: 275)
+        XCTAssertEqual(DMPhotoHitShape.hitRect(photo: CGSize(width: 220, height: 147), trailing: false, in: slot),
+                       CGRect(x: 0, y: 128, width: 220, height: 147), "横長の写真の上の空きが押せる")
+        XCTAssertEqual(DMPhotoHitShape.hitRect(photo: CGSize(width: 155, height: 275), trailing: true, in: slot),
+                       CGRect(x: 65, y: 0, width: 155, height: 275), "自分が送った縦長は右に寄る")
+        XCTAssertEqual(DMPhotoHitShape.hitRect(photo: CGSize(width: 220, height: 30), trailing: false, in: slot).height, 44)
+        XCTAssertEqual(DMPhotoHitShape.hitRect(photo: nil, trailing: true, in: slot), slot, "読めるまでは枠ぜんぶ")
+    }
+
     // MARK: - 寸法（案C）
 
     func testLookValues() {
@@ -256,7 +267,9 @@ final class DirectMessageRedesignTests: XCTestCase {
         XCTAssertEqual(DMLook.storyThumbWidth, 104)
         XCTAssertEqual(DMLook.storyThumbHeight, 138)
         XCTAssertEqual(DMLook.photoWidth, 220)
-        XCTAssertEqual(DMLook.photoHeight / DMLook.photoWidth, 1.25, accuracy: 0.001, "写真が 4:5 でない")
+        XCTAssertEqual(DMLook.photoHeight / DMLook.photoWidth, 1.25, accuracy: 0.001, "写真の枠が 4:5 でない")
+        // 観光スポットの札の写真の場所は、いちばん多い 3 対 2 の写真が切れずにちょうど収まる（前は 130 で上下を切った）
+        XCTAssertEqual(DMSpotCard.photoHeight, DMSpotCard.width * 2 / 3, accuracy: 0.001)
         XCTAssertEqual(DMLook.bubbleBorder, 1)
         // 最大幅は会話の幅の 78%（固定の 304 をやめた）
         XCTAssertEqual(DMLook.bubbleMaxWidth(container: 375), 375 * 0.78, accuracy: 0.001)

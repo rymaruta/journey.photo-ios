@@ -107,6 +107,34 @@ final class SpotHeroTests: XCTestCase {
         XCTAssertEqual(SpotScreen.heroHeight(width: 390, ratio: 1), 390)
     }
 
+    /// 会話の札は、頁の頭より低い上限で止まる（同じ計算を使う）
+    func testHeightStopsAtTheGivenLimit() async {
+        let limit = Double(SpotWholePhoto.maxHeight)
+        XCTAssertLessThan(limit, SpotScreen.heroMaxHeight)
+        XCTAssertEqual(SpotScreen.heroHeight(width: 358, ratio: 0.667, maxHeight: limit), limit)
+        XCTAssertEqual(SpotScreen.heroHeight(width: 358, ratio: 1.5, maxHeight: limit), 358 / 1.5, accuracy: 0.001)
+        XCTAssertEqual(SpotHeroFrame.width(proposed: nil, ratio: 1.5, maxHeight: limit), limit * 1.5, accuracy: 0.001)
+    }
+
+    /// 「AI に頼む」の横に送る並び: 高さの要る写真に合わせ、上限で止め、分からない写真があれば今の枠より低くしない
+    func testAskRowHeightShowsEveryPhotoWhole() async throws {
+        func height(_ ratios: [Double?]) -> Double {
+            SpotWholePhoto.rowHeight(width: 268, ratios: ratios, unknown: 190, upper: 240)
+        }
+        XCTAssertEqual(height([1.5, 1.5]), 268 / 1.5, accuracy: 0.001, "3 対 2 だけなら、上下に空きが出ない高さ")
+        XCTAssertEqual(height([1.5, 1.333]), 268 / 1.333, accuracy: 0.001, "いちばん高さの要る写真に合わせる")
+        XCTAssertEqual(height([1.5, 0.667]), 240, "縦長は上限で止める")
+        XCTAssertEqual(height([1.5, nil]), 190, "分からない写真があれば今の枠")
+        XCTAssertEqual(height([.nan, 0]), 190)
+        XCTAssertEqual(height([]), 190)
+        // 写真の無い札は高さを決めない。索引の行だけ（詳細が届く前）でも、届いたあとと同じ高さになる
+        let photo = try spot(id: "a", #","hasImage":true,"ar":1.5"#, indexOnly: true)
+        let none = try spot(id: "b", #","hasImage":false"#, indexOnly: true)
+        let detail = try spot(id: "a", #","image":{\#(Self.image),"ar":0.667}"#)
+        XCTAssertEqual(Double(AskSpotCarousel.photoRowHeight([photo, none])), 268 / 1.5, accuracy: 0.001)
+        XCTAssertEqual(AskSpotCarousel.photoRowHeight([photo.merged(with: detail), none]), AskSpotCarousel.photoRowHeight([photo, none]))
+    }
+
     /// 縦横比が分からない・使えない値なら 3 対 2。枠が潰れたり伸びたりしない
     func testUnknownOrBrokenRatioFallsBackToThreeByTwo() async {
         for ratio: Double? in [nil, 0, -1.5, .nan, .infinity, -.infinity, 0.0001, 9_999] {

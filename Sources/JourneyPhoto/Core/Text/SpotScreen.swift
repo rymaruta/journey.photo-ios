@@ -72,12 +72,12 @@ enum SpotScreen {
     }
 
     /// 頭の写真の枠の高さ。幅は画面いっぱい、高さは写真の形どおり（2026-12-27 owner 承認: 切らずに全体を見せる）
-    static func heroHeight(width: Double, ratio: Double?, fit: HeroFit = .single) -> Double {
+    static func heroHeight(width: Double, ratio: Double?, fit: HeroFit = .single, maxHeight: Double = heroMaxHeight) -> Double {
         guard width.isFinite, width > 0 else { return 0 }
         let whole = width / (LenientPhotoRatio(ratio).value ?? heroFallbackRatio)
         switch fit {
-        case .single: return min(heroMaxHeight, whole)
-        case .pager: return min(heroMaxHeight, max(width / heroFallbackRatio, whole))
+        case .single: return min(maxHeight, whole)
+        case .pager: return min(maxHeight, max(width / heroFallbackRatio, whole))
         case .bookCover: return min(width * 4 / 3, whole)
         }
     }
