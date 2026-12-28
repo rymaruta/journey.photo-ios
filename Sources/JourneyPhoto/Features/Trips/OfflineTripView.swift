@@ -82,7 +82,8 @@ struct OfflineStoredImage: View {
 
     var body: some View {
         ZStack {
-            Color.white.opacity(0.06)
+            // 全体を見せる（`.fit`）とき、絵が出たら余りは黒
+            image != nil && contentMode == .fit ? WebTheme.background : Color.white.opacity(0.06)
             if let image {
                 Image(uiImage: image)
                     .resizable()
@@ -309,6 +310,11 @@ struct OfflineSpotView: View {
     @EnvironmentObject private var connectivity: Connectivity
     @State private var viewing: SampleTarget?
     @State private var copied = false
+    /// 頭の写真の形。開いた時に1回だけ読む（nil はまだ読んでいない）
+    @State private var heroRatio: HeroRatio?
+
+    /// 読めなかったことも覚える（描くたびにファイルを読み直さない）
+    private struct HeroRatio { let value: Double? }
 
     private struct SampleTarget: Identifiable { let index: Int; var id: Int { index } }
 
@@ -320,17 +326,17 @@ struct OfflineSpotView: View {
                 // 保存した写真が無い場所は、写真の枠を出さずに名前から始める（2026-12-27。前は灰色の空の枠が出ていた）
                 if hasPhoto { hero }
                 VStack(alignment: .leading, spacing: JPSpace.m) {
-                    // 写真の下端の上に重ねる題（写真の上なので白・灰は透過の `muted2`。写真が無ければ黒地の上の `text2`）
-                    VStack(alignment: .leading, spacing: 2) {
+                    // 名前と住所は写真の下の黒い地（板 OfflineSpot・2026-12-28 owner「写真に字を重ねない」）
+                    VStack(alignment: .leading, spacing: JPSpace.xxs) {
                         Text(stop.name)
-                            .font(JPFont.screenTitle)
+                            .font(JPFont.photoTitle)
                             .foregroundStyle(WebTheme.foreground)
-                            .shadow(color: .black.opacity(0.6), radius: 6, y: 2)
+                            .fixedSize(horizontal: false, vertical: true)
                             .accessibilityAddTraits(.isHeader)
                         if let address = stop.address {
                             Text(address)
                                 .font(JPFont.footnote)
-                                .foregroundStyle(hasPhoto ? WebTheme.muted2 : WebTheme.text2)
+                                .foregroundStyle(WebTheme.text2)
                         }
                     }
 
@@ -354,10 +360,11 @@ struct OfflineSpotView: View {
                     placeSection
                 }
                 .padding(.horizontal, JPSpace.gutter)
-                .padding(.top, Self.titleTop(hasPhoto: hasPhoto))
+                .padding(.top, hasPhoto ? 0 : JPSpace.m)
                 .padding(.bottom, JPSpace.screenEnd)
             }
         }
+        .onAppear { if heroRatio == nil { heroRatio = .init(value: Self.ratio(of: heroURL)) } }
         .webScreen()
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
@@ -371,22 +378,33 @@ struct OfflineSpotView: View {
     /// 頭に出せる写真を保存してあるか
     nonisolated static func hasPhoto(_ stop: OfflineTripManifest.Stop) -> Bool { !stop.samples.isEmpty }
 
-    /// 題の上の余白。写真があるときは、その下端に重ねる
-    nonisolated static func titleTop(hasPhoto: Bool) -> CGFloat { hasPhoto ? -58 : JPSpace.m }
+    private var heroURL: URL? { url(stop.samples.first?.file) }
 
-    /// 頭の写真（1枚目の作例）。下を黒へ溶かす（v2 の板 OfflineSpot: 250pt・溶け 140pt）
+    /// 保存した写真の縦横比（幅 ÷ 高さ）。端末の中のファイルの頭だけを読むので、開いた最初の1枚から枠の高さが決まる
+    nonisolated static func ratio(of url: URL?) -> Double? {
+        SpotScreen.ratio(of: url.flatMap { try? Data(contentsOf: $0, options: .mappedIfSafe) }.flatMap(UIImage.init(data:))?.size)
+    }
+
+    /// 頭の写真（1枚目の作例）。切らずに全体を見せ（`SpotHeroFrame`）、すぐ下に出典
     private var hero: some View {
-        ZStack(alignment: .bottom) {
-            OfflineStoredImage(url: url(stop.samples.first?.file))
-            LinearGradient(colors: [.black.opacity(0), .black], startPoint: .top, endPoint: .bottom)
-                .frame(height: 140)
+        VStack(alignment: .trailing, spacing: 0) {
+            SpotHeroFrame(ratio: heroRatio.map(\.value) ?? Self.ratio(of: heroURL)) {
+                OfflineStoredImage(url: heroURL, contentMode: .fit)
+                    .accessibilityElement()
+                    .accessibilityLabel(L("\(stop.name)の写真（端末に保存したもの）", "Photo of \(stop.name) (saved on this iPhone)"))
+                    .accessibilityAddTraits(.isImage)
+            }
+            if let credit = stop.samples.first?.credit {
+                Text(credit)
+                    .font(JPFont.caption)
+                    .foregroundStyle(WebTheme.text3)
+                    .multilineTextAlignment(.trailing)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(minHeight: 32)
+                    .padding(.horizontal, JPSpace.gutter)
+            }
         }
-        .frame(maxWidth: .infinity)
-        .frame(height: 250)
-        .clipped()
-        .accessibilityElement()
-        .accessibilityLabel(L("\(stop.name)の写真（端末に保存したもの）", "Photo of \(stop.name) (saved on this iPhone)"))
-        .accessibilityAddTraits(.isImage)
+        .frame(maxWidth: .infinity, alignment: .trailing)
     }
 
     /// 光の時刻（v2 の板 OfflineSpot: 眉と消える線 → 4行の表。名前は 14、時刻は 17 の細い等幅の数字・行の下に区切り線）

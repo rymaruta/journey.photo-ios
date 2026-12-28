@@ -255,8 +255,9 @@ struct TripNowHereCard: View {
     let retry: () -> Void
     let shoot: ([SpotSample]) -> Void
 
-    /// 写真の高さ（模型の 190）
-    nonisolated static let heroHeight: CGFloat = 190
+    /// 写真の枠の縦横（3 対 2）。写真は切らずに全体を収め、余りは黒。**写真が分かる前から同じ高さ**なので、
+    /// 届いても下の名前とボタンは動かない（板は写真の形どおりの高さだが、着いた直後は写真の形がまだ分からない）
+    nonisolated static let heroAspect: CGFloat = 1.5
     /// 「見どころを聞く」の画面の印（下の帯は `TripNowView`）
     nonisolated static let talkScreen = "tripNow"
     /// 写真3枚の縦横比（模型の 106×84）
@@ -319,62 +320,60 @@ struct TripNowHereCard: View {
         }
     }
 
-    /// 写真の上は白、写真が無い黒地の上は真鍮の眉
-    @ViewBuilder
+    /// 写真と、その下の「いま」と名前（板 TripNowArrived・2026-12-28 owner「写真に字を重ねない」）
     private func face(_ hero: TripNowGuide.Hero, opens: Bool) -> some View {
-        let onPhoto = hero != .none
-        HStack(alignment: .bottom, spacing: JPSpace.s) {
-            VStack(alignment: .leading, spacing: 2) {
-                if onPhoto {
-                    Text(TripNow.hereLabel)
-                        .font(JPFont.caption.weight(.semibold))
-                } else {
+        VStack(alignment: .leading, spacing: 0) {
+            if hero != .none { heroImage(hero) }
+            HStack(spacing: JPSpace.xs) {
+                VStack(alignment: .leading, spacing: JPSpace.xxs) {
                     Text(eyebrow: TripNow.hereLabel)
                         .jpEyebrow()
                         .foregroundStyle(WebTheme.accent)
+                    Text(stop.name)
+                        .font(JPFont.cardTitle)
+                        .foregroundStyle(WebTheme.foreground)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                Text(stop.name)
-                    .font(JPFont.cardTitle)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                if opens {
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(WebTheme.text3)
+                        .accessibilityHidden(true)
+                }
             }
-            Spacer(minLength: 0)
-            if opens {
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .accessibilityHidden(true)
-            }
+            .padding(.horizontal, JPSpace.m)
+            .padding(.top, hero == .none ? JPSpace.m : JPSpace.s)
+            .frame(maxWidth: .infinity, minHeight: WebTheme.minTapTarget, alignment: .leading)
         }
-        .foregroundStyle(WebTheme.foreground)
-        .shadow(color: Color.black.opacity(onPhoto ? 0.6 : 0), radius: 7, x: 0, y: 2)
-        .padding(.horizontal, JPSpace.m)
-        .padding(.top, JPSpace.m)
-        .padding(.bottom, onPhoto ? JPSpace.s : 0)
-        .frame(maxWidth: .infinity, minHeight: onPhoto ? Self.heroHeight : WebTheme.minTapTarget, alignment: .bottomLeading)
-        .background { if onPhoto { heroImage(hero) } }
-        .clipped()
         .contentShape(Rectangle())
     }
 
     private func heroImage(_ hero: TripNowGuide.Hero) -> some View {
-        ZStack {
-            WebTheme.surface4
-            switch hero {
-            case .ledger(let photo): RemoteImage(url: photo.url)
-            case .sample(let sample):
-                if sample.src.isFileURL { OfflineStoredImage(url: sample.src) } else { RemoteImage(url: sample.src) }
-            case .photo(let photo):
-                DownsampledRemoteImage(url: photo.detailImageURL, contentMode: .fill,
-                                       aspectRatio: photo.aspectRatio.map { CGFloat($0) }, alignment: photo.gridAlignment,
-                                       assumedRatioLimit: PhotoFrame.assumedRatioLimit)
-            case .pending, .none: Color.clear
+        Color.clear
+            .aspectRatio(Self.heroAspect, contentMode: .fit)
+            .overlay {
+                switch hero {
+                case .ledger(let photo): whole(photo.url)
+                case .sample(let sample):
+                    if sample.src.isFileURL {
+                        OfflineStoredImage(url: sample.src, contentMode: .fit)
+                    } else {
+                        whole(sample.src)
+                    }
+                case .photo(let photo):
+                    DownsampledRemoteImage(url: photo.detailImageURL, contentMode: .fit,
+                                           aspectRatio: photo.aspectRatio.map { CGFloat($0) }, letterbox: WebTheme.background)
+                case .pending, .none: WebTheme.surface4
+                }
             }
-            // 名前を写真から切り離す（模型: 40% の位置から黒 75% へ）
-            LinearGradient(stops: [.init(color: .black.opacity(0), location: 0.4), .init(color: .black.opacity(0.75), location: 1)],
-                           startPoint: .top, endPoint: .bottom)
-        }
-        .clipped()
-        .accessibilityHidden(true)
+            .clipped()
+            .accessibilityHidden(true)
+    }
+
+    private func whole(_ url: URL?) -> some View {
+        RemoteImage(url: url, contentMode: .fit, letterbox: WebTheme.background)
     }
 
     /// 出典。**写真と必ず一緒に出す**（CC BY・CC BY-SA の条件）
@@ -388,7 +387,9 @@ struct TripNowHereCard: View {
                 let line = L("写真: \(name)", "Photo: \(name)")
                 creditLine(line, spoken: line, links: [])
             }
-        case .pending, .none: EmptyView()
+        // 写真が届いて出典が出ても、下の見どころとボタンが動かないように場所だけ取る
+        case .pending: Color.clear.frame(height: WebTheme.minTapTarget).accessibilityHidden(true)
+        case .none: EmptyView()
         }
     }
 
@@ -400,9 +401,9 @@ struct TripNowHereCard: View {
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        // 押せる出典も字だけの出典も同じ高さ（写真を待つ間に取る場所も同じ・`credit`）
+        .frame(minHeight: WebTheme.minTapTarget)
         .padding(.horizontal, JPSpace.m)
-        // 押せる出典は当たりが 44 あるので、字だけの出典にだけ上の間を足す
-        .padding(.top, links.isEmpty ? JPSpace.xs : 0)
     }
 
     // MARK: 見どころ
