@@ -32,7 +32,7 @@ final class StoryDraftSweepRaceTests: XCTestCase {
         }
         let saving = Task {
             await store.saveInBackground(
-                shots: [StoryDraftStore.ShotInput(imageData: Data([1, 2, 3]), fileName: "a.jpg", contentType: "image/jpeg",
+                audience: .followers, shots: [StoryDraftStore.ShotInput(imageData: Data([1, 2, 3]), fileName: "a.jpg", contentType: "image/jpeg",
                                                   coords: nil, overlays: [])],
                 caption: "", location: "", song: nil, durationSec: 5, archive: false, allowReplies: true,
                 basedOn: nil, savedAt: "2026-11-07T00:00:00Z")

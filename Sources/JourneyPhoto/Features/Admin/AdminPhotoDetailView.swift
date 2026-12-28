@@ -105,16 +105,11 @@ struct AdminPhotoDetailView: View {
         }
         .id(row.id)
         .safeAreaInset(edge: .bottom) { actionBar(row, context) }
-        .confirmationDialog(AdminPhotoText.deleteTitle, isPresented: deleteIsShown, titleVisibility: .visible) {
-            Button(L("削除", "Delete"), role: .destructive) {
-                // 窓は押すと閉じて `pendingDelete` が空になるので、ID はここで取る
-                let target = id
-                let step = model.neighbor(of: target, step: 1) ?? model.neighbor(of: target, step: -1)
-                Task { if await model.confirmDelete(target), target == id { move(to: step) } }
-            }
-            Button(L("キャンセル", "Cancel"), role: .cancel) { model.cancelDelete() }
-        } message: {
-            Text(AdminPhotoText.deleteMessage)
+        .deleteConfirmation(.adminPhoto, isPresented: deleteIsShown) {
+            // 窓は押すと閉じて `pendingDelete` が空になるので、ID はここで取る
+            let target = id
+            let step = model.neighbor(of: target, step: 1) ?? model.neighbor(of: target, step: -1)
+            Task { if await model.confirmDelete(target), target == id { move(to: step) } }
         }
         .confirmationDialog(AdminPhotoText.republishTitle, isPresented: republishIsShown, titleVisibility: .visible) {
             Button(L("公開に戻す", "Publish again")) {

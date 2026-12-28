@@ -178,11 +178,14 @@ final class LightweightPassTests: XCTestCase {
     func testWishlistRowsAreMemoized() {
         let memo = MyPageTabMemo()
         let keys: Set<String> = ["SPOT-takaya-jinja"]
-        let first = memo.officialWishRows(keys: keys, index: [])
-        XCTAssertEqual(memo.officialWishRows(keys: keys, index: []), first)
+        let first = memo.officialWishRows(keys: keys, index: WishSpotIndex())
+        XCTAssertEqual(memo.officialWishRows(keys: keys, index: WishSpotIndex()), first)
         XCTAssertEqual(memo.officialRows.computeCount, 1)
-        _ = memo.officialWishRows(keys: ["SPOT-other"], index: [])
+        _ = memo.officialWishRows(keys: ["SPOT-other"], index: WishSpotIndex())
         XCTAssertEqual(memo.officialRows.computeCount, 2, "鍵が変わったのに前の行を返した")
+        var failed = WishSpotIndex()
+        failed.apply(.failed)
+        XCTAssertEqual(memo.officialWishRows(keys: ["SPOT-other"], index: failed).phase, .failed, "読めなかったのに前の答えを返した")
         _ = memo.wishVisits(keys: keys, mine: [], spots: [])
         _ = memo.wishVisits(keys: keys, mine: [], spots: [])
         XCTAssertEqual(memo.visits.computeCount, 1)

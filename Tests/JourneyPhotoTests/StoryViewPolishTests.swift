@@ -231,7 +231,7 @@ final class StoryViewPolishTests: XCTestCase {
     // MARK: - D1 送っている間に輪を押して「送信をやめる」
 
     private func job(_ n: UInt8) -> StoryUploadCenter.Job {
-        StoryUploadCenter.Job(imageData: Data([n]), caption: "", location: "", coords: nil,
+        StoryUploadCenter.Job(audience: .followers, imageData: Data([n]), caption: "", location: "", coords: nil,
                               song: nil, durationSec: 5, archive: false)
     }
 

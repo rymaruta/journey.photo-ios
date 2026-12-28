@@ -54,6 +54,21 @@ enum MapWishlistSheetText {
         return period + L("、", ", ") + TripPlanText.placeCount(plan.itemCount)
     }
 
+    // MARK: - Pro の案内
+
+    /// Pro でない人への1行（2026-12-28 判断、札 #874 の1）
+    static var proLine: String { L("夕方の天気は Pro で見られます", "See the evening weather with Pro") }
+
+    /// Pro の1行を出すか。天気が付くのは観光スポットの行だけなので、その行があるときだけ。
+    /// 観光スポットを読めていない回は、失敗の知らせと並べない
+    /// - Parameter needsPro: Pro でないと分かっている（読んでいる途中、読めなかった回は false）
+    static func showsProLine(needsPro: Bool, items: [SavedSpotsMap.Item], spots: WishSpotIndex.Phase) -> Bool {
+        needsPro && spots == .current && items.contains { item in
+            guard case .official(let row) = item.target else { return false }
+            return row.spot != nil
+        }
+    }
+
     // MARK: - 日の入りと天気
 
     /// 行の2行目: 「日の入り 16:46、晴れ」。天気が無ければ「日の入り 16:46」。日の入りが出せなければ nil

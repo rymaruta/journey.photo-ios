@@ -243,13 +243,6 @@ final class DetailBehaviorTests: XCTestCase {
         XCTAssertEqual(store.inbox.items.map(\.id), [Self.conv, "a_b"], "消せなかった行を外した")
     }
 
-    /// 確かめの文は会話の「…」と同じ（1か所で持つ）
-    func testDeleteConfirmWordsAreShared() {
-        XCTAssertEqual(DMText.deleteConfirmTitle, "この会話を削除しますか？")
-        XCTAssertEqual(DMText.deleteConversation, "会話を削除")
-        XCTAssertEqual(DMText.deleteConfirmMessage, "あなたの画面から会話が消えます。相手の画面には残ります。")
-    }
-
     // MARK: - 3. 圏外の帯と失敗の帯
 
     /// 圏外なら「読み込めませんでした」の帯を出さない（上の圏外の帯だけ・探すの観光スポットの段と同じ決まり）

@@ -276,18 +276,8 @@ struct HomeTopCardView: View {
             .onChange(of: connectivity.isOffline) { _, offline in
                 if !offline { resumeRemovals() }
             }
-            .confirmationDialog(HomeTripCardMenu.confirmTitle(confirmingEveryone.map(\.displayTitle) ?? ""),
-                                isPresented: Binding(get: { confirmingEveryone != nil },
-                                                     set: { if !$0 { confirmingEveryone = nil } }),
-                                titleVisibility: .visible) {
-                Button(HomeTripCardMenu.confirmButton, role: .destructive) {
-                    if let plan = confirmingEveryone { remove(plan, .deleteForEveryone) }
-                    confirmingEveryone = nil
-                }
-                Button(Labels.Common.cancel, role: .cancel) { confirmingEveryone = nil }
-            } message: {
-                Text(HomeTripCardMenu.confirmMessage)
-            }
+            .deleteConfirmation(presenting: $confirmingEveryone,
+                                text: { .sharedTripPlan($0.displayTitle, canUndo: true) }) { remove($0, .deleteForEveryone) }
             // ホームに戻ってきたら、開いた一冊の印を読み直す（札を下げる）。
             // 札から旅行プランを開いていたら、プランも読み直す（`.task` の鍵を変えて）
             //

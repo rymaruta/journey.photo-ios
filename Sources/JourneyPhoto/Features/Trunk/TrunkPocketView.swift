@@ -40,14 +40,7 @@ struct TrunkPocketView: View {
         .onChange(of: selectedId) { _, _ in redoFailed = false }
         .navigationTitle(L("手持ちのラベル", "Label pocket"))
         .navigationBarTitleDisplayMode(.inline)
-        .confirmationDialog(L("このラベルを削除しますか？", "Delete this label?"), isPresented: $confirmDelete,
-                            titleVisibility: .visible) {
-            Button(Labels.Common.delete, role: .destructive) { Task { await deleteSelected() } }
-            Button(Labels.Common.cancel, role: .cancel) {}
-        } message: {
-            Text(L("削除したラベルは戻せません。同じ写真のラベルは、もう一度は届きません。",
-                   "A deleted label can\u{2019}t be restored, and the same photo won\u{2019}t bring it again."))
-        }
+        .deleteConfirmation(.trunkLabel, isPresented: $confirmDelete) { Task { await deleteSelected() } }
         .fullScreenCover(item: $customTarget) { label in
             TrunkCustomView(model: model, labelId: label.id)
         }

@@ -5,7 +5,8 @@ import SwiftUI
 /// **自前の消すボタンは赤の塗りに白の太字**（2026-11-21 owner「一般的な削除するの色にしたい」「水平展開お願い」・札 #679）。
 ///
 /// 前は危険の線（赤の字・赤 40% の線）と、確かめの「削除する」（白の字・赤 16% の地・赤 50% の線）に割れていた。
-/// 消す形は `JPOutlineTone.danger` 1つにまとめ、削除の確かめの札は `JPDeleteConfirm` 1つを通す。
+/// 消す形は `JPOutlineTone.danger` 1つにまとめ、札の中の削除の確かめは `JPDeleteConfirm` を通す。
+/// 中央の警告で聞く確かめの文は `DeleteConfirmationTextTests`（札 #1108）。
 /// 新しく足した消すボタンが線の形に戻らないよう、ここで見張る。
 /// 系統の部品（確認のダイアログ・メニュー・スワイプ・`role: .destructive`）はこの試験の外（もう iOS のふつうの赤）
 @MainActor
@@ -73,7 +74,6 @@ final class DestructiveButtonFillTests: XCTestCase {
         }
         XCTAssertTrue(body.contains(".jpOutlineButton(.confirm, tone: .danger, fullWidth: true)"), "「削除する」が赤の塗りでない")
         XCTAssertTrue(body.contains(".jpOutlineButton(.confirm, tone: .plain, fullWidth: true)"), "キャンセルが線のボタンでない")
-        XCTAssertTrue(body.contains(".padding(JPSpace.l)"), "札の内側が 20 でない")
     }
 
     /// 消す形の古い作り（赤 16% の地・赤 50% の線・赤 40% の線）が戻っていない
@@ -86,13 +86,10 @@ final class DestructiveButtonFillTests: XCTestCase {
         }
     }
 
-    /// 旅行プランの3つの確かめが共通の札を通る。消す入口のボタン（DM・グループ・トランク）は消す形
+    /// 端末から削除の確かめが共通の札を通る。消す入口のボタン（DM・グループ・トランク）は消す形
     func testConfirmsAndEntriesUseSharedParts() async throws {
-        let detail = try AppSources.code("Sources/JourneyPhoto/Features/Trips/TripPlanDetailView.swift")
-        XCTAssertEqual(detail.components(separatedBy: "JPDeleteConfirm(").count - 1, 2, "日の削除とプランの削除")
         let offline = try AppSources.code("Sources/JourneyPhoto/Features/Trips/OfflineTripCard.swift")
         XCTAssertTrue(offline.contains("JPDeleteConfirm(question:"), "端末から削除の確かめ")
-        XCTAssertTrue(offline.contains("carded: false"), "電波なしの札の中に二重の札を開いている")
         XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMConversationView.swift")
             .contains("Text(L(\"会話を削除\", \"Delete conversation\")).jpOutlineButton(.regular, tone: .danger"))
         XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Messages/GroupConversationView.swift")

@@ -445,13 +445,16 @@ enum PreviewBackend {
                     "createdAt": ServerDate.string(now), "expiresAt": ServerDate.string(now.addingTimeInterval(24 * 3600)),
                 ]
                 for field in ["caption", "mediaType", "location", "coords", "song", "durationSec", "archive",
-                              "allowReplies", "texts", "songOnPhoto", "locationOnPhoto", "sharedPhotoId", "photoText"] {
+                              "allowReplies", "texts", "songOnPhoto", "locationOnPhoto", "sharedPhotoId", "photoText", "audience"] {
                     if let value = json[field] { row[field] = value }
                 }
                 s.addStory(row)
                 return row
             }
             return .json(["story": row])
+        // 親しい友達（ストーリーの「誰に見せる？」の人数・札 #1108）。見本は3人
+        case ("GET", let p) where stories && p == ["user", "close-friends"]:
+            return .json(["userIds": faceSamplePeople.map(\.userId)])
         case ("DELETE", let p) where stories && p.count == 2 && p[0] == "stories":
             store.with { $0.removeStory(p[1]) }
             return .json([:])

@@ -387,11 +387,7 @@ struct TripMoneyEditSheet: View {
                 .accessibilityIdentifier("tripMoney.save")
                 .jpBottomBar()
             }
-            .confirmationDialog(L("このメモを削除しますか？", "Delete this item?"), isPresented: $confirmingDelete,
-                                titleVisibility: .visible) {
-                Button(L("削除", "Delete"), role: .destructive) { Task { await remove() } }
-                Button(Labels.Common.cancel, role: .cancel) {}
-            }
+            .deleteConfirmation(.tripExpense, isPresented: $confirmingDelete) { Task { await remove() } }
         }
         .unsavedCloseGuard(leave, isPresented: $confirmClose,
                            title: L("書いた内容を残しますか？", "Keep what you wrote?"),

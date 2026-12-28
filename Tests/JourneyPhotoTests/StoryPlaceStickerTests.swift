@@ -108,7 +108,7 @@ final class StoryPlaceStickerTests: XCTestCase {
     /// 撮影地の札を置いたときだけ立てる。`location`・`coords` は札があっても送る
     func testLocationOnPhotoIsSentOnlyWithAPlaceAndASticker() async throws {
         StubProtocol.respond(status: 201, body: #"{"success":true}"#)
-        _ = try await service().createRecord(media, caption: nil, location: "高屋神社",
+        _ = try await service().createRecord(media, audience: .followers, caption: nil, location: "高屋神社",
                                              coords: Photo.Coords(lat: 34.1, lng: 133.6), locationOnPhoto: true)
         var body = try sentBody()
         XCTAssertEqual(body["locationOnPhoto"] as? Bool, true)
@@ -116,12 +116,12 @@ final class StoryPlaceStickerTests: XCTestCase {
         XCTAssertNotNil(body["coords"], "ひも付けの座標を送っていない")
 
         StubProtocol.respond(status: 201, body: #"{"success":true}"#)
-        _ = try await service().createRecord(media, caption: nil, location: "高屋神社", coords: nil)
+        _ = try await service().createRecord(media, audience: .followers, caption: nil, location: "高屋神社", coords: nil)
         body = try sentBody()
         XCTAssertNil(body["locationOnPhoto"], "札を置いていないのに立てている")
 
         StubProtocol.respond(status: 201, body: #"{"success":true}"#)
-        _ = try await service().createRecord(media, caption: nil, location: nil, coords: nil, locationOnPhoto: true)
+        _ = try await service().createRecord(media, audience: .followers, caption: nil, location: nil, coords: nil, locationOnPhoto: true)
         body = try sentBody()
         XCTAssertNil(body["locationOnPhoto"], "撮影地が無いのに立てている")
     }

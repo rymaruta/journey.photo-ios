@@ -36,7 +36,7 @@ final class StoryPostTests: XCTestCase {
         uploadedAt: Date())
 
     private func job(uploaded: StoryService.UploadedMedia?) -> StoryUploadCenter.Job {
-        StoryUploadCenter.Job(imageData: Data([1]), caption: "", location: "", coords: nil,
+        StoryUploadCenter.Job(audience: .followers, imageData: Data([1]), caption: "", location: "", coords: nil,
                               song: nil, durationSec: 5, archive: false, uploaded: uploaded)
     }
 
@@ -187,7 +187,7 @@ final class StoryPostTests: XCTestCase {
     /// 入のままなら鍵ごと送らない
     func testSendsRepliesOffOnlyWhenTurnedOff() async throws {
         StubProtocol.respondInOrder([(200, "[]"), (201, #"{"success":true}"#)])
-        let off = StoryUploadCenter.Job(imageData: Data([1]), caption: "", location: "", coords: nil,
+        let off = StoryUploadCenter.Job(audience: .followers, imageData: Data([1]), caption: "", location: "", coords: nil,
                                         song: nil, durationSec: 5, archive: false, allowReplies: false,
                                         uploaded: media)
         try await service().post(off, ownerId: "me", record: { _ in })

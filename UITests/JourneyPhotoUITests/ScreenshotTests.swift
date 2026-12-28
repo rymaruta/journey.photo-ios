@@ -4890,8 +4890,8 @@ final class ScreenshotTests: JPUITestCase {
     // MARK: - 旅行プランの日程（見本のプラン・2026-11-10 札 #521）
 
     /// 見本のプラン（`-JPTripPlanFixture`・Debug のときだけ・サーバーへは送らない）で旅行プランの日程を開く。開けたら true
-    /// **削除の確かめの札**（2026-11-21 owner「確認バナーはもう少し大きめに」「一般的な削除するの色にしたい」・札 #679）。
-    /// 見本のプランで、日の削除（「…」→ この日を削除）とプランの削除（一番下の赤の行）の札を、ふつうの文字と
+    /// **旅行プランの削除の確かめ**（中央の警告・2026-12-28 札 #1108。前は画面の中の札・札 #679）。
+    /// 見本のプランで、日の削除（「…」→ この日を削除）とプランの削除（一番下の赤の行）の確かめを、ふつうの文字と
     /// いちばん大きな文字（AX XL）で撮る。ボタンの高さ（44 以上）と、キャンセルで閉じることを見る。どこへも送らない
     func testCapturesTripPlanDeleteConfirm() {
         for (category, tag) in [("UICTContentSizeCategoryL", "標準"), ("UICTContentSizeCategoryAccessibilityXL", "AXL")] {
@@ -4914,29 +4914,30 @@ final class ScreenshotTests: JPUITestCase {
                 XCTAssertLessThanOrEqual(dates.frame.maxX, screenWidth + 0.5, "日付の欄が画面の右にはみ出す（\(tag)）")
             }
 
-            // 日の削除: 1 日目の「…」→ この日を削除 → 札（予定のある日は聞く）
+            // 日の削除: 1 日目の「…」→ この日を削除 → 中央の警告（予定のある日は聞く・札 #1108）
             if dayMenu.waitForExistence(timeout: 10), dayMenu.isHittable {
                 dayMenu.tap()
                 let removeItem = app.buttons["この日を削除"].firstMatch
                 if removeItem.waitForExistence(timeout: 5) {
                     removeItem.tap()
-                    let confirm = app.buttons["trip.day.remove.confirm"].firstMatch
+                    let confirm = app.alerts.buttons["削除する"].firstMatch
                     if confirm.waitForExistence(timeout: 5) {
                         Thread.sleep(forTimeInterval: 1)
                         shoot(app, "65g-旅行プランの日の削除の確かめ（\(tag)）")
-                        let line = "DELETECONFIRM day size=\(tag) confirm=\(confirm.frame) cancel=\(app.buttons["trip.day.remove.cancel"].firstMatch.frame)"
+                        let cancel = app.alerts.buttons["キャンセル"].firstMatch
+                        let line = "DELETECONFIRM day size=\(tag) confirm=\(confirm.frame) cancel=\(cancel.frame)"
                         print(line)
                         XCTContext.runActivity(named: line) { _ in }
                         XCTAssertGreaterThanOrEqual(confirm.frame.height, 44, "「削除する」が 44 より低い（\(tag)）")
-                        app.buttons["trip.day.remove.cancel"].firstMatch.tap()
-                        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: confirm)], timeout: 3), .completed, "キャンセルで札が閉じない（\(tag)）")
+                        cancel.tap()
+                        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: confirm)], timeout: 3), .completed, "キャンセルで確かめが閉じない（\(tag)）")
                     } else {
-                        note(app, "日の削除の確かめ", "札が出ない（\(tag)）")
+                        note(app, "日の削除の確かめ", "警告が出ない（\(tag)）")
                     }
                 }
             }
 
-            // プランの削除: 一番下の赤の行 → 札
+            // プランの削除: 一番下の赤の行 → 中央の警告
             let row = app.buttons["tripPlan.delete"].firstMatch
             var pushes = 0
             while !(row.exists && row.isHittable), pushes < 10 {
@@ -4946,21 +4947,20 @@ final class ScreenshotTests: JPUITestCase {
             }
             guard row.exists, row.isHittable else { return unreached(app, "プランの削除の行（\(tag)）", probes: ["tripPlan.delete"]) }
             row.tap()
-            let confirm = app.buttons["trip.delete.confirm"].firstMatch
+            let confirm = app.alerts.buttons["削除する"].firstMatch
             guard confirm.waitForExistence(timeout: 5) else { return unreached(app, "プランの削除の確かめ（\(tag)）") }
-            // 自分では送らない。開いた札が、ひとりでに見える所まで来る（2026-12-22 owner「見切れてる」）
             Thread.sleep(forTimeInterval: 1)
             shoot(app, "65h-旅行プランの削除の確かめ（\(tag)）")
-            let cancel = app.buttons["trip.delete.cancel"].firstMatch
+            let cancel = app.alerts.buttons["キャンセル"].firstMatch
             let line = "DELETECONFIRM plan size=\(tag) confirm=\(confirm.frame) cancel=\(cancel.frame)"
             print(line)
             XCTContext.runActivity(named: line) { _ in }
             XCTAssertGreaterThanOrEqual(confirm.frame.height, 44, "「削除する」が 44 より低い（\(tag)）")
             XCTAssertGreaterThanOrEqual(cancel.frame.height, 44, "キャンセルが 44 より低い（\(tag)）")
             let screenBottom = app.windows.firstMatch.frame.maxY
-            XCTAssertLessThanOrEqual(max(confirm.frame.maxY, cancel.frame.maxY), screenBottom - 16, "確かめの札の下が画面の外に出ている（\(tag)）")
+            XCTAssertLessThanOrEqual(max(confirm.frame.maxY, cancel.frame.maxY), screenBottom - 16, "確かめの下が画面の外に出ている（\(tag)）")
             cancel.tap()
-            XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: confirm)], timeout: 3), .completed, "キャンセルで札が閉じない（\(tag)）")
+            XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: confirm)], timeout: 3), .completed, "キャンセルで確かめが閉じない（\(tag)）")
         }
     }
 
@@ -12733,9 +12733,8 @@ final class ScreenshotTests: JPUITestCase {
         let delete = app.buttons["drafts.deleteSelected"].firstMatch
         guard delete.waitForExistence(timeout: 5), delete.isHittable else { return }
         delete.tap()
-        let confirm = app.sheets.buttons["削除"].firstMatch.exists
-            ? app.sheets.buttons["削除"].firstMatch : app.buttons["削除"].firstMatch
-        guard confirm.waitForExistence(timeout: 5) else { return }
+        let confirm = app.alerts.buttons["削除する"].firstMatch
+        guard confirm.waitForExistence(timeout: 5) else { return XCTFail("下書きを消す前の確かめ（中央の警告）が出ない") }
         confirm.tap()
         guard app.descendants(matching: .any)["drafts.empty"].firstMatch.waitForExistence(timeout: 10) else { return }
         Thread.sleep(forTimeInterval: 1)
@@ -13770,7 +13769,7 @@ final class ScreenshotTests: JPUITestCase {
         }
         Thread.sleep(forTimeInterval: 1)
         shoot(app, "86m9a-メッセージ（会話を削除する前の確かめ）")
-        XCTAssertTrue(confirm.buttons["会話を削除"].exists, "確かめのボタンが会話の「…」と同じ文でない")
+        XCTAssertTrue(confirm.buttons["削除する"].exists, "確かめのボタンが「削除する」でない")
         confirm.buttons["キャンセル"].tap()
         XCTAssertTrue(row.waitForExistence(timeout: 5), "キャンセルしたのに行が消えた")
 
@@ -13847,6 +13846,12 @@ final class ScreenshotTests: JPUITestCase {
             seeded.tap()
             if app.descendants(matching: .any)["group.conversation"].firstMatch.waitForExistence(timeout: 15) {
                 Thread.sleep(forTimeInterval: 2)
+                // 観光スポットのリンクの1通は札で出る（2026-12-28 札 #1108）
+                let wish = app.buttons["dm.spotCard.wish"].firstMatch
+                // 索引を読めない回は、同じ枠に届いたリンクが出る（`dm.spotCard.link`）
+                XCTAssertTrue(wish.waitForExistence(timeout: 15) || app.descendants(matching: .any)["dm.spotCard.link"].firstMatch.exists,
+                              "グループの会話に観光スポットの札が出ない")
+                if wish.exists { XCTAssertGreaterThanOrEqual(wish.frame.height, 44, "「行きたい場所に入れる」の的が 44pt 未満") }
                 shoot(app, "86g4-グループ（会話）")
                 let info = app.buttons["group.info"].firstMatch
                 if info.waitForExistence(timeout: 5) {
