@@ -128,11 +128,37 @@ final class PhotoCompanionsTests: XCTestCase {
         }
     }
 
+    /// 「読み込めませんでした」の1行は、読み直している間も出したまま。一覧が読めていない間と、一覧も失敗した回は出さない
+    func testRequestsFailureStaysWhileReloading() {
+        func shows(_ state: CompanionRequestsModel.State, listFailed: Bool = false, listLoading: Bool = false, hasRows: Bool = true) -> Bool {
+            NotificationsView.showsRequestsFailure(requests: state, listFailed: listFailed, listLoading: listLoading, hasRows: hasRows)
+        }
+        XCTAssertTrue(shows(.failed, listLoading: true), "読み直すたびに消えて、下の行が動く")
+        XCTAssertTrue(shows(.failed, hasRows: false))
+        XCTAssertFalse(shows(.failed, listLoading: true, hasRows: false))
+        XCTAssertFalse(shows(.failed, listFailed: true), "失敗が2つ並ぶ")
+        XCTAssertFalse(shows(.unread))
+        XCTAssertFalse(shows(.loaded))
+    }
+
+    /// もう無い確認は、押したら行を外す。圏外、道の無い 404、ほかの断りでは残す
+    @MainActor
+    func testAnsweringAGoneRequestRemovesTheRow() async {
+        let model = CompanionRequestsModel()
+        await model.load(viewerId: "me") { [request("p1"), request("p2")] }
+        for error in [APIError.unreachable, .server(status: 404, message: ""), .server(status: 409, message: "ぶつかりました")] {
+            XCTAssertFalse(model.noteAnswerFailed("p1", error: error))
+        }
+        XCTAssertEqual(model.requests.map(\.photoId), ["p1", "p2"], "答えられていない確認まで外した")
+        XCTAssertTrue(model.noteAnswerFailed("p1", error: APIError.server(status: 404, message: "見つかりません")))
+        XCTAssertEqual(model.requests.map(\.photoId), ["p2"], "もう無い確認が残り、押しても消えない")
+    }
+
     func testWordsAreNaturalAndHaveNoMiddleDot() {
         let words = [PhotoCompanions.title, PhotoCompanions.addHint, PhotoCompanions.pickNote, PhotoCompanions.acceptNote,
                      PhotoCompanions.pending, PhotoCompanions.decide, PhotoCompanions.none, PhotoCompanions.limitText,
                      PhotoCompanions.accept, PhotoCompanions.decline, PhotoCompanions.leave, PhotoCompanions.edit,
-                     PhotoCompanions.requestsTitle, PhotoCompanions.requestsFailed, PhotoCompanions.pendingNote("mika_trip"), PhotoCompanions.askNote(owner: "ゆう")]
+                     PhotoCompanions.requestsTitle, PhotoCompanions.requestsFailed, PhotoCompanions.requestGone, PhotoCompanions.pendingNote("mika_trip"), PhotoCompanions.askNote(owner: "ゆう")]
         for word in words { XCTAssertFalse(word.contains("・") || word.contains("·"), word) }
         XCTAssertNil(PhotoCompanions.notAddedNote(0))
         XCTAssertEqual(PhotoCompanions.notAddedNote(2), "2人は付けられませんでした")

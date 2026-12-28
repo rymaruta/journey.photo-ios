@@ -250,7 +250,10 @@ struct NotificationsView: View {
         let rows = shownRows
         let requests = companions.visible(blocked: hidden.blockedUserIds)
         // 一覧も読めなかった回は、一覧の「もう一度」が両方を読み直すので、失敗を2つ並べない
-        let requestsFailed = companions.state == .failed && model.errorMessage == nil && !model.isLoading
+        let requestsFailed = Self.showsRequestsFailure(requests: companions.state, listFailed: model.errorMessage != nil,
+                                                       listLoading: model.isLoading, hasRows: !model.rows.isEmpty)
+        let area = Self.emptyArea(isTotal: Self.emptyIsTotal(rows: model.rows, blocked: hidden.blockedUserIds),
+                                  hasRequests: !requests.isEmpty, requests: companions.state)
         return List {
             // 届かない端末では一覧のいちばん上で言う（決まりは `ActivityPushBanner`・2026-10-11）
             if let banner = ActivityPushBanner.state(permission: push.permission) {
@@ -282,26 +285,17 @@ struct NotificationsView: View {
                 }
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
-            } else if model.rows.isEmpty && model.isLoading {
+            } else if (model.rows.isEmpty && model.isLoading) || (rows.isEmpty && area == .skeleton) {
+                // 一覧のあとに確認待ちを待つ間も同じ枝で描く（枝を分けると、骨格が一度消えてまた出る）
                 // 中身と同じ形の灰の骨格（0.3 秒より早ければ出さない）。
                 // 2026-11-12 判断（第2章）: 2本の線ではなくお知らせの行の形（顔 44・2 行の字・右に小さな写真）
                 JPLoadingState(kind: .personRows(trailing: .thumb))
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
-            } else if rows.isEmpty && !model.isLoading {
-                switch Self.emptyArea(isTotal: Self.emptyIsTotal(rows: model.rows, blocked: hidden.blockedUserIds),
-                                      hasRequests: !requests.isEmpty, requests: companions.state) {
-                case .message:
-                    emptyState
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                case .skeleton:
-                    JPLoadingState(kind: .personRows(trailing: .thumb))
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                case .nothing:
-                    EmptyView()
-                }
+            } else if rows.isEmpty && !model.isLoading && area == .message {
+                emptyState
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
             }
 
             // **時間ごとにまとめる**（モック10）。並べ替えはしない
@@ -413,6 +407,13 @@ extension NotificationsView {
     /// ——全部ブロックした人の行だったのに「『すべて』に戻すと…」と言わない
     nonisolated static func emptyIsTotal(rows: [AppNotification], blocked: Set<String>) -> Bool {
         BlockFilter.notifications(rows, blocked: blocked).filter { !$0.isInMessages }.isEmpty
+    }
+
+    /// 確認待ちの「読み込めませんでした」の1行を出すか。**読み直している間も消さない**（消すと、下の行が詰まってまた下がる）。
+    /// 一覧をまだ読めていない間は、先にこの1行だけを出さない（一覧も失敗したら、一覧の側の1つに替わるため）
+    nonisolated static func showsRequestsFailure(requests: CompanionRequestsModel.State, listFailed: Bool,
+                                                 listLoading: Bool, hasRows: Bool) -> Bool {
+        requests == .failed && !listFailed && !(listLoading && !hasRows)
     }
 
     /// お知らせの行が無いときに、一覧の場所へ出す物

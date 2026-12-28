@@ -60,6 +60,13 @@ final class CompanionRequestsModel: ObservableObject {
         requests.removeAll { $0.photoId == photoId }
     }
 
+    /// 認める、断るが失敗した。もう無い確認（付けた人が外した、写真が消えた、別の画面で答えた）なら行を外して true
+    func noteAnswerFailed(_ photoId: String, error: Error) -> Bool {
+        guard (error as? APIError)?.isNotFound == true else { return false }
+        noteAnswered(photoId)
+        return true
+    }
+
     /// 画面に出す行（ブロックした人からの確認は出さない。お知らせを開いたままブロックした回も）
     func visible(blocked: Set<String>) -> [CompanionService.Request] {
         requests.filter { !blocked.contains($0.owner.uid) }

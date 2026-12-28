@@ -371,7 +371,11 @@ struct CompanionRequestsSection: View {
             _ = try await environment.companions.answer(photoId: request.photoId, accept: accept)
             model.noteAnswered(request.photoId)
         } catch {
-            toasts.show(PhotoCompanions.failed, kind: .failure)
+            if model.noteAnswerFailed(request.photoId, error: error) {
+                toasts.show(PhotoCompanions.requestGone, kind: .info)
+            } else {
+                toasts.show(PhotoCompanions.failed, kind: .failure)
+            }
         }
     }
 }
