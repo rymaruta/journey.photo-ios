@@ -7,57 +7,46 @@ import SwiftUI
 
 // MARK: - 表紙
 
-/// 表紙（3:4）。写真は状態バーの裏まで伸ばし、下の陰を深くして字を載せる（題の影はやめた）。
-/// 眉は「旅の一冊」だけ（自動でまとまった旨は終わりの所の一言へ）。題は2行まで、括弧の前で折る
+/// 表紙。写真は**切らずに全体**を見せ、眉、題、期間は写真の下の黒い地に置く（2026-12-28 owner「写真に字を重ねない」・板 TripBook。
+/// 前は 3:4 に切った写真の上に、黒い陰を敷いて字を重ねていた）。
+/// - 写真は画面の上端（状態バーの裏）から。高さは写真の形どおりで上限 520（`maxHeight`・板の 390×520）。それより縦長の写真は左右を黒く空ける
+/// - 枠の形は開いた時に決めて変えない（大きな写真が後から届いても、下の題は動かない・`SpotScreen.heroShape`）
+/// - 題は2行まで、括弧の前で折る。`badge` は期間の横（入らなければ下）
 struct TripBookCover<Photo: View, Badge: View>: View {
     let title: String
     let dateLine: String
+    /// 表紙の写真と形。写真の無い一冊は nil（枠を取らない）
+    let shape: SpotScreen.HeroShape?
     @ViewBuilder let photo: () -> Photo
     @ViewBuilder let badge: () -> Badge
 
+    @State private var pinned: SpotScreen.HeroShape?
     @Environment(\.tripBookTopInset) private var topInset
     @Environment(\.tripBookReading) private var reading
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// 下の陰の段（案の頁: 黒 100% → 24% で 88% → 58% で 42% → 0。高さは表紙の 300/520）
-    static var scrimStops: [(location: Double, opacity: Double)] {
-        [(0, 0), (0.42, 0.42), (0.76, 0.88), (1, 1)]
-    }
-    static var scrimHeightRatio: CGFloat { 300.0 / 520.0 }
+    /// 写真の高さの上限（板 TripBook の 520。3:4 の写真が幅 390 でちょうど幅いっぱい）
+    static var maxHeight: Double { 520 }
 
     var body: some View {
-        Color.clear
-            .aspectRatio(3.0 / 4.0, contentMode: .fit)
-            .overlay(alignment: .bottom) {
-                GeometryReader { proxy in
-                    photo()
-                        .frame(width: proxy.size.width, height: proxy.size.height + topInset)
-                        .clipped()
-                        .offset(y: -topInset)
-                }
+        VStack(alignment: .leading, spacing: 0) {
+            if let shape {
+                SpotHeroFrame(ratio: SpotScreen.heroShape(pinned: pinned, now: shape).ratio, maxHeight: Self.maxHeight,
+                              barHeight: Double(topInset)) { photo() }
+                    .onAppear { pinned = SpotScreen.heroShape(pinned: pinned, now: shape) }
+            } else {
+                Color.clear.frame(height: JPSpace.xl)
             }
-            .overlay(alignment: .bottom) {
-                GeometryReader { proxy in
-                    VStack(spacing: 0) {
-                        Spacer(minLength: 0)
-                        LinearGradient(stops: Self.scrimStops.map {
-                                           Gradient.Stop(color: Color.black.opacity($0.opacity), location: $0.location)
-                                       },
-                                       startPoint: .top, endPoint: .bottom)
-                            .frame(height: proxy.size.height * Self.scrimHeightRatio)
-                    }
-                }
-                .accessibilityHidden(true)
-            }
-            .overlay(alignment: .bottomLeading) { text }
+            text
+        }
     }
 
     private var text: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            // 眉ラベル。**写真の上なので白**（真鍮は夕日の写真の上で読めなくなる・`BrandPalette` の規則）
+        VStack(alignment: .leading, spacing: JPSpace.xxs) {
+            // 黒い地の上なので真鍮
             Text(eyebrow: L("旅の一冊", "TRIP BOOK"))
                 .jpEyebrow()
-                .foregroundStyle(Color.white.opacity(0.88))
+                .foregroundStyle(WebTheme.accent)
                 // 読み上げは「旅の一冊」（「トリップブック」と英語で読ませない）
                 .accessibilityLabel(L("旅の一冊", "Trip book"))
             // v2: 字の段の Display（32・`JPTypeScale.display` が「旅の一冊の表紙」）。2行まで、括弧の前で折る
@@ -69,13 +58,14 @@ struct TripBookCover<Photo: View, Badge: View>: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityLabel(title)
                 .accessibilityAddTraits(.isHeader)
-            Text(dateLine)
-                .font(JPFont.mono(13, relativeTo: .footnote))
-                .foregroundStyle(WebTheme.muted)
-            badge()
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: JPSpace.xs) { dates.fixedSize(); badge() }
+                VStack(alignment: .leading, spacing: JPSpace.xxs) { dates; badge() }
+            }
+            .frame(minHeight: 22, alignment: .leading)
         }
-        .padding(.horizontal, JPSpace.l)
-        .padding(.bottom, 18)
+        .padding(.horizontal, JPSpace.gutter)
+        .padding(.top, JPSpace.xxs)
         .frame(maxWidth: .infinity, alignment: .leading)
         // 字の塊の上端で、上のバーの地と題を出す（値は 0.1 刻みで、変わったときだけ知らせる）
         .onGeometryChange(for: Double.self) { proxy in
@@ -83,6 +73,12 @@ struct TripBookCover<Photo: View, Badge: View>: View {
         } action: { opacity in
             reading?.setBar(opacity)
         }
+    }
+
+    private var dates: some View {
+        Text(dateLine)
+            .font(JPFont.mono(13, relativeTo: .footnote))
+            .foregroundStyle(WebTheme.text2)
     }
 }
 
@@ -116,7 +112,7 @@ struct TripBookOwnerRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, JPSpace.l)
+        .padding(.horizontal, JPSpace.gutter)
         .padding(.top, JPSpace.xxs)
         .accessibilityLabel(L("\(name)のプロフィール", "\(name)'s profile"))
         .accessibilityIdentifier("trips.owner")

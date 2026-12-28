@@ -18,6 +18,44 @@ final class SpotHeroTests: XCTestCase {
         return spot
     }
 
+    // MARK: - 撮影地の頁と旅の一冊（2026-12-28 owner「写真は切らずに全体」）
+
+    /// 旅の一冊の表紙: 3:4 の写真は幅 390 で板の 390×520、縦長は 520 で止まり、横長は写真の形どおり（切らない）
+    func testTripBookCoverFollowsThePhoto() async {
+        func height(_ ratio: Double?, width: Double = 390) -> Double {
+            SpotScreen.heroHeight(width: width, ratio: ratio, maxHeight: TripBookCover<Text, Text>.maxHeight)
+        }
+        XCTAssertEqual(height(0.75), 520, accuracy: 0.001)
+        XCTAssertEqual(height(9.0 / 16.0), 520, "縦長の写真で題が画面の外へ出る")
+        XCTAssertEqual(height(1.5), 260, accuracy: 0.001, "横長の写真を 3:4 の枠で切っている")
+        XCTAssertEqual(height(nil), 260, accuracy: 0.001)
+        XCTAssertEqual(SpotHeroFrame.width(proposed: nil, ratio: 1.5, maxHeight: 520), 780, accuracy: 0.001)
+    }
+
+    /// 表紙は上のバーの裏まで伸ばす。バーにほとんど隠れる平たい写真だけ、バーの下から見せる
+    func testCoverRisesBehindTheBarUnlessTooFlat() async {
+        XCTAssertEqual(SpotScreen.heroRise(height: 520, barHeight: 103), 103)
+        XCTAssertEqual(SpotScreen.heroRise(height: 260, barHeight: 103), 103)
+        XCTAssertEqual(SpotScreen.heroRise(height: 130, barHeight: 103), 0, "細長い写真がバーに隠れる")
+        XCTAssertEqual(SpotScreen.heroRise(height: 260, barHeight: 0), 0, "バーの裏へ伸ばさない頁がずれた")
+    }
+
+    /// 表紙の形: 写真の寸法が先、無ければ棚で読んだ絵。開いた後に大きな写真が届いて寸法が分かっても、枠は変えない
+    func testCoverShapeStaysAsOpened() async throws {
+        func photo(_ id: String, _ size: String = "") throws -> Photo {
+            try JSONDecoder.api.decode(Photo.self, from: Data(#"{"id":"\#(id)","src":"/uploads/\#(id).jpg"\#(size)}"#.utf8))
+        }
+        XCTAssertEqual(TripBookView.coverShape(try photo("a", #","width":3000,"height":2000"#), quick: nil),
+                       .init(id: "a", ratio: 1.5))
+        let unknown = TripBookView.coverShape(try photo("b"), quick: nil)
+        XCTAssertEqual(unknown, .init(id: "b", ratio: nil))
+        let later = SpotScreen.HeroShape(id: "b", ratio: 0.75)
+        XCTAssertEqual(SpotScreen.heroShape(pinned: unknown, now: later), unknown, "写真が届いてから題が動く")
+        XCTAssertEqual(SpotScreen.heroShape(pinned: nil, now: later), later)
+        let other = SpotScreen.HeroShape(id: "c", ratio: 1)
+        XCTAssertEqual(SpotScreen.heroShape(pinned: unknown, now: other), other, "表紙が替わったのに前の形のまま")
+    }
+
     // MARK: - 枠の高さ
 
     /// 横長は幅いっぱいで写真の形どおり

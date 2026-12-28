@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// 旅の一冊（板 03）。
 ///
@@ -64,7 +65,7 @@ struct TripBookView: View {
                     TripBookOwnerRow(userId: owner.userId, name: owner.name)
                 }
                 TripBookFigureRow(figures: summary?.figures)
-                    .padding(.horizontal, JPSpace.l)
+                    .padding(.horizontal, JPSpace.gutter)
                     .padding(.top, JPSpace.m)
                 reelButton
                 if let stops = summary?.stops, !stops.isEmpty {
@@ -185,6 +186,8 @@ struct TripBookView: View {
                     .jpOutlineButton(.inline)
             }
             .buttonStyle(.plain)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, JPSpace.gutter)
             .padding(.top, JPSpace.m)
             .accessibilityIdentifier("trips.reel")
         }
@@ -260,23 +263,31 @@ struct TripBookView: View {
 
     // MARK: - 表紙
 
-    /// 眉 → 題 → 期間の範囲（板 03・v2 の板 TripBook: 表紙は 390 幅で 520 の 3:4・題は Display）。形は `TripBookCover`
+    /// 写真 → 眉 → 題 → 期間の範囲（板 TripBook）。形は `TripBookCover`
     private var cover: some View {
         // 題が期間（撮影地の無い旅）なら期間を重ねない（`TripStyle.coverDateLine`）
-        TripBookCover(title: TripBook.title(of: book), dateLine: TripStyle.coverDateLine(book)) {
+        let quick = BookCoverCache.image(posted: book)
+        return TripBookCover(title: TripBook.title(of: book), dateLine: TripStyle.coverDateLine(book),
+                             shape: book.cover.map { Self.coverShape($0, quick: quick) }) {
             if let cover = book.cover {
-                // 縮めて読む部品には替えない（2026-10-31 判断・札 #429）。表紙（画面の幅 × 3:4）を覆うには
+                // 縮めて読む部品には替えない（2026-10-31 判断・札 #429）。縦長の表紙（390×520）は
                 // 元の画像とほぼ同じ画素が要り縮まない。同じ大きさの写真の詳細で替えた回は、メモリが減らず
                 // 閉じた後に増えた（`PhotoDetailView.heroImage` の注記）
                 // 頁が広がっている間は棚で読んでおいた表紙を描き、大きな写真は開き切ってから（2026-11-24・`TripBookCoverPhoto`）
-                TripBookCoverPhoto(cover: cover, quick: BookCoverCache.image(posted: book))
+                TripBookCoverPhoto(cover: cover, quick: quick)
             }
         } badge: {
-            // 撮影日の無い写真だけの旅（投稿した日でまとめた）。写真の上なので白の札
+            // 撮影日の無い写真だけの旅（投稿した日でまとめた）
             if TripStyle.groupedByUploadDate(book.photos) {
-                UploadDateChip(onPhoto: true)
+                UploadDateChip()
             }
         }
+    }
+
+    /// 表紙の形。写真の寸法、無ければ（古い投稿）棚で読んだ絵の寸法。どちらも無ければ 3 対 2 の枠に全体を収める
+    static func coverShape(_ cover: Photo, quick: UIImage?) -> SpotScreen.HeroShape {
+        let drawn = quick.flatMap { $0.size.height > 0 ? Double($0.size.width / $0.size.height) : nil }
+        return SpotScreen.HeroShape(id: cover.id, ratio: cover.aspectRatio ?? drawn)
     }
 
     // MARK: - ページ

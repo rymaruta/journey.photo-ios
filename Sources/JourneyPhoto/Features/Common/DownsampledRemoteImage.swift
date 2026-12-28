@@ -54,6 +54,8 @@ struct DownsampledRemoteImage: View {
     /// 自動の1回のあと、**押して読み直せる**記号を出すか（`RemoteImage.allowsManualRetry` と同じ・既定は出さない）。
     /// 2026-12-21 判断: ホームと発見フィードの写真が、読めないと記号のまま戻せなかった
     var allowsManualRetry = false
+    /// 絵が出たあと、絵の外の余白（`.fit` で敷いたときの左右や上下）を塗る色（`RemoteImage.letterbox` と同じ）。**既定は無し**
+    var letterbox: Color? = nil
 
     /// 縮めて展開した絵の控え（2026-10-28 判断・マイページの送りの重さ）。`@State` の絵は格子のマスが
     /// 画面の外へ出ると捨てられ、戻るたびに取り直し・展開し直していた。URL ごとに1枚、いちばん大きく
@@ -81,6 +83,7 @@ struct DownsampledRemoteImage: View {
             if let image = (imageURL == url ? image : nil) ?? url.flatMap({ imageMemory.entry(for: $0, atLeast: neededPixels ?? DownsampledImageSize.maximum)?.image }) {
                 Image(uiImage: image).resizable().aspectRatio(contentMode: contentMode)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
+                    .background(letterbox ?? Color.clear)
             } else if DownsampledImagePhase.of(hasImage: false, failed: failed || knownMissing, hasURL: url != nil) == .failed {
                 // URL の無い写真も記号（読み込み中のままにしない・前の `RemoteImage` と同じ）
                 if let placeholderInitial {

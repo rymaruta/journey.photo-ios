@@ -1,56 +1,96 @@
 import SwiftUI
 
-/// 場所の札（札 #797・2026-12-02・案A の模型 `.p-tile`）。探すの「場所から探す」の6つ、「47都道府県」の札、「季節で探す」の札で同じ部品。
+/// 選ぶ札の写真の枠（場所、季節、時間帯、国の札で同じ部品）。角 14、白 8% の縁。**写真の上には何も置かない**
+struct TilePhotoFrame<Face: View>: View {
+    /// 縦横の比（幅 ÷ 高さ）
+    let aspect: CGFloat
+    /// 幅の決まっていない並びでの幅（`SearchCardRows` が列の数を決める物差し）。ほかの並びでは使わない
+    var idealWidth: CGFloat = 10
+    @ViewBuilder let face: () -> Face
+
+    var body: some View {
+        Color.clear
+            .frame(idealWidth: idealWidth, idealHeight: idealWidth / aspect)
+            .aspectRatio(aspect, contentMode: .fit)
+            .overlay { face() }
+            .clipShape(RoundedRectangle(cornerRadius: JPRadius.m))
+            .overlay {
+                RoundedRectangle(cornerRadius: JPRadius.m).strokeBorder(WebTheme.hairline, lineWidth: JPStroke.hairline)
+            }
+    }
+}
+
+/// 写真の無い札の面（灰の地の真ん中に印）
+struct TileSymbolFace: View {
+    let symbol: String
+
+    var body: some View {
+        ZStack {
+            WebTheme.surface3
+            Image(systemName: symbol)
+                .font(.system(size: 22))
+                .foregroundStyle(WebTheme.text3)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// 場所の札（札 #797）。探すの「場所から探す」の6つ、「47都道府県」の札、「季節で探す」の札で同じ部品。
 ///
-/// - 正方形・角 14・写真はアプリに持つ作例（`PlaceCover`）。写真の上の字は白だけ（真鍮は写真の上では読めない）。
-///   下 62% に黒 0 → 80% のかげを敷く
-/// - 名前は明朝 18（`rowTitle`・明朝の下限。案の模型は 17）、件数は 12 の白 75% の等幅数字
-/// - **写真の無い札**（写真を持たない札・2026-12-02 から47県すべてに写真がある）: 地は surface-3 に白 8% の縁。名前を左上、件数を左下（text-3）
+/// - 写真（`TilePhotoFrame`・アプリに持つ作例 `PlaceCover`）の**下**に名前と件数（2026-12-28 owner「写真に字を重ねない」。
+///   前は写真の上に白い字と黒いかげを重ねていた）。海外の国の札（`CountryTile`）と同じ形。寸法は板 SearchHome と PrefectureGrid
+/// - 件数の所はいつも同じ高さ（読み込み中は灰の骨格、読めなかったときは「—」。「0か所」と言わない・`CountFace`）
+/// - **写真の無い札**: 灰の地に印。名前と件数は同じ所
 /// - **0件の札**は薄く（55%）、件数の代わりに「まだありません」。押すと空の一覧（「まだ観光スポットがありません」）
-/// - **横長の札**（`.wide`・北海道と沖縄）: 幅いっぱい・縦横 2.6:1・名前は明朝 22
-/// - **季節の札**（`.season`・「季節で探す」）: 縦横 1.3:1
-/// - 件数がまだ分からない（索引の読み込み中）ときは、件数の所に灰の骨格を置く（「0件」と言わない）
+/// - **横長の札**（`.band`・北海道と沖縄）: 幅いっぱい・縦横 2.6:1。名前と件数は段の見出しにあるので、写真だけ
 struct PlaceTile: View {
 
     let title: String
     /// 件数。nil はまだ分からない（読み込み中・読み込めなかった）
     let count: Int?
     let cover: PlaceCover?
-    var shape: Shape = .square
-    /// 件数を読み込んでいる最中（件数の所に骨格）。読み込めなかったときは false で、件数の所を空ける（「0件」と言わない）
+    var shape: Shape = .landscape
+    /// 件数を読み込んでいる最中（件数の所に骨格）。読み込めなかったときは false（「—」）
     var loading = true
 
-    /// 札の角（写真の札・板の `JPRadius.m`）
-    nonisolated static let corner: CGFloat = JPRadius.m
     enum Shape {
-        /// 正方形（場所の札・47都道府県の札）
+        /// 探すの最初の画面の札（場所と季節・縦横 3:2・名前は明朝 18）
+        case landscape
+        /// 47都道府県の札（正方形・名前は 15 の太字）
         case square
-        /// 横長（北海道と沖縄・縦横 2.6:1・名前は明朝 22）
-        case wide
-        /// 季節の札（縦横 1.3:1）
-        case season
+        /// 47都道府県の北海道と沖縄（横長 2.6:1・字なし）
+        case band
 
         var aspect: CGFloat {
             switch self {
+            case .landscape: return 1.5
             case .square: return 1
-            case .wide: return 2.6
-            case .season: return 1.3
+            case .band: return 2.6
             }
         }
+
+        /// 写真の下に名前と件数を出すか
+        var showsLabel: Bool { self != .band }
+        /// 写真と名前の間
+        var labelGap: CGFloat { self == .landscape ? JPSpace.xs : 6 }
+        /// 名前と件数の左の余り
+        var labelInset: CGFloat { self == .square ? 2 : 0 }
+        var nameFont: Font { self == .landscape ? JPFont.rowTitle : JPFont.bodyEmphasis }
     }
 
-    private var solo: Bool { shape == .wide }
-    /// かげの始まり（上から 38%）
-    nonisolated static let shadeStart: CGFloat = 0.38
-
-    /// 写真の上のかげ（下 62% に黒 0 → 80%）。時間帯の写真の札（`SearchDayPartCard`）も同じかげ
-    static var shade: LinearGradient {
-        LinearGradient(stops: [.init(color: .black.opacity(0), location: shadeStart),
-                               .init(color: .black.opacity(0.8), location: 1)],
-                       startPoint: .top, endPoint: .bottom)
+    /// 件数の所に出すもの
+    enum CountFace: Equatable {
+        case text(String)
+        /// 読み込んでいる最中の灰の骨格
+        case skeleton
     }
 
-    /// 件数の字（「75件」。0件は「まだありません」）
+    nonisolated static func countFace(_ count: Int?, loading: Bool) -> CountFace {
+        if let count { return .text(spotCount(count)) }
+        return loading ? .skeleton : .text("—")
+    }
+
+    /// 件数の字（「75か所」。0件は「まだありません」）
     nonisolated static func spotCount(_ n: Int) -> String {
         n == 0 ? L("まだありません", "None yet") : L("\(n)か所", n == 1 ? "1 spot" : "\(n) spots")
     }
@@ -58,80 +98,54 @@ struct PlaceTile: View {
     private var isZero: Bool { count == 0 }
 
     var body: some View {
-        Color.clear
-            .aspectRatio(shape.aspect, contentMode: .fit)
-            .overlay {
+        VStack(alignment: .leading, spacing: shape.labelGap) {
+            TilePhotoFrame(aspect: shape.aspect) {
                 if let cover {
                     Image(cover.asset)
                         .resizable()
                         .scaledToFill()
-                        .accessibilityHidden(true)
                 } else {
-                    WebTheme.surface3
+                    TileSymbolFace(symbol: "camera")
                 }
             }
-            .overlay {
-                if cover != nil { Self.shade }
-            }
-            .overlay(alignment: cover == nil ? .topLeading : .bottomLeading) { label }
-            .clipShape(RoundedRectangle(cornerRadius: Self.corner))
-            .overlay {
-                if cover == nil {
-                    RoundedRectangle(cornerRadius: Self.corner).strokeBorder(WebTheme.hairline, lineWidth: JPStroke.hairline)
-                }
-            }
-            .opacity(isZero ? 0.55 : 1)
-            .contentShape(RoundedRectangle(cornerRadius: Self.corner))
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(spoken)
-            .accessibilityAddTraits(.isButton)
-    }
-
-    @ViewBuilder
-    private var label: some View {
-        if cover != nil {
-            VStack(alignment: .leading, spacing: 2) {
-                name.shadow(color: .black.opacity(0.6), radius: 4, y: 1)
-                countText.foregroundStyle(Color.white.opacity(0.75))
-            }
-            .padding(.leading, 10)
-            .padding(.trailing, 8)
-            .padding(.bottom, 9)
-        } else {
-            VStack(alignment: .leading, spacing: 2) {
-                name
-                Spacer(minLength: JPSpace.xxs)
-                countText.foregroundStyle(WebTheme.text3)
-            }
-            .padding(.leading, 10)
-            .padding(.trailing, 8)
-            .padding(.top, 12)
-            .padding(.bottom, 10)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            if shape.showsLabel { label }
         }
+        .opacity(isZero ? 0.55 : 1)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken)
+        .accessibilityAddTraits(.isButton)
     }
 
-    private var name: some View {
-        Text(title)
-            .font(solo ? JPFont.cardTitle : JPFont.rowTitle)
-            .foregroundStyle(Color.white)
-            .lineLimit(2)
-            .minimumScaleFactor(0.85)
-            .fixedSize(horizontal: false, vertical: true)
+    private var label: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(title)
+                .font(shape.nameFont)
+                .foregroundStyle(WebTheme.text)
+                .lineLimit(2)
+                .minimumScaleFactor(0.85)
+                .fixedSize(horizontal: false, vertical: true)
+            countText
+        }
+        .padding(.leading, shape.labelInset)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder
     private var countText: some View {
-        if let count {
-            Text(Self.spotCount(count))
-                .font(solo ? JPFont.footnote.monospacedDigit() : JPFont.caption.monospacedDigit())
+        switch Self.countFace(count, loading: loading) {
+        case .text(let text):
+            Text(text)
+                .font(JPFont.caption.monospacedDigit())
+                .foregroundStyle(WebTheme.text3)
                 .lineLimit(1)
-        } else if loading {
-            // 件数を読み込んでいる間は灰の骨格（「0件」「まだありません」と言わない）
-            RoundedRectangle(cornerRadius: 3)
-                .fill(Color.white.opacity(0.25))
-                .frame(width: 32, height: 10)
-                .padding(.vertical, 3)
+        case .skeleton:
+            // 字と同じ高さを取り、件数が入っても下の札を動かさない
+            Text(verbatim: "0")
+                .font(JPFont.caption.monospacedDigit())
+                .hidden()
+                .frame(width: 36, alignment: .leading)
+                .overlay { RoundedRectangle(cornerRadius: 5).fill(WebTheme.surface6).frame(height: 10) }
         }
     }
 
@@ -145,6 +159,8 @@ struct PlaceTile: View {
 
 /// 札を3列に並べる（大きな文字では2列にして、名前を切らない・案の模型の `.scr.big`）
 struct PlaceTileGrid<Content: View>: View {
+    /// 札の段の間（板: 探すの最初の画面 12、47都道府県 16）
+    var rowSpacing: CGFloat = JPSpace.s
     @Environment(\.dynamicTypeSize) private var typeSize
     @ViewBuilder let content: () -> Content
 
@@ -156,7 +172,7 @@ struct PlaceTileGrid<Content: View>: View {
     var body: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: JPSpace.xs, alignment: .top),
                                  count: Self.columns(for: typeSize)),
-                  alignment: .leading, spacing: JPSpace.xs) {
+                  alignment: .leading, spacing: rowSpacing) {
             content()
         }
         .padding(.horizontal, JPSpace.gutter)

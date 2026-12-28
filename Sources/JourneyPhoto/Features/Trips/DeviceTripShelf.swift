@@ -75,9 +75,6 @@ struct DeviceTripSection: View {
 /// 「端末の中だけ」の線の札（黒地の上: text-2 の字に白 14% の線）。開いた一冊の頭に出す。
 /// **色だけで言わない**——印（iPhone）と字で、投稿した一冊と見分ける
 struct DeviceOnlyChip: View {
-    /// 写真の上に置く（開いた一冊の表紙・札 #859）。白の字に黒 45% の地と白 30% の線（`UploadDateChip` と同じ）
-    var onPhoto = false
-
     var body: some View {
         HStack(spacing: JPSpace.xxs) {
             Image(systemName: "iphone")
@@ -85,12 +82,11 @@ struct DeviceOnlyChip: View {
             Text(L("端末の中だけ", "On this iPhone only"))
         }
             .font(JPFont.caption)
-            .foregroundStyle(onPhoto ? WebTheme.foreground : WebTheme.text2)
+            .foregroundStyle(WebTheme.text2)
             .padding(.horizontal, JPSpace.xs)
             .padding(.vertical, 1)
-            .background(onPhoto ? Color.black.opacity(0.45) : Color.clear, in: RoundedRectangle(cornerRadius: JPRadius.s))
             .overlay(RoundedRectangle(cornerRadius: JPRadius.s)
-                .strokeBorder(onPhoto ? Color.white.opacity(0.3) : WebTheme.line, lineWidth: JPStroke.hairline))
+                .strokeBorder(WebTheme.line, lineWidth: JPStroke.hairline))
     }
 }
 
@@ -223,15 +219,18 @@ struct DeviceTripBookView: View {
         ScrollView {
             VStack(spacing: 0) {
                 // 題が期間なら、下の1行は日数だけ（投稿した一冊と同じ）
-                TripBookCover(title: title, dateLine: TripBookReading.deviceDateLine(shown, name: shownName)) {
+                TripBookCover(title: title, dateLine: TripBookReading.deviceDateLine(shown, name: shownName),
+                              shape: shown.cover.map {
+                                  SpotScreen.HeroShape(id: $0.id, ratio: LibraryThumbnails.shared.aspectRatio(for: $0.id))
+                              }) {
                     if let cover = shown.cover {
-                        LibraryThumbView(id: cover.id, side: 390)
+                        LibraryThumbView(id: cover.id, side: 390, contentMode: .fit)
                     }
                 } badge: {
-                    DeviceOnlyChip(onPhoto: true)
+                    DeviceOnlyChip()
                 }
                 TripBookFigureRow(figures: summary?.figures)
-                    .padding(.horizontal, JPSpace.l)
+                    .padding(.horizontal, JPSpace.gutter)
                     .padding(.top, JPSpace.m)
                 pages
                 TripBookColophon(note: Self.note)

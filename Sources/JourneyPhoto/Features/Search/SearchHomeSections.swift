@@ -252,18 +252,15 @@ struct SearchSightsSection: View {
             }
             .padding(.horizontal, JPSpace.gutter)
             if !tiles.isEmpty {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: JPSpace.xs, alignment: .top), count: 3),
-                          alignment: .leading, spacing: JPSpace.xs) {
+                PlaceTileGrid {
                     ForEach(tiles, id: \.filter) { item in
                         Button { open(.filtered(item.filter)) } label: {
-                            PlaceTile(title: item.filter.tileTitle, count: item.count, cover: PlaceCover.filter(item.filter),
-                                      shape: .season)
+                            PlaceTile(title: item.filter.tileTitle, count: item.count, cover: PlaceCover.filter(item.filter))
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("search.sight.\(Self.identifier(item.filter))")
                     }
                 }
-                .padding(.horizontal, JPSpace.gutter)
             }
         }
     }

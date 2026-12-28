@@ -105,8 +105,12 @@ struct SpotDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                heroPager
-                header
+                // 写真のすぐ下に、眉と枚数の行、名前（板 SpotsMore「撮影地 最初に見える所」）
+                VStack(alignment: .leading, spacing: 0) {
+                    heroPager.viewTypeBoundary()
+                    heroRow
+                    header
+                }
                 summary
                 actions
                 // 板 SpotDetail の「行動の札の直下に写真の格子」（2026-11-12 判断・前は近くの撮影スポットの行の下の横の帯で、
@@ -170,23 +174,21 @@ struct SpotDetailView: View {
             // 写真が1枚も紐づいていない地点。**灰色の枠で場所を取らない**
             EmptyView()
         } else {
-            ZStack(alignment: .topTrailing) {
+            // 切らずに全体を見せる（2026-12-28 owner・観光スポットの頁と同じ枠）。枠の形は先頭の写真で決め、
+            // 払っても、写真を読み終えても、下の字は動かない。形の違う写真は枠の中に全体を収め、余りは黒
+            SpotHeroFrame(ratio: hero.first?.aspectRatio) {
                 TabView(selection: $page) {
                     ForEach(Array(hero.enumerated()), id: \.element.id) { index, photo in
                         NavigationLink {
                             PhotoDetailView(photo: photo, context: hero)
                         } label: {
-                            Color.clear
-                                .aspectRatio(4.0 / 3.0, contentMode: .fit)
-                                // 表示する大きさに縮めて読む（ページを払うと隣の絵も抱えるので、
-                                // 元の 1920px のまま展開しない・旅の一冊と同じ部品）
-                                .overlay {
-                                    DownsampledRemoteImage(url: photo.detailImageURL, contentMode: .fill,
-                                                           aspectRatio: photo.aspectRatio.map { CGFloat($0) })
-                                }
-                                .clipped()
-                                // `Color.clear` は読み上げの対象にならないので、1つの画像としてまとめて
-                                // 名前を付ける（`OfficialSpotView` の代表写真と同じ）
+                            // 表示する大きさに縮めて読む（ページを払うと隣の絵も抱えるので、
+                            // 元の 1920px のまま展開しない・旅の一冊のページと同じ部品）
+                            DownsampledRemoteImage(url: photo.detailImageURL, contentMode: .fit,
+                                                   aspectRatio: photo.aspectRatio.map { CGFloat($0) },
+                                                   letterbox: WebTheme.background)
+                                .contentShape(Rectangle())
+                                // 1つの画像としてまとめて名前を付ける（`OfficialSpotView` の代表写真と同じ）
                                 .accessibilityElement(children: .ignore)
                                 .accessibilityAddTraits(.isImage)
                                 .accessibilityLabel(PhotoSpoken.label(photo))
@@ -196,20 +198,26 @@ struct SpotDetailView: View {
                     }
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
-                .aspectRatio(4.0 / 3.0, contentMode: .fit)
-
-                // **「1/10」は数えた数**（紐づいた公開写真の枚数そのもの）
-                if hero.count > 1 {
-                    Text(SpotScreen.pagerLabel(page: page, count: hero.count) ?? "")
-                        .font(JPFont.number(JPTypeScale.caption, weight: .semibold))
-                        .foregroundStyle(Color.white)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(Color.black.opacity(0.55), in: Capsule())
-                        .padding(12)
-                }
             }
         }
+    }
+
+    /// 写真のすぐ下の行: 眉と、右に今の枚数。**「1 / 10」は数えた数**（紐づいた公開写真の枚数そのもの）
+    private var heroRow: some View {
+        HStack(spacing: JPSpace.s) {
+            Text(eyebrow: L("撮影地", "PLACE"))
+                .jpEyebrow()
+                .foregroundStyle(WebTheme.accent)
+                .accessibilityLabel(L("撮影地", "Place"))
+            Spacer(minLength: 0)
+            if hero.count > 1, let label = SpotScreen.pagerLabel(page: page, count: hero.count) {
+                Text(label)
+                    .font(JPFont.meta)
+                    .foregroundStyle(WebTheme.text3)
+            }
+        }
+        .frame(minHeight: 40)
+        .padding(.horizontal, JPSpace.m)
     }
 
     // MARK: - 基本の情報

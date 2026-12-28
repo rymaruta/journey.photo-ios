@@ -86,7 +86,7 @@ final class SearchDiscoveryLayoutTests: XCTestCase {
                       in: gear, "眉と明朝の題 → 行き先 → 札 → 読み上げ → 道しるべ → 左右 16")
     }
 
-    /// 機材の札の形は、時間帯の札と同じ部品（`SearchIconCard`・2026-12-04）。機材の札はそこへ名前と焦点距離を渡す
+    /// 機材の札の形は `SearchIconCard`（2026-12-04）。機材の札はそこへ名前と焦点距離を渡す
     private func iconCard() throws -> String {
         let file = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchDayPartsSection.swift")
         return slice(file, from: "struct SearchIconCard: View {", to: "\n}\n")

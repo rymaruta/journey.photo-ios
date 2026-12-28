@@ -138,7 +138,7 @@ final class DownsampledImageSizeTests: XCTestCase {
         let end = try XCTUnwrap(source.range(of: ".tabViewStyle(", range: start.upperBound..<source.endIndex))
         let pager = String(source[start.lowerBound..<end.lowerBound])
         XCTAssertTrue(pager.contains("DownsampledRemoteImage("), "撮影地の代表写真が縮めて読む部品を使っていない")
-        XCTAssertTrue(pager.contains("contentMode: .fill"), "敷き詰め（fill）の画素数で読んでいない")
+        XCTAssertTrue(pager.contains("contentMode: .fit"), "撮影地の代表写真を切っている")
         let plain = try NSRegularExpression(pattern: "(?<!Downsampled)RemoteImage\\(")
         XCTAssertEqual(plain.numberOfMatches(in: pager, range: NSRange(pager.startIndex..., in: pager)), 0,
                        "撮影地の代表写真に元の画像をそのまま展開する部品が残っている")

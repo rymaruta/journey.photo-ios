@@ -2,8 +2,8 @@ import SwiftUI
 
 /// 「47都道府県」の画面（札 #797・2026-12-02・案A の模型の「47都道府県」）。探すの「47都道府県から選ぶ」から開く。
 ///
-/// - 47の県を**写真の札**で北から並べる（最初の画面の札と同じ `PlaceTile`・3列）。押すとその県の一覧（`PlaceSpotListView`）
-/// - 地方は9つ（`PrefectureAreas`）。中部の中は小見出しで 北陸、甲信越、東海。北海道と沖縄は横長の札1枚（見出しなし）
+/// - 47の県を**写真の札**で北から並べる（最初の画面の札と同じ `PlaceTile`・3列・名前と数は写真の下）。押すとその県の一覧（`PlaceSpotListView`）
+/// - 地方は9つ（`PrefectureAreas`）。中部の中は小見出しで 北陸、甲信越、東海。北海道と沖縄は見出しの下に横長の写真1枚
 /// - 上に地方へ移動するチップ（`JumpList`）。印と跳び方の決まりはそちらの注記
 /// - 頭の右に「一覧で見る」（県と国の見出しで閉じた一覧・`OfficialSpotIndexView`）
 /// - **海外は入れない**（2026-12-23 owner「47都道府県の中に入ってるけど、海外の枠にいれたほうがいいのでは？」札 #1057）。
@@ -118,16 +118,15 @@ struct PrefectureGridView: View {
 
     @ViewBuilder
     private func areaBlock(_ area: PrefectureAreas.Area, counts: [String: Int]?) -> some View {
+        JumpSectionTitle(title: area.title, count: counts.map { counts in
+            PlaceTile.spotCount(area.prefectures.reduce(0) { $0 + (counts[$1] ?? 0) })
+        })
         if area.isSolo, let p = area.prefectures.first {
-            tile(p, counts: counts, shape: .wide)
+            tile(p, counts: counts, shape: .band)
                 .padding(.horizontal, JPSpace.gutter)
-                .padding(.top, JPSpace.l)
         } else {
-            JumpSectionTitle(title: area.title, count: counts.map { counts in
-                PlaceTile.spotCount(area.prefectures.reduce(0) { $0 + (counts[$1] ?? 0) })
-            })
             if area.subareas.isEmpty {
-                PlaceTileGrid { ForEach(area.prefectures, id: \.self) { tile($0, counts: counts) } }
+                PlaceTileGrid(rowSpacing: JPSpace.m) { ForEach(area.prefectures, id: \.self) { tile($0, counts: counts) } }
             } else {
                 ForEach(area.subareas) { sub in
                     Text(sub.title)
@@ -137,7 +136,7 @@ struct PrefectureGridView: View {
                         .padding(.top, sub == area.subareas.first ? JPSpace.s : JPSpace.m)
                         .padding(.bottom, JPSpace.xs)
                         .accessibilityAddTraits(.isHeader)
-                    PlaceTileGrid { ForEach(sub.prefectures, id: \.self) { tile($0, counts: counts) } }
+                    PlaceTileGrid(rowSpacing: JPSpace.m) { ForEach(sub.prefectures, id: \.self) { tile($0, counts: counts) } }
                 }
             }
         }

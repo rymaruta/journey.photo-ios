@@ -312,6 +312,12 @@ final class LibraryThumbnails {
         }
     }
 
+    /// 写真の縦横比（幅 ÷ 高さ）。引いた写真の控えから読むので、2回目からは引き直さない。読めなければ nil
+    func aspectRatio(for id: String) -> Double? {
+        guard let asset = asset(for: id), asset.pixelWidth > 0, asset.pixelHeight > 0 else { return nil }
+        return Double(asset.pixelWidth) / Double(asset.pixelHeight)
+    }
+
     private func asset(for id: String) -> PHAsset? {
         if let known = assets[id] { return known }
         let found = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject
@@ -326,13 +332,15 @@ struct LibraryThumbView: View {
 
     let id: String
     let side: CGFloat
+    /// `.fit` は切らずに全体を見せる（絵が出たら、余りは黒）
+    var contentMode: ContentMode = .fill
     @State private var image: UIImage?
 
     var body: some View {
-        WebTheme.surface
+        (image != nil && contentMode == .fit ? WebTheme.background : WebTheme.surface)
             .overlay {
                 if let image {
-                    Image(uiImage: image).resizable().aspectRatio(contentMode: .fill)
+                    Image(uiImage: image).resizable().aspectRatio(contentMode: contentMode)
                 }
             }
             .clipped()
