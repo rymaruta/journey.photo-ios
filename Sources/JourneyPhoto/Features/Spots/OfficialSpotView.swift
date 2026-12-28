@@ -1539,6 +1539,7 @@ struct OfficialSpotView: View {
         if let country = shown.countryAbroad {
             NavigationLink {
                 PlaceSpotListView(kind: .country(country), spots: spots, photos: photos, photosKnown: photosKnown)
+                    .equatable()
             } label: {
                 HStack(spacing: JPSpace.s) {
                     CountryFlagImage(country: country, width: 28)

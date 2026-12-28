@@ -57,6 +57,7 @@ struct MapListSheet: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .navigationDestination(item: $opened) { target in
                 SpotPage(spot: target.spot, spots: model.officialSpots, photos: model.photos, photosKnown: model.photosKnown)
+                    .equatable()
             }
             .jpSheetHeader(closeIdentifier: "map.list.close", background: WebTheme.sheet) {
                 listModePicker

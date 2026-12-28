@@ -109,13 +109,17 @@ extension SearchView {
         case .prefecture(let p, let city, let filter):
             PlaceSpotListView(kind: .prefecture(p, city: city), spots: officialSpots, photos: model.everything,
                               photosKnown: known, initialFilter: filter)
+                .equatable()
         case .filtered(let filter):
             PlaceSpotListView(kind: .filtered(filter), spots: officialSpots, photos: model.everything, photosKnown: known)
+                .equatable()
         case .near:
             PlaceSpotListView(kind: .near, spots: officialSpots, photos: model.everything, photosKnown: known)
+                .equatable()
         case .matched(let q, let slugs):
             PlaceSpotListView(kind: .matched(query: q, slugs: slugs), spots: officialSpots, photos: model.everything,
                               photosKnown: known)
+                .equatable()
         case .prefectures:
             PrefectureGridView(spots: officialSpots, photos: model.everything, photosKnown: known)
         case .countries:
@@ -123,6 +127,7 @@ extension SearchView {
         case .spot(let slug):
             if let spot = officialSpots.first(where: { $0.slug == slug }) {
                 SpotPage(spot: spot, spots: officialSpots, photos: model.everything, photosKnown: known)
+                    .equatable()
             }
         case .person(let userId):
             UserProfileView(userId: userId)

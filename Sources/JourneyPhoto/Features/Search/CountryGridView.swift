@@ -147,6 +147,7 @@ struct CountryTileLink: View {
     var body: some View {
         NavigationLink {
             PlaceSpotListView(kind: .country(row.country), spots: spots, photos: photos, photosKnown: photosKnown)
+                .equatable()
         } label: {
             CountryTile(row: row, art: art)
         }

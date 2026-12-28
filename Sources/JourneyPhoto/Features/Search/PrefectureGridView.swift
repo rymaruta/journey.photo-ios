@@ -33,6 +33,7 @@ struct PrefectureGridView: View {
     private let jumps = PrefectureAreas.all.map { JumpItem(id: $0.name, title: $0.title) }
 
     var body: some View {
+        let _ = PerfChangeLog.note(Self.self)
         let counts = counts
         JumpList(items: jumps, name: "prefectures", spokenBar: L("地方へ移動", "Go to region")) {
             header(total: counts.map { $0.values.reduce(0, +) })
@@ -136,6 +137,7 @@ struct PrefectureGridView: View {
     private func tile(_ prefecture: String, counts: [String: Int]?, shape: PlaceTile.Shape = .square) -> some View {
         NavigationLink {
             PlaceSpotListView(kind: .prefecture(prefecture), spots: source, photos: photos, photosKnown: photosKnown)
+                .equatable()
         } label: {
             PlaceTile(title: PrefectureAreas.displayName(prefecture), count: counts.map { $0[prefecture] ?? 0 },
                       cover: PlaceCover.prefecture(prefecture), shape: shape, loading: !index.failed)

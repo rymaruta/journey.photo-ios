@@ -433,6 +433,21 @@ final class PlaceListProbe: @unchecked Sendable {
         #endif
     }()
 
+    /// `-JPPlaceListNoCompare YES`: 渡された値が同じでも「違う」と答える（比べる前と同じく、親に作り直されるたび描き直す）
+    static let noCompare: Bool = {
+        #if DEBUG
+        return UserDefaults.standard.bool(forKey: "JPPlaceListNoCompare")
+        #else
+        return false
+        #endif
+    }()
+
+    /// 比べた回数を数え（`e.<名前>.同じ`・`e.<名前>.違う`）、答えを返す
+    func compared(_ name: String, _ same: Bool) -> Bool {
+        hit("e.\(name).\(same ? "same" : "differ")")
+        return same && !Self.noCompare
+    }
+
     /// `-JPPlaceListNoToolbar YES`: 一覧の上の帯（`.toolbar`）を付けない形で描く
     static let noToolbar: Bool = {
         #if DEBUG

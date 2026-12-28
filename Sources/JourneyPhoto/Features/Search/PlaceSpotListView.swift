@@ -198,6 +198,7 @@ struct PlaceSpotListView: View {
             switch target {
             case .spot(let target):
                 SpotPage(spot: target.spot, spots: source, photos: photos, photosKnown: photosKnown)
+                    .equatable()
             case .map(let map):
                 SpotListMapView(list: map, source: source, photos: photos, photosKnown: photosKnown)
             }
@@ -685,6 +686,20 @@ struct PlaceSpotListView: View {
         default:
             break
         }
+    }
+}
+
+/// **渡された値が同じなら、一覧を描き直さない**（2026-12-28）。
+///
+/// 県の一覧から観光スポットの頁を開いた直後に、主スレッドが数十秒から数分返らないことがあった。Mac で SwiftUI の答え
+/// （`_printChanges`）を取ると、一覧の body は `@self` だけを理由に数百〜数千回走っていた: 一覧の状態も環境も変わらないのに、
+/// 開いた側の行き先が同じ中身の一覧を作り直し続けていた。作る所は `.equatable()` を付ける（`SpotListRowTests` が見張る）。
+/// 一覧自身の状態（絞り込み、並び、索引）が変わったときは、今までどおり描き直す
+extension PlaceSpotListView: Equatable {
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        let same = lhs.kind == rhs.kind && lhs.photosKnown == rhs.photosKnown && lhs.initialFilter == rhs.initialFilter
+            && lhs.countsView == rhs.countsView && lhs.spots == rhs.spots && lhs.photos == rhs.photos
+        return PlaceListProbe.shared.compared("list", same)
     }
 }
 

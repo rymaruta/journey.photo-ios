@@ -502,6 +502,7 @@ struct StampBookPageView: View {
         .navigationDestination(isPresented: $browsing) {
             if let prefecture {
                 PlaceSpotListView(kind: .prefecture(prefecture), spots: spots, photos: [], photosKnown: false, countsView: false)
+                    .equatable()
             }
         }
         .sheet(item: $opened) { stamp in

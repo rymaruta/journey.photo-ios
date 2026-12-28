@@ -29,6 +29,14 @@ struct SpotPage: View {
     }
 }
 
+/// 渡された値が同じなら描き直さない（理由は `PlaceSpotListView` の `==`）。作る所は `.equatable()` を付ける
+extension SpotPage: Equatable {
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        let same = lhs.spot == rhs.spot && lhs.photosKnown == rhs.photosKnown && lhs.spots == rhs.spots && lhs.photos == rhs.photos
+        return PlaceListProbe.shared.compared("page", same)
+    }
+}
+
 /// 撮影スポットの1行（地図の「スポット」の札と、探すの撮影スポットの一覧で同じ部品・札 #524 で
 /// `PhotoMapView` から切り出した。見た目は前と同じ）。
 ///

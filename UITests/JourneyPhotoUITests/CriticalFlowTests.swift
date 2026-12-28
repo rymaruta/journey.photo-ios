@@ -1827,7 +1827,7 @@ final class CriticalFlowTests: JPUITestCase {
     // MARK: - 測り用の枝だけ: 県の一覧から頁を開く所のくり返し（2026-12-27・main に入れない）
 
     /// 1周: 起動 → 北海道 → 冬 → いちばん上の行 → 「行きたい」が出るまで。毎回起動し直す（固まった2回とも、起動して最初に
-    /// 頁を開いた時だった）。今の形（奇数の周）と、一覧の上の帯を外した形（偶数の周）を交互に回す。押してから一覧の body が50回を超えたら描き直しの輪、
+    /// 頁を開いた時だった）。渡された値が同じなら描き直さない形を4周に3回、比べない形を1回回す。押してから一覧の body が50回を超えたら描き直しの輪、
     /// 30秒を超えたら固まりと数える。
     /// 14分たったら次の周を始めない。数は主スレッドの記録のファイルから読む（固まって画面の木が取れなくても読める）
     func testPlaceListOpenLoop() {
@@ -1836,28 +1836,28 @@ final class CriticalFlowTests: JPUITestCase {
         let started = Date()
         var rounds: [PlaceListRound] = []
         while Date().timeIntervalSince(started) < 14 * 60, rounds.count < 40 {
-            let round = placeListRound(rounds.count + 1, without: rounds.count % 2 == 1)
+            let round = placeListRound(rounds.count + 1, without: rounds.count % 4 != 0)
             rounds.append(round)
             print("measured [placeLoop] \(round.line) 経過=\(Int(Date().timeIntervalSince(started)))s")
         }
         for without in [false, true] {
             let group = rounds.filter { $0.without == without }
             let opened = group.compactMap(\.answeredMs).sorted()
-            print("measured [placeLoop] まとめ 形=\(without ? "上の帯なし" : "今") 周=\(group.count) 開けた=\(opened.count) "
+            print("measured [placeLoop] まとめ 形=\(without ? "比べる" : "比べない") 周=\(group.count) 開けた=\(opened.count) "
                   + "輪=\(group.filter(\.looped).count) 固まり=\(group.filter(\.hung).count) 押すまで行けず=\(group.filter { $0.tapMs == nil }.count) "
                   + "開くまで 中央=\(opened.isEmpty ? -1 : opened[opened.count / 2])ms 最長=\(opened.last ?? -1)ms")
             for name in ["list", "row", "rowAppear", "thin", "page", "pageMade"] {
                 let values = group.filter { $0.answeredMs != nil }.map { $0.added(name) }.sorted()
-                print("measured [placeLoop] まとめ 形=\(without ? "上の帯なし" : "今") 押してからの \(name)=\(values)")
+                print("measured [placeLoop] まとめ 形=\(without ? "比べる" : "比べない") 押してからの \(name)=\(values)")
             }
         }
-        XCTAssertEqual(rounds.filter { $0.without && $0.looped }.count, 0, "上の帯を外しても描き直しの輪が起きた")
+        XCTAssertEqual(rounds.filter { $0.without && ($0.looped || $0.hung) }.count, 0, "同じ値なら描き直さない形でも、描き直しの輪が起きた")
     }
 
     private func placeListRound(_ number: Int, without: Bool) -> PlaceListRound {
         let path = ScreenshotTests.mainSamplePath("placeLoop\(number)")
         var round = PlaceListRound(number: number, without: without, path: path)
-        let app = launch(["-JPPlaceListNoToolbar", without ? "YES" : "NO", "-JPMainSampleFile", path])
+        let app = launch(["-JPPlaceListNoCompare", without ? "NO" : "YES", "-JPMainSampleFile", path])
         defer { JPAppClose.close(app) }
         openPrefecture(app, "北海道")
         let winter = app.buttons["placeList.chip.season.winter"].firstMatch
@@ -2289,7 +2289,7 @@ private struct PlaceListRound {
         let names = ["list", "row", "rowAppear", "thin", "page", "pageMade"]
         let reasons = after.keys.filter { $0.contains(".") && added($0) > 0 }.sorted().map { "\($0)+\(added($0))" }
         func ms(_ value: Int?) -> String { value.map { "\($0)ms" } ?? "無し" }
-        return "周=\(number) 形=\(without ? "上の帯なし" : "今") 結果=\(tapMs == nil ? "押すまで行けず" : hung ? "固まり" : looped ? "輪のあと開いた" : "開いた") "
+        return "周=\(number) 形=\(without ? "比べる" : "比べない") 結果=\(tapMs == nil ? "押すまで行けず" : hung ? "固まり" : looped ? "輪のあと開いた" : "開いた") "
             + "行きたい=\(ms(wishMs)) 返事=\(ms(answeredMs)) 最長の止まり=\(longestStallMs)ms 止めた=\(killed) "
             + "押す前[" + names.map { "\($0)=\(before[$0]?.count ?? 0)" }.joined(separator: " ") + "] "
             + "押してから[" + names.map { "\($0)+\(added($0))" }.joined(separator: " ") + "] "

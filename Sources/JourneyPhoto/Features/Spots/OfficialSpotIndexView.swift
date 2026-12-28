@@ -215,6 +215,7 @@ struct OfficialSpotIndexView: View {
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(item: $opened) { target in
             SpotPage(spot: target.spot, spots: source, photos: photos, photosKnown: photosKnown)
+                .equatable()
         }
         // 許可済みのときだけ・まだ一度も取っていないときだけ（戻るたびに取り直して並びを動かさない）
         .onAppear { location.locateIfAllowed() }
