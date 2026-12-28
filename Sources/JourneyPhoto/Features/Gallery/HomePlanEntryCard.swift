@@ -5,7 +5,7 @@ import SwiftUI
 /// 形は今週のお題の札（`WeeklyThemeCard`）と同じ: 地 #0E0E0F・白 8% の縁・角 16・眉は真鍮＋消える線・題は明朝・
 /// 説明は text-2 の 12。ボタンは写真のある画面の主ボタン＝白（お題の「参加する」と同じ見た目 36）。
 /// 2026-12-28 判断: ボタンは字の右に置き、背をほかの札（96）にそろえる（前は説明の下で 130 を超え、下の写真を押し下げていた）。
-/// 説明は2行まで。字を大きくして右に並ばないときは、前と同じくボタンを下へ送る。
+/// 説明は2行まで。字の大きさか画面の幅で右に並ばないときは、前と同じくボタンを下へ送る（`TopCardSideRow`）。
 /// **札全体が1つのボタン**（押す回数 1）。読み上げも1つ
 struct HomePlanEntryCard: View {
 
@@ -13,7 +13,6 @@ struct HomePlanEntryCard: View {
     /// ホームの上段で横にめくる並びの中か（`HomeTopCardView`）。並びの中では外の余白を持たず、高さいっぱいに伸びる
     var inCarousel = false
     let action: () -> Void
-    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         Group {
@@ -36,18 +35,10 @@ struct HomePlanEntryCard: View {
     }
 
     private func content(_ face: (title: String, line: String, action: String)) -> some View {
-        Group {
-            if stacks {
-                VStack(alignment: .leading, spacing: JPSpace.xs) {
-                    texts(face).viewTypeBoundary()
-                    button(face.action).viewTypeBoundary()
-                }
-            } else {
-                HStack(spacing: JPSpace.xs) {
-                    texts(face).viewTypeBoundary()
-                    button(face.action).viewTypeBoundary()
-                }
-            }
+        TopCardSideRow {
+            texts(face).viewTypeBoundary()
+        } button: {
+            button(face.action).viewTypeBoundary()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .cardFrame(inCarousel: inCarousel)
@@ -80,26 +71,12 @@ struct HomePlanEntryCard: View {
             .fixedSize()
     }
 
-    /// ボタンを字の下へ送るか（右に並べると題と説明が入らない字の大きさ）
-    private var stacks: Bool { Self.stacks(typeSize) }
-
-    nonisolated static func stacks(_ size: DynamicTypeSize) -> Bool { size > .xLarge }
-
     /// 骨組み（眉・題・説明・ボタン）。読み終えた札と同じ背にして、読み終えても下が動かないようにする
     private var skeleton: some View {
-        Group {
-            if stacks {
-                VStack(alignment: .leading, spacing: JPSpace.xs) {
-                    textBones
-                    buttonBone
-                }
-            } else {
-                HStack(spacing: JPSpace.xs) {
-                    textBones
-                    Spacer(minLength: 0)
-                    buttonBone
-                }
-            }
+        TopCardSideRow {
+            textBones.frame(maxWidth: .infinity, alignment: .leading).viewTypeBoundary()
+        } button: {
+            buttonBone
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .cardFrame(inCarousel: inCarousel)

@@ -160,22 +160,24 @@ struct VisitedMapScreen: View {
             let loaded = try await photos
             // 台帳だけ読めなかった回は、撮影地の文字だけで県を探す（メダルより少なく出ることがある・次に開いたときに直る）
             let index = await spots
-            guard !Task.isCancelled, auth.userId == reader else { return }
+            guard !Task.isCancelled, auth.userId == reader else { return model.cancelLoadingPhotos(readBy: reader) }
             model.applyPhotos(loaded, spots: index ?? [], readBy: reader)
         } catch {
-            guard !Task.isCancelled, auth.userId == reader else { return }
+            guard !Task.isCancelled, auth.userId == reader else { return model.cancelLoadingPhotos(readBy: reader) }
             model.failPhotos(readBy: reader)
         }
     }
 
     // MARK: - 見出し
 
-    /// 数をまだ決められないか（写真の県を読んでいる）。前に開いたときの数を出すと、読み終えて跳ねる
+    /// 数の所を骨組みにするか。**端末の記録がまだ0件の、はじめの読み込みだけ**（「0 / 47」と言わない）。
+    /// 記録があれば、読んでいる間もその数を出す
     private var isCounting: Bool {
-        Self.isCounting(model.photosState, signedIn: auth.userId != nil)
+        Self.isCounting(model.photosState, signedIn: auth.userId != nil, recorded: model.record.visitedCount)
     }
 
-    nonisolated static func isCounting(_ state: VisitedMapModel.PhotosState, signedIn: Bool) -> Bool {
+    nonisolated static func isCounting(_ state: VisitedMapModel.PhotosState, signedIn: Bool, recorded: Int) -> Bool {
+        guard recorded == 0 else { return false }
         switch state {
         case .idle: return signedIn   // 開いた直後（すぐに読み始める）
         case .loading: return true
@@ -233,6 +235,12 @@ struct VisitedMapScreen: View {
                     .foregroundStyle(WebTheme.text2)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("visitedMap.breakdown")
+            } else if model.photosState == .loading {
+                // 内訳の行の場所を取り、写真の県を読んでいることを伝える
+                HStack { JPTextBone(font: JPFont.caption, width: 200) }
+                    .revealsLate()
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(VisitedMapText.loadingPhotos)
             }
         }
     }
@@ -317,7 +325,7 @@ struct VisitedMapScreen: View {
                         title: connectivity.isOffline ? JPStateBand.offlineTitle : VisitedMapText.failedPhotosTitle,
                         message: model.showsSavedPhotoPrefectures ? VisitedMapText.failedPhotosSavedMessage
                                                                   : VisitedMapText.failedPhotosMessage,
-                        actionIdentifier: "visitedMap.photos.retry",
+                        isBusy: model.isRereading, actionIdentifier: "visitedMap.photos.retry",
                         action: { Task { await loadPhotos() } })
             .accessibilityIdentifier("visitedMap.photos.failed")
         case .idle, .loading, .loaded:

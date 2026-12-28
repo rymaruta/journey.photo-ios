@@ -1779,7 +1779,7 @@ struct PhotoMapView: View {
     /// 「経路」はアプリの中の経路の画面（`SpotRouteView`）。**「公式」とは書かない**——
     /// 索引には運営が確かめていない行もあるので、その語を札に置く
     private func officialCard(_ pin: OfficialPins.Pin) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: JPSpace.xs) {
             // **写真があれば札の頭に大きく**（ピンの丸 40pt だけでは何の場所か
             // 分からない・owner の指摘 2026-09-26）。
             // **出典は写真と必ず一緒に**（CC BY・CC BY-SA の条件）。写真のすぐ下に、札の幅いっぱいを使って出す
@@ -1906,7 +1906,7 @@ struct PhotoMapView: View {
                     .viewTypeBoundary()
                 }
                 .buttonStyle(.plain)
-                // 行の当たり（44）の下の余りぶん、札の下の余白を詰める（前より背を高くしない）
+                // 行の当たり（44）の下の余りぶん、札の下の余白を詰める
                 .padding(.bottom, -JPSpace.xs)
                 .accessibilityIdentifier("map.officialCard.open")
             }
@@ -1932,8 +1932,10 @@ struct PhotoMapView: View {
         .accessibilityIdentifier("map.officialCard")
     }
 
-    /// 観光スポットの札の写真の高さ（板 MapOfficialCard の 128。前は 150 で、札が地図の下半分を覆っていた）
-    nonisolated static let officialPhotoHeight: CGFloat = 128
+    /// 観光スポットの札の写真の高さ。ふだんの字の大きさで、写真のある札の背が3つを1段に並べていた前の形を超えない値
+    /// （前: 写真 150・段の間 12・ボタン1段。いま: 写真 112・段の間 8・ボタンと行の2段。板 MapOfficialCard は 128）。
+    /// 写真の無い札は、行が1段増えたぶん前より高い
+    nonisolated static let officialPhotoHeight: CGFloat = 112
 
     /// 札の「行きたい」。ログイン中はサーバーへ送り、送れなければ戻して知らせる（`WishlistSync`・撮影スポットの画面と同じ）。
     /// 入れたときは、みんなの「行きたい」にも数える（下書きのスポットは数えない・`OfficialSpotView` と同じ）

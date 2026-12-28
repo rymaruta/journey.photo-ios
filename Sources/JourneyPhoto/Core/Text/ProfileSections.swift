@@ -8,6 +8,24 @@ import Foundation
 /// Linux の `swift test` で確かめられる（`SpotScreen` と同じ判断）。
 enum ProfileSections {
 
+    /// マイページの「投稿」に何を出すか
+    enum Posts: Equatable {
+        /// 写真の並び（下書きの札も同じ並びの先頭）
+        case grid
+        /// 並びと同じ形の骨組み。**はじめの読み込みだけ**
+        case bones
+        /// まだ写真が無い
+        case empty
+    }
+
+    /// 一度読めたあとの読み直し（戻ったとき、引き下げ）では、空の知らせを骨組みに替えない。
+    /// 読み直しに失敗した回は上の知らせ1枚だけ（「読めなかった」と「まだ無い」を重ねない）
+    static func posts(isEmpty: Bool, isLoading: Bool, hasLoaded: Bool, reloadFailed: Bool) -> Posts {
+        guard isEmpty else { return .grid }
+        if hasLoaded { return reloadFailed ? .grid : .empty }
+        return isLoading ? .bones : .grid
+    }
+
     /// ストーリーハイライトの輪を出すか（モック2-5）。
     ///
     /// - **読み終わるまで出さない。** 先に空の行を出すと、読み終わった

@@ -89,6 +89,23 @@ final class TopCardPhotoSlotTests: XCTestCase {
         XCTAssertEqual(host.sizeThatFits(in: CGSize(width: 392, height: 116)).height, 116, accuracy: 0.5)
     }
 
+    /// 狭い画面（幅 320 の札 272）ではボタンを字の下へ送り、390 の画面（342）では右に並べる
+    @MainActor
+    func testSideButtonMovesBelowOnNarrowScreens() {
+        func height(_ width: CGFloat) -> CGFloat {
+            let row = TopCardSideRow {
+                Text("行きたい場所 8か所").frame(maxWidth: .infinity, alignment: .leading)
+            } button: {
+                Color.clear.frame(width: 128, height: 36)
+            }
+            return UIHostingController(rootView: row.frame(width: width - JPSpace.m * 2).dynamicTypeSize(.large))
+                .sizeThatFits(in: CGSize(width: width, height: CGFloat.greatestFiniteMagnitude)).height
+        }
+        XCTAssertEqual(height(342), 36, accuracy: 0.5)
+        XCTAssertEqual(height(327), 36, accuracy: 0.5, "幅 375 の画面")
+        XCTAssertGreaterThan(height(272), 50)
+    }
+
     /// 4行（眉、題、一行、出典）の札と、ボタンのある旅行プランの札が、ふだんの字の大きさで低い背（96）に収まる
     @MainActor
     func testCardsFitTheLowHeightAtTheDefaultTextSize() {

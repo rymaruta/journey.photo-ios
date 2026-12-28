@@ -130,7 +130,7 @@ final class ScreenTypeStackTests: XCTestCase {
                          "Gallery/HomeSignUpBenefitsView": ["HomeSignUpBenefitsView"], "Gallery/HomeSpotShelfView": ["HomeSpotShelfView"],
                          "Gallery/HomeSuggestedPeopleView": ["HomeSuggestedPeopleView"], "Gallery/HomeTodayStoryButton": ["HomeTodayStoryButton"],
                          "Gallery/HomeTopCardView": ["HomeTopCardView"], "Gallery/HomeTripDraftCard": ["HomeTripDraftCard"],
-                         "Gallery/TopCardFace": ["TopCardFace"], "Gallery/WeeklyThemeCard": ["WeeklyThemeCard"],
+                         "Gallery/TopCardFace": ["TopCardFace"], "Gallery/TopCardSideRow": ["TopCardSideRow"], "Gallery/WeeklyThemeCard": ["WeeklyThemeCard"],
                          "Stories/StoriesRow": ["StoriesRow"], "Common/ErrorBanner": ["JPLoadingState", "JPStateBand"], "Common/PhotoGrid": ["PhotoTile"],
                          "Common/RemoteImage": ["RemoteImage"], "Common/DownsampledRemoteImage": ["ImageRetryButton"],
                          "Auth/VerificationCodeField": ["VerificationCodeField"]]

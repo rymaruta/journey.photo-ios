@@ -138,6 +138,8 @@ struct GalleryView: View {
                     ErrorBanner(message: message, isBusy: isRefreshing) {
                         retryHome()
                     }
+                    // 残りの高さいっぱいの真ん中に置く（中身の高さだけだと、上の切り替えごと画面の真ん中へ落ちる）
+                    .frame(maxHeight: .infinity)
                 }
             case .loaded(let photos):
                 let _ = PerfRecorder.shared.mark("home.loaded.body")
@@ -170,6 +172,8 @@ struct GalleryView: View {
                 }
             }
         }
+        // 切り替えを上に留める（どの状態の中身が低くても、縦の真ん中へ寄せない）
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .webScreen()
         // **Web のヘッダーと同じ名前を出す。** あちらは全ページ共通で
         // 「Journey Photo」を左上に出している（`app/layout.tsx` の
@@ -1394,7 +1398,7 @@ extension GalleryView {
         let parts = [
             JPStateBand.typeSegments(), HomeSideSwitch.typeSegments(), DiscoverFeedView.typeSegments(), StoriesRow.typeSegments(),
             HomeNearbyWishCard.typeSegments(), HomeTopCardView.typeSegments(), TopCardFace.typeSegments(),
-            HomePlanEntryCard.typeSegments(), WeeklyThemeCard.typeSegments(), HomeTripDraftCard.typeSegments(),
+            HomePlanEntryCard.typeSegments(), TopCardSideRow<AnyView, AnyView>.typeSegments(), WeeklyThemeCard.typeSegments(), HomeTripDraftCard.typeSegments(),
             HomeTodayStoryButton.typeSegments(), HomeFeedTile.typeSegments(), HomeTileLikeButton.typeSegments(),
             HomeSpotShelfView.typeSegments(), HomeSuggestedPeopleView.typeSegments(), HomeSignUpBenefitsView.typeSegments(),
             HomeListBones.typeSegments(), PhotoTile.typeSegments(), RemoteImage.typeSegments(), ImageRetryButton.typeSegments(), JPLoadingState.typeSegments(),
