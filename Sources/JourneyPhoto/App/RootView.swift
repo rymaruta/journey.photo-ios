@@ -1934,7 +1934,8 @@ struct RootView: View {
                 Task {
                     // ホームは作り直すとすぐ一覧を読むので、前の人の口が外れてから
                     if userId == nil { await environment.gallery.previousRestrictedLoaderGone() }
-                    homeStackId += 1
+                    // 待つ間に根へ戻っていれば、見えている根は作り直さない（根が自分で読み直す）
+                    if !tabRouter.homeRootOnScreen { homeStackId += 1 }
                 }
             }
             stackOwner = TabRouter.stackOwner(owner, to: userId, byExpiry: byExpiry)
