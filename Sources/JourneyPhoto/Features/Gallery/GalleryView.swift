@@ -592,8 +592,8 @@ struct GalleryView: View {
                             PhotoZoomLink(photo: photo, corner: PhotoTile.corner) {
                                 PhotoDetailView(photo: photo, context: group.photos)
                             } label: {
-                                PhotoTile(photo: photo, aspect: 3.0 / 4.0)
-                                    .frame(width: 240)
+                                PhotoTile(photo: photo)
+                                    .frame(width: 240, height: 320)
                             }
                             .buttonStyle(.plain)
                         }
@@ -631,7 +631,7 @@ struct GalleryView: View {
     @State private var feedProbeTop = FeedTopValue()
 
     /// ホームは**板 01c の写真の並び**（`HomeMosaic`・2026-09-26）。
-    /// 集約ページ（タグ・撮影地・機材）は角丸の `PhotoGrid` のまま。
+    /// 集約ページ（タグ・色・機材）は `PhotoGrid`（端から端まで）。
     ///
     /// **2026-11-13（札 #595・owner 決定）: 「おすすめ・フォロー中・新着」の切り替えをやめ、タブの無い1本の並びにした。**
     /// 上から、フォロー中の人の新しい写真 → 選ばれた写真の横並び → 選ばれた写真・いいね順に新着を混ぜた並び
@@ -835,7 +835,7 @@ struct GalleryView: View {
     ///
     /// - 1. フォロー中の人の新しい写真: 眉「FOLLOWING」（真鍮・黒地）＋明朝の題の節。無い日は節ごと出さない
     /// - 2. の頭に選ばれた写真の横並び（PICKS）
-    /// - 2.・3. を混ぜた写真の並び（`HomeMosaic`）。**ひと回り（大1→2→2）の後ろに季節の撮影スポットの段**
+    /// - 2.・3. を混ぜた写真の並び（`HomeMosaic`）。**はじめの3段（大 → 2枚 → 大）の後ろに季節の撮影スポットの段**
     ///   （#417 ④・`HomeFeed.splitForSeasonShelf`）。段の有無で枝を替えない（段の中身は後から届くので、
     ///   替えると一覧が作り直され、ちらつき・開いた詳細の元の札が作り直される）
     /// - フォローが0人のログイン中の人には、ひと回りと季節の段の後ろに「おすすめの人」（1.1.83・資料④）
@@ -1047,7 +1047,7 @@ final class HomeFeedPageMemo {
     struct Rows: Equatable {
         /// 1. フォロー中の人の新しい写真（投稿で束ねた後）
         let following: [PhotoGroups.Group]
-        /// 2.・3. を混ぜた並びの、季節の段の前（大1→2→2）と後ろ
+        /// 2.・3. を混ぜた並びの、季節の段の前（はじめの3段）と後ろ
         let lead: [PhotoGroups.Group]
         let rest: [PhotoGroups.Group]
         /// 読めた新着を使い切ったので、ここで切った（`HomeFeed.Arranged.truncated`）

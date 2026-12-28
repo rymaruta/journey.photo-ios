@@ -59,27 +59,34 @@ final class HomeTidyTests: XCTestCase {
         XCTAssertEqual(WeeklyThemeCard.joinInset, 14)
     }
 
-    // MARK: - ④ 季節の段は1本の並びの中・写真の大1→2→2 の後ろ（札 #595 で「おすすめ」の札は無くなった）
+    // MARK: - ④ 季節の段は1本の並びの中・写真のはじめの3段の後ろ（札 #595 で「おすすめ」の札は無くなった）
 
-    /// 段の前は5枚（大1→2→2 のひと回り）。後ろの写真も大きい1枚から始まる（並びのリズムを崩さない）
-    func testSeasonShelfSplitsAfterOneCycle() throws {
-        let photos = try (0..<8).map { try photo("p\($0)", owner: "a", at: "2026-01-0\($0 + 1)") }
-        let split = HomeFeed.splitForSeasonShelf(photos)
-        XCTAssertEqual(split.lead.map(\.id), ["p0", "p1", "p2", "p3", "p4"])
-        XCTAssertEqual(split.rest.map(\.id), ["p5", "p6", "p7"])
-        let leadRows = EditorialLayout.rows(split.lead)
-        XCTAssertEqual(leadRows.count, 3)
-        guard case .hero = leadRows[0], case .pair(_, _?) = leadRows[1], case .pair(_, _?) = leadRows[2] else {
-            return XCTFail("段の前が大1→2→2 でない")
+    /// 段の前は写真の3段（大 → 2枚 → 大）。2枚の段の途中で切らず、後ろの写真も大きい段から始まる
+    func testSeasonShelfSplitsBetweenRows() throws {
+        func groups(_ sizes: [(Int, Int)]) throws -> [PhotoGroups.Group] {
+            PhotoGroups.group(try sizes.enumerated().map { i, size in
+                let json = #"{"id":"p\#(i)","src":"https://x/\#(i).jpg","width":\#(size.0),"height":\#(size.1)}"#
+                return try JSONDecoder.api.decode(Photo.self, from: Data(json.utf8))
+            })
         }
-        guard case .hero(let first)? = EditorialLayout.rows(split.rest).first else {
-            return XCTFail("段の後ろが大きい1枚から始まらない")
-        }
-        XCTAssertEqual(first.id, "p5")
-        // 5枚に満たなければ全部が前（段は一覧の最後）
-        let short = HomeFeed.splitForSeasonShelf(Array(photos.prefix(3)))
+        let wide = (1500, 1000), tall = (750, 1000)
+        // 横長ばかり: 1 + 2 + 1
+        let flat = HomeFeed.splitForSeasonShelf(try groups(Array(repeating: wide, count: 8)))
+        XCTAssertEqual(flat.lead.map(\.id), ["p0", "p1", "p2", "p3"])
+        XCTAssertEqual(flat.rest.map(\.id), ["p4", "p5", "p6", "p7"])
+        // 縦長ばかり: 2 + 2 + 2
+        XCTAssertEqual(HomeFeed.splitForSeasonShelf(try groups(Array(repeating: tall, count: 8))).lead.count, 6)
+        // 割ったあとの前半は、割らずに組んだときの頭の3段と同じ
+        let mixed = try groups([tall, wide, wide, tall, tall, wide, wide, wide, tall])
+        let split = HomeFeed.splitForSeasonShelf(mixed)
+        XCTAssertEqual(EditorialLayout.homeRows(split.lead.map(\.cover)),
+                       Array(EditorialLayout.homeRows(mixed.map(\.cover)).prefix(3)))
+        XCTAssertEqual((split.lead + split.rest).map(\.id), mixed.map(\.id))
+        // 3段に満たなければ全部が前（段は一覧の最後）
+        let short = HomeFeed.splitForSeasonShelf(Array(mixed.prefix(3)))
         XCTAssertEqual(short.lead.count, 3)
         XCTAssertTrue(short.rest.isEmpty)
+        XCTAssertTrue(HomeFeed.splitForSeasonShelf([]).lead.isEmpty)
     }
 
     func testSeasonShelfMovedIntoTheFeed() throws {

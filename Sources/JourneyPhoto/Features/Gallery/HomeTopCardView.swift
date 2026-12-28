@@ -26,7 +26,7 @@ struct HomeTopCardView: View {
     var reloadToken: Int = 0
     /// 「いまの季節のスポット」の段の中身を、写真の一覧の中（`GalleryView`）へ渡す口（#417 ④・2026-10-30）。
     /// 段の中身（索引・今日の一問・日・上の札に出ている場所）はこの画面が持っているので、決めるのはここのまま。
-    /// 描くのは「おすすめ」の写真の大1→2→2 の後ろ（`GalleryView.feedSection`）
+    /// 描くのは「おすすめ」の写真のはじめの3段の後ろ（`GalleryView.feedSection`）
     @Binding var seasonShelf: HomeSeasonShelfSlot?
     /// ホームの縦の送りで、この札が見えている上端より上へ流れ切っているか（2026-10-31 #426）。
     /// ホームの外側を `VStack` にしたので、流れ出ても `onDisappear` が来ない。main（外側が `LazyVStack`）では
@@ -158,7 +158,7 @@ struct HomeTopCardView: View {
         let _ = PerfChangeLog.note(Self.self)   // なぜ評価し直したか（UI テストのときだけ・札 #594 の下調べ）
         let _ = PerfRecorder.shared.hit("home.topCard.body")   // 評価の回数（UI テストのときだけ・札 #594）
         // 「いまの季節のスポット」の段は、2026-10-03 から札の並びの下に置いていたが、**#417 ④（2026-10-30 owner 採用）で
-        // 「おすすめ」の写真の大1→2→2 の後ろへ移した**（札の「AUTUMN SPOT」との2段続きが解け、切り替えが1画面目に上がる）。
+        // 「おすすめ」の写真のはじめの3段の後ろへ移した**（札の「AUTUMN SPOT」との2段続きが解け、切り替えが1画面目に上がる）。
         // 中身はここで決めて `seasonShelf` で渡す（札の並びは**1回だけ計算して**、札と段の両方に使う）
         let choices = self.choices
         cardsReturn(choices)

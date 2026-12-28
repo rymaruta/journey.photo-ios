@@ -1,17 +1,31 @@
 import SwiftUI
 
-/// 写真の一覧。**等間隔の格子をやめ、強弱のあるリズムで組む**
-/// （`EditorialLayout`——大きい1枚 → 2枚 → 2枚 の繰り返し）。
+/// 写真の一覧の見た目。組み方（`EditorialLayout.listRows`）はどれも同じ
+enum PhotoGridStyle {
+    /// 角の丸い写真をすき間 10 で（撮影地、色の写真 など）
+    case card
+    /// 端から端まで、すき間 2、角なし（いいねした写真、検索の結果、タグ）
+    case flush
+
+    var gap: CGFloat { self == .card ? PhotoGridBones.gap : 2 }
+    /// 一覧の左右の端
+    var edge: CGFloat { self == .card ? PhotoGridBones.gap : 0 }
+    var corner: CGFloat { self == .card ? PhotoTile.corner : 0 }
+    var markInset: CGFloat { self == .card ? 10 : JPSpace.xs }
+}
+
+/// 写真の一覧。**写真を切らずに、高さをそろえて並べる**（`EditorialLayout.listRows`・2026-12-28 owner）。
+/// 先頭が横長なら大きく1枚、あとは1段に2枚か3枚。
 ///
-/// 角は丸め（18）。題や撮影地は写真に重ねない（2026-12-28 owner・開いた先で読める）。Web の「黒地・写真が主役」は
-/// そのままに、組みだけ iOS らしくする。
+/// 題や撮影地は写真に重ねない（2026-12-28 owner・開いた先で読める）
 struct PhotoGrid<Destination: View>: View {
 
     let photos: [Photo]
+    var style: PhotoGridStyle = .card
     @ViewBuilder let destination: (Photo) -> Destination
 
     /// 段どうし・段の中の隙間
-    private let gap = PhotoGridBones.gap
+    private var gap: CGFloat { style.gap }
 
     var body: some View {
         // 1つの投稿に2枚以上入っている写真。**この並びの中で数える**
@@ -20,38 +34,24 @@ struct PhotoGrid<Destination: View>: View {
         // 札1枚ごとに並び全部を数え直していた（写真 n 枚で n 回 × n）
         let multiple = PhotoGroups.multiPhotoIds(photos)
         // 2026-10-28 判断: **`LazyVStack` で組む**（画面に入る段だけを作る）。`VStack` は並び全部の札と
-        // 写真の読み込みを一度に作っていた。札は横いっぱいに広がる（`Color.clear` の縦横比）ので、
-        // 幅いっぱいに取る `LazyVStack` でも組み上がりは同じ
+        // 写真の読み込みを一度に作っていた
         LazyVStack(spacing: gap) {
-            ForEach(EditorialLayout.rows(photos)) { row in
-                let aspect = CGFloat(EditorialLayout.aspect(for: row))
-                switch row {
-                case .hero(let photo):
-                    link(photo, aspect: aspect, multiple: multiple)
-                case .pair(let first, let second):
-                    if let second {
-                        HStack(spacing: gap) {
-                            link(first, aspect: aspect, multiple: multiple)
-                            link(second, aspect: aspect, multiple: multiple)
-                        }
-                    } else {
-                        // **相方が無い段は1枚で横いっぱい。**
-                        // 半分だけ写真がある段を作らない
-                        link(first, aspect: aspect, multiple: multiple)
-                    }
+            ForEach(EditorialLayout.listRows(photos)) { row in
+                PhotoRow(row: row, gap: gap) { photo in
+                    link(photo, large: row.isLarge, multiple: multiple)
                 }
             }
         }
-        .padding(.horizontal, gap)
+        .padding(.horizontal, style.edge)
         // 押した札から写真の詳細が広がる（`PhotoZoom`）
         .photoZoomScope(photos)
     }
 
-    private func link(_ photo: Photo, aspect: CGFloat, multiple: Set<String>) -> some View {
-        PhotoZoomLink(photo: photo, corner: PhotoTile.corner) {
+    private func link(_ photo: Photo, large: Bool, multiple: Set<String>) -> some View {
+        PhotoZoomLink(photo: photo, corner: style.corner) {
             destination(photo)
         } label: {
-            PhotoTile(photo: photo, aspect: aspect, isMultiple: multiple.contains(photo.id))
+            PhotoTile(photo: photo, style: style, large: large, isMultiple: multiple.contains(photo.id))
         }
         .buttonStyle(.plain)
     }
@@ -68,15 +68,9 @@ struct PhotoGridBones: View {
 
     var body: some View {
         VStack(spacing: Self.gap) {
-            ForEach(EditorialLayout.rows(photos)) { row in
-                let aspect = CGFloat(EditorialLayout.aspect(for: row))
-                if case .pair(_, .some) = row {
-                    HStack(spacing: Self.gap) {
-                        bone(aspect)
-                        bone(aspect)
-                    }
-                } else {
-                    bone(aspect)
+            ForEach(EditorialLayout.listRows(photos)) { row in
+                PhotoRow(row: row, gap: Self.gap) { _ in
+                    RoundedRectangle(cornerRadius: PhotoTile.corner).fill(WebTheme.surface4)
                 }
             }
         }
@@ -84,12 +78,6 @@ struct PhotoGridBones: View {
         .revealsLate()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(L("読み込み中", "Loading"))
-    }
-
-    private func bone(_ aspect: CGFloat) -> some View {
-        RoundedRectangle(cornerRadius: PhotoTile.corner)
-            .fill(WebTheme.surface4)
-            .aspectRatio(aspect, contentMode: .fit)
     }
 }
 
@@ -112,38 +100,37 @@ extension View {
     func revealsLate() -> some View { modifier(LateReveal()) }
 }
 
-/// 1枚ぶん。
+/// 1枚ぶん。大きさは段（`PhotoRow`）が決める
 struct PhotoTile: View {
 
     let photo: Photo
-    var aspect: CGFloat = 1
+    var style: PhotoGridStyle = .card
+    /// 1枚だけの大きい段か（大きい絵で読む）
+    var large = false
     /// 1つの投稿に2枚以上入っているか（モック2-7 の格子の右上の印）。
     /// **呼ぶ側が並びの中で数えた結果**を受け取る——写真1枚では決められない
     var isMultiple = false
     /// 角の丸み。iOS の今の作法に寄せて大きめ
-    static let corner: CGFloat = 18
+    nonisolated static let corner: CGFloat = 18
 
     var body: some View {
-        // **枠の形は「空の四角」で決める。**
-        //
-        // 写真そのものに `.aspectRatio(_, contentMode: .fill)` を掛けると、
-        // 枠を決める側が居ないので**写真がセルからはみ出して隣に重なる**
-        // （実機の絵で確認。staging には写真が無く、空の格子では
-        //  一度も見えなかった壊れ方）。**先に場所を取り**、
-        // そこへ写真を流し込んでから切り抜く。
+        // **先に場所を取り、そこへ写真を流し込む。** 写真そのものに大きさを決めさせると、
+        // 縦横比の無い写真が枠からはみ出して隣に重なる
         Color.clear
-            .aspectRatio(aspect, contentMode: .fit)
             .overlay {
-                DownsampledRemoteImage(url: photo.gridImageURL, contentMode: .fill,
+                DownsampledRemoteImage(url: large ? photo.detailImageURL : photo.gridImageURL, contentMode: .fill,
                                        aspectRatio: photo.aspectRatio.map { CGFloat($0) },
                                        alignment: photo.gridAlignment,
                                        assumedRatioLimit: PhotoFrame.assumedRatioLimit,
                                        appearAnimation: .easeOut(duration: 0.15))
             }
-            .clipShape(RoundedRectangle(cornerRadius: Self.corner))
-            .overlay(RoundedRectangle(cornerRadius: Self.corner)
-                .strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
-            .contentShape(RoundedRectangle(cornerRadius: Self.corner))
+            .clipShape(RoundedRectangle(cornerRadius: style.corner))
+            .overlay {
+                if style == .card {
+                    RoundedRectangle(cornerRadius: style.corner).strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
+                }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: style.corner))
             .overlay(alignment: .topTrailing) { multipleMark }
             .accessibilityLabel(PhotoSpoken.label(photo))
     }
@@ -164,7 +151,7 @@ struct PhotoTile: View {
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(Color.white)
                 .shadow(radius: 3)
-                .padding(10)
+                .padding(style.markInset)
                 .accessibilityLabel(L("複数枚の投稿", "Multiple photos"))
         }
     }

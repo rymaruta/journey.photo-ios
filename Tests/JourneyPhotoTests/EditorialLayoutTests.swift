@@ -1,94 +1,207 @@
 import XCTest
 @testable import JourneyPhoto
 
-/// 一覧のリズム。**写真を1枚も落とさず、順番も変えない**のが最低条件。
+/// 写真を切らずに並べる組み方（2026-12-28）。**写真を1枚も落とさず、順番も変えず、枠を写真の形に合わせる**
+@MainActor
 final class EditorialLayoutTests: XCTestCase {
 
-    private func photos(_ count: Int) throws -> [Photo] {
-        try (0..<count).map { i in
-            let json = #"{"id":"p\#(i)","src":"https://x/\#(i).jpg"}"#
+    /// 縦横比で作る。nil は寸法の無い写真
+    private func photos(_ ratios: [Double?]) throws -> [Photo] {
+        try ratios.enumerated().map { i, ratio in
+            let size = ratio.map { ",\"width\":\($0 * 1000),\"height\":1000" } ?? ""
+            let json = "{\"id\":\"p\(i)\",\"src\":\"https://x/\(i).jpg\"\(size)}"
             return try JSONDecoder.api.decode(Photo.self, from: Data(json.utf8))
         }
     }
 
-    private func ids(_ rows: [EditorialLayout.Row]) -> [String] {
-        rows.flatMap { row -> [String] in
-            switch row {
-            case .hero(let p): return [p.id]
-            case .pair(let a, let b): return [a.id, b?.id].compactMap { $0 }
+    private typealias Arrange = ([Photo]) -> [EditorialLayout.Row]
+    private let both: [(String, Arrange)] = [("ホーム", { EditorialLayout.homeRows($0) }), ("一覧", { EditorialLayout.listRows($0) })]
+
+    /// 横長、縦長、正方形、細長い、寸法なし、壊れた寸法を混ぜた並び（決まった順で毎回同じ）
+    private func mixes() -> [[Double?]] {
+        let kinds: [Double?] = [1.5, 0.75, 1, nil, 5, 0.2, 1.78, 0.5625, 1.33, 0.67, 3.2, 0.1, 40]
+        var seed: UInt64 = 7
+        return (0..<60).map { count in
+            (0..<count).map { _ in
+                seed = seed &* 6364136223846793005 &+ 1442695040888963407
+                return kinds[Int((seed >> 33) % UInt64(kinds.count))]
             }
         }
     }
 
-    /// **1枚も落とさない。** 組み方を変えるときに真っ先に壊れるところ
+    // MARK: - どちらの組みでも守ること
+
+    /// 🔴 どの写真も1回ずつ、もとの順番で出る
     func testKeepsEveryPhotoInOrder() throws {
-        let input = try photos(13)
-        XCTAssertEqual(ids(EditorialLayout.rows(input)), input.map(\.id))
-    }
-
-    /// 先頭は必ず大きい1枚
-    func testStartsWithHero() throws {
-        guard case .hero(let first)? = EditorialLayout.rows(try photos(5)).first else {
-            return XCTFail("先頭が大きい1枚になっていない")
-        }
-        XCTAssertEqual(first.id, "p0")
-    }
-
-    /// 5枚でひと回り（大きい1枚 → 2枚 → 2枚 → 次の大きい1枚）
-    func testRhythmRepeatsEveryFivePhotos() throws {
-        let rows = EditorialLayout.rows(try photos(10))
-        XCTAssertEqual(rows.count, 6)
-        guard case .hero = rows[0], case .pair = rows[1], case .pair = rows[2],
-              case .hero = rows[3], case .pair = rows[4], case .pair = rows[5] else {
-            return XCTFail("リズムが 大・2枚・2枚 の繰り返しになっていない")
+        for ratios in mixes() {
+            let input = try photos(ratios)
+            for (name, arrange) in both {
+                XCTAssertEqual(arrange(input).flatMap(\.photos).map(\.id), input.map(\.id), "\(name) \(ratios)")
+            }
         }
     }
 
-    /// **端数で崩さない。** 残り1枚の段は、その1枚で横いっぱい
-    func testOddTailKeepsOnePhotoWide() throws {
-        let rows = EditorialLayout.rows(try photos(4))
-        guard case .pair(let a, let b) = rows.last else { return XCTFail("最後が2枚の段でない") }
-        XCTAssertEqual(a.id, "p3")
-        XCTAssertNil(b, "相方が無い段は1枚で横いっぱいにする")
+    /// 🔴 縦横比のある写真の枠は、写真と同じ形（切らない）
+    func testFramesMatchThePhotoShape() throws {
+        for ratios in mixes() {
+            let input = try photos(ratios)
+            for (name, arrange) in both {
+                for row in arrange(input) {
+                    XCTAssertEqual(row.ratios.count, row.photos.count)
+                    let frames = PhotoRowLayout.frames(row: row, width: 374, gap: 4)
+                    for (photo, frame) in zip(row.photos, frames) {
+                        guard let ratio = photo.aspectRatio else { continue }
+                        XCTAssertEqual(Double(frame.width / frame.height), ratio, accuracy: 0.001, "\(name) で切れている \(ratios)")
+                    }
+                }
+            }
+        }
+    }
+
+    /// 🔴 どんな比でも、枠は 0 より大きく有限で、画面の幅をはみ出さず、隣と重ならず、高さは幅の 1.25 倍まで
+    func testFramesStayInsideTheScreen() throws {
+        for ratios in mixes() {
+            let input = try photos(ratios)
+            for (name, arrange) in both {
+                for (width, gap) in [(304.0, 4.0), (374, 4), (390, 2), (424, 10)] {
+                    for row in arrange(input) {
+                        let frames = PhotoRowLayout.frames(row: row, width: width, gap: gap)
+                        var right = -gap
+                        for frame in frames {
+                            XCTAssertTrue(frame.width.isFinite && frame.height.isFinite && frame.width > 0 && frame.height > 0)
+                            XCTAssertEqual(Double(frame.minX), right + gap, accuracy: 0.001)
+                            XCTAssertLessThanOrEqual(Double(frame.height), width * 1.25 + 0.001, "\(name) \(ratios)")
+                            right = Double(frame.maxX)
+                        }
+                        XCTAssertLessThanOrEqual(right, width + 0.001, "\(name) が画面からはみ出す \(ratios)")
+                    }
+                }
+            }
+        }
+    }
+
+    /// 🔴 続きを読み足しても、前に並んだ段は変わらない（変わってよいのは最後の段だけ）。最後の段も同じ段のまま続く
+    func testAppendingKeepsEarlierRows() throws {
+        for ratios in mixes() {
+            let input = try photos(ratios)
+            for (name, arrange) in both {
+                let all = arrange(input)
+                for count in 0...input.count {
+                    let before = arrange(Array(input.prefix(count)))
+                    XCTAssertEqual(Array(before.dropLast()), Array(all.prefix(max(before.count - 1, 0))), "\(name) \(count) 枚のとき \(ratios)")
+                    if let last = before.last { XCTAssertEqual(last.id, all[before.count - 1].id, "\(name) の最後の段を作り直す") }
+                }
+            }
+        }
     }
 
     func testEmptyStaysEmpty() {
-        XCTAssertTrue(EditorialLayout.rows([]).isEmpty)
+        XCTAssertTrue(EditorialLayout.homeRows([]).isEmpty)
+        XCTAssertTrue(EditorialLayout.listRows([]).isEmpty)
     }
 
-    /// 1枚だけなら大きい1枚
-    func testSinglePhotoIsHero() throws {
-        guard case .hero? = EditorialLayout.rows(try photos(1)).first else {
-            return XCTFail("1枚のときに大きい段になっていない")
+    /// 幅がまだ決まっていないときに、割り算で壊れない
+    func testZeroWidthDoesNotBreak() throws {
+        let rows = EditorialLayout.listRows(try photos([1.5, 0.75, 0.75, 0.75]))
+        for row in rows {
+            for frame in PhotoRowLayout.frames(row: row, width: 0, gap: 10) {
+                XCTAssertEqual(frame.height, 0)
+                XCTAssertEqual(frame.width, 0)
+            }
         }
     }
 
-    /// 段の比: 大きい段と相方の無い段は横長、2枚の段は正方形
-    func testAspectOfEachRow() throws {
-        let p = try photos(2)
-        XCTAssertEqual(EditorialLayout.aspect(for: .hero(p[0])), 1.6)
-        XCTAssertEqual(EditorialLayout.aspect(for: .pair(p[0], nil)), 1.6, "1枚で横いっぱいの段が正方形になる")
-        XCTAssertEqual(EditorialLayout.aspect(for: .pair(p[0], p[1])), 1)
+    // MARK: - ホーム
+
+    /// 横長ばかりなら 大 → 2枚 → 大 → 2枚
+    func testHomeAlternatesOneAndTwo() throws {
+        let rows = EditorialLayout.homeRows(try photos(Array(repeating: 1.5, count: 9)))
+        XCTAssertEqual(rows.map(\.photos.count), [1, 2, 1, 2, 1, 2])
+        XCTAssertEqual(rows.map(\.isLarge), [true, false, true, false, true, false])
     }
 
-    /// 横幅を1とした並びの高さ（すき間は除く）
-    private func height(_ photos: [Photo]) -> Double {
-        EditorialLayout.rows(photos).reduce(0) { sum, row in
-            if case .pair(_, .some) = row { return sum + 0.5 / EditorialLayout.aspect(for: row) }
-            return sum + 1 / EditorialLayout.aspect(for: row)
+    /// 大きい段に縦長が来たら、次の写真と並べる。並ぶ2枚は高さがそろい、幅いっぱいに収まる
+    func testHomePairsATallPhotoInTheLargeSlot() throws {
+        let rows = EditorialLayout.homeRows(try photos([0.75, 1.5, 1.5, 1.5, 1.5]))
+        XCTAssertEqual(rows.map(\.photos.count), [2, 2, 1])
+        let frames = PhotoRowLayout.frames(row: rows[0], width: 374, gap: 4)
+        XCTAssertEqual(frames[0].height, frames[1].height)
+        XCTAssertEqual(Double(frames[1].maxX), 374, accuracy: 0.001)
+        XCTAssertEqual(Double(frames[1].width / frames[0].width), 2, accuracy: 0.001)
+    }
+
+    /// 縦長が1枚だけ残ったら、切らずに高さを抑える（9:16 をそのまま幅いっぱいにすると画面を超える）
+    func testHomeCapsTheLastTallPhoto() throws {
+        let row = try XCTUnwrap(EditorialLayout.homeRows(try photos([1.5, 1.5, 1.5, 0.5625])).last)
+        XCTAssertEqual(row.photos.count, 1)
+        let frame = PhotoRowLayout.frames(row: row, width: 374, gap: 4)[0]
+        XCTAssertEqual(Double(frame.height), 374 * 1.25, accuracy: 0.001)
+        XCTAssertEqual(Double(frame.width / frame.height), 0.5625, accuracy: 0.001)
+        XCTAssertEqual(frame.minX, 0, "左に寄せる（相方が届いたときに動かない）")
+    }
+
+    /// 🔴 どの写真にも、いいねの丸（当たり 56×44）と上の印（高さ 32）が重ならずに入る
+    func testHomeTilesHaveRoomForTheMarks() throws {
+        for ratios in mixes() {
+            for row in EditorialLayout.homeRows(try photos(ratios)) {
+                for frame in PhotoRowLayout.frames(row: row, width: 359, gap: 4) {
+                    XCTAssertGreaterThanOrEqual(Double(frame.width), 70, "\(ratios)")
+                    XCTAssertGreaterThanOrEqual(Double(frame.height), 71, "\(ratios)")
+                    // 狭い写真は印を2行に積む（札 40 + 複数枚 32 + いいね 44）
+                    if frame.width < 120, frame.height < 116 { XCTFail("印が入らない \(frame) \(ratios)") }
+                }
+            }
         }
+    }
+
+    /// 縦横比の無い写真: 1枚なら 3:2、並べるなら正方形の枠（切って入れる）
+    func testPhotosWithoutSizeUseTheFixedFrames() throws {
+        let home = EditorialLayout.homeRows(try photos([nil, nil, nil]))
+        XCTAssertEqual(home.map(\.ratios), [[1.5], [1, 1]])
+        let list = EditorialLayout.listRows(try photos([nil, nil, nil, nil]))
+        XCTAssertEqual(list.map(\.ratios), [[1.5], [1, 1, 1]])
+    }
+
+    // MARK: - 一覧
+
+    /// 先頭が横長なら大きく1枚。あとは1段に2枚か3枚で、高さは約 175 以下
+    func testListFillsRowsWithTwoOrThree() throws {
+        let wide = EditorialLayout.listRows(try photos(Array(repeating: 1.5, count: 7)))
+        XCTAssertEqual(wide.map(\.photos.count), [1, 2, 2, 2])
+        let tall = EditorialLayout.listRows(try photos([1.5] + Array(repeating: 0.75, count: 6)))
+        XCTAssertEqual(tall.map(\.photos.count), [1, 3, 3])
+        for row in (wide + tall) where row.photos.count > 1 {
+            XCTAssertLessThanOrEqual(row.height(width: 390, gap: 2), 176)
+        }
+        // 先頭が縦長なら、大きくせずに並べる
+        XCTAssertEqual(EditorialLayout.listRows(try photos([0.75, 1.5, 1.5])).map(\.photos.count), [2, 1])
+    }
+
+    /// 最後の段が縦長1枚だけなら、高さを抑えて左に寄せる。横長は幅いっぱい
+    func testListCapsTheLastSinglePhoto() throws {
+        let tall = try XCTUnwrap(EditorialLayout.listRows(try photos([1.5, 0.67])).last)
+        let frame = PhotoRowLayout.frames(row: tall, width: 390, gap: 2)[0]
+        XCTAssertEqual(Double(frame.height), 312, accuracy: 0.001)
+        XCTAssertEqual(frame.minX, 0)
+        XCTAssertLessThan(Double(frame.width), 390)
+        let wide = try XCTUnwrap(EditorialLayout.listRows(try photos([1.5, 1.2])).last)
+        XCTAssertEqual(Double(PhotoRowLayout.frames(row: wide, width: 390, gap: 2)[0].width), 390, accuracy: 0.001)
     }
 
     /// 一部だけ分かっている写真を並べても、見込んだ高さに収まり、帯を置く空きが残る
     func testLeadingPhotosLeaveRoomForTheBand() throws {
-        for expected in 1...12 {
-            let all = try photos(expected)
-            for shown in 0..<expected {
+        for ratios in mixes().prefix(16) {
+            let all = try photos(ratios)
+            for shown in 0...all.count {
                 let fitted = EditorialLayout.leading(Array(all.prefix(shown)), leavingLastRowOf: all)
                 XCTAssertEqual(fitted.map(\.id), all.prefix(fitted.count).map(\.id), "順番が変わった")
-                XCTAssertGreaterThanOrEqual(height(all) - height(fitted), 0.37, "\(shown)/\(expected)")
+                guard !fitted.isEmpty else { continue }
+                let left = EditorialLayout.listHeight(EditorialLayout.listRows(all))
+                    - EditorialLayout.listHeight(EditorialLayout.listRows(fitted))
+                XCTAssertGreaterThanOrEqual(left, 0.36, "\(shown)/\(all.count) \(ratios)")
             }
         }
-        XCTAssertEqual(EditorialLayout.leading(try photos(3), leavingLastRowOf: try photos(5)).count, 3, "収まる写真まで隠した")
+        let wide = try photos(Array(repeating: 1.5, count: 9))
+        XCTAssertEqual(EditorialLayout.leading(Array(wide.prefix(3)), leavingLastRowOf: wide).count, 3, "収まる写真まで隠した")
     }
 }

@@ -55,7 +55,7 @@ struct MyPageView: View {
     /// いまこの画面が出ているか（`onAppear`〜`onDisappear`）。詳細を上に
     /// 積んでいる間もこの画面は `savedPhotos.ids` を購読し続けるので、
     /// **出ていない間は保存の ID を取り込まない**——取り込むと格子の段の ID
-    /// （`EditorialLayout.Row.id` は隣の写真まで含む）が変わり、開いている詳細が閉じる
+    /// （`EditorialLayout.Row.id` は段の先頭の写真）が変わり、開いている詳細が閉じる
     @State private var isOnScreen = false
     /// お気に入りのタブから落とす「見せない」の写し。**前面が確定したときだけ取る**
     @State private var dropped = ModerationSnapshot()

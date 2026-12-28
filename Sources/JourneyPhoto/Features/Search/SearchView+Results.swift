@@ -291,11 +291,14 @@ extension SearchView {
         if model.shown.isEmpty && !model.hasLoaded {
             // 最初の読み込みが返るまでは何も言わない（失敗とも0件とも言わない）。
             // v2（Components 06）: 回る印ではなく格子の形の灰の骨格
-            JPLoadingState(kind: .grid)
+            JPLoadingState(kind: .photoGrid(count: 9))
         } else if model.shown.isEmpty {
             emptyPhotoResults.viewTypeBoundary()
         } else {
-            SearchGrid(photos: model.shown)
+            let shown = model.shown
+            PhotoGrid(photos: shown, style: .flush) { photo in
+                PhotoDetailView(photo: photo, context: shown)
+            }
         }
     }
 
