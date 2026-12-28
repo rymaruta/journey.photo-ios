@@ -100,6 +100,8 @@ struct YearRecapView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(PhotoSpoken.label(photo))
+            .accessibilityValue(L("いいね \(photo.likes ?? 0)件", "\(photo.likes ?? 0) likes"))
         }
     }
 

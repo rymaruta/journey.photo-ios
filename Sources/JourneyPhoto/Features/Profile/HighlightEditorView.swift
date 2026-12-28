@@ -330,14 +330,16 @@ struct HighlightEditorView: View {
                     .font(JPFont.mono(12, relativeTo: .caption))
                     .foregroundStyle(WebTheme.text2)
                 Spacer(minLength: 0)
-                if story.id == coverId {
-                    Text(L("表紙", "Cover"))
-                        .font(JPFont.caption.weight(.semibold))
-                        .foregroundStyle(WebTheme.accent)
-                }
+                // 表紙でないマスも場所を取る（表紙を替えても段の高さが動かない）
+                Text(L("表紙", "Cover"))
+                    .font(JPFont.caption.weight(.semibold))
+                    .foregroundStyle(WebTheme.accent)
+                    .opacity(story.id == coverId ? 1 : 0)
             }
             .lineLimit(1)
             .minimumScaleFactor(0.8)
+            // 3列のマスに日付と「表紙」が並ぶ大きさまで
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             .padding(.horizontal, 6)
         }
         .contentShape(Rectangle())
@@ -408,13 +410,6 @@ struct HighlightEditorView: View {
                                                 RoundedRectangle(cornerRadius: JPRadius.s)
                                                     .strokeBorder(Color.white, lineWidth: 2)
                                             }
-                                        }
-                                        .overlay(alignment: .topLeading) {
-                                            Text("\(index + 1)")
-                                                .font(JPFont.mono(12, medium: true, relativeTo: .caption))
-                                                .foregroundStyle(.white)
-                                                .jpPhotoTextShadow()
-                                                .padding(6)
                                         }
                                 }
                                 .buttonStyle(.plain)

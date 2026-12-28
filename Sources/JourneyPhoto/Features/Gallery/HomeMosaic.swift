@@ -23,7 +23,7 @@ struct HomeMosaic: View {
     /// `footer` の中身を決める値（`==` が比べる・`AnyView` は比べられない）。**`footer` を渡すときは必ず一緒に渡す**
     /// （2026-12-14 軽量化・札 #899）
     var footerState: HomeFeedFooterState? = nil
-    /// 「あなたの投稿」の枠と札を付ける写真の id（投稿の前のプレビューだけ・札 #409）。ふだんは空
+    /// 「あなたの投稿」の枠を付ける写真の id（投稿の前のプレビューだけ・札 #409）。ふだんは空
     var marked: Set<String> = []
     /// **はじめての投稿**の写真の id（札に印を出す・`HomeFreshMix.firstPostPhotoIds`・札 #537 案1）
     var firstPostIds: Set<String> = []
@@ -136,7 +136,7 @@ struct HomeFeedTile: View {
     var large = false
     /// その人の**はじめての投稿**か（72 時間だけ・`HomeFreshMix.firstPostPhotoIds`）。左上に印を出す
     var isFirstPost = false
-    /// 投稿の前のプレビューで、今回の投稿の札に白 2pt の枠と「あなたの投稿」の札を付ける（札 #409・模型どおり）。
+    /// 投稿の前のプレビューで、今回の投稿の札に白 2pt の枠を付ける（札 #409。字の札は 2026-12-28 にやめた。マイページのプレビューと同じ枠だけ）。
     /// 写真の上なので白。**プレビューの中だけの印**で、ふだんのホームでは付かない
     var marksAsYours = false
 
@@ -231,28 +231,27 @@ struct HomeFeedTile: View {
         return [
             ("HomeFeedTile.body", V.Body.self),
             ("HomeFeedTile.topMarks", D.type { (v: V) in v.topMarks }),
-            ("HomeFeedTile.yoursMark", D.type { (v: V) in v.yoursMark }),
             ("HomeFeedTile.firstPostMark", D.type { (v: V) in v.firstPostMark }),
         ]
     }
 
-    /// 上に載せる印。左に「はじめての投稿」（プレビューでは「あなたの投稿」）、右に複数枚の印。
+    /// 上に載せる印。左に「はじめての投稿」、右に複数枚の印。
     ///
     /// 縦長の写真は幅が狭いので、入る形を上から順に選ぶ: 横に並べる → 複数枚の印を下の行へ送る → 札を出さない。
     /// **字は切らず、縮めもしない。** 高さは、右下のいいねが当たる分（44）を空けて測る（重なるなら出さない）。
     /// 出さなかった印も、写真の読み上げには入っている
     @ViewBuilder
     private var topMarks: some View {
-        if isFirstPost || marksAsYours || siblings.count > 1 {
+        if isFirstPost || siblings.count > 1 {
             ViewThatFits(in: [.horizontal, .vertical]) {
                 HStack(alignment: .top, spacing: 0) {
-                    leadingMark
+                    firstPostMark
                     Spacer(minLength: 0)
                     multipleMark
                 }
                 .padding(.bottom, HomeTileText.likeTapHeight)
                 VStack(alignment: .leading, spacing: 0) {
-                    leadingMark
+                    firstPostMark
                     multipleMark
                 }
                 .padding(.bottom, HomeTileText.likeTapHeight)
@@ -264,30 +263,10 @@ struct HomeFeedTile: View {
         }
     }
 
-    @ViewBuilder
-    private var leadingMark: some View {
-        if marksAsYours { yoursMark } else { firstPostMark }
-    }
-
     /// 「あなたの投稿」の白い枠（`marksAsYours`）
     private var yoursFrame: some View {
         RoundedRectangle(cornerRadius: HomeMosaic.corner)
             .strokeBorder(Color.white, lineWidth: CGFloat(PostPreview.yoursFrameWidth))
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-    }
-
-    /// 「あなたの投稿」の札。左上・黒 60% の地に白の 12pt（マイページの「非公開」の札と同じ形）
-    private var yoursMark: some View {
-        Text(PostPreview.yoursTag)
-            .font(JPFont.caption.weight(.semibold))
-            .foregroundStyle(Color.white)
-            .lineLimit(1)
-            .fixedSize()
-            .padding(.horizontal, JPSpace.xs)
-            .padding(.vertical, 3)
-            .background(Color.black.opacity(0.6), in: Capsule())
-            .padding(JPSpace.xs)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }

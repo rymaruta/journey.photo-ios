@@ -26,7 +26,6 @@ struct TripTracePicture: View {
     let frame: TripRouteTrace.Frame
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: JPSpace.xs) {
@@ -71,13 +70,10 @@ struct TripTracePicture: View {
             .clipped()
     }
 
-    /// 場所の名前の行の数。長い名前と短い名前で段の高さが変わらないよう、いつもこの行数の高さを取る
-    nonisolated static func placeLines(_ size: DynamicTypeSize) -> Int { size.isAccessibilitySize ? 2 : 1 }
-
     private var text: some View {
         VStack(alignment: .leading, spacing: 2) {
-            let lines = Self.placeLines(typeSize)
-            Text(verbatim: Array(repeating: "旅A", count: lines).joined(separator: "\n"))
+            // 段の高さはいつも1行ぶん（なぞっても下が動かない）。長い名前は 0.7 まで縮めて収める
+            Text(verbatim: "旅A")
                 .font(JPFont.display(20, relativeTo: .title3))
                 .hidden()
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -85,8 +81,8 @@ struct TripTracePicture: View {
                     Text(frame.place)
                         .font(JPFont.display(20, relativeTo: .title3))
                         .foregroundStyle(WebTheme.foreground)
-                        .lineLimit(lines)
-                        .truncationMode(.tail)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                 }
             Text(verbatim: "0")
                 .font(JPFont.mono(13, relativeTo: .footnote))

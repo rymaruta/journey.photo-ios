@@ -290,13 +290,6 @@ final class TripTraceModelTests: XCTestCase {
     private let width = 350.0
 
     /// 場所ごとの枚数から、なぞる並びを作る（写真の id は通し番号）
-    /// 窓の下の場所の名前は、字の大きさごとに行の数が決まっていて、長い名前でも段の高さが動かない
-    func testPlaceLinesDependOnlyOnTheTextSize() {
-        XCTAssertEqual(TripTracePicture.placeLines(.large), 1)
-        XCTAssertEqual(TripTracePicture.placeLines(.xxxLarge), 1)
-        XCTAssertEqual(TripTracePicture.placeLines(.accessibility3), 2)
-    }
-
     private func trace(_ counts: [Int], dropping dropped: Set<String> = []) throws -> TripRouteTrace {
         var id = 0
         var photos: [Photo] = []

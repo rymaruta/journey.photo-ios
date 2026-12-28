@@ -5,7 +5,7 @@ import Foundation
 enum PhotoStrip {
     /// 探すの「おすすめ」の高さ
     static let searchHeight: CGFloat = 160
-    /// ホームの「ピックアップ」の高さ。横長の写真（16:9）も 1枚で画面の幅に収まる
+    /// ホームの「ピックアップ」の高さ。幅 375 以上の画面では、横長の写真（16:9）も1枚で収まる
     static let homeHeight: CGFloat = 200
     /// 幅の上限。これより細長い写真だけ左右を切る（1枚が画面からはみ出さないように）
     static let maxWidth: CGFloat = 356

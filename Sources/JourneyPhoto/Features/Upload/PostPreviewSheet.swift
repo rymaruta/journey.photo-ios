@@ -194,8 +194,8 @@ struct PostPreviewSheet: View {
         PostPreview.myGrid(preview: photos, mine: mine ?? [], pinned: pinned)
     }
 
-    /// ホーム: 本物のホームと同じ並べ方（`PostPreview.homeGroups`・`HomeFeedPageMemo.make`）で、今回の投稿の札に白 2pt の枠と
-    /// 「あなたの投稿」（ホームと同じ `HomeMosaic`）。非公開なら札は出ず、頭に「ホームには出ません」、ほかの札は 50% に沈める
+    /// ホーム: 本物のホームと同じ並べ方（`PostPreview.homeGroups`・`HomeFeedPageMemo.make`）で、今回の投稿の札に白 2pt の枠
+    /// （ホームと同じ `HomeMosaic`）。非公開なら札は出ず、頭に「ホームには出ません」、ほかの札は 50% に沈める
     private func homePage(_ photos: [Photo]) -> some View {
         let published = model.published
         let groups = homeGroups(photos)

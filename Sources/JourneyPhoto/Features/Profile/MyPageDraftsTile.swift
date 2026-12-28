@@ -89,6 +89,8 @@ struct MyPageDraftsTile: View {
                     }
                     .padding(.horizontal, JPSpace.xs)
                     .padding(.vertical, JPSpace.xs)
+                    // 3列のマスに「下書き」と件数が並ぶ大きさまで
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 }
             }
             .clipped()
