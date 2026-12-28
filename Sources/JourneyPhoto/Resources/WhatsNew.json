@@ -23,6 +23,17 @@
       "date": "2026-12-29",
       "items": [
         {
+          "symbol": "photo",
+          "title": {
+            "ja": "一覧では写真だけを見せます",
+            "en": "Just the photos in lists"
+          },
+          "detail": {
+            "ja": "ホームや検索の写真に重ねていた場所や題の文字をなくしました。写真を開くと読めます。",
+            "en": "Place names and titles no longer cover photos on Home and in search. Open a photo to read them."
+          }
+        },
+        {
           "symbol": "person.crop.circle.badge.checkmark",
           "title": {
             "ja": "ログアウトしたら、開いていた画面も閉じます",

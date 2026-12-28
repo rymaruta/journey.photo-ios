@@ -119,9 +119,9 @@ final class WhatsNewTests: XCTestCase {
         XCTAssertEqual(v175.items.count, 1)
         XCTAssertFalse(v175.items.contains { $0.detail.ja.contains("・") }, "中黒で区切らない")
         XCTAssertFalse(v175.announce)
-        // 1.7.4（2026-12-29）: ログアウトのあとに前の人の画面を残さない。告知のシートは出さない
+        // 1.7.4（2026-12-29）: ログアウトのあとに前の人の画面を残さない、一覧の写真に字を重ねない。告知のシートは出さない
         let v174 = try XCTUnwrap(all.first { $0.version == "1.7.4" })
-        XCTAssertEqual(v174.items.count, 1)
+        XCTAssertEqual(v174.items.count, 2)
         XCTAssertFalse(v174.items.contains { $0.detail.ja.contains("・") }, "中黒で区切らない")
         XCTAssertFalse(v174.announce)
         // 1.7.3（2026-12-29）: 県の一覧から観光スポットを開くと固まる直し。告知のシートは出さない

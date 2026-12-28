@@ -84,29 +84,12 @@ final class CollectionScreenTests: XCTestCase {
         XCTAssertEqual(CollectionScreen.subtitle(count: 0, note: nil, isLoading: false), L("0枚", "0 photos"))
     }
 
-    /// 大きい字は撮影地、無ければ題、どちらも無ければ出さない
-    func testLeadHeadlinePrefersPlaceThenTitle() throws {
-        XCTAssertEqual(CollectionScreen.leadHeadline(try photo(["id": "a", "location": " 山中湖 ",
-                                                                "title": "朝"])), "山中湖")
-        XCTAssertEqual(CollectionScreen.leadHeadline(try photo(["id": "b", "title": "朝"])), "朝")
-        XCTAssertNil(CollectionScreen.leadHeadline(try photo(["id": "c"])))
-    }
-
-    /// 大きい字の撮影地は**画面に出す形**（画面写真 20b: 撮影地の一覧の先頭の1枚に
-    /// 「蔵王キツネ村, 南蔵王七ヶ宿線, …, 989-0733, 日本」がそのまま出ていた）
-    func testLeadHeadlineShowsTheShortPlace() throws {
+    /// 読み上げの撮影地は**画面に出す形**（郵便番号や通りを読まない）
+    func testSpokenPlaceIsTheShortForm() throws {
         let raw = "蔵王キツネ村, 南蔵王七ヶ宿線, 福岡八宮, 白石市, 宮城県, 989-0733, 日本"
         let lead = try photo(["id": "z", "location": raw])
-        XCTAssertEqual(CollectionScreen.leadHeadline(lead), "蔵王キツネ村（宮城県白石市）")
         XCTAssertFalse(lead.accessibilityText.contains("989-0733"))
         XCTAssertTrue(lead.accessibilityText.contains("蔵王キツネ村（宮城県白石市）"))
-    }
-
-    /// **名前が無い写真に「@ユーザー」を出さない**
-    func testLeadAuthorOnlyWithRealName() throws {
-        XCTAssertEqual(CollectionScreen.leadAuthor(try photo(["id": "a", "displayName": "luzhj"])), "@luzhj")
-        XCTAssertNil(CollectionScreen.leadAuthor(try photo(["id": "b", "displayName": " "])))
-        XCTAssertNil(CollectionScreen.leadAuthor(try photo(["id": "c"])))
     }
 
     // MARK: - シェア

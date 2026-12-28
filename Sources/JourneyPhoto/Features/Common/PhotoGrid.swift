@@ -3,14 +3,11 @@ import SwiftUI
 /// 写真の一覧。**等間隔の格子をやめ、強弱のあるリズムで組む**
 /// （`EditorialLayout`——大きい1枚 → 2枚 → 2枚 の繰り返し）。
 ///
-/// 角は丸め（18）、題は写真の上に重ねる。Web の「黒地・写真が主役」は
+/// 角は丸め（18）。題や撮影地は写真に重ねない（2026-12-28 owner・開いた先で読める）。Web の「黒地・写真が主役」は
 /// そのままに、組みだけ iOS らしくする。
 struct PhotoGrid<Destination: View>: View {
 
     let photos: [Photo]
-    /// 先頭の大きい1枚に撮影地・投稿者・いいねを重ねるか（板 12）。
-    /// 集約の一覧だけが使う——ホームの一覧は1枚ごとに別の帯を持つ
-    var captionsLead = false
     @ViewBuilder let destination: (Photo) -> Destination
 
     /// 段どうし・段の中の隙間
@@ -30,22 +27,7 @@ struct PhotoGrid<Destination: View>: View {
                 let aspect = CGFloat(EditorialLayout.aspect(for: row))
                 switch row {
                 case .hero(let photo):
-                    if captionsLead && photo.id == photos.first?.id {
-                        PhotoZoomLink(photo: photo, corner: PhotoTile.corner) {
-                            destination(photo)
-                        } label: {
-                            // **札自身の字は消す。** 残すと題の帯の上に
-                            // `LeadCaption` が重なり、字が二重に見える
-                            PhotoTile(photo: photo, aspect: aspect,
-                                      isMultiple: multiple.contains(photo.id),
-                                      showsCaption: false)
-                                .overlay(alignment: .bottom) { LeadCaption(photo: photo) }
-                                .clipShape(RoundedRectangle(cornerRadius: PhotoTile.corner))
-                        }
-                        .buttonStyle(.plain)
-                    } else {
-                        link(photo, aspect: aspect, multiple: multiple)
-                    }
+                    link(photo, aspect: aspect, multiple: multiple)
                 case .pair(let first, let second):
                     if let second {
                         HStack(spacing: gap) {
@@ -130,63 +112,6 @@ extension View {
     func revealsLate() -> some View { modifier(LateReveal()) }
 }
 
-/// 先頭の大きい1枚の字（板 12）。撮影地を大きく、その下に @投稿者、右にいいね。
-///
-/// **いいねが 0 のときは出さない**（`SearchGrid` と同じ——「まだ誰も押して
-/// いない」は探している人に要らず、写真の邪魔になる）。
-/// **何も書くものが無い写真には帯を出さない。**
-/// 2026-11-12: `TagPhotoGrid`（別のファイル）も先頭の1枚に重ねるので private を外した
-struct LeadCaption: View {
-
-    let photo: Photo
-    @EnvironmentObject private var likeCounts: LikeCountStore
-
-    var body: some View {
-        let headline = CollectionScreen.leadHeadline(photo)
-        let author = CollectionScreen.leadAuthor(photo)
-        let likes = LiveLikes.base(for: photo, stored: likeCounts.entry(for: photo.id)) ?? 0
-        if headline != nil || author != nil || likes > 0 {
-            HStack(alignment: .bottom) {
-                VStack(alignment: .leading, spacing: 2) {
-                    if let headline {
-                        Text(headline)
-                            .font(JPFont.cardTitle)
-                            .foregroundStyle(WebTheme.foreground)
-                            .lineLimit(2)
-                    }
-                    if let author {
-                        Text(author)
-                            .font(.caption)
-                            .foregroundStyle(WebTheme.muted)
-                            .lineLimit(1)
-                    }
-                }
-                Spacer(minLength: 8)
-                if likes > 0 {
-                    HStack(spacing: 4) {
-                        Image(systemName: "heart")
-                        Text("\(likes)")
-                    }
-                    // 数は本文と同じ最小の 12pt（11 は眉ラベルだけ）
-                    .font(JPFont.mono(12))
-                    .foregroundStyle(WebTheme.foreground)
-                    .accessibilityElement(children: .combine)
-                    // 英語は1つなら単数（「1 likes」にしない）
-                    .accessibilityLabel(L("いいね \(likes)", likes == 1 ? "1 like" : "\(likes) likes"))
-                }
-            }
-            .padding(.horizontal, 14)
-            .padding(.top, 48)
-            .padding(.bottom, 12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                LinearGradient(colors: [Color.black.opacity(0), Color.black.opacity(0.78)],
-                               startPoint: .top, endPoint: .bottom)
-            )
-        }
-    }
-}
-
 /// 1枚ぶん。
 struct PhotoTile: View {
 
@@ -195,10 +120,6 @@ struct PhotoTile: View {
     /// 1つの投稿に2枚以上入っているか（モック2-7 の格子の右上の印）。
     /// **呼ぶ側が並びの中で数えた結果**を受け取る——写真1枚では決められない
     var isMultiple = false
-    /// 題と分類の帯を出すか。**上に別の字を重ねる呼び手（先頭の大きい1枚）は
-    /// 切る**——両方出すと字が二重に重なる
-    var showsCaption = true
-
     /// 角の丸み。iOS の今の作法に寄せて大きめ
     static let corner: CGFloat = 18
 
@@ -223,7 +144,6 @@ struct PhotoTile: View {
             .overlay(RoundedRectangle(cornerRadius: Self.corner)
                 .strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
             .contentShape(RoundedRectangle(cornerRadius: Self.corner))
-            .overlay(alignment: .bottomLeading) { caption.viewTypeBoundary() }
             .overlay(alignment: .topTrailing) { multipleMark }
             .accessibilityLabel(PhotoSpoken.label(photo))
     }
@@ -231,10 +151,8 @@ struct PhotoTile: View {
     /// 型の境目で切った段と部品の、具体的な型（`GalleryView.typeSegments` に並べて `ScreenTypeStackTests` が深さを測る）
     static func typeSegments() -> [(name: String, type: Any.Type)] {
         typealias V = PhotoTile
-        typealias D = ViewTypeDepth
         return [
             ("PhotoTile.body", V.Body.self),
-            ("PhotoTile.caption", D.type { (v: V) in v.caption }),
         ]
     }
 
@@ -248,43 +166,6 @@ struct PhotoTile: View {
                 .shadow(radius: 3)
                 .padding(10)
                 .accessibilityLabel(L("複数枚の投稿", "Multiple photos"))
-        }
-    }
-
-    /// **題も分類も無い写真には帯を出さない。** 空の黒帯が乗るだけで、
-    /// 写真が欠けて見える
-    @ViewBuilder
-    private var caption: some View {
-        let title = photo.displayTitle
-        let category = photo.category.map { Labels.Category.name($0) } ?? ""
-        if showsCaption && (!title.isEmpty || !category.isEmpty) {
-            VStack(alignment: .leading, spacing: 3) {
-                if !category.isEmpty {
-                    // 分類は小さく、字間を開けて上に置く（見出しの上の肩書き＝眉ラベル・11pt）。
-                    // 写真の上なので色は白のまま（真鍮は黒い地の上だけ）
-                    Text(eyebrow: category)
-                        .jpEyebrow()
-                        // 小さなタイルで折り返さない（肩書きは1行）
-                        .lineLimit(1)
-                        .foregroundStyle(Color.white.opacity(0.75))
-                }
-                if !title.isEmpty {
-                    Text(title)
-                        .font(.headline)
-                        .foregroundStyle(WebTheme.foreground)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                }
-            }
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                LinearGradient(
-                    colors: [Color.black.opacity(0), Color.black.opacity(0.75)],
-                    startPoint: .top, endPoint: .bottom
-                )
-            )
-            .clipShape(RoundedRectangle(cornerRadius: PhotoTile.corner))
         }
     }
 }

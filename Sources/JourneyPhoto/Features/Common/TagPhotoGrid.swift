@@ -5,7 +5,7 @@ import SwiftUI
 /// **2026-11-12 判断（デザインの案 第2章「画面の状態とそろえ」・1.1.83）**: 板が2つあり（v1 は 2 列・すき間 4・
 /// 先頭 219）、コード（`PhotoGrid`・2 列・すき間 10・端 10・先頭 16:10・角 18）はどちらとも違った。
 /// **v2 の 3 列・すき間 2・正方形・角なし**に寄せる——探すの格子・読み込みの骨格（`JPLoadingState`）と同じ物差し。
-/// 先頭の1枚は**端まで広げて高さ 300**、撮影地・@投稿者・いいねを重ねる（`LeadCaption`）。
+/// 先頭の1枚は**端まで広げて高さ 300**。字は重ねない（2026-12-28 owner「写真の良さが文字で隠れてる」）。
 /// 一画面目の写真は 1+2+2 → 1+3+3 に増える
 struct TagPhotoGrid<Destination: View>: View {
 
@@ -34,7 +34,6 @@ struct TagPhotoGrid<Destination: View>: View {
                                                    appearAnimation: .easeOut(duration: 0.15))
                         }
                         .clipped()
-                        .overlay(alignment: .bottom) { LeadCaption(photo: lead) }
                         .contentShape(Rectangle())
                         .accessibilityLabel(PhotoSpoken.label(lead))
                 }
