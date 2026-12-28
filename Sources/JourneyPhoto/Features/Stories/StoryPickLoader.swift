@@ -58,6 +58,10 @@ final class StoryPickLoader: ObservableObject {
     @Published private(set) var progress: UploadViewModel.LoadProgress?
     @Published private(set) var fromCloud = false
     var running: Int { runs.count }
+    /// 進みと「やめる」を出すか。**読み始めて少したってから**（すぐ読めた回に、一瞬だけ出て並びを動かさない）
+    @Published private(set) var showsProgress = false
+    /// 出すまでの間。試験でだけ差し替える
+    var progressDelay: Duration = .milliseconds(500)
 
     /// 読むのと整えるのを、それぞれ待つ上限（秒）
     var timeout = StorySimpleRules.pickLoadTimeout
@@ -72,6 +76,12 @@ final class StoryPickLoader: ObservableObject {
         progress = .init(done: progress?.done ?? 0, total: (progress?.total ?? 0) + items.count)
         let task = Task { await run(items, id: id, from: source, place: place) }
         runs[id] = { task.cancel() }
+        if !showsProgress {
+            Task { [weak self, progressDelay] in
+                try? await Task.sleep(for: progressDelay)
+                if let self, self.runs[id] != nil { self.showsProgress = true }
+            }
+        }
         return await task.value
     }
 
@@ -85,12 +95,14 @@ final class StoryPickLoader: ObservableObject {
         cancels.forEach { $0() }
     }
 
-    /// 画面の処理の外で整える。**返らない1枚で読み込み中のまま止まらないよう、読むのと同じ上限を付ける**
-    func prepared(_ data: Data) async -> Result<ImagePreparer.Prepared, Failure> {
+    /// 画面の処理の外で整える。**返らない1枚で読み込み中のまま止まらないよう、読むのと同じ上限を付ける。**
+    /// カメラで撮った物（`isCapture`）には付けない。選び直せないので、時間切れで捨てない
+    func prepared(_ data: Data, isCapture: Bool = false) async -> Result<ImagePreparer.Prepared, Failure> {
         let prepare = prepareData
-        let result: Result<ImagePreparer.Prepared, Error>? = await AsyncTimeout.firstWithin(seconds: timeout) {
+        let work: @Sendable () async -> Result<ImagePreparer.Prepared, Error>? = {
             await Task.detached(priority: .userInitiated) { Result { try prepare(data) } }.value
         }
+        let result = isCapture ? await work() : await AsyncTimeout.firstWithin(seconds: timeout, work)
         switch result {
         case .success(let value)?: return .success(value)
         case .failure(let error)?: return .failure(Failure(message: (error as? LocalizedError)?.errorDescription))
@@ -133,6 +145,7 @@ final class StoryPickLoader: ObservableObject {
     private func settle() {
         progress = nil
         fromCloud = false
+        showsProgress = false
     }
 
     private func photo<Item: Sendable>(_ item: Item, id: UUID, from source: Source<Item>,

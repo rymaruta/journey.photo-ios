@@ -87,6 +87,14 @@ extension NSNotification.Name {
         NSNotification.Name("AVPlayerItemFailedToPlayToEndTime")
 }
 
+/// 本物と同じ形（束の中の短い音を鳴らす・`SoundEffects`）
+open class AVAudioPlayer: NSObject {
+    public init(contentsOf url: URL) throws {}
+    open var currentTime: TimeInterval = 0
+    @discardableResult open func prepareToPlay() -> Bool { true }
+    @discardableResult open func play() -> Bool { true }
+}
+
 public final class AVAudioSession {
     public struct Category: Equatable {
         public let rawValue: String

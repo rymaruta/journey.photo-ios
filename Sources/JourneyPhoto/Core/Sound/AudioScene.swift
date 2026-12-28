@@ -56,6 +56,8 @@ final class AudioScene {
     private let driver: any AudioSceneDriving
     private let limit: Duration
     private let queue = DispatchQueue(label: "JourneyPhoto.AudioScene", qos: .userInitiated)
+    /// 曲か声が場を使っているか（列の上でだけ触る）
+    private let hold = Hold()
     /// 頼まれて、まだ済んでいない「返す」の札（始まっていない分は `keep` でまとめて取りやめる）
     private var releases: [AudioClaim] = []
     /// 「返す」が済むのを待っている再生（`afterRelease`）
@@ -73,6 +75,7 @@ final class AudioScene {
         let claim = AudioClaim()
         let driver = driver
         let limit = limit
+        let hold = hold
         let watch = Task { @MainActor in
             guard (try? await Task.sleep(for: limit)) != nil else { return }
             if claim.close() { answer(.failed) }
@@ -80,7 +83,7 @@ final class AudioScene {
         queue.async {
             defer { watch.cancel() }
             guard claim.begin() else { return }
-            let outcome = Self.take(use, with: driver)
+            let outcome = Self.take(use, hold: hold, with: driver)
             Task { @MainActor in
                 if claim.close() { answer(outcome) }
             }
@@ -92,9 +95,10 @@ final class AudioScene {
     func giveBack(_ how: Return) async -> Bool {
         let claim = AudioClaim()
         let driver = driver
+        let hold = hold
         if how.deactivates { releases.append(claim) }
         let done = await withCheckedContinuation { answer in
-            queue.async { answer.resume(returning: Self.giveBack(how, claim: claim, with: driver)) }
+            queue.async { answer.resume(returning: Self.giveBack(how, claim: claim, hold: hold, with: driver)) }
         }
         releases.removeAll { $0 === claim }
         playWaiters()
@@ -138,9 +142,31 @@ final class AudioScene {
         playWaiters()
     }
 
+    // MARK: 効果音
+
+    /// 頼んでからこれだけ過ぎた効果音は鳴らさない（場が詰まったあとに、操作と関係なく鳴り出さないように）
+    nonisolated static let effectLimit: Duration = .milliseconds(400)
+
+    /// 効果音を鳴らす。**マナーモード（消音）と音量のボタンのどちらにも従う形（`.ambient`）にしてから** `sound` を呼ぶ。
+    /// 曲か声が場を使っている間は鳴らさない——そのときの形（`.playback`）は消音に従わないので、効果音まで鳴ってしまう
+    /// （形を替えると、今度は曲が黙る）
+    func playEffect(within limit: Duration = effectLimit, _ sound: @escaping @Sendable () -> Void) {
+        let driver = driver
+        let hold = hold
+        let asked = ContinuousClock.now
+        queue.async {
+            guard !hold.isHeld, asked.duration(to: .now) < limit else { return }
+            driver.setShape(.effect)
+            sound()
+        }
+    }
+
     // MARK: 列の上で動く所
 
-    nonisolated private static func take(_ use: Use, with driver: any AudioSceneDriving) -> Outcome {
+    /// 場を曲か声が使っている印。`AudioScene` の列の上でだけ触る
+    private final class Hold: @unchecked Sendable { var isHeld = false }
+
+    nonisolated private static func take(_ use: Use, hold: Hold, with driver: any AudioSceneDriving) -> Outcome {
         var overOthers = false
         switch use {
         case .asIs:
@@ -153,13 +179,17 @@ final class AudioScene {
             driver.setShape(.talk)
         }
         do { try driver.activate() } catch { return .failed }
+        hold.isHeld = true
         return .ready(overOthers: overOthers)
     }
 
-    nonisolated private static func giveBack(_ how: Return, claim: AudioClaim, with driver: any AudioSceneDriving) -> Bool {
+    nonisolated private static func giveBack(_ how: Return, claim: AudioClaim, hold: Hold,
+                                             with driver: any AudioSceneDriving) -> Bool {
         switch how {
         case .release, .releaseAndRestore:
             guard claim.begin() else { return false }
+            // 断られても、曲と声はもう使っていない
+            hold.isHeld = false
             do { try driver.deactivate() } catch { return false }
             if case .releaseAndRestore = how { driver.restoreShape() }
         case .restore:
@@ -202,8 +232,8 @@ final class AudioClaim: @unchecked Sendable {  // 中身は鍵（`lock`）で守
 
 // MARK: - 場を触る口
 
-/// 場の形
-enum AudioSceneShape: Sendable { case song, talk }
+/// 場の形（`effect` は効果音。消音と音量のボタンに従い、ほかのアプリの音も止めない）
+enum AudioSceneShape: Sendable { case song, talk, effect }
 
 /// 場を触る口。`AudioScene` の列の上でだけ呼ばれる（試験は、触らない口に差し替える）
 protocol AudioSceneDriving: Sendable {
@@ -232,18 +262,24 @@ final class DeviceAudioScene: AudioSceneDriving, @unchecked Sendable {  // `kept
     private var kept: Look?
     private var session: AVAudioSession { .sharedInstance() }
 
-    /// **どちらも `.playback`。`.ambient` にしない。** あれは消音スイッチに従うので、本人が ▶ を押したのに
+    /// **曲と声は `.playback`。`.ambient` にしない。** あれは消音スイッチに従うので、本人が ▶ を押したのに
     /// マナーモードだと何も鳴らず、壊れているとしか読めない。曲はほかのアプリの音を止め、声は小さくする（`.duckOthers`）
     static func look(of shape: AudioSceneShape) -> Look {
         switch shape {
         case .song: return Look(category: .playback, mode: .default, options: [])
         case .talk: return Look(category: .playback, mode: .spokenAudio, options: [.duckOthers])
+        case .effect: return Look(category: .ambient, mode: .default, options: [])
         }
     }
 
     var isOtherAudioPlaying: Bool { session.isOtherAudioPlaying }
 
-    func setShape(_ shape: AudioSceneShape) { apply(Self.look(of: shape)) }
+    func setShape(_ shape: AudioSceneShape) {
+        let look = Self.look(of: shape)
+        // 効果音は続けて何度も鳴る（ハンドルの目盛り）。もう同じ形なら触らない
+        if shape == .effect && session.category == look.category { return }
+        apply(look)
+    }
 
     func activate() throws { try session.setActive(true) }
 

@@ -27,6 +27,50 @@ final class AudioSceneTests: XCTestCase {
         await fulfillment(of: [answered], timeout: 7)
     }
 
+    // MARK: - 効果音（2026-12-28 owner「ミュートにしたら鳴らさないで欲しい」）
+
+    /// 鳴らす前に、消音に従う形にする。main では触らない
+    func testEffectUsesTheQuietShapeFirst() async {
+        let device = FakeAudioScene()
+        let scene = AudioScene(driver: device)
+        scene.playEffect { try? device.activate() }
+        await settle(scene)
+        XCTAssertEqual(device.calls, ["shape effect", "activate"])
+        XCTAssertEqual(device.callsOnMain, 0)
+    }
+
+    /// 曲が場を使っている間は鳴らさない（その形は消音に従わない）。返したあとは、消音に従う形に戻して鳴らす
+    func testEffectIsSilentWhileASongHoldsTheScene() async {
+        let device = FakeAudioScene(), played = Counter()
+        let scene = AudioScene(driver: device)
+        scene.prepare(.song) { _ in }
+        scene.playEffect { played.add() }
+        await settle(scene)
+        XCTAssertEqual(played.count, 0, "マナーモードでも効果音が鳴る")
+        XCTAssertFalse(device.calls.contains("shape effect"), "曲の形を替えて、曲を黙らせた")
+        _ = await scene.giveBack(.release)
+        scene.playEffect { played.add() }
+        await settle(scene)
+        XCTAssertEqual(played.count, 1)
+        XCTAssertEqual(device.calls.last, "shape effect")
+    }
+
+    /// 場が詰まっていて遅れた効果音は、あとから鳴らさない
+    func testLateEffectIsDropped() async {
+        let device = FakeAudioScene(), played = Counter()
+        let scene = AudioScene(driver: device)
+        scene.playEffect(within: .zero) { played.add() }
+        await settle(scene)
+        XCTAssertEqual(played.count, 0)
+    }
+
+    private final class Counter: @unchecked Sendable {  // 中身は鍵で守る
+        private let lock = NSLock()
+        private var value = 0
+        var count: Int { lock.withLock { value } }
+        func add() { lock.withLock { value += 1 } }
+    }
+
     // MARK: - 曲
 
     /// 印は押した瞬間に変わり、音は準備ができてから1回だけ出る。場の切り替えは main で動かない

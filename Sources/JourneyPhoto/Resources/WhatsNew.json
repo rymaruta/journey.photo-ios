@@ -15,6 +15,17 @@
             "ja": "ストーリーで写真や動画を何枚か選ぶと、何枚目まで読み込んだかが出ます。時間がかかるときは残りの読み込みをやめて、読み込めた分だけで載せられます。",
             "en": "When you pick several photos or videos for a story, you can see how many have loaded. If it takes a while, stop loading the rest and share the ones that are ready."
           }
+        },
+        {
+          "symbol": "speaker.slash",
+          "title": {
+            "ja": "ミュートのときは効果音を鳴らしません",
+            "en": "No sound effects when muted"
+          },
+          "detail": {
+            "ja": "マナーモードのときや音量を0にしたときは、ガチャやトランクの効果音が鳴らないようにしました。",
+            "en": "Capsule and trunk sounds now stay quiet in Silent Mode or when the volume is all the way down."
+          }
         }
       ]
     },

@@ -1091,7 +1091,7 @@ struct StoryComposerView: View {
                 if showTextHint && typingId == nil && !draggingOverlay && !votePanelOpen && !sidePanelOpen && !currentHasText {
                     textHint
                 }
-                if picks.running > 0 && typingId == nil && !votePanelOpen && !sidePanelOpen {
+                if picks.showsProgress && typingId == nil && !votePanelOpen && !sidePanelOpen {
                     photoLoading
                         .viewTypeBoundary()
                         .opacity(draggingOverlay ? 0 : 1)
@@ -1395,12 +1395,12 @@ struct StoryComposerView: View {
     /// 一覧のときの下（知らせと、「選択」の間だけ白い「次へ（N枚）」）
     private var libraryFooter: some View {
         let next = StorySimpleRules.nextButton(selected: libraryMarked.count, loading: loadingPicks > 0)
-        let shown = message != nil || librarySelecting || picks.running > 0
+        let shown = message != nil || librarySelecting || picks.showsProgress
         return VStack(spacing: 10) {
             if let message {
                 Text(message).font(JPFont.footnote).foregroundStyle(WebTheme.text2)
             }
-            if picks.running > 0 { pickLoading.viewTypeBoundary() }
+            if picks.showsProgress { pickLoading.viewTypeBoundary() }
             if librarySelecting {
                 nextPill(next) {
                     // 選んだ順に読む。読み終えたら「選択」を下ろす（全部外して戻ったときに前の印を残さない）
@@ -1432,7 +1432,7 @@ struct StoryComposerView: View {
             if let message {
                 Text(message).font(JPFont.footnote).foregroundStyle(WebTheme.text2)
             }
-            if picks.running > 0 { pickLoading.viewTypeBoundary() }
+            if picks.showsProgress { pickLoading.viewTypeBoundary() }
             nextPill(next) {
                 // 読み込みは前の `load`（読めたものから並びに入り、1枚入ると仕上げる段に移る）
                 let items = librarySelection
@@ -1471,6 +1471,8 @@ struct StoryComposerView: View {
             StopLoadingButton(hint: L("読めた写真だけで載せられます", "You can share the photos that have loaded"),
                               identifier: "story.stopLoading") { picks.stop() }
                 .background { Color.clear.jpGlass(in: Capsule()) }
+                // 字の幅だけ。横いっぱいにすると、写真に置いた文字を押したつもりで読み込みをやめてしまう
+                .fixedSize(horizontal: true, vertical: false)
         }
     }
 
@@ -2663,7 +2665,7 @@ struct StoryComposerView: View {
 
     private func accept(_ data: Data, sharedPhotoId: String? = nil) async {
         // **縮小・EXIF の書き直しは画面の処理の外で**（1枚に数百ミリ秒かかり、選んだ枚数ぶん画面が止まっていた）
-        switch await picks.prepared(data) {
+        switch await picks.prepared(data, isCapture: true) {
         case .success(let prepared): add(prepared, sharedPhotoId: sharedPhotoId)
         case .failure(let failure): message = failure.message ?? L("写真を読み込めませんでした", "Couldn't load the photo")
         }
@@ -2731,7 +2733,7 @@ struct StoryComposerView: View {
             await load(pending)
             do {
                 let imported = try await StoryVideoPipeline.importRecorded(at: url)
-                guard case .success(let poster) = await picks.prepared(imported.posterJPEG) else {
+                guard case .success(let poster) = await picks.prepared(imported.posterJPEG, isCapture: true) else {
                     discard(imported.clip)
                     message = StoryVideoRules.Problem.importFailed.message
                     return

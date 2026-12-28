@@ -7,11 +7,14 @@
     python3 Tools/make-sounds.py                # Sources/JourneyPhoto/Resources/Sounds/ に書く
     python3 Tools/make-sounds.py --out <dir>    # 別の所に書く（聞き比べ用）
 
-形式: CAF・リニア PCM・16 bit・モノラル・32 kHz（`AudioServicesCreateSystemSoundID` が読める形）。
+形式: CAF・リニア PCM・16 bit・モノラル・32 kHz（`AVAudioPlayer` が読める形）。
 1つ 50KB 未満にするため 32 kHz にした（いちばん高い音は 9 kHz ほどで、32 kHz で足りる）。
 
 - capsule-open.caf: カプセルが開く瞬間。「ポンッ」と軽く弾けて、上へ4つの鈴の音がきらっと続く（約 0.62 秒）
 - coin-in.caf: 硬貨が入れ口に入る。小さな「ちゃりん」（約 0.30 秒・カプセルより静か）
+- capsule-drop.caf: カプセルが受け皿に落ちる「ことっ」（0.22 秒）
+- trunk-tick.caf: ハンドルの目盛りの小さな「こつ」（0.20 秒・いちばん静か）
+- label-stick.caf: ラベルを貼った「ぺた」（0.20 秒）
 """
 import argparse
 import math
@@ -121,6 +124,29 @@ def coin_in():
     return finish(buf, peak_db=-9.0, fade=0.05)
 
 
+def capsule_drop():
+    buf = [0.0] * int(0.22 * RATE)
+    # 受け皿に当たって、1度だけ小さくはねる
+    for at, amp in [(0.0, 0.8), (0.085, 0.32)]:
+        thump(buf, at, 420, 210, 0.02, amp, 0.016)
+        puff(buf, at, amp * 0.35, 0.004, seed=20261228)
+    return finish(buf, peak_db=-8.0, fade=0.05)
+
+
+def trunk_tick():
+    buf = [0.0] * int(0.20 * RATE)
+    thump(buf, 0.0, 1500, 900, 0.006, 0.7, 0.005)
+    puff(buf, 0.0, 0.25, 0.002, seed=1104)
+    return finish(buf, peak_db=-14.0, fade=0.05)
+
+
+def label_stick():
+    buf = [0.0] * int(0.20 * RATE)
+    puff(buf, 0.0, 0.7, 0.012, seed=1306)
+    thump(buf, 0.004, 300, 190, 0.02, 0.5, 0.014)
+    return finish(buf, peak_db=-11.0, fade=0.05)
+
+
 def write_caf(path, samples):
     """CAF（Core Audio Format）を書く: ファイルの頭・desc（形式）・data（音）の3つの塊。数は大きい方から"""
     pcm = b"".join(struct.pack("<h", max(-32768, min(32767, int(round(v * 32767))))) for v in samples)
@@ -133,7 +159,8 @@ def write_caf(path, samples):
         f.write(head + body)
 
 
-SOUNDS = {"capsule-open": capsule_open, "coin-in": coin_in}
+SOUNDS = {"capsule-open": capsule_open, "coin-in": coin_in, "capsule-drop": capsule_drop,
+          "trunk-tick": trunk_tick, "label-stick": label_stick}
 
 
 def main():

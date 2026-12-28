@@ -72,6 +72,31 @@ final class StoryPickLoaderTests: XCTestCase {
         XCTAssertEqual(outcome.failed, 1)
     }
 
+    /// 撮った物は選び直せないので、時間がかかっても捨てない
+    func testSlowCaptureIsKept() async {
+        let loader = loader(timeout: 0.05)
+        loader.prepareData = { data in
+            Thread.sleep(forTimeInterval: 0.4)
+            return Self.prepared(data)
+        }
+        guard case .success = await loader.prepared(Data([1]), isCapture: true) else { return XCTFail("撮った写真を時間切れで捨てた") }
+    }
+
+    /// すぐ読めた回は、進みと「やめる」を出さない。長引いたら出し、やめたら消す
+    func testProgressShowsOnlyWhenItTakesAWhile() async {
+        let gate = Gate(), shelf = Shelf(), loader = loader()
+        loader.progressDelay = .milliseconds(150)
+        _ = await loader.load([1], from: photos(), place: place(on: shelf))
+        try? await Task.sleep(for: .milliseconds(250))
+        XCTAssertFalse(loader.showsProgress, "読み終えたあとに出た")
+        let run = Task { await loader.load([2], from: photos(slow: [2], gate: gate), place: place(on: shelf)) }
+        await until("長引いても出ない") { loader.showsProgress }
+        loader.stop()
+        XCTAssertFalse(loader.showsProgress)
+        await gate.open()
+        _ = await run.value
+    }
+
     func testDefaultTimeoutKeepsSlowPicks() {
         XCTAssertEqual(StoryPickLoader().timeout, StorySimpleRules.pickLoadTimeout)
         XCTAssertGreaterThanOrEqual(StorySimpleRules.pickLoadTimeout, 30, "iCloud の写真を切ってしまう短さ")
@@ -160,7 +185,7 @@ final class StoryPickLoaderTests: XCTestCase {
         let gate = Gate(), shelf = Shelf(), read = Shelf(), loader = loader()
         let capture = Task { @MainActor in
             _ = await loader.load([1], from: photos(slow: [1], gate: gate, read: read), place: place(on: shelf))
-            if case .success(let prepared) = await loader.prepared(Data([50])) { shelf.placed.append(prepared.data[0]) }
+            if case .success(let prepared) = await loader.prepared(Data([50]), isCapture: true) { shelf.placed.append(prepared.data[0]) }
         }
         await until("印の写真を読み始めない") { read.placed == [1] }
         let stopped = Date()
