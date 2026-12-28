@@ -104,7 +104,7 @@ struct AskHistoryStore {
     //   AI で答えた回だけを残す決まり（`AskEngine.keepable`）を変えない
     // - 無料: 「新しく頼む」で今の会話を消す（会話は1本）。Pro: 残して別の会話を始め、「前の会話」から続きを選べる（`AskConversationRule`）
     // - Pro が切れても消さない（今の会話だけを見せる。また Pro になれば一覧が戻る）
-    // - 消し方: 無料は「新しく頼む」、Pro は「前の会話」の一覧（長押し・左へ払う・すべて消す）、ログアウト、退会。
+    // - 消し方: 無料は「新しく頼む」、Pro は「前の会話」の一覧（長押し・左へ払う・すべて削除）、ログアウト、退会。
     //   会話を消したら、その頼みの答えの控え（同じ日の同じ頼み）も消す
     // - 1つの会話に残すのは新しい `turnLimit` 往復まで
 
@@ -173,7 +173,7 @@ struct AskHistoryStore {
         saveConversations(list, userId: userId)
     }
 
-    /// 前の会話を全部消す（Pro の「前の会話」の一覧の「すべて消す」）。`keeping` の会話（いま画面に出ている会話）は残す
+    /// 前の会話を全部消す（Pro の「前の会話」の一覧の「すべて削除」）。`keeping` の会話（いま画面に出ている会話）は残す
     func removeConversations(keeping id: String?, userId: String?) {
         var list = conversations(userId: userId)
         forgetAnswers(of: list.items.filter { $0.id != id }, userId: userId)

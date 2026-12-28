@@ -31,14 +31,11 @@ struct AlbumsView: View {
     /// この画面の上に何も出ていないときの、重なっている数。タブの中なら 0、メニューのシートの中なら 1。
     /// 見るたびに小さい方を残す（閉じかけの窓を数えた回があっても、次で直る）
     @State private var baseDepth = Int.max
-    /// 消す前の確認。**表示と対象を別々に持つ**（名前変更と同じ理由——
-    /// ダイアログが閉じる合図で対象を nil にすると、「消す」の中身が走るときに
-    /// 対象が消えていることがある）
-    @State private var showDelete = false
+    /// 消す前の確認の対象（`deleteConfirmation(presenting:)` が押した時点の1つを渡す）
     @State private var deleting: Album?
     /// 招待リンクの作り直し・取り消しの確かめ（2026-12-21 判断・細かい直し 13: 前は1回押すだけで効き、
     /// 配ったリンクが確かめなしに開けなくなった）
-    /// 表示と対象を別々に持つ（消す前の確認と同じ理由・閉じる合図で対象を空にしない）
+    /// 表示と対象を別々に持つ（名前変更と同じ理由・閉じる合図で対象を空にしない）
     @State private var showInviteAsk = false
     @State private var inviteAsk: InviteAsk?
 
@@ -148,22 +145,15 @@ struct AlbumsView: View {
                 .sheetToasts(tabMoves: false)
         }
         // **消す前に一度聞く**（Web の `/user/albums` と同じ文言）。削除は戻せない
-        .confirmationDialog(deleteTitle, isPresented: $showDelete, titleVisibility: .visible) {
-            Button(Labels.Common.delete, role: .destructive) {
-                guard let album = deleting else { return }
-                Task {
-                    // **参加の控えからも外す。** 自分のリンクを自分で開くと控えにも
-                    // 入るので、消した途端に「参加しているアルバム」へ落ちてきて、
-                    // 押すと「この招待リンクは使えません」になっていた
-                    if await model.delete(album.id, environment: environment) {
-                        joined.forget(id: album.id)
-                    }
+        .deleteConfirmation(presenting: $deleting, text: { .album($0.title) }) { album in
+            Task {
+                // **参加の控えからも外す。** 自分のリンクを自分で開くと控えにも
+                // 入るので、消した途端に「参加しているアルバム」へ落ちてきて、
+                // 押すと「この招待リンクは使えません」になっていた
+                if await model.delete(album.id, environment: environment) {
+                    joined.forget(id: album.id)
                 }
             }
-            Button(Labels.Common.cancel, role: .cancel) {}
-        } message: {
-            Text(L("招待リンクは使えなくなり、参加者はこのアルバムを開けなくなります。写真そのものは消えません。",
-                   "The invite link will stop working and members will no longer be able to open this album. The photos themselves are not deleted."))
         }
         // 招待リンクの作り直し・取り消しの確かめ（`InviteAsk`）
         .confirmationDialog(inviteAsk.map { InviteAsk.title($0.kind) } ?? "",
@@ -223,13 +213,6 @@ struct AlbumsView: View {
             }
             joinedSection
         }
-    }
-
-    private var deleteTitle: String {
-        let title = deleting?.title ?? ""
-        return title.isEmpty
-            ? L("このアルバムを削除しますか？", "Delete this album?")
-            : L("「\(title)」を削除しますか？", "Delete “\(title)”?")
     }
 
     /// **読み込みの失敗と、操作の失敗を分ける。** 操作の失敗（消せなかった・
@@ -436,7 +419,6 @@ struct AlbumsView: View {
             // **押しただけでは消さない。** 確認を出す（消すのは確認の中）
             Button(role: .destructive) {
                 deleting = album
-                showDelete = true
             } label: {
                 Label(Labels.Common.delete, systemImage: "trash")
             }
@@ -482,7 +464,6 @@ struct AlbumsView: View {
             // **押しただけでは消さない。** 確認を出す（消すのは確認の中）
             Button(role: .destructive) {
                 deleting = album
-                showDelete = true
             } label: {
                 Label(Labels.Common.delete, systemImage: "trash")
             }
@@ -667,7 +648,7 @@ struct AlbumsView: View {
         for _ in 0..<10 where ModalProbe.isTransitioning() {
             try? await Task.sleep(nanoseconds: 100_000_000)
         }
-        let own = showRename || showCreate || showJoin || showDelete || showInviteAsk || openedToken != nil
+        let own = showRename || showCreate || showJoin || deleting != nil || showInviteAsk || openedToken != nil
         switch NameFieldRetry.step(visible: onScreen, ownWindowOpen: own, depth: ModalProbe.depth(), base: baseDepth) {
         case .open:
             nameProblem = problem

@@ -467,14 +467,7 @@ struct HighlightEditorView: View {
         // 保存・削除の最中は押せない（保存と削除が同時に走らない）
         .disabled(saving)
         .accessibilityIdentifier("highlightEditor.delete")
-        .confirmationDialog(L("このハイライトを削除しますか？", "Delete this highlight?"),
-                            isPresented: $showDeleteConfirm, titleVisibility: .visible) {
-            Button(Labels.Common.delete, role: .destructive) { Task { await remove() } }
-            Button(Labels.Common.cancel, role: .cancel) { }
-        } message: {
-            Text(L("輪が消えるだけで、ストーリーはアーカイブに残ります。",
-                   "Only the circle goes away — the stories stay in your archive."))
-        }
+        .deleteConfirmation(.highlight, isPresented: $showDeleteConfirm) { Task { await remove() } }
     }
 
     private func toggle(_ id: String) {

@@ -70,9 +70,10 @@ enum TripShareText {
         L("リンクを受け取った人は、アプリが無くても Web で見て参加できます", "People with the link can view and join on the web, even without the app")
     }
     static var leave: String { L("このプランから抜ける", "Leave this trip") }
-    static var leaveConfirm: String {
-        L("このプランから抜けますか？抜けると、このプランと会話が見えなくなります。もう一度入るには招待リンクが要ります。",
-          "Leave this trip? You'll no longer see this trip or its chat. You'll need an invite link to rejoin.")
+    static var leaveConfirmTitle: String { L("このプランから抜けますか？", "Leave this trip?") }
+    static var leaveConfirmMessage: String {
+        L("このプランと会話が見えなくなります。もう一度入るには招待リンクが要ります。",
+          "You'll no longer see this trip or its chat. You'll need an invite link to rejoin.")
     }
 
     /// 項目の下の「[名前]が足しました」（自分が足した項目・足した人が分からない項目は出さない）

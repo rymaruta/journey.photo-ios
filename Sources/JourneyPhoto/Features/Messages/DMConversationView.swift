@@ -401,7 +401,7 @@ struct DMConversationView: View {
         }
         // 欄を押して打ち始めたら「＋」のトレイは閉じる（キーボードと重ねない）
         .onChange(of: fieldFocused) { _, focused in if focused { setAttachOpen(false) } }
-        .dmDeleteConfirm(isPresented: $showDeleteConfirm) { Task { await removeConversation() } }
+        .deleteConfirmation(.conversation, isPresented: $showDeleteConfirm) { Task { await removeConversation() } }
         .alert(BlockConfirmationText.title(peerName), isPresented: $showBlockConfirm) {
             Button(L("ブロック", "Block"), role: .destructive) { Task { await block() } }
             Button(Labels.Common.cancel, role: .cancel) {}

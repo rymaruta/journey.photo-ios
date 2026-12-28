@@ -617,16 +617,3 @@ struct DMNoteRow: View {
         .accessibilityElement(children: .combine)
     }
 }
-
-extension View {
-    /// 会話を消す前の確かめ（会話の「…」と、受信箱の行を払う・長押しで同じ文・2026-11-30 判断）。
-    /// 消すと戻せないので、どこから消すときも1回だけ確かめる
-    func dmDeleteConfirm(isPresented: Binding<Bool>, onDelete: @escaping () -> Void) -> some View {
-        alert(DMText.deleteConfirmTitle, isPresented: isPresented) {
-            Button(DMText.deleteConversation, role: .destructive, action: onDelete)
-            Button(Labels.Common.cancel, role: .cancel) {}
-        } message: {
-            Text(DMText.deleteConfirmMessage)
-        }
-    }
-}

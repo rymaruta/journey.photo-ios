@@ -377,7 +377,7 @@ final class MultiDraftsTests: XCTestCase {
     /// 文言: 「捨てる」を使わない・日時・あと n 日・英語の単数
     func testWording() async {
         let all = [DraftsText.update, DraftsText.saveAsNew, DraftsText.closeWithoutChanges, DraftsText.tidy,
-                   DraftsText.deleteThisDraft, DraftsText.deleteConfirmMessage, DraftsText.emptyMessage,
+                   DraftsText.deleteThisDraft, DraftsText.emptyMessage,
                    DraftsText.limitBand, DraftsText.fullMessage(megabytes: 3)]
         XCTAssertTrue(all.allSatisfy { !$0.contains("捨て") }, "「捨てる」が画面に出る")
         var calendar = Calendar(identifier: .gregorian)
