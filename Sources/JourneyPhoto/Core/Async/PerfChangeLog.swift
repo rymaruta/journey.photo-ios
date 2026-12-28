@@ -12,8 +12,7 @@ import Darwin
 /// `GalleryView: @self, _auth changed.` を標準出力に書く）から取る。
 ///
 /// - 画面の body の頭で `let _ = PerfChangeLog.note(Self.self)` を呼ぶ（UI テストのときだけ `_printChanges` を呼ぶ）
-/// - 標準出力を管（pipe）につなぎ替え、行を読んで `PerfTimeline` に `chg.<画面>.<理由>` で数える。
-///   読んだ行は元の標準出力にもそのまま書く（消さない）
+/// - 測り用の枝だけ: 標準出力をファイルにつなぎ替え、輪の周だけ `PlaceListProbe` が別の糸で読む
 ///
 /// **UI テストのときだけ**（`-JPPreviewPerfProbe YES`・Debug のみ）。本番は `note` が何もしない
 enum PerfChangeLog {
@@ -22,12 +21,9 @@ enum PerfChangeLog {
     @MainActor
     static func note<V: View>(_ type: V.Type) {
         guard PerfRecorder.shared.isEnabled else { return }
-        // 測り用の枝だけ: `_printChanges` は標準出力の管が詰まると主スレッドを待たせる（run 52164897440 の周2）ので使わない。
-        // 回数と、頁を開いたあとの分だけ `_printChanges` をファイルに残す（`start`）
-        let name = "\(type)"
-        PlaceListProbe.shared.hit("b.\(name)")
+        // 測り用の枝だけ: 行を押したあとの分だけ、画面ごとに200回まで（`PlaceListProbe`）
         #if DEBUG
-        if PlaceListProbe.shared.shouldLog(name) { _ = V._printChanges() }
+        if PlaceListProbe.shared.shouldLog(type) { _ = V._printChanges() }
         #endif
     }
 
@@ -92,44 +88,13 @@ enum PerfChangeLog {
     static func start() {
         guard PerfRecorder.shared.isEnabled, !started else { return }
         started = true
-        guard PlaceListProbe.usesPipe else {
-            // 標準出力をファイルにつなぎ替える（書く側は待たない）
-            fflush(stdout)
-            let file = open(PlaceListProbe.changesFile, O_WRONLY | O_CREAT | O_TRUNC, 0o644)
-            guard file >= 0 else { return }
-            setvbuf(stdout, nil, _IOLBF, 0)
-            dup2(file, STDOUT_FILENO)
-            close(file)
-            return
-        }
-        var fds: [Int32] = [0, 0]
-        guard pipe(&fds) == 0 else { return }
-        let original = dup(STDOUT_FILENO)
+        // 測り用の枝だけ: 標準出力をファイルにつなぎ替える（管は、詰まると主スレッドを待たせる・run 52164897440 の周2）
         fflush(stdout)
-        // 管につなぐと標準出力は既定でまとめ書きになり、行が遅れて届く（段の境目をまたぐ）。1 行ずつにする
+        let file = open(PlaceListProbe.changesFile, O_WRONLY | O_CREAT | O_TRUNC, 0o644)
+        guard file >= 0 else { return }
         setvbuf(stdout, nil, _IOLBF, 0)
-        guard original >= 0, dup2(fds[1], STDOUT_FILENO) >= 0 else { return }
-        close(fds[1])
-        let readEnd = fds[0]
-        let thread = Thread {
-            var pending = Data()
-            var buffer = [UInt8](repeating: 0, count: 8192)
-            while true {
-                let n = read(readEnd, &buffer, buffer.count)
-                if n <= 0 { break }
-                _ = buffer.withUnsafeBytes { write(original, $0.baseAddress, n) }
-                pending.append(contentsOf: buffer[0..<n])
-                while let newline = pending.firstIndex(of: 0x0A) {
-                    let lineData = pending[pending.startIndex..<newline]
-                    pending.removeSubrange(pending.startIndex...newline)
-                    guard let line = String(data: lineData, encoding: .utf8) else { continue }
-                    for key in keys(fromLine: line) { PerfTimeline.shared.count(key) }
-                }
-            }
-        }
-        thread.name = "perf.changes"
-        thread.qualityOfService = .utility
-        thread.start()
+        dup2(file, STDOUT_FILENO)
+        close(file)
     }
     #else
     static func start() {}

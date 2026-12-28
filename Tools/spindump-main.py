@@ -26,6 +26,7 @@ THREAD = re.compile(r"^\s*Thread\s+0x[0-9a-f]+", re.I)
 
 # 積みの1行: 字下げ、標本数、関数、`(アプリの入れ物 + 位置)`。Debug の組み立てでは入れ物が `JourneyPhoto.debug.dylib` になる
 FRAME = re.compile(r"^(\s*)\*?(\d+)\s+(.+)$")
+GRAPH = re.compile(r"LayoutDescriptor|make_layout|drain_queue|TypeDescriptorCache|AttributeGraph")
 APP_FRAME = re.compile(r"^(.*?)(?: \+ \d+)? \(JourneyPhoto(?:\.debug\.dylib)? \+ \d+\)")
 
 
@@ -55,6 +56,22 @@ def main_thread(text, limit=MAX_LINES):
             if limit is not None and len(out) >= limit:
                 break
     return out
+
+
+def graph_threads(text, limit=MAX_LINES):
+    """アプリの、主スレッドの外で AttributeGraph の仕事をしている糸（糸の頭と、当たった行だけ・2026-12-28）。
+    型の比べ方の表を裏で作っている最中かを見る"""
+    out, inside, head, kept = [], False, None, False
+    for line in text.splitlines():
+        process = PROCESS.match(line)
+        if process:
+            inside, head = is_app(process.group(1)), None
+        elif inside and THREAD.match(line):
+            head, kept = (None if "com.apple.main-thread" in line else line.rstrip()), False
+        elif inside and head and GRAPH.search(line):
+            out += [line.rstrip()] if kept else [head, line.rstrip()]
+            kept = True
+    return out[:limit]
 
 
 def app_functions(lines):
@@ -101,6 +118,8 @@ def main(folders):
                 print(f"{PREFIX}{test}: " + (f"主スレッドの積み {len(lines)} 行" if lines else "アプリの主スレッドが見つからない"))
                 for line in lines:
                     print(PREFIX + line[:300])
+                for line in graph_threads(path.read_text(errors="replace")):
+                    print(f"{PREFIX}graph {line[:300]}")
                 functions = app_functions(whole)
                 if functions:
                     print(f"{PREFIX}アプリの関数ごとの標本数（主スレッド全体 {len(whole)} 行、{len(functions)} 種類のうち多い順）")

@@ -180,8 +180,8 @@ final class PlaceScreensLightweightTests: XCTestCase {
         XCTAssertTrue(code.contains("private var linked: [Photo] { linkedPhotos.photos }"))
         XCTAssertTrue(code.contains("private var linkedHasAuto: Bool { linkedPhotos.hasAuto }"))
         XCTAssertTrue(code.contains("@StateObject private var objectMemos = Memos()"), "頁の値を作るたびに控えが新しくなる")
-        XCTAssertTrue(code.contains("objectMemos.linked).value(for: key) {"))
-        XCTAssertTrue(code.contains("objectMemos.nearby).value(for: key) { OfficialSpotIndex.nearby(spot, in: spots) }"))
+        XCTAssertTrue(code.contains("objectMemos.linked.value(for: key) {"))
+        XCTAssertTrue(code.contains("objectMemos.nearby.value(for: key) { OfficialSpotIndex.nearby(spot, in: spots) }"))
         XCTAssertEqual(code.components(separatedBy: "OfficialSpotIndex.nearby(").count - 1, 1)
         XCTAssertEqual(code.components(separatedBy: "SpotPhotoLinks.photos(").count - 1, 1)
     }

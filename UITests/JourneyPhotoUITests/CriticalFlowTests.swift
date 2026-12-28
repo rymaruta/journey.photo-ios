@@ -33,22 +33,9 @@ final class CriticalFlowTests: JPUITestCase {
     }
 
     /// 見本の利用者・見本の通信で起動し、同意を済ませてタブまで出す
-    private func launch(_ extra: [String] = []) -> XCUIApplication {
-        let app = XCUIApplication.jp()
-        app.launchArguments += ["-legal.consent.version", "0"]
-        app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
-        // 公開のいいね数を読む口（読むだけ。書く口は `PreviewBackend` が端末の中で答える）
-        app.launchArguments += ["-JPUserApiBaseURL", "https://gu7kxwdc5l.execute-api.ap-northeast-1.amazonaws.com"]
-        app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
-        app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
-        app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
-        app.launchArguments += ["-JPPreviewLocalBackend", "YES"]
-        // 投稿のあとの共有カードを、閉じた回数に関係なく毎回出す（`PostedCardHabit`）。引数の値は起動の間ずっと
-        // 端末に覚えた回数より先に読まれる——同じ模擬機で投稿を3回するとカードが出ず知らせだけになる道をふさぐ
-        app.launchArguments += ["-\(Self.postedCardHabitKey)", "0"]
-        app.launchArguments += extra
-        // 起動直後の動きの記録（失敗したら終わりにログと添付へ残す・札 #435・`PerfProbeSupport`）
-        enablePerfProbe(app)
+    private func launch(_ extra: [String] = [], environment: [String: String] = [:]) -> XCUIApplication {
+        let app = configuredApp(["-legal.consent.version", "0"] + extra)
+        for (key, value) in environment { app.launchEnvironment[key] = value }
         let launched = Date()
         app.launch()
         attachPerfProbeOnFailure(app)
@@ -66,6 +53,25 @@ final class CriticalFlowTests: JPUITestCase {
         }
         XCTAssertFalse(agree.exists, "規約の同意を押しても同意の画面が消えない（押した回数 \(taps)）")
         XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 20), "タブが出ない")
+        return app
+    }
+
+    /// 見本の利用者・見本の通信・動きの記録を付けたアプリ（起動はまだ）
+    private func configuredApp(_ extra: [String]) -> XCUIApplication {
+        let app = XCUIApplication.jp()
+        app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
+        // 公開のいいね数を読む口（読むだけ。書く口は `PreviewBackend` が端末の中で答える）
+        app.launchArguments += ["-JPUserApiBaseURL", "https://gu7kxwdc5l.execute-api.ap-northeast-1.amazonaws.com"]
+        app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
+        app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
+        app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
+        app.launchArguments += ["-JPPreviewLocalBackend", "YES"]
+        // 投稿のあとの共有カードを、閉じた回数に関係なく毎回出す（`PostedCardHabit`）。引数の値は起動の間ずっと
+        // 端末に覚えた回数より先に読まれる——同じ模擬機で投稿を3回するとカードが出ず知らせだけになる道をふさぐ
+        app.launchArguments += ["-\(Self.postedCardHabitKey)", "0"]
+        app.launchArguments += extra
+        // 起動直後の動きの記録（失敗したら終わりにログと添付へ残す・札 #435・`PerfProbeSupport`）
+        enablePerfProbe(app)
         return app
     }
 
@@ -1827,74 +1833,113 @@ final class CriticalFlowTests: JPUITestCase {
     // MARK: - 測り用の枝だけ: 県の一覧から頁を開く所のくり返し（2026-12-27・main に入れない）
 
     /// 1周: 起動 → 北海道 → 冬 → いちばん上の行 → 「行きたい」が出るまで。毎回起動し直す（固まった2回とも、起動して最初に
-    /// 頁を開いた時だった）。渡された値が同じなら描き直さない形を4周に3回、比べない形を1回回す。押してから一覧の body が50回を超えたら描き直しの輪、
-    /// 30秒を超えたら固まりと数える。
-    /// 14分たったら次の周を始めない。数は主スレッドの記録のファイルから読む（固まって画面の木が取れなくても読める）
+    /// 頁を開いた時だった）。5つの形（`PlaceListForm`）を B C D E F の3回と B C D の18周で回す。押してから一覧の body が
+    /// 50回を超えたら描き直しの輪、30秒を超えたら固まりと数え、45秒で止める。
+    /// 17分たったら次の周を始めない（1本の上限は20分）。数はアプリが書くファイルから読む。**測るだけで、輪では落とさない**
     func testPlaceListOpenLoop() {
         executionTimeAllowance = 1200
         continueAfterFailure = true
         let started = Date()
+        var order = PlaceListForm.order
         var rounds: [PlaceListRound] = []
-        while Date().timeIntervalSince(started) < 14 * 60, rounds.count < 40 {
-            let round = placeListRound(rounds.count + 1, without: rounds.count % 4 != 0)
+        var variable = PlaceListForm.layoutsVariable
+        while Date().timeIntervalSince(started) < 17 * 60, rounds.count < order.count {
+            let round = placeListRound(rounds.count + 1, order[rounds.count], variable: variable)
             rounds.append(round)
             print("measured [placeLoop] \(round.line) 経過=\(Int(Date().timeIntervalSince(started)))s")
-        }
-        for without in [false, true] {
-            let group = rounds.filter { $0.without == without }
-            let opened = group.compactMap(\.answeredMs).sorted()
-            print("measured [placeLoop] まとめ 形=\(without ? "比べる" : "比べない") 周=\(group.count) 開けた=\(opened.count) "
-                  + "輪=\(group.filter(\.looped).count) 固まり=\(group.filter(\.hung).count) 押すまで行けず=\(group.filter { $0.tapMs == nil }.count) "
-                  + "開くまで 中央=\(opened.isEmpty ? -1 : opened[opened.count / 2])ms 最長=\(opened.last ?? -1)ms")
-            for name in ["list", "row", "rowAppear", "thin", "page", "pageMade"] {
-                let values = group.filter { $0.answeredMs != nil }.map { $0.added(name) }.sorted()
-                print("measured [placeLoop] まとめ 形=\(without ? "比べる" : "比べない") 押してからの \(name)=\(values)")
+            for line in round.details { print("measured [placeLoop] 周=\(round.number) 形=\(round.form.rawValue) \(line)") }
+            fflush(nil)
+            // 1周目で、切り替えの変数の名前が現物にあるかを見る。読めたのに無ければ、C の番は B と D に分ける
+            guard rounds.count == 1, let names = round.layoutNames else { continue }
+            if let found = names.first(where: { $0.hasSuffix("ASYNC_LAYOUTS") && !$0.contains(" ") }) {
+                variable = found
+            } else {
+                order = PlaceListForm.withoutC(order)
+                print("measured [placeLoop] 変数の名前が無いので、C の4周は B と D に2周ずつ回す")
             }
         }
-        XCTAssertEqual(rounds.filter { $0.without && ($0.looped || $0.hung) }.count, 0, "同じ値なら描き直さない形でも、描き直しの輪が起きた")
+        for form in PlaceListForm.allCases {
+            let group = rounds.filter { $0.form == form }
+            let reached = group.filter { $0.openMs != nil }
+            let opened = group.compactMap(\.answeredMs).sorted()
+            print("measured [placeLoop] まとめ 形=\(form.rawValue)（\(form.title)） 周=\(group.count) 押せた=\(reached.count) 開けた=\(opened.count) "
+                  + "輪=\(group.filter(\.looped).count) 固まり=\(group.filter(\.hung).count) 止めた=\(group.filter(\.killed).count) "
+                  + "押してからの一覧=\(reached.map { $0.added("list") }) 押す前の行=\(reached.map { $0.before("row") }) "
+                  + "押す前の一覧の同じ=\(reached.map { $0.before("e.list.same") }) "
+                  + "開くまで 中央=\(opened.isEmpty ? -1 : opened[opened.count / 2])ms 最長=\(opened.last ?? -1)ms")
+        }
+        XCTAssertTrue(rounds.contains { $0.openMs != nil }, "1周も頁を開く所まで行けず、何も測れていない")
     }
 
-    private func placeListRound(_ number: Int, without: Bool) -> PlaceListRound {
+    private func placeListRound(_ number: Int, _ form: PlaceListForm, variable: String) -> PlaceListRound {
         let path = ScreenshotTests.mainSamplePath("placeLoop\(number)")
-        var round = PlaceListRound(number: number, without: without, path: path)
-        let app = launch(["-JPPlaceListNoCompare", without ? "NO" : "YES", "-JPMainSampleFile", path])
+        let notes = ScreenshotTests.mainSamplePath("placeLoop\(number)-notes")
+        let arguments = form.arguments + ["-JPMainSampleFile", path, "-JPPlaceListNotes", notes]
+        let environment = form == .c ? [variable: "0"] : [:]
+        var round = PlaceListRound(number: number, form: form, path: path, notesPath: notes)
+        // 見張りは起動の前から（F は起動のあと、試験が画面に触らない）
+        let watch = PlaceListWatch(number: number, path: path)
+        let app = form == .f ? launchUntouched(arguments) : launch(arguments, environment: environment)
         defer { JPAppClose.close(app) }
-        openPrefecture(app, "北海道")
-        let winter = app.buttons["placeList.chip.season.winter"].firstMatch
-        guard winter.waitForExistence(timeout: 20) else { return round }
-        winter.tap()
-        guard waitForPredicate(winter, "isSelected == true", timeout: 5) else { return round }
-        let picked = app.buttons.matching(identifier: "placeList.row").firstMatch
-        guard picked.waitForExistence(timeout: 10) else { return round }
-        let pid = JPAppClose.processID(of: app)
-        let tapped = Date()
-        // 固まったままなら、押してから 90 秒でアプリを止める（画面の木を待つ間、試験の側も戻らないため）
-        let watch = PlaceListWatch(path: path, tapped: tapped, pid: pid)
-        watch.start()
-        picked.tap()
-        _ = app.buttons["spot.official.wish"].firstMatch.waitForExistence(timeout: 20)
+        watch.start(pid: JPAppClose.processID(of: app))
+        defer { watch.stop() }
+        /// 行を押す所まで行けなかった周（そこまでの数だけ残す）
+        func unopened() -> PlaceListRound {
+            round.finish(killed: watch.killed)
+            return round
+        }
+        if form == .f {
+            // アプリが自分で開くまで待つ（起動 → 8秒 → 探す → 4秒 → 北海道 → 4秒 → 冬 → 4秒 → 行）
+            for step in ["searchBody", "list", "open"] {
+                let reached = pollUntil(timeout: 25, interval: 0.5, what: "アプリが自分で \(step) まで進む") {
+                    PlaceListRound.read(path).lines.last?.counts[step] != nil
+                }
+                guard reached else { return unopened() }
+            }
+        } else {
+            openPrefecture(app, "北海道")
+            let winter = app.buttons["placeList.chip.season.winter"].firstMatch
+            guard winter.waitForExistence(timeout: 25) else { return unopened() }
+            winter.tap()
+            guard waitForPredicate(winter, "isSelected == true", timeout: 15) else { return unopened() }
+            let picked = app.buttons.matching(identifier: "placeList.row").firstMatch
+            guard picked.waitForExistence(timeout: 20) else { return unopened() }
+            picked.tap()
+            _ = app.buttons["spot.official.wish"].firstMatch.waitForExistence(timeout: 20)
+        }
+        guard PlaceListRound.read(path).open != nil else { return unopened() }
+        // 開くまで見る。開かなければ、見張りが押してから45秒で止める（見張れないときも60秒でやめる）
+        let waiting = Date()
+        while !watch.killed, PlaceListRound.read(path).answered == nil, Date().timeIntervalSince(waiting) < 60 {
+            pollUntil(timeout: 5, interval: 0.5, what: "固まりが解ける") { watch.killed || PlaceListRound.read(path).answered != nil }
+        }
         // 開いたあとの描き直しも数えるために、2秒ぶん待ってから読む
-        pollUntil(timeout: 20, interval: 0.5, what: "頁が開いて2秒たつ") {
-            let now = PlaceListRound.read(path, tapped: tapped)
+        pollUntil(timeout: 10, interval: 0.5, what: "頁が開いて2秒たつ") {
+            let now = PlaceListRound.read(path)
             guard let answered = now.answered, let last = now.lines.last else { return watch.killed }
-            return last.t >= answered + 2000
+            return watch.killed || last.t >= answered + 2000
         }
-        // 輪が起きた周は、アプリがログから理由を読み終えるまで待つ
-        if PlaceListRound.read(path, tapped: tapped).lines.last.map({ ($0.counts["list"]?.count ?? 0) > 50 }) == true {
-            pollUntil(timeout: 20, interval: 0.5, what: "理由のログを読み終える") {
-                watch.killed || PlaceListRound.read(path, tapped: tapped).lines.last?.counts.keys.contains { $0.hasPrefix("log") } == true
+        // 輪の周は、別の糸が `_printChanges` の答え（見つけて1秒後）を書き終えるまで待つ
+        round.finish(killed: watch.killed)
+        if round.looped {
+            pollUntil(timeout: 10, interval: 0.5, what: "理由を書き終える") { watch.killed || round.notes.contains { $0.hasPrefix("理由") } }
+        }
+        // 塞ぎの終わり（押して15秒後）まで見る: やめた後に == が呼ばれ始めるか
+        if form.starves, round.looped {
+            pollUntil(timeout: 20, interval: 0.5, what: "塞ぎが終わる") {
+                watch.killed || (PlaceListRound.read(path).lines.last?.counts["starve"]?.last ?? 0) > 0
             }
         }
-        // 上の待ちが先に切れても、30 秒までは見る（30 秒で「固まり」と数えるため）
-        while !watch.killed, PlaceListRound.read(path, tapped: tapped).answered == nil, Date().timeIntervalSince(tapped) < 100 {
-            pollUntil(timeout: 5, interval: 0.5, what: "固まりが解ける") {
-                watch.killed || PlaceListRound.read(path, tapped: tapped).answered != nil
-            }
-        }
-        watch.stop()
-        round.finish(tapped: tapped, killed: watch.killed)
-        if round.hung || round.looped { round.logStacks() }
+        round.finish(killed: watch.killed)
         return round
+    }
+
+    /// 起動だけして、同意もタブも押さない（F・アプリが自分で開く）。同意と「新しくなったこと」は済んだことにして渡す
+    private func launchUntouched(_ extra: [String]) -> XCUIApplication {
+        let app = configuredApp(extra)
+        app.launchArguments += ["-legal.consent.version", "2", "-whatsNew.seenVersion", "999.0.0"]
+        app.launch()
+        return app
     }
 
     /// 跳ぶチップの帯を左へ送り、`chip` を画面の中へ出す（押さない）。送った回数を返す。
@@ -2159,19 +2204,59 @@ final class CriticalFlowTests: JPUITestCase {
     }
 }
 
-/// 固まりの見張り（測り用の枝だけ）。主スレッドの記録のファイルだけを見て、押してから 90 秒たっても頁が開かなければアプリを止める
+/// 測る形（測り用の枝だけ・`PlaceListProbe.Form`）
+private enum PlaceListForm: String, CaseIterable {
+    case b = "B", c = "C", d = "D", e = "E", f = "F"
+
+    /// B〜F を3回、最後に B C D（途中で止まっても、形ごとの数がそろう）
+    static let order: [PlaceListForm] = [.b, .c, .d, .e, .f, .b, .c, .d, .e, .f, .b, .c, .d, .e, .f, .b, .c, .d]
+    /// 型の比べ方の表をその場で作らせる変数（公開の書き起こしからの見込み。現物にあるかは1周目に見る）
+    static let layoutsVariable = "AG_ASYNC_LAYOUTS"
+
+    /// C の番を、順に B と D に替える
+    static func withoutC(_ order: [PlaceListForm]) -> [PlaceListForm] {
+        var turn = 0
+        return order.map { form in
+            guard form == .c else { return form }
+            turn += 1
+            return turn % 2 == 1 ? .b : .d
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .b: return "塞ぐ、比べる"
+        case .c: return "塞ぐ、表をその場で作る"
+        case .d: return "塞ぐ、参照1つの薄い画面"
+        case .e: return "比べない、path"
+        case .f: return "比べない、試験は触らない"
+        }
+    }
+
+    var starves: Bool { self == .b || self == .c || self == .d }
+
+    var arguments: [String] {
+        switch self {
+        case .b, .c: return ["-JPPlaceListStarve", "YES"]
+        case .d: return ["-JPPlaceListStarve", "YES", "-JPPlaceListThin", "YES"]
+        case .e: return ["-JPPlaceListNoCompare", "YES", "-JPPlaceListPath", "YES"]
+        case .f: return ["-JPPlaceListNoCompare", "YES", "-JPPlaceListAuto", "YES"]
+        }
+    }
+}
+
+/// 1周の見張り（測り用の枝だけ）。記録のファイルだけを見る。輪を見つけたら `Tools/hang-sample.sh` に全部の糸の積みを取らせる行を出し、
+/// 押してから45秒たっても頁が開かなければアプリを止める
 private final class PlaceListWatch: @unchecked Sendable {
+    private let number: Int
     private let path: String
-    private let tapped: Date
-    private let pid: pid_t?
     private let lock = NSLock()
     private var stopped = false
     private var didKill = false
 
-    init(path: String, tapped: Date, pid: pid_t?) {
+    init(number: Int, path: String) {
+        self.number = number
         self.path = path
-        self.tapped = tapped
-        self.pid = pid
     }
 
     var killed: Bool { lock.lock(); defer { lock.unlock() }; return didKill }
@@ -2179,100 +2264,134 @@ private final class PlaceListWatch: @unchecked Sendable {
 
     func stop() { lock.lock(); stopped = true; lock.unlock() }
 
-    func start() {
+    func start(pid: pid_t?) {
+        guard let pid else { return print("measured [placeLoop] 周=\(number) pid が分からないので見張れない") }
         DispatchQueue.global(qos: .userInitiated).async { [self] in
-            while !isStopped, PlaceListRound.read(path, tapped: tapped).answered == nil {
-                if Date().timeIntervalSince(tapped) > 90 {
-                    guard let pid else { return }
+            var asked = false
+            while !isStopped {
+                _ = DispatchSemaphore(value: 0).wait(timeout: .now() + 0.5) // 見張りの糸の間隔
+                let now = PlaceListRound.read(path)
+                guard let open = now.open, let last = now.lines.last else { continue }
+                let passed = last.t - open
+                if !asked, passed >= 3000, PlaceListRound.added("list", last.counts) > 50 {
+                    asked = true
+                    print("measured [placeLoop] 輪を見つけた 周=\(number) pid=\(pid)")
+                    fflush(nil)
+                }
+                if now.answered == nil, passed > 45_000 {
                     lock.lock(); didKill = true; lock.unlock()
-                    print("measured [placeLoop] 90 秒たっても開かない。アプリを止める pid=\(pid)")
+                    print("measured [placeLoop] 周=\(number) 45秒たっても開かない。アプリを止める pid=\(pid)")
                     kill(pid, SIGKILL)
                     return
                 }
-                _ = DispatchSemaphore(value: 0).wait(timeout: .now() + 1) // 見張りの糸の間隔
             }
         }
     }
 }
 
-/// くり返し1周の数（測り用の枝だけ）
+/// くり返し1周の数（測り用の枝だけ）。時刻はどれもアプリの時計（起動からの ms）
 private struct PlaceListRound {
+    /// `名前:回数@初め/最後/押したあとの初め/押す前の回数`（`PlaceListProbe.summary`）
+    struct Count {
+        let count: Int
+        let first: Int
+        let last: Int
+        let firstAfterOpen: Int
+        let atOpen: Int
+
+        init?(_ text: Substring) {
+            let halves = text.split(separator: "@")
+            guard halves.count == 2, let count = Int(halves[0]) else { return nil }
+            let times = halves[1].split(separator: "/").compactMap { Int($0) }
+            guard times.count == 4 else { return nil }
+            self.count = count
+            first = times[0]
+            last = times[1]
+            firstAfterOpen = times[2]
+            atOpen = times[3]
+        }
+    }
+
     struct Line {
         let t: Int
         let pingMs: Int?
-        let counts: [String: (count: Int, firstMs: Int)]
+        let counts: [String: Count]
         let trace: PerfMainTraceLine
     }
 
+    static let names = ["list", "row", "thin", "page", "e.list.same", "e.list.differ", "e.page.same", "e.page.differ",
+                        "searchClosure", "listClosure", "host", "hostContent", "pageHost", "pageHostContent",
+                        "searchBody", "pageMade", "rowAppear"]
+
     let number: Int
-    let without: Bool
+    let form: PlaceListForm
     let path: String
-    private(set) var tapMs: Int?
+    let notesPath: String
+    private(set) var openMs: Int?
     private(set) var wishMs: Int?
+    /// 「行きたい」が出たあと、初めて主スレッドが返事をした時刻（押してからの ms）
     private(set) var answeredMs: Int?
     private(set) var longestStallMs = 0
     private(set) var killed = false
-    private(set) var before: [String: (count: Int, firstMs: Int)] = [:]
-    private(set) var after: [String: (count: Int, firstMs: Int)] = [:]
-    private(set) var stuck: [Line] = []
+    private var counts: [String: Count] = [:]
+    private var stuck: [Line] = []
 
-    init(number: Int, without: Bool, path: String) {
+    init(number: Int, form: PlaceListForm, path: String, notesPath: String) {
         self.number = number
-        self.without = without
+        self.form = form
         self.path = path
+        self.notesPath = notesPath
     }
 
     /// 押してから30秒を超えて開かなかった（開かないまま止めた分も）
-    var hung: Bool { tapMs != nil && (answeredMs ?? Int.max) > 30_000 }
-
+    var hung: Bool { openMs != nil && (answeredMs ?? Int.max) > 30_000 }
     /// 描き直しの輪（押してから一覧の body が50回を超えた）
     var looped: Bool { added("list") > 50 }
 
-    /// 記録のファイルを読む。`tap` は押した時刻、`answered` は「行きたい」が出たあと初めて主スレッドが返事をした時刻（アプリの時計の ms）
-    static func read(_ path: String, tapped: Date) -> (lines: [Line], tap: Int?, wish: Int?, answered: Int?) {
+    func before(_ name: String) -> Int { counts[name]?.atOpen ?? 0 }
+    func added(_ name: String) -> Int { Self.added(name, counts) }
+    static func added(_ name: String, _ counts: [String: Count]) -> Int { counts[name].map { $0.count - $0.atOpen } ?? 0 }
+
+    /// アプリの別の糸が書いた記録（`PlaceListProbe.writeNotes`）
+    var notes: [String] {
+        ((try? String(contentsOfFile: notesPath, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
+    }
+
+    /// 現物にある `…_LAYOUTS` の名前。読めなかったら nil（無いとは言えない）
+    var layoutNames: [String]? {
+        guard let line = notes.first(where: { $0.hasPrefix("ag ") }), !line.contains("読めた=0 "),
+              let names = line.components(separatedBy: "名前=").last?.components(separatedBy: " 環境=").first else { return nil }
+        return names.components(separatedBy: ",")
+    }
+
+    static func read(_ path: String) -> (lines: [Line], open: Int?, wish: Int?, answered: Int?) {
         let text = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
         let lines = text.split(separator: "\n").compactMap { raw -> Line? in
             guard let trace = PerfMainTraceLine(String(raw)) else { return nil }
-            var counts: [String: (count: Int, firstMs: Int)] = [:]
+            var counts: [String: Count] = [:]
             let field = trace.raw.components(separatedBy: " | ")[0].split(separator: " ").first { $0.hasPrefix("body=") } ?? ""
             for pair in field.dropFirst(5).split(separator: ",") {
                 let parts = pair.split(separator: ":")
-                guard parts.count == 2 else { continue }
-                let numbers = parts[1].split(separator: "@").compactMap { Int($0) }
-                counts[String(parts[0])] = (numbers.first ?? 0, numbers.count > 1 ? numbers[1] : 0)
+                if parts.count == 2, let count = Count(parts[1]) { counts[String(parts[0])] = count }
             }
             return Line(t: trace.timelineMs, pingMs: trace.pingMs, counts: counts, trace: trace)
         }
-        // 壁時計（UTC）とアプリの時計の差は、初めの行から取る
-        guard let first = lines.first, let wall = wallSeconds(first.trace.raw) else { return (lines, nil, nil, nil) }
-        let day = 86_400.0
-        let tapSeconds = tapped.timeIntervalSince1970.truncatingRemainder(dividingBy: day)
-        var gap = tapSeconds - wall
-        if gap < -day / 2 { gap += day }
-        let tap = first.t + Int(gap * 1000)
-        guard let wish = lines.last?.counts["wish"]?.firstMs else { return (lines, tap, nil, nil) }
+        let open = lines.last?.counts["open"]?.first
+        guard let wish = lines.last?.counts["wish"]?.first else { return (lines, open, nil, nil) }
         let answer = lines.first { $0.t >= wish && $0.pingMs != nil }
-        return (lines, tap, wish, answer.map { $0.t + ($0.pingMs ?? 0) })
+        return (lines, open, wish, answer.map { $0.t + ($0.pingMs ?? 0) })
     }
 
-    /// 行の `wall=01:02:03.456` を、その日の秒に
-    private static func wallSeconds(_ raw: String) -> Double? {
-        guard let field = raw.components(separatedBy: " wall=").dropFirst().first?.prefix(12) else { return nil }
-        let parts = field.split(separator: ":").compactMap { Double($0) }
-        return parts.count == 3 ? parts[0] * 3600 + parts[1] * 60 + parts[2] : nil
-    }
-
-    mutating func finish(tapped: Date, killed: Bool) {
+    mutating func finish(killed: Bool) {
         self.killed = killed
-        let read = Self.read(path, tapped: tapped)
-        guard let tap = read.tap else { return }
-        tapMs = tap
-        wishMs = read.wish.map { $0 - tap }
-        answeredMs = read.answered.map { $0 - tap }
-        before = read.lines.last { $0.t <= tap }?.counts ?? [:]
-        after = read.lines.last?.counts ?? [:]
-        let later = read.lines.filter { $0.t >= tap }
-        var lastAnswer = tap
+        let read = Self.read(path)
+        counts = read.lines.last?.counts ?? [:]
+        guard let open = read.open else { return }
+        openMs = open
+        wishMs = read.wish.map { $0 - open }
+        answeredMs = read.answered.map { $0 - open }
+        let later = read.lines.filter { $0.t >= open }
+        var lastAnswer = open
         for line in later {
             guard let ping = line.pingMs else { continue }
             longestStallMs = max(longestStallMs, line.t + ping - lastAnswer)
@@ -2282,34 +2401,47 @@ private struct PlaceListRound {
         stuck = later.filter { $0.trace.isSlow }
     }
 
-    /// 押してから増えた回数
-    func added(_ name: String) -> Int { (after[name]?.count ?? 0) - (before[name]?.count ?? 0) }
-
+    /// 1行のまとめ
     var line: String {
-        let names = ["list", "row", "rowAppear", "thin", "page", "pageMade"]
-        let reasons = after.keys.filter { $0.contains(".") && added($0) > 0 }.sorted().map { "\($0)+\(added($0))" }
         func ms(_ value: Int?) -> String { value.map { "\($0)ms" } ?? "無し" }
-        return "周=\(number) 形=\(without ? "比べる" : "比べない") 結果=\(tapMs == nil ? "押すまで行けず" : hung ? "固まり" : looped ? "輪のあと開いた" : "開いた") "
+        let result = openMs == nil ? "押すまで行けず" : hung ? "固まり" : looped ? "輪のあと開いた" : answeredMs == nil ? "開かない" : "開いた"
+        let starve = counts["starve"]
+        let environment = notes.first { $0.hasPrefix("ag ") }?.components(separatedBy: " 環境=").last ?? "不明"
+        return "周=\(number) 形=\(form.rawValue)（\(form.title)） 塞ぎ=\(starve?.count ?? 0)本 変数=\(environment) 結果=\(result) "
             + "行きたい=\(ms(wishMs)) 返事=\(ms(answeredMs)) 最長の止まり=\(longestStallMs)ms 止めた=\(killed) "
-            + "押す前[" + names.map { "\($0)=\(before[$0]?.count ?? 0)" }.joined(separator: " ") + "] "
-            + "押してから[" + names.map { "\($0)+\(added($0))" }.joined(separator: " ") + "] "
-            + "理由[" + reasons.joined(separator: " ") + "]"
+            + "押す前[" + Self.names.map { "\($0)=\(before($0))" }.joined(separator: " ") + "] "
+            + "押してから[" + Self.names.map { "\($0)+\(added($0))" }.joined(separator: " ") + "]"
     }
 
-    /// 固まっている間の積みを、同じ物ごとに数えて出す
-    func logStacks() {
+    /// 2行目から: 時刻、アプリが書いた記録、輪の周は主スレッドの積みと増え方
+    var details: [String] {
+        var out: [String] = []
+        if let openMs {
+            // 押した時刻を0にした時刻（マイナスは押す前）
+            func at(_ value: Int?) -> String { value.map { $0 == 0 ? "無し" : "\($0 - openMs)ms" } ?? "無し" }
+            let events = ["e.list.same", "e.page.same", "list", "thin", "host", "pageHost", "searchClosure"].map { name in
+                let count = counts[name]
+                return "\(name) 初め=\(at(count?.first)) 押したあとの初め=\(at(count?.firstAfterOpen)) 最後=\(at(count?.last))"
+            }
+            let low = counts["low"]
+            out.append("時刻 塞ぎ 始め=\(at(counts["starve"]?.first)) 終わり=\(at(counts["starve"]?.last)) / "
+                       + "低い優先度の待ち 押す前=\(low?.first ?? 0)ms 押したあと=\(low?.count ?? 0)ms / " + events.joined(separator: " / "))
+        }
+        out += notes
+        let off = counts.keys.filter { $0.hasPrefix("off.") }.sorted()
+        if !off.isEmpty { out.append("主スレッドの外 " + off.map { "\($0)=\(counts[$0]?.count ?? 0)" }.joined(separator: " ")) }
+        guard hung || looped else { return out }
         var stacks: [String: Int] = [:]
         for line in stuck {
             let own = line.trace.frames.filter { $0.hasPrefix("JourneyPhoto") }.prefix(6).map { String($0.prefix(120)) }
             stacks[(line.trace.frames.prefix(2).map { String($0.prefix(90)) } + ["…"] + own).joined(separator: " ; "), default: 0] += 1
         }
-        for (stack, count) in stacks.sorted(by: { $0.value > $1.value }).prefix(40) {
-            print("measured [placeLoop] 周=\(number) 積み \(count)回 \(stack)")
+        for (stack, count) in stacks.sorted(by: { $0.value > $1.value }).prefix(15) { out.append("標本 \(count)回 \(stack)") }
+        // 輪の間の増え方（どの型から順に止まったか）
+        for line in stuck.enumerated().filter({ $0.offset % 10 == 0 }).map(\.element).prefix(16) {
+            out.append("途中 押してから\(line.t - (openMs ?? 0))ms " + Self.names.filter { line.counts[$0] != nil }
+                .map { "\($0)+\(Self.added($0, line.counts))" }.joined(separator: " "))
         }
-        // 固まりの間に回数が増え続けた物（輪の中に居る画面）
-        for line in stuck.enumerated().filter({ $0.offset % 20 == 0 }).map(\.element).prefix(12) {
-            let counts = line.counts.filter { $0.key.contains(".") || ["list", "row", "rowAppear", "thin", "page", "pageMade"].contains($0.key) }
-            print("measured [placeLoop] 周=\(number) t=\(line.t) " + counts.keys.sorted().map { "\($0):\(counts[$0]?.count ?? 0)" }.joined(separator: " "))
-        }
+        return out
     }
 }

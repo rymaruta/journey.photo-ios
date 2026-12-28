@@ -284,6 +284,9 @@ public struct PasteButton: View {
 
 public struct NavigationStack: View {
     public init<R: View>(@ViewBuilder root: () -> R) {}
+    /// 積む値の並びを渡す版（iOS 16+）
+    public init<D: MutableCollection & RandomAccessCollection & RangeReplaceableCollection, R: View>(
+        path: Binding<D>, @ViewBuilder root: () -> R) where D.Element: Hashable {}
     public var body: Never { fatalError("模型") }
 }
 public struct NavigationLink: View {

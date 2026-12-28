@@ -137,7 +137,7 @@ struct OfficialSpotView: View {
     private var expectedPhotos: LinkedPhotos {
         guard linksState != .read else { return LinkedPhotos([]) }
         let key = LinkedKey(photos: photos, spotId: spot.spotId, links: photoLinks, dropped: dropped)
-        return (legacyExpected ?? objectMemos.expected).value(for: key) {
+        return objectMemos.expected.value(for: key) {
             LinkedPhotos(dropped.visible(SpotPhotoLinks.expected(photos, for: spot)))
         }
     }
@@ -167,7 +167,7 @@ struct OfficialSpotView: View {
 
     private var nearby: [(spot: OfficialSpot, km: Double)] {
         let key = NearbyKey(spot: spot, spots: spots)
-        return (legacyNearby ?? objectMemos.nearby).value(for: key) { OfficialSpotIndex.nearby(spot, in: spots) }
+        return objectMemos.nearby.value(for: key) { OfficialSpotIndex.nearby(spot, in: spots) }
     }
 
     /// 2026-12-14 軽量化・札 #899: この観光スポットの写真と、近くの観光スポットは、入力が変わったときだけ作り直す。
@@ -177,11 +177,8 @@ struct OfficialSpotView: View {
     /// 2026-12-27: 控えは1つの入れ物にまとめ、`@StateObject` で持つ。`@State` の初めの値に置くと、頁の値を作るたびに
     /// （行の中で作り捨てる分も）参照が3つ新しくなる。`@StateObject` なら頁が画面に載った時の1回だけ
     @StateObject private var objectMemos = Memos()
-    /// 測り用の枝だけ: 直す前の形（`@State` の初めの値に参照型を3つ）と、頁の値を作った回数
-    @State private var legacyLinked = PlaceListProbe.legacy ? DerivedMemo<LinkedKey, LinkedPhotos>() : nil
-    @State private var legacyExpected = PlaceListProbe.legacy ? DerivedMemo<LinkedKey, LinkedPhotos>() : nil
-    @State private var legacyNearby = PlaceListProbe.legacy ? DerivedMemo<NearbyKey, [(spot: OfficialSpot, km: Double)]>() : nil
-    private let madeMark: Void = PlaceListProbe.shared.hit("pageMade")
+    /// 測り用の枝だけ: 頁の値を作った回数
+    private let madeMark: Void = PlaceListProbe.shared.hit(.pageMade)
 
     /// 上の控えの入れ物。**`@Published` を付けない**（控えを書くたびに頁を描き直す輪になる）
     final class Memos: ObservableObject {
@@ -216,7 +213,7 @@ struct OfficialSpotView: View {
     /// 上の `linked` の中身（落とした人の写真は除く）。入力が同じなら前の答えを返す
     private var linkedPhotos: LinkedPhotos {
         let key = LinkedKey(photos: photos, spotId: spot.spotId, links: photoLinks, dropped: dropped)
-        return (legacyLinked ?? objectMemos.linked).value(for: key) {
+        return objectMemos.linked.value(for: key) {
             LinkedPhotos(dropped.visible(SpotPhotoLinks.photos(photos, linkedTo: spot.spotId, links: photoLinks)))
         }
     }
@@ -243,8 +240,7 @@ struct OfficialSpotView: View {
     // 修飾子や部品を足すときは、近い段に入れて `ScreenTypeStackTests` の上限（24）を守る
 
     var body: some View {
-        let _ = PlaceListProbe.shared.hit("page")
-        let _ = PlaceListProbe.shared.pageOpened()
+        let _ = PlaceListProbe.shared.hit(.page)
         let _ = PerfChangeLog.note(Self.self)
         page
             .viewTypeBoundary()
@@ -721,7 +717,7 @@ struct OfficialSpotView: View {
             // 読み上げでも、もう入れてあるかが分かるように（見た目は旗の塗りだけで分けている）
             .accessibilityAddTraits(wanted ? .isSelected : [])
             .accessibilityIdentifier("spot.official.wish")
-            .onAppear { PlaceListProbe.shared.hit("wish") }
+            .onAppear { PlaceListProbe.shared.hit(.wish) }
         case .trip:
             // 旅行プランに入れる（出発が近いプランを先に選んで開く・入れた場所は「行きたい」にも入る）
             Button {
@@ -1518,17 +1514,27 @@ struct OfficialSpotView: View {
                 // v2 の板 SpotDetail: 札に入れず、行の上に白 8% の線（最後の行は下にも）
                 VStack(spacing: 0) {
                     ForEach(Array(near.enumerated()), id: \.element.spot.id) { index, item in
-                        NavigationLink {
-                            OfficialSpotView(spot: item.spot, spots: spots, photos: photos, photosKnown: photosKnown)
-                        } label: {
-                            nearbyRow(item.spot, km: item.km).viewTypeBoundary()
-                        }
+                        nearbyLink(item.spot, km: item.km)
                         .buttonStyle(.plain)
                         .overlay(alignment: .top) { JPCardDivider() }
                         .overlay(alignment: .bottom) { if index == near.count - 1 { JPCardDivider() } }
                     }
                 }
                 .padding(.horizontal, JPSpace.m)
+            }
+        }
+    }
+
+    /// 近くの1行のリンク（測り用の枝だけ: path の形では、頁を抱えるリンクを置かずに値を積む）
+    @ViewBuilder
+    private func nearbyLink(_ other: OfficialSpot, km: Double) -> some View {
+        if PlaceListProbe.form.path {
+            Button { SearchRoutes.shared.push?(.spot(id: other.spotId)) } label: { nearbyRow(other, km: km).viewTypeBoundary() }
+        } else {
+            NavigationLink {
+                OfficialSpotView(spot: other, spots: spots, photos: photos, photosKnown: photosKnown)
+            } label: {
+                nearbyRow(other, km: km).viewTypeBoundary()
             }
         }
     }

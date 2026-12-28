@@ -23,7 +23,7 @@ struct SpotPage: View {
     let photosKnown: Bool
 
     var body: some View {
-        let _ = PlaceListProbe.shared.hit("thin")
+        let _ = PlaceListProbe.shared.hit(.thin)
         let _ = PerfChangeLog.note(Self.self)
         OfficialSpotView(spot: spot, spots: spots, photos: photos, photosKnown: photosKnown)
     }
@@ -33,7 +33,7 @@ struct SpotPage: View {
 extension SpotPage: Equatable {
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         let same = lhs.spot == rhs.spot && lhs.photosKnown == rhs.photosKnown && lhs.spots == rhs.spots && lhs.photos == rhs.photos
-        return PlaceListProbe.shared.compared("page", same)
+        return PlaceListProbe.shared.compared(same: .pageSame, differ: .pageDiffer, same)
     }
 }
 
@@ -135,7 +135,7 @@ struct PlaceSpotRow: View {
     nonisolated static let rowHeight: CGFloat = 72
 
     var body: some View {
-        let _ = PlaceListProbe.shared.hit("row")
+        let _ = PlaceListProbe.shared.hit(.row)
         let _ = PerfChangeLog.note(Self.self)
         HStack(spacing: JPSpace.s) {
             SpotThumbTile(spot: spot, side: abroad ? Self.abroadPhotoSize.width : Self.photoSize,

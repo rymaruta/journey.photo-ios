@@ -71,6 +71,14 @@ class SpindumpMainTests(unittest.TestCase):
                 self.assertEqual(tool.main([folder]), 0)
             self.assertIn("    10  PlaceSpotListView.body.getter\n", out.getvalue())
 
+    def test_keeps_background_threads_that_work_in_the_graph(self):
+        """主スレッドの外で AttributeGraph の仕事をしている糸だけ（アプリの分だけ）"""
+        text = ("Process: JourneyPhoto [1]\n  Thread 0x1 DispatchQueue \"com.apple.main-thread\"(1)\n    5 AG::Graph::update (AttributeGraph + 1)\n"
+                "  Thread 0x2 Thread name \"idle\"\n    5 mach_msg (libsystem + 1)\n"
+                "  Thread 0x3 DispatchQueue 9\n    5 start (libdispatch + 1)\n      5 AG::LayoutDescriptor::make_layout (AttributeGraph + 2)\n"
+                "Process: Other [2]\n  Thread 0x4\n    5 make_layout (AttributeGraph + 3)\n")
+        self.assertEqual(tool.graph_threads(text), ["  Thread 0x3 DispatchQueue 9", "      5 AG::LayoutDescriptor::make_layout (AttributeGraph + 2)"])
+
     def test_reads_by_the_manifest_name_and_never_fails(self):
         with tempfile.TemporaryDirectory() as folder:
             root = pathlib.Path(folder)

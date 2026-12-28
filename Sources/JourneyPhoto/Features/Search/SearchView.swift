@@ -103,6 +103,8 @@ struct SearchView: View {
     @State private var placeCountGeneration = 0
     /// 探すから積む画面（最初の画面の段と候補・`SearchDestination`）
     @State var destination: SearchDestination?
+    /// 積んでいる画面の箱（薄い画面で積む形・`PageBox`）
+    @State var destinationBox: PageBox<SearchDestination>?
     /// 撮影スポットの側で当たるものがある時間帯（`ShootingTime.dayParts(photos: [], spots: officialSpots)`）。
     /// 🔴 **索引が替わったときだけ数える**（2026-11-14 札 #590）。以前は body の中で、時間帯のチップ1つごとに
     /// 全件（3,899 件）を見直していて、×で消した直後・打った直後の止まりの積みに出ていた（Mac の回 1235）
@@ -145,6 +147,7 @@ struct SearchView: View {
         // 段ごとの評価回数と、なぜ評価し直したか（UI テストのときだけ・札 #594・地図の `body.map` と同じ形・2026-11-24）
         let _ = PerfTimeline.shared.count("body.search")
         let _ = PerfChangeLog.note(Self.self)
+        let _ = PlaceListProbe.shared.hit(.searchBody)
         // 修飾子は元の並びのまま、まとまりごとの関数で順に重ねる
         // 段の頭ごとに型の境目で切る（札 #1068・`viewTypeBoundary`）。修飾子や部品を足すときは近い段に入れて、
         // `ScreenTypeStackTests` の上限（24）を守る
@@ -157,7 +160,7 @@ struct SearchView: View {
 
     /// 画面の骨組み: 上の帯（欄の上の札）、結果の送り、下の探す口、積む画面と見出し
     private var pageLayout: some View {
-        VStack(spacing: 0) {
+        withDestinations(VStack(spacing: 0) {
             searchHeader.viewTypeBoundary()
             resultsScroller.viewTypeBoundary()
         }
@@ -166,11 +169,7 @@ struct SearchView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             SearchBottomField(content: searchField.viewTypeBoundary())
                 .accessibilitySortPriority(SearchReadOrder.field)
-        }
-        // 最初の画面の段と候補から積む画面（`SearchDestination`）。候補は焦点を外してから積む
-        .navigationDestination(item: $destination) { target in
-            destinationView(target)
-        }
+        })
         .webScreen()
         .navigationTitle(Labels.Navigation.searchTab)  // 見た目はロゴ（AppHeaderItems）。この字は次の画面の「戻る」と読み上げに使う
         .navigationBarTitleDisplayMode(.inline)
@@ -538,6 +537,7 @@ struct SearchView: View {
             isOnScreen = false
             tabRouter.searchRootOnScreen = false
         }
+        .task { await autoOpenPrefecture() }
     }
 
     /// 人だけを探して**見つからなかった**か（打つ前・探している最中・読めなかった・短すぎる語は別の文）。
@@ -690,6 +690,7 @@ extension SearchView {
         return [
             ("body", V.Body.self),
             ("pageLayout", D.type { (v: V) in v.pageLayout }),
+            ("withDestinations", D.type { (v: V, page: AnyView) in v.withDestinations(page) }),
             ("withPhotoLoading", D.type { (v: V, page: AnyView) in v.withPhotoLoading(page) }),
             ("withTypingObservers", D.type { (v: V, page: AnyView) in v.withTypingObservers(page) }),
             ("withSpotIndexObservers", D.type { (v: V, page: AnyView) in v.withSpotIndexObservers(page) }),

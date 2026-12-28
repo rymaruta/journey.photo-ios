@@ -99,34 +99,83 @@ extension SearchView {
     /// 積む。候補からは焦点を外してから（キーボードを下ろし、戻ったときに最初の画面か結果に戻る）
     func openDestination(_ target: SearchDestination) {
         fieldFocused = false
-        destination = target
+        PlaceListProbe.shared.beginStarving()
+        if PlaceListProbe.form.thin {
+            // 箱は押した時に1回だけ作る（行き先のクロージャの中では作らない）
+            destinationBox = PageBox(target: target, input: pageInput)
+        } else if PlaceListProbe.form.path {
+            SearchRoutes.shared.push?(.page(target))
+        } else {
+            destination = target
+        }
     }
 
+    /// 積む画面へ渡す索引と写真（今の値）
+    var pageInput: SpotPageInput {
+        SpotPageInput(spots: officialSpots, photos: model.everything,
+                      photosKnown: SpotScreen.photosKnown(loadFailed: model.loadFailed || !model.hasLoaded, photos: model.everything))
+    }
+
+    /// 最初の画面の段と候補から積む画面（`SearchDestination`）。候補は焦点を外してから積む。
+    /// 測り用の枝だけ: 3つの形を切り替える（起動の間は変わらない）
     @ViewBuilder
-    func destinationView(_ target: SearchDestination) -> some View {
-        let known = SpotScreen.photosKnown(loadFailed: model.loadFailed || !model.hasLoaded, photos: model.everything)
+    func withDestinations(_ content: some View) -> some View {
+        if PlaceListProbe.form.thin {
+            content
+                .navigationDestination(item: $destinationBox) { box in
+                    let _ = PlaceListProbe.shared.hit(.searchClosure)
+                    SearchPageHost(box: box)
+                }
+                // 積んだあとに届いた索引と写真を、箱を通して渡す
+                .onChange(of: pageInput) { _, next in destinationBox?.update(next) }
+        } else if PlaceListProbe.form.path {
+            content.navigationDestination(for: SearchRoute.self) { route in
+                let _ = PlaceListProbe.shared.hit(.searchClosure)
+                switch route {
+                case .page(let target):
+                    destinationView(target)
+                case .spot(let id):
+                    if let spot = officialSpots.first(where: { $0.spotId == id }) {
+                        let input = pageInput
+                        SpotPage(spot: spot, spots: input.spots, photos: input.photos, photosKnown: input.photosKnown)
+                            .equatable()
+                    }
+                }
+            }
+        } else {
+            content.navigationDestination(item: $destination) { target in
+                let _ = PlaceListProbe.shared.hit(.searchClosure)
+                destinationView(target)
+            }
+        }
+    }
+
+    func destinationView(_ target: SearchDestination) -> some View { Self.page(target, pageInput) }
+
+    /// 積む画面の中身（薄い画面の中身も同じ物を使う）
+    @ViewBuilder
+    static func page(_ target: SearchDestination, _ input: SpotPageInput) -> some View {
+        let spots = input.spots, photos = input.photos, known = input.photosKnown
         switch target {
         case .prefecture(let p, let city, let filter):
-            PlaceSpotListView(kind: .prefecture(p, city: city), spots: officialSpots, photos: model.everything,
-                              photosKnown: known, initialFilter: filter)
+            PlaceSpotListView(kind: .prefecture(p, city: city), spots: spots, photos: photos, photosKnown: known, initialFilter: filter)
                 .equatable()
         case .filtered(let filter):
-            PlaceSpotListView(kind: .filtered(filter), spots: officialSpots, photos: model.everything, photosKnown: known)
+            PlaceSpotListView(kind: .filtered(filter), spots: spots, photos: photos, photosKnown: known)
                 .equatable()
         case .near:
-            PlaceSpotListView(kind: .near, spots: officialSpots, photos: model.everything, photosKnown: known)
+            PlaceSpotListView(kind: .near, spots: spots, photos: photos, photosKnown: known)
                 .equatable()
         case .matched(let q, let slugs):
-            PlaceSpotListView(kind: .matched(query: q, slugs: slugs), spots: officialSpots, photos: model.everything,
-                              photosKnown: known)
+            PlaceSpotListView(kind: .matched(query: q, slugs: slugs), spots: spots, photos: photos, photosKnown: known)
                 .equatable()
         case .prefectures:
-            PrefectureGridView(spots: officialSpots, photos: model.everything, photosKnown: known)
+            PrefectureGridView(spots: spots, photos: photos, photosKnown: known)
         case .countries:
-            CountryGridView(spots: officialSpots, photos: model.everything, photosKnown: known)
+            CountryGridView(spots: spots, photos: photos, photosKnown: known)
         case .spot(let slug):
-            if let spot = officialSpots.first(where: { $0.slug == slug }) {
-                SpotPage(spot: spot, spots: officialSpots, photos: model.everything, photosKnown: known)
+            if let spot = spots.first(where: { $0.slug == slug }) {
+                SpotPage(spot: spot, spots: spots, photos: photos, photosKnown: known)
                     .equatable()
             }
         case .person(let userId):
@@ -134,5 +183,13 @@ extension SearchView {
         case .screenshots:
             ScreenshotPlacesView()
         }
+    }
+
+    /// 測り用の枝だけ（`-JPPlaceListAuto YES`）: 索引が届いたら、自分で北海道の一覧を積む
+    func autoOpenPrefecture() async {
+        guard PlaceListProbe.form.auto, await PlaceListAuto.wait(until: { isOnScreen && !officialSpots.isEmpty }) else { return }
+        await PlaceListAuto.pause()
+        guard PlaceListProbe.shared.slot(.list).count == 0 else { return }
+        openDestination(.prefecture("北海道"))
     }
 }

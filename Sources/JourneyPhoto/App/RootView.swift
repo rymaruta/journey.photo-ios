@@ -1851,7 +1851,7 @@ struct RootView: View {
             .tabItem { Label(L("ホーム", "Home"), systemImage: "house") }
             .tag(Tab.home)
 
-            NavigationStack {
+            SearchStack {
                 SearchView(unread: unread, onOpenNotifications: { openNotificationsFromBell() },
                            messagesUnread: messagesUnread)
                     // 親が描き直されただけでは描き直さない（ホームと同じ・`SearchView+Equatable`・札 #594 2026-11-24）
