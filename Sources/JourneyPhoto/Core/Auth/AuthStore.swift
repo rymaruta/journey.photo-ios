@@ -233,7 +233,8 @@ final class AuthStore: ObservableObject {
     ///   - cause: どの道で切れたか（端末の中の記録だけに使う・`ExitTrail.keepSignOut`・札 #617）
     ///   - detail: エラーの種類・口の形（人の情報は入れない）
     func expireSession(cause: ExitTrail.SignOutCause = .expiredToken, detail: String? = nil) async {
-        guard userId != nil, !isExpiring else { return }
+        // 本人が押したログアウトの途中なら任せる（重なると「期限切れ」として終わり、積んだ画面や送りかけの物が残った）
+        guard userId != nil, !isExpiring, !isSigningOut else { return }
         isExpiring = true
         defer { isExpiring = false }
         await signOut(byExpiry: true, cause: cause, detail: detail)

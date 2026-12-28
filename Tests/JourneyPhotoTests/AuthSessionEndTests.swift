@@ -120,6 +120,25 @@ final class AuthSessionEndTests: XCTestCase {
         XCTAssertNil(auth.userId)
     }
 
+    /// 🔴 **本人が押したログアウトの途中に期限切れの知らせが来ても、「本人が押した」で終わる。** 「期限切れ」で終わると、
+    /// 積んだ画面（前の人あての写真）が残り、別の人にも見えた
+    func testExpiryDuringSigningOutStaysTheUsersChoice() async {
+        let signOuts = SignOutCounter()
+        let releasing = Gate()
+        let auth = AuthStore(gateway: gateway(signOuts: signOuts))
+        await auth.restore()
+        let signingOut = auth.startSigningOut { await releasing.wait() }
+        await releasing.untilWaiting(1)
+        await auth.expireSession()
+        XCTAssertEqual(auth.userId, "u1", "押したログアウトの途中に、期限切れのほうが先に終わらせた")
+        await releasing.open()
+        await signingOut?.value
+        XCTAssertNil(auth.userId)
+        XCTAssertFalse(auth.signedOutByExpiry, "押したログアウトを期限切れと取り違えた")
+        let count = await signOuts.count
+        XCTAssertEqual(count, 1)
+    }
+
     /// 走り終えた後なら、次の期限切れ（入り直した後）でまたログアウトできる
     func testExpiryCanRunAgainAfterTheFirstFinished() async {
         let signOuts = SignOutCounter()
