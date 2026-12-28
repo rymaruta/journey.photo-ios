@@ -1869,7 +1869,7 @@ final class CriticalFlowTests: JPUITestCase {
             readScreen(mode, round, "押す前")
             tab(app, 1)
             for wait in [1.0, 3, 8] {
-                Thread.sleep(forTimeInterval: wait)
+                _ = XCTWaiter().wait(for: [XCTestExpectation(description: "少し待つ")], timeout: wait)
                 readScreen(mode, round, "押して+\(wait)")
             }
             let began = Date()
