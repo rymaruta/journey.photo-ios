@@ -167,6 +167,16 @@ final class TabRouter: ObservableObject {
         hasQuery && mapSelected && !rootOnScreen
     }
 
+    /// **ログアウトや人の切り替えで、札（探す、地図）の積み重ねを根から作り直すか**（2026-12-28）。
+    /// 公開範囲を絞った写真を人の替わり目に読み直すのは札の根だけで、上に画面を積んでいる間は止まっている。
+    /// 積んだ2段目、3段目には、根へ戻るまで前の人あての写真が残っていた。
+    /// - 根が見えている回は作り直さない（根が自分で読み直す）
+    /// - ログインしていない人のログインと、起動のときのログインの確認（どちらも nil から）も作り直さない。
+    ///   絞った写真はまだ無く、見ていた場所を失うだけになる
+    nonisolated static func resetsStack(from previous: String?, to userId: String?, rootOnScreen: Bool) -> Bool {
+        previous != nil && previous != userId && !rootOnScreen
+    }
+
     /// **空の画面の「次の一手」から、投稿の流れを開く**（2026-10-16 判断・行き止まりの直し）。
     /// マイページの投稿0枚 →「写真を投稿」、旅の記録0件 →「旅の写真からまとめて」。
     /// 開くのは下の「投稿」と同じ道（`RootView.choosePost`）——投稿の画面を写して作らない。

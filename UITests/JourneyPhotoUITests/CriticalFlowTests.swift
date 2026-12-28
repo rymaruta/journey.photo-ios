@@ -1824,6 +1824,29 @@ final class CriticalFlowTests: JPUITestCase {
         XCTAssertTrue(waitForPredicate(flag, "value == '未保存'", timeout: 10), "もう一度押しても外れない")
     }
 
+    /// **探すで観光スポットの頁を開いたままログアウトしたら、探すは根に戻る**（2026-12-28）。
+    /// 積んだ画面に、前の人あての写真（フォロワーのみ、親しい友達）を残さない
+    func testSignOutClosesPagesStackedInSearch() {
+        let app = launch()
+        openPrefecture(app, "北海道")
+        let row = app.buttons.matching(identifier: "placeList.row").firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 20), "北海道の一覧に観光スポットが並ばない")
+        row.tap()
+        let wish = app.buttons["spot.official.wish"].firstMatch
+        XCTAssertTrue(wish.waitForExistence(timeout: 20), "観光スポットの頁が開かない")
+
+        // ログアウトしない移動では、開いた頁がそのまま残る
+        tab(app, 0)
+        tab(app, 1)
+        XCTAssertTrue(wish.waitForExistence(timeout: 10), "ほかの札から戻っただけで、開いていた頁が閉じた")
+
+        _ = signOutToForm(app)
+        tab(app, 1)
+        XCTAssertTrue(app.staticTexts["search.title"].firstMatch.waitForExistence(timeout: 20), "ログアウトのあと、探すが根に戻っていない")
+        XCTAssertFalse(wish.exists, "ログアウトのあとも、観光スポットの頁が開いたまま")
+        XCTAssertFalse(app.descendants(matching: .any)["placeList.header"].firstMatch.exists, "ログアウトのあとも、県の一覧が開いたまま")
+    }
+
     /// 跳ぶチップの帯を左へ送り、`chip` を画面の中へ出す（押さない）。送った回数を返す。
     /// 画面の外のチップは `isHittable` が落ちる（回 2080）ので、枠で見る
     private func bringChipOnScreen(_ chip: XCUIElement, _ app: XCUIApplication, identifiers: String) -> Int {

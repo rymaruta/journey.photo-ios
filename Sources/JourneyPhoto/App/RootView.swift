@@ -50,6 +50,8 @@ struct RootView: View {
     @State private var selection: Tab = .home
     /// 地図の札の積み重ねの番号。上げると地図の札が根から作り直される（詳細を積んだ所から語を持って地図へ送るとき）
     @State private var mapStackId = 0
+    /// 探すの札の積み重ねの番号（人が替わったときに替える・`TabRouter.resetsStack`）
+    @State private var searchStackId = 0
     /// ホームの積み重ねを根まで戻すときに替える（`TabRouter.takeHomeRootReset`）
     @State private var homeStackId = 0
     @State private var unread = 0
@@ -1858,6 +1860,7 @@ struct RootView: View {
                     .equatable()
                     .perfMark("tab.search.appear")
             }
+            .id(searchStackId)
             .tint(WebTheme.foreground)
             .tabItem { Label(Labels.Navigation.searchTab, systemImage: "magnifyingglass") }
             .tag(Tab.search)
@@ -1879,7 +1882,7 @@ struct RootView: View {
                     .equatable()
                     .perfMark("tab.map.appear")
             }
-            // 積み重ねを根まで戻すときだけ替わる（`TabRouter.resetsMapStack`）
+            // 積み重ねを根まで戻すときだけ替わる（`TabRouter.resetsMapStack`・`resetsStack`）
             .id(mapStackId)
             .tint(WebTheme.foreground)
             .tabItem { Label(Labels.Navigation.mapTab, systemImage: "map") }
@@ -1914,6 +1917,9 @@ struct RootView: View {
         // （ログインの確認が終わった nil → ID は「替わった」ではない）
         .onChange(of: auth.userId) { previous, userId in
             if previous != nil { cancelActivityWait() }
+            // 積んである画面に、前の人あての写真を残さない
+            if TabRouter.resetsStack(from: previous, to: userId, rootOnScreen: tabRouter.searchRootOnScreen) { searchStackId += 1 }
+            if TabRouter.resetsStack(from: previous, to: userId, rootOnScreen: tabRouter.mapRootOnScreen) { mapStackId += 1 }
             awayDigest = nil
             // ホームの「登録するとできること」の札から入った人は、押した札の画面へ進む
             SignUpNextStep.shared.userChanged(from: previous, to: userId, current: { auth.userId },

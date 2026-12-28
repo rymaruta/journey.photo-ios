@@ -56,6 +56,16 @@ final class TabRouterTests: XCTestCase {
         XCTAssertEqual(router.mapLocateRequests, 1)
     }
 
+    /// 🔴 **ログアウトや人の切り替えのときだけ、積み重ねを根から作り直す**（前の人あての写真を、積んだ画面に残さない）。
+    /// ログインしていない人のログインと起動の確認（nil から）、根が見えている回は、見ている場所を残す
+    func testStackResetsOnlyWhenAPersonLeaves() async {
+        XCTAssertTrue(TabRouter.resetsStack(from: "a", to: nil, rootOnScreen: false), "ログアウトしても積んだ画面が残る")
+        XCTAssertTrue(TabRouter.resetsStack(from: "a", to: "b", rootOnScreen: false), "別の人になっても積んだ画面が残る")
+        XCTAssertFalse(TabRouter.resetsStack(from: nil, to: "a", rootOnScreen: false), "ログインや起動の確認で見ていた場所を失う")
+        XCTAssertFalse(TabRouter.resetsStack(from: "a", to: "a", rootOnScreen: false))
+        XCTAssertFalse(TabRouter.resetsStack(from: "a", to: nil, rootOnScreen: true), "見えている根を作り直す")
+    }
+
     /// 下の札と合図の対応。取り違えると「マップ」でホームが上へ飛ぶ
     func testTabsMapToTheirReselectSignal() async {
         XCTAssertEqual(RootView.Tab.home.reselectable, .home)
