@@ -3,7 +3,7 @@ import SwiftUI
 /// **DM に届いた撮影スポットの札**（資料「SNS をもっと SNS に」⑤「一緒に行こう」の受けた人の画面・1.1.83・2026-11-12）。
 ///
 /// 文の中の撮影スポットの頁のリンク（`DMSpotShare.slug`）から、端末の撮影スポットの索引を引いて描く。
-/// 並び（資料の模型どおり）: 写真 130（枠の余りがあれば伸びる）→ 真鍮の眉「一緒に行こう」→ 明朝 18 の名前 →
+/// 並び（板 DMConversationCards）: 写真 160（切らずに全体を収める・枠の余りがあれば伸びる）→ 真鍮の眉「一緒に行こう」→ 明朝 18 の名前 →
 /// 12 の「観光スポット」と地域 → 真鍮の塗りに墨の「行きたい場所に入れる」（見た目 36・当たり 44）→ 出典を1行（CC の表示条件）。
 /// 札（写真と名前）を押すと撮影スポットの頁。札の幅は 240（資料「画面デザインの案」第1章の模型 `.spot{width:240}`）。
 ///
@@ -43,7 +43,9 @@ struct DMSpotCard: View {
     }
 
     static let width: CGFloat = 240
-    static let photoHeight: CGFloat = 130
+    /// 写真の場所の高さ。幅 240 で 3 対 2 の写真がちょうど収まる（2026-12-28・前は 130 で上下を切っていた）。
+    /// 縦横比は届くまで分からないので、枠の高さを写真ごとに変えず（下の「枠」の注記）、中に全体を収める
+    static let photoHeight: CGFloat = 160
 
     var body: some View {
         DMSpotCardBox { phaseView }
@@ -79,11 +81,11 @@ struct DMSpotCard: View {
                 OfficialSpotView(spot: spot, spots: index, photos: [], photosKnown: false)
             } label: {
                 VStack(alignment: .leading, spacing: 0) {
-                    // 写真は 130 から、枠の余り（名前が1行・出典が無い分）まで伸びる（`DMSpotCardPhotoPlaceholder.grows`）
+                    // 写真は 160 から、枠の余り（名前が1行・出典が無い分）まで伸びる（`DMSpotCardPhotoPlaceholder.grows`）
                     if let photo = spot.photo {
                         Color.clear
                             .frame(minHeight: Self.photoHeight, maxHeight: .infinity)
-                            .overlay(RemoteImage(url: photo.url))
+                            .overlay(RemoteImage(url: photo.url, contentMode: .fit))
                             .clipped()
                             .accessibilityHidden(true)
                     } else {
@@ -195,7 +197,7 @@ struct DMSpotCard: View {
 
 /// **観光スポットの札の枠**（2026-11-12・DM の会話が固まる件・1.1.85）。
 ///
-/// 大きさは、いちばん大きい札（`DMSpotCardSkeleton`: 写真 130・名前2行・種類と地域・ボタン・出典）を
+/// 大きさは、いちばん大きい札（`DMSpotCardSkeleton`: 写真 160・名前2行・種類と地域・ボタン・出典）を
 /// 同じ字で組んだ見本で決め、中身はその上に重ねて枠いっぱいに広げる。**中身が何でも枠の大きさは替わらない**
 /// （`DMSpotCardBoxTests` が確かめる）。見本は見えず、読み上げにも出ない。
 struct DMSpotCardBox<Content: View>: View {
@@ -240,7 +242,7 @@ private struct DMSpotCardSurface: ViewModifier {
 /// 写真の場所の代わり（写真の無い観光スポット・読めないとき・枠の見本）。灰の地に場所の印
 struct DMSpotCardPhotoPlaceholder: View {
     /// 枠の余りまで伸びるか（読めた札の写真の場所）。**枠の見本（`DMSpotCardSkeleton`）では伸ばさない**——
-    /// 見本は 130 のまま組んで枠の高さを決める
+    /// 見本は 160 のまま組んで枠の高さを決める
     var grows = false
 
     var body: some View {

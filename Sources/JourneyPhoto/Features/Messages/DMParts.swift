@@ -12,7 +12,7 @@ struct DMSheetTarget: Identifiable, Equatable {
 ///
 /// **2026-11-11 作り直し（札 #541・owner 承認「DM のデザイン」の案C「黒塗りに真鍮の縁」）**:
 /// 受信箱の顔 48 → 52（未見のストーリーの輪を顔に描く・`DMStoryFace`）・会話の見出しの顔 28 → 32・
-/// ストーリーへの返信の写真 40×52 → 104×138・送った写真 220×275（4:5）・吹き出しの最大幅は画面の 78%
+/// ストーリーへの返信の写真 40×52 → 104×138・送った写真の枠 220×275（4:5）・吹き出しの最大幅は画面の 78%
 /// （固定の 304 をやめた）・空の受信箱の顔の列 52
 enum DMLook {
     /// 入力欄・送るの丸の下の間（12pt）。2026-11-14 判断（点検「人間工学」の追加の点検・HIG Accessibility
@@ -51,7 +51,9 @@ enum DMLook {
     /// ストーリーへの返信の写真（104×138・角 14）。2026-11-10 の 40×52 では写真が主役にならなかった
     nonisolated static let storyThumbWidth: CGFloat = 104
     nonisolated static let storyThumbHeight: CGFloat = 138
-    /// 送った写真（幅 220・縦 4:5＝高さ 275・角 14・縁も真鍮も載せない）
+    /// 送った写真の枠（幅 220・縦 4:5＝高さ 275・角 14・縁も真鍮も載せない）。写真は切らずに、この中に全体を収める。
+    /// 札の中身（`DMPhotoQuote`）は写真の縦横比を持たないので、枠の高さは写真ごとに変えない（2026-12-28 判断:
+    /// 読み込んだあとに高さを合わせると、会話の行が動いて見ている所がずれる）
     nonisolated static let photoWidth: CGFloat = 220
     nonisolated static let photoHeight: CGFloat = 275
     /// 見られない札（破線の枠）の最小の高さ。字が増えたら伸びる
@@ -439,7 +441,7 @@ struct DMAttachButton: View {
 }
 
 /// 送った写真の札（2026-11-11・札 #541）。**1対1とグループの会話で同じ部品**（2026-11-20 に `DMConversationView` から切り出した）。
-/// 見られる写真は幅 220・4:5・角 14（縁も真鍮も載せない・写真が主役）で、下の黒地に題と撮影地。押すと写真の詳細。
+/// 見られる写真は幅 220・4:5 の枠に全体を収める・角 14（縁も真鍮も載せない・写真が主役）で、下の黒地に題と撮影地。押すと写真の詳細。
 /// 見られない（消した・非公開・範囲の外・ブロック）は破線の枠と「写真は表示できません」。
 /// 中身が分からない（古い通・送った直後）は言い切らず「写真を送りました／届きました」（`DMPhotoCardState`）。
 /// **画像のファイルは渡さない**（札の縮小版を見せて、持ち主の写真の頁へ連れて行くだけ・CLAUDE.md「他人の写真は、その人のもの」）
@@ -473,7 +475,7 @@ struct DMPhotoCard<Menu: View>: View {
     @ViewBuilder
     private func livePhoto(_ quote: DMPhotoQuote, mine: Bool) -> some View {
         Button { onOpen(quote) } label: {
-            RemoteImage(url: quote.imageURL)
+            RemoteImage(url: quote.imageURL, contentMode: .fit)
                 .frame(width: DMLook.photoWidth, height: DMLook.photoHeight)
                 .clipShape(RoundedRectangle(cornerRadius: JPRadius.m))
                 .contentShape(RoundedRectangle(cornerRadius: JPRadius.m))

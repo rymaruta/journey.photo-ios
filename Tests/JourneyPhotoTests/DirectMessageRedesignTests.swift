@@ -256,7 +256,9 @@ final class DirectMessageRedesignTests: XCTestCase {
         XCTAssertEqual(DMLook.storyThumbWidth, 104)
         XCTAssertEqual(DMLook.storyThumbHeight, 138)
         XCTAssertEqual(DMLook.photoWidth, 220)
-        XCTAssertEqual(DMLook.photoHeight / DMLook.photoWidth, 1.25, accuracy: 0.001, "写真が 4:5 でない")
+        XCTAssertEqual(DMLook.photoHeight / DMLook.photoWidth, 1.25, accuracy: 0.001, "写真の枠が 4:5 でない")
+        // 観光スポットの札の写真の場所は、いちばん多い 3 対 2 の写真が切れずにちょうど収まる（前は 130 で上下を切った）
+        XCTAssertEqual(DMSpotCard.photoHeight, DMSpotCard.width * 2 / 3, accuracy: 0.001)
         XCTAssertEqual(DMLook.bubbleBorder, 1)
         // 最大幅は会話の幅の 78%（固定の 304 をやめた）
         XCTAssertEqual(DMLook.bubbleMaxWidth(container: 375), 375 * 0.78, accuracy: 0.001)

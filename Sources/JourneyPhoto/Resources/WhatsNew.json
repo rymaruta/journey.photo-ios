@@ -2,6 +2,23 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.7.11",
+      "date": "2026-12-29",
+      "items": [
+        {
+          "symbol": "square.and.pencil",
+          "title": {
+            "ja": "予報の表と写真の編集を見やすく",
+            "en": "Clearer forecasts and photo editing"
+          },
+          "detail": {
+            "ja": "朝焼けと夕焼けの予報は、1週間を表で見比べられます。投稿した写真の編集は、新しく投稿するときと同じ並びになりました。会話と「AI に頼む」では、写真を切らずに全体を見せます。",
+            "en": "Compare a whole week of sunrise and sunset forecasts in one table. Editing a posted photo now follows the same order as a new post. Chats and Ask AI show photos uncropped."
+          }
+        }
+      ]
+    },
+    {
       "version": "1.7.5",
       "date": "2026-12-29",
       "items": [

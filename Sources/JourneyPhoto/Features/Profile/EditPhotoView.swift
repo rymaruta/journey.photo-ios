@@ -16,8 +16,8 @@ struct EditPhotoView: View {
 
     let photo: Photo
     /// 「投稿として残す」から開いた（2026-12-21・最高の案 43b）。ストーリーから作ったばかりの非公開の写真を、
-    /// **「公開する」を入れた状態**で開き、題と右上を投稿の言葉にする（`StoryPhotoLink.editorTitle`）。
-    /// 公開するかはこの画面で本人が決める（切って保存すれば非公開のまま残る）
+    /// **公開を選んだ状態**で開き、題と右上を投稿の言葉にする（`StoryPhotoLink.editorTitle`）。
+    /// 公開するかはこの画面で本人が決める（非公開を選んで保存すれば、そのまま残る）
     let posting: Bool
     /// 保存できた写真の id を呼び手へ渡す（詳細が、直した写真を全部引き直す・2026-12-21）
     let onSaved: ([String]) -> Void
@@ -39,7 +39,7 @@ struct EditPhotoView: View {
     @State private var date: String
     @State private var published: Bool
     /// 公開範囲。**既にある値から始める**——分からない値のときは
-    /// 触らせない（`audienceKnown` が false のとき、この段を出さない）。
+    /// 触らせない（`audienceKnown` が false のとき、選べるのは公開と非公開だけ・`PostVisibilityChoice.all`）。
     /// 知らない値に上書きさせると、サーバーが選択肢を増やした直後に
     /// 古いアプリが**意図しない範囲へ広げる**。
     @State private var audience: Audience
@@ -79,6 +79,8 @@ struct EditPhotoView: View {
     @State private var replacedData: Data?
     /// 「この写真を見て撮影」の元の写真を外す（保存で `inspiredBy: null`・2026-10-14）。付け直しはここでは無い
     @State private var removeInspired = false
+    /// 付いている元の写真の小さな絵（開いてから読む。読めなければ印のまま）
+    @State private var inspiredThumbURL: URL?
     /// 付けた曲（付ける・替える・外すは保存で効く・2026-12-21。前は投稿のときにしか付けられなかった）
     @State private var song: Photo.Song?
     @State private var showSongPicker = false
@@ -118,7 +120,7 @@ struct EditPhotoView: View {
         _mates = State(initialValue: mates)
         _appliesToPost = State(initialValue: EditPhotoChanges.startsApplyingToPost(photo, others: Self.photos(mates)))
         // 開いたときの欄は `EditPhotoChanges.Fields(opening:)`（閉じるときの「変えたか」と同じ起点）。
-        // 投稿の形は「公開する」だけ入れて開く（`EditPhotoChanges.Fields(opening:posting:)`）
+        // 投稿の形は公開だけ選んで開く（`EditPhotoChanges.Fields(opening:posting:)`）
         let opened = EditPhotoChanges.Fields(opening: photo, posting: posting)
         _title = State(initialValue: opened.title)
         _caption = State(initialValue: opened.caption)
@@ -247,152 +249,142 @@ struct EditPhotoView: View {
         .onDisappear { cancelReading() }
     }
 
-    /// 欄の並び（写真 → 知らせ → 投稿への反映 → 題と説明 → 撮影地 → 曲 → 公開）
+    /// 欄の並び。**順番も形も新規投稿（`UploadView.formScroll`）と同じ**（2026-12-28・板 EditPhoto）:
+    /// 撮影地 → 題 → 説明 → 元の写真 → 曲、公開範囲、カテゴリの札 → タグ。編集だけの物は、写真と知らせを先頭に、
+    /// 「まとめて直す」をその下（書き始める前に決める）、撮影日を説明の下に置く。
+    /// 前は `Form` の節に分かれ、題が先頭で、カテゴリのチップと公開の入切が別の形で並んでいた
     private var form: some View {
-        Form {
-            // v2 の板 EditPhoto（2026-10-14）: 左に 112×140 の写真、右に線のボタン2つ（44）と一言
-            Section {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
                 photoHeader
-            }
-            .listRowBackground(Color.clear)
-
-            // 「ストーリーから作った写真」（2026-11-11 判断・`StoryPhotoLink`）。黒地なので真鍮。
-            // 編集の画面は詳細かストーリーの札から来るので、ここは文字だけ（開く口は詳細の行）
-            if photo.sourceStoryId != nil {
-                Section {
-                    Text(StoryPhotoLink.madeFromStory)
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(WebTheme.accent)
-                        .accessibilityIdentifier("editPhoto.storySource")
-                }
-                .listRowBackground(Color.clear)
-            }
-
-            // 差し替え・色の編集の知らせは**写真のすぐ下**（押した操作の隣）。2026-10-11 判断:
-            // フォームのいちばん下だと、上で押した結果が画面の外に出て見えなかった
-            if let message {
-                Section {
-                    Text(message).font(.callout)
-                        .foregroundStyle(messageIsError ? WebTheme.danger : WebTheme.faint)
-                    // 色の差し替えが失敗した・止まった回は、最後の調整内容から開き直せる
-                    if let retry = recolorRetry {
-                        Button {
-                            recolorSource = RecolorSource(data: retry.source, recipe: retry.recipe)
-                        } label: {
-                            Label(L("もう一度", "Try again"), systemImage: "arrow.clockwise")
-                        }
-                        .disabled(isBusy)
-                        .accessibilityHint(L("最後に調整した内容から、色の編集を開き直します",
-                                             "Reopens the color editor with your last adjustments"))
-                        .accessibilityIdentifier("editPhoto.recolorRetry")
-                    }
-                }
-                .listRowBackground(Color.clear)
-            }
-
-            postSection
-
-            // 題・説明は板の欄（上に 12pt の名前・`JPField`）
-            Section {
-                JPField(L("題", "Title")) {
-                    // 題は投稿の画面と同じ上限で止める（超えたぶんはサーバーが黙って切る）
-                    JPTextField("", text: $title)
-                        .onChange(of: title) { old, value in
-                            let kept = PostLimits.limited(old: old, new: value, limit: PostLimits.title)
-                            if kept != value { title = kept }
-                        }
-                }
-                .accessibilityIdentifier("editPhoto.title")
-                JPField(L("説明", "Description"), multiline: true) {
-                    // 🔴 **説明は欄で止めない**（Web の `/user/edit` と同じ）。送る形で上限が変わり、
-                    // 全体を 2000 で切ると英語の説明がある写真で後ろの段落が消えた。超えていれば
-                    // 保存の前に知らせる（`LocalizedEdit.descriptionOverLimit`）
-                    JPTextField("", text: $caption, axis: .vertical)
-                        .lineLimit(3...8)
-                }
-                .accessibilityIdentifier("editPhoto.caption")
+                notices
+                postSection
+                placeFields
+                textFields
                 dateField
-            }
-            // 行の余白はほかの節のまま（`jpFormRow` で消すと、この節だけ欄が左右に広がって端が揃わない）。
-            // 欄の間の区切り線は消す（板は線なし）
-            .listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
-
-            Section {
-                // 撮影地の名前（欄の上・板と同じ 12pt）。候補の行が下に続くので、欄と同じ行には包まない
-                Text(L("撮影地", "Place"))
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(WebTheme.text2)
-                    .listRowSeparator(.hidden)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityIdentifier("editPhoto.placeLabel")
-                // **候補から選べるようにする**（投稿画面と同じ）。
-                // ただの入力欄だと座標が付かず、直した瞬間に
-                // サーバーが `geoApprox` の座標を消す＝地図から消える。
-                // アプリには戻す口が無かった（Web の `/user/edit` にはある）
-                // 欄は投稿画面と同じ枠（2026-11-14 判断・前回の点検の残り。板 EditPhoto も 48pt の枠の欄）。
-                // 前は撮影地だけ枠の無い行で、住所の文字列が地の上の灰の字に見えて切れていた
-                PlaceSearchField(location: $location, coords: $pickedCoords, boxed: true)
+                // 「この写真を見て撮影」の元の写真（付いている写真だけ）。外すだけ（付け直しは投稿の画面から）
+                if InspiredBy.isAttached(photo) {
+                    inspiredSection.viewTypeBoundary()
+                }
+                settingsCard.viewTypeBoundary()
                 TagField(tagsText: $tagsText)
-                CategoryField(category: $category)
             }
-            .listRowBackground(Color.clear)
+            .padding(16)
+            .viewTypeBoundary()
+        }
+        .scrollDismissesKeyboard(.interactively)
+    }
 
-            songSection
-
-            // v2 の板 EditPhoto: 「公開する」と「誰に見せるか」を1枚の札（surface-1）に。
-            // 説明は行の中の 12 の text-3（以前は節の下の注記）
-            Section {
-                // **軌道は暗い真鍮**（`JPToggleRow`）。既定の tint（白）だと入か切かが見えない
-                JPToggleRow(title: L("公開する", "Public"),
-                            detail: L("非公開にすると、サイトの一覧と個別ページから消えます（反映まで数分）。", "Making it private removes it from the site within a few minutes."),
-                            isOn: $published)
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(WebTheme.card)
-                // 誰に見せるか。**公開しているときだけ**出す
-                // （非公開は誰にも見えないので絞りようが無い）。
-                // 知らない値が入っている写真では出さない——上書きで広げないため
-                if published && audienceKnown {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Picker(L("誰に見せるか", "Who can see it"), selection: $audience) {
-                            ForEach(Audience.allCases) { choice in
-                                Text(choice.label).tag(choice)
-                            }
-                        }
-                        .font(.subheadline)
-                        .tint(WebTheme.text2)
-                        Text(audience.photoNote)
-                            .font(JPFont.caption)
-                            .foregroundStyle(WebTheme.text3)
-                            .fixedSize(horizontal: false, vertical: true)
+    /// 写真のすぐ下の知らせ
+    @ViewBuilder
+    private var notices: some View {
+        // 「ストーリーから作った写真」（2026-11-11 判断・`StoryPhotoLink`）。黒地なので真鍮。
+        // 編集の画面は詳細かストーリーの札から来るので、ここは文字だけ（開く口は詳細の行）
+        if photo.sourceStoryId != nil {
+            Text(StoryPhotoLink.madeFromStory)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(WebTheme.accent)
+                .accessibilityIdentifier("editPhoto.storySource")
+        }
+        // 差し替え・色の編集の知らせは**写真のすぐ下**（押した操作の隣）。2026-10-11 判断:
+        // 欄のいちばん下だと、上で押した結果が画面の外に出て見えなかった
+        if let message {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(message).font(.callout)
+                    .foregroundStyle(messageIsError ? WebTheme.danger : WebTheme.faint)
+                    .fixedSize(horizontal: false, vertical: true)
+                // 色の差し替えが失敗した・止まった回は、最後の調整内容から開き直せる
+                if let retry = recolorRetry {
+                    Button {
+                        recolorSource = RecolorSource(data: retry.source, recipe: retry.recipe)
+                    } label: {
+                        Label(L("もう一度", "Try again"), systemImage: "arrow.clockwise")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(WebTheme.accent)
+                            .frame(minHeight: WebTheme.minTapTarget)
+                            .contentShape(Rectangle())
                     }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, JPSpace.s)
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(WebTheme.card)
-                    .accessibilityIdentifier("editPhoto.audience")
+                    .buttonStyle(.plain)
+                    .disabled(isBusy)
+                    .accessibilityHint(L("最後に調整した内容から、色の編集を開き直します",
+                                         "Reopens the color editor with your last adjustments"))
+                    .accessibilityIdentifier("editPhoto.recolorRetry")
                 }
             }
+        }
+    }
 
-            if published && audienceKnown && audience == .closeFriends {
-                Section {
-                    if audience == .closeFriends {
-                        NavigationLink {
-                            CloseFriendsView()
-                        } label: {
-                            Label(L("親しい友達を選ぶ", "Pick close friends"), systemImage: "star")
-                                .font(.subheadline)
-                        }
-                        // 保存・差し替えの最中は先へ進ませない（右上の「閉じる」と同じ）
+    /// 撮影地。**候補から選べるようにする**（投稿画面と同じ）。ただの入力欄だと座標が付かず、直した瞬間に
+    /// サーバーが `geoApprox` の座標を消す＝地図から消える。欄は題・説明と同じ枠
+    private var placeFields: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(L("撮影地", "Place"))
+                .font(.caption.weight(.medium))
+                .foregroundStyle(WebTheme.text2)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("editPhoto.placeLabel")
+            PlaceSearchField(location: $location, coords: $pickedCoords, boxed: true)
+        }
+    }
+
+    /// 題と説明（欄の上に 12pt の名前・`JPField`）。見本の字も投稿の画面と同じ
+    @ViewBuilder
+    private var textFields: some View {
+        JPField(L("題", "Title")) {
+            // 題は投稿の画面と同じ上限で止める（超えたぶんはサーバーが黙って切る）
+            JPTextField(L("例: 高屋神社の雲海", "e.g. Sea of clouds at Takaya"), text: $title)
+                .onChange(of: title) { old, value in
+                    let kept = PostLimits.limited(old: old, new: value, limit: PostLimits.title)
+                    if kept != value { title = kept }
+                }
+        }
+        .accessibilityIdentifier("editPhoto.title")
+        JPField(L("説明", "Description"), multiline: true) {
+            // 🔴 **説明は欄で止めない**（Web の `/user/edit` と同じ）。送る形で上限が変わり、
+            // 全体を 2000 で切ると英語の説明がある写真で後ろの段落が消えた。超えていれば
+            // 保存の前に知らせる（`LocalizedEdit.descriptionOverLimit`）
+            JPTextField(L("どんな写真ですか", "What is this photo about?"), text: $caption, axis: .vertical)
+                .lineLimit(3...8)
+        }
+        .accessibilityIdentifier("editPhoto.caption")
+    }
+
+    /// 曲、公開範囲、カテゴリの札（投稿の「詳しい設定」の中と同じ行・`PostSettingRows`）。
+    /// 編集では畳まない——直しに来た人が、いまの値をその場で見て変えられるように
+    private var settingsCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            JPCard {
+                SongChoiceRow(song: $song) { showSongPicker = true }
+                    .disabled(isBusy)
+                    .accessibilityIdentifier("editPhoto.song")
+                JPCardDivider()
+                PostVisibilityRow(published: published, audience: audience, audienceKnown: audienceKnown) { choice in
+                    published = choice.published
+                    if let picked = choice.audience { audience = picked }
+                }
+                .disabled(isBusy)
+                .accessibilityIdentifier("editPhoto.audience")
+                if published && audienceKnown && audience == .closeFriends {
+                    JPCardDivider()
+                    // 保存・差し替えの最中は先へ進ませない（右上の「閉じる」と同じ）
+                    PostCloseFriendsRow()
                         .disabled(isBusy)
-                    }
                 }
-                .listRowBackground(Color.clear)
+                JPCardDivider()
+                PostCategoryRow(category: $category, swipe: leave == .now ? .close : .hold)
+                    .disabled(isBusy)
+                    .accessibilityIdentifier("editPhoto.category")
             }
-
-            // 「この写真を見て撮影」の元の写真（付いている写真だけ）。外すだけ（付け直しは投稿の画面から）
-            if InspiredBy.isAttached(photo) {
-                inspiredSection
+            // 付けた曲は試し聴きできる形で出す
+            if let song { SongRow(song: song) }
+            if let note = EditPhotoChanges.visibilityNote(openedPublished: photo.published != false, published: published,
+                                                          audience: audienceKnown ? audience : nil) {
+                Text(note)
+                    .font(.caption)
+                    .foregroundStyle(WebTheme.text3)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 4)
+                    .accessibilityIdentifier("editPhoto.audienceNote")
             }
         }
     }
@@ -461,11 +453,7 @@ struct EditPhotoView: View {
     @ViewBuilder
     private var postSection: some View {
         if mates != .none {
-            Section {
-                postRow
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(WebTheme.card)
-            }
+            JPCard { postRow }
         }
     }
 
@@ -622,67 +610,68 @@ struct EditPhotoView: View {
         }
     }
 
-    /// 曲（投稿の画面と同じ行と、試し聴きできる形）
-    private var songSection: some View {
-        Section {
-            SongChoiceRow(song: $song) { showSongPicker = true }
-                .disabled(isBusy)
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(WebTheme.card)
-                .accessibilityIdentifier("editPhoto.song")
-            if let song {
-                SongRow(song: song)
-                    .listRowBackground(Color.clear)
+    /// 元の写真の札（板 EditPhoto: 小さな絵 44・題と一言・外す）。**外すは保存で効く**（ほかの欄と同じ）——
+    /// 押した時点では送らず、文言と印で「保存すると外れます」と言う。色だけで状態を言わない（行の字が変わる）
+    private var inspiredSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            JPCard {
+                HStack(spacing: 12) {
+                    inspiredThumb
+                    JPRowText(title: L("この写真を見て撮影", "Inspired by"),
+                              detail: removeInspired
+                                  ? L("保存すると、元の写真が外れます", "The original photo will be removed when you save")
+                                  : L("元の写真が付いています", "An original photo is attached"))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button {
+                        removeInspired.toggle()
+                    } label: {
+                        // 黒地の上の文字ボタン（板: 小さな文字ボタンも当たりは 44）。外すは危険ではないので赤にしない
+                        Text(removeInspired ? L("元に戻す", "Undo") : L("外す", "Remove"))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(WebTheme.accent)
+                            .frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(isBusy)
+                    .accessibilityHint(removeInspired
+                                       ? L("元の写真を付けたままにします", "Keeps the original photo attached")
+                                       : L("保存すると、この写真から元の写真へのつながりを外します",
+                                           "Removes the link to the original photo when you save"))
+                    .accessibilityIdentifier("editPhoto.inspiredRemove")
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .accessibilityElement(children: .contain)
             }
+            Text(L("外すと、写真のページから「この写真を見て撮影」の行が消えます（サイトは反映まで数分）。ここでは付け直せません。",
+                   "Removing it takes the “Inspired by” line off the photo page (the site updates within a few minutes). It can't be re-attached here."))
+                .font(.caption)
+                .foregroundStyle(WebTheme.text3)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 4)
+        }
+        .task {
+            guard inspiredThumbURL == nil else { return }
+            inspiredThumbURL = try? await environment.photos.inspiredSource(photoId: photo.id)?.thumbURL
         }
     }
 
-    /// 元の写真の節。**外すは保存で効く**（ほかの欄と同じ）——押した時点では送らず、文言と印で
-    /// 「保存すると外れます」と言う。色だけで状態を言わない（行の字と記号が変わる）
-    private var inspiredSection: some View {
-        Section {
-            HStack(spacing: 12) {
+    /// 付けた元の写真の小さな絵。読めない間と見られなくなった写真は、同じ大きさの枠につながりの印
+    private var inspiredThumb: some View {
+        ZStack {
+            WebTheme.surface3
+            if let inspiredThumbURL {
+                RemoteImage(url: inspiredThumbURL, placeholderSymbol: "link")
+            } else {
                 Image(systemName: "link")
                     .font(.system(size: 17))
                     .foregroundStyle(WebTheme.muted2)
-                    .frame(width: 24)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(L("この写真を見て撮影", "Inspired by"))
-                        .font(.subheadline)
-                        .foregroundStyle(WebTheme.text)
-                    Text(removeInspired
-                         ? L("保存すると、元の写真が外れます", "The original photo will be removed when you save")
-                         : L("元の写真が付いています", "An original photo is attached"))
-                        .font(.caption)
-                        .foregroundStyle(WebTheme.faint)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                Button {
-                    removeInspired.toggle()
-                } label: {
-                    // 黒地の上の文字ボタン（板: 小さな文字ボタンも当たりは 44）。外すは危険ではないので赤にしない
-                    Text(removeInspired ? L("元に戻す", "Undo") : L("外す", "Remove"))
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(WebTheme.accent)
-                        .frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .disabled(isBusy)
-                .accessibilityHint(removeInspired
-                                   ? L("元の写真を付けたままにします", "Keeps the original photo attached")
-                                   : L("保存すると、この写真から元の写真へのつながりを外します",
-                                       "Removes the link to the original photo when you save"))
-                .accessibilityIdentifier("editPhoto.inspiredRemove")
             }
-            .accessibilityElement(children: .contain)
-        } footer: {
-            Text(L("外すと、写真のページから「この写真を見て撮影」の行が消えます（サイトは反映まで数分）。ここでは付け直せません。",
-                   "Removing it takes the “Inspired by” line off the photo page (the site updates within a few minutes). It can't be re-attached here."))
         }
-        .listRowBackground(Color.clear)
+        .frame(width: 44, height: 44)
+        .clipShape(RoundedRectangle(cornerRadius: JPRadius.s))
+        .accessibilityHidden(true)
     }
 
     /// 閉じるときの確認の言葉（投稿の形で公開を選んでいる間は投稿の言葉）
@@ -1041,6 +1030,11 @@ extension EditPhotoView {
             ("body", V.Body.self),
             ("editor", D.type { (v: V) in v.editor }),
             ("form", D.type { (v: V) in v.form }),
+            ("notices", D.type { (v: V) in v.notices }),
+            ("placeFields", D.type { (v: V) in v.placeFields }),
+            ("textFields", D.type { (v: V) in v.textFields }),
+            ("settingsCard", D.type { (v: V) in v.settingsCard }),
+            ("inspiredThumb", D.type { (v: V) in v.inspiredThumb }),
             ("photoHeader", D.type { (v: V) in v.photoHeader }),
             ("postSection", D.type { (v: V) in v.postSection }),
             ("postRow", D.type { (v: V) in v.postRow }),
@@ -1048,7 +1042,6 @@ extension EditPhotoView {
             ("busyLine", D.type { (v: V, a: String) in v.busyLine(a) }),
             ("saveButton", D.type { (v: V) in v.saveButton }),
             ("dateField", D.type { (v: V) in v.dateField }),
-            ("songSection", D.type { (v: V) in v.songSection }),
             ("inspiredSection", D.type { (v: V) in v.inspiredSection }),
         ]
     }

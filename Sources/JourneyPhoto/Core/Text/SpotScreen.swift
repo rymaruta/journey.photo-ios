@@ -50,9 +50,9 @@ enum SpotScreen {
     static let heroFallbackRatio: Double = 1.5
 
     /// 頭の写真の枠の高さ。幅は画面いっぱい、高さは写真の形どおり（2026-12-27 owner 承認: 切らずに全体を見せる）
-    static func heroHeight(width: Double, ratio: Double?) -> Double {
+    static func heroHeight(width: Double, ratio: Double?, maxHeight: Double = heroMaxHeight) -> Double {
         guard width.isFinite, width > 0 else { return 0 }
-        return min(heroMaxHeight, width / (LenientPhotoRatio(ratio).value ?? heroFallbackRatio))
+        return min(maxHeight, width / (LenientPhotoRatio(ratio).value ?? heroFallbackRatio))
     }
 
     /// 「1/10」。**数えた数だけ**（紐づいた公開写真の枚数そのもの）。

@@ -194,10 +194,29 @@ final class LightForecastTests: XCTestCase {
         let week = LightForecastText.week(p, now: noon)
         XCTAssertEqual(week.map(\.id), ["2026-10-09", "2026-10-11"])
         XCTAssertEqual(week[0].title, "今日")
-        XCTAssertEqual(week[0].items.first?.event, "日の出 5:42")
-        XCTAssertEqual(week[0].items.first?.outlook, "朝焼け 見えそう\u{2002}晴れ")
-        XCTAssertEqual(week[0].items[2].outlook, "夜景 予報なし")
-        XCTAssertEqual(week[1].title, "10月11日（日）")
+        // 列がずれないように、どの日もマスは3つ（朝焼け、夕焼け、夜景）
+        for line in week { XCTAssertEqual(line.cells.map(\.moment), LightForecastText.Moment.allCases) }
+        let morningCell = week[0].cells[0], nightCell = week[0].cells[2]
+        XCTAssertEqual(morningCell.clock, "5:42")
+        XCTAssertEqual(morningCell.word, "見えそう")
+        XCTAssertEqual(morningCell.spoken(day: week[0].title), "今日、朝焼け、見えそう、晴れ、日の出 5:42")
+        XCTAssertNil(nightCell.outlook)
+        XCTAssertEqual(nightCell.word, "予報なし")
+        XCTAssertEqual(week[1].title, "日曜")
+        XCTAssertEqual(week[1].cells[2].word, "難しそう")
+    }
+
+    /// 見込みの3つは、色を見なくても分かる（言葉と印の形がどれも違う）
+    func testChanceLooksDifferByShapeAndWord() async {
+        let chances: [LightForecast.Chance] = [.high, .mid, .low]
+        XCTAssertEqual(chances.map { LightForecastStyle.look($0) }, [.filled, .outlined, .quiet])
+        XCTAssertEqual(Set(chances.map { LightForecastStyle.look($0).symbol }).count, 3)
+        XCTAssertEqual(Set(chances.map(LightForecastText.chanceWord)).count, 3)
+        // 予報の無い所を「見えそう」の印で飾らない
+        XCTAssertEqual(LightForecastStyle.look(nil), .quiet)
+        // 天気の印も4つとも違う形
+        let weathers: [LightForecast.Weather] = [.clear, .partlyCloudy, .cloudy, .rain]
+        XCTAssertEqual(Set(weathers.map(LightForecastText.weatherSymbol)).count, 4)
     }
 
     func testShortClockAndDayWords() async {

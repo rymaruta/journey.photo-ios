@@ -16,7 +16,8 @@ import SwiftUI
 /// - **Apple Weather の印と法的な出典**（Apple が表示を求めている）。一覧の頭に、印（白）と出典のリンク（真鍮・外へ出るリンク）。
 ///   2026-11-25 に注記の下の字のリンクから移した（審査 5.2.5・`attributionRow`）
 /// - 札を押すと、その場所の7日（朝焼け・夕焼け・夜景）を札の中に開く（応答は7日ぶん持っている）。
-///   開閉の印（› 閉じている / ⌄ 開いている）を右端に置く（2026-10-11・押せると分からなかった）
+///   開閉の印（⌄ 閉じている / ⌃ 開いている）を右端に置く（2026-10-11・押せると分からなかった）。
+///   7日は表（`LightWeekTable`・2026-12-28）
 /// - 開いた中に「スポットを見る」（撮影スポットの頁）と「経路」（`SpotRouteView`）の行（2026-10-11・
 ///   以前は週の予報が開くだけの行き止まりだった）。撮影スポットは索引から slug で引く（`LightForecastText.spot`）
 /// - 空のとき（行きたい場所が無い／撮影スポットが無い）・読めなかったとき（Pro でない・予報を読めない・圏外）
@@ -28,7 +29,7 @@ import SwiftUI
 ///
 /// **v2（2026-10-14・板 LightAlert）**: 眉ラベルは真鍮＋消えていく線（`JPEyebrowLine`）。札は v2 の札の地
 /// （`WebTheme.card`）・角 14・内側 12、場所の名前は明朝（段の下限 18）、2行目に「いつ · 天気」（13・text-2・
-/// 等幅の数字）、3行目に見込みの札（見込み「高」は真鍮の塗りに墨、ほかは線）。開いた中の2つは
+/// 等幅の数字）、3行目に見込みの札（3つの見た目・`LightForecastStyle.Look`）。開いた中の2つは
 /// 「撮影スポットを見る」（白 8% のカプセル）と「経路」。2026-12-23 から「経路」もアプリの中の画面を開くので、
 /// 外へ出る印（真鍮の線と ↗）をやめて同じカプセルにした。空・読めないは土台の
 /// 状態の型（`EmptyState`・`ErrorBanner`）
@@ -116,6 +117,13 @@ struct LightForecastView: View {
         // 開いて出すものがあるときだけ開ける（週の予報か、スポットへの行）
         let opens = !week.isEmpty || spot != nil
         return VStack(alignment: .leading, spacing: 12) {
+            // 縁の色だけでは意味が伝わらないので、言葉でも言う（読み上げは札の名前に入れてある）
+            if card.isBest {
+                Text(eyebrow: LightForecastText.bestEyebrow)
+                    .jpEyebrow()
+                    .foregroundStyle(WebTheme.accent)
+                    .accessibilityHidden(true)
+            }
             Button {
                 guard opens else { return }
                 if isOpen { expanded.remove(card.id) } else { expanded.insert(card.id) }
@@ -134,13 +142,13 @@ struct LightForecastView: View {
                             .foregroundStyle(WebTheme.text2)
                             .fixedSize(horizontal: false, vertical: true)
                         if !card.kind.isEmpty {
-                            chanceChip(card.kind, high: card.chance == .high)
+                            chanceChip(card.kind, look: LightForecastStyle.look(card.chance))
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     // 開閉の印（形で見せる・色だけにしない）。開けない札には置かない
                     if opens {
-                        Image(systemName: isOpen ? "chevron.down" : "chevron.right")
+                        Image(systemName: isOpen ? "chevron.up" : "chevron.down")
                             .font(.footnote.weight(.semibold))
                             .foregroundStyle(WebTheme.text3)
                             .frame(width: 14)
@@ -175,17 +183,19 @@ struct LightForecastView: View {
         )
     }
 
-    /// 見込みの札（板 v2 の `.k`: 12 semibold・角丸 9）。**「高」は真鍮の塗りに墨、ほかは白 14% の線に text-2**。
-    /// 色だけで伝えない——札の字そのものが「見込み高」と言う
-    private func chanceChip(_ text: String, high: Bool) -> some View {
+    /// 見込みの札（板 LightForecast: 高さ 22・12 semibold）。見た目は3つ（`LightForecastStyle.Look`）:
+    /// 見えそうは真鍮の塗りに墨、五分五分は真鍮の線、難しそうは灰の線。色だけで伝えない——字そのものが見込みを言う
+    private func chanceChip(_ text: String, look: LightForecastStyle.Look) -> some View {
         Text(text)
             .font(JPFont.caption.weight(.semibold))
-            .foregroundStyle(high ? WebTheme.accentText : WebTheme.text2)
+            .foregroundStyle(look == .filled ? WebTheme.accentText : look == .outlined ? WebTheme.accent : WebTheme.text2)
             .lineLimit(1)
             .padding(.horizontal, JPSpace.xs)
-            .padding(.vertical, 1)
-            .background(high ? WebTheme.accent : Color.clear, in: Capsule())
-            .overlay(Capsule().strokeBorder(high ? Color.clear : WebTheme.line, lineWidth: JPStroke.hairline))
+            .frame(minHeight: 22)
+            .background(look == .filled ? WebTheme.accent : Color.clear, in: Capsule())
+            .overlay(Capsule().strokeBorder(look == .filled ? Color.clear
+                                            : look == .outlined ? WebTheme.accent.opacity(0.55) : WebTheme.line,
+                                            lineWidth: JPStroke.hairline))
             .padding(.top, 2)
     }
 
@@ -244,30 +254,11 @@ struct LightForecastView: View {
             .contentShape(Capsule())
     }
 
-    /// 札の中に開く7日（日ごとに 朝焼け・夕焼け・夜景）
+    /// 札の中に開く1週間の表（板 LightForecast）: 行が日、列が朝焼け、夕焼け、夜景
     private func weekView(_ week: [LightForecastText.DayLine]) -> some View {
-        VStack(alignment: .leading, spacing: JPSpace.s) {
+        VStack(alignment: .leading, spacing: 0) {
             JPCardDivider()
-            ForEach(week) { day in
-                VStack(alignment: .leading, spacing: JPSpace.xxs) {
-                    Text(day.title)
-                        .font(JPFont.footnote.weight(.semibold))
-                        .foregroundStyle(WebTheme.text)
-                    ForEach(Array(day.items.enumerated()), id: \.offset) { _, item in
-                        HStack(alignment: .firstTextBaseline, spacing: JPSpace.xs) {
-                            Text(item.event)
-                                .font(JPFont.meta)
-                                .foregroundStyle(WebTheme.text3)
-                                .frame(minWidth: 110, alignment: .leading)
-                            Text(item.outlook)
-                                .font(item.chance == .high ? JPFont.caption.weight(.semibold) : JPFont.caption)
-                                .foregroundStyle(item.chance == .high ? WebTheme.text : WebTheme.text2)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        .accessibilityElement(children: .combine)
-                    }
-                }
-            }
+            LightWeekTable(week: week).padding(.top, 10)
         }
     }
 
@@ -402,6 +393,123 @@ struct LightForecastView: View {
     }
 }
 
+/// 1週間の予報の表（板 LightForecast）。1マスは2段で、上に天気の印と時刻、下に見込み。
+///
+/// 前は日ごとに3行ずつ縦に続き、7日で 21 行になって見比べられなかった。
+/// **アクセシビリティの大きな文字では表にしない**（3列に入る幅が無い）——日の下に時間帯を1行ずつ並べる
+struct LightWeekTable: View {
+    let week: [LightForecastText.DayLine]
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        if typeSize.isAccessibilitySize {
+            stacked
+        } else {
+            table
+        }
+    }
+
+    private var table: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .bottom, spacing: JPSpace.xs) {
+                Color.clear.frame(width: LightForecastStyle.dayColumn, height: 1)
+                ForEach(LightForecastText.Moment.allCases, id: \.rawValue) { moment in
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(moment.word)
+                            .font(JPFont.footnote.weight(.semibold))
+                            .foregroundStyle(WebTheme.text)
+                        Text(moment.eventWord)
+                            .font(JPFont.caption)
+                            .foregroundStyle(WebTheme.text3)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .padding(.bottom, JPSpace.xs)
+            // 見出しは、マスごとの読み上げに入れてある（`Cell.spoken`）
+            .accessibilityHidden(true)
+            ForEach(week) { day in
+                Rectangle().fill(WebTheme.hairline).frame(height: JPStroke.hairline)
+                HStack(spacing: JPSpace.xs) {
+                    dayTitle(day.title)
+                        .frame(width: LightForecastStyle.dayColumn, alignment: .leading)
+                    ForEach(day.cells) { cell in
+                        VStack(alignment: .leading, spacing: 2) {
+                            clockLine(cell)
+                            chanceLine(cell)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(cell.spoken(day: day.title))
+                    }
+                }
+                .padding(.vertical, 6)
+                .frame(minHeight: LightForecastStyle.rowHeight)
+            }
+        }
+    }
+
+    private var stacked: some View {
+        VStack(alignment: .leading, spacing: JPSpace.s) {
+            ForEach(week) { day in
+                VStack(alignment: .leading, spacing: JPSpace.xs) {
+                    dayTitle(day.title)
+                    ForEach(day.cells) { cell in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(cell.moment.word)
+                                .font(JPFont.footnote.weight(.semibold))
+                                .foregroundStyle(WebTheme.text)
+                            clockLine(cell)
+                            chanceLine(cell)
+                        }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(cell.spoken(day: day.title))
+                    }
+                }
+            }
+        }
+    }
+
+    private func dayTitle(_ text: String) -> some View {
+        Text(text)
+            .font(JPFont.footnote.weight(.semibold))
+            .foregroundStyle(WebTheme.text)
+            .accessibilityHidden(true)
+    }
+
+    /// 天気の印と時刻。どちらかが無くても、下の見込みの左端はそろう
+    private func clockLine(_ cell: LightForecastText.DayLine.Cell) -> some View {
+        HStack(spacing: JPSpace.xxs) {
+            if let outlook = cell.outlook {
+                Image(systemName: LightForecastText.weatherSymbol(outlook.weather))
+                    .jpSystemFont(12, relativeTo: .caption)
+                    .frame(minWidth: 16)
+            }
+            Text(cell.clock ?? "\u{2014}")
+                .font(JPFont.caption.monospacedDigit())
+        }
+        .foregroundStyle(cell.outlook == nil ? WebTheme.text3 : WebTheme.text2)
+    }
+
+    /// 見込み。塗った丸、半分の丸、輪の3つの形と、言葉で分ける。予報の無いマスは言葉だけ
+    private func chanceLine(_ cell: LightForecastText.DayLine.Cell) -> some View {
+        let look = LightForecastStyle.look(cell.outlook?.chance)
+        return HStack(spacing: JPSpace.xxs) {
+            if cell.outlook != nil {
+                Image(systemName: look.symbol)
+                    .jpSystemFont(12, relativeTo: .caption)
+                    .foregroundStyle(look == .quiet ? WebTheme.text3 : WebTheme.accent)
+                    .frame(minWidth: 16)
+            }
+            Text(cell.word)
+                .font(look == .filled ? JPFont.caption.weight(.semibold) : JPFont.caption)
+                .foregroundStyle(look == .filled ? WebTheme.text : look == .outlined ? WebTheme.text2 : WebTheme.text3)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
 /// 光と天気の知らせの見た目（v2 の板 LightAlert・2026-10-14）。テストで見張る
 enum LightForecastStyle {
     /// 札と札の間（板: 10。物差しの 8 と 12 の間なので 12 に寄せた）
@@ -410,6 +518,32 @@ enum LightForecastStyle {
     static let bestBorder: CGFloat = 1.5
     /// 「経路 ↗」の最小の幅（板: 96）
     static let directionsMinWidth: CGFloat = 96
+    /// 1週間の表の、日の列の幅と行の高さ（板: 64・48）
+    static let dayColumn: CGFloat = 64
+    static let rowHeight: CGFloat = 48
+
+    /// 見込みの3つの見た目（札は塗りと線、表は丸の形）。**色だけで分けない**
+    enum Look: CaseIterable {
+        case filled, outlined, quiet
+
+        /// 表のマスの印（SF Symbols）
+        var symbol: String {
+            switch self {
+            case .filled: return "circle.fill"
+            case .outlined: return "circle.lefthalf.filled"
+            case .quiet: return "circle"
+            }
+        }
+    }
+
+    /// 見込みから見た目を決める。予報の無い所（nil）は控えめに
+    static func look(_ chance: LightForecast.Chance?) -> Look {
+        switch chance {
+        case .high?: return .filled
+        case .mid?: return .outlined
+        case .low?, nil: return .quiet
+        }
+    }
 
     /// 札の2行目「明日 · 日の出 5:42 · 晴れ」（v1 は天気を右上に分けていた）。予報の無い場所は「… · 予報なし」
     static func whenLine(_ card: LightForecastText.Card) -> String {

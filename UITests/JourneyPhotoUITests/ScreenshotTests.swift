@@ -1710,7 +1710,7 @@ final class ScreenshotTests: JPUITestCase {
             Thread.sleep(forTimeInterval: 1)
         }
         XCTAssertTrue(datePicker.exists || dateSet.exists, "撮影日が日付ピッカーでない")
-        // 撮影地は撮影日より下。一覧は画面の外の行を作らないので、見えるまで送ってから確かめる（run 407）
+        // 撮影地は題より上（投稿の画面と同じ並び・2026-12-28）。送ったあとでも、欄の名前は画面の木に残る
         let placeLabel = app.descendants(matching: .any).matching(identifier: "editPhoto.placeLabel").firstMatch
         for _ in 0..<3 where !placeLabel.exists {
             app.swipeUp()

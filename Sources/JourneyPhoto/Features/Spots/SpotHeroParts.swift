@@ -7,16 +7,18 @@ import SwiftUI
 struct SpotHeroFrame: Layout {
     /// 写真の縦横比（幅 ÷ 高さ）。分からなければ nil（3 対 2 の枠）
     var ratio: Double?
+    /// 高さの上限（観光スポットの頁の頭は `SpotScreen.heroMaxHeight`、会話の札はもっと低い）
+    var maxHeight: Double = SpotScreen.heroMaxHeight
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = Self.width(proposed: proposal.width.map { Double($0) }, ratio: ratio)
-        return CGSize(width: width, height: SpotScreen.heroHeight(width: width, ratio: ratio))
+        let width = Self.width(proposed: proposal.width.map { Double($0) }, ratio: ratio, maxHeight: maxHeight)
+        return CGSize(width: width, height: SpotScreen.heroHeight(width: width, ratio: ratio, maxHeight: maxHeight))
     }
 
     /// 枠の幅。置く場所の幅のとおり。幅の決まっていない提案（ちょうどよい大きさを聞かれた回）には、上限の高さに合う幅を返す
-    static func width(proposed: Double?, ratio: Double?) -> Double {
+    static func width(proposed: Double?, ratio: Double?, maxHeight: Double = SpotScreen.heroMaxHeight) -> Double {
         if let proposed, proposed.isFinite { return max(0, proposed) }
-        return SpotScreen.heroMaxHeight * (LenientPhotoRatio(ratio).value ?? SpotScreen.heroFallbackRatio)
+        return maxHeight * (LenientPhotoRatio(ratio).value ?? SpotScreen.heroFallbackRatio)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {

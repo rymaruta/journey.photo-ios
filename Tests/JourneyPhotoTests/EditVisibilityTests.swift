@@ -83,4 +83,41 @@ final class EditVisibilityTests: XCTestCase {
         patch.audience = v.audience
         XCTAssertTrue(patch.isEmpty)
     }
+
+    // MARK: - 公開範囲の行（投稿と写真の編集で同じ・`PostVisibilityRow`）
+
+    /// 選べることを減らさない: 全体、フォロワー、親しい友達、非公開。知らない公開範囲の写真では、範囲を広げさせない
+    func testVisibilityChoices() async {
+        let known = PostVisibilityChoice.all(audienceKnown: true)
+        XCTAssertEqual(known.map(\.audience), [.everyone, .followers, .closeFriends, nil])
+        XCTAssertEqual(known.map(\.published), [true, true, true, false])
+        let unknown = PostVisibilityChoice.all(audienceKnown: false)
+        XCTAssertEqual(unknown.map(\.published), [true, false])
+        XCTAssertEqual(unknown.map(\.audience), [nil, nil], "知らない公開範囲を上書きさせている")
+        for list in [known, unknown] {
+            XCTAssertEqual(Set(list.map(\.id)).count, list.count)
+            XCTAssertEqual(Set(list.map(\.label)).count, list.count)
+        }
+        // いま選んでいるものは、必ず並びの中にある（印が付く）
+        for audienceKnown in [true, false] {
+            for published in [true, false] {
+                for audience in Audience.allCases {
+                    let current = PostVisibilityChoice.current(published: published, audience: audience, audienceKnown: audienceKnown)
+                    XCTAssertTrue(PostVisibilityChoice.all(audienceKnown: audienceKnown).contains(current))
+                    XCTAssertEqual(current.published, published)
+                }
+            }
+        }
+    }
+
+    /// 行の下の一言: 出していた写真を非公開にする回だけ、サイトから消えることと時間を言う
+    func testVisibilityNote() async {
+        XCTAssertEqual(EditPhotoChanges.visibilityNote(openedPublished: true, published: true, audience: .followers),
+                       Audience.followers.photoNote)
+        XCTAssertNil(EditPhotoChanges.visibilityNote(openedPublished: true, published: true, audience: nil))
+        let removing = EditPhotoChanges.visibilityNote(openedPublished: true, published: false, audience: .everyone)
+        XCTAssertEqual(removing?.contains(L("消えます", "removes")), true)
+        XCTAssertEqual(EditPhotoChanges.visibilityNote(openedPublished: false, published: false, audience: .everyone),
+                       Audience.privatePhotoNote)
+    }
 }
