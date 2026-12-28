@@ -509,12 +509,15 @@ enum DMText {
     }
 
     /// 吹き出しを前の1通とつなげるか（2026-11-11 案C・付け根の側の上の角も 6 に詰める）。
-    /// 同じ人の続きで5分以内（前の1通に時刻が出ない＝`showsTime` が false）・同じ日・この通に札（ストーリー・写真）が無いとき
-    static func joinsPrevious(current: DMMessage, previous: DMMessage?, calendar: Calendar = .current) -> Bool {
+    /// 同じ人の続きで5分以内（前の1通に時刻が出ない＝`showsTime` が false）・同じ日・この通に札（ストーリー・写真・
+    /// 観光スポット）が無いとき。前の1通が札だけ（観光スポットのリンクだけの通など）ならつなげない——詰める相手の吹き出しが無い
+    static func joinsPrevious(current: DMMessage, previous: DMMessage?, siteBase: URL, calendar: Calendar = .current) -> Bool {
         guard let previous, previous.bubbleText != nil else { return false }
         guard !current.isStoryReply, !current.hasPhoto else { return false }
         if startsDay(current: current, previous: previous, calendar: calendar) { return false }
-        return !showsTime(current: previous, next: current)
+        guard !showsTime(current: previous, next: current) else { return false }
+        return DMSpotShare.parts(of: previous, siteBase: siteBase).text != nil
+            && DMSpotShare.parts(of: current, siteBase: siteBase).spot == nil
     }
 
     /// 終わったストーリーの札・知らせ（会話の破線の札、お知らせの返信の行を押したとき）

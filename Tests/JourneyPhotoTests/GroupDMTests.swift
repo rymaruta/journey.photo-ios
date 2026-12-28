@@ -263,14 +263,15 @@ final class GroupDMTests: XCTestCase {
         }
     }
 
-    func testRowsShowSenderOnceAndTimeAtTheEnd() {
+    func testRowsShowSenderOnceAndTimeAtTheEnd() throws {
+        let site = try XCTUnwrap(URL(string: "https://journey-photo.com"))
         let rows = GroupRows.build([
             msg("e", from: "yu", "2026-11-20T00:00:00.000Z", event: GroupEvent(type: "created")),
             msg("m1", from: "me", mine: true, "2026-11-20T00:01:00.000Z"),
             msg("k1", from: "ken", "2026-11-20T00:02:00.000Z"),
             msg("m2", from: "mio", "2026-11-20T00:03:00.000Z"),
             msg("m3", from: "mio", "2026-11-20T00:03:30.000Z"),
-        ], calendar: Self.utc)
+        ], siteBase: site, calendar: Self.utc)
         XCTAssertEqual(rows.map(\.showsSender), [false, false, true, true, false], "同じ人の続きは2通目から名前を省く")
         XCTAssertNotNil(rows[0].message.groupEvent)
         XCTAssertNotNil(rows[2].time, "次が別の人なら時刻を出す（相手どうしでも分ける）")
@@ -583,6 +584,51 @@ final class GroupDMTests: XCTestCase {
         XCTAssertEqual(named, #"{"name":"金沢"}"#)
     }
 
+    // MARK: - 観光スポットの札（2026-12-28 札 #1108）
+
+    /// サーバーのグループの答え（`groups.ts` の `shapeMessage`）から、1対1と同じ決まりで札と吹き出しの文に分かれる
+    func testSpotLinkInAGroupBecomesTheSameCard() throws {
+        let site = try XCTUnwrap(URL(string: "https://journey-photo.com"))
+        let link = "https://journey-photo.com/spots/kenrokuen"
+        func parts(_ extra: String) throws -> DMSpotShare.Parts {
+            let json = #"{"id":"m1","n":2,"from":"ken","mine":false,"t":"2026-12-28T00:00:00.000Z"\#(extra)}"#
+            return DMSpotShare.parts(of: try JSONDecoder().decode(GroupMessage.self, from: Data(json.utf8)).asDM, siteBase: site)
+        }
+        let spot = DMSpotShare.Parts.Spot(slug: "kenrokuen", link: link)
+        XCTAssertEqual(try parts(#","text":"\#(link)""#), .init(spot: spot, text: nil), "リンクだけの通は札だけ")
+        XCTAssertEqual(try parts(#","text":"ここはどう？\n\#(link)""#), .init(spot: spot, text: "ここはどう？"))
+        XCTAssertEqual(try parts(#","text":"行ける！""#), .init(spot: nil, text: "行ける！"))
+        // 旅行プランの招待のリンクは1対1と同じく文のまま（プランの中身を見せない）
+        let invite = "https://journey-photo.com/t?t=abc"
+        XCTAssertEqual(try parts(#","text":"\#(invite)""#), .init(spot: nil, text: invite))
+        // 写真の通は写真の札があるので、添えた文のリンクは文のまま
+        XCTAssertEqual(try parts(#","text":"\#(link)","photo":{"id":"p1","state":"gone"}"#), .init(spot: nil, text: link))
+        XCTAssertEqual(try parts(#","photo":{"id":"p1","state":"gone"}"#), .init(spot: nil, text: nil))
+        XCTAssertEqual(try parts(#","event":{"type":"created"}"#), .init(spot: nil, text: nil), "真ん中の1行")
+    }
+
+    /// 札と吹き出しはつなげない（札だけの通のすぐ後の吹き出しの上の角が、相手も無いのに詰まっていた）。文の続きは今までどおりつなぐ
+    func testBubblesDoNotJoinASpotCard() throws {
+        let site = try XCTUnwrap(URL(string: "https://journey-photo.com"))
+        let link = "https://journey-photo.com/spots/kenrokuen"
+        func joins(_ first: String, _ second: String) -> Bool? {
+            GroupRows.build([
+                DMMessage(id: "a", from: "ken", mine: false, text: first, t: "2026-12-28T03:00:00.000Z"),
+                DMMessage(id: "b", from: "ken", mine: false, text: second, t: "2026-12-28T03:01:00.000Z"),
+            ], siteBase: site).last?.joinsPrevious
+        }
+        XCTAssertEqual(joins(link, "ここはどう？"), false, "札だけの通の後の吹き出し")
+        XCTAssertEqual(joins("ここはどう？", "これ \(link)"), false, "自分の札が間に入る吹き出し")
+        XCTAssertEqual(joins("これ \(link)", "行きたい"), true, "札の下の文には続けてつなぐ")
+        XCTAssertEqual(joins("行ける！", "楽しみ"), true)
+    }
+
+    /// 札の読み上げは、グループでは誰が送ったかを先に言う（吹き出しの「名前: 文」と同じ形）
+    func testSpotCardSpeaksTheSenderInAGroup() {
+        XCTAssertEqual(DMSpotShare.spoken(name: "兼六園", region: "石川", mine: false, sender: "けん"),
+                       L("けん: 届いた観光スポット、兼六園、石川", "けん: Spot received, 兼六園, 石川"))
+    }
+
     // MARK: - 見本の通信（UI テストの作り物の口）が本物の形と合う
 
     func testPreviewBackendMatchesTheShapes() async throws {
@@ -599,6 +645,11 @@ final class GroupDMTests: XCTestCase {
         let inbox = try JSONDecoder().decode(GroupInbox.self, from: b1)
         XCTAssertEqual(inbox.groups.count, 1)
         XCTAssertEqual(inbox.invites.count, 1)
+        // はじめから在るグループには、観光スポットのリンクの1通がある（UI テストが札を撮る）
+        let (_, seeded) = try call("GET", ["groups", PreviewBackend.groupSeedId, "messages"])
+        let site = try XCTUnwrap(URL(string: "https://journey-photo.com"))
+        XCTAssertEqual(try JSONDecoder().decode(GroupMessagesPage.self, from: seeded).messages
+            .compactMap { DMSpotShare.parts(of: $0.asDM, siteBase: site).spot?.slug }, ["kenrokuen"])
         // 作る → 送る → 人を足す → 抜ける
         let peers = PreviewBackend.dmPeers
         let (s2, b2) = try call("POST", ["groups"], ["memberIds": [peers[0].id, peers[1].id]])

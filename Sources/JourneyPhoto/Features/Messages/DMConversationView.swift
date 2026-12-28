@@ -558,19 +558,15 @@ struct DMConversationView: View {
                         // 送った旅行プランの札（2026-12-25 札 #877）。札なし（古いサーバー・中身が分からない）は文字の1通のまま
                         if message.showsTripPlanCard { tripPlanCard(for: message) }
                         // 撮影スポットの頁のリンクは札にする（1.1.83・資料⑤・`DMSpotShare`）。吹き出しには残りの文だけ
-                        let spotSlug = message.hasPhoto || message.showsTripPlanCard ? nil
-                            : DMSpotShare.slug(in: message.text, siteBase: AppConfig.siteBaseURL)
-                        if let spotSlug {
-                            // 札が作れなかったときは拾ったリンクだけを出す（文全体は下の吹き出しに残る）
-                            DMSpotCard(slug: spotSlug, mine: message.mine,
-                                       fallback: DMSpotShare.link(in: message.text, siteBase: AppConfig.siteBaseURL)
-                                           ?? message.text)
+                        let parts = DMSpotShare.parts(of: message)
+                        if let spot = parts.spot {
+                            // 札が作れなかったときは拾ったリンクだけを出す（残りの文は下の吹き出しに出る）
+                            DMSpotCard(slug: spot.slug, mine: message.mine, fallback: spot.link)
                         }
                         let time = DMText.timeLabel(current: message, next: next)
-                        if let text = spotSlug == nil ? message.bubbleText
-                            : DMSpotShare.remainder(message.text, siteBase: AppConfig.siteBaseURL) {
+                        if let text = parts.text {
                             DMBubble(text: text, mine: message.mine, time: time,
-                                     joinsPrevious: DMText.joinsPrevious(current: message, previous: previous),
+                                     joinsPrevious: DMText.joinsPrevious(current: message, previous: previous, siteBase: AppConfig.siteBaseURL),
                                      maxWidth: DMLook.bubbleMaxWidth(container: threadWidth), heart: message.heart,
                                      peerName: message.mine ? nil : peerName)
                                 // 相手の吹き出しを2回押すとハート、もう一度で外れる（案7・`DMHeart`）

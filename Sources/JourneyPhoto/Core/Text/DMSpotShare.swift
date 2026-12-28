@@ -41,6 +41,34 @@ enum DMSpotShare {
         return trimmed.isEmpty ? nil : trimmed
     }
 
+    /// 1通の中身を、観光スポットの札と吹き出しの文に分けた形（1対1とグループの会話で同じ・`parts(of:siteBase:)`）
+    struct Parts: Equatable {
+        struct Spot: Equatable {
+            let slug: String
+            /// 拾ったリンクそのもの（札が作れなかったときに出す・札の長押しでコピーする）
+            let link: String
+        }
+
+        /// 札にする観光スポット。無ければ札を出さない
+        let spot: Spot?
+        /// 吹き出しに出す文（札にしたリンクは抜く）。無ければ吹き出しを出さない
+        let text: String?
+    }
+
+    /// 届いた1通を札と文に分ける。写真の通と旅行プランの札の通は、自分の札があるのでリンクを札にしない
+    static func parts(of message: DMMessage, siteBase: URL = AppConfig.siteBaseURL) -> Parts {
+        guard !message.hasPhoto, !message.showsTripPlanCard else { return Parts(spot: nil, text: message.bubbleText) }
+        return parts(in: message.text, siteBase: siteBase)
+    }
+
+    /// 文を札と残りの文に分ける（送っている1通にも使う・`DMOutgoingRow`）
+    static func parts(in text: String, siteBase: URL = AppConfig.siteBaseURL) -> Parts {
+        let spot = slug(in: text, siteBase: siteBase).flatMap { slug in
+            link(in: text, siteBase: siteBase).map { Parts.Spot(slug: slug, link: $0) }
+        }
+        return Parts(spot: spot, text: remainder(text, siteBase: siteBase))
+    }
+
     private static func firstMatch(in text: String, siteBase: URL) -> (slug: String, range: Range<String.Index>)? {
         guard let host = siteBase.host?.lowercased() else { return nil }
         // 区切りは空白（URL の中に空白は入らない）
@@ -65,7 +93,8 @@ enum DMSpotShare {
         let parts = url.path.split(separator: "/").map(String.init)
         guard parts.count == 2, parts[0] == "spots" else { return nil }
         let slug = (parts[1].removingPercentEncoding ?? parts[1]).trimmingCharacters(in: .whitespaces)
-        return slug.isEmpty ? nil : slug
+        // 季節の一覧（`/spots/momiji` など）は観光スポットの頁ではない。札にせず、押せるリンクのまま出す
+        return slug.isEmpty || SiteLink.spotLists.contains(slug) ? nil : slug
     }
 
     /// 撮影スポットを1通送る。鍵は1回の送信につき1つ
@@ -87,8 +116,10 @@ enum DMSpotShare {
     static var addToWishlist: String { L("行きたい場所に入れる", "Add to Want to go") }
     static var addedToWishlist: String { L("行きたい場所に入れました", "In Want to go") }
     /// 札を読めなかったとき（索引に無い・読めない）は札を出さず、リンクの文のまま出す
-    static func spoken(name: String, region: String?, mine: Bool) -> String {
-        let head = mine ? L("送った観光スポット", "Spot you sent") : L("届いた観光スポット", "Spot received")
+    /// `sender` はグループの会話で送った人の名前（吹き出しの「名前: 文」と同じ形で、誰の札かを先に読む）
+    static func spoken(name: String, region: String?, mine: Bool, sender: String? = nil) -> String {
+        let kind = mine ? L("送った観光スポット", "Spot you sent") : L("届いた観光スポット", "Spot received")
+        let head = sender.map { "\($0): \(kind)" } ?? kind
         // 区切りは日本語は「、」、英語は「, 」（確かめ役の指摘・2026-11-12）
         let comma = L("、", ", ")
         guard let region, !region.isEmpty else { return head + comma + name }

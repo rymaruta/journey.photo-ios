@@ -51,10 +51,12 @@ extension PreviewBackend {
                 ["id": "pg-1", "n": 1, "from": a, "t": ago(60 * 3), "event": ["type": "created"]],
                 ["id": "pg-2", "n": 2, "from": a, "t": ago(60 * 2), "text": "来月の金沢、3人で行かない？"],
                 ["id": "pg-3", "n": 3, "from": me, "t": ago(60 * 1.9), "text": "行ける！"],
-                ["id": "pg-4", "n": 4, "from": b, "t": ago(9), "text": "紅葉の時期がいいな"],
-                ["id": "pg-5", "n": 5, "from": b, "t": ago(8.5), "text": "兼六園は外せない"],
+                // 観光スポットの頁のリンクの1通 → 札（`DMSpotCard`・2026-12-28 札 #1108）
+                ["id": "pg-4", "n": 4, "from": a, "t": ago(20), "text": "ここはどう？ https://journey-photo.com/spots/kenrokuen"],
+                ["id": "pg-5", "n": 5, "from": b, "t": ago(9), "text": "紅葉の時期がいいな"],
+                ["id": "pg-6", "n": 6, "from": b, "t": ago(8.5), "text": "兼六園は外せない"],
             ]
-            g.read = 4
+            g.read = 5
             groups[g.id] = g
             order = [g.id]
             let c = PreviewBackend.dmPeers[2].id, d = PreviewBackend.dmPeers[3].id

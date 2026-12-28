@@ -13847,6 +13847,12 @@ final class ScreenshotTests: JPUITestCase {
             seeded.tap()
             if app.descendants(matching: .any)["group.conversation"].firstMatch.waitForExistence(timeout: 15) {
                 Thread.sleep(forTimeInterval: 2)
+                // 観光スポットのリンクの1通は札で出る（2026-12-28 札 #1108）
+                let wish = app.buttons["dm.spotCard.wish"].firstMatch
+                // 索引を読めない回は、同じ枠に届いたリンクが出る（`dm.spotCard.link`）
+                XCTAssertTrue(wish.waitForExistence(timeout: 15) || app.descendants(matching: .any)["dm.spotCard.link"].firstMatch.exists,
+                              "グループの会話に観光スポットの札が出ない")
+                if wish.exists { XCTAssertGreaterThanOrEqual(wish.frame.height, 44, "「行きたい場所に入れる」の的が 44pt 未満") }
                 shoot(app, "86g4-グループ（会話）")
                 let info = app.buttons["group.info"].firstMatch
                 if info.waitForExistence(timeout: 5) {
