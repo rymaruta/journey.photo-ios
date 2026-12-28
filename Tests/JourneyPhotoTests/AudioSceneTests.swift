@@ -64,6 +64,28 @@ final class AudioSceneTests: XCTestCase {
         XCTAssertEqual(played.count, 0)
     }
 
+    /// 効果音のあとに動画を鳴らすときは、ほかのアプリの音と混ざらない形に戻してから鳴らす。次からはその場で鳴る
+    func testVideoAfterAnEffectRestoresTheShapeFirst() async {
+        let device = FakeAudioScene(), played = Counter()
+        let scene = AudioScene(driver: device)
+        scene.playEffect {}
+        XCTAssertNotNil(scene.afterRelease { played.add() })
+        await wait("動画が鳴る") { played.count == 1 }
+        XCTAssertEqual(device.calls, ["shape effect", "shape video"])
+        XCTAssertNil(scene.afterRelease { played.add() })
+        XCTAssertEqual(played.count, 2)
+    }
+
+    /// 消音に従う形にできなければ鳴らさない
+    func testEffectIsSilentWhenTheShapeIsRefused() async {
+        let device = FakeAudioScene(), played = Counter()
+        device.refuses = true
+        let scene = AudioScene(driver: device)
+        scene.playEffect { played.add() }
+        await settle(scene)
+        XCTAssertEqual(played.count, 0)
+    }
+
     private final class Counter: @unchecked Sendable {  // 中身は鍵で守る
         private let lock = NSLock()
         private var value = 0
@@ -533,7 +555,10 @@ private final class FakeAudioScene: AudioSceneDriving, @unchecked Sendable {  //
     }
 
     var isOtherAudioPlaying: Bool { others }
-    func setShape(_ shape: AudioSceneShape) { note("shape \(shape)") }
+    func setShape(_ shape: AudioSceneShape) -> Bool {
+        note("shape \(shape)")
+        return !refuses
+    }
     func activate() throws { try slow("activate") }
     func deactivate() throws { try slow("deactivate") }
     func keepShape() { note("keep") }

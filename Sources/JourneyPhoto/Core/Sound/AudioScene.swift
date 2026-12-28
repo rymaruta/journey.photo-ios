@@ -58,6 +58,8 @@ final class AudioScene {
     private let queue = DispatchQueue(label: "JourneyPhoto.AudioScene", qos: .userInitiated)
     /// 曲か声が場を使っているか（列の上でだけ触る）
     private let hold = Hold()
+    /// 効果音の形（ほかのアプリの音と混ざる）にしたままか。次に動画を鳴らす前に、混ざらない形へ戻す
+    private var leftForEffects = false
     /// 頼まれて、まだ済んでいない「返す」の札（始まっていない分は `keep` でまとめて取りやめる）
     private var releases: [AudioClaim] = []
     /// 「返す」が済むのを待っている再生（`afterRelease`）
@@ -72,6 +74,7 @@ final class AudioScene {
     @discardableResult
     func prepare(_ use: Use, answer: @escaping @MainActor @Sendable (Outcome) -> Void) -> AudioClaim {
         keep()
+        if use == .song { leftForEffects = false }
         let claim = AudioClaim()
         let driver = driver
         let limit = limit
@@ -112,7 +115,7 @@ final class AudioScene {
     /// 止めた、画面を閉じたときは、返した札を閉じる（あとから鳴り出さない）。
     /// `limit` 秒待っても済まなければ先に鳴らし、済んだときにもう一度呼ぶ（そこで止められていても、鳴り直す）
     func afterRelease(_ play: @escaping @MainActor () -> Void) -> AudioClaim? {
-        guard isReleasing else {
+        guard isReleasing || leftForEffects else {
             play()
             return nil
         }
@@ -121,6 +124,20 @@ final class AudioScene {
         let watch = Task { @MainActor in
             guard (try? await Task.sleep(for: limit)) != nil else { return }
             if claim.isOpen { play() }
+        }
+        guard isReleasing else {
+            // 効果音のあと: ほかのアプリの音楽に動画の音が重ならないよう、形を戻してから鳴らす
+            leftForEffects = false
+            let driver = driver
+            let hold = hold
+            queue.async {
+                if !hold.isHeld { driver.setShape(.video) }
+                Task { @MainActor in
+                    watch.cancel()
+                    if claim.close() { play() }
+                }
+            }
+            return claim
         }
         waiters.append((claim, play, watch))
         return claim
@@ -154,9 +171,11 @@ final class AudioScene {
         let driver = driver
         let hold = hold
         let asked = ContinuousClock.now
+        leftForEffects = true
         queue.async {
             guard !hold.isHeld, asked.duration(to: .now) < limit else { return }
-            driver.setShape(.effect)
+            // 消音に従う形にできなかったら鳴らさない
+            guard driver.setShape(.effect) else { return }
             sound()
         }
     }
@@ -232,14 +251,16 @@ final class AudioClaim: @unchecked Sendable {  // 中身は鍵（`lock`）で守
 
 // MARK: - 場を触る口
 
-/// 場の形（`effect` は効果音。消音と音量のボタンに従い、ほかのアプリの音も止めない）
-enum AudioSceneShape: Sendable { case song, talk, effect }
+/// 場の形。`effect` は効果音（消音と音量のボタンに従い、ほかのアプリの音も止めない）、
+/// `video` は動画（消音に従い、ほかのアプリの音とは混ぜない。アプリを開いたときの既定と同じ）
+enum AudioSceneShape: Sendable { case song, talk, effect, video }
 
 /// 場を触る口。`AudioScene` の列の上でだけ呼ばれる（試験は、触らない口に差し替える）
 protocol AudioSceneDriving: Sendable {
     /// ほかのアプリの音が鳴っているか
     var isOtherAudioPlaying: Bool { get }
-    func setShape(_ shape: AudioSceneShape)
+    /// 替えられたら true
+    @discardableResult func setShape(_ shape: AudioSceneShape) -> Bool
     func activate() throws
     /// 場を返し、ほかのアプリに知らせる
     func deactivate() throws
@@ -269,16 +290,17 @@ final class DeviceAudioScene: AudioSceneDriving, @unchecked Sendable {  // `kept
         case .song: return Look(category: .playback, mode: .default, options: [])
         case .talk: return Look(category: .playback, mode: .spokenAudio, options: [.duckOthers])
         case .effect: return Look(category: .ambient, mode: .default, options: [])
+        case .video: return Look(category: .soloAmbient, mode: .default, options: [])
         }
     }
 
     var isOtherAudioPlaying: Bool { session.isOtherAudioPlaying }
 
-    func setShape(_ shape: AudioSceneShape) {
+    @discardableResult func setShape(_ shape: AudioSceneShape) -> Bool {
         let look = Self.look(of: shape)
         // 効果音は続けて何度も鳴る（ハンドルの目盛り）。もう同じ形なら触らない
-        if shape == .effect && session.category == look.category { return }
-        apply(look)
+        if shape == .effect && session.category == look.category { return true }
+        return apply(look)
     }
 
     func activate() throws { try session.setActive(true) }
@@ -299,15 +321,15 @@ final class DeviceAudioScene: AudioSceneDriving, @unchecked Sendable {  // `kept
 
     func forgetShape() { kept = nil }
 
-    private func apply(_ look: Look) {
-        try? session.setCategory(look.category, mode: look.mode, options: look.options)
+    @discardableResult private func apply(_ look: Look) -> Bool {
+        (try? session.setCategory(look.category, mode: look.mode, options: look.options)) != nil
     }
 }
 
 /// 何も触らない場（単体テストの間の `AudioScene.shared`）
 struct QuietAudioScene: AudioSceneDriving {
     var isOtherAudioPlaying: Bool { false }
-    func setShape(_ shape: AudioSceneShape) {}
+    @discardableResult func setShape(_ shape: AudioSceneShape) -> Bool { true }
     func activate() throws {}
     func deactivate() throws {}
     func keepShape() {}

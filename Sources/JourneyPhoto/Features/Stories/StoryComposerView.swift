@@ -1474,6 +1474,8 @@ struct StoryComposerView: View {
                 // 字の幅だけ。横いっぱいにすると、写真に置いた文字を押したつもりで読み込みをやめてしまう
                 .fixedSize(horizontal: true, vertical: false)
         }
+        // 1行のまま画面の幅に収める
+        .dynamicTypeSize(...StoryViewerView.chromeTypeLimit)
     }
 
     /// 写真を選ぶ段の白い「次へ（N枚）」（埋め込みの写真選びと一覧の「選択」で同じ1つ・札 #627）

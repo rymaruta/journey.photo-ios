@@ -98,7 +98,7 @@ open class AVAudioPlayer: NSObject {
 public final class AVAudioSession {
     public struct Category: Equatable {
         public let rawValue: String
-        public static let ambient = Category(rawValue: "ambient"), playback = Category(rawValue: "playback")
+        public static let ambient = Category(rawValue: "ambient"), soloAmbient = Category(rawValue: "soloAmbient"), playback = Category(rawValue: "playback")
     }
     public struct Mode: Equatable {
         public let rawValue: String

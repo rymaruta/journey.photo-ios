@@ -83,10 +83,13 @@ private final class SoundEffectPlayers: @unchecked Sendable {
         return player
     }
 
-    /// 前の音が残っていたら、頭から鳴らし直す
+    /// 前の音が残っていたら、頭から鳴らし直す。鳴らせなければ、読み直して1回だけ試す
+    /// （端末の音声の仕組みが作り直されると、持っていた分は使えなくなる）
     func play(_ effect: SoundEffect) {
         guard let player = load(effect) else { return }
         player.currentTime = 0
-        player.play()
+        if player.play() { return }
+        loaded[effect] = nil
+        load(effect)?.play()
     }
 }
