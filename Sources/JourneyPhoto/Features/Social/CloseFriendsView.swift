@@ -27,6 +27,9 @@ import SwiftUI
 /// 出ない人」の段がある（上の注記）・選択の印は星（板はチェック）。
 struct CloseFriendsView: View {
 
+    /// シートの一番上の画面として出した（写真の編集）。戻る先が無いので、左上に「閉じる」を置く
+    var inSheet = false
+
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var auth: AuthStore
     @Environment(\.dismiss) private var dismiss
@@ -86,6 +89,10 @@ struct CloseFriendsView: View {
                            onSave: { Task { await save() } },
                            onDiscard: { dismiss() })
         .toolbar {
+            // 変えたものがある間は、`unsavedLeaveGuard` の戻る（確かめを出す）が同じ所に出る
+            if inSheet && leave == .now {
+                ToolbarItem(placement: .cancellationAction) { SheetCloseButton() }
+            }
             // **保存は右上**（板 39）。変えたものが無い間・上限を超えている間は押せない
             ToolbarItem(placement: .topBarTrailing) {
                 if isSaving {

@@ -72,37 +72,57 @@ struct PostChoiceLabel: View {
 
 /// 公開範囲が「親しい友達」のときに出す、選びに行く行。**選ぶ先が空なら誰にも見えない**ので、口を公開範囲の下に置く
 struct PostCloseFriendsRow: View {
+    /// 選ぶ画面をシートで出す画面（写真の編集・`EditPhotoSheet`）が渡す。nil なら先の画面へ進む（投稿）
+    var onOpen: (() -> Void)? = nil
+
     var body: some View {
-        NavigationLink { CloseFriendsView() } label: {
-            JPRowLabel(title: L("親しい友達を選ぶ", "Pick close friends"), systemImage: "star")
+        PostChoiceRow(onOpen: onOpen, title: L("親しい友達を選ぶ", "Pick close friends"), systemImage: "star") {
+            CloseFriendsView()
         }
-        .buttonStyle(JPRowButtonStyle())
     }
 }
 
-/// カテゴリの1行。押すと選ぶ画面（`CategoryField`）へ進む
+/// カテゴリの1行。押すと選ぶ画面（`PostCategoryPage`）が開く
 struct PostCategoryRow: View {
 
     @Binding var category: String
-    /// 選ぶ画面を下へ払ったときの扱い。**進んだ先では、元の画面の「閉じる前の確かめ」が効かない**ので、
-    /// 直した欄を黙って失う画面（写真の編集）は渡す。nil なら何も付けない（投稿は下書きに残る）
-    var swipe: SheetSwipe? = nil
+    /// `PostCloseFriendsRow.onOpen` と同じ
+    var onOpen: (() -> Void)? = nil
 
     var body: some View {
-        NavigationLink {
-            if let swipe {
-                page.sheetSwipeGuard(swipe)
-            } else {
-                page
-            }
-        } label: {
-            JPRowLabel(title: L("カテゴリ", "Category"), systemImage: "square.grid.2x2",
-                       value: category.isEmpty ? L("選ぶ", "Choose") : category)
+        PostChoiceRow(onOpen: onOpen, title: L("カテゴリ", "Category"), systemImage: "square.grid.2x2",
+                      value: category.isEmpty ? L("選ぶ", "Choose") : category) {
+            PostCategoryPage(category: $category)
         }
-        .buttonStyle(JPRowButtonStyle())
+    }
+}
+
+/// 選ぶ画面を開く行。`onOpen` があれば押したことだけを知らせ、無ければ先の画面へ進む
+private struct PostChoiceRow<Page: View>: View {
+    let onOpen: (() -> Void)?
+    let title: String
+    let systemImage: String
+    var value: String? = nil
+    @ViewBuilder let page: () -> Page
+
+    var body: some View {
+        if let onOpen {
+            Button(action: onOpen) { label }
+                .buttonStyle(JPRowButtonStyle())
+        } else {
+            NavigationLink { page() } label: { label }
+                .buttonStyle(JPRowButtonStyle())
+        }
     }
 
-    private var page: some View {
+    private var label: some View { JPRowLabel(title: title, systemImage: systemImage, value: value) }
+}
+
+/// カテゴリを選ぶ画面
+struct PostCategoryPage: View {
+    @Binding var category: String
+
+    var body: some View {
         ScrollView {
             CategoryField(category: $category).padding(16)
         }

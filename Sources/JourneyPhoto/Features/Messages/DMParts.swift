@@ -51,7 +51,8 @@ enum DMLook {
     /// ストーリーへの返信の写真（104×138・角 14）。2026-11-10 の 40×52 では写真が主役にならなかった
     nonisolated static let storyThumbWidth: CGFloat = 104
     nonisolated static let storyThumbHeight: CGFloat = 138
-    /// 送った写真の枠（幅 220・縦 4:5＝高さ 275・角 14・縁も真鍮も載せない）。写真は切らずに、この中に全体を収める。
+    /// 送った写真の枠（幅 220・縦 4:5＝高さ 275・角 14・縁も真鍮も載せない）。写真は切らずに、この中に全体を収め、
+    /// 空いた所は会話の地のまま（写真は下の題と、送った側の端に寄せる）。
     /// 札の中身（`DMPhotoQuote`）は写真の縦横比を持たないので、枠の高さは写真ごとに変えない（2026-12-28 判断:
     /// 読み込んだあとに高さを合わせると、会話の行が動いて見ている所がずれる）
     nonisolated static let photoWidth: CGFloat = 220
@@ -454,6 +455,8 @@ struct DMPhotoCard<Menu: View>: View {
     var menuEnabled = false
     let onOpen: (DMPhotoQuote) -> Void
     @ViewBuilder var menu: () -> Menu
+    /// 枠の中に敷かれた写真の大きさ（読めるまで nil＝枠ぜんぶを押せる）
+    @State private var photoSize: CGSize?
 
     var body: some View {
         let mine = message.mine
@@ -475,10 +478,12 @@ struct DMPhotoCard<Menu: View>: View {
     @ViewBuilder
     private func livePhoto(_ quote: DMPhotoQuote, mine: Bool) -> some View {
         Button { onOpen(quote) } label: {
-            RemoteImage(url: quote.imageURL, contentMode: .fit)
+            RemoteImage(url: quote.imageURL, contentMode: .fit, alignment: mine ? .bottomTrailing : .bottomLeading,
+                        onLayout: { photoSize = $0 }, letterbox: WebTheme.background, photoRadius: JPRadius.m)
                 .frame(width: DMLook.photoWidth, height: DMLook.photoHeight)
                 .clipShape(RoundedRectangle(cornerRadius: JPRadius.m))
-                .contentShape(RoundedRectangle(cornerRadius: JPRadius.m))
+                // 押せるのは写真の所だけ（空いた所を押しても開かない）。大きさは押せる形にだけ使い、並びは変えない
+                .contentShape(DMPhotoHitShape(photo: photoSize, trailing: mine))
         }
         .buttonStyle(.plain)
         .disabled(opening)
@@ -509,6 +514,23 @@ struct DMPhotoCard<Menu: View>: View {
     /// 写真の代わりの破線の枠（見られない・分からない）
     private func placeholder(_ text: String, identifier: String) -> some View {
         DMGoneCard(text: text, systemImage: "photo", identifier: identifier)
+    }
+}
+
+/// 会話の写真の押せる形: 枠の下の端、送った側に寄せた写真の所。細い写真でも 44pt を割らない
+struct DMPhotoHitShape: Shape {
+    let photo: CGSize?
+    let trailing: Bool
+
+    func path(in rect: CGRect) -> Path {
+        Path { $0.addRect(Self.hitRect(photo: photo, trailing: trailing, in: rect)) }
+    }
+
+    nonisolated static func hitRect(photo: CGSize?, trailing: Bool, in rect: CGRect) -> CGRect {
+        guard let photo, photo.width > 0, photo.height > 0 else { return rect }
+        let width = min(rect.width, max(photo.width, WebTheme.minTapTarget))
+        let height = min(rect.height, max(photo.height, WebTheme.minTapTarget))
+        return CGRect(x: trailing ? rect.maxX - width : rect.minX, y: rect.maxY - height, width: width, height: height)
     }
 }
 

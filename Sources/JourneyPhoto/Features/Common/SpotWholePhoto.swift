@@ -38,7 +38,9 @@ struct SpotWholePhoto: View {
         ZStack {
             WebTheme.surface4
             if let image = spot.photo {
-                SpotThumbImage(image: image, contentMode: .fit, aspectRatio: spot.knownPhotoRatio.map { CGFloat($0) })
+                SpotThumbImage(image: image, contentMode: .fit, aspectRatio: spot.knownPhotoRatio.map { CGFloat($0) },
+                               // 写真が枠より小さいときの空きは、札の地になじませる
+                               letterbox: WebTheme.card)
             } else {
                 // 写真を控えていない所は印だけ（模型の圏外）
                 Image(systemName: "mappin.and.ellipse")

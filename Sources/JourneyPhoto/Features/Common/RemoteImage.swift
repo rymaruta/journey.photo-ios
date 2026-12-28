@@ -52,6 +52,8 @@ struct RemoteImage: View {
     var smallPhoto: SmallPhoto? = nil
     /// 絵が出たあと、絵の外の余白（`.fit` で敷いたときの左右や上下）を塗る色。**既定は無し**（読み込み中と同じ灰色の面のまま）
     var letterbox: Color? = nil
+    /// 絵そのものの角の丸み（`.fit` で枠より小さく敷いた絵・会話の写真）。**既定は無し**（枠の側で丸める）
+    var photoRadius: CGFloat? = nil
 
     /// 読み直した回数。**`AsyncImage` の `.id` に使う**——替えると作り直されて、もう一度読む
     @State private var attempt = 0
@@ -123,10 +125,21 @@ struct RemoteImage: View {
                         onLayout: onLayout, onShown: { shownSmallURL = small.url })
     }
 
+    /// 縦横比のまま敷いた絵（`photoRadius` があれば絵の角を丸める）
+    @ViewBuilder
+    private func fitted(_ image: Image) -> some View {
+        if let photoRadius {
+            image.resizable().aspectRatio(contentMode: contentMode)
+                .clipShape(RoundedRectangle(cornerRadius: photoRadius))
+        } else {
+            image.resizable().aspectRatio(contentMode: contentMode)
+        }
+    }
+
     /// 読めた絵を敷く。**寄せるのは写真だけ。** `ZStack` ごと寄せると、
     /// 失敗の記号まで隅に寄って、44〜56pt の枠では切れて見えなくなる
     private func loaded(_ image: Image) -> some View {
-        image.resizable().aspectRatio(contentMode: contentMode)
+        fitted(image)
             .background {
                 if let onLayout { ImageLayoutReader(onLayout: onLayout) }
                 // 淡い出が終わったら、下の小さい写真を外す（メモリに2枚残さない）

@@ -249,6 +249,8 @@ public enum Mod {
 extension View {
     // 並びと大きさ
     public func frame(width: Double? = nil, height: Double? = nil, alignment: Alignment = .center) -> ModifiedContent<Self, Mod.Layout> { ModifiedContent() }
+    /// ちょうどよい幅も決める形（本物は1つの `frame` にまとまっている。ここでは `idealWidth` を必須にして、下の形と紛れないようにする）
+    public func frame(minWidth: Double?, idealWidth: Double, maxWidth: Double?) -> ModifiedContent<Self, Mod.Layout> { ModifiedContent() }
     public func frame(minWidth: Double? = nil, maxWidth: Double? = nil, minHeight: Double? = nil,
                       maxHeight: Double? = nil, alignment: Alignment = .center) -> Self { self }
     /// 決まった提案が無いときの大きさ（本物は `frame(minWidth:idealWidth:maxWidth:minHeight:idealHeight:maxHeight:alignment:)`・時間帯の写真の札）

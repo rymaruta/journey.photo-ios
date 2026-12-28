@@ -42,10 +42,10 @@ struct DMSpotCard: View {
         _phase = State(initialValue: DMSpotCardMemory.phase(for: slug) ?? .loading)
     }
 
-    static let width: CGFloat = 240
+    nonisolated static let width: CGFloat = 240
     /// 写真の場所の高さ。幅 240 で 3 対 2 の写真がちょうど収まる（2026-12-28・前は 130 で上下を切っていた）。
     /// 縦横比は届くまで分からないので、枠の高さを写真ごとに変えず（下の「枠」の注記）、中に全体を収める
-    static let photoHeight: CGFloat = 160
+    nonisolated static let photoHeight: CGFloat = 160
 
     var body: some View {
         DMSpotCardBox { phaseView }
@@ -85,7 +85,7 @@ struct DMSpotCard: View {
                     if let photo = spot.photo {
                         Color.clear
                             .frame(minHeight: Self.photoHeight, maxHeight: .infinity)
-                            .overlay(RemoteImage(url: photo.url, contentMode: .fit))
+                            .overlay(RemoteImage(url: photo.url, contentMode: .fit, letterbox: WebTheme.card))
                             .clipped()
                             .accessibilityHidden(true)
                     } else {

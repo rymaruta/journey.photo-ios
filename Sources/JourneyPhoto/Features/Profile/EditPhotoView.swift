@@ -84,6 +84,10 @@ struct EditPhotoView: View {
     /// 付けた曲（付ける・替える・外すは保存で効く・2026-12-21。前は投稿のときにしか付けられなかった）
     @State private var song: Photo.Song?
     @State private var showSongPicker = false
+    /// カテゴリと親しい友達を選ぶ画面。**先へ進まず、上にシートで重ねる**: 同じシートの中で先へ進むと、奥に回ったこの画面の
+    /// 確かめ（`unsavedCloseGuard`）が下へ払ったときに出せず、直した欄を失うか、黙って跳ね返るだけになる。
+    /// 重ねたシートなら、払ってもそれだけが閉じてこの画面へ戻り、直した欄は残る
+    @State private var openSheet: EditPhotoSheet?
     /// 同じ投稿のほかの写真（2026-12-21・`PostMates`）。まとめて出した投稿だけ読む
     @State private var mates: PostMates
     /// 「この投稿の N 枚すべてに反映」。題と説明が全部の写真で同じなら入れて始める（`startsApplyingToPost`）
@@ -161,6 +165,17 @@ struct EditPhotoView: View {
                 // 包まないと見出し・閉じる・検索欄が出ない（投稿の画面と同じ）
                 NavigationStack {
                     SongPickerView { picked in song = picked }
+                }
+            }
+            .sheet(item: $openSheet) { sheet in
+                NavigationStack {
+                    switch sheet {
+                    case .category:
+                        PostCategoryPage(category: $category)
+                            .toolbar { ToolbarItem(placement: .cancellationAction) { SheetCloseButton() } }
+                    case .closeFriends:
+                        CloseFriendsView(inSheet: true)
+                    }
                 }
             }
             // 途中で止まった保存（2026-12-21）。終わった分はそのまま、残りだけを続ける。
@@ -366,12 +381,12 @@ struct EditPhotoView: View {
                 .accessibilityIdentifier("editPhoto.audience")
                 if published && audienceKnown && audience == .closeFriends {
                     JPCardDivider()
-                    // 保存・差し替えの最中は先へ進ませない（右上の「閉じる」と同じ）
-                    PostCloseFriendsRow()
+                    // 保存・差し替えの最中は開かせない（左上の「閉じる」と同じ）
+                    PostCloseFriendsRow { openSheet = .closeFriends }
                         .disabled(isBusy)
                 }
                 JPCardDivider()
-                PostCategoryRow(category: $category, swipe: leave == .now ? .close : .hold)
+                PostCategoryRow(category: $category) { openSheet = .category }
                     .disabled(isBusy)
                     .accessibilityIdentifier("editPhoto.category")
             }
@@ -1011,6 +1026,12 @@ struct EditPhotoView: View {
             await hidden.hideGone(job.photo.id, for: owner, environment: environment)
         }
     }
+}
+
+/// 写真の編集の上に重ねるシート（`EditPhotoView.openSheet`）
+enum EditPhotoSheet: String, Identifiable {
+    case category, closeFriends
+    var id: String { rawValue }
 }
 
 /// 色の編集画面を開く元（`fullScreenCover(item:)` の鍵）

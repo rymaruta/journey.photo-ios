@@ -18,23 +18,27 @@ struct SpotThumbImage: View {
     private let contentMode: ContentMode
     /// 写真の縦横比（分かれば読む大きさを合わせる）
     private let aspectRatio: CGFloat?
+    /// `.fit` で空いた所の色（`DownsampledRemoteImage.letterbox`）
+    private let letterbox: Color?
     @State private var state: SpotThumbFallback
 
     /// `url` を先に読み、読めなければ `fallbackURL`（無ければ切り替えない）
     init(url: URL, fallbackURL: URL?, assumedRatioLimit: CGFloat? = nil,
-         contentMode: ContentMode = .fill, aspectRatio: CGFloat? = nil) {
+         contentMode: ContentMode = .fill, aspectRatio: CGFloat? = nil, letterbox: Color? = nil) {
         let source = SpotThumbFallback(primary: url, fallback: fallbackURL)
         self.source = source
         self.assumedRatioLimit = assumedRatioLimit
         self.contentMode = contentMode
         self.aspectRatio = aspectRatio
+        self.letterbox = letterbox
         _state = State(initialValue: source)
     }
 
     /// スポットの写真から（縮小版 → 元の画像）
-    init(image: SpotImage, assumedRatioLimit: CGFloat? = nil, contentMode: ContentMode = .fill, aspectRatio: CGFloat? = nil) {
+    init(image: SpotImage, assumedRatioLimit: CGFloat? = nil, contentMode: ContentMode = .fill,
+         aspectRatio: CGFloat? = nil, letterbox: Color? = nil) {
         self.init(url: image.smallURL, fallbackURL: image.smallFallbackURL, assumedRatioLimit: assumedRatioLimit,
-                  contentMode: contentMode, aspectRatio: aspectRatio)
+                  contentMode: contentMode, aspectRatio: aspectRatio, letterbox: letterbox)
     }
 
     var body: some View {
@@ -46,7 +50,7 @@ struct SpotThumbImage: View {
     private func thumbnail(for requestedURL: URL) -> some View {
         DownsampledRemoteImage(url: requestedURL, contentMode: contentMode, aspectRatio: aspectRatio,
                                assumedRatioLimit: assumedRatioLimit ?? 2,
-                               onSettled: { ok in settled(ok, for: requestedURL) })
+                               onSettled: { ok in settled(ok, for: requestedURL) }, letterbox: letterbox)
             .id(requestedURL)
     }
 

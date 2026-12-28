@@ -396,17 +396,21 @@ struct LightForecastView: View {
 /// 1週間の予報の表（板 LightForecast）。1マスは2段で、上に天気の印と時刻、下に見込み。
 ///
 /// 前は日ごとに3行ずつ縦に続き、7日で 21 行になって見比べられなかった。
-/// **アクセシビリティの大きな文字では表にしない**（3列に入る幅が無い）——日の下に時間帯を1行ずつ並べる
+/// **語が途中で折れる大きさの文字と幅では表にしない**（`LightForecastStyle.tableWidth`）——日の下に時間帯を1行ずつ並べる
 struct LightWeekTable: View {
     let week: [LightForecastText.DayLine]
 
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        if typeSize.isAccessibilitySize {
-            stacked
+        // 表の要る幅を「ちょうどよい幅」として渡し、入らなければ縦の形を選ばせる（幅を測って組み直さない）
+        if let needed = LightForecastStyle.tableWidth(typeSize) {
+            ViewThatFits(in: .horizontal) {
+                table.frame(minWidth: 0, idealWidth: needed, maxWidth: .infinity)
+                stacked
+            }
         } else {
-            table
+            stacked
         }
     }
 
@@ -456,17 +460,32 @@ struct LightWeekTable: View {
                 VStack(alignment: .leading, spacing: JPSpace.xs) {
                     dayTitle(day.title)
                     ForEach(day.cells) { cell in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(cell.moment.word)
-                                .font(JPFont.footnote.weight(.semibold))
-                                .foregroundStyle(WebTheme.text)
-                            clockLine(cell)
-                            chanceLine(cell)
-                        }
+                        stackedCell(cell)
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel(cell.spoken(day: day.title))
                     }
                 }
+            }
+        }
+    }
+
+    /// 縦の形の1つの時間帯。横に1行で、アクセシビリティの大きな文字では3段に積む
+    @ViewBuilder
+    private func stackedCell(_ cell: LightForecastText.DayLine.Cell) -> some View {
+        let word = Text(cell.moment.word)
+            .font(JPFont.footnote)
+            .foregroundStyle(WebTheme.text2)
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 2) {
+                word
+                clockLine(cell)
+                chanceLine(cell)
+            }
+        } else {
+            HStack(spacing: JPSpace.xs) {
+                word.frame(maxWidth: .infinity, alignment: .leading)
+                clockLine(cell).frame(maxWidth: .infinity, alignment: .leading)
+                chanceLine(cell).frame(maxWidth: .infinity, alignment: .leading)
             }
         }
     }
@@ -521,6 +540,26 @@ enum LightForecastStyle {
     /// 1週間の表の、日の列の幅と行の高さ（板: 64・48）
     static let dayColumn: CGFloat = 64
     static let rowHeight: CGFloat = 48
+
+    /// 12pt の字（Caption）の、文字の大きさの設定ごとの大きさ（HIG の表）。アクセシビリティの大きさは表にしないので nil
+    static func captionSize(_ size: DynamicTypeSize) -> CGFloat? {
+        switch size {
+        case .xSmall, .small, .medium: return 11
+        case .large: return 12
+        case .xLarge: return 14
+        case .xxLarge: return 16
+        case .xxxLarge: return 18
+        default: return nil
+        }
+    }
+
+    /// 表に要る幅。語が途中で折れない幅で、いちばん長い「ブルーアワー」（全角6字）が決める。
+    /// 見込みの行（印 16 以上、すき間 4、全角4字）はそれより狭い。nil なら表にしない
+    static func tableWidth(_ size: DynamicTypeSize) -> CGFloat? {
+        guard let caption = captionSize(size) else { return nil }
+        let column = max(caption * 6, max(16, caption * 1.4) + JPSpace.xxs + caption * 4) + 1
+        return dayColumn + (JPSpace.xs + column) * 3
+    }
 
     /// 見込みの3つの見た目（札は塗りと線、表は丸の形）。**色だけで分けない**
     enum Look: CaseIterable {

@@ -248,6 +248,17 @@ final class DirectMessageRedesignTests: XCTestCase {
         XCTAssertEqual(DMText.storyEnded, L("ストーリーは終了しました", "This story has ended"))
     }
 
+    /// 会話の写真は、写真の所だけを押せる（空いた所は押せない）。送った側と下の端に寄せる
+    func testPhotoHitAreaIsThePhoto() {
+        let slot = CGRect(x: 0, y: 0, width: 220, height: 275)
+        XCTAssertEqual(DMPhotoHitShape.hitRect(photo: CGSize(width: 220, height: 147), trailing: false, in: slot),
+                       CGRect(x: 0, y: 128, width: 220, height: 147), "横長の写真の上の空きが押せる")
+        XCTAssertEqual(DMPhotoHitShape.hitRect(photo: CGSize(width: 155, height: 275), trailing: true, in: slot),
+                       CGRect(x: 65, y: 0, width: 155, height: 275), "自分が送った縦長は右に寄る")
+        XCTAssertEqual(DMPhotoHitShape.hitRect(photo: CGSize(width: 220, height: 30), trailing: false, in: slot).height, 44)
+        XCTAssertEqual(DMPhotoHitShape.hitRect(photo: nil, trailing: true, in: slot), slot, "読めるまでは枠ぜんぶ")
+    }
+
     // MARK: - 寸法（案C）
 
     func testLookValues() {

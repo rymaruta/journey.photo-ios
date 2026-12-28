@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 @testable import JourneyPhoto
 #if canImport(FoundationNetworking)
 import FoundationNetworking
@@ -217,6 +218,25 @@ final class LightForecastTests: XCTestCase {
         // 天気の印も4つとも違う形
         let weathers: [LightForecast.Weather] = [.clear, .partlyCloudy, .cloudy, .rain]
         XCTAssertEqual(Set(weathers.map(LightForecastText.weatherSymbol)).count, 4)
+    }
+
+    /// 表は、語が途中で折れない大きさの文字のときだけ。札の中の幅は 画面 − 56（左右の余白 16 と札の内側 12）
+    func testWeekTableStacksBeforeWordsBreak() async throws {
+        func fits(_ size: DynamicTypeSize, screen: CGFloat) -> Bool {
+            LightForecastStyle.tableWidth(size).map { $0 <= screen - 56 } ?? false
+        }
+        for screen: CGFloat in [375, 390, 402, 440] { XCTAssertTrue(fits(.large, screen: screen), "ふつうの大きさで表にならない \(screen)") }
+        XCTAssertFalse(fits(.xLarge, screen: 390), "「ブルーアワー」が途中で折れる")
+        XCTAssertFalse(fits(.xxLarge, screen: 402))
+        XCTAssertFalse(fits(.large, screen: 320), "拡大表示の幅では折れる")
+        XCTAssertNil(LightForecastStyle.tableWidth(.accessibility1))
+        // 表にする幅なら、どの列も「ブルーアワー」と「五分五分」（印つき）が1行に入る
+        for size in [DynamicTypeSize.xSmall, .large, .xLarge, .xxLarge, .xxxLarge] {
+            let width = try XCTUnwrap(LightForecastStyle.tableWidth(size)), caption = try XCTUnwrap(LightForecastStyle.captionSize(size))
+            let column = (width - LightForecastStyle.dayColumn) / 3 - JPSpace.xs
+            XCTAssertGreaterThanOrEqual(column, caption * 6)
+            XCTAssertGreaterThanOrEqual(column, 16 + JPSpace.xxs + caption * 4)
+        }
     }
 
     func testShortClockAndDayWords() async {
