@@ -233,11 +233,11 @@ struct OfflineTripCard: View {
         }
     }
 
-    /// 5 削除の確かめ（札の中で開く・旅行プランの削除と同じ `JPDeleteConfirm`。札はこの札そのものなので面は付けない）
+    /// 5 削除の確かめ（札の中で開く・板 OfflineSaveStates 5・`JPDeleteConfirm`）
     private func deleteConfirm(bytes: Int64) -> some View {
         JPDeleteConfirm(question: L("端末から削除しますか？", "Remove from this iPhone?"),
                         detail: OfflineTripText.deleteBody(bytes: bytes),
-                        confirmTitle: L("削除する", "Remove"), carded: false, identifier: "offline.delete") {
+                        confirmTitle: L("削除する", "Remove"), identifier: "offline.delete") {
             confirmingDelete = false
             offline.delete(plan.planId)
             UIAccessibility.post(notification: .announcement,

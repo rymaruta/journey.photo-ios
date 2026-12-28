@@ -471,7 +471,7 @@ final class DraftLibrary: ObservableObject {
             }
             guard !inputs.isEmpty else { return nil }
             ok = storyStore(.entry(newId), userId: userId).save(
-                shots: inputs, caption: draft.caption, location: draft.location, song: draft.song,
+                audience: .restored(draft.audience), shots: inputs, caption: draft.caption, location: draft.location, song: draft.song,
                 durationSec: draft.durationSec, archive: draft.archive == true,
                 allowReplies: draft.allowReplies != false,
                 savedAt: Self.storyStamp(now()))

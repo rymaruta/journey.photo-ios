@@ -369,12 +369,7 @@ enum DMText {
     /// 読めなかったときの説明（画面案「失敗」）
     static var loadFailedMessage: String { Labels.Common.checkConnection }
 
-    /// 会話を消す前の確かめ（会話の「…」と、受信箱の行を左へ払う・長押しで同じ文・2026-11-30 判断）
-    static var deleteConfirmTitle: String { L("この会話を削除しますか？", "Delete this conversation?") }
-    static var deleteConfirmMessage: String {
-        L("あなたの画面から会話が消えます。相手の画面には残ります。", "The conversation is removed from your screen. It stays on theirs.")
-    }
-    /// 会話を消すボタン（「…」・長押しのメニュー・確かめ）
+    /// 会話を消すボタン（「…」・長押しのメニュー）。確かめの文は `DeleteConfirmationText.conversation`
     static var deleteConversation: String { L("会話を削除", "Delete conversation") }
     /// 送れなかった1通の訳（通信の側に言葉が無いとき・開き直して戻した通）
     static var sendFailed: String { L("送れませんでした", "Couldn't send") }
@@ -509,12 +504,15 @@ enum DMText {
     }
 
     /// 吹き出しを前の1通とつなげるか（2026-11-11 案C・付け根の側の上の角も 6 に詰める）。
-    /// 同じ人の続きで5分以内（前の1通に時刻が出ない＝`showsTime` が false）・同じ日・この通に札（ストーリー・写真）が無いとき
-    static func joinsPrevious(current: DMMessage, previous: DMMessage?, calendar: Calendar = .current) -> Bool {
+    /// 同じ人の続きで5分以内（前の1通に時刻が出ない＝`showsTime` が false）・同じ日・この通に札（ストーリー・写真・
+    /// 観光スポット）が無いとき。前の1通が札だけ（観光スポットのリンクだけの通など）ならつなげない——詰める相手の吹き出しが無い
+    static func joinsPrevious(current: DMMessage, previous: DMMessage?, siteBase: URL, calendar: Calendar = .current) -> Bool {
         guard let previous, previous.bubbleText != nil else { return false }
         guard !current.isStoryReply, !current.hasPhoto else { return false }
         if startsDay(current: current, previous: previous, calendar: calendar) { return false }
-        return !showsTime(current: previous, next: current)
+        guard !showsTime(current: previous, next: current) else { return false }
+        return DMSpotShare.parts(of: previous, siteBase: siteBase).text != nil
+            && DMSpotShare.parts(of: current, siteBase: siteBase).spot == nil
     }
 
     /// 終わったストーリーの札・知らせ（会話の破線の札、お知らせの返信の行を押したとき）

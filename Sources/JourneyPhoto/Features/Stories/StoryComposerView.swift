@@ -9,7 +9,7 @@ import UIKit
 ///  1. 写真を選ぶ — 写真が0枚なら、開いてすぐ最近の写真の格子（埋め込みの写真選び）。下の白い「次へ（N枚）」
 ///  2. 仕上げる — 写真を見る人と同じ枠で大きく。写真の右端に丸3つ（文字・足す・整える・`StoryComposeRail`）。
 ///     足すは スタンプ・曲・撮影地・描く、整えるは フィルター・表示秒数（動画は切り取り）・写真の合わせ方を戻す
-///  3. 誰に見せる — 上の真ん中の「フォロワーへ ⌄」でシート（`StoryAudienceSheet`）、下の白い「シェアする」で投稿。
+///  3. 誰に見せる — 上の真ん中の「フォロワーへ ⌄」（親しい友達を選ぶと「★ 親しい友達へ ⌄」）でシート（`StoryAudienceSheet`）、下の白い「載せる」で投稿。
 ///     下書き保存は上の右（2026-12-21 案6。前は写真の下に名前つきの札4つと2段のボタン、右上に「…」）
 ///
 /// 段は**写真の有無で決める**（`shots.isEmpty` なら1）。段の状態は新しく持たない——
@@ -113,6 +113,10 @@ struct StoryComposerView: View {
     /// 「自分用に残す」をどの人の覚えから読んだか。**同じ人では読み直さない**——カメラから戻る・
     /// 期限切れで一度 nil になって戻るたびに読むと、開いた下書きの値を覚えの値で上書きする
     @State private var keepInArchiveOwner: String?
+    /// 見せる相手（札 #1108）。**毎回フォロワーから始める**（前に選んだ相手は覚えない）。下書きを開いた回は下書きの値
+    @State private var audience = StoryAudience.followers
+    /// 親しい友達の人数（シートの行と、0人のまま載せる前の知らせ）
+    @StateObject private var closeFriends = StoryCloseFriendsModel()
     /// 返信を受けるか（Web の「返信を許可」。既定は入）
     @State private var allowReplies = true
     /// 「撮影地の位置を付ける」（2026-10-18 判断）。**投稿と同じ人ごとの覚え**（`UploadLocationPreference`）を
@@ -336,7 +340,7 @@ struct StoryComposerView: View {
                         caption: caption, location: place.location, song: song,
                         durationSec: durationSec, archive: keepInArchive,
                         allowReplies: allowReplies, filters: shots.map(\.filter),
-                        drawings: shots.map(\.drawing))
+                        audience: audience, drawings: shots.map(\.drawing))
     }
 
     /// ✕ と下へ払うのを通すか（`UnsavedLeave`）
@@ -510,7 +514,8 @@ struct StoryComposerView: View {
         .onChange(of: shots.isEmpty) { _, empty in if !empty { librarySelection = [] } }
         // 誰に見せる（前は足元にあった「フォロワーが見られます」と2つのスイッチ）
         .sheet(isPresented: $showAudience) {
-            StoryAudienceSheet(allowReplies: $allowReplies,
+            StoryAudienceSheet(audience: $audience, closeFriends: closeFriends,
+                               allowReplies: $allowReplies,
                                // 切り替えたら人ごとに覚える（2026-11-11 判断・`StoryArchivePreference`）
                                keepInArchive: Binding(
                                    get: { keepInArchive },
@@ -524,10 +529,9 @@ struct StoryComposerView: View {
                                        attachesLocation = value
                                        UploadLocationPreference().set(value, userId: auth.userId)
                                    }),
-                               keepToggle: StorySharedPhoto.keepToggle(sharedFlags: shots.map { $0.sharedPhotoId != nil })) {
-                showAudience = false
-            }
-            .jpSheetDetents([.medium, .large])
+                               keepToggle: StorySharedPhoto.keepToggle(sharedFlags: shots.map { $0.sharedPhotoId != nil }),
+                               loadCloseFriends: { await loadCloseFriends(clearing: $0) },
+                               onDone: { showAudience = false })
             .presentationBackground(WebTheme.background)
         }
         .sheet(isPresented: $showStickerTray, onDismiss: {
@@ -622,6 +626,15 @@ struct StoryComposerView: View {
         // 「撮影地の位置を付ける」がオフなら、写真の位置から候補を探さない（2026-10-18・候補が消える）
         .task(id: SuggestionKey(coords: suggestionCoords, spots: spotIndex.count)) {
             place.resolve(coords: suggestionCoords, spots: spotIndex)
+        }
+        // 親しい友達を選んだ・その下書きを開いた・人が替わったら、人数を読む（0人のまま載せる前に知らせるため）
+        .task(id: CloseFriendsKey(audience: audience, userId: auth.userId)) {
+            guard audience == .closeFriends, auth.userId != nil else { return }
+            await loadCloseFriends(clearing: false)
+        }
+        // 選び終えた・フォロワーに戻したら、「まだ選んでいません」の知らせを残さない
+        .onChange(of: closeFriends.count.needsPicking(for: audience)) { _, needs in
+            if !needs, message == StoryCloseFriendsCount.needsPickingMessage { message = nil }
         }
         // 人が替わったら、その人の「撮影地の位置を付ける」を読む（nil では替えない・2026-10-18）
         .onChange(of: auth.userId) { _, id in
@@ -1849,6 +1862,15 @@ struct StoryComposerView: View {
         keepInArchive = StoryArchivePreference().keepsInArchive(userId: userId)
     }
 
+    private func loadCloseFriends(clearing: Bool) async {
+        await closeFriends.load(for: auth.userId, clearing: clearing) { try await environment.social.closeFriendIds() }
+    }
+
+    private struct CloseFriendsKey: Equatable {
+        let audience: StoryAudience
+        let userId: String?
+    }
+
     private struct SuggestionKey: Equatable {
         let coords: [Photo.Coords?]
         let spots: Int
@@ -2019,13 +2041,17 @@ struct StoryComposerView: View {
         }
     }
 
-    /// 上の真ん中の「フォロワーへ ⌄」。誰に見せる（シート）。🔴 **ストーリーはフォロワーだけが見る**（2026-09-22・owner の
-    /// 判断。`api-user/src/storyVisibility.ts`）ので、いまは「フォロワー」だけ。前は写真の下の線のボタン
+    /// 上の真ん中の「フォロワーへ ⌄」。誰に見せる（シート）。**いま選んでいる相手がそのまま題になる**（載せる直前に
+    /// 分かる・札 #1108）。親しい友達のときは字と ★ の両方で言う（写真の上なので白）。前は写真の下の線のボタン
     private var audienceButton: some View {
-        Button { showAudience = true } label: {
+        Button { openAudience() } label: {
             HStack(spacing: 6) {
+                if audience == .closeFriends {
+                    Image(systemName: "star.fill")
+                        .font(.caption)
+                }
                 // 詰まったら縮め、それでも入らなければ末尾を省く（左右のボタンの当たりを奪わない）
-                Text(L("フォロワーへ", "To followers"))
+                Text(audience.buttonTitle)
                     .font(JPFont.bodyEmphasis)
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -2039,10 +2065,20 @@ struct StoryComposerView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(L("見せる相手: フォロワー", "Audience: Followers"))
+        .accessibilityLabel(L("見せる相手: \(audience.label)", "Audience: \(audience.label)"))
         .accessibilityIdentifier("story.audience")
-        .accessibilityHint(L("返信を受け取るかと、24時間後も残すかを選べます",
-                             "Also set replies and whether to keep it after 24 hours"))
+        .accessibilityHint(L("見せる相手と、返信を受け取るか、24時間後も残すかを選べます",
+                             "Choose who can see it, replies and whether to keep it after 24 hours"))
+    }
+
+    /// 「誰に見せる？」を開く。載せる準備の途中なら、先に準備をやめる（`StorySimpleRules.audienceTap`）
+    private func openAudience() {
+        switch StorySimpleRules.audienceTap(preparing: isWaitingForSpots, locked: isBurning || isExportingVideo) {
+        case .open: break
+        case .stopAndOpen: stopWaitingToPost()
+        case .ignore: return
+        }
+        showAudience = true
     }
 
     /// 上の右の「下書きに保存」（文字のボタン）。前の右上の「…」の下書き保存と同じ処理・同じ条件。
@@ -3261,6 +3297,7 @@ struct StoryComposerView: View {
     /// 並べた写真と欄を本人の下書きに書く（「下書きに保存」）
     private func write(to store: StoryDraftStore) -> Bool {
         store.save(
+            audience: audience,
             shots: shotInputs,
             caption: caption,
             location: place.location,
@@ -3283,7 +3320,7 @@ struct StoryComposerView: View {
             clearAutoDraft()
         case .write:
             _ = await autoDrafts.saveInBackground(
-                shots: shotInputs, caption: caption, location: place.location, song: song,
+                audience: audience, shots: shotInputs, caption: caption, location: place.location, song: song,
                 durationSec: durationSec, archive: keepInArchive, allowReplies: allowReplies,
                 basedOn: openedDraftStamp, savedAt: DraftLibrary.storyStamp(Date()))
         case .clear: clearAutoDraft()
@@ -3385,6 +3422,7 @@ struct StoryComposerView: View {
         durationSec = window
         keepInArchive = draft.archive == true
         allowReplies = draft.allowReplies != false
+        audience = .restored(draft.audience)
         message = nil
         restoredContent = store == nil ? content : nil
         // 開いた下書きが替わったので、閉じる確認の変わり目を今の中身で取り直す（札 #899）
@@ -3414,7 +3452,7 @@ struct StoryComposerView: View {
         guard let back = uploads.takeBackForEditing() else { return }
         Task {
             let saved = await autoDrafts.saveInBackground(
-                shots: back.shots, caption: back.caption, location: back.location, song: back.song,
+                audience: back.audience, shots: back.shots, caption: back.caption, location: back.location, song: back.song,
                 durationSec: back.durationSec, archive: back.archive, allowReplies: back.allowReplies,
                 basedOn: back.draftStamp, savedAt: DraftLibrary.storyStamp(Date()))
             guard saved else {
@@ -3486,6 +3524,14 @@ struct StoryComposerView: View {
             current = index
             message = L("\(index + 1)枚目の投票に、質問と2つの選択肢を入力してください",
                         "Fill in the question and both options of the poll on photo \(index + 1)")
+            return
+        }
+        // 親しい友達が0人のまま載せると、誰にも見えない。選んでもらう（シートに「選ぶ」がある）。
+        // 人数が読めていない回は止めない（送っても範囲は広がらない）
+        if closeFriends.count.needsPicking(for: audience) {
+            message = StoryCloseFriendsCount.needsPickingMessage
+            showAudience = true
+            Self.removeFiles(exported?.urls)
             return
         }
         // 撮影地が写真の近くのスポットを指すか（`PlaceCoordsRule` の (c)）は索引が無いと決められない。
@@ -3589,7 +3635,7 @@ struct StoryComposerView: View {
         // 「撮影地の位置を付ける」がオフなら写真の座標は送らない（スポットを指すときだけスポットの座標・2026-10-18）
         let coords = place.coordsToSend(shotCoords, spots: waitedSpots ?? spotIndex,
                                         attachesPhotoLocation: attachesLocation)
-        let posting = Posting(ownerId: ownerId, shots: shots, inputs: shotInputs, coords: coords,
+        let posting = Posting(ownerId: ownerId, audience: audience, shots: shots, inputs: shotInputs, coords: coords,
                               caption: caption.trimmingCharacters(in: .whitespacesAndNewlines),
                               location: place.location.trimmingCharacters(in: .whitespacesAndNewlines),
                               song: song, durationSec: durationSec, archive: keepInArchive,
@@ -3643,6 +3689,7 @@ struct StoryComposerView: View {
     /// 押した時点の中身。焼き込みを待つ間に画面の値が動いても、載るのはこれ
     private struct Posting {
         let ownerId: String
+        let audience: StoryAudience
         let shots: [StoryShot]
         let inputs: [StoryDraftStore.ShotInput]
         let coords: [Photo.Coords?]
@@ -3656,16 +3703,18 @@ struct StoryComposerView: View {
         let videos: [UUID: URL]
     }
 
-    /// 焼き込んだ画像（`images`・写真と同じ並び）を付けて、裏の係に渡す
+    /// 焼き込んだ画像（`images`・写真と同じ並び）を付けて、裏の係に渡す。
+    /// 見せる相手だけは、押した時点と今の画面の狭い方（待つ間に親しい友達へ替わっていたら、フォロワーに出さない）
     private func upload(_ posting: Posting, images: [Data]) {
         let shots = posting.shots
         let caption = posting.caption
         let placeText = posting.location
         let song = posting.song
+        let audience = StoryAudience.narrowest([posting.audience, self.audience])
         var jobs = zip(zip(shots, posting.coords), images).map { item, image -> StoryUploadCenter.Job in
             let (shot, shotCoords) = item
             return StoryUploadCenter.Job(
-                imageData: image,
+                audience: audience, imageData: image,
                 caption: caption, location: placeText, coords: shotCoords,
                 // 写真を紹介した1枚は棚に残さない（札 #541・サーバーも書かない）
                 song: song, durationSec: posting.durationSec, archive: posting.archive && shot.sharedPhotoId == nil,
@@ -3923,6 +3972,8 @@ struct StoryComposerContent: Equatable {
     var allowReplies: Bool = true
     /// 写真ごとのフィルター（2026-11-09）。前の呼び手・テストは持たない（どれも「なし」）
     var filters: [StoryFilterChoice] = []
+    /// 見せる相手（札 #1108）。変えただけでも、閉じるときに確かめる
+    var audience: StoryAudience = .followers
     /// 写真ごとの描画（2026-11-09）。線だけを比べる（やり直しの控えは数えない）。前の呼び手・テストは持たない
     var drawings: [StoryDrawing] = []
 }

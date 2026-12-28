@@ -4,7 +4,7 @@ import XCTest
 /// マイページの「行きたい」に並べる、台帳の撮影スポットの行。
 ///
 /// 鍵（`SPOT-<slug>`・`SavedSpotKey`）を索引と突き合わせて名前を引く。
-/// **索引が無くても行は出す**（押した覚えのあるものを「まだ無い」と言わない）
+/// 索引に無い鍵も行は出す。読めていない回に伏せるのは `WishSpotIndex`（`WishSpotIndexTests`）
 final class OfficialWishlistTests: XCTestCase {
 
     private func spot(_ slug: String, name: String, prefecture: String? = nil) throws -> OfficialSpot {
@@ -27,7 +27,7 @@ final class OfficialWishlistTests: XCTestCase {
         XCTAssertNil(rows[1].regionLabel)
     }
 
-    /// 索引が空でも（取れなかった回）、鍵のぶんは並ぶ
+    /// 索引が空でも、鍵のぶんは並ぶ
     func testRowsSurviveAMissingIndex() {
         let rows = OfficialWishlist.rows(keys: ["SPOT-takaya-jinja"], index: [])
         XCTAssertEqual(rows.count, 1)

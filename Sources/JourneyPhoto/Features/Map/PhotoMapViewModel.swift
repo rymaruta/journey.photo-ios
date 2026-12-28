@@ -186,6 +186,8 @@ final class PhotoMapViewModel: ObservableObject {
     /// 出ないだけ（写真の機能は止めない）。描画には `officialPins` を使うので
     /// ここは知らせない
     private(set) var officialSpots: [OfficialSpot] = []
+    /// `officialSpots` がいまの索引か（端末に残っていた前回の分なら false。載っていないことを「無い」と言わない）
+    private(set) var officialSpotsAreCurrent = false
     /// 撮影スポットの台帳を読み終えたか（「リストで見る」の「観光スポット」の「読み込み中」と「無い」を分ける）。
     /// **これは知らせる**——台帳は1回しか届かないので回り続けない。知らせないと、
     /// 台帳が届く前に「リストで見る」を押した回に空の一覧のまま止まる
@@ -490,11 +492,13 @@ final class PhotoMapViewModel: ObservableObject {
         indexTask = Task { [weak self] in
             // 自動の結びの表は索引と並行に読む（どちらも小さな静的 JSON・控えがあれば通信しない）
             async let links = environment.spots.fetchPhotoLinks()
-            let fetched = try? await environment.spots.fetchIndex()
+            let read = try? await environment.spots.readIndex()
+            let fetched = read?.rows
             let linkTable = await links
             guard let self, self.loadGeneration == generation else { return }
             self.photoLinks = linkTable
             self.officialSpots = fetched ?? []
+            self.officialSpotsAreCurrent = read?.isPrevious == false
             self.refreshOfficialPins()
             self.officialIndexState = fetched == nil ? .failed : .ready
             await self.rebuildSpotIndex(generation: generation)

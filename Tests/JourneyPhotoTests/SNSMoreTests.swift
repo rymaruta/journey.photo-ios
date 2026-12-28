@@ -115,6 +115,9 @@ final class SNSMoreTests: XCTestCase {
         XCTAssertNil(DMSpotShare.slug(in: "https://journey-photo.com/spots", siteBase: site), "スラッグが無い")
         XCTAssertNil(DMSpotShare.slug(in: "https://journey-photo.com/spots/a/b", siteBase: site))
         XCTAssertNil(DMSpotShare.slug(in: "spots/kenrokuen", siteBase: site))
+        for list in SiteLink.spotLists {
+            XCTAssertNil(DMSpotShare.slug(in: "https://journey-photo.com/spots/\(list)", siteBase: site), "季節の一覧の頁: \(list)")
+        }
     }
 
     func testSpotMessageIsTheLinkAndTheBubbleKeepsTheRest() {
@@ -174,9 +177,6 @@ final class SNSMoreTests: XCTestCase {
         XCTAssertTrue(view.contains("if spotPageURL != nil {\n                        Button { Task { await openSendSheet() } }"))
         XCTAssertTrue(view.contains("DMSpotShare.send(service: environment.dm"))
         XCTAssertTrue(view.contains(".sheet(isPresented: $showSendSheet) {"))
-        let dm = try AppSources.text("Sources/JourneyPhoto/Features/Messages/DMConversationView.swift")
-        XCTAssertTrue(dm.contains("DMSpotCard(slug: spotSlug, mine: message.mine,\n                                       fallback: DMSpotShare.link(in: message.text, siteBase: AppConfig.siteBaseURL)"),
-                      "届いた頁のリンクは札にする・札が作れなければ拾ったリンクだけを出す")
         let card = try AppSources.text("Sources/JourneyPhoto/Features/Messages/DMSpotCard.swift")
         XCTAssertTrue(card.contains(".accessibilityAddTraits(.isButton)\n            .accessibilityHint(L(\"観光スポットのページを開きます\""),
                       "札を畳んだあとにボタンの印が無い（読み上げ・UI テストで押せる物と分からない）")

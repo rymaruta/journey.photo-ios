@@ -274,7 +274,7 @@ final class StoryDrawingTests: XCTestCase {
             StoryDraftStore.ShotInput(imageData: Data(n.utf8), fileName: "\(n).jpg", contentType: "image/jpeg",
                                       coords: nil, overlays: [], drawing: drawing)
         }
-        XCTAssertTrue(store.save(shots: [shot("a", drawn), shot("b", StoryDrawing()), shot("c", eraserOnly)],
+        XCTAssertTrue(store.save(audience: .followers, shots: [shot("a", drawn), shot("b", StoryDrawing()), shot("c", eraserOnly)],
                                  caption: "", location: "", song: nil, durationSec: 7,
                                  savedAt: "2026-11-09T10:00:00.000Z"))
         let reopened = StoryDraftStore(defaults: suite, directory: dir)
@@ -296,7 +296,7 @@ final class StoryDrawingTests: XCTestCase {
         var drawn = StoryDrawing()
         drawn.add(stroke(.pen, hex: 0x4DA3FF))
         XCTAssertTrue(store.save(
-            shots: [StoryDraftStore.ShotInput(imageData: Data([1, 2, 3]), fileName: "s.jpg", contentType: "image/jpeg",
+            audience: .followers, shots: [StoryDraftStore.ShotInput(imageData: Data([1, 2, 3]), fileName: "s.jpg", contentType: "image/jpeg",
                                               coords: nil, overlays: [], drawing: drawn)],
             // 保存の時刻は今（2026-11-16）。前は決まった日（2026-11-09T10:00Z）で、7日（`DraftLibrary.storyLifetime`）を過ぎた
             // 2026-11-16T10:00Z から、複製の前の `prepare` が期限切れとして消し、複製が nil になっていた（Mac run 1432・1433）

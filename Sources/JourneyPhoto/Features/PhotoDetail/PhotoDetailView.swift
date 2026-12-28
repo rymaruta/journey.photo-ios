@@ -442,7 +442,7 @@ struct PhotoDetailView: View {
     private var screenBody: some View {
         screenDestinations
         .viewTypeBoundary()
-        .alert(L("この写真を削除しますか？", "Delete this photo?"), isPresented: $showDeleteConfirm) {
+        .alert(DeleteConfirmationText.photoTitle, isPresented: $showDeleteConfirm) {
             deleteButtons
         } message: {
             Text(deleteConfirmMessage)
@@ -460,21 +460,8 @@ struct PhotoDetailView: View {
             Task { await block(owner) }
         }
         // コメントの削除は確かめてから（押し間違いで他人の書き込みを消さない）
-        //
-        // **`presenting:` で押した時点の1件を受け取る。** 閉じるときの
-        // `set(false)` が `commentPendingDelete` を先に nil にするので、
-        // ボタンの中でそれを読むと消えないことがあった
-        .alert(L("このコメントを削除しますか？", "Delete this comment?"),
-               isPresented: Binding(get: { commentPendingDelete != nil },
-                                    set: { if !$0 { commentPendingDelete = nil } }),
-               presenting: commentPendingDelete) { comment in
-            Button(Labels.Common.delete, role: .destructive) {
-                Task { clearNotices(); await model.deleteComment(comment) }
-            }
-            Button(Labels.Common.cancel, role: .cancel) {}
-        } message: { comment in
-            Text(L("\(comment.name)さんのコメントを削除します。元に戻せません。",
-                   "Deletes the comment by \(comment.name). This cannot be undone."))
+        .deleteConfirmation(presenting: $commentPendingDelete, text: { .comment(by: $0.name) }) { comment in
+            Task { clearNotices(); await model.deleteComment(comment) }
         }
         // **コメントの通報**（2026-10-11）。サーバーにコメントの口は無いので、写真の通報に
         // 誰のどのコメントかを書いて送る（`ReportSheet` の `comment`）
@@ -819,7 +806,7 @@ struct PhotoDetailView: View {
             Button(StoryPhotoLink.deletePhotoOnly) { Task { await deletePhoto(withStory: false) } }
         } else {
             // 元があると分かっていてもう無い回は「写真だけ」（古い動きで残りを巻き込まない）
-            Button(Labels.Common.delete, role: .destructive) {
+            Button(DeleteConfirmationText.confirm, role: .destructive) {
                 Task { await deletePhoto(withStory: sourceStory?.known == true ? false : nil) }
             }
         }

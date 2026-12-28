@@ -181,7 +181,7 @@ final class StoryPostTextsRequestTests: XCTestCase {
     func testTextsAreSentWhenGiven() async throws {
         StubProtocol.respond(status: 201, body: #"{"success":true}"#)
         let texts = StoryPostText.list(vote: .new(), caption: "港")
-        _ = try await service().createRecord(media, caption: "港", location: nil, coords: nil, texts: texts)
+        _ = try await service().createRecord(media, audience: .followers, caption: "港", location: nil, coords: nil, texts: texts)
         let body = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(StubProtocol.lastBody)) as? [String: Any])
         let sent = try XCTUnwrap(body["texts"] as? [[String: Any]])
         XCTAssertEqual(sent.map { $0["kind"] as? String }, ["text", "vote"])
@@ -191,7 +191,7 @@ final class StoryPostTextsRequestTests: XCTestCase {
     /// 投票が無ければ `texts` を送らない（送ると `caption` がサーバーで作り直される）
     func testNoTextsKeyWithoutAVote() async throws {
         StubProtocol.respond(status: 201, body: #"{"success":true}"#)
-        _ = try await service().createRecord(media, caption: "港", location: nil, coords: nil)
+        _ = try await service().createRecord(media, audience: .followers, caption: "港", location: nil, coords: nil)
         let body = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(StubProtocol.lastBody)) as? [String: Any])
         XCTAssertNil(body["texts"])
         XCTAssertEqual(body["caption"] as? String, "港")

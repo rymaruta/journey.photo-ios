@@ -88,13 +88,13 @@ final class StoryPhotoTextTests: XCTestCase {
     /// 🔴 焼き込んだ文は `photoText` で送り、`caption` に入れない（見る画面が下の欄にも描いて2度出る）
     func testPhotoTextIsSentApartFromTheCaption() async throws {
         StubProtocol.respond(status: 201, body: #"{"success":true}"#)
-        _ = try await service().createRecord(media, caption: "", location: nil, coords: nil, photoText: "雲海の朝")
+        _ = try await service().createRecord(media, audience: .followers, caption: "", location: nil, coords: nil, photoText: "雲海の朝")
         var body = try sentBody()
         XCTAssertEqual(body["photoText"] as? String, "雲海の朝")
         XCTAssertNil(body["caption"])
 
         StubProtocol.respond(status: 201, body: #"{"success":true}"#)
-        _ = try await service().createRecord(media, caption: "夕凪の港で", location: nil, coords: nil)
+        _ = try await service().createRecord(media, audience: .followers, caption: "夕凪の港で", location: nil, coords: nil)
         body = try sentBody()
         XCTAssertNil(body["photoText"])
         XCTAssertEqual(body["caption"] as? String, "夕凪の港で", "前の版の下書きのひとことを送っていない")

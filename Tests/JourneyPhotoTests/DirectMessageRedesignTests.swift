@@ -218,7 +218,8 @@ final class DirectMessageRedesignTests: XCTestCase {
 
     // MARK: - 吹き出しのかたまり
 
-    func testBubblesJoinWithinFiveMinutesFromTheSamePerson() {
+    func testBubblesJoinWithinFiveMinutesFromTheSamePerson() throws {
+        let site = try XCTUnwrap(URL(string: "https://journey-photo.com"))
         func m(_ id: String, mine: Bool, _ t: String, story: Bool = false, photo: Bool = false, photoOnly: Bool = false) -> DMMessage {
             DMMessage(id: id, from: mine ? "me" : "you", mine: mine, text: "x", t: t,
                       storyId: story ? "s" : nil, photoId: photo ? "p" : nil, photoOnly: photoOnly)
@@ -227,14 +228,14 @@ final class DirectMessageRedesignTests: XCTestCase {
         let b = m("b", mine: true, "2026-11-11T10:02:00.000Z")
         let c = m("c", mine: false, "2026-11-11T10:03:00.000Z")
         let d = m("d", mine: true, "2026-11-11T10:20:00.000Z")
-        XCTAssertFalse(DMText.joinsPrevious(current: a, previous: nil))
-        XCTAssertTrue(DMText.joinsPrevious(current: b, previous: a))
-        XCTAssertFalse(DMText.joinsPrevious(current: c, previous: b), "相手の吹き出しとつないでいる")
-        XCTAssertFalse(DMText.joinsPrevious(current: d, previous: b), "5分を越えた吹き出しをつないでいる")
+        XCTAssertFalse(DMText.joinsPrevious(current: a, previous: nil, siteBase: site))
+        XCTAssertTrue(DMText.joinsPrevious(current: b, previous: a, siteBase: site))
+        XCTAssertFalse(DMText.joinsPrevious(current: c, previous: b, siteBase: site), "相手の吹き出しとつないでいる")
+        XCTAssertFalse(DMText.joinsPrevious(current: d, previous: b, siteBase: site), "5分を越えた吹き出しをつないでいる")
         // 札（ストーリー・写真）のある通は、つながず前と離す。写真だけの通（吹き出しが無い）にもつながない
-        XCTAssertFalse(DMText.joinsPrevious(current: m("e", mine: true, "2026-11-11T10:02:30.000Z", story: true), previous: b))
-        XCTAssertFalse(DMText.joinsPrevious(current: m("f", mine: true, "2026-11-11T10:02:30.000Z", photo: true), previous: b))
-        XCTAssertFalse(DMText.joinsPrevious(current: b, previous: m("g", mine: true, "2026-11-11T10:01:00.000Z", photo: true, photoOnly: true)))
+        XCTAssertFalse(DMText.joinsPrevious(current: m("e", mine: true, "2026-11-11T10:02:30.000Z", story: true), previous: b, siteBase: site))
+        XCTAssertFalse(DMText.joinsPrevious(current: m("f", mine: true, "2026-11-11T10:02:30.000Z", photo: true), previous: b, siteBase: site))
+        XCTAssertFalse(DMText.joinsPrevious(current: b, previous: m("g", mine: true, "2026-11-11T10:01:00.000Z", photo: true, photoOnly: true), siteBase: site))
     }
 
     func testSpokenLabels() {

@@ -2,7 +2,7 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
-      "version": "1.6.35",
+      "version": "1.7.1",
       "date": "2026-12-29",
       "items": [
         {
@@ -14,6 +14,45 @@
           "detail": {
             "ja": "観光スポットのページで、今日の光と、日付ごとの日の出や日の入りの時刻を、1つにまとめました。",
             "en": "On photo spot pages, today's light and the sunrise and sunset times for any date are now together."
+          }
+        }
+      ]
+    },
+    {
+      "version": "1.7.0",
+      "date": "2026-12-28",
+      "items": [
+        {
+          "symbol": "star",
+          "title": {
+            "ja": "ストーリーを親しい友達だけに",
+            "en": "Stories for close friends only"
+          },
+          "detail": {
+            "ja": "ストーリーを載せる前に、見せる相手を「フォロワー」か「親しい友達」から選べます。何も選ばなければ、今までどおりフォロワーに届きます。",
+            "en": "Before you share a story, choose followers or close friends. If you don't change it, it goes to your followers as before."
+          }
+        },
+        {
+          "symbol": "bubble.left.and.bubble.right",
+          "title": {
+            "ja": "グループでも、観光スポットを札で",
+            "en": "Spot cards in group chats"
+          },
+          "detail": {
+            "ja": "グループの会話に観光スポットのリンクを送ると、写真と名前の付いた札で届きます。",
+            "en": "Send a link to a spot in a group chat and it arrives as a card with a photo and name."
+          }
+        },
+        {
+          "symbol": "trash",
+          "title": {
+            "ja": "削除の前の確かめを、わかりやすく",
+            "en": "Clearer delete confirmations"
+          },
+          "detail": {
+            "ja": "写真、旅行プラン、会話などを削除する前に、何が消えるかを同じ形でお知らせします。",
+            "en": "Before you delete a photo, trip plan or chat, the app now shows what will be removed in one consistent way."
           }
         }
       ]

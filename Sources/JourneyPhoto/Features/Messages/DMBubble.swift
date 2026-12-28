@@ -188,7 +188,8 @@ struct DMOutgoingStatus: View {
 }
 
 /// 送っている・送れなかった1通（2026-12-11・札 #875）。会話の「＋」から送った写真と観光スポットと旅行プランは、送った直後から
-/// 札で出す（答えが来たら同じ形の札に置き換わる）。ほかは吹き出し
+/// 札で出す（答えが来たら同じ形の札に置き換わる）。欄に観光スポットのリンクを貼って送った1通も、はじめから札で出す
+/// ——送れたあとで吹き出しが札に替わると、その分だけ会話の下が押し出される（2026-12-28 札 #1108）。ほかは吹き出し
 struct DMOutgoingRow: View {
     let item: DMOutgoing
     let me: String?
@@ -219,16 +220,21 @@ struct DMOutgoingRow: View {
                     .opacity(item.phase == .sending ? 0.6 : 1)
                 DMOutgoingStatus(phase: item.phase, onRetry: onRetry)
             }
-        } else if item.attached, let slug = DMSpotShare.slug(in: item.text, siteBase: AppConfig.siteBaseURL) {
-            VStack(alignment: .trailing, spacing: 2) {
-                DMSpotCard(slug: slug, mine: true, fallback: item.text)
-                    .opacity(item.phase == .sending ? 0.6 : 1)
-                DMOutgoingStatus(phase: item.phase, onRetry: onRetry)
-            }
         } else {
-            DMBubble(text: item.text, mine: true, time: nil,
-                     maxWidth: DMLook.bubbleMaxWidth(container: threadWidth), outgoing: item.phase,
-                     onRetry: onRetry)
+            let parts = DMSpotShare.parts(in: item.text)
+            VStack(alignment: .trailing, spacing: 6) {
+                if let spot = parts.spot {
+                    DMSpotCard(slug: spot.slug, mine: true, fallback: spot.link)
+                        .opacity(item.phase == .sending ? 0.6 : 1)
+                }
+                if let text = parts.text {
+                    DMBubble(text: text, mine: true, time: nil,
+                             maxWidth: DMLook.bubbleMaxWidth(container: threadWidth), outgoing: item.phase,
+                             onRetry: onRetry)
+                } else {
+                    DMOutgoingStatus(phase: item.phase, onRetry: onRetry)
+                }
+            }
         }
     }
 }

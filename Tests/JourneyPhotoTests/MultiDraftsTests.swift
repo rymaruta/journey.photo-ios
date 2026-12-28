@@ -67,7 +67,7 @@ final class MultiDraftsTests: XCTestCase {
     private func saveStory(_ text: String, ageDays: Double, user: String = "a", id: String = UUID().uuidString) -> String {
         let store = stories(.entry(id), user: user)
         XCTAssertTrue(store.save(
-            shots: [StoryDraftStore.ShotInput(imageData: Data([9, 9, 9]), fileName: "s.jpg", contentType: "image/jpeg",
+            audience: .followers, shots: [StoryDraftStore.ShotInput(imageData: Data([9, 9, 9]), fileName: "s.jpg", contentType: "image/jpeg",
                                               coords: nil, overlays: [TextOverlay(text: text)])],
             caption: "", location: "小樽", song: nil, durationSec: 5,
             savedAt: ISO8601DateFormatter().string(from: now.addingTimeInterval(-ageDays * 86_400))))
@@ -292,7 +292,7 @@ final class MultiDraftsTests: XCTestCase {
         let id = UUID().uuidString
         let store = stories(.entry(id), user: "a")
         XCTAssertTrue(store.save(
-            shots: [StoryDraftStore.ShotInput(imageData: Data([1, 2, 3]), fileName: "s.jpg", contentType: "image/jpeg",
+            audience: .followers, shots: [StoryDraftStore.ShotInput(imageData: Data([1, 2, 3]), fileName: "s.jpg", contentType: "image/jpeg",
                                               coords: nil, overlays: [],
                                               filter: StoryFilterChoice(id: "dusk", strength: 0.5))],
             caption: "", location: "", song: nil, durationSec: 5,
@@ -377,7 +377,7 @@ final class MultiDraftsTests: XCTestCase {
     /// 文言: 「捨てる」を使わない・日時・あと n 日・英語の単数
     func testWording() async {
         let all = [DraftsText.update, DraftsText.saveAsNew, DraftsText.closeWithoutChanges, DraftsText.tidy,
-                   DraftsText.deleteThisDraft, DraftsText.deleteConfirmMessage, DraftsText.emptyMessage,
+                   DraftsText.deleteThisDraft, DraftsText.emptyMessage,
                    DraftsText.limitBand, DraftsText.fullMessage(megabytes: 3)]
         XCTAssertTrue(all.allSatisfy { !$0.contains("捨て") }, "「捨てる」が画面に出る")
         var calendar = Calendar(identifier: .gregorian)
@@ -548,7 +548,7 @@ final class MultiDraftsTests: XCTestCase {
         let first = stories(.entry(UUID().uuidString))
         let second = stories(.entry(UUID().uuidString))
         for (store, offset) in [(first, 0.1), (second, 0.4)] {
-            XCTAssertTrue(store.save(shots: [StoryDraftStore.ShotInput(imageData: Data([1]), fileName: "s.jpg",
+            XCTAssertTrue(store.save(audience: .followers, shots: [StoryDraftStore.ShotInput(imageData: Data([1]), fileName: "s.jpg",
                                                                        contentType: "image/jpeg", coords: nil, overlays: [])],
                                      caption: "", location: "", song: nil, durationSec: 5,
                                      savedAt: DraftLibrary.storyStamp(now.addingTimeInterval(-86_400 + offset))))
@@ -603,7 +603,7 @@ final class MultiDraftsTests: XCTestCase {
                                        savedAt: DraftLibrary.storyStamp(now)))
         lib.prepare(for: "a")
         XCTAssertTrue(stories(.entry(storyId)).save(
-            shots: [StoryDraftStore.ShotInput(imageData: Data([5]), fileName: "b.jpg", contentType: "image/jpeg",
+            audience: .followers, shots: [StoryDraftStore.ShotInput(imageData: Data([5]), fileName: "b.jpg", contentType: "image/jpeg",
                                               coords: nil, overlays: [])],
             caption: "更新したストーリー", location: "", song: nil, durationSec: 5,
             savedAt: DraftLibrary.storyStamp(now.addingTimeInterval(1))))

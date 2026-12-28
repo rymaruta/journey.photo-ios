@@ -755,8 +755,15 @@ final class TripPlansModel: ObservableObject {
         }) != nil
     }
 
+    /// 消す（共有したプランの仲間なら抜ける）。自動保存を送っている最中は、書き込みが断られるので返事を待ってから送る
+    /// （待ちは通信の時間切れで必ず終わる）。待つ間に人が替わったら送らない
     func remove(_ planId: String, environment: AppEnvironment) async -> Bool {
-        await write(planId, L("削除に失敗しました", "Couldn't delete"), {
+        let myEra = era
+        while busy != nil, myEra == era {
+            do { try await Task.sleep(nanoseconds: 50_000_000) } catch { return false }
+        }
+        guard myEra == era else { return false }
+        return await write(planId, L("削除に失敗しました", "Couldn't delete"), {
             try await environment.trips.delete(planId: planId)
         }) != nil
     }

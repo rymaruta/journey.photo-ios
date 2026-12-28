@@ -72,7 +72,7 @@ struct SocialService {
         try await api.authorized(.get, "/user/likes", as: MyLikes.self).photoIds
     }
 
-    // MARK: - 親しい友達（ストーリーの公開範囲）
+    // MARK: - 親しい友達（写真とストーリーを見せる相手）
 
     struct CloseFriends: Decodable { let userIds: [String] }
     struct CloseFriendResult: Decodable { let userId: String; let closeFriend: Bool }

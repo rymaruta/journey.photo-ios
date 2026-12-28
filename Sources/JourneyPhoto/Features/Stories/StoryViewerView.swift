@@ -1329,6 +1329,7 @@ struct StoryViewerView: View {
                 Text(L("ストーリーハイライト\u{2002}\(highlight.count)本", "Story highlight\u{2002}\(highlight.count)"))
                     .font(JPFont.meta)
                     .foregroundStyle(WebTheme.muted)
+                if story.isCloseFriendsOnly { StoryCloseFriendsMark() }
                 songRow(for: story)
             }
             .jpPhotoTextShadow()
@@ -1377,10 +1378,14 @@ struct StoryViewerView: View {
             if isMine(story) {
                 // 自分: 「あなた」と、下に等幅で「2時間前 · あと 22 時間で消えます」（板 25e）
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(L("あなた", "You"))
-                        // 板 14・600（`.subheadline` と同じだけ伸びる）
-                        .jpSystemFont(StoryViewerMetrics.smallTextSize, weight: .semibold)
-                        .foregroundStyle(.white)
+                    HStack(spacing: 8) {
+                        Text(L("あなた", "You"))
+                            // 板 14・600（`.subheadline` と同じだけ伸びる）
+                            .jpSystemFont(StoryViewerMetrics.smallTextSize, weight: .semibold)
+                            .foregroundStyle(.white)
+                        // 名前の行に添える（人の1本は名前と時刻で埋まるので、名前の下の行）
+                        if story.isCloseFriendsOnly { StoryCloseFriendsMark() }
+                    }
                     if let line = ownTimeLine(for: story) {
                         Text(line)
                             .font(JPFont.mono(12))
@@ -1405,6 +1410,7 @@ struct StoryViewerView: View {
                                 .lineLimit(1)
                         }
                     }
+                    if story.isCloseFriendsOnly { StoryCloseFriendsMark() }
                     songRow(for: story)
                 }
             }
@@ -1540,7 +1546,8 @@ struct StoryViewerView: View {
         if let highlight { return L("\(highlight.title)、\(position)", "\(highlight.title), \(position)") }
         guard let story = current else { return L("ストーリー", "Story") }
         let name = isMine(story) ? L("あなた", "You") : story.authorName
-        let label = L("\(name)のストーリー、\(position)", "\(name)'s story, \(position)")
+        var label = L("\(name)のストーリー、\(position)", "\(name)'s story, \(position)")
+        if story.isCloseFriendsOnly { label += L("、親しい友達だけ", ", close friends only") }
         // 写真に焼き込んだ文字は絵なので、読み上げにはここで渡す
         guard let text = story.photoText else { return label }
         return L("\(label)、写真の文字、\(text)", "\(label), text on photo, \(text)")
@@ -2048,7 +2055,7 @@ struct StoryViewerView: View {
                 }
                 .task(id: keptPhoto) { await loadKeptCounts(keptPhoto) }
             } else {
-            // v2: **キャンセル｜削除 の2つ並び**（系統の確認の形・削除は右で #F0565A）。
+            // v2: **キャンセル｜削除する の2つ並び**（系統の確認の形・削除は右で #F0565A。字はアプリ全体で同じ・札 #1108）。
             // 横に入らない文字の大きさでは縦に積む（削除が上・2026-11-14 上限を外したため）
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 0) {
@@ -2056,13 +2063,13 @@ struct StoryViewerView: View {
                         showDeleteConfirm = false
                     }
                     Rectangle().fill(Color.white.opacity(0.12)).frame(width: JPStroke.hairline)
-                    confirmButton(L("削除", "Delete"), color: Self.storyDanger, weight: .semibold) {
+                    confirmButton(DeleteConfirmationText.confirm, color: Self.storyDanger, weight: .semibold) {
                         showDeleteConfirm = false
                         Task { await deleteStory(story) }
                     }
                 }
                 VStack(spacing: 0) {
-                    confirmButton(L("削除", "Delete"), color: Self.storyDanger, weight: .semibold) {
+                    confirmButton(DeleteConfirmationText.confirm, color: Self.storyDanger, weight: .semibold) {
                         showDeleteConfirm = false
                         Task { await deleteStory(story) }
                     }
