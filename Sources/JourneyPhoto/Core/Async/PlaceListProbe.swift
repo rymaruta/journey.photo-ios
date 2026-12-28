@@ -278,7 +278,8 @@ final class PlaceListProbe: @unchecked Sendable {
     /// 行を押して15秒後に終わる。押されなければ90秒で終わる
     func beginStarving() {
         guard enabled, Self.form.starve, self[.starveFrom] == 0 else { return }
-        let threads = max(1, ProcessInfo.processInfo.activeProcessorCount - 1)
+        // 1つでも空けると、裏の仕事がそこで進んで遅れない。主スレッドはこの糸より優先度が上
+        let threads = max(1, ProcessInfo.processInfo.activeProcessorCount)
         self[.starveThreads] = threads
         self[.starveFrom] = max(1, now())
         for number in 0..<threads {
