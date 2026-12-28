@@ -4,7 +4,7 @@ import SwiftUI
 enum TripDraftGrid {
     static let spacing: CGFloat = JPSpace.s
     static let corner: CGFloat = JPRadius.s
-    static var columns: [GridItem] { Array(repeating: GridItem(.flexible(), spacing: spacing), count: 3) }
+    static var columns: [GridItem] { Array(repeating: GridItem(.flexible(), spacing: spacing, alignment: .top), count: 3) }
 }
 
 /// 1つの場所の写真（題と枚数、3列の写真）
@@ -56,7 +56,7 @@ struct TripDraftSectionView: View {
     }
 }
 
-/// 似た写真の束。後ろに重なった縁、左下に枚数。押すと見くらべる画面、右上の印を押すと載せる・外す、
+/// 似た写真の束。後ろに重なった縁、写真の下に枚数（写真の上には選んだ印だけ・2026-12-28 owner「写真に字を重ねない」）。押すと見くらべる画面、右上の印を押すと載せる・外す、
 /// 長押しと読み上げの操作でも同じことができる
 struct TripDraftStackTile: View {
 
@@ -79,9 +79,12 @@ struct TripDraftStackTile: View {
 
     var body: some View {
         Button(action: onOpen) {
-            TripDraftPhoto(id: board.top(of: stack), isOn: isOn)
-                .overlay(alignment: .bottomLeading) { badge }
-                .background { edge }
+            VStack(alignment: .leading, spacing: JPSpace.xxs) {
+                TripDraftPhoto(id: board.top(of: stack), isOn: isOn)
+                    .background { edge }
+                countLine
+            }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .contextMenu {
@@ -107,16 +110,12 @@ struct TripDraftStackTile: View {
         }
     }
 
-    private var badge: some View {
+    private var countLine: some View {
         Text(TripAlbumDraft.stackBadge(count: stack.ids.count, selected: picked))
             .font(JPFont.mono(12, relativeTo: .caption))
-            .foregroundStyle(.white)
+            .foregroundStyle(WebTheme.text2)
             .lineLimit(1)
-            .minimumScaleFactor(0.7)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(Color.black.opacity(0.6), in: Capsule())
-            .padding(5)
+            .minimumScaleFactor(0.8)
     }
 
     /// 後ろに重なった1枚の縁（板: 3度傾けて上に少しのぞく）

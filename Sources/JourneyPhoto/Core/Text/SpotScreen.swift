@@ -55,6 +55,12 @@ enum SpotScreen {
     /// 縦横比の分からない写真の枠（3 対 2）
     static let heroFallbackRatio: Double = 1.5
 
+    /// 絵の大きさから縦横比（幅 ÷ 高さ）。絵が無い、つぶれた大きさなら nil
+    static func ratio(of size: CGSize?) -> Double? {
+        guard let size, size.width > 0, size.height > 0 else { return nil }
+        return Double(size.width) / Double(size.height)
+    }
+
     /// 頭の写真の枠の高さの決まり（頁ごと）
     enum HeroFit: Equatable {
         /// 写真1枚の頁: 上限 460

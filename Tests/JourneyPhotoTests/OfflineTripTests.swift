@@ -321,7 +321,7 @@ extension OfflineTripTests {
         XCTAssertNotEqual(detail, OfflineTripText.bannerDetail(savedAt: Date(timeIntervalSince1970: 0)))
     }
 
-    /// 保存した写真が無い場所の頁は、写真の枠を出さず、題を上へ引き上げない
+    /// 保存した写真が無い場所の頁は、写真の枠を出さない
     func testSpotWithoutPhotosHasNoPhotoFrame() throws {
         func stop(_ samples: String) throws -> OfflineTripManifest.Stop {
             try JSONDecoder().decode(OfflineTripManifest.Stop.self, from: Data(
@@ -329,7 +329,7 @@ extension OfflineTripTests {
         }
         XCTAssertFalse(OfflineSpotView.hasPhoto(try stop("")))
         XCTAssertTrue(OfflineSpotView.hasPhoto(try stop(#"{"file":"a.jpg","title":"[題]","credit":"[作者]"}"#)))
-        XCTAssertLessThan(OfflineSpotView.titleTop(hasPhoto: true), 0)
-        XCTAssertGreaterThan(OfflineSpotView.titleTop(hasPhoto: false), 0, "題が画面の上に隠れる")
+        XCTAssertNil(OfflineSpotView.ratio(of: nil))
+        XCTAssertNil(OfflineSpotView.ratio(of: URL(fileURLWithPath: "/no-such-file.jpg")), "消えたファイルの形を作った")
     }
 }

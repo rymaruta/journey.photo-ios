@@ -286,8 +286,7 @@ struct TripBookView: View {
 
     /// 表紙の形。写真の寸法、無ければ（古い投稿）棚で読んだ絵の寸法。どちらも無ければ 3 対 2 の枠に全体を収める
     static func coverShape(_ cover: Photo, quick: UIImage?) -> SpotScreen.HeroShape {
-        let drawn = quick.flatMap { $0.size.height > 0 ? Double($0.size.width / $0.size.height) : nil }
-        return SpotScreen.HeroShape(id: cover.id, ratio: cover.aspectRatio ?? drawn)
+        SpotScreen.HeroShape(id: cover.id, ratio: cover.aspectRatio ?? SpotScreen.ratio(of: quick?.size))
     }
 
     // MARK: - ページ

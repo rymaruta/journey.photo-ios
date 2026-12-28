@@ -36,6 +36,18 @@ final class SpotHeroTests: XCTestCase {
         }
     }
 
+    /// 絵の大きさから形を出す（つぶれた大きさでは出さない）
+    func testRatioFromPictureSize() async {
+        XCTAssertEqual(SpotScreen.ratio(of: CGSize(width: 1200, height: 800)), 1.5)
+        XCTAssertNil(SpotScreen.ratio(of: CGSize(width: 1200, height: 0)))
+        XCTAssertNil(SpotScreen.ratio(of: nil))
+    }
+
+    /// 旅のいまの札: 写真の枠は 3 対 2 で、よくある横長の写真（3 対 2）は切らずに枠いっぱい
+    func testHereCardFrameFitsTheCommonPhoto() async {
+        XCTAssertEqual(TripNowHereCard.heroAspect, SpotScreen.heroFallbackRatio)
+    }
+
     /// 撮影地の頁で写真が2枚以上: 先頭が細長くても、枠は 3 対 2 より低くしない（払った先の写真が小さくならない）
     func testPagerKeepsRoomForTheOtherPhotos() async {
         for width in [375.0, 390, 402, 440] {
