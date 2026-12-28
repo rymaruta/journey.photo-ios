@@ -110,8 +110,8 @@ struct GalleryView: View {
     // **画面は段に分け、段の頭を型の境目（`viewTypeBoundary`）で切る**（札 #1068。写真の詳細と同じ形）。
     // 修飾子や部品を足すときは、近い段に入れて `ScreenTypeStackTests` の上限（24）を守る
 
-    /// 一覧と見出しのバーの段（いちばん内側）
-    private var homePage: some View {
+    /// 見方の切り替えと、その下の中身（読み込み中、失敗、圏外、一覧、フィード）の段（いちばん内側）
+    private var homeStates: some View {
         VStack(spacing: 0) {
             // 範囲の切り替え（自分／フォロー中／すべて）は整理案 01c（2026-09-26）で、
             // フィードの切り替え（おすすめ／フォロー中／新着）は札 #595（2026-11-13）で外し、1本の並びにした。
@@ -174,6 +174,12 @@ struct GalleryView: View {
         }
         // 切り替えを上に留める（どの状態の中身が低くても、縦の真ん中へ寄せない）
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    /// 中身と見出しのバーの段
+    private var homePage: some View {
+        homeStates
+        .viewTypeBoundary()
         .webScreen()
         // **Web のヘッダーと同じ名前を出す。** あちらは全ページ共通で
         // 「Journey Photo」を左上に出している（`app/layout.tsx` の
@@ -1363,6 +1369,7 @@ extension GalleryView {
         typealias D = ViewTypeDepth
         return [
             ("body", V.Body.self),
+            ("homeStates", D.type { (v: V) in v.homeStates }),
             ("homePage", D.type { (v: V) in v.homePage }),
             ("homeLoading", D.type { (v: V) in v.homeLoading }),
             ("homeLoads", D.type { (v: V) in v.homeLoads }),
