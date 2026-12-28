@@ -1077,7 +1077,8 @@ struct MyPageView: View {
                 // 2026-10-16: 見出しと本文で「まだありません」を重ねない（本文は「どうすれば埋まるか」だけ）
                 EmptyState(icon: "flag", title: L("行きたい場所はまだありません", "No places yet"),
                            message: MyPageEmpty.wishlistMessage,
-                           actionTitle: FindSpotsButton.title, actionIdentifier: FindSpotsButton.identifier) {
+                           actionTitle: FindSpotsButton.title, actionIdentifier: FindSpotsButton.identifier,
+                           actionHint: FindSpotsButton.hint) {
                     tabRouter.openMap()
                 }
             case .list:
@@ -1545,6 +1546,24 @@ struct MyPageView: View {
         }
     }
 
+    private var postsState: ProfileSections.Posts {
+        ProfileSections.posts(isEmpty: model.photos.isEmpty, isLoading: model.isLoading, hasLoaded: model.hasLoadedPhotos,
+                              reloadFailed: model.reloadError != nil)
+    }
+
+    /// 投稿の格子の骨組み（場所は初めから取り、灰は 0.3 秒たってから）。読み上げは「読み込み中」1つ
+    private var postBones: some View {
+        ForEach(0..<(draftCount > 0 ? 8 : 9), id: \.self) { cell in
+            Rectangle()
+                .fill(WebTheme.surface4)
+                .aspectRatio(ProfileV2.gridAspect, contentMode: .fit)
+                .revealsLate()
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(L("読み込み中", "Loading"))
+                .accessibilityHidden(cell > 0)
+        }
+    }
+
     /// 札ごとの中身。**`tab` ではなく渡された札で分ける**——選んでいない札も持ち続ける（`ProfileTabPager`）
     @ViewBuilder
     private func tabContent(_ tab: ProfileTab) -> some View {
@@ -1572,8 +1591,7 @@ struct MyPageView: View {
         } else if tab == .trips {
             // **写真の有無とは無関係に、ここで空の理由まで言う**
             tripsArea
-        } else if model.photos.isEmpty && !model.isLoading && model.reloadError == nil
-                    && model.hasLoadedPhotos {
+        } else if postsState == .empty {
             // 一度も読めていない回（初回が知らせ無しで取り消された）には言わない
             // 読み直しに失敗した回は上の知らせ1枚だけ（「読めなかった」と
             // 「まだ無い」を2枚重ねて出さない）
@@ -1589,14 +1607,13 @@ struct MyPageView: View {
                        actionTitle: MyPageEmpty.postTitle, actionIdentifier: "mypage.emptyPost") {
                 tabRouter.openPost(.photo)
             }
-        } else if model.photos.isEmpty && model.isLoading {
-            // はじめの読み込み: 格子と同じ形の骨組み（何も無い所へ、あとから写真が現れないように）
-            JPLoadingState(kind: .photoGrid(count: 9, aspect: ProfileV2.gridAspect))
         } else {
             let multiple = tabMemo.multiPhotoIds(model.photos)
             LazyVGrid(columns: columns, spacing: ProfileV2.gridSpacing) {
                 // 写真の並びの先頭に「下書き」の札（インスタのプロフィールと同じ置き方・2026-10-29・#400）
                 if draftCount > 0 { draftsTile }
+                // はじめの読み込み: 下書きの札は残したまま、続きのマスに骨組み（あとから写真が現れても形が変わらない）
+                if postsState == .bones { postBones }
                 ForEach(model.photos) { photo in
                     PhotoZoomLink(photo: photo) {
                         PhotoDetailView(photo: photo, fromPublicFeed: false, context: model.photos)

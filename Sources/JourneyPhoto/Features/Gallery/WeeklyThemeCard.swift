@@ -28,7 +28,7 @@ struct WeeklyThemeCard: View {
     /// 参加の写真の大きさ（板の 1 行 12pt の字より一段大きく、札の背に収まる）
     nonisolated static let participantSize: CGFloat = 24
     /// 参加の行の当たりを広げる量。上は題（押せない）へ、下は札の端まで。合わせて 12 ＋ 24 ＋ 8 ＝ 44
-    /// （「参加する」は右にあるので重ならない・2026-12-28）
+    /// （「参加する」は右か、間 8 をおいた下にあるので重ならない・2026-12-28）
     nonisolated static let participantTapTop: CGFloat = 12
     nonisolated static let participantTapBottom: CGFloat = 8
 
@@ -37,10 +37,10 @@ struct WeeklyThemeCard: View {
     /// 「参加する」は**写真のある画面の主ボタン＝白**（CLAUDE.md・`JPPillStyle.main(onPhoto: true)` の塗りと字）。
     ///
     /// **2026-12-28（板 HomeTopCards）: 背を隣の札（96）にそろえ、字の後ろの写真をやめた。** 左に 眉、題、一行、
-    /// 右の真ん中に「参加する」（見た目 36・当たり 44）
+    /// 右の真ん中に「参加する」（見た目 36・当たり 44）。並ばないときは下（`TopCardSideRow`）
     ///
     /// **#537 案2（2026-11-11）: 今週の参加があれば、説明の行を「みんなの参加」の行に替える**
-    /// （24 の写真を最大3枚＋「今週 N件の投稿」）。参加が0件の週は説明のまま
+    /// （24 の写真を最大3枚、入らなければ1枚か0枚＋「今週 N件の投稿」）。参加が0件の週は説明のまま
     var body: some View {
         let now = Date()
         let content = contentMemo.value(for: WeeklyThemeCardContent.Key(theme: theme, week: WeeklyTheme.weekRange(now),
@@ -48,7 +48,7 @@ struct WeeklyThemeCard: View {
             WeeklyThemeCardContent.make(theme: theme, photos: photos, now: now)
         }
         let participants = content.participants
-        HStack(alignment: .center, spacing: JPSpace.xs) {
+        TopCardSideRow {
             VStack(alignment: .leading, spacing: HomeTopCardView.lineSpacing) {
                 // 眉ラベル。札の地は黒なので真鍮。タグは右に添え書き
                 JPEyebrowLine(L("今週のお題", "THIS WEEK"), spoken: L("今週のお題", "This week's theme"),
@@ -57,6 +57,7 @@ struct WeeklyThemeCard: View {
                     .font(JPFont.rowTitle)
                     .foregroundStyle(WebTheme.text)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                 if participants.isEmpty {
                     Text(theme.prompt)
                         .font(JPFont.caption)
@@ -68,6 +69,8 @@ struct WeeklyThemeCard: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .viewTypeBoundary()
+        } button: {
             joinControl.viewTypeBoundary()
         }
         .padding(.horizontal, JPSpace.m)
@@ -85,23 +88,15 @@ struct WeeklyThemeCard: View {
         NavigationLink {
             TagPhotosView(kind: .tag(theme.tag))
         } label: {
-            HStack(spacing: JPSpace.xxs) {
-                ForEach(participants.prefix(Self.participantThumbs)) { photo in
-                    RemoteImage(url: photo.gridImageURL, alignment: photo.gridAlignment)
-                        .frame(width: Self.participantSize, height: Self.participantSize)
-                        .clipShape(RoundedRectangle(cornerRadius: JPRadius.xs))
+            // 字を切らず、入るまで写真を減らす（狭い画面と大きい字）
+            ViewThatFits(in: .horizontal) {
+                ForEach(Self.thumbSteps(participants.count), id: \.self) { thumbs in
+                    participantsFace(participants, thumbs: thumbs)
                 }
-                Text(WeeklyThemeText.participantsLine(participants.count))
-                    .font(JPFont.caption)
-                    .foregroundStyle(WebTheme.text2)
-                    .lineLimit(1)
-                    .padding(.leading, JPSpace.xxs)
-                Image(systemName: "chevron.right")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(WebTheme.text2)
             }
             .viewTypeBoundary()
-            .frame(height: Self.participantSize)
+            // 字が大きいときは伸びる（決まった高さに切らない）
+            .frame(minHeight: Self.participantSize)
             // 当たりを上下に広げて 44 に（並びの高さは 24 のまま）
             .padding(.top, Self.participantTapTop)
             .padding(.bottom, Self.participantTapBottom)
@@ -114,6 +109,29 @@ struct WeeklyThemeCard: View {
         .accessibilityLabel(WeeklyThemeText.participantsSpoken(participants.count))
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("home.theme.participants")
+    }
+
+    /// 参加の行の写真の枚数の候補（多い順）。3枚 → 1枚 → 写真なし
+    nonisolated static func thumbSteps(_ count: Int) -> [Int] {
+        [participantThumbs, 1, 0].map { min($0, count) }.reduce(into: []) { if $0.last != $1 { $0.append($1) } }
+    }
+
+    private func participantsFace(_ participants: [Photo], thumbs: Int) -> some View {
+        HStack(spacing: JPSpace.xxs) {
+            ForEach(participants.prefix(thumbs)) { photo in
+                RemoteImage(url: photo.gridImageURL, alignment: photo.gridAlignment)
+                    .frame(width: Self.participantSize, height: Self.participantSize)
+                    .clipShape(RoundedRectangle(cornerRadius: JPRadius.xs))
+            }
+            Text(WeeklyThemeText.participantsLine(participants.count))
+                .font(JPFont.caption)
+                .foregroundStyle(WebTheme.text2)
+                .lineLimit(1)
+                .padding(.leading, thumbs > 0 ? JPSpace.xxs : 0)
+            Image(systemName: "chevron.right")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(WebTheme.text2)
+        }
     }
 
     /// 右の小ボタン（見た目 36・当たり 44）。参加済みは**押せない印**（同じ週に何度も促さない）
@@ -160,6 +178,7 @@ struct WeeklyThemeCard: View {
         return [
             ("WeeklyThemeCard.body", V.Body.self),
             ("WeeklyThemeCard.joinControl", D.type { (v: V) in v.joinControl }),
+            ("WeeklyThemeCard.participantsFace", D.type { (v: V, p: [Photo]) in v.participantsFace(p, thumbs: p.count) }),
             ("WeeklyThemeCard.participantsRow", D.type { (v: V, p: [Photo]) in v.participantsRow(p) }),
         ]
     }

@@ -201,6 +201,25 @@ final class VisitedMapModelTests: XCTestCase {
         XCTAssertNil(m.toast)
     }
 
+    /// 「もう一度」の間は失敗の帯と数を残し、ボタンだけ止める。やめた回は、また押せるように戻す
+    func testRetryKeepsTheFailedStateUntilItSettles() async throws {
+        let m = model()
+        m.open(userId: "u")
+        m.beginLoadingPhotos()
+        XCTAssertEqual(m.photosState, .loading)
+        XCTAssertFalse(m.isRereading)
+        m.failPhotos()
+        m.beginLoadingPhotos()
+        XCTAssertEqual(m.photosState, .failed, "読み直すたびに帯が消える")
+        XCTAssertTrue(m.isRereading)
+        m.cancelLoadingPhotos(readBy: "u")
+        XCTAssertFalse(m.isRereading, "画面を離れたあと「もう一度」が押せないまま")
+        m.beginLoadingPhotos()
+        m.applyPhotos([try photo("a", location: "長野県")], spots: [])
+        XCTAssertEqual(m.photosState, .loaded)
+        XCTAssertFalse(m.isRereading)
+    }
+
     /// 🔴 札 #763 確かめ役 9・6: 読み直しに失敗したら、前の写真の県を塗ったままかで文を変える。
     /// 「記録をすべて外す」は本人が足した記録があるときだけ
     func testFailureWordingAndClearAllFollowTheState() async throws {

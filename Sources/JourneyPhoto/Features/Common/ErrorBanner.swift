@@ -65,9 +65,13 @@ struct ErrorBanner: View {
     var body: some View {
         let text = Self.resolvedText(title: title, message: message, fallbackMessage: Self.defaultMessage)
         StateLayout {
-            JPStateIcon(symbol: JPStateIcon.failed)
-            StateTitle(text: text.title)
-            StateMessage(text: text.message)
+            Group {
+                JPStateIcon(symbol: JPStateIcon.failed)
+                StateTitle(text: text.title)
+                StateMessage(text: text.message)
+            }
+            // ストーリーの上では、印と字は指を受けない（下の「次へ」「前へ」と払いを止めない）。押せるのはボタンだけ
+            .allowsHitTesting(!glassRetry)
             retryButton
         }
     }
@@ -140,18 +144,22 @@ struct EmptyState: View {
     /// 一手のボタンの道しるべ（UI テストが名指しで探す。ホームの `home.emptyAction`）。
     /// 2026-10-14 判断: 画面ごとに空の状態を書き直さず、この部品に名前だけ渡せるようにした
     var actionIdentifier: String?
+    /// 一手のボタンの読み上げの補足（別のタブへ移るときなど）
+    var actionHint: String?
     /// 一手のボタンの形（既定は真鍮の塗り。その画面の主な操作でないときは線の形を渡す）
     var actionLook: JPPillStyle = .main(onPhoto: false)
     /// 置いた側が `.disabled` にしたら、一手のボタンも薄くする（濃いまま押しても何も起きない、を作らない）
     @Environment(\.isEnabled) private var isEnabled
 
     init(icon: String? = JPStateIcon.empty, title: String? = nil, message: String, actionTitle: String? = nil,
-         actionIdentifier: String? = nil, actionLook: JPPillStyle = .main(onPhoto: false), action: (() -> Void)? = nil) {
+         actionIdentifier: String? = nil, actionHint: String? = nil, actionLook: JPPillStyle = .main(onPhoto: false),
+         action: (() -> Void)? = nil) {
         self.icon = icon
         self.title = title
         self.message = message
         self.actionTitle = actionTitle
         self.actionIdentifier = actionIdentifier
+        self.actionHint = actionHint
         self.actionLook = actionLook
         self.action = action
     }
@@ -168,6 +176,7 @@ struct EmptyState: View {
                 .buttonStyle(.plain)
                 .opacity(isEnabled ? 1 : TripStyle.disabledOpacity)
                 .accessibilityIdentifier(actionIdentifier ?? "")
+                .accessibilityHint(actionHint ?? "")
                 .padding(.top, JPSpace.xs)
             }
         }
@@ -262,6 +271,8 @@ struct RetryButton: View {
             .padding(.horizontal, 18)
             .frame(minHeight: JPHeight.secondaryButton)
             .jpGlass(in: Capsule(), border: 0)
+            // 字の大きさに上限のある画面なので、長押しで大きく見せる
+            .accessibilityShowsLargeContentViewer()
         } else {
             Text(Labels.Common.retry)
                 .font(JPFont.bodyEmphasis)

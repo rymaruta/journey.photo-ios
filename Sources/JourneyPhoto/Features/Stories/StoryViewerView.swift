@@ -1738,7 +1738,7 @@ struct StoryViewerView: View {
     }
 
     /// 読めなかった写真の知らせと「もう一度」（ほかの画面の失敗と同じ形・ボタンはガラス）。押すと写真を作り直して読み直す。
-    /// 前は知らせの字まで1つのボタンだった。まわりの空いた所は下の送る的へ通す（読めない1枚で止まらせない）
+    /// 前は知らせの字まで1つのボタンだった。字とまわりの空いた所は下の送る的へ通す（読めない1枚で止まらせない・`glassRetry`）
     private var mediaRetryButton: some View {
         ErrorBanner(title: L("写真を読み込めませんでした", "Couldn't load the photo"),
                     message: Labels.Common.checkConnection, glassRetry: true) {
@@ -1747,7 +1747,6 @@ struct StoryViewerView: View {
             mediaReloads += 1
         }
         .dynamicTypeSize(...Self.chromeTypeLimit)
-        .accessibilityShowsLargeContentViewer()
         .accessibilityElement(children: .contain)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
