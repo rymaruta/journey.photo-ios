@@ -65,7 +65,7 @@ struct LightAlertSettingsRows: View {
                     isOn: binding)
             .disabled(isSaving)
             // Pro でない人は押すと Pro の案内（オフに見せる・押す前に何が起きるか言う）
-            .accessibilityHint(knownNotPro ? L("Pro の案内を開きます", "Opens the Pro page") : "")
+            .accessibilityHint(knownNotPro ? ProPaywallGate.hint : "")
             .accessibilityIdentifier("settings.lightAlert")
         // 🔴 **通知が届かない端末では、オンに見えて何も来なかった**（既定がオン・2026-10-11）。
         // 板 Settings の「通知が切られています」の行と同じ形で、押すと直せる所へ進む。
@@ -148,7 +148,7 @@ struct LightForecastSettingsRow: View {
             if LightAlertSettingsText.knownNotPro(profile) {
                 Button { paywall.open(store: store) } label: { label }
                     .buttonStyle(JPRowButtonStyle())
-                    .accessibilityHint(L("Pro の案内を開きます", "Opens the Pro page"))
+                    .accessibilityHint(ProPaywallGate.hint)
                     .accessibilityIdentifier("settings.lightForecast")
             } else {
                 NavigationLink { LightForecastView() } label: { label }
@@ -165,9 +165,12 @@ struct LightForecastSettingsRow: View {
     }
 }
 
-/// 設定の PRO の行から開く Pro の案内（`LightAlertSettingsRows`・`LightForecastSettingsRow` が同じ形で使う。写しを作らない）。
+/// PRO の行から開く Pro の案内（`LightAlertSettingsRows`、`LightForecastSettingsRow`、`MapWishProLine` などが同じ形で使う。写しを作らない）。
 /// 開いたときの届いた数を覚え、案内で Pro になったらプロフィールを読み直す（設定の `loadMyProfile`）
 struct ProPaywallGate {
+    /// 押すと案内が開く行の、読み上げの案内
+    static var hint: String { L("Pro の案内を開きます", "Opens the Pro page") }
+
     var isShowing = false
     var deliveredAtOpen = 0
 
@@ -193,7 +196,7 @@ private struct ProPaywallCover: ViewModifier {
 }
 
 extension View {
-    /// 設定の PRO の行の Pro の案内（`ProPaywallGate`）
+    /// PRO の行の Pro の案内（`ProPaywallGate`）
     func proPaywall(_ gate: Binding<ProPaywallGate>) -> some View {
         modifier(ProPaywallCover(gate: gate))
     }

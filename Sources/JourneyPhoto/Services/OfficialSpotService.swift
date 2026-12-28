@@ -157,7 +157,8 @@ actor OfficialSpotService {
 
         /// 行きたい場所の観光スポットが全部載っているか
         func covers(wishlist keys: Set<String>) -> Bool {
-            let wanted = Set(keys.compactMap(SavedSpotKey.slug(fromOfficial:)))
+            // 壊れた鍵（`SPOT-`）はどの索引にも載らないので数えない
+            let wanted = Set(keys.compactMap(SavedSpotKey.slug(fromOfficial:)).filter { !$0.isEmpty })
             return wanted.isEmpty || wanted.isSubset(of: Set(rows.map(\.slug)))
         }
 

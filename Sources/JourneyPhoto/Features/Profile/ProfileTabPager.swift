@@ -706,12 +706,12 @@ final class MyPageTabMemo {
     /// 投稿の格子の「複数枚」の印の写真（同じく写真が変わったときだけ）
     let multiple = DerivedMemo<[Photo], Set<String>>()
     /// 行きたい場所の観光スポットの行と、行けた場所（2026-12-13 判断: 索引 1,000 件超の表を描き直しのたびに作っていた）
-    let officialRows = DerivedMemo<OfficialRowsKey, [OfficialWishlist.Row]>()
+    let officialRows = DerivedMemo<OfficialRowsKey, WishSpotIndex.Listing>()
     let visits = DerivedMemo<VisitsKey, [String: Photo]>()
 
     struct OfficialRowsKey: Equatable {
         let keys: Set<String>
-        let index: [OfficialSpot]
+        let index: WishSpotIndex
     }
 
     struct VisitsKey: Equatable {
@@ -722,9 +722,9 @@ final class MyPageTabMemo {
 
     init() {}
 
-    func officialWishRows(keys: Set<String>, index: [OfficialSpot]) -> [OfficialWishlist.Row] {
+    func officialWishRows(keys: Set<String>, index: WishSpotIndex) -> WishSpotIndex.Listing {
         officialRows.value(for: OfficialRowsKey(keys: keys, index: index)) {
-            OfficialWishlist.rows(keys: keys, index: index)
+            index.listing(keys: keys)
         }
     }
 
