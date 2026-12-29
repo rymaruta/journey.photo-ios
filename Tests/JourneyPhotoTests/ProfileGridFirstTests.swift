@@ -31,8 +31,8 @@ final class ProfileGridFirstTests: XCTestCase {
         XCTAssertEqual(ProfileBgmLine.artworkSide, ProfileBgmLine.rowHeight, "ジャケットが行の高さとずれる")
     }
 
-    /// 🔴 旅の記録と行った県は高さ 64 の札1枚（前は節と札で約 170pt）
-    func testTravelIsOneCard() {
-        XCTAssertEqual(TravelSummaryCardModel.height, 64)
+    /// 🔴 旅の記録と行った県は高さ 44 の一行（2026-12-28。前は 64 の札）
+    func testTravelIsOneLine() {
+        XCTAssertEqual(TravelSummaryCardModel.height, 44)
     }
 }

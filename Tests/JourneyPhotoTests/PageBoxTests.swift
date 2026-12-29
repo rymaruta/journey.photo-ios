@@ -47,6 +47,8 @@ final class PageBoxTests: XCTestCase {
         XCTAssertEqual(MemoryLayout<PageHost<SearchDestination>>.size, one)
         XCTAssertEqual(MemoryLayout<PageHost<SpotDestination>>.size, one)
         XCTAssertEqual(MemoryLayout<PageHost<StampBookPage>>.size, one)
+        XCTAssertEqual(MemoryLayout<PageHost<TravelPage>>.size, one)
+        XCTAssertEqual(MemoryLayout<PageHost<YearRecapPage>>.size, one)
     }
 
     // MARK: - 箱の知らせ
@@ -107,6 +109,50 @@ final class PageBoxTests: XCTestCase {
         box.update(StampPageInput(book: .empty, spots: []))
         XCTAssertTrue(box.input.book.isEmpty)
         XCTAssertEqual(box.input.browsing, .none)
+    }
+
+    /// 旅の記録: 開いたあとに届いた写真、失敗、読み直し中が、開いている画面に出る。「もう一度」も押せる
+    func testTravelRecordFollowsTheProfile() throws {
+        var retried = 0
+        let retry = Uncompared<(() -> Void)?>({ retried += 1 })
+        let photos = [try photo("p1")]
+        let summary = ProfileTravelRecord.Summary(photos: photos)
+        let box = PageBox(target: TravelPage.record(isMine: true), input: TravelPageInput(retry: retry))
+        let steps = [TravelPageInput(failed: true, retry: retry),
+                     TravelPageInput(failed: true, retrying: true, retry: retry),
+                     TravelPageInput(summary: summary, retry: retry),
+                     TravelPageInput(summary: summary, myPhotos: photos, retry: retry),
+                     TravelPageInput(summary: summary, myPhotos: photos, publicPhotos: photos, retry: retry)]
+        for step in steps {
+            box.update(step)
+            let screen = TravelPage.recordScreen(box.input, isMine: true)
+            XCTAssertEqual(screen.summary, step.summary)
+            XCTAssertEqual(screen.failed, step.failed)
+            XCTAssertEqual(screen.retrying, step.retrying)
+            XCTAssertEqual(screen.myPhotos, step.myPhotos)
+            XCTAssertEqual(screen.publicPhotos, step.publicPhotos)
+            screen.retry?()
+        }
+        XCTAssertEqual(retried, steps.count)
+    }
+
+    /// 行った県だけを開く所（旅の記録の中の札・バッジの棚・ホーム）: 続けて押しても1つ
+    func testVisitedMapOpensOnce() {
+        let first = PageBox.visitedMap(over: nil)
+        XCTAssertEqual(first.target, .visitedMap)
+        XCTAssertTrue(PageBox.visitedMap(over: first) === first)
+    }
+
+    /// 旅の記録: 描き直しのたびに別になるクロージャだけでは、開いている画面を描き直さない。続けて押しても1つ
+    func testTravelRecordIgnoresANewRetryClosure() {
+        var used = ""
+        let first = TravelPageInput(retry: Uncompared { used = "first" })
+        let box = PageBox<TravelPage>.opening(.record(isMine: true), over: nil, with: first)
+        box.update(TravelPageInput(retry: Uncompared { used = "second" }))
+        box.input.retry.value?()
+        XCTAssertEqual(used, "first", "クロージャだけの違いで置き換えた")
+        XCTAssertTrue(PageBox<TravelPage>.opening(.record(isMine: true), over: box, with: first) === box)
+        XCTAssertFalse(PageBox<TravelPage>.opening(.visitedMap, over: box, with: first) === box)
     }
 
     // MARK: - 箱の同一性

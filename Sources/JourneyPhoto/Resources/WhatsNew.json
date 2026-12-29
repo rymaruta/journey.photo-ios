@@ -2,6 +2,56 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.7.5",
+      "date": "2026-12-29",
+      "items": [
+        {
+          "symbol": "map",
+          "title": {
+            "ja": "旅の記録を一行に",
+            "en": "Your travels in one line"
+          },
+          "detail": {
+            "ja": "マイページの旅の記録を一行にまとめました。小さな日本地図で、行った県に色がつきます。",
+            "en": "Your profile now sums up your travels in one line, with a small map of Japan that colors in the prefectures you've visited."
+          }
+        },
+        {
+          "symbol": "number",
+          "title": {
+            "ja": "行った県の数がすぐ出るように",
+            "en": "Prefecture count no longer goes missing"
+          },
+          "detail": {
+            "ja": "行った県の数が「—」のままになることがあるのを直しました。",
+            "en": "Fixed the visited prefecture count sometimes staying blank."
+          }
+        },
+        {
+          "symbol": "calendar",
+          "title": {
+            "ja": "地図から旅行プランへ",
+            "en": "Trip plans on the map"
+          },
+          "detail": {
+            "ja": "行きたい場所をまだ保存していなくても、マップの下から旅行プランを開けます。",
+            "en": "Open your trip plans from the bottom of the map, even with no saved places."
+          }
+        },
+        {
+          "symbol": "sparkles",
+          "title": {
+            "ja": "Pro の頁から AI に頼む",
+            "en": "Ask AI from the Pro page"
+          },
+          "detail": {
+            "ja": "メニューの Pro から「AI に頼む」を開けます。",
+            "en": "Open Ask AI from Pro in the menu."
+          }
+        }
+      ]
+    },
+    {
       "version": "1.7.4",
       "date": "2026-12-29",
       "items": [

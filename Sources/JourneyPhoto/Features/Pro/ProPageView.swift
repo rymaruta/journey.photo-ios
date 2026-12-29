@@ -7,7 +7,7 @@ import SwiftUI
 ///     │ 次の更新 1月9日                │
 ///     │ App Store で管理               │
 ///     ╰────────────────────────────────╯
-///     Pro で使えるもの   AI で旅行プランを作る（今月 あと N回）・光と天気・前の晩の知らせ・圏外で開ける旅・
+///     Pro で使えるもの   AI に頼む・AI で旅行プランを作る（今月 あと N回）・光と天気・前の晩の知らせ・圏外で開ける旅・
 ///                       特別な乗車券・旅のトランク
 ///     見せ方             名前の横のバッジ・サポーター証
 ///
@@ -106,6 +106,13 @@ struct ProPageView: View {
         SettingsPage(ProPageText.title) {
             membershipCard
             SettingsGroup(ProPageText.featuresTitle) {
+                // 上の帯の「AI に頼む」と同じ全画面（`RootView` が出す。メニューの中から来た回は、メニューを閉じてから）
+                Button { TabRouter.shared.openAsk() } label: {
+                    JPRowLabel(title: AskEntry.title, value: ProPageText.askValue)
+                }
+                .buttonStyle(JPRowButtonStyle())
+                .accessibilityIdentifier("proPage.ask")
+                JPCardDivider()
                 NavigationLink { TripPlansView() } label: {
                     JPRowLabel(title: ProPageText.aiTripTitle, value: ProPageText.aiRemaining(aiRemaining))
                 }

@@ -41,6 +41,14 @@ final class PageBox<Target: BoxedPage>: ObservableObject {
     }
 }
 
+/// 箱の `Input` に入れる、比べない値（クロージャ）。クロージャは比べられず、描き直すたびに別の値になるので、
+/// 変わったとは見なさない。**いつ呼んでも同じことをするクロージャだけに使う**（押した時の値を抱えたものを入れない）
+struct Uncompared<Value>: Equatable {
+    let value: Value
+    init(_ value: Value) { self.value = value }
+    static func == (lhs: Self, rhs: Self) -> Bool { true }
+}
+
 extension PageBox: Hashable {
     nonisolated static func == (lhs: PageBox, rhs: PageBox) -> Bool { lhs === rhs }
     nonisolated func hash(into hasher: inout Hasher) { hasher.combine(ObjectIdentifier(self)) }

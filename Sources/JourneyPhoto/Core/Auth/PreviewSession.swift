@@ -1226,7 +1226,7 @@ enum PreviewSession {
         #endif
     }
 
-    /// マイページの旅の記録の札を「まだ旅の記録がありません」（3つとも 0）で撮る（札 #794・2026-12-02）。
+    /// マイページの旅の記録の一行を「投稿すると、行った県に色がつきます」（3つとも 0）で撮る（札 #794・2026-12-02）。
     /// 見本の利用者は撮影地のある写真を持っているので、そのままでは 0 の姿を撮れない。`-JPPreviewNoTravel YES`。Release では必ず false
     static let noTravelKey = "JPPreviewNoTravel"
 
