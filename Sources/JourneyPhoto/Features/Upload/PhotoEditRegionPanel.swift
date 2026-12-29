@@ -227,17 +227,24 @@ struct PhotoEditRegionPanel: View {
 ///
 /// - 真ん中の点で場所、もう1つの点で大きさ（丸）か傾き（まっすぐ）。点の当たりは 44pt。ほかの所の指は下の写真が受ける
 ///   （長押しで元の写真、2本指で拡大）
+/// - **写真の欄の外には、線も点も当たりも出さない。** 拡大した写真は欄より大きいので、そのままだと上のバーや札に重なり、
+///   「完了」を押した指を取ってしまう
 /// - 写真の上なので白だけ。元の写真を見せている間と、つまみを動かしている間は隠す
 struct PhotoRegionOverlay: View {
     @Binding var screen: PhotoEditScreen
-    /// 見えている写真の所（拡大と移動の後）
+    /// 見えている写真の所（拡大と移動の後）と、写真の欄の大きさ
     let photo: CGRect
+    let box: CGSize
 
     /// 引き始めの範囲と点。引いている間は、引き始めからの動きで決める
     private struct Grab {
+        let handle: PhotoRegionHandles.Handle
         let region: PhotoRegion
         let from: PhotoRegionHandles.Point
-        let side: Int
+        /// 縁の点を置いた側
+        let side: Int?
+        /// 点を動かし始めたか
+        var moves = false
     }
     @State private var grab: Grab?
     /// 着信などで取り消されると `onEnded` が届かないので、触れているかを別に持つ（`PhotoColorWheelView` と同じ）
@@ -250,10 +257,10 @@ struct PhotoRegionOverlay: View {
             Color.clear.allowsHitTesting(false)
             if let region = screen.selectedRegion, let map = screen.regionMap {
                 lines(region, map).viewTypeBoundary()
-                handle(.center, region, map).viewTypeBoundary()
-                handle(.edge, region, map).viewTypeBoundary()
+                handles(region, map).viewTypeBoundary()
             }
         }
+        .clipped()
         .opacity(screen.showsRegionHandles ? 1 : 0)
         .onChange(of: touching) { _, now in if !now { finish() } }
         .onDisappear(perform: finish)
@@ -301,36 +308,55 @@ struct PhotoRegionOverlay: View {
         }
     }
 
-    private func handle(_ handle: PhotoRegionHandles.Handle, _ region: PhotoRegion, _ map: PhotoFrameMap) -> some View {
-        let side = grab?.side ?? PhotoRegionHandles.edgeSide(region, map)
-        let point = handle == .center ? PhotoRegionHandles.center(region, map) : PhotoRegionHandles.edge(region, map, side: side)
-        return Circle()
-            .fill(Color.white)
-            .overlay(Circle().strokeBorder(Color.black.opacity(0.4), lineWidth: 1))
-            .frame(width: Self.dotSize, height: Self.dotSize)
-            .frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)
-            .contentShape(Rectangle())
-            .position(x: photo.minX + photo.width * CGFloat(point.x), y: photo.minY + photo.height * CGFloat(point.y))
-            .highPriorityGesture(
-                DragGesture(minimumDistance: 0)
-                    .updating($touching) { _, state, _ in state = true }
-                    .onChanged { value in
-                        guard photo.width > 0, photo.height > 0 else { return }
-                        let start = grab ?? Grab(region: region, from: point, side: side)
-                        if grab == nil { grab = start }
-                        let to = (x: start.from.x + Double(value.translation.width / photo.width),
-                                  y: start.from.y + Double(value.translation.height / photo.height))
-                        screen.dragRegionHandle(handle, start: start.region, from: start.from, to: to)
+    private func onBox(_ point: PhotoRegionHandles.Point) -> CGPoint {
+        CGPoint(x: photo.minX + photo.width * CGFloat(point.x), y: photo.minY + photo.height * CGFloat(point.y))
+    }
+
+    /// 2つの点。指は1つの見えない面で受け、触れた所でどちらの点かを決める（`PhotoRegionHandles.spots`）
+    private func handles(_ region: PhotoRegion, _ map: PhotoFrameMap) -> some View {
+        let side = grab.map(\.side) ?? PhotoRegionHandles.edgeSide(region, map)
+        let center = PhotoRegionHandles.center(region, map), edge = side.map { PhotoRegionHandles.edge(region, map, side: $0) }
+        let spots = PhotoRegionHandles.spots(center: onBox(center), edge: edge.map(onBox), box: box, target: WebTheme.minTapTarget)
+        return ZStack(alignment: .topLeading) {
+            ForEach(spots, id: \.handle) { spot in
+                Circle()
+                    .fill(Color.white)
+                    .overlay(Circle().strokeBorder(Color.black.opacity(0.4), lineWidth: 1))
+                    .frame(width: Self.dotSize, height: Self.dotSize)
+                    .position(x: spot.dot.x, y: spot.dot.y)
+            }
+            .allowsHitTesting(false)
+            Color.clear
+                .contentShape(Path { path in for spot in spots { path.addRect(spot.hit) } })
+                .highPriorityGesture(drag { touch in
+                    PhotoRegionHandles.handle(at: touch, in: spots).map { handle in
+                        Grab(handle: handle, region: region, from: handle == .edge ? edge ?? center : center, side: side)
                     }
-                    .onEnded { _ in finish() }
-            )
-            .allowsHitTesting(screen.showsRegionHandles)
+                })
+                .allowsHitTesting(screen.showsRegionHandles)
+        }
+    }
+
+    private func drag(_ grabbed: @escaping (CGPoint) -> Grab?) -> some Gesture {
+        DragGesture(minimumDistance: 0)
+            .updating($touching) { _, state, _ in state = true }
+            .onChanged { value in
+                guard photo.width > 0, photo.height > 0, var now = grab ?? grabbed(value.startLocation) else { return }
+                let move = value.translation
+                // 少しのずれは押しただけと見る（`PhotoColorWheelView` と同じ）
+                now.moves = now.moves || hypot(move.width, move.height) > PhotoRegionHandles.dragStart
+                grab = now
+                guard now.moves else { return }
+                let to = (x: now.from.x + Double(move.width / photo.width), y: now.from.y + Double(move.height / photo.height))
+                screen.dragRegionHandle(now.handle, start: now.region, from: now.from, to: to)
+            }
+            .onEnded { _ in finish() }
     }
 
     private func finish() {
-        guard grab != nil else { return }
+        guard let done = grab else { return }
         grab = nil
-        screen.endDrag()
+        if done.moves { screen.endDrag() }
     }
 
     static func typeSegments() -> [(name: String, type: Any.Type)] {
@@ -338,6 +364,6 @@ struct PhotoRegionOverlay: View {
         guard let map = PhotoFrameMap(width: 2, height: 2, geometry: .identity) else { return [] }
         return [("RegionOverlay", Self.Body.self),
                 ("RegionOverlay.lines", D.type { (v: Self) in v.lines(PhotoRegion(kind: .radial), map) }),
-                ("RegionOverlay.handle", D.type { (v: Self) in v.handle(.center, PhotoRegion(kind: .radial), map) })]
+                ("RegionOverlay.handles", D.type { (v: Self) in v.handles(PhotoRegion(kind: .radial), map) })]
     }
 }

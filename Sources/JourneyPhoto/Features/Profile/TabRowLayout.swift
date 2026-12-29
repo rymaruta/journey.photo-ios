@@ -7,7 +7,7 @@ import SwiftUI
 /// 「合わせて入るか」（`ViewThatFits` が見る理想の幅の和）と実際の幅が食い違い、
 /// 合計は入るのに「行きたい場所」だけが 1/4 の枠に収まらずに切れた
 struct TabRowLayout: Layout {
-    /// 1つの札の幅の下限。余りがあるうちは、短い名前の札（「色」など）をここまで先に広げる
+    /// 1つの札の幅の下限。短い名前の札（「色」など）を先にここまで広げ、残りをほかの札で分ける
     var minimum: CGFloat = 0
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
@@ -27,19 +27,23 @@ struct TabRowLayout: Layout {
         }
     }
 
-    /// 各札の幅。入るなら中身の幅＋余りの等分。入らなければ中身の幅の比で縮める
-    /// （長い名前ほど広く残す）
+    /// 各札の幅。下限までは先に取る。入るなら中身の幅＋余りの等分。入らなければ、下限に届いている札を
+    /// 中身の幅の比で縮める（長い名前ほど広く残す。字は `minimumScaleFactor` で縮む）
     static func widths(ideals: [CGFloat], available: CGFloat, minimum: CGFloat = 0) -> [CGFloat] {
         guard !ideals.isEmpty else { return [] }
-        let total = ideals.reduce(0, +)
-        if total <= available {
-            let short = ideals.map { max(0, minimum - $0) }, shortTotal = short.reduce(0, +)
-            // 全部を下限まで広げるには足りなければ、足りない分の比で分ける
-            let share = shortTotal > 0 ? min(1, (available - total) / shortTotal) : 0
-            let extra = (available - total - shortTotal * share) / CGFloat(ideals.count)
-            return zip(ideals, short).map { $0 + $1 * share + extra }
+        // 全部を下限にしても入らない幅なら、下限は等分
+        let floor = min(minimum, max(0, available) / CGFloat(ideals.count))
+        let wanted = ideals.map { max($0, floor) }, total = wanted.reduce(0, +)
+        if total <= available { return wanted.map { $0 + (available - total) / CGFloat(ideals.count) } }
+        // 比で縮めると下限を割る札を下限に留め、残りの札で縮め直す（留める札は増えるだけなので必ず終わる）
+        var held = Set<Int>()
+        while true {
+            let free = wanted.indices.filter { !held.contains($0) }
+            let rest = available - floor * CGFloat(held.count), sum = free.reduce(0) { $0 + wanted[$1] }
+            guard sum > 0 else { return wanted.map { _ in floor } }
+            let short = free.filter { wanted[$0] * rest / sum < floor }
+            if short.isEmpty { return wanted.indices.map { held.contains($0) ? floor : wanted[$0] * rest / sum } }
+            held.formUnion(short)
         }
-        guard total > 0 else { return ideals.map { _ in available / CGFloat(ideals.count) } }
-        return ideals.map { $0 * available / total }
     }
 }

@@ -29,7 +29,7 @@ struct PhotoEditPhotoArea: View {
                     PhotoCropOverlay(screen: $screen, imageAspect: aspect)
                 }
                 if screen.tab == .region, screen.selectedRegion?.kind.isFound == false {
-                    PhotoRegionOverlay(screen: $screen, photo: zoomedPhoto(proxy.size))
+                    PhotoRegionOverlay(screen: $screen, photo: zoomedPhoto(proxy.size), box: proxy.size)
                 }
                 captions.viewTypeBoundary()
             }

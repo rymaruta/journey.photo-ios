@@ -73,7 +73,8 @@ struct PhotoRegion: Equatable, Sendable {
         var next = self
         next.x = PhotoRecipe.clamp(x, 0...1)
         next.y = PhotoRecipe.clamp(y, 0...1)
-        next.angle = angle.isFinite ? atan2(sin(angle), cos(angle)) : -.pi / 2
+        // 収まっている角度はそのまま（計算し直すと最後の桁が変わり、動かしていない範囲が「変わった」ことになる）
+        if !angle.isFinite { next.angle = -.pi / 2 } else if abs(angle) > .pi { next.angle = atan2(sin(angle), cos(angle)) }
         next.radius = PhotoRecipe.clamp(radius, Self.radiusRange)
         next.feather = PhotoRecipe.clamp(feather, 0...1)
         if !kind.isFound { next.matte = nil }

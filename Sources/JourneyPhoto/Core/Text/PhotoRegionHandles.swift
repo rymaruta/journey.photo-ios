@@ -104,11 +104,17 @@ enum PhotoRegionHandles {
         return (clamp(p.x), clamp(p.y))
     }
 
-    /// 縁の点をどちらに置くか。見えている中に収まる側のうち、いちばん右。引いている間は替えない
-    static func edgeSide(_ region: PhotoRegion, _ map: PhotoFrameMap) -> Int {
+    /// 縁の点をどちらに置くか。見えている中に収まる側のうち、いちばん右。引いている間は替えない。
+    /// どの側も収まらないときは、写真の端に寄せた点が真ん中の点からいちばん離れる側。
+    /// 真ん中も見えていなければ出さない（nil）。2つの点が端の同じ所に重なり、引き戻す指を縁の点が取ってしまう
+    static func edgeSide(_ region: PhotoRegion, _ map: PhotoFrameMap) -> Int? {
         let points = edgeAngles(region).map { rawEdge(region, map, angle: $0) }
         let inside = points.indices.filter { (0.02...0.98).contains(points[$0].x) && (0.02...0.98).contains(points[$0].y) }
-        return inside.max { points[$0].x < points[$1].x - 1e-9 } ?? 0
+        if let side = inside.max(by: { points[$0].x < points[$1].x - 1e-9 }) { return side }
+        let middle = map.shown(region.x, region.y)
+        guard (0...1).contains(middle.x), (0...1).contains(middle.y) else { return nil }
+        func reach(_ p: Point) -> Double { hypot(clamp(p.x) - middle.x, clamp(p.y) - middle.y) }
+        return points.indices.max { reach(points[$0]) < reach(points[$1]) - 1e-9 }
     }
 
     private static func rawEdge(_ region: PhotoRegion, _ map: PhotoFrameMap, angle: Double) -> Point {
@@ -116,8 +122,49 @@ enum PhotoRegionHandles {
         return map.shown(p.x, p.y)
     }
 
+    // MARK: - 指の当たり
+
+    /// 写真の欄の上の点1つ（欄の左上から・pt）
+    struct Spot: Equatable {
+        let handle: Handle
+        let dot: CGPoint
+        /// 指の当たり
+        let hit: CGRect
+    }
+
+    /// 写真の欄 `box` の中に出す点と、それぞれ `target` 四方の当たり。欄の外に出た点は出さない（上のバーや札の指を取らない）。
+    /// 2つの点が近いとき（小さい丸）は、当たりを互いの反対側へずらして分ける。欄の端では中へずらす
+    static func spots(center: CGPoint, edge: CGPoint?, box: CGSize, target: CGFloat) -> [Spot] {
+        var push = CGPoint.zero
+        if let edge {
+            let dx = edge.x - center.x, dy = edge.y - center.y, apart = hypot(dx, dy)
+            if apart > 0, apart < target { push = CGPoint(x: dx / apart * (target - apart) / 2, y: dy / apart * (target - apart) / 2) }
+        }
+        func spot(_ handle: Handle, _ dot: CGPoint, _ way: CGFloat) -> Spot? {
+            // 0.5 は、ちょうど端にある点を小数の誤差で落とさない分
+            guard CGRect(origin: .zero, size: box).insetBy(dx: -0.5, dy: -0.5).contains(dot) else { return nil }
+            func start(_ middle: CGFloat, _ length: CGFloat) -> CGFloat { min(max(middle - target / 2, 0), max(0, length - target)) }
+            return Spot(handle: handle, dot: dot, hit: CGRect(x: start(dot.x + push.x * way, box.width), y: start(dot.y + push.y * way, box.height),
+                                                              width: min(target, box.width), height: min(target, box.height)))
+        }
+        return [spot(.center, center, -1), edge.flatMap { spot(.edge, $0, 1) }].compactMap { $0 }
+    }
+
+    /// 触れた所の点。当たりが重なっている所では近い方
+    static func handle(at touch: CGPoint, in spots: [Spot]) -> Handle? {
+        func away(_ spot: Spot) -> CGFloat { hypot(spot.dot.x - touch.x, spot.dot.y - touch.y) }
+        return spots.filter { $0.hit.contains(touch) }.min { away($0) < away($1) }?.handle
+    }
+
+    /// 指がこれだけ動くまでは押しただけと見る（pt。触れただけで手が増え、やり直しが消えるのを防ぐ）
+    static let dragStart: CGFloat = 4
+
+    // MARK: - 引く
+
     /// `handle` を見えている写真の `from` から `to` へ引いた。`start` は引き始めの範囲
     static func dragged(_ start: PhotoRegion, _ handle: Handle, from: Point, to: Point, map: PhotoFrameMap) -> PhotoRegion {
+        // 元の所へ戻したら、引き始めのまま（行き来の計算で最後の桁が変わり、何も変えていないのに手が増えるのを防ぐ）
+        guard from != to else { return start }
         var next = start
         let a = map.original(from.x, from.y), b = map.original(to.x, to.y)
         switch handle {

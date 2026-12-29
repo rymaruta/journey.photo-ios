@@ -158,7 +158,7 @@ final class PhotoRegionTests: XCTestCase {
             }
             // 丸の縁を真ん中から外へ引くと、その点がそのまま縁になる
             let circle = PhotoRegionHandles.added(.radial, map: map)
-            let side = PhotoRegionHandles.edgeSide(circle, map)
+            let side = try XCTUnwrap(PhotoRegionHandles.edgeSide(circle, map))
             let c = PhotoRegionHandles.center(circle, map), e = PhotoRegionHandles.edge(circle, map, side: side)
             let to = (x: c.x + (e.x - c.x) * 1.2, y: c.y + (e.y - c.y) * 1.2)
             let bigger = PhotoRegionHandles.dragged(circle, .edge, from: e, to: to, map: map)
@@ -168,7 +168,7 @@ final class PhotoRegionTests: XCTestCase {
             XCTAssertEqual(edge.y, min(to.y, 1), accuracy: 1e-6)
             // まっすぐの先の点を動かすと、線がその点の方を向く
             let line = PhotoRegionHandles.added(.linear, map: map)
-            let arm = PhotoRegionHandles.edgeSide(line, map)
+            let arm = try XCTUnwrap(PhotoRegionHandles.edgeSide(line, map))
             let tip = PhotoRegionHandles.edge(line, map, side: arm)
             let tilted = PhotoRegionHandles.dragged(line, .edge, from: tip, to: (tip.x, tip.y + 0.15), map: map)
             let point = PhotoRegionHandles.edge(tilted, map, side: arm), m = PhotoRegionHandles.center(tilted, map)
@@ -187,6 +187,117 @@ final class PhotoRegionTests: XCTestCase {
         let moved = PhotoRegionHandles.dragged(circle, .center, from: shown, to: (0.4, shown.y), map: map)
         XCTAssertEqual(PhotoRegionHandles.center(moved, map).x, 0.4, accuracy: 1e-9)
         XCTAssertEqual(moved.x, 0.7, accuracy: 1e-9)
+        // 縁の点は出さない（真ん中の点と同じ所に重なり、引き戻す指を取ってしまう）
+        XCTAssertNil(PhotoRegionHandles.edgeSide(circle, map))
+        XCTAssertNotNil(PhotoRegionHandles.edgeSide(moved, map))
+        // 真ん中は隠れていても、縁が見えていれば出す
+        XCTAssertEqual(PhotoRegionHandles.edgeSide(PhotoRegion(kind: .radial, x: 0.4, y: 0.8, radius: 0.3), map), 0)
+    }
+
+    /// 写真より大きい丸の縁の点は、真ん中の点から離れた端に出す（小さくできるように）
+    func testHugeCircleKeepsItsEdge() throws {
+        let map = try XCTUnwrap(PhotoFrameMap(width: 1000, height: 1000, geometry: .identity))
+        let circle = PhotoRegion(kind: .radial, x: 0.99, y: 0.5, radius: 1.2)
+        let side = try XCTUnwrap(PhotoRegionHandles.edgeSide(circle, map))
+        XCTAssertEqual(PhotoRegionHandles.edge(circle, map, side: side).x, 0)
+    }
+
+    // MARK: - 指の当たり
+
+    private func spots(_ center: CGPoint, _ edge: CGPoint?) -> [PhotoRegionHandles.Spot] {
+        PhotoRegionHandles.spots(center: center, edge: edge, box: CGSize(width: 390, height: 500), target: 44)
+    }
+
+    /// 小さい丸でも、真ん中の点の印を押せば場所、縁の点の印を押せば大きさ。当たりはどちらも 44 で、重ならない
+    func testCloseHandlesShareTheRoom() throws {
+        for (dx, dy) in [(12.0, 0.0), (0, -12), (30, 0)] {
+            let center = CGPoint(x: 200, y: 250), edge = CGPoint(x: 200 + dx, y: 250 + dy)
+            let both = spots(center, edge)
+            XCTAssertEqual(both.map(\.hit.size), [CGSize(width: 44, height: 44), CGSize(width: 44, height: 44)])
+            XCTAssertTrue(both.allSatisfy { $0.hit.contains($0.dot) })
+            XCTAssertEqual(PhotoRegionHandles.handle(at: center, in: both), .center)
+            XCTAssertEqual(PhotoRegionHandles.handle(at: edge, in: both), .edge)
+            let shared = both[0].hit.intersection(both[1].hit)
+            XCTAssertTrue(shared.isNull || shared.width * shared.height < 0.001, "\(shared)")
+            let unit = hypot(dx, dy)
+            XCTAssertEqual(PhotoRegionHandles.handle(at: CGPoint(x: 200 - dx / unit * 25, y: 250 - dy / unit * 25), in: both),
+                           .center, "当たりは反対側へ広がる")
+        }
+        // 離れていれば、点を真ん中にした 44 のまま
+        XCTAssertEqual(spots(CGPoint(x: 200, y: 250), CGPoint(x: 260, y: 250)).map(\.hit.midX), [200, 260])
+        XCTAssertNil(PhotoRegionHandles.handle(at: CGPoint(x: 230, y: 250), in: spots(CGPoint(x: 200, y: 250), CGPoint(x: 260, y: 250))))
+    }
+
+    /// 斜めに並んで当たりが重なる所では、近い方の点
+    func testDiagonalHandlesGoToTheNearest() {
+        let both = spots(CGPoint(x: 200, y: 250), CGPoint(x: 210, y: 260))
+        XCTAssertEqual(PhotoRegionHandles.handle(at: CGPoint(x: 202, y: 254), in: both), .center)
+        XCTAssertEqual(PhotoRegionHandles.handle(at: CGPoint(x: 208, y: 256), in: both), .edge)
+    }
+
+    /// 拡大して写真の欄の外へ出た点は出さず、当たりも欄からはみ出さない（上のバーと札の指を取らない）
+    func testHandlesStayInsideTheBox() {
+        XCTAssertEqual(spots(CGPoint(x: 200, y: -20), CGPoint(x: 200, y: 520)), [])
+        XCTAssertEqual(spots(CGPoint(x: 200, y: 300), CGPoint(x: 420, y: 300)).map(\.handle), [.center])
+        XCTAssertEqual(spots(CGPoint(x: 200, y: 300), nil).map(\.handle), [.center])
+        let box = CGRect(x: 0, y: 0, width: 390, height: 500)
+        for dot in [CGPoint(x: 0, y: 0), CGPoint(x: 390, y: 500.0000001), CGPoint(x: 3, y: 490)] {
+            let one = spots(dot, nil)
+            XCTAssertEqual(one.count, 1, "\(dot)")
+            XCTAssertTrue(one.allSatisfy { box.contains($0.hit) && $0.hit.width == 44 && $0.hit.height == 44 }, "\(one)")
+        }
+    }
+
+    /// 点を引いて元の所へ戻したら、手は増えず、やり直しも消えない（傾きを直した写真でも）
+    func testReturningAHandleAddsNoStep() throws {
+        for step in 0..<60 {
+            var circle = PhotoRegion(kind: .radial, x: 0.2 + Double(step) * 0.0101, y: 0.63, radius: 0.2)
+            circle.recipe.exposure = 0.4
+            var s = screen(PhotoRecipe(geometry: PhotoGeometry(straighten: 1.5), regions: [circle]))
+            s.drag(.contrast, slider: 20)
+            s.endDrag()
+            s.undo()
+            let start = try XCTUnwrap(s.selectedRegion), map = try XCTUnwrap(s.regionMap)
+            for handle in [PhotoRegionHandles.Handle.center, .edge] {
+                let from = handle == .center ? PhotoRegionHandles.center(start, map) : PhotoRegionHandles.edge(start, map, side: 0)
+                s.dragRegionHandle(handle, start: start, from: from, to: (from.x + 0.1, from.y))
+                s.dragRegionHandle(handle, start: start, from: from, to: from)
+                s.endDrag()
+                XCTAssertTrue(s.canRedo, "\(circle.x) \(handle)")
+            }
+        }
+    }
+
+    // MARK: - 収め方
+
+    /// 収めるのを何度通しても同じ値（比べるのは完全一致なので、最後の桁が動くだけで「変わった」ことになる）
+    func testSanitizingTwiceChangesNothing() throws {
+        for step in 0..<20_000 {
+            let angle = -Double.pi + Double(step) * 0.000314159
+            let region = PhotoRegion(kind: .linear, angle: angle)
+            XCTAssertEqual(region.sanitized?.angle, angle)
+            let wide = try XCTUnwrap(PhotoRegion(kind: .linear, angle: angle * 7).sanitized)
+            XCTAssertLessThanOrEqual(abs(wide.angle), .pi)
+            XCTAssertEqual(cos(wide.angle - angle * 7), 1, accuracy: 1e-9)
+            XCTAssertEqual(wide.sanitized, wide)
+        }
+        XCTAssertEqual(PhotoRegion(kind: .linear, angle: .nan).sanitized?.angle, -.pi / 2)
+    }
+
+    /// 傾けた「まっすぐ」がある写真で、ほかを動かして元へ戻しても、手は増えず、やり直しも消えない
+    func testUntouchedRegionAddsNoStep() throws {
+        for step in 0..<400 {
+            var line = PhotoRegion(kind: .linear, angle: -3 + Double(step) * 0.0151)
+            line.recipe.exposure = 0.4
+            var s = screen(PhotoRecipe(regions: [line]))
+            s.drag(.contrast, slider: 20)
+            s.endDrag()
+            s.undo()
+            s.drag(.contrast, slider: 10)
+            s.drag(.contrast, slider: 0)
+            s.endDrag()
+            XCTAssertTrue(s.canRedo, "\(line.angle)")
+        }
     }
 
     // MARK: - 画面の状態
@@ -318,7 +429,7 @@ final class PhotoRegionTests: XCTestCase {
 
     // MARK: - 札の幅
 
-    /// くわしくの6つの札: 幅 390 ではどれも 44 以上、幅 320 でも字の幅は残す
+    /// くわしくの6つの札: 幅 390 ではどれも 44 以上、幅 320 でも 44 を残し、字は切れない
     func testSixTabsFit() {
         let text: [CGFloat] = [60, 45, 15, 30, 30, 60]
         let ideals = text.map { $0 + 4 + 2 * ProfileTabStyle.crowdedHitSlack }
@@ -327,8 +438,11 @@ final class PhotoRegionTests: XCTestCase {
         XCTAssertEqual(wide.reduce(0, +), 382, accuracy: 0.001)
         let narrow = TabRowLayout.widths(ideals: ideals, available: 312, minimum: 44)
         XCTAssertEqual(narrow.reduce(0, +), 312, accuracy: 0.001)
-        for (width, ideal) in zip(narrow, ideals) { XCTAssertGreaterThanOrEqual(width, ideal) }
-        XCTAssertGreaterThan(narrow[2], ideals[2] + 5, "いちばん小さい「色」から広げる")
+        XCTAssertTrue(narrow.allSatisfy { $0 >= 43.999 }, "幅 320 でも押す所は 44 以上 \(narrow)")
+        // 長い名前は少し縮むが、12pt（15pt の 0.8 倍）までに収まり、切れない
+        for (width, name) in zip(narrow, text) {
+            XCTAssertGreaterThanOrEqual(width - 4 - 2 * ProfileTabStyle.crowdedHitSlack, name * 0.8)
+        }
     }
 
     // MARK: - 人
