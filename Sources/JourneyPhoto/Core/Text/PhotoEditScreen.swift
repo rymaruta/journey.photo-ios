@@ -559,8 +559,8 @@ struct PhotoEditLoadSteps: Equatable {
     }
 }
 
-/// 投稿画面の帯のサムネに付ける札（見本 3）。プリセットを選んでいればその名前、
-/// 調整だけなら「調整」、無編集なら付けない。
+/// 投稿画面の帯のサムネに付ける札（見本 3）。フィルムを選んでいればその名前
+/// （「おまかせ」と「自分のフィルム」も）、調整だけなら「調整」、無編集なら付けない。
 ///
 /// 2026-10-02 判断: 強さ 0 のプリセットは「選んでいるが効いていない」ので名前を出さない
 /// （調整も無ければ無編集＝札なし）
@@ -568,8 +568,8 @@ enum PhotoEditBadge {
     static func text(for recipe: PhotoRecipe) -> String? {
         let r = recipe.sanitized
         guard !r.isIdentity else { return nil }
-        if let choice = r.preset, choice.strength > 0, let preset = PhotoPresets.preset(id: choice.id) {
-            return preset.name
+        if let choice = r.preset, choice.strength > 0, choice.resolvedLook?.isIdentity == false {
+            return choice.name
         }
         return L("調整", "Adjusted")
     }

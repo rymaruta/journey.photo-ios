@@ -23,14 +23,14 @@ final class StoryFilterTests: XCTestCase {
         }
     }
 
-    /// 写真の編集のプリセットを使い回すものは、実在する id を指す。写真の編集の一覧は増やさない
-    func testReusedPresetsExistAndEditListIsUntouched() async {
+    /// 写真の編集のプリセットを使い回すものは、実在する id を指す。編集のフィルムを増やしても、
+    /// ストーリーが使うのは最初の8つのまま（描かれ方は `PhotoLookTests` が見張る）
+    func testReusedPresetsExistAndStayTheFirstEight() async {
         let reused = StoryFilters.all.compactMap { $0.recipe.preset?.id }
-        XCTAssertGreaterThanOrEqual(reused.count, 6)
+        XCTAssertEqual(reused, ["dusk", "summer", "harbor", "morning", "haze", "postcard", "sumi", "silver"])
         for id in reused {
             XCTAssertNotNil(PhotoPresets.preset(id: id), "\(id) が写真の編集のプリセットに無い")
         }
-        XCTAssertTrue((6...8).contains(PhotoPresets.all.count), "写真の編集のプリセットを増やした（画面は 6〜8 を前提）")
     }
 
     /// 禁止の言い回しを名前に使わない

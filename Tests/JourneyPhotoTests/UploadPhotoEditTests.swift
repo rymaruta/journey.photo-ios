@@ -166,6 +166,21 @@ final class UploadPhotoEditTests: XCTestCase {
         XCTAssertEqual(model.items.map { $0.recipe.preset?.id }, ["sumi", "sumi", "sumi"])
     }
 
+    /// 「おまかせ」と「自分のフィルム」も、色ごとほかの写真へ写り、元に戻せる
+    @MainActor
+    func testFilmsWithTheirOwnLookSpread() {
+        let model = model()
+        model.items = (0..<2).map { _ in PendingPhoto(prepared: original()) }
+        let auto = PhotoRecipe(preset: .init(id: "auto", look: PhotoLook(exposure: 0.3, tint: 0.1)))
+        model.finishEdit(model.items[0].id, recipe: auto)
+        XCTAssertEqual(model.lookBar, .offer(count: 1))
+        model.spreadLook()
+        XCTAssertEqual(model.items[1].recipe, auto)
+        XCTAssertEqual(model.lookBar, .done(count: 1))
+        model.undoLookSpread()
+        XCTAssertTrue(model.items[1].recipe.isIdentity)
+    }
+
     /// 切り抜いただけ、色を元に戻した、1枚だけの投稿では出さない
     @MainActor
     func testLookIsNotOfferedWithoutAColorChange() {
