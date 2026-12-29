@@ -19,12 +19,16 @@ struct PhotoEditScreen: Equatable {
     /// 開いている札。替えたら専用の板は閉じる
     var tab: Tab = .film {
         didSet {
+            // 開いている札をもう一度押しても、「…」の中身は閉じる
+            more = nil
             guard tab != oldValue else { return }
             board = nil
-            whitePick = .off
-            regionEdit.left()
+            leaveTools()
         }
     }
+    /// 「…」で開いている物と、貼る物の選び方（`PhotoEditScreen+More.swift`）
+    var more: More?
+    var paste = PasteEdit()
     /// 「範囲」の札の今（`PhotoEditScreen+Regions.swift`）
     var regionEdit = RegionEdit()
     /// 開いている専用の板（nil なら行の列）。道具の段の中で行の列の代わりに開き、左上の「‹」で戻る
@@ -64,8 +68,14 @@ struct PhotoEditScreen: Equatable {
         mode = next
         tab = simpleTab.tab
         board = nil
-        whitePick = .off
+        leaveTools()
         showsClipping = false
+    }
+
+    /// 写真の上で使う道具（白い所を選ぶ、範囲を探す）をやめる
+    mutating func leaveTools() {
+        whitePick = .off
+        regionEdit.left()
     }
 
     /// 「かんたん」で開いている札
@@ -645,6 +655,12 @@ struct PhotoEditScreen: Equatable {
     mutating func redo() {
         endActionCompare()
         history.redo()
+    }
+
+    /// `index` 番目の手まで戻る、進む（`steps` の `id`）
+    mutating func goToStep(_ index: Int) {
+        endActionCompare()
+        history.go(to: index)
     }
 
     // MARK: - 長押しで編集前と比べる（owner 2026-10-02: 比べ方は長押し）

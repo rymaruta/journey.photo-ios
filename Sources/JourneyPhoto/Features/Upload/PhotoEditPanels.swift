@@ -337,6 +337,8 @@ struct PhotoMixerBoard: View {
 struct PhotoEditBoardBack: View {
     let title: String
     let compact: Bool
+    /// 読み上げ（nil なら「（名前）を閉じて、項目の一覧に戻る」）
+    var spoken: String?
     let action: () -> Void
 
     var body: some View {
@@ -358,7 +360,7 @@ struct PhotoEditBoardBack: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(L("\(title)を閉じて、項目の一覧に戻る", "Close \(title)"))
+        .accessibilityLabel(spoken ?? L("\(title)を閉じて、項目の一覧に戻る", "Close \(title)"))
         .accessibilityShowsLargeContentViewer()
         .accessibilityIdentifier("photoEdit.board.back")
     }

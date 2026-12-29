@@ -1218,6 +1218,9 @@ struct UploadView: View {
                 PhotoEditView(recipe: item.recipe, source: item.editSourceReader,
                               // 編集済みなら帯の編集後サムネを仮に出す（無編集なら nil）
                               placeholder: item.recipe.isIdentity ? nil : item.editedPreview,
+                              paste: PhotoEditPaste(count: model.pasteTargetCount(from: target.id),
+                                                    paste: { model.pasteLook(from: target.id, look: $0, parts: $1) },
+                                                    undo: { model.undoLookSpread() }),
                               onDone: { recipe in
                                   model.finishEdit(target.id, recipe: recipe)
                                   editing = nil

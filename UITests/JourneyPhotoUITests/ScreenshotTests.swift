@@ -15455,7 +15455,8 @@ final class ScreenshotTests: JPUITestCase {
 
     /// 編集の画面で、いつも出ている物が枠（`area`）の中にあり、押せる
     private func checkPhotoEditBars(_ app: XCUIApplication, in area: CGRect, _ state: String) {
-        let ids = ["photoEdit.cancel", "photoEdit.save", "photoEdit.done", "photoEdit.original",
+        // 「写真に保存」は、「くわしく」では上のバーの「…」の中
+        let ids = ["photoEdit.cancel", state.hasSuffix("くわしく") ? "photoEdit.more" : "photoEdit.save", "photoEdit.done", "photoEdit.original",
                    "photoEdit.mode.simple", "photoEdit.mode.detailed", "photoEdit.tab.film", "photoEdit.tab.adjust", "photoEdit.tab.crop"]
         var parts = ["photo=\(editPart(app, "photoEdit.photo").frame)"]
         for id in ids {
@@ -15576,6 +15577,103 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertTrue(editPart(app, "photoEdit.crop").waitForExistence(timeout: 5), "切り抜きの枠が出ない")
         XCTAssertEqual(photo.frame, size, "切り抜きで写真の欄の大きさが変わった")
         shoot(app, "45j-写真の編集（くわしく・切り抜き）")
+    }
+
+    /// **「くわしく」の2段目**（2026-12-29・承認済みの見本 editpro）: 範囲、影と光の色、白い所を選ぶ、遠近、ほかの写真に貼る、
+    /// これまでの手順、数字の入力を順に開いて撮る。どの札と板でも、写真の枠の大きさは同じ
+    func testCapturesPhotoEditDeep() {
+        guard let app = openPhotoEdit(["-journey-photo-edit-mode", "detailed", "-JPPreviewUploadSampleCount", "3"]) else { return }
+        defer { app.terminate() }
+        let photo = editPart(app, "photoEdit.photo")
+        let size = photo.frame
+        func sameSize(_ place: String) { XCTAssertEqual(photo.frame, size, "\(place)で写真の枠の大きさが変わった") }
+        for tab in ["adjust", "color", "effects", "region", "crop"] {
+            editPart(app, "photoEdit.tab.\(tab)").tap()
+            sameSize("札 \(tab)")
+        }
+
+        editPart(app, "photoEdit.tab.region").tap()
+        let line = editPart(app, "photoEdit.region.add.linear")
+        XCTAssertTrue(waitForPredicate(line, "isHittable == true", timeout: 5), "範囲の札に「まっすぐ」が無い")
+        line.tap()
+        let regionExposure = editPart(app, "photoEdit.region.exposure")
+        XCTAssertTrue(regionExposure.waitForExistence(timeout: 5), "まっすぐを足してもつまみが出ない")
+        regionExposure.swipeLeft()
+        sameSize("範囲")
+        shoot(app, "45q1-写真の編集（くわしく・範囲 まっすぐ）")
+
+        editPart(app, "photoEdit.tab.color").tap()
+        let grading = editPart(app, "photoEdit.item.grading")
+        XCTAssertTrue(grading.waitForExistence(timeout: 5))
+        grading.tap()
+        let shadows = editPart(app, "photoEdit.grading.shadows")
+        XCTAssertTrue(shadows.waitForExistence(timeout: 5), "影と光の色の板が開かない")
+        shadows.swipeLeft()
+        sameSize("影と光の色")
+        shoot(app, "45q2-写真の編集（くわしく・影と光の色）")
+        editPart(app, "photoEdit.board.back").tap()
+
+        let picker = editPart(app, "photoEdit.item.whitePicker")
+        XCTAssertTrue(picker.waitForExistence(timeout: 5))
+        picker.tap()
+        let asking = "写真の白い所を押してください"
+        XCTAssertTrue(waitForPredicate(picker, "label CONTAINS %@", [asking], timeout: 5), "白い所を選ぶ案内が出ない")
+        sameSize("白い所を選ぶ")
+        shoot(app, "45q3-写真の編集（くわしく・白い所を選ぶ）")
+        photo.tap()
+        XCTAssertTrue(waitForPredicate(picker, "NOT label CONTAINS %@", [asking], timeout: 10), "写真を押しても色が合わない")
+
+        editPart(app, "photoEdit.tab.crop").tap()
+        let vertical = editPart(app, "photoEdit.perspective.vertical")
+        XCTAssertTrue(vertical.waitForExistence(timeout: 5), "切り抜きの札に遠近が無い")
+        vertical.swipeRight()
+        XCTAssertNotEqual(vertical.value as? String, "0", "遠近のつまみが動かない")
+        sameSize("遠近")
+        shoot(app, "45q4-写真の編集（くわしく・遠近）")
+
+        let more = editPart(app, "photoEdit.more")
+        more.tap()
+        let paste = editPart(app, "photoEdit.more.paste")
+        XCTAssertTrue(paste.waitForExistence(timeout: 5), "ほかの写真があるのに「貼る」が無い")
+        sameSize("「…」")
+        shoot(app, "45q5-写真の編集（くわしく・ほかの操作）")
+        paste.tap()
+        let apply = editPart(app, "photoEdit.paste.apply")
+        XCTAssertTrue(waitForPredicate(apply, "label == %@", ["ほかの2枚に貼る"], timeout: 5), "貼る枚数が違う（\(apply.label)）")
+        sameSize("貼る画面")
+        shoot(app, "45q6-写真の編集（くわしく・ほかの写真に貼る）")
+        apply.tap()
+        XCTAssertTrue(waitForPredicate(apply, "label == %@", ["2枚に貼りました"], timeout: 5), "貼った後の言葉が出ない（\(apply.label)）")
+        XCTAssertTrue(editPart(app, "photoEdit.paste.undo").exists, "貼った後に「元に戻す」が無い")
+        sameSize("貼った後")
+        shoot(app, "45q7-写真の編集（くわしく・貼った後）")
+
+        editPart(app, "photoEdit.board.back").tap()
+        let steps = editPart(app, "photoEdit.more.steps")
+        XCTAssertTrue(steps.waitForExistence(timeout: 5))
+        steps.tap()
+        let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "photoEdit.step."))
+        XCTAssertTrue(rows.element(boundBy: 1).waitForExistence(timeout: 5), "これまでの手順が並ばない")
+        XCTAssertTrue(rows.element(boundBy: 0).isSelected, "今の手に印が無い")
+        sameSize("これまでの手順")
+        shoot(app, "45q8-写真の編集（くわしく・これまでの手順）")
+        rows.element(boundBy: 1).tap()
+        XCTAssertTrue(waitForPredicate(rows.element(boundBy: 1), "isSelected == true", timeout: 5), "押した手まで戻らない")
+        sameSize("手順を戻した後")
+
+        editPart(app, "photoEdit.tab.adjust").tap()
+        let exposure = editPart(app, "photoEdit.item.exposure")
+        XCTAssertTrue(exposure.waitForExistence(timeout: 5), "札を押しても「…」の中身が閉じない")
+        // 値は行の右の端（左右の余白 16 の内側に、幅 38 以上）
+        tap(CGPoint(x: exposure.frame.maxX - 32, y: exposure.frame.midY), in: app)
+        let entry = app.alerts.firstMatch
+        XCTAssertTrue(entry.waitForExistence(timeout: 5), "値を押しても数字を入れる窓が出ない")
+        entry.textFields.firstMatch.typeText("25")
+        sameSize("数字の入力")
+        shoot(app, "45q9-写真の編集（くわしく・数字の入力）")
+        entry.buttons["決める"].tap()
+        XCTAssertTrue(waitForPredicate(exposure, "value == %@", ["+25"], timeout: 5), "入れた数字にならない（\(String(describing: exposure.value))）")
+        sameSize("数字を入れた後")
     }
 
     /// **幅 320pt の写真の編集**（いちばん狭い画面の幅。`-JPPreviewPhotoEditWidth`）。どちらの形でも切れない。いちばん大きい文字でも撮る

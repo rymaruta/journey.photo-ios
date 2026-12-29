@@ -200,4 +200,183 @@ final class PhotoEditShapeStepsTests: XCTestCase {
         s.resetGeometry()
         XCTAssertEqual(s.geometry, .identity)
     }
+
+    // MARK: - これまでの手順
+
+    private func edited() -> PhotoEditScreen {
+        var s = PhotoEditScreen()
+        s.imageSize = .init(width: 1200, height: 900)
+        s.drag(.exposure, slider: 5)
+        s.drag(.exposure, slider: 12)
+        s.endDrag()
+        s.selectPreset("dusk")
+        s.tab = .region
+        s.addRegion(.radial)
+        s.dragRegion(.saturation, slider: -20)
+        s.endDrag()
+        return s
+    }
+
+    func testStepsAreNamedNewestFirst() {
+        var s = edited()
+        XCTAssertEqual(s.steps.map(\.name), ["範囲「丸」の彩度 −20", "範囲「丸」を足す", "フィルム「夕凪」", "露出 +12", "元の写真"])
+        XCTAssertEqual(s.steps.filter(\.isCurrent).map(\.id), [4])
+        // 押した所まで戻る。先の手は残り、そこへも進める
+        let last = s.current
+        s.goToStep(1)
+        XCTAssertEqual(s.current, PhotoRecipe(exposure: 0.24))
+        XCTAssertEqual(s.steps.count, 5)
+        XCTAssertEqual(s.steps.first(where: \.isCurrent)?.name, "露出 +12")
+        s.goToStep(4)
+        XCTAssertEqual(s.current, last)
+        s.goToStep(0)
+        XCTAssertTrue(s.current.isIdentity)
+        XCTAssertFalse(s.canUndo)
+        s.goToStep(99)
+        XCTAssertTrue(s.current.isIdentity)
+        // 途中から直すと、先の手は消える
+        s.goToStep(1)
+        s.drag(.contrast, slider: -3)
+        s.endDrag()
+        XCTAssertEqual(s.steps.map(\.name), ["コントラスト −3", "露出 +12", "元の写真"])
+    }
+
+    func testStepNames() {
+        let base = PhotoRecipe(exposure: 0.2, preset: .init(id: "dusk", strength: 0.8))
+        func name(_ change: (inout PhotoRecipe) -> Void) -> String {
+            var next = base
+            change(&next)
+            return PhotoEditSteps.name(from: base, to: next.sanitized)
+        }
+        XCTAssertEqual(name { $0.exposure = 0 }, "露出 0")
+        XCTAssertEqual(name { $0.preset = nil }, "フィルムを外す")
+        XCTAssertEqual(name { $0.preset?.strength = 0.35 }, "フィルムの強さ 35")
+        XCTAssertEqual(name { $0.vignetteSpread = 0.5 }, "周辺光量の広がり +50")
+        XCTAssertEqual(name { $0.grain = 0.3 }, "粒子 30")
+        XCTAssertEqual(name { $0.curves[.red] = PhotoToneCurve(ys: [0, 0.3, 0.5, 0.7, 1]) }, "トーンカーブ")
+        XCTAssertEqual(name { $0.mixer[.blue] = PhotoColorShift(hue: 0.2, saturation: 0, luminance: 0) }, "色ごと「ブルー」")
+        XCTAssertEqual(name { $0.grading[.shadows] = .init(hue: 200, amount: 0.4) }, "影と光の色")
+        XCTAssertEqual(name { ($0.temperature, $0.tint) = (0.1, 0.2) }, "色温度 +10など")
+        XCTAssertEqual(name { $0.geometry = $0.geometry.turnedClockwise }, "右に回す")
+        XCTAssertEqual(name { $0.geometry = $0.geometry.flippedHorizontally }, "左右反転")
+        XCTAssertEqual(name { $0.geometry.straighten = -1.5 }, "傾き −1.5°")
+        XCTAssertEqual(name { $0.geometry.horizontal = 0.3 }, "横の遠近 +30")
+        XCTAssertEqual(name { $0.geometry.aspect = .portrait4x5 }, "縦横比 4:5")
+        XCTAssertEqual(name { $0.geometry.crop = PhotoCropRect(x: 0, y: 0, width: 0.5, height: 1) }, "切り抜き")
+        XCTAssertEqual(PhotoEditSteps.name(from: PhotoRecipe(geometry: PhotoGeometry(straighten: 3, vertical: 0.2)), to: .identity),
+                       "切り抜きと回転を元に戻す")
+        let circle = PhotoRegion(kind: .radial), other = PhotoRegion(kind: .radial, x: 0.2)
+        func region(_ change: (inout PhotoRegion) -> Void) -> String {
+            var next = other
+            change(&next)
+            return PhotoEditSteps.name(from: PhotoRecipe(regions: [circle, other]), to: PhotoRecipe(regions: [circle, next]))
+        }
+        XCTAssertEqual(region { $0.x = 0.4 }, "範囲「丸 2」を動かす")
+        XCTAssertEqual(region { $0.inverted = true }, "範囲「丸 2」の内と外を入れ替え")
+        XCTAssertEqual(region { $0.feather = 0.1 }, "範囲「丸 2」のぼかしの幅")
+        XCTAssertEqual(PhotoEditSteps.name(from: PhotoRecipe(regions: [circle, other]), to: PhotoRecipe(regions: [circle])), "範囲「丸 2」を消す")
+    }
+
+    func testFirstStepSaysWhatItIs() {
+        var opened = PhotoEditHistory(original: PhotoRecipe(contrast: 0.2))
+        XCTAssertEqual(PhotoEditSteps.rows(opened).map(\.name), ["開いたときの写真"])
+        for n in 1...(PhotoEditHistory.limit + 3) { opened.apply(PhotoRecipe(contrast: Double(n) / 100)) }
+        let rows = PhotoEditSteps.rows(opened)
+        XCTAssertEqual(rows.count, PhotoEditHistory.limit + 1)
+        XCTAssertEqual(rows.last?.name, "これより前の手順")
+        XCTAssertEqual(rows.first?.name, "コントラスト +53")
+    }
+
+    // MARK: - 「…」
+
+    func testMoreOpensAndCloses() {
+        var s = PhotoEditScreen(mode: .simple)
+        s.toggleMore()
+        XCTAssertNil(s.more, "「かんたん」には無い")
+        s.switchMode(to: .detailed)
+        s.tab = .color
+        s.toggleWhitePicker()
+        s.toggleMore()
+        XCTAssertEqual(s.more, .menu)
+        XCTAssertFalse(s.whitePick.isOn, "写真を押す道具は閉じる")
+        s.openMore(.steps)
+        s.toggleMore()
+        XCTAssertNil(s.more)
+        XCTAssertEqual(s.tab, .color, "元の札に戻る")
+        var area = edited()
+        area.selectRegion(0)
+        XCTAssertTrue(area.showsRegionHandles)
+        area.toggleMore()
+        XCTAssertFalse(area.showsRegionHandles, "範囲の点を写真の上に残さない")
+        XCTAssertNil(area.tintedRegion)
+        for close in [{ $0.tab = .color }, { $0.tab = .crop }, { $0.switchMode(to: .simple) }] as [(inout PhotoEditScreen) -> Void] {
+            var open = s
+            open.openMore(.steps)
+            close(&open)
+            XCTAssertNil(open.more)
+        }
+    }
+
+    /// 直してある物だけを選べる。貼った後に色か選び方を変えたら、また貼れる
+    func testPasteChoices() {
+        var s = PhotoEditScreen()
+        s.openMore(.paste)
+        XCTAssertEqual(s.chosenPasteParts, [], "直していない写真から貼る物は無い")
+        s.drag(.exposure, slider: 10)
+        s.drag(.grainSize, slider: 40)
+        s.endDrag()
+        XCTAssertEqual(s.pasteableParts, [.light], "絵を変えない「粒の大きさ」だけでは「効果」を選べない")
+        s.dragCurve(point: 2, y: 0.7)
+        s.endDrag()
+        XCTAssertEqual(s.chosenPasteParts, [.light], "トーンカーブは自分で選ぶ")
+        s.togglePastePart(.color)
+        XCTAssertEqual(s.chosenPasteParts, [.light])
+        s.didPaste(count: 5)
+        XCTAssertEqual(s.pastedCount, 5)
+        s.togglePastePart(.curve)
+        XCTAssertNil(s.pastedCount)
+        s.togglePastePart(.curve)
+        XCTAssertEqual(s.pastedCount, 5)
+        s.dragStraighten(4)
+        XCTAssertEqual(s.pastedCount, 5, "傾きは貼らないので、貼り直さなくてよい")
+        s.drag(.exposure, slider: 11)
+        XCTAssertNil(s.pastedCount)
+
+        var curveOnly = PhotoEditScreen(original: PhotoRecipe(curves: s.current.curves))
+        curveOnly.openMore(.paste)
+        XCTAssertEqual(curveOnly.chosenPasteParts, [.curve], "それだけを直したなら、選んである")
+    }
+
+    // MARK: - 貼る物の分け方
+
+    /// 色に関わる項目は、どれも1つの部分だけに入る（道具を足して入れ忘れると、貼っても写らない）
+    func testEveryDialBelongsToOnePart() {
+        var all = PhotoRecipe(preset: .init(id: "dusk", strength: 0.6))
+        for item in PhotoEditScreen.Adjustment.allCases { all = item.setting(0.5, in: all) }
+        all.curves[.blue] = PhotoToneCurve(ys: [0, 0.3, 0.5, 0.7, 1])
+        all.mixer[.red] = PhotoColorShift(hue: 0.1, saturation: 0, luminance: 0)
+        all.grading[.midtones] = .init(hue: 20, amount: 0.3)
+        all.savedDials = ["own-a": PhotoRecipe(exposure: 0.5, temperature: 0.5)]
+        XCTAssertEqual(LookSpread.applied(all, to: .identity), all)
+        XCTAssertEqual(LookSpread.changedParts(in: all), Set(LookSpread.Part.allCases))
+        XCTAssertEqual(LookSpread.applied(.identity, to: all), .identity)
+        // 1つずつ順に写しても、同じ所に着く
+        let steps = LookSpread.Part.allCases.reduce(PhotoRecipe()) { LookSpread.applied(all, to: $0, parts: [$1]) }
+        XCTAssertEqual(steps, all)
+    }
+
+    func testOnlyTheChosenPartsArePasted() {
+        let source = PhotoRecipe(exposure: 1, temperature: 0.4, preset: .init(id: "dusk", strength: 0.8), clarity: 0.3)
+        var target = PhotoRecipe(contrast: 0.2, saturation: 0.1, preset: .init(id: "sumi"), vignette: -0.3, geometry: PhotoGeometry(straighten: 2))
+        target.savedDials = ["own-t": PhotoRecipe(contrast: 0.2, saturation: 0.1)]
+        let color = LookSpread.applied(source, to: target, parts: [.color])
+        XCTAssertEqual(color.preset, source.preset)
+        XCTAssertEqual(color.temperature, 0.4)
+        XCTAssertEqual(color.saturation, 0, "選んだ部分は、元の写真と同じにする")
+        XCTAssertEqual(color.contrast, 0.2)
+        XCTAssertEqual(color.exposure, 0)
+        XCTAssertEqual(color.vignette, -0.3)
+        XCTAssertEqual(color.geometry, target.geometry)
+        XCTAssertEqual(color.savedDials, ["own-t": PhotoRecipe(contrast: 0.2)], "写した部分の控えは、元の写真の物に替わる")
+    }
 }

@@ -68,8 +68,9 @@ extension PhotoEditScreen {
     }
 
     /// 画面に出す名前。同じ種類が2つ以上あれば番号を付ける（「丸 2」）
-    func regionLabel(_ index: Int) -> String {
-        let now = regions
+    func regionLabel(_ index: Int) -> String { Self.regionLabel(index, in: regions) }
+
+    static func regionLabel(_ index: Int, in now: [PhotoRegion]) -> String {
         guard now.indices.contains(index) else { return "" }
         let same = now.indices.filter { now[$0].kind == now[index].kind }
         guard same.count > 1, let number = same.firstIndex(of: index) else { return now[index].kind.label }
@@ -192,9 +193,9 @@ extension PhotoEditScreen {
 
     // MARK: - 写真の上で動かす
 
-    /// 写真の上に線と点を出すか
+    /// 写真の上に線と点を出すか（「…」を開いている間は、写真だけを見せる）
     var showsRegionHandles: Bool {
-        tab == .region && !showsBeforeLabel && !regionEdit.isSliding && selectedRegion?.kind.isFound == false
+        tab == .region && more == nil && !showsBeforeLabel && !regionEdit.isSliding && selectedRegion?.kind.isFound == false
     }
 
     /// 点を引いている途中（離したら `endDrag`）。`from` と `to` は見えている写真の割合
