@@ -43,10 +43,6 @@ struct DMRequestsView: View {
         let text: String
     }
 
-    private func open(_ id: String, accepted: Bool = false) {
-        opened = .opening(.conversation(id, accepted: accepted), over: opened)
-    }
-
     private var requests: [DMThread] {
         store.inbox.requests.filter { !hidden.blockedUserIds.contains($0.peerId) }
     }
@@ -326,8 +322,8 @@ struct DMRequestsView: View {
 
     // MARK: - 操作
 
-    private func open(_ request: DMThread, accepted: Bool = false) {
-        route = .opening(ConversationPage(conversationId: request.id, openedAfterAccept: accepted), over: route)
+    private func open(_ id: String, accepted: Bool = false) {
+        opened = .opening(.conversation(id, accepted: accepted), over: opened)
     }
 
     /// 札の通数と「ストーリーへの返信」を、会話を読んで数える（既読にはしない——既読は `PUT …/read` だけ）
