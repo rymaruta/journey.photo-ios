@@ -230,7 +230,8 @@ final class PhotoEditScreenToolsTests: XCTestCase {
                                                     L("効果", "Effects"), L("切り抜き", "Crop")])
         XCTAssertTrue(Tab.adjust.items.contains(.board(.curve)))
         XCTAssertTrue(Tab.color.items.contains(.board(.mixer)))
-        XCTAssertEqual(Tab.effects.items.count, 6)
+        XCTAssertTrue(Tab.color.items.contains(.board(.grading)))
+        XCTAssertEqual(Tab.effects.items.count, 11, "6つの項目と、その下に開く5つ")
         // つまみの項目は、どれか1つの札にだけある
         for adjustment in PhotoEditScreen.Adjustment.allCases {
             let tabs = Tab.allCases.filter { $0.items.contains(.adjustment(adjustment)) }

@@ -32,11 +32,15 @@ struct PhotoEditScreen: Equatable {
     /// 色ごとの調整で動かしている1本（色相・彩度・明るさ）。2026-12-16（デザインの頁28 案1）に3本を並べるのをやめ、
     /// 切り替えて1本だけ出す形にした（道具の段を同じ高さに収めるため）
     var mixerPart: MixerPart = .hue
+    /// 細かい所を開いてある項目（周辺光量、粒子、シャープ、ノイズ軽減）。開くと、すぐ下に `Adjustment.children` の行が並ぶ
+    private(set) var openDetails: Set<Adjustment> = []
 
     /// `mode` は最後に使った形（`PhotoEditModePreference`）を画面が渡す
     init(original: PhotoRecipe = .identity, mode: PhotoEditMode = .detailed) {
         history = PhotoEditHistory(original: original)
         self.mode = mode
+        // 前に細かい所を直してあれば、開いた姿で始める
+        openDetails = Set(Adjustment.allCases.filter { hasChangedDetails($0) })
     }
 
     /// 今見せているレシピ。比べている間は**元の写真（無編集）**（`press` の注記）
@@ -63,9 +67,10 @@ struct PhotoEditScreen: Equatable {
 
     /// 「かんたん」の道具（4つのつまみ、フィルム、切り抜き）では直せない所を変えてあるか
     var hasDetailedChanges: Bool {
-        let r = current.sanitized
-        return Adjustment.allCases.contains { !Adjustment.simple.contains($0) && $0.isChanged(in: r) }
-            || !r.curves.isIdentity || !r.mixer.isIdentity
+        let r = current.sanitized, look = currentLook
+        return Adjustment.allCases.contains {
+            !Adjustment.simple.contains($0) && $0.isChanged(in: r) && $0.matters(in: look)
+        } || !r.curves.isIdentity || !r.mixer.isIdentity || !r.grading.isIdentity
     }
 
     /// 切り替えの「くわしく」に真鍮の点を付けるか
@@ -123,7 +128,7 @@ struct PhotoEditScreen: Equatable {
         let now = current.sanitized
         guard let dials = now.savedDials[film.id] else { return now }
         var next = Self.clearing(dials, in: now)
-        next.savedDials = now.savedDials.mapValues { Self.clearing(dials, in: $0) }.filter { !$0.value.isIdentity }
+        next.savedDials = now.savedDials.mapValues { Self.clearing(dials, in: $0) }.filter { $0.value.hasDials }
         return next
     }
 
@@ -135,6 +140,8 @@ struct PhotoEditScreen: Equatable {
             next.curves[channel] = .identity
         }
         for band in PhotoColorBand.allCases where !dials.mixer[band].isZero { next.mixer[band] = .zero }
+        for tone in PhotoColorGrading.Tone.allCases where !dials.grading[tone].isZero { next.grading[tone] = .zero }
+        if dials.grading.balance != 0 { next.grading.balance = 0 }
         return next
     }
 
@@ -147,7 +154,7 @@ struct PhotoEditScreen: Equatable {
         var dials = current.sanitized.withoutSavedDials
         dials.preset = nil
         dials.geometry = .identity
-        if !dials.isIdentity { history.noteSaved(dials, as: film.id) }
+        if dials.hasDials { history.noteSaved(dials, as: film.id) }
     }
 
     private mutating func choose(_ choice: PhotoRecipe.PresetChoice, over base: PhotoRecipe? = nil) {
@@ -265,6 +272,60 @@ struct PhotoEditScreen: Equatable {
     /// 変えてある色か（色の丸に真鍮の点を付ける）
     func isMixerBandChanged(_ band: PhotoColorBand) -> Bool {
         !current.sanitized.mixer[band].isZero
+    }
+
+    // MARK: - 影と光の色
+
+    /// 今の色（フィルムに入っている分は入れない。つまみと同じ）
+    var grading: PhotoColorGrading { current.sanitized.grading }
+
+    /// 輪を動かしている途中（離したら `endDrag`）
+    mutating func dragGrading(_ tone: PhotoColorGrading.Tone, to tint: PhotoColorGrading.Tint) {
+        endActionCompare()
+        var next = current
+        next.grading[tone] = tint
+        history.preview(next)
+    }
+
+    /// 釣り合いのつまみ（−100…+100）
+    var gradingBalanceSlider: Double { (grading.balance * 100).rounded() }
+
+    mutating func dragGradingBalance(_ slider: Double) {
+        endActionCompare()
+        var next = current
+        next.grading.balance = PhotoRecipe.clamp(slider, Self.adjustmentSliderRange).rounded() / 100
+        history.preview(next)
+    }
+
+    var canResetGrading: Bool { grading != .identity }
+
+    /// 3つの輪と釣り合いを全部元に戻す（1手）
+    mutating func resetGrading() {
+        guard canResetGrading else { return }
+        endActionCompare()
+        var next = current
+        next.grading = .identity
+        history.apply(next)
+    }
+
+    // MARK: - 細かい所を開く
+
+    /// 今の札に並べる行。閉じている細かい所は外す
+    var rows: [Item] {
+        tab.items.filter { item in
+            guard case .adjustment(let a) = item, let parent = a.parent else { return true }
+            return openDetails.contains(parent)
+        }
+    }
+
+    mutating func toggleDetails(_ adjustment: Adjustment) {
+        guard !adjustment.children.isEmpty else { return }
+        openDetails.formSymmetricDifference([adjustment])
+    }
+
+    /// 細かい所を変えてあるか（閉じていても分かるように、印を真鍮にする）
+    func hasChangedDetails(_ adjustment: Adjustment) -> Bool {
+        adjustment.children.contains { $0.isChanged(in: current) }
     }
 
     // MARK: - 切り抜き・回転

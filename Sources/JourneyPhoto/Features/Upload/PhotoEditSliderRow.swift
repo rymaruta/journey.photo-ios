@@ -10,6 +10,7 @@ import UIKit
 /// - **縦に流す列の中に置ける。** 横に動いた指だけを受け、縦に動いた指は列の流しに渡す（`PhotoEditRowTouch`）
 /// - 2回押すと 0 に戻す（`onReset` を渡したとき。読み上げには「0に戻す」の操作を付ける）
 /// - 変えた項目は名前と値を真鍮に（黒地の上）
+/// - 細かい所を持つ項目（`details`）は名前の横に印が付き、名前を押すと、すぐ下に行が開く（2026-12-29）
 struct PhotoEditSliderRow: View {
     let title: String
     let value: Double
@@ -25,6 +26,17 @@ struct PhotoEditSliderRow: View {
     /// 指を離した
     let onEnd: () -> Void
     var onReset: (() -> Void)?
+    var details: Details?
+    /// 親の項目の下に開いた行か（名前を少し下げて、親の続きだと分かるようにする）
+    var isNested = false
+
+    /// 細かい所の開け閉め
+    struct Details {
+        let isOpen: Bool
+        /// 開いた先のどれかを変えてあるか（閉じていても分かるように、印を真鍮にする）
+        let isChanged: Bool
+        let toggle: () -> Void
+    }
 
     static let titleWidth: CGFloat = 84
     static let thumbSize: CGFloat = 24
@@ -44,7 +56,10 @@ struct PhotoEditSliderRow: View {
             .padding(.horizontal, JPSpace.gutter)
             .frame(minHeight: WebTheme.minTapTarget)
             .contentShape(Rectangle())
-            .overlay { PhotoEditRowTouch(onMove: moved, onEnd: ended, onDoubleTap: onReset) }
+            .overlay {
+                PhotoEditRowTouch(zones: zones, onMove: moved, onEnd: ended, onDoubleTap: onReset,
+                                  onZoneTap: { if $0 == .title { details?.toggle() } })
+            }
             // 動かしている途中で行が消えたら（札を替えたなど）、離したことにして1手にまとめる
             .onDisappear(perform: ended)
             .sensoryFeedback(.impact(weight: .light), trigger: zeroTicks)
@@ -54,6 +69,10 @@ struct PhotoEditSliderRow: View {
             .accessibilityAdjustableAction { direction in nudge(up: direction == .increment) }
             .accessibilityActions {
                 if let onReset, isChanged { Button(L("0に戻す", "Reset to 0"), action: onReset) }
+                if let details {
+                    Button(details.isOpen ? L("細かい項目を閉じる", "Hide details") : L("細かい項目を開く", "Show details"),
+                           action: details.toggle)
+                }
             }
             .accessibilityIdentifier(identifier)
     }
@@ -82,12 +101,27 @@ struct PhotoEditSliderRow: View {
     }
 
     private func titleLabel(lines: Int) -> some View {
-        Text(title)
-            .jpSystemFont(13, relativeTo: .footnote)
-            .foregroundStyle(isChanged ? WebTheme.accent : PhotoEditView.idle)
-            .lineLimit(lines)
-            .minimumScaleFactor(WebTheme.minimumScale(forTextSize: titleSize))
-            .fixedSize(horizontal: false, vertical: true)
+        HStack(spacing: 3) {
+            Text(title)
+                .jpSystemFont(13, relativeTo: .footnote)
+                .foregroundStyle(isChanged ? WebTheme.accent : PhotoEditView.idle)
+                .lineLimit(lines)
+                .minimumScaleFactor(WebTheme.minimumScale(forTextSize: titleSize))
+                .fixedSize(horizontal: false, vertical: true)
+            if let details {
+                Image(systemName: details.isOpen ? "chevron.up" : "chevron.down")
+                    .jpSystemFont(10, weight: .semibold, relativeTo: .footnote)
+                    .foregroundStyle(details.isChanged ? WebTheme.accent : PhotoEditView.idle)
+            }
+        }
+        .padding(.leading, isNested ? 8 : 0)
+    }
+
+    /// 行のうち、押すと働く所
+    private var zones: PhotoEditRowZones {
+        let stacked = typeSize.isAccessibilitySize
+        return PhotoEditRowZones(titleWidth: details == nil ? 0 : Double(JPSpace.gutter + titleWidth),
+                                 height: stacked ? Double(titleSize * 1.6 + 12) : nil)
     }
 
     private var valueLabel: some View {
@@ -163,10 +197,12 @@ extension PhotoEditSliderRow {
 /// つまみの行に重ねて指を受ける見えない部品。UIKit のパンで受けるのは、SwiftUI の `DragGesture` だと縦に流す列の中で
 /// 列の流しと取り合いになるため（`ProfileSwipeCatcher` と同じ考え）
 struct PhotoEditRowTouch: View {
+    var zones = PhotoEditRowZones()
     /// 横に動いた量（前の回から・pt）と速さ（pt/秒）
     let onMove: (Double, Double) -> Void
     let onEnd: () -> Void
     let onDoubleTap: (() -> Void)?
+    var onZoneTap: (PhotoEditRowZones.Zone) -> Void = { _ in }
 
     var body: some View {
         #if os(iOS)
@@ -189,6 +225,7 @@ struct PhotoEditRowTouchHost: UIViewRepresentable {
         view.isAccessibilityElement = false
         view.addGestureRecognizer(context.coordinator.pan)
         view.addGestureRecognizer(context.coordinator.doubleTap)
+        view.addGestureRecognizer(context.coordinator.zoneTap)
         return view
     }
 
@@ -213,8 +250,21 @@ struct PhotoEditRowTouchHost: UIViewRepresentable {
         lazy var doubleTap: UITapGestureRecognizer = {
             let tap = UITapGestureRecognizer(target: self, action: #selector(tappedTwice))
             tap.numberOfTapsRequired = 2
+            tap.delegate = self
             return tap
         }()
+
+        /// 名前か数字を押した
+        lazy var zoneTap: UITapGestureRecognizer = {
+            let tap = UITapGestureRecognizer(target: self, action: #selector(tappedZone(_:)))
+            tap.delegate = self
+            return tap
+        }()
+
+        private func hitZone(at touch: CGPoint, in view: UIView?) -> PhotoEditRowZones.Zone? {
+            guard let view else { return nil }
+            return handlers.zones.zone(x: Double(touch.x), y: Double(touch.y), rowWidth: Double(view.bounds.width))
+        }
 
         @objc private func panned(_ pan: UIPanGestureRecognizer) {
             switch pan.state {
@@ -232,6 +282,18 @@ struct PhotoEditRowTouchHost: UIViewRepresentable {
         }
 
         @objc private func tappedTwice() { handlers.onDoubleTap?() }
+
+        @objc private func tappedZone(_ tap: UITapGestureRecognizer) {
+            if let zone = hitZone(at: tap.location(in: tap.view), in: tap.view) { handlers.onZoneTap(zone) }
+        }
+
+        /// 名前と数字を押したのは、待たずにそこの働きにする（2回押しの「0に戻す」は、ほかの所だけ）
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            let inZone = hitZone(at: touch.location(in: gestureRecognizer.view), in: gestureRecognizer.view) != nil
+            if gestureRecognizer === zoneTap { return inZone }
+            if gestureRecognizer === doubleTap { return !inZone }
+            return true
+        }
 
         /// 横に動いた指だけ始める。縦に動いた指は列の流しへ
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {

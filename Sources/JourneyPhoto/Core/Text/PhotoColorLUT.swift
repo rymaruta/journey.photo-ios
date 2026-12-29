@@ -1,13 +1,13 @@
 import Foundation
 
-/// 赤・緑・青のトーンカーブとカラーミキサーを、1枚の**色の表**（3D LUT）にまとめる（**純**・2026-12-14）。
+/// 赤・緑・青のトーンカーブ、カラーミキサー、影と光の色を、1枚の**色の表**（3D LUT）にまとめる（**純**・2026-12-14）。
 /// 描く側は `CIColorCubeWithColorSpace` に渡す（`PhotoRecipePlan`）。
 ///
 /// - 表の色空間は **Display P3（ガンマあり）**。iPhone の写真の鮮やかな色が 0…1 に収まり、
 ///   人の目に近い明るさの刻みで曲線と色の帯が効く（リニアのままだと暗い所の刻みが粗い）
 /// - 並びは Core Image の決まり: **赤が一番速く変わり、次に緑、最後に青**。1つの色は RGBA の4つ（Float）
-/// - 先に赤・緑・青の曲線、次にカラーミキサー（Lightroom と同じ順）
-/// - 同じ曲線と同じミキサーの表は使い回す（つまみを動かすたびに作り直さない・`cache`）。
+/// - 先に赤・緑・青の曲線、次にカラーミキサー、最後に影と光の色（Lightroom と同じ順）
+/// - 同じ中身の表は使い回す（つまみを動かすたびに作り直さない・`cache`）。
 ///   数枚ぶん持つ（2026-12-29）: フィルムにも色ごとのずらしが入ったので、見本の列を描いている間に、
 ///   編集中の写真の表が押し出されて作り直しになっていた
 enum PhotoColorLUT {
@@ -22,14 +22,15 @@ enum PhotoColorLUT {
     /// 輝度の効き。±1 で明るさを ±50%（色の濃さに比例。灰色には効かない）
     static let luminanceAmount = 0.5
 
-    /// 要るか（赤・緑・青の曲線かミキサーを変えてある）
-    static func isNeeded(curves: PhotoCurves, mixer: PhotoColorMixer) -> Bool {
-        curves.hasColorCurves || !mixer.isIdentity
+    /// 要るか（赤・緑・青の曲線、ミキサー、影と光の色のどれかを変えてある）
+    static func isNeeded(curves: PhotoCurves, mixer: PhotoColorMixer, grading: PhotoColorGrading = .identity) -> Bool {
+        curves.hasColorCurves || !mixer.isIdentity || !grading.isIdentity
     }
 
     private struct Key: Equatable {
         let curves: PhotoCurves
         let mixer: PhotoColorMixer
+        let grading: PhotoColorGrading
         let dimension: Int
     }
 
@@ -38,8 +39,9 @@ enum PhotoColorLUT {
     static let cacheLimit = 6
 
     /// 表のバイト列（Float の RGBA）
-    static func cubeData(curves: PhotoCurves, mixer: PhotoColorMixer, dimension: Int = dimension) -> Data {
-        let key = Key(curves: curves, mixer: mixer, dimension: dimension)
+    static func cubeData(curves: PhotoCurves, mixer: PhotoColorMixer, grading: PhotoColorGrading = .identity,
+                         dimension: Int = dimension) -> Data {
+        let key = Key(curves: curves, mixer: mixer, grading: grading, dimension: dimension)
         let hit = cache.withLock { entries -> Data? in
             guard let index = entries.firstIndex(where: { $0.key == key }) else { return nil }
             let entry = entries.remove(at: index)
@@ -47,7 +49,7 @@ enum PhotoColorLUT {
             return entry.data
         }
         if let hit { return hit }
-        let values = table(curves: curves, mixer: mixer, dimension: dimension)
+        let values = table(curves: curves, mixer: mixer, grading: grading, dimension: dimension)
         let data = values.withUnsafeBufferPointer { Data(buffer: $0) }
         cache.withLock { entries in
             entries.removeAll { $0.key == key }
@@ -58,7 +60,8 @@ enum PhotoColorLUT {
     }
 
     /// 表の中身（RGBA の Float を `dimension³ × 4` 個）
-    static func table(curves: PhotoCurves, mixer: PhotoColorMixer, dimension n: Int = dimension) -> [Float] {
+    static func table(curves: PhotoCurves, mixer: PhotoColorMixer, grading: PhotoColorGrading = .identity,
+                      dimension n: Int = dimension) -> [Float] {
         var out = [Float](repeating: 1, count: n * n * n * 4)
         let step = 1 / Double(n - 1)
         // 曲線は軸ごとに先に引いておく（表の格子の上の値は n 通りしかない）
@@ -67,12 +70,14 @@ enum PhotoColorLUT {
         let blue = (0..<n).map { curvedChannel(Double($0) * step, curves.blue) }
         let mixes = !mixer.isIdentity
         let shifts = bandShifts(mixer)
+        let painter = grading.isIdentity ? nil : PhotoColorGrading.Painter(grading)
         var i = 0
         for b in 0..<n {
             for g in 0..<n {
                 for r in 0..<n {
                     var rgb = (red[r], green[g], blue[b])
                     if mixes { rgb = mix(rgb, shifts) }
+                    if let painter { rgb = painter.paint(rgb) }
                     out[i] = Float(rgb.0)
                     out[i + 1] = Float(rgb.1)
                     out[i + 2] = Float(rgb.2)

@@ -14,6 +14,10 @@ import Foundation
 /// - `temperature` は＋で暖かく（黄）、−で冷たく（青）。`tint` は＋でマゼンタ、−でグリーン
 /// - `vignette` は−で四隅を暗く、＋で明るく（Lightroom と同じ向き）
 /// - `grain` / `sharpness` / `noiseReduction`: 0…1（片側だけ）
+/// - `colorNoise`: 0…1。2026-12-29 に足した（くわしくの「細かい所」）
+/// - `vignetteSpread` / `grainSize` / `sharpenRadius`（−1…+1）と `sharpenMasking`（0…1）: 親の項目
+///   （周辺光量、粒子、シャープ）の効き方。**0 で前と同じ絵**、親が 0 なら絵は変わらない（`helperKeys`）
+/// - `grading`: 影、中間、明るい所に足す色（`PhotoColorGrading`）
 /// - `curves`（トーンカーブ）・`mixer`（カラーミキサー）・`geometry`（切り抜きと回転）: `PhotoRecipeParts`
 /// - `preset`: フィルムの id と強さ（0…1）。「おまかせ」と「自分のフィルム」は見た目（`PhotoLook`）も持つ。
 ///   つまみの値はフィルムの上に**足す**
@@ -47,6 +51,12 @@ struct PhotoRecipe: Equatable, Codable {
     var curves: PhotoCurves = .identity
     var mixer: PhotoColorMixer = .identity
     var geometry: PhotoGeometry = .identity
+    var grading: PhotoColorGrading = .identity
+    var vignetteSpread: Double = 0
+    var grainSize: Double = 0
+    var sharpenRadius: Double = 0
+    var sharpenMasking: Double = 0
+    var colorNoise: Double = 0
     /// 今のつまみを「自分のフィルム」に残した控え（フィルムの id → 残したときのつまみ、トーンカーブ、色ごと）。
     /// **見た目には関わらない。** そのフィルムをこの写真で選んだとき、同じ直しを二重にかけないために持つ
     /// （写真ごとのレシピに持つので、たまたま同じ値のほかの写真とは取り違えない）
@@ -115,7 +125,9 @@ struct PhotoRecipe: Equatable, Codable {
          clarity: Double = 0, dehaze: Double = 0, vignette: Double = 0,
          grain: Double = 0, sharpness: Double = 0, noiseReduction: Double = 0,
          curves: PhotoCurves = .identity, mixer: PhotoColorMixer = .identity,
-         geometry: PhotoGeometry = .identity) {
+         geometry: PhotoGeometry = .identity, grading: PhotoColorGrading = .identity,
+         vignetteSpread: Double = 0, grainSize: Double = 0, sharpenRadius: Double = 0,
+         sharpenMasking: Double = 0, colorNoise: Double = 0) {
         self.exposure = exposure
         self.contrast = contrast
         self.saturation = saturation
@@ -136,6 +148,12 @@ struct PhotoRecipe: Equatable, Codable {
         self.curves = curves
         self.mixer = mixer
         self.geometry = geometry
+        self.grading = grading
+        self.vignetteSpread = vignetteSpread
+        self.grainSize = grainSize
+        self.sharpenRadius = sharpenRadius
+        self.sharpenMasking = sharpenMasking
+        self.colorNoise = colorNoise
     }
 
     /// 両側（−1…+1）の項目。読み書き・無編集の判定・幅の収め方を1か所で回す
@@ -144,7 +162,14 @@ struct PhotoRecipe: Equatable, Codable {
         \.whites, \.blacks, \.tint, \.vibrance, \.clarity, \.dehaze, \.vignette,
     ] }
     /// 片側（0…1）の項目
-    static var positiveKeys: [WritableKeyPath<PhotoRecipe, Double>] { [\.grain, \.sharpness, \.noiseReduction] }
+    static var positiveKeys: [WritableKeyPath<PhotoRecipe, Double>] { [
+        \.grain, \.sharpness, \.noiseReduction, \.colorNoise,
+    ] }
+    /// 親の項目の効き方だけを決める項目と幅（粒の大きさなど）。**親が 0 なら絵は変わらない**ので、無編集の判定には入れない
+    static var helperKeys: [(path: WritableKeyPath<PhotoRecipe, Double>, range: ClosedRange<Double>)] { [
+        (\.vignetteSpread, unitRange), (\.grainSize, unitRange), (\.sharpenRadius, unitRange),
+        (\.sharpenMasking, strengthRange),
+    ] }
 
     /// 何も変えないレシピか。**幅に収めてから**見る（NaN や 0 の強さのプリセットも無編集）
     var isIdentity: Bool {
@@ -152,15 +177,20 @@ struct PhotoRecipe: Equatable, Codable {
         return s.exposure == 0
             && (Self.unitKeys + Self.positiveKeys).allSatisfy { s[keyPath: $0] == 0 }
             && (s.preset == nil || s.preset?.strength == 0 || s.preset?.resolvedLook?.isIdentity == true)
-            && s.curves.isIdentity && s.mixer.isIdentity && s.geometry.isIdentity
+            && s.curves.isIdentity && s.mixer.isIdentity && s.grading.isIdentity && s.geometry.isIdentity
     }
+
+    /// つまみのどれかを動かしてあるか（絵を変えない「粒の大きさ」だけでも真。フィルムに溶かしたつまみの控えに使う）
+    var hasDials: Bool { sliders != .identity }
 
     /// つまみの値だけの見た目（フィルムと、切り抜きは入れない）
     var sliders: PhotoLook {
         PhotoLook(exposure: exposure, contrast: contrast, saturation: saturation, temperature: temperature,
                   highlights: highlights, shadows: shadows, tint: tint, vibrance: vibrance,
                   whites: whites, blacks: blacks, clarity: clarity, dehaze: dehaze, vignette: vignette,
-                  grain: grain, sharpness: sharpness, noiseReduction: noiseReduction, curves: curves, mixer: mixer)
+                  grain: grain, sharpness: sharpness, noiseReduction: noiseReduction, curves: curves, mixer: mixer,
+                  vignetteSpread: vignetteSpread, grainSize: grainSize, sharpenRadius: sharpenRadius,
+                  sharpenMasking: sharpenMasking, colorNoise: colorNoise, grading: grading)
     }
 
     /// 切り抜きだけを外したもの（回転・反転・傾きは残す）。切り抜きの札で、枠の外まで見せて描くのに使う
@@ -184,9 +214,11 @@ struct PhotoRecipe: Equatable, Codable {
         var next = PhotoRecipe(exposure: Self.clamp(exposure, Self.exposureRange))
         for key in Self.unitKeys { next[keyPath: key] = Self.clamp(self[keyPath: key], Self.unitRange) }
         for key in Self.positiveKeys { next[keyPath: key] = Self.clamp(self[keyPath: key], Self.strengthRange) }
+        for item in Self.helperKeys { next[keyPath: item.path] = Self.clamp(self[keyPath: item.path], item.range) }
         next.preset = preset?.sanitized
         next.curves = curves
         next.mixer = mixer.sanitized
+        next.grading = grading.sanitized
         next.geometry = geometry.sanitized
         next.savedDials = savedDials
         return next
@@ -204,6 +236,7 @@ struct PhotoRecipe: Equatable, Codable {
         case v, exposure, contrast, saturation, temperature, highlights, shadows, preset
         case whites, blacks, tint, vibrance, clarity, dehaze, vignette, grain, sharpness, noiseReduction
         case curves, mixer, geometry, savedDials
+        case grading, vignetteSpread, grainSize, sharpenRadius, sharpenMasking, colorNoise
     }
 
     /// 数の項目と鍵の組（読み書きを1か所で回す）
@@ -213,13 +246,15 @@ struct PhotoRecipe: Equatable, Codable {
         (.whites, \.whites), (.blacks, \.blacks), (.tint, \.tint), (.vibrance, \.vibrance),
         (.clarity, \.clarity), (.dehaze, \.dehaze), (.vignette, \.vignette), (.grain, \.grain),
         (.sharpness, \.sharpness), (.noiseReduction, \.noiseReduction),
+        (.vignetteSpread, \.vignetteSpread), (.grainSize, \.grainSize), (.sharpenRadius, \.sharpenRadius),
+        (.sharpenMasking, \.sharpenMasking), (.colorNoise, \.colorNoise),
     ] }
     /// 2026-10-02 からある鍵（無変更でも書く。古いアプリが読む形を変えない）
     private static let originalKeys: Set<CodingKeys> = [.exposure, .contrast, .saturation, .temperature,
                                                         .highlights, .shadows]
 
     /// **幅に収めてから書く。** NaN のまま渡すと `JSONEncoder` が投げ、下書きごと保存に失敗する。
-    /// 2026-12-14 に足した鍵は、変えてあるときだけ書く（下書きを小さく保つ）
+    /// その後に足した鍵は、変えてあるときだけ書く（下書きを小さく保つ）
     func encode(to encoder: Encoder) throws {
         let s = sanitized
         var c = encoder.container(keyedBy: CodingKeys.self)
@@ -230,6 +265,7 @@ struct PhotoRecipe: Equatable, Codable {
         try c.encodeIfPresent(s.preset, forKey: .preset)
         if !s.curves.isIdentity { try c.encode(s.curves, forKey: .curves) }
         if !s.mixer.isIdentity { try c.encode(s.mixer, forKey: .mixer) }
+        if s.grading != .identity { try c.encode(s.grading, forKey: .grading) }
         if s.geometry != .identity { try c.encode(s.geometry, forKey: .geometry) }
         if !s.savedDials.isEmpty { try c.encode(s.savedDials, forKey: .savedDials) }
     }
@@ -253,6 +289,7 @@ struct PhotoRecipe: Equatable, Codable {
         next.preset = (try? c.decodeIfPresent(PresetChoice.self, forKey: .preset)) ?? nil
         next.curves = (try? c.decodeIfPresent(PhotoCurves.self, forKey: .curves)) ?? .identity
         next.mixer = (try? c.decodeIfPresent(PhotoColorMixer.self, forKey: .mixer)) ?? .identity
+        next.grading = (try? c.decodeIfPresent(PhotoColorGrading.self, forKey: .grading)) ?? .identity
         next.geometry = (try? c.decodeIfPresent(PhotoGeometry.self, forKey: .geometry)) ?? .identity
         next.savedDials = ((try? c.decodeIfPresent([String: PhotoRecipe].self, forKey: .savedDials)) ?? nil) ?? [:]
         self = next.sanitized

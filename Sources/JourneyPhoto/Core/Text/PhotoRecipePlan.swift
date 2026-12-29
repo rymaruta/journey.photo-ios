@@ -23,6 +23,12 @@ import Foundation
 /// - 赤・緑・青のトーンカーブとカラーミキサーは色の表 `CIColorCubeWithColorSpace`（`PhotoColorLUT`）
 /// - 明瞭度 `CIUnsharpMask`（大きい半径）→ シャープ `CISharpenLuminance` → 周辺光量 `CIVignetteEffect`
 ///   → 粒子（`grainFilter`・描く側で組む）。どれも仕上がりの枠で効くもの（切り抜きの後）
+///
+/// **2026-12-29 に足した段**（くわしくの2段目）:
+/// - 色のノイズ（`colorNoiseFilter`）はいちばん前。カメラの現像と同じく、ほかの直しで目立つ前に落とす
+/// - 影と光の色は、赤・緑・青の曲線とミキサーの後に、同じ色の表で当てる
+/// - 「ざらつき防止」を使うシャープは `maskedSharpenFilter`（細かい段と平らな所を見分けて、平らな所を避ける）
+/// どちらも描く側が組む。半径は長い辺に対する割合で決め、見本と書き出しで同じ効き方にする
 /// 切り抜きと回転は並びの**前**に描く側が当てる（`PhotoGeometryPlan`）
 ///
 /// **無変更の項目はフィルターを足さない。** 無編集のレシピなら空の並び（描く側は元の画像の
@@ -44,6 +50,12 @@ enum PhotoRecipePlan {
     /// 粒子の段の名前。Core Image に1つのフィルターでは無いので、描く側（`PhotoRenderer`）が
     /// 乱数の絵を重ねて作る。引数は `amount`（濃さ）と `size`（粒の大きさ・画素）
     static let grainFilter = "JPGrain"
+
+    /// 色のノイズの段の名前（描く側が組む）。引数は `amount`（0…1）と `radius`（ならす半径・画素）
+    static let colorNoiseFilter = "JPColorNoise"
+    /// 平らな所を避けるシャープの段の名前（描く側が組む）。引数は `CISharpenLuminance` の2つと、
+    /// `masking`（避ける量・0…1）、`scale`（`pixelScale`）
+    static let maskedSharpenFilter = "JPMaskedSharpen"
 
     struct Step: Equatable {
         let filter: String
@@ -131,22 +143,37 @@ enum PhotoRecipePlan {
 
     /// シャープの `CISharpenLuminance`
     static func sharpness(_ s: Double) -> Double { 1.2 * s }
-    static func sharpenRadius(longSide: Double) -> Double { max(0.5, 1.5 * pixelScale(longSide: longSide)) }
+    /// `width` は「線の太さ」（−1…+1）
+    static func sharpenRadius(longSide: Double, width: Double = 0) -> Double {
+        max(0.5, 1.5 * factor(width) * pixelScale(longSide: longSide))
+    }
+
+    /// 0 で 1 倍、±1 で 約2.3倍と 約0.43倍（粒の大きさとシャープの線の太さ）
+    static func factor(_ value: Double) -> Double { pow(2, 1.2 * value) }
 
     /// ノイズ軽減の `CINoiseReduction`（既定の 0.02 の倍まで）
     static func noiseLevel(_ n: Double) -> Double { 0.04 * n }
 
+    /// 色のノイズをならす半径（画素）。長い辺の約 0.3%
+    static func colorNoiseRadius(longSide: Double) -> Double { max(1, 6 * pixelScale(longSide: longSide)) }
+
     /// 周辺光量の `CIVignetteEffect` の強さ（−で暗く。Core Image は＋で暗くなるので向きを返す）
     static func vignetteIntensity(_ v: Double) -> Double { -v }
+    /// 効き始める所（中心から四隅までの割合）。0 で 75%、広げると 40%、狭めると 95%
+    static func vignetteStart(spread s: Double) -> Double { 0.75 - (s > 0 ? 0.35 : 0.2) * s }
 
-    /// 粒の大きさ（画素）。写真に対していつも同じ割合にするが、1画素より小さくは描けない
-    static func grainSize(longSide: Double) -> Double { max(1, idealGrainSize(longSide: longSide)) }
+    /// 粒の大きさ（画素）。写真に対していつも同じ割合にするが、1画素より小さくは描けない。`size` は「粒の大きさ」（−1…+1）
+    static func grainSize(longSide: Double, size: Double = 0) -> Double {
+        max(1, idealGrainSize(longSide: longSide, size: size))
+    }
     /// 粒子の濃さ。粒を1画素に広げて描く小さい絵（編集画面の見本など）では、広げた分だけ薄くする
     /// ——濃さ × 粒の大きさ ÷ 長い辺 が同じなら、同じ大きさに縮めて見たときの粒の強さがそろう
-    static func grainAmount(_ g: Double, longSide: Double) -> Double {
-        0.12 * g * min(1, idealGrainSize(longSide: longSide))
+    static func grainAmount(_ g: Double, longSide: Double, size: Double = 0) -> Double {
+        0.12 * g * min(1, idealGrainSize(longSide: longSide, size: size))
     }
-    private static func idealGrainSize(longSide: Double) -> Double { 1.4 * pixelScale(longSide: longSide) }
+    private static func idealGrainSize(longSide: Double, size: Double) -> Double {
+        1.4 * factor(size) * pixelScale(longSide: longSide)
+    }
 
     // MARK: - 解く
 
@@ -166,6 +193,13 @@ enum PhotoRecipePlan {
         func changed(_ v: Double) -> Bool { abs(v) > epsilon }
         let longSide = max(width, height)
         var steps: [Step] = []
+
+        if changed(a.colorNoise) {
+            steps.append(Step(filter: colorNoiseFilter, parameters: [
+                "amount": .number(a.colorNoise),
+                "radius": .number(colorNoiseRadius(longSide: longSide)),
+            ]))
+        }
 
         if changed(a.temperature) || changed(a.tint) {
             steps.append(Step(filter: "CITemperatureAndTint", parameters: [
@@ -215,10 +249,10 @@ enum PhotoRecipePlan {
             }
             steps.append(Step(filter: "CIToneCurve", parameters: parameters))
         }
-        if PhotoColorLUT.isNeeded(curves: a.curves, mixer: a.mixer) {
+        if PhotoColorLUT.isNeeded(curves: a.curves, mixer: a.mixer, grading: a.grading) {
             steps.append(Step(filter: "CIColorCubeWithColorSpace", parameters: [
                 "inputCubeDimension": .number(Double(PhotoColorLUT.dimension)),
-                "inputCubeData": .data(PhotoColorLUT.cubeData(curves: a.curves, mixer: a.mixer)),
+                "inputCubeData": .data(PhotoColorLUT.cubeData(curves: a.curves, mixer: a.mixer, grading: a.grading)),
                 "inputColorSpace": .colorSpace(PhotoColorLUT.colorSpaceName),
             ]))
         }
@@ -229,24 +263,29 @@ enum PhotoRecipePlan {
             ]))
         }
         if changed(a.sharpness) {
-            steps.append(Step(filter: "CISharpenLuminance", parameters: [
+            var parameters: [String: Value] = [
                 "inputSharpness": .number(sharpness(a.sharpness)),
-                "inputRadius": .number(sharpenRadius(longSide: longSide)),
-            ]))
+                "inputRadius": .number(sharpenRadius(longSide: longSide, width: a.sharpenRadius)),
+            ]
+            let masks = changed(a.sharpenMasking)
+            if masks {
+                parameters["masking"] = .number(a.sharpenMasking)
+                parameters["scale"] = .number(pixelScale(longSide: longSide))
+            }
+            steps.append(Step(filter: masks ? maskedSharpenFilter : "CISharpenLuminance", parameters: parameters))
         }
         if changed(a.vignette) {
             steps.append(Step(filter: "CIVignetteEffect", parameters: [
                 "inputCenter": .vector([originX + width / 2, originY + height / 2]),
-                // 中心から四隅までの 75% から暗くなり始める
-                "inputRadius": .number(0.75 * (width * width + height * height).squareRoot() / 2),
+                "inputRadius": .number(vignetteStart(spread: a.vignetteSpread) * (width * width + height * height).squareRoot() / 2),
                 "inputIntensity": .number(vignetteIntensity(a.vignette)),
                 "inputFalloff": .number(0.6),
             ]))
         }
         if changed(a.grain) {
             steps.append(Step(filter: grainFilter, parameters: [
-                "amount": .number(grainAmount(a.grain, longSide: longSide)),
-                "size": .number(grainSize(longSide: longSide)),
+                "amount": .number(grainAmount(a.grain, longSide: longSide, size: a.grainSize)),
+                "size": .number(grainSize(longSide: longSide, size: a.grainSize)),
             ]))
         }
         return steps

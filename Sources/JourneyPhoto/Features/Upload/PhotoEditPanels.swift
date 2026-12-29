@@ -4,7 +4,7 @@ import UIKit
 /// 「くわしく」の「明るさ」「色」「効果」の札の中身（2026-12-29・SPEC「くわしくの画面」）。
 /// つまみを縦に並べ、入りきらない分は縦に流す。変えた項目は名前と値が真鍮。
 ///
-/// - トーンカーブ（`PhotoCurveEditor`）と色ごと（`PhotoMixerBoard`）は行の1つで、押すと専用の板に替わる。
+/// - トーンカーブ（`PhotoCurveEditor`）、色ごと（`PhotoMixerBoard`）、影と光の色（`PhotoGradingBoard`）は行の1つで、押すと専用の板に替わる。
 ///   板は行の列の**代わりに**同じ高さの中で開き、左上の「‹」で戻る（2026-12-16・デザインの頁28 案1）
 /// - 道具を足すときは `PhotoEditScreen.Tab.items` に1行足す（ここは並びをそのまま描く）
 struct PhotoEditToolPanel: View {
@@ -17,6 +17,8 @@ struct PhotoEditToolPanel: View {
                 PhotoCurveEditor(screen: $screen).transition(.opacity)
             case .mixer?:
                 PhotoMixerBoard(screen: $screen).transition(.opacity)
+            case .grading?:
+                PhotoGradingBoard(screen: $screen).transition(.opacity)
             case nil:
                 rows.viewTypeBoundary().transition(.opacity)
             }
@@ -25,13 +27,20 @@ struct PhotoEditToolPanel: View {
     }
 
     private var rows: some View {
-        ScrollView(.vertical, showsIndicators: false) {
-            VStack(spacing: 0) {
-                ForEach(screen.tab.items) { item in
-                    row(item).viewTypeBoundary()
+        ScrollViewReader { proxy in
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(spacing: 0) {
+                    ForEach(screen.rows) { item in
+                        row(item).viewTypeBoundary()
+                    }
                 }
+                .padding(.bottom, JPSpace.xs)
             }
-            .padding(.bottom, JPSpace.xs)
+            // 開いた行が段の下に隠れていたら、見える所まで流す
+            .onChange(of: screen.openDetails) { old, now in
+                guard let last = now.subtracting(old).first?.children.last else { return }
+                withAnimation(.easeOut(duration: 0.18)) { proxy.scrollTo(PhotoEditScreen.Item.adjustment(last).id) }
+            }
         }
         // 札を替えたら列の頭から（前の札の位置を引き継がない）
         .id(screen.tab)
@@ -43,7 +52,8 @@ struct PhotoEditToolPanel: View {
     private func row(_ item: PhotoEditScreen.Item) -> some View {
         switch item {
         case .adjustment(let adjustment):
-            PhotoAdjustmentRow(screen: $screen, adjustment: adjustment, title: adjustment.label, identifier: item.identifier)
+            PhotoAdjustmentRow(screen: $screen, adjustment: adjustment, title: adjustment.label, identifier: item.identifier,
+                               showsDetails: true)
         case .board(let board):
             boardRow(board, item: item)
         }
@@ -84,7 +94,7 @@ struct PhotoEditToolPanel: View {
                 ("CurveEditor.handle", D.type { (v: PhotoCurveEditor) in v.handle(0, size: .zero) }),
                 ("MixerBoard.mixerTopRow", D.type { (v: PhotoMixerBoard) in v.mixerTopRow(compact: false) }),
                 ("MixerBoard.bandButton", D.type { (v: PhotoMixerBoard) in v.bandButton(.blue) })]
-            + PhotoCropOverlay.typeSegments()
+            + PhotoGradingBoard.typeSegments() + PhotoCropOverlay.typeSegments()
     }
 }
 
@@ -94,14 +104,24 @@ struct PhotoAdjustmentRow: View {
     let adjustment: PhotoEditScreen.Adjustment
     let title: String
     let identifier: String
+    /// 細かい所を開けるようにするか（「くわしく」の行だけ）
+    var showsDetails = false
 
     var body: some View {
         let value = screen.slider(adjustment)
         PhotoEditSliderRow(title: title, value: value, range: adjustment.sliderRange,
                            valueText: adjustment.isOneSided ? "\(Int(value))" : PhotoEditScreen.valueText(value),
-                           isChanged: value != 0, identifier: identifier,
+                           isChanged: value != 0, spokenTitle: adjustment.parent == nil ? nil : adjustment.spokenLabel,
+                           identifier: identifier,
                            onChange: { screen.drag(adjustment, slider: $0) }, onEnd: { screen.endDrag() },
-                           onReset: { screen.reset(adjustment) })
+                           onReset: { screen.reset(adjustment) }, details: details, isNested: adjustment.parent != nil)
+    }
+
+    private var details: PhotoEditSliderRow.Details? {
+        guard showsDetails, !adjustment.children.isEmpty else { return nil }
+        return .init(isOpen: screen.openDetails.contains(adjustment), isChanged: screen.hasChangedDetails(adjustment)) {
+            screen.toggleDetails(adjustment)
+        }
     }
 }
 

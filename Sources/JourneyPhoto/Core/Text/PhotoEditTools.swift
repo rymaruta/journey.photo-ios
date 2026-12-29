@@ -27,16 +27,18 @@ extension PhotoEditScreen {
 
         var tabIdentifier: String { "photoEdit.tab.\(rawValue)" }
 
-        /// 札の中の行の並び（フィルムと切り抜きは行の列を持たない）
+        /// 札の中の行の並び（フィルムと切り抜きは行の列を持たない）。親の下に開く項目（`Adjustment.children`）も入れてあり、
+        /// 閉じている間は画面が外す（`PhotoEditScreen.rows`）
         var items: [Item] {
             switch self {
             case .film, .crop: return []
             case .adjust:
                 return [.exposure, .contrast, .highlights, .shadows, .whites, .blacks].map(Item.adjustment) + [.board(.curve)]
             case .color:
-                return [.temperature, .tint, .vibrance, .saturation].map(Item.adjustment) + [.board(.mixer)]
+                return [.board(.grading)] + [.temperature, .tint, .vibrance, .saturation].map(Item.adjustment) + [.board(.mixer)]
             case .effects:
-                return [.clarity, .dehaze, .vignette, .grain, .sharpness, .noiseReduction].map(Item.adjustment)
+                return [.clarity, .dehaze, .vignette, .grain, .sharpness, .noiseReduction]
+                    .flatMap { [$0] + $0.children }.map(Item.adjustment)
             }
         }
     }
@@ -77,12 +79,13 @@ extension PhotoEditScreen {
 
     /// 専用の板（道具の段の中で、行の列の代わりに開く）
     enum Board: String, Hashable {
-        case curve, mixer
+        case curve, mixer, grading
 
         var label: String {
             switch self {
             case .curve: return L("トーンカーブ", "Curve")
             case .mixer: return L("色ごと", "Color mix")
+            case .grading: return L("影と光の色", "Color grading")
             }
         }
 
@@ -90,6 +93,7 @@ extension PhotoEditScreen {
             switch self {
             case .curve: return !recipe.sanitized.curves.isIdentity
             case .mixer: return !recipe.sanitized.mixer.isIdentity
+            case .grading: return !recipe.sanitized.grading.isIdentity
             }
         }
     }
@@ -99,6 +103,8 @@ extension PhotoEditScreen {
         case exposure, contrast, highlights, shadows, whites, blacks
         case temperature, tint, vibrance, saturation
         case clarity, dehaze, vignette, grain, sharpness, noiseReduction
+        // 2026-12-29: 親の項目の下に開く細かい所（`children`）
+        case vignetteSpread, grainSize, sharpenRadius, sharpenMasking, colorNoise
 
         var id: String { rawValue }
 
@@ -120,7 +126,32 @@ extension PhotoEditScreen {
             case .grain: return L("粒子", "Grain")
             case .sharpness: return L("シャープ", "Sharpen")
             case .noiseReduction: return L("ノイズ軽減", "Noise")
+            case .vignetteSpread: return L("広がり", "Spread")
+            case .grainSize: return L("粒の大きさ", "Size")
+            case .sharpenRadius: return L("線の太さ", "Radius")
+            case .sharpenMasking: return L("ざらつき防止", "Masking")
+            case .colorNoise: return L("色のノイズ", "Color noise")
             }
+        }
+
+        /// この項目の下に開く細かい所
+        var children: [Adjustment] {
+            switch self {
+            case .vignette: return [.vignetteSpread]
+            case .grain: return [.grainSize]
+            case .sharpness: return [.sharpenRadius, .sharpenMasking]
+            case .noiseReduction: return [.colorNoise]
+            default: return []
+            }
+        }
+
+        /// どの項目の下に開くか（ふつうの項目は nil）
+        var parent: Adjustment? { Self.allCases.first { $0.children.contains(self) } }
+
+        /// 読み上げの名前（「広がり」だけでは何の広がりか分からない）
+        var spokenLabel: String {
+            guard let parent else { return label }
+            return L("\(parent.label)の\(label)", "\(parent.label) \(label)")
         }
 
         private var keyPath: WritableKeyPath<PhotoRecipe, Double> {
@@ -141,11 +172,27 @@ extension PhotoEditScreen {
             case .grain: return \.grain
             case .sharpness: return \.sharpness
             case .noiseReduction: return \.noiseReduction
+            case .vignetteSpread: return \.vignetteSpread
+            case .grainSize: return \.grainSize
+            case .sharpenRadius: return \.sharpenRadius
+            case .sharpenMasking: return \.sharpenMasking
+            case .colorNoise: return \.colorNoise
             }
         }
 
-        /// 片側だけの項目（0…100）。粒子・シャープ・ノイズ軽減は「足すだけ」で、負の向きが無い
-        var isOneSided: Bool { self == .grain || self == .sharpness || self == .noiseReduction }
+        /// 片側だけの項目（0…100）。粒子、シャープ、ノイズ軽減などは「足すだけ」で、負の向きが無い
+        var isOneSided: Bool { [.grain, .sharpness, .noiseReduction, .sharpenMasking, .colorNoise].contains(self) }
+
+        /// 絵に効くか。親の効き方だけを決める項目（粒の大きさなど・`PhotoRecipe.helperKeys`）は、
+        /// フィルムも足した後の親が 0 なら効かない
+        func matters(in look: PhotoLook) -> Bool {
+            switch self {
+            case .vignetteSpread: return look.vignette != 0
+            case .grainSize: return look.grain != 0
+            case .sharpenRadius, .sharpenMasking: return look.sharpness != 0
+            default: return true
+            }
+        }
 
         /// つまみの幅
         var sliderRange: ClosedRange<Double> {

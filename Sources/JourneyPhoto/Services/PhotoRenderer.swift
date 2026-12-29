@@ -154,9 +154,17 @@ final class PhotoRenderer: Sendable {
         // ぼかしを使う段（明瞭度・シャープ・影の起こし）が縁で透明を拾わないよう、縁の画素を外へ伸ばしてから当てる
         output = output.clampedToExtent()
         for step in steps {
-            if step.filter == PhotoRecipePlan.grainFilter {
+            switch step.filter {
+            case PhotoRecipePlan.grainFilter:
                 output = Self.addingGrain(to: output, step: step)
                 continue
+            case PhotoRecipePlan.colorNoiseFilter:
+                output = Self.reducingColorNoise(of: output, step: step)
+                continue
+            case PhotoRecipePlan.maskedSharpenFilter:
+                output = Self.sharpeningEdges(of: output, step: step)
+                continue
+            default: break
             }
             guard let filter = CIFilter(name: step.filter) else { continue }
             filter.setValue(output, forKey: kCIInputImageKey)
