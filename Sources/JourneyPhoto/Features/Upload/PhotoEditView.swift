@@ -4,10 +4,12 @@ import UIKit
 /// 写真の編集画面（Phase 2・2026-10-02）。投稿画面の帯のサムネを押すと開く（写真ごと）。
 ///
 /// 2026-12-29 に「かんたん」と「くわしく」の2つの形にした（owner 承認「はい、かんたんのほうはプリセットも豊富に」）。上から:
-/// - 上のバー: 左「キャンセル」、真ん中に光の分布（「くわしく」だけ）、右に「写真に保存」と「完了」（真鍮・太字）
+/// - 上のバー: 左「キャンセル」、真ん中に光の分布（「くわしく」だけ。押すと白飛びと黒つぶれを写真の上に色で示す）、
+///   右に「写真に保存」（「くわしく」では「…」。押すと道具の段に、これまでの手順、ほかの写真に貼る、写真に保存が並ぶ・`PhotoEditMorePanel`）と
+///   「完了」（真鍮・太字）
 /// - 写真（`PhotoEditPhotoArea`）。黒地に収め、上には何も重ねない
 /// - 写真のすぐ下の段（`PhotoEditMiddleRow`）: 取り消す、やり直す ／ かんたん｜くわしく ／ 元の写真
-/// - 札と、その中身。かんたん: フィルム、明るさと色、切り抜き。くわしく: フィルム、明るさ、色、効果、切り抜き。
+/// - 札と、その中身。かんたん: フィルム、明るさと色、切り抜き。くわしく: フィルム、明るさ、色、効果、範囲、切り抜き。
 ///   道具の段の高さ（`panelHeight`）は形も札も同じで、切り替えても写真の大きさは変わらない
 ///
 /// 形を切り替えても、直した内容と履歴は同じ1つのレシピのまま。状態と判定は `PhotoEditScreen`（純・Linux で試験）。
@@ -25,6 +27,8 @@ struct PhotoEditView: View {
     let placeholder: Image?
     /// 上の帯の下に出す一言（投稿済みの写真を編集し直すとき・`PhotoRecolor.note`）。投稿の途中は nil
     let note: String?
+    /// 同じ投稿のほかの写真に、この色を貼る口（投稿済みの写真の編集では nil）
+    let paste: PhotoEditPaste?
 
     @State private var screen: PhotoEditScreen
     /// 札「フィルム」で開いている組
@@ -39,11 +43,12 @@ struct PhotoEditView: View {
     @Environment(\.displayScale) private var displayScale
 
     init(recipe: PhotoRecipe, source: @escaping @Sendable () -> Data, placeholder: Image? = nil,
-         note: String? = nil,
+         note: String? = nil, paste: PhotoEditPaste? = nil,
          onDone: @escaping (PhotoRecipe) -> Void, onCancel: @escaping (PhotoRecipe) -> Void) {
         self.source = source
         self.placeholder = placeholder
         self.note = note
+        self.paste = paste
         self.onDone = onDone
         self.onCancel = onCancel
         // 最後に使った形で開き、選んであるフィルムの組を開いておく
@@ -93,6 +98,8 @@ struct PhotoEditView: View {
             tabs.viewTypeBoundary()
             panel.viewTypeBoundary()
         }
+        // 数字を入れるキーボードが出ても、写真の大きさを変えない
+        .ignoresSafeArea(.keyboard)
         // UI テストで狭い画面の幅にする（ふだんは画面いっぱい）
         .frame(maxWidth: PreviewSession.photoEditWidth ?? .infinity)
         .frame(maxWidth: .infinity)
@@ -101,9 +108,10 @@ struct PhotoEditView: View {
         .preferredColorScheme(.dark)
         .onAppear { preview.showsLight = screen.mode == .detailed }
         .onChange(of: screen.mode) { _, mode in preview.showsLight = mode == .detailed }
+        .onChange(of: screen.showsClipping) { _, on in preview.marksClipping = on }
         // 切り抜きの札では枠の外も見せる（`PhotoEditScreen.previewRecipe`）
-        .onChange(of: screen.previewRecipe) { _, recipe in
-            preview.request(recipe)
+        .onChange(of: screen.previewJob) { _, job in
+            preview.request(job)
         }
         .onChange(of: preview.pixelSize) { _, size in
             screen.imageSize = size
@@ -135,10 +143,11 @@ struct PhotoEditView: View {
             .accessibilityIdentifier("photoEdit.cancel")
             Spacer(minLength: 4)
             if screen.mode == .detailed {
-                PhotoEditLightGraph(columns: preview.light)
+                PhotoEditLightGraph(graph: preview.light, isOn: screen.showsClipping) { screen.toggleClipping() }
+                    .viewTypeBoundary()
                 Spacer(minLength: 4)
             }
-            saveButton.viewTypeBoundary()
+            if screen.mode == .detailed { moreButton.viewTypeBoundary() } else { saveButton.viewTypeBoundary() }
             Button {
                 onDone(screen.finished)
             } label: {
@@ -164,26 +173,36 @@ struct PhotoEditView: View {
     /// 「写真に保存」（2026-12-14・ひゃんさん「保存する時もね」）。編集した写真を端末の写真に足す。
     /// 投稿しなくても残せる。押すのは1回（今までは端末に残す道が無かった）
     private var saveButton: some View {
-        Button {
-            saveToPhotos()
-        } label: {
+        barButton(symbol: "square.and.arrow.down", isOn: false, label: PhotoEditScreen.saveButtonLabel) { saveToPhotos() }
+            .disabled(saving)
+            .accessibilityIdentifier("photoEdit.save")
+    }
+
+    /// 「…」。もう一度押すと閉じる。写真に保存している間は、ここに読み込み中の合図を出す
+    private var moreButton: some View {
+        let isOpen = screen.more != nil
+        return barButton(symbol: "ellipsis", isOn: isOpen, label: L("ほかの操作", "More")) { screen.toggleMore() }
+            .accessibilityAddTraits(isOpen ? [.isButton, .isSelected] : .isButton)
+            .accessibilityIdentifier("photoEdit.more")
+    }
+
+    private func barButton(symbol: String, isOn: Bool, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
             ZStack {
                 if saving {
                     ProgressView().tint(WebTheme.foreground)
                 } else {
-                    Image(systemName: "square.and.arrow.down")
+                    Image(systemName: symbol)
                         .jpSystemFont(19, weight: .medium, relativeTo: .body)
-                        .foregroundStyle(WebTheme.foreground)
+                        .foregroundStyle(isOn ? WebTheme.accent : WebTheme.foreground)
                 }
             }
             .frame(width: 44, height: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(saving)
-        .accessibilityLabel(PhotoEditScreen.saveButtonLabel)
+        .accessibilityLabel(label)
         .accessibilityShowsLargeContentViewer()
-        .accessibilityIdentifier("photoEdit.save")
     }
 
     /// 編集を当てた写真を書き出し（長い辺 4096・撮影情報と位置なし）、端末の写真に足す
@@ -223,7 +242,7 @@ struct PhotoEditView: View {
     private func startPreview(box: CGSize) {
         OwnFilmStore.shared.load()
         preview.start(source: source, box: box, scale: Double(displayScale),
-                      thumbPoints: Double(PhotoEditFilmPanel.thumbSize), current: screen.previewRecipe,
+                      thumbPoints: Double(PhotoEditFilmPanel.thumbSize), current: screen.previewJob,
                       shelf: shelf, own: OwnFilmStore.shared.films)
     }
 
@@ -251,11 +270,27 @@ struct PhotoEditView: View {
 
     private var panel: some View {
         Group {
+            if let more = screen.more {
+                PhotoEditMorePanel(screen: $screen, more: more, paste: paste, save: saveToPhotos)
+            } else {
+                tools.viewTypeBoundary()
+            }
+        }
+        .environment(\.allowsPhotoEditNumberEntry, screen.mode == .detailed)
+        .frame(minHeight: Self.panelHeight, alignment: .top)
+        .padding(.top, JPSpace.xs)
+    }
+
+    /// 開いている札の道具
+    private var tools: some View {
+        Group {
             switch screen.tab {
             case .film:
                 PhotoEditFilmPanel(screen: $screen, shelf: $shelf, preview: preview, store: .shared, say: say)
             case .crop:
                 PhotoEditCropPanel(screen: $screen)
+            case .region:
+                PhotoEditRegionPanel(screen: $screen, preview: preview)
             case .adjust, .color, .effects:
                 if screen.mode == .simple {
                     PhotoEditSimpleLightPanel(screen: $screen)
@@ -264,8 +299,6 @@ struct PhotoEditView: View {
                 }
             }
         }
-        .frame(minHeight: Self.panelHeight, alignment: .top)
-        .padding(.top, JPSpace.xs)
     }
 
     /// 型の深さを測る並び（`ScreenTypeStackTests`）。分けた部品の `body` も一緒に
@@ -276,27 +309,57 @@ struct PhotoEditView: View {
             ("body", V.Body.self),
             ("header", D.type { (v: V) in v.header }),
             ("saveButton", D.type { (v: V) in v.saveButton }),
+            ("moreButton", D.type { (v: V) in v.moreButton }),
             ("tabs", D.type { (v: V) in v.tabs }),
             ("panel", D.type { (v: V) in v.panel }),
+            ("tools", D.type { (v: V) in v.tools }),
         ] + PhotoEditPhotoArea.typeSegments() + PhotoEditMiddleRow.typeSegments() + PhotoEditFilmPanel.typeSegments()
-            + PhotoEditToolPanel.typeSegments() + PhotoEditSliderRow.typeSegments()
+            + PhotoEditToolPanel.typeSegments() + PhotoEditSliderRow.typeSegments() + PhotoEditMorePanel.typeSegments()
+            + [("LightGraph", PhotoEditLightGraph.Body.self)]
     }
 }
 
-/// 光の分布（「くわしく」の上のバーの真ん中）。左が暗い所、右が明るい所。数えるのは `PhotoEditPreview`（画面の処理の外）
+/// 光の分布（「くわしく」の上のバーの真ん中）。赤、緑、青を重ねて見せる。左が暗い所、右が明るい所。
+/// 押すと、白く飛んだ所と黒くつぶれた所を写真の上に色で示し、もう一度押すと消える（2026-12-29）。
+/// 数えるのは `PhotoEditPreview`（画面の処理の外）
 struct PhotoEditLightGraph: View {
-    /// 柱の高さ（0…1）。まだ数えていなければ空
-    let columns: [Double]
+    /// まだ数えていなければ nil
+    let graph: PhotoLightGraph?
+    let isOn: Bool
+    let toggle: () -> Void
 
     var body: some View {
-        GeometryReader { proxy in
-            Self.shape(columns, in: proxy.size).fill(PhotoEditView.idle)
+        Button(action: toggle) {
+            GeometryReader { proxy in
+                ZStack {
+                    if let graph {
+                        Self.shape(graph.red, in: proxy.size).fill(Self.redInk).blendMode(.plusLighter)
+                        Self.shape(graph.green, in: proxy.size).fill(Self.greenInk).blendMode(.plusLighter)
+                        Self.shape(graph.blue, in: proxy.size).fill(Self.blueInk).blendMode(.plusLighter)
+                    }
+                }
+                .compositingGroup()
+            }
+            .frame(minWidth: WebTheme.minTapTarget, maxWidth: 100)
+            .frame(height: 30)
+            // 示している間は真鍮の枠（黒地の上）
+            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(isOn ? WebTheme.accent : Color.clear, lineWidth: 1.5).padding(-3))
+            .frame(height: WebTheme.minTapTarget)
+            .contentShape(Rectangle())
         }
-        .frame(maxWidth: 100)
-        .frame(height: 30)
-        // 形を見る絵で、読み上げで言えることが無い
-        .accessibilityHidden(true)
+        .buttonStyle(.plain)
+        .accessibilityLabel(L("光の分布", "Histogram"))
+        .accessibilityValue(graph?.spoken ?? "")
+        .accessibilityHint(isOn ? L("押すと、写真の上の印を消します", "Hides the marks on the photo")
+                                : L("押すと、白く飛んだ所と黒くつぶれた所を写真の上に色で示します", "Marks blown and crushed areas on the photo"))
+        .accessibilityAddTraits(isOn ? [.isButton, .isSelected] : .isButton)
+        .accessibilityIdentifier("photoEdit.light")
     }
+
+    /// 重なった所が灰色から白に見える、少し落とした3色
+    private static let redInk = Color(red: 0xE0 / 255.0, green: 0x3A / 255.0, blue: 0x2E / 255.0)
+    private static let greenInk = Color(red: 0x2F / 255.0, green: 0xA8 / 255.0, blue: 0x4F / 255.0)
+    private static let blueInk = Color(red: 0x2F / 255.0, green: 0x6F / 255.0, blue: 0xE0 / 255.0)
 
     static func shape(_ columns: [Double], in size: CGSize) -> Path {
         Path { path in

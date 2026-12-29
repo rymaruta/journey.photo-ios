@@ -65,10 +65,16 @@ enum PreviewUploadSample {
         if let kind {
             return CameraCapture(metadata: [:], capturedAt: Date(), encode: { make(kind) })
         }
-        return CameraCapture(metadata: [:], capturedAt: Date(), encode: {
+        let one = CameraCapture(metadata: [:], capturedAt: Date(), encode: {
             UIImage(named: assetName)?.jpegData(compressionQuality: 0.9)
         })
+        return one.followed(by: Array(repeating: one, count: count - 1))
     }
+
+    /// 並べる枚数（`-JPPreviewUploadSampleCount 3`。写真の編集の「ほかの写真に貼る」を撮る・2026-12-29）。鍵が無ければ1枚
+    static let countKey = "JPPreviewUploadSampleCount"
+
+    private static var count: Int { min(max(UserDefaults.standard.integer(forKey: countKey), 1), 10) }
 
     /// 実寸の画像を作って、その形式で書き出す（HEIC は向きの情報つき）。iOS 以外は nil
     static func make(_ kind: Kind) -> Data? {

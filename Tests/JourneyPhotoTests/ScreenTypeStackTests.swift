@@ -142,7 +142,8 @@ final class ScreenTypeStackTests: XCTestCase {
                          "Upload/PhotoEditPhotoArea": ["PhotoArea"], "Upload/PhotoCropOverlay": ["CropOverlay"],
                          "Upload/PhotoEditMiddleRow": ["MiddleRow", "ModeSwitch"], "Upload/PhotoEditFilmPanel": ["FilmPanel", "FilmTile"],
                          "Upload/PhotoEditPanels": ["ToolPanel", "MixerBoard", "SimpleLightPanel", "CropPanel"],
-                         "Upload/PhotoCurveEditor": ["CurveEditor"], "Upload/PhotoEditSliderRow": ["SliderRow"]]
+                         "Upload/PhotoCurveEditor": ["CurveEditor"], "Upload/PhotoGradingBoard": ["GradingBoard", "ColorWheel"],
+                         "Upload/PhotoEditSliderRow": ["SliderRow"], "Upload/PhotoEditMorePanel": ["MorePanel"]]
         let partNames = (GalleryView.typeSegments() + SignInView.typeSegments() + PhotoEditView.typeSegments()).map { $0.name.split(separator: ".").map(String.init) }
         var targets = homeParts.map { path, types in
             (name: path, path: path, listed: Set(partNames.filter { $0.count == 2 && types.contains($0[0]) }.map { $0[1] }))

@@ -47,6 +47,10 @@ final class InputPlaceholderTests: XCTestCase {
         "Features/Upload/PhotoEditFilmPanel.swift": [
             #"TextField(L("フィルムの名前", "Film name"), text: $newName)"#,
         ],
+        // つまみの数字を直接入れる欄（2026-12-29・見本の字は今の値）
+        "Features/Upload/PhotoEditSliderRow.swift": [
+            #"TextField(current, text: $text)"#,
+        ],
         "Features/Trips/TripPlanDetailView.swift": [
             #"TextField(L("例: 朝いちばんに行く", "e.g. Go first thing in the morning"), text: $noteText)"#,
         ],

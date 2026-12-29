@@ -233,13 +233,17 @@ extension JPUITestCase {
     @discardableResult
     func dismissOverlay(_ overlay: XCUIElement, in app: XCUIApplication, timeout: TimeInterval = 2) -> Bool {
         guard overlay.exists else { return true }
-        let container = app.frame
-        let origin = app.coordinate(withNormalizedOffset: .zero) // ui-ratchet:allow 画面の左上を原点にして、枠から出した点へ寄せる
-        for point in Self.outsideTapPoints(container: container, avoiding: overlay.frame) {
-            origin.withOffset(CGVector(dx: point.x - container.minX, dy: point.y - container.minY)).tap()
+        for point in Self.outsideTapPoints(container: app.frame, avoiding: overlay.frame) {
+            tap(point, in: app)
             if waitUntilGone(overlay, timeout: timeout) { return true }
         }
         return !overlay.exists
+    }
+
+    /// 部品の枠から出した点（画面の座標）を押す
+    func tap(_ point: CGPoint, in app: XCUIApplication) {
+        let origin = app.coordinate(withNormalizedOffset: .zero) // ui-ratchet:allow 画面の左上を原点にして、枠から出した点へ寄せる
+        origin.withOffset(CGVector(dx: point.x - app.frame.minX, dy: point.y - app.frame.minY)).tap()
     }
 }
 

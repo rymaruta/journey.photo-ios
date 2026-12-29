@@ -207,6 +207,48 @@ final class UploadPhotoEditTests: XCTestCase {
         XCTAssertTrue(model.items[1].recipe.isIdentity)
     }
 
+    /// 編集画面から貼る（くわしくの「…」・2026-12-29）: 選んだ部分だけを、色を直してある写真にも。閉じた後も「元に戻す」が残る
+    @MainActor
+    func testPastingFromTheEditor() {
+        let model = model()
+        model.items = (0..<3).map { _ in PendingPhoto(prepared: original()) }
+        let ids = model.items.map(\.id)
+        let theirs = PhotoRecipe(exposure: 0.4, saturation: 0.3, geometry: PhotoGeometry(quarterTurns: 1))
+        model.items[1].recipe = theirs
+        let look = PhotoRecipe(exposure: 1, contrast: 0.1, temperature: 0.2)
+        XCTAssertEqual(model.pasteTargetCount(from: ids[0]), 2)
+        XCTAssertEqual(model.pasteLook(from: ids[0], look: look, parts: []), 0)
+        XCTAssertNil(model.lookBar)
+        XCTAssertEqual(model.pasteLook(from: ids[0], look: look, parts: [.light]), 2)
+        XCTAssertEqual(model.items[1].recipe, PhotoRecipe(exposure: 1, contrast: 0.1, saturation: 0.3, geometry: theirs.geometry))
+        XCTAssertEqual(model.items[2].recipe, PhotoRecipe(exposure: 1, contrast: 0.1))
+        XCTAssertTrue(model.items[0].recipe.isIdentity, "編集中の1枚は「完了」で入れる")
+        // 貼った色のまま「完了」: もう一度は勧めず、「元に戻す」を出す
+        model.finishEdit(ids[0], recipe: look)
+        XCTAssertEqual(model.lookBar, .pasted(count: 2))
+        // もう一度貼っても、戻るのは最初に貼る前
+        XCTAssertEqual(model.pasteLook(from: ids[0], look: look, parts: [.color]), 2)
+        model.undoLookSpread()
+        XCTAssertEqual(model.items[1].recipe, theirs)
+        XCTAssertTrue(model.items[2].recipe.isIdentity)
+        XCTAssertEqual(model.items[0].recipe, look)
+        XCTAssertNil(model.lookBar)
+        XCTAssertEqual(LookSpread.pastedTitle(2), "2枚に貼りました")
+    }
+
+    /// 貼った後に色を変えて「完了」したら、貼った写真にまとめて新しい色を勧める。写せる写真が無ければ「元に戻す」を残す
+    @MainActor
+    func testChangingTheLookAfterPasting() {
+        for (parts, bar) in [(Set(LookSpread.Part.allCases), LookSpread.Bar.offer(count: 2)), ([.light], .pasted(count: 2))] {
+            let model = model()
+            model.items = (0..<3).map { _ in PendingPhoto(prepared: original()) }
+            let first = model.items[0].id
+            _ = model.pasteLook(from: first, look: PhotoRecipe(exposure: 1, temperature: 0.2), parts: parts)
+            model.finishEdit(first, recipe: PhotoRecipe(exposure: 0.8, temperature: 0.2))
+            XCTAssertEqual(model.lookBar, bar)
+        }
+    }
+
     /// 切り抜いただけ、色を元に戻した、1枚だけの投稿では出さない
     @MainActor
     func testLookIsNotOfferedWithoutAColorChange() {

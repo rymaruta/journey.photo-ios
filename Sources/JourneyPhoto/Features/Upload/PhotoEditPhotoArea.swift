@@ -3,8 +3,9 @@ import UIKit
 
 /// 編集中の写真（2026-12-29 に `PhotoEditView` から分けた）。黒地に収める（fit）。
 ///
-/// - **写真の上には何も置かない。** 例外は、比べている間の「編集前」、結果の一言（3秒）、切り抜きの枠だけ。
+/// - **写真の上には何も置かない。** 例外は、比べている間の「編集前」、結果の一言（3秒）、切り抜きの枠、選んだ範囲を動かす線と点だけ。
 ///   「元の写真」のボタンは写真の下の段（`PhotoEditMiddleRow`）へ移した
+/// - 「白い所を選ぶ」の間は、写真を押すとそこの色に合わせる（`pickWhite`）
 /// - 1本指の長押しで元の写真、2本指で拡大（1〜4倍）と移動、2回押しで等倍（`PhotoEditTouchCatcher`）。
 ///   切り抜きの札では拡大しない。拡大している間は大きめの絵に差し替える（`PhotoEditPreview.showsLarge`）
 struct PhotoEditPhotoArea: View {
@@ -26,6 +27,9 @@ struct PhotoEditPhotoArea: View {
                 // 比べている間も外さない（枠が長押しの指を受けているので、外すと離したことが届かない。絵だけ隠す）
                 if screen.tab == .crop, let aspect = imageAspect {
                     PhotoCropOverlay(screen: $screen, imageAspect: aspect)
+                }
+                if screen.tab == .region, screen.selectedRegion?.kind.isFound == false {
+                    PhotoRegionOverlay(screen: $screen, photo: zoomedPhoto(proxy.size), box: proxy.size)
                 }
                 captions.viewTypeBoundary()
             }
@@ -51,6 +55,14 @@ struct PhotoEditPhotoArea: View {
         PhotoCropOverlay.fittedRect(box: box, aspect: imageAspect ?? 0).size
     }
 
+    /// 拡大と移動の後の、見えている写真の所（枠の左上から）
+    private func zoomedPhoto(_ box: CGSize) -> CGRect {
+        let size = fittedSize(box), scale = CGFloat(zoom.scale)
+        return CGRect(x: box.width / 2 + zoom.offset.width - size.width * scale / 2,
+                      y: box.height / 2 + zoom.offset.height - size.height * scale / 2,
+                      width: size.width * scale, height: size.height * scale)
+    }
+
     // MARK: - 写真
 
     private func picture(box: CGSize) -> some View {
@@ -66,6 +78,12 @@ struct PhotoEditPhotoArea: View {
             .accessibilityIdentifier(preview.failed ? "photoEdit.loadFailed" : "photoEdit.photo")
             // 読み上げでは長押しが届かない。操作で切り替える（`PhotoEditScreen.toggleCompare`・2026-10-17）
             .accessibilityAction(named: screen.compareActionName) { PhotoEditView.toggleCompare(&screen) }
+            // 読み上げでは写真の好きな所を押せないので、真ん中の色で合わせる操作を付ける
+            .accessibilityActions {
+                if screen.whitePick.isOn {
+                    Button(L("写真の真ん中の色で合わせる", "Match the center of the photo")) { pickWhite(at: CGPoint(x: 0.5, y: 0.5)) }
+                }
+            }
     }
 
     private var spokenLabel: String {
@@ -80,7 +98,25 @@ struct PhotoEditPhotoArea: View {
             onHold: { screen.press($0 ? .hold : .ended) },
             onZoom: { zoom.step(pinch: $0, at: $1, moved: $2, container: box, content: photo) },
             onZoomEnd: { settle() },
-            onDoubleTap: { withAnimation(.easeOut(duration: 0.2)) { resetZoom() } })
+            onDoubleTap: { withAnimation(.easeOut(duration: 0.2)) { resetZoom() } },
+            onTap: screen.whitePick.isOn ? { at in
+                guard let point = PhotoWhiteBalance.fraction(at: at, container: box, content: photo, zoom: zoom) else { return }
+                pickWhite(at: point)
+            } : nil)
+    }
+
+    /// 押した所が灰色になる色温度と色かぶりを探して入れる。計算は画面の処理の外で、続けて押したら最後の分だけを使う
+    private func pickWhite(at point: CGPoint) {
+        guard let count = screen.beganWhitePick() else { return }
+        let geometry = screen.previewRecipe.geometry
+        Task { @MainActor in
+            let answer = await preview.whiteBalance(at: point, geometry: geometry)
+            let matched = screen.finishedWhitePick(answer, count: count)
+            if matched || screen.whitePick == .missed {
+                UIAccessibility.post(notification: .announcement,
+                                     argument: matched ? PhotoEditScreen.whitePickedMessage : screen.whitePick.label)
+            }
+        }
     }
 
     /// 指を離した。大きめの絵に替えるか捨てるかは、ここで決まった倍率で決める（指の途中の行き来では動かさない）

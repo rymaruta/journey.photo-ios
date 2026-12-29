@@ -82,8 +82,44 @@ final class UploadEditEntryTests: XCTestCase {
         XCTAssertFalse(UploadEditEntry.showsHint(alreadyShown: second.shown, hasEditablePhoto: true))
     }
 
-    func testHintStaysForAFewSeconds() {
-        XCTAssertGreaterThanOrEqual(UploadEditEntry.hintSeconds, 3)
-        XCTAssertLessThanOrEqual(UploadEditEntry.hintSeconds, 6)
+    /// 出し入れ: 写真が並ぶと出る → 押すと閉じる → 次は出ない
+    func testHintOpensWithPhotosAndClosesOnlyOnce() {
+        withHintMemory { memory in
+            var hint = UploadEditHint()
+            hint.photosChanged(isEmpty: false, hasEditablePhoto: true, memory: memory)
+            XCTAssertTrue(hint.isShown)
+            XCTAssertTrue(memory.shown, "出した時点で覚える")
+            hint.close()
+            XCTAssertFalse(hint.isShown)
+            hint.photosChanged(isEmpty: false, hasEditablePhoto: true, memory: memory)
+            XCTAssertFalse(hint.isShown, "一度きり")
+        }
+    }
+
+    /// 時間では消えないので、写真を全部外したら閉じる（押す写真が無いのに「写真を押すと」と出し続けない）
+    func testHintClosesWhenAllPhotosAreRemoved() {
+        withHintMemory { memory in
+            var hint = UploadEditHint()
+            hint.photosChanged(isEmpty: false, hasEditablePhoto: true, memory: memory)
+            hint.photosChanged(isEmpty: true, hasEditablePhoto: false, memory: memory)
+            XCTAssertFalse(hint.isShown)
+        }
+    }
+
+    /// 開ける写真が無い回は出さず、覚えもしない（次の機会に出す）
+    func testHintNotSpentOnLockedPhotos() {
+        withHintMemory { memory in
+            var hint = UploadEditHint()
+            hint.photosChanged(isEmpty: false, hasEditablePhoto: false, memory: memory)
+            XCTAssertFalse(hint.isShown)
+            XCTAssertFalse(memory.shown)
+        }
+    }
+
+    private func withHintMemory(_ body: (UploadEditHintMemory) -> Void) {
+        let suite = "UploadEditEntryTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        body(UploadEditHintMemory(defaults: defaults))
     }
 }

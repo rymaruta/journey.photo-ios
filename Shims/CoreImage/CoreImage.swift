@@ -9,6 +9,8 @@ import Foundation
 
 public final class CIImage {
     public init(cgImage: CGImage) {}
+    /// 画素の並びから作る（1行目が絵の上。`colorSpace` が nil なら色を直さない・範囲の濃さの絵）
+    public init(bitmapData data: Data, bytesPerRow: Int, size: CGSize, format: CIFormat, colorSpace: CGColorSpace?) {}
     public var extent: CGRect { .zero }
     public func cropped(to rect: CGRect) -> CIImage { self }
     /// 縁の画素を外へ伸ばす（縁でぼかしが透明を拾わないように・本物と同じ）
@@ -42,10 +44,16 @@ public final class CIVector {
     public init(x: CGFloat, y: CGFloat, z: CGFloat, w: CGFloat) {}
 }
 
+/// 色（sRGB の 0…1）
+public final class CIColor {
+    public init(red: CGFloat, green: CGFloat, blue: CGFloat) {}
+}
+
 public struct CIFormat: Equatable {
     public let rawValue: Int32
     public init(rawValue: Int32) { self.rawValue = rawValue }
     public static let RGBA8 = CIFormat(rawValue: 0)
+    public static let RGBAf = CIFormat(rawValue: 1)
 }
 
 public struct CIContextOption: Hashable {
@@ -59,6 +67,9 @@ public final class CIContext {
     public init(options: [CIContextOption: Any]?) {}
     public func createCGImage(_ image: CIImage, from fromRect: CGRect,
                               format: CIFormat, colorSpace: CGColorSpace?) -> CGImage? { nil }
+    /// 絵にせず、画素を数で読む（写真の編集の「白い所を選ぶ」）
+    public func render(_ image: CIImage, toBitmap data: UnsafeMutableRawPointer, rowBytes: Int, bounds: CGRect,
+                       format: CIFormat, colorSpace: CGColorSpace?) {}
     /// 既定の形で描く（プロフィールの QR `ProfileQRImage`・2026-11-12）
     public func createCGImage(_ image: CIImage, from fromRect: CGRect) -> CGImage? { nil }
 }

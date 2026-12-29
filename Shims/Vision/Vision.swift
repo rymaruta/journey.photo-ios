@@ -92,3 +92,34 @@ public final class VNFaceObservation {
     public var boundingBox: CGRect { .zero }
     public var faceCaptureQuality: Float? { nil }
 }
+
+// MARK: - 人の切り抜き（写真の編集の「範囲」・`PhotoRenderer+Regions.swift`・2026-12-29）
+
+/// 人の所だけを白く塗った絵の頼み（本物は `VNStatefulRequest` の子）
+public final class VNGeneratePersonSegmentationRequest: VNRequest {
+    public enum QualityLevel: UInt { case accurate = 0, balanced, fast }
+    public var qualityLevel: QualityLevel = .accurate
+    public var outputPixelFormat: OSType = 0
+    public var results: [VNPixelBufferObservation]? { nil }
+    public override init() {}
+}
+
+public final class VNPixelBufferObservation {
+    public var pixelBuffer: CVPixelBuffer { CVPixelBuffer() }
+}
+
+// CoreVideo（本物の Vision は CoreVideo も見せる）
+public typealias OSType = UInt32
+public final class CVPixelBuffer {}
+public struct CVPixelBufferLockFlags: OptionSet {
+    public let rawValue: UInt64
+    public init(rawValue: UInt64) { self.rawValue = rawValue }
+    public static let readOnly = CVPixelBufferLockFlags(rawValue: 1)
+}
+public let kCVPixelFormatType_OneComponent8: OSType = 0x4C30_3038
+@discardableResult public func CVPixelBufferLockBaseAddress(_ buffer: CVPixelBuffer, _ flags: CVPixelBufferLockFlags) -> Int32 { 0 }
+@discardableResult public func CVPixelBufferUnlockBaseAddress(_ buffer: CVPixelBuffer, _ flags: CVPixelBufferLockFlags) -> Int32 { 0 }
+public func CVPixelBufferGetBaseAddress(_ buffer: CVPixelBuffer) -> UnsafeMutableRawPointer? { nil }
+public func CVPixelBufferGetWidth(_ buffer: CVPixelBuffer) -> Int { 0 }
+public func CVPixelBufferGetHeight(_ buffer: CVPixelBuffer) -> Int { 0 }
+public func CVPixelBufferGetBytesPerRow(_ buffer: CVPixelBuffer) -> Int { 0 }

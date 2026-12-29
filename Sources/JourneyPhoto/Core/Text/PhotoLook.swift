@@ -29,20 +29,43 @@ struct PhotoLook: Equatable {
     var noiseReduction: Double = 0
     var curves: PhotoCurves = .identity
     var mixer: PhotoColorMixer = .identity
+    // 2026-12-29 に足した細かい所と、影と光の色
+    var vignetteSpread: Double = 0
+    var grainSize: Double = 0
+    var sharpenRadius: Double = 0
+    var sharpenMasking: Double = 0
+    var colorNoise: Double = 0
+    var grading: PhotoColorGrading = .identity
 
     static let identity = PhotoLook()
 
-    /// 幅に収めると何も変えないか
-    var isIdentity: Bool { sanitized == .identity }
+    /// 幅に収めると何も変えないか。親の項目が 0 の「粒の大きさ」などと、色の無い釣り合いは、絵を変えない
+    var isIdentity: Bool {
+        var s = sanitized
+        for item in Self.helpers { s[keyPath: item.path] = 0 }
+        if s.grading.isIdentity { s.grading = .identity }
+        return s == .identity
+    }
 
     private enum CodingKeys: String, CodingKey, CaseIterable {
         case exposure, contrast, saturation, temperature, highlights, shadows
         case tint, vibrance, whites, blacks, clarity, dehaze, vignette, grain, sharpness, noiseReduction
-        case curve, curves, mixer
+        case curve, curves, mixer, grading
+        case vignetteSpread, grainSize, sharpenRadius, sharpenMasking, colorNoise
     }
 
+    private typealias NumberItem = (key: CodingKeys, path: WritableKeyPath<PhotoLook, Double>, range: ClosedRange<Double>)
+
+    /// 親の項目の効き方だけを決める項目（`PhotoRecipe.helperKeys` と同じ）
+    private static var helpers: [NumberItem] { [
+        (.vignetteSpread, \.vignetteSpread, PhotoRecipe.unitRange),
+        (.grainSize, \.grainSize, PhotoRecipe.unitRange),
+        (.sharpenRadius, \.sharpenRadius, PhotoRecipe.unitRange),
+        (.sharpenMasking, \.sharpenMasking, PhotoRecipe.strengthRange),
+    ] }
+
     /// 数の項目（鍵、場所、幅）。足し算、薄め方、読み書きを1か所で回す
-    private static var numbers: [(key: CodingKeys, path: WritableKeyPath<PhotoLook, Double>, range: ClosedRange<Double>)] {
+    private static var numbers: [NumberItem] {
         let unit = PhotoRecipe.unitRange, positive = PhotoRecipe.strengthRange
         return [
             (.exposure, \.exposure, PhotoRecipe.exposureRange),
@@ -51,8 +74,8 @@ struct PhotoLook: Equatable {
             (.vibrance, \.vibrance, unit), (.whites, \.whites, unit), (.blacks, \.blacks, unit),
             (.clarity, \.clarity, unit), (.dehaze, \.dehaze, unit), (.vignette, \.vignette, unit),
             (.grain, \.grain, positive), (.sharpness, \.sharpness, positive),
-            (.noiseReduction, \.noiseReduction, positive),
-        ]
+            (.noiseReduction, \.noiseReduction, positive), (.colorNoise, \.colorNoise, positive),
+        ] + helpers
     }
 
     /// 幅に収めたもの。NaN・無限大は 0
@@ -60,6 +83,7 @@ struct PhotoLook: Equatable {
         var next = self
         for item in Self.numbers { next[keyPath: item.path] = PhotoRecipe.clamp(self[keyPath: item.path], item.range) }
         next.mixer = mixer.sanitized
+        next.grading = grading.sanitized
         return next
     }
 
@@ -71,6 +95,7 @@ struct PhotoLook: Equatable {
         next.curve = curve.scaled(by: s)
         next.curves = curves.scaled(by: s)
         next.mixer = mixer.scaled(by: s)
+        next.grading = grading.scaled(by: s)
         return next
     }
 
@@ -81,6 +106,7 @@ struct PhotoLook: Equatable {
         next.curve = curve.stacked(with: other.curve)
         next.curves = curves.adding(other.curves)
         next.mixer = mixer.adding(other.mixer)
+        next.grading = grading.adding(other.grading)
         return next.sanitized
     }
 }
@@ -95,6 +121,7 @@ extension PhotoLook: Codable {
         if !s.curve.isIdentity { try c.encode(s.curve.ys, forKey: .curve) }
         if !s.curves.isIdentity { try c.encode(s.curves, forKey: .curves) }
         if !s.mixer.isIdentity { try c.encode(s.mixer, forKey: .mixer) }
+        if s.grading != .identity { try c.encode(s.grading, forKey: .grading) }
     }
 
     /// 無い鍵は無変更、知らない鍵は読み飛ばす。**在るのに型や数が違えば投げる**
@@ -119,6 +146,10 @@ extension PhotoLook: Codable {
         if let raw = try c.decodeIfPresent([String: [Double]].self, forKey: .mixer) {
             guard raw.values.allSatisfy({ $0.count == 3 }) else { throw broken(.mixer) }
             next.mixer = try c.decode(PhotoColorMixer.self, forKey: .mixer)
+        }
+        if let raw = try c.decodeIfPresent([String: [Double]].self, forKey: .grading) {
+            guard PhotoColorGrading.isWellFormed(raw) else { throw broken(.grading) }
+            next.grading = try c.decode(PhotoColorGrading.self, forKey: .grading)
         }
         self = next.sanitized
     }

@@ -2,6 +2,67 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.7.7",
+      "date": "2026-12-29",
+      "items": [
+        {
+          "symbol": "circle.dashed",
+          "title": {
+            "ja": "一部分だけ直せます",
+            "en": "Edit just part of a photo"
+          },
+          "detail": {
+            "ja": "写真の編集の「くわしく」で、空だけ、人だけ、丸で囲んだ所だけの明るさや色を直せます。",
+            "en": "In Detailed, adjust light and color for just the sky, a person, or an area you pick."
+          }
+        },
+        {
+          "symbol": "circle.lefthalf.filled",
+          "title": {
+            "ja": "影と光に色を",
+            "en": "Color for shadows and highlights"
+          },
+          "detail": {
+            "ja": "暗い所と明るい所に、別々の色を付けられます。",
+            "en": "Give shadows and highlights their own colors."
+          }
+        },
+        {
+          "symbol": "eyedropper",
+          "title": {
+            "ja": "白い所を押して色を合わせる",
+            "en": "Tap white to fix color"
+          },
+          "detail": {
+            "ja": "写真の白い所を押すと、自然な色に近づけます。",
+            "en": "Tap something white in the photo to bring colors closer to natural."
+          }
+        },
+        {
+          "symbol": "perspective",
+          "title": {
+            "ja": "建物の傾きを直せます",
+            "en": "Straighten buildings"
+          },
+          "detail": {
+            "ja": "切り抜きで、縦と横の遠近を直せます。",
+            "en": "Correct vertical and horizontal perspective in Crop."
+          }
+        },
+        {
+          "symbol": "clock.arrow.circlepath",
+          "title": {
+            "ja": "前の手順に戻る、色を貼る",
+            "en": "Go back a step, paste a look"
+          },
+          "detail": {
+            "ja": "これまでの手順から好きな所へ戻れます。色をほかの写真に貼ることもできます。",
+            "en": "Return to any earlier step, and paste a look onto your other photos."
+          }
+        }
+      ]
+    },
+    {
       "version": "1.7.6",
       "date": "2026-12-29",
       "items": [

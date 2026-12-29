@@ -18,8 +18,19 @@ struct PhotoEditScreen: Equatable {
     private(set) var mode: PhotoEditMode
     /// 開いている札。替えたら専用の板は閉じる
     var tab: Tab = .film {
-        didSet { if tab != oldValue { board = nil } }
+        didSet {
+            // 開いている札をもう一度押しても、「…」の中身は閉じる
+            more = nil
+            guard tab != oldValue else { return }
+            board = nil
+            leaveTools()
+        }
     }
+    /// 「…」で開いている物と、貼る物の選び方（`PhotoEditScreen+More.swift`）
+    var more: More?
+    var paste = PasteEdit()
+    /// 「範囲」の札の今（`PhotoEditScreen+Regions.swift`）
+    var regionEdit = RegionEdit()
     /// 開いている専用の板（nil なら行の列）。道具の段の中で行の列の代わりに開き、左上の「‹」で戻る
     /// （デザインの頁28 案1・2026-12-16）。どちらも同じ高さ（`PhotoEditView.panelHeight`）なので、写真の大きさは変わらない
     private(set) var board: Board?
@@ -32,11 +43,15 @@ struct PhotoEditScreen: Equatable {
     /// 色ごとの調整で動かしている1本（色相・彩度・明るさ）。2026-12-16（デザインの頁28 案1）に3本を並べるのをやめ、
     /// 切り替えて1本だけ出す形にした（道具の段を同じ高さに収めるため）
     var mixerPart: MixerPart = .hue
+    /// 細かい所を開いてある項目（周辺光量、粒子、シャープ、ノイズ軽減）。開くと、すぐ下に `Adjustment.children` の行が並ぶ
+    private(set) var openDetails: Set<Adjustment> = []
 
     /// `mode` は最後に使った形（`PhotoEditModePreference`）を画面が渡す
     init(original: PhotoRecipe = .identity, mode: PhotoEditMode = .detailed) {
         history = PhotoEditHistory(original: original)
         self.mode = mode
+        // 前に細かい所を直してあれば、開いた姿で始める
+        openDetails = Set(Adjustment.allCases.filter { hasChangedDetails($0) })
     }
 
     /// 今見せているレシピ。比べている間は**元の写真（無編集）**（`press` の注記）
@@ -53,6 +68,14 @@ struct PhotoEditScreen: Equatable {
         mode = next
         tab = simpleTab.tab
         board = nil
+        leaveTools()
+        showsClipping = false
+    }
+
+    /// 写真の上で使う道具（白い所を選ぶ、範囲を探す）をやめる
+    mutating func leaveTools() {
+        whitePick = .off
+        regionEdit.left()
     }
 
     /// 「かんたん」で開いている札
@@ -63,9 +86,11 @@ struct PhotoEditScreen: Equatable {
 
     /// 「かんたん」の道具（4つのつまみ、フィルム、切り抜き）では直せない所を変えてあるか
     var hasDetailedChanges: Bool {
-        let r = current.sanitized
-        return Adjustment.allCases.contains { !Adjustment.simple.contains($0) && $0.isChanged(in: r) }
-            || !r.curves.isIdentity || !r.mixer.isIdentity
+        let r = current.sanitized, look = currentLook
+        return Adjustment.allCases.contains {
+            !Adjustment.simple.contains($0) && $0.isChanged(in: r) && $0.matters(in: look)
+        } || !r.curves.isIdentity || !r.mixer.isIdentity || !r.grading.isIdentity || r.geometry.hasPerspective
+            || r.regions.contains(where: \.changesPicture)
     }
 
     /// 切り替えの「くわしく」に真鍮の点を付けるか
@@ -110,8 +135,7 @@ struct PhotoEditScreen: Equatable {
         let rest = withoutDials(of: film)
         let hasLeftovers = rest.sliders != current.sanitized.sliders
         if currentLook == film.look.sanitized || (hasLeftovers && savedHere.contains(film.id)) {
-            endActionCompare()
-            history.apply(PhotoRecipe(preset: film.choice, geometry: current.geometry))
+            edit(PhotoRecipe(preset: film.choice).withPlace(of: current), done: true)
         } else {
             choose(film.choice, over: rest)
         }
@@ -123,7 +147,7 @@ struct PhotoEditScreen: Equatable {
         let now = current.sanitized
         guard let dials = now.savedDials[film.id] else { return now }
         var next = Self.clearing(dials, in: now)
-        next.savedDials = now.savedDials.mapValues { Self.clearing(dials, in: $0) }.filter { !$0.value.isIdentity }
+        next.savedDials = now.savedDials.mapValues { Self.clearing(dials, in: $0) }.filter { $0.value.hasDials }
         return next
     }
 
@@ -135,6 +159,8 @@ struct PhotoEditScreen: Equatable {
             next.curves[channel] = .identity
         }
         for band in PhotoColorBand.allCases where !dials.mixer[band].isZero { next.mixer[band] = .zero }
+        for tone in PhotoColorGrading.Tone.allCases where !dials.grading[tone].isZero { next.grading[tone] = .zero }
+        if dials.grading.balance != 0 { next.grading.balance = 0 }
         return next
     }
 
@@ -144,10 +170,9 @@ struct PhotoEditScreen: Equatable {
     /// 今の色をこのフィルムに残した（同じ色がもうあって、それを見せたときも）。溶かしたつまみをレシピに控える
     mutating func didSave(as film: OwnPhotoFilm) {
         savedHere.insert(film.id)
-        var dials = current.sanitized.withoutSavedDials
+        var dials = current.sanitized.withoutSavedDials.withoutPlace
         dials.preset = nil
-        dials.geometry = .identity
-        if !dials.isIdentity { history.noteSaved(dials, as: film.id) }
+        if dials.hasDials { history.noteSaved(dials, as: film.id) }
     }
 
     private mutating func choose(_ choice: PhotoRecipe.PresetChoice, over base: PhotoRecipe? = nil) {
@@ -157,7 +182,7 @@ struct PhotoEditScreen: Equatable {
         history.apply(next)
     }
 
-    /// 今の色を1つの見た目に溶かしたもの（フィルムは強さをかけ、つまみを足す。切り抜きと回転は入らない）。
+    /// 今の色を1つの見た目に溶かしたもの（フィルムは強さをかけ、つまみを足す。切り抜き、回転、範囲は入らない）。
     /// 「今の色を残す」で残すのはこれ
     var currentLook: PhotoLook { PhotoRecipePlan.resolve(current) }
 
@@ -185,6 +210,7 @@ struct PhotoEditScreen: Equatable {
     mutating func open(_ next: Board) {
         guard mode == .detailed, tab.items.contains(.board(next)) else { return }
         board = next
+        whitePick = .off
     }
 
     mutating func closeBoard() { board = nil }
@@ -210,6 +236,13 @@ struct PhotoEditScreen: Equatable {
     /// 指を離した。動かした分を1手にする
     mutating func endDrag() {
         history.commit()
+        regionEdit.ended()
+    }
+
+    /// 直しを1つ入れる。動かしている途中なら `done` は false（手は増やさない。離したら `endDrag`）
+    mutating func edit(_ next: PhotoRecipe, done: Bool) {
+        endActionCompare()
+        if done { history.apply(next) } else { history.preview(next) }
     }
 
     // MARK: - トーンカーブ
@@ -267,6 +300,131 @@ struct PhotoEditScreen: Equatable {
         !current.sanitized.mixer[band].isZero
     }
 
+    // MARK: - 光の分布（白飛びと黒つぶれ）
+
+    /// 白く飛んだ所と黒くつぶれた所を、写真の上に色で示しているか（「くわしく」だけ）
+    private(set) var showsClipping = false
+
+    mutating func toggleClipping() {
+        guard mode == .detailed else { return }
+        showsClipping.toggle()
+    }
+
+    // MARK: - 白い所を選ぶ
+
+    /// 白い所を選ぶ道具の今
+    enum WhitePick: Equatable {
+        case off
+        /// 写真を押すのを待っている
+        case waiting
+        /// 押した所では合わせられなかった（暗すぎる、白く飛んでいる）。続けてほかの所を押せる
+        case missed
+
+        var isOn: Bool { self != .off }
+
+        /// 行の文
+        var label: String {
+            switch self {
+            case .off: return Item.whitePicker.label
+            case .waiting: return L("写真の白い所を押してください", "Tap something white in the photo")
+            case .missed: return L("ここでは合わせられません。別の白い所を押してください", "That spot won't work. Tap another white area.")
+            }
+        }
+    }
+
+    private(set) var whitePick = WhitePick.off
+    /// 何回目に押したか。計算は画面の外なので、後から押した分だけを受け取る
+    private var whitePickCount = 0
+
+    mutating func toggleWhitePicker() {
+        guard mode == .detailed, tab == .color else { return }
+        endActionCompare()
+        whitePick = whitePick.isOn ? .off : .waiting
+    }
+
+    /// 写真を押した。計算の結果を受け取るときの番号を返す（道具を閉じていれば nil）
+    mutating func beganWhitePick() -> Int? {
+        guard whitePick.isOn else { return nil }
+        whitePickCount += 1
+        return whitePickCount
+    }
+
+    /// 計算が終わった。`answer` は写真全体に当てる色温度と色かぶり（nil なら合わせられない）。
+    /// つまみには、フィルムに入っている分を引いた値を入れる（1手）。入れたら道具を閉じ、true を返す
+    mutating func finishedWhitePick(_ answer: PhotoWhiteBalance.Answer?, count: Int) -> Bool {
+        guard whitePick.isOn, count == whitePickCount else { return false }
+        guard let answer else {
+            whitePick = .missed
+            return false
+        }
+        whitePick = .off
+        endActionCompare()
+        var base = current
+        base.temperature = 0
+        base.tint = 0
+        let film = PhotoRecipePlan.resolve(base)
+        history.preview(Adjustment.temperature.setting(((answer.temperature - film.temperature) * 100).rounded() / 100, in: current))
+        history.preview(Adjustment.tint.setting(((answer.tint - film.tint) * 100).rounded() / 100, in: current))
+        history.commit()
+        return true
+    }
+
+    static var whitePickedMessage: String { L("写真の色を合わせました", "Colors adjusted") }
+
+    // MARK: - 影と光の色
+
+    /// 今の色（フィルムに入っている分は入れない。つまみと同じ）
+    var grading: PhotoColorGrading { current.sanitized.grading }
+
+    /// 輪を動かしている途中（離したら `endDrag`）
+    mutating func dragGrading(_ tone: PhotoColorGrading.Tone, to tint: PhotoColorGrading.Tint) {
+        endActionCompare()
+        var next = current
+        next.grading[tone] = tint
+        history.preview(next)
+    }
+
+    /// 釣り合いのつまみ（−100…+100）
+    var gradingBalanceSlider: Double { (grading.balance * 100).rounded() }
+
+    mutating func dragGradingBalance(_ slider: Double) {
+        endActionCompare()
+        var next = current
+        next.grading.balance = PhotoRecipe.clamp(slider, Self.adjustmentSliderRange).rounded() / 100
+        history.preview(next)
+    }
+
+    var canResetGrading: Bool { grading != .identity }
+
+    /// 3つの輪と釣り合いを全部元に戻す（1手）
+    mutating func resetGrading() {
+        guard canResetGrading else { return }
+        endActionCompare()
+        var next = current
+        next.grading = .identity
+        history.apply(next)
+    }
+
+    // MARK: - 細かい所を開く
+
+    /// 今の札に並べる行。閉じている細かい所は外す
+    var rows: [Item] {
+        tab.items.filter { item in
+            guard case .adjustment(let a) = item, let parent = a.parent else { return true }
+            return openDetails.contains(parent)
+        }
+    }
+
+    mutating func toggleDetails(_ adjustment: Adjustment) {
+        guard !adjustment.children.isEmpty else { return }
+        openDetails.formSymmetricDifference([adjustment])
+    }
+
+    /// 細かい所を変えてあるか（閉じていても分かるように、印を真鍮にする）
+    func hasChangedDetails(_ adjustment: Adjustment) -> Bool {
+        adjustment.children.contains { $0.isChanged(in: current) }
+    }
+
     // MARK: - 切り抜き・回転
 
     /// 写真の大きさ（画素。向きを直した後）。切り抜きの枠の比を決めるのに使う。読み終えたら画面が入れる
@@ -318,18 +476,16 @@ struct PhotoEditScreen: Equatable {
     mutating func turnClockwise() {
         endActionCompare()
         var next = current.sanitized
-        next.geometry.quarterTurns = (next.geometry.quarterTurns + 1) % 4
-        next.geometry.crop = next.geometry.crop.map(PhotoGeometryPlan.turnedClockwise)
-        next.geometry.aspect = next.geometry.aspect.swapped
+        next.geometry = next.geometry.turnedClockwise
         history.apply(next.sanitized)
     }
 
-    /// 左右反転（1手）。切り抜きの枠も一緒に返す
+    /// 左右反転（1手）。切り抜きの枠と、傾きと遠近の直しの向きも一緒に返す
+    /// （2026-12-29 まで傾きの向きを返しておらず、まっすぐに直した写真を反転すると倍に傾いた）
     mutating func flipHorizontally() {
         endActionCompare()
         var next = current.sanitized
-        next.geometry.flipped.toggle()
-        next.geometry.crop = next.geometry.crop.map(PhotoGeometryPlan.flipped)
+        next.geometry = next.geometry.flippedHorizontally
         history.apply(next.sanitized)
     }
 
@@ -341,6 +497,40 @@ struct PhotoEditScreen: Equatable {
         endActionCompare()
         var next = current.sanitized
         next.geometry.straighten = (PhotoRecipe.clamp(degrees, PhotoGeometry.straightenRange) * 10).rounded() / 10
+        history.preview(refitted(next))
+    }
+
+    /// 遠近の直しのつまみ（「くわしく」だけ・2026-12-29）
+    enum Perspective: String, CaseIterable, Identifiable {
+        case vertical, horizontal
+
+        var id: String { rawValue }
+
+        var label: String {
+            switch self {
+            case .vertical: return L("縦の遠近", "Vertical")
+            case .horizontal: return L("横の遠近", "Horizontal")
+            }
+        }
+
+        /// 読み上げの名前（どちらへ動かすと何が起きるか）
+        var spokenLabel: String {
+            switch self {
+            case .vertical: return L("縦の遠近。プラスで上が広がります", "Vertical perspective. Higher widens the top")
+            case .horizontal: return L("横の遠近。プラスで右が広がります", "Horizontal perspective. Higher widens the right")
+            }
+        }
+
+        var path: WritableKeyPath<PhotoGeometry, Double> { self == .vertical ? \.vertical : \.horizontal }
+    }
+
+    func perspectiveSlider(_ kind: Perspective) -> Double { (geometry[keyPath: kind.path] * 100).rounded() }
+
+    /// 遠近を動かしている途中（離したら `endDrag`）
+    mutating func dragPerspective(_ kind: Perspective, slider: Double) {
+        endActionCompare()
+        var next = current.sanitized
+        next.geometry[keyPath: kind.path] = PhotoRecipe.clamp(slider, Self.adjustmentSliderRange).rounded() / 100
         history.preview(refitted(next))
     }
 
@@ -394,6 +584,15 @@ struct PhotoEditScreen: Equatable {
 
     /// 描いてもらうレシピ。切り抜きの札では枠の外も見せる（切り抜く前の写真に枠を重ねる）。ほかの札では切った姿
     var previewRecipe: PhotoRecipe { tab == .crop ? current.withoutCrop : current }
+
+    /// 見本を描く頼み1つ。色で示す範囲も一緒に渡し、動かしている途中の絵と印がずれないようにする
+    struct PreviewJob: Equatable, Sendable {
+        var recipe: PhotoRecipe
+        /// 薄い色で示す範囲（`tintedRegion`。書き出しには入らない）
+        var tint: PhotoRegion?
+    }
+
+    var previewJob: PreviewJob { PreviewJob(recipe: previewRecipe, tint: tintedRegion) }
 
     // MARK: - 写真に保存（2026-12-14）
 
@@ -456,6 +655,12 @@ struct PhotoEditScreen: Equatable {
     mutating func redo() {
         endActionCompare()
         history.redo()
+    }
+
+    /// `index` 番目の手まで戻る、進む（`steps` の `id`）
+    mutating func goToStep(_ index: Int) {
+        endActionCompare()
+        history.go(to: index)
     }
 
     // MARK: - 長押しで編集前と比べる（owner 2026-10-02: 比べ方は長押し）

@@ -11,6 +11,10 @@ struct PhotoLightStats: Equatable {
 
     /// 明るさ（0…255）ごとの画素の数
     private(set) var luma = [Int](repeating: 0, count: 256)
+    /// 赤、緑、青それぞれの値（0…255）ごとの画素の数
+    private(set) var red = [Int](repeating: 0, count: 256)
+    private(set) var green = [Int](repeating: 0, count: 256)
+    private(set) var blue = [Int](repeating: 0, count: 256)
     private(set) var count = 0
     /// 色の濃さ（HSV の彩度）の平均
     private(set) var meanSaturation = 0.0
@@ -22,7 +26,8 @@ struct PhotoLightStats: Equatable {
     private(set) var coolShare = 0.0
 
     static func == (a: PhotoLightStats, b: PhotoLightStats) -> Bool {
-        a.luma == b.luma && a.meanSaturation == b.meanSaturation && a.neutralShare == b.neutralShare
+        a.luma == b.luma && a.red == b.red && a.green == b.green && a.blue == b.blue
+            && a.meanSaturation == b.meanSaturation && a.neutralShare == b.neutralShare
             && a.neutral == b.neutral && a.warmShare == b.warmShare && a.coolShare == b.coolShare
     }
 
@@ -38,6 +43,9 @@ struct PhotoLightStats: Equatable {
             let r = Double(rgba[i]) / 255, g = Double(rgba[i + 1]) / 255, b = Double(rgba[i + 2]) / 255
             let y = 0.2126 * r + 0.7152 * g + 0.0722 * b
             luma[min(255, Int((y * 255).rounded()))] += 1
+            red[Int(rgba[i])] += 1
+            green[Int(rgba[i + 1])] += 1
+            blue[Int(rgba[i + 2])] += 1
             count += 1
             let high = max(r, g, b)
             let s = high > 0 ? (high - min(r, g, b)) / high : 0
@@ -81,14 +89,38 @@ struct PhotoLightStats: Equatable {
     /// 白く飛んだ画素の割合
     var clippedShare: Double { Double(luma[252...].reduce(0, +)) / Double(count) }
 
-    /// グラフの柱の高さ（0…1・左が暗い）。**両端の柱は高さの基準にしない**——真っ黒と真っ白に画素が集まる
-    /// 写真で、ほかの柱が全部つぶれて見えなくなる（両端は 1 で頭打ち）
-    func columns(_ number: Int = 48) -> [Double] {
-        guard number > 0 else { return [] }
-        var sums = [Double](repeating: 0, count: number)
-        for (level, n) in luma.enumerated() { sums[min(number - 1, level * number / 256)] += Double(n) }
-        let inner = number > 2 ? sums[1..<(number - 1)].max() ?? 0 : 0
-        guard let top = inner > 0 ? inner : sums.max(), top > 0 else { return sums }
-        return sums.map { min(1, $0 / top) }
+    /// グラフ（赤、緑、青を重ねて見せる）。3つとも同じ基準で高さをそろえる。
+    /// **両端の柱は高さの基準にしない**——真っ黒と真っ白に画素が集まる写真で、ほかの柱が全部つぶれて見えなくなる
+    /// （両端は 1 で頭打ち）。白く飛んだ所とつぶれた所の割合は、縮める前の絵で数えて渡す（`PhotoClipMarks.scan`）
+    func graph(clipped: PhotoClipMarks.Share, columns number: Int = 48) -> PhotoLightGraph {
+        func sums(_ counts: [Int]) -> [Double] {
+            var out = [Double](repeating: 0, count: max(number, 1))
+            for (level, n) in counts.enumerated() { out[min(out.count - 1, level * out.count / 256)] += Double(n) }
+            return out
+        }
+        let all = [red, green, blue].map(sums)
+        let inner = number > 2 ? all.flatMap { $0[1..<(number - 1)] }.max() ?? 0 : 0
+        let top = max(inner > 0 ? inner : all.joined().max() ?? 0, 1)
+        let heights = all.map { $0.map { min(1, $0 / top) } }
+        return PhotoLightGraph(red: heights[0], green: heights[1], blue: heights[2], clipped: clipped)
+    }
+}
+
+/// 上のバーの光の分布に出すもの。柱の高さは 0…1 で、左が暗い所
+struct PhotoLightGraph: Equatable, Sendable {
+    var red: [Double]
+    var green: [Double]
+    var blue: [Double]
+    /// 白く飛んだ所と黒くつぶれた所の割合（読み上げに使う）
+    var clipped: PhotoClipMarks.Share
+
+    /// 読み上げ。少しでもあれば「1%未満」と言い、無いのと区別する
+    var spoken: String {
+        func percent(_ share: Double) -> String {
+            guard share > 0 else { return L("なし", "none") }
+            return share < 0.01 ? L("1%未満", "under 1%") : "\(Int((share * 100).rounded()))%"
+        }
+        return L("白く飛んだ所 \(percent(clipped.blown))、黒くつぶれた所 \(percent(clipped.crushed))",
+                 "Blown highlights \(percent(clipped.blown)), crushed shadows \(percent(clipped.crushed))")
     }
 }

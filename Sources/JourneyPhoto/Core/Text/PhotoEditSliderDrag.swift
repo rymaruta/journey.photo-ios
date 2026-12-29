@@ -53,3 +53,22 @@ struct PhotoEditSliderDrag: Equatable {
         max(step, ((range.upperBound - range.lowerBound) / 40 / step).rounded() * step)
     }
 }
+
+/// つまみの行のうち、押すと働く所（**純**）。左端の名前（細かい所を開く）と、右端の数字。ほかは横に動かす所
+struct PhotoEditRowZones: Equatable {
+    enum Zone: Equatable { case title, value }
+
+    /// 名前と数字の幅（pt）。押しても何も起きない側は 0
+    var titleWidth: Double = 0
+    var valueWidth: Double = 0
+    /// 名前と数字の段の高さ（nil なら行いっぱい。大きい文字では、つまみが下の段に回る）
+    var height: Double?
+
+    /// 大きい文字では名前の当たりが行いっぱいまで伸びるので、数字を先に見る
+    func zone(x: Double, y: Double, rowWidth: Double) -> Zone? {
+        if let height, y > height { return nil }
+        if valueWidth > 0, x >= rowWidth - valueWidth { return .value }
+        if titleWidth > 0, x <= titleWidth { return .title }
+        return nil
+    }
+}

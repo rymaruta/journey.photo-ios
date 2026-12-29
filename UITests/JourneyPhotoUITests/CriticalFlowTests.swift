@@ -33,8 +33,12 @@ final class CriticalFlowTests: JPUITestCase {
     }
 
     /// 見本の利用者・見本の通信で起動し、同意を済ませてタブまで出す
-    private func launch(_ extra: [String] = []) -> XCUIApplication {
+    /// - Parameter showsEditHint: 投稿の「写真を押すと編集できます」の案内を出す（`XCUIApplication.jp` は出したことにしている）
+    private func launch(_ extra: [String] = [], showsEditHint: Bool = false) -> XCUIApplication {
         let app = XCUIApplication.jp()
+        if showsEditHint, let index = app.launchArguments.firstIndex(of: "-\(XCUIApplication.uploadEditHintKey)") {
+            app.launchArguments[index + 1] = "NO"
+        }
         app.launchArguments += ["-legal.consent.version", "0"]
         app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
         // 公開のいいね数を読む口（読むだけ。書く口は `PreviewBackend` が端末の中で答える）
@@ -416,6 +420,27 @@ final class CriticalFlowTests: JPUITestCase {
             add(note)
         }
         XCTAssertTrue(posted.exists, "投稿した「\(title)」がマイページに並ばない")
+    }
+
+    /// 2026-12-29: 投稿の「写真を押すと編集できます」の案内が、何も押していないのに消えて下の欄を動かさない。
+    /// 前は4秒で消えて欄が 58pt 上へ動き、題を押そうとした指が外れた（run 2906）。押せば閉じ、そのときだけ動く。
+    /// 題の欄は撮影地の候補の置き場でも動くので、案内のすぐ下の写真の帯で見る
+    func testUploadEditHintDoesNotMoveFieldsByItself() {
+        let app = launch(["-JPPreviewUploadSample", "YES"], showsEditHint: true)
+        tab(app, 2)
+        let thumb = app.buttons["upload.thumb.0"].firstMatch
+        XCTAssertTrue(thumb.waitForExistence(timeout: 20), "見本の1枚が投稿画面に入らない")
+        let hint = app.buttons["upload.editHint"].firstMatch
+        XCTAssertTrue(hint.waitForExistence(timeout: 3), "写真を選んだ直後の案内が出ない")
+        waitUntilStill(thumb)
+        let before = thumb.frame.minY
+        XCTAssertFalse(hint.waitForNonExistence(timeout: 7), "押していないのに案内が消えた")
+        XCTAssertEqual(thumb.frame.minY, before, accuracy: 1, "押していないのに下の並びが動いた")
+
+        hint.tap()
+        XCTAssertTrue(hint.waitForNonExistence(timeout: 5), "案内を押しても閉じない")
+        waitUntilStill(thumb)
+        XCTAssertLessThan(thumb.frame.minY, before - 40, "案内を閉じても場所が空いたまま")
     }
 
     /// 2026-11-14（#188・点検「直すべき 1」）: 書きかけ（見本の1枚を選んだ）の投稿画面を下へ払うと、跳ね返るだけでなく

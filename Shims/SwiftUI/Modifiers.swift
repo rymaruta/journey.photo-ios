@@ -197,7 +197,7 @@ public struct ToolbarPlacementShim {
 public enum AccessibilityAdjustmentDirection { case increment, decrement }
 
 /// 色の混ぜ方（本物の `BlendMode` の使うものだけ）
-public enum BlendMode { case normal, multiply, screen }
+public enum BlendMode { case normal, multiply, screen, plusLighter }
 
 public struct AnyTransitionShim {
     public static let scale = AnyTransitionShim()

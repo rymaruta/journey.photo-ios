@@ -10,6 +10,8 @@ import UIKit
 /// - **縦に流す列の中に置ける。** 横に動いた指だけを受け、縦に動いた指は列の流しに渡す（`PhotoEditRowTouch`）
 /// - 2回押すと 0 に戻す（`onReset` を渡したとき。読み上げには「0に戻す」の操作を付ける）
 /// - 変えた項目は名前と値を真鍮に（黒地の上）
+/// - 細かい所を持つ項目（`details`）は名前の横に印が付き、名前を押すと、すぐ下に行が開く（2026-12-29）
+/// - 「くわしく」では、値を押すと数字で入れられる（`allowsPhotoEditNumberEntry`、`PhotoEditNumberEntry`）
 struct PhotoEditSliderRow: View {
     let title: String
     let value: Double
@@ -25,6 +27,17 @@ struct PhotoEditSliderRow: View {
     /// 指を離した
     let onEnd: () -> Void
     var onReset: (() -> Void)?
+    var details: Details?
+    /// 親の項目の下に開いた行か（名前を少し下げて、親の続きだと分かるようにする）
+    var isNested = false
+
+    /// 細かい所の開け閉め
+    struct Details {
+        let isOpen: Bool
+        /// 開いた先のどれかを変えてあるか（閉じていても分かるように、印を真鍮にする）
+        let isChanged: Bool
+        let toggle: () -> Void
+    }
 
     static let titleWidth: CGFloat = 84
     static let thumbSize: CGFloat = 24
@@ -38,13 +51,22 @@ struct PhotoEditSliderRow: View {
     /// 0 を通った回数（軽い手ごたえ）
     @State private var zeroTicks = 0
     @State private var trackWidth: CGFloat = 0
+    @Environment(\.allowsPhotoEditNumberEntry) private var allowsNumbers
+    /// 値を押して、数字を入れている間
+    @State private var enteringNumber = false
+    @State private var numberText = ""
 
     var body: some View {
         layout.viewTypeBoundary()
             .padding(.horizontal, JPSpace.gutter)
             .frame(minHeight: WebTheme.minTapTarget)
             .contentShape(Rectangle())
-            .overlay { PhotoEditRowTouch(onMove: moved, onEnd: ended, onDoubleTap: onReset) }
+            .overlay {
+                PhotoEditRowTouch(zones: zones, onMove: moved, onEnd: ended, onDoubleTap: onReset,
+                                  onZoneTap: { $0 == .title ? details?.toggle() : beginNumber() })
+            }
+            .modifier(PhotoEditNumberAlert(isShown: $enteringNumber, text: $numberText, title: spokenTitle ?? title,
+                                           current: valueText, range: range, apply: enterNumber))
             // 動かしている途中で行が消えたら（札を替えたなど）、離したことにして1手にまとめる
             .onDisappear(perform: ended)
             .sensoryFeedback(.impact(weight: .light), trigger: zeroTicks)
@@ -54,6 +76,11 @@ struct PhotoEditSliderRow: View {
             .accessibilityAdjustableAction { direction in nudge(up: direction == .increment) }
             .accessibilityActions {
                 if let onReset, isChanged { Button(L("0に戻す", "Reset to 0"), action: onReset) }
+                if allowsNumbers { Button(L("数字で入れる", "Enter a number"), action: beginNumber) }
+                if let details {
+                    Button(details.isOpen ? L("細かい項目を閉じる", "Hide details") : L("細かい項目を開く", "Show details"),
+                           action: details.toggle)
+                }
             }
             .accessibilityIdentifier(identifier)
     }
@@ -82,12 +109,30 @@ struct PhotoEditSliderRow: View {
     }
 
     private func titleLabel(lines: Int) -> some View {
-        Text(title)
-            .jpSystemFont(13, relativeTo: .footnote)
-            .foregroundStyle(isChanged ? WebTheme.accent : PhotoEditView.idle)
-            .lineLimit(lines)
-            .minimumScaleFactor(WebTheme.minimumScale(forTextSize: titleSize))
-            .fixedSize(horizontal: false, vertical: true)
+        HStack(spacing: 3) {
+            Text(title)
+                .jpSystemFont(13, relativeTo: .footnote)
+                .foregroundStyle(isChanged ? WebTheme.accent : PhotoEditView.idle)
+                .lineLimit(lines)
+                .minimumScaleFactor(WebTheme.minimumScale(forTextSize: titleSize))
+                .fixedSize(horizontal: false, vertical: true)
+            if let details {
+                Image(systemName: details.isOpen ? "chevron.up" : "chevron.down")
+                    .jpSystemFont(10, weight: .semibold, relativeTo: .footnote)
+                    .foregroundStyle(details.isChanged ? WebTheme.accent : PhotoEditView.idle)
+            }
+        }
+        .padding(.leading, isNested ? 8 : 0)
+    }
+
+    /// 行のうち、押すと働く所
+    private var zones: PhotoEditRowZones {
+        let stacked = typeSize.isAccessibilitySize
+        // 大きい文字の段では、数字の当たりを出ている字の幅まで（「0」のときに、名前の横の印まで取らない）
+        let digits = stacked ? min(4, Double(valueText.count)) : 4
+        return PhotoEditRowZones(titleWidth: details == nil ? 0 : Double(JPSpace.gutter + titleWidth),
+                                 valueWidth: allowsNumbers ? Double(max(Self.valueWidth, titleSize * CGFloat(digits) * 0.725) + JPSpace.gutter + 8) : 0,
+                                 height: stacked ? Double(titleSize * 1.6 + 12) : nil)
     }
 
     private var valueLabel: some View {
@@ -145,6 +190,18 @@ struct PhotoEditSliderRow: View {
         onEnd()
     }
 
+    private func beginNumber() {
+        numberText = ""
+        enteringNumber = true
+    }
+
+    /// 数字を入れて決めた。読めない字と空なら変えない
+    private func enterNumber() {
+        guard let next = PhotoEditNumberEntry.value(from: numberText, range: range, step: step), next != value else { return }
+        onChange(next)
+        onEnd()
+    }
+
     private func nudge(up: Bool) {
         let amount = PhotoEditSliderDrag.accessibilityStep(range: range, step: step)
         onChange(PhotoRecipe.clamp(value + (up ? amount : -amount), range))
@@ -160,13 +217,48 @@ extension PhotoEditSliderRow {
     }
 }
 
+/// 数字を入れる小さな窓。空の欄に今の値を薄く出し、打てばそのまま置き換わる
+private struct PhotoEditNumberAlert: ViewModifier {
+    @Binding var isShown: Bool
+    @Binding var text: String
+    let title: String
+    let current: String
+    let range: ClosedRange<Double>
+    let apply: () -> Void
+
+    func body(content: Content) -> some View {
+        content.alert(title, isPresented: $isShown) {
+            TextField(current, text: $text)
+                .keyboardType(.numbersAndPunctuation)
+            Button(Labels.Common.cancel, role: .cancel) { }
+            Button(L("決める", "Done"), action: apply)
+        } message: {
+            Text(PhotoEditNumberEntry.hint(range: range))
+        }
+    }
+}
+
+private struct PhotoEditNumberEntryKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// つまみの数字を押して直接入れられるか（写真の編集の「くわしく」だけ）
+    var allowsPhotoEditNumberEntry: Bool {
+        get { self[PhotoEditNumberEntryKey.self] }
+        set { self[PhotoEditNumberEntryKey.self] = newValue }
+    }
+}
+
 /// つまみの行に重ねて指を受ける見えない部品。UIKit のパンで受けるのは、SwiftUI の `DragGesture` だと縦に流す列の中で
 /// 列の流しと取り合いになるため（`ProfileSwipeCatcher` と同じ考え）
 struct PhotoEditRowTouch: View {
+    var zones = PhotoEditRowZones()
     /// 横に動いた量（前の回から・pt）と速さ（pt/秒）
     let onMove: (Double, Double) -> Void
     let onEnd: () -> Void
     let onDoubleTap: (() -> Void)?
+    var onZoneTap: (PhotoEditRowZones.Zone) -> Void = { _ in }
 
     var body: some View {
         #if os(iOS)
@@ -189,6 +281,7 @@ struct PhotoEditRowTouchHost: UIViewRepresentable {
         view.isAccessibilityElement = false
         view.addGestureRecognizer(context.coordinator.pan)
         view.addGestureRecognizer(context.coordinator.doubleTap)
+        view.addGestureRecognizer(context.coordinator.zoneTap)
         return view
     }
 
@@ -213,8 +306,21 @@ struct PhotoEditRowTouchHost: UIViewRepresentable {
         lazy var doubleTap: UITapGestureRecognizer = {
             let tap = UITapGestureRecognizer(target: self, action: #selector(tappedTwice))
             tap.numberOfTapsRequired = 2
+            tap.delegate = self
             return tap
         }()
+
+        /// 名前か数字を押した
+        lazy var zoneTap: UITapGestureRecognizer = {
+            let tap = UITapGestureRecognizer(target: self, action: #selector(tappedZone(_:)))
+            tap.delegate = self
+            return tap
+        }()
+
+        private func hitZone(at touch: CGPoint, in view: UIView?) -> PhotoEditRowZones.Zone? {
+            guard let view else { return nil }
+            return handlers.zones.zone(x: Double(touch.x), y: Double(touch.y), rowWidth: Double(view.bounds.width))
+        }
 
         @objc private func panned(_ pan: UIPanGestureRecognizer) {
             switch pan.state {
@@ -232,6 +338,18 @@ struct PhotoEditRowTouchHost: UIViewRepresentable {
         }
 
         @objc private func tappedTwice() { handlers.onDoubleTap?() }
+
+        @objc private func tappedZone(_ tap: UITapGestureRecognizer) {
+            if let zone = hitZone(at: tap.location(in: tap.view), in: tap.view) { handlers.onZoneTap(zone) }
+        }
+
+        /// 名前と数字を押したのは、待たずにそこの働きにする（2回押しの「0に戻す」は、ほかの所だけ）
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            let inZone = hitZone(at: touch.location(in: gestureRecognizer.view), in: gestureRecognizer.view) != nil
+            if gestureRecognizer === zoneTap { return inZone }
+            if gestureRecognizer === doubleTap { return !inZone }
+            return true
+        }
 
         /// 横に動いた指だけ始める。縦に動いた指は列の流しへ
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {

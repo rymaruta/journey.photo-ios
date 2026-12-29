@@ -4,7 +4,7 @@ import UIKit
 /// 「くわしく」の「明るさ」「色」「効果」の札の中身（2026-12-29・SPEC「くわしくの画面」）。
 /// つまみを縦に並べ、入りきらない分は縦に流す。変えた項目は名前と値が真鍮。
 ///
-/// - トーンカーブ（`PhotoCurveEditor`）と色ごと（`PhotoMixerBoard`）は行の1つで、押すと専用の板に替わる。
+/// - トーンカーブ（`PhotoCurveEditor`）、色ごと（`PhotoMixerBoard`）、影と光の色（`PhotoGradingBoard`）は行の1つで、押すと専用の板に替わる。
 ///   板は行の列の**代わりに**同じ高さの中で開き、左上の「‹」で戻る（2026-12-16・デザインの頁28 案1）
 /// - 道具を足すときは `PhotoEditScreen.Tab.items` に1行足す（ここは並びをそのまま描く）
 struct PhotoEditToolPanel: View {
@@ -17,6 +17,8 @@ struct PhotoEditToolPanel: View {
                 PhotoCurveEditor(screen: $screen).transition(.opacity)
             case .mixer?:
                 PhotoMixerBoard(screen: $screen).transition(.opacity)
+            case .grading?:
+                PhotoGradingBoard(screen: $screen).transition(.opacity)
             case nil:
                 rows.viewTypeBoundary().transition(.opacity)
             }
@@ -25,28 +27,70 @@ struct PhotoEditToolPanel: View {
     }
 
     private var rows: some View {
-        ScrollView(.vertical, showsIndicators: false) {
-            VStack(spacing: 0) {
-                ForEach(screen.tab.items) { item in
-                    row(item).viewTypeBoundary()
+        VStack(spacing: 0) {
+            if screen.showsClipping { PhotoClippingLegend() }
+            list.viewTypeBoundary()
+        }
+        // 縦に流す列は与えただけ伸びるので、高さを決める（写真の大きさを札でも、色の説明の有無でも変えない）
+        .frame(height: PhotoEditView.panelHeight)
+    }
+
+    private var list: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(spacing: 0) {
+                    ForEach(screen.rows) { item in
+                        row(item).viewTypeBoundary()
+                    }
                 }
+                .padding(.bottom, JPSpace.xs)
             }
-            .padding(.bottom, JPSpace.xs)
+            // 開いた行が段の下に隠れていたら、見える所まで流す
+            .onChange(of: screen.openDetails) { old, now in
+                guard let last = now.subtracting(old).first?.children.last else { return }
+                withAnimation(.easeOut(duration: 0.18)) { proxy.scrollTo(PhotoEditScreen.Item.adjustment(last).id) }
+            }
         }
         // 札を替えたら列の頭から（前の札の位置を引き継がない）
         .id(screen.tab)
-        // 縦に流す列は与えただけ伸びるので、高さを決める（写真の大きさを札で変えない）
-        .frame(height: PhotoEditView.panelHeight)
     }
 
     @ViewBuilder
     private func row(_ item: PhotoEditScreen.Item) -> some View {
         switch item {
         case .adjustment(let adjustment):
-            PhotoAdjustmentRow(screen: $screen, adjustment: adjustment, title: adjustment.label, identifier: item.identifier)
+            PhotoAdjustmentRow(screen: $screen, adjustment: adjustment, title: adjustment.label, identifier: item.identifier,
+                               showsDetails: true)
         case .board(let board):
             boardRow(board, item: item)
+        case .whitePicker:
+            whitePickerRow
         }
+    }
+
+    /// 白い所を選ぶ行。押すと、写真を押すのを待つ（もう一度押すとやめる）
+    private var whitePickerRow: some View {
+        let pick = screen.whitePick
+        return Button {
+            screen.toggleWhitePicker()
+        } label: {
+            HStack(spacing: JPSpace.s) {
+                Text(pick.label)
+                    .jpSystemFont(13, relativeTo: .footnote)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Image(systemName: "eyedropper")
+                    .jpSystemFont(15, weight: .medium, relativeTo: .subheadline)
+            }
+            .foregroundStyle(pick.isOn ? WebTheme.accent : PhotoEditView.idle)
+            .padding(.horizontal, JPSpace.gutter)
+            .frame(minHeight: WebTheme.minTapTarget)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(pick.isOn ? [.isButton, .isSelected] : .isButton)
+        .accessibilityIdentifier(PhotoEditScreen.Item.whitePicker.identifier)
     }
 
     /// 専用の板を開く行
@@ -75,17 +119,42 @@ struct PhotoEditToolPanel: View {
     static func typeSegments() -> [(name: String, type: Any.Type)] {
         typealias D = ViewTypeDepth
         return [("ToolPanel", Self.Body.self), ("ToolPanel.rows", D.type { (v: Self) in v.rows }),
+                ("ToolPanel.list", D.type { (v: Self) in v.list }), ("ClippingLegend", PhotoClippingLegend.Body.self),
+                ("ToolPanel.whitePickerRow", D.type { (v: Self) in v.whitePickerRow }),
                 ("ToolPanel.row", D.type { (v: Self) in v.row(.board(.curve)) }), ("MixerBoard", PhotoMixerBoard.Body.self),
                 ("SimpleLightPanel", PhotoEditSimpleLightPanel.Body.self),
                 ("SimpleLightPanel.button", D.type { (v: PhotoEditSimpleLightPanel) in v.button(.exposure) }),
                 ("CropPanel", PhotoEditCropPanel.Body.self),
+                ("CropPanel.angleRows", D.type { (v: PhotoEditCropPanel) in v.angleRows }),
                 ("CropPanel.actions", D.type { (v: PhotoEditCropPanel) in v.actions }), ("CurveEditor", PhotoCurveEditor.Body.self),
                 ("CurveEditor.topRow", D.type { (v: PhotoCurveEditor) in v.topRow(compact: false) }),
                 ("CurveEditor.handle", D.type { (v: PhotoCurveEditor) in v.handle(0, size: .zero) }),
                 ("MixerBoard.mixerTopRow", D.type { (v: PhotoMixerBoard) in v.mixerTopRow(compact: false) }),
                 ("MixerBoard.bandButton", D.type { (v: PhotoMixerBoard) in v.bandButton(.blue) })]
-            + PhotoCropOverlay.typeSegments()
+            + PhotoGradingBoard.typeSegments() + PhotoCropOverlay.typeSegments() + PhotoEditRegionPanel.typeSegments()
+            + PhotoRegionOverlay.typeSegments()
     }
+}
+
+/// 写真の上の白飛びと黒つぶれの印の説明。写真には字を重ねず、道具の段に書く
+struct PhotoClippingLegend: View {
+    var body: some View {
+        (Text(L("赤", "Red")).foregroundStyle(Self.blownInk)
+            + Text(L("は白く飛んだ所、", " is blown out, "))
+            + Text(L("青", "blue")).foregroundStyle(Self.crushedInk)
+            + Text(L("は黒くつぶれた所", " is crushed")))
+            .jpSystemFont(12, relativeTo: .caption)
+            .foregroundStyle(PhotoEditView.idle)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, JPSpace.gutter)
+            .padding(.vertical, 2)
+            .fixedSize(horizontal: false, vertical: true)
+            .dynamicTypeSize(...PhotoEditView.typeLimit)
+    }
+
+    /// 印の色を、黒地の上の字で読める明るさにしたもの
+    private static let blownInk = Color(red: 1, green: 0x6A / 255.0, blue: 0x5E / 255.0)
+    private static let crushedInk = Color(red: 0x6F / 255.0, green: 0xA0 / 255.0, blue: 1)
 }
 
 /// 調整1つのつまみの行（「くわしく」の行と、「かんたん」の4つ）
@@ -94,14 +163,24 @@ struct PhotoAdjustmentRow: View {
     let adjustment: PhotoEditScreen.Adjustment
     let title: String
     let identifier: String
+    /// 細かい所を開けるようにするか（「くわしく」の行だけ）
+    var showsDetails = false
 
     var body: some View {
         let value = screen.slider(adjustment)
         PhotoEditSliderRow(title: title, value: value, range: adjustment.sliderRange,
                            valueText: adjustment.isOneSided ? "\(Int(value))" : PhotoEditScreen.valueText(value),
-                           isChanged: value != 0, identifier: identifier,
+                           isChanged: value != 0, spokenTitle: adjustment.parent == nil ? nil : adjustment.spokenLabel,
+                           identifier: identifier,
                            onChange: { screen.drag(adjustment, slider: $0) }, onEnd: { screen.endDrag() },
-                           onReset: { screen.reset(adjustment) })
+                           onReset: { screen.reset(adjustment) }, details: details, isNested: adjustment.parent != nil)
+    }
+
+    private var details: PhotoEditSliderRow.Details? {
+        guard showsDetails, !adjustment.children.isEmpty else { return nil }
+        return .init(isOpen: screen.openDetails.contains(adjustment), isChanged: screen.hasChangedDetails(adjustment)) {
+            screen.toggleDetails(adjustment)
+        }
     }
 }
 
@@ -258,6 +337,8 @@ struct PhotoMixerBoard: View {
 struct PhotoEditBoardBack: View {
     let title: String
     let compact: Bool
+    /// 読み上げ（nil なら「（名前）を閉じて、項目の一覧に戻る」）
+    var spoken: String?
     let action: () -> Void
 
     var body: some View {
@@ -279,7 +360,7 @@ struct PhotoEditBoardBack: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(L("\(title)を閉じて、項目の一覧に戻る", "Close \(title)"))
+        .accessibilityLabel(spoken ?? L("\(title)を閉じて、項目の一覧に戻る", "Close \(title)"))
         .accessibilityShowsLargeContentViewer()
         .accessibilityIdentifier("photoEdit.board.back")
     }
@@ -353,14 +434,16 @@ struct PhotoEditResetButton: View {
 }
 
 /// 「切り抜き」の札の中身（2026-12-14）。縦横比の札、傾きのつまみ、回す・反転・元に戻す。
+/// 「くわしく」では、傾きの下に縦と横の遠近のつまみが並ぶ（2026-12-29・`PhotoPerspective`）。
 /// 枠そのものは写真の上（`PhotoCropOverlay`）で隅を引いて決める
 struct PhotoEditCropPanel: View {
     @Binding var screen: PhotoEditScreen
     /// ボタンの名前の大きさ（設定に付いて伸びる）。縮める下限の計算に使う
     @ScaledMetric(relativeTo: .caption) private var labelSize: CGFloat = 12
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: screen.mode == .detailed ? 0 : 4) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     ForEach(PhotoCropAspect.choices) { aspect in
@@ -370,9 +453,36 @@ struct PhotoEditCropPanel: View {
                 .padding(.horizontal, 16)
             }
             .dynamicTypeSize(...PhotoEditView.typeLimit)
-            straightenRow
+            if screen.mode == .detailed {
+                angleRows.viewTypeBoundary()
+            } else {
+                straightenRow
+            }
             actions.viewTypeBoundary()
         }
+    }
+
+    /// 傾き、縦の遠近、横の遠近。上の札（44）と下のボタン（56）の間に収め、縦に流す（1行半見せて、続きがあると分かるように）。
+    /// 縦に流す列は与えただけ伸びるので、高さを決める（写真の大きさを変えない）。いちばん大きい文字の段だけ、1行が入る高さに伸ばす
+    fileprivate var angleRows: some View {
+        ScrollView(.vertical, showsIndicators: false) {
+            VStack(spacing: 0) {
+                straightenRow
+                ForEach(PhotoEditScreen.Perspective.allCases) { kind in
+                    perspectiveRow(kind)
+                }
+            }
+        }
+        .frame(height: typeSize.isAccessibilitySize ? 112 : PhotoEditView.panelHeight - 44 - 56)
+    }
+
+    private func perspectiveRow(_ kind: PhotoEditScreen.Perspective) -> some View {
+        let value = screen.perspectiveSlider(kind)
+        return PhotoEditSliderRow(title: kind.label, value: value, range: PhotoEditScreen.adjustmentSliderRange,
+                                  valueText: PhotoEditScreen.valueText(value), isChanged: value != 0,
+                                  spokenTitle: kind.spokenLabel, identifier: "photoEdit.perspective.\(kind.rawValue)",
+                                  onChange: { screen.dragPerspective(kind, slider: $0) }, onEnd: { screen.endDrag() },
+                                  onReset: { screen.dragPerspective(kind, slider: 0); screen.endDrag() })
     }
 
     /// 回す、反転、入れ替え、元に戻す。幅を4つに等しく分ける（幅 320 で大きい文字でも、4文字ずつなら入る）
