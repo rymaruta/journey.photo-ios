@@ -577,6 +577,10 @@ final class UploadViewModel: ObservableObject {
     private(set) var fromTripImport = false
     /// 旅の下書きから読んでいる旅（撮影日の無い写真に、写真アプリの日を入れる・`ImagePreparer.fillingTakenDate`）
     private var draftTrip: LibraryTrip?
+    /// その旅の写真に、見直しの画面で決まった撮影地（写真の id → 場所・`TripPostPlan.places`）。並べるときに入れる
+    private var tripPlaces: [String: TripShotPlace] = [:]
+    /// この投稿の旅（見直しの画面から来た回だけ・`TripPostPlan`）。送り終えたあとの一冊と、ホームの札が見る
+    var tripPlan: TripPostPlan?
 
     /// 残っているのは、読めなかった・読むのをやめた旅の下書きの写真だけか（並んでいる写真も、写真選びの分も無い）
     private var keepsOnlyTripDraft: Bool { draftTrip != nil && items.isEmpty && unreadable.isEmpty }
@@ -592,6 +596,8 @@ final class UploadViewModel: ObservableObject {
     private func endDraftTrip() {
         guard draftTrip != nil else { return }
         draftTrip = nil
+        tripPlaces = [:]
+        tripPlan = nil
         fromTripImport = false
         for id in unreadableAssets { unreadableAnchors[id] = nil }
         unreadableAssets = []
@@ -723,8 +729,11 @@ final class UploadViewModel: ObservableObject {
         items[index].copySharedFields(from: lead)
     }
 
-    /// この回の束の印。**送り始めるときに1つだけ作る**
+    /// この回の束の印。**送り始めるときに1つだけ作る**（旅の見直しから来た回は先に決まっている・`joinTripBook`）
     private(set) var groupId: String?
+
+    /// 旅の一冊の束に入れる（同じ旅を前に載せていれば、その束・`TripPostPlan.groupId`）
+    func joinTripBook(_ id: String) { groupId = id }
     /// 何回目の選択か。選び直した後に、前の読み込みの結果を混ぜないための目印
     private var pickGeneration = 0
 
@@ -2481,7 +2490,11 @@ final class UploadViewModel: ObservableObject {
         var done: Int
         let total: Int
     }
-    @Published private(set) var loadProgress: LoadProgress?
+    @Published private(set) var loadProgress: LoadProgress? {
+        didSet { if let loadProgress, loadProgress != oldValue { onLoadProgress?(loadProgress) } }
+    }
+    /// 読み込みの進みを、投稿の画面の外の係（旅の見直しからそのまま送る `TripPoster`）へ知らせる口
+    var onLoadProgress: ((LoadProgress) -> Void)?
     /// 読んでいる写真を iCloud から落としている（端末に元の画像が無い・「iPhone のストレージを最適化」）。
     /// 遅い理由を帯の1行で言う（2026-12-01・owner「選べるけど投稿できないときある」）
     @Published private(set) var loadingFromCloud = false
@@ -2568,7 +2581,8 @@ final class UploadViewModel: ObservableObject {
     /// - Returns: 最後まで読んだか。受けなかった（読み込み中・送っている）回と、途中でやめた・選び直された回は false
     ///   （画面は true のときだけ一覧の「選択」の印を下ろす。やめた回は印を残して選び直しやすくする）
     @discardableResult
-    func loadLibraryAssets(_ ids: [String], retrying: Bool = false, trip: LibraryTrip? = nil) async -> Bool {
+    func loadLibraryAssets(_ ids: [String], retrying: Bool = false, trip: LibraryTrip? = nil,
+                           places: [String: TripShotPlace] = [:]) async -> Bool {
         guard !ids.isEmpty, !isWorking, !isLoadingPicked else { return false }
         let room = max(0, Self.maxSelection - items.count)
         // もう並んでいる写真は読まない（同じ写真を2枚入れない）
@@ -2581,6 +2595,7 @@ final class UploadViewModel: ObservableObject {
             endDraftTrip()
             if let trip {
                 draftTrip = trip
+                tripPlaces = places
                 fromTripImport = true
             }
         }
@@ -2685,6 +2700,8 @@ final class UploadViewModel: ObservableObject {
         var photo = PendingPhoto(prepared: prepared)
         photo.pickerItem = pickerItem
         photo.editSource = editSource
+        // 旅の見直しで決まった撮影地を先に入れる（入っていれば、下で地名を引き直さない）
+        if let id = pickerItem?.itemIdentifier, let place = tripPlaces[id] { photo.take(place) }
         // 帯のサムネは**画面の処理の外で小さく作る**（`StripThumb`）。届くまでは地の色
         startStripThumb(for: photo.id, prepared: prepared)
         if let anchor {

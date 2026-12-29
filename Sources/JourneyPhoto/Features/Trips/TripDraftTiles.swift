@@ -1,45 +1,100 @@
 import SwiftUI
 
-/// 見直しの画面の写真の並べ方（3列。板 Trv6New）。束の後ろに縁を重ねるぶん、すき間を空けて角を丸める
+/// 見直しの画面の写真の並べ方。**写真は切らない**（2026-12-28 owner）: 段の高さをそろえ、幅は写真の形で分ける
+/// （`EditorialLayout.pickRows`）。前は3列の正方形に切っていて、縦長の写真の上下が見えないまま選んでいた
 enum TripDraftGrid {
     static let spacing: CGFloat = JPSpace.s
     static let corner: CGFloat = JPRadius.s
-    static var columns: [GridItem] { Array(repeating: GridItem(.flexible(), spacing: spacing, alignment: .top), count: 3) }
 }
 
-/// 1つの場所の写真（題と枚数、3列の写真）
+/// 場所の題と枚数
+struct TripDraftHeading: View {
+    let title: String
+    let count: Int
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text(title)
+                .font(JPFont.rowTitle)
+                .foregroundStyle(WebTheme.foreground)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            Text(L("\(count)枚", "\(count)"))
+                .font(JPFont.mono(12, relativeTo: .caption))
+                .foregroundStyle(WebTheme.text3)
+            Spacer(minLength: 0)
+        }
+    }
+}
+
+/// 1つの場所の写真（題と枚数、写真の段）
 struct TripDraftSectionView: View {
 
-    let section: TripReviewBoard.Section
+    let title: String
+    let stacks: [SimilarShots.Stack]
     @Binding var board: TripReviewBoard
     let onCompare: (SimilarShots.Stack) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(section.place.name)
-                    .font(JPFont.display(18, relativeTo: .headline))
-                    .foregroundStyle(WebTheme.foreground)
-                    .accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 8)
-                Text(L("\(section.place.shotIds.count)枚", "\(section.place.shotIds.count)"))
-                    .font(JPFont.mono(12, relativeTo: .caption))
-                    .foregroundStyle(WebTheme.text3)
-            }
-            LazyVGrid(columns: TripDraftGrid.columns, spacing: TripDraftGrid.spacing) {
-                ForEach(Array(section.stacks.enumerated()), id: \.element.id) { index, stack in
-                    if stack.isStack {
-                        TripDraftStackTile(stack: stack, place: section.place.name, number: index + 1, board: $board) {
-                            board.touch()
-                            onCompare(stack)
+            TripDraftHeading(title: title, count: stacks.reduce(0) { $0 + $1.ids.count })
+            TripDraftRows(title: title, stacks: stacks, board: $board, onCompare: onCompare)
+        }
+        .padding(.horizontal, JPSpace.gutter)
+    }
+}
+
+/// 写真の段。束の枚数は、段のすぐ下に写真と同じ幅で置く（写真には字を重ねない）
+struct TripDraftRows: View {
+
+    let title: String
+    let stacks: [SimilarShots.Stack]
+    @Binding var board: TripReviewBoard
+    let onCompare: (SimilarShots.Stack) -> Void
+
+    var body: some View {
+        // 段の組みは、束の上に見せている写真の形で決まる
+        let byTop = Dictionary(stacks.enumerated().map { (board.top(of: $1), (number: $0 + 1, stack: $1)) },
+                               uniquingKeysWith: { a, _ in a })
+        VStack(alignment: .leading, spacing: TripDraftGrid.spacing) {
+            ForEach(EditorialLayout.pickRows(stacks.map { board.top(of: $0) }, ratios: board.ratios)) { row in
+                VStack(alignment: .leading, spacing: JPSpace.xxs) {
+                    PhotoRowLayout(shape: row.shape, gap: TripDraftGrid.spacing) {
+                        ForEach(row.ids, id: \.self) { id in
+                            if let item = byTop[id] { tile(item.stack, number: item.number) }
                         }
-                    } else {
-                        single(stack.best, number: index + 1)
+                    }
+                    if row.ids.contains(where: { byTop[$0]?.stack.isStack == true }) {
+                        PhotoCaptionLayout(shape: row.shape, gap: TripDraftGrid.spacing) {
+                            ForEach(row.ids, id: \.self) { id in countLine(byTop[id]?.stack) }
+                        }
+                        // 枚数は束の読み上げ（「似た写真 4枚」）が言う
+                        .accessibilityHidden(true)
                     }
                 }
             }
         }
-        .padding(.horizontal, JPSpace.gutter)
+    }
+
+    @ViewBuilder
+    private func tile(_ stack: SimilarShots.Stack, number: Int) -> some View {
+        if stack.isStack {
+            TripDraftStackTile(stack: stack, place: title, number: number, board: $board) {
+                board.touch()
+                onCompare(stack)
+            }
+        } else {
+            single(stack.best, number: number)
+        }
+    }
+
+    private func countLine(_ stack: SimilarShots.Stack?) -> some View {
+        Text(stack.map { $0.isStack ? TripAlbumDraft.stackBadge(count: $0.ids.count, selected: board.count(in: $0)) : " " } ?? " ")
+            .font(JPFont.mono(12, relativeTo: .caption))
+            .foregroundStyle(WebTheme.text2)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func single(_ id: String, number: Int) -> some View {
@@ -49,14 +104,14 @@ struct TripDraftSectionView: View {
                 .overlay(alignment: .topTrailing) { TripDraftMark(isOn: isOn).padding(6) }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(L("\(section.place.name)の写真 \(number)枚目", "\(section.place.name), photo \(number)"))
+        .accessibilityLabel(L("\(title)の写真 \(number)枚目", "\(title), photo \(number)"))
         .accessibilityValue(isOn ? L("載せる", "Will post") : L("載せない", "Won't post"))
         .accessibilityAddTraits(isOn ? .isSelected : [])
         .accessibilityIdentifier("tripDraft.photo")
     }
 }
 
-/// 似た写真の束。後ろに重なった縁、写真の下に枚数（写真の上には選んだ印だけ・2026-12-28 owner「写真に字を重ねない」）。押すと見くらべる画面、右上の印を押すと載せる・外す、
+/// 似た写真の束。後ろに重なった縁（枚数は段の下・`TripDraftRows`。写真の上には選んだ印だけ・2026-12-28 owner「写真に字を重ねない」）。押すと見くらべる画面、右上の印を押すと載せる・外す、
 /// 長押しと読み上げの操作でも同じことができる
 struct TripDraftStackTile: View {
 
@@ -79,12 +134,9 @@ struct TripDraftStackTile: View {
 
     var body: some View {
         Button(action: onOpen) {
-            VStack(alignment: .leading, spacing: JPSpace.xxs) {
-                TripDraftPhoto(id: board.top(of: stack), isOn: isOn)
-                    .background { edge }
-                countLine
-            }
-            .contentShape(Rectangle())
+            TripDraftPhoto(id: board.top(of: stack), isOn: isOn)
+                .background { edge }
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .contextMenu {
@@ -110,14 +162,6 @@ struct TripDraftStackTile: View {
         }
     }
 
-    private var countLine: some View {
-        Text(TripAlbumDraft.stackBadge(count: stack.ids.count, selected: picked))
-            .font(JPFont.mono(12, relativeTo: .caption))
-            .foregroundStyle(WebTheme.text2)
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
-    }
-
     /// 後ろに重なった1枚の縁（板: 3度傾けて上に少しのぞく）
     private var edge: some View {
         RoundedRectangle(cornerRadius: TripDraftGrid.corner)
@@ -128,15 +172,14 @@ struct TripDraftStackTile: View {
     }
 }
 
-/// 並びの1枚（正方形）。外している写真は薄くする。下に黒を敷くので、薄くしても束の縁は透けない
+/// 並びの1枚（枠は写真の形・`PhotoRowLayout`）。外している写真は薄くする。下に黒を敷くので、薄くしても束の縁は透けない
 private struct TripDraftPhoto: View {
     let id: String
     let isOn: Bool
 
     var body: some View {
         Color.black
-            .aspectRatio(1, contentMode: .fit)
-            .overlay { LibraryShotImage(id: id, side: 130).opacity(isOn ? 1 : 0.35) }
+            .overlay { LibraryShotImage(id: id, side: 180).opacity(isOn ? 1 : 0.35) }
             .clipShape(RoundedRectangle(cornerRadius: TripDraftGrid.corner))
             .contentShape(Rectangle())
     }
@@ -170,9 +213,13 @@ struct TripDraftSkeleton: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Text(" ").font(JPFont.caption)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(" ").font(JPFont.screenTitle)
+                Text(" ").font(JPFont.caption)
+                Text(" ").font(JPFont.caption)
+            }
             VStack(alignment: .leading, spacing: 8) {
-                Text(" ").font(JPFont.display(18, relativeTo: .headline))
+                Text(" ").font(JPFont.rowTitle)
                 JPLoadingState(kind: .photoGrid(count: count, spacing: TripDraftGrid.spacing, corner: TripDraftGrid.corner))
             }
         }

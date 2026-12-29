@@ -379,6 +379,9 @@ struct JourneyPhotoApp: App {
                                                   mine: { [photoService] in try? await photoService.myPhotos() },
                                                   index: { [spotService] in await spotService.fetchIndexRows() })
                     }
+                    // 旅の投稿のあとの一冊（`TripPostCenter`）。読むのは上と同じ今ある口
+                    TripPostCenter.shared.readMine = { [photoService] in try? await photoService.myPhotos() }
+                    TripPostCenter.shared.readSpots = { [spotService] in await spotService.fetchIndexRows() }
                     // 端末の中で撮影地が分からなかった写真を AI に見せる口（許した人だけ・`PhotoPlaceConsent`）。UI テストからは送らない
                     if PreviewSession.userId == nil {
                         let photoPlace = PhotoPlaceService(api: environment.api)

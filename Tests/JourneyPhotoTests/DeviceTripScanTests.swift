@@ -268,11 +268,15 @@ final class DeviceTripScanTests: XCTestCase {
         XCTAssertTrue(drafts().isEmpty, "投稿済みの旅が下書きに残った")
 
         shelf.note(photos: [], owner: "me")
-        let id = try XCTUnwrap(drafts().first?.id)
+        // 投稿した旅はホームの札から下りるが、ここには残りの写真のために残る。「この旅は出さない」で閉じた旅は出さない
+        let trip = try XCTUnwrap(drafts().first?.trip)
         let revision = shelf.revision
-        shelf.close(id, for: "me", store: progress, now: later)
-        XCTAssertTrue(drafts().isEmpty, "載せると決めた旅が残った")
+        shelf.markPosted(trip, for: "me", store: progress, now: later)
         XCTAssertGreaterThan(shelf.revision, revision, "画面に知らせていない")
+        XCTAssertEqual(progress.hidden(for: "me", books: [trip], now: later), [trip.id])
+        XCTAssertEqual(drafts().map(\.id), [trip.id], "残りの写真を載せる道が消えた")
+        progress.close(trip.id, for: "me", now: later)
+        XCTAssertTrue(drafts().isEmpty, "出さないとした旅が残った")
     }
 
     /// 次の起動は端末に覚えた要約から（ライブラリを読み直さない）

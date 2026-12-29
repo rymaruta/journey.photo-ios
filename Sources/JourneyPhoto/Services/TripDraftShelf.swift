@@ -19,7 +19,7 @@ final class TripDraftShelf: ObservableObject {
         var title: String { DeviceTrips.tripTitle(of: trip, name: name) }
     }
 
-    /// 自分の写真か、閉じた旅が変わった回数
+    /// 自分の写真か、出さない旅が変わった回数
     @Published private(set) var revision = 0
 
     private var owner: String?
@@ -36,17 +36,33 @@ final class TripDraftShelf: ObservableObject {
         revision += 1
     }
 
-    /// 載せると決めた旅を下書きから下ろす（ホームの札も同じ控えを見る）
-    func close(_ tripId: String, for userId: String?, store: DevelopProgressStore = .forHome(), now: Date = Date()) {
-        store.close(tripId, for: userId, now: now)
+    /// 旅の写真が上がった（ホームの札を下ろす・`DevelopProgress.postedEnd`）。**送る前には下ろさない**
+    /// （前は投稿の画面を開いただけで「二度と出さない」にしていて、やめた人にも戻らなかった・2026-12-28）
+    func markPosted(_ trip: LibraryTrip, for userId: String?, store: DevelopProgressStore = .forHome(), now: Date = Date()) {
+        store.markPosted(trip, for: userId, now: now)
         revision += 1
+    }
+
+    /// 送っている旅が変わった（`PostUploadCenter.heldTripIds`）
+    func noteChanged() { revision += 1 }
+
+    /// 同じ旅を前に載せた束の印（`TripBook.groupToContinue`）。自分の写真がまだ読めていなければ nil
+    func groupToContinue(_ trip: LibraryTrip, for userId: String?) -> String? {
+        guard let userId, owner == userId else { return nil }
+        return TripBook.groupToContinue(trip, in: photos)
+    }
+
+    /// 撮った日（`YYYY-MM-DD`）だけが分かっている写真で同じことをする（「旅の写真から」で選んだ写真）
+    func groupToContinue(days: [String], for userId: String?) -> String? {
+        guard let userId, owner == userId, let first = days.min(), let last = days.max() else { return nil }
+        return TripBook.groupToContinue(from: String(first.prefix(10)), to: String(last.prefix(10)), in: photos)
     }
 
     /// いま出す旅の下書き（新しい順）
     func drafts(for userId: String?, trips: DeviceTripShelfStore = .shared, store: DevelopProgressStore = .forHome(),
                 now: Date = Date()) -> [Draft] {
         guard let userId else { return [] }
-        let closed = store.closed(for: userId)
+        let closed = store.closed(for: userId).union(PostUploadCenter.shared.heldTripIds)
         let preview = DevelopPreview.trips(now: now)
         if !preview.isEmpty {
             let names = DevelopPreview.names(now: now)

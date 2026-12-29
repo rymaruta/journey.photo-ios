@@ -18,9 +18,22 @@ struct TripReviewBoard: Equatable {
         var id: String { place.id }
     }
 
+    /// 場所の分からない写真の組（`TripAlbumDraft.lostGroups`）。答えるまでは撮影地を付けない
+    struct Lost: Identifiable, Equatable {
+        let guess: UploadSpotTarget?
+        let stacks: [Stack]
+        var id: String { "lost:" + (guess?.spotId ?? "unknown") }
+    }
+
     let trip: LibraryTrip
     /// 出す用意ができるまで空
     private(set) var sections: [Section] = []
+    /// 位置の無い写真（`sections` には入れない）
+    private(set) var lost: [Lost] = []
+    /// 本人が答えた、場所の分からない写真の場所（組の id → 場所）
+    private(set) var answers: [String: TripShotPlace] = [:]
+    /// 写真の縦横比（切らずに並べる・読めなかった写真は無い）
+    private(set) var ratios: [String: Double] = [:]
     private(set) var isReady = false
     /// 選んでいる写真（載せる写真）
     private(set) var selected: Set<String> = []
@@ -43,13 +56,16 @@ struct TripReviewBoard: Equatable {
         self.trip = trip
     }
 
-    var hasStacks: Bool { sections.contains { $0.stacks.contains(where: \.isStack) } }
+    /// 並んでいる束の全部（場所ごと、場所の分からない写真の順）
+    var stacks: [Stack] { sections.flatMap(\.stacks) + lost.flatMap(\.stacks) }
+    var hasStacks: Bool { stacks.contains(where: \.isStack) }
 
     // MARK: - そろうのを待つ
 
-    mutating func placesArrived(_ places: [TripAlbumDraft.Place]) {
+    mutating func placesArrived(_ places: [TripAlbumDraft.Place], ratios: [String: Double] = [:]) {
         guard self.places == nil else { return }
         self.places = places
+        self.ratios = ratios
         showIfPossible()
     }
 
@@ -82,10 +98,18 @@ struct TripReviewBoard: Equatable {
 
     private mutating func layOut() {
         let preferred = Set((TodayDraft.isToday(trip) ? TodayDraft.preferred(of: trip) : trip.locatedShots).map(\.id))
-        sections = (places ?? []).map { place in
-            Section(place: place, stacks: SimilarShots.stacks(place.shotIds, reading: reading, preferred: preferred))
+        func stacks(_ ids: [String]) -> [Stack] { SimilarShots.stacks(ids, reading: reading, preferred: preferred) }
+        let places = places ?? []
+        let groups = TripAlbumDraft.lostGroups(trip, places: places)
+        let unplaced = Set(groups.flatMap(\.shotIds))
+        sections = places.compactMap { place in
+            let ids = place.shotIds.filter { !unplaced.contains($0) }
+            guard !ids.isEmpty else { return nil }
+            let kept = TripAlbumDraft.Place(slug: place.slug, name: place.name, shotIds: ids, spot: place.spot)
+            return Section(place: kept, stacks: stacks(ids))
         }
-        selected = Self.picks(trip, stacks: sections.flatMap(\.stacks))
+        lost = groups.map { Lost(guess: $0.guess, stacks: stacks($0.shotIds)) }
+        selected = Self.picks(trip, stacks: self.stacks)
         pickedCount = selected.count
     }
 
@@ -154,6 +178,44 @@ struct TripReviewBoard: Equatable {
         selected = others.union([id])
         tops[stack.id] = id
         return true
+    }
+
+    /// 場所の分からない写真の場所を答える（「ここにする」「ほかの場所」）。nil なら答えを外す
+    mutating func answer(_ place: TripShotPlace?, for group: Lost) {
+        touch()
+        answers[group.id] = place
+    }
+
+    /// 読めなかった写真を外す（残りの写真はそのまま投稿できる）
+    mutating func drop(_ ids: Set<String>) {
+        touch()
+        selected.subtract(ids)
+    }
+
+    // MARK: - 投稿に渡す
+
+    /// 載せる写真の撮影地。**束の観光スポットをそのまま渡す**（地名を引き直さない）。
+    ///
+    /// - 束の場所は写真の位置から出したものなので、「地図に位置を載せる」がオフ（`attachesLocation` が偽）の人には付けない
+    /// - 場所の分からない写真には、本人が答えた場所だけ。「たぶん」のままの写真には付けない
+    func places(attachesLocation: Bool) -> [String: TripShotPlace] {
+        var found: [String: TripShotPlace] = [:]
+        if attachesLocation {
+            for section in sections {
+                guard let spot = section.place.spot else { continue }
+                for id in section.place.shotIds where selected.contains(id) { found[id] = TripShotPlace(spot) }
+            }
+        }
+        for group in lost {
+            guard let place = answers[group.id] else { continue }
+            for id in group.stacks.flatMap(\.ids) where selected.contains(id) { found[id] = place }
+        }
+        return found
+    }
+
+    /// 載せる写真のうち、場所の束から撮影地を付けるもの（オフの人への一言を出すか）
+    var picksNamedPlaces: Bool {
+        sections.contains { $0.place.spot != nil && $0.stacks.flatMap(\.ids).contains(where: selected.contains) }
     }
 
     // MARK: - 見る

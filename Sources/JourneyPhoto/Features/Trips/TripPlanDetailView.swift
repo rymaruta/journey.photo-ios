@@ -181,9 +181,8 @@ struct TripPlanDetailView: View {
     @State private var stopPost: TripStopPostTarget?
     /// 端末の写真（帰着済みのプランの「おかえりなさい」の札・`TripHomecoming`）
     @ObservedObject private var deviceTrips = DeviceTripShelfStore.shared
-    /// 「おかえりなさい」の札から開く旅の日の写真の見直し。閉じたあとに投稿の画面を開くなら `homecomingPost`
+    /// 「おかえりなさい」の札から開く旅の日の写真の見直し
     @State private var homecomingReview: LibraryTrip?
-    @State private var homecomingPost: (trip: LibraryTrip, ids: [String])?
     /// 旅の日の端末の写真の一冊（描くたびに端末の写真を回さないよう、材料が変わったときだけ作る）。作り終えるまで札を出さない
     @State private var homecomingLibrary: LibraryTrip?
     @State private var homecomingKey: String?
@@ -452,14 +451,8 @@ struct TripPlanDetailView: View {
                             pick: { swapAI(target, to: $0) })
         }
         .fullScreenCover(isPresented: $aiShowPro) { PaywallView(origin: .tripAI) }
-        // 「おかえりなさい」の札から: 旅の日の写真の見直し（ホームの旅の下書きと同じ画面）。「N枚を載せる」なら、閉じきってから投稿の画面へ
-        .fullScreenCover(item: $homecomingReview, onDismiss: {
-            guard let post = homecomingPost else { return }
-            homecomingPost = nil
-            DevelopPhotos.openUploadScreen(ids: post.ids, trip: post.trip, toasts: toasts)
-        }) { trip in
-            TripDraftReviewView(trip: trip, name: plan?.displayTitle, spots: index) { ids in homecomingPost = (trip, ids) }
-        }
+        // 「おかえりなさい」の札から: 旅の日の写真の見直し（ホームの旅の下書きと同じ画面）
+        .tripReview($homecomingReview, spots: index) { _ in plan?.displayTitle }
         // 点線の枠から開く投稿（札 #710 の案3）。閉じたら自分の写真を読み直して、枠を写真に替える
         .sheet(item: $stopPost, onDismiss: {
             TabRouter.shared.postSheetClosed()

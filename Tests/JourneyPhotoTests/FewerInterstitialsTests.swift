@@ -227,7 +227,7 @@ final class FewerInterstitialsTests: XCTestCase {
         XCTAssertTrue(root.contains("toasts.dismiss(tagged: .posted)"))
         XCTAssertFalse(root.contains("toasts.dismiss(ifShowing: PostedCardHabit.quietText)"), "文で下ろしている")
         let center = try AppSources.code("Sources/JourneyPhoto/Core/Storage/PostUploadCenter.swift")
-        XCTAssertEqual(center.components(separatedBy: "tag: .posted").count - 1, 2, "投稿の知らせに印を付けていない")
+        XCTAssertEqual(center.components(separatedBy: "tag: .posted").count - 1, 3, "投稿の知らせに印を付けていない")
         XCTAssertFalse(root.contains("postedSummary.present(summary) { toasts.dismiss() }"))
     }
 

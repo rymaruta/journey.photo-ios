@@ -162,6 +162,8 @@ struct RootView: View {
     @State private var pendingTripSpot: UploadSpotTarget?
     /// 並べた写真のうち、読めなかった枚数の一言（`DevelopPhotos.missingNotice`）。閉じたら忘れる
     @State private var pendingTripNotice: String?
+    /// 旅の見直しの「1枚ずつ直す」から来た旅（撮影地とひとことも一緒・`TripPostPlan`）。閉じたら忘れる
+    @State private var pendingTripPlan: TripPostPlan?
     /// 端末の写真の一冊から「この旅の写真を投稿する」で来たときに開く旅（`TabRouter.openTripImport`）。
     /// 流れを閉じたら忘れる
     @State private var importTrip: LibraryTrip?
@@ -653,7 +655,7 @@ struct RootView: View {
                     if let model = postUploads.takeForEditing(id) { editingPost = EditingPost(model: model) }
                 }
             }
-            .sheet(item: $editingPost) { editing in
+            .sheet(item: $editingPost, onDismiss: { TripPostCenter.shared.openWaiting() }) { editing in
                 NavigationStack {
                     UploadView(resuming: editing.model, onSaved: { TabRouter.shared.notePosted($0) })
                 }
@@ -1545,6 +1547,7 @@ struct RootView: View {
                 pendingTripPublic = request.published
                 pendingTripSpot = request.spot
                 pendingTripNotice = request.notice
+                pendingTripPlan = request.tripPlan
                 showPhotoUpload = true
             }
             // 端末の写真の一冊を後ろで読む（許されていれば・起動とログインのたび）。読むのは前回より新しい写真だけ
@@ -1558,7 +1561,10 @@ struct RootView: View {
             }
             // **閉じたら知らせる**（`TabRouter.postSheetsClosed`）。マイページの
             // 格子とストーリーの行はこれを見て読み直す
-            .sheet(isPresented: $showPhotoUpload, onDismiss: { tabRouter.postSheetClosed() }) {
+            .sheet(isPresented: $showPhotoUpload, onDismiss: {
+                tabRouter.postSheetClosed()
+                TripPostCenter.shared.openWaiting()
+            }) {
                 uploadSheet
             }
             // 2026-10-30 判断 #406: ストーリーを作る画面は**端末の画面いっぱい**（`fullScreenCover`）で出す。
@@ -1574,6 +1580,8 @@ struct RootView: View {
             }) {
                 NavigationStack { StoryComposerView(openDraft: openStoryDraftId, startsWithCamera: storyStartsWithCamera) }
             }
+            // 旅を投稿したら、上げ終わりを待たずにその一冊を開く（2026-12-28・`TripPostCenter`）
+            .modifier(TripPostedPresenter())
             // 端末の検索で押した自分の旅・写真を開く。ログアウトしたら載せた物を消す（案8・`OwnSpotlightOpener`）
             .modifier(OwnSpotlightOpener(userId: auth.userId))
             // アイコン長押しの「ストーリーを撮る」（札 #500）。ログイン済みで、ほかの画面が出ていないときだけ開く
@@ -1626,6 +1634,7 @@ struct RootView: View {
                        initialCapture: pendingCapture,
                        resumeJournal: resumeJournalId,
                        openDraft: openPostDraftId,
+                       openTrip: pendingTripPlan,
                        // 上がった写真をマイページ・ホームに先に並べる（`TabRouter.lastPosted`）
                        onSaved: { photo in
                            tabRouter.notePosted(photo)
@@ -1648,6 +1657,7 @@ struct RootView: View {
                     pendingTripPublic = false
                     pendingTripSpot = nil
                     pendingTripNotice = nil
+                    pendingTripPlan = nil
                     // 構図を重ねて撮った1枚も同じ
                     pendingCapture = nil
                     // 送れなかった投稿の「続きから」も1回だけ
@@ -1786,6 +1796,7 @@ struct RootView: View {
     /// （`postSheetClosed`）、一覧の上・中の入口（旅の写真から・構図・下書き）が押されていれば、それを開く
     private func createFlowDismissed() {
         if createFlow.used { tabRouter.postSheetClosed() }
+        TripPostCenter.shared.openWaiting()
         if let entry = createFlow.takeChosen() { pendingPostChoice = entry }
         postChoiceDismissed()
     }

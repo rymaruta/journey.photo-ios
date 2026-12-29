@@ -21,7 +21,6 @@ struct StoriesRow: View {
     @EnvironmentObject private var seen: SeenStoriesStore
     /// ストーリーが消える前の知らせを予約してよいか（受け取る設定と端末の許可・`StoryKeepReminder`）
     @EnvironmentObject private var push: PushCenter
-    @ToastSender private var toasts
     @StateObject private var model = StoriesViewModel()
     @State private var opened: Story?
     /// 開いたときの兄弟の並び。**開いた瞬間に写して、閉じるまで変えない**
@@ -54,8 +53,6 @@ struct StoriesRow: View {
     @State private var composerSeed: StoryComposerSeed?
     /// 「投稿にする」で開く①現像の旅
     @State private var developTrip: LibraryTrip?
-    /// 現像の「題・公開範囲を変える」で選んだ写真
-    @State private var developEdit: [String]?
     /// 見た・出したの印を読み直す合図
     @State private var yearAgoRevision = 0
     private let yearAgoStore = YearAgoRingStore()
@@ -324,13 +321,7 @@ struct StoriesRow: View {
             }
         }
         // 「投稿にする」は、ホームの旅の下書きと同じ場所ごとの見直しを、その旅で開く（案3・2026-12-11）
-        .fullScreenCover(item: $developTrip, onDismiss: {
-            guard let ids = developEdit, let trip = yearAgoPick?.trip else { return }
-            developEdit = nil
-            DevelopPhotos.openUploadScreen(ids: ids, trip: trip, toasts: toasts)
-        }) { trip in
-            TripDraftReviewView(trip: trip, name: yearAgoName(trip)) { developEdit = $0 }
-        }
+        .tripReview($developTrip) { yearAgoName($0) }
     }
 
     // MARK: - ②「1年前」の輪

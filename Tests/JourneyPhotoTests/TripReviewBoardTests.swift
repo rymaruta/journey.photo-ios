@@ -47,7 +47,7 @@ final class TripReviewBoardTests: XCTestCase {
     }
 
     private func stack(_ board: TripReviewBoard, _ n: Int) -> SimilarShots.Stack {
-        board.sections.flatMap(\.stacks)[n]
+        board.stacks[n]
     }
 
     // MARK: - 何を選んでおくか
@@ -58,8 +58,8 @@ final class TripReviewBoardTests: XCTestCase {
         let board = ready(counts)
         XCTAssertEqual(board.selected, ["0-3", "1-2", "2-0", "3-4", "4-1", "5-2", "6-1"])
         XCTAssertEqual(board.pickedCount, 7)
-        XCTAssertEqual(board.sections.flatMap(\.stacks).map(\.ids.count), counts)
-        XCTAssertTrue(board.sections.flatMap(\.stacks).allSatisfy { board.selected.contains(board.top(of: $0)) })
+        XCTAssertEqual(board.stacks.map(\.ids.count), counts)
+        XCTAssertTrue(board.stacks.allSatisfy { board.selected.contains(board.top(of: $0)) })
     }
 
     /// 束が10より多ければ、今までの均等の決まりで10枚（似た2枚は選ばない）
@@ -207,8 +207,8 @@ final class TripReviewBoardTests: XCTestCase {
     func testLimitHoldsInsideStacks() {
         var board = ready(Array(repeating: 2, count: 11))
         XCTAssertEqual(board.selected.count, 10)
-        let off = board.sections.flatMap(\.stacks).first { board.count(in: $0) == 0 }!
-        let on = board.sections.flatMap(\.stacks).first { board.count(in: $0) == 1 }!
+        let off = board.stacks.first { board.count(in: $0) == 0 }!
+        let on = board.stacks.first { board.count(in: $0) == 1 }!
 
         XCTAssertFalse(board.choose(off.ids[0], in: off))
         XCTAssertTrue(board.refused)

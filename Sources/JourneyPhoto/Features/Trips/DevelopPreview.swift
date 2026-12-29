@@ -52,7 +52,7 @@ enum DevelopPreview {
         // 帰ってきた旅: 3日前に始まり2日前に終わった（金沢のあたり）
         let recentStart = calendar.date(byAdding: .day, value: -4, to: today) ?? today
         let recent = PreviewSession.developSimilar ? makeSimilar(start: recentStart, calendar: calendar) : make(
-            start: recentStart, days: 3, perDay: 4, lat: 36.56, lng: 136.65, offset: 0, calendar: calendar)
+            start: recentStart, days: 3, perDay: 4, lat: 36.56, lng: 136.65, offset: 0, lost: 2, calendar: calendar)
         // 1年前の今日を含む旅（2日目が今日の1年前）
         let yearAgoDay = calendar.date(byAdding: .year, value: -1, to: today) ?? today
         let old = make(start: calendar.date(byAdding: .day, value: -1, to: yearAgoDay) ?? yearAgoDay, days: 3,
@@ -82,15 +82,19 @@ enum DevelopPreview {
         return [made[0].id: "金沢市", made[1].id: "竹富町"]
     }
 
-    private static func make(start: Date, days: Int, perDay: Int, lat: Double, lng: Double, offset: Int,
+    /// `lost` は位置の無い1枚の番号（場所の分からない写真の見本）
+    private static func make(start: Date, days: Int, perDay: Int, lat: Double, lng: Double, offset: Int, lost: Int? = nil,
                              calendar: Calendar) -> LibraryTrip {
         var shots: [LibraryShot] = []
         for d in 0..<days {
             for k in 0..<perDay {
-                let date = start.addingTimeInterval(Double(d) * 86_400 + 9 * 3600 + Double(k) * 2 * 3600)
+                let hours = d * perDay + k == lost ? Double(k - 1) * 2 + 0.2 : Double(k) * 2
+                let date = start.addingTimeInterval(Double(d) * 86_400 + (9 + hours) * 3600)
                 let asset = assets[(offset + d * perDay + k) % assets.count]
+                // 位置の無い1枚は、前の1枚のすぐあと（「たぶん 〇〇の近く」が出る近さ）に撮ったことにする
+                let isLost = d * perDay + k == lost
                 shots.append(LibraryShot(id: "\(idPrefix)\(asset)", date: date,
-                                         lat: lat + Double(d) * 0.05, lng: lng + Double(k) * 0.01))
+                                         lat: isLost ? nil : lat + Double(d) * 0.05, lng: isLost ? nil : lng + Double(k) * 0.01))
             }
         }
         return trip(shots, start: start, calendar: calendar)
