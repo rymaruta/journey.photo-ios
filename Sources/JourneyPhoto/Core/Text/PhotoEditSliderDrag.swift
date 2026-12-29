@@ -64,10 +64,11 @@ struct PhotoEditRowZones: Equatable {
     /// 名前と数字の段の高さ（nil なら行いっぱい。大きい文字では、つまみが下の段に回る）
     var height: Double?
 
+    /// 大きい文字では名前の当たりが行いっぱいまで伸びるので、数字を先に見る
     func zone(x: Double, y: Double, rowWidth: Double) -> Zone? {
         if let height, y > height { return nil }
-        if titleWidth > 0, x <= titleWidth { return .title }
         if valueWidth > 0, x >= rowWidth - valueWidth { return .value }
+        if titleWidth > 0, x <= titleWidth { return .title }
         return nil
     }
 }

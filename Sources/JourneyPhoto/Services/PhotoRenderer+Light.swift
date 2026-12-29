@@ -5,8 +5,17 @@ import ImageIO
 /// 光の分布の印と、白い所を選ぶ計算（2026-12-29）。どれも画面の処理の外で呼ぶ
 extension PhotoRenderer {
 
-    /// 白く飛んだ所を赤、黒くつぶれた所を青に塗った絵（`PhotoClipMarks`）。作れなければ nil
-    static func markingClipped(_ image: CGImage) -> CGImage? {
+    /// 見本の絵と光の分布。`marks` なら白く飛んだ所と黒くつぶれた所を塗り、`counts` なら分布を数える。
+    /// 割合は塗るのと同じ画素で数えるので、写真に印が出ていれば読み上げも「なし」にならない
+    static func light(of image: CGImage, marks: Bool, counts: Bool) -> (image: CGImage, graph: PhotoLightGraph?) {
+        guard marks || counts else { return (image, nil) }
+        let scan = clipped(image, paints: marks)
+        return (scan?.image ?? image, counts ? lightStats(of: image)?.graph(clipped: scan?.share ?? .init()) : nil)
+    }
+
+    /// 白く飛んだ所と黒くつぶれた所の割合。`paints` なら、白く飛んだ所を赤、黒くつぶれた所を青に塗った絵も（`PhotoClipMarks`）。
+    /// 画素を読めなければ nil
+    private static func clipped(_ image: CGImage, paints: Bool) -> (share: PhotoClipMarks.Share, image: CGImage?)? {
         guard image.width > 0, image.height > 0, let space = image.colorSpace else { return nil }
         let row = image.width * 4
         var bytes = [UInt8](repeating: 0, count: row * image.height)
@@ -20,8 +29,8 @@ extension PhotoRenderer {
             return true
         }
         guard drew else { return nil }
-        PhotoClipMarks.paint(&bytes)
-        return bytes.withUnsafeMutableBytes { canvas($0)?.makeImage() }
+        let share = PhotoClipMarks.scan(&bytes, paints: paints)
+        return (share, paints ? bytes.withUnsafeMutableBytes { canvas($0)?.makeImage() } : nil)
     }
 
     /// 写真の `point`（切り抜いた後の割合・左上が原点）が灰色になる色温度と色かぶり。

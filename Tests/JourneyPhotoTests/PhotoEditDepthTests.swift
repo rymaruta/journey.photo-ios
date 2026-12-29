@@ -295,6 +295,10 @@ final class PhotoEditDepthTests: XCTestCase {
         XCTAssertEqual(zones.zone(x: 380, y: 20, rowWidth: 390), .value)
         XCTAssertNil(zones.zone(x: 200, y: 20, rowWidth: 390))
         XCTAssertNil(PhotoEditRowZones().zone(x: 0, y: 0, rowWidth: 390))
+        // いちばん大きい文字と幅 320: 名前の当たりが数字まで伸びても、数字を押せる
+        let largest = PhotoEditRowZones(titleWidth: 300, valueWidth: 120, height: 80)
+        XCTAssertEqual(largest.zone(x: 290, y: 20, rowWidth: 320), .value)
+        XCTAssertEqual(largest.zone(x: 150, y: 20, rowWidth: 320), .title)
         let stacked = PhotoEditRowZones(titleWidth: 100, valueWidth: 64, height: 40)
         XCTAssertNil(stacked.zone(x: 380, y: 60, rowWidth: 390), "下の段のつまみは押す所ではない")
     }
@@ -308,11 +312,11 @@ final class PhotoEditPickTests: XCTestCase {
     func testGraphSeparatesTheChannels() throws {
         // 赤だけが明るい画素、緑だけ、青だけ
         let rgba: [UInt8] = [200, 10, 10, 255, 10, 200, 10, 255, 10, 10, 200, 255]
-        let graph = try XCTUnwrap(PhotoLightStats(rgba: rgba)).graph(columns: 16)
+        let graph = try XCTUnwrap(PhotoLightStats(rgba: rgba)).graph(clipped: .init(), columns: 16)
         for channel in [graph.red, graph.green, graph.blue] {
             XCTAssertEqual(channel.enumerated().filter { $0.element > 0 }.map(\.offset), [0, 12])
         }
-        let warm = try XCTUnwrap(PhotoLightStats(rgba: [200, 100, 60, 255])).graph(columns: 16)
+        let warm = try XCTUnwrap(PhotoLightStats(rgba: [200, 100, 60, 255])).graph(clipped: .init(), columns: 16)
         XCTAssertEqual(warm.red.firstIndex(of: 1), 12)
         XCTAssertEqual(warm.green.firstIndex(of: 1), 6)
         XCTAssertEqual(warm.blue.firstIndex(of: 1), 3)
@@ -329,14 +333,19 @@ final class PhotoEditPickTests: XCTestCase {
 
     func testPaintTouchesOnlyTheMarkedPixels() {
         var rgba: [UInt8] = [255, 255, 255, 255, 90, 91, 92, 255, 0, 0, 0, 255, 0, 0, 0, 0]
-        PhotoClipMarks.paint(&rgba)
+        let before = rgba
+        XCTAssertEqual(PhotoClipMarks.scan(&rgba, paints: false), .init(blown: 1.0 / 3, crushed: 1.0 / 3), "透明の画素は数えない")
+        XCTAssertEqual(rgba, before, "数えるだけなら塗らない")
+        XCTAssertEqual(PhotoClipMarks.scan(&rgba, paints: true), .init(blown: 1.0 / 3, crushed: 1.0 / 3))
+        var none = [UInt8]()
+        XCTAssertEqual(PhotoClipMarks.scan(&none, paints: true), .init())
         XCTAssertEqual(rgba, [255, 41, 41, 255, 90, 91, 92, 255, 38, 102, 255, 255, 0, 0, 0, 0])
     }
 
     func testGraphSpeech() throws {
-        let half = try XCTUnwrap(PhotoLightStats(rgba: [255, 255, 255, 255, 90, 90, 90, 255])).graph()
+        let half = try XCTUnwrap(PhotoLightStats(rgba: [90, 90, 90, 255])).graph(clipped: .init(blown: 0.5))
         XCTAssertEqual(half.spoken, L("白く飛んだ所 50%、黒くつぶれた所 なし", "Blown highlights 50%, crushed shadows none"))
-        let few = PhotoLightGraph(red: [], green: [], blue: [], blownShare: 0.001, crushedShare: 0)
+        let few = PhotoLightGraph(red: [], green: [], blue: [], clipped: .init(blown: 0.001))
         XCTAssertTrue(few.spoken.contains(L("1%未満", "under 1%")))
     }
 

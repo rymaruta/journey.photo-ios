@@ -165,11 +165,25 @@ final class PhotoRendererDepthTests: XCTestCase {
     func testClippedMarks() throws {
         let loaded = try photo(40, 20) { x, _ in x < 13 ? (255, 255, 255) : (x < 26 ? (120, 120, 120) : (0, 0, 0)) }
         let image = try XCTUnwrap(PhotoRenderer.shared.preview(PhotoRecipe(), loaded: loaded))
-        let p = try pixels(XCTUnwrap(PhotoRenderer.markingClipped(image)))
+        let p = try pixels(XCTUnwrap(PhotoRenderer.light(of: image, marks: true, counts: false).image))
         let row = 10 * 40
         XCTAssertGreaterThan(p[row + 5].0, p[row + 5].1 + 150, "\(p[row + 5])")
         XCTAssertEqual(p[row + 20].0, 120, accuracy: 2)
         XCTAssertGreaterThan(p[row + 35].2, p[row + 35].0 + 150, "\(p[row + 35])")
+    }
+
+    /// 夜景の街灯のような小さな白飛びも、印と同じ画素で数える（縮めてから数えると、周りとならされて「なし」になる）
+    func testSmallHighlightsAreCounted() throws {
+        let loaded = try photo(1200, 800) { x, y in x % 300 < 2 && y % 200 < 2 ? (255, 255, 255) : (40, 40, 60) }
+        let image = try XCTUnwrap(PhotoRenderer.shared.preview(PhotoRecipe(), loaded: loaded))
+        for marks in [false, true] {
+            let light = PhotoRenderer.light(of: image, marks: marks, counts: true), graph = try XCTUnwrap(light.graph)
+            XCTAssertEqual(graph.clipped.blown, 64.0 / (1200 * 800), accuracy: 1e-5)
+            XCTAssertEqual(graph.clipped.crushed, 0)
+            XCTAssertTrue(graph.spoken.contains(L("1%未満", "under 1%")))
+            let p = try pixels(light.image)[200 * 1200 + 300]
+            XCTAssertEqual(p.0 > p.1 + 150, marks, "\(p)")
+        }
     }
 
     /// 白い所を選ぶと、その色が灰色になる。押した所は切り抜きと上下の向きどおり

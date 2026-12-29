@@ -199,7 +199,9 @@ struct PhotoEditMorePanel: View {
                 Text(part.label)
                     .jpSystemFont(14, relativeTo: .subheadline)
                     .foregroundStyle(available ? WebTheme.foreground : WebTheme.faint)
-                    .lineLimit(1)
+                    .multilineTextAlignment(.leading)
+                    // 大きい文字では折り返す（「トーンカーブ」が途中で切れない）
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, JPSpace.gutter)

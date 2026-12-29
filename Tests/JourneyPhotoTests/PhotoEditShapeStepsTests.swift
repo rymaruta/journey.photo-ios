@@ -42,7 +42,7 @@ final class PhotoEditShapeStepsTests: XCTestCase {
         }
     }
 
-    /// 枠はどの向きにも、これ以上大きくできない（置き場所をずらしても入らない）
+    /// 枠はほぼ一番大きい（置き場所をずらしても、2% 大きい枠は入らない）
     func testTheFrameIsTheLargest() {
         for g in [PhotoGeometry(vertical: 0.5), PhotoGeometry(straighten: 6, vertical: -0.7, horizontal: 0.4), PhotoGeometry(horizontal: 1)] {
             let (w, h) = (1200.0, 900.0)
@@ -59,7 +59,38 @@ final class PhotoEditShapeStepsTests: XCTestCase {
             let scale = frame.width / w, x = frame.x + frame.width / 2, y = frame.y + frame.height / 2
             XCTAssertTrue(fits(x, y, scale), "\(g)")
             for dx in stride(from: -90.0, through: 90, by: 6) {
-                for dy in stride(from: -90.0, through: 90, by: 6) { XCTAssertFalse(fits(x + dx, y + dy, scale * 1.01), "\(g) \(dx) \(dy)") }
+                for dy in stride(from: -90.0, through: 90, by: 6) { XCTAssertFalse(fits(x + dx, y + dy, scale * 1.02), "\(g) \(dx) \(dy)") }
+            }
+        }
+    }
+
+    /// 遠近のつまみを動かすと、枠の置き場所も大きさも滑らかに動く。0 をまたいでも跳ばない（傾きを直してある写真でも）
+    func testTheFrameDoesNotJump() {
+        for (w, h) in [(1200.0, 1600.0), (1600, 900), (1500, 1000)] {
+            for straighten in [0.0, 5, 10, -10, 20] {
+                for vertical in [true, false] {
+                    var last: (x: Double, y: Double, scale: Double)?
+                    for step in -30...30 {
+                        let amount = Double(step) / 100
+                        let p = PhotoPerspective.projection(vertical: vertical ? amount : 0, horizontal: vertical ? 0 : amount, longSide: max(w, h))
+                            .then(.rotation(-straighten * .pi / 180))
+                        let frame = PhotoPerspective.fitted(width: w, height: h, by: p), middle = p.apply(0, 0)
+                        // 写真の真ん中から見た、枠の真ん中
+                        let now = (x: (frame.x + frame.width / 2 - middle.x) / w, y: (frame.y + frame.height / 2 - middle.y) / h, scale: frame.width / w)
+                        if step == 0 {
+                            XCTAssertEqual(now.x, 0, accuracy: 1e-9)
+                            XCTAssertEqual(now.y, 0, accuracy: 1e-9)
+                            XCTAssertEqual(now.scale, PhotoGeometryPlan.straightenScale(width: w, height: h, degrees: straighten), accuracy: 1e-9)
+                        }
+                        if let last {
+                            let place = "\(w)×\(h) 傾き\(straighten) \(vertical ? "縦" : "横")\(step)"
+                            XCTAssertLessThan(abs(now.x - last.x), 0.0065, place)
+                            XCTAssertLessThan(abs(now.y - last.y), 0.0065, place)
+                            XCTAssertLessThan(abs(now.scale - last.scale), 0.01, place)
+                        }
+                        last = now
+                    }
+                }
             }
         }
     }
@@ -326,6 +357,13 @@ final class PhotoEditShapeStepsTests: XCTestCase {
         s.drag(.grainSize, slider: 40)
         s.endDrag()
         XCTAssertEqual(s.pasteableParts, [.light], "絵を変えない「粒の大きさ」だけでは「効果」を選べない")
+        // フィルム「夜汽車」は粒子と周辺光量を持つので、同じ「粒の大きさ」が絵を変える
+        var film = PhotoEditScreen(original: PhotoRecipe(preset: .init(id: "night-train")))
+        film.openMore(.paste)
+        XCTAssertEqual(film.pasteableParts, [.color])
+        film.drag(.grainSize, slider: 100)
+        film.endDrag()
+        XCTAssertEqual(film.pasteableParts, [.color, .effects])
         s.dragCurve(point: 2, y: 0.7)
         s.endDrag()
         XCTAssertEqual(s.chosenPasteParts, [.light], "トーンカーブは自分で選ぶ")

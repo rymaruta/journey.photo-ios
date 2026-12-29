@@ -28,7 +28,7 @@ enum LookSpread {
         }
 
         /// この分け方に入るつまみ（札に並ぶ行。細かい所も）
-        private var adjustments: [PhotoEditScreen.Adjustment] {
+        fileprivate var adjustments: [PhotoEditScreen.Adjustment] {
             let tab: PhotoEditScreen.Tab
             switch self {
             case .light: tab = .adjust
@@ -82,13 +82,14 @@ enum LookSpread {
         return next.sanitized
     }
 
-    /// このレシピで直してある部分
+    /// このレシピで直してある部分。「粒の大きさ」のように親の効き方だけを変える項目は、フィルムが持つ粒子に
+    /// 効くこともあるので、フィルムも足した見た目で見る（`PhotoEditScreen.hasDetailedChanges` と同じ条件）
     static func changedParts(in recipe: PhotoRecipe) -> Set<Part> {
-        let source = recipe.sanitized
+        let source = recipe.sanitized, look = PhotoRecipePlan.resolve(source)
         return Set(Part.allCases.filter { part in
             var only = PhotoRecipe()
             part.copy(from: source, to: &only)
-            return !only.isIdentity
+            return !only.isIdentity || part.adjustments.contains { $0.isChanged(in: source) && $0.matters(in: look) }
         })
     }
 

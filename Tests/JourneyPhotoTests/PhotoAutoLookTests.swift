@@ -40,12 +40,12 @@ final class PhotoAutoLookTests: XCTestCase {
     /// 真っ黒に画素が集まる写真でも、ほかの柱がつぶれない
     func testColumnsAreNotFlattenedByTheEnds() throws {
         let stats = try XCTUnwrap(PhotoLightStats(rgba: flat(0, 0, 0, count: 9000) + flat(0.5, 0.5, 0.5, count: 100)))
-        let columns = stats.graph(columns: 32).red
+        let columns = stats.graph(clipped: .init(), columns: 32).red
         XCTAssertEqual(columns.count, 32)
         XCTAssertEqual(columns[0], 1)
         XCTAssertEqual(columns[15], 1, "真ん中の山が見えない")
         XCTAssertTrue(columns.allSatisfy { (0...1).contains($0) })
-        XCTAssertEqual(try XCTUnwrap(PhotoLightStats(rgba: flat(0, 0, 0, count: 5))).graph(columns: 8).blue, [1, 0, 0, 0, 0, 0, 0, 0])
+        XCTAssertEqual(try XCTUnwrap(PhotoLightStats(rgba: flat(0, 0, 0, count: 5))).graph(clipped: .init(), columns: 8).blue, [1, 0, 0, 0, 0, 0, 0, 0])
     }
 
     // MARK: - おまかせ

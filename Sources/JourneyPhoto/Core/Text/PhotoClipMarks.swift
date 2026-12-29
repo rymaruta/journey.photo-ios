@@ -24,15 +24,28 @@ enum PhotoClipMarks {
         return high >= full && min(r, g, b) >= whiteFloor ? .blown : nil
     }
 
-    /// 隙間なく並んだ RGBA を塗り替える。ほぼ透明の画素は触らない（`DominantColor.alphaFloor`）
-    static func paint(_ rgba: inout [UInt8]) {
+    /// 白く飛んだ所と黒くつぶれた所の割合（0…1）
+    struct Share: Equatable, Sendable {
+        var blown = 0.0
+        var crushed = 0.0
+    }
+
+    /// 隙間なく並んだ RGBA の割合を数える。`paints` なら、その画素を塗り替えもする。
+    /// ほぼ透明の画素は数えず、触らない（`DominantColor.alphaFloor`）。
+    /// **割合は塗るのと同じ画素で数える**（縮めた絵で数えると、小さな白飛びが周りとならされて「なし」になる）
+    static func scan(_ rgba: inout [UInt8], paints: Bool) -> Share {
+        var blown = 0, crushed = 0, count = 0
         rgba.withUnsafeMutableBufferPointer { p in
             var i = 0
             while i + 3 < p.count {
                 defer { i += 4 }
-                guard p[i + 3] >= DominantColor.alphaFloor, let mark = mark(p[i], p[i + 1], p[i + 2]) else { continue }
-                (p[i], p[i + 1], p[i + 2]) = mark == .blown ? blownColor : crushedColor
+                guard p[i + 3] >= DominantColor.alphaFloor else { continue }
+                count += 1
+                guard let mark = mark(p[i], p[i + 1], p[i + 2]) else { continue }
+                if mark == .blown { blown += 1 } else { crushed += 1 }
+                if paints { (p[i], p[i + 1], p[i + 2]) = mark == .blown ? blownColor : crushedColor }
             }
         }
+        return count > 0 ? Share(blown: Double(blown) / Double(count), crushed: Double(crushed) / Double(count)) : Share()
     }
 }

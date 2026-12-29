@@ -86,6 +86,8 @@ struct PhotoColorWheelView: View {
         }
         .dynamicTypeSize(...PhotoEditView.typeLimit)
         .onChange(of: touching) { _, now in if !now { finish() } }
+        // 動かしている途中で板が閉じたら（ほかの指で「‹」や札を押した）、離したことにして1手にまとめる
+        .onDisappear(perform: finish)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(L("\(tone.label)の色", "\(tone.label) color"))
         .accessibilityValue(PhotoColorWheel.spoken(tint))

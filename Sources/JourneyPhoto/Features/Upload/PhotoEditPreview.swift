@@ -237,8 +237,8 @@ final class PhotoEditPreview: ObservableObject {
         Task { [weak self] in
             let drawn = await Task.detached(priority: .userInitiated) { () -> (UIImage, PhotoLightGraph?)? in
                 PhotoRenderer.shared.preview(job.recipe, loaded: box.loaded, tint: job.tint).map { image in
-                    (UIImage(cgImage: marks ? PhotoRenderer.markingClipped(image) ?? image : image),
-                     counts ? PhotoRenderer.lightStats(of: image)?.graph() : nil)
+                    let light = PhotoRenderer.light(of: image, marks: marks, counts: counts)
+                    return (UIImage(cgImage: light.image), light.graph)
                 }
             }.value
             guard let self else { return }

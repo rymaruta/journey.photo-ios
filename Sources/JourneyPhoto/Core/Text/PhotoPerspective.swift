@@ -77,46 +77,46 @@ enum PhotoPerspective {
         return p
     }
 
-    /// 変形した写真（真ん中が原点）の中に収まる、元と同じ縦横比の一番大きい枠。
+    /// 残す枠を、写真の真ん中から離すことの重さ。大きくすると真ん中に留まり、枠が小さくなる。
+    /// ふつうの縦横比の写真で、一番大きい枠より小さくなるのは最大で約4%（9割の場合は 0.2% 未満）
+    private static let centering = 1.0
+
+    /// 変形した写真（真ん中が原点）の中に収まる、元と同じ縦横比の枠。
     /// 強く直すと、手前に広がった分だけ元より大きくなることがある（呼ぶ側が全体を縮める）
     ///
-    /// 枠の大きさを決めると、枠の真ん中を置ける所は「四角形の4つの辺を枠の半分だけ内へ寄せたもの」になる。
-    /// 置ける所が残る一番大きい枠を二分して探し、残った所の真ん中に置く
+    /// **「一番大きい枠」だけで決めない。** 傾きだけを直した写真では、一番大きい枠を置ける所が1点ではなく線になり、
+    /// 遠近が 0 から 1 に変わっただけで、枠がその線の端へ跳んだ（傾き 10 度で高さの約4%）。
+    /// 枠の倍率から、写真の真ん中との離れの2乗を引いた値が一番大きい所に置く。こうすると置き場所は必ず1つに決まり、
+    /// つまみに付いて滑らかに動く。遠近が 0 なら、傾きだけのときの枠（`PhotoGeometryPlan.straightenScale`）と同じになる
     static func fitted(width: Double, height: Double, by p: Projection) -> PhotoGeometryPlan.Rect {
+        typealias Point = (x: Double, y: Double)
         let quad = [(-1.0, -1.0), (1, -1), (1, 1), (-1, 1)].map { p.apply($0.0 * width / 2, $0.1 * height / 2) }
-        func centers(_ scale: Double) -> [(x: Double, y: Double)] {
-            var area = quad
-            for k in quad.indices {
-                let from = quad[k], to = quad[(k + 1) % 4]
-                // 左回りの四角形なので、辺の左側が内
-                let nx = -(to.y - from.y), ny = to.x - from.x
-                let limit = nx * from.x + ny * from.y + scale * (abs(nx) * width + abs(ny) * height) / 2
-                area = clipped(area) { nx * $0.x + ny * $0.y - limit }
-            }
-            return area
+        let middle = p.apply(0, 0), unit = hypot(width, height)
+        // 辺ごとに、枠の真ん中を (x, y) に置いたときに入る倍率（at + x·s + y·t）。(x, y) は写真の真ん中からの離れ
+        let sides = quad.indices.map { k -> (at: Double, s: Double, t: Double) in
+            let from = quad[k], to = quad[(k + 1) % 4]
+            // 左回りの四角形なので、辺の左側が内
+            let nx = -(to.y - from.y), ny = to.x - from.x, half = (abs(nx) * width + abs(ny) * height) / 2
+            return ((nx * (middle.x - from.x) + ny * (middle.y - from.y)) / half, nx * unit / half, ny * unit / half)
         }
-        var low = 0.0, high = 4.0, best = centers(0)
-        for _ in 0..<46 {
-            let middle = (low + high) / 2, area = centers(middle)
-            if area.isEmpty { high = middle } else { (low, best) = (middle, area) }
-        }
-        let count = Double(max(best.count, 1))
-        let x = best.map(\.x).reduce(0, +) / count, y = best.map(\.y).reduce(0, +) / count
-        return .init(x: x - width * low / 2, y: y - height * low / 2, width: width * low, height: height * low)
-    }
-
-    /// 多角形のうち、`side` が 0 以上の側だけを残す
-    private static func clipped(_ polygon: [(x: Double, y: Double)],
-                                _ side: ((x: Double, y: Double)) -> Double) -> [(x: Double, y: Double)] {
-        var out: [(x: Double, y: Double)] = []
-        for k in polygon.indices {
-            let from = polygon[k], to = polygon[(k + 1) % polygon.count], a = side(from), b = side(to)
-            if a >= 0 { out.append(from) }
-            if (a >= 0) != (b >= 0) {
-                let t = a / (a - b)
-                out.append((from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t))
+        func scale(_ c: Point) -> Double { sides.map { $0.at + $0.s * c.x + $0.t * c.y }.min() ?? 0 }
+        // 一番よい所で枠に当たる辺は1つか2つか3つ。その全部の組を試せば、必ず中に答えがある
+        var spots = sides.map { Point($0.s / (2 * centering), $0.t / (2 * centering)) }
+        for i in sides.indices {
+            for j in sides.indices.dropFirst(i + 1) {
+                let a = (s: sides[i].s - sides[j].s, t: sides[i].t - sides[j].t, at: sides[j].at - sides[i].at)
+                let move = (a.at - a.s * spots[i].x - a.t * spots[i].y) / (a.s * a.s + a.t * a.t)
+                spots.append((spots[i].x + a.s * move, spots[i].y + a.t * move))
+                for k in sides.indices.dropFirst(j + 1) {
+                    let b = (s: sides[i].s - sides[k].s, t: sides[i].t - sides[k].t, at: sides[k].at - sides[i].at)
+                    let det = a.s * b.t - a.t * b.s
+                    if abs(det) > 1e-12 { spots.append(((a.at * b.t - a.t * b.at) / det, (a.s * b.at - a.at * b.s) / det)) }
+                }
             }
         }
-        return out
+        func score(_ c: Point) -> Double { scale(c) - centering * (c.x * c.x + c.y * c.y) }
+        let best = spots.max { score($0) < score($1) } ?? (0, 0), size = scale(best)
+        return .init(x: middle.x + best.x * unit - width * size / 2, y: middle.y + best.y * unit - height * size / 2,
+                     width: width * size, height: height * size)
     }
 }

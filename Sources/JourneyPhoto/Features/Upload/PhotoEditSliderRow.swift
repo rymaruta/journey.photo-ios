@@ -128,8 +128,10 @@ struct PhotoEditSliderRow: View {
     /// 行のうち、押すと働く所
     private var zones: PhotoEditRowZones {
         let stacked = typeSize.isAccessibilitySize
+        // 大きい文字の段では、数字の当たりを出ている字の幅まで（「0」のときに、名前の横の印まで取らない）
+        let digits = stacked ? min(4, Double(valueText.count)) : 4
         return PhotoEditRowZones(titleWidth: details == nil ? 0 : Double(JPSpace.gutter + titleWidth),
-                                 valueWidth: allowsNumbers ? Double(max(Self.valueWidth, titleSize * 2.9) + JPSpace.gutter + 8) : 0,
+                                 valueWidth: allowsNumbers ? Double(max(Self.valueWidth, titleSize * CGFloat(digits) * 0.725) + JPSpace.gutter + 8) : 0,
                                  height: stacked ? Double(titleSize * 1.6 + 12) : nil)
     }
 
