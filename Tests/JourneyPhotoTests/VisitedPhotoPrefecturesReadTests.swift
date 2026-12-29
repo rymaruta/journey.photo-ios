@@ -88,6 +88,25 @@ final class VisitedPhotoPrefecturesReadTests: XCTestCase {
         XCTAssertEqual(place.prefectures(for: "u"), ["長野県", "香川県"])
     }
 
+    /// 🔴 索引が遅く、文字だけでは1県も分からないときは、「0 / 47」を先に出さずに待つ
+    func testSlowIndexDoesNotShowZeroFirst() async throws {
+        let place = VisitedPhotoPrefectures()
+        let spot = try JSONDecoder.api.decode(OfficialSpot.self, from: Data(
+            #"{"spotId":"sp_1","slug":"s","name":"高屋神社","stage":"published","region":{"prefecture":"香川県"}}"#.utf8))
+        let bySpot = try JSONDecoder.api.decode(Photo.self, from: Data(#"{"id":"b","src":"/uploads/b.jpg","spotId":"sp_1"}"#.utf8))
+        var shownWhileWaiting = false
+        await place.read([bySpot], for: "u", patience: 0.05, current: { "u" }, index: {
+            // 先に出す計算（画面の処理の外）が終わるまで見張る
+            for _ in 0..<50 where !shownWhileWaiting {
+                try? await Task.sleep(nanoseconds: 10_000_000)
+                shownWhileWaiting = place.hasRead(for: "u")
+            }
+            return [spot]
+        })
+        XCTAssertFalse(shownWhileWaiting, "0県と出てから増える")
+        XCTAssertEqual(place.prefectures(for: "u"), ["香川県"])
+    }
+
     /// 「AI に頼む」を続けて2回押しても、メニューが閉じるのを待っている間は開こうとしない
     func testAskWaitsForTheMenuToClose() {
         XCTAssertEqual(AskOpening.next(menuShown: true, pending: false, presenting: true), .closeMenuFirst)

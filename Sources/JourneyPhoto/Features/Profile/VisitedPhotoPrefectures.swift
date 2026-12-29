@@ -47,13 +47,14 @@ final class VisitedPhotoPrefectures: ObservableObject {
     /// 計算は画面の処理の外で。取り消された・読んでいる間に人が替わった回は書かない（今までの数が残る）
     ///
     /// 索引が `patience` 秒で届かなければ、撮影地の文字だけの数を先に出し、届いたら出し直す（電波が弱い初回に骨組みの
-    /// まま待たせない）。もう数が出ている人は、少ない数に戻さずに待つ
+    /// まま待たせない）。もう数が出ている人は、少ない数に戻さずに待つ。文字だけで1県も出ないときは先に出さない
+    /// （「0 / 47」と出てから増える。索引が決まれば0県でも書く）
     func read(_ photos: [Photo], for reader: String?, patience: TimeInterval = VisitedPhotoPrefectures.indexPatience,
               current: @MainActor () -> String?, index: @escaping @MainActor @Sendable () async -> [OfficialSpot]?) async {
         let running = Running<[OfficialSpot]?>(task: Task { await index() })
         defer { running.task.cancel() }
         if await running.result(within: patience) == nil, !hasRead(for: reader) {
-            await write(photos, spots: [], for: reader, current: current)
+            await write(photos, spots: [], for: reader, current: current, skipsEmpty: !photos.isEmpty)
         }
         guard !Task.isCancelled else { return }
         let spots = try? await running.task.valueReleasingOnCancel()
@@ -63,10 +64,11 @@ final class VisitedPhotoPrefectures: ObservableObject {
     /// 索引を待つ秒数
     nonisolated static let indexPatience: TimeInterval = 5
 
-    private func write(_ photos: [Photo], spots: [OfficialSpot], for reader: String?, current: @MainActor () -> String?) async {
+    private func write(_ photos: [Photo], spots: [OfficialSpot], for reader: String?, current: @MainActor () -> String?,
+                       skipsEmpty: Bool = false) async {
         guard !Task.isCancelled, reader == current() else { return }
         let found = await OffMain.run { Self.resolve(photos, spots: spots) }
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, !(skipsEmpty && found.isEmpty) else { return }
         update(found, readBy: reader, current: current())
     }
 
