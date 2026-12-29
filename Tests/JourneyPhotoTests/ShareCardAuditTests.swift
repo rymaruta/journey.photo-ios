@@ -66,17 +66,20 @@ final class ShareCardAuditTests: XCTestCase {
 
     // MARK: - 写真
 
-    static func photo(_ kind: String) -> Data {
-        let size: CGSize
+    static func photoSize(_ kind: String) -> CGSize {
         switch kind {
-        case "パノラマ": size = CGSize(width: 4000, height: 1000)
-        case "縦長": size = CGSize(width: 1000, height: 2400)
+        case "パノラマ": return CGSize(width: 4000, height: 1000)
+        case "縦長": return CGSize(width: 1000, height: 2400)
         // 雑誌の型の全面に敷く形を試す写真（2026-11-18・切れる量 8% 以下になる比）
-        case "白4:5", "空4:5": size = CGSize(width: 1080, height: 1350)
-        case "白1:1": size = CGSize(width: 1200, height: 1200)
-        case "空9:16": size = CGSize(width: 1080, height: 1920)
-        default: size = CGSize(width: 1600, height: 1200)
+        case "白4:5", "空4:5": return CGSize(width: 1080, height: 1350)
+        case "白1:1": return CGSize(width: 1200, height: 1200)
+        case "空9:16": return CGSize(width: 1080, height: 1920)
+        default: return CGSize(width: 1600, height: 1200)
         }
+    }
+
+    static func photo(_ kind: String) -> Data {
+        let size = photoSize(kind)
         // 倍率は 1（2026-12-17 判断・札 #879）。`UIGraphicsImageRenderer(size:)` だけだと画面の倍率 3 で作り、
         // パノラマが 12000×3000（3600 万画素）になる。1 本で 26 回読み込む上に 3 本を同時に流すので、重く、メモリも食う
         return UIGraphicsImageRenderer(size: size, format: .unitScale).jpegData(withCompressionQuality: 0.95) { context in
@@ -308,9 +311,15 @@ final class ShareCardAuditTests: XCTestCase {
 
     /// 見出しとみなす字の大きさと、見出しの明暗の比の下限。主役の字は WCAG の AAA（7:1）までくっきりさせる
     static let headlineFontSize: CGFloat = 48
-    static func minimumHeadlineContrast(_ style: R.Style) -> Double {
-        // 雑誌の題は、写真を暗くしすぎないよう 5.5:1（2026-12-29 owner 承認の寸法）。ほかの型は一色の地の上
-        style == .magazine ? MagazineCard.headlineContrast : 7
+    /// 字の明暗の比の下限（字の大きさごと）。
+    /// 雑誌は余白の形で 5.5:1（題）と 4.5:1、**全面の形だけ 3:1**（2026-12-29）。全面の形は写真の上に字を置くので、
+    /// 白い空の写真で 4.5:1 まで暗くすると写真が沈む。暗がりは owner が見て承認した形を優先し、足すのは 3:1 までにした
+    /// （`MagazineCard.shades`）。ほかの型は一色の地の上なので 7:1（見出し）と 4.5:1 のまま
+    static func minimumContrast(_ style: R.Style, _ ratio: R.Ratio, photo: String, headline: Bool) -> Double {
+        guard style == .magazine else { return headline ? 7 : ShareCardSafeArea.minimumTextContrast }
+        let size = photoSize(photo)
+        let full = MagazineCard.isFullBleed(aspect: size.width / size.height, in: .post(ratio))
+        return MagazineCard.requiredContrast(fontSize: headline ? headlineFontSize : 1, full: full)
     }
 
     static func percent(_ value: CGFloat) -> String { String(format: "%.2f%%", Double(value * 100)) }
@@ -383,10 +392,10 @@ final class ShareCardAuditTests: XCTestCase {
                     if m.unsafePixels > 0 {
                         failures.append("\(label): 安全域の外に部品 \(m.unsafePixels)px（端からの距離 \(edgeText)）")
                     }
-                    if m.minTextContrast < ShareCardSafeArea.minimumTextContrast {
+                    if m.minTextContrast < Self.minimumContrast(style, ratio, photo: photoName, headline: false) {
                         failures.append("\(label): 字の明暗の比 \(String(format: "%.2f", m.minTextContrast))（\(m.minTextItem.prefix(16))）")
                     }
-                    if m.minHeadlineContrast < Self.minimumHeadlineContrast(style) {
+                    if m.minHeadlineContrast < Self.minimumContrast(style, ratio, photo: photoName, headline: true) {
                         failures.append("\(label): 見出しの明暗の比 \(String(format: "%.2f", m.minHeadlineContrast))（\(m.minHeadlineItem.prefix(16))）")
                     }
                     if m.minMapContrast < ShareCardSafeArea.minimumGraphicContrast {

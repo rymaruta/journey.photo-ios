@@ -124,7 +124,7 @@ App Store Connect に入れる文面。**2026-11-15 に 1.1.91 で書き、2026-
 – 対応する iPhone では、題や説明やタグの候補を端末の AI が出します。これに写真は送りません
 – 投稿する前に、写真の詳細、ホーム、マイページでの見え方をプレビューできます
 – 投稿したあとも色を編集でき、編集中は元の写真と見比べられます。下書きはいくつでも残せます
-– 投稿したら、すぐ SNS に載せられるカード。額装、フィルム、縦書きなどの形から選べます
+– 投稿したら、すぐ SNS に載せられるカード。プリント、フィルム、雑誌などの形から選べます
 – 見せたい写真は、プロフィールの先頭にピン留め
 – 写真ファイルに埋め込まれた位置情報は端末の中で取り除いてから送り、撮影地は約1kmに丸めて保存します
 
@@ -210,7 +210,7 @@ SHOOT AND POST
 - On-device AI suggests a title and tags where supported. Preview your post before you share it
 - Edit colors after posting and keep drafts
 - Tag who you went with. Names show only after they approve
-- Share cards (Mat, Film, Vertical and more) right after posting
+- Share cards (Print, Film, Magazine and more) right after posting
 - Photo location data is removed on your device; places are rounded to about 1 km
 
 STORIES

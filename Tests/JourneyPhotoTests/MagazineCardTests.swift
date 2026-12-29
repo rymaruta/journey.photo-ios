@@ -200,7 +200,7 @@ final class MagazineCardTests: XCTestCase {
         return (M.shades(grid, layout: layout, head: head.metrics, lines: lines, in: frame), lines, frame)
     }
 
-    /// どんな明るさの写真でも、暗がりと影を入れた地の上で、字の1本ずつが守る比に届く
+    /// どんな明るさの写真でも、暗がりと影を入れた地の上で、字の1本ずつが 3:1 に届く
     func testShadeKeepsEveryLineReadable() {
         for luminance in [0.0, 0.1, 0.25, 0.4, 0.6, 0.8, 1.0] {
             for edge in [M.Edge.top, .bottom] {
@@ -212,10 +212,40 @@ final class MagazineCardTests: XCTestCase {
                         let ground = M.darkened(luminance, by: alphas + [M.Shadow.cover(fontSize: item.line.size)])
                         return M.contrast(ink: item.ink, background: ground)
                     }.min() ?? 0
-                    XCTAssertGreaterThanOrEqual(ratio, M.requiredContrast(fontSize: item.line.size),
+                    XCTAssertGreaterThanOrEqual(ratio, M.requiredContrast(fontSize: item.line.size, full: true),
                                                 "\(luminance) \(edge) \(item.line.text) \(ratio) \(shades)")
                 }
-                XCTAssertTrue(shades.allSatisfy { $0.strength <= 0.8 }, "\(shades)")
+                XCTAssertTrue(shades.allSatisfy { $0.strength <= 1 }, "\(shades)")
+            }
+        }
+    }
+
+    /// ふつうの明るい空（相対輝度 0.2〜0.5）では、暗がりは決めた形（濃さ 要る濃さ × 1.18・長さ 1.9 倍）と完全に同じ。
+    /// 長さはどの明るさでも 1.9 倍のまま。足し始める明るさをログに出す
+    func testShadeKeepsTheChosenShapeUpToHalfLuminance() throws {
+        for ratio in [SignatureShareCardRenderer.Ratio.portrait, .story, .square] {
+            for edge in [M.Edge.top, .bottom] {
+                let frame = M.Frame.post(ratio), texts = M.texts(for: Self.credit()), measure = ShareCardPlanTests.measure
+                let head = M.headTexts(texts, full: true, in: frame, measure: measure)
+                let layout = M.layout(aspect: frame.aspect, in: frame, head: head.metrics, edge: edge)
+                let lines = M.lines(texts, head: head, layout: layout, measure: measure)
+                let bottom = layout.titleTop + head.metrics.height
+                var rows: [String] = []
+                for percent in stride(from: 20, through: 100, by: 5) {
+                    let luminance = Double(percent) / 100
+                    let grid = M.LumaGrid(values: [Double](repeating: luminance, count: 64 * 64),
+                                          photo: CGRect(x: 0, y: 0, width: 1080, height: frame.height))
+                    let shades = M.shades(grid, layout: layout, head: head.metrics, lines: lines, in: frame)
+                    let shade = try XCTUnwrap(shades.first { $0.edge == edge })
+                    let area = CGRect(x: 72, y: edge == .top ? frame.textTop : layout.titleTop, width: 936, height: 100)
+                    let chosen = min(0.8, M.Shade.need(grid, in: area, contrast: 5.5) * 1.18)
+                    let label = "\(ratio) \(edge) \(luminance)"
+                    XCTAssertEqual(shade.reach, (edge == .top ? bottom : frame.height - layout.titleTop) * 1.9, accuracy: 0.001, label)
+                    XCTAssertGreaterThanOrEqual(shade.strength, chosen, label)
+                    if percent <= 50 { XCTAssertEqual(shade.strength, chosen, "決めた形より濃い \(label)") }
+                    rows.append("\(luminance):" + String(format: "%.3f→%.3f", chosen, shade.strength))
+                }
+                print("measured [magazine-shade] \(ratio) \(edge) \(rows.joined(separator: " "))")
             }
         }
     }
@@ -245,22 +275,17 @@ final class MagazineCardTests: XCTestCase {
         }
     }
 
-    /// 余白の地に重ねる黒: 暗い写真は 32% のまま、明るいほど濃く、60% まで。どの明るさでも、いちばん薄い灰まで読める
-    func testBackdropDimsUntilTheTextIsReadable() {
+    /// 余白の地に重ねる黒: 暗い写真は 32% のまま、明るいほど濃く、60% まで。白い字が 5.5:1 になる所で止める
+    func testBackdropDimsUntilWhiteTextIsReadable() {
         XCTAssertEqual(M.Backdrop.dim(brightest: 0), 0.32, accuracy: 0.0001)
         XCTAssertEqual(M.Backdrop.dim(brightest: 0.25), 0.32, accuracy: 0.0001)
-        XCTAssertEqual(M.Backdrop.dim(brightest: 1), 0.60, accuracy: 0.0001)
-        var last = 0.0
+        XCTAssertEqual(M.Backdrop.dim(brightest: 1), 0.59, accuracy: 0.0001)
         for step in 0...20 {
             let luminance = Double(step) / 20, dim = M.Backdrop.dim(brightest: luminance)
-            XCTAssertGreaterThanOrEqual(dim, last)
-            last = dim
-            let ground = M.darkened(luminance, by: dim)
-            XCTAssertGreaterThanOrEqual(M.contrast(ink: M.Ink.text, background: ground), 5.5, "\(luminance)")
-            for ink in [M.Ink.vol, M.Ink.date, M.Ink.exif] {
-                XCTAssertGreaterThanOrEqual(M.contrast(ink: ink, background: M.darkened(ground, by: M.Shadow.cover(fontSize: 33))), 4.5,
-                                            "\(luminance) \(ink)")
-            }
+            func contrast(_ alpha: Double) -> Double { M.contrast(ink: 1, background: M.darkened(luminance, by: alpha)) }
+            XCTAssertGreaterThanOrEqual(contrast(dim), 5.5, "\(luminance)")
+            // 1% 薄ければ届かない（必要な分より濃くしない）
+            if dim > 0.32 { XCTAssertLessThan(contrast(dim - 0.01), 5.5, "\(luminance)") }
         }
     }
 
@@ -533,9 +558,10 @@ final class MagazineCardTests: XCTestCase {
     // MARK: - 字の読みやすさ
 
     func testRequiredContrastAndInks() {
-        // 題と番号は 5.5:1、ほかは 4.5:1
-        XCTAssertEqual(M.requiredContrast(fontSize: 60), 5.5)
-        XCTAssertEqual(M.requiredContrast(fontSize: 36), 4.5)
+        // 余白の形: 題と番号は 5.5:1、ほかは 4.5:1。全面の形は 3:1
+        XCTAssertEqual(M.requiredContrast(fontSize: 60, full: false), 5.5)
+        XCTAssertEqual(M.requiredContrast(fontSize: 36, full: false), 4.5)
+        XCTAssertEqual([60, 36].map { M.requiredContrast(fontSize: $0, full: true) }, [3, 3])
         XCTAssertEqual([M.Ink.vol, M.Ink.date, M.Ink.exif], [230.0 / 255, 224.0 / 255, 214.0 / 255])
         // 影は2枚
         XCTAssertEqual(M.Shadow.layers.map(\.sigma), [3, 10])
@@ -733,7 +759,7 @@ final class MagazineCardRenderTests: XCTestCase {
             item.color.getRed(&gray, green: &green, blue: &blue, alpha: &alpha)
             let ratio = M.contrast(ink: Double(gray), background: best)
             print("measured [magazine-contrast] \(item.text) size=\(item.fontSize) ratio=\(String(format: "%.2f", ratio))")
-            XCTAssertGreaterThanOrEqual(ratio, M.requiredContrast(fontSize: item.fontSize), item.text)
+            XCTAssertGreaterThanOrEqual(ratio, M.requiredContrast(fontSize: item.fontSize, full: true), item.text)
         }
     }
 }

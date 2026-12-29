@@ -6,7 +6,7 @@ import Foundation
 ///   （写真の外に置けるときだけ）。副題・座標・2列は出さない（2026-11-18 owner「文字多すぎて、写真が見えない」）
 /// - **写真は切らない。** 全面に敷くのは切れる量が 8% 以下のときだけ（題は上か下の静かな端。
 ///   字の側から黒をなだらかに敷く・`Shade`）。それ以外は写真を切らずに置き、余白はその写真をぼかして埋め、字はすべて余白に置く（写真の上に字を載せない）
-/// - 字の明暗の比は 4.5:1 以上（題と番号は 5.5:1・`requiredContrast`）。届くまで地を暗くし、字には薄い影を2枚だけ置く
+/// - 字の下は、白い字が 5.5:1 になるまで地を暗くし、字には薄い影を2枚だけ置く（守る比は `requiredContrast`）
 ///
 /// ストーリー（`TravelStory.Kind.magazine`・1080×1920）と投稿（`SignatureShareCardRenderer.Style.magazine`・4:5・1:1・9:16）の両方で使う。
 /// 寸法・置き方・字の中身はここに1か所（Linux の `swift test` で見張る）。描くのは `MagazineCardRenderer`（UIKit）。
@@ -109,7 +109,7 @@ enum MagazineCard {
     }
 
     /// 余白の地（ぼかした写真）。覆う大きさの 1.15 倍。黒 32% を重ねて写真と分け、
-    /// 明るい写真では字が読めるまで 1% ずつ濃くする（60% まで）
+    /// 明るい写真では白い字が 5.5:1 になるまで 1% ずつ濃くする（60% まで）
     enum Backdrop {
         static let overscan: CGFloat = 1.15
         static let dimRange: ClosedRange<Double> = 0.32...0.60
@@ -120,14 +120,11 @@ enum MagazineCard {
         static let sigmaFraction: CGFloat = 0.03
         static let workScale: CGFloat = 0.25
 
-        /// 重ねる黒の濃さ。`brightest` はぼかした写真のいちばん明るい所（相対輝度）。
-        /// その上で白い字が 5.5:1、いちばん薄い灰（撮影の値）が影を入れて 4.5:1 になるまで
+        /// 重ねる黒の濃さ。`brightest` はぼかした写真のいちばん明るい所（相対輝度）。その上で白い字が 5.5:1 になるまで
         static func dim(brightest: Double) -> Double {
             for percent in Int((dimRange.lowerBound * 100).rounded())..<Int((dimRange.upperBound * 100).rounded()) {
                 let alpha = Double(percent) / 100
-                if MagazineCard.contrast(ink: Ink.text, background: darkened(brightest, by: alpha)) >= headlineContrast,
-                   MagazineCard.contrast(ink: Ink.exif, background: darkened(brightest, by: [alpha, Shadow.cover(fontSize: Exif.size)]))
-                    >= ShareCardSafeArea.minimumTextContrast * contrastMargin { return alpha }
+                if MagazineCard.contrast(ink: Ink.text, background: darkened(brightest, by: alpha)) >= headlineContrast { return alpha }
             }
             return dimRange.upperBound
         }
@@ -147,18 +144,19 @@ enum MagazineCard {
 
     /// 見出しとみなす字の大きさ（点検 `ShareCardAuditTests.headlineFontSize` と同じ 48）
     static let headlineSize: CGFloat = 48
-    /// 題と番号の、守る明暗の比（2026-12-29 owner 承認の寸法。大きい字の WCAG AAA は 4.5:1）
+    /// 白い字が地の上で狙う明暗の比（2026-12-29 owner 承認の寸法。大きい字の WCAG AAA は 4.5:1）
     static let headlineContrast: Double = 5.5
     /// 上の帯を暗くするときに狙う比
     static let bandContrast: Double = 7
+    /// 全面の形で、暗がりを足してでも守る比の下限（`shades`）
+    static let fullBleedMinimumContrast: Double = 3
 
-    /// 守る明暗の比。題と Vol. の番号は 5.5:1、ほかは 4.5:1
-    static func requiredContrast(fontSize: CGFloat) -> Double {
-        fontSize >= headlineSize ? headlineContrast : ShareCardSafeArea.minimumTextContrast
+    /// 守る明暗の比。余白の形は、題と Vol. の番号 5.5:1、ほか 4.5:1。
+    /// 全面の形は 3:1——暗がりは決めた形（owner が見て承認した絵）を優先し、明るい空でも写真を暗くしすぎない
+    static func requiredContrast(fontSize: CGFloat, full: Bool) -> Double {
+        if full { return fullBleedMinimumContrast }
+        return fontSize >= headlineSize ? headlineContrast : ShareCardSafeArea.minimumTextContrast
     }
-
-    /// 狙う比の余り（5%）。書き出しの JPEG を読み直すと、圧縮のにじみの分だけ比が少し下がる
-    static let contrastMargin: Double = 1.05
 
     /// 相対輝度 `luminance` の所に、黒を `alphas` の順に重ねたあとの相対輝度（黒は sRGB の値の上で重なるので、2.2 乗で近づける）
     static func darkened(_ luminance: Double, by alphas: [Double]) -> Double {
@@ -404,7 +402,7 @@ enum MagazineCard {
         static let maximumNeed = 0.62
         static let boost = 1.18
         static let maximumStrength = 0.8
-        static let lengths: ClosedRange<CGFloat> = 1.9...4
+        static let length: CGFloat = 1.9
 
         /// `rect` の明るい所の上で白い字が `contrast` になる濃さ
         static func need(_ grid: LumaGrid, in rect: CGRect, contrast: Double) -> Double {
@@ -418,9 +416,10 @@ enum MagazineCard {
 
     /// 全面の形の暗がり。題の側（題と撮影地の行）と、題が下なら上の帯の側にも敷く。要らない暗い写真では空。
     ///
-    /// **2026-12-29 判断:** 決めた形（濃さ × 1.18・長さ 1.9 倍）のままだと、白い写真では日付の行が 2.4:1 まで下がった
-    /// （帯は字の下の方ほど薄いため）。字の1本ずつの所で守る比に届くかを見て、届かないときだけ、濃さ（0.8 まで）、
-    /// 長さ（4 倍まで）の順に足す。ふつうの明るさの写真では決めた形のまま
+    /// 決めた形は、濃さ「要る濃さ × 1.18（0.8 まで）」・長さ「字の所の 1.9 倍」。
+    /// **2026-12-29:** 帯は字の下の方ほど薄いので、白い写真では日付の行が約 2.2:1 まで下がる。字の1本でも 3:1 に届かないとき
+    /// だけ、届くまで濃さを足す（長さは変えない。白に近い写真では 0.8 を超える）。一様な地で測ると、足し始めるのは
+    /// 相対輝度 0.52 あたり（題が上のとき。下なら 0.84 あたり）からで、0.5 までは決めた形と同じ（`MagazineCardTests.testShadeKeepsTheChosenShapeUpToHalfLuminance`）
     static func shades(_ grid: LumaGrid, layout: Layout, head: Head, lines: [Line], in frame: Frame) -> [Shade] {
         guard layout.full, let titleEdge = layout.edge else { return [] }
         let top = frame.textTop, headBottom = layout.titleTop + head.height
@@ -428,8 +427,7 @@ enum MagazineCard {
             let need = Shade.need(grid, in: area, contrast: contrast)
             let span = edge == .top ? area.maxY : frame.height - area.minY
             var strength = need > 0.02 ? min(Shade.maximumStrength, need * Shade.boost) : 0
-            var length = Shade.lengths.lowerBound
-            func made() -> Shade { Shade(edge: edge, strength: strength, reach: span * length) }
+            func made() -> Shade { Shade(edge: edge, strength: strength, reach: span * Shade.length) }
             func readable() -> Bool {
                 let shade = made()
                 return lines.allSatisfy { item in
@@ -438,18 +436,10 @@ enum MagazineCard {
                     let ground = darkened(grid.bright(in: item.line.box.insetBy(dx: -9, dy: -4)),
                                           by: [shade.alpha(distance: far), Shadow.cover(fontSize: item.line.size)])
                     return MagazineCard.contrast(ink: item.ink, background: ground)
-                        >= requiredContrast(fontSize: item.line.size) * contrastMargin
+                        >= requiredContrast(fontSize: item.line.size, full: true)
                 }
             }
-            while !readable() {
-                if strength < Shade.maximumStrength {
-                    strength = min(Shade.maximumStrength, strength + 0.02)
-                } else if length < Shade.lengths.upperBound {
-                    length = min(Shade.lengths.upperBound, length + 0.1)
-                } else {
-                    break
-                }
-            }
+            while strength < 1, !readable() { strength = min(1, strength + 0.02) }
             return strength > 0.02 ? made() : nil
         }
         let band = lines.filter { $0.part == .band }, title = lines.filter { $0.part != .band }
