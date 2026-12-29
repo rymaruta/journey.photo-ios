@@ -37,6 +37,8 @@ struct GroupConversationView: View {
     @ObservedObject private var router = NotificationRouter.shared
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
+    /// 開いている間の読み直しの輪
+    @State private var polling = ChatPolling()
 
     enum Phase: Equatable { case loading, loaded, failed, unavailable }
 
@@ -62,13 +64,12 @@ struct GroupConversationView: View {
     /// いちばん下の近くにいるか（`DMBottomFollow`）と、離れて読んでいる間に届いた通があるか（`DMNewMessagesButton`）
     @State private var follow = DMBottomFollow()
     @State private var hasNew = false
-    @State private var showDetail = false
+    @State private var detail: PageBox<GroupDetailPage>?
     @State private var confirmingForget = false
-    @State private var profileTarget: String?
+    @State private var profile: PageBox<PersonPage>?
     @State private var reportTarget: ReportTarget?
     @State private var blockTarget: BlockTarget?
-    @State private var openedPhoto: Photo?
-    @State private var openedPhotoIsPublic = true
+    @State private var openedPhoto: PageBox<ConversationPhotoPage>?
     @State private var openingPhoto = false
     @State private var shownNotice: GroupConversationNotice?
     /// 上の「会話 | 写真」。写真の側の中身は札を替えても残す（`GroupAlbumModel`）
@@ -104,9 +105,6 @@ struct GroupConversationView: View {
     private var visible: [DMMessage] {
         let blocked = hidden.blockedUserIds
         return log.messages.filter { $0.groupEvent != nil || !blocked.contains($0.from) }
-    }
-    private var photoIsOpen: Binding<Bool> {
-        Binding(get: { openedPhoto != nil }, set: { if !$0 { openedPhoto = nil } })
     }
 
     // **画面は段に分け、段の頭を型の境目（`viewTypeBoundary`）で切る**（札 #1068。写真の詳細と同じ形）。
@@ -185,21 +183,9 @@ struct GroupConversationView: View {
     private var chatDestinations: some View {
         chatPage
         .viewTypeBoundary()
-        .navigationDestination(isPresented: $showDetail) {
-            GroupDetailView(groupId: groupId, seed: membership, info: shownInfo, names: names,
-                            onChange: { changed in
-                                membership = changed
-                                info = changed.group
-                                Task { await load(quiet: true) }
-                            },
-                            onLeft: left)
-        }
-        .navigationDestination(item: $profileTarget) { userId in
-            UserProfileView(userId: userId)
-        }
-        .navigationDestination(isPresented: photoIsOpen) {
-            if let openedPhoto { PhotoDetailView(photo: openedPhoto, fromPublicFeed: openedPhotoIsPublic) }
-        }
+        .boxedDestination(item: $detail, input: detailInput)
+        .boxedDestination(item: $profile)
+        .boxedDestination(item: $openedPhoto)
         .sheet(item: $reportTarget) { target in
             ReportSheet(photoId: "", ownerId: target.authorId, group: target.report)
         }
@@ -294,7 +280,7 @@ struct GroupConversationView: View {
 
     /// 重ねた顔 34・名前 17・人数 12（押すと詳しい画面）。1対1の見出し（顔 32・名前 17・@ユーザー名 12）と同じ並び
     private var header: some View {
-        Button { if phase == .loaded && !removed { showDetail = true } } label: {
+        Button { if phase == .loaded && !removed { openDetail() } } label: {
             HStack(spacing: JPSpace.xs) {
                 GroupFaces(faces: shownInfo?.faces ?? [], size: GroupLook.headerFaces)
                 VStack(alignment: .leading, spacing: 0) {
@@ -320,7 +306,7 @@ struct GroupConversationView: View {
     }
 
     private var infoButton: some View {
-        Button { showDetail = true } label: {
+        Button { openDetail() } label: {
             Image(systemName: "info.circle").webToolbarIcon().appHeaderHitArea()
         }
         .accessibilityLabel(L("グループの詳しい画面", "Group details"))
@@ -434,7 +420,7 @@ struct GroupConversationView: View {
             HStack(alignment: .bottom, spacing: GroupLook.senderGap) {
                 if row.showsSender {
                     // 見た目は 28、当たりは 44（外へ 8 ずつ広げ、並びの幅は 28 のまま）
-                    Button { profileTarget = message.from } label: {
+                    Button { profile = .opening(PersonPage(userId: message.from), over: profile) } label: {
                         DMAvatar(userId: message.from, name: names[message.from], size: GroupLook.senderAvatar)
                             .frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)
                             .contentShape(Rectangle())
@@ -649,10 +635,8 @@ struct GroupConversationView: View {
     }
 
     private func poll() async {
-        guard scenePhase == .active else { return }
-        while !Task.isCancelled {
-            try? await Task.sleep(for: GroupRules.pollInterval)
-            guard !Task.isCancelled, phase == .loaded, !connectivity.isOffline, !log.isSending else { continue }
+        await polling.run(foreground: scenePhase == .active, every: GroupRules.pollInterval) { _ in
+            guard DMOpenRules.refreshesNow(loaded: phase == .loaded, offline: connectivity.isOffline), !log.isSending else { return }
             await load(quiet: true, withDetail: false)
         }
     }
@@ -747,14 +731,28 @@ struct GroupConversationView: View {
 
     // MARK: - 操作
 
+    /// グループの画面（名前、メンバー、知らせ）に渡す中身
+    private var detailInput: GroupDetailPage.Input {
+        GroupDetailPage.Input(seed: membership, info: shownInfo, names: names,
+                              onChange: Uncompared { changed in
+                                  membership = changed
+                                  info = changed.group
+                                  Task { await load(quiet: true) }
+                              },
+                              onLeft: Uncompared(left))
+    }
+
+    private func openDetail() {
+        detail = .opening(GroupDetailPage(groupId: groupId), over: detail, with: detailInput)
+    }
+
     private func openPhoto(_ quote: DMPhotoQuote) async {
         guard !openingPhoto else { return }
         openingPhoto = true
         defer { openingPhoto = false }
         let outcome = await DMPhotoOpen.find(quote, environment: environment, me: auth.userId)
         if case let .found(photo, isPublic) = outcome {
-            openedPhotoIsPublic = isPublic
-            openedPhoto = photo
+            openedPhoto = PageBox(ConversationPhotoPage(photo: photo, fromPublicFeed: isPublic))
         } else {
             actionError = outcome.message
         }
@@ -787,7 +785,7 @@ struct GroupConversationView: View {
     private func left() {
         store.applyGroups { $0.removing(groupId) }
         outbox.removeAll(on: place)
-        showDetail = false
+        detail = nil
         if let onLeft { onLeft() } else { dismiss() }
     }
 }

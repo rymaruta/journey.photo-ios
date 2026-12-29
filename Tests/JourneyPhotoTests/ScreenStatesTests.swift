@@ -338,6 +338,11 @@ final class ScreenStatesTests: XCTestCase {
         XCTAssertNotEqual(mine.message, theirs.message)
         XCTAssertNotEqual(mine.actionTitle, theirs.actionTitle)
         XCTAssertEqual(mine.actionIdentifier, "userProfile.emptyPost")
+        // 下の札へ移っても見えないシートの中では、押しても何も起きないボタンを出さない
+        for empty in [mine, theirs] {
+            XCTAssertEqual(empty.offeredAction(reachable: true), empty.actionTitle)
+            XCTAssertNil(empty.offeredAction(reachable: false))
+        }
         XCTAssertEqual(theirs.actionIdentifier, "userProfile.emptyFindOthers")
     }
 

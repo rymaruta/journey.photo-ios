@@ -178,6 +178,7 @@ final class PhotoDetailViewModel: ObservableObject {
             commentLikeMarks = [:]
             // 前の人の「送れなかった」を次の人の欄に出さない（2026-10-21）
             commentPostError = nil
+            unconfirmed = nil
             commentErrors = [:]
             // 前の人のフォロー中を、次の人の候補に出さない
             comment.picks = []
@@ -491,6 +492,30 @@ final class PhotoDetailViewModel: ObservableObject {
         }
     }
 
+    /// 送れたか分からないコメント（返事だけが届かなかったかもしれない回）
+    private struct UnconfirmedComment {
+        let photoId: String
+        let text: String
+        let replyTo: String?
+        /// 送る前に、もう知っていたコメント（同じ文を前にも書いていた回と取り違えない）
+        let known: Set<String>
+        let sentAt: Date
+
+        /// 端末とサーバーの時計のずれの見込み
+        private static let clockSlack: TimeInterval = 5 * 60
+
+        /// 読み直した一覧にある、この1件
+        func arrived(in comments: [PhotoComment], by me: String?) -> PhotoComment? {
+            comments.first { comment in
+                comment.uid == me && comment.text == text && comment.replyTo?.id == replyTo && !known.contains(comment.id)
+                    && (comment.t.flatMap(ServerDate.parse).map { $0 > sentAt.addingTimeInterval(-Self.clockSlack) } ?? true)
+            }
+        }
+    }
+    /// **同じ文を送り直す前に、もう届いていないかを確かめる**（2026-12-28。サーバーは送り直しを見分けないので、返事だけが
+    /// 落ちた回に押し直すと、同じコメントが2件付き、持ち主へ知らせも2回届いていた）
+    private var unconfirmed: UnconfirmedComment?
+
     func postComment() async { _ = await submitComment() }
 
     /// 欄の文を送る。**送れたら、サーバーが返したコメント**（送らなかった・送れなかった回は nil）
@@ -517,9 +542,21 @@ final class PhotoDetailViewModel: ObservableObject {
         // 呼んだ人も押した時点で掴む（本文から消した人は呼ばない）
         let picks = CommentMentions.restored(self.comment.picks, in: text, comments: comments, owner: owner,
                                              following: self.comment.following, me: userId)
+        let resent = unconfirmed.flatMap { $0.photoId == id && $0.text == text && $0.replyTo == target ? $0 : nil }
+        let sending = resent ?? UnconfirmedComment(photoId: id, text: text, replyTo: target,
+                                                   known: Set((comments + (postedComments[id] ?? [])).map(\.id)), sentAt: now())
         do {
-            let comment = try await social.postComment(photoId: id, text: text, replyTo: target,
+            let comment: PhotoComment
+            // 確かめられなかった回（まだ電波が悪い）は送らない。2件付くよりも、もう一度押してもらう
+            if resent != nil,
+               let arrived = sending.arrived(in: try await social.comments(photoId: id, signedIn: true).items, by: userId) {
+                comment = arrived
+                if let target { SettledComments.add([target], for: arrived.uid) }
+            } else {
+                comment = try await social.postComment(photoId: id, text: text, replyTo: target,
                                                        mentions: picks.map(\.uid))
+            }
+            unconfirmed = nil
             // 送った先の1枚に控える（隣へ送った後に届いても、戻ったときに出す）
             postedComments[id, default: []].append(comment)
             // 送れた文は忘れる（隣へ送った後でも、戻ったときに送った文を欄に戻さない）
@@ -546,6 +583,7 @@ final class PhotoDetailViewModel: ObservableObject {
             if waitingReplyId == target { waitingReplyId = nil }
             return comment
         } catch {
+            unconfirmed = NameFieldRetry.mayHaveSucceeded(error) ? sending : nil
             // **送った先の1枚でも失敗は出す。** 送れなかった文は欄と `TypingDrafts` に残る（送れたときだけ忘れる・
             // 隣へ送っていても、戻ったら `show` が欄に戻す）が、黙ると「入った」と思われる。
             // **隣へ送った後の失敗は、その1枚の欄に出さない**（いま見ている1枚の欄の上に出ると、

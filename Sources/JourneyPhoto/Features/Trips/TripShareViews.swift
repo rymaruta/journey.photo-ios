@@ -293,6 +293,8 @@ struct TripChatPane: View {
     @State private var blockTarget: BlockTarget?
     @State private var blockError: String?
     @Environment(\.scenePhase) private var scenePhase
+    /// 開いている間の読み直しの輪
+    @State private var polling = ChatPolling()
     /// 会話の幅（吹き出しの最大幅を決める）
     @State private var threadWidth: CGFloat = 0
 
@@ -377,13 +379,11 @@ struct TripChatPane: View {
         .modifier(TripChatOpenMark(conversationId: TripShareText.conversationId(planId: planId)) {
             await reload(quiet: true)
         })
-        // 開いている間は 15 秒ごとに読み直す（プッシュが届かない端末でも会話が進む）
-        .task(id: planId) {
-            await reload()
-            while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 15_000_000_000)
-                if Task.isCancelled { break }
-                if scenePhase == .active, !connectivity.isOffline { await reload(quiet: true) }
+        // 開いている間は 15 秒ごとと、前面に戻ったときに読み直す（プッシュが届かない端末でも会話が進む）
+        .task(id: planId) { await reload() }
+        .task(id: DMOpenRules.pollTaskKey(conversationId: planId, foreground: scenePhase == .active)) {
+            await polling.run(foreground: scenePhase == .active, every: GroupRules.pollInterval) { _ in
+                if !connectivity.isOffline { await reload(quiet: true) }
             }
         }
     }

@@ -1,10 +1,23 @@
 import SwiftUI
 
-/// サイトのリンクを引き当てた先（積む口は `Hashable` を求める）
-enum SiteLinkTarget: Hashable {
+/// サイトのリンクを引き当てた先
+enum SiteLinkTarget: Equatable {
     case spot(RequestedSpot)
     case photo(LinkedPhoto)
     case person(String)
+}
+
+/// サイトのリンクから開いた写真（札 #545 の第2段・2026-12-16）
+struct LinkedPhoto: Equatable {
+    let photo: Photo
+    let fromPublicFeed: Bool
+}
+
+/// 開く観光スポットの頁（サイトのリンク、見頃のお知らせ・2026-11-15 札 #618）
+struct RequestedSpot: Equatable {
+    let spot: OfficialSpot
+    /// 「近くの観光スポット」を引く索引（`OfficialSpotView.spots`）
+    let spots: [OfficialSpot]
 }
 
 /// 引き当てた結果。開けないときは、画面に出す一言を持つ
@@ -79,7 +92,7 @@ struct ConversationLinks: ViewModifier {
     @EnvironmentObject private var auth: AuthStore
     @EnvironmentObject private var hidden: ModerationStore
     @EnvironmentObject private var connectivity: Connectivity
-    @State private var target: SiteLinkTarget?
+    @State private var opened: PageBox<SiteLinkPage>?
     /// 引き当てている間（続けて押しても1つだけ開く）
     @State private var opening: Task<Void, Never>?
 
@@ -97,10 +110,7 @@ struct ConversationLinks: ViewModifier {
                         .accessibilityLabel(L("読み込み中", "Loading"))
                 }
             }
-            .navigationDestination(item: $target) { target in
-                destination(target)
-                    .id(target)
-            }
+            .boxedDestination(item: $opened, input: .init())
             // 引き当てている間に会話から離れたら、戻った先に勝手に積まない
             .onDisappear {
                 opening?.cancel()
@@ -117,23 +127,11 @@ struct ConversationLinks: ViewModifier {
             guard !Task.isCancelled else { return }
             opening = nil
             switch found {
-            // 自分の頁ならマイページへ（人の頁の形で自分を出さない・`GalleryView.openLinkedPerson` と同じ）
+            // 自分の頁ならマイページへ（人の頁の形で自分を出さない・`GalleryView.openSiteLink` と同じ）
             case .target(.person(let userId)) where userId == auth.userId: TabRouter.shared.openMyPage()
-            case .target(let hit): target = hit
+            case .target(let hit): opened = PageBox(target: SiteLinkPage(target: hit, peerId: peerId), input: .init())
             case .gone(let text), .failed(let text): notice = text
             }
-        }
-    }
-
-    @ViewBuilder
-    private func destination(_ target: SiteLinkTarget) -> some View {
-        switch target {
-        case .spot(let opened):
-            OfficialSpotView(spot: opened.spot, spots: opened.spots, photos: [], photosKnown: false)
-        case .photo(let opened):
-            PhotoDetailView(photo: opened.photo, fromPublicFeed: opened.fromPublicFeed, fromConversationPeer: peerId)
-        case .person(let userId):
-            UserProfileView(userId: userId, fromConversation: userId == peerId)
         }
     }
 }

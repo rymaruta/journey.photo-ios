@@ -101,7 +101,7 @@ final class AppEnvironment: ObservableObject {
         self.profiles = ProfileService(api: api)
         // 見本の通信では本体も端末の中の答え手へ（`UploadService.app`・ふだんは背景の転送）
         self.uploads = UploadService.app(api: api)
-        self.social = SocialService(api: api)
+        self.social = SocialService(api: api, followChanged: { await gallery.expireRestricted() })
         self.saves = SaveService(api: api)
         self.savedSpots = SavedSpotService(api: api)
         self.dayWords = DayWordsService(api: api)

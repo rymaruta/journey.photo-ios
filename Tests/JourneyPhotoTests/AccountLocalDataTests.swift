@@ -90,6 +90,7 @@ final class AccountLocalDataTests: XCTestCase {
             VisitedPrefectureStore(defaults: defaults).save(visited, for: id)
             defaults.set(true, forKey: "photo-gallery-push-enabled.\(id)")
             defaults.set(true, forKey: "photo-gallery-push-unregister-pending.\(id)")
+            defaults.set(true, forKey: "photo-gallery-push-wants-when-allowed.\(id)")
             PendingVerificationStore(defaults: defaults).remember(email: "\(id)@example.test", username: "uuid-\(id)")
         }
 
@@ -124,6 +125,8 @@ final class AccountLocalDataTests: XCTestCase {
                            "通知の設定: \(says)", file: file, line: line)
             XCTAssertEqual(defaults.object(forKey: "photo-gallery-push-unregister-pending.\(id)") != nil, present,
                            "通知の外し損ねの印: \(says)", file: file, line: line)
+            XCTAssertEqual(defaults.object(forKey: "photo-gallery-push-wants-when-allowed.\(id)") != nil, present,
+                           "許可されたら通知を受け取る印: \(says)", file: file, line: line)
             XCTAssertEqual(PendingVerificationStore(defaults: defaults).username(for: "\(id)@example.test") != nil,
                            present, "登録の確認の控え: \(says)", file: file, line: line)
         }

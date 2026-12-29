@@ -247,7 +247,7 @@ final class GroupDMTests: XCTestCase {
     }
 
     /// 2026-11-21（バグ調べ）: 作った直後の会話は、作ったときの答えの名前を最初から見出しに出す（前は読み終えるまで「グループ」）
-    func testCreatedGroupOpensWithItsName() throws {
+    @MainActor func testCreatedGroupOpensWithItsName() async throws {
         let info = GroupInfo(groupId: "gnew", name: nil, displayName: "けん、みお", faces: [GroupFace(id: "ken", name: "けん")], memberCount: 3)
         let ready = GroupReady(change: GroupChange(detail: .member(GroupMembership(group: info, isOwner: true, muted: false,
                                                                                     membersMax: 30, members: [], invited: [])),
@@ -256,11 +256,14 @@ final class GroupDMTests: XCTestCase {
         XCTAssertEqual(open.groupId, "gnew")
         XCTAssertEqual(open.seed, info, "作ったときの見出しを渡していない")
         XCTAssertEqual(open.notice, ready.notice)
-        for path in ["Features/Messages/DMInboxView.swift", "Features/Messages/DMConversationView.swift"] {
-            let view = try AppSources.text("Sources/JourneyPhoto/" + path)
-            XCTAssertTrue(view.contains("GroupOpen.created(ready)"), path)
-            XCTAssertTrue(view.contains("GroupConversationView(groupId: open.groupId, seed: open.seed"), path)
-        }
+        // 受信箱も1対1の会話も、同じ `DMRoutePage` で開く
+        var left = false
+        let view = DMRoutePage(route: .group(open), me: "me", onLeft: Uncompared { left = true }).groupView(open)
+        XCTAssertEqual(view.groupId, "gnew")
+        XCTAssertEqual(view.seed, info, "読む前の見出しを会話に渡していない")
+        XCTAssertEqual(view.notice, ready.notice)
+        view.onLeft?()
+        XCTAssertTrue(left)
     }
 
     func testRowsShowSenderOnceAndTimeAtTheEnd() throws {
@@ -494,7 +497,7 @@ final class GroupDMTests: XCTestCase {
     func testReviewWiring() throws {
         XCTAssertEqual(GroupLook.senderAvatar + GroupLook.senderHitSlack * 2, WebTheme.minTapTarget)
         let view = try AppSources.text("Sources/JourneyPhoto/Features/Messages/GroupConversationView.swift")
-        let face = slice(view, from: "Button { profileTarget = message.from } label: {", to: ".accessibilityLabel(")
+        let face = slice(view, from: "Button { profile = .opening(PersonPage(userId: message.from), over: profile) } label: {", to: ".accessibilityLabel(")
         XCTAssertTrue(face.contains(".frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)"), "顔の当たりが 28 のまま")
         XCTAssertTrue(face.contains(".padding(-GroupLook.senderHitSlack)"), "当たりを広げた分で並びがずれる")
         XCTAssertTrue(view.contains("menu: { theirMenu(message, name: name, text: nil) }"), "相手の写真の札から通報できない")

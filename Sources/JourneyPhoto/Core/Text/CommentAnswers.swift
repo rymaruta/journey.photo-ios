@@ -113,10 +113,10 @@ enum CommentAnswers {
         return result
     }
 
-    /// 自分の返信がそのコメントに付いているか。`text` を渡したら、その文の返信だけを見る
-    static func isAnswered(_ commentId: String, by me: String?, text: String? = nil, in comments: [PhotoComment]) -> Bool {
+    /// 自分の返信がそのコメントに付いているか
+    static func isAnswered(_ commentId: String, by me: String?, in comments: [PhotoComment]) -> Bool {
         guard let me else { return false }
-        return comments.contains { $0.uid == me && $0.replyTo?.id == commentId && (text == nil || $0.text == text) }
+        return comments.contains { $0.uid == me && $0.replyTo?.id == commentId }
     }
 
     /// 写真の高さ。ふだんは模型の 250。キーボードが出て狭いときは、下のコメントの文が見えるように縮める
