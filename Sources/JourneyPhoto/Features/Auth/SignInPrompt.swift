@@ -57,6 +57,8 @@ enum SignInPrompt {
     static var like: String { L("いいねするにはログインしてください", "Sign in to like photos") }
     static var save: String { L("保存するにはログインしてください", "Sign in to save photos") }
     static var comment: String { L("コメントするにはログインしてください", "Sign in to comment") }
+    /// マイページのタブを未ログインで開いたとき（2026-12-29。前は理由の無いログインの画面だけだった）
+    static var myPage: String { L("ログインすると、旅の記録を見られます", "Sign in to see your travel record") }
     /// 通知を押したがログインしていないときの知らせ（`RootView`）
     static var notifications: String { L("お知らせを見るにはログインしてください", "Sign in to see your notifications") }
 
@@ -71,6 +73,7 @@ enum SignInPrompt {
     static var storySignUp: String { L("登録すると、ストーリーを載せられます", "Sign up to post stories") }
     static var tripAddSignUp: String { L("登録すると、旅行プランに入れられます", "Sign up to add places to a trip") }
     static var albumsSignUp: String { L("登録すると、アルバムを使えます", "Sign up to use albums") }
+    static var myPageSignUp: String { L("登録すると、旅の写真と行った県が残ります", "Sign up to keep your trips and the places you've been") }
     /// どの操作でもないとき
     static var signUpGeneric: String {
         L("登録すると、写真を載せたり旅行プランを作ったりできます", "Sign up to post photos and plan trips.")

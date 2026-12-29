@@ -122,7 +122,7 @@ struct MyPageView: View {
                 // 確認が終わるまでログイン画面を出さない（ちらつきを作らない）
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if auth.userId == nil {
-                SignInView(reason: nil, signUpReason: nil)
+                SignInView(reason: SignInPrompt.myPage, signUpReason: SignInPrompt.myPageSignUp)
             } else {
                 content.viewTypeBoundary()
             }
@@ -1604,10 +1604,8 @@ struct MyPageView: View {
             if draftCount > 0 {
                 LazyVGrid(columns: columns, spacing: ProfileV2.gridSpacing) { draftsTile }
             }
-            EmptyState(title: L("まだ写真がありません", "No photos yet"), message: MyPageEmpty.postsMessage,
-                       actionTitle: MyPageEmpty.postTitle, actionIdentifier: "mypage.emptyPost") {
-                tabRouter.openPost(.photo)
-            }
+            MyPageEmptyPosts(deviceTrips: deviceTrips, onPost: { tabRouter.openPost(.photo) },
+                             onShowTrips: { self.tab = .trips })
         } else {
             let multiple = tabMemo.multiPhotoIds(model.photos)
             LazyVGrid(columns: columns, spacing: ProfileV2.gridSpacing) {
@@ -1811,7 +1809,13 @@ private struct MyPageTripsShelf: View {
         _ = await TripShelfList.makeBooks(input, memo: .mine)
     }
 
+    /// 棚に出す「旅が見つかりませんでした」。投稿した旅があれば棚が埋まっているので言わない
+    static func shownNotFound(_ store: DeviceTripShelfStore, hasTrips: Bool) -> DeviceTripNotFound? {
+        hasTrips || PreviewSession.hidesDeviceTrips || PreviewSession.showsShelfAsOthers ? nil : store.notFound
+    }
+
     var body: some View {
+        let notFound = Self.shownNotFound(deviceTrips, hasTrips: !trips.isEmpty)
         VStack(alignment: .leading, spacing: 20) {
             // 背表紙の棚と、旅が無いときの1行は `TripShelfList`（旅の側の部品）
             // 見本の `others` だけ、人の棚として開く（UI テストで人の一冊を撮る・Release では必ず自分の棚）
@@ -1819,11 +1823,11 @@ private struct MyPageTripsShelf: View {
             TripPlanShelfLoader(photos: photos) { upcoming in
                 TripShelfList(trips: trips, isPublic: isPublic, isMine: !PreviewSession.showsShelfAsOthers,
                               deviceBooks: Self.shownDeviceBooks(deviceTrips, posted: posted), deviceNames: deviceTrips.names,
-                              upcoming: upcoming, onNewTrip: onNewTrip, sharedMemo: .mine)
+                              deviceNotFound: notFound, upcoming: upcoming, onNewTrip: onNewTrip, sharedMemo: .mine)
             }
                 // 開いている一冊の表紙と見開き（`BookStageLayer`）を下の段より手前に描く
                 .zIndex(1)
-            DeviceTripSection(store: deviceTrips)
+            DeviceTripSection(store: deviceTrips, shelfOffersPhotos: notFound == .limited)
         }
     }
 }

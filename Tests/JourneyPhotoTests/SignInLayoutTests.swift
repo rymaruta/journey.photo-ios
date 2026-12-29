@@ -243,6 +243,16 @@ final class SignInLayoutTests: XCTestCase {
         XCTAssertEqual(SignInLayout.primaryOpacity(enabled: false, sending: false), 0.4)
     }
 
+    /// マイページのタブを未ログインで開いた人には、登録すると何が残るかを1行で言う（2026-12-29）。
+    /// 欄を詰める小さい画面でも切れないよう、幅320（1行に17字）の2行までに収める
+    func testMyPageTellsWhatAnAccountKeeps() {
+        XCTAssertEqual(SignInPrompt.myPageSignUp, L("登録すると、旅の写真と行った県が残ります",
+                                                    "Sign up to keep your trips and the places you've been"))
+        for text in [SignInPrompt.myPage, SignInPrompt.myPageSignUp] {
+            XCTAssertLessThanOrEqual(text.count, 34, text)
+        }
+    }
+
     /// 再設定では、上の「いいねするにはログインしてください」などの一言を出さない
     func testResetHidesReason() {
         XCTAssertEqual(SignInView.shownReason(mode: .signIn, signIn: "a", signUp: "b"), "a")

@@ -17,6 +17,8 @@ struct DeviceTripSection: View {
 
     @Environment(\.scenePhase) private var scenePhase
     @ObservedObject var store: DeviceTripShelfStore
+    /// 上の棚が「旅が見つかりませんでした」と「写真を追加で選ぶ」を出している（同じ口を2つ並べない）
+    var shelfOffersPhotos = false
 
     var body: some View {
         Group {
@@ -35,7 +37,8 @@ struct DeviceTripSection: View {
 
     @ViewBuilder
     private var status: some View {
-        if store.isScanning || store.status == .limited {
+        let showsLimitedBar = store.status == .limited && !shelfOffersPhotos
+        if store.isScanning || showsLimitedBar {
             VStack(alignment: .leading, spacing: JPSpace.xs) {
                 if store.isScanning {
                     HStack(spacing: JPSpace.xs) {
@@ -45,7 +48,7 @@ struct DeviceTripSection: View {
                             .foregroundStyle(WebTheme.text3)
                     }
                 }
-                if store.status == .limited { limitedBar }
+                if showsLimitedBar { limitedBar }
             }
             .padding(.horizontal, JPSpace.gutter)
         }
@@ -69,6 +72,24 @@ struct DeviceTripSection: View {
             .buttonStyle(.plain)
             .disabled(store.isPickingMore)
         }
+    }
+}
+
+/// 端末の写真を読み終えて旅が1つも無かったとき（棚の下。文は `DeviceTripNotFound`）
+struct DeviceTripNotFoundState: View {
+    let result: DeviceTripNotFound
+    @ObservedObject var store: DeviceTripShelfStore
+
+    var body: some View {
+        EmptyState(icon: nil, title: DeviceTripNotFound.title, message: result.message,
+                   actionTitle: result.actionTitle, actionIdentifier: "trips.notFoundNext") {
+            switch result.next {
+            case .addPhotos: Task { await store.addMorePhotos() }
+            case .post: TabRouter.shared.openPost(.photo)
+            }
+        }
+        .disabled(store.isPickingMore)
+        .padding(.horizontal, JPSpace.gutter)
     }
 }
 

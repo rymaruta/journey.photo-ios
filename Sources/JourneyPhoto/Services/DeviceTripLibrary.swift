@@ -344,6 +344,13 @@ final class DeviceTripShelfStore: ObservableObject {
     @Published private(set) var isScanning = false
     /// 一度でも読み終えた（「見つかりませんでした」を出してよい）
     @Published private(set) var hasCompleted = false
+    /// 読み終えて旅が1つも無かった理由（`DeviceTripNotFound.reason`）。旅があるとき、読み終える前は nil
+    @Published private(set) var emptyReason: DeviceTripNotFound?
+    /// 棚に出す「見つからなかった」。許可が無ければ言わない。一部だけ許可なら、それを先に言う
+    var notFound: DeviceTripNotFound? {
+        guard PhotoLibrary.canRead(status), trips.isEmpty, let emptyReason else { return nil }
+        return status == .limited ? .limited : emptyReason
+    }
     @Published private(set) var isPickingMore = false
     @Published private(set) var introDismissed: Bool
 
@@ -614,6 +621,7 @@ final class DeviceTripShelfStore: ObservableObject {
         names = [:]
         zones = [:]
         hasCompleted = false
+        emptyReason = nil
         isScanning = false
         didStart = false
         rerunRequested = false
@@ -685,6 +693,7 @@ final class DeviceTripShelfStore: ObservableObject {
             guard !Task.isCancelled, run == runId else { break }
             index = finished
             if finished.complete { hasCompleted = true }
+            await noteEmptyReason(finished, run: run)
             await resolveNames(run: run)
             // 裏へ回ったら続けて読まない（前面に戻ったときに読む）
             if rerunRequested, !isActive {
@@ -708,6 +717,17 @@ final class DeviceTripShelfStore: ObservableObject {
         names = index.names
         zones = index.zones
         if index.complete { hasCompleted = true }
+    }
+
+    /// 旅が0件で読み終えたら、理由を覚える（数えるのは主の糸の外）
+    private func noteEmptyReason(_ index: DeviceTrips.Index, run: Int) async {
+        var reason: DeviceTripNotFound?
+        if index.complete, trips.isEmpty {
+            let shots = index.shots
+            reason = await OffMain.run { DeviceTripNotFound.reason(in: shots) }
+        }
+        guard run == runId, reason != emptyReason else { return }
+        emptyReason = reason
     }
 
     /// 地名を**一冊につき1回**、1つずつ間を空けて引く（`DeviceTrips.toLookUp`）。
