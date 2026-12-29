@@ -4,7 +4,7 @@ import Foundation
 /// 場所ごとの見直し `TripAlbumDraft` に替えた）。ここに残るのは、どの旅を札に出すかと、端末の控え。
 ///
 /// **端末の中だけで済む。** 旅は端末の写真の一冊（`DeviceTripShelfStore`・サーバーに送らない）から探し、
-/// 「あとで」「この旅は出さない」も端末にだけ残す（`DevelopProgressStore`）。外へ出るのは最後の投稿だけ。
+/// 「あとで」「この旅は出さない」「投稿した」も端末にだけ残す（`DevelopProgressStore`）。外へ出るのは最後の投稿だけ。
 /// 識別子（`home.develop`・`DevelopTrips`・控えの鍵）は前のまま
 enum DevelopTrips {
 
@@ -19,8 +19,7 @@ enum DevelopTrips {
     /// 古い旅の札を後から出さない）。
     ///
     /// - `books`: 端末の写真の一冊の棚（`DeviceTripShelfStore.books`——**投稿した日がある旅はもう落ちている**）
-    /// - 終わった: 最後の旅先の写真の日（端末の暦）が今日より前。2026-11-12 判断: 旅の最中の札にしない
-    ///   ——同じ日のうちは、まだ撮るかもしれない
+    /// - 終わった: もう帰っている（`isBackHome`・2026-12-28）。旅の最中の札にしない
     /// - 終わってから `freshDays` 日以内
     /// - 札を閉じた旅（「この旅は出さない」・投稿した）は出さない（`closed`）
     /// - 端末が選ぶコマが2枚に届かない旅は出さない（一冊は2枚から・`LibraryTrips.canAddToTrips`）
@@ -41,9 +40,43 @@ enum DevelopTrips {
 
     /// 下書きとして出してよい旅か（上の 終わった・`freshDays` 日以内・閉じていない・2枚以上）
     private static func isDraft(_ trip: LibraryTrip, now: Date, closed: Set<String>, timeZone: TimeZone) -> Bool {
-        let since = daysSince(trip.end, now: now, timeZone: timeZone)
-        return since >= 1 && since <= freshDays && !closed.contains(trip.id)
+        isBackHome(trip, now: now, timeZone: timeZone)
+            && daysSince(trip.end, now: now, timeZone: timeZone) <= freshDays && !closed.contains(trip.id)
             && LibraryTrips.canAddToTrips(count: frames(of: trip).count)
+    }
+
+    /// 帰ったと見てよい、最後の旅先の写真からの時間（家の近くの写真が無いとき）。同じ日の夜と、日をまたいだあと
+    static let quietHoursTonight: Double = 5
+    static let quietHoursNextDay: Double = 16
+    /// 「今日の夜」の始まり（時）
+    static let eveningHour = 18
+
+    /// もう旅から帰っているか（2026-12-28 owner「帰った後にアップする」。前は帰った次の日まで札が出なかった）。
+    /// **旅の途中の人に「帰った」と言わない**のがいちばん大事なので、確かな順に見る:
+    ///
+    /// 1. 最後の旅先の写真のあとに、家の近くで撮った写真がある → 帰っている
+    /// 2. 帰り道に1枚も撮らなかった人は、旅先で撮らなくなってからの時間で決める
+    ///    - 同じ日: 18時を過ぎ、最後の写真から5時間。旅の途中の人は夕食や夜の街を撮るので、たいていここで外れる
+    ///    - 次の日から: 最後の写真から16時間。夜まで撮って宿で寝た翌朝には出さない（前は日が替わった瞬間に出ていた）
+    ///
+    /// 外れても、旅先で次の1枚を撮れば札は消える（`end` が動く）。日付のある旅行プランの最中は `isTravelling` が止める
+    static func isBackHome(_ trip: LibraryTrip, now: Date, timeZone: TimeZone = .current) -> Bool {
+        let quiet = now.timeIntervalSince(trip.end) / 3600
+        guard quiet >= 0 else { return false }
+        if trip.hasPhotoBackHome { return true }
+        guard daysSince(trip.end, now: now, timeZone: timeZone) == 0 else { return quiet >= quietHoursNextDay }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        return calendar.component(.hour, from: now) >= eveningHour && quiet >= quietHoursTonight
+    }
+
+    /// 日付のある旅行プランの最中で、まだ帰る日になっていないか（家の近くの写真があれば、早く帰ったと見る）。
+    /// `today` は端末の暦の `YYYY-MM-DD`
+    static func isTravelling(_ trip: LibraryTrip, plans: [TripPlan], today: String) -> Bool {
+        !trip.hasPhotoBackHome && plans.contains { plan in
+            guard let start = plan.startDate, let end = plan.endDate, !start.isEmpty else { return false }
+            return start <= today && today < end
+        }
     }
 
     /// `date` の日から `now` の日まで何日か（端末の暦の日で数える）
@@ -94,12 +127,15 @@ enum DevelopTrips {
 /// 旅の下書きの札の控え（端末の中だけ・サーバーに送らない）。
 /// 前の払う画面の控え（払った向き・表紙）も同じ鍵に入っているが、読むときは捨てる（使う欄だけ読む）
 struct DevelopProgress: Codable, Equatable {
-    /// 札を閉じた（「この旅は出さない」・投稿した）。**二度と出さない**
+    /// 札を閉じた（「この旅は出さない」・2回目の「あとで」）。**二度と出さない**
     var closed = false
     /// 最後に触った時刻（古い控えを消す）
     var updatedAt: Date
     /// 「あとで」を押した時刻（旅の下書きの札・`TripAlbumDraft.laterDays` 日のあいだ畳む・案3）。前の控えには無い
     var laterAt: Date?
+    /// 投稿した旅の、そのときの終わり（最後の旅先の写真の時刻）。ホームの札は出さない（残りの写真で急がせない）が、
+    /// 投稿の入口の「旅の下書き」には残りが並ぶ。旅先でさらに撮れば終わりが動き、札がまた出る（2026-12-28）
+    var postedEnd: Date?
 }
 
 /// 札の控えの置き場（`UserDefaults`・人ごと）。鍵は旅の id
@@ -160,18 +196,28 @@ final class DevelopProgressStore {
         defaults.removeObject(forKey: key(userId))
     }
 
-    /// 札を閉じる（「この旅は出さない」・投稿した）
+    /// 旅の写真が上がった（`postedEnd` の注記）。上がる前にやめた人には、札がそのまま残る
+    func markPosted(_ trip: LibraryTrip, for userId: String?, now: Date = Date()) {
+        var current = progress(trip.id, for: userId) ?? DevelopProgress(updatedAt: now)
+        current.postedEnd = trip.end
+        save(current, trip: trip.id, for: userId, now: now)
+    }
+
+    /// 札を閉じる（「この旅は出さない」）
     func close(_ tripId: String, for userId: String?, now: Date = Date()) {
         var current = progress(tripId, for: userId) ?? DevelopProgress(updatedAt: now)
         current.closed = true
         save(current, trip: tripId, for: userId, now: now)
     }
 
-    /// 札に出さない旅（閉じた旅と、「あとで」から `TripAlbumDraft.laterDays` 日たっていない旅・案3）
-    func hidden(for userId: String?, now: Date = Date()) -> Set<String> {
+    /// ホームの札に出さない旅（閉じた旅、「あとで」から `TripAlbumDraft.laterDays` 日たっていない旅、投稿した旅）。
+    /// `books` は今ある旅（投稿したあとに旅が伸びたかを見る）
+    func hidden(for userId: String?, books: [LibraryTrip] = [], now: Date = Date()) -> Set<String> {
         let window = Double(TripAlbumDraft.laterDays) * 86_400
+        let ends = Dictionary(books.map { ($0.id, $0.end) }, uniquingKeysWith: max)
         return Set(all(for: userId).filter { entry in
             entry.value.closed || entry.value.laterAt.map { now.timeIntervalSince($0) < window } == true
+                || entry.value.postedEnd.map { (ends[entry.key] ?? $0) <= $0 } == true
         }.map(\.key))
     }
 

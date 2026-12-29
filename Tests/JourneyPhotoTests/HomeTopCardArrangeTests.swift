@@ -122,9 +122,9 @@ final class HomeTopCardArrangeTests: XCTestCase {
             XCTAssertEqual(Set(HomeTopCard.priority(for: audience)), Set(HomeTopCard.order(for: audience)),
                            "\(audience) の選ぶ順と並べる順の種類がずれている")
         }
-        // 未ログインの1枚目は「撮影スポットを払う」、新しい人は2枚目（案の表）
+        // 未ログインの1枚目は「撮影スポットを払う」、新しい人は2枚目（案の表）。旅の下書きがある日だけ、その前に入る（2026-12-28）
         XCTAssertEqual(HomeTopCard.order(for: .guest).first, "spotSwipe")
-        XCTAssertEqual(Array(HomeTopCard.order(for: .newcomer).prefix(2)), ["theme", "spotSwipe"])
+        XCTAssertEqual(Array(HomeTopCard.order(for: .newcomer).prefix(3)), ["develop", "theme", "spotSwipe"])
     }
 
     /// 札が1枚しか当たらない日も空にしない
@@ -162,10 +162,10 @@ final class HomeTopCardArrangeTests: XCTestCase {
                                            .inSeason(spot: try! spot("s"), season: "autumn", guide: "")],
                                           audience: .regular)
         XCTAssertEqual(slots(regular).first, "develop", "常連の並びに現像前の旅が出ない")
-        // 旅の札はどれか1枚（一冊ができた日はそちらが先）
+        // 旅の札はどれか1枚。帰ってきたばかりの旅の下書きが先（2026-12-28。前は、前の旅の一冊を開くまで下書きが出なかった）
         let both = HomeTopCard.arrange([.bookReady(trip: TripBook.Trip(id: "t", place: "", start: Date(), end: Date(), photos: [])),
                                         develop, .theme], audience: .regular)
-        XCTAssertEqual(slots(both), ["bookReady", "theme"])
+        XCTAssertEqual(slots(both), ["develop", "theme"])
     }
 
     // MARK: - 画面がこの並びを使う

@@ -55,6 +55,9 @@ struct LibraryTrip: Identifiable, Equatable {
     /// もう投稿したコマの数（札 #710 の案2・`DeviceTrips.remaining`）。0 なら、まだ1枚も載せていない旅。
     /// 1 以上の旅は `shots` に**まだ載せていないコマだけ**を持つ
     var postedCount: Int = 0
+    /// 最後の旅先の写真のあとに、家の近く（50km 以内）で撮った写真がある＝もう帰っている。
+    /// 旅の下書きを帰った日のうちに出してよいかを決める（`DevelopTrips.isBackHome`）
+    var hasPhotoBackHome: Bool = false
 
     /// 位置のある写真（日時順）。位置の無い写真は**旅の写真かどうか確かでない**
     /// （同じ時間に家で撮った・ほかのアプリで保存した）ので、表紙・最初の選びに使わない
@@ -157,7 +160,8 @@ enum LibraryTrips {
     static func recut(_ trip: LibraryTrip, timeZone: TimeZone) -> LibraryTrip {
         LibraryTrip(id: trip.id, shots: trip.shots, start: trip.start, end: trip.end,
                     days: days(of: trip.shots, from: trip.start, calendar: makeCalendar(timeZone)),
-                    center: trip.center, timeZone: timeZone, zoneIsKnown: true)
+                    center: trip.center, timeZone: timeZone, zoneIsKnown: true,
+                    hasPhotoBackHome: trip.hasPhotoBackHome)
     }
 
     /// 分かった時間帯（鍵は `lookupKey`）で旅を切り直す。**旅の代表点の鍵を先に見て、
@@ -213,6 +217,9 @@ enum LibraryTrips {
 
         let awayIds = Set(away.map(\.id))
         let unlocated = shots.filter { $0.coords == nil }
+        // 見るのはいちばん新しい旅だけ（帰った日の札を出すのはその旅だけ）。旅先の写真は全部この旅の終わりより前なので、
+        // あとに位置のある写真があれば、それは家の近くで撮ったもの
+        let isBackHome = spans.last.map { last in located.contains { $0.date > last.end } } ?? false
 
         return spans.flatMap { span -> [LibraryTrip] in
             let located = away.filter { $0.date >= span.start && $0.date <= span.end }
@@ -241,7 +248,8 @@ enum LibraryTrips {
                 days: days(of: ordered, from: span.start, calendar: makeCalendar(zone)),
                 center: center,
                 timeZone: zone,
-                zoneIsKnown: timeZone != nil
+                zoneIsKnown: timeZone != nil,
+                hasPhotoBackHome: isBackHome && span.end == spans.last?.end
             )]
         }
     }
@@ -342,6 +350,7 @@ enum LibraryTrips {
                                days: days(of: shots, from: trip.start, calendar: makeCalendar(trip.timeZone)),
                                center: trip.center, timeZone: trip.timeZone, zoneIsKnown: trip.zoneIsKnown)
         kept.postedCount = postedCount
+        kept.hasPhotoBackHome = trip.hasPhotoBackHome
         return kept
     }
 
