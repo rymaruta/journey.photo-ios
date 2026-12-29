@@ -203,22 +203,43 @@ final class PhotoRenderer: Sendable {
         guard case .number(let amount)? = step.parameters["amount"],
               case .number(let size)? = step.parameters["size"],
               let noise = CIFilter(name: "CIRandomGenerator")?.outputImage,
-              let matrix = CIFilter(name: "CIColorMatrix"),
-              let add = CIFilter(name: "CIAdditionCompositing") else { return image }
-        let scaled = noise.transformed(by: CGAffineTransform(scaleX: CGFloat(size), y: CGFloat(size)))
-        // 赤の乱数（0…1）だけを使い、−amount/2…+amount/2 の灰色にする。足すだけなので透明度は 0
-        let gray = CIVector(x: CGFloat(amount), y: 0, z: 0, w: 0)
-        matrix.setValue(scaled, forKey: kCIInputImageKey)
-        matrix.setValue(gray, forKey: "inputRVector")
-        matrix.setValue(gray, forKey: "inputGVector")
-        matrix.setValue(gray, forKey: "inputBVector")
-        matrix.setValue(CIVector(x: 0, y: 0, z: 0, w: 0), forKey: "inputAVector")
-        matrix.setValue(CIVector(x: CGFloat(-amount / 2), y: CGFloat(-amount / 2), z: CGFloat(-amount / 2), w: 0),
-                        forKey: "inputBiasVector")
-        guard let grain = matrix.outputImage else { return image }
-        add.setValue(grain, forKey: kCIInputImageKey)
-        add.setValue(image, forKey: kCIInputBackgroundImageKey)
-        return add.outputImage ?? image
+              let blend = CIFilter(name: "CIBlendWithMask"),
+              // 粒の明るさ。**透明度の乱数を使う**——色の乱数は透明度で割り戻されるので、明るい方へ偏る
+              let mask = grayFromAlpha(noise.transformed(by: CGAffineTransform(scaleX: CGFloat(size), y: CGFloat(size)))),
+              // 足し引きは目で見た明るさの目盛りで。光の量の目盛りのままだと、暗い所だけざらざらになる
+              let toEye = CIFilter(name: "CILinearToSRGBToneCurve"),
+              let toLight = CIFilter(name: "CISRGBToneCurveToLinear") else { return image }
+        toEye.setValue(image, forKey: kCIInputImageKey)
+        guard let eye = toEye.outputImage,
+              let light = shifted(eye, by: amount / 2),
+              let dark = shifted(eye, by: -amount / 2) else { return image }
+        // 明るくした写真と暗くした写真を、乱数の割合で混ぜる ＝ 写真 ＋ amount × (乱数 − 0.5)。
+        // 2026-12-29: 前の「透明度 0 の灰色を足す」形は、透明度を掛け直されて粒が消える
+        blend.setValue(light, forKey: kCIInputImageKey)
+        blend.setValue(dark, forKey: kCIInputBackgroundImageKey)
+        blend.setValue(mask, forKey: "inputMaskImage")
+        toLight.setValue(blend.outputImage, forKey: kCIInputImageKey)
+        return toLight.outputImage?.cropped(to: image.extent) ?? image
+    }
+
+    /// 透明度をそのまま灰色の明るさにして、透明度は 1 にした絵
+    private static func grayFromAlpha(_ image: CIImage) -> CIImage? {
+        guard let filter = CIFilter(name: "CIColorMatrix") else { return nil }
+        filter.setValue(image, forKey: kCIInputImageKey)
+        for key in ["inputRVector", "inputGVector", "inputBVector"] {
+            filter.setValue(CIVector(x: 0, y: 0, z: 0, w: 1), forKey: key)
+        }
+        filter.setValue(CIVector(x: 0, y: 0, z: 0, w: 0), forKey: "inputAVector")
+        filter.setValue(CIVector(x: 0, y: 0, z: 0, w: 1), forKey: "inputBiasVector")
+        return filter.outputImage
+    }
+
+    /// 明るさを `by` だけ足した絵（透明度はそのまま）
+    private static func shifted(_ image: CIImage, by value: Double) -> CIImage? {
+        guard let filter = CIFilter(name: "CIColorMatrix") else { return nil }
+        filter.setValue(image, forKey: kCIInputImageKey)
+        filter.setValue(CIVector(x: CGFloat(value), y: CGFloat(value), z: CGFloat(value), w: 0), forKey: "inputBiasVector")
+        return filter.outputImage
     }
 
     // MARK: - プレビュー

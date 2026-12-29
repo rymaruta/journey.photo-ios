@@ -333,6 +333,28 @@ final class PhotoRendererExportTests: XCTestCase {
     }
 
     /// 色かぶりの向き: ＋でマゼンタ寄り（緑が減る）
+    /// 粒子は本当に見える。写真全体の明るさは変えない（灰色一面の写真に掛けて、画素のばらつきと平均を見る）
+    func testGrainShowsAndKeepsTheBrightness() throws {
+        let data = try makeJPEG(width: 400, height: 300, colorSpaceName: CGColorSpace.sRGB, gray: true)
+        let loaded = try XCTUnwrap(PhotoRenderer.load(data: data, maxPixelSize: 400))
+        func stats(_ recipe: PhotoRecipe) throws -> (mean: Double, spread: Double) {
+            let image = try XCTUnwrap(PhotoRenderer.shared.preview(recipe, loaded: loaded))
+            var pixels = [UInt8](repeating: 0, count: 400 * 300 * 4)
+            let space = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
+            let context = try XCTUnwrap(CGContext(data: &pixels, width: 400, height: 300, bitsPerComponent: 8, bytesPerRow: 1600,
+                                                  space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: 400, height: 300))
+            let values = stride(from: 0, to: pixels.count, by: 4).map { Double(pixels[$0]) / 255 }
+            let mean = values.reduce(0, +) / Double(values.count)
+            return (mean, (values.map { ($0 - mean) * ($0 - mean) }.reduce(0, +) / Double(values.count)).squareRoot())
+        }
+        let plain = try stats(PhotoRecipe()), grain = try stats(PhotoRecipe(grain: 1)), soft = try stats(PhotoRecipe(grain: 0.3))
+        XCTAssertLessThan(plain.spread, 0.005, "\(plain)")
+        XCTAssertGreaterThan(grain.spread, 0.012, "粒子が出ていない \(grain)")
+        XCTAssertLessThan(soft.spread, grain.spread, "弱い粒子の方が粗い \(soft) \(grain)")
+        XCTAssertEqual(grain.mean, plain.mean, accuracy: 0.02, "粒子で写真の明るさが変わる \(plain) \(grain)")
+    }
+
     func testTintDirection() throws {
         let gray = try makeJPEG(width: 64, height: 64, colorSpaceName: CGColorSpace.sRGB, gray: true)
         let loaded = try XCTUnwrap(PhotoRenderer.load(data: gray, maxPixelSize: 64))
