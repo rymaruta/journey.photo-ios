@@ -1,7 +1,7 @@
 import XCTest
 @testable import JourneyPhoto
 
-/// 共有カードのプリントとフィルムの寸法が、どの比でも安全域に収まること。
+/// 共有カードのプリントとフィルムの寸法の土台（字の置き場は `ShareCardPlanTests`）。
 /// 描いた画像の画素での点検は `ShareCardAuditTests`（Mac）
 final class ShareCardPrintFilmLayoutsTests: XCTestCase {
     typealias R = SignatureShareCardRenderer
@@ -25,17 +25,10 @@ final class ShareCardPrintFilmLayoutsTests: XCTestCase {
             let safe = ShareCardSafeArea.rect(ratio: ratio)
             XCTAssertGreaterThanOrEqual(P.contentLeft, safe.minX, "\(ratio)")
             XCTAssertLessThanOrEqual(P.contentRight, safe.maxX, "\(ratio)")
-            // 字は下から: 撮影地 → 市区町村 → 撮影者 → 撮影情報（撮影情報の行 20pt ≒ 24 が下端に収まる）
-            XCTAssertLessThan(layout.placeTop, layout.subPlaceTop, "\(ratio)")
-            XCTAssertLessThan(layout.subPlaceTop, layout.authorTop, "\(ratio)")
-            XCTAssertLessThan(layout.authorTop, layout.infoTop, "\(ratio)")
-            XCTAssertLessThanOrEqual(layout.infoTop + 24, layout.base + 0.001, "\(ratio)")
-            XCTAssertGreaterThanOrEqual(layout.placeTop, safe.minY, "\(ratio) 字が上の帯に入る")
             // 写真は上と左右のフチが同じ 72。高さは十分
             XCTAssertEqual(layout.photoRect.minX, 72)
             XCTAssertEqual(layout.photoRect.minY, 72)
             XCTAssertEqual(layout.photoRect.maxX, 1008)
-            XCTAssertEqual(layout.photoRect.maxY + 40, layout.placeTop)
             XCTAssertGreaterThan(layout.photoRect.height, 600, "\(ratio)")
         }
     }
@@ -44,19 +37,11 @@ final class ShareCardPrintFilmLayoutsTests: XCTestCase {
         typealias F = ShareCardMap.FilmLayout
         for ratio in Self.ratios {
             let layout = F(ratio: ratio)
-            let safe = ShareCardSafeArea.rect(ratio: ratio)
-            // フィルム → 撮影地 → 撮影値 → 機材 → 撮影者。撮影者の行（24pt ≒ 29）が下端に収まる
-            XCTAssertLessThan(layout.stripRect.maxY, layout.placeTop, "\(ratio)")
-            XCTAssertLessThan(layout.placeTop, layout.heroTop, "\(ratio)")
-            XCTAssertLessThan(layout.heroTop, layout.gearTop, "\(ratio)")
-            XCTAssertLessThan(layout.gearTop, layout.authorTop, "\(ratio)")
-            XCTAssertLessThanOrEqual(layout.authorTop + 29, safe.maxY, "\(ratio)")
-            XCTAssertGreaterThanOrEqual(layout.placeTop, safe.minY, "\(ratio)")
             // 写真は穴の列の内側。穴はフィルムの中
-            XCTAssertGreaterThan(layout.photoRect.height, 500, "\(ratio)")
+            XCTAssertGreaterThan(layout.photoRect(aspect: 1.5).height, 500, "\(ratio)")
             for hole in layout.holeRects {
                 XCTAssertTrue(layout.stripRect.contains(hole), "\(ratio) \(hole)")
-                XCTAssertFalse(hole.intersects(layout.photoRect), "\(ratio) \(hole)")
+                XCTAssertFalse(hole.intersects(layout.photoRect(aspect: 1.5)), "\(ratio) \(hole)")
             }
             XCTAssertEqual(layout.holeRects.count, 36)
         }

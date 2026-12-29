@@ -33,7 +33,7 @@ enum AgainPairRenderer {
         context.restoreGState()
         // 左下に年月（写真の上なので、黒の札に白の字）
         let attributes: [NSAttributedString.Key: Any] = [
-            .font: PhotoColorCardRenderer.sans(34, .semibold), .foregroundColor: UIColor.white,
+            .font: UIFont.monospacedDigitSystemFont(ofSize: 34, weight: .semibold), .foregroundColor: UIColor.white,
         ]
         let size = (label as NSString).size(withAttributes: attributes)
         let plate = CGRect(x: cell.minX + 28, y: cell.maxY - 28 - size.height - 20,
