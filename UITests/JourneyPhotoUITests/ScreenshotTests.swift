@@ -15412,11 +15412,11 @@ final class ScreenshotTests: JPUITestCase {
 
     /// 見本の1枚を選んだ投稿画面から、写真の編集を開く。投稿の画面まで届かなければ nil（撮らずに抜ける）、
     /// 押しても編集の画面が出なければ落とす。最初の見本（おまかせ）が決まるまで待つ
-    private func openPhotoEdit(_ extra: [String], language: String = "ja") -> XCUIApplication? {
+    private func openPhotoEdit(_ extra: [String]) -> XCUIApplication? {
         let app = XCUIApplication.jp()
         app.launchArguments += ["-legal.consent.version", "0"]
         app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
-        app.launchArguments += ["-AppleLanguages", "(\(language))", "-AppleLocale", language == "ja" ? "ja_JP" : "en_US"]
+        app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
         app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
         app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
         app.launchArguments += ["-JPPreviewUploadSample", "YES"]
@@ -15553,14 +15553,13 @@ final class ScreenshotTests: JPUITestCase {
         shoot(app, "45j-写真の編集（くわしく・切り抜き）")
     }
 
-    /// **幅 320pt の写真の編集**（いちばん狭い画面の幅。`-JPPreviewPhotoEditWidth`）。日本語と英語、どちらの形でも切れない。
-    /// 日本語はいちばん大きい文字でも撮る。切り抜きの4つのボタンも幅の中に収まる
+    /// **幅 320pt の写真の編集**（いちばん狭い画面の幅。`-JPPreviewPhotoEditWidth`）。どちらの形でも切れない。いちばん大きい文字でも撮る
+    /// （英語は撮らない。アプリは日本語で固定なので、端末の言葉を替えても同じ画面になる・`Locale.preferredAppLanguage`）。切り抜きの4つのボタンも幅の中に収まる
     func testCapturesPhotoEditNarrow() {
-        for (language, extra) in [("ja", []), ("en", []), ("ja", Self.largestText)] {
-            guard let app = openPhotoEdit(["-journey-photo-edit-mode", "simple", "-JPPreviewPhotoEditWidth", "320"] + extra,
-                                          language: language) else { return }
+        for extra in [[], Self.largestText] {
+            guard let app = openPhotoEdit(["-journey-photo-edit-mode", "simple", "-JPPreviewPhotoEditWidth", "320"] + extra) else { return }
             defer { app.terminate() }
-            let state = "幅320 \(language)\(extra.isEmpty ? "" : " AX5")"
+            let state = "幅320\(extra.isEmpty ? "" : " AX5")"
             let window = app.windows.firstMatch.frame
             let area = CGRect(x: window.midX - 160, y: window.minY, width: 320, height: window.height)
             checkPhotoEditBars(app, in: area, "\(state) かんたん")
@@ -15573,9 +15572,7 @@ final class ScreenshotTests: JPUITestCase {
             checkPhotoEditBars(app, in: area, "\(state) くわしく")
             shoot(app, "45m-写真の編集（\(state) くわしく）")
             editPart(app, "photoEdit.tab.crop").tap()
-            let names = language == "ja" ? ["右に回す", "左右反転", "縦横を入れ替え", "切り抜きと回転を元に戻す"]
-                                         : ["Rotate", "Flip", "Swap width and height", "Reset crop and rotation"]
-            for name in names {
+            for name in ["右に回す", "左右反転", "縦横を入れ替え", "切り抜きと回転を元に戻す"] {
                 let button = app.buttons[name].firstMatch
                 XCTAssertTrue(button.waitForExistence(timeout: 5) && area.insetBy(dx: -0.5, dy: -0.5).contains(button.frame),
                               "\(state)の切り抜きで「\(name)」が画面の幅に収まらない（\(button.frame)）")

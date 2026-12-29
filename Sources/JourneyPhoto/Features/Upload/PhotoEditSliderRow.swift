@@ -73,7 +73,9 @@ struct PhotoEditSliderRow: View {
         } else {
             HStack(spacing: JPSpace.s) {
                 titleLabel(lines: 1).frame(width: titleWidth, alignment: .leading)
-                track
+                // 溝は与えただけ縦に伸びる（`GeometryReader`）。高さを決めないと道具の段が写真の欄と半分ずつになり、
+                // 「かんたん」だけ写真が 528pt から 354pt に縮んだ（2026-12-29・Mac の画面の試験）
+                track.frame(height: WebTheme.minTapTarget)
                 valueLabel.frame(minWidth: Self.valueWidth, alignment: .trailing)
             }
         }
