@@ -299,3 +299,169 @@ final class PhotoEditDepthTests: XCTestCase {
         XCTAssertNil(stacked.zone(x: 380, y: 60, rowWidth: 390), "下の段のつまみは押す所ではない")
     }
 }
+
+/// 光の分布の印、白い所を選ぶ、数字で入れる
+final class PhotoEditPickTests: XCTestCase {
+
+    // MARK: - 光の分布
+
+    func testGraphSeparatesTheChannels() throws {
+        // 赤だけが明るい画素、緑だけ、青だけ
+        let rgba: [UInt8] = [200, 10, 10, 255, 10, 200, 10, 255, 10, 10, 200, 255]
+        let graph = try XCTUnwrap(PhotoLightStats(rgba: rgba)).graph(columns: 16)
+        for channel in [graph.red, graph.green, graph.blue] {
+            XCTAssertEqual(channel.enumerated().filter { $0.element > 0 }.map(\.offset), [0, 12])
+        }
+        let warm = try XCTUnwrap(PhotoLightStats(rgba: [200, 100, 60, 255])).graph(columns: 16)
+        XCTAssertEqual(warm.red.firstIndex(of: 1), 12)
+        XCTAssertEqual(warm.green.firstIndex(of: 1), 6)
+        XCTAssertEqual(warm.blue.firstIndex(of: 1), 3)
+    }
+
+    func testClipMarks() {
+        XCTAssertEqual(PhotoClipMarks.mark(255, 255, 255), .blown)
+        XCTAssertEqual(PhotoClipMarks.mark(255, 240, 200), .blown, "色を足した空も、飛んだ所は飛んだ所")
+        XCTAssertNil(PhotoClipMarks.mark(255, 20, 10), "真っ赤な花は白飛びではない")
+        XCTAssertNil(PhotoClipMarks.mark(250, 250, 250))
+        XCTAssertEqual(PhotoClipMarks.mark(3, 0, 7), .crushed)
+        XCTAssertNil(PhotoClipMarks.mark(0, 0, 30), "暗い青はつぶれていない")
+    }
+
+    func testPaintTouchesOnlyTheMarkedPixels() {
+        var rgba: [UInt8] = [255, 255, 255, 255, 90, 91, 92, 255, 0, 0, 0, 255, 0, 0, 0, 0]
+        PhotoClipMarks.paint(&rgba)
+        XCTAssertEqual(rgba, [255, 41, 41, 255, 90, 91, 92, 255, 38, 102, 255, 255, 0, 0, 0, 0])
+    }
+
+    func testGraphSpeech() throws {
+        let half = try XCTUnwrap(PhotoLightStats(rgba: [255, 255, 255, 255, 90, 90, 90, 255])).graph()
+        XCTAssertEqual(half.spoken, L("白く飛んだ所 50%、黒くつぶれた所 なし", "Blown highlights 50%, crushed shadows none"))
+        let few = PhotoLightGraph(red: [], green: [], blue: [], blownShare: 0.001, crushedShare: 0)
+        XCTAssertTrue(few.spoken.contains(L("1%未満", "under 1%")))
+    }
+
+    func testClippingIsOnlyInDetailed() {
+        var screen = PhotoEditScreen()
+        screen.toggleClipping()
+        XCTAssertTrue(screen.showsClipping)
+        screen.switchMode(to: .simple)
+        XCTAssertFalse(screen.showsClipping, "「かんたん」に印を残さない")
+        screen.toggleClipping()
+        XCTAssertFalse(screen.showsClipping)
+        XCTAssertFalse(screen.canUndo, "見え方だけなので手を増やさない")
+    }
+
+    // MARK: - 白い所を選ぶ
+
+    /// フィルターの代わりの簡単な光: 暖かくすると赤が増えて青が減り、色かぶりを＋にすると緑が減る。少しだけ影響し合う
+    private func lens(_ c: PhotoWhiteBalance.RGB) -> (Double, Double) -> PhotoWhiteBalance.RGB? {
+        { t, tint in
+            (c.red * exp(0.4 * t + 0.05 * tint), c.green * exp(0.03 * t - 0.3 * tint), c.blue * exp(-0.5 * t + 0.05 * tint))
+        }
+    }
+
+    func testSolveMakesThePickNeutral() throws {
+        for color in [(0.4, 0.5, 0.55), (0.6, 0.5, 0.42), (0.3, 0.3, 0.3), (0.5, 0.42, 0.5)] as [PhotoWhiteBalance.RGB] {
+            let answer = try XCTUnwrap(PhotoWhiteBalance.solve(render: lens(color)))
+            let c = try XCTUnwrap(lens(color)(answer.temperature, answer.tint))
+            XCTAssertEqual(c.red, c.green, accuracy: 0.006, "\(color) \(answer)")
+            XCTAssertEqual(c.blue, c.green, accuracy: 0.006, "\(color) \(answer)")
+        }
+        XCTAssertEqual(PhotoWhiteBalance.solve(render: lens((0.3, 0.3, 0.3))), .init(temperature: 0, tint: 0))
+        let blue = try XCTUnwrap(PhotoWhiteBalance.solve(render: lens((0.1, 0.3, 0.9))))
+        XCTAssertEqual(blue.temperature, 1, "届かない色は幅の端")
+    }
+
+    func testSolveRefusesDarkAndBlownSpots() {
+        XCTAssertNil(PhotoWhiteBalance.solve(render: lens((0.01, 0.01, 0.012))))
+        XCTAssertNil(PhotoWhiteBalance.solve(render: lens((1, 1, 0.99))))
+        XCTAssertNil(PhotoWhiteBalance.solve { _, _ in nil })
+        XCTAssertNil(PhotoWhiteBalance.solve { _, _ in (0, 0, 0) })
+    }
+
+    func testTapPointFollowsTheZoom() throws {
+        let box = CGSize(width: 400, height: 600), photo = CGSize(width: 400, height: 300)
+        XCTAssertNil(PhotoWhiteBalance.fraction(at: CGPoint(x: 200, y: 100), container: box, content: photo, zoom: ZoomPan()),
+                     "写真の外の黒い所")
+        let corner = try XCTUnwrap(PhotoWhiteBalance.fraction(at: CGPoint(x: 0, y: 150), container: box, content: photo, zoom: ZoomPan()))
+        XCTAssertEqual(corner, CGPoint(x: 0, y: 0))
+        var zoom = ZoomPan()
+        let finger = CGSize(width: 100, height: -60)
+        zoom.step(pinch: 2, at: finger, container: box, content: photo)
+        let before = CGPoint(x: 0.5 + 100.0 / 400, y: 0.5 - 60.0 / 300)
+        // 広げても、指の下の所は同じ（縦は黒い帯の分だけ中央に寄る）
+        let after = try XCTUnwrap(PhotoWhiteBalance.fraction(at: CGPoint(x: 300, y: 240), container: box, content: photo, zoom: zoom))
+        XCTAssertEqual(after.x, before.x, accuracy: 1e-9)
+        XCTAssertEqual(after.y, 0.5 + (-60 - zoom.offset.height) / 2 / 300, accuracy: 1e-9)
+    }
+
+    private func picking() -> PhotoEditScreen {
+        var screen = PhotoEditScreen(original: PhotoRecipe(preset: .init(id: "own-1", strength: 0.5, look: PhotoLook(temperature: 0.4))))
+        screen.tab = .color
+        screen.toggleWhitePicker()
+        return screen
+    }
+
+    /// フィルムに入っている色温度の分を引いて、写真全体がちょうど合うようにする。1手で、入れたら閉じる
+    func testPickAccountsForTheFilm() throws {
+        var screen = picking()
+        XCTAssertEqual(screen.whitePick, .waiting)
+        let count = try XCTUnwrap(screen.beganWhitePick())
+        XCTAssertTrue(screen.finishedWhitePick(.init(temperature: 0.5, tint: -0.1), count: count))
+        XCTAssertEqual(screen.currentLook.temperature, 0.5, accuracy: 1e-9)
+        XCTAssertEqual(screen.current.temperature, 0.3, accuracy: 1e-9)
+        XCTAssertEqual(screen.current.tint, -0.1, accuracy: 1e-9)
+        XCTAssertEqual(screen.whitePick, .off)
+        screen.undo()
+        XCTAssertEqual(screen.current.temperature, 0)
+        XCTAssertEqual(screen.current.tint, 0)
+        XCTAssertFalse(screen.canUndo, "1回で1手")
+    }
+
+    /// 続けて押したら最後の分だけ。閉じた後に届いた分も使わない
+    func testLatePicksAreDropped() throws {
+        var screen = picking()
+        let first = try XCTUnwrap(screen.beganWhitePick()), second = try XCTUnwrap(screen.beganWhitePick())
+        XCTAssertFalse(screen.finishedWhitePick(.init(temperature: 1, tint: 1), count: first))
+        XCTAssertTrue(screen.whitePick.isOn)
+        XCTAssertFalse(screen.finishedWhitePick(nil, count: second))
+        XCTAssertEqual(screen.whitePick, .missed, "合わせられなかったら、開いたまま言う")
+        let third = try XCTUnwrap(screen.beganWhitePick())
+        screen.tab = .adjust
+        XCTAssertEqual(screen.whitePick, .off, "札を替えたら閉じる")
+        XCTAssertFalse(screen.finishedWhitePick(.init(temperature: 1, tint: 1), count: third))
+        XCTAssertEqual(screen.current.temperature, 0)
+        XCTAssertNil(screen.beganWhitePick())
+    }
+
+    func testPickerClosesWithTheBoardAndTheMode() {
+        var screen = picking()
+        screen.open(.grading)
+        XCTAssertEqual(screen.whitePick, .off)
+        screen = picking()
+        screen.switchMode(to: .simple)
+        XCTAssertEqual(screen.whitePick, .off)
+        screen.toggleWhitePicker()
+        XCTAssertEqual(screen.whitePick, .off, "「かんたん」には無い")
+    }
+
+    // MARK: - 数字で入れる
+
+    func testNumberEntry() {
+        func value(_ text: String, _ range: ClosedRange<Double> = -100...100, step: Double = 1) -> Double? {
+            PhotoEditNumberEntry.value(from: text, range: range, step: step)
+        }
+        XCTAssertEqual(value("12"), 12)
+        XCTAssertEqual(value("+12"), 12)
+        XCTAssertEqual(value("−5"), -5)
+        XCTAssertEqual(value("ー２３"), -23, "日本語の入力のまま")
+        XCTAssertEqual(value("12.6"), 13)
+        XCTAssertEqual(value("400"), 100)
+        XCTAssertEqual(value("-3", 0...100), 0)
+        XCTAssertEqual(value("1.26°", -45...45, step: 0.1), 1.3)
+        XCTAssertEqual(value("0.3", -45...45, step: 0.1), 0.3)
+        for text in ["", " ", "-", "abc", "1e2", "nan", "1.2.3", "--4"] { XCTAssertNil(value(text), text) }
+        XCTAssertEqual(PhotoEditNumberEntry.hint(range: -100...100),
+                       L("−100から100までの数を入れてください", "Enter a number from −100 to 100."))
+    }
+}

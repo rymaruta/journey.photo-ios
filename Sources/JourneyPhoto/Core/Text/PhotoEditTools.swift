@@ -35,7 +35,7 @@ extension PhotoEditScreen {
             case .adjust:
                 return [.exposure, .contrast, .highlights, .shadows, .whites, .blacks].map(Item.adjustment) + [.board(.curve)]
             case .color:
-                return [.board(.grading)] + [.temperature, .tint, .vibrance, .saturation].map(Item.adjustment) + [.board(.mixer)]
+                return [.whitePicker, .board(.grading)] + [.temperature, .tint, .vibrance, .saturation].map(Item.adjustment) + [.board(.mixer)]
             case .effects:
                 return [.clarity, .dehaze, .vignette, .grain, .sharpness, .noiseReduction]
                     .flatMap { [$0] + $0.children }.map(Item.adjustment)
@@ -43,15 +43,17 @@ extension PhotoEditScreen {
         }
     }
 
-    /// 札の中の行1つ。つまみ1本の項目か、押すと開く専用の板
+    /// 札の中の行1つ。つまみ1本の項目か、押すと開く専用の板か、写真の白い所を選ぶ行
     enum Item: Hashable, Identifiable {
         case adjustment(Adjustment)
         case board(Board)
+        case whitePicker
 
         var id: String {
             switch self {
             case .adjustment(let a): return a.rawValue
             case .board(let b): return b.rawValue
+            case .whitePicker: return "whitePicker"
             }
         }
 
@@ -61,6 +63,7 @@ extension PhotoEditScreen {
             switch self {
             case .adjustment(let a): return a.label
             case .board(let b): return b.label
+            case .whitePicker: return L("白い所を選んで色を合わせる", "Pick something white")
             }
         }
 
@@ -68,6 +71,7 @@ extension PhotoEditScreen {
             switch self {
             case .adjustment(let a): return a.isChanged(in: recipe)
             case .board(let b): return b.isChanged(in: recipe)
+            case .whitePicker: return false
             }
         }
 

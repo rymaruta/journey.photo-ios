@@ -46,6 +46,7 @@ public struct CIFormat: Equatable {
     public let rawValue: Int32
     public init(rawValue: Int32) { self.rawValue = rawValue }
     public static let RGBA8 = CIFormat(rawValue: 0)
+    public static let RGBAf = CIFormat(rawValue: 1)
 }
 
 public struct CIContextOption: Hashable {
@@ -59,6 +60,9 @@ public final class CIContext {
     public init(options: [CIContextOption: Any]?) {}
     public func createCGImage(_ image: CIImage, from fromRect: CGRect,
                               format: CIFormat, colorSpace: CGColorSpace?) -> CGImage? { nil }
+    /// 絵にせず、画素を数で読む（写真の編集の「白い所を選ぶ」）
+    public func render(_ image: CIImage, toBitmap data: UnsafeMutableRawPointer, rowBytes: Int, bounds: CGRect,
+                       format: CIFormat, colorSpace: CGColorSpace?) {}
     /// 既定の形で描く（プロフィールの QR `ProfileQRImage`・2026-11-12）
     public func createCGImage(_ image: CIImage, from fromRect: CGRect) -> CGImage? { nil }
 }

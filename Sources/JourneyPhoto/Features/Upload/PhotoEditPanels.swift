@@ -27,6 +27,34 @@ struct PhotoEditToolPanel: View {
     }
 
     private var rows: some View {
+        VStack(spacing: 0) {
+            if screen.showsClipping { clippingLegend.viewTypeBoundary() }
+            list.viewTypeBoundary()
+        }
+        // 縦に流す列は与えただけ伸びるので、高さを決める（写真の大きさを札でも、色の説明の有無でも変えない）
+        .frame(height: PhotoEditView.panelHeight)
+    }
+
+    /// 写真の上の印の説明。写真には字を重ねず、ここに書く
+    private var clippingLegend: some View {
+        (Text(L("赤", "Red")).foregroundStyle(Self.blownInk)
+            + Text(L("は白く飛んだ所、", " is blown out, "))
+            + Text(L("青", "blue")).foregroundStyle(Self.crushedInk)
+            + Text(L("は黒くつぶれた所", " is crushed")))
+            .jpSystemFont(12, relativeTo: .caption)
+            .foregroundStyle(PhotoEditView.idle)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, JPSpace.gutter)
+            .padding(.vertical, 2)
+            .fixedSize(horizontal: false, vertical: true)
+            .dynamicTypeSize(...PhotoEditView.typeLimit)
+    }
+
+    /// 印の色を、黒地の上の字で読める明るさにしたもの
+    private static let blownInk = Color(red: 1, green: 0x6A / 255.0, blue: 0x5E / 255.0)
+    private static let crushedInk = Color(red: 0x6F / 255.0, green: 0xA0 / 255.0, blue: 1)
+
+    private var list: some View {
         ScrollViewReader { proxy in
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: 0) {
@@ -44,8 +72,6 @@ struct PhotoEditToolPanel: View {
         }
         // 札を替えたら列の頭から（前の札の位置を引き継がない）
         .id(screen.tab)
-        // 縦に流す列は与えただけ伸びるので、高さを決める（写真の大きさを札で変えない）
-        .frame(height: PhotoEditView.panelHeight)
     }
 
     @ViewBuilder
@@ -56,7 +82,34 @@ struct PhotoEditToolPanel: View {
                                showsDetails: true)
         case .board(let board):
             boardRow(board, item: item)
+        case .whitePicker:
+            whitePickerRow
         }
+    }
+
+    /// 白い所を選ぶ行。押すと、写真を押すのを待つ（もう一度押すとやめる）
+    private var whitePickerRow: some View {
+        let pick = screen.whitePick
+        return Button {
+            screen.toggleWhitePicker()
+        } label: {
+            HStack(spacing: JPSpace.s) {
+                Text(pick.label)
+                    .jpSystemFont(13, relativeTo: .footnote)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Image(systemName: "eyedropper")
+                    .jpSystemFont(15, weight: .medium, relativeTo: .subheadline)
+            }
+            .foregroundStyle(pick.isOn ? WebTheme.accent : PhotoEditView.idle)
+            .padding(.horizontal, JPSpace.gutter)
+            .frame(minHeight: WebTheme.minTapTarget)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(pick.isOn ? [.isButton, .isSelected] : .isButton)
+        .accessibilityIdentifier(PhotoEditScreen.Item.whitePicker.identifier)
     }
 
     /// 専用の板を開く行
@@ -85,6 +138,8 @@ struct PhotoEditToolPanel: View {
     static func typeSegments() -> [(name: String, type: Any.Type)] {
         typealias D = ViewTypeDepth
         return [("ToolPanel", Self.Body.self), ("ToolPanel.rows", D.type { (v: Self) in v.rows }),
+                ("ToolPanel.list", D.type { (v: Self) in v.list }), ("ToolPanel.clippingLegend", D.type { (v: Self) in v.clippingLegend }),
+                ("ToolPanel.whitePickerRow", D.type { (v: Self) in v.whitePickerRow }),
                 ("ToolPanel.row", D.type { (v: Self) in v.row(.board(.curve)) }), ("MixerBoard", PhotoMixerBoard.Body.self),
                 ("SimpleLightPanel", PhotoEditSimpleLightPanel.Body.self),
                 ("SimpleLightPanel.button", D.type { (v: PhotoEditSimpleLightPanel) in v.button(.exposure) }),

@@ -8,6 +8,8 @@ import UIKit
 /// - **1本指の長押し**（`PhotoEditScreen.holdDelay`）で元の写真、離したら戻す。**2本目の指が触れたら長押しは取り消す**
 /// - **2本指**で広げる・動かす（指の真ん中の下が動かない・`ZoomPan.step`）、**2回押し**で等倍に戻す（`allowsZoom` のときだけ）
 ///
+/// - **1回押し**は、白い所を選んでいる間だけ受ける（`onTap`・枠の左上からの位置）。その間は2回押しを受けない
+///
 /// SwiftUI のジェスチャーは2本指の移動を取れず、長押しと広げる指の順も決めにくいので、UIKit の指で受ける
 struct PhotoEditTouchCatcher: View {
     let allowsZoom: Bool
@@ -16,6 +18,7 @@ struct PhotoEditTouchCatcher: View {
     let onZoom: (Double, CGSize, CGSize) -> Void
     let onZoomEnd: () -> Void
     let onDoubleTap: () -> Void
+    var onTap: ((CGPoint) -> Void)?
 
     var body: some View {
         #if os(iOS)
@@ -45,7 +48,10 @@ struct PhotoEditTouchHost: UIViewRepresentable {
 
     func updateUIView(_ view: TouchView, context: Context) {
         context.coordinator.handlers = handlers
-        for recognizer in context.coordinator.zooming { recognizer.isEnabled = handlers.allowsZoom }
+        let coordinator = context.coordinator
+        for recognizer in coordinator.zooming { recognizer.isEnabled = handlers.allowsZoom }
+        if handlers.onTap != nil { coordinator.doubleTap.isEnabled = false }
+        coordinator.tap.isEnabled = handlers.onTap != nil
     }
 
     /// 2本目の指が触れたことを知らせる
@@ -91,7 +97,7 @@ struct PhotoEditTouchHost: UIViewRepresentable {
             return pan
         }()
 
-        private lazy var doubleTap: UITapGestureRecognizer = {
+        fileprivate lazy var doubleTap: UITapGestureRecognizer = {
             let tap = UITapGestureRecognizer(target: self, action: #selector(tappedTwice))
             tap.numberOfTapsRequired = 2
             tap.cancelsTouchesInView = false
@@ -99,8 +105,15 @@ struct PhotoEditTouchHost: UIViewRepresentable {
             return tap
         }()
 
+        fileprivate lazy var tap: UITapGestureRecognizer = {
+            let tap = UITapGestureRecognizer(target: self, action: #selector(tapped(_:)))
+            tap.cancelsTouchesInView = false
+            tap.delegate = self
+            return tap
+        }()
+
         var zooming: [UIGestureRecognizer] { [pinch, pan, doubleTap] }
-        var all: [UIGestureRecognizer] { [hold] + zooming }
+        var all: [UIGestureRecognizer] { [hold, tap] + zooming }
 
         /// いまの長押しを取り消す（受け付けを切って戻すと、系統が `.cancelled` を送る）
         func cancelHold() {
@@ -141,6 +154,8 @@ struct PhotoEditTouchHost: UIViewRepresentable {
         }
 
         @objc private func tappedTwice() { handlers.onDoubleTap() }
+
+        @objc private func tapped(_ tap: UITapGestureRecognizer) { handlers.onTap?(tap.location(in: tap.view)) }
 
         /// 広げるのと動かすのは一緒に受ける。長押しの途中で2本目の指が触れたときも、長押しをやめてそのまま広げられる
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,

@@ -25,8 +25,8 @@ final class PhotoEditPreview: ObservableObject {
     @Published private(set) var thumbs: [String: UIImage] = [:]
     /// この写真の「おまかせ」（読み終えてから1回だけ決める。決まるまで nil）
     @Published private(set) var autoLook: PhotoLook?
-    /// 光の分布の柱（0…1・左が暗い）。`showsLight` の間だけ数える
-    @Published private(set) var light: [Double] = []
+    /// 光の分布。`showsLight` の間だけ数える（まだなら nil）
+    @Published private(set) var light: PhotoLightGraph?
     @Published private(set) var failed = false
     /// 編集後の絵を描けなかった（描けた絵がまだ無い間だけ立てる・`PhotoEditScreen.photoShown`）
     @Published private(set) var renderFailed = false
@@ -36,6 +36,10 @@ final class PhotoEditPreview: ObservableObject {
     /// 光の分布を数えるか（「くわしく」のときだけ）
     var showsLight = false {
         didSet { if showsLight, !oldValue { redraw() } }
+    }
+    /// 白く飛んだ所と黒くつぶれた所を、見本に色で示すか（`PhotoClipMarks`。書き出しには入らない）
+    var marksClipping = false {
+        didSet { if marksClipping != oldValue { redraw() } }
     }
     /// 開いている組と自分のフィルム（見本を描く順）
     private var shelf = PhotoFilmShelf.recommended
@@ -192,6 +196,16 @@ final class PhotoEditPreview: ObservableObject {
         }
     }
 
+    // MARK: - 白い所を選ぶ
+
+    /// 写真の `point`（見えている写真の割合・左上が原点）が灰色になる色温度と色かぶり。合わせられなければ nil
+    func whiteBalance(at point: CGPoint, geometry: PhotoGeometry) async -> PhotoWhiteBalance.Answer? {
+        guard let box else { return nil }
+        return await Task.detached(priority: .userInitiated) {
+            PhotoRenderer.shared.whiteBalance(at: point, geometry: geometry, loaded: box.loaded)
+        }.value
+    }
+
     // MARK: - 編集後の絵
 
     /// 描いてほしい値。描いている最中なら最新だけを待たせる
@@ -208,11 +222,12 @@ final class PhotoEditPreview: ObservableObject {
 
     private func run(_ recipe: PhotoRecipe) {
         guard let box = large ?? box else { return }
-        let counts = showsLight
+        let counts = showsLight, marks = marksClipping
         Task { [weak self] in
-            let drawn = await Task.detached(priority: .userInitiated) { () -> (UIImage, [Double]?)? in
+            let drawn = await Task.detached(priority: .userInitiated) { () -> (UIImage, PhotoLightGraph?)? in
                 PhotoRenderer.shared.preview(recipe, loaded: box.loaded).map { image in
-                    (UIImage(cgImage: image), counts ? PhotoRenderer.lightStats(of: image)?.columns() : nil)
+                    (UIImage(cgImage: marks ? PhotoRenderer.markingClipped(image) ?? image : image),
+                     counts ? PhotoRenderer.lightStats(of: image)?.graph() : nil)
                 }
             }.value
             guard let self else { return }

@@ -4,7 +4,7 @@ import UIKit
 /// 写真の編集画面（Phase 2・2026-10-02）。投稿画面の帯のサムネを押すと開く（写真ごと）。
 ///
 /// 2026-12-29 に「かんたん」と「くわしく」の2つの形にした（owner 承認「はい、かんたんのほうはプリセットも豊富に」）。上から:
-/// - 上のバー: 左「キャンセル」、真ん中に光の分布（「くわしく」だけ）、右に「写真に保存」と「完了」（真鍮・太字）
+/// - 上のバー: 左「キャンセル」、真ん中に光の分布（「くわしく」だけ。押すと白飛びと黒つぶれを写真の上に色で示す）、右に「写真に保存」と「完了」（真鍮・太字）
 /// - 写真（`PhotoEditPhotoArea`）。黒地に収め、上には何も重ねない
 /// - 写真のすぐ下の段（`PhotoEditMiddleRow`）: 取り消す、やり直す ／ かんたん｜くわしく ／ 元の写真
 /// - 札と、その中身。かんたん: フィルム、明るさと色、切り抜き。くわしく: フィルム、明るさ、色、効果、切り抜き。
@@ -93,6 +93,8 @@ struct PhotoEditView: View {
             tabs.viewTypeBoundary()
             panel.viewTypeBoundary()
         }
+        // 数字を入れるキーボードが出ても、写真の大きさを変えない
+        .ignoresSafeArea(.keyboard)
         // UI テストで狭い画面の幅にする（ふだんは画面いっぱい）
         .frame(maxWidth: PreviewSession.photoEditWidth ?? .infinity)
         .frame(maxWidth: .infinity)
@@ -101,6 +103,7 @@ struct PhotoEditView: View {
         .preferredColorScheme(.dark)
         .onAppear { preview.showsLight = screen.mode == .detailed }
         .onChange(of: screen.mode) { _, mode in preview.showsLight = mode == .detailed }
+        .onChange(of: screen.showsClipping) { _, on in preview.marksClipping = on }
         // 切り抜きの札では枠の外も見せる（`PhotoEditScreen.previewRecipe`）
         .onChange(of: screen.previewRecipe) { _, recipe in
             preview.request(recipe)
@@ -135,7 +138,8 @@ struct PhotoEditView: View {
             .accessibilityIdentifier("photoEdit.cancel")
             Spacer(minLength: 4)
             if screen.mode == .detailed {
-                PhotoEditLightGraph(columns: preview.light)
+                PhotoEditLightGraph(graph: preview.light, isOn: screen.showsClipping) { screen.toggleClipping() }
+                    .viewTypeBoundary()
                 Spacer(minLength: 4)
             }
             saveButton.viewTypeBoundary()
@@ -264,6 +268,7 @@ struct PhotoEditView: View {
                 }
             }
         }
+        .environment(\.allowsPhotoEditNumberEntry, screen.mode == .detailed)
         .frame(minHeight: Self.panelHeight, alignment: .top)
         .padding(.top, JPSpace.xs)
     }
@@ -280,23 +285,51 @@ struct PhotoEditView: View {
             ("panel", D.type { (v: V) in v.panel }),
         ] + PhotoEditPhotoArea.typeSegments() + PhotoEditMiddleRow.typeSegments() + PhotoEditFilmPanel.typeSegments()
             + PhotoEditToolPanel.typeSegments() + PhotoEditSliderRow.typeSegments()
+            + [("LightGraph", PhotoEditLightGraph.Body.self)]
     }
 }
 
-/// 光の分布（「くわしく」の上のバーの真ん中）。左が暗い所、右が明るい所。数えるのは `PhotoEditPreview`（画面の処理の外）
+/// 光の分布（「くわしく」の上のバーの真ん中）。赤、緑、青を重ねて見せる。左が暗い所、右が明るい所。
+/// 押すと、白く飛んだ所と黒くつぶれた所を写真の上に色で示し、もう一度押すと消える（2026-12-29）。
+/// 数えるのは `PhotoEditPreview`（画面の処理の外）
 struct PhotoEditLightGraph: View {
-    /// 柱の高さ（0…1）。まだ数えていなければ空
-    let columns: [Double]
+    /// まだ数えていなければ nil
+    let graph: PhotoLightGraph?
+    let isOn: Bool
+    let toggle: () -> Void
 
     var body: some View {
-        GeometryReader { proxy in
-            Self.shape(columns, in: proxy.size).fill(PhotoEditView.idle)
+        Button(action: toggle) {
+            GeometryReader { proxy in
+                ZStack {
+                    if let graph {
+                        Self.shape(graph.red, in: proxy.size).fill(Self.redInk).blendMode(.plusLighter)
+                        Self.shape(graph.green, in: proxy.size).fill(Self.greenInk).blendMode(.plusLighter)
+                        Self.shape(graph.blue, in: proxy.size).fill(Self.blueInk).blendMode(.plusLighter)
+                    }
+                }
+                .compositingGroup()
+            }
+            .frame(minWidth: WebTheme.minTapTarget, maxWidth: 100)
+            .frame(height: 30)
+            // 示している間は真鍮の枠（黒地の上）
+            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(isOn ? WebTheme.accent : Color.clear, lineWidth: 1.5).padding(-3))
+            .frame(height: WebTheme.minTapTarget)
+            .contentShape(Rectangle())
         }
-        .frame(maxWidth: 100)
-        .frame(height: 30)
-        // 形を見る絵で、読み上げで言えることが無い
-        .accessibilityHidden(true)
+        .buttonStyle(.plain)
+        .accessibilityLabel(L("光の分布", "Histogram"))
+        .accessibilityValue(graph?.spoken ?? "")
+        .accessibilityHint(isOn ? L("押すと、写真の上の印を消します", "Hides the marks on the photo")
+                                : L("押すと、白く飛んだ所と黒くつぶれた所を写真の上に色で示します", "Marks blown and crushed areas on the photo"))
+        .accessibilityAddTraits(isOn ? [.isButton, .isSelected] : .isButton)
+        .accessibilityIdentifier("photoEdit.light")
     }
+
+    /// 重なった所が灰色から白に見える、少し落とした3色
+    private static let redInk = Color(red: 0xE0 / 255.0, green: 0x3A / 255.0, blue: 0x2E / 255.0)
+    private static let greenInk = Color(red: 0x2F / 255.0, green: 0xA8 / 255.0, blue: 0x4F / 255.0)
+    private static let blueInk = Color(red: 0x2F / 255.0, green: 0x6F / 255.0, blue: 0xE0 / 255.0)
 
     static func shape(_ columns: [Double], in size: CGSize) -> Path {
         Path { path in

@@ -11,6 +11,7 @@ import UIKit
 /// - 2回押すと 0 に戻す（`onReset` を渡したとき。読み上げには「0に戻す」の操作を付ける）
 /// - 変えた項目は名前と値を真鍮に（黒地の上）
 /// - 細かい所を持つ項目（`details`）は名前の横に印が付き、名前を押すと、すぐ下に行が開く（2026-12-29）
+/// - 「くわしく」では、値を押すと数字で入れられる（`allowsPhotoEditNumberEntry`、`PhotoEditNumberEntry`）
 struct PhotoEditSliderRow: View {
     let title: String
     let value: Double
@@ -50,6 +51,10 @@ struct PhotoEditSliderRow: View {
     /// 0 を通った回数（軽い手ごたえ）
     @State private var zeroTicks = 0
     @State private var trackWidth: CGFloat = 0
+    @Environment(\.allowsPhotoEditNumberEntry) private var allowsNumbers
+    /// 値を押して、数字を入れている間
+    @State private var enteringNumber = false
+    @State private var numberText = ""
 
     var body: some View {
         layout.viewTypeBoundary()
@@ -58,8 +63,10 @@ struct PhotoEditSliderRow: View {
             .contentShape(Rectangle())
             .overlay {
                 PhotoEditRowTouch(zones: zones, onMove: moved, onEnd: ended, onDoubleTap: onReset,
-                                  onZoneTap: { if $0 == .title { details?.toggle() } })
+                                  onZoneTap: { $0 == .title ? details?.toggle() : beginNumber() })
             }
+            .modifier(PhotoEditNumberAlert(isShown: $enteringNumber, text: $numberText, title: spokenTitle ?? title,
+                                           current: valueText, range: range, apply: enterNumber))
             // 動かしている途中で行が消えたら（札を替えたなど）、離したことにして1手にまとめる
             .onDisappear(perform: ended)
             .sensoryFeedback(.impact(weight: .light), trigger: zeroTicks)
@@ -69,6 +76,7 @@ struct PhotoEditSliderRow: View {
             .accessibilityAdjustableAction { direction in nudge(up: direction == .increment) }
             .accessibilityActions {
                 if let onReset, isChanged { Button(L("0に戻す", "Reset to 0"), action: onReset) }
+                if allowsNumbers { Button(L("数字で入れる", "Enter a number"), action: beginNumber) }
                 if let details {
                     Button(details.isOpen ? L("細かい項目を閉じる", "Hide details") : L("細かい項目を開く", "Show details"),
                            action: details.toggle)
@@ -121,6 +129,7 @@ struct PhotoEditSliderRow: View {
     private var zones: PhotoEditRowZones {
         let stacked = typeSize.isAccessibilitySize
         return PhotoEditRowZones(titleWidth: details == nil ? 0 : Double(JPSpace.gutter + titleWidth),
+                                 valueWidth: allowsNumbers ? Double(max(Self.valueWidth, titleSize * 2.9) + JPSpace.gutter + 8) : 0,
                                  height: stacked ? Double(titleSize * 1.6 + 12) : nil)
     }
 
@@ -179,6 +188,18 @@ struct PhotoEditSliderRow: View {
         onEnd()
     }
 
+    private func beginNumber() {
+        numberText = ""
+        enteringNumber = true
+    }
+
+    /// 数字を入れて決めた。読めない字と空なら変えない
+    private func enterNumber() {
+        guard let next = PhotoEditNumberEntry.value(from: numberText, range: range, step: step), next != value else { return }
+        onChange(next)
+        onEnd()
+    }
+
     private func nudge(up: Bool) {
         let amount = PhotoEditSliderDrag.accessibilityStep(range: range, step: step)
         onChange(PhotoRecipe.clamp(value + (up ? amount : -amount), range))
@@ -191,6 +212,39 @@ extension PhotoEditSliderRow {
         typealias D = ViewTypeDepth
         return [("SliderRow", Self.Body.self), ("SliderRow.layout", D.type { (v: Self) in v.layout }),
                 ("SliderRow.track", D.type { (v: Self) in v.track })]
+    }
+}
+
+/// 数字を入れる小さな窓。空の欄に今の値を薄く出し、打てばそのまま置き換わる
+private struct PhotoEditNumberAlert: ViewModifier {
+    @Binding var isShown: Bool
+    @Binding var text: String
+    let title: String
+    let current: String
+    let range: ClosedRange<Double>
+    let apply: () -> Void
+
+    func body(content: Content) -> some View {
+        content.alert(title, isPresented: $isShown) {
+            TextField(current, text: $text)
+                .keyboardType(.numbersAndPunctuation)
+            Button(Labels.Common.cancel, role: .cancel) { }
+            Button(L("決める", "Done"), action: apply)
+        } message: {
+            Text(PhotoEditNumberEntry.hint(range: range))
+        }
+    }
+}
+
+private struct PhotoEditNumberEntryKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// つまみの数字を押して直接入れられるか（写真の編集の「くわしく」だけ）
+    var allowsPhotoEditNumberEntry: Bool {
+        get { self[PhotoEditNumberEntryKey.self] }
+        set { self[PhotoEditNumberEntryKey.self] = newValue }
     }
 }
 

@@ -18,7 +18,11 @@ struct PhotoEditScreen: Equatable {
     private(set) var mode: PhotoEditMode
     /// 開いている札。替えたら専用の板は閉じる
     var tab: Tab = .film {
-        didSet { if tab != oldValue { board = nil } }
+        didSet {
+            guard tab != oldValue else { return }
+            board = nil
+            whitePick = .off
+        }
     }
     /// 開いている専用の板（nil なら行の列）。道具の段の中で行の列の代わりに開き、左上の「‹」で戻る
     /// （デザインの頁28 案1・2026-12-16）。どちらも同じ高さ（`PhotoEditView.panelHeight`）なので、写真の大きさは変わらない
@@ -57,6 +61,8 @@ struct PhotoEditScreen: Equatable {
         mode = next
         tab = simpleTab.tab
         board = nil
+        whitePick = .off
+        showsClipping = false
     }
 
     /// 「かんたん」で開いている札
@@ -192,6 +198,7 @@ struct PhotoEditScreen: Equatable {
     mutating func open(_ next: Board) {
         guard mode == .detailed, tab.items.contains(.board(next)) else { return }
         board = next
+        whitePick = .off
     }
 
     mutating func closeBoard() { board = nil }
@@ -273,6 +280,77 @@ struct PhotoEditScreen: Equatable {
     func isMixerBandChanged(_ band: PhotoColorBand) -> Bool {
         !current.sanitized.mixer[band].isZero
     }
+
+    // MARK: - 光の分布（白飛びと黒つぶれ）
+
+    /// 白く飛んだ所と黒くつぶれた所を、写真の上に色で示しているか（「くわしく」だけ）
+    private(set) var showsClipping = false
+
+    mutating func toggleClipping() {
+        guard mode == .detailed else { return }
+        showsClipping.toggle()
+    }
+
+    // MARK: - 白い所を選ぶ
+
+    /// 白い所を選ぶ道具の今
+    enum WhitePick: Equatable {
+        case off
+        /// 写真を押すのを待っている
+        case waiting
+        /// 押した所では合わせられなかった（暗すぎる、白く飛んでいる）。続けてほかの所を押せる
+        case missed
+
+        var isOn: Bool { self != .off }
+
+        /// 行の文
+        var label: String {
+            switch self {
+            case .off: return Item.whitePicker.label
+            case .waiting: return L("写真の白い所を押してください", "Tap something white in the photo")
+            case .missed: return L("ここでは合わせられません。別の白い所を押してください", "That spot won't work. Tap another white area.")
+            }
+        }
+    }
+
+    private(set) var whitePick = WhitePick.off
+    /// 何回目に押したか。計算は画面の外なので、後から押した分だけを受け取る
+    private var whitePickCount = 0
+
+    mutating func toggleWhitePicker() {
+        guard mode == .detailed, tab == .color else { return }
+        endActionCompare()
+        whitePick = whitePick.isOn ? .off : .waiting
+    }
+
+    /// 写真を押した。計算の結果を受け取るときの番号を返す（道具を閉じていれば nil）
+    mutating func beganWhitePick() -> Int? {
+        guard whitePick.isOn else { return nil }
+        whitePickCount += 1
+        return whitePickCount
+    }
+
+    /// 計算が終わった。`answer` は写真全体に当てる色温度と色かぶり（nil なら合わせられない）。
+    /// つまみには、フィルムに入っている分を引いた値を入れる（1手）。入れたら道具を閉じ、true を返す
+    mutating func finishedWhitePick(_ answer: PhotoWhiteBalance.Answer?, count: Int) -> Bool {
+        guard whitePick.isOn, count == whitePickCount else { return false }
+        guard let answer else {
+            whitePick = .missed
+            return false
+        }
+        whitePick = .off
+        endActionCompare()
+        var base = current
+        base.temperature = 0
+        base.tint = 0
+        let film = PhotoRecipePlan.resolve(base)
+        history.preview(Adjustment.temperature.setting(((answer.temperature - film.temperature) * 100).rounded() / 100, in: current))
+        history.preview(Adjustment.tint.setting(((answer.tint - film.tint) * 100).rounded() / 100, in: current))
+        history.commit()
+        return true
+    }
+
+    static var whitePickedMessage: String { L("写真の色を合わせました", "Colors adjusted") }
 
     // MARK: - 影と光の色
 
