@@ -1156,14 +1156,20 @@ struct RootView: View {
                 // UI テストの事実取り（`-JPPreviewPullProbe`）: 開く頼みを受けた時刻を印にする（札 #837・2026-12-04）
                 if PreviewSession.pullProbe { DetailPullProbe.shared.mark("askTap", reset: true) }
                 #endif
-                if showMenu, ModalProbe.isPresenting() {
+                switch AskOpening.next(menuShown: showMenu, pending: opensAskAfterMenu, presenting: ModalProbe.isPresenting()) {
+                case .waiting:
+                    break
+                case .closeMenuFirst:
                     opensAskAfterMenu = true
                     showMenu = false
-                } else {
+                case .open:
+                    opensAskAfterMenu = false
                     showMenu = false
                     showAsk = true
                 }
             }
+            // 開いたはずなのに出ていない回は戻す（お知らせ・メッセージと同じ守り）
+            .onChange(of: showAsk) { _, _ in resetIfNotShown($showAsk) }
             .fullScreenCover(isPresented: $showAsk) {
                 let _ = DetailPullProbe.stamp("cover")
                 AskScreen(engine: askEngine, prefill: askPrefill, onClose: { showAsk = false })

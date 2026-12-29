@@ -36,7 +36,7 @@ struct BadgeShelfView: View {
     @State private var showNameSide = false
     /// バッジ「都道府県」の詳細から「行った県の地図を見る」を押した（札 #503・閉じたあとで地図の画面へ進む）
     @State private var wantsVisitedMap = false
-    @State private var showVisitedMap = false
+    @State private var visitedMap: PageBox<TravelPage>?
     /// 「外す」を送っている間（二度押しで2本送らない）
     @State private var removing = false
     @ToastSender private var toasts
@@ -87,7 +87,7 @@ struct BadgeShelfView: View {
             // 詳細を閉じ終えてから進む（閉じている最中に画面を積まない）
             if wantsVisitedMap {
                 wantsVisitedMap = false
-                showVisitedMap = true
+                visitedMap = .visitedMap(over: visitedMap)
             }
         }) { badge in
             MedalViewerView(badge: badge, ownerName: profile?.name ?? "", own: own(badge),
@@ -101,7 +101,7 @@ struct BadgeShelfView: View {
         }
         // メダルの全画面で飾った・外した（ほかの画面で変えたときも）: 上の札を読み直す
         .onChange(of: auth.profileRevision) { _, _ in Task { await load() } }
-        .navigationDestination(isPresented: $showVisitedMap) { VisitedMapScreen() }
+        .boxedDestination(item: $visitedMap, input: TravelPageInput())
         .sheet(isPresented: $showNameSide, onDismiss: { Task { await load() } }) {
             if let profile {
                 NameSideBadgeView(profile: profile, showsShelfLink: false)

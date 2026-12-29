@@ -41,6 +41,8 @@ struct VisitedMapEntryCard: View {
     @ObservedObject private var stamps = StampBookModel.shared
     @ObservedObject private var photoPrefectures = VisitedPhotoPrefectures.shared
     @State private var stored = VisitedPrefectures()
+    /// 開いている行った県の画面の箱（`PageBox`）
+    @State private var opened: PageBox<TravelPage>?
 
     /// 札に出す記録（端末の記録に写真の県を重ねる）
     private var record: VisitedPrefectures {
@@ -89,9 +91,7 @@ struct VisitedMapEntryCard: View {
     var body: some View {
         let record = record
         let figure = figure(record)
-        NavigationLink {
-            VisitedMapScreen()
-        } label: {
+        Button { opened = .visitedMap(over: opened) } label: {
             HStack(spacing: JPSpace.s) {
                 VStack(alignment: .leading, spacing: JPSpace.xxs) {
                     Text(VisitedMapText.title)
@@ -129,7 +129,9 @@ struct VisitedMapEntryCard: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Self.accessibilityLabel(figure, stamps: stampCount))
         .accessibilityAddTraits(.isButton)
+        .accessibilityAction { opened = .visitedMap(over: opened) }
         .accessibilityIdentifier("profile.visitedMap")
+        .boxedDestination(item: $opened, input: TravelPageInput())
         .task(id: auth.userId) {
             stored = Self.load(for: auth.userId)
             await stamps.loadIfNeeded(userId: auth.userId, environment: environment)

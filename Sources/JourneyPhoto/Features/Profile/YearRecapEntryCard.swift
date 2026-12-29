@@ -7,10 +7,12 @@ struct YearRecapEntryCard: View {
     let summary: YearRecap.Summary
     var publicPhotos: [Photo] = []
 
+    @State private var opened: PageBox<YearRecapPage>?
+
+    private var pageInput: YearRecapPage.Input { .init(summary: summary, publicPhotos: publicPhotos) }
+
     var body: some View {
-        NavigationLink {
-            YearRecapView(summary: summary, publicPhotos: publicPhotos)
-        } label: {
+        Button { opened = .opening(YearRecapPage(), over: opened, with: pageInput) } label: {
             HStack(spacing: JPSpace.s) {
                 VStack(alignment: .leading, spacing: JPSpace.xxs) {
                     Text(summary.eyebrow)
@@ -44,5 +46,18 @@ struct YearRecapEntryCard: View {
         .padding(.horizontal, ProfileV2.gutter)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("travelRecord.yearRecap")
+        .boxedDestination(item: $opened, input: pageInput)
+    }
+}
+
+/// 1年のふり返りの画面の箱の行き先（写真の配列を持つ画面を直に積まない・`PageBox`）
+struct YearRecapPage: BoxedPage {
+    struct Input: Equatable {
+        let summary: YearRecap.Summary
+        let publicPhotos: [Photo]
+    }
+
+    func page(_ input: Input) -> some View {
+        YearRecapView(summary: input.summary, publicPhotos: input.publicPhotos)
     }
 }

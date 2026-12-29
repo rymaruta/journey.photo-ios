@@ -6989,6 +6989,9 @@ final class ScreenshotTests: JPUITestCase {
             swipes += 1
         }
         guard summary.isHittable else { return false }
+        // 写真を読み終えるまでは押せない。数がそろう（「読み込み中」が消える）のを待ってから押す
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "NOT (label CONTAINS %@)", "読み込み中"), object: summary)
+        guard XCTWaiter().wait(for: [ready], timeout: 20) == .completed else { return false }
         summary.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         return app.navigationBars["旅の記録"].firstMatch.waitForExistence(timeout: 10)
     }

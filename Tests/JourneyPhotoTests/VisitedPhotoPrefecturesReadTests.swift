@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 #if canImport(FoundationNetworking)
 import FoundationNetworking
@@ -43,6 +44,57 @@ final class VisitedPhotoPrefecturesReadTests: XCTestCase {
         await place.read([try photo("a", "長野県"), try photo("b", "京都市")], for: "u", current: { "u" }, index: { nil })
         XCTAssertTrue(place.hasRead(for: "u"))
         XCTAssertEqual(place.prefectures(for: "u"), ["長野県", "京都府"])
+    }
+
+    /// 🔴 0県の人（海外だけ・写真0枚）も、読み終えたことが画面に伝わる。同じ中身の2回目は知らせない
+    func testZeroPrefecturesAreAnnounced() async {
+        let place = VisitedPhotoPrefectures()
+        // Linux の模型は知らせを飛ばさないので、読み終えた人が「知らせる値」であることを型で見る。飛ぶ回数は iOS で
+        XCTAssertTrue(Mirror(reflecting: place).children.contains { $0.label == "_userId" && $0.value is Published<String?> },
+                      "読み終えた人が変わっても画面に伝わらない")
+        #if os(iOS)
+        var told = 0
+        let watching = place.objectWillChange.sink { told += 1 }
+        defer { watching.cancel() }
+        #endif
+        place.update([], for: "u")
+        XCTAssertTrue(place.hasRead(for: "u"))
+        #if os(iOS)
+        XCTAssertEqual(told, 1, "0県の人の一行が骨組みのまま残る")
+        #endif
+        place.update([], for: "u")
+        #if os(iOS)
+        XCTAssertEqual(told, 1, "同じ中身で描き直す")
+        #endif
+    }
+
+    /// 🔴 索引が遅いときは、撮影地の文字だけの数を先に出し、届いたら出し直す
+    func testSlowIndexShowsTextOnlyCountFirst() async throws {
+        let place = VisitedPhotoPrefectures()
+        let gate = Gate(holds: 1)
+        let safety = gate.opensByItself()
+        defer { safety.cancel() }
+        let spot = try JSONDecoder.api.decode(OfficialSpot.self, from: Data(
+            #"{"spotId":"sp_1","slug":"s","name":"高屋神社","stage":"published","region":{"prefecture":"香川県"}}"#.utf8))
+        let bySpot = try JSONDecoder.api.decode(Photo.self, from: Data(#"{"id":"b","src":"/uploads/b.jpg","spotId":"sp_1"}"#.utf8))
+        let photos = [try photo("a", "長野県"), bySpot]
+        let index: @MainActor @Sendable () async -> [OfficialSpot]? = { await gate.wait(); return [spot] }
+        let reading = Task { await place.read(photos, for: "u", patience: 0.05, current: { "u" }, index: index) }
+        let deadline = Date().addingTimeInterval(3)
+        while !place.hasRead(for: "u"), Date() < deadline { try? await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertEqual(place.prefectures(for: "u"), ["長野県"])
+        await gate.open()
+        await reading.value
+        XCTAssertEqual(place.prefectures(for: "u"), ["長野県", "香川県"])
+    }
+
+    /// 「AI に頼む」を続けて2回押しても、メニューが閉じるのを待っている間は開こうとしない
+    func testAskWaitsForTheMenuToClose() {
+        XCTAssertEqual(AskOpening.next(menuShown: true, pending: false, presenting: true), .closeMenuFirst)
+        XCTAssertEqual(AskOpening.next(menuShown: false, pending: true, presenting: true), .waiting)
+        XCTAssertEqual(AskOpening.next(menuShown: false, pending: false, presenting: false), .open)
+        // メニューが出ていなかったのに待ちの印だけ残った回は、待ち続けない
+        XCTAssertEqual(AskOpening.next(menuShown: false, pending: true, presenting: false), .open)
     }
 
     /// 写真が増えたら数も増える。読み直している間は今までの数のまま

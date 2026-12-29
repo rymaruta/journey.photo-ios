@@ -48,6 +48,7 @@ final class PageBoxTests: XCTestCase {
         XCTAssertEqual(MemoryLayout<PageHost<SpotDestination>>.size, one)
         XCTAssertEqual(MemoryLayout<PageHost<StampBookPage>>.size, one)
         XCTAssertEqual(MemoryLayout<PageHost<TravelPage>>.size, one)
+        XCTAssertEqual(MemoryLayout<PageHost<YearRecapPage>>.size, one)
     }
 
     // MARK: - 箱の知らせ
@@ -133,6 +134,13 @@ final class PageBoxTests: XCTestCase {
             screen.retry?()
         }
         XCTAssertEqual(retried, steps.count)
+    }
+
+    /// 行った県だけを開く所（旅の記録の中の札・バッジの棚・ホーム）: 続けて押しても1つ
+    func testVisitedMapOpensOnce() {
+        let first = PageBox.visitedMap(over: nil)
+        XCTAssertEqual(first.target, .visitedMap)
+        XCTAssertTrue(PageBox.visitedMap(over: first) === first)
     }
 
     /// 旅の記録: 描き直しのたびに別になるクロージャだけでは、開いている画面を描き直さない。続けて押しても1つ

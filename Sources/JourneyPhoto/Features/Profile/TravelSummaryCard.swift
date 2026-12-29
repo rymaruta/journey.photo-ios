@@ -57,16 +57,18 @@ struct TravelSummaryCard: View {
         let figure = TravelSummaryCardModel.prefectureFigure(isMine: isMine, count: record.visitedCount,
                                                              read: photoPrefectures.hasRead(for: userId), failed: failed)
         let content = TravelSummaryCardModel.content(summary: summary, failed: failed, prefectures: figure)
-        TravelSummaryLine(content: content, visited: isMine ? TravelSummaryCardModel.visited(record, content: content) : nil,
+        // 行った県を数え終える前（骨組み）でも、旅の記録の画面に出す写真が読めていれば開ける
+        let opens = TravelSummaryCardModel.opens(summary: summary, failed: failed)
+        TravelSummaryLine(content: content, opens: opens, visited: isMine ? TravelSummaryCardModel.visited(record, content: content) : nil,
                           retrying: retrying, retry: retry, open: { open(.record(isMine: isMine)) })
             .padding(.horizontal, ProfileV2.gutter)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(TravelSummaryCardModel.accessibilityLabel(content))
-            .accessibilityHint(content == .loading ? "" : TravelSummaryCardModel.accessibilityHint(isMine: isMine))
-            .accessibilityAddTraits(content == .loading ? [] : .isButton)
-            .accessibilityAction { if content != .loading { open(.record(isMine: isMine)) } }
+            .accessibilityHint(opens ? TravelSummaryCardModel.accessibilityHint(isMine: isMine) : "")
+            .accessibilityAddTraits(opens ? .isButton : [])
+            .accessibilityAction { if opens { open(.record(isMine: isMine)) } }
             .modifier(NamedAction(name: TravelSummaryCardModel.visitedMapActionName,
-                                  action: isMine && content != .loading ? { open(.visitedMap) } : nil))
+                                  action: isMine && opens ? { open(.visitedMap) } : nil))
             .modifier(NamedAction(name: Labels.Common.retry, action: content == .failed && !retrying ? retry : nil))
             .accessibilityIdentifier("profile.travelSummary")
             .boxedDestination(item: $opened, input: pageInput)
@@ -113,6 +115,11 @@ enum TravelPage: BoxedPage {
     }
 }
 
+extension PageBox where Target == TravelPage {
+    /// 行った県の画面だけを開く所の箱（旅の記録の中の札・バッジの棚・ホーム）。渡す中身は無い
+    static func visitedMap(over current: PageBox?) -> PageBox { opening(.visitedMap, over: current, with: TravelPageInput()) }
+}
+
 /// 旅の記録の画面に渡す、開いたあとにも変わる中身
 struct TravelPageInput: Equatable {
     var summary: ProfileTravelRecord.Summary?
@@ -126,6 +133,8 @@ struct TravelPageInput: Equatable {
 /// 一行の見た目
 private struct TravelSummaryLine: View {
     let content: TravelSummaryCardModel.Content
+    /// 押せるか
+    let opens: Bool
     /// 地図に色をつける県。nil なら地図を出さない（人のページ）
     let visited: Set<String>?
     let retrying: Bool
@@ -148,7 +157,7 @@ private struct TravelSummaryLine: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(TravelSummaryPressStyle())
-            .disabled(content == .loading)
+            .disabled(!opens)
             if content == .failed, let retry {
                 Button(action: retry) {
                     Text(Labels.Common.retry)
@@ -406,6 +415,9 @@ enum TravelSummaryCardModel {
         return items.isEmpty ? .zero : .items(items)
     }
 
+    /// 開けるか。写真が読めた（または読めなかったと分かった）ときから。行った県の数は待たない
+    static func opens(summary: ProfileTravelRecord.Summary?, failed: Bool) -> Bool { summary != nil || failed }
+
     /// 0 でない項目だけを、県 → 国と地域 → 距離の順に。距離は整数の km で出すので、0.5 km 未満は 0 と同じ
     static func items(prefectures: Int, countries: Int, kilometers: Double) -> [Item] {
         var items: [Item] = []
@@ -445,7 +457,7 @@ enum TravelSummaryCardModel {
         return Set(zip(RegionList.prefectures, record.counts).filter { $0.1 >= 1 }.map(\.0))
     }
 
-    /// 右端の ›。読み込み中は押せず、失敗は「もう一度」が右端なので出さない
+    /// 右端の ›。読み込み中は骨組みだけ、失敗は「もう一度」が右端なので出さない
     static func showsChevron(_ content: Content) -> Bool {
         switch content {
         case .loading, .failed: return false

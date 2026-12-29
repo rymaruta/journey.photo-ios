@@ -66,6 +66,14 @@ final class TravelSummaryCardTests: XCTestCase {
         XCTAssertFalse(Model.showsChevron(.loading))
     }
 
+    /// 🔴 行った県を数え終える前でも、写真が読めていれば開ける
+    func testOpensBeforePrefecturesAreCounted() throws {
+        XCTAssertEqual(Model.content(summary: try japan(), failed: false, prefectures: .pending), .loading)
+        XCTAssertTrue(Model.opens(summary: try japan(), failed: false))
+        XCTAssertTrue(Model.opens(summary: nil, failed: true))
+        XCTAssertFalse(Model.opens(summary: nil, failed: false))
+    }
+
     /// 🔴 読めなかったら、前の回の数が残っていても数を出さない。「まだ無い」とも言わない
     func testFailedShowsNoFigures() throws {
         XCTAssertEqual(Model.content(summary: try japan(), failed: true, prefectures: .count(2)), .failed)
