@@ -95,6 +95,8 @@ enum AccountLocalData {
         // グループの「同じ日に撮ったあなたの写真」の札を閉じた日（2026-12-22）
         GroupPhotoShareStore(defaults: defaults).removeData(for: userId)
         OpenedTripBooks(defaults: defaults).removeData(for: userId)
+        // 旅の一冊に付けた名前（2026-12-28）
+        TripBookNames(defaults: defaults).removeData(for: userId)
         // ホームの上の札に出さない旅・消すのを待っている旅行プラン（2026-11-12）
         HomeHiddenTrips(defaults: defaults).removeData(for: userId)
         TripPlanRemovalQueue.removeData(for: userId, defaults: defaults)
