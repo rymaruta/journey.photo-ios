@@ -230,6 +230,31 @@ final class PhotoRenderer: Sendable {
                                      format: .RGBA8, colorSpace: loaded.colorSpace)
     }
 
+    // MARK: - 光の分布とおまかせ（2026-12-29。どちらも画面の処理の外で呼ぶ）
+
+    /// 絵の明るさと色の分布。長い辺 `PhotoLightStats.sampleSize` に縮め、sRGB にそろえて数える。読めなければ nil
+    static func lightStats(of image: CGImage) -> PhotoLightStats? {
+        guard image.width > 0, image.height > 0, let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        let scale = min(1, Double(PhotoLightStats.sampleSize) / Double(max(image.width, image.height)))
+        let width = max(1, Int((Double(image.width) * scale).rounded()))
+        let height = max(1, Int((Double(image.height) * scale).rounded()))
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        let drew = bytes.withUnsafeMutableBytes { raw -> Bool in
+            guard let canvas = CGContext(data: raw.baseAddress, width: width, height: height, bitsPerComponent: 8,
+                                         bytesPerRow: width * 4, space: space,
+                                         bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            canvas.draw(image, in: CGRect(x: 0, y: 0, width: Double(width), height: Double(height)))
+            return true
+        }
+        return drew ? PhotoLightStats(rgba: bytes) : nil
+    }
+
+    /// この写真の「おまかせ」。**切り抜く前の元の写真**から決める（ほかの直しに左右されない）。読めなければ nil
+    func autoLook(for loaded: Loaded) -> PhotoLook? {
+        let small = Self.downscaled(loaded, maxPixelSize: PhotoLightStats.sampleSize)
+        return preview(.identity, loaded: small).flatMap(Self.lightStats(of:)).map(PhotoAutoLook.look(for:))
+    }
+
     // MARK: - 書き出し
 
     /// 上げる JPEG を作る。最大辺 1920・品質 0.85（`ImagePreparer` と同じ）、

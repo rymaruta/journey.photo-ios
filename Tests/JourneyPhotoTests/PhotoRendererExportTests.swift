@@ -341,6 +341,18 @@ final class PhotoRendererExportTests: XCTestCase {
         XCTAssertGreaterThan(magenta[0], magenta[1] + 0.02, "＋でマゼンタ寄り: \(magenta)")
     }
 
+    /// 光の分布は絵から数えられ、灰色 50% は真ん中に山ができる。「おまかせ」も最後まで通る（2026-12-29）
+    func testLightStatsAndAutoLook() throws {
+        let gray = try makeJPEG(width: 1200, height: 800, colorSpaceName: CGColorSpace.sRGB, gray: true)
+        let stats = try XCTUnwrap(PhotoRenderer.lightStats(of: decode(gray)))
+        XCTAssertEqual(stats.count, 256 * 171)
+        XCTAssertEqual(stats.percentile(0.5), 0.5, accuracy: 0.02)
+        let loaded = try XCTUnwrap(PhotoRenderer.load(data: gray, maxPixelSize: 800))
+        let look = try XCTUnwrap(PhotoRenderer.shared.autoLook(for: loaded))
+        XCTAssertEqual(look.temperature, 0, "灰色に色を付けない")
+        XCTAssertNotNil(PhotoRenderer.shared.preview(PhotoRecipe(preset: .init(id: "auto", look: look)), loaded: loaded))
+    }
+
     /// 「写真に保存」: 長い辺 4096 まで・撮影情報と位置なし
     func testLibraryExportFitsIn4096WithoutMetadata() throws {
         let data = try makeJPEG(width: 6000, height: 4000, colorSpaceName: CGColorSpace.displayP3)
