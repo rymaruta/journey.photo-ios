@@ -80,7 +80,11 @@ struct PhotoEditToolPanel: View {
                 ("SimpleLightPanel.button", D.type { (v: PhotoEditSimpleLightPanel) in v.button(.exposure) }),
                 ("CropPanel", PhotoEditCropPanel.Body.self),
                 ("CropPanel.actions", D.type { (v: PhotoEditCropPanel) in v.actions }), ("CurveEditor", PhotoCurveEditor.Body.self),
-                ("CropOverlay", PhotoCropOverlay.Body.self)]
+                ("CurveEditor.topRow", D.type { (v: PhotoCurveEditor) in v.topRow(compact: false) }),
+                ("CurveEditor.handle", D.type { (v: PhotoCurveEditor) in v.handle(0, size: .zero) }),
+                ("MixerBoard.mixerTopRow", D.type { (v: PhotoMixerBoard) in v.mixerTopRow(compact: false) }),
+                ("MixerBoard.bandButton", D.type { (v: PhotoMixerBoard) in v.bandButton(.red) })]
+            + PhotoCropOverlay.typeSegments()
     }
 }
 
@@ -180,7 +184,7 @@ struct PhotoMixerBoard: View {
         }
     }
 
-    private func mixerTopRow(compact: Bool) -> some View {
+    fileprivate func mixerTopRow(compact: Bool) -> some View {
         HStack(spacing: 4) {
             PhotoEditBoardBack(title: PhotoEditScreen.Board.mixer.label, compact: compact) {
                 screen.closeBoard()
@@ -202,7 +206,7 @@ struct PhotoMixerBoard: View {
         }
     }
 
-    private func bandButton(_ band: PhotoColorBand) -> some View {
+    fileprivate func bandButton(_ band: PhotoColorBand) -> some View {
         let selected = screen.mixerBand == band
         let changed = screen.isMixerBandChanged(band)
         return Button {
@@ -242,6 +246,8 @@ struct PhotoMixerBoard: View {
                                   spokenTitle: L("\(screen.mixerBand.label)の\(part.label)", "\(screen.mixerBand.label) \(part.label)"),
                                   onChange: { screen.dragMixer(part, slider: $0) }, onEnd: { screen.endDrag() },
                                   onReset: { screen.dragMixer(part, slider: 0); screen.endDrag() })
+            // 色か項目を替えたら別のつまみ（動かしている途中の値を次に引き継がない）
+            .id("\(screen.mixerBand.rawValue)-\(part.rawValue)")
     }
 }
 

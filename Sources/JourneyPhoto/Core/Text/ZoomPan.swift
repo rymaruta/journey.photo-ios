@@ -103,6 +103,11 @@ struct ZoomPan: Equatable {
         if scale < Self.snapBackBelow { reset() }
     }
 
+    /// 枠の大きさが変わった（道具の段が伸び縮みした）。倍率はそのまま、位置だけ新しい枠の範囲に収める
+    mutating func refit(container: CGSize, content: CGSize) {
+        offset = Self.clampOffset(offset, scale: scale, container: container, content: content)
+    }
+
     /// 等倍・中央へ
     mutating func reset() {
         scale = 1

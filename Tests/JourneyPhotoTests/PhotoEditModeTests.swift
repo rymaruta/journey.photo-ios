@@ -130,6 +130,30 @@ final class PhotoEditModeTests: XCTestCase {
         XCTAssertEqual(other.current, PhotoRecipe(contrast: 0.1, preset: film.choice))
     }
 
+    /// 残したあとにつまみを動かしたり、ほかのフィルムに替えたりしてから押しても、残した色そのものになる
+    func testSavedFilmIsNotDoubledAfterMoreEdits() throws {
+        let edits: [(inout PhotoEditScreen) -> Void] = [{ $0.drag(.contrast, slider: 10) }, { $0.drag(.exposure, slider: 60) },
+                                                        { $0.selectPreset("dusk") }]
+        for more in edits {
+            var screen = PhotoEditScreen()
+            screen.drag(.exposure, slider: 50)
+            screen.endDrag()
+            var films = OwnPhotoFilms()
+            let film = try XCTUnwrap(films.add(screen.currentLook))
+            screen.didSave(as: film)
+            more(&screen)
+            screen.endDrag()
+            screen.selectOwnFilm(film)
+            XCTAssertEqual(screen.currentLook, film.look)
+            // 残した後に足したつまみだけなら、ふつうのフィルムと同じく残す
+            screen.drag(.contrast, slider: 10)
+            screen.endDrag()
+            screen.selectPreset(nil)
+            screen.selectOwnFilm(film)
+            XCTAssertEqual(screen.current, PhotoRecipe(contrast: 0.1, preset: film.choice))
+        }
+    }
+
     func testAutomaticNamesRenameAndLimit() throws {
         var films = OwnPhotoFilms()
         let first = try XCTUnwrap(films.add(PhotoLook(exposure: 1)))

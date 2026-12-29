@@ -101,16 +101,32 @@ struct PhotoEditScreen: Equatable {
     }
 
     /// 自分のフィルムを選ぶ。つまみの値はふつうのフィルムと同じく残す。
-    /// **今の色がそのフィルムと同じとき**（残した直後）は、つまみを 0 に戻してフィルムに置き換える
+    /// **今の色がそのフィルムと同じとき**（残した直後）と、**フィルムに溶かしたつまみがまだ残っているとき**
+    /// （残してから別のつまみを動かした、ほかのフィルムに替えた）は、つまみを 0 に戻して残した色そのものにする
     /// ——残したままだと、同じ直しが二重にかかる
     mutating func selectOwnFilm(_ film: OwnPhotoFilm) {
         guard selectedPresetId != film.id else { return }
-        if currentLook == film.look.sanitized {
+        if currentLook == film.look.sanitized || stillHasDials(of: film) {
             endActionCompare()
             history.apply(PhotoRecipe(preset: film.choice, geometry: current.geometry))
         } else {
             choose(film.choice)
         }
+    }
+
+    /// この編集の中で残したフィルム（id）と、残したときのレシピ
+    private var savedFrom: [String: PhotoRecipe] = [:]
+
+    /// 今の色をこのフィルムに残した（同じ色がもうあって、それを見せたときも）
+    mutating func didSave(as film: OwnPhotoFilm) { savedFrom[film.id] = current }
+
+    /// フィルムに溶かしたつまみ、トーンカーブ、色ごとのどれかが、今も 0 でないか
+    private func stillHasDials(of film: OwnPhotoFilm) -> Bool {
+        guard let saved = savedFrom[film.id]?.sanitized else { return false }
+        let now = current.sanitized
+        return Adjustment.allCases.contains { $0.isChanged(in: saved) && $0.isChanged(in: now) }
+            || PhotoCurves.Channel.allCases.contains { !saved.curves[$0].isIdentity && !now.curves[$0].isIdentity }
+            || PhotoColorBand.allCases.contains { !saved.mixer[$0].isZero && !now.mixer[$0].isZero }
     }
 
     private mutating func choose(_ choice: PhotoRecipe.PresetChoice) {

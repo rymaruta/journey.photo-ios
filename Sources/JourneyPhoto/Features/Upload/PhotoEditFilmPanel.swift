@@ -33,7 +33,7 @@ struct PhotoEditFilmPanel: View {
         VStack(alignment: .leading, spacing: 0) {
             shelfRow.viewTypeBoundary()
             films.viewTypeBoundary()
-            if let strength = screen.strengthSlider { strengthRow(strength) }
+            strengthRow
         }
         .onChange(of: shelf) { _, next in preview.shows(next, own: store.films) }
         .onChange(of: store.films) { _, films in preview.shows(shelf, own: films) }
@@ -150,12 +150,16 @@ struct PhotoEditFilmPanel: View {
     private func saveFilm() {
         let look = screen.currentLook
         if let same = store.films.first(where: { $0.look == look }) {
+            screen.didSave(as: same)
             show(same)
             say(PhotoEditScreen.sameFilmMessage(same.name))
             return
         }
         let outcome = store.add(look)
-        if case .saved(let film) = outcome { show(film) }
+        if case .saved(let film) = outcome {
+            screen.didSave(as: film)
+            show(film)
+        }
         say(PhotoEditScreen.saveFilmMessage(outcome))
     }
 
@@ -166,17 +170,27 @@ struct PhotoEditFilmPanel: View {
 
     // MARK: - 強さ
 
-    private func strengthRow(_ strength: Double) -> some View {
-        PhotoEditSliderRow(title: L("強さ", "Strength"), value: strength, range: PhotoEditScreen.strengthSliderRange,
+    /// **フィルムを選んでいないときも場所は取っておく**（見えない、押せない、読み上げない）。
+    /// 選ぶ・外すたびに道具の段の高さが変わると、写真の大きさが動く
+    private var strengthRow: some View {
+        let slider = screen.strengthSlider
+        let strength = slider ?? 0
+        return PhotoEditSliderRow(title: L("強さ", "Strength"), value: strength, range: PhotoEditScreen.strengthSliderRange,
                            valueText: "\(Int(strength))", isChanged: true,
                            spokenTitle: L("フィルムの強さ", "Film strength"), identifier: "photoEdit.strength",
                            onChange: { screen.dragStrength($0) }, onEnd: { screen.endDrag() })
+            // フィルムを替えたら別のつまみ（動かしている途中の値を次に引き継がない）
+            .id(screen.selectedPresetId)
+            .opacity(slider == nil ? 0 : 1)
+            .allowsHitTesting(slider != nil)
+            .accessibilityHidden(slider == nil)
     }
 
     static func typeSegments() -> [(name: String, type: Any.Type)] {
         typealias D = ViewTypeDepth
         return [("FilmPanel", Self.Body.self), ("FilmPanel.shelfRow", D.type { (v: Self) in v.shelfRow }),
-                ("FilmPanel.films", D.type { (v: Self) in v.films }), ("FilmTile", PhotoEditFilmTile.Body.self)]
+                ("FilmPanel.films", D.type { (v: Self) in v.films }), ("FilmTile", PhotoEditFilmTile.Body.self),
+                ("FilmTile.face", D.type { (v: PhotoEditFilmTile) in v.face })]
     }
 }
 
@@ -219,7 +233,7 @@ struct PhotoEditFilmTile: View {
     }
 
     @ViewBuilder
-    private var face: some View {
+    fileprivate var face: some View {
         if let symbol {
             ZStack {
                 RoundedRectangle(cornerRadius: 10)

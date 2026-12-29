@@ -149,6 +149,18 @@ final class ZoomPanTests: XCTestCase {
         XCTAssertEqual(z.scale, 4, "壊れた値では動かさない")
     }
 
+    /// 枠の大きさが変わっても倍率は保ち、位置だけ新しい範囲に収める
+    func testRefitKeepsTheScale() {
+        var z = ZoomPan()
+        let box = CGSize(width: 390, height: 400)
+        z.step(pinch: 3, at: .zero, moved: CGSize(width: 0, height: 999), container: box, content: box)
+        XCTAssertEqual(z.offset.height, 400)
+        let small = CGSize(width: 390, height: 300)
+        z.refit(container: small, content: small)
+        XCTAssertEqual(z.scale, 3)
+        XCTAssertEqual(z.offset.height, 300)
+    }
+
     /// 離したとき、ほとんど等倍なら等倍と中央に揃える。広げていればそのまま
     func testSettle() {
         var z = ZoomPan()

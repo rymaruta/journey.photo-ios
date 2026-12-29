@@ -108,6 +108,12 @@ final class PhotoAutoLookTests: XCTestCase {
         XCTAssertEqual(blue.temperature, 0)
     }
 
+    /// 桜のような淡い桃色が広い写真で、桃色を緑の側へ弱めない
+    func testPaleBlossomsKeepTheirPink() throws {
+        let look = try look(flat(0.95, 0.82, 0.87, count: 2500) + pixels(0.1, 0.9, count: 1500))
+        XCTAssertEqual(look.tint, 0)
+    }
+
     func testBlackAndWhitePhotoGetsNoColor() throws {
         let look = try look(pixels(0.2, 0.6))
         XCTAssertEqual(look.vibrance, 0)

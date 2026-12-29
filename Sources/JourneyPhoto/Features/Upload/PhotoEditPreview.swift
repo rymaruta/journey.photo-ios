@@ -55,6 +55,7 @@ final class PhotoEditPreview: ObservableObject {
     private var large: Box?
     private var plainBefore: UIImage?
     private var enlarging: Task<Void, Never>?
+    private var enlargeSteps = PhotoEnlargeSteps()
     private var source: (@Sendable () -> Data)?
     /// 読み込みの順番（純・`PhotoEditLoadSteps`）
     private var steps = PhotoEditLoadSteps()
@@ -91,6 +92,8 @@ final class PhotoEditPreview: ObservableObject {
             let extent = first.0.loaded.image.extent
             self.pixelSize = .init(width: Double(extent.width), height: Double(extent.height))
             self.redraw()
+            // 読み終える前に広げていたら、ここで大きめの絵を読む
+            self.loadLarge()
             // 2. 「おまかせ」を決め、フィルムの見本を描く。どちらも読んだ写真から（デコードし直さない）
             let loaded = first.0
             let ready = await Task.detached(priority: .utility) {
@@ -112,12 +115,16 @@ final class PhotoEditPreview: ObservableObject {
         showsLarge(false)
     }
 
-    /// 写真を縮めて読み、無編集の絵も描く（画面の処理の外で）。読めなければ nil
+    /// 写真を縮めて読み、無編集の絵も描く（画面の処理の外で）。読めなければ nil。
+    /// 呼んだ仕事が取り消されたら、次の重い所（読む、描く）の前で抜ける
     private nonisolated static func load(_ source: @escaping @Sendable () -> Data, pixels: Int) async -> (Box, UIImage?)? {
-        await Task.detached(priority: .userInitiated) { () -> (Box, UIImage?)? in
-            guard let full = PhotoRenderer.load(data: source(), maxPixelSize: pixels) else { return nil }
+        let work = Task.detached(priority: .userInitiated) { () -> (Box, UIImage?)? in
+            guard !Task.isCancelled, let full = PhotoRenderer.load(data: source(), maxPixelSize: pixels),
+                  !Task.isCancelled else { return nil }
             return (Box(full), PhotoRenderer.shared.preview(.identity, loaded: full).map { UIImage(cgImage: $0) })
-        }.value
+        }
+        // `detached` には外側の取り消しが伝わらないので、渡す
+        return await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
     }
 
     // MARK: - フィルムの見本
@@ -150,25 +157,38 @@ final class PhotoEditPreview: ObservableObject {
 
     // MARK: - 拡大
 
-    /// 拡大した（`true`）・等倍に戻した。拡大している間は大きめの絵で描き、戻したら捨てる。
-    /// 元がそれより小さい写真では替えない（細部が増えない）
+    /// 指を離したときに拡大しているか（`true`）・等倍か。拡大している間は大きめの絵で描き、戻したら捨てる。
+    /// 元がそれより小さい写真では替えない（細部が増えない）。始める順番は `PhotoEnlargeSteps`（同時に1本だけ）
     func showsLarge(_ on: Bool) {
-        enlarging?.cancel()
-        enlarging = nil
+        enlargeSteps.want(on)
         guard on else {
+            enlarging?.cancel()
             guard large != nil else { return }
             large = nil
             before = plainBefore
             redraw()
             return
         }
-        guard large == nil, let box, let source, box.longSide < CGFloat(Self.largePixels) else { return }
+        loadLarge()
+    }
+
+    private func loadLarge() {
+        guard let box, let source,
+              enlargeSteps.begins(ready: box.longSide < CGFloat(Self.largePixels)) else { return }
         enlarging = Task { [weak self] in
             let next = await Self.load(source, pixels: Self.largePixels)
-            guard let self, !Task.isCancelled, let next, next.0.longSide > box.longSide else { return }
-            self.large = next.0
-            self.before = next.1 ?? self.plainBefore
-            self.redraw()
+            guard let self else { return }
+            self.enlarging = nil
+            let larger = next.map { $0.0.longSide > box.longSide } ?? false
+            switch self.enlargeSteps.finished(larger: larger, cancelled: Task.isCancelled) {
+            case .use:
+                guard let next else { return }
+                self.large = next.0
+                self.before = next.1 ?? self.plainBefore
+                self.redraw()
+            case .again: self.loadLarge()
+            case .discard: break
+            }
         }
     }
 

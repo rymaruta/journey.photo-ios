@@ -52,7 +52,7 @@ struct PhotoCurveEditor: View {
     // MARK: - 線の札
 
     /// 「‹ トーンカーブ」、線の札（明るさ・赤・緑・青）、「直線に戻す」
-    private func topRow(compact: Bool) -> some View {
+    func topRow(compact: Bool) -> some View {
         HStack(spacing: 4) {
             PhotoEditBoardBack(title: PhotoEditScreen.Board.curve.label, compact: compact) {
                 screen.closeBoard()
@@ -125,7 +125,7 @@ struct PhotoCurveEditor: View {
 
     // MARK: - 点
 
-    private func handle(_ index: Int, size: CGSize) -> some View {
+    func handle(_ index: Int, size: CGSize) -> some View {
         let x = PhotoToneCurve.xs[index]
         let y = screen.curve.ys[index]
         let point = CGPoint(x: size.width * CGFloat(x), y: size.height * CGFloat(1 - y))

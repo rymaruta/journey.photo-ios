@@ -23,7 +23,8 @@ struct PhotoEditPhotoArea: View {
             ZStack(alignment: .top) {
                 Color.black
                 picture(box: proxy.size).viewTypeBoundary()
-                if screen.tab == .crop, !screen.showsBeforeLabel, let aspect = imageAspect {
+                // 比べている間も外さない（枠が長押しの指を受けているので、外すと離したことが届かない。絵だけ隠す）
+                if screen.tab == .crop, let aspect = imageAspect {
                     PhotoCropOverlay(screen: $screen, imageAspect: aspect)
                 }
                 captions.viewTypeBoundary()
@@ -31,15 +32,23 @@ struct PhotoEditPhotoArea: View {
             // 枠の大きさが 0 の回は待ち、次に大きさが取れたときに始める（`PhotoEditLoadSteps`）
             .onAppear { start(proxy.size) }
             .onChange(of: proxy.size) { _, size in
-                zoom.reset()
+                zoom.refit(container: size, content: fittedSize(size))
                 start(size)
             }
         }
         .onDisappear { preview.stop() }
         // 切り抜きの札に移ったとき、形（切り抜き、回転）が変わったときは等倍に戻す
-        .onChange(of: screen.previewRecipe.geometry) { _, _ in zoom.reset() }
-        .onChange(of: screen.tab == .crop) { _, _ in zoom.reset() }
-        .onChange(of: zoom.isZoomed) { _, zoomed in preview.showsLarge(zoomed) }
+        .onChange(of: screen.previewRecipe.geometry) { _, _ in resetZoom() }
+        .onChange(of: screen.tab == .crop) { _, _ in resetZoom() }
+    }
+
+    private func resetZoom() {
+        zoom.reset()
+        preview.showsLarge(false)
+    }
+
+    private func fittedSize(_ box: CGSize) -> CGSize {
+        PhotoCropOverlay.fittedRect(box: box, aspect: imageAspect ?? 0).size
     }
 
     // MARK: - 写真
@@ -65,17 +74,19 @@ struct PhotoEditPhotoArea: View {
     }
 
     private func touches(box: CGSize) -> some View {
-        let photo = PhotoCropOverlay.fittedRect(box: box, aspect: imageAspect ?? 0).size
+        let photo = fittedSize(box)
         return PhotoEditTouchCatcher(
             allowsZoom: screen.tab != .crop,
             onHold: { screen.press($0 ? .hold : .ended) },
             onZoom: { zoom.step(pinch: $0, at: $1, moved: $2, container: box, content: photo) },
             onZoomEnd: { settle() },
-            onDoubleTap: { withAnimation(.easeOut(duration: 0.2)) { zoom.reset() } })
+            onDoubleTap: { withAnimation(.easeOut(duration: 0.2)) { resetZoom() } })
     }
 
+    /// 指を離した。大きめの絵に替えるか捨てるかは、ここで決まった倍率で決める（指の途中の行き来では動かさない）
     private func settle() {
         withAnimation(.easeOut(duration: 0.2)) { zoom.settle() }
+        preview.showsLarge(zoom.isZoomed)
     }
 
     /// いま出ている絵の縦横比（描き直しの途中でも、枠と拡大の範囲が絵からずれない）。絵がまだ無ければ写真の大きさから

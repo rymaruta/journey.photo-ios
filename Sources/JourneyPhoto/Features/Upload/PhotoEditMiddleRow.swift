@@ -82,7 +82,8 @@ struct PhotoEditMiddleRow: View {
         typealias D = ViewTypeDepth
         return [("MiddleRow", Self.Body.self),
                 ("MiddleRow.row", D.type { (v: Self) in v.row(segmentPadding: 0, side: 0, showsWord: true) }),
-                ("ModeSwitch", PhotoEditModeSwitch.Body.self)]
+                ("MiddleRow.originalButton", D.type { (v: Self) in v.originalButton(showsWord: true) }),
+                ("ModeSwitch", PhotoEditModeSwitch.Body.self), ("ModeSwitch.button", D.type { (v: PhotoEditModeSwitch) in v.button(.simple) })]
     }
 }
 
@@ -104,7 +105,7 @@ struct PhotoEditModeSwitch: View {
         .accessibilityLabel(L("編集の形", "Editing mode"))
     }
 
-    private func button(_ mode: PhotoEditMode) -> some View {
+    fileprivate func button(_ mode: PhotoEditMode) -> some View {
         let selected = screen.mode == mode
         return Button {
             screen.switchMode(to: mode)

@@ -65,8 +65,9 @@ enum PhotoAutoLook {
         if abs(warm) > 0.04, !isLight {
             look.temperature = -sign(warm) * min(0.12, (abs(warm) - 0.04) * 1.2) * (1 - night)
         }
-        if abs(green) > 0.02 {
-            look.tint = sign(green) * min(0.1, (abs(green) - 0.02) * 2) * (1 - night)
+        // 直すのは緑かぶり（蛍光灯、木陰）だけ。桃色の側は、桜や夕空の雲の淡い桃色と見分けられないので触らない
+        if green > 0.02 {
+            look.tint = min(0.1, (green - 0.02) * 2) * (1 - night)
         }
     }
 
