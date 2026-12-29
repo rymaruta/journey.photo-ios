@@ -289,7 +289,10 @@ struct GalleryView: View {
         // 戻ってきたとき（`onAppear`）の読み直しが拾う
         .tabRouterHooks { tabRouter in
             Color.clear.onChange(of: tabRouter.postSheetsClosed) { _, _ in
-                guard auth.userId != nil, isOnScreen else { return }
+                guard auth.userId != nil else { return }
+                // みんなの写真の並びにも足す（出ていない回は、戻ってきたとき・`showPostedInFeed`）
+                model.showPostedInFeed(tabRouter.lastPosted)
+                guard isOnScreen else { return }
                 // 上げた写真は読み直しを待たずに先に足す（索引が遅れて返らないことがある・`PostedPhotos`）
                 model.showPosted(tabRouter.lastPosted, viewerId: auth.userId)
                 reloadMyPhotos()

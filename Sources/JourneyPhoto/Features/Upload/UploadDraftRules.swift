@@ -171,6 +171,26 @@ enum UploadDraftRules {
         !hasAutoDraft || action == .askAuto
     }
 
+    /// 投稿の画面を開いたときの支度
+    struct OpenPlan: Equatable {
+        let action: OpenAction
+        /// 書きかけの枠に触ってよいか（`ownsAutoSlot`）
+        let ownsAutoSlot: Bool
+    }
+
+    /// 開いたときの支度を決める。まだ決められない（ログインの確認が終わっていない）、もう済んでいるなら nil。
+    ///
+    /// 🔴 **誰か分かる前に決めない。** 書きかけは人ごとなので、起動直後の確認中に決めると「書きかけは無い」と読み、
+    /// 尋ねないまま枠を持って、閉じる・投稿するときに本人の書きかけを消していた。分かったときにもう一度呼ぶ
+    static func openPlan(signedIn: Bool, journalIds: [String], hasAutoDraft: Bool, opensWithContent: Bool,
+                         alreadyAsked: Bool, resumeJournal: String? = nil) -> OpenPlan? {
+        guard signedIn, !alreadyAsked else { return nil }
+        // 本人の下書きは尋ねない（何件にもなるので一覧から選ぶ・`openAction` の注記）
+        let action = openAction(journalIds: journalIds, hasAutoDraft: hasAutoDraft, hasSavedDraft: false,
+                                opensWithContent: opensWithContent, alreadyAsked: false, resumeJournal: resumeJournal)
+        return OpenPlan(action: action, ownsAutoSlot: ownsAutoSlot(hasAutoDraft: hasAutoDraft, action: action))
+    }
+
     // MARK: - 送れなかった投稿（送信の控え）
 
     /// 控えが溜まったら片づけを勧める件数（2026-10-16 判断: 写真の本体を持つので容量を食い続けない）
