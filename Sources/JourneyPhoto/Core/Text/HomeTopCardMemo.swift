@@ -67,14 +67,16 @@ final class HomeTopCardMemo {
     struct TodayKey: Equatable {
         let shots: [LibraryShot]
         let myPhotos: [Photo]
+        let home: Photo.Coords?
         let day: Date
         let timeZone: TimeZone
 
-        init(shots: [LibraryShot], myPhotos: [Photo], now: Date, timeZone: TimeZone = .current) {
+        init(shots: [LibraryShot], myPhotos: [Photo], home: Photo.Coords? = nil, now: Date, timeZone: TimeZone = .current) {
             var calendar = Calendar(identifier: .gregorian)
             calendar.timeZone = timeZone
             self.shots = shots
             self.myPhotos = myPhotos
+            self.home = home
             self.day = calendar.startOfDay(for: now)
             self.timeZone = timeZone
         }
@@ -151,7 +153,7 @@ final class HomeTopCardMemo {
     /// 今日撮った写真の一冊（`TodayDraft.trip`）。鍵が変わったときだけ作る
     func todayTrip(_ key: TodayKey) -> LibraryTrip? {
         today.value(for: key) {
-            TodayDraft.trip(shots: key.shots, posted: postedShots(key.myPhotos), now: key.day, timeZone: key.timeZone)
+            TodayDraft.trip(shots: key.shots, posted: postedShots(key.myPhotos), home: key.home, now: key.day, timeZone: key.timeZone)
         }
     }
 

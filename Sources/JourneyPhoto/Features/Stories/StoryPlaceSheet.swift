@@ -119,8 +119,16 @@ struct StoryPlaceSheet: View {
         // 空のまま「完了」を押しただけ（まだ付けていない）なら何も変えずに閉じる
         if !(text.isEmpty && initial.isEmpty) {
             onSet(text)
-            onPlace?(text.isEmpty ? nil : TripShotPlace(name: text, spot: pickedSpot, coords: pickedCoords))
+            if Self.changesPlace(text, initial: initial, spot: pickedSpot, coords: pickedCoords) {
+                onPlace?(text.isEmpty ? nil : TripShotPlace(name: text, spot: pickedSpot, coords: pickedCoords))
+            }
         }
         dismiss()
+    }
+
+    /// 答えを替えるか。**開いたときの名前のまま「完了」を押しただけなら替えない**——この画面は名前しか受け取っていないので、
+    /// 渡し直すと、付いていた観光スポットと位置が消える（2026-12-29）
+    nonisolated static func changesPlace(_ text: String, initial: String, spot: UploadSpotTarget?, coords: Photo.Coords?) -> Bool {
+        text != initial.trimmingCharacters(in: .whitespacesAndNewlines) || spot != nil || coords != nil
     }
 }

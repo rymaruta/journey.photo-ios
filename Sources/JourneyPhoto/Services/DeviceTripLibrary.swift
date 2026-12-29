@@ -349,6 +349,8 @@ final class DeviceTripShelfStore: ObservableObject {
 
     /// 読んだ写真の要約（「旅の写真から」の流れに渡す・読み直さない）
     private(set) var shots: [LibraryShot] = []
+    /// 推した家のあたり（`LibraryTrips.Home.spot`）。日付だけで集める一冊が、家の近くの写真を見分ける。端末の中だけ
+    private(set) var homeSpot: Photo.Coords?
     /// 「旅の写真から」の流れに渡す要約。**読み終えた要約があるときだけ**（`nil` ならその場で読み直す）。
     /// 2026-10-16 判断: 初めての読みの途中で渡すと、まだ読んでいない古い旅が一覧から抜けていた
     var preloadedShots: [LibraryShot]? {
@@ -606,6 +608,7 @@ final class DeviceTripShelfStore: ObservableObject {
         index = nil
         loadedFromDisk = true
         shots = []
+        homeSpot = nil
         trips = []
         names = [:]
         zones = [:]
@@ -668,7 +671,10 @@ final class DeviceTripShelfStore: ObservableObject {
             let scan = DeviceTripScan(
                 source: source,
                 save: { await writer.save($0, generation: saving) },
-                progress: { [weak self] index, trips in await self?.apply(index, trips, run: run) },
+                progress: { [weak self] index, trips in
+                    let home = LibraryTrips.home(of: index.shots)?.spot
+                    await self?.apply(index, trips, home: home, run: run)
+                },
                 pauseNanos: pauseNanos)
             let forceSweep = sweepRequested
             sweepRequested = false
@@ -691,11 +697,12 @@ final class DeviceTripShelfStore: ObservableObject {
         task = nil
     }
 
-    private func apply(_ index: DeviceTrips.Index, _ trips: [LibraryTrip], run: Int) {
+    private func apply(_ index: DeviceTrips.Index, _ trips: [LibraryTrip], home: Photo.Coords?, run: Int) {
         // 消したあと（サインアウト）・古い読みの結果は捨てる
         guard run == runId else { return }
         self.index = index
         shots = index.shots
+        homeSpot = home
         self.trips = trips
         names = index.names
         zones = index.zones

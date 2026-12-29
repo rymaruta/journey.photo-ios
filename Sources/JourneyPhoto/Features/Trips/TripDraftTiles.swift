@@ -52,12 +52,31 @@ struct TripDraftRows: View {
     @Binding var board: TripReviewBoard
     let onCompare: (SimilarShots.Stack) -> Void
 
+    /// 段の組み（束の上に見せている写真が替わったときだけ組み直す。1枚押すたびに、数千枚を組み直さない）
+    @State private var memo = DerivedMemo<[String], Rows>()
+
+    private struct Rows {
+        let rows: [EditorialLayout.PickRow]
+        /// 上の1枚 → 束と、何番目か
+        let byTop: [String: (number: Int, stack: SimilarShots.Stack)]
+    }
+
+    private var layout: Rows {
+        // 段の組みは、束の上に見せている写真の形で決まる（束の中身は、上の1枚が同じでも替わりうるので枚数も鍵に入れる）
+        let tops = stacks.map { board.top(of: $0) }
+        return memo.value(for: zip(tops, stacks).map { "\($0)#\($1.id)#\($1.ids.count)" }) {
+            Rows(rows: EditorialLayout.pickRows(tops, ratios: board.ratios),
+                 byTop: Dictionary(zip(tops, stacks).enumerated().map { ($1.0, (number: $0 + 1, stack: $1.1)) },
+                                   uniquingKeysWith: { a, _ in a }))
+        }
+    }
+
     var body: some View {
-        // 段の組みは、束の上に見せている写真の形で決まる
-        let byTop = Dictionary(stacks.enumerated().map { (board.top(of: $1), (number: $0 + 1, stack: $1)) },
-                               uniquingKeysWith: { a, _ in a })
-        VStack(alignment: .leading, spacing: TripDraftGrid.spacing) {
-            ForEach(EditorialLayout.pickRows(stacks.map { board.top(of: $0) }, ratios: board.ratios)) { row in
+        let layout = layout
+        let byTop = layout.byTop
+        // 見えてきた段から作る。1つの場所に数千枚ある旅（観光スポットに当たらない写真など）で、全部の絵を一度に読まない
+        LazyVStack(alignment: .leading, spacing: TripDraftGrid.spacing) {
+            ForEach(layout.rows) { row in
                 VStack(alignment: .leading, spacing: JPSpace.xxs) {
                     PhotoRowLayout(shape: row.shape, gap: TripDraftGrid.spacing) {
                         ForEach(row.ids, id: \.self) { id in

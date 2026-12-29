@@ -58,6 +58,12 @@ struct LibraryTrip: Identifiable, Equatable {
     /// 最後の旅先の写真のあとに、家の近く（50km 以内）で撮った写真がある＝もう帰っている。
     /// 旅の下書きを帰った日のうちに出してよいかを決める（`DevelopTrips.isBackHome`）
     var hasPhotoBackHome: Bool = false
+    /// 家の近く（`LibraryTrips.nearHomeKm` 以内）で撮った写真。日付だけで集めた一冊（`ofDays`）にだけ入る
+    /// ——`find` の旅は、家から 50km 以上の写真だけでできている
+    var nearHomeIds: Set<String> = []
+
+    /// 旅先と見てよい写真（位置のある写真から、家の近くを除いたもの）。はじめの選びに使う
+    var awayShots: [LibraryShot] { nearHomeIds.isEmpty ? locatedShots : locatedShots.filter { !nearHomeIds.contains($0.id) } }
 
     /// 位置のある写真（日時順）。位置の無い写真は**旅の写真かどうか確かでない**
     /// （同じ時間に家で撮った・ほかのアプリで保存した）ので、表紙・最初の選びに使わない
@@ -82,7 +88,7 @@ extension LibraryTrip: Hashable {
 /// **まだ投稿していない山から旅を拾う**ので、家の近くの日常の写真を落とす必要がある。
 /// そのために場所を見る:
 ///
-/// 1. **家**を決める（渡されなければ、位置のある写真でいちばん多い約10kmの升）
+/// 1. **家**を決める（渡されなければ、位置のある写真が**いちばん多くの日にある**約10kmの升・`home(of:)`）
 /// 2. 家から **50km 以上**離れた位置のある写真を「旅先」とする
 /// 3. 旅先の写真を日時順に並べ、前の旅先の写真から `TripBook.maxGapDays` を
 ///    **超えて**空いたら別の旅（区切りの幅は TripBook と同じ）
@@ -107,6 +113,8 @@ enum LibraryTrips {
     static let maxDays = 30
     /// 家を推す升の細かさ（度）。0.1度 ≒ 約10km
     static let cellDegrees = 0.1
+    /// 家の近くと見なす距離（km）。ここで撮った写真は、日付だけで集めた一冊のはじめの選びから外し、町の名前と位置も付けない
+    static let nearHomeKm = 3.0
 
     /// 日の切り方（**2026-10-07 判断: 撮った土地の時間帯で切る**）。
     ///
@@ -124,16 +132,72 @@ enum LibraryTrips {
                      timeZone: TimeZone? = nil,
                      deviceTimeZone: TimeZone = .current) -> [LibraryTrip] {
         let homePoint: Photo.Coords
+        let isSure: Bool
         if let home {
             homePoint = Photo.Coords(lat: home.lat, lng: home.lng)
-        } else if let guessed = busiestCellCenter(of: shots) {
-            homePoint = guessed
+            isSure = true
+        } else if let guessed = Self.home(of: shots) {
+            homePoint = guessed.center
+            isSure = guessed.isSure
         } else {
             // 位置のある写真が1枚も無い——どこが旅先か決められない
             return []
         }
-        return search(shots, homes: [homePoint], timeZone: timeZone, device: deviceTimeZone, retries: 1)
+        return search(shots, homes: [homePoint], knowsHome: isSure, timeZone: timeZone, device: deviceTimeZone, retries: 1)
             .sorted { $0.start > $1.start }
+    }
+
+    /// 写真から推した家
+    struct Home: Equatable, Sendable {
+        /// 約10kmの升の、写真の平均の位置（旅先かどうかを分ける）
+        let center: Photo.Coords
+        /// その升の中でいちばん多くの日にある、約1kmの升の平均の位置（家の近くの写真を見分ける）
+        let spot: Photo.Coords
+        /// 確かか。50km 以上離れたどの升よりも、2倍以上の日に写真がある。確かでなければ「もう帰った」を急がない
+        /// （`hasPhotoBackHome`）——旅先を家と取り違えると、旅の最中に、家で撮った写真を旅として出してしまう
+        let isSure: Bool
+    }
+
+    /// 家を推す。**枚数ではなく、写真のある日の数で選ぶ**（2026-12-29）。枚数で選ぶと、端末を替えたばかりの人が
+    /// 旅先の町で300枚撮った回に、旅先が家になり、本当の家の写真が「旅」になった。
+    /// 同じ日数なら、最初の写真から最後の写真までが長い升、それも同じなら枚数の多い升
+    static func home(of shots: [LibraryShot], timeZone: TimeZone = .current) -> Home? {
+        let located = shots.filter { $0.coords != nil }
+        guard let first = located.first else { return nil }
+        // 日の切れ目は端末の時間帯で1つに決める（数えるのは何日あるかだけなので、夏時間の1時間は気にしない）
+        let offset = Double(timeZone.secondsFromGMT(for: first.date))
+        let cells = dayCells(located, degrees: cellDegrees, offset: offset)
+        guard let best = cells.max(by: isLessHomelike) else { return nil }
+        let spots = dayCells(best.shots, degrees: cellDegrees / 10, offset: offset)
+        let farDays = cells.filter { TravelDistance.kilometers(from: best.center, to: $0.center) >= awayKm }.map(\.days).max() ?? 0
+        return Home(center: best.center, spot: spots.max(by: isLessHomelike)?.center ?? best.center,
+                    isSure: best.days >= farDays * 2)
+    }
+
+    /// 家を推すための升1つ
+    private struct DayCell {
+        let cell: Cell
+        let shots: [LibraryShot]
+        let days: Int
+        let span: TimeInterval
+        let center: Photo.Coords
+    }
+
+    private static func dayCells(_ shots: [LibraryShot], degrees: Double, offset: Double) -> [DayCell] {
+        Dictionary(grouping: shots.filter { $0.coords != nil }) { cell(of: $0.coords!, degrees: degrees) }.compactMap { cell, shots in
+            guard let center = average(shots.compactMap(\.coords)) else { return nil }
+            let times = shots.map(\.date.timeIntervalSince1970)
+            let days = Set(times.map { Int((($0 + offset) / 86_400).rounded(.down)) }).count
+            return DayCell(cell: cell, shots: shots, days: days, span: (times.max() ?? 0) - (times.min() ?? 0), center: center)
+        }
+    }
+
+    /// 家らしさの順（同じなら升の小さい方・毎回同じ答え）
+    private static func isLessHomelike(_ a: DayCell, _ b: DayCell) -> Bool {
+        if a.days != b.days { return a.days < b.days }
+        if a.span != b.span { return a.span < b.span }
+        if a.shots.count != b.shots.count { return a.shots.count < b.shots.count }
+        return (a.cell.lat, a.cell.lng) > (b.cell.lat, b.cell.lng)
     }
 
     /// 本当の時間帯が分かるまでの目安。
@@ -161,7 +225,7 @@ enum LibraryTrips {
         LibraryTrip(id: trip.id, shots: trip.shots, start: trip.start, end: trip.end,
                     days: days(of: trip.shots, from: trip.start, calendar: makeCalendar(timeZone)),
                     center: trip.center, timeZone: timeZone, zoneIsKnown: true,
-                    hasPhotoBackHome: trip.hasPhotoBackHome)
+                    hasPhotoBackHome: trip.hasPhotoBackHome, nearHomeIds: trip.nearHomeIds)
     }
 
     /// 分かった時間帯（鍵は `lookupKey`）で旅を切り直す。**旅の代表点の鍵を先に見て、
@@ -192,8 +256,9 @@ enum LibraryTrips {
     /// `homes` の**どれからも** `awayKm` 以上離れた写真を旅先として旅を探す。
     /// `retries` は長すぎるまとまりを探し直してよい段の数。
     ///
-    /// 探し直しで本当の家も家として扱うかは `homesKeptInRetry` が決める（2026-10-02 判断）
-    private static func search(_ shots: [LibraryShot], homes: [Photo.Coords],
+    /// 探し直しで本当の家も家として扱うかは `homesKeptInRetry` が決める（2026-10-02 判断）。
+    /// `knowsHome` は家が確かか（`Home.isSure`）
+    private static func search(_ shots: [LibraryShot], homes: [Photo.Coords], knowsHome: Bool,
                                timeZone: TimeZone?, device: TimeZone, retries: Int) -> [LibraryTrip] {
         let located = shots.filter { $0.coords != nil }
         let away = located
@@ -219,7 +284,7 @@ enum LibraryTrips {
         let unlocated = shots.filter { $0.coords == nil }
         // 見るのはいちばん新しい旅だけ（帰った日の札を出すのはその旅だけ）。旅先の写真は全部この旅の終わりより前なので、
         // あとに位置のある写真があれば、それは家の近くで撮ったもの
-        let isBackHome = spans.last.map { last in located.contains { $0.date > last.end } } ?? false
+        let isBackHome = knowsHome && (spans.last.map { last in located.contains { $0.date > last.end } } ?? false)
 
         return spans.flatMap { span -> [LibraryTrip] in
             let located = away.filter { $0.date >= span.start && $0.date <= span.end }
@@ -228,7 +293,7 @@ enum LibraryTrips {
                 guard retries > 0, let tempHome = busiestCellCenter(of: located) else { return [] }
                 let inSpan = shots.filter { $0.date >= span.start && $0.date <= span.end }
                 let kept = homesKeptInRetry(homes, shots: inSpan, start: span.start, end: span.end)
-                return search(inSpan, homes: [tempHome] + kept, timeZone: timeZone, device: device, retries: retries - 1)
+                return search(inSpan, homes: [tempHome] + kept, knowsHome: knowsHome, timeZone: timeZone, device: device, retries: retries - 1)
             }
             // 数えるのは位置のある写真だけ（位置の無い写真で5枚に届かせない）
             guard located.count >= minShots else { return [] }
@@ -351,6 +416,7 @@ enum LibraryTrips {
                                center: trip.center, timeZone: trip.timeZone, zoneIsKnown: trip.zoneIsKnown)
         kept.postedCount = postedCount
         kept.hasPhotoBackHome = trip.hasPhotoBackHome
+        kept.nearHomeIds = trip.nearHomeIds
         return kept
     }
 
@@ -362,9 +428,10 @@ enum LibraryTrips {
     ///
     /// - `shots`: 端末の写真（並びは問わない・スクリーンショットは入っていない）
     /// - `posted`: 自分の投稿の撮影日時（`postedShots`）
+    /// - `home`: 推した家（`Home.spot`）。近くの写真に印を付ける（`nearHomeIds`）
     /// - `timeZone`: 日を切る時間帯。`alsoStampedIn` は、投稿の撮影日時がほかの時間帯で書かれていることもあるとき
     static func ofDays(id: String, first: String, last: String, shots: [LibraryShot], posted: [PostedShot],
-                       timeZone: TimeZone, alsoStampedIn others: [TimeZone] = []) -> LibraryTrip? {
+                       home: Photo.Coords? = nil, timeZone: TimeZone, alsoStampedIn others: [TimeZone] = []) -> LibraryTrip? {
         let calendar = makeCalendar(timeZone)
         guard let firstDay = TripPlanText.pickerDate(fromYMD: first, in: timeZone),
               let lastDay = TripPlanText.pickerDate(fromYMD: last, in: timeZone) else { return nil }
@@ -381,8 +448,11 @@ enum LibraryTrips {
             !calendars.contains { TodayDraft.isPosted(shot, stamps: stamps, calendar: $0) }
         }
         guard kept.count >= TripBook.minPhotos, let start = kept.first?.date, let end = kept.last?.date else { return nil }
+        let near = home.map { home in
+            kept.filter { $0.coords.map { TravelDistance.kilometers(from: home, to: $0) <= nearHomeKm } ?? false }.map(\.id)
+        }
         let base = LibraryTrip(id: id, shots: [], start: start, end: end, days: [], center: busiestCellCenter(of: kept),
-                               timeZone: timeZone, zoneIsKnown: true)
+                               timeZone: timeZone, zoneIsKnown: true, nearHomeIds: Set(near ?? []))
         return keeping(base, shots: kept, postedCount: inDays.count - kept.count)
     }
 
@@ -405,8 +475,8 @@ enum LibraryTrips {
     }
 
     /// 最初に選んでおく写真。**日ごとにばらける**ように最大 `limit` 枚を均等に間引く。
-    /// **位置のある写真からだけ選ぶ**（位置の無い写真は旅の写真か確かでない）。
-    /// 位置のある写真の無い日は飛ばす
+    /// **位置のある、家の近くでない写真からだけ選ぶ**（位置の無い写真は旅の写真か確かでない・`awayShots`）。
+    /// 当たる写真の無い日は飛ばす
     ///
     /// - 日が `limit` より多ければ、日を均等に飛ばして1日1枚
     /// - 少なければ、どの日にも同じ数ずつ配る（撮った枚数の少ない日はその日の全部まで）
@@ -415,7 +485,7 @@ enum LibraryTrips {
     /// 返すのは旅の並び（日時順）の id
     static func spreadPick(_ trip: LibraryTrip, limit: Int) -> [String] {
         let days = trip.days
-            .map { $0.shots.filter { $0.coords != nil } }
+            .map { $0.shots.filter { $0.coords != nil && !trip.nearHomeIds.contains($0.id) } }
             .filter { !$0.isEmpty }
         guard limit > 0, !days.isEmpty else { return [] }
 
@@ -567,8 +637,14 @@ enum LibraryTrips {
         let lng: Int
     }
 
-    private static func cell(of coords: Photo.Coords) -> Cell {
-        Cell(lat: Int((coords.lat / cellDegrees).rounded()), lng: Int((coords.lng / cellDegrees).rounded()))
+    private static func cell(of coords: Photo.Coords, degrees: Double = cellDegrees) -> Cell {
+        Cell(lat: Int((coords.lat / degrees).rounded()), lng: Int((coords.lng / degrees).rounded()))
+    }
+
+    private static func average(_ points: [Photo.Coords]) -> Photo.Coords? {
+        guard !points.isEmpty else { return nil }
+        let n = Double(points.count)
+        return Photo.Coords(lat: points.reduce(0) { $0 + $1.lat } / n, lng: points.reduce(0) { $0 + $1.lng } / n)
     }
 
     /// 位置のある写真でいちばん多い升の、写真の平均の位置。同じ数なら升の小さい方（毎回同じ答え）
@@ -583,10 +659,7 @@ enum LibraryTrips {
             // 同じ数なら升の小さい方を「大きい」とみなして選ぶ
             return (a.key.lat, a.key.lng) > (b.key.lat, b.key.lng)
         }
-        guard let points = best?.value, !points.isEmpty else { return nil }
-        let n = Double(points.count)
-        return Photo.Coords(lat: points.reduce(0) { $0 + $1.lat } / n,
-                            lng: points.reduce(0) { $0 + $1.lng } / n)
+        return average(best?.value ?? [])
     }
 
     private static func days(of shots: [LibraryShot], from start: Date, calendar: Calendar) -> [LibraryTrip.Day] {

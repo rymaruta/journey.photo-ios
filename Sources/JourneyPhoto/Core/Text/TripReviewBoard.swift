@@ -43,8 +43,12 @@ struct TripReviewBoard: Equatable {
     private(set) var refused = false
     /// 利用者が触った
     private(set) var touched = false
+    /// 利用者が写真を選び直した回数（画面は、これで前の一言を下ろす）。読めなかった写真を外した回（`drop`）は数えない
+    /// ——選びの変化で下ろすと、「N枚は読み込めなかったので外しました」が出た直後に消えた
+    private(set) var picks = 0
 
     private var places: [TripAlbumDraft.Place]?
+    private var lostGroups: [TripAlbumDraft.LostGroup] = []
     private var reading: SimilarShots.Reading?
     private var readingSettled = false
     private var graceOver = false
@@ -62,9 +66,11 @@ struct TripReviewBoard: Equatable {
 
     // MARK: - そろうのを待つ
 
-    mutating func placesArrived(_ places: [TripAlbumDraft.Place], ratios: [String: Double] = [:]) {
+    /// 場所の並びと、位置の無い写真の組（どちらも画面の処理の外で作って渡す・数千枚になる）
+    mutating func placesArrived(_ places: [TripAlbumDraft.Place], lost: [TripAlbumDraft.LostGroup], ratios: [String: Double] = [:]) {
         guard self.places == nil else { return }
         self.places = places
+        lostGroups = lost
         self.ratios = ratios
         showIfPossible()
     }
@@ -97,18 +103,17 @@ struct TripReviewBoard: Equatable {
     }
 
     private mutating func layOut() {
-        let preferred = Set((TodayDraft.isToday(trip) ? TodayDraft.preferred(of: trip) : trip.locatedShots).map(\.id))
+        let preferred = Set((TodayDraft.isToday(trip) ? TodayDraft.preferred(of: trip) : trip.awayShots).map(\.id))
         func stacks(_ ids: [String]) -> [Stack] { SimilarShots.stacks(ids, reading: reading, preferred: preferred) }
         let places = places ?? []
-        let groups = TripAlbumDraft.lostGroups(trip, places: places)
-        let unplaced = Set(groups.flatMap(\.shotIds))
+        let unplaced = Set(lostGroups.flatMap(\.shotIds))
         sections = places.compactMap { place in
             let ids = place.shotIds.filter { !unplaced.contains($0) }
             guard !ids.isEmpty else { return nil }
             let kept = TripAlbumDraft.Place(slug: place.slug, name: place.name, shotIds: ids, spot: place.spot)
             return Section(place: kept, stacks: stacks(ids))
         }
-        lost = groups.map { Lost(guess: $0.guess, stacks: stacks($0.shotIds)) }
+        lost = lostGroups.map { Lost(guess: $0.guess, stacks: stacks($0.shotIds)) }
         selected = Self.picks(trip, stacks: self.stacks)
         pickedCount = selected.count
     }
@@ -142,6 +147,7 @@ struct TripReviewBoard: Equatable {
     /// 写真1枚を載せる・外す
     mutating func toggle(_ id: String) {
         touch()
+        picks += 1
         let result = TripAlbumDraft.toggle(id, in: selected)
         selected = result.selected
         refused = result.refused
@@ -150,6 +156,7 @@ struct TripReviewBoard: Equatable {
     /// 束を載せる・外す。外したあとに戻すと、外す前と同じ写真を選ぶ
     mutating func toggle(_ stack: Stack) {
         touch()
+        picks += 1
         let on = selected.intersection(stack.ids)
         guard on.isEmpty else {
             tops[stack.id] = top(of: stack)
@@ -170,6 +177,7 @@ struct TripReviewBoard: Equatable {
     @discardableResult
     mutating func choose(_ id: String, in stack: Stack) -> Bool {
         touch()
+        picks += 1
         let others = selected.subtracting(stack.ids)
         guard others.count < TripAlbumDraft.maxSelection else {
             refused = true
@@ -211,6 +219,18 @@ struct TripReviewBoard: Equatable {
             for id in group.stacks.flatMap(\.ids) where selected.contains(id) { found[id] = place }
         }
         return found
+    }
+
+    /// 載せる写真のうち、位置を付けずに送るもの: 家の近くで撮って、観光スポットに当たらない写真（2026-12-29）。
+    /// 見直しの画面に町の名前は出ないので、自宅の町と位置が、気づかないまま公開の投稿に付いていた
+    var withoutLocation: Set<String> { unnamed.intersection(trip.nearHomeIds) }
+
+    /// 載せる写真のうち、撮った町の名前が付くもの（下の帯で断る）
+    var namesTowns: Bool { !unnamed.subtracting(trip.nearHomeIds).isEmpty }
+
+    /// 載せる写真のうち、位置はあって観光スポットに当たらないもの
+    private var unnamed: Set<String> {
+        Set(sections.filter { $0.place.spot == nil }.flatMap(\.place.shotIds)).intersection(selected)
     }
 
     /// 載せる写真のうち、場所の束から撮影地を付けるもの（オフの人への一言を出すか）
