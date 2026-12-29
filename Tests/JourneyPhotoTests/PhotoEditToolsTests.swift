@@ -99,6 +99,26 @@ final class PhotoEditToolsTests: XCTestCase {
         XCTAssertEqual(large.first?.parameters["inputRadius"], .number(80))
     }
 
+    /// 粒の濃さ × 大きさ ÷ 長い辺 が、どの大きさの絵でも同じ（同じ大きさに縮めて見ると、粒の強さがそろう）
+    func testGrainStrengthFollowsThePhotoSize() throws {
+        func grain(_ longSide: Double) throws -> (amount: Double, size: Double) {
+            let step = try XCTUnwrap(PhotoRecipePlan.steps(for: PhotoRecipe(grain: 1), width: longSide, height: longSide / 2).first)
+            guard case .number(let amount)? = step.parameters["amount"], case .number(let size)? = step.parameters["size"] else {
+                XCTFail("粒子の段が無い")
+                return (0, 0)
+            }
+            return (amount, size)
+        }
+        let post = try grain(1920)
+        XCTAssertEqual(post.amount, 0.12, accuracy: 1e-9)
+        XCTAssertEqual(post.size, 1.4, accuracy: 1e-9)
+        for longSide in [168, 1200, 1371, 2400, 4096] as [Double] {
+            let here = try grain(longSide)
+            XCTAssertGreaterThanOrEqual(here.size, 1, "1画素より小さい粒は描けない")
+            XCTAssertEqual(here.amount * here.size / longSide, post.amount * post.size / 1920, accuracy: 1e-9, "\(longSide)px")
+        }
+    }
+
     // MARK: - 色の表
 
     func testLookupTableIsIdentityWithoutChanges() {

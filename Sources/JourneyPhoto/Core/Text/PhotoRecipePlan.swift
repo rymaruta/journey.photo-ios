@@ -139,9 +139,14 @@ enum PhotoRecipePlan {
     /// 周辺光量の `CIVignetteEffect` の強さ（−で暗く。Core Image は＋で暗くなるので向きを返す）
     static func vignetteIntensity(_ v: Double) -> Double { -v }
 
-    /// 粒子の濃さと粒の大きさ（画素）
-    static func grainAmount(_ g: Double) -> Double { 0.12 * g }
-    static func grainSize(longSide: Double) -> Double { max(1, 1.4 * pixelScale(longSide: longSide)) }
+    /// 粒の大きさ（画素）。写真に対していつも同じ割合にするが、1画素より小さくは描けない
+    static func grainSize(longSide: Double) -> Double { max(1, idealGrainSize(longSide: longSide)) }
+    /// 粒子の濃さ。粒を1画素に広げて描く小さい絵（編集画面の見本など）では、広げた分だけ薄くする
+    /// ——濃さ × 粒の大きさ ÷ 長い辺 が同じなら、同じ大きさに縮めて見たときの粒の強さがそろう
+    static func grainAmount(_ g: Double, longSide: Double) -> Double {
+        0.12 * g * min(1, idealGrainSize(longSide: longSide))
+    }
+    private static func idealGrainSize(longSide: Double) -> Double { 1.4 * pixelScale(longSide: longSide) }
 
     // MARK: - 解く
 
@@ -240,7 +245,7 @@ enum PhotoRecipePlan {
         }
         if changed(a.grain) {
             steps.append(Step(filter: grainFilter, parameters: [
-                "amount": .number(grainAmount(a.grain)),
+                "amount": .number(grainAmount(a.grain, longSide: longSide)),
                 "size": .number(grainSize(longSide: longSide)),
             ]))
         }

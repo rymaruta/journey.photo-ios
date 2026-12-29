@@ -198,14 +198,15 @@ final class PhotoRenderer: Sendable {
     }
 
     /// 粒子（フィルム風のざらつき）を足す。乱数の絵を灰色にして ±`amount` の幅に縮め、
-    /// 粒の大きさ（`size` 画素）に引き伸ばしてから写真に足す。足すのは明るさだけ（色の点は出さない）
+    /// 粒の大きさ（`size` 画素）に引き伸ばしてから写真に足す。足すのは明るさだけ（色の点は出さない）。
+    /// 引き伸ばしは一番近い値のまま（`samplingNearest`）。既定では隣の乱数とならされ、大きい絵ほど粒が弱くなる
     private static func addingGrain(to image: CIImage, step: PhotoRecipePlan.Step) -> CIImage {
         guard case .number(let amount)? = step.parameters["amount"],
               case .number(let size)? = step.parameters["size"],
               let noise = CIFilter(name: "CIRandomGenerator")?.outputImage,
               let blend = CIFilter(name: "CIBlendWithMask"),
               // 粒の明るさ。**透明度の乱数を使う**——色の乱数は透明度で割り戻されるので、明るい方へ偏る
-              let mask = grayFromAlpha(noise.transformed(by: CGAffineTransform(scaleX: CGFloat(size), y: CGFloat(size)))),
+              let mask = grayFromAlpha(noise.samplingNearest().transformed(by: CGAffineTransform(scaleX: CGFloat(size), y: CGFloat(size)))),
               // 足し引きは目で見た明るさの目盛りで。光の量の目盛りのままだと、暗い所だけざらざらになる
               let toEye = CIFilter(name: "CILinearToSRGBToneCurve"),
               let toLight = CIFilter(name: "CISRGBToneCurveToLinear") else { return image }

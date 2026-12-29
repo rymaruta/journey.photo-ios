@@ -332,29 +332,72 @@ final class PhotoRendererExportTests: XCTestCase {
         XCTAssertGreaterThan(pixel[0], 0.3, "左上の角が黒い: \(pixel)")
     }
 
-    /// 色かぶりの向き: ＋でマゼンタ寄り（緑が減る）
-    /// 粒子は本当に見える。写真全体の明るさは変えない（灰色一面の写真に掛けて、画素のばらつきと平均を見る）
-    func testGrainShowsAndKeepsTheBrightness() throws {
-        let data = try makeJPEG(width: 400, height: 300, colorSpaceName: CGColorSpace.sRGB, gray: true)
-        let loaded = try XCTUnwrap(PhotoRenderer.load(data: data, maxPixelSize: 400))
-        func stats(_ recipe: PhotoRecipe) throws -> (mean: Double, spread: Double) {
-            let image = try XCTUnwrap(PhotoRenderer.shared.preview(recipe, loaded: loaded))
-            var pixels = [UInt8](repeating: 0, count: 400 * 300 * 4)
-            let space = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
-            let context = try XCTUnwrap(CGContext(data: &pixels, width: 400, height: 300, bitsPerComponent: 8, bytesPerRow: 1600,
-                                                  space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-            context.draw(image, in: CGRect(x: 0, y: 0, width: 400, height: 300))
-            let values = stride(from: 0, to: pixels.count, by: 4).map { Double(pixels[$0]) / 255 }
-            let mean = values.reduce(0, +) / Double(values.count)
-            return (mean, (values.map { ($0 - mean) * ($0 - mean) }.reduce(0, +) / Double(values.count)).squareRoot())
+    /// 絵を横 `width` の格子に縮め（枠の中の画素の平均）、赤の値の平均とばらつきを見る
+    private func stats(_ image: CGImage, shrunkTo width: Int) throws -> (mean: Double, spread: Double) {
+        var pixels = [UInt8](repeating: 0, count: image.width * image.height * 4)
+        let space = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
+        try pixels.withUnsafeMutableBytes { raw in
+            let context = try XCTUnwrap(CGContext(data: raw.baseAddress, width: image.width, height: image.height,
+                                                  bitsPerComponent: 8, bytesPerRow: image.width * 4, space: space,
+                                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
         }
-        let plain = try stats(PhotoRecipe()), grain = try stats(PhotoRecipe(grain: 1)), soft = try stats(PhotoRecipe(grain: 0.3))
+        let height = max(1, image.height * width / image.width)
+        var sums = [Int](repeating: 0, count: width * height), counts = sums
+        for y in 0..<image.height {
+            let row = min(y * width / image.width, height - 1) * width
+            for x in 0..<image.width {
+                let cell = row + x * width / image.width
+                sums[cell] += Int(pixels[(y * image.width + x) * 4])
+                counts[cell] += 1
+            }
+        }
+        let values = zip(sums, counts).map { Double($0) / Double($1) / 255 }
+        let mean = values.reduce(0, +) / Double(values.count)
+        return (mean, (values.map { ($0 - mean) * ($0 - mean) }.reduce(0, +) / Double(values.count)).squareRoot())
+    }
+
+    /// 粒子は本当に見える。写真全体の明るさは変えない（灰色一面の写真に掛けて、画素のばらつきと平均を見る）。
+    /// 粒を1画素で描く 1200px では、濃さ 0.105 の一様な乱数なので、ばらつきの見込みは 0.105 ÷ √12 ＝ 0.030
+    func testGrainShowsAndKeepsTheBrightness() throws {
+        let data = try makeJPEG(width: 1200, height: 900, colorSpaceName: CGColorSpace.sRGB, gray: true)
+        let loaded = try XCTUnwrap(PhotoRenderer.load(data: data, maxPixelSize: 1200))
+        func look(_ recipe: PhotoRecipe) throws -> (mean: Double, spread: Double) {
+            try stats(XCTUnwrap(PhotoRenderer.shared.preview(recipe, loaded: loaded)), shrunkTo: 1200)
+        }
+        let plain = try look(PhotoRecipe()), grain = try look(PhotoRecipe(grain: 1)), soft = try look(PhotoRecipe(grain: 0.3))
         XCTAssertLessThan(plain.spread, 0.005, "\(plain)")
         XCTAssertGreaterThan(grain.spread, 0.012, "粒子が出ていない \(grain)")
         XCTAssertLessThan(soft.spread, grain.spread, "弱い粒子の方が粗い \(soft) \(grain)")
         XCTAssertEqual(grain.mean, plain.mean, accuracy: 0.02, "粒子で写真の明るさが変わる \(plain) \(grain)")
     }
 
+    /// 編集画面の見本（1200）、投稿（1920）、写真に保存（4096）を同じ大きさに縮めて見ると、粒の強さがそろう。
+    ///
+    /// 見込み: 粒の1辺を c、縮めた1画素に入る1辺を b、濃さを A とすると、ばらつきは A ÷ √12 × c ÷ b。
+    /// 横 400 に縮めると、c ÷ b は粒が長い辺の 1/1371 なのでどれも 400 ÷ 1371、ばらつきは 0.12 ÷ √12 × 0.292 ＝ 0.0101。
+    /// 粒と縮めた画素の境目がずれる分（粒が縮めた画素をまたぐと、およそ c ÷ 3b だけ弱まる）まで、同じ計算を乱数で回すと
+    /// ・今の作り: 1200 を 1 として 1.04（1920）と 0.92（4096）
+    /// ・ならして引き伸ばす（`samplingNearest` なし）: 0.89 と 0.87
+    /// ・見本を薄くしない: 0.91 と 0.80。両方とも無い前の作り: 0.78 と 0.76
+    /// なので、1200 との差は 10% まで
+    func testGrainLooksTheSameAtEverySize() throws {
+        let data = try makeJPEG(width: 4096, height: 1024, colorSpaceName: CGColorSpace.sRGB, gray: true)
+        func spread(_ pixels: Int) throws -> Double {
+            let loaded = try XCTUnwrap(PhotoRenderer.load(data: data, maxPixelSize: pixels))
+            let image = try XCTUnwrap(PhotoRenderer.shared.preview(PhotoRecipe(grain: 1), loaded: loaded))
+            XCTAssertEqual(image.width, pixels)
+            return try stats(image, shrunkTo: 400).spread
+        }
+        let preview = try spread(1200)
+        XCTAssertEqual(preview, 0.0101, accuracy: 0.0015, "見込みの強さ")
+        for pixels in [1920, 4096] {
+            let ratio = try spread(pixels) / preview
+            XCTAssertEqual(ratio, 1, accuracy: 0.10, "\(pixels)px の粒の強さが見本とちがう")
+        }
+    }
+
+    /// 色かぶりの向き: ＋でマゼンタ寄り（緑が減る）
     func testTintDirection() throws {
         let gray = try makeJPEG(width: 64, height: 64, colorSpaceName: CGColorSpace.sRGB, gray: true)
         let loaded = try XCTUnwrap(PhotoRenderer.load(data: gray, maxPixelSize: 64))
