@@ -659,7 +659,10 @@ final class UploadViewModel: ObservableObject {
     /// その写真を外せば（`remove`）鍵も片付くが、**外すことは勧めない**——前の保存が通っていたら、
     /// 選び直して上げると同じ写真が2枚になる。勧めるのは「もう一度投稿する」
     /// （届いていれば同じ鍵の保存が通るか、「保存済み」の 409 で投稿済みとして外れる）
-    var visibilityLocked: Bool { items.contains { staged[$0.id] != nil } }
+    var visibilityLocked: Bool { items.contains { isUnsure($0.id) } }
+
+    /// 保存を送ったが、届いたか分からない写真か。本体を置いてあっても、サーバーが保存を断った写真（`refusedSaves`）は含めない
+    private func isUnsure(_ photoId: UUID) -> Bool { staged[photoId] != nil && !refusedSaves.contains(photoId) }
 
     /// 公開範囲を変えられない理由（短い一言）。変えられるときは nil
     var visibilityLockReason: String? {
@@ -989,6 +992,9 @@ final class UploadViewModel: ObservableObject {
     private var isSettingSelectionQuietly = false
     /// 本体まで置けて、保存がまだ通っていない写真（`UploadService.stage` の注記）
     private let staged = StagedUploads()
+    /// 本体は置いたが、サーバーが写真の行を書く前に保存を断った写真（言葉の判定・アルバムが無い）。投稿されていないと
+    /// 分かっているので、公開範囲・編集・下書きの錠を掛けない。置いた本体はやり直しで使い回す
+    private var refusedSaves: Set<UUID> = []
     /// 控えた鍵を置いたときの編集と、置いた絵の代表色と寸法（`UploadEditRules.reusesStaged`）。
     /// 鍵と同じ時に書き、同じ時に消す。やり直しは書き出し直さないので、代表色と寸法はここから採る
     private var stagedEdits: [UUID: (recipe: PhotoRecipe, dominantColor: String?, size: JPEGSize?)] = [:]
@@ -1305,7 +1311,7 @@ final class UploadViewModel: ObservableObject {
 
     /// 開き直した写真のうち、届いたか分からないもの（閉じると下書きから外れる・閉じる確認で言う）
     var hasUnsureDraftPhotos: Bool {
-        items.contains { draftKeys[$0.id] != nil && staged[$0.id] != nil }
+        items.contains { draftKeys[$0.id] != nil && isUnsure($0.id) }
     }
 
     /// 「別の下書きとして保存」（下書きから開いて閉じるとき・2026-10-29・#400）。**開いていた下書きは
@@ -1417,7 +1423,7 @@ final class UploadViewModel: ObservableObject {
                 recipe: photo.recipe.isIdentity ? nil : photo.recipe,
                 key: keys[photo.id],
                 // 届いたか分からない写真は控えでも「送り始めた」のまま（開き直しても戻さない）
-                inFlight: staged[photo.id] != nil ? true : nil,
+                inFlight: isUnsure(photo.id) ? true : nil,
                 // 自動の枠には本人の下書きでの印も書く（続きから送ったとき、本人の下書きからも外す）
                 savedKey: keys.isEmpty ? nil : draftKeys[photo.id],
                 // 撮影スポットの切り替え（本人が決めた分だけ・どの撮影スポットについてか）。#425
@@ -1438,7 +1444,7 @@ final class UploadViewModel: ObservableObject {
                                                          latitude: $0.coords?.lat, longitude: $0.coords?.lng) },
             // 🔴 **付け終えていたら・載せた1枚が届いたか分からないなら残さない**——開き直して
             // やり直すと別の写真に付き、元の作者に通知が2回届く
-            inspired: inspiredCarrier.keepsInDraft(unsure: Set(items.map(\.id).filter { staged[$0] != nil }))
+            inspired: inspiredCarrier.keepsInDraft(unsure: Set(items.map(\.id).filter { isUnsure($0) }))
                 ? inspired : nil)
         // 束の印（途中まで送った束を続きから送ると、同じ投稿に入る・`UploadGrouping.groupIdForSubmit`）
         fields.groupId = groupId
@@ -1816,7 +1822,7 @@ final class UploadViewModel: ObservableObject {
     /// 以前は次に「続ける」したときまで残っていて、文言とずれていた
     func dropUnsureDraftPhotos() {
         guard let drafts, let draftOwner else { return }
-        for (id, key) in draftKeys where staged[id] != nil {
+        for (id, key) in draftKeys where isUnsure(id) {
             drafts.removeItem(key: key, for: draftOwner)
             draftKeys[id] = nil
         }
@@ -1991,7 +1997,7 @@ final class UploadViewModel: ObservableObject {
 
     /// この写真の編集画面を開けない理由。開けるなら nil（`UploadEditRules.canEdit`）
     func editLockReason(for photoId: UUID) -> String? {
-        UploadEditRules.canEdit(isStaged: staged[photoId] != nil, isWorking: isWorking)
+        UploadEditRules.canEdit(isStaged: isUnsure(photoId), isWorking: isWorking)
             ? nil : UploadEditRules.editLockMessage
     }
 
@@ -2422,6 +2428,13 @@ final class UploadViewModel: ObservableObject {
             errorMessage = items.isEmpty
                 ? L("写真を読み込めませんでした", "Couldn't load the photos")
                 : L("\(failed)枚は読み込めませんでした", "\(failed) photo(s) couldn't be loaded")
+            // 1枚も並んでいなければ写真を選ぶ段のまま。選択に残すと、同じ写真を選び直しても「新しく選んだ写真なし」で
+            // 何も読まれない（読み込みをやめた回と同じ扱い・`stopLoading`）
+            if items.isEmpty {
+                for id in unreadable.compactMap(\.itemIdentifier) { unreadableAnchors[id] = nil }
+                unreadable = []
+                setSelectionQuietly([])
+            }
         } else if !unreadableAssets.isEmpty {
             // 写真の一覧の分がまだ残っている（上の `errorMessage = nil` で消えた知らせを言い直す）
             errorMessage = UploadSubmitBar.notLoadedMessage(unreadableAssets.count)
@@ -2878,7 +2891,9 @@ final class UploadViewModel: ObservableObject {
             // アプリが終了した回は、まだ投稿されていない写真と題・撮影地が「届いたか分からない」扱いで控えから外れた
             // (`restorable`・`interruptedNotice`)。保存(`/upload/save`)を送るのは PUT の終わりを待つ側(アプリ内)だけなので、
             // PUT 中に落ちたなら投稿は確実にされていない。印は `upload()` の中、`staged` を立てた直後に付ける
-            // (自動の書きかけの `inFlight: staged[…] != nil` と同じ基準)
+            // (自動の書きかけの `inFlight`（`isUnsure`）と同じ基準)
+            /// 前の回の保存が届いたか分からないまま。今回断られても、前の回で投稿されているかもしれない
+            let wasUnsure = isUnsure(item.id)
             do {
                 let outcome = try await upload(item, exported: exported[item.id])
                 if !outcome.songAttached { songFailures += 1 }
@@ -2905,12 +2920,14 @@ final class UploadViewModel: ObservableObject {
                 // 上がった1枚はすぐ下書きから外す（束の終わりまで待たない）
                 markDraft(item.id, .posted)
             } catch {
-                // 届いていないと分かった（本体を置いていない）ときだけ印を下ろす。置いたが保存が通ったか
-                // 分からない（`staged`）写真は立てたまま——開き直しても戻さない
-                if staged[item.id] == nil { markDraft(item.id, .notDelivered) }
-                // 元の写真は、**確実に届いていない**ときだけ次の写真に引き継ぐ（鍵・PUT の失敗・アルバムが無い）。
-                // 届いたか分からない（`staged` が残る）間はこの写真に載せたまま——やり直しもこの写真に載せる
-                if staged[item.id] == nil || error is AlbumGone { inspiredCarrier.notDelivered(item.id) }
+                // 保存を断られた（サーバーは写真の行を書く前に見る・`upload.ts` の `savePhoto`）なら、投稿されていない
+                if !wasUnsure, error is AlbumGone || APIError.isContentRejected(error) { refusedSaves.insert(item.id) }
+                // 届いていないと分かった（本体を置いていない・保存を断られた）ときだけ印を下ろす。置いたが保存が通ったか
+                // 分からない（`isUnsure`）写真は立てたまま——開き直しても戻さない
+                if !isUnsure(item.id) { markDraft(item.id, .notDelivered) }
+                // 元の写真は、**確実に届いていない**ときだけ次の写真に引き継ぐ（鍵・PUT の失敗・保存を断られた）。
+                // 届いたか分からない（`isUnsure`）間はこの写真に載せたまま——やり直しもこの写真に載せる
+                if !isUnsure(item.id) || error is AlbumGone { inspiredCarrier.notDelivered(item.id) }
                 // 🔴 **アルバムが無くなっていたら、そこで止めて行き先から外す。** 保存の 404 は
                 // 会員でないとき（`upload.ts` の `isAlbumMember`）だけで、持ち主がアルバムを
                 // 消すと会員の印も消える。残すと残りも同じ理由で全部落ち、押し直しても直らない
@@ -3129,6 +3146,8 @@ final class UploadViewModel: ObservableObject {
         if let already = staged[item.id],
            UploadEditRules.reusesStaged(stagedWith: stagedEdits[item.id]?.recipe, current: item.recipe) {
             placed = already
+            // 断られた写真の保存をもう一度送る。ここからはまた、届いたか分からない
+            if refusedSaves.remove(item.id) != nil { markDraft(item.id, .sending) }
             if let edit = stagedEdits[item.id] { draft.dominantColor = edit.dominantColor }
         } else {
             discardStaged(item.id)
@@ -3139,9 +3158,10 @@ final class UploadViewModel: ObservableObject {
             draft.dominantColor = toSend.dominantColor
             placed = try await uploads.stagePhoto(toSend)
             staged[item.id] = placed
+            refusedSaves.remove(item.id)
             stagedEdits[item.id] = (item.recipe, toSend.dominantColor, JPEGSize(jpeg: toSend.data))
             // 本体を置いた。ここから先は保存が通ったか分からない——開き直した下書きの写真なら「送り始めた」印
-            // (落ちても、開き直したときに二重に上げない)。やり直しで `staged` が残っている回(上の分岐)は印が付いたまま
+            // (落ちても、開き直したときに二重に上げない)。やり直しで `staged` が残っている回(上の分岐)は印が付いたまま（保存を断られた写真だけ付け直す）
             markDraft(item.id, .sending)
         }
         // 🔴 **保存の直前に、いまの行から下書きを作り直す**（2026-10-03）。下書きは送り始めに
@@ -3269,7 +3289,7 @@ final class UploadViewModel: ObservableObject {
     /// didSet を通しても、今は読めなかった写真を読み直さない（`unreadable`）が、
     /// 送信の後始末で走らせる理由も無い（一部だけ上がった回の「残りは投稿できて
     /// いません」を、読み込みの知らせで消しかけた経緯がある）。
-    /// **使うのは、送信の後始末と、1枚も読めていないうちに読み込みをやめたとき（`stopLoading`）と、読めなかった写真を外すとき
+    /// **使うのは、送信の後始末と、1枚も読めていないうちに読み込みをやめた・読めずに終わったとき（`stopLoading`・`loadPicked`）と、読めなかった写真を外すとき
     /// （`dropUnreadable`）と、写真の一覧から読み終えた写真に印を付けるとき（`readLibraryAssets`・2026-12-21）と、
     /// 帯の × で外すとき（`removeUndoably`、写真の一覧の分を読んでいる間の `remove`）だけ。**
     /// どれも写真選びの分の読み込みは走っていない（送信中は選び直せない。やめたときは先に止めている。

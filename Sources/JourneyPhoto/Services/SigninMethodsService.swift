@@ -65,6 +65,13 @@ struct SigninMethod: Decodable, Equatable, Sendable, Identifiable {
     }
 
     var provider: Provider? { Provider(rawValue: id) }
+
+    /// 設定に「パスワードを変える」を出すか。Apple や Google で作り、まだパスワードを決めていない人は、
+    /// いまのパスワードを答えられないので出さない（「サインインの方法」に「パスワードはまだありません」と出る）。
+    /// 読めなかった回（nil）は出したままにする
+    static func canChangePassword(_ methods: [SigninMethod]?) -> Bool {
+        methods?.first { $0.id == "email" }?.linked ?? true
+    }
 }
 
 /// 画面の文（`SigninMethodsView`）。2026-11-23 owner「外す」ではなく「解除」

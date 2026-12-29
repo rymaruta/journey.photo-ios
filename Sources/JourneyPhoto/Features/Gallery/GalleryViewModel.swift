@@ -439,6 +439,11 @@ final class GalleryViewModel: ObservableObject {
     /// 待っている間にまた外れていたら何もしない
     func applyPendingPages() async {
         guard isOnScreen else { return }
+        if !postedWaiting.isEmpty {
+            let posted = postedWaiting
+            postedWaiting = []
+            overlayPosted(posted)
+        }
         if let page = pendingPage {
             pendingPage = nil
             await apply(page)
@@ -520,6 +525,7 @@ final class GalleryViewModel: ObservableObject {
         if previous != nil {
             viewerGeneration += 1
             all = []
+            postedWaiting = []
             // 読んだページも捨てる（仕上げに前の人の限定公開が重なっている）。次の読み込みで1ページ目から
             clearPages()
             pageSource = .untried
@@ -669,6 +675,32 @@ final class GalleryViewModel: ObservableObject {
         guard myPhotosOwner == viewerId else { return }
         myPhotos = PostedPhotos.merge(loaded: myPhotos, posted: posted, owner: viewerId)
         TripDraftShelf.shared.note(photos: myPhotos, owner: myPhotosOwner)
+    }
+
+    /// 投稿したばかりの公開の写真を、**みんなの写真の並びにも**足す。自分の写真（`showPosted`）だけだと、投稿したのに
+    /// ホームのどこにも出ず、引き下げるまで投稿できたか分からなかった。並びの中の場所は `HomeFreshMix` が決める。
+    /// 詳細を上に積んでいる・別のタブにいる間は持っておき、戻ってきたら足す（`applyPendingPages`・`pageWrite` と同じ決まり）
+    func showPostedInFeed(_ posted: [Photo]) {
+        let shown = PostedPhotos.publicShowable(posted)
+        guard !shown.isEmpty else { return }
+        if isOnScreen { overlayPosted(shown) } else { postedWaiting += shown }
+    }
+
+    /// 画面に出ていない間に投稿した写真（戻ってきたら足す）
+    private var postedWaiting: [Photo] = []
+
+    /// 全件をまだ読めていない回は足さない（読んだ答えに控えが重なる・`PostedPhotos.Ledger`）
+    private func overlayPosted(_ posted: [Photo]) {
+        guard allPhotosKnown, case .loaded = state else { return }
+        all = sorted(PostedPhotos.overlayPublic(loaded: all, posted: posted))
+        if pageSource == .pages {
+            // 読んだページにも足す（仕上げを掛け直した回に消えない）
+            pageRaw = PostedPhotos.overlayPublic(loaded: pageRaw, posted: posted)
+            pageIds.formUnion(posted.map(\.id))
+            pagedPhotos = PostedPhotos.overlayPublic(loaded: pagedPhotos, posted: posted)
+        }
+        freshClock = Date()
+        state = .loaded(filtered())
     }
 
     /// `myPhotos` が誰のものか（`followingOwner` と同じ考え方）。ホームの上の札が「新しい人か」を

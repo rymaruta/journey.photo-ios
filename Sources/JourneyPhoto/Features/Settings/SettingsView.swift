@@ -37,8 +37,8 @@ struct SettingsView: View {
     @State private var showFeedback = false
     /// 使い方（Web の /help）をアプリの中の Safari で開く（2026-11-12 札 #517・`HelpLink`）
     @State private var showHelp = false
-    /// 「サインインの方法」の行を出すか（サーバーが口を持つときだけ・`loadSigninMethodsAvailability`）
-    @State private var signinMethodsAvailable = false
+    /// サインインの方法（サーバーが口を持つときだけ・`loadSigninMethods`）。nil なら「サインインの方法」の行を出さない
+    @State private var signinMethods: [SigninMethod]?
     /// トランクを見せる（板 TrunkPrivacy・2026-10-18）。トランクの口がある人にだけ出す（`TrunkAvailability`）
     @StateObject private var trunkPrivacy = TrunkPrivacyModel()
 
@@ -66,7 +66,7 @@ struct SettingsView: View {
         list
             // Pro の節のためのプロフィール。名前の横を決めた・購入した（`noteProfileChanged`）ら読み直す
             .task(id: auth.profileRevision) { await loadMyProfile() }
-            .task(id: auth.userId) { await loadSigninMethodsAvailability() }
+            .task(id: auth.userId) { await loadSigninMethods() }
             // 旅のトランクの行（メニューを開く前に設定へ来た人にも出す）と、トランクの見せる設定・わたしの乗車券の揃え。
             // 読むかはどちらも決まりのとおり（覚えている人は 6 時間に1回・`TrunkAvailabilityRule`・`TrunkEntryRule`）。
             // `GET /user/trunk` は入口の店（`TrunkEntryStore`）の1本にまとめる
@@ -203,15 +203,18 @@ struct SettingsView: View {
     private var accountSection: some View {
         section(SettingsOutline.Part.account.title) {
             SettingsAccountRow(load: profileLoad, isRetrying: isReloadingProfile) { reloadMyProfile() }
-            JPCardDivider()
-            NavigationLink { ChangePasswordView() } label: {
-                JPRowLabel(title: L("パスワードを変える", "Change password"))
+            // パスワードをまだ決めていない人には出さない（いまのパスワードを答えられず行き止まりになる）
+            if SigninMethod.canChangePassword(signinMethods) {
+                JPCardDivider()
+                NavigationLink { ChangePasswordView() } label: {
+                    JPRowLabel(title: L("パスワードを変える", "Change password"))
+                }
+                .buttonStyle(JPRowButtonStyle())
+                .accessibilityIdentifier("settings.password")
             }
-            .buttonStyle(JPRowButtonStyle())
-            .accessibilityIdentifier("settings.password")
             // 「サインインの方法」（札 #601・2026-11-23 owner）。🔴 サーバーが口を持つときだけ出す
             // （Apple のスタックを配っていない本番は道の無い 404 → 出さない・`SigninMethodsService.list`）
-            if signinMethodsAvailable {
+            if signinMethods != nil {
                 JPCardDivider()
                 NavigationLink { SigninMethodsView() } label: {
                     JPRowLabel(title: SigninMethodsText.title,
@@ -233,11 +236,11 @@ struct SettingsView: View {
         }
     }
 
-    /// サーバーが「サインインの方法」の口を持っているか（読めた答えが nil でなければ持っている）
-    private func loadSigninMethodsAvailability() async {
-        guard auth.userId != nil else { signinMethodsAvailable = false; return }
-        let available = ((try? await environment.signinMethods.list()) ?? nil) != nil
-        signinMethodsAvailable = available
+    /// サインインの方法を読む（口の無いサーバー、読めなかった回は nil）
+    private func loadSigninMethods() async {
+        guard auth.userId != nil else { signinMethods = nil; return }
+        let methods = (try? await environment.signinMethods.list()) ?? nil
+        signinMethods = methods
     }
 
     /// 見せる相手（2026-12-10 判断・設定の案 A）: 人を選ぶ所。前の「公開範囲とプライバシー」の6行から分けた
@@ -455,9 +458,9 @@ enum SettingsOutline {
         }
     }
 
-    /// 人によって出たり消えたりする行（サーバーが対応しているとき・サポーターだけ・出せる人だけ・Pro か保存がある人だけ）。
+    /// 人によって出たり消えたりする行（パスワードを決めている人・サーバーが対応しているとき・サポーターだけ・出せる人だけ・Pro か保存がある人だけ）。
     /// **どれも節の最後に置く**ので、出なくてもほかの行の位置は動かない（2026-12-10 判断・テストで見張る）
-    static let conditional: Set<String> = ["settings.signinMethods", "settings.admin", "settings.supporterCard",
+    static let conditional: Set<String> = ["settings.password", "settings.signinMethods", "settings.admin", "settings.supporterCard",
                                            "settings.trunkPrivacy", "settings.offlineTrips"]
 
     /// 下の画面へ移した行（行の目印 → その画面の中の目印）

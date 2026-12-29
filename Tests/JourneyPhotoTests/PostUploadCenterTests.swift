@@ -96,6 +96,56 @@ final class PostUploadCenterTests: XCTestCase {
         XCTFail("係が送り終えない")
     }
 
+    // MARK: - 保存を断られた写真
+
+    private func scriptSave(status: Int, body: String) {
+        scriptSuccess()
+        ScriptedProtocol.script[2] = .init(match: "/upload/save", status: status, body: body)
+    }
+
+    private let rejected = #"{"error":"不適切な言葉が含まれています","code":"content_rejected"}"#
+
+    /// 🔴 言葉の判定で断られた投稿は、届いていないと分かっている。公開範囲も編集も止めず、下書きに残せて、
+    /// 直す前にアプリが終了しても控えから戻せる。直して送れば、置いた本体を使い回して1枚だけ上がる
+    func testRejectedPostIsNotTreatedAsMaybeDelivered() async throws {
+        scriptSave(status: 400, body: rejected)
+        let model = model()
+        let id = model.items[0].id
+        await model.submit()
+        XCTAssertEqual(model.items.count, 1)
+        XCTAssertFalse(model.visibilityLocked, "届いていないのに公開範囲が変えられない")
+        XCTAssertNil(model.editLockReason(for: id), "届いていないのに編集できない")
+        XCTAssertNil(model.draftSaveBlock, "届いていないのに下書きに残せない")
+        let journals = UploadDraftStore(defaults: draftDefaults, directory: draftDirectory).journals(for: "a")
+        XCTAssertEqual(journals.count, 1)
+        let notice = try XCTUnwrap(UploadDraftRules.interruptedNotice(journals))
+        XCTAssertNotNil(notice.resumeId, "アプリが終了すると、断られた写真と文が戻らない")
+        XCTAssertTrue(notice.unsureOnlyIds.isEmpty, "投稿済みの可能性があると案内した")
+
+        scriptSuccess()
+        await model.submit()
+        XCTAssertTrue(model.items.isEmpty)
+        XCTAssertFalse(ScriptedProtocol.calls.contains { $0.path == "/put" }, "置いた本体を使い回していない")
+    }
+
+    /// 断られたあとの送り直しの答えが無い・答えが無いあとに断られた回は、届いたか分からないまま（錠を残す）
+    func testUnansweredSaveStaysMaybeDeliveredAroundARejection() async {
+        let lost = #"{"message":"Endpoint request timed out"}"#
+        let first = model()
+        scriptSave(status: 400, body: rejected)
+        await first.submit()
+        scriptSave(status: 504, body: lost)
+        await first.submit()
+        XCTAssertTrue(first.visibilityLocked, "送り直しの保存が通ったかもしれないのに錠を外した")
+
+        let second = model()
+        scriptSave(status: 504, body: lost)
+        await second.submit()
+        scriptSave(status: 400, body: rejected)
+        await second.submit()
+        XCTAssertTrue(second.visibilityLocked, "前の保存が通ったかもしれないのに錠を外した")
+    }
+
     // MARK: - 画面を閉じても送り終える
 
     /// 🔴 渡したらすぐ「送信中」。画面のモデルを手放しても（画面を閉じた）、係が持って送り終え、

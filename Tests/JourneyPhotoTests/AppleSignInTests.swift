@@ -87,6 +87,17 @@ final class AppleSignInTests: XCTestCase {
         XCTAssertNil(noCode?.displayName, "2回目から Apple は名前を渡さない")
     }
 
+    /// 🔴 Apple が名前を渡すのは最初の1回だけ。サーバーに届かなかった回の名前を、同じ人の次の回で使う
+    func testNameFromAFailedFirstTryIsKept() async {
+        let defaults = UserDefaults(suiteName: UUID().uuidString)!
+        XCTAssertEqual(AppleSignInNameStore(defaults: defaults).resolve(user: "u1", received: "山田 花子"), "山田 花子")
+        let next = AppleSignInNameStore(defaults: defaults)
+        XCTAssertNil(next.resolve(user: "u2", received: nil), "別の人に前の人の名前を付けた")
+        XCTAssertEqual(next.resolve(user: "u1", received: nil), "山田 花子", "名前の無いアカウントになる")
+        next.forget()
+        XCTAssertNil(next.resolve(user: "u1", received: nil), "ログインできたあとも名前が端末に残る")
+    }
+
     func testDisplayNameOrder() async {
         XCTAssertEqual(AppleSignInName.displayName(given: "太郎", family: "山田"), "山田 太郎")
         XCTAssertEqual(AppleSignInName.displayName(given: "たろう", family: "やまだ"), "やまだ たろう")

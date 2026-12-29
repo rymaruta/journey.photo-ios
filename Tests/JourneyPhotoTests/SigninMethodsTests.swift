@@ -65,6 +65,16 @@ final class SigninMethodsTests: XCTestCase {
         } catch {}
     }
 
+    /// 🔴 パスワードをまだ決めていない人には「パスワードを変える」を出さない（いまのパスワードを答えられない）
+    func testPasswordRowIsHiddenOnlyWithoutAPassword() async throws {
+        XCTAssertTrue(SigninMethod.canChangePassword(nil), "読めなかった回に行が消えた")
+        XCTAssertTrue(SigninMethod.canChangePassword([SigninMethod(id: "email", linked: true, removable: false)]))
+        XCTAssertFalse(SigninMethod.canChangePassword([
+            SigninMethod(id: "email", linked: false, removable: false, email: "taro@example.com"),
+            SigninMethod(id: "apple", linked: true, removable: false),
+        ]))
+    }
+
     func testRemoveCallsDeleteAndShowsServerReasonWhenRefused() async throws {
         StubProtocol.respond(path: "/user/signin-methods/apple", status: 200,
                              body: #"{"methods":[{"id":"email","linked":true,"removable":false},{"id":"apple","linked":false,"removable":false}]}"#)
