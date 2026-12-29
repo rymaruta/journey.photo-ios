@@ -173,8 +173,6 @@ final class CommentAnswerSession: ObservableObject, Identifiable {
     private var blocked: Set<String>
     /// `composer` を作ったコメント
     private var composerId: String?
-    /// 送れなかった文。同じ文をもう一度送る前に、実は届いていなかったかを確かめる
-    private var failedText: String?
 
     init(items: [CommentAnswers.Item], me: String, blocked: Set<String>, social: SocialService,
          defaults: UserDefaults = .standard) {
@@ -195,15 +193,8 @@ final class CommentAnswerSession: ObservableObject, Identifiable {
         guard !text.isEmpty else { return nil }
         isSending = true
         defer { isSending = false }
-        // 返事だけが届かなかった回は、返信はもう付いている。同じ文を2件付けない
-        if failedText == text, await isPosted(text, to: item) {
-            TypingDrafts.sent(text, on: .commentReply(photoId: item.photo.id, commentId: item.id))
-            finish(item)
-            return nil
-        }
-        failedText = nil
+        // 返事だけが届かなかった回の送り直しは、`submitComment` が先に確かめる（同じ文を2件付けない）
         guard await composer.submitComment() != nil else {
-            failedText = text
             return composer.commentPostError ?? composer.errorMessage
         }
         // 送っている間に続きを書いていたら、同じ人への返信のまま残す（打った文を失わない）
@@ -273,16 +264,10 @@ final class CommentAnswerSession: ObservableObject, Identifiable {
         prepareComposer()
     }
 
-    private func isPosted(_ text: String, to item: CommentAnswers.Item) async -> Bool {
-        guard case .comments(let list, _) = await CommentAnswersModel.read(item.photo.id, social: social) else { return false }
-        return CommentAnswers.isAnswered(item.id, by: me, text: text, in: list)
-    }
-
     /// いまのコメントの欄を用意する（同じコメントのままなら作り直さない——打ちかけの文と失敗の知らせを残す）
     private func prepareComposer() {
         guard composerId != queue.currentId else { return }
         composerId = queue.currentId
-        failedText = nil
         isAnswered = false
         composer = queue.current.map { item in
             let composer = PhotoDetailViewModel(photoId: item.photo.id, social: social, answering: item.comment)

@@ -64,6 +64,60 @@ final class PushPrimerTests: XCTestCase {
         XCTAssertEqual(push.permission, .denied)
     }
 
+    // MARK: - 断られたあと、設定アプリで許可して戻る
+
+    /// 見本の端末: `allowed` を替えると、設定アプリで許可した・切ったのと同じ
+    private func center(allowed: @escaping @MainActor () -> Bool) -> PushCenter {
+        PushCenter(defaults: defaults, releaseDevice: {}, readAuthorization: { await allowed() },
+                   readPermission: { await allowed() ? .allowed : .denied }, requestPermission: { false })
+    }
+
+    /// 🔴 OS に断られた人が、案内どおり設定アプリで許可して戻ったら受け取る（2026-12-28。前は「受け取る」がオフのままで、
+    /// 帯だけが消えて1通も届かなかった）
+    func testAllowingInSystemSettingsAfterRefusalTurnsItOn() async {
+        var allowed = false
+        let push = center { allowed }
+        await push.use(userId: "a")
+        let granted = await push.enable()
+        XCTAssertFalse(granted)
+        await push.use(userId: "a")
+        XCTAssertFalse(push.isEnabled, "まだ許可していないのにオンにした")
+        allowed = true
+        await push.use(userId: "a")
+        XCTAssertTrue(push.isEnabled, "設定アプリで許可して戻ったのに、オフのまま")
+
+        // そのあと自分でオフにしたら、戻るたびにオンにしない
+        await push.disable()
+        await push.use(userId: "a")
+        XCTAssertFalse(push.isEnabled, "自分でオフにしたのに戻った")
+    }
+
+    /// 前の版で断られた人（印が無い）も、案内の「設定を開く」から許可して戻れば受け取る。ほかの人には効かない
+    func testOpeningSystemSettingsFromTheBannerTurnsItOn() async {
+        var allowed = false
+        let push = center { allowed }
+        await push.use(userId: "a")
+        push.willOpenSystemSettings()
+        await push.use(userId: "b")
+        allowed = true
+        await push.use(userId: "b")
+        XCTAssertFalse(push.isEnabled, "別の人の印でオンにした")
+        await push.use(userId: "a")
+        XCTAssertTrue(push.isEnabled)
+    }
+
+    /// アプリの中で「受け取らない」にした人は、設定アプリで許可を触ってもオフのまま
+    func testTurningOffInTheAppStaysOff() async {
+        var allowed = false
+        let push = center { allowed }
+        await push.use(userId: "a")
+        _ = await push.enable()
+        await push.disable()
+        allowed = true
+        await push.use(userId: "a")
+        XCTAssertFalse(push.isEnabled)
+    }
+
     // MARK: - 説明を出す頃合い
 
     /// **まだ聞いていない・ログインしている・この端末で出していない**ときだけ

@@ -36,10 +36,35 @@ enum DMRoute: Hashable {
     }
 }
 
-/// 受信箱に積む1枚。**開いた回の番号を持つ**ので、同じ会話を開き直しても別の1枚として扱われる（2026-12-25）
-struct DMRouteEntry: Hashable {
+/// 受信箱に積む1枚（`PageBox`）
+struct DMRoutePage: BoxedPage {
     let route: DMRoute
-    let serial: Int
+    /// 開いた人
+    let me: String?
+    /// グループを抜けた・消したあと（積みを戻す）
+    let onLeft: Uncompared<() -> Void>
+
+    func page(_ input: NoPageInput) -> some View {
+        switch route {
+        case .conversation(let id):
+            DMConversationView(conversationId: id)
+        case .requests:
+            DMRequestsView()
+        case .start(let peer):
+            if let id = DMStart.conversationId(me: me, peer: peer.id) {
+                DMConversationView(conversationId: id, startingWith: peer)
+            }
+        case .trip(let planId):
+            TripPlanOpenView(planId: planId, startTab: .chat)
+        case .group(let open):
+            groupView(open)
+        }
+    }
+
+    @MainActor
+    func groupView(_ open: GroupOpen) -> GroupConversationView {
+        GroupConversationView(groupId: open.groupId, seed: open.seed, notice: open.notice, onLeft: onLeft.value)
+    }
 }
 
 /// グループの会話を開く印（作った直後は、入れられなかった人の知らせを1回出す）
@@ -84,9 +109,8 @@ struct DMInboxView: View {
     /// 通知から開く会話（`RootView` が置く。受け取ったら空にする）
     @Binding var openConversation: String?
 
-    @State private var route: DMRoute?
-    /// 知らせから会話を開き直した回数（`DMRouteEntry.serial`）
-    @State private var reopened = 0
+    /// 積んでいる画面の箱
+    @State private var opened: PageBox<DMRoutePage>?
     /// 「新しいメッセージ」のシート。選んだ人は閉じてから積む（シートが閉じる途中で積むと、積んだ画面が出ないことがある）
     @State private var showNewMessage = false
     @State private var picked: DMPeerSeed?
@@ -177,12 +201,8 @@ struct DMInboxView: View {
         .webScreen()
         .navigationTitle(DMText.title)
         .navigationBarTitleDisplayMode(.inline)
-        .navigationDestination(item: entry) { entry in
-            // 会話を開いたまま別の会話の知らせを押したとき、前の会話の画面の状態（読んだ通、打ちかけの文、名前）を
-            // 引き継がない（お知らせの `NotificationsView` と同じ理由と形・2026-12-21）
-            destinationView(entry.route)
-                .id(entry)
-        }
+        // 会話を開いたまま別の会話の知らせを押したときは別の箱になる（前の会話の画面の状態を引き継がない・2026-12-21）
+        .boxedDestination(item: $opened)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 if auth.userId != nil { newMessageButton }
@@ -190,42 +210,27 @@ struct DMInboxView: View {
         }
     }
 
-    /// `route` に開いた回の番号を付けたもの（積むのはこちら・戻ったら `route` を空にする）
-    private var entry: Binding<DMRouteEntry?> {
-        Binding(get: { route.map { DMRouteEntry(route: $0, serial: reopened) } }, set: { route = $0?.route })
+    /// 積んでいる行き先。同じ行き先を続けて押しても積み直さない
+    private var route: DMRoute? {
+        get { opened?.target.route }
+        nonmutating set { opened = newValue.map { .opening(page($0), over: opened) } }
     }
 
-    /// 積む画面
-    @ViewBuilder
-    private func destinationView(_ route: DMRoute) -> some View {
-        switch route {
-        case .conversation(let id):
-            DMConversationView(conversationId: id)
-        case .requests:
-            DMRequestsView()
-        case .start(let peer):
-            if let id = DMStart.conversationId(me: auth.userId, peer: peer.id) {
-                DMConversationView(conversationId: id, startingWith: peer)
-            }
-        case .trip(let planId):
-            TripPlanOpenView(planId: planId, startTab: .chat)
-        case .group(let open):
-            GroupConversationView(groupId: open.groupId, seed: open.seed, notice: open.notice, onLeft: { self.route = nil })
-        }
+    private func page(_ route: DMRoute) -> DMRoutePage {
+        DMRoutePage(route: route, me: auth.userId, onLeft: Uncompared { opened = nil })
     }
 
     /// 通知から開く会話を積む（1回だけ）。
     ///
     /// 2026-12-25: その会話から人の頁や写真へ進んでいる間に同じ会話の知らせを押すと、同じ行き先を入れ直すだけで
-    /// 何も起きなかった。開いた回の番号を進めて、会話の画面から開き直す（打ちかけの文は `TypingDrafts` が欄に戻す）。
+    /// 何も起きなかった。新しい箱にして、会話の画面から開き直す（打ちかけの文は `TypingDrafts` が欄に戻す）。
     /// その会話がもう目の前に出ていれば何もしない
     private func takeOpenRequest() {
         guard let id = openConversation else { return }
         openConversation = nil
         guard !DMOpenRules.isAlreadyShowing(id, routeConversation: route?.conversationId(me: auth.userId),
                                             showing: NotificationRouter.shared.openConversationId) else { return }
-        reopened += 1
-        route = DMRoute(opening: id)
+        opened = PageBox(page(DMRoute(opening: id)))
     }
 
     private func reload() async {
@@ -520,7 +525,7 @@ extension DMInboxView {
         typealias D = ViewTypeDepth
         return [
             ("body", V.Body.self),
-            ("destinationView", D.type { (v: V, a: DMRoute) in v.destinationView(a) }),
+            ("destinationView", DMRoutePage.Page.self),
             ("page", D.type { (v: V) in v.page }),
             ("content", D.type { (v: V) in v.content }),
             ("list", D.type { (v: V) in v.list(partial: true) }),

@@ -55,9 +55,17 @@ enum BlockConfirmationText {
     /// ブロックで何が起きるか（「ブロックした人」の説明、通報の「この人をブロックする」の説明）。
     /// 2026-11-30 判断（確かめ役の指摘）: 見えなくなる物を4つとも言う。「投稿とメッセージ」だけだと、ストーリーと通知は
     /// 残ると読まれる（実際はどれも見えなくなる）
+    ///
+    /// 2026-12-28 判断: **全体に公開した写真は、ブロックした相手にも見え続ける**（公開の写真はだれが見ているか
+    /// 分からない口から配っていて、サーバーは相手から隠せない）。前は「おたがいの投稿が見えなくなります」と言っていた
     static var effect: String {
-        L("おたがいの投稿、ストーリー、メッセージ、通知が見えなくなります。",
-          "You won't see each other's posts, stories, messages or notifications.")
+        sentences(L("相手の投稿が見えなくなり、ストーリー、メッセージ、通知はおたがいに見えなくなります。",
+                    "You won't see their posts, and you won't see each other's stories, messages or notifications."),
+                  publicPhotosStay)
+    }
+    /// ブロックしても変わらないこと
+    private static var publicPhotosStay: String {
+        L("あなたが全体に公開した写真は、相手にも見えます。", "They can still see photos you share with everyone.")
     }
     /// 戻し方
     static var undo: String { L("設定から解除できます。", "You can undo this in Settings.") }
@@ -75,8 +83,9 @@ enum BlockConfirmationText {
     /// ブロックしている人のページ（2026-12-23 判断、札 #1055）
     static var blockedTitle: String { L("ブロックしています", "You've blocked this person") }
     static var blockedMessage: String {
-        sentences(L("おたがいの投稿、ストーリー、メッセージ、通知は見えません。",
-                    "You can't see each other's posts, stories, messages or notifications."),
+        sentences(L("相手の投稿は表示されません。ストーリー、メッセージ、通知はおたがいに見えません。",
+                    "Their posts are hidden, and you can't see each other's stories, messages or notifications."),
+                  publicPhotosStay,
                   L("設定の「ブロックした人」から解除できます。", "You can undo this in Settings under Blocked people."))
     }
 

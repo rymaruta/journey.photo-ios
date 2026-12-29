@@ -41,6 +41,7 @@ struct PushSettingsGroup: View {
                 // 押すとそこが開く帯にする（黙って戻るだけだと「押しても何も起きない」に見える）
                 JPCardDivider()
                 PushOffNoticeRow(notice: .notAllowed, identifier: "settings.push.notAllowed") {
+                    push.willOpenSystemSettings()
                     if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
                 }
             }

@@ -51,15 +51,20 @@ final class WordingConsistencyTests: XCTestCase {
     func testBlockTextsAreShared() {
         // 見えなくなる物は4つとも言う（「ブロックした人」の説明と通報の説明で同じ・2026-11-30 確かめ役）
         XCTAssertEqual(BlockConfirmationText.effect,
-                       L("おたがいの投稿、ストーリー、メッセージ、通知が見えなくなります。",
-                         "You won't see each other's posts, stories, messages or notifications."))
+                       L("相手の投稿が見えなくなり、ストーリー、メッセージ、通知はおたがいに見えなくなります。あなたが全体に公開した写真は、相手にも見えます。",
+                         "You won't see their posts, and you won't see each other's stories, messages or notifications. They can still see photos you share with everyone."))
         XCTAssertTrue(BlockConfirmationText.effectAndUndo.hasPrefix(BlockConfirmationText.effect))
         XCTAssertEqual(BlockConfirmationText.effectAndUndo,
-                       L("おたがいの投稿、ストーリー、メッセージ、通知が見えなくなります。設定から解除できます。",
-                         "You won't see each other's posts, stories, messages or notifications. You can undo this in Settings."))
+                       L("相手の投稿が見えなくなり、ストーリー、メッセージ、通知はおたがいに見えなくなります。あなたが全体に公開した写真は、相手にも見えます。設定から解除できます。",
+                         "You won't see their posts, and you won't see each other's stories, messages or notifications. They can still see photos you share with everyone. You can undo this in Settings."))
         XCTAssertEqual(BlockConfirmationText.message,
-                       L("おたがいの投稿、ストーリー、メッセージ、通知が見えなくなります。相手には知らされません。設定から解除できます。",
-                         "You won't see each other's posts, stories, messages or notifications. They won't be told. You can undo this in Settings."))
+                       L("相手の投稿が見えなくなり、ストーリー、メッセージ、通知はおたがいに見えなくなります。あなたが全体に公開した写真は、相手にも見えます。相手には知らされません。設定から解除できます。",
+                         "You won't see their posts, and you won't see each other's stories, messages or notifications. They can still see photos you share with everyone. They won't be told. You can undo this in Settings."))
+        // 全体に公開した写真は、ブロックした相手にも見え続ける（サーバーは相手を見分けられない口で配る）。見えなくなるとは言わない
+        for text in [BlockConfirmationText.effect, BlockConfirmationText.message, BlockConfirmationText.blockedMessage] {
+            XCTAssertTrue(text.contains(L("全体に公開した写真は、相手にも見えます", "They can still see photos you share with everyone")), text)
+            XCTAssertFalse(text.contains(L("おたがいの投稿", "each other's posts")), text)
+        }
         XCTAssertEqual(BlockConfirmationText.done,
                        L("ブロックしました。設定から解除できます。", "Blocked. You can undo this in Settings."))
     }

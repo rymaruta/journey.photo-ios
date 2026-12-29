@@ -221,9 +221,9 @@ final class DMOutboxStoreTests: XCTestCase {
                             tokenProvider: StubTokenProvider(token: "t"), session: URLSession(configuration: config))
         StubProtocol.reset()
         StubProtocol.respond(status: 500, body: "{}")
-        let sent = await NotificationActionPerformer.perform(.replyDM(conversationId: "a_b", text: "今から行く"), api: api,
-                                                             outbox: launch(as: nil), currentUserId: { "a" })
-        XCTAssertFalse(sent)
+        let sent: Void? = try? await NotificationActionPerformer.perform(
+            .replyDM(conversationId: "a_b", text: "今から行く"), api: api, outbox: launch(as: nil), currentUserId: { "a" })
+        XCTAssertNil(sent)
         XCTAssertEqual(launch(as: "a").items(on: place).map(\.text), ["やあ", "今から行く"])
     }
 }

@@ -49,6 +49,11 @@ final class PageBoxTests: XCTestCase {
         XCTAssertEqual(MemoryLayout<PageHost<StampBookPage>>.size, one)
         XCTAssertEqual(MemoryLayout<PageHost<TravelPage>>.size, one)
         XCTAssertEqual(MemoryLayout<PageHost<YearRecapPage>>.size, one)
+        XCTAssertEqual(MemoryLayout<PageHost<HomePage>>.size, one)
+        XCTAssertEqual(MemoryLayout<PageHost<DiscoverFeedView.Opened>>.size, one)
+        XCTAssertEqual(MemoryLayout<PageHost<PersonPage>>.size, one)
+        XCTAssertEqual(MemoryLayout<PageHost<DMRoutePage>>.size, one)
+        XCTAssertEqual(MemoryLayout<PageHost<GroupDetailPage>>.size, one)
     }
 
     // MARK: - 箱の知らせ
@@ -97,6 +102,15 @@ final class PageBoxTests: XCTestCase {
             XCTAssertEqual(box.input.photos.map(\.id), step.photos.map(\.id))
             XCTAssertEqual(box.input.photosKnown, step.photosKnown)
         }
+    }
+
+    /// ホームに積んだ観光スポットの頁: 開いたあとに届いた公開写真が渡る
+    func testLinkedSpotReceivesPhotos() throws {
+        let takaya = try spot("takaya")
+        let box = PageBox(target: HomePage.link(.spot(RequestedSpot(spot: takaya, spots: [takaya]))), input: SiteLinkPage.Input())
+        box.update(SiteLinkPage.Input(photos: [try photo("p1")], photosKnown: true))
+        XCTAssertEqual(box.input.photos.map(\.id), ["p1"])
+        XCTAssertTrue(box.input.photosKnown)
     }
 
     /// スタンプ帳: ログアウトや人の切り替えで帳面が空になったら、開いている県のページも空になる

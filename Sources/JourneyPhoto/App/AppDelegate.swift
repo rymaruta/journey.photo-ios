@@ -174,9 +174,17 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
             let window = BackgroundWindow(name: "notification-action")
             defer { window.end() }
             let failureInfo = NotificationActions.failureUserInfo(userInfo, step: step)
-            let sent = await NotificationActionPerformer.perform(step)
-            guard sent else {
-                await NotificationActionPerformer.noteFailure(step, userInfo: failureInfo)
+            let sentAt = Date()
+            // ⚠️ catch の中で await しない（Xcode 26.3 のコンパイラが落ちる）
+            var failure: Error?
+            do {
+                try await NotificationActionPerformer.perform(step)
+            } catch {
+                failure = error
+            }
+            if let failure {
+                let info = NotificationActions.markingUnsure(failureInfo, error: failure, sentAt: sentAt)
+                await NotificationActionPerformer.noteFailure(step, userInfo: info)
                 return
             }
             // 返信できたら、アイコンの数字と同じ会話の知らせを合わせる。**送れたことを先に確定する**ので、終わりの合図を

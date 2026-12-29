@@ -4,9 +4,13 @@ import Foundation
 struct SocialService {
 
     private let api: APIClient
+    /// フォローした・外したあとに呼ぶ（「フォロワーのみ」の写真の控えを古くする・`AppEnvironment`）。
+    /// 押せる所ごとに呼ばず、ここで1回にする（2026-12-28。人のページのほかの5か所で呼び忘れていた）
+    private let followChanged: @Sendable () async -> Void
 
-    init(api: APIClient) {
+    init(api: APIClient, followChanged: @escaping @Sendable () async -> Void = {}) {
         self.api = api
+        self.followChanged = followChanged
     }
 
     /// パスに入れる ID。**英数字・`-`・`_` 以外は要求を出さずに失敗にする**（`PathID`）
@@ -276,13 +280,16 @@ struct SocialService {
 
     func follow(userId: String) async throws -> FollowResult {
         let result = try await api.authorized(.post, "/users/\(encoded(userId))/follow", as: FollowResult.self)
+        await followChanged()
         // フォローの返し・相手の反応が来る理由ができた（通知の説明の合図・2026-11-15 札 #618）
         if result.following { PushPrimerStore.reachedOut() }
         return result
     }
 
     func unfollow(userId: String) async throws -> FollowResult {
-        try await api.authorized(.delete, "/users/\(encoded(userId))/follow", as: FollowResult.self)
+        let result = try await api.authorized(.delete, "/users/\(encoded(userId))/follow", as: FollowResult.self)
+        await followChanged()
+        return result
     }
 
     /// 自分がフォローしている人の ID だけ。ボタンの初期状態に使う。

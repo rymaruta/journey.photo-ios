@@ -138,6 +138,32 @@ final class DirectMessageWiringTests: XCTestCase {
         XCTAssertTrue(DMSendRules.sendEnabled(canSend: true, offline: false, sending: false, draft: "a", hasPhoto: false))
     }
 
+    /// 前面に戻った回は、間を置かずに1回読む（2026-12-28。通知から戻っても、届いた1通が10〜15秒出なかった）。
+    /// はじめて開いた回は、読み込みと重ねて読まない
+    func testReturningToAnOpenChatReadsAtOnce() async {
+        let polling = ChatPolling()
+        var log: [String] = []
+        func run(foreground: Bool, reads: Int) async {
+            let before = log.filter { $0 != "wait" }.count
+            let task = Task { @MainActor in
+                await polling.run(foreground: foreground, every: .seconds(10), pause: { _ in
+                    log.append("wait")
+                    await Task.yield()
+                }, read: { returned in
+                    log.append(returned ? "returned" : "read")
+                    if log.filter({ $0 != "wait" }).count - before >= reads { withUnsafeCurrentTask { $0?.cancel() } }
+                })
+            }
+            await task.value
+        }
+        await run(foreground: true, reads: 1)
+        XCTAssertEqual(log, ["wait", "read"], "開いてすぐに、読み込みと重ねて読んでいる")
+        await run(foreground: false, reads: 1)
+        XCTAssertEqual(log, ["wait", "read"], "前面でないのに読んでいる")
+        await run(foreground: true, reads: 2)
+        XCTAssertEqual(log, ["wait", "read", "returned", "wait", "read"], "戻った回にすぐ読んでいない")
+    }
+
     /// 10秒の読み直しは前面にいる間だけ。読み込み済みで圏外でないときだけ読む
     func testPollingStopsInBackgroundAndOffline() async {
         XCTAssertEqual(DMRules.pollInterval, .seconds(10), "10秒より短くしない")

@@ -140,6 +140,15 @@ enum NotificationActions {
 
     /// 送れなかった返信の文（端末の中の知らせにだけ載せる）
     static let replyTextKey = "jpReplyText"
+    /// 届いたか分からない返信を送った時刻（同上。はっきり断られた回は載せない）
+    static let unsureSentAtKey = "jpUnsureSentAt"
+
+    /// コメントの返信が、返事だけ届かなかったのかもしれない回は、送った時刻を載せる（2026-12-29。押して欄に戻した文を
+    /// 送り直すと、確かめずに送って、届いていた返信が2件になっていた）
+    static func markingUnsure(_ info: [String: String], error: Error, sentAt: Date) -> [String: String] {
+        guard info[replyTextKey] != nil, NameFieldRetry.mayHaveSucceeded(error) else { return info }
+        return info.merging([unsureSentAtKey: ServerDate.string(sentAt)]) { $1 }
+    }
 
     /// 「返信を送れませんでした」の知らせを押した: 打った文と返信の相手を、写真のコメントの欄の書きかけに戻す（2026-12-22。
     /// 前は「送り直せます」と言いながら、開いた欄が空だった）。もう別の文を打ちかけていたら触らない
@@ -147,6 +156,10 @@ enum NotificationActions {
         guard let text = userInfo[replyTextKey] as? String, TypingDrafts.hasText(text),
               let photoId = userInfo["photoId"] as? String, PathID.isSafe(photoId),
               let commentId = userInfo["commentId"] as? String, PathID.isSafe(commentId) else { return }
+        if let sentAt = (userInfo[unsureSentAtKey] as? String).flatMap(ServerDate.parse) {
+            let key = UnconfirmedComment.Key(photoId: photoId, text: text, replyTo: commentId)
+            store.withLock { $0.unconfirmedComments[key] = UnconfirmedComment(key: key, known: [], sentAt: sentAt) }
+        }
         let place = TypingDrafts.Place.comment(photoId)
         guard TypingDrafts.recalled(place, from: store).isEmpty else { return }
         TypingDrafts.remember(text, on: place, in: store)
@@ -158,26 +171,21 @@ enum NotificationActions {
 /// （`APIClient.app`・写真の詳細や通知と同じ）。ログインしていない、圏外などで送れなければ、端末の中の知らせで伝える
 @MainActor
 enum NotificationActionPerformer {
-    /// - Returns: 送れたか
+    /// 送れなければ、その失敗を投げる
     static func perform(_ step: NotificationActions.Step, api: APIClient = .app(),
                         outbox: DMOutbox = .shared,
-                        currentUserId: () async -> String? = { try? await AuthGateway.currentUserId() }) async -> Bool {
-        do {
-            switch step {
-            case .open, .none:
-                return true
-            case let .replyComment(photoId, commentId, text):
-                _ = try await SocialService(api: api).postComment(photoId: photoId, text: text, replyTo: commentId)
-            case let .likeComment(photoId, commentId):
-                _ = try await SocialService(api: api).setCommentLike(photoId: photoId, commentId: commentId, liked: true)
-            case let .followBack(userId):
-                _ = try await SocialService(api: api).follow(userId: userId)
-            case let .replyDM(conversationId, text):
-                try await sendReply(text, to: conversationId, api: api, outbox: outbox, currentUserId: currentUserId)
-            }
-            return true
-        } catch {
-            return false
+                        currentUserId: () async -> String? = { try? await AuthGateway.currentUserId() }) async throws {
+        switch step {
+        case .open, .none:
+            return
+        case let .replyComment(photoId, commentId, text):
+            _ = try await SocialService(api: api).postComment(photoId: photoId, text: text, replyTo: commentId)
+        case let .likeComment(photoId, commentId):
+            _ = try await SocialService(api: api).setCommentLike(photoId: photoId, commentId: commentId, liked: true)
+        case let .followBack(userId):
+            _ = try await SocialService(api: api).follow(userId: userId)
+        case let .replyDM(conversationId, text):
+            try await sendReply(text, to: conversationId, api: api, outbox: outbox, currentUserId: currentUserId)
         }
     }
 

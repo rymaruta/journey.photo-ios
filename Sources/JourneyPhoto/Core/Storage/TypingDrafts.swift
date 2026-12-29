@@ -47,6 +47,8 @@ struct TypingDrafts: Equatable {
     /// 「話す」で送れなかった1通の鍵（2026-12-28）。シートと一緒に消えると、開き直して押し直したときに別の鍵になり、
     /// 答えだけ落ちて届いていた1通が二重に届く。書きかけと同じく、開いている間だけ持ち、人が替わったら捨てる
     var photoKeys = DMPhotoSend.Keys()
+    /// 送れたか分からないコメント（`UnconfirmedComment`）。書きかけと同じ間だけ持ち、人が替わったら捨てる
+    var unconfirmedComments: [UnconfirmedComment.Key: UnconfirmedComment] = [:]
     /// 書きかけを持っている人（人が替わったら捨てる）
     private var owner: String?
 
@@ -75,6 +77,7 @@ struct TypingDrafts: Equatable {
             drafts = [:]
             replyTargets = [:]
             photoKeys = DMPhotoSend.Keys()
+            unconfirmedComments = [:]
         }
         owner = next
     }

@@ -51,8 +51,11 @@ final class GroupDMPushTests: XCTestCase {
         XCTAssertFalse(DMOpenRules.isAlreadyShowing("a_b", routeConversation: "a_b", showing: "a_c"))
         XCTAssertFalse(DMOpenRules.isAlreadyShowing("a_b", routeConversation: nil, showing: "a_b"),
                        "受信箱の下のタブで開いているだけなのに、受信箱に会話を積まない")
-        // 同じ行き先でも、開いた回の番号が違えば別の1枚（同じ値だと画面が変わらない）
-        XCTAssertNotEqual(DMRouteEntry(route: .conversation("a_b"), serial: 1), DMRouteEntry(route: .conversation("a_b"), serial: 2))
+        // 同じ行き先でも、開き直した回は別の1枚（同じ箱だと画面が変わらない）。続けて2回押した回は積み直さない
+        let page = DMRoutePage(route: .conversation("a_b"), me: "a", onLeft: Uncompared {})
+        let first = PageBox(page)
+        XCTAssertNotEqual(first, PageBox(page))
+        XCTAssertTrue(PageBox<DMRoutePage>.opening(page, over: first) === first)
     }
 
 }
