@@ -22,8 +22,11 @@ struct PhotoEditScreen: Equatable {
             guard tab != oldValue else { return }
             board = nil
             whitePick = .off
+            regionEdit.left()
         }
     }
+    /// 「範囲」の札の今（`PhotoEditScreen+Regions.swift`）
+    var regionEdit = RegionEdit()
     /// 開いている専用の板（nil なら行の列）。道具の段の中で行の列の代わりに開き、左上の「‹」で戻る
     /// （デザインの頁28 案1・2026-12-16）。どちらも同じ高さ（`PhotoEditView.panelHeight`）なので、写真の大きさは変わらない
     private(set) var board: Board?
@@ -76,7 +79,7 @@ struct PhotoEditScreen: Equatable {
         let r = current.sanitized, look = currentLook
         return Adjustment.allCases.contains {
             !Adjustment.simple.contains($0) && $0.isChanged(in: r) && $0.matters(in: look)
-        } || !r.curves.isIdentity || !r.mixer.isIdentity || !r.grading.isIdentity
+        } || !r.curves.isIdentity || !r.mixer.isIdentity || !r.grading.isIdentity || r.regions.contains(where: \.changesPicture)
     }
 
     /// 切り替えの「くわしく」に真鍮の点を付けるか
@@ -121,8 +124,7 @@ struct PhotoEditScreen: Equatable {
         let rest = withoutDials(of: film)
         let hasLeftovers = rest.sliders != current.sanitized.sliders
         if currentLook == film.look.sanitized || (hasLeftovers && savedHere.contains(film.id)) {
-            endActionCompare()
-            history.apply(PhotoRecipe(preset: film.choice, geometry: current.geometry))
+            edit(PhotoRecipe(preset: film.choice).withPlace(of: current), done: true)
         } else {
             choose(film.choice, over: rest)
         }
@@ -157,9 +159,8 @@ struct PhotoEditScreen: Equatable {
     /// 今の色をこのフィルムに残した（同じ色がもうあって、それを見せたときも）。溶かしたつまみをレシピに控える
     mutating func didSave(as film: OwnPhotoFilm) {
         savedHere.insert(film.id)
-        var dials = current.sanitized.withoutSavedDials
+        var dials = current.sanitized.withoutSavedDials.withoutPlace
         dials.preset = nil
-        dials.geometry = .identity
         if dials.hasDials { history.noteSaved(dials, as: film.id) }
     }
 
@@ -170,7 +171,7 @@ struct PhotoEditScreen: Equatable {
         history.apply(next)
     }
 
-    /// 今の色を1つの見た目に溶かしたもの（フィルムは強さをかけ、つまみを足す。切り抜きと回転は入らない）。
+    /// 今の色を1つの見た目に溶かしたもの（フィルムは強さをかけ、つまみを足す。切り抜き、回転、範囲は入らない）。
     /// 「今の色を残す」で残すのはこれ
     var currentLook: PhotoLook { PhotoRecipePlan.resolve(current) }
 
@@ -224,6 +225,13 @@ struct PhotoEditScreen: Equatable {
     /// 指を離した。動かした分を1手にする
     mutating func endDrag() {
         history.commit()
+        regionEdit.ended()
+    }
+
+    /// 直しを1つ入れる。動かしている途中なら `done` は false（手は増やさない。離したら `endDrag`）
+    mutating func edit(_ next: PhotoRecipe, done: Bool) {
+        endActionCompare()
+        if done { history.apply(next) } else { history.preview(next) }
     }
 
     // MARK: - トーンカーブ
@@ -533,6 +541,15 @@ struct PhotoEditScreen: Equatable {
 
     /// 描いてもらうレシピ。切り抜きの札では枠の外も見せる（切り抜く前の写真に枠を重ねる）。ほかの札では切った姿
     var previewRecipe: PhotoRecipe { tab == .crop ? current.withoutCrop : current }
+
+    /// 見本を描く頼み1つ。色で示す範囲も一緒に渡し、動かしている途中の絵と印がずれないようにする
+    struct PreviewJob: Equatable, Sendable {
+        var recipe: PhotoRecipe
+        /// 薄い色で示す範囲（`tintedRegion`。書き出しには入らない）
+        var tint: PhotoRegion?
+    }
+
+    var previewJob: PreviewJob { PreviewJob(recipe: previewRecipe, tint: tintedRegion) }
 
     // MARK: - 写真に保存（2026-12-14）
 

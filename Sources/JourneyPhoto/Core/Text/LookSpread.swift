@@ -3,7 +3,7 @@ import Foundation
 /// 1枚の色を、同じ投稿のほかの写真にも入れる決まり（純・2026-12-22・板「旅がもっとしたくなる8案」の案3）。
 ///
 /// 前は1枚ずつ編集を開いて同じ色を選び直していた（10枚で約30回）。
-/// - 写すのは**色だけ**。切り抜き、回転、傾きは写真ごとのものなので、写す先の今の値を残す
+/// - 写すのは**色だけ**。切り抜き、回転、傾き、一部分だけ直す範囲は写真ごとのものなので、写す先の今の値を残す
 /// - 「おまかせ」と「自分のフィルム」は、見た目（`PhotoLook`）ごと写す。「同じ色にする」なので、写した先で決め直さない
 /// - **自分で色を直した写真は変えない。** 写す先は、色が無編集の写真と、前に同じ色を写した写真
 enum LookSpread {
@@ -18,16 +18,12 @@ enum LookSpread {
 
     /// 色だけにしたレシピ（自分のフィルムに残した控えも外す。残しただけでは色は変わっていない）
     static func look(of recipe: PhotoRecipe) -> PhotoRecipe {
-        var look = recipe.sanitized.withoutSavedDials
-        look.geometry = .identity
-        return look
+        recipe.sanitized.withoutSavedDials.withoutPlace
     }
 
     /// 写したあとのレシピ。つまみごと写すので、フィルムに残した控えも一緒に写す
     static func applied(_ look: PhotoRecipe, to recipe: PhotoRecipe) -> PhotoRecipe {
-        var next = look.sanitized
-        next.geometry = recipe.sanitized.geometry
-        return next
+        look.sanitized.withPlace(of: recipe.sanitized)
     }
 
     /// この直しのあとに「ほかの写真も」を出すか。色を変えていない（切り抜いただけ）回と、色を元に戻した回は出さない

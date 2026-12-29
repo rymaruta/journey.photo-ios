@@ -9,6 +9,8 @@ import Foundation
 
 public final class CIImage {
     public init(cgImage: CGImage) {}
+    /// 画素の並びから作る（1行目が絵の上。`colorSpace` が nil なら色を直さない・範囲の濃さの絵）
+    public init(bitmapData data: Data, bytesPerRow: Int, size: CGSize, format: CIFormat, colorSpace: CGColorSpace?) {}
     public var extent: CGRect { .zero }
     public func cropped(to rect: CGRect) -> CIImage { self }
     /// 縁の画素を外へ伸ばす（縁でぼかしが透明を拾わないように・本物と同じ）
@@ -40,6 +42,11 @@ open class CIFilter {
 public final class CIVector {
     public init(x: CGFloat, y: CGFloat) {}
     public init(x: CGFloat, y: CGFloat, z: CGFloat, w: CGFloat) {}
+}
+
+/// 色（sRGB の 0…1）
+public final class CIColor {
+    public init(red: CGFloat, green: CGFloat, blue: CGFloat) {}
 }
 
 public struct CIFormat: Equatable {

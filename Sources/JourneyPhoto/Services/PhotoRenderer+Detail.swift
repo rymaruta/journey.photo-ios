@@ -58,7 +58,7 @@ extension PhotoRenderer {
         return output.cropped(to: image.extent)
     }
 
-    // MARK: - 小さな部品
+    // MARK: - 小さな部品（範囲の濃さの絵 `PhotoRenderer+Regions.swift` でも使う）
 
     private static func filtered(_ name: String, _ image: CIImage) -> CIImage? {
         guard let filter = CIFilter(name: name) else { return nil }
@@ -66,7 +66,7 @@ extension PhotoRenderer {
         return filter.outputImage
     }
 
-    private static func blurred(_ image: CIImage, radius: Double) -> CIImage? {
+    static func blurred(_ image: CIImage, radius: Double) -> CIImage? {
         guard let filter = CIFilter(name: "CIGaussianBlur") else { return nil }
         filter.setValue(image, forKey: kCIInputImageKey)
         filter.setValue(radius, forKey: "inputRadius")
@@ -84,7 +84,7 @@ extension PhotoRenderer {
     }
 
     /// `mask` の明るい所に `top`、暗い所に `bottom` を出す
-    private static func mixed(_ top: CIImage, over bottom: CIImage, mask: CIImage) -> CIImage? {
+    static func mixed(_ top: CIImage, over bottom: CIImage, mask: CIImage) -> CIImage? {
         guard let filter = CIFilter(name: "CIBlendWithMask") else { return nil }
         filter.setValue(top, forKey: kCIInputImageKey)
         filter.setValue(bottom, forKey: kCIInputBackgroundImageKey)
@@ -93,7 +93,7 @@ extension PhotoRenderer {
     }
 
     /// 赤、緑、青を混ぜ直す（各行は、元の赤、緑、青に掛ける数）。透明度はいつも 1
-    private static func matrix(_ image: CIImage, red: (Double, Double, Double), green: (Double, Double, Double),
+    static func matrix(_ image: CIImage, red: (Double, Double, Double), green: (Double, Double, Double),
                                blue: (Double, Double, Double), bias: Double = 0) -> CIImage? {
         guard let filter = CIFilter(name: "CIColorMatrix") else { return nil }
         filter.setValue(image, forKey: kCIInputImageKey)

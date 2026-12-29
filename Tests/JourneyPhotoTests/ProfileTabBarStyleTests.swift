@@ -35,7 +35,7 @@ final class ProfileTabBarStyleTests: XCTestCase {
         let tab = try slice(bar, from: "private func tab(", to: "private func spoken(")
         let padding = try XCTUnwrap(tab.range(of: ".padding(.horizontal, ProfileTabStyle.underlineInset)"), "字の左右の 2 が無い")
         let underline = try XCTUnwrap(tab.range(of: ".matchedGeometryEffect(id: \"profile.tab.underline.\\(fill)\", in: underline)"))
-        let slack = try XCTUnwrap(tab.range(of: ".padding(.horizontal, ProfileTabStyle.hitSlack)"), "押せる範囲を広げていない")
+        let slack = try XCTUnwrap(tab.range(of: ": ProfileTabStyle.hitSlack)"), "押せる範囲を広げていない")
         let fill = try XCTUnwrap(tab.range(of: ".frame(maxWidth: fill ? .infinity : nil)"), "広げた並びの幅が無い")
         XCTAssertLessThan(padding.lowerBound, underline.lowerBound)
         XCTAssertLessThan(underline.lowerBound, slack.lowerBound, "下線が広げた当たりの幅まで伸びる（字の幅＋2 でない）")

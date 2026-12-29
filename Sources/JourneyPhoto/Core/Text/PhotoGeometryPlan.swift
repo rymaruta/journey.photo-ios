@@ -34,6 +34,14 @@ enum PhotoGeometryPlan {
         func apply(_ x: Double, _ y: Double) -> (x: Double, y: Double) {
             (a * x + c * y + tx, b * x + d * y + ty)
         }
+
+        /// 逆の変換（つぶれていて戻せなければ nil）
+        var inverted: Affine? {
+            let det = a * d - b * c
+            guard det.isFinite, abs(det) > 1e-12 else { return nil }
+            return Affine(a: d / det, b: -b / det, c: -c / det, d: a / det,
+                          tx: (c * ty - d * tx) / det, ty: (b * tx - a * ty) / det)
+        }
     }
 
     /// 長方形（y が上向き・左下が原点）

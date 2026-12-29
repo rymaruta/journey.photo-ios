@@ -132,29 +132,59 @@ final class PhotoRenderer: Sendable {
     /// 無編集なら元の画像のまま。作れないフィルター・引数があっても**落とさず**、その段を飛ばす（写真は出す）。
     ///
     /// 返す画像の枠（`extent`）は、形を変えなければ元のまま、切り抜いたら左下が原点の仕上がりの大きさ。
-    /// 描く側はいつも**返した画像の枠**で描く（`preview`・`export`）
-    func apply(_ recipe: PhotoRecipe, to image: CIImage) -> CIImage {
+    /// 描く側はいつも**返した画像の枠**で描く（`preview`・`export`）。
+    ///
+    /// `tint` の範囲は薄い色で示す（編集画面の見本だけ・`PhotoEditScreen.tintedRegion`）
+    func apply(_ recipe: PhotoRecipe, to image: CIImage, tint: PhotoRegion? = nil) -> CIImage {
         let r = recipe.sanitized
-        var output = image
-        var frame = image.extent
-        if let plan = PhotoGeometryPlan.plan(originX: Double(frame.minX), originY: Double(frame.minY),
-                                             width: Double(frame.width), height: Double(frame.height),
-                                             geometry: r.geometry) {
+        let original = image.extent
+        let plan = PhotoGeometryPlan.plan(originX: Double(original.minX), originY: Double(original.minY),
+                                          width: Double(original.width), height: Double(original.height),
+                                          geometry: r.geometry)
+        /// 写真の形を変える（切り抜き、回転、反転、傾き）。範囲の濃さの絵も同じものを通す
+        func shaped(_ image: CIImage) -> CIImage {
+            guard let plan else { return image }
             let t = plan.transform
             let rect = CGRect(x: plan.crop.x, y: plan.crop.y, width: plan.crop.width, height: plan.crop.height)
-            output = image
+            return image
                 .transformed(by: CGAffineTransform(a: t.a, b: t.b, c: t.c, d: t.d, tx: t.tx, ty: t.ty))
                 .cropped(to: rect)
                 .transformed(by: CGAffineTransform(translationX: -rect.minX, y: -rect.minY))
-            frame = CGRect(x: 0, y: 0, width: rect.width, height: rect.height)
+        }
+        let frame = plan.map { CGRect(x: 0, y: 0, width: $0.crop.width, height: $0.crop.height) } ?? original
+        /// 範囲の濃さ。縁の外へも伸ばし、後の段のぼかしが縁で直す前の色を拾わないようにする
+        func mask(_ region: PhotoRegion) -> CIImage? {
+            Self.regionMask(region, extent: original).map { shaped($0).cropped(to: frame).clampedToExtent() }
         }
         let steps = PhotoRecipePlan.steps(for: r, originX: Double(frame.minX), originY: Double(frame.minY),
                                           width: Double(frame.width), height: Double(frame.height))
-        guard !steps.isEmpty else { return output }
-        // ぼかしを使う段（明瞭度・シャープ・影の起こし）が縁で透明を拾わないよう、縁の画素を外へ伸ばしてから当てる
-        output = output.clampedToExtent()
+        var output = shaped(image)
+        if !steps.isEmpty {
+            // ぼかしを使う段（明瞭度・シャープ・影の起こし）が縁で透明を拾わないよう、縁の画素を外へ伸ばしてから当てる
+            output = Self.applying(steps, to: output.clampedToExtent()) { base, step in
+                guard case .number(let index)? = step.parameters["index"], r.regions.indices.contains(Int(index)) else { return base }
+                let region = r.regions[Int(index)]
+                let changes = PhotoRecipePlan.steps(for: region.recipe, originX: Double(frame.minX), originY: Double(frame.minY),
+                                                    width: Double(frame.width), height: Double(frame.height))
+                guard let mask = mask(region) else { return base }
+                return Self.mixed(Self.applying(changes, to: base), over: base, mask: mask) ?? base
+            }
+            // 縁を伸ばした分と、にじみで広がった枠を、仕上がりの枠で切る
+            output = output.cropped(to: frame)
+        }
+        guard let tint, let mask = mask(tint) else { return output }
+        return Self.tinting(output, mask: mask).cropped(to: frame)
+    }
+
+    /// フィルターの並びを順に当てる。範囲の段（`PhotoRecipePlan.regionFilter`）は `region` に渡す
+    private static func applying(_ steps: [PhotoRecipePlan.Step], to image: CIImage,
+                                 region: (CIImage, PhotoRecipePlan.Step) -> CIImage = { image, _ in image }) -> CIImage {
+        var output = image
         for step in steps {
             switch step.filter {
+            case PhotoRecipePlan.regionFilter:
+                output = region(output, step)
+                continue
             case PhotoRecipePlan.grainFilter:
                 output = Self.addingGrain(to: output, step: step)
                 continue
@@ -191,8 +221,7 @@ final class PhotoRenderer: Sendable {
                 output = next
             }
         }
-        // 縁を伸ばした分と、にじみで広がった枠を、仕上がりの枠で切る
-        return output.cropped(to: frame)
+        return output
     }
 
     /// 2つか4つの値の `CIVector`（中立点・曲線の点・周辺光量の中心）
@@ -254,8 +283,8 @@ final class PhotoRenderer: Sendable {
     // MARK: - プレビュー
 
     /// 画面に出す画像。`loaded` は `load(data:maxPixelSize:)` で**画面の大きさに縮めたもの**
-    func preview(_ recipe: PhotoRecipe, loaded: Loaded) -> CGImage? {
-        let output = apply(recipe, to: loaded.image)
+    func preview(_ recipe: PhotoRecipe, loaded: Loaded, tint: PhotoRegion? = nil) -> CGImage? {
+        let output = apply(recipe, to: loaded.image, tint: tint)
         return context.createCGImage(output, from: output.extent,
                                      format: .RGBA8, colorSpace: loaded.colorSpace)
     }
@@ -264,8 +293,13 @@ final class PhotoRenderer: Sendable {
 
     /// 絵の明るさと色の分布。長い辺 `PhotoLightStats.sampleSize` に縮め、sRGB にそろえて数える。読めなければ nil
     static func lightStats(of image: CGImage) -> PhotoLightStats? {
+        pixels(of: image, maxPixelSize: PhotoLightStats.sampleSize).flatMap { PhotoLightStats(rgba: $0.rgba) }
+    }
+
+    /// 長い辺 `maxPixelSize` までに縮めた sRGB の画素（左上から、隙間なく並んだ RGBA）。読めなければ nil
+    static func pixels(of image: CGImage, maxPixelSize: Int) -> (rgba: [UInt8], width: Int, height: Int)? {
         guard image.width > 0, image.height > 0, let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
-        let scale = min(1, Double(PhotoLightStats.sampleSize) / Double(max(image.width, image.height)))
+        let scale = min(1, Double(maxPixelSize) / Double(max(image.width, image.height)))
         let width = max(1, Int((Double(image.width) * scale).rounded()))
         let height = max(1, Int((Double(image.height) * scale).rounded()))
         var bytes = [UInt8](repeating: 0, count: width * height * 4)
@@ -276,7 +310,7 @@ final class PhotoRenderer: Sendable {
             canvas.draw(image, in: CGRect(x: 0, y: 0, width: Double(width), height: Double(height)))
             return true
         }
-        return drew ? PhotoLightStats(rgba: bytes) : nil
+        return drew ? (bytes, width, height) : nil
     }
 
     /// この写真の「おまかせ」。**切り抜く前の元の写真**から決める（ほかの直しに左右されない）。読めなければ nil

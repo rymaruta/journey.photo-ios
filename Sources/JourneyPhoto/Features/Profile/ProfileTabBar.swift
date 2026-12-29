@@ -85,7 +85,7 @@ struct ProfileTabBar<Tab: PagedTab>: View {
                 ForEach(tabs, id: \.self) { option in tab(option, fill: false) }
                 Spacer(minLength: 0)
             }
-            TabRowLayout {
+            TabRowLayout(minimum: isCrowded ? WebTheme.minTapTarget : 0) {
                 ForEach(tabs, id: \.self) { option in tab(option, fill: true) }
             }
         }
@@ -101,6 +101,10 @@ struct ProfileTabBar<Tab: PagedTab>: View {
         .accessibilityElement(children: .contain)
         .padding(.horizontal, ProfileTabStyle.rowInset(gutter: gutter))
     }
+
+    /// 札が6つ以上（写真の編集の「くわしく」・2026-12-29）。ふつうの余白では幅 390 でも入らず、短い「色」の字が切れるので、
+    /// 左右に割る並びでは余白を詰め、残りの幅を当たりの小さい札から広げる
+    private var isCrowded: Bool { tabs.count > 5 }
 
     /// 1つの札。下線は字の幅＋左右 2（`fill` のときも割り当てた幅いっぱいにしない）
     private func tab(_ option: Tab, fill: Bool) -> some View {
@@ -135,7 +139,7 @@ struct ProfileTabBar<Tab: PagedTab>: View {
                     if dot(option) { ProfileTabDot() }
                 }
                 // 押せる範囲: 左右に札の間の半分（12）、広げた並びでは割り当ての幅いっぱい
-                .padding(.horizontal, ProfileTabStyle.hitSlack)
+                .padding(.horizontal, fill && isCrowded ? ProfileTabStyle.crowdedHitSlack : ProfileTabStyle.hitSlack)
                 .frame(maxWidth: fill ? .infinity : nil)
                 .contentShape(Rectangle())
         }
@@ -276,6 +280,8 @@ enum ProfileTabStyle {
     nonisolated static let gutter: CGFloat = JPSpace.gutter
     /// 押せる範囲を札の左右に広げる量（札の間の半分）。札の間 24 はこの 2 つ分
     nonisolated static let hitSlack: CGFloat = gap / 2
+    /// 札が6つ以上のときの、左右に割る並びの余白（`ProfileTabBar.isCrowded`）
+    nonisolated static let crowdedHitSlack: CGFloat = 3
     /// 行の端の余白（左右 16 から、端の札の広げた分を引く）
     nonisolated static let rowInset: CGFloat = gutter - hitSlack
     /// 左右の余白を変えた画面の行の端（見た目の余白から広げた分を引く）。余白が 12 より狭い画面（入れ物が既に

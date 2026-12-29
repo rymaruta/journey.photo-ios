@@ -18,6 +18,7 @@ import Foundation
 /// - `vignetteSpread` / `grainSize` / `sharpenRadius`（−1…+1）と `sharpenMasking`（0…1）: 親の項目
 ///   （周辺光量、粒子、シャープ）の効き方。**0 で前と同じ絵**、親が 0 なら絵は変わらない（`helperKeys`）
 /// - `grading`: 影、中間、明るい所に足す色（`PhotoColorGrading`）
+/// - `regions`: 一部分だけ直す範囲（`PhotoRegion`・4つまで）
 /// - `curves`（トーンカーブ）・`mixer`（カラーミキサー）・`geometry`（切り抜きと回転）: `PhotoRecipeParts`
 /// - `preset`: フィルムの id と強さ（0…1）。「おまかせ」と「自分のフィルム」は見た目（`PhotoLook`）も持つ。
 ///   つまみの値はフィルムの上に**足す**
@@ -57,6 +58,8 @@ struct PhotoRecipe: Equatable, Codable {
     var sharpenRadius: Double = 0
     var sharpenMasking: Double = 0
     var colorNoise: Double = 0
+    /// 一部分だけ直す範囲。上から順に当てる
+    var regions: [PhotoRegion] = []
     /// 今のつまみを「自分のフィルム」に残した控え（フィルムの id → 残したときのつまみ、トーンカーブ、色ごと）。
     /// **見た目には関わらない。** そのフィルムをこの写真で選んだとき、同じ直しを二重にかけないために持つ
     /// （写真ごとのレシピに持つので、たまたま同じ値のほかの写真とは取り違えない）
@@ -127,7 +130,7 @@ struct PhotoRecipe: Equatable, Codable {
          curves: PhotoCurves = .identity, mixer: PhotoColorMixer = .identity,
          geometry: PhotoGeometry = .identity, grading: PhotoColorGrading = .identity,
          vignetteSpread: Double = 0, grainSize: Double = 0, sharpenRadius: Double = 0,
-         sharpenMasking: Double = 0, colorNoise: Double = 0) {
+         sharpenMasking: Double = 0, colorNoise: Double = 0, regions: [PhotoRegion] = []) {
         self.exposure = exposure
         self.contrast = contrast
         self.saturation = saturation
@@ -154,6 +157,7 @@ struct PhotoRecipe: Equatable, Codable {
         self.sharpenRadius = sharpenRadius
         self.sharpenMasking = sharpenMasking
         self.colorNoise = colorNoise
+        self.regions = regions
     }
 
     /// 両側（−1…+1）の項目。読み書き・無編集の判定・幅の収め方を1か所で回す
@@ -178,6 +182,7 @@ struct PhotoRecipe: Equatable, Codable {
             && (Self.unitKeys + Self.positiveKeys).allSatisfy { s[keyPath: $0] == 0 }
             && (s.preset == nil || s.preset?.strength == 0 || s.preset?.resolvedLook?.isIdentity == true)
             && s.curves.isIdentity && s.mixer.isIdentity && s.grading.isIdentity && s.geometry.isIdentity
+            && !s.regions.contains(where: \.changesPicture)
     }
 
     /// つまみのどれかを動かしてあるか（絵を変えない「粒の大きさ」だけでも真。フィルムに溶かしたつまみの控えに使う）
@@ -197,6 +202,22 @@ struct PhotoRecipe: Equatable, Codable {
     var withoutCrop: PhotoRecipe {
         var next = self
         next.geometry.crop = nil
+        return next
+    }
+
+    /// 場所に関わる物（切り抜き、回転、範囲）を外したもの。ほかの写真に写す、フィルムに残すときの色だけ
+    var withoutPlace: PhotoRecipe {
+        var next = self
+        next.geometry = .identity
+        next.regions = []
+        return next
+    }
+
+    /// 場所に関わる物を `other` の物に替えたもの
+    func withPlace(of other: PhotoRecipe) -> PhotoRecipe {
+        var next = self
+        next.geometry = other.geometry
+        next.regions = other.regions
         return next
     }
 
@@ -220,6 +241,7 @@ struct PhotoRecipe: Equatable, Codable {
         next.mixer = mixer.sanitized
         next.grading = grading.sanitized
         next.geometry = geometry.sanitized
+        next.regions = Array(regions.compactMap(\.sanitized).prefix(PhotoRegion.limit))
         next.savedDials = savedDials
         return next
     }
@@ -236,7 +258,7 @@ struct PhotoRecipe: Equatable, Codable {
         case v, exposure, contrast, saturation, temperature, highlights, shadows, preset
         case whites, blacks, tint, vibrance, clarity, dehaze, vignette, grain, sharpness, noiseReduction
         case curves, mixer, geometry, savedDials
-        case grading, vignetteSpread, grainSize, sharpenRadius, sharpenMasking, colorNoise
+        case grading, vignetteSpread, grainSize, sharpenRadius, sharpenMasking, colorNoise, regions
     }
 
     /// 数の項目と鍵の組（読み書きを1か所で回す）
@@ -267,6 +289,7 @@ struct PhotoRecipe: Equatable, Codable {
         if !s.mixer.isIdentity { try c.encode(s.mixer, forKey: .mixer) }
         if s.grading != .identity { try c.encode(s.grading, forKey: .grading) }
         if s.geometry != .identity { try c.encode(s.geometry, forKey: .geometry) }
+        if !s.regions.isEmpty { try c.encode(s.regions, forKey: .regions) }
         if !s.savedDials.isEmpty { try c.encode(s.savedDials, forKey: .savedDials) }
     }
 
@@ -291,6 +314,7 @@ struct PhotoRecipe: Equatable, Codable {
         next.mixer = (try? c.decodeIfPresent(PhotoColorMixer.self, forKey: .mixer)) ?? .identity
         next.grading = (try? c.decodeIfPresent(PhotoColorGrading.self, forKey: .grading)) ?? .identity
         next.geometry = (try? c.decodeIfPresent(PhotoGeometry.self, forKey: .geometry)) ?? .identity
+        next.regions = (try? c.decodeIfPresent(PhotoRegion.List.self, forKey: .regions))?.regions ?? []
         next.savedDials = ((try? c.decodeIfPresent([String: PhotoRecipe].self, forKey: .savedDials)) ?? nil) ?? [:]
         self = next.sanitized
     }

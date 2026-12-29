@@ -7,7 +7,7 @@ import UIKit
 /// - 上のバー: 左「キャンセル」、真ん中に光の分布（「くわしく」だけ。押すと白飛びと黒つぶれを写真の上に色で示す）、右に「写真に保存」と「完了」（真鍮・太字）
 /// - 写真（`PhotoEditPhotoArea`）。黒地に収め、上には何も重ねない
 /// - 写真のすぐ下の段（`PhotoEditMiddleRow`）: 取り消す、やり直す ／ かんたん｜くわしく ／ 元の写真
-/// - 札と、その中身。かんたん: フィルム、明るさと色、切り抜き。くわしく: フィルム、明るさ、色、効果、切り抜き。
+/// - 札と、その中身。かんたん: フィルム、明るさと色、切り抜き。くわしく: フィルム、明るさ、色、効果、範囲、切り抜き。
 ///   道具の段の高さ（`panelHeight`）は形も札も同じで、切り替えても写真の大きさは変わらない
 ///
 /// 形を切り替えても、直した内容と履歴は同じ1つのレシピのまま。状態と判定は `PhotoEditScreen`（純・Linux で試験）。
@@ -105,8 +105,8 @@ struct PhotoEditView: View {
         .onChange(of: screen.mode) { _, mode in preview.showsLight = mode == .detailed }
         .onChange(of: screen.showsClipping) { _, on in preview.marksClipping = on }
         // 切り抜きの札では枠の外も見せる（`PhotoEditScreen.previewRecipe`）
-        .onChange(of: screen.previewRecipe) { _, recipe in
-            preview.request(recipe)
+        .onChange(of: screen.previewJob) { _, job in
+            preview.request(job)
         }
         .onChange(of: preview.pixelSize) { _, size in
             screen.imageSize = size
@@ -227,7 +227,7 @@ struct PhotoEditView: View {
     private func startPreview(box: CGSize) {
         OwnFilmStore.shared.load()
         preview.start(source: source, box: box, scale: Double(displayScale),
-                      thumbPoints: Double(PhotoEditFilmPanel.thumbSize), current: screen.previewRecipe,
+                      thumbPoints: Double(PhotoEditFilmPanel.thumbSize), current: screen.previewJob,
                       shelf: shelf, own: OwnFilmStore.shared.films)
     }
 
@@ -260,6 +260,8 @@ struct PhotoEditView: View {
                 PhotoEditFilmPanel(screen: $screen, shelf: $shelf, preview: preview, store: .shared, say: say)
             case .crop:
                 PhotoEditCropPanel(screen: $screen)
+            case .region:
+                PhotoEditRegionPanel(screen: $screen, preview: preview)
             case .adjust, .color, .effects:
                 if screen.mode == .simple {
                     PhotoEditSimpleLightPanel(screen: $screen)

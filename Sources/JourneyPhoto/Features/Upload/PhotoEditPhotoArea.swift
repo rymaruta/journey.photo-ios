@@ -3,7 +3,7 @@ import UIKit
 
 /// 編集中の写真（2026-12-29 に `PhotoEditView` から分けた）。黒地に収める（fit）。
 ///
-/// - **写真の上には何も置かない。** 例外は、比べている間の「編集前」、結果の一言（3秒）、切り抜きの枠だけ。
+/// - **写真の上には何も置かない。** 例外は、比べている間の「編集前」、結果の一言（3秒）、切り抜きの枠、選んだ範囲を動かす線と点だけ。
 ///   「元の写真」のボタンは写真の下の段（`PhotoEditMiddleRow`）へ移した
 /// - 「白い所を選ぶ」の間は、写真を押すとそこの色に合わせる（`pickWhite`）
 /// - 1本指の長押しで元の写真、2本指で拡大（1〜4倍）と移動、2回押しで等倍（`PhotoEditTouchCatcher`）。
@@ -28,6 +28,9 @@ struct PhotoEditPhotoArea: View {
                 if screen.tab == .crop, let aspect = imageAspect {
                     PhotoCropOverlay(screen: $screen, imageAspect: aspect)
                 }
+                if screen.tab == .region, screen.selectedRegion?.kind.isFound == false {
+                    PhotoRegionOverlay(screen: $screen, photo: zoomedPhoto(proxy.size))
+                }
                 captions.viewTypeBoundary()
             }
             // 枠の大きさが 0 の回は待ち、次に大きさが取れたときに始める（`PhotoEditLoadSteps`）
@@ -50,6 +53,14 @@ struct PhotoEditPhotoArea: View {
 
     private func fittedSize(_ box: CGSize) -> CGSize {
         PhotoCropOverlay.fittedRect(box: box, aspect: imageAspect ?? 0).size
+    }
+
+    /// 拡大と移動の後の、見えている写真の所（枠の左上から）
+    private func zoomedPhoto(_ box: CGSize) -> CGRect {
+        let size = fittedSize(box), scale = CGFloat(zoom.scale)
+        return CGRect(x: box.width / 2 + zoom.offset.width - size.width * scale / 2,
+                      y: box.height / 2 + zoom.offset.height - size.height * scale / 2,
+                      width: size.width * scale, height: size.height * scale)
     }
 
     // MARK: - 写真

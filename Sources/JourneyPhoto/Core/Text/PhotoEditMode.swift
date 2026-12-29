@@ -42,7 +42,7 @@ extension PhotoEditScreen {
             switch tab {
             case .film: self = .film
             case .crop: self = .crop
-            case .adjust, .color, .effects: self = .light
+            case .adjust, .color, .effects, .region: self = .light
             }
         }
 

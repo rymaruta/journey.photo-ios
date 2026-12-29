@@ -15542,6 +15542,18 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertTrue(grain.waitForExistence(timeout: 5))
         grain.swipeRight()
         shoot(app, "45g-写真の編集（くわしく・効果）")
+        // 範囲: 丸を足し、写真の上の点とつまみを出しても、写真の大きさは変わらない
+        editPart(app, "photoEdit.tab.region").tap()
+        let circle = editPart(app, "photoEdit.region.add.radial")
+        XCTAssertTrue(waitForPredicate(circle, "isHittable == true", timeout: 5), "範囲の札に「丸」が無い")
+        circle.tap()
+        let regionExposure = editPart(app, "photoEdit.region.exposure")
+        XCTAssertTrue(regionExposure.waitForExistence(timeout: 5), "丸を足してもつまみが出ない")
+        XCTAssertTrue(editPart(app, "photoEdit.region.handles").exists, "写真の上に、丸を動かす点が出ない")
+        regionExposure.swipeRight()
+        XCTAssertNotEqual(regionExposure.value as? String, "0", "範囲の露出が動かない")
+        shoot(app, "45g2-写真の編集（くわしく・範囲）")
+        XCTAssertEqual(photo.frame, size, "範囲の札で写真の大きさが変わった")
         // 「かんたん」に戻すと、直した内容は残り、「くわしく」に印が付く
         let simple = editPart(app, "photoEdit.mode.simple")
         simple.tap()

@@ -6,14 +6,14 @@ import Foundation
 /// 札の名前は Lightroom の「ライト」「カラー」ではなく、初めて見て分かるふつうの言葉にした
 /// （CLAUDE.md「平易で自然な日本語」）。
 ///
-/// 2026-12-29（owner 承認）: この5つは「くわしく」の札。札の中はつまみを縦に並べた列で、つまみでは足りない道具
+/// 2026-12-29（owner 承認）: この5つに「範囲」を足した6つは「くわしく」の札。札の中はつまみを縦に並べた列で、つまみでは足りない道具
 /// （トーンカーブ、色ごと）は、行を押すと専用の板に替わる。**道具を足すときは `Tab.items` に1行足す**
 /// （つまみなら `Adjustment`、専用の板なら `Board`）。「かんたん」の札は `SimpleTab`
 extension PhotoEditScreen {
 
     /// 札。`adjust` の名前は UI テストの目印（`photoEdit.tab.adjust`）を変えないために残した（今は「明るさ」）
     enum Tab: String, CaseIterable, Equatable, PagedTab {
-        case film, adjust, color, effects, crop
+        case film, adjust, color, effects, region, crop
 
         var tabTitle: String {
             switch self {
@@ -21,17 +21,18 @@ extension PhotoEditScreen {
             case .adjust: return L("明るさ", "Light")
             case .color: return L("色", "Color")
             case .effects: return L("効果", "Effects")
+            case .region: return L("範囲", "Area")
             case .crop: return L("切り抜き", "Crop")
             }
         }
 
         var tabIdentifier: String { "photoEdit.tab.\(rawValue)" }
 
-        /// 札の中の行の並び（フィルムと切り抜きは行の列を持たない）。親の下に開く項目（`Adjustment.children`）も入れてあり、
+        /// 札の中の行の並び（フィルム、範囲、切り抜きは専用の中身を持つ）。親の下に開く項目（`Adjustment.children`）も入れてあり、
         /// 閉じている間は画面が外す（`PhotoEditScreen.rows`）
         var items: [Item] {
             switch self {
-            case .film, .crop: return []
+            case .film, .region, .crop: return []
             case .adjust:
                 return [.exposure, .contrast, .highlights, .shadows, .whites, .blacks].map(Item.adjustment) + [.board(.curve)]
             case .color:

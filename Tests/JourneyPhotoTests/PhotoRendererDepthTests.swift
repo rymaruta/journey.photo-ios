@@ -5,7 +5,7 @@ import XCTest
 #if canImport(Darwin)
 import CoreImage
 
-/// 「くわしく」の2段目（2026-12-29）の画素: 影と光の色、細かい所、白飛びの印、白い所を選ぶ
+/// 「くわしく」の2段目（2026-12-29）の画素: 影と光の色、細かい所、白飛びの印、白い所を選ぶ、一部分だけ直す範囲
 final class PhotoRendererDepthTests: XCTestCase {
 
     private typealias Pixel = (Int, Int, Int)
@@ -65,7 +65,8 @@ final class PhotoRendererDepthTests: XCTestCase {
 
     func testPartsExist() {
         for name in ["CIGaussianBlur", "CIColorClamp", "CIDifferenceBlendMode", "CIAreaAverage", "CIBlendWithMask", "CIColorMatrix",
-                     "CILinearToSRGBToneCurve", "CISRGBToneCurveToLinear", "CISharpenLuminance"] {
+                     "CILinearToSRGBToneCurve", "CISRGBToneCurveToLinear", "CISharpenLuminance",
+                     "CILinearGradient", "CIRadialGradient", "CIColorPolynomial", "CIConstantColorGenerator"] {
             XCTAssertNotNil(CIFilter(name: name), name)
         }
     }
@@ -185,6 +186,115 @@ final class PhotoRendererDepthTests: XCTestCase {
         XCTAssertEqual(flipped.temperature, answer.temperature, accuracy: 0.03)
         let black = try photo(30, 30) { _, _ in (0, 0, 0) }
         XCTAssertNil(PhotoRenderer.shared.whiteBalance(at: CGPoint(x: 0.5, y: 0.5), geometry: .identity, loaded: black))
+    }
+
+    // MARK: - 一部分だけ直す範囲
+
+    private func circle(exposure: Double = 1, inverted: Bool = false) -> PhotoRegion {
+        var region = PhotoRegion(kind: .radial, x: 0.25, y: 0.3, radius: 0.1, inverted: inverted)
+        region.recipe.exposure = exposure
+        return region
+    }
+
+    /// 丸の中だけ明るくなる。上下は写真どおり、縁の半ばでは半分だけ効く
+    func testCircleBrightensOnlyInside() throws {
+        let loaded = try photo(400, 300) { _, _ in (100, 100, 100) }
+        let out = try draw(PhotoRecipe(regions: [circle()]), loaded)
+        func at(_ x: Int, _ y: Int) -> Int { out[y * 400 + x].1 }
+        // 露出 +1 段は光の量が2倍（100 → 約 138）
+        XCTAssertEqual(at(100, 90), 138, accuracy: 4)
+        XCTAssertEqual(at(130, 90), 121, accuracy: 5, "効く所（半径 20）と外（半径 40）の真ん中")
+        for (x, y) in [(300, 90), (100, 210), (100, 135), (300, 210)] { XCTAssertEqual(at(x, y), 100, accuracy: 1, "(\(x), \(y))") }
+        let outside = try draw(PhotoRecipe(regions: [circle(inverted: true)]), loaded)
+        XCTAssertEqual(outside[90 * 400 + 100].1, 100, accuracy: 1)
+        XCTAssertEqual(outside[210 * 400 + 300].1, 138, accuracy: 4)
+        // 足しただけの範囲は、何も変えない
+        XCTAssertEqual(try draw(PhotoRecipe(regions: [circle(exposure: 0)]), loaded)[90 * 400 + 100].1, 100, accuracy: 1)
+    }
+
+    /// まっすぐは、選んだ向きの側だけに効く
+    func testLinearBrightensTheChosenSide() throws {
+        let loaded = try photo(400, 300) { _, _ in (100, 100, 100) }
+        func draw(_ angle: Double) throws -> [Pixel] {
+            var region = PhotoRegion(kind: .linear, x: 0.5, y: 0.5, angle: angle, feather: 0.2)
+            region.recipe.exposure = 1
+            return try self.draw(PhotoRecipe(regions: [region]), loaded)
+        }
+        let top = try draw(-.pi / 2)
+        XCTAssertEqual(top[20 * 400 + 200].1, 138, accuracy: 4)
+        XCTAssertEqual(top[280 * 400 + 200].1, 100, accuracy: 1)
+        XCTAssertEqual(top[150 * 400 + 200].1, 121, accuracy: 5)
+        let right = try draw(0)
+        XCTAssertEqual(right[150 * 400 + 380].1, 138, accuracy: 4)
+        XCTAssertEqual(right[150 * 400 + 20].1, 100, accuracy: 1)
+    }
+
+    /// 切り抜き、回転、反転、傾きの後でも、範囲は写真の同じ所に付く
+    func testRegionsFollowTheGeometry() throws {
+        let loaded = try photo(400, 300) { x, y in (60 + x / 4, 80 + y / 4, 90) }
+        var line = PhotoRegion(kind: .linear, x: 0.6, y: 0.5, angle: 0.7, feather: 0.4)
+        line.recipe.exposure = -1
+        var sky = PhotoRegion(kind: .sky, feather: 0.1, matte: PhotoMatte(values: (0..<30).flatMap { y in (0..<40).map { $0 < 10 && y < 9 ? Float(1) : 0 } },
+                                                                          width: 40, height: 30))
+        sky.recipe.exposure = 1
+        let regions = [circle(), line, sky]
+        // 先に範囲だけを直した写真に、後から形を当てた物と比べる
+        let edited = try XCTUnwrap(PhotoRenderer.shared.preview(PhotoRecipe(regions: regions), loaded: loaded))
+        let after = PhotoRenderer.Loaded(image: CIImage(cgImage: edited), colorSpace: loaded.colorSpace)
+        for geometry in [PhotoGeometry(quarterTurns: 1), PhotoGeometry(flipped: true),
+                         PhotoGeometry(quarterTurns: 3, flipped: true, crop: PhotoCropRect(x: 0.1, y: 0.2, width: 0.7, height: 0.6)),
+                         PhotoGeometry(straighten: 9)] {
+            let a = try draw(PhotoRecipe(geometry: geometry, regions: regions), loaded), b = try draw(PhotoRecipe(geometry: geometry), after)
+            XCTAssertEqual(a.count, b.count)
+            let worst = zip(a, b).map { max(abs($0.0 - $1.0), abs($0.1 - $1.1), abs($0.2 - $1.2)) }.max() ?? 255
+            XCTAssertLessThanOrEqual(worst, 4, "\(geometry)")
+        }
+    }
+
+    /// 小さい見本と大きい書き出しで、同じ所に同じだけ効く
+    func testRegionsLookTheSameAtEverySize() throws {
+        var line = PhotoRegion(kind: .linear, x: 0.5, y: 0.6, angle: -1.2, feather: 0.5)
+        line.recipe.exposure = 1
+        let recipe = PhotoRecipe(regions: [circle(), line])
+        func samples(_ width: Int) throws -> [Int] {
+            let height = width * 3 / 4, out = try draw(recipe, photo(width, height) { _, _ in (90, 90, 90) })
+            return (1..<12).flatMap { y in (1..<16).map { x in out[(y * height / 12) * width + x * width / 16].1 } }
+        }
+        for (small, large) in zip(try samples(480), try samples(1920)) { XCTAssertEqual(small, large, accuracy: 3) }
+    }
+
+    /// 切り抜きの絵は上下が写真どおり。上の3割だけに効く
+    func testMatteIsNotUpsideDown() throws {
+        var region = PhotoRegion(kind: .sky, feather: 0, matte: PhotoMatte(values: (0..<30).flatMap { y in (0..<40).map { _ in Float(y < 9 ? 1 : 0) } },
+                                                                           width: 40, height: 30))
+        region.recipe.exposure = 1
+        let out = try draw(PhotoRecipe(regions: [region]), photo(400, 300) { _, _ in (100, 100, 100) })
+        XCTAssertEqual(out[40 * 400 + 200].1, 138, accuracy: 4)
+        for y in [130, 280] { XCTAssertEqual(out[y * 400 + 200].1, 100, accuracy: 1) }
+        // 縁の画素まで効く
+        XCTAssertEqual(out[0].1, 138, accuracy: 4)
+        XCTAssertEqual(out[399].1, 138, accuracy: 4)
+    }
+
+    /// 選んだ所を示す色は見本だけに出る
+    func testTintShowsOnlyTheSelectedPlace() throws {
+        let loaded = try photo(400, 300) { _, _ in (100, 100, 100) }
+        let recipe = PhotoRecipe(regions: [circle(exposure: 0)])
+        let p = try pixels(XCTUnwrap(PhotoRenderer.shared.preview(recipe, loaded: loaded, tint: circle(exposure: 0))))
+        XCTAssertGreaterThan(p[90 * 400 + 100].0, p[90 * 400 + 100].1 + 40, "\(p[90 * 400 + 100])")
+        XCTAssertEqual(p[210 * 400 + 300].0, 100, accuracy: 1)
+    }
+
+    func testSkyIsFoundInAPhoto() throws {
+        let loaded = try photo(1200, 800) { x, y in
+            y < 400 ? (90 + y / 8, 140 + y / 10, 215) : ((x / 12 + y / 12) % 2 == 0 ? (40, 70, 30) : (80, 115, 50))
+        }
+        guard case .found(let matte) = PhotoRenderer.shared.findRegion(.sky, in: loaded) else { return XCTFail("空が見つからない") }
+        let bytes = try XCTUnwrap(matte.bytes)
+        XCTAssertGreaterThan(bytes[matte.height / 4 * matte.width + matte.width / 2], 230)
+        XCTAssertLessThan(bytes[matte.height * 3 / 4 * matte.width + matte.width / 2], 25)
+        let forest = try photo(600, 400) { x, y in (x / 8 + y / 8) % 2 == 0 ? (40, 70, 30) : (80, 115, 50) }
+        XCTAssertEqual(PhotoRenderer.shared.findRegion(.sky, in: forest), .notFound)
     }
 }
 #endif

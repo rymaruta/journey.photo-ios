@@ -28,31 +28,12 @@ struct PhotoEditToolPanel: View {
 
     private var rows: some View {
         VStack(spacing: 0) {
-            if screen.showsClipping { clippingLegend.viewTypeBoundary() }
+            if screen.showsClipping { PhotoClippingLegend() }
             list.viewTypeBoundary()
         }
         // 縦に流す列は与えただけ伸びるので、高さを決める（写真の大きさを札でも、色の説明の有無でも変えない）
         .frame(height: PhotoEditView.panelHeight)
     }
-
-    /// 写真の上の印の説明。写真には字を重ねず、ここに書く
-    private var clippingLegend: some View {
-        (Text(L("赤", "Red")).foregroundStyle(Self.blownInk)
-            + Text(L("は白く飛んだ所、", " is blown out, "))
-            + Text(L("青", "blue")).foregroundStyle(Self.crushedInk)
-            + Text(L("は黒くつぶれた所", " is crushed")))
-            .jpSystemFont(12, relativeTo: .caption)
-            .foregroundStyle(PhotoEditView.idle)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, JPSpace.gutter)
-            .padding(.vertical, 2)
-            .fixedSize(horizontal: false, vertical: true)
-            .dynamicTypeSize(...PhotoEditView.typeLimit)
-    }
-
-    /// 印の色を、黒地の上の字で読める明るさにしたもの
-    private static let blownInk = Color(red: 1, green: 0x6A / 255.0, blue: 0x5E / 255.0)
-    private static let crushedInk = Color(red: 0x6F / 255.0, green: 0xA0 / 255.0, blue: 1)
 
     private var list: some View {
         ScrollViewReader { proxy in
@@ -138,7 +119,7 @@ struct PhotoEditToolPanel: View {
     static func typeSegments() -> [(name: String, type: Any.Type)] {
         typealias D = ViewTypeDepth
         return [("ToolPanel", Self.Body.self), ("ToolPanel.rows", D.type { (v: Self) in v.rows }),
-                ("ToolPanel.list", D.type { (v: Self) in v.list }), ("ToolPanel.clippingLegend", D.type { (v: Self) in v.clippingLegend }),
+                ("ToolPanel.list", D.type { (v: Self) in v.list }), ("ClippingLegend", PhotoClippingLegend.Body.self),
                 ("ToolPanel.whitePickerRow", D.type { (v: Self) in v.whitePickerRow }),
                 ("ToolPanel.row", D.type { (v: Self) in v.row(.board(.curve)) }), ("MixerBoard", PhotoMixerBoard.Body.self),
                 ("SimpleLightPanel", PhotoEditSimpleLightPanel.Body.self),
@@ -149,8 +130,30 @@ struct PhotoEditToolPanel: View {
                 ("CurveEditor.handle", D.type { (v: PhotoCurveEditor) in v.handle(0, size: .zero) }),
                 ("MixerBoard.mixerTopRow", D.type { (v: PhotoMixerBoard) in v.mixerTopRow(compact: false) }),
                 ("MixerBoard.bandButton", D.type { (v: PhotoMixerBoard) in v.bandButton(.blue) })]
-            + PhotoGradingBoard.typeSegments() + PhotoCropOverlay.typeSegments()
+            + PhotoGradingBoard.typeSegments() + PhotoCropOverlay.typeSegments() + PhotoEditRegionPanel.typeSegments()
+            + PhotoRegionOverlay.typeSegments()
     }
+}
+
+/// 写真の上の白飛びと黒つぶれの印の説明。写真には字を重ねず、道具の段に書く
+struct PhotoClippingLegend: View {
+    var body: some View {
+        (Text(L("赤", "Red")).foregroundStyle(Self.blownInk)
+            + Text(L("は白く飛んだ所、", " is blown out, "))
+            + Text(L("青", "blue")).foregroundStyle(Self.crushedInk)
+            + Text(L("は黒くつぶれた所", " is crushed")))
+            .jpSystemFont(12, relativeTo: .caption)
+            .foregroundStyle(PhotoEditView.idle)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, JPSpace.gutter)
+            .padding(.vertical, 2)
+            .fixedSize(horizontal: false, vertical: true)
+            .dynamicTypeSize(...PhotoEditView.typeLimit)
+    }
+
+    /// 印の色を、黒地の上の字で読める明るさにしたもの
+    private static let blownInk = Color(red: 1, green: 0x6A / 255.0, blue: 0x5E / 255.0)
+    private static let crushedInk = Color(red: 0x6F / 255.0, green: 0xA0 / 255.0, blue: 1)
 }
 
 /// 調整1つのつまみの行（「くわしく」の行と、「かんたん」の4つ）

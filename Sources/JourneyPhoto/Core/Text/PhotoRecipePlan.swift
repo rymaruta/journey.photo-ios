@@ -28,7 +28,8 @@ import Foundation
 /// - 色のノイズ（`colorNoiseFilter`）はいちばん前。カメラの現像と同じく、ほかの直しで目立つ前に落とす
 /// - 影と光の色は、赤・緑・青の曲線とミキサーの後に、同じ色の表で当てる
 /// - 「ざらつき防止」を使うシャープは `maskedSharpenFilter`（細かい段と平らな所を見分けて、平らな所を避ける）
-/// どちらも描く側が組む。半径は長い辺に対する割合で決め、見本と書き出しで同じ効き方にする
+/// - 範囲（`regionFilter`）は、写真全体の色が決まった後、明瞭度の前。範囲ごとの直しは、写真全体と同じ並びをもう一度使う
+/// どれも描く側が組む。半径は長い辺に対する割合で決め、見本と書き出しで同じ効き方にする
 /// 切り抜きと回転は並びの**前**に描く側が当てる（`PhotoGeometryPlan`）
 ///
 /// **無変更の項目はフィルターを足さない。** 無編集のレシピなら空の並び（描く側は元の画像の
@@ -56,6 +57,9 @@ enum PhotoRecipePlan {
     /// 平らな所を避けるシャープの段の名前（描く側が組む）。引数は `CISharpenLuminance` の2つと、
     /// `masking`（避ける量・0…1）、`scale`（`pixelScale`）
     static let maskedSharpenFilter = "JPMaskedSharpen"
+
+    /// 一部分だけ直す段の名前（描く側が組む・`PhotoRegion`）。引数は `index`（収めたレシピの `regions` の何番目か）
+    static let regionFilter = "JPRegion"
 
     struct Step: Equatable {
         let filter: String
@@ -255,6 +259,9 @@ enum PhotoRecipePlan {
                 "inputCubeData": .data(PhotoColorLUT.cubeData(curves: a.curves, mixer: a.mixer, grading: a.grading)),
                 "inputColorSpace": .colorSpace(PhotoColorLUT.colorSpaceName),
             ]))
+        }
+        for (index, region) in recipe.sanitized.regions.enumerated() where region.changesPicture {
+            steps.append(Step(filter: regionFilter, parameters: ["index": .number(Double(index))]))
         }
         if changed(a.clarity) {
             steps.append(Step(filter: "CIUnsharpMask", parameters: [
