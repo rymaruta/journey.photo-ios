@@ -47,6 +47,10 @@ struct PhotoRecipe: Equatable, Codable {
     var curves: PhotoCurves = .identity
     var mixer: PhotoColorMixer = .identity
     var geometry: PhotoGeometry = .identity
+    /// 今のつまみを「自分のフィルム」に残した控え（フィルムの id → 残したときのつまみ、トーンカーブ、色ごと）。
+    /// **見た目には関わらない。** そのフィルムをこの写真で選んだとき、同じ直しを二重にかけないために持つ
+    /// （写真ごとのレシピに持つので、たまたま同じ値のほかの写真とは取り違えない）
+    var savedDials: [String: PhotoRecipe] = [:]
 
     /// 選んだフィルム。`id` は `PhotoPresets` の id（画面の名前ではない・変えない）。
     ///
@@ -166,6 +170,13 @@ struct PhotoRecipe: Equatable, Codable {
         return next
     }
 
+    /// 控え（`savedDials`）を外したもの。見た目が同じかを比べるときに使う
+    var withoutSavedDials: PhotoRecipe {
+        var next = self
+        next.savedDials = [:]
+        return next
+    }
+
     /// 幅に収めたもの。NaN・無限大は 0（無変更）。**描けないプリセットは外す**
     /// （新しい版のアプリで選んだもの・消したもので、見た目も持っていないもの）。
     /// 強さ 0 のプリセットは残す——つまみを 0 まで下げても、どれを選んでいるかは残したい
@@ -177,6 +188,7 @@ struct PhotoRecipe: Equatable, Codable {
         next.curves = curves
         next.mixer = mixer.sanitized
         next.geometry = geometry.sanitized
+        next.savedDials = savedDials
         return next
     }
 
@@ -191,7 +203,7 @@ struct PhotoRecipe: Equatable, Codable {
     private enum CodingKeys: String, CodingKey {
         case v, exposure, contrast, saturation, temperature, highlights, shadows, preset
         case whites, blacks, tint, vibrance, clarity, dehaze, vignette, grain, sharpness, noiseReduction
-        case curves, mixer, geometry
+        case curves, mixer, geometry, savedDials
     }
 
     /// 数の項目と鍵の組（読み書きを1か所で回す）
@@ -219,6 +231,7 @@ struct PhotoRecipe: Equatable, Codable {
         if !s.curves.isIdentity { try c.encode(s.curves, forKey: .curves) }
         if !s.mixer.isIdentity { try c.encode(s.mixer, forKey: .mixer) }
         if s.geometry != .identity { try c.encode(s.geometry, forKey: .geometry) }
+        if !s.savedDials.isEmpty { try c.encode(s.savedDials, forKey: .savedDials) }
     }
 
     /// **投げない。** 鍵が無い・型が違う値は 0（無変更）。`v` が無ければ 1 として読む。
@@ -241,6 +254,7 @@ struct PhotoRecipe: Equatable, Codable {
         next.curves = (try? c.decodeIfPresent(PhotoCurves.self, forKey: .curves)) ?? .identity
         next.mixer = (try? c.decodeIfPresent(PhotoColorMixer.self, forKey: .mixer)) ?? .identity
         next.geometry = (try? c.decodeIfPresent(PhotoGeometry.self, forKey: .geometry)) ?? .identity
+        next.savedDials = ((try? c.decodeIfPresent([String: PhotoRecipe].self, forKey: .savedDials)) ?? nil) ?? [:]
         self = next.sanitized
     }
 }

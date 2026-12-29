@@ -234,7 +234,7 @@ struct EditPhotoView: View {
                               recolorSource = nil
                               Task { await finishRecolor(source: source, recipe: recipe) }
                           },
-                          onCancel: { recolorSource = nil })
+                          onCancel: { _ in recolorSource = nil })
         }
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {

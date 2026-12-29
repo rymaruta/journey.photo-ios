@@ -16,16 +16,16 @@ enum LookSpread {
         case done(count: Int)
     }
 
-    /// 色だけにしたレシピ
+    /// 色だけにしたレシピ（自分のフィルムに残した控えも外す。残しただけでは色は変わっていない）
     static func look(of recipe: PhotoRecipe) -> PhotoRecipe {
-        var look = recipe.sanitized
+        var look = recipe.sanitized.withoutSavedDials
         look.geometry = .identity
         return look
     }
 
-    /// 写したあとのレシピ
+    /// 写したあとのレシピ。つまみごと写すので、フィルムに残した控えも一緒に写す
     static func applied(_ look: PhotoRecipe, to recipe: PhotoRecipe) -> PhotoRecipe {
-        var next = Self.look(of: look)
+        var next = look.sanitized
         next.geometry = recipe.sanitized.geometry
         return next
     }

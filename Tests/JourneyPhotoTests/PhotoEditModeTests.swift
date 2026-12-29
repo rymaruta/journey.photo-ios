@@ -160,7 +160,7 @@ final class PhotoEditModeTests: XCTestCase {
         screen.drag(.exposure, slider: 50)
         screen.endDrag()
         var films = OwnPhotoFilms()
-        let film = try XCTUnwrap(films.add(screen.currentLook, dials: screen.currentDials))
+        let film = try XCTUnwrap(films.add(screen.currentLook))
         screen.didSave(as: film)
         screen.selectOwnFilm(film)
         screen.drag(.exposure, slider: 10)
@@ -180,18 +180,97 @@ final class PhotoEditModeTests: XCTestCase {
         screen.dragMixer(.hue, slider: 30)
         screen.endDrag()
         var films = OwnPhotoFilms()
-        let film = try XCTUnwrap(films.add(screen.currentLook, dials: screen.currentDials))
-        XCTAssertNil(film.dials?.preset)
+        let film = try XCTUnwrap(films.add(screen.currentLook))
         screen.didSave(as: film)
         screen.turnClockwise()
         screen.drag(.contrast, slider: 10)
         var reopened = PhotoEditScreen(original: screen.finished)
         reopened.selectOwnFilm(film)
         XCTAssertEqual(reopened.current, PhotoRecipe(contrast: 0.1, preset: film.choice, geometry: PhotoGeometry(quarterTurns: 1)))
-        // 値のちがうつまみは、その写真の直しなので残す
-        var other = PhotoEditScreen(original: PhotoRecipe(exposure: 0.4))
-        other.selectOwnFilm(film)
-        XCTAssertEqual(other.current, PhotoRecipe(exposure: 0.4, preset: film.choice))
+        // 溶かしたつまみを動かし直していても、残りだと分かる
+        screen.drag(.exposure, slider: 60)
+        reopened = PhotoEditScreen(original: screen.finished)
+        reopened.selectOwnFilm(film)
+        XCTAssertEqual(reopened.current, PhotoRecipe(contrast: 0.1, preset: film.choice, geometry: PhotoGeometry(quarterTurns: 1)))
+        // ほかの写真の直しは、残したときとたまたま同じ値でも残す
+        for exposure in [0.4, 1.0] {
+            var other = PhotoEditScreen(original: PhotoRecipe(exposure: exposure))
+            other.selectOwnFilm(film)
+            XCTAssertEqual(other.current, PhotoRecipe(exposure: exposure, preset: film.choice))
+        }
+    }
+
+    /// 露出を50にし、ほかのフィルムの上で残した画面と、残したフィルム
+    private func savedAtFifty() throws -> (PhotoEditScreen, OwnPhotoFilm) {
+        var screen = PhotoEditScreen()
+        screen.selectPreset("dusk")
+        screen.drag(.exposure, slider: 50)
+        screen.endDrag()
+        var films = OwnPhotoFilms()
+        let film = try XCTUnwrap(films.add(screen.currentLook))
+        screen.didSave(as: film)
+        return (screen, film)
+    }
+
+    /// 選ぶ前に取り消してから動かし直しても、溶かした直しは二重にかからない
+    func testSavedFilmIsNotDoubledAfterUndo() throws {
+        var (screen, film) = try savedAtFifty()
+        screen.selectOwnFilm(film)
+        screen.undo()
+        XCTAssertEqual(screen.slider(.exposure), 50)
+        screen.drag(.exposure, slider: 60)
+        screen.endDrag()
+        screen.selectOwnFilm(film)
+        XCTAssertEqual(screen.current, PhotoRecipe(preset: film.choice))
+        // 残す前の手まで取り消したときも同じ
+        (screen, film) = try savedAtFifty()
+        screen.drag(.exposure, slider: 70)
+        screen.endDrag()
+        var films = OwnPhotoFilms()
+        let brighter = try XCTUnwrap(films.add(screen.currentLook))
+        screen.didSave(as: brighter)
+        screen.undo()
+        screen.selectOwnFilm(brighter)
+        XCTAssertEqual(screen.current, PhotoRecipe(preset: brighter.choice))
+    }
+
+    /// フィルムの上に足した直しは、残したときと同じ値でも残す。取り消してやり直しても、もう一度残しても同じ
+    func testSameValueOnTopOfTheFilmIsKept() throws {
+        var (screen, film) = try savedAtFifty()
+        screen.selectOwnFilm(film)
+        screen.drag(.exposure, slider: 50)
+        screen.endDrag()
+        let added = PhotoRecipe(exposure: 1, preset: film.choice)
+        for _ in 0..<2 {
+            screen.selectPreset("sumi")
+            screen.selectOwnFilm(film)
+            XCTAssertEqual(screen.current, added)
+            for _ in 0..<4 { screen.undo() }
+            XCTAssertEqual(screen.selectedPresetId, "dusk")
+            screen.didSave(as: film)
+            screen.redo()
+            screen.redo()
+            XCTAssertEqual(screen.current, added)
+        }
+    }
+
+    /// 残しただけでは、閉じるときに確かめない。変えずに閉じても、溶かしたつまみの控えは写真に残る
+    func testSavingAFilmIsNotAnEdit() throws {
+        let start = PhotoRecipe(exposure: 1)
+        var screen = PhotoEditScreen(original: start)
+        screen.drag(.exposure, slider: 60)
+        screen.endDrag()
+        var films = OwnPhotoFilms()
+        let film = try XCTUnwrap(films.add(screen.currentLook))
+        screen.didSave(as: film)
+        XCTAssertTrue(screen.asksBeforeDiscard)
+        screen.drag(.exposure, slider: 50)
+        XCTAssertFalse(screen.asksBeforeDiscard)
+        XCTAssertEqual(screen.cancelled.withoutSavedDials, start)
+        XCTAssertFalse(LookSpread.offers(before: start, after: screen.cancelled))
+        var reopened = PhotoEditScreen(original: screen.cancelled)
+        reopened.selectOwnFilm(film)
+        XCTAssertEqual(reopened.current, PhotoRecipe(preset: film.choice))
     }
 
     func testAutomaticNamesRenameAndLimit() throws {
@@ -231,11 +310,10 @@ final class PhotoEditModeTests: XCTestCase {
             return store
         }
         let store = open("u")
-        guard case .saved(let film) = store.add(PhotoLook(tint: 0.2), dials: PhotoRecipe(tint: 0.2)) else { return XCTFail("残せない") }
+        guard case .saved(let film) = store.add(PhotoLook(tint: 0.2)) else { return XCTFail("残せない") }
         XCTAssertTrue(store.rename(film.id, to: "緑の谷"))
         let next = open("u")
-        XCTAssertEqual(next.films, [OwnPhotoFilm(id: film.id, name: "緑の谷", look: PhotoLook(tint: 0.2),
-                                                 dials: PhotoRecipe(tint: 0.2))])
+        XCTAssertEqual(next.films, [OwnPhotoFilm(id: film.id, name: "緑の谷", look: PhotoLook(tint: 0.2))])
         XCTAssertTrue(next.remove(film.id))
         XCTAssertEqual(open("u").films, [])
         // 壊れたファイルは空から始め、また残せる

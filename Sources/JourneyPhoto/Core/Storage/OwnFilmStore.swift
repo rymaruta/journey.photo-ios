@@ -65,11 +65,11 @@ final class OwnFilmStore: ObservableObject {
         loaded = true
     }
 
-    /// 今の色を残す。`dials` は動かしていたつまみ（`OwnPhotoFilm.dials`）
-    func add(_ look: PhotoLook, dials: PhotoRecipe? = nil) -> SaveOutcome {
+    /// 今の色を残す
+    func add(_ look: PhotoLook) -> SaveOutcome {
         load()
         var next = list
-        guard let film = next.add(look, dials: dials) else { return .full }
+        guard let film = next.add(look) else { return .full }
         return write(next) ? .saved(film) : .failed
     }
 

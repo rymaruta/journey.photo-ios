@@ -18,8 +18,8 @@ struct PhotoEditView: View {
     let source: @Sendable () -> Data
     /// 「完了」。確定したレシピを返す
     let onDone: (PhotoRecipe) -> Void
-    /// 「キャンセル」（編集を捨てる）
-    let onCancel: () -> Void
+    /// 「キャンセル」（編集を捨てる）。編集前の見た目のレシピを返す（`PhotoEditScreen.cancelled`）
+    let onCancel: (PhotoRecipe) -> Void
     /// 帯の編集済みサムネ（編集済みの写真で開き直したとき）。編集後の最初の絵が届くまで仮に出す
     /// （`PhotoEditScreen.photoShown`）
     let placeholder: Image?
@@ -40,7 +40,7 @@ struct PhotoEditView: View {
 
     init(recipe: PhotoRecipe, source: @escaping @Sendable () -> Data, placeholder: Image? = nil,
          note: String? = nil,
-         onDone: @escaping (PhotoRecipe) -> Void, onCancel: @escaping () -> Void) {
+         onDone: @escaping (PhotoRecipe) -> Void, onCancel: @escaping (PhotoRecipe) -> Void) {
         self.source = source
         self.placeholder = placeholder
         self.note = note
@@ -110,7 +110,7 @@ struct PhotoEditView: View {
         }
         .confirmationDialog(L("編集を保存せずに閉じますか？", "Close without saving your edits?"),
                             isPresented: $confirmDiscard, titleVisibility: .visible) {
-            Button(L("保存せずに閉じる", "Close without saving"), role: .destructive) { onCancel() }
+            Button(L("保存せずに閉じる", "Close without saving"), role: .destructive) { onCancel(screen.cancelled) }
             Button(L("編集を続ける", "Keep editing"), role: .cancel) { }
         }
     }
@@ -120,7 +120,7 @@ struct PhotoEditView: View {
     private var header: some View {
         HStack(spacing: 0) {
             Button {
-                if screen.asksBeforeDiscard { confirmDiscard = true } else { onCancel() }
+                if screen.asksBeforeDiscard { confirmDiscard = true } else { onCancel(screen.cancelled) }
             } label: {
                 Text(L("キャンセル", "Cancel"))
                     .jpSystemFont(17, relativeTo: .body)

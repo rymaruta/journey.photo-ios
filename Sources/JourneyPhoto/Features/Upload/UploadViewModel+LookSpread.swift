@@ -67,7 +67,7 @@ extension UploadViewModel {
 
     /// 写したまま、まだ直していない写真（戻せるもの）
     private func untouched(_ after: [UUID: PhotoRecipe]) -> Set<UUID> {
-        Set(items.filter { after[$0.id] == $0.recipe && editLockReason(for: $0.id) == nil }.map(\.id))
+        Set(items.filter { after[$0.id]?.withoutSavedDials == $0.recipe.withoutSavedDials && editLockReason(for: $0.id) == nil }.map(\.id))
     }
 
     private func applyInOrder(_ recipes: [UUID: PhotoRecipe]) {

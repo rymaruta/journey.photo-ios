@@ -6,9 +6,6 @@ struct OwnPhotoFilm: Equatable, Identifiable, Codable {
     let id: String
     var name: String
     let look: PhotoLook
-    /// 残したときに動かしていたつまみ、トーンカーブ、色ごと（見た目にもう溶けている）。無ければ nil。
-    /// 同じ写真を開き直してこのフィルムを選んだとき、同じ直しを二重にかけないために持つ
-    var dials: PhotoRecipe?
 
     /// 選んだときにレシピへ入れるもの。**強さは 100 から**——残したときの色がそのまま出る
     var choice: PhotoRecipe.PresetChoice { .init(id: id, strength: 1, look: look) }
@@ -29,10 +26,10 @@ struct OwnPhotoFilms: Equatable, Codable {
     init() {}
 
     /// 今の色を残す。名前は「自分の1」のように自動で付ける。いっぱいなら nil
-    mutating func add(_ look: PhotoLook, dials: PhotoRecipe? = nil, uuid: UUID = UUID()) -> OwnPhotoFilm? {
+    mutating func add(_ look: PhotoLook, uuid: UUID = UUID()) -> OwnPhotoFilm? {
         guard !isFull else { return nil }
         let film = OwnPhotoFilm(id: PhotoRecipe.PresetChoice.ownPrefix + uuid.uuidString.lowercased(),
-                                name: nextName, look: look.sanitized, dials: dials)
+                                name: nextName, look: look.sanitized)
         films.append(film)
         return film
     }

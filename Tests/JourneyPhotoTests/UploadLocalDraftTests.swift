@@ -202,7 +202,9 @@ final class UploadLocalDraftTests: XCTestCase {
         let first = model(owner: "a")
         first.items = [PendingPhoto(prepared: shot(1))]
         let look = PhotoLook(tint: 0.2, clarity: 0.3, curves: PhotoCurves(blue: PhotoToneCurve(ys: [0.1, 0.3, 0.5, 0.75, 1])))
-        let recipe = PhotoRecipe(shadows: 0.2, preset: .init(id: "own-gone", strength: 0.7, look: look))
+        var recipe = PhotoRecipe(shadows: 0.2, preset: .init(id: "own-gone", strength: 0.7, look: look))
+        // つまみを自分のフィルムに残した控えも戻る
+        recipe.savedDials = ["own-b": PhotoRecipe(shadows: 0.2)]
         XCTAssertTrue(first.applyEdit(first.items[0].id, recipe: recipe))
         XCTAssertTrue(first.saveDraft())
 

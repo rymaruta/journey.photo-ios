@@ -15,7 +15,7 @@ struct PhotoEditHistory: Equatable {
     static let limit = 50
 
     /// 編集を始めたときのレシピ（比べる相手）
-    let original: PhotoRecipe
+    private(set) var original: PhotoRecipe
     /// 今見せている値（つまみの途中を含む）
     private(set) var current: PhotoRecipe
     /// 最後に1手として確定した値
@@ -38,7 +38,7 @@ struct PhotoEditHistory: Equatable {
     var canUndo: Bool { !undoStack.isEmpty || current != committed }
     var canRedo: Bool { !redoStack.isEmpty && current == committed }
     /// 編集前から変わっているか（「破棄しますか」を出すかどうか）
-    var hasChanges: Bool { current != original }
+    var hasChanges: Bool { current.withoutSavedDials != original.withoutSavedDials }
 
     /// つまみを動かしている途中。手は増やさない
     mutating func preview(_ recipe: PhotoRecipe) {
@@ -81,6 +81,26 @@ struct PhotoEditHistory: Equatable {
         undoStack.append(committed)
         committed = next
         current = next
+    }
+
+    /// 動かしているつまみ `dials` を自分のフィルム `id` に残した。見た目は変えず、手も増やさない。
+    /// 控え（`PhotoRecipe.savedDials`）は**前後の手にも付ける**（取り消し、やり直し、キャンセルの後も、溶かしたつまみだと分かる）。
+    /// そのフィルムを選んである手と、その先の手には付けない（フィルムの上に足した直しは、溶かしたものではない）
+    mutating func noteSaved(_ dials: PhotoRecipe, as id: String) {
+        guard current.preset?.id != id else { return }
+        current.savedDials[id] = dials
+        committed.savedDials[id] = dials
+        if Self.note(dials, as: id, in: &undoStack) { original.savedDials[id] = dials }
+        _ = Self.note(dials, as: id, in: &redoStack)
+    }
+
+    /// 今に近い手（末尾）から控えを付ける。全部に付けたら true
+    private static func note(_ dials: PhotoRecipe, as id: String, in stack: inout [PhotoRecipe]) -> Bool {
+        for index in stack.indices.reversed() {
+            guard stack[index].preset?.id != id else { return false }
+            stack[index].savedDials[id] = dials
+        }
+        return true
     }
 
     /// 「編集前と比べる」を押した・離した

@@ -101,57 +101,53 @@ struct PhotoEditScreen: Equatable {
     }
 
     /// 自分のフィルムを選ぶ。つまみの値はふつうのフィルムと同じく残す。
-    /// **今の色がそのフィルムと同じとき**（残した直後）と、**フィルムに溶かしたつまみがまだ残っているとき**
-    /// （残してから別のつまみを動かした、ほかのフィルムに替えた）は、つまみを 0 に戻して残した色そのものにする
-    /// ——残したままだと、同じ直しが二重にかかる。
-    /// 編集を開き直すと残したときの控え（`savedFrom`）は無いので、**残したときと同じ値のままの所だけ**を 0 に戻す
+    /// **今の色がそのフィルムと同じとき**は、つまみを 0 に戻す（色は変わらない）。
+    /// **そのフィルムに溶かしたつまみがまだ残っているとき**（`PhotoRecipe.savedDials` の控えで見る）も、
+    /// 同じ直しを二重にかけないように 0 に戻す。この編集の中で残したフィルムなら全部のつまみを戻して残した色そのものに、
+    /// 開き直した後なら溶かした項目だけを戻す
     mutating func selectOwnFilm(_ film: OwnPhotoFilm) {
         guard selectedPresetId != film.id else { return }
-        if currentLook == film.look.sanitized || stillHasDials(of: film) {
+        let rest = withoutDials(of: film)
+        let hasLeftovers = rest.sliders != current.sanitized.sliders
+        if currentLook == film.look.sanitized || (hasLeftovers && savedHere.contains(film.id)) {
             endActionCompare()
             history.apply(PhotoRecipe(preset: film.choice, geometry: current.geometry))
-            // つまみは全部 0 になった。この後に動かすのは新しい直しなので、残りとは見なさない
-            savedFrom.removeAll()
         } else {
-            choose(film.choice, over: withoutDials(of: film))
+            choose(film.choice, over: rest)
         }
     }
 
-    /// 残したときと同じ値のままのつまみ、トーンカーブ、色ごとを 0 に戻したレシピ
+    /// このフィルムに溶かしたつまみ、トーンカーブ、色ごとを 0 に戻したレシピ（控えが無ければ今のまま）。
+    /// 0 に戻した項目は、どの控えからも外す（この後に動かすのは新しい直し）
     private func withoutDials(of film: OwnPhotoFilm) -> PhotoRecipe {
-        guard let dials = film.dials?.sanitized else { return current }
-        var next = current.sanitized
-        for item in Adjustment.allCases where item.isChanged(in: dials) && item.value(in: dials) == item.value(in: next) {
-            next = item.setting(0, in: next)
-        }
-        for channel in PhotoCurves.Channel.allCases where dials.curves[channel] == next.curves[channel] {
-            next.curves[channel] = .identity
-        }
-        for band in PhotoColorBand.allCases where dials.mixer[band] == next.mixer[band] { next.mixer[band] = .zero }
+        let now = current.sanitized
+        guard let dials = now.savedDials[film.id] else { return now }
+        var next = Self.clearing(dials, in: now)
+        next.savedDials = now.savedDials.mapValues { Self.clearing(dials, in: $0) }.filter { !$0.value.isIdentity }
         return next
     }
 
-    /// 動かしているつまみ、トーンカーブ、色ごと（フィルムと切り抜きは入らない）。`OwnPhotoFilm.dials` に残す
-    var currentDials: PhotoRecipe? {
-        var dials = current.sanitized
-        dials.preset = nil
-        dials.geometry = .identity
-        return dials.isIdentity ? nil : dials
+    /// `dials` で動かしてある項目を、`recipe` で 0 に戻したもの
+    private static func clearing(_ dials: PhotoRecipe, in recipe: PhotoRecipe) -> PhotoRecipe {
+        var next = recipe
+        for item in Adjustment.allCases where item.isChanged(in: dials) { next = item.setting(0, in: next) }
+        for channel in PhotoCurves.Channel.allCases where !dials.curves[channel].isIdentity {
+            next.curves[channel] = .identity
+        }
+        for band in PhotoColorBand.allCases where !dials.mixer[band].isZero { next.mixer[band] = .zero }
+        return next
     }
 
-    /// この編集の中で残したフィルム（id）と、残したときのレシピ。つまみを 0 に戻したら捨てる
-    private var savedFrom: [String: PhotoRecipe] = [:]
+    /// この編集の中で残したフィルムの id
+    private var savedHere: Set<String> = []
 
-    /// 今の色をこのフィルムに残した（同じ色がもうあって、それを見せたときも）
-    mutating func didSave(as film: OwnPhotoFilm) { savedFrom[film.id] = current }
-
-    /// フィルムに溶かしたつまみ、トーンカーブ、色ごとのどれかが、今も 0 でないか
-    private func stillHasDials(of film: OwnPhotoFilm) -> Bool {
-        guard let saved = savedFrom[film.id]?.sanitized else { return false }
-        let now = current.sanitized
-        return Adjustment.allCases.contains { $0.isChanged(in: saved) && $0.isChanged(in: now) }
-            || PhotoCurves.Channel.allCases.contains { !saved.curves[$0].isIdentity && !now.curves[$0].isIdentity }
-            || PhotoColorBand.allCases.contains { !saved.mixer[$0].isZero && !now.mixer[$0].isZero }
+    /// 今の色をこのフィルムに残した（同じ色がもうあって、それを見せたときも）。溶かしたつまみをレシピに控える
+    mutating func didSave(as film: OwnPhotoFilm) {
+        savedHere.insert(film.id)
+        var dials = current.sanitized.withoutSavedDials
+        dials.preset = nil
+        dials.geometry = .identity
+        if !dials.isIdentity { history.noteSaved(dials, as: film.id) }
     }
 
     private mutating func choose(_ choice: PhotoRecipe.PresetChoice, over base: PhotoRecipe? = nil) {
@@ -567,6 +563,9 @@ struct PhotoEditScreen: Equatable {
     /// 「キャンセル」で確かめるか（編集前から変わっている）
     var asksBeforeDiscard: Bool { history.hasChanges }
 
+    /// 「キャンセル」で返すレシピ。編集前のまま、この間に残したフィルムの控え（`PhotoRecipe.savedDials`）だけを足したもの
+    var cancelled: PhotoRecipe { history.original }
+
     /// 「完了」で返すレシピ。動かしている途中の値も含めて確定したもの
     var finished: PhotoRecipe {
         var copy = history
@@ -724,7 +723,7 @@ enum UploadEditRules {
     static func reusesStaged(stagedWith: PhotoRecipe?, current: PhotoRecipe) -> Bool {
         let before = stagedWith ?? .identity
         if before.isIdentity && current.isIdentity { return true }
-        return before.sanitized == current.sanitized
+        return before.sanitized.withoutSavedDials == current.sanitized.withoutSavedDials
     }
 }
 

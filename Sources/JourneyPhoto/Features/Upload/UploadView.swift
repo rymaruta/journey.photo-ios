@@ -1222,7 +1222,11 @@ struct UploadView: View {
                                   model.finishEdit(target.id, recipe: recipe)
                                   editing = nil
                               },
-                              onCancel: { editing = nil })
+                              // 色は変えない。フィルムに残した控えだけ入れる
+                              onCancel: { recipe in
+                                  model.applyEdit(target.id, recipe: recipe)
+                                  editing = nil
+                              })
             } else {
                 // 開いている間に写真が無くなった（ふつうは起きない。送信中は開かせない）
                 Color.black.ignoresSafeArea().onAppear { editing = nil }

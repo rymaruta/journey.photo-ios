@@ -181,6 +181,32 @@ final class UploadPhotoEditTests: XCTestCase {
         XCTAssertTrue(model.items[1].recipe.isIdentity)
     }
 
+    /// 今の色をフィルムに残しただけでは、「ほかの写真も」を出さず、帯の絵も描き直さない。控えは写真に入る。
+    /// 写したあとに残しただけの写真も「元に戻す」で戻る
+    @MainActor
+    func testSavingAFilmDoesNotCountAsAColorChange() {
+        let model = model()
+        model.items = (0..<2).map { _ in PendingPhoto(prepared: original()) }
+        let (first, second) = (model.items[0].id, model.items[1].id)
+        let bright = PhotoRecipe(exposure: 0.4)
+        var noted = bright
+        noted.savedDials = ["own-a": bright]
+        model.finishEdit(first, recipe: bright)
+        model.items[0].editedRatio = 1.5
+        model.finishEdit(first, recipe: noted)
+        XCTAssertEqual(model.items[0].recipe, noted)
+        XCTAssertEqual(model.items[0].editedRatio, 1.5, "描き直した")
+        XCTAssertNil(model.lookBar)
+
+        model.finishEdit(first, recipe: dusk)
+        model.spreadLook()
+        var copied = model.items[1].recipe
+        copied.savedDials = ["own-b": bright]
+        model.applyEdit(second, recipe: copied)
+        model.undoLookSpread()
+        XCTAssertTrue(model.items[1].recipe.isIdentity)
+    }
+
     /// 切り抜いただけ、色を元に戻した、1枚だけの投稿では出さない
     @MainActor
     func testLookIsNotOfferedWithoutAColorChange() {

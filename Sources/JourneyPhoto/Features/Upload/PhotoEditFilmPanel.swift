@@ -155,7 +155,7 @@ struct PhotoEditFilmPanel: View {
             say(PhotoEditScreen.sameFilmMessage(same.name))
             return
         }
-        let outcome = store.add(look, dials: screen.currentDials)
+        let outcome = store.add(look)
         if case .saved(let film) = outcome {
             screen.didSave(as: film)
             show(film)

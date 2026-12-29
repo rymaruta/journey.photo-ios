@@ -2038,8 +2038,11 @@ final class UploadViewModel: ObservableObject {
         guard editLockReason(for: photoId) == nil,
               let index = items.firstIndex(where: { $0.id == photoId }) else { return false }
         let next = recipe.sanitized
-        guard items[index].recipe != next else { return true }
+        let before = items[index].recipe
+        guard before != next else { return true }
         items[index].recipe = next
+        // 自分のフィルムに残した控えだけが変わった。見た目は同じなので描き直さない
+        guard before.withoutSavedDials != next.withoutSavedDials else { return true }
         items[index].editedPreview = nil
         items[index].editedRatio = nil
         stripRenders[photoId]?.cancel()
@@ -2057,7 +2060,7 @@ final class UploadViewModel: ObservableObject {
             guard !Task.isCancelled, let self,
                   let i = self.items.firstIndex(where: { $0.id == photoId }),
                   // 描いている間に編集し直されたら、この絵は捨てる
-                  self.items[i].recipe == next else { return }
+                  self.items[i].recipe.withoutSavedDials == next.withoutSavedDials else { return }
             var item = self.items[i]
             item.editedPreview = image.map { Image(uiImage: $0) }
             item.editedRatio = image.flatMap { TripPostCenter.EditedShot.ratio(of: $0.size) }
