@@ -165,7 +165,8 @@ final class UploadDraftStore {
                 timeZone = plan.trip.timeZone.identifier
                 shots = plan.trip.shots.filter { held.contains($0.id) }
                 word = plan.word.isEmpty ? nil : plan.word
-                let near = plan.withoutLocation.intersection(held).sorted()
+                // 🔴 いま並んでいない写真の分も残す（外した家の近くの写真を、開き直したあとに「追加」から選び直しても位置を付けない）
+                let near = plan.keptOffMap.sorted()
                 withoutLocation = near.isEmpty ? nil : near
                 let decided = plan.places.filter { held.contains($0.key) }.mapValues(Place.init)
                 places = decided.isEmpty ? nil : decided

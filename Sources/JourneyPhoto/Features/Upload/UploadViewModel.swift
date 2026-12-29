@@ -2327,6 +2327,12 @@ final class UploadViewModel: ObservableObject {
         commitPendingRemoval()
         // 写真の一覧の分を読んでいる途中なら、残りを「読み込んでいない」に回す（黙って減らさない）
         let interrupted = setAsidePendingAssets()
+        // 下書きや控えから戻した写真は、写真選びに印が付かない（`restoreDraft`）。同じ写真を選んだら、もう並んでいる
+        // 写真の印にする（前は新しい写真に見えて、同じ写真が2枚並んだまま投稿できた）
+        for index in items.indices where items[index].pickerItem == nil {
+            guard let id = items[index].libraryId, let same = picked.first(where: { $0.itemIdentifier == id }) else { continue }
+            items[index].pickerItem = same
+        }
         // **選び直しは差分で。** 外した分だけ落とし、足した分だけ読む。
         // 以前は丸ごと入れ替えていて、「追加」を押すと打った題やカメラで撮った
         // 分まで消えていた（2026-09-26 のレビュー）
@@ -2613,7 +2619,7 @@ final class UploadViewModel: ObservableObject {
         guard !ids.isEmpty, !isWorking, !isLoadingPicked else { return false }
         let room = max(0, Self.maxSelection - items.count)
         // もう並んでいる写真は読まない（同じ写真を2枚入れない）
-        let present = Set(items.compactMap { $0.pickerItem?.itemIdentifier })
+        let present = Set(items.compactMap(\.libraryId))
         let wanted = Array(ids.filter { !present.contains($0) }.prefix(room))
         guard !wanted.isEmpty else { return false }
         // 旅の下書きから来た回は、読む前に「旅の写真から」の投稿にする（1枚目が並んだ瞬間から、まとめて投稿の形で出す）。
@@ -2700,10 +2706,9 @@ final class UploadViewModel: ObservableObject {
             case .success(let (made, source)):
                 pendingAssets.removeAll { $0 == id }
                 loadProgress?.done += 1
-                let prepared = tripPlan?.settled(made, id: id) ?? made
                 // 「追加」で OS の写真選びを開いたときに印が付くよう、選択にも入れる（読み直しは走らせない）
                 let mark = PhotosPickerItem(itemIdentifier: id)
-                append(prepared, pickerItem: mark, editSource: source, anchor: unreadableAnchors.removeValue(forKey: id))
+                append(made, pickerItem: mark, editSource: source, anchor: unreadableAnchors.removeValue(forKey: id))
                 setSelectionQuietly(pickerItems.filter { $0.itemIdentifier != id } + [mark])
             case .failure:
                 fail(id)
@@ -2720,8 +2725,12 @@ final class UploadViewModel: ObservableObject {
     /// 1枚を待ち行列に足し、撮影地を引き始める。試験から呼ぶので private にしない
     ///
     /// `anchor`: 読み直した写真の場所（`UnreadableOrder`）。あれば、選んだ順の場所へ差し込む（無ければ一番後ろ）
-    func append(_ prepared: ImagePreparer.Prepared, pickerItem: PhotosPickerItem? = nil, editSource: URL? = nil,
+    ///
+    /// 🔴 **旅の決まり（家の近くなら位置を外す・撮影日を補う）はここだけで掛ける**（`TripPostPlan.settled`）。
+    /// 前は写真の一覧の読み込みでだけ掛けていて、「追加」から選び直した同じ写真に家の位置が付いた
+    func append(_ made: ImagePreparer.Prepared, pickerItem: PhotosPickerItem? = nil, editSource: URL? = nil,
                 anchor: UnreadableOrder.Anchor? = nil) {
+        let prepared = pickerItem?.itemIdentifier.flatMap { tripPlan?.settled(made, id: $0) } ?? made
         var photo = PendingPhoto(prepared: prepared)
         photo.pickerItem = pickerItem
         photo.libraryId = pickerItem?.itemIdentifier

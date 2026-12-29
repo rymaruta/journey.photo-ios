@@ -25,8 +25,8 @@ enum TodayDraft {
     ///
     /// - `shots`: 端末の写真（新しい順でも古い順でもよい・スクリーンショットは入っていない）
     /// - `posted`: 自分の投稿の撮影日と撮影日時（`LibraryTrips.postedShots`）
-    /// - `home`: 推した家（`LibraryTrips.Home.spot`）
-    static func trip(shots: [LibraryShot], posted: [LibraryTrips.PostedShot], home: Photo.Coords? = nil, now: Date,
+    /// - `home`: 推した家（確かでなくても渡す・`LibraryTrips.ofDays`）
+    static func trip(shots: [LibraryShot], posted: [LibraryTrips.PostedShot], home: LibraryTrips.Home? = nil, now: Date,
                      timeZone: TimeZone = .current) -> LibraryTrip? {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone

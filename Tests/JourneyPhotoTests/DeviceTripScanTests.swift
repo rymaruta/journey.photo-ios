@@ -242,6 +242,19 @@ final class DeviceTripScanTests: XCTestCase {
         XCTAssertFalse(store.isScanning)
     }
 
+    /// 家が確かでない間も、推した家を棚が持つ（持たないと、家の近くの写真に位置が付いて公開される）
+    @MainActor
+    func testStoreKeepsAnUnsureHome() async throws {
+        let homeDays = (0..<10).map { item("h\($0)", hours: Double($0 - 40) * 24, home) }
+        let awayDays = (0..<4).map { item("w\($0)", hours: Double($0 - 20) * 24, kyoto) }
+        let store = try makeStore(FakeTripSource(homeDays + awayDays), box: Box(), url: nil)
+        store.startIfAllowed()
+        await store.waitUntilIdle()
+        let found = try XCTUnwrap(store.home)
+        XCTAssertFalse(found.isSure)
+        XCTAssertEqual(found.spot.lat, 35.68, accuracy: 0.001)
+    }
+
     /// 投稿の入口の「旅の下書き」（`TripDraftShelf`）。端末の写真を読み終え、自分の写真も分かるまでは数を出さない。
     /// 投稿済みの旅と、載せると決めた旅は出さない。別の人には出さない
     @MainActor

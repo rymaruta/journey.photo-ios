@@ -1743,7 +1743,7 @@ struct TripPlanDetailView: View {
     private func homecomingTrip(_ plan: TripPlan) -> LibraryTrip? {
         guard PhotoLibrary.canRead(deviceTrips.status) else { return nil }
         return TripHomecoming.trip(planId: plan.planId, start: start, end: end ?? start, shots: deviceTrips.shots,
-                                   posted: LibraryTrips.postedShots(of: myPhotos), home: deviceTrips.homeSpot)
+                                   posted: LibraryTrips.postedShots(of: myPhotos), home: deviceTrips.home)
     }
 
     /// 点線の枠: その観光スポットを撮影地に入れて投稿の画面を開く（札 #710 の案3）。押す回数 枠 → 写真 → 投稿 = 3

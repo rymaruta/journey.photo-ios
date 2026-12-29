@@ -305,9 +305,38 @@ final class AfterTripTests: XCTestCase {
 
     // MARK: - 家の近くの写真
 
+    private func homeGuess(isSure: Bool = true) -> LibraryTrips.Home {
+        let spot = Photo.Coords(lat: home.lat, lng: home.lng)
+        return LibraryTrips.Home(center: spot, spot: spot, isSure: isSure)
+    }
+
+    /// 家が確かでない人（家で10日、遠い町で4日）でも、家の近くの写真には位置を付けない。はじめの選びは減らさない
+    func testAnUnsureHomeStillKeepsThePositionOff() throws {
+        let days = (1..<11).map { LibraryShot(id: "h\($0)", date: at($0, 20), lat: home.lat, lng: home.lng) }
+        let away = (12..<16).map { LibraryShot(id: "w\($0)", date: at($0, 12), lat: 38.13, lng: 140.44) }
+        let guessed = try XCTUnwrap(LibraryTrips.home(of: days + away, timeZone: tokyo))
+        XCTAssertFalse(guessed.isSure)
+        let shots = [
+            LibraryShot(id: "a", date: at(28, 9), lat: 35.3, lng: 139.5), LibraryShot(id: "a2", date: at(28, 10), lat: 35.3, lng: 139.5),
+            LibraryShot(id: "n", date: at(28, 19), lat: 35.681, lng: 139.761),
+        ]
+        let today = try XCTUnwrap(TodayDraft.trip(shots: shots, posted: [], home: guessed, now: at(28, 20), timeZone: tokyo))
+        let plan = try XCTUnwrap(TripHomecoming.trip(planId: "p", start: "2026-12-28", end: "2026-12-28", shots: shots, posted: [],
+                                                     home: guessed, timeZone: tokyo))
+        for trip in [today, plan, LibraryTrips.recut(plan, timeZone: TimeZone(identifier: "Asia/Seoul")!)] {
+            XCTAssertEqual(DevelopTrips.frames(of: trip), ["a", "a2", "n"], "確かでない家で、はじめの選びを減らした")
+            let board = try board(trip)
+            XCTAssertEqual(board.withoutLocation, ["n"], "家かもしれない所の位置を付けた")
+            XCTAssertTrue(board.hidesTowns)
+        }
+        // 確かな家なら、はじめの選びからも外す
+        let sure = try XCTUnwrap(TodayDraft.trip(shots: shots, posted: [], home: homeGuess(), now: at(28, 20), timeZone: tokyo))
+        XCTAssertEqual(DevelopTrips.frames(of: sure), ["a", "a2"])
+    }
+
     /// 日付だけで集めた一冊（旅行プラン、今日の写真）では、家の近くの写真をはじめに選ばず、町の名前と位置も付けない
     func testPhotosNearHomeAreLeftOut() throws {
-        let homeSpot = Photo.Coords(lat: home.lat, lng: home.lng)
+        let homeSpot = homeGuess()
         let shots = [
             LibraryShot(id: "h1", date: at(26, 6), lat: 35.681, lng: 139.761),
             LibraryShot(id: "o1", date: at(26, 10), lat: 38.1361, lng: 140.4494),
@@ -341,7 +370,7 @@ final class AfterTripTests: XCTestCase {
 
     /// 地元で遊ぶ日: 遠くの写真が1枚あるだけで、その1枚に減らさない。似た写真の束があっても同じ
     func testOneFarPhotoDoesNotDropTheRest() throws {
-        let homeSpot = Photo.Coords(lat: home.lat, lng: home.lng)
+        let homeSpot = homeGuess()
         let shots = (0..<12).map { LibraryShot(id: "f\($0)", date: at(28, 9 + $0 / 6, ($0 % 6) * 9), lat: 35.689, lng: 139.76) }
             + [LibraryShot(id: "far", date: at(28, 18), lat: 35.73, lng: 139.76)]
         let day = try XCTUnwrap(TodayDraft.trip(shots: shots, posted: [], home: homeSpot, now: at(28, 20), timeZone: tokyo))
@@ -357,7 +386,7 @@ final class AfterTripTests: XCTestCase {
 
     /// 家から歩ける観光スポットの束に入った写真にも、撮った位置を付けない（名前と観光スポットの位置だけ）
     func testASpotNearHomeDoesNotCarryTheHomePosition() throws {
-        let homeSpot = Photo.Coords(lat: home.lat, lng: home.lng)
+        let homeSpot = homeGuess()
         let shrine = try AskSamples.spot("shrine", name: "近所の神社", prefecture: "東京都", city: "千代田区", lat: 35.684, lng: 139.76)
         let shots = (0..<3).map { LibraryShot(id: "h\($0)", date: at(28, 9 + $0), lat: home.lat, lng: home.lng) }
         let day = try XCTUnwrap(TodayDraft.trip(shots: shots, posted: [], home: homeSpot, now: at(28, 20), timeZone: tokyo))
@@ -370,7 +399,7 @@ final class AfterTripTests: XCTestCase {
         XCTAssertFalse(board.hidesTowns, "撮影地が付く写真に、付けないと断った")
 
         let plan = TripPostPlan(trip: day, shotIds: ["h0"], places: board.places(attachesLocation: true), withoutLocation: board.withoutLocation)
-        let made = ImagePreparer.Prepared(data: Data(), fileName: "a.jpg", contentType: "image/jpeg", exif: nil, coords: homeSpot, takenOn: nil)
+        let made = ImagePreparer.Prepared(data: Data(), fileName: "a.jpg", contentType: "image/jpeg", exif: nil, coords: homeSpot.spot, takenOn: nil)
         var photo = PendingPhoto(prepared: plan.settled(made, id: "h0"))
         photo.take(try XCTUnwrap(plan.places["h0"]))
         XCTAssertEqual(photo.coordsToSend(spots: [shrine]), shrine.coords, "自宅の位置を送った")

@@ -1,5 +1,6 @@
 import XCTest
 @testable import JourneyPhoto
+import PhotosUI
 import UIKit
 #if canImport(FoundationNetworking)
 import FoundationNetworking
@@ -465,6 +466,63 @@ final class TripPosterTests: XCTestCase {
         await model.waitForPlaceNames(seconds: 1)
         XCTAssertEqual(model.items[1].location, "")
         XCTAssertNil(model.items[1].coordsToSend(spots: []))
+    }
+
+    /// 「追加」（OS の写真選び）から入れ直した家の近くの写真にも、位置を付けない。開き直した下書きでも、見直しで選ばなかった写真でも同じ。
+    /// もう並んでいる写真を選び直しても、2枚にならない
+    func testAddingFromThePickerKeepsTheTripRules() async throws {
+        let store = UploadDraftStore(defaults: defaults, directory: directory, slot: .entry(UUID().uuidString))
+        func open() -> UploadViewModel {
+            let model = self.model(readable: ["k0", "k1", "k2"])
+            model.drafts = store
+            model.draftOwner = "me"
+            model.useLocationOwner("me")
+            model.loadPickedData = { Data(($0.itemIdentifier ?? "").utf8) }
+            return model
+        }
+        func count(_ model: UploadViewModel, _ wanted: Int) async {
+            let deadline = Date().addingTimeInterval(5)
+            while model.items.count < wanted || model.isLoadingPicked, Date() < deadline { try? await Task.sleep(nanoseconds: 10_000_000) }
+        }
+        func pick(_ ids: [String], in model: UploadViewModel) {
+            let kept = model.pickerItems.filter { ids.contains($0.itemIdentifier ?? "") }
+            let have = Set(kept.compactMap(\.itemIdentifier))
+            model.pickerItems = kept + ids.filter { !have.contains($0) }.map { PhotosPickerItem(itemIdentifier: $0) }
+        }
+        var trip = self.trip()
+        trip.nearHomeIds = ["k1", "k2"]
+        var plan = TripPostPlan(trip: trip, shotIds: ["k0", "k1"], groupId: "trip-same")
+        plan.withoutLocation = ["k1"]
+        let model = open()
+        _ = await model.loadTrip(plan)
+        // k1 を外して選び直す。k2 は見直しで選ばなかった、家の近くの写真
+        model.remove(try XCTUnwrap(model.items.first { $0.libraryId == "k1" }).id)
+        XCTAssertTrue(model.saveDraft())
+        pick(["k0", "k1", "k2"], in: model)
+        await count(model, 3)
+        await model.waitForPlaceNames(seconds: 1)
+        XCTAssertEqual(model.items.compactMap(\.libraryId), ["k0", "k1", "k2"])
+        XCTAssertNotNil(model.items[0].prepared.coords)
+        for item in model.items.dropFirst() {
+            XCTAssertNil(item.prepared.coords, "\(item.libraryId ?? "") に家の位置が付いた")
+            XCTAssertNil(item.coordsToSend(spots: []))
+        }
+
+        // 下書きには k0 だけ。開き直しても、選び直した k1 に位置を付けない。k0 は並んでいるので読まない
+        let next = open()
+        let restored = await next.restoreDraft(from: .entry(try XCTUnwrap(store.entryId)))
+        XCTAssertTrue(restored)
+        next.items[0].title = "書いた題"
+        pick(["k0", "k1"], in: next)
+        await count(next, 2)
+        XCTAssertEqual(next.items.compactMap(\.libraryId), ["k0", "k1"], "同じ写真が2枚並んだ")
+        XCTAssertEqual(next.items[0].title, "書いた題")
+        XCTAssertNil(next.items[1].prepared.coords, "開き直した下書きで、家の位置が付いた")
+        // 選択から外せば、戻した写真も外れる
+        pick(["k1"], in: next)
+        let deadline = Date().addingTimeInterval(5)
+        while next.items.count > 1, Date() < deadline { try? await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertEqual(next.items.compactMap(\.libraryId), ["k1"])
     }
 
     /// シートの中の知らせで「見る」を押したら、シートを閉じてから開く（そのまま入れると、押しても何も起きない）

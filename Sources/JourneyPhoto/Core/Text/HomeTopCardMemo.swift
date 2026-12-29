@@ -67,11 +67,11 @@ final class HomeTopCardMemo {
     struct TodayKey: Equatable {
         let shots: [LibraryShot]
         let myPhotos: [Photo]
-        let home: Photo.Coords?
+        let home: LibraryTrips.Home?
         let day: Date
         let timeZone: TimeZone
 
-        init(shots: [LibraryShot], myPhotos: [Photo], home: Photo.Coords? = nil, now: Date, timeZone: TimeZone = .current) {
+        init(shots: [LibraryShot], myPhotos: [Photo], home: LibraryTrips.Home? = nil, now: Date, timeZone: TimeZone = .current) {
             var calendar = Calendar(identifier: .gregorian)
             calendar.timeZone = timeZone
             self.shots = shots

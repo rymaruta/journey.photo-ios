@@ -293,7 +293,7 @@ struct HomeTopCardView: View {
         // 端末の写真は新しい順。今日の分は頭にあるので、頭の2000枚だけを見る（描くたびに全部を回さない）
         let shots = preview.isEmpty ? Array(deviceTrips.shots.prefix(2000)) : preview
         // 写真、投稿、日付が替わったときだけ作る（2026-12-22。描くたびに最大2000枚を投稿と突き合わせていた）
-        return memo.todayTrip(.init(shots: shots, myPhotos: myPhotos, home: preview.isEmpty ? deviceTrips.homeSpot : nil, now: Date()))
+        return memo.todayTrip(.init(shots: shots, myPhotos: myPhotos, home: preview.isEmpty ? deviceTrips.home : nil, now: Date()))
     }
 
     /// ホームに出す「旅の下書き」の札（`DevelopTrips.candidate`）。旅が無ければ、今日撮った写真の札（`TodayDraft`）。

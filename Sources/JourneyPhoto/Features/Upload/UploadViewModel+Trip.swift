@@ -69,13 +69,16 @@ extension UploadViewModel {
 }
 
 extension TripPostPlan {
+    /// 位置を付けない写真の全部。見直しで選ばなかった家の近くの写真も入る（「追加」から足しても、家の位置を付けない）
+    var keptOffMap: Set<String> { withoutLocation.union(trip.nearHomeIds) }
+
     /// 読んだ写真1枚に、旅の側で分かっていることを入れる（撮影日が無ければ写真アプリの日、家の近くなら位置を外す）
     func settled(_ made: ImagePreparer.Prepared, id: String) -> ImagePreparer.Prepared {
         var prepared = made
         if let shot = trip.shots.first(where: { $0.id == id }) {
             prepared = ImagePreparer.fillingTakenDate(prepared, takenAt: shot.date, timeZone: trip.timeZone)
         }
-        return withoutLocation.contains(id) ? prepared.withoutLocation() : prepared
+        return keptOffMap.contains(id) ? prepared.withoutLocation() : prepared
     }
 }
 

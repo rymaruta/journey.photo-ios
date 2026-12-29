@@ -61,9 +61,15 @@ struct LibraryTrip: Identifiable, Equatable {
     /// 家の近く（`LibraryTrips.nearHomeKm` 以内）で撮った写真。日付だけで集めた一冊（`ofDays`）にだけ入る
     /// ——`find` の旅は、家から 50km 以上の写真だけでできている
     var nearHomeIds: Set<String> = []
+    /// 近くかを見た家が確かか（`LibraryTrips.Home.isSure`）。確かでなければ、はじめの選びは減らさず、位置だけを付けない
+    /// ——旅先の宿と取り違えていても、旅の写真が選びから消えない。家だったときは、家の位置を公開しない
+    var isHomeSure: Bool = true
+
+    /// はじめの選びから外す、家の近くの写真
+    var skippedIds: Set<String> { isHomeSure ? nearHomeIds : [] }
 
     /// 旅先と見てよい写真（位置のある写真から、家の近くを除いたもの）。はじめの選びに使う
-    var awayShots: [LibraryShot] { nearHomeIds.isEmpty ? locatedShots : locatedShots.filter { !nearHomeIds.contains($0.id) } }
+    var awayShots: [LibraryShot] { skippedIds.isEmpty ? locatedShots : locatedShots.filter { !skippedIds.contains($0.id) } }
 
     /// 位置のある写真（日時順）。位置の無い写真は**旅の写真かどうか確かでない**
     /// （同じ時間に家で撮った・ほかのアプリで保存した）ので、表紙・最初の選びに使わない
@@ -156,8 +162,9 @@ enum LibraryTrips {
         /// その升の中でいちばん多くの日にある、約1kmの升の平均の位置（家の近くの写真を見分ける）
         let spot: Photo.Coords
         /// 確かか。50km 以上離れた所で撮っていないか、`sureHomeDays` 日以上あって、離れたどの升よりも2倍以上の日に写真がある。
-        /// 確かでなければ「もう帰った」を急がず（`hasPhotoBackHome`）、家の近くの写真も分けない（`DeviceTripShelfStore.homeSpot`）
-        /// ——旅先を家と取り違えると、旅の最中に、家で撮った写真を旅として出してしまう
+        /// 確かでなければ「もう帰った」を急がず（`hasPhotoBackHome`）、家の近くの写真をはじめの選びから外さない（`skippedIds`）
+        /// ——旅先を家と取り違えると、旅の最中に、家で撮った写真を旅として出してしまう。
+        /// 位置を付けない判定（`nearHomeIds`）には、確かでなくても使う
         let isSure: Bool
     }
 
@@ -228,7 +235,7 @@ enum LibraryTrips {
         LibraryTrip(id: trip.id, shots: trip.shots, start: trip.start, end: trip.end,
                     days: days(of: trip.shots, from: trip.start, calendar: makeCalendar(timeZone)),
                     center: trip.center, timeZone: timeZone, zoneIsKnown: true,
-                    hasPhotoBackHome: trip.hasPhotoBackHome, nearHomeIds: trip.nearHomeIds)
+                    hasPhotoBackHome: trip.hasPhotoBackHome, nearHomeIds: trip.nearHomeIds, isHomeSure: trip.isHomeSure)
     }
 
     /// 分かった時間帯（鍵は `lookupKey`）で旅を切り直す。**旅の代表点の鍵を先に見て、
@@ -420,6 +427,7 @@ enum LibraryTrips {
         kept.postedCount = postedCount
         kept.hasPhotoBackHome = trip.hasPhotoBackHome
         kept.nearHomeIds = trip.nearHomeIds
+        kept.isHomeSure = trip.isHomeSure
         return kept
     }
 
@@ -431,10 +439,10 @@ enum LibraryTrips {
     ///
     /// - `shots`: 端末の写真（並びは問わない・スクリーンショットは入っていない）
     /// - `posted`: 自分の投稿の撮影日時（`postedShots`）
-    /// - `home`: 推した家（`Home.spot`）。近くの写真に印を付ける（`nearHomeIds`）
+    /// - `home`: 推した家。確かでなくても渡す。近くの写真に印を付ける（`nearHomeIds`・`isHomeSure`）
     /// - `timeZone`: 日を切る時間帯。`alsoStampedIn` は、投稿の撮影日時がほかの時間帯で書かれていることもあるとき
     static func ofDays(id: String, first: String, last: String, shots: [LibraryShot], posted: [PostedShot],
-                       home: Photo.Coords? = nil, timeZone: TimeZone, alsoStampedIn others: [TimeZone] = []) -> LibraryTrip? {
+                       home: Home? = nil, timeZone: TimeZone, alsoStampedIn others: [TimeZone] = []) -> LibraryTrip? {
         let calendar = makeCalendar(timeZone)
         guard let firstDay = TripPlanText.pickerDate(fromYMD: first, in: timeZone),
               let lastDay = TripPlanText.pickerDate(fromYMD: last, in: timeZone) else { return nil }
@@ -452,10 +460,11 @@ enum LibraryTrips {
         }
         guard kept.count >= TripBook.minPhotos, let start = kept.first?.date, let end = kept.last?.date else { return nil }
         let near = home.map { home in
-            kept.filter { $0.coords.map { TravelDistance.kilometers(from: home, to: $0) <= nearHomeKm } ?? false }.map(\.id)
+            kept.filter { $0.coords.map { TravelDistance.kilometers(from: home.spot, to: $0) <= nearHomeKm } ?? false }.map(\.id)
         }
         let base = LibraryTrip(id: id, shots: [], start: start, end: end, days: [], center: busiestCellCenter(of: kept),
-                               timeZone: timeZone, zoneIsKnown: true, nearHomeIds: Set(near ?? []))
+                               timeZone: timeZone, zoneIsKnown: true, nearHomeIds: Set(near ?? []),
+                               isHomeSure: home?.isSure ?? true)
         return keeping(base, shots: kept, postedCount: inDays.count - kept.count)
     }
 
@@ -488,7 +497,7 @@ enum LibraryTrips {
     /// 返すのは旅の並び（日時順）の id
     static func spreadPick(_ trip: LibraryTrip, limit: Int) -> [String] {
         let days = trip.days
-            .map { $0.shots.filter { $0.coords != nil && !trip.nearHomeIds.contains($0.id) } }
+            .map { $0.shots.filter { $0.coords != nil && !trip.skippedIds.contains($0.id) } }
             .filter { !$0.isEmpty }
         guard limit > 0, !days.isEmpty else { return [] }
 
