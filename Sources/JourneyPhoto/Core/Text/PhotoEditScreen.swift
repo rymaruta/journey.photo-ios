@@ -79,7 +79,8 @@ struct PhotoEditScreen: Equatable {
         let r = current.sanitized, look = currentLook
         return Adjustment.allCases.contains {
             !Adjustment.simple.contains($0) && $0.isChanged(in: r) && $0.matters(in: look)
-        } || !r.curves.isIdentity || !r.mixer.isIdentity || !r.grading.isIdentity || r.regions.contains(where: \.changesPicture)
+        } || !r.curves.isIdentity || !r.mixer.isIdentity || !r.grading.isIdentity || r.geometry.hasPerspective
+            || r.regions.contains(where: \.changesPicture)
     }
 
     /// 切り替えの「くわしく」に真鍮の点を付けるか
@@ -465,18 +466,16 @@ struct PhotoEditScreen: Equatable {
     mutating func turnClockwise() {
         endActionCompare()
         var next = current.sanitized
-        next.geometry.quarterTurns = (next.geometry.quarterTurns + 1) % 4
-        next.geometry.crop = next.geometry.crop.map(PhotoGeometryPlan.turnedClockwise)
-        next.geometry.aspect = next.geometry.aspect.swapped
+        next.geometry = next.geometry.turnedClockwise
         history.apply(next.sanitized)
     }
 
-    /// 左右反転（1手）。切り抜きの枠も一緒に返す
+    /// 左右反転（1手）。切り抜きの枠と、傾きと遠近の直しの向きも一緒に返す
+    /// （2026-12-29 まで傾きの向きを返しておらず、まっすぐに直した写真を反転すると倍に傾いた）
     mutating func flipHorizontally() {
         endActionCompare()
         var next = current.sanitized
-        next.geometry.flipped.toggle()
-        next.geometry.crop = next.geometry.crop.map(PhotoGeometryPlan.flipped)
+        next.geometry = next.geometry.flippedHorizontally
         history.apply(next.sanitized)
     }
 
@@ -488,6 +487,40 @@ struct PhotoEditScreen: Equatable {
         endActionCompare()
         var next = current.sanitized
         next.geometry.straighten = (PhotoRecipe.clamp(degrees, PhotoGeometry.straightenRange) * 10).rounded() / 10
+        history.preview(refitted(next))
+    }
+
+    /// 遠近の直しのつまみ（「くわしく」だけ・2026-12-29）
+    enum Perspective: String, CaseIterable, Identifiable {
+        case vertical, horizontal
+
+        var id: String { rawValue }
+
+        var label: String {
+            switch self {
+            case .vertical: return L("縦の遠近", "Vertical")
+            case .horizontal: return L("横の遠近", "Horizontal")
+            }
+        }
+
+        /// 読み上げの名前（どちらへ動かすと何が起きるか）
+        var spokenLabel: String {
+            switch self {
+            case .vertical: return L("縦の遠近。プラスで上が広がります", "Vertical perspective. Higher widens the top")
+            case .horizontal: return L("横の遠近。プラスで右が広がります", "Horizontal perspective. Higher widens the right")
+            }
+        }
+
+        var path: WritableKeyPath<PhotoGeometry, Double> { self == .vertical ? \.vertical : \.horizontal }
+    }
+
+    func perspectiveSlider(_ kind: Perspective) -> Double { (geometry[keyPath: kind.path] * 100).rounded() }
+
+    /// 遠近を動かしている途中（離したら `endDrag`）
+    mutating func dragPerspective(_ kind: Perspective, slider: Double) {
+        endActionCompare()
+        var next = current.sanitized
+        next.geometry[keyPath: kind.path] = PhotoRecipe.clamp(slider, Self.adjustmentSliderRange).rounded() / 100
         history.preview(refitted(next))
     }
 

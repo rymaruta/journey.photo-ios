@@ -66,7 +66,8 @@ final class PhotoRendererDepthTests: XCTestCase {
     func testPartsExist() {
         for name in ["CIGaussianBlur", "CIColorClamp", "CIDifferenceBlendMode", "CIAreaAverage", "CIBlendWithMask", "CIColorMatrix",
                      "CILinearToSRGBToneCurve", "CISRGBToneCurveToLinear", "CISharpenLuminance",
-                     "CILinearGradient", "CIRadialGradient", "CIColorPolynomial", "CIConstantColorGenerator"] {
+                     "CILinearGradient", "CIRadialGradient", "CIColorPolynomial", "CIConstantColorGenerator",
+                     "CIPerspectiveTransform"] {
             XCTAssertNotNil(CIFilter(name: name), name)
         }
     }
@@ -248,6 +249,61 @@ final class PhotoRendererDepthTests: XCTestCase {
             XCTAssertEqual(a.count, b.count)
             let worst = zip(a, b).map { max(abs($0.0 - $1.0), abs($0.1 - $1.1), abs($0.2 - $1.2)) }.max() ?? 255
             XCTAssertLessThanOrEqual(worst, 4, "\(geometry)")
+        }
+    }
+
+    // MARK: - 遠近
+
+    private let tilts = [PhotoGeometry(vertical: 1), PhotoGeometry(vertical: -0.5, horizontal: 0.6),
+                         PhotoGeometry(quarterTurns: 1, flipped: true, straighten: 7, vertical: 0.8, horizontal: -1)]
+
+    /// 直した後に黒い余白や透けが出ない（縁の画素まで元の色）。書き出しの大きさの上限も超えない
+    func testPerspectiveLeavesNoEmptyEdge() throws {
+        let loaded = try photo(1200, 800) { _, _ in (180, 170, 160) }
+        for geometry in tilts {
+            let image = try XCTUnwrap(PhotoRenderer.shared.preview(PhotoRecipe(geometry: geometry), loaded: loaded))
+            XCTAssertLessThanOrEqual(max(image.width, image.height), 1200)
+            for p in try pixels(image) where abs(p.0 - 180) > 2 || abs(p.1 - 170) > 2 || abs(p.2 - 160) > 2 {
+                XCTFail("\(geometry) \(p)")
+                break
+            }
+        }
+    }
+
+    /// 印を付けた所が、計算（`PhotoFrameMap`。写真の上の点はこれで置く）と同じ所に写る。小さい見本でも大きい絵でも
+    func testPerspectiveMatchesTheMap() throws {
+        for geometry in tilts {
+            for (width, height) in [(600, 400), (1800, 1200)] {
+                let mark = (x: 0.45, y: 0.55)
+                let loaded = try photo(width, height) { x, y in
+                    hypot(Double(x) - mark.x * Double(width), Double(y) - mark.y * Double(height)) < Double(width) * 0.02 ? (255, 0, 0) : (90, 90, 90)
+                }
+                let image = try XCTUnwrap(PhotoRenderer.shared.preview(PhotoRecipe(geometry: geometry), loaded: loaded))
+                let reds = try pixels(image).enumerated().filter { $0.element.0 > 200 && $0.element.1 < 60 }.map(\.offset)
+                XCTAssertGreaterThan(reds.count, 20, "\(geometry)")
+                let x = reds.map { Double($0 % image.width) + 0.5 }.reduce(0, +) / Double(max(reds.count, 1)) / Double(image.width)
+                let y = reds.map { Double($0 / image.width) + 0.5 }.reduce(0, +) / Double(max(reds.count, 1)) / Double(image.height)
+                let map = try XCTUnwrap(PhotoFrameMap(width: Double(width), height: Double(height), geometry: geometry))
+                let expected = map.shown(mark.x, mark.y)
+                XCTAssertEqual(x, expected.x, accuracy: 0.01, "\(geometry) \(width)")
+                XCTAssertEqual(y, expected.y, accuracy: 0.01, "\(geometry) \(width)")
+            }
+        }
+    }
+
+    /// 遠近を直しても、範囲は写真の同じ所に付く
+    func testRegionsFollowThePerspective() throws {
+        let loaded = try photo(400, 300) { x, y in (60 + x / 4, 80 + y / 4, 90) }
+        var line = PhotoRegion(kind: .linear, x: 0.6, y: 0.5, angle: 0.7, feather: 0.4)
+        line.recipe.exposure = -1
+        let regions = [circle(), line]
+        let edited = try XCTUnwrap(PhotoRenderer.shared.preview(PhotoRecipe(regions: regions), loaded: loaded))
+        let after = PhotoRenderer.Loaded(image: CIImage(cgImage: edited), colorSpace: loaded.colorSpace)
+        for geometry in tilts {
+            let a = try draw(PhotoRecipe(geometry: geometry, regions: regions), loaded), b = try draw(PhotoRecipe(geometry: geometry), after)
+            XCTAssertEqual(a.count, b.count)
+            let worst = zip(a, b).map { max(abs($0.0 - $1.0), abs($0.1 - $1.1), abs($0.2 - $1.2)) }.max() ?? 255
+            XCTAssertLessThanOrEqual(worst, 6, "\(geometry)")
         }
     }
 

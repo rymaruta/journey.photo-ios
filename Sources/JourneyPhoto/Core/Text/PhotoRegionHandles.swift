@@ -7,7 +7,7 @@ struct PhotoFrameMap: Equatable {
     let width: Double
     let height: Double
     private let plan: PhotoGeometryPlan.Plan
-    private let back: PhotoGeometryPlan.Affine
+    private let back: PhotoPerspective.Projection
 
     init?(width: Double, height: Double, geometry: PhotoGeometry) {
         guard width >= 1, height >= 1 else { return nil }
@@ -19,13 +19,40 @@ struct PhotoFrameMap: Equatable {
 
     var longSide: Double { max(width, height) }
 
+    /// 遠近を直した写真では、元の写真のずっと外の点がカメラの後ろに回り、反対側へ飛び出す。
+    /// その手前まで真ん中へ寄せてから移す（写真の中の奥行きは、いちばん浅い所でも `nearest` の倍以上ある）
+    private static let nearest = 0.1
+
+    private static func apply(_ p: PhotoPerspective.Projection, _ x: Double, _ y: Double,
+                              middle: (x: Double, y: Double)) -> (x: Double, y: Double) {
+        let depth = p.depth(x, y), center = p.depth(middle.x, middle.y), floor = center * nearest
+        guard depth < floor, center > depth else { return p.apply(x, y) }
+        let t = (center - floor) / (center - depth)
+        return p.apply(middle.x + (x - middle.x) * t, middle.y + (y - middle.y) * t)
+    }
+
+    /// 元の写真の2点を結ぶ線のうち、写せる所（手前に回り込む所を落とす）。まったく写せなければ nil
+    func visible(from a: (x: Double, y: Double), to b: (x: Double, y: Double)) -> (from: (x: Double, y: Double), to: (x: Double, y: Double))? {
+        func depth(_ p: (x: Double, y: Double)) -> Double { plan.transform.depth(p.x * width, (1 - p.y) * height) }
+        let floor = depth((0.5, 0.5)) * Self.nearest * 1.01, start = depth(a), end = depth(b)
+        guard max(start, end) > floor else { return nil }
+        func cut(_ from: (x: Double, y: Double), _ to: (x: Double, y: Double), _ near: Double, _ far: Double) -> (x: Double, y: Double) {
+            guard near < floor else { return from }
+            let t = (floor - near) / (far - near)
+            return (from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t)
+        }
+        return (cut(a, b, start, end), cut(b, a, end, start))
+    }
+
     func shown(_ x: Double, _ y: Double) -> (x: Double, y: Double) {
-        let p = plan.transform.apply(x * width, (1 - y) * height)
+        let p = Self.apply(plan.transform, x * width, (1 - y) * height, middle: (width / 2, height / 2))
         return ((p.x - plan.crop.x) / plan.crop.width, 1 - (p.y - plan.crop.y) / plan.crop.height)
     }
 
     func original(_ x: Double, _ y: Double) -> (x: Double, y: Double) {
-        let p = back.apply(plan.crop.x + x * plan.crop.width, plan.crop.y + (1 - y) * plan.crop.height)
+        let crop = plan.crop
+        let p = Self.apply(back, crop.x + x * crop.width, crop.y + (1 - y) * crop.height,
+                           middle: (crop.x + crop.width / 2, crop.y + crop.height / 2))
         return (p.x / width, 1 - p.y / height)
     }
 
@@ -141,12 +168,12 @@ enum PhotoRegionHandles {
                 return map.shown(p.x, p.y)
             }, isSoftEdge: false)]
         case .linear:
-            return [0, region.band / 2, -region.band / 2].map { shift in
+            return [0, region.band / 2, -region.band / 2].compactMap { shift in
                 let middle = map.moved((region.x, region.y), angle: region.angle, by: shift)
-                return Line(points: [-3.0, 3.0].map { reach in
-                    let p = map.moved(middle, angle: region.angle + .pi / 2, by: reach)
-                    return map.shown(p.x, p.y)
-                }, isSoftEdge: shift != 0)
+                let ends = [-3.0, 3.0].map { map.moved(middle, angle: region.angle + .pi / 2, by: $0) }
+                return map.visible(from: ends[0], to: ends[1]).map { line in
+                    Line(points: [line.from, line.to].map { map.shown($0.x, $0.y) }, isSoftEdge: shift != 0)
+                }
             }
         }
     }

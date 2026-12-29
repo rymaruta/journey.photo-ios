@@ -3,8 +3,8 @@ import Foundation
 /// 回転・反転・傾きの補正・切り抜きの計算（**純**・2026-12-14）。描くのは `PhotoRenderer`。
 ///
 /// 座標は Core Image と同じ **y が上向き**（画面の y とは逆）。並びは
-/// 「90° ずつ回す → 左右反転 → 傾きを直す → 切り抜く」。
-/// 傾きを直すと四隅に何も無い所ができるので、**元と同じ縦横比の一番大きい枠**で切る（Lightroom と同じ）。
+/// 「90° ずつ回す → 左右反転 → 遠近を直す（`PhotoPerspective`） → 傾きを直す → 切り抜く」。
+/// 傾きと遠近を直すと四隅に何も無い所ができるので、**元と同じ縦横比の一番大きい枠**で切る（Lightroom と同じ）。
 /// 切り抜きの枠（`PhotoCropRect`）はその枠に対する割合で持つ——傾きを変えても枠は同じ所を指す
 enum PhotoGeometryPlan {
 
@@ -51,7 +51,7 @@ enum PhotoGeometryPlan {
 
     /// 描き方: 写真を `transform` で動かし、`crop` で切り、`crop` の左下を原点へ寄せる
     struct Plan: Equatable {
-        let transform: Affine
+        let transform: PhotoPerspective.Projection
         let crop: Rect
     }
 
@@ -72,8 +72,26 @@ enum PhotoGeometryPlan {
     static func frameSize(width: Double, height: Double, geometry: PhotoGeometry) -> (width: Double, height: Double) {
         let g = geometry.sanitized
         let turned = turnedSize(width: width, height: height, quarterTurns: g.quarterTurns)
-        let s = straightenScale(width: turned.width, height: turned.height, degrees: g.straighten)
-        return (turned.width * s, turned.height * s)
+        let frame = leveled(width: turned.width, height: turned.height, geometry: g).frame
+        return (frame.width, frame.height)
+    }
+
+    /// 遠近と傾きの直し（真ん中が原点）と、直した後に残す枠
+    private static func leveled(width: Double, height: Double,
+                                geometry g: PhotoGeometry) -> (transform: PhotoPerspective.Projection, frame: Rect) {
+        let turn = Affine.rotation(-g.straighten * .pi / 180)
+        guard g.hasPerspective else {
+            let s = straightenScale(width: width, height: height, degrees: g.straighten)
+            return (.init(g.straighten == 0 ? .identity : turn),
+                    Rect(x: -width * s / 2, y: -height * s / 2, width: width * s, height: height * s))
+        }
+        var p = PhotoPerspective.projection(vertical: g.vertical, horizontal: g.horizontal, longSide: max(width, height))
+        if g.straighten != 0 { p = p.then(turn) }
+        let frame = PhotoPerspective.fitted(width: width, height: height, by: p)
+        // 書き出しの大きさの上限を超えないよう、元より大きくなる分は全体を縮める
+        let k = min(1, width / frame.width)
+        return (k < 1 ? p.then(.scale(k, k)) : p,
+                Rect(x: frame.x * k, y: frame.y * k, width: frame.width * k, height: frame.height * k))
     }
 
     /// 仕上がりの大きさ（切り抜いた後）
@@ -101,30 +119,28 @@ enum PhotoGeometryPlan {
         if g.flipped {
             t = t.then(.scale(-1, 1)).then(.translation(turned.width, 0))
         }
-        // 3. 傾き（右回りが＋）。真ん中を軸に回す
+        // 3. 遠近と傾き（右回りが＋）。真ん中を軸に直す
         let cx = turned.width / 2, cy = turned.height / 2
-        if g.straighten != 0 {
-            t = t.then(.translation(-cx, -cy))
-                .then(.rotation(-g.straighten * .pi / 180))
-                .then(.translation(cx, cy))
-        }
+        let level = leveled(width: turned.width, height: turned.height, geometry: g)
+        let bends = g.straighten != 0 || g.hasPerspective
+        var transform = PhotoPerspective.Projection(t)
+        if bends { transform = transform.then(.translation(-cx, -cy)).then(level.transform).then(.translation(cx, cy)) }
         // 4. 切り抜き（割合は左上が原点。y を上向きに直す）
-        let s = straightenScale(width: turned.width, height: turned.height, degrees: g.straighten)
-        let fw = turned.width * s, fh = turned.height * s
-        let ox = cx - fw / 2, oy = cy - fh / 2
+        let fw = level.frame.width, fh = level.frame.height
+        let ox = cx + level.frame.x, oy = cy + level.frame.y
         let crop = g.crop ?? .full
         var x0 = ox + crop.x * fw
         var y0 = oy + (1 - crop.y - crop.height) * fh
         var x1 = x0 + crop.width * fw
         var y1 = y0 + crop.height * fh
         // 半端な画素を内へ丸める。傾けたときは縁のにじみ（透明の混じり）を1画素落とす
-        let inset = g.straighten != 0 ? 1.0 : 0
+        let inset = bends ? 1.0 : 0
         x0 = (x0 + inset - 1e-6).rounded(.up)
         y0 = (y0 + inset - 1e-6).rounded(.up)
         x1 = (x1 - inset + 1e-6).rounded(.down)
         y1 = (y1 - inset + 1e-6).rounded(.down)
         guard x1 - x0 >= 1, y1 - y0 >= 1 else { return nil }
-        return Plan(transform: t, crop: Rect(x: x0, y: y0, width: x1 - x0, height: y1 - y0))
+        return Plan(transform: transform, crop: Rect(x: x0, y: y0, width: x1 - x0, height: y1 - y0))
     }
 
     // MARK: - 画面で切り抜きの枠を動かす

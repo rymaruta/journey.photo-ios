@@ -141,13 +141,11 @@ final class PhotoRenderer: Sendable {
         let plan = PhotoGeometryPlan.plan(originX: Double(original.minX), originY: Double(original.minY),
                                           width: Double(original.width), height: Double(original.height),
                                           geometry: r.geometry)
-        /// 写真の形を変える（切り抜き、回転、反転、傾き）。範囲の濃さの絵も同じものを通す
+        /// 写真の形を変える（切り抜き、回転、反転、遠近、傾き）。範囲の濃さの絵も同じものを通す
         func shaped(_ image: CIImage) -> CIImage {
             guard let plan else { return image }
-            let t = plan.transform
             let rect = CGRect(x: plan.crop.x, y: plan.crop.y, width: plan.crop.width, height: plan.crop.height)
-            return image
-                .transformed(by: CGAffineTransform(a: t.a, b: t.b, c: t.c, d: t.d, tx: t.tx, ty: t.ty))
+            return Self.moved(image, by: plan.transform, extent: original)
                 .cropped(to: rect)
                 .transformed(by: CGAffineTransform(translationX: -rect.minX, y: -rect.minY))
         }
@@ -174,6 +172,24 @@ final class PhotoRenderer: Sendable {
         }
         guard let tint, let mask = mask(tint) else { return output }
         return Self.tinting(output, mask: mask).cropped(to: frame)
+    }
+
+    /// 写真を動かす。`extent` は元の写真の枠
+    private static func moved(_ image: CIImage, by t: PhotoPerspective.Projection, extent: CGRect) -> CIImage {
+        if let t = t.affine {
+            return image.transformed(by: CGAffineTransform(a: t.a, b: t.b, c: t.c, d: t.d, tx: t.tx, ty: t.ty))
+        }
+        guard let filter = CIFilter(name: "CIPerspectiveTransform") else { return image }
+        // 引き伸ばす所で縁の外の透明がにじまないよう、縁の画素を少し外へ伸ばした絵の四隅を動かす
+        let edge = min(4, max(extent.width, extent.height) * 0.02)
+        let area = extent.insetBy(dx: -edge, dy: -edge)
+        filter.setValue(image.cropped(to: extent).clampedToExtent().cropped(to: area), forKey: kCIInputImageKey)
+        for (key, x, y) in [("inputTopLeft", area.minX, area.maxY), ("inputTopRight", area.maxX, area.maxY),
+                            ("inputBottomRight", area.maxX, area.minY), ("inputBottomLeft", area.minX, area.minY)] {
+            let p = t.apply(Double(x), Double(y))
+            filter.setValue(CIVector(x: CGFloat(p.x), y: CGFloat(p.y)), forKey: key)
+        }
+        return filter.outputImage ?? image
     }
 
     /// フィルターの並びを順に当てる。範囲の段（`PhotoRecipePlan.regionFilter`）は `region` に渡す

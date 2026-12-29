@@ -125,6 +125,7 @@ struct PhotoEditToolPanel: View {
                 ("SimpleLightPanel", PhotoEditSimpleLightPanel.Body.self),
                 ("SimpleLightPanel.button", D.type { (v: PhotoEditSimpleLightPanel) in v.button(.exposure) }),
                 ("CropPanel", PhotoEditCropPanel.Body.self),
+                ("CropPanel.angleRows", D.type { (v: PhotoEditCropPanel) in v.angleRows }),
                 ("CropPanel.actions", D.type { (v: PhotoEditCropPanel) in v.actions }), ("CurveEditor", PhotoCurveEditor.Body.self),
                 ("CurveEditor.topRow", D.type { (v: PhotoCurveEditor) in v.topRow(compact: false) }),
                 ("CurveEditor.handle", D.type { (v: PhotoCurveEditor) in v.handle(0, size: .zero) }),
@@ -431,14 +432,16 @@ struct PhotoEditResetButton: View {
 }
 
 /// 「切り抜き」の札の中身（2026-12-14）。縦横比の札、傾きのつまみ、回す・反転・元に戻す。
+/// 「くわしく」では、傾きの下に縦と横の遠近のつまみが並ぶ（2026-12-29・`PhotoPerspective`）。
 /// 枠そのものは写真の上（`PhotoCropOverlay`）で隅を引いて決める
 struct PhotoEditCropPanel: View {
     @Binding var screen: PhotoEditScreen
     /// ボタンの名前の大きさ（設定に付いて伸びる）。縮める下限の計算に使う
     @ScaledMetric(relativeTo: .caption) private var labelSize: CGFloat = 12
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: screen.mode == .detailed ? 0 : 4) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     ForEach(PhotoCropAspect.choices) { aspect in
@@ -448,9 +451,36 @@ struct PhotoEditCropPanel: View {
                 .padding(.horizontal, 16)
             }
             .dynamicTypeSize(...PhotoEditView.typeLimit)
-            straightenRow
+            if screen.mode == .detailed {
+                angleRows.viewTypeBoundary()
+            } else {
+                straightenRow
+            }
             actions.viewTypeBoundary()
         }
+    }
+
+    /// 傾き、縦の遠近、横の遠近。上の札（44）と下のボタン（56）の間に収め、縦に流す（1行半見せて、続きがあると分かるように）。
+    /// 縦に流す列は与えただけ伸びるので、高さを決める（写真の大きさを変えない）。いちばん大きい文字の段だけ、1行が入る高さに伸ばす
+    fileprivate var angleRows: some View {
+        ScrollView(.vertical, showsIndicators: false) {
+            VStack(spacing: 0) {
+                straightenRow
+                ForEach(PhotoEditScreen.Perspective.allCases) { kind in
+                    perspectiveRow(kind)
+                }
+            }
+        }
+        .frame(height: typeSize.isAccessibilitySize ? 112 : PhotoEditView.panelHeight - 44 - 56)
+    }
+
+    private func perspectiveRow(_ kind: PhotoEditScreen.Perspective) -> some View {
+        let value = screen.perspectiveSlider(kind)
+        return PhotoEditSliderRow(title: kind.label, value: value, range: PhotoEditScreen.adjustmentSliderRange,
+                                  valueText: PhotoEditScreen.valueText(value), isChanged: value != 0,
+                                  spokenTitle: kind.spokenLabel, identifier: "photoEdit.perspective.\(kind.rawValue)",
+                                  onChange: { screen.dragPerspective(kind, slider: $0) }, onEnd: { screen.endDrag() },
+                                  onReset: { screen.dragPerspective(kind, slider: 0); screen.endDrag() })
     }
 
     /// 回す、反転、入れ替え、元に戻す。幅を4つに等しく分ける（幅 320 で大きい文字でも、4文字ずつなら入る）

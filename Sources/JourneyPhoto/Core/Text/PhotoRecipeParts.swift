@@ -318,7 +318,7 @@ enum PhotoCropAspect: String, CaseIterable, Identifiable, Equatable {
     }
 }
 
-/// 回転・反転・傾きの補正・切り抜き。並びは「90° ずつ回す → 左右反転 → 傾きを直す → 切り抜く」
+/// 回転・反転・遠近と傾きの補正・切り抜き。並びは「90° ずつ回す → 左右反転 → 遠近を直す → 傾きを直す → 切り抜く」
 /// （描き方は `PhotoGeometryPlan`）
 struct PhotoGeometry: Equatable {
     /// 右回りに 90° ずつ（0…3）
@@ -327,6 +327,9 @@ struct PhotoGeometry: Equatable {
     var flipped = false
     /// 傾きの補正（度・＋が右回り）。直した後は、元と同じ縦横比の一番大きい枠で切る
     var straighten: Double = 0
+    /// 遠近の直し（−1…+1）。`vertical` は＋で上を広げ、`horizontal` は＋で右を広げる（`PhotoPerspective`）
+    var vertical: Double = 0
+    var horizontal: Double = 0
     /// 切り抜き（全体なら nil）
     var crop: PhotoCropRect? = nil
     /// 選んでいる縦横比（画面で枠を動かすときに保つ）
@@ -338,7 +341,30 @@ struct PhotoGeometry: Equatable {
 
     /// 写真の形を変えないか（縦横比の選びだけは見た目に効かない）
     var isIdentity: Bool {
-        quarterTurns == 0 && !flipped && straighten == 0 && (crop?.isFull ?? true)
+        quarterTurns == 0 && !flipped && straighten == 0 && !hasPerspective && (crop?.isFull ?? true)
+    }
+
+    var hasPerspective: Bool { vertical != 0 || horizontal != 0 }
+
+    /// 右へ 90° 回したもの（今見えている絵がそのまま回る）。切り抜きの枠、比、遠近の向きも一緒に回す
+    var turnedClockwise: PhotoGeometry {
+        var next = self
+        // 反転は回した後に掛かるので、反転してある写真では逆へ回す（2026-12-29 まで、反転した写真は左に回っていた）
+        next.quarterTurns = (quarterTurns + (flipped ? 3 : 1)) % 4
+        (next.vertical, next.horizontal) = (0 - horizontal, vertical)
+        next.crop = crop.map(PhotoGeometryPlan.turnedClockwise)
+        next.aspect = aspect.swapped
+        return next
+    }
+
+    /// 左右反転したもの（今見えている絵がそのまま裏返る）。切り抜きの枠、傾き、遠近の向きも一緒に返す
+    var flippedHorizontally: PhotoGeometry {
+        var next = self
+        next.flipped.toggle()
+        next.straighten = 0 - straighten
+        next.horizontal = 0 - horizontal
+        next.crop = crop.map(PhotoGeometryPlan.flipped)
+        return next
     }
 
     var sanitized: PhotoGeometry {
@@ -346,6 +372,8 @@ struct PhotoGeometry: Equatable {
         next.quarterTurns = ((quarterTurns % 4) + 4) % 4
         next.flipped = flipped
         next.straighten = PhotoRecipe.clamp(straighten, Self.straightenRange)
+        next.vertical = PhotoRecipe.clamp(vertical, PhotoRecipe.unitRange)
+        next.horizontal = PhotoRecipe.clamp(horizontal, PhotoRecipe.unitRange)
         if let crop {
             let s = crop.sanitized
             next.crop = s.isFull ? nil : s
@@ -356,7 +384,7 @@ struct PhotoGeometry: Equatable {
 }
 
 extension PhotoGeometry: Codable {
-    private enum GeometryKeys: String, CodingKey { case turns, flip, angle, crop, aspect }
+    private enum GeometryKeys: String, CodingKey { case turns, flip, angle, vertical, horizontal, crop, aspect }
 
     func encode(to encoder: Encoder) throws {
         let s = sanitized
@@ -364,6 +392,8 @@ extension PhotoGeometry: Codable {
         if s.quarterTurns != 0 { try c.encode(s.quarterTurns, forKey: .turns) }
         if s.flipped { try c.encode(true, forKey: .flip) }
         if s.straighten != 0 { try c.encode(s.straighten, forKey: .angle) }
+        if s.vertical != 0 { try c.encode(s.vertical, forKey: .vertical) }
+        if s.horizontal != 0 { try c.encode(s.horizontal, forKey: .horizontal) }
         try c.encodeIfPresent(s.crop, forKey: .crop)
         if s.aspect != .free { try c.encode(s.aspect.rawValue, forKey: .aspect) }
     }
@@ -374,6 +404,8 @@ extension PhotoGeometry: Codable {
         quarterTurns = (try? c.decodeIfPresent(Int.self, forKey: .turns)) ?? 0
         flipped = (try? c.decodeIfPresent(Bool.self, forKey: .flip)) ?? false
         straighten = (try? c.decodeIfPresent(Double.self, forKey: .angle)) ?? 0
+        vertical = (try? c.decodeIfPresent(Double.self, forKey: .vertical)) ?? 0
+        horizontal = (try? c.decodeIfPresent(Double.self, forKey: .horizontal)) ?? 0
         crop = (try? c.decodeIfPresent(PhotoCropRect.self, forKey: .crop)) ?? nil
         aspect = ((try? c.decodeIfPresent(String.self, forKey: .aspect)) ?? nil)
             .flatMap(PhotoCropAspect.init(rawValue:)) ?? .free
