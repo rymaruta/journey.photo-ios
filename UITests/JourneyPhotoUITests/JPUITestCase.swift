@@ -164,6 +164,26 @@ extension JPUITestCase {
         }
     }
 
+    /// 押しても反応が無かったときに、上に何が出ていたかを記録に残す（2026-12-29。ストーリーの「＋」と投稿の題の欄で、押したのに
+    /// 何も起きない回があり、記録からは決められなかった）。システムの確認の札はアプリの要素の木に出ないので別に読む
+    func noteWhatIsOnTop(_ app: XCUIApplication, tapped: XCUIElement? = nil) {
+        let system = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        let focus = app.descendants(matching: .any).matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
+        let keyboard = app.keyboards.firstMatch
+        var parts = ["systemAlert=\(system.exists ? system.label : "none")",
+                     "alert=\(app.alerts.firstMatch.exists ? app.alerts.firstMatch.label : "none")",
+                     "sheets=\(app.sheets.count)",
+                     "keyboard=\(keyboard.exists ? "\(keyboard.frame)" : "none")",
+                     "focus=\(focus.exists ? "\(focus.identifier)\(focus.frame)" : "none")"]
+        if let tapped {
+            parts.append("tapped=\(tapped.exists ? "\(tapped.identifier)\(tapped.frame) hittable=\(tapped.isHittable)" : "none")")
+        }
+        let line = "measured whatIsOnTop " + parts.joined(separator: " ")
+        print(line)
+        XCTContext.runActivity(named: line) { _ in }
+        print("measured whatIsOnTop tree " + app.debugDescription)
+    }
+
     /// キーボードのピントを持つ欄に打ち、**打った字が欄に入ったこと**まで確かめる。入れば true。
     /// 遅い Mac では、欄にピントが来ていても打った字が落ちることがある（run 42886441355・札 #522）。
     /// 入っていなければピントを取り直して1回だけ打ち直し、何が起きたかを `log` に渡す
