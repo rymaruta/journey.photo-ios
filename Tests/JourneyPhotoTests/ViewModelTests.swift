@@ -2491,6 +2491,105 @@ final class ViewModelTests: XCTestCase {
         XCTAssertEqual(model.comments.map(\.id), ["c2", "c1"])
     }
 
+    /// 届いたか分からないコメントの覚えは、隣の写真や別の文を送っても、画面を開き直しても残る（2026-12-29）
+    func testUnconfirmedCommentSurvivesOtherComments() async {
+        prepare()
+        func mine(_ id: String, _ text: String) -> String { "{\"id\":\"\(id)\",\"uid\":\"u1\",\"name\":\"たろう\",\"text\":\"\(text)\"}" }
+        func serve() {
+            StubProtocol.reset()
+            StubProtocol.respond(path: "/user/comments/p1", status: 200, body: "{\"items\":[\(mine("c1", "きれい"))],\"count\":1}")
+            StubProtocol.respond(path: "/photos/p1/comments", status: 200, body: "{\"comment\":\(mine("c2", "いいね"))}")
+            StubProtocol.respond(path: "/photos/p2/comments", status: 200, body: "{\"comment\":\(mine("d1", "すてき"))}")
+        }
+        func timeOut() async -> PhotoDetailViewModel {
+            StubProtocol.reset()
+            TypingDrafts.session.value = TypingDrafts()
+            let model = PhotoDetailViewModel(photoId: "p1", social: SocialService(api: api()))
+            model.setUser("u1")
+            model.draftComment = "きれい"
+            StubProtocol.fail(with: URLError(.timedOut))
+            await model.postComment()
+            serve()
+            return model
+        }
+        func resend(_ model: PhotoDetailViewModel, _ message: String) async {
+            StubProtocol.reset()
+            serve()
+            XCTAssertEqual(model.draftComment, "きれい", message)
+            await model.postComment()
+            XCTAssertFalse(StubProtocol.requests.contains { $0.hasPrefix("POST") }, message)
+            XCTAssertEqual(model.draftComment, "", message)
+        }
+
+        let next = await timeOut()
+        next.show(photoId: "p2", initialLikes: nil, liked: false)
+        next.draftComment = "すてき"
+        await next.postComment()
+        XCTAssertEqual(next.draftComment, "")
+        next.show(photoId: "p1", initialLikes: nil, liked: false)
+        await resend(next, "隣の写真へ送ったら、確かめずに2件目を送った")
+
+        let other = await timeOut()
+        other.draftComment = "いいね"
+        await other.postComment()
+        XCTAssertEqual(other.draftComment, "")
+        other.draftComment = "きれい"
+        await resend(other, "別の文を送ったら、確かめずに2件目を送った")
+
+        _ = await timeOut()
+        let reopened = PhotoDetailViewModel(photoId: "p1", social: SocialService(api: api()))
+        reopened.setUser("u1")
+        await resend(reopened, "開き直したら、確かめずに2件目を送った")
+    }
+
+    /// 確かめの読みが断られても、次に押したときはまた先に確かめる（2026-12-29）
+    func testRefusedCheckKeepsCheckingBeforeResending() async {
+        prepare()
+        let model = PhotoDetailViewModel(photoId: "p1", social: SocialService(api: api()))
+        model.setUser("u1")
+        model.draftComment = "きれい"
+        StubProtocol.fail(with: URLError(.timedOut))
+        await model.postComment()
+        for _ in 0..<2 {
+            StubProtocol.reset()
+            StubProtocol.respond(path: "/user/comments/p1", status: 429, body: #"{"error":"x"}"#)
+            StubProtocol.respond(path: "/photos/p1/comments", status: 200,
+                                 body: #"{"comment":{"id":"c1","uid":"u1","name":"たろう","text":"きれい"}}"#)
+            await model.postComment()
+            XCTAssertFalse(StubProtocol.requests.contains { $0.hasPrefix("POST") }, "確かめられていないのに送った")
+            XCTAssertNotNil(model.commentPostError)
+        }
+    }
+
+    /// 知らせの上から返したコメントが届いたか分からない回: 押して欄に戻した文を送っても、2件付けない（2026-12-29）
+    func testReplyFromNotificationIsCheckedBeforeResending() async {
+        prepare()
+        let step = NotificationActions.Step.replyComment(photoId: "p1", commentId: "c0", text: "ありがとう")
+        StubProtocol.fail(with: URLError(.timedOut))
+        var failure: Error?
+        do { try await NotificationActionPerformer.perform(step, api: api()) } catch { failure = error }
+        guard let failure else { return XCTFail("送れなかったのに、送れたことになった") }
+        let tapped = NotificationActions.failureUserInfo(["type": "comment", "photoId": "p1", "commentId": "c0"], step: step)
+        let sentAt = ServerDate.parse("2026-12-29T00:00:00Z")!
+        NotificationActions.restoreReply(NotificationActions.markingUnsure(tapped, error: failure, sentAt: sentAt))
+
+        StubProtocol.reset()
+        StubProtocol.respond(path: "/user/comments/p1", status: 200, body: """
+        {"items":[{"id":"c1","uid":"u1","name":"たろう","text":"ありがとう","t":"2026-12-29T00:00:01.000Z",
+                   "replyTo":{"id":"c0","uid":"u2","name":"霧の人"}}],"count":1}
+        """)
+        let model = PhotoDetailViewModel(photoId: "p1", social: SocialService(api: api()))
+        model.setUser("u1")
+        XCTAssertEqual(model.draftComment, "ありがとう")
+        await model.postComment()
+        XCTAssertFalse(StubProtocol.requests.contains { $0.hasPrefix("POST") }, "同じ返信を2件付けた")
+        XCTAssertEqual(model.draftComment, "")
+
+        // はっきり断られた回は届いていないので、時刻を載せない
+        let refused = NotificationActions.markingUnsure(tapped, error: APIError.server(status: 429, message: "x"), sentAt: sentAt)
+        XCTAssertEqual(refused, tapped)
+    }
+
     /// サーバーが断った回は届いていないので、確かめずに送り直す
     func testRefusedCommentIsResentWithoutChecking() async {
         prepare()

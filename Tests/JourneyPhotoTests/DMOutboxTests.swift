@@ -129,9 +129,9 @@ final class DMOutboxTests: XCTestCase {
         let box = DMOutbox()
         StubProtocol.reset()
         StubProtocol.respond(status: 500, body: "{}")
-        let sent = await NotificationActionPerformer.perform(.replyDM(conversationId: "a_b", text: "今から行く"),
-                                                             api: api, outbox: box, currentUserId: { nil })
-        XCTAssertFalse(sent)
+        let sent: Void? = try? await NotificationActionPerformer.perform(
+            .replyDM(conversationId: "a_b", text: "今から行く"), api: api, outbox: box, currentUserId: { nil })
+        XCTAssertNil(sent)
         let left = try XCTUnwrap(box.items(on: place).first)
         XCTAssertEqual(left.text, "今から行く")
         guard case .failed = left.phase else { return XCTFail("送れなかったのに送っている途中のまま") }
@@ -139,7 +139,7 @@ final class DMOutboxTests: XCTestCase {
         XCTAssertEqual(body["id"] as? String, left.clientId, "鍵が替わると、送り直しで二重に届く")
 
         // ほかの知らせのボタンは、会話に何も残さない
-        _ = await NotificationActionPerformer.perform(.followBack(userId: "u1"), api: api, outbox: box)
+        try? await NotificationActionPerformer.perform(.followBack(userId: "u1"), api: api, outbox: box)
         XCTAssertEqual(box.items(on: place).count, 1)
     }
 
