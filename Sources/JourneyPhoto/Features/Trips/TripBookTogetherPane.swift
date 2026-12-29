@@ -251,8 +251,9 @@ struct TripBookTogetherPane: View {
                 }
                 .clipShape(RoundedRectangle(cornerRadius: JPRadius.xs))
                 .contentShape(Rectangle())
-                .accessibilityLabel(PhotoSpoken.label(photo))
         }
+        // 名前はリンクに付ける。絵の枠の中に付けると、読み込む前や読めない写真では中に読み上げる物が無く、名前が付かない
+        .accessibilityLabel(PhotoSpoken.label(photo))
         .accessibilityIdentifier("tripBook.photo")
     }
 
