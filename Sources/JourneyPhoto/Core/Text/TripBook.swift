@@ -43,6 +43,8 @@ enum TripBook {
         var isPrivate: Bool = false
         /// 本人が付けた旅の名前（この端末の中だけ・`TripBookNames`）。無ければ撮影地か期間で呼ぶ
         var name: String? = nil
+        /// 本人が書いた旅のひとこと（この端末の中だけ・`TripBookNames`）。出すのは `TripBook.word`
+        var word: String? = nil
 
         /// 表紙。**いいねがいちばん多い1枚**、並びが同じなら最初の1枚
         var cover: Photo? {
@@ -162,8 +164,11 @@ enum TripBook {
     /// 2. **残りの公開写真を日付で束ねる**（今までどおり）。下書きは入れない——見せていない
     ///    写真が一冊に紛れ込み、入口によって同じ旅の枚数・表紙・区切りが変わる。
     ///    **一冊になった束の写真は抜く**（同じ写真を2冊に数えない）
-    static func shelfTrips(from photos: [Photo], timeZone: TimeZone = .current) -> [Trip] {
-        let groups = groupTrips(from: photos, timeZone: timeZone)
+    ///
+    /// `labels` は端末で付けた名前とひとこと（`groupTrips`）
+    static func shelfTrips(from photos: [Photo], timeZone: TimeZone = .current,
+                           labels: (String?) -> TripBookNames.Labels = { _ in .init() }) -> [Trip] {
+        let groups = groupTrips(from: photos, timeZone: timeZone, labels: labels)
         let inGroups = Set(groups.flatMap { $0.photos.map(\.id) })
         let dated = trips(from: photos.filter { $0.published != false && !inGroups.contains($0.id) },
                           timeZone: timeZone)
@@ -179,9 +184,10 @@ enum TripBook {
     /// 一冊にしなかった束の写真は、公開なら日付の束に戻る。「非公開を含む束だけ」に絞らないのは、
     /// 一冊を公開したとたんに束がばらけて日付で分け直されるため
     ///
-    /// `names` は端末で付けた旅の名前（持ち主ごと・`TripBookNames`）。試験は差し替える
+    /// `labels` は端末で付けた名前とひとこと（持ち主の id で引く）。**自分の一冊を作る側だけが `TripBookNames.own` を渡す**。
+    /// 渡さなければ撮影地か期間で呼ぶ
     static func groupTrips(from photos: [Photo], timeZone: TimeZone = .current,
-                           names: (String?) -> [String: String] = { TripBookNames().all(for: $0) }) -> [Trip] {
+                           labels: (String?) -> TripBookNames.Labels = { _ in .init() }) -> [Trip] {
         var order: [String] = []
         var buckets: [String: [Photo]] = [:]
         for photo in photos {
@@ -197,12 +203,13 @@ enum TripBook {
             if buckets[key] == nil { order.append(key) }
             buckets[key, default: []].append(photo)
         }
-        // 名前は持ち主ごとに1回だけ読む
-        var namesByOwner: [String: [String: String]] = [:]
-        func name(_ groupId: String, owner: String?) -> String? {
-            let owner = owner ?? ""
-            if namesByOwner[owner] == nil { namesByOwner[owner] = names(owner) }
-            return namesByOwner[owner]?[groupId]
+        // 持ち主ごとに1回だけ読む
+        var labelsByOwner: [String: TripBookNames.Labels] = [:]
+        func ownLabels(_ photo: Photo?) -> TripBookNames.Labels {
+            let owner = photo.flatMap { $0.userId ?? $0.uploadedBy } ?? ""
+            let found = labelsByOwner[owner] ?? labels(owner)
+            labelsByOwner[owner] = found
+            return found
         }
         return order.compactMap { key -> Trip? in
             guard let items = buckets[key], items.count >= minPhotos,
@@ -211,6 +218,7 @@ enum TripBook {
             let days = ordered.compactMap { day(of: $0, in: timeZone) }
             guard let start = days.min(), let end = days.max(),
                   end.timeIntervalSince(start) <= Double(LibraryTrips.maxDays) * 86_400 else { return nil }
+            let own = ownLabels(items.first)
             return Trip(
                 id: "group#\(groupId)",
                 place: mainPlace(of: ordered),
@@ -220,39 +228,57 @@ enum TripBook {
                 timeZone: timeZone,
                 groupId: groupId,
                 isPrivate: ordered.contains { $0.published == false },
-                name: name(groupId, owner: items.first.flatMap { $0.userId ?? $0.uploadedBy })
+                name: own.names[groupId],
+                word: own.words[groupId]
             )
         }
     }
 
     /// 端末の旅の写真を足す先の束（2026-12-28）。同じ旅の日に撮った自分の写真を、旅の道で前に載せていれば、その束の印。
     /// 前は載せるたびに新しい印を作っていたので、残りの写真をあとで載せると別の一冊になっていた。
-    /// いくつもあれば、旅の日の写真がいちばん多い束（同じ数なら後に載せた方）
+    /// いくつもあれば、旅の日の写真がいちばん多い束（同じ数なら後に載せた方）。
+    ///
+    /// **足すと一冊でなくなる束には足さない**（2026-12-29）: 束の写真と旅の日を合わせた幅が `LibraryTrips.maxDays` を超えると、
+    /// `groupTrips` が一冊にしなくなり、前にできていた一冊が棚から消える
     static func groupToContinue(_ trip: LibraryTrip, in photos: [Photo]) -> String? {
         let calendar = LibraryTrips.stampCalendar(trip.timeZone)
         func day(_ date: Date) -> String { String(LibraryTrips.wallStamp(date, calendar: calendar).prefix(10)) }
-        return groupToContinue(from: day(trip.start), to: day(trip.end), in: photos)
-    }
-
-    /// `first`〜`last`（`YYYY-MM-DD`）に撮った自分の写真の、旅の道の束
-    static func groupToContinue(from first: String, to last: String, in photos: [Photo]) -> String? {
-        var found: [String: (count: Int, newest: String)] = [:]
+        let first = day(trip.start), last = day(trip.end)
+        var found: [String: (count: Int, newest: String, first: String, last: String)] = [:]
         for photo in photos {
             guard let groupId = photo.groupId?.trimmingCharacters(in: .whitespaces), UploadGrouping.isTripGroup(groupId),
-                  let taken = photo.date.map({ String($0.prefix(10)) }), taken >= first, taken <= last else { continue }
-            let had = found[groupId] ?? (0, "")
-            found[groupId] = (had.count + 1, max(had.newest, photo.createdAt ?? ""))
+                  hasTakenDay(photo), let taken = photo.date.map({ String($0.prefix(10)) }) else { continue }
+            let had = found[groupId] ?? (0, "", first, last)
+            found[groupId] = (had.count + (taken >= first && taken <= last ? 1 : 0), max(had.newest, photo.createdAt ?? ""),
+                              min(had.first, taken), max(had.last, taken))
         }
-        return found.max { ($0.value.count, $0.value.newest, $0.key) < ($1.value.count, $1.value.newest, $1.key) }?.key
+        return found.filter { $0.value.count > 0 && spanDays($0.value.first, $0.value.last) <= LibraryTrips.maxDays }
+            .max { ($0.value.count, $0.value.newest, $0.key) < ($1.value.count, $1.value.newest, $1.key) }?.key
     }
 
-    /// 旅のひとこと（表紙の題の下）。旅の道の投稿は先頭の写真の説明にひとことを入れるので、束の一冊で**説明を持つ写真が
-    /// 1枚だけ**なら、それが旅のひとこと。何枚にも書いてある一冊は、今までどおりそれぞれの写真の下で読む
+    /// `YYYY-MM-DD` の間の日数（読めなければ超えていると見る）
+    private static func spanDays(_ first: String, _ last: String) -> Int {
+        guard let a = dayFormatter.date(from: first), let b = dayFormatter.date(from: last) else { return .max }
+        return calendarDays(from: a, to: b)
+    }
+
+    /// 旅のひとこと（表紙の題の下）。旅の道の投稿は先頭の写真の説明にひとことを入れる。
+    ///
+    /// 1. 端末に覚えてあるひとこと（`Trip.word`）と同じ説明の写真。残りの写真を足して説明が増えても、これが旅のひとこと
+    /// 2. 覚えていなければ（ほかの端末、ほかの人）、**説明を持つ写真が1枚だけ**のときのその説明。何枚にも書いてある一冊は、
+    ///    今までどおりそれぞれの写真の下で読む
     static func word(of trip: Trip) -> (photoId: String, text: String)? {
         guard trip.groupId != nil else { return nil }
-        let told = trip.photos.filter { !$0.paragraphs.isEmpty }
-        guard told.count == 1, let photo = told.first else { return nil }
-        return (photo.id, photo.paragraphs.joined(separator: "\n"))
+        let told = trip.photos.compactMap { photo -> (photoId: String, text: String)? in
+            photo.paragraphs.isEmpty ? nil : (photo.id, photo.paragraphs.joined(separator: "\n"))
+        }
+        if let known = trip.word, let kept = told.first(where: { sameWords($0.text, known) }) { return kept }
+        return told.count == 1 ? told.first : nil
+    }
+
+    /// 空白と改行の差を見ずに同じ文か（サーバーは説明を段落に分けて返す）
+    private static func sameWords(_ a: String, _ b: String) -> Bool {
+        a.filter { !$0.isWhitespace } == b.filter { !$0.isWhitespace }
     }
 
     /// `day(of:in:)` が**撮影日**で日を決めたか（false なら投稿日で代用した・日が無い）。

@@ -155,6 +155,8 @@ struct RootView: View {
     @State private var showTripImport = false
     /// 旅の写真から選んだ本体。**流れが閉じきってから**投稿画面を開き、そこへ渡す
     @State private var pendingTripPhotos: [ImagePreparer.Prepared] = []
+    /// `pendingTripPhotos` を「旅の写真から」で選んだ旅（ほかの道から来た写真では nil）
+    @State private var pendingImportedTrip: LibraryTrip?
     /// ①現像の表紙で公開を選んでから「題を変える」で来た（2026-11-12 札 #543）。**既定は非公開**のまま
     /// （`DevelopTrips.uploadStartsPrivate`）。投稿の画面を閉じたら下ろす
     @State private var pendingTripPublic = false
@@ -1526,8 +1528,9 @@ struct RootView: View {
                 // 端末の一冊から来たら、その旅を開いた形で出し、棚が読んだ要約を使う（読み直さない）
                 LibraryTripFlowView(opening: importTrip,
                                     preloaded: importTrip == nil ? nil : DeviceTripShelfStore.shared.preloadedShots,
-                                    onPostSingly: { postSinglyAfterTripImport = true }) { photos in
+                                    onPostSingly: { postSinglyAfterTripImport = true }) { photos, trip in
                     pendingTripPhotos = TripImportHandoff.received(photos, flowOpen: showTripImport)
+                    pendingImportedTrip = trip
                 }
             }
             // 端末の写真の一冊の「この旅の写真を投稿する」（2026-10-16）。ほかの投稿の画面が出ていたら開かない
@@ -1544,6 +1547,7 @@ struct RootView: View {
                 guard let request = tabRouter.takePendingDevelopUpload(),
                       PostRequestGate.opens(busy: postScreensShown) else { return }
                 pendingTripPhotos = request.photos
+                pendingImportedTrip = nil
                 pendingTripPublic = request.published
                 pendingTripSpot = request.spot
                 pendingTripNotice = request.notice
@@ -1581,7 +1585,7 @@ struct RootView: View {
                 NavigationStack { StoryComposerView(openDraft: openStoryDraftId, startsWithCamera: storyStartsWithCamera) }
             }
             // 旅を投稿したら、上げ終わりを待たずにその一冊を開く（2026-12-28・`TripPostCenter`）
-            .modifier(TripPostedPresenter())
+            .modifier(TripPostedPresenter(closeSheets: { closeSheetsForPost() }, isFree: { postScreensAreFree() }))
             // 端末の検索で押した自分の旅・写真を開く。ログアウトしたら載せた物を消す（案8・`OwnSpotlightOpener`）
             .modifier(OwnSpotlightOpener(userId: auth.userId))
             // アイコン長押しの「ストーリーを撮る」（札 #500）。ログイン済みで、ほかの画面が出ていないときだけ開く
@@ -1635,6 +1639,7 @@ struct RootView: View {
                        resumeJournal: resumeJournalId,
                        openDraft: openPostDraftId,
                        openTrip: pendingTripPlan,
+                       importedTrip: pendingTripPhotos.isEmpty ? nil : pendingImportedTrip,
                        // 上がった写真をマイページ・ホームに先に並べる（`TabRouter.lastPosted`）
                        onSaved: { photo in
                            tabRouter.notePosted(photo)
@@ -1658,6 +1663,7 @@ struct RootView: View {
                     pendingTripSpot = nil
                     pendingTripNotice = nil
                     pendingTripPlan = nil
+                    pendingImportedTrip = nil
                     // 構図を重ねて撮った1枚も同じ
                     pendingCapture = nil
                     // 送れなかった投稿の「続きから」も1回だけ

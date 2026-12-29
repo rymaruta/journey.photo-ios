@@ -488,7 +488,7 @@ enum HomeTopCard {
         // **終わりのいちばん遅い一冊を見る。** 棚は始まりの新しい順なので、日付の一冊の途中に
         // 束の一冊があると、束の方が先頭に来て、旅の最中に「閉じた」と言っていた。
         // 日付の一冊どうしは重ならないので、日付だけの棚では今までと同じ一冊になる
-        guard let latest = TripBook.shelfTrips(from: myPhotos, timeZone: timeZone)
+        guard let latest = TripBook.shelfTrips(from: myPhotos, timeZone: timeZone, labels: TripBookNames.own)
             .max(by: { $0.end < $1.end }) else { return nil }
         let sinceEnd = TripBook.calendarDays(from: latest.end, to: today)
         let closed = sinceEnd > TripBook.maxGapDays

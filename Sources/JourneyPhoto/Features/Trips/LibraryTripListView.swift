@@ -14,7 +14,7 @@ struct LibraryTripListView: View {
     /// 開いたらすぐ選ぶ画面へ進む旅（端末の写真の一冊から・2026-10-16）
     var opening: LibraryTrip? = nil
     /// 選んだ写真を整えたものを渡す（投稿画面へ）
-    let onDone: ([ImagePreparer.Prepared]) -> Void
+    let onDone: ([ImagePreparer.Prepared], LibraryTrip) -> Void
     /// 旅が見つからなかったときの「1枚ずつ投稿する」（この流れを閉じて、ふつうの投稿の画面へ・2026-11-12）
     var onPostSingly: (() -> Void)? = nil
     /// `opening` に当たる旅（見つかったら一度だけ押し込む）

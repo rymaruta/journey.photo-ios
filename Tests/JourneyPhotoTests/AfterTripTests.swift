@@ -77,7 +77,8 @@ final class AfterTripTests: XCTestCase {
 
     private func board(_ trip: LibraryTrip) throws -> TripReviewBoard {
         var board = TripReviewBoard(trip: trip)
-        board.placesArrived(TripAlbumDraft.places(trip, spots: try spots()))
+        let places = TripAlbumDraft.places(trip, spots: try spots())
+        board.placesArrived(places, lost: TripAlbumDraft.lostGroups(trip, places: places))
         board.graceEnded()
         return board
     }
@@ -167,17 +168,17 @@ final class AfterTripTests: XCTestCase {
     func testBookUsesTheNameAndTheWord() throws {
         let photos = [try photo("1", day: "2026-12-26", group: "trip-A", location: "御釜", description: "風が強かった"),
                       try photo("2", day: "2026-12-28", group: "trip-A", location: "御釜")]
-        let named = try XCTUnwrap(TripBook.groupTrips(from: photos, names: { $0 == "me" ? ["trip-A": "宮城の2泊3日"] : [:] }).first)
+        let named = try XCTUnwrap(TripBook.groupTrips(from: photos, labels: { .init(names: $0 == "me" ? ["trip-A": "宮城の2泊3日"] : [:]) }).first)
         XCTAssertEqual(TripBook.title(of: named), "宮城の2泊3日")
         XCTAssertEqual(TripBook.tripTitle(of: named), "宮城の2泊3日")
         XCTAssertFalse(TripBook.titleIsPeriod(named))
         XCTAssertEqual(TripBook.word(of: named)?.text, "風が強かった")
         XCTAssertEqual(TripBook.word(of: named)?.photoId, "1")
-        let plain = try XCTUnwrap(TripBook.groupTrips(from: photos, names: { _ in [:] }).first)
+        let plain = try XCTUnwrap(TripBook.groupTrips(from: photos).first)
         XCTAssertEqual(TripBook.title(of: plain), "御釜")
         // 何枚にも書いてある一冊は、それぞれの写真の下で読む
         let many = photos + [try photo("3", day: "2026-12-28", group: "trip-A", description: "帰り道")]
-        XCTAssertNil(TripBook.word(of: try XCTUnwrap(TripBook.groupTrips(from: many, names: { _ in [:] }).first)))
+        XCTAssertNil(TripBook.word(of: try XCTUnwrap(TripBook.groupTrips(from: many).first)))
     }
 
     func testNamesArePerPersonAndErasable() throws {
@@ -206,4 +207,154 @@ final class AfterTripTests: XCTestCase {
                                         resolver: resolver))
     }
 
+    // MARK: - 2026-12-29 の直し
+
+    /// 足すと30日を超えて一冊でなくなる束には足さない（前にできていた一冊が棚から消える）
+    func testNeverStretchesABookPastItsLimit() throws {
+        let trip = trip()
+        let near = [try photo("1", day: "2026-12-27", group: "trip-A"), try photo("2", day: "2026-12-01", group: "trip-A")]
+        XCTAssertEqual(TripBook.groupToContinue(trip, in: near), "trip-A")
+        let far = [try photo("1", day: "2026-12-27", group: "trip-A"), try photo("2", day: "2026-11-01", group: "trip-A")]
+        XCTAssertNil(TripBook.groupToContinue(trip, in: far))
+    }
+
+    /// 今日撮った写真は、同じ日に載せた旅の一冊へ足さない
+    @MainActor
+    func testTodaysPhotosDoNotJoinTheTrip() throws {
+        let shelf = TripDraftShelf()
+        shelf.note(photos: [try photo("1", day: "2026-12-28", group: "trip-A")], owner: "me")
+        var form = TripPostForm()
+        form.open(trip: trip(), name: nil, prefecture: nil, userId: "me", shelf: shelf)
+        XCTAssertEqual(form.groupId, "trip-A")
+        let shots = (0..<2).map { LibraryShot(id: "t\($0)", date: at(28, 19 + $0), lat: 35.68, lng: 139.76) }
+        let today = try XCTUnwrap(TodayDraft.trip(shots: shots, posted: [], now: at(28, 22), timeZone: tokyo))
+        var dinner = TripPostForm()
+        dinner.open(trip: today, name: nil, prefecture: nil, userId: "me", shelf: shelf)
+        XCTAssertNotEqual(dinner.groupId, "trip-A")
+    }
+
+    /// 上がったばかりの写真は、ホームの読み直しが古い答えを持ってきても消えない
+    @MainActor
+    func testShelfKeepsJustPostedPhotos() throws {
+        let shelf = TripDraftShelf()
+        shelf.note(photos: [], owner: "me")
+        XCTAssertNil(shelf.groupToContinue(trip(), for: "me"))
+        shelf.add([try photo("1", day: "2026-12-27", group: "trip-A")], for: "me")
+        XCTAssertEqual(shelf.groupToContinue(trip(), for: "me"), "trip-A")
+        shelf.note(photos: [], owner: "me")
+        XCTAssertEqual(shelf.groupToContinue(trip(), for: "me"), "trip-A")
+        shelf.note(photos: [try photo("1", day: "2026-12-27", group: "trip-A")], owner: "me")
+        XCTAssertTrue(shelf.added.isEmpty)
+        shelf.add([try photo("2", day: "2026-12-27", group: "trip-A")], for: "you")
+        XCTAssertTrue(shelf.added.isEmpty, "別の人の写真を足した")
+    }
+
+    /// 端末で付けた名前は、人のプロフィールの棚には出さない（同じ端末でログインし直した人に見えてしまう）
+    func testNamesStayOffOtherPeoplesShelf() throws {
+        let owner = "after-trip-\(UUID().uuidString)"
+        TripBookNames().set("内緒の旅", groupId: "trip-A", for: owner)
+        defer { TripBookNames().removeData(for: owner) }
+        let photos = try ["1", "2"].map { id -> Photo in
+            let fields: [String: Any] = ["id": id, "src": "https://x/\(id).jpg", "userId": owner, "groupId": "trip-A",
+                                         "date": "2026-12-27", "published": true, "createdAt": "2026-12-28T12:00:00Z"]
+            return try JSONDecoder.api.decode(Photo.self, from: JSONSerialization.data(withJSONObject: fields))
+        }
+        XCTAssertEqual(TripBook.shelfTrips(from: photos, labels: TripBookNames.own).first?.name, "内緒の旅")
+        let others = try XCTUnwrap(ProfileTravelRecord.othersShelf(photos, blocked: false).trips.first)
+        XCTAssertNil(others.name)
+    }
+
+    /// 残りの写真にもひとことを書いて足しても、はじめのひとことが表紙に残る
+    func testFirstWordStaysOnTheCover() throws {
+        let suite = "AfterTripTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let names = TripBookNames(defaults: defaults)
+        names.keepWord(" 風が強かった ", groupId: "trip-A", for: "me")
+        names.keepWord("キツネもかわいかった", groupId: "trip-A", for: "me")
+        let photos = [try photo("1", day: "2026-12-26", group: "trip-A", description: "風が強かった"),
+                      try photo("2", day: "2026-12-27", group: "trip-A", description: "キツネもかわいかった")]
+        let book = try XCTUnwrap(TripBook.groupTrips(from: photos, labels: names.labels(for:)).first)
+        XCTAssertEqual(TripBook.word(of: book)?.photoId, "1")
+        XCTAssertEqual(TripBook.word(of: book)?.text, "風が強かった")
+        names.removeData(for: "me")
+        XCTAssertEqual(names.labels(for: "me"), TripBookNames.Labels())
+    }
+
+    /// 「N枚は読み込めなかったので外しました」は、本人が選び直すまで下ろさない
+    func testDroppedPhotosAreNotCountedAsPicks() throws {
+        var board = try board(trip())
+        let before = board.picks
+        board.drop(["o1"])
+        XCTAssertFalse(board.selected.contains("o1"))
+        XCTAssertEqual(board.picks, before, "外した知らせが、出た直後に消える")
+        board.touch()
+        XCTAssertEqual(board.picks, before, "下へ送っただけで消える")
+        board.toggle("o1")
+        XCTAssertGreaterThan(board.picks, before)
+    }
+
+    /// 場所を開き直して、そのまま「完了」を押しても答えを替えない（観光スポットと位置が消えていた）
+    func testReopeningThePlaceKeepsTheAnswer() {
+        let spot = UploadSpotTarget(spotId: "sp", name: "御釜", coords: Photo.Coords(lat: 38.14, lng: 140.45))
+        XCTAssertFalse(StoryPlaceSheet.changesPlace("御釜", initial: "御釜", spot: nil, coords: nil))
+        XCTAssertTrue(StoryPlaceSheet.changesPlace("御釜", initial: "御釜", spot: spot, coords: nil))
+        XCTAssertTrue(StoryPlaceSheet.changesPlace("蔵王", initial: "御釜", spot: nil, coords: nil))
+        XCTAssertTrue(StoryPlaceSheet.changesPlace("", initial: "御釜", spot: nil, coords: nil))
+    }
+
+    // MARK: - 家の近くの写真
+
+    /// 日付だけで集めた一冊（旅行プラン、今日の写真）では、家の近くの写真をはじめに選ばず、町の名前と位置も付けない
+    func testPhotosNearHomeAreLeftOut() throws {
+        let homeSpot = Photo.Coords(lat: home.lat, lng: home.lng)
+        let shots = [
+            LibraryShot(id: "h1", date: at(26, 6), lat: 35.681, lng: 139.761),
+            LibraryShot(id: "o1", date: at(26, 10), lat: 38.1361, lng: 140.4494),
+            LibraryShot(id: "o2", date: at(27, 10), lat: 38.30, lng: 140.60),
+            LibraryShot(id: "h2", date: at(28, 20), lat: 35.682, lng: 139.762),
+        ]
+        let trip = try XCTUnwrap(TripHomecoming.trip(planId: "p", start: "2026-12-26", end: "2026-12-28", shots: shots, posted: [],
+                                                     home: homeSpot, timeZone: tokyo))
+        XCTAssertEqual(trip.nearHomeIds, ["h1", "h2"])
+        XCTAssertEqual(DevelopTrips.frames(of: trip), ["o1", "o2"])
+        var board = try board(trip)
+        XCTAssertEqual(board.selected, ["o1", "o2"])
+        XCTAssertTrue(board.withoutLocation.isEmpty)
+        XCTAssertTrue(board.namesTowns, "観光スポットに当たらない写真に、町の名前が付くことを言わない")
+        board.toggle("h1")
+        XCTAssertEqual(board.withoutLocation, ["h1"])
+
+        // 今日の写真: ほかに撮っていれば家の近くは選ばない。家の近くしか無い日は、今までどおり選ぶ
+        let mixed = [LibraryShot(id: "a", date: at(28, 9), lat: 35.3, lng: 139.5), LibraryShot(id: "b", date: at(28, 19), lat: 35.681, lng: 139.761)]
+        let today = try XCTUnwrap(TodayDraft.trip(shots: mixed, posted: [], home: homeSpot, now: at(28, 20), timeZone: tokyo))
+        XCTAssertEqual(DevelopTrips.frames(of: today), ["a"])
+        let dinner = [LibraryShot(id: "c", date: at(28, 18), lat: 35.681, lng: 139.761), mixed[1]]
+        let athome = try XCTUnwrap(TodayDraft.trip(shots: dinner, posted: [], home: homeSpot, now: at(28, 20), timeZone: tokyo))
+        XCTAssertEqual(DevelopTrips.frames(of: athome), ["c", "b"])
+        XCTAssertEqual(try self.board(athome).withoutLocation, ["b", "c"])
+    }
+
+    /// 家は、枚数ではなく写真のある日の数で推す。旅先で何百枚撮っても、旅先を家にしない
+    func testHomeIsWhereMostDaysAre() throws {
+        let days = (10..<16).map { LibraryShot(id: "h\($0)", date: at($0, 20), lat: 35.68, lng: 139.76) }
+        let trip = (0..<300).map { LibraryShot(id: "t\($0)", date: at(26 + $0 / 150, 9).addingTimeInterval(Double($0) * 60), lat: 38.13, lng: 140.44) }
+        let found = try XCTUnwrap(LibraryTrips.home(of: days + trip, timeZone: tokyo))
+        XCTAssertEqual(found.center.lat, 35.68, accuracy: 0.01)
+        XCTAssertTrue(found.isSure)
+        XCTAssertEqual(LibraryTrips.find(days + trip, timeZone: tokyo).map(\.shots.count), [300])
+
+        // 家で撮った日が旅と同じくらいしか無ければ、確かではない。家の写真が1枚あっても「もう帰った」を急がない
+        let few = Array(days.prefix(3))
+        XCTAssertEqual(LibraryTrips.home(of: few + trip, timeZone: tokyo)?.isSure, false)
+        let back = LibraryShot(id: "back", date: at(28, 10), lat: 35.68, lng: 139.76)
+        XCTAssertEqual(LibraryTrips.find(few.dropLast() + trip + [back], timeZone: tokyo).first?.hasPhotoBackHome, false)
+        XCTAssertEqual(LibraryTrips.find(days + trip + [back], timeZone: tokyo).first?.hasPhotoBackHome, true)
+        XCTAssertNil(LibraryTrips.home(of: []))
+    }
+
+    /// ホームの旅の札の2行目は、選んである枚数
+    func testCardLineSaysHowManyArePicked() {
+        XCTAssertEqual(TripAlbumDraft.cardLine(trip(), picked: 4), L("12月26日〜28日　4枚", "Dec 26 to 28, 4 photos"))
+    }
 }

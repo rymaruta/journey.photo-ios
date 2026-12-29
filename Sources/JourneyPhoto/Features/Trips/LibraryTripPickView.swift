@@ -15,7 +15,7 @@ struct LibraryTripPickView: View {
     /// 画面の題（旅の地名、無ければ期間）
     let title: String
     @ObservedObject var model: LibraryTripModel
-    let onDone: ([ImagePreparer.Prepared]) -> Void
+    let onDone: ([ImagePreparer.Prepared], LibraryTrip) -> Void
 
     /// 選んだ写真の id（選んだ順）。投稿画面へは旅の並びに直して渡す
     @State private var selected: [String]
@@ -37,7 +37,7 @@ struct LibraryTripPickView: View {
     private let limit = UploadViewModel.maxSelection
 
     init(trip: LibraryTrip, title: String, model: LibraryTripModel,
-         onDone: @escaping ([ImagePreparer.Prepared]) -> Void) {
+         onDone: @escaping ([ImagePreparer.Prepared], LibraryTrip) -> Void) {
         self.trip = trip
         self.title = title
         self.model = model
@@ -105,7 +105,7 @@ struct LibraryTripPickView: View {
                isPresented: $showFailed) {
             if !loadedPhotos.isEmpty {
                 Button(L("残りの\(loadedPhotos.count)枚で続ける", "Continue with \(loadedPhotos.count)")) {
-                    onDone(loadedPhotos)
+                    onDone(loadedPhotos, trip)
                 }
             }
             Button(L("選び直す", "Pick again"), role: .cancel) { }
@@ -280,7 +280,7 @@ struct LibraryTripPickView: View {
         loadTask = nil
         isLoading = false
         if failed.isEmpty {
-            onDone(photos)
+            onDone(photos, trip)
             return
         }
         selected.removeAll { failed.contains($0) }
