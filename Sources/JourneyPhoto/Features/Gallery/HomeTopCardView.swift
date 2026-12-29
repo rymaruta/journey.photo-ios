@@ -609,16 +609,13 @@ struct HomeTopCardView: View {
             .buttonStyle(.plain)
         case .yearRecap(let summary):
             // 今年の旅（2026-12-12 案「次のおすすめ6案」の1）。12月と1月の最初の週だけ。押すとまとめの画面
-            NavigationLink {
-                YearRecapView(summary: summary, publicPhotos: themePhotos)
-            } label: {
+            YearRecapLink(summary: summary, publicPhotos: themePhotos) {
                 card(eyebrow: summary.eyebrow, eyebrowLabel: L("\(summary.year)年の旅", "Your \(summary.year) in travel"),
                      title: summary.cardTitle,
                      line: L("写真で1年をふり返る", "Look back on your year in photos"),
                      detail: summary.cardDetail,
                      backdrop: summary.best ?? summary.covers.first, inCarousel: inCarousel)
             }
-            .buttonStyle(.plain)
             .accessibilityIdentifier("home.yearRecap")
         case .inSeason(let spot, let season, let guide):
             NavigationLink {

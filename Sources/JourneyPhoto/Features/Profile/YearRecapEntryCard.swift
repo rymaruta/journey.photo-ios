@@ -50,6 +50,23 @@ struct YearRecapEntryCard: View {
     }
 }
 
+/// 1年のふり返りを開く入口（ホームの上の札）。見た目は呼ぶ側が渡し、画面は箱で積む（`PageBox`）。
+/// 遅れて作る並び（`LazyVStack` など）の中には置かない——行き先が登録されない
+struct YearRecapLink<Label: View>: View {
+    let summary: YearRecap.Summary
+    let publicPhotos: [Photo]
+    @ViewBuilder let label: () -> Label
+    @State private var opened: PageBox<YearRecapPage>?
+
+    private var pageInput: YearRecapPage.Input { .init(summary: summary, publicPhotos: publicPhotos) }
+
+    var body: some View {
+        Button { opened = .opening(YearRecapPage(), over: opened, with: pageInput) } label: { label() }
+            .buttonStyle(.plain)
+            .boxedDestination(item: $opened, input: pageInput)
+    }
+}
+
 /// 1年のふり返りの画面の箱の行き先（写真の配列を持つ画面を直に積まない・`PageBox`）
 struct YearRecapPage: BoxedPage {
     struct Input: Equatable {
