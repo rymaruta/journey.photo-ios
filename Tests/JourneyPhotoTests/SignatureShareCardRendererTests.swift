@@ -145,10 +145,11 @@ final class SignatureShareCardRendererTests: XCTestCase {
         let usual = bandPlan(credit("SONY ILCE-7M4", "FE 24-105mm F4 G OSS"), map: japan)
         XCTAssertEqual(usual.info.map(\.line.text), ["SONY ILCE-7M4", "FE 24-105mm F4 G OSS", "f/8  1/250s  ISO100"])
         XCTAssertTrue(usual.info.allSatisfy { !$0.line.truncated && $0.line.size >= 16 })
-        XCTAssertLessThanOrEqual(usual.info.last?.line.maxX ?? 9999, (usual.map?.minX ?? 0) - 28)
+        // 端ぴったりに置く形なので、足し算の丸めの分（1/1000 画素）だけ許す
+        XCTAssertLessThanOrEqual(usual.info.last?.line.maxX ?? 9999, (usual.map?.minX ?? 0) - 28 + 0.001)
         let long = bandPlan(credit("Hasselblad X2D II 100C Medium Format Camera", "Hasselblad XCD 35-100E f/2.8-4 Zoom Lens"))
         XCTAssertEqual(long.info.count, 1)
-        XCTAssertLessThanOrEqual(long.info[0].line.maxX, (long.map?.minX ?? 0) - 28)
+        XCTAssertLessThanOrEqual(long.info[0].line.maxX, (long.map?.minX ?? 0) - 28 + 0.001)
     }
 
     /// 本物の書体で: 決まった2行の撮影地は、地図があっても切れずに入る（行の中では折らない・2026-11-04 owner）

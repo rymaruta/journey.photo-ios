@@ -409,9 +409,13 @@ final class PhotoRendererExportTests: XCTestCase {
     /// 光の分布は絵から数えられ、灰色 50% は真ん中に山ができる。「おまかせ」も最後まで通る（2026-12-29）
     func testLightStatsAndAutoLook() throws {
         let gray = try makeJPEG(width: 1200, height: 800, colorSpaceName: CGColorSpace.sRGB, gray: true)
-        let stats = try XCTUnwrap(PhotoRenderer.lightStats(of: decode(gray)))
+        let image = try decode(gray)
+        let stats = try XCTUnwrap(PhotoRenderer.lightStats(of: image))
+        // `makeJPEG` の 0.5 は端末の素の RGB の値で、sRGB では 0.57。数え方は sRGB なので、その値と比べる
+        let srgb = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
+        let level = try XCTUnwrap(centerPixel(image, in: srgb).first)
         XCTAssertEqual(stats.count, 256 * 171)
-        XCTAssertEqual(stats.percentile(0.5), 0.5, accuracy: 0.02)
+        XCTAssertEqual(stats.percentile(0.5), level, accuracy: 0.02)
         let loaded = try XCTUnwrap(PhotoRenderer.load(data: gray, maxPixelSize: 800))
         let look = try XCTUnwrap(PhotoRenderer.shared.autoLook(for: loaded))
         XCTAssertEqual(look.temperature, 0, "灰色に色を付けない")

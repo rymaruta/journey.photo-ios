@@ -275,17 +275,21 @@ final class MagazineCardTests: XCTestCase {
         }
     }
 
-    /// 余白の地に重ねる黒: 暗い写真は 32% のまま、明るいほど濃く、60% まで。白い字が 5.5:1 になる所で止める
-    func testBackdropDimsUntilWhiteTextIsReadable() {
+    /// 余白の地に重ねる黒: 暗い写真は 32% のまま、明るいほど濃く、60% まで。白い字が 5.5:1、灰の数値が（影の分を足して）4.5:1 になる所で止める
+    func testBackdropDimsUntilTheTextIsReadable() {
         XCTAssertEqual(M.Backdrop.dim(brightest: 0), 0.32, accuracy: 0.0001)
         XCTAssertEqual(M.Backdrop.dim(brightest: 0.25), 0.32, accuracy: 0.0001)
-        XCTAssertEqual(M.Backdrop.dim(brightest: 1), 0.59, accuracy: 0.0001)
+        XCTAssertEqual(M.Backdrop.dim(brightest: 1), 0.60, accuracy: 0.0001)
         for step in 0...20 {
             let luminance = Double(step) / 20, dim = M.Backdrop.dim(brightest: luminance)
-            func contrast(_ alpha: Double) -> Double { M.contrast(ink: 1, background: M.darkened(luminance, by: alpha)) }
-            XCTAssertGreaterThanOrEqual(contrast(dim), 5.5, "\(luminance)")
+            func readable(_ alpha: Double) -> Bool {
+                let ground = M.darkened(luminance, by: alpha)
+                return M.contrast(ink: 1, background: ground) >= 5.5
+                    && M.contrast(ink: M.Ink.exif, background: M.darkened(ground, by: 0.10)) >= 4.5
+            }
+            XCTAssertTrue(readable(dim), "\(luminance)")
             // 1% 薄ければ届かない（必要な分より濃くしない）
-            if dim > 0.32 { XCTAssertLessThan(contrast(dim - 0.01), 5.5, "\(luminance)") }
+            if dim > 0.32 { XCTAssertFalse(readable(dim - 0.01), "\(luminance)") }
         }
     }
 

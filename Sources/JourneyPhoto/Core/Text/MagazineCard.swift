@@ -109,7 +109,7 @@ enum MagazineCard {
     }
 
     /// 余白の地（ぼかした写真）。覆う大きさの 1.15 倍。黒 32% を重ねて写真と分け、
-    /// 明るい写真では白い字が 5.5:1 になるまで 1% ずつ濃くする（60% まで）
+    /// 明るい写真では白い字が 5.5:1、撮影の数値の灰（いちばん暗い字）が 4.5:1 になるまで 1% ずつ濃くする（60% まで）
     enum Backdrop {
         static let overscan: CGFloat = 1.15
         static let dimRange: ClosedRange<Double> = 0.32...0.60
@@ -120,11 +120,15 @@ enum MagazineCard {
         static let sigmaFraction: CGFloat = 0.03
         static let workScale: CGFloat = 0.25
 
-        /// 重ねる黒の濃さ。`brightest` はぼかした写真のいちばん明るい所（相対輝度）。その上で白い字が 5.5:1 になるまで
+        /// 重ねる黒の濃さ。`brightest` はぼかした写真のいちばん明るい所（相対輝度）。その上で白い字が 5.5:1、
+        /// 灰の数値が影の分を足して 4.5:1 になるまで（2026-12-29: 白い字だけで決めていて、真っ白な写真で数値が 4.46:1 だった）
         static func dim(brightest: Double) -> Double {
             for percent in Int((dimRange.lowerBound * 100).rounded())..<Int((dimRange.upperBound * 100).rounded()) {
                 let alpha = Double(percent) / 100
-                if MagazineCard.contrast(ink: Ink.text, background: darkened(brightest, by: alpha)) >= headlineContrast { return alpha }
+                let ground = darkened(brightest, by: alpha)
+                if MagazineCard.contrast(ink: Ink.text, background: ground) >= headlineContrast,
+                   MagazineCard.contrast(ink: Ink.exif, background: darkened(ground, by: Shadow.cover(fontSize: 0)))
+                    >= ShareCardSafeArea.minimumTextContrast { return alpha }
             }
             return dimRange.upperBound
         }

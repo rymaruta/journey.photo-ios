@@ -69,14 +69,8 @@ struct PhotoEditFilmPanel: View {
     private var films: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: 8) {
-                    if canSave, opened == .own { saveTile }
-                    ForEach(opened.items(own: store.films)) { item in
-                        tile(item).id(item.id)
-                    }
-                    if canSave, opened == .own, store.films.isEmpty { emptyHint }
-                    if canSave, opened != .own { saveTile }
-                }
+                // 2026-12-29: 列と見本を1つの型にすると深さ 27（実機の上限の目安は 24）。ここで切る
+                filmList.viewTypeBoundary()
                 .padding(.horizontal, 14)
                 // 選んでいる輪（外へ 4pt）が切れないように
                 .padding(.vertical, 4)
@@ -94,6 +88,17 @@ struct PhotoEditFilmPanel: View {
             }
         }
         .dynamicTypeSize(...PhotoEditView.typeLimit)
+    }
+
+    private var filmList: some View {
+        HStack(alignment: .top, spacing: 8) {
+            if canSave, opened == .own { saveTile }
+            ForEach(opened.items(own: store.films)) { item in
+                tile(item).id(item.id)
+            }
+            if canSave, opened == .own, store.films.isEmpty { emptyHint }
+            if canSave, opened != .own { saveTile }
+        }
     }
 
     /// 開いている組の中の、選んであるもの
@@ -189,7 +194,8 @@ struct PhotoEditFilmPanel: View {
     static func typeSegments() -> [(name: String, type: Any.Type)] {
         typealias D = ViewTypeDepth
         return [("FilmPanel", Self.Body.self), ("FilmPanel.shelfRow", D.type { (v: Self) in v.shelfRow }),
-                ("FilmPanel.films", D.type { (v: Self) in v.films }), ("FilmTile", PhotoEditFilmTile.Body.self),
+                ("FilmPanel.films", D.type { (v: Self) in v.films }),
+                ("FilmPanel.filmList", D.type { (v: Self) in v.filmList }), ("FilmTile", PhotoEditFilmTile.Body.self),
                 ("FilmTile.face", D.type { (v: PhotoEditFilmTile) in v.face })]
     }
 }
