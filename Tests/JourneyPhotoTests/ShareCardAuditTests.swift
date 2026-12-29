@@ -306,11 +306,12 @@ final class ShareCardAuditTests: XCTestCase {
         return (m, fullData)
     }
 
-    /// 見出しとみなす字の大きさと、見出しの明暗の比の下限（2026-11-14 判断）。
-    /// 表紙の型の明朝の撮影地（112pt）が、白い写真の上で 4.67:1（run 1296）と下限 4.5 のすぐ上だった。
-    /// 主役の字は WCAG の AAA（7:1）までくっきりさせる
+    /// 見出しとみなす字の大きさと、見出しの明暗の比の下限。主役の字は WCAG の AAA（7:1）までくっきりさせる
     static let headlineFontSize: CGFloat = 48
-    static let minimumHeadlineContrast: Double = 7
+    static func minimumHeadlineContrast(_ style: R.Style) -> Double {
+        // 雑誌の題は、写真を暗くしすぎないよう 5.5:1（2026-12-29 owner 承認の寸法）。ほかの型は一色の地の上
+        style == .magazine ? MagazineCard.headlineContrast : 7
+    }
 
     static func percent(_ value: CGFloat) -> String { String(format: "%.2f%%", Double(value * 100)) }
 
@@ -385,7 +386,7 @@ final class ShareCardAuditTests: XCTestCase {
                     if m.minTextContrast < ShareCardSafeArea.minimumTextContrast {
                         failures.append("\(label): 字の明暗の比 \(String(format: "%.2f", m.minTextContrast))（\(m.minTextItem.prefix(16))）")
                     }
-                    if m.minHeadlineContrast < Self.minimumHeadlineContrast {
+                    if m.minHeadlineContrast < Self.minimumHeadlineContrast(style) {
                         failures.append("\(label): 見出しの明暗の比 \(String(format: "%.2f", m.minHeadlineContrast))（\(m.minHeadlineItem.prefix(16))）")
                     }
                     if m.minMapContrast < ShareCardSafeArea.minimumGraphicContrast {
