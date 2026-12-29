@@ -6275,7 +6275,8 @@ final class ScreenshotTests: JPUITestCase {
         join.tap()
         let leave = app.buttons["tripBook.leave"].firstMatch
         XCTAssertTrue(leave.waitForExistence(timeout: 10), "入れたあとに「入れるのをやめる」が出ない")
-        XCTAssertTrue(mine.waitForExistence(timeout: 5), "入れたあとに自分の写真が並ばない")
+        XCTAssertTrue(mine.waitForExistence(timeout: 5), "入れたあとに自分の写真が並ばない。出ている写真の名前: "
+                      + photos.allElementsBoundByIndex.map(\.label).joined(separator: " / "))
         Thread.sleep(forTimeInterval: 1)
         shoot(app, "66h-旅行プラン（みんなの一冊・入れたあと）")
         guard leave.exists else { return }
