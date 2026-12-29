@@ -412,6 +412,8 @@ struct StoriesRow: View {
             .accessibilityAction(named: SendSheetLayout.storyLabel) { showComposer = true }
             .overlay(alignment: .topLeading) {
                 Button {
+                    // 押しが届いたかを残す（2026-12-29。押しても作る画面が開かない回が試験で1回あった。原因は分かっていない）
+                    ExitTrail.mark("story.plus open=\(showComposer)")
                     showComposer = true
                 } label: {
                     // 2026-12-17 判断（札 #972）: 押せる枠（44）を右下へ `plusHitInset` ずらし、丸の絵は逆向きに戻す。
