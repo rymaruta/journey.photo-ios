@@ -25,8 +25,7 @@ final class PhotoEditScreenTests: XCTestCase {
 
     func testOnlyTheChosenFieldMoves() {
         var screen = PhotoEditScreen()
-        screen.adjustment = .temperature
-        screen.dragAdjustment(40)
+        screen.drag(.temperature, slider: 40)
         screen.endDrag()
         XCTAssertEqual(screen.current, PhotoRecipe(temperature: 0.4))
     }
@@ -35,8 +34,9 @@ final class PhotoEditScreenTests: XCTestCase {
         let recipe = PhotoRecipe(exposure: 0.5)
         XCTAssertTrue(Adjustment.exposure.isChanged(in: recipe))
         XCTAssertFalse(Adjustment.contrast.isChanged(in: recipe))
-        XCTAssertEqual(Adjustment.exposure.accessibilityLabel(changed: true), "露出、変えてあります")
-        XCTAssertEqual(Adjustment.exposure.accessibilityLabel(changed: false), "露出")
+        let item = PhotoEditScreen.Item.adjustment(.exposure)
+        XCTAssertEqual(item.accessibilityLabel(changed: true), "露出、変えてあります")
+        XCTAssertEqual(item.accessibilityLabel(changed: false), "露出")
         // つまみの表示で 0 に丸まる小ささは「変えていない」（点が付いたのに 0 と出さない）
         XCTAssertFalse(Adjustment.contrast.isChanged(in: PhotoRecipe(contrast: 0.004)))
     }
@@ -52,8 +52,7 @@ final class PhotoEditScreenTests: XCTestCase {
 
     func testDragIsOneStepWhenReleased() {
         var screen = PhotoEditScreen()
-        screen.adjustment = .contrast
-        for value in stride(from: 1.0, through: 60, by: 1) { screen.dragAdjustment(value) }
+        for value in stride(from: 1.0, through: 60, by: 1) { screen.drag(.contrast, slider: value) }
         screen.endDrag()
         XCTAssertEqual(screen.current.contrast, 0.6, accuracy: 1e-9)
         screen.undo()
@@ -64,21 +63,18 @@ final class PhotoEditScreenTests: XCTestCase {
 
     func testFinishedIncludesAnUnreleasedDrag() {
         var screen = PhotoEditScreen()
-        screen.tab = .adjust
-        screen.dragAdjustment(20)
+        screen.drag(.exposure, slider: 20)
         XCTAssertEqual(screen.finished.exposure, 0.4, accuracy: 1e-9)
     }
 
     func testResetAdjustmentIsOneUndoableStep() {
         var screen = PhotoEditScreen(original: PhotoRecipe(exposure: 1, contrast: 0.2))
-        screen.adjustment = .exposure
-        screen.resetAdjustment()
-        XCTAssertEqual(screen.current, PhotoRecipe(contrast: 0.2), "選んでいる項目だけ 0 に")
+        screen.reset(.exposure)
+        XCTAssertEqual(screen.current, PhotoRecipe(contrast: 0.2), "その項目だけ 0 に")
         screen.undo()
         XCTAssertEqual(screen.current.exposure, 1, accuracy: 1e-9)
         // 0 の項目で押しても手を増やさない
-        screen.adjustment = .shadows
-        screen.resetAdjustment()
+        screen.reset(.shadows)
         XCTAssertFalse(screen.canUndo)
     }
 
@@ -104,7 +100,7 @@ final class PhotoEditScreenTests: XCTestCase {
         var screen = PhotoEditScreen()
         screen.dragStrength(30)
         XCTAssertNil(screen.current.preset, "プリセットが無ければ何もしない")
-        screen.selectPreset("sumi")
+        screen.selectPreset("dusk")
         screen.dragStrength(45)
         screen.dragStrength(25)
         screen.endDrag()
@@ -115,44 +111,23 @@ final class PhotoEditScreenTests: XCTestCase {
 
     // MARK: - 長押しで比べる
 
-    private let t0 = Date(timeIntervalSince1970: 1_000)
-
-    /// 長押しと認めたら**元の写真（無編集）**を、指を離すまで出す（owner の Before/After）
-    func testLongPressShowsTheUneditedPhotoUntilReleased() {
+    /// 押している間は**元の写真（無編集）**を出し、離したら必ず戻す（owner の Before/After）。
+    /// 長押しと認めるまでの時間は、指を受ける部品（`PhotoEditTouchCatcher`）が `holdDelay` で測る
+    func testHoldingShowsTheUneditedPhotoUntilReleased() {
         var screen = PhotoEditScreen(original: PhotoRecipe(exposure: 0.2))
         screen.selectPreset("haze")
-        screen.press(.began(at: t0))
-        XCTAssertFalse(screen.showsBeforeLabel, "触れただけでは比べない")
-        screen.press(.tick(now: t0.addingTimeInterval(PhotoEditScreen.holdDelay)))
+        screen.press(.hold)
         XCTAssertTrue(screen.showsBeforeLabel)
         XCTAssertEqual(screen.displayed, .identity, "編集を始めたときの姿ではなく、元の写真")
         XCTAssertEqual(screen.current.preset?.id, "haze", "比べても編集は動かさない")
-        // 触れたまま時間がたっても（指が少し動いて began がまた来ても）出し続ける
-        screen.press(.began(at: t0.addingTimeInterval(2)))
-        screen.press(.tick(now: t0.addingTimeInterval(3)))
+        screen.press(.hold)
         XCTAssertTrue(screen.showsBeforeLabel, "離すまで出し続ける")
         screen.press(.ended)
         XCTAssertFalse(screen.showsBeforeLabel, "離したら必ず戻す")
         XCTAssertEqual(screen.displayed.preset?.id, "haze")
         XCTAssertTrue(screen.canUndo, "比べても履歴は動かない")
-    }
-
-    /// 時間の扱い: 認めるのは触れてから `holdDelay` たってから。離したあとに届いた古い時計・
-    /// 触れ直した直後に届いた前の時計では比べない
-    func testHoldDelayIsMeasuredFromTheCurrentTouch() {
-        var screen = PhotoEditScreen()
-        screen.press(.began(at: t0))
-        screen.press(.tick(now: t0.addingTimeInterval(PhotoEditScreen.holdDelay - 0.01)))
-        XCTAssertFalse(screen.showsBeforeLabel, "まだ短い")
-        screen.press(.ended)
-        screen.press(.tick(now: t0.addingTimeInterval(1)))
-        XCTAssertFalse(screen.showsBeforeLabel, "離したあとの時計で比べない")
-        // 素早く触れ直した: 前の指の時計（t0 + 0.25）が、新しい指（t0 + 0.2）の直後に届く
-        screen.press(.began(at: t0.addingTimeInterval(0.2)))
-        screen.press(.tick(now: t0.addingTimeInterval(PhotoEditScreen.holdDelay)))
-        XCTAssertFalse(screen.showsBeforeLabel, "新しい指からはまだ時間がたっていない")
-        screen.press(.tick(now: t0.addingTimeInterval(0.2 + PhotoEditScreen.holdDelay)))
-        XCTAssertTrue(screen.showsBeforeLabel)
+        XCTAssertGreaterThanOrEqual(PhotoEditScreen.holdDelay, 0.2, "ただのタップでちらつかない")
+        XCTAssertLessThanOrEqual(PhotoEditScreen.holdDelay, 0.5)
     }
 
     func testFailureAndShareMessages() {

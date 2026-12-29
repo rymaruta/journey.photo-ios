@@ -6,7 +6,7 @@ import SwiftUI
 /// 描く線は書き出しと同じ式（`PhotoColorLUT.evaluate`・なめらかで行き過ぎない曲線）。
 /// 読み上げでは点ごとに上下で動かせる（調整できる要素）
 ///
-/// 2026-12-16（デザインの頁28 案1）: 印の列の代わりに道具の段の中で開く。左上の「‹ トーンカーブ」で列に戻る。
+/// 2026-12-16（デザインの頁28 案1）: 行の列の代わりに道具の段の中で開く。左上の「‹ トーンカーブ」で列に戻る。
 /// 段の高さ（`PhotoEditView.panelHeight`）に収めるため、箱を 112 から 108 にした
 struct PhotoCurveEditor: View {
     @Binding var screen: PhotoEditScreen
@@ -25,8 +25,10 @@ struct PhotoCurveEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             ViewThatFits(in: .horizontal) {
-                topRow(compact: false)
-                topRow(compact: true)
+                topRow(compact: false).viewTypeBoundary()
+                topRow(compact: true).viewTypeBoundary()
+                // 幅 320 で大きい文字のとき（名前は長押しで大きく見せる）
+                topRow(compact: true).viewTypeBoundary().dynamicTypeSize(...DynamicTypeSize.xLarge)
             }
             .padding(.horizontal, 12)
             .dynamicTypeSize(...PhotoEditView.typeLimit)
@@ -37,7 +39,7 @@ struct PhotoCurveEditor: View {
                     curvePath(size)
                         .stroke(Self.lineColor(screen.curveChannel), lineWidth: 2)
                     ForEach(PhotoToneCurve.xs.indices, id: \.self) { index in
-                        handle(index, size: size)
+                        handle(index, size: size).viewTypeBoundary()
                     }
                 }
                 .coordinateSpace(.named(Self.space))
@@ -51,11 +53,11 @@ struct PhotoCurveEditor: View {
 
     // MARK: - 線の札
 
-    /// 「‹ トーンカーブ」、線の札（明るさ・赤・緑・青）、「直線に戻す」
-    private func topRow(compact: Bool) -> some View {
-        HStack(spacing: 4) {
-            PhotoEditBoardBack(title: PhotoEditScreen.Item.curve.label, compact: compact) {
-                screen.closeToolBoard()
+    /// 「‹ トーンカーブ」、線の札（明るさ・赤・緑・青）、「直線に戻す」。狭い画面では「‹」と「戻す」
+    func topRow(compact: Bool) -> some View {
+        HStack(spacing: compact ? 2 : 4) {
+            PhotoEditBoardBack(title: PhotoEditScreen.Board.curve.label, compact: compact) {
+                screen.closeBoard()
             }
             ForEach(PhotoCurves.Channel.allCases) { channel in
                 PhotoEditBoardChip(label: channel.label,
@@ -67,7 +69,7 @@ struct PhotoCurveEditor: View {
                 }
             }
             Spacer(minLength: 0)
-            PhotoEditResetButton(enabled: !screen.curve.isIdentity, title: L("直線に戻す", "Reset"),
+            PhotoEditResetButton(enabled: !screen.curve.isIdentity, title: compact ? L("戻す", "Reset") : L("直線に戻す", "Reset"),
                                  accessibilityLabel: L("\(screen.curveChannel.label)の線を直線に戻す",
                                                        "Reset the \(screen.curveChannel.label) curve")) {
                 screen.resetCurve()
@@ -125,7 +127,7 @@ struct PhotoCurveEditor: View {
 
     // MARK: - 点
 
-    private func handle(_ index: Int, size: CGSize) -> some View {
+    func handle(_ index: Int, size: CGSize) -> some View {
         let x = PhotoToneCurve.xs[index]
         let y = screen.curve.ys[index]
         let point = CGPoint(x: size.width * CGFloat(x), y: size.height * CGFloat(1 - y))

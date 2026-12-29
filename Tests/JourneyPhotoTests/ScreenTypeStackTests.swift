@@ -76,7 +76,8 @@ final class ScreenTypeStackTests: XCTestCase {
          ("CloseFriendsView", CloseFriendsView.typeSegments()),
          ("StoryAudienceSheet", StoryAudienceSheet.typeSegments()),
          ("TripDraftReviewView", TripDraftReviewView.typeSegments()),
-         ("TripPostedView", TripPostedView.typeSegments())]
+         ("TripPostedView", TripPostedView.typeSegments()),
+         ("PhotoEditView", PhotoEditView.typeSegments())]
     }
 
     /// 関数の型の名前か。`<` の前（いちばん外の型）に引数の括弧がある（`@MainActor (Bool) -> …`）
@@ -125,9 +126,9 @@ final class ScreenTypeStackTests: XCTestCase {
                      "AlbumsView": "Albums/AlbumsView", "OwnAlbumView": "Albums/OwnAlbumView",
                      "AlbumPhotosContent": "Albums/AlbumPhotosContent", "DailyQuizView": "Gallery/DailyQuizView",
                      "DraftsView": "Drafts/DraftsView", "CloseFriendsView": "Social/CloseFriendsView",
-                     "StoryAudienceSheet": "Stories/StoryAudienceSheet",
+                     "StoryAudienceSheet": "Stories/StoryAudienceSheet", "PhotoEditView": "Upload/PhotoEditView",
                      "TripDraftReviewView": "Trips/TripDraftReviewView", "TripPostedView": "Trips/TripPostedView"]
-        // ホームに直に並ぶ部品、読み込み中の骨組み、確認コードの欄（札 #1074）。並びの名前は「型.部品」
+        // ホームに直に並ぶ部品、読み込み中の骨組み、確認コードの欄（札 #1074）、写真の編集の部品。並びの名前は「型.部品」
         let homeParts = ["Gallery/DiscoverFeedView": ["HomeSideSwitch", "DiscoverFeedView"], "Gallery/HomeMosaic": ["HomeFeedTile", "HomeTileLikeButton"],
                          "Gallery/HomeNearbyWishCard": ["HomeNearbyWishCard"], "Gallery/HomePlanEntryCard": ["HomePlanEntryCard"],
                          "Gallery/HomeSignUpBenefitsView": ["HomeSignUpBenefitsView"], "Gallery/HomeSpotShelfView": ["HomeSpotShelfView"],
@@ -136,8 +137,13 @@ final class ScreenTypeStackTests: XCTestCase {
                          "Gallery/TopCardFace": ["TopCardFace"], "Gallery/TopCardSideRow": ["TopCardSideRow"], "Gallery/WeeklyThemeCard": ["WeeklyThemeCard"],
                          "Stories/StoriesRow": ["StoriesRow"], "Common/ErrorBanner": ["JPLoadingState", "JPStateBand"], "Common/PhotoGrid": ["PhotoTile"],
                          "Common/RemoteImage": ["RemoteImage"], "Common/DownsampledRemoteImage": ["ImageRetryButton"],
-                         "Auth/VerificationCodeField": ["VerificationCodeField"]]
-        let partNames = (GalleryView.typeSegments() + SignInView.typeSegments()).map { $0.name.split(separator: ".").map(String.init) }
+                         "Auth/VerificationCodeField": ["VerificationCodeField"],
+                         // 写真の編集（2026-12-29 に部品をファイルごとに分けた）
+                         "Upload/PhotoEditPhotoArea": ["PhotoArea"], "Upload/PhotoCropOverlay": ["CropOverlay"],
+                         "Upload/PhotoEditMiddleRow": ["MiddleRow", "ModeSwitch"], "Upload/PhotoEditFilmPanel": ["FilmPanel", "FilmTile"],
+                         "Upload/PhotoEditPanels": ["ToolPanel", "MixerBoard", "SimpleLightPanel", "CropPanel"],
+                         "Upload/PhotoCurveEditor": ["CurveEditor"], "Upload/PhotoEditSliderRow": ["SliderRow"]]
+        let partNames = (GalleryView.typeSegments() + SignInView.typeSegments() + PhotoEditView.typeSegments()).map { $0.name.split(separator: ".").map(String.init) }
         var targets = homeParts.map { path, types in
             (name: path, path: path, listed: Set(partNames.filter { $0.count == 2 && types.contains($0[0]) }.map { $0[1] }))
         }

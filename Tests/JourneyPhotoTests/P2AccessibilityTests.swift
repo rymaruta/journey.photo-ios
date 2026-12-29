@@ -35,9 +35,8 @@ final class P2AccessibilityTests: XCTestCase {
     /// 🔴 **操作で編集前を出したまま編集したら、編集後に戻す**（写真が動かず「効かない」と取り違える）
     func testEditingEndsTheActionComparison() async {
         var screen = PhotoEditScreen()
-        screen.tab = .adjust
         screen.toggleCompare()
-        screen.dragAdjustment(30)
+        screen.drag(.exposure, slider: 30)
         XCTAssertFalse(screen.showsBeforeLabel, "つまみを動かしても編集前のまま")
         screen.endDrag()
 
@@ -58,41 +57,41 @@ final class P2AccessibilityTests: XCTestCase {
         screen.redo()
         XCTAssertFalse(screen.showsBeforeLabel, "やり直しても編集前のまま")
 
-        screen.adjustment = .exposure
-        screen.dragAdjustment(20)
+        screen.drag(.exposure, slider: 20)
         screen.endDrag()
         screen.toggleCompare()
-        screen.resetAdjustment()
+        screen.reset(.exposure)
         XCTAssertFalse(screen.showsBeforeLabel, "0に戻しても編集前のまま")
     }
 
     /// 指の長押しは今までどおり: 長押しの最中に（二本指で）つまみを動かしても、離すまで編集前
     func testLongPressIsUnchangedByTheAction() async {
         var screen = PhotoEditScreen()
-        let t0 = Date(timeIntervalSince1970: 1000)
-        screen.press(.began(at: t0))
-        screen.press(.tick(now: t0.addingTimeInterval(PhotoEditScreen.holdDelay)))
+        screen.press(.hold)
         XCTAssertTrue(screen.showsBeforeLabel)
-        screen.dragAdjustment(10)
+        screen.drag(.exposure, slider: 10)
         XCTAssertTrue(screen.showsBeforeLabel, "長押しの比べまで編集で止まった")
         screen.press(.ended)
         XCTAssertFalse(screen.showsBeforeLabel)
 
         // 操作で出したあと指で触れて離しても、編集前は残らない
         screen.toggleCompare()
-        screen.press(.began(at: t0.addingTimeInterval(5)))
+        screen.press(.hold)
         screen.press(.ended)
         XCTAssertFalse(screen.showsBeforeLabel)
         XCTAssertFalse(screen.comparingByAction)
     }
 
-    /// 写真に読み上げの操作が付いている。指の長押し（距離 0 の DragGesture）はそのまま
+    /// 写真に読み上げの操作が付いている（切り替えたことを読み上げる）
     func testPhotoHasTheAccessibilityAction() async throws {
-        let view = try AppSources.code("Sources/JourneyPhoto/Features/Upload/PhotoEditView.swift")
-        XCTAssertTrue(view.contains(".accessibilityAction(named: screen.compareActionName) {\n                screen.toggleCompare()"),
+        let view = try AppSources.code("Sources/JourneyPhoto/Features/Upload/PhotoEditPhotoArea.swift")
+        XCTAssertTrue(view.contains(".accessibilityAction(named: screen.compareActionName) { PhotoEditView.toggleCompare(&screen) }"),
                       "写真に読み上げの操作が無い")
-        XCTAssertTrue(view.contains("UIAccessibility.post(notification: .announcement, argument: screen.compareAnnouncement)"))
-        XCTAssertTrue(view.contains("DragGesture(minimumDistance: 0)"), "指の長押しの作りが変わった")
+        var screen = PhotoEditScreen()
+        PhotoEditView.toggleCompare(&screen)
+        XCTAssertTrue(screen.showsBeforeLabel)
+        PhotoEditView.toggleCompare(&screen)
+        XCTAssertFalse(screen.showsBeforeLabel)
     }
 
     // MARK: - 2. タグとカテゴリの札の当たり
@@ -149,16 +148,15 @@ final class P2AccessibilityTests: XCTestCase {
 
     /// 🔴 **写真の編集画面の字は文字の大きさの設定に付いてくる**（`.system(size:)` の固定を残さない）
     func testPhotoEditTextFollowsDynamicType() async throws {
-        let code = try AppSources.code("Sources/JourneyPhoto/Features/Upload/PhotoEditView.swift")
-        let fixed = code.components(separatedBy: "\n").enumerated()
-            .filter { $0.element.contains(".system(size:") }
-            .map { "\($0.offset + 1)行" }
-        XCTAssertTrue(fixed.isEmpty, "固定の大きさの字が残っている: " + fixed.joined(separator: ", "))
+        let fixed = try AppSources.swiftFiles().filter { $0.name.hasPrefix("PhotoEdit") || $0.name == "PhotoCurveEditor.swift" }
+        XCTAssertGreaterThan(fixed.count, 6, "前提: 編集画面のファイルを読めていない")
+        for file in fixed { XCTAssertFalse(AppSources.droppingCommentLines(file.text).contains(".system(size:"), "\(file.name) に固定の大きさの字が残っている") }
+        let code = fixed.first { $0.name.hasSuffix("PhotoEditView.swift") }?.text ?? ""
         XCTAssertTrue(code.contains(".dynamicTypeSize(...Self.typeLimit)"), "大きすぎる段で写真を押しつぶす")
         XCTAssertTrue(code.contains(".frame(minHeight: Self.panelHeight, alignment: .top)"),
                       "道具の段が固定の高さのままで、大きな字がはみ出す")
         XCTAssertGreaterThanOrEqual(PhotoEditView.typeLimit, .xxLarge, "上限が小さすぎる")
-        XCTAssertEqual(PhotoEditView.panelHeight, 160)
+        XCTAssertEqual(PhotoEditView.panelHeight, 172)
     }
 
     /// 🔴 **入力欄の縁は `outline`（部品の縁の 3:1）。** 白 12%（`border`）は黒の上で 1.27 で、欄が見えない

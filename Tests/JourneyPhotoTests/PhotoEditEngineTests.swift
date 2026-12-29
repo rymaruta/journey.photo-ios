@@ -82,13 +82,12 @@ final class PhotoRecipeTests: XCTestCase {
 
 final class PhotoPresetsTests: XCTestCase {
 
-    func testThereAreSixToEightPresetsWithUniqueIds() {
-        XCTAssertTrue((6...8).contains(PhotoPresets.all.count))
+    func testPresetsHaveUniqueIdsAndNames() {
         XCTAssertEqual(Set(PhotoPresets.all.map(\.id)).count, PhotoPresets.all.count)
         for preset in PhotoPresets.all {
             XCTAssertFalse(preset.nameJa.isEmpty)
             XCTAssertFalse(preset.nameEn.isEmpty)
-            XCTAssertNotEqual(preset.adjustments, .identity, "\(preset.id) は何かを変える")
+            XCTAssertFalse(preset.look.isIdentity, "\(preset.id) は何かを変える")
         }
     }
 
@@ -111,12 +110,12 @@ final class PhotoPresetsTests: XCTestCase {
     func testStrengthOneIsTheDefinition() {
         for preset in PhotoPresets.all {
             let resolved = PhotoRecipePlan.resolve(PhotoRecipe(preset: .init(id: preset.id, strength: 1)))
-            XCTAssertEqual(resolved, preset.adjustments, preset.id)
+            XCTAssertEqual(resolved, preset.look, preset.id)
         }
     }
 
     func testStrengthInterpolatesLinearly() {
-        let dusk = PhotoPresets.preset(id: "dusk")!.adjustments
+        let dusk = PhotoPresets.preset(id: "dusk")!.look
         let half = PhotoRecipePlan.resolve(PhotoRecipe(preset: .init(id: "dusk", strength: 0.5)))
         XCTAssertEqual(half.temperature, dusk.temperature / 2, accuracy: 1e-9)
         XCTAssertEqual(half.highlights, dusk.highlights / 2, accuracy: 1e-9)

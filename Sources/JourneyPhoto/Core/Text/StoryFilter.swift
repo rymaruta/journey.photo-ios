@@ -7,7 +7,7 @@ import Foundation
 /// ストーリーだけの3つ（鮮やか・しっとり・白黒）を、つまみの値（`PhotoRecipe` の項目）の組で足す。
 /// 強さ（0…1）は無変更との線形補間（`PhotoRecipe` のつまみ・プリセットの強さの両方をかける）。
 ///
-/// **`PhotoPresets.all` は変えない**（写真の編集画面が 6〜8 個を前提にしている・テスト）。
+/// 写真の編集のフィルムを増やしても、ここの並びは増えない（使い回すのは最初の8つだけ・2026-12-29）。
 /// 画面（`StoryFilterPanel`）・書き出し（`TextOverlayRenderer.burn`）・下書きは、ここの1か所から決める。
 struct StoryFilter: Identifiable, Equatable {
 

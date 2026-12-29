@@ -42,6 +42,7 @@ final class TabSwitchUnifyTests: XCTestCase {
         // 札だけ（中身は横にめくらない——地図を横に動かす・フィルムの列とつまみを横に動かす）
         let barOnly: [(String, String)] = [
             ("Features/Upload/PhotoEditView.swift", "ProfileTabBar(tabs: PhotoEditScreen.Tab.allCases, selection: $screen.tab, movesContent: false)"),
+            ("Features/Upload/PhotoEditView.swift", "ProfileTabBar(tabs: PhotoEditScreen.SimpleTab.allCases, selection: $screen.simpleTab, movesContent: false)"),
         ]
         for (path, call) in paged + barOnly {
             let text = try source(path)
