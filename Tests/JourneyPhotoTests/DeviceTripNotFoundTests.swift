@@ -22,10 +22,14 @@ final class DeviceTripNotFoundTests: XCTestCase {
         let cases: [(name: String, shots: [LibraryShot], reason: DeviceTripNotFound)] = [
             ("写真が無い", [], .noPhotos),
             ("位置がどれにも無い", shots("n", 30, nil), .noPlaces),
+            ("写真が4枚で、4枚とも位置がある", shots("h", 4, home), .noPlaces),
             ("位置があるのは4枚だけ", shots("n", 30, nil) + shots("k", 4, kyoto), .noPlaces),
             ("家の近くだけ", shots("h", 40, home), .fewAway),
             ("遠くは4枚だけ", shots("h", 40, home) + shots("k", 4, every: 1, kyoto), .fewAway),
             ("遠くは6枚あるが、10日おきに1枚ずつ", shots("h", 60, home) + shots("k", 6, every: 240, kyoto), .unknown),
+            ("位置があるのは旅先の3日だけ（旅先が家に見える）", shots("k", 20, every: 3, kyoto) + shots("n", 30, nil), .unknown),
+            ("家が13日しか無い", shots("h", 13, home), .unknown),
+            ("家が14日ある", shots("h", 14, home), .fewAway),
         ]
         for item in cases {
             XCTAssertTrue(DeviceTrips.found(in: item.shots).isEmpty, "\(item.name): 旅がある例になっている")
@@ -44,6 +48,7 @@ final class DeviceTripNotFoundTests: XCTestCase {
         XCTAssertNil(DeviceTripNotFound.unknown.why, "分からない理由を言い切った")
         let whys = [DeviceTripNotFound.limited, .noPhotos, .noPlaces, .fewAway].compactMap(\.why)
         XCTAssertEqual(Set(whys).count, 4)
+        for why in whys { XCTAssertFalse(why.contains("ほとんど"), "割合は見ていない（4枚とも位置がある人にも出る）: \(why)") }
         XCTAssertEqual(DeviceTripNotFound.unknown.message, DeviceTripNotFound.unknown.how)
         XCTAssertTrue(DeviceTripNotFound.fewAway.message.hasPrefix(DeviceTripNotFound.fewAway.why ?? "-"))
     }
@@ -54,12 +59,13 @@ final class DeviceTripNotFoundTests: XCTestCase {
     private final class Access { var status: PHAuthorizationStatus = .authorized }
 
     @MainActor
-    private func makeStore(_ source: FakeTripSource, _ access: Access) throws -> DeviceTripShelfStore {
+    private func makeStore(_ source: FakeTripSource, _ access: Access, url: URL? = nil,
+                           priority: TaskPriority = .background) throws -> DeviceTripShelfStore {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "DeviceTripNotFoundTests-\(UUID().uuidString)"))
         let now = base.addingTimeInterval(86_400)
-        return DeviceTripShelfStore(defaults: defaults, url: nil, source: source, status: { access.status },
+        return DeviceTripShelfStore(defaults: defaults, url: url, source: source, status: { access.status },
                                     place: { _ in (nil, nil) }, pauseNanos: 0, lookupPauseNanos: 0, now: { now },
-                                    observesLibrary: false, signedIn: true)
+                                    observesLibrary: false, signedIn: true, runPriority: priority)
     }
 
     private func items(_ shots: [LibraryShot]) -> [DeviceTripSummary] { shots.map { DeviceTripSummary(shot: $0, isSkipped: false) } }
@@ -107,5 +113,114 @@ final class DeviceTripNotFoundTests: XCTestCase {
         XCTAssertNil(store.notFound)
         XCTAssertNil(store.emptyReason, "許可を外したのに、前の答えが残った")
         XCTAssertFalse(MyPageEmptyPosts.offersTrips(store))
+    }
+
+    // MARK: - まだ見ていない写真があるとき
+
+    /// 旅のある、前に読んだ写真より古い写真
+    private var olderTrip: [DeviceTripSummary] {
+        items(shots("h", 40, home) + (0..<6).map { LibraryShot(id: "k\($0)", date: base.addingTimeInterval(-500 * 3600 + 3600 * Double($0)),
+                                                               lat: kyoto.lat, lng: kyoto.lng) })
+    }
+
+    /// 🔴 一部だけの許可で選び足した直後に「すべての写真」へ替えた: 10分を待たずに、残りの写真を読む。
+    /// 読むまでは、一部の写真から出した答えを言わない。アプリが起動し直しても同じ
+    @MainActor
+    func testWideningTheAccessReadsTheRestAtOnce() async throws {
+        for relaunches in [false, true] {
+            let url = FileManager.default.temporaryDirectory
+                .appendingPathComponent("DeviceTripNotFoundTests-\(UUID().uuidString)").appendingPathComponent("index.json")
+            defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+            let access = Access()
+            access.status = .limited
+            let source = FakeTripSource(items(shots("n", 3, nil)))
+            var store = try makeStore(source, access, url: url)
+            store.startIfAllowed()
+            await store.waitUntilIdle()
+            source.items = items(shots("n", 4, nil))
+            store.photosPicked()
+            await store.waitUntilIdle()
+            XCTAssertEqual(store.shots.count, 4, "前提: 選び足した写真を突き合わせた")
+            XCTAssertEqual(store.notFound, .limited)
+
+            access.status = .authorized
+            source.items += olderTrip
+            if relaunches { store = try makeStore(source, access, url: url) }
+            store.refreshStatus()
+            XCTAssertNil(store.notFound, "一部の写真から出した答えを、すべての写真の理由として言った")
+            store.setActive(true)
+            await store.waitUntilIdle()
+            XCTAssertEqual(store.trips.count, 1, "許可を広げたのに、残りの写真を読んでいない（起動し直し: \(relaunches)）")
+            XCTAssertNil(store.notFound)
+
+            // 読み終えたら、前面に戻るたびには読まない
+            let runs = store.runsStarted
+            store.setActive(true)
+            XCTAssertEqual(store.runsStarted, runs)
+        }
+    }
+
+    /// 読んでいる間に許可が広がったら、終わったあとにもう1回読む
+    @MainActor
+    func testWideningDuringAReadReadsAgain() async throws {
+        let access = Access()
+        access.status = .limited
+        let source = FakeTripSource(items(shots("n", 3, nil)))
+        let gate = FetchGate()
+        source.gate = gate
+        let store = try makeStore(source, access, priority: .userInitiated)
+        store.startIfAllowed()
+        await gate.waitForWaiting(1)
+        access.status = .authorized
+        store.setActive(true)
+        await gate.open()
+        await store.waitUntilIdle()
+        XCTAssertEqual(store.notFound, .noPlaces, "一部だけの許可で読んだ答えのまま止まった")
+    }
+
+    /// 10分の制限で突き合わせを飛ばし、まだ読んでいない写真が残っている回は、理由を決めない。写真を消しただけなら言う
+    @MainActor
+    func testUnreadPhotosKeepTheReasonOpen() async throws {
+        let source = FakeTripSource(items(shots("n", 3, nil)))
+        let store = try makeStore(source, Access())
+        store.startIfAllowed()
+        await store.waitUntilIdle()
+        source.items = items(shots("n", 4, nil))
+        store.startIfAllowed()      // 数が違うので突き合わせる（ここから10分は突き合わせない）
+        await store.waitUntilIdle()
+        XCTAssertEqual(store.notFound, .noPlaces)
+
+        source.items.removeLast()
+        store.startIfAllowed()
+        await store.waitUntilIdle()
+        XCTAssertEqual(store.notFound, .noPlaces, "写真を1枚消しただけで、理由が消えた")
+
+        source.items += olderTrip
+        store.startIfAllowed()
+        await store.waitUntilIdle()
+        XCTAssertTrue(store.trips.isEmpty, "前提: 突き合わせを飛ばした")
+        XCTAssertNil(store.notFound, "まだ読んでいない写真があるのに、理由を言い切った")
+    }
+
+    /// 選び足した写真を見ている間は、前の「見つかりませんでした」を残さない
+    @MainActor
+    func testPickedPhotosClearTheOldAnswerWhileReading() async throws {
+        let access = Access()
+        access.status = .limited
+        let source = FakeTripSource(items(shots("n", 3, nil)))
+        let store = try makeStore(source, access, priority: .userInitiated)
+        store.startIfAllowed()
+        await store.waitUntilIdle()
+        XCTAssertEqual(store.notFound, .limited)
+        let gate = FetchGate()
+        source.gate = gate
+        source.items = items(shots("n", 4, nil))
+        store.photosPicked()
+        await gate.waitForWaiting(1)
+        XCTAssertTrue(store.isScanning, "前提: 読んでいる途中")
+        XCTAssertNil(store.notFound, "足した写真を見る前に、無かったと言った")
+        await gate.open()
+        await store.waitUntilIdle()
+        XCTAssertEqual(store.notFound, .limited, "読み終えたのに、答えが戻らない")
     }
 }

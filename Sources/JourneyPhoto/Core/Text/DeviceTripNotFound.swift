@@ -11,17 +11,19 @@ enum DeviceTripNotFound: Equatable, Sendable {
     case noPhotos
     /// 位置のある写真が、旅に要る枚数に届かない
     case noPlaces
-    /// 位置はあるが、家から離れた写真が、旅に要る枚数に届かない
+    /// 家は確かで、家から離れた写真が、旅に要る枚数に届かない
     case fewAway
-    /// 遠くの写真は足りている（ばらばらの日に数枚ずつ、長すぎるまとまり、など）
+    /// 理由を言い切れない。遠くの写真は足りている（ばらばらの日に数枚ずつ、長すぎるまとまり、など）か、家が確かでない
     case unknown
 
     /// 旅が0件だった写真から理由を決める（数え方は `LibraryTrips.find` と同じ値を使う）。最大5万枚を見るので、主の糸の外で呼ぶ
     static func reason(in shots: [LibraryShot]) -> DeviceTripNotFound {
         guard !shots.isEmpty else { return .noPhotos }
         let places = shots.compactMap(\.coords)
-        guard places.count >= LibraryTrips.minShots, let home = LibraryTrips.home(of: shots)?.center else { return .noPlaces }
-        let away = places.lazy.filter { TravelDistance.kilometers(from: home, to: $0) >= LibraryTrips.awayKm }
+        guard places.count >= LibraryTrips.minShots, let home = LibraryTrips.home(of: shots) else { return .noPlaces }
+        // 位置のある写真が旅先の数日分しか無いと、旅先が家に見える。その回は「家から離れた写真が足りない」と言わない
+        guard home.isSure, home.days >= LibraryTrips.sureHomeDays else { return .unknown }
+        let away = places.lazy.filter { TravelDistance.kilometers(from: home.center, to: $0) >= LibraryTrips.awayKm }
         return away.prefix(LibraryTrips.minShots).count < LibraryTrips.minShots ? .fewAway : .unknown
     }
 
@@ -47,9 +49,11 @@ enum DeviceTripNotFound: Equatable, Sendable {
             return L("この\(DeviceTrips.lookbackYears)年に撮った写真がありませんでした。",
                      "There were no photos from the last \(DeviceTrips.lookbackYears) years.")
         case .noPlaces:
-            return L("撮った場所の記録がある写真が、ほとんどありませんでした。", "Very few of your photos have a location.")
+            return L("撮った場所の記録がある写真が、旅を見つけるには足りませんでした。",
+                     "There weren't enough photos with a location to find a trip.")
         case .fewAway:
-            return L("家から離れた場所で撮った写真が、ほとんどありませんでした。", "Very few of your photos were taken away from home.")
+            return L("家から離れた場所で撮った写真が、旅を見つけるには足りませんでした。",
+                     "There weren't enough photos taken away from home to find a trip.")
         case .unknown:
             return nil
         }

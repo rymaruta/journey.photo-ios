@@ -125,6 +125,9 @@ enum DeviceTrips {
         var failedAt: [String: Date] = [:]
         /// 前に識別子で突き合わせた時刻（`maySweep`）。前の版の置き場には無い（nil で読める）
         var lastSweep: Date?
+        /// 「すべての写真」の許可で読み終え、写真の数も突き合わせたか。一部だけの許可で読んだ要約と、前の版の置き場は nil
+        /// ——許可を広げたあとの最初の読みで、10分を待たずに突き合わせる（2026-12-29）
+        var readsAll: Bool?
     }
 
     // MARK: - 読む段
@@ -159,6 +162,11 @@ enum DeviceTrips {
         let kept = index.shots.lazy.filter { $0.date >= since }.count
         let skipped = index.skipped.lazy.filter { $0.date >= since }.count
         return min(libraryCount, maxShots + skipped) != kept + skipped
+    }
+
+    /// 要約より多くの写真がライブラリにあるか（突き合わせを飛ばした回は、まだ読んでいない写真が残る）
+    static func hasUnread(_ index: Index, libraryCount: Int) -> Bool {
+        min(libraryCount, maxShots + index.skipped.count) > index.shots.count + index.skipped.count
     }
 
     /// 新しく読んだ写真を足す。**同じ識別子は新しく読んだ方**、`since` より古いものは落とし、
