@@ -130,6 +130,17 @@ final class UploadPostSuggestTests: XCTestCase {
         XCTAssertEqual(model.postSuggestInput(for: photo).spotName, "兼六園")
     }
 
+    /// 季節を決める緯度: 結んだ観光スポット、選んだ地名の順。どちらも無ければ分からない
+    func testLatitudeComesFromTheNamedPlace() {
+        let model = model()
+        var photo = pending(location: "シドニー")
+        XCTAssertNil(model.postSuggestInput(for: photo).latitude)
+        photo.pickedCoords = Photo.Coords(lat: 35, lng: 135)
+        XCTAssertEqual(model.postSuggestInput(for: photo).latitude, 35)
+        photo.pickedSpot = UploadSpotTarget(spotId: "sydney", name: "シドニー", coords: Photo.Coords(lat: -33.9, lng: 151))
+        XCTAssertEqual(model.postSuggestInput(for: photo).latitude, -33.9)
+    }
+
     /// 候補の札が出た・消えたときに打っている欄へ送るか（#607 と同じ。下の札だけなら送らない）
     func testScrollOnlyWhenCandidatesAboveFocusedFieldChange() async {
         let a = UUID(), b = UUID()

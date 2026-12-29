@@ -199,6 +199,7 @@ enum StoryCameraRules {
     ///   止めるのは次のタップか 60 秒の上限）
     /// - 録画を始めている途中（マイクの用意・始める処理の間）と、始めて `stopGuardSeconds` より前のタップは**受けない**
     ///   （2026-11-11 判断・二度押しで始まってすぐ止まる／始めている途中に写真を撮って閉じる、を防ぐ）
+    /// - 撮った写真が届くのを待つ間（`takingPhoto`）も受けない（始めた録画は、写真が届いて画面が閉じると捨てられる）
     enum PressIntent: Equatable {
         case perform(ShutterAction)
         case startCountdown(then: ShutterAction)
@@ -207,9 +208,9 @@ enum StoryCameraRules {
     }
 
     static func pressIntent(mode: Mode, isRecording: Bool, recordedSeconds: Double, starting: Bool,
-                            timer: TimerOption, counting: Bool) -> PressIntent {
+                            timer: TimerOption, counting: Bool, takingPhoto: Bool = false) -> PressIntent {
         if counting { return .cancelCountdown }
-        if starting { return .ignore }
+        if starting || takingPhoto { return .ignore }
         if isRecording {
             return acceptsStopTap(recordedSeconds: recordedSeconds) ? .perform(.stopRecording) : .ignore
         }
@@ -218,9 +219,10 @@ enum StoryCameraRules {
     }
 
     /// 押し続けて動画にするか。**タイマーが入っているとき・数えている間は長押しを動画にしない**
-    /// （押して離すだけで数え始める。長押しの動画と取り違えない）
-    static func holdAction(isRecording: Bool, timer: TimerOption, counting: Bool) -> ShutterAction? {
-        guard !counting, !timer.isActive else { return nil }
+    /// （押して離すだけで数え始める。長押しの動画と取り違えない）。撮った写真が届くのを待つ間も始めない
+    static func holdAction(isRecording: Bool, timer: TimerOption, counting: Bool,
+                           takingPhoto: Bool = false) -> ShutterAction? {
+        guard !counting, !timer.isActive, !takingPhoto else { return nil }
         return holdAction(isRecording: isRecording)
     }
 

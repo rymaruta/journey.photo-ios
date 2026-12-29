@@ -1065,8 +1065,10 @@ final class UploadViewModel: ObservableObject {
         input.place = item.location
         // 結んだ観光スポット: 本人が候補から選んだもの、なければ自動で結ぶ札がオンのもの
         var spotId: String?
+        var spotCoords: Photo.Coords?
         if let picked = item.pickedSpot {
             input.spotName = picked.name
+            spotCoords = picked.coords
             spotId = picked.spotId
         } else if let row = autoSpotRow(for: item), row.on {
             input.spotName = row.name
@@ -1075,7 +1077,10 @@ final class UploadViewModel: ObservableObject {
         if let spotId, let spot = spotIndexForSubmit.first(where: { $0.spotId == spotId }) {
             input.spotSeasons = spot.seasonKinds?.value ?? spot.seasonalGuide?.value.map(\.season) ?? []
             input.spotTimes = spot.timeKinds?.value ?? spot.timeOfDayGuide?.value.map(\.time) ?? []
+            spotCoords = spotCoords ?? spot.coords
         }
+        // 題に名前の出る場所の季節にする: 結んだ観光スポット、選んだ地名、写真の位置の順
+        input.latitude = (spotCoords ?? item.pickedCoords ?? item.prepared.coords)?.lat
         input.takenOn = item.prepared.takenOn
         input.takenHour = PostSuggest.hour(fromExif: item.prepared.exif?.dateTimeOriginal)
         input.labels = postSuggestLabels[item.id]?.labels ?? []

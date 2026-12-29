@@ -372,10 +372,15 @@ struct StoryCameraContent: View {
                 .jpGlass(in: Circle())
         }
         .buttonStyle(.plain)
-        .disabled(!StoryCameraRules.allowsModeAndFlip(isRecording: camera.isRecording, counting: countdown != nil,
-                                                      takingPhoto: camera.isTakingPhoto))
+        .disabled(!allowsModeAndFlip)
         .accessibilityLabel(L("前後のカメラを切り替える", "Switch camera"))
         .accessibilityIdentifier("story.camera.flip")
+    }
+
+    /// いまモードと前後のカメラを替えてよいか
+    private var allowsModeAndFlip: Bool {
+        StoryCameraRules.allowsModeAndFlip(isRecording: camera.isRecording, counting: countdown != nil,
+                                           takingPhoto: camera.isTakingPhoto)
     }
 
     /// 写真の上の一行の札（高さ 30・黒 45%・13pt）。マイクの注記・止め方・数えている案内に使う
@@ -584,7 +589,7 @@ struct StoryCameraContent: View {
             ForEach([StoryCameraRules.Mode.photo, .video], id: \.label) { item in
                 let on = mode == item
                 Button {
-                    guard mode != item else { return }
+                    guard mode != item, allowsModeAndFlip else { return }
                     mode = item
                     modeTick += 1
                     if item == .video { Task { await camera.prepareAudio() } }
@@ -672,7 +677,8 @@ struct StoryCameraContent: View {
     /// いまシャッターをタップしたときにすること（タイマー・数えている最中を含む）
     private var currentPressIntent: StoryCameraRules.PressIntent {
         StoryCameraRules.pressIntent(mode: mode, isRecording: camera.isRecording, recordedSeconds: camera.elapsed,
-                                     starting: recordingStarting, timer: timerOption, counting: countdown != nil)
+                                     starting: recordingStarting, timer: timerOption, counting: countdown != nil,
+                                     takingPhoto: camera.isTakingPhoto)
     }
 
     private var shutterGesture: some Gesture {
@@ -687,7 +693,8 @@ struct StoryCameraContent: View {
                     guard !Task.isCancelled, pressing,
                           let action = StoryCameraRules.holdAction(isRecording: camera.isRecording || recordingStarting,
                                                                    timer: timerOption,
-                                                                   counting: countdown != nil) else { return }
+                                                                   counting: countdown != nil,
+                                                                   takingPhoto: camera.isTakingPhoto) else { return }
                     recordingStartedByHold = true
                     perform(action, fromHold: true)
                 }

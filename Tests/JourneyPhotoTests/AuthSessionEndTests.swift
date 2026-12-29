@@ -68,6 +68,29 @@ final class AuthSessionEndTests: XCTestCase {
         XCTAssertEqual(auth.userId, "u1")
     }
 
+    /// 弱い電波で先に始めたあと、トークンを取るときに期限切れと分かった回: 端末の記録は「ログアウトした」のまま。
+    /// 「ログイン中」に書き戻すと、次の起動で勝手なログアウトを余分に数える
+    func testExpiryWhileReadingTheTokenKeepsTheSignedOutRecord() async throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "AuthSessionEndTests.trail"))
+        defaults.removePersistentDomain(forName: "AuthSessionEndTests.trail")
+        let token = Gate(), signingOut = Gate()
+        var gateway = self.gateway(signOuts: SignOutCounter(), gate: signingOut)
+        gateway.idToken = { await token.wait(); return nil }
+        let auth = AuthStore(gateway: gateway)
+        auth.trailDefaults = defaults
+        let restoring = Task { await auth.restore() }
+        await token.untilWaiting(1)
+        let expiring = Task { await auth.expireSession() }
+        await signingOut.untilWaiting(1)
+        await token.open()
+        await restoring.value
+        XCTAssertEqual(ExitTrail.session(defaults: defaults)?.signedIn, false)
+        await signingOut.open()
+        await expiring.value
+        XCTAssertNil(auth.userId)
+        XCTAssertEqual(ExitTrail.session(defaults: defaults)?.signedIn, false)
+    }
+
     /// 端末の控えにも居なければ、答えを待つ（待たずにログイン画面を出さない）
     func testLaunchCheckWaitsWhenNobodyIsRemembered() async {
         struct Nobody: Error {}

@@ -74,4 +74,15 @@ final class SouthernSeasonTests: XCTestCase {
         let rows = SpotListRules.sorted([try only("a", "winter"), try only("b", "summer")], by: .recommended, month: 12, here: nil)
         XCTAssertEqual(rows.map(\.spot.spotId), ["b", "a"])
     }
+
+    /// 投稿の題の候補（決まった文の型）と、AI に渡す材料
+    func testPostTitleIdeas() {
+        var input = PostSuggest.Input(place: "シドニー", takenOn: "2026-12-24", latitude: -33.9)
+        XCTAssertEqual(PostTitleIdeas.titles(input), ["夏のシドニー"])
+        XCTAssertTrue(PostSuggest.prompt(input).contains("2026年12月24日（夏）"), PostSuggest.prompt(input))
+        let south = PostSuggest.key(input)
+        input.latitude = 35
+        XCTAssertEqual(PostTitleIdeas.titles(input), ["冬のシドニー"])
+        XCTAssertNotEqual(PostSuggest.key(input), south, "季節が変わるのに候補を作り直さない")
+    }
 }

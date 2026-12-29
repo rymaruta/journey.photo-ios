@@ -348,9 +348,13 @@ final class AuthStore: ObservableObject {
     /// ID トークンから管理者かを読み直す。**取れなければ管理を出さない**
     ///
     /// ログイン中になったことと、入った時刻（`auth_time`）も端末の記録に控える（`ExitTrail.noteSignedIn`・札 #617）。
-    /// トークンが取れない回（圏外）は、前に控えた時刻を残す
+    /// トークンが取れない回（圏外）は、前に控えた時刻を残す。
+    /// 待つ間にログアウトが始まった・人が替わった回は何も書かない（「ログアウトした」の控えを「ログイン中」に戻すと、
+    /// 次の起動で `launch.notSignedIn` を余分に数える）
     private func refreshAdmin() async {
-        let token = try? await AuthGateway.idToken()
+        let asked = userId
+        let token = try? await gateway.idToken()
+        guard userId == asked, !isExpiring, !isSigningOut else { return }
         isAdmin = token.map { IdTokenClaims.isAdmin(jwt: $0) } ?? false
         let authTime = token.flatMap(IdTokenClaims.authTime(fromJWT:))
             ?? ExitTrail.session(defaults: trailDefaults)?.authTime
@@ -798,6 +802,8 @@ struct AuthStoreGateway: Sendable {
     var signInWithTicket: @Sendable (_ username: String, _ challengeAnswer: String) async throws -> Bool = { username, answer in
         try await AuthGateway.signInWithTicket(username: username, challengeAnswer: answer)
     }
+    /// ID トークン（`AuthGateway.idToken`。期限が切れていれば知らせて nil）。試験で差し替える
+    var idToken: @Sendable () async throws -> String? = { try await AuthGateway.idToken() }
 
     static let live = AuthStoreGateway(
         isSignedIn: { await AuthGateway.isSignedIn() },
