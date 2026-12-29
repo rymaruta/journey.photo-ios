@@ -108,4 +108,48 @@ final class ReturnHomeTests: XCTestCase {
         XCTAssertEqual(longer.id, first.id)
         XCTAssertTrue(store.hidden(for: "me", books: [longer]).isEmpty, "旅が続いたのに札が戻らない")
     }
+
+    // MARK: - 同じ写真を二度差し出さない（2026-12-29）
+
+    /// 日帰りの旅と、同じ日の今日の写真。片方を送っている間、載せたあとは、もう片方も出さない
+    func testTheSamePhotosAreNotOfferedTwice() throws {
+        let suite = "ReturnHomeTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = DevelopProgressStore(defaults: defaults)
+        let shots = (0..<6).map { LibraryShot(id: "d\($0)", date: at(28, 9 + $0), lat: 38.1361, lng: 140.4494) }
+        let dinner = (0..<2).map { LibraryShot(id: "h\($0)", date: at(28, 19, $0), lat: 35.68, lng: 139.76) }
+        let day = LibraryTrips.find(shots + dinner, home: home, timeZone: tokyo)[0]
+        let today = try XCTUnwrap(TodayDraft.trip(shots: shots + dinner, posted: [], now: at(28, 21), timeZone: tokyo))
+        func shown(held: Set<String> = [], today: LibraryTrip? = nil) -> LibraryTrip? {
+            DevelopTrips.homeDraft(books: [day], today: today, hidden: store.hidden(for: "me", books: [day] + (today.map { [$0] } ?? [])),
+                                   held: held, posted: store.postedSpans(for: "me", except: today?.id), plans: [],
+                                   todayKey: "2026-12-28", now: at(28, 21), timeZone: tokyo)
+        }
+        XCTAssertEqual(shown(today: today)?.id, day.id)
+        XCTAssertNil(shown(held: ["d1"], today: today), "送っている写真が、今日の写真の札で出た")
+        XCTAssertEqual(DevelopTrips.closed([], books: [day], held: ["d1"]), [day.id])
+        XCTAssertTrue(DevelopTrips.closed([], books: [day], held: ["x"]).isEmpty)
+
+        // 載せたあと: 残りは家の夕食の2枚だけ
+        store.markPosted(day, for: "me")
+        XCTAssertEqual(shown(today: today)?.shots.map(\.id), ["h0", "h1"], "載せた旅の残りが、今日の写真で出た")
+    }
+
+    /// 旅行プランから載せても、ホームの同じ旅の札が下りる。今日の写真を載せただけなら、旅の札は残る
+    func testPostingUnderAnotherIdHidesTheSameTrip() throws {
+        let suite = "ReturnHomeTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = DevelopProgressStore(defaults: defaults)
+        let book = trip()
+        let today = try XCTUnwrap(TodayDraft.trip(shots: book.shots + [LibraryShot(id: "f3", date: at(28, 14), lat: 38.04, lng: 140.53)],
+                                                  posted: [], now: at(28, 20), timeZone: tokyo))
+        store.markPosted(today, for: "me")
+        XCTAssertFalse(store.hidden(for: "me", books: [book]).contains(book.id), "今日の分だけ載せたのに、旅の札が下りた")
+        let plan = try XCTUnwrap(TripHomecoming.trip(planId: "p", start: "2026-12-26", end: "2026-12-28", shots: book.shots, posted: [],
+                                                     timeZone: tokyo))
+        store.markPosted(plan, for: "me")
+        XCTAssertTrue(store.hidden(for: "me", books: [book]).contains(book.id))
+    }
 }

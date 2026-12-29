@@ -273,7 +273,7 @@ final class DeviceTripScanTests: XCTestCase {
         let revision = shelf.revision
         shelf.markPosted(trip, for: "me", store: progress, now: later)
         XCTAssertGreaterThan(shelf.revision, revision, "画面に知らせていない")
-        XCTAssertEqual(progress.hidden(for: "me", books: [trip], now: later), [trip.id])
+        XCTAssertEqual(progress.hidden(for: "me", books: [trip]), [trip.id])
         XCTAssertEqual(drafts().map(\.id), [trip.id], "残りの写真を載せる道が消えた")
         progress.close(trip.id, for: "me", now: later)
         XCTAssertTrue(drafts().isEmpty, "出さないとした旅が残った")

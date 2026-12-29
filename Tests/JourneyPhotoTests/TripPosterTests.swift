@@ -49,11 +49,11 @@ final class TripPosterTests: XCTestCase {
                      name: "宮城の2泊3日", word: "風が強かったけど、来てよかった。", groupId: "trip-same")
     }
 
-    private func model(readable: Set<String> = ["k0", "k1"]) -> UploadViewModel {
+    private func model(readable: Set<String> = ["k0", "k1"], discovery: APIClient? = nil) -> UploadViewModel {
         let api = APIClient(baseURL: URL(string: "https://api.example.test")!, tokenProvider: StubTokenProvider(token: "t"),
                             session: session)
         let model = UploadViewModel(uploads: UploadService(api: api, session: session), albums: AlbumService(api: api),
-                                    photos: PhotoService(api: api), discovery: DiscoveryService(api: api))
+                                    photos: PhotoService(api: api), discovery: DiscoveryService(api: discovery ?? api))
         model.locationPreference = UploadLocationPreference(defaults: defaults)
         model.recentPlaces = RecentSearchesStore.places(defaults: defaults)
         model.drafts = UploadDraftStore(defaults: defaults, directory: directory)
@@ -110,10 +110,11 @@ final class TripPosterTests: XCTestCase {
         var notices: [PostUploadCenter.Notice] = []
         center.onNotice = { notice, _ in notices.append(notice) }
         center.trips.readMine = { [] }
+        center.trips.readSpots = { [] }
         let plan = plan()
         let outcome = await TripPoster().post(plan, userId: "me", center: center) { model() }
         XCTAssertEqual(outcome, .started)
-        XCTAssertEqual(center.heldTripIds, [plan.trip.id], "送っている旅が下書きに残る（二重に載せられる）")
+        XCTAssertEqual(center.heldShotIds, Set(plan.shotIds), "送っている旅が下書きに残る（二重に載せられる）")
 
         // 見直しの画面が閉じきったら、上げ終わりを待たずに開く
         XCTAssertNil(center.trips.presented)
@@ -184,13 +185,217 @@ final class TripPosterTests: XCTestCase {
         let plan = plan()
         _ = await TripPoster().post(plan, userId: "me", center: center) { model() }
         await settle(center) { center.failedJob != nil }
-        XCTAssertEqual(center.heldTripIds, [plan.trip.id])
+        XCTAssertEqual(center.heldShotIds, Set(plan.shotIds))
         XCTAssertFalse(center.trips.done.contains(plan.id))
         let revision = center.tripDrafts.revision
         let model = try XCTUnwrap(center.takeForEditing())
-        XCTAssertTrue(center.heldTripIds.isEmpty)
+        XCTAssertTrue(center.heldShotIds.isEmpty)
         XCTAssertGreaterThan(center.tripDrafts.revision, revision, "札に戻す知らせが出ない")
         XCTAssertEqual(model.items.first?.location, "御釜", "直すために開いたら、決めた場所が消えていた")
         XCTAssertEqual(model.items.first?.caption, plan.word)
     }
+
+    // MARK: - 2026-12-29 の直し
+
+    /// 読み込んでいる間に本人が替えた公開範囲を、読み終わりに戻さない（非公開にした写真が全体に公開された）
+    func testVisibilityChosenWhileLoadingStays() async throws {
+        let model = model()
+        let gate = Locked(false)
+        model.readLibraryAsset = { id, _ in
+            while id == "k1", !gate.value { try? await Task.sleep(nanoseconds: 5_000_000) }
+            return Data(id.utf8)
+        }
+        let plan = plan()
+        let load = Task { await model.loadTrip(plan) }
+        while model.items.isEmpty { await Task.yield() }
+        XCTAssertTrue(model.published)
+        model.chooseVisibility(published: false, audience: nil)
+        gate.value = true
+        _ = await load.value
+        XCTAssertEqual(model.items.count, 2)
+        XCTAssertFalse(model.published, "読み込みの終わりに、全体に公開へ戻った")
+        XCTAssertEqual(model.groupId, plan.groupId)
+        XCTAssertEqual(model.items.first?.caption, plan.word)
+    }
+
+    /// 地名を待っている間に「閉じる」を押したら、閉じきる前に待ちが終わっても送らない
+    func testClosingWhileWaitingForPlacesPostsNothing() async {
+        script()
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [SilentProtocol.self]
+        let silent = APIClient(baseURL: URL(string: "https://silent.example.test")!, tokenProvider: StubTokenProvider(token: "t"),
+                               session: URLSession(configuration: config))
+        let center = center()
+        let poster = TripPoster()
+        var plan = plan()
+        plan.places = [:]
+        let posting = Task { await poster.post(plan, userId: "me", center: center) { self.model(discovery: silent) } }
+        while poster.progress?.done != 2 { await Task.yield() }
+        try? await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertTrue(poster.isWorking, "地名を待っていない")
+        poster.stop()
+        let outcome = await posting.value
+        XCTAssertEqual(outcome, .failed)
+        XCTAssertTrue(center.jobs.isEmpty, "閉じたのに送り始めた")
+    }
+
+    /// 「1枚ずつ直す」で外した写真と直したひとことが、送っている間の一冊にそのまま出る。1枚になったら一冊は開かない
+    func testPlanFollowsWhatIsReallySent() async throws {
+        script()
+        let center = center()
+        center.onNotice = { _, _ in }
+        let model = model(readable: ["k0", "k1", "k2"])
+        model.draftOwner = "me"
+        let plan = plan(["k0", "k1", "k2"])
+        _ = await model.loadTrip(plan)
+        model.remove(model.items[1].id)
+        model.items[0].caption = "直した文"
+        XCTAssertTrue(center.start(model))
+        let sent = try XCTUnwrap(model.tripPlan)
+        XCTAssertEqual(sent.id, plan.id)
+        XCTAssertEqual(sent.shotIds, ["k0", "k2"])
+        XCTAssertEqual(sent.word, "直した文")
+        XCTAssertEqual(center.heldShotIds, ["k0", "k2"])
+        center.trips.openWaiting()
+        XCTAssertEqual(center.trips.presented?.shotIds, ["k0", "k2"], "外した写真が、送っている画面に並んだ")
+        await settle(center) { center.jobs.isEmpty }
+
+        let one = self.model()
+        one.draftOwner = "me"
+        _ = await one.loadTrip(self.plan())
+        one.remove(one.items[1].id)
+        one.settleTripPlan()
+        XCTAssertEqual(one.tripPlan?.opensBook, false)
+        one.items[0].libraryId = "elsewhere"
+        one.settleTripPlan()
+        XCTAssertNil(one.tripPlan, "旅の写真が無いのに、旅の投稿のまま")
+    }
+
+    /// 旅のひとことを書かずに写真ごとの説明を書いた投稿では、先頭の説明を旅のひとことにしない
+    func testCaptionsOnEveryPhotoAreNotTheTripWord() async {
+        let model = model()
+        var plan = plan()
+        plan.word = ""
+        _ = await model.loadTrip(plan)
+        for index in model.items.indices { model.items[index].caption = "説明\(index)" }
+        model.settleTripPlan()
+        XCTAssertEqual(model.tripPlan?.word, "")
+    }
+
+    /// 途中で止まって「もう一度」で送り終えた回も、一冊と新しい県の1行は両方の回の写真で決める。
+    /// 上がった分は、ホームが読み直す前に旅の下書きの材料へ入る
+    func testRetryKeepsWhatWentUpBefore() async throws {
+        ScriptedProtocol.script = [
+            .init(match: "/upload/presigned-url", status: 200, body: """
+            {"presignedUrl":"https://s3.example.test/put?sig=1","key":"uploads/me/a.jpg",
+             "publicUrl":"https://cdn.example.test/uploads/me/a.jpg","photoId":"p1","contentType":"image/jpeg"}
+            """),
+            .init(match: "/put", status: 200, body: ""),
+            .init(match: "/upload/save", status: 200, body: saved("p1", day: "2026-12-26"), once: true),
+            .init(match: "/upload/save", status: 400, body: #"{"error":"x"}"#, once: true),
+            .init(match: "/upload/save", status: 200, body: saved("p2", day: "2026-12-27")),
+        ]
+        let center = center()
+        center.onNotice = { _, _ in }
+        let first = try JSONDecoder.api.decode(Photo.self, from: Data(
+            #"{"id":"p1","src":"https://x/p1.jpg","userId":"me","groupId":"trip-same","date":"2026-12-26","location":"御釜, 宮城県"}"#.utf8))
+        center.trips.readMine = { [first] }
+        center.trips.readSpots = { [] }
+        center.tripDrafts.note(photos: [], owner: "me")
+        let plan = plan()
+        _ = await TripPoster().post(plan, userId: "me", center: center) { model() }
+        await settle(center) { center.failedJob != nil }
+        XCTAssertEqual(center.tripDrafts.added.map(\.id), ["p1"], "一部だけ上がった写真が、旅の下書きに残る")
+        center.retry()
+        await settle(center) { center.trips.done.contains(plan.id) && center.jobs.isEmpty }
+        XCTAssertEqual(ScriptedProtocol.calls.filter { $0.path == "/upload/save" }.count, 3)
+        let made = try XCTUnwrap(center.trips.finished[plan.id])
+        XCTAssertEqual(made.book.photos.map(\.id), ["p1", "p2"])
+        XCTAssertEqual(made.arrival, NewPrefecture(prefectures: ["宮城県"], total: 1), "先に上がった写真を、前からある写真と数えた")
+        XCTAssertEqual(center.tripDrafts.added.map(\.id), ["p1", "p2"])
+    }
+
+    /// 観光スポットの索引が読めなかった回は、県のことを言わない
+    func testNoPrefectureLineWithoutTheIndex() async throws {
+        script()
+        let center = center()
+        center.onNotice = { _, _ in }
+        center.trips.readMine = { [] }
+        let plan = plan()
+        _ = await TripPoster().post(plan, userId: "me", center: center) { model() }
+        await settle(center) { center.trips.done.contains(plan.id) }
+        XCTAssertNil(try XCTUnwrap(center.trips.finished[plan.id]).arrival)
+    }
+
+    /// 下書きに残した旅の投稿は、開き直してもどの旅のどの写真かを覚えている。残っている間は、旅の下書きに並べない
+    func testDraftRemembersTheTrip() async throws {
+        let store = UploadDraftStore(defaults: defaults, directory: directory, slot: .entry(UUID().uuidString))
+        let model = model()
+        model.drafts = store
+        model.draftOwner = "me"
+        let plan = plan()
+        _ = await model.loadTrip(plan)
+        model.items[1].caption = "二枚目"
+        XCTAssertTrue(store.tripShotIds(for: "me").isEmpty)
+        XCTAssertTrue(model.saveDraft())
+        XCTAssertEqual(store.tripShotIds(for: "me"), ["k0", "k1"])
+        XCTAssertTrue(store.tripShotIds(for: "you").isEmpty)
+
+        let shelf = TripDraftShelf()
+        XCTAssertEqual(shelf.heldShotIds(for: "me", drafts: store), ["k0", "k1"])
+
+        let next = self.model()
+        next.drafts = store
+        next.draftOwner = "me"
+        let restored = await next.restoreDraft(from: .entry(try XCTUnwrap(store.entryId)))
+        XCTAssertTrue(restored)
+        let back = try XCTUnwrap(next.tripPlan, "開き直したら、旅の投稿でなくなった")
+        XCTAssertEqual(back.trip.id, plan.trip.id)
+        XCTAssertEqual(back.trip.end, plan.trip.end)
+        XCTAssertEqual(back.name, plan.name)
+        XCTAssertEqual(back.groupId, plan.groupId)
+        XCTAssertEqual(back.shotIds, ["k0", "k1"])
+        next.settleTripPlan()
+        XCTAssertEqual(next.tripPlan?.shotIds, ["k0", "k1"])
+        store.clear(for: "me")
+        XCTAssertTrue(shelf.heldShotIds(for: "me", drafts: store).isEmpty, "下書きを消しても、旅が戻らない")
+    }
+
+    /// 家の近くの写真は、町の名前も位置も付けずに載せる
+    func testPhotosNearHomeGoWithoutLocation() async {
+        let model = model()
+        model.useLocationOwner("me")
+        var plan = plan()
+        plan.places = ["k0": TripShotPlace(okama)]
+        plan.withoutLocation = ["k1"]
+        _ = await model.loadTrip(plan)
+        XCTAssertNotNil(model.items[0].prepared.coords)
+        XCTAssertNil(model.items[1].prepared.coords)
+        await model.waitForPlaceNames(seconds: 1)
+        XCTAssertEqual(model.items[1].location, "")
+        XCTAssertNil(model.items[1].coordsToSend(spots: []))
+    }
+
+    /// シートの中の知らせで「見る」を押したら、シートを閉じてから開く（そのまま入れると、押しても何も起きない）
+    func testSeeWaitsForTheSheetToClose() {
+        let trips = TripPostCenter()
+        let plan = plan()
+        trips.isFree = { false }
+        trips.open(plan)
+        XCTAssertNil(trips.presented)
+        XCTAssertEqual(trips.openRequests, 1)
+        XCTAssertEqual(trips.takeRequested()?.id, plan.id)
+        XCTAssertNil(trips.takeRequested())
+        trips.isFree = { true }
+        trips.open(plan)
+        XCTAssertEqual(trips.presented?.id, plan.id)
+    }
+}
+
+/// 答えを返さない通信（地名を待っている間を作る）
+private final class SilentProtocol: URLProtocol {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {}
+    override func stopLoading() {}
 }

@@ -72,15 +72,6 @@ final class DevelopTripsTests: XCTestCase {
                       "旅の最中の旅が並んだ")
     }
 
-    /// ホームで「あとで」と畳んだ旅は、投稿の入口からは開ける。「この旅は出さない」の旅は出さない
-    func testLaterTripStaysInTheDraftList() throws {
-        let store = DevelopProgressStore(defaults: try XCTUnwrap(UserDefaults(suiteName: "DevelopTripsTests-\(UUID().uuidString)")))
-        store.later("folded", for: "me")
-        store.close("gone", for: "me")
-        XCTAssertEqual(store.hidden(for: "me"), ["folded", "gone"])
-        XCTAssertEqual(store.closed(for: "me"), ["gone"])
-    }
-
     /// 投稿した日がある旅は棚（`DeviceTrips.books`）で落ちているので札にも出ない
     func testPostedTripDropsOutViaShelf() {
         let t = trip()
@@ -107,10 +98,10 @@ final class DevelopTripsTests: XCTestCase {
         store.save(DevelopProgress(updatedAt: now), trip: "t1", for: "u1", now: now)
         XCTAssertNotNil(store.progress("t1", for: "u1"))
         XCTAssertNil(store.progress("t1", for: "u2"), "別の人の控えが見えた")
-        XCTAssertTrue(store.hidden(for: "u1", now: now).isEmpty)
+        XCTAssertTrue(store.hidden(for: "u1").isEmpty)
         store.close("t1", for: "u1", now: now)
-        XCTAssertEqual(store.hidden(for: "u1", now: now), ["t1"])
-        XCTAssertTrue(store.hidden(for: "u2", now: now).isEmpty, "別の人の札まで閉じた")
+        XCTAssertEqual(store.hidden(for: "u1"), ["t1"])
+        XCTAssertTrue(store.hidden(for: "u2").isEmpty, "別の人の札まで閉じた")
     }
 
     /// 30日より古い控えは消す（端末に溜めない）

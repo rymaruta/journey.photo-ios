@@ -28,12 +28,15 @@ final class TripPoster: ObservableObject {
     }
 
     private var model: UploadViewModel?
+    /// 閉じた（`stop`）。画面が閉じきる前に写真の読み込みや地名の待ちが終わっても、送り始めない
+    private var isStopped = false
 
     /// - Parameter make: モデルの作り方（試験は差し替える）
     func post(_ plan: TripPostPlan, userId: String?, center: PostUploadCenter = .shared,
               make: () -> UploadViewModel) async -> Outcome {
         guard progress == nil else { return .failed }
         message = nil
+        isStopped = false
         progress = (0, plan.shotIds.count)
         defer {
             progress = nil
@@ -48,7 +51,7 @@ final class TripPoster: ObservableObject {
         model.onLoadProgress = { [weak self] in self?.progress = ($0.done, $0.total) }
         let loaded = await model.loadTrip(plan)
         // 読んでいる間に画面を閉じた
-        guard !Task.isCancelled else { return .failed }
+        guard !Task.isCancelled, !isStopped else { return .failed }
         guard loaded else {
             message = DevelopPhotos.unreadable
             return .failed
@@ -59,7 +62,7 @@ final class TripPoster: ObservableObject {
             return .unreadable(missing)
         }
         await model.waitForPlaceNames(seconds: Self.placeWait)
-        guard !Task.isCancelled else { return .failed }
+        guard !Task.isCancelled, !isStopped else { return .failed }
         guard center.start(model) else {
             message = PostUploadOutcome.failedText
             return .failed
@@ -67,8 +70,9 @@ final class TripPoster: ObservableObject {
         return .started
     }
 
-    /// 画面を閉じた: 読み込みをやめる（まだ何も送っていない）
+    /// 「閉じる」を押した: 読み込みをやめる。まだ送り始めていなければ、もう送らない
     func stop() {
+        isStopped = true
         model?.stopLoading()
     }
 

@@ -123,10 +123,10 @@ final class PostUploadCenter: ObservableObject {
     /// 一覧に戻る。上がった写真は今までどおり1枚ずつ下書きから外れる
     var heldDraftIds: Set<String> { Set(jobs.compactMap { $0.model.linkedDraftId }) }
 
-    /// 🔴 **この係が持っている旅**（見直しの画面から送っている旅・2026-12-28）。持っている間は旅の下書きに出さない
-    /// （送っている写真がまだ「載せていない写真」に見えて、二重に載せられる）。係が手放せば戻る
-    var heldTripIds: Set<String> { Set(jobs.compactMap { $0.model.tripPlan?.trip.id }) }
-    private var announcedTripIds: Set<String> = []
+    /// 🔴 **この係が持っている旅の写真**（端末の写真の id・2026-12-28）。持っている間は、これが入った一冊を旅の下書きに出さない
+    /// （送っている写真がまだ「載せていない写真」に見えて、二重に載せられる・`TripDraftShelf.heldShotIds`）。係が手放せば戻る
+    var heldShotIds: Set<String> { Set(jobs.flatMap { $0.model.tripPlan?.shotIds ?? [] }) }
+    private var announcedShotIds: Set<String> = []
 
     /// 一覧に最後に知らせた `heldDraftIds`（変わったときだけ描き直させる）
     private var announcedDraftIds: Set<String> = []
@@ -157,6 +157,7 @@ final class PostUploadCenter: ObservableObject {
     func start(_ model: UploadViewModel, onPosted: ((Int) -> Void)? = nil) -> Bool {
         guard model.canSubmit, !jobs.contains(where: { $0.model === model }),
               ownedByCurrentUser(model.draftOwner) else { return false }
+        model.settleTripPlan()
         model.showsCardSheet = { false }
         let job = Job(model: model, onPosted: onPosted)
         // 🔴 1枚ごとに持ち主のままかを見る（途中で人が替わったら、残りを別の人の名前で上げない）
@@ -249,6 +250,9 @@ final class PostUploadCenter: ObservableObject {
         await job.model.submit()
         job.sending = false
         let model = job.model
+        // 上がった分は、続きがどうなっても控える（一部だけ上がった回、人が替わった回も）
+        if let plan = model.tripPlan { trips.add(model.savedPhotos, to: plan) }
+        tripDrafts.add(model.savedPhotos, for: job.ownerId)
         // 人が替わったと知らされた（`userChanged`）投稿は手放す（控えは持ち主の枠に残る）
         if job.abandoned {
             model.onProgress = nil
@@ -296,7 +300,7 @@ final class PostUploadCenter: ObservableObject {
         case .postedWithNote(let note):
             if let plan = model.tripPlan {
                 tripDrafts.markPosted(plan.trip, for: job.ownerId)
-                _ = await trips.finish(plan, saved: model.savedPhotos, ownerId: job.ownerId)
+                _ = await trips.finish(plan, ownerId: job.ownerId)
             }
             finish(job)
             notice(.postedWithNote(note), job: job)
@@ -318,7 +322,7 @@ final class PostUploadCenter: ObservableObject {
     /// 旅の投稿が上がり終えた。一冊の画面が開いていれば、そこが本物の一冊に替わる（知らせは出さない）。
     /// 閉じていれば「投稿しました　見る」。一冊にならなかった（1枚だけ、今日の写真）なら false（ふつうの知らせへ）
     private func finishTrip(_ plan: TripPostPlan, job: Job) async -> Bool {
-        let madeBook = await trips.finish(plan, saved: job.model.savedPhotos, ownerId: job.ownerId)
+        let madeBook = await trips.finish(plan, ownerId: job.ownerId)
         // 一冊を作っている間に人が替わったら、何も出さない
         guard ownedByCurrentUser(job.ownerId) else { return true }
         if trips.isShowing(plan) { return true }
@@ -400,9 +404,9 @@ final class PostUploadCenter: ObservableObject {
             DraftLibrary.shared.noteChanged()
         }
         // 旅の下書き（ホームの札と投稿の入口）も同じ
-        let heldTrips = heldTripIds
-        if heldTrips != announcedTripIds {
-            announcedTripIds = heldTrips
+        let heldShots = heldShotIds
+        if heldShots != announcedShotIds {
+            announcedShotIds = heldShots
             tripDrafts.noteChanged()
         }
     }

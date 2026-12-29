@@ -22,15 +22,33 @@ extension UploadViewModel {
     /// - Returns: 1枚でも並んだか（読めなかった写真は `unreadableLibraryIds`）
     @discardableResult
     func loadTrip(_ plan: TripPostPlan) async -> Bool {
-        await loadLibraryAssets(plan.shotIds, trip: plan.trip, places: plan.places)
+        await loadLibraryAssets(plan.shotIds, plan: plan)
         guard !items.isEmpty else { return false }
-        tripPlan = plan
-        joinTripBook(plan.groupId)
-        chooseVisibility(published: plan.published, audience: plan.audience)
         let word = plan.word.trimmingCharacters(in: .whitespacesAndNewlines)
         // 並びは日時順。先頭の写真に、旅に1つのひとことを入れる
         if !word.isEmpty, items[0].caption.isEmpty { items[0].caption = word }
         return true
+    }
+
+    /// 送り始める前に、この投稿の旅を**いま並んでいる写真と文**に合わせる（2026-12-29）。見直しのときのままだと、
+    /// 「1枚ずつ直す」で外した写真や直す前のひとことが、送っている間の一冊に出ていた。
+    /// 旅の写真が1枚も残っていなければ、旅の投稿ではない（一冊を開かず、札も下ろさない）
+    func settleTripPlan() {
+        guard var plan = tripPlan else { return }
+        let ids = items.compactMap(\.libraryId)
+        guard !Set(plan.trip.shots.map(\.id)).isDisjoint(with: ids) else {
+            tripPlan = nil
+            return
+        }
+        plan.shotIds = ids
+        // 旅のひとことを書かずに写真ごとの説明を書いた回は、先頭の説明を旅のひとことと呼ばない
+        let captions = items.map { $0.caption.trimmingCharacters(in: .whitespacesAndNewlines) }
+        plan.word = plan.word.isEmpty && captions.dropFirst().contains { !$0.isEmpty } ? "" : captions.first ?? ""
+        plan.published = published
+        plan.audience = audience
+        // 読み込みの途中で並んでいた写真を全部外すと束の印が下りる。残りは同じ一冊へ
+        if let groupId { plan.groupId = groupId } else { joinTripBook(plan.groupId) }
+        tripPlan = plan
     }
 
     /// 写真の位置から引いている地名を、`seconds` 秒だけ待つ（観光スポットに当たらなかった写真の町の名前）。
@@ -42,6 +60,17 @@ extension UploadViewModel {
             for task in tasks { await task.value }
             return true
         }
+    }
+}
+
+extension TripPostPlan {
+    /// 読んだ写真1枚に、旅の側で分かっていることを入れる（撮影日が無ければ写真アプリの日、家の近くなら位置を外す）
+    func settled(_ made: ImagePreparer.Prepared, id: String) -> ImagePreparer.Prepared {
+        var prepared = made
+        if let shot = trip.shots.first(where: { $0.id == id }) {
+            prepared = ImagePreparer.fillingTakenDate(prepared, takenAt: shot.date, timeZone: trip.timeZone)
+        }
+        return withoutLocation.contains(id) ? prepared.withoutLocation() : prepared
     }
 }
 

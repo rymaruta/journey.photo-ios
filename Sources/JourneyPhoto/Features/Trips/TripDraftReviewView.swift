@@ -64,13 +64,10 @@ struct TripDraftReviewView: View {
         reviewSheets
             .viewTypeBoundary()
             .task { await load() }
-            .onDisappear {
-                posting?.cancel()
-                poster.stop()
-            }
+            .onDisappear(perform: stopPosting)
             .sensoryFeedback(.warning, trigger: board.refused) { _, now in now }
-            // 選び直したら、前の一言を下ろす
-            .onChange(of: board.selected) { _, _ in if !poster.isWorking { poster.clearMessage() } }
+            // 本人が選び直したら、前の一言を下ろす
+            .onChange(of: board.picks) { _, _ in poster.clearMessage() }
     }
 
     private var page: some View {
@@ -129,14 +126,15 @@ struct TripDraftReviewView: View {
         let trip = trip
         let spots = index
         async let shapes = DevelopPhotos.ratios(for: trip.shots.map(\.id))
-        let found = await OffMain.run { () -> (places: [TripAlbumDraft.Place], prefecture: String?) in
+        let found = await OffMain.run { () -> (places: [TripAlbumDraft.Place], lost: [TripAlbumDraft.LostGroup], prefecture: String?) in
             let places = TripAlbumDraft.places(trip, spots: spots)
-            return (places, TripAlbumDraft.prefecture(trip, places: places, spots: spots))
+            return (places, TripAlbumDraft.lostGroups(trip, places: places),
+                    TripAlbumDraft.prefecture(trip, places: places, spots: spots))
         }
         let ratios = await shapes
         guard !Task.isCancelled else { return }
         form.open(trip: trip, name: name, prefecture: found.prefecture, userId: auth.userId)
-        board.placesArrived(found.places, ratios: ratios)
+        board.placesArrived(found.places, lost: found.lost, ratios: ratios)
     }
 
     private func waitGrace() async {
@@ -156,8 +154,12 @@ struct TripDraftReviewView: View {
 
     private var topBar: some View {
         HStack(spacing: 8) {
-            SheetCloseButton(onContent: true)
-                .accessibilityIdentifier("tripDraft.close")
+            // 閉じきるのを待たずに止める（閉じる動きの間に読み込みが終わると、やめたはずの写真が送られていた）
+            SheetCloseButton(onContent: true) {
+                stopPosting()
+                dismiss()
+            }
+            .accessibilityIdentifier("tripDraft.close")
             Spacer(minLength: 0)
             if case .post(let onEdit, _) = mode {
                 Button {
@@ -290,7 +292,9 @@ struct TripDraftReviewView: View {
             return TripAlbumDraft.footer(selected: board.selected.count, refused: board.refused, hasStacks: board.hasStacks)
         }
         if board.refused { return TripAlbumDraft.footer(selected: board.selected.count, refused: true) }
-        return form.attachesLocation || !board.picksNamedPlaces ? nil : TripAlbumDraft.placesOffNote
+        guard form.attachesLocation else { return board.picksNamedPlaces ? TripAlbumDraft.placesOffNote : nil }
+        if board.namesTowns { return TripAlbumDraft.townsNote }
+        return board.withoutLocation.isEmpty ? nil : TripAlbumDraft.nearHomeNote
     }
 
     private var mainButton: some View {
@@ -315,9 +319,15 @@ struct TripDraftReviewView: View {
 
     // MARK: - 投稿する
 
+    /// まだ送り始めていない投稿をやめる
+    private func stopPosting() {
+        posting?.cancel()
+        poster.stop()
+    }
+
     private func plan() -> TripPostPlan {
         TripPostPlan(trip: trip, shotIds: TripAlbumDraft.uploadOrder(trip, selected: board.selected),
-                     places: board.places(attachesLocation: form.attachesLocation),
+                     places: board.places(attachesLocation: form.attachesLocation), withoutLocation: board.withoutLocation,
                      name: form.name, word: form.word, published: form.published, audience: form.audience,
                      groupId: form.groupId)
     }
@@ -389,7 +399,8 @@ struct TripPostForm: Equatable {
                        shelf: TripDraftShelf = .shared, names: TripBookNames = TripBookNames(),
                        location: UploadLocationPreference = UploadLocationPreference()) {
         attachesLocation = location.attachesLocation(userId: userId)
-        if let known = shelf.groupToContinue(trip, for: userId) { groupId = known }
+        // 今日撮った写真は旅ではないので、同じ日に載せた旅の一冊へは足さない
+        if !TodayDraft.isToday(trip), let known = shelf.groupToContinue(trip, for: userId) { groupId = known }
         guard self.name.isEmpty else { return }
         self.name = names.all(for: userId)[groupId]
             ?? (TripHomecoming.isPlan(trip) ? name : nil)

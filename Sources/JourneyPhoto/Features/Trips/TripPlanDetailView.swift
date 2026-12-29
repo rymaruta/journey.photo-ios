@@ -181,6 +181,8 @@ struct TripPlanDetailView: View {
     @State private var stopPost: TripStopPostTarget?
     /// 端末の写真（帰着済みのプランの「おかえりなさい」の札・`TripHomecoming`）
     @ObservedObject private var deviceTrips = DeviceTripShelfStore.shared
+    /// いま送っている写真と、上がったばかりの写真（送っている旅を、もう一度差し出さない）
+    @ObservedObject private var tripDraftShelf = TripDraftShelf.shared
     /// 「おかえりなさい」の札から開く旅の日の写真の見直し
     @State private var homecomingReview: LibraryTrip?
     /// 旅の日の端末の写真の一冊（描くたびに端末の写真を回さないよう、材料が変わったときだけ作る）。作り終えるまで札を出さない
@@ -1697,7 +1699,9 @@ struct TripPlanDetailView: View {
         if homecomingKey == homecomingSourceKey(plan),
            auth.userId != nil, gotMine, indexTried, TripStyle.isFinished(end: end ?? start, today: today) {
             let missing = homecomingMissing(today: today)
-            if TripHomecoming.showsCard(end: end ?? start, today: today, missing: missing.count) {
+            let held = tripDraftShelf.heldShotIds(for: auth.userId)
+            if TripHomecoming.showsCard(end: end ?? start, today: today, missing: missing.count),
+               homecomingLibrary.map({ !DevelopTrips.holds($0, held) }) ?? true {
                 let first = missing.first.map {
                     TripPlanText.displayName(for: $0, lookup: lookup, places: places, loading: false)
                 }
@@ -1724,12 +1728,13 @@ struct TripPlanDetailView: View {
     /// 一冊の材料の鍵（日付、自分の写真、端末の写真、許可が変わったら作り直す）
     private func homecomingSourceKey(_ plan: TripPlan) -> String {
         let readable = PhotoLibrary.canRead(deviceTrips.status)
-        return "\(plan.planId)|\(start ?? "")|\(end ?? "")|\(myPhotos.count)|\(deviceTrips.shots.count)|\(readable)"
+        return "\(plan.planId)|\(start ?? "")|\(end ?? "")|\(myPhotos.count)|\(deviceTrips.shots.count)|\(readable)|\(tripDraftShelf.revision)"
     }
 
     /// 札の一冊を作り直す（`editorScroll` の `.task(id:)`）。帰着済みのプランだけ端末の写真を回す
     private func refreshHomecoming(_ plan: TripPlan) {
         let today = TripPlanText.ymd(pickedIn: .current, Date())
+        myPhotos = PostedPhotos.merge(loaded: myPhotos, posted: tripDraftShelf.added, owner: auth.userId)
         homecomingLibrary = TripStyle.isFinished(end: end ?? start, today: today) ? homecomingTrip(plan) : nil
         homecomingKey = homecomingSourceKey(plan)
     }
@@ -1738,7 +1743,7 @@ struct TripPlanDetailView: View {
     private func homecomingTrip(_ plan: TripPlan) -> LibraryTrip? {
         guard PhotoLibrary.canRead(deviceTrips.status) else { return nil }
         return TripHomecoming.trip(planId: plan.planId, start: start, end: end ?? start, shots: deviceTrips.shots,
-                                   posted: LibraryTrips.postedShots(of: myPhotos))
+                                   posted: LibraryTrips.postedShots(of: myPhotos), home: deviceTrips.homeSpot)
     }
 
     /// 点線の枠: その観光スポットを撮影地に入れて投稿の画面を開く（札 #710 の案3）。押す回数 枠 → 写真 → 投稿 = 3
