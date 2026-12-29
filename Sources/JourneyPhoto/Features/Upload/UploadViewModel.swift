@@ -590,12 +590,15 @@ final class UploadViewModel: ObservableObject {
     var unreadDraft: TripPostPlan? {
         guard var plan = tripPlan, items.isEmpty, !unreadableAssets.isEmpty, canRetryUnreadable else { return nil }
         plan.shotIds = unreadableAssets
+        // 読み直すと見直しの公開範囲を入れ直すので、この画面で本人が替えた分を写しておく（黙って「全体に公開」へ戻さない）
+        plan.published = published
+        plan.audience = audience
         return plan
     }
 
     /// 旅の下書きをやめて、ふつうの投稿に戻す（写真が1枚も無い所から、別の写真を選んだ・別の下書きを開いた）。
     /// 旅の下書きから来た回でなければ何もしない（`fromTripImport` の注記）
-    private func endDraftTrip() {
+    func endDraftTrip() {
         guard let plan = tripPlan else { return }
         // 旅の束に、旅でない写真を入れない
         if groupId == plan.groupId { groupId = nil }

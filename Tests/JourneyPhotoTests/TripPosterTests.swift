@@ -269,6 +269,63 @@ final class TripPosterTests: XCTestCase {
         one.items[0].libraryId = "elsewhere"
         one.settleTripPlan()
         XCTAssertNil(one.tripPlan, "旅の写真が無いのに、旅の投稿のまま")
+        XCTAssertNil(one.groupId, "旅でない写真が、旅の一冊に入る")
+        XCTAssertFalse(one.fromTripImport)
+
+        // 旅でない写真だけになっても、写真ごとの撮影地を先頭の撮影地で上書きしない
+        let two = self.model()
+        _ = await two.loadTrip(self.plan())
+        two.items[0].libraryId = "x"
+        two.items[1].libraryId = "y"
+        two.settleTripPlan()
+        XCTAssertFalse(two.sharesFields)
+    }
+
+    /// 読めなかった写真を下書きから読み直しても、家の近くの写真に位置を付けず、見直しで決めた撮影地とひとことを忘れない
+    func testUnreadablePhotosKeepTheirPlacesThroughADraft() async throws {
+        let store = UploadDraftStore(defaults: defaults, directory: directory, slot: .entry(UUID().uuidString))
+        let model = model(readable: ["k0"])
+        model.drafts = store
+        model.draftOwner = "me"
+        model.keepableLibraryIds = { $0 }
+        var plan = plan(["k0", "k1", "k2"])
+        plan.places = ["k0": TripShotPlace(okama), "k2": TripShotPlace(okama)]
+        plan.withoutLocation = ["k1"]
+        _ = await model.loadTrip(plan)
+        XCTAssertEqual(model.unreadableLibraryIds, ["k1", "k2"])
+        XCTAssertTrue(model.saveDraft())
+
+        let next = self.model(readable: ["k0", "k1", "k2"])
+        next.drafts = store
+        next.draftOwner = "me"
+        next.useLocationOwner("me")
+        let restored = await next.restoreDraft(from: .entry(try XCTUnwrap(store.entryId)))
+        XCTAssertTrue(restored)
+        let deadline = Date().addingTimeInterval(5)
+        while next.items.count < 3, Date() < deadline { try? await Task.sleep(nanoseconds: 10_000_000) }
+        await next.waitForPlaceNames(seconds: 1)
+        let home = try XCTUnwrap(next.items.first { $0.libraryId == "k1" })
+        XCTAssertNil(home.prepared.coords, "家の位置が付いた")
+        XCTAssertEqual(home.location, "")
+        XCTAssertEqual(next.items.first { $0.libraryId == "k2" }?.pickedSpot, okama)
+        XCTAssertEqual(next.tripPlan?.word, plan.word)
+
+        // 2枚目にも説明を書いた下書きでも、旅のひとことのまま
+        next.items[1].caption = "二枚目"
+        next.settleTripPlan()
+        XCTAssertEqual(next.tripPlan?.word, plan.word)
+    }
+
+    /// 「もう一度」で読み直しても、替えた公開範囲のまま
+    func testReadingAgainKeepsTheVisibility() async throws {
+        let model = model(readable: ["k0"])
+        _ = await model.loadTrip(plan())
+        model.chooseVisibility(published: false, audience: nil)
+        model.remove(model.items[0].id)
+        model.readLibraryAsset = { id, _ in Data(id.utf8) }
+        _ = await model.loadTrip(try XCTUnwrap(model.unreadDraft))
+        XCTAssertEqual(model.items.count, 1)
+        XCTAssertFalse(model.published, "全体に公開へ戻った")
     }
 
     /// 旅のひとことを書かずに写真ごとの説明を書いた投稿では、先頭の説明を旅のひとことにしない

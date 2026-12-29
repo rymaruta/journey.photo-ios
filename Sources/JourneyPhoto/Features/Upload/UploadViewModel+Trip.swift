@@ -36,14 +36,19 @@ extension UploadViewModel {
     func settleTripPlan() {
         guard var plan = tripPlan else { return }
         let ids = items.compactMap(\.libraryId)
-        guard !Set(plan.trip.shots.map(\.id)).isDisjoint(with: ids) else {
-            tripPlan = nil
+        // 途中まで上がった旅の残りを、直して送り直す回。旅の写真がもう残っていなくても、同じ一冊の続き
+        let continues = savedPhotos.contains { $0.groupId == plan.groupId }
+        guard continues || !Set(plan.trip.shots.map(\.id)).isDisjoint(with: ids) else {
+            // 旅でない写真を、旅の一冊に入れない。写真ごとに見せていた欄は、1組に畳まない（先頭の撮影地で上書きされる）
+            if items.count > 1 { writesPerPhoto = true }
+            endDraftTrip()
             return
         }
         plan.shotIds = ids
         // 旅のひとことを書かずに写真ごとの説明を書いた回は、先頭の説明を旅のひとことと呼ばない
+        // （残りだけを送り直す回は、先に上がった写真のひとことのまま）
         let captions = items.map { $0.caption.trimmingCharacters(in: .whitespacesAndNewlines) }
-        plan.word = plan.word.isEmpty && captions.dropFirst().contains { !$0.isEmpty } ? "" : captions.first ?? ""
+        if !continues { plan.word = plan.word.isEmpty && captions.dropFirst().contains { !$0.isEmpty } ? "" : captions.first ?? "" }
         plan.published = published
         plan.audience = audience
         // 読み込みの途中で並んでいた写真を全部外すと束の印が下りる。残りは同じ一冊へ

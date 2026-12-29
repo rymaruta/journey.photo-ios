@@ -128,6 +128,33 @@ final class UploadDraftStore {
             var timeZone: String
             /// この下書きに入っている写真（読めなかった写真も）
             var shots: [LibraryShot]
+            /// 旅のひとこと、家の近くなので位置を付けない写真、見直しで決めた撮影地（写真の id → 撮影地）。
+            /// 残さないと、読めなかった写真を開き直して読んだとき、家の位置と町の名前が付いた。前の版の下書きには無い（nil）
+            var word: String? = nil
+            var withoutLocation: [String]? = nil
+            var places: [String: Place]? = nil
+
+            /// 撮影地（`TripShotPlace` の写し。`spotId` があれば観光スポット）
+            struct Place: Codable, Equatable {
+                var name: String
+                var spotId: String?
+                var latitude: Double?
+                var longitude: Double?
+
+                init(_ place: TripShotPlace) {
+                    name = place.name
+                    spotId = place.spot?.spotId
+                    let coords = place.spot?.coords ?? place.coords
+                    latitude = coords?.lat
+                    longitude = coords?.lng
+                }
+
+                var place: TripShotPlace {
+                    let coords = latitude.flatMap { lat in longitude.map { Photo.Coords(lat: lat, lng: $0) } }
+                    guard let spotId else { return TripShotPlace(name: name, spot: nil, coords: coords) }
+                    return TripShotPlace(name: name, spot: UploadSpotTarget(spotId: spotId, name: name, coords: coords), coords: nil)
+                }
+            }
 
             init(_ plan: TripPostPlan, holding ids: [String]) {
                 let held = Set(ids)
@@ -137,12 +164,19 @@ final class UploadDraftStore {
                 end = plan.trip.end
                 timeZone = plan.trip.timeZone.identifier
                 shots = plan.trip.shots.filter { held.contains($0.id) }
+                word = plan.word.isEmpty ? nil : plan.word
+                let near = plan.withoutLocation.intersection(held).sorted()
+                withoutLocation = near.isEmpty ? nil : near
+                let decided = plan.places.filter { held.contains($0.key) }.mapValues(Place.init)
+                places = decided.isEmpty ? nil : decided
             }
 
             func plan(published: Bool, audience: Audience, groupId: String?) -> TripPostPlan {
                 let trip = LibraryTrip(id: id, shots: shots, start: start, end: end, days: [], center: nil,
                                        timeZone: TimeZone(identifier: timeZone) ?? .current, zoneIsKnown: true)
-                var plan = TripPostPlan(trip: trip, shotIds: shots.map(\.id), name: name, published: published, audience: audience)
+                var plan = TripPostPlan(trip: trip, shotIds: shots.map(\.id), places: (places ?? [:]).mapValues(\.place),
+                                        withoutLocation: Set(withoutLocation ?? []), name: name, word: word ?? "",
+                                        published: published, audience: audience)
                 if let groupId { plan.groupId = groupId }
                 return plan
             }
