@@ -372,10 +372,15 @@ struct StoryCameraContent: View {
                 .jpGlass(in: Circle())
         }
         .buttonStyle(.plain)
-        .disabled(!StoryCameraRules.allowsModeAndFlip(isRecording: camera.isRecording,
-                                                      counting: countdown != nil))
+        .disabled(!allowsModeAndFlip)
         .accessibilityLabel(L("前後のカメラを切り替える", "Switch camera"))
         .accessibilityIdentifier("story.camera.flip")
+    }
+
+    /// いまモードと前後のカメラを替えてよいか
+    private var allowsModeAndFlip: Bool {
+        StoryCameraRules.allowsModeAndFlip(isRecording: camera.isRecording, counting: countdown != nil,
+                                           takingPhoto: camera.isTakingPhoto)
     }
 
     /// 写真の上の一行の札（高さ 30・黒 45%・13pt）。マイクの注記・止め方・数えている案内に使う
@@ -584,7 +589,7 @@ struct StoryCameraContent: View {
             ForEach([StoryCameraRules.Mode.photo, .video], id: \.label) { item in
                 let on = mode == item
                 Button {
-                    guard mode != item else { return }
+                    guard mode != item, allowsModeAndFlip else { return }
                     mode = item
                     modeTick += 1
                     if item == .video { Task { await camera.prepareAudio() } }
@@ -672,7 +677,8 @@ struct StoryCameraContent: View {
     /// いまシャッターをタップしたときにすること（タイマー・数えている最中を含む）
     private var currentPressIntent: StoryCameraRules.PressIntent {
         StoryCameraRules.pressIntent(mode: mode, isRecording: camera.isRecording, recordedSeconds: camera.elapsed,
-                                     starting: recordingStarting, timer: timerOption, counting: countdown != nil)
+                                     starting: recordingStarting, timer: timerOption, counting: countdown != nil,
+                                     takingPhoto: camera.isTakingPhoto)
     }
 
     private var shutterGesture: some Gesture {
@@ -687,7 +693,8 @@ struct StoryCameraContent: View {
                     guard !Task.isCancelled, pressing,
                           let action = StoryCameraRules.holdAction(isRecording: camera.isRecording || recordingStarting,
                                                                    timer: timerOption,
-                                                                   counting: countdown != nil) else { return }
+                                                                   counting: countdown != nil,
+                                                                   takingPhoto: camera.isTakingPhoto) else { return }
                     recordingStartedByHold = true
                     perform(action, fromHold: true)
                 }
@@ -863,6 +870,8 @@ struct StoryCameraContent: View {
     private func perform(_ action: StoryCameraRules.ShutterAction, fromHold: Bool = false) {
         switch action {
         case .takePhoto:
+            // 前の1枚が届くまでの二度押しは受けない（撮れているのに「撮れませんでした」と出さない）
+            guard !camera.isTakingPhoto else { return }
             Task {
                 guard let data = await camera.capturePhoto(flash: flash) else {
                     failTick += 1
@@ -978,7 +987,9 @@ final class StoryCameraModel: NSObject, ObservableObject {
     private var abandoned = false
     /// 画面が閉じた（`stop` を呼んだ）。始めている途中の録画を、閉じたあとに始めない（`startsAfterPermission`）
     private(set) var isClosed = false
-    private var photoContinuation: CheckedContinuation<Data?, Never>?
+    private let shutter = PhotoShutter()
+    /// 撮った写真が届くのを待っている（この間は前後を切り替えない）
+    @Published private(set) var isTakingPhoto = false
     /// 中断の見張りの札。deinit（アクタに属さない）からも外すので、ロックの箱に置く（2026-11-25 Swift 6）
     private let interruptionObserverBox = Locked<NSObjectProtocol?>(nil)
     private var interruptionObserver: NSObjectProtocol? {
@@ -1122,7 +1133,7 @@ final class StoryCameraModel: NSObject, ObservableObject {
     }
 
     func flip() {
-        guard !isRecording else { return }
+        guard !isRecording, !isTakingPhoto else { return }
         let next: AVCaptureDevice.Position = position == .back ? .front : .back
         guard let device = Self.camera(next), let input = try? AVCaptureDeviceInput(device: device) else { return }
         session.beginConfiguration()
@@ -1189,21 +1200,27 @@ final class StoryCameraModel: NSObject, ObservableObject {
 
     /// 写真を撮る。`flash` は背面で、端末が許す設定のときだけ当てる（許さない設定を渡すと撮影が例外で落ちる）
     func capturePhoto(flash: StoryCameraRules.Flash = .off) async -> Data? {
-        guard state == .ready, photoContinuation == nil else { return nil }
+        guard state == .ready, !isTakingPhoto else { return nil }
+        isTakingPhoto = true
+        defer { isTakingPhoto = false }
         applyRotation(to: photoOutput.connection(with: .video))
-        let settings: AVCapturePhotoSettings
-        if photoOutput.availablePhotoCodecTypes.contains(.jpeg) {
-            settings = AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.jpeg])
-        } else {
-            settings = AVCapturePhotoSettings()
-        }
-        if hasFlash, photoOutput.supportedFlashModes.contains(flash.captureMode) {
-            settings.flashMode = flash.captureMode
-        }
-        return await withCheckedContinuation { (continuation: CheckedContinuation<Data?, Never>) in
-            photoContinuation = continuation
-            photoOutput.capturePhoto(with: settings, delegate: self)
-        }
+        let output = photoOutput, session = session, usesFlash = hasFlash
+        return await shutter.take { [queue] delegate in
+            queue.async {
+                // 映像が止まっている間は頼まない（頼むと例外で落ちることがある・`ComposeCamera.takePhoto`）
+                guard session.isRunning else { return delegate.finish(nil) }
+                let settings: AVCapturePhotoSettings
+                if output.availablePhotoCodecTypes.contains(.jpeg) {
+                    settings = AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.jpeg])
+                } else {
+                    settings = AVCapturePhotoSettings()
+                }
+                if usesFlash, output.supportedFlashModes.contains(flash.captureMode) {
+                    settings.flashMode = flash.captureMode
+                }
+                output.capturePhoto(with: settings, delegate: delegate)
+            }
+        }?.data
     }
 
     // MARK: 動画
@@ -1250,11 +1267,6 @@ final class StoryCameraModel: NSObject, ObservableObject {
         }
         finished = Finished(result: success ? .saved(url) : .failed, hitLimit: hitLimit)
     }
-
-    fileprivate func photoFinished(_ data: Data?) {
-        photoContinuation?.resume(returning: data)
-        photoContinuation = nil
-    }
 }
 
 /// フラッシュの設定を、写真（`flashMode`）と動画のライト（`torchMode`）の値に直す
@@ -1287,14 +1299,6 @@ extension StoryCameraRules {
         case .notDetermined: return .notDetermined
         @unknown default: return .denied
         }
-    }
-}
-
-extension StoryCameraModel: AVCapturePhotoCaptureDelegate {
-    nonisolated func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto,
-                                 error: Error?) {
-        let data = error == nil ? photo.fileDataRepresentation() : nil
-        Task { @MainActor in self.photoFinished(data) }
     }
 }
 

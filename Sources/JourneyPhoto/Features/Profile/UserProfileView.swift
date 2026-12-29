@@ -63,10 +63,8 @@ struct UserProfileView: View {
     @State private var isOnScreen = false
     /// ブロックを解いたが、まだ読み直していない（画面に出ていなかった）
     @State private var reloadOnAppear = false
-    /// 名前の横のバッジを押した → この人のバッジの棚
-    @State private var shelf: PageBox<ShelfPage>?
-    /// 「メッセージ」を押した → この人との会話（まだ無ければ空の会話から1通目・2026-11-10）
-    @State private var conversation: PageBox<ConversationPage>?
+    /// 名前の横のバッジを押した → この人のバッジの棚。「メッセージ」を押した → この人との会話。どちらも箱に入れて積む（`PageBox`）
+    @State private var opened: PageBox<AppPage>?
 
     /// 板 v2 UserProfile: 3列・隙間 2pt・縦長 4:5・角なし（マイページと同じ `ProfileV2`）
     private let columns = ProfileV2.gridItems
@@ -113,10 +111,7 @@ struct UserProfileView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar { toolbarItems }
-        // 名前の横のバッジから。**自分の頁なら自分の棚**（進み具合つき）、人なら持っているものだけ
-        .boxedDestination(item: $shelf)
-        // 「メッセージ」→ この人との会話（同じ積み重ねに積む。ストーリーの返信の一覧から開くのと同じ画面）
-        .boxedDestination(item: $conversation)
+        .boxedDestination(item: $opened)
         .sheet(isPresented: $showReport) {
             // 写真の通報と同じシート・同じ理由の選び方。「この人をブロックする」も同じ所に出る
             ReportSheet(photoId: "", ownerId: userId,
@@ -469,7 +464,7 @@ struct UserProfileView: View {
                         .accessibilityAddTraits(.isHeader)
                     // 公式の封印 → Pro マーク → 選んだバッジ。バッジを押すとこの人の棚
                     NameMarks(profile: model.profile, nameSize: 26, relativeTo: .title, fit: .mincho,
-                              showsBadge: true, onBadgeTap: { _ in openShelf() })
+                              showsBadge: true, onBadgeTap: { _ in openBadges() })
                 }
                 // 公開プロフィールの口（`toPublicProfile`）が username と居住地を返す
                 if let line = ProfileLine.handleAndHome(username: model.profile?.username,
@@ -707,17 +702,17 @@ struct UserProfileView: View {
                                    blocked: hidden.blockedUserIds)
     }
 
-    private func openConversation() {
-        guard let id = DMStart.conversationId(me: auth.userId, peer: userId) else { return }
-        conversation = .opening(ConversationPage(conversationId: id,
-                                                 startingWith: DMPeerSeed(id: userId, name: model.shownName,
-                                                                          username: model.profile?.username)),
-                                over: conversation)
+    /// 名前の横のバッジから。**自分の頁なら自分の棚**（進み具合つき）、人なら持っているものだけ
+    private func openBadges() {
+        opened = .opening(.badges(userId == auth.userId ? .mine : .other(userId: userId), model.profile), over: opened)
     }
 
-    private func openShelf() {
-        shelf = .opening(ShelfPage(mode: userId == auth.userId ? .mine : .other(userId: userId), preloaded: model.profile),
-                         over: shelf)
+    /// 「メッセージ」→ この人との会話（同じ積み重ねに積む。ストーリーの返信の一覧から開くのと同じ画面）。
+    /// まだ無ければ空の会話から1通目（2026-11-10）
+    private func openConversation() {
+        guard let id = DMStart.conversationId(me: auth.userId, peer: userId) else { return }
+        let peer = DMPeerSeed(id: userId, name: model.shownName, username: model.profile?.username)
+        opened = .opening(.conversation(id, startingWith: peer), over: opened)
     }
 
     /// 「メッセージ」（フォロー中 ▾ の右・同じ線の形・`ProfileMessageButtonLabel`）。押すとこの人との会話
@@ -1167,14 +1162,6 @@ struct UserProfileEmpty: Equatable {
     func offeredAction(reachable: Bool) -> String? { reachable ? actionTitle : nil }
 
     var actionIdentifier: String { isSelf ? "userProfile.emptyPost" : "userProfile.emptyFindOthers" }
-}
-
-/// 人のページから開くバッジの棚（`PageBox`）
-private struct ShelfPage: BoxedPage {
-    let mode: BadgeShelfView.Mode
-    let preloaded: UserProfile?
-
-    func page(_ input: NoPageInput) -> some View { BadgeShelfView(mode: mode, preloaded: preloaded) }
 }
 
 extension UserProfileView {

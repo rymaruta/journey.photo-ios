@@ -105,9 +105,9 @@ final class UXQuickWinsTalkPostTests: XCTestCase {
     func testListAcceptOpensTheConversation() async throws {
         let list = try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMRequestsView.swift")
         let accept = slice(list, from: "private func accept(_ request: DMThread) async {", to: "private func decline(")
-        XCTAssertTrue(accept.contains("open(request, accepted: true)"), "承認しても会話を開かない")
+        XCTAssertTrue(accept.contains("open(request.id, accepted: true)"), "承認しても会話を開かない")
         XCTAssertFalse(list.contains("メッセージを見る"), "承認の知らせから会話を開く2手目が残っている")
-        XCTAssertTrue(list.contains("ConversationPage(conversationId: request.id, openedAfterAccept: accepted)"))
+        XCTAssertTrue(list.contains("opened = .opening(.conversation(id, accepted: accepted), over: opened)"))
     }
 
     /// 会話の画面: 承認したら欄にキーボードと知らせ。「返信すると承認されます」は帯の1か所だけ

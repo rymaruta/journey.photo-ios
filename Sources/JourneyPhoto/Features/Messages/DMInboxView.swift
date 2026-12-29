@@ -36,34 +36,38 @@ enum DMRoute: Hashable {
     }
 }
 
-/// 受信箱に積む1枚（`PageBox`）
+/// 受信箱と会話から積む1枚（`PageBox`）
 struct DMRoutePage: BoxedPage {
     let route: DMRoute
-    /// 開いた人
-    let me: String?
-    /// グループを抜けた・消したあと（積みを戻す）
-    let onLeft: Uncompared<() -> Void>
 
-    func page(_ input: NoPageInput) -> some View {
+    /// 開いた画面に渡す、積んだ画面の今の値
+    struct Input: Equatable {
+        /// 自分の uid
+        let me: String?
+        /// グループを抜けた・消した: 会話の画面を閉じる
+        let onLeft: Uncompared<() -> Void>
+    }
+
+    func page(_ input: Input) -> some View {
         switch route {
         case .conversation(let id):
             DMConversationView(conversationId: id)
         case .requests:
             DMRequestsView()
         case .start(let peer):
-            if let id = DMStart.conversationId(me: me, peer: peer.id) {
+            if let id = DMStart.conversationId(me: input.me, peer: peer.id) {
                 DMConversationView(conversationId: id, startingWith: peer)
             }
         case .trip(let planId):
             TripPlanOpenView(planId: planId, startTab: .chat)
         case .group(let open):
-            groupView(open)
+            groupView(open, input)
         }
     }
 
     @MainActor
-    func groupView(_ open: GroupOpen) -> GroupConversationView {
-        GroupConversationView(groupId: open.groupId, seed: open.seed, notice: open.notice, onLeft: onLeft.value)
+    func groupView(_ open: GroupOpen, _ input: Input) -> GroupConversationView {
+        GroupConversationView(groupId: open.groupId, seed: open.seed, notice: open.notice, onLeft: input.onLeft.value)
     }
 }
 
@@ -143,13 +147,13 @@ struct DMInboxView: View {
             }
             if let ready = pickedGroup {
                 pickedGroup = nil
-                route = .group(GroupOpen.created(ready))
+                open(.group(GroupOpen.created(ready)))
                 Task { await store.refreshGroups(service: environment.groups, owner: auth.userId) }
                 return
             }
             guard let peer = picked else { return }
             picked = nil
-            route = .start(peer)
+            open(.start(peer))
         }) {
             NavigationStack {
                 // 2026-11-20 判断（札 #582）: グループの口があれば何人でも選べる（1人なら今の1対1・2人以上ならグループ）
@@ -176,7 +180,7 @@ struct DMInboxView: View {
         .onChange(of: connectivity.isOffline) { _, offline in
             if !offline { Task { await reload() } }
         }
-        .onChange(of: auth.userId) { _, _ in route = nil; waitedForSides = false }
+        .onChange(of: auth.userId) { _, _ in opened = nil; waitedForSides = false }
         .task(id: waitsForSides) {
             guard waitsForSides else { return }
             try? await Task.sleep(for: .seconds(DMInboxStore.sideWaitSeconds))
@@ -201,8 +205,9 @@ struct DMInboxView: View {
         .webScreen()
         .navigationTitle(DMText.title)
         .navigationBarTitleDisplayMode(.inline)
-        // 会話を開いたまま別の会話の知らせを押したときは別の箱になる（前の会話の画面の状態を引き継がない・2026-12-21）
-        .boxedDestination(item: $opened)
+        // 会話を開いたまま別の会話の知らせを押したとき、前の会話の画面の状態（読んだ通、打ちかけの文、名前）は
+        // 引き継がない（箱が別になる・`PageHost`）
+        .boxedDestination(item: $opened, input: pageInput)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 if auth.userId != nil { newMessageButton }
@@ -210,14 +215,16 @@ struct DMInboxView: View {
         }
     }
 
-    /// 積んでいる行き先。同じ行き先を続けて押しても積み直さない
-    private var route: DMRoute? {
-        get { opened?.target.route }
-        nonmutating set { opened = newValue.map { .opening(page($0), over: opened) } }
+    /// 積んでいる行き先（戻ったら nil）
+    private var route: DMRoute? { opened?.target.route }
+
+    private var pageInput: DMRoutePage.Input {
+        DMRoutePage.Input(me: auth.userId, onLeft: Uncompared { opened = nil })
     }
 
-    private func page(_ route: DMRoute) -> DMRoutePage {
-        DMRoutePage(route: route, me: auth.userId, onLeft: Uncompared { opened = nil })
+    /// 行を押した。同じ行き先を続けて押しても積み直さない
+    private func open(_ route: DMRoute) {
+        opened = .opening(DMRoutePage(route: route), over: opened, with: pageInput)
     }
 
     /// 通知から開く会話を積む（1回だけ）。
@@ -230,7 +237,7 @@ struct DMInboxView: View {
         openConversation = nil
         guard !DMOpenRules.isAlreadyShowing(id, routeConversation: route?.conversationId(me: auth.userId),
                                             showing: NotificationRouter.shared.openConversationId) else { return }
-        opened = PageBox(page(DMRoute(opening: id)))
+        opened = PageBox(target: DMRoutePage(route: DMRoute(opening: id)), input: pageInput)
     }
 
     private func reload() async {
@@ -392,7 +399,7 @@ struct DMInboxView: View {
                         JPEyebrowLine(L("フォロー中", "Following"))
                             .padding(.horizontal, JPSpace.gutter)
                         DMPeopleFacesRow(people: faces) { user in
-                            route = .start(DMStart.seed(user))
+                            open(.start(DMStart.seed(user)))
                         }
                     }
                     .padding(.top, JPSpace.xl)
@@ -418,10 +425,10 @@ struct DMInboxView: View {
                             name: DMText.name(thread.name, deleted: thread.isDeleted),
                             faceName: thread.name, username: thread.username,
                             size: DMLook.rowAvatar) {
-                    route = .conversation(thread.id)
+                    open(.conversation(thread.id))
                 }
                 Button {
-                    route = .conversation(thread.id)
+                    open(.conversation(thread.id))
                 } label: {
                     DMThreadRow(thread: thread)
                 }
@@ -447,11 +454,11 @@ struct DMInboxView: View {
                 }
             }
         case .trip(let trip):
-            Button { route = .trip(trip.planId) } label: { TripInboxRow(item: trip, me: auth.userId) }
+            Button { open(.trip(trip.planId)) } label: { TripInboxRow(item: trip, me: auth.userId) }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("dm.trip")
         case .group(let group):
-            Button { route = .group(GroupOpen(groupId: group.id)) } label: { GroupThreadRow(thread: group) }
+            Button { open(.group(GroupOpen(groupId: group.id))) } label: { GroupThreadRow(thread: group) }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("dm.group")
         }
@@ -469,7 +476,7 @@ struct DMInboxView: View {
     /// 「リクエスト」の行（画面案: 人の印の丸 48・件数の真鍮のバッジ・矢印）
     private var requestEntry: some View {
         Button {
-            route = .requests
+            open(.requests)
         } label: {
             HStack(spacing: JPSpace.s) {
                 Image(systemName: "person.badge.plus")

@@ -66,10 +66,10 @@ struct GroupConversationView: View {
     @State private var hasNew = false
     @State private var detail: PageBox<GroupDetailPage>?
     @State private var confirmingForget = false
-    @State private var profile: PageBox<PersonPage>?
+    /// 押した人の頁か、開いた写真の箱（`PageBox`）
+    @State private var opened: PageBox<AppPage>?
     @State private var reportTarget: ReportTarget?
     @State private var blockTarget: BlockTarget?
-    @State private var openedPhoto: PageBox<ConversationPhotoPage>?
     @State private var openingPhoto = false
     @State private var shownNotice: GroupConversationNotice?
     /// 上の「会話 | 写真」。写真の側の中身は札を替えても残す（`GroupAlbumModel`）
@@ -184,8 +184,7 @@ struct GroupConversationView: View {
         chatPage
         .viewTypeBoundary()
         .boxedDestination(item: $detail, input: detailInput)
-        .boxedDestination(item: $profile)
-        .boxedDestination(item: $openedPhoto)
+        .boxedDestination(item: $opened)
         .sheet(item: $reportTarget) { target in
             ReportSheet(photoId: "", ownerId: target.authorId, group: target.report)
         }
@@ -420,7 +419,7 @@ struct GroupConversationView: View {
             HStack(alignment: .bottom, spacing: GroupLook.senderGap) {
                 if row.showsSender {
                     // 見た目は 28、当たりは 44（外へ 8 ずつ広げ、並びの幅は 28 のまま）
-                    Button { profile = .opening(PersonPage(userId: message.from), over: profile) } label: {
+                    Button { opened = .opening(.person(message.from), over: opened) } label: {
                         DMAvatar(userId: message.from, name: names[message.from], size: GroupLook.senderAvatar)
                             .frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)
                             .contentShape(Rectangle())
@@ -752,7 +751,7 @@ struct GroupConversationView: View {
         defer { openingPhoto = false }
         let outcome = await DMPhotoOpen.find(quote, environment: environment, me: auth.userId)
         if case let .found(photo, isPublic) = outcome {
-            openedPhoto = PageBox(ConversationPhotoPage(photo: photo, fromPublicFeed: isPublic))
+            opened = .opening(.photo(LinkedPhoto(photo: photo, fromPublicFeed: isPublic)), over: opened)
         } else {
             actionError = outcome.message
         }

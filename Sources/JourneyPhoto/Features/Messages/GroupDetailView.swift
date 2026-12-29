@@ -43,7 +43,7 @@ struct GroupDetailView: View {
     @State private var confirmLeave = false
     @State private var removeTarget: GroupMember?
     @State private var showReport = false
-    @State private var profile: PageBox<PersonPage>?
+    @State private var openedPerson: PageBox<AppPage>?
 
     /// 開いている間に外された・グループが無くなった（読み直しでメンバーでなくなった）。操作を出さない
     @State private var gone = false
@@ -74,7 +74,7 @@ struct GroupDetailView: View {
                     }
             }
         }
-        .boxedDestination(item: $profile)
+        .boxedDestination(item: $openedPerson)
         .sheet(isPresented: $showAdd) {
             NavigationStack {
                 if let current {
@@ -266,7 +266,7 @@ struct GroupDetailView: View {
 
     private func memberRow(_ member: GroupMember, owner: Bool) -> some View {
         let isMe = member.id == auth.userId
-        return Button { if !isMe { profile = .opening(PersonPage(userId: member.id), over: profile) } } label: {
+        return Button { if !isMe { openedPerson = .opening(.person(member.id), over: openedPerson) } } label: {
             HStack(spacing: JPSpace.s) {
                 DMAvatar(userId: member.id, name: member.name, username: member.username, size: GroupLook.addCircle)
                 Text(isMe ? L("あなた", "You") : DMText.name(member.name, deleted: false))
@@ -427,7 +427,7 @@ struct GroupDetailView: View {
             // 打った名前を消さずに欄を開き直す（打ち直させない）。待っている間に別の窓を開いていたら、その上には開かず一言だけ
             await NameFieldRetry.waitUntilClosed(since: pressed)
             // この画面はシートの中にあるので、`ModalProbe.isPresenting` は使えない（いつも真）。一言の行は戻っても残る
-            let own = showRename || showAdd || confirmLeave || showReport || removeTarget != nil || profile != nil
+            let own = showRename || showAdd || confirmLeave || showReport || removeTarget != nil || openedPerson != nil
             guard NameFieldRetry.step(visible: onScreen, ownWindowOpen: own) == .open else {
                 errorMessage = reason
                 return

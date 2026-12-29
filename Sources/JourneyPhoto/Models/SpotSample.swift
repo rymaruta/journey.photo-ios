@@ -84,10 +84,8 @@ struct SpotSample: Equatable, Identifiable {
 
         /// 季節（`SpotBodyText.season`）。**南半球（緯度が負）は半年ずらす**——その土地の季節
         /// （`ShootingTime.season(of:)` と同じ読み替え）
-        func season(southern: Bool) -> String {
-            let season = SpotBodyText.season(ofMonth: month)
-            guard southern, let s = ShootingTime.Season(rawValue: season) else { return season }
-            return s.opposite.rawValue
+        func season(latitude: Double?) -> String {
+            SpotBodyText.season(ofMonth: month, latitude: latitude)
         }
 
         private static let englishMonths = ["january", "february", "march", "april", "may", "june", "july",

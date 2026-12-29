@@ -866,7 +866,7 @@ struct OfficialSpotView: View {
         if let visit = spotBody?.visit { SpotVisitSection(visit: visit, isAbroad: shown.isAbroad) }
         if let body = spotBody, body.hasContent {
             let seasons = SpotBodyText.orderedSeasons(body.seasonalGuide,
-                                                      current: SpotBodyText.currentSeason(now: Date()))
+                                                      current: SpotBodyText.currentSeason(now: Date(), latitude: shown.coords?.lat))
             // 時間帯の文は、朝も夕もここに並べる（上の「おすすめの時間」の札は時刻だけにして短く保つ・2026-12-29）
             let times = SpotBodyText.orderedTimes(body.timeOfDayGuide)
             if !seasons.isEmpty || !times.isEmpty || !body.compositionTips.isEmpty {
@@ -1168,7 +1168,7 @@ struct OfficialSpotView: View {
     /// 明朝の季節名と真鍮の「NOW」の札を添え、ほかの季節はその下に線で区切って並べる。
     /// 板はほかの季節を閉じた行にしているが、ここは開いたまま（押さないと読めない文を作らない・2026-10-14 判断）
     private func seasonGroup(_ seasons: [SpotBody.Seasonal]) -> some View {
-        let current = SpotBodyText.currentSeason(now: Date())
+        let current = SpotBodyText.currentSeason(now: Date(), latitude: shown.coords?.lat)
         return VStack(alignment: .leading, spacing: JPSpace.xs) {
             guideLabel(L("季節ごとの景色", "By season"))
             ForEach(Array(seasons.enumerated()), id: \.offset) { _, season in

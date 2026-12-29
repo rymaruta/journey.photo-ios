@@ -144,9 +144,6 @@ struct MapTripPlanCountLoader: View {
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var auth: AuthStore
 
-    /// 件数を読んだ人（人が替わったら、読む前に前の人の件数を捨てる）
-    @State private var loadedFor: String?
-
     private struct Key: Equatable {
         let userId: String?
         let hasWishes: Bool
@@ -158,10 +155,7 @@ struct MapTripPlanCountLoader: View {
             .accessibilityHidden(true)
             .task(id: Key(userId: auth.userId, hasWishes: hasWishes)) {
                 // 捨ててから読む（別々に走らせると、捨てる方が後に来て新しい人の読み込みまで捨てる）
-                if loadedFor != auth.userId {
-                    plans.forget()
-                    loadedFor = auth.userId
-                }
+                plans.use(owner: auth.userId)
                 guard let userId = auth.userId else { return }
                 // 読んだ一覧を控えに残す人（控えは持ち主が決まるまで何も覚えない）
                 TripPlanMemory.shared.use(userId)

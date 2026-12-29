@@ -8,7 +8,7 @@ import Foundation
 /// 材料（`PostSuggest.Input` と同じもの）:
 /// - 場所: 結んだ観光スポットの名前、無ければ撮影地の欄の最初の区切り（「高屋神社, 香川県観音寺市」→「高屋神社」）
 /// - 時刻: 撮った時（EXIF）から朝、昼、夕方、夜（`PostSuggest.partOfDay`。AI への材料と同じ言い方）
-/// - 季節: 撮った日の月から春夏秋冬（`SpotBodyText.season(ofMonth:)`）
+/// - 季節: 撮った日の月と場所の緯度から春夏秋冬（`SpotBodyText.season(ofMonth:latitude:)`）
 /// - 写っているもの: Vision の分類のうち、**確からしさ `labelConfidence`（0.6）以上**で、下の表にある語だけ。
 ///   AI の材料（0.3）より厳しくする——ここは言葉をそのまま題に出すので、自信の低い分類は使わない
 ///
@@ -62,7 +62,8 @@ enum PostTitleIdeas {
         // 場所の名前に既に入っている語（「高屋神社」の「神社」）は重ねない
         let things = subjects(input.labels).filter { word in place.map { !$0.contains(word) } ?? true }
         let time = input.takenHour.flatMap { (0...23).contains($0) ? PostSuggest.partOfDay($0) : nil }
-        let season = month(of: input.takenOn).flatMap { SpotBodyText.seasonLabel(SpotBodyText.season(ofMonth: $0)) }
+        let season = month(of: input.takenOn)
+            .flatMap { SpotBodyText.seasonLabel(SpotBodyText.season(ofMonth: $0, latitude: input.latitude)) }
 
         // 題は写真の中身の言葉なので日本語だけ（画面の言語は日本語で固定・`Locale.preferredAppLanguage`）
         var ideas: [String] = []

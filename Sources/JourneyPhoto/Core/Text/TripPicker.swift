@@ -83,7 +83,7 @@ enum TripPicker {
 
     /// 札に添える季節のひとこと。**いまの季節の案内があるときだけ**（無ければ nil・作らない）
     static func seasonHint(_ spot: OfficialSpot, now: Date, timeZone: TimeZone = .current) -> (label: String, text: String)? {
-        let current = SpotBodyText.currentSeason(now: now, timeZone: timeZone)
+        let current = SpotBodyText.currentSeason(now: now, latitude: spot.coords?.lat, timeZone: timeZone)
         guard let guide = spot.seasons.first(where: { $0.season == current }),
               let label = SpotBodyText.seasonLabel(current) else { return nil }
         let text = guide.text.trimmingCharacters(in: .whitespacesAndNewlines)

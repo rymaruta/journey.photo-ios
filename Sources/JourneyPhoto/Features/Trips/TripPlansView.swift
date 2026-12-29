@@ -662,6 +662,18 @@ final class TripPlansModel: ObservableObject {
         errorMessage = nil
     }
 
+    /// 一覧の持ち主（`use(owner:)`）
+    private var owner: String?
+
+    /// この人の一覧にする（読む前に呼ぶ）。人が替わっていたら、前の人のプランを残さず true。同じ人なら今の一覧のまま
+    @discardableResult
+    func use(owner: String?) -> Bool {
+        guard owner != self.owner else { return false }
+        self.owner = owner
+        forget()
+        return true
+    }
+
     /// 前の画面の失敗の文を消す（**一覧と詳細で1つを共有している**ので、
     /// プランAの失敗をプランBを開いたときに出さない）
     func clearError() { errorMessage = nil }

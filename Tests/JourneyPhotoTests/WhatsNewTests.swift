@@ -726,9 +726,6 @@ final class WhatsNewTests: XCTestCase {
         XCTAssertEqual(WhatsNew.route(.tripPlans, userId: nil, isResolving: false),
                        .signIn("旅行プランを見るにはログインしてください"))
         XCTAssertEqual(WhatsNew.hint(.tripPlans), "旅行プランを開きます")
-        let gallery = try AppSources.text("Sources/JourneyPhoto/Features/Gallery/GalleryView.swift")
-        XCTAssertTrue(gallery.contains("case .tripPlans: TripPlansView()"))
-        XCTAssertTrue(gallery.contains("case .tripPlans: push(.tripPlans)"))
     }
 
     /// 1.1.96（2026-11-15）: ストーリーの「＋」で写真と動画の一覧が先に開く（札 #627・`StoryLibraryGrid`）。
@@ -1393,8 +1390,7 @@ final class WhatsNewTests: XCTestCase {
         XCTAssertTrue(view.contains("signInOpen = SignInRequest(reason: reason)"))
         XCTAssertTrue(view.contains(".signInPrompt(ask: $signInAsk, open: $signInOpen)"))
         let gallery = try AppSources.text("Sources/JourneyPhoto/Features/Gallery/GalleryView.swift")
-        XCTAssertTrue(gallery.contains("case .passBook: PassBookView()"))
-        XCTAssertTrue(gallery.contains(".boxedDestination(item: $visitedMap, input: TravelPageInput())"))
+        XCTAssertTrue(gallery.contains(".boxedDestination(item: $opened, input: pageInput)"))
         XCTAssertTrue(gallery.contains(".onChange(of: tabRouter.homeScreenRequests) { _, _ in openRequestedScreen() }"))
         // ホームがまだ出ていなかった回（頼みが先に来た）は、出たときに受け取る
         XCTAssertTrue(gallery.contains("        .onAppear { openRequestedScreen() }\n"),
@@ -1402,7 +1398,8 @@ final class WhatsNewTests: XCTestCase {
         // シートが閉じきってから積む
         XCTAssertTrue(gallery.contains("ModalProbe.isPresenting() || ModalProbe.isTransitioning()"))
         XCTAssertTrue(gallery.contains("case .passBook: push(.passBook)"))
-        XCTAssertTrue(gallery.contains("case .visitedMap: visitedMap = .visitedMap(over: visitedMap)"))
+        XCTAssertTrue(gallery.contains("case .tripPlans: push(.tripPlans)"))
+        XCTAssertTrue(gallery.contains("case .visitedMap: push(.visitedMap)"))
         // マイページのファイルは触らない（積むのはホームの側）
         let mypage = try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
         XCTAssertFalse(mypage.contains("homeScreenRequests"))

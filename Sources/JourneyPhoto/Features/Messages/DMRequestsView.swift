@@ -17,7 +17,7 @@ struct DMRequestsView: View {
     @EnvironmentObject private var store: DMInboxStore
 
     /// 積む会話。`accepted` は「承認」を押して開いた回（会話の画面で欄にキーボードを出し、知らせを出す）
-    @State private var route: PageBox<ConversationPage>?
+    @State private var opened: PageBox<AppPage>?
     /// 札ごとに読んだ事実（通数・ストーリーへの返信か）
     @State private var facts: [String: RequestFacts] = [:]
     /// 操作中の札（二度押しで重ねない）
@@ -41,6 +41,10 @@ struct DMRequestsView: View {
     struct ToastState: Equatable {
         let id = UUID()
         let text: String
+    }
+
+    private func open(_ id: String, accepted: Bool = false) {
+        opened = .opening(.conversation(id, accepted: accepted), over: opened)
     }
 
     private var requests: [DMThread] {
@@ -74,7 +78,7 @@ struct DMRequestsView: View {
                     }
                 }
             }
-            .boxedDestination(item: $route)
+            .boxedDestination(item: $opened)
             .navigationDestination(item: $inviteTarget) { invite in
                 GroupInviteView(invite: invite)
             }
@@ -199,7 +203,7 @@ struct DMRequestsView: View {
     private func cardFace(_ request: DMThread, name: String, busy: Bool) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: JPSpace.s) {
-                Button { open(request) } label: {
+                Button { open(request.id) } label: {
                     HStack(spacing: JPSpace.s) {
                         DMAvatar(userId: request.peerId, deleted: request.isDeleted, name: request.name, username: request.username,
                                  size: DMLook.requestAvatar)
@@ -234,7 +238,7 @@ struct DMRequestsView: View {
                 .accessibilityLabel(L("その他の操作（ブロック、通報）", "More (block, report)"))
                 .accessibilityIdentifier("dm.request.more")
             }
-            Button { open(request) } label: {
+            Button { open(request.id) } label: {
                 Text(request.excerpt)
                     .jpSystemFont(14)
                     .foregroundStyle(WebTheme.text)
@@ -343,7 +347,7 @@ struct DMRequestsView: View {
             store.apply { $0.accepting(request.id) }
             // 2026-11-16 判断（A8）: そのまま会話へ。欄にキーボードと「承認しました」は会話の画面が出す
             toast = nil
-            open(request, accepted: true)
+            open(request.id, accepted: true)
         } catch {
             errorMessage = (error as? LocalizedError)?.errorDescription ?? L("承認できませんでした", "Couldn't accept")
         }

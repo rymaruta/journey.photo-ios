@@ -18,10 +18,9 @@ struct GalleryView: View {
     @EnvironmentObject private var pass: PassStore
     /// 開いている束。**出す口はここに置く**（札は `LazyVStack` の中なので）
     @State private var passDeck: PassDeck?
-    /// 行った県の地図（「新しくなったこと」の行き先・札 #519）
-    @State private var visitedMap: PageBox<TravelPage>?
-    /// ホームに積んでいる画面の箱（`HomePage`・`PageBox`）。**頼まれるたびに新しい箱にする**（`push`）
-    @State private var opened: PageBox<HomePage>?
+    /// 頼まれて積んでいる画面の箱（すれちがい帳、行った県、旅行プラン、見頃のお知らせの観光スポット、サイトのリンクの先・
+    /// 札 #519・#621・#618・#545）。**頼まれるたびに新しい箱にする**（`push`）
+    @State private var opened: PageBox<AppPage>?
     /// リンクで開けなかったときの一言（消えた写真・使えない QR など）
     @ToastSender private var toasts
     /// 「新しくなったこと」から頼まれた画面を、シートが閉じきるまで待って積む
@@ -359,7 +358,6 @@ struct GalleryView: View {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { push(.passBook) }
             }
         }
-        .boxedDestination(item: $visitedMap, input: TravelPageInput())
         .boxedDestination(item: $opened, input: pageInput)
         // 「新しくなったこと」の項目 → ホームに積む（札 #519）。ホームがまだ出ていなかった回は出たときに受け取る
         .tabRouterHooks { tabRouter in
@@ -435,13 +433,13 @@ struct GalleryView: View {
     }
 
     /// 積んだ画面に渡す公開写真
-    private var pageInput: SiteLinkPage.Input {
-        SiteLinkPage.Input(photos: visibleAllPhotos, photosKnown: model.allPhotosKnown)
+    private var pageInput: SpotPageInput {
+        SpotPageInput(spots: [], photos: visibleAllPhotos, photosKnown: model.allPhotosKnown)
     }
 
     /// 頼まれた画面を積む。**いつも新しい箱にする**（2026-12-28）——同じリンクの頁から先の画面へ進んだまま、もう一度
     /// そのリンクを押したとき、前と同じ値を入れ直すだけでは画面が動かず、リンクの頁へ戻らなかった（受信箱と同じ）
-    private func push(_ page: HomePage) {
+    private func push(_ page: AppPage) {
         opened = PageBox(target: page, input: pageInput)
     }
 
@@ -459,7 +457,7 @@ struct GalleryView: View {
             guard !Task.isCancelled, let screen = tabRouter.takePendingHomeScreen() else { return }
             switch screen {
             case .passBook: push(.passBook)
-            case .visitedMap: visitedMap = .visitedMap(over: visitedMap)
+            case .visitedMap: push(.visitedMap)
             case .tripPlans: push(.tripPlans)
             case .officialSpot(let slug):
                 // 索引から引く（60秒の控えがあればそれ）。**引けなければ「行きたい場所」へ**
@@ -467,7 +465,7 @@ struct GalleryView: View {
                 let found = await environment.spots.lookUp { $0.slug == slug }
                 guard !Task.isCancelled else { return }
                 if case .found(let spot, let index) = found {
-                    push(.link(.spot(RequestedSpot(spot: spot, spots: index))))
+                    push(.spot(RequestedSpot(spot: spot, spots: index)))
                 } else {
                     tabRouter.openMyPage(tab: .wishlist)
                 }
@@ -493,7 +491,7 @@ struct GalleryView: View {
         switch found {
         // 自分の頁ならマイページへ（人の頁の形で自分を出さない）
         case .target(.person(let userId)) where userId == auth.userId: tabRouter.openMyPage()
-        case .target(let hit): push(.link(hit))
+        case .target(let hit): push(AppPage(hit))
         case .gone(let text): toasts.show(text, kind: .failure)
         case .failed(let text): showRetry(text, link: link)
         }
@@ -1296,24 +1294,6 @@ private struct FollowingSettleKey: Equatable {
     let atHead: Bool
 }
 
-/// ホームに積む画面（`PageBox`）
-enum HomePage: BoxedPage {
-    /// すれちがい帳
-    case passBook
-    /// 旅行プランの一覧（「新しくなったこと」から・札 #621）
-    case tripPlans
-    /// 観光スポットの頁（見頃のお知らせ・札 #618）と、サイトのリンクから開いた写真、人、観光スポット（札 #545 の第2段）
-    case link(SiteLinkTarget)
-
-    func page(_ input: SiteLinkPage.Input) -> some View {
-        switch self {
-        case .passBook: PassBookView()
-        case .tripPlans: TripPlansView()
-        case .link(let target): SiteLinkPage(target: target).page(input)
-        }
-    }
-}
-
 /// ホームの「フォロー中の人の新しい写真」の終わりの1行（2026-11-25 判断・人間工学の確かめ 観点15「続く並びに『ここまで』の印」）。
 ///
 /// 板どおり: 黒地の上なので印は真鍮（合図）、字は text-3（#9A9A9A・黒の上 7.46:1）の footnote（13pt・大きな字の設定で大きくなる）。
@@ -1354,6 +1334,7 @@ extension GalleryView {
             ("homeLoads", D.type { (v: V) in v.homeLoads }),
             ("homeSignals", D.type { (v: V) in v.homeSignals }),
             ("homeDestinations", D.type { (v: V) in v.homeDestinations }),
+            ("AppPage", AppPage.Page.self),
             ("featuredSections", D.type { (v: V, a: [FeaturedGroups.Group]) in v.featuredSections(a) }),
             ("feed", D.type { (v: V, a: [Photo]) in v.feed(a) }),
             ("feedSection", D.type { (v: V, a: HomeFeedPageMemo.Rows, b: [FeaturedGroups.Group]) in v.feedSection(a, featured: b) }),

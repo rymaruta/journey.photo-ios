@@ -135,6 +135,17 @@ final class StoryCameraPolishTests: XCTestCase {
                        "数えている間にモードが替わると撮るものが変わる")
     }
 
+    /// 撮った写真が届くのを待つ間は、タップも長押しも受けない。録画を始めると、写真が届いて画面が閉じ、録画が捨てられる
+    func testShutterIsLockedWhileWaitingForThePhoto() {
+        for mode in [StoryCameraRules.Mode.photo, .video] {
+            for timer in StoryCameraRules.TimerOption.allCases {
+                XCTAssertEqual(StoryCameraRules.pressIntent(mode: mode, isRecording: false, recordedSeconds: 0, starting: false,
+                                                            timer: timer, counting: false, takingPhoto: true), .ignore)
+            }
+        }
+        XCTAssertNil(StoryCameraRules.holdAction(isRecording: false, timer: .off, counting: false, takingPhoto: true))
+    }
+
     // MARK: - 画面のつなぎ込み（ソースの文字）
 
     private func view() throws -> String {
@@ -160,7 +171,7 @@ final class StoryCameraPolishTests: XCTestCase {
     /// フラッシュ: 写真は許された設定だけ・動画はライト（録画の終わり・画面を閉じるときに消す）
     func testFlashWiring() throws {
         let source = try view()
-        XCTAssertTrue(source.contains("photoOutput.supportedFlashModes.contains(flash.captureMode)"),
+        XCTAssertTrue(source.contains("output.supportedFlashModes.contains(flash.captureMode)"),
                       "許さない設定を渡すと撮影が例外で落ちる")
         XCTAssertTrue(source.contains("settings.flashMode = flash.captureMode"))
         XCTAssertTrue(source.contains("setTorch(flash.torchMode)"))

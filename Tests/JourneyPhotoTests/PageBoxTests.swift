@@ -49,11 +49,11 @@ final class PageBoxTests: XCTestCase {
         XCTAssertEqual(MemoryLayout<PageHost<StampBookPage>>.size, one)
         XCTAssertEqual(MemoryLayout<PageHost<TravelPage>>.size, one)
         XCTAssertEqual(MemoryLayout<PageHost<YearRecapPage>>.size, one)
-        XCTAssertEqual(MemoryLayout<PageHost<HomePage>>.size, one)
+        XCTAssertEqual(MemoryLayout<PageHost<AppPage>>.size, one)
         XCTAssertEqual(MemoryLayout<PageHost<DiscoverFeedView.Opened>>.size, one)
-        XCTAssertEqual(MemoryLayout<PageHost<PersonPage>>.size, one)
         XCTAssertEqual(MemoryLayout<PageHost<DMRoutePage>>.size, one)
         XCTAssertEqual(MemoryLayout<PageHost<GroupDetailPage>>.size, one)
+        XCTAssertEqual(MemoryLayout<PageHost<NotificationsViewModel.Route>>.size, one)
     }
 
     // MARK: - 箱の知らせ
@@ -104,15 +104,6 @@ final class PageBoxTests: XCTestCase {
         }
     }
 
-    /// ホームに積んだ観光スポットの頁: 開いたあとに届いた公開写真が渡る
-    func testLinkedSpotReceivesPhotos() throws {
-        let takaya = try spot("takaya")
-        let box = PageBox(target: HomePage.link(.spot(RequestedSpot(spot: takaya, spots: [takaya]))), input: SiteLinkPage.Input())
-        box.update(SiteLinkPage.Input(photos: [try photo("p1")], photosKnown: true))
-        XCTAssertEqual(box.input.photos.map(\.id), ["p1"])
-        XCTAssertTrue(box.input.photosKnown)
-    }
-
     /// スタンプ帳: ログアウトや人の切り替えで帳面が空になったら、開いている県のページも空になる
     func testStampPageFollowsTheBook() throws {
         let stamp = StampBook.Stamp(spotId: "sp_takaya", name: "高屋神社", prefecture: "香川県", country: nil,
@@ -150,7 +141,7 @@ final class PageBoxTests: XCTestCase {
         XCTAssertEqual(retried, steps.count)
     }
 
-    /// 行った県だけを開く所（旅の記録の中の札・バッジの棚・ホーム）: 続けて押しても1つ
+    /// 行った県だけを開く所（旅の記録の中の札・バッジの棚）: 続けて押しても1つ
     func testVisitedMapOpensOnce() {
         let first = PageBox.visitedMap(over: nil)
         XCTAssertEqual(first.target, .visitedMap)
@@ -167,6 +158,43 @@ final class PageBoxTests: XCTestCase {
         XCTAssertEqual(used, "first", "クロージャだけの違いで置き換えた")
         XCTAssertTrue(PageBox<TravelPage>.opening(.record(isMine: true), over: box, with: first) === box)
         XCTAssertFalse(PageBox<TravelPage>.opening(.visitedMap, over: box, with: first) === box)
+    }
+
+    /// ホームから開いた観光スポットの頁に、開いたあとに届いた写真が渡る
+    func testSpotFromALinkFollowsThePhotos() throws {
+        let tokyo = try spot("tokyo")
+        let box = PageBox(target: AppPage(.spot(RequestedSpot(spot: tokyo, spots: [tokyo]))), input: .none)
+        box.update(SpotPageInput(spots: [], photos: [try photo("p1")], photosKnown: true))
+        XCTAssertEqual(box.input.photos.map(\.id), ["p1"])
+        XCTAssertTrue(box.input.photosKnown)
+    }
+
+    /// 同じ人や同じ写真のリンクを続けて押しても1つ。違えば別の箱（前の頁の状態を引き継がない）
+    func testAppPageIdentity() throws {
+        let person = PageBox<AppPage>.opening(.person("u1"), over: nil)
+        XCTAssertTrue(PageBox<AppPage>.opening(.person("u1"), over: person) === person)
+        XCTAssertFalse(PageBox<AppPage>.opening(.person("u2"), over: person) === person)
+        let first = LinkedPhoto(photo: try photo("p1"), fromPublicFeed: true)
+        let opened = PageBox<AppPage>.opening(.photo(first), over: person)
+        XCTAssertFalse(opened === person)
+        XCTAssertTrue(PageBox<AppPage>.opening(.photo(first), over: opened) === opened)
+    }
+
+    /// サイトのリンクの先: 会話から開いた回だけ、相手の印が付く（「メッセージ」で元の会話へ戻る）
+    func testSiteLinkKeepsThePeer() throws {
+        let linked = LinkedPhoto(photo: try photo("p1"), fromPublicFeed: true)
+        XCTAssertEqual(AppPage(.person("u1")), .person("u1"))
+        XCTAssertEqual(AppPage(.person("u1"), peerId: "u1"), .person("u1", peerId: "u1"))
+        XCTAssertNotEqual(AppPage(.person("u1"), peerId: "u1"), .person("u1"))
+        XCTAssertEqual(AppPage(.photo(linked), peerId: "u1"), .photo(linked, peerId: "u1"))
+    }
+
+    /// 受信箱: 自分の uid があとから分かった回も、開いている会話に届く
+    func testInboxPageFollowsTheSignedInUser() {
+        let leave = Uncompared {}
+        let box = PageBox(target: DMRoutePage(route: .start(DMPeerSeed(id: "b", name: "B"))), input: .init(me: nil, onLeft: leave))
+        box.update(.init(me: "a", onLeft: leave))
+        XCTAssertEqual(box.input.me, "a")
     }
 
     // MARK: - 箱の同一性

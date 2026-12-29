@@ -34,7 +34,7 @@ struct ProfileQRView: View {
     /// 中身を作れなかった理由（読み上げの値にだけ出す。UI テストが落ちたときに事実を取るため・2026-11-12）
     @State private var failure = ""
     /// 読み取って開く人（この画面の上に積む）
-    @State private var opened: PageBox<PersonPage>?
+    @State private var opened: PageBox<AppPage>?
     /// 「QR コードを更新しますか？」を出している
     @State private var confirmingRenew = false
     /// 更新している（2回押しで2度替えない）
@@ -60,7 +60,7 @@ struct ProfileQRView: View {
                     showPane
                 case .scan:
                     ProfileQRScanPane(myUserId: profile.userId, source: source) { userId in
-                        opened = .opening(PersonPage(userId: userId), over: opened)
+                        opened = .opening(.person(userId), over: opened)
                     }
                 }
             }

@@ -78,13 +78,13 @@ struct DMConversationView: View {
     @State private var showDeleteConfirm = false
     @State private var showBlockConfirm = false
     @State private var showReport = false
-    @State private var profile: PageBox<PersonPage>?
+    /// 相手のプロフィールか、写真の札から開いた写真の箱（`PageBox`）
+    @State private var opened: PageBox<AppPage>?
     @State private var actionError: String?
     /// 「タップでストーリーを見る」で開いたストーリー（全画面）
     @State private var openedStory: Story?
     @State private var openingStory = false
-    /// 写真の札を押して開いた写真（写真の詳細を積む）。一覧に無ければ開けない（単体の口は無い）
-    @State private var openedPhoto: PageBox<ConversationPhotoPage>?
+    /// 押した写真の札の写真を探している（一覧に無ければ開けない。単体の口は無い）
     @State private var openingPhoto = false
     /// 「視差効果を減らす」（UI テストは `-JPPreviewReduceMotion` でも立てる・Debug のみ）
     private var reduceMotion: Bool { systemReduceMotion || PreviewSession.reduceMotion }
@@ -291,17 +291,15 @@ struct DMConversationView: View {
                 if phase == .loaded && !isNew { moreMenu.viewTypeBoundary() }
             }
         }
-        .boxedDestination(item: $profile)
-        .boxedDestination(item: $openedPhoto)
+        .boxedDestination(item: $opened)
         .navigationDestination(item: $createdTripId) { planId in
             TripPlanDetailView(planId: planId, model: tripPlans, sharePeer: tripSharePeer)
         }
-        .boxedDestination(item: $openedGroup)
+        .boxedDestination(item: $openedGroup, input: groupInput)
         .sheet(isPresented: $showAddPeople, onDismiss: {
             guard let ready = pickedGroup else { return }
             pickedGroup = nil
-            openedGroup = PageBox(DMRoutePage(route: .group(.created(ready)), me: auth.userId,
-                                              onLeft: Uncompared { openedGroup = nil }))
+            openedGroup = PageBox(target: DMRoutePage(route: .group(.created(ready))), input: groupInput)
             Task { await store.refreshGroups(service: environment.groups, owner: auth.userId) }
         }) {
             NavigationStack {
@@ -759,10 +757,15 @@ struct DMConversationView: View {
         }
     }
 
+    /// 作ったグループの会話に渡す中身
+    private var groupInput: DMRoutePage.Input {
+        DMRoutePage.Input(me: auth.userId, onLeft: Uncompared { openedGroup = nil })
+    }
+
     /// 相手のプロフィールを積む
     private func openProfile() {
         guard let peerId else { return }
-        profile = .opening(PersonPage(userId: peerId, fromConversation: true), over: profile)
+        opened = .opening(.person(peerId, peerId: peerId), over: opened)
     }
 
     /// 写真の札を押した: 写真を探して詳細を積む（`DMPhotoOpen`）。どこにも無ければ開けないと言う
@@ -772,7 +775,8 @@ struct DMConversationView: View {
         defer { openingPhoto = false }
         let outcome = await DMPhotoOpen.find(quote, environment: environment, me: auth.userId)
         if case let .found(photo, isPublic) = outcome {
-            openedPhoto = PageBox(ConversationPhotoPage(photo: photo, fromPublicFeed: isPublic, peerId: peerId))
+            // 会話から開いた写真で、同じ相手の「メッセージ」を押したら来た会話へ戻す（`fromConversationPeer`）
+            opened = .opening(.photo(LinkedPhoto(photo: photo, fromPublicFeed: isPublic), peerId: peerId), over: opened)
         } else {
             actionError = outcome.message
         }

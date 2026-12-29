@@ -258,7 +258,7 @@ final class GroupDMTests: XCTestCase {
         XCTAssertEqual(open.notice, ready.notice)
         // 受信箱も1対1の会話も、同じ `DMRoutePage` で開く
         var left = false
-        let view = DMRoutePage(route: .group(open), me: "me", onLeft: Uncompared { left = true }).groupView(open)
+        let view = DMRoutePage(route: .group(open)).groupView(open, .init(me: "me", onLeft: Uncompared { left = true }))
         XCTAssertEqual(view.groupId, "gnew")
         XCTAssertEqual(view.seed, info, "読む前の見出しを会話に渡していない")
         XCTAssertEqual(view.notice, ready.notice)
@@ -497,7 +497,7 @@ final class GroupDMTests: XCTestCase {
     func testReviewWiring() throws {
         XCTAssertEqual(GroupLook.senderAvatar + GroupLook.senderHitSlack * 2, WebTheme.minTapTarget)
         let view = try AppSources.text("Sources/JourneyPhoto/Features/Messages/GroupConversationView.swift")
-        let face = slice(view, from: "Button { profile = .opening(PersonPage(userId: message.from), over: profile) } label: {", to: ".accessibilityLabel(")
+        let face = slice(view, from: "Button { opened = .opening(.person(message.from), over: opened) } label: {", to: ".accessibilityLabel(")
         XCTAssertTrue(face.contains(".frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)"), "顔の当たりが 28 のまま")
         XCTAssertTrue(face.contains(".padding(-GroupLook.senderHitSlack)"), "当たりを広げた分で並びがずれる")
         XCTAssertTrue(view.contains("menu: { theirMenu(message, name: name, text: nil) }"), "相手の写真の札から通報できない")
