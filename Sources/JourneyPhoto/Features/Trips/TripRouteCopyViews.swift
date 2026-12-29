@@ -52,29 +52,14 @@ struct TripRouteCopyHost: View {
     let book: TripBook.Trip
     @Binding var isRequested: Bool
 
-    @EnvironmentObject private var auth: AuthStore
     @StateObject private var plans = TripPlansModel()
-    @State private var signIn: SignInRequest?
     @State private var isCreating = false
     /// 保存したプラン。**板が閉じ切ってから積む**
     @State private var pendingPlanId: String?
     @State private var openedPlanId: String?
 
     var body: some View {
-        Color.clear
-            .frame(height: 0)
-            .accessibilityHidden(true)
-            .onChange(of: isRequested) { _, requested in
-                guard requested else { return }
-                isRequested = false
-                start()
-            }
-            // ログインできたら、押し直させずに続きを開く
-            .sheet(item: $signIn, onDismiss: {
-                if auth.userId != nil { isCreating = true }
-            }) { request in
-                SignInSheet(reason: request.reason, entry: request.entry)
-            }
+        TripSignInGate(isRequested: $isRequested) { isCreating = true }
             .fullScreenCover(isPresented: $isCreating, onDismiss: {
                 openedPlanId = pendingPlanId
                 pendingPlanId = nil
@@ -87,18 +72,6 @@ struct TripRouteCopyHost: View {
             .navigationDestination(item: $openedPlanId) { planId in
                 TripPlanDetailView(planId: planId, model: plans)
             }
-    }
-
-    private func start() {
-        if auth.userId == nil {
-            // 起動直後の確かめ中は開かない（`SignInPrompt.request`）
-            signIn = SignInPrompt.request(SignUpBenefit.tripPlan.signInReason,
-                                          signUpReason: SignUpBenefit.tripPlan.signUpReason,
-                                          userId: auth.userId, isResolving: auth.isResolving)
-                .map(SignInPrompt.signUpRequest(from:))
-        } else {
-            isCreating = true
-        }
     }
 }
 

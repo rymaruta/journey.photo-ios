@@ -160,7 +160,7 @@ final class StoryCameraPolishTests: XCTestCase {
     /// フラッシュ: 写真は許された設定だけ・動画はライト（録画の終わり・画面を閉じるときに消す）
     func testFlashWiring() throws {
         let source = try view()
-        XCTAssertTrue(source.contains("photoOutput.supportedFlashModes.contains(flash.captureMode)"),
+        XCTAssertTrue(source.contains("output.supportedFlashModes.contains(flash.captureMode)"),
                       "許さない設定を渡すと撮影が例外で落ちる")
         XCTAssertTrue(source.contains("settings.flashMode = flash.captureMode"))
         XCTAssertTrue(source.contains("setTorch(flash.torchMode)"))

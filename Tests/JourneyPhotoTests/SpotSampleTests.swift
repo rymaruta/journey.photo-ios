@@ -66,9 +66,9 @@ final class SpotSampleTests: XCTestCase {
 
     /// 季節は撮影月から。南半球は半年ずらす
     func testTakenAtSeason() {
-        XCTAssertEqual(SpotSample.TakenAt(year: 2019, month: 10).season(southern: false), "autumn")
-        XCTAssertEqual(SpotSample.TakenAt(year: 2019, month: 12).season(southern: false), "winter")
-        XCTAssertEqual(SpotSample.TakenAt(year: 2019, month: 4).season(southern: true), "autumn")
+        XCTAssertEqual(SpotSample.TakenAt(year: 2019, month: 10).season(latitude: 35), "autumn")
+        XCTAssertEqual(SpotSample.TakenAt(year: 2019, month: 12).season(latitude: nil), "winter")
+        XCTAssertEqual(SpotSample.TakenAt(year: 2019, month: 4).season(latitude: -33.9), "autumn")
     }
 
     func testMissingOrBrokenSamplesKeepTheBody() throws {

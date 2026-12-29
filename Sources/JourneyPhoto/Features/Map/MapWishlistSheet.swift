@@ -67,6 +67,8 @@ struct MapWishlistSheet: View {
     @State private var weather: Weather = .unknown
     /// 日の入りを計算した時刻（開いたとき）
     @State private var now = Date()
+    /// 旅行プランを作るボタンを押した（ログインしていなければ先に聞く・`TripSignInGate`）
+    @State private var asksToCreate = false
     @State private var showCreate = false
     /// 作る流れで保存したプラン。**全画面が閉じ切ってから積む**
     @State private var pendingPlanId: String?
@@ -160,7 +162,10 @@ struct MapWishlistSheet: View {
         .onChange(of: showMap) { _, shown in if shown { detent = .large } }
         .onChange(of: showAllPlans) { _, shown in if shown { detent = .large } }
         .onChange(of: findingSpots) { _, shown in if shown != nil { detent = .large } }
-        .background { MapReturnWatcher { renewOrigin() } }
+        .background {
+            MapReturnWatcher { renewOrigin() }
+            TripSignInGate(isRequested: $asksToCreate) { showCreate = true }
+        }
     }
 
     /// 見出しの2つの口の一覧と、シートの中に積む画面
@@ -573,7 +578,7 @@ struct MapWishlistSheet: View {
 
     private func startCreate() {
         pendingPlanId = nil
-        showCreate = true
+        asksToCreate = true
     }
 
     private func finishCreate(_ planId: String) {

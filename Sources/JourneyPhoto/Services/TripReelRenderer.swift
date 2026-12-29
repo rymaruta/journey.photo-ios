@@ -27,6 +27,15 @@ enum TripReelRenderer {
     /// 一時ファイルの名前の頭（残った物は `TempFileSweep` が片づける）
     static let temporaryPrefix = "trip-reel-"
 
+    /// 次のコマを受け取れるようになるまで待つ。**書き出しが止まっていたら待たずに失敗にする**（裏へ回った間に OS が止めた、
+    /// 空きが足りない）。止まった書き出しは受け取れるように戻らないので、待つと「動画を作っています」のまま終わらない
+    static func waitForRoom(isReady: () -> Bool, isWriting: () -> Bool) async throws {
+        while !isReady() {
+            guard isWriting() else { throw Failure.writer }
+            try await Task.sleep(nanoseconds: 2_000_000)
+        }
+    }
+
     #if os(Linux)
     static func render(_ plan: TripReel.Plan, photos: [Data?], name: String,
                        progress: @escaping @Sendable (Double) -> Void) async throws -> URL {
@@ -76,9 +85,7 @@ enum TripReelRenderer {
         do {
             for frame in 0..<count {
                 try Task.checkCancellation()
-                while !input.isReadyForMoreMediaData {
-                    try await Task.sleep(nanoseconds: 2_000_000)
-                }
+                try await waitForRoom(isReady: { input.isReadyForMoreMediaData }, isWriting: { writer.status == .writing })
                 guard let pool = adaptor.pixelBufferPool else { throw Failure.writer }
                 var made: CVPixelBuffer?
                 CVPixelBufferPoolCreatePixelBuffer(nil, pool, &made)

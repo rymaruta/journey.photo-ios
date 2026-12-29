@@ -47,9 +47,13 @@ enum NextTripSeeds {
         /// 右上の季節の札（行けなかった場所は、この旅と同じ季節）
         func seasonLabel(tripMonth: Int) -> String? {
             switch kind {
-            case .missed: return SpotBodyText.seasonLabel(SpotBodyText.season(ofMonth: tripMonth))
-            case .season(let month): return SpotBodyText.seasonLabel(SpotBodyText.season(ofMonth: month))
+            case .missed: return label(ofMonth: tripMonth)
+            case .season(let month): return label(ofMonth: month)
             }
+        }
+
+        private func label(ofMonth month: Int) -> String? {
+            SpotBodyText.seasonLabel(SpotBodyText.season(ofMonth: month, latitude: place.coords?.lat))
         }
     }
 

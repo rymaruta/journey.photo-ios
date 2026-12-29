@@ -167,8 +167,7 @@ enum HomeSpotShelf {
     /// 撮影スポットの画面（`OfficialSpotView`）の作例の帯は、季節を問わず全部を出す（ここだけの絞り込み）
     static func picture(for spot: OfficialSpot, body: SpotBody?, season: String, broken: Set<URL> = []) -> Picture? {
         if let body {
-            let southern = (spot.coords?.lat ?? 0) < 0
-            for sample in body.samples where sample.takenAt?.season(southern: southern) == season {
+            for sample in body.samples where sample.takenAt?.season(latitude: spot.coords?.lat) == season {
                 let picture = Picture.sample(sample)
                 if !broken.contains(picture.url) { return picture }
             }

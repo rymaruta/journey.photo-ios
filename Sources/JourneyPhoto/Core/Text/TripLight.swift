@@ -91,7 +91,7 @@ enum TripLight {
                           let zone = SunTimes.timeZone(named: spot.timeZone, country: spot.region?.country),
                           let times = SunTimes.compute(date, lat: coords.lat, lng: coords.lng) else { continue }
                     let month = TakenDay.ymd(date)?.1 ?? 1
-                    let season = SpotBodyText.season(ofMonth: month)
+                    let season = SpotBodyText.season(ofMonth: month, latitude: coords.lat)
                     let guide = spot.seasons.first { $0.season == season }?.text
                     let said = words(times, altitude: SunTimes.altitudeRange(date, lat: coords.lat, lng: coords.lng), in: zone)
                     return Entry(spot: spot, isTomorrow: isTomorrow, dayNumber: index + 1,

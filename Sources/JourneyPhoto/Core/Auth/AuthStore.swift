@@ -110,6 +110,8 @@ final class AuthStore: ObservableObject {
     /// サインアウト・退会で空にする通信の控え。`APIClient`（既定の設定）と
     /// `AsyncImage` はどちらも `URLCache.shared` を使う（試験で差し替える）
     var responseCache: URLCache = .shared
+    /// 起動の確かめ（通信）を待つ上限の秒数（`launchCheck`。試験で短くする）
+    var launchCheckLimit: Double = 3
     /// ログアウトした時と道を残す置き場（`ExitTrail.keepSignOut`・札 #617。試験で差し替える）
     var trailDefaults: UserDefaults = .standard
     /// サーバーの AI への同意の置き場（`AIServerConsent`。ログアウト・退会でその人の分を消す。試験で差し替える）
@@ -286,7 +288,8 @@ final class AuthStore: ObservableObject {
             isAdmin = false
             return
         }
-        guard await gateway.isSignedIn() else {
+        let (check, id) = await launchCheck()
+        guard check != .notSignedIn else {
             // **前の起動ではログイン中だったのに「ログインしていない」**と答えた回だけ残す（ふだんの未ログインは数えない）
             if ExitTrail.session(defaults: trailDefaults)?.signedIn == true {
                 ExitTrail.keepSignOut(.launchNotSignedIn, defaults: trailDefaults)
@@ -295,12 +298,11 @@ final class AuthStore: ObservableObject {
             isAdmin = false
             return
         }
-        let id = try? await gateway.currentUserId()
         // **期限切れは起動時に見つける。** ログイン中の見た目のまま始めない。
         // 圏外などで判定できない回は `false`（ログイン中のまま進む）。
         // **ID が取れなかった回も見る**——見ないと、期限切れなのに「本当に
         // ログアウトしたか分からない」扱いになり、通知の宛先を外さない
-        if await gateway.isSessionExpired() {
+        if check == .expired {
             // まだ `.unknown` で `userId` が nil なので、取れた id の人の控え（AI の同意と頼みの履歴）を名指しで消す（札 #826）
             await signOut(byExpiry: true, cause: .expiredLaunch, leaving: id)
             errorMessage = L("ログインの期限が切れました。もう一度ログインしてください。",
@@ -317,6 +319,30 @@ final class AuthStore: ObservableObject {
             state = .signedOut
             isAdmin = false
         }
+    }
+
+    /// 起動の確かめの答え
+    private enum LaunchCheck { case notSignedIn, expired, signedIn }
+
+    /// ログインしているか、期限が切れていないかと、端末の控えの人。**通信は `launchCheckLimit` 秒までしか待たない。**
+    ///
+    /// トークンが切れていると、確かめは Cognito への通信になる。電波が弱いと1分ほど返らず、その間はマイページも投稿も
+    /// 読み込み中のままだった（2026-12-28）。待ち切れなければ、端末の控えの人でログイン中として始める（圏外の起動と同じ）。
+    /// 本当に期限が切れていれば、次にトークンを取るとき（`AuthGateway.idToken`）に分かり、`expireSession` に進む。
+    /// 控えにも居なければ、答えを最後まで待つ
+    private func launchCheck() async -> (LaunchCheck, userId: String?) {
+        let gateway = gateway
+        // 別の仕事にして、待つのをやめても通信は続ける（取り直したトークンはこのあとの画面が使う）
+        let asking = Task { () -> LaunchCheck in
+            guard await gateway.isSignedIn() else { return .notSignedIn }
+            return await gateway.isSessionExpired() ? .expired : .signedIn
+        }
+        let answer = await AsyncTimeout.firstWithin(seconds: launchCheckLimit) { await asking.value }
+        if answer == .notSignedIn { return (.notSignedIn, nil) }
+        let id = try? await gateway.currentUserId()
+        if let answer { return (answer, id) }
+        if id != nil { return (.signedIn, id) }
+        return (await asking.value, nil)
     }
 
     /// ID トークンから管理者かを読み直す。**取れなければ管理を出さない**

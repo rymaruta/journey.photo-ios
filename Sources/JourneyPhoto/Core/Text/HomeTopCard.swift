@@ -569,6 +569,10 @@ enum HomeTopCard {
     /// いまの季節と、その季節の案内を持つ**公開済み**のスポット（`spotId` の順・案内の文は前後の空白を落とす）。
     /// 季節の札（`inSeason`）と、ホームの「いまの季節のスポット」の段（`HomeSpotShelf`）が同じ候補を使う。
     ///
+    /// **南半球の観光スポットは入れない。** 札と段は1つの季節（日本のいまの季節）を名乗るので、半年ずれた場所が
+    /// 混じると、12月に「冬」としてシドニーの6月の案内が出る（2026-12-28）。
+    /// 自分で「行きたい」に入れた南半球の場所は、その土地の季節で `wishlistSeason` に出る
+    ///
     /// **候補は季節の「種類」で選ぶ**（`OfficialSpot.seasonKeys`・2026-10-07）。索引だけの行（分けた置き場）は
     /// 文を持たないので案内は空で返り、画面が詳細を重ねたあとに同じ候補で文が入る（`HomeDetailNeeds`）
     static func seasonGuides(today: Date, spots: [OfficialSpot]) -> (season: String, rows: [(spot: OfficialSpot, guide: String)]) {
@@ -589,7 +593,7 @@ enum HomeTopCard {
             }
         }
         let rows = spots
-            .filter { !$0.isDraft && $0.hasSeason(season) }
+            .filter { !$0.isDraft && $0.hasSeason(season) && SpotBodyText.season(ofMonth: month, latitude: $0.coords?.lat) == season }
             .map { spot -> (spot: OfficialSpot, guide: String) in
                 let text = spot.seasons.first(where: { $0.season == season })?.text ?? ""
                 return (spot, text.trimmingCharacters(in: .whitespacesAndNewlines))
@@ -654,19 +658,18 @@ enum HomeTopCard {
                                excluding: Set<String> = []) -> Choice? {
         guard !wishlist.isEmpty else { return nil }
         let month = TripPlanText.calendar.component(.month, from: today)
-        let season = SpotBodyText.season(ofMonth: month)
         let candidates = spots
-            .filter { !$0.isDraft && !excluding.contains($0.spotId) && wishlist.contains(SavedSpotKey.official($0.slug))
-                && $0.hasSeason(season) }
-            .map { spot -> (OfficialSpot, String) in
-                // 文は詳細（索引だけの行は空・`seasonGuides` の注記）
-                let text = spot.seasons.first(where: { $0.season == season })?.text ?? ""
-                return (spot, text.trimmingCharacters(in: .whitespacesAndNewlines))
-            }
-            .sorted { $0.0.spotId < $1.0.spotId }
+            .filter { !$0.isDraft && !excluding.contains($0.spotId) && wishlist.contains(SavedSpotKey.official($0.slug)) }
+            // 季節は場所ごとに、その土地のもの（南半球は半年ずれる）
+            .map { (spot: $0, season: SpotBodyText.season(ofMonth: month, latitude: $0.coords?.lat)) }
+            .filter { $0.spot.hasSeason($0.season) }
+            .sorted { $0.spot.spotId < $1.spot.spotId }
         guard !candidates.isEmpty else { return nil }
         let day = dayNumber(today)
         let index = ((day % candidates.count) + candidates.count) % candidates.count
-        return .wishlistSeason(spot: candidates[index].0, season: season, guide: candidates[index].1)
+        let (spot, season) = candidates[index]
+        // 文は詳細（索引だけの行は空・`seasonGuides` の注記）
+        let guide = spot.seasons.first(where: { $0.season == season })?.text ?? ""
+        return .wishlistSeason(spot: spot, season: season, guide: guide.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 }

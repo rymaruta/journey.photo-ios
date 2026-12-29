@@ -11,7 +11,8 @@ import Foundation
 ///    季節ごとに1回＝「多くても週に1回」の約束の内側（案③）
 ///  - 知らせるのは、「行きたい」に入れた**公開済みのスポットのうち、その季節の案内を持つもの**があるときだけ。
 ///    無ければ予約しない（空の知らせを送らない）
-///  - 季節の区切りは台帳と同じ（`SpotBodyText.season(ofMonth:)`）。**「見頃」とは言わない**
+///  - 季節の区切りは台帳と同じ（`SpotBodyText.season(ofMonth:latitude:)`）。南半球の場所は、その土地の季節で見る。
+///    季節の名前は1つしか言わないので、日本と同じ季節の場所があればそちらだけ、無ければ南半球の場所を知らせる。**「見頃」とは言わない**
 ///    （台帳の季節の案内は時期を確かめた文ではない・`HomeTopCard` と同じ判断）
 ///  - 数は「行きたい場所の何か所」だけ（自分の数）。人数・順位は出さない
 enum SeasonReminder {
@@ -82,12 +83,17 @@ enum SeasonReminder {
     /// 次の予約。知らせるものが無ければ nil
     static func plan(now: Date, spots: [OfficialSpot], wishlist: Set<String>, calendar: Calendar) -> Plan? {
         let next = nextSeasonStart(after: now, calendar: calendar)
-        let season = SpotBodyText.season(ofMonth: next.month)
-        let picked = spots
+        func localSeason(of spot: OfficialSpot) -> String {
+            SpotBodyText.season(ofMonth: next.month, latitude: spot.coords?.lat)
+        }
+        let wished = spots
             .filter { !$0.isDraft && wishlist.contains(SavedSpotKey.official($0.slug)) }
             // 種類で見る（索引だけの行でも答えられる・`OfficialSpot.seasonKeys`）
-            .filter { spot in spot.hasSeason(season) }
+            .filter { $0.hasSeason(localSeason(of: $0)) }
             .sorted { $0.spotId < $1.spotId }
+        let home = SpotBodyText.season(ofMonth: next.month)
+        guard let season = wished.contains(where: { localSeason(of: $0) == home }) ? home : wished.first.map(localSeason(of:)) else { return nil }
+        let picked = wished.filter { localSeason(of: $0) == season }
         let names = picked.map(\.name)
         guard let first = names.first else { return nil }
         let label = TripLight.seasonLabel(season)

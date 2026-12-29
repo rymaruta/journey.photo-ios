@@ -157,10 +157,11 @@ enum TripDraft {
         }
     }
 
-    /// 季節の一文（「冬（12月）· 雪吊りの…」）。**その日の月の季節の案内があるときだけ**（撮影地・案内の無い行は nil）
+    /// 季節の一文（「冬（12月）· 雪吊りの…」）。**その日の月の季節の案内があるときだけ**（撮影地・案内の無い行は nil）。
+    /// 季節はその土地のもの（12月のシドニーは「夏（12月）」）
     static func seasonLine(_ spot: OfficialSpot, ymd: String?) -> String? {
         guard let (_, month, _) = TakenDay.ymd(ymd) else { return nil }
-        let season = SpotBodyText.season(ofMonth: month)
+        let season = SpotBodyText.season(ofMonth: month, latitude: spot.coords?.lat)
         guard let label = SpotBodyText.seasonLabel(season),
               let full = spot.seasons.first(where: { $0.season == season })?.text
                 .trimmingCharacters(in: .whitespacesAndNewlines), !full.isEmpty else { return nil }

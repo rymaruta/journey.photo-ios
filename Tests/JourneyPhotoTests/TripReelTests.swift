@@ -4,6 +4,25 @@ import XCTest
 /// 旅を縦の動画にする（`TripReel`・次のおすすめ6案の案2）の決まり
 final class TripReelTests: XCTestCase {
 
+    // MARK: - 書き出し
+
+    /// 次のコマを待つ間に書き出しが止まったら、失敗にする（待ち続けると「動画を作っています」のまま終わらない）
+    func testStoppedWriterFailsInsteadOfWaiting() async {
+        do {
+            try await TripReelRenderer.waitForRoom(isReady: { false }, isWriting: { false })
+            XCTFail("止まった書き出しを待ち終えた")
+        } catch {
+            XCTAssertEqual(error as? TripReelRenderer.Failure, .writer)
+        }
+    }
+
+    /// 書き出しが続いていれば、受け取れるようになるまで待つ
+    func testWaitsWhileTheWriterIsBusy() async throws {
+        var asked = 0
+        try await TripReelRenderer.waitForRoom(isReady: { asked += 1; return asked > 3 }, isWriting: { true })
+        XCTAssertEqual(asked, 4)
+    }
+
     // MARK: - 写真を選ぶ
 
     /// 1日に1枚、その日でいちばんいいねの多い写真。同じ数なら先に撮った写真。時間の順に返す

@@ -109,7 +109,6 @@ final class OthersPhotoExportGuardTests: XCTestCase {
         "Features/Stories/StoryComposerView.swift": "作っている自分のストーリーの絵",
         "Features/Stories/YearAgoStoryView.swift": "端末の自分の写真（1年前）",
         "Features/Gallery/HomeTodayStoryButton.swift": "今日撮った写真の札のメニューの小さな絵。端末の自分の写真だけ（`TodayStory`・板 43f）",
-        "Features/Stories/StoryCameraView.swift": "自分で撮った写真",
         "Features/Spots/ComposeCamera.swift": "自分で撮った写真",
         "Features/Upload/CameraPicker.swift": "自分で撮った写真",
         "Features/Upload/UploadViewModel.swift": "自分が上げる写真",

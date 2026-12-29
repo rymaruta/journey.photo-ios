@@ -65,7 +65,10 @@ struct TripAddSheet: View {
             }
         }
         .webScreen()
-        .task {
+        // ログインしていない間は読まない（必ず失敗し、ログインしたあとも失敗の帯だけが残った）。この画面の中でログインしたら読む
+        .task(id: auth.userId) {
+            if plans.use(owner: auth.userId) { clearChoice() }
+            guard auth.userId != nil else { return }
             await plans.load(environment: environment)
             let fetched = try? await environment.spots.fetchIndex()
             if let fetched { index = fetched }
@@ -285,6 +288,14 @@ struct TripAddSheet: View {
     }
 
     // MARK: - 決める・入れる
+
+    /// 前の人の選びを残さない
+    private func clearChoice() {
+        chose = false
+        planId = nil
+        day = nil
+        error = nil
+    }
 
     private func chooseDefault() {
         guard !chose, plans.status == .loaded else { return }

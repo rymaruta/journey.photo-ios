@@ -249,8 +249,9 @@ enum StoryCameraRules {
     static func showsZoomPills(presetCount: Int) -> Bool { presetCount > 1 }
 
     /// 録画の間・数えている間も倍率は変えられる。**モードの切り替えと前後の切り替えは変えられない**
-    static func allowsModeAndFlip(isRecording: Bool, counting: Bool) -> Bool {
-        !isRecording && !counting
+    /// （撮った写真が届くのを待つ間も同じ。カメラを差し替えると、その写真が届かない）
+    static func allowsModeAndFlip(isRecording: Bool, counting: Bool, takingPhoto: Bool = false) -> Bool {
+        !isRecording && !counting && !takingPhoto
     }
 
     // MARK: - 画面の部品の出し方（2026-11-12 判断・設計の案「ストーリーのデザイン 残り」01）
