@@ -1,5 +1,6 @@
 import Foundation
 import Combine
+import SwiftUI
 
 /// 旅の投稿の「そのあと」（2026-12-28）。見直しの画面で「N枚を投稿」を押したら、**上げ終わりを待たずに**旅の一冊の画面を開き、
 /// 上げている間は端末の写真で出しておく。上がり終えたら、同じ画面が本物の一冊（`TripBookView`）に替わる。
@@ -18,8 +19,23 @@ final class TripPostCenter: ObservableObject {
         let arrival: NewPrefecture?
     }
 
+    /// 編集した写真の、編集後の絵（投稿の画面の帯に出ていた小さい絵をそのまま使う・新しく描かない）
+    struct EditedShot {
+        /// まだ描き終えていなければ nil（編集前の絵は出さない）
+        var image: Image?
+        var ratio: Double?
+
+        static func ratio(of size: CGSize) -> Double? {
+            size.width > 0 && size.height > 0 ? Double(size.width / size.height) : nil
+        }
+    }
+
     /// 開いている投稿（`TripPostedPresenter` が画面いっぱいに出す）
-    @Published var presented: TripPostPlan?
+    @Published var presented: TripPostPlan? {
+        didSet { dropEdited() }
+    }
+    /// 送っている間の一冊に、端末の原本の代わりに出す絵（投稿の印 → 端末の写真の id → 絵）。編集した写真の分だけ
+    @Published private(set) var edited: [UUID: [String: EditedShot]] = [:]
     /// 送り終えた投稿の一冊（投稿の印 → 一冊）。一冊にならなかった投稿は入らない
     @Published private(set) var finished: [UUID: Finished] = [:]
     /// 送り終えた投稿（一冊にならなかったものも）
@@ -47,14 +63,35 @@ final class TripPostCenter: ObservableObject {
     init() {}
 
     /// 送り始めた（`PostUploadCenter.start`）。名前を先に覚える（上がった写真がマイページに並んだ瞬間から、付けた名前で出す）
-    func started(_ plan: TripPostPlan, ownerId: String?) {
+    ///
+    /// `edited`: 編集した写真の、編集後の絵（`UploadViewModel.editedTripShots`）
+    func started(_ plan: TripPostPlan, ownerId: String?, edited shots: [String: EditedShot] = [:]) {
         userChanged(to: ownerId)
         owner = ownerId
+        edited[plan.id] = shots.isEmpty ? nil : shots
         if !TodayDraft.isToday(plan.trip) {
             names.set(plan.name, groupId: plan.groupId, for: ownerId)
             names.keepWord(plan.word, groupId: plan.groupId, for: ownerId)
         }
         if plan.opensBook { waiting = plan }
+    }
+
+    /// 送り始めたときに描き終えていなかった、編集後の絵が届いた。もう放した投稿には入れない
+    func editedArrived(_ shots: [String: EditedShot], for plan: TripPostPlan) {
+        guard var kept = edited[plan.id] else { return }
+        for (id, shot) in shots where shot.image != nil { kept[id] = shot }
+        edited[plan.id] = kept
+    }
+
+    /// 投稿の画面で直すために引き取られた（次に送るときに、また渡される）
+    func takenForEditing(_ plan: TripPostPlan) {
+        if edited[plan.id] != nil { edited[plan.id] = nil }
+    }
+
+    /// 送り終えた投稿の絵を放す。一冊にならず、まだその画面が出ている間だけ持つ（編集前の絵に戻さない）
+    private func dropEdited() {
+        let gone = edited.keys.filter { done.contains($0) && (finished[$0] != nil || presented?.id != $0) }
+        for id in gone { edited[id] = nil }
     }
 
     /// ほかの画面が出ていないか（試験は差し替える）
@@ -111,6 +148,7 @@ final class TripPostCenter: ObservableObject {
         }
         if let made { finished[plan.id] = made }
         done.insert(plan.id)
+        dropEdited()
         return made != nil
     }
 
@@ -142,6 +180,7 @@ final class TripPostCenter: ObservableObject {
         waiting = nil
         requested = nil
         posted = [:]
+        edited = [:]
         finished = [:]
         done = []
     }

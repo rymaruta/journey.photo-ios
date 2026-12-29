@@ -205,6 +205,8 @@ struct PendingPhoto: Identifiable {
     var editSource: URL?
     /// 編集後の見本（帯のサムネ）。無編集・まだ描けていなければ nil（元の `preview` を出す）
     var editedPreview: Image?
+    /// `editedPreview` の縦横比（幅 ÷ 高さ。切り抜きで原本と変わる）
+    var editedRatio: Double?
 
     /// 帯に出す絵。編集してあれば編集後
     var stripPreview: Image? {
@@ -2039,6 +2041,7 @@ final class UploadViewModel: ObservableObject {
         guard items[index].recipe != next else { return true }
         items[index].recipe = next
         items[index].editedPreview = nil
+        items[index].editedRatio = nil
         stripRenders[photoId]?.cancel()
         stripRenders[photoId] = nil
         // 無編集に戻した写真は元の `preview` を出す（描かない）
@@ -2055,7 +2058,10 @@ final class UploadViewModel: ObservableObject {
                   let i = self.items.firstIndex(where: { $0.id == photoId }),
                   // 描いている間に編集し直されたら、この絵は捨てる
                   self.items[i].recipe == next else { return }
-            self.items[i].editedPreview = image.map { Image(uiImage: $0) }
+            var item = self.items[i]
+            item.editedPreview = image.map { Image(uiImage: $0) }
+            item.editedRatio = image.flatMap { TripPostCenter.EditedShot.ratio(of: $0.size) }
+            self.items[i] = item
             self.stripRenders[photoId] = nil
         }
         return true

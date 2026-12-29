@@ -52,10 +52,10 @@ struct TripPostedView: View {
     private var sending: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: JPSpace.m) {
-                if let ratios {
+                if let ratios = shownRatios {
                     TripBookCover(title: plan.name, dateLine: TripBookReading.deviceDateLine(plan.trip, name: plan.name),
                                   shape: plan.shotIds.first.map { SpotScreen.HeroShape(id: $0, ratio: ratios[$0]) }) {
-                        if let first = plan.shotIds.first { LibraryShotImage(id: first, side: 390, contentMode: .fit) }
+                        if let first = plan.shotIds.first { PostedShotImage(id: first, side: 390, contentMode: .fit, edited: edited[first]) }
                     } badge: {
                         EmptyView()
                     }
@@ -73,6 +73,19 @@ struct TripPostedView: View {
         .navigationBarTitleDisplayMode(.inline)
         .modifier(TripBookChrome(title: plan.name, pills: [:]))
         .accessibilityIdentifier("tripPosted.sending")
+    }
+
+    /// 編集した写真の、編集後の絵（送り始めるときに渡される・`TripPostCenter.edited`）
+    private var edited: [String: TripPostCenter.EditedShot] { center.edited[plan.id] ?? [:] }
+
+    /// 並べるときの縦横比。編集した写真は編集後の値
+    private var shownRatios: [String: Double]? {
+        guard let ratios else { return nil }
+        return Self.ratios(ratios, edited: edited)
+    }
+
+    static func ratios(_ originals: [String: Double], edited: [String: TripPostCenter.EditedShot]) -> [String: Double] {
+        originals.merging(edited.compactMapValues(\.ratio)) { _, new in new }
     }
 
     /// この旅を送っている投稿（送り終えたか、手放したら nil）
@@ -129,7 +142,7 @@ struct TripPostedView: View {
             ForEach(EditorialLayout.pickRows(Array(plan.shotIds.dropFirst()), ratios: ratios)) { row in
                 PhotoRowLayout(shape: row.shape, gap: JPSpace.xxs) {
                     ForEach(row.ids, id: \.self) { id in
-                        LibraryShotImage(id: id, side: 180)
+                        PostedShotImage(id: id, side: 180, edited: edited[id])
                             .clipShape(RoundedRectangle(cornerRadius: JPRadius.s))
                     }
                 }
@@ -150,6 +163,25 @@ struct TripPostedView: View {
             ("status", D.type { (v: V) in v.status }),
             ("rest", D.type { (v: V) in v.rest([:]) }),
         ]
+    }
+}
+
+/// 送っている間の一冊の写真1枚。編集した写真は編集後の絵、していなければ端末の写真。
+/// 編集後の絵がまだ描けていない間は地の色だけを出す（切り抜いて隠した所を、原本で見せない）
+struct PostedShotImage: View {
+    let id: String
+    let side: CGFloat
+    var contentMode: ContentMode = .fill
+    let edited: TripPostCenter.EditedShot?
+
+    var body: some View {
+        if let edited {
+            (contentMode == .fit && edited.image != nil ? Color.clear : WebTheme.surface4)
+                .overlay { edited.image?.resizable().aspectRatio(contentMode: contentMode) }
+                .clipped()
+        } else {
+            LibraryShotImage(id: id, side: side, contentMode: contentMode)
+        }
     }
 }
 

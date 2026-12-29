@@ -56,6 +56,21 @@ extension UploadViewModel {
         tripPlan = plan
     }
 
+    /// 並んでいる旅の写真のうち、編集した分の、編集後の絵（帯のサムネ）と縦横比。送っている間の一冊に出す（`TripPostCenter.edited`）
+    var editedTripShots: [String: TripPostCenter.EditedShot] {
+        var shots: [String: TripPostCenter.EditedShot] = [:]
+        for item in items where !item.recipe.isIdentity {
+            guard let id = item.libraryId else { continue }
+            shots[id] = .init(image: item.editedPreview, ratio: item.editedRatio)
+        }
+        return shots
+    }
+
+    /// 帯の編集後の絵を描き終えるまで待つ
+    func waitForStripRenders() async {
+        for render in items.map(\.id).compactMap(stripRender) { await render.value }
+    }
+
     /// 写真の位置から引いている地名を、`seconds` 秒だけ待つ（観光スポットに当たらなかった写真の町の名前）。
     /// 待たずに送ると、先に上がる写真ほど撮影地が空のままになる。引けなければ今までどおり座標だけを送る
     func waitForPlaceNames(seconds: Double) async {

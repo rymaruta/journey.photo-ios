@@ -1,6 +1,7 @@
 import XCTest
 @testable import JourneyPhoto
 import PhotosUI
+import SwiftUI
 import UIKit
 #if canImport(FoundationNetworking)
 import FoundationNetworking
@@ -580,6 +581,81 @@ final class TripPosterTests: XCTestCase {
         plan.hasPosted = true
         let after = try JSONEncoder().encode(Trip(plan, holding: plan.shotIds))
         XCTAssertTrue(try JSONDecoder().decode(Trip.self, from: after).plan(published: true, audience: .everyone, groupId: nil).hasPosted)
+    }
+
+    /// 編集した写真は、送っている間の一冊にも編集後の絵で出す。送り終えたら放す
+    func testEditedPhotosAreShownEditedWhileSending() async throws {
+        script()
+        let center = center()
+        center.onNotice = { _, _ in }
+        center.trips.readMine = { [] }
+        center.trips.readSpots = { [] }
+        let model = model()
+        model.draftOwner = "me"
+        model.renderStripPreview = { _, _ in UIImage() }
+        model.exportEdited = { _, _, base in base }
+        let plan = plan()
+        _ = await model.loadTrip(plan)
+        model.applyEdit(model.items[0].id, recipe: PhotoRecipe(exposure: 0.4))
+        await model.waitForStripRenders()
+        XCTAssertTrue(center.start(model))
+        let edited = try XCTUnwrap(center.trips.edited[plan.id], "編集前の絵が出る")
+        XCTAssertEqual(Array(edited.keys), ["k0"], "編集していない写真の絵まで抱えた")
+        XCTAssertNotNil(edited["k0"]?.image)
+        await settle(center) { center.trips.done.contains(plan.id) && center.jobs.isEmpty }
+        XCTAssertNotNil(center.trips.finished[plan.id])
+        XCTAssertTrue(center.trips.edited.isEmpty, "送り終えても絵を抱えている")
+    }
+
+    /// 「完了」のすぐあとに投稿した: 描き終えるまで編集前の絵は出さず、描けたら入れる。直すために引き取られたら放す
+    func testEditedPhotoArrivesAfterStarting() async throws {
+        ScriptedProtocol.script = [.init(match: "/upload/presigned-url", status: 500, body: #"{"error":"x"}"#)]
+        let center = center()
+        center.onNotice = { _, _ in }
+        let model = model()
+        model.draftOwner = "me"
+        let gate = DispatchSemaphore(value: 0)
+        model.renderStripPreview = { _, _ in gate.wait(); return UIImage() }
+        model.exportEdited = { _, _, base in base }
+        let plan = plan()
+        _ = await model.loadTrip(plan)
+        model.applyEdit(model.items[1].id, recipe: PhotoRecipe(exposure: 0.4))
+        XCTAssertTrue(center.start(model))
+        let waiting = try XCTUnwrap(center.trips.edited[plan.id]?["k1"], "描き終えるまで、編集前の絵が出る")
+        XCTAssertNil(waiting.image)
+        gate.signal()
+        await settle(center) { center.failedJob != nil && center.trips.edited[plan.id]?["k1"]?.image != nil }
+        XCTAssertNotNil(center.takeForEditing())
+        XCTAssertTrue(center.trips.edited.isEmpty)
+        center.trips.editedArrived(["k1": .init(image: Image(uiImage: UIImage()), ratio: 1)], for: plan)
+        XCTAssertTrue(center.trips.edited.isEmpty, "放したあとに届いた絵を抱えた")
+    }
+
+    /// 一冊にならなかった投稿は、画面が出ている間だけ持つ（見ている最中に編集前の絵へ戻さない）。縦横比も編集後の値で並べる
+    func testEditedPhotosStayWhileTheScreenIsOpen() async {
+        let trips = TripPostCenter()
+        trips.names = TripBookNames(defaults: defaults)
+        trips.markedPrefectures = { _ in [] }
+        trips.readMine = { [] }
+        let plan = plan()
+        let shot = TripPostCenter.EditedShot(image: Image(uiImage: UIImage()), ratio: 1)
+        trips.started(plan, ownerId: "me", edited: ["k0": shot])
+        trips.openWaiting()
+        trips.presented = plan
+        let made = await trips.finish(plan, ownerId: "me")
+        XCTAssertFalse(made)
+        XCTAssertNotNil(trips.edited[plan.id]?["k0"], "見ている最中に、編集前の絵へ戻った")
+        trips.presented = nil
+        XCTAssertTrue(trips.edited.isEmpty)
+        // 人が替わったら、前の人の絵を持たない
+        trips.started(plan, ownerId: "me", edited: ["k0": shot])
+        trips.userChanged(to: "you")
+        XCTAssertTrue(trips.edited.isEmpty)
+
+        XCTAssertEqual(TripPostedView.ratios(["k0": 1.5, "k1": 0.75], edited: ["k0": shot, "k1": .init(image: nil, ratio: nil)]),
+                       ["k0": 1, "k1": 0.75])
+        XCTAssertEqual(TripPostCenter.EditedShot.ratio(of: CGSize(width: 360, height: 240)), 1.5)
+        XCTAssertNil(TripPostCenter.EditedShot.ratio(of: .zero))
     }
 
     /// シートの中の知らせで「見る」を押したら、シートを閉じてから開く（そのまま入れると、押しても何も起きない）

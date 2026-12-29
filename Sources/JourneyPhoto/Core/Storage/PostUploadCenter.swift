@@ -171,7 +171,17 @@ final class PostUploadCenter: ObservableObject {
         // 🔴 **その場で「送信中」にする**（裏の Task が動き出すまでの隙に、輪が出ない・二度押しを受けない）
         job.sending = true
         jobs.append(job)
-        if let plan = model.tripPlan { trips.started(plan, ownerId: job.ownerId) }
+        if let plan = model.tripPlan {
+            let edited = model.editedTripShots
+            trips.started(plan, ownerId: job.ownerId, edited: edited)
+            // 「完了」のすぐあとに投稿した: 帯の絵を描き終えたら渡す
+            if edited.values.contains(where: { $0.image == nil }) {
+                Task { [trips] in
+                    await model.waitForStripRenders()
+                    trips.editedArrived(model.editedTripShots, for: plan)
+                }
+            }
+        }
         recompute()
         Task { await run(job) }
         return true
@@ -201,6 +211,7 @@ final class PostUploadCenter: ObservableObject {
               !jobs[index].sending else { return nil }
         let job = jobs.remove(at: index)
         job.model.onProgress = nil
+        if let plan = job.model.tripPlan { trips.takenForEditing(plan) }
         recompute()
         return job.model
     }
