@@ -175,10 +175,11 @@ struct TripBookWordLine: View {
 struct NewPrefectureLine: View {
     let arrival: NewPrefecture
 
+    /// 開いている地図（箱で積む・`PageBox`）
+    @State private var opened: PageBox<AppPage>?
+
     var body: some View {
-        NavigationLink {
-            VisitedMapScreen()
-        } label: {
+        Button { opened = .opening(.visitedMap, over: opened) } label: {
             HStack(spacing: JPSpace.s) {
                 Circle().fill(WebTheme.accent).frame(width: 12, height: 12)
                 VStack(alignment: .leading, spacing: 2) {
@@ -200,6 +201,7 @@ struct NewPrefectureLine: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("trips.newPrefecture")
+        .boxedDestination(item: $opened)
     }
 }
 
