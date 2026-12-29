@@ -99,6 +99,8 @@ final class CriticalFlowTests: JPUITestCase {
     private func enter(_ text: String, into field: XCUIElement, _ what: String, timeout: TimeInterval = 8) {
         let readable = field.responds(to: NSSelectorFromString("hasKeyboardFocus"))
         func focused() -> Bool { (field.value(forKey: "hasKeyboardFocus") as? Bool) == true }
+        // 写真の読み込みが終わって欄が動く途中で押すと、隣の欄に当たる
+        waitUntilStill(field, hittable: true)
         field.tap()
         if readable {
             let deadline = Date().addingTimeInterval(timeout)
@@ -106,7 +108,9 @@ final class CriticalFlowTests: JPUITestCase {
                 Thread.sleep(forTimeInterval: 0.5)
                 if !focused(), field.isHittable { field.tap() }
             }
-            XCTAssertTrue(focused(), "\(what) を押しても焦点が来ない")
+            let got = focused()
+            if !got { noteWhatIsOnTop(XCUIApplication(), tapped: field) }
+            XCTAssertTrue(got, "\(what) を押しても焦点が来ない")
         }
         field.typeText(text)
     }

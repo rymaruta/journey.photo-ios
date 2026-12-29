@@ -162,7 +162,7 @@ final class StoryLibraryFirstTests: JPUITestCase {
     private func unreached(_ app: XCUIApplication, _ step: String, tag: String,
                            file: StaticString = #filePath, line: UInt = #line) {
         shoot(app, "41x-ストーリーの＋（届かない）\(tag)")
-        note("画面の木", app.debugDescription)
+        noteWhatIsOnTop(app)
         XCTFail("[unreached] \(tag) \(step)", file: file, line: line)
     }
 }
