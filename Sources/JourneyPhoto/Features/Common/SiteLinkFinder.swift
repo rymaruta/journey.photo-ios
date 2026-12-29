@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// サイトのリンクを引き当てた先（積む口は `Hashable` を求める）
-enum SiteLinkTarget: Hashable {
+/// サイトのリンクを引き当てた先
+enum SiteLinkTarget {
     case spot(RequestedSpot)
     case photo(LinkedPhoto)
     case person(String)
@@ -79,7 +79,8 @@ struct ConversationLinks: ViewModifier {
     @EnvironmentObject private var auth: AuthStore
     @EnvironmentObject private var hidden: ModerationStore
     @EnvironmentObject private var connectivity: Connectivity
-    @State private var target: SiteLinkTarget?
+    /// 開いている頁の箱（`PageBox`）
+    @State private var opened: PageBox<AppPage>?
     /// 引き当てている間（続けて押しても1つだけ開く）
     @State private var opening: Task<Void, Never>?
 
@@ -97,10 +98,7 @@ struct ConversationLinks: ViewModifier {
                         .accessibilityLabel(L("読み込み中", "Loading"))
                 }
             }
-            .navigationDestination(item: $target) { target in
-                destination(target)
-                    .id(target)
-            }
+            .boxedDestination(item: $opened)
             // 引き当てている間に会話から離れたら、戻った先に勝手に積まない
             .onDisappear {
                 opening?.cancel()
@@ -119,21 +117,17 @@ struct ConversationLinks: ViewModifier {
             switch found {
             // 自分の頁ならマイページへ（人の頁の形で自分を出さない・`GalleryView.openLinkedPerson` と同じ）
             case .target(.person(let userId)) where userId == auth.userId: TabRouter.shared.openMyPage()
-            case .target(let hit): target = hit
+            case .target(let hit): opened = .opening(page(hit), over: opened)
             case .gone(let text), .failed(let text): notice = text
             }
         }
     }
 
-    @ViewBuilder
-    private func destination(_ target: SiteLinkTarget) -> some View {
+    private func page(_ target: SiteLinkTarget) -> AppPage {
         switch target {
-        case .spot(let opened):
-            OfficialSpotView(spot: opened.spot, spots: opened.spots, photos: [], photosKnown: false)
-        case .photo(let opened):
-            PhotoDetailView(photo: opened.photo, fromPublicFeed: opened.fromPublicFeed, fromConversationPeer: peerId)
-        case .person(let userId):
-            UserProfileView(userId: userId, fromConversation: userId == peerId)
+        case .spot(let spot): return .spot(spot)
+        case .photo(let photo): return .photo(photo, peerId: peerId)
+        case .person(let userId): return .person(userId, peerId: peerId)
         }
     }
 }

@@ -100,7 +100,7 @@ struct PhotoDetailView: View {
     /// つまんで地図へ（離した所が `PinchToMap.openScale` 以下）。行き先は「地図で見る ›」と同じ地図
     @State private var pinchOpensMap = false
     /// コメントの本文で押した「@名前」の人（札 #901・`commentText` のリンクを `openURL` で受ける）
-    @State private var mentionProfileId: String?
+    @State private var mentionedPerson: PageBox<AppPage>?
     @State private var actionError: String?
     /// 編集して保存したあとの姿。**`photo` は `let` で書き換えられない**
     /// ——編集シートを閉じても題も説明も古いままだった（保存はできていた
@@ -759,10 +759,7 @@ struct PhotoDetailView: View {
         .navigationDestination(isPresented: $pinchOpensMap) {
             NearbyMapScreen(opened: shown, nearby: nearby, openedFromPublicFeed: fromPublicFeed)
         }
-        .navigationDestination(isPresented: Binding(get: { mentionProfileId != nil },
-                                                    set: { if !$0 { mentionProfileId = nil } })) {
-            if let uid = mentionProfileId { UserProfileView(userId: uid) }
-        }
+        .boxedDestination(item: $mentionedPerson)
         .fullScreenCover(isPresented: $showViewer) {
             // **ブロック・通報した写真を落とした並びで開く**（`PhotoDetailRules.viewerLineup`）。
             // 編集して保存した写真は新しい姿で（題・撮影地が古いまま出ていた）
@@ -2704,7 +2701,7 @@ struct PhotoDetailView: View {
                     // 本文で呼んだ人の名前を押した（札 #901）。受けるのは本文の中のリンクだけ
                     .environment(\.openURL, OpenURLAction { url in
                         guard let uid = CommentMentions.uid(from: url) else { return .discarded }
-                        mentionProfileId = uid
+                        mentionedPerson = .opening(.person(uid), over: mentionedPerson)
                         return .handled
                     })
                 commentFoot(comment)

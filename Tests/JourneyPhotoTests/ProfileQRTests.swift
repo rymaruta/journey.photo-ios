@@ -269,7 +269,7 @@ final class ProfileQRTests: XCTestCase {
         let view = try AppSources.text("Sources/JourneyPhoto/Features/Profile/ProfileQRView.swift")
         XCTAssertTrue(view.contains("segment(.show, title: ProfileQRText.showTab"))
         XCTAssertTrue(view.contains("segment(.scan, title: ProfileQRText.scanTab"))
-        XCTAssertTrue(view.contains("UserProfileView(userId: person.userId)"))
+        XCTAssertTrue(view.contains("opened = .opening(.person(userId), over: opened)"))
         XCTAssertTrue(view.contains("switch ProfileQRScanResult.of(code, myUserId: myUserId)"))
         // 中身は ProfileQRSource の1か所だけが作る（更新できる合図・2026-11-12 owner 承認）
         XCTAssertTrue(view.contains("try await source.code(for: profile.userId)"))

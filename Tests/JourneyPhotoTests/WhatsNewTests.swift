@@ -726,9 +726,6 @@ final class WhatsNewTests: XCTestCase {
         XCTAssertEqual(WhatsNew.route(.tripPlans, userId: nil, isResolving: false),
                        .signIn("旅行プランを見るにはログインしてください"))
         XCTAssertEqual(WhatsNew.hint(.tripPlans), "旅行プランを開きます")
-        let gallery = try AppSources.text("Sources/JourneyPhoto/Features/Gallery/GalleryView.swift")
-        XCTAssertTrue(gallery.contains(".navigationDestination(isPresented: $showTripPlans) { TripPlansView() }"))
-        XCTAssertTrue(gallery.contains("case .tripPlans: showTripPlans = true"))
     }
 
     /// 1.1.96（2026-11-15）: ストーリーの「＋」で写真と動画の一覧が先に開く（札 #627・`StoryLibraryGrid`）。

@@ -64,11 +64,10 @@ struct GroupConversationView: View {
     @State private var hasNew = false
     @State private var showDetail = false
     @State private var confirmingForget = false
-    @State private var profileTarget: String?
+    /// 押した人の頁か、開いた写真の箱（`PageBox`）
+    @State private var opened: PageBox<AppPage>?
     @State private var reportTarget: ReportTarget?
     @State private var blockTarget: BlockTarget?
-    @State private var openedPhoto: Photo?
-    @State private var openedPhotoIsPublic = true
     @State private var openingPhoto = false
     @State private var shownNotice: GroupConversationNotice?
     /// 上の「会話 | 写真」。写真の側の中身は札を替えても残す（`GroupAlbumModel`）
@@ -104,9 +103,6 @@ struct GroupConversationView: View {
     private var visible: [DMMessage] {
         let blocked = hidden.blockedUserIds
         return log.messages.filter { $0.groupEvent != nil || !blocked.contains($0.from) }
-    }
-    private var photoIsOpen: Binding<Bool> {
-        Binding(get: { openedPhoto != nil }, set: { if !$0 { openedPhoto = nil } })
     }
 
     // **画面は段に分け、段の頭を型の境目（`viewTypeBoundary`）で切る**（札 #1068。写真の詳細と同じ形）。
@@ -194,12 +190,7 @@ struct GroupConversationView: View {
                             },
                             onLeft: left)
         }
-        .navigationDestination(item: $profileTarget) { userId in
-            UserProfileView(userId: userId)
-        }
-        .navigationDestination(isPresented: photoIsOpen) {
-            if let openedPhoto { PhotoDetailView(photo: openedPhoto, fromPublicFeed: openedPhotoIsPublic) }
-        }
+        .boxedDestination(item: $opened)
         .sheet(item: $reportTarget) { target in
             ReportSheet(photoId: "", ownerId: target.authorId, group: target.report)
         }
@@ -434,7 +425,7 @@ struct GroupConversationView: View {
             HStack(alignment: .bottom, spacing: GroupLook.senderGap) {
                 if row.showsSender {
                     // 見た目は 28、当たりは 44（外へ 8 ずつ広げ、並びの幅は 28 のまま）
-                    Button { profileTarget = message.from } label: {
+                    Button { opened = .opening(.person(message.from), over: opened) } label: {
                         DMAvatar(userId: message.from, name: names[message.from], size: GroupLook.senderAvatar)
                             .frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)
                             .contentShape(Rectangle())
@@ -753,8 +744,7 @@ struct GroupConversationView: View {
         defer { openingPhoto = false }
         let outcome = await DMPhotoOpen.find(quote, environment: environment, me: auth.userId)
         if case let .found(photo, isPublic) = outcome {
-            openedPhotoIsPublic = isPublic
-            openedPhoto = photo
+            opened = .opening(.photo(LinkedPhoto(photo: photo, fromPublicFeed: isPublic)), over: opened)
         } else {
             actionError = outcome.message
         }

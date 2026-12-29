@@ -78,14 +78,13 @@ struct DMConversationView: View {
     @State private var showDeleteConfirm = false
     @State private var showBlockConfirm = false
     @State private var showReport = false
-    @State private var showProfile = false
+    /// 相手のプロフィールか、写真の札から開いた写真の箱（`PageBox`）
+    @State private var opened: PageBox<AppPage>?
     @State private var actionError: String?
     /// 「タップでストーリーを見る」で開いたストーリー（全画面）
     @State private var openedStory: Story?
     @State private var openingStory = false
-    /// 写真の札を押して開いた写真（写真の詳細を積む）。一覧に無ければ開けない（単体の口は無い）
-    @State private var openedPhoto: Photo?
-    @State private var openedPhotoIsPublic = true
+    /// 押した写真の札の写真を探している（一覧に無ければ開けない。単体の口は無い）
     @State private var openingPhoto = false
     /// 「視差効果を減らす」（UI テストは `-JPPreviewReduceMotion` でも立てる・Debug のみ）
     private var reduceMotion: Bool { systemReduceMotion || PreviewSession.reduceMotion }
@@ -195,12 +194,6 @@ struct DMConversationView: View {
     private var canAttach: Bool {
         DMAttach.canAttach(canSend: canSend, isNew: isNew, remaining: remaining)
     }
-    /// 写真の札から写真の詳細を積んでいるか（戻ったら開いた写真を外す）
-    private var photoIsOpen: Binding<Bool> {
-        Binding(get: { openedPhoto != nil }, set: { open in
-            if !open { openedPhoto = nil }
-        })
-    }
     private var iBlockedPeer: Bool { peerId.map { hidden.blockedUserIds.contains($0) } ?? false }
     /// 「人を足す」を出すか。**グループの口があるサーバーで、承認済みの会話だけ**（承認前のリクエスト・退会した相手・
     /// まだ会話が無い相手には出さない・2026-11-20 判断）
@@ -296,15 +289,7 @@ struct DMConversationView: View {
                 if phase == .loaded && !isNew { moreMenu.viewTypeBoundary() }
             }
         }
-        .navigationDestination(isPresented: $showProfile) {
-            if let peerId { UserProfileView(userId: peerId, fromConversation: true) }
-        }
-        .navigationDestination(isPresented: photoIsOpen) {
-            if let openedPhoto {
-                // 会話から開いた写真で、同じ相手の「メッセージ」を押したら来た会話へ戻す（`fromConversationPeer`）
-                PhotoDetailView(photo: openedPhoto, fromPublicFeed: openedPhotoIsPublic, fromConversationPeer: peerId)
-            }
-        }
+        .boxedDestination(item: $opened)
         .navigationDestination(item: $createdTripId) { planId in
             TripPlanDetailView(planId: planId, model: tripPlans, sharePeer: tripSharePeer)
         }
@@ -426,7 +411,7 @@ struct DMConversationView: View {
             if let peerId {
                 DMStoryFace(userId: peerId, deleted: isDeletedPeer, name: peerName, faceName: rawPeerName, username: username,
                             size: DMLook.headerAvatar) {
-                    if !isDeletedPeer { showProfile = true }
+                    if !isDeletedPeer { openProfile() }
                 }
             }
             headerName
@@ -435,7 +420,7 @@ struct DMConversationView: View {
 
     private var headerName: some View {
         Button {
-            if !isDeletedPeer, peerId != nil { showProfile = true }
+            if !isDeletedPeer { openProfile() }
         } label: {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 0) {
@@ -469,7 +454,7 @@ struct DMConversationView: View {
                     .accessibilityIdentifier("dm.addPeople")
             }
             if !isDeletedPeer {
-                Button { showProfile = true } label: { Label(L("相手のプロフィール", "View profile"), systemImage: "person") }
+                Button { openProfile() } label: { Label(L("相手のプロフィール", "View profile"), systemImage: "person") }
             }
             Button { showReport = true } label: { Label(Labels.Common.report, systemImage: Labels.Common.reportSymbol) }
             if !isDeletedPeer {
@@ -772,6 +757,11 @@ struct DMConversationView: View {
         }
     }
 
+    private func openProfile() {
+        guard let peerId else { return }
+        opened = .opening(.person(peerId, peerId: peerId), over: opened)
+    }
+
     /// 写真の札を押した: 写真を探して詳細を積む（`DMPhotoOpen`）。どこにも無ければ開けないと言う
     private func openPhoto(_ quote: DMPhotoQuote) async {
         guard !openingPhoto else { return }
@@ -779,8 +769,8 @@ struct DMConversationView: View {
         defer { openingPhoto = false }
         let outcome = await DMPhotoOpen.find(quote, environment: environment, me: auth.userId)
         if case let .found(photo, isPublic) = outcome {
-            openedPhotoIsPublic = isPublic
-            openedPhoto = photo
+            // 会話から開いた写真で、同じ相手の「メッセージ」を押したら来た会話へ戻す（`fromConversationPeer`）
+            opened = .opening(.photo(LinkedPhoto(photo: photo, fromPublicFeed: isPublic), peerId: peerId), over: opened)
         } else {
             actionError = outcome.message
         }

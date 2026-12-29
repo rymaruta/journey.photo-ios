@@ -494,7 +494,7 @@ final class GroupDMTests: XCTestCase {
     func testReviewWiring() throws {
         XCTAssertEqual(GroupLook.senderAvatar + GroupLook.senderHitSlack * 2, WebTheme.minTapTarget)
         let view = try AppSources.text("Sources/JourneyPhoto/Features/Messages/GroupConversationView.swift")
-        let face = slice(view, from: "Button { profileTarget = message.from } label: {", to: ".accessibilityLabel(")
+        let face = slice(view, from: "Button { opened = .opening(.person(message.from), over: opened) } label: {", to: ".accessibilityLabel(")
         XCTAssertTrue(face.contains(".frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)"), "顔の当たりが 28 のまま")
         XCTAssertTrue(face.contains(".padding(-GroupLook.senderHitSlack)"), "当たりを広げた分で並びがずれる")
         XCTAssertTrue(view.contains("menu: { theirMenu(message, name: name, text: nil) }"), "相手の写真の札から通報できない")

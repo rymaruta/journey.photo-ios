@@ -21,13 +21,9 @@ struct GalleryView: View {
     @State private var showPassBook = false
     /// 行った県の地図（「新しくなったこと」の行き先・札 #519）
     @State private var showVisitedMap = false
-    /// 旅行プランの一覧（「新しくなったこと」から・札 #621）
-    @State private var showTripPlans = false
-    /// 見頃のお知らせから開く観光スポットの頁（`HomeScreenRequest.officialSpot`・2026-11-15 札 #618）
-    @State private var requestedSpot: RequestedSpot?
-    /// サイトのリンクから開いた写真と人（`HomeScreenRequest.siteLink`・札 #545 の第2段・2026-12-16）
-    @State private var linkedPhoto: LinkedPhoto?
-    @State private var linkedPerson: LinkedPerson?
+    /// 頼まれて開いた画面の箱（`openRequestedScreen`。旅行プランの一覧、見頃のお知らせの観光スポット、
+    /// サイトのリンクの写真と人・札 #621・#618・#545）
+    @State private var opened: PageBox<AppPage>?
     /// リンクで開けなかったときの一言（消えた写真・使えない QR など）
     @ToastSender private var toasts
     /// 「新しくなったこと」から頼まれた画面を、シートが閉じきるまで待って積む
@@ -364,19 +360,8 @@ struct GalleryView: View {
         }
         .navigationDestination(isPresented: $showPassBook) { PassBookView() }
         .navigationDestination(isPresented: $showVisitedMap) { VisitedMapScreen() }
-        .navigationDestination(isPresented: $showTripPlans) { TripPlansView() }
-        .navigationDestination(item: $requestedSpot) { opened in
-            OfficialSpotView(spot: opened.spot, spots: opened.spots, photos: visibleAllPhotos, photosKnown: model.allPhotosKnown)
-                .id(opened)   // 開いたまま別の観光スポットのリンクを押したとき、前の頁の状態を引き継がない
-        }
-        .navigationDestination(item: $linkedPhoto) { opened in
-            PhotoDetailView(photo: opened.photo, fromPublicFeed: opened.fromPublicFeed, context: [opened.photo])
-                .id(opened)
-        }
-        .navigationDestination(item: $linkedPerson) { opened in
-            UserProfileView(userId: opened.userId)
-                .id(opened)
-        }
+        // 旅行プラン、知らせやリンクから開いた観光スポット、写真、人の頁（箱に入れて積む・`PageBox`）
+        .boxedDestination(item: $opened, input: pageInput)
         // 「新しくなったこと」の項目 → ホームに積む（札 #519）。ホームがまだ出ていなかった回は出たときに受け取る
         .tabRouterHooks { tabRouter in
             Color.clear.onChange(of: tabRouter.homeScreenRequests) { _, _ in openRequestedScreen() }
@@ -465,14 +450,14 @@ struct GalleryView: View {
             switch screen {
             case .passBook: showPassBook = true
             case .visitedMap: showVisitedMap = true
-            case .tripPlans: showTripPlans = true
+            case .tripPlans: open(.tripPlans)
             case .officialSpot(let slug):
                 // 索引から引く（60秒の控えがあればそれ）。**引けなければ「行きたい場所」へ**
                 // （圏外・消えたスポットで、押しても何も起きないに落とさない）
                 let found = await environment.spots.lookUp { $0.slug == slug }
                 guard !Task.isCancelled else { return }
                 if case .found(let spot, let index) = found {
-                    requestedSpot = RequestedSpot(spot: spot, spots: index)
+                    open(.spot(RequestedSpot(spot: spot, spots: index)))
                 } else {
                     tabRouter.openMyPage(tab: .wishlist)
                 }
@@ -496,12 +481,21 @@ struct GalleryView: View {
                                               offline: connectivity.isOffline)
         guard !Task.isCancelled else { return }
         switch found {
-        case .target(.spot(let spot)): requestedSpot = spot
-        case .target(.photo(let photo)): linkedPhoto = photo
+        case .target(.spot(let spot)): open(.spot(spot))
+        case .target(.photo(let photo)): open(.photo(photo))
         case .target(.person(let userId)): openLinkedPerson(userId)
         case .gone(let text): toasts.show(text, kind: .failure)
         case .failed(let text): showRetry(text, link: link)
         }
+    }
+
+    /// 観光スポットの頁へ渡す写真（今の値）
+    private var pageInput: SpotPageInput {
+        SpotPageInput(spots: [], photos: visibleAllPhotos, photosKnown: model.allPhotosKnown)
+    }
+
+    private func open(_ page: AppPage) {
+        opened = .opening(page, over: opened, with: pageInput)
     }
 
     /// 自分の頁ならマイページへ（人の頁の形で自分を出さない）。ほかの人は人の頁を積む
@@ -509,7 +503,7 @@ struct GalleryView: View {
         if userId == auth.userId {
             tabRouter.openMyPage()
         } else {
-            linkedPerson = LinkedPerson(userId: userId)
+            open(.person(userId))
         }
     }
 
@@ -1310,9 +1304,7 @@ private struct FollowingSettleKey: Equatable {
     let atHead: Bool
 }
 
-/// ホームに積む観光スポットの頁（見頃のお知らせから・2026-11-15 札 #618）。積む口（`navigationDestination(item:)`）は
-/// `Hashable` を求めるので、綴りで同じものとみなす
-/// サイトのリンクから開いた写真（札 #545 の第2段・2026-12-16）。積む口は `Hashable` を求めるので、写真の id で同じものとみなす
+/// サイトのリンクから開いた写真（札 #545 の第2段・2026-12-16）。写真の id で同じものとみなす（`PageBox` が同じ頁かを比べる）
 struct LinkedPhoto: Hashable {
     let photo: Photo
     let fromPublicFeed: Bool
@@ -1321,11 +1313,7 @@ struct LinkedPhoto: Hashable {
     func hash(into hasher: inout Hasher) { hasher.combine(photo.id) }
 }
 
-/// サイトのリンクから開いた人の頁
-struct LinkedPerson: Hashable {
-    let userId: String
-}
-
+/// ホームに積む観光スポットの頁（見頃のお知らせから・2026-11-15 札 #618）。綴りで同じものとみなす
 struct RequestedSpot: Hashable {
     let spot: OfficialSpot
     /// 「近くの観光スポット」を引く索引（`OfficialSpotView.spots`）

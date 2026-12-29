@@ -48,6 +48,9 @@ final class PageBoxTests: XCTestCase {
         XCTAssertEqual(MemoryLayout<PageHost<SpotDestination>>.size, one)
         XCTAssertEqual(MemoryLayout<PageHost<StampBookPage>>.size, one)
         XCTAssertEqual(MemoryLayout<PageHost<TravelPage>>.size, one)
+        XCTAssertEqual(MemoryLayout<PageHost<AppPage>>.size, one)
+        XCTAssertEqual(MemoryLayout<PageHost<DMRouteEntry>>.size, one)
+        XCTAssertEqual(MemoryLayout<PageHost<NotificationsViewModel.Route>>.size, one)
     }
 
     // MARK: - 箱の知らせ
@@ -145,6 +148,35 @@ final class PageBoxTests: XCTestCase {
         XCTAssertEqual(used, "first", "クロージャだけの違いで置き換えた")
         XCTAssertTrue(PageBox<TravelPage>.opening(.record(isMine: true), over: box, with: first) === box)
         XCTAssertFalse(PageBox<TravelPage>.opening(.visitedMap, over: box, with: first) === box)
+    }
+
+    /// ホームから開いた観光スポットの頁に、開いたあとに届いた写真が渡る
+    func testSpotFromALinkFollowsThePhotos() throws {
+        let tokyo = try spot("tokyo")
+        let box = PageBox(target: AppPage.spot(RequestedSpot(spot: tokyo, spots: [tokyo])), input: .none)
+        box.update(SpotPageInput(spots: [], photos: [try photo("p1")], photosKnown: true))
+        XCTAssertEqual(box.input.photos.map(\.id), ["p1"])
+        XCTAssertTrue(box.input.photosKnown)
+    }
+
+    /// 同じ人や同じ写真のリンクを続けて押しても1つ。違えば別の箱（前の頁の状態を引き継がない）
+    func testAppPageIdentity() throws {
+        let person = PageBox<AppPage>.opening(.person("u1"), over: nil)
+        XCTAssertTrue(PageBox<AppPage>.opening(.person("u1"), over: person) === person)
+        XCTAssertFalse(PageBox<AppPage>.opening(.person("u2"), over: person) === person)
+        let first = LinkedPhoto(photo: try photo("p1"), fromPublicFeed: true)
+        let opened = PageBox<AppPage>.opening(.photo(first), over: person)
+        XCTAssertFalse(opened === person)
+        XCTAssertTrue(PageBox<AppPage>.opening(.photo(first), over: opened) === opened)
+    }
+
+    /// 受信箱: 開いた会話の知らせをもう一度押したら（番号が進む）、同じ会話でも別の箱で開き直す
+    func testInboxReopensTheSameConversation() {
+        let input = DMRouteEntry.Input(me: "me", onLeft: Uncompared {})
+        let entry = DMRouteEntry(route: .conversation("a_b"), serial: 0)
+        let box = PageBox<DMRouteEntry>.opening(entry, over: nil, with: input)
+        XCTAssertTrue(PageBox<DMRouteEntry>.opening(entry, over: box, with: input) === box)
+        XCTAssertFalse(PageBox<DMRouteEntry>.opening(DMRouteEntry(route: .conversation("a_b"), serial: 1), over: box, with: input) === box)
     }
 
     // MARK: - 箱の同一性
