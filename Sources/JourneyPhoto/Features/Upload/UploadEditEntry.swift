@@ -39,14 +39,32 @@ enum UploadEditEntry {
     }
 
     /// 「写真を押すと編集できます」の案内を出すか。**一度出したら二度と出さない**
-    /// （出した時点で覚える。押して消したか、時間で消えたかは問わない）。
+    /// （出した時点で覚える。どう閉じたかは問わない）。
     /// 開ける写真が1枚も無いとき（再試行の鍵を控えた写真だけ）は出さない——押しても開かない
     static func showsHint(alreadyShown: Bool, hasEditablePhoto: Bool) -> Bool {
         !alreadyShown && hasEditablePhoto
     }
+}
 
-    /// 案内を出しておく長さ（秒）。押せば先に消える
-    static let hintSeconds: Double = 4
+/// 「写真を押すと編集できます」の案内の出し入れ。
+///
+/// 🔴 **時間では消さない（2026-12-29 判断）。** 前は4秒で消えた。案内は写真の帯の上に場所を取って並ぶので、消えると題などの欄が
+/// まとめて 58pt（案内 44＋間 14）上へ動く。ちょうど題を押そうとした指は外れて、すぐ下の「一緒に行った人」のあたりに落ちる
+/// （run 2906 の `testPostPhotoAppearsOnMyPage` が、消える頃に題を押して「焦点が来ない」で落ちたのはこれとみている）。
+/// 閉じるのは本人が動いたときだけ: 案内を押した、写真の編集を開いた、写真を全部外した
+struct UploadEditHint {
+
+    private(set) var isShown = false
+
+    /// 写真が並んだ（0枚から）、または1枚も無くなった
+    mutating func photosChanged(isEmpty: Bool, hasEditablePhoto: Bool, memory: UploadEditHintMemory) {
+        guard !isEmpty else { return close() }
+        guard UploadEditEntry.showsHint(alreadyShown: memory.shown, hasEditablePhoto: hasEditablePhoto) else { return }
+        memory.shown = true
+        isShown = true
+    }
+
+    mutating func close() { isShown = false }
 }
 
 /// 「写真を押すと編集できます」の案内を出したか。**端末ごと**に覚える

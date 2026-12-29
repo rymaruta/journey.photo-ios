@@ -16134,11 +16134,7 @@ final class ScreenshotTests: JPUITestCase {
         let thumb = app.buttons["upload.thumb.0"].firstMatch
         guard thumb.waitForExistence(timeout: 20) else { return unreached(app, "投稿の写真", probes: ["upload.thumb.0"]) }
         Thread.sleep(forTimeInterval: 2)
-        // 「写真を押すと編集できます」の案内は4秒で消える。消える途中に撮ると、下の欄がずれて写る（2026-12-25 run 2774 の中型）。
-        // 消えて、下の欄が止まってから撮る
-        guard waitUntilGone(app.descendants(matching: .any)["upload.editHint"].firstMatch, timeout: 15) else {
-            return unreached(app, "投稿の案内が消える", probes: ["upload.editHint"])
-        }
+        // 下の欄が止まってから撮る（「写真を押すと編集できます」の案内は `XCUIApplication.jp` が出さない）
         waitUntilStill(thumb)
         shoot(app, "42-投稿（写真の編集の入口）")
     }

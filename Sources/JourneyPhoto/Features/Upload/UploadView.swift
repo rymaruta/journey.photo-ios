@@ -50,8 +50,8 @@ struct UploadView: View {
     /// 編集できない理由（再試行の鍵を控えている写真・`UploadEditRules.canEdit`）
     @State private var editLockMessage: String?
 
-    /// 「写真を押すと編集できます」の案内（写真を選んだ直後に一度だけ・`UploadEditEntry.showsHint`）
-    @State private var showEditHint = false
+    /// 「写真を押すと編集できます」の案内（写真を選んだ直後に一度だけ・`UploadEditHint`）
+    @State private var hint = UploadEditHint()
     /// 「詳しい設定」（公開範囲・曲・アルバム・SNS・カテゴリ）を開いているか。**畳んで始める**
     /// （2026-10-03 判断・`UploadDetails`）。畳んでいても今の値は行の右に出る
     @State private var showsDetails = false
@@ -765,7 +765,7 @@ struct UploadView: View {
     /// 10 個を超えて型検査が通らない（ViewBuilder の上限）
     @ViewBuilder
     private var photosBlock: some View {
-        if showEditHint { editHint }
+        if hint.isShown { editHint }
         // 2026-11-12 判断（1.1.83・案「投稿まわりのデザイン」02）: 写真がまだ無いとき（選ぶ画面を閉じた）は
         // 大きな2枚の枠「写真を選ぶ」「撮る」。「追加」→ メニューの2手を1手にする
         if model.items.isEmpty && !model.isLoadingPicked {
@@ -1173,13 +1173,10 @@ struct UploadView: View {
         // 写真がまだ無い間は、この画面そのものが写真の一覧（`libraryStage`）。押す回数が1回減り、待ちも無い
         // 写真を選んだ直後（0枚 → 1枚以上）に、一度だけ案内を出す（旅の写真から来た回も同じ）
         .onChange(of: model.items.isEmpty) { _, empty in
-            if !empty { offerEditHint() }
-        }
-        // 数秒で消す（押せば先に消える・`UploadEditEntry.hintSeconds`）
-        .task(id: showEditHint) {
-            guard showEditHint else { return }
-            try? await Task.sleep(nanoseconds: UInt64(UploadEditEntry.hintSeconds * 1_000_000_000))
-            hideEditHint()
+            let hasEditable = model.items.contains { model.editLockReason(for: $0.id) == nil }
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) {
+                hint.photosChanged(isEmpty: empty, hasEditablePhoto: hasEditable, memory: UploadEditHintMemory())
+            }
         }
     }
 
@@ -1381,18 +1378,9 @@ struct UploadView: View {
         }
     }
 
-    /// 案内を出すか決めて、出すなら出す（出した時点で覚える＝二度と出さない）
-    private func offerEditHint() {
-        let memory = UploadEditHintMemory()
-        let hasEditable = model.items.contains { model.editLockReason(for: $0.id) == nil }
-        guard UploadEditEntry.showsHint(alreadyShown: memory.shown, hasEditablePhoto: hasEditable) else { return }
-        memory.shown = true
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { showEditHint = true }
-    }
-
     private func hideEditHint() {
-        guard showEditHint else { return }
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { showEditHint = false }
+        guard hint.isShown else { return }
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { hint.close() }
     }
 
     /// 写真を選んだ直後に一度だけ出す案内（帯の上）。案内の帯なので accent-soft の地に

@@ -25,8 +25,15 @@ extension XCUIApplication {
         app.launchArguments += ["-JPNoAwayDigest", "YES"]
         // 「下見」の地図を自動で回さない（`SpotLook.stillArgument`・2026-12-22）。動き続ける画面は、落ち着くのを待つ試験が進まない
         app.launchArguments += ["-JPNoSpotLookSpin", "YES"]
+        // 投稿の「写真を押すと編集できます」の案内（端末に1回だけ・`UploadEditHintMemory`）は出したことにする（2026-12-29）。
+        // 出る回と出ない回で投稿の欄の高さが 58pt 違い、どの試験が先に流れたかで絵と押す所が変わる。
+        // 案内そのものは `CriticalFlowTests.testUploadEditHintDoesNotMoveFieldsByItself` が出して見る
+        app.launchArguments += ["-\(uploadEditHintKey)", "YES"]
         // 自分の試験で起動したアプリは自分の試験の終わりに閉じる（次の試験の launch に閉じる仕事を残さない・札 #681）
         JPUITestCase.running?.closeAtEnd(app)
         return app
     }
+
+    /// 投稿の編集の案内を出した覚え（`UploadEditHintMemory.key` と同じ。UI テストはアプリの型を読めない）
+    static let uploadEditHintKey = "journey-photo-upload-edit-hint-shown"
 }
