@@ -126,4 +126,42 @@ final class ZoomPanTests: XCTestCase {
         XCTAssertFalse(ZoomPan.appliesPinchEnd(startedOn: 2, current: 3), "替わった先の写真に倍率を掛けた")
         XCTAssertFalse(ZoomPan.appliesPinchEnd(startedOn: 3, current: 2))
     }
+
+    // MARK: - 指の真ん中で広げる（写真の編集・2026-12-29）
+
+    /// 指の下の所が指の下に残る。動かしながら広げても、写真の端は枠の内側へ入らない
+    func testStepKeepsThePointUnderTheFingers() {
+        var z = ZoomPan()
+        let box = CGSize(width: 390, height: 400)
+        z.step(pinch: 2, at: CGSize(width: 60, height: -40), container: box, content: box)
+        XCTAssertEqual(z.scale, 2)
+        // 広げる前に指の下（60, −40）にあった所は、今も 60, −40 にある: 所 × 倍率 ＋ 位置
+        XCTAssertEqual(60 * z.scale + Double(z.offset.width), 60, accuracy: 1e-6)
+        XCTAssertEqual(-40 * z.scale + Double(z.offset.height), -40, accuracy: 1e-6)
+        z.step(pinch: 1, at: .zero, moved: CGSize(width: 10, height: 5), container: box, content: box)
+        XCTAssertEqual(z.offset, CGSize(width: -50, height: 45))
+        z.step(pinch: 1, at: .zero, moved: CGSize(width: 9_999, height: 0), container: box, content: box)
+        XCTAssertEqual(z.offset.width, 195)
+        z.step(pinch: 100, at: .zero, container: box, content: box)
+        XCTAssertEqual(z.scale, 4)
+        z.step(pinch: 0, at: .zero, container: box, content: box)
+        z.step(pinch: .nan, at: .zero, container: box, content: box)
+        XCTAssertEqual(z.scale, 4, "壊れた値では動かさない")
+    }
+
+    /// 離したとき、ほとんど等倍なら等倍と中央に揃える。広げていればそのまま
+    func testSettle() {
+        var z = ZoomPan()
+        let box = CGSize(width: 390, height: 400)
+        z.step(pinch: 1.04, at: CGSize(width: 100, height: 0), container: box, content: box)
+        XCTAssertTrue(z.isZoomed)
+        z.settle()
+        XCTAssertEqual(z, ZoomPan())
+        z.step(pinch: 1.5, at: .zero, container: box, content: box)
+        z.settle()
+        XCTAssertEqual(z.scale, 1.5)
+        z.step(pinch: 0.1, at: .zero, container: box, content: box)
+        XCTAssertFalse(z.isZoomed)
+        XCTAssertEqual(z.offset, .zero, "等倍では真ん中")
+    }
 }
