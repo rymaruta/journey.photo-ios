@@ -39,13 +39,13 @@ struct SignatureShareCardSheet: View {
     /// この画面で共有したか（カードを共有・ストーリーに載せる・リンクをコピー）。閉じたときに `Posted.onFinish` へ
     @State private var didShare = false
     @State private var ratio: SignatureShareCardRenderer.Ratio = .portrait
-    /// カードの型（帯／フェード）。前に選んだものを次も使う（2026-11-05 owner「ユーザが選べるように」）
+    /// カードの型。前に選んだものを次も使う（2026-11-05 owner「ユーザが選べるように」）
     /// 2026-11-05: `@AppStorage` は使わない（Linux の SwiftUI 模型に無く、他の画面も UserDefaults を直に読む）
     private static let styleDefaultsKey = "signatureShare.style"
     @State private var styleRaw = UserDefaults.standard.string(forKey: SignatureShareCardSheet.styleDefaultsKey)
         ?? SignatureShareCardRenderer.Style.band.rawValue
     private var style: SignatureShareCardRenderer.Style {
-        ShareCardStyleChoice.style(rawValue: styleRaw, for: credit)
+        ShareCardStyleChoice.style(rawValue: styleRaw)
     }
 
     /// 撮った日を絵に出すか（「日付」の入切・`ShareCardDateChoice`）。型をまたいで覚える
@@ -75,7 +75,7 @@ struct SignatureShareCardSheet: View {
     }
     @State private var output: Data?
     // 同じ共有画面内で比率を戻したときはJPEGの再生成を避ける。
-    // 最大 3 比率 × 7 型のみ保持し、画面を閉じると破棄する。
+    // 最大 3 比率 × 5 型のみ保持し、画面を閉じると破棄する。
     @State private var renderedByKey: [CardKey: Data] = [:]
     @State private var preparing = true
     @State private var showShare = false
@@ -168,7 +168,7 @@ struct SignatureShareCardSheet: View {
                 for _ in 0..<30 where preparing {
                     try? await Task.sleep(nanoseconds: 100_000_000)
                 }
-                for option in ShareCardStyleChoice.order(for: credit) where thumbnails[option.rawValue] == nil {
+                for option in ShareCardStyleChoice.order where thumbnails[option.rawValue] == nil {
                     if Task.isCancelled { return }
                     // 見本は Vol. の番号なしで描く（番号のために一覧を読まない・2026-11-19 まとめ役の判断）
                     guard let data = await SignatureShareCardRenderer.render(photoData, credit: thumbnailCredit,
@@ -193,12 +193,12 @@ struct SignatureShareCardSheet: View {
             if let header { header }
             if posted != nil { postedHeader.viewTypeBoundary() }
             // 型は横に流れる小さな見本の並び（2026-11-14 判断・owner「更にブラッシュアップさせたいな」）。
-            // 前は名前だけのチップで、押すまで形が分からなかった（10 の型）。いまは自分の写真で作った各型の 4:5 の見本に名前を添える
+            // 前は名前だけのチップで、押すまで形が分からなかった。いまは自分の写真で作った各型の 4:5 の見本に名前を添える
             // （インスタのフィルターの並びと同じ形）。押す回数は前と同じ1回。既定は帯のまま
             ScrollViewReader { reader in
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: JPSpace.xs) {
-                        ForEach(ShareCardStyleChoice.order(for: credit), id: \.rawValue) { option in
+                        ForEach(ShareCardStyleChoice.order, id: \.rawValue) { option in
                             ShareCardStyleTile(title: ShareCardStyleChoice.title(option),
                                                image: thumbnails[option.rawValue],
                                                selected: style == option) {
@@ -225,7 +225,7 @@ struct SignatureShareCardSheet: View {
             .pickerStyle(.segmented)
             .padding(.horizontal)
 
-            // 日付を描く型（暦・雑誌）を選んでいるときだけ、日付の入切を1つ（2026-11-18 判断・`ShareCardDateChoice`）
+            // 日付を描く型（写真の色・雑誌）を選んでいるときだけ、日付の入切を1つ（2026-11-18 判断・`ShareCardDateChoice`）
             if ShareCardDateChoice.showsToggle(style: style, credit: credit) {
                 JPToggleRow(title: ShareCardDateChoice.label, isOn: $showsDate)
                     .padding(.horizontal)
@@ -406,39 +406,22 @@ enum ShareCardWording {
     static var ratio: String { L("カードの比率", "Card ratio") }
 }
 
-/// 共有画像の型の並びと名前（2026-11-14・試験で見る）。名前は短く（チップに1語）。
-/// 2026-11-18: 暦（`KoyomiCard`）を後ろに足した（前からの並びは変えない）。続けて雑誌（`MagazineCard`）を後ろに足した
+/// 共有画像の型の並びと名前（試験で見る）。名前は短く（1語）。
+/// 2026-12-29: 13 から 5 に減らした（owner 承認。消したのはフェード・表紙・展示札・切符・シネマ・額装・縦書き・暦）
 enum ShareCardStyleChoice {
-    static let order: [SignatureShareCardRenderer.Style] = [.band, .fade, .cover, .label, .printed, .ticket, .cinema,
-                                                            .mat, .film, .tanzaku, .koyomi, .photoColor, .magazine]
+    static let order: [SignatureShareCardRenderer.Style] = [.band, .printed, .photoColor, .film, .magazine]
 
-    /// その写真で選べる型。**撮った日の分からない写真では暦を外す**（日付も節気も出せない・2026-11-18 判断）
-    static func order(for credit: SignatureShareCardRenderer.Credit) -> [SignatureShareCardRenderer.Style] {
-        order.filter { $0 != .koyomi || credit.takenDay != nil }
-    }
-
-    /// 前に選んだ型が、この写真で選べなければ既定の帯
-    static func style(rawValue: String, for credit: SignatureShareCardRenderer.Credit) -> SignatureShareCardRenderer.Style {
-        guard let style = SignatureShareCardRenderer.Style(rawValue: rawValue), order(for: credit).contains(style) else {
-            return .band
-        }
-        return style
+    /// 前に選んだ型。無くした型（"fade" など）や知らない値を覚えていれば、既定の帯
+    static func style(rawValue: String) -> SignatureShareCardRenderer.Style {
+        SignatureShareCardRenderer.Style(rawValue: rawValue) ?? .band
     }
 
     static func title(_ style: SignatureShareCardRenderer.Style) -> String {
         switch style {
         case .band: return L("帯", "Band")
-        case .fade: return L("フェード", "Fade")
-        case .cover: return L("表紙", "Cover")
-        case .label: return L("展示札", "Label")
         case .printed: return L("プリント", "Print")
-        case .ticket: return L("切符", "Ticket")
-        case .cinema: return L("シネマ", "Cinema")
-        case .mat: return L("額装", "Mat")
-        case .film: return L("フィルム", "Film")
-        case .tanzaku: return L("縦書き", "Vertical")
-        case .koyomi: return L("暦", "Almanac")
         case .photoColor: return L("写真の色", "Photo color")
+        case .film: return L("フィルム", "Film")
         case .magazine: return L("雑誌", "Magazine")
         }
     }
@@ -446,19 +429,17 @@ enum ShareCardStyleChoice {
 
 /// 共有画像の「日付」の入切（2026-11-18 判断・まとめ役）。
 ///
-/// 写真の詳細はわざと撮影日を出していない（`PhotoDetailView` の撮影情報）。暦の型は撮った日（と、日付の手がかりになる
-/// 二十四節気）を描くので、撮った日が外に出る道がここで初めてできる。そこで:
-/// - **既定は出す**（暦の型の主役なので。設定を入口にしない）
+/// 写真の詳細はわざと撮影日を出していない（`PhotoDetailView` の撮影情報）。日付を描く型では、撮った日が外に出る。そこで:
+/// - **既定は出す**（設定を入口にしない）
 /// - **日付を描く型を選んでいて、撮った日のある写真のときだけ**、プレビューの近くに入切を1つ出す（押す回数1・
 ///   ストーリーの `TravelStory.DateLevel` と同じ考え方）
-/// - 切ったら暦は日付も節気も出さない（`KoyomiCard.texts` の「日付を出さない」の決まり）
 /// - 入切は型をまたいで端末に覚える（後から足す日付を描く型も `drawsDate` に足せば同じ入切を使う）
 enum ShareCardDateChoice {
     static let defaultsKey = "signatureShare.showsDate"
 
-    /// 日付を描く型（暦・写真の色・雑誌。2026-11-18: 写真の色と雑誌も同じ入切を使う）
+    /// 日付を描く型
     static func drawsDate(_ style: SignatureShareCardRenderer.Style) -> Bool {
-        style == .koyomi || style == .photoColor || style == .magazine
+        style == .photoColor || style == .magazine
     }
 
     /// 入切を出すか（日付を描く型で、撮った日のある写真）

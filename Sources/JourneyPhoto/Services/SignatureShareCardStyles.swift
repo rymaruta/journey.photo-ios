@@ -3,13 +3,12 @@ import UIKit
 import CoreImage
 import CoreLocation
 
-/// SNS 共有カードの型（2026-11-06 owner「iOS の SNS に載せるデザインの種類が2つしかないので、めっちゃいいのを考えて増やして」）。
+/// SNS 共有カードの描く部品と、プリント・フィルムの型。寸法は `ShareCardMap` の `PrintLayout` / `FilmLayout`。
 ///
-/// 帯（既定）・フェードに、**展示札・表紙**を足す。見本は Artifact「SNS 共有カード 新デザイン5案」（S2 展示札・F5 表紙）。
-/// 寸法は `ShareCardMap` の `LabelLayout` / `CoverLayout` に1か所で持つ。帯の型の描き方（テストが固定している数）には触れない。
-///
-/// 2026-11-06 判断: 一度「切り欠き」（帯の右端が写真へ食い込む型）を作ったが、owner「写真の雰囲気を壊している」で外した。
-/// 写真の上に黒い面を重ねる型は作らない（写真は壊さない・黒い面は写真の外に置く）。
+/// 決まり（板「黒塗りの真鍮」）:
+/// - 真鍮は黒い地の上だけ。プリントは白い紙（白 94% `#F0F0F0`）に墨の字
+/// - 写真の上に黒い面を重ねない・字を置かない（2026-11-06 owner「写真の雰囲気を壊している」）
+/// - 区切りに「・」を使わない（撮影値・機材は全角の空き）
 extension SignatureShareCardRenderer {
     // MARK: - 部品
 
@@ -54,31 +53,6 @@ extension SignatureShareCardRenderer {
         cg.restoreGState()
     }
 
-    /// 上の見出し（ロゴのマークと字・右の一文と Web の住所）。縦の中心は centerY
-    static func drawBrandHeader(centerY: CGFloat, left: CGFloat, right: CGFloat, taglineSize: CGFloat,
-                                addressColor: UIColor) {
-        let markSize = ShareCardMap.Layout.headerMarkSize
-        let markRect = CGRect(x: left, y: centerY - markSize / 2, width: markSize, height: markSize)
-        if ShareCardProbe.note(.logo, "BrandMark", rect: markRect),
-           let mark = UIImage(named: "BrandMark")?.withRenderingMode(.alwaysTemplate) {
-            mark.withTintColor(.white).draw(in: markRect)
-        }
-        draw("Journey Photo",
-             at: CGPoint(x: left + markSize + 17, y: wordmarkTop(markMidY: centerY)),
-             maxWidth: 365, size: 39, color: .white, serif: true)
-        drawTaglineAndAddress(centerY: centerY, right: right, taglineSize: taglineSize, addressColor: addressColor)
-    }
-
-    /// 真鍮の額縁（画像の端から 12 内側・3px）。黒い地の上だけに置く型で使う
-    static func drawBrassFrame(size: CGSize, context cg: CGContext) {
-        let inset = ShareCardMap.Layout.frameInset
-        let width = ShareCardMap.Layout.frameWidth
-        cg.setStrokeColor(brass.withAlphaComponent(0.9).cgColor)
-        cg.setLineWidth(width)
-        cg.stroke(CGRect(x: inset + width / 2, y: inset + width / 2,
-                         width: size.width - 2 * inset - width, height: size.height - 2 * inset - width))
-    }
-
     /// 撮影情報の字（カメラ・レンズ・撮影値）。空の項目は空文字
     static func exifValues(_ credit: Credit) -> (camera: String, lens: String, exposure: String) {
         let camera = credit.camera?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -97,7 +71,12 @@ extension SignatureShareCardRenderer {
         return first + " " + lines[1].trimmingCharacters(in: CharacterSet(charactersIn: "（）()"))
     }
 
-    private static func newCanvas(_ size: CGSize) -> UIGraphicsImageRenderer {
+    static let paper = UIColor(red: 240/255, green: 240/255, blue: 240/255, alpha: 1)
+    static let ink = UIColor(red: 7/255, green: 9/255, blue: 10/255, alpha: 1)
+    /// 紙の上の副文（白 94% の上で 5.9:1）
+    static let paperSecondary = UIColor(white: 0.36, alpha: 1)
+
+    static func canvas(_ size: CGSize) -> UIGraphicsImageRenderer {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = true
@@ -105,158 +84,199 @@ extension SignatureShareCardRenderer {
         return UIGraphicsImageRenderer(size: size, format: format)
     }
 
-    // MARK: - 展示札
-
-    /// 小さな見出し（真鍮・字間を空けた大文字）。「PLACE」「CAMERA」など
-    private static func drawEyebrow(_ text: String, at origin: CGPoint, size: CGFloat) {
+    /// 撮影者の名前と印（認証・Pro・初期・章）を1行に。名前は幅に入るまで縮める（`draw` と同じ）
+    static func drawNameLine(_ credit: Credit, at origin: CGPoint, maxWidth: CGFloat,
+                                     size: CGFloat, color: UIColor, palette: MarkPalette = .onBlack) {
+        let name = credit.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let markCount = (credit.verified ? 1 : 0) + (credit.proStyle == nil ? 0 : 1)
+            + (credit.early ? 1 : 0) + ((credit.badge.map { BadgeCatalog.isKnown($0.key) } ?? false) ? 1 : 0)
+        let markWidth = CGFloat(markCount * 30 + (credit.proStyle == .plate ? 16 : 0))
+        let nameWidth = max(120, maxWidth - markWidth - (markCount > 0 ? 5 : 0))
+        draw(name, at: origin, maxWidth: nameWidth, size: size, color: color, bold: true)
+        guard markCount > 0 else { return }
         let font = UIFont.systemFont(ofSize: size, weight: .semibold)
-        let measured = (text as NSString).size(withAttributes: [.font: font, .kern: size * 0.16])
-        guard ShareCardProbe.note(.text, text, rect: CGRect(origin: origin, size: measured),
-                                  color: brass, fontSize: size) else { return }
-        (text as NSString).draw(at: origin, withAttributes: [
-            .font: UIFont.systemFont(ofSize: size, weight: .semibold),
-            .foregroundColor: brass, .kern: size * 0.16])
+        var fitted = font
+        while fitted.pointSize > max(16, size * 0.72),
+              (name as NSString).size(withAttributes: [.font: fitted]).width > nameWidth {
+            fitted = UIFont(descriptor: font.fontDescriptor, size: max(max(16, size * 0.72), fitted.pointSize - 1))
+        }
+        let actual = min(nameWidth, ceil((name as NSString).size(withAttributes: [.font: fitted]).width))
+        drawNameMarks(credit, at: CGPoint(x: origin.x + actual + 5, y: origin.y + (fitted.lineHeight - 27) / 2),
+                      palette: palette)
     }
 
-    /// 表の1列（ラベル＋値）。値は語の切れ目だけで折り、2行まで
-    private static func drawLabeledValue(label: String, value: String, x: CGFloat, top: CGFloat, width: CGFloat) {
-        typealias L = ShareCardMap.LabelLayout
-        drawEyebrow(label, at: CGPoint(x: x, y: top), size: 15)
-        let fitted = equipmentLayout(value, maxWidth: width, preferredSize: 22, availableHeight: L.tableValueHeight)
-        let font = UIFont.systemFont(ofSize: fitted.size, weight: .semibold)
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.lineSpacing = 1
-        paragraph.lineBreakMode = .byClipping
-        let widest = fitted.lines.map { measuredWidth($0, size: fitted.size) }.max() ?? 0
-        guard ShareCardProbe.note(.text, fitted.lines.joined(separator: " / "),
-                                  rect: CGRect(x: x, y: top + 26, width: min(width, widest),
-                                               height: CGFloat(fitted.lines.count) * (font.lineHeight + 1) - 1),
-                                  color: .white, fontSize: fitted.size, truncated: fitted.truncated) else { return }
-        (fitted.lines.joined(separator: "\n") as NSString).draw(
-            with: CGRect(x: x, y: top + 26, width: width, height: L.tableValueHeight + 2),
-            options: [.usesLineFragmentOrigin],
-            attributes: [.font: font, .foregroundColor: UIColor.white, .paragraphStyle: paragraph],
-            context: nil)
+    /// 撮影情報の1行（カメラ・レンズ・撮影値を空白2つで）
+    static func exifLine(_ credit: Credit) -> String {
+        let exif = exifValues(credit)
+        return [exif.camera, exif.lens, exif.exposure].filter { !$0.isEmpty }.joined(separator: "\u{2003}")
     }
 
-    /// 展示札型。上に写真（余白 60）、下に作品札のような札。真鍮の額縁は黒い地の上（写真の外）に置く
-    static func renderLabel(photo: UIImage, credit: Credit, ratio: Ratio, avatarData: Data?) -> Data? {
-        typealias L = ShareCardMap.LabelLayout
-        let layout = L(ratio: ratio)
-        let canvas = CGSize(width: L.width, height: layout.height)
-        return newCanvas(canvas).jpegData(withCompressionQuality: 0.93) { context in
-            let cg = context.cgContext
-            UIColor.black.setFill()
-            cg.fill(CGRect(origin: .zero, size: canvas))
-            drawPhotoFill(photo, in: layout.photoRect, context: cg)
-            drawBrandHeader(centerY: layout.headerCenterY, left: L.contentLeft, right: L.contentRight,
-                            taglineSize: 24, addressColor: brass)
-
-            // 地名（明朝）
-            let place = placeOneLine(credit)
-            if !place.isEmpty {
-                drawEyebrow("PLACE", at: CGPoint(x: L.contentLeft, y: layout.eyebrowTop), size: 16)
-                drawFittedSerif(place, at: CGPoint(x: L.contentLeft, y: layout.placeTop),
-                                maxWidth: L.leftColumnWidth, size: L.placeFontSize,
-                                minimumSize: L.placeMinimumFontSize, color: .white)
-            }
-            // 罫線と撮影者
-            if ShareCardProbe.drawsContent {
-            cg.setStrokeColor(brass.withAlphaComponent(ShareCardMap.Layout.lineAlpha).cgColor)
-            cg.setLineWidth(ShareCardMap.Layout.lineWidth)
-            cg.move(to: CGPoint(x: L.contentLeft, y: layout.ruleY))
-            cg.addLine(to: CGPoint(x: L.contentLeft + L.leftColumnWidth, y: layout.ruleY))
-            cg.strokePath()
-            }
-            drawFadeAuthor(credit, avatarData: avatarData, top: layout.authorTop,
-                           columnWidth: L.leftColumnWidth - 80, context: cg)
-
-            // 撮影情報の表（ラベルつき）
-            let exif = exifValues(credit)
-            let entries: [(String, String)] = [("CAMERA", exif.camera), ("LENS", exif.lens), ("EXPOSURE", exif.exposure)]
-            for (index, entry) in entries.enumerated() where !entry.1.isEmpty {
-                let column = L.tableColumns[index]
-                drawLabeledValue(label: entry.0, value: entry.1, x: column.x, top: layout.tableTop, width: column.width)
-            }
-            // 列の間の縦罫は、両側の列に字があるときだけ（2026-11-12・`ShareCardMap.infoDividerIndices`）
-            cg.setStrokeColor(brass.withAlphaComponent(0.3).cgColor)
-            let dividerXs = L.tableDividerXs
-            for index in ShareCardMap.infoDividerIndices(filled: entries.map { !$0.1.isEmpty }) where ShareCardProbe.drawsContent {
-                let x = dividerXs[index]
-                cg.move(to: CGPoint(x: x, y: layout.tableTop))
-                cg.addLine(to: CGPoint(x: x, y: layout.tableBottom))
-                cg.strokePath()
-            }
-
-            // 右: 地図
-            if let coordinate = credit.mapCoordinate {
-                let placeText = (credit.placeLines + [credit.location ?? ""]).joined(separator: ", ")
-                CountryOutline.drawAtLocation(pin: coordinate, place: placeText,
-                                              in: layout.mapRect, color: brass, context: cg)
-            }
-            drawBrassFrame(size: canvas, context: cg)
+    /// ロゴのマークと字（右揃え）。字の大文字の高さの中心を centerY に置く
+    static func drawWordmarkRight(right: CGFloat, centerY: CGFloat, size: CGFloat, color: UIColor) {
+        let base = UIFont.systemFont(ofSize: size, weight: .regular)
+        let font = base.fontDescriptor.withDesign(.serif).map { UIFont(descriptor: $0, size: size) } ?? base
+        let text = "Journey Photo"
+        let width = ceil((text as NSString).size(withAttributes: [.font: font]).width)
+        let mark = size * 1.15
+        let top = centerY - (font.ascender - font.capHeight / 2)
+        draw(text, at: CGPoint(x: right - width, y: top), maxWidth: width, size: size, color: color, serif: true)
+        let markRect = CGRect(x: right - width - 12 - mark, y: centerY - mark / 2, width: mark, height: mark)
+        if ShareCardProbe.note(.logo, "BrandMark", rect: markRect, color: color),
+           let image = UIImage(named: "BrandMark")?.withRenderingMode(.alwaysTemplate) {
+            image.withTintColor(color).draw(in: markRect)
         }
     }
 
-    // MARK: - 表紙
+    /// 写真の平均の色（sRGB 0〜255）。16×16 に縮めて平均する
+    static func averageColor(_ photo: UIImage) -> (red: Double, green: Double, blue: Double) {
+        let side = 16
+        let buffer = samplePixels(photo, side: side)
+        guard !buffer.isEmpty else { return (0, 0, 0) }
+        var red = 0.0, green = 0.0, blue = 0.0
+        for index in stride(from: 0, to: buffer.count, by: 4) {
+            red += Double(buffer[index])
+            green += Double(buffer[index + 1])
+            blue += Double(buffer[index + 2])
+        }
+        let count = Double(side * side)
+        return (red / count, green / count, blue / count)
+    }
 
-    /// 表紙型。写真を上から全面に敷き、下の 250 は黒一色。その上 340 を黒へ溶かし、地名（大きな明朝）をまたがせる。
-    /// 写真の上には額縁を載せない
-    static func renderCover(photo: UIImage, credit: Credit, ratio: Ratio, avatarData: Data?) -> Data? {
-        typealias C = ShareCardMap.CoverLayout
-        typealias F = ShareCardMap.FadeLayout
-        let layout = C(ratio: ratio)
-        let canvas = CGSize(width: C.width, height: layout.height)
-        return newCanvas(canvas).jpegData(withCompressionQuality: 0.93) { context in
+    /// 写真を `side`×`side` に縮めた画素（R G B 詰め物の4バイトずつ・sRGB）。描けなければ空。
+    /// 平均の色（ストーリーの暦）と、写真の色の5色（`PhotoColorCardRenderer`）で使う
+    static func samplePixels(_ photo: UIImage, side: Int) -> [UInt8] {
+        guard let image = photo.cgImage, side > 0 else { return [] }
+        var buffer = [UInt8](repeating: 0, count: side * side * 4)
+        let drawn = buffer.withUnsafeMutableBytes { raw -> Bool in
+            guard let context = CGContext(data: raw.baseAddress, width: side, height: side, bitsPerComponent: 8,
+                                          bytesPerRow: side * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                          bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return false }
+            context.interpolationQuality = .medium
+            context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
+            return true
+        }
+        return drawn ? buffer : []
+    }
+
+    /// SF の等幅数字の1行（撮影値）。幅に入るまで縮める
+    static func drawMono(_ value: String, at origin: CGPoint, maxWidth: CGFloat, size: CGFloat,
+                         minimumSize: CGFloat, color: UIColor) {
+        func font(_ s: CGFloat) -> UIFont { UIFont.monospacedDigitSystemFont(ofSize: s, weight: .semibold) }
+        var fitted = size
+        while fitted > minimumSize, (value as NSString).size(withAttributes: [.font: font(fitted)]).width > maxWidth {
+            fitted -= 1
+        }
+        let fittedFont = font(fitted)
+        let full = ceil((value as NSString).size(withAttributes: [.font: fittedFont]).width)
+        guard ShareCardProbe.note(.text, value, rect: CGRect(x: origin.x, y: origin.y, width: min(full, maxWidth),
+                                                              height: fittedFont.lineHeight),
+                                  color: color, fontSize: fitted, truncated: full > maxWidth) else { return }
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byTruncatingTail
+        (value as NSString).draw(in: CGRect(x: origin.x, y: origin.y, width: maxWidth, height: fittedFont.lineHeight * 1.1),
+                                 withAttributes: [.font: fittedFont, .foregroundColor: color, .paragraphStyle: paragraph])
+    }
+
+    // MARK: - プリント
+
+    /// プリント型。白い紙に白いフチの写真、下の広いフチに明朝の撮影地・市区町村・撮影者・撮影情報（墨と灰）
+    static func renderPrint(photo: UIImage, credit: Credit, ratio: Ratio) -> Data? {
+        typealias P = ShareCardMap.PrintLayout
+        let layout = P(ratio: ratio)
+        let size = CGSize(width: P.width, height: layout.height)
+        return canvas(size).jpegData(withCompressionQuality: 0.93) { context in
             let cg = context.cgContext
-            UIColor.black.setFill()
-            cg.fill(CGRect(origin: .zero, size: canvas))
-            drawPhotoFill(photo, in: CGRect(x: 0, y: 0, width: C.width, height: layout.photoBottom), context: cg)
-            // 上の影・下のグラデーション（長く滑らか・境目を見せない）。その下は黒一色
-            let shade = F(ratio: ratio)
-            drawShade(cg, from: 0, to: shade.topShadeHeight, stops: shade.topShadeStops)
-            drawShade(cg, from: layout.fadeTop, to: layout.photoBottom, stops: C.fadeStops)
-            UIColor.black.setFill()
-            cg.fill(CGRect(x: 0, y: layout.photoBottom, width: C.width, height: layout.height - layout.photoBottom))
+            paper.setFill()
+            cg.fill(CGRect(origin: .zero, size: size))
+            drawPhotoFill(photo, in: layout.photoRect, context: cg)
+            // 写真の縁に墨 8% の髪線（紙と明るい写真の境を見せる）
+            cg.setStrokeColor(ink.withAlphaComponent(0.08).cgColor)
+            cg.setLineWidth(1)
+            cg.stroke(layout.photoRect.insetBy(dx: 0.5, dy: 0.5))
 
-            // 写真の上なので、字も住所も白（真鍮は黒い地の上だけ）
-            drawBrandHeader(centerY: layout.headerCenterY, left: C.contentLeft, right: C.contentRight,
-                            taglineSize: 24, addressColor: .white)
-
-            // 右: 地図。上は写真の上（黒 69% から）なので白で描く（2026-11-14・真鍮は黒地の上だけ）
-            if let coordinate = credit.mapCoordinate {
-                let placeText = (credit.placeLines + [credit.location ?? ""]).joined(separator: ", ")
-                CountryOutline.drawAtLocation(pin: coordinate, place: placeText,
-                                              in: layout.mapRect, color: .white, context: cg)
-            }
-            // 左: 地名（大きな明朝）と市区町村（真鍮）
             let lines = credit.placeLines
             if let first = lines.first {
-                drawFittedSerif(first, at: CGPoint(x: C.contentLeft, y: layout.placeTop),
-                                maxWidth: C.leftColumnWidth, size: C.placeFontSize,
-                                minimumSize: C.placeMinimumFontSize, color: .white)
-                if lines.count > 1 {
-                    let sub = lines[1].trimmingCharacters(in: CharacterSet(charactersIn: "（）()"))
-                    let pin = C.subPlaceFontSize
-                    drawSymbol("mappin.circle", at: CGPoint(x: C.contentLeft, y: layout.subPlaceTop + 2),
-                               size: pin, color: brass)
-                    draw(sub, at: CGPoint(x: C.contentLeft + pin + 12, y: layout.subPlaceTop),
-                         maxWidth: C.leftColumnWidth - pin - 12, size: pin, color: brass, bold: true)
+                drawFittedSerif(first, at: CGPoint(x: P.contentLeft, y: layout.placeTop), maxWidth: P.contentWidth,
+                                size: P.placeFontSize, minimumSize: P.placeMinimumFontSize, color: ink)
+            }
+            if lines.count > 1 {
+                let sub = lines[1].trimmingCharacters(in: CharacterSet(charactersIn: "（）()"))
+                draw(sub, at: CGPoint(x: P.contentLeft, y: layout.subPlaceTop), maxWidth: P.contentWidth,
+                     size: P.subFontSize, color: paperSecondary, bold: true)
+            }
+            drawNameLine(credit, at: CGPoint(x: P.contentLeft, y: layout.authorTop),
+                         maxWidth: P.leftColumnWidth, size: P.nameFontSize, color: ink, palette: .onPaper)
+            let info = exifLine(credit)
+            if !info.isEmpty {
+                draw(info, at: CGPoint(x: P.contentLeft, y: layout.infoTop), maxWidth: P.leftColumnWidth,
+                     size: P.infoFontSize, color: paperSecondary)
+            }
+            // 右: ロゴの字（撮影者の行）と Web の住所（撮影情報の行）
+            let nameLine = UIFont.systemFont(ofSize: P.nameFontSize, weight: .semibold).lineHeight
+            drawWordmarkRight(right: P.contentRight, centerY: layout.authorTop + nameLine / 2, size: 28, color: ink)
+            draw(ShareCardMap.Layout.siteAddress, at: CGPoint(x: P.contentRight - P.brandColumnWidth, y: layout.infoTop),
+                 maxWidth: P.brandColumnWidth, size: P.infoFontSize, color: paperSecondary, alignment: .right)
+        }
+    }
+
+    // MARK: - フィルム
+
+    /// フィルムの地（黒より少し明るい暖かい墨）
+    static let filmBase = UIColor(red: 24/255, green: 22/255, blue: 20/255, alpha: 1)
+
+    /// 撮影値の1行（絞り、シャッター、ISO を全角の空きで）
+    static func heroExposure(_ credit: Credit) -> String {
+        [credit.aperture, credit.exposure, credit.iso.map { "ISO \($0)" }]
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: "\u{2003}")
+    }
+
+    /// フィルム型。左右の端まで渡したフィルムの地に送り穴と写真。下に撮影地（明朝）、撮影値（等幅数字・主役）、機材、撮影者
+    static func renderFilm(photo: UIImage, credit: Credit, ratio: Ratio) -> Data? {
+        typealias F = ShareCardMap.FilmLayout
+        let layout = F(ratio: ratio)
+        let size = CGSize(width: F.width, height: layout.height)
+        return canvas(size).jpegData(withCompressionQuality: 0.93) { context in
+            let cg = context.cgContext
+            UIColor.black.setFill()
+            cg.fill(CGRect(origin: .zero, size: size))
+            filmBase.setFill()
+            cg.fill(layout.stripRect)
+            UIColor.black.setFill()
+            for hole in layout.holeRects {
+                UIBezierPath(roundedRect: hole, cornerRadius: 5).fill()
+            }
+            drawPhotoFill(photo, in: layout.photoRect, context: cg)
+
+            let place = placeOneLine(credit)
+            let hero = heroExposure(credit)
+            if hero.isEmpty {
+                // 撮影値が無いときは、撮影地を主役の行に大きく
+                if !place.isEmpty {
+                    drawFittedSerif(place, at: CGPoint(x: F.contentLeft, y: layout.heroTop), maxWidth: F.leftColumnWidth,
+                                    size: F.heroFontSize, minimumSize: F.heroMinimumFontSize, color: .white)
                 }
+            } else {
+                if !place.isEmpty {
+                    drawFittedSerif(place, at: CGPoint(x: F.contentLeft, y: layout.placeTop), maxWidth: F.leftColumnWidth,
+                                    size: F.placeFontSize, minimumSize: F.placeMinimumFontSize, color: .white)
+                }
+                drawMono(hero, at: CGPoint(x: F.contentLeft, y: layout.heroTop), maxWidth: F.contentWidth,
+                         size: F.heroFontSize, minimumSize: F.heroMinimumFontSize, color: .white)
             }
-            // 撮影者と、撮影情報の2行
-            drawFadeAuthor(credit, avatarData: avatarData, top: layout.authorTop,
-                           columnWidth: C.exifX - C.contentLeft - 64 - 16 - 20, context: cg)
             let exif = exifValues(credit)
-            let exifLine = [exif.camera, exif.lens].filter { !$0.isEmpty }.joined(separator: "\u{2002}")
-            if !exifLine.isEmpty {
-                draw(exifLine, at: CGPoint(x: C.exifX, y: layout.exifTop), maxWidth: C.exifWidth,
-                     size: 20, color: .white, bold: true)
+            let gear = [exif.camera, exif.lens].filter { !$0.isEmpty }.joined(separator: "\u{2003}")
+            if !gear.isEmpty {
+                draw(gear, at: CGPoint(x: F.contentLeft, y: layout.gearTop), maxWidth: F.leftColumnWidth,
+                     size: F.gearFontSize, color: secondary)
             }
-            if !exif.exposure.isEmpty {
-                draw(exif.exposure, at: CGPoint(x: C.exifX, y: layout.exifTop + 30), maxWidth: C.exifWidth,
-                     size: 20, color: .white, bold: true)
-            }
+            drawNameLine(credit, at: CGPoint(x: F.contentLeft, y: layout.authorTop), maxWidth: F.leftColumnWidth,
+                         size: F.nameFontSize, color: .white)
+            // 右: ロゴの字（撮影地の行）と Web の住所（撮影者の行・黒地の上なので真鍮）
+            drawWordmarkRight(right: F.contentRight, centerY: layout.placeTop + 22, size: 26, color: .white)
+            draw(ShareCardMap.Layout.siteAddress, at: CGPoint(x: F.contentRight - F.brandColumnWidth, y: layout.authorTop + 2),
+                 maxWidth: F.brandColumnWidth, size: F.addressFontSize, color: brass, alignment: .right)
         }
     }
 }

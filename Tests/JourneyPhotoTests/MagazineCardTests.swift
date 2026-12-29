@@ -449,13 +449,9 @@ final class MagazineCardTests: XCTestCase {
         XCTAssertEqual(ShareCardStyleChoice.title(.magazine), L("雑誌", "Magazine"))
         XCTAssertTrue(ShareCardDateChoice.drawsDate(.magazine))
         XCTAssertTrue(ShareCardDateChoice.showsToggle(style: .magazine, credit: Self.credit()))
-        // 撮った日が無くても雑誌は選べる（題と撮影地で組める）
         var undated = Self.credit()
         undated.takenDay = nil
-        XCTAssertTrue(ShareCardStyleChoice.order(for: undated).contains(.magazine))
         XCTAssertFalse(ShareCardDateChoice.showsToggle(style: .magazine, credit: undated))
-        // 今の「表紙」は残す
-        XCTAssertTrue(ShareCardStyleChoice.order.contains(.cover))
         XCTAssertFalse(TravelStory.Kind.magazine.supportsSticker)
         XCTAssertEqual(TravelStory.Kind.allCases.last, .magazine)
         XCTAssertTrue(TravelStory.kinds(for: TravelStory.Facts(location: nil, takenDay: nil, name: "J")).contains(.magazine))

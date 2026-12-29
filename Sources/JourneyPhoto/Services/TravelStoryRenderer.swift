@@ -42,8 +42,7 @@ enum TravelStoryRenderer {
             return film(Array(images.prefix(3)), texts: texts)
         case .koyomi:
             // 暦（差し色・`KoyomiCardRenderer`）。ステッカーにはしない（`Kind.supportsSticker`）
-            return Output(data: KoyomiCardRenderer.render(photo: lead, texts: TravelStory.koyomi(facts, choice: choice),
-                                                          frame: .story),
+            return Output(data: KoyomiCardRenderer.render(photo: lead, texts: TravelStory.koyomi(facts, choice: choice)),
                           isSticker: false)
         case .photoColor:
             // 写真の色（`PhotoColorCardRenderer`）。ステッカーにはしない（`Kind.supportsSticker`）

@@ -12,33 +12,17 @@ enum SignatureShareCardRenderer {
     }
 
     /// カードの型（2026-11-05 owner「ユーザが選べるように」）。
-    /// - `band`: 写真の下に黒い帯（いまの型・既定）
-    /// - `fade`: 写真を全面に敷き、下を黒へ溶かす（見本 F2）
+    /// 2026-12-29: 13 から 5 に減らした（owner 承認）。消した型の `rawValue` を覚えている端末は帯になる（`ShareCardStyleChoice.style`）
     enum Style: String, CaseIterable {
+        /// 写真の下に黒い帯（既定）
         case band
-        case fade
-        /// 地名を明朝の主役に、ラベルつきの撮影情報の表を下に置く（見本 S2）
-        case label
-        /// 地名を大きな明朝で、写真と黒のあいだにまたがらせる（見本 F5）
-        case cover
-        /// 白い紙の焼き増し。白いフチと下の広いフチに墨の字（2026-11-14）
+        /// 白い紙の焼き増し。白いフチと下の広いフチに墨の字
         case printed
-        /// 黒地の切符。ミシン目と半券に眉ラベル（2026-11-14）
-        case ticket
-        /// 写真を左右の端まで敷き、上下を黒い帯に（2026-11-14）
-        case cinema
-        /// 写真の色を引いた額に入れ、字を真ん中にそろえる（2026-11-14・`ShareCardMap.MatLayout`）
-        case mat
-        /// 35mm のフィルムの1コマ。撮影値を等幅数字で主役に（2026-11-14・`ShareCardMap.FilmLayout`）
-        case film
-        /// 写真の右の黒い列に、撮影地を明朝の縦書きで（2026-11-14・`ShareCardMap.TanzakuLayout`）
-        case tanzaku
-        /// 写真の色の一色の地に写真を切らずに置き、下に二十四節気（2026-11-18 owner「暦 差し色採用」・`KoyomiCard`）
-        case koyomi
-        /// 写真から取った淡い色の地に写真を切らずに置き、濃い色の字で撮影地と日付（2026-11-18 owner 採用・`PhotoColorCard`）
+        /// 写真から取った淡い色の地に写真を切らずに置き、濃い色の字で撮影地と日付（`PhotoColorCard`）
         case photoColor
-        /// 写真を切らずに置き（切れる量 8% 以下なら全面）、題・撮影地と日付・撮影の値・Vol. を余白に
-        /// （2026-11-18 owner 採用・`MagazineCard`）。今の「表紙」（`cover`）とは別の型
+        /// 35mm のフィルムの1コマ。撮影値を等幅数字で主役に（`ShareCardMap.FilmLayout`）
+        case film
+        /// 写真を切らずに置き（切れる量 8% 以下なら全面）、題・撮影地と日付・撮影の値・Vol. を余白に（`MagazineCard`）
         case magazine
     }
 
@@ -59,9 +43,9 @@ enum SignatureShareCardRenderer {
         /// 撮影地の2行（大きい単位／（小さい単位））。無ければ `location` から分ける
         /// （`LocationMatch.shareCardPlace`・2026-11-04 owner）
         var place: LocationMatch.ShareCardPlace? = nil
-        /// 撮った日（`TripBook.day(of:)`・その日の UTC 0 時）。日付を描く型（暦・写真の色）の日付と、暦の二十四節気。分からなければ nil
+        /// 撮った日（`TripBook.day(of:)`・その日の UTC 0 時）。日付を描く型（写真の色・雑誌）の日付。分からなければ nil
         var takenDay: Date? = nil
-        /// 撮った日を絵に出すか（共有画面の「日付」の入切・`ShareCardDateChoice`）。切ると暦は日付も節気も、写真の色は日付を出さない
+        /// 撮った日を絵に出すか（共有画面の「日付」の入切・`ShareCardDateChoice`）。切ると日付を出さない
         var showsDate: Bool = true
         /// 投稿の題（雑誌の型の題・2026-11-18）。無ければ撮影地を題にする
         var title: String? = nil
@@ -74,7 +58,7 @@ enum SignatureShareCardRenderer {
             (place ?? LocationMatch.shareCardPlace(location))?.lines ?? []
         }
 
-        /// 地図を描く型（帯・溶かす・ラベル・表紙・切符）がピンを打つ点。無ければ地図を出さない。
+        /// 地図を描く型（帯）がピンを打つ点。無ければ地図を出さない。
         /// 座標のある写真は今までどおり約50km単位に丸めた `coords`。座標の無い写真は、カードに出す撮影地の文字から
         /// 市区町村か都道府県の代表点（`shareMapPoint`）。
         /// 投稿の共有カードには場所の細かさの選びが無く、撮影地の2行目（市区町村）をいつも出すので、市まで引く
@@ -160,19 +144,10 @@ enum SignatureShareCardRenderer {
         }
         guard let photo, photo.size.width > 0, photo.size.height > 0 else { return nil }
         switch style {
-        case .fade: return renderFade(photo: photo, credit: credit, ratio: ratio, avatarData: avatarData)
-        case .label: return renderLabel(photo: photo, credit: credit, ratio: ratio, avatarData: avatarData)
-        case .cover: return renderCover(photo: photo, credit: credit, ratio: ratio, avatarData: avatarData)
         case .printed: return renderPrint(photo: photo, credit: credit, ratio: ratio)
-        case .ticket: return renderTicket(photo: photo, credit: credit, ratio: ratio)
-        case .cinema: return renderCinema(photo: photo, credit: credit, ratio: ratio)
-        case .mat: return renderMat(photo: photo, credit: credit, ratio: ratio)
-        case .film: return renderFilm(photo: photo, credit: credit, ratio: ratio)
-        case .tanzaku: return renderTanzaku(photo: photo, credit: credit, ratio: ratio)
-        case .koyomi: return KoyomiCardRenderer.render(photo: photo, texts: KoyomiCard.texts(for: credit),
-                                                       frame: .post(ratio))
         case .photoColor: return PhotoColorCardRenderer.render(photo: photo, texts: PhotoColorCard.texts(for: credit),
                                                                frame: .post(ratio))
+        case .film: return renderFilm(photo: photo, credit: credit, ratio: ratio)
         case .magazine: return MagazineCardRenderer.render(photo: photo, texts: MagazineCard.texts(for: credit),
                                                            frame: .post(ratio))
         case .band: break   // 帯の型
@@ -630,104 +605,7 @@ enum SignatureShareCardRenderer {
         context.restoreGState()
     }
 
-    // MARK: - フェード型（2026-11-05・見本 F2）
-
-    /// 写真を全面に敷き、下を長いグラデーションで黒へ溶かす型。寸法は `ShareCardMap.FadeLayout`。
-    /// 帯の型の `render` とは別の関数にして、帯の型の描き方（テストが固定している数）に触れない。
-    private static func renderFade(photo: UIImage, credit: Credit, ratio: Ratio, avatarData: Data?) -> Data? {
-        typealias F = ShareCardMap.FadeLayout
-        let layout = F(ratio: ratio)
-        let canvas = CGSize(width: F.width, height: layout.height)
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        format.opaque = true
-        format.preferredRange = .standard
-        return UIGraphicsImageRenderer(size: canvas, format: format).jpegData(withCompressionQuality: 0.93) { context in
-            let cg = context.cgContext
-            UIColor.black.setFill()
-            cg.fill(CGRect(origin: .zero, size: canvas))
-            // 写真は全面（縦横比を保って埋める）
-            let scale = max(canvas.width / photo.size.width, canvas.height / photo.size.height)
-            photo.draw(in: CGRect(x: (canvas.width - photo.size.width * scale) / 2,
-                                  y: (canvas.height - photo.size.height * scale) / 2,
-                                  width: photo.size.width * scale, height: photo.size.height * scale))
-            // 上の影（ロゴと一文を空の上でも読めるように）。下のグラデーション（長く滑らか・境目を見せない）
-            func shade(from y0: CGFloat, to y1: CGFloat, stops: [(location: CGFloat, alpha: CGFloat)]) {
-                let colors = stops.map { UIColor.black.withAlphaComponent($0.alpha).cgColor } as CFArray
-                let locations = stops.map { $0.location }
-                guard let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
-                                                colors: colors, locations: locations) else { return }
-                cg.drawLinearGradient(gradient, start: CGPoint(x: 0, y: y0), end: CGPoint(x: 0, y: y1), options: [])
-            }
-            shade(from: 0, to: layout.topShadeHeight, stops: layout.topShadeStops)
-            // 下の空き（9:16）は黒一色。グラデーションは基準線で 1 に着き、その下は 1 のまま
-            var bottomStops = layout.stops.map { stop in
-                (location: stop.location * layout.fadeLength / (layout.height - layout.fadeTop), alpha: stop.alpha)
-            }
-            if let last = bottomStops.last, last.location < 1 { bottomStops.append((location: 1, alpha: 1)) }
-            shade(from: layout.fadeTop, to: layout.height, stops: bottomStops)
-
-            // 上: ロゴ（マーク＋字）と一文
-            let markY = layout.headerCenterY - ShareCardMap.Layout.headerMarkSize / 2 // 帯の型の見出しと同じ中心
-            let markMidY = markY + ShareCardMap.Layout.headerMarkSize / 2
-            let markRect = CGRect(x: F.contentLeft, y: markY,
-                                  width: ShareCardMap.Layout.headerMarkSize, height: ShareCardMap.Layout.headerMarkSize)
-            if ShareCardProbe.note(.logo, "BrandMark", rect: markRect),
-               let mark = UIImage(named: "BrandMark")?.withRenderingMode(.alwaysTemplate) {
-                mark.withTintColor(.white).draw(in: markRect)
-            }
-            draw("Journey Photo",
-                 at: CGPoint(x: F.contentLeft + ShareCardMap.Layout.headerMarkSize + 17, y: wordmarkTop(markMidY: markMidY)),
-                 maxWidth: 365, size: 39, color: .white, serif: true)
-            // 写真の上なので、住所も白（真鍮は黒い地の上だけ）
-            drawTaglineAndAddress(centerY: markMidY, right: F.contentRight, taglineSize: 24,
-                                  addressColor: .white)
-
-            // 右: 地図。写真の上（黒 49〜88%）なので白で描く（2026-11-14・真鍮は黒地の上だけ）
-            if let coordinate = credit.mapCoordinate {
-                let placeText = (credit.placeLines + [credit.location ?? ""]).joined(separator: ", ")
-                CountryOutline.drawAtLocation(pin: coordinate, place: placeText,
-                                              in: layout.mapRect, color: .white, context: cg)
-            }
-
-            // 左: 地名（明朝）・市区町村（真鍮）
-            let lines = credit.placeLines
-            if let first = lines.first {
-                drawFittedSerif(first, at: CGPoint(x: F.contentLeft, y: layout.placeTop),
-                                maxWidth: F.leftColumnWidth, size: F.placeFontSize,
-                                minimumSize: F.placeMinimumFontSize, color: .white)
-                if lines.count > 1 {
-                    let sub = lines[1].trimmingCharacters(in: CharacterSet(charactersIn: "（）()"))
-                    let pin = F.subPlaceFontSize
-                    drawSymbol("mappin.circle", at: CGPoint(x: F.contentLeft, y: layout.subPlaceTop + 2),
-                               size: pin, color: brass)
-                    draw(sub, at: CGPoint(x: F.contentLeft + pin + 12, y: layout.subPlaceTop),
-                         maxWidth: F.leftColumnWidth - pin - 12, size: F.subPlaceFontSize, color: brass, bold: true)
-                }
-            }
-
-            // 撮影者（アバター・名前・ユーザー名）
-            drawFadeAuthor(credit, avatarData: avatarData, top: layout.authorTop,
-                           columnWidth: F.authorColumnWidth, context: cg)
-
-            // 撮影情報は1行（地図の下端より下・幅いっぱいを3つに分ける）
-            let camera = credit.camera?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            let lens = credit.lens?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            let exposure = [credit.aperture, credit.exposure, credit.iso.map { "ISO\($0)" }]
-                .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
-                .filter { !$0.isEmpty }.joined(separator: "  ")
-            let cells: [(String, String, CGFloat, CGFloat)] = zip(
-                [("camera", camera), ("camera.aperture", lens), ("timer", exposure)], F.exifCells
-            ).map { ($0.0.0, $0.0.1, F.contentLeft + $0.1.x, $0.1.width) }
-            for (symbol, text, x, width) in cells where !text.isEmpty {
-                drawMetadataRow(symbol, text: text, x: x, centerY: layout.exifCenterY,
-                                textWidth: width - F.exifSymbolSize - 10, fontSize: F.exifFontSize,
-                                symbolSize: F.exifSymbolSize, textGap: 10, color: brass, context: cg)
-            }
-        }
-    }
-
-    /// 一文と Web の住所（右揃え）。2行の塊の縦の中心が centerY（両方の型の見出しで同じ形）
+    /// 一文と Web の住所（右揃え）。2行の塊の縦の中心が centerY
     static func drawTaglineAndAddress(centerY: CGFloat, right: CGFloat, taglineSize: CGFloat,
                                               addressColor: UIColor) {
         let taglineLine = UIFont.systemFont(ofSize: taglineSize).lineHeight
@@ -766,63 +644,6 @@ enum SignatureShareCardRenderer {
         (value as NSString).draw(in: CGRect(x: origin.x, y: origin.y, width: maxWidth, height: fitted * 1.3),
                                  withAttributes: [.font: serif(fitted), .foregroundColor: color,
                                                   .paragraphStyle: paragraph])
-    }
-
-    /// フェード型の撮影者の行。帯の型と同じ見た目（真鍮の輪のアバター・名前・マーク・ユーザー名）を、
-    /// 小さめの大きさで1行に描く。マークが3つ以上でも2段にしない（左の列に幅がある）
-    static func drawFadeAuthor(_ credit: Credit, avatarData: Data?, top: CGFloat, columnWidth: CGFloat = 480, context cg: CGContext) {
-        typealias F = ShareCardMap.FadeLayout
-        let size = F.avatarSize
-        let avatarRect = CGRect(x: F.contentLeft, y: top, width: size, height: size)
-        let drawsAvatar = ShareCardProbe.note(.avatar, rect: avatarRect, color: brass)
-        if !drawsAvatar {
-            // 点検の「背景だけ」の絵: アバターを描かない
-        } else if let avatarData, let avatar = UIImage(data: avatarData) {
-            cg.saveGState()
-            cg.addEllipse(in: avatarRect)
-            cg.clip()
-            let factor = max(size / avatar.size.width, size / avatar.size.height)
-            avatar.draw(in: CGRect(x: avatarRect.midX - avatar.size.width * factor / 2,
-                                   y: avatarRect.midY - avatar.size.height * factor / 2,
-                                   width: avatar.size.width * factor, height: avatar.size.height * factor))
-            cg.restoreGState()
-        } else {
-            cg.setFillColor(brass.withAlphaComponent(0.15).cgColor)
-            cg.fillEllipse(in: avatarRect)
-            let initial = String(credit.name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(1))
-            let font = UIFont.systemFont(ofSize: 28)
-            draw(initial.isEmpty ? "J" : initial,
-                 at: CGPoint(x: avatarRect.minX + 18, y: avatarRect.midY - font.lineHeight / 2),
-                 maxWidth: 40, size: 28, color: .white, serif: true)
-        }
-        if drawsAvatar {
-            cg.setStrokeColor(brass.cgColor)
-            cg.setLineWidth(2)
-            cg.strokeEllipse(in: avatarRect)
-        }
-
-        let name = credit.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let markCount = (credit.verified ? 1 : 0) + (credit.proStyle == nil ? 0 : 1)
-            + (credit.early ? 1 : 0) + ((credit.badge.map { BadgeCatalog.isKnown($0.key) } ?? false) ? 1 : 0)
-        let markWidth = CGFloat(markCount * 30 + (credit.proStyle == .plate ? 16 : 0))
-        let x = F.contentLeft + size + 16
-        let nameWidth = max(120, columnWidth - markWidth)
-        let username = credit.username?.trimmingCharacters(in: .whitespacesAndNewlines)
-            .trimmingCharacters(in: CharacterSet(charactersIn: "@")) ?? ""
-        let nameLine = UIFont.systemFont(ofSize: F.nameFontSize, weight: .semibold).lineHeight
-        let userLine = UIFont.systemFont(ofSize: F.usernameFontSize).lineHeight
-        let block = nameLine + (username.isEmpty ? 0 : userLine + 2)
-        let nameY = top + (size - block) / 2
-        draw(name, at: CGPoint(x: x, y: nameY), maxWidth: nameWidth, size: F.nameFontSize, color: .white, bold: true)
-        if markCount > 0 {
-            let nameFont = UIFont.systemFont(ofSize: F.nameFontSize, weight: .semibold)
-            let actual = min(nameWidth, ceil((name as NSString).size(withAttributes: [.font: nameFont]).width))
-            drawNameMarks(credit, at: CGPoint(x: x + actual + 5, y: nameY + (nameLine - 27) / 2))
-        }
-        if !username.isEmpty {
-            draw("@" + username, at: CGPoint(x: x, y: nameY + nameLine + 2),
-                 maxWidth: columnWidth, size: F.usernameFontSize, color: secondary)
-        }
     }
 
     /// 名前の横の印の色。黒地の上は真鍮、白い紙の上（プリント型）は墨（真鍮は黒地の上だけ・2026-11-14）
