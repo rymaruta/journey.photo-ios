@@ -247,7 +247,10 @@ final class DeviceTripScanTests: XCTestCase {
     @MainActor
     func testTripDraftsWaitForBothReadings() async throws {
         let store = try makeStore(FakeTripSource(library()), box: Box(), url: nil)
-        let progress = DevelopProgressStore(defaults: try XCTUnwrap(UserDefaults(suiteName: "TripDrafts-\(UUID().uuidString)")))
+        // 本物の札と同じ控え（× の印を、投稿の入口が見ていないことまで確かめる）
+        let progress = DevelopProgressStore.forHome()
+        progress.removeData(for: "me")
+        defer { progress.removeData(for: "me") }
         let shelf = TripDraftShelf()
         let later = base.addingTimeInterval(2 * 86_400 + 43_200)
         func drafts(_ user: String? = "me") -> [TripDraftShelf.Draft] {
