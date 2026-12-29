@@ -23,6 +23,8 @@ struct TripBookView: View {
     /// **既定の値を置かない**（2026-11-23 判断）: 前は既定が真で、入口が渡し忘れると人の一冊でも画像を送れる形だった。
     /// 開く側が、自分の写真から作った一冊かを必ず書く（`OthersPhotoExportGuardTests`）
     var isMine: Bool
+    /// 投稿したすぐあとに開いた一冊だけ: 新しい県に色がついた1行（`TripPostedView`）
+    var arrival: NewPrefecture? = nil
 
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var auth: AuthStore
@@ -63,6 +65,12 @@ struct TripBookView: View {
                 // ほかの人の一冊は、表紙の下に持ち主（押すとプロフィール）
                 if !isMine, let owner = Self.owner(of: book) {
                     TripBookOwnerRow(userId: owner.userId, name: owner.name)
+                }
+                // 旅のひとこと（先頭の写真の説明・`TripBook.word`）と、新しく色がついた県
+                TripBookWordLine(text: TripBook.word(of: book)?.text ?? "")
+                    .padding(.top, JPSpace.s)
+                if let arrival {
+                    NewPrefectureLine(arrival: arrival).padding(.top, JPSpace.m)
                 }
                 TripBookFigureRow(figures: summary?.figures)
                     .padding(.horizontal, JPSpace.gutter)
@@ -386,7 +394,9 @@ struct TripBookView: View {
             // 写真は文字の端より左右 8 ずつ広げる（板 TripBook の margin 0 -8・写真が主役）
             .padding(.horizontal, -JPSpace.xs)
 
-            if Self.hasCaption(photo, dayPlace: dayPlace) {
+            // 表紙の下に出した旅のひとことは、写真の下でくり返さない
+            let toldOnCover = TripBook.word(of: book)?.photoId == photo.id
+            if Self.hasCaption(photo, dayPlace: dayPlace, toldOnCover: toldOnCover) {
                 VStack(alignment: .leading, spacing: JPSpace.xxs) {
                     if !photo.displayTitle.isEmpty {
                         Text(photo.displayTitle)
@@ -394,7 +404,7 @@ struct TripBookView: View {
                             .foregroundStyle(WebTheme.foreground)
                     }
                     // 本文は1行（続きは写真の詳細で読む）
-                    if let first = photo.paragraphs.first {
+                    if !toldOnCover, let first = photo.paragraphs.first {
                         Text(first)
                             .font(JPFont.body)
                             .foregroundStyle(WebTheme.text2)
@@ -442,12 +452,12 @@ struct TripBookView: View {
         // 束の印・「自分だけ」の印も引き継ぐ（落とすと、開いた一冊で鍵と札の鍵が食い違う）
         return TripBook.Trip(id: trip.id, place: trip.place, start: trip.start, end: trip.end,
                              photos: photos, timeZone: trip.timeZone,
-                             groupId: trip.groupId, isPrivate: trip.isPrivate)
+                             groupId: trip.groupId, isPrivate: trip.isPrivate, name: trip.name)
     }
 
     /// 写真の下に字を置くか（題・本文・撮影情報・段の頭と違う撮影地・曲のどれかがある）
-    nonisolated static func hasCaption(_ photo: Photo, dayPlace: String) -> Bool {
-        !photo.displayTitle.isEmpty || !photo.paragraphs.isEmpty || TripStyle.pageMeta(photo) != nil
+    nonisolated static func hasCaption(_ photo: Photo, dayPlace: String, toldOnCover: Bool = false) -> Bool {
+        !photo.displayTitle.isEmpty || (!toldOnCover && !photo.paragraphs.isEmpty) || TripStyle.pageMeta(photo) != nil
             || TripBookReading.extraPlace(photo, dayPlace: dayPlace) != nil || photo.song != nil
     }
 

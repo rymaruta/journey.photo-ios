@@ -39,6 +39,7 @@ struct PostVisibilityRow: View {
     let published: Bool
     let audience: Audience
     var audienceKnown = true
+    var title = L("公開範囲", "Visibility")
     let onChoose: (PostVisibilityChoice) -> Void
 
     var body: some View {
@@ -50,7 +51,7 @@ struct PostVisibilityRow: View {
                 }
             }
         } label: {
-            JPRowLabel(title: L("公開範囲", "Visibility"), systemImage: current.systemImage, value: current.label)
+            JPRowLabel(title: title, systemImage: current.systemImage, value: current.label)
         }
         .buttonStyle(JPRowButtonStyle())
     }

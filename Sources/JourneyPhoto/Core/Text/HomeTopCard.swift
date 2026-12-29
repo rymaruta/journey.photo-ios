@@ -157,10 +157,12 @@ enum HomeTopCard {
         // 2026-11-29 判断（集客の計画の案3）: 写真の無い観光スポットへの誘い（`firstPhoto`）は、新しい人には今週のお題の次
         // （最初の1枚を載せる入口）、常連には友達の札の次。未ログインには出さない（投稿はログインしてから）
         case .newcomer:
-            return ["theme", "firstPhoto", "spotSwipe", "friendWish", "wishlistSeason", "inSeason", "departure", "onTrip", "bookReady",
-                    "develop"]
+            // 2026-12-28 owner「帰った後にアップする」: 旅の下書きがある日は、公開した投稿が少ない人でも1番目。前は最下位で、
+            // 最大3枚の札にほとんど入らなかった（最初の投稿をいちばん助ける札が、始めたばかりの人にだけ出ていなかった）
+            return ["develop", "theme", "firstPhoto", "spotSwipe", "friendWish", "wishlistSeason", "inSeason", "departure", "onTrip",
+                    "bookReady", todayDraftKey]
         case .regular:
-            return ["departure", "onTrip", "bookReady", "develop", "yearRecap", "friendWish", "firstPhoto", "theme", "oneYearAgo",
+            return ["develop", "departure", "onTrip", "bookReady", todayDraftKey, "yearRecap", "friendWish", "firstPhoto", "theme", "oneYearAgo",
                     "wishlistSeason", "inSeason", "spotSwipe"]
         }
     }
@@ -171,12 +173,21 @@ enum HomeTopCard {
         case .guest:
             return ["spotSwipe", "theme", "wishlistSeason", "inSeason"]
         case .newcomer:
-            return ["theme", "spotSwipe", "firstPhoto", "friendWish", "departure", "onTrip", "bookReady", "develop", "wishlistSeason",
-                    "inSeason"]
+            return ["develop", "theme", "spotSwipe", "firstPhoto", "friendWish", "departure", "onTrip", "bookReady", todayDraftKey,
+                    "wishlistSeason", "inSeason"]
         case .regular:
-            return ["departure", "onTrip", "bookReady", "develop", "yearRecap", "friendWish", "firstPhoto", "theme", "wishlistSeason",
+            return ["develop", "departure", "onTrip", "bookReady", todayDraftKey, "yearRecap", "friendWish", "firstPhoto", "theme", "wishlistSeason",
                     "inSeason", "spotSwipe", "oneYearAgo"]
         }
+    }
+
+    /// 今日撮った写真の札（`TodayDraft`）の順位の名前。旅の下書きと同じ札（`slot` は `develop`）だが、1番目にするのは旅だけ
+    static let todayDraftKey = "todayDraft"
+
+    /// 順位を引く名前
+    private static func rankKey(_ choice: Choice) -> String {
+        if case .develop(let trip, _) = choice, TodayDraft.isToday(trip) { return todayDraftKey }
+        return choice.slot
     }
 
     /// ホームに出さない種類（今日の一問は探すの段へ・2026-11-12）
@@ -189,7 +200,7 @@ enum HomeTopCard {
     static func arrange(_ all: [Choice], audience: Audience) -> [Choice] {
         let candidates = all.filter { !hiddenOnHome.contains($0.slot) }
         let wanted = priority(for: audience)
-        let rank: (Choice) -> Int = { wanted.firstIndex(of: $0.slot) ?? wanted.count }
+        let rank: (Choice) -> Int = { wanted.firstIndex(of: rankKey($0)) ?? wanted.count }
         var picked: [Choice] = []
         var usedTrip = false
         var usedSeason = false
@@ -210,7 +221,7 @@ enum HomeTopCard {
             picked.append(choice)
         }
         let layout = order(for: audience)
-        let place: (Choice) -> Int = { layout.firstIndex(of: $0.slot) ?? layout.count }
+        let place: (Choice) -> Int = { layout.firstIndex(of: rankKey($0)) ?? layout.count }
         return picked.enumerated().sorted { (place($0.element), $0.offset) < (place($1.element), $1.offset) }.map(\.element)
     }
 
@@ -477,7 +488,7 @@ enum HomeTopCard {
         // **終わりのいちばん遅い一冊を見る。** 棚は始まりの新しい順なので、日付の一冊の途中に
         // 束の一冊があると、束の方が先頭に来て、旅の最中に「閉じた」と言っていた。
         // 日付の一冊どうしは重ならないので、日付だけの棚では今までと同じ一冊になる
-        guard let latest = TripBook.shelfTrips(from: myPhotos, timeZone: timeZone)
+        guard let latest = TripBook.shelfTrips(from: myPhotos, timeZone: timeZone, labels: TripBookNames.own)
             .max(by: { $0.end < $1.end }) else { return nil }
         let sinceEnd = TripBook.calendarDays(from: latest.end, to: today)
         let closed = sinceEnd > TripBook.maxGapDays

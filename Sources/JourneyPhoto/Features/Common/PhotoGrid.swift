@@ -44,7 +44,7 @@ struct PhotoGrid<Destination: View>: View {
                 } else {
                     VStack(spacing: JPSpace.xxs) {
                         photoRow(row, multiple: multiple)
-                        PhotoCaptionLayout(row: row, gap: gap) {
+                        PhotoCaptionLayout(shape: row.shape, gap: gap) {
                             ForEach(row.photos) { captionText($0) }
                         }
                         // 写真の読み上げに添えるので、字だけを別に読ませない

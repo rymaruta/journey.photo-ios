@@ -74,7 +74,9 @@ final class ScreenTypeStackTests: XCTestCase {
          ("DailyQuizView", DailyQuizView.typeSegments()),
          ("DraftsView", DraftsView.typeSegments()),
          ("CloseFriendsView", CloseFriendsView.typeSegments()),
-         ("StoryAudienceSheet", StoryAudienceSheet.typeSegments())]
+         ("StoryAudienceSheet", StoryAudienceSheet.typeSegments()),
+         ("TripDraftReviewView", TripDraftReviewView.typeSegments()),
+         ("TripPostedView", TripPostedView.typeSegments())]
     }
 
     /// 関数の型の名前か。`<` の前（いちばん外の型）に引数の括弧がある（`@MainActor (Bool) -> …`）
@@ -123,7 +125,8 @@ final class ScreenTypeStackTests: XCTestCase {
                      "AlbumsView": "Albums/AlbumsView", "OwnAlbumView": "Albums/OwnAlbumView",
                      "AlbumPhotosContent": "Albums/AlbumPhotosContent", "DailyQuizView": "Gallery/DailyQuizView",
                      "DraftsView": "Drafts/DraftsView", "CloseFriendsView": "Social/CloseFriendsView",
-                     "StoryAudienceSheet": "Stories/StoryAudienceSheet"]
+                     "StoryAudienceSheet": "Stories/StoryAudienceSheet",
+                     "TripDraftReviewView": "Trips/TripDraftReviewView", "TripPostedView": "Trips/TripPostedView"]
         // ホームに直に並ぶ部品、読み込み中の骨組み、確認コードの欄（札 #1074）。並びの名前は「型.部品」
         let homeParts = ["Gallery/DiscoverFeedView": ["HomeSideSwitch", "DiscoverFeedView"], "Gallery/HomeMosaic": ["HomeFeedTile", "HomeTileLikeButton"],
                          "Gallery/HomeNearbyWishCard": ["HomeNearbyWishCard"], "Gallery/HomePlanEntryCard": ["HomePlanEntryCard"],

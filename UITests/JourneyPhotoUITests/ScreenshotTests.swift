@@ -14070,7 +14070,7 @@ final class ScreenshotTests: JPUITestCase {
 
     /// **①旅の下書き・②「1年前」**（2026-11-12 札 #543、2026-12-11 案3 で払う画面を場所ごとの見直しに替えた）。
     /// 見本の旅（`-JPPreviewDevelop`・同梱の絵）で、ホームの「旅の下書き」の札 → 場所ごとの見直し（はじめ・1枚外した後）、
-    /// ストーリーの列の「1年前」の輪 → 閲覧、の順に撮る。最後に「あとで」で札が畳まれるのを見る。見本で必ず出るので、**出なければ落とす**。
+    /// ストーリーの列の「1年前」の輪 → 閲覧、の順に撮る。最後に × で札が下りるのを見る。見本で必ず出るので、**出なければ落とす**。
     /// 旅の下書きの控えは、見本の起動ごとに空から始まる（`DevelopProgressStore.forHome`）
     func testCapturesDevelopAndYearAgo() {
         let app = launchTrunk(["-JPPreviewDevelop", "YES", "-JPPreviewLayoutProbe", "YES"])
@@ -14118,15 +14118,15 @@ final class ScreenshotTests: JPUITestCase {
             shoot(app, "120k-旅の下書き（1年前から）")
             app.buttons["tripDraft.close"].firstMatch.tap()
         }
-        // 「あとで」で札が畳まれる（3日後にもう一度出る）
+        // × で札が下りる
         app.terminate()
         let again = launchTrunk(["-JPPreviewDevelop", "YES"])
-        let later = again.buttons["home.tripDraft.later"].firstMatch
-        guard expect(later.waitForExistence(timeout: 25) && later.isHittable, "旅の下書きの「あとで」", again) else { return }
-        later.tap()
-        XCTAssertTrue(again.buttons["home.develop"].firstMatch.waitForNonExistence(timeout: 5), "「あとで」を押しても札が残る")
+        let dismiss = again.buttons["home.tripDraft.close"].firstMatch
+        guard expect(dismiss.waitForExistence(timeout: 25) && dismiss.isHittable, "旅の下書きの ×", again) else { return }
+        dismiss.tap()
+        XCTAssertTrue(again.buttons["home.develop"].firstMatch.waitForNonExistence(timeout: 5), "× を押しても札が残る")
         Thread.sleep(forTimeInterval: 1)
-        shoot(again, "120j-ホーム（「あとで」の後）")
+        shoot(again, "120j-ホーム（札を閉じた後）")
     }
 
     /// **今日撮った写真の札**（2026-12-21・板 41b・`TodayDraft`）。見本（`-JPPreviewDevelopToday`・家の近くで今日6枚、
@@ -14150,10 +14150,9 @@ final class ScreenshotTests: JPUITestCase {
         waitUntilStill(post)
         shoot(app, "121b-今日の写真（場所ごとの見直し）")
         app.buttons["tripDraft.close"].firstMatch.tap()
-        // 板 43f: 今日の札の「あとで」は「ストーリーにする」に替わった（ボタンの数は同じ）
+        // 板 43f: 主ボタンの隣は「ストーリーにする」
         let story = app.buttons["home.todayDraft.story"].firstMatch
         guard expect(story.waitForExistence(timeout: 10) && story.isHittable, "今日の札の「ストーリーにする」", app) else { return }
-        XCTAssertFalse(app.buttons["home.tripDraft.later"].exists, "今日の札に「あとで」が残っている")
         XCTAssertGreaterThanOrEqual(story.frame.height, 44, "「ストーリーにする」が 44pt 未満")
         story.tap()
         // 束が2つ以上ならメニュー（最後の行が「今日の写真ぜんぶ」）。1つならすぐ作る画面が開く

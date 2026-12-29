@@ -21,4 +21,25 @@ enum PhotoTitle {
         let trimmed = (title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         return serverPlaceholders.contains(trimmed) ? "" : trimmed
     }
+
+    /// 題の無い写真の、題の代わり（2026-12-28 owner「いちばん面倒なのは場所や題名や文」）。撮影地と、撮った日と時間帯
+    /// （「御釜」「12月27日の朝」）。**見せ方だけ。** サーバーの題は空のまま（本人が書いていない題を書き込まない）。
+    /// 題がある写真と、撮影地の無い写真は nil（日付だけを題のように大きく出さない）
+    struct StandIn: Equatable {
+        let place: String
+        /// 撮った日が分からなければ nil。時刻が分からなければ日だけ
+        let when: String?
+    }
+
+    static func standIn(_ photo: Photo, now: Date = Date(), calendar: Calendar = .current) -> StandIn? {
+        let place = LocationMatch.display(photo.location)
+        guard photo.displayTitle.isEmpty, !place.isEmpty else { return nil }
+        let day = TakenDay.ymd(photo.date).map { TakenDay.label(year: $0.0, month: $0.1, day: $0.2, now: now, calendar: calendar) }
+        let part = ShootingTime.dayPart(of: photo).map { part -> String in
+            // 「12月28日の日中」とは言わない
+            part == .day ? L("昼", "daytime") : part.phrase
+        }
+        guard let day else { return StandIn(place: place, when: nil) }
+        return StandIn(place: place, when: part.map { L("\(day)の\($0)", "\(day), \($0)") } ?? day)
+    }
 }

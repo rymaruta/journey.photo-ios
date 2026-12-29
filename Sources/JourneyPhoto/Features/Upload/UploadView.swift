@@ -67,8 +67,12 @@ struct UploadView: View {
     /// 一覧の上の「旅の下書き」（`TripDraftWatch` が読む）と、開いている見直し
     @State private var tripDrafts: [TripDraftShelf.Draft] = []
     @State private var reviewingDraft: TripDraftShelf.Draft?
-    /// 見直しで「N枚を載せる」を押した（見直しが閉じきってから読み込む）
-    @State private var pickedDraft: (trip: LibraryTrip, ids: [String])?
+    /// 見直しで「1枚ずつ直す」を押した（見直しが閉じきってから読み込む）
+    @State private var pickedDraft: TripPostPlan?
+    /// 見直しからそのまま送り始めた（見直しが閉じきったら、この画面も閉じる）
+    @State private var tripStarted = false
+    /// 開いたときに読み込む旅を読んだか（一度だけ・`openTrip`）
+    @State private var openedTrip = false
     /// 一覧で押して読み込んでいる1枚（そのマスに丸を出す）
     @State private var loadingAssetId: String?
     /// 許可の無い人の埋め込みの写真選びで選んだもの（「次へ（N枚）」で読み込む）
@@ -131,6 +135,10 @@ struct UploadView: View {
     private let resumeJournal: String?
     /// 下書きの一覧から開いた下書き（`DraftLibrary.Entry.id`・2026-10-29・#400）。尋ねずに戻す
     private let openDraft: String?
+    /// 旅の見直しの「1枚ずつ直す」から来た旅（`TripPostPlan`・2026-12-28）
+    private let openTrip: TripPostPlan?
+    /// 「旅の写真から」で `initialPhotos` を選んだ旅（ほかの入口では nil）
+    private let importedTrip: LibraryTrip?
 
     init(initialTag: String? = nil, spot: UploadSpotTarget? = nil, onPosted: ((Int) -> Void)? = nil,
          initialPhotos: [ImagePreparer.Prepared] = [], startPrivate: Bool = false,
@@ -138,6 +146,8 @@ struct UploadView: View {
          initialCapture: CameraCapture? = nil,
          resumeJournal: String? = nil,
          openDraft: String? = nil,
+         openTrip: TripPostPlan? = nil,
+         importedTrip: LibraryTrip? = nil,
          resuming: UploadViewModel? = nil,
          initialAlbum: Album? = nil,
          onSaved: ((Photo) -> Void)? = nil,
@@ -147,6 +157,8 @@ struct UploadView: View {
         // （自分の送信の控えを「送れなかった投稿があります」と尋ねて、同じ写真を二重に並べない）
         _askedRestore = State(initialValue: resuming != nil)
         self.openDraft = openDraft
+        self.openTrip = openTrip
+        self.importedTrip = importedTrip
         // 画面写真の試験だけ: 見本の1枚を選んだ状態で開く（`PreviewSession.opensUploadSample`・Debug のみ。
         // 鍵の無いときは nil で、ふだんの投稿画面は変わらない）
         self.initialCapture = initialCapture ?? PreviewUploadSample.capture()
@@ -163,15 +175,7 @@ struct UploadView: View {
         _model = StateObject(wrappedValue: {
             // 送れなかった投稿を開き直した: 係が持っていた画面のモデル（写真と文）をそのまま使う
             if let resuming { return resuming }
-            let model = UploadViewModel(
-                // 見本の通信（UI テスト）では本体も端末の中の答え手へ（`UploadService.app`・ふだんは背景の転送）
-                uploads: UploadService.app(api: api),
-                albums: AlbumService(api: api),
-                photos: PhotoService(api: api),
-                discovery: DiscoveryService(api: api)
-            )
-            // 一緒に行った人（最高の案 21h）を、上がった写真ごとに付ける口
-            model.companionService = CompanionService(api: api)
+            let model = UploadViewModel.app(api: api)
             // 保存が通った行を外へ渡す（下の「投稿」から開いたときだけ・`TabRouter.notePosted`）
             model.onSaved = onSaved
             // グループの「写真を足す」から来た: 行き先のアルバムを決めて開く（2026-12-11・札 #875 の 6）
@@ -259,6 +263,12 @@ struct UploadView: View {
             let openingSpot = appliedInitialSpot ? nil : initialSpot
             if openingSpot != nil { appliedInitialSpot = true }
             model.applyOpening(spot: openingSpot, photos: initialPhotos, startPrivate: startPrivate, notice: openingNotice)
+            // 「旅の写真から」で同じ旅の残りを載せるなら、前に載せた一冊へ足す（2026-12-28）。ほかのアプリからの共有や、
+            // グループのアルバムへ足す回は `importedTrip` を渡さないので、前の旅の束に混ざらない
+            if model.groupId == nil, let importedTrip,
+               let book = TripDraftShelf.shared.groupToContinue(importedTrip, for: auth.userId) {
+                model.joinTripBook(book)
+            }
             // 旅の写真から来たら「詳しい設定」を開いて始める（2026-12-21・公開で始めるので、公開範囲の行を畳んだまま送らせない）。
             // 一度だけ（本人が畳んだあと、曲やアルバムの画面から戻っても開き直さない）
             if !openedDetailsForTrip, UploadDetails.opensAtStart(fromTripImport: model.fromTripImport) {
@@ -278,6 +288,11 @@ struct UploadView: View {
             if !askedRestore { model.draftOwner = auth.userId }
             refreshDraftCount()
             prepareDraftsOnce()
+            // 旅の見直しの「1枚ずつ直す」から来た旅（一度だけ）
+            if let openTrip, !openedTrip {
+                openedTrip = true
+                loadDraft(openTrip)
+            }
         }
         // **閉じる口を置く。** シートで出しているので、下に払う以外の
         // 出口が無いと戻れないと思う人が出る
@@ -555,7 +570,7 @@ struct UploadView: View {
     private func prepareDraftsOnce() {
         let userId = auth.userId
         let opensWithContent = !initialPhotos.isEmpty || initialCapture != nil
-            || initialTag != nil || initialSpot != nil || openDraft != nil
+            || initialTag != nil || initialSpot != nil || openDraft != nil || openTrip != nil
         // 送れなかった投稿（控え・古い順に1件）→ アプリが途中で終了した書きかけ
         let autoStore = UploadDraftStore(slot: .auto)
         // 裏の係が送っている・送れずに持っている投稿の控えは尋ねない（二重に送らない・2026-11-18 案 B2）
@@ -901,9 +916,10 @@ struct UploadView: View {
         .background { WebTheme.background.ignoresSafeArea() }
         .modifier(CreateFlowPickingNote(picking: pickingPhotos, sender: .post))
         .modifier(TripDraftWatch(active: createFlow != nil, userId: auth.userId, drafts: $tripDrafts))
-        // 旅の下書きの見直し（ホームの札と同じ画面）。戻れば写真の一覧、載せればそのまま投稿の欄へ
-        .fullScreenCover(item: $reviewingDraft, onDismiss: loadPickedDraft) { draft in
-            TripDraftReviewView(trip: draft.trip, name: draft.name) { ids in pickedDraft = (draft.trip, ids) }
+        // 旅の下書きの見直し（ホームの札と同じ画面）。戻れば写真の一覧、「1枚ずつ直す」ならこの画面の欄へ
+        .fullScreenCover(item: $reviewingDraft, onDismiss: reviewClosed) { draft in
+            TripDraftReviewView(trip: draft.trip, name: draft.name,
+                                mode: .post(onEdit: { pickedDraft = $0 }, onStarted: { tripStarted = true }))
         }
         // 許可の段は開くたび・設定から戻ったたびに読み直す
         .onAppear { libraryFeed.refresh() }
@@ -939,7 +955,7 @@ struct UploadView: View {
                 }
                 // 旅の下書きの写真が1枚も読めなかった。選んだ写真と旅のまま読み直す
                 if let draft = model.unreadDraft {
-                    retryUnreadableButton { loadDraft(draft.trip, ids: draft.ids) }.viewTypeBoundary()
+                    retryUnreadableButton { loadDraft(draft) }.viewTypeBoundary()
                 }
                 if loadingElsewhere {
                     PhotoLoadingRow(progress: model.loadProgress, fromCloud: model.loadingFromCloud)
@@ -1009,28 +1025,31 @@ struct UploadView: View {
         }
     }
 
-    /// 見直しが閉じきった。「N枚を載せる」を押していたら、選んだ写真を読み込む
-    private func loadPickedDraft() {
-        guard let picked = pickedDraft else { return }
+    /// 見直しが閉じきった。そのまま投稿したなら、この画面も閉じる（一冊は `TripPostCenter` が開く）
+    private func reviewClosed() {
+        if tripStarted {
+            tripStarted = false
+            model.closeWithoutDraft()
+            close()
+            return
+        }
+        guard let plan = pickedDraft else { return }
         pickedDraft = nil
-        loadDraft(picked.trip, ids: picked.ids)
+        loadDraft(plan)
     }
 
-    /// 旅の下書きの写真を、一覧で選んだ写真と同じ道で読み込む（進み具合と「やめる」は一覧の下に出る）。
-    /// 旅を下書きから下ろすのは、1枚でも並んだとき（1枚も読めなかった回は残し、一覧の下の「もう一度」でここへ戻る）
-    private func loadDraft(_ trip: LibraryTrip, ids: [String]) {
-        let userId = auth.userId
+    /// 旅の写真を、一覧で選んだ写真と同じ道で読み込む（進み具合と「やめる」は一覧の下に出る）。
+    /// 旅の下書きの札は、写真が上がるまで下ろさない（やめた人には札が残る・`TripDraftShelf.markPosted`）
+    private func loadDraft(_ plan: TripPostPlan) {
         // 欄は1枚目が並んだら出る。「詳しい設定」は出る前に開いておく（書いている途中で下が開いて欄がずれないように）
         let opensDetails = UploadDetails.opensAtStart(fromTripImport: true)
         if opensDetails { showsDetails = true }
         Task {
-            await model.loadLibraryAssets(ids, trip: trip)
-            guard !model.items.isEmpty else {
+            guard await model.loadTrip(plan) else {
                 if opensDetails { showsDetails = false }
                 return
             }
             openedDetailsForTrip = true
-            TripDraftShelf.shared.close(trip.id, for: userId)
         }
     }
 

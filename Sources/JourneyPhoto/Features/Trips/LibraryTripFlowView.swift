@@ -17,7 +17,7 @@ struct LibraryTripFlowView: View {
     /// 開いたらすぐ選ぶ画面へ進む旅（端末の写真の一冊から来たとき・`DeviceTrips.matching`）
     let opening: LibraryTrip?
     /// 選んだ写真を整えたもの（読めたぶん・旅の並び）。渡してから閉じる
-    let onDone: ([ImagePreparer.Prepared]) -> Void
+    let onDone: ([ImagePreparer.Prepared], LibraryTrip) -> Void
     /// 旅が見つからなかったときの「1枚ずつ投稿する」。呼び手に知らせてから閉じる（投稿の画面は閉じきってから
     /// 呼び手が開く・2026-11-12）。無ければその一手を出さない
     let onPostSingly: (() -> Void)?
@@ -25,7 +25,7 @@ struct LibraryTripFlowView: View {
     /// - Parameter preloaded: 棚が読んだ写真の要約（`DeviceTripShelfStore.shots`）。渡せばライブラリを読み直さない
     init(opening: LibraryTrip? = nil, preloaded: [LibraryShot]? = nil,
          onPostSingly: (() -> Void)? = nil,
-         onDone: @escaping ([ImagePreparer.Prepared]) -> Void) {
+         onDone: @escaping ([ImagePreparer.Prepared], LibraryTrip) -> Void) {
         self.opening = opening
         self.onDone = onDone
         self.onPostSingly = onPostSingly
@@ -36,10 +36,10 @@ struct LibraryTripFlowView: View {
         NavigationStack {
             Group {
                 if PhotoLibrary.canRead(model.status) {
-                    LibraryTripListView(model: model, opening: opening, onDone: { photos in
+                    LibraryTripListView(model: model, opening: opening, onDone: { photos, trip in
                         // **渡してから閉じる。** 呼び手は「流れが開いている間だけ受ける」
                         // （`TripImportHandoff.received`）。投稿画面は閉じきってから呼び手が開く
-                        onDone(photos)
+                        onDone(photos, trip)
                         dismiss()
                     }, onPostSingly: onPostSingly.map { post in
                         {

@@ -97,7 +97,6 @@ final class WebWordingAlignmentTests: XCTestCase {
     func testEyebrowHelpersAreJapanese() {
         // 表紙の眉「9.12 – 9.14の旅」と日の眉「1日目」は DevelopTripsTests・LibraryTripsTests が値で見る
         let eyebrows: [(String, String)] = [
-            ("TripAlbumDraft.eyebrow", TripAlbumDraft.eyebrow),
             ("FirstPhotoInvite.eyebrow", FirstPhotoInvite.eyebrow),
             ("HomeSpotShelf.eyebrow", HomeSpotShelf.eyebrow("autumn")),
             ("HomeSpotShelf.eyebrow(?)", HomeSpotShelf.eyebrow("???")),
@@ -119,7 +118,6 @@ final class WebWordingAlignmentTests: XCTestCase {
             XCTAssertFalse(TrunkText.eyebrow(model).contains("TRUNK"), "トランクの眉が英字のまま")
             XCTAssertFalse(TrunkText.eyebrow(model, theirs: true).contains("TRUNK"), "人のトランクの眉が英字のまま")
         }
-        XCTAssertEqual(TripAlbumDraft.eyebrow, "旅の下書きができました")
         // 探すの場所の段の眉は和文（2026-12-02 札 #797 で観光スポットの段を「場所から探す」に替えた）
         XCTAssertEqual(SearchPlacesSection.eyebrow, "場所")
         XCTAssertEqual(SearchRecentSpotsSection.eyebrow, "最近見た")

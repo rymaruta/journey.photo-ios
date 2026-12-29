@@ -20,6 +20,7 @@ extension TripBook {
     /// 重なって中身が分からない——端末の旅（`DeviceTrips.title`）と同じく期間を題にし、下の1行から期間を落とす
     /// （`titleIsPeriod`）。旅の記録の外（共有・ホームの札）は文脈が無いので `tripTitle` で「の旅」を付ける
     static func title(of trip: Trip) -> String {
+        if let name = trip.name, !name.isEmpty { return name }
         // 題は画面に出す形（郵便番号・国を落とす・`LocationMatch.display`・2026-10-11）
         let place = LocationMatch.display(trip.place)
         guard !place.isEmpty else { return dateRange(from: trip.start, to: trip.end) }
@@ -28,12 +29,13 @@ extension TripBook {
 
     /// 題が期間か（撮影地が無い）。そのときは題の下の1行に期間を重ねて出さない
     static func titleIsPeriod(_ trip: Trip) -> Bool {
-        LocationMatch.display(trip.place).isEmpty
+        (trip.name ?? "").isEmpty && LocationMatch.display(trip.place).isEmpty
     }
 
     /// 旅の記録の外で使う題（共有の題・共有の文・ホームの札・共有の絵）。文脈が無いと何のことか
     /// 分からないので「金沢の旅」。撮影地が無ければ「旅の記録」（期間は隣に別に出る）
     static func tripTitle(of trip: Trip) -> String {
+        if let name = trip.name, !name.isEmpty { return name }
         let place = LocationMatch.display(trip.place)
         guard !place.isEmpty else { return L("旅の記録", "A trip") }
         return L("\(place)の旅", "Trip to \(place)")

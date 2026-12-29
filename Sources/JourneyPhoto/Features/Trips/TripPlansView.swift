@@ -350,7 +350,7 @@ struct TripPlansView: View {
             if auth.userId == nil { myTrips = [] }
             return
         }
-        myTrips = TripBook.shelfTrips(from: photos)
+        myTrips = TripBook.shelfTrips(from: photos, labels: TripBookNames.own)
     }
 
     /// 「旅行プラン 2 件 · 行きたい場所 12 か所」。行きたい場所が無ければ件数だけ

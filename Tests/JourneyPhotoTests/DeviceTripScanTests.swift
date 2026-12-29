@@ -251,7 +251,7 @@ final class DeviceTripScanTests: XCTestCase {
         let shelf = TripDraftShelf()
         let later = base.addingTimeInterval(2 * 86_400 + 43_200)
         func drafts(_ user: String? = "me") -> [TripDraftShelf.Draft] {
-            shelf.drafts(for: user, trips: store, store: progress, now: later)
+            shelf.drafts(for: user, trips: store, now: later)
         }
         shelf.note(photos: [], owner: "me")
         XCTAssertTrue(drafts().isEmpty, "端末の写真を読み終える前に数を出した")
@@ -268,11 +268,16 @@ final class DeviceTripScanTests: XCTestCase {
         XCTAssertTrue(drafts().isEmpty, "投稿済みの旅が下書きに残った")
 
         shelf.note(photos: [], owner: "me")
-        let id = try XCTUnwrap(drafts().first?.id)
+        // 投稿した旅はホームの札から下りるが、ここには残りの写真のために残る。ホームの × で下ろした旅も残る
+        let trip = try XCTUnwrap(drafts().first?.trip)
         let revision = shelf.revision
-        shelf.close(id, for: "me", store: progress, now: later)
-        XCTAssertTrue(drafts().isEmpty, "載せると決めた旅が残った")
+        shelf.markPosted(trip, for: "me", store: progress, now: later)
         XCTAssertGreaterThan(shelf.revision, revision, "画面に知らせていない")
+        XCTAssertEqual(progress.hidden(for: "me", books: [trip]), [trip.id])
+        XCTAssertEqual(drafts().map(\.id), [trip.id], "残りの写真を載せる道が消えた")
+        progress.close(trip.id, for: "me", now: later)
+        XCTAssertEqual(progress.hidden(for: "me", books: [trip]), [trip.id])
+        XCTAssertEqual(drafts().map(\.id), [trip.id], "ホームの × を押したら、投稿の入口からも消えた")
     }
 
     /// 次の起動は端末に覚えた要約から（ライブラリを読み直さない）

@@ -322,6 +322,8 @@ final class OthersPhotoExportGuardTests: XCTestCase {
             "Features/Profile/TravelRecordSection.swift": .calls("isMine: false"),
             "Features/Trips/TripShelf.swift": .calls("isMine: isMine"),
             "Features/Trips/TripPlansView.swift": .calls("isMine: true"),
+            // いま投稿した自分の旅の一冊（2026-12-28）
+            "Features/Trips/TripPostedView.swift": .calls("isMine: true"),
         ],
     ]
 

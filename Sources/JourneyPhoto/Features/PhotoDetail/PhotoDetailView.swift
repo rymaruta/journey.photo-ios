@@ -1228,6 +1228,21 @@ struct PhotoDetailView: View {
                 .font(JPFont.screenTitle)
                 .foregroundStyle(WebTheme.foreground)
                 .fixedSize(horizontal: false, vertical: true)
+        } else if let standIn = PhotoTitle.standIn(shown) {
+            // 題の無い写真は、撮影地と撮った時間帯を題の代わりに（`PhotoTitle.standIn`）
+            VStack(alignment: .leading, spacing: 2) {
+                Text(standIn.place)
+                    .font(JPFont.screenTitle)
+                    .foregroundStyle(WebTheme.foreground)
+                if let when = standIn.when {
+                    Text(when)
+                        .font(JPFont.footnote)
+                        .foregroundStyle(WebTheme.text2)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("photo.standIn")
         }
     }
 
@@ -1592,8 +1607,10 @@ struct PhotoDetailView: View {
     private func placeLabel(_ location: String, spotSuffix: Bool, spokenAsPlace: Bool = false) -> some View {
         // 観光スポットを右に寄せた行では、右の「›」と紛れるので、こちらには付けない
         placeLinkLabel(symbol: "mappin", chevron: !spokenAsPlace) {
-            // 画面に出す形（郵便番号・国を落とす・`LocationMatch.display`）。行き先は元の文字で引く
-            placeName(LocationMatch.display(location))
+            // 画面に出す形（郵便番号・国を落とす・`LocationMatch.display`）。行き先は元の文字で引く。
+            // 題の代わりに撮影地をもう出している写真では、同じ名前をくり返さない
+            (PhotoTitle.standIn(shown) == nil ? placeName(LocationMatch.display(location))
+                                              : placeName(L("この撮影地の写真", "Photos from here")))
                 .accessibilityLabel(PhotoTrip.placeSpokenName(LocationMatch.display(location), joined: spokenAsPlace))
                 .lineLimit(nameLines)
             if spotSuffix {

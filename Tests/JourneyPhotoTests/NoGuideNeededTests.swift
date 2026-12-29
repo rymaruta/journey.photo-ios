@@ -8,22 +8,15 @@ final class NoGuideNeededTests: XCTestCase {
 
     // MARK: - 項目6 ホームの札「現像前の旅」
 
-    /// 札の題は旅の名前、眉は何の札か、3行目はどこから見つけたか。「現像」の言葉を札に出さない
+    /// 札の題は旅の名前、どこから見つけたかの一言は、一部の写真だけ許可した人にだけ。「現像」の言葉を札に出さない
     /// （2026-12-11 案3: ホームの札を「旅の下書き」に替えた）
     func testDevelopCardSaysWhatItIs() throws {
-        XCTAssertEqual(TripAlbumDraft.eyebrow, "旅の下書きができました")
         XCTAssertEqual(DevelopTrips.cardDetail(limited: false), "写真アプリから見つけました")
         XCTAssertEqual(DevelopTrips.cardDetail(limited: true), "選んで許可した写真の中から見つけました")
-        XCTAssertFalse(TripAlbumDraft.eyebrowSpoken.contains("現像"))
         let card = try AppSources.text("Sources/JourneyPhoto/Features/Gallery/HomeTripDraftCard.swift")
         XCTAssertTrue(card.contains("Text(DeviceTrips.tripTitle(of: trip, name: name))"), "札の題が旅の名前でない")
-        XCTAssertTrue(card.contains("Text(eyebrow: TripAlbumDraft.eyebrow(for: trip))"))
-        // 今日撮った写真の一冊は眉だけ替える（2026-12-21・`TodayDraft`）
-        let trip = LibraryTrip(id: "a1", shots: [], start: Date(), end: Date(), days: [], center: nil, timeZone: .current)
-        let today = LibraryTrip(id: TodayDraft.idPrefix + "2026-12-21", shots: [], start: Date(), end: Date(), days: [],
-                                center: nil, timeZone: .current)
-        XCTAssertEqual(TripAlbumDraft.eyebrow(for: trip), "旅の下書きができました")
-        XCTAssertEqual(TripAlbumDraft.eyebrow(for: today), "今日撮った写真")
+        // 眉が付くのは、今日撮った写真の札だけ（`TodayDraft`・2026-12-28 の絵）
+        XCTAssertEqual(TodayDraft.eyebrow, "今日撮った写真")
         for path in ["Sources/JourneyPhoto/Features/Gallery/HomeTopCardView.swift",
                      "Sources/JourneyPhoto/Features/Gallery/HomeTripDraftCard.swift"] {
             XCTAssertNil(try AppSources.text(path).range(of: #"L\("[^"]*現像"#, options: .regularExpression),

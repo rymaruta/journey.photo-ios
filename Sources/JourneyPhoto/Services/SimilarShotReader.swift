@@ -218,13 +218,22 @@ final class SimilarShotStore {
     static let shared = SimilarShotStore()
 
     private let memo = TripBookshelf.LimitedMemo<SimilarShots.Reading>(limit: 6)
+    /// 読んでいる最中の旅。ホームの札が読んでいる間に見直しの画面を開いても、同じ写真を二重に読まない
+    private var running: [String: Task<SimilarShots.Reading?, Never>] = [:]
 
-    /// 読めなかった・間に合わなかったら nil（控えない。次に開いたときにもう一度読む）
+    /// もう読んである結果（読みには行かない）
+    func kept(for trip: LibraryTrip) -> SimilarShots.Reading? { memo.value(for: SimilarShots.memoKey(trip)) }
+
+    /// 読めなかった・間に合わなかったら nil（控えない。次に開いたときにもう一度読む）。
+    /// 途中で画面を離れても最後まで読んで控える（長くて `SimilarShotReader.seconds` 秒）
     func reading(for trip: LibraryTrip) async -> SimilarShots.Reading? {
         let key = SimilarShots.memoKey(trip)
         if let kept = memo.value(for: key) { return kept }
-        guard let made = await SimilarShotReader.read(trip.shots) else { return nil }
-        memo.store(made, for: key)
+        let job = running[key] ?? Task { await SimilarShotReader.read(trip.shots) }
+        running[key] = job
+        let made = await job.value
+        running[key] = nil
+        if let made { memo.store(made, for: key) }
         return made
     }
 }

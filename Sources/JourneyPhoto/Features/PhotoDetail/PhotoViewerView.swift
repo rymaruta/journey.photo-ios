@@ -337,13 +337,19 @@ struct PhotoViewerView: View {
         if let photo = current {
             HStack(alignment: .bottom, spacing: JPSpace.s) {
                 VStack(alignment: .leading, spacing: 6) {
-                    if !photo.displayTitle.isEmpty {
-                        Text(photo.displayTitle)
+                    let standIn = PhotoTitle.standIn(photo)
+                    if let title = standIn?.place ?? (photo.displayTitle.isEmpty ? nil : photo.displayTitle) {
+                        Text(title)
                             .font(JPFont.display(JPTypeScale.stateTitle, relativeTo: .title3))
                             .foregroundStyle(WebTheme.foreground)
                             .lineLimit(2)
                     }
-                    if let place = currentPlace {
+                    if let when = standIn?.when {
+                        Text(when)
+                            .font(JPFont.caption)
+                            .foregroundStyle(WebTheme.muted2)
+                    }
+                    if standIn == nil, let place = currentPlace {
                         HStack(spacing: 4) {
                             Image(systemName: "mappin")
                             Text(place).lineLimit(1)

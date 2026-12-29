@@ -743,7 +743,7 @@ final class MyPageTabMemo {
     }
 
     func shelfTrips(_ photos: [Photo]) -> [TripBook.Trip] {
-        shelf.value(for: photos) { TripBook.shelfTrips(from: photos) }
+        shelf.value(for: photos) { TripBook.shelfTrips(from: photos, labels: TripBookNames.own) }
     }
 
     func postedShots(_ photos: [Photo]) -> [LibraryTrips.PostedShot] {

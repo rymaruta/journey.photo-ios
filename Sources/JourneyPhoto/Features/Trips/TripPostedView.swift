@@ -1,0 +1,231 @@
+import SwiftUI
+
+/// 旅を投稿したら開く画面（2026-12-28 owner「帰った後にアップする」・`TripPostCenter`）。
+///
+/// **上げ終わりを待たせない。** 上げている間は端末の写真で一冊の形を出し、上がり終えたら同じ画面が本物の一冊
+/// （`TripBookView`）に替わる。閉じても送り続け、終わったら知らせ「投稿しました　見る」から同じ一冊が開く。
+/// 前は「投稿しました」の知らせで終わり、できた一冊を見るにはマイページから探していた
+struct TripPostedView: View {
+
+    let plan: TripPostPlan
+
+    @ObservedObject private var center: TripPostCenter
+    @ObservedObject private var posts: PostUploadCenter
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var ratios: [String: Double]?
+
+    init(plan: TripPostPlan, center: TripPostCenter = .shared, posts: PostUploadCenter = .shared) {
+        self.plan = plan
+        _center = ObservedObject(wrappedValue: center)
+        _posts = ObservedObject(wrappedValue: posts)
+    }
+
+    var body: some View {
+        NavigationStack {
+            page
+                .viewTypeBoundary()
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        SheetCloseButton().accessibilityIdentifier("tripPosted.close")
+                    }
+                }
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: center.finished[plan.id] != nil)
+        .task {
+            guard ratios == nil else { return }
+            ratios = await DevelopPhotos.ratios(for: plan.shotIds)
+        }
+    }
+
+    @ViewBuilder
+    private var page: some View {
+        if let made = center.finished[plan.id] {
+            TripBookView(trip: made.book, isMine: true, arrival: made.arrival)
+        } else {
+            sending.viewTypeBoundary()
+        }
+    }
+
+    // MARK: - 上げている間
+
+    private var sending: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: JPSpace.m) {
+                if let ratios {
+                    TripBookCover(title: plan.name, dateLine: TripBookReading.deviceDateLine(plan.trip, name: plan.name),
+                                  shape: plan.shotIds.first.map { SpotScreen.HeroShape(id: $0, ratio: ratios[$0]) }) {
+                        if let first = plan.shotIds.first { LibraryShotImage(id: first, side: 390, contentMode: .fit) }
+                    } badge: {
+                        EmptyView()
+                    }
+                    TripBookWordLine(text: plan.word)
+                    status.viewTypeBoundary()
+                        .padding(.horizontal, JPSpace.gutter)
+                    rest(ratios).viewTypeBoundary()
+                        .padding(.horizontal, JPSpace.gutter)
+                }
+            }
+            .padding(.bottom, JPSpace.emptyTop)
+        }
+        .webScreen()
+        .navigationTitle(plan.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .modifier(TripBookChrome(title: plan.name, pills: [:]))
+        .accessibilityIdentifier("tripPosted.sending")
+    }
+
+    /// この旅を送っている投稿（送り終えたか、手放したら nil）
+    private var job: PostUploadCenter.Job? { posts.jobs.first { $0.model.tripPlan?.id == plan.id } }
+
+    @ViewBuilder
+    private var status: some View {
+        if let job, let failure = job.failure, !job.sending {
+            VStack(alignment: .leading, spacing: JPSpace.xs) {
+                Text(PostUploadOutcome.failedText).font(JPFont.rowTitle).foregroundStyle(WebTheme.foreground)
+                if failure != PostUploadOutcome.failedText {
+                    Text(failure).font(JPFont.caption).foregroundStyle(WebTheme.text2)
+                }
+                retryButton(job)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        } else if job == nil, center.done.contains(plan.id) {
+            // 上がったが一冊にならなかった（撮った日の分からない写真だけ など）
+            Text(PostedCardHabit.quietText).font(JPFont.rowTitle).foregroundStyle(WebTheme.foreground)
+        } else {
+            HStack(spacing: JPSpace.xs) {
+                ProgressView().tint(WebTheme.text2)
+                Text(sendingLine).font(JPFont.footnote).foregroundStyle(WebTheme.text2)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    private var sendingLine: String {
+        let done = job?.done ?? plan.shotIds.count
+        let total = job?.total ?? plan.shotIds.count
+        return L("送っています \(done) / \(total)。閉じても続きます", "Posting \(done) / \(total). You can close this")
+    }
+
+    private func retryButton(_ job: PostUploadCenter.Job) -> some View {
+        let canRetry = posts.canRetry(job)
+        return Button {
+            if canRetry { posts.retry(job.id) } else {
+                // 直さないと通らない: 投稿の画面で開き直す（この画面が閉じるのを待って開く・`RootView`）
+                dismiss()
+                posts.requestEditing(job.id)
+            }
+        } label: {
+            Text(canRetry ? PostUploadOutcome.retryAction : PostUploadOutcome.editAction).jpOutlineButton(.inline)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("tripPosted.retry")
+    }
+
+    /// 表紙のほかの写真（切らずに並べる）
+    private func rest(_ ratios: [String: Double]) -> some View {
+        VStack(spacing: JPSpace.xxs) {
+            ForEach(EditorialLayout.pickRows(Array(plan.shotIds.dropFirst()), ratios: ratios)) { row in
+                PhotoRowLayout(shape: row.shape, gap: JPSpace.xxs) {
+                    ForEach(row.ids, id: \.self) { id in
+                        LibraryShotImage(id: id, side: 180)
+                            .clipShape(RoundedRectangle(cornerRadius: JPRadius.s))
+                    }
+                }
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(L("ほかの写真 \(max(plan.shotIds.count - 1, 0))枚",
+                              Plural.count(max(plan.shotIds.count - 1, 0), "more photo")))
+    }
+
+    static func typeSegments() -> [(name: String, type: Any.Type)] {
+        typealias V = TripPostedView
+        typealias D = ViewTypeDepth
+        return [
+            ("body", V.Body.self),
+            ("page", D.type { (v: V) in v.page }),
+            ("sending", D.type { (v: V) in v.sending }),
+            ("status", D.type { (v: V) in v.status }),
+            ("rest", D.type { (v: V) in v.rest([:]) }),
+        ]
+    }
+}
+
+/// 旅のひとこと（表紙の題の下・送っている間と、できた一冊で同じ）。空なら場所も取らない
+struct TripBookWordLine: View {
+    let text: String
+
+    var body: some View {
+        if !text.isEmpty {
+            Text(text)
+                .font(JPFont.body)
+                .foregroundStyle(WebTheme.foreground)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, JPSpace.gutter)
+                .accessibilityIdentifier("trips.word")
+        }
+    }
+}
+
+/// 「宮城県に色がつきました　これで14県　›」（投稿したすぐあとに開いた一冊だけ）。押すと、行った県マップ。
+/// 真鍮の丸は、その地図の色
+struct NewPrefectureLine: View {
+    let arrival: NewPrefecture
+
+    var body: some View {
+        NavigationLink {
+            VisitedMapScreen()
+        } label: {
+            HStack(spacing: JPSpace.s) {
+                Circle().fill(WebTheme.accent).frame(width: 12, height: 12)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(arrival.title).font(JPFont.rowTitle).foregroundStyle(WebTheme.foreground)
+                    Text(arrival.detail).font(JPFont.caption).foregroundStyle(WebTheme.text3)
+                }
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(JPFont.footnote)
+                    .foregroundStyle(WebTheme.text3)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, JPSpace.gutter)
+            .frame(minHeight: WebTheme.minTapTarget)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("trips.newPrefecture")
+    }
+}
+
+/// `TripPostCenter` が開いた投稿を、画面いっぱいに出す（`RootView`）
+struct TripPostedPresenter: ViewModifier {
+    /// 上に出ているシートを閉じる（`RootView`）
+    let closeSheets: @MainActor () -> Void
+    let isFree: @MainActor () -> Bool
+
+    @ObservedObject private var center = TripPostCenter.shared
+    @ToastSender private var toasts
+
+    func body(content: Content) -> some View {
+        content
+            .fullScreenCover(item: $center.presented) { TripPostedView(plan: $0) }
+            // 知らせの「見る」をシートの中で押した: 閉じきってから開く（`TripPostCenter.open`）
+            .onChange(of: center.openRequests) { _, _ in
+                Task { @MainActor in
+                    guard await TabRouter.waitUntilFree(closing: closeSheets, isFree: isFree) else {
+                        _ = center.takeRequested()
+                        toasts.show(L("いま開いている画面を閉じてから、マイページの旅の記録でご覧ください",
+                                      "Close the current screen, then open it from your trips on your profile."), kind: .info)
+                        return
+                    }
+                    if let plan = center.takeRequested() { center.presented = plan }
+                }
+            }
+    }
+}
