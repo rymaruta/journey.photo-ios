@@ -71,22 +71,11 @@ final class TripAlbumDraftTests: XCTestCase {
         XCTAssertEqual(TripAlbumDraft.uploadOrder(trip(), selected: ["b2", "a1", "x1"]), ["a1", "x1", "b2"])
     }
 
-    func testLaterHidesForThreeDaysThenSecondLaterCloses() {
-        let defaults = UserDefaults(suiteName: "TripAlbumDraftTests")!
-        defaults.removePersistentDomain(forName: "TripAlbumDraftTests")
-        defer { defaults.removePersistentDomain(forName: "TripAlbumDraftTests") }
-        let store = DevelopProgressStore(defaults: defaults)
-        let now = date(9, 9)
-        store.later("a1", for: "u1", now: now)
-        XCTAssertEqual(store.hidden(for: "u1", now: now.addingTimeInterval(2 * 86_400)), ["a1"])
-        XCTAssertTrue(store.hidden(for: "u1", now: now.addingTimeInterval(3 * 86_400 + 1)).isEmpty, "3日たったらもう一度出す")
-        store.later("a1", for: "u1", now: now.addingTimeInterval(3 * 86_400 + 60))
-        XCTAssertEqual(store.hidden(for: "u1", now: now.addingTimeInterval(30 * 86_400)), ["a1"], "2回目の「あとで」はもう出さない")
-    }
-
-    func testOldProgressWithoutLaterStillDecodes() throws {
-        let old = #"{"decisions":{},"closed":false,"updatedAt":0}"#
+    /// 前の版の控え（払う画面、「あとで」の時刻）も読める。「あとで」の札は出し直す（札からボタンを外した・2026-12-29）
+    func testOldProgressStillDecodes() throws {
+        let old = #"{"decisions":{},"closed":false,"laterAt":0,"updatedAt":0}"#
         let decoded = try JSONDecoder().decode(DevelopProgress.self, from: Data(old.utf8))
-        XCTAssertNil(decoded.laterAt)
+        XCTAssertFalse(decoded.closed)
+        XCTAssertNil(decoded.postedEnd)
     }
 }

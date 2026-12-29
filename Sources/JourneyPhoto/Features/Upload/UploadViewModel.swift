@@ -160,6 +160,9 @@ struct PendingPhoto: Identifiable {
     /// 選んだ分も、端末の写真の id から作って持つ（2026-12-21・「追加」で開いたときに印が付く）。
     /// 選び直しのときに「まだ選ばれているか」を見るのに使う
     var pickerItem: PhotosPickerItem?
+    /// 端末の写真の id（カメラで撮った分は nil）。`pickerItem` と違い、旅の投稿の下書きや控えから戻した写真も持つ
+    /// ——どの写真を送っているかを、旅の下書きの札が見る（`TripDraftShelf.heldShotIds`・2026-12-29）
+    var libraryId: String?
 
     /// 入っていた撮影地を空にしたか（`location` の didSet だけが書く）
     private(set) var locationClearedByUser = false
@@ -202,6 +205,8 @@ struct PendingPhoto: Identifiable {
     var editSource: URL?
     /// 編集後の見本（帯のサムネ）。無編集・まだ描けていなければ nil（元の `preview` を出す）
     var editedPreview: Image?
+    /// `editedPreview` の縦横比（幅 ÷ 高さ。切り抜きで原本と変わる）
+    var editedRatio: Double?
 
     /// 帯に出す絵。編集してあれば編集後
     var stripPreview: Image? {
@@ -570,28 +575,36 @@ final class UploadViewModel: ObservableObject {
     /// を付ける——旅の記録の一冊になるのはこの束だけ。`reset()` でも下ろさない（同じ画面の続き）。
     /// **いつも1つの投稿にまとめる**（`groupsForSubmit`）。
     /// 写真を全部入れ替えても `trip-` が付くのは、画面が旅の流れのままなので意図どおり（2026-10-02 判断）。
-    /// 例外は投稿の入口の「旅の下書き」から来た回（`draftTrip`）だけ。一覧に戻って別の写真を選び直したら、
+    /// 例外は投稿の入口の「旅の下書き」から来た回（`tripPlan`）だけ。一覧に戻って別の写真を選び直したら、
     /// ふつうの投稿に戻す（`endDraftTrip`・2026-12-27 判断）
     ///
     /// 旅の写真からの投稿の下書きを開き直した画面も同じ（`UploadDraftStore.Draft.fromTrip`・2026-12-25）
     private(set) var fromTripImport = false
-    /// 旅の下書きから読んでいる旅（撮影日の無い写真に、写真アプリの日を入れる・`ImagePreparer.fillingTakenDate`）
-    private var draftTrip: LibraryTrip?
+    /// この投稿の旅（見直しの画面から来た回と、その下書き、控えを開き直した回・`TripPostPlan`）。読んでいる間は、撮影日の無い
+    /// 写真に写真アプリの日を入れ（`ImagePreparer.fillingTakenDate`）、決まった撮影地を入れる。送り終えたあとは、一冊とホームの札が見る。
+    /// 写真を外したり文を直したりした分は、送り始めるときに合わせる（`settleTripPlan`）
+    var tripPlan: TripPostPlan?
 
     /// 残っているのは、読めなかった・読むのをやめた旅の下書きの写真だけか（並んでいる写真も、写真選びの分も無い）
-    private var keepsOnlyTripDraft: Bool { draftTrip != nil && items.isEmpty && unreadable.isEmpty }
+    private var keepsOnlyTripDraft: Bool { tripPlan != nil && items.isEmpty && unreadable.isEmpty }
 
     /// 旅の下書きの写真が1枚も並ばなかったときの、旅と選んだ写真（選んだ順）。一覧の段が「もう一度」を出す
-    var unreadDraft: (trip: LibraryTrip, ids: [String])? {
-        guard let draftTrip, items.isEmpty, !unreadableAssets.isEmpty, canRetryUnreadable else { return nil }
-        return (draftTrip, unreadableAssets)
+    var unreadDraft: TripPostPlan? {
+        guard var plan = tripPlan, items.isEmpty, !unreadableAssets.isEmpty, canRetryUnreadable else { return nil }
+        plan.shotIds = unreadableAssets
+        // 読み直すと見直しの公開範囲を入れ直すので、この画面で本人が替えた分を写しておく（黙って「全体に公開」へ戻さない）
+        plan.published = published
+        plan.audience = audience
+        return plan
     }
 
     /// 旅の下書きをやめて、ふつうの投稿に戻す（写真が1枚も無い所から、別の写真を選んだ・別の下書きを開いた）。
     /// 旅の下書きから来た回でなければ何もしない（`fromTripImport` の注記）
-    private func endDraftTrip() {
-        guard draftTrip != nil else { return }
-        draftTrip = nil
+    func endDraftTrip() {
+        guard let plan = tripPlan else { return }
+        // 旅の束に、旅でない写真を入れない
+        if groupId == plan.groupId { groupId = nil }
+        tripPlan = nil
         fromTripImport = false
         for id in unreadableAssets { unreadableAnchors[id] = nil }
         unreadableAssets = []
@@ -653,7 +666,10 @@ final class UploadViewModel: ObservableObject {
     /// その写真を外せば（`remove`）鍵も片付くが、**外すことは勧めない**——前の保存が通っていたら、
     /// 選び直して上げると同じ写真が2枚になる。勧めるのは「もう一度投稿する」
     /// （届いていれば同じ鍵の保存が通るか、「保存済み」の 409 で投稿済みとして外れる）
-    var visibilityLocked: Bool { items.contains { staged[$0.id] != nil } }
+    var visibilityLocked: Bool { items.contains { isUnsure($0.id) } }
+
+    /// 保存を送ったが、届いたか分からない写真か。本体を置いてあっても、サーバーが保存を断った写真（`refusedSaves`）は含めない
+    private func isUnsure(_ photoId: UUID) -> Bool { staged[photoId] != nil && !refusedSaves.contains(photoId) }
 
     /// 公開範囲を変えられない理由（短い一言）。変えられるときは nil
     var visibilityLockReason: String? {
@@ -723,8 +739,11 @@ final class UploadViewModel: ObservableObject {
         items[index].copySharedFields(from: lead)
     }
 
-    /// この回の束の印。**送り始めるときに1つだけ作る**
+    /// この回の束の印。**送り始めるときに1つだけ作る**（旅の見直しから来た回は先に決まっている・`joinTripBook`）
     private(set) var groupId: String?
+
+    /// 旅の一冊の束に入れる（同じ旅を前に載せていれば、その束・`TripDraftShelf.groupToContinue`）
+    func joinTripBook(_ id: String) { groupId = id }
     /// 何回目の選択か。選び直した後に、前の読み込みの結果を混ぜないための目印
     private var pickGeneration = 0
 
@@ -980,6 +999,9 @@ final class UploadViewModel: ObservableObject {
     private var isSettingSelectionQuietly = false
     /// 本体まで置けて、保存がまだ通っていない写真（`UploadService.stage` の注記）
     private let staged = StagedUploads()
+    /// 本体は置いたが、サーバーが写真の行を書く前に保存を断った写真（言葉の判定・アルバムが無い）。投稿されていないと
+    /// 分かっているので、公開範囲・編集・下書きの錠を掛けない。置いた本体はやり直しで使い回す
+    private var refusedSaves: Set<UUID> = []
     /// 控えた鍵を置いたときの編集と、置いた絵の代表色と寸法（`UploadEditRules.reusesStaged`）。
     /// 鍵と同じ時に書き、同じ時に消す。やり直しは書き出し直さないので、代表色と寸法はここから採る
     private var stagedEdits: [UUID: (recipe: PhotoRecipe, dominantColor: String?, size: JPEGSize?)] = [:]
@@ -1065,8 +1087,10 @@ final class UploadViewModel: ObservableObject {
         input.place = item.location
         // 結んだ観光スポット: 本人が候補から選んだもの、なければ自動で結ぶ札がオンのもの
         var spotId: String?
+        var spotCoords: Photo.Coords?
         if let picked = item.pickedSpot {
             input.spotName = picked.name
+            spotCoords = picked.coords
             spotId = picked.spotId
         } else if let row = autoSpotRow(for: item), row.on {
             input.spotName = row.name
@@ -1075,7 +1099,10 @@ final class UploadViewModel: ObservableObject {
         if let spotId, let spot = spotIndexForSubmit.first(where: { $0.spotId == spotId }) {
             input.spotSeasons = spot.seasonKinds?.value ?? spot.seasonalGuide?.value.map(\.season) ?? []
             input.spotTimes = spot.timeKinds?.value ?? spot.timeOfDayGuide?.value.map(\.time) ?? []
+            spotCoords = spotCoords ?? spot.coords
         }
+        // 題に名前の出る場所の季節にする: 結んだ観光スポット、選んだ地名、写真の位置の順
+        input.latitude = (spotCoords ?? item.pickedCoords ?? item.prepared.coords)?.lat
         input.takenOn = item.prepared.takenOn
         input.takenHour = PostSuggest.hour(fromExif: item.prepared.exif?.dateTimeOriginal)
         input.labels = postSuggestLabels[item.id]?.labels ?? []
@@ -1296,7 +1323,7 @@ final class UploadViewModel: ObservableObject {
 
     /// 開き直した写真のうち、届いたか分からないもの（閉じると下書きから外れる・閉じる確認で言う）
     var hasUnsureDraftPhotos: Bool {
-        items.contains { draftKeys[$0.id] != nil && staged[$0.id] != nil }
+        items.contains { draftKeys[$0.id] != nil && isUnsure($0.id) }
     }
 
     /// 「別の下書きとして保存」（下書きから開いて閉じるとき・2026-10-29・#400）。**開いていた下書きは
@@ -1408,12 +1435,13 @@ final class UploadViewModel: ObservableObject {
                 recipe: photo.recipe.isIdentity ? nil : photo.recipe,
                 key: keys[photo.id],
                 // 届いたか分からない写真は控えでも「送り始めた」のまま（開き直しても戻さない）
-                inFlight: staged[photo.id] != nil ? true : nil,
+                inFlight: isUnsure(photo.id) ? true : nil,
                 // 自動の枠には本人の下書きでの印も書く（続きから送ったとき、本人の下書きからも外す）
                 savedKey: keys.isEmpty ? nil : draftKeys[photo.id],
                 // 撮影スポットの切り替え（本人が決めた分だけ・どの撮影スポットについてか）。#425
                 spotAutoOff: autoSpotDecisions[photo.id]?.off,
-                spotAutoSpotId: autoSpotDecisions[photo.id]?.spotId))
+                spotAutoSpotId: autoSpotDecisions[photo.id]?.spotId,
+                libraryId: tripPlan == nil ? nil : photo.libraryId))
         }
     }
 
@@ -1429,7 +1457,7 @@ final class UploadViewModel: ObservableObject {
                                                          latitude: $0.coords?.lat, longitude: $0.coords?.lng) },
             // 🔴 **付け終えていたら・載せた1枚が届いたか分からないなら残さない**——開き直して
             // やり直すと別の写真に付き、元の作者に通知が2回届く
-            inspired: inspiredCarrier.keepsInDraft(unsure: Set(items.map(\.id).filter { staged[$0] != nil }))
+            inspired: inspiredCarrier.keepsInDraft(unsure: Set(items.map(\.id).filter { isUnsure($0) }))
                 ? inspired : nil)
         // 束の印（途中まで送った束を続きから送ると、同じ投稿に入る・`UploadGrouping.groupIdForSubmit`）
         fields.groupId = groupId
@@ -1437,6 +1465,7 @@ final class UploadViewModel: ObservableObject {
         fields.writesPerPhoto = UploadSharedFields.draftMark(grouping: groupsAsOnePost, count: items.count,
                                                              shares: sharesFields, perPhoto: writesPerPhoto)
         fields.fromTrip = fromTripImport ? true : nil
+        fields.trip = tripPlan.map { UploadDraftStore.Draft.Trip($0, holding: items.compactMap(\.libraryId) + unreadableLibraryIds) }
         if !companions.isEmpty {
             fields.companions = companions.map { .init(id: $0.id, name: $0.name, username: $0.username) }
         }
@@ -1680,6 +1709,7 @@ final class UploadViewModel: ObservableObject {
             let place = (continues ? saved.savedKey : saved.key).flatMap { places[$0] }
             if let hint = place?.hint { prepared.placeHint = hint }
             var photo = PendingPhoto(prepared: prepared)
+            photo.libraryId = saved.libraryId
             if prepared.coords == nil {
                 savedPlaces[photo.id] = place?.places
                 if place?.askedAI == true { savedAskedAI.insert(photo.id) }
@@ -1728,6 +1758,8 @@ final class UploadViewModel: ObservableObject {
         selectedAlbumId = draft.selectedAlbumId ?? presetAlbum?.id
         // 旅の写真からの投稿は旅の束のまま（2026-12-25。前の版の下書きは、途中まで送った束の印で見分ける）
         if draft.fromTrip == true || UploadGrouping.isTripGroup(draft.groupId) { fromTripImport = true }
+        // どの旅のどの写真かも戻す（送り終えたら一冊が開き、ホームの札が下りる・2026-12-29）
+        tripPlan = draft.trip?.plan(published: published, audience: audience, groupId: draft.groupId)
         groupsAsOnePost = draft.groupsAsOnePost
         // 写真ごとに書いた下書き: 1組に畳まない（畳むと書いた値が見えず、送るときに先頭の値で上書きされる・案 B3）
         // 🔴 **保存したときの印を先に見る**（2026-12-25）。2枚目の撮影地だけ空にした・1枚目だけに題を書いた下書きは、
@@ -1807,7 +1839,7 @@ final class UploadViewModel: ObservableObject {
     /// 以前は次に「続ける」したときまで残っていて、文言とずれていた
     func dropUnsureDraftPhotos() {
         guard let drafts, let draftOwner else { return }
-        for (id, key) in draftKeys where staged[id] != nil {
+        for (id, key) in draftKeys where isUnsure(id) {
             drafts.removeItem(key: key, for: draftOwner)
             draftKeys[id] = nil
         }
@@ -1826,6 +1858,16 @@ final class UploadViewModel: ObservableObject {
             journalStore?.clearInspired(for: draftOwner)
             autoDrafts?.clearInspired(for: draftOwner)
         }
+    }
+
+    /// 旅の束から1枚上がった。端末に残した写し（送信の控え、書きかけ、開いていた下書き）にも書く
+    private func noteTripPosted() {
+        guard let plan = tripPlan, !plan.hasPosted else { return }
+        tripPlan?.hasPosted = true
+        guard let draftOwner else { return }
+        journalStore?.markTripPosted(for: draftOwner)
+        if !autoKeys.isEmpty { autoDrafts?.markTripPosted(for: draftOwner) }
+        if !draftKeys.isEmpty { drafts?.markTripPosted(for: draftOwner) }
     }
 
     private func markDraft(_ photoId: UUID, _ mark: DraftMark) {
@@ -1982,7 +2024,7 @@ final class UploadViewModel: ObservableObject {
 
     /// この写真の編集画面を開けない理由。開けるなら nil（`UploadEditRules.canEdit`）
     func editLockReason(for photoId: UUID) -> String? {
-        UploadEditRules.canEdit(isStaged: staged[photoId] != nil, isWorking: isWorking)
+        UploadEditRules.canEdit(isStaged: isUnsure(photoId), isWorking: isWorking)
             ? nil : UploadEditRules.editLockMessage
     }
 
@@ -1996,9 +2038,13 @@ final class UploadViewModel: ObservableObject {
         guard editLockReason(for: photoId) == nil,
               let index = items.firstIndex(where: { $0.id == photoId }) else { return false }
         let next = recipe.sanitized
-        guard items[index].recipe != next else { return true }
+        let before = items[index].recipe
+        guard before != next else { return true }
         items[index].recipe = next
+        // 自分のフィルムに残した控えだけが変わった。見た目は同じなので描き直さない
+        guard before.withoutSavedDials != next.withoutSavedDials else { return true }
         items[index].editedPreview = nil
+        items[index].editedRatio = nil
         stripRenders[photoId]?.cancel()
         stripRenders[photoId] = nil
         // 無編集に戻した写真は元の `preview` を出す（描かない）
@@ -2014,8 +2060,11 @@ final class UploadViewModel: ObservableObject {
             guard !Task.isCancelled, let self,
                   let i = self.items.firstIndex(where: { $0.id == photoId }),
                   // 描いている間に編集し直されたら、この絵は捨てる
-                  self.items[i].recipe == next else { return }
-            self.items[i].editedPreview = image.map { Image(uiImage: $0) }
+                  self.items[i].recipe.withoutSavedDials == next.withoutSavedDials else { return }
+            var item = self.items[i]
+            item.editedPreview = image.map { Image(uiImage: $0) }
+            item.editedRatio = image.flatMap { TripPostCenter.EditedShot.ratio(of: $0.size) }
+            self.items[i] = item
             self.stripRenders[photoId] = nil
         }
         return true
@@ -2297,6 +2346,12 @@ final class UploadViewModel: ObservableObject {
         commitPendingRemoval()
         // 写真の一覧の分を読んでいる途中なら、残りを「読み込んでいない」に回す（黙って減らさない）
         let interrupted = setAsidePendingAssets()
+        // 下書きや控えから戻した写真は、写真選びに印が付かない（`restoreDraft`）。同じ写真を選んだら、もう並んでいる
+        // 写真の印にする（前は新しい写真に見えて、同じ写真が2枚並んだまま投稿できた）
+        for index in items.indices where items[index].pickerItem == nil {
+            guard let id = items[index].libraryId, let same = picked.first(where: { $0.itemIdentifier == id }) else { continue }
+            items[index].pickerItem = same
+        }
         // **選び直しは差分で。** 外した分だけ落とし、足した分だけ読む。
         // 以前は丸ごと入れ替えていて、「追加」を押すと打った題やカメラで撮った
         // 分まで消えていた（2026-09-26 のレビュー）
@@ -2413,6 +2468,13 @@ final class UploadViewModel: ObservableObject {
             errorMessage = items.isEmpty
                 ? L("写真を読み込めませんでした", "Couldn't load the photos")
                 : L("\(failed)枚は読み込めませんでした", "\(failed) photo(s) couldn't be loaded")
+            // 1枚も並んでいなければ写真を選ぶ段のまま。選択に残すと、同じ写真を選び直しても「新しく選んだ写真なし」で
+            // 何も読まれない（読み込みをやめた回と同じ扱い・`stopLoading`）
+            if items.isEmpty {
+                for id in unreadable.compactMap(\.itemIdentifier) { unreadableAnchors[id] = nil }
+                unreadable = []
+                setSelectionQuietly([])
+            }
         } else if !unreadableAssets.isEmpty {
             // 写真の一覧の分がまだ残っている（上の `errorMessage = nil` で消えた知らせを言い直す）
             errorMessage = UploadSubmitBar.notLoadedMessage(unreadableAssets.count)
@@ -2481,7 +2543,11 @@ final class UploadViewModel: ObservableObject {
         var done: Int
         let total: Int
     }
-    @Published private(set) var loadProgress: LoadProgress?
+    @Published private(set) var loadProgress: LoadProgress? {
+        didSet { if let loadProgress, loadProgress != oldValue { onLoadProgress?(loadProgress) } }
+    }
+    /// 読み込みの進みを、投稿の画面の外の係（旅の見直しからそのまま送る `TripPoster`）へ知らせる口
+    var onLoadProgress: ((LoadProgress) -> Void)?
     /// 読んでいる写真を iCloud から落としている（端末に元の画像が無い・「iPhone のストレージを最適化」）。
     /// 遅い理由を帯の1行で言う（2026-12-01・owner「選べるけど投稿できないときある」）
     @Published private(set) var loadingFromCloud = false
@@ -2519,7 +2585,7 @@ final class UploadViewModel: ObservableObject {
             unreadable = []
             // 旅の下書きは選んだ写真を残し、一覧の段の「もう一度」で読み直せるようにする（`unreadDraft`・2026-12-27）。
             // 別の写真を選べば `endDraftTrip` が忘れるので、選び直しの邪魔はしない
-            unreadableAssets = draftTrip == nil ? [] : unreadableAssets + pendingAssets
+            unreadableAssets = tripPlan == nil ? [] : unreadableAssets + pendingAssets
             unreadableAnchors = [:]
             pendingAssets = []
             setSelectionQuietly([])
@@ -2568,20 +2634,24 @@ final class UploadViewModel: ObservableObject {
     /// - Returns: 最後まで読んだか。受けなかった（読み込み中・送っている）回と、途中でやめた・選び直された回は false
     ///   （画面は true のときだけ一覧の「選択」の印を下ろす。やめた回は印を残して選び直しやすくする）
     @discardableResult
-    func loadLibraryAssets(_ ids: [String], retrying: Bool = false, trip: LibraryTrip? = nil) async -> Bool {
+    func loadLibraryAssets(_ ids: [String], retrying: Bool = false, plan: TripPostPlan? = nil) async -> Bool {
         guard !ids.isEmpty, !isWorking, !isLoadingPicked else { return false }
         let room = max(0, Self.maxSelection - items.count)
         // もう並んでいる写真は読まない（同じ写真を2枚入れない）
-        let present = Set(items.compactMap { $0.pickerItem?.itemIdentifier })
+        let present = Set(items.compactMap(\.libraryId))
         let wanted = Array(ids.filter { !present.contains($0) }.prefix(room))
         guard !wanted.isEmpty else { return false }
         // 旅の下書きから来た回は、読む前に「旅の写真から」の投稿にする（1枚目が並んだ瞬間から、まとめて投稿の形で出す）。
         // 旅の下書きの写真を全部外した・1枚も読めなかったあと、一覧から選び直した回は、ふつうの投稿に戻す
         if items.isEmpty, !retrying {
             endDraftTrip()
-            if let trip {
-                draftTrip = trip
+            // 🔴 束の印と公開範囲も**読む前に**入れる（2026-12-29）。1枚目が並べば公開範囲の行は押せるので、読み終えてから
+            // 入れると、その間に「非公開」へ替えた人の投稿が、黙って全体に公開へ戻っていた
+            if let plan {
+                tripPlan = plan
                 fromTripImport = true
+                groupId = plan.groupId
+                chooseVisibility(published: plan.published, audience: plan.audience)
             }
         }
         pickGeneration += 1
@@ -2655,15 +2725,9 @@ final class UploadViewModel: ObservableObject {
             case .success(let (made, source)):
                 pendingAssets.removeAll { $0 == id }
                 loadProgress?.done += 1
-                let prepared: ImagePreparer.Prepared
-                if let trip = draftTrip, let shot = trip.shots.first(where: { $0.id == id }) {
-                    prepared = ImagePreparer.fillingTakenDate(made, takenAt: shot.date, timeZone: trip.timeZone)
-                } else {
-                    prepared = made
-                }
                 // 「追加」で OS の写真選びを開いたときに印が付くよう、選択にも入れる（読み直しは走らせない）
                 let mark = PhotosPickerItem(itemIdentifier: id)
-                append(prepared, pickerItem: mark, editSource: source, anchor: unreadableAnchors.removeValue(forKey: id))
+                append(made, pickerItem: mark, editSource: source, anchor: unreadableAnchors.removeValue(forKey: id))
                 setSelectionQuietly(pickerItems.filter { $0.itemIdentifier != id } + [mark])
             case .failure:
                 fail(id)
@@ -2680,11 +2744,18 @@ final class UploadViewModel: ObservableObject {
     /// 1枚を待ち行列に足し、撮影地を引き始める。試験から呼ぶので private にしない
     ///
     /// `anchor`: 読み直した写真の場所（`UnreadableOrder`）。あれば、選んだ順の場所へ差し込む（無ければ一番後ろ）
-    func append(_ prepared: ImagePreparer.Prepared, pickerItem: PhotosPickerItem? = nil, editSource: URL? = nil,
+    ///
+    /// 🔴 **旅の決まり（家の近くなら位置を外す・撮影日を補う）はここだけで掛ける**（`TripPostPlan.settled`）。
+    /// 前は写真の一覧の読み込みでだけ掛けていて、「追加」から選び直した同じ写真に家の位置が付いた
+    func append(_ made: ImagePreparer.Prepared, pickerItem: PhotosPickerItem? = nil, editSource: URL? = nil,
                 anchor: UnreadableOrder.Anchor? = nil) {
+        let prepared = pickerItem?.itemIdentifier.flatMap { tripPlan?.settled(made, id: $0) } ?? made
         var photo = PendingPhoto(prepared: prepared)
         photo.pickerItem = pickerItem
+        photo.libraryId = pickerItem?.itemIdentifier
         photo.editSource = editSource
+        // 旅の見直しで決まった撮影地を先に入れる（入っていれば、下で地名を引き直さない）
+        if let id = photo.libraryId, let place = tripPlan?.places[id] { photo.take(place) }
         // 帯のサムネは**画面の処理の外で小さく作る**（`StripThumb`）。届くまでは地の色
         startStripThumb(for: photo.id, prepared: prepared)
         if let anchor {
@@ -2861,7 +2932,9 @@ final class UploadViewModel: ObservableObject {
             // アプリが終了した回は、まだ投稿されていない写真と題・撮影地が「届いたか分からない」扱いで控えから外れた
             // (`restorable`・`interruptedNotice`)。保存(`/upload/save`)を送るのは PUT の終わりを待つ側(アプリ内)だけなので、
             // PUT 中に落ちたなら投稿は確実にされていない。印は `upload()` の中、`staged` を立てた直後に付ける
-            // (自動の書きかけの `inFlight: staged[…] != nil` と同じ基準)
+            // (自動の書きかけの `inFlight`（`isUnsure`）と同じ基準)
+            /// 前の回の保存が届いたか分からないまま。今回断られても、前の回で投稿されているかもしれない
+            let wasUnsure = isUnsure(item.id)
             do {
                 let outcome = try await upload(item, exported: exported[item.id])
                 if !outcome.songAttached { songFailures += 1 }
@@ -2885,15 +2958,18 @@ final class UploadViewModel: ObservableObject {
                 donePlaces.append(item.location)
                 // 一緒に行った人を付ける（送れなくても投稿は止めない。持ち主は写真の詳細の「付け直す」から直せる）
                 await attachCompanions(photoId: outcome.photoId)
+                noteTripPosted()
                 // 上がった1枚はすぐ下書きから外す（束の終わりまで待たない）
                 markDraft(item.id, .posted)
             } catch {
-                // 届いていないと分かった（本体を置いていない）ときだけ印を下ろす。置いたが保存が通ったか
-                // 分からない（`staged`）写真は立てたまま——開き直しても戻さない
-                if staged[item.id] == nil { markDraft(item.id, .notDelivered) }
-                // 元の写真は、**確実に届いていない**ときだけ次の写真に引き継ぐ（鍵・PUT の失敗・アルバムが無い）。
-                // 届いたか分からない（`staged` が残る）間はこの写真に載せたまま——やり直しもこの写真に載せる
-                if staged[item.id] == nil || error is AlbumGone { inspiredCarrier.notDelivered(item.id) }
+                // 保存を断られた（サーバーは写真の行を書く前に見る・`upload.ts` の `savePhoto`）なら、投稿されていない
+                if !wasUnsure, error is AlbumGone || APIError.isContentRejected(error) { refusedSaves.insert(item.id) }
+                // 届いていないと分かった（本体を置いていない・保存を断られた）ときだけ印を下ろす。置いたが保存が通ったか
+                // 分からない（`isUnsure`）写真は立てたまま——開き直しても戻さない
+                if !isUnsure(item.id) { markDraft(item.id, .notDelivered) }
+                // 元の写真は、**確実に届いていない**ときだけ次の写真に引き継ぐ（鍵・PUT の失敗・保存を断られた）。
+                // 届いたか分からない（`isUnsure`）間はこの写真に載せたまま——やり直しもこの写真に載せる
+                if !isUnsure(item.id) || error is AlbumGone { inspiredCarrier.notDelivered(item.id) }
                 // 🔴 **アルバムが無くなっていたら、そこで止めて行き先から外す。** 保存の 404 は
                 // 会員でないとき（`upload.ts` の `isAlbumMember`）だけで、持ち主がアルバムを
                 // 消すと会員の印も消える。残すと残りも同じ理由で全部落ち、押し直しても直らない
@@ -3112,6 +3188,8 @@ final class UploadViewModel: ObservableObject {
         if let already = staged[item.id],
            UploadEditRules.reusesStaged(stagedWith: stagedEdits[item.id]?.recipe, current: item.recipe) {
             placed = already
+            // 断られた写真の保存をもう一度送る。ここからはまた、届いたか分からない
+            if refusedSaves.remove(item.id) != nil { markDraft(item.id, .sending) }
             if let edit = stagedEdits[item.id] { draft.dominantColor = edit.dominantColor }
         } else {
             discardStaged(item.id)
@@ -3122,9 +3200,10 @@ final class UploadViewModel: ObservableObject {
             draft.dominantColor = toSend.dominantColor
             placed = try await uploads.stagePhoto(toSend)
             staged[item.id] = placed
+            refusedSaves.remove(item.id)
             stagedEdits[item.id] = (item.recipe, toSend.dominantColor, JPEGSize(jpeg: toSend.data))
             // 本体を置いた。ここから先は保存が通ったか分からない——開き直した下書きの写真なら「送り始めた」印
-            // (落ちても、開き直したときに二重に上げない)。やり直しで `staged` が残っている回(上の分岐)は印が付いたまま
+            // (落ちても、開き直したときに二重に上げない)。やり直しで `staged` が残っている回(上の分岐)は印が付いたまま（保存を断られた写真だけ付け直す）
             markDraft(item.id, .sending)
         }
         // 🔴 **保存の直前に、いまの行から下書きを作り直す**（2026-10-03）。下書きは送り始めに
@@ -3252,7 +3331,7 @@ final class UploadViewModel: ObservableObject {
     /// didSet を通しても、今は読めなかった写真を読み直さない（`unreadable`）が、
     /// 送信の後始末で走らせる理由も無い（一部だけ上がった回の「残りは投稿できて
     /// いません」を、読み込みの知らせで消しかけた経緯がある）。
-    /// **使うのは、送信の後始末と、1枚も読めていないうちに読み込みをやめたとき（`stopLoading`）と、読めなかった写真を外すとき
+    /// **使うのは、送信の後始末と、1枚も読めていないうちに読み込みをやめた・読めずに終わったとき（`stopLoading`・`loadPicked`）と、読めなかった写真を外すとき
     /// （`dropUnreadable`）と、写真の一覧から読み終えた写真に印を付けるとき（`readLibraryAssets`・2026-12-21）と、
     /// 帯の × で外すとき（`removeUndoably`、写真の一覧の分を読んでいる間の `remove`）だけ。**
     /// どれも写真選びの分の読み込みは走っていない（送信中は選び直せない。やめたときは先に止めている。

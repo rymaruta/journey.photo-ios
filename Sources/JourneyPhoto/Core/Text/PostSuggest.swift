@@ -31,6 +31,8 @@ enum PostSuggest {
         var takenOn: String?
         /// 撮った時（0〜23。EXIF の時刻が読めたときだけ）
         var takenHour: Int?
+        /// 撮った場所の緯度（南半球の季節を逆にするためだけに使う。AI には渡さない）
+        var latitude: Double?
         /// 写真に写っているもの（Vision の分類の識別子。英語の小文字）
         var labels: [String] = []
 
@@ -94,19 +96,19 @@ enum PostSuggest {
         if !seasons.isEmpty { lines.append("観光スポットの見頃の季節: \(seasons.joined(separator: "、"))") }
         let times = input.spotTimes.compactMap(SpotBodyText.timeLabel)
         if !times.isEmpty { lines.append("撮影に向く時間帯: \(times.joined(separator: "、"))") }
-        if let when = takenText(on: input.takenOn, hour: input.takenHour) { lines.append("撮った日: \(when)") }
+        if let when = takenText(on: input.takenOn, hour: input.takenHour, latitude: input.latitude) { lines.append("撮った日: \(when)") }
         if !input.labels.isEmpty { lines.append("写っているもの（画像の分類、英語）: \(input.labels.joined(separator: ", "))") }
         lines.append("タグの選択肢: \(TagChoices.all.joined(separator: "、"))")
         return lines.joined(separator: "\n")
     }
 
     /// 「2026年11月3日 16時ごろ（秋、夕方）」。日が読めなければ nil
-    static func takenText(on day: String?, hour: Int?) -> String? {
+    static func takenText(on day: String?, hour: Int?, latitude: Double? = nil) -> String? {
         guard let day, day.count >= 10 else { return nil }
         let parts = day.prefix(10).split(separator: "-").compactMap { Int($0) }
         guard parts.count == 3, (1...12).contains(parts[1]), (1...31).contains(parts[2]) else { return nil }
         var text = "\(parts[0])年\(parts[1])月\(parts[2])日"
-        var notes = [SpotBodyText.seasonLabel(SpotBodyText.season(ofMonth: parts[1])) ?? ""]
+        var notes = [SpotBodyText.seasonLabel(SpotBodyText.season(ofMonth: parts[1], latitude: latitude)) ?? ""]
         if let hour, (0...23).contains(hour) {
             text += " \(hour)時ごろ"
             notes.append(partOfDay(hour))
@@ -241,10 +243,11 @@ enum PostSuggest {
         return front + TagChoices.all.filter { !front.contains($0) }
     }
 
-    /// 候補を作り直す鍵（写真ごと）。撮影地・観光スポットが変わったら作り直す
+    /// 候補を作り直す鍵（写真ごと）。撮影地・観光スポット・季節の向き（南半球か）が変わったら作り直す
     static func key(_ input: Input) -> String {
         [input.place.trimmed, input.spotName ?? "", input.takenOn ?? "", input.takenHour.map(String.init) ?? "",
-         input.spotSeasons.joined(separator: ","), input.spotTimes.joined(separator: ",")]
+         input.spotSeasons.joined(separator: ","), input.spotTimes.joined(separator: ","),
+         (input.latitude ?? 0) < 0 ? "south" : ""]
             .joined(separator: "|")
     }
 

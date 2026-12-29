@@ -14070,7 +14070,7 @@ final class ScreenshotTests: JPUITestCase {
 
     /// **①旅の下書き・②「1年前」**（2026-11-12 札 #543、2026-12-11 案3 で払う画面を場所ごとの見直しに替えた）。
     /// 見本の旅（`-JPPreviewDevelop`・同梱の絵）で、ホームの「旅の下書き」の札 → 場所ごとの見直し（はじめ・1枚外した後）、
-    /// ストーリーの列の「1年前」の輪 → 閲覧、の順に撮る。最後に「あとで」で札が畳まれるのを見る。見本で必ず出るので、**出なければ落とす**。
+    /// ストーリーの列の「1年前」の輪 → 閲覧、の順に撮る。最後に × で札が下りるのを見る。見本で必ず出るので、**出なければ落とす**。
     /// 旅の下書きの控えは、見本の起動ごとに空から始まる（`DevelopProgressStore.forHome`）
     func testCapturesDevelopAndYearAgo() {
         let app = launchTrunk(["-JPPreviewDevelop", "YES", "-JPPreviewLayoutProbe", "YES"])
@@ -14118,15 +14118,15 @@ final class ScreenshotTests: JPUITestCase {
             shoot(app, "120k-旅の下書き（1年前から）")
             app.buttons["tripDraft.close"].firstMatch.tap()
         }
-        // 「あとで」で札が畳まれる（3日後にもう一度出る）
+        // × で札が下りる
         app.terminate()
         let again = launchTrunk(["-JPPreviewDevelop", "YES"])
-        let later = again.buttons["home.tripDraft.later"].firstMatch
-        guard expect(later.waitForExistence(timeout: 25) && later.isHittable, "旅の下書きの「あとで」", again) else { return }
-        later.tap()
-        XCTAssertTrue(again.buttons["home.develop"].firstMatch.waitForNonExistence(timeout: 5), "「あとで」を押しても札が残る")
+        let dismiss = again.buttons["home.tripDraft.close"].firstMatch
+        guard expect(dismiss.waitForExistence(timeout: 25) && dismiss.isHittable, "旅の下書きの ×", again) else { return }
+        dismiss.tap()
+        XCTAssertTrue(again.buttons["home.develop"].firstMatch.waitForNonExistence(timeout: 5), "× を押しても札が残る")
         Thread.sleep(forTimeInterval: 1)
-        shoot(again, "120j-ホーム（「あとで」の後）")
+        shoot(again, "120j-ホーム（札を閉じた後）")
     }
 
     /// **今日撮った写真の札**（2026-12-21・板 41b・`TodayDraft`）。見本（`-JPPreviewDevelopToday`・家の近くで今日6枚、
@@ -14150,10 +14150,9 @@ final class ScreenshotTests: JPUITestCase {
         waitUntilStill(post)
         shoot(app, "121b-今日の写真（場所ごとの見直し）")
         app.buttons["tripDraft.close"].firstMatch.tap()
-        // 板 43f: 今日の札の「あとで」は「ストーリーにする」に替わった（ボタンの数は同じ）
+        // 板 43f: 主ボタンの隣は「ストーリーにする」
         let story = app.buttons["home.todayDraft.story"].firstMatch
         guard expect(story.waitForExistence(timeout: 10) && story.isHittable, "今日の札の「ストーリーにする」", app) else { return }
-        XCTAssertFalse(app.buttons["home.tripDraft.later"].exists, "今日の札に「あとで」が残っている")
         XCTAssertGreaterThanOrEqual(story.frame.height, 44, "「ストーリーにする」が 44pt 未満")
         story.tap()
         // 束が2つ以上ならメニュー（最後の行が「今日の写真ぜんぶ」）。1つならすぐ作る画面が開く
@@ -15411,10 +15410,9 @@ final class ScreenshotTests: JPUITestCase {
         }
     }
 
-    /// **写真の編集（AX5）**（追加の点検 4）。画面まるごとの上限を外し、上のバー・下のタブ・横の帯・写真の上の字だけに残した
-    /// （`PhotoEditView.typeLimit`）。いちばん大きい文字でも、キャンセル・完了・タブが画面の中で押せて、写真の欄が潰れないか。
-    /// 見本の1枚を選んだ投稿画面から開く。出なければ撮らずに抜ける
-    func testCapturesPhotoEditLargestText() {
+    /// 見本の1枚を選んだ投稿画面から、写真の編集を開く。投稿の画面まで届かなければ nil（撮らずに抜ける）、
+    /// 押しても編集の画面が出なければ落とす。最初の見本（おまかせ）が決まるまで待つ
+    private func openPhotoEdit(_ extra: [String]) -> XCUIApplication? {
         let app = XCUIApplication.jp()
         app.launchArguments += ["-legal.consent.version", "0"]
         app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
@@ -15422,82 +15420,191 @@ final class ScreenshotTests: JPUITestCase {
         app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
         app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
         app.launchArguments += ["-JPPreviewUploadSample", "YES"]
-        app.launchArguments += Self.largestText
+        app.launchArguments += extra
         app.launch()
-        defer { app.terminate() }
         agreeToTerms(app)
         let tabBar = app.tabBars.firstMatch
-        guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 2 else { return }
+        guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 2 else { return nil }
         tabBar.buttons.element(boundBy: 2).tap()
-        // 2026-11-18（案 B1）: 下の「投稿」で写真の一覧が開き、見本の1枚（`-JPPreviewUploadSample`）はそのまま欄の段に入る
-        // （前の選ぶシートの「写真を投稿」を押す手は無くなった）
-        // 2026-11-16（A11）: 帯の下の「色を編集」は無くした。写真の札（`upload.thumb.0`）から開く
+        // 2026-11-18（案 B1）: 下の「投稿」で写真の一覧が開き、見本の1枚（`-JPPreviewUploadSample`）はそのまま欄の段に入る。
+        // 2026-11-16（A11）: 写真の札（`upload.thumb.0`）から開く
         let editButton = app.buttons["upload.thumb.0"].firstMatch
-        guard editButton.waitForExistence(timeout: 20) else { return }
+        guard editButton.waitForExistence(timeout: 20) else { return nil }
         scrollTo(editButton, in: app)
-        guard editButton.isHittable else { return }
+        guard editButton.isHittable else { return nil }
         let before = "frame=\(editButton.frame) enabled=\(editButton.isEnabled) hittable=\(editButton.isHittable)"
         editButton.tap()
-        let done = app.buttons["photoEdit.done"].firstMatch
-        guard done.waitForExistence(timeout: 10) else {
+        guard app.buttons["photoEdit.done"].firstMatch.waitForExistence(timeout: 10) else {
             // run 1289 で開かなかった（run 1278 では開いた）。何が出ていたかを残す（推定で直さない）
-            shoot(app, "45w-大きい文字 AX5（写真を編集を押した後・開かなかった）")
+            shoot(app, "45w-写真の編集（押した後・開かなかった）")
             let after = editButton.exists ? "frame=\(editButton.frame) enabled=\(editButton.isEnabled)" : "none"
             let line = "measured photoEditOpenMiss before=\(before) after=\(after) sheets=\(app.sheets.count) alerts=\(app.alerts.count)"
             print(line)
             XCTContext.runActivity(named: line) { _ in }
-            return XCTFail("写真を編集を押しても編集の画面が開かない（\(before)）")
+            XCTFail("写真を編集を押しても編集の画面が開かない（\(before)）")
+            return nil
         }
-        Thread.sleep(forTimeInterval: 2)
-        shoot(app, "45x-大きい文字 AX5（写真の編集・フィルム）")
-        let window = app.windows.firstMatch.frame
-        let photo = app.descendants(matching: .any)["photoEdit.photo"].firstMatch
-        var parts = ["window=\(window)", "photo=\(photo.exists ? "\(photo.frame)" : "none")"]
-        for id in ["photoEdit.cancel", "photoEdit.save", "photoEdit.done", "photoEdit.original"] {
-            // 「元の写真」はボタンではない（押さえる間だけの操作・`DragGesture`）ので、種類を問わず探す（run 1278）
-            let b = app.descendants(matching: .any).matching(identifier: id).firstMatch
-            parts.append("\(id)=\(b.exists ? "\(b.frame) hittable=\(b.isHittable)" : "none")")
-            XCTAssertTrue(b.exists && b.isHittable && window.contains(b.frame), "AX5 の写真の編集で \(id) が画面の中で押せない（\(b.frame)）")
+        _ = waitForPredicate(editPart(app, "photoEdit.film.auto"), "isEnabled == true", timeout: 15)
+        return app
+    }
+
+    /// 編集の画面の部品（種類を問わず、目印で探す。「元の写真」とつまみの行はボタンではない）
+    private func editPart(_ app: XCUIApplication, _ id: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: id).firstMatch
+    }
+
+    /// 編集の画面で、いつも出ている物が枠（`area`）の中にあり、押せる
+    private func checkPhotoEditBars(_ app: XCUIApplication, in area: CGRect, _ state: String) {
+        let ids = ["photoEdit.cancel", "photoEdit.save", "photoEdit.done", "photoEdit.original",
+                   "photoEdit.mode.simple", "photoEdit.mode.detailed", "photoEdit.tab.film", "photoEdit.tab.adjust", "photoEdit.tab.crop"]
+        var parts = ["photo=\(editPart(app, "photoEdit.photo").frame)"]
+        for id in ids {
+            let part = editPart(app, id)
+            parts.append("\(id)=\(part.exists ? "\(part.frame)" : "none")")
+            XCTAssertTrue(part.exists && part.isHittable && area.insetBy(dx: -0.5, dy: -0.5).contains(part.frame),
+                          "\(state)の写真の編集で \(id) が画面の中で押せない（\(part.frame)）")
+            XCTAssertGreaterThanOrEqual(part.frame.height, 43.5, "\(state): \(id) の当たりが低い")
         }
-        let line = "measured photoEditAX5 " + parts.joined(separator: " ")
+        let line = "measured photoEditBars \(state) area=\(area) " + parts.joined(separator: " ")
         print(line)
         XCTContext.runActivity(named: line) { _ in }
+    }
+
+    /// **写真の編集の「かんたん」と「くわしく」**（2026-12-29）。どちらの形でも、どの札でも写真の大きさが変わらず、
+    /// 縦に並べたつまみは横の指で動き、縦の指では列が流れるだけ。最後にトーンカーブと色ごとの板、切り抜きまで撮る
+    func testCapturesPhotoEditModes() {
+        guard let app = openPhotoEdit(["-journey-photo-edit-mode", "simple"]) else { return }
+        defer { app.terminate() }
+        let window = app.windows.firstMatch.frame
+        let photo = editPart(app, "photoEdit.photo")
+        checkPhotoEditBars(app, in: window, "かんたん")
+        shoot(app, "45a-写真の編集（かんたん・おすすめ）")
+        let size = photo.frame
+        // 組を替えて、フィルムを選ぶ
+        let sea = editPart(app, "photoEdit.group.sea")
+        if XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: sea)],
+                            timeout: 5) == .completed {
+            sea.tap()
+            let lagoon = editPart(app, "photoEdit.film.lagoon")
+            XCTAssertTrue(lagoon.waitForExistence(timeout: 5), "「海と空」の見本が出ない")
+            lagoon.tap()
+            XCTAssertTrue(editPart(app, "photoEdit.strength").waitForExistence(timeout: 5), "フィルムを選んでも強さが出ない")
+            shoot(app, "45b-写真の編集（かんたん・海と空）")
+        } else {
+            XCTFail("「海と空」の組の札が押せない")
+        }
+        editPart(app, "photoEdit.tab.adjust").tap()
+        let slider = editPart(app, "photoEdit.slider")
+        XCTAssertTrue(slider.waitForExistence(timeout: 5))
+        slider.swipeRight()
+        XCTAssertNotEqual(slider.value as? String, "0", "横に動かしてもつまみが動かない")
+        shoot(app, "45c-写真の編集（かんたん・明るさと色）")
+        XCTAssertEqual(photo.frame, size, "札を替えたら写真の大きさが変わった")
+
+        editPart(app, "photoEdit.mode.detailed").tap()
+        let exposure = editPart(app, "photoEdit.item.exposure")
+        XCTAssertTrue(waitForPredicate(exposure, "exists == true", timeout: 5), "「くわしく」につまみの行が出ない")
+        checkPhotoEditBars(app, in: window, "くわしく")
+        XCTAssertEqual(photo.frame, size, "形を切り替えたら写真の大きさが変わった")
+        let kept = exposure.value as? String
+        shoot(app, "45d-写真の編集（くわしく・明るさ）")
+        exposure.swipeUp()
+        let curve = editPart(app, "photoEdit.item.curve")
+        XCTAssertTrue(waitUntilStill(curve, hittable: true), "縦に流してもトーンカーブの行に届かない")
+        curve.tap()
+        let back = editPart(app, "photoEdit.board.back")
+        XCTAssertTrue(back.waitForExistence(timeout: 5), "トーンカーブの板が開かない")
+        shoot(app, "45e-写真の編集（くわしく・トーンカーブ）")
+        XCTAssertEqual(photo.frame, size, "板を開いたら写真の大きさが変わった")
+        back.tap()
+        XCTAssertTrue(waitForPredicate(exposure, "exists == true", timeout: 5))
+        XCTAssertEqual(exposure.value as? String, kept, "縦に流しただけで露出が動いた")
+        editPart(app, "photoEdit.tab.color").tap()
+        let temperature = editPart(app, "photoEdit.item.temperature")
+        XCTAssertTrue(temperature.waitForExistence(timeout: 5))
+        temperature.doubleTap()
+        shoot(app, "45f-写真の編集（くわしく・色）")
+        editPart(app, "photoEdit.tab.effects").tap()
+        let grain = editPart(app, "photoEdit.item.clarity")
+        XCTAssertTrue(grain.waitForExistence(timeout: 5))
+        grain.swipeRight()
+        shoot(app, "45g-写真の編集（くわしく・効果）")
+        // 「かんたん」に戻すと、直した内容は残り、「くわしく」に印が付く
+        let simple = editPart(app, "photoEdit.mode.simple")
+        simple.tap()
+        XCTAssertTrue(waitForPredicate(editPart(app, "photoEdit.mode.detailed"), "label CONTAINS %@", ["直した所"], timeout: 5),
+                      "「くわしく」で直した印が付かない")
+        shoot(app, "45h-写真の編集（かんたん・くわしくで直した印）")
+        editPart(app, "photoEdit.mode.detailed").tap()
+        editPart(app, "photoEdit.tab.film").tap()
+        let own = editPart(app, "photoEdit.group.own")
+        XCTAssertTrue(own.waitForExistence(timeout: 5), "「くわしく」に「自分の」の組が無い")
+        revealTab(own, in: app, toLeft: true)
+        own.tap()
+        let save = editPart(app, "photoEdit.saveFilm")
+        XCTAssertTrue(save.waitForExistence(timeout: 5) && save.isEnabled, "「今の色を残す」が押せない")
+        save.tap()
+        let film = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "photoEdit.film.own-")).firstMatch
+        XCTAssertTrue(film.waitForExistence(timeout: 5), "残したフィルムが並ばない")
+        shoot(app, "45i-写真の編集（くわしく・自分のフィルム）")
+        editPart(app, "photoEdit.tab.crop").tap()
+        XCTAssertTrue(editPart(app, "photoEdit.crop").waitForExistence(timeout: 5), "切り抜きの枠が出ない")
+        XCTAssertEqual(photo.frame, size, "切り抜きで写真の欄の大きさが変わった")
+        shoot(app, "45j-写真の編集（くわしく・切り抜き）")
+    }
+
+    /// **幅 320pt の写真の編集**（いちばん狭い画面の幅。`-JPPreviewPhotoEditWidth`）。どちらの形でも切れない。いちばん大きい文字でも撮る
+    /// （英語は撮らない。アプリは日本語で固定なので、端末の言葉を替えても同じ画面になる・`Locale.preferredAppLanguage`）。切り抜きの4つのボタンも幅の中に収まる
+    func testCapturesPhotoEditNarrow() {
+        for extra in [[], Self.largestText] {
+            guard let app = openPhotoEdit(["-journey-photo-edit-mode", "simple", "-JPPreviewPhotoEditWidth", "320"] + extra) else { return }
+            defer { app.terminate() }
+            let state = "幅320\(extra.isEmpty ? "" : " AX5")"
+            let window = app.windows.firstMatch.frame
+            let area = CGRect(x: window.midX - 160, y: window.minY, width: 320, height: window.height)
+            checkPhotoEditBars(app, in: area, "\(state) かんたん")
+            shoot(app, "45k-写真の編集（\(state) かんたん）")
+            editPart(app, "photoEdit.tab.adjust").tap()
+            shoot(app, "45l-写真の編集（\(state) 明るさと色）")
+            editPart(app, "photoEdit.mode.detailed").tap()
+            let exposure = editPart(app, "photoEdit.item.exposure")
+            XCTAssertTrue(exposure.waitForExistence(timeout: 5))
+            checkPhotoEditBars(app, in: area, "\(state) くわしく")
+            shoot(app, "45m-写真の編集（\(state) くわしく）")
+            editPart(app, "photoEdit.tab.crop").tap()
+            for name in ["右に回す", "左右反転", "縦横を入れ替え", "切り抜きと回転を元に戻す"] {
+                let button = app.buttons[name].firstMatch
+                XCTAssertTrue(button.waitForExistence(timeout: 5) && area.insetBy(dx: -0.5, dy: -0.5).contains(button.frame),
+                              "\(state)の切り抜きで「\(name)」が画面の幅に収まらない（\(button.frame)）")
+            }
+            shoot(app, "45n-写真の編集（\(state) 切り抜き）")
+        }
+    }
+
+    /// **写真の編集（AX5）**（追加の点検 4）。いちばん大きい文字でも、キャンセル、完了、切り替え、札が画面の中で押せて、写真の欄が潰れない。
+    /// 上限（`PhotoEditView.typeLimit`）は大きくできない帯だけで、つまみの行は伸びる（名前と値が上の段に回る）
+    func testCapturesPhotoEditLargestText() {
+        guard let app = openPhotoEdit(["-journey-photo-edit-mode", "simple"] + Self.largestText) else { return }
+        defer { app.terminate() }
+        let window = app.windows.firstMatch.frame
+        let photo = editPart(app, "photoEdit.photo")
+        checkPhotoEditBars(app, in: window, "AX5")
+        shoot(app, "45x-大きい文字 AX5（写真の編集・かんたん）")
+        editPart(app, "photoEdit.mode.detailed").tap()
+        editPart(app, "photoEdit.tab.adjust").tap()
+        let exposure = editPart(app, "photoEdit.item.exposure")
+        XCTAssertTrue(exposure.waitForExistence(timeout: 5) && window.contains(exposure.frame),
+                      "AX5 で露出の行が画面の外（\(exposure.frame)）")
         // 写真が主役のまま（欄が潰れない）。道具の段が伸びても、写真の欄は画面の高さの 3 分の 1 以上
         XCTAssertTrue(photo.exists && photo.frame.height >= window.height / 3, "AX5 で写真の欄が潰れた（\(photo.frame)）")
-        // 明るさのタブ（強さ・値・0に戻すの上限を外した段。2026-12-14 に「調整」から「明るさ」「色」「効果」に分けた）
-        let adjust = app.descendants(matching: .any)["photoEdit.tab.adjust"].firstMatch
-        XCTAssertTrue(adjust.exists && window.contains(adjust.frame), "AX5 で明るさのタブが画面の外（\(adjust.frame)）")
-        if adjust.exists, window.contains(adjust.frame) {
-            adjust.tap()
-            Thread.sleep(forTimeInterval: 1)
-            shoot(app, "45y-大きい文字 AX5（写真の編集・明るさ）")
-            let reset = app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", "を0に戻す")).firstMatch
-            XCTAssertTrue(reset.exists && window.contains(reset.frame), "AX5 の明るさで「0に戻す」が画面の外（\(reset.frame)）")
-            // トーンカーブ（2026-12-14）。大きい文字では項目の列が横に長く、端の札は画面の外にある。
-            // 画面の外の札に `isHittable` を聞くと試験が落ちる（run 49217418776）ので、枠で見る
-            let curve = app.descendants(matching: .any)["photoEdit.item.curve"].firstMatch
-            if curve.exists, window.contains(curve.frame) {
-                curve.tap()
-                Thread.sleep(forTimeInterval: 1)
-                shoot(app, "45y2-大きい文字 AX5（写真の編集・トーンカーブ）")
-            }
-        }
-        // 色と効果のタブ（2026-12-14）
-        for (tab, name) in [("color", "色"), ("effects", "効果")] {
-            let button = app.descendants(matching: .any)["photoEdit.tab.\(tab)"].firstMatch
+        shoot(app, "45y-大きい文字 AX5（写真の編集・明るさ）")
+        // 端の札は画面の外にあることがある。画面の外の札に `isHittable` を聞くと試験が落ちる（run 49217418776）ので、枠で見る
+        for (tab, name) in [("color", "色"), ("effects", "効果"), ("crop", "切り抜き")] {
+            let button = editPart(app, "photoEdit.tab.\(tab)")
             guard button.exists, window.contains(button.frame) else { continue }
             button.tap()
-            Thread.sleep(forTimeInterval: 1)
-            shoot(app, "45y3-大きい文字 AX5（写真の編集・\(name)）")
-        }
-        // 切り抜きのタブ（2026-12-14）: 枠が写真の上に出て、比率と回す操作が画面の中で押せる
-        let crop = app.descendants(matching: .any)["photoEdit.tab.crop"].firstMatch
-        if crop.exists, window.contains(crop.frame) {
-            crop.tap()
-            Thread.sleep(forTimeInterval: 1.5)
-            shoot(app, "45z-大きい文字 AX5（写真の編集・切り抜き）")
-            let frame = app.descendants(matching: .any)["photoEdit.crop"].firstMatch
-            XCTAssertTrue(frame.exists, "切り抜きの枠が出ない")
+            if tab == "crop" { XCTAssertTrue(editPart(app, "photoEdit.crop").waitForExistence(timeout: 5), "切り抜きの枠が出ない") }
+            shoot(app, "45z-大きい文字 AX5（写真の編集・\(name)）")
         }
     }
 
@@ -15620,9 +15727,9 @@ final class ScreenshotTests: JPUITestCase {
     }
 
     /// **共有カードの書き出し画像**（2026-11-14 owner「SNS に載せる、はちゃんとデザイン壊れてないか厳しく確認して」）。
-    /// 見本の画面（`-JPPreviewShareCards YES`・`ShareCardGalleryPreview`）で、12 の型 × 3つの比 × ふつう／長い中身の
+    /// 見本の画面（`-JPPreviewShareCards YES`・`ShareCardGalleryPreview`）で、5 の型 × 3つの比 × ふつう／長い中身の
     /// 書き出し画像を1枚ずつ撮る（画像の所だけ）。数で測る点検は単体テスト `ShareCardAuditTests`。出なければ撮らずに抜ける。
-    /// 2026-11-19: 最後に、座標の無い写真（「金沢市, 石川県」・金沢市役所の位置にピン）を地図を描く5つの型 × 3つの比で撮る
+    /// 2026-11-19: 最後に、座標の無い写真（「金沢市, 石川県」・金沢市役所の位置にピン）を地図を描く帯の型 × 3つの比で撮る
     func testCapturesShareCardDesigns() {
         let app = XCUIApplication.jp()
         app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
@@ -15650,9 +15757,8 @@ final class ScreenshotTests: JPUITestCase {
     }
 
     /// **暦（差し色）の書き出し画像**（2026-11-18 owner「暦 差し色採用」）。見本の画面（`-JPPreviewKoyomi YES`・
-    /// `KoyomiGalleryPreview`）で、写真の形（縦長 3:4・横長 3:2・正方形）× 置き場（ストーリー・投稿 4:5・1:1）と、
-    /// 南半球・長い撮影地の見本を1枚ずつ撮る（画像の所だけ）。数で測る点検は単体テスト `ShareCardAuditTests.testKoyomi…`・
-    /// `KoyomiCardTests`。出なければ撮らずに抜ける
+    /// `KoyomiGalleryPreview`）で、写真の形（縦長 3:4・横長 3:2・正方形）のストーリーと、
+    /// 南半球・長い撮影地の見本を1枚ずつ撮る（画像の所だけ）。数で測る点検は単体テスト `KoyomiCardTests`。出なければ撮らずに抜ける
     func testCapturesKoyomiShareCards() {
         let app = XCUIApplication.jp()
         app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]

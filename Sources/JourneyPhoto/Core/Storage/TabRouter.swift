@@ -331,8 +331,10 @@ final class TabRouter: ObservableObject {
 
     /// 整えた写真を投稿の画面で開く頼み
     struct DevelopUploadRequest {
-        let photos: [ImagePreparer.Prepared]
-        let published: Bool
+        var photos: [ImagePreparer.Prepared] = []
+        var published = DevelopTrips.startsPublic
+        /// 旅の見直しの「1枚ずつ直す」（写真は投稿の画面が読む・撮影地とひとことも一緒に渡る・2026-12-28）
+        var tripPlan: TripPostPlan? = nil
         /// 行き先の観光スポット（写真の無い観光スポットへの誘い・2026-11-29 `FirstPhotoInvite`）。無ければふつうの投稿
         var spot: UploadSpotTarget? = nil
         /// 開いた投稿の画面で言うこと（「2枚は読み込めませんでした」）。無ければ何も出さない
@@ -342,6 +344,12 @@ final class TabRouter: ObservableObject {
     func openDevelopUpload(_ photos: [ImagePreparer.Prepared], published: Bool, spot: UploadSpotTarget? = nil,
                            notice: String? = nil) {
         pendingDevelopUpload = DevelopUploadRequest(photos: photos, published: published, spot: spot, notice: notice)
+        developUploadRequests += 1
+    }
+
+    /// 旅の見直しで決めたことを持ったまま、投稿の画面を開く
+    func openTripUpload(_ plan: TripPostPlan) {
+        pendingDevelopUpload = DevelopUploadRequest(published: plan.published, tripPlan: plan)
         developUploadRequests += 1
     }
 

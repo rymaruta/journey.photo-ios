@@ -182,7 +182,9 @@ enum SpotListRules {
         let rows = spots.map { spot in
             Row(spot: spot, km: here.flatMap { h in spot.coords.map { TravelDistance.kilometers(from: h, to: $0) } })
         }
-        let season = SpotBodyText.season(ofMonth: month)
+        func inSeason(_ spot: OfficialSpot) -> Bool {
+            spot.listHasSeason(SpotBodyText.season(ofMonth: month, latitude: spot.coords?.lat))
+        }
         func key(_ spot: OfficialSpot) -> String { spot.reading ?? spot.name }
         func byName(_ a: Row, _ b: Row) -> Bool {
             let order = key(a.spot).compare(key(b.spot), locale: japanese)
@@ -206,7 +208,7 @@ enum SpotListRules {
                 // 詳細を読むたびに答えが変わり、流している一覧の行が入れ替わっていた
                 let (pa, pb) = (a.spot.listHasPhoto, b.spot.listHasPhoto)
                 if pa != pb { return pa }
-                let (sa, sb) = (a.spot.listHasSeason(season), b.spot.listHasSeason(season))
+                let (sa, sb) = (inSeason(a.spot), inSeason(b.spot))
                 if sa != sb { return sa }
                 return byName(a, b)
             }

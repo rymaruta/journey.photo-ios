@@ -39,79 +39,11 @@ enum PhotoColorCardRenderer {
             context.cgContext.fill(CGRect(origin: .zero, size: size))
             // 写真は縦横比のまま枠に入れる（枠の縦横比が写真と同じなので切れない）
             photo.draw(in: placement.photo)
-            drawBlock(texts, in: placement.text, ink: color(colors.ink))
+            let ink = color(colors.ink)
+            let plan = C.plan(texts, in: placement.text, measure: SignatureShareCardRenderer.measure)
+            for line in [plan.place, plan.region, plan.date].compactMap({ $0 }) { SignatureShareCardRenderer.draw(line, color: ink) }
+            SignatureShareCardRenderer.draw(plan.wordmark, color: ink)
         }
-    }
-
-    /// 字の段（撮影地・県と市・日付）
-    static func drawBlock(_ texts: C.Texts, in block: CGRect, ink: UIColor) {
-        // 撮影地が最小の字でも入らなければ、一つ上の単位を大きく出す（`Texts.widened`）。それも入らなければ末尾を切り詰める
-        var shown = texts
-        if let place = texts.place, let widened = texts.widened,
-           width(place, font: JPFont.mincho(C.placeMinimumSize, for: place), kern: C.placeKern) > block.width {
-            shown = widened
-        }
-        if let place = shown.place {
-            fitted(place, font: { JPFont.mincho($0, for: place) }, size: C.placeSize, minimum: C.placeMinimumSize,
-                   kern: C.placeKern, color: ink, x: block.minX, y: block.minY + C.placeY, maxWidth: block.width)
-        }
-        var dateWidth: CGFloat = 0
-        if let date = shown.date {
-            dateWidth = line(date, font: sans(C.rowSize, .medium), color: ink, kern: C.dateKern,
-                             x: block.minX, y: block.minY + C.rowY, maxWidth: block.width, align: .right)
-        }
-        if let region = shown.region {
-            let maxWidth = block.width - (dateWidth > 0 ? dateWidth + C.rowGap : 0)
-            fitted(region, font: { sans($0, .regular) }, size: C.rowSize, minimum: C.rowMinimumSize, kern: 0,
-                   color: ink, x: block.minX, y: block.minY + C.rowY, maxWidth: maxWidth)
-        }
-    }
-
-    // MARK: - 字の下回り
-
-    /// SF（数字は等幅）
-    static func sans(_ size: CGFloat, _ weight: UIFont.Weight) -> UIFont {
-        UIFont.monospacedDigitSystemFont(ofSize: size, weight: weight)
-    }
-
-    static func attributes(_ font: UIFont, color: UIColor, kern: CGFloat) -> [NSAttributedString.Key: Any] {
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.lineBreakMode = .byTruncatingTail
-        return [.font: font, .foregroundColor: color, .kern: kern * font.pointSize, .paragraphStyle: paragraph]
-    }
-
-    /// 字の幅（字間は最後の字の後ろにも付くので引く）
-    static func width(_ value: String, font: UIFont, kern: CGFloat) -> CGFloat {
-        ceil((value as NSString).size(withAttributes: attributes(font, color: .black, kern: kern)).width
-             - (kern > 0 ? kern * font.pointSize : 0))
-    }
-
-    /// 幅に入るまで 1 ずつ縮めて1行（下限まで縮めても入らなければ末尾を切り詰める）
-    static func fitted(_ value: String, font: (CGFloat) -> UIFont, size: CGFloat, minimum: CGFloat, kern: CGFloat,
-                       color: UIColor, x: CGFloat, y: CGFloat, maxWidth: CGFloat) {
-        var current = size
-        while current > minimum, width(value, font: font(current), kern: kern) > maxWidth {
-            current -= 1
-        }
-        line(value, font: font(current), color: color, kern: kern, x: x, y: y, maxWidth: maxWidth)
-    }
-
-    /// 1行を描き、描いた幅を返す。点検（`ShareCardProbe`）に枠と色を記録する
-    @discardableResult
-    static func line(_ value: String, font: UIFont, color: UIColor, kern: CGFloat, x: CGFloat, y: CGFloat,
-                     maxWidth: CGFloat, align: NSTextAlignment = .left) -> CGFloat {
-        let full = width(value, font: font, kern: kern)
-        let shown = min(maxWidth, full)
-        let left = align == .right ? x + maxWidth - shown : x
-        // 記録する枠の高さは字の大きさの 1.3 倍まで（明朝の行の高さは下の余白が大きい・`drawFittedSerif` と同じ）
-        let rect = CGRect(x: left, y: y, width: shown, height: min(font.lineHeight, font.pointSize * 1.3))
-        if ShareCardProbe.note(.text, value, rect: rect, color: color, fontSize: font.pointSize,
-                               truncated: full > maxWidth) {
-            (value as NSString).draw(in: CGRect(x: left, y: y, width: shown + (kern > 0 ? kern * font.pointSize : 0) + 1,
-                                                height: font.lineHeight + 2),
-                                     withAttributes: attributes(font, color: color, kern: kern))
-        }
-        return shown
     }
 }
 #endif

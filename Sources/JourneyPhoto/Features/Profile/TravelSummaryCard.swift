@@ -116,7 +116,7 @@ enum TravelPage: BoxedPage {
 }
 
 extension PageBox where Target == TravelPage {
-    /// 行った県の画面だけを開く所の箱（旅の記録の中の札・バッジの棚・ホーム）。渡す中身は無い
+    /// 行った県の画面だけを開く所の箱（旅の記録の中の札・バッジの棚）。渡す中身は無い
     static func visitedMap(over current: PageBox?) -> PageBox { opening(.visitedMap, over: current, with: TravelPageInput()) }
 }
 

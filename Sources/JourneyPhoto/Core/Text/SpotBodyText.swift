@@ -50,11 +50,20 @@ enum SpotBodyText {
         }
     }
 
-    /// 端末の時刻帯で見た、今の季節
-    static func currentSeason(now: Date, timeZone: TimeZone = .current) -> String {
+    /// その土地の季節。**南半球（緯度が負）は半年ずらす**（12月のシドニーは夏）。台帳の季節の案内は、その土地の季節で
+    /// 書いてある（Web の `lib/data/spotPeakMonths.ts` も同じ読み替え）。観光スポットの季節は、必ずこちらで決める。
+    /// 緯度が分からなければ北半球として扱う
+    static func season(ofMonth month: Int, latitude: Double?) -> String {
+        let season = season(ofMonth: month)
+        guard let latitude, latitude < 0, let s = ShootingTime.Season(rawValue: season) else { return season }
+        return s.opposite.rawValue
+    }
+
+    /// 端末の時刻帯で見た月の、その土地の今の季節
+    static func currentSeason(now: Date, latitude: Double?, timeZone: TimeZone = .current) -> String {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
-        return season(ofMonth: calendar.component(.month, from: now))
+        return season(ofMonth: calendar.component(.month, from: now), latitude: latitude)
     }
 
     /// **今の季節を先頭に、そこから巡る順**（板 13「今の季節を先頭に開く」）。

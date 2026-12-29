@@ -99,6 +99,8 @@ final class CriticalFlowTests: JPUITestCase {
     private func enter(_ text: String, into field: XCUIElement, _ what: String, timeout: TimeInterval = 8) {
         let readable = field.responds(to: NSSelectorFromString("hasKeyboardFocus"))
         func focused() -> Bool { (field.value(forKey: "hasKeyboardFocus") as? Bool) == true }
+        // 写真の読み込みが終わって欄が動く途中で押すと、隣の欄に当たる
+        waitUntilStill(field, hittable: true)
         field.tap()
         if readable {
             let deadline = Date().addingTimeInterval(timeout)
@@ -106,7 +108,9 @@ final class CriticalFlowTests: JPUITestCase {
                 Thread.sleep(forTimeInterval: 0.5)
                 if !focused(), field.isHittable { field.tap() }
             }
-            XCTAssertTrue(focused(), "\(what) を押しても焦点が来ない")
+            let got = focused()
+            if !got { noteWhatIsOnTop(XCUIApplication(), tapped: field) }
+            XCTAssertTrue(got, "\(what) を押しても焦点が来ない")
         }
         field.typeText(text)
     }
@@ -260,6 +264,71 @@ final class CriticalFlowTests: JPUITestCase {
         }
         XCTAssertTrue(row.exists, "送ったコメント「\(text)」が一覧に出ない")
         XCTAssertFalse((field.value as? String ?? "").contains(text), "送ったのに欄に文が残っている")
+    }
+
+    // MARK: - 旅から帰ったあとの投稿（2026-12-28・`TripDraftReviewView`・`TripPostCenter`）
+
+    /// 見本の旅（`-JPPreviewDevelop`・同梱の絵）でホームの札 → 見直し
+    private func openTripReview(_ app: XCUIApplication) -> XCUIElement {
+        tab(app, 0)
+        let card = app.buttons["home.develop"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 25), "ホームに旅の下書きの札が出ない")
+        reveal(card, in: app, "「見て載せる」")
+        card.tap()
+        let post = app.buttons["tripDraft.post"].firstMatch
+        XCTAssertTrue(post.waitForExistence(timeout: 20), "見直しの画面が開かない")
+        waitUntilStill(post)
+        return post
+    }
+
+    /// **札 → 見直し → 投稿 → 一冊。** 投稿の画面の欄は通らず、上げ終わりを待たずに一冊の画面が開き、上がり終えたら
+    /// 本物の一冊（送るボタン付き）に替わる。閉じたら、載せた旅の札は下りている
+    func testTripDraftPostsAndOpensTheBook() {
+        let app = launch(["-JPPreviewDevelop", "YES"])
+        let post = openTripReview(app)
+        XCTAssertTrue(app.buttons["tripDraft.name"].firstMatch.exists, "旅の名前が無い")
+        XCTAssertGreaterThanOrEqual(post.frame.height, 44, "「N枚を投稿」が 44pt 未満")
+        let before = post.label
+        let photo = app.buttons.matching(identifier: "tripDraft.photo").firstMatch
+        XCTAssertTrue(photo.isHittable, "見直しの写真が押せない")
+        photo.tap()
+        XCTAssertNotEqual(post.label, before, "写真を外しても枚数が替わらない")
+
+        let word = "JP\(Int(Date().timeIntervalSince1970) % 1_000_000)"
+        let field = app.descendants(matching: .any)["tripDraft.word"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "旅のひとことの欄が無い")
+        enter(word, into: field, "旅のひとこと")
+        XCTAssertTrue(waitForPredicate(post, "isHittable == true", timeout: 10), "ひとことを書いたら「N枚を投稿」が隠れた")
+        post.tap()
+
+        let close = app.buttons["tripPosted.close"].firstMatch
+        XCTAssertTrue(close.waitForExistence(timeout: 25), "投稿しても一冊の画面が開かない")
+        XCTAssertFalse(app.buttons["upload.submit"].exists, "投稿の画面の欄を通った")
+        let share = app.descendants(matching: .any)["trips.share"].firstMatch
+        XCTAssertTrue(share.waitForExistence(timeout: 25), "上がり終えても本物の一冊に替わらない")
+        let told = app.staticTexts.matching(NSPredicate(format: "label == %@", word)).firstMatch
+        XCTAssertTrue(told.waitForExistence(timeout: 10), "書いたひとことが一冊に無い")
+        close.tap()
+        XCTAssertTrue(close.waitForNonExistence(timeout: 10), "一冊の画面が閉じない")
+        XCTAssertTrue(app.buttons["home.develop"].firstMatch.waitForNonExistence(timeout: 10), "載せた旅の札が残っている")
+    }
+
+    /// **やめた人には札が残る。** 見直しを閉じても、「1枚ずつ直す」で投稿の画面まで進んでやめても、同じ札から入り直せる
+    func testTripDraftStaysAfterLeaving() {
+        let app = launch(["-JPPreviewDevelop", "YES"])
+        _ = openTripReview(app)
+        app.buttons["tripDraft.close"].firstMatch.tap()
+        let card = app.buttons["home.develop"].firstMatch
+        XCTAssertTrue(waitForPredicate(card, "isHittable == true", timeout: 10), "見直しを閉じたら札が消えた")
+
+        _ = openTripReview(app)
+        app.buttons["tripDraft.edit"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["upload.thumb.0"].firstMatch.waitForExistence(timeout: 25), "「1枚ずつ直す」で写真が並ばない")
+        app.buttons["キャンセル"].firstMatch.tap()
+        let stop = app.buttons["投稿をやめる"].firstMatch
+        XCTAssertTrue(stop.waitForExistence(timeout: 10), "投稿をやめる確かめが出ない")
+        stop.tap()
+        XCTAssertTrue(waitForPredicate(card, "isHittable == true", timeout: 15), "投稿をやめたら札が消えた")
     }
 
     // MARK: - 1. 投稿

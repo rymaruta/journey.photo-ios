@@ -18,16 +18,9 @@ struct GalleryView: View {
     @EnvironmentObject private var pass: PassStore
     /// 開いている束。**出す口はここに置く**（札は `LazyVStack` の中なので）
     @State private var passDeck: PassDeck?
-    @State private var showPassBook = false
-    /// 行った県の地図（「新しくなったこと」の行き先・札 #519）
-    @State private var visitedMap: PageBox<TravelPage>?
-    /// 旅行プランの一覧（「新しくなったこと」から・札 #621）
-    @State private var showTripPlans = false
-    /// 見頃のお知らせから開く観光スポットの頁（`HomeScreenRequest.officialSpot`・2026-11-15 札 #618）
-    @State private var requestedSpot: RequestedSpot?
-    /// サイトのリンクから開いた写真と人（`HomeScreenRequest.siteLink`・札 #545 の第2段・2026-12-16）
-    @State private var linkedPhoto: LinkedPhoto?
-    @State private var linkedPerson: LinkedPerson?
+    /// 頼まれて積んでいる画面の箱（すれちがい帳、行った県、旅行プラン、見頃のお知らせの観光スポット、サイトのリンクの先・
+    /// 札 #519・#621・#618・#545）。**頼まれるたびに新しい箱にする**（`push`）
+    @State private var opened: PageBox<AppPage>?
     /// リンクで開けなかったときの一言（消えた写真・使えない QR など）
     @ToastSender private var toasts
     /// 「新しくなったこと」から頼まれた画面を、シートが閉じきるまで待って積む
@@ -289,7 +282,10 @@ struct GalleryView: View {
         // 戻ってきたとき（`onAppear`）の読み直しが拾う
         .tabRouterHooks { tabRouter in
             Color.clear.onChange(of: tabRouter.postSheetsClosed) { _, _ in
-                guard auth.userId != nil, isOnScreen else { return }
+                guard auth.userId != nil else { return }
+                // みんなの写真の並びにも足す（出ていない回は、戻ってきたとき・`showPostedInFeed`）
+                model.showPostedInFeed(tabRouter.lastPosted)
+                guard isOnScreen else { return }
                 // 上げた写真は読み直しを待たずに先に足す（索引が遅れて返らないことがある・`PostedPhotos`）
                 model.showPosted(tabRouter.lastPosted, viewerId: auth.userId)
                 reloadMyPhotos()
@@ -359,24 +355,10 @@ struct GalleryView: View {
         // すれちがいの束（札を押した・夕方の知らせを押した）。「すれちがい帳を開く」は閉じてから帳を積む
         .fullScreenCover(item: $passDeck) { deck in
             PassViewerView(cards: deck.cards, mode: .bundle) {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { showPassBook = true }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { push(.passBook) }
             }
         }
-        .navigationDestination(isPresented: $showPassBook) { PassBookView() }
-        .boxedDestination(item: $visitedMap, input: TravelPageInput())
-        .navigationDestination(isPresented: $showTripPlans) { TripPlansView() }
-        .navigationDestination(item: $requestedSpot) { opened in
-            OfficialSpotView(spot: opened.spot, spots: opened.spots, photos: visibleAllPhotos, photosKnown: model.allPhotosKnown)
-                .id(opened)   // 開いたまま別の観光スポットのリンクを押したとき、前の頁の状態を引き継がない
-        }
-        .navigationDestination(item: $linkedPhoto) { opened in
-            PhotoDetailView(photo: opened.photo, fromPublicFeed: opened.fromPublicFeed, context: [opened.photo])
-                .id(opened)
-        }
-        .navigationDestination(item: $linkedPerson) { opened in
-            UserProfileView(userId: opened.userId)
-                .id(opened)
-        }
+        .boxedDestination(item: $opened, input: pageInput)
         // 「新しくなったこと」の項目 → ホームに積む（札 #519）。ホームがまだ出ていなかった回は出たときに受け取る
         .tabRouterHooks { tabRouter in
             Color.clear.onChange(of: tabRouter.homeScreenRequests) { _, _ in openRequestedScreen() }
@@ -450,6 +432,17 @@ struct GalleryView: View {
         }
     }
 
+    /// 積んだ画面に渡す公開写真
+    private var pageInput: SpotPageInput {
+        SpotPageInput(spots: [], photos: visibleAllPhotos, photosKnown: model.allPhotosKnown)
+    }
+
+    /// 頼まれた画面を積む。**いつも新しい箱にする**（2026-12-28）——同じリンクの頁から先の画面へ進んだまま、もう一度
+    /// そのリンクを押したとき、前と同じ値を入れ直すだけでは画面が動かず、リンクの頁へ戻らなかった（受信箱と同じ）
+    private func push(_ page: AppPage) {
+        opened = PageBox(target: page, input: pageInput)
+    }
+
     /// 頼まれた画面を積む。**シート（新しくなったこと・メニュー）が閉じきってから**——閉じる動きの最中に積むと
     /// 黙って無視されることがある（最長 3 秒待つ。過ぎたら積む）
     private func openRequestedScreen() {
@@ -463,16 +456,16 @@ struct GalleryView: View {
                 && Date().timeIntervalSince(started) < 3
             guard !Task.isCancelled, let screen = tabRouter.takePendingHomeScreen() else { return }
             switch screen {
-            case .passBook: showPassBook = true
-            case .visitedMap: visitedMap = .visitedMap(over: visitedMap)
-            case .tripPlans: showTripPlans = true
+            case .passBook: push(.passBook)
+            case .visitedMap: push(.visitedMap)
+            case .tripPlans: push(.tripPlans)
             case .officialSpot(let slug):
                 // 索引から引く（60秒の控えがあればそれ）。**引けなければ「行きたい場所」へ**
                 // （圏外・消えたスポットで、押しても何も起きないに落とさない）
                 let found = await environment.spots.lookUp { $0.slug == slug }
                 guard !Task.isCancelled else { return }
                 if case .found(let spot, let index) = found {
-                    requestedSpot = RequestedSpot(spot: spot, spots: index)
+                    push(.spot(RequestedSpot(spot: spot, spots: index)))
                 } else {
                     tabRouter.openMyPage(tab: .wishlist)
                 }
@@ -496,20 +489,11 @@ struct GalleryView: View {
                                               offline: connectivity.isOffline)
         guard !Task.isCancelled else { return }
         switch found {
-        case .target(.spot(let spot)): requestedSpot = spot
-        case .target(.photo(let photo)): linkedPhoto = photo
-        case .target(.person(let userId)): openLinkedPerson(userId)
+        // 自分の頁ならマイページへ（人の頁の形で自分を出さない）
+        case .target(.person(let userId)) where userId == auth.userId: tabRouter.openMyPage()
+        case .target(let hit): push(AppPage(hit))
         case .gone(let text): toasts.show(text, kind: .failure)
         case .failed(let text): showRetry(text, link: link)
-        }
-    }
-
-    /// 自分の頁ならマイページへ（人の頁の形で自分を出さない）。ほかの人は人の頁を積む
-    private func openLinkedPerson(_ userId: String) {
-        if userId == auth.userId {
-            tabRouter.openMyPage()
-        } else {
-            linkedPerson = LinkedPerson(userId: userId)
         }
     }
 
@@ -1310,31 +1294,6 @@ private struct FollowingSettleKey: Equatable {
     let atHead: Bool
 }
 
-/// ホームに積む観光スポットの頁（見頃のお知らせから・2026-11-15 札 #618）。積む口（`navigationDestination(item:)`）は
-/// `Hashable` を求めるので、綴りで同じものとみなす
-/// サイトのリンクから開いた写真（札 #545 の第2段・2026-12-16）。積む口は `Hashable` を求めるので、写真の id で同じものとみなす
-struct LinkedPhoto: Hashable {
-    let photo: Photo
-    let fromPublicFeed: Bool
-
-    static func == (a: LinkedPhoto, b: LinkedPhoto) -> Bool { a.photo.id == b.photo.id }
-    func hash(into hasher: inout Hasher) { hasher.combine(photo.id) }
-}
-
-/// サイトのリンクから開いた人の頁
-struct LinkedPerson: Hashable {
-    let userId: String
-}
-
-struct RequestedSpot: Hashable {
-    let spot: OfficialSpot
-    /// 「近くの観光スポット」を引く索引（`OfficialSpotView.spots`）
-    let spots: [OfficialSpot]
-
-    static func == (a: RequestedSpot, b: RequestedSpot) -> Bool { a.spot.slug == b.spot.slug }
-    func hash(into hasher: inout Hasher) { hasher.combine(spot.slug) }
-}
-
 /// ホームの「フォロー中の人の新しい写真」の終わりの1行（2026-11-25 判断・人間工学の確かめ 観点15「続く並びに『ここまで』の印」）。
 ///
 /// 板どおり: 黒地の上なので印は真鍮（合図）、字は text-3（#9A9A9A・黒の上 7.46:1）の footnote（13pt・大きな字の設定で大きくなる）。
@@ -1375,6 +1334,7 @@ extension GalleryView {
             ("homeLoads", D.type { (v: V) in v.homeLoads }),
             ("homeSignals", D.type { (v: V) in v.homeSignals }),
             ("homeDestinations", D.type { (v: V) in v.homeDestinations }),
+            ("AppPage", AppPage.Page.self),
             ("featuredSections", D.type { (v: V, a: [FeaturedGroups.Group]) in v.featuredSections(a) }),
             ("feed", D.type { (v: V, a: [Photo]) in v.feed(a) }),
             ("feedSection", D.type { (v: V, a: HomeFeedPageMemo.Rows, b: [FeaturedGroups.Group]) in v.feedSection(a, featured: b) }),

@@ -52,10 +52,10 @@ enum TripHomecoming {
 
     /// 旅の日（`start`〜`end`・`YYYY-MM-DD`）に撮った端末の写真の一冊。載せた写真を外し、少なければ nil（`LibraryTrips.ofDays`）
     static func trip(planId: String, start: String?, end: String?, shots: [LibraryShot],
-                     posted: [LibraryTrips.PostedShot], timeZone: TimeZone = .current) -> LibraryTrip? {
+                     posted: [LibraryTrips.PostedShot], home: LibraryTrips.Home? = nil, timeZone: TimeZone = .current) -> LibraryTrip? {
         guard let first = start, let last = end ?? start else { return nil }
         return LibraryTrips.ofDays(id: idPrefix + planId, first: first, last: last, shots: shots,
-                                   posted: posted.filter { $0.key >= first && $0.key <= last }, timeZone: timeZone)
+                                   posted: posted.filter { $0.key >= first && $0.key <= last }, home: home, timeZone: timeZone)
     }
 
     // MARK: - 札の字

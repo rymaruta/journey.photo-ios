@@ -242,16 +242,32 @@ final class DeviceTripScanTests: XCTestCase {
         XCTAssertFalse(store.isScanning)
     }
 
+    /// 家が確かでない間も、推した家を棚が持つ（持たないと、家の近くの写真に位置が付いて公開される）
+    @MainActor
+    func testStoreKeepsAnUnsureHome() async throws {
+        let homeDays = (0..<10).map { item("h\($0)", hours: Double($0 - 40) * 24, home) }
+        let awayDays = (0..<4).map { item("w\($0)", hours: Double($0 - 20) * 24, kyoto) }
+        let store = try makeStore(FakeTripSource(homeDays + awayDays), box: Box(), url: nil)
+        store.startIfAllowed()
+        await store.waitUntilIdle()
+        let found = try XCTUnwrap(store.home)
+        XCTAssertFalse(found.isSure)
+        XCTAssertEqual(found.spot.lat, 35.68, accuracy: 0.001)
+    }
+
     /// 投稿の入口の「旅の下書き」（`TripDraftShelf`）。端末の写真を読み終え、自分の写真も分かるまでは数を出さない。
     /// 投稿済みの旅と、載せると決めた旅は出さない。別の人には出さない
     @MainActor
     func testTripDraftsWaitForBothReadings() async throws {
         let store = try makeStore(FakeTripSource(library()), box: Box(), url: nil)
-        let progress = DevelopProgressStore(defaults: try XCTUnwrap(UserDefaults(suiteName: "TripDrafts-\(UUID().uuidString)")))
+        // 本物の札と同じ控え（× の印を、投稿の入口が見ていないことまで確かめる）
+        let progress = DevelopProgressStore.forHome()
+        progress.removeData(for: "me")
+        defer { progress.removeData(for: "me") }
         let shelf = TripDraftShelf()
         let later = base.addingTimeInterval(2 * 86_400 + 43_200)
         func drafts(_ user: String? = "me") -> [TripDraftShelf.Draft] {
-            shelf.drafts(for: user, trips: store, store: progress, now: later)
+            shelf.drafts(for: user, trips: store, now: later)
         }
         shelf.note(photos: [], owner: "me")
         XCTAssertTrue(drafts().isEmpty, "端末の写真を読み終える前に数を出した")
@@ -268,11 +284,16 @@ final class DeviceTripScanTests: XCTestCase {
         XCTAssertTrue(drafts().isEmpty, "投稿済みの旅が下書きに残った")
 
         shelf.note(photos: [], owner: "me")
-        let id = try XCTUnwrap(drafts().first?.id)
+        // 投稿した旅はホームの札から下りるが、ここには残りの写真のために残る。ホームの × で下ろした旅も残る
+        let trip = try XCTUnwrap(drafts().first?.trip)
         let revision = shelf.revision
-        shelf.close(id, for: "me", store: progress, now: later)
-        XCTAssertTrue(drafts().isEmpty, "載せると決めた旅が残った")
+        shelf.markPosted(trip, for: "me", store: progress, now: later)
         XCTAssertGreaterThan(shelf.revision, revision, "画面に知らせていない")
+        XCTAssertEqual(progress.hidden(for: "me", books: [trip]), [trip.id])
+        XCTAssertEqual(drafts().map(\.id), [trip.id], "残りの写真を載せる道が消えた")
+        progress.close(trip.id, for: "me", now: later)
+        XCTAssertEqual(progress.hidden(for: "me", books: [trip]), [trip.id])
+        XCTAssertEqual(drafts().map(\.id), [trip.id], "ホームの × を押したら、投稿の入口からも消えた")
     }
 
     /// 次の起動は端末に覚えた要約から（ライブラリを読み直さない）

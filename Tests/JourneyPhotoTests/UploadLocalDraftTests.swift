@@ -197,6 +197,23 @@ final class UploadLocalDraftTests: XCTestCase {
         XCTAssertEqual(next.items[0].prepared.data, Data(repeating: 1, count: 16), "書き出した絵ではなく元を残す")
     }
 
+    /// 「自分のフィルム」や「おまかせ」で直した下書きは、色を持ったまま戻る（元のフィルムを消していても）
+    func testRestoredDraftKeepsTheFilmLook() async {
+        let first = model(owner: "a")
+        first.items = [PendingPhoto(prepared: shot(1))]
+        let look = PhotoLook(tint: 0.2, clarity: 0.3, curves: PhotoCurves(blue: PhotoToneCurve(ys: [0.1, 0.3, 0.5, 0.75, 1])))
+        var recipe = PhotoRecipe(shadows: 0.2, preset: .init(id: "own-gone", strength: 0.7, look: look))
+        // つまみを自分のフィルムに残した控えも戻る
+        recipe.savedDials = ["own-b": PhotoRecipe(shadows: 0.2)]
+        XCTAssertTrue(first.applyEdit(first.items[0].id, recipe: recipe))
+        XCTAssertTrue(first.saveDraft())
+
+        let next = model(owner: "a")
+        let restored = await next.restoreDraft()
+        XCTAssertTrue(restored)
+        XCTAssertEqual(next.items[0].recipe, recipe, "フィルムの色が消えた")
+    }
+
     // MARK: - 人ごと
 
     /// 🔴 **同じ端末で別の人がログインしても、前の人の下書きは見えない・戻らない**

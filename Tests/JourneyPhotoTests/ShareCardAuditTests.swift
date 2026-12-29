@@ -30,16 +30,15 @@ final class ShareCardAuditTests: XCTestCase {
     static let kyoto = CLLocationCoordinate2D(latitude: 35.0, longitude: 135.5)
     static let paris = CLLocationCoordinate2D(latitude: 49.0, longitude: 2.5)
 
-    /// 日付を描く型（暦・写真の色）の撮った日（2026-11-18・節気がいちばん長い字の「啓蟄」KEICHITSU の日。ほかの型は使わない）。
-    /// 撮った日の無い中身（長い・絵文字・中身なし）では、暦は撮影地を大きく出す形になる
-    static let koyomiDay = TripBook.utcCalendar.date(from: DateComponents(year: 2026, month: 3, day: 10))!
+    /// 日付を描く型（写真の色・雑誌）の撮った日。撮った日の無い中身（長い・絵文字・中身なし）は日付なしの形
+    static let takenDay = TripBook.utcCalendar.date(from: DateComponents(year: 2026, month: 3, day: 10))!
 
     static let contents: [Content] = [
         Content(name: "ふつう", credit: R.Credit(
             name: "旅灯", username: "tabi_akari", location: "京都府（京都市東山区）", coords: kyoto,
             camera: "Sony α7 IV", lens: "FE 24-70mm F2.8 GM II", exposure: "1/250s", aperture: "f/8", iso: 100,
             verified: true, proStyle: nil, early: false, badge: nil,
-            takenDay: ShareCardAuditTests.koyomiDay,
+            takenDay: ShareCardAuditTests.takenDay,
             // 雑誌の型の題と Vol.（2026-11-18・ほかの型は使わない）
             title: "清水の舞台から望む紅葉の東山", volume: 12), allowsTruncation: false),
         Content(name: "長い", credit: R.Credit(
@@ -54,7 +53,7 @@ final class ShareCardAuditTests: XCTestCase {
             name: "Emily Carter", username: "emily.travels", location: "Saint-Germain-en-Laye, Île-de-France, France",
             coords: paris, camera: "FUJIFILM X100VI", lens: "23mm F2", exposure: "1/500s", aperture: "f/5.6", iso: 160,
             verified: false, proStyle: nil, early: false, badge: nil,
-            takenDay: ShareCardAuditTests.koyomiDay, volume: 3), allowsTruncation: false),
+            takenDay: ShareCardAuditTests.takenDay, volume: 3), allowsTruncation: false),
         Content(name: "絵文字", credit: R.Credit(
             name: "🌸さくら🌸旅人📷", username: "sakura_tabi", location: "東京都（台東区）", coords: nil,
             camera: nil, lens: nil, exposure: nil, aperture: nil, iso: nil,
@@ -67,17 +66,20 @@ final class ShareCardAuditTests: XCTestCase {
 
     // MARK: - 写真
 
-    static func photo(_ kind: String) -> Data {
-        let size: CGSize
+    static func photoSize(_ kind: String) -> CGSize {
         switch kind {
-        case "パノラマ": size = CGSize(width: 4000, height: 1000)
-        case "縦長": size = CGSize(width: 1000, height: 2400)
+        case "パノラマ": return CGSize(width: 4000, height: 1000)
+        case "縦長": return CGSize(width: 1000, height: 2400)
         // 雑誌の型の全面に敷く形を試す写真（2026-11-18・切れる量 8% 以下になる比）
-        case "白4:5", "空4:5": size = CGSize(width: 1080, height: 1350)
-        case "白1:1": size = CGSize(width: 1200, height: 1200)
-        case "空9:16": size = CGSize(width: 1080, height: 1920)
-        default: size = CGSize(width: 1600, height: 1200)
+        case "白4:5", "空4:5": return CGSize(width: 1080, height: 1350)
+        case "白1:1": return CGSize(width: 1200, height: 1200)
+        case "空9:16": return CGSize(width: 1080, height: 1920)
+        default: return CGSize(width: 1600, height: 1200)
         }
+    }
+
+    static func photo(_ kind: String) -> Data {
+        let size = photoSize(kind)
         // 倍率は 1（2026-12-17 判断・札 #879）。`UIGraphicsImageRenderer(size:)` だけだと画面の倍率 3 で作り、
         // パノラマが 12000×3000（3600 万画素）になる。1 本で 26 回読み込む上に 3 本を同時に流すので、重く、メモリも食う
         return UIGraphicsImageRenderer(size: size, format: .unitScale).jpegData(withCompressionQuality: 0.95) { context in
@@ -307,11 +309,18 @@ final class ShareCardAuditTests: XCTestCase {
         return (m, fullData)
     }
 
-    /// 見出しとみなす字の大きさと、見出しの明暗の比の下限（2026-11-14 判断）。
-    /// 表紙の型の明朝の撮影地（112pt）が、白い写真の上で 4.67:1（run 1296）と下限 4.5 のすぐ上だった。
-    /// 主役の字は WCAG の AAA（7:1）までくっきりさせる
+    /// 見出しとみなす字の大きさと、見出しの明暗の比の下限。主役の字は WCAG の AAA（7:1）までくっきりさせる
     static let headlineFontSize: CGFloat = 48
-    static let minimumHeadlineContrast: Double = 7
+    /// 字の明暗の比の下限（字の大きさごと）。
+    /// 雑誌は余白の形で 5.5:1（題）と 4.5:1、**全面の形だけ 3:1**（2026-12-29）。全面の形は写真の上に字を置くので、
+    /// 白い空の写真で 4.5:1 まで暗くすると写真が沈む。暗がりは owner が見て承認した形を優先し、足すのは 3:1 までにした
+    /// （`MagazineCard.shades`）。ほかの型は一色の地の上なので 7:1（見出し）と 4.5:1 のまま
+    static func minimumContrast(_ style: R.Style, _ ratio: R.Ratio, photo: String, headline: Bool) -> Double {
+        guard style == .magazine else { return headline ? 7 : ShareCardSafeArea.minimumTextContrast }
+        let size = photoSize(photo)
+        let full = MagazineCard.isFullBleed(aspect: size.width / size.height, in: .post(ratio))
+        return MagazineCard.requiredContrast(fontSize: headline ? headlineFontSize : 1, full: full)
+    }
 
     static func percent(_ value: CGFloat) -> String { String(format: "%.2f%%", Double(value * 100)) }
 
@@ -383,10 +392,10 @@ final class ShareCardAuditTests: XCTestCase {
                     if m.unsafePixels > 0 {
                         failures.append("\(label): 安全域の外に部品 \(m.unsafePixels)px（端からの距離 \(edgeText)）")
                     }
-                    if m.minTextContrast < ShareCardSafeArea.minimumTextContrast {
+                    if m.minTextContrast < Self.minimumContrast(style, ratio, photo: photoName, headline: false) {
                         failures.append("\(label): 字の明暗の比 \(String(format: "%.2f", m.minTextContrast))（\(m.minTextItem.prefix(16))）")
                     }
-                    if m.minHeadlineContrast < Self.minimumHeadlineContrast {
+                    if m.minHeadlineContrast < Self.minimumContrast(style, ratio, photo: photoName, headline: true) {
                         failures.append("\(label): 見出しの明暗の比 \(String(format: "%.2f", m.minHeadlineContrast))（\(m.minHeadlineItem.prefix(16))）")
                     }
                     if m.minMapContrast < ShareCardSafeArea.minimumGraphicContrast {
@@ -489,42 +498,18 @@ final class ShareCardAuditTests: XCTestCase {
 
     /// 全部の型が下の試験に並んでいるか（型を足したら試験も足す）
     func testEveryStyleHasAnAudit() {
-        XCTAssertEqual(R.Style.allCases.count, 13)
+        XCTAssertEqual(R.Style.allCases.count, 5)
     }
 
     func testBandPortrait() async throws { try await audit(.band, .portrait) }
     func testBandStory() async throws { try await audit(.band, .story) }
     func testBandSquare() async throws { try await audit(.band, .square) }
-    func testFadePortrait() async throws { try await audit(.fade, .portrait) }
-    func testFadeStory() async throws { try await audit(.fade, .story) }
-    func testFadeSquare() async throws { try await audit(.fade, .square) }
-    func testLabelPortrait() async throws { try await audit(.label, .portrait) }
-    func testLabelStory() async throws { try await audit(.label, .story) }
-    func testLabelSquare() async throws { try await audit(.label, .square) }
-    func testCoverPortrait() async throws { try await audit(.cover, .portrait) }
-    func testCoverStory() async throws { try await audit(.cover, .story) }
-    func testCoverSquare() async throws { try await audit(.cover, .square) }
     func testPrintedPortrait() async throws { try await audit(.printed, .portrait) }
     func testPrintedStory() async throws { try await audit(.printed, .story) }
     func testPrintedSquare() async throws { try await audit(.printed, .square) }
-    func testTicketPortrait() async throws { try await audit(.ticket, .portrait) }
-    func testTicketStory() async throws { try await audit(.ticket, .story) }
-    func testTicketSquare() async throws { try await audit(.ticket, .square) }
-    func testCinemaPortrait() async throws { try await audit(.cinema, .portrait) }
-    func testCinemaStory() async throws { try await audit(.cinema, .story) }
-    func testCinemaSquare() async throws { try await audit(.cinema, .square) }
-    func testMatPortrait() async throws { try await audit(.mat, .portrait) }
-    func testMatStory() async throws { try await audit(.mat, .story) }
-    func testMatSquare() async throws { try await audit(.mat, .square) }
     func testFilmPortrait() async throws { try await audit(.film, .portrait) }
     func testFilmStory() async throws { try await audit(.film, .story) }
     func testFilmSquare() async throws { try await audit(.film, .square) }
-    func testTanzakuPortrait() async throws { try await audit(.tanzaku, .portrait) }
-    func testTanzakuStory() async throws { try await audit(.tanzaku, .story) }
-    func testTanzakuSquare() async throws { try await audit(.tanzaku, .square) }
-    func testKoyomiPortrait() async throws { try await audit(.koyomi, .portrait) }
-    func testKoyomiStory() async throws { try await audit(.koyomi, .story) }
-    func testKoyomiSquare() async throws { try await audit(.koyomi, .square) }
     func testPhotoColorPortrait() async throws { try await audit(.photoColor, .portrait) }
     func testPhotoColorStory() async throws { try await audit(.photoColor, .story) }
     func testPhotoColorSquare() async throws { try await audit(.photoColor, .square) }

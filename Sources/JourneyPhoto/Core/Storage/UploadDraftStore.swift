@@ -56,6 +56,8 @@ final class UploadDraftStore {
         /// 違えば何も書かない・`SpotUploadAuto.offFor`）
         var spotAutoOff: Bool? = nil
         var spotAutoSpotId: String? = nil
+        /// 旅の投稿だけ: 端末の写真の id（`PendingPhoto.libraryId`・2026-12-29）。前の版の下書きには無い（nil）
+        var libraryId: String? = nil
 
         var coords: Photo.Coords? {
             guard let latitude, let longitude else { return nil }
@@ -112,6 +114,78 @@ final class UploadDraftStore {
         /// 旅の写真からの投稿か（`UploadViewModel.fromTripImport`・2026-12-25）。残さないと、開き直して送ったときに
         /// 旅の記録の一冊の束にならない。前の版の下書きには無い（nil）
         var fromTrip: Bool? = nil
+        /// 旅の見直しから来た投稿の旅（2026-12-29）。残さないと、開き直して送っても一冊が開かず、ホームの札も下りず、
+        /// 同じ写真が旅の下書きにも並んで二重に載せられた。前の版の下書きには無い（nil）
+        var trip: Trip? = nil
+
+        /// どの旅のどの写真か（`TripPostPlan` のうち、開き直すのに要る分。撮影地と文は写真ごとに、束と公開範囲は上の欄にある）
+        struct Trip: Codable, Equatable {
+            var id: String
+            var name: String
+            var start: Date
+            var end: Date
+            /// 旅の土地の時間帯（`TimeZone.identifier`）
+            var timeZone: String
+            /// この下書きに入っている写真（読めなかった写真も）
+            var shots: [LibraryShot]
+            /// 旅のひとこと、家の近くなので位置を付けない写真、見直しで決めた撮影地（写真の id → 撮影地）。
+            /// 残さないと、読めなかった写真を開き直して読んだとき、家の位置と町の名前が付いた。前の版の下書きには無い（nil）
+            var word: String? = nil
+            var withoutLocation: [String]? = nil
+            var places: [String: Place]? = nil
+            /// この束でもう1枚でも上がったか（`TripPostPlan.hasPosted`）。上がっていなければ書かない。前の版の下書きには無い（nil）
+            var hasPosted: Bool? = nil
+
+            /// 撮影地（`TripShotPlace` の写し。`spotId` があれば観光スポット）
+            struct Place: Codable, Equatable {
+                var name: String
+                var spotId: String?
+                var latitude: Double?
+                var longitude: Double?
+
+                init(_ place: TripShotPlace) {
+                    name = place.name
+                    spotId = place.spot?.spotId
+                    let coords = place.spot?.coords ?? place.coords
+                    latitude = coords?.lat
+                    longitude = coords?.lng
+                }
+
+                var place: TripShotPlace {
+                    let coords = latitude.flatMap { lat in longitude.map { Photo.Coords(lat: lat, lng: $0) } }
+                    guard let spotId else { return TripShotPlace(name: name, spot: nil, coords: coords) }
+                    return TripShotPlace(name: name, spot: UploadSpotTarget(spotId: spotId, name: name, coords: coords), coords: nil)
+                }
+            }
+
+            init(_ plan: TripPostPlan, holding ids: [String]) {
+                let held = Set(ids)
+                id = plan.trip.id
+                name = plan.name
+                start = plan.trip.start
+                end = plan.trip.end
+                timeZone = plan.trip.timeZone.identifier
+                shots = plan.trip.shots.filter { held.contains($0.id) }
+                word = plan.word.isEmpty ? nil : plan.word
+                // 🔴 いま並んでいない写真の分も残す（外した家の近くの写真を、開き直したあとに「追加」から選び直しても位置を付けない）
+                let near = plan.keptOffMap.sorted()
+                withoutLocation = near.isEmpty ? nil : near
+                let decided = plan.places.filter { held.contains($0.key) }.mapValues(Place.init)
+                places = decided.isEmpty ? nil : decided
+                hasPosted = plan.hasPosted ? true : nil
+            }
+
+            func plan(published: Bool, audience: Audience, groupId: String?) -> TripPostPlan {
+                let trip = LibraryTrip(id: id, shots: shots, start: start, end: end, days: [], center: nil,
+                                       timeZone: TimeZone(identifier: timeZone) ?? .current, zoneIsKnown: true)
+                var plan = TripPostPlan(trip: trip, shotIds: shots.map(\.id), places: (places ?? [:]).mapValues(\.place),
+                                        withoutLocation: Set(withoutLocation ?? []), name: name, word: word ?? "",
+                                        published: published, audience: audience)
+                if let groupId { plan.groupId = groupId }
+                plan.hasPosted = hasPosted ?? false
+                return plan
+            }
+        }
 
         /// 選んだ人（`FollowUser` の写し）。付けてよい相手かは送るときにサーバーが見る
         struct Companion: Codable, Equatable {
@@ -457,6 +531,24 @@ final class UploadDraftStore {
     /// 1枚ずつ外した記録を古い中身で上書きしない。入れ物（このクラスの1つ）ごとではなく鍵ごとに数える——
     /// 同じ鍵を別の入れ物から触っても（`sibling`・起動の知らせ）同じ数を見る
     private static var generations: [String: Int] = [:]
+    /// 記録に入っている旅の写真が変わった回数（どの枠でも）。`TripDraftShelf.heldShotIds` が読み直す目印
+    private(set) static var changes = 0
+
+    /// 記録を `before` から `after` に書き換えた。入っている旅の写真が変わったら、旅の下書きの札に知らせる
+    /// （知らせないと、見直しから開いて下書きに残した旅が、ホームの札に残って二重に載せられた）
+    private func noteTripShots(from before: Data?, to after: Data?) {
+        guard Self.tripShotIds(in: before) != Self.tripShotIds(in: after) else { return }
+        Self.changes += 1
+        // 画面を描いている途中に片づける道（`draft(for:)`）もあるので、知らせるのは次の番
+        Task { @MainActor in TripDraftShelf.shared.noteChanged() }
+    }
+
+    /// 記録1件に入っている旅の写真の id
+    private static func tripShotIds(in data: Data?) -> Set<String> {
+        guard let data, let draft = try? JSONDecoder().decode(Draft.self, from: data), draft.trip != nil else { return [] }
+        // 上がった写真は記録から1枚ずつ外れるので、残っている写真だけを見る
+        return Set(draft.items.compactMap(\.libraryId) + (draft.unreadableAssetIds ?? []))
+    }
     /// `generations` の錠(2026-11-07)。このクラスは `@MainActor` で、`await` のあとも主スレッドで続くので
     /// 今の呼び方で競合は起きないが、辞書は静的で全部の入れ物が共有する。将来 `nonisolated` の呼び出しが
     /// 増えても壊れないよう、読み書きを錠で包む
@@ -523,6 +615,7 @@ final class UploadDraftStore {
             for name in written { try? FileManager.default.removeItem(at: fileURL(name)) }
             return false
         }
+        noteTripShots(from: defaults.data(forKey: key), to: data)
         defaults.set(data, forKey: key)
         for name in previous where !names.contains(name) {
             try? FileManager.default.removeItem(at: fileURL(name))
@@ -548,6 +641,7 @@ final class UploadDraftStore {
         } else {
             return
         }
+        noteTripShots(from: data, to: defaults.data(forKey: key))
         for item in before where !kept.contains(item.imageFile) {
             try? FileManager.default.removeItem(at: fileURL(item.imageFile))
         }
@@ -576,14 +670,35 @@ final class UploadDraftStore {
         if let encoded = try? JSONEncoder().encode(saved) { defaults.set(encoded, forKey: key) }
     }
 
+    /// 記録にある旅の束から、1枚上がった（`Draft.Trip.hasPosted`）。残りを開き直して送るときに「続き」と分かる
+    func markTripPosted(for userId: String) {
+        guard let key = storageKey(userId), let data = defaults.data(forKey: key),
+              var saved = try? JSONDecoder().decode(Draft.self, from: data),
+              let trip = saved.trip, trip.hasPosted != true else { return }
+        _ = bump(key)
+        saved.trip?.hasPosted = true
+        if let encoded = try? JSONEncoder().encode(saved) { defaults.set(encoded, forKey: key) }
+    }
+
     /// 捨てる（「下書きを削除」・投稿し終えたとき）。**画像のファイルも消す**
     func clear(for userId: String) {
         guard let key = storageKey(userId) else { return }
         // 書いている途中の裏の保存（`saveInBackground`）が、消した後に記録を書き戻さないように
         _ = bump(key)
         for name in files(atKey: key) { try? FileManager.default.removeItem(at: fileURL(name)) }
+        noteTripShots(from: defaults.data(forKey: key), to: nil)
         defaults.removeObject(forKey: key)
         places(for: userId)?.remove()
+    }
+
+    /// その人の下書き、書きかけ、送信の控えに入っている、旅の写真の id（`Draft.trip`）。画像は確かめない
+    func tripShotIds(for userId: String) -> Set<String> {
+        let sends = defaults.dictionaryRepresentation().keys.compactMap { Self.journalId(fromKey: $0, userId: userId) }
+        let slots = entryIds(for: userId).map(Slot.entry) + sends.map(Slot.send) + [.auto]
+        return slots.reduce(into: []) { ids, slot in
+            guard let key = Self.key(for: userId, slot: slot) else { return }
+            ids.formUnion(Self.tripShotIds(in: defaults.data(forKey: key)))
+        }
     }
 
     /// 退会した人の書きかけを消す（`AccountLocalData`）。**記録から外れた画像も**、その人の鍵の

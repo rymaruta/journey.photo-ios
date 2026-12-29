@@ -78,14 +78,13 @@ struct DMConversationView: View {
     @State private var showDeleteConfirm = false
     @State private var showBlockConfirm = false
     @State private var showReport = false
-    @State private var showProfile = false
+    /// 相手のプロフィールか、写真の札から開いた写真の箱（`PageBox`）
+    @State private var opened: PageBox<AppPage>?
     @State private var actionError: String?
     /// 「タップでストーリーを見る」で開いたストーリー（全画面）
     @State private var openedStory: Story?
     @State private var openingStory = false
-    /// 写真の札を押して開いた写真（写真の詳細を積む）。一覧に無ければ開けない（単体の口は無い）
-    @State private var openedPhoto: Photo?
-    @State private var openedPhotoIsPublic = true
+    /// 押した写真の札の写真を探している（一覧に無ければ開けない。単体の口は無い）
     @State private var openingPhoto = false
     /// 「視差効果を減らす」（UI テストは `-JPPreviewReduceMotion` でも立てる・Debug のみ）
     private var reduceMotion: Bool { systemReduceMotion || PreviewSession.reduceMotion }
@@ -94,6 +93,8 @@ struct DMConversationView: View {
     /// いちばん下の近くにいるか（`DMBottomFollow`）と、離れて読んでいる間に届いた通があるか（`DMNewMessagesButton`）
     @State private var follow = DMBottomFollow()
     @State private var hasNew = false
+    /// 開いている間の読み直しの輪
+    @State private var polling = ChatPolling()
     /// 引用札の見せ方に使う時刻。**開いている間に期限が来たら進めて描き直す**（「タップで見る」を残さない）
     @State private var cardClock = Date()
     @FocusState private var fieldFocused: Bool
@@ -132,7 +133,7 @@ struct DMConversationView: View {
     /// 1対1に人を足す（2026-11-20・札 #582・案の推奨 C）: 選ぶ画面 → 相手と選んだ人でグループを作る → その会話を積む
     @State private var showAddPeople = false
     @State private var pickedGroup: GroupReady?
-    @State private var openedGroup: GroupOpen?
+    @State private var openedGroup: PageBox<DMRoutePage>?
     /// 欄の左の「＋」のトレイ（2026-12-11・札 #875・`DMAttachModel`）。旅行プランは上の `tripPlans`（同じ一覧の口）を使う
     @StateObject private var attach = DMAttachModel()
     @Environment(\.tabMovesReachable) private var tabMovesReachable
@@ -194,12 +195,6 @@ struct DMConversationView: View {
     /// 「＋」を押せるか（承認前は押せない・`DMAttach.canAttach`）
     private var canAttach: Bool {
         DMAttach.canAttach(canSend: canSend, isNew: isNew, remaining: remaining)
-    }
-    /// 写真の札から写真の詳細を積んでいるか（戻ったら開いた写真を外す）
-    private var photoIsOpen: Binding<Bool> {
-        Binding(get: { openedPhoto != nil }, set: { open in
-            if !open { openedPhoto = nil }
-        })
     }
     private var iBlockedPeer: Bool { peerId.map { hidden.blockedUserIds.contains($0) } ?? false }
     /// 「人を足す」を出すか。**グループの口があるサーバーで、承認済みの会話だけ**（承認前のリクエスト・退会した相手・
@@ -296,25 +291,15 @@ struct DMConversationView: View {
                 if phase == .loaded && !isNew { moreMenu.viewTypeBoundary() }
             }
         }
-        .navigationDestination(isPresented: $showProfile) {
-            if let peerId { UserProfileView(userId: peerId, fromConversation: true) }
-        }
-        .navigationDestination(isPresented: photoIsOpen) {
-            if let openedPhoto {
-                // 会話から開いた写真で、同じ相手の「メッセージ」を押したら来た会話へ戻す（`fromConversationPeer`）
-                PhotoDetailView(photo: openedPhoto, fromPublicFeed: openedPhotoIsPublic, fromConversationPeer: peerId)
-            }
-        }
+        .boxedDestination(item: $opened)
         .navigationDestination(item: $createdTripId) { planId in
             TripPlanDetailView(planId: planId, model: tripPlans, sharePeer: tripSharePeer)
         }
-        .navigationDestination(item: $openedGroup) { open in
-            GroupConversationView(groupId: open.groupId, seed: open.seed, notice: open.notice, onLeft: { openedGroup = nil })
-        }
+        .boxedDestination(item: $openedGroup, input: groupInput)
         .sheet(isPresented: $showAddPeople, onDismiss: {
             guard let ready = pickedGroup else { return }
             pickedGroup = nil
-            openedGroup = GroupOpen.created(ready)
+            openedGroup = PageBox(target: DMRoutePage(route: .group(.created(ready))), input: groupInput)
             Task { await store.refreshGroups(service: environment.groups, owner: auth.userId) }
         }) {
             NavigationStack {
@@ -409,7 +394,7 @@ struct DMConversationView: View {
             Text(BlockConfirmationText.message)
         }
         .fullScreenCover(item: $openedStory) { story in
-            StoryViewerView(stories: [story], startIndex: 0, viewerId: auth.userId)
+            SingleStoryViewer(story: story)
         }
         .sheet(isPresented: $showReport, onDismiss: afterReport) {
             ReportSheet(photoId: "", ownerId: peerId,
@@ -426,7 +411,7 @@ struct DMConversationView: View {
             if let peerId {
                 DMStoryFace(userId: peerId, deleted: isDeletedPeer, name: peerName, faceName: rawPeerName, username: username,
                             size: DMLook.headerAvatar) {
-                    if !isDeletedPeer { showProfile = true }
+                    if !isDeletedPeer { openProfile() }
                 }
             }
             headerName
@@ -435,7 +420,7 @@ struct DMConversationView: View {
 
     private var headerName: some View {
         Button {
-            if !isDeletedPeer, peerId != nil { showProfile = true }
+            if !isDeletedPeer { openProfile() }
         } label: {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 0) {
@@ -469,7 +454,7 @@ struct DMConversationView: View {
                     .accessibilityIdentifier("dm.addPeople")
             }
             if !isDeletedPeer {
-                Button { showProfile = true } label: { Label(L("相手のプロフィール", "View profile"), systemImage: "person") }
+                Button { openProfile() } label: { Label(L("相手のプロフィール", "View profile"), systemImage: "person") }
             }
             Button { showReport = true } label: { Label(Labels.Common.report, systemImage: Labels.Common.reportSymbol) }
             if !isDeletedPeer {
@@ -772,6 +757,17 @@ struct DMConversationView: View {
         }
     }
 
+    /// 作ったグループの会話に渡す中身
+    private var groupInput: DMRoutePage.Input {
+        DMRoutePage.Input(me: auth.userId, onLeft: Uncompared { openedGroup = nil })
+    }
+
+    /// 相手のプロフィールを積む
+    private func openProfile() {
+        guard let peerId else { return }
+        opened = .opening(.person(peerId, peerId: peerId), over: opened)
+    }
+
     /// 写真の札を押した: 写真を探して詳細を積む（`DMPhotoOpen`）。どこにも無ければ開けないと言う
     private func openPhoto(_ quote: DMPhotoQuote) async {
         guard !openingPhoto else { return }
@@ -779,8 +775,8 @@ struct DMConversationView: View {
         defer { openingPhoto = false }
         let outcome = await DMPhotoOpen.find(quote, environment: environment, me: auth.userId)
         if case let .found(photo, isPublic) = outcome {
-            openedPhotoIsPublic = isPublic
-            openedPhoto = photo
+            // 会話から開いた写真で、同じ相手の「メッセージ」を押したら来た会話へ戻す（`fromConversationPeer`）
+            opened = .opening(.photo(LinkedPhoto(photo: photo, fromPublicFeed: isPublic), peerId: peerId), over: opened)
         } else {
             actionError = outcome.message
         }
@@ -1122,11 +1118,10 @@ struct DMConversationView: View {
 
     /// 開いている間の読み直し。変化なしは軽い空応答（`unchanged`）
     private func poll() async {
-        guard scenePhase == .active else { return }
-        while !Task.isCancelled {
-            try? await Task.sleep(for: DMRules.pollInterval)
-            guard !Task.isCancelled, DMOpenRules.refreshesNow(loaded: phase == .loaded, offline: connectivity.isOffline) else { continue }
-            await refreshSince()
+        await polling.run(foreground: scenePhase == .active, every: DMRules.pollInterval) { returned in
+            guard DMOpenRules.refreshesNow(loaded: phase == .loaded, offline: connectivity.isOffline) else { return }
+            // 裏にいる間に、相手から先に届いて会話ができていることがある
+            if returned { await readArrival() } else { await refreshSince() }
         }
     }
 

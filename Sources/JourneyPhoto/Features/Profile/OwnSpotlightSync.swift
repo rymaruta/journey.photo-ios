@@ -33,7 +33,7 @@ struct OwnSpotlightSync: ViewModifier {
             guard let ownerId else { return }
             let photos = photos
             let entries = await Task.detached(priority: .utility) {
-                OwnSpotlight.entries(photos: photos, trips: TripBook.shelfTrips(from: photos), ownerId: ownerId)
+                OwnSpotlight.entries(photos: photos, trips: TripBook.shelfTrips(from: photos, labels: TripBookNames.own), ownerId: ownerId)
             }.value
             guard !Task.isCancelled else { return }
             await OwnSpotlightIndexer.replace(with: entries)

@@ -4,8 +4,11 @@ import Foundation
 /// 「フィルム」「調整」の2つから、**フィルム・明るさ・色・効果・切り抜き**の5つに分けた。
 ///
 /// 札の名前は Lightroom の「ライト」「カラー」ではなく、初めて見て分かるふつうの言葉にした
-/// （CLAUDE.md「平易で自然な日本語」）。それぞれの札の中は、今の調整と同じ「丸い印の横の列 → つまみ」の形。
-/// つまみでは足りない道具（トーンカーブ・色ごとの調整）だけ、印を押すと専用の板に替わる
+/// （CLAUDE.md「平易で自然な日本語」）。
+///
+/// 2026-12-29（owner 承認）: この5つは「くわしく」の札。札の中はつまみを縦に並べた列で、つまみでは足りない道具
+/// （トーンカーブ、色ごと）は、行を押すと専用の板に替わる。**道具を足すときは `Tab.items` に1行足す**
+/// （つまみなら `Adjustment`、専用の板なら `Board`）。「かんたん」の札は `SimpleTab`
 extension PhotoEditScreen {
 
     /// 札。`adjust` の名前は UI テストの目印（`photoEdit.tab.adjust`）を変えないために残した（今は「明るさ」）
@@ -24,61 +27,70 @@ extension PhotoEditScreen {
 
         var tabIdentifier: String { "photoEdit.tab.\(rawValue)" }
 
-        /// 札の中の印の並び（フィルムと切り抜きは印の列を持たない）
+        /// 札の中の行の並び（フィルムと切り抜きは行の列を持たない）
         var items: [Item] {
             switch self {
             case .film, .crop: return []
             case .adjust:
-                return [.exposure, .contrast, .highlights, .shadows, .whites, .blacks].map(Item.adjustment) + [.curve]
+                return [.exposure, .contrast, .highlights, .shadows, .whites, .blacks].map(Item.adjustment) + [.board(.curve)]
             case .color:
-                return [.temperature, .tint, .vibrance, .saturation].map(Item.adjustment) + [.mixer]
+                return [.temperature, .tint, .vibrance, .saturation].map(Item.adjustment) + [.board(.mixer)]
             case .effects:
                 return [.clarity, .dehaze, .vignette, .grain, .sharpness, .noiseReduction].map(Item.adjustment)
             }
         }
     }
 
-    /// 札の中で選ぶもの。つまみ1本の項目か、専用の板（トーンカーブ・色ごとの調整）
+    /// 札の中の行1つ。つまみ1本の項目か、押すと開く専用の板
     enum Item: Hashable, Identifiable {
         case adjustment(Adjustment)
-        case curve
-        case mixer
+        case board(Board)
 
         var id: String {
             switch self {
             case .adjustment(let a): return a.rawValue
-            case .curve: return "curve"
-            case .mixer: return "mixer"
+            case .board(let b): return b.rawValue
             }
         }
+
+        var identifier: String { "photoEdit.item.\(id)" }
 
         var label: String {
             switch self {
             case .adjustment(let a): return a.label
-            case .curve: return L("トーンカーブ", "Curve")
-            case .mixer: return L("色ごと", "Color mix")
-            }
-        }
-
-        var symbol: String {
-            switch self {
-            case .adjustment(let a): return a.symbol
-            case .curve: return "point.topleft.down.to.point.bottomright.curvepath"
-            case .mixer: return "paintpalette"
+            case .board(let b): return b.label
             }
         }
 
         func isChanged(in recipe: PhotoRecipe) -> Bool {
             switch self {
             case .adjustment(let a): return a.isChanged(in: recipe)
-            case .curve: return !recipe.sanitized.curves.isIdentity
-            case .mixer: return !recipe.sanitized.mixer.isIdentity
+            case .board(let b): return b.isChanged(in: recipe)
             }
         }
 
         /// 読み上げ（「露出、変えてあります」。ストーリーの道具と同じ言い方）
         func accessibilityLabel(changed: Bool) -> String {
             changed ? L("\(label)、変えてあります", "\(label), adjusted") : label
+        }
+    }
+
+    /// 専用の板（道具の段の中で、行の列の代わりに開く）
+    enum Board: String, Hashable {
+        case curve, mixer
+
+        var label: String {
+            switch self {
+            case .curve: return L("トーンカーブ", "Curve")
+            case .mixer: return L("色ごと", "Color mix")
+            }
+        }
+
+        func isChanged(in recipe: PhotoRecipe) -> Bool {
+            switch self {
+            case .curve: return !recipe.sanitized.curves.isIdentity
+            case .mixer: return !recipe.sanitized.mixer.isIdentity
+            }
         }
     }
 
@@ -111,28 +123,6 @@ extension PhotoEditScreen {
             }
         }
 
-        /// SF Symbols の名前
-        var symbol: String {
-            switch self {
-            case .exposure: return "sun.max"
-            case .contrast: return "circle.lefthalf.filled"
-            case .highlights: return "circle.tophalf.filled"
-            case .shadows: return "circle.bottomhalf.filled"
-            case .whites: return "sun.max.circle"
-            case .blacks: return "moon.circle"
-            case .temperature: return "thermometer.medium"
-            case .tint: return "eyedropper"
-            case .vibrance: return "drop.halffull"
-            case .saturation: return "drop"
-            case .clarity: return "circle.grid.cross"
-            case .dehaze: return "cloud.sun"
-            case .vignette: return "smallcircle.filled.circle"
-            case .grain: return "circle.grid.3x3"
-            case .sharpness: return "triangle"
-            case .noiseReduction: return "wand.and.rays"
-            }
-        }
-
         private var keyPath: WritableKeyPath<PhotoRecipe, Double> {
             switch self {
             case .exposure: return \.exposure
@@ -152,11 +142,6 @@ extension PhotoEditScreen {
             case .sharpness: return \.sharpness
             case .noiseReduction: return \.noiseReduction
             }
-        }
-
-        /// この項目が並ぶ札
-        var tab: Tab {
-            Tab.allCases.first { $0.items.contains(.adjustment(self)) } ?? .adjust
         }
 
         /// 片側だけの項目（0…100）。粒子・シャープ・ノイズ軽減は「足すだけ」で、負の向きが無い
@@ -191,14 +176,9 @@ extension PhotoEditScreen {
             PhotoRecipe.clamp(slider, sliderRange).rounded() / 100 * unit
         }
 
-        /// 変えてあるか（つまみの表示で 0 でない）。真鍮の点とアイコンの色を決める
+        /// 変えてあるか（つまみの表示で 0 でない）。名前と値を真鍮にするかを決める
         func isChanged(in recipe: PhotoRecipe) -> Bool {
             sliderValue(in: recipe).rounded() != 0
-        }
-
-        /// 読み上げ（「露出、変えてあります」）
-        func accessibilityLabel(changed: Bool) -> String {
-            Item.adjustment(self).accessibilityLabel(changed: changed)
         }
     }
 

@@ -8,22 +8,15 @@ final class NoGuideNeededTests: XCTestCase {
 
     // MARK: - 項目6 ホームの札「現像前の旅」
 
-    /// 札の題は旅の名前、眉は何の札か、3行目はどこから見つけたか。「現像」の言葉を札に出さない
+    /// 札の題は旅の名前、どこから見つけたかの一言は、一部の写真だけ許可した人にだけ。「現像」の言葉を札に出さない
     /// （2026-12-11 案3: ホームの札を「旅の下書き」に替えた）
     func testDevelopCardSaysWhatItIs() throws {
-        XCTAssertEqual(TripAlbumDraft.eyebrow, "旅の下書きができました")
         XCTAssertEqual(DevelopTrips.cardDetail(limited: false), "写真アプリから見つけました")
         XCTAssertEqual(DevelopTrips.cardDetail(limited: true), "選んで許可した写真の中から見つけました")
-        XCTAssertFalse(TripAlbumDraft.eyebrowSpoken.contains("現像"))
         let card = try AppSources.text("Sources/JourneyPhoto/Features/Gallery/HomeTripDraftCard.swift")
         XCTAssertTrue(card.contains("Text(DeviceTrips.tripTitle(of: trip, name: name))"), "札の題が旅の名前でない")
-        XCTAssertTrue(card.contains("Text(eyebrow: TripAlbumDraft.eyebrow(for: trip))"))
-        // 今日撮った写真の一冊は眉だけ替える（2026-12-21・`TodayDraft`）
-        let trip = LibraryTrip(id: "a1", shots: [], start: Date(), end: Date(), days: [], center: nil, timeZone: .current)
-        let today = LibraryTrip(id: TodayDraft.idPrefix + "2026-12-21", shots: [], start: Date(), end: Date(), days: [],
-                                center: nil, timeZone: .current)
-        XCTAssertEqual(TripAlbumDraft.eyebrow(for: trip), "旅の下書きができました")
-        XCTAssertEqual(TripAlbumDraft.eyebrow(for: today), "今日撮った写真")
+        // 眉が付くのは、今日撮った写真の札だけ（`TodayDraft`・2026-12-28 の絵）
+        XCTAssertEqual(TodayDraft.eyebrow, "今日撮った写真")
         for path in ["Sources/JourneyPhoto/Features/Gallery/HomeTopCardView.swift",
                      "Sources/JourneyPhoto/Features/Gallery/HomeTripDraftCard.swift"] {
             XCTAssertNil(try AppSources.text(path).range(of: #"L\("[^"]*現像"#, options: .regularExpression),
@@ -33,11 +26,11 @@ final class NoGuideNeededTests: XCTestCase {
 
     // MARK: - 項目7 写真の編集の「元の写真」
 
-    /// 右下の印は**触れたらすぐ**元の写真（写真の長押しのように待たない）。離したら戻る
+    /// 写真の下の「元の写真」は**触れたらすぐ**元の写真（写真の長押しのように待たない）。離したら戻る
     func testOriginalButtonComparesWhileHeld() {
         var screen = PhotoEditScreen(original: PhotoRecipe(exposure: 0.4))
         XCTAssertFalse(screen.showsBeforeLabel)
-        screen.press(.holdOriginal(at: Date()))
+        screen.press(.hold)
         XCTAssertTrue(screen.showsBeforeLabel, "印に触れても元の写真が出ない")
         XCTAssertEqual(screen.displayed, .identity, "出すのは元の写真（無編集）")
         screen.press(.ended)
@@ -46,15 +39,18 @@ final class NoGuideNeededTests: XCTestCase {
         XCTAssertEqual(PhotoEditScreen.originalButtonLabel, "元の写真")
     }
 
-    /// 説明の一言を外し、写真の右下に印を置く。写真の長押し（近道）は残す
+    /// 説明の一言に頼らず、見えるボタンを置く。2026-12-29 に写真の右下から写真のすぐ下の段へ移した（写真の上には置かない）。
+    /// 写真の長押し（近道）は残す
     func testPhotoEditShowsTheOriginalButtonInsteadOfTheHint() throws {
-        let view = try AppSources.text("Sources/JourneyPhoto/Features/Upload/PhotoEditView.swift")
-        XCTAssertFalse(view.contains(#"L("写真を長押しすると、編集前と比べられます""#), "説明の一言が残っている")
-        XCTAssertTrue(view.contains(".overlay(alignment: .bottomTrailing) { originalButton }"), "右下に「元の写真」が無い")
-        XCTAssertTrue(view.contains("screen.press(.holdOriginal(at: Date()))"))
-        XCTAssertTrue(view.contains(".frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)"),
-                      "印の当たりが 44 でない")
-        XCTAssertTrue(view.contains("screen.press(.tick(now: Date()))"), "写真の長押しの近道が無くなった")
+        let files = try ["PhotoEditMiddleRow", "PhotoEditPhotoArea"].map {
+            try AppSources.text("Sources/JourneyPhoto/Features/Upload/\($0).swift")
+        }
+        let row = files[0], photo = files[1]
+        XCTAssertTrue(row.contains("screen.press(now ? .hold : .ended)"), "押している間だけ元の写真、になっていない")
+        XCTAssertTrue(row.contains(".frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)"),
+                      "「元の写真」の当たりが 44 でない")
+        XCTAssertFalse(photo.contains("originalButton"), "写真の上に「元の写真」が戻っている")
+        XCTAssertTrue(photo.contains("onHold: { screen.press($0 ? .hold : .ended) }"), "写真の長押しの近道が無くなった")
     }
 
     // MARK: - 項目9 写真の詳細の ⋯ にピン留め

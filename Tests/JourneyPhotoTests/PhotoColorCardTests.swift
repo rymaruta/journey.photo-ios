@@ -23,24 +23,19 @@ final class PhotoColorCardTests: XCTestCase {
 
     // MARK: - 寸法
 
-    /// 仕様メモ（模型の `lay`）の写真の枠と字の段
+    /// 写真の枠と字の段（決めた表は `ShareCardPlanTests.testPhotoFramesMatchTheTable`。ここは表に無い正方形と 9:16）
     func testPhotoSizesMatchTheSpec() {
         func box(_ aspect: CGFloat, _ frame: C.Frame) -> [Int] {
             let p = C.place(aspect: aspect, in: frame)
             return [p.photo.width, p.photo.height, p.photo.minY, p.text.minY].map { Int($0.rounded()) }
         }
-        XCTAssertEqual(box(3.0 / 4.0, .story), [864, 1152, 188, 1396])
-        XCTAssertEqual(box(3.0 / 2.0, .story), [864, 576, 574, 1206])
-        XCTAssertEqual(box(1, .story), [864, 864, 430, 1350])
-        XCTAssertEqual(box(9.0 / 16.0, .story), [626, 1113, 227, 1396])
-        XCTAssertEqual(box(3.0 / 4.0, .post(.portrait)), [736, 981, 108, 1145])
-        XCTAssertEqual(box(3.0 / 4.0, .post(.square)), [533, 711, 108, 875])
-        XCTAssertEqual(box(3.0 / 2.0, .post(.portrait)), [864, 576, 289, 921])
-        XCTAssertEqual(box(1, .post(.portrait)), [864, 864, 145, 1065])
+        XCTAssertEqual(box(1, .story), [864, 864, 443, 1363])
+        XCTAssertEqual(box(9.0 / 16.0, .story), [629, 1119, 226, 1400])
+        XCTAssertEqual(box(1, .post(.portrait)), [864, 864, 158, 1078])
         XCTAssertEqual(C.Frame.story.textTop, 268.8, accuracy: 0.001)
-        XCTAssertEqual(C.Frame.story.textBottom, 1536, accuracy: 0.001)
+        XCTAssertEqual(C.Frame.story.textBottom, 1514)
         XCTAssertEqual(C.Frame.post(.portrait).height, 1350)
-        XCTAssertEqual(C.Frame.post(.portrait).textBottom, 1285.2, accuracy: 0.001)
+        XCTAssertEqual(C.Frame.post(.portrait).textBottom, 1262)
         XCTAssertEqual(C.Frame.post(.square).height, 1080)
         XCTAssertEqual(C.Frame.post(.story), .story)
         // 字の左右は写真の左端と右端
@@ -66,33 +61,30 @@ final class PhotoColorCardTests: XCTestCase {
         }
     }
 
-    /// 字の段（撮影地の上端 −6 から段の下端まで）が安全域（`ShareCardSafeArea`）の中。
+    /// 字の段（下の行の字の、下に出る分まで）が安全域（`ShareCardSafeArea`）の中。
     /// ストーリーは上 14%・下 20% に掛からない。9:16 の投稿はフィードの 4:5 の切り取りの内側にも入る
     func testTextBlockIsInsideTheSafeArea() {
         for (frameName, frame, safe) in Self.frames {
             for (name, aspect) in Self.aspects {
                 let p = C.place(aspect: aspect, in: frame)
                 let label = "\(frameName) \(name) text=\(p.text) safe=\(safe)"
-                let drawn = CGRect(x: p.text.minX, y: p.text.minY + C.placeY, width: p.text.width,
-                                   height: p.text.height - C.placeY)
+                let drawn = CGRect(x: p.text.minX, y: p.text.minY, width: p.text.width,
+                                   height: C.rowBaseline + C.rowSize * ShareCardLine.descent)
                 XCTAssertTrue(safe.insetBy(dx: -0.001, dy: -0.001).contains(drawn), label)
                 XCTAssertLessThanOrEqual(p.text.maxY, frame.textBottom + 0.001, label)
-                XCTAssertGreaterThanOrEqual(p.text.minY + C.placeY, frame.textTop - 0.001, label)
+                XCTAssertGreaterThanOrEqual(p.text.minY, frame.textTop - 0.001, label)
             }
         }
-        // ストーリーの線はインスタの上 14%・下 20%
-        XCTAssertEqual(C.Frame.story.textTop, 1920 * 0.14, accuracy: 0.001)
-        XCTAssertEqual(C.Frame.story.textBottom, 1920 * 0.80, accuracy: 0.001)
     }
 
     /// 写真の上に余白（2026-11-18 owner が暦に「写真の上に余白が無くてバランスが悪い」）:
-    /// どの形・置き場でも 108 以上（左右の余白の下限と同じ）。ストーリーは左右の余白以上
+    /// ストーリーは 108 以上で、左右の余白以上。投稿は 88 以上で、字の下の余白以上
     func testPhotoHasATopMargin() {
         for (frameName, frame, _) in Self.frames {
             for (name, aspect) in Self.aspects {
                 let p = C.place(aspect: aspect, in: frame).photo
                 let label = "\(frameName) \(name) photo=\(p)"
-                XCTAssertGreaterThanOrEqual(p.minY, 108 - 0.001, label)
+                XCTAssertGreaterThanOrEqual(p.minY, (frame == .story ? 108 : 88) - 0.001, label)
                 if frame == .story {
                     XCTAssertGreaterThanOrEqual(p.minY, p.minX - 0.001, "\(label) 上の余白が左右より狭い")
                 }
@@ -108,8 +100,8 @@ final class PhotoColorCardTests: XCTestCase {
         XCTAssertEqual(p.text.midX, C.width / 2, accuracy: 0.001)
     }
 
-    /// 字の段の左右は写真の左右にそろう（投稿 1:1 の縦長 3:4・写真の幅 533 でも。Mac run 1542 で 600 のときはみ出した）。
-    /// 縦長 3:4 まではどの置き場でも、9:16 もストーリー・4:5 では写真の幅（1:1 の 9:16 は写真の幅 400 なので 480 を真ん中に）
+    /// 字の段の左右は写真の左右にそろう（投稿 1:1 の縦長 3:4・写真の幅 551 でも。Mac run 1542 で 600 のときはみ出した）。
+    /// 縦長 3:4 まではどの置き場でも、9:16 もストーリー・4:5 では写真の幅（1:1 の 9:16 は写真の幅 413 なので 480 を真ん中に）
     func testTextColumnMatchesThePhotoWidth() {
         for (frameName, frame, _) in Self.frames {
             for (name, aspect) in [("縦長3:4", 3.0 / 4.0), ("縦長9:16", 9.0 / 16.0), ("正方形", 1.0), ("横長3:2", 1.5)]
@@ -121,7 +113,7 @@ final class PhotoColorCardTests: XCTestCase {
             }
         }
         let square = C.place(aspect: 0.75, in: .post(.square))
-        XCTAssertEqual(square.photo.width, 533, accuracy: 1)
+        XCTAssertEqual(square.photo.width, 551, accuracy: 1)
         XCTAssertEqual(square.text.width, square.photo.width, accuracy: 0.001)
         let tall = C.place(aspect: 9.0 / 16.0, in: .post(.square))
         XCTAssertEqual(tall.text.width, 480, accuracy: 0.001)
@@ -135,8 +127,6 @@ final class PhotoColorCardTests: XCTestCase {
         XCTAssertEqual(C.rowSize, 34)
         XCTAssertEqual(C.rowMinimumSize, 33)
         XCTAssertGreaterThanOrEqual(min(C.placeMinimumSize, C.rowMinimumSize), 1080.0 / 393.0 * 12, "12pt より小さい字がある")
-        XCTAssertEqual(C.placeY, -6)
-        XCTAssertEqual(C.rowY, 86)
     }
 
     // MARK: - 色
@@ -345,11 +335,8 @@ final class PhotoColorCardTests: XCTestCase {
 
     // MARK: - 並び
 
-    /// 投稿の型の並びのいちばん後ろ・ストーリーの型のいちばん後ろに足した（前からの並びは変えない）。ステッカーにはしない
-    func testAddedAtTheEnd() {
-        // 暦の後ろ（2026-11-18: その後ろに雑誌を足した）。写真の色は撮った日が無くても選べる（日付を出さないだけ）
-        XCTAssertEqual(Array(ShareCardStyleChoice.order.suffix(3)), [.koyomi, .photoColor, .magazine])
-        XCTAssertTrue(ShareCardStyleChoice.order(for: Self.credit(location: nil, takenDay: nil)).contains(.photoColor))
+    /// ストーリーの型のいちばん後ろに足した（前からの並びは変えない）。撮った日が無くても選べる。ステッカーにはしない
+    func testStoryKindIsAtTheEnd() {
         XCTAssertTrue(TravelStory.kinds(for: Self.facts(day: nil)).contains(.photoColor))
         XCTAssertEqual(ShareCardStyleChoice.title(.photoColor), L("写真の色", "Photo color"))
         XCTAssertEqual(Array(TravelStory.Kind.allCases.suffix(2)), [.photoColor, .magazine])
@@ -440,9 +427,10 @@ final class PhotoColorCardTests: XCTestCase {
 
     static func storyItems(place: TravelStory.PlaceLevel, date: TravelStory.DateLevel) -> [ShareCardProbe.Item] {
         let photo = image(CGSize(width: 600, height: 800), fill: .orange).jpegData(compressionQuality: 0.9)!
+        // ロゴの字は場所も日付も明かさないので、いつもある
         return drawnTexts {
             _ = TravelStoryRenderer.render([photo], facts: facts(), choice: choice(place: place, date: date))
-        }
+        }.filter { $0.text != ShareCardWordmark.text }
     }
 
     /// 場所・日付を「出さない」にしたら、描いた絵にそれぞれ出ない
@@ -463,10 +451,10 @@ final class PhotoColorCardTests: XCTestCase {
                                               frame: .story)
         }
         let ground = PhotoColorCardRenderer.tone(photo).ground
-        XCTAssertEqual(items.count, 3)
+        XCTAssertEqual(items.count, 4)
         for item in items {
             XCTAssertGreaterThanOrEqual(item.rect.minY, placement.photo.maxY, "\(item.text) が写真に掛かる")
-            XCTAssertGreaterThanOrEqual(item.fontSize, 33, item.text)
+            XCTAssertGreaterThanOrEqual(item.fontSize, item.text == ShareCardWordmark.text ? 26 : 33, item.text)
             XCTAssertFalse(item.truncated, item.text)
             var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
             item.color.getRed(&r, green: &g, blue: &b, alpha: &a)
@@ -489,8 +477,8 @@ final class PhotoColorCardTests: XCTestCase {
                                    region: "United Kingdom", date: "2026.10.10"),
                     frame: frame)
             }
-            XCTAssertEqual(Set(long.map(\.text)), ["United Kingdom", "2026.10.10"], "\(frame.height)")
-            XCTAssertTrue(long.allSatisfy { !$0.truncated && $0.fontSize >= 33 })
+            XCTAssertEqual(Set(long.map(\.text)), ["United Kingdom", "2026.10.10", ShareCardWordmark.text], "\(frame.height)")
+            XCTAssertTrue(long.allSatisfy { !$0.truncated && $0.fontSize >= 26 })
             let japanese = Self.drawnTexts {
                 _ = PhotoColorCardRenderer.render(
                     photo: photo, texts: C.Texts(place: "東牟婁郡那智勝浦町", region: "和歌山県", date: "2026.10.10"),

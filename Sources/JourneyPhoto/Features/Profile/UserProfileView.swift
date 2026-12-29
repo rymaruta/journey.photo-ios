@@ -20,6 +20,8 @@ struct UserProfileView: View {
     /// （会話 → プロフィール → 同じ会話…と重なり、どれも10秒ごとに読み直していた・2026-11-10）
     var fromConversation = false
     @Environment(\.dismiss) private var dismiss
+    /// 下の札へ移っても見えるか（ストーリーやいいねした人のシートの中では偽。空の画面のボタンを出さない）
+    @Environment(\.tabMovesReachable) private var tabMovesReachable
 
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var auth: AuthStore
@@ -61,10 +63,8 @@ struct UserProfileView: View {
     @State private var isOnScreen = false
     /// ブロックを解いたが、まだ読み直していない（画面に出ていなかった）
     @State private var reloadOnAppear = false
-    /// 名前の横のバッジを押した → この人のバッジの棚
-    @State private var showShelf = false
-    /// 「メッセージ」を押した → この人との会話（まだ無ければ空の会話から1通目・2026-11-10）
-    @State private var showConversation = false
+    /// 名前の横のバッジを押した → この人のバッジの棚。「メッセージ」を押した → この人との会話。どちらも箱に入れて積む（`PageBox`）
+    @State private var opened: PageBox<AppPage>?
 
     /// 板 v2 UserProfile: 3列・隙間 2pt・縦長 4:5・角なし（マイページと同じ `ProfileV2`）
     private let columns = ProfileV2.gridItems
@@ -111,19 +111,7 @@ struct UserProfileView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar { toolbarItems }
-        // 名前の横のバッジから。**自分の頁なら自分の棚**（進み具合つき）、人なら持っているものだけ
-        .navigationDestination(isPresented: $showShelf) {
-            BadgeShelfView(mode: userId == auth.userId ? .mine : .other(userId: userId),
-                           preloaded: model.profile)
-        }
-        // 「メッセージ」→ この人との会話（同じ積み重ねに積む。ストーリーの返信の一覧から開くのと同じ画面）
-        .navigationDestination(isPresented: $showConversation) {
-            if let id = DMStart.conversationId(me: auth.userId, peer: userId) {
-                DMConversationView(conversationId: id,
-                                   startingWith: DMPeerSeed(id: userId, name: model.shownName,
-                                                            username: model.profile?.username))
-            }
-        }
+        .boxedDestination(item: $opened)
         .sheet(isPresented: $showReport) {
             // 写真の通報と同じシート・同じ理由の選び方。「この人をブロックする」も同じ所に出る
             ReportSheet(photoId: "", ownerId: userId,
@@ -434,7 +422,7 @@ struct UserProfileView: View {
             // 見出しは「公開された写真」のまま（見ている人に見えるのは公開の写真だけ）。自分のページなら自分向けの文と一手
             let empty = UserProfileEmpty(isSelf: userId == auth.userId)
             EmptyState(title: UserProfileEmpty.title, message: empty.message,
-                       actionTitle: empty.actionTitle, actionIdentifier: empty.actionIdentifier) {
+                       actionTitle: empty.offeredAction(reachable: tabMovesReachable), actionIdentifier: empty.actionIdentifier) {
                 if empty.isSelf { TabRouter.shared.openPost(.photo) } else { TabRouter.shared.openSearch() }
             }
         case .photos where tab == .map:
@@ -476,7 +464,7 @@ struct UserProfileView: View {
                         .accessibilityAddTraits(.isHeader)
                     // 公式の封印 → Pro マーク → 選んだバッジ。バッジを押すとこの人の棚
                     NameMarks(profile: model.profile, nameSize: 26, relativeTo: .title, fit: .mincho,
-                              showsBadge: true, onBadgeTap: { _ in showShelf = true })
+                              showsBadge: true, onBadgeTap: { _ in openBadges() })
                 }
                 // 公開プロフィールの口（`toPublicProfile`）が username と居住地を返す
                 if let line = ProfileLine.handleAndHome(username: model.profile?.username,
@@ -569,7 +557,7 @@ struct UserProfileView: View {
     /// ブロックしている人の頁の中身。写真が無い人と見分けが付くように、わけと解除のしかたを言う
     private var blockedState: some View {
         EmptyState(icon: "nosign", title: BlockConfirmationText.blockedTitle, message: BlockConfirmationText.blockedMessage,
-                   actionTitle: UserProfileEmpty(isSelf: false).actionTitle,
+                   actionTitle: UserProfileEmpty(isSelf: false).offeredAction(reachable: tabMovesReachable),
                    actionIdentifier: "userProfile.blockedFindOthers", actionLook: .outline) {
             TabRouter.shared.openSearch()
         }
@@ -714,11 +702,24 @@ struct UserProfileView: View {
                                    blocked: hidden.blockedUserIds)
     }
 
+    /// 名前の横のバッジから。**自分の頁なら自分の棚**（進み具合つき）、人なら持っているものだけ
+    private func openBadges() {
+        opened = .opening(.badges(userId == auth.userId ? .mine : .other(userId: userId), model.profile), over: opened)
+    }
+
+    /// 「メッセージ」→ この人との会話（同じ積み重ねに積む。ストーリーの返信の一覧から開くのと同じ画面）。
+    /// まだ無ければ空の会話から1通目（2026-11-10）
+    private func openConversation() {
+        guard let id = DMStart.conversationId(me: auth.userId, peer: userId) else { return }
+        let peer = DMPeerSeed(id: userId, name: model.shownName, username: model.profile?.username)
+        opened = .opening(.conversation(id, startingWith: peer), over: opened)
+    }
+
     /// 「メッセージ」（フォロー中 ▾ の右・同じ線の形・`ProfileMessageButtonLabel`）。押すとこの人との会話
     private var messageButton: some View {
         Button {
             switch DMStart.messageAction(fromConversation: fromConversation) {
-            case .openConversation: showConversation = true
+            case .openConversation: openConversation()
             case .backToConversation: dismiss()
             }
         } label: {
@@ -955,12 +956,11 @@ final class UserProfileViewModel: ObservableObject {
         await readPhotos(userId: userId, environment: environment, blocks: blocks, current: current)
     }
 
-    /// フォローが変わったら、限定公開の控えを古いにして、写真だけ読み直す（2026-12-21。前は「フォロワーのみ」の写真が、
+    /// フォローが変わったら、写真だけ読み直す（限定公開の控えは `SocialService.follow` が古くしてある）（2026-12-21。前は「フォロワーのみ」の写真が、
     /// 頁を開き直すまで出ない・外しても残っていた）。**読み終えるまで今の格子のまま**（骨格に戻さない・跳ねさせない）
     func reloadPhotosIfFollowChanged(userId: String, environment: AppEnvironment) async {
         guard photosNeedReload else { return }
         photosNeedReload = false
-        await environment.gallery.expireRestricted()
         let seq = loadSeq
         await readPhotos(userId: userId, environment: environment, blocks: blockWrites) { seq == self.loadSeq }
     }
@@ -1156,6 +1156,10 @@ struct UserProfileEmpty: Equatable {
     var actionTitle: String {
         isSelf ? L("写真を投稿する", "Post a photo") : L("ほかの人の写真を探す", "Find other people's photos")
     }
+
+    /// 出すボタンの名前。どちらのボタンも下の札へ移るので、移っても見えない所（`tabMovesReachable` が偽。ストーリーや
+    /// いいねした人のシートの中）では nil＝ボタンを出さない（2026-12-28。押しても何も変わらず、裏で札だけ替わっていた）
+    func offeredAction(reachable: Bool) -> String? { reachable ? actionTitle : nil }
 
     var actionIdentifier: String { isSelf ? "userProfile.emptyPost" : "userProfile.emptyFindOthers" }
 }

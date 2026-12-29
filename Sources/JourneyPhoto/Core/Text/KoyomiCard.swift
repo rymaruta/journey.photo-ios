@@ -2,10 +2,9 @@ import Foundation
 
 /// 共有の絵「暦（差し色）」（2026-11-18 owner「暦 差し色採用」・模型は Artifact「共有の絵の新しい形」の「暦　差し色」）。
 ///
-/// 写真から取った一色（`ShareCardMap.MatColor`・額装と同じ暗い色）を全面に塗り、写真を**切らずに**置き、
+/// 写真から取った一色（`Ground`・暗い色）を全面に塗り、写真を**切らずに**置き、
 /// その下に字の段（二十四節気の名前・英字・細い線・日付と撮影地と節気の番号の3列・意味の一文）。写真の上には何も重ねない。
-/// ストーリー（`TravelStory.Kind.koyomi`・1080×1920）と投稿（`SignatureShareCardRenderer.Style.koyomi`・4:5・1:1・9:16）の両方で使う。
-/// 違うのは字の下端の線と上の線だけ（`Frame`）。
+/// ストーリー（`TravelStory.Kind.koyomi`・1080×1920）で使う（投稿の共有カードの「暦」は 2026-12-29 に無くした・owner 承認）。
 ///
 /// 寸法と字はここに1か所（Linux の `swift test` で見張る）。描くのは `KoyomiCardRenderer`（UIKit）
 enum KoyomiCard {
@@ -70,27 +69,72 @@ enum KoyomiCard {
         static let meaning: Double = 0.75
     }
 
+    /// 地の色（写真の平均の色から）。Linux でも確かめられるように数だけで持つ
+    enum Ground {
+        /// 地の相対輝度。白の字が 12:1、灰（#B8B8B8）の字が 6:1 になる暗さ
+        static let targetLuminance = 0.035
+        /// 彩度の上限（派手な写真でも地が色で騒がない）
+        static let maximumSaturation = 0.5
+
+        /// 写真の平均の色（sRGB 0〜255）から、地の色（sRGB 0〜255）。色相は写真のまま
+        static func color(red: Double, green: Double, blue: Double) -> (red: Double, green: Double, blue: Double) {
+            let r = red / 255, g = green / 255, b = blue / 255
+            let maxV = max(r, g, b), minV = min(r, g, b), delta = maxV - minV
+            var hue = 0.0
+            if delta > 0 {
+                if maxV == r {
+                    hue = (g - b) / delta
+                } else if maxV == g {
+                    hue = (b - r) / delta + 2
+                } else {
+                    hue = (r - g) / delta + 4
+                }
+                hue /= 6
+                if hue < 0 { hue += 1 }
+            }
+            let saturation = min(maxV == 0 ? 0 : delta / maxV, maximumSaturation)
+            var low = 0.0, high = 1.0
+            for _ in 0..<32 {
+                let mid = (low + high) / 2
+                let c = hsb(hue, saturation, mid)
+                if ShareCardSafeArea.luminance(red: c.red, green: c.green, blue: c.blue) > targetLuminance {
+                    high = mid
+                } else {
+                    low = mid
+                }
+            }
+            return hsb(hue, saturation, low)
+        }
+
+        /// 色相・彩度・明るさ（0〜1）から sRGB（0〜255）
+        static func hsb(_ hue: Double, _ saturation: Double, _ brightness: Double)
+            -> (red: Double, green: Double, blue: Double) {
+            let h = (hue * 6).truncatingRemainder(dividingBy: 6)
+            let c = brightness * saturation
+            let x = c * (1 - abs(h.truncatingRemainder(dividingBy: 2) - 1))
+            let m = brightness - c
+            let rgb: (Double, Double, Double)
+            switch h {
+            case ..<1: rgb = (c, x, 0)
+            case ..<2: rgb = (x, c, 0)
+            case ..<3: rgb = (0, c, x)
+            case ..<4: rgb = (0, x, c)
+            case ..<5: rgb = (x, 0, c)
+            default: rgb = (c, 0, x)
+            }
+            return ((rgb.0 + m) * 255, (rgb.1 + m) * 255, (rgb.2 + m) * 255)
+        }
+    }
+
     // MARK: - 絵の枠
 
-    /// 絵の高さと、字を置いてよい上下の線。ストーリーと投稿で違うのはここだけ
-    struct Frame: Equatable {
-        let height: CGFloat
-        /// 字の段の下端がこれを越えない（ストーリーは下 20% の返信欄の上、投稿は下から短い辺の 6%）
-        let textBottom: CGFloat
-        /// 字の段の上端はこれより下（ストーリーは上 14%、投稿は短い辺の 6%）
-        let textTop: CGFloat
-
-        /// ストーリー（1080×1920）
-        static let story = Frame(height: 1920, textBottom: 1920 * (1 - ShareCardSafeArea.storyBottomFraction),
-                                 textTop: 1920 * ShareCardSafeArea.storyTopFraction)
-
-        /// 投稿の比。9:16 はストーリーと同じ線（字の段は 4:5 のフィードの切り取りの内側にも入る・試験で見る）
-        static func post(_ ratio: SignatureShareCardRenderer.Ratio) -> Frame {
-            if ratio == .story { return story }
-            let height = (KoyomiCard.width / CGFloat(ratio.rawValue)).rounded()
-            let edge = min(KoyomiCard.width, height) * ShareCardSafeArea.edgeFraction
-            return Frame(height: height, textBottom: height - edge, textTop: edge)
-        }
+    /// 絵の高さと、字を置いてよい上下の線（ストーリー・1080×1920）
+    enum Frame {
+        static let height: CGFloat = 1920
+        /// 字の段の下端がこれを越えない（下 20% の返信欄の上）
+        static let textBottom: CGFloat = 1920 * (1 - ShareCardSafeArea.storyBottomFraction)
+        /// 字の段の上端はこれより下（上 14%）
+        static let textTop: CGFloat = 1920 * ShareCardSafeArea.storyTopFraction
     }
 
     /// 写真の枠と字の段の上端
@@ -102,40 +146,31 @@ enum KoyomiCard {
     /// 写真の上の余白の最小（2026-11-18 判断・まとめ役。owner「上の余白がないのでバランス悪い」）
     static let photoTopMinimum: CGFloat = 96
 
-    /// 写真の上に取る余白。
-    /// - ストーリー: **写真の左右の余白と同じ大きさで、最小 96**。幅いっぱいの写真は上 14% の帯（字を置かない所）の下から
-    /// - 投稿（4:5・1:1）: **96 に固定**（2026-11-18 判断・まとめ役）。左右にそろえると写真が縮み続け、4:5 の縦長が
-    ///   409 幅まで小さくなって主役でなくなった（run 1519 の絵）
-    static func topMargin(photoWidth w: CGFloat, in frame: Frame) -> CGFloat {
-        guard frame == .story else { return photoTopMinimum }
+    /// 写真の上に取る余白。**写真の左右の余白と同じ大きさで、最小 96**。幅いっぱいの写真は上 14% の帯（字を置かない所）の下から
+    static func topMargin(photoWidth w: CGFloat) -> CGFloat {
         let side = max(0, (width - w) / 2)
-        if side < 0.5 { return frame.textTop }
+        if side < 0.5 { return Frame.textTop }
         return max(side, photoTopMinimum)
     }
 
     /// 写真（幅 ÷ 高さ = `aspect`）を切らずに置く。
     /// - 幅の上限 1080、高さの上限は「字の下端の線 − 段 340 − 間 64 − 上の余白」。超えるなら高さを上限にして幅を縮め、左右の真ん中
     /// - **写真の上に必ず余白を取る**（`topMargin`・2026-11-18 判断。前は写真の上端を 0 まで上げてよく、縦長は絵の上の端に付いていた）
-    /// - ストーリー: 写真＋間＋段の塊を上下の真ん中に。上の余白が足りなければ塊を下げ、それでも下の線を越えるなら写真を縮める
-    /// - 投稿: 写真の上端は 96 以上。余りがあれば塊を上下の真ん中に
+    /// - 写真＋間＋段の塊を上下の真ん中に。上の余白が足りなければ塊を下げ、それでも下の線を越えるなら写真を縮める
     /// - 段の上端が上の線より上なら下げる
-    /// - **2026-11-18 確かめ役:** 投稿も、上 96 を最小にしたうえで余りがあれば塊を上下の真ん中に置く
-    ///   （横に長い写真で下に大きな空きが残った）。縦長 3:4 は余りが無いので上 96 のまま（589 幅）
     /// - `block`: 字の段の高さ（`blockHeight(for:)`。列の無い段は低い）
-    static func place(aspect: CGFloat, in frame: Frame, block: CGFloat = blockHeight) -> Placement {
-        let blockHeight = block
+    static func place(aspect: CGFloat, block blockHeight: CGFloat = blockHeight) -> Placement {
         let a = aspect.isFinite && aspect > 0 ? aspect : 1
-        let maxH = max(1, frame.textBottom - blockHeight - gap)
+        let maxH = max(1, Frame.textBottom - blockHeight - gap)
         var h = min(width / a, maxH)
-        // 上の余白を取って、段の下端が線を越えない一番大きい高さ（0.5px 刻み。ストーリーの上の余白は幅で変わるので順に見る）
-        while h > 1, topMargin(photoWidth: min(width, h * a), in: frame) + h + gap + blockHeight > frame.textBottom + 0.001 {
+        // 上の余白を取って、段の下端が線を越えない一番大きい高さ（0.5px 刻み。上の余白は幅で変わるので順に見る）
+        while h > 1, topMargin(photoWidth: min(width, h * a)) + h + gap + blockHeight > Frame.textBottom + 0.001 {
             h -= 0.5
         }
         let w = min(width, h * a)
         let group = h + gap + blockHeight
-        let top = topMargin(photoWidth: w, in: frame)
-        var y = max(min((frame.height - group) / 2, frame.textBottom - group), top)
-        if y + h + gap < frame.textTop { y = frame.textTop - h - gap }
+        var y = max(min((Frame.height - group) / 2, Frame.textBottom - group), topMargin(photoWidth: w))
+        if y + h + gap < Frame.textTop { y = Frame.textTop - h - gap }
         return Placement(photo: CGRect(x: (width - w) / 2, y: y, width: w, height: h), blockTop: y + h + gap)
     }
 
@@ -229,16 +264,6 @@ enum KoyomiCard {
         return rest.count >= 2 ? rest : value
     }
 
-    /// 投稿の共有カード（`SignatureShareCardRenderer.Credit`）の字。撮影地の列は小さい単位（市区町村・海外の地名）、
-    /// 無ければ大きい単位。緯度は約 50km に丸めた概略（`approximateShareCoordinate`）で、南半球かの見分けには足りる
-    static func texts(for credit: SignatureShareCardRenderer.Credit) -> Texts {
-        let place = credit.place ?? LocationMatch.shareCardPlace(credit.location)
-        return texts(takenDay: credit.takenDay, showsDate: credit.showsDate, latitude: credit.coords?.latitude,
-                     place: place?.secondary ?? place?.primary, country: country(of: place),
-                     placeFallback: place?.secondary == nil ? nil : place?.primary,
-                     regionLatin: prefectureLatin(place?.primary) ?? prefectureLatin(credit.location))
-    }
-
     /// 都道府県の英名（大文字・`ShareCardMap.englishPrefectures`）。日本の都道府県と分からなければ nil
     static func prefectureLatin(_ text: String?) -> String? {
         guard let pref = ShareCardMap.prefectureName(in: text), let index = RegionList.prefectures.firstIndex(of: pref),
@@ -252,20 +277,6 @@ enum KoyomiCard {
         if southernCountry(name) != nil { return true }
         return !name.isEmpty && !name.contains(" ")
             && name.unicodeScalars.allSatisfy { CharacterSet.letters.contains($0) && $0.isASCII || $0 == "-" }
-    }
-
-    /// 共有カードの撮影地の2行（`LocationMatch.shareCardPlace`）から国。海外は1行目が国（「Australia」「オーストラリア」）。
-    /// **`credit.location` からは取らない**（2026-11-18 確かめ役: 本番の `location` は `shareCardDisplay` の
-    /// 「Sydney (New South Wales, Australia)」の形で、区切りで分けると最後が「Australia)」になり、南半球の国と見なせず節気が出た）。
-    /// 1行目が都道府県・英文の県・国と分からない1語（「山中湖」）なら nil
-    static func country(of place: LocationMatch.ShareCardPlace?) -> String? {
-        guard let place, let primary = clean(place.primary) else { return nil }
-        if RegionList.prefectures.contains(primary) || LocationMatch.isJapan(primary) { return nil }
-        if ShareCardMap.englishPrefectures.contains(where: { $0.caseInsensitiveCompare(primary) == .orderedSame }) {
-            return nil
-        }
-        // 南半球の国の表にあるものか、ラテン文字の1語だけを国とみなす（`isCountryName`）
-        return isCountryName(primary) ? primary : nil
     }
 
     /// 「2026.10.10」（撮った日は UTC 0 時で持つ暦の日なので UTC で書く）。年はいつも付ける。

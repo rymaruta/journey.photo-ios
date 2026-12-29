@@ -36,6 +36,22 @@ struct PhotoCurves: Equatable {
     /// 赤・緑・青のどれかを変えてあるか（色の表が要るか）
     var hasColorCurves: Bool { !red.isIdentity || !green.isIdentity || !blue.isIdentity }
 
+    /// 4本とも、まっすぐな線との線形補間で薄める
+    func scaled(by strength: Double) -> PhotoCurves {
+        map { self[$0].scaled(by: strength) }
+    }
+
+    /// 4本とも重ねる
+    func adding(_ other: PhotoCurves) -> PhotoCurves {
+        map { self[$0].stacked(with: other[$0]) }
+    }
+
+    private func map(_ curve: (Channel) -> PhotoToneCurve) -> PhotoCurves {
+        var next = PhotoCurves()
+        for channel in Channel.allCases { next[channel] = curve(channel) }
+        return next
+    }
+
     subscript(channel: Channel) -> PhotoToneCurve {
         get {
             switch channel {
@@ -147,6 +163,27 @@ struct PhotoColorMixer: Equatable {
     var sanitized: PhotoColorMixer {
         var next = PhotoColorMixer()
         for (band, shift) in shifts { next[band] = shift }
+        return next
+    }
+
+    /// どの帯も同じ割合で薄める
+    func scaled(by strength: Double) -> PhotoColorMixer {
+        var next = PhotoColorMixer()
+        for (band, s) in shifts {
+            next[band] = PhotoColorShift(hue: s.hue * strength, saturation: s.saturation * strength,
+                                         luminance: s.luminance * strength)
+        }
+        return next
+    }
+
+    /// 帯ごとに足す（幅に収める）
+    func adding(_ other: PhotoColorMixer) -> PhotoColorMixer {
+        var next = self
+        for (band, s) in other.shifts {
+            let base = self[band]
+            next[band] = PhotoColorShift(hue: base.hue + s.hue, saturation: base.saturation + s.saturation,
+                                         luminance: base.luminance + s.luminance)
+        }
         return next
     }
 }

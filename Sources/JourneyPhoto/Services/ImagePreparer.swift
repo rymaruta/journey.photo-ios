@@ -67,6 +67,12 @@ enum ImagePreparer {
                      dominantColor: dominantColor ?? self.dominantColor,
                      thumbnail: thumbnail, placeHint: placeHint)
         }
+
+        /// 位置だけを外した1枚（家の近くで撮った写真・`TripPostPlan.withoutLocation`）。町の名前も引かれない
+        func withoutLocation() -> Prepared {
+            Prepared(data: data, fileName: fileName, contentType: contentType, exif: exif, coords: nil, takenOn: takenOn,
+                     dominantColor: dominantColor, thumbnail: thumbnail)
+        }
     }
 
     enum PrepareError: LocalizedError {

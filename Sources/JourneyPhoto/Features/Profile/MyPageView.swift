@@ -1803,7 +1803,7 @@ private struct MyPageTripsShelf: View {
         guard !photos.isEmpty else { return }
         // 棚の木目の絵も先に作る（本棚を初めて描く1コマで作らない）
         await WoodGrain.prepare()
-        let grouped = await OffMain.run { (trips: TripBook.shelfTrips(from: photos), posted: LibraryTrips.postedShots(of: photos)) }
+        let grouped = await OffMain.run { (trips: TripBook.shelfTrips(from: photos, labels: TripBookNames.own), posted: LibraryTrips.postedShots(of: photos)) }
         let input = TripShelfList.ShelfInput(posted: PreviewSession.tripShelfSample(grouped.trips, photos: photos),
                                              device: shownDeviceBooks(deviceTrips, posted: grouped.posted).filter(TripBookshelf.showsOnShelf),
                                              names: deviceTrips.names)

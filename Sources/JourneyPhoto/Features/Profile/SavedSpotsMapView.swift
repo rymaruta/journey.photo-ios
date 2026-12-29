@@ -78,6 +78,8 @@ struct SavedSpotsMapView: View {
     }
     /// 作る流れ（日付の段から・2026-11-10 札 #521）
     @State private var showCreate = false
+    /// 作るボタンを押した（ログインしていなければ先に聞く・`TripSignInGate`）
+    @State private var asksToCreate = false
     /// 作る流れで保存したプラン。**板が閉じ切ってから積む**
     @State private var pendingPlanId: String?
     /// 項目の鍵 → 入っているプランの題。**一覧が取れたときだけ**（取れない回に「入っていない」と言わない）
@@ -129,6 +131,7 @@ struct SavedSpotsMapView: View {
     private var bandedContent: some View {
         content
             .viewTypeBoundary()
+            .background { TripSignInGate(isRequested: $asksToCreate) { showCreate = true } }
             .safeAreaInset(edge: .top, spacing: 0) {
                 if let spotBand, spotBand.title != nil {
                     spotBand
@@ -523,7 +526,7 @@ struct SavedSpotsMapView: View {
         guard canCreate, !SavedSpotsTrip.draftPlaces(selectedItems).isEmpty else { return }
         createError = nil
         pendingPlanId = nil
-        showCreate = true
+        asksToCreate = true
     }
 
     // MARK: - 座標の無いもの

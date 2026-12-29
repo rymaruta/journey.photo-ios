@@ -26,11 +26,29 @@ enum EditorialLayout {
         /// 1枚だけの大きい段か（大きい絵 `detailImageURL` で読む）
         var isLarge: Bool { photos.count == 1 }
 
+        /// 並べ方だけ（写真の中身は要らない・`PhotoRowLayout`）
+        var shape: Shape { Shape(ratios: ratios, aspect: aspect) }
+
         /// 段の高さ
+        func height(width: Double, gap: Double) -> Double { shape.height(width: width, gap: gap) }
+    }
+
+    /// 段の並べ方。投稿した写真にも、端末の写真（`pickRows`）にも使う
+    struct Shape: Equatable {
+        let ratios: [Double]
+        let aspect: Double
+
         func height(width: Double, gap: Double) -> Double {
             guard aspect > 0 else { return 0 }
-            return max(width - gap * Double(photos.count - 1), 0) / aspect
+            return max(width - gap * Double(ratios.count - 1), 0) / aspect
         }
+    }
+
+    /// 端末の写真の段（載せる写真を選ぶ画面・`TripDraftSectionView`）
+    struct PickRow: Identifiable, Equatable {
+        let ids: [String]
+        let shape: Shape
+        var id: String { ids.first ?? "" }
     }
 
     // MARK: - ホーム
@@ -72,15 +90,36 @@ enum EditorialLayout {
             rows.append(row([lead], minAspect: listSoloMinAspect))
             rest = rest.dropFirst()
         }
-        while let first = rest.first {
-            var picked = [first]
-            rest = rest.dropFirst()
-            while picked.count < listMaxPerRow, picked.map(pairedRatio).reduce(0, +) < listTargetSum, let next = rest.first,
-                  fits((picked + [next]).map(pairedRatio), maxSum: listMaxSum, minShare: listMinShare) {
-                picked.append(next)
-                rest = rest.dropFirst()
-            }
+        while !rest.isEmpty {
+            let picked = Array(rest.prefix(listCount(rest.prefix(listMaxPerRow).map(pairedRatio))))
+            rest = rest.dropFirst(picked.count)
             rows.append(row(picked, minAspect: picked.count == 1 ? listSoloMinAspect : minAspect))
+        }
+        return rows
+    }
+
+    /// 一覧の次の段に入れる枚数（`ratios` は残りの写真の比・先頭から）。1枚は必ず入れる
+    private static func listCount(_ ratios: [Double]) -> Int {
+        var count = min(1, ratios.count)
+        while count < min(listMaxPerRow, ratios.count), ratios.prefix(count).reduce(0, +) < listTargetSum,
+              fits(Array(ratios.prefix(count + 1)), maxSum: listMaxSum, minShare: listMinShare) {
+            count += 1
+        }
+        return count
+    }
+
+    /// 載せる写真を選ぶ画面の組み（2026-12-28）: 一覧と同じ詰め方で、大きな1枚は置かない。1枚だけの段も背を抑えて左に寄せる
+    /// （何十枚もある旅で、下の場所まで長く送らせない）。比の分からない写真は正方形の枠
+    static func pickRows(_ ids: [String], ratios: [String: Double]) -> [PickRow] {
+        var rows: [PickRow] = []
+        var rest = ids[...]
+        while !rest.isEmpty {
+            let next = rest.prefix(listMaxPerRow).map { ratios[$0].flatMap { $0 > 0 ? $0 : nil } ?? 1 }
+            let count = max(listCount(next), 1)
+            let row = Array(next.prefix(count))
+            rows.append(PickRow(ids: Array(rest.prefix(count)),
+                                shape: Shape(ratios: row, aspect: max(row.reduce(0, +), listTargetSum))))
+            rest = rest.dropFirst(count)
         }
         return rows
     }

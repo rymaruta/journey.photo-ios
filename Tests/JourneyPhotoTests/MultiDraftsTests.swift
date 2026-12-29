@@ -422,7 +422,6 @@ final class MultiDraftsTests: XCTestCase {
         XCTAssertTrue(parts.contains("CountBadge(count: count)"), "写真の一覧の上の「下書き」に件数バッジが無い")
         let upload = try AppSources.text("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
         XCTAssertTrue(upload.contains("draftsEntryRow"), "投稿の作成画面に「下書き n ›」が無い")
-        XCTAssertTrue(upload.contains("hasSavedDraft: false"), "開いたときに本人の下書きを尋ねている（自動の書きかけだけに残す）")
         XCTAssertTrue(upload.contains("Button(DraftsText.update) { saveDraftAndClose(update: true) }"))
         XCTAssertTrue(upload.contains("Button(DraftsText.tidy) { openDraftList(tidying: true) }"))
         let story = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")

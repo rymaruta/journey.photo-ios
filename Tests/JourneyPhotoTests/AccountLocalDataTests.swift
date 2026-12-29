@@ -83,6 +83,7 @@ final class AccountLocalDataTests: XCTestCase {
             XCTAssertTrue(drafts.save(imageData: Data([1, 2, 3]), fileName: "a.jpg", contentType: "image/jpeg",
                                       coords: nil, caption: "", location: "", overlays: [], song: nil,
                                       durationSec: 5, savedAt: "2026-09-27T00:00:00Z"))
+            TripBookNames(defaults: defaults).set("宮城の2泊3日", groupId: "trip-A", for: id)
             OpenedTripBooks(defaults: defaults).mark("trip", for: id)
             TripAIEntryMemory(defaults: defaults).update(for: id) { $0.cards = 2 }
             var visited = VisitedPrefectures()
@@ -90,6 +91,7 @@ final class AccountLocalDataTests: XCTestCase {
             VisitedPrefectureStore(defaults: defaults).save(visited, for: id)
             defaults.set(true, forKey: "photo-gallery-push-enabled.\(id)")
             defaults.set(true, forKey: "photo-gallery-push-unregister-pending.\(id)")
+            defaults.set(true, forKey: "photo-gallery-push-wants-when-allowed.\(id)")
             PendingVerificationStore(defaults: defaults).remember(email: "\(id)@example.test", username: "uuid-\(id)")
         }
 
@@ -114,6 +116,7 @@ final class AccountLocalDataTests: XCTestCase {
                            "最近の曲: \(says)", file: file, line: line)
             let drafts = StoryDraftStore(defaults: defaults, directory: dir); drafts.use(userId: id)
             XCTAssertEqual(drafts.draft != nil, present, "ストーリーの書きかけ: \(says)", file: file, line: line)
+            XCTAssertEqual(!TripBookNames(defaults: defaults).all(for: id).isEmpty, present, "旅の一冊の名前: \(id)")
             XCTAssertEqual(!OpenedTripBooks(defaults: defaults).ids(for: id).isEmpty, present,
                            "札から開いた一冊: \(says)", file: file, line: line)
             XCTAssertEqual(TripAIEntryMemory(defaults: defaults).entry(for: id).cards != nil, present,
@@ -124,6 +127,8 @@ final class AccountLocalDataTests: XCTestCase {
                            "通知の設定: \(says)", file: file, line: line)
             XCTAssertEqual(defaults.object(forKey: "photo-gallery-push-unregister-pending.\(id)") != nil, present,
                            "通知の外し損ねの印: \(says)", file: file, line: line)
+            XCTAssertEqual(defaults.object(forKey: "photo-gallery-push-wants-when-allowed.\(id)") != nil, present,
+                           "許可されたら通知を受け取る印: \(says)", file: file, line: line)
             XCTAssertEqual(PendingVerificationStore(defaults: defaults).username(for: "\(id)@example.test") != nil,
                            present, "登録の確認の控え: \(says)", file: file, line: line)
         }

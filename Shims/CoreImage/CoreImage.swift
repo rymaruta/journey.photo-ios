@@ -13,6 +13,8 @@ public final class CIImage {
     public func cropped(to rect: CGRect) -> CIImage { self }
     /// 縁の画素を外へ伸ばす（縁でぼかしが透明を拾わないように・本物と同じ）
     public func clampedToExtent() -> CIImage { self }
+    /// 引き伸ばすときに隣の画素とならさない（粒子・`PhotoRenderer`）
+    public func samplingNearest() -> CIImage { self }
     /// 形を変える（写真の編集の回転・切り抜き `PhotoRenderer`・2026-12-14）
     public func transformed(by matrix: CGAffineTransform) -> CIImage { self }
 }

@@ -78,3 +78,29 @@ enum DMOpenRules {
         return FieldEdit(keepsRestoredMark: false, clearsRefusal: hasRefusal && !new.isEmpty && new != old)
     }
 }
+
+/// 開いている会話を読み直す輪（1対1、グループ、旅行プランの会話で同じ・2026-12-28）。
+///
+/// 前面に戻った回は、間を置かずに1回読む。裏にいる間に届いた通は `dmArrival` が進まないので、前は通知から戻っても、
+/// 届いた1通が次の回（10〜15秒後）まで出なかった。はじめて開いた回は読み込みが別に走るので、すぐには読まない
+@MainActor
+final class ChatPolling {
+    /// 前面でなくなった（戻った回にすぐ読む）
+    private var wentAway = false
+
+    /// - Parameter read: 読み直してよければ読む（圏外、読み込む前などは中で抜ける）。前面に戻った回は真を渡す
+    func run(foreground: Bool, every interval: Duration,
+             pause: @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) },
+             read: @MainActor (_ returned: Bool) async -> Void) async {
+        guard foreground else { wentAway = true; return }
+        if wentAway {
+            wentAway = false
+            await read(true)
+        }
+        while !Task.isCancelled {
+            await pause(interval)
+            guard !Task.isCancelled else { return }
+            await read(false)
+        }
+    }
+}

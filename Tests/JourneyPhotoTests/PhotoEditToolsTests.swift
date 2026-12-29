@@ -99,6 +99,26 @@ final class PhotoEditToolsTests: XCTestCase {
         XCTAssertEqual(large.first?.parameters["inputRadius"], .number(80))
     }
 
+    /// 粒の濃さ × 大きさ ÷ 長い辺 が、どの大きさの絵でも同じ（同じ大きさに縮めて見ると、粒の強さがそろう）
+    func testGrainStrengthFollowsThePhotoSize() throws {
+        func grain(_ longSide: Double) throws -> (amount: Double, size: Double) {
+            let step = try XCTUnwrap(PhotoRecipePlan.steps(for: PhotoRecipe(grain: 1), width: longSide, height: longSide / 2).first)
+            guard case .number(let amount)? = step.parameters["amount"], case .number(let size)? = step.parameters["size"] else {
+                XCTFail("粒子の段が無い")
+                return (0, 0)
+            }
+            return (amount, size)
+        }
+        let post = try grain(1920)
+        XCTAssertEqual(post.amount, 0.12, accuracy: 1e-9)
+        XCTAssertEqual(post.size, 1.4, accuracy: 1e-9)
+        for longSide in [168, 1200, 1371, 2400, 4096] as [Double] {
+            let here = try grain(longSide)
+            XCTAssertGreaterThanOrEqual(here.size, 1, "1画素より小さい粒は描けない")
+            XCTAssertEqual(here.amount * here.size / longSide, post.amount * post.size / 1920, accuracy: 1e-9, "\(longSide)px")
+        }
+    }
+
     // MARK: - 色の表
 
     func testLookupTableIsIdentityWithoutChanges() {
@@ -208,51 +228,40 @@ final class PhotoEditScreenToolsTests: XCTestCase {
         typealias Tab = PhotoEditScreen.Tab
         XCTAssertEqual(Tab.allCases.map(\.tabTitle), [L("フィルム", "Film"), L("明るさ", "Light"), L("色", "Color"),
                                                     L("効果", "Effects"), L("切り抜き", "Crop")])
-        XCTAssertTrue(Tab.adjust.items.contains(.curve))
-        XCTAssertTrue(Tab.color.items.contains(.mixer))
+        XCTAssertTrue(Tab.adjust.items.contains(.board(.curve)))
+        XCTAssertTrue(Tab.color.items.contains(.board(.mixer)))
         XCTAssertEqual(Tab.effects.items.count, 6)
         // つまみの項目は、どれか1つの札にだけある
         for adjustment in PhotoEditScreen.Adjustment.allCases {
             let tabs = Tab.allCases.filter { $0.items.contains(.adjustment(adjustment)) }
-            XCTAssertEqual(tabs, [adjustment.tab], "\(adjustment) の札")
+            XCTAssertEqual(tabs.count, 1, "\(adjustment) の札")
         }
     }
 
-    func testChoosingAnAdjustmentMovesToItsTab() {
-        var screen = PhotoEditScreen()
-        screen.adjustment = .grain
-        XCTAssertEqual(screen.tab, .effects)
-        XCTAssertEqual(screen.item, .adjustment(.grain))
-        screen.tab = .adjust
-        XCTAssertEqual(screen.item, .adjustment(.exposure), "札ごとに選んだ項目を覚える")
-        screen.tab = .effects
-        XCTAssertEqual(screen.item, .adjustment(.grain))
-    }
-
-    /// 2026-12-16（頁28 案1）: トーンカーブと色ごとは道具の段の中で開き、「‹」で札の最初の項目に戻る。
-    /// 札を行き来しても開いたまま（札ごとに選んだ項目を覚える）
+    /// 2026-12-16（頁28 案1）: トーンカーブと色ごとは道具の段の中で開き、「‹」で行の列に戻る。
+    /// 札か形を替えたら閉じる（2026-12-29・縦に並べた行から開く形にした）
     func testToolBoardOpensInsideThePanelAndCloses() {
         var screen = PhotoEditScreen()
+        screen.open(.curve)
+        XCTAssertNil(screen.board, "フィルムの札に板は無い")
         screen.tab = .adjust
-        XCTAssertFalse(screen.showsToolBoard)
-        screen.item = .curve
-        XCTAssertTrue(screen.showsToolBoard)
+        XCTAssertNil(screen.board, "札を開いたときは行の列")
+        screen.open(.mixer)
+        XCTAssertNil(screen.board, "ほかの札の板は開かない")
+        screen.open(.curve)
+        XCTAssertEqual(screen.board, .curve)
+        screen.dragCurve(point: 2, y: 0.6)
+        screen.endDrag()
+        XCTAssertEqual(screen.board, .curve, "動かしても開いたまま")
+        screen.undo()
+        XCTAssertEqual(screen.board, .curve, "取り消しても開いたまま")
+        screen.closeBoard()
+        XCTAssertNil(screen.board)
+        screen.open(.curve)
         screen.tab = .color
-        XCTAssertFalse(screen.showsToolBoard, "色の札は自分の項目を出す")
-        screen.item = .mixer
-        XCTAssertTrue(screen.showsToolBoard)
+        XCTAssertNil(screen.board, "色の札は自分の行を出す")
         screen.tab = .adjust
-        XCTAssertTrue(screen.showsToolBoard, "明るさの札に戻ってもトーンカーブのまま")
-        screen.closeToolBoard()
-        XCTAssertFalse(screen.showsToolBoard)
-        XCTAssertEqual(screen.item, .adjustment(.exposure))
-        screen.tab = .color
-        screen.closeToolBoard()
-        XCTAssertEqual(screen.item, .adjustment(.temperature))
-        // 板を開いていないときは何もしない（選んだつまみを変えない）
-        screen.item = .adjustment(.saturation)
-        screen.closeToolBoard()
-        XCTAssertEqual(screen.item, .adjustment(.saturation))
+        XCTAssertNil(screen.board, "戻ってきたら行の列から")
     }
 
     /// 色ごとはつまみ1本を切り替える。切り替えても値は残る
@@ -274,12 +283,11 @@ final class PhotoEditScreenToolsTests: XCTestCase {
         XCTAssertEqual(PhotoEditScreen.Adjustment.grain.sliderRange, 0...100)
         XCTAssertEqual(PhotoEditScreen.Adjustment.whites.sliderRange, -100...100)
         var screen = PhotoEditScreen()
-        screen.adjustment = .grain
-        screen.dragAdjustment(40)
+        screen.drag(.grain, slider: 40)
         screen.endDrag()
         XCTAssertEqual(screen.current.grain, 0.4, accuracy: 1e-9)
-        XCTAssertEqual(screen.adjustmentSlider, 40)
-        screen.resetAdjustment()
+        XCTAssertEqual(screen.slider(.grain), 40)
+        screen.reset(.grain)
         XCTAssertEqual(screen.current.grain, 0)
     }
 

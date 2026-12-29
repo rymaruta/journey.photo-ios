@@ -92,10 +92,8 @@ final class OthersPhotoExportGuardTests: XCTestCase {
         // 写真を描く（自分の写真だけ。入口は 5. の見張り）
         "Services/SignatureShareCardRenderer.swift": "共有カード。自分の写真だけ（`PhotoDetailRules.showsSocialCard`・投稿直後）",
         "Services/SignatureShareCardStyles.swift": "共有カードの型（同上）",
-        "Services/SignatureShareCardNewStyles.swift": "共有カードの型（同上）",
-        "Services/SignatureShareCardMoreStyles.swift": "共有カードの型（同上）",
-        "Services/KoyomiCardRenderer.swift": "共有の絵「暦」（共有カード・旅をストーリーにから。同上）",
-        "Services/MagazineCardRenderer.swift": "共有の絵「雑誌」（同上）",
+        "Services/KoyomiCardRenderer.swift": "共有の絵「暦」（旅をストーリーにから。自分の写真だけ）",
+        "Services/MagazineCardRenderer.swift": "共有の絵「雑誌」（共有カード・旅をストーリーにから。自分の写真だけ）",
         "Services/PhotoColorCardRenderer.swift": "共有の絵「写真の色」（同上）",
         "Services/SharedPhotoStoryCard.swift": "写真を紹介するストーリーの絵。自分の写真だけ（`SendSheetLayout.canShareToStory`）",
         "Services/TravelStoryRenderer.swift": "旅をストーリーにの絵。自分の写真と自分の一冊だけ",
@@ -109,7 +107,6 @@ final class OthersPhotoExportGuardTests: XCTestCase {
         "Features/Stories/StoryComposerView.swift": "作っている自分のストーリーの絵",
         "Features/Stories/YearAgoStoryView.swift": "端末の自分の写真（1年前）",
         "Features/Gallery/HomeTodayStoryButton.swift": "今日撮った写真の札のメニューの小さな絵。端末の自分の写真だけ（`TodayStory`・板 43f）",
-        "Features/Stories/StoryCameraView.swift": "自分で撮った写真",
         "Features/Spots/ComposeCamera.swift": "自分で撮った写真",
         "Features/Upload/CameraPicker.swift": "自分で撮った写真",
         "Features/Upload/UploadViewModel.swift": "自分が上げる写真",
@@ -325,6 +322,8 @@ final class OthersPhotoExportGuardTests: XCTestCase {
             "Features/Profile/TravelRecordSection.swift": .calls("isMine: false"),
             "Features/Trips/TripShelf.swift": .calls("isMine: isMine"),
             "Features/Trips/TripPlansView.swift": .calls("isMine: true"),
+            // いま投稿した自分の旅の一冊（2026-12-28）
+            "Features/Trips/TripPostedView.swift": .calls("isMine: true"),
         ],
     ]
 

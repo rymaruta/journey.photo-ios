@@ -121,6 +121,46 @@ final class HomeFeedPagingTests: XCTestCase {
             }
     }
 
+    // MARK: - 投稿したばかりの写真
+
+    private func posted(_ id: String, extra: String = #""published":true"#) -> Photo {
+        decodePhoto(#"{"id":"\#(id)","src":"https://x/\#(id).jpg","createdAt":"2026-10-01T00:00:00Z","userId":"me",\#(extra)}"#)
+    }
+
+    /// 🔴 投稿した公開の写真は、読み直しを待たずにホームの並びに出る（新着のページと、全件の両方）。
+    /// 非公開と、公開範囲を絞った写真は出さない。仕上げの掛け直し（強制でない読み直し）でも消えない
+    func testPostedPhotoShowsInTheFeedWithoutReloading() async {
+        prepare()
+        StubProtocol.respond(path: "/feed", status: 200, body: page(["p1"], next: nil))
+        StubProtocol.respond(path: "/app/data/photos.json", status: 200, body: snapshotBody)
+        let model = makeModel()
+        await model.load()
+        let requests = StubProtocol.allRequests.count
+
+        model.showPostedInFeed([posted("new"), posted("draft", extra: #""published":false"#),
+                                posted("limited", extra: #""published":true,"audience":"followers""#)])
+        XCTAssertEqual(shown(model), ["new", "p1"], "投稿したのにホームの新着に出ない")
+        XCTAssertEqual(Set(model.recommendedPhotos.map(\.id)), ["new", "s1", "s2"], "全件の並びに出ない")
+        XCTAssertEqual(StubProtocol.allRequests.count, requests, "出すのに通信した")
+        await model.load()
+        XCTAssertEqual(shown(model), ["new", "p1"], "仕上げの掛け直しで消えた")
+    }
+
+    /// ホームが画面に出ていない間（詳細を開いている・別のタブ）の投稿は、戻ってきたら足す
+    func testPostedPhotoWaitsUntilHomeIsBackOnScreen() async {
+        prepare()
+        StubProtocol.respond(path: "/feed", status: 200, body: page(["p1"], next: nil))
+        StubProtocol.respond(path: "/app/data/photos.json", status: 200, body: snapshotBody)
+        let model = makeModel()
+        await model.load()
+        model.leaveScreen()
+        model.showPostedInFeed([posted("new")])
+        XCTAssertEqual(shown(model), ["p1"], "開いている詳細の下で並びを組み直した")
+        model.markOnScreen()
+        await model.applyPendingPages()
+        XCTAssertEqual(shown(model), ["new", "p1"], "戻ってきても出ない")
+    }
+
     // MARK: - ページ送り
 
     /// 最初の1ページで出し、下まで送ったら次のページを足す。**`items` が `limit` より

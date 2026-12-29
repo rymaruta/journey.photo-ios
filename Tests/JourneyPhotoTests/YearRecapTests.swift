@@ -143,9 +143,9 @@ final class YearRecapTests: XCTestCase {
         let all = HomeTopCard.cards(now: now, plans: [], myPhotos: photos, openedBookDays: [], timeZone: utc)
         XCTAssertTrue(all.contains { $0.slot == "yearRecap" })
         XCTAssertTrue(HomeTopCard.arrange(all, audience: .regular).contains { $0.slot == "yearRecap" })
-        // 常連の表では旅の札のすぐ後ろ（未ログインの人は自分の写真が無いので当たらない）
+        // 常連の表では旅の札（いちばん後ろは今日撮った写真の札）のすぐ後ろ（未ログインの人は自分の写真が無いので当たらない）
         let regular = HomeTopCard.priority(for: .regular)
-        XCTAssertEqual(regular.firstIndex(of: "yearRecap"), regular.firstIndex(of: "develop").map { $0 + 1 })
+        XCTAssertEqual(regular.firstIndex(of: "yearRecap"), regular.firstIndex(of: HomeTopCard.todayDraftKey).map { $0 + 1 })
         XCTAssertFalse(HomeTopCard.priority(for: .guest).contains("yearRecap"))
         // 12月でなければ出ない
         let june = day("2026-06-12").addingTimeInterval(12 * 3600)

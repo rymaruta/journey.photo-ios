@@ -5,7 +5,7 @@ import Foundation
 /// 🔴 **退会しても端末に本人の控えが残っていた。** 控えは人ごとの鍵に分けて
 /// あるので次の人には見えないが、消えるべきもの（いいね・保存・行きたい場所・
 /// ブロック・参加したアルバム・見たストーリー・すれちがいの帳・最近の曲・最近の検索・ストーリーと写真の投稿の書きかけ
-/// とその画像・登録の確認の控え・通知の設定・サーバーの AI への同意・投稿の「撮影地の位置を付ける」・ホームの札から開いた一冊の印・電波なしで使える旅・スタンプ帳の道の駅の段・送れなかったメッセージ・送れていない旅行プランの直し）が端末に残り続けていた。
+/// とその画像・登録の確認の控え・通知の設定・サーバーの AI への同意・投稿の「撮影地の位置を付ける」・ホームの札から開いた一冊の印・電波なしで使える旅・スタンプ帳の道の駅の段・送れなかったメッセージ・送れていない旅行プランの直し・自分のフィルム）が端末に残り続けていた。
 /// 審査 5.1.1(v) の「アカウントの削除」は、端末に残した本人のデータも含む。
 ///
 /// **鍵の形は各控えが持つ**（ここで綴りを写すと、片方だけ変えたときに
@@ -25,6 +25,7 @@ enum AccountLocalData {
     ///   - feedbackRoot: 意見箱の送れていない下書きの置き場（試験で差し替える）
     ///   - dmOutboxRoot: 送れなかったメッセージの置き場（試験で差し替える）
     ///   - michiStampsRoot: 道の駅のスタンプの台帳の置き場（試験で差し替える）
+    ///   - ownFilmsRoot: 自分のフィルムの置き場（試験で差し替える）
     ///   - bodyStore: 読んだ観光スポットの本文の置き場（試験で差し替える）
     static func remove(userId: String, username: String?,
                        defaults: UserDefaults = .standard,
@@ -34,6 +35,7 @@ enum AccountLocalData {
                        feedbackRoot: URL? = nil,
                        dmOutboxRoot: URL? = nil,
                        michiStampsRoot: URL? = nil,
+                       ownFilmsRoot: URL? = nil,
                        bodyStore: SpotBodyStore = SpotBodyStore()) {
         guard !userId.isEmpty else { return }
         // 🔴 **すれちがいの電波を先に止める**（2026-10-16）。止めないと、消した後も前の乗車券を出し続け、
@@ -95,6 +97,8 @@ enum AccountLocalData {
         // グループの「同じ日に撮ったあなたの写真」の札を閉じた日（2026-12-22）
         GroupPhotoShareStore(defaults: defaults).removeData(for: userId)
         OpenedTripBooks(defaults: defaults).removeData(for: userId)
+        // 旅の一冊に付けた名前（2026-12-28）
+        TripBookNames(defaults: defaults).removeData(for: userId)
         // ホームの上の札に出さない旅・消すのを待っている旅行プラン（2026-11-12）
         HomeHiddenTrips(defaults: defaults).removeData(for: userId)
         TripPlanRemovalQueue.removeData(for: userId, defaults: defaults)
@@ -120,6 +124,8 @@ enum AccountLocalData {
         TrunkSpinDiskCache.removeAll()
         // 読んだ観光スポットの本文（2026-12-26・公開の文だが、何を開いた端末かが分かる）
         bodyStore.removeAll()
+        // 写真の編集の「自分のフィルム」（2026-12-29）
+        OwnFilmStore.removeData(for: userId, root: ownFilmsRoot)
         TrunkTicketSyncRule.removeData(for: userId, defaults: defaults)
         // はじめての硬貨をもらった印（2026-10-18）
         TrunkWelcome.removeData(for: userId, defaults: defaults)

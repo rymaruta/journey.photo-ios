@@ -86,9 +86,6 @@ struct HomeTopCardView: View {
     @State private var spots: [OfficialSpot] = []
     /// `spots` を書き換えた回数（段の中身を `seasonShelf` へ渡し直す合図。1,400件の配列を毎回比べない）
     @State private var spotsRevision = 0
-    @ToastSender private var toasts
-    /// 「N枚を載せる」を押して、写真を読んでいる途中の旅。読む間は札を出さない（もう一度押すと投稿の画面が2回開く）
-    @State private var openingDevelopId: String?
     /// 重い計算の控え（写真の候補の並び・季節の段・詳細を取りに行く場所。材料が変わったときだけ計算し直す・
     /// `HomeTopCardMemo`・2026-11-14 札 #594）。中身を書き換えても画面は描き直さない（入れ物は同じ）
     @State private var memo = HomeTopCardMemo()
@@ -128,11 +125,10 @@ struct HomeTopCardView: View {
     @Environment(\.scenePhase) private var scenePhase
     /// 端末の写真の一冊（①現像の「現像前の旅」を探す・2026-11-12 札 #543）。読むのは店（起動・ログインで後ろで読む）
     @ObservedObject private var deviceTrips = DeviceTripShelfStore.shared
-    /// 投稿の入口から載せた旅の知らせ（`TripDraftShelf.close`）
+    /// 載せた旅、送っている旅の知らせ（`TripDraftShelf`）
     @ObservedObject private var tripDraftShelf = TripDraftShelf.shared
-    /// 旅の下書きの見直し（案3・板 15e）。閉じたあとに投稿の画面を開くなら `draftPost`
+    /// 旅の下書きの見直し（案3・板 15e）
     @State private var draftReviewing: LibraryTrip?
-    @State private var draftPost: (trip: LibraryTrip, ids: [String])?
     /// 今日撮った写真の束から開くストーリーの作る画面（板 43f・`TodayStory`）
     @State private var todayStory: StoryComposerSeed?
     /// 現像の控え（払った途中・閉じた旅）を読み直す合図（画面を閉じたら上げる）
@@ -178,24 +174,10 @@ struct HomeTopCardView: View {
                 removal.userChanged()
                 removal.loadHidden(userId: userId, today: cardsDay)
             }
-            // 投稿の入口の「旅の下書き」から載せた旅も、札から下ろす
+            // 載せた旅と送っている旅を、札から下ろす（送れずに手放したら戻す）
             .onChange(of: tripDraftShelf.revision) { _, _ in developRevision += 1 }
-            // 旅の下書きの見直し（案3・板 15e）。「N枚を載せる」なら、閉じきってから今の投稿の画面へ
-            .fullScreenCover(item: $draftReviewing, onDismiss: {
-                guard let post = draftPost else { developRevision += 1; return }
-                draftPost = nil
-                developRevision += 1
-                // 載せると決めた旅は札から下ろす（投稿の画面を途中で閉じても、送信の控えの「続きから」で戻れる）。
-                // **下ろすのは写真を読めて投稿の画面を開くとき**（2026-12-22。読めなかった回に札だけ消えていた）
-                DevelopPhotos.openUploadScreen(ids: post.ids, trip: post.trip, toasts: toasts,
-                                               loading: { openingDevelopId = $0 ? post.trip.id : nil }) {
-                    developStore.close(post.trip.id, for: auth.userId, now: cardsNow)
-                    openingDevelopId = nil
-                    developRevision += 1
-                }
-            }) { trip in
-                TripDraftReviewView(trip: trip, name: developName(trip), spots: spots) { ids in draftPost = (trip, ids) }
-            }
+            // 旅の下書きの見直し（案3・板 15e）。札を下ろすのは写真が上がったとき（`TripDraftShelf.markPosted`）
+            .tripReview($draftReviewing, spots: spots, onClosed: { developRevision += 1 }) { developName($0) }
             // 今日の写真の束からストーリーを作る（板 43f）。写真は端末の写真のまま渡し、作る画面が一覧と同じ道で読む
             .fullScreenCover(item: $todayStory) { seed in
                 NavigationStack { StoryComposerView(seed: seed) }
@@ -311,7 +293,7 @@ struct HomeTopCardView: View {
         // 端末の写真は新しい順。今日の分は頭にあるので、頭の2000枚だけを見る（描くたびに全部を回さない）
         let shots = preview.isEmpty ? Array(deviceTrips.shots.prefix(2000)) : preview
         // 写真、投稿、日付が替わったときだけ作る（2026-12-22。描くたびに最大2000枚を投稿と突き合わせていた）
-        return memo.todayTrip(.init(shots: shots, myPhotos: myPhotos, now: Date()))
+        return memo.todayTrip(.init(shots: shots, myPhotos: myPhotos, home: preview.isEmpty ? deviceTrips.home : nil, now: Date()))
     }
 
     /// ホームに出す「旅の下書き」の札（`DevelopTrips.candidate`）。旅が無ければ、今日撮った写真の札（`TodayDraft`）。
@@ -319,13 +301,14 @@ struct HomeTopCardView: View {
     private var developChoice: HomeTopCard.Choice? {
         _ = developRevision
         guard auth.userId != nil else { return nil }
-        var hidden = developStore.hidden(for: auth.userId, now: cardsNow)
-        if let openingDevelopId { hidden.insert(openingDevelopId) }
-        if let trip = DevelopTrips.candidate(books: deviceBooks, now: cardsNow, closed: hidden) {
-            return .develop(trip: trip, name: developName(trip))
-        }
-        guard let today = todayTrip, !hidden.contains(today.id) else { return nil }
-        return .develop(trip: today, name: developName(today))
+        let books = deviceBooks
+        let today = todayTrip
+        // 帰った日の夕方に出すかを決めるので、時刻は今（`cardsNow` は日が替わるまで動かない）
+        let trip = DevelopTrips.homeDraft(
+            books: books, today: today, hidden: developStore.hidden(for: auth.userId, books: books + (today.map { [$0] } ?? [])),
+            held: tripDraftShelf.heldShotIds(for: auth.userId), posted: developStore.postedSpans(for: auth.userId, except: today?.id),
+            plans: plans, todayKey: cardsDay, now: max(cardsNow, Date()))
+        return trip.map { .develop(trip: $0, name: developName($0)) }
     }
 
     /// 友達が行きたい場所で撮った写真の、今日の1枚（札 #710 の案9）。印は描いたあとに付ける（`recordFriendWish`）
@@ -581,10 +564,6 @@ struct HomeTopCardView: View {
             HomeTripDraftCard(trip: trip, name: name, spots: spots,
                               limited: deviceTrips.status == .limited || PreviewSession.developLimited,
                               onReview: { draftReviewing = trip },
-                              onLater: {
-                                  developStore.later(trip.id, for: auth.userId, now: cardsNow)
-                                  developRevision += 1
-                              },
                               onClose: {
                                   developStore.close(trip.id, for: auth.userId, now: cardsNow)
                                   developRevision += 1

@@ -79,6 +79,31 @@ final class TripPlansModelTests: XCTestCase {
         XCTAssertEqual(model.plans.map(\.planId), ["p2"])
     }
 
+    /// 持ち主を決める。人が替わった（この画面の中でログインした）ときだけ、前の一覧と失敗を捨てて読み直せる形に戻す
+    func testUseForgetsOnlyWhenThePersonChanges() async {
+        let env = environment()
+        let model = TripPlansModel()
+        StubProtocol.respond(status: 401, body: "")
+        await model.load(environment: env)
+        XCTAssertEqual(model.status, .failed, "試験の前提")
+        XCTAssertTrue(model.use(owner: "u1"))
+        XCTAssertEqual(model.status, .loading, "ログインしたのに、前の失敗が残っている")
+        StubProtocol.respond(status: 200, body: #"{"plans":[{"planId":"p1","title":"冬","days":[]}]}"#)
+        await model.load(environment: env)
+        XCTAssertFalse(model.use(owner: "u1"))
+        XCTAssertEqual(model.plans.map(\.planId), ["p1"], "同じ人なのに一覧を捨てた")
+        XCTAssertTrue(model.use(owner: nil))
+        XCTAssertTrue(model.plans.isEmpty)
+    }
+
+    /// 旅行プランを作る前のログイン: ログインしていない人には登録の側を先に出す。ログイン中と確かめの間はそのまま作る画面へ
+    func testCreatingAsksToSignInFirst() {
+        XCTAssertEqual(TripSignInGate.request(userId: nil, isResolving: false)?.entry, .signUp)
+        XCTAssertEqual(TripSignInGate.request(userId: nil, isResolving: false)?.reason, SignUpBenefit.tripPlan.signUpReason)
+        XCTAssertNil(TripSignInGate.request(userId: "u1", isResolving: false))
+        XCTAssertNil(TripSignInGate.request(userId: nil, isResolving: true))
+    }
+
     /// 🔴 **人が替わった後に返った前の人の書き込みは、次の人の画面に何も書かない**
     /// （前の人のプランが「読み込み済み」で出続け、次の人の読み込みも捨てられていた）
     func testWriteAnsweredAfterForgetIsDropped() async {

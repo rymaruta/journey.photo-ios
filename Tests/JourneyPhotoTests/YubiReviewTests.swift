@@ -84,11 +84,11 @@ final class YubiReviewTests: XCTestCase {
         XCTAssertFalse(DevelopTrips.uploadStartsPrivate(hasTripPhotos: false, chosePublic: false))
     }
 
-    /// 旅の下書きから来た投稿の公開範囲は `DevelopTrips.startsPublic` で決める（コードの形で縛る・2026-12-11 案3 で払う画面を見直しの画面に替えた）
+    /// 旅の下書きから来た投稿の公開範囲は `DevelopTrips.startsPublic` で決める（2026-12-28 からは見直しの画面が直に投稿する）
     func testDevelopWiring() throws {
-        let photos = try AppSources.text("Sources/JourneyPhoto/Features/Trips/DevelopPhotos.swift")
-        XCTAssertTrue(photos.contains("published: Bool = DevelopTrips.startsPublic"))
-        XCTAssertFalse(photos.contains("published: true"), "旅の下書きの投稿を公開に決め打ちしている")
+        let trip = LibraryTrip(id: "t", shots: [], start: Date(), end: Date(), days: [], center: nil, timeZone: .current)
+        XCTAssertEqual(TripPostPlan(trip: trip, shotIds: []).published, DevelopTrips.startsPublic)
+        XCTAssertEqual(TripPostForm().published, DevelopTrips.startsPublic)
         let root = try AppSources.text("Sources/JourneyPhoto/App/RootView.swift")
         XCTAssertTrue(root.contains("DevelopTrips.uploadStartsPrivate(hasTripPhotos:"))
     }

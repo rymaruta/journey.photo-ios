@@ -127,7 +127,8 @@ final class PhotoRecolorTests: XCTestCase {
         var sent = 0
         var flips: [Bool] = []
         // 強さ 0 のプリセットも無編集（`PhotoRecipe.isIdentity`）
-        for recipe in [PhotoRecipe.identity, PhotoRecipe(preset: .init(id: "haze", strength: 0))] {
+        for recipe in [PhotoRecipe.identity, PhotoRecipe(preset: .init(id: "haze", strength: 0)),
+                       PhotoRecipe(preset: .init(id: "auto", look: .identity))] {
             let result = await PhotoRecolor.finish(
                 recipe: recipe, source: source, isBusy: { false }, setReplacing: { flips.append($0) },
                 export: { _ in exported += 1; return PhotoRecolor.base(source: Data([1])) },
@@ -145,7 +146,7 @@ final class PhotoRecolorTests: XCTestCase {
     func testChangedRecipeExportsAndSends() async {
         var sentColor: String?
         var flips: [Bool] = []
-        let recipe = PhotoRecipe(exposure: 0.5)
+        let recipe = PhotoRecipe(preset: .init(id: "auto", look: PhotoLook(exposure: 0.5)))
         let result = await PhotoRecolor.finish(
             recipe: recipe, source: source, isBusy: { false }, setReplacing: { flips.append($0) },
             export: { got in
@@ -223,7 +224,7 @@ final class PhotoRecolorTests: XCTestCase {
         let photos = PhotoService(api: api())
         let uploads = uploads()
         var isReplacing = false
-        let recipe = PhotoRecipe(saturation: -0.4, preset: .init(id: "dusk", strength: 0.6))
+        let recipe = PhotoRecipe(saturation: -0.4, preset: .init(id: "own-1", strength: 0.6, look: PhotoLook(tint: 0.2)))
         let result = await PhotoRecolor.finish(
             recipe: recipe, source: source, isBusy: { isReplacing },
             setReplacing: { isReplacing = $0 },

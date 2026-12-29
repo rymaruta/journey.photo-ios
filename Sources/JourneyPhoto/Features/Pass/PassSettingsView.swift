@@ -408,6 +408,7 @@ struct PassSettingsView: View {
     private func fixPush(_ notice: LightAlertPushNotice) async {
         switch notice {
         case .openSettings, .notAllowed:
+            push.willOpenSystemSettings()
             if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
         case .turnOn:
             guard !isTurningOnPush else { return }

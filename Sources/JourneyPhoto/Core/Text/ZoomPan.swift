@@ -1,6 +1,6 @@
 import Foundation
 
-/// 写真を大きく見る画面（`PhotoViewerView`）の**拡大と移動の計算**。画面を持たない層に置いて
+/// 写真を大きく見る画面（`PhotoViewerView`）と写真の編集（`PhotoEditPhotoArea`）の**拡大と移動の計算**。画面を持たない層に置いて
 /// Linux の `swift test` で確かめる。
 ///
 /// 2026-09-30 のレビュー:
@@ -82,6 +82,30 @@ struct ZoomPan: Equatable {
     mutating func endDrag(_ drag: CGSize, scale live: Double? = nil, container: CGSize, content: CGSize) {
         guard isZoomed || (live ?? 1) > 1 else { return }
         offset = liveOffset(drag: drag, scale: live, container: container, content: content)
+    }
+
+    // MARK: - 指の真ん中で広げる（写真の編集・2026-12-29）
+
+    /// 2本指の1コマ分。`pinch` は前のコマからの倍率、`point` は指の真ん中（枠の中心から）、`moved` は動いた量。
+    /// **指の下の所が指の下に残る。** 動かしながら広げても、1コマごとに足せばよい
+    mutating func step(pinch: Double, at point: CGSize, moved: CGSize = .zero, container: CGSize, content: CGSize) {
+        guard pinch.isFinite, pinch > 0 else { return }
+        let next = Self.clampScale(scale * pinch)
+        let ratio = CGFloat(next / scale)
+        scale = next
+        offset = Self.clampOffset(CGSize(width: point.width - (point.width - offset.width) * ratio + moved.width,
+                                         height: point.height - (point.height - offset.height) * ratio + moved.height),
+                                  scale: scale, container: container, content: content)
+    }
+
+    /// 指を離した。ほとんど等倍なら等倍と中央に揃える
+    mutating func settle() {
+        if scale < Self.snapBackBelow { reset() }
+    }
+
+    /// 枠の大きさが変わった（道具の段が伸び縮みした）。倍率はそのまま、位置だけ新しい枠の範囲に収める
+    mutating func refit(container: CGSize, content: CGSize) {
+        offset = Self.clampOffset(offset, scale: scale, container: container, content: content)
     }
 
     /// 等倍・中央へ

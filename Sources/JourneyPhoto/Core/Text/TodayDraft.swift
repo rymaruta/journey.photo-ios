@@ -9,12 +9,12 @@ import Foundation
 ///
 /// - **端末の中だけで決める。** 送るのは最後に投稿した写真だけ（旅の下書きと同じ）
 /// - 旅の下書きが出る日は、旅の札を先に出す（`HomeTopCardView.developChoice`）
-/// - はじめに選んでおくのは、位置の付いた写真だけ（2026-12-22）。ほかのアプリから保存した画像も端末の日付は今日になり、
+/// - はじめに選んでおくのは、位置の付いた写真だけ（2026-12-22）。家の近くの写真は、ほかの写真が2枚に足りない日だけ（2026-12-29）。ほかのアプリから保存した画像も端末の日付は今日になり、
 ///   位置は付いていない。もらった写真や書類の画像を、選んだ形で公開の投稿へ送らない。位置の付いた写真が1枚も無い日
 ///   （カメラの位置情報がオフの人）は、今までどおり全部から選ぶ。どちらも画面には全部並び、押せば足せる
 /// - 載せた写真は外す（撮影日時の壁時計で突き合わせる。合わない投稿は数えないだけで、札は消さない）
 /// - 札の id は `today:YYYY-MM-DD`。× は旅の下書きと同じ控え（`DevelopProgressStore`）に残り、日が替われば別の札になる
-///   （＝今日はもう出さない）。「あとで」は置かず、その場所は「ストーリーにする」（`TodayStory`・板 43f）
+///   （＝今日はもう出さない）。主ボタンの隣は「ストーリーにする」（`TodayStory`・板 43f）
 enum TodayDraft {
 
     static let idPrefix = "today:"
@@ -25,14 +25,15 @@ enum TodayDraft {
     ///
     /// - `shots`: 端末の写真（新しい順でも古い順でもよい・スクリーンショットは入っていない）
     /// - `posted`: 自分の投稿の撮影日と撮影日時（`LibraryTrips.postedShots`）
-    static func trip(shots: [LibraryShot], posted: [LibraryTrips.PostedShot], now: Date,
+    /// - `home`: 推した家（確かでなくても渡す・`LibraryTrips.ofDays`）
+    static func trip(shots: [LibraryShot], posted: [LibraryTrips.PostedShot], home: LibraryTrips.Home? = nil, now: Date,
                      timeZone: TimeZone = .current) -> LibraryTrip? {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
         let start = calendar.startOfDay(for: now)
         let key = dayKey(start, calendar: calendar)
         return LibraryTrips.ofDays(id: idPrefix + key, first: key, last: key, shots: shots,
-                                   posted: posted.filter { $0.key == key }, timeZone: timeZone)
+                                   posted: posted.filter { $0.key == key }, home: home, timeZone: timeZone)
     }
 
     /// 投稿の撮影日時（壁時計・秒まで）と同じか。端末の時刻と EXIF は1秒ずれることがあるので前後1秒も見る
@@ -49,8 +50,11 @@ enum TodayDraft {
         spread(preferred(of: trip).map(\.id), limit: limit)
     }
 
-    /// はじめに選んでよい写真。位置の付いた写真があればそれだけ、1枚も無ければ全部
+    /// はじめに選んでよい写真。家の近くでない写真、それが一冊に足りなければ位置の付いた写真、1枚も無ければ全部
+    /// （地元の祭りで30枚撮った日に、帰りの1枚だけが選ばれていた）
     static func preferred(of trip: LibraryTrip) -> [LibraryShot] {
+        let away = trip.awayShots
+        guard away.count < TripBook.minPhotos else { return away }
         let located = trip.locatedShots
         return located.isEmpty ? trip.shots : located
     }
@@ -82,7 +86,7 @@ enum TodayDraft {
     static var eyebrow: String { L("今日撮った写真", "TODAY'S PHOTOS") }
     static var eyebrowSpoken: String { L("今日撮った写真", "Today's photos") }
     static var closeLabel: String { L("今日の写真は出さない", "Don't show today's photos") }
-    /// × の読み上げの補足（今日の札には「あとで」が無い・`TodayStory`）
+    /// × の読み上げの補足
     static var closeHint: String { L("今日はもう出しません", "Hides it for today") }
     /// 日付の代わりの字（「今日　8枚　2か所」）
     static var dayLabel: String { L("今日", "Today") }

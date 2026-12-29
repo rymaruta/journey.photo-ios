@@ -350,7 +350,7 @@ struct TripPlansView: View {
             if auth.userId == nil { myTrips = [] }
             return
         }
-        myTrips = TripBook.shelfTrips(from: photos)
+        myTrips = TripBook.shelfTrips(from: photos, labels: TripBookNames.own)
     }
 
     /// 「旅行プラン 2 件 · 行きたい場所 12 か所」。行きたい場所が無ければ件数だけ
@@ -660,6 +660,18 @@ final class TripPlansModel: ObservableObject {
         status = .loading
         busy = nil
         errorMessage = nil
+    }
+
+    /// 一覧の持ち主（`use(owner:)`）
+    private var owner: String?
+
+    /// この人の一覧にする（読む前に呼ぶ）。人が替わっていたら、前の人のプランを残さず true。同じ人なら今の一覧のまま
+    @discardableResult
+    func use(owner: String?) -> Bool {
+        guard owner != self.owner else { return false }
+        self.owner = owner
+        forget()
+        return true
     }
 
     /// 前の画面の失敗の文を消す（**一覧と詳細で1つを共有している**ので、

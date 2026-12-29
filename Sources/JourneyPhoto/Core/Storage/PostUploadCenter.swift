@@ -62,6 +62,8 @@ final class PostUploadCenter: ObservableObject {
     enum Notice: Equatable {
         /// 全部上がった。カードを作れる投稿（全体に公開）なら `card` が true
         case posted(card: Bool)
+        /// 旅の一冊ができた（「見る」で開く・`TripPostCenter`・2026-12-28）
+        case tripPosted
         /// 上がったが一言ある（曲が付かなかった・前に投稿済みだった など）
         case postedWithNote(String)
         /// 送れなかった（「もう一度」で送り直す）
@@ -99,6 +101,9 @@ final class PostUploadCenter: ObservableObject {
     var postedShelf: (@MainActor (_ posted: [Photo], _ known: [OfficialSpot]) async -> PostedShelf?)?
     /// 「投稿しました」の1枚（`PostedSummaryCenter`）。試験は差し替える
     var summaries: PostedSummaryCenter = .shared
+    /// 旅の投稿の一冊と、旅の下書きの札。試験は差し替える
+    var trips: TripPostCenter = .shared
+    var tripDrafts: TripDraftShelf = .shared
 
     /// 送っている・送れずに持っている投稿があるか（輪が「送信中…」「送れませんでした」を出す）
     var isBusy: Bool { !jobs.isEmpty }
@@ -117,6 +122,11 @@ final class PostUploadCenter: ObservableObject {
     /// 隠すだけで、記録には触らない。係が手放せば（「投稿の画面で直す」で画面に渡した・人が替わった・アプリを開き直した）
     /// 一覧に戻る。上がった写真は今までどおり1枚ずつ下書きから外れる
     var heldDraftIds: Set<String> { Set(jobs.compactMap { $0.model.linkedDraftId }) }
+
+    /// 🔴 **この係が持っている旅の写真**（端末の写真の id・2026-12-28）。持っている間は、これが入った一冊を旅の下書きに出さない
+    /// （送っている写真がまだ「載せていない写真」に見えて、二重に載せられる・`TripDraftShelf.heldShotIds`）。係が手放せば戻る
+    var heldShotIds: Set<String> { Set(jobs.flatMap { $0.model.tripPlan?.shotIds ?? [] }) }
+    private var announcedShotIds: Set<String> = []
 
     /// 一覧に最後に知らせた `heldDraftIds`（変わったときだけ描き直させる）
     private var announcedDraftIds: Set<String> = []
@@ -147,6 +157,7 @@ final class PostUploadCenter: ObservableObject {
     func start(_ model: UploadViewModel, onPosted: ((Int) -> Void)? = nil) -> Bool {
         guard model.canSubmit, !jobs.contains(where: { $0.model === model }),
               ownedByCurrentUser(model.draftOwner) else { return false }
+        model.settleTripPlan()
         model.showsCardSheet = { false }
         let job = Job(model: model, onPosted: onPosted)
         // 🔴 1枚ごとに持ち主のままかを見る（途中で人が替わったら、残りを別の人の名前で上げない）
@@ -160,6 +171,17 @@ final class PostUploadCenter: ObservableObject {
         // 🔴 **その場で「送信中」にする**（裏の Task が動き出すまでの隙に、輪が出ない・二度押しを受けない）
         job.sending = true
         jobs.append(job)
+        if let plan = model.tripPlan {
+            let edited = model.editedTripShots
+            trips.started(plan, ownerId: job.ownerId, edited: edited)
+            // 「完了」のすぐあとに投稿した: 帯の絵を描き終えたら渡す
+            if edited.values.contains(where: { $0.image == nil }) {
+                Task { [trips] in
+                    await model.waitForStripRenders()
+                    trips.editedArrived(model.editedTripShots, for: plan)
+                }
+            }
+        }
         recompute()
         Task { await run(job) }
         return true
@@ -189,6 +211,7 @@ final class PostUploadCenter: ObservableObject {
               !jobs[index].sending else { return nil }
         let job = jobs.remove(at: index)
         job.model.onProgress = nil
+        if let plan = job.model.tripPlan { trips.takenForEditing(plan) }
         recompute()
         return job.model
     }
@@ -206,6 +229,7 @@ final class PostUploadCenter: ObservableObject {
         jobs.removeAll { !$0.sending && $0.ownerId != userId }
         if jobs.count != before { recompute() }
         PostedCardOffer.shared.userChanged(to: userId)
+        trips.userChanged(to: userId)
     }
 
     /// 送っている投稿をやめる（輪の「送信をやめる」）。いま送っている1枚は最後まで通し、残りは上げ始めない。
@@ -237,6 +261,9 @@ final class PostUploadCenter: ObservableObject {
         await job.model.submit()
         job.sending = false
         let model = job.model
+        // 上がった分は、続きがどうなっても控える（一部だけ上がった回、人が替わった回も）
+        if let plan = model.tripPlan { trips.add(model.savedPhotos, to: plan) }
+        tripDrafts.add(model.savedPhotos, for: job.ownerId)
         // 人が替わったと知らされた（`userChanged`）投稿は手放す（控えは持ち主の枠に残る）
         if job.abandoned {
             model.onProgress = nil
@@ -269,7 +296,10 @@ final class PostUploadCenter: ObservableObject {
         switch PostUploadOutcome.of(didPostAll: model.didPostAll, remaining: model.items.count,
                                     message: model.errorMessage, needsEditing: model.failureNeedsEditing) {
         case .posted:
+            let plan = model.tripPlan
+            if let plan { tripDrafts.markPosted(plan.trip, for: job.ownerId) }
             finish(job)
+            if let plan, await finishTrip(plan, job: job) { return }
             if let card = model.quietPostedCard { PostedCardOffer.shared.offer(card, ownerId: job.ownerId) }
             let finishedAt = Date()
             let place = await placeNotice?(model.savedPhotos, model.spot, model.postedToSpot, job.ownerId, model.spotIndexForSubmit)
@@ -279,6 +309,10 @@ final class PostUploadCenter: ObservableObject {
             notice(.posted(card: model.quietPostedCard != nil), job: job, card: model.quietPostedCard, place: place)
             addShelf(posted: model.savedPhotos, known: model.spotIndexForSubmit, ownerId: job.ownerId)
         case .postedWithNote(let note):
+            if let plan = model.tripPlan {
+                tripDrafts.markPosted(plan.trip, for: job.ownerId)
+                _ = await trips.finish(plan, ownerId: job.ownerId)
+            }
             finish(job)
             notice(.postedWithNote(note), job: job)
         case .failed(let message):
@@ -294,6 +328,18 @@ final class PostUploadCenter: ObservableObject {
             recompute()
             notice(.failedNeedsEditing(message), job: job)
         }
+    }
+
+    /// 旅の投稿が上がり終えた。一冊の画面が開いていれば、そこが本物の一冊に替わる（知らせは出さない）。
+    /// 閉じていれば「投稿しました　見る」。一冊にならなかった（1枚だけ、今日の写真）なら false（ふつうの知らせへ）
+    private func finishTrip(_ plan: TripPostPlan, job: Job) async -> Bool {
+        let madeBook = await trips.finish(plan, ownerId: job.ownerId)
+        // 一冊を作っている間に人が替わったら、何も出さない
+        guard ownedByCurrentUser(job.ownerId) else { return true }
+        if trips.isShowing(plan) { return true }
+        guard madeBook, plan.opensBook else { return false }
+        notice(.tripPosted, job: job)
+        return true
     }
 
     /// 出した「投稿しました」に、その県の自分の写真の列を足す（頁32 下の案8）。試験の口（`onNotice`）のときは足さない。
@@ -337,6 +383,10 @@ final class PostUploadCenter: ObservableObject {
             } else {
                 toasts.show(title, detail: place?.detail, kind: .success, tag: .posted)
             }
+        case .tripPosted:
+            guard let plan = job.model.tripPlan else { return }
+            toasts.show(PostedCardHabit.quietText, detail: nil, kind: .success, tag: .posted,
+                        actionTitle: L("見る", "View")) { [weak self] in self?.trips.open(plan) }
         case .postedWithNote(let note):
             toasts.show(note, kind: .info)
         case .failed:
@@ -363,6 +413,12 @@ final class PostUploadCenter: ObservableObject {
         if held != announcedDraftIds {
             announcedDraftIds = held
             DraftLibrary.shared.noteChanged()
+        }
+        // 旅の下書き（ホームの札と投稿の入口）も同じ
+        let heldShots = heldShotIds
+        if heldShots != announcedShotIds {
+            announcedShotIds = heldShots
+            tripDrafts.noteChanged()
         }
     }
 }

@@ -51,6 +51,63 @@ final class AuthSessionEndTests: XCTestCase {
         XCTAssertNotNil(auth.errorMessage, "期限切れの案内が出ていない")
     }
 
+    /// 弱い電波での起動: 確かめの通信が返らなくても、上限を過ぎたら端末の控えの人で始める。
+    /// 前は返るまで確かめ中のままで、マイページも投稿も開けなかった
+    func testLaunchCheckDoesNotWaitForeverOnAWeakSignal() async {
+        let stuck = Gate()
+        let auth = AuthStore(gateway: AuthStoreGateway(
+            isSignedIn: { true }, currentUserId: { "u1" }, currentUsername: { "n" },
+            isSessionExpired: { await stuck.wait(); return false },
+            signOut: { .signedOut }, deleteUser: {}, latch: .forTesting()))
+        auth.launchCheckLimit = 0.05
+        let restoring = Task { await auth.restore() }
+        for _ in 0..<200 where auth.isResolving { try? await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertEqual(auth.userId, "u1", "通信が返るまで確かめ中のまま")
+        await stuck.open()
+        await restoring.value
+        XCTAssertEqual(auth.userId, "u1")
+    }
+
+    /// 弱い電波で先に始めたあと、トークンを取るときに期限切れと分かった回: 端末の記録は「ログアウトした」のまま。
+    /// 「ログイン中」に書き戻すと、次の起動で勝手なログアウトを余分に数える
+    func testExpiryWhileReadingTheTokenKeepsTheSignedOutRecord() async throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "AuthSessionEndTests.trail"))
+        defaults.removePersistentDomain(forName: "AuthSessionEndTests.trail")
+        let token = Gate(), signingOut = Gate()
+        var gateway = self.gateway(signOuts: SignOutCounter(), gate: signingOut)
+        gateway.idToken = { await token.wait(); return nil }
+        let auth = AuthStore(gateway: gateway)
+        auth.trailDefaults = defaults
+        let restoring = Task { await auth.restore() }
+        await token.untilWaiting(1)
+        let expiring = Task { await auth.expireSession() }
+        await signingOut.untilWaiting(1)
+        await token.open()
+        await restoring.value
+        XCTAssertEqual(ExitTrail.session(defaults: defaults)?.signedIn, false)
+        await signingOut.open()
+        await expiring.value
+        XCTAssertNil(auth.userId)
+        XCTAssertEqual(ExitTrail.session(defaults: defaults)?.signedIn, false)
+    }
+
+    /// 端末の控えにも居なければ、答えを待つ（待たずにログイン画面を出さない）
+    func testLaunchCheckWaitsWhenNobodyIsRemembered() async {
+        struct Nobody: Error {}
+        let stuck = Gate()
+        let auth = AuthStore(gateway: AuthStoreGateway(
+            isSignedIn: { await stuck.wait(); return false }, currentUserId: { throw Nobody() }, currentUsername: { "n" },
+            isSessionExpired: { false }, signOut: { .signedOut }, deleteUser: {}, latch: .forTesting()))
+        auth.launchCheckLimit = 0.05
+        let restoring = Task { await auth.restore() }
+        await stuck.untilWaiting(1)
+        try? await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertTrue(auth.isResolving)
+        await stuck.open()
+        await restoring.value
+        XCTAssertEqual(auth.state, .signedOut)
+    }
+
     /// 🔴 **本人が押したログアウトは、何度押しても・メニューと設定の両方から押しても1本。**
     /// メニューは先に閉じる作りで、画面の印では閉じる間の2発目を止められず、
     /// 通知の宛先外しとログアウトが2本走っていた（2026-10-01 の既知の残り）

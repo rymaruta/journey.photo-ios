@@ -139,52 +139,46 @@ enum PhotoRecipePlan {
     /// 周辺光量の `CIVignetteEffect` の強さ（−で暗く。Core Image は＋で暗くなるので向きを返す）
     static func vignetteIntensity(_ v: Double) -> Double { -v }
 
-    /// 粒子の濃さと粒の大きさ（画素）
-    static func grainAmount(_ g: Double) -> Double { 0.12 * g }
-    static func grainSize(longSide: Double) -> Double { max(1, 1.4 * pixelScale(longSide: longSide)) }
+    /// 粒の大きさ（画素）。写真に対していつも同じ割合にするが、1画素より小さくは描けない
+    static func grainSize(longSide: Double) -> Double { max(1, idealGrainSize(longSide: longSide)) }
+    /// 粒子の濃さ。粒を1画素に広げて描く小さい絵（編集画面の見本など）では、広げた分だけ薄くする
+    /// ——濃さ × 粒の大きさ ÷ 長い辺 が同じなら、同じ大きさに縮めて見たときの粒の強さがそろう
+    static func grainAmount(_ g: Double, longSide: Double) -> Double {
+        0.12 * g * min(1, idealGrainSize(longSide: longSide))
+    }
+    private static func idealGrainSize(longSide: Double) -> Double { 1.4 * pixelScale(longSide: longSide) }
 
     // MARK: - 解く
 
-    /// レシピを最終の調整に解く: **プリセット（強さで薄めたもの）＋つまみの値**を足し、幅に収める
-    static func resolve(_ recipe: PhotoRecipe) -> PhotoAdjustments {
+    /// レシピを最終の見た目に解く: **フィルム（強さで薄めたもの）＋つまみの値**を足し、幅に収める。
+    /// 「今の色を残す」（`PhotoEditScreen.currentLook`）もこれを使う（切り抜きと回転は入らない）
+    static func resolve(_ recipe: PhotoRecipe) -> PhotoLook {
         let r = recipe.sanitized
-        var base = PhotoAdjustments.identity
-        if let choice = r.preset, let preset = PhotoPresets.preset(id: choice.id) {
-            base = preset.adjustments.scaled(by: choice.strength)
-        }
-        let unit = PhotoRecipe.unitRange
-        return PhotoAdjustments(
-            exposure: PhotoRecipe.clamp(base.exposure + r.exposure, PhotoRecipe.exposureRange),
-            contrast: PhotoRecipe.clamp(base.contrast + r.contrast, unit),
-            saturation: PhotoRecipe.clamp(base.saturation + r.saturation, unit),
-            temperature: PhotoRecipe.clamp(base.temperature + r.temperature, unit),
-            highlights: PhotoRecipe.clamp(base.highlights + r.highlights, unit),
-            shadows: PhotoRecipe.clamp(base.shadows + r.shadows, unit),
-            curve: base.curve)
+        let film = r.preset.flatMap { choice in choice.resolvedLook?.scaled(by: choice.strength) }
+        return (film ?? .identity).adding(r.sliders)
     }
 
     /// フィルターの並び。無編集なら空。`originX`・`originY`・`width`・`height` は**切り抜いた後の**
     /// 写真の枠（画素・明瞭度とシャープの半径、周辺光量の中心に使う）
     static func steps(for recipe: PhotoRecipe, originX: Double = 0, originY: Double = 0,
                       width: Double = 1920, height: Double = 1280) -> [Step] {
-        let r = recipe.sanitized
-        let a = resolve(r)
+        let a = resolve(recipe)
         func changed(_ v: Double) -> Bool { abs(v) > epsilon }
         let longSide = max(width, height)
         var steps: [Step] = []
 
-        if changed(a.temperature) || changed(r.tint) {
+        if changed(a.temperature) || changed(a.tint) {
             steps.append(Step(filter: "CITemperatureAndTint", parameters: [
-                "inputNeutral": .vector([neutralKelvin(temperature: a.temperature), tintAmount(r.tint)]),
+                "inputNeutral": .vector([neutralKelvin(temperature: a.temperature), tintAmount(a.tint)]),
                 "inputTargetNeutral": .vector([neutralKelvin, 0]),
             ]))
         }
         if changed(a.exposure) {
             steps.append(Step(filter: "CIExposureAdjust", parameters: ["inputEV": .number(a.exposure)]))
         }
-        if changed(r.noiseReduction) {
+        if changed(a.noiseReduction) {
             steps.append(Step(filter: "CINoiseReduction", parameters: [
-                "inputNoiseLevel": .number(noiseLevel(r.noiseReduction)),
+                "inputNoiseLevel": .number(noiseLevel(a.noiseReduction)),
                 "inputSharpness": .number(0.4),
             ]))
         }
@@ -194,8 +188,8 @@ enum PhotoRecipePlan {
                 "inputShadowAmount": .number(shadowAmount(a.shadows)),
             ]))
         }
-        let contrast = PhotoRecipe.clamp(a.contrast + dehazeContrast(r.dehaze), PhotoRecipe.unitRange)
-        let saturation = PhotoRecipe.clamp(a.saturation + dehazeSaturation(r.dehaze), PhotoRecipe.unitRange)
+        let contrast = PhotoRecipe.clamp(a.contrast + dehazeContrast(a.dehaze), PhotoRecipe.unitRange)
+        let saturation = PhotoRecipe.clamp(a.saturation + dehazeSaturation(a.dehaze), PhotoRecipe.unitRange)
         if changed(contrast) || changed(saturation) {
             steps.append(Step(filter: "CIColorControls", parameters: [
                 "inputContrast": .number(contrastAmount(contrast)),
@@ -203,14 +197,14 @@ enum PhotoRecipePlan {
                 "inputBrightness": .number(0),
             ]))
         }
-        if changed(r.vibrance) {
-            steps.append(Step(filter: "CIVibrance", parameters: ["inputAmount": .number(r.vibrance)]))
+        if changed(a.vibrance) {
+            steps.append(Step(filter: "CIVibrance", parameters: ["inputAmount": .number(a.vibrance)]))
         }
         let curve = a.curve
             .adding(highlightLift(a.highlights))
-            .adding(whitesBlacksCurve(whites: r.whites, blacks: r.blacks))
-            .adding(dehazeCurve(r.dehaze))
-            .adding(r.curves.master)
+            .adding(whitesBlacksCurve(whites: a.whites, blacks: a.blacks))
+            .adding(dehazeCurve(a.dehaze))
+            .adding(a.curves.master)
         if zip(curve.ys, PhotoToneCurve.xs).contains(where: { changed($0 - $1) }) {
             // **0…1 の外を切り詰めない**（iOS 17 の `extrapolate`。既定は false）。
             // 作業色空間は拡張リニア sRGB で、P3 の鮮やかな色は 0…1 の外にある。
@@ -221,37 +215,37 @@ enum PhotoRecipePlan {
             }
             steps.append(Step(filter: "CIToneCurve", parameters: parameters))
         }
-        if PhotoColorLUT.isNeeded(curves: r.curves, mixer: r.mixer) {
+        if PhotoColorLUT.isNeeded(curves: a.curves, mixer: a.mixer) {
             steps.append(Step(filter: "CIColorCubeWithColorSpace", parameters: [
                 "inputCubeDimension": .number(Double(PhotoColorLUT.dimension)),
-                "inputCubeData": .data(PhotoColorLUT.cubeData(curves: r.curves, mixer: r.mixer)),
+                "inputCubeData": .data(PhotoColorLUT.cubeData(curves: a.curves, mixer: a.mixer)),
                 "inputColorSpace": .colorSpace(PhotoColorLUT.colorSpaceName),
             ]))
         }
-        if changed(r.clarity) {
+        if changed(a.clarity) {
             steps.append(Step(filter: "CIUnsharpMask", parameters: [
                 "inputRadius": .number(clarityRadius(longSide: longSide)),
-                "inputIntensity": .number(clarityIntensity(r.clarity)),
+                "inputIntensity": .number(clarityIntensity(a.clarity)),
             ]))
         }
-        if changed(r.sharpness) {
+        if changed(a.sharpness) {
             steps.append(Step(filter: "CISharpenLuminance", parameters: [
-                "inputSharpness": .number(sharpness(r.sharpness)),
+                "inputSharpness": .number(sharpness(a.sharpness)),
                 "inputRadius": .number(sharpenRadius(longSide: longSide)),
             ]))
         }
-        if changed(r.vignette) {
+        if changed(a.vignette) {
             steps.append(Step(filter: "CIVignetteEffect", parameters: [
                 "inputCenter": .vector([originX + width / 2, originY + height / 2]),
                 // 中心から四隅までの 75% から暗くなり始める
                 "inputRadius": .number(0.75 * (width * width + height * height).squareRoot() / 2),
-                "inputIntensity": .number(vignetteIntensity(r.vignette)),
+                "inputIntensity": .number(vignetteIntensity(a.vignette)),
                 "inputFalloff": .number(0.6),
             ]))
         }
-        if changed(r.grain) {
+        if changed(a.grain) {
             steps.append(Step(filter: grainFilter, parameters: [
-                "amount": .number(grainAmount(r.grain)),
+                "amount": .number(grainAmount(a.grain, longSide: longSide)),
                 "size": .number(grainSize(longSide: longSide)),
             ]))
         }

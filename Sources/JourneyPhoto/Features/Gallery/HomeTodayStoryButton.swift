@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// 今日撮った写真の札の「ストーリーにする」（板 43f・`TodayStory`）。「あとで」の場所に置く線のボタン。
+/// 今日撮った写真の札の「ストーリーにする」（板 43f・`TodayStory`）。「見て載せる」の隣に置く線のボタン。
 ///
 /// 束が2つ以上なら押すとメニュー（場所ごとの束と「今日の写真ぜんぶ」。小さな絵、名前、枚数）、1つならすぐ開く。
 /// 選んだ束は `onPick` で返し、作る画面を開くのはホーム（`HomeTopCardView`）
@@ -46,7 +46,7 @@ struct HomeTodayStoryButton: View {
         ]
     }
 
-    /// 線のボタン（「あとで」と同じ形・板 43f はストーリーの「＋」の印つき）
+    /// 線のボタン（板 43f はストーリーの「＋」の印つき）
     private var face: some View {
         Label {
             Text(TodayStory.buttonTitle).lineLimit(1).minimumScaleFactor(0.85)

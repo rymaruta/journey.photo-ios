@@ -119,12 +119,44 @@ final class VerificationCodeTests: XCTestCase {
         XCTAssertTrue(entry.shouldSubmit(isOffline: false), "電波が戻っても確かめ直さない")
     }
 
+    /// 🔴 答えが返らないまま終わった回（電波はあるのに届かない）: 同じ6桁を押して確かめ直せる。自動では送り続けない
+    func testUnansweredCodeCanBeCheckedAgain() {
+        var entry = VerificationCodeEntry(code: "482913")
+        _ = entry.beginCheck()
+        entry.finish(.from(.network, isOffline: false))
+        XCTAssertTrue(entry.needsRetry, "同じコードを確かめ直す口が無い")
+        XCTAssertEqual(entry.code, "482913")
+        XCTAssertFalse(entry.shouldSubmit(isOffline: false), "自動で送り続ける")
+        XCTAssertEqual(VerificationCodeLine.line(for: entry, isOffline: false, remaining: 0), .resend)
+        XCTAssertEqual(entry.beginCheck(), "482913")
+        XCTAssertFalse(entry.needsRetry, "確かめ中に「もう一度確かめる」が残る")
+        entry.finish(.unanswered)
+        entry.input("48291")
+        XCTAssertFalse(entry.needsRetry, "打ち直したのに「もう一度確かめる」が残る")
+    }
+
+    /// 🔴 「電波が戻ったら、そのまま確かめます」と出したら、戻ったときに確かめ直す。確かめ直さないコードには出さない
+    func testOfflineLineMatchesWhatHappensOnReconnect() {
+        for outcome in [VerificationCodeEntry.Outcome.unanswered, .failed, .offline] {
+            var entry = VerificationCodeEntry(code: "482913")
+            _ = entry.beginCheck()
+            entry.finish(outcome)
+            let promises = VerificationCodeLine.line(for: entry, isOffline: true, remaining: 0) == .offline
+            entry.reconnected()
+            XCTAssertEqual(entry.shouldSubmit(isOffline: false), promises, "\(outcome): 文と動きが食い違う")
+        }
+        // 圏外の間に打ち終えた、まだ送っていないコード
+        let typed = VerificationCodeEntry(code: "482913")
+        XCTAssertEqual(VerificationCodeLine.line(for: typed, isOffline: true, remaining: 0), .offline)
+    }
+
     func testOutcomeFromFailure() {
         typealias O = VerificationCodeEntry.Outcome
         XCTAssertEqual(O.from(.codeMismatch, isOffline: false), .wrong)
         XCTAssertEqual(O.from(.codeExpired, isOffline: false), .expired)
         XCTAssertEqual(O.from(.network, isOffline: true), .offline)
-        XCTAssertEqual(O.from(.network, isOffline: false), .failed, "電波があるのに圏外の形にした（戻るのを待っても戻らない）")
+        XCTAssertEqual(O.from(.network, isOffline: false), .unanswered, "電波があるのに圏外の形にした（戻るのを待っても戻らない）")
+        XCTAssertEqual(O.from(.other, isOffline: false), .unanswered)
         XCTAssertEqual(O.from(.limitExceeded, isOffline: false), .failed)
         XCTAssertEqual(O.from(.none, isOffline: false), .verified)
     }

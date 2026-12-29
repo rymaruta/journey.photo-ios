@@ -1,35 +1,8 @@
 import SwiftUI
 
-/// 旅の下書きで選んだ写真を読み、整える（**「旅の写真からまとめて」の選ぶ画面と同じ手順**・`LibraryTripPickView.load`）。
+/// 端末の旅の写真を読み、整える（グループの「写真を足す」と、写真の無い観光スポットへの誘い。旅の投稿は `TripPoster`・**「旅の写真からまとめて」の選ぶ画面と同じ手順**・`LibraryTripPickView.load`）。
 /// 読めた写真から1枚ずつ縮め、EXIF と GPS を落とす（撮影日と約1kmに丸めた座標は残す）。原本は持ち続けない
 enum DevelopPhotos {
-
-    /// 選んだ写真を読んで整え、今の投稿の画面に並べて開く（見直しの画面が閉じきってから呼ぶ）。
-    /// 公開範囲は `DevelopTrips.startsPublic`（2026-12-21 から公開で始める）。題と公開範囲は投稿の画面で決める
-    ///
-    /// 1枚も読めなければ（iCloud にある写真を圏外で読んだ回など）投稿の画面は開かず、知らせと「もう一度」を出す（2026-12-22。
-    /// 前は押しても何も起きず、ホームの札だけが消えていた）。何枚か読めなければ、開いた投稿の画面で枚数を言う。
-    /// `opened` は投稿の画面を開くときに1回だけ呼ぶ（ホームは、ここで初めて札を下ろす）。
-    /// `loading` は読み始めに true、読めなかったときに false で呼ぶ（読む間、ホームの札をもう一度押させない）
-    @MainActor
-    static func openUploadScreen(ids: [String], trip: LibraryTrip, published: Bool = DevelopTrips.startsPublic,
-                                 toasts: ToastCenter, loading: @escaping @MainActor (Bool) -> Void = { _ in },
-                                 opened: @escaping @MainActor () -> Void = {}) {
-        loading(true)
-        Task {
-            let loaded = await prepare(ids: ids, trip: trip)
-            guard !loaded.photos.isEmpty else {
-                loading(false)
-                toasts.show(unreadable, kind: .failure, actionTitle: Labels.Common.retry) {
-                    openUploadScreen(ids: ids, trip: trip, published: published, toasts: toasts, loading: loading,
-                                     opened: opened)
-                }
-                return
-            }
-            opened()
-            TabRouter.shared.openDevelopUpload(loaded.photos, published: published, notice: missingNotice(loaded.failed))
-        }
-    }
 
     static var unreadable: String {
         L("写真を読み込めませんでした。電波の届く所でもう一度お試しください",
@@ -65,6 +38,15 @@ enum DevelopPhotos {
             if let prepared { photos.append(prepared) } else { failed += 1 }
         }
         return (photos, failed)
+    }
+
+    /// 写真の縦横比（切らずに並べる・見直しの画面）。画素の数を引くだけで、絵は読まない。画面の処理の外で引く
+    static func ratios(for ids: [String]) async -> [String: Double] {
+        let samples = ids.compactMap { id in DevelopPreview.image(for: id).map { (id, Double($0.size.width / $0.size.height)) } }
+        if !samples.isEmpty { return Dictionary(samples, uniquingKeysWith: { a, _ in a }) }
+        return await PhotoLibrary.sizes(for: ids).compactMapValues { size in
+            size.width > 0 && size.height > 0 ? Double(size.width) / Double(size.height) : nil
+        }
     }
 
     /// 端末の写真の本体。画面写真の試験の見本の旅は同梱の絵（`DevelopPreview.sampleData`・ふだんは見本の id が無いので通らない）。

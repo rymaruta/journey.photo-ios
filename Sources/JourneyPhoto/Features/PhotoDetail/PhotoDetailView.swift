@@ -100,7 +100,7 @@ struct PhotoDetailView: View {
     /// つまんで地図へ（離した所が `PinchToMap.openScale` 以下）。行き先は「地図で見る ›」と同じ地図
     @State private var pinchOpensMap = false
     /// コメントの本文で押した「@名前」の人（札 #901・`commentText` のリンクを `openURL` で受ける）
-    @State private var mentionProfileId: String?
+    @State private var mentionedPerson: PageBox<AppPage>?
     @State private var actionError: String?
     /// 編集して保存したあとの姿。**`photo` は `let` で書き換えられない**
     /// ——編集シートを閉じても題も説明も古いままだった（保存はできていた
@@ -759,10 +759,7 @@ struct PhotoDetailView: View {
         .navigationDestination(isPresented: $pinchOpensMap) {
             NearbyMapScreen(opened: shown, nearby: nearby, openedFromPublicFeed: fromPublicFeed)
         }
-        .navigationDestination(isPresented: Binding(get: { mentionProfileId != nil },
-                                                    set: { if !$0 { mentionProfileId = nil } })) {
-            if let uid = mentionProfileId { UserProfileView(userId: uid) }
-        }
+        .boxedDestination(item: $mentionedPerson)
         .fullScreenCover(isPresented: $showViewer) {
             // **ブロック・通報した写真を落とした並びで開く**（`PhotoDetailRules.viewerLineup`）。
             // 編集して保存した写真は新しい姿で（題・撮影地が古いまま出ていた）
@@ -1231,6 +1228,21 @@ struct PhotoDetailView: View {
                 .font(JPFont.screenTitle)
                 .foregroundStyle(WebTheme.foreground)
                 .fixedSize(horizontal: false, vertical: true)
+        } else if let standIn = PhotoTitle.standIn(shown) {
+            // 題の無い写真は、撮影地と撮った時間帯を題の代わりに（`PhotoTitle.standIn`）
+            VStack(alignment: .leading, spacing: 2) {
+                Text(standIn.place)
+                    .font(JPFont.screenTitle)
+                    .foregroundStyle(WebTheme.foreground)
+                if let when = standIn.when {
+                    Text(when)
+                        .font(JPFont.footnote)
+                        .foregroundStyle(WebTheme.text2)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("photo.standIn")
         }
     }
 
@@ -1595,8 +1607,10 @@ struct PhotoDetailView: View {
     private func placeLabel(_ location: String, spotSuffix: Bool, spokenAsPlace: Bool = false) -> some View {
         // 観光スポットを右に寄せた行では、右の「›」と紛れるので、こちらには付けない
         placeLinkLabel(symbol: "mappin", chevron: !spokenAsPlace) {
-            // 画面に出す形（郵便番号・国を落とす・`LocationMatch.display`）。行き先は元の文字で引く
-            placeName(LocationMatch.display(location))
+            // 画面に出す形（郵便番号・国を落とす・`LocationMatch.display`）。行き先は元の文字で引く。
+            // 題の代わりに撮影地をもう出している写真では、同じ名前をくり返さない
+            (PhotoTitle.standIn(shown) == nil ? placeName(LocationMatch.display(location))
+                                              : placeName(L("この撮影地の写真", "Photos from here")))
                 .accessibilityLabel(PhotoTrip.placeSpokenName(LocationMatch.display(location), joined: spokenAsPlace))
                 .lineLimit(nameLines)
             if spotSuffix {
@@ -1840,7 +1854,7 @@ struct PhotoDetailView: View {
             badge: model.owner?.shownBadge,
             // 撮影地は「大きい単位／（小さい単位）」の2行（2026-11-04 owner）
             place: LocationMatch.shareCardPlace(target.location),
-            // 日付を描く型（暦・写真の色・雑誌）の撮った日。撮った日の分からない写真では暦を出さない
+            // 日付を描く型（写真の色・雑誌）の撮った日。分からなければ日付を出さない
             takenDay: TripBook.hasTakenDay(target) ? TripBook.day(of: target) : nil,
             // 雑誌の型の題と Vol. の番号を数える写真（2026-11-18）
             title: target.title?.resolved(),
@@ -2704,7 +2718,7 @@ struct PhotoDetailView: View {
                     // 本文で呼んだ人の名前を押した（札 #901）。受けるのは本文の中のリンクだけ
                     .environment(\.openURL, OpenURLAction { url in
                         guard let uid = CommentMentions.uid(from: url) else { return .discarded }
-                        mentionProfileId = uid
+                        mentionedPerson = .opening(.person(uid), over: mentionedPerson)
                         return .handled
                     })
                 commentFoot(comment)
@@ -2869,7 +2883,7 @@ struct PhotoDetailView: View {
     /// 名前の色は内側で決める（外の `.foregroundStyle(text2)` より内側の指定が勝つ）
     ///
     /// **本文の中で呼んだ人（「@そら」）も真鍮で、押すとその人のプロフィール**（札 #901）。
-    /// 1つの文の中で一部だけ押せるようにするため、リンクの文字にして `openURL` で受ける（`mentionProfileId`）
+    /// 1つの文の中で一部だけ押せるようにするため、リンクの文字にして `openURL` で受ける（`mentionedPerson`）
     private func commentText(_ comment: PhotoComment) -> Text {
         var body = AttributedString()
         for segment in CommentMentions.segments(comment.text, mentions: comment.mentions) {

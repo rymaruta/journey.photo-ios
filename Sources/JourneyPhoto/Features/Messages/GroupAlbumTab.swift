@@ -251,7 +251,7 @@ struct GroupAlbumTab: View {
         .sheet(item: $share.upload) { uploadScreen($0) }
         // 見直しの画面が閉じきってから、選んだ写真を読んで投稿の画面を開く（ホームの旅の下書きと同じ順）
         .fullScreenCover(item: $reviewing, onDismiss: openPicked) { trip in
-            TripDraftReviewView(trip: trip, name: title) { ids in picked = (ids, trip) }
+            TripDraftReviewView(trip: trip, name: title, mode: .pick { ids in picked = (ids, trip) })
         }
         // 外側に名前を付けない（中の格子と「写真を足す」の名前を上書きしてしまう・Mac run 2365 で格子が見つからなかった）
     }

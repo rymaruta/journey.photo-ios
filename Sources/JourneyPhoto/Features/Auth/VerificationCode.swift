@@ -38,6 +38,8 @@ struct VerificationCodeEntry: Equatable {
         case expired
         /// 電波が無かった
         case offline
+        /// 答えが返らなかった（電波はあるのに届かない、時間切れ、サーバーの一時的な失敗）。コードが合っているかは分からない
+        case unanswered
         /// そのほかの失敗（回数の上限など。文は `AuthStore.errorMessage`）
         case failed
 
@@ -51,7 +53,8 @@ struct VerificationCodeEntry: Equatable {
             case .codeMismatch: return .wrong
             case .userNotFound where hidesAccount: return .wrong
             case .codeExpired: return .expired
-            case .network: return isOffline ? .offline : .failed
+            case .network: return isOffline ? .offline : .unanswered
+            case .other: return .unanswered
             default: return .failed
             }
         }
@@ -61,6 +64,8 @@ struct VerificationCodeEntry: Equatable {
     private(set) var phase: Phase = .typing
     /// 確かめに出したコード。**同じコードを二度送らない**（失敗のあとに同じ6桁で送り続けない）
     private(set) var submitted: String?
+    /// 答えが返らないまま終わった（`Outcome.unanswered`）。同じコードを「もう一度確かめる」で送れる。自動では送り続けない
+    private(set) var needsRetry = false
 
     init(code: String = "") {
         self.code = Self.normalize(code)
@@ -107,6 +112,7 @@ struct VerificationCodeEntry: Equatable {
         if phase == .offline { phase = .typing }
         // 打ち直したコードは、まだ送っていない
         if submitted != code { submitted = nil }
+        needsRetry = false
     }
 
     /// 自動で確かめてよいか（登録の確認。6桁そろった・確かめ中でない・まだ送っていないコード・電波がある）
@@ -118,6 +124,7 @@ struct VerificationCodeEntry: Equatable {
     mutating func beginCheck() -> String? {
         guard isComplete, phase != .checking, phase != .verified else { return nil }
         submitted = code
+        needsRetry = false
         phase = .checking
         return code
     }
@@ -138,6 +145,10 @@ struct VerificationCodeEntry: Equatable {
             // 打ったコードは残す。電波が戻ったら送り直す（`reconnected`）
             phase = .offline
             submitted = nil
+        case .unanswered:
+            // 自動では送り続けない（`submitted` は残す）。押したときと、電波が戻ったときに確かめ直す
+            phase = .typing
+            needsRetry = true
         case .failed:
             // 同じコードで送り続けない（`submitted` は残す）。1桁でも打ち直せば、また送れる
             phase = .typing
@@ -151,18 +162,27 @@ struct VerificationCodeEntry: Equatable {
         submitted = nil
     }
 
-    /// 電波が戻った。圏外で止めていたコードを、もう一度確かめられる形に戻す
+    /// 電波が戻ったら、このコードを確かめ直すか（圏外で止めた、答えが返らないまま終わった）
+    var resumesOnReconnect: Bool { phase == .offline || needsRetry }
+
+    /// 電波が戻った。止めていたコードを、もう一度確かめられる形に戻す
     mutating func reconnected() {
-        guard phase == .offline else { return }
+        guard resumesOnReconnect else { return }
         phase = .typing
         submitted = nil
+        needsRetry = false
     }
+
+    /// 圏外の間に「電波が戻ったら、そのまま確かめます」と言ってよいか。
+    /// 送って断られたコード（回数の上限など）は、戻っても確かめ直さないので言わない
+    var willCheckWhenOnline: Bool { isComplete && (resumesOnReconnect || submitted != code) }
 
     /// 新しいコードを送った（前のコードは使えない）。空の箱から打つ
     mutating func restart() {
         code = ""
         phase = .typing
         submitted = nil
+        needsRetry = false
     }
 
     /// i 番目の箱の字（空なら nil）
@@ -193,6 +213,7 @@ struct VerificationCodeEntry: Equatable {
     static var checkingText: String { L("確かめています", "Checking") }
     static var verifiedText: String { L("確認できました", "Verified") }
     static var offlineText: String { L("電波が戻ったら、そのまま確かめます", "We'll check it as soon as you're back online") }
+    static var retryText: String { L("もう一度確かめる", "Check again") }
     static var resendText: String { L("コードを送り直す", "Send a new code") }
     static var newCodeText: String { L("新しいコードを送る", "Send a new code") }
     static var changeEmailText: String { L("メールアドレスを変える", "Change email address") }
@@ -238,7 +259,7 @@ enum VerificationCodeLine: Equatable {
         case .expired: return .none
         case .offline: return .offline
         case .typing, .wrong:
-            if isOffline && entry.isComplete { return .offline }
+            if isOffline && entry.willCheckWhenOnline { return .offline }
             return remaining > 0 ? .wait(remaining) : .resend
         }
     }

@@ -34,7 +34,7 @@ struct ProfileQRView: View {
     /// 中身を作れなかった理由（読み上げの値にだけ出す。UI テストが落ちたときに事実を取るため・2026-11-12）
     @State private var failure = ""
     /// 読み取って開く人（この画面の上に積む）
-    @State private var opened: OpenedPerson?
+    @State private var opened: PageBox<AppPage>?
     /// 「QR コードを更新しますか？」を出している
     @State private var confirmingRenew = false
     /// 更新している（2回押しで2度替えない）
@@ -51,8 +51,6 @@ struct ProfileQRView: View {
     /// 使う中身の作り手（渡されなければ更新できる合図・`ProfileQRSources.current(api:)`）
     private var source: any ProfileQRSource { given ?? ProfileQRSources.current(api: environment.api) }
 
-    struct OpenedPerson: Hashable { let userId: String }
-
     var body: some View {
         VStack(spacing: JPSpace.l) {
             modePicker
@@ -62,7 +60,7 @@ struct ProfileQRView: View {
                     showPane
                 case .scan:
                     ProfileQRScanPane(myUserId: profile.userId, source: source) { userId in
-                        opened = OpenedPerson(userId: userId)
+                        opened = .opening(.person(userId), over: opened)
                     }
                 }
             }
@@ -76,9 +74,7 @@ struct ProfileQRView: View {
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { SheetCloseButton() }
         }
-        .navigationDestination(item: $opened) { person in
-            UserProfileView(userId: person.userId)
-        }
+        .boxedDestination(item: $opened)
         // **前の QR に戻せない操作なので一度聞く**（資料 第10章・「直感的で簡単に」の物差しで確かめを出す所）
         .confirmationDialog(ProfileQRText.renewTitle, isPresented: $confirmingRenew, titleVisibility: .visible) {
             Button(ProfileQRText.renewConfirm) { Task { await renew() } }

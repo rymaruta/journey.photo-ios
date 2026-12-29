@@ -3,7 +3,7 @@ import Foundation
 /// **旅の下書き**（案3「旅の自動下書き」・2026-12-11・板 15d と 15e）。
 ///
 /// ホームの「まだ載せていない旅」（`DevelopTrips.candidate`・端末の写真から見つけた旅）を、場所ごとに分けて見せる。
-/// 札は「京都の旅」「12月6日〜8日　42枚　5か所」と、写真4枚、多い場所の小さな札。押すと場所ごとの見直しの画面。
+/// 札は「京都の旅」「12月6日〜8日　10枚」と、選んだ写真（2026-12-28 の絵）。押すと場所ごとの見直しの画面。
 ///
 /// - **端末の中だけで済む。** 写真の日時と位置から分け、場所の名前は観光スポットの一覧（もう読んである索引）から引く。
 ///   サーバーへ送るのは、利用者が「載せる」を押して投稿の画面で送ったものだけ
@@ -12,13 +12,11 @@ import Foundation
 /// - 選ぶのは一度に `maxSelection` 枚まで（今の投稿の画面が一度に扱える数）。はじめは端末が選んだコマ（`DevelopTrips.frames`。
 ///   似た写真が読めたら、束から1枚ずつ・`TripReviewBoard.picks`・2026-12-22）。
 ///   板の「39枚を載せる」は、投稿が一度に10枚までなので、この数に合わせた（2026-12-11 判断）
-/// - 「あとで」は一度だけ畳み、`laterDays` 日後にもう一度出す。2回目の「あとで」と × は、もう出さない
+/// - ホームの札の × は、ホームから下ろすだけ（投稿の入口の「旅の下書き」には残る・2026-12-29）
 enum TripAlbumDraft {
 
     /// 観光スポットに写真をまとめる距離（km）
     static let placeRadiusKm = 0.8
-    /// 「あとで」で畳む日数
-    static let laterDays = 3
     /// 一度に載せられる枚数（投稿の画面と同じ）
     static var maxSelection: Int { UploadViewModel.maxSelection }
 
@@ -28,6 +26,8 @@ enum TripAlbumDraft {
         let name: String
         /// 旅の並び（日時順）
         let shotIds: [String]
+        /// 投稿に付ける観光スポット（見直しの画面からそのまま投稿に渡し、地名を引き直さない・2026-12-28）
+        var spot: UploadSpotTarget? = nil
 
         var id: String { slug ?? "other" }
         var isNamed: Bool { slug != nil }
@@ -68,7 +68,7 @@ enum TripAlbumDraft {
             bySlug[slug]?.ids.append(shot.id)
         }
         var result = order.compactMap { slug in
-            bySlug[slug].map { Place(slug: slug, name: $0.spot.name, shotIds: $0.ids) }
+            bySlug[slug].map { Place(slug: slug, name: $0.spot.name, shotIds: $0.ids, spot: UploadSpotTarget($0.spot)) }
         }
         if !others.isEmpty {
             result.append(Place(slug: nil, name: L("そのほかの写真", "Other photos"), shotIds: others))
@@ -90,6 +90,138 @@ enum TripAlbumDraft {
         return best?.spot
     }
 
+    // MARK: - 旅の名前（2026-12-28 owner「いちばん面倒なのは場所や題名や文」）
+
+    /// はじめに入れておく旅の名前（「宮城の2泊3日」「宮城の日帰り」）。県が分からなければ引いた地名（「パリの3泊4日」）、
+    /// どちらも無ければ期間。今日の写真とグループは、旅ではないので今までの題のまま
+    static func defaultName(_ trip: LibraryTrip, prefecture: String?, place: String?) -> String {
+        let old = DeviceTrips.tripTitle(of: trip, name: place)
+        guard !TodayDraft.isToday(trip), !GroupPhotoShare.isGroup(trip) else { return old }
+        let known = prefecture.map(PrefectureResolver.shortName) ?? place?.trimmingCharacters(in: .whitespaces) ?? ""
+        guard !known.isEmpty else { return old }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = trip.timeZone
+        let nights = calendar.dateComponents([.day], from: calendar.startOfDay(for: trip.start),
+                                             to: calendar.startOfDay(for: trip.end)).day ?? 0
+        let english = prefecture.flatMap { RegionList.prefectures.firstIndex(of: $0) }
+            .map { ShareCardMap.englishPrefectures[$0] } ?? known
+        guard nights > 0 else { return L("\(known)の日帰り", "Day trip to \(english)") }
+        return L("\(known)の\(nights)泊\(nights + 1)日", "\(nights + 1) days in \(english)")
+    }
+
+    /// 旅でいちばん写真の多い県。観光スポットに当たった写真の県を数え、1枚も当たらなければ旅の真ん中にいちばん近い
+    /// 観光スポットの県（行った県マップと同じ決まり）。海外なら nil
+    static func prefecture(_ trip: LibraryTrip, places: [Place], spots: [OfficialSpot]) -> String? {
+        let bySlug = Dictionary(spots.compactMap { spot in spot.japanPrefecture.map { (spot.slug, $0) } },
+                                uniquingKeysWith: { a, _ in a })
+        var counts: [String: Int] = [:]
+        for place in places {
+            guard let slug = place.slug, let prefecture = bySlug[slug] else { continue }
+            counts[prefecture, default: 0] += place.shotIds.count
+        }
+        if let best = counts.max(by: { ($0.value, $1.key) < ($1.value, $0.key) }) { return best.key }
+        return trip.center.flatMap { PrefectureResolver(spots: spots).nearestPrefecture(to: $0) }
+    }
+
+    // MARK: - 場所の分からない写真（2026-12-28）
+
+    /// 位置の無い写真の組。前後に撮った写真の場所（`guess`）が同じものを1つにまとめ、答えるのを1回で済ませる
+    struct LostGroup: Identifiable, Equatable {
+        /// 「たぶん 〇〇の近く」。前後90分に、場所の分かる写真が無ければ nil
+        let guess: UploadSpotTarget?
+        /// 日時順
+        let shotIds: [String]
+        var id: String { guess?.spotId ?? "unknown" }
+    }
+
+    /// 位置の無い写真を、いちばん近い時刻に撮った「場所の分かる写真」の観光スポットで分ける。
+    /// **ここでは付けない。** 付けるのは「ここにする」を押した人だけ
+    static func lostGroups(_ trip: LibraryTrip, places: [Place]) -> [LostGroup] {
+        let lost = trip.shots.filter { $0.coords == nil }
+        guard !lost.isEmpty else { return [] }
+        var spotOf: [String: UploadSpotTarget] = [:]
+        for place in places {
+            guard let spot = place.spot else { continue }
+            for id in place.shotIds { spotOf[id] = spot }
+        }
+        // 位置のある写真を日時順に。近い時刻の1枚は、間に入る所の前と後ろだけを見れば決まる
+        let known = trip.locatedShots.sorted { $0.date < $1.date }
+        var order: [String] = []
+        var groups: [String: (guess: UploadSpotTarget?, ids: [String])] = [:]
+        for shot in lost {
+            var low = 0
+            var high = known.count
+            while low < high {
+                let middle = (low + high) / 2
+                if known[middle].date < shot.date { low = middle + 1 } else { high = middle }
+            }
+            let near = [low - 1, low].filter(known.indices.contains).map { known[$0] }
+                .filter { abs($0.date.timeIntervalSince(shot.date)) <= PhotoPlaceHints.timeWindow }
+                .min { abs($0.date.timeIntervalSince(shot.date)) < abs($1.date.timeIntervalSince(shot.date)) }
+            let guess = near.flatMap { spotOf[$0.id] }
+            let key = guess?.spotId ?? ""
+            if groups[key] == nil {
+                groups[key] = (guess, [])
+                order.append(key)
+            }
+            groups[key]?.ids.append(shot.id)
+        }
+        // 見当の付いた組を先に
+        return (order.filter { !$0.isEmpty } + order.filter(\.isEmpty)).compactMap { key in
+            groups[key].map { LostGroup(guess: $0.guess, shotIds: $0.ids) }
+        }
+    }
+
+    // MARK: - 見直しからそのまま投稿するときの言葉（2026-12-28）
+
+    /// 「6枚を投稿」
+    static func postNowTitle(_ count: Int) -> String {
+        L("\(count)枚を投稿", count == 1 ? "Post 1 photo" : "Post \(count) photos")
+    }
+
+    static var lostTitle: String { L("場所が分からない写真", "Photos without a place") }
+    static func guessLine(_ name: String) -> String { L("たぶん \(name)の近く", "Probably near \(name)") }
+    static var guessReason: String { L("前後に撮った写真から", "From the photos taken around it") }
+    static var noGuessLine: String { L("位置の記録がありません", "No location was saved") }
+    static var noGuessReason: String { L("撮影地なしでも投稿できます", "You can post without a place") }
+    /// 絵は「この場所にする」だが、「この場所」は画面で使わないと決めた呼び名（`PlaceTermWordingTests`）
+    static var useThisPlace: String { L("ここにする", "Use this place") }
+    static var choosePlace: String { L("場所を選ぶ", "Choose a place") }
+    static var otherPlace: String { L("ほかの場所", "Another place") }
+    static var otherPlaceNote: String {
+        L("選んだ場所を、この写真の撮影地にします", "The place you pick is added to these photos")
+    }
+    static var undoPlace: String { L("外す", "Remove") }
+    static func wordPrompt(_ trip: LibraryTrip) -> String {
+        TodayDraft.isToday(trip) ? L("ひとこと（なくてもよい）", "A few words (optional)")
+                                 : L("旅のひとこと（なくてもよい）", "A few words about the trip (optional)")
+    }
+    /// 「地図に位置を載せる」がオフの人への一言（束の場所は写真の位置から出したものなので、付けずに送る）
+    static var placesOffNote: String {
+        L("「地図に位置を載せる」がオフなので、撮影地は付けずに投稿します",
+          "Places won't be added because \u{201C}Put the location on the map\u{201D} is off")
+    }
+    /// 観光スポットに当たらない写真（「そのほかの写真」）に付くものの断り。何が付くかは、この画面のほかの所に出ない
+    static var townsNote: String {
+        L("そのほかの写真には、撮った町の名前とおおよその位置が付きます",
+          "Other photos get the name of the town and a rough location")
+    }
+    static var nearHomeNote: String {
+        L("家の近くで撮ったそのほかの写真には、撮影地を付けません", "Other photos taken near home are posted without a place")
+    }
+    static var onePhotoAtATime: String { L("1枚ずつ直す", "Edit one by one") }
+    /// 何枚か読めなかった。読めなかった写真は外してあるので、もう一度押せば残りを投稿できる
+    static func droppedLine(_ count: Int) -> String {
+        L("\(count)枚は読み込めなかったので外しました。残りの写真は投稿できます",
+          "\(Plural.count(count, "photo")) couldn't be loaded and was taken out. You can post the rest")
+    }
+
+    /// 選んだ写真が、もう送っている途中か、投稿の下書きに入っている
+    static func heldLine(_ count: Int) -> String {
+        L("\(count)枚は投稿中か下書きにあるので外しました",
+          "\(Plural.count(count, "photo")) already in a post or draft, so taken out")
+    }
+
     // MARK: - 札の言葉
 
     /// 「12月6日〜8日」（同じ日なら「12月6日」、月をまたげば「12月30日〜1月2日」）。旅の土地の暦で数える
@@ -105,7 +237,13 @@ enum TripAlbumDraft {
         return L("\(am)月\(ad)日〜\(bm)月\(bd)日", "\(monthName(am)) \(ad) to \(monthName(bm)) \(bd)")
     }
 
-    /// 「12月6日〜8日　42枚　5か所」（観光スポットに当たらなければ「か所」は言わない）
+    /// ホームの旅の札の2行目「12月26日〜28日　6枚」。**旅の全部の枚数ではなく、選んである枚数**（決まるまでは日付だけ）
+    static func cardLine(_ trip: LibraryTrip, picked: Int?) -> String {
+        guard let picked else { return dateRange(trip) }
+        return dateRange(trip) + L("　\(picked)枚", ", " + Plural.count(picked, "photo"))
+    }
+
+    /// 今日の札の「今日　8枚　2か所」（観光スポットに当たらなければ「か所」は言わない）
     static func summary(_ trip: LibraryTrip, places: [Place]) -> String {
         var line = dateRange(trip) + L("　\(trip.shots.count)枚", trip.shots.count == 1 ? ", 1 photo" : ", \(trip.shots.count) photos")
         let named = places.filter(\.isNamed).count
@@ -124,9 +262,10 @@ enum TripAlbumDraft {
         return chips
     }
 
-    /// 見直しの画面の題の下「12月6日〜8日、場所ごと」
-    static func reviewSubtitle(_ trip: LibraryTrip) -> String {
-        dateRange(trip) + L("、場所ごと", ", by place")
+    /// ホームの札の ×。うっかり押しても、投稿の入口から載せられる
+    static var closeLabel: String { L("ホームには出さない", "Hide from Home") }
+    static var closeHint: String {
+        L("投稿の画面の「旅の下書き」には残ります", "It stays under trip drafts on the Post screen")
     }
 
     // MARK: - 選ぶ
@@ -215,13 +354,6 @@ enum TripAlbumDraft {
           "You can post up to \(maxSelection) at a time. Remove another photo to add this one")
     }
 
-    static var eyebrow: String { L("旅の下書きができました", "YOUR TRIP DRAFT IS READY") }
-    static var eyebrowSpoken: String { L("旅の下書きができました", "Your trip draft is ready") }
-    /// 札の眉。今日撮った写真の一冊なら「今日撮った写真」（`TodayDraft`・2026-12-21）
-    static func eyebrow(for trip: LibraryTrip) -> String { TodayDraft.isToday(trip) ? TodayDraft.eyebrow : eyebrow }
-    static func eyebrowSpoken(for trip: LibraryTrip) -> String {
-        TodayDraft.isToday(trip) ? TodayDraft.eyebrowSpoken : eyebrowSpoken
-    }
     static var footnote: String { L("写真の日付と場所から、この iPhone の中でまとめました", "Put together on this iPhone from your photos' dates and places") }
 
     private static func monthName(_ month: Int) -> String {

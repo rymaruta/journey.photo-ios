@@ -113,7 +113,20 @@ final class WhatsNewTests: XCTestCase {
     func testBundledJSONDecodes() async throws {
         let data = try AppSources.data("Sources/JourneyPhoto/Resources/WhatsNew.json")
         let all = WhatsNew.decode(data)
-        XCTAssertEqual(all.map(\.version), ["1.7.5", "1.7.4", "1.7.3", "1.7.2", "1.7.1", "1.7.0", "1.6.34", "1.6.33", "1.6.32", "1.6.31", "1.6.30", "1.6.29", "1.6.28", "1.6.27", "1.6.26", "1.6.25", "1.6.24", "1.6.23", "1.6.22", "1.6.21", "1.6.20", "1.6.19", "1.6.18", "1.6.17", "1.6.16", "1.6.14", "1.6.11", "1.6.10", "1.6.8", "1.6.7", "1.6.5", "1.6.4", "1.6.3", "1.6.2", "1.6.1", "1.6.0", "1.5.39", "1.5.38", "1.5.37", "1.5.36", "1.5.35", "1.5.34", "1.5.32", "1.5.31", "1.5.29", "1.5.27", "1.5.26", "1.5.25", "1.5.24", "1.5.23", "1.5.14", "1.5.11", "1.5.10", "1.5.9", "1.5.6", "1.5.3", "1.4.23", "1.4.11", "1.1.99", "1.1.97", "1.1.96", "1.1.95", "1.1.94", "1.1.93", "1.1.92", "1.1.91", "1.1.90", "1.1.87", "1.1.86", "1.1.85", "1.1.84", "1.1.83", "1.1.82", "1.1.81", "1.1.80", "1.1.79", "1.1.78", "1.1.77", "1.1.76", "1.1.75", "1.1.74", "1.1.72", "1.1.18", "1.1.16", "1.1.15", "1.1.14", "1.0.82", "1.0.73", "1.0.67"])
+        XCTAssertEqual(all.map(\.version), ["1.7.6", "1.7.5", "1.7.4", "1.7.3", "1.7.2", "1.7.1", "1.7.0", "1.6.34", "1.6.33", "1.6.32", "1.6.31", "1.6.30", "1.6.29", "1.6.28", "1.6.27", "1.6.26", "1.6.25", "1.6.24", "1.6.23", "1.6.22", "1.6.21", "1.6.20", "1.6.19", "1.6.18", "1.6.17", "1.6.16", "1.6.14", "1.6.11", "1.6.10", "1.6.8", "1.6.7", "1.6.5", "1.6.4", "1.6.3", "1.6.2", "1.6.1", "1.6.0", "1.5.39", "1.5.38", "1.5.37", "1.5.36", "1.5.35", "1.5.34", "1.5.32", "1.5.31", "1.5.29", "1.5.27", "1.5.26", "1.5.25", "1.5.24", "1.5.23", "1.5.14", "1.5.11", "1.5.10", "1.5.9", "1.5.6", "1.5.3", "1.4.23", "1.4.11", "1.1.99", "1.1.97", "1.1.96", "1.1.95", "1.1.94", "1.1.93", "1.1.92", "1.1.91", "1.1.90", "1.1.87", "1.1.86", "1.1.85", "1.1.84", "1.1.83", "1.1.82", "1.1.81", "1.1.80", "1.1.79", "1.1.78", "1.1.77", "1.1.76", "1.1.75", "1.1.74", "1.1.72", "1.1.18", "1.1.16", "1.1.15", "1.1.14", "1.0.82", "1.0.73", "1.0.67"])
+        // 1.7.6（2026-12-29）: 帰った旅の写真のまとめ、写真の編集の2つの形、フィルム33種、共有カード5種、直し。告知のシートは出さない
+        let v176 = try XCTUnwrap(all.first { $0.version == "1.7.6" })
+        XCTAssertEqual(v176.items.count, 5)
+        XCTAssertFalse(v176.items.contains { $0.detail.ja.contains("・") }, "中黒で区切らない")
+        XCTAssertFalse(v176.announce)
+        // 写真の編集の形は、画面の札と同じ名前で呼ぶ。自分のフィルムは「くわしく」でしか残せないので、そう書く
+        let modes = v176.items[1].detail, films = v176.items[2].detail
+        for mode in PhotoEditMode.allCases {
+            XCTAssertTrue(modes.ja.contains("「\(mode.label(in: "ja"))」"), modes.ja)
+            XCTAssertTrue(modes.en.contains("\(mode.label(in: "en")):"), modes.en)
+        }
+        XCTAssertTrue(films.ja.contains("「\(PhotoEditMode.detailed.label(in: "ja"))」"), films.ja)
+        XCTAssertTrue(films.en.contains("In \(PhotoEditMode.detailed.label(in: "en")),"), films.en)
         // 1.7.5（2026-12-29）: 旅の記録を一行に、行った県の数、マップから旅行プラン、Pro から AI に頼む。告知のシートは出さない
         let v175 = try XCTUnwrap(all.first { $0.version == "1.7.5" })
         XCTAssertEqual(v175.items.count, 4)
@@ -726,9 +739,6 @@ final class WhatsNewTests: XCTestCase {
         XCTAssertEqual(WhatsNew.route(.tripPlans, userId: nil, isResolving: false),
                        .signIn("旅行プランを見るにはログインしてください"))
         XCTAssertEqual(WhatsNew.hint(.tripPlans), "旅行プランを開きます")
-        let gallery = try AppSources.text("Sources/JourneyPhoto/Features/Gallery/GalleryView.swift")
-        XCTAssertTrue(gallery.contains(".navigationDestination(isPresented: $showTripPlans) { TripPlansView() }"))
-        XCTAssertTrue(gallery.contains("case .tripPlans: showTripPlans = true"))
     }
 
     /// 1.1.96（2026-11-15）: ストーリーの「＋」で写真と動画の一覧が先に開く（札 #627・`StoryLibraryGrid`）。
@@ -1393,16 +1403,16 @@ final class WhatsNewTests: XCTestCase {
         XCTAssertTrue(view.contains("signInOpen = SignInRequest(reason: reason)"))
         XCTAssertTrue(view.contains(".signInPrompt(ask: $signInAsk, open: $signInOpen)"))
         let gallery = try AppSources.text("Sources/JourneyPhoto/Features/Gallery/GalleryView.swift")
-        XCTAssertTrue(gallery.contains(".navigationDestination(isPresented: $showPassBook) { PassBookView() }"))
-        XCTAssertTrue(gallery.contains(".boxedDestination(item: $visitedMap, input: TravelPageInput())"))
+        XCTAssertTrue(gallery.contains(".boxedDestination(item: $opened, input: pageInput)"))
         XCTAssertTrue(gallery.contains(".onChange(of: tabRouter.homeScreenRequests) { _, _ in openRequestedScreen() }"))
         // ホームがまだ出ていなかった回（頼みが先に来た）は、出たときに受け取る
         XCTAssertTrue(gallery.contains("        .onAppear { openRequestedScreen() }\n"),
                       "ホームが出る前に来た頼みを、出たときに受け取っていない")
         // シートが閉じきってから積む
         XCTAssertTrue(gallery.contains("ModalProbe.isPresenting() || ModalProbe.isTransitioning()"))
-        XCTAssertTrue(gallery.contains("case .passBook: showPassBook = true"))
-        XCTAssertTrue(gallery.contains("case .visitedMap: visitedMap = .visitedMap(over: visitedMap)"))
+        XCTAssertTrue(gallery.contains("case .passBook: push(.passBook)"))
+        XCTAssertTrue(gallery.contains("case .tripPlans: push(.tripPlans)"))
+        XCTAssertTrue(gallery.contains("case .visitedMap: push(.visitedMap)"))
         // マイページのファイルは触らない（積むのはホームの側）
         let mypage = try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
         XCTAssertFalse(mypage.contains("homeScreenRequests"))

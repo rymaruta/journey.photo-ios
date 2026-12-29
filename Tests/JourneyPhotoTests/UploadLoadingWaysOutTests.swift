@@ -154,6 +154,23 @@ final class UploadLoadingWaysOutTests: XCTestCase {
         XCTAssertNil(model.errorMessage)
     }
 
+    /// 🔴 OS の写真選びの道: 1枚も読めずに終わったあと、同じ写真を選び直しても読み込む。
+    /// 前は「新しく選んだ写真なし」で何も始まらず、一覧の段に「もう一度」も出なかった
+    func testReselectingThePhotoThatFailedLoadsItAgain() async {
+        let model = model()
+        model.loadPickedData = { _ in nil }
+        let picked = PhotosPickerItem(itemIdentifier: "cloud")
+        model.pickerItems = [picked]
+        await waitUntil("読めずに終わる") { !model.isLoadingPicked && model.errorMessage != nil }
+        XCTAssertEqual(model.errorMessage, L("写真を読み込めませんでした", "Couldn't load the photos"))
+
+        model.loadPickedData = { _ in Data([1]) }
+        model.pickerItems = [picked]
+        await waitUntil("選び直した写真が並ぶ") { model.items.count == 1 && !model.isLoadingPicked }
+        XCTAssertEqual(model.items.map(\.pickerItem?.itemIdentifier), ["cloud"])
+        XCTAssertNil(model.errorMessage)
+    }
+
     /// 2枚目が読めず、3枚目を iCloud から読んでいる間にやめても、2枚目は読み直しの対象に残る（確かめ役の指摘・2026-12-01）
     func testFailedThenStopKeepsFailed() async {
         let model = model()

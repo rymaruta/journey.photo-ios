@@ -118,9 +118,7 @@ enum ShootingTime {
     /// 撮った季節。撮影日が読めなければ nil
     static func season(of photo: Photo) -> Season? {
         let month = TakenDay.ymd(photo.date)?.1 ?? PhotoMetaLine.parts(photo.exif?.dateTimeOriginal)?.m
-        guard let month, let season = Season(rawValue: SpotBodyText.season(ofMonth: month)) else { return nil }
-        if let lat = photo.coords?.lat, lat < 0 { return season.opposite }
-        return season
+        return month.flatMap { Season(rawValue: SpotBodyText.season(ofMonth: $0, latitude: photo.coords?.lat)) }
     }
 
     /// 撮った時間帯。**EXIF の撮影時刻だけ**から。`date` と日付が食い違えば nil

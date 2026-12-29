@@ -48,7 +48,7 @@ final class EditorialLayoutTests: XCTestCase {
             for (name, arrange) in both {
                 for row in arrange(input) {
                     XCTAssertEqual(row.ratios.count, row.photos.count)
-                    let frames = PhotoRowLayout.frames(row: row, width: 374, gap: 4)
+                    let frames = PhotoRowLayout.frames(shape: row.shape, width: 374, gap: 4)
                     for (photo, frame) in zip(row.photos, frames) {
                         guard let ratio = photo.aspectRatio else { continue }
                         XCTAssertEqual(Double(frame.width / frame.height), ratio, accuracy: 0.001, "\(name) で切れている \(ratios)")
@@ -65,7 +65,7 @@ final class EditorialLayoutTests: XCTestCase {
             for (name, arrange) in both {
                 for (width, gap) in [(304.0, 4.0), (374, 4), (390, 2), (424, 10)] {
                     for row in arrange(input) {
-                        let frames = PhotoRowLayout.frames(row: row, width: width, gap: gap)
+                        let frames = PhotoRowLayout.frames(shape: row.shape, width: width, gap: gap)
                         var right = -gap
                         for frame in frames {
                             XCTAssertTrue(frame.width.isFinite && frame.height.isFinite && frame.width > 0 && frame.height > 0)
@@ -138,7 +138,7 @@ final class EditorialLayoutTests: XCTestCase {
     func testZeroWidthDoesNotBreak() throws {
         let rows = EditorialLayout.listRows(try photos([1.5, 0.75, 0.75, 0.75]))
         for row in rows {
-            for frame in PhotoRowLayout.frames(row: row, width: 0, gap: 10) {
+            for frame in PhotoRowLayout.frames(shape: row.shape, width: 0, gap: 10) {
                 XCTAssertEqual(frame.height, 0)
                 XCTAssertEqual(frame.width, 0)
             }
@@ -158,7 +158,7 @@ final class EditorialLayoutTests: XCTestCase {
     func testHomePairsATallPhotoInTheLargeSlot() throws {
         let rows = EditorialLayout.homeRows(try photos([0.75, 1.5, 1.5, 1.5, 1.5]))
         XCTAssertEqual(rows.map(\.photos.count), [2, 2, 1])
-        let frames = PhotoRowLayout.frames(row: rows[0], width: 374, gap: 4)
+        let frames = PhotoRowLayout.frames(shape: rows[0].shape, width: 374, gap: 4)
         XCTAssertEqual(frames[0].height, frames[1].height)
         XCTAssertEqual(Double(frames[1].maxX), 374, accuracy: 0.001)
         XCTAssertEqual(Double(frames[1].width / frames[0].width), 2, accuracy: 0.001)
@@ -168,7 +168,7 @@ final class EditorialLayoutTests: XCTestCase {
     func testHomeCapsTheLastTallPhoto() throws {
         let row = try XCTUnwrap(EditorialLayout.homeRows(try photos([1.5, 1.5, 1.5, 0.5625])).last)
         XCTAssertEqual(row.photos.count, 1)
-        let frame = PhotoRowLayout.frames(row: row, width: 374, gap: 4)[0]
+        let frame = PhotoRowLayout.frames(shape: row.shape, width: 374, gap: 4)[0]
         XCTAssertEqual(Double(frame.height), 374 * 1.25, accuracy: 0.001)
         XCTAssertEqual(Double(frame.width / frame.height), 0.5625, accuracy: 0.001)
         XCTAssertEqual(frame.minX, 0, "左に寄せる（相方が届いたときに動かない）")
@@ -178,7 +178,7 @@ final class EditorialLayoutTests: XCTestCase {
     func testHomeTilesHaveRoomForTheMarks() throws {
         for ratios in mixes() {
             for row in EditorialLayout.homeRows(try photos(ratios)) {
-                for frame in PhotoRowLayout.frames(row: row, width: 359, gap: 4) {
+                for frame in PhotoRowLayout.frames(shape: row.shape, width: 359, gap: 4) {
                     XCTAssertGreaterThanOrEqual(Double(frame.width), 70, "\(ratios)")
                     XCTAssertGreaterThanOrEqual(Double(frame.height), 71, "\(ratios)")
                     // 狭い写真は印を2行に積む（札 40 + 複数枚 32 + いいね 44）
@@ -214,12 +214,12 @@ final class EditorialLayoutTests: XCTestCase {
     /// 最後の段が縦長1枚だけなら、高さを抑えて左に寄せる。横長は幅いっぱい
     func testListCapsTheLastSinglePhoto() throws {
         let tall = try XCTUnwrap(EditorialLayout.listRows(try photos([1.5, 0.67])).last)
-        let frame = PhotoRowLayout.frames(row: tall, width: 390, gap: 2)[0]
+        let frame = PhotoRowLayout.frames(shape: tall.shape, width: 390, gap: 2)[0]
         XCTAssertEqual(Double(frame.height), 312, accuracy: 0.001)
         XCTAssertEqual(frame.minX, 0)
         XCTAssertLessThan(Double(frame.width), 390)
         let wide = try XCTUnwrap(EditorialLayout.listRows(try photos([1.5, 1.2])).last)
-        XCTAssertEqual(Double(PhotoRowLayout.frames(row: wide, width: 390, gap: 2)[0].width), 390, accuracy: 0.001)
+        XCTAssertEqual(Double(PhotoRowLayout.frames(shape: wide.shape, width: 390, gap: 2)[0].width), 390, accuracy: 0.001)
     }
 
     /// 一部だけ分かっている写真を並べても、見込んだ高さに収まり、帯を置く空きが残る

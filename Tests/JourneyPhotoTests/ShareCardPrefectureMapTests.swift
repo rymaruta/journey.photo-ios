@@ -303,20 +303,4 @@ final class ShareCardPrefectureMapTests: XCTestCase {
         }
         XCTAssertEqual(outside, ["鹿児島県"], "輪郭の外に落ちる代表点")
     }
-
-    /// 地図を描く型（帯・溶かす・ラベル・表紙・切符）は、どれも `mapCoordinate` で地図を出すかを決める
-    /// （`credit.coords` で決める型が残ると、座標の無い写真でその型だけ地図が出ない）
-    func testEveryMapStyleUsesMapCoordinate() throws {
-        let files = ["SignatureShareCardRenderer.swift", "SignatureShareCardStyles.swift",
-                     "SignatureShareCardNewStyles.swift", "SignatureShareCardMoreStyles.swift",
-                     "ShareCardMoreLayouts.swift", "ShareCardNewLayouts.swift"]
-        var uses = 0
-        for file in files {
-            let text = try AppSources.text("Sources/JourneyPhoto/Services/\(file)")
-            XCTAssertFalse(text.contains("credit.coords"), "\(file) が座標だけで地図を決めている")
-            uses += text.components(separatedBy: "credit.mapCoordinate").count - 1
-        }
-        // 帯（幅・地図・区切り線の3か所）・溶かす・ラベル・表紙・切符
-        XCTAssertEqual(uses, 7)
-    }
 }

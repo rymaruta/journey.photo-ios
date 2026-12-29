@@ -139,7 +139,8 @@ struct DiscoverFeedView: View {
     @State private var places = DiscoverFeedPlaces()
     /// `places` を一度でも作ったか（初めの1回は、作り終えるまで骨組みのまま。行き先のボタンが後から出て跳ねない）
     @State private var placesReady = false
-    @State private var opened: Opened?
+    /// 開いている画面の箱（押した時だけ立つ・`PageBox`）
+    @State private var opened: PageBox<Opened>?
     @State private var reporting: Photo?
     /// 読み上げの「リンクを共有」で、共有の画面を開く写真（渡すのはページのリンクだけ）
     @State private var sharing: Photo?
@@ -176,7 +177,7 @@ struct DiscoverFeedView: View {
         }
         .onChange(of: current) { _, id in pageChanged(id) }
         .onChange(of: nextRequests) { _, _ in goNext() }
-        .navigationDestination(item: $opened) { destination($0) }
+        .boxedDestination(item: $opened, input: pageInput)
         .sheet(item: $reporting) { photo in
             ReportSheet(photoId: photo.id, ownerId: DiscoverFeed.owner(of: photo))
         }
@@ -368,8 +369,8 @@ struct DiscoverFeedView: View {
         .modifier(DiscoverNamedAction(enabled: HomeTileText.shareURL(photo) != nil,
                                       label: DiscoverFeed.menuShare) { sharing = photo })
         // 撮った人を見る（長押しのメニューと同じ言葉。頁は1つの要素なので、名前のボタンに読み上げでは届かない）
-        .modifier(DiscoverPersonAction(owner: DiscoverFeed.owner(of: photo)) { opened = .person($0) })
-        .accessibilityAction(named: DiscoverFeed.menuDetail) { opened = .detail(photo.id) }
+        .modifier(DiscoverPersonAction(owner: DiscoverFeed.owner(of: photo)) { open(.person($0)) })
+        .accessibilityAction(named: DiscoverFeed.menuDetail) { open(.detail(photo.id)) }
         .accessibilityIdentifier("discover.page")
     }
 
@@ -429,7 +430,7 @@ struct DiscoverFeedView: View {
                     .foregroundStyle(WebTheme.muted2)
                     .lineLimit(1)
             }
-            Button { if let owner = DiscoverFeed.owner(of: photo) { opened = .person(owner) } } label: {
+            Button { if let owner = DiscoverFeed.owner(of: photo) { open(.person(owner)) } } label: {
                 Text(byline(photo))
                     .font(JPFont.footnote.weight(.semibold))
                     .foregroundStyle(WebTheme.muted)
@@ -453,7 +454,7 @@ struct DiscoverFeedView: View {
     /// 2026-12-28 判断（1.6.31）: 撮影情報の行と入れ替えた。写真のページへの道が長押しのメニューだけで、画面に手がかりが
     /// 無かった。撮影情報は写真のページで見られる。押せるのは字の幅だけ（余白は今までどおり、押すと写真だけになる）
     private func titleRow(_ photo: Photo, place: String) -> some View {
-        Button { opened = .detail(photo.id) } label: {
+        Button { open(.detail(photo.id)) } label: {
             HStack(spacing: JPSpace.xxs) {
                 Text(DiscoverFeed.titleLine(photo, place: place))
                     .font(JPFont.bodyEmphasis)
@@ -543,11 +544,11 @@ struct DiscoverFeedView: View {
             }
         }
         if let owner = DiscoverFeed.owner(of: photo) {
-            Button { opened = .person(owner) } label: {
+            Button { open(.person(owner)) } label: {
                 Label(DiscoverFeed.menuPerson, systemImage: "person.crop.circle")
             }
         }
-        Button { opened = .detail(photo.id) } label: {
+        Button { open(.detail(photo.id)) } label: {
             Label(DiscoverFeed.menuDetail, systemImage: "text.bubble")
         }
         if let url = HomeTileText.shareURL(photo) {
@@ -613,33 +614,47 @@ struct DiscoverFeedView: View {
 
     // MARK: - 行き先
 
-    enum Opened: Hashable, Identifiable {
+    enum Opened: BoxedPage {
         case spot(slug: String)
         case place(label: String)
         case person(String)
         case detail(String)
 
-        var id: Self { self }
-    }
-
-    @ViewBuilder
-    private func destination(_ opened: Opened) -> some View {
-        switch opened {
-        case .spot(let slug):
-            if let rows = spotRows, let spot = rows.first(where: { $0.slug == slug }) {
-                OfficialSpotView(spot: spot, spots: rows, photos: photos, photosKnown: !photos.isEmpty)
-            }
-        case .place(let label):
-            if let place = DerivedSpot.place(label, in: photos) {
-                SpotDetailView(spot: place, photos: photos)
-            }
-        case .person(let userId):
-            UserProfileView(userId: userId)
-        case .detail(let photoId):
-            if let photo = all.first(where: { $0.id == photoId }) {
-                PhotoDetailView(photo: photo, fromPublicFeed: true, context: [photo])
+        func page(_ input: PageInput) -> some View {
+            switch self {
+            case .spot(let slug):
+                if let spot = input.spots.first(where: { $0.slug == slug }) {
+                    OfficialSpotView(spot: spot, spots: input.spots, photos: input.photos, photosKnown: !input.photos.isEmpty)
+                }
+            case .place(let label):
+                if let place = DerivedSpot.place(label, in: input.photos) {
+                    SpotDetailView(spot: place, photos: input.photos)
+                }
+            case .person(let userId):
+                UserProfileView(userId: userId)
+            case .detail(let photoId):
+                if let photo = input.shown.fresh.first(where: { $0.id == photoId })
+                    ?? input.shown.seen.first(where: { $0.id == photoId }) {
+                    PhotoDetailView(photo: photo, fromPublicFeed: true, context: [photo])
+                }
             }
         }
+    }
+
+    /// 積んだ画面に渡す中身
+    struct PageInput: Equatable {
+        var spots: [OfficialSpot]
+        var photos: [Photo]
+        /// フィードに並べた写真（つなぐと、描き直すたびに1枚ずつ比べることになるので分けて渡す）
+        var shown: DiscoverFeed.Arranged
+    }
+
+    private var pageInput: PageInput {
+        PageInput(spots: spotRows ?? [], photos: photos, shown: arranged)
+    }
+
+    private func open(_ page: Opened) {
+        opened = .opening(page, over: opened, with: pageInput)
     }
 
     private func spot(for photo: Photo) -> OfficialSpot? {
@@ -659,9 +674,9 @@ struct DiscoverFeedView: View {
 
     private func openPlace(_ photo: Photo) {
         if let spot = spot(for: photo) {
-            opened = .spot(slug: spot.slug)
+            open(.spot(slug: spot.slug))
         } else if let label = places.openableLabels[photo.id] {
-            opened = .place(label: label)
+            open(.place(label: label))
         }
     }
 
@@ -757,7 +772,7 @@ struct DiscoverFeedView: View {
             ("DiscoverFeedView.columnLabel", D.type { (v: V, t: String) in v.columnLabel(icon: t, title: t) }),
             ("DiscoverFeedView.menu", D.type { (v: V, p: Photo) in v.menu(p) }),
             ("DiscoverFeedView.endPage", D.type { (v: V, s: CGSize) in v.endPage(s) }),
-            ("DiscoverFeedView.destination", D.type { (v: V, o: Opened) in v.destination(o) }),
+            ("DiscoverFeedView.destination", Opened.Page.self),
         ]
     }
 }

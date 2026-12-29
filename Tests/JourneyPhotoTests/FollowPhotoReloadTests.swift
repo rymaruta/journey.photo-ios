@@ -88,6 +88,29 @@ final class FollowPhotoReloadTests: XCTestCase {
         XCTAssertEqual(model.photos.map(\.id), ["pub"], "フォローを外したのに「フォロワーのみ」の写真が残る")
     }
 
+    /// 人のページのほかの所でフォローした・外したときも、次に開く人のページに「フォロワーのみ」の写真がすぐ出る・消える
+    /// （2026-12-28。お知らせの「フォローバック」などは、フォローする前の控えを最大60秒使い回していた）
+    func testFollowingFromAnywhereRefreshesTheRestrictedPhotos() async throws {
+        let feed = Feed()
+        let env = try await environment(feed)
+        routes(following: false)
+        let before = try await env.gallery.fetchPhotos()
+        XCTAssertEqual(before.map(\.id), ["pub"])
+
+        feed.following = true
+        routes(following: true)
+        await NotificationsViewModel().followBack("u1", environment: env)
+        let model = UserProfileViewModel()
+        await model.load(userId: "u1", environment: env, viewerId: "me")
+        XCTAssertEqual(Set(model.photos.map(\.id)), ["pub", "r"], "フォローバックした直後の頁に「フォロワーのみ」の写真が出ない")
+
+        feed.following = false
+        routes(following: false)
+        _ = try await env.social.unfollow(userId: "u1")
+        let after = try await env.gallery.fetchPhotos()
+        XCTAssertEqual(after.map(\.id), ["pub"], "外したのに「フォロワーのみ」の写真が残る")
+    }
+
     /// 変わる前に読み始めた答えを、控えに書かせない（次に読む画面が取り直す）
     func testAnswerStartedBeforeTheChangeIsNotCached() async throws {
         let feed = Feed()

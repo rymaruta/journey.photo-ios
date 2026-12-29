@@ -297,7 +297,7 @@ final class CreateFlowTests: XCTestCase {
     @MainActor
     func testTripDraftLoadsAsATripPost() async {
         let model = model(reading: ["k0": Data([1]), "k1": Data([2])])
-        await model.loadLibraryAssets(["k0", "k1"], trip: trip())
+        await model.loadLibraryAssets(["k0", "k1"], plan: TripPostPlan(trip: trip(), shotIds: []))
         XCTAssertEqual(model.items.count, 2)
         XCTAssertTrue(model.fromTripImport)
         XCTAssertTrue(model.groupsForSubmit)
@@ -316,15 +316,15 @@ final class CreateFlowTests: XCTestCase {
     @MainActor
     func testUnreadableTripDraftCanBeRetriedAsATrip() async throws {
         let model = model(reading: [:])
-        await model.loadLibraryAssets(["k1", "k0"], trip: trip())
+        await model.loadLibraryAssets(["k1", "k0"], plan: TripPostPlan(trip: trip(), shotIds: []))
         XCTAssertTrue(model.items.isEmpty)
         XCTAssertNotNil(model.errorMessage, "読めなかったことを黙った")
         let left = try XCTUnwrap(model.unreadDraft, "読み直す口が無い")
-        XCTAssertEqual(left.ids, ["k1", "k0"])
+        XCTAssertEqual(left.shotIds, ["k1", "k0"])
         XCTAssertEqual(left.trip.id, trip().id)
 
         model.readLibraryAsset = { id, _ in Data([id == "k1" ? 1 : 2]) }
-        await model.loadLibraryAssets(left.ids, trip: left.trip)
+        await model.loadLibraryAssets(left.shotIds, plan: left)
         XCTAssertEqual(model.items.map(\.prepared.data), [Data([1]), Data([2])], "選んだ順に並ばない")
         XCTAssertEqual(model.items.map(\.prepared.takenOn), ["2026-09-12", "2026-09-12"])
         XCTAssertTrue(model.fromTripImport, "読み直したら旅の投稿でなくなった")
@@ -342,12 +342,12 @@ final class CreateFlowTests: XCTestCase {
             return nil
         }
         let trip = trip()
-        let load = Task { await model.loadLibraryAssets(["k0", "k1", "k2"], trip: trip) }
+        let load = Task { await model.loadLibraryAssets(["k0", "k1", "k2"], plan: TripPostPlan(trip: trip, shotIds: [])) }
         while model.loadProgress?.done != 1 { await Task.yield() }
         XCTAssertNil(model.unreadDraft, "読み込み中に「もう一度」を出した")
         model.stopLoading()
         _ = await load.value
-        XCTAssertEqual(try XCTUnwrap(model.unreadDraft).ids, ["k0", "k1", "k2"])
+        XCTAssertEqual(try XCTUnwrap(model.unreadDraft).shotIds, ["k0", "k1", "k2"])
         XCTAssertEqual(model.pickerLimit, UploadViewModel.maxSelection, "やめた旅の分だけ、アルバムで選べる枚数が減った")
         XCTAssertFalse(model.hasDraft, "旅の下書きに残っているのに、閉じる確認が出る")
     }
@@ -356,7 +356,7 @@ final class CreateFlowTests: XCTestCase {
     @MainActor
     func testPickingAfterAnUnreadableTripDraftIsAPlainPost() async {
         let model = model(reading: ["a": Data([1])])
-        await model.loadLibraryAssets(["k0"], trip: trip())
+        await model.loadLibraryAssets(["k0"], plan: TripPostPlan(trip: trip(), shotIds: []))
         await model.loadLibraryAssets(["a"])
         XCTAssertFalse(model.fromTripImport)
         XCTAssertTrue(model.unreadableAssets.isEmpty, "やめた旅の写真が残った")
@@ -369,7 +369,7 @@ final class CreateFlowTests: XCTestCase {
         for viaAlbum in [false, true] {
             let model = model(reading: ["k0": Data([1]), "k1": Data([2]), "a": Data([3])])
             model.loadPickedData = { _ in Data([3]) }
-            await model.loadLibraryAssets(["k0", "k1", "gone"], trip: trip())
+            await model.loadLibraryAssets(["k0", "k1", "gone"], plan: TripPostPlan(trip: trip(), shotIds: []))
             model.remove(try XCTUnwrap(model.items.first).id)
             XCTAssertTrue(model.fromTripImport, "1枚外しただけで旅の投稿でなくなった")
             model.remove(try XCTUnwrap(model.items.first).id)

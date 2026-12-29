@@ -16,6 +16,16 @@ final class SeenStoriesStoreTests: XCTestCase {
 
     private let now = Date(timeIntervalSince1970: 1_800_000_000)
 
+    /// お知らせと会話から開いた1本も、見たら輪の既読が付く（2026-12-28）
+    func testStoryOpenedFromNotificationsIsMarkedSeen() async throws {
+        let (store, _) = make()
+        store.use(userId: "me")
+        let opened = try story("s1")
+        XCTAssertTrue(store.hasUnseen([opened]))
+        SingleStoryViewer.viewer(opened, viewerId: "me", seen: store).onSeen?("s1")
+        XCTAssertFalse(store.hasUnseen([opened]), "見終えた友だちの輪が、まだ見ていない色のまま")
+    }
+
     /// **ログインし直しても既読のまま**（owner が Web で踏んだ形）
     func testStaysSeenAfterSigningInAgain() async {
         let (store, defaults) = make()

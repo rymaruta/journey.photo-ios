@@ -59,6 +59,12 @@ final class PushCenter: ObservableObject {
     private static func enabledKey(for userId: String?) -> String {
         userId.map { "\(legacyEnabledKey).\($0)" } ?? legacyEnabledKey
     }
+    /// **端末で許可されたら受け取る**の印（2026-12-28）。OS に断られた回と、案内から設定アプリを開いた回に立てる。
+    /// 断られた回も「受け取る」は false になるので、これが無いと、案内どおり設定アプリで許可して戻っても何も届かなかった
+    /// （帯は許可だけを見て消えるので、直す入口も無くなる）。本人が「受け取らない」にした回は立てない・消す
+    private static func wantsWhenAllowedKey(for userId: String) -> String {
+        "photo-gallery-push-wants-when-allowed.\(userId)"
+    }
     /// 「受け取らない」にしたのに、サーバーから宛先を外せなかった（圏外など）。
     /// 次にその人で開いたときに外し直す
     private static func pendingUnregisterKey(for userId: String) -> String {
@@ -190,6 +196,7 @@ final class PushCenter: ObservableObject {
     static func removeLocalData(for userId: String, defaults: UserDefaults = .standard) {
         defaults.removeObject(forKey: enabledKey(for: userId))
         defaults.removeObject(forKey: pendingUnregisterKey(for: userId))
+        defaults.removeObject(forKey: wantsWhenAllowedKey(for: userId))
     }
 
     /// 🔴 **ログアウト・退会の途中**（`signingOut` を呼んだあと、ログイン状態が
@@ -232,6 +239,7 @@ final class PushCenter: ObservableObject {
         await refreshAuthorization()
         // 待っている間に次の `use` が始まっていたら、そちらに任せる
         guard self.userId == userId else { return }
+        turnOnIfWaitingForPermission()
 
         if let previous, previous != userId {
             isRegistered = false
@@ -311,6 +319,25 @@ final class PushCenter: ObservableObject {
         if !isAuthorized { isRegistered = false }
     }
 
+    /// 「設定を開く」を押した（お知らせの帯、設定の帯、すれちがいの設定）。許可して戻ったら受け取る
+    func willOpenSystemSettings() {
+        guard let userId else { return }
+        defaults.set(true, forKey: Self.wantsWhenAllowedKey(for: userId))
+    }
+
+    /// 断られていた人が、設定アプリで許可して戻った: 「受け取る」にする（このあとの `apply` が宛先を預ける）
+    private func turnOnIfWaitingForPermission() {
+        guard let userId, isAuthorized, defaults.bool(forKey: Self.wantsWhenAllowedKey(for: userId)) else { return }
+        acceptPermission(for: userId)
+    }
+
+    /// 許可があって「受け取る」になった。外し損ねの印と、許可を待つ印はもう要らない
+    private func acceptPermission(for userId: String) {
+        setEnabled(true)
+        defaults.removeObject(forKey: Self.pendingUnregisterKey(for: userId))
+        defaults.removeObject(forKey: Self.wantsWhenAllowedKey(for: userId))
+    }
+
     /// 設定画面の「受け取る」を押したとき。
     ///
     /// - Returns: 許可されたか。**断られたことを黙って飲み込まない**
@@ -326,6 +353,7 @@ final class PushCenter: ObservableObject {
             isAuthorized = granted
             // 答えが出たので段階も決まる（断られたら、次からは設定アプリへの案内）
             permission = granted ? .allowed : .denied
+            if let owner, !granted { defaults.set(true, forKey: Self.wantsWhenAllowedKey(for: owner)) }
             guard let owner, owner == userId else {
                 // 人が替わった／ログインしていない: 押した人の鍵にだけ残す
                 if let owner { defaults.set(granted, forKey: Self.enabledKey(for: owner)) }
@@ -335,9 +363,7 @@ final class PushCenter: ObservableObject {
                 setEnabled(false)
                 return false
             }
-            setEnabled(true)
-            // オンにし直したので、外し損ねの印はもう要らない
-            defaults.removeObject(forKey: Self.pendingUnregisterKey(for: owner))
+            acceptPermission(for: owner)
         } catch {
             errorMessage = L("通知の許可を確かめられませんでした", "Couldn't check notification permission")
             return false
@@ -354,6 +380,7 @@ final class PushCenter: ObservableObject {
         // **意思を残す。** 残さないと、OS の許可が生きているので
         // 次の起動で勝手に復活する
         setEnabled(false)
+        if let userId { defaults.removeObject(forKey: Self.wantsWhenAllowedKey(for: userId)) }
         // 端末の中で予約した「ストーリーはあと◯時間で消えます」も止める（2026-12-22。オフにしたあとに1回鳴っていた）
         // 宛先を外すのを待たせないよう別の仕事で回す（入れ替えは部品の中で1本ずつ順に流れる）
         Task { await StoryKeepReminderScheduler.shared.update(stories: [], viewerId: nil, allowed: false) }
@@ -413,6 +440,7 @@ final class PushCenter: ObservableObject {
         if accountDeleted, let userId {
             // 消すのではなく false を書く（消すと昔の端末共通の鍵が移ってきうる——`loadIntent`）
             defaults.set(false, forKey: Self.enabledKey(for: userId))
+            defaults.removeObject(forKey: Self.wantsWhenAllowedKey(for: userId))
             if self.userId == userId { isEnabled = false }
         }
         await clearPreviousUserTraces()

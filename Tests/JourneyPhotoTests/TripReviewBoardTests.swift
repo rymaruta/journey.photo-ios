@@ -41,13 +41,13 @@ final class TripReviewBoardTests: XCTestCase {
     private func ready(_ counts: [Int]) -> TripReviewBoard {
         let trip = today(counts)
         var board = TripReviewBoard(trip: trip)
-        board.placesArrived(places(trip))
+        board.placesArrived(places(trip), lost: TripAlbumDraft.lostGroups(trip, places: places(trip)))
         board.readingArrived(reading(counts))
         return board
     }
 
     private func stack(_ board: TripReviewBoard, _ n: Int) -> SimilarShots.Stack {
-        board.sections.flatMap(\.stacks)[n]
+        board.stacks[n]
     }
 
     // MARK: - 何を選んでおくか
@@ -58,8 +58,8 @@ final class TripReviewBoardTests: XCTestCase {
         let board = ready(counts)
         XCTAssertEqual(board.selected, ["0-3", "1-2", "2-0", "3-4", "4-1", "5-2", "6-1"])
         XCTAssertEqual(board.pickedCount, 7)
-        XCTAssertEqual(board.sections.flatMap(\.stacks).map(\.ids.count), counts)
-        XCTAssertTrue(board.sections.flatMap(\.stacks).allSatisfy { board.selected.contains(board.top(of: $0)) })
+        XCTAssertEqual(board.stacks.map(\.ids.count), counts)
+        XCTAssertTrue(board.stacks.allSatisfy { board.selected.contains(board.top(of: $0)) })
     }
 
     /// 束が10より多ければ、今までの均等の決まりで10枚（似た2枚は選ばない）
@@ -76,7 +76,7 @@ final class TripReviewBoardTests: XCTestCase {
         let counts = Array(repeating: 3, count: 15)
         let trip = makeTrip(counts, id: "a", located: true) { $0 / 5 }
         var board = TripReviewBoard(trip: trip)
-        board.placesArrived(places(trip))
+        board.placesArrived(places(trip), lost: TripAlbumDraft.lostGroups(trip, places: places(trip)))
         board.readingArrived(reading(counts))
         let perDay = Dictionary(grouping: board.selected) { Int($0.split(separator: "-")[0])! / 5 }.mapValues(\.count)
         XCTAssertEqual(board.selected.count, 10)
@@ -95,7 +95,7 @@ final class TripReviewBoardTests: XCTestCase {
         let trip = today(Array(repeating: 1, count: 14))
         for result in [SimilarShots.Reading(), nil] {
             var board = TripReviewBoard(trip: trip)
-            board.placesArrived(places(trip))
+            board.placesArrived(places(trip), lost: TripAlbumDraft.lostGroups(trip, places: places(trip)))
             board.readingArrived(result)
             XCTAssertTrue(board.isReady)
             XCTAssertEqual(board.selected, TripAlbumDraft.initialSelection(trip))
@@ -109,7 +109,7 @@ final class TripReviewBoardTests: XCTestCase {
     func testWaitsForPlacesAndEitherReadingOrGrace() {
         let trip = today([3, 1])
         var byReading = TripReviewBoard(trip: trip)
-        byReading.placesArrived(places(trip))
+        byReading.placesArrived(places(trip), lost: TripAlbumDraft.lostGroups(trip, places: places(trip)))
         XCTAssertFalse(byReading.isReady, "骨組みを出さずに、替わるかもしれない選びを見せた")
         XCTAssertTrue(byReading.selected.isEmpty)
         byReading.readingArrived(reading([3, 1]))
@@ -119,7 +119,7 @@ final class TripReviewBoardTests: XCTestCase {
         var byGrace = TripReviewBoard(trip: trip)
         byGrace.graceEnded()
         XCTAssertFalse(byGrace.isReady, "場所の並びの前に出した")
-        byGrace.placesArrived(places(trip))
+        byGrace.placesArrived(places(trip), lost: TripAlbumDraft.lostGroups(trip, places: places(trip)))
         XCTAssertTrue(byGrace.isReady)
         XCTAssertFalse(byGrace.hasStacks)
         XCTAssertEqual(byGrace.selected, TripAlbumDraft.initialSelection(trip))
@@ -129,7 +129,7 @@ final class TripReviewBoardTests: XCTestCase {
     func testLateReadingRearrangesOnceWhenUntouched() {
         let trip = today([3, 2])
         var board = TripReviewBoard(trip: trip)
-        board.placesArrived(places(trip))
+        board.placesArrived(places(trip), lost: TripAlbumDraft.lostGroups(trip, places: places(trip)))
         board.graceEnded()
         XCTAssertEqual(board.pickedCount, 5)
         board.readingArrived(reading([3, 2]))
@@ -144,7 +144,7 @@ final class TripReviewBoardTests: XCTestCase {
     func testLateReadingNeverMovesWhatTheUserTouched() {
         let trip = today([3, 2])
         var shown = TripReviewBoard(trip: trip)
-        shown.placesArrived(places(trip))
+        shown.placesArrived(places(trip), lost: TripAlbumDraft.lostGroups(trip, places: places(trip)))
         shown.graceEnded()
 
         var pressed = shown
@@ -207,8 +207,8 @@ final class TripReviewBoardTests: XCTestCase {
     func testLimitHoldsInsideStacks() {
         var board = ready(Array(repeating: 2, count: 11))
         XCTAssertEqual(board.selected.count, 10)
-        let off = board.sections.flatMap(\.stacks).first { board.count(in: $0) == 0 }!
-        let on = board.sections.flatMap(\.stacks).first { board.count(in: $0) == 1 }!
+        let off = board.stacks.first { board.count(in: $0) == 0 }!
+        let on = board.stacks.first { board.count(in: $0) == 1 }!
 
         XCTAssertFalse(board.choose(off.ids[0], in: off))
         XCTAssertTrue(board.refused)

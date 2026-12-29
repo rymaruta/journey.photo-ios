@@ -104,11 +104,11 @@ final class TodayStoryTests: XCTestCase {
         let store = DevelopProgressStore(defaults: defaults)
         let todayTrip = try today(2)
         store.close(todayTrip.id, for: "u1", now: date(21, 20))
-        XCTAssertTrue(store.hidden(for: "u1", now: date(21, 23)).contains(todayTrip.id), "× のあとも今日の札が出る")
+        XCTAssertTrue(store.hidden(for: "u1").contains(todayTrip.id), "× のあとも今日の札が出る")
         let tomorrow = (0..<2).map { LibraryShot(id: "n\($0)", date: date(22, 9, $0), lat: nil, lng: nil) }
         let next = try XCTUnwrap(TodayDraft.trip(shots: tomorrow, posted: [], now: date(22, 12), timeZone: tokyo))
         XCTAssertNotEqual(next.id, todayTrip.id)
-        XCTAssertFalse(store.hidden(for: "u1", now: date(22, 12)).contains(next.id), "× で次の日の札まで消えた")
+        XCTAssertFalse(store.hidden(for: "u1").contains(next.id), "× で次の日の札まで消えた")
     }
 
     /// 画面の字の決まり（中黒を使わない）

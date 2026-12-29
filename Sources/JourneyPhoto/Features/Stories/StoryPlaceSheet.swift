@@ -20,18 +20,23 @@ struct StoryPlaceSheet: View {
     /// 欄の下の説明（位置を送るかどうか・`StoryLocationText.placeEditorNote`）
     let note: String
     /// 決めた撮影地（空＝外す）
-    var onSet: (String) -> Void
+    var onSet: (String) -> Void = { _ in }
+    /// 決めた撮影地を、選んだ観光スポットや地名の座標ごと受け取る（旅の見直しの「ほかの場所」・2026-12-28）。空＝外すは nil
+    var onPlace: ((TripShotPlace?) -> Void)? = nil
 
     @Environment(\.dismiss) private var dismiss
     @State private var draft: String
-    /// 欄が候補の座標を書く先。**使わない**（送る座標は作る画面が決める）
+    /// 欄が候補の座標と観光スポットを書く先。ストーリーでは**使わない**（送る座標は作る画面が決める）
     @State private var pickedCoords: Photo.Coords?
+    @State private var pickedSpot: UploadSpotTarget?
 
-    init(initial: String, near: Photo.Coords?, note: String, onSet: @escaping (String) -> Void) {
+    init(initial: String, near: Photo.Coords?, note: String, onSet: @escaping (String) -> Void = { _ in },
+         onPlace: ((TripShotPlace?) -> Void)? = nil) {
         self.initial = initial
         self.near = near
         self.note = note
         self.onSet = onSet
+        self.onPlace = onPlace
         _draft = State(initialValue: initial)
     }
 
@@ -48,6 +53,7 @@ struct StoryPlaceSheet: View {
                                  coords: $pickedCoords,
                                  near: near,
                                  offersSpots: true,
+                                 pickedSpot: $pickedSpot,
                                  boxed: true,
                                  fieldIdentifier: "story.place.field",
                                  autoFocus: true,
@@ -111,7 +117,18 @@ struct StoryPlaceSheet: View {
     private func finish(_ value: String) {
         let text = value.trimmingCharacters(in: .whitespacesAndNewlines)
         // 空のまま「完了」を押しただけ（まだ付けていない）なら何も変えずに閉じる
-        if !(text.isEmpty && initial.isEmpty) { onSet(text) }
+        if !(text.isEmpty && initial.isEmpty) {
+            onSet(text)
+            if Self.changesPlace(text, initial: initial, spot: pickedSpot, coords: pickedCoords) {
+                onPlace?(text.isEmpty ? nil : TripShotPlace(name: text, spot: pickedSpot, coords: pickedCoords))
+            }
+        }
         dismiss()
+    }
+
+    /// 答えを替えるか。**開いたときの名前のまま「完了」を押しただけなら替えない**——この画面は名前しか受け取っていないので、
+    /// 渡し直すと、付いていた観光スポットと位置が消える（2026-12-29）
+    nonisolated static func changesPlace(_ text: String, initial: String, spot: UploadSpotTarget?, coords: Photo.Coords?) -> Bool {
+        text != initial.trimmingCharacters(in: .whitespacesAndNewlines) || spot != nil || coords != nil
     }
 }

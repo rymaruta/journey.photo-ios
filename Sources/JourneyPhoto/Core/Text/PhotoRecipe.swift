@@ -15,7 +15,8 @@ import Foundation
 /// - `vignette` は−で四隅を暗く、＋で明るく（Lightroom と同じ向き）
 /// - `grain` / `sharpness` / `noiseReduction`: 0…1（片側だけ）
 /// - `curves`（トーンカーブ）・`mixer`（カラーミキサー）・`geometry`（切り抜きと回転）: `PhotoRecipeParts`
-/// - `preset`: プリセットの id と強さ（0…1）。つまみの値はプリセットの上に**足す**
+/// - `preset`: フィルムの id と強さ（0…1）。「おまかせ」と「自分のフィルム」は見た目（`PhotoLook`）も持つ。
+///   つまみの値はフィルムの上に**足す**
 ///
 /// **版番号 `v`** を書き出す。版を上げるのは**既存の鍵の意味が変わるとき**だけ
 /// （鍵を足すだけなら上げない——古いアプリは知らない鍵を読み飛ばす）。
@@ -46,23 +47,55 @@ struct PhotoRecipe: Equatable, Codable {
     var curves: PhotoCurves = .identity
     var mixer: PhotoColorMixer = .identity
     var geometry: PhotoGeometry = .identity
+    /// 今のつまみを「自分のフィルム」に残した控え（フィルムの id → 残したときのつまみ、トーンカーブ、色ごと）。
+    /// **見た目には関わらない。** そのフィルムをこの写真で選んだとき、同じ直しを二重にかけないために持つ
+    /// （写真ごとのレシピに持つので、たまたま同じ値のほかの写真とは取り違えない）
+    var savedDials: [String: PhotoRecipe] = [:]
 
-    /// 選んだプリセット。`id` は `PhotoPresets` の id（画面の名前ではない・変えない）
+    /// 選んだフィルム。`id` は `PhotoPresets` の id（画面の名前ではない・変えない）。
+    ///
+    /// `look` が入っていれば、台帳ではなく**その見た目で描く**（2026-12-29）。「おまかせ」（写真ごとに決まる）と
+    /// 「自分のフィルム」に使う。レシピが見た目を持つので、自分のフィルムを後で消しても、使った下書きの色は変わらない
     struct PresetChoice: Equatable, Codable {
         var id: String
         var strength: Double = 1
+        var look: PhotoLook?
 
-        init(id: String, strength: Double = 1) {
+        /// 「おまかせ」の id
+        static let autoId = "auto"
+        /// 「自分のフィルム」の id の頭（`own-<UUID>`・`OwnPhotoFilm`）
+        static let ownPrefix = "own-"
+
+        init(id: String, strength: Double = 1, look: PhotoLook? = nil) {
             self.id = id
             self.strength = strength
+            self.look = look
         }
 
-        private enum CodingKeys: String, CodingKey { case id, strength }
+        /// 描く見た目（強さ 1 のとき）。台帳に無い id で `look` も無ければ nil
+        var resolvedLook: PhotoLook? { look ?? PhotoPresets.preset(id: id)?.look }
 
+        /// 画面に出す名前。自分のフィルムは後から名前を変えられるので、レシピには名前を残さず、まとめた呼び名にする
+        var name: String {
+            if let preset = PhotoPresets.preset(id: id) { return preset.name }
+            return id == Self.autoId ? L("おまかせ", "Auto") : L("自分のフィルム", "My film")
+        }
+
+        /// 幅に収めたもの。描けない選び（台帳に無い id で `look` も無い）は nil
+        var sanitized: PresetChoice? {
+            guard !id.isEmpty, resolvedLook != nil else { return nil }
+            return PresetChoice(id: id, strength: PhotoRecipe.clamp(strength, PhotoRecipe.strengthRange),
+                                look: look?.sanitized)
+        }
+
+        private enum CodingKeys: String, CodingKey { case id, strength, look }
+
+        /// 投げない。壊れた `look` は無かったことにする（台帳の id なら台帳の色で、それ以外は `sanitized` が外す）
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             id = (try? c.decodeIfPresent(String.self, forKey: .id)) ?? ""
             strength = (try? c.decodeIfPresent(Double.self, forKey: .strength)) ?? 1
+            look = (try? c.decodeIfPresent(PhotoLook.self, forKey: .look)) ?? nil
         }
     }
 
@@ -118,8 +151,16 @@ struct PhotoRecipe: Equatable, Codable {
         let s = sanitized
         return s.exposure == 0
             && (Self.unitKeys + Self.positiveKeys).allSatisfy { s[keyPath: $0] == 0 }
-            && (s.preset == nil || s.preset?.strength == 0)
+            && (s.preset == nil || s.preset?.strength == 0 || s.preset?.resolvedLook?.isIdentity == true)
             && s.curves.isIdentity && s.mixer.isIdentity && s.geometry.isIdentity
+    }
+
+    /// つまみの値だけの見た目（フィルムと、切り抜きは入れない）
+    var sliders: PhotoLook {
+        PhotoLook(exposure: exposure, contrast: contrast, saturation: saturation, temperature: temperature,
+                  highlights: highlights, shadows: shadows, tint: tint, vibrance: vibrance,
+                  whites: whites, blacks: blacks, clarity: clarity, dehaze: dehaze, vignette: vignette,
+                  grain: grain, sharpness: sharpness, noiseReduction: noiseReduction, curves: curves, mixer: mixer)
     }
 
     /// 切り抜きだけを外したもの（回転・反転・傾きは残す）。切り抜きの札で、枠の外まで見せて描くのに使う
@@ -129,19 +170,25 @@ struct PhotoRecipe: Equatable, Codable {
         return next
     }
 
-    /// 幅に収めたもの。NaN・無限大は 0（無変更）。**知らないプリセットは外す**
-    /// （新しい版のアプリで選んだもの・消したもの。id だけ残しても描けない）。
+    /// 控え（`savedDials`）を外したもの。見た目が同じかを比べるときに使う
+    var withoutSavedDials: PhotoRecipe {
+        var next = self
+        next.savedDials = [:]
+        return next
+    }
+
+    /// 幅に収めたもの。NaN・無限大は 0（無変更）。**描けないプリセットは外す**
+    /// （新しい版のアプリで選んだもの・消したもので、見た目も持っていないもの）。
     /// 強さ 0 のプリセットは残す——つまみを 0 まで下げても、どれを選んでいるかは残したい
     var sanitized: PhotoRecipe {
         var next = PhotoRecipe(exposure: Self.clamp(exposure, Self.exposureRange))
         for key in Self.unitKeys { next[keyPath: key] = Self.clamp(self[keyPath: key], Self.unitRange) }
         for key in Self.positiveKeys { next[keyPath: key] = Self.clamp(self[keyPath: key], Self.strengthRange) }
-        if let preset, PhotoPresets.preset(id: preset.id) != nil {
-            next.preset = PresetChoice(id: preset.id, strength: Self.clamp(preset.strength, Self.strengthRange))
-        }
+        next.preset = preset?.sanitized
         next.curves = curves
         next.mixer = mixer.sanitized
         next.geometry = geometry.sanitized
+        next.savedDials = savedDials
         return next
     }
 
@@ -156,7 +203,7 @@ struct PhotoRecipe: Equatable, Codable {
     private enum CodingKeys: String, CodingKey {
         case v, exposure, contrast, saturation, temperature, highlights, shadows, preset
         case whites, blacks, tint, vibrance, clarity, dehaze, vignette, grain, sharpness, noiseReduction
-        case curves, mixer, geometry
+        case curves, mixer, geometry, savedDials
     }
 
     /// 数の項目と鍵の組（読み書きを1か所で回す）
@@ -184,6 +231,7 @@ struct PhotoRecipe: Equatable, Codable {
         if !s.curves.isIdentity { try c.encode(s.curves, forKey: .curves) }
         if !s.mixer.isIdentity { try c.encode(s.mixer, forKey: .mixer) }
         if s.geometry != .identity { try c.encode(s.geometry, forKey: .geometry) }
+        if !s.savedDials.isEmpty { try c.encode(s.savedDials, forKey: .savedDials) }
     }
 
     /// **投げない。** 鍵が無い・型が違う値は 0（無変更）。`v` が無ければ 1 として読む。
@@ -206,6 +254,7 @@ struct PhotoRecipe: Equatable, Codable {
         next.curves = (try? c.decodeIfPresent(PhotoCurves.self, forKey: .curves)) ?? .identity
         next.mixer = (try? c.decodeIfPresent(PhotoColorMixer.self, forKey: .mixer)) ?? .identity
         next.geometry = (try? c.decodeIfPresent(PhotoGeometry.self, forKey: .geometry)) ?? .identity
+        next.savedDials = ((try? c.decodeIfPresent([String: PhotoRecipe].self, forKey: .savedDials)) ?? nil) ?? [:]
         self = next.sanitized
     }
 }

@@ -179,7 +179,7 @@ enum NowRoute {
             times = spot.timeKeys
             wished = input?.wished.contains(spot.slug) ?? false
             let seasons = spot.seasonKeys
-            offSeason = input.map { !seasons.isEmpty && !seasons.contains(SpotBodyText.season(ofMonth: $0.month)) } ?? false
+            offSeason = input.map { !seasons.isEmpty && !seasons.contains(SpotBodyText.season(ofMonth: $0.month, latitude: coords.lat)) } ?? false
         }
 
         var isSunset: Bool { NowRoute.isSunset(times) }

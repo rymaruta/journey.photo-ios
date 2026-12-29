@@ -51,8 +51,7 @@ final class ComposeCamera: ObservableObject {
     /// 確かめ・組み立ての最中（許可の問い合わせで画面が一度裏に回り、戻ったときにもう一度
     /// `start` が呼ばれる。2つ同時に組み立てると2つ目の入力が足せず「使えません」になる）
     private var starting = false
-    /// 撮影中の受け手（撮影の出力は受け手を強く持たないので、終わるまでここで持つ）
-    private var pending: [ObjectIdentifier: PhotoCaptureDelegate] = [:]
+    private let shutter = PhotoShutter()
     /// 端末の向きから撮る向きを決める係（組み立てたあとに作る）
     private var rotation: AVCaptureDevice.RotationCoordinator?
     /// 使っている後ろのカメラ（仮想カメラなら拡大でレンズが切り替わる）
@@ -300,27 +299,14 @@ final class ComposeCamera: ObservableObject {
         return await takePhoto(fast: false)
     }
 
-    /// 出力に1枚頼む。`fast` なら画質より速さを先にする（続けて撮る）。
-    /// **必ず返る**: 知らせが来ないまま `BurstShooting.answerLimit` 秒たったら、撮れなかったことにする
+    /// 出力に1枚頼む。`fast` なら画質より速さを先にする（続けて撮る）。**必ず返る**（`PhotoShutter`）
     private func takePhoto(fast: Bool) async -> ComposeShot? {
         if PreviewSession.burst { return await previewShot() }
         let output = output, session = session
         // 係の角度は `CGFloat`（本物の SDK）。計算は Double で、つなぎに渡すときに戻す
         let angle = CGFloat(ComposeGuide.captureAngle(
             coordinator: rotation.map { Double($0.videoRotationAngleForHorizonLevelCapture) }))
-        return await withCheckedContinuation { continuation in
-            let delegate = PhotoCaptureDelegate()
-            let key = ObjectIdentifier(delegate)
-            let watchdog = Task {
-                try? await Task.sleep(nanoseconds: UInt64(BurstShooting.answerLimit * 1_000_000_000))
-                if !Task.isCancelled { delegate.finish(nil) }
-            }
-            delegate.done = { [weak self] shot in
-                watchdog.cancel()
-                continuation.resume(returning: shot)
-                Task { @MainActor in self?.pending[key] = nil }
-            }
-            pending[key] = delegate
+        return await shutter.take { [queue] delegate in
             queue.async {
                 // 電話やほかのアプリで映像が止まっている間は頼まない（頼むと例外で落ちることがある）
                 guard session.isRunning else { return delegate.finish(nil) }
@@ -383,6 +369,40 @@ struct ComposeShot: @unchecked Sendable {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               let image = ImagePreparer.downsampledImage(source: source, maxPixelSize: pixels) else { return nil }
         return UIImage(cgImage: image)
+    }
+}
+
+/// 1枚頼んで、答えを待つ（撮影の画面とストーリーのカメラで同じもの）。
+///
+/// **必ず返る。** 撮っている途中で映像が止まると（電話が来た、裏へ回った）、写真が届かないことがある。頼みが終わった知らせか
+/// `BurstShooting.answerLimit` 秒で、撮れなかったことにする。返らないと、次から何度押しても撮れない
+@MainActor
+final class PhotoShutter {
+    /// 撮影中の受け手（撮影の出力は受け手を強く持たないので、終わるまでここで持つ）
+    private var pending: [ObjectIdentifier: PhotoCaptureDelegate] = [:]
+    /// 答えを待っている枚数
+    var waiting: Int { pending.count }
+
+    /// `NSObject` を継ぐ持ち主（`StoryCameraModel`）の初期値にも置けるように、主アクタに縛らない
+    nonisolated init() {}
+
+    /// - Parameter request: 出力に頼む（`capturePhoto(with:delegate:)`）。頼めないときは受け手に `finish(nil)`
+    func take(limit: TimeInterval = BurstShooting.answerLimit, request: (PhotoCaptureDelegate) -> Void) async -> ComposeShot? {
+        let delegate = PhotoCaptureDelegate()
+        let key = ObjectIdentifier(delegate)
+        pending[key] = delegate
+        defer { pending[key] = nil }
+        return await withCheckedContinuation { continuation in
+            let watchdog = Task {
+                try? await Task.sleep(nanoseconds: UInt64(limit * 1_000_000_000))
+                if !Task.isCancelled { delegate.finish(nil) }
+            }
+            delegate.done = { shot in
+                watchdog.cancel()
+                continuation.resume(returning: shot)
+            }
+            request(delegate)
+        }
     }
 }
 

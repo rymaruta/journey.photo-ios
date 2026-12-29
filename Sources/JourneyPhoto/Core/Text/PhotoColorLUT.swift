@@ -7,7 +7,9 @@ import Foundation
 ///   人の目に近い明るさの刻みで曲線と色の帯が効く（リニアのままだと暗い所の刻みが粗い）
 /// - 並びは Core Image の決まり: **赤が一番速く変わり、次に緑、最後に青**。1つの色は RGBA の4つ（Float）
 /// - 先に赤・緑・青の曲線、次にカラーミキサー（Lightroom と同じ順）
-/// - 同じ曲線と同じミキサーの表は使い回す（つまみを動かすたびに作り直さない・`cache`）
+/// - 同じ曲線と同じミキサーの表は使い回す（つまみを動かすたびに作り直さない・`cache`）。
+///   数枚ぶん持つ（2026-12-29）: フィルムにも色ごとのずらしが入ったので、見本の列を描いている間に、
+///   編集中の写真の表が押し出されて作り直しになっていた
 enum PhotoColorLUT {
 
     /// 表の一辺の数。33 は Lightroom の書き出しの表と同じ細かさ（33³ ≒ 3.6 万色・約 575KB）
@@ -31,16 +33,27 @@ enum PhotoColorLUT {
         let dimension: Int
     }
 
-    /// 最後に作った表（同じ値なら作り直さない）
-    private static let cache = Locked<(Key, Data)?>(nil)
+    /// 新しい順の表。1枚 約575KB なので、`cacheLimit` 枚で 約3.4MB
+    private static let cache = Locked<[(key: Key, data: Data)]>([])
+    static let cacheLimit = 6
 
     /// 表のバイト列（Float の RGBA）
     static func cubeData(curves: PhotoCurves, mixer: PhotoColorMixer, dimension: Int = dimension) -> Data {
         let key = Key(curves: curves, mixer: mixer, dimension: dimension)
-        if let hit = cache.value, hit.0 == key { return hit.1 }
+        let hit = cache.withLock { entries -> Data? in
+            guard let index = entries.firstIndex(where: { $0.key == key }) else { return nil }
+            let entry = entries.remove(at: index)
+            entries.insert(entry, at: 0)
+            return entry.data
+        }
+        if let hit { return hit }
         let values = table(curves: curves, mixer: mixer, dimension: dimension)
         let data = values.withUnsafeBufferPointer { Data(buffer: $0) }
-        cache.value = (key, data)
+        cache.withLock { entries in
+            entries.removeAll { $0.key == key }
+            entries.insert((key, data), at: 0)
+            if entries.count > cacheLimit { entries.removeLast(entries.count - cacheLimit) }
+        }
         return data
     }
 
@@ -53,12 +66,13 @@ enum PhotoColorLUT {
         let green = (0..<n).map { curvedChannel(Double($0) * step, curves.green) }
         let blue = (0..<n).map { curvedChannel(Double($0) * step, curves.blue) }
         let mixes = !mixer.isIdentity
+        let shifts = bandShifts(mixer)
         var i = 0
         for b in 0..<n {
             for g in 0..<n {
                 for r in 0..<n {
                     var rgb = (red[r], green[g], blue[b])
-                    if mixes { rgb = mix(rgb, mixer) }
+                    if mixes { rgb = mix(rgb, shifts) }
                     out[i] = Float(rgb.0)
                     out[i + 1] = Float(rgb.1)
                     out[i + 2] = Float(rgb.2)
@@ -117,39 +131,41 @@ enum PhotoColorLUT {
 
     // MARK: - カラーミキサー
 
-    /// 色相 `hue`（度）に対する、各帯の重み。**隣り合う2つの帯の間をなめらかに分ける**
-    /// （重みの和はいつも 1。帯の境目で色が跳ばない）
-    static func bandWeights(hue: Double) -> [PhotoColorBand: Double] {
-        let bands = PhotoColorBand.allCases
+    /// 帯の順（`PhotoColorBand.allCases`）に並べたずらし。表の 3.6 万色ぶん、辞書を引かずに済ませる
+    private static func bandShifts(_ mixer: PhotoColorMixer) -> [PhotoColorShift] {
+        PhotoColorBand.allCases.map { mixer[$0] }
+    }
+
+    private static let bandHues = PhotoColorBand.allCases.map(\.hue)
+
+    /// 色相 `hue`（度）が、どの帯と次の帯の間のどこにあるか。`next` は次の帯の重み（この帯の重みは 1 − `next`）。
+    /// **隣り合う2つの帯の間をなめらかに分ける**（重みの和はいつも 1。帯の境目で色が跳ばない）
+    private static func bandPosition(hue: Double) -> (band: Int, next: Double) {
         let h = (hue.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360)
-        for (i, band) in bands.enumerated() {
-            let next = bands[(i + 1) % bands.count]
-            let start = band.hue
-            let end = next.hue == 0 ? 360 : next.hue
-            guard h >= start, h < end else { continue }
-            let t = (h - start) / (end - start)
-            let smooth = t * t * (3 - 2 * t)
-            return [band: 1 - smooth, next: smooth]
-        }
-        return [bands[0]: 1]
+        let band = bandHues.lastIndex { $0 <= h } ?? 0
+        let end = band + 1 < bandHues.count ? bandHues[band + 1] : 360
+        let t = (h - bandHues[band]) / (end - bandHues[band])
+        return (band, t * t * (3 - 2 * t))
     }
 
     /// 1つの色にミキサーを当てる（ガンマありの 0…1）
     static func mix(_ rgb: (Double, Double, Double), _ mixer: PhotoColorMixer) -> (Double, Double, Double) {
+        mix(rgb, bandShifts(mixer))
+    }
+
+    private static func mix(_ rgb: (Double, Double, Double), _ shifts: [PhotoColorShift]) -> (Double, Double, Double) {
         var (h, s, v) = hsv(rgb)
         // 色の薄い所（灰色に近い）には弱く効かせる。灰色は色相が決まらない
         let chroma = min(1, s / 0.15)
         guard chroma > 0 else { return rgb }
-        var hueShift = 0.0, satShift = 0.0, lumShift = 0.0
-        for (band, weight) in bandWeights(hue: h) {
-            let shift = mixer[band]
-            hueShift += weight * shift.hue
-            satShift += weight * shift.saturation
-            lumShift += weight * shift.luminance
+        let position = bandPosition(hue: h)
+        let here = shifts[position.band], after = shifts[(position.band + 1) % shifts.count]
+        func blend(_ path: KeyPath<PhotoColorShift, Double>) -> Double {
+            here[keyPath: path] * (1 - position.next) + after[keyPath: path] * position.next
         }
-        h += hueShift * hueShiftDegrees * chroma
-        s = min(max(s * (1 + satShift * chroma), 0), 1)
-        v = min(max(v * (1 + lumShift * luminanceAmount * s * chroma), 0), 1)
+        h += blend(\.hue) * hueShiftDegrees * chroma
+        s = min(max(s * (1 + blend(\.saturation) * chroma), 0), 1)
+        v = min(max(v * (1 + blend(\.luminance) * luminanceAmount * s * chroma), 0), 1)
         return rgbFromHSV(h, s, v)
     }
 

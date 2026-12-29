@@ -31,7 +31,8 @@ struct NotificationsView: View {
     /// VoiceOver が行を1つにまとめて中のボタンへ届かなかったりする。
     /// 行の本体・アイコンをそれぞれ横並びの別ボタンにして、押したら
     /// ここに行き先を立て、一覧の外（`navigationDestination`）から開く
-    @State private var route: NotificationsViewModel.Route?
+    /// 開いている行き先の箱（`PageBox`）
+    @State private var opened: PageBox<NotificationsViewModel.Route>?
     /// ストーリーへの返信の通知から開く返信の一覧（シート・2026-10-16）。`StoryRepliesSheet` は
     /// シートとして作られている（自分の見出しのバーを持つ）ので、積まずに下から出す
     @State private var repliesStory: StoryRepliesTarget?
@@ -58,7 +59,7 @@ struct NotificationsView: View {
         // 人が替わったら前の人の中身を捨て、開いていた行き先も閉じる
         .onChange(of: auth.userId) { _, _ in
             model.forget()
-            route = nil
+            opened = nil
             mentionedStory = nil
         }
         // 写真の「一緒に行った人」の確認待ち（最高の案 21h）。開いたとき、人が替わったとき、通知を押したときに読む
@@ -124,7 +125,7 @@ struct NotificationsView: View {
     ///
     /// **描くたびに `hidden.blockedUserIds` で絞る**（2026-10-16 判断）——`hidden` が変わると描き直されるので、
     /// ブロックした瞬間にも、表示のときにも効く。ほかの一覧（`FollowListView`）は行が `NavigationLink` なので
-    /// 写しを取るが、ここの行き先は `route`・`repliesStory` に持っていて行とは切れている
+    /// 写しを取るが、ここの行き先は `opened`・`repliesStory` に持っていて行とは切れている
     /// ——行が消えても開いている画面は閉じない
     private var shownRows: [AppNotification] {
         Self.shown(model.rows, blocked: hidden.blockedUserIds, filter: filter)
@@ -191,35 +192,7 @@ struct NotificationsView: View {
         } else {
             // 返信のシートが出ていたら閉じてから積む（シートの下で別の画面が開いて見えない）
             repliesStory = nil
-            route = target
-        }
-    }
-
-    /// 行き先の画面。写真は**押した時点の値**で開く（`Route` を参照）
-    @ViewBuilder
-    private func destinationView(_ route: NotificationsViewModel.Route) -> some View {
-        switch route {
-        case .photo(let photo, let fromPublicFeed):
-            PhotoDetailView(photo: photo, fromPublicFeed: fromPublicFeed)
-        case .comment(let photo, let fromPublicFeed, let commentId):
-            PhotoDetailView(photo: photo, fromPublicFeed: fromPublicFeed, focusCommentId: commentId)
-        case .findPhoto:
-            // **ここへは来ない**: `open` が引き当ててから `.photo` / `.comment` で積む
-            EmptyView()
-        case .user(let userId):
-            UserProfileView(userId: userId)
-        case .shelf:
-            // 新しいメダル → 自分のバッジの棚（板 15 → Shelf）
-            BadgeShelfView(mode: .mine)
-        case .light:
-            // 光と天気の知らせ（プッシュだけ）→ 行きたい場所の光（板 LightAlert）
-            LightForecastView()
-        case .storyReplies, .story, .storyEnded:
-            // **ここへは来ない**: 返信の一覧はシート、ストーリーは全画面、終わった知らせは短い知らせで出す
-            // （`open` が `route` に入れない）。`StoryRepliesSheet` は自分の `NavigationStack` を持つので、積むと入れ子になる
-            EmptyView()
-        case .conversation(let id):
-            DMConversationView(conversationId: id)
+            opened = .opening(target, over: opened, with: NoPageInput())
         }
     }
 
@@ -334,12 +307,8 @@ struct NotificationsView: View {
         }
         // v2: 行を札で囲まない（板の行は黒地にそのまま並ぶ）
         .listStyle(.plain)
-        .navigationDestination(item: $route) { route in
-            // 開いている写真の上で別の通知を押したとき、前の写真の画面の状態を引き継がない
-            // （`PhotoDetailView` は写真を init でしか受け取らない）
-            destinationView(route)
-                .id(route)
-        }
+        // 開いている写真の上で別の通知を押したとき、前の写真の画面の状態は引き継がない（箱が別になる・`PageHost`）
+        .boxedDestination(item: $opened, input: NoPageInput())
         // この一覧はログイン済みのときだけ描かれる（上の `body` の分岐）ので、
         // 読み込みの `viewerId` は必ずいまの人
         .task(id: router.openActivityRequests) {
@@ -365,7 +334,7 @@ struct NotificationsView: View {
             StoryRepliesLoader(storyId: target.storyId)
         }
         .fullScreenCover(item: $mentionedStory) { story in
-            StoryViewerView(stories: [story], startIndex: 0, viewerId: auth.userId)
+            SingleStoryViewer(story: story)
         }
         // 離れた・閉じたあとに、引き当てた写真を積んだり「削除された」と言ったりしない
         .onDisappear { model.cancelFinding() }
@@ -493,6 +462,7 @@ extension NotificationsView {
     fileprivate func fixPush(_ banner: ActivityPushBanner) async {
         switch banner {
         case .openSettings:
+            push.willOpenSystemSettings()
             if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
         case .turnOn:
             guard !isTurningOnPush else { return }
@@ -1391,4 +1361,33 @@ final class NotificationsViewModel: ObservableObject {
                                         unread: 2)
     }
     #endif
+}
+
+extension NotificationsViewModel.Route: BoxedPage {
+    /// 行き先の画面。写真は**押した時点の値**で開く
+    func page(_ input: NoPageInput) -> some View {
+        switch self {
+        case .photo(let photo, let fromPublicFeed):
+            PhotoDetailView(photo: photo, fromPublicFeed: fromPublicFeed)
+        case .comment(let photo, let fromPublicFeed, let commentId):
+            PhotoDetailView(photo: photo, fromPublicFeed: fromPublicFeed, focusCommentId: commentId)
+        case .findPhoto:
+            // **ここへは来ない**: `open` が引き当ててから `.photo` / `.comment` で積む
+            EmptyView()
+        case .user(let userId):
+            UserProfileView(userId: userId)
+        case .shelf:
+            // 新しいメダル → 自分のバッジの棚（板 15 → Shelf）
+            BadgeShelfView(mode: .mine)
+        case .light:
+            // 光と天気の知らせ（プッシュだけ）→ 行きたい場所の光（板 LightAlert）
+            LightForecastView()
+        case .storyReplies, .story, .storyEnded:
+            // **ここへは来ない**: 返信の一覧はシート、ストーリーは全画面、終わった知らせは短い知らせで出す
+            // （`open` が箱に入れない）。`StoryRepliesSheet` は自分の `NavigationStack` を持つので、積むと入れ子になる
+            EmptyView()
+        case .conversation(let id):
+            DMConversationView(conversationId: id)
+        }
+    }
 }

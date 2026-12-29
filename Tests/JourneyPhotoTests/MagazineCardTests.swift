@@ -85,7 +85,7 @@ final class MagazineCardTests: XCTestCase {
     /// 字の段の枠（帯・題・撮影地の行・撮影の値の行）
     static func textBoxes(_ l: M.Layout, head: M.Head) -> [(String, CGRect)] {
         var boxes: [(String, CGRect)] = [
-            ("帯", CGRect(x: M.margin, y: l.bandTop, width: M.contentWidth, height: M.Band.numberSize * 1.3))]
+            ("帯", CGRect(x: M.margin, y: l.bandTop, width: M.contentWidth, height: M.Band.height))]
         if head.titleLines > 0 {
             boxes.append(("題", CGRect(x: M.margin, y: l.titleTop, width: M.contentWidth,
                                       height: CGFloat(head.titleLines) * head.titleSize * M.Title.lineHeight)))
@@ -157,22 +157,140 @@ final class MagazineCardTests: XCTestCase {
         let top = M.layout(aspect: 0.75, in: .post(.portrait), head: head, edge: .top)
         let bottom = M.layout(aspect: 0.75, in: .post(.portrait), head: head, edge: .bottom)
         XCTAssertTrue(top.full)
-        XCTAssertEqual(top.titleTop, 72 + M.Band.eyebrowBottom + M.Title.gapFull, accuracy: 0.001)
+        XCTAssertEqual(top.titleTop, 72 + M.Band.bottom + M.Title.gapFull, accuracy: 0.001)
         XCTAssertEqual(bottom.subTop + M.Sub.height, 1278, accuracy: 0.001)
         XCTAssertEqual(top.photo, bottom.photo)
     }
 
     // MARK: - 題の置き場を自動で選ぶ
 
+    /// 上から順に明るさを決めた格子（`fill` は 0〜1 の縦の位置・横の番号から相対輝度・4:5 の全面）
+    static func grid(_ fill: (Double, Int) -> Double) -> M.LumaGrid {
+        let side = M.LumaGrid.side
+        let values = (0..<side * side).map { fill((Double($0 / side) + 0.5) / Double(side), $0 % side) }
+        return M.LumaGrid(values: values, photo: CGRect(x: 0, y: 0, width: 1080, height: 1350))
+    }
+
     func testQuieterEdgeIsChosen() {
-        let flatDark = [Double](repeating: 0.05, count: 100)
-        let busyBright = (0..<100).map { $0 % 2 == 0 ? 0.9 : 0.1 }
-        XCTAssertEqual(M.quieterEdge(top: busyBright, bottom: flatDark), .bottom)
-        XCTAssertEqual(M.quieterEdge(top: flatDark, bottom: busyBright), .top)
-        XCTAssertEqual(M.quieterEdge(top: flatDark, bottom: flatDark), .top)
-        // 同じばらつきなら暗いほう
-        XCTAssertEqual(M.quieterEdge(top: [Double](repeating: 0.8, count: 10), bottom: [Double](repeating: 0.2, count: 10)),
-                       .bottom)
+        let head = M.Head(titleSize: 84, titleLines: 1, hasSub: true), frame = M.Frame.post(.portrait)
+        func edge(_ fill: @escaping (Double, Int) -> Double) -> M.Edge {
+            M.quieterEdge(Self.grid(fill), head: head, textWidth: 500, in: frame)
+        }
+        XCTAssertEqual(edge { y, x in y < 0.5 ? (x % 2 == 0 ? 0.9 : 0.1) : 0.05 }, .bottom)
+        XCTAssertEqual(edge { y, x in y > 0.5 ? (x % 2 == 0 ? 0.9 : 0.1) : 0.05 }, .top)
+        XCTAssertEqual(edge { _, _ in 0.05 }, .top, "同じなら上")
+        // 同じ静かさなら暗いほう。明るくても模様の無いほうが、暗くて細かい模様のあるほうより静か
+        XCTAssertEqual(edge { y, _ in y < 0.5 ? 0.8 : 0.2 }, .bottom)
+        XCTAssertEqual(edge { y, x in y < 0.5 ? 0.8 : (x % 2 == 0 ? 0.3 : 0.02) }, .top)
+        // 見るのは題の載る所だけ（右の空いた所の模様に引きずられない）
+        XCTAssertEqual(edge { y, x in y < 0.5 && x > 40 ? (x % 2 == 0 ? 0.9 : 0.1) : 0.05 }, .top)
+        // 読めない写真は、いちばん明るいとみなす
+        XCTAssertEqual(M.LumaGrid(values: [], photo: CGRect(x: 0, y: 0, width: 1080, height: 1350))
+            .bright(in: CGRect(x: 72, y: 72, width: 936, height: 200)), 1)
+    }
+
+    // MARK: - 字の下の暗がり
+
+    static func shades(_ grid: M.LumaGrid, edge: M.Edge, texts: M.Texts? = nil)
+        -> (shades: [M.Shade], lines: [M.Line], frame: M.Frame) {
+        let frame = M.Frame.post(.portrait), texts = texts ?? M.texts(for: credit())
+        let head = M.headTexts(texts, full: true, in: frame, measure: ShareCardPlanTests.measure)
+        let layout = M.layout(aspect: 0.8, in: frame, head: head.metrics, edge: edge)
+        let lines = M.lines(texts, head: head, layout: layout, measure: ShareCardPlanTests.measure)
+        return (M.shades(grid, layout: layout, head: head.metrics, lines: lines, in: frame), lines, frame)
+    }
+
+    /// どんな明るさの写真でも、暗がりと影を入れた地の上で、字の1本ずつが 3:1 に届く
+    func testShadeKeepsEveryLineReadable() {
+        for luminance in [0.0, 0.1, 0.25, 0.4, 0.6, 0.8, 1.0] {
+            for edge in [M.Edge.top, .bottom] {
+                let (shades, lines, frame) = Self.shades(Self.grid { _, _ in luminance }, edge: edge)
+                for item in lines {
+                    // 字の上端から下の線までの、いちばん薄い所
+                    let ratio = [item.line.baseline, item.line.baseline - item.line.size * 0.8].map { y -> Double in
+                        let alphas = shades.map { $0.alpha(distance: $0.edge == .top ? y : frame.height - y) }
+                        let ground = M.darkened(luminance, by: alphas + [M.Shadow.cover(fontSize: item.line.size)])
+                        return M.contrast(ink: item.ink, background: ground)
+                    }.min() ?? 0
+                    XCTAssertGreaterThanOrEqual(ratio, M.requiredContrast(fontSize: item.line.size, full: true),
+                                                "\(luminance) \(edge) \(item.line.text) \(ratio) \(shades)")
+                }
+                XCTAssertTrue(shades.allSatisfy { $0.strength <= 1 }, "\(shades)")
+            }
+        }
+    }
+
+    /// ふつうの明るい空（相対輝度 0.2〜0.5）では、暗がりは決めた形（濃さ 要る濃さ × 1.18・長さ 1.9 倍）と完全に同じ。
+    /// 長さはどの明るさでも 1.9 倍のまま。足し始める明るさをログに出す
+    func testShadeKeepsTheChosenShapeUpToHalfLuminance() throws {
+        for ratio in [SignatureShareCardRenderer.Ratio.portrait, .story, .square] {
+            for edge in [M.Edge.top, .bottom] {
+                let frame = M.Frame.post(ratio), texts = M.texts(for: Self.credit()), measure = ShareCardPlanTests.measure
+                let head = M.headTexts(texts, full: true, in: frame, measure: measure)
+                let layout = M.layout(aspect: frame.aspect, in: frame, head: head.metrics, edge: edge)
+                let lines = M.lines(texts, head: head, layout: layout, measure: measure)
+                let bottom = layout.titleTop + head.metrics.height
+                var rows: [String] = []
+                for percent in stride(from: 20, through: 100, by: 5) {
+                    let luminance = Double(percent) / 100
+                    let grid = M.LumaGrid(values: [Double](repeating: luminance, count: 64 * 64),
+                                          photo: CGRect(x: 0, y: 0, width: 1080, height: frame.height))
+                    let shades = M.shades(grid, layout: layout, head: head.metrics, lines: lines, in: frame)
+                    let shade = try XCTUnwrap(shades.first { $0.edge == edge })
+                    let area = CGRect(x: 72, y: edge == .top ? frame.textTop : layout.titleTop, width: 936, height: 100)
+                    let chosen = min(0.8, M.Shade.need(grid, in: area, contrast: 5.5) * 1.18)
+                    let label = "\(ratio) \(edge) \(luminance)"
+                    XCTAssertEqual(shade.reach, (edge == .top ? bottom : frame.height - layout.titleTop) * 1.9, accuracy: 0.001, label)
+                    XCTAssertGreaterThanOrEqual(shade.strength, chosen, label)
+                    if percent <= 50 { XCTAssertEqual(shade.strength, chosen, "決めた形より濃い \(label)") }
+                    rows.append("\(luminance):" + String(format: "%.3f→%.3f", chosen, shade.strength))
+                }
+                print("measured [magazine-shade] \(ratio) \(edge) \(rows.joined(separator: " "))")
+            }
+        }
+    }
+
+    /// 暗い写真には敷かない。ふつうの明るさでは決めた濃さ（要る濃さ × 1.18）と長さ（字の所の 1.9 倍）のまま
+    func testShadeFollowsTheChosenShape() {
+        for edge in [M.Edge.top, .bottom] {
+            XCTAssertTrue(Self.shades(Self.grid { _, _ in 0.05 }, edge: edge).shades.isEmpty)
+        }
+        // 上の帯だけが少し明るい写真（題は下）: 帯の側だけ
+        let band = Self.shades(Self.grid { y, _ in y < 0.12 ? 0.18 : 0.02 }, edge: .bottom)
+        XCTAssertEqual(band.shades.map(\.edge), [.top])
+        let need = M.Shade.need(Self.grid { _, _ in 0.18 }, in: CGRect(x: 72, y: 72, width: 936, height: 60), contrast: 7)
+        XCTAssertGreaterThan(need, 0.1)
+        XCTAssertEqual(band.shades.first?.strength ?? 0, need * 1.18, accuracy: 0.0001)
+        XCTAssertEqual(band.shades.first?.reach ?? 0, 132 * 1.9, accuracy: 0.001)
+        // 形: 端がいちばん濃く、長さの所で消え、17 点でなめらか
+        let shade = M.Shade(edge: .top, strength: 0.6, reach: 400)
+        XCTAssertEqual(shade.alpha(distance: 0), 0.6, accuracy: 0.0001)
+        XCTAssertEqual(shade.alpha(distance: 200), 0.3, accuracy: 0.0001)
+        XCTAssertEqual(shade.alpha(distance: 400), 0)
+        XCTAssertEqual(shade.stops.count, 17)
+        for (a, b) in zip(shade.stops, shade.stops.dropFirst()) {
+            XCTAssertLessThan(a.location, b.location)
+            XCTAssertGreaterThan(a.alpha, b.alpha)
+            XCTAssertLessThan(a.alpha - b.alpha, 0.07)
+        }
+    }
+
+    /// 余白の地に重ねる黒: 暗い写真は 32% のまま、明るいほど濃く、60% まで。白い字が 5.5:1、灰の数値が（影の分を足して）4.5:1 になる所で止める
+    func testBackdropDimsUntilTheTextIsReadable() {
+        XCTAssertEqual(M.Backdrop.dim(brightest: 0), 0.32, accuracy: 0.0001)
+        XCTAssertEqual(M.Backdrop.dim(brightest: 0.25), 0.32, accuracy: 0.0001)
+        XCTAssertEqual(M.Backdrop.dim(brightest: 1), 0.60, accuracy: 0.0001)
+        for step in 0...20 {
+            let luminance = Double(step) / 20, dim = M.Backdrop.dim(brightest: luminance)
+            func readable(_ alpha: Double) -> Bool {
+                let ground = M.darkened(luminance, by: alpha)
+                return M.contrast(ink: 1, background: ground) >= 5.5
+                    && M.contrast(ink: M.Ink.exif, background: M.darkened(ground, by: 0.10)) >= 4.5
+            }
+            XCTAssertTrue(readable(dim), "\(luminance)")
+            // 1% 薄ければ届かない（必要な分より濃くしない）
+            if dim > 0.32 { XCTAssertFalse(readable(dim - 0.01), "\(luminance)") }
+        }
     }
 
     // MARK: - 長い題が入る
@@ -198,6 +316,22 @@ final class MagazineCardTests: XCTestCase {
         XCTAssertEqual(tooLong.size, 60)
         XCTAssertEqual(tooLong.lines.count, 2)
         XCTAssertTrue(tooLong.truncated)
+    }
+
+    /// 2行の題は「・」や空きの後ろで折る（長い方がいちばん短くなる所）。それで入らなければ、入る長さで折る
+    func testTitleBreaksAfterSeparators() {
+        let title = M.fitTitle("ヴェルサイユ宮殿の・夕暮れをゆっくりと歩く日", base: 84, measure: Self.fake)
+        XCTAssertEqual(title.lines, ["ヴェルサイユ宮殿の・", "夕暮れをゆっくりと歩く日"])
+        XCTAssertEqual(title.size, 78)
+        XCTAssertFalse(title.truncated)
+        let english = M.fitTitle("An evening walk in the old town", base: 84) { Self.fake($0, $1) * 0.6 }
+        XCTAssertEqual(english.lines, ["An evening walk", "in the old town"])
+        XCTAssertNil(M.splitAtSeparator("朝霧の向こう") { Self.fake($0, 10) })
+        XCTAssertNil(M.splitAtSeparator("朝霧の向こう・") { Self.fake($0, 10) }, "後ろに何も無い所では分けない")
+        // 分けた片方がどの大きさでも入らない: 入る長さで折って、切らない
+        let uneven = M.fitTitle("朝 " + String(repeating: "あ", count: 26), base: 84, measure: Self.fake)
+        XCTAssertEqual(uneven.lines.count, 2)
+        XCTAssertFalse(uneven.truncated)
     }
 
     /// 2行に分けるとき、ラテン文字の語の途中で切らず、行頭に句読点を置かない
@@ -427,19 +561,42 @@ final class MagazineCardTests: XCTestCase {
 
     // MARK: - 字の読みやすさ
 
-    func testShadowTargetsAndSchedule() {
-        XCTAssertEqual(M.requiredContrast(fontSize: 60), 7)
-        XCTAssertEqual(M.requiredContrast(fontSize: 36), 4.5)
-        // 狙う比は守る比より 5% 上（JPEG のにじみの分・Mac run 1552 で 4.50 を僅かに下回った）
-        XCTAssertEqual(M.targetContrast(fontSize: 36), 4.5 * 1.05, accuracy: 0.0001)
-        XCTAssertGreaterThan(M.targetContrast(fontSize: 60), 7)
-        XCTAssertEqual(M.Shadow.blur(size: 84, pass: 0), 84 * 0.26, accuracy: 0.001)
-        XCTAssertEqual(M.Shadow.blur(size: 84, pass: 3), 84 * 0.14, accuracy: 0.001)
-        XCTAssertEqual(M.Shadow.blur(size: 84, pass: 7), max(6, 84 * 0.07), accuracy: 0.001)
-        XCTAssertEqual(M.Shadow.blur(size: 33, pass: 9), 6, accuracy: 0.001)
-        // 白い字は黒い地で 4.5 に届く（影は要らない）。灰の字（撮影の値 204）も黒い地では届く
-        XCTAssertGreaterThan(M.contrast(ink: M.Ink.exif, background: 0), 4.5)
-        XCTAssertLessThan(M.contrast(ink: 1, background: 1), 4.5)
+    func testRequiredContrastAndInks() {
+        // 余白の形: 題と番号は 5.5:1、ほかは 4.5:1。全面の形は 3:1
+        XCTAssertEqual(M.requiredContrast(fontSize: 60, full: false), 5.5)
+        XCTAssertEqual(M.requiredContrast(fontSize: 36, full: false), 4.5)
+        XCTAssertEqual([60, 36].map { M.requiredContrast(fontSize: $0, full: true) }, [3, 3])
+        XCTAssertEqual([M.Ink.vol, M.Ink.date, M.Ink.exif], [230.0 / 255, 224.0 / 255, 214.0 / 255])
+        // 影は2枚
+        XCTAssertEqual(M.Shadow.layers.map(\.sigma), [3, 10])
+        XCTAssertEqual(M.Shadow.layers.map(\.alpha), [0.45, 0.40])
+    }
+
+    /// 上の段の「JOURNEY PHOTO」「Vol.」番号は1本の線の上。題・撮影地・撮影の値の線
+    func testBaselines() throws {
+        let texts = M.texts(for: Self.credit())
+        let frame = M.Frame.post(.portrait), measure = ShareCardPlanTests.measure
+        let head = M.headTexts(texts, full: false, in: frame, measure: measure)
+        let layout = M.layout(aspect: 1.5, in: frame, head: head.metrics, hasExif: true)
+        let lines = M.lines(texts, head: head, layout: layout, measure: measure)
+        let band = lines.filter { $0.part == .band }
+        XCTAssertEqual(band.map(\.line.text), ["JOURNEY PHOTO", "Vol.", "12"])
+        XCTAssertEqual(Set(band.map(\.line.baseline)), [72 + 48])
+        XCTAssertEqual(M.rule(lines, layout: layout)?.minY, 72 + 35)
+        XCTAssertEqual(band[2].line.maxX, 1008, accuracy: 0.001)
+        XCTAssertEqual(band[1].line.maxX + 14, band[2].line.x, accuracy: 0.001)
+        let title = try XCTUnwrap(lines.first { $0.part == .title }?.line)
+        XCTAssertEqual(title.baseline, layout.titleTop + title.size * 1.05, accuracy: 0.001)
+        let sub = lines.filter { $0.part == .sub }
+        XCTAssertEqual(sub.map(\.line.text), ["石川県 金沢市", "2026.10.10"])
+        XCTAssertEqual(sub.map(\.line.face), [.digitsSemibold, .digits])
+        XCTAssertEqual(Set(sub.map(\.line.baseline)), [layout.subTop + 34])
+        XCTAssertEqual(sub[1].line.x, sub[0].line.maxX + 30, accuracy: 0.001)
+        XCTAssertEqual(lines.filter { $0.part == .exif }.map(\.line.text), ["Hasselblad X2D II 100C", "f/4.5", "1/90s", "ISO 50"])
+        // Vol. の無いときは線の右に番号が無い
+        let bare = M.lines(M.texts(for: Self.credit(volume: nil)), head: head, layout: layout, measure: measure)
+        XCTAssertEqual(bare.filter { $0.part == .band }.count, 1)
+        XCTAssertEqual(M.rule(bare, layout: layout)?.width, 150)
     }
 
     // MARK: - 型の並びと画面のつなぎ（Linux で画面は描けないので、作りを文字で見る）
@@ -449,13 +606,9 @@ final class MagazineCardTests: XCTestCase {
         XCTAssertEqual(ShareCardStyleChoice.title(.magazine), L("雑誌", "Magazine"))
         XCTAssertTrue(ShareCardDateChoice.drawsDate(.magazine))
         XCTAssertTrue(ShareCardDateChoice.showsToggle(style: .magazine, credit: Self.credit()))
-        // 撮った日が無くても雑誌は選べる（題と撮影地で組める）
         var undated = Self.credit()
         undated.takenDay = nil
-        XCTAssertTrue(ShareCardStyleChoice.order(for: undated).contains(.magazine))
         XCTAssertFalse(ShareCardDateChoice.showsToggle(style: .magazine, credit: undated))
-        // 今の「表紙」は残す
-        XCTAssertTrue(ShareCardStyleChoice.order.contains(.cover))
         XCTAssertFalse(TravelStory.Kind.magazine.supportsSticker)
         XCTAssertEqual(TravelStory.Kind.allCases.last, .magazine)
         XCTAssertTrue(TravelStory.kinds(for: TravelStory.Facts(location: nil, takenDay: nil, name: "J")).contains(.magazine))
@@ -529,7 +682,7 @@ final class MagazineCardRenderTests: XCTestCase {
         return (data ?? Data(), probe.items)
     }
 
-    /// 余白に置く形: 写真の枠の画素は、字を描いた絵と描かない絵で同じ（写真の上に字も影も無い）
+    /// 余白に置く形: 写真の枠の画素は、字を描いた絵と描かない絵で同じ（写真の上に字が無い）
     func testNoTextOrShadowLandsOnThePhoto() throws {
         let photo = Self.photo(width: 1500, height: 1000)
         let texts = M.texts(for: MagazineCardTests.credit())
@@ -585,7 +738,7 @@ final class MagazineCardRenderTests: XCTestCase {
         for line in lines { XCTAssertLessThanOrEqual(line.rect.maxX, M.right + 1) }
     }
 
-    /// 全面に敷く形（4:5 の真っ白な写真）でも、字の下の明暗の比が届く（影で）。数は `ShareCardAuditTests` でも見る
+    /// 全面に敷く形（4:5 の真っ白な写真）でも、字の下の明暗の比が届く（暗がりと影で）。数は `ShareCardAuditTests` でも見る
     func testFullBleedOnWhiteReachesTheContrast() throws {
         let photo = Self.photo(width: 1080, height: 1350, white: true)
         let texts = M.texts(for: MagazineCardTests.credit())
@@ -610,7 +763,7 @@ final class MagazineCardRenderTests: XCTestCase {
             item.color.getRed(&gray, green: &green, blue: &blue, alpha: &alpha)
             let ratio = M.contrast(ink: Double(gray), background: best)
             print("measured [magazine-contrast] \(item.text) size=\(item.fontSize) ratio=\(String(format: "%.2f", ratio))")
-            XCTAssertGreaterThanOrEqual(ratio, M.requiredContrast(fontSize: item.fontSize), item.text)
+            XCTAssertGreaterThanOrEqual(ratio, M.requiredContrast(fontSize: item.fontSize, full: true), item.text)
         }
     }
 }

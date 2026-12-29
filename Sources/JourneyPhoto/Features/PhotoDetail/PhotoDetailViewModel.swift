@@ -517,9 +517,26 @@ final class PhotoDetailViewModel: ObservableObject {
         // 呼んだ人も押した時点で掴む（本文から消した人は呼ばない）
         let picks = CommentMentions.restored(self.comment.picks, in: text, comments: comments, owner: owner,
                                              following: self.comment.following, me: userId)
+        // **同じ文を送り直す前に、もう届いていないかを確かめる**（2026-12-28。サーバーは送り直しを見分けないので、返事だけが
+        // 落ちた回に押し直すと、同じコメントが2件付き、持ち主へ知らせも2回届いていた）
+        let key = UnconfirmedComment.Key(photoId: id, text: text, replyTo: target)
+        let resent = TypingDrafts.session.value.unconfirmedComments[key]
+        let sending = resent ?? UnconfirmedComment(key: key, known: Set((comments + (postedComments[id] ?? [])).map(\.id)),
+                                                   sentAt: now())
+        var isChecking = resent != nil
         do {
-            let comment = try await social.postComment(photoId: id, text: text, replyTo: target,
+            let comment: PhotoComment
+            // 確かめられなかった回（まだ電波が悪い、混んでいて断られた）は送らず、覚えも残す。2件付くよりも、もう一度押してもらう
+            if isChecking,
+               let arrived = sending.arrived(in: try await social.comments(photoId: id, signedIn: true).items, by: userId) {
+                comment = arrived
+                if let target { SettledComments.add([target], for: arrived.uid) }
+            } else {
+                isChecking = false
+                comment = try await social.postComment(photoId: id, text: text, replyTo: target,
                                                        mentions: picks.map(\.uid))
+            }
+            TypingDrafts.session.withLock { $0.unconfirmedComments[key] = nil }
             // 送った先の1枚に控える（隣へ送った後に届いても、戻ったときに出す）
             postedComments[id, default: []].append(comment)
             // 送れた文は忘れる（隣へ送った後でも、戻ったときに送った文を欄に戻さない）
@@ -546,6 +563,10 @@ final class PhotoDetailViewModel: ObservableObject {
             if waitingReplyId == target { waitingReplyId = nil }
             return comment
         } catch {
+            if !isChecking {
+                let unsure = NameFieldRetry.mayHaveSucceeded(error) ? sending : nil
+                TypingDrafts.session.withLock { $0.unconfirmedComments[key] = unsure }
+            }
             // **送った先の1枚でも失敗は出す。** 送れなかった文は欄と `TypingDrafts` に残る（送れたときだけ忘れる・
             // 隣へ送っていても、戻ったら `show` が欄に戻す）が、黙ると「入った」と思われる。
             // **隣へ送った後の失敗は、その1枚の欄に出さない**（いま見ている1枚の欄の上に出ると、

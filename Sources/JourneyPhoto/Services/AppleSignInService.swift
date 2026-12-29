@@ -74,8 +74,8 @@ struct AppleSignInCredential: Equatable, Sendable {
     /// 頼みに入れた nonce の元の値（Apple にはこの SHA-256 を渡した）
     let rawNonce: String
     let authorizationCode: String?
-    /// 表示名。Apple は**最初の1回しか**名前を渡さない（2回目からは nil）
-    let displayName: String?
+    /// 表示名。Apple は**最初の1回しか**名前を渡さない（2回目からは nil。届かなかった回の控えは `AppleSignInNameStore`）
+    var displayName: String?
 
     /// 資格情報の生の値から作る。identity token が読めない・nonce が無ければ nil（サインインできない）
     init?(identityToken: Data?, rawNonce: String?, authorizationCode: Data?, givenName: String?, familyName: String?) {
@@ -85,6 +85,45 @@ struct AppleSignInCredential: Equatable, Sendable {
         self.rawNonce = rawNonce
         self.authorizationCode = authorizationCode.flatMap { String(data: $0, encoding: .utf8) }.flatMap { $0.isEmpty ? nil : $0 }
         self.displayName = AppleSignInName.displayName(given: givenName, family: familyName)
+    }
+}
+
+/// Apple から最初の1回だけ渡された名前の控え。サーバーに届かず終わった回の名前を、次の回で送る。
+///
+/// 控えは1人分だけで、ログインできたら消す。Apple の利用者の番号はそのまま置かず、照らすための指紋（SHA-256）にする。
+/// サーバーは名前がまだ無いときだけ入れるので、本人が付けた名前は上書きしない（`federatedAccount.ts` の `markProfile`）
+struct AppleSignInNameStore {
+
+    private struct Entry: Codable {
+        let user: String
+        let name: String
+    }
+
+    static let key = "jp_apple_name"
+
+    private let defaults: UserDefaults
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+    }
+
+    /// 送る名前を決める。受け取った名前があれば控えてから返し、無ければ同じ人の控えを返す
+    func resolve(user: String, received: String?) -> String? {
+        let fingerprint = SignInNonce.sha256Hex(user)
+        if let received {
+            if let data = try? JSONEncoder().encode(Entry(user: fingerprint, name: received)) {
+                defaults.set(data, forKey: Self.key)
+            }
+            return received
+        }
+        guard let data = defaults.data(forKey: Self.key),
+              let entry = try? JSONDecoder().decode(Entry.self, from: data),
+              entry.user == fingerprint else { return nil }
+        return entry.name
+    }
+
+    func forget() {
+        defaults.removeObject(forKey: Self.key)
     }
 }
 

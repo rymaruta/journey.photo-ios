@@ -3,7 +3,7 @@ import Foundation
 /// 共有の絵「写真の色」（2026-11-18 owner 採用・模型は Artifact「共有の絵の新しい形」の「写真の色」）。
 ///
 /// 写真から取った**淡い色を地**に、**濃い色を字**にする。写真は**切らずに**置き、まわりを広く空ける（展示の壁のように）。
-/// 写真の下に、撮影地（明朝）と、一つ上の単位（県・国）と日付。写真の上には何も重ねない。
+/// 写真の下に、撮影地（明朝）とロゴ、その下に一つ上の単位（県・国）と日付。写真の上には何も重ねない。
 /// ストーリー（`TravelStory.Kind.photoColor`・1080×1920）と投稿（`SignatureShareCardRenderer.Style.photoColor`・4:5・1:1・9:16）の両方で使う。
 ///
 /// 寸法・色の取り方・字はここに1か所（Linux の `swift test` で見張る）。描くのは `PhotoColorCardRenderer`（UIKit）。
@@ -15,8 +15,9 @@ enum PhotoColorCard {
     static let width: CGFloat = 1080
     /// 写真の幅の上限（左右 108 の余白）
     static let photoMaxWidth: CGFloat = 864
-    /// 字の段の高さと、写真との間
-    static let blockHeight: CGFloat = 140
+    /// 字の段の、見える高さ（段の上端から下の行の字の下の線まで）と、写真との間。
+    /// 2026-12-29（5種の仕上げ）: 見える高さで数えて、写真の上と字の下の余白をそろえる（前は字の下の空きを入れた 140）
+    static let blockHeight: CGFloat = 114
     static let gap: CGFloat = 56
     /// 字の段の幅の下限。模型は字の幅＝写真の幅。とても細い縦長の写真では撮影地が入らなくなるので、
     /// そのときだけ 480 を真ん中に置く。
@@ -24,17 +25,19 @@ enum PhotoColorCard {
     /// 約 33px ずつはみ出し、字の端が写真の端にそろわなかった（Mac run 1542 の絵）。480 なら、1:1 の縦長 3:4 と、ストーリー・4:5 の縦長 9:16 まで写真の幅
     static let textMinWidth: CGFloat = 480
 
-    /// 撮影地（明朝 Bold 56px・字間 0.04em）。段の上端から y −6。入らなければ 36 まで縮める
-    static let placeY: CGFloat = -6
+    /// 撮影地（明朝 Bold 56px・字間 0.04em）。下の線は段の上端から +51。入らなければ 36 まで縮める
+    static let placeBaseline: CGFloat = 51
     static let placeSize: CGFloat = 56
     static let placeMinimumSize: CGFloat = 36
     static let placeKern: CGFloat = 0.04
-    /// 下の段（県と市・日付、34px）。段の上端から y +86
-    static let rowY: CGFloat = 86
+    /// ロゴ（字の色と同じ・右端は写真の右端・撮影地と同じ下の線）と、撮影地との間
+    static let wordmarkSize: CGFloat = 26
+    static let wordmarkGap: CGFloat = 32
+    /// 下の行（県と市・日付、34px）。下の線は段の上端から +114
+    static let rowBaseline: CGFloat = 114
     static let rowSize: CGFloat = 34
     /// 33px はインスタで 12pt（板の本文の最小）
     static let rowMinimumSize: CGFloat = 33
-    static let dateKern: CGFloat = 0.02
     /// 県と市と日付の間に空ける幅
     static let rowGap: CGFloat = 32
 
@@ -45,17 +48,16 @@ enum PhotoColorCard {
         let height: CGFloat
         /// 字の段の上端はこれより下（ストーリーは上 14%、投稿は短い辺の 6%）
         let textTop: CGFloat
-        /// 字の段の下端がこれを越えない（ストーリーは下 20% の返信欄の上、投稿は下から短い辺の 6%）
+        /// 字の下の線がこれを越えない（ストーリーは下 20% の返信欄の 22 上、投稿は下から写真の上の余白と同じ 88）
         let textBottom: CGFloat
-        /// 写真の上の余白の下限（`photoTopMinimum`・108）
+        /// 写真の上の余白の下限（ストーリー 108・投稿 88）
         let photoTop: CGFloat
         /// 写真の上の余白を、左右の余白と同じだけ取るか（ストーリー）。投稿は縦に余りが無いので下限だけ
         var matchesSides = false
 
         /// ストーリー（1080×1920）
-        static let story = Frame(height: 1920, textTop: 1920 * ShareCardSafeArea.storyTopFraction,
-                                 textBottom: 1920 * (1 - ShareCardSafeArea.storyBottomFraction),
-                                 photoTop: PhotoColorCard.photoTopMinimum, matchesSides: true)
+        static let story = Frame(height: 1920, textTop: 1920 * ShareCardSafeArea.storyTopFraction, textBottom: 1514,
+                                 photoTop: 108, matchesSides: true)
 
         /// 投稿の比。9:16 はストーリーと同じ線（字の段は 4:5 のフィードの切り取りの内側にも入る・試験で見る）。
         /// 1:1 は模型に無いので 4:5 と同じ決め方（短い辺の 6%・2026-11-18 判断）
@@ -63,7 +65,7 @@ enum PhotoColorCard {
             if ratio == .story { return story }
             let height = (PhotoColorCard.width / CGFloat(ratio.rawValue)).rounded()
             let edge = min(PhotoColorCard.width, height) * ShareCardSafeArea.edgeFraction
-            return Frame(height: height, textTop: edge, textBottom: height - edge, photoTop: PhotoColorCard.photoTopMinimum)
+            return Frame(height: height, textTop: edge, textBottom: height - PhotoColorCard.postMargin, photoTop: PhotoColorCard.postMargin)
         }
     }
 
@@ -74,18 +76,16 @@ enum PhotoColorCard {
         let text: CGRect
     }
 
-    /// 写真の上の余白の下限。左右の余白の下限（(1080 − 864) ÷ 2）と同じ 108。
-    /// **2026-11-18 判断（owner が暦に「写真の上に余白が無くてバランスが悪い」）:** 前は投稿 72（模型の `tm`）、
-    /// ストーリー 0 で、ストーリーの縦長 9:16 の写真は絵の上の端に付き、投稿の縦長は上 72・左右 158 だった
-    static let photoTopMinimum: CGFloat = 108
+    /// 投稿の、写真の上の余白の下限と、字の下の余白
+    static let postMargin: CGFloat = 88
 
-    /// 写真の上の余白。ストーリーは左右の余白と同じ（下限 108・展示の壁のように上と左右をそろえる）、投稿は 108
+    /// 写真の上の余白。ストーリーは左右の余白と同じ（下限 108・展示の壁のように上と左右をそろえる）、投稿は 88
     static func topMargin(photoWidth w: CGFloat, in frame: Frame) -> CGFloat {
         frame.matchesSides ? max(frame.photoTop, (width - w) / 2) : frame.photoTop
     }
 
     /// 写真（幅 ÷ 高さ = `aspect`）を切らずに置く（模型の `lay`）。
-    /// - 幅の上限 864。高さは、上の余白（`topMargin`）＋写真＋間 56＋段 140 が字の下端の線に収まるいちばん大きい値
+    /// - 幅の上限 864。高さは、上の余白（`topMargin`）＋写真＋間 56＋段 114 が字の下端の線に収まるいちばん大きい値
     ///   （0.5px 刻み。ストーリーの上の余白は写真の幅で変わるので順に見る）。左右の真ん中
     /// - 写真＋間＋段をひとまとまりにして上下の真ん中。段の下端が線を越えるなら上げる（写真の上端は上の余白まで）
     /// - 段の上端が上の線より上なら下げる
@@ -297,6 +297,41 @@ enum PhotoColorCard {
             guard let region else { return nil }
             return Texts(place: region, region: nil, date: date)
         }
+    }
+
+    /// 字とロゴの置き場
+    struct Plan: Equatable {
+        let place: ShareCardLine?
+        let region: ShareCardLine?
+        let date: ShareCardLine?
+        let wordmark: ShareCardWordmark
+
+        var lines: [ShareCardLine] { [place, region, date, wordmark.line].compactMap { $0 } }
+    }
+
+    /// 字の段（`Placement.text`）に字を置く。撮影地が最小の字でもロゴの手前に入らなければ、一つ上の単位を大きく出す
+    static func plan(_ texts: Texts, in block: CGRect, measure: ShareCardLine.Measure) -> Plan {
+        let first = block.minY + placeBaseline, second = block.minY + rowBaseline
+        let wordmark = ShareCardWordmark(right: block.maxX, baseline: first, size: wordmarkSize, measure: measure)
+        let room = wordmark.minX - wordmarkGap - block.minX
+        var shown = texts
+        if let place = texts.place, let widened = texts.widened,
+           ShareCardLine.width(place, .mincho, placeMinimumSize, kern: placeKern, measure: measure) > room {
+            shown = widened
+        }
+        let date = shown.date.map {
+            ShareCardLine.right($0, .digitsMedium, size: rowSize, right: block.maxX, baseline: second, measure: measure)
+        }
+        return Plan(
+            place: shown.place.map {
+                .fit($0, .mincho, size: placeSize, minimum: placeMinimumSize, kern: placeKern, x: block.minX, baseline: first,
+                     maxWidth: room, measure: measure)
+            },
+            region: shown.region.map {
+                .fit($0, .digits, size: rowSize, minimum: rowMinimumSize, x: block.minX, baseline: second,
+                     maxWidth: (date.map { $0.x - rowGap } ?? block.maxX) - block.minX, measure: measure)
+            },
+            date: date, wordmark: wordmark)
     }
 
     /// **2026-11-18 判断: 撮影地の字は、選んだ細かさのいちばん細かい地名。** 模型は観光スポットの名前（神戸北野異人館街）だが、
