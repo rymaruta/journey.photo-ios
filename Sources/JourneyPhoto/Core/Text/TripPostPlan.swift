@@ -42,6 +42,10 @@ struct TripPostPlan: Identifiable, Equatable {
     /// 旅の一冊の束の印。同じ旅を前に載せていれば、その印（残りの写真が同じ一冊に入る・`TripBook.groupToContinue`）
     var groupId: String = UploadGrouping.newGroupId(fromTrip: true)
 
+    /// この束でもう1枚でも上がったか（残りを送るのは「続き」・`UploadViewModel.settleTripPlan`）。送り直しても、下書きや控えから
+    /// 開き直しても消えない
+    var hasPosted = false
+
     /// 送り終えたら（待たずに）できた一冊を開く投稿か。今日の写真は旅ではないので開かない。1枚では一冊にならない
     var opensBook: Bool { !TodayDraft.isToday(trip) && shotIds.count >= TripBook.minPhotos }
 }

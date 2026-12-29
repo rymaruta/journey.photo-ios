@@ -525,6 +525,63 @@ final class TripPosterTests: XCTestCase {
         XCTAssertEqual(next.items.compactMap(\.libraryId), ["k1"])
     }
 
+    /// 途中まで上がった旅の続きだと、送り直しても、控えから開き直しても分かる（ひとことが消えない、束が割れない）
+    func testContinuingSurvivesRetryAndReopening() async throws {
+        ScriptedProtocol.script = [
+            .init(match: "/upload/presigned-url", status: 200, body: """
+            {"presignedUrl":"https://s3.example.test/put?sig=1","key":"uploads/me/a.jpg",
+             "publicUrl":"https://cdn.example.test/uploads/me/a.jpg","photoId":"p1","contentType":"image/jpeg"}
+            """, once: true),
+            .init(match: "/upload/presigned-url", status: 500, body: #"{"error":"x"}"#),
+            .init(match: "/put", status: 200, body: ""),
+            .init(match: "/upload/save", status: 200, body: saved("p1", day: "2026-12-26")),
+        ]
+        let center = center()
+        center.onNotice = { _, _ in }
+        let model = model()
+        model.draftOwner = "me"
+        let plan = plan()
+        _ = await model.loadTrip(plan)
+        XCTAssertTrue(center.start(model))
+        await settle(center) { center.failedJob != nil }
+        XCTAssertEqual(model.items.compactMap(\.libraryId), ["k1"])
+        XCTAssertEqual(model.drafts?.journals(for: "me").first?.draft.trip?.hasPosted, true, "ここでアプリが終わると、続きだと分からない")
+        let failures = center.failures
+        center.retry()
+        await settle(center) { center.failures > failures }
+        XCTAssertTrue(model.savedPhotos.isEmpty, "1枚も上がらなかった送り直しを試していない")
+
+        // 控えから開き直した
+        let store = try XCTUnwrap(model.drafts)
+        let journal = try XCTUnwrap(store.journals(for: "me").first)
+        let next = self.model()
+        next.draftOwner = "me"
+        let restored = await next.restoreDraft(from: .send(journal.id))
+        XCTAssertTrue(restored)
+        next.settleTripPlan()
+        XCTAssertEqual(next.tripPlan?.word, plan.word, "開き直して送ったら、旅のひとことが消えた")
+        XCTAssertEqual(next.groupId, plan.groupId)
+
+        // 投稿の画面で、残りを旅でない写真に替えた
+        let taken = try XCTUnwrap(center.takeForEditing())
+        taken.items[0].libraryId = "elsewhere"
+        taken.settleTripPlan()
+        XCTAssertEqual(taken.groupId, plan.groupId, "先に上がった写真と、別の投稿に割れた")
+        XCTAssertEqual(taken.tripPlan?.word, plan.word)
+    }
+
+    /// 前の版の下書きと控え（続きの印が無い）も読める。1枚も上がっていない旅には印を書かない
+    func testDraftsWithoutTheContinuingMarkStillRead() throws {
+        typealias Trip = UploadDraftStore.Draft.Trip
+        var plan = plan()
+        let before = try JSONEncoder().encode(Trip(plan, holding: plan.shotIds))
+        XCTAssertFalse(String(decoding: before, as: UTF8.self).contains("hasPosted"))
+        XCTAssertFalse(try JSONDecoder().decode(Trip.self, from: before).plan(published: true, audience: .everyone, groupId: nil).hasPosted)
+        plan.hasPosted = true
+        let after = try JSONEncoder().encode(Trip(plan, holding: plan.shotIds))
+        XCTAssertTrue(try JSONDecoder().decode(Trip.self, from: after).plan(published: true, audience: .everyone, groupId: nil).hasPosted)
+    }
+
     /// シートの中の知らせで「見る」を押したら、シートを閉じてから開く（そのまま入れると、押しても何も起きない）
     func testSeeWaitsForTheSheetToClose() {
         let trips = TripPostCenter()

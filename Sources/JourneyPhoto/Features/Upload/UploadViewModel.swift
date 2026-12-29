@@ -1858,6 +1858,16 @@ final class UploadViewModel: ObservableObject {
         }
     }
 
+    /// 旅の束から1枚上がった。端末に残した写し（送信の控え、書きかけ、開いていた下書き）にも書く
+    private func noteTripPosted() {
+        guard let plan = tripPlan, !plan.hasPosted else { return }
+        tripPlan?.hasPosted = true
+        guard let draftOwner else { return }
+        journalStore?.markTripPosted(for: draftOwner)
+        if !autoKeys.isEmpty { autoDrafts?.markTripPosted(for: draftOwner) }
+        if !draftKeys.isEmpty { drafts?.markTripPosted(for: draftOwner) }
+    }
+
     private func markDraft(_ photoId: UUID, _ mark: DraftMark) {
         // 送信の控えにも同じ印を付ける（落ちても、続きからで二重に上げない・2026-10-16）
         if let key = journalKeys[photoId], let journalStore, let draftOwner {
@@ -2939,6 +2949,7 @@ final class UploadViewModel: ObservableObject {
                 donePlaces.append(item.location)
                 // 一緒に行った人を付ける（送れなくても投稿は止めない。持ち主は写真の詳細の「付け直す」から直せる）
                 await attachCompanions(photoId: outcome.photoId)
+                noteTripPosted()
                 // 上がった1枚はすぐ下書きから外す（束の終わりまで待たない）
                 markDraft(item.id, .posted)
             } catch {

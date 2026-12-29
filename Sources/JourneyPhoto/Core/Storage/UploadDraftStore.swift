@@ -133,6 +133,8 @@ final class UploadDraftStore {
             var word: String? = nil
             var withoutLocation: [String]? = nil
             var places: [String: Place]? = nil
+            /// この束でもう1枚でも上がったか（`TripPostPlan.hasPosted`）。上がっていなければ書かない。前の版の下書きには無い（nil）
+            var hasPosted: Bool? = nil
 
             /// 撮影地（`TripShotPlace` の写し。`spotId` があれば観光スポット）
             struct Place: Codable, Equatable {
@@ -170,6 +172,7 @@ final class UploadDraftStore {
                 withoutLocation = near.isEmpty ? nil : near
                 let decided = plan.places.filter { held.contains($0.key) }.mapValues(Place.init)
                 places = decided.isEmpty ? nil : decided
+                hasPosted = plan.hasPosted ? true : nil
             }
 
             func plan(published: Bool, audience: Audience, groupId: String?) -> TripPostPlan {
@@ -179,6 +182,7 @@ final class UploadDraftStore {
                                         withoutLocation: Set(withoutLocation ?? []), name: name, word: word ?? "",
                                         published: published, audience: audience)
                 if let groupId { plan.groupId = groupId }
+                plan.hasPosted = hasPosted ?? false
                 return plan
             }
         }
@@ -663,6 +667,16 @@ final class UploadDraftStore {
               var saved = try? JSONDecoder().decode(Draft.self, from: data), saved.inspired != nil else { return }
         _ = bump(key)
         saved.inspired = nil
+        if let encoded = try? JSONEncoder().encode(saved) { defaults.set(encoded, forKey: key) }
+    }
+
+    /// 記録にある旅の束から、1枚上がった（`Draft.Trip.hasPosted`）。残りを開き直して送るときに「続き」と分かる
+    func markTripPosted(for userId: String) {
+        guard let key = storageKey(userId), let data = defaults.data(forKey: key),
+              var saved = try? JSONDecoder().decode(Draft.self, from: data),
+              let trip = saved.trip, trip.hasPosted != true else { return }
+        _ = bump(key)
+        saved.trip?.hasPosted = true
         if let encoded = try? JSONEncoder().encode(saved) { defaults.set(encoded, forKey: key) }
     }
 

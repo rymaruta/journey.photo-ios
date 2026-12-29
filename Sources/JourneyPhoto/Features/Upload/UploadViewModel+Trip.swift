@@ -37,7 +37,7 @@ extension UploadViewModel {
         guard var plan = tripPlan else { return }
         let ids = items.compactMap(\.libraryId)
         // 途中まで上がった旅の残りを、直して送り直す回。旅の写真がもう残っていなくても、同じ一冊の続き
-        let continues = savedPhotos.contains { $0.groupId == plan.groupId }
+        let continues = plan.hasPosted
         guard continues || !Set(plan.trip.shots.map(\.id)).isDisjoint(with: ids) else {
             // 旅でない写真を、旅の一冊に入れない。写真ごとに見せていた欄は、1組に畳まない（先頭の撮影地で上書きされる）
             if items.count > 1 { writesPerPhoto = true }
