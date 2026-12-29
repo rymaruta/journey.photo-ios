@@ -42,10 +42,12 @@ final class PhotoEditModeTests: XCTestCase {
     func testSimpleHasNoToolBoard() {
         var screen = PhotoEditScreen()
         screen.tab = .adjust
-        screen.item = .curve
-        XCTAssertTrue(screen.showsToolBoard)
+        screen.open(.curve)
+        XCTAssertEqual(screen.board, .curve)
         screen.switchMode(to: .simple)
-        XCTAssertFalse(screen.showsToolBoard)
+        XCTAssertNil(screen.board)
+        screen.open(.curve)
+        XCTAssertNil(screen.board)
     }
 
     func testMarkOnDetailedOnlyForWhatSimpleCannotFix() {
@@ -69,15 +71,13 @@ final class PhotoEditModeTests: XCTestCase {
         XCTAssertTrue(screen.hasDetailedChanges)
     }
 
-    /// 縦に並べた行は、選んでいる項目と関係なく自分の項目だけを動かす
+    /// 縦に並べた行は、自分の項目だけを動かす
     func testRowsMoveTheirOwnItem() {
         var screen = PhotoEditScreen()
-        screen.adjustment = .contrast
         screen.drag(.shadows, slider: 40)
         screen.endDrag()
         XCTAssertEqual(screen.current, PhotoRecipe(shadows: 0.4))
         XCTAssertEqual(screen.slider(.shadows), 40)
-        XCTAssertEqual(screen.adjustment, .contrast)
         screen.reset(.shadows)
         XCTAssertEqual(screen.current, .identity)
         screen.undo()
@@ -219,12 +219,20 @@ final class PhotoEditModeTests: XCTestCase {
         XCTAssertEqual(PhotoFilmShelf.shelf(for: nil, own: []), .recommended)
     }
 
+    /// 見本は開いている組から先に、同じ見本は1回だけ描く。途中で組を替えたら、そこから先に
     func testOpenShelfIsDrawnFirstAndEachThumbOnce() throws {
         var films = OwnPhotoFilms()
         let film = try XCTUnwrap(films.add(PhotoLook(tint: 0.2)))
-        let mono = PhotoFilmShelf.group("mono")
-        let order = PhotoFilmShelf.drawingOrder(opening: mono, own: films.films)
-        XCTAssertEqual(Array(order.prefix(mono.items(own: []).count)), mono.items(own: []))
+        let mono = PhotoFilmShelf.group("mono"), sea = PhotoFilmShelf.group("sea")
+        var order: [PhotoFilmItem] = []
+        var shelf = mono
+        while let item = PhotoFilmShelf.nextToDraw(opening: shelf, own: films.films, done: Set(order.map(\.id))) {
+            order.append(item)
+            guard order.count <= 100 else { return XCTFail("終わらない") }
+            if order.count == 2 { shelf = sea }
+        }
+        XCTAssertEqual(Array(order.prefix(2)), Array(mono.items(own: []).prefix(2)))
+        XCTAssertEqual(Array(order.dropFirst(2).prefix(5)), sea.items(own: []), "替えた組を先に")
         XCTAssertEqual(Set(order.map(\.id)).count, order.count)
         XCTAssertEqual(order.count, PhotoPresets.all.count + 3, "おまかせ、なし、自分の1つ")
         XCTAssertTrue(order.contains(.own(film)))
@@ -238,5 +246,70 @@ final class PhotoEditModeTests: XCTestCase {
         XCTAssertTrue(PhotoFilmItem.noFilm.isSelected(in: .identity))
         XCTAssertEqual(PhotoFilmItem.noFilm.thumbRecipe(auto: nil), .identity)
         XCTAssertEqual(PhotoFilmItem.noFilm.identifier, "photoEdit.film.none")
+    }
+
+    /// 残した、いっぱい、書けない、同じ色がある、のどれも言葉で分かる
+    func testFilmMessages() {
+        let film = OwnPhotoFilm(id: "own-1", name: "夏の海", look: .identity)
+        for text in [PhotoEditScreen.saveFilmMessage(.saved(film)), PhotoEditScreen.sameFilmMessage(film.name)] {
+            XCTAssertTrue(text.contains("「夏の海」"), text)
+        }
+        XCTAssertTrue(PhotoEditScreen.saveFilmMessage(.full).contains("\(OwnPhotoFilms.limit)個"))
+        XCTAssertNotEqual(PhotoEditScreen.saveFilmMessage(.failed), PhotoEditScreen.saveFilmMessage(.full))
+    }
+
+    /// 「かんたん」の4つは名前も印も重ならない
+    func testSimpleSlidersAreDistinct() {
+        let simple = PhotoEditScreen.Adjustment.simple
+        XCTAssertEqual(simple.count, 4)
+        XCTAssertEqual(Set(simple.map(\.simpleLabel)).count, 4)
+        XCTAssertEqual(Set(simple.map(\.simpleSymbol)).count, 4)
+        XCTAssertTrue(simple.contains(PhotoEditScreen().simpleAdjustment), "開いたときに選んである")
+    }
+
+    // MARK: - つまみの動かし方（`PhotoEditSliderDrag`）
+
+    /// 速い指には1対1で付き、遅い指には細かく動く。端で止まる
+    func testSliderDragFollowsTheFinger() {
+        var fast = PhotoEditSliderDrag(value: 10, range: -100...100)
+        XCTAssertEqual(fast.value, 10)
+        fast.move(dx: 30, speed: 400, width: 200)
+        XCTAssertEqual(fast.value, 40, "200pt で幅いっぱい")
+        fast.move(dx: 900, speed: 400, width: 200)
+        XCTAssertEqual(fast.value, 100)
+        fast.move(dx: -10, speed: -400, width: 200)
+        XCTAssertEqual(fast.value, 90, "端の先に余分をためない")
+        var slow = PhotoEditSliderDrag(value: 0, range: -100...100)
+        slow.move(dx: 30, speed: 5, width: 200)
+        XCTAssertLessThan(slow.value, 15)
+        XCTAssertGreaterThan(slow.value, 5)
+        slow.move(dx: 10, speed: 5, width: 0)
+        slow.move(dx: .nan, speed: 5, width: 200)
+        XCTAssertGreaterThan(slow.value, 5, "幅が測れていない間は動かさない")
+    }
+
+    /// 狭い画面（つまみの幅 120pt）でも、ゆっくり動かせば全部の数で止まれる
+    func testEveryValueIsReachableSlowly() {
+        var drag = PhotoEditSliderDrag(value: -100, range: -100...100)
+        var seen: Set<Double> = [drag.value]
+        for _ in 0..<2_000 {
+            drag.move(dx: 0.5, speed: 15, width: 120)
+            seen.insert(drag.value)
+        }
+        XCTAssertEqual(seen, Set((-100...100).map(Double.init)))
+        var tilt = PhotoEditSliderDrag(value: 0, range: PhotoGeometry.straightenRange, step: 0.1)
+        tilt.move(dx: 1, speed: 15, width: 120)
+        XCTAssertGreaterThan(tilt.value, 0, "傾きは 0.1 度ずつ")
+        XCTAssertLessThan(tilt.value, 0.5)
+    }
+
+    func testZeroTickAndAccessibilityStep() {
+        XCTAssertTrue(PhotoEditSliderDrag.meetsZero(from: -1, to: 0))
+        XCTAssertTrue(PhotoEditSliderDrag.meetsZero(from: -3, to: 4), "速く通り過ぎても")
+        XCTAssertFalse(PhotoEditSliderDrag.meetsZero(from: 0, to: 1), "0 から離れるとき")
+        XCTAssertFalse(PhotoEditSliderDrag.meetsZero(from: 3, to: 4))
+        XCTAssertEqual(PhotoEditSliderDrag.accessibilityStep(range: -100...100, step: 1), 5)
+        XCTAssertEqual(PhotoEditSliderDrag.accessibilityStep(range: 0...100, step: 1), 3)
+        XCTAssertEqual(PhotoEditSliderDrag.accessibilityStep(range: 0...1, step: 1), 1)
     }
 }

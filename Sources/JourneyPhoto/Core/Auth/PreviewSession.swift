@@ -423,6 +423,20 @@ enum PreviewSession {
         #endif
     }
 
+    /// UI テストで写真の編集画面を狭い幅で出す（Debug のみ・2026-12-29）。`-JPPreviewPhotoEditWidth 320`。
+    /// 320pt の画面を持つ模擬機が無いので、いちばん狭い幅で切れないかをこれで撮る。Release では必ず `nil`
+    static let photoEditWidthKey = "JPPreviewPhotoEditWidth"
+
+    static var photoEditWidth: CGFloat? {
+        #if DEBUG
+        guard userId != nil else { return nil }
+        let width = UserDefaults.standard.double(forKey: photoEditWidthKey)
+        return width > 0 ? CGFloat(width) : nil
+        #else
+        return nil
+        #endif
+    }
+
     /// UI テストでサポーターの印を持たせる（Debug のみ・2026-10-18）。`-JPPreviewSupporter 7`（番号）。
     ///
     /// 見本の利用者の公開プロフィールは `pro: true` だが `supporter` の欄が無く、トランクの内ポケットの会員証

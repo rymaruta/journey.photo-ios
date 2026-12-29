@@ -19,7 +19,7 @@ final class EditPostDeviceFixesTests: XCTestCase {
         XCTAssertNil(steps.sized(box: CGSize(width: 400, height: 600), scale: 3), "2度目の大きさで読み直さない")
     }
 
-    /// 写真が出てから見本を描く。見本の順は「なし」→ プリセット
+    /// 写真が出てから見本を描く（順は `PhotoFilmShelf.nextToDraw`）
     func testPhotoComesBeforeThumbs() {
         var steps = PhotoEditLoadSteps()
         _ = steps.sized(box: CGSize(width: 390, height: 500), scale: 2)
@@ -29,8 +29,10 @@ final class EditPostDeviceFixesTests: XCTestCase {
         XCTAssertTrue(steps.acceptsThumb(run: run))
         steps.thumbsDrawn(run: run)
         XCTAssertEqual(steps.phase, .done)
-        XCTAssertEqual(PhotoEditLoadSteps.thumbOrder.first, PhotoEditPreview.noneKey)
-        XCTAssertEqual(PhotoEditLoadSteps.thumbOrder.count, PhotoPresets.all.count + 1)
+        // 描き終えたあとに自分のフィルムを残したら、もう一度だけ描き始める
+        XCTAssertTrue(steps.moreThumbs())
+        XCTAssertTrue(steps.acceptsThumb(run: run))
+        XCTAssertFalse(steps.moreThumbs(), "描いている途中は今の回が続けて描く")
     }
 
     func testPhotoFailureStopsThumbs() {
@@ -112,9 +114,7 @@ final class EditPostDeviceFixesTests: XCTestCase {
     /// 長押しの間は元の写真（届いていなければスピナー）
     func testComparingShowsTheOriginal() {
         var screen = PhotoEditScreen(original: PhotoRecipe(exposure: 0.4))
-        let t0 = Date(timeIntervalSince1970: 0)
-        screen.press(.began(at: t0))
-        screen.press(.tick(now: t0.addingTimeInterval(1)))
+        screen.press(.hold)
         XCTAssertEqual(screen.photoShown(hasEdited: true, hasBefore: true, hasPlaceholder: true, failed: false),
                        .before)
         XCTAssertEqual(screen.photoShown(hasEdited: true, hasBefore: false, hasPlaceholder: true, failed: false),

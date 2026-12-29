@@ -161,13 +161,11 @@ final class ErgonomicsFollowupTests: XCTestCase {
         XCTAssertFalse(detail.contains(".dynamicTypeSize(...DynamicTypeSize.xxxLarge)"), "撮影情報の升に上限が戻っている")
         XCTAssertTrue(detail.contains("PhotoMetaLine.settingsRows(count: cells.count, accessibilitySize: accessibility)"))
 
-        let edit = try AppSources.text("Sources/JourneyPhoto/Features/Upload/PhotoEditView.swift")
-        // 画面まるごとの上限（本文の VStack の後ろ）に戻っていない
-        XCTAssertFalse(edit.contains(".padding(.top, 10)\n        }\n        .dynamicTypeSize(...Self.typeLimit)"),
-                       "写真の編集の画面まるごとに上限が戻っている")
-        // 上限を外した数の欄は、字が伸びたら幅も伸びる
-        XCTAssertFalse(edit.contains(".frame(width: 34, alignment: .trailing)"))
-        XCTAssertFalse(edit.contains(".frame(width: 44, alignment: .trailing)"))
+        // 写真の編集のつまみの行（強さ、明るさ、傾き など全部）には上限を付けない。いちばん大きい文字では名前と値を上の段に置く
+        let row = try AppSources.text("Sources/JourneyPhoto/Features/Upload/PhotoEditSliderRow.swift")
+        XCTAssertFalse(row.contains(".dynamicTypeSize(..."), "つまみの行に上限が戻っている")
+        XCTAssertTrue(row.contains("if typeSize.isAccessibilitySize {"))
+        XCTAssertFalse(row.contains(".frame(width: Self.valueWidth"), "数の欄は、字が伸びたら幅も伸びる")
     }
 
     /// 上限を残した所の押せる字は、長押しで大きく見せる（Large Content Viewer）
@@ -175,8 +173,10 @@ final class ErgonomicsFollowupTests: XCTestCase {
         let lcv = ".accessibilityShowsLargeContentViewer()"
         let checks: [(String, Int)] = [
             ("Features/Stories/StoryViewerView.swift", 3),   // 名前・送りました・写真を見る（読み直すは `RetryButton`）
-            ("Features/Upload/PhotoEditView.swift", 5),      // キャンセル・写真に保存・完了・元の写真・フィルム
-            ("Features/Upload/PhotoEditPanels.swift", 3),    // 項目・切り抜きの比率・切り抜きの操作
+            ("Features/Upload/PhotoEditView.swift", 3),      // キャンセル・写真に保存・完了
+            ("Features/Upload/PhotoEditMiddleRow.swift", 3), // 取り消す・元の写真・かんたんとくわしく
+            ("Features/Upload/PhotoEditFilmPanel.swift", 1), // フィルム
+            ("Features/Upload/PhotoEditPanels.swift", 5),    // かんたんの4つ・板を閉じる・板と組の札・切り抜きの比率・切り抜きの操作
             ("Features/Stories/StoriesRow.swift", 1),        // 輪の名前
         ]
         for (file, count) in checks {

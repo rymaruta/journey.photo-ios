@@ -3,14 +3,12 @@ import Foundation
 /// 写真の編集画面の状態（**純**。画面・Core Image に触らない）。
 ///
 /// 履歴は `PhotoEditHistory`（#138 のエンジン）をそのまま持ち、ここは
-/// 「どのタブ・どの項目を選んでいるか」「つまみの位置 ↔ レシピの値」「長押しで比べる」だけを足す。
-/// 画面（`PhotoEditView`）はこれを `@State` に持ち、描くレシピは `displayed`。
-///
-/// デザインは Artifact「写真の編集 — 画面の候補」の 1（owner 2026-10-02: 比べ方は長押し・
-/// プリセット名は今のまま）。
+/// 「どちらの形で、どの札、どの板を開いているか」「つまみの位置 ↔ レシピの値」「押して元の写真と比べる」だけを足す。
+/// 画面（`PhotoEditView`）はこれを `@State` に持つ。
 struct PhotoEditScreen: Equatable {
 
-    // 札（`Tab`）・印（`Item`）・つまみの項目（`Adjustment`）は `PhotoEditTools.swift`
+    // くわしくの札（`Tab`）、行（`Item`）、つまみの項目（`Adjustment`）、専用の板（`Board`）は `PhotoEditTools.swift`、
+    // かんたんの札（`SimpleTab`）は `PhotoEditMode.swift`
 
     static let adjustmentSliderRange: ClosedRange<Double> = -100...100
     static let strengthSliderRange: ClosedRange<Double> = 0...100
@@ -18,9 +16,15 @@ struct PhotoEditScreen: Equatable {
     private(set) var history: PhotoEditHistory
     /// 画面の形（「かんたん」「くわしく」）。変えるのは `switchMode`
     private(set) var mode: PhotoEditMode
-    var tab: Tab = .film
-    /// 札ごとに選んでいる印（札を行き来しても選んだ印を覚えておく）
-    private var chosen: [Tab: Item] = [:]
+    /// 開いている札。替えたら専用の板は閉じる
+    var tab: Tab = .film {
+        didSet { if tab != oldValue { board = nil } }
+    }
+    /// 開いている専用の板（nil なら行の列）。道具の段の中で行の列の代わりに開き、左上の「‹」で戻る
+    /// （デザインの頁28 案1・2026-12-16）。どちらも同じ高さ（`PhotoEditView.panelHeight`）なので、写真の大きさは変わらない
+    private(set) var board: Board?
+    /// 「かんたん」の「明るさと色」で選んでいるつまみ
+    var simpleAdjustment: Adjustment = .exposure
     /// トーンカーブで動かしている線（明るさ・赤・緑・青）
     var curveChannel: PhotoCurves.Channel = .master
     /// 色ごとの調整で選んでいる色
@@ -35,7 +39,7 @@ struct PhotoEditScreen: Equatable {
         self.mode = mode
     }
 
-    /// 今見せているレシピ。長押しの間は**元の写真（無編集）**（`press` の注記）
+    /// 今見せているレシピ。比べている間は**元の写真（無編集）**（`press` の注記）
     var displayed: PhotoRecipe { showsBeforeLabel ? .identity : history.current }
     /// 編集中のレシピ（つまみの途中を含む）
     var current: PhotoRecipe { history.current }
@@ -48,6 +52,7 @@ struct PhotoEditScreen: Equatable {
         guard next != mode else { return }
         mode = next
         tab = simpleTab.tab
+        board = nil
     }
 
     /// 「かんたん」で開いている札
@@ -137,43 +142,19 @@ struct PhotoEditScreen: Equatable {
         history.preview(next)
     }
 
-    // MARK: - 札の中の印
+    // MARK: - 専用の板
 
-    /// 今の札で選んでいる印（印の列が無い札は nil）
-    var item: Item? {
-        get { chosen[tab] ?? tab.items.first }
-        set { if let newValue, tab.items.contains(newValue) { chosen[tab] = newValue } }
+    /// 板を開く。今の札に無い板と、「かんたん」では開かない
+    mutating func open(_ next: Board) {
+        guard mode == .detailed, tab.items.contains(.board(next)) else { return }
+        board = next
     }
 
-    /// 今の札で選んでいるつまみの項目（トーンカーブ・色ごとを選んでいれば nil）。
-    /// 入れると、その項目の札へ移って選ぶ
-    var adjustment: Adjustment? {
-        get {
-            if case .adjustment(let a)? = item { return a }
-            return nil
-        }
-        set {
-            guard let newValue else { return }
-            tab = newValue.tab
-            chosen[tab] = .adjustment(newValue)
-        }
-    }
-
-    /// 道具の段に専用の板（トーンカーブ・色ごとの調整）を開いているか。開いている間は印の列を隠し、
-    /// 板の左上の「‹」で列に戻る（デザインの頁28 案1・2026-12-16 ひゃんさん「4つとも作る」）。
-    /// どの札も道具の段の高さ（`PhotoEditView.panelHeight`）に収め、札や項目を替えても写真の大きさを変えない
-    /// 「かんたん」には板が無い
-    var showsToolBoard: Bool { mode == .detailed && (item == .curve || item == .mixer) }
-
-    /// 専用の板を閉じて、印の列に戻る。選ぶのは札の最初の項目（板の模型と同じ）
-    mutating func closeToolBoard() {
-        guard showsToolBoard, let first = tab.items.first else { return }
-        item = first
-    }
+    mutating func closeBoard() { board = nil }
 
     // MARK: - つまみ1本の項目
 
-    /// 項目 `adjustment` のつまみの位置（縦に並べた行は、項目を選ばずにそのまま動かす）
+    /// 項目 `adjustment` のつまみの位置
     func slider(_ adjustment: Adjustment) -> Double { adjustment.sliderValue(in: current).rounded() }
 
     /// 動かしている途中（手は増やさない。離したら `endDrag`）
@@ -187,18 +168,6 @@ struct PhotoEditScreen: Equatable {
         guard adjustment.isChanged(in: current) else { return }
         endActionCompare()
         history.apply(adjustment.setting(0, in: current))
-    }
-
-    // 選んでいる1つの項目（`adjustment`）を動かす形
-
-    var adjustmentSlider: Double { adjustment.map { slider($0) } ?? 0 }
-
-    mutating func dragAdjustment(_ value: Double) {
-        if let adjustment { drag(adjustment, slider: value) }
-    }
-
-    mutating func resetAdjustment() {
-        if let adjustment { reset(adjustment) }
     }
 
     /// 指を離した。動かした分を1手にする
@@ -403,6 +372,26 @@ struct PhotoEditScreen: Equatable {
         }
     }
 
+    // MARK: - 自分のフィルムの言葉
+
+    static var saveFilmLabel: String { L("今の色を残す", "Save look") }
+
+    static func saveFilmMessage(_ outcome: OwnFilmStore.SaveOutcome) -> String {
+        switch outcome {
+        case .saved(let film): return L("今の色を「\(film.name)」として残しました", "Saved this look as “\(film.name)”")
+        case .full: return L("残せるのは\(OwnPhotoFilms.limit)個までです。使わないフィルムを長押しして削除してください",
+                             "You can keep up to \(OwnPhotoFilms.limit) films. Touch and hold one you don't use to delete it.")
+        case .failed: return L("残せませんでした。もう一度お試しください", "Couldn't save the look. Please try again.")
+        }
+    }
+
+    /// 同じ色がもうあったとき（増やさない）
+    static func sameFilmMessage(_ name: String) -> String {
+        L("この色は「\(name)」に残してあります", "This look is already saved as “\(name)”")
+    }
+
+    static var filmChangeFailed: String { L("変えられませんでした。もう一度お試しください", "Couldn't make the change. Please try again.") }
+
     /// 傾きの文字（+1.5° / 0° / −2.0°）。負の符号はマイナス記号
     static func degreesText(_ degrees: Double) -> String {
         let d = (PhotoRecipe.clamp(degrees, PhotoGeometry.straightenRange) * 10).rounded() / 10
@@ -434,54 +423,25 @@ struct PhotoEditScreen: Equatable {
 
     // MARK: - 長押しで編集前と比べる（owner 2026-10-02: 比べ方は長押し）
 
-    /// 長押しと認めるまでの時間（秒）
+    /// 写真を長押しと認めるまでの時間（秒）。測るのは指を受ける部品（`PhotoEditTouchCatcher`）で、
+    /// ただのタップで写真がちらつかないための待ち
     static let holdDelay: TimeInterval = 0.25
 
-    /// 指の出来事。
-    ///
-    /// - `began(at:)`: 指が触れた（触れている間に何度来ても、最初の1回だけ数える）
-    /// - `tick(now:)`: 時計（触れてから `holdDelay` たったら呼ぶ）。**触れてからの時間で決める**——
-    ///   離して触れ直したあとに前の時計が届いても、新しい指からはまだ時間がたっていないので比べない
-    /// - `ended`: 指を離した。**離すまで編集前を出し続け、離したら必ず戻す**
-    ///
-    /// **指が触れただけでは比べない**（ただのタップで写真がちらつく）。
+    /// 指の出来事。写真の長押しと、写真の下の「元の写真」で同じものを送る。**離すまで元の写真を出し続け、離したら必ず戻す**
     ///
     /// **2026-10-02 判断（owner の Before/After）: 出すのは元の写真（無編集）。** この編集を始めたときの姿
-    /// （`PhotoEditHistory.original`）ではない——帯の一言「元の写真は変わりません」と同じ「元」
+    /// （`PhotoEditHistory.original`）ではない
     enum Press: Equatable {
-        case began(at: Date)
-        case tick(now: Date)
+        case hold
         case ended
-        /// 写真の右下の「元の写真」の印に指が触れた（資料「説明なしで分かるアプリ」項目7・2026-11-12）。
-        /// **見える印なので待たずに比べる**（写真の長押しの `holdDelay` は、ただのタップでちらつかないための待ち）。
-        /// 離したら写真と同じ `.ended`
-        case holdOriginal(at: Date)
     }
 
-    /// 写真の右下の印の字（押している間だけ元の写真）
+    /// 写真の下の「元の写真」（押している間だけ元の写真）
     static var originalButtonLabel: String { L("元の写真", "Original") }
 
-    /// 指が触れた時刻（離していれば nil）
-    private(set) var pressedAt: Date?
-
     mutating func press(_ event: Press) {
-        switch event {
-        case .began(let at):
-            guard pressedAt == nil else { return }
-            pressedAt = at
-        case .tick(let now):
-            guard let pressedAt, now.timeIntervalSince(pressedAt) >= Self.holdDelay else { return }
-            history.setComparing(true)
-        case .ended:
-            pressedAt = nil
-            comparingByAction = false
-            history.setComparing(false)
-        case .holdOriginal(let at):
-            // 触れた印も立てる（写真の長押しの時計を重ねて走らせない）
-            if pressedAt == nil { pressedAt = at }
-            comparingByAction = false
-            history.setComparing(true)
-        }
+        comparingByAction = false
+        history.setComparing(event == .hold)
     }
 
     /// 「編集前」の札を出すか（長押しと認めてから、指を離すまで。読み上げの操作で切り替えた間も）
@@ -489,7 +449,7 @@ struct PhotoEditScreen: Equatable {
 
     // MARK: - 読み上げの操作で編集前と比べる（2026-10-17 判断）
 
-    // VoiceOver では長押し（距離 0 の DragGesture）が届かず、編集前を見る道が無かった。
+    // VoiceOver では長押しが届かず、編集前を見る道が無かった。
     // 写真の読み上げに操作「編集前を見る」を足し、**押すたびに切り替える**（離す合図が来ないので、
     // 押している間だけ、という形は取れない）。指の長押しの作りは変えない。
     // 切り替えたまま編集すると、写真が編集前のまま動かず「効いていない」と取り違えるので、
@@ -500,7 +460,6 @@ struct PhotoEditScreen: Equatable {
 
     /// 読み上げの操作「編集前を見る」「編集後に戻す」
     mutating func toggleCompare() {
-        pressedAt = nil
         let next = !history.isComparing
         history.setComparing(next)
         comparingByAction = next
@@ -599,9 +558,6 @@ struct PhotoEditLoadSteps: Equatable {
     /// 何回目に始めたか。描き終えた結果はこれが同じときだけ入れる
     private(set) var run = 0
 
-    /// 見本を描く順（「なし」→ プリセットの並び）
-    static var thumbOrder: [String] { [PhotoEditPreview.noneKey] + PhotoPresets.all.map(\.id) }
-
     /// 枠の大きさが来た。**読み始めてよければ**写真を読む長い辺の画素数を返す
     /// （大きさが 0・壊れた値なら nil のまま待つ。始めるのは待っている間・取り消した後だけ）
     mutating func sized(box: CGSize, scale: Double) -> Int? {
@@ -630,6 +586,14 @@ struct PhotoEditLoadSteps: Equatable {
     mutating func thumbsDrawn(run: Int) {
         guard acceptsThumb(run: run) else { return }
         phase = .done
+    }
+
+    /// 描き終えたあとに見本が増えた（自分のフィルムを残した）。描き直しを始めてよいか
+    /// （描いている途中なら、今の回が続けて描く）
+    mutating func moreThumbs() -> Bool {
+        guard phase == .done else { return false }
+        phase = .drawingThumbs
+        return true
     }
 
     /// 画面を閉じた。描き終えていなければ取り消す

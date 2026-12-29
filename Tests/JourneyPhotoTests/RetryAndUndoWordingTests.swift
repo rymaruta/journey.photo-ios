@@ -16,7 +16,7 @@ final class RetryAndUndoWordingTests: XCTestCase {
         // 実行する前に数えている間の札（まだ済んでいない）
         "CountdownUndoBar.swift": ["取り消す"],
         // 編集の1手を戻す・進める
-        "PhotoEditView.swift": ["取り消す", "やり直す"],
+        "PhotoEditMiddleRow.swift": ["取り消す", "やり直す"],
         "StoryComposerView.swift": ["取り消す", "やり直す"],
         // 送った招待リンクを使えなくする
         "AlbumsView.swift": ["取り消す"],

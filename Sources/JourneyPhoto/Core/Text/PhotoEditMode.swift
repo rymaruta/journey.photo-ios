@@ -64,4 +64,14 @@ extension PhotoEditScreen.Adjustment {
         default: return label
         }
     }
+
+    /// 「かんたん」の印（SF Symbols の名前。「くわしく」の行は字だけ）
+    var simpleSymbol: String {
+        switch self {
+        case .contrast: return "circle.lefthalf.filled"
+        case .temperature: return "thermometer.medium"
+        case .vibrance: return "drop"
+        default: return "sun.max"
+        }
+    }
 }

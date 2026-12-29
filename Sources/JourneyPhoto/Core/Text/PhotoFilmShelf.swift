@@ -24,7 +24,7 @@ enum PhotoFilmShelf: Equatable, Hashable, Identifiable {
         }
     }
 
-    /// 並び。「自分の」は、残したフィルムがあるときだけ
+    /// 並び。「自分の」は、残したフィルムがあるときと、ここで残せるとき（「くわしく」）
     static func all(hasOwn: Bool) -> [PhotoFilmShelf] {
         [.recommended] + PhotoPresets.groups.map { .group($0.id) } + (hasOwn ? [.own] : [])
     }
@@ -49,10 +49,13 @@ enum PhotoFilmShelf: Equatable, Hashable, Identifiable {
         }
     }
 
-    /// 見本を描く順。**開いている組から先に**、残りは後（同じ見本は1回だけ）
-    static func drawingOrder(opening shelf: PhotoFilmShelf, own: [OwnPhotoFilm]) -> [PhotoFilmItem] {
-        var seen = Set<String>()
-        return ([shelf] + all(hasOwn: !own.isEmpty)).flatMap { $0.items(own: own) }.filter { seen.insert($0.id).inserted }
+    /// 次に描く見本。**開いている組から先に**、残りは後。`done` はもう描いた（か描けなかった）見本の id。
+    /// 1枚ごとに聞くので、描いている途中で組を替えたり、自分のフィルムを残したりしても、そこから先に描く
+    static func nextToDraw(opening shelf: PhotoFilmShelf, own: [OwnPhotoFilm], done: Set<String>) -> PhotoFilmItem? {
+        for next in [shelf] + all(hasOwn: true) {
+            if let item = next.items(own: own).first(where: { !done.contains($0.id) }) { return item }
+        }
+        return nil
     }
 }
 
