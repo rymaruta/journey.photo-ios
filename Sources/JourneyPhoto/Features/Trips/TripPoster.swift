@@ -76,6 +76,14 @@ final class TripPoster: ObservableObject {
         model?.stopLoading()
     }
 
+    /// もう投稿の途中か下書きにある写真（`held`・`TripDraftShelf.heldShotIds`）を選んでいたら知らせて返す（呼ぶ側が外す）。
+    /// 札が下りる前に開いていた見直しや「1年前」から来ても、同じ写真を二度上げない
+    func alreadyHeld(_ plan: TripPostPlan, held: Set<String>) -> Set<String> {
+        let taken = held.intersection(plan.shotIds)
+        if !taken.isEmpty { message = TripAlbumDraft.heldLine(taken.count) }
+        return taken
+    }
+
     func clearMessage() {
         if message != nil { message = nil }
     }

@@ -328,16 +328,57 @@ final class AfterTripTests: XCTestCase {
         // 今日の写真: ほかに撮っていれば家の近くは選ばない。家の近くしか無い日は、今までどおり選ぶ
         let mixed = [LibraryShot(id: "a", date: at(28, 9), lat: 35.3, lng: 139.5), LibraryShot(id: "b", date: at(28, 19), lat: 35.681, lng: 139.761)]
         let today = try XCTUnwrap(TodayDraft.trip(shots: mixed, posted: [], home: homeSpot, now: at(28, 20), timeZone: tokyo))
-        XCTAssertEqual(DevelopTrips.frames(of: today), ["a"])
+        XCTAssertEqual(DevelopTrips.frames(of: today), ["a", "b"], "ほかの写真が一冊に足りないのに、家の近くの写真を外した")
+        let more = mixed + [LibraryShot(id: "a2", date: at(28, 10), lat: 35.3, lng: 139.5)]
+        let out = try XCTUnwrap(TodayDraft.trip(shots: more, posted: [], home: homeSpot, now: at(28, 20), timeZone: tokyo))
+        XCTAssertEqual(DevelopTrips.frames(of: out), ["a", "a2"])
         let dinner = [LibraryShot(id: "c", date: at(28, 18), lat: 35.681, lng: 139.761), mixed[1]]
         let athome = try XCTUnwrap(TodayDraft.trip(shots: dinner, posted: [], home: homeSpot, now: at(28, 20), timeZone: tokyo))
         XCTAssertEqual(DevelopTrips.frames(of: athome), ["c", "b"])
         XCTAssertEqual(try self.board(athome).withoutLocation, ["b", "c"])
+        XCTAssertTrue(try self.board(athome).hidesTowns)
+    }
+
+    /// 地元で遊ぶ日: 遠くの写真が1枚あるだけで、その1枚に減らさない。似た写真の束があっても同じ
+    func testOneFarPhotoDoesNotDropTheRest() throws {
+        let homeSpot = Photo.Coords(lat: home.lat, lng: home.lng)
+        let shots = (0..<12).map { LibraryShot(id: "f\($0)", date: at(28, 9 + $0 / 6, ($0 % 6) * 9), lat: 35.689, lng: 139.76) }
+            + [LibraryShot(id: "far", date: at(28, 18), lat: 35.73, lng: 139.76)]
+        let day = try XCTUnwrap(TodayDraft.trip(shots: shots, posted: [], home: homeSpot, now: at(28, 20), timeZone: tokyo))
+        XCTAssertEqual(day.awayShots.map(\.id), ["far"])
+        XCTAssertEqual(DevelopTrips.frames(of: day).count, 10)
+        let plan = try XCTUnwrap(TripHomecoming.trip(planId: "p", start: "2026-12-28", end: "2026-12-28", shots: shots, posted: [],
+                                                     home: homeSpot, timeZone: tokyo))
+        XCTAssertEqual(DevelopTrips.frames(of: plan).count, 10)
+        let stacks = [SimilarShots.Stack(ids: ["f0", "f1"], best: "f1")]
+            + shots.dropFirst(2).map { SimilarShots.Stack(ids: [$0.id], best: $0.id) }
+        XCTAssertEqual(TripReviewBoard.picks(plan, stacks: stacks).count, 10)
+    }
+
+    /// 家から歩ける観光スポットの束に入った写真にも、撮った位置を付けない（名前と観光スポットの位置だけ）
+    func testASpotNearHomeDoesNotCarryTheHomePosition() throws {
+        let homeSpot = Photo.Coords(lat: home.lat, lng: home.lng)
+        let shrine = try AskSamples.spot("shrine", name: "近所の神社", prefecture: "東京都", city: "千代田区", lat: 35.684, lng: 139.76)
+        let shots = (0..<3).map { LibraryShot(id: "h\($0)", date: at(28, 9 + $0), lat: home.lat, lng: home.lng) }
+        let day = try XCTUnwrap(TodayDraft.trip(shots: shots, posted: [], home: homeSpot, now: at(28, 20), timeZone: tokyo))
+        var board = TripReviewBoard(trip: day)
+        let places = TripAlbumDraft.places(day, spots: [shrine])
+        board.placesArrived(places, lost: [])
+        board.readingArrived(nil)
+        XCTAssertEqual(board.places(attachesLocation: true)["h0"]?.name, "近所の神社")
+        XCTAssertEqual(board.withoutLocation, ["h0", "h1", "h2"])
+        XCTAssertFalse(board.hidesTowns, "撮影地が付く写真に、付けないと断った")
+
+        let plan = TripPostPlan(trip: day, shotIds: ["h0"], places: board.places(attachesLocation: true), withoutLocation: board.withoutLocation)
+        let made = ImagePreparer.Prepared(data: Data(), fileName: "a.jpg", contentType: "image/jpeg", exif: nil, coords: homeSpot, takenOn: nil)
+        var photo = PendingPhoto(prepared: plan.settled(made, id: "h0"))
+        photo.take(try XCTUnwrap(plan.places["h0"]))
+        XCTAssertEqual(photo.coordsToSend(spots: [shrine]), shrine.coords, "自宅の位置を送った")
     }
 
     /// 家は、枚数ではなく写真のある日の数で推す。旅先で何百枚撮っても、旅先を家にしない
     func testHomeIsWhereMostDaysAre() throws {
-        let days = (10..<16).map { LibraryShot(id: "h\($0)", date: at($0, 20), lat: 35.68, lng: 139.76) }
+        let days = (10..<24).map { LibraryShot(id: "h\($0)", date: at($0, 20), lat: 35.68, lng: 139.76) }
         let trip = (0..<300).map { LibraryShot(id: "t\($0)", date: at(26 + $0 / 150, 9).addingTimeInterval(Double($0) * 60), lat: 38.13, lng: 140.44) }
         let found = try XCTUnwrap(LibraryTrips.home(of: days + trip, timeZone: tokyo))
         XCTAssertEqual(found.center.lat, 35.68, accuracy: 0.01)
@@ -351,6 +392,13 @@ final class AfterTripTests: XCTestCase {
         XCTAssertEqual(LibraryTrips.find(few.dropLast() + trip + [back], timeZone: tokyo).first?.hasPhotoBackHome, false)
         XCTAssertEqual(LibraryTrips.find(days + trip + [back], timeZone: tokyo).first?.hasPhotoBackHome, true)
         XCTAssertNil(LibraryTrips.home(of: []))
+
+        // 新しい端末: 家で2日、旅先で4日。旅先の方が日が多くても、確かな家とは見ない
+        let there = (20..<24).map { LibraryShot(id: "w\($0)", date: at($0, 12), lat: 38.13, lng: 140.44) }
+        let new = Array(days.prefix(2)) + there
+        XCTAssertEqual(LibraryTrips.home(of: new, timeZone: tokyo)?.isSure, false, "旅先を、確かな家にした")
+        // 離れた所で撮っていない人の家は、日が少なくても確か
+        XCTAssertEqual(LibraryTrips.home(of: Array(days.prefix(2)), timeZone: tokyo)?.isSure, true)
     }
 
     /// ホームの旅の札の2行目は、選んである枚数

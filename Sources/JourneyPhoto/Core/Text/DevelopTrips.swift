@@ -4,7 +4,7 @@ import Foundation
 /// 場所ごとの見直し `TripAlbumDraft` に替えた）。ここに残るのは、どの旅を札に出すかと、端末の控え。
 ///
 /// **端末の中だけで済む。** 旅は端末の写真の一冊（`DeviceTripShelfStore`・サーバーに送らない）から探し、
-/// 「この旅は出さない」「投稿した」も端末にだけ残す（`DevelopProgressStore`）。外へ出るのは最後の投稿だけ。
+/// 「ホームには出さない」「投稿した」も端末にだけ残す（`DevelopProgressStore`）。外へ出るのは最後の投稿だけ。
 /// 識別子（`home.develop`・`DevelopTrips`・控えの鍵）は前のまま
 enum DevelopTrips {
 
@@ -21,7 +21,7 @@ enum DevelopTrips {
     /// - `books`: 端末の写真の一冊の棚（`DeviceTripShelfStore.books`——**投稿した日がある旅はもう落ちている**）
     /// - 終わった: もう帰っている（`isBackHome`・2026-12-28）。旅の最中の札にしない
     /// - 終わってから `freshDays` 日以内
-    /// - 札を閉じた旅（「この旅は出さない」・投稿した）は出さない（`closed`）
+    /// - 札を閉じた旅（×・投稿した）は出さない（`closed`）
     /// - 端末が選ぶコマが2枚に届かない旅は出さない（一冊は2枚から・`LibraryTrips.canAddToTrips`）
     static func candidate(books: [LibraryTrip], now: Date, closed: Set<String>,
                           timeZone: TimeZone = .current) -> LibraryTrip? {
@@ -124,13 +124,21 @@ enum DevelopTrips {
 
     /// 初めから選んでおく写真（旅の並び＝日時順の id）。**今の自動の選び方**（日ごとにばらける・`LibraryTrips.spreadPick`）
     /// 今日撮った写真の一冊は `TodayDraft.frames`（位置の付いた写真から。1枚も無い日だけ全部から・2026-12-22）
-    /// 日だけで決めた一冊（グループに持ち寄る写真・旅行プラン）も、旅先と見てよい写真が1枚も無ければ全部から選ぶ（2026-12-22。
+    /// 日だけで決めた一冊（グループに持ち寄る写真・旅行プラン）も、旅先と見てよい写真が一冊に足りなければ `TodayDraft` と同じ選び方（2026-12-22。
     /// カメラの位置情報を切っている人は、見直しの画面が「0枚」から始まっていた）
     static func frames(of trip: LibraryTrip, limit: Int = frameLimit) -> [String] {
-        let byDays = GroupPhotoShare.isGroup(trip) || TripHomecoming.isPlan(trip)
-        if TodayDraft.isToday(trip) || (byDays && trip.awayShots.isEmpty) { return TodayDraft.frames(of: trip, limit: limit) }
+        if TodayDraft.isToday(trip) || (isByDays(trip) && trip.awayShots.count < TripBook.minPhotos) {
+            return TodayDraft.frames(of: trip, limit: limit)
+        }
         return LibraryTrips.spreadPick(trip, limit: limit)
     }
+
+    /// はじめに選んでよい写真（`frames` が選ぶ元）。似た写真の束の上に置く1枚も、ここから選ぶ
+    static func preferred(of trip: LibraryTrip) -> [LibraryShot] {
+        TodayDraft.isToday(trip) || isByDays(trip) ? TodayDraft.preferred(of: trip) : trip.awayShots
+    }
+
+    private static func isByDays(_ trip: LibraryTrip) -> Bool { GroupPhotoShare.isGroup(trip) || TripHomecoming.isPlan(trip) }
 
     /// 旅の下書き・1年前から来た投稿・「旅の写真から」の投稿を**公開で始めるか**。
     /// **2026-12-21 owner「おすすめで」: 公開で始める**（#1011 の調べ）。前は「owner の判断が出るまで」非公開で始めていて、
@@ -162,7 +170,7 @@ enum DevelopTrips {
 /// 旅の下書きの札の控え（端末の中だけ・サーバーに送らない）。
 /// 前の払う画面の控え（払った向き・表紙）も同じ鍵に入っているが、読むときは捨てる（使う欄だけ読む）
 struct DevelopProgress: Codable, Equatable {
-    /// 札を閉じた（「この旅は出さない」）。**二度と出さない**
+    /// ホームの札を閉じた（×）。**ホームには二度と出さない**。投稿の入口の「旅の下書き」には残る（うっかり押しても戻せる・2026-12-29）
     var closed = false
     /// 最後に触った時刻（古い控えを消す）
     var updatedAt: Date
@@ -240,7 +248,7 @@ final class DevelopProgressStore {
         save(current, trip: trip.id, for: userId, now: now)
     }
 
-    /// 札を閉じる（「この旅は出さない」）
+    /// ホームの札を閉じる（×）
     func close(_ tripId: String, for userId: String?, now: Date = Date()) {
         var current = progress(tripId, for: userId) ?? DevelopProgress(updatedAt: now)
         current.closed = true
@@ -272,10 +280,5 @@ final class DevelopProgressStore {
             guard let start = entry.postedStart, let end = entry.postedEnd, start <= end else { return nil }
             return start...end
         }
-    }
-
-    /// もう出さない旅だけ（閉じた旅）。投稿の入口の「旅の下書き」が使う（載せた旅の残りは、ここから開ける）
-    func closed(for userId: String?) -> Set<String> {
-        Set(all(for: userId).filter(\.value.closed).map(\.key))
     }
 }

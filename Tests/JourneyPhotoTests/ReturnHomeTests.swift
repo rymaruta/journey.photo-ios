@@ -103,7 +103,6 @@ final class ReturnHomeTests: XCTestCase {
         XCTAssertTrue(store.hidden(for: "me", books: [first]).isEmpty)
         store.markPosted(first, for: "me")
         XCTAssertEqual(store.hidden(for: "me", books: [first]), [first.id])
-        XCTAssertTrue(store.closed(for: "me").isEmpty, "残りの写真を載せる入口まで閉じた")
         let longer = trip(lastHour: 15)
         XCTAssertEqual(longer.id, first.id)
         XCTAssertTrue(store.hidden(for: "me", books: [longer]).isEmpty, "旅が続いたのに札が戻らない")

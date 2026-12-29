@@ -103,7 +103,7 @@ struct TripReviewBoard: Equatable {
     }
 
     private mutating func layOut() {
-        let preferred = Set((TodayDraft.isToday(trip) ? TodayDraft.preferred(of: trip) : trip.awayShots).map(\.id))
+        let preferred = Set(DevelopTrips.preferred(of: trip).map(\.id))
         func stacks(_ ids: [String]) -> [Stack] { SimilarShots.stacks(ids, reading: reading, preferred: preferred) }
         let places = places ?? []
         let unplaced = Set(lostGroups.flatMap(\.shotIds))
@@ -128,9 +128,12 @@ struct TripReviewBoard: Equatable {
             return DevelopTrips.frames(of: part, limit: limit)
         }
         let tops = Set(stacks.map(\.best))
-        var picked = Set(frames({ tops.contains($0.id) }, limit: min(DevelopTrips.frameLimit, TripAlbumDraft.maxSelection)))
-        if picked.count < TripBook.minPhotos {
-            picked.formUnion(frames({ [picked] in !picked.contains($0.id) }, limit: TripBook.minPhotos - picked.count))
+        // 選んでよい写真は、束の上の1枚だけで決め直さない（束にして枚数が減っても、家の近くの写真へ広げない）
+        let preferred = Set(DevelopTrips.preferred(of: trip).map(\.id))
+        var picked = Set(frames({ tops.contains($0.id) && preferred.contains($0.id) },
+                                limit: min(DevelopTrips.frameLimit, TripAlbumDraft.maxSelection)))
+        for pool in [preferred, Set(trip.shots.map(\.id))] where picked.count < TripBook.minPhotos {
+            picked.formUnion(frames({ [picked] in pool.contains($0.id) && !picked.contains($0.id) }, limit: TripBook.minPhotos - picked.count))
         }
         return picked
     }
@@ -221,9 +224,12 @@ struct TripReviewBoard: Equatable {
         return found
     }
 
-    /// 載せる写真のうち、位置を付けずに送るもの: 家の近くで撮って、観光スポットに当たらない写真（2026-12-29）。
-    /// 見直しの画面に町の名前は出ないので、自宅の町と位置が、気づかないまま公開の投稿に付いていた
-    var withoutLocation: Set<String> { unnamed.intersection(trip.nearHomeIds) }
+    /// 載せる写真のうち、撮った位置を付けずに送るもの: 家の近くで撮った写真（2026-12-29）。
+    /// 観光スポットに当たった写真には、その名前と観光スポットの位置だけが付く（家から歩ける観光スポットの束に、自宅の位置を入れない）
+    var withoutLocation: Set<String> { selected.intersection(trip.nearHomeIds) }
+
+    /// 載せる写真のうち、家の近くなので撮影地が付かないものがある（下の帯で断る）
+    var hidesTowns: Bool { !unnamed.isDisjoint(with: trip.nearHomeIds) }
 
     /// 載せる写真のうち、撮った町の名前が付くもの（下の帯で断る）
     var namesTowns: Bool { !unnamed.subtracting(trip.nearHomeIds).isEmpty }

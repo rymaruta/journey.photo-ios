@@ -41,7 +41,7 @@ final class DevelopTripsTests: XCTestCase {
                      "終わって8日目も札を出した（7日まで）")
     }
 
-    /// 閉じた旅（「この旅は出さない」・投稿した）は出さない
+    /// 閉じた旅（×・投稿した）は出さない
     func testClosedTripIsNotShown() {
         let t = trip()
         XCTAssertNil(DevelopTrips.candidate(books: [t], now: after(t, days: 2), closed: [t.id], timeZone: tokyo))

@@ -349,7 +349,8 @@ final class DeviceTripShelfStore: ObservableObject {
 
     /// 読んだ写真の要約（「旅の写真から」の流れに渡す・読み直さない）
     private(set) var shots: [LibraryShot] = []
-    /// 推した家のあたり（`LibraryTrips.Home.spot`）。日付だけで集める一冊が、家の近くの写真を見分ける。端末の中だけ
+    /// 推した家のあたり（`LibraryTrips.Home.spot`）。日付だけで集める一冊が、家の近くの写真を見分ける。端末の中だけ。
+    /// 家が確かでない間は nil（旅先の宿のあたりの写真を、家の近くとして外さない）
     private(set) var homeSpot: Photo.Coords?
     /// 「旅の写真から」の流れに渡す要約。**読み終えた要約があるときだけ**（`nil` ならその場で読み直す）。
     /// 2026-10-16 判断: 初めての読みの途中で渡すと、まだ読んでいない古い旅が一覧から抜けていた
@@ -672,7 +673,7 @@ final class DeviceTripShelfStore: ObservableObject {
                 source: source,
                 save: { await writer.save($0, generation: saving) },
                 progress: { [weak self] index, trips in
-                    let home = LibraryTrips.home(of: index.shots)?.spot
+                    let home = LibraryTrips.home(of: index.shots).flatMap { $0.isSure ? $0.spot : nil }
                     await self?.apply(index, trips, home: home, run: run)
                 },
                 pauseNanos: pauseNanos)

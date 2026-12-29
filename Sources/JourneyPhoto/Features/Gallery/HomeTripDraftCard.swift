@@ -91,8 +91,8 @@ struct HomeTripDraftCard: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            OfferCloseButton(label: isToday ? TodayDraft.closeLabel : L("この旅は出さない", "Don't show this trip"),
-                             hint: isToday ? TodayDraft.closeHint : "", identifier: "home.tripDraft.close",
+            OfferCloseButton(label: isToday ? TodayDraft.closeLabel : TripAlbumDraft.closeLabel,
+                             hint: isToday ? TodayDraft.closeHint : TripAlbumDraft.closeHint, identifier: "home.tripDraft.close",
                              action: onClose)
         }
     }

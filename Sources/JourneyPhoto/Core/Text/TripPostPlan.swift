@@ -31,7 +31,7 @@ struct TripPostPlan: Identifiable, Equatable {
     var shotIds: [String]
     /// 写真の id → 撮影地。無い写真は今までどおり（写真の位置から地名を引く。位置も無ければ撮影地なし）
     var places: [String: TripShotPlace] = [:]
-    /// 位置を付けずに載せる写真（家の近くで撮った、観光スポットに当たらない写真・`LibraryTrip.nearHomeIds`）
+    /// 撮った位置を付けずに載せる写真（家の近くで撮った写真・`LibraryTrip.nearHomeIds`）。`places` に入っていれば、その撮影地は付く
     var withoutLocation: Set<String> = []
     /// 旅の名前（端末の中だけで覚える・`TripBookNames`）
     var name: String = ""

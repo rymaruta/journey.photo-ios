@@ -164,6 +164,7 @@ struct TripDraftReviewView: View {
             if case .post(let onEdit, _) = mode {
                 Button {
                     let plan = plan()
+                    guard leavesOutHeld(plan) else { return }
                     dismiss()
                     onEdit(plan)
                 } label: {
@@ -197,6 +198,11 @@ struct TripDraftReviewView: View {
                 if posts, typeSize.isAccessibilitySize {
                     TripPostFields(trip: trip, form: $form, onFriends: { choosingFriends = true })
                         .padding(.horizontal, JPSpace.gutter)
+                    if let placeNote {
+                        footnoteLine(placeNote)
+                            .frame(maxWidth: .infinity)
+                            .padding(.horizontal, JPSpace.gutter)
+                    }
                 }
             }
             .padding(.bottom, 12)
@@ -275,14 +281,16 @@ struct TripDraftReviewView: View {
     /// 主ボタンの上の一言（読めなかった写真、上限、位置を載せない人への断り）。言うことが無ければ出さない
     @ViewBuilder
     private var footnote: some View {
-        if let line = footnoteText {
-            Text(line)
-                .font(JPFont.caption)
-                .foregroundStyle(poster.message == nil ? WebTheme.text3 : WebTheme.danger)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("tripDraft.footer")
-        }
+        if let line = footnoteText { footnoteLine(line) }
+    }
+
+    private func footnoteLine(_ line: String) -> some View {
+        Text(line)
+            .font(JPFont.caption)
+            .foregroundStyle(line == poster.message ? WebTheme.danger : WebTheme.text3)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("tripDraft.footer")
     }
 
     private var footnoteText: String? {
@@ -292,9 +300,15 @@ struct TripDraftReviewView: View {
             return TripAlbumDraft.footer(selected: board.selected.count, refused: board.refused, hasStacks: board.hasStacks)
         }
         if board.refused { return TripAlbumDraft.footer(selected: board.selected.count, refused: true) }
+        // とても大きな文字では、場所の一言も写真の下へ流す（帯に残すのは、読めなかった知らせと上限だけ）
+        return typeSize.isAccessibilitySize ? nil : placeNote
+    }
+
+    /// 撮影地がどう付くかの一言
+    private var placeNote: String? {
         guard form.attachesLocation else { return board.picksNamedPlaces ? TripAlbumDraft.placesOffNote : nil }
         if board.namesTowns { return TripAlbumDraft.townsNote }
-        return board.withoutLocation.isEmpty ? nil : TripAlbumDraft.nearHomeNote
+        return board.hidesTowns ? TripAlbumDraft.nearHomeNote : nil
     }
 
     private var mainButton: some View {
@@ -332,6 +346,13 @@ struct TripDraftReviewView: View {
                      groupId: form.groupId)
     }
 
+    /// もう投稿の途中か下書きにある写真を外す。1枚も無ければ true（進んでよい）
+    private func leavesOutHeld(_ plan: TripPostPlan) -> Bool {
+        let taken = poster.alreadyHeld(plan, held: TripDraftShelf.shared.heldShotIds(for: auth.userId))
+        if !taken.isEmpty { board.drop(taken) }
+        return taken.isEmpty
+    }
+
     private func press() {
         guard case .post(_, let onStarted) = mode else {
             let order = TripAlbumDraft.uploadOrder(trip, selected: board.selected)
@@ -341,6 +362,7 @@ struct TripDraftReviewView: View {
         }
         guard !poster.isWorking else { return }
         let plan = plan()
+        guard leavesOutHeld(plan) else { return }
         let userId = auth.userId
         let spots = environment.spots
         posting = Task {

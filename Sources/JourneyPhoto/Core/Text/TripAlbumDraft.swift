@@ -12,7 +12,7 @@ import Foundation
 /// - 選ぶのは一度に `maxSelection` 枚まで（今の投稿の画面が一度に扱える数）。はじめは端末が選んだコマ（`DevelopTrips.frames`。
 ///   似た写真が読めたら、束から1枚ずつ・`TripReviewBoard.picks`・2026-12-22）。
 ///   板の「39枚を載せる」は、投稿が一度に10枚までなので、この数に合わせた（2026-12-11 判断）
-/// - ホームの札の × は、もう出さない
+/// - ホームの札の × は、ホームから下ろすだけ（投稿の入口の「旅の下書き」には残る・2026-12-29）
 enum TripAlbumDraft {
 
     /// 観光スポットに写真をまとめる距離（km）
@@ -207,13 +207,19 @@ enum TripAlbumDraft {
           "Other photos get the name of the town and a rough location")
     }
     static var nearHomeNote: String {
-        L("家の近くで撮った写真には、撮影地を付けません", "Photos taken near home are posted without a place")
+        L("家の近くで撮ったそのほかの写真には、撮影地を付けません", "Other photos taken near home are posted without a place")
     }
     static var onePhotoAtATime: String { L("1枚ずつ直す", "Edit one by one") }
     /// 何枚か読めなかった。読めなかった写真は外してあるので、もう一度押せば残りを投稿できる
     static func droppedLine(_ count: Int) -> String {
         L("\(count)枚は読み込めなかったので外しました。残りの写真は投稿できます",
           "\(Plural.count(count, "photo")) couldn't be loaded and was taken out. You can post the rest")
+    }
+
+    /// 選んだ写真が、もう送っている途中か、投稿の下書きに入っている
+    static func heldLine(_ count: Int) -> String {
+        L("\(count)枚は投稿中か下書きにあるので外しました",
+          "\(Plural.count(count, "photo")) already in a post or draft, so taken out")
     }
 
     // MARK: - 札の言葉
@@ -253,6 +259,12 @@ enum TripAlbumDraft {
         let rest = named.count - limit
         if rest > 0 { chips.append(L("ほか\(rest)か所", rest == 1 ? "1 more place" : "\(rest) more places")) }
         return chips
+    }
+
+    /// ホームの札の ×。うっかり押しても、投稿の入口から載せられる
+    static var closeLabel: String { L("ホームには出さない", "Hide from Home") }
+    static var closeHint: String {
+        L("投稿の画面の「旅の下書き」には残ります", "It stays under trip drafts on the Post screen")
     }
 
     // MARK: - 選ぶ

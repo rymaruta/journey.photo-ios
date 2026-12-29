@@ -83,12 +83,11 @@ final class TripDraftShelf: ObservableObject {
         return TripBook.groupToContinue(trip, in: photos)
     }
 
-    /// いま出す旅の下書き（新しい順）
-    func drafts(for userId: String?, trips: DeviceTripShelfStore = .shared, store: DevelopProgressStore = .forHome(),
-                now: Date = Date()) -> [Draft] {
+    /// いま出す旅の下書き（新しい順）。ホームの札を × で下ろした旅も、載せた旅の残りも並ぶ（隠すのは投稿の途中の写真が入った旅だけ）
+    func drafts(for userId: String?, trips: DeviceTripShelfStore = .shared, now: Date = Date()) -> [Draft] {
         guard let userId else { return [] }
         let held = heldShotIds(for: userId)
-        func closed(_ books: [LibraryTrip]) -> Set<String> { DevelopTrips.closed(store.closed(for: userId), books: books, held: held) }
+        func closed(_ books: [LibraryTrip]) -> Set<String> { DevelopTrips.closed([], books: books, held: held) }
         let preview = DevelopPreview.trips(now: now)
         if !preview.isEmpty {
             let names = DevelopPreview.names(now: now)

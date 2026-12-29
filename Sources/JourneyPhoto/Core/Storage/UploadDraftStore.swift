@@ -526,8 +526,24 @@ final class UploadDraftStore {
     /// 1枚ずつ外した記録を古い中身で上書きしない。入れ物（このクラスの1つ）ごとではなく鍵ごとに数える——
     /// 同じ鍵を別の入れ物から触っても（`sibling`・起動の知らせ）同じ数を見る
     private static var generations: [String: Int] = [:]
-    /// 記録を書き換えた回数（どの枠でも）。旅の下書きの札が、隠す写真を読み直す合図（`TripDraftShelf.heldShotIds`・2026-12-29）
+    /// 記録に入っている旅の写真が変わった回数（どの枠でも）。`TripDraftShelf.heldShotIds` が読み直す目印
     private(set) static var changes = 0
+
+    /// 記録を `before` から `after` に書き換えた。入っている旅の写真が変わったら、旅の下書きの札に知らせる
+    /// （知らせないと、見直しから開いて下書きに残した旅が、ホームの札に残って二重に載せられた）
+    private func noteTripShots(from before: Data?, to after: Data?) {
+        guard Self.tripShotIds(in: before) != Self.tripShotIds(in: after) else { return }
+        Self.changes += 1
+        // 画面を描いている途中に片づける道（`draft(for:)`）もあるので、知らせるのは次の番
+        Task { @MainActor in TripDraftShelf.shared.noteChanged() }
+    }
+
+    /// 記録1件に入っている旅の写真の id
+    private static func tripShotIds(in data: Data?) -> Set<String> {
+        guard let data, let draft = try? JSONDecoder().decode(Draft.self, from: data), draft.trip != nil else { return [] }
+        // 上がった写真は記録から1枚ずつ外れるので、残っている写真だけを見る
+        return Set(draft.items.compactMap(\.libraryId) + (draft.unreadableAssetIds ?? []))
+    }
     /// `generations` の錠(2026-11-07)。このクラスは `@MainActor` で、`await` のあとも主スレッドで続くので
     /// 今の呼び方で競合は起きないが、辞書は静的で全部の入れ物が共有する。将来 `nonisolated` の呼び出しが
     /// 増えても壊れないよう、読み書きを錠で包む
@@ -594,8 +610,8 @@ final class UploadDraftStore {
             for name in written { try? FileManager.default.removeItem(at: fileURL(name)) }
             return false
         }
+        noteTripShots(from: defaults.data(forKey: key), to: data)
         defaults.set(data, forKey: key)
-        Self.changes += 1
         for name in previous where !names.contains(name) {
             try? FileManager.default.removeItem(at: fileURL(name))
         }
@@ -620,7 +636,7 @@ final class UploadDraftStore {
         } else {
             return
         }
-        Self.changes += 1
+        noteTripShots(from: data, to: defaults.data(forKey: key))
         for item in before where !kept.contains(item.imageFile) {
             try? FileManager.default.removeItem(at: fileURL(item.imageFile))
         }
@@ -655,8 +671,8 @@ final class UploadDraftStore {
         // 書いている途中の裏の保存（`saveInBackground`）が、消した後に記録を書き戻さないように
         _ = bump(key)
         for name in files(atKey: key) { try? FileManager.default.removeItem(at: fileURL(name)) }
+        noteTripShots(from: defaults.data(forKey: key), to: nil)
         defaults.removeObject(forKey: key)
-        Self.changes += 1
         places(for: userId)?.remove()
     }
 
@@ -665,10 +681,8 @@ final class UploadDraftStore {
         let sends = defaults.dictionaryRepresentation().keys.compactMap { Self.journalId(fromKey: $0, userId: userId) }
         let slots = entryIds(for: userId).map(Slot.entry) + sends.map(Slot.send) + [.auto]
         return slots.reduce(into: []) { ids, slot in
-            guard let key = Self.key(for: userId, slot: slot), let data = defaults.data(forKey: key),
-                  let draft = try? JSONDecoder().decode(Draft.self, from: data), draft.trip != nil else { return }
-            // 上がった写真は記録から1枚ずつ外れるので、残っている写真だけを見る
-            ids.formUnion(draft.items.compactMap(\.libraryId) + (draft.unreadableAssetIds ?? []))
+            guard let key = Self.key(for: userId, slot: slot) else { return }
+            ids.formUnion(Self.tripShotIds(in: defaults.data(forKey: key)))
         }
     }
 

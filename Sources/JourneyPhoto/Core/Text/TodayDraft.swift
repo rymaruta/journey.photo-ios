@@ -9,7 +9,7 @@ import Foundation
 ///
 /// - **端末の中だけで決める。** 送るのは最後に投稿した写真だけ（旅の下書きと同じ）
 /// - 旅の下書きが出る日は、旅の札を先に出す（`HomeTopCardView.developChoice`）
-/// - はじめに選んでおくのは、位置の付いた写真だけ（2026-12-22）。家の近くの写真は、ほかに無い日だけ（2026-12-29）。ほかのアプリから保存した画像も端末の日付は今日になり、
+/// - はじめに選んでおくのは、位置の付いた写真だけ（2026-12-22）。家の近くの写真は、ほかの写真が2枚に足りない日だけ（2026-12-29）。ほかのアプリから保存した画像も端末の日付は今日になり、
 ///   位置は付いていない。もらった写真や書類の画像を、選んだ形で公開の投稿へ送らない。位置の付いた写真が1枚も無い日
 ///   （カメラの位置情報がオフの人）は、今までどおり全部から選ぶ。どちらも画面には全部並び、押せば足せる
 /// - 載せた写真は外す（撮影日時の壁時計で突き合わせる。合わない投稿は数えないだけで、札は消さない）
@@ -50,10 +50,11 @@ enum TodayDraft {
         spread(preferred(of: trip).map(\.id), limit: limit)
     }
 
-    /// はじめに選んでよい写真。家の近くでない写真、無ければ位置の付いた写真、それも無ければ全部
+    /// はじめに選んでよい写真。家の近くでない写真、それが一冊に足りなければ位置の付いた写真、1枚も無ければ全部
+    /// （地元の祭りで30枚撮った日に、帰りの1枚だけが選ばれていた）
     static func preferred(of trip: LibraryTrip) -> [LibraryShot] {
         let away = trip.awayShots
-        guard away.isEmpty else { return away }
+        guard away.count < TripBook.minPhotos else { return away }
         let located = trip.locatedShots
         return located.isEmpty ? trip.shots : located
     }

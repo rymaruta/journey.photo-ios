@@ -418,6 +418,40 @@ final class TripPosterTests: XCTestCase {
         XCTAssertTrue(shelf.heldShotIds(for: "me", drafts: store).isEmpty, "下書きを消しても、旅が戻らない")
     }
 
+    /// 旅の写真の入った下書きを残した、消したら、ホームの札に知らせる（知らせないと、同じ旅がもう一度載せられた）
+    func testDraftsTellTheHomeCard() async throws {
+        let store = UploadDraftStore(defaults: defaults, directory: directory, slot: .entry(UUID().uuidString))
+        let model = model()
+        model.drafts = store
+        model.draftOwner = "me"
+        _ = await model.loadTrip(plan())
+        var seen = TripDraftShelf.shared.revision
+        func told() async -> Bool {
+            for _ in 0..<50 { await Task.yield() }
+            defer { seen = TripDraftShelf.shared.revision }
+            return TripDraftShelf.shared.revision > seen
+        }
+        XCTAssertTrue(model.saveDraft())
+        let saved = await told()
+        XCTAssertTrue(saved, "下書きに残した旅が、札に残る")
+        let key = try XCTUnwrap(store.draft(for: "me")?.items.first?.key)
+        store.setInFlight(true, key: key, for: "me")
+        let marked = await told()
+        XCTAssertFalse(marked, "写真が変わっていないのに、ホームを描き直した")
+        store.clear(for: "me")
+        let cleared = await told()
+        XCTAssertTrue(cleared, "下書きを消しても、札が戻らない")
+    }
+
+    /// もう投稿の途中か下書きにある写真は、見直しから送らない
+    func testHeldPhotosAreTakenOut() {
+        let poster = TripPoster()
+        XCTAssertTrue(poster.alreadyHeld(plan(), held: ["x"]).isEmpty)
+        XCTAssertNil(poster.message)
+        XCTAssertEqual(poster.alreadyHeld(plan(), held: ["k1", "x"]), ["k1"])
+        XCTAssertEqual(poster.message, TripAlbumDraft.heldLine(1))
+    }
+
     /// 家の近くの写真は、町の名前も位置も付けずに載せる
     func testPhotosNearHomeGoWithoutLocation() async {
         let model = model()
