@@ -3,7 +3,7 @@ import Foundation
 /// **旅の下書き**（案3「旅の自動下書き」・2026-12-11・板 15d と 15e）。
 ///
 /// ホームの「まだ載せていない旅」（`DevelopTrips.candidate`・端末の写真から見つけた旅）を、場所ごとに分けて見せる。
-/// 札は「京都の旅」「12月6日〜8日　42枚　5か所」と、写真4枚、多い場所の小さな札。押すと場所ごとの見直しの画面。
+/// 札は「京都の旅」「12月6日〜8日　10枚」と、選んだ写真（2026-12-28 の絵）。押すと場所ごとの見直しの画面。
 ///
 /// - **端末の中だけで済む。** 写真の日時と位置から分け、場所の名前は観光スポットの一覧（もう読んである索引）から引く。
 ///   サーバーへ送るのは、利用者が「載せる」を押して投稿の画面で送ったものだけ
@@ -12,13 +12,11 @@ import Foundation
 /// - 選ぶのは一度に `maxSelection` 枚まで（今の投稿の画面が一度に扱える数）。はじめは端末が選んだコマ（`DevelopTrips.frames`。
 ///   似た写真が読めたら、束から1枚ずつ・`TripReviewBoard.picks`・2026-12-22）。
 ///   板の「39枚を載せる」は、投稿が一度に10枚までなので、この数に合わせた（2026-12-11 判断）
-/// - 「あとで」は一度だけ畳み、`laterDays` 日後にもう一度出す。2回目の「あとで」と × は、もう出さない
+/// - ホームの札の × は、もう出さない
 enum TripAlbumDraft {
 
     /// 観光スポットに写真をまとめる距離（km）
     static let placeRadiusKm = 0.8
-    /// 「あとで」で畳む日数
-    static let laterDays = 3
     /// 一度に載せられる枚数（投稿の画面と同じ）
     static var maxSelection: Int { UploadViewModel.maxSelection }
 
@@ -186,6 +184,7 @@ enum TripAlbumDraft {
     static var guessReason: String { L("前後に撮った写真から", "From the photos taken around it") }
     static var noGuessLine: String { L("位置の記録がありません", "No location was saved") }
     static var noGuessReason: String { L("撮影地なしでも投稿できます", "You can post without a place") }
+    /// 絵は「この場所にする」だが、「この場所」は画面で使わないと決めた呼び名（`PlaceTermWordingTests`）
     static var useThisPlace: String { L("ここにする", "Use this place") }
     static var choosePlace: String { L("場所を選ぶ", "Choose a place") }
     static var otherPlace: String { L("ほかの場所", "Another place") }
@@ -201,6 +200,14 @@ enum TripAlbumDraft {
     static var placesOffNote: String {
         L("「地図に位置を載せる」がオフなので、撮影地は付けずに投稿します",
           "Places won't be added because \u{201C}Put the location on the map\u{201D} is off")
+    }
+    /// 観光スポットに当たらない写真（「そのほかの写真」）に付くものの断り。何が付くかは、この画面のほかの所に出ない
+    static var townsNote: String {
+        L("そのほかの写真には、撮った町の名前とおおよその位置が付きます",
+          "Other photos get the name of the town and a rough location")
+    }
+    static var nearHomeNote: String {
+        L("家の近くで撮った写真には、撮影地を付けません", "Photos taken near home are posted without a place")
     }
     static var onePhotoAtATime: String { L("1枚ずつ直す", "Edit one by one") }
     /// 何枚か読めなかった。読めなかった写真は外してあるので、もう一度押せば残りを投稿できる
@@ -224,7 +231,12 @@ enum TripAlbumDraft {
         return L("\(am)月\(ad)日〜\(bm)月\(bd)日", "\(monthName(am)) \(ad) to \(monthName(bm)) \(bd)")
     }
 
-    /// 「12月6日〜8日　42枚　5か所」（観光スポットに当たらなければ「か所」は言わない）
+    /// ホームの旅の札の2行目「12月26日〜28日　6枚」。**旅の全部の枚数ではなく、選んである枚数**
+    static func cardLine(_ trip: LibraryTrip, picked: Int) -> String {
+        dateRange(trip) + L("　\(picked)枚", ", " + Plural.count(picked, "photo"))
+    }
+
+    /// 今日の札の「今日　8枚　2か所」（観光スポットに当たらなければ「か所」は言わない）
     static func summary(_ trip: LibraryTrip, places: [Place]) -> String {
         var line = dateRange(trip) + L("　\(trip.shots.count)枚", trip.shots.count == 1 ? ", 1 photo" : ", \(trip.shots.count) photos")
         let named = places.filter(\.isNamed).count
@@ -329,13 +341,6 @@ enum TripAlbumDraft {
           "You can post up to \(maxSelection) at a time. Remove another photo to add this one")
     }
 
-    static var eyebrow: String { L("旅の下書きができました", "YOUR TRIP DRAFT IS READY") }
-    static var eyebrowSpoken: String { L("旅の下書きができました", "Your trip draft is ready") }
-    /// 札の眉。今日撮った写真の一冊なら「今日撮った写真」（`TodayDraft`・2026-12-21）
-    static func eyebrow(for trip: LibraryTrip) -> String { TodayDraft.isToday(trip) ? TodayDraft.eyebrow : eyebrow }
-    static func eyebrowSpoken(for trip: LibraryTrip) -> String {
-        TodayDraft.isToday(trip) ? TodayDraft.eyebrowSpoken : eyebrowSpoken
-    }
     static var footnote: String { L("写真の日付と場所から、この iPhone の中でまとめました", "Put together on this iPhone from your photos' dates and places") }
 
     private static func monthName(_ month: Int) -> String {

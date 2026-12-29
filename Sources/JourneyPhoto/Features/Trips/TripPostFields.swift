@@ -20,7 +20,7 @@ struct TripPostFields: View {
                 .accessibilityIdentifier("tripDraft.word")
                 .padding(.vertical, 4)
                 .jpFieldBox()
-            PostVisibilityRow(published: form.published, audience: form.audience) { choice in
+            PostVisibilityRow(published: form.published, audience: form.audience, title: L("見える人", "Who can see it")) { choice in
                 form.published = choice.published
                 if let audience = choice.audience { form.audience = audience }
             }

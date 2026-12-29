@@ -293,7 +293,7 @@ struct HomeTopCardView: View {
         // 端末の写真は新しい順。今日の分は頭にあるので、頭の2000枚だけを見る（描くたびに全部を回さない）
         let shots = preview.isEmpty ? Array(deviceTrips.shots.prefix(2000)) : preview
         // 写真、投稿、日付が替わったときだけ作る（2026-12-22。描くたびに最大2000枚を投稿と突き合わせていた）
-        return memo.todayTrip(.init(shots: shots, myPhotos: myPhotos, now: Date()))
+        return memo.todayTrip(.init(shots: shots, myPhotos: myPhotos, home: preview.isEmpty ? deviceTrips.homeSpot : nil, now: Date()))
     }
 
     /// ホームに出す「旅の下書き」の札（`DevelopTrips.candidate`）。旅が無ければ、今日撮った写真の札（`TodayDraft`）。
@@ -303,15 +303,12 @@ struct HomeTopCardView: View {
         guard auth.userId != nil else { return nil }
         let books = deviceBooks
         let today = todayTrip
-        let hidden = developStore.hidden(for: auth.userId, books: books + (today.map { [$0] } ?? []), now: cardsNow)
-            .union(PostUploadCenter.shared.heldTripIds)
         // 帰った日の夕方に出すかを決めるので、時刻は今（`cardsNow` は日が替わるまで動かない）
-        if let trip = DevelopTrips.candidate(books: books, now: max(cardsNow, Date()), closed: hidden),
-           !DevelopTrips.isTravelling(trip, plans: plans, today: cardsDay) {
-            return .develop(trip: trip, name: developName(trip))
-        }
-        guard let today, !hidden.contains(today.id) else { return nil }
-        return .develop(trip: today, name: developName(today))
+        let trip = DevelopTrips.homeDraft(
+            books: books, today: today, hidden: developStore.hidden(for: auth.userId, books: books + (today.map { [$0] } ?? [])),
+            held: tripDraftShelf.heldShotIds(for: auth.userId), posted: developStore.postedSpans(for: auth.userId, except: today?.id),
+            plans: plans, todayKey: cardsDay, now: max(cardsNow, Date()))
+        return trip.map { .develop(trip: $0, name: developName($0)) }
     }
 
     /// 友達が行きたい場所で撮った写真の、今日の1枚（札 #710 の案9）。印は描いたあとに付ける（`recordFriendWish`）
@@ -567,10 +564,6 @@ struct HomeTopCardView: View {
             HomeTripDraftCard(trip: trip, name: name, spots: spots,
                               limited: deviceTrips.status == .limited || PreviewSession.developLimited,
                               onReview: { draftReviewing = trip },
-                              onLater: {
-                                  developStore.later(trip.id, for: auth.userId, now: cardsNow)
-                                  developRevision += 1
-                              },
                               onClose: {
                                   developStore.close(trip.id, for: auth.userId, now: cardsNow)
                                   developRevision += 1

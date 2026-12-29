@@ -170,21 +170,34 @@ struct TripBookWordLine: View {
     }
 }
 
-/// 「宮城県に色がつきました　これで14県」（投稿したすぐあとに開いた一冊だけ）。真鍮の丸は、行った県マップの色
+/// 「宮城県に色がつきました　これで14県　›」（投稿したすぐあとに開いた一冊だけ）。押すと、行った県マップ。
+/// 真鍮の丸は、その地図の色
 struct NewPrefectureLine: View {
     let arrival: NewPrefecture
 
     var body: some View {
-        HStack(spacing: JPSpace.s) {
-            Circle().fill(WebTheme.accent).frame(width: 12, height: 12)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(arrival.title).font(JPFont.rowTitle).foregroundStyle(WebTheme.foreground)
-                Text(arrival.detail).font(JPFont.caption).foregroundStyle(WebTheme.text3)
+        NavigationLink {
+            VisitedMapScreen()
+        } label: {
+            HStack(spacing: JPSpace.s) {
+                Circle().fill(WebTheme.accent).frame(width: 12, height: 12)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(arrival.title).font(JPFont.rowTitle).foregroundStyle(WebTheme.foreground)
+                    Text(arrival.detail).font(JPFont.caption).foregroundStyle(WebTheme.text3)
+                }
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(JPFont.footnote)
+                    .foregroundStyle(WebTheme.text3)
+                    .accessibilityHidden(true)
             }
-            .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
+            .padding(.horizontal, JPSpace.gutter)
+            .frame(minHeight: WebTheme.minTapTarget)
+            .contentShape(Rectangle())
         }
-        .padding(.horizontal, JPSpace.gutter)
+        .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("trips.newPrefecture")
     }
@@ -192,9 +205,27 @@ struct NewPrefectureLine: View {
 
 /// `TripPostCenter` が開いた投稿を、画面いっぱいに出す（`RootView`）
 struct TripPostedPresenter: ViewModifier {
+    /// 上に出ているシートを閉じる（`RootView`）
+    let closeSheets: @MainActor () -> Void
+    let isFree: @MainActor () -> Bool
+
     @ObservedObject private var center = TripPostCenter.shared
+    @ToastSender private var toasts
 
     func body(content: Content) -> some View {
-        content.fullScreenCover(item: $center.presented) { TripPostedView(plan: $0) }
+        content
+            .fullScreenCover(item: $center.presented) { TripPostedView(plan: $0) }
+            // 知らせの「見る」をシートの中で押した: 閉じきってから開く（`TripPostCenter.open`）
+            .onChange(of: center.openRequests) { _, _ in
+                Task { @MainActor in
+                    guard await TabRouter.waitUntilFree(closing: closeSheets, isFree: isFree) else {
+                        _ = center.takeRequested()
+                        toasts.show(L("いま開いている画面を閉じてから、マイページの旅の記録でご覧ください",
+                                      "Close the current screen, then open it from your trips on your profile."), kind: .info)
+                        return
+                    }
+                    if let plan = center.takeRequested() { center.presented = plan }
+                }
+            }
     }
 }
