@@ -19,6 +19,8 @@ struct PhotoEditScreen: Equatable {
     static let defaultPresetStrength = 0.8
 
     private(set) var history: PhotoEditHistory
+    /// 画面の形（「かんたん」「くわしく」）。変えるのは `switchMode`
+    private(set) var mode: PhotoEditMode
     var tab: Tab = .film
     /// 札ごとに選んでいる印（札を行き来しても選んだ印を覚えておく）
     private var chosen: [Tab: Item] = [:]
@@ -30,14 +32,48 @@ struct PhotoEditScreen: Equatable {
     /// 切り替えて1本だけ出す形にした（道具の段を同じ高さに収めるため）
     var mixerPart: MixerPart = .hue
 
-    init(original: PhotoRecipe = .identity) {
+    /// `mode` は最後に使った形（`PhotoEditModePreference`）を画面が渡す
+    init(original: PhotoRecipe = .identity, mode: PhotoEditMode = .detailed) {
         history = PhotoEditHistory(original: original)
+        self.mode = mode
     }
 
     /// 今見せているレシピ。長押しの間は**元の写真（無編集）**（`press` の注記）
     var displayed: PhotoRecipe { showsBeforeLabel ? .identity : history.current }
     /// 編集中のレシピ（つまみの途中を含む）
     var current: PhotoRecipe { history.current }
+
+    // MARK: - かんたん / くわしく（2026-12-29）
+
+    /// 形を切り替える。**レシピも履歴も変えない。** フィルムと切り抜きの札はそのまま、
+    /// ほかは「明るさと色」と「明るさ」を行き来する
+    mutating func switchMode(to next: PhotoEditMode) {
+        guard next != mode else { return }
+        mode = next
+        tab = simpleTab.tab
+    }
+
+    /// 「かんたん」で開いている札
+    var simpleTab: SimpleTab {
+        get { SimpleTab(tab) }
+        set { tab = newValue.tab }
+    }
+
+    /// 「かんたん」の道具（4つのつまみ、フィルム、切り抜き）では直せない所を変えてあるか
+    var hasDetailedChanges: Bool {
+        let r = current.sanitized
+        return Adjustment.allCases.contains { !Adjustment.simple.contains($0) && $0.isChanged(in: r) }
+            || !r.curves.isIdentity || !r.mixer.isIdentity
+    }
+
+    /// 切り替えの「くわしく」に真鍮の点を付けるか
+    var marksDetailed: Bool { mode == .simple && hasDetailedChanges }
+
+    /// 切り替えの読み上げ
+    func modeAccessibilityLabel(_ target: PhotoEditMode) -> String {
+        guard target == .detailed, marksDetailed else { return target.label }
+        return L("\(target.label)、こちらで直した所があります", "\(target.label), has edits")
+    }
 
     // MARK: - フィルム
 
@@ -53,6 +89,41 @@ struct PhotoEditScreen: Equatable {
         next.preset = id.map { PhotoRecipe.PresetChoice(id: $0, strength: Self.defaultPresetStrength) }
         history.apply(next)
     }
+
+    /// 「おまかせ」を選ぶ（`look` はこの写真から決めたもの・`PhotoAutoLook`）。強さは 100 から（もとが控えめなため）。
+    /// ほかの写真から写した「おまかせ」が入っているときは、押すとこの写真の色に決め直す
+    mutating func selectAuto(_ look: PhotoLook) {
+        let choice = PhotoRecipe.PresetChoice(id: PhotoRecipe.PresetChoice.autoId, strength: 1, look: look.sanitized)
+        guard current.preset?.id != choice.id || current.preset?.look != choice.look else { return }
+        choose(choice)
+    }
+
+    /// 自分のフィルムを選ぶ。つまみの値はふつうのフィルムと同じく残す。
+    /// **今の色がそのフィルムと同じとき**（残した直後）は、つまみを 0 に戻してフィルムに置き換える
+    /// ——残したままだと、同じ直しが二重にかかる
+    mutating func selectOwnFilm(_ film: OwnPhotoFilm) {
+        guard selectedPresetId != film.id else { return }
+        if currentLook == film.look.sanitized {
+            endActionCompare()
+            history.apply(PhotoRecipe(preset: film.choice, geometry: current.geometry))
+        } else {
+            choose(film.choice)
+        }
+    }
+
+    private mutating func choose(_ choice: PhotoRecipe.PresetChoice) {
+        endActionCompare()
+        var next = current
+        next.preset = choice
+        history.apply(next)
+    }
+
+    /// 今の色を1つの見た目に溶かしたもの（フィルムは強さをかけ、つまみを足す。切り抜きと回転は入らない）。
+    /// 「今の色を残す」で残すのはこれ
+    var currentLook: PhotoLook { PhotoRecipePlan.resolve(current) }
+
+    /// 「今の色を残す」を押せるか（色を変えていなければ残す物が無い）
+    var canSaveFilm: Bool { !currentLook.isIdentity }
 
     /// 強さのつまみ（0…100）。プリセットが無ければ nil（つまみを出さない）
     var strengthSlider: Double? {
@@ -94,7 +165,8 @@ struct PhotoEditScreen: Equatable {
     /// 道具の段に専用の板（トーンカーブ・色ごとの調整）を開いているか。開いている間は印の列を隠し、
     /// 板の左上の「‹」で列に戻る（デザインの頁28 案1・2026-12-16 ひゃんさん「4つとも作る」）。
     /// どの札も道具の段の高さ（`PhotoEditView.panelHeight`）に収め、札や項目を替えても写真の大きさを変えない
-    var showsToolBoard: Bool { item == .curve || item == .mixer }
+    /// 「かんたん」には板が無い
+    var showsToolBoard: Bool { mode == .detailed && (item == .curve || item == .mixer) }
 
     /// 専用の板を閉じて、印の列に戻る。選ぶのは札の最初の項目（板の模型と同じ）
     mutating func closeToolBoard() {
@@ -104,19 +176,32 @@ struct PhotoEditScreen: Equatable {
 
     // MARK: - つまみ1本の項目
 
-    var adjustmentSlider: Double { adjustment.map { $0.sliderValue(in: current).rounded() } ?? 0 }
+    /// 項目 `adjustment` のつまみの位置（縦に並べた行は、項目を選ばずにそのまま動かす）
+    func slider(_ adjustment: Adjustment) -> Double { adjustment.sliderValue(in: current).rounded() }
 
-    mutating func dragAdjustment(_ slider: Double) {
-        guard let adjustment else { return }
+    /// 動かしている途中（手は増やさない。離したら `endDrag`）
+    mutating func drag(_ adjustment: Adjustment, slider: Double) {
         endActionCompare()
         history.preview(adjustment.setting(adjustment.recipeValue(slider: slider), in: current))
     }
 
-    /// 「0に戻す」（1手として。取り消せる）
-    mutating func resetAdjustment() {
-        guard let adjustment, adjustment.isChanged(in: current) else { return }
+    /// 0に戻す（1手として。取り消せる）
+    mutating func reset(_ adjustment: Adjustment) {
+        guard adjustment.isChanged(in: current) else { return }
         endActionCompare()
         history.apply(adjustment.setting(0, in: current))
+    }
+
+    // 選んでいる1つの項目（`adjustment`）を動かす形
+
+    var adjustmentSlider: Double { adjustment.map { slider($0) } ?? 0 }
+
+    mutating func dragAdjustment(_ value: Double) {
+        if let adjustment { drag(adjustment, slider: value) }
+    }
+
+    mutating func resetAdjustment() {
+        if let adjustment { reset(adjustment) }
     }
 
     /// 指を離した。動かした分を1手にする
