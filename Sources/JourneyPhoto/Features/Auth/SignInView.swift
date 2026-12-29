@@ -822,7 +822,7 @@ struct SignInView: View {
             auth.errorMessage = AuthStore.appleSignInFailed
         case .success(let authorization):
             guard let apple = authorization.credential as? ASAuthorizationAppleIDCredential,
-                  let credential = AppleSignInCredential(identityToken: apple.identityToken,
+                  var credential = AppleSignInCredential(identityToken: apple.identityToken,
                                                          rawNonce: rawNonce,
                                                          authorizationCode: apple.authorizationCode,
                                                          givenName: apple.fullName?.givenName,
@@ -830,8 +830,12 @@ struct SignInView: View {
                 auth.errorMessage = AuthStore.appleSignInFailed
                 return
             }
+            // Apple が名前を渡すのは最初の1回だけ。届かなかった回の名前を、次の回で使う（`AppleSignInNameStore`）
+            let names = AppleSignInNameStore()
+            credential.displayName = names.resolve(user: apple.user, received: credential.displayName)
             let service = environment.appleSignIn
             let started = await auth.signInWithApple(credential) { try await service.start($0) }
+            if started != nil { names.forget() }
             // 新しいアカウントは、サーバーが名前を入れた。マイページに読み直させる
             if started?.created == true { auth.noteProfileChanged() }
         }
@@ -1202,9 +1206,37 @@ struct SignInView: View {
         .accessibilityIdentifier("signin.code.changeEmail")
     }
 
+    /// 箱の下。答えが返らないまま終わった回だけ、1行の上に「もう一度確かめる」を出す
+    /// （再設定は下の「パスワードを変える」で送り直せるので出さない。圏外の間は、戻ったら確かめ直す1行だけ）
+    private var codeStatusLine: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if codeEntry.needsRetry, pendingUsername != nil, !connectivity.isOffline {
+                retryCodeButton.viewTypeBoundary()
+            }
+            codeStatusRow.viewTypeBoundary()
+        }
+    }
+
+    /// 「もう一度確かめる」（真鍮・当たり 44。「コードを送り直す」と同じ形）
+    private var retryCodeButton: some View {
+        Button {
+            guard let username = pendingUsername, !auth.isWorking, let sent = codeEntry.beginCheck() else { return }
+            Task { await confirmSignUp(username: username, code: sent) }
+        } label: {
+            Text(VerificationCodeEntry.retryText)
+                .jpSystemFont(14, weight: .semibold)
+                .foregroundStyle(WebTheme.accent)
+                .frame(minHeight: WebTheme.minTapTarget)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(auth.isWorking)
+        .accessibilityIdentifier("signin.code.retry")
+    }
+
     /// 箱の下の1行（送り直しの待ち時間・送り直す・確かめ中・成功・圏外）
     @ViewBuilder
-    private var codeStatusLine: some View {
+    private var codeStatusRow: some View {
         let line = VerificationCodeLine.line(for: codeEntry, isOffline: connectivity.isOffline,
                                              remaining: cooldown.remaining(now: now))
         switch line {
@@ -1401,13 +1433,13 @@ struct SignInView: View {
         Task { await confirmSignUp(username: username, code: sent) }
     }
 
-    /// 電波が戻った。圏外で止めていたコードを確かめ直す（押さなくても）
+    /// 電波が戻った。止めていたコードを確かめ直す（押さなくても・`VerificationCodeEntry.resumesOnReconnect`）
     private func reconnected() {
-        let wasOffline = codeEntry.phase == .offline
+        let resumes = codeEntry.resumesOnReconnect
         codeEntry.reconnected()
         if pendingUsername != nil {
             attemptConfirmIfReady()
-        } else if wasOffline && isResetCode && !password.isEmpty {
+        } else if resumes && isResetCode && !password.isEmpty {
             confirmReset()
         }
     }
@@ -1438,7 +1470,7 @@ struct SignInView: View {
             focusedField = nil
         case .offline:
             auth.errorMessage = nil
-        case .failed, .verified:
+        case .unanswered, .failed, .verified:
             break
         }
     }
@@ -1899,6 +1931,8 @@ extension SignInView {
             ("sentLine", D.type { (v: V) in v.sentLine }),
             ("changeEmailButton", D.type { (v: V) in v.changeEmailButton }),
             ("codeStatusLine", D.type { (v: V) in v.codeStatusLine }),
+            ("retryCodeButton", D.type { (v: V) in v.retryCodeButton }),
+            ("codeStatusRow", D.type { (v: V) in v.codeStatusRow }),
             ("resetPasswordSection", D.type { (v: V) in v.resetPasswordSection }),
             ("resetSection", D.type { (v: V) in v.resetSection }),
         ] + VerificationCodeField.typeSegments()
