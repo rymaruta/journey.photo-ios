@@ -204,6 +204,10 @@ struct PhotoEditFilmTile: View {
     let enabled: Bool
     let action: () -> Void
 
+    /// 名前の幅の上限。自分のフィルムは20文字まで付けられるので、見本が横に広がりすぎないように末尾を「…」にする
+    /// （全部の名前は読み上げと、長押しの大きな表示で出る）
+    @ScaledMetric(relativeTo: .caption) private var nameWidth: CGFloat = 96
+
     var body: some View {
         Button(action: action) {
             VStack(spacing: 5) {
@@ -215,11 +219,12 @@ struct PhotoEditFilmTile: View {
                             .strokeBorder(selected ? WebTheme.accent : Color.clear, lineWidth: JPStroke.emphasis)
                             .padding(-4)
                     )
-                Text(name)
-                    .jpSystemFont(12, weight: selected ? .semibold : .regular, relativeTo: .caption)
-                    .foregroundStyle(selected ? WebTheme.accent : PhotoEditView.idle)
-                    .lineLimit(1)
-                    .fixedSize()
+                WidthCapLayout(maxWidth: nameWidth) {
+                    Text(name)
+                        .jpSystemFont(12, weight: selected ? .semibold : .regular, relativeTo: .caption)
+                        .foregroundStyle(selected ? WebTheme.accent : PhotoEditView.idle)
+                        .lineLimit(1)
+                }
             }
             .frame(minWidth: 66)
             .opacity(enabled ? 1 : 0.4)
@@ -247,6 +252,22 @@ struct PhotoEditFilmTile: View {
         } else {
             WebTheme.surface
         }
+    }
+}
+
+/// 中身の幅のまま置き、`maxWidth` を超えるときだけその幅に収める。
+/// 横に流す列の中では幅の提案が来ないので、`frame(maxWidth:)` では字が切り詰められるか決まらない
+struct WidthCapLayout: Layout {
+    let maxWidth: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let content = subviews.first else { return .zero }
+        let ideal = content.sizeThatFits(.unspecified)
+        return ideal.width <= maxWidth ? ideal : content.sizeThatFits(ProposedViewSize(width: maxWidth, height: nil))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: bounds.height))
     }
 }
 

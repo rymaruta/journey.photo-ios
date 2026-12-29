@@ -15535,39 +15535,49 @@ final class ScreenshotTests: JPUITestCase {
         editPart(app, "photoEdit.mode.detailed").tap()
         editPart(app, "photoEdit.tab.film").tap()
         let own = editPart(app, "photoEdit.group.own")
-        for _ in 0..<4 where !(own.exists && own.isHittable) { editPart(app, "photoEdit.group.sea").swipeLeft() }
-        if own.exists, own.isHittable {
-            own.tap()
-            let save = editPart(app, "photoEdit.saveFilm")
-            XCTAssertTrue(save.waitForExistence(timeout: 5) && save.isEnabled, "「今の色を残す」が押せない")
-            save.tap()
-            let film = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "photoEdit.film.own-")).firstMatch
-            XCTAssertTrue(film.waitForExistence(timeout: 5), "残したフィルムが並ばない")
-            shoot(app, "45i-写真の編集（くわしく・自分のフィルム）")
-        }
+        XCTAssertTrue(own.waitForExistence(timeout: 5), "「くわしく」に「自分の」の組が無い")
+        revealTab(own, in: app, toLeft: true)
+        own.tap()
+        let save = editPart(app, "photoEdit.saveFilm")
+        XCTAssertTrue(save.waitForExistence(timeout: 5) && save.isEnabled, "「今の色を残す」が押せない")
+        save.tap()
+        let film = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "photoEdit.film.own-")).firstMatch
+        XCTAssertTrue(film.waitForExistence(timeout: 5), "残したフィルムが並ばない")
+        shoot(app, "45i-写真の編集（くわしく・自分のフィルム）")
         editPart(app, "photoEdit.tab.crop").tap()
         XCTAssertTrue(editPart(app, "photoEdit.crop").waitForExistence(timeout: 5), "切り抜きの枠が出ない")
         XCTAssertEqual(photo.frame, size, "切り抜きで写真の欄の大きさが変わった")
         shoot(app, "45j-写真の編集（くわしく・切り抜き）")
     }
 
-    /// **幅 320pt の写真の編集**（いちばん狭い画面の幅。`-JPPreviewPhotoEditWidth`）。日本語と英語、どちらの形でも切れない
+    /// **幅 320pt の写真の編集**（いちばん狭い画面の幅。`-JPPreviewPhotoEditWidth`）。日本語と英語、どちらの形でも切れない。
+    /// 日本語はいちばん大きい文字でも撮る。切り抜きの4つのボタンも幅の中に収まる
     func testCapturesPhotoEditNarrow() {
-        for language in ["ja", "en"] {
-            guard let app = openPhotoEdit(["-journey-photo-edit-mode", "simple", "-JPPreviewPhotoEditWidth", "320"],
+        for (language, extra) in [("ja", []), ("en", []), ("ja", Self.largestText)] {
+            guard let app = openPhotoEdit(["-journey-photo-edit-mode", "simple", "-JPPreviewPhotoEditWidth", "320"] + extra,
                                           language: language) else { return }
             defer { app.terminate() }
+            let state = "幅320 \(language)\(extra.isEmpty ? "" : " AX5")"
             let window = app.windows.firstMatch.frame
             let area = CGRect(x: window.midX - 160, y: window.minY, width: 320, height: window.height)
-            checkPhotoEditBars(app, in: area, "幅320 \(language) かんたん")
-            shoot(app, "45k-写真の編集（幅320 \(language) かんたん）")
+            checkPhotoEditBars(app, in: area, "\(state) かんたん")
+            shoot(app, "45k-写真の編集（\(state) かんたん）")
             editPart(app, "photoEdit.tab.adjust").tap()
-            shoot(app, "45l-写真の編集（幅320 \(language) 明るさと色）")
+            shoot(app, "45l-写真の編集（\(state) 明るさと色）")
             editPart(app, "photoEdit.mode.detailed").tap()
             let exposure = editPart(app, "photoEdit.item.exposure")
             XCTAssertTrue(exposure.waitForExistence(timeout: 5))
-            checkPhotoEditBars(app, in: area, "幅320 \(language) くわしく")
-            shoot(app, "45m-写真の編集（幅320 \(language) くわしく）")
+            checkPhotoEditBars(app, in: area, "\(state) くわしく")
+            shoot(app, "45m-写真の編集（\(state) くわしく）")
+            editPart(app, "photoEdit.tab.crop").tap()
+            let names = language == "ja" ? ["右に回す", "左右反転", "縦横を入れ替え", "切り抜きと回転を元に戻す"]
+                                         : ["Rotate", "Flip", "Swap width and height", "Reset crop and rotation"]
+            for name in names {
+                let button = app.buttons[name].firstMatch
+                XCTAssertTrue(button.waitForExistence(timeout: 5) && area.insetBy(dx: -0.5, dy: -0.5).contains(button.frame),
+                              "\(state)の切り抜きで「\(name)」が画面の幅に収まらない（\(button.frame)）")
+            }
+            shoot(app, "45n-写真の編集（\(state) 切り抜き）")
         }
     }
 

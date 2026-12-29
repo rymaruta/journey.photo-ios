@@ -31,6 +31,8 @@ struct PhotoEditSliderRow: View {
     private static let valueWidth: CGFloat = 38
 
     @ScaledMetric(relativeTo: .footnote) private var titleWidth: CGFloat = PhotoEditSliderRow.titleWidth
+    /// 名前の字の大きさ（設定に付いて伸びる）。縮める下限の計算に使う
+    @ScaledMetric(relativeTo: .footnote) private var titleSize: CGFloat = 13
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var drag: PhotoEditSliderDrag?
     /// 0 を通った回数（軽い手ごたえ）
@@ -56,13 +58,13 @@ struct PhotoEditSliderRow: View {
             .accessibilityIdentifier(identifier)
     }
 
-    /// いちばん大きい文字では、つまみの幅が無くなるので名前と値を上の段に置く
+    /// アクセシビリティの文字では、つまみの幅が無くなるので名前と値を上の段に置く。名前は2行まで（切らない）
     @ViewBuilder
     private var layout: some View {
         if typeSize.isAccessibilitySize {
             VStack(spacing: 0) {
                 HStack(spacing: JPSpace.s) {
-                    titleLabel
+                    titleLabel(lines: 2)
                     Spacer(minLength: 0)
                     valueLabel
                 }
@@ -70,19 +72,20 @@ struct PhotoEditSliderRow: View {
             }
         } else {
             HStack(spacing: JPSpace.s) {
-                titleLabel.frame(width: titleWidth, alignment: .leading)
+                titleLabel(lines: 1).frame(width: titleWidth, alignment: .leading)
                 track
                 valueLabel.frame(minWidth: Self.valueWidth, alignment: .trailing)
             }
         }
     }
 
-    private var titleLabel: some View {
+    private func titleLabel(lines: Int) -> some View {
         Text(title)
             .jpSystemFont(13, relativeTo: .footnote)
             .foregroundStyle(isChanged ? WebTheme.accent : PhotoEditView.idle)
-            .lineLimit(1)
-            .minimumScaleFactor(WebTheme.minimumScale(forTextSize: 13))
+            .lineLimit(lines)
+            .minimumScaleFactor(WebTheme.minimumScale(forTextSize: titleSize))
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private var valueLabel: some View {

@@ -45,11 +45,11 @@ struct PhotoCropOverlay: View {
         .onChange(of: holding) { _, now in screen.press(now ? .hold : .ended) }
         // 長押しのまま札を替えたら、元の写真を出したままにしない
         .onDisappear { if screen.showsBeforeLabel { screen.press(.ended) } }
-        .accessibilityHidden(screen.showsBeforeLabel)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(L("切り抜きの枠", "Crop frame"))
         .accessibilityValue(Self.accessibilityValue(screen.geometry))
         .accessibilityIdentifier("photoEdit.crop")
+        .accessibilityHidden(screen.showsBeforeLabel)
     }
 
     /// 枠の外の暗がり、三分割の線、枠の線

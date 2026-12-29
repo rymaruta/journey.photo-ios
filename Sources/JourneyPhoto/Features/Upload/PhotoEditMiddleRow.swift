@@ -92,6 +92,8 @@ struct PhotoEditMiddleRow: View {
 struct PhotoEditModeSwitch: View {
     @Binding var screen: PhotoEditScreen
     let padding: CGFloat
+    /// 字の大きさ（設定に付いて伸びる）。縮める下限の計算に使う（`ProfileTabBar` と同じ）
+    @ScaledMetric(relativeTo: .footnote) private var labelSize: CGFloat = 13
 
     var body: some View {
         HStack(spacing: 0) {
@@ -116,7 +118,7 @@ struct PhotoEditModeSwitch: View {
                 .jpSystemFont(13, weight: .semibold, relativeTo: .footnote)
                 .foregroundStyle(selected ? Color.black : PhotoEditView.idle)
                 .lineLimit(1)
-                .minimumScaleFactor(WebTheme.minimumScale(forTextSize: 13))
+                .minimumScaleFactor(WebTheme.minimumScale(forTextSize: labelSize))
                 .padding(.horizontal, padding)
                 .frame(minHeight: 38)
                 .background(selected ? WebTheme.foreground : Color.clear, in: Capsule())

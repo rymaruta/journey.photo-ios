@@ -83,7 +83,7 @@ struct PhotoEditToolPanel: View {
                 ("CurveEditor.topRow", D.type { (v: PhotoCurveEditor) in v.topRow(compact: false) }),
                 ("CurveEditor.handle", D.type { (v: PhotoCurveEditor) in v.handle(0, size: .zero) }),
                 ("MixerBoard.mixerTopRow", D.type { (v: PhotoMixerBoard) in v.mixerTopRow(compact: false) }),
-                ("MixerBoard.bandButton", D.type { (v: PhotoMixerBoard) in v.bandButton(.red) })]
+                ("MixerBoard.bandButton", D.type { (v: PhotoMixerBoard) in v.bandButton(.blue) })]
             + PhotoCropOverlay.typeSegments()
     }
 }
@@ -169,6 +169,8 @@ struct PhotoMixerBoard: View {
             ViewThatFits(in: .horizontal) {
                 mixerTopRow(compact: false).viewTypeBoundary()
                 mixerTopRow(compact: true).viewTypeBoundary()
+                // 幅 320 で大きい文字のとき（名前は長押しで大きく見せる）
+                mixerTopRow(compact: true).viewTypeBoundary().dynamicTypeSize(...DynamicTypeSize.xLarge)
             }
             .padding(.horizontal, 12)
             .dynamicTypeSize(...PhotoEditView.typeLimit)
@@ -316,7 +318,8 @@ struct PhotoEditBoardChip: View {
                         .accessibilityHidden(true)
                 }
             }
-            .frame(minHeight: 44)
+            // 「白黒」のような短い名前でも、当たりは 44pt
+            .frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -353,6 +356,8 @@ struct PhotoEditResetButton: View {
 /// 枠そのものは写真の上（`PhotoCropOverlay`）で隅を引いて決める
 struct PhotoEditCropPanel: View {
     @Binding var screen: PhotoEditScreen
+    /// ボタンの名前の大きさ（設定に付いて伸びる）。縮める下限の計算に使う
+    @ScaledMetric(relativeTo: .caption) private var labelSize: CGFloat = 12
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -370,14 +375,15 @@ struct PhotoEditCropPanel: View {
         }
     }
 
-    /// 回す、反転、入れ替え、元に戻す
+    /// 回す、反転、入れ替え、元に戻す。幅を4つに等しく分ける（幅 320 で大きい文字でも、4文字ずつなら入る）
     fileprivate var actions: some View {
         HStack(spacing: 2) {
             actionButton(symbol: "rotate.right", label: L("右に回す", "Rotate")) { screen.turnClockwise() }
             actionButton(symbol: "arrow.left.and.right.righttriangle.left.righttriangle.right",
                          label: L("左右反転", "Flip")) { screen.flipHorizontally() }
-            actionButton(symbol: "rectangle.portrait.rotate", label: L("縦横を入れ替え", "Swap"),
-                         enabled: screen.canSwapAspect) { screen.swapAspect() }
+            actionButton(symbol: "rectangle.portrait.rotate", label: L("入れ替え", "Swap"),
+                         enabled: screen.canSwapAspect,
+                         accessibilityLabel: L("縦横を入れ替え", "Swap width and height")) { screen.swapAspect() }
             actionButton(symbol: "arrow.counterclockwise", label: L("元に戻す", "Reset"),
                          enabled: screen.canResetGeometry,
                          accessibilityLabel: L("切り抜きと回転を元に戻す", "Reset crop and rotation")) {
@@ -431,10 +437,10 @@ struct PhotoEditCropPanel: View {
                 Text(label)
                     .jpSystemFont(12, relativeTo: .caption)
                     .lineLimit(1)
-                    .fixedSize()
+                    .minimumScaleFactor(WebTheme.minimumScale(forTextSize: labelSize))
             }
             .foregroundStyle(enabled ? WebTheme.foreground : WebTheme.faint)
-            .frame(minWidth: 72, minHeight: 56)
+            .frame(maxWidth: .infinity, minHeight: 56)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

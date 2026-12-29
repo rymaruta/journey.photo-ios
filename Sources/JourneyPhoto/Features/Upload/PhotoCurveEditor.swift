@@ -27,6 +27,8 @@ struct PhotoCurveEditor: View {
             ViewThatFits(in: .horizontal) {
                 topRow(compact: false).viewTypeBoundary()
                 topRow(compact: true).viewTypeBoundary()
+                // 幅 320 で大きい文字のとき（名前は長押しで大きく見せる）
+                topRow(compact: true).viewTypeBoundary().dynamicTypeSize(...DynamicTypeSize.xLarge)
             }
             .padding(.horizontal, 12)
             .dynamicTypeSize(...PhotoEditView.typeLimit)
@@ -51,9 +53,9 @@ struct PhotoCurveEditor: View {
 
     // MARK: - 線の札
 
-    /// 「‹ トーンカーブ」、線の札（明るさ・赤・緑・青）、「直線に戻す」
+    /// 「‹ トーンカーブ」、線の札（明るさ・赤・緑・青）、「直線に戻す」。狭い画面では「‹」と「戻す」
     func topRow(compact: Bool) -> some View {
-        HStack(spacing: 4) {
+        HStack(spacing: compact ? 2 : 4) {
             PhotoEditBoardBack(title: PhotoEditScreen.Board.curve.label, compact: compact) {
                 screen.closeBoard()
             }
@@ -67,7 +69,7 @@ struct PhotoCurveEditor: View {
                 }
             }
             Spacer(minLength: 0)
-            PhotoEditResetButton(enabled: !screen.curve.isIdentity, title: L("直線に戻す", "Reset"),
+            PhotoEditResetButton(enabled: !screen.curve.isIdentity, title: compact ? L("戻す", "Reset") : L("直線に戻す", "Reset"),
                                  accessibilityLabel: L("\(screen.curveChannel.label)の線を直線に戻す",
                                                        "Reset the \(screen.curveChannel.label) curve")) {
                 screen.resetCurve()
