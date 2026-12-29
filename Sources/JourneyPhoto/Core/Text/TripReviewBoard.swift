@@ -118,6 +118,15 @@ struct TripReviewBoard: Equatable {
         pickedCount = selected.count
     }
 
+    /// ホームの札に並べる写真（日時順）。見直しの画面を開いたときの選びと同じになるよう、同じ値を通す
+    static func firstPicks(_ trip: LibraryTrip, spots: [OfficialSpot], reading: SimilarShots.Reading?) -> [String] {
+        var board = TripReviewBoard(trip: trip)
+        let places = TripAlbumDraft.places(trip, spots: spots)
+        board.placesArrived(places, lost: TripAlbumDraft.lostGroups(trip, places: places))
+        board.readingArrived(reading)
+        return TripAlbumDraft.uploadOrder(trip, selected: board.selected)
+    }
+
     /// はじめに選んでおく写真。**束から1枚ずつ**を、今までの均等の決まり（`DevelopTrips.frames`）にかける。
     /// 束が上限より多ければ、その決まりが日ごとにばらけるように間引く。
     /// 1枚しか残らないとき（ぜんぶが1つの束）だけ、残りの写真から同じ決まりで足し、一冊になる枚数（2枚）にそろえる

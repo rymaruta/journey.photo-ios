@@ -237,9 +237,10 @@ enum TripAlbumDraft {
         return L("\(am)月\(ad)日〜\(bm)月\(bd)日", "\(monthName(am)) \(ad) to \(monthName(bm)) \(bd)")
     }
 
-    /// ホームの旅の札の2行目「12月26日〜28日　6枚」。**旅の全部の枚数ではなく、選んである枚数**
-    static func cardLine(_ trip: LibraryTrip, picked: Int) -> String {
-        dateRange(trip) + L("　\(picked)枚", ", " + Plural.count(picked, "photo"))
+    /// ホームの旅の札の2行目「12月26日〜28日　6枚」。**旅の全部の枚数ではなく、選んである枚数**（決まるまでは日付だけ）
+    static func cardLine(_ trip: LibraryTrip, picked: Int?) -> String {
+        guard let picked else { return dateRange(trip) }
+        return dateRange(trip) + L("　\(picked)枚", ", " + Plural.count(picked, "photo"))
     }
 
     /// 今日の札の「今日　8枚　2か所」（観光スポットに当たらなければ「か所」は言わない）

@@ -404,5 +404,21 @@ final class AfterTripTests: XCTestCase {
     /// ホームの旅の札の2行目は、選んである枚数
     func testCardLineSaysHowManyArePicked() {
         XCTAssertEqual(TripAlbumDraft.cardLine(trip(), picked: 4), L("12月26日〜28日　4枚", "Dec 26 to 28, 4 photos"))
+        XCTAssertEqual(TripAlbumDraft.cardLine(trip(), picked: nil), L("12月26日〜28日", "Dec 26 to 28"))
+    }
+
+    /// 札に並べる写真は、似た写真があっても見直しの画面のはじめの選びと同じ
+    func testCardShowsWhatTheReviewPicks() throws {
+        let trip = trip()
+        let ids = trip.shots.map(\.id)
+        let reading = SimilarShots.Reading(groups: [Array(ids.prefix(2))], sharpness: [ids[0]: 0.1, ids[1]: 1])
+        var review = TripReviewBoard(trip: trip)
+        let places = TripAlbumDraft.places(trip, spots: try spots())
+        review.placesArrived(places, lost: TripAlbumDraft.lostGroups(trip, places: places))
+        review.readingArrived(reading)
+        let picks = TripReviewBoard.firstPicks(trip, spots: try spots(), reading: reading)
+        XCTAssertEqual(Set(picks), review.selected)
+        XCTAssertFalse(picks.contains(ids[0]))
+        XCTAssertLessThan(picks.count, DevelopTrips.frames(of: trip).count, "札の枚数が、開いた画面と違う")
     }
 }

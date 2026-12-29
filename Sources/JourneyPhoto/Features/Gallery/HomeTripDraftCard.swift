@@ -21,21 +21,36 @@ struct HomeTripDraftCard: View {
     var onStory: (TodayStory.Choice) -> Void = { _ in }
 
     @State private var places: [TripAlbumDraft.Place] = []
-    /// 選んだ写真の縦横比。引き終えるまでは高さだけ空けておく
-    @State private var ratios: [String: Double]?
+    /// 並べる写真。選びと縦横比がそろうまでは高さだけ空けておく
+    @State private var frames: Frames?
+
+    /// 並べる写真（見直しの画面のはじめの選びと同じ・`TripReviewBoard.firstPicks`）と、その縦横比。
+    /// **2つを一度に替える**——写真だけが先に替わると、比の無い写真が正方形に切れて出た
+    private struct Frames {
+        let trip: String
+        let ids: [String]
+        let ratios: [String: Double]
+    }
+
+    /// 選び直す合図。写真、家の近くかどうか、索引のどれかが替わったとき
+    private struct FramesKey: Equatable {
+        let trip: LibraryTrip
+        let spots: Int
+    }
+
+    /// 似た写真の読み取りを待つ間（見直しの画面と同じ）。過ぎたら、束にしない選びで出す
+    private static let grace: Duration = .milliseconds(600)
 
     private var isToday: Bool { TodayDraft.isToday(trip) }
-    /// 選んである写真（見直しの画面のはじめの選びと同じ決まり）
-    private var frames: [String] { DevelopTrips.frames(of: trip) }
+    private var shown: Frames? { frames?.trip == trip.id ? frames : nil }
 
     /// 写真の段の高さ
     static let photoHeight: CGFloat = 104
 
     var body: some View {
-        let frames = frames
         VStack(alignment: .leading, spacing: 10) {
-            heading(count: frames.count).viewTypeBoundary()
-            photos(frames).viewTypeBoundary()
+            heading(count: shown?.ids.count).viewTypeBoundary()
+            photos(shown).viewTypeBoundary()
             if isToday { chips }
             buttons.viewTypeBoundary()
             if let note {
@@ -49,13 +64,41 @@ struct HomeTripDraftCard: View {
         .padding(.horizontal, JPSpace.gutter)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(isToday ? "home.todayDraft" : "home.tripDraft")
-        .task(id: "\(trip.id)#\(trip.shots.count)") { ratios = await DevelopPhotos.ratios(for: frames) }
+        .task(id: FramesKey(trip: trip, spots: spots.count)) { await pickFrames() }
         // 場所に分けるのは画面の処理の外（写真の数 × 近くの観光スポットの数の距離を計算する）
         .task(id: "\(trip.id)#\(trip.shots.count)#\(spots.count)") {
             guard isToday else { return }
             let found = await OffMain.run { [trip, spots] in TripAlbumDraft.places(trip, spots: spots) }
             if !Task.isCancelled { places = found }
         }
+    }
+
+    /// 並べる写真を決める。似た写真の読み取りの控えがあれば、見直しの画面と同じ1枚ずつ。無ければ読む
+    /// （前は束にせずに数えたので、札の「8枚」が、開くと「5枚を投稿」になった）。
+    /// 今日の札は選んだ枚数を言わないので、控えがあるときだけ使う（1枚撮るたびに読み直さない）
+    private func pickFrames() async {
+        let store = SimilarShotStore.shared
+        if isToday || store.kept(for: trip) != nil {
+            await show(store.kept(for: trip))
+            return
+        }
+        let early = Task {
+            guard (try? await Task.sleep(for: Self.grace)) != nil else { return }
+            await show(nil)
+        }
+        let reading = await store.reading(for: trip)
+        early.cancel()
+        await early.value
+        await show(reading)
+    }
+
+    private func show(_ reading: SimilarShots.Reading?) async {
+        // 場所に分けて束にするのは画面の処理の外
+        let ids = await OffMain.run { [trip, spots] in TripReviewBoard.firstPicks(trip, spots: spots, reading: reading) }
+        guard !Task.isCancelled, ids != shown?.ids else { return }
+        let ratios = await DevelopPhotos.ratios(for: ids)
+        guard !Task.isCancelled else { return }
+        frames = Frames(trip: trip.id, ids: ids, ratios: ratios)
     }
 
     /// 型の境目で切った段と部品の、具体的な型（`GalleryView.typeSegments` に並べて `ScreenTypeStackTests` が深さを測る）
@@ -65,13 +108,13 @@ struct HomeTripDraftCard: View {
         return [
             ("HomeTripDraftCard.body", V.Body.self),
             ("HomeTripDraftCard.heading", D.type { (v: V) in v.heading(count: 0) }),
-            ("HomeTripDraftCard.photos", D.type { (v: V) in v.photos([]) }),
+            ("HomeTripDraftCard.photos", D.type { (v: V) in v.photos(nil) }),
             ("HomeTripDraftCard.buttons", D.type { (v: V) in v.buttons }),
         ]
     }
 
-    /// 旅の名前と、日付と枚数。右上に ×
-    private func heading(count: Int) -> some View {
+    /// 旅の名前と、日付と枚数（選び終えるまでは日付だけ）。右上に ×
+    private func heading(count: Int?) -> some View {
         HStack(alignment: .top, spacing: 8) {
             VStack(alignment: .leading, spacing: 4) {
                 if isToday {
@@ -98,12 +141,12 @@ struct HomeTripDraftCard: View {
     }
 
     /// 選んだ写真。**切らずに、形のまま**同じ高さで並べる（2026-12-28 owner）。入りきらない分は横に送る
-    private func photos(_ frames: [String]) -> some View {
+    private func photos(_ frames: Frames?) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 4) {
-                if let ratios {
-                    ForEach(frames, id: \.self) { id in
-                        let width = Self.photoHeight * CGFloat(ratios[id] ?? 1)
+                if let frames {
+                    ForEach(frames.ids, id: \.self) { id in
+                        let width = Self.photoHeight * CGFloat(frames.ratios[id] ?? 1)
                         LibraryShotImage(id: id, side: max(width, Self.photoHeight))
                             .frame(width: width, height: Self.photoHeight)
                             .clipShape(RoundedRectangle(cornerRadius: JPRadius.s))
