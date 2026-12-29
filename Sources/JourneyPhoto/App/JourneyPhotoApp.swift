@@ -500,6 +500,7 @@ struct JourneyPhotoApp: App {
                     hidden.use(userId: auth.userId)
                     joinedAlbums.use(userId: auth.userId)
                     wishlist.use(userId: auth.userId)
+                    OwnFilmStore.shared.use(userId: auth.userId)
                     // 下書きの、どの記録からも指されない画像の掃除は**起動で1回だけ**、ログインの確認が終わってから
                     // （2026-12-13 軽量化・札 #899）。この task は確認中と確認後の2回走り、どちらも全員ぶんの記録を
                     // 読み直していた。掃除は人を問わない（全員ぶんの記録で指されている画像を残す）ので1回で同じになる

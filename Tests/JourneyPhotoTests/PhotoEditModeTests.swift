@@ -154,6 +154,46 @@ final class PhotoEditModeTests: XCTestCase {
         }
     }
 
+    /// 残したフィルムを選んでつまみが 0 に戻った後の直しは、同じ項目でも新しい直しとして残す
+    func testNewEditsAfterTheFilmAreKept() throws {
+        var screen = PhotoEditScreen()
+        screen.drag(.exposure, slider: 50)
+        screen.endDrag()
+        var films = OwnPhotoFilms()
+        let film = try XCTUnwrap(films.add(screen.currentLook, dials: screen.currentDials))
+        screen.didSave(as: film)
+        screen.selectOwnFilm(film)
+        screen.drag(.exposure, slider: 10)
+        screen.drag(.dehaze, slider: 20)
+        screen.endDrag()
+        screen.selectPreset("dusk")
+        screen.selectOwnFilm(film)
+        XCTAssertEqual(screen.current, PhotoRecipe(exposure: 0.2, preset: film.choice, dehaze: 0.2))
+    }
+
+    /// 同じ写真の編集を開き直してから残したフィルムを選んでも、溶かした直しは二重にかからない。後から足した直しは残る
+    func testSavedFilmIsNotDoubledAfterReopening() throws {
+        var screen = PhotoEditScreen()
+        screen.selectPreset("dusk")
+        screen.drag(.exposure, slider: 50)
+        screen.dragCurve(point: 2, y: 0.6)
+        screen.dragMixer(.hue, slider: 30)
+        screen.endDrag()
+        var films = OwnPhotoFilms()
+        let film = try XCTUnwrap(films.add(screen.currentLook, dials: screen.currentDials))
+        XCTAssertNil(film.dials?.preset)
+        screen.didSave(as: film)
+        screen.turnClockwise()
+        screen.drag(.contrast, slider: 10)
+        var reopened = PhotoEditScreen(original: screen.finished)
+        reopened.selectOwnFilm(film)
+        XCTAssertEqual(reopened.current, PhotoRecipe(contrast: 0.1, preset: film.choice, geometry: PhotoGeometry(quarterTurns: 1)))
+        // 値のちがうつまみは、その写真の直しなので残す
+        var other = PhotoEditScreen(original: PhotoRecipe(exposure: 0.4))
+        other.selectOwnFilm(film)
+        XCTAssertEqual(other.current, PhotoRecipe(exposure: 0.4, preset: film.choice))
+    }
+
     func testAutomaticNamesRenameAndLimit() throws {
         var films = OwnPhotoFilms()
         let first = try XCTUnwrap(films.add(PhotoLook(exposure: 1)))
@@ -185,25 +225,52 @@ final class PhotoEditModeTests: XCTestCase {
     func testStoreKeepsFilmsOnTheDevice() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }
-        let url = folder.appendingPathComponent("own.json")
-        let store = OwnFilmStore(url: url)
-        guard case .saved(let film) = store.add(PhotoLook(tint: 0.2)) else { return XCTFail("残せない") }
+        func open(_ userId: String) -> OwnFilmStore {
+            let store = OwnFilmStore(root: folder)
+            store.use(userId: userId)
+            return store
+        }
+        let store = open("u")
+        guard case .saved(let film) = store.add(PhotoLook(tint: 0.2), dials: PhotoRecipe(tint: 0.2)) else { return XCTFail("残せない") }
         XCTAssertTrue(store.rename(film.id, to: "緑の谷"))
-        let next = OwnFilmStore(url: url)
-        XCTAssertEqual(next.films, [OwnPhotoFilm(id: film.id, name: "緑の谷", look: PhotoLook(tint: 0.2))])
+        let next = open("u")
+        XCTAssertEqual(next.films, [OwnPhotoFilm(id: film.id, name: "緑の谷", look: PhotoLook(tint: 0.2),
+                                                 dials: PhotoRecipe(tint: 0.2))])
         XCTAssertTrue(next.remove(film.id))
-        XCTAssertEqual(OwnFilmStore(url: url).films, [])
+        XCTAssertEqual(open("u").films, [])
         // 壊れたファイルは空から始め、また残せる
-        try Data("{".utf8).write(to: url)
-        let broken = OwnFilmStore(url: url)
+        let file = try XCTUnwrap(FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil).first)
+        try Data("{".utf8).write(to: file)
+        let broken = open("u")
         XCTAssertEqual(broken.films, [])
         while broken.films.count < OwnPhotoFilms.limit { _ = broken.add(PhotoLook(tint: 0.2)) }
         XCTAssertEqual(broken.add(PhotoLook(tint: 0.2)), .full)
-        // 退会で消す
-        AccountLocalData.remove(userId: "u", username: nil,
+    }
+
+    /// 同じ端末で人が替わっても、ほかの人のフィルムは見えない。退会ではその人の分だけ消える
+    @MainActor
+    func testFilmsBelongToEachPerson() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = OwnFilmStore(root: folder)
+        XCTAssertEqual(store.add(PhotoLook(tint: 0.2)), .failed, "だれの物か分からないうちは残さない")
+        store.use(userId: "a")
+        guard case .saved(let mine) = store.add(PhotoLook(tint: 0.2)) else { return XCTFail("残せない") }
+        store.use(userId: "b")
+        XCTAssertEqual(store.films, [], "前の人のフィルムが見える")
+        guard case .saved(let theirs) = store.add(PhotoLook(exposure: 0.5)) else { return XCTFail("残せない") }
+        store.use(userId: nil)
+        XCTAssertEqual(store.films, [])
+        store.use(userId: "a")
+        XCTAssertEqual(store.films, [mine], "入り直すと戻る")
+        AccountLocalData.remove(userId: "a", username: nil,
                                 defaults: try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString)),
-                                draftDirectory: folder, ownFilmsURL: url)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+                                draftDirectory: folder, ownFilmsRoot: folder)
+        let after = OwnFilmStore(root: folder)
+        after.use(userId: "a")
+        XCTAssertEqual(after.films, [], "退会した人のフィルムが残っている")
+        after.use(userId: "b")
+        XCTAssertEqual(after.films, [theirs], "別の人のフィルムまで消した")
     }
 
     /// 書けない・読めないときは、残したことにしない（読めないファイルを空で上書きしない）
@@ -211,17 +278,25 @@ final class PhotoEditModeTests: XCTestCase {
     func testStoreReportsFailure() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }
-        let blocked = folder.appendingPathComponent("own.json")
+        func open() -> OwnFilmStore {
+            let store = OwnFilmStore(root: folder)
+            store.use(userId: "u")
+            return store
+        }
+        // ファイルの場所は、1つ残してみて確かめる
+        _ = open().add(PhotoLook(tint: 0.1))
+        let blocked = try XCTUnwrap(FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil).first)
+        try FileManager.default.removeItem(at: blocked)
         // 同じ名前のフォルダ: 在るのに読めない
         try FileManager.default.createDirectory(at: blocked, withIntermediateDirectories: true)
-        let store = OwnFilmStore(url: blocked)
+        let store = open()
         XCTAssertEqual(store.add(PhotoLook(tint: 0.2)), .failed)
         XCTAssertEqual(store.films, [])
         // 読めるようになったら、前から在ったフィルムを消さずに足す
         try FileManager.default.removeItem(at: blocked)
-        XCTAssertNotEqual(OwnFilmStore(url: blocked).add(PhotoLook(exposure: 0.1)), .failed)
+        XCTAssertNotEqual(open().add(PhotoLook(exposure: 0.1)), .failed)
         guard case .saved = store.add(PhotoLook(tint: 0.2)) else { return XCTFail("読めるようになっても残せない") }
-        XCTAssertEqual(OwnFilmStore(url: blocked).films.map(\.look), [PhotoLook(exposure: 0.1), PhotoLook(tint: 0.2)])
+        XCTAssertEqual(open().films.map(\.look), [PhotoLook(exposure: 0.1), PhotoLook(tint: 0.2)])
     }
 
     // MARK: - 組の札と見本の並び

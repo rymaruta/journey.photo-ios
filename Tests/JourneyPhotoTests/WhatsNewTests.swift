@@ -119,6 +119,14 @@ final class WhatsNewTests: XCTestCase {
         XCTAssertEqual(v176.items.count, 5)
         XCTAssertFalse(v176.items.contains { $0.detail.ja.contains("・") }, "中黒で区切らない")
         XCTAssertFalse(v176.announce)
+        // 写真の編集の形は、画面の札と同じ名前で呼ぶ。自分のフィルムは「くわしく」でしか残せないので、そう書く
+        let modes = v176.items[1].detail, films = v176.items[2].detail
+        for mode in PhotoEditMode.allCases {
+            XCTAssertTrue(modes.ja.contains("「\(mode.label(in: "ja"))」"), modes.ja)
+            XCTAssertTrue(modes.en.contains("\(mode.label(in: "en")):"), modes.en)
+        }
+        XCTAssertTrue(films.ja.contains("「\(PhotoEditMode.detailed.label(in: "ja"))」"), films.ja)
+        XCTAssertTrue(films.en.contains("In \(PhotoEditMode.detailed.label(in: "en")),"), films.en)
         // 1.7.5（2026-12-29）: 旅の記録を一行に、行った県の数、マップから旅行プラン、Pro から AI に頼む。告知のシートは出さない
         let v175 = try XCTUnwrap(all.first { $0.version == "1.7.5" })
         XCTAssertEqual(v175.items.count, 4)

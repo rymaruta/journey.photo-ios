@@ -24,7 +24,7 @@
           },
           "detail": {
             "ja": "「かんたん」はフィルムを選ぶだけ。「くわしく」は明るさや色を細かく直せます。",
-            "en": "Easy: just pick a film. Detailed: fine-tune light and color."
+            "en": "Simple: just pick a film. Detailed: fine-tune light and color."
           }
         },
         {
@@ -34,8 +34,8 @@
             "en": "33 films to choose from"
           },
           "detail": {
-            "ja": "フィルムを種類ごとに並べました。気に入った仕上がりは、自分のフィルムとして残せます。",
-            "en": "Films are now grouped by style, and you can save your own look as a film."
+            "ja": "フィルムを種類ごとに並べました。「くわしく」では、気に入った仕上がりを自分のフィルムとして残せます。",
+            "en": "Films are now grouped by style. In Detailed, you can save your own look as a film."
           }
         },
         {

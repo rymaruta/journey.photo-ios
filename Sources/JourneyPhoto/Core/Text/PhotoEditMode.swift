@@ -10,10 +10,12 @@ enum PhotoEditMode: String, CaseIterable, Identifiable, Equatable {
 
     var id: String { rawValue }
 
-    var label: String {
+    var label: String { label(in: Locale.preferredAppLanguage) }
+
+    func label(in language: String) -> String {
         switch self {
-        case .simple: return L("かんたん", "Simple")
-        case .detailed: return L("くわしく", "Detailed")
+        case .simple: return L("かんたん", "Simple", language: language)
+        case .detailed: return L("くわしく", "Detailed", language: language)
         }
     }
 

@@ -25,7 +25,7 @@ enum AccountLocalData {
     ///   - feedbackRoot: 意見箱の送れていない下書きの置き場（試験で差し替える）
     ///   - dmOutboxRoot: 送れなかったメッセージの置き場（試験で差し替える）
     ///   - michiStampsRoot: 道の駅のスタンプの台帳の置き場（試験で差し替える）
-    ///   - ownFilmsURL: 自分のフィルムのファイル（試験で差し替える）
+    ///   - ownFilmsRoot: 自分のフィルムの置き場（試験で差し替える）
     ///   - bodyStore: 読んだ観光スポットの本文の置き場（試験で差し替える）
     static func remove(userId: String, username: String?,
                        defaults: UserDefaults = .standard,
@@ -35,7 +35,7 @@ enum AccountLocalData {
                        feedbackRoot: URL? = nil,
                        dmOutboxRoot: URL? = nil,
                        michiStampsRoot: URL? = nil,
-                       ownFilmsURL: URL? = nil,
+                       ownFilmsRoot: URL? = nil,
                        bodyStore: SpotBodyStore = SpotBodyStore()) {
         guard !userId.isEmpty else { return }
         // 🔴 **すれちがいの電波を先に止める**（2026-10-16）。止めないと、消した後も前の乗車券を出し続け、
@@ -124,8 +124,8 @@ enum AccountLocalData {
         TrunkSpinDiskCache.removeAll()
         // 読んだ観光スポットの本文（2026-12-26・公開の文だが、何を開いた端末かが分かる）
         bodyStore.removeAll()
-        // 写真の編集の「自分のフィルム」（2026-12-29・端末ごとだが、付けた名前は本人の物）
-        OwnFilmStore.removeAll(url: ownFilmsURL)
+        // 写真の編集の「自分のフィルム」（2026-12-29）
+        OwnFilmStore.removeData(for: userId, root: ownFilmsRoot)
         TrunkTicketSyncRule.removeData(for: userId, defaults: defaults)
         // はじめての硬貨をもらった印（2026-10-18）
         TrunkWelcome.removeData(for: userId, defaults: defaults)
