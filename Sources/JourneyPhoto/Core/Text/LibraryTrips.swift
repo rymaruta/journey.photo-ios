@@ -161,6 +161,8 @@ enum LibraryTrips {
         let center: Photo.Coords
         /// その升の中でいちばん多くの日にある、約1kmの升の平均の位置（家の近くの写真を見分ける）
         let spot: Photo.Coords
+        /// その升に写真のある日の数
+        let days: Int
         /// 確かか。50km 以上離れた所で撮っていないか、`sureHomeDays` 日以上あって、離れたどの升よりも2倍以上の日に写真がある。
         /// 確かでなければ「もう帰った」を急がず（`hasPhotoBackHome`）、家の近くの写真をはじめの選びから外さない（`skippedIds`）
         /// ——旅先を家と取り違えると、旅の最中に、家で撮った写真を旅として出してしまう。
@@ -180,7 +182,7 @@ enum LibraryTrips {
         guard let best = cells.max(by: isLessHomelike) else { return nil }
         let spots = dayCells(best.shots, degrees: cellDegrees / 10, offset: offset)
         let farDays = cells.filter { TravelDistance.kilometers(from: best.center, to: $0.center) >= awayKm }.map(\.days).max() ?? 0
-        return Home(center: best.center, spot: spots.max(by: isLessHomelike)?.center ?? best.center,
+        return Home(center: best.center, spot: spots.max(by: isLessHomelike)?.center ?? best.center, days: best.days,
                     isSure: farDays == 0 || best.days >= max(sureHomeDays, farDays * 2))
     }
 

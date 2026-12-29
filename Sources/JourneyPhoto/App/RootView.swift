@@ -177,8 +177,8 @@ struct RootView: View {
     @StateObject private var router = NotificationRouter.shared
     /// 通知を押したあと、ほかのシートが閉じるのを待っている間の仕事
     @State private var activityWait: Task<Void, Never>?
-    /// ベルや吹き出しから開き直すまでの間の仕事（`openHeaderSheet`）
-    @State private var bellReopen: Task<Void, Never>?
+    /// お知らせ、メッセージ、AI の画面を出す印の守り（出ないまま残さない）
+    @State private var sheetGate = PresentationGate()
     /// ベルの数え直しの世代。**最後に始めた取得だけを画面に出す**
     /// （既読にする前の遅い応答が、あとから古い数で上書きしないように）
     @State private var unreadGeneration = 0
@@ -442,35 +442,10 @@ struct RootView: View {
 
     private func openNotificationsFromBell() { openHeaderSheet($showNotifications) }
 
-    /// ベル・吹き出しを押した。**true のまま出ていない回**（SwiftUI が黙って無視した）は
-    /// 一度戻してから開く——そのままだと true → true で何も起きない
+    /// ベル・吹き出しを押した。出ないまま残った印は戻してから開く（`PresentationGate`）。待つ間に人が替わったら開かない
     private func openHeaderSheet(_ shown: Binding<Bool>) {
-        bellReopen?.cancel()
-        guard shown.wrappedValue, !ModalProbe.isPresenting() else {
-            shown.wrappedValue = true
-            return
-        }
-        shown.wrappedValue = false
         let owner = auth.userId
-        bellReopen = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 300_000_000)
-            // 待つ間にほかのシートが出た・人が替わった・もう開いた: 開かない
-            // （ほかのシートの裏で true にすると、また出ないまま残る）
-            guard !Task.isCancelled, auth.userId == owner,
-                  !shown.wrappedValue, !ModalProbe.isPresenting() else { return }
-            shown.wrappedValue = true
-        }
-    }
-
-    /// **開いたはずなのに出ていない**（ほかのシートが閉じる途中にベルや吹き出しを
-    /// 押した回など、SwiftUI が黙って無視した）ときは戻す。残すと、この先
-    /// 押しても true → true で何も起きない。描画が済むのを待ってから見る
-    private func resetIfNotShown(_ shown: Binding<Bool>) {
-        guard shown.wrappedValue else { return }
-        Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 1_000_000_000)
-            if shown.wrappedValue && !ModalProbe.isPresenting() { shown.wrappedValue = false }
-        }
+        sheetGate.open(shown, stillWanted: { auth.userId == owner })
     }
 
     /// 押した知らせ・リンクの行き先が、開いているお知らせやメッセージの下に隠れないように閉じる（2026-12-21）。
@@ -505,8 +480,7 @@ struct RootView: View {
     private func cancelActivityWait() {
         activityWait?.cancel()
         activityWait = nil
-        bellReopen?.cancel()
-        bellReopen = nil
+        sheetGate.cancel()
         // 押した通知の行き先も捨てる（後でベルから開いた回に勝手に積まない・次の人に出さない）
         router.dropPendingTarget()
     }
@@ -1173,7 +1147,7 @@ struct RootView: View {
                 }
             }
             // 開いたはずなのに出ていない回は戻す（お知らせ・メッセージと同じ守り）
-            .onChange(of: showAsk) { _, _ in resetIfNotShown($showAsk) }
+            .onChange(of: showAsk) { _, _ in sheetGate.resetIfNotShown($showAsk) }
             .fullScreenCover(isPresented: $showAsk) {
                 let _ = DetailPullProbe.stamp("cover")
                 AskScreen(engine: askEngine, prefill: askPrefill, onClose: { showAsk = false })
@@ -1238,7 +1212,7 @@ struct RootView: View {
             .onChange(of: showMessages) { _, shown in
                 // 出せなかった回の行き先は残さない（後で吹き出しから開いた回に勝手に積まない）
                 if !shown { messagesTarget = nil }
-                resetIfNotShown($showMessages)
+                sheetGate.resetIfNotShown($showMessages)
             }
             // メッセージの通知を押した → 受信箱を出して、その会話を積む
             .onChange(of: router.conversationRequests) { _, _ in takeConversationRequest() }
@@ -2014,7 +1988,7 @@ struct RootView: View {
         }
         .onDisappear { cancelActivityWait() }
         // 開いたはずなのに出ていない回は戻す
-        .onChange(of: showNotifications) { _, _ in resetIfNotShown($showNotifications) }
+        .onChange(of: showNotifications) { _, _ in sheetGate.resetIfNotShown($showNotifications) }
         // **押した通知の行き先。** 数で見るのは、2回続けて押したときに
         // 「変わっていない」と見なされて2回目が効かなくなるため
         .onChange(of: router.openActivityRequests) { _, _ in

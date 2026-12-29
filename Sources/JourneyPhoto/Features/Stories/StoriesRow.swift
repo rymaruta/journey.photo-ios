@@ -28,6 +28,8 @@ struct StoriesRow: View {
     /// 開いたときに写した**人ごとの束の並び**と、押した人の位置（`StoryReel`）
     @State private var openedReel: (groups: [StoryReel.Group], start: Int) = ([], 0)
     @State private var showComposer = false
+    /// 作る画面と閲覧画面を出す印の守り（ほかの画面が閉じる途中に押しても、「＋」と輪が効かないまま残らない）
+    @State private var coverGate = PresentationGate()
     /// 裏で送っているストーリー（板 27「投稿した直後」）
     @ObservedObject private var uploads = StoryUploadCenter.shared
     @State private var showUploadFailure = false
@@ -233,7 +235,7 @@ struct StoriesRow: View {
             // 言葉の判定で断られた並び（2026-11-26）は送り直さない。作る画面で開き直して文を直す（開くと戻る・`StoryComposerView`）
             if uploads.needsEditing {
                 if uploads.canTakeBackForEditing {
-                    Button(L("ストーリーの画面で直す", "Edit the story")) { showComposer = true }
+                    Button(L("ストーリーの画面で直す", "Edit the story")) { openComposer() }
                 }
             } else {
                 Button(Labels.Common.sendAgain) { uploads.retry() }
@@ -360,7 +362,7 @@ struct StoriesRow: View {
         if state != .hidden, let pick = found, let first = pick.photoIds.first {
             Button {
                 yearAgoStore.markSeen(YearAgoTrips.todayKey(Date()), for: auth.userId)
-                showYearAgo = true
+                coverGate.open($showYearAgo)
             } label: {
                 VStack(spacing: StoryRingMetrics.nameSpacing) {
                     StoryRing(count: 1, unseen: state == .unseen) {
@@ -409,12 +411,12 @@ struct StoriesRow: View {
             .buttonStyle(.plain)
             .accessibilityLabel(L("あなたのストーリー", "Your story"))
             // 読み上げでは「＋」を別の要素にせず、輪の操作として選べるようにする
-            .accessibilityAction(named: SendSheetLayout.storyLabel) { showComposer = true }
+            .accessibilityAction(named: SendSheetLayout.storyLabel) { openComposer() }
             .overlay(alignment: .topLeading) {
                 Button {
                     // 押しが届いたかを残す（2026-12-29。押しても作る画面が開かない回が試験で1回あった。原因は分かっていない）
                     ExitTrail.mark("story.plus open=\(showComposer)")
-                    showComposer = true
+                    openComposer()
                 } label: {
                     // 2026-12-17 判断（札 #972）: 押せる枠（44）を右下へ `plusHitInset` ずらし、丸の絵は逆向きに戻す。
                     // 枠が丸の中心から対称だと左上の端が輪の中心（32）を 2pt 越え、自分の輪の真ん中を押すと
@@ -438,7 +440,7 @@ struct StoriesRow: View {
             // 「＋」は見た目 22 の丸だが、**押せるのは輪と名前の全体**（幅 64・44pt 以上）。
             // 「＋」だけの小さな的は置かない
             Button {
-                showComposer = true
+                openComposer()
             } label: {
                 VStack(spacing: StoryRingMetrics.nameSpacing) {
                     StoryRing(count: 1, unseen: false) { myFace }
@@ -493,7 +495,7 @@ struct StoriesRow: View {
     private var emptyRow: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button {
-                showComposer = true
+                openComposer()
             } label: {
                 HStack(spacing: JPSpace.s) {
                     myFace
@@ -804,8 +806,13 @@ struct StoriesRow: View {
             let group = StoryPlayback.siblings(of: story, in: model.stories)
             openedReel = ([StoryReel.Group(stories: group.stories, start: group.index)], 0)
         }
-        opened = story
+        // 開いている間は読み直しを止めているので、出なかった回はここで読み直す
+        let owner = auth.userId
+        coverGate.open($opened, item: story, stillWanted: { auth.userId == owner }, onDropped: { Task { await reload() } })
     }
+
+    /// 「＋」と「ストーリーに載せる」から作る画面を開く
+    private func openComposer() { coverGate.open($showComposer) }
 
     /// 閲覧画面。**開いたときに写した並びを渡す**（`model.stories` から毎回作り直すと、
     /// 開いている間の読み直しで並びが変わり、見ている1本の位置がずれる）

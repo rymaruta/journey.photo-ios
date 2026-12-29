@@ -146,9 +146,11 @@ struct DeviceTripScan {
     let progress: Progress
     var pauseNanos: UInt64 = DeviceTrips.chunkPauseNanos
 
-    /// - Parameter forceSweep: 10分の制限を外して突き合わせる（本人が「写真を追加で選ぶ」で選び足した直後）
+    /// - Parameters:
+    ///   - forceSweep: 10分の制限を外して突き合わせる（本人が「写真を追加で選ぶ」で選び足した直後）
+    ///   - readsAll: 「すべての写真」の許可で読む。一部だけの許可で読んだ要約なら、これも10分の制限を外す
     func run(start: DeviceTrips.Index?, now: Date, publishCached: Bool,
-             forceSweep: Bool = false) async -> DeviceTrips.Index {
+             forceSweep: Bool = false, readsAll: Bool = false) async -> DeviceTrips.Index {
         let since = DeviceTrips.since(now: now)
         var index = start ?? DeviceTrips.Index()
         index.shots = index.shots.filter { $0.date >= since }
@@ -167,8 +169,9 @@ struct DeviceTripScan {
             await readNewer(after: after, into: &index, since: since)
         }
 
+        let isWidened = readsAll && index.readsAll != true
         if index.complete, !Task.isCancelled,
-           forceSweep || DeviceTrips.maySweep(lastSweep: index.lastSweep, now: now) {
+           forceSweep || isWidened || DeviceTrips.maySweep(lastSweep: index.lastSweep, now: now) {
             let libraryCount = await source.fetch(since: since, before: nil, after: nil).count
             if DeviceTrips.needsSweep(index, libraryCount: libraryCount, since: since) {
                 index.lastSweep = now
@@ -177,11 +180,18 @@ struct DeviceTripScan {
         }
         // 取り消し（サインアウトで消した）のあとは書かない
         guard !Task.isCancelled else { return index }
+        if index.complete { index.readsAll = readsAll ? true : nil }
         // **変わっていなければ書かず、探し直さない**
         guard index != start else { return index }
         await save(index)
         await progress(index, DeviceTrips.found(in: index.shots))
         return index
+    }
+
+    /// 読み終えた要約に、まだ入っていない写真があるか（10分の制限で突き合わせを飛ばした）。数だけを見る
+    func hasUnread(_ index: DeviceTrips.Index, now: Date) async -> Bool {
+        let count = await source.fetch(since: DeviceTrips.since(now: now), before: nil, after: nil).count
+        return DeviceTrips.hasUnread(index, libraryCount: count)
     }
 
     /// 頭から読み直す要約（地名の控えは残す・同じ旅なら引き直さない）
@@ -344,6 +354,16 @@ final class DeviceTripShelfStore: ObservableObject {
     @Published private(set) var isScanning = false
     /// 一度でも読み終えた（「見つかりませんでした」を出してよい）
     @Published private(set) var hasCompleted = false
+    /// 読み終えて旅が1つも無かった理由（`DeviceTripNotFound.reason`。一部だけの許可で読んだ回は `.limited`）。
+    /// 旅があるとき、読み終える前、まだ読んでいない写真があるとき、選び足した写真を読み直している間は nil
+    @Published private(set) var emptyReason: DeviceTripNotFound?
+    /// 棚に出す「見つからなかった」。許可が無ければ言わない。一部だけ許可なら、それを先に言う
+    var notFound: DeviceTripNotFound? {
+        guard PhotoLibrary.canRead(status), trips.isEmpty, let emptyReason else { return nil }
+        if status == .limited { return .limited }
+        // 一部だけの許可で読んだ答えは、許可を広げたあとの理由にしない（読み直すまで言わない）
+        return emptyReason == .limited ? nil : emptyReason
+    }
     @Published private(set) var isPickingMore = false
     @Published private(set) var introDismissed: Bool
 
@@ -379,6 +399,10 @@ final class DeviceTripShelfStore: ObservableObject {
     private(set) var isSignedIn: Bool
     /// 次の読みで突き合わせの10分の制限を外す（`addMorePhotos`）
     private var sweepRequested = false
+    /// 許可が「すべての写真」に替わったのに、まだ一部だけの許可で読んだ要約のまま
+    private var needsWiderRead: Bool {
+        task == nil && status == .authorized && index != nil && index?.readsAll != true
+    }
     /// 読めない段で端末のファイルを消した（読めない間は1回だけ）
     private var clearedWhileUnreadable = false
     /// 読みの輪を抜けた回数（試験・古い読みが終わったかを見る）
@@ -526,6 +550,11 @@ final class DeviceTripShelfStore: ObservableObject {
         guard refreshStatus(), isSignedIn else { return }
         if !didStart {
             startIfAllowed()
+        } else if needsWiderRead {
+            // 設定アプリで許可を広げて戻った。変化の知らせを待たずに読む
+            pendingChange = false
+            interruptedByBackground = false
+            startIfAllowed()
         } else if pendingChange {
             pendingChange = false
             interruptedByBackground = false
@@ -555,11 +584,13 @@ final class DeviceTripShelfStore: ObservableObject {
         isPickingMore = true
         let presented = await PhotoLibrary.presentLimitedPicker()
         isPickingMore = false
-        // 本人が選び足した直後の読みは、10分の突き合わせの制限を外す
-        if presented {
-            sweepRequested = true
-            startIfAllowed()
-        }
+        if presented { photosPicked() }
+    }
+
+    /// 本人が写真を選び足した。直後の読みは、10分の突き合わせの制限を外す
+    func photosPicked() {
+        sweepRequested = true
+        startIfAllowed()
     }
 
     /// ライブラリが変わった。**前の読みの始まりから60秒・少なくとも3秒待ってから**読む
@@ -614,6 +645,7 @@ final class DeviceTripShelfStore: ObservableObject {
         names = [:]
         zones = [:]
         hasCompleted = false
+        emptyReason = nil
         isScanning = false
         didStart = false
         rerunRequested = false
@@ -679,13 +711,19 @@ final class DeviceTripShelfStore: ObservableObject {
                 pauseNanos: pauseNanos)
             let forceSweep = sweepRequested
             sweepRequested = false
+            // 選び足した写真を見る前に「見つかりませんでした」と言い続けない
+            if forceSweep, emptyReason != nil { emptyReason = nil }
+            let readsAll = status == .authorized
             let finished = await scan.run(start: index, now: now(), publishCached: publishCached,
-                                          forceSweep: forceSweep)
+                                          forceSweep: forceSweep, readsAll: readsAll)
             publishCached = false
             guard !Task.isCancelled, run == runId else { break }
             index = finished
             if finished.complete { hasCompleted = true }
+            await noteEmptyReason(finished, scan: scan, readsAll: readsAll, run: run)
             await resolveNames(run: run)
+            // 読んでいる間に許可が広がった
+            if !readsAll, status == .authorized { rerunRequested = true }
             // 裏へ回ったら続けて読まない（前面に戻ったときに読む）
             if rerunRequested, !isActive {
                 rerunRequested = false
@@ -708,6 +746,18 @@ final class DeviceTripShelfStore: ObservableObject {
         names = index.names
         zones = index.zones
         if index.complete { hasCompleted = true }
+    }
+
+    /// 旅が0件で読み終えたら、理由を覚える（数えるのは主の糸の外）
+    private func noteEmptyReason(_ index: DeviceTrips.Index, scan: DeviceTripScan, readsAll: Bool, run: Int) async {
+        var reason: DeviceTripNotFound?
+        if index.complete, trips.isEmpty, !(await scan.hasUnread(index, now: now())) {
+            let shots = index.shots
+            reason = readsAll ? await OffMain.run { DeviceTripNotFound.reason(in: shots) } : .limited
+        }
+        // 数えている間に写真を選び足したら、この答えは出さない（次の読みで決める）
+        guard run == runId, !sweepRequested, reason != emptyReason else { return }
+        emptyReason = reason
     }
 
     /// 地名を**一冊につき1回**、1つずつ間を空けて引く（`DeviceTrips.toLookUp`）。

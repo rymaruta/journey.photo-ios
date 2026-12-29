@@ -2,6 +2,34 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.7.8",
+      "date": "2026-12-30",
+      "items": [
+        {
+          "symbol": "suitcase",
+          "title": {
+            "ja": "旅が見つからない理由が分かるように",
+            "en": "Why no trips were found"
+          },
+          "detail": {
+            "ja": "写真から旅が見つからなかったとき、理由と、次にできることが出ます。",
+            "en": "If no trips turn up in your photos, you'll see why and what to do next."
+          }
+        },
+        {
+          "symbol": "wrench.and.screwdriver",
+          "title": {
+            "ja": "押しても開かないことを減らしました",
+            "en": "More reliable taps"
+          },
+          "detail": {
+            "ja": "ストーリーの追加などが、押しても開かないままになることがあるのを直しました。",
+            "en": "Fixed cases where buttons such as adding a story could stop responding."
+          }
+        }
+      ]
+    },
+    {
       "version": "1.7.7",
       "date": "2026-12-29",
       "items": [

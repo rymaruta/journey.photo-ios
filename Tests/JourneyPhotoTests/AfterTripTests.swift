@@ -307,7 +307,7 @@ final class AfterTripTests: XCTestCase {
 
     private func homeGuess(isSure: Bool = true) -> LibraryTrips.Home {
         let spot = Photo.Coords(lat: home.lat, lng: home.lng)
-        return LibraryTrips.Home(center: spot, spot: spot, isSure: isSure)
+        return LibraryTrips.Home(center: spot, spot: spot, days: 40, isSure: isSure)
     }
 
     /// 家が確かでない人（家で10日、遠い町で4日）でも、家の近くの写真には位置を付けない。はじめの選びは減らさない

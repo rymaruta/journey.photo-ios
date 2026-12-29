@@ -20,6 +20,8 @@ struct TripShelfList: View {
     /// 端末の旅（マイページだけ・`DeviceTrips.books(isMine:)`）と、その地名
     var deviceBooks: [LibraryTrip] = []
     var deviceNames: [String: String] = [:]
+    /// 端末の写真から旅が1つも見つからなかった理由（投稿した旅も無い自分の棚だけ・`DeviceTripShelfStore.notFound`）
+    var deviceNotFound: DeviceTripNotFound? = nil
     /// これからの旅行プラン（マイページの自分の棚だけ・`TripPlanShelfLoader`）。人の棚は何も渡さない
     var upcoming = TripPlanShelf.Shown()
     /// 点線の背「旅を計画する」（自分の棚だけ）
@@ -154,11 +156,15 @@ struct TripShelfList: View {
                 }
             }
             .padding(.top, JPSpace.m)
-            EmptyState(icon: nil, title: L("まだ旅はありません", "No trips yet"), message: Self.explanation(isMine: isMine),
-                       actionTitle: isMine ? Self.startTripTitle : nil,
-                       actionIdentifier: "trips.emptyStart",
-                       action: isMine ? { TabRouter.shared.openPost(.trip) } : nil)
-                .padding(.horizontal, JPSpace.gutter)
+            if let deviceNotFound {
+                DeviceTripNotFoundState(result: deviceNotFound, store: .shared)
+            } else {
+                EmptyState(icon: nil, title: L("まだ旅はありません", "No trips yet"), message: Self.explanation(isMine: isMine),
+                           actionTitle: isMine ? Self.startTripTitle : nil,
+                           actionIdentifier: "trips.emptyStart",
+                           action: isMine ? { TabRouter.shared.openPost(.trip) } : nil)
+                    .padding(.horizontal, JPSpace.gutter)
+            }
         }
     }
 
@@ -179,7 +185,10 @@ struct TripShelfList: View {
             }
             // 白い本の見開きは棚の下まで出るので、下の注記より手前に描く
             .zIndex(plans.isEmpty ? 0 : 1)
-            if isMine {
+            if let deviceNotFound {
+                // 旅行プランの白い本だけの棚でも、写真を許可したあとの答えを出す
+                DeviceTripNotFoundState(result: deviceNotFound, store: .shared)
+            } else if isMine {
                 Text(Self.footnote)
                     .font(JPFont.caption)
                     .foregroundStyle(WebTheme.text3)
