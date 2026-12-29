@@ -67,6 +67,8 @@ struct PhotoFilmGroup: Equatable, Identifiable {
     let nameJa: String
     let nameEn: String
     let presets: [PhotoPreset]
+    /// 選んだときの強さ。2026-10-02 判断: 1（100）だと効きが強すぎる写真があり、少し引いた 80 から始める
+    var startStrength = 0.8
 
     var name: String { L(nameJa, nameEn) }
 }
@@ -77,69 +79,36 @@ struct PhotoFilmGroup: Equatable, Identifiable {
 /// - **LUT ファイルは使わない。** 調整の組み合わせと、5点の曲線、色ごとのずらしだけで表す
 ///   ——出どころの分からない LUT を抱えるライセンスの心配が無く、強さも線形補間で決まる
 /// - 白黒は**彩度 −1**（`CIColorControls` の inputSaturation 0）で作る
-/// - 足すときは組の中に1つ書く。**出した id と値は変えない**（下書きとストーリーのフィルターが使っている。
+/// - 足すときは組の中（`PhotoFilmLooks.swift`）に1つ書く。**出した id と値は変えない**（下書きとストーリーのフィルターが使っている。
 ///   最初の8つの描かれ方は `PhotoLookTests` が見張る）
 enum PhotoPresets {
 
-    /// 組（画面に出す順）。フィルムが1つも無い組は出さない
+    /// 組（画面に出す順）。中身は `PhotoFilmLooks.swift`
     static let groups: [PhotoFilmGroup] = [
-        PhotoFilmGroup(id: "travel", nameJa: "旅の光", nameEn: "Travel light", presets: [
-            // 温かい夕方: 黄寄り・少し鮮やか・明るい所を抑えて空の色を残す。ゆるい S 字
-            PhotoPreset(id: "dusk", nameJa: "夕凪", nameEn: "Evening Calm",
-                        look: PhotoLook(contrast: 0.1, saturation: 0.15, temperature: 0.55,
-                                        highlights: -0.2,
-                                        curve: PhotoToneCurve(ys: [0, 0.23, 0.5, 0.78, 1]))),
-        ]),
-        PhotoFilmGroup(id: "sea", nameJa: "海と空", nameEn: "Sea & sky", presets: [
-            // 冷たい朝: 青寄りで少し明るく、影を起こして空気を軽く
-            PhotoPreset(id: "morning", nameJa: "朝の青", nameEn: "Blue Morning",
-                        look: PhotoLook(exposure: 0.15, saturation: -0.1, temperature: -0.45,
-                                        shadows: 0.2,
-                                        curve: PhotoToneCurve(ys: [0.04, 0.27, 0.52, 0.76, 1]))),
-            // 澄んだ港: 少し冷たく、締まった影と鮮やかな青
-            PhotoPreset(id: "harbor", nameJa: "港町", nameEn: "Harbor",
-                        look: PhotoLook(contrast: 0.25, saturation: 0.2, temperature: -0.2,
-                                        highlights: -0.3,
-                                        curve: PhotoToneCurve(ys: [0, 0.24, 0.5, 0.76, 1]))),
-        ]),
-        PhotoFilmGroup(id: "city", nameJa: "街と夜", nameEn: "City & night", presets: []),
-        PhotoFilmGroup(id: "nature", nameJa: "花と緑", nameEn: "Flowers & green", presets: [
-            // 明るい夏: 明るく鮮やか、影を起こす
-            PhotoPreset(id: "summer", nameJa: "夏草", nameEn: "Midsummer",
-                        look: PhotoLook(exposure: 0.2, saturation: 0.3, temperature: 0.15,
-                                        shadows: 0.25)),
-        ]),
-        PhotoFilmGroup(id: "food", nameJa: "食べもの", nameEn: "Food", presets: []),
-        PhotoFilmGroup(id: "film", nameJa: "フィルム風", nameEn: "Film", presets: [
-            // やわらかい色あせ: 黒を持ち上げ白を少し下げ、彩度を落とす。少しだけ暖かく
-            PhotoPreset(id: "haze", nameJa: "薄霞", nameEn: "Haze",
-                        look: PhotoLook(contrast: -0.15, saturation: -0.25, temperature: 0.1,
-                                        curve: PhotoToneCurve(ys: [0.08, 0.30, 0.53, 0.76, 0.95]))),
-            // 古い絵葉書: 暖かく少し色あせ、黒と白の両端を寝かせる
-            PhotoPreset(id: "postcard", nameJa: "旅の葉書", nameEn: "Postcard",
-                        look: PhotoLook(contrast: 0.1, saturation: -0.15, temperature: 0.3,
-                                        curve: PhotoToneCurve(ys: [0.06, 0.28, 0.52, 0.74, 0.92]))),
-        ]),
-        PhotoFilmGroup(id: "mono", nameJa: "白黒", nameEn: "Black & white", presets: [
-            // 高コントラストの白黒: 強い S 字・影を締める
-            PhotoPreset(id: "sumi", nameJa: "墨", nameEn: "Sumi",
-                        look: PhotoLook(contrast: 0.5, saturation: -1, shadows: -0.1,
-                                        curve: PhotoToneCurve(ys: [0, 0.18, 0.5, 0.83, 1]))),
-            // やわらかい白黒: 黒を持ち上げた銀塩の印画紙の風
-            PhotoPreset(id: "silver", nameJa: "銀の朝", nameEn: "Silver",
-                        look: PhotoLook(contrast: -0.1, saturation: -1,
-                                        curve: PhotoToneCurve(ys: [0.07, 0.29, 0.52, 0.76, 0.97]))),
-        ]),
-    ].filter { !$0.presets.isEmpty }
+        PhotoFilmGroup(id: "travel", nameJa: "旅の光", nameEn: "Travel Light", presets: travelLight),
+        PhotoFilmGroup(id: "sea", nameJa: "海と空", nameEn: "Sea & Sky", presets: seaAndSky),
+        PhotoFilmGroup(id: "city", nameJa: "街と夜", nameEn: "City & Night", presets: cityAndNight),
+        PhotoFilmGroup(id: "nature", nameJa: "花と緑", nameEn: "Flowers & Greens", presets: flowersAndGreens),
+        PhotoFilmGroup(id: "food", nameJa: "食べもの", nameEn: "Food", presets: food),
+        PhotoFilmGroup(id: "film", nameJa: "フィルム風", nameEn: "Film", presets: filmLike),
+        PhotoFilmGroup(id: "mono", nameJa: "白黒", nameEn: "Black & White", presets: monochrome,
+                       // 80 では色が少し残り、白黒を選んだのに花や紅葉の色が見える
+                       startStrength: 1),
+    ]
 
     /// 全部のフィルム（組の順）
     static let all: [PhotoPreset] = groups.flatMap(\.presets)
 
     /// 「おすすめ」の組に出す代表（おまかせ、なし、の後ろ）
-    static let featuredIds = ["dusk", "morning", "summer", "haze", "sumi"]
+    static let featuredIds = ["departure", "golden", "soft-light", "summer-memory", "after-rain", "stone-town"]
 
     static func preset(id: String) -> PhotoPreset? {
         byId[id]
+    }
+
+    /// そのフィルムを選んだときの強さ（`PhotoFilmGroup.startStrength`）
+    static func startStrength(id: String) -> Double {
+        groups.first { $0.presets.contains { $0.id == id } }?.startStrength ?? 1
     }
 
     private static let byId = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })

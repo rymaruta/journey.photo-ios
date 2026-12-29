@@ -14,9 +14,6 @@ struct PhotoEditScreen: Equatable {
 
     static let adjustmentSliderRange: ClosedRange<Double> = -100...100
     static let strengthSliderRange: ClosedRange<Double> = 0...100
-    /// プリセットを選んだときの強さ（見本 1 と同じ 80）。
-    /// 2026-10-02 判断: 1（100）だと効きが強すぎる写真があり、見本どおり少し引いた所から始める
-    static let defaultPresetStrength = 0.8
 
     private(set) var history: PhotoEditHistory
     /// 画面の形（「かんたん」「くわしく」）。変えるのは `switchMode`
@@ -86,7 +83,7 @@ struct PhotoEditScreen: Equatable {
         guard id != selectedPresetId else { return }
         endActionCompare()
         var next = current
-        next.preset = id.map { PhotoRecipe.PresetChoice(id: $0, strength: Self.defaultPresetStrength) }
+        next.preset = id.map { PhotoRecipe.PresetChoice(id: $0, strength: PhotoPresets.startStrength(id: $0)) }
         history.apply(next)
     }
 

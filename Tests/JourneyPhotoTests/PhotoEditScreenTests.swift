@@ -104,7 +104,7 @@ final class PhotoEditScreenTests: XCTestCase {
         var screen = PhotoEditScreen()
         screen.dragStrength(30)
         XCTAssertNil(screen.current.preset, "プリセットが無ければ何もしない")
-        screen.selectPreset("sumi")
+        screen.selectPreset("dusk")
         screen.dragStrength(45)
         screen.dragStrength(25)
         screen.endDrag()

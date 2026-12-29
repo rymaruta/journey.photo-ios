@@ -116,6 +116,35 @@ final class PhotoLookTests: XCTestCase {
         }, "おまかせや自分のフィルムとぶつかる id")
     }
 
+    /// どのフィルムも、書いた値がそのまま使われる（幅の外の値は端に寄せられ、曲線の下がる所や数の足りない曲線は直されて、
+    /// 書いた値と違う色になる）。名前は組の札と見本に並ぶので、重ならず、短い
+    func testFilmValuesAreUsedAsWritten() {
+        XCTAssertEqual(PhotoPresets.all.count, 33)
+        for preset in PhotoPresets.all {
+            let look = preset.look
+            XCTAssertEqual(look.sanitized, look, "\(preset.id) の値が幅の外")
+            for curve in [look.curve] + PhotoCurves.Channel.allCases.map({ look.curves[$0] }) {
+                XCTAssertTrue(zip(curve.ys, curve.ys.dropFirst()).allSatisfy(<), "\(preset.id) の曲線が右上がりでない")
+            }
+            XCTAssertFalse(preset.nameJa.contains("・") || preset.nameJa.count > 5, preset.nameJa)
+        }
+        XCTAssertEqual(Set(PhotoPresets.all.map(\.nameJa)).count, PhotoPresets.all.count)
+        XCTAssertEqual(Set(PhotoPresets.all.map(\.nameEn)).count, PhotoPresets.all.count)
+        XCTAssertEqual(Set(PhotoPresets.featuredIds).count, PhotoPresets.featuredIds.count)
+    }
+
+    /// 白黒を選んだら、はじめから色が残らない（強さ 80 だと花や紅葉の色が見える）。ほかの組は 80 から
+    func testMonochromeStartsWithoutColor() {
+        for group in PhotoPresets.groups {
+            for preset in group.presets {
+                var screen = PhotoEditScreen()
+                screen.selectPreset(preset.id)
+                XCTAssertEqual(screen.strengthSlider, group.id == "mono" ? 100 : 80, preset.id)
+                if group.id == "mono" { XCTAssertEqual(PhotoRecipePlan.resolve(screen.current).saturation, -1, preset.id) }
+            }
+        }
+    }
+
     // MARK: - 見た目の計算
 
     func testScalingThinsEveryItem() {
