@@ -1,9 +1,7 @@
 import SwiftUI
 import UIKit
-import CoreLocation
 
-/// UI テストで「暦（差し色）」の書き出し画像を、写真の形（縦長 3:4・横長 3:2・正方形）× 置き場（ストーリー・投稿 4:5・1:1）で撮るための
-/// 見本の画面（Debug のみ・`-JPPreviewKoyomi YES`・2026-11-18）。
+/// UI テストで「暦（差し色）」の書き出し画像を、写真の形（縦長 3:4・横長 3:2・正方形）で撮るための見本の画面（Debug のみ・`-JPPreviewKoyomi YES`・2026-11-18）。
 ///
 /// 写真はアプリに入っている見本の1枚（`PreviewUploadSample.assetName`・利用者の写真ではない）を、その形に真ん中で切って使う。
 /// 字は見本の中身（兼六園・2026-10-10 で寒露）と、南半球（シドニー）・撮影地の長い見本。ログインも通信も要らない。Release では出ない
@@ -33,26 +31,21 @@ struct KoyomiGalleryPreview: View {
         }
     }
 
-    enum Target: String, CaseIterable { case story, post4x5, post1x1 }
-
     enum Sample: String { case kenrokuen, sydney, long }
 
     struct Combo {
         let shape: Shape
-        let target: Target
         let sample: Sample
         var showsDate = true
-        var name: String { "\(target.rawValue)-\(shape.rawValue)-\(sample.rawValue)\(showsDate ? "" : "-nodate")" }
+        var name: String { "story-\(shape.rawValue)-\(sample.rawValue)\(showsDate ? "" : "-nodate")" }
     }
 
-    static let combos: [Combo] = Target.allCases.flatMap { target in
-        [Shape.portrait, .landscape, .square].map { Combo(shape: $0, target: target, sample: .kenrokuen) }
-    } + [Combo(shape: .portrait, target: .story, sample: .sydney),
-         Combo(shape: .landscape, target: .post4x5, sample: .sydney),
-         Combo(shape: .portrait, target: .post4x5, sample: .long),
-         // 2026-11-18 確かめ役: 日付を切った国内の写真・横に長い 3:1 の写真
-         Combo(shape: .portrait, target: .post4x5, sample: .kenrokuen, showsDate: false),
-         Combo(shape: .wide, target: .post4x5, sample: .kenrokuen)]
+    static let combos: [Combo] = [Shape.portrait, .landscape, .square].map { Combo(shape: $0, sample: .kenrokuen) }
+        + [Combo(shape: .portrait, sample: .sydney),
+           Combo(shape: .portrait, sample: .long),
+           // 2026-11-18 確かめ役: 日付を切った国内の写真・横に長い 3:1 の写真
+           Combo(shape: .portrait, sample: .kenrokuen, showsDate: false),
+           Combo(shape: .wide, sample: .kenrokuen)]
 
     static let takenDay = TripBook.utcCalendar.date(from: DateComponents(year: 2026, month: 10, day: 10))
 
@@ -90,26 +83,12 @@ struct KoyomiGalleryPreview: View {
     static func render(_ combo: Combo) async -> Data? {
         guard let photo = photo(combo.shape) else { return nil }
         let (location, latitude) = location(combo.sample)
-        switch combo.target {
-        case .story:
-            let facts = TravelStory.Facts(location: location, takenDay: takenDay, name: "旅灯", latitude: latitude)
-            var choice = TravelStory.Choice()
-            choice.kind = .koyomi
-            choice.placeLevel = .city
-            return TravelStoryRenderer.render([photo], facts: facts, choice: choice)?.data
-        case .post4x5, .post1x1:
-            var credit = SignatureShareCardRenderer.Credit(
-                name: "旅灯", username: "tabi_akari", location: LocationMatch.shareCardDisplay(location),
-                coords: SignatureShareCardRenderer.approximateShareCoordinate(Photo.Coords(lat: latitude, lng: 136.6)),
-                camera: nil, lens: nil, exposure: nil, aperture: nil, iso: nil,
-                verified: false, proStyle: nil, early: false, badge: nil,
-                place: LocationMatch.shareCardPlace(location))
-            credit.takenDay = takenDay
-            credit.showsDate = combo.showsDate
-            return await SignatureShareCardRenderer.render(photo, credit: credit,
-                                                           ratio: combo.target == .post4x5 ? .portrait : .square,
-                                                           style: .koyomi)
-        }
+        let facts = TravelStory.Facts(location: location, takenDay: takenDay, name: "旅灯", latitude: latitude)
+        var choice = TravelStory.Choice()
+        choice.kind = .koyomi
+        choice.placeLevel = .city
+        if !combo.showsDate { choice.dateLevel = .none }
+        return TravelStoryRenderer.render([photo], facts: facts, choice: choice)?.data
     }
 
     @State private var index = 0

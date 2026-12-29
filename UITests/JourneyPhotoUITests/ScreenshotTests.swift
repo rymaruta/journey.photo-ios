@@ -15620,9 +15620,9 @@ final class ScreenshotTests: JPUITestCase {
     }
 
     /// **共有カードの書き出し画像**（2026-11-14 owner「SNS に載せる、はちゃんとデザイン壊れてないか厳しく確認して」）。
-    /// 見本の画面（`-JPPreviewShareCards YES`・`ShareCardGalleryPreview`）で、12 の型 × 3つの比 × ふつう／長い中身の
+    /// 見本の画面（`-JPPreviewShareCards YES`・`ShareCardGalleryPreview`）で、5 の型 × 3つの比 × ふつう／長い中身の
     /// 書き出し画像を1枚ずつ撮る（画像の所だけ）。数で測る点検は単体テスト `ShareCardAuditTests`。出なければ撮らずに抜ける。
-    /// 2026-11-19: 最後に、座標の無い写真（「金沢市, 石川県」・金沢市役所の位置にピン）を地図を描く5つの型 × 3つの比で撮る
+    /// 2026-11-19: 最後に、座標の無い写真（「金沢市, 石川県」・金沢市役所の位置にピン）を地図を描く帯の型 × 3つの比で撮る
     func testCapturesShareCardDesigns() {
         let app = XCUIApplication.jp()
         app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
@@ -15650,9 +15650,8 @@ final class ScreenshotTests: JPUITestCase {
     }
 
     /// **暦（差し色）の書き出し画像**（2026-11-18 owner「暦 差し色採用」）。見本の画面（`-JPPreviewKoyomi YES`・
-    /// `KoyomiGalleryPreview`）で、写真の形（縦長 3:4・横長 3:2・正方形）× 置き場（ストーリー・投稿 4:5・1:1）と、
-    /// 南半球・長い撮影地の見本を1枚ずつ撮る（画像の所だけ）。数で測る点検は単体テスト `ShareCardAuditTests.testKoyomi…`・
-    /// `KoyomiCardTests`。出なければ撮らずに抜ける
+    /// `KoyomiGalleryPreview`）で、写真の形（縦長 3:4・横長 3:2・正方形）のストーリーと、
+    /// 南半球・長い撮影地の見本を1枚ずつ撮る（画像の所だけ）。数で測る点検は単体テスト `KoyomiCardTests`。出なければ撮らずに抜ける
     func testCapturesKoyomiShareCards() {
         let app = XCUIApplication.jp()
         app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]

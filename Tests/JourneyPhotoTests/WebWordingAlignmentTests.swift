@@ -132,7 +132,7 @@ final class WebWordingAlignmentTests: XCTestCase {
 
     /// 英字の刷りとして描く絵（共有の画像・券面・トランクの部品）。画面の眉ではないので数えない
     static let artworkFiles: Set<String> = [
-        "SignatureShareCardStyles.swift", "SignatureShareCardNewStyles.swift", "MagazineCard.swift",
+        "MagazineCard.swift",
         "MagazineCardRenderer.swift", "KoyomiCard.swift", "KoyomiCardRenderer.swift", "TravelStory.swift",
         "TravelStoryRenderer.swift", "TrunkLabelDesign.swift", "TrunkPartCatalog.swift",
     ]

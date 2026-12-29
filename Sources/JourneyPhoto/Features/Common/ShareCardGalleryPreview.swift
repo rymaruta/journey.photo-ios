@@ -37,7 +37,7 @@ struct ShareCardGalleryPreview: View {
     enum Sample: String, CaseIterable { case normal, long, nocoords }
 
     /// 地図を描く型（`Credit.mapCoordinate` を読む型）
-    static let mapStyles: [SignatureShareCardRenderer.Style] = [.band, .fade, .label, .cover, .ticket]
+    static let mapStyles: [SignatureShareCardRenderer.Style] = [.band]
 
     static let combos: [Combo] = Sample.allCases.flatMap { content in
         ShareCardStyleChoice.order.filter { content != .nocoords || mapStyles.contains($0) }.flatMap { style in
@@ -64,7 +64,7 @@ struct ShareCardGalleryPreview: View {
                 exposure: "1/4000s", aperture: "f/2.8", iso: 12800,
                 verified: true, proStyle: .plate, early: true, badge: nil)
         }
-        // 日付を描く型（暦・写真の色）の撮った日（2026-11-18）。長い中身は撮った日なし（暦は撮影地を大きく出す形、写真の色は日付なし）
+        // 日付を描く型（写真の色・雑誌）の撮った日。長い中身は撮った日なし（日付なしの形）
         return SignatureShareCardRenderer.Credit(
             name: "旅灯", username: "tabi_akari", location: "京都府（京都市東山区）", coords: kyoto,
             camera: "Sony α7 IV", lens: "FE 24-70mm F2.8 GM II", exposure: "1/250s", aperture: "f/8", iso: 100,

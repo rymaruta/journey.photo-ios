@@ -30,6 +30,7 @@ final class NoMiddleDotSweepTests: XCTestCase {
         "PhotoPlaceNames.swift| 　、,・/()",             // AI の答えた地域を切る字（台帳と比べるだけ・2026-12-26）
         "PhotoPlaceNames.swift|・＝",                    // 台帳の地域の名前を語に切る字（「シティ・オブ・ロンドン」）
         "ShareCardText.swift|・",                       // 利用者の書いた題を折り返す字
+        "MagazineCard.swift|・",                        // 利用者の書いた題を2行に分ける字
         "PhotoTrip.swift|,，、（(・･/／",                 // 利用者の書いた撮影地を切る字（観光スポットの名前と比べる）
         "TripPlanFixture.swift|金沢・福井の旅",            // 見本の利用者の題（利用者の書いた文の見本）
         "PostSuggest.swift|・",                         // 端末の AI の答えから中黒を「、」に直す字（#622）

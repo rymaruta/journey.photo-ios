@@ -92,10 +92,8 @@ final class OthersPhotoExportGuardTests: XCTestCase {
         // 写真を描く（自分の写真だけ。入口は 5. の見張り）
         "Services/SignatureShareCardRenderer.swift": "共有カード。自分の写真だけ（`PhotoDetailRules.showsSocialCard`・投稿直後）",
         "Services/SignatureShareCardStyles.swift": "共有カードの型（同上）",
-        "Services/SignatureShareCardNewStyles.swift": "共有カードの型（同上）",
-        "Services/SignatureShareCardMoreStyles.swift": "共有カードの型（同上）",
-        "Services/KoyomiCardRenderer.swift": "共有の絵「暦」（共有カード・旅をストーリーにから。同上）",
-        "Services/MagazineCardRenderer.swift": "共有の絵「雑誌」（同上）",
+        "Services/KoyomiCardRenderer.swift": "共有の絵「暦」（旅をストーリーにから。自分の写真だけ）",
+        "Services/MagazineCardRenderer.swift": "共有の絵「雑誌」（共有カード・旅をストーリーにから。自分の写真だけ）",
         "Services/PhotoColorCardRenderer.swift": "共有の絵「写真の色」（同上）",
         "Services/SharedPhotoStoryCard.swift": "写真を紹介するストーリーの絵。自分の写真だけ（`SendSheetLayout.canShareToStory`）",
         "Services/TravelStoryRenderer.swift": "旅をストーリーにの絵。自分の写真と自分の一冊だけ",

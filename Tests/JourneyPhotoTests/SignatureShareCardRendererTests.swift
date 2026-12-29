@@ -129,32 +129,30 @@ final class SignatureShareCardRendererTests: XCTestCase {
         }
     }
 
-    func testLongEquipmentNamesWrapOnlyBetweenWords() {
-        // 2026-11-04 owner「文章の変な改行はいやです」: 機材名は語の途中で折らない
-        let camera = "Hasselblad X2D II 100C Medium Format Camera"
-        let lens = "Hasselblad XCD 35-100E f/2.8-4 Zoom Lens"
-        // 「/」の後ろでは折らない（「f/｜2.8」にしない・2026-11-04 確かめ役の指摘）
-        let nikkor = "NIKKOR Z 24-70mm f/2.8 S"
-        for (name, width) in [(camera, CGFloat(235)), (lens, CGFloat(246)), (nikkor, CGFloat(120))] {
-            let fitted = SignatureShareCardRenderer.equipmentLayout(name, maxWidth: width)
-            XCTAssertLessThanOrEqual(fitted.size, 22)
-            XCTAssertFalse(fitted.truncated, "\(name) は全文が入る")
-            // 行をつなぐと元の語の並びに戻る＝語の途中で切っていない
-            XCTAssertEqual(fitted.lines.joined(separator: " ").split(separator: " "),
-                           name.split(separator: " "), "\(name): \(fitted.lines)")
-            let font = UIFont.systemFont(ofSize: fitted.size, weight: .semibold)
-            for line in fitted.lines {
-                XCTAssertLessThanOrEqual((line as NSString).size(withAttributes: [.font: font]).width,
-                                         width, "\(line) が列からはみ出す")
-            }
-            let height = CGFloat(fitted.lines.count) * font.lineHeight + CGFloat(fitted.lines.count - 1)
-            XCTAssertLessThanOrEqual(height, 72.5, "\(name) must fit without clipping")
-        }
+    typealias R = SignatureShareCardRenderer
+
+    private func bandPlan(_ credit: R.Credit, map: ShareCardBandPlan.MapSlot = .unknown) -> ShareCardBandPlan {
+        ShareCardBandPlan(credit: credit, ratio: .portrait, map: map, measure: R.measure)
     }
 
+    /// 本物の書体で: ふつうの長さの機材と撮影値は1行に全部入り、とても長い機材だけ1本の字にまとめる
+    func testShotInfoFitsOnOneLineWithRealFont() {
+        func credit(_ camera: String, _ lens: String) -> R.Credit {
+            R.Credit(name: "なまえ", username: "namae", location: "宮城県（蔵王町）", coords: nil, camera: camera, lens: lens,
+                     exposure: "1/250s", aperture: "f/8", iso: 100, verified: true, proStyle: .iris, early: false, badge: nil)
+        }
+        let japan = ShareCardBandPlan.MapSlot.shape(.init(west: 129.4, east: 145.8, south: 31.0, north: 45.5))
+        let usual = bandPlan(credit("SONY ILCE-7M4", "FE 24-105mm F4 G OSS"), map: japan)
+        XCTAssertEqual(usual.info.map(\.line.text), ["SONY ILCE-7M4", "FE 24-105mm F4 G OSS", "f/8  1/250s  ISO100"])
+        XCTAssertTrue(usual.info.allSatisfy { !$0.line.truncated && $0.line.size >= 16 })
+        XCTAssertLessThanOrEqual(usual.info.last?.line.maxX ?? 9999, (usual.map?.minX ?? 0) - 28)
+        let long = bandPlan(credit("Hasselblad X2D II 100C Medium Format Camera", "Hasselblad XCD 35-100E f/2.8-4 Zoom Lens"))
+        XCTAssertEqual(long.info.count, 1)
+        XCTAssertLessThanOrEqual(long.info[0].line.maxX, (long.map?.minX ?? 0) - 28)
+    }
+
+    /// 本物の書体で: 決まった2行の撮影地は、地図があっても切れずに入る（行の中では折らない・2026-11-04 owner）
     func testPlaceTwoLinesWithRealFont() {
-        // 地図があるときの撮影地の幅（152）。決まった2行で、行の中では折らない（2026-11-04 owner）
-        let width = ShareCardMap.Layout.placeWidthWithMap
         let cases: [(String, [String])] = [
             ("千葉県（市原市）", ["千葉県", "（市原市）"]),
             ("山中湖村, 山梨県, 日本", ["山梨県", "（山中湖村）"]),
@@ -162,185 +160,41 @@ final class SignatureShareCardRendererTests: XCTestCase {
             ("ヴェルサイユ, Versailles, Yvelines, イル＝ド＝フランス地域圏, フランス・メトロポリテーヌ, 78000, フランス",
              ["フランス", "（ヴェルサイユ）"]),
             ("Paris, Île-de-France, France", ["France", "(Paris)"]),
-            // 括弧つき最長の市区町村名（10字）も切らない（下限 15 で 150 ≤ 152）
-            ("かすみがうら市, 茨城県, 日本", ["茨城県", "（かすみがうら市）"])
+            ("かすみがうら市, 茨城県, 日本", ["茨城県", "（かすみがうら市）"]),
+            ("和歌山県（東牟婁郡那智勝浦町）", ["和歌山県", "（東牟婁郡那智勝浦町）"])
         ]
         for (raw, expected) in cases {
-            let lines = LocationMatch.shareCardPlace(raw)?.lines ?? []
-            XCTAssertEqual(lines, expected, raw)
-            let fitted = SignatureShareCardRenderer.placeLayout(lines, maxWidth: width)
-            XCTAssertEqual(fitted.lines, expected, "\(raw) が切れた（大きさ \(fitted.size)）")
-            XCTAssertFalse(fitted.truncated, raw)
-            XCTAssertGreaterThanOrEqual(fitted.size, SignatureShareCardRenderer.placeMinimumFontSize, "撮影地の下限")
-            let font = UIFont.systemFont(ofSize: fitted.size, weight: .semibold)
-            for line in fitted.lines {
-                XCTAssertLessThanOrEqual((line as NSString).size(withAttributes: [.font: font]).width,
-                                         width, "\(line) が \(width) からはみ出す")
+            for name in ["なまえ", "写真と旅とコーヒーを愛する週末フォトグラファー"] {
+                let plan = bandPlan(R.Credit(name: name, username: nil, location: raw, coords: nil, camera: nil, lens: "35mm",
+                                             exposure: nil, aperture: nil, iso: nil, verified: true, proStyle: .iris, early: false,
+                                             badge: nil))
+                XCTAssertEqual(plan.place.map(\.text), expected, "\(raw) \(name) が切れた（\(plan.place.first?.size ?? 0)）")
+                for line in plan.place { XCTAssertLessThanOrEqual(line.maxX, (plan.map?.minX ?? 0) - 24 + 0.5, "\(raw) \(line.text)") }
             }
         }
     }
 
-    /// 日本の長い市区町村名（全 1709 件のうち 6〜7 字の全部と、5 字の代表）を本物の字で測り、
-    /// Mac の記録に出す（2026-11-04 確かめ役の指摘: 「（南アルプス市）」は 18.72pt でも 140 を超えうる）。
-    /// 一覧は code4fukui/localgovjp の市区町村名から字数で選んだ
-    func testMeasureLongMunicipalityNames() {
-        let names = ["つくばみらい市", "いちき串木野市", "かすみがうら市", "山陽小野田市", "富士河口湖町",
-                     "ひたちなか市", "南アルプス市", "東松島市", "伊豆の国市", "大和郡山市", "四国中央市",
-                     "世田谷区", "山中湖村", "市原市"]
-        let minimum = CGFloat(26 * 0.72)
-        let semibold = UIFont.systemFont(ofSize: minimum, weight: .semibold)
-        // 和文の詰め（palt: kTextSpacingType=22・kAltProportionalTextSelector=5）
-        let paltDescriptor = semibold.fontDescriptor.addingAttributes([
-            .featureSettings: [[UIFontDescriptor.FeatureKey.type: 22,
-                                UIFontDescriptor.FeatureKey.selector: 5]]
-        ])
-        let palt = UIFont(descriptor: paltDescriptor, size: minimum)
-        for name in names {
-            let line = "（\(name)）"
-            let plain = (line as NSString).size(withAttributes: [.font: semibold]).width
-            let packed = (line as NSString).size(withAttributes: [.font: palt]).width
-            print("SHARECARD-MEASURE \(line) plain=\(String(format: "%.1f", plain)) palt=\(String(format: "%.1f", packed)) fitSize140=\(String(format: "%.2f", 140 / plain * minimum))")
-        }
-        for character in ["（", "）", "あ", "市"] {
-            let plain = (character as NSString).size(withAttributes: [.font: semibold]).width
-            let packed = (character as NSString).size(withAttributes: [.font: palt]).width
-            print("SHARECARD-MEASURE char \(character) plain=\(String(format: "%.2f", plain)) palt=\(String(format: "%.2f", packed))")
-        }
-        let pin = UIImage(systemName: "mappin.circle",
-                          withConfiguration: UIImage.SymbolConfiguration(pointSize: 37, weight: .regular))
-        print("SHARECARD-MEASURE pin size=\(pin.map { "\($0.size)" } ?? "nil")")
-        XCTAssertFalse(names.isEmpty)
-    }
-
-    /// 2026-11-05 フェード型: 3 比率とも大きさが正しく、写真は全面・下は黒へ溶け、地図の線が出る。
-    /// 2026-11-14: 地図は写真の上（黒 49〜88%）なので白で描く（真鍮は黒地の上だけ・明るい写真の上で真鍮の線が 1.46〜1.93 だった）
-    func testFadeStyleRendersAllRatios() async throws {
-        let source = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 1200), format: .unitScale)
-            .jpegData(withCompressionQuality: 0.95) { context in
-                UIColor(red: 0.5, green: 0.7, blue: 0.9, alpha: 1).setFill()
-                context.fill(CGRect(x: 0, y: 0, width: 1200, height: 1200))
+    /// 字の下の線が `baseline` に来る（描き方の土台）。「H」の下端の画素で見る
+    func testLinesAreDrawnOnTheBaseline() throws {
+        for face in ShareCardLine.Face.allCases {
+            let line = ShareCardLine(text: "H", face: face, size: 60, x: 20, baseline: 100, width: 60)
+            let image = UIGraphicsImageRenderer(size: CGSize(width: 120, height: 140), format: .unitScale).image { context in
+                UIColor.black.setFill()
+                context.fill(CGRect(x: 0, y: 0, width: 120, height: 140))
+                R.draw(line, color: .white)
             }
-        let pin = try XCTUnwrap(SignatureShareCardRenderer.approximateShareCoordinate(
-            Photo.Coords(lat: 35.41, lng: 138.86)))
-        let credit = SignatureShareCardRenderer.Credit(
-            name: "Photographer", username: "photographer", location: "山梨県（山中湖村）", coords: pin,
-            camera: "Hasselblad X2D II 100C", lens: "XCD 35-100E", exposure: "1/100s",
-            aperture: "f/4", iso: 50, verified: false, proStyle: nil, early: false, badge: nil)
-        // 地図の枠を 2〜4 画素おきに全部見るので、1点ごとに箱を作らず、絵ごとに1回だけ読む（札 #610）
-        let reader = RGBAPixels.Reader()
-        func rgb(_ image: CGImage, _ x: Int, _ y: Int) throws -> [Int] {
-            try reader.pixel(image, x, y).prefix(3).map(Int.init)
-        }
-        for ratio in [SignatureShareCardRenderer.Ratio.portrait, .story, .square] {
-            let layout = ShareCardMap.FadeLayout(ratio: ratio)
-            // `XCTUnwrap` の引数は autoclosure で `await` が使えないので、先に待つ
-            let rendered = await SignatureShareCardRenderer.render(
-                source, credit: credit, ratio: ratio, style: .fade)
-            let data = try XCTUnwrap(rendered)
-            let image = try XCTUnwrap(UIImage(data: data))
-            let attachment = XCTAttachment(image: image)
-            attachment.name = "フェード_\(ratio)"
-            attachment.lifetime = .keepAlways
-            add(attachment)
-            XCTAssertEqual(image.size, CGSize(width: 1080, height: layout.height), "\(ratio)")
-            let bitmap = try XCTUnwrap(image.cgImage)
-            // 写真は全面: グラデーションの上・ロゴの影の下（真ん中の左端）は元の写真の色のまま（青い）
-            let mid = try rgb(bitmap, 30, Int((layout.fadeTop + 260) / 2))
-            XCTAssertGreaterThan(mid[2], mid[0] + 40, "\(ratio) 写真の青が残っていない \(mid)")
-            XCTAssertGreaterThan(mid[2], 150, "\(ratio) 写真が暗くなっている \(mid)")
-            // 下は黒へ溶ける: 左下の隅（文字の無い所）は黒に近い
-            let bottom = try rgb(bitmap, 6, Int(layout.height) - 6)
-            XCTAssertLessThan(bottom.max() ?? 255, 24, "\(ratio) 下が黒に着いていない \(bottom)")
-            // 写真の上に真鍮の額縁を載せない（左の端は写真の色）。上の影（9:16 は 490 まで）とグラデーションの間で見る
-            let corner = try rgb(bitmap, 13, Int(layout.fadeTop) - 20)
-            XCTAssertGreaterThan(corner[2], 120, "\(ratio) 左の端に額縁が載っている \(corner)")
-            // 地図の枠の中に、白い線（どの色も明るい）がある
-            let map = layout.mapRect
-            var whitePixels = 0
-            for yy in stride(from: Int(map.minY), to: Int(map.maxY), by: 2) {
-                for xx in stride(from: Int(map.minX), to: Int(map.maxX), by: 2) {
-                    let p = try rgb(bitmap, xx, yy)
-                    if (p.min() ?? 0) > 170 { whitePixels += 1 }
-                }
-            }
-            XCTAssertGreaterThan(whitePixels, 20, "\(ratio) 地図の線が見えない（\(whitePixels)）")
+            let cg = try XCTUnwrap(image.cgImage)
+            let rgba = try RGBAPixels.of(cg)
+            let lowest = (0..<cg.height).last { y in (0..<cg.width).contains { rgba[(y * cg.width + $0) * 4] > 128 } }
+            XCTAssertEqual(try XCTUnwrap(lowest, "\(face) の字が描かれない"), 99, accuracy: 1, "\(face)")
         }
     }
 
-    /// 2026-11-06 展示札・表紙: 3 比率とも大きさが正しく、写真が出て、黒い面があり、地図の線（真鍮）が出る
-    func testNewStylesRenderAllRatios() async throws {
-        let source = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 1200), format: .unitScale)
-            .jpegData(withCompressionQuality: 0.95) { context in
-                UIColor(red: 0.5, green: 0.7, blue: 0.9, alpha: 1).setFill()
-                context.fill(CGRect(x: 0, y: 0, width: 1200, height: 1200))
-            }
-        let pin = try XCTUnwrap(SignatureShareCardRenderer.approximateShareCoordinate(
-            Photo.Coords(lat: 35.41, lng: 138.86)))
-        let credit = SignatureShareCardRenderer.Credit(
-            name: "Photographer", username: "photographer", location: "山梨県（山中湖村）", coords: pin,
-            camera: "Hasselblad X2D II 100C", lens: "XCD 35-100E", exposure: "1/100s",
-            aperture: "f/4", iso: 50, verified: false, proStyle: nil, early: false, badge: nil)
-        // 地図の枠を 2〜4 画素おきに全部見るので、1点ごとに箱を作らず、絵ごとに1回だけ読む（札 #610）
-        let reader = RGBAPixels.Reader()
-        func rgb(_ image: CGImage, _ x: Int, _ y: Int) throws -> [Int] {
-            try reader.pixel(image, x, y).prefix(3).map(Int.init)
-        }
-        func isPhotoBlue(_ p: [Int]) -> Bool { p[2] > 150 && p[2] > p[0] + 40 }
-        func isDark(_ p: [Int]) -> Bool { (p.max() ?? 255) < 40 }
-        /// 白い線（2026-11-14: 表紙の地図は写真の上に掛かるので白）
-        func whiteCount(_ image: CGImage, in rect: CGRect) throws -> Int {
-            var n = 0
-            for y in stride(from: Int(rect.minY), to: Int(rect.maxY), by: 2) {
-                for x in stride(from: Int(rect.minX), to: Int(rect.maxX), by: 2) {
-                    if (try rgb(image, x, y).min() ?? 0) > 170 { n += 1 }
-                }
-            }
-            return n
-        }
-        func brassCount(_ image: CGImage, in rect: CGRect) throws -> Int {
-            var n = 0
-            for y in stride(from: Int(rect.minY), to: Int(rect.maxY), by: 4) {
-                for x in stride(from: Int(rect.minX), to: Int(rect.maxX), by: 4) {
-                    let p = try rgb(image, x, y)
-                    if p[0] > 150, p[0] > p[2] + 40 { n += 1 }
-                }
-            }
-            return n
-        }
-        for style in [SignatureShareCardRenderer.Style.label, .cover] {
-            for ratio in [SignatureShareCardRenderer.Ratio.portrait, .story, .square] {
-                let rendered = await SignatureShareCardRenderer.render(
-                    source, credit: credit, ratio: ratio, style: style)
-                let data = try XCTUnwrap(rendered)
-                let image = try XCTUnwrap(UIImage(data: data))
-                let attachment = XCTAttachment(image: image)
-                attachment.name = "\(style.rawValue)_\(ratio)"
-                attachment.lifetime = .keepAlways
-                add(attachment)
-                let name = "\(style.rawValue) \(ratio)"
-                let bitmap = try XCTUnwrap(image.cgImage)
-                let height = Int(image.size.height)
-                XCTAssertEqual(image.size.width, 1080, name)
-                XCTAssertEqual(image.size.height, 1080 / CGFloat(ratio.rawValue), name)
-                switch style {
-                case .label:
-                    let layout = ShareCardMap.LabelLayout(ratio: ratio)
-                    XCTAssertTrue(isPhotoBlue(try rgb(bitmap, 540, Int(layout.photoBottom) - 100)), name)
-                    XCTAssertTrue(isDark(try rgb(bitmap, 6, height - 6)), name)
-                    // 写真の下（札）は黒い面
-                    XCTAssertTrue(isDark(try rgb(bitmap, 600, Int(layout.photoBottom) + 20)), "\(name) 札が黒くない")
-                    XCTAssertGreaterThan(try brassCount(bitmap, in: layout.mapRect), 20, "\(name) 地図の線が見えない")
-                case .cover:
-                    let layout = ShareCardMap.CoverLayout(ratio: ratio)
-                    // 写真は全面（左の端まで・額縁なし）。下は黒へ溶ける
-                    XCTAssertTrue(isPhotoBlue(try rgb(bitmap, 13, Int(layout.fadeTop) / 2 + 100)), "\(name) 左の端が写真でない")
-                    XCTAssertTrue(isDark(try rgb(bitmap, 6, height - 6)), name)
-                    XCTAssertTrue(isDark(try rgb(bitmap, 300, Int(layout.photoBottom) + 6)), "\(name) 写真の下端が黒くない")
-                    XCTAssertGreaterThan(try whiteCount(bitmap, in: layout.mapRect), 20, "\(name) 地図の線が見えない")
-                default: break
-                }
-            }
-        }
+    /// ロゴの字の大文字の高さの中心が、マークの中心にそろう（2026-11-04 owner「文字とアイコン中央がずれてる」）
+    func testWordmarkCapHeightCenterMatchesMarkCenter() {
+        let mark = ShareCardWordmark(right: 1008, baseline: 500, size: 39, measure: R.measure)
+        let font = R.font(.serif, 39, for: ShareCardWordmark.text)
+        XCTAssertEqual(500 - font.capHeight / 2, mark.mark.midY, accuracy: 1.5)
     }
 
     /// 日本の写真は、撮影地の文字の県を真鍮 75% で塗る（案A-3）。海外の写真・県名の無い文字は塗らない
@@ -368,22 +222,25 @@ final class SignatureShareCardRendererTests: XCTestCase {
         }
         let japan = try XCTUnwrap(ShareCardMap.loadShapes(resource: "country-outlines")
             .first(where: { $0.n == "Japan" }))
-        let rect = ShareCardMap.Layout(ratio: .portrait).mapRect
-        let focused = try XCTUnwrap(ShareCardMap.focus(japan, latitude: pin.latitude,
-                                                       longitude: pin.longitude, in: rect))
+        let focused = try XCTUnwrap(ShareCardMap.focus(japan, latitude: pin.latitude, longitude: pin.longitude))
+        let mapHeight = ShareCardMap.Layout.bandHeight - ShareCardBandPlan.mapPadding * 2
+        let mapWidth = ShareCardMap.mapWidth(focused.bounds, maxWidth: ShareCardBandPlan.mapMaxWidth, height: mapHeight)
+        let projection = ShareCardMap.Projection(bounds: focused.bounds, rect: CGRect(
+            x: ShareCardBandPlan.right - mapWidth,
+            y: ShareCardMap.Layout(ratio: .portrait).photoBottom + ShareCardBandPlan.mapPadding, width: mapWidth, height: mapHeight))
         // 山梨県の中で、ピンの点から最も離れた所（点の半径 6 の外・光の輪の半径 14 の内側）。
         // 2026-11-04: 地図が黒い帯の中（200×146）になり縮尺が小さくなったので、固定の座標でなく、
         // 山梨県の輪の中の点を 0.05° 刻みで探し、ピンからの距離が最大の点を選ぶ
         let yamanashi = try XCTUnwrap(ShareCardMap.loadShapes(resource: "japan-prefectures")
             .first(where: { $0.n == "山梨県" }))
-        let pinPoint = focused.projection.point(longitude: pin.longitude, latitude: pin.latitude)
+        let pinPoint = projection.point(longitude: pin.longitude, latitude: pin.latitude)
         var found: CGPoint?
         var foundDistance: CGFloat = 0
         for latStep in 0..<30 {
             for lonStep in 0..<30 {
                 let lon = 138.1 + Double(lonStep) * 0.05, lat = 35.2 + Double(latStep) * 0.05
                 guard yamanashi.r.contains(where: { ShareCardMap.ringContains($0, longitude: lon, latitude: lat) }) else { continue }
-                let candidate = focused.projection.point(longitude: lon, latitude: lat)
+                let candidate = projection.point(longitude: lon, latitude: lat)
                 let distance = hypot(candidate.x - pinPoint.x, candidate.y - pinPoint.y)
                 if distance > foundDistance, distance <= 13.5 { found = candidate; foundDistance = distance }
             }
@@ -642,71 +499,43 @@ final class SignatureShareCardRendererTests: XCTestCase {
             verified: false, proStyle: nil, early: false, badge: nil)
     }
 
-    /// 帯の型（4:5）: 撮影情報が無ければ、下の段の区切り線と縦罫を描かない（run 1194 で縦の線だけ残っていた）。
-    /// 一部だけ空なら、空の欄に掛かる縦罫を描かない。線は真鍮 45%（赤 ≈ 98）、帯の地は赤 14
-    ///
-    /// 2026-11-13: 撮影情報が無いカードは帯が 138 低い（`hasShotInfo: false` の寸法）。前の帯の上の所
-    /// （4:5 の 1010〜1148・2026-11-14 に余白 72 で 12 上がった）まで写真が伸び、撮影者の段の下（1240〜1278）には線が無いことを画素で見る
+    /// 帯の型（4:5）: 撮影情報が無ければ、区切り線も縦の線も描かず、段が低い分だけ写真が伸びる。
+    /// 1つだけなら縦の線は描かない。線は真鍮 45%（赤 ≈ 98）、段の地は赤 14
     func testBandCardDrawsNoInfoLinesWithoutExif() async throws {
         typealias L = ShareCardMap.Layout
-        let layout = L(ratio: .portrait)
-        let separator = CGRect(x: L.contentLeft + 20, y: layout.separatorY - 2, width: 200, height: 6)
-        let dividers = L.infoDividerXs.map {
-            CGRect(x: $0 - 3, y: layout.infoCenterY - 15, width: 6, height: 30)
-        }
         let threshold = 55
+        let fullCredit = credit(camera: "Camera", lens: "35mm", exposure: "1/125s")
+        let plan = bandPlan(fullCredit, map: .absent)
+        let separator = CGRect(x: 124, y: (plan.separator?.y ?? 0) - 3, width: 200, height: 6)
+        let dividers = plan.infoDividerXs.map { CGRect(x: $0 - 3, y: plan.infoCenterY - 13, width: 6, height: 26) }
+        XCTAssertEqual(dividers.count, 2)
 
         let empty = try await renderCard(
             grayPhoto(), credit: credit(camera: nil, lens: " ", exposure: nil), ratio: .portrait, style: .band)
         let none = L(ratio: .portrait, hasShotInfo: false)
         XCTAssertEqual(none.photoBottom, 1148)
-        // 帯があった所（撮影情報ありの帯の上端 1010 → 新しい帯の上端 1148）は写真（暗い灰色・赤 ≈ 85）で埋まる。
-        // 黒い帯（赤 14）が残っていれば最小が閾値を下回る
-        let formerBand = CGRect(x: L.contentLeft + 4, y: layout.photoBottom + 2,
-                                width: L.contentRight - L.contentLeft - 8, height: none.photoBottom - layout.photoBottom - 6)
-        XCTAssertGreaterThan(try minRed(empty, in: formerBand), threshold, "撮影情報が無いのに写真の下に黒い帯が残った")
-        // 撮影者の段の下（帯の下端まで 38）には、区切り線も縦罫も無い（額縁の手前まで・地図は無い）
-        let belowRow = CGRect(x: L.contentLeft, y: none.rowTop + L.avatarSize + 4,
-                              width: L.contentRight - L.contentLeft, height: none.bandRect.maxY - none.rowTop - L.avatarSize - 8)
-        XCTAssertLessThan(try maxRed(empty, in: belowRow), threshold, "撮影情報が無いのに撮影者の段の下に線を描いた")
+        // 段があった所（1010 → 1148）は写真（暗い灰色・赤 ≈ 85）で埋まる。黒い段（赤 14）が残っていれば最小が閾値を下回る
+        let formerBand = CGRect(x: 76, y: plan.layout.photoBottom + 2, width: 928,
+                                height: none.photoBottom - plan.layout.photoBottom - 6)
+        XCTAssertGreaterThan(try minRed(empty, in: formerBand), threshold, "撮影情報が無いのに写真の下に黒い段が残った")
+        // アイコンの下から段の下端までに線が無い
+        let belowRow = CGRect(x: 72, y: none.bandRect.midY + 42, width: 936, height: 20)
+        XCTAssertLessThan(try maxRed(empty, in: belowRow), threshold, "撮影情報が無いのに撮影者の下に線を描いた")
 
-        let full = try await renderCard(
-            grayPhoto(), credit: credit(camera: "Camera", lens: "35mm", exposure: "1/125s"),
-            ratio: .portrait, style: .band)
+        let full = try await renderCard(grayPhoto(), credit: fullCredit, ratio: .portrait, style: .band)
         XCTAssertGreaterThan(try maxRed(full, in: separator), threshold, "撮影情報があるのに区切り線が無い")
         for (index, rect) in dividers.enumerated() {
-            XCTAssertGreaterThan(try maxRed(full, in: rect), threshold, "撮影情報があるのに縦罫 \(index) が無い")
+            XCTAssertGreaterThan(try maxRed(full, in: rect), threshold, "撮影情報があるのに縦の線 \(index) が無い")
         }
 
-        // カメラだけ: 区切り線は描き、縦罫は描かない
-        let cameraOnly = try await renderCard(
-            grayPhoto(), credit: credit(camera: "Camera", lens: nil, exposure: nil), ratio: .portrait, style: .band)
+        // カメラだけ: 区切り線は描き、字の右には何も描かない
+        let cameraCredit = credit(camera: "Camera", lens: nil, exposure: nil)
+        let cameraOnly = try await renderCard(grayPhoto(), credit: cameraCredit, ratio: .portrait, style: .band)
         XCTAssertGreaterThan(try maxRed(cameraOnly, in: separator), threshold)
-        for (index, rect) in dividers.enumerated() {
-            XCTAssertLessThan(try maxRed(cameraOnly, in: rect), threshold, "空の欄に縦罫 \(index) を描いた")
-        }
+        let end = try XCTUnwrap(bandPlan(cameraCredit, map: .absent).info.first?.line.maxX)
+        let right = CGRect(x: end + 4, y: plan.infoCenterY - 16, width: 970 - end, height: 32)
+        XCTAssertLessThan(try maxRed(cameraOnly, in: right), threshold, "1つだけなのに縦の線を描いた")
     }
-
-    /// 展示札の型（4:5）: 表の列の間の縦罫（真鍮 30%・赤 ≈ 60）も、両側に字があるときだけ
-    func testLabelCardDrawsNoTableDividersWithoutExif() async throws {
-        let layout = ShareCardMap.LabelLayout(ratio: .portrait)
-        let dividers = ShareCardMap.LabelLayout.tableDividerXs.map {
-            CGRect(x: $0 - 3, y: layout.tableTop + 30, width: 6, height: 30)
-        }
-        let threshold = 35
-        let empty = try await renderCard(
-            grayPhoto(), credit: credit(camera: nil, lens: nil, exposure: nil), ratio: .portrait, style: .label)
-        for (index, rect) in dividers.enumerated() {
-            XCTAssertLessThan(try maxRed(empty, in: rect), threshold, "撮影情報が無いのに縦罫 \(index) を描いた")
-        }
-        let full = try await renderCard(
-            grayPhoto(), credit: credit(camera: "Camera", lens: "35mm", exposure: "1/125s"),
-            ratio: .portrait, style: .label)
-        for (index, rect) in dividers.enumerated() {
-            XCTAssertGreaterThan(try maxRed(full, in: rect), threshold, "撮影情報があるのに縦罫 \(index) が無い")
-        }
-    }
-
 }
 
 #endif

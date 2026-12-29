@@ -1,9 +1,9 @@
 #if !os(Linux)
 import UIKit
 
-/// 共有の絵「暦（差し色）」を描く（寸法と字は `KoyomiCard`）。ストーリーと投稿の両方から呼ぶ。
+/// 共有の絵「暦（差し色）」を描く（寸法と字は `KoyomiCard`）。ストーリー（`TravelStoryRenderer`）から呼ぶ。
 ///
-/// 地は写真の平均の色を額装と同じ決まりで暗くした一色（`ShareCardMap.MatColor`）。写真は切らずに置き、上には何も重ねない。
+/// 地は写真の平均の色を暗くした一色（`KoyomiCard.Ground`）。写真は切らずに置き、上には何も重ねない。
 /// 字は白と、白を地に重ねた色（地が一色なので、重ねた色を先に混ぜて不透明の色で描く。点検 `ShareCardAuditTests` が
 /// 字の色をそのまま明暗の比に使えるように）。真鍮は使わない（黒い地ではない・板「黒塗りの真鍮」）。
 /// 区切りに「・」を使わない（3列は位置で分ける）。
@@ -12,15 +12,15 @@ import UIKit
 enum KoyomiCardRenderer {
     typealias K = KoyomiCard
 
-    /// 地の色（写真の平均の色から・額装と同じ）
+    /// 地の色（写真の平均の色から）
     static func groundRGB(_ photo: UIImage) -> (red: Double, green: Double, blue: Double) {
         let average = SignatureShareCardRenderer.averageColor(photo)
-        return ShareCardMap.MatColor.color(red: average.red, green: average.green, blue: average.blue)
+        return K.Ground.color(red: average.red, green: average.green, blue: average.blue)
     }
 
     /// 1枚の JPEG を描く
-    static func render(photo: UIImage, texts: K.Texts, frame: K.Frame) -> Data {
-        let size = CGSize(width: K.width, height: frame.height)
+    static func render(photo: UIImage, texts: K.Texts) -> Data {
+        let size = CGSize(width: K.width, height: K.Frame.height)
         let ground = groundRGB(photo)
         let groundColor = UIColor(red: ground.red / 255, green: ground.green / 255, blue: ground.blue / 255, alpha: 1)
         func ink(_ alpha: Double) -> UIColor {
@@ -28,7 +28,7 @@ enum KoyomiCardRenderer {
             return UIColor(red: mix(ground.red), green: mix(ground.green), blue: mix(ground.blue), alpha: 1)
         }
         let aspect = photo.size.height > 0 ? photo.size.width / photo.size.height : 1
-        let placement = K.place(aspect: aspect, in: frame, block: K.blockHeight(for: texts))
+        let placement = K.place(aspect: aspect, block: K.blockHeight(for: texts))
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = true
