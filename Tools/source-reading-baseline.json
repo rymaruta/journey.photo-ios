@@ -250,7 +250,7 @@
     "HelpEntryTests.swift": 3,
     "InputPlaceholderTests.swift": 2,
     "JapaneseSeparatorWordingTests.swift": 2,
-    "NoDataLossTests.swift": 31,
+    "NoDataLossTests.swift": 30,
     "NoSakureiWordingTests.swift": 4,
     "PassWordingTests.swift": 7,
     "PlaceTermWordingTests.swift": 8,

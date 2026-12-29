@@ -277,42 +277,7 @@ struct UploadView: View {
             if model.drafts == nil { model.drafts = UploadDraftStore(slot: .entry(UUID().uuidString)) }
             if !askedRestore { model.draftOwner = auth.userId }
             refreshDraftCount()
-            let opensWithContent = !initialPhotos.isEmpty || initialCapture != nil
-                || initialTag != nil || initialSpot != nil || openDraft != nil
-            // 送れなかった投稿（控え・古い順に1件）→ アプリが途中で終了した書きかけ → 本人の下書き
-            let autoStore = UploadDraftStore(slot: .auto)
-            let hasAuto = auth.userId.flatMap { autoStore.draft(for: $0) } != nil
-            // 裏の係が送っている・送れずに持っている投稿の控えは尋ねない（二重に送らない・2026-11-18 案 B2）
-            let journalIds = PostUploadCenter.askable(
-                auth.userId.map { id in model.drafts?.journals(for: id).map(\.id) ?? [] } ?? [],
-                held: PostUploadCenter.shared.heldJournalIds)
-            // 本人の下書きは尋ねない（何件にもなるので一覧から選ぶ・`UploadDraftRules.openAction` の注記）
-            let action = UploadDraftRules.openAction(journalIds: journalIds, hasAutoDraft: hasAuto,
-                                                     hasSavedDraft: false,
-                                                     opensWithContent: opensWithContent, alreadyAsked: askedRestore,
-                                                     resumeJournal: resumeJournal)
-            // 🔴 尋ねていない書きかけには触らない（`ownsAutoSlot`）。触らない回は書きかけの枠を渡さない
-            // （送信の控えは投稿ごとの別の枠なので、この回も必ず書く）
-            if !askedRestore, UploadDraftRules.ownsAutoSlot(hasAutoDraft: hasAuto, action: action) {
-                model.autoDrafts = autoStore
-            }
-            switch action {
-            case .resumeJournal(let id): restoreDraft(from: .send(id))
-            case .askJournal(let id): askingJournal = id
-            case .askAuto: showRestoreAuto = true
-            case .askSaved: showRestore = true
-            case .none: break
-            }
-            // 一覧から開いた下書き（一度だけ）
-            if let openDraft, !askedRestore {
-                if openDraft == DraftLibrary.autoPostId {
-                    if model.autoDrafts == nil { model.autoDrafts = autoStore }
-                    restoreDraft(from: .auto)
-                } else {
-                    openEntry(openDraft)
-                }
-            }
-            askedRestore = true
+            prepareDraftsOnce()
         }
         // **閉じる口を置く。** シートで出しているので、下に払う以外の
         // 出口が無いと戻れないと思う人が出る
@@ -347,6 +312,9 @@ struct UploadView: View {
             // 「撮影地の位置を付ける」も次の人の値に替える（前の人の値を使わない・2026-10-18）
             model.useLocationOwner(id)
             recentPlaceNames = model.recentPlaceNames()
+            // 開いた時にまだ人が分かっていなかった回は、ここで下書きの支度をする
+            refreshDraftCount()
+            prepareDraftsOnce()
         }
     }
 
@@ -580,6 +548,44 @@ struct UploadView: View {
             model.errorMessage = L("下書きを保存できませんでした（端末の空き容量を確かめてください）",
                                    "Couldn't save the draft. Check your device's free space.")
         }
+    }
+
+    /// 開いたときの下書きの支度（尋ねる・戻す・書きかけの枠を持つ）。**誰か分かってから一度だけ**
+    /// （`UploadDraftRules.openPlan`。起動直後の確認中に開いた回は、人が分かったときに走る）
+    private func prepareDraftsOnce() {
+        let userId = auth.userId
+        let opensWithContent = !initialPhotos.isEmpty || initialCapture != nil
+            || initialTag != nil || initialSpot != nil || openDraft != nil
+        // 送れなかった投稿（控え・古い順に1件）→ アプリが途中で終了した書きかけ
+        let autoStore = UploadDraftStore(slot: .auto)
+        // 裏の係が送っている・送れずに持っている投稿の控えは尋ねない（二重に送らない・2026-11-18 案 B2）
+        let journalIds = PostUploadCenter.askable(
+            userId.map { id in model.drafts?.journals(for: id).map(\.id) ?? [] } ?? [],
+            held: PostUploadCenter.shared.heldJournalIds)
+        guard let plan = UploadDraftRules.openPlan(signedIn: userId != nil, journalIds: journalIds,
+                                                   hasAutoDraft: userId.flatMap { autoStore.draft(for: $0) } != nil,
+                                                   opensWithContent: opensWithContent, alreadyAsked: askedRestore,
+                                                   resumeJournal: resumeJournal) else { return }
+        // 🔴 尋ねていない書きかけには触らない（`ownsAutoSlot`）。触らない回は書きかけの枠を渡さない
+        // （送信の控えは投稿ごとの別の枠なので、この回も必ず書く）
+        if plan.ownsAutoSlot { model.autoDrafts = autoStore }
+        switch plan.action {
+        case .resumeJournal(let id): restoreDraft(from: .send(id))
+        case .askJournal(let id): askingJournal = id
+        case .askAuto: showRestoreAuto = true
+        case .askSaved: showRestore = true
+        case .none: break
+        }
+        // 一覧から開いた下書き（一度だけ）
+        if let openDraft {
+            if openDraft == DraftLibrary.autoPostId {
+                if model.autoDrafts == nil { model.autoDrafts = autoStore }
+                restoreDraft(from: .auto)
+            } else {
+                openEntry(openDraft)
+            }
+        }
+        askedRestore = true
     }
 
     /// 件数を読み直す（上の入口・閉じる確認の「いま n / 20件」・いっぱいか）

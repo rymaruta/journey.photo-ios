@@ -570,10 +570,25 @@ final class NoDataLossTests: XCTestCase {
         XCTAssertFalse(StorySimpleRules.ownsAutoSlot(hasAutoDraft: true, asked: false))
         XCTAssertTrue(StorySimpleRules.ownsAutoSlot(hasAutoDraft: true, asked: true))
         XCTAssertTrue(StorySimpleRules.ownsAutoSlot(hasAutoDraft: false, asked: false))
-        let upload = try AppSources.text("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
-        XCTAssertTrue(upload.contains("UploadDraftRules.ownsAutoSlot(hasAutoDraft: hasAuto, action: action)"))
         let story = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
         XCTAssertTrue(story.contains("guard autoSlotOwned else { return }"))
+    }
+
+    /// 🔴 **ログインの確認が終わる前に、書きかけの支度を決めない。** 起動直後に「投稿」を開くと、誰か分からないまま
+    /// 「書きかけは無い」と決めて枠を持ち、閉じる・投稿するときに尋ねていない書きかけを消していた。
+    /// 分かったら一度だけ決める（書きかけがあれば尋ねる）
+    func testOpenPlanWaitsUntilTheOwnerIsKnown() async {
+        typealias R = UploadDraftRules
+        XCTAssertNil(R.openPlan(signedIn: false, journalIds: [], hasAutoDraft: false, opensWithContent: false,
+                                alreadyAsked: false), "誰か分からないうちに書きかけの枠を持った")
+        XCTAssertEqual(R.openPlan(signedIn: true, journalIds: [], hasAutoDraft: true, opensWithContent: false,
+                                  alreadyAsked: false), R.OpenPlan(action: .askAuto, ownsAutoSlot: true))
+        XCTAssertEqual(R.openPlan(signedIn: true, journalIds: [], hasAutoDraft: true, opensWithContent: true,
+                                  alreadyAsked: false), R.OpenPlan(action: .none, ownsAutoSlot: false))
+        XCTAssertEqual(R.openPlan(signedIn: true, journalIds: [], hasAutoDraft: false, opensWithContent: false,
+                                  alreadyAsked: false), R.OpenPlan(action: .none, ownsAutoSlot: true))
+        XCTAssertNil(R.openPlan(signedIn: true, journalIds: ["j1"], hasAutoDraft: true, opensWithContent: false,
+                                alreadyAsked: true), "二度尋ねる")
     }
 
     /// 🔴 [5] **「この写真を見て撮影」を付け終えたら、送信の控えからも外す**（続きから送ると別の写真に付き、
