@@ -22,8 +22,8 @@ final class V2HomeSearchNotificationsTests: XCTestCase {
                        "フォローバックの当たりが 44 にならない")
         XCTAssertEqual(SiteMenuRow.height, 72)
         XCTAssertEqual(SiteMenuRow.iconTile, 40)
-        XCTAssertEqual(HomeTopCardView.cardHeight, 116)
-        XCTAssertEqual(HomeTopCardView.photoWidth, 112)
+        XCTAssertEqual(HomeTopCardView.cardHeight, 96)
+        XCTAssertEqual(HomeTopCardView.photoWidth, 88)
         XCTAssertEqual(HomeMosaic.edge, 8, "ホームの写真は端 8 まで広げる（板 Main）")
         XCTAssertEqual(HomeMosaic.corner, JPRadius.m)
         XCTAssertEqual(SearchView.colorCircleSize, 62)
@@ -46,12 +46,14 @@ final class V2HomeSearchNotificationsTests: XCTestCase {
 
     // MARK: - 共通の部品
 
-    /// チップ: 白 7% の地に白 8% の縁、選ぶと白 94% の塗り＋墨＋チェック、件数は灰の等幅
+    /// チップ: 選ぶと真鍮の字と縁＋チェック（2026-12-29・板 CommonButtonsChips）。字は暗い地の上で本文の濃さを満たす
     @MainActor
     func testPillChipIsTheV2Chip() throws {
-        XCTAssertTrue(PillChip.showsCheckmark(selected: true, removable: false, fill: .white), "選んだ白の札にチェックが無い")
-        XCTAssertFalse(PillChip.showsCheckmark(selected: false, removable: false, fill: .white))
-        XCTAssertEqual(PillChip(title: "a", selected: true) {}.fill, .white, "既定の塗りが白でない")
+        XCTAssertTrue(PillChip.showsCheckmark(selected: true, removable: false, marksPlace: false), "選んだ札にチェックが無い（色だけで伝えている）")
+        XCTAssertFalse(PillChip.showsCheckmark(selected: false, removable: false, marksPlace: false))
+        XCTAssertFalse(PillChip(title: "a", selected: true) {}.marksPlace, "ふつうの札がチェックを付けない形になっている")
+        XCTAssertEqual(JPChosenLook.fill, WebTheme.accentSoft, "地図の上でも読める、透けない暗い地でない")
+        XCTAssertGreaterThanOrEqual(BrandPalette.contrast(BrandPalette.accent, BrandPalette.accentSoft), 4.5)
     }
 
     // MARK: - メニュー

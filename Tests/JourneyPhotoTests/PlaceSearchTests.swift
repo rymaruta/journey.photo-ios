@@ -43,6 +43,24 @@ final class PlaceSearchTests: XCTestCase {
         super.tearDown()
     }
 
+    // MARK: - 札の形（`PlaceTile`・2026-12-28 owner「写真に字を重ねない」）
+
+    /// 件数の所はいつも何かを出して高さを保つ。読み込み中と読めなかったときに「まだありません」と言わない
+    func testPlaceTileCountFace() {
+        XCTAssertEqual(PlaceTile.countFace(75, loading: false), .text("75か所"))
+        XCTAssertEqual(PlaceTile.countFace(0, loading: false), .text("まだありません"))
+        XCTAssertEqual(PlaceTile.countFace(nil, loading: true), .skeleton)
+        XCTAssertEqual(PlaceTile.countFace(nil, loading: false), .text("—"), "読めなかった札の件数の所が空く")
+    }
+
+    /// 写真の形は板のとおり。字の無い札は、段の見出しに名前と数がある北海道と沖縄だけ
+    func testPlaceTileShapesFollowTheBoard() {
+        XCTAssertEqual(PlaceTile.Shape.landscape.aspect, 1.5)
+        XCTAssertEqual(PlaceTile.Shape.square.aspect, 1)
+        XCTAssertEqual(PlaceTile.Shape.band.aspect, 2.6)
+        XCTAssertEqual([PlaceTile.Shape.landscape, .square, .band].map(\.showsLabel), [true, true, false])
+    }
+
     // MARK: - 札の選び方（`PlaceTilePicker`）
 
     /// 月ごとに季節の表から6つ。初めての人（回数なし）でも6つ

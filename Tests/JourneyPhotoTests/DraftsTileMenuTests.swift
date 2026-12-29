@@ -55,6 +55,37 @@ final class DraftsTileMenuTests: XCTestCase {
                            title: title, place: "", photoCount: 2, missingCount: missing, cover: nil, bytes: 0)
     }
 
+    // MARK: - 格子の写真の下の字（2026-12-28 owner「写真に字を重ねない」）
+
+    private func caption(_ kind: DraftLibrary.Kind, title: String = "雪の温泉宿", photos: Int = 1, missing: Int = 0,
+                         auto: Bool = false, age: TimeInterval = 0) -> DraftCellCaption.Facts {
+        .init(DraftLibrary.Entry(id: "x", kind: kind, isAuto: auto, savedAt: now.addingTimeInterval(-age), stamp: "",
+                                 title: title, place: "", photoCount: photos, missingCount: missing, cover: nil, bytes: 0), now: now)
+    }
+
+    /// 題はストーリーだけ、枚数は2枚から。どれも写真の下の字に入る
+    func testGridCaptionCarriesWhatSatOnThePhoto() async {
+        XCTAssertEqual(caption(.story).storyTitle, "雪の温泉宿")
+        XCTAssertNil(caption(.story, title: "").storyTitle)
+        XCTAssertNil(caption(.post).storyTitle, "投稿の題まで格子に出した")
+        XCTAssertNil(caption(.post, photos: 1).photoCount)
+        XCTAssertEqual(caption(.post, photos: 3).photoCount, 3)
+        XCTAssertTrue(caption(.post, auto: true).isAuto)
+        XCTAssertTrue(caption(.post, photos: 5, missing: 1).hasMissing)
+        XCTAssertNotEqual(caption(.story).symbol, caption(.post).symbol, "投稿とストーリーを見分けられない")
+    }
+
+    /// 残り日数は、期限が近いストーリーだけ
+    func testGridCaptionShowsDaysLeftOnlyWhenNear() async throws {
+        XCTAssertNil(caption(.story).daysLeft, "保存したばかりで残り日数を出した")
+        let near = try XCTUnwrap((0...60).first { age in
+            DraftLibrary.showsDaysLeft(DraftLibrary.daysLeft(kind: .story, savedAt: now.addingTimeInterval(-Double(age) * 86_400), now: now))
+        })
+        let days = try XCTUnwrap(DraftLibrary.daysLeft(kind: .story, savedAt: now.addingTimeInterval(-Double(near) * 86_400), now: now))
+        XCTAssertEqual(caption(.story, age: Double(near) * 86_400).daysLeft, DraftsText.daysLeftShort(days))
+        XCTAssertNil(caption(.post, age: Double(near) * 86_400).daysLeft)
+    }
+
     // MARK: - 件数（バッジ・枠を出すか）
 
     /// 🔴 **枠の長押しで消したら、バッジと枠をすぐ減らす**: 「元に戻す」を待っているものは画面の件数に数えない。
@@ -169,12 +200,8 @@ final class DraftsTileMenuTests: XCTestCase {
             XCTAssertTrue(tile.contains(".accessibilityAction(named: \(action)"), "読み上げの操作が無い: \(action)")
         }
         XCTAssertTrue(tile.contains(".accessibilityHint(DraftsText.tileHint)"))
-        XCTAssertTrue(tile.contains("DraftCover(url: cover, showsFailure: false)"), "枠の地に最新の縮図を敷いていない")
         XCTAssertTrue(tile.contains("Button(role: .destructive) { confirmDelete = [latest.id] }"))
         XCTAssertTrue(tile.contains(".draftDialogs(confirmDelete:"), "消す前の確かめ・読めない写真の問いが一覧と違う")
-        // 板: 78% 未満の重ねは「写真の上」——真鍮の件数バッジを置けない
-        XCTAssertGreaterThanOrEqual(MyPageDraftsTile.scrimOpacity, 0.78)
-        XCTAssertLessThan(MyPageDraftsTile.scrimOpacity, 1, "縮図が見えない")
 
         let mypage = try AppSources.text("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
         XCTAssertTrue(mypage.contains("if draftCount > 0 { draftsTile }"), "0件のときの決まりを変えた")

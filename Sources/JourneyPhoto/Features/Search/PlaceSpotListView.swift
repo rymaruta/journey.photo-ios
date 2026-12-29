@@ -281,7 +281,7 @@ struct PlaceSpotListView: View {
             if list.categoryChips.count > 2 {
                 chipRow(L("種類で絞る", "Filter by type")) {
                     ForEach(list.categoryChips) { chip in
-                        PillChip(title: chip.label, selected: chip.category == state.category, fill: .brass) {
+                        PillChip(title: chip.label, selected: chip.category == state.category) {
                             state.category = chip.category
                         }
                         .id("placeList.chip.\(chip.id)")

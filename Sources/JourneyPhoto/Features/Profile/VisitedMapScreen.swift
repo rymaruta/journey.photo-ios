@@ -8,7 +8,7 @@ import UIKit
 /// 作りは `VisitedMapModel` の注記のとおり——**写真の県は自動で塗り（メダルと同じ当て方）、回数は本人が札で足す・
 /// 報酬にも公開にも結ばない・端末の中だけ**。この画面は自分の写真（`myPhotos`）と観光スポットの台帳を読むが、書くのは端末の記録だけ。
 ///
-/// 状態（2026-11-29 判断（札 #763）・承認済みの頁の「行った県マップの状態」）: 読み込み中（写真の県を読み込んでいます）・
+/// 状態（2026-11-29 判断（札 #763）・承認済みの頁の「行った県マップの状態」）: 読み込み中（数の所だけ骨組み）・
 /// 空（塗られた県が無い）・失敗と圏外（自分で足した県だけを出し、「もう一度」）。
 ///
 /// 2026-11-08 判断:
@@ -160,23 +160,57 @@ struct VisitedMapScreen: View {
             let loaded = try await photos
             // 台帳だけ読めなかった回は、撮影地の文字だけで県を探す（メダルより少なく出ることがある・次に開いたときに直る）
             let index = await spots
-            guard !Task.isCancelled, auth.userId == reader else { return }
+            guard !Task.isCancelled, auth.userId == reader else { return model.cancelLoadingPhotos(readBy: reader) }
             model.applyPhotos(loaded, spots: index ?? [], readBy: reader)
         } catch {
-            guard !Task.isCancelled, auth.userId == reader else { return }
+            guard !Task.isCancelled, auth.userId == reader else { return model.cancelLoadingPhotos(readBy: reader) }
             model.failPhotos(readBy: reader)
         }
     }
 
     // MARK: - 見出し
 
+    /// 数の所を骨組みにするか。**端末の記録がまだ0件の、はじめの読み込みだけ**（「0 / 47」と言わない）。
+    /// 記録があれば、読んでいる間もその数を出す
+    private var isCounting: Bool {
+        Self.isCounting(model.photosState, signedIn: auth.userId != nil, recorded: model.record.visitedCount)
+    }
+
+    nonisolated static func isCounting(_ state: VisitedMapModel.PhotosState, signedIn: Bool, recorded: Int) -> Bool {
+        guard recorded == 0 else { return false }
+        switch state {
+        case .idle: return signedIn   // 開いた直後（すぐに読み始める）
+        case .loading: return true
+        case .loaded, .failed: return false
+        }
+    }
+
+    /// 数の所の骨組み（本物と同じ高さ。0.3 秒より早く読めたら見せない）
+    private var countBones: some View {
+        VStack(alignment: .leading, spacing: JPSpace.xs) {
+            JPTextBone(font: JPFont.figureLarge, width: 92)
+            JPTextBone(font: JPFont.caption, width: 200)
+        }
+        .revealsLate()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(VisitedMapText.loadingPhotos)
+        .accessibilityIdentifier("visitedMap.loadingPhotos")
+    }
+
     private var header: some View {
-        let visited = model.record.visitedCount
-        return VStack(alignment: .leading, spacing: JPSpace.xs) {
+        VStack(alignment: .leading, spacing: JPSpace.xs) {
             Text(VisitedMapText.title)
                 .font(JPFont.screenTitle)
                 .foregroundStyle(WebTheme.foreground)
                 .accessibilityAddTraits(.isHeader)
+            if isCounting { countBones } else { counts }
+        }
+    }
+
+    /// 「35 / 47」と周の数、内訳
+    private var counts: some View {
+        let visited = model.record.visitedCount
+        return VStack(alignment: .leading, spacing: JPSpace.xs) {
             HStack(alignment: .firstTextBaseline, spacing: JPSpace.xs) {
                 Text("\(visited)")
                     .font(JPFont.figureLarge)
@@ -201,6 +235,12 @@ struct VisitedMapScreen: View {
                     .foregroundStyle(WebTheme.text2)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("visitedMap.breakdown")
+            } else if model.photosState == .loading {
+                // 内訳の行の場所を取り、写真の県を読んでいることを伝える
+                HStack { JPTextBone(font: JPFont.caption, width: 200) }
+                    .revealsLate()
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(VisitedMapText.loadingPhotos)
             }
         }
     }
@@ -275,31 +315,20 @@ struct VisitedMapScreen: View {
 
     // MARK: - 写真の県の読み込み・空
 
-    /// 地図の上の一行。地図と自分で足した県はすぐ使える。写真の県だけ待つ・読めなければ「もう一度」
+    /// 地図の上の帯。地図と自分で足した県はすぐ使えるので、読めなかったときだけ出す（待つ間は見出しの骨組みが伝える）
     @ViewBuilder
     private var photoStatus: some View {
         switch model.photosState {
-        case .loading:
-            HStack(spacing: JPSpace.xs) {
-                ProgressView().tint(WebTheme.text2)
-                Text(VisitedMapText.loadingPhotos)
-                    .font(JPFont.footnote)
-                    .foregroundStyle(WebTheme.text2)
-            }
-            .frame(minHeight: WebTheme.minTapTarget, alignment: .leading)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(VisitedMapText.loadingPhotos)
-            .accessibilityIdentifier("visitedMap.loadingPhotos")
         case .failed:
             // 失敗と圏外の帯（どの画面も同じ形）。自分で足した県は端末の中なので出したまま
             JPStateBand(kind: connectivity.isOffline ? .offline : .partial,
                         title: connectivity.isOffline ? JPStateBand.offlineTitle : VisitedMapText.failedPhotosTitle,
                         message: model.showsSavedPhotoPrefectures ? VisitedMapText.failedPhotosSavedMessage
                                                                   : VisitedMapText.failedPhotosMessage,
-                        actionIdentifier: "visitedMap.photos.retry",
+                        isBusy: model.isRereading, actionIdentifier: "visitedMap.photos.retry",
                         action: { Task { await loadPhotos() } })
             .accessibilityIdentifier("visitedMap.photos.failed")
-        case .idle, .loaded:
+        case .idle, .loading, .loaded:
             EmptyView()
         }
     }

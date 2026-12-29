@@ -1737,37 +1737,17 @@ struct StoryViewerView: View {
         if settle.ready { mediaReady = true }
     }
 
-    /// 読めなかった写真の「読み直す」（ガラスの札・14・当たり 44）。押すと写真を作り直して読み直す
+    /// 読めなかった写真の知らせと「もう一度」（ほかの画面の失敗と同じ形・ボタンはガラス）。押すと写真を作り直して読み直す。
+    /// 前は知らせの字まで1つのボタンだった。字とまわりの空いた所は下の送る的へ通す（読めない1枚で止まらせない・`glassRetry`）
     private var mediaRetryButton: some View {
-        Button {
+        ErrorBanner(title: L("写真を読み込めませんでした", "Couldn't load the photo"),
+                    message: Labels.Common.checkConnection, glassRetry: true) {
             mediaRetries += 1
             offersMediaRetry = false
             mediaReloads += 1
-        } label: {
-            VStack(spacing: JPSpace.xs) {
-                Text(L("写真を読み込めませんでした", "Couldn't load the photo"))
-                    .font(JPFont.footnote)
-                    .foregroundStyle(Color.white.opacity(StoryViewerMetrics.metaOpacity))
-                    .jpPhotoTextShadow()
-                HStack(spacing: 8) {
-                    Image(systemName: "arrow.clockwise")
-                    Text(Labels.Common.retry)
-                }
-                .jpSystemFont(StoryViewerMetrics.smallTextSize, weight: .semibold)
-                .foregroundStyle(.white)
-                .padding(.horizontal, 18)
-                .frame(minHeight: StoryViewerMetrics.pausedPillHeight)
-                .jpGlass(in: Capsule(), border: 0)
-                .frame(minHeight: WebTheme.minTapTarget)
-            }
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
         .dynamicTypeSize(...Self.chromeTypeLimit)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(L("写真を読み込めませんでした。もう一度", "Couldn't load the photo. Try again"))
-        .accessibilityShowsLargeContentViewer()
-        .accessibilityAddTraits(.isButton)
+        .accessibilityElement(children: .contain)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 

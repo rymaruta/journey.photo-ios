@@ -2,7 +2,7 @@ import XCTest
 @testable import JourneyPhoto
 
 /// ホームの上の札の出典の行（`TopCardCredit`・`TopCardFace.creditLine`・2026-11-14 判断）。
-/// 札の背（116）と1行のまま、**出典の頭（「写真: 作者」の頭）を必ず見せる**。
+/// 札の背（96）と1行のまま、**出典の頭（「写真: 作者」の頭）を必ず見せる**。
 /// 前は「地域　写真: 作者 / ライセンス」の1本の字を真ん中で切り、ちょうど「写真: 作者」が消えていた
 final class TopCardCreditTests: XCTestCase {
 
@@ -98,9 +98,9 @@ final class TopCardCreditTests: XCTestCase {
         XCTAssertFalse(search.contains("detail: quiz.photo.credit"))
     }
 
-    /// 札の背は変えない（板の 116・1行）
+    /// 札の背は変えない（96・1行）
     func testCardHeightUnchanged() {
-        XCTAssertEqual(HomeTopCardView.cardHeight, 116)
+        XCTAssertEqual(HomeTopCardView.cardHeight, 96)
         XCTAssertEqual(HomeTopCardView.lineLimit, 1)
     }
 }

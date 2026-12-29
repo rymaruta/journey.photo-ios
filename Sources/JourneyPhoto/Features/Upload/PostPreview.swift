@@ -110,7 +110,7 @@ enum PostPreview {
     /// - 「1つの投稿にまとめる」なら同じ束の印（`groupId`）を付ける——ホームは1枚の札（右上に複数枚の印）、
     ///   詳細は左右に送れる束、マイページは1枚ずつに複数枚の印。**束ね方は投稿したあとの部品の決まり**
     ///   （`PhotoGroups.group`・`multiPhotoIds`）にそのまま任せる
-    /// - 非公開は `published: false`（マイページの「非公開」の札と 55% の沈みは格子の部品が出す）
+    /// - 非公開は `published: false`（マイページの鍵の印と 55% の沈みは格子の部品が出す）
     static func photos(_ items: [Item], userId: String, displayName: String?, published: Bool, audience: Audience,
                        grouped: Bool, category: String, tags: [String], song: Photo.Song? = nil,
                        now: Date) -> [Photo] {
@@ -160,7 +160,7 @@ enum PostPreview {
     /// プレビューの写真か（id の頭で見る）
     static func isPreview(_ photo: Photo) -> Bool { photo.id.hasPrefix(idPrefix) }
 
-    /// ホームの札の読み上げ。今回の投稿の札は「あなたの投稿」を前に足す（見た目の札と同じことを読む）
+    /// ホームの札の読み上げ。今回の投稿の札は「あなたの投稿」を前に足す（見た目の白い枠と同じことを伝える）
     static func spokenTile(yours: Bool, _ readout: String) -> String {
         yours ? yoursTag + L("、", ", ") + readout : readout
     }

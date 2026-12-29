@@ -91,6 +91,16 @@ enum LightForecastText {
         }
     }
 
+    /// 表のマスの天気の印（SF Symbols）
+    static func weatherSymbol(_ weather: LightForecast.Weather) -> String {
+        switch weather {
+        case .clear: return "sun.max"
+        case .partlyCloudy: return "cloud.sun"
+        case .cloudy: return "cloud"
+        case .rain: return "cloud.rain"
+        }
+    }
+
     /// 「見えそう」「五分五分」「難しそう」（2026-12-21 owner。前は板の書き方の「見込み高／中／低」）
     static func chanceWord(_ chance: LightForecast.Chance) -> String {
         switch chance {
@@ -245,10 +255,13 @@ enum LightForecastText {
 
         /// 読み上げ。**縁の色だけで「いちばん」を伝えない**
         var accessibilityLabel: String {
-            let head = isBest ? L("今週いちばんの見込み、", "Best this week, ") : ""
+            let head = isBest ? LightForecastText.bestEyebrow + L("、", ", ") : ""
             return head + [name, when, weather, kind].filter { !$0.isEmpty }.joined(separator: L("、", ", "))
         }
     }
+
+    /// いちばん良い札の眉（板 LightForecast）。読み上げも同じ言葉で始める
+    static var bestEyebrow: String { L("今週いちばんの見込み", "Best this week") }
 
     static func card(for place: LightForecast.Place, now: Date) -> Card {
         let today = today(for: place, now: now) ?? ""
@@ -301,45 +314,46 @@ enum LightForecastText {
 
     // MARK: - 札を開いたときの7日
 
-    /// 1日ぶんの行（「明日」と、朝焼け・夕焼け・夜景の3つ）
+    /// 表の1行（「明日」と、朝焼け、夕焼け、夜景のマス）
     struct DayLine: Equatable, Identifiable {
         let id: String
+        /// 「今日」「明日」「土曜」
         let title: String
-        let items: [Item]
+        /// いつも `Moment.allCases` の並びで3つ（列がずれないように、予報の無いマスも抜かない）
+        let cells: [Cell]
 
-        struct Item: Equatable {
-            /// 「日の出 5:42」
-            let event: String
-            /// 「朝焼け 見えそう · 晴れ」。予報の無い時間帯は「予報なし」
-            let outlook: String
-            let chance: LightForecast.Chance?
+        struct Cell: Equatable, Identifiable {
+            let moment: Moment
+            /// 「5:42」。その日に無ければ nil
+            let clock: String?
+            /// 見込みと天気。予報の無い時間帯は nil
+            let outlook: LightForecast.Outlook?
+
+            var id: Int { moment.rawValue }
+
+            /// 「見えそう」。予報の無い時間帯は「予報なし」
+            var word: String { outlook.map { chanceWord($0.chance) } ?? L("予報なし", "No forecast") }
+
+            /// 読み上げ。列の見出しと日を、マスごとに一緒に読む
+            func spoken(day: String) -> String {
+                [day, moment.word, word, outlook.map { weatherWord($0.weather) },
+                 clock.map { "\(moment.eventWord) \($0)" }].compactMap { $0 }.joined(separator: L("、", ", "))
+            }
         }
     }
 
-    /// 今日から先の日を、朝・夕・夜の3行ずつ（過ぎた時間帯も日の中には残す——その日の姿として読む）
+    /// 今日から先の日を1行ずつ（過ぎた時間帯も日の中には残す——その日の姿として読む）
     static func week(_ place: LightForecast.Place, now: Date) -> [DayLine] {
         guard let today = today(for: place, now: now) else { return [] }
         return place.days.compactMap { day in
             guard let offset = dayOffset(day.date, from: today), offset >= 0 else { return nil }
-            let items: [DayLine.Item] = Moment.allCases.compactMap { moment in
-                let clock = moment.clock(in: day)
-                let outlook = moment.outlook(in: day)
-                guard clock != nil || outlook != nil else { return nil }
-                var event = moment.eventWord
-                if let clock { event += " " + shortClock(clock.clock) }
-                let text = outlook.map { "\(moment.word) \(chanceWord($0.chance))\u{2002}\(weatherWord($0.weather))" }
-                    ?? "\(moment.word) " + L("予報なし", "no forecast")
-                return DayLine.Item(event: event, outlook: text, chance: outlook?.chance)
+            let cells = Moment.allCases.map { moment in
+                DayLine.Cell(moment: moment, clock: moment.clock(in: day).map { shortClock($0.clock) },
+                             outlook: moment.outlook(in: day))
             }
-            guard !items.isEmpty else { return nil }
-            let title = offset <= 1 ? dayWord(day.date, today: today) : dateWithWeekday(day.date)
-            return DayLine(id: day.date, title: title, items: items)
+            guard cells.contains(where: { $0.clock != nil || $0.outlook != nil }) else { return nil }
+            return DayLine(id: day.date, title: dayWord(day.date, today: today), cells: cells)
         }
-    }
-
-    /// 「10月11日（土）」
-    static func dateWithWeekday(_ ymd: String) -> String {
-        SpotLight.dateLabel(ymd, offset: 99, todayYMD: ymd)
     }
 
     // MARK: - 注記・出典
@@ -474,7 +488,7 @@ enum LightForecastText {
         return index.first { SavedSpotKey.official($0.slug) == place.key }
     }
 
-    /// 札の開閉の読み上げの値（印 › / ⌄ を形で見せ、読み上げでも言う）
+    /// 札の開閉の読み上げの値（印 ⌄ / ⌃ を形で見せ、読み上げでも言う）
     static func disclosureValue(isOpen: Bool) -> String {
         isOpen ? L("開いています", "Expanded") : L("閉じています", "Collapsed")
     }

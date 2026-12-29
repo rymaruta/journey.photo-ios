@@ -96,6 +96,20 @@ struct TripNowDay: Equatable {
     }
 }
 
+/// プランが見つからないとき（ほかの端末で削除した、仲間から抜けた）。戻るだけにせず、旅行プランの一覧へ行けるようにする
+struct TripPlanMissing: View {
+    @State private var showPlans = false
+
+    var body: some View {
+        EmptyState(icon: JPStateIcon.failed, title: L("プランが見つかりません", "Trip not found"),
+                   message: L("削除されたか、見られなくなったプランです。", "This trip was deleted or is no longer available."),
+                   actionTitle: OfflineSavedView.openPlansTitle, actionIdentifier: "tripPlan.missing.openPlans") {
+            showPlans = true
+        }
+        .navigationDestination(isPresented: $showPlans) { TripPlansView() }
+    }
+}
+
 /// ホームの「旅の途中」の札から開く（2026-12-14・頁23の案3）。プランを読んでから「旅のいま」を出す。
 /// **圏外か、読み込めなかったときは、端末に保存した旅があればそれで組む**（`TripNowDay.source`）。
 /// 今日がプランの日でなければ、今までどおり日程を開く
@@ -130,7 +144,7 @@ struct TripNowOpenView: View {
                     Task { await load() }
                 }
             } else if model.status == .loaded, model.plan(planId) == nil {
-                ErrorBanner(message: L("プランが見つかりません", "Trip not found"))
+                TripPlanMissing()
             } else {
                 JPLoadingState(kind: .rows).padding(.horizontal, JPSpace.gutter)
             }

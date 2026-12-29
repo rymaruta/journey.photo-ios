@@ -695,7 +695,7 @@ struct SpinePlain: View {
 ///
 /// **頁が広がっている間は、棚で読んでおいた表紙（`BookCoverCache`・展開済み）を描くだけ。** 前は頁が出た瞬間に
 /// 画面いっぱいの大きな写真（`detailImageURL`）を読み始め、広がる途中で展開して描いていた。
-/// 大きな写真は開き切ってから読み、出たら上に重ねる（読めなければ控えの表紙のまま）。控えに無ければ今までどおりすぐ読む
+/// 写真は切らずに全体（枠は `TripBookCover` が写真の形に合わせる）。大きな写真は開き切ってから読み、出たら上に重ねる（読めなければ控えの表紙のまま）。控えに無ければ今までどおりすぐ読む
 struct TripBookCoverPhoto: View {
     let cover: Photo
     let quick: UIImage?
@@ -708,12 +708,12 @@ struct TripBookCoverPhoto: View {
             ZStack {
                 Image(uiImage: quick)
                     .resizable()
-                    .aspectRatio(contentMode: .fill)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: cover.gridAlignment)
+                    .aspectRatio(contentMode: .fit)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 if loadsDetail {
-                    RemoteImage(url: cover.detailImageURL, alignment: cover.gridAlignment, onSettled: { ok in
+                    RemoteImage(url: cover.detailImageURL, contentMode: .fit, onSettled: { ok in
                         withAnimation(.easeOut(duration: 0.15)) { detailShown = ok }
-                    })
+                    }, letterbox: WebTheme.background)
                     .opacity(detailShown ? 1 : 0)
                 }
             }
@@ -723,7 +723,7 @@ struct TripBookCoverPhoto: View {
                 loadsDetail = true
             }
         } else {
-            RemoteImage(url: cover.detailImageURL, alignment: cover.gridAlignment)
+            RemoteImage(url: cover.detailImageURL, contentMode: .fit, letterbox: WebTheme.background)
         }
     }
 }

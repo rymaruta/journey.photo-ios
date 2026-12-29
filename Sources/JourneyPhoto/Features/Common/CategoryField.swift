@@ -30,15 +30,13 @@ struct CategoryField: View {
         return Button {
             category = CategoryChoices.toggle(current: category, choice: choice)
         } label: {
-            Text(choice)
+            FormChipLabel(title: choice, chosen: chosen)
                 .font(.caption)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
-                // **選んでいるものは白の塗りに墨の字**（白＝選択）。以前は
-                // AccentColor の 20% で、黒地の上ではほとんど見分けがつかなかった
-                .foregroundStyle(chosen ? WebTheme.accentText : WebTheme.muted)
+                .foregroundStyle(chosen ? WebTheme.accent : WebTheme.muted)
                 // 見た目 32・当たり 44（`FormChip`・タグの札と同じ形）
-                .formChipFace(fill: chosen ? WebTheme.accentBackground : WebTheme.surface)
+                .formChipFace(chosen: chosen)
         }
         .buttonStyle(.borderless)
         // **押せる状態を読み上げに載せる。** 見た目の色だけだと、

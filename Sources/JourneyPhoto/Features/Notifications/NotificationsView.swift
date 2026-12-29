@@ -105,7 +105,7 @@ struct NotificationsView: View {
     /// ——押すたびに位置が変わると、目で追えない
     ///
     /// **v2（2026-10-14・Notifications の板）: 共通のチップ（`PillChip`）に寄せた。**
-    /// 見た目 34・当たり 44・選ぶと白の塗り＋チェック。以前はここだけ自前の札（40 前後・印なし）だった
+    /// 見た目 34・当たり 44・選ぶと真鍮の字と縁＋チェック。以前はここだけ自前の札（40 前後・印なし）だった
     private var filterChips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: JPSpace.xs) {

@@ -11,11 +11,6 @@ enum WishSpotIndexText {
 
     static func errorTitle(_ phase: WishSpotIndex.Phase) -> String { phase == .current ? placesFailed : failed }
 
-    /// マイページの失敗（見出しを足さない形なので、1つの文にする）
-    static var failedMessage: String {
-        failed + L("。", ". ") + Labels.Common.checkConnection
-    }
-
     /// 帯の1行。言うことが無ければ nil（帯を出さない）
     static func band(_ phase: WishSpotIndex.Phase, hasSpots: Bool) -> String? {
         switch phase {
@@ -26,7 +21,7 @@ enum WishSpotIndexText {
     }
 }
 
-/// 1行も並べられないときの失敗の画面（マップのシートとメニューの地図）。何を読めなかったかを見出しで言い分ける
+/// 1行も並べられないときの失敗の画面（マイページ、マップのシート、メニューの地図）。何を読めなかったかを見出しで言い分ける
 struct WishPlacesError: View {
     let phase: WishSpotIndex.Phase
     /// 写真を読み直している最中か
@@ -34,7 +29,7 @@ struct WishPlacesError: View {
     let retry: () -> Void
 
     var body: some View {
-        ErrorBanner(title: WishSpotIndexText.errorTitle(phase), message: ErrorBanner.defaultMessage,
+        ErrorBanner(title: WishSpotIndexText.errorTitle(phase), message: Labels.Common.checkConnection,
                     isBusy: phase == .retrying || isLoadingPhotos, retryIdentifier: "wishSpots.retry", retry: retry)
     }
 }

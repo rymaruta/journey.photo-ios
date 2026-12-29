@@ -36,7 +36,7 @@ final class UploadPreviewTests: JPUITestCase {
     // `-AppleLanguages (en)` で起動しても帯の字は「プレビュー」「投稿する」のままだった。英語の字が画面に出る日が来たら、
     // 帯は `ViewThatFits` が横に入らなければ縦に積む（`UploadView.submitBar`）
 
-    /// 非公開: ホームのページに「ホームには出ません」、マイページは「非公開」の札
+    /// 非公開: ホームのページに「ホームには出ません」、マイページは右上に鍵の印
     func testCapturesUploadPreviewPrivate() {
         guard let app = openUpload(extra: []) else { return fail(nil, "投稿の画面（見本の1枚）まで行けない") }
         guard choosePrivate(app) else { return fail(app, "公開範囲で非公開を選べない") }

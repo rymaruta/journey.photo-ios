@@ -12,33 +12,24 @@ import SwiftUI
 /// 一律の「読み込めませんでした」は使わない（「プランが見つかりません」の上に「読み込めませんでした」と
 /// 出て意味が合わず、「◯◯を読み込めませんでした」の上では同じ言葉が2度並んだ・確かめ役の指摘）。
 /// 印は赤（`danger`）にしない。読めないのは人の誤りではない。
-///
-/// **マイページは見た目を変えない（owner の決まり）**: `look: .classic` で 2026-11-12 より前の形
-/// （三角の印・見出しは渡したときだけ）のまま出す
+/// 2026-12-28: マイページだけに残していた三角の印の形（`.classic`）は消した。どの画面もこの1つの形
 struct ErrorBanner: View {
-    /// 見た目の版
-    enum Look: Equatable {
-        /// 第2章の形（丸に「!」・見出しを必ず出す）
-        case standard
-        /// 2026-11-12 より前の形（三角・見出しは任意）。マイページだけ
-        case classic
-    }
-
     var title: String?
     let message: String
     var retry: (() -> Void)?
     /// 読み直している最中（「もう一度試す」を止める。続けて押すと古い答えが新しい答えを上書きする）
     var isBusy = false
-    var look: Look = .standard
+    /// 「もう一度」をガラスの札にする（ストーリーの閲覧画面）
+    var glassRetry = false
     /// 「もう一度試す」の道しるべ（UI テスト）。渡さなければ付けない
     var retryIdentifier: String?
 
-    init(title: String? = nil, message: String, isBusy: Bool = false, look: Look = .standard,
+    init(title: String? = nil, message: String, isBusy: Bool = false, glassRetry: Bool = false,
          retryIdentifier: String? = nil, retry: (() -> Void)? = nil) {
         self.title = title
         self.message = message
         self.isBusy = isBusy
-        self.look = look
+        self.glassRetry = glassRetry
         self.retryIdentifier = retryIdentifier
         self.retry = retry
     }
@@ -72,25 +63,16 @@ struct ErrorBanner: View {
     }
 
     var body: some View {
-        switch look {
-        case .standard:
-            let text = Self.resolvedText(title: title, message: message, fallbackMessage: Self.defaultMessage)
-            StateLayout {
+        let text = Self.resolvedText(title: title, message: message, fallbackMessage: Self.defaultMessage)
+        StateLayout {
+            Group {
                 JPStateIcon(symbol: JPStateIcon.failed)
                 StateTitle(text: text.title)
                 StateMessage(text: text.message)
-                retryButton
             }
-        case .classic:
-            StateLayout {
-                Image(systemName: "exclamationmark.triangle")
-                    .font(.title2)
-                    .foregroundStyle(WebTheme.faint)
-                    .accessibilityHidden(true)
-                if let title { StateTitle(text: title) }
-                StateMessage(text: message)
-                retryButton
-            }
+            // ストーリーの上では、印と字は指を受けない（下の「次へ」「前へ」と払いを止めない）。押せるのはボタンだけ
+            .allowsHitTesting(!glassRetry)
+            retryButton
         }
     }
 
@@ -100,10 +82,10 @@ struct ErrorBanner: View {
             Group {
                 // 渡されない回は付けない（空の道しるべで、外側に付けたものを消さない）
                 if let retryIdentifier {
-                    RetryButton(isBusy: isBusy, action: retry)
+                    RetryButton(isBusy: isBusy, glass: glassRetry, action: retry)
                         .accessibilityIdentifier(retryIdentifier)
                 } else {
-                    RetryButton(isBusy: isBusy, action: retry)
+                    RetryButton(isBusy: isBusy, glass: glassRetry, action: retry)
                 }
             }
             .padding(.top, JPSpace.xs)
@@ -162,18 +144,22 @@ struct EmptyState: View {
     /// 一手のボタンの道しるべ（UI テストが名指しで探す。ホームの `home.emptyAction`）。
     /// 2026-10-14 判断: 画面ごとに空の状態を書き直さず、この部品に名前だけ渡せるようにした
     var actionIdentifier: String?
+    /// 一手のボタンの読み上げの補足（別のタブへ移るときなど）
+    var actionHint: String?
     /// 一手のボタンの形（既定は真鍮の塗り。その画面の主な操作でないときは線の形を渡す）
     var actionLook: JPPillStyle = .main(onPhoto: false)
     /// 置いた側が `.disabled` にしたら、一手のボタンも薄くする（濃いまま押しても何も起きない、を作らない）
     @Environment(\.isEnabled) private var isEnabled
 
     init(icon: String? = JPStateIcon.empty, title: String? = nil, message: String, actionTitle: String? = nil,
-         actionIdentifier: String? = nil, actionLook: JPPillStyle = .main(onPhoto: false), action: (() -> Void)? = nil) {
+         actionIdentifier: String? = nil, actionHint: String? = nil, actionLook: JPPillStyle = .main(onPhoto: false),
+         action: (() -> Void)? = nil) {
         self.icon = icon
         self.title = title
         self.message = message
         self.actionTitle = actionTitle
         self.actionIdentifier = actionIdentifier
+        self.actionHint = actionHint
         self.actionLook = actionLook
         self.action = action
     }
@@ -190,14 +176,16 @@ struct EmptyState: View {
                 .buttonStyle(.plain)
                 .opacity(isEnabled ? 1 : TripStyle.disabledOpacity)
                 .accessibilityIdentifier(actionIdentifier ?? "")
+                .accessibilityHint(actionHint ?? "")
                 .padding(.top, JPSpace.xs)
             }
         }
     }
 }
 
-/// 状態の表示の並べ方（中央・間 12・外の余白 24）。`EmptyState`・`ErrorBanner` が同じ形で出す
-private struct StateLayout<Content: View>: View {
+/// 状態の表示の並べ方（中央・間 12・外の余白 24）。`EmptyState`・`ErrorBanner` が同じ形で出す。
+/// 間に別の物を挟む画面（探すの0件の「もしかして」）は、この3つの部品で組む
+struct StateLayout<Content: View>: View {
     let content: Content
 
     init(@ViewBuilder content: () -> Content) {
@@ -212,7 +200,7 @@ private struct StateLayout<Content: View>: View {
 }
 
 /// 状態の見出し（明朝 20・白・2 行まで）
-private struct StateTitle: View {
+struct StateTitle: View {
     let text: String
 
     var body: some View {
@@ -226,7 +214,7 @@ private struct StateTitle: View {
 }
 
 /// 状態の説明（本文 15・text-2・切り詰めず折り返す）
-private struct StateMessage: View {
+struct StateMessage: View {
     let text: String
 
     var body: some View {
@@ -249,6 +237,8 @@ private struct StateMessage: View {
 struct RetryButton: View {
     var isBusy = false
     var compact = false
+    /// ガラスの札（ストーリーの閲覧画面の読めなかった写真）
+    var glass = false
     let action: () -> Void
 
     var body: some View {
@@ -271,6 +261,18 @@ struct RetryButton: View {
                 .padding(.horizontal, JPSpace.s)
                 .frame(minHeight: 30)
                 .background(Color.white.opacity(0.12), in: Capsule())
+        } else if glass {
+            HStack(spacing: 6) {
+                Image(systemName: "arrow.clockwise")
+                Text(Labels.Common.retry)
+            }
+            .font(JPFont.bodyEmphasis)
+            .foregroundStyle(Color.white)
+            .padding(.horizontal, 18)
+            .frame(minHeight: JPHeight.secondaryButton)
+            .jpGlass(in: Capsule(), border: 0)
+            // 字の大きさに上限のある画面なので、長押しで大きく見せる
+            .accessibilityShowsLargeContentViewer()
         } else {
             Text(Labels.Common.retry)
                 .font(JPFont.bodyEmphasis)
@@ -458,8 +460,9 @@ struct JPStateBand: View {
 struct JPLoadingState: View {
     enum Kind: Equatable {
         case grid, rows, people, bubbles
-        /// 写真の格子だけ（正方形）。3 列、すき間 2、角なしが既定（旅の下書きの見直しは束の縁のぶん広く角を丸め、カバーの候補は 4 列）
-        case photoGrid(count: Int, spacing: CGFloat = 2, corner: CGFloat = 0, columns: Int = 3)
+        /// 写真の格子だけ。3 列、すき間 2、角なし、正方形が既定（旅の下書きの見直しは束の縁のぶん広く角を丸め、カバーの候補は 4 列、
+        /// マイページと人のページは縦長 `ProfileV2.gridAspect`）
+        case photoGrid(count: Int, spacing: CGFloat = 2, corner: CGFloat = 0, columns: Int = 3, aspect: CGFloat = 1)
         /// 人の行（顔 44・2 行の字・行 72）。右に何を置くか
         case personRows(trailing: PersonTrailing)
         /// 場所の行（写真 56・角 10・2 行の字・行 76）
@@ -472,8 +475,11 @@ struct JPLoadingState: View {
         case comments
         /// アルバムの札（写真 64・2 行の字）
         case albums
-        /// 人のページの頭（顔 88・名前・数）。下の札の行と格子は画面がそのまま出す（格子は `photoGrid`）
-        case profile
+        /// 人のページとマイページの頭（顔 88 と数の3列、名前、「@ユーザー名」、ひとこと）。`mainAction` は幅いっぱいの
+        /// 「フォローする」の場所も取るか。下の札の行と格子は画面がそのまま出す（格子は `photoGrid`）
+        case profile(mainAction: Bool)
+        /// 旅行プランの一覧の札（写真の枠 64、題と期間の2行。`TripPlansView` の札と同じ面）
+        case tripPlans
     }
 
     /// 人の行の右の形
@@ -536,8 +542,8 @@ struct JPLoadingState: View {
             bubbles.viewTypeBoundary()
         case .grid, .rows:
             gridOrRows.viewTypeBoundary()
-        case .photoGrid(let count, let spacing, let corner, let columns):
-            photoGrid(count, spacing: spacing, corner: corner, columns: columns).viewTypeBoundary()
+        case .photoGrid(let count, let spacing, let corner, let columns, let aspect):
+            photoGrid(count, spacing: spacing, corner: corner, columns: columns, aspect: aspect).viewTypeBoundary()
         case .personRows(let trailing):
             personRows(trailing).viewTypeBoundary()
         case .places:
@@ -550,8 +556,10 @@ struct JPLoadingState: View {
             comments.viewTypeBoundary()
         case .albums:
             albums.viewTypeBoundary()
-        case .profile:
-            profile.viewTypeBoundary()
+        case .profile(let mainAction):
+            profile(mainAction: mainAction).viewTypeBoundary()
+        case .tripPlans:
+            tripPlans.viewTypeBoundary()
         }
     }
 
@@ -604,11 +612,12 @@ struct JPLoadingState: View {
         .padding(.vertical, JPSpace.m)
     }
 
-    /// 写真の格子（正方形。既定は 3 列、すき間 2、角なし）
-    private func photoGrid(_ count: Int, spacing: CGFloat = 2, corner: CGFloat = 0, columns: Int = 3) -> some View {
+    /// 写真の格子（既定は 3 列、すき間 2、角なし、正方形）
+    private func photoGrid(_ count: Int, spacing: CGFloat = 2, corner: CGFloat = 0, columns: Int = 3,
+                           aspect: CGFloat = 1) -> some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: spacing), count: columns), spacing: spacing) {
             ForEach(0..<count, id: \.self) { _ in
-                RoundedRectangle(cornerRadius: corner).fill(bone).aspectRatio(1, contentMode: .fit)
+                RoundedRectangle(cornerRadius: corner).fill(bone).aspectRatio(aspect, contentMode: .fit)
             }
         }
     }
@@ -722,23 +731,53 @@ struct JPLoadingState: View {
         .padding(.vertical, JPSpace.s)
     }
 
-    private var profile: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: JPSpace.m) {
+    /// 旅行プランの札（`TripPlansView.card` と同じ枠、同じ行の高さ）
+    private var tripPlans: some View {
+        VStack(spacing: 10) {
+            ForEach([CGFloat(150), 180, 130], id: \.self) { width in
+                HStack(spacing: 14) {
+                    RoundedRectangle(cornerRadius: JPRadius.field).fill(bone)
+                        .frame(width: TripStyle.planThumb, height: TripStyle.planThumb)
+                    VStack(alignment: .leading, spacing: 3) {
+                        JPTextBone(font: JPFont.rowTitle, width: width)
+                        JPTextBone(font: JPFont.meta, width: 160)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .tripPlanCard()
+            }
+        }
+    }
+
+    /// 本物の頭（`UserProfileView.header`）と同じ場所、同じ大きさ。読み終えても並びが動かない
+    private func profile(mainAction: Bool) -> some View {
+        VStack(alignment: .leading, spacing: JPSpace.s) {
+            ProfileFaceRow {
                 Circle().fill(bone).frame(width: 88, height: 88)
-                VStack(alignment: .leading, spacing: 10) {
-                    block(120, 22)
-                    block(150, 12)
+            } stats: {
+                ProfileStatColumns {
+                    ForEach(0..<3, id: \.self) { column in
+                        VStack(alignment: .leading, spacing: 2) {
+                            JPTextBone(font: JPFont.statNumber, width: column == 1 ? 52 : 40)
+                            JPTextBone(font: JPFont.caption, width: column == 0 ? 28 : 56)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: WebTheme.minTapTarget, alignment: .leading)
+                    }
                 }
             }
-            .padding(.horizontal, JPSpace.gutter)
-            HStack(spacing: JPSpace.xl) {
-                block(90, 20)
-                block(90, 20)
+            VStack(alignment: .leading, spacing: JPSpace.xxs) {
+                JPTextBone(font: JPFont.screenTitle, width: 148)
+                JPTextBone(font: JPFont.footnote, width: 132)
             }
-            .padding(.horizontal, JPSpace.gutter)
+            if mainAction {
+                Capsule().fill(bone).frame(maxWidth: .infinity)
+                    .frame(height: JPHeight.primaryButton)
+                    .padding(.top, JPSpace.xxs)
+            }
+            JPTextBone(font: JPFont.body, width: 260)
         }
-        .padding(.vertical, JPSpace.xs)
+        .padding(.horizontal, JPSpace.gutter)
+        .padding(.top, JPSpace.xs)
     }
 
     /// 型の境目で切った段と部品の、具体的な型（`GalleryView.typeSegments` に並べて `ScreenTypeStackTests` が深さを測る）
@@ -760,7 +799,8 @@ struct JPLoadingState: View {
             ("JPLoadingState.cards", D.type { (v: V, w: CGFloat) in v.cards(width: w, height: w) }),
             ("JPLoadingState.comments", D.type { (v: V) in v.comments }),
             ("JPLoadingState.albums", D.type { (v: V) in v.albums }),
-            ("JPLoadingState.profile", D.type { (v: V) in v.profile }),
+            ("JPLoadingState.profile", D.type { (v: V, on: Bool) in v.profile(mainAction: on) }),
+            ("JPLoadingState.tripPlans", D.type { (v: V) in v.tripPlans }),
         ]
     }
 
@@ -781,5 +821,25 @@ struct JPLoadingState: View {
                 .frame(width: proxy.size.width * widthRatio, height: height)
         }
         .frame(height: height)
+    }
+}
+
+/// 字の1行ぶんの骨組み。**高さは本物の字と同じ**（見えない1字で取る）ので、字に替わっても下が動かない。
+/// 字の大きさの設定にもそのまま付いていく
+struct JPTextBone: View {
+    let font: Font
+    let width: CGFloat
+
+    var body: some View {
+        Text(verbatim: "0")
+            .font(font)
+            .lineLimit(1)
+            .hidden()
+            .frame(width: width, alignment: .leading)
+            .overlay {
+                RoundedRectangle(cornerRadius: JPRadius.xs).fill(WebTheme.surface4)
+                    .padding(.vertical, 2)
+            }
+            .accessibilityHidden(true)
     }
 }

@@ -38,8 +38,8 @@ final class WishlistFlagSymbolTests: XCTestCase {
     /// 「行きたい」の印のある所は、どれも旗（保存済みは塗り・まだは線）
     func testWishlistSitesUseFlag() throws {
         let sites: [(String, String)] = [
-            ("Features/Spots/SpotDetailView.swift", #".actionLabel(icon: wanted ? "flag.fill" : "flag","#),
-            ("Features/Spots/OfficialSpotView.swift", #".actionLabel(icon: wanted ? "flag.fill" : "flag","#),
+            // 観光スポットと撮影地の頁の主ボタン（`wishActionLabel`）
+            ("Features/Spots/SpotDetailParts.swift", #"Image(systemName: wanted ? "flag.fill" : "flag")"#),
             ("Features/PhotoDetail/PhotoTripSection.swift", #".actionLabel(icon: wanted ? "flag.fill" : "flag","#),
             ("Features/Gallery/HomeSpotShelfView.swift", #"Image(systemName: wanted ? "flag.fill" : "flag")"#),
             // 2026-12-20（板 18b）: 地図の下の札は `MapWishlistBar` に分けた

@@ -3,10 +3,9 @@ import Photos
 
 /// 写真ライブラリから見つかった旅の一覧。
 ///
-/// 2026-11-12 判断（1.1.83・案「投稿まわりのデザイン」04）: 旅の記録と同じ**写真の札**（高さ 120・先頭は 150・角 14・
-/// 下から黒の溶けに明朝 18 の白の題・等幅の期間・日数と枚数）。**投稿済みの日がある旅は下に分け**、札の左上に
-/// 白のガラスの札「投稿済み n日」。薄くしない（写真の上の白は読める）——もう残した旅をまた上げる手間を減らす
-/// （消しはしない。1日だけ上げた旅の残りを出したい人もいる）
+/// 2026-12-29 owner: 一覧の写真に字も陰も重ねない（`LibraryTripCard`）。先頭の旅は大きな写真を切らずに見せて字は下、
+/// 2つ目からは小さい写真の右に字。**投稿済みの日がある旅は下に分け**、題の上に「投稿済み n日」の小さい札。
+/// 薄くも消しもしない（1日だけ上げた旅の残りを出したい人もいる）
 struct LibraryTripListView: View {
 
     @EnvironmentObject private var environment: AppEnvironment
@@ -123,17 +122,39 @@ struct LibraryTripListView: View {
                 .foregroundStyle(WebTheme.text3)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.bottom, JPSpace.xxs)
-            ForEach(0..<4, id: \.self) { _ in
+            // 読めたあとと同じ並び（大きな写真と下の字、小さい写真と右の字が2つ）
+            VStack(alignment: .leading, spacing: JPSpace.s) {
                 RoundedRectangle(cornerRadius: LibraryTripCard.radius)
                     .fill(WebTheme.surface4)
-                    .frame(height: LibraryTripCard.height)
-                    .accessibilityHidden(true)
+                    .aspectRatio(CGFloat(TripBookReading.ratio(nil)), contentMode: .fit)
+                    .padding(.horizontal, -LibraryTripCard.leadBleed)
+                bone(112, 16)
+                bone(200, 12)
+            }
+            .padding(.bottom, JPSpace.xxs)
+            .accessibilityHidden(true)
+            ForEach(0..<2, id: \.self) { _ in
+                HStack(spacing: 14) {
+                    Rectangle().fill(WebTheme.surface4)
+                        .frame(width: LibraryTripCard.side, height: LibraryTripCard.side)
+                    VStack(alignment: .leading, spacing: JPSpace.s) {
+                        bone(112, 16)
+                        bone(184, 12)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .libraryTripFace()
+                .accessibilityHidden(true)
             }
             Spacer(minLength: 0)
         }
         .padding(.horizontal, JPSpace.m)
         .padding(.top, JPSpace.xxs)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    private func bone(_ width: CGFloat, _ height: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: JPRadius.xs).fill(WebTheme.surface4).frame(width: width, height: height)
     }
 
     /// 見つからなかった（2026-11-12 判断）。何を探したかを言い、次の一手を2つ（一部だけ許可なら選び足す・
@@ -180,13 +201,14 @@ struct LibraryTripListView: View {
 
     private var list: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 10) {
+            LazyVStack(alignment: .leading, spacing: JPSpace.xs) {
                 ForEach(Array(fresh.enumerated()), id: \.element.id) { index, trip in
                     row(trip, lead: index == 0)
                 }
                 if !posted.isEmpty {
                     JPEyebrowLine(L("投稿済みの日がある旅", "Trips with days already posted"))
-                        .padding(.top, JPSpace.s)
+                        .padding(.top, JPSpace.m)
+                        .padding(.bottom, JPSpace.xxs)
                     ForEach(posted) { trip in row(trip, lead: false) }
                 }
             }
@@ -203,16 +225,18 @@ struct LibraryTripListView: View {
             LibraryTripPickView(trip: trip, title: name ?? period, model: model, onDone: onDone)
         } label: {
             LibraryTripCard(trip: trip, title: DeviceTrips.tripTitle(of: trip, name: name),
-                            period: name == nil ? nil : period, postedDays: postedDays, lead: lead)
+                            period: name == nil ? nil : period, postedDays: postedDays,
+                            leadRatio: lead ? TripBookReading.ratio(trip.cover.flatMap { model.coverSizes[$0.id] }) : nil)
         }
         .buttonStyle(.plain)
     }
 }
 
-/// 見つかった旅の写真の札（2026-11-12 判断・案「投稿まわりのデザイン」04。旅の記録の表紙の札 `TripShelf` と同じ形）。
+/// 見つかった旅の1つ（2026-12-29 owner「写真の良さが文字で隠れてる」・前は写真の上に黒い溶けと白い字）。
 ///
-/// 高さ 120（先頭の1枚は 150）・角 14、下から黒 82% の溶けに明朝 18 の白の題、等幅 12 の期間、右に日数と枚数。
-/// 写真の上なので字は白だけ（真鍮を置かない）。投稿済みの日がある旅は左上に白のガラスの札「投稿済み n日」
+/// 写真には何も重ねない。先頭の旅は、写真を縦横比のまま全体で見せて、下に題、期間、日数と枚数
+/// （高さは幅の 4/3 まで。それより縦に長い写真は幅を縮めて、題を画面の中に残す）。
+/// 2つ目からは高さ 88 の札で、左に小さい写真、右に同じ字。投稿済みの日がある旅は題の上に「投稿済み n日」の札
 struct LibraryTripCard: View {
 
     let trip: LibraryTrip
@@ -220,67 +244,116 @@ struct LibraryTripCard: View {
     /// 題が地名のときの期間（地名が引けず期間が題のときは nil）
     let period: String?
     let postedDays: Int
-    /// 一覧の先頭（少し高く）
-    let lead: Bool
+    /// 一覧の先頭だけ、大きく出す写真の縦横比（幅 ÷ 高さ）。nil なら小さい札
+    let leadRatio: Double?
 
-    nonisolated static let height: CGFloat = 120
-    nonisolated static let leadHeight: CGFloat = 150
     nonisolated static let radius: CGFloat = JPRadius.m
-    /// 下の溶けの濃さ（案の `rgba(0,0,0,.82)`）
-    nonisolated static let shade = 0.82
+    /// 小さい札の写真の一辺（札の高さ）
+    nonisolated static let side: CGFloat = 88
+    /// 先頭の写真を、一覧の端（16）から左右へ広げる分（端は 8 になる）
+    nonisolated static let leadBleed: CGFloat = JPSpace.xs
+
+    /// 先頭の写真の場所の縦横比。3:4 より縦に長くしない
+    nonisolated static func leadFrameRatio(_ ratio: Double) -> Double { max(ratio, 0.75) }
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            Group {
-                if let cover = trip.cover {
-                    LibraryThumbView(id: cover.id, side: 400)
-                } else {
-                    WebTheme.surface4
-                }
-            }
-            .frame(height: lead ? Self.leadHeight : Self.height)
-            .frame(maxWidth: .infinity)
-            .clipped()
-            .accessibilityHidden(true)
-            LinearGradient(colors: [Color.black.opacity(Self.shade), Color.black.opacity(0)],
-                           startPoint: .bottom, endPoint: .top)
-                .frame(height: 96)
-                .accessibilityHidden(true)
-            HStack(alignment: .lastTextBaseline, spacing: JPSpace.xs) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(JPFont.rowTitle)
-                        .foregroundStyle(WebTheme.foreground)
-                        .lineLimit(1)
-                    if let period {
-                        Text(period)
-                            .font(JPFont.mono(12))
-                            .foregroundStyle(WebTheme.muted)
+        Group {
+            if let leadRatio {
+                VStack(alignment: .leading, spacing: JPSpace.xs) {
+                    Color.clear
+                        .aspectRatio(CGFloat(Self.leadFrameRatio(leadRatio)), contentMode: .fit)
+                        .overlay(alignment: .leading) {
+                            cover(side: 400)
+                                .aspectRatio(CGFloat(leadRatio), contentMode: .fit)
+                                .clipShape(RoundedRectangle(cornerRadius: Self.radius))
+                        }
+                        .padding(.horizontal, -Self.leadBleed)
+                    HStack(spacing: JPSpace.xs) {
+                        words
+                        chevron
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                Text(LibraryTrips.countText(trip))
-                    .font(JPFont.caption)
-                    .foregroundStyle(WebTheme.muted)
-                    .lineLimit(1)
+                .padding(.bottom, JPSpace.xs)
+                .contentShape(Rectangle())
+            } else {
+                HStack(spacing: 0) {
+                    cover(side: Self.side)
+                        .frame(width: Self.side)
+                        .frame(minHeight: Self.side, maxHeight: .infinity)
+                    words
+                        .padding(.leading, 14)
+                        .padding(.vertical, JPSpace.xs)
+                    chevron
+                        .padding(.trailing, JPSpace.s)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .libraryTripFace()
             }
-            .padding(.horizontal, JPSpace.m)
-            .padding(.bottom, JPSpace.s)
         }
-        .overlay(alignment: .topLeading) {
+        .accessibilityElement(children: .combine)
+    }
+
+    private func cover(side: CGFloat) -> some View {
+        Group {
+            if let cover = trip.cover {
+                LibraryThumbView(id: cover.id, side: side)
+            } else {
+                WebTheme.surface4
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 2) {
             if postedDays > 0 {
                 Text(L("投稿済み\(postedDays)日", "Posted on \(postedDays) day(s)"))
-                    .font(JPFont.caption)
-                    .foregroundStyle(WebTheme.foreground)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 3)
-                    .background(Color.black.opacity(0.55), in: Capsule())
-                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.10), lineWidth: JPStroke.hairline))
-                    .padding(10)
+                    .font(JPFont.caption.weight(.semibold))
+                    .foregroundStyle(WebTheme.text2)
+                    .padding(.horizontal, JPSpace.xs)
+                    .frame(minHeight: 24)
+                    .background(WebTheme.surface, in: RoundedRectangle(cornerRadius: JPRadius.xs))
+            }
+            Text(title)
+                .font(JPFont.rowTitle)
+                .foregroundStyle(WebTheme.foreground)
+                .lineLimit(1)
+            // 横に入らない大きさ（文字の大きさの設定）では、期間の下に日数と枚数を回す
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: JPSpace.xs) { facts }
+                VStack(alignment: .leading, spacing: 2) { facts }
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: Self.radius))
-        .contentShape(RoundedRectangle(cornerRadius: Self.radius))
-        .accessibilityElement(children: .combine)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private var facts: some View {
+        if let period {
+            Text(period)
+                .font(JPFont.mono(12))
+                .foregroundStyle(WebTheme.text2)
+        }
+        Text(LibraryTrips.countText(trip))
+            .font(JPFont.caption)
+            .foregroundStyle(WebTheme.text3)
+    }
+
+    private var chevron: some View {
+        Image(systemName: "chevron.right")
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Color.white.opacity(0.3))
+            .accessibilityHidden(true)
+    }
+}
+
+extension View {
+    /// 小さい旅の札の面（surface-1、白 8% の縁、角 16）
+    fileprivate func libraryTripFace() -> some View {
+        self
+            .background(WebTheme.card)
+            .clipShape(RoundedRectangle(cornerRadius: JPRadius.l))
+            .overlay(RoundedRectangle(cornerRadius: JPRadius.l).strokeBorder(WebTheme.hairline, lineWidth: JPStroke.hairline))
+            .contentShape(RoundedRectangle(cornerRadius: JPRadius.l))
     }
 }

@@ -980,9 +980,9 @@ final class UploadViewModel: ObservableObject {
     private var isSettingSelectionQuietly = false
     /// 本体まで置けて、保存がまだ通っていない写真（`UploadService.stage` の注記）
     private let staged = StagedUploads()
-    /// 控えた鍵を置いたときの編集と、置いた絵の代表色（`UploadEditRules.reusesStaged`）。
-    /// 鍵と同じ時に書き、同じ時に消す。やり直しは書き出し直さないので、代表色もここから送る
-    private var stagedEdits: [UUID: (recipe: PhotoRecipe, dominantColor: String?)] = [:]
+    /// 控えた鍵を置いたときの編集と、置いた絵の代表色と寸法（`UploadEditRules.reusesStaged`）。
+    /// 鍵と同じ時に書き、同じ時に消す。やり直しは書き出し直さないので、代表色と寸法はここから採る
+    private var stagedEdits: [UUID: (recipe: PhotoRecipe, dominantColor: String?, size: JPEGSize?)] = [:]
     /// 帯のサムネの編集後を描いている仕事（写真ごと。編集し直したら前のを捨てる）
     private var stripRenders: [UUID: Task<Void, Never>] = [:]
     /// 「ほかの写真も同じ色に」の元（`UploadViewModel+LookSpread`）
@@ -3122,7 +3122,7 @@ final class UploadViewModel: ObservableObject {
             draft.dominantColor = toSend.dominantColor
             placed = try await uploads.stagePhoto(toSend)
             staged[item.id] = placed
-            stagedEdits[item.id] = (item.recipe, toSend.dominantColor)
+            stagedEdits[item.id] = (item.recipe, toSend.dominantColor, JPEGSize(jpeg: toSend.data))
             // 本体を置いた。ここから先は保存が通ったか分からない——開き直した下書きの写真なら「送り始めた」印
             // (落ちても、開き直したときに二重に上げない)。やり直しで `staged` が残っている回(上の分岐)は印が付いたまま
             markDraft(item.id, .sending)
@@ -3138,12 +3138,15 @@ final class UploadViewModel: ObservableObject {
         let placedColor = draft.dominantColor
         draft = makeDraft(for: items.first(where: { $0.id == item.id }) ?? item)
         draft.dominantColor = placedColor
+        // サーバーの行に寸法が付くのはサイトの作り直しのあと。それまで写真を切らずに並べるための覚え（`PhotoSizeLedger`）
+        let placedSize = stagedEdits[item.id]?.size
         let photo: Photo?
         var outcome = UploadOutcome()
         outcome.title = draft.title
         do {
             let saved = try await uploads.save(draft, presigned: placed.main, thumbUrl: placed.thumb?.publicUrl)
-            photo = saved.photo
+            if let row = saved.photo { PhotoSizeLedger.shared.note(photoId: row.id, src: row.src, size: placedSize) }
+            photo = saved.photo.map { PhotoSizeLedger.shared.apply(to: $0) }
             outcome.photoURL = saved.photo?.gridImageURL
             outcome.photoId = saved.photo?.id
             outcome.shareable = ThreadsShare.isEligible(published: draft.published, audience: draft.audience)
@@ -3157,6 +3160,9 @@ final class UploadViewModel: ObservableObject {
             // （残すと押し直しても同じ鍵・同じ 409 で抜けられない・`visibilityLocked` の注記）。
             // 公開範囲は前に選んだもの——今回の値では無いので、共有・スポットの数には入れない
             guard case .server(409, let message) = error, UploadSummary.isSavedAlready(message) else { throw error }
+            if let id = placed.main.photoId {
+                PhotoSizeLedger.shared.note(photoId: id, src: placed.main.publicUrl, size: placedSize)
+            }
             staged[item.id] = nil
             stagedEdits[item.id] = nil
             outcome.savedEarlier = true

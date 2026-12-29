@@ -437,7 +437,7 @@ struct TripAIOpenView: View {
                     Task { await model.load(environment: environment) }
                 }
             } else if model.status == .loaded {
-                ErrorBanner(message: L("プランが見つかりません", "Trip not found"))
+                TripPlanMissing()
             } else {
                 JPLoadingState(kind: .rows).padding(.horizontal, JPSpace.gutter)
             }

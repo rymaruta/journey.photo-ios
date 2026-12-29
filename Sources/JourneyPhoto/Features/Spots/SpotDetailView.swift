@@ -105,8 +105,12 @@ struct SpotDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                heroPager
-                header
+                // 写真のすぐ下に、眉と枚数の行、名前（板 SpotsMore「撮影地 最初に見える所」）
+                VStack(alignment: .leading, spacing: 0) {
+                    heroPager.viewTypeBoundary()
+                    heroRow
+                    header
+                }
                 summary
                 actions
                 // 板 SpotDetail の「行動の札の直下に写真の格子」（2026-11-12 判断・前は近くの撮影スポットの行の下の横の帯で、
@@ -170,23 +174,21 @@ struct SpotDetailView: View {
             // 写真が1枚も紐づいていない地点。**灰色の枠で場所を取らない**
             EmptyView()
         } else {
-            ZStack(alignment: .topTrailing) {
+            // 切らずに全体を見せる（2026-12-28 owner・観光スポットの頁と同じ枠）。枠の形は先頭の写真で決め（2枚以上なら 3 対 2 より低くしない）、
+            // 払っても、写真を読み終えても、下の字は動かない。形の違う写真は枠の中に全体を収め、余りは黒
+            SpotHeroFrame(ratio: hero.first?.aspectRatio, fit: hero.count > 1 ? .pager : .single) {
                 TabView(selection: $page) {
                     ForEach(Array(hero.enumerated()), id: \.element.id) { index, photo in
                         NavigationLink {
                             PhotoDetailView(photo: photo, context: hero)
                         } label: {
-                            Color.clear
-                                .aspectRatio(4.0 / 3.0, contentMode: .fit)
-                                // 表示する大きさに縮めて読む（ページを払うと隣の絵も抱えるので、
-                                // 元の 1920px のまま展開しない・旅の一冊と同じ部品）
-                                .overlay {
-                                    DownsampledRemoteImage(url: photo.detailImageURL, contentMode: .fill,
-                                                           aspectRatio: photo.aspectRatio.map { CGFloat($0) })
-                                }
-                                .clipped()
-                                // `Color.clear` は読み上げの対象にならないので、1つの画像としてまとめて
-                                // 名前を付ける（`OfficialSpotView` の代表写真と同じ）
+                            // 表示する大きさに縮めて読む（ページを払うと隣の絵も抱えるので、
+                            // 元の 1920px のまま展開しない・旅の一冊のページと同じ部品）
+                            DownsampledRemoteImage(url: photo.detailImageURL, contentMode: .fit,
+                                                   aspectRatio: photo.aspectRatio.map { CGFloat($0) },
+                                                   letterbox: WebTheme.background)
+                                .contentShape(Rectangle())
+                                // 1つの画像としてまとめて名前を付ける（`OfficialSpotView` の代表写真と同じ）
                                 .accessibilityElement(children: .ignore)
                                 .accessibilityAddTraits(.isImage)
                                 .accessibilityLabel(PhotoSpoken.label(photo))
@@ -196,20 +198,26 @@ struct SpotDetailView: View {
                     }
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
-                .aspectRatio(4.0 / 3.0, contentMode: .fit)
-
-                // **「1/10」は数えた数**（紐づいた公開写真の枚数そのもの）
-                if hero.count > 1 {
-                    Text(SpotScreen.pagerLabel(page: page, count: hero.count) ?? "")
-                        .font(JPFont.number(JPTypeScale.caption, weight: .semibold))
-                        .foregroundStyle(Color.white)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(Color.black.opacity(0.55), in: Capsule())
-                        .padding(12)
-                }
             }
         }
+    }
+
+    /// 写真のすぐ下の行: 眉と、右に今の枚数。**「1 / 10」は数えた数**（紐づいた公開写真の枚数そのもの）
+    private var heroRow: some View {
+        HStack(spacing: JPSpace.s) {
+            Text(eyebrow: L("撮影地", "PLACE"))
+                .jpEyebrow()
+                .foregroundStyle(WebTheme.accent)
+                .accessibilityLabel(L("撮影地", "Place"))
+            Spacer(minLength: 0)
+            if hero.count > 1, let label = SpotScreen.pagerLabel(page: page, count: hero.count) {
+                Text(label)
+                    .font(JPFont.meta)
+                    .foregroundStyle(WebTheme.text3)
+            }
+        }
+        .frame(minHeight: 40)
+        .padding(.horizontal, JPSpace.m)
     }
 
     // MARK: - 基本の情報
@@ -269,59 +277,45 @@ struct SpotDetailView: View {
     }
 
     private var actions: some View {
-        // v2 の板 SpotDetail: 同じ幅の札を 8 のすき間で並べる（札は `SpotDetailParts.actionLabel`）。
-        // 2026-11-10（札 #521）: 「旅行プランに入れる」を足し、「地図で見る」は札の行の下の1行へ（撮影スポットの頁と同じ形）
+        // 観光スポットの頁と同じ形: 主ボタン「行きたい」、副の「旅行プランに入れる」、その下に小さい操作。
+        // **シェアは右上の1つだけ**（2026-12-28 の板。前は札の行にもあり、同じ操作が2つあった）
         VStack(spacing: JPSpace.xs) {
-        // 名前が入らない字の大きさでは縦に積む（観光スポットの頁、写真の詳細「次の旅へ」と同じ並び）
-        ActionTilesLayout() {
             // 🔴 **鍵（スラッグ）が空の地点には「行きたい」を出さない。** 記号だけの
             // 撮影地（「---」など）はスラッグが空になり、押しても `WishlistStore` は
             // 何も残さない——以前は押すと「追加しました」と知らせて、どこにも出なかった
             if !spot.slug.isEmpty {
-                let wanted = wishlist.contains(spot.slug)
-                Button {
-                    // ログイン中はサーバーへ送る。失敗したら戻して知らせる（`WishlistSync`）
-                    Task {
-                        let outcome = await WishlistSync.toggle(spot.slug, store: wishlist, service: environment.savedSpots)
-                        WishlistSync.tell(outcome, key: spot.slug, store: wishlist, service: environment.savedSpots,
-                                          toasts: toasts, tabMoves: tabMovesReachable)
+                // 名前が入らない字の大きさでは縦に積む
+                ActionTilesLayout(scale: 1, weights: SpotDetailParts.mainActionWeights) {
+                    let wanted = wishlist.contains(spot.slug)
+                    Button {
+                        // ログイン中はサーバーへ送る。失敗したら戻して知らせる（`WishlistSync`）
+                        Task {
+                            let outcome = await WishlistSync.toggle(spot.slug, store: wishlist, service: environment.savedSpots)
+                            WishlistSync.tell(outcome, key: spot.slug, store: wishlist, service: environment.savedSpots,
+                                              toasts: toasts, tabMoves: tabMovesReachable)
+                        }
+                    } label: {
+                        SpotDetailParts.wishActionLabel(wanted: wanted)
+                            .viewTypeBoundary()
                     }
-                } label: {
-                    // 行きたい＝旗（2026-11-14 判断・#593。いいねのハートと紛れないよう旗にそろえる。保存済みは塗り・まだは線）
-                    SpotDetailParts.actionLabel(icon: wanted ? "flag.fill" : "flag",
-                                                title: L("行きたい", "Want to go"), filled: wanted, fillsHeight: true)
-                        .viewTypeBoundary()
-                }
-                .buttonStyle(.plain)
-                // 読み上げでも、もう入れてあるかが分かるように（見た目は旗の塗りだけで分けている）
-                .accessibilityAddTraits(wanted ? .isSelected : [])
+                    .buttonStyle(.plain)
+                    // 読み上げでも、もう入れてあるかが分かるように
+                    .accessibilityAddTraits(wanted ? .isSelected : [])
 
-                // 旅行プランに入れる（撮影地のまま入る・入れた場所は「行きたい」にも入る）
-                Button {
-                    tripAdd = TripAddTarget(place: TripDraft.place(location: spot), wishKey: spot.slug)
-                } label: {
-                    SpotDetailParts.actionLabel(icon: "calendar.badge.plus", title: L("旅行プランに入れる", "Add to trip"),
-                                                filled: false, fillsHeight: true)
-                        .viewTypeBoundary()
+                    // 旅行プランに入れる（撮影地のまま入る・入れた場所は「行きたい」にも入る）
+                    Button {
+                        tripAdd = TripAddTarget(place: TripDraft.place(location: spot), wishKey: spot.slug)
+                    } label: {
+                        SpotDetailParts.tripActionLabel()
+                            .viewTypeBoundary()
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("spot.place.trip")
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("spot.place.trip")
             }
-
-            // **シェアは文字で配る**（モック5-6）。名前・地域・地図のリンクに加えて、
-            // **公開の写真がある撮影地はサイトのページ（`/location/<スラッグ>`）も配る**
-            // （2026-10-07。共有されたリンクが検索に強いページへ人を戻す）。
-            // 公開の写真が無い撮影地には付けない（ページが建たない・`SpotScreen.locationPageURL`）
-            ShareLink(item: shareText) {
-                SpotDetailParts.actionLabel(icon: "square.and.arrow.up", title: Labels.Common.share, filled: false,
-                                            fillsHeight: true)
-                    .viewTypeBoundary()
-            }
-            .buttonStyle(.plain)
-        }
             if let url = mapURL {
                 Link(destination: url) {
-                    SpotDetailParts.mapRowLabel(title: L("マップで開く", "Open in Maps"), external: true)
+                    SpotDetailParts.mapRowLabel(title: L("マップで開く", "Open in Maps"))
                 }
                 .buttonStyle(.plain)
             }
@@ -330,7 +324,8 @@ struct SpotDetailView: View {
         .tripAddSheet($tripAdd)
     }
 
-    /// 配る文（`SpotScreen`）。**この画面は実機の絵で確かめられない**
+    /// 右上の「共有」で配る文（`SpotScreen`）。名前と地域と地図のリンクに加えて、公開の写真がある撮影地は
+    /// サイトの頁（`/location/<スラッグ>`）も付ける。公開の写真が無い撮影地には付けない（頁が建たない）。**この画面は実機の絵で確かめられない**
     /// ので、決まりは外に出してテストで動かしている。
     /// 行動の札・数え札・節の見出し・近くの札は `SpotDetailParts`
     /// （台帳の撮影スポットの画面 `OfficialSpotView` と共用）
@@ -558,6 +553,7 @@ struct SpotPhotoGrid: View {
                     PhotoFrame(photo: photo, aspect: 1, corner: 0)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(PhotoSpoken.label(photo))
             }
         }
         // 押したマスから写真の詳細が広がる（`PhotoZoom`）

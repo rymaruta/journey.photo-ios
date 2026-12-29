@@ -320,7 +320,7 @@ final class UXAuditFixesATests: XCTestCase {
         let counts = ProfileLine.counts(followers: .loaded(2), following: .loaded(1), photos: .loaded(38))
         XCTAssertEqual(counts.map(\.label), ["投稿", "フォロワー", "フォロー中"])
         let mine = try AppSources.code("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
-        let stats = slice(mine, from: "private var stats: some View", to: "private func statCell")
+        let stats = slice(mine, from: "private var stats: some View", to: "mypage.stats")
         let order = ["L(\"投稿\"", "L(\"フォロワー\"", "L(\"フォロー中\""].compactMap { stats.range(of: $0)?.lowerBound }
         XCTAssertEqual(order.count, 3)
         XCTAssertEqual(order, order.sorted(), "マイページの並びが変わった")

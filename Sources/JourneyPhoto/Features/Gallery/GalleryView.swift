@@ -110,17 +110,20 @@ struct GalleryView: View {
     // **画面は段に分け、段の頭を型の境目（`viewTypeBoundary`）で切る**（札 #1068。写真の詳細と同じ形）。
     // 修飾子や部品を足すときは、近い段に入れて `ScreenTypeStackTests` の上限（24）を守る
 
-    /// 一覧と見出しのバーの段（いちばん内側）
-    private var homePage: some View {
+    /// 見方の切り替えと、その下の中身（読み込み中、失敗、圏外、一覧、フィード）の段（いちばん内側）
+    private var homeStates: some View {
         VStack(spacing: 0) {
             // 範囲の切り替え（自分／フォロー中／すべて）は整理案 01c（2026-09-26）で、
             // フィードの切り替え（おすすめ／フォロー中／新着）は札 #595（2026-11-13）で外し、1本の並びにした。
             // 2026-12-16（頁31）: その上に「一覧 | フィード」を置いた。一覧は今までのホームのまま。
             // フィードは全画面の縦写真をめくる発見フィード（`DiscoverFeedView`）。自分の写真はマイページが持ち場
+            // 切り替えは、読み込み中、失敗、圏外でもいつも同じ所に置く（読み終えたときに画面が跳ねない・2026-12-28）
+            if let side = homeSide {
+                HomeSideSwitch(side: Binding(get: { side }, set: { chooseSide($0) }))
+            }
             switch model.state {
             case .loading:
-                // v2（Components 06）: 中身と同じ形の灰の骨格（0.3 秒より早ければ出さない）
-                ScrollView { JPLoadingState(kind: .grid) }
+                homeLoading.viewTypeBoundary()
             case .failed(let message):
                 if connectivity.isOffline {
                     // 2026-11-12 判断（第2章「画面の状態とそろえ」）: **控えが1枚も無いときだけ**中央の状態。
@@ -135,6 +138,8 @@ struct GalleryView: View {
                     ErrorBanner(message: message, isBusy: isRefreshing) {
                         retryHome()
                     }
+                    // 残りの高さいっぱいの真ん中に置く（中身の高さだけだと、上の切り替えごと画面の真ん中へ落ちる）
+                    .frame(maxHeight: .infinity)
                 }
             case .loaded(let photos):
                 let _ = PerfRecorder.shared.mark("home.loaded.body")
@@ -143,9 +148,6 @@ struct GalleryView: View {
                 if connectivity.isOffline {
                     HomeOfflineBand(isBusy: isRefreshing) { retryHome() }
                     HomeOfflineTrips()
-                }
-                if let side = homeSide {
-                    HomeSideSwitch(side: Binding(get: { side }, set: { chooseSide($0) }))
                 }
                 // 一覧とフィードは重ねて両方残す（切り替えても、一覧の送った位置とフィードのめくった所を失わない）。
                 // フィードは一度開くまで作らない（一覧だけ見る人に並べ替えと読み込みをさせない）
@@ -170,6 +172,14 @@ struct GalleryView: View {
                 }
             }
         }
+        // 切り替えを上に留める（どの状態の中身が低くても、縦の真ん中へ寄せない）
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    /// 中身と見出しのバーの段
+    private var homePage: some View {
+        homeStates
+        .viewTypeBoundary()
         .webScreen()
         // **Web のヘッダーと同じ名前を出す。** あちらは全ページ共通で
         // 「Journey Photo」を左上に出している（`app/layout.tsx` の
@@ -192,6 +202,21 @@ struct GalleryView: View {
             PerfRecorder.shared.event("home.load>")   // 起動直後の停止の切り分け（UI テストのときだけ・2026-11-07 札 #435 / #429）
             await model.load()
             PerfRecorder.shared.event("home.load<")
+        }
+    }
+
+    /// 読み込み中。読み終えたあとと同じ形の骨組みを出す（0.3 秒より早く読めたら見せない）。
+    /// 見方を読むまでは出さない（一覧の骨組みからフィードへ替わらないように）
+    @ViewBuilder
+    private var homeLoading: some View {
+        switch homeSide {
+        case .list:
+            ScrollView { HomeListBones(showsStories: auth.userId != nil || auth.isResolving, userId: auth.userId) }
+                .scrollDisabled(true)
+        case .feed:
+            DiscoverFeedBones().revealsLate()
+        case nil:
+            Color.clear
         }
     }
 
@@ -592,8 +617,9 @@ struct GalleryView: View {
                             PhotoZoomLink(photo: photo, corner: PhotoTile.corner) {
                                 PhotoDetailView(photo: photo, context: group.photos)
                             } label: {
-                                PhotoTile(photo: photo, aspect: 3.0 / 4.0)
-                                    .frame(width: 240)
+                                PhotoTile(photo: photo)
+                                    .frame(width: PhotoStrip.width(photo.aspectRatio, height: PhotoStrip.homeHeight),
+                                           height: PhotoStrip.homeHeight)
                             }
                             .buttonStyle(.plain)
                         }
@@ -631,7 +657,7 @@ struct GalleryView: View {
     @State private var feedProbeTop = FeedTopValue()
 
     /// ホームは**板 01c の写真の並び**（`HomeMosaic`・2026-09-26）。
-    /// 集約ページ（タグ・撮影地・機材）は角丸の `PhotoGrid` のまま。
+    /// 集約ページ（タグ・色・機材）は `PhotoGrid`（端から端まで）。
     ///
     /// **2026-11-13（札 #595・owner 決定）: 「おすすめ・フォロー中・新着」の切り替えをやめ、タブの無い1本の並びにした。**
     /// 上から、フォロー中の人の新しい写真 → 選ばれた写真の横並び → 選ばれた写真・いいね順に新着を混ぜた並び
@@ -658,8 +684,6 @@ struct GalleryView: View {
             VStack(spacing: 0) {
             Color.clear.frame(height: 0).id(Self.feedTopID)
             VStack(spacing: Self.feedSpacing) {
-                // 並びの頭（高さ0）。前は「ホーム」の戻り先の目印だった。段の間（24）の位置を変えないために残す
-                Color.clear.frame(height: 0)
                 // **ストーリーはホームの一番上**（モック1）。
                 // 2026-09-20 に Web がトップから外してマイページへ移したが、
                 // アプリの提案図では**ホームに戻っている**ので合わせる
@@ -835,7 +859,7 @@ struct GalleryView: View {
     ///
     /// - 1. フォロー中の人の新しい写真: 眉「FOLLOWING」（真鍮・黒地）＋明朝の題の節。無い日は節ごと出さない
     /// - 2. の頭に選ばれた写真の横並び（PICKS）
-    /// - 2.・3. を混ぜた写真の並び（`HomeMosaic`）。**ひと回り（大1→2→2）の後ろに季節の撮影スポットの段**
+    /// - 2.・3. を混ぜた写真の並び（`HomeMosaic`）。**はじめの3段（大 → 2枚 → 大）の後ろに季節の撮影スポットの段**
     ///   （#417 ④・`HomeFeed.splitForSeasonShelf`）。段の有無で枝を替えない（段の中身は後から届くので、
     ///   替えると一覧が作り直され、ちらつき・開いた詳細の元の札が作り直される）
     /// - フォローが0人のログイン中の人には、ひと回りと季節の段の後ろに「おすすめの人」（1.1.83・資料④）
@@ -1047,7 +1071,7 @@ final class HomeFeedPageMemo {
     struct Rows: Equatable {
         /// 1. フォロー中の人の新しい写真（投稿で束ねた後）
         let following: [PhotoGroups.Group]
-        /// 2.・3. を混ぜた並びの、季節の段の前（大1→2→2）と後ろ
+        /// 2.・3. を混ぜた並びの、季節の段の前（はじめの3段）と後ろ
         let lead: [PhotoGroups.Group]
         let rest: [PhotoGroups.Group]
         /// 読めた新着を使い切ったので、ここで切った（`HomeFeed.Arranged.truncated`）
@@ -1113,9 +1137,11 @@ final class HomeFeedPageMemo {
         // 1.（フォロー中の人の新しい写真）は並びの上に別に出るので混ぜない。数と中身は変えない（並びだけ）
         let mixed = input.now.map { HomeFreshMix.mix(arranged.main, now: $0) } ?? arranged.main
         let main = PhotoGroups.group(mixed)
-        let split = HomeFeed.splitForSeasonShelf(main)
+        let whole = HomeFeed.splitForSeasonShelf(main)
+        let split = HomeFeed.holdingBackWaitingTile(lead: whole.lead, rest: whole.rest,
+                                                    hasMore: arranged.truncated || input.latestHasMore)
         let following = PhotoGroups.group(arranged.following)
-        let firstLatest = main.firstIndex { arranged.fromLatest.contains($0.cover.id) }.map { following.count + $0 }
+        let firstLatest = (split.lead + split.rest).firstIndex { arranged.fromLatest.contains($0.cover.id) }.map { following.count + $0 }
         return Rows(following: following, lead: split.lead, rest: split.rest,
                     truncated: arranged.truncated, firstLatestTile: firstLatest)
     }
@@ -1343,7 +1369,9 @@ extension GalleryView {
         typealias D = ViewTypeDepth
         return [
             ("body", V.Body.self),
+            ("homeStates", D.type { (v: V) in v.homeStates }),
             ("homePage", D.type { (v: V) in v.homePage }),
+            ("homeLoading", D.type { (v: V) in v.homeLoading }),
             ("homeLoads", D.type { (v: V) in v.homeLoads }),
             ("homeSignals", D.type { (v: V) in v.homeSignals }),
             ("homeDestinations", D.type { (v: V) in v.homeDestinations }),
@@ -1360,6 +1388,7 @@ extension GalleryView {
     static func homePartSegments() -> [(name: String, type: Any.Type)] {
         let own: [(name: String, type: Any.Type)] = [
             ("HomeOfflineState", HomeOfflineState.Body.self),
+            ("DiscoverFeedBones", DiscoverFeedBones.Body.self),
             ("HomeOfflineBand", HomeOfflineBand.Body.self),
             ("HomeOfflineTrips", HomeOfflineTrips.Body.self),
             ("PassHomeSlot", PassHomeSlot.Body.self),
@@ -1377,10 +1406,10 @@ extension GalleryView {
         let parts = [
             JPStateBand.typeSegments(), HomeSideSwitch.typeSegments(), DiscoverFeedView.typeSegments(), StoriesRow.typeSegments(),
             HomeNearbyWishCard.typeSegments(), HomeTopCardView.typeSegments(), TopCardFace.typeSegments(),
-            HomePlanEntryCard.typeSegments(), WeeklyThemeCard.typeSegments(), HomeTripDraftCard.typeSegments(),
+            HomePlanEntryCard.typeSegments(), TopCardSideRow<AnyView, AnyView>.typeSegments(), WeeklyThemeCard.typeSegments(), HomeTripDraftCard.typeSegments(),
             HomeTodayStoryButton.typeSegments(), HomeFeedTile.typeSegments(), HomeTileLikeButton.typeSegments(),
             HomeSpotShelfView.typeSegments(), HomeSuggestedPeopleView.typeSegments(), HomeSignUpBenefitsView.typeSegments(),
-            PhotoTile.typeSegments(), RemoteImage.typeSegments(), ImageRetryButton.typeSegments(), JPLoadingState.typeSegments(),
+            HomeListBones.typeSegments(), PhotoTile.typeSegments(), RemoteImage.typeSegments(), ImageRetryButton.typeSegments(), JPLoadingState.typeSegments(),
         ]
         return own + parts.flatMap { $0 }
     }

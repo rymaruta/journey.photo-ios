@@ -20,6 +20,20 @@ final class TrunkEasy183Tests: XCTestCase {
         XCTAssertEqual(TrunkButtonFace.height(.mainOnPhoto), 50)
         XCTAssertEqual(TrunkButtonFace.height(.secondary), 44)
         XCTAssertEqual(TrunkButtonFace.height(.danger), 44)
+        XCTAssertEqual(TrunkButtonFace.height(.secondaryTall), 50, "主ボタンと並べる副ボタンの高さがそろわない")
+    }
+
+    /// 届いた画面: 写真は縦横比のまま枠に収まり、写真とラベルは重ならずに幅 375（狭い方は 320）の画面に並ぶ
+    func testArrivedPhotoAndLabelFitSideBySide() {
+        for ratio in [0.5, 0.66, 0.75, 1, 1.5, 3] {
+            let size = TrunkArrivalLayout.photoSize(ratio: ratio)
+            XCTAssertEqual(Double(size.width / size.height), ratio, accuracy: 0.001, "写真を切っている")
+            XCTAssertLessThanOrEqual(Double(size.width), TrunkArrivalLayout.photoWidth + 0.001)
+            XCTAssertLessThanOrEqual(Double(size.height), Double(TrunkArrivalLayout.stageHeight(count: 1)))
+        }
+        let rest = TrunkArrivalLayout.photoWidth + 16 * 3
+        XCTAssertLessThanOrEqual(rest + TrunkArrivalLayout.labelSide, 375)
+        XCTAssertLessThanOrEqual(rest + TrunkArrivalLayout.narrowLabelSide, 320)
         let dir = root.appendingPathComponent("Sources/JourneyPhoto/Features/Trunk")
     }
 

@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 
 /// 投稿の前のプレビューのシート（札 #409・案A・決まりと理由は `PostPreview`）。
 ///
@@ -195,8 +194,8 @@ struct PostPreviewSheet: View {
         PostPreview.myGrid(preview: photos, mine: mine ?? [], pinned: pinned)
     }
 
-    /// ホーム: 本物のホームと同じ並べ方（`PostPreview.homeGroups`・`HomeFeedPageMemo.make`）で、今回の投稿の札に白 2pt の枠と
-    /// 「あなたの投稿」（ホームと同じ `HomeMosaic`）。非公開なら札は出ず、頭に「ホームには出ません」、ほかの札は 50% に沈める
+    /// ホーム: 本物のホームと同じ並べ方（`PostPreview.homeGroups`・`HomeFeedPageMemo.make`）で、今回の投稿の札に白 2pt の枠
+    /// （ホームと同じ `HomeMosaic`）。非公開なら札は出ず、頭に「ホームには出ません」、ほかの札は 50% に沈める
     private func homePage(_ photos: [Photo]) -> some View {
         let published = model.published
         let groups = homeGroups(photos)
@@ -269,12 +268,12 @@ struct PostPreviewSheet: View {
                     let url = directory.appendingPathComponent("\(index)_thumb.jpg")
                     if (try? thumbnail.write(to: url)) != nil { thumbURL = url }
                 }
-                // 縦横比は小さい方の画像から読む（展開が軽い）
-                let size = UIImage(data: source.thumbnail ?? source.data)?.size ?? .zero
+                // 投稿したあとの一覧と同じ読み方（`PhotoSizeLedger`）
+                let size = JPEGSize(jpeg: source.data)
                 return PostPreview.Item(title: source.title, caption: source.caption, location: source.location,
                                         imageURL: body, thumbnailURL: thumbURL,
-                                        pixelWidth: size.width > 0 ? Double(size.width) : nil,
-                                        pixelHeight: size.height > 0 ? Double(size.height) : nil,
+                                        pixelWidth: size.map { Double($0.width) },
+                                        pixelHeight: size.map { Double($0.height) },
                                         takenOn: source.takenOn, dominantColor: source.color, exif: source.exif)
             }
         }.value

@@ -46,7 +46,7 @@ enum EditPhotoChanges {
         /// 開いたときの欄（画面の初期値）。**知らない公開範囲は「全体」で置く**
         /// ——その段は出さず、送りもしない（`openedAudience` が nil）。
         ///
-        /// - Parameter posting: 「投稿として残す」から開いた（2026-12-21・最高の案 43b）。**「公開する」を入れて開く**
+        /// - Parameter posting: 「投稿として残す」から開いた（2026-12-21・最高の案 43b）。**公開を選んだ状態で開く**
         ///   （ほかの欄は写真のまま）。写真は非公開なので、そのまま「投稿する」を押せば公開を送る。
         ///   閉じるときは「変更あり」として確かめる（`closeWording` の投稿の言葉）
         init(opening photo: Photo, posting: Bool = false) {
@@ -67,6 +67,16 @@ enum EditPhotoChanges {
     static func openedAudience(_ photo: Photo) -> Audience? {
         let raw = photo.audience ?? ""
         return raw.isEmpty ? Audience.everyone : Audience(rawValue: raw)
+    }
+
+    /// 公開範囲の行の下の一言。選んだものが何を起こすかを言う（投稿の画面と同じ言葉）
+    /// - Parameter audience: 知らない公開範囲の写真なら nil（範囲のことは言わない）
+    static func visibilityNote(openedPublished: Bool, published: Bool, audience: Audience?) -> String? {
+        if published { return audience?.photoNote }
+        // 出していた写真を下げる回だけ、サイトから消えることと時間を言う
+        return openedPublished
+            ? L("非公開にすると、サイトの一覧と個別ページから消えます（反映まで数分）。", "Making it private removes it from the site within a few minutes.")
+            : Audience.privatePhotoNote
     }
 
     /// 保存で送るもの。**変えた項目だけ**（各項目の決まりは下の注記と、それぞれの型）。

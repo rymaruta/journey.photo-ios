@@ -125,7 +125,7 @@ final class DownsampledImageSizeTests: XCTestCase {
         // 縮小版 → 元の画像の切り替えは `SpotThumbImage`。見込みの縦横比を渡すと中は縮めて読む部品になる
         XCTAssertTrue(row.contains("SpotThumbImage(image: photo, assumedRatioLimit:"), "表紙を縮めて読んでいない")
         let thumb = try AppSources.text("Sources/JourneyPhoto/Features/Common/SpotThumbImage.swift")
-        XCTAssertTrue(thumb.contains("DownsampledRemoteImage(url: requestedURL, contentMode: .fill,"),
+        XCTAssertTrue(thumb.contains("DownsampledRemoteImage(url: requestedURL, contentMode: contentMode, aspectRatio: aspectRatio,"),
                       "見込みの縦横比を渡しても縮めて読んでいない")
         XCTAssertTrue(thumb.contains("assumedRatioLimit: assumedRatioLimit ?? 2"), "縦横比の無い写真を上限の大きさで読んでいる")
     }
@@ -138,7 +138,7 @@ final class DownsampledImageSizeTests: XCTestCase {
         let end = try XCTUnwrap(source.range(of: ".tabViewStyle(", range: start.upperBound..<source.endIndex))
         let pager = String(source[start.lowerBound..<end.lowerBound])
         XCTAssertTrue(pager.contains("DownsampledRemoteImage("), "撮影地の代表写真が縮めて読む部品を使っていない")
-        XCTAssertTrue(pager.contains("contentMode: .fill"), "敷き詰め（fill）の画素数で読んでいない")
+        XCTAssertTrue(pager.contains("contentMode: .fit"), "撮影地の代表写真を切っている")
         let plain = try NSRegularExpression(pattern: "(?<!Downsampled)RemoteImage\\(")
         XCTAssertEqual(plain.numberOfMatches(in: pager, range: NSRange(pager.startIndex..., in: pager)), 0,
                        "撮影地の代表写真に元の画像をそのまま展開する部品が残っている")
@@ -234,7 +234,7 @@ final class DownsampledImageSizeTests: XCTestCase {
     /// スポット画像は縮小版が失敗したときだけ元画像へ一度切り替える。
     func testSpotThumbnailDownsamplesAndKeepsFallbackGuard() throws {
         let source = try AppSources.text("Sources/JourneyPhoto/Features/Common/SpotThumbImage.swift")
-        XCTAssertTrue(source.contains("DownsampledRemoteImage(url: requestedURL, contentMode: .fill,"))
+        XCTAssertTrue(source.contains("DownsampledRemoteImage(url: requestedURL, contentMode: contentMode, aspectRatio: aspectRatio,"))
         XCTAssertTrue(source.contains("assumedRatioLimit: assumedRatioLimit ?? 2"))
         XCTAssertTrue(source.contains(".id(requestedURL)"))
         XCTAssertTrue(source.contains("requestedURL == state.current"))

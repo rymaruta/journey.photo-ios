@@ -2,6 +2,67 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.7.4",
+      "date": "2026-12-29",
+      "items": [
+        {
+          "symbol": "photo.on.rectangle",
+          "title": {
+            "ja": "写真を切らずに見せます",
+            "en": "Photos are shown whole"
+          },
+          "detail": {
+            "ja": "ホームや検索、マップの写真、撮影地や旅の一冊の大きな写真、メッセージの写真が、端まで見えるようになりました。",
+            "en": "See the entire photo on Home, in search, on the map, at the top of places and trip books, and in messages."
+          }
+        },
+        {
+          "symbol": "textformat",
+          "title": {
+            "ja": "場所の名前は写真の下に",
+            "en": "Place names now sit below photos"
+          },
+          "detail": {
+            "ja": "県や国、テーマのタイルと、下書きや旅行プランの写真から、上に重ねていた文字を外しました。",
+            "en": "Prefecture, country and theme tiles, drafts and trip plans no longer have text over the photo."
+          }
+        },
+        {
+          "symbol": "tablecells",
+          "title": {
+            "ja": "1週間の予報を表で見比べる",
+            "en": "Compare a week of forecasts"
+          },
+          "detail": {
+            "ja": "朝焼けと夕焼け、ブルーアワーの見込みを、1週間分まとめて見比べられます。",
+            "en": "See sunrise, sunset and blue hour chances for the whole week in one table."
+          }
+        },
+        {
+          "symbol": "square.and.pencil",
+          "title": {
+            "ja": "投稿した写真の編集を分かりやすく",
+            "en": "Editing a post is simpler"
+          },
+          "detail": {
+            "ja": "新しく投稿するときと同じ並びになりました。カテゴリや親しい友達を選んでも、直した内容は残ります。",
+            "en": "Editing now follows the same order as a new post, and your changes stay while you pick a category or close friends."
+          }
+        },
+        {
+          "symbol": "arrow.clockwise",
+          "title": {
+            "ja": "読み込めないときに、次にすることが分かるように",
+            "en": "Clearer next steps when something fails to load"
+          },
+          "detail": {
+            "ja": "読み込めないときや、まだ何もないときの画面に、次にすることとボタンを出します。",
+            "en": "Screens that can't load or are still empty now show what to do next."
+          }
+        }
+      ]
+    },
+    {
       "version": "1.7.3",
       "date": "2026-12-29",
       "items": [

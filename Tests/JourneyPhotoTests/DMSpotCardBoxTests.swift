@@ -10,7 +10,7 @@ import XCTest
 /// 会話の `LazyVStack` の中で札の高さが読み込み中（250）から読み終えた札の高さに替わると、払った直後から
 /// 主スレッドが戻らなくなった（Mac run 1186・1190: 直す前は払い1回 60.8〜61.2 秒。札の高さを固定した版は 3.1 秒）。
 /// 直しは、読み込み中・読めた・読めないを同じ枠（`DMSpotCardBox`）に入れること。ここでは枠の大きさが
-/// 中身で替わらないことと、いちばん大きい札（写真 130・名前2行・ボタン・出典）が入る高さであることを確かめる。
+/// 中身で替わらないことと、いちばん大きい札（写真 160・名前2行・ボタン・出典）が入る高さであることを確かめる。
 @MainActor
 final class DMSpotCardBoxTests: XCTestCase {
 
@@ -40,7 +40,7 @@ final class DMSpotCardBoxTests: XCTestCase {
         XCTAssertEqual(short.width, DMSpotCard.width)
     }
 
-    /// 枠は、いちばん大きい札（見本）の高さそのもの。写真 130 とボタン 44 より大きい
+    /// 枠は、いちばん大きい札（見本）の高さそのもの。写真 160 とボタン 44 より大きい
     func testBoxIsAsTallAsTheLargestCard() {
         let box = size(DMSpotCardBox { Color.clear })
         let skeleton = size(DMSpotCardSkeleton())
@@ -69,7 +69,7 @@ final class DMSpotCardBoxTests: XCTestCase {
         let host = UIHostingController(rootView: oneLine)
         let fitted = host.sizeThatFits(in: box)
         XCTAssertEqual(fitted.height, box.height, accuracy: 0.5, "1行の札が枠の高さまで伸びない（どこかに空きが残る）")
-        // 伸びない写真（枠の見本）は 130 のまま
+        // 伸びない写真（枠の見本）は 160 のまま
         XCTAssertEqual(size(DMSpotCardPhotoPlaceholder()).height, DMSpotCard.photoHeight, accuracy: 0.5)
         XCTAssertEqual(size(DMSpotCardBox { oneLine }), box, "伸びる写真で枠の大きさが替わった")
         print("dmSpotCard.box height=\(box.height) oneLineFitted=\(fitted.height)")

@@ -268,7 +268,8 @@ struct TripInviteSheet: View {
     }
 }
 
-/// 会話（「日程 | 会話」の会話）。DM と同じ吹き出しで、場所を足した通は札で出す
+/// 会話（「日程 | 会話」の会話）。**グループの会話と同じ並び**（吹き出し・顔・時刻・日の区切り・`GroupRows`・2026-12-29 板 TripChat）で、
+/// 場所を足した通は札で出す
 struct TripChatPane: View {
     let planId: String
     let plan: TripPlan
@@ -281,7 +282,8 @@ struct TripChatPane: View {
     @ToastSender private var toasts
     @State private var messages: [TripChatMessage] = []
     @State private var phase: Phase = .loading
-    @State private var draft = ""
+    /// 打ちかけの文。**見張るのは下の欄（`TripChatComposer`）だけ**——1字打つたびに会話の並びを作り直さない（グループの会話と同じ）
+    @State private var draft = TextDraft()
     @State private var sending = false
     @State private var sendError: String?
     @State private var memberList: [TripMember] = []
@@ -291,6 +293,8 @@ struct TripChatPane: View {
     @State private var blockTarget: BlockTarget?
     @State private var blockError: String?
     @Environment(\.scenePhase) private var scenePhase
+    /// 会話の幅（吹き出しの最大幅を決める）
+    @State private var threadWidth: CGFloat = 0
 
     struct ReportTarget: Identifiable, Equatable {
         let message: ReportSheet.TripMessage
@@ -312,7 +316,7 @@ struct TripChatPane: View {
         VStack(spacing: 0) {
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: JPSpace.xs) {
+                    LazyVStack(alignment: .leading, spacing: 6) {
                         switch phase {
                         case .loading:
                             JPLoadingState(kind: .bubbles)
@@ -330,19 +334,28 @@ struct TripChatPane: View {
                                     .frame(maxWidth: .infinity, alignment: .center)
                                     .padding(.top, JPSpace.xl)
                             }
-                            ForEach(visible) { message in
-                                row(message).id(message.id)
+                            let messages = visible
+                            let rows = GroupRows.build(messages.map(\.asDM), siteBase: AppConfig.siteBaseURL)
+                            ForEach(Array(zip(messages, rows)), id: \.0.id) { message, look in
+                                if look.startsDay, let date = ServerDate.parse(message.t) {
+                                    DMDayDivider(text: DMText.dayLabel(date))
+                                }
+                                row(message, look: look).id(message.id)
                             }
                         }
                     }
                     .padding(.horizontal, JPSpace.gutter)
                     .padding(.vertical, JPSpace.s)
                 }
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { threadWidth = $0 }
                 .onChange(of: messages.last?.id) { _, last in
                     if let last { withAnimation { proxy.scrollTo(last, anchor: .bottom) } }
                 }
             }
-            inputBar
+            TripChatComposer(draft: draft, problem: sendError ?? blockError,
+                             ready: !sending && !connectivity.isOffline, onEdit: edited(old:new:)) {
+                Task { await send() }
+            }
         }
         .accessibilityIdentifier("tripShare.chat")
         // 通報は DM の会話の通報と同じシート（理由・補足・「この人をブロックする」・送られる範囲）
@@ -358,15 +371,8 @@ struct TripChatPane: View {
         } message: { _ in
             Text(BlockConfirmationText.message)
         }
-        // 1通の上限（500 字）を越えて打てない（DM の入力欄と同じ・2026-11-12 確かめ役の指摘10）
-        .onChange(of: draft) { old, new in
-            let kept = TripShareText.limitedDraft(old: old, new: new)
-            if kept != new { draft = kept }
-            // 打ちかけを覚える（日程やお金のタブへ替えて戻っても消えない・1対1の会話と同じ `TypingDrafts`・2026-12-21）
-            TypingDrafts.remember(kept, on: .trip(planId))
-        }
         // 打ちかけの文を欄に戻す（タブを替えて戻ったとき）
-        .onAppear { if draft.isEmpty { draft = TypingDrafts.recalled(.trip(planId)) } }
+        .onAppear { if draft.text.isEmpty { draft.text = TypingDrafts.recalled(.trip(planId)) } }
         // 開いている会話を知らせる（この会話の知らせは帯を出さず、届いたらすぐ読み直す・1対1の会話と同じ）
         .modifier(TripChatOpenMark(conversationId: TripShareText.conversationId(planId: planId)) {
             await reload(quiet: true)
@@ -397,7 +403,7 @@ struct TripChatPane: View {
     }
 
     @ViewBuilder
-    private func row(_ message: TripChatMessage) -> some View {
+    private func row(_ message: TripChatMessage, look: GroupRow) -> some View {
         if let event = message.event {
             // 「ひがし茶屋街」「日程に足しました」「1日目」の札（真ん中寄せ・足した人の名前つき）。
             // 「日程に足しました」と「1日目」は余白で分ける（中黒で区切らない・2026-11-12）
@@ -423,25 +429,51 @@ struct TripChatPane: View {
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("tripShare.event")
         } else if let text = message.text {
-            VStack(alignment: message.mine ? .trailing : .leading, spacing: 2) {
-                if !message.mine {
-                    Text(name(message.from))
-                        .font(JPFont.caption)
-                        .foregroundStyle(WebTheme.text3)
-                        .padding(.horizontal, JPSpace.xxs)
-                }
-                DMBubble(text: text, mine: message.mine, time: nil)
-                    .modifier(TripMessageMenu(actions: TripShareText.messageActions(message, authorDeleted: isDeleted(message.from)),
-                                              copy: {
-                                                  UIPasteboard.general.string = text
-                                                  // 押せたことを知らせる（1対1とグループの会話と同じ・2026-12-21）
-                                                  toasts.show(DMBubble.copiedNotice)
-                                              },
-                                              report: { report(message, text: text) },
-                                              block: { blockTarget = BlockTarget(userId: message.from, name: name(message.from)) }))
+            if message.mine {
+                bubble(message, text: text, look: look)
+            } else {
+                theirs(message, text: text, look: look)
             }
-            .frame(maxWidth: .infinity, alignment: message.mine ? .trailing : .leading)
         }
+    }
+
+    /// 仲間の通: 上に名前、左に顔（どちらも続けて送った2通目からは省き、同じ幅を空ける・グループの会話と同じ）
+    private func theirs(_ message: TripChatMessage, text: String, look: GroupRow) -> some View {
+        let member = everyone.first { $0.id == message.from }
+        return VStack(alignment: .leading, spacing: 2) {
+            if look.showsSender {
+                Text(name(message.from))
+                    .font(JPFont.caption)
+                    .foregroundStyle(WebTheme.text3)
+                    .lineLimit(1)
+                    .padding(.leading, GroupLook.senderIndent + JPSpace.xxs)
+                    .padding(.top, JPSpace.xxs)
+                    .accessibilityHidden(true)
+            }
+            HStack(alignment: .bottom, spacing: GroupLook.senderGap) {
+                if look.showsSender {
+                    DMAvatar(userId: message.from, deleted: isDeleted(message.from), name: member?.name,
+                             username: member?.username, size: GroupLook.senderAvatar)
+                } else {
+                    Color.clear.frame(width: GroupLook.senderAvatar, height: 1)
+                }
+                bubble(message, text: text, look: look)
+            }
+        }
+    }
+
+    private func bubble(_ message: TripChatMessage, text: String, look: GroupRow) -> some View {
+        let width = message.mine ? threadWidth : threadWidth - GroupLook.senderIndent
+        return DMBubble(text: text, mine: message.mine, time: look.time, joinsPrevious: look.joinsPrevious,
+                        maxWidth: DMLook.bubbleMaxWidth(container: width), peerName: name(message.from))
+            .modifier(TripMessageMenu(actions: TripShareText.messageActions(message, authorDeleted: isDeleted(message.from)),
+                                      copy: {
+                                          UIPasteboard.general.string = text
+                                          // 押せたことを知らせる（1対1とグループの会話と同じ・2026-12-21）
+                                          toasts.show(DMBubble.copiedNotice)
+                                      },
+                                      report: { report(message, text: text) },
+                                      block: { blockTarget = BlockTarget(userId: message.from, name: name(message.from)) }))
     }
 
     private func report(_ message: TripChatMessage, text: String) {
@@ -460,22 +492,77 @@ struct TripChatPane: View {
         }
     }
 
-    private var inputBar: some View {
+    /// 1通の上限（500 字）を越えて打てない（DM の入力欄と同じ・2026-11-12 確かめ役の指摘10）。
+    /// 打ちかけは覚える（日程やお金のタブへ替えて戻っても消えない・1対1の会話と同じ `TypingDrafts`・2026-12-21）
+    private func edited(old: String, new: String) {
+        let kept = TripShareText.limitedDraft(old: old, new: new)
+        if kept != new { draft.text = kept }
+        TypingDrafts.remember(kept, on: .trip(planId))
+    }
+
+    private func reload(quiet: Bool = false) async {
+        do {
+            let page = try await environment.tripShare.chat(planId: planId)
+            messages = page.messages
+            memberList = page.members
+            phase = .loaded
+            inbox.markTripRead(planId)
+        } catch {
+            if Task.isCancelled { return }
+            if !quiet || phase != .loaded { phase = .failed }
+        }
+    }
+
+    private func send() async {
+        let text = draft.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, !sending else { return }
+        sending = true
+        sendError = nil
+        defer { sending = false }
+        do {
+            let sent = try await environment.tripShare.send(planId: planId, text: text)
+            messages.append(sent)
+            // 送れた文だけ忘れる（送れなかった文は欄と控えに残る）
+            TypingDrafts.sent(text, on: .trip(planId))
+            // 送っている間に続きを打っていたら、その文は消さない
+            if draft.text.trimmingCharacters(in: .whitespacesAndNewlines) == text { draft.text = "" }
+        } catch {
+            // 書いた文は欄に残す（送れなかった文を消さない）
+            sendError = (error as? LocalizedError)?.errorDescription ?? L("送れませんでした。もう一度お試しください。", "Couldn't send. Please try again.")
+        }
+    }
+}
+
+/// 旅行プランの会話の下の欄（打ちかけの文を見張るのはここだけ・`DMComposer` と同じ決まり）
+private struct TripChatComposer: View {
+    @ObservedObject var draft: TextDraft
+    /// 欄の上に出す失敗の文
+    let problem: String?
+    /// 送れる状態か（送っている最中でなく、圏外でない）
+    let ready: Bool
+    let onEdit: (String, String) -> Void
+    let onSend: () -> Void
+
+    private var canSend: Bool {
+        ready && !draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            if let message = sendError ?? blockError {
-                Text(message)
+            if let problem {
+                Text(problem)
                     .font(JPFont.caption)
                     .foregroundStyle(WebTheme.danger)
             }
             HStack(spacing: JPSpace.xs) {
-                JPTextField(L("メッセージ", "Message"), text: $draft, axis: .vertical)
+                JPTextField(L("メッセージ", "Message"), text: $draft.text, axis: .vertical)
                     .font(JPFont.body)
                     .lineLimit(1...4)
                     .padding(.horizontal, 14)
                     .frame(minHeight: DMLook.fieldHeight)
                     .background(WebTheme.surface3, in: RoundedRectangle(cornerRadius: 22))
                     .accessibilityIdentifier("tripShare.field")
-                Button { Task { await send() } } label: {
+                Button(action: onSend) {
                     Image(systemName: "arrow.up")
                         .font(.system(size: 17, weight: .bold))
                         .foregroundStyle(WebTheme.accentText)
@@ -494,42 +581,7 @@ struct TripChatPane: View {
         // 下の札との間は 12pt（DM の会話と同じ・`DMLook.composerBottomGap`）
         .padding(.bottom, DMLook.composerBottomGap)
         .background(WebTheme.background)
-    }
-
-    private var canSend: Bool {
-        !sending && !connectivity.isOffline && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
-    private func reload(quiet: Bool = false) async {
-        do {
-            let page = try await environment.tripShare.chat(planId: planId)
-            messages = page.messages
-            memberList = page.members
-            phase = .loaded
-            inbox.markTripRead(planId)
-        } catch {
-            if Task.isCancelled { return }
-            if !quiet || phase != .loaded { phase = .failed }
-        }
-    }
-
-    private func send() async {
-        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, !sending else { return }
-        sending = true
-        sendError = nil
-        defer { sending = false }
-        do {
-            let sent = try await environment.tripShare.send(planId: planId, text: text)
-            messages.append(sent)
-            // 送れた文だけ忘れる（送れなかった文は欄と控えに残る）
-            TypingDrafts.sent(text, on: .trip(planId))
-            // 送っている間に続きを打っていたら、その文は消さない
-            if draft.trimmingCharacters(in: .whitespacesAndNewlines) == text { draft = "" }
-        } catch {
-            // 書いた文は欄に残す（送れなかった文を消さない）
-            sendError = (error as? LocalizedError)?.errorDescription ?? L("送れませんでした。もう一度お試しください。", "Couldn't send. Please try again.")
-        }
+        .onChange(of: draft.text) { old, new in onEdit(old, new) }
     }
 }
 
@@ -652,7 +704,7 @@ struct TripPlanOpenView: View {
                     Task { await load() }
                 }
             } else if model.status == .loaded {
-                ErrorBanner(message: L("プランが見つかりません", "Trip not found"))
+                TripPlanMissing()
             } else {
                 JPLoadingState(kind: .rows).padding(.horizontal, JPSpace.gutter)
             }

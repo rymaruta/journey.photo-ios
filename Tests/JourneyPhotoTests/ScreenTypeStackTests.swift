@@ -77,6 +77,11 @@ final class ScreenTypeStackTests: XCTestCase {
          ("StoryAudienceSheet", StoryAudienceSheet.typeSegments())]
     }
 
+    /// 関数の型の名前か。`<` の前（いちばん外の型）に引数の括弧がある（`@MainActor (Bool) -> …`）
+    private static func isFunctionTypeName(_ name: String) -> Bool {
+        name.prefix { $0 != "<" }.contains("(")
+    }
+
     /// 段と部品を全部並べている（名前が重ならない）
     func testSegmentsAreListed() async {
         for screen in screens.prefix(3) { XCTAssertGreaterThan(screen.segments.count, 25, screen.name) }
@@ -84,6 +89,11 @@ final class ScreenTypeStackTests: XCTestCase {
             let names = screen.segments.map(\.name)
             XCTAssertEqual(Set(names).count, names.count, screen.name)
             XCTAssertGreaterThan(names.count, 4, screen.name)
+            // 引数のある部品は、呼んだあとの画面の型を並べる（関数の型を並べると深さが測れていない）
+            for segment in screen.segments {
+                XCTAssertFalse(Self.isFunctionTypeName(String(describing: segment.type)),
+                               "\(screen.name).\(segment.name): 関数の型 \(segment.type)")
+            }
         }
     }
 
@@ -120,7 +130,7 @@ final class ScreenTypeStackTests: XCTestCase {
                          "Gallery/HomeSignUpBenefitsView": ["HomeSignUpBenefitsView"], "Gallery/HomeSpotShelfView": ["HomeSpotShelfView"],
                          "Gallery/HomeSuggestedPeopleView": ["HomeSuggestedPeopleView"], "Gallery/HomeTodayStoryButton": ["HomeTodayStoryButton"],
                          "Gallery/HomeTopCardView": ["HomeTopCardView"], "Gallery/HomeTripDraftCard": ["HomeTripDraftCard"],
-                         "Gallery/TopCardFace": ["TopCardFace"], "Gallery/WeeklyThemeCard": ["WeeklyThemeCard"],
+                         "Gallery/TopCardFace": ["TopCardFace"], "Gallery/TopCardSideRow": ["TopCardSideRow"], "Gallery/WeeklyThemeCard": ["WeeklyThemeCard"],
                          "Stories/StoriesRow": ["StoriesRow"], "Common/ErrorBanner": ["JPLoadingState", "JPStateBand"], "Common/PhotoGrid": ["PhotoTile"],
                          "Common/RemoteImage": ["RemoteImage"], "Common/DownsampledRemoteImage": ["ImageRetryButton"],
                          "Auth/VerificationCodeField": ["VerificationCodeField"]]

@@ -29,8 +29,8 @@ struct MyPageView: View {
     @State private var feedFailed = false
     /// 「お気に入り」タブに出す保存の ID。**描画のたびに `savedPhotos.ids` を
     /// 読まない**——詳細でしおりを外した瞬間に `ForEach` から元の
-    /// `NavigationLink` が消え、**見ている詳細が閉じる**（`SavedPhotosView`・
-    /// `FavoritesView` と同じ理由）。取り直すのは戻ってきたとき・タブを開いたとき・
+    /// `NavigationLink` が消え、**見ている詳細が閉じる**
+    /// （`FavoritesView` と同じ理由）。取り直すのは戻ってきたとき・タブを開いたとき・
     /// 引き当て先を読み終えたとき（`refreshSavedIds`）。
     /// 写真の束ではなく ID を控えるのは、投稿を閉じた合図などで `model.photos`
     /// が読み直されても、控えた ID のぶんは引き当て直せるように
@@ -55,7 +55,7 @@ struct MyPageView: View {
     /// いまこの画面が出ているか（`onAppear`〜`onDisappear`）。詳細を上に
     /// 積んでいる間もこの画面は `savedPhotos.ids` を購読し続けるので、
     /// **出ていない間は保存の ID を取り込まない**——取り込むと格子の段の ID
-    /// （`EditorialLayout.Row.id` は隣の写真まで含む）が変わり、開いている詳細が閉じる
+    /// （`EditorialLayout.Row.id` は段の先頭の写真）が変わり、開いている詳細が閉じる
     @State private var isOnScreen = false
     /// お気に入りのタブから落とす「見せない」の写し。**前面が確定したときだけ取る**
     @State private var dropped = ModerationSnapshot()
@@ -503,7 +503,7 @@ struct MyPageView: View {
                             }
                         } else if model.isLoading {
                             // 読み込み中: 頭の形の骨組み（顔 88・名前・数・人のページと同じ）。上は設定の丸の高さだけ空ける
-                            JPLoadingState(kind: .profile)
+                            JPLoadingState(kind: .profile(mainAction: false))
                                 .padding(.top, WebTheme.minTapTarget)
                         } else {
                             // 失敗: 丸の高さだけ空けて、下の中身に被せない（知らせは下の札の中身が出す）
@@ -632,16 +632,17 @@ struct MyPageView: View {
     /// 顔の大きさは今までどおり、カバーがある人（額縁の人も）88pt・無い人 72pt
     private func header(_ profile: UserProfile) -> some View {
         VStack(alignment: .leading, spacing: JPSpace.s) {
-            HStack(alignment: .bottom, spacing: MyPageHeaderLayout.avatarStatsGap) {
+            ProfileFaceRow {
                 avatar(profile, side: bandShown ? ProfileCover.avatarSize : ProfileCover.compactAvatarSize)
                     .viewTypeBoundary()
                     // **板どおり黒の縁**（写真の上でも丸が割れない）。本人の色の輪は顔の中（`avatar` の `plain`）
                     .coverCutout(bandShown)
+            } stats: {
                 stats
                     .viewTypeBoundary()
                     // カバーが無い人は顔の段が右上の設定の丸と同じ高さに来る。丸の幅だけ右を空けて、
                     // 「フォロー中」を丸の下に潜らせない
-                    .padding(.trailing, MyPageHeaderLayout.statsTrailingReserve(coverBand: bandShown))
+                    .padding(.trailing, MyPageHeaderLayout.statsTrailingReserve(coverBand: bandShown || MyPageHeaderLayout.statsBelowFace(typeSize)))
             }
             VStack(alignment: .leading, spacing: JPSpace.xxs) {
                 HStack(alignment: .center, spacing: MyPageHeaderLayout.nameEditGap) {
@@ -818,44 +819,30 @@ struct MyPageView: View {
     private var nameTapSlack: CGFloat { max(0, (WebTheme.minTapTarget - nameLineHeight) / 2) }
 
     /// 数の並び（板 05c: 投稿・フォロワー・フォロー中の3列・数字（`JPFont.statNumber`）と名前）。
-    /// **顔の右**（`header` の顔の段・2026-10-30 owner #415）。列は残りの幅を三等分（間 8）し、押せる高さは 44pt
+    /// **顔の右**（`header` の顔の段・2026-10-30 owner #415。字を大きくしている人では顔の下）。列は残りの幅を三等分（間 8）し、押せる高さは 44pt
     private var stats: some View {
-        HStack(alignment: .bottom, spacing: MyPageHeaderLayout.statColumnGap) {
-            statCell(value: ProfileLine.statValue(model.photoCount), label: L("投稿", "Posts"), unit: ProfileLine.postUnit)
+        ProfileStatColumns {
+            ProfileStatCell(value: ProfileLine.statValue(model.photoCount), label: L("投稿", "Posts"), unit: ProfileLine.postUnit)
             NavigationLink {
                 FollowListView(userId: model.profile?.userId ?? auth.userId ?? "", kind: .followers,
                                knownProfile: model.profile)
             } label: {
-                statCell(value: ProfileLine.statValue(model.followerCount), label: L("フォロワー", "Followers"),
-                         unit: ProfileLine.personUnit)
+                ProfileStatCell(value: ProfileLine.statValue(model.followerCount), label: L("フォロワー", "Followers"),
+                                unit: ProfileLine.personUnit)
             }
             .buttonStyle(.plain)
             NavigationLink {
                 FollowListView(userId: model.profile?.userId ?? auth.userId ?? "", kind: .following,
                                knownProfile: model.profile)
             } label: {
-                statCell(value: ProfileLine.statValue(model.followingCount), label: L("フォロー中", "Following"),
-                         unit: ProfileLine.personUnit)
+                ProfileStatCell(value: ProfileLine.statValue(model.followingCount), label: L("フォロー中", "Following"),
+                                unit: ProfileLine.personUnit)
             }
             .buttonStyle(.plain)
         }
         // 試験が「顔の右に並ぶ」を測る目印（中の3つはそれぞれ読み上げる）
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("mypage.stats")
-    }
-
-    /// - Parameter value: nil は読み込み中。**数を出さずに高さだけ取る**（出たときに並びが動かない）
-    /// 形は人のページと同じ `ProfileStat`（v2: 数字の下に 12pt の text-3 の名前）
-    private func statCell(value: String?, label: String, unit: String) -> some View {
-        ProfileStat(value: value, label: label, spokenUnit: unit)
-            // 顔の右で列が狭い（幅 375 で約 65〜79pt）。6 桁や大きい文字でも数と名前を折らずに1行で縮める
-            // （人のページの `ProfileStat` は広いまま・2026-10-30 #415 の確かめ）
-            .lineLimit(1)
-            .minimumScaleFactor(MyPageHeaderLayout.statMinimumScale)
-        // 顔の段の中なので 44pt をそのまま取る（顔の下端にそろい、名前の段へ張り出さない）
-        .frame(maxWidth: .infinity, minHeight: WebTheme.minTapTarget, alignment: .leading)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
     }
 
     /// 旅の記録の札（2026-12-02 owner「マイページは確かにこのかんじいいね！」・札 #794・案 A）。旅した距離・国と地域・
@@ -962,8 +949,8 @@ struct MyPageView: View {
     /// 保存した写真の格子（空・読み込み中・失敗の形も）
     @ViewBuilder
     private var savedPhotosArea: some View {
-        // ブロック・通報した人の写真を落とす（`FavoritesView`・`SavedPhotosView` と同じ）
-        // **先に公開一覧を絞ってから引き当てる**（`SavedPhotosView` と同じ順）。引き当ててから
+        // ブロック・通報した人の写真を落とす（`FavoritesView` と同じ）
+        // **先に公開一覧を絞ってから引き当てる**。引き当ててから
         // 絞ると、公開一覧の古い写しが先に当たって落ち、自分の非公開の写し（新しい方）が
         // 使われずに、非公開にした自分の写真が保存から消えた
         // 計算は控えから（入力が変わったときだけ計算し直す・`MyPageTabMemo`）
@@ -973,19 +960,20 @@ struct MyPageView: View {
             switch emptyState {
             case .loading:
                 // v2: 読み込みは中身と同じ形の骨格（0.3 秒より早ければ出さない）
-                JPLoadingState(kind: .grid)
+                JPLoadingState(kind: .photoGrid(count: 9, aspect: ProfileV2.gridAspect))
             case .none:
                 // 2026-10-16: 保存は写真の詳細のしおりから。写真に出会う所（ホーム）へ1手
-                // マイページは見た目を変えない（owner・2026-11-12 第2章）: 空は印なし
-                EmptyState(icon: nil, message: SavedPhotosView.emptyMessage,
+                EmptyState(icon: "bookmark", title: MyPageEmpty.savedTitle, message: MyPageEmpty.savedMessage,
                            actionTitle: MyPageEmpty.browseTitle, actionIdentifier: "mypage.emptySaved") {
                     tabRouter.openHome()
                 }
             case .nothingShown:
-                EmptyState(icon: nil, message: LikedPhotos.nothingShownMessage)
+                EmptyState(icon: "bookmark", title: LikedPhotos.nothingShownMessage, message: MyPageEmpty.savedGoneMessage,
+                           actionTitle: MyPageEmpty.browseTitle, actionIdentifier: "mypage.savedGone") {
+                    tabRouter.openHome()
+                }
             case .unresolved:
-                // マイページは見た目を変えない（owner・2026-11-12 第2章）: 失敗は前の形（三角・見出しは渡したときだけ）
-                ErrorBanner(message: SavedPhotosView.unresolvedMessage, look: .classic) {
+                ErrorBanner(title: MyPageEmpty.savedFailedTitle, message: Labels.Common.checkConnection) {
                     Task {
                         await loadFeed()
                         await model.load(for: auth.userId)
@@ -994,7 +982,7 @@ struct MyPageView: View {
             }
         } else {
             // 保存は他人の写真と自分の写真が混ざる。公開一覧から引き当てた写真だけ
-            // 個別ページが在る（`LikedPhotos.fromPublicFeed`・`SavedPhotosView` と同じ）
+            // 個別ページが在る（`LikedPhotos.fromPublicFeed`）
             let isPublic = LikedPhotos.fromPublicFeed(publicPool)
             // 板 v2 MyPage（保存）: 投稿と同じ 3 列・縦長 4:5 の格子と、何の一覧かの一行
             LazyVGrid(columns: columns, spacing: ProfileV2.gridSpacing) {
@@ -1080,19 +1068,19 @@ struct MyPageView: View {
                 JPLoadingState(kind: .rows)
                     .padding(.horizontal, ProfileV2.gutter)
             case .couldNotLoad:
-                // 2026-11-30 判断: 文は下の「もう一度試す」と合わせる（前は「引き下げて読み直してください」）。形は古いまま
-                ErrorBanner(message: official.phase == .current ? Labels.Common.loadFailedCheckConnection : WishSpotIndexText.failedMessage,
-                            isBusy: isReloading || official.phase == .retrying, look: .classic) {
+                // 地図とシートの行きたい場所と同じ失敗の形
+                WishPlacesError(phase: official.phase, isLoadingPhotos: isReloading) {
                     Task { await reloadAll() }
                 }
             case .empty:
                 // v2 WishlistTab B1: 何が無いか（明朝の見出し）→ どうすれば埋まるか → 一手
                 // 2026-10-16: 見出しと本文で「まだありません」を重ねない（本文は「どうすれば埋まるか」だけ）
-                EmptyState(icon: nil, title: L("行きたい場所はまだありません", "No places yet"),
-                           message: MyPageEmpty.wishlistMessage)
-                // 板 WishlistTab の B1（空）の「撮影スポットを探す」
-                FindSpotsButton()
-                    .frame(maxWidth: .infinity)
+                EmptyState(icon: "flag", title: L("行きたい場所はまだありません", "No places yet"),
+                           message: MyPageEmpty.wishlistMessage,
+                           actionTitle: FindSpotsButton.title, actionIdentifier: FindSpotsButton.identifier,
+                           actionHint: FindSpotsButton.hint) {
+                    tabRouter.openMap()
+                }
             case .list:
                 // 先頭に「この中から旅行プランを作る」（2026-12-11 札 #875・12-02 の決定）。押すと行きたい場所を全部選んだ状態で
                 // 日付の画面（ホームの先頭の旅行プランの札と同じ行き先・押す回数 1）。写真のある画面の主ボタン＝白
@@ -1534,7 +1522,13 @@ struct MyPageView: View {
         let cardBelow = ProfileSections.failureCardShown(tab: tab, saved: savedEmptyState, wishlist: wishlistState)
         // **読み直しの失敗は、格子の上に再試行つきで出す**（格子は残す）
         if !cardBelow, let reloadError = model.reloadError {
-            ErrorBanner(message: reloadError, look: .classic) { Task { await model.load(for: auth.userId) } }
+            // 一部だけ読めない回の共通の帯（写真は残っているので、真ん中の失敗にしない）
+            let text = ErrorBanner.resolvedText(title: nil, message: reloadError, fallbackMessage: Labels.Common.checkConnection)
+            JPStateBand(kind: .partial, title: text.title, message: text.message, isBusy: model.isLoading,
+                        actionIdentifier: "mypage.reloadRetry", stacksWhenNarrow: true) {
+                Task { await model.load(for: auth.userId) }
+            }
+            .padding(.horizontal, ProfileV2.gutter)
         }
         if let action = model.actionMessage {
             // **一覧の代わりではなく、一覧に添える。**
@@ -1549,6 +1543,24 @@ struct MyPageView: View {
                 .font(.footnote)
                 .foregroundStyle(WebTheme.danger)
                 .padding(.horizontal, ProfileV2.gutter)
+        }
+    }
+
+    private var postsState: ProfileSections.Posts {
+        ProfileSections.posts(isEmpty: model.photos.isEmpty, isLoading: model.isLoading, hasLoaded: model.hasLoadedPhotos,
+                              reloadFailed: model.reloadError != nil)
+    }
+
+    /// 投稿の格子の骨組み（場所は初めから取り、灰は 0.3 秒たってから）。読み上げは「読み込み中」1つ
+    private var postBones: some View {
+        ForEach(0..<(draftCount > 0 ? 8 : 9), id: \.self) { cell in
+            Rectangle()
+                .fill(WebTheme.surface4)
+                .aspectRatio(ProfileV2.gridAspect, contentMode: .fit)
+                .revealsLate()
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(L("読み込み中", "Loading"))
+                .accessibilityHidden(cell > 0)
         }
     }
 
@@ -1570,7 +1582,7 @@ struct MyPageView: View {
             // **写真の有無とは無関係。** 保存は他人の写真にもする
             favoritesArea
         } else if let error = model.errorMessage {
-            ErrorBanner(message: error, look: .classic) { Task { await model.load(for: auth.userId) } }
+            ErrorBanner(message: error) { Task { await model.load(for: auth.userId) } }
             // **旅の記録のタブでは、共同アルバム・旅行プランの札を残す**（2026-10-07 判断）。
             // どちらも自分の写真の読み込みと無関係なのに、最初の読み込みの失敗で入口ごと消えていた
             if tab == .trips {
@@ -1579,8 +1591,7 @@ struct MyPageView: View {
         } else if tab == .trips {
             // **写真の有無とは無関係に、ここで空の理由まで言う**
             tripsArea
-        } else if model.photos.isEmpty && !model.isLoading && model.reloadError == nil
-                    && model.hasLoadedPhotos {
+        } else if postsState == .empty {
             // 一度も読めていない回（初回が知らせ無しで取り消された）には言わない
             // 読み直しに失敗した回は上の知らせ1枚だけ（「読めなかった」と
             // 「まだ無い」を2枚重ねて出さない）
@@ -1592,8 +1603,7 @@ struct MyPageView: View {
             if draftCount > 0 {
                 LazyVGrid(columns: columns, spacing: ProfileV2.gridSpacing) { draftsTile }
             }
-            // マイページは見た目を変えない（owner・2026-11-12 第2章）: 空は印なし
-            EmptyState(icon: nil, message: L("まだ写真がありません", "No photos yet"),
+            EmptyState(title: L("まだ写真がありません", "No photos yet"), message: MyPageEmpty.postsMessage,
                        actionTitle: MyPageEmpty.postTitle, actionIdentifier: "mypage.emptyPost") {
                 tabRouter.openPost(.photo)
             }
@@ -1602,6 +1612,8 @@ struct MyPageView: View {
             LazyVGrid(columns: columns, spacing: ProfileV2.gridSpacing) {
                 // 写真の並びの先頭に「下書き」の札（インスタのプロフィールと同じ置き方・2026-10-29・#400）
                 if draftCount > 0 { draftsTile }
+                // はじめの読み込み: 下書きの札は残したまま、続きのマスに骨組み（あとから写真が現れても形が変わらない）
+                if postsState == .bones { postBones }
                 ForEach(model.photos) { photo in
                     PhotoZoomLink(photo: photo) {
                         PhotoDetailView(photo: photo, fromPublicFeed: false, context: model.photos)
@@ -1732,11 +1744,8 @@ struct MyPageView: View {
 /// ——公開したつもりの写真が出ていない、がいちばん困る。
 ///
 /// v2（板 MyPage・2026-10-14）: 縦長 4:5。ピン留めと複数枚は右上の白い印（影つき・写真の上は白だけ）、
-/// 非公開は写真を 55% に沈めて左下に「非公開」の札（黒 60%・12pt）。**印は読み上げない**
-/// （格子の1枚の値として読む）。
-///
-/// 2026-10-29 判断（owner・#400）: 札は「下書き」から**「非公開」**に替えた。「下書き」は端末の書きかけ
-/// （`DraftsView`）だけを呼ぶ——投稿の画面でも同じものを「非公開」と呼んでいる
+/// 非公開は写真を 55% に沈めて、同じ並びに鍵の印（2026-12-28 owner「写真に字を重ねない」。前は左下に「非公開」の字の札）。
+/// **印は読み上げない**（格子の1枚の値として「非公開」と読む）
 struct MyPageGridCell: View {
 
     let photo: Photo
@@ -1746,17 +1755,13 @@ struct MyPageGridCell: View {
     var pinned = false
 
     var body: some View {
-        let draft = photo.published == false
-        return PhotoFrame(photo: photo, aspect: ProfileV2.gridAspect, corner: 0)
-            .opacity(draft ? 0.55 : 1)
+        PhotoFrame(photo: photo, aspect: ProfileV2.gridAspect, corner: 0)
+            .opacity(photo.published == false ? 0.55 : 1)
             .background(WebTheme.card)
             .overlay(alignment: .topTrailing) {
                 HStack(spacing: JPSpace.xxs) {
-                    if pinned {
-                        Image(systemName: "pin.fill")
-                    }
-                    if multiple {
-                        Image(systemName: "square.on.square")
+                    ForEach(Self.marks(isPrivate: photo.published == false, pinned: pinned, multiple: multiple), id: \.self) {
+                        Image(systemName: $0)
                     }
                 }
                 .font(.system(size: 14, weight: .semibold))
@@ -1765,18 +1770,11 @@ struct MyPageGridCell: View {
                 .padding(6)
                 .accessibilityHidden(true)
             }
-            .overlay(alignment: .bottomLeading) {
-                if draft {
-                    Text(L("非公開", "Private"))
-                        .font(JPFont.caption.weight(.semibold))
-                        .foregroundStyle(Color.white)
-                        .padding(.horizontal, JPSpace.xs)
-                        .padding(.vertical, 2)
-                        .background(Color.black.opacity(0.6), in: Capsule())
-                        .padding(6)
-                        .accessibilityHidden(true)
-                }
-            }
+    }
+
+    /// 右上に並べる印（左から 鍵＝非公開、ピン、複数枚）
+    nonisolated static func marks(isPrivate: Bool, pinned: Bool, multiple: Bool) -> [String] {
+        [isPrivate ? "lock.fill" : nil, pinned ? "pin.fill" : nil, multiple ? "square.on.square" : nil].compactMap { $0 }
     }
 }
 
@@ -2213,11 +2211,26 @@ final class MyPageViewModel: ObservableObject {
 enum MyPageEmpty {
     /// 投稿0枚の次の一手（下の「投稿」の「写真を投稿」と同じ語）
     static var postTitle: String { L("写真を投稿する", "Post a photo") }
+    /// 投稿0枚の本文
+    static var postsMessage: String {
+        L("最初の1枚を投稿すると、ここに並びます。", "Post your first photo and it shows up here.")
+    }
+    /// 保存0枚の見出しと本文
+    static var savedTitle: String { L("保存した写真はまだありません", "No saved photos yet") }
+    static var savedMessage: String {
+        L("写真の詳細で保存の印を押すと、ここに入ります。", "Tap Save on a photo to keep it here.")
+    }
+    /// 保存はあるのに、出せる写真が1枚も無い（消された、非公開になった、ブロックした人の写真だけ）
+    static var savedGoneMessage: String {
+        L("保存した写真は、削除されたか、見られなくなっています。", "The photos you saved were removed or are no longer available.")
+    }
+    /// 保存はあるのに、引き当て先を読めなかった（「まだありません」と言うと、保存が消えたように読める）
+    static var savedFailedTitle: String { L("保存した写真を読み込めませんでした", "Couldn't load your saved photos") }
     /// 保存0枚の次の一手（写真に出会うホームへ）
     static var browseTitle: String { L("写真を見に行く", "Browse photos") }
     /// 行きたい場所0件の本文。見出しが「まだありません」と言うので、ここは埋め方だけ
     static var wishlistMessage: String {
-        L("観光スポットの画面で「行きたい」を押すと、ここに並びます",
+        L("観光スポットの画面で「行きたい」を押すと、ここに並びます。",
           "Tap “Want to go” on a place to add it here.")
     }
 }
@@ -2265,6 +2278,10 @@ enum MyPageHeaderLayout {
     static let nameEditGap: CGFloat = JPSpace.s
     /// 名前の段の右端のボタンの字（読み上げは「プロフィールを編集」のまま）
     static var editTitle: String { L("編集", "Edit") }
+
+    /// 数を顔の下の段へ移すか。顔の右では、数はカバーの帯の下の 44pt（顔の下半分の横の黒い地）に収める。
+    /// 標準の字で 43pt なので、1段でも大きくすると写真に掛かる。カバーの有る無しで並びを変えない
+    nonisolated static func statsBelowFace(_ size: DynamicTypeSize) -> Bool { size > .large }
 
     /// 数の並びの右に空ける幅。**カバーが無い人だけ**、顔の段が右上の設定の丸（44pt）と
     /// 同じ高さに来るので、丸の幅だけ空ける。カバー（額縁を含む）がある人は丸が帯の上にあるので 0

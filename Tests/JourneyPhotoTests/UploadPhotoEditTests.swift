@@ -693,6 +693,26 @@ final class UploadPhotoEditTests: XCTestCase {
         XCTAssertEqual(handed, ["p1"])
     }
 
+    /// 🔴 外へ渡す行に、送った画像の寸法が入っている（サーバーの行には、サイトの作り直しまで無い）
+    @MainActor
+    func testSavedPhotoCarriesTheUploadedSize() async throws {
+        PhotoSizeLedger.shared.clear()
+        defer { PhotoSizeLedger.shared.clear() }
+        ScriptedProtocol.script = twoPresigns + [
+            .init(match: "/put", status: 200, body: ""),
+            .init(match: "/upload/save", status: 200, body: saved),
+        ]
+        let model = model()
+        if model.shareToThreads { model.shareToThreads = false }
+        var handed: [Photo] = []
+        model.onSaved = { handed.append($0) }
+        model.items = [PendingPhoto(prepared: ImagePreparer.Prepared(
+            data: PhotoSizeLedgerTests.jpeg(width: 1440, height: 1920), fileName: "photo.jpg", contentType: "image/jpeg",
+            exif: nil, coords: nil, takenOn: nil))]
+        await model.submit()
+        XCTAssertEqual(handed.map(\.aspectRatio), [0.75])
+    }
+
     /// 帯のサムネは**一覧用のサムネ（512px）から**、画面の処理の外で作る（1920px の本体を UIImage にしない）
     @MainActor
     func testStripThumbIsMadeFromTheSmallThumbnail() async throws {

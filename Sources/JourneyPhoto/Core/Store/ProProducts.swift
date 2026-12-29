@@ -524,6 +524,11 @@ enum ProStatusText {
 ///
 /// 2026-12-10 判断（設定の案 A）: 開示はどれも消さずに言い回しだけ詰めた（請求の時・自動で更新されること・次の期間の請求の時・解約のしかた）
 enum ProPaywallText {
+    /// 主ボタンのすぐ下の1行。くわしい一文（`autoRenewNotice`）は送った先にあるので、押す所で要点だけ言う（審査 3.1.2）
+    static var renewSummary: String {
+        L("自動で更新されます。いつでも解約できます。", "Renews automatically. Cancel anytime.")
+    }
+
     static var autoRenewNotice: String {
         L("購入を確定すると Apple ID に請求されます。期間が終わる24時間前までに解約しないと自動で更新され、その24時間以内に次の期間の料金が請求されます。解約は「設定」アプリの自分の名前 →「サブスクリプション」からいつでもできます。",
           "Payment is charged to your Apple ID when you confirm the purchase. The subscription renews automatically unless you cancel at least 24 hours before the end of the current period, and the next period is charged within 24 hours before it ends. Cancel anytime in the Settings app \u{2192} your name \u{2192} Subscriptions (App Store subscription settings).")

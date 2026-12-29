@@ -95,7 +95,7 @@ struct JapaneseColorPhotosView: View {
                         .foregroundStyle(WebTheme.text2)
                 }
                 .padding(.horizontal, JPSpace.gutter)
-                // 近い色へ移る（選んでいる色は白の塗り＋チェック・板の絞り込みのチップ）
+                // 近い色へ移る（選んでいる色は真鍮の字と縁＋チェック・板の絞り込みのチップ）
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: JPSpace.xs) {
                         ForEach([color] + JapaneseColors.neighbors(of: color)) { other in
@@ -108,11 +108,10 @@ struct JapaneseColorPhotosView: View {
                                     }
                                     Text(other.shownName).font(.footnote.weight(other == color ? .semibold : .regular))
                                 }
-                                .foregroundStyle(other == color ? WebTheme.accentText : WebTheme.chipText)
+                                .foregroundStyle(other == color ? WebTheme.accent : WebTheme.chipText)
                                 .padding(.horizontal, 14)
                                 .frame(height: 34)
-                                .background(other == color ? WebTheme.accentBackground : SwiftUI.Color.white.opacity(0.07),
-                                            in: Capsule())
+                                .jpChosenFace(other == color, rest: WebTheme.surface)
                                 .padding(.vertical, 5)
                                 .contentShape(Rectangle())
                             }

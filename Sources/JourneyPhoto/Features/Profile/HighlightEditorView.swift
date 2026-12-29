@@ -305,9 +305,10 @@ struct HighlightEditorView: View {
             .padding(.horizontal, JPSpace.m)
     }
 
-    /// 3 列・すき間 2 の格子（縦長 9:16）。選んだ順の数を右上に、表紙には左下に「表紙」
+    /// 3 列・横のすき間 2 の格子（縦長 9:16）。写真の上は選んだ順の数の丸と白い縁だけで、日付と「表紙」は写真の下
+    /// （2026-12-28 owner「写真に字を重ねない」・下書きの格子 `DraftCellCaption` と同じ形）
     private var grid: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 3), spacing: 2) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2, alignment: .top), count: 3), spacing: JPSpace.s) {
             ForEach(archive) { story in
                 Button {
                     toggle(story.id)
@@ -321,8 +322,37 @@ struct HighlightEditorView: View {
 
     private func cell(_ story: Story) -> some View {
         let order = picked.firstIndex(of: story.id)
+        return VStack(alignment: .leading, spacing: JPSpace.xxs) {
+            cellPhoto(story, order: order)
+            HStack(spacing: JPSpace.xxs) {
+                // 日付の分からないストーリーも1行の高さを取る
+                Text(HighlightService.dayLabel(story.createdAt) ?? " ")
+                    .font(JPFont.mono(12, relativeTo: .caption))
+                    .foregroundStyle(WebTheme.text2)
+                Spacer(minLength: 0)
+                // 表紙でないマスも場所を取る（表紙を替えても段の高さが動かない）
+                Text(L("表紙", "Cover"))
+                    .font(JPFont.caption.weight(.semibold))
+                    .foregroundStyle(WebTheme.accent)
+                    .opacity(story.id == coverId ? 1 : 0)
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            // 3列のマスに日付と「表紙」が並ぶ大きさまで
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            .padding(.horizontal, 6)
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(HighlightService.cellLabel(day: HighlightService.dayLabel(story.createdAt),
+                                                       order: order.map { $0 + 1 },
+                                                       isCover: story.id == coverId))
+        .accessibilityAddTraits(order == nil ? .isButton : [.isButton, .isSelected])
+    }
+
+    private func cellPhoto(_ story: Story, order: Int?) -> some View {
         // 動画は絵として読めない（壊れた絵になる）ので、動画の印を出す部品を使う
-        return Color.clear
+        Color.clear
             .aspectRatio(9.0 / 16.0, contentMode: .fit)
             .overlay { StoryPoster(story: story) }
             .clipped()
@@ -330,15 +360,6 @@ struct HighlightEditorView: View {
                 // 選んだものは内側に白 3 の縁（写真の上なので白）
                 if order != nil {
                     Rectangle().strokeBorder(WebTheme.accentBackground, lineWidth: 3)
-                }
-            }
-            .overlay(alignment: .topLeading) {
-                if let day = HighlightService.dayLabel(story.createdAt) {
-                    Text(day)
-                        .font(JPFont.mono(12, medium: true, relativeTo: .caption))
-                        .foregroundStyle(.white)
-                        .jpPhotoTextShadow()
-                        .padding(JPSpace.xs)
                 }
             }
             .overlay(alignment: .topTrailing) {
@@ -363,23 +384,6 @@ struct HighlightEditorView: View {
                 }
                 .padding(JPSpace.xs)
             }
-            .overlay(alignment: .bottomLeading) {
-                if story.id == coverId {
-                    Text(L("表紙", "Cover"))
-                        .font(JPFont.caption.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, JPSpace.xs)
-                        .frame(minHeight: 24)
-                        .background(Color.black.opacity(0.55), in: Capsule())
-                        .padding(JPSpace.xs)
-                }
-            }
-            .contentShape(Rectangle())
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(HighlightService.cellLabel(day: HighlightService.dayLabel(story.createdAt),
-                                                           order: order.map { $0 + 1 },
-                                                           isCover: story.id == coverId))
-            .accessibilityAddTraits(order == nil ? .isButton : [.isButton, .isSelected])
     }
 
     // MARK: - 表紙を選ぶ
@@ -406,13 +410,6 @@ struct HighlightEditorView: View {
                                                 RoundedRectangle(cornerRadius: JPRadius.s)
                                                     .strokeBorder(Color.white, lineWidth: 2)
                                             }
-                                        }
-                                        .overlay(alignment: .topLeading) {
-                                            Text("\(index + 1)")
-                                                .font(JPFont.mono(12, medium: true, relativeTo: .caption))
-                                                .foregroundStyle(.white)
-                                                .jpPhotoTextShadow()
-                                                .padding(6)
                                         }
                                 }
                                 .buttonStyle(.plain)

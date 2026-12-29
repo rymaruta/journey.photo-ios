@@ -151,7 +151,7 @@ final class SignInLayoutTests: XCTestCase {
         // 2026-12-21: Google は大きな文字で伸びるよう、同じ値を最小の高さにした（既定の大きさでは Apple とそろう）
         XCTAssertTrue(view.contains(".frame(minHeight: metrics.external)"), "Google のボタンの最小の高さが Apple とそろっていない")
         // 上の段は見せられる高さから下の段を引いた残り（下から積む）
-        XCTAssertTrue(view.contains(".frame(height: SignInLayout.headHeight(viewport: viewportHeight, form: formHeight, density: density))"))
+        XCTAssertTrue(view.contains(".frame(height: SignInLayout.photoHeight(viewport: viewportHeight, below: formHeight))"))
         XCTAssertTrue(view.contains(".onGeometryChange(for: CGFloat.self) { $0.size.height } action: { formHeight = $0 }"))
         XCTAssertTrue(view.contains("if focusedField == nil { viewportHeight = height }"),
                       "キーボードが出て形が替わると、打ち始めに欄が跳ねる")
@@ -276,8 +276,7 @@ final class SignInLayoutTests: XCTestCase {
     func testBrandAndTaglineAlwaysShown() throws {
         for density in SignInLayout.Density.allCases {
             XCTAssertGreaterThanOrEqual(SignInLayout.metrics(density).brand, 28, "見出しが小さい（\(density)）")
-            XCTAssertGreaterThanOrEqual(SignInLayout.headMin(density), SignInLayout.headTop + 28 + 30 + SignInLayout.headBottom,
-                                        "上の段の最低に一文の分が無い（\(density)）")
+            XCTAssertGreaterThanOrEqual(SignInLayout.brandHeight(density), 28 + 30, "見積もりに一文の分が無い（\(density)）")
         }
         XCTAssertEqual(SignInLayout.brandHeight(.regular), 82)
         let view = try AppSources.text("Sources/JourneyPhoto/Features/Auth/SignInView.swift")
@@ -305,12 +304,14 @@ final class SignInLayoutTests: XCTestCase {
                 }
             }
         }
-        // 375×667 のふつうのログイン（Apple と Google あり、上の一文なし）は、ボタンを縦に積んだまま入る
-        for viewport in smallViewports {
-            XCTAssertNotEqual(SignInLayout.density(viewport: viewport, signUp: false, externalCount: 2, hasReason: false, largeText: false),
-                              .paired, "高さ \(viewport) のログインで Apple と Google を横に並べている")
-        }
-        // 横に並べるのは、縦に積むと入らないときだけ（新規登録に Apple と Google と上の一文が全部ある、いちばん低い 554）
+        // 375×667 のタブのログインは、Apple と Google を横に並べて写真を残す（板 SignIn の小さい画面・2026-12-29）。
+        // ロゴと一文が写真の上から下へ移った分、縦に積むと失敗の文が出たとき写真が細い帯になる
+        XCTAssertEqual(SignInLayout.density(viewport: 554, signUp: false, externalCount: 2, hasReason: false, largeText: false), .paired)
+        XCTAssertGreaterThan(554 - SignInLayout.need(.paired, signUp: false, externalCount: 2, hasReason: false), 96)
+        // Apple と Google が使えない回は並べる物が無いので、縦の形のまま
+        XCTAssertNotEqual(SignInLayout.density(viewport: 554, signUp: false, externalCount: 0, hasReason: false, largeText: false), .paired)
+        // 390×844 のタブ（見せられる高さ 約 666）のログインは、欄の名前のある板どおりの形
+        XCTAssertEqual(SignInLayout.density(viewport: 666, signUp: false, externalCount: 2, hasReason: false, largeText: false), .regular)
         XCTAssertEqual(SignInLayout.density(viewport: 554, signUp: true, externalCount: 2, hasReason: true, largeText: false), .paired)
         XCTAssertGreaterThan(SignInLayout.need(.tight, signUp: true, externalCount: 2, hasReason: true), 554)
         // 前の作り（帯 380 決め打ち・ロゴの始まり 250、枠つきの切り替え）では 375×667 の新規登録が収まらなかった
@@ -327,14 +328,16 @@ final class SignInLayoutTests: XCTestCase {
                        "大きい字で横に並べると字が切れる（送れる形のまま）")
     }
 
-    /// 上の段は残りの高さ。ロゴが入る高さより低くはしない（そのときは送れる）
-    func testHeadTakesTheRest() {
-        XCTAssertEqual(SignInLayout.headHeight(viewport: 0, form: 400, density: .regular), 380, "測れる前は板の高さ")
-        XCTAssertEqual(SignInLayout.headHeight(viewport: 700, form: 500, density: .regular), 200)
-        XCTAssertEqual(SignInLayout.headHeight(viewport: 500, form: 900, density: .compact), SignInLayout.headMin(.compact))
+    /// 上の写真は残りの高さ。残りが無ければ 0（写真より主ボタンを先に見せる）、余ってもタイルの下の端は見せない
+    func testPhotoTakesTheRest() {
+        XCTAssertEqual(SignInLayout.photoHeight(viewport: 0, below: 400), SignInLayout.photoInitial)
+        XCTAssertEqual(SignInLayout.photoHeight(viewport: 700, below: 500), 200)
+        XCTAssertEqual(SignInLayout.photoHeight(viewport: 500, below: 900), 0)
+        XCTAssertEqual(SignInLayout.photoHeight(viewport: 900, below: 300), SignInLayout.photoMax)
+        XCTAssertLessThanOrEqual(SignInLayout.photoMax, SignInLayout.tileHeight * 3 + SignInLayout.tileGap * 2 + SignInLayout.tileShift)
         // 下の段が伸びた分だけ上が縮む（下から積む: 欄は動かない）
-        let before = SignInLayout.headHeight(viewport: 700, form: 500, density: .regular)
-        let after = SignInLayout.headHeight(viewport: 700, form: 536, density: .regular)
+        let before = SignInLayout.photoHeight(viewport: 700, below: 500)
+        let after = SignInLayout.photoHeight(viewport: 700, below: 536)
         XCTAssertEqual(before - after, 36)
     }
 }

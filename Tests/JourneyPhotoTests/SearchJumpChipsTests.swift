@@ -130,13 +130,16 @@ final class SearchJumpChipsTests: XCTestCase {
         XCTAssertEqual(SearchDiscovery.jumpRow(discovering: false, loading: false, jumps: all), .hidden)
     }
 
-    // MARK: - 真鍮のチップ
+    // MARK: - 今いる所のチップ
 
-    /// 真鍮の「今いる所」の札にはチェックの印を付けない（選び取る白の札だけ）
-    func testBrassChipHasNoCheckmark() {
-        XCTAssertFalse(PillChip.showsCheckmark(selected: true, removable: false, fill: .brass), "真鍮の札にチェックを付けている")
-        XCTAssertTrue(PillChip.showsCheckmark(selected: true, removable: false, fill: .white))
-        XCTAssertFalse(PillChip.showsCheckmark(selected: true, removable: true, fill: .white), "外せる札は × で見せる")
+    /// 「今いる所」の札は字の下の線、選び取る札はチェックで見せる
+    func testPlaceChipHasNoCheckmark() {
+        XCTAssertTrue(PillChip.showsUnderline(selected: true, marksPlace: true), "今いる所の印が色だけ")
+        XCTAssertFalse(PillChip.showsUnderline(selected: false, marksPlace: true))
+        XCTAssertFalse(PillChip.showsUnderline(selected: true, marksPlace: false), "選び取る札はチェックで見せる")
+        XCTAssertFalse(PillChip.showsCheckmark(selected: true, removable: false, marksPlace: true), "今いる所の札にチェックを付けている")
+        XCTAssertTrue(PillChip.showsCheckmark(selected: true, removable: false, marksPlace: false))
+        XCTAssertFalse(PillChip.showsCheckmark(selected: true, removable: true, marksPlace: false), "外せる札は × で見せる")
     }
 
     func testBottomIsMeasuredAgainstVisibleArea() {
@@ -183,6 +186,14 @@ final class SearchJumpChipsTests: XCTestCase {
         let width = SearchCardRows.columnWidth(available: 358, columns: 4, spacing: gap)
         XCTAssertGreaterThanOrEqual(width, 79)
         XCTAssertEqual(SearchCardRows.columnWidth(available: 343, columns: 2, spacing: gap), (343 - gap) / 2)
+    }
+
+    /// 2段に折ったとき、字が上下の写真の真ん中に来ない（段の間は、写真と字の間の 8 より広い）
+    func testDayPartRowsKeepTheLabelWithItsPhoto() {
+        let gap = SearchCardRows(spacing: 8).rowSpacing
+        XCTAssertGreaterThanOrEqual(gap, 12)
+        XCTAssertEqual(SearchCardRows.rowTop(0, row: 200, rowSpacing: gap), 0)
+        XCTAssertEqual(SearchCardRows.rowTop(1, row: 200, rowSpacing: gap), 200 + gap)
     }
 
     // MARK: - 時間帯の札の写真（2026-12-04 owner「探すは案で」）

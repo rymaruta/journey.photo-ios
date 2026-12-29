@@ -55,10 +55,12 @@ enum TrunkStyle {
     }
 }
 
-/// 手持ちの棒（溝 #1A1A1A・真鍮の伸び・角 3）
+/// 手持ちの棒（溝 #1A1A1A・真鍮の伸び・角は高さの半分）
 struct TrunkPocketBar: View {
     let count: Int
     let limit: Int
+    /// 太さ。手持ちの画面は 6、届いた画面の1行は 4
+    var height: CGFloat = 6
 
     var body: some View {
         let fraction = TrunkText.pocketFraction(count: count, limit: limit)
@@ -68,8 +70,8 @@ struct TrunkPocketBar: View {
                 WebTheme.accent.frame(width: Double(geo.size.width) * fraction)
             }
         }
-        .frame(height: 6)
-        .clipShape(RoundedRectangle(cornerRadius: 3))
+        .frame(height: height)
+        .clipShape(Capsule())
         .accessibilityHidden(true)
     }
 }
@@ -81,6 +83,10 @@ struct TrunkPocketBar: View {
 struct TrunkButtonFace: View {
     let title: String
     var kind: Kind = .main
+    /// 前に置く記号（届いた画面の「共有」）
+    var symbol: String?
+    /// 幅いっぱいにするか。主ボタンの横に並べる副ボタンは、字の幅だけにする
+    var fullWidth = true
 
     @Environment(\.dynamicTypeSize) private var typeSize
     /// 押せない間（`.disabled`）は薄くする。`.buttonStyle(.plain)` に色を決めた面だと、押せなくても見た目が変わらなかった（2026-12-12）
@@ -88,17 +94,22 @@ struct TrunkButtonFace: View {
 
     var body: some View {
         let main = kind == .main || kind == .mainOnPhoto
-        Text(title)
+        HStack(spacing: JPSpace.xs) {
+            if let symbol { Image(systemName: symbol).accessibilityHidden(true) }
+            Text(title)
+        }
             // アクセシビリティの大きさでは折り返す（1行のままでは「はがして手持ちに戻す」が切れる）
             .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
             .multilineTextAlignment(.center)
             .minimumScaleFactor(0.8)
             .padding(.horizontal, typeSize.isAccessibilitySize ? 8 : 0)
-            .jpCapsuleFace(font: main ? .callout.weight(.semibold) : JPOutlineSize.regular.font,
-                           text: main ? WebTheme.accentText : (kind == .danger ? JPOutlineTone.danger.text : WebTheme.foreground),
+            .jpCapsuleFace(font: main ? .callout.weight(.semibold)
+                               : (kind == .danger ? JPFont.body.weight(.medium) : JPOutlineSize.regular.font),
+                           text: main ? WebTheme.accentText : (kind == .danger ? WebTheme.danger : WebTheme.foreground),
                            fill: Self.fill(kind),
-                           border: kind == .danger ? JPOutlineTone.danger.border : (main ? Color.clear : WebTheme.line),
-                           fullWidth: true, minHeight: Self.height(kind), textInset: nil)
+                           border: kind == .secondary || kind == .secondaryTall ? WebTheme.line : Color.clear,
+                           fullWidth: fullWidth, minHeight: Self.height(kind),
+                           textInset: fullWidth ? nil : (kind == .danger ? 10 : 14))
             .opacity(isEnabled ? 1 : 0.4)
             // 当たり: 44（下の高さのシートは 46・`webTappable`・札 #768）。見た目は板の 50・44 のまま
             .webTappable(width: false)
@@ -113,24 +124,26 @@ extension TrunkButtonFace {
         case mainOnPhoto
         /// 副ボタン（白 14% の線・白の字）
         case secondary
-        /// 消す副ボタン（赤の塗りに白の字・`JPOutlineTone.danger`。2026-11-21 判断・札 #679 で線から塗りに）
+        /// 主ボタンの横や下に、同じ高さ（50）で並べる副ボタン
+        case secondaryTall
+        /// 消す入口（手持ちのラベルの「削除」）。赤い字だけ。2026-12-29 判断（板 TrunkPocket）: 「貼る」と並べると
+        /// 赤の塗り（2026-11-21・札 #679）は主ボタンと同じ強さに見えた。消す前に必ず確かめるので、入口は控えめにする
         case danger
     }
 
-    /// 地（主は真鍮か白・消すは赤の塗り・副は無し）
+    /// 地（主は真鍮か白・副と消すは無し）
     @MainActor static func fill(_ kind: Kind) -> Color {
         switch kind {
         case .main: return JPPillStyle.accent.fill
         case .mainOnPhoto: return JPPillStyle.primary.fill
-        case .danger: return JPOutlineTone.danger.fill
-        case .secondary: return Color.clear
+        case .danger, .secondary, .secondaryTall: return Color.clear
         }
     }
 
-    /// 高さ（主 50・副 44）
+    /// 高さ（主 50・副 44・主と並べる副 50）
     nonisolated static func height(_ kind: Kind) -> Double {
         switch kind {
-        case .main, .mainOnPhoto: return Double(JPHeight.primaryButton)
+        case .main, .mainOnPhoto, .secondaryTall: return Double(JPHeight.primaryButton)
         case .secondary, .danger: return Double(JPHeight.secondaryButton)
         }
     }

@@ -55,13 +55,9 @@ struct StoryRepliesSheet: View {
                             .foregroundStyle(WebTheme.danger)
                     }
                     if failed {
-                        VStack(alignment: .leading, spacing: JPSpace.s) {
-                            Text(Labels.Common.loadFailed)
-                                .font(JPFont.body)
-                                .foregroundStyle(WebTheme.text2)
-                            // 引き下げを知らない人にも出口を（2026-10-02 の調査）
-                            RetryButton(isBusy: reloading) { Task { await onReload() } }
-                        }
+                        // 引き下げを知らない人にも出口を（2026-10-02 の調査）
+                        ErrorBanner(title: Labels.Common.loadFailed, message: Labels.Common.checkConnection,
+                                    isBusy: reloading) { Task { await onReload() } }
                     } else if !loaded {
                         // **読み込み中に「まだ返信はありません」と言わない**（丸のバッジと同じ）
                         JPLoadingState(kind: .mediaRows(side: Self.avatarSize, corner: Self.avatarSize / 2, rowHeight: 76, count: 4))

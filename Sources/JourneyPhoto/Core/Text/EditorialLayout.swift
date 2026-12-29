@@ -1,78 +1,143 @@
 import Foundation
 
-/// 一覧の組み方（リズム）。
+/// 写真の一覧の組み方。**写真を切らずに、枠のほうを写真の形に合わせる**（2026-12-28 owner）。
 ///
-/// **等間隔の格子をやめる。** 2列の格子は破綻しないが、どの写真も同じ
-/// 大きさなので「並んでいる」以上の意味が出ない。owner の求めは
-/// 「モダンで革新的」——**写真に強弱を付ける**のがいちばん効く。
+/// 前は「大きく1枚（16:9）→ 2枚（正方形）→ 2枚」の決まった枠に切って入れていて、公開中の新しい 60 枚で
+/// 1枚あたり平均 28% が見えていなかった。同じ 60 枚は全部が `width` と `height` を持つ（2026-12-28 に数えた）ので、
+/// `Photo.aspectRatio` から段を決める。読み込む前に分かる値なので、写真が届いても並びは動かない。
 ///
-/// **写真の縦横比は使えない。** 公開 JSON に寸法が無い
-/// （`app/data/photos.json` の30枚を実測。`exif.imageSize` は0件）。
-/// 読み込んでから測ると、来るたびに高さが変わって画面が跳ねる。
-/// だから**位置で決まるリズム**にする——見た目は不揃いでも、
-/// 組みは最初から決まっているので跳ねない。
+/// **順番は変えない。先頭から順に決まる**——続きを読み足しても、前に並んだ段の組み合わせは変わらない
+/// （変わるのは、まだ相方を待っている最後の段だけ。続きを読むホームは、その1枚を取っておく・`HomeFeed.holdingBackWaitingTile`）。
 ///
-/// リズムは5枚でひと回り:
-///
-///     ┌───────────────┐   0 … 大きく1枚（16:9）
-///     ├───────┬───────┤   1,2 … 2枚ずつ（1:1）
-///     ├───────┼───────┤   3,4
-///     └───────┴───────┘
-///
-/// **端数で崩さない。** 残り1枚なら、その1枚だけで横いっぱいの段にする
-/// （半分だけ写真がある段を作らない）。
+/// 縦横比の無い写真だけは、今までどおり決まった枠（1枚なら 3:2、並べるなら正方形）に切って入れる。
 enum EditorialLayout {
 
-    enum Row: Identifiable, Equatable {
-        /// 横いっぱいの1枚
-        case hero(Photo)
-        /// 横に2枚（2枚目が無ければ1枚で横いっぱい）
-        case pair(Photo, Photo?)
+    /// 1つの段。段の幅は画面で決まるので、ここには幅の割合と比だけを持つ
+    struct Row: Identifiable, Equatable {
+        let photos: [Photo]
+        /// それぞれの枠の縦横比（幅 ÷ 高さ）。`photos` と同じ数
+        let ratios: [Double]
+        /// 段の幅（すき間を除く）÷ 高さ。比の合計より大きいときは、高さを抑えて左に寄せた段（右が空く）
+        let aspect: Double
 
-        var id: String {
-            switch self {
-            case .hero(let photo): return "hero-\(photo.id)"
-            case .pair(let first, let second): return "pair-\(first.id)-\(second?.id ?? "")"
-            }
+        /// 先頭の写真で決める。相方が後から届いても同じ段のまま（作り直さない）
+        var id: String { photos.first?.id ?? "" }
+
+        /// 1枚だけの大きい段か（大きい絵 `detailImageURL` で読む）
+        var isLarge: Bool { photos.count == 1 }
+
+        /// 段の高さ
+        func height(width: Double, gap: Double) -> Double {
+            guard aspect > 0 else { return 0 }
+            return max(width - gap * Double(photos.count - 1), 0) / aspect
         }
     }
 
-    /// ひと回りの枚数。**大きい1枚 ＋ 2枚×2段**
-    static let cycle = 5
+    // MARK: - ホーム
 
-    static func rows(_ photos: [Photo]) -> [Row] {
+    /// ホームの組み: **大きく1枚 → 2枚 の繰り返し**。大きい段に縦長が来たら、次の写真と並べる
+    static func homeRows(_ photos: [Photo]) -> [Row] {
         var rows: [Row] = []
-        var queue = photos[...]
-        while let first = queue.first {
-            queue = queue.dropFirst()
-            // ひと回りの先頭は大きく
-            if rows.isEmpty || (rows.count % 3) == 0 {
-                rows.append(.hero(first))
-                continue
+        var rest = photos[...]
+        while let first = rest.first {
+            let big = rows.count.isMultiple(of: 2)
+            let standsAlone = big && soloRatio(first) >= 1
+            if !standsAlone, let second = rest.dropFirst().first,
+               fits([pairedRatio(first), pairedRatio(second)], maxSum: homeMaxSum, minShare: homeMinShare) {
+                rows.append(row([first, second], minAspect: minAspect))
+                rest = rest.dropFirst(2)
+            } else {
+                rows.append(row([first], minAspect: minAspect))
+                rest = rest.dropFirst()
             }
-            let second = queue.first
-            if second != nil { queue = queue.dropFirst() }
-            rows.append(.pair(first, second))
         }
         return rows
     }
 
-    /// 段の高さの比（横幅に対する割合）。
-    /// 大きい段と、相方が無く横いっぱいの段は 16:9 寄り、2枚の段は正方形。`PhotoGrid` と骨組みの両方がここを読む
-    static func aspect(for row: Row) -> Double {
-        switch row {
-        case .hero, .pair(_, nil): return 16.0 / 10.0
-        case .pair(_, .some): return 1.0
-        }
+    /// ホームの組みで、最後の1枚が**相方を待っているか**（次の写真が届くと2枚の段に組み直される）
+    static func lastWaitsForPartner(_ photos: [Photo]) -> Bool {
+        let rows = homeRows(photos)
+        guard let last = rows.last, let photo = last.photos.first, last.photos.count == 1 else { return false }
+        let standsAlone = (rows.count - 1).isMultiple(of: 2) && soloRatio(photo) >= 1
+        return !standsAlone
     }
 
-    /// `expected` を並べた高さのうち、最後の1段を空けて収まる分だけの写真（空いた段に状態の帯を置く）
-    static func leading(_ photos: [Photo], leavingLastRowOf expected: [Photo]) -> [Photo] {
-        rows(photos).prefix(max(0, rows(expected).count - 1)).flatMap { row -> [Photo] in
-            switch row {
-            case .hero(let photo): return [photo]
-            case .pair(let first, let second): return [first, second].compactMap { $0 }
-            }
+    // MARK: - 一覧（いいね、検索の結果、タグ、撮影地 など）
+
+    /// 一覧の組み: **先頭が横長なら大きく1枚。あとは高さが約 175 以下になるまで詰めて、1段に2枚か3枚**
+    static func listRows(_ photos: [Photo]) -> [Row] {
+        var rows: [Row] = []
+        var rest = photos[...]
+        if let lead = rest.first, soloRatio(lead) >= 1 {
+            rows.append(row([lead], minAspect: listSoloMinAspect))
+            rest = rest.dropFirst()
         }
+        while let first = rest.first {
+            var picked = [first]
+            rest = rest.dropFirst()
+            while picked.count < listMaxPerRow, picked.map(pairedRatio).reduce(0, +) < listTargetSum, let next = rest.first,
+                  fits((picked + [next]).map(pairedRatio), maxSum: listMaxSum, minShare: listMinShare) {
+                picked.append(next)
+                rest = rest.dropFirst()
+            }
+            rows.append(row(picked, minAspect: picked.count == 1 ? listSoloMinAspect : minAspect))
+        }
+        return rows
+    }
+
+    /// `expected` を一覧の組みで並べた高さに、下を帯の分だけ空けて収まる写真（空いた所に状態の帯を置く）
+    static func leading(_ photos: [Photo], leavingLastRowOf expected: [Photo]) -> [Photo] {
+        let room = listHeight(listRows(expected)) - bandRoom
+        var fitted: [Row] = []
+        for next in listRows(photos) {
+            guard listHeight(fitted + [next]) <= room else { break }
+            fitted.append(next)
+        }
+        return fitted.flatMap(\.photos)
+    }
+
+    /// 段の幅を1とした、段とすき間の高さの合計（角の丸い一覧の寸法: 幅 370、すき間 10）
+    static func listHeight(_ rows: [Row]) -> Double {
+        let width = 370.0, gap = 10.0
+        let heights = rows.map { $0.height(width: width, gap: gap) }
+        return (heights.reduce(0, +) + gap * Double(max(rows.count - 1, 0))) / width
+    }
+
+    // MARK: - 決まり
+
+    /// 段の高さは幅の 1.25 倍まで（縦長が1枚だけ残っても、写真の全体が画面に入る）
+    static let minAspect = 0.8
+    /// ホームで並べる2枚の比の合計の上限と、狭いほうの幅の割合の下限。横に細長い写真と並べると、段が低くなりすぎて
+    /// いいねの丸と印が入らない。そのときは並べずに1枚ずつ見せる
+    static let homeMaxSum = 3.8
+    static let homeMinShare = 0.2
+    /// 一覧の段が満ちる比の合計（幅 390 で高さ約 175）
+    static let listTargetSum = 2.2
+    static let listMaxPerRow = 3
+    static let listMaxSum = 4.4
+    static let listMinShare = 0.12
+    /// 一覧で1枚だけの段の高さは、幅の 0.8 倍まで（横長と正方形は幅いっぱい）
+    static let listSoloMinAspect = 1.25
+    /// 状態の帯を置く高さ（段の幅を1とした割合）
+    static let bandRoom = 0.37
+
+    private static func row(_ photos: [Photo], minAspect: Double) -> Row {
+        let ratios = photos.count == 1 ? photos.map(soloRatio) : photos.map(pairedRatio)
+        let sum = ratios.reduce(0, +)
+        // 横長と正方形の1枚は、いつも幅いっぱい
+        let fills = photos.count == 1 && sum >= 1
+        return Row(photos: photos, ratios: ratios, aspect: fills ? sum : max(sum, minAspect))
+    }
+
+    /// 1枚だけの段での比。縦横比が無ければ 3:2 の枠
+    private static func soloRatio(_ photo: Photo) -> Double { photo.aspectRatio ?? 1.5 }
+
+    /// 並べる段での比。縦横比が無ければ正方形の枠
+    private static func pairedRatio(_ photo: Photo) -> Double { photo.aspectRatio ?? 1 }
+
+    private static func fits(_ ratios: [Double], maxSum: Double, minShare: Double) -> Bool {
+        let sum = ratios.reduce(0, +)
+        guard sum > 0, sum <= maxSum, let narrowest = ratios.min() else { return false }
+        return narrowest / sum >= minShare
     }
 }

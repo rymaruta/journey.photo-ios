@@ -4,9 +4,12 @@ import Foundation
 struct PhotoService {
 
     private let api: APIClient
+    /// この端末から送った写真の寸法（サーバーの行に付くまでの間・`PhotoSizeLedger`）
+    private let sizes: PhotoSizeLedger
 
-    init(api: APIClient) {
+    init(api: APIClient, sizes: PhotoSizeLedger = .shared) {
         self.api = api
+        self.sizes = sizes
     }
 
     /// パスに入れる ID。**英数字・`-`・`_` 以外は要求を出さずに失敗にする**（`PathID`）
@@ -19,7 +22,7 @@ struct PhotoService {
     /// **1行ずつ緩く読む**（公開一覧と同じ `LenientPhotoList`）。`[Photo]` で
     /// 読むと、1行でも形が違えば一覧ごと落ち、マイページが丸ごとエラーになる
     func myPhotos() async throws -> [Photo] {
-        try Self.kept(try await api.authorized(.get, "/user/photos", as: LenientPhotoList.self), from: "/user/photos")
+        sizes.apply(to: try Self.kept(try await api.authorized(.get, "/user/photos", as: LenientPhotoList.self), from: "/user/photos"))
     }
 
     /// 自分の写真の**全件**（数を数える用・雑誌の Vol. の番号 `MagazineCard.volume`・2026-11-18）。
@@ -39,7 +42,7 @@ struct PhotoService {
     /// **1行ずつ緩く読む。** 公開一覧の側（`PublicGalleryService`）はここの失敗を
     /// 黙って空にするので、1行の崩れで限定写真が全部消えていた
     func restrictedFeed() async throws -> [Photo] {
-        try Self.kept(try await api.authorized(.get, "/feed/restricted", as: LenientPhotoList.self), from: "/feed/restricted")
+        sizes.apply(to: try Self.kept(try await api.authorized(.get, "/feed/restricted", as: LenientPhotoList.self), from: "/feed/restricted"))
     }
 
     /// 読めた行を返す。**落とした行は黙って捨てない**（記録に残す）
@@ -191,6 +194,8 @@ struct PhotoService {
             if let thumb { await uploads.discard(key: thumb.key) }
             throw error
         }
+        // 前の写真の寸法を残さない
+        sizes.note(photoId: photoId, src: presigned.publicUrl, size: JPEGSize(jpeg: prepared.data))
         return !keepCurrentMetadata && prepared.takenOn != nil && date == nil
     }
 

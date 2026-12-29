@@ -109,10 +109,6 @@ enum Labels {
         static var checkConnection: String {
             L("通信を確かめて、もう一度お試しください。", "Check your connection and try again.")
         }
-        /// 見出しを持たない帯（マイページの古い形 `ErrorBanner.Look.classic`）に出す一続きの文
-        static var loadFailedCheckConnection: String {
-            L("読み込めませんでした。", "Couldn't load. ") + checkConnection
-        }
         static var signInRequired: String { L("ログインが必要です", "Please sign in") }
         static var deletedUser: String { L("退会したユーザー", "Deleted user") }
 

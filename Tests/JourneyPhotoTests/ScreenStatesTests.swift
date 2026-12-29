@@ -84,29 +84,6 @@ final class ScreenStatesTests: XCTestCase {
             .contains("ErrorBanner(message: L(\"プランが見つかりません\""))
     }
 
-    /// マイページは見た目を変えない（owner）。空は印なし、失敗は前の形（三角・見出しは渡したときだけ）
-    func testMyPageKeepsItsLook() throws {
-        let mine = try AppSources.code("Sources/JourneyPhoto/Features/Profile/MyPageView.swift")
-        let empties = mine.components(separatedBy: "EmptyState(").dropFirst()
-        XCTAssertEqual(empties.count, 4)
-        for call in empties {
-            XCTAssertTrue(call.hasPrefix("icon: nil,"), "マイページの空に印が付いている: \(call.prefix(60))")
-        }
-        let errors = mine.components(separatedBy: "ErrorBanner(").dropFirst()
-        XCTAssertEqual(errors.count, 4)
-        for call in errors {
-            let args = call.components(separatedBy: ") {").first ?? ""
-            XCTAssertTrue(args.contains("look: .classic"), "マイページの失敗が前の形でない: \(call.prefix(60))")
-            XCTAssertFalse(args.hasPrefix("title:"), "マイページの失敗に見出しを足している")
-        }
-        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Trips/TripShelf.swift").contains("EmptyState(icon: nil, title: L(\"まだ旅はありません\""))
-        // 前の形は三角・見出しは渡したときだけ
-        let states = try AppSources.code("Sources/JourneyPhoto/Features/Common/ErrorBanner.swift")
-        let classic = slice(states, from: "case .classic:", to: "private var retryButton")
-        assertInOrder(["Image(systemName: \"exclamationmark.triangle\")", ".font(.title2)", ".foregroundStyle(WebTheme.faint)",
-                       "if let title { StateTitle(text: title) }", "StateMessage(text: message)"], in: classic, "前の形")
-    }
-
     /// 空の印: 失敗・開けない・狭い所は印なし、合う所は合う印
     func testEmptyIconsFitTheirPlace() throws {
         let none: [(String, String)] = [
@@ -171,18 +148,6 @@ final class ScreenStatesTests: XCTestCase {
         XCTAssertFalse(band.contains("WebTheme.danger"))
     }
 
-    /// 骨格は中身と同じ形（格子・人の行・場所の行・札・コメント・アルバム・人のページの頭）
-    func testSkeletonKindsMatchTheContent() throws {
-        let states = try AppSources.code("Sources/JourneyPhoto/Features/Common/ErrorBanner.swift")
-        let loading = slice(states, from: "struct JPLoadingState", to: "\n}\n")
-        for part in ["case .photoGrid(let count, let spacing, let corner, let columns):", "case .personRows(let trailing):", "case .places:",
-                     "case .cards(let width, let height):", "case .comments:", "case .albums:", "case .profile:",
-                     "spacing: CGFloat = 2", "GridItem(.flexible(), spacing: spacing), count: columns"] {
-            XCTAssertTrue(loading.contains(part), "骨格の形「\(part)」が無い")
-        }
-        XCTAssertFalse(loading.contains("ProgressView("), "骨格に回る輪を使っている")
-    }
-
     // MARK: - 03 ホームの電波なし
 
     /// 電波が無くても一覧は消さず、上に帯。控えが1枚も無いときだけ中央の状態
@@ -233,20 +198,17 @@ final class ScreenStatesTests: XCTestCase {
 
     // MARK: - 04 タグ・色・機材の格子
 
-    /// TagPhotos v2: 3 列・すき間 2・正方形・先頭 300 を端まで
-    func testTagPhotosGridIsV2() throws {
-        XCTAssertEqual(TagPhotoGridMetrics.leadHeight, 300)
-        XCTAssertEqual(TagPhotoGridMetrics.columnCount, 3)
-        XCTAssertEqual(TagPhotoGridMetrics.spacing, 2)
+    /// 端から端まで・すき間 2・角なし（写真は切らない・`EditorialLayoutTests`）
+    func testTagPhotosGridIsFlush() throws {
+        XCTAssertEqual(PhotoGridStyle.flush.gap, 2)
+        XCTAssertEqual(PhotoGridStyle.flush.edge, 0)
+        XCTAssertEqual(PhotoGridStyle.flush.corner, 0)
+        // 角の丸い一覧は、骨組みと同じ寸法（写真に替わっても下が動かない）
+        XCTAssertEqual(PhotoGridStyle.card.gap, PhotoGridBones.gap)
+        XCTAssertEqual(PhotoGridStyle.card.edge, PhotoGridBones.gap)
+        XCTAssertEqual(PhotoGridStyle.card.corner, PhotoTile.corner)
         let screen = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/CollectionPhotosScreen.swift")
-        XCTAssertTrue(screen.contains("TagPhotoGrid(photos: list)"), "タグの写真が v2 の格子でない")
         XCTAssertTrue(screen.contains("JPLoadingState(kind: .photoGrid(count: 9))"), "読み込み中が格子の骨格でない")
-        let tag = slice(try AppSources.code("Sources/JourneyPhoto/Features/Common/TagPhotoGrid.swift"), from: "struct TagPhotoGrid",
-                        to: "\nenum TagPhotoGridMetrics")
-        assertInOrder([".frame(height: Self.leadHeight)",
-                       "count: Self.columnCount", "PhotoFrame(photo: photo, aspect: 1, corner: 0)"], in: tag, "先頭 → 格子")
-        // 2026-12-28 owner: 一覧の写真に字を重ねない
-        XCTAssertFalse(tag.contains("Caption("), "先頭の写真に字が重なっている")
     }
 
     // MARK: - 02 主要画面
@@ -360,13 +322,13 @@ final class ScreenStatesTests: XCTestCase {
     func testUserProfileStates() throws {
         let user = try AppSources.code("Sources/JourneyPhoto/Features/Profile/UserProfileView.swift")
         assertInOrder(["if model.profile == nil && model.isLoading && model.errorMessage == nil {",
-                       "JPLoadingState(kind: .profile)", "} else {", "header"], in: user, "頭の骨格")
+                       "JPLoadingState(kind: .profile(", "} else {", "header"], in: user, "頭の骨格")
         assertInOrder(["let empty = UserProfileEmpty(isSelf: userId == auth.userId)",
                        "EmptyState(title: UserProfileEmpty.title, message: empty.message,",
                        "if empty.isSelf { TabRouter.shared.openPost(.photo) } else { TabRouter.shared.openSearch() }"],
                       in: user, "空の一手")
         XCTAssertFalse(user.contains("findOthersLink"), "下線の字の一手が残っている")
-        XCTAssertTrue(user.contains("JPLoadingState(kind: .photoGrid(count: 9))"))
+        XCTAssertTrue(user.contains("JPLoadingState(kind: .photoGrid(count: 9, aspect: ProfileV2.gridAspect))"))
     }
 
     func testUserProfileEmptyTexts() {

@@ -396,11 +396,10 @@ struct MapListSheet: View {
     }
 
     /// その県で撮られた写真を横に並べる。押すと写真の詳細。
-    /// **v2（板 MapList）**: 4:3 の写真をすき間 2 で並べ、外枠だけ角 12（板は 3 列の格子。
-    /// 4 枚目より先を見られなくしないよう横に送る・2026-10-14 判断）
+    /// **高さをそろえ、幅は写真の形のまま**（切らない・2026-12-28 owner）。右端まで流して、横に送れることを見せる
     private func regionPhotos(_ photos: [Photo]) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            LazyHStack(spacing: PhotoMapView.photoStripSpacing) {
+            LazyHStack(spacing: JPSpace.xxs) {
                 ForEach(photos) { photo in
                     NavigationLink {
                         PhotoDetailView(photo: photo, context: photos)
@@ -409,20 +408,23 @@ struct MapListSheet: View {
                                                 aspectRatio: photo.aspectRatio.map { CGFloat($0) },
                                                 alignment: photo.gridAlignment,
                                                 assumedRatioLimit: PhotoFrame.assumedRatioLimit)
-                            .frame(width: Self.regionPhotoSize.width, height: Self.regionPhotoSize.height)
-                            .clipped()
+                            .frame(width: PhotoStrip.width(photo.aspectRatio, height: Self.regionPhotoHeight), height: Self.regionPhotoHeight)
+                            .clipShape(RoundedRectangle(cornerRadius: JPRadius.field))
+                            .contentShape(RoundedRectangle(cornerRadius: JPRadius.field))
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(photo.accessibilityText)
                 }
             }
         }
-        .frame(height: Self.regionPhotoSize.height)
-        .clipShape(RoundedRectangle(cornerRadius: JPRadius.field))
+        .contentMargins(.trailing, JPSpace.m, for: .scrollContent)
+        .frame(height: Self.regionPhotoHeight)
+        // 一覧の右の余白へ張り出す（画面の右端まで流す）
+        .padding(.trailing, -JPSpace.m)
         .padding(.top, JPSpace.s)
         .padding(.bottom, JPSpace.xxs)
     }
 
-    /// 県の写真の大きさ（4:3・板の 3 列の 1 枚ぶん）
-    nonisolated static let regionPhotoSize = CGSize(width: 116, height: 87)
+    /// 県の写真の高さ
+    nonisolated static let regionPhotoHeight: CGFloat = 132
 }

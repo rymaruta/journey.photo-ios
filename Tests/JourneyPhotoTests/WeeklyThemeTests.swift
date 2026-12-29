@@ -196,12 +196,10 @@ final class WeeklyThemeTests: XCTestCase {
         XCTAssertTrue(WeeklyThemeText.participantsSpoken(1).contains(WeeklyThemeText.participantsLine(1)))
     }
 
-    /// 🔴 **参加の行の当たりは 44 で、上の「参加する」の当たりに重ねない**（札 #537 の確かめ役・2026-11-11。
-    /// 上下 10 ずつ広げていたので、行の間 4 を越えて 6 重なっていた）
-    func testParticipantsRowHitAreaDoesNotOverlapJoin() {
+    /// 参加の行の当たりは 44 で、下は札の端まで（札の外へはみ出した分は押せない）
+    func testParticipantsRowHitAreaStaysInsideTheCard() {
         XCTAssertEqual(WeeklyThemeCard.participantSize + WeeklyThemeCard.participantTapTop
                        + WeeklyThemeCard.participantTapBottom, WebTheme.minTapTarget, "当たりが 44 でない")
-        XCTAssertLessThanOrEqual(WeeklyThemeCard.participantTapTop, JPSpace.xxs,
-                                 "行の間（4）を越えて上の「参加する」の当たりに重なる")
+        XCTAssertLessThanOrEqual(WeeklyThemeCard.participantTapBottom, HomeTopCardView.verticalInset)
     }
 }

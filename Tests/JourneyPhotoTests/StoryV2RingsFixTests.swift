@@ -95,14 +95,54 @@ final class StoryV2RingsFixTests: XCTestCase {
                        L("nagi のストーリー1本（見た）", "nagi's story, 1 item (seen)"))
     }
 
-    // MARK: - 41 読み込み中は輪の列を出さない
+    // MARK: - 41 読み込み中の列の形（2026-12-29）
 
-    func testRingsHideWhileFirstLoading() throws {
-        XCTAssertFalse(StoriesRow.showsRings(settled: false, hasRings: false, uploading: false),
-                       "読み込み中に輪の列が出る")
-        XCTAssertTrue(StoriesRow.showsRings(settled: false, hasRings: true, uploading: false),
-                      "持っている輪を読み直しのたびに消す（ちらつく）")
-        XCTAssertTrue(StoriesRow.showsRings(settled: false, hasRings: false, uploading: true))
-        XCTAssertTrue(StoriesRow.showsRings(settled: true, hasRings: false, uploading: false))
+    /// 前回だれかいた人は灰色の丸（自分の輪も）、いなかった人は低い行のまま。読み終えたら中身どおり
+    func testLeadShapeWhileLoading() throws {
+        func lead(_ settled: Bool, _ loaded: Bool, _ has: Bool, had: Bool) -> StoriesRow.Lead {
+            StoriesRow.lead(settled: settled, loaded: loaded, hasRings: has, hadRings: { had })
+        }
+        XCTAssertEqual(lead(false, false, false, had: true), .placeholders, "読み終える前に、自分の輪が押せる形で出る")
+        XCTAssertEqual(lead(false, false, false, had: false), .emptyRow, "だれもいなかった人の列が高くなる")
+        XCTAssertEqual(lead(true, true, false, had: true), .emptyRow)
+        XCTAssertEqual(lead(true, false, false, had: false), .mine, "読めなかった回は自分の輪と「もう一度」")
+        XCTAssertEqual(lead(false, false, true, had: false), .mine, "持っている輪を隠す")
+        XCTAssertEqual(StoriesRow.placeholderCount, 5)
+    }
+
+    /// ホームの骨組みの列は、読み込み中の `StoriesRow` と同じ形。ログインを確かめている間は、この端末で最後に読めた列から決める。
+    /// 覚えは人ごとに1回だけ読む（描いている途中で形を変えない）
+    @MainActor
+    func testHomeBonesUseTheSameLead() async throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "story-guess-\(UUID().uuidString)"))
+        let memory = StoryRowMemory(defaults: defaults)
+        XCTAssertEqual(StoryRowGuess(memory: memory).lead(userId: nil), .emptyRow, "だれも読んでいない端末で高い列を取った")
+        memory.remember(true, for: "a")
+        let guess = StoryRowGuess(memory: memory)
+        XCTAssertEqual(guess.lead(userId: nil), .placeholders, "ログインを確かめている間に低い行を出した")
+        XCTAssertEqual(guess.lead(userId: "a"), .placeholders)
+        XCTAssertEqual(guess.lead(userId: "b"), .emptyRow, "だれもいなかった人の列が高い")
+        memory.remember(false, for: "a")
+        XCTAssertEqual(guess.lead(userId: "a"), .placeholders, "骨組みの途中で高さが変わる")
+        XCTAssertEqual(StoryRowGuess(memory: memory).lead(userId: nil), .emptyRow)
+        memory.remember(true, for: "a")
+        memory.removeData(for: "a")
+        XCTAssertFalse(memory.lastHadRings, "退会した人の覚えが残る")
+    }
+
+    /// 覚えは人ごと。無ければ「いない」
+    func testRowMemoryIsPerPerson() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "story-row-\(UUID().uuidString)"))
+        let memory = StoryRowMemory(defaults: defaults)
+        XCTAssertFalse(memory.hadRings(for: "a"))
+        memory.remember(true, for: "a")
+        XCTAssertTrue(memory.hadRings(for: "a"))
+        XCTAssertFalse(memory.hadRings(for: "b"))
+        XCTAssertFalse(memory.hadRings(for: nil))
+        memory.remember(false, for: "a")
+        XCTAssertFalse(memory.hadRings(for: "a"))
+        memory.remember(true, for: "a")
+        memory.removeData(for: "a")
+        XCTAssertFalse(memory.hadRings(for: "a"))
     }
 }

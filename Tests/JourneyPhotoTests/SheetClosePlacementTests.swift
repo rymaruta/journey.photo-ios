@@ -171,7 +171,7 @@ final class SheetClosePlacementTests: XCTestCase {
             ("Features/Stories/StoryRepliesSheet.swift", 1),      // ストーリーの返信
             ("Features/Stories/StickerTray.swift", 1),            // ストーリーのスタンプ（前は題も閉じるも無かった・2026-12-27）
             ("Features/Map/NearbyPhotosSheet.swift", 1),          // 近くの写真（高いシートでもバーの「閉じる」は 36pt だった・PR #845）
-            ("Features/Map/SheetPhotoGrid.swift", 1),             // 写真のピンの一覧（近くの写真と同じ見出しの行・札 #1099）
+            ("Features/Map/PinPhotosSheet.swift", 1),             // 写真のピンの一覧（近くの写真と同じ見出しの行・札 #1099）
             ("Features/Profile/StampBookScreen.swift", 1),        // スタンプの詳しい札（道の駅の枝と合わせたあと）
         ]
         for (path, uses) in cases {

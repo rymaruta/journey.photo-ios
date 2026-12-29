@@ -25,25 +25,40 @@ import Foundation
 /// （推薦の仕組みがあるように見せない・指示書 5-2）。
 enum HomeFeed {
 
-    /// 1. の上限（投稿の束の数）。**5 = 写真の並びのひと回り**（大1→2→2・`EditorialLayout.rows`）。
-    /// 2026-11-13 判断: 1画面ぶん（ひと回り）までにして、2 以降（選ばれた写真）が下に沈まないようにする。
+    /// 1. の上限（投稿の束の数）。
+    /// 2026-11-13 判断: およそ1画面ぶんまでにして、2 以降（選ばれた写真）が下に沈まないようにする。
     /// 残りの新しい写真も 3 の「新着」から並びに混ざる
     static let followingMax = 5
     /// 1. で1人から出す投稿の上限。1人がまとめて載せた日に、上を1人で埋めない（外した NEW の段と同じ 2）
     static let followingPerPerson = 2
     /// 3. を混ぜる間隔: **4 つめごとに1つ**（選ばれた写真・いいね順 3 つに新着 1 つ）。
-    /// 2026-11-13 判断: ひと回り（5）と割り切れない 4 にして、新着が大きい1枚にも小さい2枚にも順に来るようにした。
-    /// 1画面目（ひと回り）に新着が1つは入り、1ページ（30 枚）でおよそ 120 個ぶんの並びになる
+    /// 2026-11-13 判断: 4 にして、1画面目に新着が1つは入り、1ページ（30 枚）でおよそ 120 個ぶんの並びになる
     static let latestEvery = 4
 
-    /// 季節の段の前に置く写真（束）の数。**大1→2→2 のひと回り**（`EditorialLayout.rows`: 大きい段のあと2枚の段が2つ）。
-    /// ひと回りの切れ目で割るので、段の後ろの写真も大きい1枚から始まり、並びのリズムは変わらない
-    static let seasonShelfAfter = 5
+    /// 季節の段の前に置く写真の段の数（大 → 2枚 → 大 = およそ1画面）。
+    /// 2026-12-28 判断: 写真を切らない組みでは1段の枚数が写真の形で変わるので、枚数でなく段で割る。
+    /// 枚数で割ると、2枚の段の途中で切れて、縦長が1枚だけ残ることがある
+    static let seasonShelfAfterRows = 3
 
-    /// 写真（束）の並びを、段の前（ひと回り）と後ろに割る
-    static func splitForSeasonShelf<T>(_ items: [T]) -> (lead: [T], rest: [T]) {
-        let count = min(seasonShelfAfter, items.count)
-        return (Array(items.prefix(count)), Array(items.dropFirst(count)))
+    /// 写真（束）の並びを、季節の段の前と後ろに割る。後ろの写真も大きい段から始まる
+    static func splitForSeasonShelf(_ groups: [PhotoGroups.Group]) -> (lead: [PhotoGroups.Group], rest: [PhotoGroups.Group]) {
+        // 1段は2枚までなので、組むのは頭の分だけでよい（並びが長くても軽い）
+        let head = groups.prefix(seasonShelfAfterRows * 2).map(\.cover)
+        let count = EditorialLayout.homeRows(head).prefix(seasonShelfAfterRows).reduce(0) { $0 + $1.photos.count }
+        return (Array(groups.prefix(count)), Array(groups.dropFirst(count)))
+    }
+
+    /// 続きがある間は、相方を待っている**最後の1枚を出さずに取っておく**（`PhotoGroups.holdingBackTrailingGroup` と同じ考え）。
+    ///
+    /// 出してしまうと、続きが届いたときに2枚の段に組み直され、見ている写真が半分ほどに縮んで下がずれる。
+    /// 続きが無くなれば（`hasMore` が false）全部出す。その1枚しか無いときも出す（何も無い画面にしない）
+    static func holdingBackWaitingTile(lead: [PhotoGroups.Group], rest: [PhotoGroups.Group],
+                                       hasMore: Bool) -> (lead: [PhotoGroups.Group], rest: [PhotoGroups.Group]) {
+        guard hasMore, lead.count + rest.count > 1 else { return (lead, rest) }
+        if rest.isEmpty {
+            return EditorialLayout.lastWaitsForPartner(lead.map(\.cover)) ? (Array(lead.dropLast()), rest) : (lead, rest)
+        }
+        return EditorialLayout.lastWaitsForPartner(rest.map(\.cover)) ? (lead, Array(rest.dropLast())) : (lead, rest)
     }
 
     /// 2. 選ばれた写真（`featured`）を先に、残りはいいねの多い順（今までの「おすすめ」の並び）

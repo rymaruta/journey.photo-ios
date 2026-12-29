@@ -2,7 +2,7 @@ import SwiftUI
 
 // 「AI に頼む」の答えの形の部品（札 #675・2026-11-21 判断・Artifact「AI に頼む 独立の案」版3「答えの形 磨いた推奨」）。
 // 値は模型どおり（板「journey.photo iOS」の黒塗りの真鍮。DesignSystem 01〜05、Components 01〜06）。
-// - 札1枚を広く（`.bcard.wide`: 写真 150、見どころ3つ、地図 160。模型は 76 だったが周りが見えず 2026-11-22 に並びの地図にそろえた）
+// - 札1枚を広く（`.bcard.wide`: 写真は縦横比どおり、見どころ3つ、地図 160。模型は 76 だったが周りが見えず 2026-11-22 に並びの地図にそろえた）
 // - 流れ（`.tl`: 番号の丸 24 の真鍮の線、写真 44、名前 明朝 16、季節と時間帯の札、移動の目安 12）
 // - 一手（`.acts2`: 線のボタン 44、角 22、14 の 600。主は真鍮の塗りに墨）。大きな字では縦に並べる
 // - 次に頼めること（`.fchips`: 高さ 34 の札、折り返す。押すと欄に入るだけ）
@@ -18,6 +18,7 @@ struct AskWideSpotCard: View {
     let photos: [Photo]
     let photosKnown: Bool
 
+    /// 縦横比の分からない写真の枠の高さ。分かる写真は縦横比どおり（`SpotWholePhoto`）
     static let photoHeight: CGFloat = 150
     /// 地図の高さ。2026-11-22 判断: 76 から札の並びの地図（`AskSpotCarousel.mapHeight` 160）にそろえた。
     /// 76 では周りの道や街が読めず（owner「周り見えないから全然わからない」）、左下の「法律に基づく情報」とピンが近すぎた。
@@ -49,20 +50,7 @@ struct AskWideSpotCard: View {
                 NavigationLink {
                     OfficialSpotView(spot: spot, spots: officialSpots, photos: photos, photosKnown: photosKnown)
                 } label: {
-                    ZStack {
-                        WebTheme.surface4
-                        if let image = spot.photo {
-                            SpotThumbImage(image: image, assumedRatioLimit: 3)
-                        } else {
-                            Image(systemName: "mappin.and.ellipse")
-                                .font(.system(size: 22))
-                                .foregroundStyle(WebTheme.accent)
-                        }
-                    }
-                    .frame(minWidth: 0, maxWidth: .infinity)
-                    .frame(height: Self.photoHeight)
-                    .clipped()
-                    .contentShape(Rectangle())
+                    SpotWholePhoto(spot: spot, unknownHeight: Self.photoHeight)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(L("\(spot.name)のページを開く", "Open \(spot.name)"))
@@ -108,6 +96,7 @@ struct AskWideSpotCard: View {
                         .accessibilityElement(children: .combine)
                         .accessibilityIdentifier("search.ask.highlights")
                     }
+                    if spot.listHasPhoto { SpotCardCreditLine(spot: spot) }
                     HStack(alignment: .center, spacing: 8) {
                         AskSpotTags(spot: spot)
                         Spacer(minLength: 0)

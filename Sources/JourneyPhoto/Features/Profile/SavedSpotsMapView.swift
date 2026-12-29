@@ -615,6 +615,8 @@ struct SavedSpotsMapView: View {
 struct FindSpotsButton: View {
     /// 会話の「＋」の空の画面（`DMAttachTray`）も同じ言葉
     static var title: String { L("観光スポットを探す", "Find photo spots") }
+    static let identifier = "wishlist.findSpots"
+    static var hint: String { L("マップのタブを開きます", "Opens the Map tab") }
 
     var body: some View {
         Button {
@@ -630,8 +632,8 @@ struct FindSpotsButton: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .accessibilityHint(L("マップのタブを開きます", "Opens the Map tab"))
-        .accessibilityIdentifier("wishlist.findSpots")
+        .accessibilityHint(Self.hint)
+        .accessibilityIdentifier(Self.identifier)
     }
 }
 

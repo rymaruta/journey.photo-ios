@@ -50,21 +50,18 @@ final class SpotLightEditUXTests: XCTestCase {
 
     // MARK: - 1. スポットの頁
 
-    /// 座標があれば「行きたい・地図で見る・経路」。**シェアは札の行に無い**（右上の1つだけ）
+    /// 大きなボタンは「行きたい」と「旅行プランに入れる」、小さい札は「経路」「地図で見る」「下見」。
+    /// **シェアはここに無い**（右上の1つだけ）
     func testOfficialActionsHaveDirectionsAndNoShare() async {
-        // 2026-11-10（札 #521）: 「旅行プランに入れる」を足し、「地図で見る」は札の行の下の1行へ
-        XCTAssertEqual(SpotScreen.officialActions(hasCoords: true), [.wish, .trip, .directions])
-        // 2026-12-22: 「下見」は「地図で見る」と同じ段（上の札の行は3つのまま）
-        XCTAssertEqual(SpotScreen.officialMapActions(hasCoords: true), [.map, .look])
+        XCTAssertEqual(SpotScreen.officialActions, [.wish, .trip])
+        XCTAssertEqual(SpotScreen.officialTiles(hasCoords: true), [.directions, .map, .look])
         // 座標が無い地点に「地図で見る」「下見」「経路」を置かない（押しても空になる札を作らない）
-        XCTAssertEqual(SpotScreen.officialActions(hasCoords: false), [.wish, .trip])
-        XCTAssertEqual(SpotScreen.officialMapActions(hasCoords: false), [])
+        XCTAssertEqual(SpotScreen.officialTiles(hasCoords: false), [])
     }
 
-    /// 画面: 札の行は `officialActions` で並べ、「地図で見る」はアプリの中の地図へ。外へは経路だけ
+    /// 画面: 「地図で見る」はアプリの中の地図へ。外へは経路だけ
     func testSpotPageWiresInAppMapDirectionsAndOneShare() async throws {
         let page = try AppSources.code("Sources/JourneyPhoto/Features/Spots/OfficialSpotView.swift")
-        XCTAssertTrue(page.contains("SpotScreen.officialActions(hasCoords: spot.coords != nil)"))
         XCTAssertTrue(page.contains("OfficialSpotMapView(spot: shown)"), "「地図で見る」がアプリの中の地図を開いていない")
         XCTAssertFalse(page.contains("Link(destination: url)"), "「地図で見る」がまだ Apple のマップへ飛ぶ")
         XCTAssertEqual(count("ShareLink(", in: page), 1, "シェアが頁に2つある")
@@ -152,7 +149,7 @@ final class SpotLightEditUXTests: XCTestCase {
         let view = try AppSources.code("Sources/JourneyPhoto/Features/Pro/LightForecastView.swift")
         XCTAssertTrue(view.contains("LightForecastText.spot(for: $0, in: index)"))
         XCTAssertTrue(view.contains("SpotThumbImage(image: photo, assumedRatioLimit: 2)"), "札の四角に写真が無い")
-        XCTAssertTrue(view.contains(#"Image(systemName: isOpen ? "chevron.down" : "chevron.right")"#), "開閉の印が無い")
+        XCTAssertTrue(view.contains(#"Image(systemName: isOpen ? "chevron.up" : "chevron.down")"#), "開閉の印が無い")
         XCTAssertTrue(view.contains(".accessibilityValue(opens ? LightForecastText.disclosureValue(isOpen: isOpen)"))
         XCTAssertTrue(view.contains("OfficialSpotView(spot: spot, spots: index, photos: [], photosKnown: false)"))
         XCTAssertTrue(view.contains(#".accessibilityIdentifier("lightForecast.openSpot")"#))

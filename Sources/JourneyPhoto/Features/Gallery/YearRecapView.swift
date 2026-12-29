@@ -88,13 +88,20 @@ struct YearRecapView: View {
             NavigationLink {
                 PhotoDetailView(photo: photo, fromPublicFeed: LikedPhotos.fromPublicFeed(publicPhotos)(photo), context: [photo])
             } label: {
-                Color.clear
-                    .frame(height: 210)
-                    .overlay { RemoteImage(url: photo.detailImageURL ?? photo.gridImageURL, alignment: photo.gridAlignment) }
-                    .overlay(alignment: .bottom) { bestFooter(photo) }
+                // 写真は切らずに全体、撮影地といいねは写真の下（2026-12-28 owner）。高さは写真の形から初めに決まる
+                VStack(alignment: .leading, spacing: JPSpace.xs) {
+                    SpotHeroFrame(ratio: photo.aspectRatio) {
+                        RemoteImage(url: photo.detailImageURL ?? photo.gridImageURL, contentMode: .fit,
+                                    letterbox: WebTheme.background)
+                    }
                     .clipShape(RoundedRectangle(cornerRadius: 12))
+                    bestFooter(photo)
+                }
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(PhotoSpoken.label(photo))
+            .accessibilityValue(L("いいね \(photo.likes ?? 0)件", photo.likes == 1 ? "1 like" : "\(photo.likes ?? 0) likes"))
         }
     }
 
@@ -103,6 +110,7 @@ struct YearRecapView: View {
             if let place = photo.location, !place.isEmpty {
                 Label(place, systemImage: "mappin")
                     .font(JPFont.footnote)
+                    .foregroundStyle(WebTheme.text2)
                     .lineLimit(1)
             }
             Spacer(minLength: JPSpace.xs)
@@ -110,10 +118,7 @@ struct YearRecapView: View {
             Label("\(photo.likes ?? 0)", systemImage: "heart.fill")
                 .font(JPFont.meta)
         }
-        .foregroundStyle(.white)
-        .padding(.horizontal, JPSpace.s)
-        .padding(.vertical, 10)
-        .background(LinearGradient(colors: [.black.opacity(0.7), .clear], startPoint: .bottom, endPoint: .top))
+        .foregroundStyle(WebTheme.text)
     }
 
     private var seasonsRow: some View {

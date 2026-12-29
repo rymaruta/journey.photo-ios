@@ -1983,8 +1983,7 @@ struct UploadView: View {
             // ——「ウェブサイトにも載り、検索から…」が見えないまま、意図せず公開させない
             Text(model.published
                  ? model.audience.photoNote
-                 : L("非公開の写真は、あなた以外には見えません。あとから公開できます。",
-                     "Private photos stay yours. You can publish them later."))
+                 : Audience.privatePhotoNote)
                 .font(.caption)
                 .foregroundStyle(WebTheme.text3)
                 .padding(.horizontal, 4)
@@ -2014,29 +2013,15 @@ struct UploadView: View {
         // **選ぶ先が空なら誰にも見えない。** 選びに行く口をここに置く
         if model.published && model.audience == .closeFriends {
             JPCardDivider()
-            NavigationLink { CloseFriendsView() } label: {
-                JPRowLabel(title: L("親しい友達を選ぶ", "Pick close friends"), systemImage: "star")
-            }
-            .buttonStyle(JPRowButtonStyle())
+            PostCloseFriendsRow()
             // **送っている間は積ませない。** 積んだ画面は変更が無いとき「払って閉じてよい」
             // （`unsavedLeaveGuard`）を出すので、このシートの「送信中は払って閉じない」を
             // 打ち消すおそれがある（どちらが勝つかは SwiftUI 任せ）
             .disabled(model.isWorking)
         }
         JPCardDivider()
-        NavigationLink {
-            ScrollView {
-                CategoryField(category: $model.category).padding(16)
-            }
-            .webScreen()
-            .navigationTitle(L("カテゴリ", "Category"))
-            .navigationBarTitleDisplayMode(.inline)
-        } label: {
-            JPRowLabel(title: L("カテゴリ", "Category"), systemImage: "square.grid.2x2",
-                       value: model.category.isEmpty ? L("選ぶ", "Choose") : model.category)
-        }
-        .buttonStyle(JPRowButtonStyle())
-        .disabled(model.isWorking)
+        PostCategoryRow(category: $model.category)
+            .disabled(model.isWorking)
     }
 
     /// 「この写真を見て撮影」（2026-10-14・`InspiredBy`）。**詳しい設定に畳まない**——「写真から、次の旅が
@@ -2146,11 +2131,11 @@ struct UploadView: View {
     private var albumRow: some View {
         Menu {
             Button { model.selectedAlbumId = nil } label: {
-                choiceLabel(L("入れない", "None"), selected: model.selectedAlbumId == nil)
+                PostChoiceLabel(title: L("入れない", "None"), selected: model.selectedAlbumId == nil)
             }
             ForEach(model.albums) { album in
                 Button { model.selectedAlbumId = album.id } label: {
-                    choiceLabel(albumTitle(album), selected: model.selectedAlbumId == album.id)
+                    PostChoiceLabel(title: albumTitle(album), selected: model.selectedAlbumId == album.id)
                 }
             }
         } label: {
@@ -2281,35 +2266,11 @@ struct UploadView: View {
 
     /// 公開範囲（板: 1行。全体・フォロワー・親しい友達・非公開の4択）
     private var audienceRow: some View {
-        Menu {
-            ForEach(Audience.allCases) { choice in
-                Button {
-                    model.chooseVisibility(published: true, audience: choice)
-                } label: {
-                    choiceLabel(choice.label, selected: model.published && model.audience == choice)
-                }
-            }
-            Button { model.chooseVisibility(published: false, audience: nil) } label: {
-                choiceLabel(L("非公開", "Private"), selected: !model.published)
-            }
-        } label: {
-            JPRowLabel(title: L("公開範囲", "Visibility"),
-                       systemImage: model.published ? model.audience.systemImage : "lock",
-                       value: model.published ? model.audience.label : L("非公開", "Private"))
+        PostVisibilityRow(published: model.published, audience: model.audience) { choice in
+            model.chooseVisibility(published: choice.published, audience: choice.audience)
         }
-        .buttonStyle(JPRowButtonStyle())
         // UI テストが非公開を選ぶ目印（`UploadPreviewTests`・札 #409）
         .accessibilityIdentifier("upload.audience")
-    }
-
-    /// メニューの1項目（選んでいるものに印）
-    @ViewBuilder
-    private func choiceLabel(_ title: String, selected: Bool) -> some View {
-        if selected {
-            Label(title, systemImage: "checkmark")
-        } else {
-            Text(title)
-        }
     }
 
     /// タグ（まとめて同じものが付く）
@@ -2503,7 +2464,6 @@ extension UploadView {
             ("placeStatus", D.type { (v: V, a: PendingPhoto) in v.placeStatus(a) }),
             ("placeChip", D.type { (v: V, a: UploadPlaceStatus.Chip, b: UUID) in v.placeChip(a, itemId: b) }),
             ("audienceRow", D.type { (v: V) in v.audienceRow }),
-            ("choiceLabel", D.type { (v: V, a: String, b: Bool) in v.choiceLabel(a, selected: b) }),
             ("tagsAndCategory", D.type { (v: V) in v.tagsAndCategory }),
             ("retryUnreadableButton", D.type { (v: V, a: @escaping () -> Void) in v.retryUnreadableButton(a) }),
             ("progressAndErrors", D.type { (v: V) in v.progressAndErrors }),

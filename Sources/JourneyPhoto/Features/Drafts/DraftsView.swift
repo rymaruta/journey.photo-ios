@@ -310,12 +310,15 @@ struct DraftsView: View {
 
     // MARK: 格子
 
-    /// 格子の隙間は 4・角なし（DesignSystem 02b「写真の格子」・2026-11-12 判断で 2 から）
+    /// 格子の横の隙間は 4・角なし（DesignSystem 02b「写真の格子」・2026-11-12 判断で 2 から）。
+    /// 段の間は 12（字が写真の下にあるので、次の段の写真に寄らないように）。写真の上端は段でそろえる
     static let gridSpacing: CGFloat = WebTheme.gridSpacing
+    private static var gridColumns: [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: gridSpacing, alignment: .top), count: 3)
+    }
 
     private var grid: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Self.gridSpacing), count: 3),
-                  spacing: Self.gridSpacing) {
+        LazyVGrid(columns: Self.gridColumns, spacing: JPSpace.s) {
             ForEach(visible) { entry in
                 gridCell(entry)
             }
@@ -403,11 +406,17 @@ struct DraftsView: View {
             }
             .padding(.horizontal, JPSpace.m)
             .padding(.vertical, JPSpace.xxs)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Self.gridSpacing), count: 3),
-                      spacing: Self.gridSpacing) {
+            LazyVGrid(columns: Self.gridColumns, spacing: JPSpace.s) {
                 ForEach(0..<12, id: \.self) { _ in
-                    WebTheme.surface4
-                        .aspectRatio(4.0 / 5.0, contentMode: .fit)
+                    // 写真の下の字の1行目も同じ高さで空けておく（読み終えたときに下の段が動かない）
+                    VStack(spacing: JPSpace.xxs) {
+                        WebTheme.surface4
+                            .aspectRatio(DraftGridCell.aspect, contentMode: .fit)
+                        Text(verbatim: "0")
+                            .font(JPFont.caption)
+                            .hidden()
+                            .frame(minHeight: DraftCellCaption.markSide)
+                    }
                 }
             }
         }
@@ -624,7 +633,9 @@ struct DraftsView: View {
 
 // MARK: - 部品
 
-/// 格子の1マス（縦 4:5・角なし・印は白）
+/// 格子の1マス（写真は縦 4:5・角なし）。
+/// 種類、自動保存、枚数、残り日数、読めない写真の印、ストーリーの題は写真の**下**（`DraftCellCaption`・2026-12-28 owner
+/// 「写真に字を重ねない」）。写真の上に出るのは、選んでいる間の選ぶ丸と白い縁だけ
 struct DraftGridCell: View {
     let entry: DraftLibrary.Entry
     let now: Date
@@ -632,82 +643,26 @@ struct DraftGridCell: View {
     /// 選んだ順の番号（選んでいなければ nil）
     let selectedNumber: Int?
 
-    /// 印の影（写真の上の白を読めるように）
-    private static let markShadow = Color.black.opacity(0.8)
+    /// 写真の縦横（読み込み中の骨格も同じ形）
+    nonisolated static let aspect: CGFloat = 4.0 / 5.0
 
     var body: some View {
-        let days = DraftLibrary.daysLeft(kind: entry.kind, savedAt: entry.lifetimeStart, now: now)
-        Color.clear
-            .aspectRatio(4.0 / 5.0, contentMode: .fit)
-            .overlay { DraftCover(url: entry.cover) }
-            .clipped()
-            .overlay {
-                // ストーリーは縮図の上に置いた文字も見せる（明朝・白・影）。モックは明朝 13 だが、
-                // 板（02 書体）の明朝の下限 18（rowTitle）に合わせた（2026-10-29 判断）
-                if entry.kind == .story && !entry.title.isEmpty && entry.cover != nil {
-                    Text(entry.title)
-                        .font(JPFont.rowTitle)
-                        .foregroundStyle(Color.white)
-                        .multilineTextAlignment(.center)
-                        .lineLimit(2)
-                        .shadow(color: .black.opacity(0.7), radius: 3)
-                        .padding(.horizontal, 6)
-                }
-            }
-            .overlay(alignment: .topLeading) {
-                HStack(spacing: 3) {
-                    Image(systemName: entry.kind == .story ? "clock" : "photo")
-                    if entry.isAuto { Text(L("自動保存", "Auto")) }
-                }
-                .font(JPFont.caption.weight(.semibold))
-                .foregroundStyle(Color.white)
-                .shadow(color: Self.markShadow, radius: 2, y: 1)
-                .padding(6)
-            }
-            .overlay(alignment: .bottomTrailing) {
-                if entry.photoCount > 1 {
-                    HStack(spacing: 3) {
-                        Image(systemName: "square.on.square")
-                        Text("\(entry.photoCount)")
+        VStack(alignment: .leading, spacing: JPSpace.xxs) {
+            Color.clear
+                .aspectRatio(Self.aspect, contentMode: .fit)
+                .overlay { DraftCover(url: entry.cover) }
+                .clipped()
+                .overlay(alignment: .topTrailing) { if selecting { selectMark } }
+                .overlay {
+                    if selectedNumber != nil {
+                        Rectangle().fill(Color.white.opacity(0.12))
+                        Rectangle().strokeBorder(WebTheme.accentBackground, lineWidth: 3)
                     }
-                    .font(JPFont.number(JPTypeScale.caption, weight: .semibold, relativeTo: .caption))
-                    .foregroundStyle(Color.white)
-                    .shadow(color: Self.markShadow, radius: 2, y: 1)
-                    .padding(6)
                 }
-            }
-            .overlay(alignment: .bottomLeading) {
-                if DraftLibrary.showsDaysLeft(days), let days {
-                    Text(DraftsText.daysLeftShort(days))
-                        .font(JPFont.caption.weight(.semibold))
-                        .foregroundStyle(Color.white)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 2)
-                        .background(Color.black.opacity(0.6), in: Capsule())
-                        .padding(5)
-                }
-            }
-            .overlay(alignment: .topTrailing) {
-                if selecting {
-                    selectMark
-                } else if entry.missingCount > 0 {
-                    // 読めない写真がある（危険の色の丸に白の「!」・形でも伝える）
-                    Text("!")
-                        .font(JPFont.caption.weight(.bold))
-                        .foregroundStyle(Color.white)
-                        .frame(width: 22, height: 22)
-                        .background(WebTheme.danger, in: Circle())
-                        .padding(6)
-                }
-            }
-            .overlay {
-                if selectedNumber != nil {
-                    Rectangle().fill(Color.white.opacity(0.12))
-                    Rectangle().strokeBorder(WebTheme.accentBackground, lineWidth: 3)
-                }
-            }
-            .contentShape(Rectangle())
-            .accessibilityElement(children: .ignore)
+            DraftCellCaption(facts: .init(entry, now: now))
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
     }
 
     /// 選ぶ丸（白の縁・選ぶと白の塗りに墨で選んだ順の番号）
@@ -726,6 +681,85 @@ struct DraftGridCell: View {
         .frame(width: 24, height: 24)
         .shadow(color: .black.opacity(0.5), radius: 2)
         .padding(6)
+    }
+}
+
+/// 格子の写真の下の字。1行目はどのマスにもあり高さは同じ（骨格もこの高さを取る）。残り日数とストーリーの題は、あるときだけ下に足す
+struct DraftCellCaption: View {
+
+    struct Facts: Equatable {
+        /// 種類の印（時計＝ストーリー、写真＝投稿）
+        let symbol: String
+        let isAuto: Bool
+        /// 2枚以上のときだけ
+        let photoCount: Int?
+        /// 期限が近いときだけ（「あと2日」）
+        let daysLeft: String?
+        let hasMissing: Bool
+        /// ストーリーの題（写真の上に置いた字）。投稿の題は、行の表示と長押しで見せる
+        let storyTitle: String?
+
+        init(_ entry: DraftLibrary.Entry, now: Date) {
+            let days = DraftLibrary.daysLeft(kind: entry.kind, savedAt: entry.lifetimeStart, now: now)
+            symbol = entry.kind == .story ? "clock" : "photo"
+            isAuto = entry.isAuto
+            photoCount = entry.photoCount > 1 ? entry.photoCount : nil
+            daysLeft = DraftLibrary.showsDaysLeft(days) ? days.map(DraftsText.daysLeftShort) : nil
+            hasMissing = entry.missingCount > 0
+            storyTitle = entry.kind == .story && !entry.title.isEmpty ? entry.title : nil
+        }
+    }
+
+    let facts: Facts
+
+    /// 1行目の高さ（「!」の丸の 20）
+    nonisolated static let markSide: CGFloat = 20
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: JPSpace.xxs) {
+                Image(systemName: facts.symbol)
+                if facts.isAuto {
+                    Text(L("自動保存", "Auto"))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+                Spacer(minLength: 0)
+                if facts.hasMissing {
+                    // 読めない写真がある（危険の色の丸に白の「!」・形でも伝える）
+                    Text("!")
+                        .font(JPFont.caption.weight(.bold))
+                        .foregroundStyle(Color.white)
+                        .frame(width: Self.markSide, height: Self.markSide)
+                        .background(WebTheme.danger, in: Circle())
+                }
+                if let count = facts.photoCount {
+                    HStack(spacing: 3) {
+                        Image(systemName: "square.on.square")
+                        Text("\(count)")
+                    }
+                    .fixedSize()
+                }
+            }
+            .font(JPFont.number(JPTypeScale.caption, weight: .regular, relativeTo: .caption))
+            .foregroundStyle(WebTheme.text2)
+            .frame(minHeight: Self.markSide)
+            if let days = facts.daysLeft {
+                Text(days)
+                    .font(JPFont.caption.weight(.semibold))
+                    .foregroundStyle(WebTheme.accent)
+                    .lineLimit(1)
+            }
+            if let title = facts.storyTitle {
+                Text(title)
+                    .font(JPFont.rowTitle)
+                    .foregroundStyle(WebTheme.text)
+                    .multilineTextAlignment(.leading)
+                    .lineLimit(2)
+            }
+        }
+        .padding(.horizontal, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -872,8 +906,6 @@ struct DraftPreviewCard: View {
 /// 縮図（下書きの写しの JPEG を小さくして読む・読めるまで骨格の色・読めなければ割れた写真の印）
 struct DraftCover: View {
     let url: URL?
-    /// 読めないときに割れた写真の印を出すか（マイページの枠の地に敷くときは出さない——札の字と重なる・#408）
-    var showsFailure = true
     @State private var image: UIImage?
     @State private var failed = false
 
@@ -884,7 +916,7 @@ struct DraftCover: View {
                 Image(uiImage: image)
                     .resizable()
                     .aspectRatio(contentMode: .fill)
-            } else if showsFailure && (url == nil || failed) {
+            } else if url == nil || failed {
                 Image(systemName: "photo.badge.exclamationmark")
                     .font(.system(size: 22, weight: .light))
                     .foregroundStyle(WebTheme.text3)

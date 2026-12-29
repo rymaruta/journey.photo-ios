@@ -81,7 +81,7 @@ final class ScreenshotTests: JPUITestCase {
     /// 2026-10-18: 札の下端の「行きたい」（`home.spotShelf.wish`）まで画面に入れて撮る
     /// （ボタンの位置・余白を写真で確かめる）。ボタンが無い版では札だけを待つ
     ///
-    /// #417（2026-10-30）: 段は写真の大1→2→2 の後ろへ移った。送る回数の上限を増やした。
+    /// #417（2026-10-30）: 段は写真のはじめの3段の後ろへ移った。送る回数の上限を増やした。
     /// 札 #595（2026-11-13）: ホームは切り替えの無い1本の並び。下へ送った所でも**切り替えの札が出ない**ことと、
     /// 写真が続いていることを確かめる（前は「切り替えが見出しの下に留まる」を確かめていた）
     private func shootSpotShelf(_ app: XCUIApplication) {
@@ -255,7 +255,7 @@ final class ScreenshotTests: JPUITestCase {
     }
 
     /// **撮影スポットの頁の上（行動の札・2026-10-11）**。前提: 頁が開いて「行きたい」が出ている。
-    /// 揃ったら、札の行に「旅行プランに入れる」「経路」、その下に「地図で見る」があり、シェアは右上の1つだけ（違えば落とす）。
+    /// 揃ったら、「行きたい」の右に「旅行プランに入れる」、その下に「経路」「地図で見る」「下見」があり、シェアは右上の1つだけ（違えば落とす）。
     /// 「地図で見る」を押して**アプリの中の地図**が出ることも見て撮り、頁へ戻す。
     /// 一覧の行（`map.spotRow`）から開くスポットは地図のピン＝座標があるので、2つの札は必ず出る
     private func shootSpotTop(_ app: XCUIApplication) {
@@ -265,8 +265,11 @@ final class ScreenshotTests: JPUITestCase {
         let toMap = app.buttons["spot.official.map"].firstMatch
         XCTAssertTrue(toMap.exists, "スポットの頁に「地図で見る」が無い")
         XCTAssertTrue(app.buttons["spot.official.directions"].firstMatch.exists, "スポットの頁に「経路」が無い")
-        // 2026-11-10（札 #521）: 「旅行プランに入れる」が札の行にある（地図で見るは札の行の下の1行）
-        XCTAssertTrue(app.buttons["spot.official.trip"].firstMatch.exists, "スポットの頁に「旅行プランに入れる」が無い")
+        let trip = app.buttons["spot.official.trip"].firstMatch
+        XCTAssertTrue(trip.exists, "スポットの頁に「旅行プランに入れる」が無い")
+        // 主ボタンと副のボタンは同じ段、小さい札はその下の段（標準の字の大きさ）
+        XCTAssertEqual(wish.frame.midY, trip.frame.midY, accuracy: 1, "「行きたい」と「旅行プランに入れる」が同じ段にない")
+        XCTAssertGreaterThanOrEqual(toMap.frame.minY, wish.frame.maxY, "「地図で見る」が主ボタンの下の段にない")
         let shares = app.buttons.matching(NSPredicate(format: "label == %@", "共有"))
         XCTAssertEqual(shares.count, 1, "スポットの頁に共有が2つある")
         shootSpotLook(app)
@@ -1710,7 +1713,7 @@ final class ScreenshotTests: JPUITestCase {
             Thread.sleep(forTimeInterval: 1)
         }
         XCTAssertTrue(datePicker.exists || dateSet.exists, "撮影日が日付ピッカーでない")
-        // 撮影地は撮影日より下。一覧は画面の外の行を作らないので、見えるまで送ってから確かめる（run 407）
+        // 撮影地は題より上（投稿の画面と同じ並び・2026-12-28）。送ったあとでも、欄の名前は画面の木に残る
         let placeLabel = app.descendants(matching: .any).matching(identifier: "editPhoto.placeLabel").firstMatch
         for _ in 0..<3 where !placeLabel.exists {
             app.swipeUp()
@@ -3407,6 +3410,9 @@ final class ScreenshotTests: JPUITestCase {
         // run 389 は 4 秒で撮り、上の写真がまだ黒かった
         Thread.sleep(forTimeInterval: 10)
         shoot(app, "81-Pro の案内")
+        // 値段と主ボタンは画面の下に固定してあり、送らなくても押せる
+        XCTAssertTrue(app.buttons["paywall.purchase"].firstMatch.isHittable, "開いた瞬間に「Pro をはじめる」が押せない")
+        XCTAssertTrue(app.buttons["paywall.plan.yearly"].firstMatch.isHittable, "開いた瞬間に値段が見えない")
         // **送れたときだけ下を撮る**（1画面に収まる端末では 81 と同じ絵になる・「15-マイページ（下）」と同じ決まり）
         let restore = app.buttons["paywall.restore"].firstMatch
         let before = restore.exists ? restore.frame.origin.y : nil
@@ -3958,7 +3964,7 @@ final class ScreenshotTests: JPUITestCase {
     ///
     /// 1. 電波なし（`-JPPreviewOffline YES`・Debug のみ。**通信は止めない**ので、読めた写真を「前に見た写真」として
     ///    出した形）: ホームの上の帯・探すの上の帯・地図の上のガラスの帯
-    /// 2. タグ・色・機材の写真の格子（TagPhotos v2: 3 列・すき間 2・正方形・先頭 300）——探すの機材の札から開く
+    /// 2. タグ・色・機材の写真の一覧（写真を切らない組み・すき間 2・端から端まで）——探すの機材の札から開く
     ///
     /// 帯の有無は道しるべ（`home.offline.band`・`search.offline.retry`・`map.stateBand`）で数え、ログに出す。
     /// **別の試験にしてある**（一巡の絵に電波なしを混ぜない）。出なければ撮らない（この試験の決まり）
@@ -5588,7 +5594,7 @@ final class ScreenshotTests: JPUITestCase {
         note.name = "66-撮影スポットを払う（札の出典の寸法）"
         note.lifetime = .keepAlways
         add(note)
-        // 2026-11-14 判断（`TopCardCredit`）: 札の背（116）と1行のまま、出典の頭（「写真: 作者」の頭）を必ず見せる。
+        // 2026-11-14 判断（`TopCardCredit`）: 札の背（96）と1行のまま、出典の頭（「写真: 作者」の頭）を必ず見せる。
         // 直す前（Mac run 1274）は「福岡県　久留米市　写…rio / CC BY-SA 4.0」（幅 222.0 に 307.0 要る字を真ん中で切った）
         guard probe.exists else { return XCTFail("札の寸法の要素（home.topCard.probe）が無い") }
         let parts = value.components(separatedBy: " | ")
@@ -5603,7 +5609,7 @@ final class ScreenshotTests: JPUITestCase {
                        "出典を1本の字（真ん中で切る小さい行）で出している: \(value)")
         for card in parts where card.hasPrefix("card ") {
             let height = card.components(separatedBy: "height=").last.flatMap { Double($0) } ?? 0
-            XCTAssertEqual(height, 116, accuracy: 0.5, "札の背が 116 から変わった: \(card)")
+            XCTAssertEqual(height, 96, accuracy: 0.5, "札の背が 96 から変わった: \(card)")
         }
     }
 
@@ -6260,20 +6266,23 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertTrue(join.waitForExistence(timeout: 10), "「自分の写真を入れる」が出ない")
         let photos = app.descendants(matching: .any).matching(identifier: "tripBook.photo")
         XCTAssertTrue(photos.firstMatch.waitForExistence(timeout: 10), "あおの写真が並ばない")
-        XCTAssertEqual(photos.count, 2, "入れる前は、あおの2枚だけ")
+        // 写真は撮った人ごとに分かれ、下の方は送るまで並ばないことがあるので、枚数ではなく撮った人で見る
+        let mine = photos.matching(NSPredicate(format: "label CONTAINS %@", "わたし")).firstMatch
+        XCTAssertFalse(mine.exists, "入れる前なのに自分の写真が並んでいる")
         Thread.sleep(forTimeInterval: 1)
         shoot(app, "66g-旅行プラン（みんなの一冊・入れる前）")
         guard join.exists else { return }
         join.tap()
         let leave = app.buttons["tripBook.leave"].firstMatch
         XCTAssertTrue(leave.waitForExistence(timeout: 10), "入れたあとに「入れるのをやめる」が出ない")
-        XCTAssertEqual(photos.count, 4, "入れたあとは自分の2枚も並ぶ")
+        XCTAssertTrue(mine.waitForExistence(timeout: 5), "入れたあとに自分の写真が並ばない。出ている写真の名前: "
+                      + photos.allElementsBoundByIndex.map(\.label).joined(separator: " / "))
         Thread.sleep(forTimeInterval: 1)
         shoot(app, "66h-旅行プラン（みんなの一冊・入れたあと）")
         guard leave.exists else { return }
         leave.tap()
         XCTAssertTrue(app.buttons["tripBook.join"].firstMatch.waitForExistence(timeout: 10), "やめたあとに「入れる」へ戻らない")
-        XCTAssertEqual(photos.count, 2, "やめたあとは、あおの2枚だけ")
+        XCTAssertFalse(mine.exists, "やめたあとも自分の写真が残っている")
     }
 
     /// 旅行プランの会話の1通を通報する（2026-11-14・札 #597・審査ガイドライン 1.2）。見本（`-JPTripShareFixture`）の
@@ -8681,7 +8690,7 @@ final class ScreenshotTests: JPUITestCase {
         shootPinPhotos(app)
     }
 
-    /// 写真のピンの札の「写真を見る」から開く一覧（札 #1099）。近くの写真と同じ格子で、系統の一覧に戻っていないこと。
+    /// 写真のピンの札の「写真を見る」から開く一覧（札 #1099）。ほかの一覧と同じ組み（写真を切らずに大きく）。
     /// 本数は本番のデータと位置で変わるので、押せる写真のピンが無い回は撮らずに抜ける
     private func shootPinPhotos(_ app: XCUIApplication) {
         let pin = app.descendants(matching: .any).matching(identifier: "map.photoPin").firstMatch
@@ -8694,7 +8703,7 @@ final class ScreenshotTests: JPUITestCase {
         guard close.waitForExistence(timeout: 10) else { return XCTFail("写真のピンの一覧の「閉じる」が無い") }
         waitUntilStill(close)
         pollUntil(what: "ピンの一覧の絵") { app.activityIndicators.count == 0 }
-        shoot(app, "13i2-写真のピンの一覧（格子）")
+        shoot(app, "13i2-写真のピンの一覧（切らずに大きく）")
         XCTAssertGreaterThanOrEqual(close.frame.height, 44, "「閉じる」が 44pt 未満")
         close.tap()
     }
@@ -11538,6 +11547,8 @@ final class ScreenshotTests: JPUITestCase {
         guard let follow = (0..<follows.count).map({ follows.element(boundBy: $0) }).first(where: { $0.isHittable }) else {
             return XCTFail("「フォローする」が押せない")
         }
+        // 幅いっぱいの主ボタン（左右 16）
+        XCTAssertEqual(follow.frame.width, app.frame.width - 32, accuracy: 2, "「フォローする」が幅いっぱいでない")
         follow.tap()
         let retry = app.buttons["userProfile.actionFailed.retry"].firstMatch
         guard retry.waitForExistence(timeout: 15) else { return XCTFail("フォローできなかった帯が出ない") }
@@ -13627,6 +13638,7 @@ final class ScreenshotTests: JPUITestCase {
         guard hasButton, message.isHittable else { return }
         // 送ったあとの位置が端数だと、44 が 43.99999999999994 と返る（2026-12-24 run 51525156278）
         XCTAssertGreaterThanOrEqual(message.frame.height, 44 - 0.01, "「メッセージ」の当たりが 44pt 未満")
+        XCTAssertEqual(message.frame.width, (app.frame.width - 32 - 8) / 2, accuracy: 2, "「メッセージ」が半分の幅でない")
         message.tap()
         let conversation = app.descendants(matching: .any)["dm.conversation"].firstMatch
         guard conversation.waitForExistence(timeout: 15) else { return }

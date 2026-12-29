@@ -8,8 +8,10 @@ import SwiftUI
 /// 手持ちの上限）から開いたときは、トランクの利点をいちばん上に出す。押した物の答えが最初に見えるように。
 /// 並びを変えるだけで、文言・見た目・ほかの利点は同じ（案内を長くしない）。
 ///
-/// 板のとおり: 上に撮影地の写真（朝焼け）と黒への溶け、眉ラベル・明朝の見出し、利点（2026-10-18 から5つ・`ProBenefit`）、
-/// 1年ごと（選んである・「2か月ぶんお得」）と月ごとの札、白い主ボタン（写真のある画面）、注記。
+/// 板のとおり: 上に撮影地の写真（朝焼け）、その下の黒い地に眉ラベルと明朝の見出し、利点（`ProBenefit`）、注記。
+/// 1年ごと（選んである・「2か月ぶんお得」）と月ごとの札、白い主ボタン（写真のある画面）は**画面の下に固定する**
+/// （2026-12-28・狭い iPhone でも値段と主ボタンが開いた瞬間から見える）。大きな文字の設定と、高さの足りない画面では
+/// 固定せずに中身と一緒に流す（`ProPaywallStyle.pinsDock`）。
 ///
 /// **板と変えたところ（報告済み）**
 /// - 主ボタンの文言: 板は「7日間 無料で試す」だが、**無料の試用は出さない**（owner の決定）ので「Pro をはじめる」
@@ -18,8 +20,8 @@ import SwiftUI
 ///   「プライバシーポリシー」「購入を復元」を足した
 /// - 値段は App Store の字（`Product.displayPrice`）。読めないときだけ板の値段
 ///
-/// **v2（2026-10-14・板 Paywall）**: 写真 300・溶け 160・本文は写真へ 40 だけ食い込む。眉ラベルは真鍮
-/// （溶けの下端＝ほぼ黒の上）。利点は箱を外して真鍮の線の絵 20 だけ、題 15 semibold・説明 13 の text-2。
+/// 写真は高さ 200 で、字を重ねない。眉ラベルは黒い地の上なので真鍮（2026-12-28 の板）。
+/// 利点は箱を外して真鍮の線の絵 20 だけ、題 15 semibold・説明 13 の text-2。
 /// プランの札は左寄せの縁 1（白 14%）、選んだ札は真鍮 2 の縁と真鍮のごく暗い地、値段は SF の等幅数字 20。
 /// 主ボタンは白（写真のある画面・`JPPillStyle.main(onPhoto: true)`）。閉じるはガラスの丸
 struct PaywallView: View {
@@ -30,6 +32,7 @@ struct PaywallView: View {
     @ToastSender private var toasts
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     /// どこから開いたか（利点の並びだけを変える・2026-10-18）
     var origin: PaywallOrigin = .general
@@ -48,16 +51,20 @@ struct PaywallView: View {
 
     var body: some View {
         GeometryReader { geo in
+            let pinned = ProPaywallStyle.pinsDock(accessibilitySize: typeSize.isAccessibilitySize, height: geo.size.height)
             ZStack(alignment: .topTrailing) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         hero(width: geo.size.width)
-                        content
-                            .padding(.horizontal, JPSpace.l)
-                            // 板 v2: 写真の下から 40pt 上に食い込む（写真 300・本文は 260 から）
-                            .padding(.top, -ProPaywallStyle.contentOverlap)
+                        content(showsPurchase: !pinned)
+                            .padding(.horizontal, JPSpace.gutter)
+                            .padding(.top, JPSpace.s)
+                            // 最後のリンクが、下の段の上の溶けに掛からない
                             .padding(.bottom, JPSpace.section)
                     }
+                }
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if pinned { dock }
                 }
                 .ignoresSafeArea(edges: .top)
                 // 板 v2: 右 12・上 54（時刻の帯のすぐ下）
@@ -82,18 +89,15 @@ struct PaywallView: View {
 
     // MARK: - 写真
 
-    /// 板 v2: 画面の上端から高さ 300 の写真（無ければ #34404d）と、下 160pt の黒への溶け。
-    /// 時刻の帯の裏まで写真を敷く
+    /// 画面の上端から高さ 200 の写真（無ければ #34404d）。時刻の帯の裏まで敷く。字は重ねない
     private func hero(width: Double) -> some View {
-        ZStack(alignment: .bottom) {
+        ZStack {
             ProPaywallStyle.heroPlaceholder
             if let heroURL {
                 RemoteImage(url: heroURL, contentMode: .fill, placeholderSymbol: "sunrise")
                     .frame(width: width, height: ProPaywallStyle.heroHeight)
                     .clipped()
             }
-            LinearGradient(colors: [Color.black, Color.black.opacity(0)], startPoint: .bottom, endPoint: .top)
-                .frame(height: ProPaywallStyle.heroFade)
         }
         .frame(width: width, height: ProPaywallStyle.heroHeight)
         .clipped()
@@ -109,14 +113,13 @@ struct PaywallView: View {
 
     // MARK: - 本文
 
-    private var content: some View {
+    /// - Parameter showsPurchase: 値段と主ボタンを中身と一緒に流すか（下に固定しないとき）
+    private func content(showsPurchase: Bool) -> some View {
         VStack(alignment: .leading, spacing: JPSpace.m) {
             VStack(alignment: .leading, spacing: JPSpace.xs) {
-                // 2026-10-14 判断: 板は真鍮だが、眉は写真が黒へ溶ける帯の上に乗る（純粋な黒地ではない）。
-                // 「真鍮は黒地の上だけ」（CLAUDE.md）に従い、写真の上の眉と同じ白 88% にする
                 Text("JOURNEY PHOTO PRO")
                     .jpEyebrow()
-                    .foregroundStyle(Color.white.opacity(0.88))
+                    .foregroundStyle(WebTheme.accent)
                 Text(L("行ったその日に、\nいちばんの一枚を。", "The best shot,\non the day you go."))
                     .font(JPFont.display(ProPaywallStyle.titleSize, relativeTo: .title))
                     .lineSpacing(ProPaywallStyle.titleSize * 0.35 - 6)
@@ -129,17 +132,59 @@ struct PaywallView: View {
                     benefitRow(benefit)
                 }
             }
-            plans
-            purchaseButton
-            if let message {
-                Text(message)
-                    .font(.footnote)
-                    .foregroundStyle(messageIsError ? WebTheme.danger : WebTheme.muted)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity)
-            }
+            if showsPurchase { purchaseArea }
             footnote
         }
+    }
+
+    // MARK: - 値段と主ボタン
+
+    /// プランの札、知らせの1行、主ボタン、自動更新の短い1行。知らせは**主ボタンのすぐ上**（板 PaywallBuying。押した所で結果が読める）
+    private var purchaseArea: some View {
+        VStack(spacing: JPSpace.s) {
+            plans
+            if let message { messageLine(message) }
+            purchaseButton
+            Text(ProPaywallText.renewSummary)
+                .font(JPFont.caption)
+                .foregroundStyle(WebTheme.text3)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity)
+                .accessibilityIdentifier("paywall.renewSummary")
+        }
+    }
+
+    /// 画面の下に固定する段。黒い地で、上の端だけ中身へ溶かす（溶けは飾りなので、下の中身を押せる）
+    private var dock: some View {
+        purchaseArea
+            .padding(.horizontal, JPSpace.gutter)
+            .padding(.top, JPSpace.xs)
+            .padding(.bottom, JPSpace.xs)
+            .frame(maxWidth: .infinity)
+            .background(Color.black, ignoresSafeAreaEdges: .bottom)
+            .overlay(alignment: .top) {
+                LinearGradient(colors: [Color.black.opacity(0), Color.black], startPoint: .top, endPoint: .bottom)
+                    .frame(height: ProPaywallStyle.dockFade)
+                    .offset(y: -ProPaywallStyle.dockFade)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+    }
+
+    /// 承認待ちと失敗の1行。色だけで伝えず、印を付ける
+    private func messageLine(_ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: JPSpace.xs) {
+            Image(systemName: messageIsError ? "exclamationmark.circle" : "info.circle")
+                .accessibilityHidden(true)
+            Text(text)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.footnote)
+        .foregroundStyle(messageIsError ? WebTheme.danger : WebTheme.muted)
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("paywall.message")
     }
 
     private func benefitRow(_ benefit: ProBenefit) -> some View {
@@ -165,14 +210,23 @@ struct PaywallView: View {
 
     // MARK: - プラン
 
+    /// 横に2つ。大きな文字の設定では縦に積む（値段が「…」で切れない）
     private var plans: some View {
-        HStack(spacing: JPSpace.xs) {
-            ForEach(ProPlan.allCases) { option in
-                planCard(option)
+        Group {
+            if typeSize.isAccessibilitySize {
+                VStack(spacing: JPSpace.m) { planCards }
+            } else {
+                HStack(spacing: JPSpace.xs) { planCards }
             }
         }
         // 札の上にはみ出す「2か月ぶんお得」の分
         .padding(.top, 10)
+    }
+
+    private var planCards: some View {
+        ForEach(ProPlan.allCases) { option in
+            planCard(option)
+        }
     }
 
     private func planCard(_ option: ProPlan) -> some View {
@@ -225,10 +279,9 @@ struct PaywallView: View {
 
     private var purchaseButton: some View {
         Button { Task { await purchase() } } label: {
-            ZStack {
-                Text(L("Pro をはじめる", "Start Pro"))
-                    .opacity(store.isPurchasing ? 0 : 1)
+            HStack(spacing: JPSpace.xs) {
                 if store.isPurchasing { ProgressView().tint(WebTheme.accentText) }
+                Text(store.isPurchasing ? L("購入しています", "Purchasing") : L("Pro をはじめる", "Start Pro"))
             }
             // 写真のある画面の主ボタンは白（CLAUDE.md・v2 の板も白）。高さ・字は土台の主ボタン
             .jpPillButton(ProPaywallStyle.purchaseStyle)
@@ -311,15 +364,22 @@ struct PaywallView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.top, JPSpace.xs)
                 .accessibilityIdentifier("paywall.autoRenew")
-            HStack(spacing: JPSpace.m) {
-                footLink(L("利用規約", "Terms of Use")) { openURL(LegalConsent.termsURL) }
-                footLink(L("プライバシーポリシー", "Privacy Policy")) { openURL(LegalConsent.privacyURL) }
-                footLink(L("購入を復元", "Restore")) { Task { await restore() } }
-                    .disabled(busy)
-                    .accessibilityIdentifier("paywall.restore")
+            // 1行に入らない字の大きさでは縦に積む
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: JPSpace.m) { footLinks }
+                VStack(spacing: 0) { footLinks }
             }
             .frame(maxWidth: .infinity)
         }
+    }
+
+    @ViewBuilder
+    private var footLinks: some View {
+        footLink(L("利用規約", "Terms of Use")) { openURL(LegalConsent.termsURL) }
+        footLink(L("プライバシーポリシー", "Privacy Policy")) { openURL(LegalConsent.privacyURL) }
+        footLink(L("購入を復元", "Restore")) { Task { await restore() } }
+            .disabled(busy)
+            .accessibilityIdentifier("paywall.restore")
     }
 
     /// 黒地の上のリンクは真鍮・下線（板の `a`）
@@ -468,13 +528,20 @@ enum PaywallOrigin: Equatable {
 
 /// 案内の見た目の決まり（v2 の板 Paywall の値・2026-10-14）
 enum ProPaywallStyle {
-    /// 写真の高さ（v2: 300・v1 は 330）と、下の黒への溶け（v2: 160・v1 は 170）
-    static let heroHeight: Double = 300
-    static let heroFade: Double = 160
-    /// 本文が写真へ食い込む量（v2: 40・v1 は 94）。眉ラベルは溶けの下端のこの幅の中に乗る
-    static let contentOverlap: Double = 40
-    /// 見出し（明朝 28・板の値。2行の見出しで、段の 26 と 32 の間を板のまま使う）
-    static let titleSize: Double = 28
+    /// 写真の高さ。字は写真の下の黒い地に置く（2026-12-28 の板。前は 300 で、見出しが写真の下の端に掛かっていた）
+    static let heroHeight: Double = 200
+    /// 見出し（明朝 32）
+    static let titleSize: Double = JPTypeScale.display
+    /// 下に固定した段の、上の溶けの高さ
+    static let dockFade: Double = 24
+    /// 値段と主ボタンを固定してよい画面の高さの下限（安全な範囲。iPhone SE の縦が 647）
+    static let dockMinHeight: Double = 560
+
+    /// 値段と主ボタンを画面の下に固定するか。大きな文字の設定と、高さの足りない画面では、固定した段が
+    /// 利点と自動更新の文を隠してしまうので、中身と一緒に流す
+    static func pinsDock(accessibilitySize: Bool, height: Double) -> Bool {
+        !accessibilitySize && height >= dockMinHeight
+    }
     /// 利点の線の絵の大きさ（v2: 箱なしの 20）
     static let benefitIconSide: Double = 20
     /// 利点の説明（13pt）の長さの上限（2026-10-18 判断）。全角 1・空白 0.3・ほかの半角 0.6 で数える（`benefitBodyUnits`）。
@@ -495,14 +562,6 @@ enum ProPaywallStyle {
     /// 選んだプランの札の地（v2: #14110B・真鍮のごく暗い地）
     static let selectedPlanFillHex: UInt32 = 0x14110B
     static let selectedPlanFill = ProMarkColors.color(selectedPlanFillHex)
-
-    /// 眉ラベルの下に来うるいちばん明るい地: 白い写真に、溶けの下端 40pt の黒（75% 以上）を重ねた値。
-    /// 眉ラベルは白 88%（真鍮は黒地の上だけ）。この地の上でも白が読めることをテストで見張る
-    static var eyebrowFloorHex: UInt32 {
-        let white = contentOverlap / heroFade
-        let level = UInt32((white * 255).rounded())
-        return (level << 16) | (level << 8) | level
-    }
 
     /// 上の写真に使う1枚: 朝（5〜9時）に撮った公開写真。横長を先に、無ければ朝の写真のどれか。
     /// **朝の写真が1枚も無ければ、時間帯を問わず**同じ順で選ぶ（撮影時刻の無い写真が多く、

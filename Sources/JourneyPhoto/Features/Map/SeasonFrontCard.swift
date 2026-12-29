@@ -11,18 +11,19 @@ import SwiftUI
 
 // MARK: - 入口の丸
 
-/// 検索欄の右の「見頃」の丸。出している間は白の地に墨の印（選んでいる印は色だけにしない・読み上げでも言う）
+/// 検索欄の右の「見頃」の丸。出している間は、透けない暗い地に真鍮の塗りの葉と縁（色だけにしない・読み上げでも言う）
 struct SeasonFrontButton: View {
     let isOn: Bool
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: "leaf")
+            Image(systemName: isOn ? "leaf.fill" : "leaf")
                 .font(.system(size: WebTheme.toolbarIconSize, weight: isOn ? .semibold : .regular))
-                .foregroundStyle(isOn ? WebTheme.accentText : WebTheme.foreground)
+                .foregroundStyle(isOn ? WebTheme.accent : WebTheme.foreground)
                 .frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)
-                .background(isOn ? AnyShapeStyle(WebTheme.accentBackground) : AnyShapeStyle(Color.clear), in: Circle())
+                // 丸い枠は縦横が同じなので、カプセルの面がそのまま円になる
+                .jpChosenFace(isOn)
                 .jpGlass(in: Circle(), border: isOn ? 0 : 0.10)
                 .contentShape(Circle())
         }
@@ -229,14 +230,12 @@ struct SeasonFrontCard: View {
         Button {
             kind = value
         } label: {
-            Text(value.label)
-                .font(.footnote.weight(selected ? .semibold : .regular))
-                .foregroundStyle(selected ? WebTheme.accentText : WebTheme.text)
+            FormChipLabel(title: value.label, chosen: selected)
+                .font(.footnote)
+                .foregroundStyle(selected ? WebTheme.accent : WebTheme.text)
                 .padding(.horizontal, 12)
                 .frame(minHeight: 30)
-                .background(selected ? AnyShapeStyle(WebTheme.accentBackground) : AnyShapeStyle(Color.clear),
-                            in: Capsule())
-                .overlay(Capsule().stroke(Color.white.opacity(selected ? 0 : 0.18), lineWidth: 1))
+                .jpChosenFace(selected, restBorder: Color.white.opacity(0.18))
                 .padding(.vertical, (WebTheme.minTapTarget - 30) / 2)
                 .contentShape(Rectangle())
         }

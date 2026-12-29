@@ -923,7 +923,7 @@ enum PreviewBackend {
     ///
     /// 2026-11-26 判断（run 1859）: 前は既定（60秒）のままで、見本のストーリーの一覧（`GET /stories`）が
     /// 公開の新着を読み終えるまで答えなかった。staging の口が遅い回は、アプリの待ち（`APIClient.requestTimeout`
-    /// 20秒）が切れるまでホームのストーリーの行が出ず（`StoriesRow.showsRings` は読み終えるまで出さない）、
+    /// 20秒）が切れるまでホームのストーリーの行が読み込み中のままで（`StoriesRow.lead`）、
     /// UI テストが自分の輪を 20 秒待って落ちた。見本の答えは本物の公開の口が遅くても早く返す（読めなければ空の一覧）
     static let publicReadTimeout: TimeInterval = 6
 

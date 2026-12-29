@@ -16,9 +16,9 @@ enum GoogleButtonColors {
 /// **行き止まりを作らない。** 確認コードが届かない／パスワードを忘れた、の
 /// 出口が無いと、その人はアカウントを作り直すしかなくなる。
 ///
-/// **v2（2026-10-14・板 SignIn）**: 写真のタイルを4列×3段で斜め（-4°）に敷き、上で黒へ溶かす。
-/// ワードマークの下の一文は明朝 18 の text-2。主ボタンは**白**（写真のある画面・CLAUDE.md の owner の好み。
-/// v2 の板は真鍮の案）、「新規登録」は線のボタン
+/// **形（板 SignIn・2026-12-29）**: 上に写真のタイル（4列×3段・-4°）、**ロゴと一言は写真の下の黒い地**（写真に字を重ねない）、
+/// その下に欄とボタン。主ボタンは白（写真のある画面・CLAUDE.md の owner の好み）で、
+/// Apple のボタンも白（Apple の決まり・`appleButton`）
 struct SignInView: View {
 
     var reason: String?
@@ -61,8 +61,8 @@ struct SignInView: View {
     private let externalMemory = ExternalSignInMemory()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
-    /// この画面が見せられる高さ（キーボードの出ていないとき）と、下の欄の段（Apple と Google から下の切り替えの一行まで）の高さ。
-    /// **画面の下から積み、上の写真とロゴは残った高さに合わせて縮む**——送らずに全部が1画面に収まり、ボタンや失敗の文が
+    /// この画面が見せられる高さ（キーボードの出ていないとき）と、写真の下の段（ロゴから下の切り替えの一行まで）の高さ。
+    /// **画面の下から積み、上の写真は残った高さに合わせて縮む**——送らずに全部が1画面に収まり、ボタンや失敗の文が
     /// 出ても欄は動かない（`SignInLayout`・2026-11-23 owner「新規会員登録やログイン画面でスクロールしないといけないのが嫌だ」、
     /// 模型 NL2x の案）
     @State private var viewportHeight: CGFloat = 0
@@ -243,19 +243,16 @@ struct SignInView: View {
 
     /// ログイン・新規登録・再設定のメールアドレス（写真のタイルとロゴの画面）
     private var formScreen: some View {
-        // 板 41 と模型 NL2x の案（2026-11-23）: 上に写真のタイルとロゴ（残った高さに合わせて縮む）、下から積んだ欄の段
+        // 上に写真のタイル（残った高さに合わせて縮む）、その下の黒い地にロゴと欄（板 SignIn・2026-12-29）
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     tileHeader
                         .viewTypeBoundary()
-                        .overlay(alignment: .bottomLeading) {
-                            brand
-                                .viewTypeBoundary()
-                                .padding(.horizontal, JPSpace.xl)
-                                .padding(.bottom, SignInLayout.headBottom)
-                        }
                     VStack(alignment: .leading, spacing: metrics.gap) {
+                        brand
+                            .viewTypeBoundary()
+                            .padding(.bottom, SignInLayout.brandBottom - metrics.gap)
                         if let shownReason {
                             Text(shownReason).font(.callout).foregroundStyle(WebTheme.muted2)
                                 .lineLimit(density == .regular ? nil : 2)
@@ -276,7 +273,7 @@ struct SignInView: View {
                     }
                     .padding(.horizontal, JPSpace.xl)
                     .padding(.bottom, SignInLayout.bottomMargin)
-                    // 下の段の高さ（上の写真とロゴの高さ＝見せられる高さ − これ）
+                    // 下の段の高さ（上の写真の高さ＝見せられる高さ − これ）
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { formHeight = $0 }
                 }
                 .viewTypeBoundary()
@@ -307,14 +304,14 @@ struct SignInView: View {
 
     // MARK: - 上の写真とロゴ
 
-    /// 4×3 の写真（板 v2: 1枚 120・隙間 3 を -4° 傾けて左右に 20 はみ出させ、上へ 30 ずらす。
-    /// 高さ 380 の中で 上 20% → 40% で 40% → 92% で黒 と溶かす）。飾りなので読み上げない
+    /// 4×3 の写真（板: 1枚 120・隙間 3 を -4° 傾けて左右に 20 はみ出させ、上へ 30 ずらす。下の端は黒へ溶かす）。
+    /// 上に字は置かない。飾りなので読み上げない
     private var tileHeader: some View {
         let columns = Array(repeating: GridItem(.flexible(), spacing: SignInLayout.tileGap),
                             count: SignInLayout.tileColumns)
         return Color.clear
-            // 見せられる高さから下の段を引いた残り（ロゴが入る高さより低くはしない）
-            .frame(height: SignInLayout.headHeight(viewport: viewportHeight, form: formHeight, density: density))
+            // 見せられる高さから下の段を引いた残り
+            .frame(height: SignInLayout.photoHeight(viewport: viewportHeight, below: formHeight))
             .overlay(alignment: .top) {
                 LazyVGrid(columns: columns, spacing: SignInLayout.tileGap) {
                     ForEach(0..<SignInLayout.tileCount, id: \.self) { index in
@@ -353,10 +350,11 @@ struct SignInView: View {
     }
 
     /// 大きいロゴと一文（板: マーク＋serif。一文は 2026-10-16 にアプリの一言 `Labels.Brand.tagline` にそろえた）。
-    /// 板 v2: 一文は明朝 18（段の下限）の text-2。溶けの下の方（黒 70% 以上）に乗るので灰は透過の `muted2`
+    /// 写真の下の黒い地に置く（2026-12-29・写真に字を重ねない）。一文は明朝 18（段の下限）
     ///
     /// **どの画面の大きさでも見出しと一文を出す**（2026-11-25 owner「タイトルとかも小さいし、サブタイトルも消えるの嫌だ」）。
-    /// 見出しの大きさは形で 40・32・28（`SignInLayout.Metrics.brand`）。前は小さい画面で一文を消し、見出しを 22 にしていた
+    /// 見出しの大きさは形で 40・32・28（`SignInLayout.Metrics.brand`）。板 SignIn は 32 だが、入る画面では owner の
+    /// 「ロゴが小さい」（2026-11-25）を取って 40 のまま
     private var brand: some View {
         VStack(alignment: .leading, spacing: SignInLayout.brandGap) {
             AppLogo(size: .points(metrics.brand))
@@ -365,11 +363,8 @@ struct SignInView: View {
                 .font(JPFont.rowTitle)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
-                // 写真が下まで見えるようにしたので、一文は写真の上＝白（灰は写真の上で読めない）
                 .foregroundStyle(WebTheme.foreground.opacity(0.9))
         }
-        // 写真の上でも読めるよう、字の周りだけ薄く沈める
-        .shadow(color: Color.black.opacity(SignInLayout.brandShadowOpacity), radius: 6, y: 1)
     }
 
     /// いまの形。見せられる高さと、出すもの（欄の数、Apple と Google、上の一文、字の大きさ）で決める
@@ -655,11 +650,12 @@ struct SignInView: View {
     /// 押す回数は Apple が2回（ボタン → Face ID）、Google が2〜3回（ボタン → アカウントを選ぶ（→ 続ける））。
     ///
     /// 🔴 **Apple の標準のボタン（`SignInWithAppleButton`）をそのまま使う**（審査指針 4.8・Apple の HIG。
-    /// 形・字・印を作り替えない）。黒地なので白の形（HIG「暗い地には白」）。**Apple がいちばん上、Google と同じ幅と高さ**
+    /// 形・字・印を作り替えない）。黒地なので白の形。**板 SignIn の「黒い地に白い線」にはしない**——Apple の決まりは、
+    /// 黒を「don't use it on black or dark backgrounds」、白を「Use this style on dark backgrounds」と言う（2026-12-28 に確認）。**Apple がいちばん上、Google と同じ幅と高さ**
     /// （小さい画面 46、ほか 50・模型 NL2x）、角はカプセル。登録の側では「Apple で登録」の字にする（押した後の流れは同じ）。
     ///
     /// 置き場所（2026-11-23 判断・模型 NL2x の案）: 欄の上。前は答えが来てから出るので、出たときにメールの欄が約 150pt
-    /// 下へずれた。いまは画面の下から積むので、出し入れで欄は動かず、上の写真とロゴの側が縮む。さらに前回の答えで最初から
+    /// 下へずれた。いまは画面の下から積むので、出し入れで欄は動かず、上の写真の側が縮む。さらに前回の答えで最初から
     /// 描く（`ExternalSignInMemory`）。いちばん詰めた形では「またはメールアドレスで」の線を消す
     private var externalSection: some View {
         VStack(alignment: .leading, spacing: metrics.externalGap) {
@@ -1735,24 +1731,19 @@ enum SignInLayout {
     static let tileTilt: Double = -4
     static let tileBleed: CGFloat = 20
     static let tileShift: CGFloat = -30
-    /// 写真の帯の高さ（板 v2: 380）と、本文がそこへ食い込む量（ワードマークは上から 250）
-    static let headerHeight: CGFloat = 380
-    static let contentOverlap: CGFloat = 130
-    /// 写真の溶け（2026-11-24 owner「写真の下の方がフェードアウトしていて少し悲しい」）。
-    /// 板 v2 は 上 20% → 40% で 40% → 92% で黒 だが、ロゴの下で写真がほぼ消えていた。
-    /// 写真が下まで見えるよう、暗さを浅くし、黒になるのは帯の下端だけにする（ロゴは影で読ませる）
+    /// 写真の帯の高さ: 測れる前の値と、いちばん高いとき（タイル3段の下の端が見えない高さ）
+    static let photoInitial: CGFloat = 160
+    static let photoMax: CGFloat = 330
+    /// 写真の溶け（2026-11-24 owner「写真の下の方がフェードアウトしていて少し悲しい」）。暗さは浅くし、黒になるのは帯の下端だけ
     static let fadeStops: [(opacity: Double, location: CGFloat)] = [(0.10, 0), (0.22, 0.5), (0.62, 0.82), (1.0, 1.0)]
-    /// ロゴと一文の下に敷く影の濃さ
-    static let brandShadowOpacity: Double = 0.55
     /// ロゴと一文の間（行の高さが乗るので、前の 10 は見た目で約 26pt 空いていた）
     static let brandGap: CGFloat = 4
     /// 「パスワードを忘れた」の上下を詰める量（当たりの 44pt は残す）
     static let forgotPull: CGFloat = 8
     /// 下の段の下に残す余白（1画面の下端にかからない）
     static let bottomMargin: CGFloat = JPSpace.xs
-    /// ロゴの下の余白（上の段の中）、上の余白
-    static let headBottom: CGFloat = JPSpace.m
-    static let headTop: CGFloat = JPSpace.xs
+    /// 一文の下の余白
+    static let brandBottom: CGFloat = JPSpace.m
     /// 切り替えの一行の高さ（当たり 44）
     static let switchHeight: CGFloat = 44
     /// キーボードが出たときに見える所の下端へ送る主ボタンの名前（`ScrollViewReader`）
@@ -1764,10 +1755,10 @@ enum SignInLayout {
     /// - `regular`: 390×844 以上の寸法（Apple と Google 50、欄 50、主ボタン 52、間 12、見出し 40）
     /// - `compact`: 375×667 の寸法（46、44、48、間 10、見出し 32）
     /// - `tight`: シートの見出しや上の一文で `compact` でも入らないとき、欄の名前の行と「またはメールアドレスで」の線を消し、間 8、見出し 28
-    /// - `paired`: `tight` でも入らないとき（375×667 の新規登録に Apple と Google と上の一文が全部あるとき）、Apple と Google を横に並べる
+    /// - `paired`: `tight` では写真が細い帯になるとき（375×667）、Apple と Google を横に並べる（板 SignIn の小さい画面）
     ///
     /// **見出しと一文は、どの形でも必ず出す**（2026-11-25 owner「タイトルとかも小さいし、サブタイトルも消えるの嫌だ」。
-    /// 前は小さい画面で一文を消し、見出しを 22 にしていた）。詰めるのは上の写真のタイル（`headHeight`）と、欄の名前の行・
+    /// 前は小さい画面で一文を消し、見出しを 22 にしていた）。詰めるのは上の写真のタイル（`photoHeight`）と、欄の名前の行・
     /// 「または」の線・ボタンの並べ方。見出し・一文・ボタン・欄は削らない
     enum Density: Equatable, CaseIterable { case regular, compact, tight, paired }
 
@@ -1807,14 +1798,20 @@ enum SignInLayout {
                            forgot: CGFloat(44), error: CGFloat(36), orLine: CGFloat(18), reason: CGFloat(20))
 
     /// 見出しと一文の高さの見積もり: 見出しの行（New York Bold の行の高さ ≈ 字の 1.2 倍）＋間＋一文（明朝 18 の行 ≈ 30）。
-    /// 40 なら 82（前の見積もりと同じ）、32 なら 72、28 なら 68
+    /// 40 なら 82、32 なら 73、28 なら 68
     static func brandHeight(_ density: Density) -> CGFloat {
         (CGFloat(metrics(density).brand) * 1.2).rounded(.up) + brandGap + 30
     }
 
-    /// 上の段（写真とロゴ）の最低の高さ（見出しと一文が入る高さ）
-    static func headMin(_ density: Density) -> CGFloat {
-        headTop + brandHeight(density) + headBottom
+    /// その形を選ぶときに、写真に残したい高さ（失敗の文が出ていても。出ていなければ約 48 高い）。
+    /// 縦に積んで写真が細い帯になるくらいなら、Apple と Google を横に並べて写真を広く見せる（板 SignIn の小さい画面）
+    static func photoWanted(_ density: Density) -> CGFloat {
+        switch density {
+        case .regular: return 40
+        case .compact: return 0
+        case .tight: return 96
+        case .paired: return 0
+        }
     }
 
     /// 下の段の高さの見積もり（**失敗の文の分も先に数える**——出たときに形が替わらず、主ボタンと失敗の文が1画面に残る）
@@ -1836,26 +1833,26 @@ enum SignInLayout {
         return stacked + 2 + switchHeight + bottomMargin
     }
 
-    /// 1画面に要る高さ（上の段の最低＋下の段）
+    /// 1画面に要る高さ（ロゴと一文＋欄の段。写真は残りに入るので数えない）
     static func need(_ density: Density, signUp: Bool, externalCount: Int, hasReason: Bool) -> CGFloat {
-        headMin(density) + formNeed(density, signUp: signUp, externalCount: externalCount, hasReason: hasReason)
+        brandHeight(density) + brandBottom + formNeed(density, signUp: signUp, externalCount: externalCount, hasReason: hasReason)
     }
 
-    /// どの形で描くか。大きい順に、1画面に収まる最初の形。大きい字はいつも `tight`（字の上限も掛ける。
+    /// どの形で描くか。大きい順に、写真（`photoWanted`）ごと1画面に収まる最初の形。大きい字はいつも `tight`（字の上限も掛ける。
     /// 横に並べると字が切れるので `paired` にはしない。入らなければ送れる）。まだ測れていない（0）ときは `regular`
     static func density(viewport: CGFloat, signUp: Bool, externalCount: Int, hasReason: Bool, largeText: Bool) -> Density {
         guard viewport > 0 else { return .regular }
         if largeText { return .tight }
         return Density.allCases.first {
-            need($0, signUp: signUp, externalCount: externalCount, hasReason: hasReason) <= viewport
+            need($0, signUp: signUp, externalCount: externalCount, hasReason: hasReason) + photoWanted($0) <= viewport
         } ?? .paired
     }
 
-    /// 上の段（写真とロゴ）の高さ: 見せられる高さから下の段を引いた残り。ロゴが入る高さより低くはしない（そのときは送れる）。
-    /// まだ測れていない（0）ときは板の 380
-    static func headHeight(viewport: CGFloat, form: CGFloat, density: Density) -> CGFloat {
-        guard viewport > 0, form > 0 else { return headerHeight }
-        return max(headMin(density), viewport - form)
+    /// 上の写真の高さ: 見せられる高さから下の段（ロゴから切り替えの一行まで）を引いた残り。残りが無ければ 0
+    /// （大きな文字。写真より主ボタンを先に見せる）
+    static func photoHeight(viewport: CGFloat, below: CGFloat) -> CGFloat {
+        guard viewport > 0, below > 0 else { return photoInitial }
+        return min(photoMax, max(0, viewport - below))
     }
 }
 

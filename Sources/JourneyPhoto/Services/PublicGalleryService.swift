@@ -38,6 +38,8 @@ actor PublicGalleryService {
     /// 投稿したばかりの写真（`PostedPhotos.Ledger`・2026-10-16）。**出すところで重ねる**——一覧の控え
     /// （`cacheLifetime`）の間、新しい投稿が探す・地図・ホームのおすすめに出なかった
     nonisolated let posted: PostedPhotos.Ledger
+    /// この端末から送った写真の寸法（`PhotoSizeLedger`）。出すところで、寸法の無い行に入れる
+    nonisolated let sizes: PhotoSizeLedger
 
     /// 見せない相手と、見せない写真。
     ///
@@ -75,6 +77,7 @@ actor PublicGalleryService {
         // 投稿したばかりの写真の控えも捨てる（2026-10-16）。残すと、前の人が非公開にした・消した写真が
         // 次の人の一覧に最大60秒重なる（`PostedPhotos.Ledger`）
         posted.clear()
+        sizes.clear()
         restrictedLoader = loader
         // ログインし直した人に、前の人ぶんを見せない
         restrictedCache = nil
@@ -267,6 +270,7 @@ actor PublicGalleryService {
          snapshot: PhotoSnapshotStore = PhotoSnapshotStore(),
          edits: PhotoEditLedger = PhotoEditLedger(),
          posted: PostedPhotos.Ledger = .shared,
+         sizes: PhotoSizeLedger = .shared,
          beforeLiveRequest: (@Sendable () async -> Void)? = nil,
          beforeStaticRequest: (@Sendable () async -> Void)? = nil,
          liveRetryAfterFailure: TimeInterval = 10) {
@@ -276,6 +280,7 @@ actor PublicGalleryService {
         self.beforeStaticRequest = beforeStaticRequest
         self.edits = edits
         self.posted = posted
+        self.sizes = sizes
         self.liveURL = liveURL
         self.snapshot = snapshot
         self.beforeLiveRequest = beforeLiveRequest
@@ -541,8 +546,8 @@ actor PublicGalleryService {
             loaded: LiveLikes.list(live: liveForList(fromDevice: fromDevice), asOf: liveCountsAsOf ?? .distantPast, static: photos),
             posted: posted.photos())
         let (extra, epoch) = await restrictedPhotos(force: force)
-        if extra.isEmpty { return (visible(edits.apply(to: counted)), epoch) }
-        return (visible(edits.apply(to: RestrictedFeed.merge(publicPhotos: counted, restricted: extra))), epoch)
+        if extra.isEmpty { return (visible(edits.apply(to: sizes.apply(to: counted))), epoch) }
+        return (visible(edits.apply(to: sizes.apply(to: RestrictedFeed.merge(publicPhotos: counted, restricted: extra)))), epoch)
     }
 
     /// **ページで読んだ公開写真**（`GET /feed`・`PublicFeedService`）を、`merged` と同じ
@@ -565,7 +570,7 @@ actor PublicGalleryService {
             extra = restrictedLoader == nil ? [] : (restrictedCache ?? [])
         }
         let mixed = RestrictedFeed.mergeLoaded(publicPhotos: counted, restricted: extra, reachedEnd: reachedEnd)
-        return visible(edits.apply(to: mixed))
+        return visible(edits.apply(to: sizes.apply(to: mixed)))
     }
 
     /// いまの一覧（行といいねの数）を取り直す。**失敗しても何も投げない**

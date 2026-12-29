@@ -174,7 +174,7 @@ final class ErgonomicsFollowupTests: XCTestCase {
     func testCappedControlsShowTheLargeContentViewer() throws {
         let lcv = ".accessibilityShowsLargeContentViewer()"
         let checks: [(String, Int)] = [
-            ("Features/Stories/StoryViewerView.swift", 4),   // 名前・送りました・写真を見る・読み直す
+            ("Features/Stories/StoryViewerView.swift", 3),   // 名前・送りました・写真を見る（読み直すは `RetryButton`）
             ("Features/Upload/PhotoEditView.swift", 5),      // キャンセル・写真に保存・完了・元の写真・フィルム
             ("Features/Upload/PhotoEditPanels.swift", 3),    // 項目・切り抜きの比率・切り抜きの操作
             ("Features/Stories/StoriesRow.swift", 1),        // 輪の名前

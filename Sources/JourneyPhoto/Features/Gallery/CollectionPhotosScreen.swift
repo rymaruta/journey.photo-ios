@@ -3,8 +3,7 @@ import SwiftUI
 /// タグ・色・機材・いまの季節の写真（板 12）。どの入口から来ても同じ形。
 ///
 /// 見出しは題とその下の小さい字（「12枚 · いまの季節」）、右上にシェア。
-/// 本体は並び替えのチップ（人気／新着／撮影日）と、先頭の大きい1枚に
-/// 撮影地・@投稿者・いいねを重ねた一覧（`PhotoGrid` の `captionsLead`）。
+/// 本体は並び替えのチップ（人気／新着／撮影日）と、写真を切らずに並べた一覧（`PhotoGrid`）。
 struct CollectionPhotosScreen: View {
 
     let title: String
@@ -105,12 +104,11 @@ struct CollectionPhotosScreen: View {
                 } else if shown.isEmpty && !isLoading {
                     EmptyState(message: Labels.Gallery.empty)
                 } else if shown.isEmpty {
-                    // 2026-11-12 判断（第2章）: 読み込み中は格子と同じ形の灰（先頭 300 は格子に含めず 3 列だけ）
+                    // 2026-11-12 判断（第2章）: 読み込み中は格子の灰（写真の形はまだ分からないので 3 列の正方形）
                     JPLoadingState(kind: .photoGrid(count: 9))
                 } else {
                     let list = sorted
-                    // 2026-11-12 判断（第2章）: TagPhotos v2 の格子（3 列・すき間 2・正方形・先頭 300 を端まで）
-                    TagPhotoGrid(photos: list) { photo in
+                    PhotoGrid(photos: list, style: .flush) { photo in
                         PhotoDetailView(photo: photo, context: list)
                     }
                 }

@@ -26,7 +26,7 @@ struct HomeTopCardView: View {
     var reloadToken: Int = 0
     /// 「いまの季節のスポット」の段の中身を、写真の一覧の中（`GalleryView`）へ渡す口（#417 ④・2026-10-30）。
     /// 段の中身（索引・今日の一問・日・上の札に出ている場所）はこの画面が持っているので、決めるのはここのまま。
-    /// 描くのは「おすすめ」の写真の大1→2→2 の後ろ（`GalleryView.feedSection`）
+    /// 描くのは「おすすめ」の写真のはじめの3段の後ろ（`GalleryView.feedSection`）
     @Binding var seasonShelf: HomeSeasonShelfSlot?
     /// ホームの縦の送りで、この札が見えている上端より上へ流れ切っているか（2026-10-31 #426）。
     /// ホームの外側を `VStack` にしたので、流れ出ても `onDisappear` が来ない。main（外側が `LazyVStack`）では
@@ -158,7 +158,7 @@ struct HomeTopCardView: View {
         let _ = PerfChangeLog.note(Self.self)   // なぜ評価し直したか（UI テストのときだけ・札 #594 の下調べ）
         let _ = PerfRecorder.shared.hit("home.topCard.body")   // 評価の回数（UI テストのときだけ・札 #594）
         // 「いまの季節のスポット」の段は、2026-10-03 から札の並びの下に置いていたが、**#417 ④（2026-10-30 owner 採用）で
-        // 「おすすめ」の写真の大1→2→2 の後ろへ移した**（札の「AUTUMN SPOT」との2段続きが解け、切り替えが1画面目に上がる）。
+        // 「おすすめ」の写真のはじめの3段の後ろへ移した**（札の「AUTUMN SPOT」との2段続きが解け、切り替えが1画面目に上がる）。
         // 中身はここで決めて `seasonShelf` で渡す（札の並びは**1回だけ計算して**、札と段の両方に使う）
         let choices = self.choices
         cardsReturn(choices)
@@ -805,12 +805,18 @@ struct HomeTopCardView: View {
     /// （当たり 44 から、札の右の余白 12・「›」の列・その間 8 で既に空いている分を除いた分）
     nonisolated static let menuReserve: CGFloat = 20
 
-    /// 札の背（板の 116）。字を大きくする設定ではそれより伸びる
-    nonisolated static let cardHeight: CGFloat = 116
+    /// 札の背。字を大きくする設定ではそれより伸びる。
+    /// 2026-12-28 判断: 116 → 96。開いた画面（390×844）で1枚目の写真が丸ごと見えるように低くした。
+    /// 板は3行 88、4行 116 だが、横にめくる並びは一番高い札に背がそろうので、4行（眉、題、一行、出典）が入る
+    /// いちばん低い背1つにした。右上の「⋯」と右下のボタンの当たり（44 ずつ）もこの中で重ならない
+    nonisolated static let cardHeight: CGFloat = 96
+    /// 札の行の間と、上下の余白
+    nonisolated static let lineSpacing: CGFloat = 2
+    nonisolated static let verticalInset: CGFloat = JPSpace.xs
     /// 札の字の行の上限（#417 ③: 題・一行・出典とも1行）
     nonisolated static let lineLimit = 1
-    /// 札の左の写真の幅（板の 112）
-    nonisolated static let photoWidth: CGFloat = 112
+    /// 札の左の写真の幅（板の 88）
+    nonisolated static let photoWidth: CGFloat = 88
 
     /// スポットの札の小さい行のうち、**写真の無い札**の分（地域だけ）。写真があれば出典の行（`spotCredit`）を出し、
     /// こちらは使わない（`TopCardFace` は `credit` を先に見る）。どちらも無ければ出さない（空の行が並んでいた）

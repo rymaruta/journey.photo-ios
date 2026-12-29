@@ -2,7 +2,7 @@ import SwiftUI
 import MapKit
 
 /// 観光スポットの頁の「下見」の札。押すと全画面で開く（押す回数 1）。
-/// **座標のあるスポットだけ**に置く（`SpotScreen.officialMapActions`）
+/// **座標のあるスポットだけ**に置く（`SpotScreen.officialTiles`）
 struct SpotLookEntry: View {
 
     let spot: OfficialSpot
@@ -16,7 +16,7 @@ struct SpotLookEntry: View {
             SpotTalkReader.shared.stop()
             showing = true
         } label: {
-            SpotDetailParts.mapRowLabel(title: SpotLook.entryTitle, icon: "rotate.3d")
+            SpotDetailParts.actionLabel(icon: "rotate.3d", title: SpotLook.entryTitle, filled: false, fillsHeight: true)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(SpotLook.entrySpoken(name: spot.name))

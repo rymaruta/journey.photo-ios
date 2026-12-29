@@ -35,6 +35,8 @@ final class VisitedMapModel: ObservableObject {
     @Published private(set) var record = VisitedPrefectures()
     @Published private(set) var history = VisitedHistory()
     @Published private(set) var photosState: PhotosState = .idle
+    /// 読めなかったあとの読み直しの最中。**状態は `failed` のまま**にし、帯と数を消さずに「もう一度」だけ止める
+    @Published private(set) var isRereading = false
     /// 県ごとの自分の写真（新しい順・県の札の写真の帯・2026-11-12 判断）。画面が読んだ自分の写真から県で分けるだけ
     /// （新しい口なし・塗りと同じ当て方 `PrefectureResolver`）。数える写真（公開・`isCountable`）だけ——塗りと
     /// 「写真 n 枚」をそろえる（下書きの写真しかない県に写真の帯を出さない・札 #763 確かめ役 8）
@@ -100,6 +102,7 @@ final class VisitedMapModel: ObservableObject {
             selected = nil
             photosByPrefecture = [:]
             photosState = .idle
+            isRereading = false
         }
         self.userId = userId
         record = store.load(for: userId)
@@ -126,7 +129,17 @@ final class VisitedMapModel: ObservableObject {
     }
 
     func beginLoadingPhotos() {
-        if photosState != .loaded { photosState = .loading }
+        switch photosState {
+        case .loaded: break
+        case .failed: isRereading = true
+        case .idle, .loading: photosState = .loading
+        }
+    }
+
+    /// 読み終える前にやめた（画面を離れた）。「もう一度」を押せるように戻す
+    func cancelLoadingPhotos(readBy reader: String?) {
+        guard reader == userId else { return }
+        isRereading = false
     }
 
     /// 自分の写真から写真の県を塗る。数える写真はメダルと同じ（`VisitedPhotoPrefectures.resolve`）。
@@ -147,6 +160,7 @@ final class VisitedMapModel: ObservableObject {
         record.settleAfterPhotos()
         photosByPrefecture = Self.group(photos, by: resolver)
         photosState = .loaded
+        isRereading = false
         persist()
     }
 
@@ -163,6 +177,7 @@ final class VisitedMapModel: ObservableObject {
     func failPhotos(readBy reader: String?) {
         guard reader == userId else { return }
         photosState = .failed
+        isRereading = false
     }
 
     func failPhotos() { failPhotos(readBy: userId) }
