@@ -626,6 +626,80 @@ final class TheirTrunkTests: XCTestCase {
         XCTAssertFalse(sync.isSending)
     }
 
+    /// 🔴 送っている途中にオフにしたら、もう関係の無い断りの訳を返さない（前はオフにした後に「公開している写真を…」と出た）
+    @MainActor
+    func testRefusalAfterTurningOffIsNotReported() async {
+        let gate = Gate(holds: 1)
+        let api = APIClient(baseURL: URL(string: "https://api.example.test")!, tokenProvider: StubTokenProvider(token: "t"),
+                            session: session, beforeRequest: { _ in await gate.wait() })
+        let slow = TrunkService(api: api)
+        StubProtocol.respond(status: 409, body: #"{"error":"公開している自分の写真を選んでください","code":"ticketNotPublic"}"#)
+        let sync = TrunkTicketSync(defaults: suite(), currentUser: { "me" }, serverSupports: { _ in true })
+        let first = Task { await sync.sync(userId: "me", settings: optedIn(), service: slow, available: true, preview: false) }
+        await gate.untilWaiting(1)
+        var off = optedIn()
+        off.ticketInTrunk = nil
+        _ = await sync.sync(userId: "me", settings: off, service: slow, available: true, preview: false)
+        await gate.open()
+        let reason = await first.value
+        XCTAssertNil(reason, "オフにしたのに断りの訳を出した")
+        XCTAssertNil(sync.refusal("me"))
+        XCTAssertEqual(StubProtocol.requestCount, 1)
+    }
+
+    /// 🔴 **圏外で外せなかった1枚を、次の合図（電波が戻った・裏から戻った）で必ず外す。** 起動し直した後（入口の店が
+    /// 未読）でも外す。揃っていれば何も送らない。人が替わっていたら・帳を読めていない間は送らない
+    @MainActor
+    func testUnsentRemovalIsSentOnTheNextSignal() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("their-trunk-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = PassStore(root: root, defaults: suite(), schedule: { _, _, _, _ in })
+        store.use(userId: "me")
+        store.update { $0 = self.optedIn() }
+        let defaults = suite()
+        let sync = TrunkTicketSync(defaults: defaults, currentUser: { store.userId }, serverSupports: { _ in true })
+        StubProtocol.respond(status: 200, body: #"{"pocket":[],"stuck":[],"ticket":{"photoId":"p-1"}}"#)
+        await sync.settle(store, service: service(), available: true, preview: false)
+        XCTAssertEqual(StubProtocol.requestCount, 1)
+        await sync.settle(store, service: service(), available: true, preview: false)
+        XCTAssertEqual(StubProtocol.requestCount, 1, "揃っているのに送った")
+
+        // 圏外（サーバーに届かない）でオフにする
+        StubProtocol.respond(status: 503, body: "{}")
+        store.update { $0.ticketInTrunk = nil }
+        await sync.settle(store, service: service(), available: true, preview: false)
+        XCTAssertNotNil(sync.known("me"), "外せていないのに外したと覚えた")
+        let failed = StubProtocol.requestCount
+
+        // 起動し直した後の合図。入口の店はまだ読めていない
+        let relaunched = TrunkTicketSync(defaults: defaults, currentUser: { store.userId }, entry: TrunkEntryStore())
+        StubProtocol.respond(status: 200, body: #"{"pocket":[],"stuck":[]}"#)
+        await relaunched.settle(store, service: service(), available: true, preview: false)
+        XCTAssertEqual(StubProtocol.requestCount, failed + 1, "外せなかった1枚が、人に見えたまま残った")
+        XCTAssertTrue(json(StubProtocol.lastBody)?["ticket"] is NSNull)
+        await relaunched.settle(store, service: service(), available: true, preview: false)
+        XCTAssertEqual(StubProtocol.requestCount, failed + 1, "外した後も送り続けた")
+    }
+
+    /// 帳を読めていない間（既定のオフに見える）は、本人が入れた1枚を外さない
+    @MainActor
+    func testUnreadableBookDoesNotRemoveTheTicket() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("their-trunk-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        // 同じ名前のフォルダーは「在る」が、中身は読めない
+        try FileManager.default.createDirectory(at: root.appendingPathComponent(OfflineTripStore.hex("me") + ".json"),
+                                                withIntermediateDirectories: true)
+        let store = PassStore(root: root, defaults: suite(), schedule: { _, _, _, _ in })
+        store.use(userId: "me")
+        let sync = TrunkTicketSync(defaults: suite(), currentUser: { "me" }, serverSupports: { _ in true })
+        sync.note(server: TrunkTicket(photoId: "p-1"), userId: "me")
+        StubProtocol.respond(status: 200, body: #"{"pocket":[],"stuck":[]}"#)
+        await sync.settle(store, service: service(), available: true, preview: false)
+        store.use(userId: nil)
+        await sync.settle(store, service: service(), available: true, preview: false)
+        XCTAssertEqual(StubProtocol.requestCount, 0, "帳を読めていないだけで、トランクの乗車券を外した")
+    }
+
     /// 2回目の見直し 2: 揃えるのは `PassStore.update` の後ろ。人ごと・ログインしていないときは呼ばない
     @MainActor
     func testPassStoreCallsTheSyncAfterUpdate() async throws {

@@ -181,6 +181,13 @@ struct JourneyPhotoApp: App {
             beforeWishes: beforeWishes)
     }
 
+    /// 圏外で外せなかった（置けなかった）トランクの乗車券を揃える。揃っていれば何も送らない
+    private func settleTrunkTicket() {
+        guard auth.userId != nil, PassStore.shared.userId == auth.userId else { return }
+        let trunk = environment.trunk
+        Task { await TrunkTicketSync.shared.settle(PassStore.shared, service: trunk) }
+    }
+
     /// いいね・保存の一覧を合わせ終えたので、ログインの前に押したいいね・保存を済ませる（`SignInReactions`）
     private func finishSignInReactions(for owner: String) {
         guard !Task.isCancelled, auth.userId == owner else { return }
@@ -255,6 +262,7 @@ struct JourneyPhotoApp: App {
                     FeedbackOutboxRunner.flush(environment: environment, userId: auth.userId)
                     // 送れていない旅行プランの直しも送る（2026-12-22）
                     TripPlanUnsentCenter.shared.sendWaiting(trips: environment.trips, toasts: toasts)
+                    settleTrunkTicket()
                 }
                 // すれちがいの設定が変わったら、旅のトランクに入れた乗車券を揃える（本人がオンにしたときだけ置き、
                 // 外れたら外す・断られたら一言・`TrunkTicketSync`）。設定の画面に頼らず、変えた所の後ろで必ず走る
@@ -336,6 +344,7 @@ struct JourneyPhotoApp: App {
                     FeedbackOutboxRunner.flush(environment: environment, userId: userId)
                     // 送れていない旅行プランの直しも送る（2026-12-22）
                     TripPlanUnsentCenter.shared.sendWaiting(trips: environment.trips, toasts: toasts)
+                    settleTrunkTicket()
                     // **渡し損ねた購入も、裏から戻るたびに送り直す**（2026-10-09 判断）。買った時に圏外・
                     // サーバーの不調だった回は、案内に「アプリを開いたときに自動でやり直します」と出すが、
                     // 送り直すのはログインした時（人が決まるたびに走る下の task）と、起動し直した時に

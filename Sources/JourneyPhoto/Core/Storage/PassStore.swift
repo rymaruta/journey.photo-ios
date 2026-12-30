@@ -182,6 +182,9 @@ final class PassStore: ObservableObject {
         return cleaned
     }
 
+    /// 帳から読めている設定。ログインしていない間と、帳を読めていない間（`saveBlocked`）は nil
+    var loadedSettings: PassSettings? { userId == nil || saveBlocked ? nil : settings }
+
     /// 設定を変える。**ログインしていなければ何もしない**（誰の乗車券か決まらない）
     func update(_ change: (inout PassSettings) -> Void) {
         guard userId != nil else { return }
