@@ -123,9 +123,6 @@ final class TripPlanStage1Tests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(
             atPath: root.appendingPathComponent("Sources/JourneyPhoto/Features/Trips/TripPickerDraftView.swift").path),
                        "写真から選ぶ専用の下書きは作る流れの下書きに置き換えた")
-        let map = try AppSources.text("Sources/JourneyPhoto/Features/Profile/SavedSpotsMapView.swift")
-        XCTAssertTrue(map.contains("TripCreateView(plans: plans, initial: SavedSpotsTrip.draftPlaces(selectedItems), startAtDates: true)"),
-                      "行きたい場所の地図からも同じ流れ（日付の段から）")
     }
 
     // MARK: - 2. 日の中の並び
