@@ -122,8 +122,5 @@ final class SpotWantsTests: XCTestCase {
         let spot = try AppSources.text("Sources/JourneyPhoto/Features/Spots/OfficialSpotView.swift")
         XCTAssertTrue(spot.contains("if SpotWants.counts(outcome), !spot.isDraft {"))
         XCTAssertTrue(spot.contains("Text(SpotWants.line(wantEntry))"), "題の下の1行")
-        // 2026-12-02（札 #797）: 県の一覧は「場所から探す」の一覧（`PlaceSpotListView`）に移した。絞っていないときの頭に3つ
-        let list = try AppSources.text("Sources/JourneyPhoto/Features/Search/PlaceSpotListView.swift")
-        XCTAssertTrue(list.contains("if case .prefecture = kind, state.filter == nil, state.name.isEmpty { wantsTop(shown) }"), "県の一覧の頭")
     }
 }

@@ -56,7 +56,7 @@ struct SpotListMap: Equatable, Sendable {
     }
 
     /// 題と、範囲と数。**効いている絞り込みを全部言う**（一覧と違う物が出ていると思わせない）。
-    /// 題は絞り込み（季節、名前の順）を先に、無ければ範囲の名前
+    /// 題は絞り込み（季節、種類、名前の順）を先に、無ければ範囲の名前
     static func heading(kind: SpotListKind, state: SpotListState, prefectureChip: String?, count: Int) -> (title: String, detail: String) {
         var parts: [String] = []
         let name = state.name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -64,6 +64,7 @@ struct SpotListMap: Equatable, Sendable {
         switch kind {
         case .prefecture(let p, let city):
             if let filter = state.filter { parts.append(filter.tileTitle) }
+            if let category = state.category { parts.append(category) }
             if !name.isEmpty { parts.append(quoted(name)) }
             parts.append(city ?? PrefectureAreas.displayName(p))
         case .country(let country):
@@ -74,6 +75,7 @@ struct SpotListMap: Equatable, Sendable {
             if !name.isEmpty { parts.append(quoted(name)) }
             parts.append(prefectureChip.map(PrefectureAreas.displayName) ?? L("全国", "All Japan"))
         case .near:
+            if let category = state.category { parts.append(category) }
             parts.append(L("近くの観光スポット", "Spots near you"))
         case .matched(let query, _):
             parts.append(quoted(query))

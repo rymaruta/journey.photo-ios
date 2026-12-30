@@ -30,6 +30,8 @@ final class SpotListMapTests: XCTestCase {
         castles.category = "城"
         XCTAssertEqual(heading(.country("イギリス")), "イギリス|3か所")
         XCTAssertEqual(heading(.country("イギリス"), castles), "城|イギリス\u{3000}3か所")
+        XCTAssertEqual(heading(.prefecture("石川県"), castles), "城|石川県\u{3000}3か所")
+        XCTAssertEqual(heading(.near, castles), "城|近くの観光スポット\u{3000}3か所")
         XCTAssertEqual(heading(.near), "近くの観光スポット|3か所")
         XCTAssertEqual(heading(.matched(query: "兼六", slugs: [])), "「兼六」|3か所")
     }

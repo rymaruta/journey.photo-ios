@@ -144,12 +144,14 @@ enum SpotListRules {
     /// 読みの並べ方に使う決まり（並べるたびに作らない）
     static let japanese = Locale(identifier: "ja_JP")
 
-    /// 季節のチップ1つ（`filter` が nil は「すべて」）
+    /// 絞り込みのチップ1つ。季節（`filter`）か種類（`category`）のどちらか。両方 nil は「すべて」
     struct Chip: Equatable, Identifiable, Sendable {
-        let filter: SpotListFilter?
+        var filter: SpotListFilter?
+        var category: String?
         let count: Int
-        var id: String { filter?.id ?? "all" }
-        var label: String { filter?.label ?? L("すべて", "All") }
+        var id: String { filter?.id ?? category ?? "all" }
+        var label: String { filter?.label ?? category ?? L("すべて", "All") }
+        var isAll: Bool { filter == nil && category == nil }
     }
 
     /// 一覧の行（距離は起点があるときだけ）
@@ -159,14 +161,19 @@ enum SpotListRules {
         var id: String { spot.spotId }
     }
 
-    /// 季節のチップ。先頭は「すべて」。**0件のチップは出さない**。行が無ければ空（チップの帯を置かない）
-    static func chips(_ spots: [OfficialSpot], month: Int) -> [Chip] {
+    /// 県の一覧のチップ。先頭は「すべて」、季節、その続きに種類（多い順。1種類しか無い範囲では出さない）。
+    /// 季節と種類は1つずつ重ねて選べる。件数は**いまの相手と重ねて押したときの行の数**で、**0件のチップは出さない**
+    /// （季節と種類の両方を選んで0か所にならない）。行が無ければ空（チップの帯を置かない）
+    static func chips(_ spots: [OfficialSpot], state: SpotListState = SpotListState(), month: Int) -> [Chip] {
         guard !spots.isEmpty else { return [] }
-        let counted = SpotListFilter.order(month: month).compactMap { filter -> Chip? in
-            let n = spots.reduce(0) { $0 + (filter.matches($1) ? 1 : 0) }
-            return n > 0 ? Chip(filter: filter, count: n) : nil
+        let ofCategory = inCategory(spots, state.category)
+        let seasons = SpotListFilter.order(month: month).map { filter in
+            Chip(filter: filter, count: ofCategory.reduce(0) { $0 + (filter.matches($1) ? 1 : 0) })
         }
-        return [Chip(filter: nil, count: spots.count)] + counted
+        let kinds = categoryChips(spots).dropFirst()
+        let inSeason = categoryCounts(state.filter.map { f in spots.filter(f.matches) } ?? spots)
+        let categories = kinds.count > 1 ? kinds.map { Chip(category: $0.category, count: inSeason[$0.category ?? ""] ?? 0) } : []
+        return [Chip(count: spots.count)] + (seasons + categories).filter { $0.count > 0 }
     }
 
     /// 名前で絞る（名前・読み・英語名・別名。地図と同じ当て方 `OfficialSpotIndex.matches`）。空の語は絞らない
@@ -215,30 +222,32 @@ enum SpotListRules {
         }
     }
 
-    /// 一覧に出す行（季節のチップ → 名前で絞る → 並べる）。**下書きは出さない**
+    /// 一覧に出す行（季節と種類のチップ → 名前で絞る → 並べる）。**下書きは出さない**
     static func rows(_ spots: [OfficialSpot], state: SpotListState, month: Int, here: Photo.Coords?,
                      aliases: [String: [String]] = [:]) -> [Row] {
         let published = spots.filter { !$0.isDraft }
         let chosen = state.filter.map { f in published.filter(f.matches) } ?? published
-        return sorted(named(chosen, query: state.name, aliases: aliases), by: state.sort, month: month, here: here)
+        return sorted(named(inCategory(chosen, state.category), query: state.name, aliases: aliases),
+                      by: state.sort, month: month, here: here)
     }
 
-    /// 国の一覧の種類のチップ1つ（`category` が nil は「すべて」）
-    struct CategoryChip: Equatable, Identifiable, Sendable {
-        let category: String?
-        let count: Int
-        var id: String { category ?? "all" }
-        var label: String { category ?? L("すべて", "All") }
-    }
-
-    /// 国の一覧の種類のチップ。「すべて」が先、あとは**その国に多い順**（同じ数なら名前の順）
-    static func categoryChips(_ spots: [OfficialSpot]) -> [CategoryChip] {
+    /// 国と近くの一覧の種類のチップ。「すべて」が先、あとは**その範囲に多い順**（同じ数なら名前の順）
+    static func categoryChips(_ spots: [OfficialSpot]) -> [Chip] {
         guard !spots.isEmpty else { return [] }
+        return [Chip(count: spots.count)]
+            + categoryCounts(spots).sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
+                .map { Chip(category: $0.key, count: $0.value) }
+    }
+
+    private static func categoryCounts(_ spots: [OfficialSpot]) -> [String: Int] {
         var counts: [String: Int] = [:]
         for spot in spots { if let category = categoryName(spot) { counts[category, default: 0] += 1 } }
-        return [CategoryChip(category: nil, count: spots.count)]
-            + counts.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
-                .map { CategoryChip(category: $0.key, count: $0.value) }
+        return counts
+    }
+
+    /// 種類で絞る（nil は絞らない）
+    static func inCategory(_ spots: [OfficialSpot], _ category: String?) -> [OfficialSpot] {
+        category.map { c in spots.filter { categoryName($0) == c } } ?? spots
     }
 
     /// 種類（空なら nil）
@@ -250,8 +259,7 @@ enum SpotListRules {
     /// 国の一覧の行。種類で絞り、おすすめ順。**絞っていないときは代表の観光スポットを先頭に置く**
     /// （国の札の写真を押して来たので、その場所がすぐ見える）
     static func countryRows(_ spots: [OfficialSpot], country: String, category: String?, month: Int) -> [Row] {
-        let chosen = category.map { c in spots.filter { categoryName($0) == c } } ?? spots
-        var rows = sorted(chosen, by: .recommended, month: month, here: nil)
+        var rows = sorted(inCategory(spots, category), by: .recommended, month: month, here: nil)
         if category == nil, let cover = CountryCover.pick(spots, country: country),
            let i = rows.firstIndex(where: { $0.spot.spotId == cover.spotId }) {
             rows.insert(rows.remove(at: i), at: 0)
@@ -349,13 +357,13 @@ enum SpotListKind: Hashable, Sendable {
 struct SpotListBuild: Equatable, Sendable {
     /// 絞る前の件数（題の下の「観光スポット 75件」）
     var total = 0
-    /// 県の一覧の季節のチップ
-    var seasonChips: [SpotListRules.Chip] = []
-    /// 国の一覧の種類のチップ
-    var categoryChips: [SpotListRules.CategoryChip] = []
+    /// 県の一覧の季節と種類のチップ、国と近くの一覧の種類のチップ
+    var chips: [SpotListRules.Chip] = []
     /// 季節の一覧の県のチップ（多い県から8つ）
     var prefectureChips: [SpotListRules.PrefectureChip] = []
     var rows: [SpotListRules.Row] = []
+    /// 近くの一覧で、いちばん近い所まで（種類で絞る前。「いまから回る」は種類を選んでも同じに出す）
+    var nearestKm: Double?
 
     /// 作るときの入力（替わったら作り直す）
     struct Input: Equatable, Sendable {
@@ -377,18 +385,21 @@ struct SpotListBuild: Equatable, Sendable {
         var base = scope
         switch input.kind {
         case .prefecture:
-            out.seasonChips = SpotListRules.chips(scope, month: input.month)
+            out.chips = SpotListRules.chips(scope, state: input.state, month: input.month)
             out.rows = SpotListRules.rows(base, state: input.state, month: input.month, here: input.here, aliases: aliases)
         case .country(let country):
-            out.categoryChips = SpotListRules.categoryChips(scope)
+            out.chips = SpotListRules.categoryChips(scope)
             out.rows = SpotListRules.countryRows(scope, country: country, category: input.state.category, month: input.month)
         case .filtered:
             out.prefectureChips = SpotListRules.prefectureChips(scope)
             if let p = input.prefectureChip { base = base.filter { $0.japanPrefecture == p } }
             out.rows = SpotListRules.rows(base, state: input.state, month: input.month, here: input.here, aliases: aliases)
         case .near:
-            out.rows = SpotListRules.sorted(SpotListRules.named(base, query: input.state.name, aliases: aliases),
+            out.chips = SpotListRules.categoryChips(scope)
+            let near = SpotListRules.sorted(SpotListRules.named(base, query: input.state.name, aliases: aliases),
                                             by: .nearest, month: input.month, here: input.here)
+            out.nearestKm = near.first?.km
+            out.rows = input.state.category.map { c in near.filter { SpotListRules.categoryName($0.spot) == c } } ?? near
         case .matched:
             // 候補と同じ並び（名前の頭で当たった物から）
             out.rows = SpotListRules.named(base, query: input.state.name, aliases: aliases)
@@ -398,14 +409,17 @@ struct SpotListBuild: Equatable, Sendable {
     }
 }
 
-/// 県と国の一覧で選んでいるもの（季節や種類のチップ・名前で絞る字・並び）。**どれかを替えても、ほかは残す**。
+/// 県、国、近くの一覧で選んでいるもの（季節や種類のチップ・名前で絞る字・並び）。**どれかを替えても、ほかは残す**。
 /// 観光スポットの頁から戻ったときもそのまま（画面が持ち続ける・`SpotListRulesTests`）
 struct SpotListState: Equatable, Sendable {
     var filter: SpotListFilter?
-    /// 国の一覧で選んでいる種類（nil は「すべて」）
+    /// 選んでいる種類（nil は絞らない）。県の一覧では季節と重ねて選べる
     var category: String?
     var name: String = ""
     var sort: SpotListSort = .recommended
+
+    /// 何も絞っていないか（季節、種類、名前）
+    var isUnfiltered: Bool { filter == nil && category == nil && name.isEmpty }
 
     /// 絞り込みを外す（並びは残す・「絞り込みを外す」のボタン）
     mutating func clearFilters() {
@@ -414,8 +428,21 @@ struct SpotListState: Equatable, Sendable {
         name = ""
     }
 
-    /// チップを押した（1つだけ選ぶ。「すべて」は nil）
-    mutating func choose(_ next: SpotListFilter?) {
-        filter = next
+    /// チップを押した。季節と種類はそれぞれ1つだけで、選んでいるチップをもう一度押すと外れる。「すべて」は両方を外す
+    mutating func press(_ chip: SpotListRules.Chip) {
+        if chip.isAll {
+            filter = nil
+            category = nil
+        } else if let next = chip.filter {
+            filter = filter == next ? nil : next
+        } else {
+            category = category == chip.category ? nil : chip.category
+        }
+    }
+
+    /// いま選んでいるチップか
+    func isChosen(_ chip: SpotListRules.Chip) -> Bool {
+        if chip.isAll { return filter == nil && category == nil }
+        return chip.filter != nil ? chip.filter == filter : chip.category == category
     }
 }
