@@ -41,6 +41,10 @@ struct WishlistTripEntry: View {
                 step = .idle
                 asksToSignIn = true
             }
+            // 開いている間に人が替わったら閉じる（前の人の行きたい場所を並べたままにしない）
+            .onChange(of: auth.userId) { old, _ in
+                if old != nil { target = nil }
+            }
             // 画面を離れたら止まる（離れた先の画面の上に開かない）
             .task(id: step == .working) { await settle() }
             .fullScreenCover(isPresented: $creating, onDismiss: finish) {

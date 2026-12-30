@@ -61,10 +61,14 @@ struct TripAddSheet: View {
     /// 新しく作るときの場所。まだ1つも選んでいなければ全部
     private var startPlaces: [TripDraft.Place] { chosen.isEmpty ? target.places : chosenPlaces }
 
-    /// 並べるプラン。行きたい場所の一覧から開いたときは、まだ終わっていないものだけ
     private var shownPlans: [TripPlan] {
-        picksPlaces ? TripPlanEdit.openPlans(plans.plans, removed: removal.removedIds, today: today)
-            : plans.plans.filter { !removal.removedIds.contains($0.planId) }
+        Self.plansToShow(plans.plans, fromWishlist: target.fromWishlist, removed: removal.removedIds, today: today)
+    }
+
+    /// 並べるプラン。行きたい場所の一覧から開いたときは（1か所だけでも）、まだ終わっていないものだけ
+    nonisolated static func plansToShow(_ plans: [TripPlan], fromWishlist: Bool, removed: Set<String>, today: String) -> [TripPlan] {
+        fromWishlist ? TripPlanEdit.openPlans(plans, removed: removed, today: today)
+            : plans.filter { !removed.contains($0.planId) }
     }
 
     private var selectedPlan: TripPlan? { planId.flatMap { id in shownPlans.first { $0.planId == id } } }
@@ -538,7 +542,9 @@ struct TripAddSheet: View {
             let name = places.first?.name ?? ""
             return L("\(name)から作る", "Start with \(name)")
         }
-        return L("\(places.count)か所から作る", "Start with \(Plural.count(places.count, "place"))")
+        // 選んでおけるのは作る流れの上限まで（`WishlistTripStart.initial`）。渡す数を言う
+        let count = min(places.count, TripPicker.pickMax)
+        return L("\(count)か所から作る", "Start with \(Plural.count(count, "place"))")
     }
 }
 
@@ -563,6 +569,8 @@ struct TripAddTarget: Identifiable {
     /// みんなの写真がいちばん多いころ（写真の詳細から開いたときだけ・`VisitMonths`・2026-12-14 板 頁23 案1）。
     /// あれば、頭に1行添え、時期の外れたプランに添え書きし、「新しい旅行プラン」はその月の週末を選んだ形で開く
     let best: VisitMonths.Pick?
+    /// 行きたい場所の一覧から開いた
+    let fromWishlist: Bool
     var id: [String] { places.map(\.id) }
 
     /// 場所のページと写真の詳細から、その1か所
@@ -571,6 +579,7 @@ struct TripAddTarget: Identifiable {
         picked = [place.id]
         self.wishKey = wishKey
         self.best = best
+        fromWishlist = false
     }
 
     /// 行きたい場所の一覧から。`all` は、選ばずに押して行きたい場所の全部が並ぶ回（1か所でなければ、選んでから入れる）
@@ -579,6 +588,7 @@ struct TripAddTarget: Identifiable {
         picked = all && places.count > 1 ? [] : Set(places.map(\.id))
         wishKey = nil
         best = nil
+        fromWishlist = true
     }
 }
 
@@ -593,6 +603,7 @@ extension TripAddSheet {
             ("planRow", D.type { (v: V, a: TripPlan) in v.planRow(a) }),
             ("dayChips", D.type { (v: V, a: TripPlan) in v.dayChips(a) }),
             ("placeRows", D.type { (v: V) in v.placeRows }),
+            ("placeRow", D.type { (v: V, a: TripDraft.Place) in v.placeRow(a) }),
             ("chip", D.type { (v: V, a: String, b: Bool, c: Bool, d: @escaping () -> Void) in v.chip(a, on: b, disabled: c, action: d) }),
             ("newPlanRow", D.type { (v: V) in v.newPlanRow }),
         ]

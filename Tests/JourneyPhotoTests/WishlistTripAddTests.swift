@@ -65,6 +65,23 @@ final class WishlistTripAddTests: XCTestCase {
         XCTAssertEqual(TripAddSheet.newPlanNote([place("a"), place("b")]), "2か所から作る")
     }
 
+    /// 🔴 行きたい場所が1か所だけの人にも、終わったプランは並べない（場所のページからは今までどおり並べる）
+    func testWishlistNeverOffersFinishedPlans() {
+        let plans = [plan("past", start: "2026-12-01", end: "2026-12-29"), plan("next", start: "2027-01-10"), plan("gone")]
+        func shown(_ target: TripAddTarget) -> [String] {
+            TripAddSheet.plansToShow(plans, fromWishlist: target.fromWishlist, removed: ["gone"], today: today).map(\.planId)
+        }
+        XCTAssertEqual(shown(TripAddTarget(wishes: [place("a")], all: true)), ["next"])
+        XCTAssertEqual(shown(TripAddTarget(wishes: [place("a"), place("b")], all: true)), ["next"])
+        XCTAssertEqual(shown(TripAddTarget(place: place("a"), wishKey: "SPOT-a")), ["past", "next"])
+    }
+
+    /// 「新しい旅行プラン」の1行は、作る流れに渡す数を言う（上限より多く言わない）
+    func testNewPlanNoteSaysTheNumberHandedOver() {
+        let many = (0..<(TripPicker.pickMax + 5)).map { place("s\($0)") }
+        XCTAssertEqual(TripAddSheet.newPlanNote(many), "\(WishlistTripStart.initial(many).places.count)か所から作る")
+    }
+
     /// 選ばずに押したら場所は未選択で並ぶ（全部がいきなり1日に入らない）。一覧で選んだ場所と、1か所だけのときは選んだまま
     func testNothingIsPickedUntilThePersonChooses() {
         let two = [place("a"), place("b")]

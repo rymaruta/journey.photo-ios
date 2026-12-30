@@ -358,7 +358,9 @@ struct TripPickerView: View {
         model.enqueueWish {
             let outcome = await WishlistSync.set(key, wanted: true, store: store, service: service)
             // 成功は札が進むので言わない。**届かなかったときだけ**言う（選んだ場所は下書きに残る）
-            if let notice = WishlistSync.addProblemNotice(for: outcome) {
+            let problem = WishlistSync.addProblemNotice(for: outcome)
+            model.noteWish(current.spotId, added: problem == nil)
+            if let notice = problem {
                 toasts.show(notice.text, kind: notice.kind)
             }
         }

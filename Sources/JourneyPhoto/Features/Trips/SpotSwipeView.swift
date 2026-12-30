@@ -72,7 +72,8 @@ struct SpotSwipeView: View {
 
     /// 挟む札（出す回だけ）
     private var pause: TripPickerPause? {
-        let wants = model.picked.count
+        // ログイン中の札は「入れました」と言うので、入れられなかった場所は数えない
+        let wants = signedIn ? model.wishedCount : model.picked.count
         guard SpotSwipe.showsPause(decisions: model.decisions.count, wants: wants, continuedAt: continuedAt) else {
             return nil
         }

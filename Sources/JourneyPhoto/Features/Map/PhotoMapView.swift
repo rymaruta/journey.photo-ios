@@ -35,7 +35,7 @@ struct PhotoMapView: View {
     @EnvironmentObject private var hidden: ModerationStore
     /// 電波があるか（無いときは地図の上にガラスの帯・2026-11-12 第2章）
     @EnvironmentObject private var connectivity: Connectivity
-    /// 「行きたい」の鍵（地図の下の「行きたい場所 · 旅行プランを作る」・2026-11-12）
+    /// 「行きたい」の鍵（地図の下の行きたい場所の札・2026-11-12）
     @EnvironmentObject private var wishlist: WishlistStore
     /// 札の「行きたい」を押した知らせ（`WishlistSync.tell`）
     @ToastSender private var toasts
@@ -821,7 +821,7 @@ struct PhotoMapView: View {
     private var bottomControls: some View {
         VStack(alignment: .leading, spacing: 10) {
             // 2026-11-12 判断（デザインの案 第10章「どこに何を置くか」・マップ＝計画する）: 行きたい場所があれば、
-            // 地図の下に行きたい場所の札。押すと地図の上に半分の高さのシート（日の入りと天気、旅行プランを作る・`MapWishlistSheet`）。
+            // 地図の下に行きたい場所の札。押すと地図の上に半分の高さのシート（日の入りと天気、旅行プランに入れる・`MapWishlistSheet`）。
             // 札（ピン・スポット・地点）が出ている間は出さない。
             // 2026-12-20 判断（板 18b「マップ、今の札を入口に」）: 札は足さず、行きたい場所と旅行プランの件数の
             // 2つの口にして、近くの写真と**1段に並べる**（今までは2段。地図の見える所が1段ぶん広い）。
