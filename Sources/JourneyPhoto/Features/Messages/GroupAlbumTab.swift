@@ -199,7 +199,7 @@ struct GroupAlbumTab: View {
     @State private var appeared = false
     /// 見直している一冊。「N枚を載せる」で閉じきってから投稿の画面へ進むなら `picked`
     @State private var reviewing: LibraryTrip?
-    @State private var picked: (ids: [String], trip: LibraryTrip)?
+    @State private var picked: TripPostPlan?
 
     init(groupId: String, title: String, model: GroupAlbumModel) {
         self.groupId = groupId
@@ -251,7 +251,7 @@ struct GroupAlbumTab: View {
         .sheet(item: $share.upload) { uploadScreen($0) }
         // 見直しの画面が閉じきってから、選んだ写真を読んで投稿の画面を開く（ホームの旅の下書きと同じ順）
         .fullScreenCover(item: $reviewing, onDismiss: openPicked) { trip in
-            TripDraftReviewView(trip: trip, name: title, mode: .pick { ids in picked = (ids, trip) })
+            TripDraftReviewView(trip: trip, name: title, mode: .pick { picked = $0 })
         }
         // 外側に名前を付けない（中の格子と「写真を足す」の名前を上書きしてしまう・Mac run 2365 で格子が見つからなかった）
     }
@@ -268,7 +268,7 @@ struct GroupAlbumTab: View {
     private func openPicked() {
         guard let picked else { return }
         self.picked = nil
-        share.open(picked.ids, of: picked.trip)
+        share.open(picked)
     }
 
     /// 投稿の画面（行き先はこのグループのアルバム）。札から来たときは、選んだ写真を並べて開く

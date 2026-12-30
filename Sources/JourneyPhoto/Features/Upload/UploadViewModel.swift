@@ -755,6 +755,10 @@ final class UploadViewModel: ObservableObject {
     private(set) var presetAlbum: Album?
     /// 行き先がグループの写真なら、そのグループの id（送信の控えに残す・`UploadDraftStore.Draft.Destination`）
     private var presetGroupId: String?
+    /// もう「投稿する」を押した行き先か（控えか、その続きを保存した下書きから戻した回も）。本人の下書きと書きかけにも行き先を残す
+    private var keepsDestination = false
+    /// 下書きや控えの行き先に替える前の、この画面の行き先（`take`）。次の投稿に、前の投稿のグループを引き継がない
+    private var ownDestination: (album: Album?, groupId: String?, finished: (([Photo]) -> Void)?)?
     /// 控えの続きから送ったグループの写真を、会話に知らせる口（グループの画面から開いた回は `onSubmitFinished` が知らせる）
     var announceToGroup: ((_ groupId: String, _ saved: [Photo]) -> Void)?
     /// 選んだアルバムに入れなくなった（持ち主が消した・外された）。画面が端末の控え
@@ -1462,7 +1466,7 @@ final class UploadViewModel: ObservableObject {
         var fields = UploadDraftStore.Draft(
             items: [], tagsText: tagsText, category: category, published: published,
             // グループの「写真を足す」から開いた行き先（`presetAlbum`）は下書きに残さない。あとで下書きを開き直したとき、
-            // グループの写真に黙って入らないように（2026-12-11 確かめ役）
+            // グループの写真に黙って入らないように（2026-12-11 確かめ役）。もう「投稿する」を押した行き先は、下の `destination` に残す
             audience: audience.rawValue, song: song, selectedAlbumId: UploadAlbumDraft.kept(selectedAlbumId, preset: presetAlbum?.id),
             groupsAsOnePost: groupsAsOnePost, savedAt: UploadDraftStore.savedAtString(now),
             spot: spot.map { UploadDraftStore.Draft.Spot(spotId: $0.spotId, name: $0.name,
@@ -1471,6 +1475,9 @@ final class UploadViewModel: ObservableObject {
             // やり直すと別の写真に付き、元の作者に通知が2回届く
             inspired: inspiredCarrier.keepsInDraft(unsure: Set(items.map(\.id).filter { isUnsure($0) }))
                 ? inspired : nil)
+        if keepsDestination, let presetAlbum, selectedAlbumId == presetAlbum.id {
+            fields.destination = .init(albumId: presetAlbum.id, title: presetAlbum.title, groupId: presetGroupId)
+        }
         // 束の印（途中まで送った束を続きから送ると、同じ投稿に入る・`UploadGrouping.groupIdForSubmit`）
         fields.groupId = groupId
         // 写真ごとに書いていたか・旅の写真からの投稿か（開き直したとき、1組に畳まない・旅の束のままにする・2026-12-25）
@@ -1549,14 +1556,11 @@ final class UploadViewModel: ObservableObject {
     }
 
     /// 枠に今の写真と欄を書き、写真ごとの印を返す（画像は主スレッドの外で書く）。書けなければ nil
-    private func write(to store: UploadDraftStore, owner: String, now: Date, sending: Bool = false) async -> [UUID: String]? {
+    private func write(to store: UploadDraftStore, owner: String, now: Date) async -> [UUID: String]? {
         guard !items.isEmpty else { return nil }
         var keys: [UUID: String] = [:]
         for photo in items { keys[photo.id] = UUID().uuidString }
         var fields = draftFields(now: now)
-        if sending, let presetAlbum, selectedAlbumId == presetAlbum.id {
-            fields.destination = .init(albumId: presetAlbum.id, title: presetAlbum.title, groupId: presetGroupId)
-        }
         // × で外したがまだ下書きに残っている写真（続きから全部送ったときに下書きからも外す・2回目の見直し）
         if fields.entryId != nil && !pendingEntryRemovals.isEmpty { fields.pendingRemovals = pendingEntryRemovals }
         guard await store.saveInBackground(draftInputs(keys: keys), fields: fields, for: owner) else {
@@ -1595,7 +1599,8 @@ final class UploadViewModel: ObservableObject {
         let id = journalId ?? UUID().uuidString
         // 書いている間に二本目（裏に回った）が来ても同じ ID に書く
         journalId = id
-        guard let keys = await write(to: drafts.sibling(.send(id)), owner: draftOwner, now: now, sending: true) else { return false }
+        keepsDestination = true
+        guard let keys = await write(to: drafts.sibling(.send(id)), owner: draftOwner, now: now) else { return false }
         journalKeys = keys
         return true
     }
@@ -1769,8 +1774,8 @@ final class UploadViewModel: ObservableObject {
             FollowUser(id: $0.id, name: $0.name, deleted: nil, username: $0.username)
         }
         // グループの「写真を足す」から開いた回は、行き先を覚えていない下書きもそのグループへ入れる（2026-12-25。
-        // 前は「続きから」を押すと行き先が外れた）。前に開いたグループは下書きに残していないので、混ざらない（`UploadAlbumDraft`）
-        if isSend(slot), let saved = draft.destination { take(saved) }
+        // 前は「続きから」を押すと行き先が外れた）。グループの画面を開いただけの下書きには行き先を残していないので、混ざらない（`UploadAlbumDraft`）
+        if let saved = draft.destination { take(saved) } else { leaveTakenDestination() }
         selectedAlbumId = draft.selectedAlbumId ?? presetAlbum?.id
         // 旅の写真からの投稿は旅の束のまま（2026-12-25。前の版の下書きは、途中まで送った束の印で見分ける）
         if draft.fromTrip == true || UploadGrouping.isTripGroup(draft.groupId) { fromTripImport = true }
@@ -1821,15 +1826,28 @@ final class UploadViewModel: ObservableObject {
         errorMessage = note + L("読み込めなかった写真が\(ids.count)枚あります。", " \(ids.count) photo(s) couldn\u{2019}t be loaded.")
     }
 
-    /// 送信の控えに残した行き先に戻す。ほかのグループの画面から「続きから」を押した回も、押した投稿の行き先を守る
+    /// 送信の控え（と、その続きを保存した下書き）に残した行き先に戻す。ほかのグループの画面から「続きから」を押した回も、押した投稿の行き先を守る
     private func take(_ destination: UploadDraftStore.Draft.Destination) {
+        keepsDestination = true
         // 同じ行き先の画面から開いた回は、その画面の知らせ方のまま
         guard presetAlbum?.id != destination.albumId else { return }
+        if ownDestination == nil { ownDestination = (presetAlbum, presetGroupId, onSubmitFinished) }
         preset(album: Album(id: destination.albumId, title: destination.title, createdAt: nil, memberCount: nil,
                             inviteToken: nil, inviteExpiresAt: nil), groupId: destination.groupId)
         onSubmitFinished = destination.groupId.map { groupId in
             { [announceToGroup] saved in announceToGroup?(groupId, saved) }
         }
+    }
+
+    /// 送り終えたか、行き先の無い別の下書きを開いた。この画面の元の行き先に戻す
+    private func leaveTakenDestination() {
+        keepsDestination = false
+        guard let own = ownDestination else { return }
+        ownDestination = nil
+        if presetGroupId != nil, let taken = presetAlbum?.id { albums.removeAll { $0.id == taken } }
+        presetAlbum = own.album
+        presetGroupId = own.groupId
+        onSubmitFinished = own.finished
     }
 
     private func isSend(_ slot: UploadDraftStore.Slot) -> Bool {
@@ -2805,7 +2823,7 @@ final class UploadViewModel: ObservableObject {
         photo.libraryId = pickerItem?.itemIdentifier ?? made.libraryId
         photo.editSource = editSource
         // 旅の見直しで決まった撮影地を先に入れる（入っていれば、下で地名を引き直さない）
-        if let id = photo.libraryId, let place = tripPlan?.places[id] { photo.take(place) }
+        if let place = photo.libraryId.flatMap({ tripPlan?.places[$0] }) ?? prepared.place { photo.take(place) }
         // 帯のサムネは**画面の処理の外で小さく作る**（`StripThumb`）。届くまでは地の色
         startStripThumb(for: photo.id, prepared: prepared)
         if let anchor {
@@ -3427,6 +3445,7 @@ final class UploadViewModel: ObservableObject {
         // 初期値に戻す（旅の写真から来た画面は非公開のまま。`hasDraft` もこれと比べる）
         published = initialPublished
         audience = .everyone
+        leaveTakenDestination()
         selectedAlbumId = presetAlbum?.id
         sharable = []
         // 撮影スポットの切り替えは写真ごと（写真が入れ替わるので捨てる）。索引は持ったまま

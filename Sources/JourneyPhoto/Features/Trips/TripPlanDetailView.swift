@@ -1739,11 +1739,12 @@ struct TripPlanDetailView: View {
         homecomingKey = homecomingSourceKey(plan)
     }
 
-    /// 旅の日に撮った端末の写真の一冊（載せた写真は外す）。許可が無い、少なければ nil
+    /// 旅の日に撮った端末の写真の一冊（載せた写真と、投稿の途中の写真は外す）。許可が無い、少なければ nil
     private func homecomingTrip(_ plan: TripPlan) -> LibraryTrip? {
         guard PhotoLibrary.canRead(deviceTrips.status) else { return nil }
         return TripHomecoming.trip(planId: plan.planId, start: start, end: end ?? start, shots: deviceTrips.shots,
-                                   posted: LibraryTrips.postedShots(of: myPhotos), home: deviceTrips.home)
+                                   posted: LibraryTrips.postedShots(of: myPhotos),
+                                   loose: tripDraftShelf.looseShotIds(for: auth.userId), home: deviceTrips.home)
     }
 
     /// 点線の枠: その観光スポットを撮影地に入れて投稿の画面を開く（札 #710 の案3）。押す回数 枠 → 写真 → 投稿 = 3

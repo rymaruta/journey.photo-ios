@@ -55,6 +55,8 @@ enum ImagePreparer {
 
         /// 端末の写真の id（分かるときだけ）。**端末の中だけ**で、送らない。どの写真が投稿の途中かを、旅の札とグループの札が見る
         var libraryId: String? = nil
+        /// 見直しの画面で決まっている撮影地（グループの「選んで足す」・`DevelopPhotos.settled`）。並べるときに撮影地の欄へ入れる
+        var place: TripShotPlace? = nil
 
         /// サムネのファイル名（Web の `thumbFileName` と同じ `<名前>_thumb.jpg`）
         var thumbnailFileName: String {
@@ -68,7 +70,7 @@ enum ImagePreparer {
             Prepared(data: data, fileName: fileName, contentType: "image/jpeg",
                      exif: exif, coords: coords, takenOn: takenOn,
                      dominantColor: dominantColor ?? self.dominantColor,
-                     thumbnail: thumbnail, placeHint: placeHint, libraryId: libraryId)
+                     thumbnail: thumbnail, placeHint: placeHint, libraryId: libraryId, place: place)
         }
 
         /// 位置だけを外した1枚（家の近くで撮った写真・`TripPostPlan.withoutLocation`）。町の名前も引かれない

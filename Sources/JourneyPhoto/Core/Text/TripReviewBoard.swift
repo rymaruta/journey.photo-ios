@@ -253,6 +253,12 @@ struct TripReviewBoard: Equatable {
         sections.contains { $0.place.spot != nil && $0.stacks.flatMap(\.ids).contains(where: selected.contains) }
     }
 
+    /// 選ぶだけの見直し（グループの「選んで足す」）の下の一言。家の近くで撮った写真に撮影地が付かないことは、ここでしか言えない
+    func pickNote(attachesLocation: Bool) -> String {
+        if !refused, attachesLocation, hidesTowns { return TripAlbumDraft.nearHomeNote }
+        return TripAlbumDraft.footer(selected: selected.count, refused: refused, hasStacks: hasStacks)
+    }
+
     // MARK: - 見る
 
     /// 束の上に見せる1枚。選んでいる写真を先に出す（上に見えている写真と、載る写真が食い違わない）

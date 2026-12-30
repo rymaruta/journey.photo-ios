@@ -162,6 +162,8 @@ struct RootView: View {
     @State private var pendingTripPublic = false
     /// 並べた写真の行き先の観光スポット（写真の無い観光スポットへの誘い・2026-11-29 `FirstPhotoInvite`）。閉じたら忘れる
     @State private var pendingTripSpot: UploadSpotTarget?
+    /// 投稿の画面を開くのを待っている頼み（旅ごと・`openDevelopUpload`）。人が替わったら取り消す
+    @State private var developUploadWaits: [String: Task<Void, Never>] = [:]
     /// 並べた写真のうち、読めなかった枚数の一言（`DevelopPhotos.missingNotice`）。閉じたら忘れる
     @State private var pendingTripNotice: String?
     /// 旅の見直しの「1枚ずつ直す」から来た旅（撮影地とひとことも一緒・`TripPostPlan`）。閉じたら忘れる
@@ -1743,9 +1745,11 @@ struct RootView: View {
         }
     }
 
-    /// 整えた写真か、旅の見直しで決めたことを、投稿の画面で開く（`TabRouter.deliver`）
+    /// 整えた写真か、旅の見直しで決めたことを、投稿の画面で開く（`TabRouter.deliver`）。同じ旅の頼みは、あとの方だけを残す
     private func openDevelopUpload(_ request: TabRouter.DevelopUploadRequest) {
-        Task { @MainActor in
+        let key = request.tripPlan?.trip.id ?? UUID().uuidString
+        developUploadWaits[key]?.cancel()
+        developUploadWaits[key] = Task { @MainActor in
             await TabRouter.deliver(request, closing: { closeSheetsForPost() }, isFree: { postScreensAreFree() }, present: { request in
                 pendingTripPhotos = request.photos
                 pendingImportedTrip = nil
@@ -1754,10 +1758,9 @@ struct RootView: View {
                 pendingTripNotice = request.notice
                 pendingTripPlan = request.tripPlan
                 showPhotoUpload = true
-            }, failed: { request in
-                toasts.show(L("投稿の画面を開けませんでした。いま開いている画面を閉じてから、もう一度お試しください",
-                              "Couldn\u{2019}t open the post screen. Close the current screen, then try again."),
-                            kind: .failure, actionTitle: PostUploadOutcome.retryAction) { openDevelopUpload(request) }
+            }, waiting: {
+                toasts.show(L("いま開いている画面を閉じると、投稿の画面が開きます",
+                              "The post screen will open once you close the current screen."), kind: .info)
             })
         }
     }
@@ -1962,7 +1965,12 @@ struct RootView: View {
         // 冷えた起動で押した分を自分で消してしまう。`onChange` は初回に走らない
         // （ログインの確認が終わった nil → ID は「替わった」ではない）
         .onChange(of: auth.userId) { previous, userId in
-            if previous != nil { cancelActivityWait() }
+            if previous != nil {
+                cancelActivityWait()
+                // 前の人が選んだ写真で、投稿の画面を開かない
+                developUploadWaits.values.forEach { $0.cancel() }
+                developUploadWaits = [:]
+            }
             // ホームとマイページに積んだ画面へ、前の人あての写真を残さない。
             // 🔴 探すとマップはまだ閉じない: 探すを作り直すと、次に開いた画面を UI テストが読めなくなる
             // （Mac の回で2回とも同じ・2026-12-28）。わけが分かるまで、前の版と同じ動きのままにする

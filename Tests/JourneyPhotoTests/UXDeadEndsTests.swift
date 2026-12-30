@@ -169,21 +169,35 @@ final class UXDeadEndsTests: XCTestCase {
         XCTAssertEqual(slept, 0)
     }
 
-    /// メニューの中の旅行プランから「1枚ずつ直す」を押した回も、メニューを閉じてから投稿の画面を開く。開けなければ、頼みを返す
+    /// メニューの中の旅行プランから「1枚ずつ直す」を押した回も、メニューを閉じてから投稿の画面を開く。こちらから閉じられない画面が
+    /// 出ていれば1度だけ知らせ、閉じられるまで頼みを持って待つ
     @MainActor
     func testTripUploadWaitsForTheMenuAndIsNotLost() async {
         let trip = LibraryTrip(id: "t", shots: [], start: Date(), end: Date(), days: [], center: nil, timeZone: .current, zoneIsKnown: true)
         let request = TabRouter.DevelopUploadRequest(tripPlan: TripPostPlan(trip: trip, shotIds: ["k0"], word: "風が強かった"))
         var menu = true, moving = 2
-        var shown: [String] = [], lost: [String] = []
+        var shown: [String] = [], told = 0
         await TabRouter.deliver(request, tries: 5, closing: { menu = false }, isFree: { !menu && moving <= 0 }, sleep: { moving -= 1 },
-                                present: { shown.append($0.tripPlan?.word ?? "") }, failed: { lost.append($0.tripPlan?.word ?? "") })
+                                present: { shown.append($0.tripPlan?.word ?? "") }, waiting: { told += 1 })
         XCTAssertEqual(shown, ["風が強かった"], "メニューの下で旗だけ立って、投稿の画面が出ない")
-        XCTAssertTrue(lost.isEmpty)
-        await TabRouter.deliver(request, tries: 3, closing: {}, isFree: { false }, sleep: {},
-                                present: { shown.append($0.tripPlan?.word ?? "") }, failed: { lost.append($0.tripPlan?.word ?? "") })
-        XCTAssertEqual(shown.count, 1)
-        XCTAssertEqual(lost, ["風が強かった"], "開けなかった回に、書いたひとことを失った")
+        XCTAssertEqual(told, 0)
+
+        // 知らせのあと、本人がシートを閉じるまでに何度確かめても、選んだ写真とひとことを持っている
+        var open = 10
+        await TabRouter.deliver(request, tries: 3, closing: {}, isFree: { open <= 0 }, sleep: { open -= 1 },
+                                present: { shown.append($0.tripPlan?.word ?? "") }, waiting: { told += 1 })
+        XCTAssertEqual(shown, ["風が強かった", "風が強かった"], "シートを閉じても、投稿の画面が開かない")
+        XCTAssertEqual(told, 1, "同じ知らせを何度も出した")
+
+        // 人が替わったら（取り消したら）開かない
+        let wait = Task { @MainActor in
+            await TabRouter.deliver(request, tries: 3, closing: {}, isFree: { false }, sleep: { await Task.yield() },
+                                    present: { shown.append($0.tripPlan?.word ?? "") }, waiting: { told += 1 })
+        }
+        while told < 2 { await Task.yield() }
+        wait.cancel()
+        await wait.value
+        XCTAssertEqual(shown.count, 2)
     }
 
     func testEmptyStatesOfferOneNextStep() async throws {
