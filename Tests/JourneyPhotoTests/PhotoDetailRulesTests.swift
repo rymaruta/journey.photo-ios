@@ -257,16 +257,24 @@ final class PhotoDetailRulesTests: XCTestCase {
     }
 }
 
-/// 下書きにはコメント・いいねを出さない（サーバーが断る）
-final class PhotoDetailDraftTests: XCTestCase {
-    func testDraftsDoNotAcceptReactions() {
+/// 非公開の写真にはコメント・いいねを出さない（サーバーが断る）
+final class PhotoDetailPrivateTests: XCTestCase {
+    func testPrivatePhotosDoNotAcceptReactions() {
         XCTAssertFalse(PhotoDetailRules.acceptsReactions(published: false))
         XCTAssertTrue(PhotoDetailRules.acceptsReactions(published: true))
         XCTAssertTrue(PhotoDetailRules.acceptsReactions(published: nil), "未指定は公開（サーバーの既定）")
     }
 
-    /// 🔴 **下書きを公開したら読み直す。** 人と写真が同じでも、受け付けるかどうかが変われば鍵が変わる
-    func testPublishingADraftReloadsReactions() {
+    /// 非公開の写真を「下書き」と呼ばない（下書きは書きかけの投稿の呼び名）
+    func testNoticesCallThePhotoPrivate() {
+        for notice in [PhotoDetailRules.privateLikeNotice, PhotoDetailRules.privateCommentNotice] {
+            XCTAssertTrue(notice.hasPrefix(L("非公開の写真には", "Private photos")), notice)
+            XCTAssertFalse(notice.localizedCaseInsensitiveContains(L("下書き", "draft")), notice)
+        }
+    }
+
+    /// 🔴 **非公開の写真を公開したら読み直す。** 人と写真が同じでも、受け付けるかどうかが変われば鍵が変わる
+    func testPublishingAPrivatePhotoReloadsReactions() {
         XCTAssertNotEqual(PhotoDetailRules.reloadKey(userId: "me", photoId: "p1", published: false),
                           PhotoDetailRules.reloadKey(userId: "me", photoId: "p1", published: true),
                           "公開しても読み直さず、コメントの失敗と空のいいねの数が残る")
