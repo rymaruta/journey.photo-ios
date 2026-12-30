@@ -42,7 +42,7 @@ struct PassCardContent: Identifiable, Equatable {
                        origin: PassTicket.origin(fromPrefecture, written: card.shownOrigin),
                        destination: PassTicket.destination(card.placeName, written: card.shownDestination),
                        name: name, distance: PassTicket.distanceLabel(km),
-                       date: PassTicket.dateLabel(card.metHour, calendar: calendar),
+                       date: PassTicket.dateLabel(card.metHour, calendar: card.metCalendar(calendar)),
                        count: count, via: PassTicket.via(card.placeName), style: faceStyle, photoGone: photoGone)
     }
 

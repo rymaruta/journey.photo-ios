@@ -940,6 +940,31 @@ final class PassStoreTests: XCTestCase {
         XCTAssertEqual(PassBook.meetingCount(of: cards[1], in: cards), 1)
     }
 
+    /// 🔴 **日付と時刻は、受け取った所のもの。** パリで夕方に受けた券が、日本に帰ると次の日の0時と出ていた。
+    /// 時差の記録が無い前の券は、今までどおり端末の時間帯で出す
+    func testDateStaysWhereTheTicketWasReceived() async throws {
+        var paris = Calendar(identifier: .gregorian)
+        paris.timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/Paris"))
+        let store = PassStore(root: root, defaults: defaults, calendar: paris) { _, _, _, _ in }
+        store.use(userId: "me")
+        store.update {
+            $0.enabled = true
+            $0.cardPhotoId = "mine"
+        }
+        let evening = try XCTUnwrap(paris.date(from: DateComponents(year: 2026, month: 10, day: 17, hour: 17, minute: 20)))
+        let morning = try XCTUnwrap(paris.date(from: DateComponents(year: 2026, month: 10, day: 17, hour: 9)))
+        store.record(payload("p1"), at: morning)
+        var received = try XCTUnwrap(store.record(payload("p2"), at: evening))
+        XCTAssertEqual(PassTicket.dateLabel(received.metHour, calendar: received.metCalendar(calendar)),
+                       PassTicket.dateLabel(evening, calendar: paris))
+        let sections = PassBook.sections(store.encounters, order: .bound, names: [:], calendar: calendar)
+        XCTAssertEqual(sections.map(\.title), ["2026.10.17"], "同じ日に受けた券が、日本の暦で2日に分かれた")
+
+        received.metOffset = nil
+        XCTAssertEqual(received.metCalendar(calendar).timeZone, calendar.timeZone)
+        XCTAssertEqual(PassBook.sections([received], order: .bound, names: [:], calendar: calendar).map(\.title), ["2026.10.18"])
+    }
+
     /// 都道府県は**相手が出すと決めたものだけ**数える
     func testStatsCountOnlySharedPrefectures() async {
         let cards = [card(1, day: 16, owner: "a", place: "京都市", lat: 35.0, lng: 135.8),

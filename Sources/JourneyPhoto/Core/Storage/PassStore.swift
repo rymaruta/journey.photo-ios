@@ -327,6 +327,7 @@ final class PassStore: ObservableObject {
                                  destinationLabel: payload.destination.isEmpty ? nil : payload.destination,
                                  // 券面の番号はそのまま持つ（見せるときに相手が Pro かを確かめる・知らない番号はマルス券）
                                  face: payload.face == PassTicketFaceStyle.mars.rawValue ? nil : payload.face,
+                                 metOffset: calendar.timeZone.secondsFromGMT(for: date),
                                  // 連絡先の形は受け取った時に一度だけ判定して持つ（描くたびに判定し直さない）
                                  noteContact: PassExchange.containsContact(payload.note),
                                  originContact: PassExchange.containsContact(payload.origin),

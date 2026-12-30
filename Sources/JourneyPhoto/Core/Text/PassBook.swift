@@ -42,6 +42,17 @@ struct PassEncounter: Codable, Equatable, Identifiable {
     /// **使うのは知らせの枚数だけ**（`PassStore.instantNoticeCount`）。見せるかは今までどおり `isVisible` が決め、
     /// カードも消さない
     var photoMissing: Bool? = nil
+    /// 受け取った所の時差（秒・UTC から・2026-12-30）。券面の日付と帳の日の見出しを、受け取った所の時刻で出す。
+    /// 前の記録には無いので、無ければ端末の今の時間帯で出す
+    var metOffset: Int? = nil
+
+    /// 受け取った所の時刻で日付を出す暦（`metOffset` が無ければ `base` のまま）
+    func metCalendar(_ base: Calendar) -> Calendar {
+        guard let metOffset, let zone = TimeZone(secondsFromGMT: metOffset) else { return base }
+        var calendar = base
+        calendar.timeZone = zone
+        return calendar
+    }
 
     /// 見せるひとこと（伏せていれば空）
     /// 見せるひとこと（伏せていれば空）。**連絡先の形（URL・メール・電話番号）を含む字は出さない**
@@ -206,11 +217,12 @@ enum PassBook {
                          calendar: Calendar) -> [Section] {
         switch order {
         case .bound:
-            let groups = Dictionary(grouping: cards) { PassExchange.dayKey($0.metHour, calendar: calendar) }
+            let groups = Dictionary(grouping: cards) { PassExchange.dayKey($0.metHour, calendar: $0.metCalendar(calendar)) }
             return groups.keys.sorted(by: >).map { key in
                 let list = groups[key]!.sorted { $0.number < $1.number }
                 return Section(id: "day-\(key)",
-                               title: PassExchange.dayLabel(list[0].metHour, place: mostCommonPlace(list), calendar: calendar),
+                               title: PassExchange.dayLabel(list[0].metHour, place: mostCommonPlace(list),
+                                                            calendar: list[0].metCalendar(calendar)),
                                cards: list)
             }
         case .place:
