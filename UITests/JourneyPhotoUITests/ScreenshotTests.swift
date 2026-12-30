@@ -1968,7 +1968,7 @@ final class ScreenshotTests: JPUITestCase {
         let review = app.buttons["admin.review"].firstMatch
         guard review.waitForExistence(timeout: 10) else { return }
         // 数が入るまで待つ（骨組みの「読み込み中」のままで撮らない）
-        _ = app.descendants(matching: .any)["admin.todo.pending"].firstMatch.waitForExistence(timeout: 10)
+        _ = app.descendants(matching: .any)["admin.todo.loading"].firstMatch.waitForNonExistence(timeout: 10)
         shoot(app, "02i-管理画面")
         review.tap()
         let first = app.buttons["admin.review.row"].firstMatch
