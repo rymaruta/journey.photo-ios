@@ -24,7 +24,7 @@ final class FirstResultTests: XCTestCase {
 
     /// 受け取りの配線: 時間切れつきで引き、待った後で人が替わっていたら綴じない(読んで確かめる)
     func testReceiveUsesTimeoutAndChecksTheOwner() throws {
-        let source = try AppSources.text("Sources/JourneyPhoto/Services/PassRadio.swift")
+        let source = try AppSources.text("Sources/JourneyPhoto/Services/PassCoordinator.swift")
         XCTAssertTrue(source.contains("FirstResult.run(timeout: Self.placeLookupTimeout"))
         XCTAssertTrue(source.contains("guard store.userId == owner else { return }"))
         XCTAssertGreaterThan(PassCoordinator.placeLookupTimeout, 0)

@@ -205,7 +205,7 @@ final class ReviewPrivacyTests: XCTestCase {
         XCTAssertEqual(sent.lat, 35.68, accuracy: 1e-9)
         XCTAssertEqual(sent.lng, 139.77, accuracy: 1e-9)
         XCTAssertEqual(sent, LibraryTrips.roundedForLookup(raw))
-        let radio = try AppSources.code("Sources/JourneyPhoto/Services/PassRadio.swift")
+        let radio = try AppSources.code("Sources/JourneyPhoto/Services/PassPlaceFinder.swift")
         XCTAssertTrue(radio.contains("let rounded = PassExchange.lookupCoords(coords)"), "地名引きの前に丸めていない")
         XCTAssertTrue(radio.contains("CLLocation(latitude: rounded.lat, longitude: rounded.lng)"),
                       "丸めていない座標を CLGeocoder に渡している")

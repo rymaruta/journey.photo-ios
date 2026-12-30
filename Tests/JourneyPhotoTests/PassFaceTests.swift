@@ -592,7 +592,7 @@ final class PassFaceWiringTests: XCTestCase {
         XCTAssertTrue(ProBenefit.all.contains { $0.title == "特別な乗車券" })
         XCTAssertTrue(pick.contains("PaywallView()"))
         XCTAssertTrue(pick.contains("if isPro { settings.faceStyle = face == .mars ? nil : face.rawValue }"))
-        let radio = try AppSources.code("Sources/JourneyPhoto/Services/PassRadio.swift")
+        let radio = try AppSources.code("Sources/JourneyPhoto/Services/PassCoordinator.swift")
         XCTAssertTrue(radio.contains("radio.apply(payload: PassExchange.encodeV3(payload), v2: PassExchange.encode(payload),"))
     }
 }

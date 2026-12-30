@@ -127,7 +127,7 @@ final class PassWiringTests: XCTestCase {
             XCTAssertTrue(text.contains("passNote: target.card.writtenText"), "\(path): 通報に発・着の字が入らない")
             XCTAssertTrue(text.contains("pass.setLabelsHidden("), "\(path): 区間の字を伏せられない")
         }
-        let radio = try AppSources.code("Sources/JourneyPhoto/Services/PassRadio.swift")
+        let radio = try AppSources.code("Sources/JourneyPhoto/Services/PassCoordinator.swift")
         XCTAssertTrue(radio.contains("legacy: PassExchange.encodeV1(payload)"), "前のアプリ向けの版 1 を出していない")
     }
 
