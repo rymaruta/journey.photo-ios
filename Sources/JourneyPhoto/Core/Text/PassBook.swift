@@ -38,6 +38,10 @@ struct PassEncounter: Codable, Equatable, Identifiable {
     /// 相手が選んだ券面の電波の番号（2026-10-17・版 3 の中身だけが持つ）。無ければマルス券。
     /// **見せるのは相手が Pro だと確かめられたときだけ**（`PassTicketFaceStyle.shown`・`PassCardContent.faceStyle`）
     var face: UInt8? = nil
+    /// 公開一覧を読めた時に、写真が一覧に無かった（消した・非公開にした。一覧に戻れば nil に戻す・2026-12-30）。
+    /// **使うのは知らせの枚数だけ**（`PassStore.instantNoticeCount`）。見せるかは今までどおり `isVisible` が決め、
+    /// カードも消さない
+    var photoMissing: Bool? = nil
 
     /// 見せるひとこと（伏せていれば空）
     /// 見せるひとこと（伏せていれば空）。**連絡先の形（URL・メール・電話番号）を含む字は出さない**
@@ -109,6 +113,12 @@ struct PassSettings: Codable, Equatable {
     /// 夕方 18 時は本人が選んだ値ではなかった（設定の JSON にこの欄が無い＝選んでいない）。owner の決めた既定に
     /// そろえる。上げた時にまだ届いていなかった夕方の分は、その場で届いた扱いにする（`PassStore.catchUpInstant`）
     var delivery: PassExchange.Delivery? = nil
+    /// 配るのを止めた写真の id（2026-12-30）。乗車券に選んでいる写真を**この端末で**消した・非公開にした時に入る
+    /// （`PassStore.holdTicket`）。選んだ写真（`cardPhotoId`）は残し、公開に戻したら配るのも戻す
+    var heldPhotoId: String? = nil
+
+    /// 人に渡してよい乗車券の写真（選んでいない・止めてあるなら nil）
+    var livePhotoId: String? { cardPhotoId == heldPhotoId ? nil : cardPhotoId }
 
     /// いまの届き方（選んでいなければ「すぐ」）
     var deliveryMode: PassExchange.Delivery { delivery ?? .instant }

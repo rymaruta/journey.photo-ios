@@ -145,6 +145,26 @@ final class LongUseLimitsTests: XCTestCase {
                        ["new"] + people.prefix(20))
     }
 
+    /// 🔴 取り消された読み込みに返る端末の古い一覧で、「写真が一覧に無い」と決めない（知らせを押した合図を捨てていた）
+    func testCancelledResolveDecidesNothing() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("pass-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = PassStore(root: root, defaults: UserDefaults(suiteName: UUID().uuidString)!, schedule: { _, _, _, _ in })
+        store.use(userId: "me")
+        store.update { $0.enabled = true; $0.cardPhotoId = "mine" }
+        XCTAssertNotNil(store.record(.init(photoId: "new", showsFrom: true, note: ""), at: now.addingTimeInterval(-60)))
+        let snapshot = PhotoSnapshotStore(fileName: UUID().uuidString)
+        snapshot.save(Data(#"[{"id":"old","src":"https://x/old.jpg","userId":"ann"}]"#.utf8))
+        let gallery = PublicGalleryService(url: URL(string: "https://site.example.test/app/data/photos.json")!,
+                                           session: session, snapshot: snapshot)
+        let profiles = ProfileService(api: api), now = now
+        let task = Task { await store.resolve(gallery: gallery, profiles: profiles, now: now) }
+        task.cancel()
+        _ = await task.value
+        XCTAssertTrue(store.hasUnchecked(now: now), "古い一覧で確かめ終えたことにした")
+        XCTAssertNil(store.encounters.first?.photoMissing)
+    }
+
     /// 🔴 一度引いた持ち主は、アプリを開き直しても引き直さない。帳から消した・退会した分は残さない
     func testOwnersSurviveARelaunch() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("pass-\(UUID().uuidString)")

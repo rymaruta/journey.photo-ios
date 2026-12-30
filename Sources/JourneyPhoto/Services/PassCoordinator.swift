@@ -93,6 +93,20 @@ final class PassCoordinator {
         places.refresh()
     }
 
+    /// 自分の写真を消した・非公開にした。乗車券に選んでいる写真なら、配るのを止める
+    func ownPhotosGone(_ ids: [String], for owner: String?) {
+        let before = store.settings.heldPhotoId
+        store.holdTicket(gone: ids, for: owner)
+        if store.settings.heldPhotoId != before { refresh() }
+    }
+
+    /// 自分の写真が公開中だと分かった（公開に戻した・サーバーの一覧にある）。止めていた乗車券ならまた配る
+    func ownPhotosPublished(_ ids: [String], for owner: String?) {
+        let before = store.settings.heldPhotoId
+        store.releaseTicket(published: ids, for: owner)
+        if store.settings.heldPhotoId != before { refresh() }
+    }
+
     /// 日付や時間帯が変わった。前の日の「家から離れている」はもう使えないので決め直し、
     /// 前面なら今日の位置を取り直す（旅先で0時をまたいだ人が止まったままにならない）
     func dayChanged() {

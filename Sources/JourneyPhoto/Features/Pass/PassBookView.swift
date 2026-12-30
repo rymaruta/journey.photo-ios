@@ -42,7 +42,7 @@ struct PassBookView: View {
         let auth = CBManager.authorization
         return PassBookStatus.resolve(.init(
             enabled: pass.settings.enabled,
-            ticketChosen: pass.settings.cardPhotoId != nil,
+            ticketChosen: pass.settings.livePhotoId != nil,
             bluetoothPoweredOff: PassRadio.showsPowerOffNotice(enabled: pass.settings.enabled, state: radio.powerState),
             bluetoothDenied: auth == .denied || auth == .restricted || radio.powerState == .unauthorized,
             mode: pass.settings.mode,
@@ -147,7 +147,10 @@ struct PassBookView: View {
             ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }
         }
         .task(id: "\(hidden.revision):\(attempt)") {
-            loadFailed = !(await pass.resolve(gallery: environment.gallery, profiles: environment.profiles))
+            let read = await pass.resolve(gallery: environment.gallery, profiles: environment.profiles)
+            // 取り消された回は失敗と言わない（引き直す次の回が決める）
+            guard !Task.isCancelled else { return }
+            loadFailed = !read
             isLoading = false
         }
         .sheet(item: $reportTarget) { target in

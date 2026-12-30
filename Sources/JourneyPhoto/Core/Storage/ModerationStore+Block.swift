@@ -25,12 +25,14 @@ extension ModerationStore {
     func hideGone(_ photoId: String, for owner: String?, environment: AppEnvironment,
                   deleted: Bool = false) async {
         markGone(photoId, for: owner, deleted: deleted)
+        PassCoordinator.shared.ownPhotosGone([photoId], for: owner)
         await environment.gallery.setHidden(snapshot)
     }
 
     /// まとめて消した写真を落とす（2026-12-21）。印を全部付けてから1回だけ一覧へ渡す
     func hideDeleted(_ photoIds: [String], for owner: String?, environment: AppEnvironment) async {
         for id in photoIds { markGone(id, for: owner, deleted: true) }
+        PassCoordinator.shared.ownPhotosGone(photoIds, for: owner)
         await environment.gallery.setHidden(snapshot)
     }
 
@@ -38,6 +40,7 @@ extension ModerationStore {
     /// `photos.json` に載ってから
     func unhideGone(_ photoId: String, for owner: String?, environment: AppEnvironment) async {
         unmarkGone(photoId, for: owner)
+        PassCoordinator.shared.ownPhotosPublished([photoId], for: owner)
         await environment.gallery.setHidden(snapshot)
     }
 }

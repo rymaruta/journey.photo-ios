@@ -213,6 +213,19 @@ final class PassCoordinatorTests: XCTestCase {
         XCTAssertTrue(radio.isOn)
     }
 
+    // MARK: - 自分の写真を消した
+
+    /// 🔴 乗車券の写真を消したら電波を止め、公開に戻したらまた出す
+    func testOwnPhotoGoneStopsTheRadio() async {
+        store.update { $0.mode = .always }
+        pass.refresh()
+        pass.ownPhotosGone(["mine"], for: "me")
+        XCTAssertFalse(radio.isOn, "消した写真の乗車券を出し続けた")
+        XCTAssertEqual(radio.canConnect?(), false)
+        pass.ownPhotosPublished(["mine"], for: "me")
+        XCTAssertTrue(radio.isOn)
+    }
+
     // MARK: - 受け取る
 
     /// 🔴 地名を待っている間に人が替わったら、次の人の帳に綴じない

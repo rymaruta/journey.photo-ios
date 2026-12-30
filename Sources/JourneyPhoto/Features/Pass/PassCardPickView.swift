@@ -524,6 +524,8 @@ struct PassCardPickView: View {
             // 券面は Pro のときだけ変える（Pro でないときは前に選んだ値を残す・2026-10-17）
             if isPro { settings.faceStyle = face == .mars ? nil : face.rawValue }
             settings.cardPhotoId = selected
+            // 公開一覧にある写真を選び直したら、止めていた分もまた配る（一覧を読めなかった回は止めたまま）
+            if photos.contains(where: { $0.id == selected }) { settings.heldPhotoId = nil }
             settings.note = note
             // 「自分で書く」を空のまま保存したら、発は「出さない」・着は「すれちがった所」に戻す（`setOrigin`・`setDestination`）
             settings.setOrigin(originChoice, text: originText)

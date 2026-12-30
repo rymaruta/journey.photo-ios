@@ -535,6 +535,69 @@ final class PassStoreTests: XCTestCase {
         XCTAssertEqual(scheduled.last?.at, at(16, 10, 2), "見せないカードの分で間を空けた")
     }
 
+    /// 🔴 **もう見られない写真の券を、知らせの枚数に入れない。** 引いて無かった券だけ（まだ引いていない券は数える）。
+    /// 一覧に戻れば、また数える
+    func testInstantNoticeSkipsTicketsWhosePhotoIsGone() async throws {
+        let store = makeStore()
+        store.record(payload("gone"), at: at(16, 10, 0))
+        XCTAssertEqual(store.instantNoticeCount(now: at(16, 10, 1)), 1, "まだ引いていない券を数えない")
+        store.applyResolved(all: [], now: at(16, 10, 1))
+        XCTAssertEqual(store.instantNoticeCount(now: at(16, 10, 1)), 0, "もう見られない券まで数えた")
+        store.record(payload("p1"), at: at(16, 11))
+        XCTAssertEqual(store.instantNoticeCount(now: at(16, 11)), 1)
+
+        // 読み直しても覚えている。一覧に戻れば数える
+        let again = PassStore(root: root, defaults: defaults, calendar: calendar) { _, _, _, _ in }
+        again.use(userId: "me")
+        XCTAssertEqual(again.instantNoticeCount(now: at(16, 11)), 1)
+        again.applyResolved(all: [try photo("gone", owner: "a")], now: at(16, 11))
+        XCTAssertNil(again.encounters.first?.photoMissing)
+        XCTAssertEqual(again.encounters.count, 2, "見られない券を消した")
+        // 戻った「gone」と入れ替わりに、一覧に無い「p1」を数えなくなる
+        XCTAssertEqual(again.encounters.map(\.photoMissing), [nil, true])
+        XCTAssertEqual(again.instantNoticeCount(now: at(16, 11)), 1)
+    }
+
+    // MARK: - 自分の乗車券の写真を消した
+
+    /// 🔴 **消した・非公開にした自分の写真を配り続けない。** 選んだ写真は覚えていて、公開に戻せばまた配る。
+    /// トランクに入れた1枚も外す
+    func testDeletedOwnTicketIsHeldUntilPublishedAgain() async throws {
+        let store = makeStore()
+        store.update { $0.ticketInTrunk = true }
+        store.holdTicket(gone: ["else"], for: "me")
+        XCTAssertNotNil(store.payload, "ほかの写真を消しただけで止めた")
+        store.holdTicket(gone: ["else", "mine"], for: "me")
+        XCTAssertNil(store.payload, "消した写真を配り続けた")
+        XCTAssertNil(TrunkTicket.wanted(store.settings), "消した写真をトランクに残した")
+        XCTAssertEqual(store.settings.cardPhotoId, "mine")
+
+        // 起動し直しても止めたまま（端末の「消した」印は7日で消えるので、設定の側で覚える）
+        let again = PassStore(root: root, defaults: defaults, calendar: calendar) { _, _, _, _ in }
+        again.use(userId: "me")
+        XCTAssertNil(again.payload)
+        again.releaseTicket(published: ["else"], for: "me")
+        XCTAssertNil(again.payload)
+        again.releaseTicket(published: ["mine"], for: "me")
+        XCTAssertEqual(again.payload?.photoId, "mine", "公開に戻しても配らない")
+
+        // 別の写真を選べば配る
+        again.holdTicket(gone: ["mine"], for: "me")
+        again.update { $0.cardPhotoId = "other" }
+        XCTAssertEqual(again.payload?.photoId, "other")
+    }
+
+    /// 待っている間に人が替わったら、次の人の乗車券を止めない・戻さない
+    func testHoldingTheTicketStaysWithThePerson() async {
+        let store = makeStore()
+        store.holdTicket(gone: ["mine"], for: "someone")
+        store.holdTicket(gone: ["mine"], for: nil)
+        XCTAssertNotNil(store.payload)
+        store.holdTicket(gone: ["mine"], for: "me")
+        store.releaseTicket(published: ["mine"], for: "someone")
+        XCTAssertNil(store.payload)
+    }
+
     /// 🔴 **最後に残る予約は、最後に受けた枚数**（2026-11-10）。予約（OS への add）は待つ処理なので、前の予約の
     /// 入れ終わりが遅れると、古い枚数が後から入って残りうる。ここでは2枚目の予約だけ入れ終わりを遅らせて再現する。
     /// 予約は受けた順に1つずつ入れる（`PassStore.announceInstant` の順番待ち）

@@ -345,6 +345,9 @@ struct MyPageView: View {
             guard let read else { return }
             let before = hidden.revision
             hidden.confirmPublished(read.publishedIds, for: read.owner, readStartedAt: read.startedAt)
+            // 印が残った写真（消した・非公開にした直後の古い答え）は、公開中と読まない
+            PassCoordinator.shared.ownPhotosPublished(read.publishedIds.filter { hidden.goneMarks[$0] == nil },
+                                                      for: read.owner)
             // 実際に外したときだけ一覧へ渡す
             if hidden.revision != before {
                 Task { await environment.gallery.setHidden(hidden.snapshot) }

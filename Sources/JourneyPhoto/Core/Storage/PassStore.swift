@@ -193,7 +193,7 @@ final class PassStore: ObservableObject {
     /// 電波に載せる写真。**ログインしていて、オンで、乗車券を選んであるときだけ**
     private var sendingPhotoId: String? {
         guard userId != nil, settings.enabled else { return nil }
-        return settings.cardPhotoId
+        return settings.livePhotoId
     }
 
     /// 電波に載せる中身（`sendingPhotoId` があるときだけ）
@@ -205,6 +205,23 @@ final class PassStore: ObservableObject {
                                     origin: PassExchange.shareable(settings.originLabel ?? ""),
                                     destination: PassExchange.shareable(settings.destinationLabel ?? ""),
                                     face: settings.faceStyle ?? PassTicketFaceStyle.mars.rawValue)
+    }
+
+    /// 乗車券に選んでいる写真を、この端末で消した・非公開にした。もう見られない写真を配らない。
+    /// 選んだ写真は覚えたままなので、公開に戻せばまた配る（`releaseTicket`）。
+    ///
+    /// 2026-12-30 判断: 止めるのは確かに消えたと分かる時だけ。公開一覧に無いだけでは止めない（載せたばかりの
+    /// 写真や、圏外の古い控えでも「無い」になる）。Web や別の端末で消した分はここでは分からない
+    /// - Parameter owner: 消した・戻した時の人。待っている間に人が替わっていたら書かない
+    func holdTicket(gone photoIds: [String], for owner: String?) {
+        guard let userId, userId == owner, let card = settings.cardPhotoId, photoIds.contains(card) else { return }
+        update { $0.heldPhotoId = card }
+    }
+
+    /// 写真を公開に戻した（公開中だと分かった）。止めていた乗車券をまた配る
+    func releaseTicket(published photoIds: [String], for owner: String?) {
+        guard let userId, userId == owner, let held = settings.heldPhotoId, photoIds.contains(held) else { return }
+        update { $0.heldPhotoId = nil }
     }
 
     /// 自分の居住地を覚える。画面からは `PassCoordinator.noteHome` を呼ぶ（距離も決め直す）
@@ -349,7 +366,8 @@ final class PassStore: ObservableObject {
     /// `ModerationStore`）が居ないことがあるので、配られた1つには頼らない。
     /// ただし札は「公開一覧に今ある写真」だけを出す（`isVisible`）が、届いたばかりのカードは写真をまだ引いて
     /// いない（背景では網に出ない）。ここで同じ判定をすると、届いた直後は必ず 0 枚になって鳴らない。だから
-    /// 公開一覧での判定はせず、持ち主は前に引いた同じ写真のカードから分かるときだけ使う
+    /// 公開一覧での判定はせず、持ち主は前に引いた同じ写真のカードから分かるときだけ使う。
+    /// 前に引いて一覧に無かったカード（`photoMissing`）は、ホームにも出ないので数えない（2026-12-30）
     func instantNoticeCount(now: Date) -> Int {
         guard let userId else { return 0 }
         let moderation = ModerationStore(defaults: defaults)
@@ -358,7 +376,7 @@ final class PassStore: ObservableObject {
         var owners: [String: String] = [:]
         for card in encounters { if let owner = card.ownerId { owners[card.photoId] = owner } }
         return encounters.filter { card in
-            guard !card.opened, card.deliverAt <= now,
+            guard !card.opened, card.photoMissing != true, card.deliverAt <= now,
                   !hiding.reported.contains(card.photoId), !hiding.gone.contains(card.photoId) else { return false }
             guard let owner = card.ownerId ?? owners[card.photoId] else { return true }
             return owner != userId && !hiding.blocked.contains(owner)
@@ -489,7 +507,7 @@ final class PassStore: ObservableObject {
     ///
     /// **持ち主は1人1要求なので、要る分だけ引く**（`PassOwnerFetch.ids`）。前は帳の全員を、アプリを開き直すたびに
     /// ホームで引いていた（100人とすれちがった人は、起動のたびに100本）。引いた分は帳と同じ置き場に覚える
-    /// - Returns: 写真の一覧を読めなかったら false（すれちがい帳が「まだありません」と言わずに失敗と「もう一度」を出す・2026-12-12）
+    /// - Returns: 写真の一覧を読めなかったら（取り消された回も）false（すれちがい帳が「まだありません」と言わずに失敗と「もう一度」を出す・2026-12-12）
     @discardableResult
     func resolve(gallery: PublicGalleryService, profiles: ProfileService, scope: PassOwnerFetch.Scope = .book,
                  now: Date = Date()) async -> Bool {
@@ -497,6 +515,8 @@ final class PassStore: ObservableObject {
         let due = encounters.filter { $0.deliverAt <= now }
         guard owner != nil, !due.isEmpty else { return true }
         guard let all = try? await gallery.fetchPhotos() else { return false }
+        // 取り消された回に返るのは、端末に残した古い一覧のことがある。それで「一覧に無い」と決めない（2026-12-30）
+        guard !Task.isCancelled else { return false }
         guard userId == owner else { return true }
         let found = applyResolved(all: all, now: now)
         let shown = encounters.filter { $0.deliverAt <= now && found[$0.photoId] != nil }
@@ -526,7 +546,12 @@ final class PassStore: ObservableObject {
         photos = found
         if checkedPhotoIds != wanted { checkedPhotoIds = wanted }
         var changed = false
-        for i in encounters.indices {
+        for i in encounters.indices where wanted.contains(encounters[i].photoId) {
+            let missing: Bool? = found[encounters[i].photoId] == nil ? true : nil
+            if encounters[i].photoMissing != missing {
+                encounters[i].photoMissing = missing
+                changed = true
+            }
             guard let photo = found[encounters[i].photoId],
                   let ownerId = photo.userId ?? photo.uploadedBy,
                   encounters[i].ownerId != ownerId else { continue }
