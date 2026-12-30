@@ -99,6 +99,7 @@ final class TripPlanRemovalQueue: ObservableObject {
     }
 
     private func write(_ list: [Job], for userId: String) {
+        defer { LocalReminderCenter.shared.refresh() }
         if list.isEmpty {
             defaults.removeObject(forKey: Self.key(for: userId))
         } else if let data = try? JSONEncoder().encode(list) {
@@ -148,6 +149,7 @@ final class TripPlanRemovalQueue: ObservableObject {
         commitNow()
         hiddenStore.hide(plan, for: userId)
         hiddenTrips = hiddenStore.entries(for: userId)
+        LocalReminderCenter.shared.refresh()
         showBar(.hidden(planId: plan.planId, title: title, userId: userId), for: seconds)
     }
 
@@ -171,6 +173,7 @@ final class TripPlanRemovalQueue: ObservableObject {
         case .hidden(let planId, _, let userId)?:
             hiddenStore.unhide(planId: planId, for: userId)
             hiddenTrips = hiddenStore.entries(for: userId)
+            LocalReminderCenter.shared.refresh()
         default:
             break
         }

@@ -95,6 +95,7 @@ final class TripPlanUnsentCenter: ObservableObject {
     private func write(_ rows: [String: TripPlanUnsent]) {
         guard let owner else { return }
         store.save(rows, for: owner)
+        LocalReminderCenter.shared.refresh()
         let ids = Set(rows.keys)
         if ids != waitingIds { waitingIds = ids }
     }

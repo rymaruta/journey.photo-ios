@@ -200,6 +200,8 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         switch NotificationTap.resolve(userInfo) {
         case .seasonReminder(let destination):
             TabRouter.shared.openSeasonReminder(destination)
+        case .tripReminder(let destination):
+            TabRouter.shared.openTripReminder(destination)
         case .storyKeepReminder:
             TabRouter.shared.openHome()
         case .uploadStopped:

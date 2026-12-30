@@ -734,6 +734,16 @@ final class DeviceTripShelfStore: ObservableObject {
         guard run == runId else { return }
         isScanning = false
         task = nil
+        LocalReminderCenter.shared.refresh()
+    }
+
+    /// 旅の日の写真を見ると、出かけていないか（帰った次の日の知らせを出さない・`TripReminder`）。
+    /// 写真が1枚か0枚、または全部が家の近く。読めない、読んでいる途中など、分からないときは false
+    func stayedHome(from first: String, to last: String, timeZone: TimeZone = .current) -> Bool {
+        guard status == .authorized, hasCompleted, !isScanning else { return false }
+        guard let trip = LibraryTrips.ofDays(id: "stayed", first: first, last: last, shots: shots, posted: [], home: home,
+                                             timeZone: timeZone) else { return true }
+        return trip.isHomeSure && !trip.locatedShots.isEmpty && trip.awayShots.isEmpty
     }
 
     private func apply(_ index: DeviceTrips.Index, _ trips: [LibraryTrip], home: LibraryTrips.Home?, run: Int) {

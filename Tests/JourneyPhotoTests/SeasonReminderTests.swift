@@ -21,19 +21,32 @@ final class SeasonReminderTests: XCTestCase {
         return try JSONDecoder.api.decode(OfficialSpot.self, from: Data(json.utf8))
     }
 
+    private func nextDay(after now: Date, busy: Set<String> = [], rung: String? = nil) -> String? {
+        SeasonReminder.nextFire(after: now, calendar: calendar, busy: busy, rung: rung).map { SeasonReminder.ymd($0.year, $0.month, $0.day) }
+    }
+
+    /// 旅の日や旅の知らせの日に当たったら、空いている次の日へずらす（2026-12-30）。鳴ったあとは2度目を鳴らさない
+    func testMovesOffBusyDays() {
+        let busy: Set<String> = ["2026-12-01", "2026-12-02"]
+        XCTAssertEqual(nextDay(after: date(2026, 11, 20), busy: busy), "2026-12-03")
+        XCTAssertEqual(nextDay(after: date(2026, 12, 1), busy: busy), "2026-12-03", "1日の9時を過ぎても、ずらした日はまだ先")
+        XCTAssertEqual(nextDay(after: date(2026, 12, 1), busy: busy, rung: "2026-12"), "2027-03-01")
+        XCTAssertEqual(nextDay(after: date(2026, 12, 3), busy: busy), "2027-03-01")
+    }
+
     func testNextSeasonStart() {
-        XCTAssertTrue(SeasonReminder.nextSeasonStart(after: date(2026, 9, 30), calendar: calendar) == (2026, 12))
-        XCTAssertTrue(SeasonReminder.nextSeasonStart(after: date(2026, 12, 1), calendar: calendar) == (2027, 3))
-        XCTAssertTrue(SeasonReminder.nextSeasonStart(after: date(2026, 2, 28), calendar: calendar) == (2026, 3))
-        XCTAssertTrue(SeasonReminder.nextSeasonStart(after: date(2026, 3, 1), calendar: calendar) == (2026, 6))
+        XCTAssertEqual(nextDay(after: date(2026, 9, 30)), SeasonReminder.ymd(2026, 12, 1))
+        XCTAssertEqual(nextDay(after: date(2026, 12, 1)), SeasonReminder.ymd(2027, 3, 1))
+        XCTAssertEqual(nextDay(after: date(2026, 2, 28)), SeasonReminder.ymd(2026, 3, 1))
+        XCTAssertEqual(nextDay(after: date(2026, 3, 1)), SeasonReminder.ymd(2026, 6, 1))
     }
 
     /// 季節の始まりの日の 9時前に開いたら、その日の朝の知らせのまま（次の季節へ入れ替えて消さない）
     func testSeasonStartDayBeforeNineKeepsToday() {
         let at = { (h: Int) in self.calendar.date(from: DateComponents(year: 2026, month: 12, day: 1, hour: h))! }
-        XCTAssertTrue(SeasonReminder.nextSeasonStart(after: at(8), calendar: calendar) == (2026, 12))
-        XCTAssertTrue(SeasonReminder.nextSeasonStart(after: at(9), calendar: calendar) == (2027, 3))
-        XCTAssertTrue(SeasonReminder.nextSeasonStart(after: at(10), calendar: calendar) == (2027, 3))
+        XCTAssertEqual(nextDay(after: at(8)), SeasonReminder.ymd(2026, 12, 1))
+        XCTAssertEqual(nextDay(after: at(9)), SeasonReminder.ymd(2027, 3, 1))
+        XCTAssertEqual(nextDay(after: at(10)), SeasonReminder.ymd(2027, 3, 1))
     }
 
     func testPlansOnlyWishedPublishedSpotsWithNextSeasonsGuide() throws {

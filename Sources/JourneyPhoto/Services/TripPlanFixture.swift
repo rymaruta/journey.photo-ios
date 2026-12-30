@@ -17,6 +17,8 @@ import Foundation
 ///
 /// - `-JPTripNowPhotosFixture YES`: 「旅のいま」で、今日の1か所目の近くで10分前に撮った写真があることにする
 ///
+/// - `-JPTripReminderFixture eve|back`: 明日からの旅か、2日前に帰った旅を足し、その知らせ（`TripReminder`）を押した形で始める
+///
 /// 🔴 **Release では必ず効かない**（`isOn` などは `#if DEBUG` の外では false）
 enum TripPlanFixture {
 
@@ -135,6 +137,7 @@ enum TripPlanFixture {
             createdAt: "2026-10-01T00:00:00Z", updatedAt: "2026-10-01T00:00:00Z")
         var base = [kanazawa, hakodate, brazil]
         if onTrip { base.insert(onTripPlan(), at: 0) }
+        if let reminder = reminderPlan() { base.insert(reminder, at: 0) }
         guard soon else { return base }
         // 出発が2日後（ホームの上の札は出発の7日前から出る・`HomeTopCard.departureWindowDays`）
         let soonStart = TripPlanText.calendar.date(byAdding: .day, value: 2, to: today) ?? today
@@ -156,6 +159,46 @@ enum TripPlanFixture {
         return [:]
         #endif
     }
+
+    /// 押したことにする知らせの種類（`TripReminder.eveKind`・`backKind`）
+    static var reminderKind: String? {
+        #if DEBUG
+        guard isOn else { return nil }
+        switch UserDefaults.standard.string(forKey: "JPTripReminderFixture") {
+        case "eve": return TripReminder.eveKind
+        case "back": return TripReminder.backKind
+        default: return nil
+        }
+        #else
+        return nil
+        #endif
+    }
+
+    /// 知らせの見本の旅。帰った旅の日は、端末の写真の見本（`DevelopPreview`・4日前から2日前）と同じ
+    private static func reminderPlan(now: Date = Date()) -> TripPlan? {
+        guard let kind = reminderKind else { return nil }
+        let today = TripPlanText.ymd(pickedIn: .current, now)
+        let first = kind == TripReminder.eveKind ? 1 : -4
+        return TripPlan(
+            planId: "fixture-reminder", title: "金沢の旅",
+            startDate: TripReminder.shift(today, by: first), endDate: TripReminder.shift(today, by: first + 2),
+            days: [
+                TripDay(items: [.spot(spotId: "sp_64ff5284da9e", note: nil), .spot(spotId: "sp_346663d421dc", note: nil)]),
+                TripDay(items: [.spot(spotId: "sp_4e69d634a874", note: nil)]),
+                TripDay(),
+            ],
+            createdAt: "2026-12-30T00:00:00Z", updatedAt: "2026-12-30T00:00:00Z")
+    }
+
+    /// 起動して1回だけ、見本の知らせを押したことにする
+    @MainActor
+    static func tapReminderOnce() {
+        guard !tapped, let reminderKind,
+              let destination = TripReminder.destination(["kind": reminderKind, TripReminder.planKey: "fixture-reminder"]) else { return }
+        tapped = true
+        TabRouter.shared.openTripReminder(destination)
+    }
+    @MainActor private static var tapped = false
 
     static let onTripKey = "JPTripPlanFixtureOnTrip"
 

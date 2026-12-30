@@ -4808,6 +4808,34 @@ final class ScreenshotTests: JPUITestCase {
         shoot(app, "67f-旅のいま（元に戻したあと）")
     }
 
+    /// **旅の知らせを押した先**（2026-12-30・見本 `-JPTripReminderFixture`）: 前の晩は明日からの旅の日程、
+    /// 帰った次の日は旅の日の写真の見直しまで開く。閉じると帰着済みのプランに戻り、もう一度は開かない
+    func testCapturesTripReminderTargets() {
+        let eve = launchTrunk(["-JPTripPlanFixture", "YES", "-JPTripReminderFixture", "eve"])
+        if eve.buttons["tripPlan.dates"].firstMatch.waitForExistence(timeout: 30) {
+            Thread.sleep(forTimeInterval: 2)
+            shoot(eve, "67g-旅の前の晩の知らせから（日程）")
+        } else {
+            XCTFail("前の晩の知らせから日程が開かない")
+        }
+        eve.terminate()
+
+        let back = launchTrunk(["-JPTripPlanFixture", "YES", "-JPTripReminderFixture", "back", "-JPPreviewDevelop", "YES",
+                                "-JPPreviewLocalBackend", "YES", "-JPPreviewGroups", "YES"])
+        let close = back.buttons["tripDraft.close"].firstMatch
+        guard close.waitForExistence(timeout: 40) else {
+            XCTFail("帰った次の日の知らせから、写真の見直しが開かない")
+            return
+        }
+        Thread.sleep(forTimeInterval: 2)
+        shoot(back, "67h-帰った次の日の知らせから（写真の見直し）")
+        close.tap()
+        let card = back.buttons["tripPlan.homecoming.post"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 10), "閉じたあとに「おかえりなさい」の札が無い")
+        XCTAssertFalse(close.waitForExistence(timeout: 3), "閉じたのに、また見直しが開いた")
+        shoot(back, "67i-帰った次の日の知らせから（閉じたあと）")
+    }
+
     /// **日程の画面の「日付」の欄と暦のシート**（A5）・誘うは欄の右・無料の人の PRO の札は最後の日の下（A6）
     func testCapturesTripPlanDateField() {
         let app = launchTrunk(["-JPTripPlanFixture", "YES"])

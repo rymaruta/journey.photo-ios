@@ -247,7 +247,7 @@ final class PushCenter: ObservableObject {
             // 残った）。ログアウト・期限切れ・人の切り替えをここで拾う。起動時の
             // nil → 人 では消さない（その人の未読の数のまま）。起動し直した後の
             // 期限切れ（前の人が分からない）は拾えない
-            await clearPreviousUserTraces()
+            await clearPreviousUserTraces(of: previous)
             // 待っている間に次の `use` が始まっていたら、そちらに任せる（前の人の宛先の
             // 後始末で、次の人の登録を端末ごと外さない）
             guard self.userId == userId else { return }
@@ -383,7 +383,11 @@ final class PushCenter: ObservableObject {
         if let userId { defaults.removeObject(forKey: Self.wantsWhenAllowedKey(for: userId)) }
         // 端末の中で予約した「ストーリーはあと◯時間で消えます」も止める（2026-12-22。オフにしたあとに1回鳴っていた）
         // 宛先を外すのを待たせないよう別の仕事で回す（入れ替えは部品の中で1本ずつ順に流れる）
-        Task { await StoryKeepReminderScheduler.shared.update(stories: [], viewerId: nil, allowed: false) }
+        // 見頃のお知らせと旅の知らせも同じ（2026-12-30）
+        Task {
+            await LocalReminderCenter.shared.turnOff()
+            await StoryKeepReminderScheduler.shared.update(stories: [], viewerId: nil, allowed: false)
+        }
         defer { isRegistered = false }
         // 前の人の宛先が残っていたら（預け直しで上書きできないまま）端末ごと外す
         // （この人の DELETE はこの人の集合からしか消せない）
@@ -443,7 +447,7 @@ final class PushCenter: ObservableObject {
             defaults.removeObject(forKey: Self.wantsWhenAllowedKey(for: userId))
             if self.userId == userId { isEnabled = false }
         }
-        await clearPreviousUserTraces()
+        await clearPreviousUserTraces(of: userId)
         guard let token, let userId else { return }
         // **外せた回だけ、自分の印だけ消す。** 前の人の印（預け直しが落ちて
         // 残ったもの）は、この人の認証では外れていないので残す
@@ -512,7 +516,7 @@ final class PushCenter: ObservableObject {
     /// 人が替わったときの後始末。**アイコンの数字と通知センターの通知**を消す
     /// （ログアウトの口と、期限切れ・切り替えを拾う `use` の両方から——片方だけだと
     /// 期限切れの後に前の人の通知の本文が通知センターに残った）
-    func clearPreviousUserTraces() async {
+    func clearPreviousUserTraces(of leaving: String?) async {
         // 🔴 **通知の窓口は主スレッドの外で呼ぶ**（`setBadge` の注記・#647）。UI テストのときは触らない
         if !PendingNotificationRemoval.disabled {
             await Task.detached(priority: .utility) {
@@ -521,9 +525,9 @@ final class PushCenter: ObservableObject {
                 center.removeAllDeliveredNotifications()
             }.value
         }
-        // 端末の中で予約した見頃のお知らせも消す（前の人の行きたい場所の名前で鳴らさない）。
+        // 端末の中で予約した見頃のお知らせと旅の知らせも消す（前の人の行きたい場所や旅の名前で鳴らさない）。
         // **スケジューラーを通す**——直接消すと覚えている中身が残り、次の人の同じ中身を入れ直さなかった
-        await SeasonReminderScheduler.shared.reschedule(nil, allowed: false)
+        await LocalReminderCenter.shared.forget(leaving: leaving)
         // ストーリーが消える前の知らせも消す（前の人の撮影地で鳴らさない）
         await StoryKeepReminderScheduler.shared.update(stories: [], viewerId: nil, allowed: false)
     }

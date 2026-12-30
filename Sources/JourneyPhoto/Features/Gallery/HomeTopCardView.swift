@@ -164,8 +164,8 @@ struct HomeTopCardView: View {
                 if away { wentOutOfView() } else { cameIntoView() }
             }
             // 起動直後は許可の読み込みが索引より遅いことがある（初めは「許可なし」）。分かったときに入れ直す
-            .onChange(of: push.isAuthorized) { _, _ in scheduleSeasonReminder() }
-            .onChange(of: push.isEnabled) { _, _ in scheduleSeasonReminder() }
+            .onChange(of: push.isAuthorized) { _, _ in updateReminders() }
+            .onChange(of: push.isEnabled) { _, _ in updateReminders() }
             .onChange(of: auth.userId) { _, userId in
                 // 前の人の行きたい場所の数を出さない（数え直すまで骨組み）
                 wishPlaceCount = nil
@@ -173,6 +173,7 @@ struct HomeTopCardView: View {
                 wishedKeys = wishlist.spotIds
                 removal.userChanged()
                 removal.loadHidden(userId: userId, today: cardsDay)
+                updateReminders()
             }
             // 載せた旅と送っている旅を、札から下ろす（送れずに手放したら戻す）
             .onChange(of: tripDraftShelf.revision) { _, _ in developRevision += 1 }
@@ -874,7 +875,7 @@ struct HomeTopCardView: View {
         spots = fetched
         spotsRevision &+= 1
         PerfRecorder.shared.mark("home.spots.loaded")
-        scheduleSeasonReminder()
+        updateReminders()
     }
 
     /// 札・段・当日の行に出る、まだ索引だけのスポット
@@ -934,21 +935,20 @@ struct HomeTopCardView: View {
         isShown = true
         applyPendingQuiz()
         applyPendingPlans()
-        scheduleSeasonReminder()
+        updateReminders()
         if reloadPlansOnReturn {
             reloadPlansOnReturn = false
             returnReloads &+= 1
         }
     }
 
-    /// 見頃のお知らせ（次の季節の始まりに1件だけ・端末の中だけ・`SeasonReminder`）を入れ替える。
-    /// 索引が取れたとき・ホームに戻ったとき（「行きたい」を変えたかもしれない）に呼ぶ。
-    /// 索引が取れていない間は触らない（空の索引で前の予約を消さない）
-    private func scheduleSeasonReminder() {
-        guard !spots.isEmpty else { return }
-        let plan = SeasonReminder.plan(now: Date(), spots: spots, wishlist: wishlist.spotIds, calendar: SeasonReminder.calendar)
-        let allowed = auth.userId != nil && push.isEnabled && push.isAuthorized
-        Task { await SeasonReminderScheduler.shared.reschedule(plan, allowed: allowed) }
+    /// 端末の中の知らせ（見頃、旅の前の晩、帰った次の日・`LocalReminderCenter`）の材料を渡す。
+    /// 索引が取れたとき、ホームに戻ったとき（「行きたい」を変えたかもしれない）、人や通知の許可が変わったときに呼ぶ
+    private func updateReminders() {
+        LocalReminderCenter.shared.update(
+            userId: auth.userId,
+            allowed: LocalReminderCenter.allowed(userId: auth.userId, isUncertain: auth.isResolving || auth.isSignedOutUncertain, push: push),
+            spots: spots, wishlist: wishlist.spotIds)
     }
 
     /// 今日の一問。**取れなかった日は札を出さない**（404・圏外とも）。静的な JSON なので

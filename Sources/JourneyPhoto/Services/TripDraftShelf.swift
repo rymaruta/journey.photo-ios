@@ -39,6 +39,7 @@ final class TripDraftShelf: ObservableObject {
         self.photos = photos
         posted = nil
         revision += 1
+        LocalReminderCenter.shared.refresh()
     }
 
     /// 写真が上がった（一部だけ上がった回も・`PostUploadCenter`）。**ホームが読み直すのを待たない**——ほかの札にいる間は
@@ -52,6 +53,7 @@ final class TripDraftShelf: ObservableObject {
         photos += new
         self.posted = nil
         revision += 1
+        LocalReminderCenter.shared.refresh()
     }
 
     /// 旅の写真が上がった（ホームの札を下ろす・`DevelopProgress.postedEnd`）。**送る前には下ろさない**
@@ -59,6 +61,16 @@ final class TripDraftShelf: ObservableObject {
     func markPosted(_ trip: LibraryTrip, for userId: String?, store: DevelopProgressStore = .forHome(), now: Date = Date()) {
         store.markPosted(trip, for: userId, now: now)
         revision += 1
+    }
+
+    /// その期間（`YYYY-MM-DD`）に撮った写真を載せたか。自分の写真がまだ読めていなければ nil
+    func hasPosted(from first: String, to last: String, for userId: String) -> Bool? {
+        guard owner == userId else { return nil }
+        return photos.contains { photo in
+            guard let (y, m, d) = TakenDay.ymd(photo.date) else { return false }
+            let day = SeasonReminder.ymd(y, m, d)
+            return first <= day && day <= last
+        }
     }
 
     /// 送っている写真が変わった（`PostUploadCenter.heldShotIds`）

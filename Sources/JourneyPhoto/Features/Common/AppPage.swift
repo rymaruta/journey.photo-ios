@@ -14,6 +14,8 @@ enum AppPage: BoxedPage {
     /// バッジの棚。プロフィールは開いた頁が読み終えていたもの
     case badges(BadgeShelfView.Mode, UserProfile?)
     case tripPlans
+    /// 旅の知らせから開いた旅
+    case trip(TripPageTarget)
     /// すれちがい帳
     case passBook
     /// 行った県の地図
@@ -26,6 +28,11 @@ enum AppPage: BoxedPage {
         case .photo(let photo): self = .photo(photo, peerId: peerId)
         case .person(let userId): self = .person(userId, peerId: peerId)
         }
+    }
+
+    private var trip: TripPageTarget? {
+        if case .trip(let target) = self { return target }
+        return nil
     }
 
     /// - Parameter input: 観光スポットの頁に渡す写真（開いたあとに届いた分も。ホームだけが渡し、ほかは頁が自分で読む）
@@ -41,12 +48,37 @@ enum AppPage: BoxedPage {
             DMConversationView(conversationId: id, startingWith: peer, openedAfterAccept: accepted)
         case .badges(let mode, let profile):
             BadgeShelfView(mode: mode, preloaded: profile)
-        case .tripPlans:
-            TripPlansView()
+        case .tripPlans, .trip:
+            TripPlansPage(trip: trip)
         case .passBook:
             PassBookView()
         case .visitedMap:
             VisitedMapScreen()
+        }
+    }
+}
+
+/// 旅の知らせから開く旅
+struct TripPageTarget: Equatable {
+    let planId: String
+    /// 帰った次の日の知らせ
+    let back: Bool
+}
+
+/// 旅行プランの一覧か、旅の知らせから開いた旅。前の晩の知らせは日程（旅の日になっていたら「旅のいま」）、
+/// 帰った次の日の知らせは帰着済みのプランと、旅の日の写真の見直し
+struct TripPlansPage: View {
+    let trip: TripPageTarget?
+
+    var body: some View {
+        if let trip {
+            if trip.back {
+                TripPlanOpenView(planId: trip.planId, opensReview: true)
+            } else {
+                TripNowOpenView(planId: trip.planId)
+            }
+        } else {
+            TripPlansView()
         }
     }
 }

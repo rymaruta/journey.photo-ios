@@ -459,6 +459,11 @@ struct GalleryView: View {
             case .passBook: push(.passBook)
             case .visitedMap: push(.visitedMap)
             case .tripPlans: push(.tripPlans)
+            case .trip(let planId, let back):
+                await waitForSignIn()
+                guard !Task.isCancelled else { return }
+                // ログインしていなければ、ログインを案内する一覧
+                push(auth.userId == nil ? .tripPlans : .trip(TripPageTarget(planId: planId, back: back)))
             case .officialSpot(let slug):
                 // 索引から引く（60秒の控えがあればそれ）。**引けなければ「行きたい場所」へ**
                 // （圏外・消えたスポットで、押しても何も起きないに落とさない）
@@ -478,12 +483,7 @@ struct GalleryView: View {
     /// サイトのリンクで開いた頁をアプリの画面で開く（札 #545 の第2段・2026-12-16）。**開けないときは一言を出す**
     /// （リンクを押したのに、ホームが出ただけで何も起きない、にしない）
     private func openSiteLink(_ link: SiteLink) async {
-        // 冷えた起動では、ログインの確認が終わってから引き当てる（2026-12-22）。確認中は自分が誰か分からず、
-        // 自分の非公開の写真が「見つからない」になり、自分の頁が人の頁の形で開いていた。長くても10秒で進む
-        let asked = Date()
-        while !Task.isCancelled, auth.isResolving, Date().timeIntervalSince(asked) < 10 {
-            try? await Task.sleep(nanoseconds: 100_000_000)
-        }
+        await waitForSignIn()
         guard !Task.isCancelled else { return }
         let found = await SiteLinkFinder.find(link, environment: environment, me: auth.userId, hiding: hidden.snapshot,
                                               offline: connectivity.isOffline)
@@ -494,6 +494,15 @@ struct GalleryView: View {
         case .target(let hit): push(AppPage(hit))
         case .gone(let text): toasts.show(text, kind: .failure)
         case .failed(let text): showRetry(text, link: link)
+        }
+    }
+
+    /// 冷えた起動では、ログインの確認が終わってから開く（2026-12-22）。確認中は自分が誰か分からず、
+    /// 自分の非公開の写真が「見つからない」になり、自分の頁が人の頁の形で開いていた。長くても10秒で進む
+    private func waitForSignIn() async {
+        let asked = Date()
+        while !Task.isCancelled, auth.isResolving, Date().timeIntervalSince(asked) < 10 {
+            try? await Task.sleep(nanoseconds: 100_000_000)
         }
     }
 
