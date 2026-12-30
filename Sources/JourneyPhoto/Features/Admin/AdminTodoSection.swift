@@ -84,6 +84,9 @@ private struct AdminTodoCard: View {
                 Text(item.number)
                     .font(JPFont.figureLarge)
                     .foregroundStyle(item.isKnown ? WebTheme.text : WebTheme.text3)
+                    // 大きな字でも「83%」「50+」を途中で折らない（折るのは右の文）
+                    .lineLimit(1)
+                    .fixedSize()
                     .frame(minWidth: 44, alignment: .leading)
                 VStack(alignment: .leading, spacing: JPSpace.xxs) {
                     Text(item.title)
