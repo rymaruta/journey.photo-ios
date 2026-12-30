@@ -38,7 +38,7 @@ import Combine
 /// メインスレッドに来る。受け手の約束（`CBCentralManagerDelegate` など）はアクタに属さない形なので、
 /// `@preconcurrency` の適合にして、呼ばれたときにメインアクタの上かを実行時に確かめる
 @MainActor
-final class PassRadio: NSObject, ObservableObject {
+final class PassRadio: NSObject, ObservableObject, PassRadioLink {
 
     static let shared = PassRadio()
 
@@ -76,8 +76,10 @@ final class PassRadio: NSObject, ObservableObject {
         var failures: [Date] = []
     }
 
-    /// 受け取った中身（主スレッドで呼ぶ）
-    var onReceive: ((PassExchange.Payload) -> Void)?
+    /// 受け取った中身
+    var onReceive: (@MainActor (PassExchange.Payload) -> Void)?
+    /// 見つけた相手に、いま繋いでよいか（`PassCoordinator`）。聞いた中で `stop()` されることがある
+    var canConnect: (@MainActor () -> Bool)?
 
     private var central: CBCentralManager?
     /// 中心の管理者が復元の識別子つきか（許可を尋ねるためだけに作った管理者は付いていない）
@@ -106,9 +108,6 @@ final class PassRadio: NSObject, ObservableObject {
     private var connectStarted: [UUID: Date] = [:]
     private var peers: [UUID: PeerRecord] = [:]
 
-    /// 動いているか（設定の画面の表示用）
-    private(set) var isRunning = false
-
     /// 電波の管理者が知らせてきた Bluetooth の状態（設定の画面の案内・2026-10-16）。
     /// 🔴 **Bluetooth を切っても何も知らせていなかった**——オンのまま、すれちがいが黙って止まっていた。
     /// 管理者を手放したら（止めた）分からないので `.unknown` に戻す
@@ -124,7 +123,7 @@ final class PassRadio: NSObject, ObservableObject {
     ///
     /// 🔴 **初めて管理者を作ったときに、OS の Bluetooth の許可のダイアログが出る**。
     /// オンにする説明（`PassIntroSheet`）を見せてからだけ呼ぶ
-    func apply(payload next: Data?, v2: Data? = nil, legacy: Data? = nil, foreground: Bool = false) {
+    func apply(payload next: Data?, v2: Data?, legacy: Data?, foreground: Bool) {
         dispatchPrecondition(condition: .onQueue(.main))
         guard let next else { stop(); return }
         let wasForeground = self.foreground
@@ -132,7 +131,6 @@ final class PassRadio: NSObject, ObservableObject {
         payload = next
         v2Payload = v2
         legacyPayload = legacy
-        isRunning = true
         // 許可を尋ねるためだけに作った管理者（識別子なし）は作り直す——OS に起こされたときに復元できない
         if central != nil, !centralRestorable {
             central?.delegate = nil
@@ -173,7 +171,6 @@ final class PassRadio: NSObject, ObservableObject {
         legacyPayload = nil
         publishedPayload = nil
         pendingAdds = []
-        isRunning = false
         if let central {
             if central.state == .poweredOn { central.stopScan() }
             for peripheral in connecting.values { central.cancelPeripheralConnection(peripheral) }
@@ -370,7 +367,8 @@ extension PassRadio: @preconcurrency CBCentralManagerDelegate {
         }
         let id = peripheral.identifier
         guard payload != nil, connecting[id] == nil,
-              Self.shouldConnect(peers[id], connecting: connecting.count, now: now) else { return }
+              Self.shouldConnect(peers[id], connecting: connecting.count, now: now),
+              canConnect?() ?? true else { return }
         connecting[id] = peripheral
         connectStarted[id] = now
         peripheral.delegate = self

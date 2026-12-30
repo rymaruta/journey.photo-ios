@@ -180,9 +180,15 @@ final class PassStore: ObservableObject {
         if let userId { onSettingsChanged?(userId, next) }
     }
 
-    /// 電波に載せる中身。**オンで、乗車券を選んであるときだけ**
+    /// 電波に載せる写真。**ログインしていて、オンで、乗車券を選んであるときだけ**
+    private var sendingPhotoId: String? {
+        guard userId != nil, settings.enabled else { return nil }
+        return settings.cardPhotoId
+    }
+
+    /// 電波に載せる中身（`sendingPhotoId` があるときだけ）
     var payload: PassExchange.Payload? {
-        guard userId != nil, settings.enabled, let photoId = settings.cardPhotoId else { return nil }
+        guard let photoId = sendingPhotoId else { return nil }
         // 連絡先の形の字は載せない（前の版で書いて残っている字も・2026-10-16 owner の決定・`PassExchange.shareable`）
         return PassExchange.Payload(photoId: photoId, showsFrom: settings.showsFrom,
                                     note: PassExchange.shareable(settings.note),
@@ -221,7 +227,7 @@ final class PassStore: ObservableObject {
 
     /// いま交換してよいか（オン・乗車券あり・「いつ」の決まり）
     func exchangeAllowed(isForeground: Bool, now: Date = Date()) -> Bool {
-        guard payload != nil else { return false }
+        guard sendingPhotoId != nil else { return false }
         return PassExchange.allowsExchange(mode: settings.mode, isForeground: isForeground,
                                            awayFromHome: awayToday(now: now))
     }
@@ -233,13 +239,21 @@ final class PassStore: ObservableObject {
     func accepts(_ payload: PassExchange.Payload, at date: Date = Date()) -> Bool {
         guard userId != nil, settings.enabled else { return false }
         if payload.photoId == settings.cardPhotoId { return false }
-        let deliverAt = PassExchange.deliveryDate(for: date, delivery: settings.deliveryMode, calendar: calendar)
-        let day = PassExchange.dayKey(deliverAt, calendar: calendar)
-        let sameDay = encounters.filter {
-            PassExchange.dayKey($0.deliverAt, calendar: calendar) == day
-        }
+        let sameDay = sameDayCards(at: date)
         guard sameDay.count < PassExchange.dailyLimit else { return false }
         return !sameDay.contains { $0.photoId == payload.photoId }
+    }
+
+    /// 1日の上限（`PassExchange.dailyLimit`）まで、まだ受け取れるか。数え方は `accepts` と同じ
+    func hasRoom(at date: Date) -> Bool {
+        sameDayCards(at: date).count < PassExchange.dailyLimit
+    }
+
+    /// `date` に受け取る分と同じ日に届く（届いた）カード
+    private func sameDayCards(at date: Date) -> [PassEncounter] {
+        let deliverAt = PassExchange.deliveryDate(for: date, delivery: settings.deliveryMode, calendar: calendar)
+        guard let day = calendar.gregorianKeepingZone.dateInterval(of: .day, for: deliverAt) else { return [] }
+        return encounters.filter { $0.deliverAt >= day.start && $0.deliverAt < day.end }
     }
 
     /// 受け取ったカードを綴じる。**時刻は時の単位・場所は 0.1 度に丸めて**持つ。

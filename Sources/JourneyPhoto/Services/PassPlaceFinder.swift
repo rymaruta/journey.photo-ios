@@ -8,7 +8,7 @@ import CoreLocation
 ///   `PassExchange.placeFreshness` より新しいときだけ**使い、古ければ場所なしで綴じる
 /// - 持つのは市区町村の名前と 0.1 度に丸めた座標だけ（`PassStore.record`）
 @MainActor
-final class PassPlaceFinder: NSObject, CLLocationManagerDelegate {
+final class PassPlaceFinder: NSObject, CLLocationManagerDelegate, PassPlaceSource {
 
     static let shared = PassPlaceFinder()
 
