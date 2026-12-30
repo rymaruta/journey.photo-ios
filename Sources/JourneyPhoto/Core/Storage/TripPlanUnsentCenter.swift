@@ -108,15 +108,22 @@ final class TripPlanUnsentCenter: ObservableObject {
     func keep(base: TripPlan, mine: TripPlanUnsent.Draft) -> Bool {
         guard owner != nil else { return false }
         let start = TripPlanUnsent.Base(base)
-        let done = delivered[base.planId].flatMap { $0.base == start ? $0.mine : nil }
         // 別の口がもう送った直し。残すと二重に送る
-        guard done != mine else { forget(base.planId); return true }
+        if let done = delivered[base.planId], done.base == start, done.mine == mine { forget(base.planId); return true }
         var all = rows
-        let next = TripPlanUnsent(base: start, mine: mine, tried: all[base.planId]?.tried ?? done)
+        let next = TripPlanUnsent(base: start, mine: mine, tried: tried(from: base))
         guard all[base.planId] != next else { return true }
         all[base.planId] = next
         write(all)
         return true
+    }
+
+    /// `base` から直している画面にとっての、自分の前の送り。**別の姿から送った中身は返さない**——仲間の変更に重ねて送った
+    /// 中身を自分の前の送りとみなすと、重ねる前の姿から直している画面が、仲間の変更を黙って消す
+    func tried(from base: TripPlan) -> TripPlanUnsent.Draft? {
+        let start = TripPlanUnsent.Base(base)
+        if let row = rows[base.planId], row.base == start, let tried = row.tried { return tried }
+        return delivered[base.planId].flatMap { $0.base == start ? $0.mine : nil }
     }
 
     /// 残してある直しが、この中身のままか。画面が離れたあとに違っていたら、別の画面が続きを直した、または送った
@@ -138,14 +145,16 @@ final class TripPlanUnsentCenter: ObservableObject {
         change(planId) { $0.stopped = true }
     }
 
-    /// `draft` を送れた。その間に直した分があれば、比べる相手を新しい姿にして残す。
-    /// 送れた中身（`tried`）も覚えておく——開き直した画面は古い姿と比べ続けるので、無いと自分の送りを別の端末の変更と取り違える
-    func sent(_ planId: String, _ draft: TripPlanUnsent.Draft, now plan: TripPlan?) {
+    /// `base` から直した `draft` を送れた。その間に直した分があれば、比べる相手を新しい姿にして残す。
+    /// 送れた中身（`tried`）も覚えておく——開き直した画面は古い姿と比べ続けるので、無いと自分の送りを別の端末の変更と取り違える。
+    /// 仲間の変更に重ねる前の姿から直した分は、比べる相手を替えない（替えると、次の送りが仲間の変更を消す）
+    func sent(_ planId: String, _ draft: TripPlanUnsent.Draft, from base: TripPlan, now plan: TripPlan?) {
+        guard owner != nil else { return }
+        let from = TripPlanUnsent.Base(base)
+        delivered[planId] = TripPlanUnsent(base: from, mine: draft)
         guard let row = rows[planId] else { return }
-        guard row.mine != draft, let plan else {
-            delivered[planId] = TripPlanUnsent(base: row.base, mine: draft)
-            return forget(planId)
-        }
+        guard row.mine != draft, let plan else { return forget(planId) }
+        guard row.base == from else { return }
         change(planId) {
             $0.base = .init(plan)
             $0.tried = draft

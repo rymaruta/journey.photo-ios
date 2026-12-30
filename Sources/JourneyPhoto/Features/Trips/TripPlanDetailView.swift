@@ -802,8 +802,8 @@ struct TripPlanDetailView: View {
         // 読んでいる間に「保存せずに戻る」を選んだ
         guard !discarding, let base = loadedFrom, let opened = plan else { return false }
         let server = fresh.first { $0.planId == planId }
-        // この画面の直しは、画面の外の口がもう送っていた
-        if let server, unsent.isDelivered(base: base, mine: outgoing(opened)) {
+        // この画面の直しは、画面の外の口がもう送っていた（読んだ姿がその前の物なら、直しが消えて見えるので合わせない）
+        if let server, TripAutosave.conflicted(base: base, server: server), unsent.isDelivered(base: base, mine: outgoing(opened)) {
             model.adopt(server)
             show(server)
             return true
@@ -815,7 +815,7 @@ struct TripPlanDetailView: View {
         }
         // 共有したプランは、ほかの仲間の変更の上に自分が変えた分だけを重ねる。重ねられない所がある・本人だけのプランが
         // 別の端末で変わっていたときは、止めて選んでもらう（`TripPlanMerge.step`）
-        let step = TripPlanMerge.step(base: base, mine: outgoing(opened), tried: unsent.unsent(planId)?.tried,
+        let step = TripPlanMerge.step(base: base, mine: outgoing(opened), tried: unsent.tried(from: base),
                                       server: server, keepsMine: keepsMine)
         let changed = TripAutosave.conflicted(base: base, server: server)
         guard let server, step != .ask, step != .gone, !changed || rebases < TripAutosave.maxRebases else {
@@ -841,13 +841,14 @@ struct TripPlanDetailView: View {
         if next != outgoing(server) { fill(next) }
         keepUnsent()
         unsent.willSend(planId, next)
+        let from = changed ? server : base
         let ok = await save()
         let after = TripAutosave.afterSave(ok: ok, conflict: model.lastConflict, rebases: rebases)
         if ok {
             rebases = 0
             keepsMine = false
             problem = nil
-            unsent.sent(planId, next, now: plan)
+            unsent.sent(planId, next, from: from, now: plan)
             // 🔴 **送れたらその場で比べる相手を新しい版に**（確かめ役の指摘 F: 古い版のまま次の読み直しと比べると、
             // 自分の書き込みを「別の端末の変更」と誤って止めた）。送っている間の直しは残す（下で送り直す）
             if let plan {
