@@ -92,6 +92,17 @@ final class ProfileV2DesignTests: XCTestCase {
         XCTAssertLessThan(MyPageHeaderLayout.statMinimumScale, 1, "縮めない値")
     }
 
+    /// マイページの「編集」は枠も字も真鍮（2026-12-30 owner）。ほかの線のボタンは白のまま
+    @MainActor func testMyPageEditButtonIsBrass() async {
+        // 色の比較は Mac だけで効く（Linux の模型の Color は全部同じ値）
+        XCTAssertEqual(ProfileOutlinePill.tone, .accentLine)
+        XCTAssertEqual(ProfileOutlinePill.tone.border, WebTheme.accent)
+        XCTAssertEqual(ProfileOutlinePill.tone.text, WebTheme.accent)
+        XCTAssertEqual(ProfileOutlinePill.tone.fill, Color.clear)
+        XCTAssertEqual(JPOutlineTone.plain.border, WebTheme.line)
+        XCTAssertEqual(JPOutlineTone.plain.text, WebTheme.foreground)
+    }
+
     /// 顔の段の寸法（板: 顔と数の間 16・列の間 8・名前と編集の間 12）。カバーが無い人は
     /// 顔の段が右上の設定の丸と同じ高さなので、数の右に丸の幅（44）を空ける
     func testMyPageHeaderLayoutMetrics() {

@@ -151,7 +151,7 @@ final class DesignDedupeTests: XCTestCase {
         XCTAssertEqual(parts.components(separatedBy: ".jpCapsuleFace(").count - 1, 2,
                        "jpPillButton と jpOutlineButton が同じ面を通っていない")
         XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Trips/TripParts.swift").contains(".jpOutlineButton(.regular, tone:"))
-        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Profile/ProfileV2Parts.swift").contains(".jpOutlineButton(.inline)"))
+        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Profile/ProfileV2Parts.swift").contains(".jpOutlineButton(.inline, tone:"))
     }
 
     /// 白 14% の線のカプセルを画面に直に書いた所を増やさない。

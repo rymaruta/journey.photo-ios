@@ -721,7 +721,7 @@ struct MyPageView: View {
     /// 読み上げは「プロフィールを編集」のまま。目印は1つ（画面写真の試験が「読み込みが済んだ」の印に待つ）
     private func editLink() -> some View {
         NavigationLink { ProfileEditView() } label: {
-            // v2: 線の副ボタン（白 14% の縁・見た目 36・当たり 44・`ProfileOutlinePill`）
+            // v2: 線の副ボタン（真鍮の字と縁・見た目 36・当たり 44・`ProfileOutlinePill`）
             ProfileOutlinePill(title: MyPageHeaderLayout.editTitle)
         }
         .buttonStyle(.plain)
