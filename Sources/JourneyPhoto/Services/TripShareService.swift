@@ -18,7 +18,7 @@ struct TripShareService {
 
     private struct ShareBody: Encodable { var withUserId: String? }
     private struct Empty: Encodable {}
-    private struct SendBody: Encodable { let text: String }
+    private struct SendBody: Encodable { let text: String; let clientId: String }
 
     /// 共有する（作った人だけ）。`with` を渡すと、その人をすぐ仲間に入れる（DM の相手）
     func share(planId: String, with userId: String? = nil) async throws -> TripShareDetail {
@@ -108,10 +108,14 @@ struct TripShareService {
         return try await api.authorized(.get, "/trip-share/\(encoded(planId))/chat", as: TripChatPage.self)
     }
 
-    func send(planId: String, text: String) async throws -> TripChatMessage {
+    /// 会話に送る。同じ文の送り直しは同じ鍵（`clientId`・`SendKeys`）で送る。鍵は届いた通の id になるが、
+    /// ぶつかればサーバーが付け替えるので、返ってきた通の id を使う
+    func send(planId: String, text: String, store: Locked<TypingDrafts> = TypingDrafts.session) async throws -> TripChatMessage {
         if TripPlanFixture.isOn { return await TripShareFixtureStore.shared.send(planId: planId, text: text) }
-        let sent = try await api.authorized(.post, "/trip-share/\(encoded(planId))/chat", body: SendBody(text: text),
+        let key = store.withLock { $0.sendKeys.key(for: .tripChat(planId), text: text) }
+        let sent = try await api.authorized(.post, "/trip-share/\(encoded(planId))/chat", body: SendBody(text: text, clientId: key),
                                             as: TripChatSent.self).message
+        store.withLock { $0.sendKeys.sent(.tripChat(planId), text: text) }
         // 旅の仲間への連絡も、返事が来る理由（通知の説明の合図・2026-11-15 札 #618）
         PushPrimerStore.reachedOut()
         return sent

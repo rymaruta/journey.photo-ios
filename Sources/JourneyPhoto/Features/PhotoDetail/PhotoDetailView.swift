@@ -94,8 +94,8 @@ struct PhotoDetailView: View {
     @State private var commentFocusDone = false
     /// 写真を DM で送っている相手（二度押しで2通送らない）
     @State private var sendingPhotoTo: String?
-    /// 送れなかった1通の鍵（押し直しで二重に届けない・`DMPhotoSend.Keys`）
-    @State private var sendKeys = DMPhotoSend.Keys()
+    /// 送れなかった1通の鍵（押し直しで二重に届けない・`SendKeys`）
+    @State private var sendKeys = SendKeys()
     @State private var showViewer = false
     /// つまんで地図へ（離した所が `PinchToMap.openScale` 以下）。行き先は「地図で見る ›」と同じ地図
     @State private var pinchOpensMap = false
@@ -1951,10 +1951,10 @@ struct PhotoDetailView: View {
         sendingPhotoTo = user.id
         defer { sendingPhotoTo = nil }
         do {
-            let key = sendKeys.key(itemId: photoId, peerId: user.id)
+            let key = sendKeys.key(for: .direct(itemId: photoId, peerId: user.id))
             try await DMPhotoSend.send(service: environment.dm, me: auth.userId, peerId: user.id, photoId: photoId,
                                        clientId: key)
-            sendKeys.sent(itemId: photoId, peerId: user.id)
+            sendKeys.sent(.direct(itemId: photoId, peerId: user.id))
             showSendSheet = false
             toasts.show(SendSheetLayout.sentLabel(user.displayName))
         } catch {

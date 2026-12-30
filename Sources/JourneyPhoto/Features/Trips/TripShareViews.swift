@@ -520,11 +520,10 @@ struct TripChatPane: View {
     /// 「送れませんでした」と出した文が、読み直した会話に入っていた。送れた文として欄と失敗の文を片づける
     private func settleUnconfirmed(in messages: [TripChatMessage]) {
         guard !sending else { return }
-        for (key, unconfirmed) in TypingDrafts.session.value.unconfirmedTripChats
-        where key.planId == planId && unconfirmed.arrived(in: messages) != nil {
-            TypingDrafts.session.withLock { $0.unconfirmedTripChats[key] = nil }
+        let ids = Set(messages.map(\.id))
+        for text in TypingDrafts.session.withLock({ $0.sendKeys.settle(.tripChat(planId), in: ids) }) {
             sendError = nil
-            settle(key.text)
+            settle(text)
         }
     }
 
@@ -541,8 +540,7 @@ struct TripChatPane: View {
         sendError = nil
         defer { sending = false }
         do {
-            let sent = try await UnconfirmedTripChat.send(text, planId: planId, known: Set(messages.map(\.id)),
-                                                          service: environment.tripShare)
+            let sent = try await environment.tripShare.send(planId: planId, text: text)
             log.add(sent)
             settle(text)
         } catch {

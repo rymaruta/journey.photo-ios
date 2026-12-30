@@ -2,8 +2,9 @@ import Foundation
 
 /// 送れたか分からない書き込み（返事だけが届かなかったかもしれない回）の決まり。
 ///
-/// サーバーは送り直しを見分けないので、同じ中身を送り直す前に、もう届いていないかを確かめる
-/// （コメント `UnconfirmedComment`、旅行プランを作る `TripCreateOnce`、旅の会話 `UnconfirmedTripChat`、お金のメモ `TripMoneyAdder`）
+/// 鍵を受けない口では、サーバーが送り直しを見分けないので、同じ中身を送り直す前に、もう届いていないかを確かめる
+/// （コメント `UnconfirmedComment`、旅行プランを作る `TripCreateOnce`、お金のメモ `TripMoneyAdder`）。
+/// 鍵を受ける口（メッセージ、ストーリーの返信と反応、旅の会話）は、同じ鍵で送り直すだけでよい（`SendKeys`）
 enum UnconfirmedSend {
     /// 端末とサーバーの時計のずれの見込み
     private static let clockSlack: TimeInterval = 5 * 60
@@ -78,49 +79,6 @@ final class TripCreateOnce {
 }
 
 // MARK: - 旅の会話
-
-/// 送れたか分からない、旅の会話の1通。打ちかけの文と同じ所（`TypingDrafts`）に、プランと文ごとに持つ
-/// （日程のタブへ替えると会話の画面は作り直されるので、画面には持たない）
-struct UnconfirmedTripChat: Equatable {
-    struct Key: Hashable {
-        let planId: String
-        let text: String
-    }
-
-    let key: Key
-    /// 送る前に、もう会話にあった通（同じ文を前にも送っていた回と取り違えない）
-    let known: Set<String>
-    let sentAt: Date
-
-    func arrived(in messages: [TripChatMessage]) -> TripChatMessage? {
-        messages.first {
-            $0.mine && $0.text == key.text && !known.contains($0.id) && UnconfirmedSend.mayBe($0.t, sentAt: sentAt)
-        }
-    }
-
-    /// 送る。前に同じ文の返事が届かなかった回は、先に会話を読み、届いていればその1通を返す。
-    /// 読めなかった回は送らず、覚えも残す（2通届くよりも、もう一度押してもらう）
-    @MainActor
-    static func send(_ text: String, planId: String, known: Set<String>, service: TripShareService,
-                     store: Locked<TypingDrafts> = TypingDrafts.session, now: Date = Date()) async throws -> TripChatMessage {
-        let key = Key(planId: planId, text: text)
-        let resent = store.value.unconfirmedTripChats[key]
-        if let resent, let arrived = resent.arrived(in: try await service.chat(planId: planId).messages) {
-            store.withLock { $0.unconfirmedTripChats[key] = nil }
-            return arrived
-        }
-        do {
-            let sent = try await service.send(planId: planId, text: text)
-            store.withLock { $0.unconfirmedTripChats[key] = nil }
-            return sent
-        } catch {
-            if resent == nil, TripPlanUnsentCenter.sendsAgain(after: error) {
-                store.withLock { $0.unconfirmedTripChats[key] = UnconfirmedTripChat(key: key, known: known, sentAt: now) }
-            }
-            throw error
-        }
-    }
-}
 
 /// 旅の会話に出ている通。**同じ id は1つにする**（グループの会話の `DMThreadLog` と同じ決まり）
 struct TripChatLog: Equatable {
