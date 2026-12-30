@@ -88,7 +88,7 @@ struct PassSettingsView: View {
         .task {
             if push.permission == .unknown { await push.refreshAuthorization() }
             let profile = try? await environment.profiles.myProfile()
-            if let profile { pass.noteHome(profile.homeLocation) }
+            if let profile { PassCoordinator.shared.noteHome(profile.homeLocation) }
         }
     }
 

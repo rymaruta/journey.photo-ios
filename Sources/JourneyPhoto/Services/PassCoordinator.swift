@@ -58,21 +58,46 @@ final class PassCoordinator {
     /// 前面／背面が変わった
     func setForeground(_ value: Bool) {
         isForeground = value
-        if value, store.settings.enabled { places.refresh() }
+        if value { askForFix() }
         refresh()
     }
 
-    /// オンにした（説明の「オンにする」を押した）: 決め直して、まだなら Bluetooth の許可を尋ねる
+    /// オンにした（説明の「オンにする」を押した）: 今日は家から離れているかを調べて決め直し、まだなら Bluetooth の
+    /// 許可を尋ねる。
+    ///
+    /// 2026-12-30: 位置は前面に戻ったときにしか取っておらず、旅先でオンにした人は、一度アプリを閉じて開き直すまで
+    /// 始まらなかった
     func turnedOn() {
+        settleDistance()
         refresh()
         radio.requestAuthorization()
+    }
+
+    /// 居住地を読めた（設定・乗車券選び）。**都道府県が変わったら**、家からの距離を新しい居住地で決め直す
+    func noteHome(_ text: String?) {
+        let before = store.homePrefecture
+        store.noteHome(text)
+        guard store.homePrefecture != before else { return }
+        settleDistance()
+        refresh()
+    }
+
+    /// 家からの距離を決める。新しい位置があればその場で、無ければ取り直す（答えは `noteFix` に来る）
+    private func settleDistance() {
+        if let fix = places.recentFix(now: clock()) { noteFix(fix) } else { askForFix() }
+    }
+
+    /// 位置を1回取り直す（オンの人だけ。位置の許可があるときだけで、許可は尋ねない・`PassPlaceFinder.refresh`）
+    private func askForFix() {
+        guard store.settings.enabled else { return }
+        places.refresh()
     }
 
     /// 日付や時間帯が変わった。前の日の「家から離れている」はもう使えないので決め直し、
     /// 前面なら今日の位置を取り直す（旅先で0時をまたいだ人が止まったままにならない）
     func dayChanged() {
         refresh()
-        if isForeground, store.settings.enabled { places.refresh() }
+        if isForeground { askForFix() }
     }
 
     /// 決め直す（設定を変えた・人が替わった）

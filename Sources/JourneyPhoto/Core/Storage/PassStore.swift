@@ -197,13 +197,16 @@ final class PassStore: ObservableObject {
                                     face: settings.faceStyle ?? PassTicketFaceStyle.mars.rawValue)
     }
 
-    /// 自分の居住地を覚える（マイページ・設定がプロフィールを読んだとき）
+    /// 自分の居住地を覚える。画面からは `PassCoordinator.noteHome` を呼ぶ（距離も決め直す）
     func noteHome(_ text: String?) {
         guard userId != nil else { return }
         let value = text?.trimmingCharacters(in: .whitespacesAndNewlines)
         let next = (value?.isEmpty ?? true) ? nil : value
         guard next != homeLocation else { return }
+        let before = homePrefecture
         homeLocation = next
+        // 前の居住地で決めた「家から離れている」を、新しい居住地に使わない
+        if homePrefecture != before { away = nil }
         save()
     }
 

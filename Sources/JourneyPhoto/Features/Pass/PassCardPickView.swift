@@ -176,7 +176,7 @@ struct PassCardPickView: View {
         let mine = try? await environment.profiles.myProfile()
         if let mine {
             profile = mine
-            pass.noteHome(mine.homeLocation)
+            PassCoordinator.shared.noteHome(mine.homeLocation)
             // 印を外した Pro の人だけ、自分の公開プロフィールを読んで `passFace` があるかを見る（注記を出すか）
             if mine.isPro, mine.proMarkRemoved {
                 let shown = try? await environment.profiles.publicProfile(userId: me)

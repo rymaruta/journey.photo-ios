@@ -131,6 +131,66 @@ final class PassCoordinatorTests: XCTestCase {
         XCTAssertEqual(places.refreshes, background)
     }
 
+    // MARK: - オンにした・居住地が分かった
+
+    /// 🔴 旅先でオンにした人は、その場で始まる（前は、アプリを閉じて開き直すまで始まらなかった）
+    func testTurningOnAwayFromHomeStartsRightAway() async {
+        store.noteHome("東京都")
+        places.fix = Self.kyoto
+        pass.turnedOn()
+        XCTAssertTrue(radio.isOn, "旅先でオンにしたのに始まらない")
+        XCTAssertEqual(places.refreshes, 0, "いまの位置があるのに取り直した")
+        XCTAssertEqual(radio.asked, 1)
+    }
+
+    /// 位置が無ければ取り直しを頼み、答えが来たら始まる
+    func testTurningOnWithoutAFixAsksForOne() async {
+        store.noteHome("東京都")
+        pass.turnedOn()
+        XCTAssertFalse(radio.isOn)
+        XCTAssertEqual(places.refreshes, 1, "家からの距離を調べない")
+        pass.noteFix(Self.kyoto)
+        XCTAssertTrue(radio.isOn)
+    }
+
+    /// 🔴 位置が先に取れていて、居住地を後から入れた回も始まる。同じ居住地では何もしない
+    func testHomeComingAfterTheFixStarts() async {
+        places.fix = Self.kyoto
+        pass.turnedOn()
+        XCTAssertFalse(radio.isOn, "家が分からないのに始まった")
+        pass.noteHome("東京都")
+        XCTAssertTrue(radio.isOn, "居住地を入れても始まらない")
+        let (stops, refreshes) = (radio.stops, places.refreshes)
+        pass.noteHome("東京都")
+        pass.noteHome("東京都新宿区")
+        XCTAssertEqual(radio.stops, stops)
+        XCTAssertEqual(places.refreshes, refreshes, "都道府県が同じなのに位置を取り直した")
+    }
+
+    /// 🔴 前の居住地で決めた「家から離れている」を使い続けない（引っ越した先の家の近くで交換しない）
+    func testMovingHomeForgetsTheOldDistance() async {
+        store.noteHome("東京都")
+        places.fix = Self.kyoto
+        pass.turnedOn()
+        XCTAssertTrue(radio.isOn)
+        places.fix = nil
+        pass.noteHome("京都府")
+        XCTAssertFalse(radio.isOn, "新しい家の近くで、前の家からの距離のまま交換した")
+        XCTAssertEqual(places.refreshes, 1)
+        pass.noteFix(Self.tokyo)
+        XCTAssertTrue(radio.isOn)
+    }
+
+    /// オフの人は、居住地を読んでも位置を取りに行かない
+    func testOffPersonNeverAsksForAPlace() async {
+        store.update { $0.enabled = false }
+        pass.noteHome("東京都")
+        pass.setForeground(true)
+        pass.dayChanged()
+        XCTAssertEqual(places.refreshes, 0)
+        XCTAssertFalse(radio.isOn)
+    }
+
     // MARK: - 1日の上限
 
     /// 🔴 上限の日は繋がない。**広告と探すのは続ける**（止めると、裏で日が替わっても受け取れない）。
