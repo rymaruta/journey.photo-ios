@@ -482,6 +482,21 @@ final class PlaceCandidatesTests: XCTestCase {
         XCTAssertEqual(notes[empty.id]?.libraryBreadth, 2)
     }
 
+    /// 下書きの2枚目: 開いたあとで許可が広がり、それから欄を出した。「もう探した」にせず、広がった写真から探す
+    func testDraftPhotoShownAfterWideningIsSearched() async throws {
+        let found = try candidates("tsunoshima", source: .sameTime)
+        for (access, searches) in [(StoryCameraRules.LibraryAccess.limited, 0), (.authorized, 1)] {
+            let model = UploadPlaceCandidatesModel()
+            let item = photo(1)
+            var looked = 0
+            await model.refresh(shown: [item], in: [item], attaches: true, using: .init(
+                find: { _ in looked += 1; return .init(found: found) }, saved: { _ in [] },
+                savedAskedAI: { _ in true }, savedBreadth: { _ in 1 }, libraryAccess: { access }))
+            XCTAssertEqual(looked, searches)
+            XCTAssertEqual(model.area(for: item, attaches: true).isCards, searches == 1)
+        }
+    }
+
     func testModelKeepsFoundCardsAndRetriesOnlyEmptyOnes() async throws {
         let found = try candidates("tsunoshima")
         let model = UploadPlaceCandidatesModel()

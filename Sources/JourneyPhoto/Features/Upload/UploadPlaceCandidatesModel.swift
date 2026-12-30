@@ -166,6 +166,8 @@ final class UploadPlaceCandidatesModel: ObservableObject {
         var canAskAI: () -> Bool = { false }
         /// 下書きの間に、AI にも見せてあったか
         var savedAskedAI: (UUID) -> Bool = { _ in false }
+        /// 下書きの間に探したときの、読めた写真の広さ（`LibraryAccess.breadth`）
+        var savedBreadth: (UUID) -> Int = { _ in 0 }
         /// 写真への許可の段
         var libraryAccess: () -> StoryCameraRules.LibraryAccess = { PhotoLibrary.access }
         /// 下の欄を打っているか
@@ -190,10 +192,13 @@ final class UploadPlaceCandidatesModel: ObservableObject {
         guard attaches else { return }
         // 下書きの間に探して、無かった写真: 探している札を出さない
         for item in shown where wants(item) && searches[item.id] == nil && finder.saved(item.id)?.isEmpty == true {
+            let breadth = finder.savedBreadth(item.id)
+            // 開いたあとで許可が広がり、それから欄を出した写真（まとめて書いていた2枚目など）。まだその広さでは探していない
+            if finder.libraryAccess().breadth > breadth { continue }
             let owed = finder.askAI != nil && !finder.savedAskedAI(item.id)
             if owed, finder.canAskAI() { continue }
             settle(item.id, [], with: ids)
-            searchedBreadth[item.id] = finder.libraryAccess().breadth
+            searchedBreadth[item.id] = breadth
             if owed { unsettled.insert(item.id) }
         }
         let wanted = shown.filter { item in

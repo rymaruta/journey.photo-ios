@@ -42,8 +42,10 @@ enum DevelopPhotos {
 
     /// 読んだ旅の写真1枚を整える（縮小、EXIF と GPS を落とす、撮影日と位置を補う、旅の側の決まり）。整えられなければ nil。
     /// 撮影日時の無い写真には、写真アプリの撮った時刻を旅の時間帯で付ける（一冊から落ちない）
+    /// - Parameter attaches: 「地図に位置を載せる」。オフなら写真アプリの位置を読まない
     /// - Parameters locate, prepare: 試験は差し替える
     static func make(_ data: Data, shot: LibraryShot, trip: LibraryTrip, place: TripShotPlace? = nil,
+                     attaches: Bool = UploadLocationPreference().attachesLocation(userId: AIServerConsent.currentUserId),
                      locate: Locate = { await PhotoLibrary.location(for: $0) },
                      prepare: (@Sendable (Data) throws -> ImagePreparer.Prepared)? = nil) async -> ImagePreparer.Prepared? {
         let zone = trip.timeZone
@@ -51,7 +53,8 @@ enum DevelopPhotos {
             let made = try prepare?(data) ?? ImagePreparer.prepare(data: data, fileName: "photo", withThumbnail: true)
             return ImagePreparer.fillingTakenDate(made, takenAt: shot.date, timeZone: zone)
         }).value else { return nil }
-        return settled(await located(dated, id: shot.id, trip: trip, locate: locate), id: shot.id, trip: trip, place: place)
+        let made = attaches ? await located(dated, id: shot.id, trip: trip, locate: locate) : dated
+        return settled(made, id: shot.id, trip: trip, place: place)
     }
 
     static func prepare(ids: [String], trip: LibraryTrip, places: [String: TripShotPlace] = [:]) async -> (photos: [ImagePreparer.Prepared], failed: Int) {

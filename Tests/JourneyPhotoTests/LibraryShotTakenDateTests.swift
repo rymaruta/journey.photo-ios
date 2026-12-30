@@ -72,9 +72,9 @@ final class LibraryShotTakenDateTests: XCTestCase {
         return trip
     }
 
-    private func make(_ trip: LibraryTrip, file: ImagePreparer.Prepared? = nil) async -> ImagePreparer.Prepared? {
-        let made = file ?? prepared(), location = kyoto
-        return await DevelopPhotos.make(Data([1]), shot: trip.shots[0], trip: trip, locate: { _ in location }, prepare: { _ in made })
+    private func make(_ trip: LibraryTrip, attaches: Bool = true) async -> ImagePreparer.Prepared? {
+        let made = prepared(), location = kyoto
+        return await DevelopPhotos.make(Data([1]), shot: trip.shots[0], trip: trip, attaches: attaches, locate: { _ in location }, prepare: { _ in made })
     }
 
     /// 撮影日は旅の時間帯で付き、ファイルに無い位置は写真アプリから入る（送る値は約1km）
@@ -96,6 +96,14 @@ final class LibraryShotTakenDateTests: XCTestCase {
         let unknown = await make(trip(coords: nil))
         XCTAssertNotNil(unknown)
         XCTAssertNil(unknown?.coords, "家の近くか見ていない位置を入れた")
+    }
+
+    /// 「地図に位置を載せる」がオフなら、写真アプリの位置を読まない
+    func testOffDoesNotReadTheLibraryLocation() async {
+        let made = await make(trip(coords: kyoto), attaches: false)
+        XCTAssertEqual(made?.takenOn, "2026-09-12")
+        XCTAssertNil(made?.coords)
+        XCTAssertNil(made?.placeHint?.exactCoords)
     }
 
     /// ファイルに位置のある写真は、そのまま

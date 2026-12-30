@@ -1653,6 +1653,7 @@ struct UploadView: View {
                          },
                          canAskAI: { PhotoPlaceAI.shared.canAsk },
                          savedAskedAI: { model.savedAskedAI.contains($0) },
+                         savedBreadth: { model.savedBreadth[$0] ?? 0 },
                          isTyping: { focusedField != nil }))
         await placeCandidates.finishAsking()
         if Task.isCancelled { return }

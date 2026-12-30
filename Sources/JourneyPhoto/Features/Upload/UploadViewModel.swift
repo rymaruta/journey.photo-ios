@@ -828,7 +828,7 @@ final class UploadViewModel: ObservableObject {
     /// そのうち、AI にも見せてあった写真
     private(set) var savedAskedAI = Set<UUID>()
     /// 下書きの間に探したときの、読めた写真の広さ（`LibraryAccess.breadth`）
-    private var savedBreadth: [UUID: Int] = [:]
+    private(set) var savedBreadth: [UUID: Int] = [:]
     /// 写真への許可の段（試験は差し替える）
     var libraryAccess: () -> StoryCameraRules.LibraryAccess = { PhotoLibrary.access }
 
@@ -2740,7 +2740,8 @@ final class UploadViewModel: ObservableObject {
         didPostAll = false
         // 新しく選んだ回は前の「読めなかった」を忘れる（一覧から選ぶのは写真がまだ無いときだけ）
         unreadableAssets = retrying ? unreadableAssets.filter { !wanted.contains($0) } : []
-        if !retrying { fileLocationOnly.subtract(wanted) }
+        // 旅の「もう一度」も読み直し（旅の写真のほかは、OS の写真選びで選んだ写真かもしれない）
+        if !retrying, plan == nil { fileLocationOnly.subtract(wanted) }
         pendingAssets = wanted
         loadTask?.cancel()
         let task = Task { [weak self] in _ = await self?.readLibraryAssets(wanted, generation: generation) }
@@ -3479,6 +3480,7 @@ final class UploadViewModel: ObservableObject {
         placeAnswers = [:]
         savedPlaces = [:]
         savedAskedAI = []
+        savedBreadth = [:]
     }
 
     /// 帯のサムネを作って入れる（2026-10-03）。以前は 1920px の本体をそのまま `UIImage(data:)` にして
