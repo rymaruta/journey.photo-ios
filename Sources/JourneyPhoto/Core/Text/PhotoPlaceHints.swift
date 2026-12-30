@@ -303,24 +303,44 @@ enum PhotoPlaceHints {
         func isElsewhereNow(_ shot: LibraryShot?) -> Bool {
             shot.map { !isHere($0) && abs($0.date.timeIntervalSince(takenAt)) < clockTolerance } ?? false
         }
-        let mayHaveStayed = (isHereBefore && !isElsewhereNow(after)) || (isHereAfter && !isElsewhereNow(before))
+        let stay: Stayed
+        if (isHereBefore && !isElsewhereNow(after)) || (isHereAfter && !isElsewhereNow(before)) {
+            stay = .maybe
+        } else {
+            stay = !isHereBefore && !isHereAfter && (isElsewhereNow(before) || isElsewhereNow(after)) ? .no : .unlikely
+        }
         return isBackedUp(gap, others: others.filter { abs($0.timeIntervalSince(takenAt)) <= dayWindow - abs(gap) }, library: shots,
-                          mayHaveStayed: mayHaveStayed) ? gap : 0
+                          stay: stay) ? gap : 0
+    }
+
+    /// カメラの時刻に、その場所に居たか
+    private enum Stayed {
+        /// 長く居ただけかもしれない
+        case maybe
+        /// 居られないはず
+        case unlikely
+        /// 前も後ろもよその場所で、すぐ隣の時刻（`clockTolerance` 以内）によその場所の写真がある
+        case no
     }
 
     /// 時計が `gap` ずれていると言ってよいか。ほかの写真の時刻に iPhone の写真があれば時計は合っていて、直した時刻にあればずれている。
-    /// - その場所に長く居ただけかもしれないときは（`mayHaveStayed`）、半分より多くがずれを裏づけ、それが合っている印の2倍より多いときだけ
+    /// - その場所に長く居ただけかもしれないときは（`.maybe`）、半分より多くがずれを裏づけ、それが合っている印の2倍より多いときだけ
     /// - 居られないはずのときは、合っている印が無いか、ずれを裏づける方が多いとき
+    /// - よその場所に居た時刻なら（`.no`）、同じ数でも。iPhone でこまめに撮る人は、どちらの時刻にも写真があって差が付かない
     ///
     /// 🔴 どちらとも読めるときは、時計は合っていると見る（正しい並びを崩さない）。ずれた人は、もう1枚決めれば直る
-    private static func isBackedUp(_ gap: TimeInterval, others: [Date], library: [LibraryShot], mayHaveStayed: Bool) -> Bool {
+    private static func isBackedUp(_ gap: TimeInterval, others: [Date], library: [LibraryShot], stay: Stayed) -> Bool {
         func matches(_ shift: TimeInterval) -> Int {
             others.filter { date in
                 library.contains { abs($0.date.timeIntervalSince(date) - shift) < clockTolerance }
             }.count
         }
         let asIs = matches(0), shifted = matches(gap)
-        return mayHaveStayed ? shifted * 2 > others.count && shifted > asIs * 2 : shifted > asIs || asIs == 0
+        switch stay {
+        case .maybe: return shifted * 2 > others.count && shifted > asIs * 2
+        case .unlikely: return shifted > asIs || asIs == 0
+        case .no: return shifted >= asIs
+        }
     }
 
     // MARK: - 行けない所

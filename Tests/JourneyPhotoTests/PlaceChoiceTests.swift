@@ -171,6 +171,23 @@ final class PlaceChoiceTests: XCTestCase {
         }
     }
 
+    /// iPhone で朝から晩まで撮る人は、ほかの写真の時刻にいつも iPhone の写真がある。よその場所に居た時刻の写真を1枚決めれば、残りも直る
+    func testOnePickIsEnoughWhenThePhoneIsUsedAllDay() async throws {
+        let hotel = Photo.Coords(lat: 34.9858, lng: 135.7588)
+        var library = [-120.0, -100, -80, 600, 620, 640].map { LibraryShot(id: "h\($0)", date: time(0, minutes: $0), lat: hotel.lat, lng: hotel.lng) }
+        for stop in stops.indices {
+            library += stride(from: 0.0, through: 50, by: 10).map {
+                LibraryShot(id: "\(stop)-\($0)", date: time(stop, minutes: $0), lat: stops[stop].coords.lat, lng: stops[stop].coords.lng)
+            }
+        }
+        for hours in [0.0, 2, -2] {
+            let screen = Screen(trip(clock: hours * 3600), try search(library))
+            await screen.look()
+            try await screen.pick(stops[2].name, 2)
+            for stop in stops.indices where stop != 2 { XCTAssertEqual(screen.names(stop).first, stops[stop].name, "\(hours)時間") }
+        }
+    }
+
     /// 間違えて押した候補を字で消し、近くに iPhone の写真が無い候補を選び直したら、間違いから読んだずれは残らない
     func testPickingAgainForgetsTheOldClock() async throws {
         let screen = Screen(trip(clock: 7 * 3600), try search(day()))

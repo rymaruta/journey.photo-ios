@@ -41,7 +41,12 @@ struct TripNowPhotoArrivals: ViewModifier {
         content.task(id: trigger) {
             // 何もかぶさっていない数を知るために、読まない回も数える
             let isOver = cover.isOver(ModalProbe.depth())
-            guard trigger.ready, !isOver else { return }
+            guard trigger.ready else { return }
+            if isOver {
+                let isClear = await TripNowPhotos.Cover.isClear(isOver: { cover.isOver(ModalProbe.depth()) },
+                                                                pause: { try await Task.sleep(nanoseconds: 100_000_000) })
+                guard isClear, !Task.isCancelled else { return }
+            }
             // 読んでいる間にログアウトしたら、次の人に残さない
             let session = TripNowProgress.shared.session
             let arrivals = await TripNowPhotoReader.arrivals(day.stops, wanted: wanted(), ymd: day.ymd)

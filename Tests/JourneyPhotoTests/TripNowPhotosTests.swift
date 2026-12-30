@@ -154,6 +154,19 @@ final class TripNowPhotosTests: XCTestCase {
         XCTAssertTrue(closing.isOver(1))
     }
 
+    /// カメラや経路の画面を閉じた直後は、消え切るまで待ってから読む。投稿のシートが出たままなら読まない
+    @MainActor
+    func testWaitsForAClosingScreen() async {
+        var cover = TripNowPhotos.Cover(), depths = [1, 1, 0]
+        XCTAssertFalse(cover.isOver(0))
+        let closed = await TripNowPhotos.Cover.isClear(isOver: { cover.isOver(depths[0]) }, pause: { depths.removeFirst() })
+        XCTAssertTrue(closed, "閉じる途中に見て、そのまま読まない")
+        let covered = await TripNowPhotos.Cover.isClear(tries: 3, isOver: { cover.isOver(1) }, pause: {})
+        XCTAssertFalse(covered)
+        let left = await TripNowPhotos.Cover.isClear(isOver: { cover.isOver(1) }, pause: { throw CancellationError() })
+        XCTAssertFalse(left)
+    }
+
     /// 前の日の日程を開いたまま、許可の無い端末では、何も付けない
     @MainActor
     func testReadsNothingWithoutPermissionOrOnAnotherDay() async {

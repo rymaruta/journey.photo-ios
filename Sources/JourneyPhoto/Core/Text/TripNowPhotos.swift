@@ -35,6 +35,18 @@ enum TripNowPhotos {
             base = min(base, depth)
             return depth > base
         }
+
+        /// 閉じる途中の画面が消えるまで、少しだけ待つ（`tries` 回）。カメラや経路の画面を閉じると、画面が消え切る前に
+        /// 「閉じた」が届く。待たずに見ると、かぶさっていると見て読まず、そのあと読み直すきっかけも無い
+        /// - Returns: 何もかぶさっていないか
+        @MainActor
+        static func isClear(tries: Int = 20, isOver: @MainActor () -> Bool, pause: @MainActor () async throws -> Void) async -> Bool {
+            for _ in 0..<tries {
+                guard isOver() else { return true }
+                do { try await pause() } catch { return false }
+            }
+            return !isOver()
+        }
     }
 
     // MARK: - この端末のカメラの写真か
