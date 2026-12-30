@@ -52,7 +52,7 @@ struct NotificationsView: View {
                 SignInView(reason: L("お知らせを見るにはログインしてください", "Sign in to see your activity"),
                            signUpReason: SignInPrompt.notificationsSignUp)
             } else {
-                CommentAnswersHost(notifications: model) { list }
+                list
             }
         }
         .webScreen()
@@ -245,7 +245,6 @@ struct NotificationsView: View {
                     .listRowSeparator(.hidden)
                     .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 4, trailing: 16))
             }
-            CommentAnswersEntry()
             filterChips
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
@@ -422,8 +421,7 @@ extension NotificationsView {
 
     /// 「通知をオンにする」の帯。灰の地と細い縁、合図のアイコンと押す所の字は真鍮、文字は白。押せる所は 44pt。
     ///
-    /// 2026-12-23 判断（札 #1055 の行11・板 NotificationsTop）: 前は真鍮の地に真鍮の塗りのボタンで、すぐ下の
-    /// 「コメントに続けて返す」（真鍮の地）と2つ続き、どちらが大事か分からなかった
+    /// 2026-12-23 判断（札 #1055 の行11・板 NotificationsTop）: 前は真鍮の地に真鍮の塗りのボタンだった
     fileprivate func pushBanner(_ banner: ActivityPushBanner) -> some View {
         HStack(alignment: .center, spacing: 12) {
             Image(systemName: "bell.badge")
