@@ -22,7 +22,7 @@ import Combine
 /// - 設定の「プライバシー」の1行（`AIServerConsentSettingRow`）で取り消せる。取り消したら次の送信の前にまた聞く
 /// - 送る道はサーバーの口で止める（`AskService.ask`・`TripAIService.plan` が `requireAccepted` を通す）。
 ///   画面で聞き忘れた道があっても、同意の無いまま送らない
-/// - 端末の AI だけで済む道（端末の AI のある iPhone、投稿の候補、探すの言葉読み）には出さない
+/// - 端末の AI だけで済む道（端末の AI のある iPhone、投稿の候補）には出さない
 @MainActor
 final class AIServerConsent: ObservableObject {
 
