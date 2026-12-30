@@ -17,7 +17,7 @@ enum CommentPreview {
     static let lineLimit = 2
 
     enum Stage: Equatable {
-        /// 出さない（下書き・投稿の前のプレビュー）
+        /// 出さない（非公開の写真・投稿の前のプレビュー）
         case hidden
         /// 読んでいる（灰の骨組み）
         case loading
@@ -31,7 +31,7 @@ enum CommentPreview {
     }
 
     /// - Parameters:
-    ///   - acceptsComments: コメントを受け付ける写真か（下書きは受け付けない）
+    ///   - acceptsComments: コメントを受け付ける写真か（非公開の写真は受け付けない）
     ///   - loadedForShown: 読み終えたコメントが、いま出ている1枚のものか（`commentsPhotoId == current.id`）
     ///   - unavailable: 読めなかった
     ///   - visible: ブロックした人の分を落とした一覧（サーバーの新しい順）

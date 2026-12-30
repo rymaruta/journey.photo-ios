@@ -29,7 +29,7 @@ struct PhotoViewerView: View {
     var isSignedIn: Bool = false
     /// 起動直後でログインしているかまだ分からない（その間は2回叩いても促さない・`DoubleTapLike`）
     var signInResolving: Bool = false
-    /// その写真にいいねを付けられるか（下書きは付けられない・`PhotoDetailRules.acceptsReactions`）
+    /// その写真にいいねを付けられるか（非公開の写真は付けられない・`PhotoDetailRules.acceptsReactions`）
     var acceptsLike: (Photo) -> Bool = { _ in true }
     /// ダブルタップでいいねを送る。**いま見ている写真**を渡す。
     /// 解除はしない（`DoubleTapLike`）
