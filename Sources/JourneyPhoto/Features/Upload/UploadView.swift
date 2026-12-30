@@ -1219,6 +1219,7 @@ struct UploadView: View {
                               paste: PhotoEditPaste(count: model.pasteTargetCount(from: target.id),
                                                     paste: { model.pasteLook(from: target.id, look: $0, parts: $1) },
                                                     undo: { model.undoLookSpread() }),
+                              onEditing: { model.noteEditing(target.id, recipe: $0) },
                               onDone: { recipe in
                                   model.finishEdit(target.id, recipe: recipe)
                                   editing = nil

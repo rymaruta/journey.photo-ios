@@ -19,8 +19,12 @@ struct PhotoCurveEditor: View {
     /// 読み上げで1回に動かす量
     private static let accessibilityStep = 0.05
 
-    /// 引き始めた点（引いている間は、指の位置から高さを決める）
-    @State private var dragging: Int?
+    /// 引いている点と、触れたときの高さ
+    @State private var grab = PhotoEditGrab<Int, Double>()
+    /// もう動かしたか
+    @State private var moves = false
+    /// これだけ動いたら引いたと見る。触れただけでは変えない
+    private static let moveSlop: CGFloat = 4
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -42,14 +46,11 @@ struct PhotoCurveEditor: View {
                         handle(index, size: size).viewTypeBoundary()
                     }
                 }
-                .coordinateSpace(.named(Self.space))
             }
             .frame(height: Self.boxHeight)
             .padding(.horizontal, 22)
         }
     }
-
-    private static let space = "photoCurve"
 
     // MARK: - 線の札
 
@@ -132,24 +133,22 @@ struct PhotoCurveEditor: View {
         let y = screen.curve.ys[index]
         let point = CGPoint(x: size.width * CGFloat(x), y: size.height * CGFloat(1 - y))
         return Circle()
-            .fill(dragging == index ? WebTheme.accent : WebTheme.foreground)
+            .fill(grab.handle == index ? WebTheme.accent : WebTheme.foreground)
             .frame(width: Self.dotSize, height: Self.dotSize)
             .overlay(Circle().strokeBorder(Color.black, lineWidth: 1.5))
             .frame(width: Self.hitSize, height: Self.hitSize)
             .contentShape(Rectangle())
             .position(x: point.x, y: point.y)
-            .gesture(
-                DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.space))
-                    .onChanged { value in
-                        dragging = index
-                        guard size.height > 0 else { return }
-                        screen.dragCurve(point: index, y: 1 - Double(value.location.y / size.height))
-                    }
-                    .onEnded { _ in
-                        dragging = nil
-                        screen.endDrag()
-                    }
-            )
+            .modifier(PhotoEditDrag(changed: { moved in
+                guard let from = grab.start(index, at: y),
+                      let next = Self.height(from: from, moved: moved.height, box: size.height, moves: moves) else { return }
+                moves = true
+                screen.dragCurve(point: index, y: next)
+            }, finished: {
+                guard grab.end(index) else { return }
+                moves = false
+                screen.endDrag()
+            }))
             .accessibilityElement()
             .accessibilityLabel(Self.pointLabel(index))
             .accessibilityValue("\(Int((y * 100).rounded()))")
@@ -158,6 +157,13 @@ struct PhotoCurveEditor: View {
                 screen.dragCurve(point: index, y: y + step)
                 screen.endDrag()
             }
+    }
+
+    /// 引いた後の点の高さ（0…1）。**指の所へ跳ばず、動いた分だけ動く**（前は触れただけで指の高さになり、写真の明るさが
+    /// 変わった・2026-12-30）。まだ引いたと見ない間は nil
+    static func height(from start: Double, moved: CGFloat, box: CGFloat, moves: Bool) -> Double? {
+        guard box > 0, moves || abs(moved) > moveSlop else { return nil }
+        return start - Double(moved / box)
     }
 
     /// 点の読み上げ（影から光へ）

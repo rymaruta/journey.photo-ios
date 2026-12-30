@@ -1046,6 +1046,11 @@ final class UploadViewModel: ObservableObject {
         try PhotoRenderer.shared.exportPrepared(source: source, recipe: recipe, base: base)
     }
 
+    /// アプリが裏にいるか。試験でだけ差し替える
+    var isInBackground: @MainActor () -> Bool = { UIApplication.shared.applicationState == .background }
+    /// 前面に戻ったかを確かめ直す間隔
+    var backgroundPollNanos: UInt64 = 300_000_000
+
     /// 帯のサムネの編集後を描く口。**画面の処理の外から呼ばれる。** 試験でだけ差し替える
     var renderStripPreview: @Sendable (Data, PhotoRecipe) -> UIImage? = { data, recipe in
         PhotoRenderer.shared.render(data: data, recipe: recipe, maxPixelSize: StripThumb.maxPixelSize)
@@ -1429,7 +1434,9 @@ final class UploadViewModel: ObservableObject {
     /// 下書きに書く1枚ずつ（本体・欄・編集のレシピ）。`keys` を渡すとその印で書く（送信の控え）
     private func draftInputs(keys: [UUID: String] = [:]) -> [UploadDraftStore.ItemInput] {
         items.map { photo in
-            UploadDraftStore.ItemInput(imageData: photo.prepared.data, item: UploadDraftStore.Item(
+            // 編集画面を開いたまま裏に回ったら、「完了」の前の直しも残す
+            let recipe = unfinishedEdit?.photoId == photo.id ? unfinishedEdit?.recipe ?? photo.recipe : photo.recipe
+            return UploadDraftStore.ItemInput(imageData: photo.prepared.data, item: UploadDraftStore.Item(
                 imageFile: "", fileName: photo.prepared.fileName, contentType: photo.prepared.contentType,
                 exif: photo.prepared.exif,
                 latitude: photo.prepared.coords?.lat, longitude: photo.prepared.coords?.lng,
@@ -1437,7 +1444,7 @@ final class UploadViewModel: ObservableObject {
                 title: photo.title, caption: photo.caption, location: photo.location,
                 photoPlaceName: photo.photoPlaceName, locationClearedByUser: photo.locationClearedByUser,
                 pickedLatitude: photo.pickedCoords?.lat, pickedLongitude: photo.pickedCoords?.lng,
-                recipe: photo.recipe.isIdentity ? nil : photo.recipe,
+                recipe: recipe.isIdentity ? nil : recipe,
                 key: keys[photo.id],
                 // 届いたか分からない写真は控えでも「送り始めた」のまま（開き直しても戻さない）
                 inFlight: isUnsure(photo.id) ? true : nil,
@@ -2048,6 +2055,16 @@ final class UploadViewModel: ObservableObject {
             ? nil : UploadEditRules.editLockMessage
     }
 
+    /// 編集画面で直している途中のレシピ（「完了」の前）。**並んでいる写真には入れない**（「キャンセル」で元のまま）。
+    /// 書きかけを残すときだけ使う（`draftInputs`）——前は、編集したまま裏に回ってアプリが終了されると、
+    /// その回の直しが全部消えた（2026-12-30）
+    private(set) var unfinishedEdit: (photoId: UUID, recipe: PhotoRecipe)?
+
+    /// 編集画面で直しが変わった
+    func noteEditing(_ photoId: UUID, recipe: PhotoRecipe) {
+        unfinishedEdit = (photoId, recipe.sanitized)
+    }
+
     /// 編集画面の「完了」。**その写真だけ**にレシピを入れ、帯のサムネの編集後を描き直す。
     /// 開けない写真（`editLockReason`）・もう並びに居ない写真には何もしない（false）。
     /// 画面の `.disabled` は次の描画まで効かないので、ここでも確かめる
@@ -2055,6 +2072,8 @@ final class UploadViewModel: ObservableObject {
     /// - Parameter earlier: 先に描く仕事（何枚も続けて直すとき、1枚ずつ順に描く）
     @discardableResult
     func applyEdit(_ photoId: UUID, recipe: PhotoRecipe, after earlier: Task<Void, Never>? = nil) -> Bool {
+        // 「完了」か「キャンセル」で決まった
+        if unfinishedEdit?.photoId == photoId { unfinishedEdit = nil }
         guard editLockReason(for: photoId) == nil,
               let index = items.firstIndex(where: { $0.id == photoId }) else { return false }
         let next = recipe.sanitized
@@ -2101,10 +2120,21 @@ final class UploadViewModel: ObservableObject {
         let read = item.editSourceReader
         let recipe = item.recipe
         let base = item.prepared
-        do {
+        /// 1回書き出す。裏にいる間は GPU を使えず（編集の元のファイルもロックで読めず）落ちるので、前面に戻るまで待ってから
+        func once() async throws -> ImagePreparer.Prepared {
+            while isInBackground(), !cancelled, !Task.isCancelled { try? await Task.sleep(nanoseconds: backgroundPollNanos) }
             return try await Task.detached(priority: .userInitiated) {
                 try export(read(), recipe, base)
             }.value
+        }
+        do {
+            do {
+                return try await once()
+            } catch where isInBackground() && !cancelled {
+                // 書き出している途中で裏に回った。前面に戻ってから、もう一度だけ（2026-12-30。前は「編集を「なし」に戻すと
+                // 送れます」と、原因と違うことを言って、その写真だけ残していた）
+                return try await once()
+            }
         } catch {
             // 書き出しが毎回落ちる写真もありうる。抜け道（編集をやめれば元の写真で送れる）を添える
             throw EditExportFailed(message: UploadEditRules.exportFailureMessage(

@@ -259,6 +259,18 @@ enum ImagePreparer {
         ]
     }
 
+    /// 写真の大きさ（画素・向きを直した後）。中身は読まない。分からなければ nil
+    static func uprightSize(of data: Data) -> (width: Double, height: Double)? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.doubleValue,
+              let height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.doubleValue,
+              width > 0, height > 0 else { return nil }
+        // 5〜8 は縦と横が入れ替わる向き
+        let turned = (properties[kCGImagePropertyOrientation] as? NSNumber).map { $0.intValue >= 5 } ?? false
+        return turned ? (height, width) : (width, height)
+    }
+
     /// 長い辺 `maxPixelSize` に縮めて読む（`downsampleOptions`）
     static func downsampledImage(source: CGImageSource, maxPixelSize: Int) -> CGImage? {
         CGImageSourceCreateThumbnailAtIndex(source, 0, downsampleOptions(maxPixelSize: maxPixelSize) as CFDictionary)
