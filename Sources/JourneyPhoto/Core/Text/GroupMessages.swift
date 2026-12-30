@@ -530,6 +530,12 @@ enum GroupText {
         }
     }
 
+    /// グループが見つからないと断られ、会話を読み直したあとに出す訳。会話が「表示できません」か「外された」に
+    /// 替わっていればそちらで分かるので nil（読み直しも失敗した回に、訳が無いまま文だけが欄に戻った・2026-12-30）
+    static func reasonAfterReload(_ refused: DMService.Refused, stillLoaded: Bool, removed: Bool) -> String? {
+        stillLoaded && !removed ? refused.groupMessage : nil
+    }
+
     /// 送れなかった文を入力欄に戻すか（押し直しても通らない断り）。DM の決まりに、グループの印を足す
     static func returnsToField(code: String?) -> Bool {
         code == "full" || code == "notFound" || DMText.returnsToField(code: code)

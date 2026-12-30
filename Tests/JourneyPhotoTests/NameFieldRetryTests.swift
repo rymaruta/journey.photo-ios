@@ -263,4 +263,23 @@ final class NameFieldRetryTests: XCTestCase {
         try await press()
         XCTAssertEqual(StubProtocol.requests, ["GET /highlights/me", "GET /highlights/me/old", "GET /highlights/me/new"])
     }
+
+    /// 前からある「北欧」を、作れなかった「北欧 2026」と取り違えない（保存されないまま画面が閉じる）
+    func testAnOldHighlightWithAShorterNameIsNotTheNewOne() async {
+        let service = environment().highlights
+        let draft = HighlightService.Draft(title: "北欧 2026", picked: ["s1"], coverId: "s1")
+        StubProtocol.respondInOrder([
+            (504, "{}"),
+            (200, #"{"highlights":[{"id":"old","title":"北欧","count":1}]}"#),
+            (200, #"{"id":"old","title":"北欧","items":[{"id":"s1","src":"https://x.test/a.jpg","createdAt":"2026-12-01T00:00:00.000Z"}]}"#),
+        ])
+        do {
+            try await service.create(draft, userId: "me", once: CreateOnce())
+            XCTFail("別のハイライトを、作れたことにした")
+        } catch {}
+        let long = String(repeating: "旅", count: 40)
+        XCTAssertTrue(HighlightService.isSameTitle(String(long.prefix(30)), as: long), "サーバーが切った名前を見落とした")
+        XCTAssertFalse(HighlightService.isSameTitle("旅", as: long))
+        XCTAssertFalse(HighlightService.isSameTitle(String(long.prefix(29)), as: String(long.prefix(30))), "切られない長さの名前")
+    }
 }

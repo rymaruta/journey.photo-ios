@@ -225,6 +225,31 @@ final class TripAutosaveFlushOnceTests: XCTestCase {
         XCTAssertLessThanOrEqual(screen.maxRunning, 1)
     }
 
+    /// 離れるときは、走っている送りも順番待ちの送りも全部終わるまで待つ（終わる前に「編集中」を外すと、
+    /// あとから足した場所を古い日程で上書きする）。何も走っていなければすぐ終わる
+    func testWaitsUntilEverySendIsOver() async {
+        let screen = FakeScreen()
+        let flusher = TripAutosaveFlusher()
+        await flusher.waitUntilIdle()
+        let first = Task { await flusher.run { await screen.flushBody() } }
+        await settle()
+        // 1本目のあとに、もう一度送る（続けて直した）
+        let second = Task { await flusher.run { screen.dirty = true; return await screen.flushBody() } }
+        await settle()
+        var idle = false
+        let waiting = Task { await flusher.waitUntilIdle(); idle = true }
+        await settle()
+        XCTAssertFalse(idle, "送っている最中に終わったことにした")
+        screen.openGate(); await settle()
+        XCTAssertEqual(screen.writes, 1)
+        XCTAssertFalse(idle, "順番待ちの送りを待っていない")
+        screen.openGate(); await settle()
+        await waiting.value
+        XCTAssertEqual(screen.writes, 2)
+        _ = await first.value
+        _ = await second.value
+    }
+
     /// 裏に回る送りは background のときだけ（inactive と background の2回で2本にしない）
     func testSendsOnlyWhenGoingToBackground() async {
         XCTAssertTrue(TripAutosave.sendsOnScenePhase(.background))

@@ -72,10 +72,17 @@ struct HighlightService {
         })
     }
 
-    /// 同じ名前（サーバーが切った名前も同じと見る）で同じ中身の輪があるか
+    /// サーバーに在る名前が、作ろうとした名前か。サーバーは長い名前を `titleMax` で切るので、**切られる長さの名前だけ**
+    /// 頭が同じなら同じと見る（「北欧 2026」を、前からある「北欧」と取り違えない）。絵文字の途中では切らないので少し短くなる
+    static func isSameTitle(_ stored: String, as wanted: String) -> Bool {
+        if stored == wanted { return true }
+        return wanted.utf16.count > titleMax && stored.utf16.count >= titleMax - 10 && wanted.hasPrefix(stored)
+    }
+
+    /// 同じ名前で同じ中身の輪があるか
     private func exists(_ draft: Draft, userId: String) async throws -> Bool {
         for row in try await list(userId: userId)
-        where !row.title.isEmpty && draft.title.hasPrefix(row.title) && row.count == draft.picked.count {
+        where Self.isSameTitle(row.title, as: draft.title) && row.count == draft.picked.count {
             let contents = try await contents(userId: userId, id: row.id)
             if Set(contents.items.map(\.id)) == Set(draft.picked) { return true }
         }

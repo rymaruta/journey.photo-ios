@@ -11,8 +11,12 @@ import SwiftUI
 final class TripAutosaveFlusher {
 
     private var running: Task<Bool, Never>?
+    /// 走っているものと、順番を待っているものの数
+    private var calls = 0
 
     func run(_ body: @escaping @MainActor () async -> Bool) async -> Bool {
+        calls += 1
+        defer { calls -= 1 }
         while let current = running {
             _ = await current.value
             // 待っている間に別の呼び出しが先に走り始めたら、それも待つ
@@ -23,6 +27,14 @@ final class TripAutosaveFlusher {
         let result = await task.value
         if running == task { running = nil }
         return result
+    }
+
+    /// 走っている送りと、順番を待っている送りが、全部終わるのを待つ（自分では送らない）
+    func waitUntilIdle() async {
+        while calls > 0 {
+            if let current = running { _ = await current.value }
+            await Task.yield()
+        }
     }
 }
 

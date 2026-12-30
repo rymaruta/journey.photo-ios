@@ -85,6 +85,8 @@ final class TripPlanUnsentCenter: ObservableObject {
     /// 日程の画面を開いている数（プランごと）。開いている間は画面が送る
     private var editing: [String: Int] = [:]
     private var isSending = false
+    /// 最後に送れた直し（プランごと）。同じ直しをまだ持っている別の画面が、自分の送りを別の端末の変更と取り違えないため
+    private var delivered: [String: TripPlanUnsent] = [:]
 
     init(store: TripPlanUnsentStore = TripPlanUnsentStore()) { self.store = store }
 
@@ -105,12 +107,25 @@ final class TripPlanUnsentCenter: ObservableObject {
     @discardableResult
     func keep(base: TripPlan, mine: TripPlanUnsent.Draft) -> Bool {
         guard owner != nil else { return false }
+        let start = TripPlanUnsent.Base(base)
+        let done = delivered[base.planId].flatMap { $0.base == start ? $0.mine : nil }
+        // 別の口がもう送った直し。残すと二重に送る
+        guard done != mine else { forget(base.planId); return true }
         var all = rows
-        let next = TripPlanUnsent(base: .init(base), mine: mine, tried: all[base.planId]?.tried)
+        let next = TripPlanUnsent(base: start, mine: mine, tried: all[base.planId]?.tried ?? done)
         guard all[base.planId] != next else { return true }
         all[base.planId] = next
         write(all)
         return true
+    }
+
+    /// 残してある直しが、この中身のままか。画面が離れたあとに違っていたら、別の画面が続きを直した、または送った
+    func isKept(_ planId: String, as mine: TripPlanUnsent.Draft) -> Bool { rows[planId]?.mine == mine }
+
+    /// `base` からのこの直しは、別の口がもう送ったか（残っている直しは無い）
+    func isDelivered(base: TripPlan, mine: TripPlanUnsent.Draft) -> Bool {
+        guard rows[base.planId] == nil, let done = delivered[base.planId] else { return false }
+        return done.mine == mine && done.base == .init(base)
     }
 
     /// これから送る中身を覚える（返事だけ届かなかった回のため）
@@ -123,13 +138,17 @@ final class TripPlanUnsentCenter: ObservableObject {
         change(planId) { $0.stopped = true }
     }
 
-    /// `draft` を送れた。その間に直した分があれば、比べる相手を新しい姿にして残す
+    /// `draft` を送れた。その間に直した分があれば、比べる相手を新しい姿にして残す。
+    /// 送れた中身（`tried`）も覚えておく——開き直した画面は古い姿と比べ続けるので、無いと自分の送りを別の端末の変更と取り違える
     func sent(_ planId: String, _ draft: TripPlanUnsent.Draft, now plan: TripPlan?) {
         guard let row = rows[planId] else { return }
-        guard row.mine != draft, let plan else { return forget(planId) }
+        guard row.mine != draft, let plan else {
+            delivered[planId] = TripPlanUnsent(base: row.base, mine: draft)
+            return forget(planId)
+        }
         change(planId) {
             $0.base = .init(plan)
-            $0.tried = nil
+            $0.tried = draft
         }
     }
 
@@ -162,6 +181,7 @@ final class TripPlanUnsentCenter: ObservableObject {
     /// 期限切れと、圏外の起動で誰か分からなかった回（`mayReturn`）は残す
     func userChanged(to next: String?, mayReturn: Bool = false) {
         if next == nil, mayReturn { return }
+        if next != owner { delivered = [:] }
         owner = next
         store.removeAll(keeping: next)
         waitingIds = Set(rows.keys)
@@ -208,17 +228,23 @@ final class TripPlanUnsentCenter: ObservableObject {
 
     /// 1つのプランを送る。知らせることが無ければ nil（まだつながらない・もう届いていた）
     private func send(_ planId: String, me: String, remote: Remote) async -> Notice? {
+        // 仲間の変更に重ねると残した直しが書き換わるので、画面が持っている姿を先に控える
+        var asked: TripPlanUnsent?
         for _ in 0...TripAutosave.maxRebases {
             let list: [TripPlan]
             do { list = try await remote.list() } catch { return nil }
             // 読んでいる間に、人が替わった・画面を開いた・送れた
             guard owner == me, editing[planId] == nil, let row = rows[planId] else { return nil }
+            asked = asked ?? row
             let title = TripPlan.displayTitle(row.mine.title)
             let server = list.first { $0.planId == planId }
             let step = TripPlanMerge.step(base: row.base.plan, mine: row.mine, tried: row.tried, server: server)
             guard case .send(let draft) = step, let server else {
                 switch step {
-                case .settled, .send: forget(planId); return nil
+                case .settled, .send:
+                    delivered[planId] = asked
+                    forget(planId)
+                    return nil
                 case .gone: forget(planId); return .gone(title)
                 case .ask: stop(planId); return .ask(title)
                 }
@@ -230,6 +256,7 @@ final class TripPlanUnsentCenter: ObservableObject {
             do {
                 try await remote.update(planId, patch)
                 guard owner == me else { return nil }
+                delivered[planId] = asked
                 // 送っている間に画面を開いて直していたら、その分は残す（画面が送る）
                 if rows[planId]?.mine == draft { forget(planId) }
                 TripPlanChanges.shared.changed(planId)

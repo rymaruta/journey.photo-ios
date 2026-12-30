@@ -501,14 +501,22 @@ struct TripPlanDetailView: View {
         .onDisappear {
             // 離れるとき（撮影スポットを積む・戻る）は待たずに送る。「保存せずに戻る」の回は送らない
             let leaving = onTop
+            // 電波を待っている直しは、このあと画面の外の口が送る。自動保存の待ちが残っていると、あとから足した場所を追い越して消す
+            let handsOver = leaving && !discarding && TripAutosave.waitsForSignal(problem)
+            if handsOver { autosave.cancel() }
             Task {
                 // 直してすぐ戻ると、上の「まだ送れていません」を見ないまま画面が消えるので、残したことを知らせる
                 if !discarding, isDirty, problem == nil, await !flush(), TripAutosave.waitsForSignal(problem),
                    unsent.unsent(planId) != nil, !leftEarly {
                     toasts.show(TripAutosave.keptToast, kind: .info)
                 }
-                // ここから先は、画面の外の口が送ってよい
-                if leaving { unsent.endEditing(planId) }
+                guard leaving else { return }
+                // 送り直しの最中に離れた回もある。走っている送りが全部終わってから、画面の外の口に任せる
+                await flusher.waitUntilIdle()
+                if handsOver, !onTop { autosave.cancel() }
+                unsent.endEditing(planId)
+                guard handsOver else { return }
+                if onTop { scheduleAutosave() } else { unsent.sendWaiting(trips: environment.trips, toasts: toasts) }
             }
             // 組み直しは取り消す（取り消した回は回数に数えない・札 #667 の確かめ役）
             replanTask?.cancel()
@@ -557,11 +565,15 @@ struct TripPlanDetailView: View {
                 window.end()
             }
         }
-        // 画面の外（「旅行プランに入れる」のシート）でこのプランが書き換わった → 直しが無ければ読み直す
+        // 画面の外（「旅行プランに入れる」のシート）でこのプランが書き換わった → 直しが無ければ読み直す。
+        // 手元の直しを画面の外の口がもう送っていたら、直しは無い物として合わせてから読み直す
         .onChange(of: outsideChanges.revision) { _, _ in
-            guard outsideChanges.lastPlanId == planId,
-                  TripAutosave.reloadsAfterOutsideChange(dirty: isDirty, sending: sending) else { return }
-            Task { await model.load(environment: environment) }
+            guard outsideChanges.lastPlanId == planId, !sending else { return }
+            Task {
+                if isDirty, let base = loadedFrom, let plan, unsent.isDelivered(base: base, mine: outgoing(plan)) { _ = await flush() }
+                guard TripAutosave.reloadsAfterOutsideChange(dirty: isDirty, sending: sending) else { return }
+                await model.load(environment: environment)
+            }
         }
         // 電波が戻ったら、送れていなかった直しを送る
         .onChange(of: connectivity.isOffline) { _, offline in
@@ -790,6 +802,17 @@ struct TripPlanDetailView: View {
         // 読んでいる間に「保存せずに戻る」を選んだ
         guard !discarding, let base = loadedFrom, let opened = plan else { return false }
         let server = fresh.first { $0.planId == planId }
+        // この画面の直しは、画面の外の口がもう送っていた
+        if let server, unsent.isDelivered(base: base, mine: outgoing(opened)) {
+            model.adopt(server)
+            show(server)
+            return true
+        }
+        // 離れたあとに、開き直した画面が続きを直した、または送った。古い中身で上書きせず、そちらに任せる
+        if !onTop {
+            _ = await model.waitForTurn()
+            guard unsent.isKept(planId, as: outgoing(opened)) else { return false }
+        }
         // 共有したプランは、ほかの仲間の変更の上に自分が変えた分だけを重ねる。重ねられない所がある・本人だけのプランが
         // 別の端末で変わっていたときは、止めて選んでもらう（`TripPlanMerge.step`）
         let step = TripPlanMerge.step(base: base, mine: outgoing(opened), tried: unsent.unsent(planId)?.tried,

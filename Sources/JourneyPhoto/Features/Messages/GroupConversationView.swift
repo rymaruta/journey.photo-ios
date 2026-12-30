@@ -700,6 +700,7 @@ struct GroupConversationView: View {
                 outbox.withdrawn(clientId, on: place)
                 // 外されただけなら、外されるまでの会話は読める。無くなったのか外されたのかは読む口が答える（2026-12-30）
                 await load(quiet: true)
+                fieldError = GroupText.reasonAfterReload(refused, stillLoaded: phase == .loaded, removed: removed)
             } else if GroupText.returnsToField(code: refused.code), router.openConversationId == conversationKey {
                 // 会話を見ていない間の断りは、訳を付けて吹き出しに残す（下・`DMSendRules.shown` と同じ考え）
                 if let back = log.withdraw(clientId) { returnToField(back) }
