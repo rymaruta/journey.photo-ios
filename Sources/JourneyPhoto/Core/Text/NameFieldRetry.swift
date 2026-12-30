@@ -79,21 +79,23 @@ final class CreateOnce<Key: Equatable, Made: Sendable> {
     /// - `key`: 作ろうとした中身。前の回と違えば、別の物として確かめずに作る
     /// - `find`: できていればそれを返す。**作る前の様子を覚えた、最初の回のものを使い続ける**
     func run(_ key: Key, create: @MainActor () async throws -> Made, find: @escaping Find) async throws -> Made {
-        var find = find
+        var finder = find
         if let last = unsure, last.key == key {
-            if let made = try await Self.check(last.find) {
+            finder = last.find
+            let already = try await Self.check(finder)
+            if let already {
                 unsure = nil
-                return made
+                return already
             }
-            find = last.find
         }
         unsure = nil
         do {
             return try await create()
-        } catch where NameFieldRetry.mayHaveSucceeded(error) {
+        } catch {
+            guard NameFieldRetry.mayHaveSucceeded(error) else { throw error }
             // 確かめて無くても、サーバーがまだ作っている途中かもしれないので、次の回も先に確かめる
-            unsure = (key, find)
-            guard let made = try? await Self.check(find) else { throw error }
+            unsure = (key, finder)
+            guard let made = try? await Self.check(finder) else { throw error }
             unsure = nil
             return made
         }

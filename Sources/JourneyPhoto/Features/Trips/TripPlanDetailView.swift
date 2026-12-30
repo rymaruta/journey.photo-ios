@@ -742,7 +742,8 @@ struct TripPlanDetailView: View {
             }
             return
         }
-        if await sending.value { dismiss() } else if leaveAction == .now { leaveKept() } else { confirmLeave = true }
+        let didSend = await sending.value
+        if didSend { dismiss() } else if leaveAction == .now { leaveKept() } else { confirmLeave = true }
     }
 
     /// 送れないまま戻る（端末に残してある）
