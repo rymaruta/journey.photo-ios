@@ -629,13 +629,7 @@ struct StoryViewerView: View {
         }
         // 「メッセージを見る」で開く会話（見ている間は止める・`frozen` の sheetOpen）
         .sheet(item: $openedConversation, onDismiss: { leaveIfBlocked(story) }) { target in
-            NavigationStack {
-                DMConversationView(conversationId: target.id)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) { SheetCloseButton() }
-                    }
-            }
-            .sheetToasts(tabMoves: false)
+            closableSheet { DMConversationView(conversationId: target.id) }
         }
         .onAppear {
             isForeground = scenePhase == .active
@@ -678,28 +672,15 @@ struct StoryViewerView: View {
         base
         .sheet(isPresented: $showAuthor, onDismiss: { leaveIfBlocked(story) }) {
             if let userId = story.userId {
-                NavigationStack {
-                    UserProfileView(userId: userId)
-                        .toolbar {
-                            ToolbarItem(placement: .cancellationAction) { SheetCloseButton() }
-                        }
-                }
-                .sheetToasts(tabMoves: false)
-                // 閲覧画面の中から開いたページ。**顔の輪を出さない**（押すと閲覧画面が二重に重なる・`StoryAvatar`）
-                .environment(\.insideStoryViewer, true)
+                closableSheet { UserProfileView(userId: userId) }
+                    // 閲覧画面の中から開いたページ。**顔の輪を出さない**（押すと閲覧画面が二重に重なる・`StoryAvatar`）
+                    .environment(\.insideStoryViewer, true)
             }
         }
         // 「写真を見る」（札 #541 の ①）。紹介された写真の詳細。**見ている間は止める**（`frozen` の sheetOpen）
         .sheet(item: $sharedPhoto, onDismiss: { leaveIfBlocked(story) }) { photo in
-            NavigationStack {
-                PhotoDetailView(photo: photo, fromPublicFeed: true)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) { SheetCloseButton() }
-                    }
-            }
-            .sheetToasts(tabMoves: false)
-            // 閲覧画面の中から開いたページ。**顔の輪を出さない**（押すと閲覧画面が二重に重なる・`StoryAvatar`）
-            .environment(\.insideStoryViewer, true)
+            closableSheet { PhotoDetailView(photo: photo, fromPublicFeed: true) }
+                .environment(\.insideStoryViewer, true)
         }
         // 撮影地から開いた撮影スポットのガイド。**見ている間は止める**（`frozen` の sheetOpen）
         // 「写真にしました ›」（2026-11-11 判断）。写真は下書きで作るので、編集の画面で開く（Web と同じ）
@@ -709,15 +690,19 @@ struct StoryViewerView: View {
             NavigationStack { EditPhotoView(photo: photo, posting: keptPhotoPosting) }
         }
         .sheet(item: $guideSpot) { spot in
-            NavigationStack {
-                // 写真の一覧はこの画面に無い。**「この場所の写真（0）まだありません」を言わせない**
-                OfficialSpotView(spot: spot, spots: spots, photos: [], photosKnown: false)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) { SheetCloseButton() }
-                    }
-            }
-            .sheetToasts(tabMoves: false)
+            // 写真の一覧はこの画面に無い。**「この場所の写真（0）まだありません」を言わせない**
+            closableSheet { OfficialSpotView(spot: spot, spots: spots, photos: [], photosKnown: false) }
         }
+    }
+
+    /// 左上に「閉じる」を持つシートの中身
+    private func closableSheet<Page: View>(@ViewBuilder _ page: () -> Page) -> some View {
+        NavigationStack {
+            page().toolbar {
+                ToolbarItem(placement: .cancellationAction) { SheetCloseButton() }
+            }
+        }
+        .sheetToasts(tabMoves: false)
     }
 
     /// 撮影スポットの索引・結び付け・反応の画面。`content(for:)` の5つ目
@@ -1049,17 +1034,7 @@ struct StoryViewerView: View {
                     Button {
                         Task { await openKeptPhoto(keptPhoto) }
                     } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "photo").font(JPFont.footnote)
-                            Text(StoryPhotoLink.madeIntoPhoto).font(JPFont.footnote)
-                            Image(systemName: "chevron.right").font(.caption.weight(.semibold))
-                        }
-                        .foregroundStyle(.white)
-                        .jpPhotoTextShadow()
-                        // 押せる所だけ上下に広げて 44pt に（並びは変えない・下の撮影スポットの行と同じ作り）
-                        .padding(.vertical, 15)
-                        .contentShape(Rectangle())
-                        .padding(.vertical, -15)
+                        photoLinkRow(symbol: "photo", text: StoryPhotoLink.madeIntoPhoto, color: .white)
                     }
                     .buttonStyle(.plain)
                     .disabled(isSending || photoOpening.isFinding)
@@ -1070,17 +1045,8 @@ struct StoryViewerView: View {
                     Button {
                         guideSpot = spot
                     } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "mappin").font(JPFont.footnote)
-                            Text(L("観光スポットを見る", "See the tourist spot")).font(JPFont.footnote)
-                            Image(systemName: "chevron.right").font(.caption.weight(.semibold))
-                        }
-                        .foregroundStyle(Color.white.opacity(StoryViewerMetrics.metaOpacity))
-                        .jpPhotoTextShadow()
-                        // 押せる所だけ上下に広げて 44pt に（並びは変えない・上の行と同じ作り）
-                        .padding(.vertical, 15)
-                        .contentShape(Rectangle())
-                        .padding(.vertical, -15)
+                        photoLinkRow(symbol: "mappin", text: L("観光スポットを見る", "See the tourist spot"),
+                                     color: .white.opacity(StoryViewerMetrics.metaOpacity))
                     }
                     .buttonStyle(.plain)
                     // 2026-12-21 判断: 「画面」「頁」と揺れていた呼び方を「観光スポットのページ」にそろえた
@@ -1121,6 +1087,20 @@ struct StoryViewerView: View {
                 }
             }
         }
+    }
+
+    /// 写真の下の押せる行（印・字・右の矢印）。**押せる所だけ上下に広げて 44pt に**（並びは変えない）
+    private func photoLinkRow(symbol: String, text: String, color: Color) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: symbol).font(JPFont.footnote)
+            Text(text).font(JPFont.footnote)
+            Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+        }
+        .foregroundStyle(color)
+        .jpPhotoTextShadow()
+        .padding(.vertical, 15)
+        .contentShape(Rectangle())
+        .padding(.vertical, -15)
     }
 
     /// 名前の下の「♪ 曲名 · 歌手」の行（2026-10-28 判断・モック「見る側の ♪ の行」）。
@@ -1302,21 +1282,25 @@ struct StoryViewerView: View {
         .padding(.trailing, 4)
     }
 
+    /// ハイライトの表紙の丸。原寸の写真なので縮めて読む
+    private func highlightCover(_ highlight: HighlightContext, size: CGFloat) -> some View {
+        Group {
+            if let url = highlight.coverURL {
+                DownsampledRemoteImage(url: url, contentMode: .fill,
+                                       assumedRatioLimit: StoryThumbnailSize.assumedRatioLimit,
+                                       appearAnimation: .easeOut(duration: 0.15))
+            } else {
+                Circle().fill(WebTheme.surface)
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(Circle())
+    }
+
     /// ハイライトの見出し（表紙・題・「ストーリーハイライト · 5件」。板 38）
     private func highlightLabel(_ highlight: HighlightContext, story: Story) -> some View {
         HStack(spacing: 10) {
-            Group {
-                if let url = highlight.coverURL {
-                    // 原寸の写真を 34pt の丸に。縮めて読む（2026-12-13・ストーリーの輪と同じ）
-                    DownsampledRemoteImage(url: url, contentMode: .fill,
-                                           assumedRatioLimit: StoryThumbnailSize.assumedRatioLimit,
-                                           appearAnimation: .easeOut(duration: 0.15))
-                } else {
-                    Circle().fill(WebTheme.surface)
-                }
-            }
-            .frame(width: 34, height: 34)
-            .clipShape(Circle())
+            highlightCover(highlight, size: 34)
             // v2 HighlightPlayer: 表紙の丸の縁は白 50%（真っ白の輪はストーリーの輪と紛れる）
             .overlay(Circle().strokeBorder(Color.white.opacity(StoryViewerMetrics.highlightCoverRing), lineWidth: 1.5))
             VStack(alignment: .leading, spacing: 0) {
@@ -1423,6 +1407,11 @@ struct StoryViewerView: View {
 
     // MARK: - 指の操作
 
+    private func pressingChanged(_ pressedNow: Bool) {
+        pressing = pressedNow
+        if !pressedNow { longHeld = false }
+    }
+
     /// 左 1/3 は前へ、右 2/3 は次へ（`StoryPlayback.leftTapFraction`・2026-10-22 判断。以前は半々）。
     /// **押している間は止まる**（離すと再開）。
     private var tapZones: some View {
@@ -1441,17 +1430,11 @@ struct StoryViewerView: View {
                             leftTap()
                         }
                     }
-                    .onLongPressGesture(minimumDuration: 0.35, perform: { longHeld = true }, onPressingChanged: { pressedNow in
-                        pressing = pressedNow
-                        if !pressedNow { longHeld = false }
-                    })
+                    .onLongPressGesture(minimumDuration: 0.35, perform: { longHeld = true }, onPressingChanged: pressingChanged)
                 Color.clear
                     .contentShape(Rectangle())
                     .onTapGesture { forward() }
-                    .onLongPressGesture(minimumDuration: 0.35, perform: { longHeld = true }, onPressingChanged: { pressedNow in
-                        pressing = pressedNow
-                        if !pressedNow { longHeld = false }
-                    })
+                    .onLongPressGesture(minimumDuration: 0.35, perform: { longHeld = true }, onPressingChanged: pressingChanged)
             }
         }
         // **払っても動く。** 他のアプリのストーリーは全部そうなので、
@@ -1904,16 +1887,7 @@ struct StoryViewerView: View {
     private func menuHeader(for story: Story) -> some View {
         HStack(spacing: 10) {
             if let highlight {
-                Group {
-                    if let url = highlight.coverURL {
-                        // 原寸の写真を小さな丸に。縮めて読む（2026-12-13）
-                        DownsampledRemoteImage(url: url, contentMode: .fill,
-                                               assumedRatioLimit: StoryThumbnailSize.assumedRatioLimit,
-                                               appearAnimation: .easeOut(duration: 0.15))
-                    } else { Circle().fill(WebTheme.surface) }
-                }
-                .frame(width: StoryViewerMetrics.menuAvatar, height: StoryViewerMetrics.menuAvatar)
-                .clipShape(Circle())
+                highlightCover(highlight, size: StoryViewerMetrics.menuAvatar)
             } else if let userId = story.userId {
                 FaceImage(url: UserProfile.profileAssetURL(userId: userId, suffix: nil, cacheBust: nil), name: story.displayName)
                     .frame(width: StoryViewerMetrics.menuAvatar, height: StoryViewerMetrics.menuAvatar)
@@ -2019,19 +1993,17 @@ struct StoryViewerView: View {
                         Task { await deleteStory(story, withPhoto: keptPhoto) }
                     }
                     .accessibilityIdentifier("story.delete.withPhoto")
-                    Rectangle().fill(Color.white.opacity(0.12)).frame(height: JPStroke.hairline)
+                    confirmDivider
                     confirmButton(StoryPhotoLink.deleteStoryOnly, color: .white, weight: .semibold) {
                         showDeleteConfirm = false
                         Task { await deleteStory(story) }
                     }
                     .accessibilityIdentifier("story.delete.storyOnly")
-                    Rectangle().fill(Color.white.opacity(0.12)).frame(height: JPStroke.hairline)
-                    confirmButton(Labels.Common.cancel, color: .white, weight: .regular) {
-                        showDeleteConfirm = false
-                    }
+                    confirmDivider
+                    deleteCancelButton
                 }
                 .overlay(alignment: .top) {
-                    Rectangle().fill(Color.white.opacity(0.12)).frame(height: JPStroke.hairline)
+                    confirmDivider
                 }
                 .task(id: keptPhoto) { await loadKeptCounts(keptPhoto) }
             } else {
@@ -2039,31 +2011,21 @@ struct StoryViewerView: View {
             // 横に入らない文字の大きさでは縦に積む（削除が上・2026-11-14 上限を外したため）
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 0) {
-                    confirmButton(Labels.Common.cancel, color: .white, weight: .regular) {
-                        showDeleteConfirm = false
-                    }
+                    deleteCancelButton
                     Rectangle().fill(Color.white.opacity(0.12)).frame(width: JPStroke.hairline)
-                    confirmButton(DeleteConfirmationText.confirm, color: Self.storyDanger, weight: .semibold) {
-                        showDeleteConfirm = false
-                        Task { await deleteStory(story) }
-                    }
+                    deleteButton(story)
                 }
                 VStack(spacing: 0) {
-                    confirmButton(DeleteConfirmationText.confirm, color: Self.storyDanger, weight: .semibold) {
-                        showDeleteConfirm = false
-                        Task { await deleteStory(story) }
-                    }
-                    Rectangle().fill(Color.white.opacity(0.12)).frame(height: JPStroke.hairline)
-                    confirmButton(Labels.Common.cancel, color: .white, weight: .regular) {
-                        showDeleteConfirm = false
-                    }
+                    deleteButton(story)
+                    confirmDivider
+                    deleteCancelButton
                 }
             }
             // 型の境目（札 #596）: 横・縦の2つの並びを持つ `ViewThatFits` で入れ子を深くしない
             .storyTypeBoundary()
             .fixedSize(horizontal: false, vertical: true)
             .overlay(alignment: .top) {
-                Rectangle().fill(Color.white.opacity(0.12)).frame(height: JPStroke.hairline)
+                confirmDivider
             }
             }
         }
@@ -2084,6 +2046,21 @@ struct StoryViewerView: View {
             }
         }
         .accessibilityAddTraits(.isModal)
+    }
+
+    private var deleteCancelButton: AnyView {
+        confirmButton(Labels.Common.cancel, color: .white, weight: .regular) { showDeleteConfirm = false }
+    }
+
+    private func deleteButton(_ story: Story) -> AnyView {
+        confirmButton(DeleteConfirmationText.confirm, color: Self.storyDanger, weight: .semibold) {
+            showDeleteConfirm = false
+            Task { await deleteStory(story) }
+        }
+    }
+
+    private var confirmDivider: some View {
+        Rectangle().fill(Color.white.opacity(0.12)).frame(height: JPStroke.hairline)
     }
 
     /// 確認の地（v2 の `rgba(40,40,42,.96)`）

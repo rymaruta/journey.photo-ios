@@ -250,20 +250,10 @@ struct SupporterCardViewer: View {
                     Spacer(minLength: 0)
                 }
                 .frame(maxWidth: .infinity)
-                Button { dismiss() } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(Color.white)
-                        .frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)
-                        .jpGlass(in: Circle())
-                        // 角の物は当たりを角の側へ 60pt 四方まで広げる（見た目はそのまま・`CornerTapArea`・2026-11-14）
-                        .cornerTapArea(.topTrailing)
-                }
-                .buttonStyle(.plain)
-                .padding(.trailing, 12)
-                .padding(.top, 8)
-                .accessibilityLabel(Labels.Common.close)
-                .accessibilityIdentifier("supporter.viewer.close")
+                GlassCornerButton(corner: .topTrailing) { dismiss() }
+                    .padding(.trailing, 12)
+                    .padding(.top, 8)
+                    .accessibilityIdentifier("supporter.viewer.close")
             }
         }
         .background { SupporterCardStyle.background.ignoresSafeArea() }

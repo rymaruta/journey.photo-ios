@@ -36,18 +36,8 @@ struct LibraryPickHeader: View {
                 .padding(.horizontal, 110)
                 .accessibilityAddTraits(.isHeader)
             HStack(spacing: 0) {
-                Button(action: onClose) {
-                    Image(systemName: "xmark")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(WebTheme.foreground)
-                        .frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)
-                        .jpGlass(in: Circle())
-                        // 角の物は当たりを角の側へ広げる（見た目はそのまま・`CornerTapArea`）
-                        .cornerTapArea(.topLeading)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(Labels.Common.close)
-                .accessibilityIdentifier("\(idPrefix).close")
+                GlassCornerButton(corner: .topLeading, font: .body.weight(.semibold), action: onClose)
+                    .accessibilityIdentifier("\(idPrefix).close")
                 Spacer(minLength: 0)
                 if let onAlbums {
                     Button(action: onAlbums) {

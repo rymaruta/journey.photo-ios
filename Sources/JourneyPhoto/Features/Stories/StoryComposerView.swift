@@ -481,9 +481,7 @@ struct StoryComposerView: View {
                         .padding(.top, StoryComposeRail.railTop)
                         .padding(.trailing, 12)
                         .frame(maxWidth: .infinity, alignment: .trailing)
-                        .opacity(draggingOverlay ? 0 : 1)
-                        .allowsHitTesting(!draggingOverlay)
-                        .accessibilityHidden(draggingOverlay)
+                        .hiddenWhile(draggingOverlay)
                 }
                 // 写真の上で直接打つ（開いたらすぐキーボード）
                 if let typingId {
@@ -1089,9 +1087,7 @@ struct StoryComposerView: View {
                 if picks.showsProgress && typingId == nil && !votePanelOpen && !sidePanelOpen {
                     photoLoading
                         .viewTypeBoundary()
-                        .opacity(draggingOverlay ? 0 : 1)
-                        .allowsHitTesting(!draggingOverlay)
-                        .accessibilityHidden(draggingOverlay)
+                        .hiddenWhile(draggingOverlay)
                 }
                 if typingId == nil && !votePanelOpen && !sidePanelOpen && prepared != nil && !photoNotes.isEmpty {
                     VStack(spacing: 6) {
@@ -1124,11 +1120,7 @@ struct StoryComposerView: View {
                     .viewTypeBoundary()
                     .padding(.leading, 16)
                     .padding(.bottom, 20)
-                    // 札を動かしている間は**隠すだけ**（消すと、打っている欄が外れてキーボードが閉じ、
-                    // 枠が伸びて札が指から外れた・81cbd07 のレビュー）
-                    .opacity(draggingOverlay ? 0 : 1)
-                    .allowsHitTesting(!draggingOverlay)
-                .accessibilityHidden(draggingOverlay)
+                    .hiddenWhile(draggingOverlay)
             }
         }
         .overlay(alignment: .bottomTrailing) {
@@ -1140,11 +1132,7 @@ struct StoryComposerView: View {
                 }
                     .padding(.trailing, 16)
                     .padding(.bottom, 30)
-                    // 札を動かしている間は**隠すだけ**（消すと、打っている欄が外れてキーボードが閉じ、
-                    // 枠が伸びて札が指から外れた・81cbd07 のレビュー）
-                    .opacity(draggingOverlay ? 0 : 1)
-                    .allowsHitTesting(!draggingOverlay)
-                .accessibilityHidden(draggingOverlay)
+                    .hiddenWhile(draggingOverlay)
             }
         }
     }
@@ -1175,9 +1163,7 @@ struct StoryComposerView: View {
                     // 見本は、欄を開いたとき・写真が替わったときに作る（開いていない間は作らない）
                     .task(id: shots[current].id) { await loadFilterSwatches() }
                     // 札を運んでいる間は隠す（下のゴミ箱が欄の下に隠れた・投票の欄と同じ）
-                    .opacity(draggingOverlay ? 0 : 1)
-                    .allowsHitTesting(!draggingOverlay)
-                    .accessibilityHidden(draggingOverlay)
+                    .hiddenWhile(draggingOverlay)
             }
         }
         .overlay(alignment: .bottom) {
@@ -1190,9 +1176,7 @@ struct StoryComposerView: View {
                     voteSelected = false
                 }
                 // 札を運んでいる間は隠す（下のゴミ箱が欄の下に隠れた）
-                .opacity(draggingOverlay ? 0 : 1)
-                .allowsHitTesting(!draggingOverlay)
-                .accessibilityHidden(draggingOverlay)
+                .hiddenWhile(draggingOverlay)
             }
         }
         .background {
@@ -1338,17 +1322,7 @@ struct StoryComposerView: View {
                 .foregroundStyle(WebTheme.text)
                 .accessibilityAddTraits(.isHeader)
             HStack {
-                Button(action: closeFromPickStage) {
-                    Image(systemName: "xmark")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)
-                        .jpGlass(in: Circle())
-                        // 角の物は当たりを角の側へ 60pt 四方まで広げる（見た目はそのまま・`CornerTapArea`・2026-11-14）
-                        .cornerTapArea(.topLeading)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(Labels.Common.close)
+                GlassCornerButton(corner: .topLeading, font: .body.weight(.semibold), action: closeFromPickStage)
                 Spacer()
                 if CameraPicker.isAvailable {
                     // 撮って入れる（前のカメラの流れ。撮ったら `accept` で並びに入り、仕上げる段へ）
@@ -1674,9 +1648,7 @@ struct StoryComposerView: View {
                 .padding(.trailing, 70)
                 // 札を動かしている間は**隠すだけ**（消すと、打っている欄が外れてキーボードが閉じ、
                 // 枠が伸びて札が指から外れた・81cbd07 のレビュー）
-                .opacity(draggingOverlay ? 0 : 1)
-                .allowsHitTesting(!draggingOverlay)
-                .accessibilityHidden(draggingOverlay)
+                .hiddenWhile(draggingOverlay)
         }
     }
 
@@ -2014,90 +1986,43 @@ struct StoryComposerView: View {
     /// **閉じる。** この段は写真がある間だけ出るので、前の ✕ と同じ確認（下書きに保存しますか）を通す。
     /// 写真を全部外すと、ここを押さなくても写真を選ぶ段へ戻る
     private var closeButton: some View {
-        Button {
-            switch StorySimpleRules.close(leave) {
-            case .closeClearingAutoDraft: closeWithoutChanges()
-            case .confirm: showLeaveConfirm = true
-            case .stay: break
-            }
-        } label: {
-            // 押すと画面ごと閉じる（確認つき）ので、見た目は ✕・読み上げは「閉じる」
-            Image(systemName: "xmark")
-                .font(.body.weight(.semibold))
-                .foregroundStyle(.white)
-                .frame(width: 44, height: 44)
-                .jpGlass(in: Circle())
-                // 角の物は当たりを角の側へ 60pt 四方まで広げる（見た目はそのまま・`CornerTapArea`・2026-11-14）
-                .cornerTapArea(.topLeading)
-        }
-        .buttonStyle(.plain)
-        .disabled(leave == .wait)
-        .accessibilityLabel(Labels.Common.close)
+        GlassCornerButton(corner: .topLeading, font: .body.weight(.semibold), action: closeFromPickStage)
+            .disabled(leave == .wait)
     }
 
-    /// 欄を開いている間の右の「完了」（描く・投票・フィルター・ひとこと）
+    /// 欄を開いている間の右の「完了」（描く・投票・フィルター・ひとこと）。欄の間は投稿ボタンが隠れるので、閉じる口を見える所に出す。
+    /// 描く欄は、描かずに進む道でもある（読み上げでは描けない）。ひとことは複数行なので Return では閉じない
     @ViewBuilder
     private var topBarDone: some View {
         if drawMode {
-            // 描画を終える（欄の間は投稿ボタンが隠れるので、閉じる口を見える所に出す・投票の欄と同じ）。
-            // 描かずに進む道でもある（読み上げでは描けない）
-            Button { drawMode = false } label: {
-                Text(L("完了", "Done"))
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(WebTheme.accentText)
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: 36)
-                    .background(WebTheme.accentBackground, in: Capsule())
-                    .frame(minHeight: WebTheme.minTapTarget)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(L("描画を終える", "Finish drawing"))
-            .accessibilityIdentifier("story.draw.done")
+            doneButton { drawMode = false }
+                .accessibilityLabel(L("描画を終える", "Finish drawing"))
+                .accessibilityIdentifier("story.draw.done")
         } else if votePanelOpen {
-            // 投票の欄を閉じる（欄の間は投稿ボタンが隠れるので、閉じる口を見える所に出す）
-            Button { voteSelected = false } label: {
-                Text(L("完了", "Done"))
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(WebTheme.accentText)
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: 36)
-                    .background(WebTheme.accentBackground, in: Capsule())
-                    .frame(minHeight: WebTheme.minTapTarget)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(L("投票の編集を終える", "Finish editing poll"))
+            doneButton { voteSelected = false }
+                .accessibilityLabel(L("投票の編集を終える", "Finish editing poll"))
         } else if filterPanelOpen {
-            // フィルターの欄を閉じる（欄の間は投稿ボタンが隠れるので、閉じる口を見える所に出す・投票の欄と同じ）
-            Button { filterPanelOpen = false } label: {
-                Text(L("完了", "Done"))
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(WebTheme.accentText)
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: 36)
-                    .background(WebTheme.accentBackground, in: Capsule())
-                    .frame(minHeight: WebTheme.minTapTarget)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(L("フィルターを終える", "Finish choosing a filter"))
-            .accessibilityIdentifier("story.filter.done")
+            doneButton { filterPanelOpen = false }
+                .accessibilityLabel(L("フィルターを終える", "Finish choosing a filter"))
+                .accessibilityIdentifier("story.filter.done")
         } else if captionFocused {
-            // ひとことのキーボードを閉じる（複数行なので Return では閉じない）
-            Button { captionFocused = false } label: {
-                Text(L("完了", "Done"))
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(WebTheme.accentText)
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: 36)
-                    .background(WebTheme.accentBackground, in: Capsule())
-                    // 見た目は 36 の札のまま、押せる所は 44（CLAUDE.md の最小）
-                    .frame(minHeight: WebTheme.minTapTarget)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
+            doneButton { captionFocused = false }
         }
+    }
+
+    /// 見た目は 36 の札、押せる所は 44
+    private func doneButton(action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(L("完了", "Done"))
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(WebTheme.accentText)
+                .padding(.horizontal, 14)
+                .frame(minHeight: 36)
+                .background(WebTheme.accentBackground, in: Capsule())
+                .frame(minHeight: WebTheme.minTapTarget)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     /// 上の真ん中の「フォロワーへ ⌄」。誰に見せる（シート）。**いま選んでいる相手がそのまま題になる**（載せる直前に
@@ -4004,4 +3929,13 @@ struct StoryComposerContent: Equatable {
     var audience: StoryAudience = .followers
     /// 写真ごとの描画（2026-11-09）。線だけを比べる（やり直しの控えは数えない）。前の呼び手・テストは持たない
     var drawings: [StoryDrawing] = []
+}
+
+extension View {
+    /// 札を動かしている間は**隠すだけ**。画面から外すと、打っている欄が消えてキーボードが閉じ、枠が伸びて札が指から外れる
+    fileprivate func hiddenWhile(_ hidden: Bool) -> some View {
+        opacity(hidden ? 0 : 1)
+            .allowsHitTesting(!hidden)
+            .accessibilityHidden(hidden)
+    }
 }

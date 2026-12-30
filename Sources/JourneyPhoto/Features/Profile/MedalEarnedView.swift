@@ -45,8 +45,10 @@ struct MedalEarnedView: View {
             }
             .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
             .overlay(alignment: .topLeading) {
-                MedalCornerButton(symbol: "xmark", corner: .topLeading, label: Labels.Common.close,
-                                  identifier: "medalEarned.close") { dismiss() }
+                GlassCornerButton(corner: .topLeading) { dismiss() }
+                    .padding(.leading, JPSpace.gutter)
+                    .padding(.top, 8)
+                    .accessibilityIdentifier("medalEarned.close")
             }
         }
         .background { MedalStage.background }

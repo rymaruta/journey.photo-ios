@@ -110,19 +110,10 @@ struct SpotRouteView: View {
 
     /// 閉じる（全画面なので左上のガラスの ×）
     private var closeButton: some View {
-        Button { dismiss() } label: {
-            Image(systemName: "xmark")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(Color.white)
-                .frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)
-                .jpGlass(in: Circle())
-                .cornerTapArea(.topLeading)
-        }
-        .buttonStyle(.plain)
-        .padding(.leading, JPSpace.gutter)
-        .padding(.top, JPSpace.xs)
-        .accessibilityLabel(Labels.Common.close)
-        .accessibilityIdentifier("spotRoute.close")
+        GlassCornerButton(corner: .topLeading) { dismiss() }
+            .padding(.leading, JPSpace.gutter)
+            .padding(.top, JPSpace.xs)
+            .accessibilityIdentifier("spotRoute.close")
     }
 
     // MARK: - 下の段

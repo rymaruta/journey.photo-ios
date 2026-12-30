@@ -154,19 +154,10 @@ struct SpotLookView: View {
 
     /// 閉じる（メダルやトランクを回す全画面と同じ形・右上）
     private var closeButton: some View {
-        Button { dismiss() } label: {
-            Image(systemName: "xmark")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(Color.white)
-                .frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)
-                .jpGlass(in: Circle())
-                .cornerTapArea(.topTrailing)
-        }
-        .buttonStyle(.plain)
-        .padding(.trailing, 12)
-        .padding(.top, 8)
-        .accessibilityLabel(Labels.Common.close)
-        .accessibilityIdentifier("spotLook.close")
+        GlassCornerButton(corner: .topTrailing) { dismiss() }
+            .padding(.trailing, 12)
+            .padding(.top, 8)
+            .accessibilityIdentifier("spotLook.close")
     }
 }
 

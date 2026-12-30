@@ -109,32 +109,6 @@ struct MedalDecorateButton: View {
     }
 }
 
-/// 画面の角の丸いガラスのボタン（閉じる・シェア）
-struct MedalCornerButton: View {
-    let symbol: String
-    let corner: CornerTapArea.Corner
-    let label: String
-    let identifier: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(Color.white)
-                .frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)
-                .jpGlass(in: Circle())
-                // 角の物は当たりを角の側へ 60pt 四方まで広げる（見た目はそのまま・`CornerTapArea`・2026-11-14）
-                .cornerTapArea(corner)
-        }
-        .buttonStyle(.plain)
-        .padding(corner == .topLeading ? .leading : .trailing, JPSpace.gutter)
-        .padding(.top, 8)
-        .accessibilityLabel(label)
-        .accessibilityIdentifier(identifier)
-    }
-}
-
 /// シェアする1枚（メダルと名前の正方形の絵・`MedalShareArt`）
 struct MedalShareItem: Identifiable {
     let id = UUID()

@@ -399,19 +399,9 @@ struct PaywallView: View {
 
     /// 板 v2: 右上 44×44 のガラスの丸・× 18（写真の上に置くものは白とガラス・`jpGlass`）
     private var closeButton: some View {
-        Button { dismiss() } label: {
-            Image(systemName: "xmark")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(Color.white)
-                .frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)
-                .jpGlass(in: Circle())
-                // 角の物は当たりを角の側へ 60pt 四方まで広げる（見た目はそのまま・`CornerTapArea`・2026-11-14）
-                .cornerTapArea(.topTrailing)
-        }
-        .buttonStyle(.plain)
-        .disabled(busy)
-        .accessibilityLabel(Labels.Common.close)
-        .accessibilityIdentifier("paywall.close")
+        GlassCornerButton(corner: .topTrailing, font: .system(size: 16, weight: .semibold)) { dismiss() }
+            .disabled(busy)
+            .accessibilityIdentifier("paywall.close")
     }
 }
 

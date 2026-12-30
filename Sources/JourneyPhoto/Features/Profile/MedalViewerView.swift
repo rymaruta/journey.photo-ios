@@ -199,15 +199,19 @@ struct MedalViewerView: View {
     }
 
     private var closeButton: some View {
-        MedalCornerButton(symbol: "xmark", corner: .topLeading, label: Labels.Common.close,
-                          identifier: "medalViewer.close") { dismiss() }
+        GlassCornerButton(corner: .topLeading) { dismiss() }
+            .padding(.leading, JPSpace.gutter)
+            .padding(.top, 8)
+            .accessibilityIdentifier("medalViewer.close")
     }
 
     private var shareButton: some View {
-        MedalCornerButton(symbol: "square.and.arrow.up", corner: .topTrailing, label: Labels.Common.share,
-                          identifier: "medalViewer.share") {
+        GlassCornerButton(symbol: "square.and.arrow.up", corner: .topTrailing, label: Labels.Common.share) {
             Task { sharing = await MedalShareItem.make(badge: badge, name: ownerName) }
         }
+        .padding(.trailing, JPSpace.gutter)
+        .padding(.top, 8)
+        .accessibilityIdentifier("medalViewer.share")
     }
 }
 
