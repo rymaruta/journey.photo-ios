@@ -54,7 +54,7 @@ enum TripNowPhotoReader {
             let asset = result.object(at: index)
             guard let taken = asset.creationDate, taken >= start, taken <= now,
                   let coords = PhotoLibrary.position(of: asset),
-                  (asset.location?.horizontalAccuracy ?? 0) <= TripNowPhotos.maxError,
+                  let error = asset.location?.horizontalAccuracy, TripNowPhotos.isPrecise(error),
                   TripNowPhotos.isSavedOnCapture(taken: taken, added: asset.addedDate) else { return nil }
             return TripNowPhotos.Shot(id: asset.localIdentifier, coords: coords, at: taken)
         }
