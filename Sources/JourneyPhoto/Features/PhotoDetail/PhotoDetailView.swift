@@ -2282,7 +2282,7 @@ struct PhotoDetailView: View {
         guard !likeCounts.isSending(current.id) else { return nil }
         clearNotices()
         guard acceptsReactions else {
-            model.errorMessage = PhotoDetailRules.privateLikeNotice
+            model.errorMessage = PhotoDetailRules.notice(PhotoDetailRules.privateLikeNotice, for: shown)
             return nil
         }
         // 🔴 **未ログインは「ログインする」を出す**（2026-10-11）。以前は赤字だけで、
@@ -2637,7 +2637,7 @@ struct PhotoDetailView: View {
                     commentSignInLine
                 }
             } else {
-                Text(PhotoDetailRules.privateCommentNotice)
+                Text(PhotoDetailRules.notice(PhotoDetailRules.privateCommentNotice, for: shown))
                     .font(JPFont.caption)
                     .foregroundStyle(WebTheme.text3)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -3788,6 +3788,11 @@ enum PhotoDetailRules {
     }
     static var privateCommentNotice: String {
         L("非公開の写真にはコメントできません。公開すると受け付けます", "Private photos can't receive comments. Publish the photo first.")
+    }
+
+    /// 運営が非公開にした写真では「公開すると」と言わず、その理由を出す
+    static func notice(_ text: String, for photo: Photo) -> String {
+        photo.isHiddenByAdmin ? APIError.hiddenByAdminText() : text
     }
 
     /// コメントの行の「…」に何を出すか（2026-10-11）。

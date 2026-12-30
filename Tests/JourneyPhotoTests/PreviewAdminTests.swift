@@ -11,7 +11,7 @@ final class PreviewAdminTests: XCTestCase {
         await PreviewBackend.reply(method: method, route: route, body: nil, userId: "me", now: Self.now,
                                    store: PreviewBackend.Store(), admin: admin,
                                    publicFeed: {
-                                       (0..<5).map { ["id": "p\($0)", "src": "https://cdn.example.test/\($0).jpg",
+                                       (0..<6).map { ["id": "p\($0)", "src": "https://cdn.example.test/\($0).jpg",
                                                       "userId": $0 == 0 ? "me" : "someone-\($0)", "displayName": "名前"] }
                                    }, publicLikes: { _ in nil })
     }
@@ -25,11 +25,18 @@ final class PreviewAdminTests: XCTestCase {
         let context = AdminFilterContext(now: Self.now, review: .initial(now: Self.now))
         let pending = book.rows(for: .pending, context)
         XCTAssertEqual(pending.count, 3)
-        XCTAssertEqual(book.rows.count, 4)
+        XCTAssertEqual(book.rows.count, 6)
+        let hidden = book.rows(for: .drafts, context)
+        XCTAssertEqual(hidden.map(\.hiddenByAdmin), [true, false], "運営の印のある写真と、無い写真が1枚ずつ")
         let first = try XCTUnwrap(pending.first)
         XCTAssertTrue(book.firstPostIds.contains(first.id))
         XCTAssertNotNil(AdminPhotoText.description(first.photo))
         XCTAssertNotNil(AdminPhotoText.tags(first.photo))
+    }
+
+    func testMyNewestPhotoIsHiddenByTheOperator() async throws {
+        let list = try JSONDecoder().decode(LenientPhotoList.self, from: await get(["user", "photos"]).body)
+        XCTAssertEqual(list.photos.map(\.isHiddenByAdmin), [true])
     }
 
     func testInboxAndUsageAreReadByTheRealTypes() async throws {

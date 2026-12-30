@@ -16,7 +16,7 @@ enum AdminRoute: Hashable {
 ///
 /// 2026-12-18 判断（案 `iOS 管理画面案` の第1段階）: 上に**今日やること**（`AdminTodoSection`。2026-12-30 から、確認待ちの写真、
 /// 新しい通報とご意見、AI の費用、古い下書きのうち、有る物だけ。無ければ「今日やることはありません」の1行）を置き、
-/// 数（公開の写真、今日の投稿、下書き、おすすめ）は押すとその一覧へ行く。下の「確認を始める」で、確認待ちを1枚ずつ進める。
+/// 数（公開の写真、今日の投稿、非公開、おすすめ）は押すとその一覧へ行く。下の「確認を始める」で、確認待ちを1枚ずつ進める。
 /// 投稿はアプリのふつうの画面から（Web の管理画面は 2026-12-21 に消した）。押す回数: 設定 → 管理画面の2回で数字に着き、「確認を始める」でもう1回で1枚目。
 ///
 /// 入口の確かめは `AdminEntryGate`（端末の確認・確認の手段が無い端末は確かめずに入れる）。
@@ -194,7 +194,7 @@ private struct AdminHomeScreen: View {
     }
 }
 
-/// 4つの数（公開の写真・今日の投稿・下書き・おすすめ）。押すとその一覧へ。読み込み中は骨組み、失敗は「—」と「もう一度」
+/// 4つの数（公開の写真・今日の投稿・非公開・おすすめ）。押すとその一覧へ。読み込み中は骨組み、失敗は「—」と「もう一度」
 private struct AdminNumbers: View {
 
     @ObservedObject var model: AdminPhotosModel
@@ -240,7 +240,7 @@ enum AdminNumberKind: CaseIterable {
         switch self {
         case .published: return L("公開の写真", "Public photos")
         case .today: return L("今日の投稿", "Posted today")
-        case .drafts: return L("下書き", "Drafts")
+        case .drafts: return L("非公開", "Private")
         case .featured: return L("おすすめ", "Featured")
         }
     }
