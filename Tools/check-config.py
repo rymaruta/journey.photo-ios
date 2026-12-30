@@ -1079,9 +1079,9 @@ if testflight_yml.exists() and pr_yml.exists():
     if "if: ${{ inputs.screens == 'build' }}" not in flow or "if: ${{ inputs.screens != 'build' }}" not in flow:
         fail("ios-testflight.yml のビルドだけの回の if が、pick-ui-tests.py と同じ完全一致（screens == 'build'）ではありません")
     # **計測の試し（単体テスト・MeasureGate）の名前は、UI テストに当たらなくても止めない**（2026-12-02 見直しの指摘。
-    # 案内どおり `inputs[screens]=SearchSentenceDeviceEvalTests` で流すと「当たる UI テストがありません」で止まっていた）
+    # 案内どおり `inputs[screens]=OnDeviceAIProbeTests` で流すと「当たる UI テストがありません」で止まっていた）
     measures = pick_mod.measure_names()
-    if not {"OnDeviceAIProbeTests", "SearchSentenceDeviceEvalTests", "TripAIDeviceEvalTests"} <= measures:
+    if not {"OnDeviceAIProbeTests", "TripAIDeviceEvalTests"} <= measures:
         fail(f"pick-ui-tests.py が計測の試しの名前（measureName）を読めていません: {sorted(measures)}")
     for name in sorted(measures):
         args, missing = pick_mod.pick(name, pick_mod.read_tests())

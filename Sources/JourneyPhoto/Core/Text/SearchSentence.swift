@@ -7,8 +7,8 @@ import Foundation
 ///  - 季節（春 夏 秋 冬）と時間帯（朝 日中 夕 夜）は、探すの季節と時間帯のチップ（`ShootingTime.Filter`）に
 ///  - 地名や探したいもの（「京都」「海」）は、今の字の検索の語（`SearchScope.photos` が1語で当てる）に
 ///
-/// **新しい条件は作らない。** 端末の AI（`SearchSentenceReader`）でも、言葉の表（`readByTable`）でも、
-/// 出てくるのはこの型（`Reading`）だけ。字の語は**打った文の中の字だけ**（`normalized` が文に無い語を落とす）。
+/// 読むのは言葉の表（`readByTable`）だけで、AI は使わない。**新しい条件は作らない**——出てくるのはこの型（`Reading`）だけ。
+/// 字の語は**打った文の中の字だけ**。
 ///
 /// 観光スポットの情報に欄が無い条件（「雨」「屋内」など・`Unsupported`）は、読めても絞らない。
 /// そのことを1行で言う（`note`）。
@@ -80,28 +80,12 @@ enum SearchSentence {
             case .station: return L("駅からの近さ", "Distance from a station")
             }
         }
-
-        /// 端末の AI に選ばせる語（`SearchSentenceDraft.unsupported` の選択肢）
-        var choice: String {
-            switch self {
-            case .rain: return "雨"
-            case .indoor: return "屋内"
-            case .crowd: return "混み具合"
-            case .free: return "料金"
-            case .parking: return "駐車場"
-            case .station: return "駅から近い"
-            }
-        }
-
-        static func of(choice: String) -> Unsupported? {
-            allCases.first { $0.choice == choice }
-        }
     }
 
     // MARK: - 文として読むか
 
-    /// 文として読むか（端末の AI に聞くか）。**1語だけの語（「京都」「富士山」「@ka_trip」）は聞かない**
-    /// ——今の字の検索のまま、待たせない。空白で区切った文か、表の言葉を含むか、
+    /// 文として読むか。**1語だけの語（「京都」「富士山」「@ka_trip」）は読まない**
+    /// ——今の字の検索のまま。空白で区切った文か、表の言葉を含むか、
     /// 漢字・片仮名とひらがなが混ざる文（「静岡で夕日の海」）だけ
     static func looksLikeSentence(_ raw: String) -> Bool {
         let text = fold(raw)
@@ -113,7 +97,7 @@ enum SearchSentence {
         return hasHiragana && hasOther
     }
 
-    // MARK: - 言葉の表（端末の AI が使えない機種・AI が読み落とした言葉）
+    // MARK: - 言葉の表
 
     /// 季節の言葉。**長い言葉から当てる**（「夜桜」を「夜」より先に）。2026-11-15 判断: 撮影の季節が
     /// 一つに決まる言葉だけ（「梅」は冬の終わりと春にまたがるので入れない）
@@ -341,62 +325,12 @@ enum SearchSentence {
         return scalars.allSatisfy(isKanji) || scalars.allSatisfy(isKatakana) || (next.isASCII && (next.isLetter || next.isNumber))
     }
 
-    // MARK: - 端末の AI の答えをそろえる
-
-    /// 端末の AI の答え（`SearchSentenceDraft` の値そのまま）。画面を持たない層で確かめられるよう、ここは字だけ
-    struct Draft: Equatable {
-        var season: String
-        var dayPart: String
-        var place: String
-        var keyword: String
-        var unsupported: [String]
-
-        init(season: String = "なし", dayPart: String = "なし", place: String = "なし",
-             keyword: String = "なし", unsupported: [String] = []) {
-            self.season = season
-            self.dayPart = dayPart
-            self.place = place
-            self.keyword = keyword
-            self.unsupported = unsupported
-        }
-    }
+    // MARK: - 季節と時間帯の選択肢（「AI に頼む」の道具 `AskDevice` が使う）
 
     /// AI に選ばせる季節の字（`@Guide(.anyOf)`）。「なし」は書かれていないとき
     static let seasonChoices = ["なし", "春", "夏", "秋", "冬"]
     /// AI に選ばせる時間帯の字。チップの字（`DayPart.label`）ではなく言い方（「夕方」）で聞く
     static let dayPartChoices = ["なし", "朝", "日中", "夕方", "夜"]
-    static var unsupportedChoices: [String] { Unsupported.allCases.map(\.choice) }
-
-    /// AI の答えを型に入れる。**選択肢に無い値・文に無い語は落とす**（新しい条件を作らせない）。
-    ///
-    /// 2026-11-15 判断: 表で読める言葉（「紅葉」「夜」）は**表を先に**使う——はっきり書かれた言葉は表のほうが確か。
-    /// AI は表に無い言い方（「日が沈む頃」「もみじ狩り」）を埋める。表と AI が食い違えば表
-    static func normalized(_ draft: Draft, sentence raw: String) -> Reading {
-        let sentence = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        let table = readByTable(sentence)
-        var reading = Reading(sentence: sentence)
-        reading.month = table.month
-        reading.count = table.count
-        reading.season = table.season ?? season(choice: draft.season)
-        reading.dayPart = table.dayPart ?? dayPart(choice: draft.dayPart)
-        reading.unsupported = unique(table.unsupported + draft.unsupported.compactMap(Unsupported.of(choice:)))
-
-        // 字の語は文の中にある字だけ（AI が文に無い地名を足しても使わない）。
-        // 地名 → 探したいもの → 表の残りの語の順に並べ、1つ目を字の語に
-        let haystack = fold(sentence)
-        let fromAI = [draft.place, draft.keyword]
-            .map { fold($0).trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty && $0 != "なし" && haystack.contains($0) && isKeyword($0) && !isConditionWord($0) }
-        var keywords: [String] = []
-        for word in fromAI + [table.text].compactMap({ $0 }) + table.unused
-        where !keywords.contains(where: { $0.contains(word) || word.contains($0) }) {
-            keywords.append(word)
-        }
-        let (text, unused) = pickText(keywords)
-        reading.text = text
-        reading.unused = unused
-        return reading
-    }
 
     static func season(choice: String) -> ShootingTime.Season? {
         switch choice {
@@ -416,19 +350,6 @@ enum SearchSentence {
         case "夜": return .night
         default: return nil
         }
-    }
-
-    // MARK: - 端末の AI に渡す文
-
-    /// 端末の AI への決まり（短く・選ぶだけ。結果は作らせない）
-    static let instructions = """
-    あなたは写真と観光スポットを探すアプリの、検索の文を読み取る係です。
-    利用者が打った文から、季節、時間帯、地名、探したいもの、絞れない条件を選んで答えます。
-    文に書かれていないことは足さず、「なし」と答えます。地名と探したいものは、文に書かれた字のまま答えます。
-    """
-
-    static func prompt(_ sentence: String) -> String {
-        "検索の文: \(sentence)"
     }
 }
 
@@ -451,13 +372,6 @@ extension SearchSentence {
         if w.count == 1 { return w.first.map(singleCharacterNouns.contains) ?? false }
         // ひらがなだけの語は助詞・言い回し（「きれいな」）として落とす
         return !w.unicodeScalars.allSatisfy(isHiragana)
-    }
-
-    /// 表の季節・時間帯・欄の無い条件の言葉そのものか（AI が「紅葉」を地名として返したときに落とす）
-    static func isConditionWord(_ word: String) -> Bool {
-        let w = fold(word)
-        return seasonWords.contains { fold($0.word) == w } || dayPartWords.contains { fold($0.word) == w }
-            || unsupportedWords.contains { fold($0.word) == w }
     }
 
     /// 全角半角・大文字小文字をそろえる（`PhotoQuery.match` と同じ畳み方。全角の空白も半角に）

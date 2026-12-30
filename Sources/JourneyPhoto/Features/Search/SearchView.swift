@@ -114,7 +114,7 @@ struct SearchView: View {
     /// 文で探したときの読み取り（「京都 紅葉 夜」→ 字「京都」＋秋＋夜・札 #623・`SearchSentence`）。
     /// 欄の字を打ち替えたら捨てる（`SearchSentence.keepsReading`）
     @State var reading: SearchSentence.Reading?
-    /// 端末の AI が読んでいる最中（「読み取っています」を出す）
+    /// 文を読んでいる最中（「読み取っています」を出す）
     @State var isReadingSentence = false
     @State var readingTask: Task<Void, Never>?
     /// UI テストのときだけ: 0件の外し方の動きの記録（`PreviewSession.searchReadingProbe`・回 1383 の調べ）

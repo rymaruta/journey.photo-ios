@@ -45,6 +45,9 @@ struct DailyQuiz: Equatable {
     /// 正解の `spotId`
     let answer: String
 
+    /// 選択肢と正解の `spotId`。ホームの札と段は、答えの手がかりにならないようにこの場所を出さない
+    var spotIds: Set<String> { Set(choices.map(\.spotId) + [answer]) }
+
     var answerChoice: Choice { choices.first { $0.spotId == answer } ?? choices[0] }
 
     /// 出題の日付の時刻帯。**全員が同じ日に同じ問題**を見るので1つに決める（Web の `QUIZ_TIME_ZONE`）

@@ -3838,8 +3838,7 @@ final class ScreenshotTests: JPUITestCase {
     /// 字の語「京都」と季節「秋」と時間帯「夜」の札が「こう読みました」に出て、季節と時間帯のチップも選んだ状態になる。
     /// 札を押すと外れる。「雨でも撮れる所」は絞らず、そのことを1行で言う。
     ///
-    /// 端末の AI は切って（`-JPOnDeviceAI off`）言葉の表で読む——Mac のシミュレーターで AI が動くかは
-    /// `SearchSentenceDeviceEvalTests` が別に書き出す。絵の中身を毎回同じにするため
+    /// 文は言葉の表で読む（AI は使わない）。端末の AI は切っておく（`-JPOnDeviceAI off`）——絵の中身を毎回同じにするため
     func testCapturesSearchSentence() {
         let app = XCUIApplication.jp()
         // 一巡と同じ立ち上げ方（意味は `testCapturesEveryScreen` の注記）
