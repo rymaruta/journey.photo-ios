@@ -2080,7 +2080,7 @@ final class ScreenshotTests: JPUITestCase {
     /// **設定から開いた「新しくなったこと」の履歴**（2026-10-18・`WhatsNewView(mode: .history)`）。
     ///
     /// 入口は設定の「新しくなったこと」の行（`settings.whatsNew`）。設定は全部の版を `mode: .history` で渡すので、
-    /// 2枚目（「これまでのお知らせ」と版の区切りの見出し）まで撮れる。シートが開いたのに履歴が無ければ落とす
+    /// 2枚目（「これまでのお知らせ」と月の区切りの見出し）まで撮れる。シートが開いたのに履歴が無ければ落とす
     /// プロフィールの QR（札 #545・2026-11-12）: マイページの名前の横の印 → 1枚の画面で「自分の QR」と「読み取る」。
     /// 「QR コードを更新」→ 確かめ → 新しい QR と知らせも撮る（見本の通信 `PreviewBackend` が合図を替える）。
     /// シミュレータにはカメラが無いので、読み取るは「この端末ではカメラを使えません」の状態を撮る
@@ -2346,6 +2346,29 @@ final class ScreenshotTests: JPUITestCase {
         }
     }
 
+    /// マイページ → 設定 → 「新しくなったこと」。履歴のシートが開いたら true
+    private func openWhatsNewHistory(_ app: XCUIApplication) -> Bool {
+        let tabBar = app.tabBars.firstMatch
+        guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 4 else { return false }
+        tabBar.buttons.element(boundBy: 4).tap()
+        guard app.buttons["mypage.edit"].firstMatch.waitForExistence(timeout: 15) else { return false }
+        let gear = app.buttons["設定"].firstMatch
+        guard gear.waitForExistence(timeout: 5), gear.isHittable else { return false }
+        gear.tap()
+        let row = app.buttons["settings.whatsNew"].firstMatch
+        guard row.waitForExistence(timeout: 10) else { return false }
+        var pushes = 0
+        while !row.isHittable, pushes < 8 {
+            app.swipeUp()
+            Thread.sleep(forTimeInterval: 1)
+            pushes += 1
+        }
+        guard row.isHittable else { return false }
+        row.tap()
+        // シートの主ボタンで待つ——見出しの文字「新しくなったこと」は設定の行にもあり、開く前に通ってしまう
+        return app.buttons["whatsNew.close"].firstMatch.waitForExistence(timeout: 10)
+    }
+
     func testCapturesWhatsNewHistory() {
         let app = XCUIApplication.jp()
         app.launchArguments += ["-legal.consent.version", "0"]
@@ -2358,32 +2381,18 @@ final class ScreenshotTests: JPUITestCase {
 
         let agree = app.buttons["legal.agree"]
         if agree.waitForExistence(timeout: 30) { agree.tap() }
-        let tabBar = app.tabBars.firstMatch
-        guard tabBar.waitForExistence(timeout: 20), tabBar.buttons.count > 4 else { return }
-        tabBar.buttons.element(boundBy: 4).tap()
-        guard app.buttons["mypage.edit"].firstMatch.waitForExistence(timeout: 15) else { return }
-        let gear = app.buttons["設定"].firstMatch
-        guard gear.waitForExistence(timeout: 5), gear.isHittable else { return }
-        gear.tap()
-        let row = app.buttons["settings.whatsNew"].firstMatch
-        guard row.waitForExistence(timeout: 10) else { return }
-        var pushes = 0
-        while !row.isHittable, pushes < 8 {
-            app.swipeUp()
-            Thread.sleep(forTimeInterval: 1)
-            pushes += 1
-        }
-        guard row.isHittable else { return }
-        row.tap()
-        // シートの主ボタンで待つ——見出しの文字「新しくなったこと」は設定の行にもあり、開く前に通ってしまう
+        guard openWhatsNewHistory(app) else { return }
         let close = app.buttons["whatsNew.close"].firstMatch
-        guard close.waitForExistence(timeout: 10) else { return }
         Thread.sleep(forTimeInterval: 1)
         shoot(app, "02e-新しくなったこと（設定から）")
 
-        // 履歴の形のときだけ: 「これまでのお知らせ」と版の区切りが見えるまで送って撮る
+        // 履歴の形のときだけ: 「これまでのお知らせ」と月の区切りが見えるまで送って撮る
         let history = app.descendants(matching: .any)["whatsNew.history"].firstMatch
         XCTAssertTrue(history.waitForExistence(timeout: 5), "設定から開いた「新しくなったこと」が履歴の形でない")
+        // 区切りの見出しは版の番号ではなく月（年が替わると「2026年10月」になる）
+        let october = app.descendants(matching: .any)["whatsNew.month.2026-10"].firstMatch
+        XCTAssertTrue(october.exists, "履歴に月の区切りが無い")
+        if october.exists { XCTAssertTrue(october.label.hasSuffix("10月"), "月の見出しでない: \(october.label)") }
         if history.exists {
             // 見えているだけでは送らない——「これまでのお知らせ」が画面の上半分に来るまで送る（画面の下の端に
             // 見出しだけ覗いた姿は 02e と同じ絵になる）
@@ -2863,8 +2872,9 @@ final class ScreenshotTests: JPUITestCase {
         shoot(app, "85-すれちがいの設定（届き方）")
     }
 
-    /// **すれちがい帳の頭の行と空の状態**（札 #519・提案「旅の道具の置き場」第5版）。入口は「新しくなったこと」の
-    /// 1.1.79 の帳の項目（題で探す・行き先 passBook）——シートを閉じてホームに帳を積む道も同時に見る。
+    /// **すれちがい帳の頭の行と空の状態**（札 #519・提案「旅の道具の置き場」第5版）。入口は設定の「新しくなったこと」の
+    /// 「すれちがい乗車券」の項目（題で探す・行き先 passBook）——シートを閉じてホームに帳を積む道も同時に見る。
+    /// ホームの印からは新しい項目（`WhatsNew.launchItemLimit`）しか出ず、10月の項目まで届かないので、履歴から開く。
     ///
     /// 1. 帳（オフ・0 枚）: 頭の行が「すれちがい乗車券はオフです」、主ボタン「説明を読んでオンにする」（`passBook.emptyTurnOn`）
     /// 2. 主ボタン → 設定を積み、はじめから「オンにする」前の説明（`pass.intro.confirm`）が出る
@@ -2874,9 +2884,7 @@ final class ScreenshotTests: JPUITestCase {
     /// オフと言わない・主ボタンが無い／44pt 未満・説明が出なければ落とす**（仕様の「確かめていない」2つをここで見る）
     func testCapturesPassBookStatus() {
         let app = XCUIApplication.jp()
-        // 更新した人として起動する（規約に同意済み・前に見た版が古い。`testCapturesWhatsNew` と同じ）
         app.launchArguments += ["-legal.consent.version", "2"]
-        app.launchArguments += ["-whatsNew.seenVersion", "0.0.1"]
         app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
         app.launchArguments += ["-JPUserApiBaseURL", "https://gu7kxwdc5l.execute-api.ap-northeast-1.amazonaws.com"]
         app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
@@ -2886,17 +2894,19 @@ final class ScreenshotTests: JPUITestCase {
 
         let agree = app.buttons["legal.agree"]
         if agree.waitForExistence(timeout: 5) { agree.tap() }
-        // 2026-11-22（札 #628）: 起動のシートはやめた。ホームの印から開く
-        let badge = app.buttons["home.whatsNew"].firstMatch
-        guard badge.waitForExistence(timeout: 30) else { return }
-        badge.tap()
-        // 2026-11-10 判断: 項目は位置（`whatsNew.item.0`）ではなく題で探す。1.1.79 の先頭に DM の項目を足したら、
-        // 位置で探していたこの試験が run 42872738853（3 回目）で「先頭の項目が帳の項目でない」と落ちた
+        guard openWhatsNewHistory(app) else { return }
+        // 2026-11-10 判断: 項目は位置（`whatsNew.item.0`）ではなく題で探す（項目を足すと位置がずれる）
         let item = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'whatsNew.item.' AND label CONTAINS %@",
-                                                    "すれちがい帳で、乗車券の状態が分かる")).firstMatch
-        guard item.waitForExistence(timeout: 20) else { return }
-        Thread.sleep(forTimeInterval: 1)
-        shoot(app, "83a-新しくなったこと（1.1.79）")
+                                                    "すれちがい乗車券")).firstMatch
+        guard item.waitForExistence(timeout: 5) else { return XCTFail("履歴に「すれちがい乗車券」の項目が無い") }
+        var down = 0
+        while !item.isHittable, down < 8 {
+            app.swipeUp()
+            waitUntilStill(item)
+            down += 1
+        }
+        guard item.isHittable else { return XCTFail("「すれちがい乗車券」の項目まで送れない") }
+        shoot(app, "83a-新しくなったこと（すれちがい乗車券）")
         item.tap()
 
         let status = app.buttons["passBook.status"].firstMatch

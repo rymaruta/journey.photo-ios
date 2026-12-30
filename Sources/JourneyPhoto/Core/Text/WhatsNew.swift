@@ -2,8 +2,9 @@ import Foundation
 
 /// 「新しくなったこと」の中身と、出すかどうかの決まり（2026-10-04）。
 ///
-/// 中身は `Resources/WhatsNew.json`（版ごとに配列）。**次の版からは JSON に1つ足すだけで出る**
-/// ——画面もこの型も触らない。
+/// 中身は `Resources/WhatsNew.json`（版ごとに配列）。JSON に1つ足すだけで出る（画面もこの型も触らない）。
+/// **足すのは大きく変わった版だけ**（2026-12-30 owner「細かいアプデもお知らせしちゃうのめんどい」。決まりは CLAUDE.md）。
+/// 書かない版では、印も出さずに「見た版」だけが進む。
 ///
 /// 出す決まり（`WhatsNew.pending`）:
 /// - **新しくインストールした人には出さない。** 前の版を開いたことがある人だけ
@@ -119,7 +120,7 @@ enum WhatsNew {
         }
 
         /// 暦に無い日（月 0・13、2026-02-30）は nil。**作る口はどれもここを通る**ので、
-        /// `dayText` の月の表を範囲の外で引かない
+        /// `monthText` の月の表を範囲の外で引かない
         init?(year: Int, month: Int, day: Int) {
             var calendar = Calendar(identifier: .gregorian)
             calendar.timeZone = TimeZone(identifier: "UTC") ?? .current
@@ -134,7 +135,7 @@ enum WhatsNew {
     struct Release: Decodable, Equatable {
         let version: String
         let items: [Item]
-        /// 任意。無い・壊れた値は nil（見出しは版だけになる）。古い JSON もそのまま読める
+        /// 任意。無い・壊れた値は nil（履歴の見出しが版の番号になる）。古い JSON もそのまま読める
         let date: Day?
         /// 起動のときにシートで知らせる版か（JSON の `"announce": true`・札 #628・2026-11-22）。
         /// 無い・壊れた値は false＝ホームの印だけ。**大きく変わる版にだけ付ける。付けるかは owner が決める**
@@ -179,35 +180,40 @@ enum WhatsNew {
     }
 
     /// 画面の出し方。**起動時のシート・ホームの印から開いたときは `.launch`**（新しい分を平らに並べる・2026-10-04 から同じ見た目）、
-    /// **設定から開いたときは `.history`**（最新の版を上に、その下に「これまでのお知らせ」と版ごとの区切り）
+    /// **設定から開いたときは `.history`**（いちばん新しい月を上に、その下に「これまでのお知らせ」と月ごとの区切り）
     enum Mode: Equatable {
         case launch, history
     }
 
-    /// 画面の1かたまり。`heading` があれば区切りの見出し（「1.0.82 · 10月10日」）を上に出す。
-    /// `spokenHeading` はその読み上げ（「バージョン 1.0.82、10月10日」）
+    /// 画面の1かたまり。`heading` があれば区切りの見出し（「11月」）を上に出す
     struct Section: Equatable {
+        /// 年月（"2026-11"）。日付の無い版は版の番号
         let id: String
         let heading: String?
-        var spokenHeading: String? = nil
-        let items: [Item]
+        var items: [Item]
     }
 
     /// 並べ方の決まり（画面は描くだけ）。
     /// - `.launch`: 渡された版の項目を全部、見出し無しの1かたまりに（今までどおり）
-    /// - `.history`: 1つ目（いちばん新しい版）は見出し無しで上に。2つ目からは版ごとに見出し付き
-    static func sections(_ releases: [Release], mode: Mode, now: Date = Date()) -> [Section] {
+    /// - `.history`: 同じ年月の版を1かたまりに。1つ目（いちばん新しい月）は見出し無しで上に、2つ目からは見出し付き
+    static func sections(_ releases: [Release], mode: Mode, now: Date = Date(),
+                         english: Bool = Locale.preferredAppLanguage == "en") -> [Section] {
         switch mode {
         case .launch:
             let items = launchItems(releases)
             return items.isEmpty ? [] : [Section(id: "all", heading: nil, items: items)]
         case .history:
-            return releases.enumerated().map { index, release in
-                Section(id: release.version,
-                        heading: index == 0 ? nil : heading(for: release, now: now),
-                        spokenHeading: index == 0 ? nil : spokenHeading(for: release, now: now),
-                        items: release.items)
+            var sections: [Section] = []
+            for release in releases {
+                let id = release.date.map(monthId) ?? release.version
+                if let index = sections.firstIndex(where: { $0.id == id }) {
+                    sections[index].items += release.items
+                } else {
+                    let heading = release.date.map { monthText($0, now: now, english: english) } ?? release.version
+                    sections.append(Section(id: id, heading: sections.isEmpty ? nil : heading, items: release.items))
+                }
             }
+            return sections
         }
     }
 
@@ -222,37 +228,20 @@ enum WhatsNew {
         return items
     }
 
-    /// 版の区切りの見出し: 「1.0.82 · 10月10日」（英語 "1.0.82 · Oct 10"）。日付が無ければ版だけ。
-    /// 今年でない日は年も付ける（「2025年12月1日」・"Dec 1, 2025"）——履歴が年をまたいでも読み違えない
-    static func heading(for release: Release, now: Date = Date(),
-                        english: Bool = Locale.preferredAppLanguage == "en") -> String {
-        guard let date = release.date else { return release.version }
-        return "\(release.version)\(PhotoMetaLine.separator)\(dayText(date, now: now, english: english))"
+    /// かたまりの目印: "2026-11"
+    private static func monthId(_ date: Day) -> String {
+        "\(date.year)-" + (date.month < 10 ? "0" : "") + "\(date.month)"
     }
 
-    /// 見出しの読み上げ: 「バージョン 1.0.82、10月10日」・"Version 1.0.82, October 10"。
-    /// 「·」や "Oct" を読ませない
-    static func spokenHeading(for release: Release, now: Date = Date(),
-                              english: Bool = Locale.preferredAppLanguage == "en") -> String {
-        let version = english ? "Version \(release.version)" : "バージョン \(release.version)"
-        guard let date = release.date else { return version }
-        return version + (english ? ", " : "、") + dayText(date, now: now, english: english, spoken: true)
-    }
-
-    /// `english` は試験のため（画面の言語はいま日本語で固定・`Locale.preferredAppLanguage`）
-    static func dayText(_ date: Day, now: Date = Date(),
-                        english: Bool = Locale.preferredAppLanguage == "en", spoken: Bool = false) -> String {
-        let thisYear = Calendar(identifier: .gregorian).component(.year, from: now)
-        let showYear = date.year != thisYear
-        let months = spoken
-            ? ["January", "February", "March", "April", "May", "June", "July",
-               "August", "September", "October", "November", "December"]
-            : ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-        // `Day` は作る時点で 1〜12 に収めてあるが、表を範囲の外で引かないよう念のため収める
-        let month = months[min(max(date.month, 1), 12) - 1]
-        let en = "\(month) \(date.day)" + (showYear ? ", \(date.year)" : "")
-        let ja = (showYear ? "\(date.year)年" : "") + "\(date.month)月\(date.day)日"
-        return english ? en : ja
+    /// 月の区切りの見出し: 「11月」（英語 "November"）。今年でなければ年も付ける（「2025年11月」・"November 2025"）
+    /// ——履歴が年をまたいでも読み違えない。読み上げも同じ言葉
+    private static func monthText(_ date: Day, now: Date, english: Bool) -> String {
+        let showYear = date.year != Calendar(identifier: .gregorian).component(.year, from: now)
+        guard english else { return (showYear ? "\(date.year)年" : "") + "\(date.month)月" }
+        let months = ["January", "February", "March", "April", "May", "June", "July",
+                      "August", "September", "October", "November", "December"]
+        // `Day` は作る時点で 1〜12 に収めてある
+        return months[date.month - 1] + (showYear ? " \(date.year)" : "")
     }
 
     private struct File: Decodable {

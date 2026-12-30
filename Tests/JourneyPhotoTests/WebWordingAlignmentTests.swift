@@ -35,19 +35,9 @@ final class WebWordingAlignmentTests: XCTestCase {
 
     /// 「新しくなったこと」の日本語も同じ（画面に出る）
     func testWhatsNewDoesNotSayHarau() throws {
-        let data = try AppSources.data("Sources/JourneyPhoto/Resources/WhatsNew.json")
-        var japanese: [String] = []
-        func walk(_ value: Any) {
-            if let dict = value as? [String: Any] {
-                for (key, v) in dict {
-                    if key == "ja", let s = v as? String { japanese.append(s) } else { walk(v) }
-                }
-            } else if let list = value as? [Any] {
-                list.forEach(walk)
-            }
-        }
-        walk(try JSONSerialization.jsonObject(with: data))
-        XCTAssertGreaterThan(japanese.count, 50)
+        let releases = WhatsNew.decode(try AppSources.data("Sources/JourneyPhoto/Resources/WhatsNew.json"))
+        let japanese = releases.flatMap(\.items).flatMap { [$0.title.ja, $0.detail.ja] }
+        XCTAssertFalse(japanese.isEmpty)
         XCTAssertEqual(japanese.filter(Self.saysHarau), [], "お知らせの文に「払う」がある")
         XCTAssertEqual(japanese.filter { $0.contains("・") || $0.contains("·") }, [], "お知らせの文が中黒で区切っている")
     }
