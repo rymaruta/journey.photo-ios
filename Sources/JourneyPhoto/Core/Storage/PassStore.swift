@@ -499,7 +499,12 @@ final class PassStore: ObservableObject {
         if encounters.count != before { save() }
     }
 
-    /// 届いたが、まだ写真を引けていないカードがあるか（ホームで引きに行くかを決める）
+    /// 届いたカードの数（見せるかは問わない）。増えたら写真を引き直す合図（ホームと帳の `.task(id:)`）
+    func deliveredCount(now: Date = Date()) -> Int {
+        encounters.filter { $0.deliverAt <= now }.count
+    }
+
+    /// 届いたカードがあるか（写真を引きに行くかを決める）
     func hasDelivered(now: Date = Date()) -> Bool {
         encounters.contains { $0.deliverAt <= now }
     }

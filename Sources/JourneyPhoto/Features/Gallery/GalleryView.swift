@@ -380,7 +380,7 @@ struct GalleryView: View {
         // 知らせを押した回は、届いた券の写真を引けたところで開く（持ち主の名前を引き終えるのは待たない）
         .onChange(of: pass.checkedPhotoIds) { _, _ in openPendingPass() }
         // 届いた束の写真を引く（届いた数・ブロック／通報が変わった・知らせを押したら引き直す）。**引くのは「いま」で**
-        .task(id: PassResolveKey(due: pass.encounters.filter { $0.deliverAt <= passNow }.count,
+        .task(id: PassResolveKey(due: pass.deliveredCount(now: passNow),
                                  hidden: hidden.revision, opens: pass.openRequests)) {
             let now = Date()
             if pass.hasDelivered(now: now) {

@@ -912,6 +912,20 @@ final class PassStoreTests: XCTestCase {
                       number: n, opened: false, ownerId: owner)
     }
 
+    /// 届いた数（帳とホームの引き直しの合図）: 夕方を待つ券は届くまで数えず、届いたら増える。開いても減らない
+    func testDeliveredCountGrowsWhenTicketsArrive() async {
+        let store = makeStore(delivery: .evening)
+        store.record(payload("p1"), at: at(16, 10))
+        store.record(payload("p2"), at: at(16, 11))
+        XCTAssertEqual(store.deliveredCount(now: at(16, 17)), 0, "届く前の券を数えた")
+        XCTAssertEqual(store.deliveredCount(now: at(16, 18)), 2)
+        store.markOpened(store.encounters.map(\.id))
+        XCTAssertEqual(store.deliveredCount(now: at(16, 18)), 2)
+        store.record(payload("p3"), at: at(16, 19))
+        XCTAssertEqual(store.deliveredCount(now: at(16, 20)), 2)
+        XCTAssertEqual(store.deliveredCount(now: at(17, 18)), 3)
+    }
+
     func testEmptySlotsFillThePage() async {
         XCTAssertEqual(PassBook.emptySlots(for: 0), 9)
         XCTAssertEqual(PassBook.emptySlots(for: 6), 3)

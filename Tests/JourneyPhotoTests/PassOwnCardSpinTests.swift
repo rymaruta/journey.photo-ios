@@ -131,6 +131,21 @@ final class PassOwnCardSpinTests: XCTestCase {
         XCTAssertNil(drag.baseYaw)
     }
 
+    /// 指の操作が取り消されたら忘れる。次の指は、置いた時から数え直し、向きも決め直す
+    func testCancelledDragIsForgotten() {
+        var drag = PassSpinDrag()
+        let t0 = Date(timeIntervalSince1970: 1000)
+        drag.begin(yaw: 0, now: t0)
+        XCTAssertEqual(drag.lockAxis(dx: 2, dy: 30), .vertical)
+        XCTAssertTrue(drag.cancel())
+        drag.begin(yaw: .pi, now: t0.addingTimeInterval(5))
+        XCTAssertEqual(drag.lockAxis(dx: 40, dy: 3), .horizontal, "取り消した指の向きが残っている")
+        let (duration, base) = drag.end(now: t0.addingTimeInterval(5.1))
+        XCTAssertEqual(duration, 0.1, accuracy: 1e-6, "取り消した指の時刻から数えている（払いと読めない）")
+        XCTAssertEqual(base, .pi)
+        XCTAssertFalse(drag.cancel(), "離した後の片づけで、もう一度面へ戻す")
+    }
+
     /// 読み上げの面の名前
     func testSpokenSide() {
         XCTAssertEqual(PassSpinTicket.spokenSide(0), "表")
