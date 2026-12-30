@@ -96,9 +96,13 @@ final class ScreenWiringTests: XCTestCase {
                       "戻ったときに手元の一覧を写しで絞っていない")
         XCTAssertTrue(search.contains("func applyHidden(_ hidden: ModerationSnapshot)"),
                       "通信なしの絞り直し口が無い")
-        XCTAssertTrue(search.contains("FrontConfirm"),
-                      "探すがスワイプ途中キャンセルで applyHidden して詳細が閉じる")
-        XCTAssertTrue(search.contains("FrontConfirm.settleNanoseconds"))
+        XCTAssertTrue(waitsUntilFront(search), "探すがスワイプ途中キャンセルで applyHidden して詳細が閉じる")
+    }
+
+    /// 前面が確定してから絞る画面か（待つ動きは `FrontConfirmTests` が見る）
+    private func waitsUntilFront(_ text: String) -> Bool {
+        text.contains(".frontModeration($dropped)")
+            || (text.contains("front.appear") && text.contains("front.disappear()"))
     }
 
     /// 写真詳細・地図・旅・撮影地なども、戻りは前面確定後に絞る（2026-10-12）。
@@ -120,9 +124,7 @@ final class ScreenWiringTests: XCTestCase {
         ]
         for path in paths {
             let text = try AppSources.code("Sources/JourneyPhoto/" + path)
-            XCTAssertTrue(text.contains("FrontConfirm"), "\(path) が前面確定前に絞っている")
-            XCTAssertTrue(text.contains("FrontConfirm.settleNanoseconds"), path)
-            XCTAssertTrue(text.contains("front.disappear()"), "\(path) がスワイプキャンセルで待ちを止めていない")
+            XCTAssertTrue(waitsUntilFront(text), "\(path) が前面確定前に絞っているか、スワイプキャンセルで待ちを止めていない")
             XCTAssertFalse(text.contains(".onAppear { dropped = hidden.snapshot }"),
                            "\(path) が戻るスワイプ途中で写しを即入れている")
         }
@@ -135,8 +137,7 @@ final class ScreenWiringTests: XCTestCase {
                      "Features/Profile/MyPageView.swift",
                      "Features/Profile/FollowListView.swift"] {
             let text = try AppSources.code("Sources/JourneyPhoto/" + path)
-            XCTAssertTrue(text.contains("FrontConfirm"), "\(path) が前面確定前に絞っている")
-            XCTAssertTrue(text.contains("FrontConfirm.settleNanoseconds"), path)
+            XCTAssertTrue(waitsUntilFront(text), "\(path) が前面確定前に絞っている")
         }
     }
 
@@ -245,9 +246,7 @@ final class ScreenWiringTests: XCTestCase {
                        "タグ一覧が戻るスワイプ途中で photos を即絞っている")
         let screen = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/CollectionPhotosScreen.swift")
         XCTAssertTrue(screen.contains("photos: shown)"), "共有の URL を並ぶ写真で決めていない")
-        XCTAssertTrue(screen.contains("FrontConfirm"), "色・機材・季節の一覧が前面確定前に絞っている")
-        XCTAssertTrue(screen.contains("FrontConfirm.settleNanoseconds"),
-                      "戻り後の絞りをスワイプキャンセルで止められない")
+        XCTAssertTrue(waitsUntilFront(screen), "色・機材・季節の一覧が前面確定前に絞っている")
     }
 
     /// ログアウト: メニューと設定の両方が共有の印（`AuthStore.startSigningOut`）を通る

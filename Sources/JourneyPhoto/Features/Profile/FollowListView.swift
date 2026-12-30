@@ -85,8 +85,7 @@ struct FollowListView: View {
     /// `hidden.blockedUserIds` で絞ると、行から開いた人のページでブロックした瞬間に
     /// 行（`NavigationLink`）が消えてページが閉じる（`ModerationSnapshot.users` の注記）
     @State private var dropped = ModerationSnapshot()
-    @State private var front = FrontConfirm()
-    @State private var frontSettle: Task<Void, Never>?
+    @State private var front = FrontGate()
 
     private var current: Kind { picked ?? kind }
     /// 札で選んでいる方（押した・払ったのどちらも `picked` に書く）
@@ -197,23 +196,13 @@ struct FollowListView: View {
         // **戻ってきたらボタンの状態だけ読み直す。** 人のプロフィールでフォローを
         // 変えて戻ると、一覧のボタンが古いままだった（`.task(id:)` は走り直さない）
         .onAppear {
-            switch front.appear() {
-            case .first:
+            front.appear { isFirst in
                 dropped = hidden.snapshot
                 appeared = true
-            case .returning:
-                frontSettle?.cancel()
-                frontSettle = Task {
-                    try? await Task.sleep(nanoseconds: FrontConfirm.settleNanoseconds)
-                    guard !Task.isCancelled, front.confirm() else { return }
-                    dropped = hidden.snapshot
-                    Task { await refreshMyFollowing() }
-                }
+                if !isFirst { Task { await refreshMyFollowing() } }
             }
         }
         .onDisappear {
-            frontSettle?.cancel()
-            frontSettle = nil
             front.disappear()
         }
     }

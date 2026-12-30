@@ -21,7 +21,7 @@ final class SpotAndAlbumWiringTests: XCTestCase {
         let own = try AppSources.code("Sources/JourneyPhoto/Features/Albums/OwnAlbumView.swift")
         XCTAssertTrue(own.contains("standing: .own"))
         for text in [invite, own] {
-            XCTAssertTrue(text.contains(".albumModeration($dropped)"), "ブロックした人の写真を落とす控えが無い")
+            XCTAssertTrue(text.contains(".frontModeration($dropped)"), "ブロックした人の写真を落とす控えが無い")
             XCTAssertFalse(text.contains("LazyVGrid"), "写真の並びの写しがある")
         }
     }

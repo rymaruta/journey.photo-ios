@@ -21,7 +21,7 @@ struct InviteView: View {
     @EnvironmentObject private var auth: AuthStore
     @Environment(\.dismiss) private var dismiss
 
-    /// ブロック・通報した写真を落とすための控え（`albumModeration`）
+    /// ブロック・通報した写真を落とすための控え（`frontModeration`）
     @State private var dropped = ModerationSnapshot()
 
     @State private var preview: AlbumService.InvitePreview?
@@ -86,7 +86,7 @@ struct InviteView: View {
                 SheetCloseButton(action: { dismiss() })
             }
         }
-        .albumModeration($dropped)
+        .frontModeration($dropped)
         // **読めていれば読み直さない。** 写真の詳細から戻るたびに走り、
         // 一覧がくるくるに置き換わって見ていた位置を失っていた
         .task { if preview == nil { await load() } }

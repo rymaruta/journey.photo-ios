@@ -20,14 +20,10 @@ struct NearbyPhotosSheet: View {
     /// 読むのに失敗した回の「もう一度」（地図が読み直す）。nil なら出さない（読み込み中）
     var onRetry: (() -> Void)? = nil
 
-    @EnvironmentObject private var hidden: ModerationStore
     @State private var radius = NearbyPhotos.defaultRadius
     /// 🔴 シートの中の詳細でブロック／通報して戻ったら落とす。**戻ったとき
     /// （`onAppear`）だけ**写しを取り直す（見ている最中に絞ると詳細が閉じる）
     @State private var dropped: ModerationSnapshot?
-    /// 戻るスワイプ途中の `onAppear` で行を消さない印（`FrontConfirm`）
-    @State private var front = FrontConfirm()
-    @State private var frontSettle: Task<Void, Never>?
 
     private var found: [(photo: Photo, km: Double)] {
         NearbyPhotos.photos(dropped?.visible(photos) ?? photos, near: center, withinKm: radius)
@@ -42,24 +38,7 @@ struct NearbyPhotosSheet: View {
                 }
                 .padding(.bottom, JPSpace.xl)
             }
-            .onAppear {
-                switch front.appear() {
-                case .first:
-                    dropped = hidden.snapshot
-                case .returning:
-                    frontSettle?.cancel()
-                    frontSettle = Task {
-                        try? await Task.sleep(nanoseconds: FrontConfirm.settleNanoseconds)
-                        guard !Task.isCancelled, front.confirm() else { return }
-                        dropped = hidden.snapshot
-                    }
-                }
-            }
-            .onDisappear {
-                frontSettle?.cancel()
-                frontSettle = nil
-                front.disappear()
-            }
+            .frontModeration($dropped)
             .webScreen()
             // 閉じるは左上のシートの「閉じる」（2026-11-13 owner 承認・#187。前は右上の白の字）。
             // 2026-12-06 判断（札 #779・PR #845 の Mac）: 上のバーに置くと iOS が高さを決め、36pt だった。

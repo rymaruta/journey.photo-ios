@@ -62,8 +62,7 @@ struct GalleryView: View {
     /// 戻った瞬間、読み直しが終わるまでブロックした人のカードが見えないように
     @State private var dropped = ModerationSnapshot()
     /// 戻るスワイプ途中の `onAppear` で絞り／読み直ししないための印
-    @State private var front = FrontConfirm()
-    @State private var frontSettle: Task<Void, Never>?
+    @State private var front = FrontGate()
     /// いま一覧を読んでいる人。**外側の nil は「まだ一度も決まっていない」**
     /// （内側の nil は未ログイン）。人が替わったのを見分けるのに使う
     @State private var shownViewer: String??
@@ -410,23 +409,13 @@ struct GalleryView: View {
             }
         }
         .onAppear {
-            switch front.appear() {
-            case .first:
-                landOnScreen(reloadMy: false)
+            // スワイプ途中で dropped／読み直しすると押した元が消えて詳細が閉じる
+            front.appear { isFirst in
+                landOnScreen(reloadMy: !isFirst)
                 didAppear = true
-            case .returning:
-                // スワイプ途中で dropped／読み直しすると押した元が消えて詳細が閉じる
-                frontSettle?.cancel()
-                frontSettle = Task {
-                    try? await Task.sleep(nanoseconds: FrontConfirm.settleNanoseconds)
-                    guard !Task.isCancelled, front.confirm() else { return }
-                    landOnScreen(reloadMy: true)
-                }
             }
         }
         .onDisappear {
-            frontSettle?.cancel()
-            frontSettle = nil
             front.disappear()
             isOnScreen = false
             tabRouter.homeRootOnScreen = false

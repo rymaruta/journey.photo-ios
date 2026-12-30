@@ -62,8 +62,7 @@ struct OfficialSpotView: View {
     @EnvironmentObject private var hidden: ModerationStore
     @State private var dropped = ModerationSnapshot()
     /// 戻るスワイプ途中の `onAppear` で写真の格子を消さない印（`FrontConfirm`）
-    @State private var front = FrontConfirm()
-    @State private var frontSettle: Task<Void, Never>?
+    @State private var front = FrontGate()
 
     @State private var camera: MapCameraPosition = .automatic
     /// 本文を取りに行った結果（公開済みの場所だけ取りに行く）。nil は読んでいる最中。
@@ -295,21 +294,9 @@ struct OfficialSpotView: View {
         .viewTypeBoundary()
         .onAppear {
             heroPin = heroShape
-            switch front.appear() {
-            case .first:
-                landOfficialFront()
-            case .returning:
-                frontSettle?.cancel()
-                frontSettle = Task {
-                    try? await Task.sleep(nanoseconds: FrontConfirm.settleNanoseconds)
-                    guard !Task.isCancelled, front.confirm() else { return }
-                    landOfficialFront()
-                }
-            }
+            front.appear { _ in landOfficialFront() }
         }
         .onDisappear {
-            frontSettle?.cancel()
-            frontSettle = nil
             front.disappear()
         }
         // 下書き→公開に差し替わったら取り直す（slug だけだと走り直さない）

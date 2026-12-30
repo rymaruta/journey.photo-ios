@@ -59,8 +59,7 @@ struct PhotoMapView: View {
     /// 開いている間に札を下げると、その場で閉じる。戻ってきたとき `.task` が読み直す
     @State private var isOnScreen = false
     /// 戻るスワイプ途中の `onAppear` でピンを落とさない印（`FrontConfirm`）
-    @State private var front = FrontConfirm()
-    @State private var frontSettle: Task<Void, Never>?
+    @State private var front = FrontGate()
     @StateObject private var model = PhotoMapViewModel()
     /// 行きたい場所の札に出す旅行プランの件数（板 18b）。**地図の本体では見張らない**（`@State` に置くだけ）
     /// ——件数が届くたびに地図ぜんぶを描き直さない。見張るのは札（`MapWishlistBar`）だけ
@@ -219,18 +218,8 @@ struct PhotoMapView: View {
         }
         .onAppear {
             PerfRecorder.shared.event("map.onAppear")
-            switch front.appear() {
-            case .first:
-                landMapFront()
-            case .returning:
-                // スワイプ途中で落とすと、リストやピンの札から開いた詳細が閉じる
-                frontSettle?.cancel()
-                frontSettle = Task {
-                    try? await Task.sleep(nanoseconds: FrontConfirm.settleNanoseconds)
-                    guard !Task.isCancelled, front.confirm() else { return }
-                    landMapFront()
-                }
-            }
+            // スワイプ途中で落とすと、リストやピンの札から開いた詳細が閉じる
+            front.appear { _ in landMapFront() }
         }
         // 探すの0件の出口から来た回。地図がもう出来ていれば `onAppear` より先にここで受ける
         .tabRouterHooks { tabRouter in
@@ -239,8 +228,6 @@ struct PhotoMapView: View {
             }
         }
         .onDisappear {
-            frontSettle?.cancel()
-            frontSettle = nil
             front.disappear()
             isOnScreen = false
             tabRouter.mapRootOnScreen = false

@@ -14,34 +14,13 @@ struct VisiblePhotos<Content: View>: View {
     let photos: [Photo]
     @ViewBuilder let content: ([Photo]) -> Content
 
-    @EnvironmentObject private var hidden: ModerationStore
     @State private var dropped: ModerationSnapshot?
-    /// 戻るスワイプ途中の `onAppear` で行を消さない印（`FrontConfirm`）
-    @State private var front = FrontConfirm()
-    @State private var frontSettle: Task<Void, Never>?
 
     /// `content` に渡す写真（写しを取る前は、渡されたまま）
     func shown(hiding dropped: ModerationSnapshot?) -> [Photo] { dropped?.visible(photos) ?? photos }
 
     var body: some View {
         content(shown(hiding: dropped))
-            .onAppear {
-                switch front.appear() {
-                case .first:
-                    dropped = hidden.snapshot
-                case .returning:
-                    frontSettle?.cancel()
-                    frontSettle = Task {
-                        try? await Task.sleep(nanoseconds: FrontConfirm.settleNanoseconds)
-                        guard !Task.isCancelled, front.confirm() else { return }
-                        dropped = hidden.snapshot
-                    }
-                }
-            }
-            .onDisappear {
-                frontSettle?.cancel()
-                frontSettle = nil
-                front.disappear()
-            }
+            .frontModeration($dropped)
     }
 }

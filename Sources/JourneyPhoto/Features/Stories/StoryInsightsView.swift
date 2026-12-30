@@ -52,14 +52,11 @@ struct StoryInsightsView: View {
 
     @EnvironmentObject private var environment: AppEnvironment
     /// ブロックした人は一覧から外す（行からその人のページへ行き、ブロックできる）
-    @EnvironmentObject private var hidden: ModerationStore
     /// 一覧から落とす「見せない」の写し。**戻ってきたとき（`onAppear`）に取る**
     /// ——描くたびに絞ると、見た人のページでブロックした瞬間に元の行が消え、
     /// そのページが閉じる（`UserProfileView` と同じ形）
     @State private var dropped = ModerationSnapshot()
     /// 戻るスワイプ途中の `onAppear` で見た人の行を消さない印（`FrontConfirm`）
-    @State private var front = FrontConfirm()
-    @State private var frontSettle: Task<Void, Never>?
     @State private var viewers: [StoryViewer] = []
     @State private var replies: [StoryReply] = []
     /// 返信・反応を**一度でも読めたか**。読めていない間は数を「—」にする
@@ -142,24 +139,7 @@ struct StoryInsightsView: View {
         .toolbarBackground(WebTheme.card, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear {
-            switch front.appear() {
-            case .first:
-                dropped = hidden.snapshot
-            case .returning:
-                frontSettle?.cancel()
-                frontSettle = Task {
-                    try? await Task.sleep(nanoseconds: FrontConfirm.settleNanoseconds)
-                    guard !Task.isCancelled, front.confirm() else { return }
-                    dropped = hidden.snapshot
-                }
-            }
-        }
-        .onDisappear {
-            frontSettle?.cancel()
-            frontSettle = nil
-            front.disappear()
-        }
+        .frontModeration($dropped)
         .task {
             // 閲覧画面から一覧を受け取った回は、最初の1回だけ読まない（戻ったときは読み直す）
             if skipsFirstLoad {

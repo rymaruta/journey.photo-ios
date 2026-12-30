@@ -27,9 +27,6 @@ struct MyPhotosMap: View {
     /// 🔴 シートの中の詳細でブロック／通報して閉じたら、ピンからも落とす
     /// （閉じたとき・出たときだけ取り直す）
     @State private var dropped: ModerationSnapshot?
-    /// 戻るスワイプ途中の `onAppear` でピンを落とさない印（`FrontConfirm`）
-    @State private var front = FrontConfirm()
-    @State private var frontSettle: Task<Void, Never>?
 
     /// ピンの組み分けの控え。写真と落とした人が変わったときだけ組み直す（描き直しのたびに3回組んでいた・2026-12-13）
     @State private var pinMemo = DerivedMemo<PinKey, [MapPin]>()
@@ -107,24 +104,7 @@ struct MyPhotosMap: View {
                 }
             }
         }
-        .onAppear {
-            switch front.appear() {
-            case .first:
-                dropped = hidden.snapshot
-            case .returning:
-                frontSettle?.cancel()
-                frontSettle = Task {
-                    try? await Task.sleep(nanoseconds: FrontConfirm.settleNanoseconds)
-                    guard !Task.isCancelled, front.confirm() else { return }
-                    dropped = hidden.snapshot
-                }
-            }
-        }
-        .onDisappear {
-            frontSettle?.cancel()
-            frontSettle = nil
-            front.disappear()
-        }
+        .frontModeration($dropped)
     }
 
     private func frame() {

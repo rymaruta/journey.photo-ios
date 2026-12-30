@@ -34,3 +34,34 @@ final class FrontConfirmTests: XCTestCase {
         XCTAssertFalse(front.confirm(), "二重確定しない")
     }
 }
+
+/// 待つ仕事まで持つ `FrontGate`。初めてはすぐ、戻りは待ってから、途中で離れたら入れない
+@MainActor
+final class FrontGateTests: XCTestCase {
+
+    func testFirstLandsAtOnceAndReturnLandsAfterTheWait() async throws {
+        let gate = FrontGate(settleNanoseconds: 1_000_000)
+        var landed: [Bool] = []
+        gate.appear { landed.append($0) }
+        XCTAssertEqual(landed, [true])
+        gate.disappear()
+        gate.appear { landed.append($0) }
+        XCTAssertEqual(landed, [true], "戻った瞬間に入れている")
+        XCTAssertFalse(gate.isConfirmed)
+        for _ in 0..<500 where landed.count < 2 { try await Task.sleep(nanoseconds: 2_000_000) }
+        XCTAssertEqual(landed, [true, false])
+        XCTAssertTrue(gate.isConfirmed)
+    }
+
+    func testLeavingDuringTheWaitDoesNotLand() async throws {
+        let gate = FrontGate(settleNanoseconds: 1_000_000)
+        var landed: [Bool] = []
+        gate.appear { landed.append($0) }
+        gate.disappear()
+        gate.appear { landed.append($0) }
+        gate.disappear()
+        try await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertEqual(landed, [true])
+        XCTAssertFalse(gate.isConfirmed)
+    }
+}

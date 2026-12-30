@@ -83,7 +83,7 @@ struct OwnAlbumView: View {
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var connectivity: Connectivity
     @StateObject private var model = OwnAlbumModel()
-    /// ブロック・通報した写真を落とすための控え（`albumModeration`）
+    /// ブロック・通報した写真を落とすための控え（`frontModeration`）
     @State private var dropped = ModerationSnapshot()
     @State private var showUpload = false
 
@@ -112,7 +112,7 @@ struct OwnAlbumView: View {
         .navigationTitle(AlbumText.title(shownAlbum.title))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { barTitle }
-        .albumModeration($dropped)
+        .frontModeration($dropped)
         // **読めていれば読み直さない。** 写真の詳細から戻るたびに走り、押した元の写真が動くと詳細が閉じる（`InviteView` と同じ）
         .task { if model.phase != .loaded { await load() } }
         .onChange(of: connectivity.isOffline) { _, offline in

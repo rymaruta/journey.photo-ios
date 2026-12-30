@@ -28,14 +28,11 @@ struct TripBookView: View {
 
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var auth: AuthStore
-    @EnvironmentObject private var hidden: ModerationStore
     /// 一冊から落とす「見せない」の写し。**戻ってきたとき（`onAppear`）に取る**
     /// （`CollectionPhotosScreen` と同じ）。旅は開いた時点の値なので、ここから開いた
     /// 詳細で消した写真が、戻っても表紙・数字・ページに残っていた
     @State private var dropped = ModerationSnapshot()
     /// 戻るスワイプ途中の `onAppear` でページを消さない印（`FrontConfirm`）
-    @State private var front = FrontConfirm()
-    @State private var frontSettle: Task<Void, Never>?
 
     /// 消した・非公開にした写真を落とした一冊
     private var book: TripBook.Trip { Self.visible(trip, dropped: dropped) }
@@ -133,24 +130,7 @@ struct TripBookView: View {
                 TravelStorySheet(leadURL: story.lead, filmURLs: story.film, facts: story.facts, phase: .home)
             }
         }
-        .onAppear {
-            switch front.appear() {
-            case .first:
-                dropped = hidden.snapshot
-            case .returning:
-                frontSettle?.cancel()
-                frontSettle = Task {
-                    try? await Task.sleep(nanoseconds: FrontConfirm.settleNanoseconds)
-                    guard !Task.isCancelled, front.confirm() else { return }
-                    dropped = hidden.snapshot
-                }
-            }
-        }
-        .onDisappear {
-            frontSettle?.cancel()
-            frontSettle = nil
-            front.disappear()
-        }
+        .frontModeration($dropped)
         // 題は戻る文字と読み上げのために持つ。上のバーに出すのは、表紙の題が上に届いてから（`TripBookChrome`）
         .navigationTitle(TripBook.title(of: book))
         .navigationBarTitleDisplayMode(.inline)

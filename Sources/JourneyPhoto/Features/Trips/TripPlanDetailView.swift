@@ -255,8 +255,7 @@ struct TripPlanDetailView: View {
     /// この画面がいちばん上に出ているか（スポットを積んでいる間は行を触らない）
     @State private var onTop = false
     /// 戻るスワイプ途中の `onAppear` で行を消さない印（`FrontConfirm`）
-    @State private var front = FrontConfirm()
-    @State private var frontSettle: Task<Void, Never>?
+    @State private var front = FrontGate()
 
     /// 前面が確定したときだけ、撮影地の行を作り直す
     private func landPlanFront() {
@@ -530,23 +529,11 @@ struct TripPlanDetailView: View {
             // 組み直しは取り消す（取り消した回は回数に数えない・札 #667 の確かめ役）
             replanTask?.cancel()
             replanTask = nil
-            frontSettle?.cancel()
-            frontSettle = nil
             front.disappear()
             onTop = false
         }
         .onAppear {
-            switch front.appear() {
-            case .first:
-                landPlanFront()
-            case .returning:
-                frontSettle?.cancel()
-                frontSettle = Task {
-                    try? await Task.sleep(nanoseconds: FrontConfirm.settleNanoseconds)
-                    guard !Task.isCancelled, front.confirm() else { return }
-                    landPlanFront()
-                }
-            }
+            front.appear { _ in landPlanFront() }
         }
     }
 

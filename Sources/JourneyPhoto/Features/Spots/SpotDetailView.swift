@@ -32,8 +32,7 @@ struct SpotDetailView: View {
     @EnvironmentObject private var hidden: ModerationStore
     @State private var dropped = ModerationSnapshot()
     /// 戻るスワイプ途中の `onAppear` で写真を消さない印（`FrontConfirm`）
-    @State private var front = FrontConfirm()
-    @State private var frontSettle: Task<Void, Never>?
+    @State private var front = FrontGate()
 
     @State private var page = 0
     @State private var expanded = false
@@ -124,22 +123,10 @@ struct SpotDetailView: View {
             .padding(.bottom, 32)
         }
         .onAppear {
-            switch front.appear() {
-            case .first:
-                landSpotFront()
-            case .returning:
-                // スワイプ途中で絞ると、開いている写真の詳細が閉じる
-                frontSettle?.cancel()
-                frontSettle = Task {
-                    try? await Task.sleep(nanoseconds: FrontConfirm.settleNanoseconds)
-                    guard !Task.isCancelled, front.confirm() else { return }
-                    landSpotFront()
-                }
-            }
+            // スワイプ途中で絞ると、開いている写真の詳細が閉じる
+            front.appear { _ in landSpotFront() }
         }
         .onDisappear {
-            frontSettle?.cancel()
-            frontSettle = nil
             front.disappear()
         }
         // この近くの撮影スポット（座標のある撮影地だけ）。写真の詳細と同じ索引の口（控えがあれば通信しない）

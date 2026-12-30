@@ -60,8 +60,7 @@ struct SearchView: View {
     /// 人の結果から落とす「見せない」の写し。**前面が確定したときだけ取り直す**
     @State var dropped = ModerationSnapshot()
     /// 戻るスワイプ途中の `onAppear` で絞らないための印（`FrontConfirm`）
-    @State private var front = FrontConfirm()
-    @State private var frontSettle: Task<Void, Never>?
+    @State private var front = FrontGate()
     /// 撮影スポットの索引（`OfficialSpotService.fetchIndex` は一度取れば控える）。
     /// 語で探したとき、写真とは別の節でガイドへ案内する（2026-09-30 のレビュー:
     /// 「銀山温泉」で写真0件・ガイドは在るのに案内されない。Web の「さがす」と同じ直し）
@@ -507,19 +506,9 @@ struct SearchView: View {
         }
         .onAppear {
             PerfRecorder.shared.event("search.onAppear")   // 起動直後の停止の切り分け（UI テストのときだけ・2026-11-07）
-            switch front.appear() {
-            case .first:
-                applyFrontModeration(reloadIfNeeded: true)
-            case .returning:
-                // 🔴 **戻りは前面確定後に絞る**（2026-10-12）。スワイプ途中の onAppear で
-                // applyHidden すると押した元が消えて詳細が閉じる（#223 の LikedPhotos と同型）
-                frontSettle?.cancel()
-                frontSettle = Task {
-                    try? await Task.sleep(nanoseconds: FrontConfirm.settleNanoseconds)
-                    guard !Task.isCancelled, front.confirm() else { return }
-                    applyFrontModeration(reloadIfNeeded: true)
-                }
-            }
+            // 🔴 **戻りは前面確定後に絞る**（2026-10-12）。スワイプ途中の onAppear で
+            // applyHidden すると押した元が消えて詳細が閉じる（#223 の LikedPhotos と同型）
+            front.appear { _ in applyFrontModeration(reloadIfNeeded: true) }
             // 🔴 詳細を開いている間に届いた別名は捨てている（`.task(id: query)` の注記）。
             // 同じ語のまま戻ると `.task(id:)` は走らないので、ここで取り直す
             if !searched.isEmpty, spotAliases.isEmpty {
@@ -530,8 +519,6 @@ struct SearchView: View {
             }
         }
         .onDisappear {
-            frontSettle?.cancel()
-            frontSettle = nil
             front.disappear()
             isOnScreen = false
             tabRouter.searchRootOnScreen = false

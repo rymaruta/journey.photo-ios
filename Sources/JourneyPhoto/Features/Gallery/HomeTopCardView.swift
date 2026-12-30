@@ -94,8 +94,7 @@ struct HomeTopCardView: View {
     /// `onAppear` が来ないので、後回しだけにすると昨日の札が残り続けた（4621e39 のレビュー）
     @State private var isShown = false
     /// 戻るスワイプ途中の `onAppear` で札を差し替えない印（`FrontConfirm`）
-    @State private var front = FrontConfirm()
-    @State private var frontSettle: Task<Void, Never>?
+    @State private var front = FrontGate()
     /// 今日の一問が決着したか（取れた・取れなかった）。**決着するまで「いまの季節のスポット」の段を出さない**
     /// （`HomeSpotShelf.visibleShelf`）。差し替えと同じく、見えている間に移す（`pendingQuizSettled`）
     @State private var quizSettled = false
@@ -851,24 +850,12 @@ struct HomeTopCardView: View {
     /// 前面が確定したときだけ、一冊の印・行きたい・取り直した札を入れる
     /// 画面に出た（ホームに戻った・送って戻った）
     private func cameIntoView() {
-        switch front.appear() {
-        case .first:
-            landHomeCards()
-        case .returning:
-            // スワイプ途中で一冊の印や行きたいを読むと、開いている画面が閉じる
-            frontSettle?.cancel()
-            frontSettle = Task {
-                try? await Task.sleep(nanoseconds: FrontConfirm.settleNanoseconds)
-                guard !Task.isCancelled, front.confirm() else { return }
-                landHomeCards()
-            }
-        }
+        // スワイプ途中で一冊の印や行きたいを読むと、開いている画面が閉じる
+        front.appear { _ in landHomeCards() }
     }
 
     /// 画面から出た（上に別の画面を積んだ・送って流れ出た）
     private func wentOutOfView() {
-        frontSettle?.cancel()
-        frontSettle = nil
         front.disappear()
         isShown = false
     }
