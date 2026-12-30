@@ -128,7 +128,29 @@ final class PassStore: ObservableObject {
         away = nil
         homeLocation = nil
         noticeAt = nil
-        guard let id, let file = load(id) else {
+        if let id { open(id) } else { fill(with: nil) }
+    }
+
+    /// 在るのに読めなかった帳（端末を再起動してから一度もロックを解いていない・`saveBlocked`）を読み直す。
+    /// 前面に戻ったときに呼ぶ。前は、人が替わるかアプリを起動し直すまで、オフで空の帳のままだった（2026-12-30）
+    func rereadIfBlocked() {
+        guard saveBlocked, let userId else { return }
+        saveBlocked = false
+        open(userId)
+    }
+
+    /// 帳を読んで開く
+    private func open(_ id: String) {
+        fill(with: load(id))
+        // 前の版で受け取って、まだ夕方を待っていたカード（「すぐ」の人）は、ここで届いた扱いにする
+        catchUpInstant()
+        // 人を替える・期限切れで止めるときに夕方の知らせを消したので、まだ届いていない束の分を予約し直す
+        rescheduleNotices()
+    }
+
+    /// 読んだ帳を手元に入れる（無ければ空の帳・既定の設定）
+    private func fill(with file: File?) {
+        guard let file else {
             settings = PassSettings()
             encounters = []
             return
@@ -143,10 +165,6 @@ final class PassStore: ObservableObject {
             ownersAt[id] = note.at
         }
         if let day = file.awayDay, let value = file.awayValue { away = (day, value) }
-        // 前の版で受け取って、まだ夕方を待っていたカード（「すぐ」の人）は、ここで届いた扱いにする
-        catchUpInstant()
-        // 人を替える・期限切れで止めるときに夕方の知らせを消したので、まだ届いていない束の分を予約し直す
-        rescheduleNotices()
     }
 
     // MARK: - 設定
@@ -670,10 +688,46 @@ final class PassStore: ObservableObject {
         var owners: [String: PassOwnerNote]?
     }
 
+    /// 一部だけ壊れた帳を、読める分だけ読む（2026-12-30）。前は1枚でも読めないと帳を丸ごと退避して、
+    /// 集めた券が全部見えなくなっていた
+    private struct Salvaged: Decodable {
+        let file: File
+
+        /// 読めなければ nil になる1つ
+        private struct Lossy<Value: Decodable>: Decodable {
+            let value: Value?
+            init(from decoder: Decoder) { value = try? Value(from: decoder) }
+        }
+
+        private enum Key: String, CodingKey {
+            case settings, encounters, awayDay, awayValue, homeLocation, noticeAt, owners
+        }
+
+        /// 券も設定も1つも読めなければ投げる（丸ごと壊れた帳として扱う）
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: Key.self)
+            func read<Value: Decodable>(_ key: Key, _ type: Value.Type) -> Value? {
+                ((try? c.decodeIfPresent(Lossy<Value>.self, forKey: key)) ?? nil)?.value
+            }
+            let settings = read(.settings, PassSettings.self)
+            let cards = (read(.encounters, [Lossy<PassEncounter>].self) ?? []).compactMap(\.value)
+            guard settings != nil || !cards.isEmpty else {
+                throw DecodingError.dataCorrupted(.init(codingPath: c.codingPath, debugDescription: "pass book"))
+            }
+            // 設定が読めなければ既定（オフ）。知らないうちに電波を出さない
+            file = File(settings: settings ?? PassSettings(), encounters: cards,
+                        awayDay: read(.awayDay, String.self), awayValue: read(.awayValue, Bool.self),
+                        homeLocation: read(.homeLocation, String.self), noticeAt: read(.noticeAt, Date.self),
+                        owners: read(.owners, [String: Lossy<PassOwnerNote>].self)?.compactMapValues(\.value))
+        }
+    }
+
     /// 🔴 読めなかった帳を、次の保存で空のまま上書きしない(2026-11-07)。
     /// - ファイルが無い: 初めての人。空で始めてよい。
+    /// - 一部だけ壊れている: 元のファイルを `.corrupt` に写してから、読める分で続ける(`Salvaged`)。
     /// - 読んだが形が壊れている: `.corrupt` に退避して(あとで取り出せる)、空で始める。
-    /// - ファイルは在るのに読めない(退避もできない): 書き込みを止める(`saveBlocked`)。人が替わるまで上書きしない。
+    /// - ファイルは在るのに読めない(退避もできない): 書き込みを止める(`saveBlocked`)。読み直せるまで上書きしない
+    ///   (`rereadIfBlocked`)。
     private func load(_ id: String) -> File? {
         let url = fileURL(for: id)
         guard fileManager.fileExists(atPath: url.path) else { return nil }
@@ -684,6 +738,10 @@ final class PassStore: ObservableObject {
         if let file = try? Self.decoder.decode(File.self, from: data) { return file }
         let aside = url.appendingPathExtension("corrupt")
         try? fileManager.removeItem(at: aside)
+        if let salvaged = try? Self.decoder.decode(Salvaged.self, from: data) {
+            do { try fileManager.copyItem(at: url, to: aside) } catch { saveBlocked = true }
+            return salvaged.file
+        }
         do {
             try fileManager.moveItem(at: url, to: aside)
         } catch {

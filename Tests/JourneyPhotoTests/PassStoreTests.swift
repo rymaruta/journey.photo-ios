@@ -249,6 +249,69 @@ final class PassStoreTests: XCTestCase {
         XCTAssertEqual(store.awayToday(now: at(16, 20)), false)
     }
 
+    // MARK: - 一部だけ壊れた帳・読めない帳
+
+    /// 🔴 **1枚だけ壊れた帳で、ほかの券と設定を失わない。** 元のファイルは写して残す
+    func testOneBrokenTicketDoesNotLoseTheBook() async throws {
+        let json = #"""
+        {"settings":{"enabled":true,"mode":"always","cardPhotoId":"mine","note":"","showsFrom":true},
+         "encounters":[\#(Self.oldestCard),{"id":"broken","photoId":7},
+          {"id":"c3","photoId":"p3","note":"","showsFrom":true,"metHour":1792130400,"deliverAt":1792130400,"number":3,"opened":true}],
+         "homeLocation":"東京都"}
+        """#
+        let store = try openBook(json)
+        XCTAssertEqual(store.encounters.map(\.id), ["c1", "c3"], "1枚壊れただけで、集めた券が全部見えなくなった")
+        XCTAssertEqual(store.payload?.photoId, "mine")
+        XCTAssertEqual(store.homePrefecture, "東京都")
+        XCTAssertEqual(try Data(contentsOf: bookURL.appendingPathExtension("corrupt")), Data(json.utf8), "元のファイルを残していない")
+        // 続けて書ける・次は普通に読める
+        store.update { $0.note = "霧の朝" }
+        let again = PassStore(root: root, defaults: defaults, calendar: calendar) { _, _, _, _ in }
+        again.use(userId: "me")
+        XCTAssertEqual(again.encounters.map(\.id), ["c1", "c3"])
+        XCTAssertEqual(again.settings.note, "霧の朝")
+    }
+
+    /// 🔴 知らない値の設定（新しい版から戻した）で、券を失わない。設定は既定（オフ）に戻る
+    func testUnreadableSettingsKeepTheTickets() async throws {
+        let store = try openBook(#"""
+        {"settings":{"enabled":true,"mode":"weekends","cardPhotoId":"mine","note":"","showsFrom":true},"encounters":[\#(Self.oldestCard)]}
+        """#)
+        XCTAssertEqual(store.encounters.map(\.id), ["c1"], "設定が読めないだけで券を失った")
+        XCTAssertFalse(store.settings.enabled, "読めない設定でオンになった")
+        XCTAssertNil(store.payload)
+    }
+
+    /// 🔴 **在るのに読めない帳は、読めるようになったら戻る。** それまで空の帳を書かない
+    func testUnreadableBookComesBackWhenItCanBeRead() async throws {
+        // 読めない形を作る（同じ名前のフォルダーは「在る」が、中身は読めない）
+        try FileManager.default.createDirectory(at: bookURL, withIntermediateDirectories: true)
+        let store = PassStore(root: root, defaults: defaults, calendar: calendar, schedule: recorder())
+        store.use(userId: "me")
+        XCTAssertTrue(store.encounters.isEmpty)
+        store.noteHome("東京都")
+        store.rereadIfBlocked()
+        XCTAssertTrue(store.encounters.isEmpty)
+
+        try FileManager.default.removeItem(at: bookURL)
+        let json = #"""
+        {"settings":{"enabled":true,"mode":"always","cardPhotoId":"mine","note":"","showsFrom":true},"encounters":[\#(Self.oldestCard)]}
+        """#
+        try Data(json.utf8).write(to: bookURL)
+        store.update { $0.note = "上書き" }
+        XCTAssertEqual(try Data(contentsOf: bookURL), Data(json.utf8), "読めていない帳を空の帳で上書きした")
+        store.rereadIfBlocked()
+        XCTAssertEqual(store.encounters.map(\.id), ["c1"], "読めるようになっても帳が戻らない")
+        XCTAssertEqual(store.payload?.photoId, "mine")
+        // 戻った後は書ける。もう読み直さない
+        store.update { $0.note = "霧の朝" }
+        store.rereadIfBlocked()
+        XCTAssertEqual(store.settings.note, "霧の朝")
+        let again = PassStore(root: root, defaults: defaults, calendar: calendar) { _, _, _, _ in }
+        again.use(userId: "me")
+        XCTAssertEqual(again.settings.note, "霧の朝")
+    }
+
     func testRemoveDataDeletesTheBook() async {
         let store = makeStore()
         store.record(payload("p1"), at: at(16, 10))

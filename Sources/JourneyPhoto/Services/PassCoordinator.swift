@@ -58,7 +58,10 @@ final class PassCoordinator {
     /// 前面／背面が変わった
     func setForeground(_ value: Bool) {
         isForeground = value
-        if value { askForFix() }
+        if value {
+            store.rereadIfBlocked()
+            askForFix()
+        }
         refresh()
     }
 
