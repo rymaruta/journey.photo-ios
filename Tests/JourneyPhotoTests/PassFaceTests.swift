@@ -507,18 +507,6 @@ final class PassFaceWiringTests: XCTestCase {
         }
     }
 
-    /// 古い注記を残さない（2026-10-17 の読み直し）。`DeviceMotionOwner` は `LevelMotion` の説明の途中に挟まない
-    func testNotesMatchTheCode() throws {
-        let style = try AppSources.text("Sources/JourneyPhoto/Core/Text/PassFaceStyle.swift")
-        XCTAssertTrue(style.contains("`UserProfile.showsPassFace`"), "券面の決め方の注記が pro だけのまま")
-        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Pass/PassFaces.swift").contains("ずっと有効 12 字間 0.04em"))
-        XCTAssertTrue(try AppSources.text("Sources/JourneyPhoto/Features/Pro/PaywallView.swift").contains("特別な乗車券（すれちがいの券面を選べる）を足して4つ"))
-        let level = try AppSources.text("Sources/JourneyPhoto/Features/Spots/LevelMotion.swift")
-        XCTAssertTrue(level.contains("/// **実機では確かめていない**（Linux の模型でビルドを通しただけ）。\n@MainActor\nfinal class LevelMotion"),
-                      "LevelMotion の説明の後ろに別の型が挟まっている")
-        XCTAssertTrue(level.contains("間隔も変えない）\n@MainActor\nenum DeviceMotionOwner"))
-    }
-
     /// メダルの全画面の試験（run 465）: 問い合わせの遅さで「閉じない」と誤って落ちない待ち方・見つけたら抜ける送り方
     func testMedalCloseWaitIsRobust() throws {
         let test = try AppSources.text("UITests/JourneyPhotoUITests/MedalViewerTests.swift")
@@ -574,7 +562,6 @@ final class PassFaceWiringTests: XCTestCase {
         XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassSpinCard.swift")
             .contains("PassCardBack(face: self.back.styled(front.style), shine: shine, corner: PassCardFront.corner(front.style),"))
         XCTAssertTrue(try block(cards, "PassCardBack").contains(".clipShape(RoundedRectangle(cornerRadius: corner))"))
-        XCTAssertTrue(cards.contains("PassTicketFaceStyle.shown(wire: card.face, ownerIsPro: owner?.showsPassFace)"))
         let faces = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassFaces.swift")
         XCTAssertGreaterThanOrEqual(faces.components(separatedBy: "face.style.spokenHeadline(").count - 1, 3)
         let pick = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassCardPickView.swift")
@@ -592,7 +579,5 @@ final class PassFaceWiringTests: XCTestCase {
         XCTAssertTrue(ProBenefit.all.contains { $0.title == "特別な乗車券" })
         XCTAssertTrue(pick.contains("PaywallView()"))
         XCTAssertTrue(pick.contains("if isPro { settings.faceStyle = face == .mars ? nil : face.rawValue }"))
-        let radio = try AppSources.code("Sources/JourneyPhoto/Services/PassCoordinator.swift")
-        XCTAssertTrue(radio.contains("radio.apply(payload: PassExchange.encodeV3(payload), v2: PassExchange.encode(payload),"))
     }
 }

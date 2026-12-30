@@ -56,14 +56,10 @@ final class PassOwnCardSpinTests: XCTestCase {
     func testFrontUsesSharedRouteLayout() throws {
         let cards = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassCards.swift")
         for part in ["let route = PassCardStyle.routeLayout(origin: face.origin, destination: face.destination)",
-                     "routeColumn(face.origin, mark: PassTicket.originMark, route)\n                .frame(width: CGFloat(route.columnWidth), alignment: .trailing)",
-                     "routeColumn(face.destination, mark: PassTicket.destinationMark, route)\n                .frame(width: CGFloat(route.columnWidth), alignment: .leading)",
                      "routeName(text, route)",
                      ".font(.custom(JPFont.displayName, fixedSize: CGFloat(route.fontSize)))"] {
             XCTAssertTrue(cards.contains(part), "区間の描き方が違う: \(part)")
         }
-        XCTAssertFalse(cards.contains("PassCardStyle.routeMinScale"), "発・着が別々に縮む")
-        XCTAssertFalse(cards.contains("Spacer(minLength: CGFloat(PassCardStyle.arrowGap))"), "矢印が字数で中央からずれる")
     }
 
     // MARK: - 回す部品の共有

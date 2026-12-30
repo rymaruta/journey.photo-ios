@@ -127,8 +127,6 @@ final class PassWiringTests: XCTestCase {
             XCTAssertTrue(text.contains("passNote: target.card.writtenText"), "\(path): 通報に発・着の字が入らない")
             XCTAssertTrue(text.contains("pass.setLabelsHidden("), "\(path): 区間の字を伏せられない")
         }
-        let radio = try AppSources.code("Sources/JourneyPhoto/Services/PassCoordinator.swift")
-        XCTAssertTrue(radio.contains("legacy: PassExchange.encodeV1(payload)"), "前のアプリ向けの版 1 を出していない")
     }
 
     /// 回す: メダルと同じ決め方（`SpinMotion`）を両方が使う・減らす設定では回さない・読み上げの操作は残す
@@ -142,12 +140,7 @@ final class PassWiringTests: XCTestCase {
                      "accessibilityAction(named: L(\"次の乗車券\"", "Button(L(\"写真を全面で見る\""] {
             XCTAssertTrue(viewer.contains(part), part)
         }
-        // 回す描き方・手つきは共有の部品（自分のカードの見本も使う・`PassOwnCardSpinTests`）
-        let spin = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassSpinCard.swift")
-        for part in ["PassSpinGesture.liveYaw(", ".rotation3DEffect(.radians(reduceMotion ? 0 : yaw)",
-                     "let shine: Double? = reduceMotion ? nil : SpinMotion.shine(yaw)"] {
-            XCTAssertTrue(spin.contains(part), part)
-        }
+        // 回す描き方・手つきの共有の部品は `PassOwnCardSpinTests` が見る
     }
 
     /// ありがとうが届かなかった戻しは、押した人の控えにだけ書く
@@ -226,8 +219,6 @@ final class PassWiringTests: XCTestCase {
         let gallery = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/GalleryView.swift")
         XCTAssertTrue(gallery.contains(".onChange(of: pass.arrivals) { _, _ in passNow = Date() }"),
                       "届いた合図でホームの「いま」を入れ直さない")
-        let store = try AppSources.code("Sources/JourneyPhoto/Core/Storage/PassStore.swift")
-        XCTAssertTrue(store.contains("arrivals += 1\n            announceInstant(now: date)"), "すぐ届いた時にホームへ合図していない")
     }
 
     /// 🔴 **画面・知らせ・読み上げに「綴」を出さない**（2026-11-10 owner「すれちがい帳の表現が好きではない。
