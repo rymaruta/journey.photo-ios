@@ -7,7 +7,7 @@ final class PassMiniTicketTests: XCTestCase {
 
     /// `PassMiniTicket` の本体（次の struct まで）
     private func miniBody() throws -> String {
-        let cards = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassCards.swift")
+        let cards = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassMiniTicket.swift")
         let start = try XCTUnwrap(cards.range(of: "struct PassMiniTicket"))
         let end = try XCTUnwrap(cards.range(of: "struct PassTicketSlot"))
         return String(cards[start.lowerBound..<end.lowerBound])
@@ -103,10 +103,9 @@ final class PassMiniTicketTests: XCTestCase {
 
     /// 帳の札とホームの束は同じ小さなきっぷ。地・窓・縁・後ろの光は大きい札と同じ部品で、区間は `miniRoute`
     func testSlotAndStackUseMiniTicket() throws {
-        let cards = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassCards.swift")
+        let cards = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassMiniTicket.swift")
         let slot = try XCTUnwrap(cards.range(of: "struct PassTicketSlot"))
-        let full = try XCTUnwrap(cards.range(of: "struct PassPhotoFullView"))
-        let rest = String(cards[slot.lowerBound..<full.lowerBound])
+        let rest = String(cards[slot.lowerBound...])
         XCTAssertEqual(rest.components(separatedBy: "PassMiniTicket(face:").count - 1, 2, "帳の札か束が小さなきっぷを使っていない")
         XCTAssertFalse(rest.contains("RemoteImage("), "帳の札・束が写真を自分で描いている（窓の決まりを通らない）")
         XCTAssertFalse(rest.contains("PassTicketPunch"), "前の改札の穴が残っている")
@@ -174,10 +173,9 @@ final class PassMiniTicketTests: XCTestCase {
             XCTAssertEqual(PassMiniTicket.edgeKind(kind, showsName: false), .plain, "束で種類を縁の色と光だけで伝えている")
             XCTAssertEqual(PassMiniTicket.edgeKind(kind, showsName: true), kind, "帳の札が種類ごとの縁でない")
         }
-        let cards = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassCards.swift")
+        let cards = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassMiniTicket.swift")
         let stack = try XCTUnwrap(cards.range(of: "struct PassMiniStack"))
-        let full = try XCTUnwrap(cards.range(of: "struct PassPhotoFullView"))
-        XCTAssertTrue(cards[stack.lowerBound..<full.lowerBound].contains("showsName: false"), "束に名前の行の判断が渡っていない")
+        XCTAssertTrue(cards[stack.lowerBound...].contains("showsName: false"), "束に名前の行の判断が渡っていない")
         // 使われなくなった改札の穴は消した・空の枠の角は帳の札と同じ
         XCTAssertFalse(cards.contains("struct PassTicketPunch"))
         let book = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassBookView.swift")
@@ -208,10 +206,9 @@ final class PassMiniTicketTests: XCTestCase {
         let book = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassBookView.swift")
         XCTAssertTrue(book.contains("PassTicketSlot(content: content)"))
         XCTAssertTrue(book.contains(".accessibilityLabel(content.ticketTitle)"))
-        let cards = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassCards.swift")
+        let cards = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassMiniTicket.swift")
         let stack = try XCTUnwrap(cards.range(of: "struct PassMiniStack"))
-        let full = try XCTUnwrap(cards.range(of: "struct PassPhotoFullView"))
-        XCTAssertTrue(cards[stack.lowerBound..<full.lowerBound].contains(".accessibilityHidden(true)"), "束を読み上げている")
+        XCTAssertTrue(cards[stack.lowerBound...].contains(".accessibilityHidden(true)"), "束を読み上げている")
         let home = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassHomeSlot.swift")
         XCTAssertTrue(home.contains(".accessibilityElement(children: .ignore)"))
         XCTAssertTrue(home.contains("今日届いた乗車券\\(cards.count)枚を見る"))

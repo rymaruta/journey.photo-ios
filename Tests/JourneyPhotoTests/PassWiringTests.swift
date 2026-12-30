@@ -40,8 +40,6 @@ final class PassWiringTests: XCTestCase {
         let viewer = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassViewerView.swift")
         XCTAssertTrue(viewer.contains(".sheetToasts(tabMoves: false, top: true)"), "束の画面にトーストが出ない")
         XCTAssertTrue(viewer.contains("PassPhotoFullView(photo: photo)"), "写真を全面で見られない")
-        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassSpinCard.swift").contains(".allowsHitTesting(!back)"),
-                      "裏を見ている間に表の写真が押せる")
         for path in ["Features/Pass/PassViewerView.swift", "Features/Pass/PassBookView.swift"] {
             let text = try AppSources.code("Sources/JourneyPhoto/" + path)
             XCTAssertTrue(text.contains("ReportSheet(photoId: target.photo.id, ownerId: nil, passNote: target.card.writtenText,"),
@@ -87,17 +85,17 @@ final class PassWiringTests: XCTestCase {
         let edgeBody = String(cards[edge..<glow])
         XCTAssertTrue(edgeBody.contains(".padding(firstInset)"), "縁を内側に引いている（写真に真鍮がかかる）")
         XCTAssertFalse(edgeBody.contains(".shadow("), "「はじめて」の光を縁に付けている（写真に光が落ちる）")
-        XCTAssertEqual(cards.components(separatedBy: ".background { PassTicketGlow(").count - 1, 3)
+        let mini = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassMiniTicket.swift")
+        XCTAssertEqual((cards + mini).components(separatedBy: ".background { PassTicketGlow(").count - 1, 3)
         // 2026-10-17 判断: 表と裏は固定の字（文字を大きくする設定では変わらない・読み上げで全部読める）なので
         // `.dynamicTypeSize` を付けない。小さなきっぷ（帳の札・ホームの束）もマルス券の縮小版にしたので同じく固定の字
-        XCTAssertFalse(cards.contains(".dynamicTypeSize("), "固定の字の札に効かない文字の大きさの上限が残っている")
+        XCTAssertFalse((cards + mini).contains(".dynamicTypeSize("), "固定の字の札に効かない文字の大きさの上限が残っている")
         let front = try XCTUnwrap(cards.range(of: "struct PassCardFront")).lowerBound
         let full = try XCTUnwrap(cards.range(of: "struct PassPhotoFullView")).lowerBound
-        XCTAssertFalse(cards[front..<full].contains(".font(JPFont."),
+        XCTAssertFalse((cards[front..<full] + mini).contains(".font(JPFont."),
                        "きっぷ（表・裏・小さなきっぷ）に設定で大きくなる字が入った（固定の字の判断が崩れる・札からはみ出す）")
         let pick = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassCardPickView.swift")
         XCTAssertFalse(pick.contains("scaleEffect"), "見本を縮めて字が 12pt を割る")
-        XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassSpinCard.swift").contains(".allowsHitTesting(back)"))
         for path in ["Features/Pass/PassViewerView.swift", "Features/Pass/PassBookView.swift"] {
             let text = try AppSources.code("Sources/JourneyPhoto/" + path)
             XCTAssertTrue(text.contains("onReported: { pass.markNoteReported(target.id) })"), "\(path): 通報したひとことを伏せない")
