@@ -284,8 +284,12 @@ enum PassExchange {
     /// 乗車券にできる写真か（**全体に公開している写真だけ**）。公開範囲を絞った写真は
     /// 公開一覧（`photos.json`）に載らず、相手の端末で引けない
     static func isPublicCard(_ photo: Photo) -> Bool {
-        guard photo.published != false else { return false }
-        let audience = photo.audience?.trimmingCharacters(in: .whitespaces) ?? ""
+        isPublicCard(published: photo.published != false, audience: photo.audience)
+    }
+
+    static func isPublicCard(published: Bool, audience: String?) -> Bool {
+        guard published else { return false }
+        let audience = audience?.trimmingCharacters(in: .whitespaces) ?? ""
         return audience.isEmpty || audience == "everyone"
     }
 

@@ -228,7 +228,7 @@ final class PassStore: ObservableObject {
                                     face: settings.faceStyle ?? PassTicketFaceStyle.mars.rawValue)
     }
 
-    /// 乗車券に選んでいる写真を、この端末で消した・非公開にした。もう見られない写真を配らない。
+    /// 乗車券に選んでいる写真を、この端末で消した・非公開にした・公開範囲を絞った。全員には見られない写真を配らない。
     /// 選んだ写真は覚えたままなので、公開に戻せばまた配る（`releaseTicket`）。
     ///
     /// 2026-12-30 判断: 止めるのは確かに消えたと分かる時だけ。公開一覧に無いだけでは止めない（載せたばかりの

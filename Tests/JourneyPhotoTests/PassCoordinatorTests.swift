@@ -226,6 +226,65 @@ final class PassCoordinatorTests: XCTestCase {
         XCTAssertTrue(radio.isOn)
     }
 
+    /// 🔴 公開範囲を絞った写真も配らない。公開に戻しても範囲が絞ったままなら止めたまま、全員に戻したらまた配る
+    func testNarrowedOwnPhotoStopsTheRadio() async throws {
+        store.update { $0.mode = .always }
+        pass.refresh()
+        let photo = try JSONDecoder.api.decode(Photo.self, from: Data(#"{"id":"mine","src":"/uploads/a.jpg","userId":"me"}"#.utf8))
+        func save(published: Bool? = nil, audience: String? = nil, of photo: Photo, publicNow: Bool) {
+            var patch = PhotoPatch()
+            patch.published = published
+            patch.audience = audience
+            guard let open = EditVisibilityRules.isOpenToEveryone(after: patch, photo: photo, isPublicNow: publicNow) else { return }
+            pass.ownPhotoSaved(photo.id, openToEveryone: open, for: "me")
+        }
+        save(audience: "followers", of: photo, publicNow: true)
+        XCTAssertFalse(radio.isOn, "フォロワーのみにした写真の乗車券を配り続けた")
+        let narrowed = try JSONDecoder.api.decode(Photo.self, from: Data(
+            #"{"id":"mine","src":"/uploads/a.jpg","userId":"me","audience":"followers"}"#.utf8))
+        save(of: narrowed, publicNow: true)
+        save(published: true, of: narrowed, publicNow: false)
+        XCTAssertFalse(radio.isOn, "範囲を絞ったままの写真を配り始めた")
+        save(audience: "", of: narrowed, publicNow: false)
+        XCTAssertFalse(radio.isOn, "非公開の写真を配り始めた")
+        save(audience: "", of: narrowed, publicNow: true)
+        XCTAssertTrue(radio.isOn, "全員に戻しても配らない")
+    }
+
+    /// 🔴 写真を消す・非公開にする道が、本物の置き場の乗車券まで届く（つなぎが落ちると、消した写真をまた配る）
+    func testHidingAPhotoHoldsTheSharedTicket() async {
+        let shared = PassStore.shared, me = "pass-hide-\(UUID().uuidString)"
+        let before = shared.userId
+        defer {
+            shared.use(userId: before)
+            PassStore.removeData(for: me)
+        }
+        shared.use(userId: me)
+        shared.update { $0.enabled = true; $0.cardPhotoId = "mine" }
+        AppConfig.testOverrides = [
+            "JPEnvironmentName": "staging",
+            "JPSiteBaseURL": "https://site.example.test",
+            "JPUserApiBaseURL": "https://api.example.test",
+            "JPCognitoUserPoolId": "pool",
+            "JPCognitoClientId": "client",
+            "JPCognitoRegion": "ap-northeast-1",
+        ]
+        defer { AppConfig.testOverrides = nil }
+        // 一覧に印を渡すだけで、通信はしない
+        let environment = AppEnvironment(tokenProvider: StubTokenProvider(token: "t"),
+                                         gallery: PublicGalleryService(url: URL(string: "https://site.example.test/photos.json")!))
+        let hidden = ModerationStore(defaults: defaults)
+        hidden.use(userId: me)
+        await hidden.hideGone("mine", for: me, environment: environment)
+        XCTAssertNil(shared.payload, "非公開にした写真を配り続けた")
+        await hidden.unhideGone("mine", for: me, environment: environment)
+        XCTAssertNil(shared.payload, "範囲を確かめずに配り始めた")
+        PassCoordinator.shared.ownPhotoSaved("mine", openToEveryone: true, for: me)
+        XCTAssertNotNil(shared.payload)
+        await hidden.hideDeleted(["else", "mine"], for: me, environment: environment)
+        XCTAssertNil(shared.payload, "まとめて消した写真を配り続けた")
+    }
+
     // MARK: - 受け取る
 
     /// 🔴 地名を待っている間に人が替わったら、次の人の帳に綴じない

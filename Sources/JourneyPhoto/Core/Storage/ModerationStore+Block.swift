@@ -37,10 +37,10 @@ extension ModerationStore {
     }
 
     /// 公開に戻した写真の印を外す（`unmarkGone`）。一覧に戻るのは、サイトの建て直しで
-    /// `photos.json` に載ってから
+    /// `photos.json` に載ってから。乗車券はここでは戻さない——範囲を絞ったまま公開に戻すこともある
+    /// （全員が見られるかは `EditVisibilityRules.isOpenToEveryone` が決める）
     func unhideGone(_ photoId: String, for owner: String?, environment: AppEnvironment) async {
         unmarkGone(photoId, for: owner)
-        PassCoordinator.shared.ownPhotosPublished([photoId], for: owner)
         await environment.gallery.setHidden(snapshot)
     }
 }

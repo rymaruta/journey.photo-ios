@@ -1007,6 +1007,11 @@ struct EditPhotoView: View {
             // 別の端末で先に消したほかの写真。残りを止めない
             return
         }
+        // 乗車券に選んだ写真を全員に見せなくなったら配るのを止め、全員に戻したらまた配る（範囲だけを変えた回も）
+        if let open = EditVisibilityRules.isOpenToEveryone(after: job.patch, photo: job.photo,
+                                                           isPublicNow: publicNow.contains(job.photo.id)) {
+            PassCoordinator.shared.ownPhotoSaved(job.photo.id, openToEveryone: open, for: owner)
+        }
         // 本人が公開を切り替えた回だけ（範囲だけを変えて `published` を添えた回は含めない）
         guard let published = job.patch.published else { return }
         // 旅のトランク（2026-10-17）: 下書きを初めて公開した回は、投稿と同じく届いた画面（または一言）を出す。
