@@ -9,8 +9,7 @@ import SwiftUI
 ///
 /// **出すのは鳴っているときだけ。** 何も鳴っていないのに場所を取らない。
 ///
-/// **全体のバーは指で動かせる**（2026-10-28 owner「再生中の音楽自由に動かせるといいね」）。
-/// ホームの「いまの季節のスポット」の説明文の上に重なり、透ける地のせいで下の文字と曲名が
+/// **全体のバーは指で動かせる**。ホームの「いまの季節のスポット」の説明文の上に重なり、透ける地のせいで下の文字と曲名が
 /// 重なって読めなかった。置き場所の決まりは `MiniPlayerPlacement`。
 /// 地は後ろの写真がそのまま見える薄い黒（ぼかし無し・`glassTint`）。読ませるのは字の影（下の `bar` の注記）。
 /// 曲選びの中のバーはシートの中に据えるので動かさない（下へ引くとシートを閉じる操作とぶつかる）
@@ -36,11 +35,11 @@ struct MiniPlayerBar: View {
 
     /// 動かしている間の縮み（持ち上げた感じ）。「動きを減らす」がオンなら縮めない
     static let liftedScale: CGFloat = 0.96
-    /// 全体のバーの地（2026-10-29 判断・owner「背景透過させて、後ろの画像とかが見えるようにしたい」#402）。
+    /// 全体のバーの地（owner「背景透過させて、後ろの画像とかが見えるようにしたい」#402）。
     /// 1.1.44 の `jpGlass`（黒 55%＋`.ultraThinMaterial`＋白 10% の縁）は、実機では黒 55% にぼかしの曇りが
     /// 重なってほぼ不透明の黒い板に見えた。**ぼかしを外し**、黒の重ねを薄くして後ろの写真の形と色を見せる。
     /// 読みやすさは字の影（`textShadow…`）で持たせる。`jpGlass` 自体は他の部品が使うので変えない。
-    /// 黒は 30%: 見本の絵（run 759・760）で 20〜25% は白い写真の上で地が明るい灰になり、白い字が沈んだ。
+    /// 黒は 30%: 見本の絵（760）で 20〜25% は白い写真の上で地が明るい灰になり、白い字が沈んだ。
     /// 30% でも写真の形と色はそのまま見える（ぼかしが無いので）
     static let glassTint: Double = 0.3
     /// 縁の白（髪の毛線）。明るい写真の上でも形が分かる強さ（板の border 白 12%）
@@ -61,11 +60,10 @@ struct MiniPlayerBar: View {
     /// Apple Music のリンクを、歌手名の右ではなく下の行に置くか。大きな文字では歌手名が2字ほどしか残らないため
     nonisolated static func stacksLink(_ size: DynamicTypeSize) -> Bool { size >= .xxLarge }
 
-    /// 掴んだとき・離したときの縮みと影の出入りの長さ（秒）。2026-12-10 判断（owner 1.4.7「動きが不自然」）:
-    /// それまでは縮みと影がパッと切り替わっていた。指に付いて動く位置には付けない
+    /// 掴んだとき・離したときの縮みと影の出入りの長さ（秒）。それまでは縮みと影がパッと切り替わっていた。指に付いて動く位置には付けない
     static let liftDuration: Double = 0.18
     /// 離して端へ寄る・払って外へ送るばね（UIKit の `usingSpringWithDamping`。止まりきるまでの長さと減衰の割合）。
-    /// 2026-12-10 判断（2回目）: 動かすのを UIKit の描く層に移したので、前の SwiftUI の
+    /// 動かすのを UIKit の描く層に移したので、前の SwiftUI の
     /// `.interpolatingSpring(duration: 0.35, bounce: 0.2)` と同じ手ざわり（弾み 0.2 ＝ 減衰 0.8・0.4 秒ほどで止まる）にした
     static let settleDuration: Double = 0.4
     static let settleDamping: Double = 0.8
@@ -76,7 +74,7 @@ struct MiniPlayerBar: View {
     }
 
     /// 払って外へ送り終えたとき、止めてよいか。**払った時の曲がまだ鳴っているときだけ**止める
-    /// （2026-12-10 判断・確かめ役の指摘）。送っている間に曲が自然に終わって次の曲が始まっていたら、次の曲は止めない
+    /// 。送っている間に曲が自然に終わって次の曲が始まっていたら、次の曲は止めない
     static func stopsAfterDismiss(flung: Photo.Song?, playingNow: Photo.Song?) -> Bool {
         flung != nil && flung == playingNow
     }
@@ -96,8 +94,7 @@ struct MiniPlayerBar: View {
         }
     }
 
-    /// 全体のバー。指で動かせて、離すと左右の近い端へ寄る（`MiniPlayerPlacement`）。
-    /// 2026-12-10 判断（owner 1.4.8「まだ滑らかに移動ができてない」・2回目）: **引いている間は SwiftUI の値を書かない。**
+    /// 全体のバー。指で動かせて、離すと左右の近い端へ寄る（`MiniPlayerPlacement`）。**引いている間は SwiftUI の値を書かない。**
     /// 指は UIKit のパンで受け、描く層の位置だけを動かす（`MiniPlayerDragHost`・`MiniPlayerDrag` の注記）。
     /// ここ（置いた所・範囲・下の欄へ知らせる置いた枠）が組み直されるのは、置き場所・高さ・曲が変わったときだけ
     private func floating(_ face: MiniPlayerFloatingFace) -> some View {
@@ -105,7 +102,7 @@ struct MiniPlayerBar: View {
             let container = proxy.size
             let size = CGSize(width: MiniPlayerPlacement.barWidth(container: container), height: barHeight)
             let base = MiniPlayerPlacement.center(of: placement.spot, container: container, barSize: size)
-            // 置いた所（画面全体の座標）。探すの下の欄が重ならないよう読む（`MiniPlayerPlacement.clearance`・2026-11-25）
+            // 置いた所（画面全体の座標）。探すの下の欄が重ならないよう読む（`MiniPlayerPlacement.clearance`）
             let origin = proxy.frame(in: .global).origin
             let resting = CGRect(x: origin.x + base.x - size.width / 2, y: origin.y + base.y - size.height / 2,
                                  width: size.width, height: size.height)
@@ -157,7 +154,7 @@ struct MiniPlayerFloatingFace: View, Equatable {
     var body: some View {
         let _ = MiniPlayerDragProbe.note(.face)
         MiniPlayerBarContent(song: song, origin: origin, inSongPicker: false, lifted: lifted)
-            // 器の中の SwiftUI には外の文字の大きさが届かないことがある（最初の高さを測り違える・確かめ役の指摘）。値で渡す
+            // 器の中の SwiftUI には外の文字の大きさが届かないことがある（最初の高さを測り違える）。値で渡す
             .dynamicTypeSize(typeSize)
             // 影の出入りにだけ短い動きを付ける（位置は UIKit の描く層で動かす）
             .animation(MiniPlayerBar.liftAnimation(reduceMotion: reduceMotion), value: lifted)
@@ -212,9 +209,7 @@ private struct MiniPlayerBarContent: View {
     let lifted: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    /// 曲の絵・曲名・歌手名と停止ボタン。
-    /// 2026-10-28 判断（owner「再生中の音楽の透明をやめちゃったの？好きだったのに」）: #395 の不透明の面をやめ、透ける地に戻した。
-    /// 2026-10-29 判断（owner 背景を透かしたい・#402）: ガラス（黒 55%＋ぼかし）は実機でほぼ黒い板に見えたので、
+    /// 曲の絵・曲名・歌手名と停止ボタン。#395 の不透明の面をやめ、透ける地に戻した。ガラス（黒 55%＋ぼかし）は実機でほぼ黒い板に見えたので、
     /// **ぼかしを外して黒 30%・白 12% の縁**にし、後ろの写真の形と色が見えるようにした（`glassTint`）。
     /// - 下の字（説明文など）が透けて曲名と重なる件（#395 より前の白 10%）は、曲名・歌手名・停止ボタンの
     ///   2枚の影（縁＋後光・`SeeThroughTextShadow`）で字を立てて読ませる。重なって読みにくければ再生器を指で動かせる（`MiniPlayerPlacement`）
@@ -260,10 +255,9 @@ private struct MiniPlayerBarContent: View {
         } else {
             shape.fill(Color.black.opacity(MiniPlayerBar.glassTint))
                 .overlay { shape.strokeBorder(Color.white.opacity(MiniPlayerBar.glassBorder), lineWidth: 1) }
-                // 2026-10-28 判断（再生の重さの担当の手がかり）: #395 は `.shadow(radius: 14)` を再生器の中身ごとに
+                // #395 は `.shadow(radius: 14)` を再生器の中身ごとに
                 // 付けていて、スクロール中に影を描き直していた疑い。影は**角丸の形にだけ**、**引いている間だけ**付ける。
-                // 置いている間は影なし（地の下に影があると透け感も濁る）。
-                // 出入りは薄く重ねる（2026-12-10 判断・動きは `MiniPlayerBar.liftAnimation`）
+                // 置いている間は影なし（地の下に影があると透け感も濁る）。出入りは薄く重ねる（動きは `MiniPlayerBar.liftAnimation`）
                 .background {
                     if lifted {
                         shape.fill(Color.black.opacity(0.5))
@@ -276,7 +270,7 @@ private struct MiniPlayerBarContent: View {
 
     /// 曲の絵、曲名、その下に歌手名と Apple Music のリンク。
     ///
-    /// 2026-12-23 判断（札 #1055 の行12・板 MiniPlayer）: リンクを曲名の右から下の行へ移した。前は字の幅が 71pt しか残らず、
+    /// リンクを曲名の右から下の行へ移した。前は字の幅が 71pt しか残らず、
     /// 曲名が4字ほどで切れた。今は止めるボタンの手前までを曲名が使う（10字ほど）。歌手名が無くても、リンクは同じ所に残る
     private var info: some View {
         HStack(spacing: 10) {
@@ -324,8 +318,7 @@ private struct MiniPlayerBarContent: View {
         }
     }
 
-    /// 曲の頁へのリンク（2026-11-26・審査 5.2.5）。曲選びの中は黒い面なので真鍮、全体のバーは写真の上なので白。
-    /// 帯の幅は決まっているので、大きな文字でも帯からはみ出さない段で止める
+    /// 曲の頁へのリンク（審査 5.2.5）。曲選びの中は黒い面なので真鍮、全体のバーは写真の上なので白。帯の幅は決まっているので、大きな文字でも帯からはみ出さない段で止める
     private var link: some View {
         AppleMusicLink(song: song, ground: inSongPicker ? .dark : .photo, compact: true, hitLift: MiniPlayerBar.linkHitLift)
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)

@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// 「たどった場所」の線を指でなぞる段取り（2026-12-22・決まりは `TripRouteTrace`、絵は `TripRouteTraceViews`）。
+/// 「たどった場所」の線を指でなぞる段取り（決まりは `TripRouteTrace`、絵は `TripRouteTraceViews`）。
 ///
 /// 指は日めくりと同じ1本の UIKit のパンで受ける（`TripDayFlipPanHost`）。線の帯の上で横に動かし始めた指だけがこちらへ来る。
 /// **一冊の `body` はこれを見張らない**。指が動くたびに替わる玉の位置（`TripTraceBall`）は線の絵だけが、

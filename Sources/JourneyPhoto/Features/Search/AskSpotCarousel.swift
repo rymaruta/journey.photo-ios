@@ -10,7 +10,7 @@ import SwiftUI
 // - 札を押すと観光スポットの頁、写真を押すと持ち主の写真の詳細へ（写真の格子は `AskThreadView.photoGrid`）
 // - 圏外では地図を出さない。写真を控えていない所は印だけ
 
-/// 答えの文（2026-12-17 判断・owner「書式的なのがきらい」「レイアウトと改善して」）。
+/// 答えの文（owner「書式的なのがきらい」「レイアウトと改善して」）。
 ///
 /// 人が話すような文が読みやすく見えるよう、見出しの明朝や枠の箱をやめ、本文の字の普通の段落で出す。
 /// 値はデザインの板 頁24「根拠つきで答える AI」の答えの文どおり（15、行の高さ 1.7、text-1）。段落の間は 10。
@@ -49,7 +49,7 @@ struct AskReply: View {
             .lineSpacing(7)
             .foregroundStyle(WebTheme.text)
             .fixedSize(horizontal: false, vertical: true)
-            // 2026-12-15 判断（札 #938）: 長く押すと答えの文をコピーできる（AI の答えはアプリの文で、ほかの人の写真ではない）
+            // 長く押すと答えの文をコピーできる（AI の答えはアプリの文で、ほかの人の写真ではない）
             .textSelection(.enabled)
     }
 }
@@ -84,7 +84,7 @@ struct AskOfflineBand: View {
     }
 }
 
-/// 読み込み中の骨格（版3「待ち時間」・2026-11-21 判断 札 #675）。押した直後から出す: 「✦ 答えを用意しています」と頭の文の2行。
+/// 読み込み中の骨格（版3「待ち時間」）。押した直後から出す: 「✦ 答えを用意しています」と頭の文の2行。
 /// 字から答えの種類が分かるときは、その形の骨格を続けて出す（札は写真の札2枚、流れは日の見出しと番号の丸3つ）。
 /// 動きを減らす設定では脈打たない
 struct AskLoadingSkeleton: View {
@@ -246,7 +246,7 @@ struct AskSpotCarousel: View {
     let spots: [OfficialSpot]
     /// AI の理由（`spotId` → 1行）。無い所は台帳の案内の文
     let reasons: [String: String]
-    /// その回の季節（AI の理由が無い札は、この季節の案内を出す・2026-11-23 判断）
+    /// その回の季節（AI の理由が無い札は、この季節の案内を出す）
     var season: ShootingTime.Season? = nil
     let showsMap: Bool
     /// 並べ直しが終わったか（案内の文の詳細を読み終えた）。終わってから1枚目の位置を1回だけそろえる
@@ -361,7 +361,7 @@ struct AskSpotCarousel: View {
                         }
                     }
                     // 回 1619・1626 の絵（答えの絵。今は 11z5 と `CriticalFlowTests.testSearchAskOpensFromHomeAndAnswers` の添付）: contentMargins でも safeAreaPadding でも1枚目の札の左が約 6pt（模型は 16）だった。
-                    // 余白は並びの中に直に付ける（2026-11-20 判断）。止まる位置は `AskCardSnap` が札の幅＋12 ごとにそろえる
+                    // 余白は並びの中に直に付ける。止まる位置は `AskCardSnap` が札の幅＋12 ごとにそろえる
                     .padding(.horizontal, JPSpace.gutter)
                 }
                 .scrollTargetBehavior(AskCardSnap(step: cardWidth + Self.gap))
@@ -488,10 +488,10 @@ struct AskCardSnap: ScrollTargetBehavior {
 struct AskSpotCard: View {
     let spot: OfficialSpot
     let reason: String?
-    /// 並びのほかの札の文（2026-12-15 判断・札 #938）。文は行数で切らずに全部出し、どの札も最も長い文の高さにそろえる
+    /// 並びのほかの札の文。文は行数で切らずに全部出し、どの札も最も長い文の高さにそろえる
     /// （見えない字で場所だけ取る。札の下の季節と「行きたい」の段が札ごとに上下しない）。縦に積むときは空
     var reasonSlots: [String] = []
-    /// 並びのほかの札の名前（同じ日、札 #938）。長い名前も「…」で切らずに折り返し、どの札も最も長い名前の高さにそろえる
+    /// 並びのほかの札の名前（同じ日）。長い名前も「…」で切らずに折り返し、どの札も最も長い名前の高さにそろえる
     var nameSlots: [String] = []
     /// 並びでそろえた写真の高さ（`AskSpotCarousel.photoRowHeight`）。縦に積むときは nil（写真の縦横比どおり）
     var photoRowHeight: CGFloat? = nil

@@ -3,17 +3,17 @@ import SwiftUI
 import UIKit
 #endif
 
-/// 開いた一冊の日のページを左右でめくる（札 #714・決まりは `TripBookPageFlip`）。
+/// 開いた一冊の日のページを左右でめくる（決まりは `TripBookPageFlip`）。
 /// 投稿した一冊（`TripBookView`）と端末の一冊（`DeviceTripBookView`）で同じ動き。
 ///
-/// **2026-11-23 判断（確かめ役の指摘）: 指は UIKit のパンで受ける（`TripDayFlipCatcher`）。**
+/// **指は UIKit のパンで受ける（`TripDayFlipCatcher`）。**
 /// SwiftUI の `DragGesture` を `simultaneousGesture` で縦の `ScrollView` に付ける形は、2026-10-28 に実機で
 /// 「指を離しても `onEnded` が呼ばれない」と確かめて捨てた形（`ProfileTabSwipe`・`DetailPullCatcher` の注記）。
 /// さらに iOS 26 では画面のどこから右へ払っても「戻る」になる。同じ作りにして:
 /// - 縦の送りは、こちらが「始めない」と決まってから動く（縦に読む指は今までどおり）
 /// - 「戻る」の払い（端からの払い・iOS 26 の画面のどこからでもの払い）も、こちらが「始めない」と決まってから動く。
 ///   **右へ払って前の日があるときだけ**こちらが受け、1日目と表紙では「戻る」に譲る。左の端から始めた指は必ず「戻る」へ
-/// - 「たどった場所」の線の帯の上で横に動かし始めた指は、日をめくらずに線をなぞる（`TripTraceModel`・2026-12-22）。
+/// - 「たどった場所」の線の帯の上で横に動かし始めた指は、日をめくらずに線をなぞる（`TripTraceModel`）。
 ///   同じ1本のパンで受けるので、縦の送りと「戻る」との順は日めくりと同じ
 ///
 /// めくる見た目は、ページが背（左の辺）を軸に少し回って替わる（`DayTurnFollow`）。`UIPageViewController` の `.pageCurl` は
@@ -150,8 +150,7 @@ final class DayFlipModel: ObservableObject {
         return true
     }
 
-    /// その日の見出しへ送る（たどった場所の行を押した・札 #859）。めくる動きは付けず、縦の送りで移る。
-    /// 動きを減らす設定では、その場で移る
+    /// その日の見出しへ送る（たどった場所の行を押した）。めくる動きは付けず、縦の送りで移る。動きを減らす設定では、その場で移る
     func go(to id: String) {
         guard !turning else { return }
         log.note("go \(id)")
@@ -388,7 +387,6 @@ struct TripDayFlipPanHost: UIViewRepresentable {
         /// 一冊を閉じる払い。積む画面の「戻る」（端からの払いと、iOS 26 の画面のどこからでもの払い）に加えて、
         /// **本を開く拡大の移り変わり（`TripBookOpening`・`navigationTransition(.zoom)`）の閉じる払い**も含める。
         ///
-        /// 2026-11-23 判断（1.2.0 の統合・Mac run 1765 の `testCapturesTripBookOpened`「左へ払っても1日目の見出しが出ない」）:
         /// 前は積む画面（`UINavigationController`）の view に付いた払いだけを待たせていた。一冊は棚から拡大で開くので、
         /// 拡大の閉じる払いは一冊の頁の外側の view（拡大の入れ物・積んだ画面の view）に付き、こちらを待たずに指を取りうる。
         /// **縦の送りの外側（祖先）の view に付いた払いは、どれもこちらが「始めない」と決まってから動かす**。
@@ -404,8 +402,8 @@ struct TripDayFlipPanHost: UIViewRepresentable {
 /// **UI テストの事実取りだけ**: 日めくりの指の始まり・離したとき・めくった先・受けたかを記録し、見えない要素
 /// `trips.flip.probe` の値に出す（`-JPPreviewLayoutProbe YES`・Debug のみ・`PreviewSession.layoutProbe`）。
 ///
-/// 2026-11-23（1.2.0 の統合）: `testCapturesTripBookOpened`「左へ払っても1日目の見出しが出ない」を推定で2回直して2回とも外した
-/// （run 1765・1769）。決まり（CLAUDE.md「2回外れたら数字を取る」）どおり、次に落ちたら指が届いたか・めくったかを値で分ける。
+/// `testCapturesTripBookOpened`「左へ払っても1日目の見出しが出ない」を推定で2回直して2回とも外した
+/// （1769）。決まり（CLAUDE.md「2回外れたら数字を取る」）どおり、次に落ちたら指が届いたか・めくったかを値で分ける。
 /// 一冊の `body` を描き直さないよう、記録は日めくりの段取り（`DayFlipModel`）の外の小さな入れ物に持つ。Release では何も記録しない
 @MainActor
 final class DayFlipProbeLog: ObservableObject {

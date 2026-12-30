@@ -1,16 +1,16 @@
 import SwiftUI
 
-/// 構図のシート（2026-10-10・「構図を重ねて撮る」）。撮る画面の「構図」の行から開く。
+/// 構図のシート（「構図を重ねて撮る」）。撮る画面の「構図」の行から開く。
 ///
-/// v2 の板 ComposeGuide の「構図のシート」の形（2026-10-14 に作り替えた）:
+/// v2 の板 ComposeGuide の「構図のシート」の形:
 /// - 地は投稿のシートと同じ surface-2。見出し「構図」は明朝 22、右上に閉じる（白 8% の丸・44pt）
 /// - 見出しの下に段へ飛ぶチップ（押すとその段まで送る）
 /// - 段ごとに眉ラベル（11pt・真鍮＝黒地の上の手がかり・CLAUDE.md の owner の好み）
 /// - **1行ずつの札**（v1 は3列の格子）: 小さな絵（3:4）＋名前 15＋難しさ 12（本文系の最小）
-/// - **選んでいる札は真鍮の縁 2pt＋チェック**（owner の決定 2026-10-10。黒地の上。色だけで伝えないよう
+/// - **選んでいる札は真鍮の縁 2pt＋チェック**（黒地の上。色だけで伝えないよう
 ///   チェックの印と読み上げの「選択中」も付ける）
 /// - 先頭の段「よく使う」に「なし」と最近の4つ。下に「線の濃さ」（0.15〜0.7・既定 0.35）と今の %
-/// - **札の右に作例写真**（2026-10-17 owner・`CompositionExampleThumb`。構図一覧の行と同じ形）
+/// - **札の右に作例写真**（`CompositionExampleThumb`。構図一覧の行と同じ形）
 struct CompositionPicker: View {
 
     /// 選んでいる構図（nil は「なし」）
@@ -60,7 +60,7 @@ struct CompositionPicker: View {
     // MARK: - 見出し
 
     private var header: some View {
-        // v2: 見出しは明朝 22。閉じるは見出しの左のシートの「閉じる」（2026-11-13 owner 承認・#187。前は右の白 8% の丸の ×）
+        // v2: 見出しは明朝 22。閉じるは見出しの左のシートの「閉じる」
         HStack(spacing: JPSpace.s) {
             SheetCloseButton(onContent: true)
                 .accessibilityIdentifier("composition.close")
@@ -94,8 +94,7 @@ struct CompositionPicker: View {
     }
 
     /// 札（v2: 最小 60・角 14・地は札の面・縁は白 8%）。左に小さな絵（3:4）、名前 15・難しさ 12。
-    /// **選んでいる札は真鍮の縁 2pt＋右に真鍮のチェック**（owner の決定 2026-10-10・黒地の上。
-    /// 色だけで伝えないよう、チェックの印と読み上げの「選択中」も付ける）
+    /// **選んでいる札は真鍮の縁 2pt＋右に真鍮のチェック**（黒地の上。色だけで伝えないよう、チェックの印と読み上げの「選択中」も付ける）
     private func card(_ kind: CompositionKind?) -> some View {
         let isSelected = kind == selected
         return Button {
@@ -125,7 +124,7 @@ struct CompositionPicker: View {
                         .foregroundStyle(WebTheme.accent)
                         .accessibilityHidden(true)
                 }
-                // 2026-10-17 owner: 右に作例写真（どんな場面で使う構図か、撮る前に分かるように）
+                // 右に作例写真（どんな場面で使う構図か、撮る前に分かるように）
                 if let kind { CompositionExampleThumb(kind: kind) }
             }
             .padding(.horizontal, JPSpace.s)
@@ -146,7 +145,7 @@ struct CompositionPicker: View {
         .accessibilityIdentifier("composition.card.\(kind?.rawValue ?? "none")")
     }
 
-    /// 札の高さと小さな絵（3:4 を 44 の枠に）。板は 60 だが、右に作例写真（64）を置くので 72（2026-10-17）
+    /// 札の高さと小さな絵（3:4 を 44 の枠に）。板は 60 だが、右に作例写真（64）を置くので 72
     nonisolated static let rowHeight: CGFloat = 72
     static let thumbBox: CGFloat = 44
     static let thumbSize = (width: CGFloat(33), height: CGFloat(44))

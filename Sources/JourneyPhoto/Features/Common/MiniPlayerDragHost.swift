@@ -6,7 +6,6 @@ import UIKit.UIGestureRecognizerSubclass
 
 /// 全体の再生器（`MiniPlayerBar`）を指で動かす器。
 ///
-/// 2026-12-10 判断（owner 1.4.8「まだ音楽のところ滑らかに移動ができてない」・2回目の直し）:
 /// 1.4.8 までは SwiftUI の `DragGesture` が指の知らせのたびに `@State` の量を書き、再生器の `body`・`GeometryReader`・
 /// 置き場所（`.position`）・指の受け口・読み上げの枠を毎フレーム組み直していた。指に付いて動く間の仕事が、
 /// 指の知らせ1回ごとに SwiftUI の描き直しの1周になる形そのものが、引いている間のカクつきのもと。
@@ -159,8 +158,7 @@ final class MiniPlayerDragView: UIView {
 
     /// SwiftUI から（曲・置き場所・高さが変わったときだけ。引いている間は呼ばれない）
     func update(face next: MiniPlayerFloatingFace, layout nextLayout: MiniPlayerDragLayout) {
-        // 曲が替わったら、払って外へ送っていた途中を捨てる（2026-12-10 判断・確かめ役の指摘）。
-        // 送っている間に曲が自然に終わって次の曲が始まると、次の曲のバーが画面の外に残る
+        // 曲が替わったら、払って外へ送っていた途中を捨てる。送っている間に曲が自然に終わって次の曲が始まると、次の曲のバーが画面の外に残る
         if dismissing, next.song != face.song { cancelDismiss() }
         // 持ち上げ中かは、この器が決める
         var shown = next
@@ -341,7 +339,7 @@ final class MiniPlayerDragView: UIView {
     }
 }
 
-/// 始まりの距離（12pt）まで動くまで指を受け取らないパン（2026-12-10 判断・確かめ役の指摘）。
+/// 始まりの距離（12pt）まで動くまで指を受け取らないパン。
 /// UIKit のパンはおよそ 10pt で始まり、始まると中の停止ボタン・Apple Music のリンクの押しを取り消す
 /// （`cancelsTouchesInView`）。届くまでは `touchesMoved` をパンに渡さないので、少しずれて押してもボタンが効く。
 /// 届いたら渡す（量は触れた所から測るので、届いた所から指に付いて動く）

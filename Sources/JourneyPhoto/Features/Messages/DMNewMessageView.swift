@@ -1,19 +1,18 @@
 import SwiftUI
 
-/// 「新しいメッセージ」（2026-11-10 owner「普通にDMできる機能がいい」）。受信箱の見出しの鉛筆から、シートで開く。
+/// 「新しいメッセージ」。受信箱の見出しの鉛筆から、シートで開く。
 ///
 /// フォローしている人の一覧（`GET /users/{me}/following`）から相手を選ぶと、その人との会話を開く
 /// （まだ会話が無ければ空の会話の画面から1通目を送れる・`DMConversationView(startingWith:)`）。
 /// **フォローしている人だけを並べる**——サーバーは新しい会話を、相手をフォローしている人からしか受けない
 /// （`dm.ts` の `sendDm`・押して断られる体験を作らない）。
 ///
-/// 2026-11-10 判断:
 /// - 並びと行は板 FollowList の人の行（64・顔 44・区切り白 8%）。右はフォローの札の代わりに矢印（押すと会話）
 /// - 名前で探す欄は親しい友達と同じ部品（`PeopleSearchField`・`ListIdentity.filter`）
 /// - 名前つきの一覧はサーバーが50人で切る。その外の人は、語を打ったときだけ探して足す（`FollowingSearch`）
 /// - 状態: 読み込み中（人の行の骨格）・失敗（もう一度）・0人（フォローすると送れる）・見つからない・圏外（帯）
 ///
-/// **2026-11-20 判断（グループの DM・札 #582・案「グループチャットを簡単に」の推奨 C）**: グループの口があるサーバー
+/// グループの口があるサーバー
 /// （`DMInboxStore.groupsAvailable`）では、人を押すと印が付き、下の主ボタンが人数を言う（`GroupPick`）。
 /// 1人なら「メッセージを送る」で今の1対1、2人以上なら「グループで話す」でグループを作る。グループに人を足す画面・
 /// 1対1に人を足す画面も同じ画面（`mode`）。先頭に「最近話した人」（受信箱の会話の新しい順）。30人目を選ぶとそれ以上は押せない。
@@ -66,7 +65,7 @@ struct DMNewMessageView: View {
     /// 押し直しで同じグループを2つ作らないための控え
     @State private var createOnce = CreateOnce<Set<String>, GroupChange>()
 
-    /// 相互フォローか（2026-11-20 owner 判断「相互フォローじゃないと話せない方がいい」）。読めるまでは「分からない」
+    /// 相互フォローか。読めるまでは「分からない」
     @State private var mutual: MutualFollow = .unknownAll
     /// 相互でない人を押したときの1行
     @State private var mutualHint = false
@@ -110,8 +109,7 @@ struct DMNewMessageView: View {
         .webScreen()
         .navigationTitle(GroupPick.title(mode))
         .navigationBarTitleDisplayMode(.inline)
-        // グループを作っている・人を足している間は閉じさせない（2026-12-30。閉じたあとでできたグループが、
-        // 次にこのシートを閉じたときに、選んだ人の会話の代わりに開いていた）
+        // グループを作っている・人を足している間は閉じさせない（閉じたあとでできたグループが、次にこのシートを閉じたときに、選んだ人の会話の代わりに開いていた）
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { SheetCloseButton().disabled(working) }
         }
@@ -127,7 +125,7 @@ struct DMNewMessageView: View {
         }
         .accessibilityIdentifier("dm.new")
         // 主ボタンは画面の札（`dm.new`）の外に置く。中に置くと札の印が主ボタンの印（`group.pick.go`）を上書きし、
-        // UI テストが主ボタンを見つけられなかった（Mac run 1627・画面写真には出ている・2026-11-20）
+        // UI テストが主ボタンを見つけられなかった（画面写真には出ている）
         .safeAreaInset(edge: .bottom) {
             if multi, phase == .loaded { footer }
         }
@@ -146,8 +144,8 @@ struct DMNewMessageView: View {
             .padding(.top, JPSpace.emptyTop)
         case .loaded:
             if candidates.isEmpty && !hasMoreThanShown {
-                // 2026-11-23 判断: 押せる一手（ホームへ・`GroupPick.offersBrowseWhenNoFollowing`）。
-                // このシートを閉じてからホームへ移る（上に重なっている間は、`RootView` が受信箱を下ろさない・2026-12-21）
+                // 押せる一手（ホームへ・`GroupPick.offersBrowseWhenNoFollowing`）。
+                // このシートを閉じてからホームへ移る（上に重なっている間は、`RootView` が受信箱を下ろさない）
                 let browse = GroupPick.offersBrowseWhenNoFollowing(mode)
                 EmptyState(icon: "person.2", title: L("フォローしている人がいません", "You're not following anyone yet"),
                            message: L("メッセージを送れるのは、フォローしている人です。気になる人をフォローすると、ここから選べます。",

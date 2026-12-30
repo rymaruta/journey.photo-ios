@@ -4,11 +4,11 @@ import SwiftUI
 enum DMRoute: Hashable {
     case conversation(String)
     case requests
-    /// 会話を始める（「新しいメッセージ」で選んだ人・2026-11-10）。まだ会話が無くても開く
+    /// 会話を始める（「新しいメッセージ」で選んだ人）。まだ会話が無くても開く
     case start(DMPeerSeed)
-    /// 旅行プランの会話（2026-11-12・札 #553）。プランの詳細を「会話」で開く
+    /// 旅行プランの会話。プランの詳細を「会話」で開く
     case trip(String)
-    /// グループの会話（2026-11-20・札 #582）
+    /// グループの会話
     case group(GroupOpen)
 
     /// 知らせの会話 id から行き先を決める
@@ -17,7 +17,7 @@ enum DMRoute: Hashable {
         if let planId = TripShareText.planId(fromConversation: id) {
             self = .trip(planId)
         } else if let groupId = GroupText.groupId(fromConversation: id) {
-            // グループの会話の知らせ（`group_<groupId>`・2026-11-20 札 #582）
+            // グループの会話の知らせ（`group_<groupId>`）
             self = .group(GroupOpen(groupId: groupId))
         } else {
             self = .conversation(id)
@@ -75,8 +75,7 @@ struct DMRoutePage: BoxedPage {
 struct GroupOpen: Hashable {
     let groupId: String
     var notice: String?
-    /// 読む前の見出し（作ったときの答えの名前・顔・人数）。
-    /// 2026-11-21 判断（バグ調べ）: 作った直後の会話は、読み終えるまで見出しが「グループ」だった。作ったときの答えを渡して最初から名前を出す
+    /// 読む前の見出し（作ったときの答えの名前・顔・人数）。作った直後の会話は、読み終えるまで見出しが「グループ」だった。作ったときの答えを渡して最初から名前を出す
     var seed: GroupInfo? = nil
 
     /// 作った・足したあとに開く会話（知らせと見出しを持たせる）
@@ -85,19 +84,19 @@ struct GroupOpen: Hashable {
     }
 }
 
-/// メッセージの受信箱（画面案「受信箱」・札 #505・2026-11-10）。ホームの見出しの吹き出しから、シートで開く。
+/// メッセージの受信箱（画面案「受信箱」）。ホームの見出しの吹き出しから、シートで開く。
 ///
 /// - 先頭に「リクエスト」の行（件数の真鍮のバッジ。0 件の日は行ごと出さない）
 /// - 未読は「点＋太字＋明るい本文」。既読の表示は出さない
 /// - 状態: 読み込み中（顔の行の骨格）・空（新しいメッセージ）・失敗（もう一度）・圏外（最後の一覧の上に帯）
-/// - 見出しの右に鉛筆（「新しいメッセージ」・2026-11-10 owner「普通にDMできる機能がいい」）。フォロー中の人から選ぶ
+/// - 見出しの右に鉛筆（「新しいメッセージ」）。フォロー中の人から選ぶ
 ///
-/// **2026-11-11 作り直し（札 #541・案C）**: 顔は 52 で、未見のストーリーがある人は真鍮の輪（押すとストーリー・
+/// **2026-11-11 作り直し（案C）**: 顔は 52 で、未見のストーリーがある人は真鍮の輪（押すとストーリー・
 /// `DMStoryFace`）。時刻は名前の横・未読の点は行の右の真ん中・行の間の線をやめて 72 の余白で区切る（リクエストの下だけ線）。
 /// 一覧の下の説明文はやめた（右上の鉛筆で分かる・説明は空の受信箱だけ・「見れば分かる」）。
 /// 空の受信箱には「フォロー中」の顔の列（押すとその人との会話・最初の1通が 4 → 3 押し）
 ///
-/// **2026-11-30 判断（会話を行から消す）**: 1対1の行を左へ払うと「削除」、長押しで「会話を削除」（会話の「…」と同じ文）。
+/// 1対1の行を左へ払うと「削除」、長押しで「会話を削除」（会話の「…」と同じ文）。
 /// 消すと戻せないので確かめを1回（`deleteConfirmation`）。既読は送らない（`DMInboxStore.remove`）。払うために一覧を `List` にした
 /// （`swipeActions` は `List` の中だけで効く）。行の形・余白は前の `LazyVStack` と同じ（線なし・左右 gutter）
 struct DMInboxView: View {
@@ -156,7 +155,7 @@ struct DMInboxView: View {
             open(.start(peer))
         }) {
             NavigationStack {
-                // 2026-11-20 判断（札 #582）: グループの口があれば何人でも選べる（1人なら今の1対1・2人以上ならグループ）
+                // グループの口があれば何人でも選べる（1人なら今の1対1・2人以上ならグループ）
                 DMNewMessageView(mode: GroupPick.startMode(groupsAvailable: store.groupsAvailable), onPick: { peer in
                     picked = peer
                     showNewMessage = false
@@ -226,7 +225,7 @@ struct DMInboxView: View {
 
     /// 通知から開く会話を積む（1回だけ）。
     ///
-    /// 2026-12-25: その会話から人の頁や写真へ進んでいる間に同じ会話の知らせを押すと、同じ行き先を入れ直すだけで
+    /// その会話から人の頁や写真へ進んでいる間に同じ会話の知らせを押すと、同じ行き先を入れ直すだけで
     /// 何も起きなかった。新しい箱にして、会話の画面から開き直す（打ちかけの文は `TypingDrafts` が欄に戻す）。
     /// その会話がもう目の前に出ていれば何もしない
     private func takeOpenRequest() {
@@ -303,7 +302,7 @@ struct DMInboxView: View {
         requestCount - store.inbox.requestTotal(hiding: hidden.blockedUserIds)
     }
 
-    /// 旅行プランの会話（入っている共有プラン・2026-11-12）。読めなければ出さない（DM の一覧は止めない）
+    /// 旅行プランの会話（入っている共有プラン）。読めなければ出さない（DM の一覧は止めない）
     private var trips: [TripInboxItem] { store.trips }
 
     /// 入っているグループ（口が無いサーバーでは空）
@@ -351,7 +350,7 @@ struct DMInboxView: View {
         // 2026-12-14 軽量化・札 #899: ブロックした人の会話を除く、一覧を混ぜる、リクエストを数えるのは、
         // 描き直し1回につき1回だけ。前は空の判定、行の並び、読み直しの鍵で、それぞれ何度も作り直していた
         let threads = self.threads
-        // 1対1・旅行プラン・グループを時刻の順に混ぜた一覧（2026-11-20 判断・案の画面 4。前は旅行プランを上にまとめていた）
+        // 1対1・旅行プラン・グループを時刻の順に混ぜた一覧（案の画面 4）
         let items = MessagesInboxItem.merged(dms: threads, trips: trips, groups: groups)
         let requestCount = self.requestCount
         return rows(items, requestCount: requestCount, partial: partial)
@@ -381,8 +380,7 @@ struct DMInboxView: View {
                 requestEntry.inboxRow()
             }
             if note == .empty {
-                // 2026-11-10 判断: 一手は「新しいメッセージ」（フォロー中の人から選ぶ）。ストーリーへの返信も残るが、
-                // 始め方の主はこちら
+                // 一手は「新しいメッセージ」（フォロー中の人から選ぶ）。ストーリーへの返信も残るが、始め方の主はこちら
                 EmptyState(icon: "bubble.left.and.bubble.right", title: L("まだメッセージはありません", "No messages yet"),
                            message: DMText.startHint,
                            actionTitle: DMText.newMessageTitle,

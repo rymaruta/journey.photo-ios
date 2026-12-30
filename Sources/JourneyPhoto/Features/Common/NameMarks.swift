@@ -1,11 +1,11 @@
 import SwiftUI
 import UIKit
 
-/// 名前の横に並ぶ印（2026-10-09）。**並びは 名前 → 公式（運営だけ）→ Pro マーク → 初期メンバーの印 → 選んだバッジ。**
+/// 名前の横に並ぶ印。**並びは 名前 → 公式（運営だけ）→ Pro マーク → 初期メンバーの印 → 選んだバッジ。**
 ///
 /// - 公式の封印（`VerifiedBadge`）: 運営が立てた人だけ。本人は外せる（付ける・外すだけ）
 /// - Pro マーク（`ProMark`）: Pro 会員だけ。形は本人が選び、外すこともできる
-/// - 初期メンバーの印（`EarlyMemberMark`・2026-10-28）: 出すかはサーバーが決める（`UserProfile.showsEarlyMark`）。
+/// - 初期メンバーの印（`EarlyMemberMark`）: 出すかはサーバーが決める（`UserProfile.showsEarlyMark`）。
 ///   公式・Pro と同じく、写真の詳細の作者の行にも出す
 /// - 選んだバッジ: **プロフィールの頁だけ**（`showsBadge`）。写真の詳細の作者の行には出さない。
 ///   名前の横の画面の下見は、選んでいる途中の値を直接渡す
@@ -46,7 +46,7 @@ struct NameMarks: View {
     init(profile: UserProfile?, nameSize: Double = 15, relativeTo: Font.TextStyle = .subheadline,
          fit: VerifiedBadge.Fit = .system, showsBadge: Bool = false,
          onBadgeTap: ((EarnedBadge) -> Void)? = nil) {
-        // 本人が外した印は出さない（2026-10-10）。他の人の公開プロフィールは、外した人の資格の項目を
+        // 本人が外した印は出さない。他の人の公開プロフィールは、外した人の資格の項目を
         // サーバーが落として返すので、同じ判定のままで出ない
         self.init(verified: profile?.showsVerifiedMark,
                   proStyle: profile?.shownProMark,
@@ -126,8 +126,7 @@ struct NameMarks: View {
     }
 }
 
-/// 名前の横のバッジの絵。**大きいメダルの絵（棚と同じ絵）をそのまま縮めて出す**（案 C・2026-10-09
-/// owner「そのままがいい」）。文字の帯を省いた小さい絵（`-s`）は使わない（選ぶ画面・お知らせだけ）。
+/// 名前の横のバッジの絵。**大きいメダルの絵（棚と同じ絵）をそのまま縮めて出す**（案 C）。文字の帯を省いた小さい絵（`-s`）は使わない（選ぶ画面・お知らせだけ）。
 ///
 /// **円の部分を公式の封印と同じ大きさにそろえ**、円の外の余白（初期ユーザーは後光）は負の余白で
 /// 打ち消して行の高さを変えない（`BadgeFit`）。
@@ -160,12 +159,11 @@ extension Image {
 
 /// 大きいメダルの絵を**表示の画素ちょうどに縮めて**、一辺 `side` pt の四角に出す（`NameBadgeRaster`）。
 ///
-/// 名前の横（`NameBadgeImage`）から切り出した（2026-10-09 判断: 名前の横の画面の2つの格子・棚の
+/// 名前の横（`NameBadgeImage`）から切り出した（棚の
 /// 「名前の横に飾る」・お知らせのメダルも、`-s` の引き伸ばしをやめて同じ縮め方にする。写しを作らない）。
 /// 縮めた絵は画面の処理の外で1度だけ作って覚える（同じ鍵を同時に頼んでも1回・`NameBadgeRaster.shared`）。
 ///
-/// **できるまでは透明な同じ大きさの枠だけ**（2026-10-09 確かめ役の指摘: 520〜780px の大きい絵を
-/// 格子の 16〜24 枚ぶん画面の処理で開いて描いていた）。一瞬空いてから出る。
+/// **できるまでは透明な同じ大きさの枠だけ**。一瞬空いてから出る。
 ///
 /// **作り直しの合図は絵の名前と画素の数**（`taskID`）。倍率・文字の大きさ・絵が替われば作り直し、
 /// 前の鍵で作った絵は使わない（`matches`）
@@ -232,7 +230,7 @@ enum MyPageNameLine {
     /// 「丸田、認証済み、Pro 会員、名前の横のバッジ: 都道府県 · 銀」
     static func label(_ profile: UserProfile) -> String {
         var parts = [profile.name]
-        // 名前の横に**出ている**印だけを言う（外した印は言わない・2026-10-10）
+        // 名前の横に**出ている**印だけを言う（外した印は言わない）
         if profile.showsVerifiedMark { parts.append(L("認証済み", "Verified")) }
         if profile.shownProMark != nil { parts.append(L("Pro 会員", "Pro member")) }
         if profile.showsEarlyMark { parts.append(EarlyMemberMarkGeometry.label) }

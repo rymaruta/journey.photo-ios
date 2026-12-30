@@ -5,7 +5,6 @@ import UIKit
 
 /// 自分の写真を直す（題・説明・撮影地・タグ・撮影日・公開）。
 ///
-/// 2026-10-11（板 EditPhoto・owner「おすすめで」）:
 ///  - **保存は右上**（ナビの右・真鍮の字＝投稿画面の「投稿する」と同じ文字の合図）。板には下の保存ボタンが
 ///    無いので、下のボタンは外した（同じ操作を2つ置かない。保存の途中は右上が輪に替わる）
 ///  - 題・説明・撮影地・撮影日は**欄の上に小さな名前**（板の 12pt・白72%・`JPField` と同じ形）。
@@ -15,17 +14,17 @@ import UIKit
 struct EditPhotoView: View {
 
     let photo: Photo
-    /// 「投稿として残す」から開いた（2026-12-21・最高の案 43b）。ストーリーから作ったばかりの非公開の写真を、
+    /// 「投稿として残す」から開いた（最高の案 43b）。ストーリーから作ったばかりの非公開の写真を、
     /// **公開を選んだ状態**で開き、題と右上を投稿の言葉にする（`StoryPhotoLink.editorTitle`）。
     /// 公開するかはこの画面で本人が決める（非公開を選んで保存すれば、そのまま残る）
     let posting: Bool
-    /// 保存できた写真の id を呼び手へ渡す（詳細が、直した写真を全部引き直す・2026-12-21）
+    /// 保存できた写真の id を呼び手へ渡す（詳細が、直した写真を全部引き直す）
     let onSaved: ([String]) -> Void
 
     @EnvironmentObject private var environment: AppEnvironment
     /// 非公開にした・公開に戻した写真を、公開一覧から落とす／戻す（`hideGone`）
     @EnvironmentObject private var hidden: ModerationStore
-    /// 「撮影地の位置を付ける」の持ち主（2026-10-18・差し替えで写真の位置を書くか）
+    /// 「撮影地の位置を付ける」の持ち主（差し替えで写真の位置を書くか）
     @EnvironmentObject private var auth: AuthStore
     @Environment(\.dismiss) private var dismiss
 
@@ -50,7 +49,7 @@ struct EditPhotoView: View {
     @State private var message: String?
     /// 直近の知らせが「できた」か。**成功を赤で出さない**
     @State private var messageIsError = true
-    /// 保存に失敗した知らせ（`alert` で出す）。2026-10-11 判断: 保存は右上なので、フォームの下の
+    /// 保存に失敗した知らせ（`alert` で出す）。保存は右上なので、フォームの下の
     /// 知らせの節に書くと画面に見えず「押しても何も起きない」に見えた。「保存して閉じる」の経路も同じ
     @State private var saveError: String?
     /// 写真そのものの差し替え（Web の `/user/edit` と同じ操作）
@@ -77,18 +76,18 @@ struct EditPhotoView: View {
     /// この画面で差し替えた本体。**続けて色を編集するときはこちらを元にする**
     /// （`photo.src` は開いたときの前の画像のまま）
     @State private var replacedData: Data?
-    /// 「この写真を見て撮影」の元の写真を外す（保存で `inspiredBy: null`・2026-10-14）。付け直しはここでは無い
+    /// 「この写真を見て撮影」の元の写真を外す（保存で `inspiredBy: null`）。付け直しはここでは無い
     @State private var removeInspired = false
     /// 付いている元の写真の小さな絵（開いてから読む。読めなければ印のまま）
     @State private var inspiredThumbURL: URL?
-    /// 付けた曲（付ける・替える・外すは保存で効く・2026-12-21。前は投稿のときにしか付けられなかった）
+    /// 付けた曲（付ける・替える・外すは保存で効く）
     @State private var song: Photo.Song?
     @State private var showSongPicker = false
     /// カテゴリと親しい友達を選ぶ画面。**先へ進まず、上にシートで重ねる**: 同じシートの中で先へ進むと、奥に回ったこの画面の
     /// 確かめ（`unsavedCloseGuard`）が下へ払ったときに出せず、直した欄を失うか、黙って跳ね返るだけになる。
     /// 重ねたシートなら、払ってもそれだけが閉じてこの画面へ戻り、直した欄は残る
     @State private var openSheet: EditPhotoSheet?
-    /// 同じ投稿のほかの写真（2026-12-21・`PostMates`）。まとめて出した投稿だけ読む
+    /// 同じ投稿のほかの写真（`PostMates`）。まとめて出した投稿だけ読む
     @State private var mates: PostMates
     /// 「この投稿の N 枚すべてに反映」。題と説明が全部の写真で同じなら入れて始める（`startsApplyingToPost`）
     @State private var appliesToPost: Bool
@@ -178,7 +177,7 @@ struct EditPhotoView: View {
                     }
                 }
             }
-            // 途中で止まった保存（2026-12-21）。終わった分はそのまま、残りだけを続ける。
+            // 途中で止まった保存。終わった分はそのまま、残りだけを続ける。
             // **直した内容をこの画面で書き換えさせない**（続きが前の分と食い違うため、選べるのは続けるか閉じるかだけ）
             .alert(stopped.map { PostBatch.editStoppedTitle(done: $0.done, total: $0.total) } ?? "",
                    isPresented: $showStopped, presenting: stopped) { stop in
@@ -195,7 +194,7 @@ struct EditPhotoView: View {
         .webScreen()
         .navigationTitle(StoryPhotoLink.editorTitle(posting: posting))
         .navigationBarTitleDisplayMode(.inline)
-        // 🔴 **直した欄を黙って捨てさせない**（バグ探し 2026-10-03）。以前は保存・差し替えの
+        // 🔴 **直した欄を黙って捨てさせない**。以前は保存・差し替えの
         // 最中しか止めず、題や撮影地を直したあと下へ払う・「閉じる」で確かめもなく消えた。
         // 変更がある間は払っても閉じず、「閉じる」で確かめる（ストーリー作成と同じ `unsavedCloseGuard`）。
         // 保存・差し替えの最中は払っても閉じない（`.wait`）
@@ -264,7 +263,7 @@ struct EditPhotoView: View {
         .onDisappear { cancelReading() }
     }
 
-    /// 欄の並び。**順番も形も新規投稿（`UploadView.formScroll`）と同じ**（2026-12-28・板 EditPhoto）:
+    /// 欄の並び。**順番も形も新規投稿（`UploadView.formScroll`）と同じ**（板 EditPhoto）:
     /// 撮影地 → 題 → 説明 → 元の写真 → 曲、公開範囲、カテゴリの札 → タグ。編集だけの物は、写真と知らせを先頭に、
     /// 「まとめて直す」をその下（書き始める前に決める）、撮影日を説明の下に置く。
     /// 前は `Form` の節に分かれ、題が先頭で、カテゴリのチップと公開の入切が別の形で並んでいた
@@ -293,7 +292,7 @@ struct EditPhotoView: View {
     /// 写真のすぐ下の知らせ
     @ViewBuilder
     private var notices: some View {
-        // 「ストーリーから作った写真」（2026-11-11 判断・`StoryPhotoLink`）。黒地なので真鍮。
+        // 「ストーリーから作った写真」（`StoryPhotoLink`）。黒地なので真鍮。
         // 編集の画面は詳細かストーリーの札から来るので、ここは文字だけ（開く口は詳細の行）
         if photo.sourceStoryId != nil {
             Text(StoryPhotoLink.madeFromStory)
@@ -301,8 +300,7 @@ struct EditPhotoView: View {
                 .foregroundStyle(WebTheme.accent)
                 .accessibilityIdentifier("editPhoto.storySource")
         }
-        // 差し替え・色の編集の知らせは**写真のすぐ下**（押した操作の隣）。2026-10-11 判断:
-        // 欄のいちばん下だと、上で押した結果が画面の外に出て見えなかった
+        // 差し替え・色の編集の知らせは**写真のすぐ下**（押した操作の隣）。欄のいちばん下だと、上で押した結果が画面の外に出て見えなかった
         if let message {
             VStack(alignment: .leading, spacing: 0) {
                 Text(message).font(.callout)
@@ -463,8 +461,7 @@ struct EditPhotoView: View {
         }
     }
 
-    /// 「この投稿の N 枚すべてに反映」（2026-12-21）。まとめて出した投稿だけに出す。
-    /// 読んでいる間と読めなかったときも同じ札に出し、下の欄を動かさない
+    /// 「この投稿の N 枚すべてに反映」。まとめて出した投稿だけに出す。読んでいる間と読めなかったときも同じ札に出し、下の欄を動かさない
     @ViewBuilder
     private var postSection: some View {
         if mates != .none {
@@ -617,7 +614,7 @@ struct EditPhotoView: View {
             .padding(.horizontal, 14)
             .frame(maxWidth: .infinity, minHeight: 48)
             .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
-            // 縁は題・説明の欄（`JPField`）と同じ `outline`（部品の縁の 3:1・2026-10-17）
+            // 縁は題・説明の欄（`JPField`）と同じ `outline`（部品の縁の 3:1）
             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(WebTheme.outline, lineWidth: 1))
             Text(L("1990年より前、未来の日付は入れられません", "Dates before 1990 or in the future can't be set"))
                 .font(JPFont.caption)
@@ -803,7 +800,7 @@ struct EditPhotoView: View {
         }.value
         // ピンの無い写真・この画面で撮影地を消した写真に、差し替えた写真の位置を書かない。
         // 索引を読めなかった（nil）ときは、分からないのでピンを残す（`keepsCoordsOnReplace`）
-        // 「撮影地の位置を付ける」（2026-10-18・投稿と同じ人ごとの覚え）。持ち主はログインしている人
+        // 「撮影地の位置を付ける」（投稿と同じ人ごとの覚え）。持ち主はログインしている人
         // （取れなければ写真の人＝自分の写真）。オフなら差し替えた写真の位置を送らない
         let attaches = UploadLocationPreference().attachesLocation(userId: auth.userId ?? photo.userId)
         let spots = await PlaceCoordsRule.lookup(
@@ -1014,8 +1011,7 @@ struct EditPhotoView: View {
         }
         // 本人が公開を切り替えた回だけ（範囲だけを変えて `published` を添えた回は含めない）
         guard let published = job.patch.published else { return }
-        // 旅のトランク（2026-10-17）: 下書きを初めて公開した回は、投稿と同じく届いた画面（または一言）を出す。
-        // 出すのはこの画面が閉じてから（`RootView` が待つ）
+        // 旅のトランク: 下書きを初めて公開した回は、投稿と同じく届いた画面（または一言）を出す。出すのはこの画面が閉じてから（`RootView` が待つ）
         if published {
             let name = job.photo.id == photo.id || job.patch.title != nil
                 ? title.trimmingCharacters(in: .whitespacesAndNewlines) : job.photo.displayTitle

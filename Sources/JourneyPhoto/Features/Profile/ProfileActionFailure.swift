@@ -1,6 +1,6 @@
 import Foundation
 
-/// 人のページで押した操作の失敗（2026-12-23 判断、札 #1055）。押した操作を覚えておき、「もう一度」で**同じ向き**に送り直す
+/// 人のページで押した操作の失敗。押した操作を覚えておき、「もう一度」で**同じ向き**に送り直す
 struct ProfileActionFailure: Equatable {
     enum Action: Equatable {
         /// `true` はフォローする、`false` は外す
@@ -36,7 +36,7 @@ struct ProfileActionFailure: Equatable {
 /// 札の中身に何を出すか（読み込み、失敗、ブロック中、0枚、写真）。画面を建てずに確かめる
 enum UserProfileContent: Equatable {
     case error(String)
-    /// ブロックしている人（2026-12-23 判断、札 #1055）。前は「公開された写真はまだありません」と出ていた
+    /// ブロックしている人。前は「公開された写真はまだありません」と出ていた
     case blocked
     case photosFailed
     case loading

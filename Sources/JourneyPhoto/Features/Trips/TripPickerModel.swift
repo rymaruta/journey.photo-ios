@@ -31,7 +31,7 @@ final class TripPickerModel: ObservableObject {
     @Published private(set) var decisions: [Decision] = [] { didSet { onPickedChange?() } }
     /// 下書きで「このプランから外す」を押した場所（`spotId`）。**「行きたい」からは外さない**
     @Published private(set) var removed: Set<String> = [] { didSet { onPickedChange?() } }
-    /// 選んだ場所（`picked`）が変わりうるとき（作る流れが下書きに映す・2026-11-10 札 #521）
+    /// 選んだ場所（`picked`）が変わりうるとき（作る流れが下書きに映す）
     var onPickedChange: (() -> Void)?
     /// 詳細（写真・季節の文）を一度頼み終えた場所（`spotId`・`applyDetails`）。
     /// 頼み終えても写真が無い札は読み込み中の輪を止める（`TripPicker.cardFace`）
@@ -107,8 +107,7 @@ final class TripPickerModel: ObservableObject {
     ///   - excluding: もう「行きたい」に入っている鍵。**開いた時点の写し**を渡す
     ///     （選んでいる間に入れた鍵で山を作り直さない）
     ///   - seed: 混ぜ方の種（画面は開くたびに新しく作る）
-    ///   - fallbackExcluding: `excluding` で山が空になったときに使い直す鍵（撮影スポットを払う画面・2026-11-11:
-    ///     前に見送った札を除いて空になったら、「行きたい」だけを除いて最初から）。使い直したら `restarted` が立つ
+    ///   - fallbackExcluding: `excluding` で山が空になったときに使い直す鍵（撮影スポットを払う画面、「行きたい」だけを除いて最初から）。使い直したら `restarted` が立つ
     func load(fetch: () async throws -> [OfficialSpot], excluding: Set<String>, seed: UInt64,
               fallbackExcluding: Set<String>? = nil) async {
         guard status != .loaded else { return }

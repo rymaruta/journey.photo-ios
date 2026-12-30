@@ -22,7 +22,7 @@ struct SongRow: View {
                 if let artist = song.artist, !artist.isEmpty {
                     Text(artist).font(.footnote).foregroundStyle(WebTheme.text2).lineLimit(1)
                 }
-                // 曲の頁へのリンク（2026-11-26・審査 5.2.5）
+                // 曲の頁へのリンク（審査 5.2.5）
                 AppleMusicLink(song: song)
             }
             Spacer()
@@ -43,7 +43,7 @@ struct SongRow: View {
         }
         .padding(10)
         .background(WebTheme.surface, in: RoundedRectangle(cornerRadius: 10))
-        // **画面を離れても止めない（2026-09-21 に改めた）。**
+        // **画面を離れても止めない。**
         // 以前はここで止めていたので、曲を鳴らしたまま別の画面へ行けなかった
         // ——Web は移動しても鳴り続け、下のバー（`MiniPlayer`）から止められる。
         // 鳴ったまま戻れなくなる心配は `MiniPlayerBar` が引き受ける

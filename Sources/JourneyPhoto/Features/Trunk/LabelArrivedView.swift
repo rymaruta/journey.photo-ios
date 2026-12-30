@@ -1,28 +1,28 @@
 import SwiftUI
 
-/// 投稿してラベルが届いた（モック LabelArrived.dc.html・全画面・2026-10-17）。
+/// 投稿してラベルが届いた（モック LabelArrived.dc.html・全画面）。
 ///
 /// 投稿が全部上がったあと、投稿の画面と共有の画面が閉じてから `RootView` が出す（`TrunkArrivals`）。
 /// 眉ラベル → 明朝の見出し「京都のラベルが届きました」→ お礼の一行 → 写真とラベル（横に並べ、重ねない。ラベルの後ろに
 /// 真鍮の淡い光）→ 事実の一文 → どんな図柄かの札 → 図柄の候補と「作り直す」→ 進み具合と手持ちの棒 →
 /// 「トランクに貼る」、その下に「あとで貼る（手持ちへ）」と「共有」。
 ///
-/// 2026-12-29 判断（板 LabelArrived）: **ふだんの大きさでは送らずに1画面に入る**。小さい iPhone と大きな文字では上の中身を
+/// **ふだんの大きさでは送らずに1画面に入る**。小さい iPhone と大きな文字では上の中身を
 /// 送れる（アクセシビリティの大きさでは、ボタンも中身の終わりに続けて送る）。写真は切らずに全体を見せる
 ///
-/// **作り直しは届いた画面のまま（札 #706・2026-11-23 owner 承認）**: 全員が1枚につき3回まで。押すたびに候補の列
+/// **作り直しは届いた画面のまま**: 全員が1枚につき3回まで。押すたびに候補の列
 /// （最初の1枚と、作り直した1回目〜3回目の4つの枠）が横に増え、新しい図柄が選ばれた状態になる。候補を押すと
 /// その場でサーバーへ送る（`reroll/choose`）。**選ばずに閉じても、いま大きく見えている図柄で決まる**（決めるボタンを置かない）。
 /// 何もしなければ今までどおり「トランクに貼る」の1回で貼れる。進み具合は2行（「好きなデザインで作れるまで」／点と
 /// 「あと N 回の投稿」）。作れるようになった投稿では、主ボタンが「好きなデザインで作る」（`TrunkCustomView`）、副が「このまま貼る」。
 /// サーバーが対応していない（`custom` の欄が無い）ときは、作り直しも進み具合も出さない。Pro の月3回の作り直しはやめた
 ///
-/// **静かな祝い（2026-11-08・楽しさの案 A・札 #502）**: 投稿した写真が先に現れ、続いてラベルが落ちて貼りつく
+/// **静かな祝い（楽しさの案 A）**: 投稿した写真が先に現れ、続いてラベルが落ちて貼りつく
 /// （軽い触覚が 1 回）。最後に、言えるときだけ事実の一文（「京都、はじめての1枚です」・`ArrivalFact`）。
 /// 節目と箔押しは後ろの真鍮の光を一段強くする。動きを減らす設定では、動かさずに最初から全部を出す。
 /// 数を稼ぐ文・連続日数・順位・共有を促す文は出さない。共有は任意の副ボタン（公開の投稿だけ）
 ///
-/// **1.1.83 の案（2026-11-12 判断）**: 何枚も届いたら主ボタンは「3 枚まとめて貼る」1回（今は 1 枚だけ貼れて、残りは
+/// **1.1.83 の案**: 何枚も届いたら主ボタンは「3 枚まとめて貼る」1回（今は 1 枚だけ貼れて、残りは
 /// 手持ちで1枚2回ずつ＝3 枚で 5 回）。置き場は今のおまかせ（`stickPlan`）で、閉じたあとの知らせの「取り消す」で戻す。
 /// 写真のある画面なので主ボタンは白、副は線 44。どんな図柄かの札は accent-soft。電波が無くて貼れなかったら、
 /// ボタンのすぐ上に「ラベルは手持ちに入っています」と言う
@@ -38,13 +38,13 @@ struct LabelArrivedView: View {
     /// 画面写真の見本（`-JPPreviewTrunkArrived`）ではサーバーを読まず、見本の手持ちを出す
     @StateObject private var model = TrunkViewModel(preview: PreviewSession.opensTrunkArrived ? .sample
                                                              : PreviewSession.trunkSample)
-    /// 好きなデザインで作る画面（#706）
+    /// 好きなデザインで作る画面
     @State private var showCustom = false
     /// 作り直しが届かなかった（ボタンを「もう一度作り直す」にする。断りでなければ「回数は減っていません」と言う）
     @State private var redoFailed = false
     /// 作り直しを頼んでいる最中（次の枠に回る印を出す）
     @State private var rolling = false
-    /// いま見ている1枚の番号（何枚も届いたとき、好きなデザインで1枚貼ったら次の1枚へ進む・#706）
+    /// いま見ている1枚の番号（何枚も届いたとき、好きなデザインで1枚貼ったら次の1枚へ進む）
     @State private var current = 0
     /// 好きなデザインで作って貼った分（閉じたあとの知らせと「取り消す」に入れる）
     @State private var customStuck: [String] = []
@@ -52,12 +52,12 @@ struct LabelArrivedView: View {
     @State private var step: ArrivalSequence.Step = .start
     /// ラベルが貼りついた瞬間に軽い触覚を 1 回鳴らすための数
     @State private var landed = 0
-    /// 硬貨をもらう瞬間（札 #716）: ラベルが貼りついたあと、硬貨が回りながら札に落ちて北で止まる。落ち始めた時刻と、
+    /// 硬貨をもらう瞬間: ラベルが貼りついたあと、硬貨が回りながら札に落ちて北で止まる。落ち始めた時刻と、
     /// 札に入ったか（入るまでは札の硬貨と字を隠す）。札に入った瞬間に軽い触覚（ラベルの触覚とは別の瞬間）
     @State private var coinFallStart: Date?
     @State private var coinRested = true
     @State private var coinLanded = 0
-    /// 同じ投稿で初めて押されたスタンプを出したか（札 #712）。硬貨が札に入ったあと（`ArrivalSequence.stampAt`）
+    /// 同じ投稿で初めて押されたスタンプを出したか。硬貨が札に入ったあと（`ArrivalSequence.stampAt`）
     @State private var stampShown = false
     /// 「旅のスタンプ帳を見る」で開く帳面
     @State private var showStampBook = false
@@ -88,7 +88,7 @@ struct LabelArrivedView: View {
     /// この投稿で好きなデザインで作れるようになった（主ボタンが替わる）
     private var customOffer: Bool {
         guard let progress = model.state?.custom, model.state?.supportsLabelReroll == true else { return false }
-        // 使える回数があれば出す（使わずに次を投稿して進みが 1 以上になっても・確かめ役の指摘 2026-11-23）
+        // 使える回数があれば出す（使わずに次を投稿して進みが 1 以上になっても）
         return progress.canMake && label.custom == nil && model.state?.pocket.contains(where: { $0.id == label.id }) == true
     }
 
@@ -104,7 +104,7 @@ struct LabelArrivedView: View {
         ZStack(alignment: .top) {
             TrunkStyle.stageBackground(centerY: 0.32)
             VStack(spacing: 0) {
-                // 閉じるは左上のシートの「閉じる」（2026-11-13 owner 承認・#187。前は右上の白の字だけ）
+                // 閉じるは左上のシートの「閉じる」
                 HStack {
                     SheetCloseButton(onContent: true)
                         .accessibilityIdentifier("trunk.arrived.close")
@@ -143,7 +143,7 @@ struct LabelArrivedView: View {
         .task { await runSequence() }
         // 一文のための自分の写真の一覧（読めなければ nil＝言わない。見本の入り方では読まない）
         .task { await decideSentence() }
-        // スタンプ（札 #712）: ラベル → 硬貨 → スタンプの順。動きを減らす設定では待たずに出す
+        // スタンプ: ラベル → 硬貨 → スタンプの順。動きを減らす設定では待たずに出す
         .task {
             guard batch.stamp != nil, !stampShown else { return }
             if !reduceMotion {
@@ -167,7 +167,7 @@ struct LabelArrivedView: View {
         }
         // 全画面の上では `RootView` の知らせが隠れるので、ここにも置く（貼れなかったときの知らせ。`NameSideBadgeView` と同じ）
         .overlay(alignment: .top) { ToastOverlay() }
-        // 子の目印（押せるもの）を消さないよう、入れ物の要素にしてから名前を付ける（2026-10-17・run 464）
+        // 子の目印（押せるもの）を消さないよう、入れ物の要素にしてから名前を付ける
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("trunk.arrived")
     }
@@ -222,7 +222,7 @@ struct LabelArrivedView: View {
         .padding(.horizontal, JPSpace.m)
     }
 
-    /// 届いたラベル（後ろに真鍮の淡い光）。何枚も届いたら、残りを後ろにずらして見せる（2枚まで・2026-11-12 判断）
+    /// 届いたラベル（後ろに真鍮の淡い光）。何枚も届いたら、残りを後ろにずらして見せる（2枚まで）
     private func labels(side: Double, height: Double) -> some View {
         let behind = Array(remaining.dropFirst().prefix(2))
         let crowded = !behind.isEmpty && photoURL != nil
@@ -244,7 +244,7 @@ struct LabelArrivedView: View {
         .frame(width: side)
     }
 
-    /// 作り直しの候補とボタン（#706）。好きなデザインで作れる回は主ボタンがそちらなので、作り直した跡（選び直せる候補）が
+    /// 作り直しの候補とボタン。好きなデザインで作れる回は主ボタンがそちらなので、作り直した跡（選び直せる候補）が
     /// あるときだけ出す
     @ViewBuilder
     private var redo: some View {
@@ -337,8 +337,7 @@ struct LabelArrivedView: View {
         }
     }
 
-    /// 同じ投稿で初めて押されたスタンプ（札 #712・2026-11-23 判断）。投稿のあとの画面を1枚に保つため、
-    /// 別の全画面にせず、この画面の硬貨の札の下に出す。帳面は本人だけのもの（共有の道は置かない）
+    /// 同じ投稿で初めて押されたスタンプ。投稿のあとの画面を1枚に保つため、別の全画面にせず、この画面の硬貨の札の下に出す。帳面は本人だけのもの（共有の道は置かない）
     @ViewBuilder
     private var stampMoment: some View {
         if let pressed = batch.stamp, stampShown {
@@ -408,7 +407,7 @@ struct LabelArrivedView: View {
     }
 
     /// どんな図柄か（真鍮の字の札）
-    /// アクセシビリティの大きさでは札を縦に積む（2026-10-21）。既定の大きさは前と同じ横並び（字は少し縮む）——
+    /// アクセシビリティの大きさでは札を縦に積む。既定の大きさは前と同じ横並び（字は少し縮む）——
     /// `ViewThatFits` にすると、既定の大きさでも名前の長い札で縦に回ってしまう
     private var chips: some View {
         Group {
@@ -440,7 +439,7 @@ struct LabelArrivedView: View {
             .frame(minHeight: 32)
             .background(TrunkStyle.chip, in: Capsule())
         }
-        // 一緒に届いた硬貨（公開の投稿1件で1枚・2026-10-17 次の版）。2026-11-23（札 #716）: 羅針盤の硬貨が
+        // 一緒に届いた硬貨（公開の投稿1件で1枚）。羅針盤の硬貨が
         // 回りながら札に落ちて入り、針が揺れて北で止まる（押す回数は 0 回のまま。動きを減らす設定では最初から札にある）
         if batch.coins > 0 {
             TimelineView(.animation(minimumInterval: nil, paused: coinFallStart == nil)) { ctx in
@@ -532,7 +531,7 @@ struct LabelArrivedView: View {
         .padding(.bottom, JPSpace.xs)
     }
 
-    /// 主ボタン（写真のある画面なので白・板 05・2026-11-12 判断）。作れるようになった投稿では「好きなデザインで作る」（#706）
+    /// 主ボタン（写真のある画面なので白・板 05）。作れるようになった投稿では「好きなデザインで作る」
     @ViewBuilder
     private var mainAction: some View {
         if customOffer {
@@ -606,8 +605,8 @@ struct LabelArrivedView: View {
         dismiss()
     }
 
-    /// 好きなデザインで1枚作って貼った（#706）。**残りがあれば閉じずに次の1枚へ**（2枚目から先も作り直し・好きなデザインを
-    /// 使えるように・確かめ役の指摘 2026-11-23）。最後の1枚なら閉じて、貼った全部を知らせる
+    /// 好きなデザインで1枚作って貼った。**残りがあれば閉じずに次の1枚へ**（2枚目から先も作り直し・好きなデザインを
+    /// 使えるように）。最後の1枚なら閉じて、貼った全部を知らせる
     private func finishCustom(_ id: String) {
         customStuck.append(id)
         let next = TrunkArrivalCursor.next(after: current, count: batch.arrivals.count)
@@ -646,7 +645,7 @@ enum TrunkArrivalLayout {
     }
 }
 
-/// 届いた画面の「いま見ている1枚」の進め方（何枚も届いたとき・#706）。次の番号、最後なら nil
+/// 届いた画面の「いま見ている1枚」の進め方（何枚も届いたとき）。次の番号、最後なら nil
 enum TrunkArrivalCursor {
     static func next(after current: Int, count: Int) -> Int? {
         current + 1 < count ? current + 1 : nil

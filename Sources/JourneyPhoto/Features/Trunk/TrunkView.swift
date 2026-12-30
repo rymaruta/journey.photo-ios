@@ -1,10 +1,9 @@
 import SwiftUI
 
-/// 旅のトランク（モック Main.dc.html・2026-10-17 owner 承認）。入口は ≡ のメニューの「旅の楽しみ」（2026-12-11 札 #875 の3 にマイページの荷札から移した）。
+/// 旅のトランク（モック Main.dc.html）。入口は ≡ のメニューの「旅の楽しみ」。
 ///
-/// **2026-12-12 判断（案1「集める棚と飾る棚」・owner が選んだ。デザインの板の頁19）**: 前（札 #711）は状態で替わる
-/// 大きいボタン1つと、状態で並びが入れ替わる4つのカード、その下に手持ち・型・受け取りの行で、押せる所が10か所、
-/// 強さがみな同じだった（owner「どこに何があるかわからん、ただおいただけ」）。上から:
+/// 前は状態で替わる
+/// 大きいボタン1つと、状態で並びが入れ替わる4つのカード、その下に手持ち・型・受け取りの行で、押せる所が10か所、強さがみな同じだった。上から:
 /// 眉ラベル（MY TRUNK 型の名前）→ トランク（押すと回す・右下に「回して見る」）→ 数の行1行（「10枚のラベル ›」で一覧）→
 /// **「集める」の棚**（カプセル・部品箱・手荷物タグ）→ **「飾る」の棚**（ラベルを貼る・ふたを開ける・トランクの型）。
 /// 6つの置き場は状態で変えない。やることがあるカードにだけ真鍮の数と縁（`TrunkHome.badge`）。
@@ -14,7 +13,7 @@ struct TrunkView: View {
     /// 名札に刻む名前（寝台列車・飛行艇の型）
     var ownerName: String?
 
-    /// 文字の大きさの設定（アクセシビリティの大きさでは数え札・カードの字を折り返す・2026-10-21）
+    /// 文字の大きさの設定（アクセシビリティの大きさでは数え札・カードの字を折り返す）
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject private var environment: AppEnvironment
@@ -22,7 +21,7 @@ struct TrunkView: View {
     @ToastSender private var toasts
     @EnvironmentObject private var auth: AuthStore
     @StateObject private var model = TrunkViewModel()
-    /// 投稿の画面を開くためだけに使う。**見張らない**（2026-12-11・トランクを軽くする）: 見張ると、タブの切り替えや
+    /// 投稿の画面を開くためだけに使う。**見張らない**（トランクを軽くする）: 見張ると、タブの切り替えや
     /// 知らせの数が変わるたびに、この画面とトランクの絵まで描き直していた
     private var tabRouter: TabRouter { TabRouter.shared }
     @State private var showSpin = false
@@ -35,7 +34,7 @@ struct TrunkView: View {
     /// 初めて開いたときの揺れ（トランクを左右に少し回す角度）と「回して見る」の光
     @State private var wiggle = 0.0
     @State private var chipGlow = false
-    /// かけらを硬貨に替えた知らせ（2026-11-29 判断（札 #763）・替えた時刻ごとに1回だけ）
+    /// かけらを硬貨に替えた知らせ（替えた時刻ごとに1回だけ）
     @State private var converted: TrunkFragmentsConverted?
 
     var body: some View {
@@ -58,7 +57,7 @@ struct TrunkView: View {
                     Task { await model.load(offline: connectivity.isOffline, saved: savedState) }
                 }
             }
-            // 測る起動（`-JPPreviewTrunkDiag rastercost`・Debug のみ）のときだけ: 回す箱の絵を塗る時間の内訳（2026-11-11・測るだけ）
+            // 測る起動（`-JPPreviewTrunkDiag rastercost`・Debug のみ）のときだけ: 回す箱の絵を塗る時間の内訳（測るだけ）
             .task(id: model.state != nil) {
                 guard let state = model.state else { return }
                 if PreviewSession.trunkDiag.contains("boldcheck") {
@@ -72,7 +71,7 @@ struct TrunkView: View {
                                            parts: state.equipped, wrinkles: TrunkWrinkles(userId: auth.userId).strengths,
                                            tagPicks: state.tagPicks)
             }
-            // 2026-11-11 判断: 回す画面の絵はトランクの画面では先に作らない。先に作ると開くのは速いが、塗るときの作業用の
+            // 回す画面の絵はトランクの画面では先に作らない。先に作ると開くのは速いが、塗るときの作業用の
             // メモリが戻らず、トランクの画面にいる間が +80MB・閉じた後も +30MB だった（run 1014 / 1019・owner の「重い」と逆向き）。
             // 回す画面を開いたときに描き、2 回目は使い回す（`TrunkTextures.kept`）。画面から戻ったら手放す
             // （回す画面などを上に出している間は持っておく）
@@ -90,7 +89,7 @@ struct TrunkView: View {
                 // 買えたかもしれない: Pro かどうか・上限・回数を読み直す
                 Task { await model.refreshAfterPaywall(offline: connectivity.isOffline) }
             }) { PaywallView(origin: .trunk) }
-            // 子の画面を閉じたら、そこでの失敗の一行は持ち帰らない（2026-12-12）
+            // 子の画面を閉じたら、そこでの失敗の一行は持ち帰らない
             .fullScreenCover(isPresented: $showStick, onDismiss: { model.actionError = nil }) {
                 TrunkStickView(model: model, ownerName: ownerName)
             }
@@ -106,20 +105,19 @@ struct TrunkView: View {
             }
             .navigationDestination(item: $route) { tile in destination(tile) }
             .onChange(of: route) { _, now in if now == nil { model.actionError = nil } }
-            // 電波が戻ったら読み直す（圏外で前に読んだトランク・「電波がありません」を出している間だけ。
-            // 2026-11-23 確かめ役の指摘: 「もう一度」を押すまで薄いままだった。見張りは他の画面と同じ `Connectivity`）
+            // 電波が戻ったら読み直す（圏外で前に読んだトランク・「電波がありません」を出している間だけ。見張りは他の画面と同じ `Connectivity`）
             .onChange(of: connectivity.isOffline) { _, offline in
                 guard TrunkHome.reloadsWhenBack(offline: offline, showingSaved: model.showingSaved,
                                                 phaseOffline: model.phase == .offline) else { return }
                 Task { await model.load(offline: connectivity.isOffline, saved: savedState) }
             }
-            // タグに載せていたラベルをはがして、その枠がおまかせに戻った（一度だけ知らせる・2026-11-08）
+            // タグに載せていたラベルをはがして、その枠がおまかせに戻った（一度だけ知らせる）
             .onChange(of: model.tagPickReset) { _, reset in
                 guard reset else { return }
                 model.tagPickReset = false
                 toasts.show(TrunkTagText.pickResetNotice, kind: .info)
             }
-            // 知らせは `RootView` の全体の知らせで出る（押して進む画面なので重ねない・2026-10-17 の読み直し）
+            // 知らせは `RootView` の全体の知らせで出る（押して進む画面なので重ねない）
     }
 
     /// かけらを硬貨に替えた知らせを出すか見る（読めたトランクに替えた印があり、この人でまだ出していない）
@@ -130,7 +128,7 @@ struct TrunkView: View {
     }
 
     /// 前に読んだその人のトランク（入口の数のために `TrunkEntryStore` がこの起動の間だけメモリに持つ写し・端末には書かない）。
-    /// 圏外で読めないときだけ使う（2026-11-23 判断・札 #711: 写しがあるかをコードで確かめた——ディスクの控えは無く、
+    /// 圏外で読めないときだけ使う（札 #711: 写しがあるかをコードで確かめた——ディスクの控えは無く、
     /// メモリの写しはメニューの入口・見出しの ≡ が一度読んだ起動の間だけある）
     private var savedState: TrunkState? {
         auth.userId.flatMap { TrunkEntryStore.shared.state(for: $0) }
@@ -145,7 +143,7 @@ struct TrunkView: View {
             ErrorBanner(title: L("トランクを開けませんでした", "Couldn\u{2019}t open your trunk"), message: message,
                         retry: { Task { await model.load(offline: connectivity.isOffline, saved: savedState) } })
                 .frame(maxHeight: .infinity)
-                // 子の目印（押せるもの）を消さないよう、入れ物の要素にしてから名前を付ける（2026-10-17・run 464）
+                // 子の目印（押せるもの）を消さないよう、入れ物の要素にしてから名前を付ける
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("trunk.failed")
         case .offline:
@@ -155,7 +153,7 @@ struct TrunkView: View {
                                    "Open this again where you have a signal to load your trunk."),
                         retry: { Task { await model.load(offline: connectivity.isOffline, saved: savedState) } })
                 .frame(maxHeight: .infinity)
-                // 子の目印（押せるもの）を消さないよう、入れ物の要素にしてから名前を付ける（2026-10-17・run 464）
+                // 子の目印（押せるもの）を消さないよう、入れ物の要素にしてから名前を付ける
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("trunk.offline")
         case .loaded:
@@ -170,7 +168,7 @@ struct TrunkView: View {
                 RoundedRectangle(cornerRadius: 4).fill(WebTheme.surface4)
                     .frame(width: 120, height: 12)
                     .padding(.top, 6)
-                // 読めた後の `trunkStage` と同じ大きさと余白（前は 300 幅で、読めると棚が 85pt ほど下へ跳ねた・2026-12-12）
+                // 読めた後の `trunkStage` と同じ大きさと余白
                 TrunkFigureFit(model: .leather, posts: 0, maxWidth: 360)
                     .opacity(0.22)
                     .padding(.horizontal, 15)
@@ -203,7 +201,7 @@ struct TrunkView: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(L("読み込み中", "Loading"))
         }
-        // 子の目印（押せるもの）を消さないよう、入れ物の要素にしてから名前を付ける（2026-10-17・run 464）
+        // 子の目印（押せるもの）を消さないよう、入れ物の要素にしてから名前を付ける
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("trunk.loading")
     }
@@ -244,7 +242,7 @@ struct TrunkView: View {
                 Color.clear.frame(height: 32)
             }
         }
-        // 子の目印（押せるもの）を消さないよう、入れ物の要素にしてから名前を付ける（2026-10-17・run 464）
+        // 子の目印（押せるもの）を消さないよう、入れ物の要素にしてから名前を付ける
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("trunk.screen")
     }
@@ -292,7 +290,7 @@ struct TrunkView: View {
     }
 
     /// トランク（モック: 378×318 の押せる枠・少し傾けて置く・足元に真鍮の淡い光）と、右下の「回して見る」。
-    /// 「押すと手に取って回せます」の文はやめ、押せることをボタンの形で見せる（2026-11-23・札 #711）
+    /// 「押すと手に取って回せます」の文はやめ、押せることをボタンの形で見せる
     private func trunkStage(_ state: TrunkState) -> some View {
         VStack(spacing: 0) {
             Button { showSpin = true } label: {
@@ -321,7 +319,7 @@ struct TrunkView: View {
                 .frame(width: 320, height: 18)
                 .padding(.top, -4)
                 .accessibilityHidden(true)
-            // 背面にもラベルがあるときだけ、ひとこと添える（正面の絵からは見えないため・2026-12-11 板の頁17）
+            // 背面にもラベルがあるときだけ、ひとこと添える（正面の絵からは見えないため）
             let back = state.supportsSides ? TrunkPlacement.layout(state.stuck, stage: 0, side: .back).count : 0
             if back > 0 {
                 Text(TrunkText.backLabelsNote(back))
@@ -394,7 +392,7 @@ struct TrunkView: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("trunk.allLabels")
-        // 0の国と地域、分からない年（「—年から」）は並べない（2026-12-12 判断）
+        // 0の国と地域、分からない年（「—年から」）は並べない
         let countries = TrunkHome.summaryShowsCountries(s)
             ? summaryItem(String(s.countries), TrunkHome.countriesCaption(s.countries)) : nil
         let since = s.sinceYear.map { summaryItem(String($0), TrunkHome.sinceCaption) }
@@ -448,7 +446,7 @@ struct TrunkView: View {
         }
         .padding(.horizontal, 24)
         .padding(.top, 12)
-        // 子の目印（押せるもの）を消さないよう、入れ物の要素にしてから名前を付ける（2026-10-17・run 464）
+        // 子の目印（押せるもの）を消さないよう、入れ物の要素にしてから名前を付ける
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("trunk.empty")
     }
@@ -459,7 +457,7 @@ struct TrunkView: View {
     private static let tileHeight: CGFloat = 112
     private static let tileRadius: CGFloat = 16
     private static let tileSpacing: CGFloat = 8
-    /// 押せない間の薄さ（圏外で前のトランクを出している間。カードと「写真を投稿」で同じにする・2026-12-12 判断）
+    /// 押せない間の薄さ（圏外で前のトランクを出している間。カードと「写真を投稿」で同じにする）
     static let dimmed: Double = 0.4
 
     /// 棚（明朝の見出しと、右へ消える真鍮の線。下に3枚のカード）。手荷物タグに対応していないサーバーでは
@@ -478,7 +476,7 @@ struct TrunkView: View {
             }
             HStack(alignment: .top, spacing: Self.tileSpacing) {
                 ForEach(TrunkHome.tiles(shelf, showsTags: state.supportsTagPicks), id: \.self) { tile in
-                    // 押した手ざわりは札ごと少し沈む形（四角い地の色は丸い札の外にはみ出すので使わない・2026-12-12 判断）
+                    // 押した手ざわりは札ごと少し沈む形（四角い地の色は丸い札の外にはみ出すので使わない）
                     Button { open(tile) } label: { tileFace(tile, state: state).viewTypeBoundary() }
                         .buttonStyle(TrunkPressStyle())
                         .disabled(disabled)
@@ -501,8 +499,7 @@ struct TrunkView: View {
             TrunkShelfIcon(tile: tile)
             Spacer(minLength: 0)
             VStack(alignment: .leading, spacing: 2) {
-                // 6字の名前（「ラベルを貼る」）も 375pt 幅の iPhone で縮まずに入る 13（2026-12-12 判断: 15 では札ごとに
-                // 縮み方が割れた）
+                // 6字の名前（「ラベルを貼る」）も 375pt 幅の iPhone で縮まずに入る 13
                 Text(TrunkHome.tileTitle(tile))
                     .font(JPFont.footnote.weight(.semibold))
                     .foregroundStyle(WebTheme.text)
@@ -510,7 +507,7 @@ struct TrunkView: View {
                     .font(JPFont.meta)
                     .foregroundStyle(TrunkStyle.muted)
             }
-            // アクセシビリティの大きさでは折り返す（1行では字が切れる・2026-10-21 Mac run 628 と同じ）
+            // アクセシビリティの大きさでは折り返す（1行では字が切れる）
             .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
             .minimumScaleFactor(0.75)
         }
@@ -519,7 +516,7 @@ struct TrunkView: View {
         .padding(.top, 10)
         .padding(.bottom, 12)
         .frame(maxWidth: .infinity, minHeight: Self.tileHeight, alignment: .leading)
-        // やることがある札は縁を真鍮に替える（白の縁に重ねると2本に見える・2026-12-12 判断）
+        // やることがある札は縁を真鍮に替える（白の縁に重ねると2本に見える）
         .trunkCard(radius: Self.tileRadius, border: badge != nil ? WebTheme.accent.opacity(0.55) : WebTheme.hairline)
         .overlay(alignment: .topTrailing) {
             if let badge {
@@ -544,7 +541,7 @@ struct TrunkView: View {
         case .tags:
             TrunkTagsView(model: model, onStick: { showStick = true })
         case .open:
-            // ふたを開ける（2026-10-18 次の版・板 TrunkOpen）: 中にメダル・会員証・乗車券
+            // ふたを開ける（板 TrunkOpen）: 中にメダル・会員証・乗車券
             if let state = model.state {
                 TrunkOpenView(model: state.effectiveModel, posts: state.posts ?? 0, stuck: state.stuck,
                               ownerName: ownerName, parts: state.equipped,

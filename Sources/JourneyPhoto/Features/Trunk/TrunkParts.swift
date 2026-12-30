@@ -1,9 +1,9 @@
 import SwiftUI
 
-/// 旅のトランクの画面の値（モック Main・Pocket・Reroll・Models・LabelArrived の CSS の値・2026-10-17）。
+/// 旅のトランクの画面の値（モック Main・Pocket・Reroll・Models・LabelArrived の CSS の値）。
 ///
-/// **v2 にそろえた（2026-11-12 判断・1.1.83 の案「トランクと旅の画面のデザイン」00 共通の直し）**: トランクの頁だけ
-/// v1 の値（札 #121212・線と副ボタン #1A1A1A・届いた画面の札 #201B11）が残り、ほかの頁と並べると札が浮いて見えた。
+/// **v2 にそろえた（1.1.83 の案「トランクと旅の画面のデザイン」00 共通の直し）**: トランクの頁だけ
+/// v1 の値（線と副ボタン #1A1A1A・届いた画面の札 #201B11）が残り、ほかの頁と並べると札が浮いて見えた。
 /// 札は surface-1（`WebTheme.card`・#0E0E0F）に白 8% の縁（`trunkCard`）、区切り線と棒の溝は hairline（白 8%）、
 /// 届いた画面の札は accent-soft（#1C170E・真鍮の字 7.77）。
 /// 真鍮は**黒い地の上だけ**（眉ラベル・選んでいる縁・チェック・PRO の札・リンク）。写真の上には置かない。
@@ -43,7 +43,7 @@ enum TrunkStyle {
 
     /// ラベルの後ろの真鍮の淡い光（`radial-gradient(closest-side, rgba(201,166,107,0.22), …0.05 60%, transparent)`）
     ///
-    /// `strong` は節目と箔押しのとき（2026-11-08・案 A）。中心 0.22 → 0.34、すそ 0.05 → 0.09 の一段だけ強くする
+    /// `strong` は節目と箔押しのとき（案 A）。中心 0.22 → 0.34、すそ 0.05 → 0.09 の一段だけ強くする
     static func glow(width: Double, height: Double, strong: Bool = false) -> some View {
         EllipticalGradient(stops: [Gradient.Stop(color: WebTheme.accent.opacity(strong ? glowStrongCenter : 0.22), location: 0),
                                    Gradient.Stop(color: WebTheme.accent.opacity(strong ? glowStrongEdge : 0.05), location: 0.6),
@@ -76,7 +76,7 @@ struct TrunkPocketBar: View {
     }
 }
 
-/// トランクの頁のボタン。**v2 の板の2つの高さだけ**（2026-11-12 判断・案の 00 共通の直し）:
+/// トランクの頁のボタン。**v2 の板の2つの高さだけ**（案の 00 共通の直し）:
 /// 主ボタンは 50 の丸（写真の無い画面は真鍮の塗り＋墨、写真のある画面は白 94%＋墨・`JPPillStyle.main(onPhoto:)`）、
 /// 副ボタンは 44 の丸で白 14% の線。前は自前の形（高さ 52・角 14・副は #1A1A1A の塗り・48）だった。
 /// 面は `jpCapsuleFace`（丸いボタンの値はそこ1つを通る）
@@ -89,7 +89,7 @@ struct TrunkButtonFace: View {
     var fullWidth = true
 
     @Environment(\.dynamicTypeSize) private var typeSize
-    /// 押せない間（`.disabled`）は薄くする。`.buttonStyle(.plain)` に色を決めた面だと、押せなくても見た目が変わらなかった（2026-12-12）
+    /// 押せない間（`.disabled`）は薄くする。`.buttonStyle(.plain)` に色を決めた面だと、押せなくても見た目が変わらなかった
     @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
@@ -111,7 +111,7 @@ struct TrunkButtonFace: View {
                            fullWidth: fullWidth, minHeight: Self.height(kind),
                            textInset: fullWidth ? nil : (kind == .danger ? 10 : 14))
             .opacity(isEnabled ? 1 : 0.4)
-            // 当たり: 44（下の高さのシートは 46・`webTappable`・札 #768）。見た目は板の 50・44 のまま
+            // 当たり: 44（下の高さのシートは 46・`webTappable`）。見た目は板の 50・44 のまま
             .webTappable(width: false)
     }
 }
@@ -126,8 +126,8 @@ extension TrunkButtonFace {
         case secondary
         /// 主ボタンの横や下に、同じ高さ（50）で並べる副ボタン
         case secondaryTall
-        /// 消す入口（手持ちのラベルの「削除」）。赤い字だけ。2026-12-29 判断（板 TrunkPocket）: 「貼る」と並べると
-        /// 赤の塗り（2026-11-21・札 #679）は主ボタンと同じ強さに見えた。消す前に必ず確かめるので、入口は控えめにする
+        /// 消す入口（手持ちのラベルの「削除」）。赤い字だけ。「貼る」と並べると
+        /// 赤の塗りは主ボタンと同じ強さに見えた。消す前に必ず確かめるので、入口は控えめにする
         case danger
     }
 
@@ -150,7 +150,7 @@ extension TrunkButtonFace {
 }
 
 extension View {
-    /// トランクの札（v2 の surface-1 に白 8% の縁・2026-11-12 判断）。前は #121212 の塗りだけで縁が無かった
+    /// トランクの札（v2 の surface-1 に白 8% の縁）。前は #121212 の塗りだけで縁が無かった
     func trunkCard(radius: CGFloat = 14, border: Color = WebTheme.hairline) -> some View {
         self
             .background(TrunkStyle.cell, in: RoundedRectangle(cornerRadius: radius))

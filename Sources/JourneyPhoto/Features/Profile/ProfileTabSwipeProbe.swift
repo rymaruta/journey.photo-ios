@@ -3,11 +3,11 @@ import SwiftUI
 /// **UI テストの事実取りだけ**: 札の行・中身の横の払いを「どの指の操作が受けたか」を記録し、見えない要素
 /// `mypage.tabs.probe` の値に出す（`-JPPreviewTabSwipeProbe YES`・Debug のみ・`PreviewSession.tabSwipeProbe`）。
 ///
-/// 2026-11-13（#187 案 B の確かめ役の指摘・Mac run 1227）: とても大きい字（AX3）で札の行が横に送る並びに替わると、
+/// とても大きい字（AX3）で札の行が横に送る並びに替わると、
 /// 流れている元の札の行の上を右へ払っても札が替わらなかった（`testPinsMyPageTabsAtLargeTextAX3` の after-right）。
 /// 受けたのが UIKit のパン（`ProfileSwipePanHost`）か、留まった札の SwiftUI の払い（`ProfileTabOverlaySwipe`）か、
 /// 横に送る `ScrollView` か、どれも受けなかったのかを、**推定でなく記録で**分ける。Release では何も記録しない
-@MainActor  // 画面の刻み・画面の操作からだけ触る（2026-11-25 Swift 6）
+@MainActor  // 画面の刻み・画面の操作からだけ触る
 final class ProfileTabSwipeLog: ObservableObject {
 
     static let shared = ProfileTabSwipeLog()

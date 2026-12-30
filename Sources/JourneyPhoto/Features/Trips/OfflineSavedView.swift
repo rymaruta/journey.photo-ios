@@ -1,19 +1,18 @@
 import SwiftUI
 
-/// 圏外で開ける旅（板 72e・2026-10-09）。入口は設定の「旅と写真」の最後の行（`OfflineSavedSettingsRow`）と ≡ メニュー。
+/// 圏外で開ける旅（板 72e）。入口は設定の「旅と写真」の最後の行（`OfflineSavedSettingsRow`）と ≡ メニュー。
 ///
-/// 2026-12-10 判断（設定の案 A）: 大見出しはほかの設定の下の画面と同じ明朝 30（`SettingsLayout.titleSize`。前は 26）。
+/// 大見出しはほかの設定の下の画面と同じ明朝 30（`SettingsLayout.titleSize`）。
 /// 呼び名は「圏外で開ける旅」1つ（`OfflineTripText.featureName`）。下の説明は 13 の text-2 の2文に縮めた
 ///
-/// **Pro が切れても見られる・消せる**（新しく保存・保存し直すだけ Pro・owner 2026-10-09）。
-/// **帰ってきた旅を自動では消さない**——消すのはここか、旅行プランの札から
+/// **Pro が切れても見られる・消せる**（新しく保存・保存し直すだけ Pro）。**帰ってきた旅を自動では消さない**——消すのはここか、旅行プランの札から
 struct OfflineSavedView: View {
 
     @EnvironmentObject private var offline: OfflineTripStore
     @State private var removing: OfflineTripManifest?
     @State private var removingAll = false
     @State private var freeSpace: Int64?
-    /// 0件の一手「旅行プランを開く」（保存は旅行プランの画面から・2026-10-17）
+    /// 0件の一手「旅行プランを開く」（保存は旅行プランの画面から）
     @State private var showPlans = false
 
     var body: some View {
@@ -111,7 +110,7 @@ struct OfflineSavedView: View {
     /// iPhone の空き（設定アプリの「iPhone ストレージ」に近い数え方）。読めなければ nil（出さない）
     ///
     /// **理由の申告が要る API**（ディスクの空き）。`PrivacyInfo.xcprivacy` に 85F4.1（本人に見せるだけ・外へ送らない）
-    /// で申告してある。書く前の確かめや送信に使うなら理由を足すこと（2026-10-16）
+    /// で申告してある。書く前の確かめや送信に使うなら理由を足すこと
     private static func freeSpace() -> Int64? {
         #if os(Linux)
         return nil
@@ -198,8 +197,7 @@ struct OfflineSavedSettingsRow: View {
         if isPro || offline.hasLocalData {
             JPCardDivider()
             NavigationLink { OfflineSavedView() } label: {
-                // 板 v2（Settings）: 行の絵を外し、件数と容量は右の値（等幅）に。
-                // 2026-12-10（設定の案 A）: 「旅と写真」の最後に置き、Pro の機能なので題の横に PRO の札
+                // 板 v2（Settings）: 行の絵を外し、件数と容量は右の値（等幅）に。「旅と写真」の最後に置き、Pro の機能なので題の横に PRO の札
                 JPRowLabel(title: OfflineTripText.featureName,
                            value: OfflineTripText.settingsDetail(count: offline.saved.count, bytes: offline.totalBytes),
                            pro: true)

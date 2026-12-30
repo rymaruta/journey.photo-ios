@@ -1,14 +1,13 @@
 import SwiftUI
 
-/// **節の見出し**（v2 の板 Search・Main・Notifications の空の状態・2026-10-14）。
+/// **節の見出し**（v2 の板 Search・Main・Notifications の空の状態）。
 ///
 /// 板の型は1つ: 眉（真鍮の字＋右へ消える線・`JPEyebrowLine`）と右の「すべて ›」の行 → 明朝 22 の題。
-/// 探す・ホームの段がそれぞれ見出しを書いていて（12pt の灰の字・`subheadline` の白・明朝 18）、
-/// 同じ「段の見出し」が画面ごとに3通りあった。ここに寄せる（2026-10-14 判断）。
+/// 探す・ホームの段がそれぞれ見出しを書いていて（12pt の灰の字・`subheadline` の白・明朝 18）、同じ「段の見出し」が画面ごとに3通りあった。ここに寄せる。
 ///
 /// **黒地の上だけ**（眉の真鍮は写真の上では読めない・CLAUDE.md）
 ///
-/// **節の見出しはこれ1つ**（2026-10-14 判断）。撮影スポットの `SpotDetailParts.sectionHeader`（眉と題の間 12）・
+/// **節の見出しはこれ1つ**。撮影スポットの `SpotDetailParts.sectionHeader`（眉と題の間 12）・
 /// 旅の一冊の日の見出し（間 4）・ここ（間 8）と、同じ形が3つあり間もずれていた。間は板 Components 05 の
 /// 節の見出し（`gap: 6px`）にそろえて `JPSectionHeadingLayout.eyebrowGap` に置く。
 /// 札の上の小さい灰の見出し（`JPSectionTitle`・12pt）は形が違う部品なので寄せない
@@ -36,7 +35,7 @@ struct JPSectionHeading<Trailing: View>: View {
     @Environment(\.jpHeadingFocus) private var headingFocus
 
     var body: some View {
-        // **#417 ②（2026-10-30 owner 採用）: 右の「すべて見る ›」は眉と同じ行・中央揃え。**
+        // **#417 ②: 右の「すべて見る ›」は眉と同じ行・中央揃え。**
         // 以前は眉と題の組の右下（`.bottom` 揃え）に置いていたので、題のある段では「すべて見る ›」が
         // 題の行に落ち、眉の線より 15pt 上に浮いて見えた（Compare の板②）。眉の無い段は題の行の右
         VStack(alignment: .leading, spacing: JPSectionHeadingLayout.eyebrowGap) {
@@ -86,10 +85,10 @@ extension JPSectionHeading where Trailing == EmptyView {
 /// 節の見出しの寸法（型が総称なので値はここに置く）
 enum JPSectionHeadingLayout {
     /// 眉と題の間（板 Components 05 の節の見出し `gap: 6px`）。**`JPSpace` の 4 の律動の外**——
-    /// 眉（11pt）と明朝 22 の組を板が 6 で詰めているので、板の値をそのまま持つ（2026-10-14 判断）
+    /// 眉（11pt）と明朝 22 の組を板が 6 で詰めているので、板の値をそのまま持つ
     nonisolated static let eyebrowGap: CGFloat = 6
     /// 右の「すべて見る ›」（当たり 44）を眉の行に置くとき、上下へはみ出させる量（片側）。
-    /// 44 − 16（眉の行の背の見込み）を半分ずつ。当たりは 44 のまま、行は眉の背で組む（#417 ②・2026-10-30 判断）
+    /// 44 − 16（眉の行の背の見込み）を半分ずつ。当たりは 44 のまま、行は眉の背で組む（#417 ②）
     nonisolated static let trailingBleed: CGFloat = (WebTheme.minTapTarget - 16) / 2
 }
 
@@ -120,8 +119,7 @@ struct MoreLink: View {
     }
 }
 
-/// 節の見出しの題へ読み上げの焦点を移す口（2026-12-04・探すの段へ飛ぶチップ）。
-/// 飛ぶ先の段にだけ渡し、ほかの段は nil（焦点を当てない）
+/// 節の見出しの題へ読み上げの焦点を移す口（探すの段へ飛ぶチップ）。飛ぶ先の段にだけ渡し、ほかの段は nil（焦点を当てない）
 struct JPHeadingFocusKey: EnvironmentKey {
     static var defaultValue: AccessibilityFocusState<Bool>.Binding? { nil }
 }

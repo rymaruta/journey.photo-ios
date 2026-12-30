@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// AI で作っている旅行プラン（札 #621・owner 2026-11-15「作ってる間に待たせるの良くないな」）。
+/// AI で作っている旅行プラン（owner 2026-11-15「作ってる間に待たせるの良くないな」）。
 ///
 /// - 押したらすぐ日程の画面（`TripAIBuildingView`）を開き、1日目から順にできた日を埋める
 /// - **画面を離れても作り続ける**（この入れ物はアプリが動いている間ずっとある）。できたら「旅行プラン」に保存し、
@@ -184,7 +184,7 @@ final class TripAIJobs: ObservableObject {
         let offline = backend.offline() || TripAIFixture.mode == "offline"
         // 電波が無く端末の AI も使えないときは、日程を保存できないので作らない（行き止まりにせず、やり直しを1回で）
         if offline && !job.runner.onDevice { return fail(job, .offline) }
-        // 組めたあとの保存だけが失敗した回は、同じ日程の保存からやり直す（組み直すと日程が変わり、AI の回数も減る・2026-12-30）
+        // 組めたあとの保存だけが失敗した回は、同じ日程の保存からやり直す（組み直すと日程が変わり、AI の回数も減る）
         let built: TripAIResult?
         if let kept = job.result { built = kept } else { built = await backend.build(job.runner, job.ask, offline) }
         guard let result = built else {
@@ -310,8 +310,7 @@ struct TripAISaved: Equatable {
     let certain: Bool
 }
 
-/// 作る前の一覧と作ったあとの一覧から、作ったプランを選ぶ（確かめ役の指摘 2026-11-15）。
-/// 増えた中に同じ題が1つだけなら確か。同じ題が2つ以上（別の作業が同じ題で作った）か、同じ題が無いときは
+/// 作る前の一覧と作ったあとの一覧から、作ったプランを選ぶ。増えた中に同じ題が1つだけなら確か。同じ題が2つ以上（別の作業が同じ題で作った）か、同じ題が無いときは
 /// いちばん新しいものを採るが、確かとは言わない（「やめる」で消さない）
 enum TripAICreated {
     static func pick(in list: [TripPlan], before: Set<String>, title: String) -> TripAISaved? {

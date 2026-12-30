@@ -2,7 +2,7 @@ import Foundation
 import PhotosUI
 import SwiftUI
 
-/// 写真選びで選んだ1枚を読む共通の口（1.6.29・2026-12-27）。
+/// 写真選びで選んだ1枚を読む共通の口（1.6.29）。
 ///
 /// iCloud にしか無い写真は選んだあとに落としてくるので、弱い電波では長くかかり、返らないこともある。
 /// 上限なしで待つと、閉じさせない印（差し替え・カバー）が解けず画面に閉じ込める。待つのは60秒まで
@@ -43,7 +43,7 @@ enum PickedPhoto {
     /// 整えてから送る。**取り消せないのは、実際に送っている間（`setSending(true)`）だけ。**
     ///
     /// 整えている間に閉じた・人が替わった（`wanted` が false）ら送らずに nil。閉じる動きの途中で読み終えると、
-    /// 画面はもう閉じるのに、やめたはずの写真が公開中の写真に送られていた（2026-12-27）
+    /// 画面はもう閉じるのに、やめたはずの写真が公開中の写真に送られていた
     @MainActor
     static func send<Ready, Answer>(wanted: () -> Bool, setSending: (Bool) -> Void, prepare: () async throws -> Ready,
                                     send: (Ready) async throws -> Answer) async throws -> Answer? {

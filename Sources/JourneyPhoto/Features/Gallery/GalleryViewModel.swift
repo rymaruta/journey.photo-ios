@@ -17,8 +17,7 @@ final class GalleryViewModel: ObservableObject {
     @Published var category: String?
     /// 並び替え。**Web の `FilterBar` と同じ3つ**（新しい順／古い順／人気順）。
     ///
-    /// 2026-11-13（札 #595・ホームを1本の並びに）: `state` に出すのは**新着の並び**（新しい順）。
-    /// ホームの1本の並びは、これと「選ばれた写真→いいね順」（`recommendedPhotos`）と
+    /// `state` に出すのは**新着の並び**（新しい順）。ホームの1本の並びは、これと「選ばれた写真→いいね順」（`recommendedPhotos`）と
     /// フォロー中の新しい写真（`followingFresh`）を、画面の側で `HomeFeed.arrange` が混ぜて作る
     @Published var sort: GallerySort = .new
     /// 選んでいるタグ。**複数選べて、全部を持つ写真だけが残る**
@@ -97,13 +96,13 @@ final class GalleryViewModel: ObservableObject {
 
     /// - Parameter force: 控えを無視して取り直す（引き下げ更新）。**ページは1ページ目から読み直す**
     ///
-    /// **`photos.json`（全件）と `/feed` の1ページ目を同時に読む**（2026-10-03）。
+    /// **`photos.json`（全件）と `/feed` の1ページ目を同時に読む**。
     /// 全件は、選ばれた写真→いいね順・フォロー中の新しい写真・今週のお題のために今までどおり読む。
     /// **1本の並びは全件が要るので、1ページ目だけが先に着いても全件の答えが出るまで書かない**
     /// （`snapshotWritten`・先に新着だけを出すと、全件が着いたときに上が入れ替わる）。
     /// `/feed` が使えない（道が無い 404・500・圏外・壊れた答え）回は全件の並びに戻る
     func load(force: Bool = false) async {
-        // ホームの読み込みの区間（`PerfSignpost`・2026-10-31 札 #429。動きは変えない）
+        // ホームの読み込みの区間（`PerfSignpost`。動きは変えない）
         let signpost = PerfSignpost.begin(.homeLoad)
         defer { PerfSignpost.end(signpost) }
         // 再読み込みのときに画面を空にしない（読み込み中の白画面を挟まない）
@@ -118,14 +117,13 @@ final class GalleryViewModel: ObservableObject {
         if force { runningForced.insert(mine) }
         defer { runningForced.remove(mine) }
         loadedEpoch = await gallery.restrictedEpoch
-        // **1ページ目から読むのは、引き下げ（force）と、まだ試していない回だけ**（2026-11-13 #595 の確かめ役）。
+        // **1ページ目から読むのは、引き下げ（force）と、まだ試していない回だけ**。
         // 1本の並びはいつも新着を4つめごとに混ぜるので、強制でない読み直し（限定公開の期限切れ・口の入れ替え
         // `restrictedChanges`・ブロックの後 `reloadHidden`・詳細から戻った）で1ページ目を読み直すと、混ぜる新着が
         // 入れ替わって見ている並びがずれる。前は「新着」を選んでいる間だけ、60秒過ぎたら読み直していた
         // が、その決まりは外した。強制でない回は、読んだページを持ったまま仕上げだけ掛け直す
         let readsFirstPage = feedPages != nil && (force || pageSource == .untried)
-        // 2026-11-13 判断（#595）: 「新着をページで出している間は全件を取り直さない」近道（#448）は外した。
-        // 前は「新着」の札を選んでいる間だけ効いていたが、1本の並びはいつもページを持つので、近道が残ると
+        // 「新着をページで出している間は全件を取り直さない」近道は外した。前は「新着」の札を選んでいる間だけ効いていたが、1本の並びはいつもページを持つので、近道が残ると
         // 引き下げ・ブロックの後の読み直しでも全件（選ばれた写真→いいね順・フォロー中の人の新しい写真の元）が古いまま残る。
         // 前の既定（「おすすめ」）と同じく、読み直しのたびに全件も読む
         if readsFirstPage {
@@ -159,7 +157,7 @@ final class GalleryViewModel: ObservableObject {
         switch result {
         case .success(let photos):
             allPhotosKnown = true
-            // UI テストだけ: 新しい投稿・はじめての投稿・今週のお題の参加の見本（札 #537・Release では何もしない）
+            // UI テストだけ: 新しい投稿・はじめての投稿・今週のお題の参加の見本（Release では何もしない）
             if PreviewSession.snsLoopSample {
                 all = sorted(PreviewSNSLoopSample.stamp(photos))
                 pagedPhotos = PreviewSNSLoopSample.restamp(pagedPhotos)
@@ -190,7 +188,7 @@ final class GalleryViewModel: ObservableObject {
     ///
     /// - 読んでいる間に人が替わった回は書かない（前の人の限定公開を持ち込む）
     /// - 取り消されて出している一覧を残す回（`keepsShownFeed`）は書かない
-    /// - 🔴 **書き終えた回より新しい回だけ書く**（バグ探し 2026-10-03）。ホームの読み込みは画面の
+    /// - 🔴 **書き終えた回より新しい回だけ書く**。ホームの読み込みは画面の
     ///   `.task`・引き下げ・限定公開の口の入れ替え（`restrictedChanges`）・ブロックから重なって
     ///   走り、先に始めた回が後から着くと、後の回の新しい一覧（入れ替わった口の限定公開・
     ///   引き下げで取り直した数）を古い一覧で戻していた。
@@ -200,7 +198,7 @@ final class GalleryViewModel: ObservableObject {
     ///   60秒の控えから即座に返るので、番号は新しくても中身は引き下げより古い。書くと、あとから
     ///   着いた引き下げの新しい答えが「古い番号」として捨てられていた。引き下げが着けばそれを書く
     ///
-    /// 2026-10-03 判断: 後の回が**失敗**して帯を書いたあとに先の回が取れても、先の回は書かない
+    /// 後の回が**失敗**して帯を書いたあとに先の回が取れても、先の回は書かない
     /// （帯の「もう一度試す」と引き下げが出口）。引き下げが失敗した回は、待っている間の
     /// force なしの答えも捨てたまま帯になる（引き下げは利用者が自分で引いたものなので、その結果を出す）
     ///
@@ -288,8 +286,7 @@ final class GalleryViewModel: ObservableObject {
 
     /// いま新着をページで出しているか。
     ///
-    /// **2026-10-03 判断:** ページで出すのは新着（新しい順・範囲はすべて）で、
-    /// カテゴリ・タグ・検索の絞りが無いときだけ。`/feed` は新しい順しか返さないので、
+    /// ページで出すのは新着（新しい順・範囲はすべて）で、カテゴリ・タグ・検索の絞りが無いときだけ。`/feed` は新しい順しか返さないので、
     /// 絞り込みは、読んだページだけで並べると全体の答えと食い違う。全件の `photos.json` のまま
     var usesPagedFeed: Bool {
         pageSource == .pages
@@ -366,7 +363,7 @@ final class GalleryViewModel: ObservableObject {
             if error is CancellationError { return false }
             // **全件の並びに戻る。** 道が無い 404（`isMissingRoute`）・500・圏外・壊れた答えの
             // どれでも、ホームを空にしない——戻り先の `photos.json` は端末の控えも持つ。
-            // 2026-10-16 判断: 戻り先の全件（`all`・`fetchPhotos`）は `GET /photos` が取れていれば
+            // 戻り先の全件（`all`・`fetchPhotos`）は `GET /photos` が取れていれば
             // その行で置き換えた一覧（`LiveLikes.list`）。止まった `photos.json` だけには戻らない
             DevLog.print("[feed] 公開写真のページを読めませんでした。全件（GET /photos と photos.json を合わせた一覧）に戻ります: \(error)")
             clearPages()
@@ -430,7 +427,7 @@ final class GalleryViewModel: ObservableObject {
     /// ホームに戻ってきた印。**同期で立てる**（画面の `onAppear` から直に呼ぶ）。
     ///
     /// 🔴 `Task` の中で立てると1拍遅れ、戻ってすぐ詳細を開き直した回に `leaveScreen` の後で
-    /// 立って印が逆転し、詳細を開いている間に続きを足していた（2026-10-03 のレビュー）
+    /// 立って印が逆転し、詳細を開いている間に続きを足していた
     func markOnScreen() {
         isOnScreen = true
     }
@@ -488,7 +485,7 @@ final class GalleryViewModel: ObservableObject {
         let presented = await gallery.presentFeed(raw, reachedEnd: nextCursor == nil,
                                                   loadsRestricted: loadsRestricted)
         guard serial == presentSerial, pageSource == .pages else { return }
-        // UI テストだけ: 全件と同じ見本を新着のページにも掛ける（同じ写真が2つの姿で並ばないように・札 #537）
+        // UI テストだけ: 全件と同じ見本を新着のページにも掛ける（同じ写真が2つの姿で並ばないように）
         pagedPhotos = PreviewSession.snsLoopSample ? PreviewSNSLoopSample.restamp(presented) : presented
     }
 
@@ -588,13 +585,11 @@ final class GalleryViewModel: ObservableObject {
 
     private var firstPostCache: (revision: Int, hour: Int, ids: Set<String>)?
 
-    /// 今週のお題の背景とみんなの参加に使う公開写真（絞り込みの影響を受けない全件）。
-    /// **2026-10-03 判断:** 日付で全件から選ぶので `photos.json` の全件のまま（ページにしない）
+    /// 今週のお題の背景とみんなの参加に使う公開写真（絞り込みの影響を受けない全件）。日付で全件から選ぶので `photos.json` の全件のまま（ページにしない）
     var allPhotosForTheme: [Photo] { all }
 
     /// 全件（`allPhotosForTheme`）を今の人で一度でも読めたか。読めなかった回は前に読めた全件を持ち続けるので、そのまま。
     /// 人が替わったら下ろす。写真の無い観光スポットへの誘い（`FirstPhotoInvite`）が「まだ写真がありません」と言ってよいかに使う
-    /// （2026-11-29）
     private(set) var allPhotosKnown = false
 
     private struct FollowingNewsKey: Equatable {
@@ -663,7 +658,7 @@ final class GalleryViewModel: ObservableObject {
         TripDraftShelf.shared.note(photos: myPhotos, owner: myPhotosOwner)
     }
 
-    /// 投稿したばかりで、まだ読み直しの結果に合わせていない写真（`PostedPhotos`・2026-10-03）
+    /// 投稿したばかりで、まだ読み直しの結果に合わせていない写真（`PostedPhotos`）
     private var justPosted: PostedPhotos.Pending?
 
     /// 投稿画面を閉じた（`TabRouter.lastPosted`）。保存の応答の行を**読み直しの前に**自分の写真へ足す
@@ -704,7 +699,7 @@ final class GalleryViewModel: ObservableObject {
     }
 
     /// `myPhotos` が誰のものか（`followingOwner` と同じ考え方）。ホームの上の札が「新しい人か」を
-    /// 読めたかで見る（読めるまでは常連の並び・`HomeTopCard.Audience`・2026-11-12）
+    /// 読めたかで見る（読めるまでは常連の並び・`HomeTopCard.Audience`）
     private(set) var myPhotosOwner: String?
     /// 最後に自分の写真を読みに行った人（人の切り替えでも替える）。
     /// これと違う人の答えは遅れて着いたものなので捨てる
@@ -747,7 +742,7 @@ final class GalleryViewModel: ObservableObject {
 
     /// ログイン状態が決まったら呼ぶ。
     ///
-    /// 2026-11-13（#595）: 範囲・並びはもう替えない（ホームは1本の並び）。フォロー先だけを入れる。
+    /// 範囲・並びはもう替えない（ホームは1本の並び）。フォロー先だけを入れる。
     ///
     /// - Parameter following: nil は「取れなかった」。
     ///   - **同じ人の集合が手元にあれば潰さない**（詳細から戻って `.task` が
@@ -813,7 +808,7 @@ final class GalleryViewModel: ObservableObject {
             if usesPagedFeed { return pagedPhotos }
             return inScope
         }
-        // 「新着」で絞りが無いときは、ページで読んだ並び（`/feed`・2026-10-03）
+        // 「新着」で絞りが無いときは、ページで読んだ並び（`/feed`）
         if usesPagedFeed { return pagedPhotos }
         guard let category else {
             return PhotoQuery.photos(
@@ -873,8 +868,7 @@ final class GalleryViewModel: ObservableObject {
     /// いたので、`finland`・`helsinki` のような**その旅にしか出てこない
     /// 固有名詞**が候補に並んでいた（次の写真で押す相手ではない）。
     ///
-    /// **1枚も無い語は出さない。** 押しても空になるチップを置かない。
-    /// **2026-10-03 判断:** 全件（`photos.json`）から作る。読んだページだけから作ると、
+    /// **1枚も無い語は出さない。** 押しても空になるチップを置かない。全件（`photos.json`）から作る。読んだページだけから作ると、
     /// 下まで送るたびにチップが増えて並びが動く
     var tags: [String] {
         let present = Set(all.flatMap { $0.tags ?? [] }.map { TagChoices.key($0) })
@@ -888,8 +882,7 @@ final class GalleryViewModel: ObservableObject {
     }
 
     /// 選ばれた写真の横並び（カテゴリごと・`FeaturedGroups`）。**絞り込みが掛かっているときは出さない**
-    /// ——絞った結果の上に別の並びが出ると、何を見ているのか分からなくなる。
-    /// **2026-10-03 判断:** owner が選んだ写真は日付を問わず全件から拾うので `photos.json` のまま
+    /// ——絞った結果の上に別の並びが出ると、何を見ているのか分からなくなる。owner が選んだ写真は日付を問わず全件から拾うので `photos.json` のまま
     var featured: [FeaturedGroups.Group] {
         guard category == nil else { return [] }
         return FeaturedGroups.groups(from: all)

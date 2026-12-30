@@ -13,7 +13,7 @@ struct AlbumsView: View {
     @State private var inviteText = ""
     /// 開いている招待。リンクを貼った直後と、参加済みの行を押したとき
     @State private var openedToken: InviteToken?
-    /// 中を開いている自分のアルバム（`OwnAlbumView`・2026-12-27 札 #1099。前は招待リンクからしか中を見られなかった）
+    /// 中を開いている自分のアルバム（`OwnAlbumView`）
     @State private var openedOwn: Album?
     /// 名前を変えている最中のアルバム（Web の `/user/albums` と同じ操作）
     /// **シートの表示と、対象と、入力を別々に持つ。** ひとつの `Album?` で
@@ -22,7 +22,7 @@ struct AlbumsView: View {
     @State private var showRename = false
     @State private var renamingId = ""
     @State private var renameTitle = ""
-    /// 名前を送れなかった理由（言葉の判定・通信の失敗・2026-12-28）。名前の欄を、打った名前のまま開き直して上に出す
+    /// 名前を送れなかった理由（言葉の判定・通信の失敗）。名前の欄を、打った名前のまま開き直して上に出す
     /// （作る・名前を変える）
     @State private var nameProblem: String?
     /// この画面が見えているか（別のタブへ移った・上に画面を積んだら偽）と、見えない間に来た理由
@@ -33,8 +33,7 @@ struct AlbumsView: View {
     @State private var baseDepth = Int.max
     /// 消す前の確認の対象（`deleteConfirmation(presenting:)` が押した時点の1つを渡す）
     @State private var deleting: Album?
-    /// 招待リンクの作り直し・取り消しの確かめ（2026-12-21 判断・細かい直し 13: 前は1回押すだけで効き、
-    /// 配ったリンクが確かめなしに開けなくなった）
+    /// 招待リンクの作り直し・取り消しの確かめ（細かい直し 13: 前は1回押すだけで効き、配ったリンクが確かめなしに開けなくなった）
     /// 表示と対象を別々に持つ（名前変更と同じ理由・閉じる合図で対象を空にしない）
     @State private var showInviteAsk = false
     @State private var inviteAsk: InviteAsk?
@@ -74,7 +73,7 @@ struct AlbumsView: View {
     var body: some View {
         Group {
             if auth.isResolving {
-                // 2026-11-12 判断（第2章）: 回る輪ではなくアルバムの札の形の灰
+                // 回る輪ではなくアルバムの札の形の灰
                 ScrollView { JPLoadingState(kind: .albums).padding(.horizontal, JPSpace.gutter) }
             } else if auth.userId == nil {
                 SignInView(reason: L("アルバムを使うにはログインしてください", "Sign in to use albums"),
@@ -236,12 +235,12 @@ struct AlbumsView: View {
                        message: L("アルバムを作って招待リンクを送ると、仲間の写真がここに集まります。",
                                   "Create an album and send the invite link — your companions' photos gather here."),
                        actionTitle: L("アルバムを作る", "New album")) { showCreate = true }
-                // 作っている間は押せない（`create` は黙って断るので、押せる形にしない・2026-10-21）
+                // 作っている間は押せない（`create` は黙って断るので、押せる形にしない）
                 .disabled(model.isCreating)
                 .opacity(model.isCreating ? 0.5 : 1)
                 .profileListRow()
         } else if model.albums.isEmpty && model.isLoading {
-            // 2026-11-12 判断（第2章）: 2本の線ではなくアルバムの札の形（写真 64・2 行の字）
+            // 2本の線ではなくアルバムの札の形（写真 64・2 行の字）
             JPLoadingState(kind: .albums)
                 .profileListRow()
         }
@@ -270,7 +269,7 @@ struct AlbumsView: View {
     }
 
     /// 「アルバムを作る」。**写真の無い画面の主ボタン＝真鍮の塗り＋墨**（`JPPillStyle.main(onPhoto: false)`・
-    /// CLAUDE.md の owner の好み）。2026-10-14 判断: 板 v2 は白（アルバムの組み絵がある画面）だが、
+    /// CLAUDE.md の owner の好み）。板 v2 は白（アルバムの組み絵がある画面）だが、
     /// この一覧はアルバムの写真を持っていない（`GET /albums` は表紙を返さない）ので写真の無い画面
     private var createButton: some View {
         Button { showCreate = true } label: {
@@ -278,7 +277,7 @@ struct AlbumsView: View {
                 .jpPillButton(.main(onPhoto: false))
         }
         .buttonStyle(.plain)
-        // 作っている間は押せない（`create` は黙って断るので、押せる形にしない・2026-10-21）
+        // 作っている間は押せない（`create` は黙って断るので、押せる形にしない）
         .disabled(model.isCreating)
         .opacity(model.isCreating ? 0.5 : 1)
         .accessibilityIdentifier("albums.create")
@@ -380,7 +379,7 @@ struct AlbumsView: View {
                             .viewTypeBoundary()
                         }
                         .buttonStyle(.plain)
-                        // 2026-11-12（説明なしで分かる 項目22）: 払うだけだった「一覧から消す」を、自分のアルバムと
+                        // 払うだけだった「一覧から消す」を、自分のアルバムと
                         // 同じ右の「…」にも置く（板 Albums の参加しているアルバムの行も右に「…」）。右の › は「…」に替えた
                         joinedMenu(entry).viewTypeBoundary()
                     }
@@ -402,7 +401,7 @@ struct AlbumsView: View {
 
     /// 1つのアルバム（板 v2 Albums: 明朝 18 の名前・人数は等幅の数字・右に「アルバムの操作」の丸）。
     /// 名前の所を押すと中を開く。「…」と招待リンクの操作は別に押せる（参加しているアルバムの行と同じ形）。
-    /// 2026-10-14 判断: 板の左の3枚の組み絵は出さない——`GET /albums` が表紙の写真を返さない
+    /// 板の左の3枚の組み絵は出さない——`GET /albums` が表紙の写真を返さない
     /// （サーバーに触らない段）。名前を変える・消すは払いと右の「…」の両方から
     private func row(_ album: Album) -> some View {
         VStack(alignment: .leading, spacing: JPSpace.xxs) {
@@ -503,7 +502,7 @@ struct AlbumsView: View {
     /// 返し続けるので、以前はトークンがあるだけで「共有」を出していた——送った
     /// 相手が開くと「期限が切れています」で断られる。切れていたら同じ場所に
     /// 「招待リンクを作り直す」を出す（`InviteLink.expiry`）。使えるときは
-    /// Web と同じく「〜まで」を添え、期限内でも作り直せる（owner の判断 2026-09-27）
+    /// Web と同じく「〜まで」を添え、期限内でも作り直せる
     @ViewBuilder
     private func inviteControls(_ album: Album) -> some View {
         if let token = album.inviteToken {
@@ -552,7 +551,7 @@ struct AlbumsView: View {
                 } label: {
                     Text(InviteAsk.confirmTitle(.revoke))
                         .font(JPFont.footnote)
-                        // 戻せない操作なので危険の色（隣の「作り直す」と見分ける・2026-12-21）
+                        // 戻せない操作なので危険の色（隣の「作り直す」と見分ける）
                         .foregroundStyle(WebTheme.danger)
                         .webTappable()
                 }
@@ -579,7 +578,7 @@ struct AlbumsView: View {
             case .unknown:
                 EmptyView()
             }
-            // 2026-12-21 判断: 「作り直すと、前のリンクは使えなくなります。」は全部の行にいつも出ていたので、
+            // 「作り直すと、前のリンクは使えなくなります。」は全部の行にいつも出ていたので、
             // 「作り直す」を押したときの確かめ（`InviteAsk.message(.recreate)`）へ移した
         } else {
             Button {
@@ -700,7 +699,7 @@ final class AlbumsViewModel: ObservableObject {
     private var noticeTask: Task<Void, Never>?
     /// 招待リンクを作る・取り消すのを送っているアルバム
     @Published private(set) var inviteWorking: Set<String> = []
-    /// アルバムを作るのを送っている間（2026-10-21）。**二度押しで同じ名前のアルバムを2つ作らない**
+    /// アルバムを作るのを送っている間。**二度押しで同じ名前のアルバムを2つ作らない**
     /// （`createInvite` の `inviteWorking` と同じ形）。画面は「アルバムを作る」を止めて輪を出す
     @Published private(set) var isCreating = false
     /// 招待リンクの操作が通った知らせ（その行に出し、しばらくすると消える）
@@ -786,7 +785,7 @@ final class AlbumsViewModel: ObservableObject {
         }
     }
 
-    /// 作る。**送れなかったら、その理由を返す**（画面が名前の欄を打った名前のまま開き直す・2026-12-28 に通信の失敗へも広げた）。
+    /// 作る。**送れなかったら、その理由を返す**（画面が名前の欄を打った名前のまま開き直す）。
     ///
     /// 時間切れなどでは、サーバーでは出来ていることがある。そのまま欄を開き直すと、押し直しで同じアルバムが2つできるので、
     /// 先に一覧を読み直し、作る前に無かった同じ名前のアルバムがあれば、作れたことにする。

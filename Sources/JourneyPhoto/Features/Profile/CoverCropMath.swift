@@ -2,7 +2,7 @@ import Foundation
 import ImageIO
 import UIKit
 
-/// 枠（縦横どちらの形でも）に写真を敷いて切り抜くときの計算（2026-10-28）。**画面と分けて試せるように計算だけ**。
+/// 枠（縦横どちらの形でも）に写真を敷いて切り抜くときの計算。**画面と分けて試せるように計算だけ**。
 ///
 /// アイコンの丸（`AvatarCropMath`・正方形の枠）とカバーの帯（`CoverCropMath`・横長の枠）で同じものを使う。
 /// - 写真は**枠を必ず覆う大きさ**（`fillSize`）から始め、倍率は 1〜`maxZoom`
@@ -47,7 +47,7 @@ enum FrameCropMath {
 
 /// マイページのカバー（帯）に映る範囲を、上げる前に端末で切り抜く（owner 2026-10-28「ユーザが任意で調整できたらいいよね」）。
 ///
-/// 2026-10-28 判断: **サーバー・API・置き場所は変えない。** 切り抜いた JPEG を、いままでどおり
+/// **サーバー・API・置き場所は変えない。** 切り抜いた JPEG を、いままでどおり
 /// `profiles/<uid>/cover`（`ProfileService.uploadProfileImage`）に上げるだけ。
 /// 枠の比は iPhone のマイページの帯（基準幅 390 × `ProfileCover.height`）なので、**iPhone ではそろう。
 /// Web の帯（最大 1024×180 の横長）は、この絵の上下の中ほどだけ映る**（Web 側は変えていない）。
@@ -85,7 +85,7 @@ enum CoverCropMath {
     }
 
     /// 出来上がり（`out`）の中に、元の写真をどこへ描くか。**縦と横を別の倍率で**合わせる——
-    /// `outputSize` が画素を丸めるので、同じ倍率で描くと端の 1 行が埋まらず半透明になる（確かめ役 2026-10-28）
+    /// `outputSize` が画素を丸めるので、同じ倍率で描くと端の 1 行が埋まらず半透明になる
     static func drawRect(image: CGSize, crop: CGRect, out: CGSize) -> CGRect {
         guard crop.width > 0, crop.height > 0 else { return .zero }
         let kx = out.width / crop.width, ky = out.height / crop.height

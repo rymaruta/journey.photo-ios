@@ -3,10 +3,9 @@ import SwiftUI
 /// ホームの上段の札（元は板 01・55「開く場面ごとに1枚」。いまは横にめくる並び）。
 ///
 /// どれを出すかは `HomeTopCard.cards` が決める。**当たる札と「今日のテーマ」を
-/// 横にめくる並び**にする（2026-09-28・owner「両方欲しい」）。縦に積まないのは、
-/// 写真の一覧が札の数だけ下がるため（写真が主役）。次の札の端を少し見せて、
+/// 横にめくる並び**にする。縦に積まないのは、写真の一覧が札の数だけ下がるため（写真が主役）。次の札の端を少し見せて、
 /// めくれることを分からせる。並びは 旅の札 → 季節の札（今月の見ごろ）→ 今日のテーマ → 1年前
-/// （owner・2026-09-29）。季節の札はほぼ毎日当たるので、テーマは2枚目になる日が多い。
+/// 。季節の札はほぼ毎日当たるので、テーマは2枚目になる日が多い。
 ///
 /// 旅行プランはログイン中だけ読む。**取れなかった回は空のまま**
 /// （札が出ないだけで、ホームは壊さない）。
@@ -24,19 +23,18 @@ struct HomeTopCardView: View {
     var myPhotosKnown = false
     /// 変わったら旅行プランを読み直す（`GalleryView` が渡す）
     var reloadToken: Int = 0
-    /// 「いまの季節のスポット」の段の中身を、写真の一覧の中（`GalleryView`）へ渡す口（#417 ④・2026-10-30）。
+    /// 「いまの季節のスポット」の段の中身を、写真の一覧の中（`GalleryView`）へ渡す口（#417 ④）。
     /// 段の中身（索引・今日の一問・日・上の札に出ている場所）はこの画面が持っているので、決めるのはここのまま。
     /// 描くのは「おすすめ」の写真のはじめの3段の後ろ（`GalleryView.feedSection`）
     @Binding var seasonShelf: HomeSeasonShelfSlot?
-    /// ホームの縦の送りで、この札が見えている上端より上へ流れ切っているか（2026-10-31 #426）。
+    /// ホームの縦の送りで、この札が見えている上端より上へ流れ切っているか。
     /// ホームの外側を `VStack` にしたので、流れ出ても `onDisappear` が来ない。main（外側が `LazyVStack`）では
     /// 流れ出ると `onDisappear`、戻ると `onAppear` が来ていた——その扱い（見えていない間は差し替えを後回し・戻ったら
     /// 前面の確定を待って `landHomeCards`）を、この値の変わり目で続ける
-    /// 公開の写真の一覧と、フォローしている人（友達が行きたい場所で撮った札・札 #710 の案9・`FriendWish`）
+    /// 公開の写真の一覧と、フォローしている人（友達が行きたい場所で撮った札・`FriendWish`）
     var friendPhotos: [Photo] = []
     var followingIds: Set<String> = []
-    /// 写真の無い観光スポットへの誘い（`FirstPhotoInvite`）が数える公開の一覧（**ブロックで絞る前**の全件）と、
-    /// 読めたか（読めたときだけ誘う・2026-11-29）
+    /// 写真の無い観光スポットへの誘い（`FirstPhotoInvite`）が数える公開の一覧（**ブロックで絞る前**の全件）と、読めたか（読めたときだけ誘う）
     var inviteCensus: FirstPhotoInvite.Census = .init()
     var scrolledAway: Bool = false
 
@@ -71,7 +69,7 @@ struct HomeTopCardView: View {
     /// 「行きたい」の鍵の写し。**ホームに戻ったとき・人が替わったときだけ読み直す**——
     /// `wishlist.spotIds` をそのまま札に使うと、札から開いたスポットの画面で「行きたい」を
     /// 押した瞬間に札が差し替わり、押した元のリンクが裏で消えて**開いた画面が閉じる・
-    /// 別のスポットに替わる**（一冊の札で踏んだのと同じ形・311fb3b のレビュー）
+    /// 別のスポットに替わる**（一冊の札で踏んだのと同じ形）
     @State private var wishedKeys: Set<String> = []
     /// 撮影スポットの索引（「この季節の撮影スポット」の札）。**取れなかった回は空のまま**
     /// ——札が出ないだけ。索引は静的な JSON（Lambda を通らない）で、サービスが
@@ -80,18 +78,18 @@ struct HomeTopCardView: View {
     /// `spots` を書き換えた回数（段の中身を `seasonShelf` へ渡し直す合図。1,400件の配列を毎回比べない）
     @State private var spotsRevision = 0
     /// 重い計算の控え（写真の候補の並び・季節の段・詳細を取りに行く場所。材料が変わったときだけ計算し直す・
-    /// `HomeTopCardMemo`・2026-11-14 札 #594）。中身を書き換えても画面は描き直さない（入れ物は同じ）
+    /// `HomeTopCardMemo`）。中身を書き換えても画面は描き直さない（入れ物は同じ）
     @State private var memo = HomeTopCardMemo()
     /// 今日の一問（取れなかった日は nil のまま）。**札は探すにあり、ホームには出さない**——選択肢の場所を季節の札・
     /// 払う入口の写真・季節の段から外すためだけに読む（名前つきで出ると答えの手がかりになる）
     @State private var quiz: DailyQuiz?
     /// 取り直した今日の一問。**差し替えはホームに戻ったとき（`onAppear`）だけ**——札の並びを
     /// 読み込みの最中に変えると、札から開いていた画面が閉じる（押した元のリンクが消える・
-    /// 一冊の札と同じ形・f3bcf5a のレビュー）
+    /// 一冊の札と同じ形）
     @State private var pendingQuiz: DailyQuiz?
     /// ホームがいま見えているか（`onAppear`〜`onDisappear`）。**見えている間は札をその場で差し替え、
     /// 札から開いた画面が前に出ている間だけ後回しにする**——ホームのまま前面に戻る回（いちばん多い）は
-    /// `onAppear` が来ないので、後回しだけにすると昨日の札が残り続けた（4621e39 のレビュー）
+    /// `onAppear` が来ないので、後回しだけにすると昨日の札が残り続けた
     @State private var isShown = false
     /// 戻るスワイプ途中の `onAppear` で札を差し替えない印（`FrontConfirm`）
     @State private var front = FrontGate()
@@ -99,21 +97,21 @@ struct HomeTopCardView: View {
     /// （`HomeSpotShelf.visibleShelf`）。差し替えと同じく、見えている間に移す（`pendingQuizSettled`）
     @State private var quizSettled = false
     @State private var pendingQuizSettled = false
-    /// 札と段の「今日」。🔴 **`Date()` をその場で読まない**（2026-10-18・スポットを日替わりにしたとき）。
+    /// 札と段の「今日」。🔴 **`Date()` をその場で読まない**（スポットを日替わりにしたとき）。
     /// 札・段は毎日 0 時に替わるので、その場で読むと、札から開いた撮影スポットの画面が前に出ている間に
     /// 日をまたいだあと、何かで描き直した瞬間に押した元のリンクが消えて**開いていた画面が閉じる**
     /// （一冊の札・今日の一問と同じ形）。進めるのはホームが見えているときだけ（`advanceDay`）:
     /// 前面が確定したとき（`landHomeCards`）・アプリが前面に戻ったとき（`scenePhase` が `.active`）・
     /// 今日の一問を読み直したとき（早抜けの回も）・ホームのまま 0 時を過ぎたとき（`waitForNextDay`）。
     /// 🔴 **一問の読み直しだけに頼らない**——一問は日本時間で替わるので、日本の外では前面に戻っても
-    /// 一問が「もう今日の分」で早抜けし、札が昨日のまま残った（96e499b7 のレビュー）
+    /// 一問が「もう今日の分」で早抜けし、札が昨日のまま残った
     @State private var cardsNow = Date()
-    /// 撮影スポットを払う全画面（入口は札の1枚目・`SpotSwipeView`・2026-11-11）
+    /// 撮影スポットを払う全画面（入口は札の1枚目・`SpotSwipeView`）
     @State private var showSwipe = false
     /// 一度でも払う画面を開いたか（入口の一行を「行きたい n か所 · 続きから」にする）。閉じたときに読み直す
     @State private var swipeStarted = SpotSwipeProgress().started
     @Environment(\.scenePhase) private var scenePhase
-    /// 端末の写真の一冊（①現像の「現像前の旅」を探す・2026-11-12 札 #543）。読むのは店（起動・ログインで後ろで読む）
+    /// 端末の写真の一冊（①現像の「現像前の旅」を探す）。読むのは店（起動・ログインで後ろで読む）
     @ObservedObject private var deviceTrips = DeviceTripShelfStore.shared
     /// 載せた旅、送っている旅の知らせ（`TripDraftShelf`）
     @ObservedObject private var tripDraftShelf = TripDraftShelf.shared
@@ -123,7 +121,7 @@ struct HomeTopCardView: View {
     @State private var todayStory: StoryComposerSeed?
     /// 現像の控え（払った途中・閉じた旅）を読み直す合図（画面を閉じたら上げる）
     @State private var developRevision = 0
-    /// 札から消した・抜けた旅行プランと、ホームに出さない印（2026-11-12・`TripPlanRemovalQueue`）
+    /// 札から消した・抜けた旅行プランと、ホームに出さない印（`TripPlanRemovalQueue`）
     @ObservedObject private var removal = TripPlanRemovalQueue.shared
     /// 「仲間全員から削除」の確かめ（他人に影響する操作だけ聞く・`HomeTripCardMenu`）
     @State private var confirmingEveryone: TripPlan?
@@ -134,7 +132,7 @@ struct HomeTopCardView: View {
     @State private var friendTalk: FriendWish.Hit?
     private let friendWishMemory = FriendWishMemory()
 
-    /// 写真の無い観光スポットへの誘い（2026-11-29・集客の計画の案3・`FirstPhotoInviteModel`）
+    /// 写真の無い観光スポットへの誘い（集客の計画の案3・`FirstPhotoInviteModel`）
     @ObservedObject private var invite = FirstPhotoInviteModel.shared
 
     private let opened = OpenedTripBooks()
@@ -142,8 +140,8 @@ struct HomeTopCardView: View {
 
     var body: some View {
         let _ = PerfChangeLog.note(Self.self)   // なぜ評価し直したか（UI テストのときだけ・札 #594 の下調べ）
-        let _ = PerfRecorder.shared.hit("home.topCard.body")   // 評価の回数（UI テストのときだけ・札 #594）
-        // 「いまの季節のスポット」の段は、2026-10-03 から札の並びの下に置いていたが、**#417 ④（2026-10-30 owner 採用）で
+        let _ = PerfRecorder.shared.hit("home.topCard.body")   // 評価の回数（UI テストのときだけ）
+        // 「いまの季節のスポット」の段は、2026-10-03 から札の並びの下に置いていたが、**#417 ④で
         // 「おすすめ」の写真のはじめの3段の後ろへ移した**（札の「AUTUMN SPOT」との2段続きが解け、切り替えが1画面目に上がる）。
         // 中身はここで決めて `seasonShelf` で渡す（札の並びは**1回だけ計算して**、札と段の両方に使う）
         let choices = self.choices
@@ -173,11 +171,11 @@ struct HomeTopCardView: View {
             }
     }
 
-    /// 札の並びと、札から開く画面（いちばん内側の段。段の頭は型の境目で切る・`ScreenTypeStackTests`・札 #1074）
+    /// 札の並びと、札から開く画面（いちばん内側の段。段の頭は型の境目で切る・`ScreenTypeStackTests`）
     private func cardsOpening(_ choices: [HomeTopCard.Choice]) -> some View {
         content(choices)
             .viewTypeBoundary()
-            // UI テストのときだけ: 札の小さい行（出典）の幅と札の背を、札の外の見えない要素に出す（`TopCardProbe`・2026-11-14）
+            // UI テストのときだけ: 札の小さい行（出典）の幅と札の背を、札の外の見えない要素に出す（`TopCardProbe`）
             .overlayPreferenceValue(TopCardProbeKey.self) { values in
                 LayoutProbe(identifier: "home.topCard.probe", value: values.joined(separator: " | "))
             }
@@ -204,13 +202,13 @@ struct HomeTopCardView: View {
             .onChange(of: wishlist.spotIds) { _, ids in
                 if isShown { wishedKeys = ids }
             }
-            // 友達の行きたい場所の札の「話す」（札 #710 の案9）
+            // 友達の行きたい場所の札の「話す」
             .sheet(item: $friendTalk) { hit in
                 FriendWishTalkSheet(photo: hit.photo, place: hit.place, peerId: hit.ownerId)
             }
             .onChange(of: shelfKey(choices), initial: true) { _, _ in
                 seasonShelf = visibleShelf(choices).map { HomeSeasonShelfSlot(shelf: $0, spots: spots) }
-                PerfRecorder.shared.mark("home.seasonShelf.set")   // 起動直後の停止の切り分け（UI テストのときだけ・2026-11-07）
+                PerfRecorder.shared.mark("home.seasonShelf.set")   // 起動直後の停止の切り分け（UI テストのときだけ）
             }
             .task(id: "\(auth.userId ?? "-")#\(reloadToken)#\(returnReloads)") { await load() }
             .task { await loadSpots() }
@@ -221,7 +219,7 @@ struct HomeTopCardView: View {
                 if !Task.isCancelled { invite.useLinks(links) }
             }
             // 札・段・当日の行に出るスポットの詳細（写真・季節の文）。分けた置き場の索引だけの行のときだけ読む
-            // （`SpotDetailNeeds`・2026-10-07）。重ねたら鍵が空になって止まる
+            // （`SpotDetailNeeds`）。重ねたら鍵が空になって止まる
             .task(id: SpotDetailNeeds.key(detailNeeds(choices))) { await loadDetails(choices) }
             // 日が進んだら今日の一問も取り直す（ホームのまま 0 時を過ぎた回）
             .task(id: "\(reloadToken)#\(cardsDay)") { await loadQuiz() }
@@ -262,7 +260,7 @@ struct HomeTopCardView: View {
     private var deviceBooks: [LibraryTrip] {
         let preview = DevelopPreview.trips(now: cardsNow)
         if !preview.isEmpty { return preview }
-        // 投稿した写真の日と位置は写真が変わったときだけ作る（`HomeTopCardMemo.postedShots`・2026-11-24 札 #594）
+        // 投稿した写真の日と位置は写真が変わったときだけ作る（`HomeTopCardMemo.postedShots`）
         return deviceTrips.books(posted: memo.postedShots(myPhotos), isMine: auth.userId != nil)
     }
 
@@ -273,12 +271,12 @@ struct HomeTopCardView: View {
         return DevelopPreview.names(now: cardsNow)[trip.id] ?? deviceTrips.names[trip.id]
     }
 
-    /// 今日撮った写真の一冊（`TodayDraft`・2026-12-21）。見本の通信では同梱の見本（`DevelopPreview.todayShots`）
+    /// 今日撮った写真の一冊（`TodayDraft`）。見本の通信では同梱の見本（`DevelopPreview.todayShots`）
     private var todayTrip: LibraryTrip? {
         let preview = DevelopPreview.todayShots(now: cardsNow)
         // 端末の写真は新しい順。今日の分は頭にあるので、頭の2000枚だけを見る（描くたびに全部を回さない）
         let shots = preview.isEmpty ? Array(deviceTrips.shots.prefix(2000)) : preview
-        // 写真、投稿、日付が替わったときだけ作る（2026-12-22。描くたびに最大2000枚を投稿と突き合わせていた）
+        // 写真、投稿、日付が替わったときだけ作る（描くたびに最大2000枚を投稿と突き合わせていた）
         return memo.todayTrip(.init(shots: shots, myPhotos: myPhotos, home: preview.isEmpty ? deviceTrips.home : nil, now: Date()))
     }
 
@@ -300,8 +298,8 @@ struct HomeTopCardView: View {
         return trip.map { .develop(trip: $0, name: developName($0)) }
     }
 
-    /// 友達が行きたい場所で撮った写真の、今日の1枚（札 #710 の案9）。印は描いたあとに付ける（`recordFriendWish`）
-    /// 鍵（写真、フォロー、行きたい場所の鍵、日）が変わったときだけ計算する（`HomeTopCardMemo.friendWishHit`・2026-11-23）
+    /// 友達が行きたい場所で撮った写真の、今日の1枚。印は描いたあとに付ける（`recordFriendWish`）
+    /// 鍵（写真、フォロー、行きたい場所の鍵、日）が変わったときだけ計算する（`HomeTopCardMemo.friendWishHit`）
     private var friendWishHit: FriendWish.Hit? {
         guard let me = auth.userId else { return nil }
         let today = cardsDay
@@ -315,7 +313,7 @@ struct HomeTopCardView: View {
         }
     }
 
-    /// 写真の無い観光スポットへの誘い（2026-11-29・`FirstPhotoInviteModel.hit`。材料が変わったときだけ探す）
+    /// 写真の無い観光スポットへの誘い（`FirstPhotoInviteModel.hit`。材料が変わったときだけ探す）
     private var firstPhotoHit: FirstPhotoInvite.Hit? {
         invite.hit(me: auth.userId, trips: deviceBooks, spots: spots, spotsRevision: spotsRevision,
                    photos: inviteCensus.photos, photosKnown: inviteCensus.known, offline: connectivity.isOffline)
@@ -336,10 +334,10 @@ struct HomeTopCardView: View {
     /// 画面の右端に見せる次の札の幅（めくれることの合図）
     private static let peek: CGFloat = JPSpace.xl
 
-    /// 今日の札の並び（`HomeTopCard.cards` から、その人に出す**最大3枚**・`HomeTopCard.arrange`・2026-11-12）。
+    /// 今日の札の並び（`HomeTopCard.cards` から、その人に出す**最大3枚**・`HomeTopCard.arrange`）。
     /// 段（`spotShelf`）も同じ並びを見て、札に出ている場所を除く。今日の一問は札にせず、
     /// 選択肢の場所を札と段から除くためだけに使う（`quiz`）。
-    /// 撮影スポットを払う入口（`HomeTopCard.withSwipe`・2026-11-11）も候補に入れ、何枚目に出すかは人ごとの表
+    /// 撮影スポットを払う入口（`HomeTopCard.withSwipe`）も候補に入れ、何枚目に出すかは人ごとの表
     /// （`HomeTopCard.priority`・`order` の `spotSwipe`・第10章）で決める（1.1.84 のまとめ）
     private var choices: [HomeTopCard.Choice] {
         // 時間を測る（UI テストのときだけ・`PerfTimeline.measure`・札 #594 の下調べ。無効ならそのまま計算する）
@@ -348,11 +346,11 @@ struct HomeTopCardView: View {
 
     private func computeChoices() -> [HomeTopCard.Choice] {
         let today = HomeTopCard.today(cardsNow, in: .current)
-        // 索引から決まる2枚と入口の写真は、材料が変わったときだけ（`HomeTopCardMemo.seasonCards`・`swipeCover`・2026-11-26 判断）
+        // 索引から決まる2枚と入口の写真は、材料が変わったときだけ（`HomeTopCardMemo.seasonCards`・`swipeCover`）
         let seasonCards = today.map {
             memo.seasonCards(.init(today: $0, spotsRevision: spotsRevision, wishlist: wishedKeys, quiz: quiz), spots: spots)
         }
-        // ホームに出さない旅・札から消した旅行プランは渡さない（2026-11-12・`HomeHiddenTrips`）
+        // ホームに出さない旅・札から消した旅行プランは渡さない（`HomeHiddenTrips`）
         let shownPlans = HomeHiddenTrips.visible(plansOwner == auth.userId ? plans : [],
                                                  hidden: removal.hiddenTrips, excluding: removal.removedIds)
         let cards = HomeTopCard.cards(now: cardsNow,
@@ -362,7 +360,7 @@ struct HomeTopCardView: View {
                               develop: PerfTimeline.shared.measure("home.topCard.develop") { developChoice },
                               friendWish: PerfTimeline.shared.measure("home.topCard.friendWish") { friendWishHit },
                               firstPhoto: PerfTimeline.shared.measure("home.topCard.firstPhoto") { firstPhotoHit },
-                              // 一冊ができた・1年前は写真・開いた印・今日が変わったときだけ（`HomeTopCardMemo.photoCards`・2026-11-24 札 #594）
+                              // 一冊ができた・1年前は写真・開いた印・今日が変わったときだけ（`HomeTopCardMemo.photoCards`）
                               photoCards: memo.photoCards(.init(myPhotos: myPhotos, openedBookDays: openedBooks,
                                                                 today: today, timeZone: .current)),
                               seasonCards: seasonCards)
@@ -371,7 +369,7 @@ struct HomeTopCardView: View {
         let all = HomeTopCard.withSwipe(cards, cover: cover)
         let audience = HomeTopCard.Audience.of(signedIn: auth.userId != nil,
                                                myPhotos: myPhotosKnown ? myPhotos : nil)
-        // 先頭の旅行プランの札（ログイン中だけ・2026-12-11 札 #875 の3）。3枚の並びの外の1枚目に置く
+        // 先頭の旅行プランの札（ログイン中だけ）。3枚の並びの外の1枚目に置く
         let plan = auth.userId == nil ? nil
             : HomeTopCard.planCard(today: today, plans: shownPlans, load: planLoad, hasWishes: !wishedKeys.isEmpty)
         return HomeTopCard.lineup(all, audience: audience, plan: plan)
@@ -387,7 +385,7 @@ struct HomeTopCardView: View {
     /// 並びが変わるのは、札と同じく索引が取れたとき・ホームに戻ったとき（行きたい場所）・
     /// 見えている間（今日の一問）だけ——段から開いた画面が前に出ている間に札が消えて閉じることはない
     private func visibleShelf(_ choices: [HomeTopCard.Choice]) -> HomeSpotShelf.Shelf? {
-        PerfTimeline.shared.measure("home.topCard.visibleShelf") {   // 時間を測る（UI テストのときだけ・札 #594）
+        PerfTimeline.shared.measure("home.topCard.visibleShelf") {   // 時間を測る（UI テストのときだけ）
             memo.visibleShelf(shelfMemoKey(choices)) {
                 HomeSpotShelf.visibleShelf(today: HomeTopCard.today(cardsNow, in: .current), spots: spots,
                                            choices: choices, quiz: quiz, quizSettled: quizSettled)
@@ -482,10 +480,9 @@ struct HomeTopCardView: View {
                 choose(item, plan)
             }
         case .onTrip(let plan, let dayNumber):
-            // 2026-11-16 判断（使い勝手の見直し A2）: 札を押すと今日の日程（今日の日まで送った姿）。
+            // 札を押すと今日の日程（今日の日まで送った姿）。
             // 前は札が投稿の画面を開き、日程は メニュー → 旅行プラン → プラン → 送る（3＋送る）だった → 1。
-            // 投稿の入口は札の右の「＋」（36 の丸・当たり 44）だけに残す（押す回数は今どおり 1）。
-            // 2026-12-14（頁23の案3・owner「3つとも作る」）: 開くのは「旅のいま」（次の場所と今日の予定）。
+            // 投稿の入口は札の右の「＋」（36 の丸・当たり 44）だけに残す（押す回数は今どおり 1）。開くのは「旅のいま」（次の場所と今日の予定）。
             // 日程の全体は、その画面の右上の「日程」から（押す回数 2）
             NavigationLink {
                 TripNowOpenView(planId: plan.planId)
@@ -525,7 +522,7 @@ struct HomeTopCardView: View {
             }
             .buttonStyle(.plain)
         case .develop(let trip, let name):
-            // 旅の下書き（案3・2026-12-11・板 15d）。前の「まだ載せていない旅」の札（色を抜いたフィルムの3コマ・払う画面）を
+            // 旅の下書き（案3・板 15d）。前の「まだ載せていない旅」の札（色を抜いたフィルムの3コマ・払う画面）を
             // 場所ごとの見直しに替えた。「1年前」の輪の「投稿にする」も同じ見直しを開く
             HomeTripDraftCard(trip: trip, name: name, spots: spots,
                               limited: deviceTrips.status == .limited || PreviewSession.developLimited,
@@ -572,7 +569,7 @@ struct HomeTopCardView: View {
                      title: spot.name,
                      line: guide,
                      // **写真を出すなら作者とライセンスも出す**（CC BY・CC BY-SA の条件。
-                     // 薄い背景でも写真は写真）。出典の頭は切らない（`TopCardCredit`・2026-11-14 判断）
+                     // 薄い背景でも写真は写真）。出典の頭は切らない（`TopCardCredit`）
                      detail: Self.spotDetail(spot), credit: Self.spotCredit(spot),
                      backdrop: nil, backdropURL: spot.photo?.url, inCarousel: inCarousel)
             }
@@ -591,7 +588,7 @@ struct HomeTopCardView: View {
             }
             .buttonStyle(.plain)
         case .friendWish(let hit):
-            // 友達が行きたい場所で撮った（札 #710 の案9）。札は写真の詳細へ、右下の「話す」はメッセージへ、⋯ で出さない
+            // 友達が行きたい場所で撮った。札は写真の詳細へ、右下の「話す」はメッセージへ、⋯ で出さない
             NavigationLink {
                 PhotoDetailView(photo: hit.photo, fromPublicFeed: LikedPhotos.fromPublicFeed(themePhotos)(hit.photo),
                                 context: [hit.photo])
@@ -612,7 +609,7 @@ struct HomeTopCardView: View {
             .onAppear { recordFriendWish(hit) }
             .accessibilityIdentifier("home.friendWish")
         case .firstPhoto(let hit):
-            // 写真の無い観光スポットへの誘い（2026-11-29・集客の計画の案3）。左は本人の写真（色のまま）、右下の「投稿する」と札のどこを
+            // 写真の無い観光スポットへの誘い（集客の計画の案3）。左は本人の写真（色のまま）、右下の「投稿する」と札のどこを
             // 押しても同じ（投稿の画面）。押す回数: 札 → 投稿する の2回
             Button {
                 Task { await invite.open(hit) }
@@ -650,7 +647,7 @@ struct HomeTopCardView: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("home.spotSwipe")
         case .planEntry(let entry):
-            // 日付のあるプランが無い日の旅行プランの札（2026-12-11 札 #875 の3）。日付の無いプランを開くか、観光スポットを払う画面
+            // 日付のあるプランが無い日の旅行プランの札。日付の無いプランを開くか、観光スポットを払う画面
             HomePlanEntryCard(entry: entry, inCarousel: inCarousel) {
                 switch entry {
                 case .explore: showSwipe = true
@@ -670,7 +667,7 @@ struct HomeTopCardView: View {
                       ownShot: String? = nil,
                       trailingSymbol: String? = "chevron.right", detailTruncation: Text.TruncationMode = .middle,
                       reservesMenu: Bool = false, inCarousel: Bool) -> some View {
-        // 札の面は探すの「今日の一問」の段と同じ部品（`TopCardFace`・2026-11-12 に切り出した）。
+        // 札の面は探すの「今日の一問」の段と同じ部品（`TopCardFace`）。
         // 旅行プランの札は右上の「⋯」の分を空ける（`reservesMenu`・1.1.84 のまとめで面に移した）
         TopCardFace(eyebrow: eyebrow, eyebrowLabel: eyebrowLabel, title: title, line: line, detail: detail,
                     credit: credit, backdrop: backdrop, backdropURL: backdropURL, ownShot: ownShot,
@@ -694,15 +691,15 @@ struct HomeTopCardView: View {
         ]
     }
 
-    /// 出発の札を押すと、そのプランを直に開くか（出発の当日だけ・2026-11-16 判断・A2）。前の日までは一覧
+    /// 出発の札を押すと、そのプランを直に開くか（出発の当日だけ・A2）。前の日までは一覧
     nonisolated static func opensPlan(daysUntil: Int) -> Bool { daysUntil == 0 }
 
-    /// 旅の最中の札の2行目（「2日目　今日の日程」）。札を押すと日程が開く（2026-11-16 判断・A2。前は「写真を投稿する」）
+    /// 旅の最中の札の2行目（「2日目　今日の日程」）。札を押すと日程が開く（A2）
     nonisolated static func onTripLine(dayNumber: Int) -> String {
         L("\(dayNumber)日目\u{2002}今日の日程", "Day \(dayNumber)\u{2002}Today's plan")
     }
 
-    /// 旅の最中の札の右の「＋」（投稿の入口・2026-11-16 判断・A2・模型: 36 の丸・白 12% の地・当たり 44）。
+    /// 旅の最中の札の右の「＋」（投稿の入口・A2・模型: 36 の丸・白 12% の地・当たり 44）。
     /// 札の右下に重ねる（右上は「⋯」の当たり 44）。丸の右端と下端は札の端から 12（札の右の余白とそろえる）
     private func onTripPostButton(inCarousel: Bool) -> some View {
         Button {
@@ -732,7 +729,7 @@ struct HomeTopCardView: View {
     nonisolated static let menuReserve: CGFloat = 20
 
     /// 札の背。字を大きくする設定ではそれより伸びる。
-    /// 2026-12-28 判断: 116 → 96。開いた画面（390×844）で1枚目の写真が丸ごと見えるように低くした。
+    /// 116 → 96。開いた画面（390×844）で1枚目の写真が丸ごと見えるように低くした。
     /// 板は3行 88、4行 116 だが、横にめくる並びは一番高い札に背がそろうので、4行（眉、題、一行、出典）が入る
     /// いちばん低い背1つにした。右上の「⋯」と右下のボタンの当たり（44 ずつ）もこの中で重ならない
     nonisolated static let cardHeight: CGFloat = 96
@@ -750,7 +747,7 @@ struct HomeTopCardView: View {
         spot.photo == nil ? spot.regionLabel : nil
     }
 
-    /// スポットの札の写真の出典（地域つき）。**2026-11-14 判断**: 前は「地域　写真: … / ライセンス」の1本の字を
+    /// スポットの札の写真の出典（地域つき）。前は「地域　写真: … / ライセンス」の1本の字を
     /// 真ん中で切っていて、ちょうど出典の頭（「写真: 作者」）が消えていた。いまは地域から削り、出典の頭を必ず残す
     /// （`TopCardCredit`・`TopCardFace.creditLine`）
     nonisolated static func spotCredit(_ spot: OfficialSpot) -> TopCardCredit? {

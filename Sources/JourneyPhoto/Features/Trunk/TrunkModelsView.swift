@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// トランクの型（モック Models.dc.html・無料の4型＋特別なトランクの入口・2026-10-17）。
+/// トランクの型（モック Models.dc.html・無料の4型＋特別なトランクの入口）。
 ///
 /// 型を替えても、貼ったラベルと古び方はそのまま引き継がれる（サーバーは型の名前だけを持つ）。
 /// 選んでいる型の札は真鍮の 2pt の縁と「✓ 使っている型」。
@@ -76,7 +76,7 @@ struct TrunkModelsView: View {
         .webScreen()
         .navigationTitle(L("トランクの型", "Trunk style"))
         .navigationBarTitleDisplayMode(.inline)
-        // 子の目印（押せるもの）を消さないよう、入れ物の要素にしてから名前を付ける（2026-10-17・run 464）
+        // 子の目印（押せるもの）を消さないよう、入れ物の要素にしてから名前を付ける
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("trunk.models.screen")
     }
@@ -193,7 +193,7 @@ struct TrunkProModelsView: View {
         .webScreen()
         .navigationTitle(L("特別なトランク", "Special trunks"))
         .navigationBarTitleDisplayMode(.inline)
-        // 測る起動（`-JPPreviewTrunkPerf YES`・Debug のみ）のときだけ: 開いて落ち着いた後と、離れた後のメモリ（2026-11-11・測るだけ）
+        // 測る起動（`-JPPreviewTrunkPerf YES`・Debug のみ）のときだけ: 開いて落ち着いた後と、離れた後のメモリ（測るだけ）
         .task {
             guard TrunkPerfMeter.shared.enabled else { return }
             TrunkPerfMeter.shared.hit("ProListOpen")
@@ -207,13 +207,13 @@ struct TrunkProModelsView: View {
             // 買えたかもしれない: Pro の型を選べるか読み直す
             Task { await model.refreshAfterPaywall() }
         }) { PaywallView(origin: .trunk) }
-        // 子の目印（押せるもの）を消さないよう、入れ物の要素にしてから名前を付ける（2026-10-17・run 464）
+        // 子の目印（押せるもの）を消さないよう、入れ物の要素にしてから名前を付ける
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("trunk.proModels.screen")
     }
 
     private func proCard(_ trunk: TrunkModel) -> some View {
-        // 測る起動のときだけ、札を作った回数を数える（2026-11-11・測るだけ）
+        // 測る起動のときだけ、札を作った回数を数える（測るだけ）
         let _ = TrunkPerfMeter.shared.hit("ProCardBuild")
         let info = TrunkText.info(trunk)
         let state = model.state
@@ -257,7 +257,7 @@ struct TrunkProModelsView: View {
                             Image(systemName: "checkmark").font(JPFont.footnote.weight(.bold)).accessibilityHidden(true)
                             Text(L("使っている型", "In use"))
                         } else {
-                            // 押すとすぐ替わる（2026-11-12 判断）ので「この型にする」の約束の字はやめ、押せる合図だけ
+                            // 押すとすぐ替わるので「この型にする」の約束の字はやめ、押せる合図だけ
                             Text(isPro ? L("押すとすぐ替わります", "Tap to switch") : L("Pro で使う", "Use with Pro"))
                         }
                     }

@@ -1,7 +1,7 @@
 import Foundation
 import Combine
 
-/// 旅のトランクの画面の状態（トランク・手持ち・作り直し・型の画面が同じものを見る・2026-10-17）。
+/// 旅のトランクの画面の状態（トランク・手持ち・作り直し・型の画面が同じものを見る）。
 ///
 /// **書き込みの応答をそのまま映す**（`TrunkService` の注記）。失敗した書き込みは状態を変えず、
 /// 画面の上の一行（`actionError`）で知らせる。画面写真の見本（`PreviewSession.trunkSample`）では
@@ -23,7 +23,7 @@ final class TrunkViewModel: ObservableObject {
     @Published var actionError: String?
     /// 書き込みの最中（同じボタンを続けて押させない）
     @Published private(set) var busy = false
-    /// タグに載せていたラベルをはがして、その枠がおまかせに戻った（画面が一度だけ知らせて、false に戻す・2026-11-08）
+    /// タグに載せていたラベルをはがして、その枠がおまかせに戻った（画面が一度だけ知らせて、false に戻す）
     @Published var tagPickReset = false
 
     /// 口（画面が `.task` で `bind` する。`@StateObject` の作り始めには環境が無いため）
@@ -32,15 +32,14 @@ final class TrunkViewModel: ObservableObject {
     private let previewPro: Bool
     /// 見本の手持ちの硬貨（`-JPPreviewTrunkCoins`・はじめての硬貨の見本では配ったあとの数）
     private let previewCoins: Int?
-    /// 見本の最初の画面の状態（`-JPPreviewTrunkHome`・札 #711）
+    /// 見本の最初の画面の状態（`-JPPreviewTrunkHome`）
     private let previewHome: String?
 
-    /// 圏外で読めず、前に読んだトランク（`TrunkEntryStore` がこの起動の間だけ持つ写し）を出している（2026-11-23・札 #711）。
-    /// 読めたら false に戻す
+    /// 圏外で読めず、前に読んだトランク（`TrunkEntryStore` がこの起動の間だけ持つ写し）を出している。読めたら false に戻す
     @Published private(set) var showingSaved = false
 
     /// 硬貨が増えた知らせ（はじめての硬貨・`Notification.Name.trunkCoinsChanged`）の見張り
-    /// deinit（アクタに属さない）からも外すので、ロックの箱に置く（2026-11-25 Swift 6）
+    /// deinit（アクタに属さない）からも外すので、ロックの箱に置く
     private let coinsObserverBox = Locked<NSObjectProtocol?>(nil)
     private var coinsObserver: NSObjectProtocol? {
         get { coinsObserverBox.value }
@@ -58,7 +57,7 @@ final class TrunkViewModel: ObservableObject {
         self.previewCoins = previewCoins
         self.previewHome = previewHome
         self.center = center
-        // 硬貨の数を見せている画面（トランク・カプセルの機械）は、はじめての硬貨が配られたら読み直す（2026-10-18）
+        // 硬貨の数を見せている画面（トランク・カプセルの機械）は、はじめての硬貨が配られたら読み直す
         coinsObserver = center.addObserver(forName: .trunkCoinsChanged, object: nil, queue: .main) { [weak self] note in
             let coins = note.userInfo?["coins"] as? Int
             let userId = note.userInfo?["userId"] as? String
@@ -74,7 +73,7 @@ final class TrunkViewModel: ObservableObject {
     /// 黙って読み直す——読めなかったら知らせの数（増えたあとの硬貨）だけを映し、失敗の一行は出さない（押していない人に
     /// 「読み込めませんでした」を見せない）。見本ではサーバーを読まない
     ///
-    /// **人を確かめる**（2026-10-18 の見直し）: 知らせの人（`userId`）と見ている人が違えば受けない。
+    /// **人を確かめる**: 知らせの人（`userId`）と見ている人が違えば受けない。
     /// 知らせの数を映すのは、知らせの人と見ている人が同じと分かっているときだけ（別の人の枚数を映さない）
     func noteCoinsChanged(coins: Int? = nil, userId: String? = nil) async {
         guard preview == nil, let service, state != nil else { return }
@@ -111,7 +110,7 @@ final class TrunkViewModel: ObservableObject {
         }
     }
 
-    /// 部品箱の画面に出す物。読めなかったら骨組みのまま終わらせない（札 #1099）
+    /// 部品箱の画面に出す物。読めなかったら骨組みのまま終わらせない
     enum PartsBox {
         case content(TrunkState)
         case unread(TrunkGachaFlow.Failure)
@@ -134,7 +133,7 @@ final class TrunkViewModel: ObservableObject {
     /// - Parameters:
     ///   - offline: いま電波が無いか（`Connectivity`）。読めなかったときに「圏外」で出すかを決める
     ///   - saved: 前に読んだその人のトランク（`TrunkEntryStore.state(for:)`・この起動の間だけメモリに持つ写し）。
-    ///     **圏外で読めなかったときだけ**これを出し、`showingSaved` を立てる（2026-11-23 判断・札 #711: 端末には控えを書かない
+    ///     **圏外で読めなかったときだけ**これを出し、`showingSaved` を立てる（札 #711: 端末には控えを書かない
     ///     決まりはそのまま。メモリの写しが無い＝この起動でまだ一度も読めていなければ、今までどおりの「電波がありません」）
     func load(offline: Bool, saved: TrunkState? = nil) async {
         if let preview {
@@ -158,12 +157,12 @@ final class TrunkViewModel: ObservableObject {
                 phase = .loaded
                 return
             }
-            // **読むたびにサーバーの中身で丸ごと置き換える**（2026-10-17: 投稿から24時間以内に削除・非公開にした
+            // **読むたびにサーバーの中身で丸ごと置き換える**（投稿から24時間以内に削除・非公開にした
             // 写真のラベルは、手持ちからも貼ったラベルからも消える）。端末には控えを持たず、引き継ぐのは投稿の数だけ
             state = fresh.keepingPosts(from: state)
             showingSaved = false
             phase = .loaded
-            // 読み直せたら、前の失敗の一行は消す（別の画面の失敗がトランクの頭に残り続けていた・2026-12-12）
+            // 読み直せたら、前の失敗の一行は消す（別の画面の失敗がトランクの頭に残り続けていた）
             actionError = nil
         } catch is CancellationError {
             return
@@ -190,8 +189,7 @@ final class TrunkViewModel: ObservableObject {
     /// 書き込みとぶつかったときに読み直す回数の上限
     private static let settledReads = 3
 
-    /// サーバーの今を読む。**読んでいる間に書き込みがあれば、その答えは使わずに読み直す**（2026-12-25 判断: 書く前の姿が
-    /// 遅れて届き、いま貼ったラベルが手持ちに戻っていた）。続けてぶつかったら nil（書き込みの応答をそのまま残す）
+    /// サーバーの今を読む。**読んでいる間に書き込みがあれば、その答えは使わずに読み直す**（いま貼ったラベルが手持ちに戻っていた）。続けてぶつかったら nil（書き込みの応答をそのまま残す）
     private func readSettled(_ service: TrunkService) async throws -> TrunkState? {
         for _ in 0..<Self.settledReads {
             _ = await waitUntilIdle()
@@ -203,17 +201,17 @@ final class TrunkViewModel: ObservableObject {
         return nil
     }
 
-    /// 見本の中身（`-JPPreviewTrunkHome` の状態ごと・札 #711）
+    /// 見本の中身（`-JPPreviewTrunkHome` の状態ごと）
     static func previewState(home: String?, isPro: Bool, empty: Bool, coins: Int?) -> TrunkState {
         switch home {
         case "first": return TrunkSample.state(isPro: isPro, empty: true, coins: coins ?? 1)
         case "coins": return TrunkSample.state(isPro: isPro, empty: empty, coins: coins ?? 3).copy(pocket: [])
         case "none": return TrunkSample.state(isPro: isPro, empty: empty, coins: 0).copy(pocket: [])
-        // 部品が全部そろった（札 #763）: 機械が止まった形。手持ちは空にする（貼っていないラベルがあると大きいボタンは「ラベルを貼る」が先）
+        // 部品が全部そろった: 機械が止まった形。手持ちは空にする（貼っていないラベルがあると大きいボタンは「ラベルを貼る」が先）
         case "complete":
             return TrunkSample.state(isPro: isPro, empty: empty, coins: coins ?? 3)
                 .copy(pocket: [], parts: TrunkPartCatalog.all.map(\.id))
-        // かけら 7 つを硬貨 2 枚に替えた知らせ（札 #763）
+        // かけら 7 つを硬貨 2 枚に替えた知らせ
         case "converted":
             return TrunkSample.state(isPro: isPro, empty: empty, coins: coins)
                 .copy(fragmentsConverted: .some(TrunkFragmentsConverted(at: "2026-11-29T03:00:00.000Z", fragments: 7, coins: 2)))
@@ -266,7 +264,7 @@ final class TrunkViewModel: ObservableObject {
     private(set) var lastWriteRefused = false
 
     /// 届いた画面の「トランクに貼る」。**読めていなければ読み直してから貼る。それでも読めなければ一言を出す**
-    /// （黙って何もしない、をなくす・2026-10-17 の読み直し）
+    /// （黙って何もしない、をなくす）
     @discardableResult
     func stickEnsuringLoaded(_ id: String, offline: Bool = false) async -> Bool {
         if state == nil { await load(offline: offline) }
@@ -287,8 +285,7 @@ final class TrunkViewModel: ObservableObject {
     }
 
     /// 置き場なしで貼る（手持ちの「貼る」・届いた画面）。**貼るたびにおまかせの置き場の番号を決めて書く**
-    /// （`TrunkPlacement.stickPlan`・2026-10-19 の直し: 空きがあれば空き、無ければいちばん古い1枚の所を移してもらう。
-    /// あとから貼る・はがすで、前に貼ったラベルが動かない）
+    /// （`TrunkPlacement.stickPlan`、無ければいちばん古い1枚の所を移してもらう。あとから貼る・はがすで、前に貼ったラベルが動かない）
     @discardableResult
     func stick(_ id: String) async -> Bool {
         if let state, let label = state.pocket.first(where: { $0.id == id }),
@@ -298,14 +295,13 @@ final class TrunkViewModel: ObservableObject {
         return await write({ TrunkLocal.stick($0, id: id) }, { try await $0.stick(id) })
     }
 
-    /// 置き場なしで、おまかせの置き場の番号を添えて貼る（「ひとつ戻す」で元の所へ戻す・2026-10-19）。
-    /// `take` はその番号を持つ古いラベルから移す（置き場が全部埋まっているとき）
+    /// 置き場なしで、おまかせの置き場の番号を添えて貼る（「ひとつ戻す」で元の所へ戻す）。`take` はその番号を持つ古いラベルから移す（置き場が全部埋まっているとき）
     @discardableResult
     func stick(_ id: String, slot: Int, take: Bool = false) async -> Bool {
         await write({ TrunkLocal.stick($0, id: id, slot: slot, take: take) }, { try await $0.stick(id, slot: slot, take: take) })
     }
 
-    /// 届いたラベルを**まとめて貼る**（2026-11-12 判断・案「ラベルが届いた」: 3 枚を貼るのに 5 回 → 1 回）。
+    /// 届いたラベルを**まとめて貼る**（案「ラベルが届いた」: 3 枚を貼るのに 5 回 → 1 回）。
     /// 1 枚ずつ今の口（`stick(_:)`＝おまかせの置き場 `stickPlan`）を続けて呼ぶ。サーバーの変更は無い。
     /// 途中で失敗したらそこで止め、貼れた id を返す（一言は `actionError`）。手持ちに無い id は飛ばす
     func stickAll(_ ids: [String]) async -> [String] {
@@ -334,7 +330,7 @@ final class TrunkViewModel: ObservableObject {
         await write({ TrunkLocal.remove($0, id: id) }, { try await $0.remove(id) })
     }
 
-    /// 作り直す（#706・全員・ラベルごとに3回）。**何回目かを添えて送る**（サーバーは同じ回の送り直しを二度数えない）。
+    /// 作り直す（全員・ラベルごとに3回）。**何回目かを添えて送る**（サーバーは同じ回の送り直しを二度数えない）。
     /// 新しい図柄が選ばれた状態で返る（選ばずに閉じたら、いま見ている図柄で決まる）。
     /// サーバーが対応していない（`custom` の欄が無い）・使い切った・手持ちに無いなら送らない
     @discardableResult
@@ -347,7 +343,7 @@ final class TrunkViewModel: ObservableObject {
                                { try await $0.reroll(id, n: n) },
                                refusal: { refusedCode = $0.code; return nil })
         // 回数が合わない・使い切った（ほかの端末で作り直した・前の応答が届かなかった）と断られたら、サーバーの今を読み直す
-        // （2026-11-23 確かめ役の指摘）。届かなかっただけなら読み直さず、同じ `n` を送り直せる（サーバーは二度数えない）。
+        // 。届かなかっただけなら読み直さず、同じ `n` を送り直せる（サーバーは二度数えない）。
         // 応答が届かないまま閉じたときは、サーバーで1回数えて種も替わっている——次に読んだときにその状態を映すだけ
         if !done, let code = refusedCode, ["rerollOrder", "noRerollsLeft", "custom", "notFound"].contains(code) {
             let message = actionError
@@ -357,7 +353,7 @@ final class TrunkViewModel: ObservableObject {
         return done
     }
 
-    /// 候補から選ぶ（押したらその場でサーバーへ・#706）。今の図柄と同じなら送らない
+    /// 候補から選ぶ（押したらその場でサーバーへ）。今の図柄と同じなら送らない
     @discardableResult
     func choose(_ id: String, seed: Int) async -> Bool {
         guard let label = state?.pocket.first(where: { $0.id == id }) else { return false }
@@ -365,7 +361,7 @@ final class TrunkViewModel: ObservableObject {
         return await write({ TrunkLocal.choose($0, id: id, seed: seed) }, { try await $0.choose(id, seed: seed) })
     }
 
-    /// 好きなデザインで作る（#706）。使える回数を1つ使う。同じデザインがもう付いていれば送らない
+    /// 好きなデザインで作る。使える回数を1つ使う。同じデザインがもう付いていれば送らない
     @discardableResult
     func makeCustom(_ id: String, _ custom: TrunkLabelCustom) async -> Bool {
         guard let current = state, let label = current.pocket.first(where: { $0.id == id }) else { return false }
@@ -379,8 +375,7 @@ final class TrunkViewModel: ObservableObject {
         return await write({ TrunkLocal.setModel($0, model) }, { try await $0.setModel(model) })
     }
 
-    /// 型を押したらすぐ替え、知らせに「取り消す」を添える（2026-11-12 判断・案「型は押すとすぐ替わる」）。
-    /// 取り消すと前の型へ戻す。同じ型なら何もしない
+    /// 型を押したらすぐ替え、知らせに「取り消す」を添える（案「型は押すとすぐ替わる」）。取り消すと前の型へ戻す。同じ型なら何もしない
     func setModelUndoable(_ next: TrunkModel, toasts: ToastCenter) async {
         guard let before = state?.effectiveModel, before != next else { return }
         guard await setModel(next) else { return }
@@ -394,7 +389,7 @@ final class TrunkViewModel: ObservableObject {
         return await write({ TrunkLocal.setReceive($0, on) }, { try await $0.setReceiveLabels(on) })
     }
 
-    /// 手荷物タグの枠ごとの選びを置く（全部まとめて・2026-11-08）。**サーバーが対応していなければ送らない**
+    /// 手荷物タグの枠ごとの選びを置く（全部まとめて）。**サーバーが対応していなければ送らない**
     /// （旧サーバーは欄を黙って捨てるので、「保存した」と言わない）。失敗したら状態を変えず、一言は `actionError`
     @discardableResult
     func setTagPicks(_ picks: [TrunkTagPick]) async -> Bool {
@@ -445,16 +440,15 @@ final class TrunkViewModel: ObservableObject {
     /// ラベルごとの置き直しの番号（新しい頼みが来たら、待っている古い頼みは送らない）
     private var placeTickets = TrunkPlaceTickets()
 
-    /// 置き直す。**書き込みの最中なら待ってから送る**（2026-10-17 の見直し: 黙って false で、回した向きが
+    /// 置き直す。**書き込みの最中なら待ってから送る**（回した向きが
     /// 保存されないことがあった）
     ///
-    /// **同じラベルへの頼みは新しい方が勝つ**（閉じたあとの送り残しと、開き直した画面の新しい置き場がぶつかっても、
-    /// 古い値で上書きしない・2026-10-17 の見直し）
+    /// **同じラベルへの頼みは新しい方が勝つ**（閉じたあとの送り残しと、開き直した画面の新しい置き場がぶつかっても、古い値で上書きしない）
     func placeWhenFree(_ id: String, at pos: TrunkPos) async -> PlaceOutcome {
         let ticket = placeTickets.issue(id)
         guard await waitUntilIdle() else { return .busy }
         guard placeTickets.isLatest(id, ticket) else { return .superseded }
-        // 待つ間にはがした1枚は送らない（送ると「まだ貼っていない」と断られて一言が出る・2026-10-19）。
+        // 待つ間にはがした1枚は送らない（送ると「まだ貼っていない」と断られて一言が出る）。
         // はがしたラベルは置き場を持たないので、断られたのと同じに数えて保存待ちから下ろす
         if let state, !state.stuck.contains(where: { $0.id == id }), state.pocket.contains(where: { $0.id == id }) {
             return .refused
@@ -478,7 +472,7 @@ final class TrunkViewModel: ObservableObject {
     /// はがして手持ちに戻す（手持ちが上限なら一言）。
     ///
     /// **ずれてしまう置き場なしのラベルに、いま描いているおまかせの置き場の番号を添えて、1回で送る**
-    /// （`TrunkPlacement.slotsBeforeUnstick`・2026-10-19 の直し: はがした所にほかのラベルが入り、別の所が空いていた）。
+    /// （`TrunkPlacement.slotsBeforeUnstick`、別の所が空いていた）。
     /// サーバーがはがすのと同じ1回の書き込みで覚えるので、途中で止まって半分だけ書かれることも、応答の間に
     /// 並びがちらつくことも無い（画面は応答を1回映すだけ）。
     /// - Parameter overrides: 画面の上だけで動かしている置き場（自分の手で貼る画面の、保存を待っている分）
@@ -537,7 +531,7 @@ final class TrunkViewModel: ObservableObject {
             return result
         }
         guard let service else { return nil }
-        // 送る前から圏外: 送らない。サーバーに何も届いていないので「硬貨は減っていません」と言い切れる（2026-11-12 判断）
+        // 送る前から圏外: 送らない。サーバーに何も届いていないので「硬貨は減っていません」と言い切れる
         if offline {
             actionError = TrunkGachaText.failed
             return nil
@@ -550,7 +544,7 @@ final class TrunkViewModel: ObservableObject {
             return nil
         } catch let refused as TrunkService.Refused {
             // サーバーの断り（硬貨が無い など）: 回っていない。読み直さない（今までどおり）。
-            // 全部そろっている（409 allOwned・#763）ときだけは読み直す——ほかの端末で集め終えた手元の古い状態のままだと、
+            // 全部そろっている（409 allOwned）ときだけは読み直す——ほかの端末で集め終えた手元の古い状態のままだと、
             // 機械が止まった形（「部品が全部そろいました」）に替わらない。読み直しても全部そろって見えない
             // （読めない・食い違う）ときは、黙らずに断りの一言を出す
             if refused.code == "allOwned" {
@@ -564,7 +558,7 @@ final class TrunkViewModel: ObservableObject {
             return nil
         } catch {
             // 送ったあとに切れた・時間切れ（`APIError.unreachable` もここ）: 回ったかどうか分からない。
-            // 硬貨と部品を読み直し、硬貨の数を前と比べて言い分ける（2026-11-12 判断・確かめ役の指摘:
+            // 硬貨と部品を読み直し、硬貨の数を前と比べて言い分ける（確かめ役の指摘:
             // 時間切れでも「硬貨は減っていません」と言っていた）
             var coinsAfter: Int?
             let fresh = try? await service.state()
@@ -593,7 +587,7 @@ final class TrunkViewModel: ObservableObject {
     /// サーバーが最後に受け取った付け方（失敗したらここへ戻す）
     private var confirmedEquip: TrunkEquipped?
 
-    /// **先に絵を替えてから送る**（2026-11-23 判断・確かめ役の指摘: 応答を待ってから絵を替えていたので、押してから
+    /// **先に絵を替えてから送る**（確かめ役の指摘: 応答を待ってから絵を替えていたので、押してから
     /// 付くまで通信の分だけ間があった）。呼んだ時点で `state.equipped` を替え、送るのは返した `Task` の中。
     ///
     /// - 送りは1本ずつ（書き込みの最中なら `waitUntilIdle` で待つ）。**続けて押したら最後の付け方だけ送る**
@@ -645,8 +639,7 @@ final class TrunkViewModel: ObservableObject {
         wantedEquip = nil
     }
 
-    /// 「元に戻す」。**前の書き込みが終わるのを待ってから戻す**（2026-11-23 確かめ役の指摘: 通信中に押すと
-    /// `write` が「書き込みの最中」で何もせずに失敗し、「取り消せませんでした」になっていた）
+    /// 「元に戻す」。**前の書き込みが終わるのを待ってから戻す**（「取り消せませんでした」になっていた）
     func undoEquip(to before: TrunkEquipped) async -> Bool {
         _ = await waitUntilIdle()
         return await equipNow(before).value

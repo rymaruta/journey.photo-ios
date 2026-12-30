@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// 旅行プランの日程（17b）の日付の下に置く「電波なしで使えるようにする」の札（板 72・72b・2026-10-09）。
+/// 旅行プランの日程（17b）の日付の下に置く「電波なしで使えるようにする」の札（板 72・72b）。
 ///
 /// 姿は `OfflineSaveStatus.phase` が決める: 保存前・保存中・途中で止まった（続きから保存）・保存済み・
 /// 保存したあとにプランが変わった・削除の確かめ・Pro でない。
@@ -16,7 +16,7 @@ struct OfflineTripCard: View {
     let places: [DerivedSpot.Place]
     /// 日程の画面が、プランの名前を引く材料を読めたか（読めないうちは保存させない——名前が鍵のままになる）
     let sourcesReady: Bool
-    /// 置く場所（2026-11-16 判断・使い勝手の見直し A6）。日程の画面は上（日付の下）と下（最後の日の下）に1枚ずつ置き、
+    /// 置く場所（使い勝手の見直し A6）。日程の画面は上（日付の下）と下（最後の日の下）に1枚ずつ置き、
     /// **Pro でない人の札（`.free`・閉じられない「PRO」の案内）だけを下に**出す。日程を先に見せるため。
     /// 保存前・保存中・保存済みなど Pro の人の札は今どおり上（保存の進み具合や圏外の前の確かめは先に見えてほしい）
     var slot: Slot = .top
@@ -54,7 +54,7 @@ struct OfflineTripCard: View {
 
     var body: some View {
         // 日程の画面は、この場所に出す姿のときだけ札を並びに置く（`TripPlanDetailView.offlineSlot`）。
-        // 高さ 0 の札を並びに置くと、その分だけ縦の間隔 14 が余分に空いていた（2026-11-16 確かめ役の指摘）。
+        // 高さ 0 の札を並びに置くと、その分だけ縦の間隔 14 が余分に空いていた。
         // 🔴 Pro かどうかを読む `.task` は日程の画面が持つ（札を置かない間も走る。2026-10-16 の
         // 「中身が空で .task が走らず札が出ない」を繰り返さない）
         Group {
@@ -103,8 +103,7 @@ struct OfflineTripCard: View {
     }
 
     /// 札の見出し（板 `.ot`: 16 の太字。電話の印は真鍮。保存済みかどうかは印の形（矢印・チェック）で言い分ける。
-    /// 2026-10-14 判断: 板の注記は保存済みを緑にしていたが、画面の色は白・黒・真鍮・危険の色だけ（CLAUDE.md）。
-    /// 緑は入れない）。
+    /// 板の注記は保存済みを緑にしていたが、画面の色は白・黒・真鍮・危険の色だけ（CLAUDE.md）。緑は入れない）。
     /// `icon: false` は印を置かない姿（保存中・途中で止まった・削除の確かめ）
     private func header(_ title: String, saved: Bool = false, icon: Bool = true, detail: String? = nil) -> some View {
         HStack(spacing: 10) {
@@ -317,7 +316,7 @@ struct OfflineTripCard: View {
             let planned = await OfflineTripLive.plannedStops(plan: plan, environment: environment,
                                                              index: index, places: places)
             let sources = OfflineTripLive.sources(environment: environment, index: planned.index, places: places)
-            // 移動の見込みも端末に残す（日程の画面で聞いた控えから・2026-11-10 札 #521）
+            // 移動の見込みも端末に残す（日程の画面で聞いた控えから）
             let estimator = TravelEstimator.shared
             let stops = OfflineTripPlan.withTravel(planned.stops) { leg in
                 estimator.estimates(for: leg)

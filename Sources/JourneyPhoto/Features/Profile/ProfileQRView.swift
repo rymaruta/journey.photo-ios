@@ -1,18 +1,18 @@
-// 2026-11-25 判断（Swift 6）: AVFoundation の撮影の型（`AVCaptureSession` など）は Sendable と書かれていない。
+// AVFoundation の撮影の型（`AVCaptureSession` など）は Sendable と書かれていない。
 // 撮影の場は専用の列でだけ触る決まりで使っている。外の部品が対応するまで @preconcurrency で読む
 @preconcurrency import AVFoundation
 import CoreImage
 import SwiftUI
 import UIKit
 
-/// プロフィールの QR（札 #545 の第1段・2026-11-12）。入口は**マイページの名前の横**（owner の決定。マイページで
+/// プロフィールの QR（札 #545 の第1段）。入口は**マイページの名前の横**（owner の決定。マイページで
 /// 変えるのはこの1点だけ）。QR は本人にだけ見える（自分のマイページにしか入口が無い）。
 ///
 /// **1枚の画面で「自分の QR を見せる」と「読み取る」を切り替える**（他のアプリのように2つの画面に分けない・指示）。
 /// 切り替えは繋がったセグメント（板 Components の「表示の切替」・行った県の地図と同じ形）。
 ///
 /// - 見せる: 白い地に黒の QR（読み取れるのは明るい地の暗い点だけ）・名前・@名・一言。
-///   中身は `ProfileQRSource` が作る（更新できる合図・`/qr?t=<合図>`・2026-11-12 owner 承認・札 #545）。
+///   中身は `ProfileQRSource` が作る（更新できる合図・`/qr?t=<合図>`）。
 ///   QR の下に「QR コードを更新」→ 確かめ（前の QR に戻せないので聞く）→ 新しい QR と知らせ（資料 第10章・押す回数 2）
 /// - 読み取る: アプリの中のカメラ。**journey-photo.com の人の URL なら、この画面の上にその人の頁を開く**
 ///   （`UserProfileView`）。ほかの QR は開かない（外のサイトへ連れ出さない）。自分の QR は「あなたの QR です」と言うだけ
@@ -31,7 +31,7 @@ struct ProfileQRView: View {
     @State private var mode: Mode
     /// 見せる QR の中身（読み込み中・失敗・できた）
     @State private var code: CodeState = .loading
-    /// 中身を作れなかった理由（読み上げの値にだけ出す。UI テストが落ちたときに事実を取るため・2026-11-12）
+    /// 中身を作れなかった理由（読み上げの値にだけ出す。UI テストが落ちたときに事実を取るため）
     @State private var failure = ""
     /// 読み取って開く人（この画面の上に積む）
     @State private var opened: PageBox<AppPage>?
@@ -154,13 +154,12 @@ struct ProfileQRView: View {
                 .foregroundStyle(WebTheme.text2)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-            // 会えない相手には QR の代わりにリンクを渡す（2026-11-15・札 #545 段1・案の資料 3 の模型どおり線のボタン2つ）。
+            // 会えない相手には QR の代わりにリンクを渡す（札 #545 段1・案の資料 3 の模型どおり線のボタン2つ）。
             // 中身は今の QR と同じ URL（`ProfileShareLink` の注記）。QR が出ているときだけ
             if case .ready(let url) = code {
                 shareRow(url)
             }
-            // QR の下に「QR コードを更新」（2026-11-12 owner 承認・札 #545）。止めたい人だけが押す1行で、
-            // 主ボタンにはしない（既定は何もしなくても使える）。QR が出ているときだけ出す
+            // QR の下に「QR コードを更新」。止めたい人だけが押す1行で、主ボタンにはしない（既定は何もしなくても使える）。QR が出ているときだけ出す
             if source.canRenew, case .ready = code {
                 renewButton
             }
@@ -168,7 +167,7 @@ struct ProfileQRView: View {
         .frame(maxWidth: .infinity)
         .padding(.top, JPSpace.m)
         .task(id: profile.userId) { await loadCode() }
-        // アプリが前に戻ったら読み直す（別の端末で更新していたら、前の QR を見せ続けない・2026-11-12 確かめ役）
+        // アプリが前に戻ったら読み直す（別の端末で更新していたら、前の QR を見せ続けない）
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await refreshCode() } }
         }
@@ -193,7 +192,7 @@ struct ProfileQRView: View {
         withAnimation(.easeInOut(duration: 0.25)) { code = .ready(url) }
     }
 
-    /// 「リンクをコピー」と「共有」（2026-11-15・札 #545 段1）。字だけ（案の資料 3 の模型どおり。run 1337 の絵で、印つきは
+    /// 「リンクをコピー」と「共有」（札 #545 段1）。字だけ（案の資料 3 の模型どおり。run 1337 の絵で、印つきは
     /// iPhone 17 Pro Max でも「リンクをコピー」が縁に付いて窮屈だった）。写真の無い画面の主役は QR なので、主ボタン（真鍮の塗り）は
     /// 置かず、線の副ボタン（44・白 14% の縁・`JPPillStyle.outline`）を2つ並べる。大きい文字で並びきらなければ縦に積む
     /// （板 DesignSystem 06）。共有はリンクだけ（画像は渡さない）
@@ -286,7 +285,7 @@ struct ProfileQRView: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("profileQR.retry")
-            // 作れなかった理由（目に見えない字・UI テストが事実を取る所。2026-11-12）。
+            // 作れなかった理由（目に見えない字・UI テストが事実を取る所）。
             // **UI テストのときだけ**（見本の利用者で起動したとき）。ふだんは出さない——VoiceOver が内部の言葉と合図を読む
             if ProfileQRDiagnostics.showsFailureReason {
                 Text(reason.isEmpty ? "-" : reason)
@@ -471,8 +470,8 @@ struct ProfileQRScanPane: View {
         }
     }
 
-    /// 読み取りの答えを画面に出す。**失敗したときと人の頁を開いたときは読みを空ける**（同じ QR をもう一度読める・
-    /// 2026-11-12 確かめ役）。すぐ読み直して同じ答えを繰り返さないよう、同じ字は少しのあいだ読まない（`ProfileQRReadGate`）
+    /// 読み取りの答えを画面に出す。**失敗したときと人の頁を開いたときは読みを空ける**（同じ QR をもう一度読める）。すぐ読み直して同じ答えを繰り返さないよう、
+    /// 同じ字は少しのあいだ読まない（`ProfileQRReadGate`）
     private func apply(_ outcome: ProfileQRScanFlow.Outcome, code: String) {
         switch outcome {
         case .stale:
@@ -497,7 +496,7 @@ struct ProfileQRScanPane: View {
     }
 }
 
-/// 合図を人に引いて、何を出すかを決める（画面から分けた・試験で見る・2026-11-12）
+/// 合図を人に引いて、何を出すかを決める（画面から分けた・試験で見る）
 enum ProfileQRScanFlow {
     enum Outcome: Equatable {
         case open(String)
@@ -530,7 +529,7 @@ enum ProfileQRScanFlow {
     }
 }
 
-/// 同じ QR を読み直せるようにする門（2026-11-12 確かめ役）。読みを空けた字は `holdOff` 秒のあいだ読まない
+/// 同じ QR を読み直せるようにする門。読みを空けた字は `holdOff` 秒のあいだ読まない
 /// ——カメラは映っている間ずっと同じ字を渡すので、すぐ読み直すと同じ答え（と口への問い合わせ）を繰り返す
 struct ProfileQRReadGate {
     static let holdOff: TimeInterval = 2

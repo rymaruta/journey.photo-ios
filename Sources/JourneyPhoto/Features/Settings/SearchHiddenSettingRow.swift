@@ -1,15 +1,14 @@
 import SwiftUI
 
 /// 設定の「プライバシー」の1行: **Google などの検索に出さない**
-/// （2026-11-11 owner 承認・#526。Web の設定の同じ行と対）。
+/// （Web の設定の同じ行と対）。
 ///
 /// - プロフィールの `searchHidden` を部分更新で送る。**既定はオフ＝表示する**
 /// - 効くのは Web の `/users/<id>`（検索エンジンに載せない・サイトマップから外す）。保存でサイトが作り直される
 /// - 確かめのダイアログは出さない（取り消せる操作。CLAUDE.md「聞く、選ばせるのは最小に」）
 /// - プロフィールが読めていない（圏外など）ときは行を出さない（今の値が分からないまま切り替えさせない）
 ///
-/// 置き場所は設定の「プライバシー」の「すれちがい乗車券」の下（2026-12-10 の設定の案 A。前は「公開範囲とプライバシー」の
-/// 「トランクを見せる」の下）。入切は `JPToggleRow`（説明つき）
+/// 置き場所は設定の「プライバシー」の「すれちがい乗車券」の下。入切は `JPToggleRow`（説明つき）
 struct SearchHiddenSettingRow: View {
 
     /// 自分のプロフィール。読めていなければ nil
@@ -27,7 +26,7 @@ struct SearchHiddenSettingRow: View {
     }
 
     var body: some View {
-        // 🔴 onChange は**いつも在る外側の Group** に付ける（確かめ役 2026-11-11）。
+        // 🔴 onChange は**いつも在る外側の Group** に付ける。
         // 行の側に付けると、プロフィールが後から届いた（nil → 値）ときに、付けた行そのものが今やっと現れるので
         // 変化を受けられず、`@State` は init の時の nil 由来の false のまま——オンの人の行が「オフ」に見えていた。
         // `initial: true` で、現れた時点の値にも合わせる（`LightAlertSettingsRows` と同じ置き方）
@@ -37,7 +36,7 @@ struct SearchHiddenSettingRow: View {
                 JPToggleRow(title: SearchHiddenSettingText.title, detail: SearchHiddenSettingText.detail, isOn: binding)
                     .disabled(isSaving)
                     .accessibilityIdentifier("settings.searchHidden")
-                // 「くわしく」はプライバシーポリシーの第4条へ（2026-12-10 owner 了承）。説明の下に控えめに置く
+                // 「くわしく」はプライバシーポリシーの第4条へ。説明の下に控えめに置く
                 MoreInfoLink(.privacyProfile, identifier: "settings.searchHidden.more")
                     .padding(.horizontal, 14)
                     .padding(.top, -10)
@@ -89,8 +88,7 @@ struct SearchHiddenSettingRow: View {
 /// 文言（テストで見張る）
 enum SearchHiddenSettingText {
     /// 押す前に何が起きるか分かる言い方（owner 2026-11-11「検索エンジンにプロフィールを表示しない」）。
-    /// 2026-12-10 判断（設定の案 A）: 題だけで2行に折れていたので「Google などの検索に出さない」に。説明は1行で、
-    /// 対象がプロフィールのページだけ（写真ごとの公開の設定は変わらない）ことを言う
+    /// 題だけで2行に折れていたので「Google などの検索に出さない」に。説明は1行で、対象がプロフィールのページだけ（写真ごとの公開の設定は変わらない）ことを言う
     static var title: String { L("Google などの検索に出さない", "Hide from Google and other search") }
     static var detail: String {
         L("対象はプロフィールのページだけです", "Only your profile page")

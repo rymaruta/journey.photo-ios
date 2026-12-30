@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// 旅のストーリーをハイライトにまとめる提案の札（2026-12-22・板 43h・`StoryTripHighlight`）。
-/// マイページのハイライトの場所に、答えるまで1枚だけ出す
+/// 旅のストーリーをハイライトにまとめる提案の札（板 43h・`StoryTripHighlight`）。マイページのハイライトの場所に、答えるまで1枚だけ出す
 struct HighlightSuggestionCard: View {
 
     let suggestion: StoryTripHighlight.Suggestion

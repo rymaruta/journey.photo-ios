@@ -3,7 +3,7 @@ import SwiftUI
 /// 種類ごとの縁（板 CardKinds: ふつう＝細い線・はじめて＝光る真鍮・また会えた＝2本線・遠くから＝沈む真鍮）。
 /// **色だけで伝えない**: 眉ラベルの言葉（`PassTicket.eyebrow`）と裏の「回数」でも言う。
 ///
-/// 🔴 **線はカードの外側に描く**（2026-10-16 の読み直し）。`strokeBorder` で内側に引くと、写真の上に真鍮が
+/// 🔴 **線はカードの外側に描く**。`strokeBorder` で内側に引くと、写真の上に真鍮が
 /// 重なる（真鍮は黒い地の上だけ）。線の太さの分だけ外へ広げた形に引き、写真には一筋もかけない。
 /// 「はじめて」の光も、カードの後ろに敷く（`PassTicketGlow`）——写真の上に光を落とさない
 struct PassTicketEdge: View {
@@ -121,7 +121,7 @@ struct PassTicketDash: View {
     }
 }
 
-/// 区間の矢印（板: 56×14 の細い線・真鍮）。01 真鍮の金属板は墨（2026-10-17）
+/// 区間の矢印（板: 56×14 の細い線・真鍮）。01 真鍮の金属板は墨
 struct PassTicketArrow: View {
     var color: Color = WebTheme.accent
     var lineWidth: CGFloat = 1.6
@@ -148,7 +148,7 @@ struct PassTicketArrow: View {
     }
 }
 
-/// きっぷの表（**マルス券・2026-10-17 判断**・候補の板 `Plain.dc.html` の「1. マルス券」）: 上に写真と下端の真鍮の線、
+/// きっぷの表（**マルス券・候補の板 `Plain.dc.html` の「1. マルス券」）: 上に写真と下端の真鍮の線、
 /// 種類の名（「乗車券」）と No.・「東京発 → フランス着」・「経由 〇〇」・日付／区間／回数の3つの欄・名前と
 /// 「すれちがいの日から ずっと有効」。
 ///
@@ -163,7 +163,7 @@ struct PassCardFront: View {
     /// 表がいま見えているか（裏を見ている・全面の写真が上にある間は false）。特別な券面の光を止める
     var visible: Bool = true
 
-    /// 券面ごとの角（2026-10-17・モック: 10 箔押しの硬券は 10・26 型押しの革は 16・ほかは 14）
+    /// 券面ごとの角（モック: 10 箔押しの硬券は 10・26 型押しの革は 16・ほかは 14）
     nonisolated static func corner(_ style: PassTicketFaceStyle) -> CGFloat {
         switch style {
         case .foilHard: return 10
@@ -178,7 +178,7 @@ struct PassCardFront: View {
             if face.style == .mars {
                 marsFace
             } else {
-                // 特別な券面（Pro・2026-10-17）。縁・後ろの光・影・字の大きさの上限はマルス券と同じものを使う
+                // 特別な券面（Pro）。縁・後ろの光・影・字の大きさの上限はマルス券と同じものを使う
                 PassSpecialFace(face: face, onPhotoTap: onPhotoTap, shine: shine, visible: visible)
             }
         }
@@ -239,8 +239,8 @@ struct PassCardFront: View {
         .background(PassCardStyle.face)
     }
 
-    /// 区間。矢印はいつも中央・発と着は同じ幅の欄に同じ大きさで（`PassCardStyle.routeLayout`・2026-10-16 判断）。
-    /// 名の後ろに小さな「発」「着」（英語は前に from / to・2026-10-17 判断）。読み上げは「東京発、フランス着」
+    /// 区間。矢印はいつも中央・発と着は同じ幅の欄に同じ大きさで（`PassCardStyle.routeLayout`）。
+    /// 名の後ろに小さな「発」「着」（英語は前に from / to）。読み上げは「東京発、フランス着」
     private var route: some View {
         let route = PassCardStyle.routeLayout(origin: face.origin, destination: face.destination)
         return HStack(alignment: .center, spacing: 0) {
@@ -277,7 +277,7 @@ struct PassCardFront: View {
     /// 収まるよう数えて決めるので、文字の大きさの設定では動かさない（動かすと片側だけ欄からはみ出して縮み、
     /// 左右がまたそろわなくなる）。
     ///
-    /// 🔴 **`minimumScaleFactor` を付けない**（2026-10-17 判断）。付けていた版では、Mac の画面写真
+    /// 🔴 **`minimumScaleFactor` を付けない**。付けていた版では、Mac の画面写真
     /// （「東京 → フランス」）で欄に十分収まる「東京」だけが下限（12pt）まで縮み、発と着がそろわなかった。
     /// 大きさは `routeLayout` で欄に収まるよう数えて決めてあるので、縮めずにその大きさで描く。
     /// 数え方が外れて収まらないときは、縮めずに末尾を「…」で切る（左右の大きさは崩さない）
@@ -289,8 +289,7 @@ struct PassCardFront: View {
             .truncationMode(.tail)
     }
 
-    /// 日付・区間・回数の3つの欄（上下に白の細い線・`PassTicket.frontFields`）。
-    /// 値が無い欄は出さない（`PassTicket.shown`・2026-10-21。前は「—」を出していた）
+    /// 日付・区間・回数の3つの欄（上下に白の細い線・`PassTicket.frontFields`）。値が無い欄は出さない（`PassTicket.shown`）
     private var fieldGrid: some View {
         HStack(alignment: .top, spacing: 0) {
             ForEach(Array(PassTicket.shown(face.fields).enumerated()), id: \.offset) { _, field in
@@ -369,11 +368,11 @@ struct PassTicketHairline: View {
     }
 }
 
-/// きっぷの裏（**マルス券・2026-10-17 判断**・候補の板 `Plain.dc.html` の「裏」）: 上に高さ 44 の帯
+/// きっぷの裏（**マルス券・候補の板 `Plain.dc.html` の「裏」）: 上に高さ 44 の帯
 /// （案内の帯の地・下に真鍮の線）に「ご案内」と No.、作品名・ひとこと、発行／有効／区間／回数の4つの欄、
 /// 真鍮の破線、裾に由来の一行。
 ///
-/// **2026-10-18（札 #306）: 裏も券面で描き分ける**。マルス券はこのまま、特別な券面（Pro）は `PassSpecialBack`
+/// **裏も券面で描き分ける**。マルス券はこのまま、特別な券面（Pro）は `PassSpecialBack`
 /// （板「すれちがい乗車券の裏面」https://claude.ai/artifact/BgPadmCAZRPVjoicuTWyJ7）。並び・寸法・字の大きさは
 /// どの券面も同じで、地・字の色・飾りだけを表の券面に合わせる。縁・後ろの光・影はマルス券と同じものを使う
 struct PassCardBack: View {
@@ -381,7 +380,7 @@ struct PassCardBack: View {
     let face: PassTicketBackFace
     /// 回しているときの縁の光の位置
     var shine: Double? = nil
-    /// 角の丸み（**表の券面の角に合わせる**・`PassCardFront.corner`・2026-10-17）
+    /// 角の丸み（**表の券面の角に合わせる**・`PassCardFront.corner`）
     var corner: CGFloat = PassCardStyle.deckCorner
     /// 裏がいま見えているか（表を見ている・全面の写真や Pro の案内が上にある間は false）。特別な券面の光を止める
     var visible: Bool = true
@@ -514,7 +513,7 @@ struct PassPhotoFullView: View {
                             .foregroundStyle(Color.white)
                             .frame(width: 44, height: 44)
                             .jpGlass(in: Circle())
-                            // 角の物は当たりを角の側へ 60pt 四方まで広げる（見た目はそのまま・`CornerTapArea`・2026-11-14）
+                            // 角の物は当たりを角の側へ 60pt 四方まで広げる（見た目はそのまま・`CornerTapArea`）
                             .cornerTapArea(.topTrailing)
                     }
                     .buttonStyle(.plain)

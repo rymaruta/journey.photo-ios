@@ -10,7 +10,7 @@ struct StoriesRow: View {
     /// 気づけず、投稿したのに自分のストーリーが並ばなかった。
     /// 真偽値にしないのは `NotificationRouter` と同じ理由（2回目が効かない）。
     var reloadToken: Int = 0
-    /// 自分の投稿（②「1年前」で**投稿済みの旅を出さない**・2026-11-12 確かめ役。ホームの札と同じ
+    /// 自分の投稿（②「1年前」で**投稿済みの旅を出さない**。ホームの札と同じ
     /// `LibraryTrips.postedShots(of:)` で、投稿済みの日と重なる旅を落とす）
     var myPhotos: [Photo] = []
 
@@ -33,19 +33,19 @@ struct StoriesRow: View {
     /// 裏で送っているストーリー（板 27「投稿した直後」）
     @ObservedObject private var uploads = StoryUploadCenter.shared
     @State private var showUploadFailure = false
-    /// 裏で送っている投稿（写真・2026-11-18 案 B2）。同じ自分の輪が進み具合を出す
+    /// 裏で送っている投稿（写真）。同じ自分の輪が進み具合を出す
     @ObservedObject private var posts = PostUploadCenter.shared
     @State private var showPostFailure = false
     /// 写真の投稿を送っている間に輪を押した（「送信をやめる」）
     @State private var showPostSending = false
-    /// ストーリーを送っている間に輪を押した（「送信をやめる」・2026-11-30。前は押しても何も起きなかった）
+    /// ストーリーを送っている間に輪を押した（「送信をやめる」）
     @State private var showStorySending = false
     /// 一覧を一度も読めなかった回の「もう一度」の読み直しの最中（重ねて走らせない）
     @State private var retryingRings = false
     /// 輪の列の幅（見えている輪の数を出す・`StoryPlayback.visibleRingCount`）
     @State private var rowWidth: CGFloat = 0
 
-    // ②「1年前」の輪（2026-11-12 札 #543・`YearAgoTrips`）
+    // ②「1年前」の輪（`YearAgoTrips`）
     /// 端末の写真の一冊（去年の旅を探す）。読むのは店（起動・ログインで後ろで読む）
     @ObservedObject private var deviceTrips = DeviceTripShelfStore.shared
     @State private var showYearAgo = false
@@ -59,7 +59,7 @@ struct StoriesRow: View {
     @State private var yearAgoRevision = 0
     private let yearAgoStore = YearAgoRingStore()
     /// 投稿した写真の日と位置（`LibraryTrips.postedShots`）の控え。自分の写真が変わったときだけ作る
-    /// （`HomeTopCardMemo.postedShots` と同じ形・2026-12-14 軽量化・札 #899）
+    /// （`HomeTopCardMemo.postedShots` と同じ形）
     @State private var postedMemo = DerivedMemo<[Photo], [LibraryTrips.PostedShot]>()
 
     /// 閲覧のあとに開くもの
@@ -68,14 +68,14 @@ struct StoriesRow: View {
         case post
     }
 
-    /// 輪の列（いちばん内側の段。段の頭は型の境目で切る・`ScreenTypeStackTests`・札 #1074）
+    /// 輪の列（いちばん内側の段。段の頭は型の境目で切る・`ScreenTypeStackTests`）
     private var ringsColumn: some View {
-        // 🔴 **入れ物は中身が空にならない形にする**（2026-10-16 判断）。前は `Group` の中を `if` だけにして
+        // 🔴 **入れ物は中身が空にならない形にする**。前は `Group` の中を `if` だけにして
         // いたので、読み込み中（輪の列を出さない間）は中身が無く、`Group` に付けた `.task` が一度も走らな
         // かった。読み込まない → `settled` が立たない → 輪の列がいつまでも出ない（1.1.5 でホームの
         // ストーリーが消えた）。ログインしていない間も高さ 0 の見えない1枚を置き、`.task` を必ず走らせる
         VStack(spacing: 0) {
-            // 2026-12-29 判断（板 StoriesRow「読み込んでいる間」）: **読み込み中から列を出す**。前は読み終えてから出していて、
+            // **読み込み中から列を出す**。前は読み終えてから出していて、
             // 下の写真が押し下げられた。前回だれかいた人は輪と同じ高さの灰色の丸、いなかった人は低い行のまま（`lead`）
             if auth.userId != nil {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -101,10 +101,9 @@ struct StoriesRow: View {
                             mineRing(ordered.mine).viewTypeBoundary()
                         }
                         // ②「1年前」の輪: 自分の輪の右、人の輪より前（章）。去年の旅は body で1回だけ探す
-                        // （2026-12-14 軽量化・札 #899。前は輪の形と中身で2回探していた）
                         // 灰色の丸の間は出さない（読み終えたときに横へ動く）
                         if lead != .placeholders { yearAgoRing(yearAgoPick) }
-                        // 一度も一覧を読めなかった（圏外で開いた）: 自分の輪の右に小さな「もう一度」（2026-11-30）
+                        // 一度も一覧を読めなかった（圏外で開いた）: 自分の輪の右に小さな「もう一度」
                         if Self.offersRetry(settled: model.settled, loaded: model.loaded,
                                             hasRings: !model.stories.isEmpty) {
                             ringsRetry.viewTypeBoundary()
@@ -153,7 +152,7 @@ struct StoriesRow: View {
     private var rowLoads: some View {
         ringsColumn
         .viewTypeBoundary()
-        // UI テストのときだけ（`PreviewSession.feedProbe`・札 #596・2026-11-14）: 一覧から読んだ並びを見えない要素に出す。
+        // UI テストのときだけ（`PreviewSession.feedProbe`）: 一覧から読んだ並びを見えない要素に出す。
         // 2本載せたあとに落ちる件で、サーバーの並びに同じ id が2回入っていないか・自分の束の順を値で見る。ふだんは何も足さない
         .overlay(alignment: .topLeading) {
             if PreviewSession.feedProbe {
@@ -181,7 +180,7 @@ struct StoriesRow: View {
             guard opened == nil else { return }
             Task { await reload() }
         }
-        // 投稿が全部届いたときの触覚（札 #500・成功）。送っている間に画面を閉じてもここで鳴る
+        // 投稿が全部届いたときの触覚（成功）。送っている間に画面を閉じてもここで鳴る
         .sensoryFeedback(.success, trigger: uploads.finished)
         // 写真の投稿も同じ（案 B2: 画面を閉じて裏で送る。上がったら触覚と「投稿しました」の知らせ）
         .sensoryFeedback(.success, trigger: posts.finished)
@@ -212,15 +211,14 @@ struct StoriesRow: View {
                 Text(message)
             }
         }
-        // ストーリーを送っている間に輪を押した: 写真の投稿と同じ「送信をやめる」（2026-11-30）
+        // ストーリーを送っている間に輪を押した: 写真の投稿と同じ「送信をやめる」
         .confirmationDialog(StoryQueue.sendingTitle, isPresented: $showStorySending, titleVisibility: .visible) {
             Button(StoryQueue.stopSendingTitle, role: .destructive) { uploads.cancelSending() }
             Button(Labels.Common.cancel, role: .cancel) {}
         } message: {
             Text(StoryQueue.stopSendingMessage)
         }
-        // 送っている間に輪を押した: やめる口（2026-11-18・前は投稿の画面の「やめる」。画面を閉じて送るので輪に移した）。
-        // いま送っている1枚は最後まで通し、残りは上げ始めない。写真と文は持ったまま（送れなかった投稿として残る）
+        // 送っている間に輪を押した: やめる口。いま送っている1枚は最後まで通し、残りは上げ始めない。写真と文は持ったまま（送れなかった投稿として残る）
         .confirmationDialog(L("投稿を送っています", "Sending your post"), isPresented: $showPostSending,
                             titleVisibility: .visible) {
             Button(L("送信をやめる", "Stop sending"), role: .destructive) { posts.cancelSending() }
@@ -232,7 +230,7 @@ struct StoriesRow: View {
         // 途中で止まったとき。**出たぶんは残し、残りを送り直すかやめるかを選ばせる**
         .confirmationDialog(L("ストーリーを送れませんでした", "Couldn't send your story"),
                             isPresented: $showUploadFailure, titleVisibility: .visible) {
-            // 言葉の判定で断られた並び（2026-11-26）は送り直さない。作る画面で開き直して文を直す（開くと戻る・`StoryComposerView`）
+            // 言葉の判定で断られた並びは送り直さない。作る画面で開き直して文を直す（開くと戻る・`StoryComposerView`）
             if uploads.needsEditing {
                 if uploads.canTakeBackForEditing {
                     Button(L("ストーリーの画面で直す", "Edit the story")) { openComposer() }
@@ -240,7 +238,7 @@ struct StoriesRow: View {
             } else {
                 Button(Labels.Common.sendAgain) { uploads.retry() }
             }
-            // 2026-11-30: 「やめる」では何が消えるか分からなかった。説明に消える本数を足した
+            // 「やめる」では何が消えるか分からなかった。説明に消える本数を足した
             Button(StoryQueue.discardTitle, role: .destructive) {
                 uploads.discard()
                 // 出せたぶんがあれば並べる
@@ -285,7 +283,7 @@ struct StoriesRow: View {
         .fullScreenCover(isPresented: $showComposer, onDismiss: {
             Task { await reload() }
         }) {
-            // 2026-11-15 判断（札 #627・owner「ストーリーを追加押すとカメラ起動しちゃう！」）: 「＋」は**写真と動画の一覧**を
+            // 「＋」は**写真と動画の一覧**を
             // 先に開く（今のインスタと同じ・一覧の最初のマスがカメラ）。前は札 #500 の A 案でカメラを先頭に開いていた。
             // カメラを先頭に開くのは、アイコン長押しの「ストーリーを撮る」（`RootView`）だけ
             NavigationStack { StoryComposerView() }
@@ -301,7 +299,7 @@ struct StoriesRow: View {
         }) { seed in
             NavigationStack { StoryComposerView(seed: seed, onStarted: { markYearAgoPosted() }) }
         }
-        // ②「1年前」の閲覧（2026-11-12 札 #543）。閉じきってから作る画面・現像の画面を開く
+        // ②「1年前」の閲覧。閉じきってから作る画面・現像の画面を開く
         .fullScreenCover(isPresented: $showYearAgo, onDismiss: {
             yearAgoRevision += 1
             switch yearAgoNext {
@@ -322,7 +320,7 @@ struct StoriesRow: View {
                                  onPost: { yearAgoNext = .post })
             }
         }
-        // 「投稿にする」は、ホームの旅の下書きと同じ場所ごとの見直しを、その旅で開く（案3・2026-12-11）
+        // 「投稿にする」は、ホームの旅の下書きと同じ場所ごとの見直しを、その旅で開く（案3）
         .tripReview($developTrip) { yearAgoName($0) }
     }
 
@@ -393,7 +391,6 @@ struct StoriesRow: View {
     /// 自分の輪。**ストーリーがあれば真鍮の輪と右下の「＋」、無ければ自分の顔に白 22% の輪と「＋」**。
     /// どちらも名前は「あなた」（板 StoryRings「いつもの並び」「自分のストーリーが無いとき」）
     ///
-    /// 2026-10-22 判断（owner「インスタみたいに」・板 StoryRings の「いつもの並び」も「あなた」に「＋」）:
     /// ストーリーがあるときも**右下の「＋」で2本目を足せる**。2026-10-16 に外した理由（輪を開くつもりで
     /// 投稿画面が開いた）は、輪全体を1つのボタンにして「＋」も同じ的にしていたため。今は
     /// **「＋」だけを別のボタン**（見た目 22・当たり 44 を丸の中心に置く）にし、輪の残りは開く。
@@ -414,11 +411,11 @@ struct StoriesRow: View {
             .accessibilityAction(named: SendSheetLayout.storyLabel) { openComposer() }
             .overlay(alignment: .topLeading) {
                 Button {
-                    // 押しが届いたかを残す（2026-12-29。押しても作る画面が開かない回が試験で1回あった。原因は分かっていない）
+                    // 押しが届いたかを残す（押しても作る画面が開かない回が試験で1回あった。原因は分かっていない）
                     ExitTrail.mark("story.plus open=\(showComposer)")
                     openComposer()
                 } label: {
-                    // 2026-12-17 判断（札 #972）: 押せる枠（44）を右下へ `plusHitInset` ずらし、丸の絵は逆向きに戻す。
+                    // 押せる枠（44）を右下へ `plusHitInset` ずらし、丸の絵は逆向きに戻す。
                     // 枠が丸の中心から対称だと左上の端が輪の中心（32）を 2pt 越え、自分の輪の真ん中を押すと
                     // 閲覧画面でなく投稿画面が開いていた（UI テストの Mac の回 2602・2607）
                     plusBadge
@@ -452,7 +449,7 @@ struct StoriesRow: View {
                 .frame(width: StoryRingMetrics.size)
             }
             .buttonStyle(.plain)
-            // 2026-12-21 判断: 前は「ストーリーを投稿」。入口の名前を「ストーリーに載せる」にそろえた
+            // 前は「ストーリーを投稿」。入口の名前を「ストーリーに載せる」にそろえた
             .accessibilityLabel(SendSheetLayout.storyLabel)
         }
     }
@@ -464,7 +461,7 @@ struct StoriesRow: View {
     }
 
     /// 「＋」の押せる枠（`WebTheme.minTapTarget` 四方）の左上の端（輪の左上から）。丸の中心 `plusCenter` から枠の半分を引き、
-    /// `plusHitInset` だけ右下へずらす。ビューと単体テストが同じ値を使う（札 #972）
+    /// `plusHitInset` だけ右下へずらす。ビューと単体テストが同じ値を使う
     nonisolated static var plusHitOrigin: CGPoint {
         CGPoint(x: plusCenter - WebTheme.minTapTarget / 2 + StoryRingMetrics.plusHitInset.width,
                 y: plusCenter - WebTheme.minTapTarget / 2 + StoryRingMetrics.plusHitInset.height)
@@ -509,7 +506,7 @@ struct StoriesRow: View {
                         }
                     // 2026-11-11 owner「説明長すぎてめんどい」: 説明の一行は置かない。顔＋「＋」と入口の名前だけで
                     // 押せば何が起きるか分かる（CLAUDE.md「直感的で簡単に」の「見れば分かる」）
-                    // 2026-12-21 判断: 入口の名前を「ストーリーに載せる」にそろえた（送る札、ふり返り、1年前の今日と同じ）
+                    // 入口の名前を「ストーリーに載せる」にそろえた（送る札、ふり返り、1年前の今日と同じ）
                     Text(SendSheetLayout.storyLabel)
                         .font(JPFont.bodyEmphasis)
                         .foregroundStyle(WebTheme.text)
@@ -530,7 +527,7 @@ struct StoriesRow: View {
     /// 失敗したら輪を赤くし、名前を「未送信」に。押すと送り直すかやめるかを選ぶ
     @ViewBuilder
     private func uploadRing(_ mine: Story?) -> some View {
-        // ストーリーと写真の投稿のどちらを送っていても同じ輪（`UploadRing`・2026-11-18 案 B2）
+        // ストーリーと写真の投稿のどちらを送っていても同じ輪（`UploadRing`）
         let ring = UploadRing.of(story: uploads.phase, post: posts.phase)
         let failed = ring.failed != nil
         let progress = ring.progress
@@ -541,7 +538,7 @@ struct StoriesRow: View {
             case .story?: showUploadFailure = true
             case .post?: showPostFailure = true
             case nil:
-                // 送っている間は、やめる口を出す（写真の投稿もストーリーも同じ・2026-11-30 にストーリーも足した）
+                // 送っている間は、やめる口を出す（写真の投稿もストーリーも同じ）
                 if storySending { showStorySending = true } else if postSending { showPostSending = true }
             }
         } label: {
@@ -668,7 +665,7 @@ struct StoriesRow: View {
         .accessibilityHidden(true)
     }
 
-    /// 小さな「もう一度」を出すか。**一度も一覧を読めていない（読み込みは終わった）ときだけ**（2026-11-30）。
+    /// 小さな「もう一度」を出すか。**一度も一覧を読めていない（読み込みは終わった）ときだけ**。
     /// 一度でも読めたあとの失敗は前の輪を出し続けるので出さない（`StoryPlayback.afterLoad`）
     nonisolated static func offersRetry(settled: Bool, loaded: Bool, hasRings: Bool) -> Bool {
         settled && !loaded && !hasRings
@@ -733,7 +730,7 @@ struct StoriesRow: View {
             // 本文の最小は 12pt（CLAUDE.md。板 27 は 10 だが、決まりを優先）。
             // **眉ラベル（11）扱いにはしない**——名前は人を見分ける本文なので 12（.caption）。
             // 輪の幅（64）は決まっているので、大きい文字は xxLarge で止める（1行で切れる）。
-            // 2026-11-14: 下の札と同じく大きくできない帯なので、長押しで名前を大きく見せる（Large Content Viewer）
+            // 下の札と同じく大きくできない帯なので、長押しで名前を大きく見せる（Large Content Viewer）
             .font(JPFont.caption)
             .dynamicTypeSize(...StoryViewerView.chromeTypeLimit)
             .accessibilityShowsLargeContentViewer()
@@ -744,7 +741,7 @@ struct StoriesRow: View {
 
     private func reload() async {
         // 🔴 **読む人は待つ前に決める**（読んでいる間にアカウントを切り替えると、前の人の一覧を
-        // 新しい人の控えに入れていた・2026-10-22 の確かめ）
+        // 新しい人の控えに入れていた）
         let viewer = auth.userId
         let applied = await model.load(environment: environment, viewerId: viewer,
                                        blockedUserIds: hidden.blockedUserIds,
@@ -753,7 +750,7 @@ struct StoriesRow: View {
         // **この回で実際に入れた一覧だけ**、**読み始めた人と今の人が同じときだけ**（`publish` が見る）
         if let applied {
             StoryRingDirectory.shared.publish(applied, loadedFor: viewer, current: auth.userId)
-            // 消える前の知らせ（2026-12-21・最高の案 43b）。**読めた回だけ**入れ替える（読めなかった回に
+            // 消える前の知らせ（最高の案 43b）。**読めた回だけ**入れ替える（読めなかった回に
             // 空の一覧で前の予約を消さない）。残した・消した1本はこの一覧で候補から外れ、予約が消える。
             // 通知の窓口を待つので、読み直し（「もう一度」の輪・先読み）を待たせないよう別の仕事で回す
             // （入れ替えは部品の中で1本ずつ順に流れる・`LocalReminderScheduler`）
@@ -766,7 +763,7 @@ struct StoriesRow: View {
         prefetchFirstVideo()
     }
 
-    /// **見えている輪の1本目を先に読む**（2026-10-22・`StoryPlayback.ringPrefetchVideo`）。
+    /// **見えている輪の1本目を先に読む**（`StoryPlayback.ringPrefetchVideo`）。
     /// 写真は輪のサムネが同じ URL を読んでいるので重ねない。動画は輪に記号しか出さないので、
     /// 見えている中で最初の1本だけ再生器を作っておく（数秒だけ読む・1つしか持たない）
     private func prefetchFirstVideo() {
@@ -796,7 +793,7 @@ struct StoriesRow: View {
         let rings = [ordered.mine].compactMap { $0 } + ordered.others
         let groups = StoryReel.groups(rings: rings, in: model.stories)
         let start = groups.firstIndex { $0.stories.contains { $0.id == story.id } }
-        // 前に居るまま終わったときの足跡（札 #596・本番の版でも書く）。ホームの輪を押した（人の数・押した人の位置・その束の数）
+        // 前に居るまま終わったときの足跡（本番の版でも書く）。ホームの輪を押した（人の数・押した人の位置・その束の数）
         ExitTrail.mark("story.ring.home groups=\(groups.count) start=\(start ?? -1)"
                        + " n=\(start.map { groups[$0].stories.count } ?? 0)")
         if let start {
@@ -855,9 +852,8 @@ final class StoriesViewModel: ObservableObject {
 
     @Published private(set) var stories: [Story] = [] { didSet { siblingIndex = nil } }
     /// 人ごとの束の索引（`StorySiblingIndex`）。一覧が替わったら捨て、次に引いたときに1回だけ作る
-    /// （2026-12-14 軽量化・札 #899。前は輪1つにつき全件をなめて並べ替えるのを、描くたびに5回していた）
     private var siblingIndex: StorySiblingIndex?
-    /// 一度でも一覧を読めたか（読み終える前に「輪が無い」の行を出さない・2026-10-14）
+    /// 一度でも一覧を読めたか（読み終える前に「輪が無い」の行を出さない）
     @Published private(set) var loaded = false
     /// 一度でも読み込みが終わったか（**取れなかった回も含む**）。終わるまで灰色の丸を出す
     /// （`StoriesRow.lead`）。取れなかった回も立てる——立てないと、圏外で開いた人に
@@ -899,7 +895,7 @@ final class StoriesViewModel: ObservableObject {
     /// 人が替わった直後は `.task` と `hidden.revision` の読み直しが同時に走り、先に始めた回が
     /// 後から着くと、前の人のブロックの集合で絞った一覧で戻していた。
     /// **取れなかった回は番号を進めない**——後の回が圏外で落ちたときに、先の回で取れた一覧まで
-    /// 捨てると輪が空のまま残る（3dbf727 のレビュー）。先の回の答えは、最後に頼まれた
+    /// 捨てると輪が空のまま残る。先の回の答えは、最後に頼まれた
     /// ブロック・通報の集合で絞る
     private var loadSeq = 0
     private var appliedSeq = 0
@@ -949,7 +945,7 @@ struct EditingPost: Identifiable {
     let model: UploadViewModel
 }
 
-/// 人ごとの束の索引（2026-12-14 軽量化・札 #899）。`StoryPlayback.siblings(of:in:)` と同じ並び
+/// 人ごとの束の索引。`StoryPlayback.siblings(of:in:)` と同じ並び
 /// （同じ人の分を一覧の順に集め、投稿の古い順に並べる）を、一覧1つにつき1回だけ作る
 struct StorySiblingIndex {
     private let byUser: [String: [Story]]

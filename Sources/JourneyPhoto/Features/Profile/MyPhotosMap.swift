@@ -28,7 +28,7 @@ struct MyPhotosMap: View {
     /// （閉じたとき・出たときだけ取り直す）
     @State private var dropped: ModerationSnapshot?
 
-    /// ピンの組み分けの控え。写真と落とした人が変わったときだけ組み直す（描き直しのたびに3回組んでいた・2026-12-13）
+    /// ピンの組み分けの控え。写真と落とした人が変わったときだけ組み直す（描き直しのたびに3回組んでいた）
     @State private var pinMemo = DerivedMemo<PinKey, [MapPin]>()
 
     private struct PinKey: Equatable {
@@ -62,7 +62,7 @@ struct MyPhotosMap: View {
                             Button {
                                 selected = pin
                             } label: {
-                                // 44pt の印に 512px は要らない（地図タブと同じ 256px と、縮めて控える部品・2026-12-13）
+                                // 44pt の印に 512px は要らない（地図タブと同じ 256px と、縮めて控える部品）
                                 PhotoPinImage(photo: pin.photos.first)
                                     .frame(width: 44, height: 44)
                                     .clipShape(RoundedRectangle(cornerRadius: 8))
@@ -70,7 +70,7 @@ struct MyPhotosMap: View {
                                         .strokeBorder(Color.white.opacity(0.6), lineWidth: 2))
                             }
                             .buttonStyle(.plain)
-                            // 2026-12-21 判断: 見た目は写真だけで、読み上げに名前が無かった。地図タブのピンと同じ言い方
+                            // 見た目は写真だけで、読み上げに名前が無かった。地図タブのピンと同じ言い方
                             .accessibilityLabel(PhotoMapViewModel.pinSpokenLabel(
                                 place: pin.hasPlaceName ? LocationMatch.display(pin.title) : nil, count: pin.photos.count))
                         }

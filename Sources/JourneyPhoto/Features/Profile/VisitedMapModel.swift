@@ -1,10 +1,10 @@
 import SwiftUI
 import Combine
 
-/// 行った県マップの画面の状態（札 #503）。記録の判定・保存は Core（`VisitedPrefectures`・
+/// 行った県マップの画面の状態。記録の判定・保存は Core（`VisitedPrefectures`・
 /// `VisitedPrefectureStore`）が持ち、ここは**画面の操作を記録の変更に結ぶ**だけ。
 ///
-/// 2026-11-29 判断（札 #763）・案1「行った所を行った県にまとめる」（承認済みの頁: https://claude.ai/artifact/PUaGFFjg5bxSC8XU5XqMAr）:
+/// 2026-11-29 判断・案1「行った所を行った県にまとめる」（承認済みの頁: https://claude.ai/artifact/PUaGFFjg5bxSC8XU5XqMAr）:
 /// - **写真で分かった県は押さなくても塗る**（`VisitedPrefectures.photoPrefectures`・メダル「都道府県」と同じ当て方）。
 ///   写真の候補・「候補から外す」はなくした
 /// - **県を押すと札が開き、その県のスタンプが出る。** 回数は札の「−1 回」「＋1 回」で変える（写真の無い旅を足すときだけ）。
@@ -37,7 +37,7 @@ final class VisitedMapModel: ObservableObject {
     @Published private(set) var photosState: PhotosState = .idle
     /// 読めなかったあとの読み直しの最中。**状態は `failed` のまま**にし、帯と数を消さずに「もう一度」だけ止める
     @Published private(set) var isRereading = false
-    /// 県ごとの自分の写真（新しい順・県の札の写真の帯・2026-11-12 判断）。画面が読んだ自分の写真から県で分けるだけ
+    /// 県ごとの自分の写真（新しい順・県の札の写真の帯）。画面が読んだ自分の写真から県で分けるだけ
     /// （新しい口なし・塗りと同じ当て方 `PrefectureResolver`）。数える写真（公開・`isCountable`）だけ——塗りと
     /// 「写真 n 枚」をそろえる（下書きの写真しかない県に写真の帯を出さない・札 #763 確かめ役 8）
     @Published private(set) var photosByPrefecture: [String: [Photo]] = [:]
@@ -207,7 +207,7 @@ final class VisitedMapModel: ObservableObject {
 
     // MARK: - 記録の変更
 
-    /// 1 回足す（札の「＋1 回」・読み上げの操作）。同じ日でも確かめずに足す（2026-11-10 owner）
+    /// 1 回足す（札の「＋1 回」・読み上げの操作）。同じ日でも確かめずに足す
     func add(_ prefecture: String) {
         guard record.count(prefecture) < VisitedPrefectures.maxCount else {
             // 黙って何も起きないままにしない: 一言と警告の触覚

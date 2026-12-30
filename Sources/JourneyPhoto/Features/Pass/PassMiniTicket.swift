@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 小さなきっぷ（**マルス券の縮小版・2026-10-17 判断**）。帳の札（`PassTicketSlot`）とホームの束（`PassMiniStack`）が使う。
+/// 小さなきっぷ（**マルス券の縮小版）。帳の札（`PassTicketSlot`）とホームの束（`PassMiniStack`）が使う。
 ///
 /// - 地・写真の窓・縁は大きい札と同じ決まり（`PassFaceGround`・`PassTicketEdge`・`PassTicketGlow`）を縮めて使う。
 ///   特別な券面（Pro）は、その券面の地（真鍮・漆・革など）が分かる。傾きの光・弧をたどる光・細かい地紋は描かない
@@ -15,7 +15,7 @@ struct PassMiniTicket: View {
     /// 名前の行（と種類の言葉）を出すか（ホームの束は高さが足りないので出さない）
     var showsName: Bool = true
 
-    /// 縁と後ろの光の種類（2026-10-17 の見直し）。種類を言葉で言えるとき（名前の行の種類の言葉）だけ種類ごとの縁と
+    /// 縁と後ろの光の種類。種類を言葉で言えるとき（名前の行の種類の言葉）だけ種類ごとの縁と
     /// 「はじめて」の光にする。ホームの束は言葉が無いので、**縁の色と光だけで種類を伝えない**よう、ふつうの縁で光らせない
     /// （重ねた束では、上のきっぷの光が下のきっぷの写真にかかるのも避ける）
     nonisolated static func edgeKind(_ kind: PassTicket.Kind, showsName: Bool) -> PassTicket.Kind {

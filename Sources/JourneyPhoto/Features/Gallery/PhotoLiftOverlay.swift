@@ -4,13 +4,13 @@ import SwiftUI
 import FoundationNetworking
 #endif
 
-/// ホームの写真の読み上げの操作「保存・送る・ストーリーで紹介」の行き先（2026-11-12・札 #543・決まりは `PhotoLift`）。
+/// ホームの写真の読み上げの操作「保存・送る・ストーリーで紹介」の行き先（決まりは `PhotoLift`）。
 ///
 /// 札（`HomeFeedTile`）の読み上げの操作が行き先を選び、ホーム（`GalleryView`）の上に重ねた `PhotoLiftOverlay` が
 /// 実行する（送るは顔の段を開く）。**顔の段が開いている間はホームの縦の送りと横の払いを止める**
 /// （`GalleryView` の `scrollDisabled`・`ProfileTabPager` の払いの始まり）。
 ///
-/// 2026-11-25 判断（札 #733）: 指で写真を手に取って運ぶ身振りは 1.1.84 から止めていた（`PhotoLift.homeGestureEnabled`・
+/// 指で写真を手に取って運ぶ身振りは 1.1.84 から止めていた（`PhotoLift.homeGestureEnabled`・
 /// ホームの払いを奪っていた）。止めたまま使っていなかったので、身振り・上の帯と右の半円・弾く判定・はじめての案内を消した。
 /// 戻すときは札 #733 の片づけの PR の前の版（`HomeMosaic.swift`・この頁・`PhotoLift.swift`）から持ってくる
 @MainActor
@@ -85,7 +85,7 @@ struct PhotoLiftOverlay: View {
     /// 顔の段（フォロー中・今の DM の顔の列と同じ人）
     @State private var faces: [FollowUser] = []
     @State private var facesLoadedFor: String?
-    /// 顔を読めなかった（「フォロー中の人がいません」と混ぜない・2026-12-12 判断）
+    /// 顔を読めなかった（「フォロー中の人がいません」と混ぜない）
     @State private var facesFailed = false
     /// 「ストーリーで紹介」: 作る画面に入れる写真（読み終えたら開く）
     @State private var storySeed: StoryComposerSeed?
@@ -122,8 +122,7 @@ struct PhotoLiftOverlay: View {
             .onChange(of: center.drop) { _, drop in if let drop { handle(drop) } }
             // 裏に回る・通知センターを下ろした: 開いた送る人の列を戻す
             .onChange(of: scenePhase) { _, phase in center.sceneChanged(active: phase == .active) }
-            // 送る人の列を開いたら顔を読む（2026-11-25 札 #733: 前は指で手に取ったときに読んでいた。
-            // 身振りを消したので、列を開いたときに読む）
+            // 送る人の列を開いたら顔を読む（身振りを消したので、列を開いたときに読む）
             .onChange(of: center.facesOpenFor?.id) { _, id in
                 guard id != nil else { return }
                 Task { await loadFaces() }
@@ -189,7 +188,6 @@ struct PhotoLiftOverlay: View {
     }
 
     /// 顔が無いときの1行。読んでいる間は輪、読めなかったら「もう一度試す」、読めて0人のときだけ「いません」
-    /// （2026-12-12 判断: 読み込み中も失敗も「フォロー中の人がいません」と出ていた）
     @ViewBuilder
     private var facesEmpty: some View {
         Group {
@@ -231,7 +229,7 @@ struct PhotoLiftOverlay: View {
 
     /// ストーリーで紹介: 写真の本体を読んで作る画面を開く（ストーリーは作る画面で確かめてから出すので、取り消しの札は出さない）
     private func openStory(_ photo: Photo) {
-        // 読み上げの操作は自分の写真にしか付けないが、ここでも確かめる（人の写真を載せない・2026-11-23）
+        // 読み上げの操作は自分の写真にしか付けないが、ここでも確かめる（人の写真を載せない）
         guard PhotoOwnership.isMine(photo: photo, me: auth.userId), let url = photo.detailImageURL else { return }
         let toasts = toasts
         Task {

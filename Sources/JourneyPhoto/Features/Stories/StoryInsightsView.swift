@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// ストーリーの反応（提案の絵・2026-09-21）。
+/// ストーリーの反応（提案の絵）。
 ///
 /// **本人しか見られない。** `GET /stories/{id}/viewers` は投稿者以外に
 /// 403 を返す（`api-user/src/stories.ts`）。押せる場所も本人の画面だけに置く。
@@ -18,7 +18,7 @@ struct StoryInsightsView: View {
 
     let story: Story
 
-    /// 閲覧画面が**もう読んだ**見た人・返信（2026-10-16）。渡されたら最初は読み直さない
+    /// 閲覧画面が**もう読んだ**見た人・返信。渡されたら最初は読み直さない
     /// ——閲覧画面から開くたびに、同じ2つの一覧をもう一度読んでいた。引き下げ・人のページから
     /// 戻ったときの読み直しは今までどおり
     struct Seed: Equatable {
@@ -72,14 +72,14 @@ struct StoryInsightsView: View {
     /// 見えている高さ（札の中身の最低の高さ・`ProfileTabSection`）
     @State private var viewport: CGFloat = 0
 
-    /// 2026-10-31（#426）: マイページと同じ下線の札（`PagedTab`・`ProfileTabSection`）
+    /// マイページと同じ下線の札（`PagedTab`・`ProfileTabSection`）
     enum Scope: String, CaseIterable, Identifiable, PagedTab {
         case viewers, reactions
         var id: String { rawValue }
         var tabTitle: String { label }
         var tabIdentifier: String { "storyInsights.tab.\(rawValue)" }
         var label: String {
-            // 2026-11-30: 呼び名を「見た人」「リアクション」にそろえた（閲覧画面の足元・上の升と同じ言葉）
+            // 呼び名を「見た人」「リアクション」にそろえた（閲覧画面の足元・上の升と同じ言葉）
             switch self {
             case .viewers: return StoryInsightsView.viewersTitle
             case .reactions: return StoryInsightsView.reactionsTitle
@@ -112,7 +112,7 @@ struct StoryInsightsView: View {
                     summary
                 }
                 .padding(.horizontal, JPSpace.l)
-                // 見た人 / リアクション。2026-10-31 判断（#426）: マイページと同じ札（下線が滑る・当たりが広い・
+                // 見た人 / リアクション。マイページと同じ札（下線が滑る・当たりが広い・
                 // 中身を横にめくる）。**同じ一覧を絞るだけ**なので、めくった先もすぐ出る（引き直さない）。
                 // 札の行は画面の端から端まで（区切り線も端まで）、字と中身は左右 24 にそろえる
                 ProfileTabSection(tabs: Scope.allCases, selection: $scope, viewport: viewport,
@@ -132,7 +132,7 @@ struct StoryInsightsView: View {
         // v2 StoryInsights: シートの地は札の面（surface-1 #0E0E0F）。写真の上ではないので不透明の灰を使う
         .scrollContentBackground(.hidden)
         .background(WebTheme.card)
-        // 2026-10-16 判断: 「閉じる」を見出しの行に置いたので、この画面の上のバーは隠す（板にバーは無い）。
+        // 「閉じる」を見出しの行に置いたので、この画面の上のバーは隠す（板にバーは無い）。
         // 呼び出し側（`StoryViewerView` のシート）がバーに置いた「閉じる」もこれで出ない。
         // 見た人のページへ進んだ先は、その画面のバー（戻る）がそのまま出る
         .toolbar(.hidden, for: .navigationBar)
@@ -157,8 +157,7 @@ struct StoryInsightsView: View {
     /// 「9月24日 18:20に投稿 · あと 22 時間」（12・text-3・等幅の数字）
     private var header: some View {
         HStack(alignment: .top, spacing: JPSpace.s) {
-            // 閉じるは見出しの行の左端（2026-11-13 owner 承認・#187。前は v2 の板どおり見出しの行の右端）。
-            // 他のバーの無いシートと同じく、見出しの行の HStack の先頭に置く。上のバーは隠している
+            // 閉じるは見出しの行の左端。他のバーの無いシートと同じく、見出しの行の HStack の先頭に置く。上のバーは隠している
             // （`.toolbar(.hidden, for: .navigationBar)`）
             SheetCloseButton(onContent: true)
             StoryPoster(story: story)
@@ -191,14 +190,13 @@ struct StoryInsightsView: View {
     /// 写真の大きさ（板 48×64）
     static let thumbSize = (width: CGFloat(48), height: CGFloat(64))
 
-    /// 見た人・リアクションの呼び名（札・上の升・閲覧画面の足元で同じ言葉・2026-11-30）
+    /// 見た人・リアクションの呼び名（札・上の升・閲覧画面の足元で同じ言葉）
     nonisolated static var viewersTitle: String { L("見た人", "Viewers") }
     nonisolated static var reactionsTitle: String { L("リアクション", "Reactions") }
-    /// 見た人が0人（足もとの帯とこの一覧で同じ文。2026-12-12 判断: 英語が2通りに割れていた）
+    /// 見た人が0人（足もとの帯とこの一覧で同じ文）
     nonisolated static var noViewersYet: String { L("まだ誰も見ていません", "No views yet") }
 
-    /// 行の右の印の読み上げ（板 v2 の `aria-label`）。**どの反応を送ったかを言う**（2026-11-30。前は何を
-    /// 送られても「いいねしました」と読んでいた）
+    /// 行の右の印の読み上げ（板 v2 の `aria-label`）。**どの反応を送ったかを言う**
     nonisolated static func reactionLabel(_ emoji: String) -> String {
         let name = StoryPlayback.reactionName(emoji)
         return L("\(name)のリアクション", "\(name) reaction")
@@ -215,8 +213,7 @@ struct StoryInsightsView: View {
     /// 3つの数を1枚の升目で（v2: 縁は白 8%・角 14・升の間も白 8% の線・数は SF 300 の 28）
     private var summary: some View {
         HStack(spacing: 0) {
-            // 2026-10-07 判断: 数は**ブロックした人を落としてから**数える（下の一覧と同じ `dropped`）。
-            // 落とす前の数だと、一覧に居ない人の分まで数えて合わなかった
+            // 数は**ブロックした人を落としてから**数える（下の一覧と同じ `dropped`）。落とす前の数だと、一覧に居ない人の分まで数えて合わなかった
             countCell(Self.viewersTitle, value: viewersLoaded ? dropped.viewers(viewers).count : nil)
             InsightsCellDivider()
             // 反応は ❤️ だけでなく6つある（2026-11-30 に「いいね」から「リアクション」へ）
@@ -322,8 +319,8 @@ struct StoryInsightsView: View {
             .buttonStyle(.plain)
             .disabled(viewer.deleted == true)
             if let emoji = reactionEmoji(from: viewer.userId) {
-                // 送られた反応を出す（2026-11-30。前は何でも真鍮のハートだった）。❤️ は真鍮のハート
-                // （owner「デザインの箇所は白より真鍮色が好き」（2026-09-29）。黒地の行の上）
+                // 送られた反応を出す。❤️ は真鍮のハート
+                // （黒地の行の上）
                 Group {
                     if Self.showsHeart(for: emoji) {
                         Image(systemName: "heart.fill")
@@ -366,8 +363,7 @@ struct StoryInsightsView: View {
         replies.first { $0.uid == userId && ($0.emoji ?? "").isEmpty }?.text
     }
 
-    /// 読めなかった回の知らせと「もう一度」（ほかの画面と同じ形）。**引き下げと同じ読み直し**（失敗したら短く知らせる）。
-    /// 引き下げを知らない人にも出口を（2026-10-02 の調査）
+    /// 読めなかった回の知らせと「もう一度」（ほかの画面と同じ形）。**引き下げと同じ読み直し**（失敗したら短く知らせる）。引き下げを知らない人にも出口を
     private func failure(title: String? = nil, message: String) -> some View {
         ErrorBanner(title: title, message: message, isBusy: isRetrying) {
             // 読み直している間は重ねない（続けて押すと古い回が新しい回を上書きする）

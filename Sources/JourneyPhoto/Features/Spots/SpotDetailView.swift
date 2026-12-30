@@ -19,7 +19,7 @@ struct SpotDetailView: View {
     /// 突き合わせる写真。呼び出し側が持っている一覧をそのまま渡す
     let photos: [Photo]
 
-    /// 「旅行プランに入れる」のシート（2026-11-10 札 #521）
+    /// 「旅行プランに入れる」のシート
     @State private var tripAdd: TripAddTarget?
     @EnvironmentObject private var wishlist: WishlistStore
     @ToastSender private var toasts
@@ -37,7 +37,7 @@ struct SpotDetailView: View {
     @State private var page = 0
     @State private var expanded = false
     @State private var camera: MapCameraPosition = .automatic
-    /// この近くの撮影スポット（台帳・2026-10-16）。`spotId` の欄には読んだ座標の鍵を入れる（`nearbySpotKey`）
+    /// この近くの撮影スポット（台帳）。`spotId` の欄には読んだ座標の鍵を入れる（`nearbySpotKey`）
     @State private var nearbySpotLoaded: PhotoTrip.Loaded?
     /// 台帳を読めなかった座標の鍵（骨組みを出したままにしない）
     @State private var nearbySpotFailed: String?
@@ -112,8 +112,7 @@ struct SpotDetailView: View {
                 }
                 summary
                 actions
-                // 板 SpotDetail の「行動の札の直下に写真の格子」（2026-11-12 判断・前は近くの撮影スポットの行の下の横の帯で、
-                // 一度に見える写真は約3枚 → 9枚）
+                // 板 SpotDetail の「行動の札の直下に写真の格子」
                 spotPhotos
                 stats
                 nearbySpotRow
@@ -161,7 +160,7 @@ struct SpotDetailView: View {
             // 写真が1枚も紐づいていない地点。**灰色の枠で場所を取らない**
             EmptyView()
         } else {
-            // 切らずに全体を見せる（2026-12-28 owner・観光スポットの頁と同じ枠）。枠の形は先頭の写真で決め（2枚以上なら 3 対 2 より低くしない）、
+            // 切らずに全体を見せる（観光スポットの頁と同じ枠）。枠の形は先頭の写真で決め（2枚以上なら 3 対 2 より低くしない）、
             // 払っても、写真を読み終えても、下の字は動かない。形の違う写真は枠の中に全体を収め、余りは黒
             SpotHeroFrame(ratio: hero.first?.aspectRatio, fit: hero.count > 1 ? .pager : .single) {
                 TabView(selection: $page) {
@@ -213,7 +212,7 @@ struct SpotDetailView: View {
         VStack(alignment: .leading, spacing: 8) {
             // 見出しは画面に出す形（郵便番号・国を落とす・`LocationMatch.display`）。
             // 鍵・突き合わせ・地図の検索は元の文字のまま
-            // v2（2026-10-14）: 撮影スポットの頁と同じ明朝 32（`JPFont.photoTitle`）
+            // v2: 撮影スポットの頁と同じ明朝 32（`JPFont.photoTitle`）
             Text(LocationMatch.display(spot.label))
                 .font(JPFont.photoTitle)
                 .foregroundStyle(WebTheme.foreground)
@@ -255,8 +254,7 @@ struct SpotDetailView: View {
     /// 概要。
     ///
     /// ⚠️ **いまは出せない。** Web は人が書いたぶんだけを
-    /// `content/spot-master.json` に持つ形で（2026-09-22 時点で**空**）、
-    /// アプリへ配る経路がまだ無い。**文章は生成しない**（owner の指示）ので、
+    /// `content/spot-master.json` に持つ形で、アプリへ配る経路がまだ無い。**文章は生成しない**（owner の指示）ので、
     /// 空の枠も置かない——書かれたものが配られるようになったら出す。
     @ViewBuilder
     private var summary: some View {
@@ -264,8 +262,7 @@ struct SpotDetailView: View {
     }
 
     private var actions: some View {
-        // 観光スポットの頁と同じ形: 主ボタン「行きたい」、副の「旅行プランに入れる」、その下に小さい操作。
-        // **シェアは右上の1つだけ**（2026-12-28 の板。前は札の行にもあり、同じ操作が2つあった）
+        // 観光スポットの頁と同じ形: 主ボタン「行きたい」、副の「旅行プランに入れる」、その下に小さい操作。**シェアは右上の1つだけ**
         VStack(spacing: JPSpace.xs) {
             // 🔴 **鍵（スラッグ）が空の地点には「行きたい」を出さない。** 記号だけの
             // 撮影地（「---」など）はスラッグが空になり、押しても `WishlistStore` は
@@ -347,12 +344,11 @@ struct SpotDetailView: View {
         nearbyCoords.map { "near|\(spot.slug)|\($0.lat),\($0.lng)" }
     }
 
-    /// 「この近くの撮影スポット · [名前] ›」（2026-10-16・行き止まりの直し）。撮影地の集まりの頁から、
+    /// 「この近くの撮影スポット · [名前] ›」（行き止まりの直し）。撮影地の集まりの頁から、
     /// 台帳の撮影スポットの頁（撮り方・季節・経路）へ。選び方は写真の詳細と同じ（`PhotoTrip.nearbySpot`・2km）。
     /// 黒地の上なので、合図の字は真鍮・名前は白・矢印は白 50%（写真の詳細の「この写真を見て撮影」の行と同じ形）。当たり 44pt
     ///
-    /// 調べている間は同じ高さの骨組みで場所を取る（2026-12-27。前は見つかってから行が入り、下の近くの撮影地と地図がずれた）。
-    /// 近くに無い、読めなかったと分かったときだけ詰める
+    /// 調べている間は同じ高さの骨組みで場所を取る。近くに無い、読めなかったと分かったときだけ詰める
     @ViewBuilder
     private var nearbySpotRow: some View {
         switch PhotoTrip.nearbyRow(key: nearbySpotKey, loaded: nearbySpotLoaded, failedKey: nearbySpotFailed) {
@@ -434,12 +430,12 @@ struct SpotDetailView: View {
 
     // MARK: - 写真と近くのスポット
 
-    /// この撮影地の写真（3 列・すき間 2・角なしの格子で 9 枚まで・2026-11-12 判断）。10 枚以上は「すべて見る」で
+    /// この撮影地の写真（3 列・すき間 2・角なしの格子で 9 枚まで）。10 枚以上は「すべて見る」で
     /// 全部の格子へ（多い撮影地で一度に読む枚数を抑える）。0 枚は札で言い、1画面目を空にしない
     @ViewBuilder
     private var spotPhotos: some View {
         VStack(alignment: .leading, spacing: 10) {
-            // 数の書き方は観光スポットの頁とそろえる（2026-12-21 判断:「この撮影地の写真 12枚」）
+            // 数の書き方は観光スポットの頁とそろえる
             JPSectionHeading(eyebrow: nil, title: L("この撮影地の写真 \(linked.count)枚", "Photos here: \(linked.count)"),
                              titleLineLimit: nil) {
                 if linked.count > SpotPhotoGrid.previewCount {

@@ -72,8 +72,7 @@ final class OwnAlbumModel: ObservableObject {
     }
 }
 
-/// 自分が作ったアルバムの中（2026-12-27・札 #1099）。一覧（`AlbumsView`）の行を押すと開く。
-/// 前は中を見る道が招待リンクしか無く、リンクが無い・期限が切れたアルバムは自分でも開けなかった。
+/// 自分が作ったアルバムの中。一覧（`AlbumsView`）の行を押すと開く。前は中を見る道が招待リンクしか無く、リンクが無い・期限が切れたアルバムは自分でも開けなかった。
 /// 写真の並びは招待の画面と同じ部品（`AlbumPhotosContent`）
 struct OwnAlbumView: View {
 

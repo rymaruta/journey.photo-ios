@@ -1,17 +1,17 @@
 import SwiftUI
 
-/// 「誰に見せる？」のシート（ストーリー作成のかんたん版・owner 2026-10-02）。
+/// 「誰に見せる？」のシート（ストーリー作成のかんたん版）。
 ///
 /// 前は投稿画面の下に「フォロワーが見られます」の行と、スイッチ2つ（自分用に残す・返信を許可）が
 /// 並んでいた。**それをここへ移した。** 値は投稿画面の状態そのもの（`audience`・`keepInArchive`・`allowReplies`）で、
 /// このシートは新しい値を持たない。
 ///
-/// **見せる相手は「フォロワー」か「親しい友達」のどちらか1つ**（2026-12-28・札 #1108。owner は 2026-11-09 に承認）。
-/// 前（2026-10-02）はサーバーが範囲を受け取らなかったので、「フォロワーに届きます」の説明1行だけだった。
+/// **見せる相手は「フォロワー」か「親しい友達」のどちらか1つ**（owner は 2026-11-09 に承認）。
+/// 前はサーバーが範囲を受け取らなかったので、「フォロワーに届きます」の説明1行だけだった。
 /// 毎回フォロワーから始まり、選んだ相手は覚えない（下書きを開いた回だけ、その下書きの相手に戻る）。
 /// 親しい友達を選ぶと人数と「変更」が出て、`CloseFriendsView` へ進む（`StoryCloseFriendsRow`）。
 ///
-/// 地は黒、行は共通の札（`JPCard`・v2 の surface-1）。トグルのオンは暗い真鍮（#796440）。
+/// 地は黒、行は共通の札（`JPCard`・v2 の surface-1）。トグルのオンは暗い真鍮。
 /// 写真の無いシートなので、主ボタン「完了」は accent-fill（#B8955A）に墨（owner の好み「白より真鍮」）。
 struct StoryAudienceSheet: View {
 
@@ -19,9 +19,9 @@ struct StoryAudienceSheet: View {
     @ObservedObject var closeFriends: StoryCloseFriendsModel
     @Binding var allowReplies: Bool
     @Binding var keepInArchive: Bool
-    /// 「撮影地の位置を付ける」（2026-10-18・投稿と同じ人ごとの覚え。書くのは作る画面）
+    /// 「撮影地の位置を付ける」（投稿と同じ人ごとの覚え。書くのは作る画面）
     @Binding var attachesLocation: Bool
-    /// 「24時間後も自分用に残す」の出し方（札 #541・2026-11-11 判断）。**紹介した写真だけ残さない**——
+    /// 「24時間後も自分用に残す」の出し方。**紹介した写真だけ残さない**——
     /// 全部が紹介の1枚なら出さず、混ぜたときは出して「紹介した写真は残りません」と添える
     /// （人の写真の写しを棚に残さない。サーバーも紹介の1枚には `archive` を書かない・`storyPhotoShare.ts`）
     var keepToggle: StorySharedPhoto.KeepToggle = .shown(note: nil)
@@ -103,8 +103,8 @@ struct StoryAudienceSheet: View {
                         isOn: $allowReplies)
             JPCardDivider()
             // **ハイライトに入れられるのは残したものだけ**（`api-user/src/highlights.ts`）。
-            // 既定は残す・最後に選んだ値を人ごとに覚える（2026-11-11 判断・`StoryArchivePreference`）。
-            // 紹介した写真だけのときは出さない（`StorySharedPhoto.keepToggle`・札 #541）
+            // 既定は残す・最後に選んだ値を人ごとに覚える（`StoryArchivePreference`）。
+            // 紹介した写真だけのときは出さない（`StorySharedPhoto.keepToggle`）
             if case .shown(let note) = keepToggle {
                 JPToggleRow(title: L("24時間後も自分用に残す", "Keep for me after 24 hours"),
                             detail: [L("ハイライトに追加できます", "You can add it to highlights"), note]

@@ -3,7 +3,7 @@ import UIKit
 import CoreImage
 import ImageIO
 
-/// 名前の横のバッジの絵を**画面の画素ちょうどに縮めて**持つ（案 C・2026-10-09）。
+/// 名前の横のバッジの絵を**画面の画素ちょうどに縮めて**持つ（案 C）。
 ///
 /// owner の決定: 名前の横には**大きいメダルの絵（棚・手に取って回す画面と同じ絵）をそのまま縮めて**出す
 /// （「C が好き。だってそのままがいいじゃん」）。文字の帯を省いた小さい絵（`-s`）は使わない。
@@ -19,11 +19,10 @@ enum NameBadgeRaster {
     /// 輪郭の立て方（比べた案 C の作り方 `UnsharpMask(radius=0.8, percent=60)` と同じ）
     static let sharpenRadius: Double = 0.8
     static let sharpenIntensity: Double = 0.6
-    /// 作る絵の上限（元の絵より大きくはしない）。いちばん大きいのは、まだのバッジの札の 150pt × 3倍 = 450px。
-    /// 棚は 96pt × 3倍 = 288px（2026-12-22・前は 256px で足りていた）
+    /// 作る絵の上限（元の絵より大きくはしない）。いちばん大きいのは、まだのバッジの札の 150pt × 3倍 = 450px。棚は 96pt × 3倍 = 288px
     static let maxPixels = 450
     /// 覚えておく枚数。名前の横（画面に数枚）に加え、名前の横の画面の2つの格子（16枚前後）・棚・
-    /// お知らせのメダルも同じ絵を使う（2026-10-09）ので 48 → 64。棚の 288px で1枚 約 330KB、満杯で 21MB ほど。
+    /// お知らせのメダルも同じ絵を使うので 48 → 64。棚の 288px で1枚 約 330KB、満杯で 21MB ほど。
     /// メモリが足りなくなれば系統が捨てる（`NSCache`）
     static let cacheLimit = 64
 
@@ -44,10 +43,10 @@ enum NameBadgeRaster {
     }
 
     /// 縮めた絵を画面の処理の外で作る。**同じ鍵（絵の名前と画素の数）を同時に頼まれたら1回だけ作る**
-    /// （名前の横の画面の格子・お知らせで同じ絵のマスが並ぶ。2026-10-09 確かめ役の指摘）
+    /// （名前の横の画面の格子・お知らせで同じ絵のマスが並ぶ）
     ///
     /// 🔴 **作るのは専用の1本の列（`renderQueue`）で、1枚ずつ。** Swift の並行処理の共有の糸（協調スレッドの
-    /// 一団）の上では作らない（2026-10-10 Mac run 385: 格子・お知らせへ広げたら、名前の横の画面で 10 枚以上を
+    /// 一団）の上では作らない（お知らせへ広げたら、名前の横の画面で 10 枚以上を
     /// `Task.detached` の中で同時に作り、重い同期の仕事が共有の糸を全部ふさいだ。縮めた絵は1枚も出ず、
     /// `GET /user/badges` の続きも走らず「決める」が押せないまま、画面写真の試験は UI の問い合わせが
     /// 時間切れになった）。待つ側は継続（continuation）で待つだけで、糸を握らない
@@ -93,7 +92,7 @@ enum NameBadgeRaster {
         init(_ image: UIImage) { self.image = image }
     }
 
-    // 2026-11-25 判断（Swift 6）: NSCache は Sendable と書かれていないが、Apple の文書で複数のスレッドから使ってよい。中身の出し入れだけなので `nonisolated(unsafe)` にする
+    // NSCache は Sendable と書かれていないが、Apple の文書で複数のスレッドから使ってよい。中身の出し入れだけなので `nonisolated(unsafe)` にする
     nonisolated(unsafe) private static let cache: NSCache<NSString, Box> = {
         let cache = NSCache<NSString, Box>()
         cache.countLimit = cacheLimit

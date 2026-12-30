@@ -1,9 +1,8 @@
 import SwiftUI
 
-/// 写真から行き先を選ぶ（2026-09-30 owner の依頼「どこに旅行行きたいかを直感で操作できて
-/// 旅行プラン作成する機能」）。
+/// 写真から行き先を選ぶ。
 ///
-/// 🔴 **2026-11-10（札 #521）: 旅行プランを作る流れ（`TripCreateView`）の「写真から選ぶ」のタブになった。**
+/// 🔴 **旅行プランを作る流れ（`TripCreateView`）の「写真から選ぶ」のタブになった。**
 /// 以前は一覧の別の入口から開く全画面の板で、選んだ場所だけで別の下書き（`TripPickerDraftView`）を作っていた。
 /// いまは払った場所が、行きたい場所のタブで選んだ場所と**同じ下書き**に入る（作る流れが拾う・`TripCreateModel`）。
 ///
@@ -20,7 +19,7 @@ import SwiftUI
 ///  - 数は選んだ数だけ（数えた値）。順位・人数は出さない
 struct TripPickerView: View {
 
-    /// 札の下の季節の案内の行数（2026-12-21・細かい直し 6b。前は1行で切れた）
+    /// 札の下の季節の案内の行数（細かい直し 6b）
     nonisolated static let seasonHintLines = 2
 
     /// 札の山と決めごと（作る流れが持つ——タブを替えても、めくった札と選んだ場所を残す）
@@ -32,7 +31,7 @@ struct TripPickerView: View {
     var pause: TripPickerPause?
     /// めくり終えたときの説明（撮影スポットを払う画面は「次へ」が無いので差し替える）。nil なら作る流れの文
     var finishedLine: String?
-    /// 右へ払った札を、みんなの「行きたい」に数えるか（2026-11-11 確かめ役の指摘 12）。
+    /// 右へ払った札を、みんなの「行きたい」に数えるか。
     /// **数えるのは撮影スポットを払う画面（`SpotSwipeView`）だけ**——旅行プランを作る流れの「写真から選ぶ」は数えない
     var countsWants = false
 
@@ -56,7 +55,7 @@ struct TripPickerView: View {
             .task { await loadDeck() }
             // 閉じた・タブを替えたら、みんなの「行きたい」の控えを送る（5件たまる前でも）
             .onDisappear { if countsWants { SpotWantSender.flush(service: environment.spotWants) } }
-            // めくる先の札と選んだ場所の詳細（写真・季節の文）。分けた置き場の索引だけの行のときだけ（2026-10-07）
+            // めくる先の札と選んだ場所の詳細（写真・季節の文）。分けた置き場の索引だけの行のときだけ
             .task(id: SpotDetailNeeds.key(model.detailNeeds)) {
                 await model.applyDetails { await environment.spots.withDetails($0, for: $1) }
             }
@@ -130,7 +129,7 @@ struct TripPickerView: View {
             }
             // 詳細がまだの索引だけの行も、読み込み中の札として払える（空白の札で止めない）
             cardFrame(TripPicker.cardFace(spot, detailTried: model.detailTried.contains(spot.spotId)))
-                // 行きたい＝旗（2026-11-14 判断・#593。いいねのハートと紛れないよう旗にそろえる）
+                // 行きたい＝旗（いいねのハートと紛れないよう旗にそろえる）
                 .overlay(alignment: .topLeading) { stamp(L("行きたい", "Want to go"), icon: "flag.fill").opacity(stampOpacity(1)) }
                 .overlay(alignment: .topTrailing) { stamp(L("見送る", "Pass"), icon: "xmark").opacity(stampOpacity(-1)) }
                 // 回してから動かす（逆だと、動く前の位置を中心に回って札が下へ沈む）
@@ -247,7 +246,7 @@ struct TripPickerView: View {
                 Text("\(hint.label)\u{2002}\(hint.text)")
                     .font(.footnote)
                     .foregroundStyle(WebTheme.muted2)
-                    // 2026-12-21 判断（細かい直し 6b）: 1行だと案内の後ろが「…」で切れて読めなかった。2行まで出す
+                    // 1行だと案内の後ろが「…」で切れて読めなかった。2行まで出す
                     .lineLimit(Self.seasonHintLines)
             }
             // **出典は写真と必ず一緒に**（CC BY・CC BY-SA の条件）。押すと出典・ライセンスへ
@@ -302,7 +301,7 @@ struct TripPickerView: View {
             .opacity(model.decisions.isEmpty ? 0.4 : 1)
             .accessibilityLabel(L("ひとつ戻す", "Undo"))
 
-            // 行きたい（写真のある画面の主ボタン＝白の塗り＋墨）。印は旗（2026-11-14 判断・#593。いいねのハートと紛れない）
+            // 行きたい（写真のある画面の主ボタン＝白の塗り＋墨）。印は旗（いいねのハートと紛れない）
             Button { choose(.want) } label: {
                 Label(L("行きたい", "Want to go"), systemImage: "flag.fill")
                     .font(.subheadline.weight(.semibold))
@@ -348,7 +347,7 @@ struct TripPickerView: View {
         let key = SavedSpotKey.official(current.slug)
         let wasWanted = model.wasWantedBefore(current.spotId, inWishlist: wishlist.contains(key))
         guard model.decide(choice, alreadyWanted: wasWanted) != nil else { return }
-        // みんなの「行きたい」に数える（2026-11-11・撮影スポットを払うの②）。右へ払った札だけ・見送るは数えない。
+        // みんなの「行きたい」に数える（撮影スポットを払うの②）。右へ払った札だけ・見送るは数えない。
         // 端末のでたらめな ID と一緒にまとめて送る（`SpotWantSender`）
         if countsWants, choice == .want { SpotWantSender.want(current.slug, service: environment.spotWants) }
         guard choice == .want, !wasWanted else { return }
@@ -562,7 +561,7 @@ struct TripPickerPause {
     let action: () -> Void
     /// 払った・「続けて払う」を押した（呼び手が次に挟むまでの数を数え直す）
     let onContinue: () -> Void
-    /// 下に添える文字のボタン（未ログインの「ログインして見る」・札 #630）。無ければ出さない
+    /// 下に添える文字のボタン（未ログインの「ログインして見る」）。無ければ出さない
     var secondaryTitle: String? = nil
     var secondaryAction: (() -> Void)? = nil
 }

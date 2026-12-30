@@ -1,13 +1,12 @@
 import SwiftUI
 
-/// 曲の流し始めを選ぶ（owner の「ストーリーの自由度が低い」・2026-09-29）。
+/// 曲の流し始めを選ぶ（owner の「ストーリーの自由度が低い」）。
 ///
 /// 30秒の試聴のうち、どこから鳴らすか。Web のストーリーの「好きな部分」と
 /// 同じ値（`startSec`・0〜29秒。`stories.ts` が同じ丸めで保存する）で、
 /// 見る人のアプリも Web もこの位置から流す（`StoryPlayback`）。
 /// **動かし終えたらその位置から鳴らす**——数字だけでは、どこが好きな部分か選べない
 ///
-/// **2026-11-12 判断（設計の案「ストーリーのデザイン 残り」03・曲を選ぶ SongPicker v2 に合わせる）**:
 ///  - 曲の絵を大きく（152・角 14）、題と歌い手を真ん中に
 ///  - 「▶ 0:12 から 5秒」の下に **30 秒の帯**。白い枠が表示の秒数ぶん。枠の中は鳴った所まで白（`SongStartStrip`）
 ///  - 枠を左右に動かす・帯を押すとその位置へ。**離すとその位置から鳴らし直す**
@@ -20,7 +19,7 @@ struct SongStartSheet: View {
     let song: Photo.Song
     /// 表示秒数。**流し始めの上限を決める**（`Photo.Song.maxStart`）
     let durationSec: Int
-    /// 流し始めから**試聴の終わりまで**鳴らす所か（マイページの曲・2026-12-16）。ストーリーは表示秒数ぶんだけ
+    /// 流し始めから**試聴の終わりまで**鳴らす所か（マイページの曲）。ストーリーは表示秒数ぶんだけ
     let untilEnd: Bool
     /// 決めたときに、流し始めを入れた曲を渡す
     let onDone: (Photo.Song) -> Void
@@ -281,7 +280,7 @@ struct SongStartSheet: View {
     }
 
     private func barColor(_ tone: SongStartStrip.BarTone) -> Color {
-        // 読み込み中は白 12% の骨組み（surface-4 は帯の地 surface-2 とほぼ同じで見えなかった・2026-11-12）
+        // 読み込み中は白 12% の骨組み（surface-4 は帯の地 surface-2 とほぼ同じで見えなかった）
         if playback == .loading { return Color.white.opacity(0.12) }
         switch tone {
         case .outside: return WebTheme.outline.opacity(0.9)

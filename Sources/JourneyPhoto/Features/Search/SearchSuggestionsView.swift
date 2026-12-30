@@ -1,11 +1,10 @@
 import SwiftUI
 
-/// 探すの欄を押した後の候補（札 #797・2026-12-02・案A の模型 `.p-sug`）。結果の代わりに、欄に焦点がある間だけ出す。
+/// 探すの欄を押した後の候補（案A の模型 `.p-sug`）。結果の代わりに、欄に焦点がある間だけ出す。
 ///
 /// **欄が空のとき**（並びは `blankSections`）: 最近の検索（`RecentSearchesSection`・無ければ見出しごと出さない）→
 /// 近くの観光スポット → スクショから見つける → 場所から探す（札の6つと同じ県のチップと「47都道府県」）→ 季節 →
-/// 最近見た観光スポット（2つ）。
-/// 2026-12-23 判断（札 #1055 の行14）: 最近の検索はいちばん下に在り、キーボードの裏に隠れやすかったので、いちばん上へ移した
+/// 最近見た観光スポット（2つ）。最近の検索はいちばん下に在り、キーボードの裏に隠れやすかったので、いちばん上へ移した
 ///
 /// **打っている途中**（段の並びと当て方は `SearchSuggestions`）: 県と季節の組み合わせ → 場所（都道府県、市町村）→
 /// 観光スポット（4つと「すべて見る」）→ 季節 → 人 → 写真とタグ（「◯◯の写真を見る」「#◯◯」「◯◯で人を探す」）。
@@ -45,7 +44,7 @@ struct SearchSuggestionsView: View {
     /// 帯の「もう一度」
     var onRetrySpots: (() -> Void)?
 
-    /// 打っている途中の観光スポットの段を作れるか（2026-12-21 判断: 索引が読めない回に骨組みが終わらなかった）
+    /// 打っている途中の観光スポットの段を作れるか
     enum SpotIndexState: Equatable {
         /// 段を作っている（索引を読んでいる・材料を作っている）。骨組み
         case building
@@ -404,7 +403,7 @@ struct SearchSuggestionsView: View {
                 .background(WebTheme.surface3)
                 .clipShape(RoundedRectangle(cornerRadius: JPRadius.s))
         case .person(let user):
-            // 検索の結果の人の行と同じ、プロフィールの色の輪（札 #772・候補と結果で顔の形を割らない）
+            // 検索の結果の人の行と同じ、プロフィールの色の輪（候補と結果で顔の形を割らない）
             FaceImage(profile: user, url: user.avatarURL())
                 .frame(width: 40, height: 40)
                 .clipShape(Circle())

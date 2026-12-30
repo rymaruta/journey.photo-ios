@@ -34,9 +34,9 @@ struct RemoteImage: View {
     /// 人を指す場所では人型を置く——顔は `FaceImage` を使う（印は `personSymbol` の1つ）。
     var placeholderSymbol: String = "photo"
     /// 顔写真の無い人のうち、**名前の頭文字を出せない人**（名前を知らない・退会した）の印（人の影）。
-    /// 顔を出す所はすべて `FaceImage` を通す（名前が分かれば頭文字・2026-12-01）。
+    /// 顔を出す所はすべて `FaceImage` を通す（名前が分かれば頭文字）。
     ///
-    /// 2026-11-13 判断（デザインの点検「顔写真の無い人の印が画面で違う」）: 人のページ・マイページ・お知らせ・
+    /// 人のページ・マイページ・お知らせ・
     /// フォロー一覧は既定の「写真」の印（風景）、DM は `person.fill`、ストーリー・写真の詳細などは
     /// `person.crop.circle.fill`（丸の中に丸の人）と3通りに割れていた。丸く切り抜く顔の中に丸の印を置くと
     /// 二重の丸になるので、DM の人の影 `person.fill` にそろえる
@@ -44,10 +44,10 @@ struct RemoteImage: View {
     /// 自動の1回のあと、**押して読み直せる**記号を出すか。**既定は出さない。**
     ///
     /// 🔴 ボタンは周りの操作を奪う——ストーリーでは左右送りの押下を、一覧・旅の本では
-    /// `NavigationLink` を取ってしまう（2026-10-02 のレビュー）。周りに押す操作が無い所だけで
+    /// `NavigationLink` を取ってしまう。周りに押す操作が無い所だけで
     /// 呼ぶ側が true にする
     var allowsManualRetry = false
-    /// 元の写真を読み終えるまで先に見せる小さい写真（`SmallPhoto`・2026-12-27）。**既定は無し**（灰色の面から）。
+    /// 元の写真を読み終えるまで先に見せる小さい写真（`SmallPhoto`）。**既定は無し**（灰色の面から）。
     /// 元の写真が出終わったら外す。読めなかったときは、記号に替えずこの写真を残す
     var smallPhoto: SmallPhoto? = nil
     /// 絵が出たあと、絵の外の余白（`.fit` で敷いたときの左右や上下）を塗る色。**既定は無し**（読み込み中と同じ灰色の面のまま）
@@ -68,8 +68,8 @@ struct RemoteImage: View {
     var body: some View {
         ZStack {
             WebTheme.surface
-            // App Store の見本（`StoreDemo`・札 #604）の見本の画像は、通信せずに同梱の写真から描く
-            // （`AsyncImage` は見本の答え手を通らない・`StoreDemo.localImageData` の注記・Mac run 1736）
+            // App Store の見本（`StoreDemo`）の見本の画像は、通信せずに同梱の写真から描く
+            // （`AsyncImage` は見本の答え手を通らない・`StoreDemo.localImageData` の注記）
             if let local = StoreDemoImages.image(for: url) {
                 loaded(Image(uiImage: local)).viewTypeBoundary()
             // 見本の間は、見本の置き場でない画像を読まない（URL の無い写真と同じ姿）
@@ -83,12 +83,12 @@ struct RemoteImage: View {
                         failure(RemoteImageRetry.step(automaticDone: automaticRetries, manualDone: manualRetries,
                                               allowsManualRetry: allowsManualRetry))
                             .viewTypeBoundary()
-                            // **期限の切れた署名つき URL なら、一覧を取り直す合図を出す**（2026-10-18・札 #294）。
+                            // **期限の切れた署名つき URL なら、一覧を取り直す合図を出す**。
                             // 同じ URL を読み直しても 403 のままなので、新しい URL をもらうしかない。
                             // 署名の無い URL・期限内の失敗では何もしない（`SignedImageExpiry`）
                             .onAppear { SignedImageExpiry.report(url) }
                     case .empty:
-                        // 読み込み中は地の灰色の面だけ（回る輪は出さない・2026-12-23 判断・札 #1055）。小さい写真があれば下に見えている
+                        // 読み込み中は地の灰色の面だけ（回る輪は出さない）。小さい写真があれば下に見えている
                         Color.clear
                             // 読み直しに戻ったら、小さい写真をまた敷く
                             .onAppear { if finishedURL == url { finishedURL = nil } }
@@ -158,7 +158,7 @@ struct RemoteImage: View {
     }
 
     /// 読めなかったときの段。**一度だけ自動で読み直し、それでも駄目なら押して読み直せる**
-    /// （2026-10-02）。圏外の一瞬・スクロールで取り消された読み込みで、記号のまま残っていた
+    /// 。圏外の一瞬・スクロールで取り消された読み込みで、記号のまま残っていた
     @ViewBuilder
     private func failure(_ step: RemoteImageRetry.Step) -> some View {
         switch step {
@@ -215,16 +215,16 @@ struct RemoteImage: View {
 /// **人の顔**（アイコン）。顔写真が無い・読めない人は**名前の頭文字**（`FaceInitial`）、名前を知らない人と
 /// 退会した人（`url` も名前も渡さない）は人の影（`RemoteImage.personSymbol`）。
 ///
-/// 2026-12-01 判断（owner「推奨でお願い」・案の頁の案A）: 頭文字を出すのは、**写真を出せないと決まったときだけ**。
+/// 頭文字を出すのは、**写真を出せないと決まったときだけ**。
 /// - URL が無い（顔写真が無いと分かっている）: すぐ頭文字
 /// - サーバーが「無い」（404）と言った: すぐ頭文字にして URL を60秒覚える（その間は取りに行かずに頭文字・`missing`。自分の顔は覚えない）
 /// - 通信の失敗: 自動で1回読み直したあと頭文字（写真の部品と同じ）
 /// - **読み込み中は何も置かない**（地の色だけ。輪も頭文字も出さない）——写真のある人に頭文字を一瞬出してから
 ///   写真に替えると、ちらつくため。控えに在る顔は最初から写真で出る
 ///
-/// 顔を出す所はどこもこの部品にする（2026-11-13・画面ごとに印が割れていた件）。大きさ・丸く切る・地の色は呼ぶ側
+/// 顔を出す所はどこもこの部品にする（画面ごとに印が割れていた件）。大きさ・丸く切る・地の色は呼ぶ側
 ///
-/// 2026-11-28 判断（札 #594 の2回目）: 顔は**アプリを開いている間だけ、URL ごとにメモリに覚える**（`memory`）。
+/// 顔は**アプリを開いている間だけ、URL ごとにメモリに覚える**（`memory`）。
 /// 前は `RemoteImage`（中身は `AsyncImage`）で、サーバーの顔の画像が `Cache-Control: no-store` なので `URLCache` に残らず、
 /// 一覧・DM・コメントで顔が画面に出るたびに通信し直して展開し直していた。読み込みと縮めて展開するのは写真の格子と同じ部品
 /// （`DownsampledRemoteImage`）で、控えだけ別にする（件数で切る・写真に押し出されない）。
@@ -249,7 +249,7 @@ struct FaceImage: View {
     /// 顔の画像は四角に近い。縦横比を持たないので、この比までの形と見込んで読む（`DownsampledRemoteImage.assumedRatioLimit`）
     nonisolated static let assumedRatioLimit: CGFloat = 1.5
 
-    /// 本人がこの端末で顔を替えた（`ProfileEditView`）。**その人の顔の控えを捨てる**（2026-11-28 判断・確かめ役の指摘）。
+    /// 本人がこの端末で顔を替えた（`ProfileEditView`）。**その人の顔の控えを捨てる**。
     /// 多くの画面は `?v=` の無い決まった URL（`profiles/<uid>`）で顔を出し、サーバーは同じ URL のまま中身を上書きするので、
     /// 捨てないとアプリを開き直すまで前の顔が残る。`?v=` 付きの形は、替える前の印（`oldToken`）の分を捨てる
     static func forget(userId: String, oldToken: String?) {
@@ -265,7 +265,7 @@ struct FaceImage: View {
     nonisolated static let missing = MissingImageMemory()
 
     /// ログインしている人を知らせる（`AuthStore.state`）。**自分の顔は「無い」を覚えない**
-    /// （2026-12-01 確かめ役の指摘: 初めて顔写真を入れた直後に CDN がまだ 404 を返し、自分の顔が頭文字のまま残った）
+    /// （自分の顔が頭文字のまま残った）
     nonisolated static func setOwner(userId: String?) {
         // 道だけで決める（`AppConfig` を読まない。ログインの切り替えは設定を読む前の試験でも起きる）。
         // `URL.path` は %の形を戻した道なので、ID もそのまま
@@ -315,7 +315,7 @@ enum RemoteImageRetry {
     static var maxLoads: Int { 1 + automaticLimit + manualLimit }
 }
 
-/// App Store の見本（`StoreDemo`・札 #604）の見本の画像を、展開した形で控える（`RemoteImage` が body のたびに展開しない）。
+/// App Store の見本（`StoreDemo`）の見本の画像を、展開した形で控える（`RemoteImage` が body のたびに展開しない）。
 /// 見本でなければいつも nil（何も控えない）
 enum StoreDemoImages {
     // 見本の写真は 16 枚だけなので、全部を持っても小さい（見本でなければ空のまま）

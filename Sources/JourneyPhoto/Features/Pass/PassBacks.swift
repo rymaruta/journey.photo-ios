@@ -593,8 +593,7 @@ struct PassFoilHardBack: View {
 // MARK: - 21 漆と蒔絵
 
 /// 21 の裏: 表と同じ黒漆（裾の金粉は敷かない）。表で写真を囲んでいた金の覆輪を札の縁いっぱいに回し、帯の下も同じ金。
-/// 空きの右下の隅に金粉の散らし（平目地・`PassHirame`）。
-/// 2026-10-18 owner: 前の案のすやり霞（2筋）は「好きではない」、その次のすすきは「余計」→ 平目地だけ
+/// 空きの右下の隅に金粉の散らし（平目地・`PassHirame`）。前の案のすやり霞（2筋）は「好きではない」、その次のすすきは「余計」→ 平目地だけ
 struct PassUrushiBack: View {
     let face: PassTicketBackFace
     let light: PassFaceLight.Point
@@ -631,7 +630,7 @@ struct PassUrushiBack: View {
 }
 
 /// 21 の裏の蒔絵: 右下の隅に金粉の散らし（平目地・`PassFaceTextures.hirame`・隅ほど濃い）だけ。
-/// 2026-10-18 owner: すやり霞（横に長い2筋）は「好きではない」、金のすすきは「余計」→ 平目地だけを残した。
+/// すやり霞（横に長い2筋）は「好きではない」、金のすすきは「余計」→ 平目地だけを残した。
 /// 空きの右下に寄せて置く（`PassBackOrnamentSpace`・空きが 64 より低ければ出さない）
 struct PassHirame: View {
     nonisolated static let size = CGSize(width: 140, height: 64)

@@ -23,8 +23,7 @@ struct JPFailureLine: View {
 
 extension View {
     /// 人の行のすぐ下に、フォローできなかった訳を出す（お知らせ、おすすめの人、いいねした人、フォロー一覧）。
-    /// 2026-12-28 判断: 中央の警告と短い知らせをやめ、板 DesignSystem 06「起きた所のすぐ近く」にそろえた。
-    /// 閉じるための1回が要らず、どの人の失敗かも分かる
+    /// 中央の警告と短い知らせをやめ、板 DesignSystem 06「起きた所のすぐ近く」にそろえた。閉じるための1回が要らず、どの人の失敗かも分かる
     func followFailure(_ message: String?, identifier: String) -> some View {
         modifier(FollowFailureBelow(message: message, identifier: identifier))
     }

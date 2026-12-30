@@ -4,7 +4,7 @@ import SwiftUI
 /// 「利用規約とプライバシーポリシー」）から開く。規約の**中身はサイトのページ**
 /// （`LegalConsent` の URL・同意画面と同じ宛先）。
 ///
-/// 2026-11-19: 「データの出典」の節を足した（`DataSources`・国土数値情報と総務省のコードの CC BY などの出典の表示）。
+/// 「データの出典」の節を足した（`DataSources`・国土数値情報と総務省のコードの CC BY などの出典の表示）。
 /// 形は設定の下の画面と同じ（`SettingsPage`・`SettingsGroup`。板 Settings の `.grp`: 真鍮の眉ラベル＋札の行）。
 /// リンクは黒地の上の外へ出るリンクなので真鍮（同意画面 `LegalGateView.links` と同じ）、右に外へ出る矢印（板の ↗）
 struct LegalLinksView: View {

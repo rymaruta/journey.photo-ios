@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// グループの写真の格子の上の札「同じ日に撮ったあなたの写真が 24枚あります」（`GroupPhotoShare`・2026-12-22・板 Tz1New）。
-/// 写真の無い黒い地の上なので、主ボタンは真鍮
+/// グループの写真の格子の上の札「同じ日に撮ったあなたの写真が 24枚あります」（`GroupPhotoShare`・板 Tz1New）。写真の無い黒い地の上なので、主ボタンは真鍮
 struct GroupPhotoShareCard: View {
 
     let trip: LibraryTrip

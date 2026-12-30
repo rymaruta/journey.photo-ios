@@ -12,17 +12,17 @@ import MapKit
 /// 🔴 **下書きを「公式」と名乗らない。** 小見出しと帯で最初にそう言う
 /// （`SpotScreen.eyebrow` / `reviewNotice`）。
 ///
-/// **本文（2026-09-27）**: 公開済みの場所だけ、Web が配る本文
+/// **本文**: 公開済みの場所だけ、Web が配る本文
 /// （`/app/data/spots/<slug>.json`・`SpotBody`）を取りに行き、「この場所の魅力」
 /// 「撮影ガイド」の節と、確かめた印の1行（人の確認か、AI 照合の出典）を出す。
 /// 印の無い本文は読まない。取れない間（まだ本番に無い・圏外）は節を出さないだけ。
 /// アクセス・駐車場・注意点は出さない（確認者つきの出典が要る項目）。
 ///
-/// 並び（板 13・2026-09-27 owner「写真が主役」）: 地図 → 小見出し → 名前 →
+/// 並び（板 13）: 地図 → 小見出し → 名前 →
 /// 地域と枚数 → 帯 → 行動3つ → 概要 → **写真がある場所はこの場所の写真** →
 /// 本文の節 → **写真が0枚の場所は「まだありません」** → 近くの撮影スポット → 印の1行。
 ///
-/// **作例（2026-10-03）**: 本文の `samples`（Wikimedia Commons の写真・`SpotSample`）を
+/// **作例**: 本文の `samples`（Wikimedia Commons の写真・`SpotSample`）を
 /// 「この場所の魅力」と「撮影ガイド」の間に出す（Web の `SpotGuideClient` と同じ位置）。
 struct OfficialSpotView: View {
 
@@ -33,8 +33,7 @@ struct OfficialSpotView: View {
     let photos: [Photo]
     /// `photos` が公開写真の全部か。**false なら「この場所の写真（0）まだありません」を言わない**
     /// ——写真の一覧を持たない画面（ストーリーの撮影地から開いたとき）が空を渡すと、
-    /// 紐づいた写真があっても「まだありません」と事実と違うことを言っていた。
-    /// 既定値は置かない（渡し忘れた入口が、読み込みの途中で「まだありません」と言っていた・2026-12-27）
+    /// 紐づいた写真があっても「まだありません」と事実と違うことを言っていた。既定値は置かない（渡し忘れた入口が、読み込みの途中で「まだありません」と言っていた）
     let photosKnown: Bool
     /// 旅行プランの日程から開いたときの、その旅の日。「おすすめの時間」の札の時刻をこの日で始める（`SpotLight.startOffset`）
     var planDay: SpotLight.PlanDay? = nil
@@ -65,8 +64,7 @@ struct OfficialSpotView: View {
     @State private var front = FrontGate()
 
     @State private var camera: MapCameraPosition = .automatic
-    /// 本文を取りに行った結果（公開済みの場所だけ取りに行く）。nil は読んでいる最中。
-    /// 2026-12-21 判断: 読む間は本文の節の高さの骨組み、読めなかった回は「もう一度」の帯を出す
+    /// 本文を取りに行った結果（公開済みの場所だけ取りに行く）。nil は読んでいる最中。読む間は本文の節の高さの骨組み、読めなかった回は「もう一度」の帯を出す
     /// （本文が後から入って下が跳ね、読めないと黙って消えていた）。無い（404）回は今までどおり何も出さない
     @State private var bodyFetch: SpotBodyFetch?
     /// 「前に読み込んだ内容です」を出した場所。断りが消えても行の高さは残す（読んでいる文を動かさない）
@@ -75,9 +73,9 @@ struct OfficialSpotView: View {
     @State private var bodyRetry = 0
     /// 取れた本文。無い・読めない・読んでいる最中は nil
     private var spotBody: SpotBody? { bodyFetch?.body }
-    /// 「旅行プランに入れる」のシート（2026-11-10 札 #521）
+    /// 「旅行プランに入れる」のシート
     @State private var tripAdd: TripAddTarget?
-    /// 詳細を重ねた行（分けた置き場の索引だけの行で開いたとき・2026-10-07）。取れなければ nil のまま
+    /// 詳細を重ねた行（分けた置き場の索引だけの行で開いたとき）。取れなければ nil のまま
     @State private var detailed: OfficialSpot?
     /// 詳細を待つのをやめた行（`SpotScreen.hero`）。行が替わったら効かないように、行の印で持つ
     @State private var detailGaveUp: String?
@@ -85,8 +83,8 @@ struct OfficialSpotView: View {
     @State private var heroPin: SpotScreen.HeroShape?
     /// 読み込めなかった作例（出典のページで覚える）。その1枚を出典ごと隠す
     @State private var brokenSamples: Set<URL> = []
-    /// 「作例を重ねて撮る」の撮る画面（2026-10-17 から全員無料。Pro もログインも確かめない）
-    /// （流れは投稿のシートの入口と同じ部品・`ComposeGuideLauncher`・2026-10-10）
+    /// 「作例を重ねて撮る」の撮る画面（Pro もログインも確かめない）
+    /// （流れは投稿のシートの入口と同じ部品・`ComposeGuideLauncher`）
     @StateObject private var composeLauncher = ComposeGuideLauncher()
     /// 「このスポットの写真を投稿」から開く投稿画面
     @State private var showUpload = false
@@ -94,7 +92,7 @@ struct OfficialSpotView: View {
     @State private var pendingCapture: CameraCapture?
     /// この画面から投稿した（写真の一覧は開いた時点の写しなので、すぐには並ばない）
     @State private var postedHere = false
-    /// 投稿の画面を開いたとき、写真が0枚と読めていたか（札 #710 の案7・投稿のあとの「最初の1枚になりました」）
+    /// 投稿の画面を開いたとき、写真が0枚と読めていたか（投稿のあとの「最初の1枚になりました」）
     @State private var firstAtOpen = false
     /// 「経路」から開く画面
     @State private var route: SpotRouteRequest?
@@ -108,9 +106,9 @@ struct OfficialSpotView: View {
     /// 写真・概要・下書きの日付を出す行。**索引だけの行で開いたら、詳細を重ねたもの**（`SpotDetailNeeds`）
     private var shown: OfficialSpot { detailed?.spotId == spot.spotId ? detailed! : spot }
 
-    /// 自動の結びの表（`spot-photo-links.json`・2026-10-31 #425）。読み終えるまで空（`spotId` だけ）
+    /// 自動の結びの表（`spot-photo-links.json`）。読み終えるまで空（`spotId` だけ）
     @State private var photoLinks = SpotPhotoLinks.empty
-    /// 上の表が届いたか。届くまで枚数と「最初の1枚」を言わない（`SpotPhotosStage`・2026-12-27 札 #1099）
+    /// 上の表が届いたか。届くまで枚数と「最初の1枚」を言わない（`SpotPhotosStage`）
     @State private var linksState = SpotPhotosStage.Links.waiting
     /// 表の「もう一度」を押した回数
     @State private var linksRetry = 0
@@ -120,7 +118,7 @@ struct OfficialSpotView: View {
     @State private var photosSettled = false
     /// 写真の段の置き場所。一度決めたら、この画面を開いている間は動かさない
     @State private var photosPlace: SpotPhotosStage.Place?
-    /// みんなの「行きたい」（今月の数が10以上のときだけ・2026-11-11 撮影スポットを払うの②）
+    /// みんなの「行きたい」（今月の数が10以上のときだけ）
     @State private var wantEntry: SpotWants.Entry?
     /// 写真の詳細で外した・戻したときに上がる（開いたままのこの頁も読み直す）
     @ObservedObject private var linkRevision = SpotLinkRevision.shared
@@ -173,7 +171,7 @@ struct OfficialSpotView: View {
     /// 前は描き直すたびに、写真の結びを十数回、近くの観光スポット（索引の全部との距離と並べ替え）を毎回作っていた。
     /// 格子のマスごとの前後の写真でも作り直していた。初めて描くときにその場で作るので、中身は前と同じ
     ///
-    /// 2026-12-27: 控えは1つの入れ物にまとめ、`@StateObject` で持つ。`@State` の初めの値に置くと、頁の値を作るたびに
+    /// 控えは1つの入れ物にまとめ、`@StateObject` で持つ。`@State` の初めの値に置くと、頁の値を作るたびに
     /// （行の中で作り捨てる分も）参照が3つ新しくなる。`@StateObject` なら頁が画面に載った時の1回だけ
     @StateObject private var memos = Memos()
 
@@ -232,10 +230,10 @@ struct OfficialSpotView: View {
                                                          siteBase: AppConfig.siteBaseURL))
     }
 
-    /// 「見どころを聞く」の持ち主（2026-12-22）。場所ごとに分ける（近くの観光スポットのページを重ねて開ける）
+    /// 「見どころを聞く」の持ち主。場所ごとに分ける（近くの観光スポットのページを重ねて開ける）
     private var talkOwner: SpotTalkReader.Owner { SpotTalkReader.Owner(screen: "spot.\(spot.slug)", place: spot.slug) }
 
-    // **画面は段に分け、段の頭を型の境目（`viewTypeBoundary`）で切る**（札 #1068。写真の詳細と同じ形）。
+    // **画面は段に分け、段の頭を型の境目（`viewTypeBoundary`）で切る**（写真の詳細と同じ形）。
     // 修飾子や部品を足すときは、近い段に入れて `ScreenTypeStackTests` の上限（24）を守る
 
     var body: some View {
@@ -248,8 +246,7 @@ struct OfficialSpotView: View {
     /// 頁の中身（いちばん内側の段）
     private var pageScroll: some View {
         ScrollView {
-            // v2（2026-10-14）: 間は 20 で一つにそろえる（板 SpotDetail は頭の段 12・節の間 32。
-            // 下書きの帯・説明の帯が節の間に挟まるので、一つの値にした）
+            // v2: 間は 20 で一つにそろえる（板 SpotDetail は頭の段 12・節の間 32。下書きの帯・説明の帯が節の間に挟まるので、一つの値にした）
             VStack(alignment: .leading, spacing: JPSpace.l) {
                 // 写真があれば写真を主役に（切らずに全体・題は写真のすぐ下）。待つ間も同じ部品・同じ高さ。
                 // 無ければ地図と、その下に題（板 SpotLanding C）
@@ -269,7 +266,7 @@ struct OfficialSpotView: View {
                                hoursUnread: photosStage.phase == .unread,
                                band: dayBand, travelSeconds: driveSeconds, travelPending: drivePending)
                 // 「この観光スポットから、次の一枚へ（見つける → 行く → 撮る → 残す）」の説明の帯は消した
-                // （2026-11-23 判断: CLAUDE.md「見れば分かる・説明文に頼らない」。押せない説明の行で、各段は
+                // （押せない説明の行で、各段は
                 // この頁の本物の操作——経路・作例を重ねて撮る・投稿する——が担う。板 SpotDetail にも無い）
                 summary
                 // **写真が主役。** 写真がある場所は本文より先に出す（表を待つ間は、並びそうな写真があれば場所を取る）
@@ -301,7 +298,7 @@ struct OfficialSpotView: View {
         }
         // 下書き→公開に差し替わったら取り直す（slug だけだと走り直さない）
         .task(id: "\(spot.slug)|\(spot.isDraft)") {
-            // 探すの「最近見た観光スポット」に覚える（端末の中だけ・下書きは覚えない・札 #797）
+            // 探すの「最近見た観光スポット」に覚える（端末の中だけ・下書きは覚えない）
             if !spot.isDraft { RecentSpotsStore().remember(spot.slug, userId: auth.userId) }
             brokenSamples = []
         }
@@ -321,8 +318,7 @@ struct OfficialSpotView: View {
                   !Task.isCancelled else { return }
             bodyFetch = latest
         }
-        // 自動の結びの表（2026-10-31 #425）。索引と同じ口で控えがあれば通信しない。
-        // 写真の詳細で外した・戻したら（`SpotLinkRevision`）読み直し、端末に重ねた分をすぐ映す
+        // 自動の結びの表。索引と同じ口で控えがあれば通信しない。写真の詳細で外した・戻したら（`SpotLinkRevision`）読み直し、端末に重ねた分をすぐ映す
         .task(id: "wants|\(spot.slug)") {
             // 下書きには出さない（公開した撮影スポットだけを数える）
             guard !spot.isDraft else { wantEntry = nil; return }
@@ -359,7 +355,7 @@ struct OfficialSpotView: View {
             linksState = linksState.next(answer: nil, waited: SpotPhotosStage.waitSeconds)
             linksRetrying = false
         }
-        // 索引だけの行で開いたら、その区分の詳細（写真・概要）を重ねる（分けた置き場・2026-10-07）
+        // 索引だけの行で開いたら、その区分の詳細（写真・概要）を重ねる（分けた置き場）
         .task(id: "\(spot.spotId)|\(spot.isIndexOnly)") {
             guard spot.isIndexOnly else { return }
             let merged = await environment.spots.withDetails([spot], for: [spot]).first
@@ -384,9 +380,9 @@ struct OfficialSpotView: View {
         pageLoads
         .viewTypeBoundary()
         // 作例の並びと始める番号は開いた時点のもの（`ComposeGuide.Launch` の注記）。
-        // 撮った1枚は「投稿」でこのスポットの投稿へ進める（2026-10-14・写真から次の旅へ）。
+        // 撮った1枚は「投稿」でこのスポットの投稿へ進める（写真から次の旅へ）。
         // 撮る画面を**閉じきってから**投稿画面を開く（`RootView` の作例なしの入口と同じ順）。
-        // 作例の節ではなく頁に付ける: 撮っている間に本文が替わり作例の節が無くなっても、撮る画面を閉じない（2026-12-26）
+        // 作例の節ではなく頁に付ける: 撮っている間に本文が替わり作例の節が無くなっても、撮る画面を閉じない
         .composeGuidePresenter(composeLauncher, spotName: spot.name,
                                onPost: { capture in pendingCapture = capture },
                                onDismiss: { if SpotComposePost.opensUpload(pendingCapture) { showUpload = true } })
@@ -395,7 +391,7 @@ struct OfficialSpotView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                // 1.1.83（資料⑤・2026-11-12）: 頁のある撮影スポットは、写真と同じ「送る」シートへ（DM の顔＋リンク＋ほかのアプリ）。
+                // 1.1.83（資料⑤）: 頁のある撮影スポットは、写真と同じ「送る」シートへ（DM の顔＋リンク＋ほかのアプリ）。
                 // 頁の無い下書きは今までどおり iPhone の共有シートだけ（開けないリンクを DM に送らない）
                 Group {
                     if spotPageURL != nil {
@@ -411,7 +407,7 @@ struct OfficialSpotView: View {
                 .webToolbarIcon()
                 // 絵だけのボタン。名前を明示する（OS 任せにすると版によって読まれ方が揺れる）
                 .accessibilityLabel(Labels.Common.share)
-                // シェアは頁にこの1つだけ（2026-10-11・`SpotScreen.officialTiles`）
+                // シェアは頁にこの1つだけ（`SpotScreen.officialTiles`）
                 .accessibilityIdentifier("spot.official.share")
             }
         }
@@ -504,7 +500,7 @@ struct OfficialSpotView: View {
 
     // MARK: - 代表写真（Wikimedia Commons・2026-09-26）
 
-    /// 切らずに全体を見せる写真と、そのすぐ下の題（2026-12-27 owner 承認）。写真の上には何も置かない。
+    /// 切らずに全体を見せる写真と、そのすぐ下の題。写真の上には何も置かない。
     /// 枠の高さは写真の形で決まり（`SpotScreen.heroHeight`）、`photo` が nil（写真の住所を待つ間）でも同じ。
     /// **出典は写真と必ず一緒に**（CC BY・CC BY-SA の条件・`SpotHeroCreditRow`）
     private func hero(_ photo: SpotImage?) -> some View {
@@ -676,7 +672,7 @@ struct OfficialSpotView: View {
                     let outcome = await WishlistSync.toggle(wishKey, store: wishlist, service: environment.savedSpots)
                     WishlistSync.tell(outcome, key: wishKey, store: wishlist, service: environment.savedSpots,
                                       toasts: toasts, tabMoves: tabMovesReachable)
-                    // みんなの「行きたい」に数える（2026-11-11・撮影スポットを払うの②）。入れたときだけ・その場で送る
+                    // みんなの「行きたい」に数える（撮影スポットを払うの②）。入れたときだけ・その場で送る
                     if SpotWants.counts(outcome), !spot.isDraft {
                         SpotWantSender.want(spot.slug, service: environment.spotWants)
                         SpotWantSender.flush(service: environment.spotWants)
@@ -701,7 +697,7 @@ struct OfficialSpotView: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("spot.official.trip")
         case .map:
-            // アプリの中の地図（マイページ・探すの「地図で見る」と同じくアプリの中・2026-10-11）
+            // アプリの中の地図（マイページ・探すの「地図で見る」と同じくアプリの中）
             NavigationLink {
                 OfficialSpotMapView(spot: shown)
             } label: {
@@ -711,7 +707,7 @@ struct OfficialSpotView: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("spot.official.map")
         case .look:
-            // 空から見た立体の地図で、まわりを確かめる（全画面・2026-12-22）
+            // 空から見た立体の地図で、まわりを確かめる（全画面）
             if let coords = spot.coords {
                 SpotLookEntry(spot: shown, coords: coords)
             }
@@ -854,7 +850,7 @@ struct OfficialSpotView: View {
         if let body = spotBody, body.hasContent {
             let seasons = SpotBodyText.orderedSeasons(body.seasonalGuide,
                                                       current: SpotBodyText.currentSeason(now: Date(), latitude: shown.coords?.lat))
-            // 時間帯の文は、朝も夕もここに並べる（上の「おすすめの時間」の札は時刻だけにして短く保つ・2026-12-29）
+            // 時間帯の文は、朝も夕もここに並べる（上の「おすすめの時間」の札は時刻だけにして短く保つ）
             let times = SpotBodyText.orderedTimes(body.timeOfDayGuide)
             if !seasons.isEmpty || !times.isEmpty || !body.compositionTips.isEmpty {
                 VStack(alignment: .leading, spacing: JPSpace.s) {
@@ -870,12 +866,12 @@ struct OfficialSpotView: View {
                             .viewTypeBoundary()
                     }
                     if !body.compositionTips.isEmpty {
-                        // 箇条と「構図一覧を見る ›」の間は 4pt（札 #519）
+                        // 箇条と「構図一覧を見る ›」の間は 4pt
                         VStack(alignment: .leading, spacing: JPSpace.xxs) {
                             VStack(alignment: .leading, spacing: JPSpace.xs) {
                                 guideLabel(L("構図のヒント", "Composition"))
                                 ForEach(Array(body.compositionTips.enumerated()), id: \.offset) { _, tip in
-                                    // 行頭は見どころと同じ「—」（2026-12-21 判断: 中黒で区切らない決まりにそろえた）
+                                    // 行頭は見どころと同じ「—」
                                     bullet(tip)
                                 }
                             }
@@ -900,7 +896,7 @@ struct OfficialSpotView: View {
                             .font(.footnote)
                     }
                     .frame(minHeight: WebTheme.minTapTarget)
-                    // 外へ出るリンクは真鍮（黒地の上・規約や出典のリンクと同じ。2026-10-02 owner）
+                    // 外へ出るリンクは真鍮（黒地の上・規約や出典のリンクと同じ）
                     .foregroundStyle(WebTheme.accent)
                 }
                 .padding(.horizontal, 16)
@@ -917,7 +913,7 @@ struct OfficialSpotView: View {
 
     /// 横に送る帯。1枚ごとに写真のすぐ下へ「題 / 写真: 作者 / ライセンス / Wikimedia Commons」。
     ///
-    /// 2026-10-03 判断: 板（SpotDetail）の「この場所の写真」は 3列の格子だが、あれは**切り抜く**
+    /// 板（SpotDetail）の「この場所の写真」は 3列の格子だが、あれは**切り抜く**
     /// 正方形の格子。作例は切り抜かない（CC BY-SA の写真を改変と受け取られる余地を作らない・
     /// docs/spot-samples-commons.md）うえに1枚ごとに4つの項目の出典が付くので、格子では
     /// 文字が写真より長くなる。高さをそろえ、幅を写真の縦横比に合わせた横送りの帯にした。
@@ -960,7 +956,7 @@ struct OfficialSpotView: View {
     private var composeEntry: some View {
         // 入口のボタンは今までどおり1枚目から
         // v2 の板 SpotDetail: 角 14・白 7% の行に、真鍮の印 → 15 の太字の名前と 12 の text-3 の一言 → ›
-        // 2026-10-17 判断（owner）: 全員無料にしたので、板にある真鍮の縁の「PRO」の札は外した
+        // 全員無料にしたので、板にある真鍮の縁の「PRO」の札は外した
         Button { openComposeGuide(from: nil) } label: {
             HStack(spacing: JPSpace.s) {
                 Image(systemName: "camera.viewfinder")
@@ -971,7 +967,7 @@ struct OfficialSpotView: View {
                     Text(L("写真を重ねて撮る", "Shoot with a photo overlay"))
                         .font(JPFont.bodyEmphasis)
                         .foregroundStyle(WebTheme.foreground)
-                    // 2026-12-07 判断（札 #844）: 「作例」は中の言葉なので「写真」。説明は Web の札と同じ文（journey.photo-web #860）
+                    // 「作例」は中の言葉なので「写真」。説明は Web の札と同じ文（journey.photo-web #860）
                     Text(L("写真を重ねて、同じ構図で撮れます", "Overlay a photo on your camera and shoot the same composition"))
                         .font(.caption)
                         .foregroundStyle(WebTheme.text3)
@@ -1004,7 +1000,7 @@ struct OfficialSpotView: View {
 
     /// 作例の1枚: 写真（縦横比のまま・切り抜かない）と、その下の出典の1行。
     ///
-    /// 2026-10-10 判断: **写真を押すと、その作例から「作例を重ねて撮る」を開く**（owner の報告
+    /// **写真を押すと、その作例から「作例を重ねて撮る」を開く**（owner の報告
     /// 「作例の1枚目しか重ねられない」・TestFlight 1.0.84）。写真には押す動きが無かったので奪うものは無い。
     /// 出典の1行は別の当たりのまま
     private func sampleCard(_ sample: SpotSample) -> some View {
@@ -1049,9 +1045,9 @@ struct OfficialSpotView: View {
 
     /// 「おすすめの時間」の札の場所。座標が無い所は nil（時刻を出さない）
     private var lightPlace: SpotLight.Place? {
-        // 詳細を重ねた行で読む（時刻帯は詳細にだけ載る・分けた置き場・2026-10-07）
+        // 詳細を重ねた行で読む（時刻帯は詳細にだけ載る・分けた置き場）
         guard let coords = shown.coords else { return nil }
-        // 時刻帯は索引の行 → 本文 → 国の表の順（2026-10-07 判断・どれも同じ台帳の値）
+        // 時刻帯は索引の行 → 本文 → 国の表の順（どれも同じ台帳の値）
         return SpotLight.Place(country: shown.region?.country, timeZone: shown.timeZone ?? spotBody?.timeZone,
                                lat: coords.lat, lng: coords.lng)
     }
@@ -1090,7 +1086,7 @@ struct OfficialSpotView: View {
         .padding(.horizontal, 16)
     }
 
-    /// 「構図のヒント」の下の「構図一覧を見る ›」（札 #519）。**「公式サイト」のリンクと同じ形**
+    /// 「構図のヒント」の下の「構図一覧を見る ›」。**「公式サイト」のリンクと同じ形**
     /// （15 の 600・真鍮・下線・当たり 44）。外へは出ないので印は「›」。押すと構図一覧を積み、左上の矢印で戻る。
     /// 設定の構図一覧の行は残す（ヒントの無い撮影スポットもあり、ここだけにすると探せない）
     private var compositionCatalogLink: some View {
@@ -1146,7 +1142,7 @@ struct OfficialSpotView: View {
 
     /// 季節ごとの景色（**v2 の板 SpotDetail「THIS SEASON」**）: 今の季節は札（surface-1・角 16）に
     /// 明朝の季節名と真鍮の「NOW」の札を添え、ほかの季節はその下に線で区切って並べる。
-    /// 板はほかの季節を閉じた行にしているが、ここは開いたまま（押さないと読めない文を作らない・2026-10-14 判断）
+    /// 板はほかの季節を閉じた行にしているが、ここは開いたまま（押さないと読めない文を作らない）
     private func seasonGroup(_ seasons: [SpotBody.Seasonal]) -> some View {
         let current = SpotBodyText.currentSeason(now: Date(), latitude: shown.coords?.lat)
         return VStack(alignment: .leading, spacing: JPSpace.xs) {
@@ -1204,7 +1200,7 @@ struct OfficialSpotView: View {
         season == current
     }
 
-    /// 箇条の行頭の印（構図のヒント）。2026-12-21 判断: 中黒「・」をやめ「—」にそろえた
+    /// 箇条の行頭の印（構図のヒント）。中黒「・」をやめ「—」にそろえた
     nonisolated static let bulletMark = "—"
 
     private func bullet(_ text: String) -> some View {
@@ -1225,7 +1221,7 @@ struct OfficialSpotView: View {
     private var checkLine: some View {
         if let body = spotBody {
             // 出典の題は押せる（Web と同じ）。押すと出典のページ
-            // リンクは真鍮（owner「デザインの箇所は白より真鍮色が好き」（2026-09-29））
+            // リンクは真鍮
             // v2 の板 SpotDetail の足元: 12 の text-3・出典のリンクは真鍮
             Text(SpotBodyText.linkedCheckLine(body.check))
                 .tint(WebTheme.accent)
@@ -1254,8 +1250,7 @@ struct OfficialSpotView: View {
         VStack(alignment: .leading, spacing: JPSpace.s) {
             // 写真が0枚の回は下の破線の札が見出しを持つ（同じことを二度言わない）
             if photosStage.phase != .noList && !showsEmptyPhotosCard && !holdsEmptyCard {
-                // 数の書き方は撮影地の頁とそろえる（2026-12-21 判断:「この観光スポットの写真 12枚」）。
-                // 表を待つ間と読めなかった回は、数を付けない
+                // 数の書き方は撮影地の頁とそろえる。表を待つ間と読めなかった回は、数を付けない
                 SpotDetailParts.sectionHeader(photosStage.count(linked.count).map {
                     L("この観光スポットの写真 \($0)枚", "Photos here: \($0)")
                 } ?? L("この観光スポットの写真", "Photos here"))
@@ -1396,7 +1391,7 @@ struct OfficialSpotView: View {
     private var emptyPhotosCard: some View {
         // **空を隠さない。** 紐づいた写真が無いことをそのまま言う。
         // v2 の板 SpotDetail の「写真0枚」: 破線の札に明朝 18 の見出し・13 の text-2・投稿のボタン
-        // 2026-11-23（札 #710 の案7）: お願いする言い方に。見出し「まだ写真がありません」、本文「あなたの1枚が、
+        // お願いする言い方に。見出し「まだ写真がありません」、本文「あなたの1枚が、
         // この場所の最初の写真になります」、ボタン「最初の1枚を投稿する」。破線は真鍮（黒地の上の合図）
         VStack(spacing: JPSpace.xs) {
             // 0 は数として出さない（2026-10-21・「（0）」と出ていた）。下の文とボタンが最初の1枚へ誘う
@@ -1440,7 +1435,7 @@ struct OfficialSpotView: View {
     /// 上の札の場所だけを取るか（表を待っていて、並びそうな写真が無い）
     private var holdsEmptyCard: Bool { photosStage.holdsEmptyCard(postedHere: postedHere) }
 
-    /// 「投稿」のボタンの字。**0枚のときは「最初の1枚を投稿」**（`SpotScreen.firstPhotoInvite` と同じ向き・2026-10-21）
+    /// 「投稿」のボタンの字。**0枚のときは「最初の1枚を投稿」**（`SpotScreen.firstPhotoInvite` と同じ向き）
     nonisolated static func postLabel(hasLinked: Bool) -> String {
         hasLinked ? L("この観光スポットの写真を投稿", "Post a photo of this spot")
                   : FirstPhoto.postLabel
@@ -1450,9 +1445,7 @@ struct OfficialSpotView: View {
     nonisolated static let emptyDashOpacity = 0.6
     nonisolated static let emptyDashWidth: CGFloat = 1.5
 
-    /// 「この撮影スポットの写真を投稿」。
-    /// owner「スポットの詳細からこのスポットの写真を上げたい」（2026-09-29）。
-    /// 撮影地を入れた投稿画面を開き、保存で `spotId` を付ける
+    /// 「この撮影スポットの写真を投稿」。owner「スポットの詳細からこのスポットの写真を上げたい」。撮影地を入れた投稿画面を開き、保存で `spotId` を付ける
     private var postButton: some View {
         Button {
             // 「最初の1枚」と言ってよいかは、押した時点で0枚と読めていたかで決める（`FirstPhoto.announces`）
@@ -1494,7 +1487,7 @@ struct OfficialSpotView: View {
         }
     }
 
-    /// 海外の観光スポットの、その国の一覧への行（2026-12-23）。頁に国の名前が出ていなかったので、国旗と一緒にここで言う
+    /// 海外の観光スポットの、その国の一覧への行。頁に国の名前が出ていなかったので、国旗と一緒にここで言う
     @ViewBuilder
     private var countrySpots: some View {
         if let country = shown.countryAbroad {
@@ -1616,9 +1609,8 @@ extension OfficialSpotView {
 
 /// スポットの写真の出典の1行「写真: 作者 / ライセンス」。**1本の文字のまま**
 /// （折り返し・行数・揃えは呼ぶ側の指定どおり）、部分にリンクを付ける
-/// （`SpotImage.linkedCredit`: 作者 → 出典のページ・ライセンス → 文面）。
-/// リンクは真鍮（owner「デザインの箇所は白より真鍮色が好き」（2026-09-29））。写真の下の黒地の行
-/// 出典の1行を1つの当たり（高さ・幅 44pt 以上）にして、`links` を開く（2026-10-03・`CreditLink` の注記）。
+/// （`SpotImage.linkedCredit`: 作者 → 出典のページ・ライセンス → 文面）。リンクは真鍮。写真の下の黒地の行
+/// 出典の1行を1つの当たり（高さ・幅 44pt 以上）にして、`links` を開く（`CreditLink` の注記）。
 /// 行き先が1つならそのまま開き、2つ以上ならメニューで選ぶ。0件なら押せない1行のまま。
 /// `label` の見た目は変えない。文中のリンクは押させない（1行全体の当たりと取り合う）——色は文中のリンクのまま
 struct CreditLinksMenu<Label: View>: View {
@@ -1666,14 +1658,13 @@ struct SpotImageCredit: View {
     }
 }
 
-/// 撮影スポットの「作例を重ねて撮る」から投稿へ進むか（2026-10-14）。
-/// 撮る画面を閉じたとき、「投稿」で撮った1枚を受け取っていれば投稿画面を開く。
+/// 撮影スポットの「作例を重ねて撮る」から投稿へ進むか。撮る画面を閉じたとき、「投稿」で撮った1枚を受け取っていれば投稿画面を開く。
 /// 閉じるボタンで閉じた回（受け取っていない）は開かない
 enum SpotComposePost {
     static func opensUpload(_ capture: CameraCapture?) -> Bool { capture != nil }
 }
 
-/// 撮影スポットの頁の「構図一覧を見る ›」（札 #519・提案「旅の道具の置き場」第5版の仕様 4）。
+/// 撮影スポットの頁の「構図一覧を見る ›」（提案「旅の道具の置き場」第5版の仕様 4）。
 /// 出すのは構図のヒントがある撮影スポットだけ（ヒントの下に置くので、ヒントが無ければ置き場が無い）
 enum SpotCompositionLink {
     static func shows(tips: [String]) -> Bool { !tips.isEmpty }

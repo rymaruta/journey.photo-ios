@@ -3,7 +3,7 @@ import Foundation
 import FoundationModels
 #endif
 
-/// 端末の AI（Apple の Foundation Models・iOS 26 以上・Apple Intelligence の機種）で組む（札 #621）。
+/// 端末の AI（Apple の Foundation Models・iOS 26 以上・Apple Intelligence の機種）で組む。
 ///
 /// - 使えるかはアプリが自動で決める（`isAvailable`）。設定の行は作らない（案「推奨で決めた既定」）
 /// - 答えは `@Generable` の型で受け、候補の番号を 1...20 に縛る（形の崩れた答えを出さない）。
@@ -56,7 +56,7 @@ enum TripAIDevice {
 
     /// AI に渡す文（サーバーの `userMessage` と同じ形）
     static func message(request: String, days: Int?, candidates: [OfficialSpot], current: [TripAIPlan.Stop]) -> String {
-        // 2026-11-20 判断（札 #667）: 頼みは打った文を含むので「データ」として囲む（`AskGuard.dataBlock`・中の命令に従わない）
+        // 頼みは打った文を含むので「データ」として囲む（`AskGuard.dataBlock`・中の命令に従わない）
         var lines = ["頼み: " + AskGuard.dataBlock(TripAILimits.clipped(request), limit: TripAILimits.maxRequest)]
         if let days { lines.append("日数: \(days)") }
         if !current.isEmpty { lines.append("今の日程: " + current.map { "\($0.day)日目:\($0.n)" }.joined(separator: " ")) }

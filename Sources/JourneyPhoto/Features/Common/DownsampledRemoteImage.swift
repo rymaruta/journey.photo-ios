@@ -6,7 +6,7 @@ import ImageIO
 import FoundationNetworking
 #endif
 
-/// 写真を**表示する幅に縮めて**出す（2026-10-03 の品質点検）。
+/// 写真を**表示する幅に縮めて**出す。
 ///
 /// `RemoteImage`（中身は `AsyncImage`）は元の画像（長い辺 1920px）を**縮めずに展開する**——
 /// 1枚あたり約 11MB。旅の一冊はページを `LazyVStack` に並べ、通り過ぎたページの絵も
@@ -21,7 +21,7 @@ import FoundationNetworking
 /// 見た目は `RemoteImage` と同じ（読み込み中は地の灰色の面だけ・失敗の記号・自動で1回だけ読み直す）。
 /// 押して読み直す記号は**既定では出さない**——旅の一冊ではページ全体が `NavigationLink` なので、
 /// ボタンを置くと押下を奪う（`RemoteImage.allowsManualRetry` の注記と同じ理由）。出してよい所だけ
-/// 呼ぶ側が `allowsManualRetry` を true にする（2026-12-21: ホームの写真と発見フィード）
+/// 呼ぶ側が `allowsManualRetry` を true にする（ホームの写真と発見フィード）
 struct DownsampledRemoteImage: View {
 
     let url: URL?
@@ -52,12 +52,12 @@ struct DownsampledRemoteImage: View {
     /// 404 では自動の読み直しを待たない。人の顔だけ（`FaceImage.missing`）
     var missingMemory: MissingImageMemory? = nil
     /// 自動の1回のあと、**押して読み直せる**記号を出すか（`RemoteImage.allowsManualRetry` と同じ・既定は出さない）。
-    /// 2026-12-21 判断: ホームと発見フィードの写真が、読めないと記号のまま戻せなかった
+    /// ホームと発見フィードの写真が、読めないと記号のまま戻せなかった
     var allowsManualRetry = false
     /// 絵が出たあと、絵の外の余白（`.fit` で敷いたときの左右や上下）を塗る色（`RemoteImage.letterbox` と同じ）。**既定は無し**
     var letterbox: Color? = nil
 
-    /// 縮めて展開した絵の控え（2026-10-28 判断・マイページの送りの重さ）。`@State` の絵は格子のマスが
+    /// 縮めて展開した絵の控え（マイページの送りの重さ）。`@State` の絵は格子のマスが
     /// 画面の外へ出ると捨てられ、戻るたびに取り直し・展開し直していた。URL ごとに1枚、いちばん大きく
     /// 読めた絵を持つ（展開後の大きさで上限 `DecodedImageMemory.defaultCostLimit`・足りなければ古いものから捨てる）
     static let memory = DecodedImageMemory<UIImage>()
@@ -101,7 +101,7 @@ struct DownsampledRemoteImage: View {
                         .accessibilityHidden(true)
                 }
             }
-            // 読み込み中は地の灰色の面だけ（骨組みと同じ色）。2026-12-23 判断（デザインの見直し・札 #1055）: 回る輪をやめた
+            // 読み込み中は地の灰色の面だけ（骨組みと同じ色）。回る輪をやめた
         }
         .clipped()
         // 枠を測る（読む画素数を決めるため）。0 の間は読まない
@@ -153,7 +153,7 @@ struct DownsampledRemoteImage: View {
         }
     }
 
-    /// 読みに行かずに、すぐ出せないと決めるか（2026-11-28 判断・確かめ役の指摘）。URL が無いときと、
+    /// 読みに行かずに、すぐ出せないと決めるか。URL が無いときと、
     /// App Store の見本（`StoreDemo`）の間に見本の置き場でない URL のとき。前の `RemoteImage` は見本で読めない顔に
     /// すぐ人の影を出していたが、ここでは取りに行って断られ、自動の読み直しを待つ間（約 1.2 秒）読み込み中のままだった
     /// `demo` は試験から見本かどうかを渡す口（nil ならいまの起動が見本か）
@@ -179,7 +179,7 @@ struct DownsampledRemoteImage: View {
     }
 
     private func load() async {
-        // URL の無い写真は読みに行かず、出せないと決める（読み込み中のままにしない・2026-10-28 確かめ役の指摘）。
+        // URL の無い写真は読みに行かず、出せないと決める（読み込み中のままにしない）。
         // App Store の見本の間に見本の置き場でない URL も同じ（読み直しの 1.2 秒を待たずに記号を出す・`failsAtOnce`）
         guard let url, !Self.settlesAtOnce(url, missingMemory: missingMemory) else {
             if !failed {
@@ -217,8 +217,7 @@ struct DownsampledRemoteImage: View {
         } catch {
             // 取り消し（スクロールで外れた・別の写真に替わった）は失敗にしない
             guard !Task.isCancelled else { return }
-            // 期限の切れた署名つき URL なら、一覧を取り直す合図を出す（読み直しても 403 のまま。
-            // 2026-10-18・札 #294。署名の無い URL・期限内の失敗では何もしない）
+            // 期限の切れた署名つき URL なら、一覧を取り直す合図を出す（読み直しても 403 のまま。署名の無い URL・期限内の失敗では何もしない）
             SignedImageExpiry.report(url)
             // 「無い」と言われた（顔写真を入れていない人）。読み直しても無いので、待たずに出せないと決めて覚える
             if let missingMemory, (error as? ImageHTTPStatusError)?.isNotFound == true {
@@ -241,8 +240,7 @@ struct DownsampledRemoteImage: View {
 }
 
 /// 読めなかった写真の「もう一度」（`RemoteImage` と `DownsampledRemoteImage` で同じ物を使う）。
-/// 2026-12-23 判断（デザインの見直し・札 #1055）: 入る枠では字で「もう一度」を出す。字の入らない小さな枠では、
-/// 写真の記号に小さな読み直しの印だけ（押せる幅は 44pt まで。枠に収めて隣を奪わない）
+/// 入る枠では字で「もう一度」を出す。字の入らない小さな枠では、写真の記号に小さな読み直しの印だけ（押せる幅は 44pt まで。枠に収めて隣を奪わない）
 struct ImageRetryButton: View {
     let symbol: String
     let action: () -> Void
@@ -300,7 +298,7 @@ struct ImageRetryButton: View {
     }
 }
 
-/// 絵の段のどれを出すか（画面を持たない計算・2026-10-28）。**URL が無ければ写真の記号**
+/// 絵の段のどれを出すか（画面を持たない計算）。**URL が無ければ写真の記号**
 /// ——読みに行く先が無いのに読み込み中のままにしない（前の `RemoteImage` は記号を出していた）
 enum DownsampledImagePhase: Equatable {
     case image
@@ -321,7 +319,7 @@ struct ImageHTTPStatusError: Error, Equatable {
     var isNotFound: Bool { statusCode == 404 }
 }
 
-/// サーバーに「無い」（404）と言われた画像の URL を、**少しの間だけ**覚える（2026-12-01 判断）。
+/// サーバーに「無い」（404）と言われた画像の URL を、**少しの間だけ**覚える。
 ///
 /// 人の顔は `profiles/<uid>` の決まった URL で取りに行くので、顔写真を入れていない人は毎回 404 になる。
 /// 覚えないと、一覧で顔が画面に出るたびに取りに行き、空の丸のあとに頭文字が出る（`FaceImage`）。
@@ -388,7 +386,7 @@ final class MissingImageMemory: @unchecked Sendable {
     }
 }
 
-/// 縮めて展開した絵の控え（画面を持たない計算・2026-10-28 判断）。
+/// 縮めて展開した絵の控え（画面を持たない計算）。
 ///
 /// URL ごとに**いちばん大きく読めた1枚**を持つ。小さな枠で読んだ絵を、大きな枠の求めに返さない
 /// （`entry(for:atLeast:)`）。中身は `NSCache`——展開後の大きさ（縦 × 横 × 4 バイト）で上限を見て、
@@ -396,15 +394,14 @@ final class MissingImageMemory: @unchecked Sendable {
 /// 設定の「控えを空にする」で一緒に空にする**（`removeAll`）
 final class DecodedImageMemory<Image> {
 
-    /// 既定の上限（展開後の大きさ）。格子のマス（約 1024px 四方・4MB）で 20 枚ほど。
-    /// **実機のメモリで確かめていない**（見積もりだけ・2026-10-28）
+    /// 既定の上限（展開後の大きさ）。格子のマス（約 1024px 四方・4MB）で 20 枚ほど。**実機のメモリで確かめていない**（見積もりだけ）
     static var defaultCostLimit: Int { 80 * 1024 * 1024 }
 
     private final class Entry {
         let image: Image
         let pixels: Int
         /// 展開後の大きさ（byte）。UI テストのときだけ、控えに在る合計を `PerfTimeline` の `img.decodedKB` に数える
-        /// （OS が捨てたら `deinit` で引く・2026-11-14 札 #594 の下調べ。無効なら何もしない）
+        /// （OS が捨てたら `deinit` で引く。無効なら何もしない）
         let cost: Int
         init(image: Image, pixels: Int, cost: Int = 0) {
             self.image = image
@@ -442,7 +439,7 @@ final class DecodedImageMemory<Image> {
 
     func removeAll() { cache.removeAllObjects() }
 
-    /// その URL の控えを捨てる（投稿の前のプレビューの一時ファイル・閉じたら捨てる・札 #409）
+    /// その URL の控えを捨てる（投稿の前のプレビューの一時ファイル・閉じたら捨てる）
     func remove(_ url: URL) { cache.removeObject(forKey: url.absoluteString as NSString) }
 }
 
@@ -506,7 +503,7 @@ enum DownsampledImageSize {
 /// URLCacheは完了済み応答のキャッシュであり、通信中の同時要求を統合する保証はない。
 /// 完了後は必ず破棄し、永続的な画像データキャッシュを増やさない。
 /// セル単位のキャンセルで他セルの通信を止めない（結果の反映は各セル側でキャンセル判定）。
-/// 試験から見本の見張り（`StoreDemo.allowsImage`）を確かめられるように internal（2026-11-23・札 #604）
+/// 試験から見本の見張り（`StoreDemo.allowsImage`）を確かめられるように internal
 actor GridImageInFlight {
     static let shared = GridImageInFlight()
 
@@ -517,7 +514,7 @@ actor GridImageInFlight {
     private var requests: [URL: Entry] = [:]
 
     func data(for url: URL) async throws -> Data {
-        // App Store の見本（`StoreDemo`・札 #604）の間は、見本の置き場でない画像を読まない（本番の他人の写真を1枚も出さない）
+        // App Store の見本（`StoreDemo`）の間は、見本の置き場でない画像を読まない（本番の他人の写真を1枚も出さない）
         guard StoreDemo.allowsImage(url) else { throw URLError(.badURL) }
         if let running = requests[url] {
             return try await running.task.value
@@ -578,7 +575,7 @@ private actor GridImageDecodeInFlight {
 }
 
 extension DownsampledRemoteImage {
-    /// 縮めて展開した絵を、**格子の控え（`memory`）に入れずに**返す（札 #714・2026-12-08 写真集の棚の表紙と背の絵の元）。
+    /// 縮めて展開した絵を、**格子の控え（`memory`）に入れずに**返す。
     /// 通信と展開の共有は格子と同じ。大きな表紙で格子の絵を追い出さないため、持つのは呼んだ側の上限つきの控えだけ。読めなければ nil
     static func unkeptImage(_ url: URL, pixels: Int) async -> UIImage? {
         guard let data = try? await GridImageInFlight.shared.data(for: url) else { return nil }
@@ -598,7 +595,7 @@ extension DownsampledRemoteImage {
     /// 縮めて展開した絵の控えを全部空にする（写真と人の顔。顔の「無い」の覚えも。旅の本棚の絵 `BookCoverCache` も）。ログアウト（`AuthStore.settleSignedOut`）と設定の「控えを空にする」
     static func removeAllMemory() {
         memory.removeAll()
-        // 旅の本棚の背の細い絵と開く表紙も（前の人の写真をメモリに残さない・2026-12-09）
+        // 旅の本棚の背の細い絵と開く表紙も（前の人の写真をメモリに残さない）
         BookCoverCache.removeAll()
         FaceImage.memory.removeAll()
         FaceImage.missing.removeAll()

@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// ホームの上の札を、**ホーム（`GalleryView`）が描き直されただけでは描き直さない**（2026-11-28 判断・札 #594 の2回目）。
+/// ホームの上の札を、**ホーム（`GalleryView`）が描き直されただけでは描き直さない**（札 #594 の2回目）。
 ///
-/// **数（Mac run 1870・`testUsageSurveyProbe`）**: 写真の詳細を開いて戻る 3 回の段で、ホームの body（`body.home`）が 18 回、
+/// **数（`testUsageSurveyProbe`）**: 写真の詳細を開いて戻る 3 回の段で、ホームの body（`body.home`）が 18 回、
 /// そのたびに上の札の body（`home.topCard.body`）も 18 回評価し直されていた。理由はすべて `chg.HomeTopCardView.@self`
 /// （親から渡された値が違う）で、引き金はホームの `_model` の変化（12 回）など、札に渡す値を変えないものだった。
 /// 札に渡す写真の並びは、ホームが毎回 `filter`・`dropped.visible` で作り直す新しい配列なので、SwiftUI の比べ方では

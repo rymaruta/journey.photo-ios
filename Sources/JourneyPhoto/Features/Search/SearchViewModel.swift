@@ -39,7 +39,7 @@ final class SearchViewModel: ObservableObject {
     @Published private(set) var colors: [ColorFamilies.Section] = []
     @Published private(set) var category: String?
     @Published private(set) var sort: GallerySort = .new
-    /// 季節・時間帯で絞る（2026-10-03・戦略の計画6）。写真と撮影スポットの両方に効く（`ShootingTime`）
+    /// 季節・時間帯で絞る（戦略の計画6）。写真と撮影スポットの両方に効く（`ShootingTime`）
     @Published private(set) var timeFilter = ShootingTime.Filter()
     /// 撮影時刻の分かる写真がある時間帯（無い札は薄く出す）
     @Published private(set) var dayPartsWithPhotos = Set<ShootingTime.DayPart>()
@@ -52,7 +52,7 @@ final class SearchViewModel: ObservableObject {
     /// 画面に出す写真。**打っていないときはカテゴリ／タグの結果を出す**
     /// ——空の画面にしない（探しに来た人を手ぶらで帰さない）
     ///
-    /// 2026-10-28 判断: **絞り方の材料が同じ間は1回だけ作る**（`ShownKey`）。画面は1回の描き直しで
+    /// **絞り方の材料が同じ間は1回だけ作る**（`ShownKey`）。画面は1回の描き直しで
     /// 件数・空かどうか・格子のために5〜6回読むので、そのたびに全写真を絞って並べ替えていた
     /// （1打鍵ごとに5〜6回）。材料（語・並び・種類・カテゴリ・季節と時間帯・一覧）が1つでも
     /// 変われば作り直す
@@ -102,7 +102,7 @@ final class SearchViewModel: ObservableObject {
     }
 
     /// 写真 id → 探すための畳んだ字（題・説明・撮影地・カテゴリ・タグ）。一覧が変わったときだけ作る
-    /// ——`shown` は描くたびに何度も読まれるので、そのたびに全写真の説明を畳み直さない（2026-10-07）
+    /// ——`shown` は描くたびに何度も読まれるので、そのたびに全写真の説明を畳み直さない
     private var searchTexts: [String: String] = [:] {
         didSet { photosVersion &+= 1 }
     }
@@ -121,8 +121,8 @@ final class SearchViewModel: ObservableObject {
     @Published private var query = ""
 
     /// 発見の段（`SearchDiscovery.order` の並び）。中身の無い段は出さない。
-    /// - Parameter hasQuiz: 今日の一問が取れた（取れた日だけ段を置く・2026-11-12）
-    /// - Parameter hasRecentSpots: 最近見た観光スポットがある（初めての人には出さない・札 #797）
+    /// - Parameter hasQuiz: 今日の一問が取れた（取れた日だけ段を置く）
+    /// - Parameter hasRecentSpots: 最近見た観光スポットがある（初めての人には出さない）
     /// - Parameter hasSights: 「季節で探す」の札が1つ以上ある（0件の札は出さない）
     /// - Parameter hasDayParts: 当たるものがある時間帯が1つ以上ある（「時間帯で探す」・0件の札は出さない）
     func discovery(hasQuiz: Bool = false, hasRecentSpots: Bool = false, hasSights: Bool = false,
@@ -133,7 +133,7 @@ final class SearchViewModel: ObservableObject {
         if hasSights { present.insert(.sights) }
         if hasDayParts { present.insert(.dayParts) }
         if !popularSpots.isEmpty { present.insert(.spots) }
-        // 場所から探すの段はいつも置く（札はアプリに持つ写真・件数の読み込み中は札が骨格を出す・札 #797）
+        // 場所から探すの段はいつも置く（札はアプリに持つ写真・件数の読み込み中は札が骨格を出す）
         present.insert(.places)
         if featured != nil { present.insert(.featured) }
         if !colors.isEmpty { present.insert(.colors) }
@@ -179,7 +179,7 @@ final class SearchViewModel: ObservableObject {
         refreshTagChips()
     }
 
-    /// 文で探したときの読み取りを、季節・時間帯のチップに入れる（札 #623・`SearchSentence.filter(applying:to:)`）。
+    /// 文で探したときの読み取りを、季節・時間帯のチップに入れる（`SearchSentence.filter(applying:to:)`）。
     /// 押し直しで外す `select` と違い、**読めた軸を選んだ状態にする**（もう選んでいても外さない）
     func apply(reading: SearchSentence.Reading) {
         let next = SearchSentence.filter(applying: reading, to: timeFilter)
@@ -324,7 +324,7 @@ final class SearchViewModel: ObservableObject {
         // **機材・色は枚数で切らない**（既定は12）。行の「N枚」と押した先の一覧は
         // 段の写真そのものなので、12で切ると13枚目から先が数えられず出てこなかった。
         // 行に描くのは先頭の1枚だけ。押した先の格子（`PhotoGrid`）は `LazyVStack` で
-        // 見える段だけを作る（2026-10-28）
+        // 見える段だけを作る
         gear = GearGroups.sections(in: allPhotos, limit: .max)
         categoryCovers = CategoryCovers.items(in: allPhotos)
         colors = ColorFamilies.sections(in: allPhotos, limit: .max)
@@ -354,8 +354,7 @@ final class SearchViewModel: ObservableObject {
         startSearch(query, environment: environment)
     }
 
-    /// 人の検索を始める（待たずに返す）。打った字を受けたその場で呼ぶ（2026-12-13 軽量化・札 #899）。
-    /// 欄の字・送った字・人の一覧を同じ回で替えるので、1字打つたびの画面の組み直しが1回で済む
+    /// 人の検索を始める（待たずに返す）。打った字を受けたその場で呼ぶ。欄の字・送った字・人の一覧を同じ回で替えるので、1字打つたびの画面の組み直しが1回で済む
     func startSearch(_ query: String, environment: AppEnvironment) {
         let service = environment.search
         startSearch(query) { try await service.search(query: $0) }
@@ -411,7 +410,7 @@ final class SearchViewModel: ObservableObject {
         }
         // 写真は手元の一覧から即座に絞る（往復しない・`shown` が `query` から導く）
 
-        // 2026-11-22 判断（札 #695）: 別の語に打ち替えたら、返事を待つ間も前の語の人を出さない（「探しています…」を出す）。
+        // 別の語に打ち替えたら、返事を待つ間も前の語の人を出さない（「探しています…」を出す）。
         // 前は返事が着くまで前の語の人が「人」の段に残り、押すと関係ない人のページが開いた。
         // 同じ語での読み直し（通報・ブロックの後）は今の一覧を残す
         if usersQuery != trimmed {

@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 import CoreLocation
 
-/// UI テストで共有カードの書き出し画像を全部の型 × 比で撮るための見本の画面（Debug のみ・`-JPPreviewShareCards YES`・2026-11-14）。
+/// UI テストで共有カードの書き出し画像を全部の型 × 比で撮るための見本の画面（Debug のみ・`-JPPreviewShareCards YES`）。
 ///
 /// アプリに入っている見本の写真（`PreviewUploadSample.assetName`）を、ふつうの中身と長い中身（`Sample`）で書き出し、1枚ずつ出す。
 /// 「次へ」で次の組み合わせ。ログインも通信も要らない（見本の利用者や見本の通信を使わない）。Release では出ない
@@ -25,8 +25,7 @@ struct ShareCardGalleryPreview: View {
         }
     }
 
-    /// 中身の見本（ふつう・長い名前と撮影地と機材・座標の無い写真）。
-    /// `nocoords` は座標が無く撮影地の文字が「金沢市, 石川県」の写真（2026-11-19: 金沢市の代表点に地図を出す・
+    /// 中身の見本（ふつう・長い名前と撮影地と機材・座標の無い写真）。`nocoords` は座標が無く撮影地の文字が「金沢市, 石川県」の写真（金沢市の代表点に地図を出す・
     /// `Credit.mapCoordinate`）。地図を描く型だけ撮る。前からの組み合わせの番号を変えないよう最後に足す
     enum Sample: String, CaseIterable { case normal, long, nocoords }
 

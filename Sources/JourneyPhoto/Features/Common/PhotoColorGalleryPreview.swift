@@ -2,11 +2,10 @@ import SwiftUI
 import UIKit
 
 /// UI テストで「写真の色」の書き出し画像を、写真の形（縦長 3:4・横長 3:2・正方形）× 置き場（ストーリー・投稿 4:5・1:1）で撮るための
-/// 見本の画面（Debug のみ・`-JPPreviewPhotoColor YES`・2026-11-18）。
+/// 見本の画面（Debug のみ・`-JPPreviewPhotoColor YES`）。
 ///
 /// 写真はアプリに入っている見本の1枚（`PreviewUploadSample.assetName`・利用者の写真ではない）を、その形に真ん中で切って使う。
-/// ほかに、白い写真・黒い写真（明暗の比の端）と、撮影地の長い見本、ストーリーの縦長 9:16。字は見本の中身（兼六園・2026-10-10）。
-/// ログインも通信も要らない。Release では出ない
+/// ほかに、白い写真・黒い写真（明暗の比の端）と、撮影地の長い見本、ストーリーの縦長 9:16。字は見本の中身（兼六園）。ログインも通信も要らない。Release では出ない
 struct PhotoColorGalleryPreview: View {
     static let launchKey = "JPPreviewPhotoColor"
 
@@ -43,7 +42,7 @@ struct PhotoColorGalleryPreview: View {
          Combo(shape: .portrait, target: .post4x5, sample: .black),
          Combo(shape: .portrait, target: .story, sample: .long),
          Combo(shape: .square, target: .post4x5, sample: .long),
-         // 縦長 9:16 のストーリー（上の余白を左右とそろえて写真を縮める形・2026-11-18）
+         // 縦長 9:16 のストーリー（上の余白を左右とそろえて写真を縮める形）
          Combo(shape: .tall, target: .story, sample: .kenrokuen)]
 
     static let takenDay = TripBook.utcCalendar.date(from: DateComponents(year: 2026, month: 10, day: 10))

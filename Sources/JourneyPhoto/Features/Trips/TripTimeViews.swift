@@ -1,6 +1,6 @@
 import SwiftUI
 
-// 旅行プランの時刻の部品（札 #677・案A・2026-11-21）。AI の画面の流れ（`AskPlanTimeline`）と旅行プランの頁
+// 旅行プランの時刻の部品（案A）。AI の画面の流れ（`AskPlanTimeline`）と旅行プランの頁
 // （`TripPlanDetailView`）で同じものを使う。模型: Artifact「旅行プランの時刻」（MkvXR9c17WhfyvQ6Y1BwyC）。
 
 /// 時刻の列の決まり

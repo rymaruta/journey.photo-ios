@@ -1,6 +1,6 @@
 import Foundation
 
-/// アイコン・カバーを自分の写真から選ぶときの候補（#304・板 50 CoverPick・50b AvatarCrop・2026-10-18）。
+/// アイコン・カバーを自分の写真から選ぶときの候補（板 50 CoverPick・50b AvatarCrop）。
 ///
 /// - **出すのは全体に公開している自分の写真だけ**（カバーとアイコンは誰にでも見えるので、下書き・
 ///   公開範囲を絞った写真は出さない）。条件はサーバーの `isPublicListPhoto`（`api-user/src/feed.ts`）と
@@ -57,10 +57,10 @@ enum CoverCandidates {
     }
 }
 
-/// 「この1枚をカバーに」を差し出す決まり（#304・板 51 CoverOffer・51b CoverOfferLiked・2026-10-18）
+/// 「この1枚をカバーに」を差し出す決まり（板 51 CoverOffer・51b CoverOfferLiked）
 enum CoverOfferRules {
 
-    /// いいねが集まった1枚を差し出す件数。2026-10-18 判断: いいねの件数の決まった値がアプリにもサーバーにも
+    /// いいねが集まった1枚を差し出す件数。いいねの件数の決まった値がアプリにもサーバーにも
     /// 無かった（通知・メダルは件数で区切っていない）ので 10 にした。owner が別の値を決めたらここだけ替える
     static let likedThreshold = 10
 

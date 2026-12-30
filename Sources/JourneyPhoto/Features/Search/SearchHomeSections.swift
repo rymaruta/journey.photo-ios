@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 探すから積む画面（札 #797）。最初の画面の段と、打っている途中の候補が同じ道で積む
+/// 探すから積む画面。最初の画面の段と、打っている途中の候補が同じ道で積む
 /// （`SearchView` の `.boxedDestination`）。候補から積むときは、先に欄から焦点を外す——
 /// 焦点を外すと候補の段が消えるので、候補の中の `NavigationLink` では積めない
 enum SearchDestination: Hashable {
@@ -8,7 +8,7 @@ enum SearchDestination: Hashable {
     case filtered(SpotListFilter)
     case near
     case prefectures
-    /// 海外の国と地域（`CountryGridView`・47都道府県には入れない・札 #1057）
+    /// 海外の国と地域（`CountryGridView`・47都道府県には入れない）
     case countries
     case matched(query: String, slugs: [String])
     case spot(slug: String)
@@ -17,7 +17,7 @@ enum SearchDestination: Hashable {
     case screenshots
 }
 
-/// 「場所から探す」の「海外の国と地域から選ぶ」の出し分け（札 #1057）
+/// 「場所から探す」の「海外の国と地域から選ぶ」の出し分け
 enum CountriesEntry: Equatable {
     case hidden
     /// 索引を読んでいる間、数えている間（骨組みで高さを取る）
@@ -87,7 +87,7 @@ struct SearchNearRow: View {
 }
 
 /// 「場所から探す」の段: 場所の札6つ（`PlaceTilePicker`）と「47都道府県から選ぶ」（案A の模型）。
-/// 海外の観光スポットがあるときだけ、その下に「海外の国と地域から選ぶ」（47都道府県とは別の入口・札 #1057）
+/// 海外の観光スポットがあるときだけ、その下に「海外の国と地域から選ぶ」（47都道府県とは別の入口）
 struct SearchPlacesSection: View {
     let prefectures: [String]
     /// 県ごとの観光スポットの数。nil はまだ分からない

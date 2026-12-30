@@ -1,8 +1,7 @@
 import SwiftUI
 import UIKit
 
-// 「旅のいま」の「いま」の札（2026-12-22・最高の案「着いたら、いま居る所の案内になる」）。
-// 何を出すかの決まりは `TripNowGuide`、どの札を出すかは `TripNow.card`。
+// 「旅のいま」の「いま」の札（最高の案「着いたら、いま居る所の案内になる」）。何を出すかの決まりは `TripNowGuide`、どの札を出すかは `TripNow.card`。
 
 // MARK: - 読む
 
@@ -315,7 +314,7 @@ struct TripNowHereCard: View {
         }
     }
 
-    /// 写真と、その下の「いま」と名前（板 TripNowArrived・2026-12-28 owner「写真に字を重ねない」）
+    /// 写真と、その下の「いま」と名前（板 TripNowArrived）
     private func face(_ hero: TripNowGuide.Hero, opens: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if hero != .none { heroImage(hero) }

@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// **②「1年前」の閲覧**（2026-11-12・札 #543・資料第6章 段2 ②）。
+/// **②「1年前」の閲覧**（資料第6章 段2 ②）。
 ///
 /// ストーリーの列の「1年前」の輪から全画面で開く。見方は人のストーリーと同じ:
 /// 1枚 4秒で進む・右 2/3 を叩く＝次・左 1/3＝前・押さえる＝止まる・下へ払う・×＝閉じる。最後の1枚の後は閉じる。
@@ -65,7 +65,7 @@ struct YearAgoStoryView: View {
         .onChange(of: ids.isEmpty) { _, empty in if empty { dismiss() } }
         // 閉じたら読みを取り消す（閉じたあとに作る画面を開かない）
         .onDisappear { shareLoad.cancel() }
-        // 中のボタンの目印（yearAgo.share など）を上書きしないよう、中を含む入れ物にしてから付ける（Mac run 1106）
+        // 中のボタンの目印（yearAgo.share など）を上書きしないよう、中を含む入れ物にしてから付ける
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("yearAgo.viewer")
     }
@@ -143,7 +143,7 @@ struct YearAgoStoryView: View {
                         .foregroundStyle(WebTheme.foreground)
                         .jpPhotoTextShadow()
                         .frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget)
-                        // 角の物は当たりを角の側へ 60pt 四方まで広げる（見た目はそのまま・`CornerTapArea`・2026-11-14）
+                        // 角の物は当たりを角の側へ 60pt 四方まで広げる（見た目はそのまま・`CornerTapArea`）
                         .cornerTapArea(.topTrailing)
                 }
                 .buttonStyle(.plain)

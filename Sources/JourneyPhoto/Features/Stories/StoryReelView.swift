@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// ストーリーを**人から人へ**続けて見る（2026-09-29・owner「インスタ超えたい」）。
+/// ストーリーを**人から人へ**続けて見る。
 ///
 /// 1人の束は閲覧画面（`StoryViewerView`）がそのまま見せる。束の最後まで見たら
 /// 閉じずに**次の人へ立方体のように回る**。横に払えば指に付いて回り、下へ払えば
@@ -12,7 +12,7 @@ import SwiftUI
 ///
 /// 🔴 **隣の面は画面の外に常に置いておく**（±90度に倒れて見えない）。回すときに
 /// 初めて足すと、SwiftUI は行き着く先の位置で足すので回らずに現れた（自動で次の人へ
-/// 進むとき・左タップで前の人へ戻るとき。3615504 のレビュー）
+/// 進むとき・左タップで前の人へ戻るとき）
 struct StoryReelView: View {
 
     /// 人ごとの束（輪の並びの順）。**開いたときの写し**
@@ -39,7 +39,7 @@ struct StoryReelView: View {
     /// 回りきる動きの最中（二度押しで2人進まない・閲覧画面を止める・触らせない）
     @State private var turning = false
     /// 指を離して元へ戻すばねの最中（閉じずに戻る縮み・回らずに戻る横）。**この間も時計を止める**
-    /// ——止めないと、縮んだ写真が戻りきる前に次の1本へ進んでいた（2026-10-16 判断）
+    /// ——止めないと、縮んだ写真が戻りきる前に次の1本へ進んでいた
     @State private var settling = false
     /// 戻すばねの回（新しい払いで始めた戻しを、古い回の終わりで解かない）
     @State private var settleRun = 0
@@ -66,7 +66,7 @@ struct StoryReelView: View {
     @State private var swipeGate = StoryReel.SwipeGate()
     /// いま閲覧画面に渡している束。**人が替わるときだけ決め直す**——通報・ブロックの
     /// たびに渡す束を変えると、閲覧画面の中の位置と食い違い、通報した1本や見ていない
-    /// 1本に「見た」が飛んだ（7a3894b のレビュー）
+    /// 1本に「見た」が飛んだ
     @State private var shown: StoryReel.Group?
     /// 撮影スポットの索引（撮影地 → ガイド）。**並び全体で一度だけ読み、閲覧画面へ渡す**
     @State private var spotIndex: [OfficialSpot] = []
@@ -244,7 +244,7 @@ struct StoryReelView: View {
             voteStates: voteStates,
             onVoted: { voteStates[$0] = $1 },
             sentReactions: sentReactions,
-            // 2026-10-22: 閲覧画面は**送る前に**知らせ（先に塗る）、送れなかったら取り消す
+            // 閲覧画面は**送る前に**知らせ（先に塗る）、送れなかったら取り消す
             onReacted: { sentReactions.record($1, on: $0) },
             // 失敗の知らせは**並びが出す**（閲覧画面は人を回すと作り直され、知らせを出す先が無い）
             onReactionFailed: { storyId, emoji in
@@ -302,7 +302,7 @@ struct StoryReelView: View {
 ///
 /// **形は本物の閲覧画面と同じ**——写真は上端から伸びて下の角だけ丸く（`StoryViewerMetrics.photoRadius`）、
 /// その下に足元の黒い帯（`StoryViewerMetrics.footerHeight`）を空ける。四角い写真を画面いっぱいに
-/// 敷いていたときは、回りきって閲覧画面に差し替わった瞬間に角と帯が現れて跳ねた（2026-10-16 判断）
+/// 敷いていたときは、回りきって閲覧画面に差し替わった瞬間に角と帯が現れて跳ねた
 private struct StoryReelFace: View {
     let story: Story?
 
@@ -312,9 +312,9 @@ private struct StoryReelFace: View {
                 Color.black
                 if let story {
                     // 枠いっぱいに敷く四角いサムネ（動画は記号。1コマ目を出さない）。
-                    // 🔴 **縮めずに読む**（2026-10-31 判断・札 #429）。全画面の枠では上限の 2048px になり元の画像
+                    // 🔴 **縮めずに読む**。全画面の枠では上限の 2048px になり元の画像
                     // （1920px）から縮まず、縮めた絵の控え（`DownsampledRemoteImage.memory`・鍵は URL だけ）に残る。
-                    // 同じ回（Mac run 808）で比べて、開いて人を替え閉じるまでのメモリの山は 縮める 226.1MB／縮めない 217.6MB、
+                    // 同じ回で比べて、開いて人を替え閉じるまでのメモリの山は 縮める 226.1MB／縮めない 217.6MB、
                     // 閉じた後は 191.0MB／139.6MB。縮めない方が軽い
                     StoryPoster(story: story, downsamples: false)
                 }

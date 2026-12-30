@@ -10,7 +10,7 @@ enum StoryTool: CaseIterable, Identifiable {
 
     var id: Self { self }
 
-    /// 入れる所に出す絵（2026-12-22 に見直した）。
+    /// 入れる所に出す絵。
     ///  - スタンプ: 角のめくれたシール。前の笑った顔は絵文字の入力に見えた（開くと投票・時刻・日付・タグもある）
     ///  - 曲: 音符の並び。投稿画面の「曲」の行も同じ（`songEntrySymbol`）
     ///  - 撮影地: 地図に刺したピン。投稿画面の撮影地と同じ（`placeEntrySymbol`）
@@ -34,7 +34,7 @@ enum StoryTool: CaseIterable, Identifiable {
         case .text: return L("文字", "Text")
         case .sticker: return L("スタンプ", "Stickers")
         case .song: return L("曲", "Song")
-        // 開くシート（`StoryPlaceSheet`）の題と同じ「撮影地」（2026-11-30 判断・写真が撮られた所の呼び名）
+        // 開くシート（`StoryPlaceSheet`）の題と同じ「撮影地」（写真が撮られた所の呼び名）
         case .place: return L("撮影地", "Place")
         }
     }

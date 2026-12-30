@@ -42,14 +42,13 @@ struct StoryCanvas: View {
     /// いま出している写真の印。**動かしている間に写真が替わったら、その回の移動を書かない**
     var photoId: UUID? = nil
     /// 写真と札の**間**に敷くもの（呼ぶ側の「ひとこと」の欄）。
-    /// **札より下に置く**——札の上に重ねると、真ん中に置いたスタンプや札を欄が先に取り、
-    /// 動かす・回す・つまむのどれも効かなかった（2026-09-30・owner「スタンプとかも移動できねえ」）
+    /// **札より下に置く**——札の上に重ねると、真ん中に置いたスタンプや札を欄が先に取り、動かす・回す・つまむのどれも効かなかった
     var underOverlays: AnyView? = nil
-    /// 付けた曲とジャケット（2026-10-28）。**形のある曲の札は形で描く**（焼き込みと同じ絵・`SongStickerView`）
+    /// 付けた曲とジャケット。**形のある曲の札は形で描く**（焼き込みと同じ絵・`SongStickerView`）
     var songArt: SongStickerPainter.Art? = nil
-    /// 上にシートなどが出ている（曲の札の動きを止める・2026-10-28 のレビュー）
+    /// 上にシートなどが出ている（曲の札の動きを止める）
     var songStickersCovered = false
-    /// 描画の線（2026-11-09）。写真と札の**間**に敷く（指を受けない。描く面は呼ぶ側が上に重ねる）
+    /// 描画の線。写真と札の**間**に敷く（指を受けない。描く面は呼ぶ側が上に重ねる）
     var drawingStrokes: [StoryStroke] = []
     /// いま描いている1本の置き場（線の層 `StoryDrawingLayer` だけが読む）。nil なら線の層を敷かない
     var liveStroke: StoryLiveStroke? = nil
@@ -72,7 +71,6 @@ struct StoryCanvas: View {
     /// 指が触れている間だけ立つ印。**打ち切られても（着信・画面の切り替えで `onEnded` が
     /// 呼ばれない回も）SwiftUI が倒す**——倒れたら、途中の値を札へ入れて片付ける。
     /// 片付けないと、見た目だけ大きく（回って・ずれて）見えたまま、投稿される札は元のままだった
-    /// （f17f17d のレビュー）
     @GestureState private var twisting = false
     @GestureState private var pinching = false
     /// 2本指の操作を離した時刻。**離した直後の1回押しは写真を押したことにしない**（`StoryTextEditing.acceptsPhotoTap`）
@@ -87,8 +85,7 @@ struct StoryCanvas: View {
     @State private var voteDragSpoiled = false
     @GestureState private var voteDragging = false
     /// 2本指でつまんでいる／回している最中の投票の札（投票は `overlays` に入っていない）と、
-    /// 始めた写真の印（**途中で写真が替わったら、その回の値を別の写真の投票に入れない**）。
-    /// 投票を選んでいて指の下に文字の札が無いときの相手（2026-09-30・owner「投票はサイズ
+    /// 始めた写真の印（**途中で写真が替わったら、その回の値を別の写真の投票に入れない**）。投票を選んでいて指の下に文字の札が無いときの相手（owner「投票はサイズ
     /// 縮小したりできない」「回転もいる」）
     @State private var scalesVote = false
     @State private var voteScalePhotoId: UUID?
@@ -112,7 +109,6 @@ struct StoryCanvas: View {
     @State private var framingRotatePhotoId: UUID?
     /// 写真の上で始まった1本指の操作でも、**指の近く（`StoryTextEditing.pinchSlop` の内側）に札が
     /// あればその札を運ぶ**。スタンプは小さく、少し外れた所を押すと写真が動いていた
-    /// （2026-09-30・owner「スタンプ動かしたいのに、ストーリーの画像動かしちゃったりする」）
     @State private var photoDragOverlay: UUID?
     /// 2本指の操作がいま写真に効いているか（札に効いているときは false）。
     /// **始めたときに決めて、終わるまで変えない**（途中で札を選んでも移さない）
@@ -159,8 +155,7 @@ struct StoryCanvas: View {
                     .frame(width: geometry.size.width, height: geometry.size.height)
                     .clipped()
                     // 写真の上で動かす（札の上では札が先に取る）。
-                    // 2026-10-29: 2回押しで合わせ方を戻すのはやめた（1回押しが 2回押しを待って 0.3 秒遅れた。
-                    // 戻すのは「…」の「写真の合わせ方を戻す」）
+                    // 2回押しで合わせ方を戻すのはやめた（1回押しが 2回押しを待って 0.3 秒遅れた。戻すのは「…」の「写真の合わせ方を戻す」）
                     .contentShape(Rectangle())
                     .gesture(
                         // 指の位置は写真の枠の座標で読む（札を運ぶ回はゴミ箱の判定にも使う）
@@ -218,9 +213,9 @@ struct StoryCanvas: View {
                     .accessibilityHint(L("指で動かし、2本指で拡大と回転ができます。押すと文字を書けます",
                                          "Pinch or twist to zoom and rotate, drag to move. Tap to add text"))
                     .accessibilityAction(named: L("文字を書く", "Add text")) { onWriteText() }
-                    // UI テストが写真の枠の位置を見る（作る画面が窓の上の端から始まるか・2026-10-30 #406）
+                    // UI テストが写真の枠の位置を見る（作る画面が窓の上の端から始まるか）
                     .accessibilityIdentifier("story.canvas")
-                // 描画の線（2026-11-09）。写真の上・「ひとこと」の欄と札の下（焼き込みと同じ順）
+                // 描画の線。写真の上・「ひとこと」の欄と札の下（焼き込みと同じ順）
                 if let liveStroke {
                     StoryDrawingLayer(strokes: drawingStrokes, live: liveStroke, imageSize: imageSize)
                         .frame(width: geometry.size.width, height: geometry.size.height)
@@ -266,7 +261,7 @@ struct StoryCanvas: View {
                         .onTapGesture { onTapVote() }
                         .accessibilityAction(named: L("投票を編集", "Edit poll")) { onTapVote() }
                 }
-                // 三分割の線（構図の目安・2026-12-21）。札・投票を指で動かしている間だけ（`StoryTextEditing.showsThirdsGrid`）。
+                // 三分割の線（構図の目安）。札・投票を指で動かしている間だけ（`StoryTextEditing.showsThirdsGrid`）。
                 // 写真の枠いっぱいに引く（写真は枠を埋めて切っているので、見えている写真の三分割になる）
                 if StoryTextEditing.showsThirdsGrid(draggingOverlay: dragId != nil, dragSpoiled: dragSpoiled,
                                                     draggingVote: voteDragging, voteDragSpoiled: voteDragSpoiled) {
@@ -367,7 +362,7 @@ struct StoryCanvas: View {
             .onChange(of: voteDragging) { _, active in
                 // 投票の札を動かす操作の片付け。**位置は戻さない**——動かしている間の位置は毎回
                 // 見えている範囲に挟んだ正しい値で、`onEnded` より先にここへ来ても離した所に残る
-                // （戻すと、この順で来た回に離すたび札が元へ戻った・38685e4 のレビュー）
+                // （戻すと、この順で来た回に離すたび札が元へ戻った）
                 if !active { voteDragStart = nil }
             }
             .onChange(of: photoDragging) { _, active in
@@ -405,7 +400,7 @@ struct StoryCanvas: View {
     }
 
     /// 投票の札の**位置だけ**を書き換える（問い・選択肢は触らない——動かしている間に表示中の
-    /// 写真が替わっても、別の写真の投票の中身を上書きしない・38685e4 のレビュー）
+    /// 写真が替わっても、別の写真の投票の中身を上書きしない）
     private func placeVote(x: Double, y: Double) {
         guard var current = vote.wrappedValue else { return }
         current.x = x
@@ -457,7 +452,7 @@ struct StoryCanvas: View {
     }
 
     /// 2本指の操作（回す・つまむ）が、札か写真に効いている最中か。**指が触れている印も見る**
-    /// ——札を選んでいない回は、印が立つまで `rotateId` / `scaleId` が立たない（6db29af のレビュー）
+    /// ——札を選んでいない回は、印が立つまで `rotateId` / `scaleId` が立たない
     private var twoFingerActive: Bool {
         rotateId != nil || scaleId != nil || twistsPhoto || pinchesPhoto || scalesVote || rotatesVote
             || twisting || pinching
@@ -562,7 +557,7 @@ struct StoryCanvas: View {
         // 大きさと位置は焼き込みと同じ関数（写真の短い辺に対する割合・
         // 写真に対する位置）。**下限で持ち上げない**——持ち上げると、
         // スライダーを下げても見た目が変わらないのに投稿される文字だけ
-        // 小さくなる（2026-09-26 のレビュー）
+        // 小さくなる
         // つまんでいる最中も、離したときと同じ幅で見せる（幅の外で大きく見えて、離すと縮む、にしない）
         let size = scaleId == overlay.id ? overlay.scaled(by: liveScale).size : overlay.size
         let fontSize = TextOverlay.fontSize(size, in: photo.size)
@@ -597,14 +592,14 @@ struct StoryCanvas: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(overlay.text)
             .accessibilityHint(SongSticker.shape(of: overlay, song: songArt?.song) == nil ? ""
-                               // 2026-12-21 判断: 中の言葉「札」を出さない。曲の見せ方が替わる（`SongSticker.shape`）
+                               // 中の言葉「札」を出さない。曲の見せ方が替わる（`SongSticker.shape`）
                                : L("押すと曲の表示が変わります", "Tap to change the music sticker style"))
             .accessibilityIdentifier(overlay.kind == .song ? "story.songSticker" : "")
             // VoiceOver では指で運べないので、消す操作を別に出す
             .accessibilityAction(named: L("消す", "Delete")) { onDelete(overlay.id) }
     }
 
-    /// 札の見た目（押せる範囲・位置・指の操作を付ける前）。**形のある曲の札は形で描く**（2026-10-28）
+    /// 札の見た目（押せる範囲・位置・指の操作を付ける前）。**形のある曲の札は形で描く**
     private func look(_ overlay: TextOverlay, fontSize: Double) -> AnyView {
         if let art = songArt, let layout = SongStickerPainter.layout(for: overlay, art: art, unit: fontSize) {
             return AnyView(SongStickerView(layout: layout, art: art, animated: !reduceMotion,
@@ -635,8 +630,7 @@ struct StoryCanvas: View {
         }
         StoryComposeProbe.shared.note("ov.changed", countOnly: true)
         // 2本指の操作（回す・つまむ。**写真に効いているときも**）が入ったら、この回は動かさない。
-        // **相殺する前に、そこまで運んだ分を入れる**（2本指の判定より先にここへ来ると、
-        // 運んだ分が捨てられて札が元の位置へ戻った・4ed53ca のレビュー）。2回目は何もしない
+        // **相殺する前に、そこまで運んだ分を入れる**（2本指の判定より先にここへ来ると、運んだ分が捨てられて札が元の位置へ戻った）。2回目は何もしない
         if twoFingerActive && !dragSpoiled && dragId == overlay.id {
             absorbDrag(photo: photo, canvas: canvas)
         }
@@ -718,7 +712,7 @@ struct StoryCanvas: View {
     private func overlayUnder(_ point: CGPoint, photo: CGRect) -> UUID? {
         let placed = overlays.filter { $0.id != hiddenId }.map { overlay -> StoryTextEditing.Placed in
             let fontSize = TextOverlay.fontSize(overlay.size, in: photo.size)
-            // 形のある曲の札は札の大きさで当てる（2026-10-28）
+            // 形のある曲の札は札の大きさで当てる
             if let layout = SongStickerPainter.layout(for: overlay, art: songArt, unit: fontSize) {
                 return StoryTextEditing.Placed(id: overlay.id, center: overlay.center(in: photo),
                                                size: layout.size, rotation: overlay.rotation)
@@ -789,7 +783,7 @@ struct OverlayChip: View {
     var lit = false
     var action: () -> Void
 
-    /// 字の大きさ。2026-12-21 判断: 選ぶと 12→13 に替わり、列の幅が変わって隣のチップが跳ねていた。
+    /// 字の大きさ。選ぶと 12→13 に替わり、列の幅が変わって隣のチップが跳ねていた。
     /// 大きさは選んでも同じにし、太さだけ替える。幅は太い方で取っておく（`body` の見えない太字）
     static let textSize: CGFloat = 12
     /// 光のチップの字の大きさ（板 43d）。選ぶ状態を持たないので跳ねない

@@ -3,18 +3,18 @@ import UIKit
 
 /// 旅行プランの日程（キャンバス「17b 旅行プランの日程」／ Web の `PlanEditor`）。
 ///
-/// **自動で保存する**（2026-11-10 判断・札 #521・板 TripPlanDays の F34）。右上の「保存」は外した。
+/// **自動で保存する**（板 TripPlanDays の F34）。右上の「保存」は外した。
 /// 手を止めてから少し待ってまとめて送る（`TripAutosave`）。送るのは**変えた項目だけ**（`TripPlanText.patch`）。
 /// 送る前に読み直し、別の端末で変わっていたら知らせて止める。
 ///
-/// 🔴 **送れなかった直しを黙って失わない。** 変えるたびに端末へ残し（`TripPlanUnsentCenter`・2026-12-22）、送れたら消す。
+/// 🔴 **送れなかった直しを黙って失わない。** 変えるたびに端末へ残し（`TripPlanUnsentCenter`）、送れたら消す。
 /// 圏外なら確かめずに戻れて、画面を離れても、アプリを閉じても、つながったら送る。断られた・別の端末で変わっていたときは
 /// 画面の上に「まだ送れていません」を残し、戻るときは「保存せずに戻る」の確かめを出す（`unsavedLeaveGuard`）。
 /// 送れる状態なら、戻るときに確かめずに送ってから戻る。
 ///
 /// 並べ替えは行の右の**運ぶ印を押さえて運ぶ**（同じ日の中も、別の日へも・`TripPlanEdit.dropped`）。
-/// 運ぶ印 ≡ は、右上の「並べ替え」を押している間だけ出す（2026-12-11 札 #875・12-02 の決定）。
-/// 行のほかの所を押すと今どおり撮影スポットが開く。読み上げでは持ち手 ≡ を上下にスワイプ（2026-11-12）と「…」。
+/// 運ぶ印 ≡ は、右上の「並べ替え」を押している間だけ出す（12-02 の決定）。
+/// 行のほかの所を押すと今どおり撮影スポットが開く。読み上げでは持ち手 ≡ を上下にスワイプと「…」。
 /// 場所と場所の間には移動の見込みの1行（`TripLegRow`・Apple の地図が返した数だけ）。
 struct TripPlanDetailView: View {
 
@@ -24,21 +24,19 @@ struct TripPlanDetailView: View {
     var sharePeer: TripSharePeer? = nil
     /// 開いたときの「日程 | 会話」（受信箱・プッシュから開いたときは会話）
     var startTab: TripShareText.Tab = .days
-    /// 開いたら今日の日まで送る（2026-11-16 判断・使い勝手の見直し A2: 旅の日にホームの札を押した）。
-    /// 今日の日は見出しを「今日」にして札の縁を真鍮にする（これはどこから開いても）
+    /// 開いたら今日の日まで送る（使い勝手の見直し A2: 旅の日にホームの札を押した）。今日の日は見出しを「今日」にして札の縁を真鍮にする（これはどこから開いても）
     var opensToday = false
-    /// 「おかえりなさい」の札が出たら、旅の日の写真の見直しも開く（帰った次の日の知らせを押した・`TripReminder`・2026-12-30）。
-    /// 札のボタンと同じことを1回だけする
+    /// 「おかえりなさい」の札が出たら、旅の日の写真の見直しも開く（帰った次の日の知らせを押した・`TripReminder`）。札のボタンと同じことを1回だけする
     var opensReview = false
 
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var auth: AuthStore
     @EnvironmentObject private var wishlist: WishlistStore
     @EnvironmentObject private var hidden: ModerationStore
-    /// 電波なしで使える旅（板 72・2026-10-09）
+    /// 電波なしで使える旅（板 72）
     @EnvironmentObject private var offline: OfflineTripStore
     @EnvironmentObject private var connectivity: Connectivity
-    /// 「プランを入れ替えました」の知らせ（札 #667）
+    /// 「プランを入れ替えました」の知らせ
     @ToastSender private var toasts
     @Environment(\.dismiss) private var dismiss
     /// 移動の見込み（アプリを開いている間の控え・`TravelEstimator`）
@@ -47,17 +45,17 @@ struct TripPlanDetailView: View {
     @ObservedObject private var outsideChanges = TripPlanChanges.shared
     /// 送れていない直しの、端末の置き場
     @ObservedObject private var unsent = TripPlanUnsentCenter.shared
-    /// AI で作ったプラン（札 #621）: 並べた理由・押すだけの直し・替える・元に戻す（アプリを開いている間だけ）
+    /// AI で作ったプラン: 並べた理由・押すだけの直し・替える・元に戻す（アプリを開いている間だけ）
     @ObservedObject private var aiNotes = TripAINotes.shared
-    /// 報告して隠した AI の理由（2026-11-26・審査 1.2 と 4.7）
+    /// 報告して隠した AI の理由（審査 1.2 と 4.7）
     @ObservedObject private var aiReports = AIAnswerReports.shared
     @State private var aiReportTarget: AIAnswerReportTarget?
     @StateObject private var aiRunner = TripAIRunner()
     /// AI の組み直しと替えるの前の日程（「元に戻す」で1つずつ戻す。画面を出たら消える）
     @State private var aiHistory: [TripReplan.Step] = []
-    /// 組み直しの手順（画面を閉じたら取り消す。取り消した回は回数に数えない・札 #667 の確かめ役）
+    /// 組み直しの手順（画面を閉じたら取り消す。取り消した回は回数に数えない）
     @State private var replanTask: Task<Void, Never>?
-    /// 組み直しの案（札 #667）。**「この案にする」まで日程は変えない**（`TripReplan.Proposal`）
+    /// 組み直しの案。**「この案にする」まで日程は変えない**（`TripReplan.Proposal`）
     @State private var replan: TripReplan.Proposal?
     /// 案の「今 | 組み直した案」のどちらを見ているか
     @State private var replanShowingAfter = true
@@ -97,13 +95,13 @@ struct TripPlanDetailView: View {
     /// 途中で寄れる所（区間の鍵ごと・`TripVia`）と、開いているシート
     @State private var viaFound: [String: [TripVia.Candidate]] = [:]
     @State private var viaTarget: TripVia.Target?
-    /// 「日付」のシート（2026-11-16 判断・使い勝手の見直し A5）
+    /// 「日付」のシート（使い勝手の見直し A5）
     @State private var editingDates = false
     /// 今日の日まで送ったか（開いたときの1回だけ。あとで日程が変わっても送り直さない）
     @State private var scrolledToToday = false
     /// 電波なしの札の「Pro か」（上と下の2枚で1つ・`OfflineTripCard.slot`）
     @State private var offlinePro: Bool?
-    /// 変えた出発の時刻（この iPhone だけ・札 #677）
+    /// 変えた出発の時刻（この iPhone だけ）
     @ObservedObject private var starts = TripStartStore.shared
     /// 出発の時刻のチップを開いている日
     @State private var openStartDay: Int?
@@ -140,13 +138,13 @@ struct TripPlanDetailView: View {
     @State private var picking: PickTarget?
     /// 撮影スポットの別名（slug → 別名・場所を足すシートの探す欄で使う）。取れなければ空
     @State private var aliases: [String: [String]] = [:]
-    /// 外した場所の控え（この画面を開いている間だけ・日の下に「外しました　戻す」・2026-11-12 モックの場面6）
+    /// 外した場所の控え（この画面を開いている間だけ・日の下に「外しました　戻す」）
     @State private var removedShelf: [TripPlanEdit.Removed] = []
     @State private var removedSeq = 0
     /// 「地図で見る」を押した日（`TripDayMapView`）
     @State private var mapDay: MapTarget?
     /// 消すか確かめている日（予定の入った日だけ・`TripPlanEdit.confirmsRemoving`）。
-    /// 2026-12-28 判断（札 #1108）: 確かめは中央の警告（`deleteConfirmation`・板 TripPlanDays）。前は、保存の失敗の
+    /// 確かめは中央の警告（`deleteConfirmation`・板 TripPlanDays）。前は、保存の失敗の
     /// アラートと重ならないよう画面の中の札で聞いていた。失敗は 2026-11-25 から下の帯（`failureBand`）なので重ならない
     @State private var removingDay: RemoveDayTarget?
     @State private var confirmingDelete = false
@@ -166,7 +164,7 @@ struct TripPlanDetailView: View {
     @State private var rebases = 0
     /// 「保存して戻る／変更を捨てる」の確認
     @State private var confirmLeave = false
-    /// 失敗の帯（2026-11-25 判断・人間工学の案 2・`TripPlanFailure`）。前は5つの窓（`.alert`）で、OK しか無く画面が止まった。
+    /// 失敗の帯（人間工学の案 2・`TripPlanFailure`）。前は5つの窓（`.alert`）で、OK しか無く画面が止まった。
     /// 下の帯に出して、「もう一度」1回で直す（`failureRetry`）。下までスクロールしていても見える所（指の近く）に出す
     @State private var failure: TripPlanFailure?
     /// 帯の「もう一度」で走らせる直し（送り直せる失敗だけ。項目が変わった回は空で「閉じる」）。1回だけ取り出せる（`TripPlanRetry`）
@@ -182,7 +180,7 @@ struct TripPlanDetailView: View {
     @State private var saveAttempt = 0
     /// 名前を引く材料（取れなくても画面は出る——観光スポットは「読み込めませんでした」、撮影地は鍵のままになるだけ）
     @State private var photos: [Photo] = []
-    /// 自分の写真（プランの場所に、その日に撮った1枚を並べる・札 #710 の案3・`TripPlanPhotos`）。取れなければ空のまま
+    /// 自分の写真（プランの場所に、その日に撮った1枚を並べる・`TripPlanPhotos`）。取れなければ空のまま
     @State private var myPhotos: [Photo] = []
     /// 点線の枠から開く投稿（観光スポットを撮影地に入れて開く）
     @State private var stopPost: TripStopPostTarget?
@@ -202,14 +200,14 @@ struct TripPlanDetailView: View {
     /// 自分の写真を読み終えたか（読み終える前に「写真の無い場所」を数えない）
     @State private var gotMine = false
     @State private var loadedIndex: [OfficialSpot] = []
-    /// 名前と座標を引く索引。読み込む前は、AI で作ったときの候補で引く（2026-11-23 判断・作り終えた直後に `sp_…` が見えていた）
+    /// 名前と座標を引く索引。読み込む前は、AI で作ったときの候補で引く（作り終えた直後に `sp_…` が見えていた）
     private var index: [OfficialSpot] {
         get { TripPlanText.nameIndex(loaded: loadedIndex, candidates: aiNotes.note(planId)?.candidates ?? []) }
         nonmutating set { loadedIndex = newValue }
     }
-    /// 描き直しても材料が同じなら作り直さない控え（2026-12-14 軽量化・札 #899・`TripPlanDetailMemo`）
+    /// 描き直しても材料が同じなら作り直さない控え（`TripPlanDetailMemo`）
     @State private var memo = TripPlanDetailMemo()
-    /// `index` を鍵で引く表（2026-12-14 軽量化・札 #899）。索引か AI の候補が変わったときだけ作り直す
+    /// `index` を鍵で引く表。索引か AI の候補が変わったときだけ作り直す
     private var lookup: TripPlanText.SpotLookup { memo.lookup(index) }
     /// 索引を一度でも聞き終えたか（成否を問わない）。聞き終えるまでは、名前を引けない観光スポットの行を骨組みにする
     @State private var indexTried = false
@@ -277,7 +275,7 @@ struct TripPlanDetailView: View {
 
     /// 候補の材料（写真の一覧・索引・自分の写真・別名）を読む。開くたびと、候補のシートの「もう一度」から
     private func loadSources() async {
-        // 2026-11-23 判断: 写真の一覧と索引を同時に聞く（前は写真の一覧を待ってから索引を聞き、その間 `sp_…` が見えていた）
+        // 写真の一覧と索引を同時に聞く
         async let photosCall = try? await environment.gallery.fetchPhotos()
         // プランの観光スポットが前回の索引に無ければ、続けている通信を待つ（名前の無い行を出さない）。入れるのは1回だけ
         let planned = TripPlanEdit.spotIds(in: days)
@@ -287,12 +285,11 @@ struct TripPlanDetailView: View {
         indexTried = true
         let fetchedPhotos = await photosCall
         if let fetchedPhotos { photos = fetchedPhotos; gotPhotos = true }
-        // 撮影地の行は、自分の写真と別名を聞いている間に主スレッドの外で作っておく（2026-12-14 軽量化・札 #899）。
-        // 入れるのは今までどおり読み終えたとき（下の `landPlaces`）
+        // 撮影地の行は、自分の写真と別名を聞いている間に主スレッドの外で作っておく。入れるのは今までどおり読み終えたとき（下の `landPlaces`）
         let placesTicket = memo.startPlaces()
         let placesSource = photos, placesDropped = dropped
         async let builtPlaces = Self.buildPlaces(placesSource, dropped: placesDropped)
-        // 自分の写真（札 #710 の案3）。ログインしている人の分だけ。取れなかった回は前の分を残す
+        // 自分の写真。ログインしている人の分だけ。取れなかった回は前の分を残す
         var mine: [Photo]?
         if auth.userId != nil { mine = try? await environment.photos.myPhotos() }
         // 自分の写真だけ（`PhotoOwnership`・持ち主の分からない行も入れない）
@@ -325,7 +322,7 @@ struct TripPlanDetailView: View {
 
     /// できた撮影地の行を入れる。**後から頼んだ分が先にできていたら、古い分では上書きしない**。
     /// 画面に戻ったとき・ブロックで作り直した分は、上に別の画面を積んでいる間は入れない
-    /// （行が消えると上の画面が閉じる。前は作るのが一瞬だったので、積む前に入っていた）
+    /// （行が消えると上の画面が閉じる）
     private func landPlaces(_ next: [DerivedSpot.Place], ticket: Int, needsFront: Bool) {
         guard memo.isLatestPlaces(ticket), !needsFront || onTop else { return }
         places = next
@@ -337,7 +334,7 @@ struct TripPlanDetailView: View {
         connectivity.isOffline && !(plan != nil && isDirty) ? offline.manifest(planId) : nil
     }
 
-    // **画面は段に分け、段の頭を型の境目（`viewTypeBoundary`）で切る**（札 #1068。写真の詳細と同じ形）。
+    // **画面は段に分け、段の頭を型の境目（`viewTypeBoundary`）で切る**（写真の詳細と同じ形）。
     // 修飾子や部品を足すときは、近い段に入れて `ScreenTypeStackTests` の上限（24）を守る
 
     /// 日程の中身と、見出しのバー、メモと招待の段（いちばん内側）
@@ -363,7 +360,7 @@ struct TripPlanDetailView: View {
                 }
             } else {
                 // 消した直後・別の端末で消されたとき
-                // 2026-11-12（第2章）: 見出しは「見つかりません」（読み込みの失敗ではない）
+                // 見出しは「見つかりません」（読み込みの失敗ではない）
                 ErrorBanner(title: L("プランが見つかりません", "Trip not found"),
                             message: L("このプランは消されたようです。旅行プランの一覧から開き直してください",
                                        "This trip seems to have been deleted. Open it again from your trip list."))
@@ -402,7 +399,7 @@ struct TripPlanDetailView: View {
                     .accessibilityIdentifier("tripPlan.autosaveStatus")
                 }
             }
-            // 並べ替え（2026-12-11 札 #875・12-02 の決定）: 押している間だけ行の右に ≡。日程のタブで、動かせる項目が2つ以上のときだけ
+            // 並べ替え（12-02 の決定）: 押している間だけ行の右に ≡。日程のタブで、動かせる項目が2つ以上のときだけ
             if offlineManifest == nil, plan != nil, tab.wrappedValue == .days, TripPlanEdit.canReorder(days) {
                 ToolbarItem(placement: .topBarTrailing) {
                     TripReorderButton(reordering: $reordering)
@@ -428,7 +425,7 @@ struct TripPlanDetailView: View {
                     days = next
                 } else {
                     // 書いている間に項目が外れた（別の端末・保存の応答で差し替わった）。
-                    // 黙って捨てずに下の帯で知らせる（2026-11-25 判断・窓をやめた。もう一度しても同じなので「閉じる」）
+                    // 黙って捨てずに下の帯で知らせる（窓をやめた。もう一度しても同じなので「閉じる」）
                     fail(.note, L("書いている間に項目が変わったため、メモを入れられませんでした。もう一度書いてください。",
                                   "The item changed while you were writing, so the note wasn't added. Please try again."))
                 }
@@ -467,12 +464,12 @@ struct TripPlanDetailView: View {
         .fullScreenCover(isPresented: $aiShowPro) { PaywallView(origin: .tripAI) }
         // 「おかえりなさい」の札から: 旅の日の写真の見直し（ホームの旅の下書きと同じ画面）
         .tripReview($homecomingReview, spots: index) { _ in plan?.displayTitle }
-        // 点線の枠から開く投稿（札 #710 の案3）。閉じたら自分の写真を読み直して、枠を写真に替える
+        // 点線の枠から開く投稿。閉じたら自分の写真を読み直して、枠を写真に替える
         .sheet(item: $stopPost, onDismiss: {
             TabRouter.shared.postSheetClosed()
             Task {
                 let mine = try? await environment.photos.myPhotos()
-                // 持ち主の確かめは `PhotoOwnership` に集める（他人の写真を行に入れない・2026-11-23）
+                // 持ち主の確かめは `PhotoOwnership` に集める（他人の写真を行に入れない）
                 if let mine { myPhotos = PhotoOwnership.mine(mine, me: auth.userId) }
             }
         }) { target in
@@ -483,7 +480,7 @@ struct TripPlanDetailView: View {
                 })
             }
         }
-        // 失敗の帯（2026-11-25 判断・人間工学の案 2）。日程と会話のどちらのタブでも、いちばん下（指の近く）に出す
+        // 失敗の帯（人間工学の案 2）。日程と会話のどちらのタブでも、いちばん下（指の近く）に出す
         .safeAreaInset(edge: .bottom) { failureBand }
     }
 
@@ -526,7 +523,7 @@ struct TripPlanDetailView: View {
                 guard handsOver else { return }
                 if onTop { scheduleAutosave() } else { unsent.sendWaiting(trips: environment.trips, toasts: toasts) }
             }
-            // 組み直しは取り消す（取り消した回は回数に数えない・札 #667 の確かめ役）
+            // 組み直しは取り消す（取り消した回は回数に数えない）
             replanTask?.cancel()
             replanTask = nil
             front.disappear()
@@ -548,7 +545,7 @@ struct TripPlanDetailView: View {
             if TripAutosave.liftsOnEdit(problem) { problem = nil }
             scheduleAutosave()
         }
-        // 🔴 **裏に回るときは待たずに送る**（確かめ役の指摘・2026-11-10: 2 秒の待ちの間にアプリを閉じると直しが消えた）。
+        // 🔴 **裏に回るときは待たずに送る**（2 秒の待ちの間にアプリを閉じると直しが消えた）。
         // 裏で少しだけ続けさせてもらう（`beginBackgroundTask`）
         // background のときだけ（inactive と background の2回で2本にしない・確かめ役の指摘 F）
         .onChange(of: scenePhase) { _, phase in
@@ -607,23 +604,22 @@ struct TripPlanDetailView: View {
             removeDay(target.index, confirmedOn: target.days)
         }
         // 日程が変わったら日の削除の確かめを閉じる。控えを残すと、日程が元の形に戻ったときに
-        // 押していない確かめがまた開いた（a229438 のレビュー）
+        // 押していない確かめがまた開いた
         .onChange(of: days) { _, now in
             if let target = removingDay, target.days != now { removingDay = nil }
         }
         // 日程が変わったら（日を消す・組み直し・元に戻す・仲間の変更・日付の変更）、出発の時刻を今の日へ運ぶ
-        // （場所の重なりで日を対応させる・札 #677 の確かめ役）。開いたときも、覚えたときの日程から運ぶ（閉じている間の変更・札 #685）
+        // （場所の重なりで日を対応させる）。開いたときも、覚えたときの日程から運ぶ（閉じている間の変更）
         .onChange(of: startSlots) { _, now in starts.sync(planId: planId, to: now) }
 
-        // その日の場所を番号つきで地図に・前の場所からの経路（2026-09-30）。
-        // **開いた時点の日程で出す**（保存していない並び替えも反映する）
+        // その日の場所を番号つきで地図に・前の場所からの経路。**開いた時点の日程で出す**（保存していない並び替えも反映する）
         .sheet(item: $mapDay) { target in
             NavigationStack {
                 TripDayMapView(title: L("\(target.day + 1)日目の地図", "Day \(target.day + 1) map"),
                                stops: target.stops)
             }
         }
-        // 場所を足す（2026-11-12・1.1.85・札 #570）: 探す欄・押せばすぐ入る・入れる日を替えられる。
+        // 場所を足す（1.1.85）: 探す欄・押せばすぐ入る・入れる日を替えられる。
         // 足すたびに親の `days` が変わり、シートの中身も描き直る（入れた行が「入れました」になる）
         .sheet(item: $picking) { target in
             NavigationStack {
@@ -654,7 +650,7 @@ struct TripPlanDetailView: View {
     /// その間に打った編集が黙って消えていた。残した分は「保存」が押せる
     /// （比べる相手が新しいサーバーの姿になる）
     ///
-    /// 🔴 **比べる相手（`loadedFrom`）も、直し始めたときの姿のまま残す**（2026-12-22）。前は届いた姿に替えていたので、
+    /// 🔴 **比べる相手（`loadedFrom`）も、直し始めたときの姿のまま残す**。前は届いた姿に替えていたので、
     /// 送る前の「別の人が先に変えたか」がいつも「変わっていない」になり、その人の変更を知らせずに上書きできた。
     /// 替えるのは自分の保存の返事のときだけ
     private func resetIfNeeded() {
@@ -724,8 +720,7 @@ struct TripPlanDetailView: View {
         })
     }
 
-    /// 送ってから戻る。**少し待っても終わらなければ先に戻り、送りは後ろで続ける**（直しは端末に残してある・2026-12-30。
-    /// 弱い電波では、押しても 20 秒以上、何も起きなかった）
+    /// 送ってから戻る。**少し待っても終わらなければ先に戻り、送りは後ろで続ける**（直しは端末に残してある。弱い電波では、押しても 20 秒以上、何も起きなかった）
     private func sendAndLeave() async {
         defer { leaving = false }
         let sending = Task { await flush(force: true) }
@@ -857,7 +852,7 @@ struct TripPlanDetailView: View {
             if isDirty { scheduleAutosave() }
         } else if case .retry(let counted) = after {
             // 読み直してから送るまでの間に、ほかの仲間が先に書いた（409）。もう一度読み直して重ね直す。
-            // 🔴 **この道でも回数を数える**（2026-11-12 確かめ役の指摘: 数えておらず、読み直しが古い姿を返し続けると
+            // 🔴 **この道でも回数を数える**（読み直しが古い姿を返し続けると
             // 上限なしに送り直した）。手元が共有と知らないプランでも、409 は共有したプランにしか返らないので送り直す
             rebases = counted
             model.clearError()
@@ -890,7 +885,7 @@ struct TripPlanDetailView: View {
                                           reviewing: replan != nil) else { quiet = 0; continue }
             let base = plan
             let fresh = try? await environment.trips.list().first { $0.planId == planId }
-            // 🔴 **読み終わってから映し終わるまで待ちを挟まない**（2026-12-22）。前はここでもう一度読み直してから映していたので、
+            // 🔴 **読み終わってから映し終わるまで待ちを挟まない**。前はここでもう一度読み直してから映していたので、
             // その間に足した場所や直した題が、知らせも無く古い姿で上書きされていた
             switch TripTogether.step(asked: base, now: plan, fresh: fresh,
                                      mayReplace: TripTogether.mayReplace(dirty: isDirty, sending: sending,
@@ -909,10 +904,10 @@ struct TripPlanDetailView: View {
 
     /// 別の端末の変更を読み直す（この画面で変えた分は残らない）
     private func reloadFromServer() async {
-        // 送り直しの数を0に戻す（2026-11-12 確かめ役の見直し2: 戻さないと、上限で止まって読み直したあとの
+        // 送り直しの数を0に戻す（上限で止まって読み直したあとの
         // 最初のぶつかりで重ね直さずにまた止まった）
         rebases = 0
-        // 読めなかったら、手元の直しと「読み直す」の札をそのまま残す（前は古い姿で上書きして、札も消していた）
+        // 読めなかったら、手元の直しと「読み直す」の札をそのまま残す
         guard let fresh = await model.fetchFresh(environment: environment) else {
             toasts.show(Labels.Common.checkConnection, kind: .failure)
             return
@@ -1011,7 +1006,7 @@ struct TripPlanDetailView: View {
         // 候補のシートの季節の一文のために、「行きたい」の撮影スポットも（ふつうは数か所）
         let wanted = wishlist.spotIds
         let index = self.index
-        // 索引をなめるのは、索引・日程の観光スポット・行きたい場所が変わったときだけ（2026-12-14 軽量化・札 #899）
+        // 索引をなめるのは、索引・日程の観光スポット・行きたい場所が変わったときだけ
         return memo.needs(.init(index: index, ids: ids, wanted: wanted)) {
             SpotDetailNeeds.indexOnly(index.filter {
                 ids.contains($0.spotId) || wanted.contains(SavedSpotKey.official($0.slug))
@@ -1028,7 +1023,7 @@ struct TripPlanDetailView: View {
         var key: String { all.map(\.key).joined(separator: ";") }
         /// 座標のある場所が1か所だけのとき、その番号と1行
         let single: (number: Int, hint: String)?
-        /// 日の地図の場所（日の節の「地図で見る」・2026-12-14 軽量化・札 #899: 日の節で作り直さない）
+        /// 日の地図の場所（日の節の「地図で見る」・札 #899: 日の節で作り直さない）
         let mapStopsByDay: [[TripDayMap.Stop]]
 
         func legs(_ di: Int) -> [TripTravel.Leg] { legsByDay.indices.contains(di) ? legsByDay[di] : [] }
@@ -1104,10 +1099,9 @@ struct TripPlanDetailView: View {
                     homecomingSlot(plan)
                 }
 
-                // AI の札は1行に畳んで出す（2026-11-16 判断・A6・`TripAICard.open`）。
-                // 2026-11-20 判断（札 #667）: 「元に戻す」は下の組み直しの列に1つだけ置く（札の中には出さない）。
+                // AI の札は1行に畳んで出す（A6・`TripAICard.open`）。「元に戻す」は下の組み直しの列に1つだけ置く（札の中には出さない）。
                 // 組み直しの帯を出している間・組んでいる間は札の帯を出さない（帯を2本重ねない）
-                // 行き先を選ばずに作った: アプリが決めた行き先を1行（2026-11-23 owner・`TripAIAutoPlace`）
+                // 行き先を選ばずに作った: アプリが決めた行き先を1行（`TripAIAutoPlace`）
                 if let place = aiNotes.note(planId)?.autoPlace {
                     TripAIAutoPlaceLine(place: place)
                 }
@@ -1130,7 +1124,7 @@ struct TripPlanDetailView: View {
                     }
                 }
 
-                // 組み直す（札 #667・案1の模型）。観光スポットが1つでも入っているプランだけ（組み直す物が無いのに出さない）
+                // 組み直す（案1の模型）。観光スポットが1つでも入っているプランだけ（組み直す物が無いのに出さない）
                 if hasReplanSpots || replan != nil || !aiHistory.isEmpty {
                     TripReplanBar(working: replanWorking, proposed: replan?.label, notice: replanNotice,
                                   noticeOpensPro: replanNoticePro, canUndo: !aiHistory.isEmpty && replan == nil,
@@ -1148,7 +1142,7 @@ struct TripPlanDetailView: View {
                 .overlay(alignment: .topLeading) { fixtureSendsLabel }
 
                 // 電波なしで使えるようにする（板 72・日付の下）。比べるのはサーバーの姿のプラン。
-                // 2026-11-16 判断（A6）: ここに出すのは Pro の人の札だけ。Pro でない人の「PRO」の案内は最後の日の下
+                // ここに出すのは Pro の人の札だけ。Pro でない人の「PRO」の案内は最後の日の下
                 offlineSlot(plan, .top)
 
                 if let error = model.errorMessage {
@@ -1162,7 +1156,7 @@ struct TripPlanDetailView: View {
                         .font(JPFont.footnote)
                         .foregroundStyle(WebTheme.text3)
                 }
-                // 組み直した案を見ている間は、日程の所に案を出す（読むだけ。置き換えるまで日程は変えない・札 #667）
+                // 組み直した案を見ている間は、日程の所に案を出す（読むだけ。置き換えるまで日程は変えない）
                 if let proposal = replan {
                     TripReplanPreview(proposal: proposal, showingAfter: $replanShowingAfter,
                                       heading: { di, day in dayHeading(di, day) },
@@ -1192,7 +1186,7 @@ struct TripPlanDetailView: View {
                             .font(JPFont.caption)
                             .foregroundStyle(WebTheme.text3)
                     }
-                    // Pro でない人の「電波なしで使えるようにする PRO」（2026-11-16 判断・A6: 日付と1日目の間から、最後の日の下へ）
+                    // Pro でない人の「電波なしで使えるようにする PRO」（A6: 日付と1日目の間から、最後の日の下へ）
                     offlineSlot(plan, .bottom)
                     deleteCard(plan).viewTypeBoundary()
                 }
@@ -1246,7 +1240,7 @@ struct TripPlanDetailView: View {
 
     // MARK: - 日付
 
-    /// 「日付」の欄（2026-11-16 判断・使い勝手の見直し A5）。**出発と帰着の2つの欄を1つにした。**
+    /// 「日付」の欄（使い勝手の見直し A5）。**出発と帰着の2つの欄を1つにした。**
     /// 押すと作る流れと同じ暦と近くの休みがシートで開く（`TripPlanDatesSheet`）。押す回数は 欄 → 出発 → 帰着 の 3
     /// （休みのチップなら 2）。前は2つの欄で端末の日付の選び方を2回開いていた（約9回）。
     /// 板 TripPlanDays の `.dt`（52 の箱・上に 12 の名前・下に 15 の日付・surface-2・白 8% の縁・角 12）はそのまま。
@@ -1280,7 +1274,7 @@ struct TripPlanDetailView: View {
         .accessibilityIdentifier("tripPlan.dates")
     }
 
-    /// 「仲間を誘う」（2026-11-16 判断・A6: 仲間の段から「日付」の欄と同じ行の右へ）。高さは欄と同じ 52・角 12・
+    /// 「仲間を誘う」（A6: 仲間の段から「日付」の欄と同じ行の右へ）。高さは欄と同じ 52・角 12・
     /// 白 14% の線。幅を取らないよう字は「誘う」（読み上げは「仲間を誘う」・模型 A6）。圏外の間は出さない（送れない）
     private func inviteButton(_ plan: TripPlan) -> some View {
         Button {
@@ -1332,7 +1326,7 @@ struct TripPlanDetailView: View {
         Self.dayHeadingText(di, date: TripPlanText.dayDate(index: di, day: day, start: start, end: end), today: today)
     }
 
-    /// 見出しの字。今日の日は頭に「今日」（2026-11-16 判断・A2: 「今日　2 日目　12月17日」・模型 A2 の眉）
+    /// 見出しの字。今日の日は頭に「今日」（A2: 「今日　2 日目　12月17日」・模型 A2 の眉）
     nonisolated static func dayHeadingText(_ di: Int, date: String?, today: Bool) -> String {
         var head = L("\(di + 1)日目", "Day \(di + 1)")
         if today { head = L("今日\u{2002}", "Today\u{2002}") + head }
@@ -1353,7 +1347,7 @@ struct TripPlanDetailView: View {
         let sun = TripDraft.sun(ymd: ymd, spots: daySpots(day))
         let legs = layout.legs(di)
         let estimatesByLeg = legs.map { estimates(for: $0) }
-        // 着く時刻の目安（札 #677・案A・端末で計算・保存しない）。日付の無いプランは今日の日の入りで
+        // 着く時刻の目安（案A・端末で計算・保存しない）。日付の無いプランは今日の日の入りで
         // 鍵は日付のある日はその日の日付（日を消す・組み直しでずれない・`TripStartStore`）
         let startMinutes = starts.minutes(planId: planId, ymd: ymd, day: di)
         let times = dayTimes(day, resolved: resolved, numbers: numbers, legs: legs, estimates: estimatesByLeg,
@@ -1406,7 +1400,7 @@ struct TripPlanDetailView: View {
                 .accessibilityIdentifier("tripPlan.dayMenu")
             }
 
-            // 今日の日は、日の出の行から追加の行までを札で囲む（`TripTodayFrame`・2026-11-16 判断・A2）
+            // 今日の日は、日の出の行から追加の行までを札で囲む（`TripTodayFrame`・A2）
             VStack(alignment: .leading, spacing: 0) {
             // 日の出・日の入り（端末の計算）・同じ時間帯の重なり・間に合わないとき（計算した数だけ）
             VStack(alignment: .leading, spacing: JPSpace.xxs) {
@@ -1416,7 +1410,7 @@ struct TripPlanDetailView: View {
                 if showsTimes && openStartDay == di {
                     TripStartChips(start: startMinutes) { m in
                         starts.set(m, planId: planId, ymd: ymd, day: di)
-                        // 時刻と一緒に今の日程を覚える（閉じている間に日程が変わっても、開いたときに運べる・札 #685）
+                        // 時刻と一緒に今の日程を覚える（閉じている間に日程が変わっても、開いたときに運べる）
                         starts.sync(planId: planId, to: startSlots)
                         openStartDay = nil
                     }
@@ -1457,7 +1451,7 @@ struct TripPlanDetailView: View {
                 ForEach(Array(day.items.enumerated()), id: \.offset) { ii, item in
                     let number = numbers.indices.contains(ii) ? numbers[ii] : ii + 1
                     // 場所の上に、前の場所からの区間（1 日目の最初の場所の上には無い。2 日目以降の最初は前の日から）。
-                    // 区間の行は**区切り線で挟まない**（縦の線で前後の場所をつなぐ・2026-11-11）
+                    // 区間の行は**区切り線で挟まない**（縦の線で前後の場所をつなぐ）
                     if let leg = legs.first(where: { $0.to.number == number }), ii > 0 || leg.crossesDay {
                         let index = legs.firstIndex(where: { $0.id == leg.id }) ?? 0
                         legRow(leg, estimates: estimatesByLeg.indices.contains(index) ? estimatesByLeg[index] : [],
@@ -1486,8 +1480,7 @@ struct TripPlanDetailView: View {
                         TripTimeMinorRow(time: end, text: L("ごろ 終わり", "done"), spoken: TripTimes.endLine(end),
                                          inColumn: timesInColumn, width: timeWidth, identifier: "trip.time.end")
                     }
-                    // 場所が1か所だけ: 移動の目安が出ない理由を、その場所の下に1行で（2026-11-11）。
-                    // 区切り線は日の最後の1本だけ（1行を線で挟まない・確かめ役の指摘）
+                    // 場所が1か所だけ: 移動の目安が出ない理由を、その場所の下に1行で。区切り線は日の最後の1本だけ（1行を線で挟まない）
                     if let single = layout.single, single.number == number {
                         TripDayNote(text: single.hint, symbol: "arrow.triangle.swap")
                             .padding(.bottom, JPSpace.xs)
@@ -1512,7 +1505,7 @@ struct TripPlanDetailView: View {
         }
     }
 
-    /// その日の着く時刻の目安（札 #677）。滞在は観光スポットの種類から、移動は区間の見込み（`TripTimes.planDay`・「旅のいま」と同じ）
+    /// その日の着く時刻の目安。滞在は観光スポットの種類から、移動は区間の見込み（`TripTimes.planDay`・「旅のいま」と同じ）
     private func dayTimes(_ day: TripDay, resolved: [TripDraft.Place], numbers: [Int], legs: [TripTravel.Leg],
                           estimates: [[TripTravel.Estimate]], ymd: String?, sun: TripDraft.Sun?,
                           startMinutes: Int) -> TripTimes.Day {
@@ -1633,7 +1626,7 @@ struct TripPlanDetailView: View {
         if dropTarget == spot {
             #if DEBUG
             if TripPlanFixture.isOn {
-                // 見本のときだけ、線が出ているかを UI テストが数える（札 #521・(b) のあとに線が残るか）
+                // 見本のときだけ、線が出ているかを UI テストが数える（(b) のあとに線が残るか）
                 Rectangle().fill(WebTheme.accent).frame(height: 2)
                     .accessibilityElement()
                     .accessibilityIdentifier("tripPlan.dropLine")
@@ -1689,19 +1682,19 @@ struct TripPlanDetailView: View {
                          season: String?, chips: [TripDraft.TimeChip], time: TripTimes.Row? = nil) -> some View {
         let lookup = self.lookup
         let pending = TripPlanText.isPending(item, lookup: lookup, loading: !indexTried)
-        // 2026-11-23 判断（確かめ役の指摘）: 骨組みの間は名前を「読み込み中」にし、「…」と ≡ と「替える」は出さない
+        // 骨組みの間は名前を「読み込み中」にし、「…」と ≡ と「替える」は出さない
         // （前は骨組みの横の「…」の読み上げと ≡ に「観光スポット（読み込めませんでした）」が出ていた）
         let name = TripPlanText.displayName(for: item, lookup: lookup, places: places, loading: !indexTried)
-        // 右の印は「…」と ≡ の2つ（2026-11-12 判断・1.1.85・札 #570・資料「みんなで埋める旅行プラン」の場面7）。
-        // 2026-12-11（札 #875・12-02 の決定）: ≡ は右上の「並べ替え」を押している間だけ（`TripPlanEdit.showsHandles`）
+        // 右の印は「…」と ≡ の2つ（1.1.85・資料「みんなで埋める旅行プラン」の場面7）。
+        // ≡ は右上の「並べ替え」を押している間だけ（`TripPlanEdit.showsHandles`）
         // - 2026-11-11 は「…」1つにして、並べ替えは行を押さえて運ぶ形だった。**どこを掴めば動くかが見えなかった**ので、
-        //   行の右端に ≡ の持ち手を出す（owner「ドラッグアンドドロップで入れ替えたり…簡単に操作できるように」）
+        //   行の右端に ≡ の持ち手を出す
         // - 運ぶのは ≡ だけ。行のほかの所を押すと今どおり撮影スポットが開く（押した所と運ぶ所が混ざらない）
         // - 外すは今どおり「…」の中（誤って押しやすい × を行に置かない）
         // - 読み上げの人は ≡ を上下にスワイプで上へ・下へ、操作で「N日目へ」「外す」（`TripPlanEdit.accessibilityMoves`）
         // 右の印は今どおり「…」と ≡ の2つ。AI で作ったプランの「替える」は名前の下（番号の丸の右・36）に置く
-        // （2026-11-15 確かめ役の指摘「右に3つが混み合う」。押す回数は替える1回のまま）
-        // 自分の写真で埋まる（札 #710 の案3）: その日に撮った自分の1枚。今日までの日のまだの観光スポットは点線の「＋」
+        // （押す回数は替える1回のまま）
+        // 自分の写真で埋まる: その日に撮った自分の1枚。今日までの日のまだの観光スポットは点線の「＋」
         let ymd = days.indices.contains(di) ? TripPlanText.dayDate(index: di, day: days[di], start: start, end: end) : nil
         let mine = TripPlanPhotos.mine(for: item, on: ymd, mine: myPhotos)
         let invites = TripPlanPhotos.invites(item, on: ymd, today: TripPlanText.ymd(pickedIn: .current, Date()),
@@ -1734,7 +1727,7 @@ struct TripPlanDetailView: View {
         } isTargeted: { setDropTarget($0, DropSpot(day: di, item: ii)) }
     }
 
-    /// 帰着済みのプランの頭の「おかえりなさい」の札（`TripHomecoming`・最高の案「新しい案」1・2026-12-21）。
+    /// 帰着済みのプランの頭の「おかえりなさい」の札（`TripHomecoming`・最高の案「新しい案」1）。
     /// 写真の無い観光スポットがあるときだけ。端末の旅の日の写真が読めれば見直しの画面、読めなければ1か所目の投稿の画面
     @ViewBuilder
     private func homecomingSlot(_ plan: TripPlan) -> some View {
@@ -1803,13 +1796,13 @@ struct TripPlanDetailView: View {
                                    loose: tripDraftShelf.looseShotIds(for: auth.userId), home: deviceTrips.home)
     }
 
-    /// 点線の枠: その観光スポットを撮影地に入れて投稿の画面を開く（札 #710 の案3）。押す回数 枠 → 写真 → 投稿 = 3
+    /// 点線の枠: その観光スポットを撮影地に入れて投稿の画面を開く。押す回数 枠 → 写真 → 投稿 = 3
     private func invitePost(_ item: TripItem) {
         guard let spot = lookup.spot(for: item) else { return }
         stopPost = TripStopPostTarget(spot: UploadSpotTarget(spot))
     }
 
-    /// 持ち手 ≡（行の右端・当たり 44pt・2026-11-12 札 #570）。押さえて運ぶ（同じ日の中も、別の日へも）。
+    /// 持ち手 ≡（行の右端・当たり 44pt）。押さえて運ぶ（同じ日の中も、別の日へも）。
     /// 読み上げでは**上下のスワイプで上へ・下へ**（調整できる要素）、操作で「N日目へ移す」「外す」
     private func dragHandle(_ di: Int, _ ii: Int, _ item: TripItem, name: String) -> some View {
         let moves = TripPlanEdit.accessibilityMoves(days, day: di, item: ii)
@@ -1866,14 +1859,14 @@ struct TripPlanDetailView: View {
             // `removing` も押した時点の日程で探し直す（外した位置 `at` は控えに残す）
             guard let next = TripPlanEdit.removing(days, day: di, item: ii, original: item) else { return notMoved(name) }
             days = next
-            // 外しても日の下に「外しました　戻す」を残す（この画面を開いている間・2026-11-12 モックの場面6）
+            // 外しても日の下に「外しました　戻す」を残す（この画面を開いている間）
             removedSeq += 1
             removedShelf.append(TripPlanEdit.Removed(id: removedSeq, day: di, index: at, item: item))
             announce(L("「\(name)」を外しました。日の下の「戻す」で戻せます", "Removed \(name). Use Restore below the day to undo."))
         }
     }
 
-    /// 外した場所の行（日の下・点線の枠・打ち消した名前と「戻す」）。押す回数は 1（以前は戻す道が無く、足し直していた）
+    /// 外した場所の行（日の下・点線の枠・打ち消した名前と「戻す」）。押す回数は 1
     private func removedRow(_ removed: TripPlanEdit.Removed) -> some View {
         let lookup = self.lookup
         let name = TripPlanText.displayName(for: removed.item, lookup: lookup, places: places, loading: !indexTried)
@@ -1946,7 +1939,7 @@ struct TripPlanDetailView: View {
             }
     }
 
-    /// 項目の操作（2026-09-30）: 上へ・下へ・別の日へ・ひとこと。**規則は `TripPlanEdit`**
+    /// 項目の操作: 上へ・下へ・別の日へ・ひとこと。**規則は `TripPlanEdit`**
     /// （範囲外やいっぱいの日へは移さない）。上へ・下へは押せないとき無効（灰色）で残し、
     /// 「別の日へ移す」は移せる日が無いとき（1日だけ・ほかの日が全部いっぱい）出さない。
     /// 押せるかどうかも `TripPlanEdit` の答えから導く（判定を二重に持たない）
@@ -1966,7 +1959,7 @@ struct TripPlanDetailView: View {
                 perform(.down, di, ii, item, name: name)
             } label: { Label(L("下へ", "Move down"), systemImage: "arrow.down") }
             .disabled(!canDown)
-            // 移せる日が1つだけなら、日を選ぶ段を挟まず「2日目へ移す」と直接出す（押す回数 3 → 2・2026-11-12）
+            // 移せる日が1つだけなら、日を選ぶ段を挟まず「2日目へ移す」と直接出す（押す回数 3 → 2）
             if let only = TripPlanEdit.directMoveTarget(days, from: di) {
                 Button {
                     perform(.toDay(only), di, ii, item, name: name)
@@ -1987,8 +1980,7 @@ struct TripPlanDetailView: View {
                 Label(item.note == nil ? L("メモを書く", "Add a note") : L("メモを直す", "Edit note"),
                       systemImage: "text.bubble")
             }
-            // 外す（2026-11-11: 行の × をここへ畳んだ）。押した時点の日程で同じ項目を探し直す。
-            // 外しても日の下に「戻す」が残る（2026-11-12）
+            // 外す（行の × をここへ畳んだ）。押した時点の日程で同じ項目を探し直す。外しても日の下に「戻す」が残る
             Button(role: .destructive) {
                 perform(.remove, di, ii, item, name: name)
             } label: {
@@ -2040,7 +2032,7 @@ struct TripPlanDetailView: View {
     }
 
     private func swapAI(_ target: TripAISwapTarget, to spot: OfficialSpot) {
-        // 選んでいる間に仲間が並びを変えていたら、今の日程で同じ場所を探し直す（位置だけで替えると別の場所を消す・2026-12-25）
+        // 選んでいる間に仲間が並びを変えていたら、今の日程で同じ場所を探し直す（位置だけで替えると別の場所を消す）
         guard let next = TripPlanEdit.replacing(days, day: target.day, item: target.item, original: target.original,
                                                 with: TripDraft.place(spot: spot).item) else {
             return notMoved(target.spot.name)
@@ -2074,7 +2066,6 @@ struct TripPlanDetailView: View {
 
     /// 「雨なら」「もっとゆっくり」・打った条件で組み直し、案を出す（**日程はまだ変えない**）。
     ///
-    /// 2026-11-20 判断（owner 承認の案1・札 #667）:
     /// - 打った条件は AI を呼ぶ前に `AskGuard` で断る（作りやセキュリティの質問。回数も使わない）
     /// - AI に渡すのは、このプランの観光スポット（公開の台帳）・日付・条件だけ。撮影地、ひとこと、仲間のことは渡さない
     /// - 回数は旅行プランの AI と同じ枠。端末の AI は案を出す直前に1回取る（`TripAIRunner.revise(countAfter:)`）
@@ -2103,7 +2094,7 @@ struct TripPlanDetailView: View {
                                            offline: connectivity.isOffline, service: environment.tripAI,
                                            title: plan.title, countAfter: true)
         if Task.isCancelled { return }
-        // 「AI に送らなかった」の札から同意して送ったら、札の帯の理由を替える（`TripReplan.noteMode`・Mac run 1729）
+        // 「AI に送らなかった」の札から同意して送ったら、札の帯の理由を替える（`TripReplan.noteMode`）
         if var now = aiNotes.note(planId), TripReplan.noteMode(after: result, current: now.mode) != now.mode {
             now.mode = TripReplan.noteMode(after: result, current: now.mode)
             aiNotes.set(planId, now)
@@ -2152,7 +2143,7 @@ struct TripPlanDetailView: View {
         announce(L("今の日程のままにしました", "Kept your current plan"))
     }
 
-    /// 「雨なら」「もっとゆっくり」（2026-11-24 判断・`TripQuickReplan`）。AI を使わずに**押したらすぐ**組み直す。
+    /// 「雨なら」「もっとゆっくり」（`TripQuickReplan`）。AI を使わずに**押したらすぐ**組み直す。
     /// 外した所は日の下の「外しました　戻す」へ、知らせの帯と組み直しの列の「元に戻す」で戻せる。変わらなければ帯で理由を言う
     private func quickReplan(_ tweak: TripAITweak) {
         guard replanWorking == nil, replan == nil else { return }
@@ -2204,7 +2195,7 @@ struct TripPlanDetailView: View {
 
     /// 押したときに項目が見つからなかった（メニューを開いている間に日程が差し替わった）。
     /// **黙って何もしないと、押しても効かなかったように見える**——下の帯で知らせ、読み上げでも伝える
-    /// （2026-11-25 判断・窓をやめた。もう一度しても同じなので「閉じる」）
+    /// （窓をやめた。もう一度しても同じなので「閉じる」）
     private func notMoved(_ name: String) {
         fail(.move, L("「\(name)」は項目が変わったため動かせませんでした。もう一度お試しください。",
                       "\(name) couldn't be moved because the item changed. Please try again."))
@@ -2337,7 +2328,7 @@ struct TripPlanDetailView: View {
                           time: time?.arrive, showsTime: time != nil, timeCaution: time.flatMap(TripTimes.cautionLine),
                           thumb: thumb)
             // 共有したプランで、ほかの仲間が足した場所（「あおが足しました」）。名前は太く明るく、続きは細く暗く
-            // ——空白で区切らない（2026-11-23 判断）
+            // ——空白で区切らない
             if let by {
                 HStack(spacing: JPSpace.xs) {
                     (Text(by.lead).foregroundStyle(WebTheme.text3)
@@ -2359,7 +2350,7 @@ struct TripPlanDetailView: View {
         }
     }
 
-    /// 時刻の列のぶんの左の余白（大きな字の設定では列を作らないので 0・札 #677）
+    /// 時刻の列のぶんの左の余白（大きな字の設定では列を作らないので 0）
     private var timeLeading: CGFloat {
         typeSize.isAccessibilitySize ? 0 : timeWidth + TripTimeStyle.columnGap
     }
@@ -2388,13 +2379,13 @@ struct TripPlanDetailView: View {
                 title = TripPlanText.renamed(raw, from: title ?? plan.title)
             }
 
-            // 「日付」の欄と、その右に「誘う」（2026-11-16 判断・A5・A6）。誘うは圏外の間は出さない（送れない）
+            // 「日付」の欄と、その右に「誘う」（A5・A6）。誘うは圏外の間は出さない（送れない）
             HStack(spacing: JPSpace.xs) {
                 dateField().viewTypeBoundary()
                 if !isOffline { inviteButton(plan).viewTypeBoundary() }
             }
 
-            // 「カレンダーに入れる」（2026-12-13・案3）。日付の決まった日があり、場所の名前が読めてから出す
+            // 「カレンダーに入れる」（案3）。日付の決まった日があり、場所の名前が読めてから出す
             // （読み込み中の仮の名前で入れない）
             if indexTried {
                 let entries = TripPlanCalendar.entries(title: TripPlan.displayTitle(title ?? plan.title), days: days, start: start, end: end) {
@@ -2403,7 +2394,7 @@ struct TripPlanDetailView: View {
                 if !entries.isEmpty { TripPlanCalendarButton(planId: planId, entries: entries) }
             }
 
-            // 仲間（共有する・人数と顔・「日程 | 会話」・2026-11-12）。圏外の間は出さない（送れない）。
+            // 仲間（共有する・人数と顔・「日程 | 会話」）。圏外の間は出さない（送れない）。
             // 誘うは上の行へ移したので、出すものが無いプラン（共有していない・DM の相手もいない）は段ごと置かない
             shareSection(plan)
         }
@@ -2447,7 +2438,7 @@ struct TripPlanDetailView: View {
         .onAppear { chatUnread = false }
     }
 
-    /// お金のメモの画面（2026-12-13・案4・札 #896）。題・仲間の段・切り替えは日程と同じ所に置き、下にメモ
+    /// お金のメモの画面（案4）。題・仲間の段・切り替えは日程と同じ所に置き、下にメモ
     private func moneyScreen(_ plan: TripPlan) -> some View {
         VStack(alignment: .leading, spacing: JPSpace.s) {
             Text(plan.displayTitle)
@@ -2461,7 +2452,7 @@ struct TripPlanDetailView: View {
         .padding(.top, JPSpace.xs)
     }
 
-    /// みんなの一冊の画面（2026-12-14・頁23の案4）。題・仲間の段・切り替えは日程と同じ所に置き、下に一冊
+    /// みんなの一冊の画面（頁23の案4）。題・仲間の段・切り替えは日程と同じ所に置き、下に一冊
     private func bookScreen(_ plan: TripPlan) -> some View {
         VStack(alignment: .leading, spacing: JPSpace.s) {
             Text(plan.displayTitle)
@@ -2531,7 +2522,7 @@ struct TripPlanDetailView: View {
 
     /// 「場所を足す」（v2 の板 TripPlanDays の `.add`: 真鍮の ＋ と字・48）
     /// - `compact`: 場所の入った日は小さく（「＋ 追加」・真鍮の字・当たり 44pt）。**空の日だけ**真鍮の大きな行で目立たせる
-    ///   （2026-11-11 owner「UI もブラッシュアップして」: 日ごとに大きな行が並んで縦に長かった。押す回数は変わらない）
+    ///   （押す回数は変わらない）
     private func addRow(_ di: Int, full: Bool, compact: Bool = false) -> some View {
         Button {
             picking = PickTarget(day: di)
@@ -2540,12 +2531,12 @@ struct TripPlanDetailView: View {
                 Image(systemName: "plus")
                     .font(.footnote.weight(.semibold))
                     .accessibilityHidden(true)
-                // 2026-11-12（札 #570）: シートで観光スポットも探せるので「場所を足す」（モックの場面5の言葉）
+                // シートで観光スポットも探せるので「場所を足す」（モックの場面5の言葉）
                 Text(compact ? L("追加", "Add") : L("場所を足す", "Add places"))
                     .font(compact ? JPFont.footnote.weight(.semibold) : JPFont.bodyEmphasis)
                 Spacer(minLength: 0)
             }
-            // 小さくても真鍮の字（板 `.add`・owner の好み「デザインの箇所は白より真鍮」・確かめ役の指摘）
+            // 小さくても真鍮の字（板 `.add`・owner の好み「デザインの箇所は白より真鍮」）
             .foregroundStyle(WebTheme.accent)
             .frame(minHeight: compact ? WebTheme.minTapTarget : JPHeight.field)
             .contentShape(Rectangle())
@@ -2584,7 +2575,7 @@ struct TripPlanDetailView: View {
 
     // MARK: - 削除
 
-    /// 削除（抜ける）を送る。断られたら下の帯の「もう一度」で送り直す（2026-11-25 判断・窓をやめた）
+    /// 削除（抜ける）を送る。断られたら下の帯の「もう一度」で送り直す（窓をやめた）
     private func removePlan() {
         guard !removingPlan else { return }
         removingPlan = true
@@ -2602,7 +2593,7 @@ struct TripPlanDetailView: View {
     /// **消す前に一度聞く。** 日程ごと消えるうえ、戻す手が無い（Web と同じ）。
     ///
     /// v2 の板 TripPlanDays: 一番下に `WebTheme.danger` の字の行を1つだけ（札で囲まない）。
-    /// 確かめは中央の警告（板 TripPlanDays。2026-12-28 判断、札 #1108 で画面の中の札から替えた）
+    /// 確かめは中央の警告（板 TripPlanDays、札 #1108 で画面の中の札から替えた）
     private func deleteCard(_ plan: TripPlan) -> some View {
         let title = plan.displayTitle
         // 共有したプランの仲間（作った人でない）は「抜ける」。作った人の削除は仲間全員から消える（サーバーが分ける）
@@ -2641,7 +2632,7 @@ struct TripPlanDetailView: View {
 private struct TripPlanFixtureSendsLabel: View {
     @ObservedObject private var counter = TripPlanFixtureCounter.shared
 
-    /// 2026-11-14 判断（前回の点検の残り）: **画面には出さず、見えない要素の値にだけ出す**（CLAUDE.md「値を出す仕組みは
+    /// **画面には出さず、見えない要素の値にだけ出す**（CLAUDE.md「値を出す仕組みは
     /// UI テストのときだけ見えない要素に」）。前は日程の上に「送った回数 0 / lift=0 target=0 …」が字で見え、
     /// 画面写真を板と比べるときに見た目が違った。UI テストは値（`accessibilityValue`）だけを読む
     var body: some View {
@@ -2651,7 +2642,7 @@ private struct TripPlanFixtureSendsLabel: View {
             Self.probe(id: "tripPlan.fixtureDrag", value: counter.dragLine)
             // 運ぶ操作の出来事の並び（UI テストが値で読む）
             Self.probe(id: "tripPlan.fixtureDragTrail", value: counter.trailLine)
-            // 速さの数（描き直しの回数・時刻の計算・主の糸の止まり・札 #677）
+            // 速さの数（描き直しの回数・時刻の計算・主の糸の止まり）
             Self.probe(id: "tripPlan.fixturePerf", value: counter.perfLine)
         }
         .allowsHitTesting(false)
@@ -2670,7 +2661,7 @@ private struct TripPlanFixtureSendsLabel: View {
 }
 #endif
 
-/// 裏で少しだけ続けさせてもらう窓（`beginBackgroundTask`）。**時間切れでも終える**（確かめ役の指摘・2026-11-10）
+/// 裏で少しだけ続けさせてもらう窓（`beginBackgroundTask`）。**時間切れでも終える**
 @MainActor
 private final class TripBackgroundWindow {
     private var id = UIBackgroundTaskIdentifier.invalid
@@ -2690,7 +2681,7 @@ private final class TripBackgroundWindow {
 }
 
 
-/// 今日の日の札（2026-11-16 判断・使い勝手の見直し A2・模型 A2）: 地は札の面 #0E0E0F、縁は真鍮 55%、角 16、
+/// 今日の日の札（使い勝手の見直し A2・模型 A2）: 地は札の面 #0E0E0F、縁は真鍮 55%、角 16、
 /// 内側 14（下は 6）。**板 TripPlanDays は日を札で囲まない**（区切り線の行）。今日の日だけ囲むのは、旅の日に開いたとき
 /// 「今日はここ」が見て分かるため（真鍮は黒い地の上。色だけで伝えず、見出しの「今日」の字でも伝える）
 struct TripTodayFrame: ViewModifier {
@@ -2717,7 +2708,7 @@ struct TripTodayFrame: ViewModifier {
     }
 }
 
-/// 「替える」の対象（札 #621）
+/// 「替える」の対象
 struct TripAISwapTarget: Identifiable {
     let day: Int
     let item: Int
@@ -2727,11 +2718,11 @@ struct TripAISwapTarget: Identifiable {
     var id: String { "\(day)-\(item)-\(spot.spotId)" }
 }
 
-/// 名前をまだ引けていない観光スポットの行の骨組み（2026-11-23 判断・索引を読み込む間に `sp_…` を見せない）。
+/// 名前をまだ引けていない観光スポットの行の骨組み（索引を読み込む間に `sp_…` を見せない）。
 /// 番号の丸は本物と同じ（日程の番号は先に分かる）、名前と季節の一文は灰の棒（`AskLoadingSkeleton` の流れの骨組みと同じ surface-4）
 struct TripStopSkeleton: View {
     let number: Int
-    /// 行の写真の欄の寸法（44pt・角10）。行の写真（`TripStopThumbView`）と同じ値を使う（2026-11-23 判断・統合で写しを1つにした）
+    /// 行の写真の欄の寸法（44pt・角10）。行の写真（`TripStopThumbView`）と同じ値を使う（統合で写しを1つにした）
     nonisolated static let photoSide: CGFloat = TripStopThumbView.side
     nonisolated static let photoCorner: CGFloat = JPRadius.s
 
@@ -2739,7 +2730,7 @@ struct TripStopSkeleton: View {
         HStack(alignment: .top, spacing: JPSpace.s) {
             TripStopNumber(number: number)
                 .padding(.top, 2)
-            // 写真の欄と同じ枠（44pt・角10）。行に写真の欄が入っても、読み込み終わりで名前が横にずれない（2026-11-23 判断）
+            // 写真の欄と同じ枠（44pt・角10）。行に写真の欄が入っても、読み込み終わりで名前が横にずれない
             RoundedRectangle(cornerRadius: Self.photoCorner)
                 .fill(WebTheme.surface4)
                 .frame(width: Self.photoSide, height: Self.photoSide)
@@ -2764,7 +2755,7 @@ struct TripStopSkeleton: View {
     }
 }
 
-/// 日程の右上の「並べ替え」と「完了」（2026-12-11 札 #875・12-02 の決定）。押している間だけ行の右に ≡ を出す
+/// 日程の右上の「並べ替え」と「完了」（12-02 の決定）。押している間だけ行の右に ≡ を出す
 private struct TripReorderButton: View {
     @Binding var reordering: Bool
 
@@ -2778,8 +2769,7 @@ private struct TripReorderButton: View {
     }
 }
 
-/// 日程の画面の控え（2026-12-14 軽量化・札 #899）。材料が前と同じなら、前に作ったものを返す。
-/// 画面の状態ではないので、書き換えても描き直しは起きない（`HomeTopCardMemo` と同じ形）。
+/// 日程の画面の控え。材料が前と同じなら、前に作ったものを返す。画面の状態ではないので、書き換えても描き直しは起きない（`HomeTopCardMemo` と同じ形）。
 ///
 /// 移動の見込みは区間と手段ごとに何度も届き、そのたびに日程の画面ごと描き直す。そのたびに索引（約3,900行）を
 /// 何度もなめていたので、索引から作るものをここに控える。配列は同じ中身を指していればすぐ「同じ」と分かるので、

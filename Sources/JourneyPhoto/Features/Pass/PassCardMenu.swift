@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// カードの「…」（通報・この人をブロック・帳から外す）。**審査 1.2**（2026-10-16 の読み直し）: 届いたカードは
+/// カードの「…」（通報・この人をブロック・帳から外す）。**審査 1.2**: 届いたカードは
 /// 他人が載せたものなので、ほかの写真と同じく通報・ブロックできる口を置く。束の画面（表・裏とも見える上の段）と
 /// 帳の綴じの1枚が使う。確認・シートは呼ぶ側が持つ
 struct PassCardMenu: View {
@@ -12,7 +12,7 @@ struct PassCardMenu: View {
     let reportNote: () -> Void
     /// ひとことを隠す／出す（この端末だけ）
     let toggleNote: () -> Void
-    /// 区間の字（発・着）を伏せる／出す（伏せたら自動の形に戻る・2026-10-16）
+    /// 区間の字（発・着）を伏せる／出す（伏せたら自動の形に戻る）
     let toggleLabels: () -> Void
     let block: () -> Void
     let remove: () -> Void
@@ -83,8 +83,7 @@ enum PassCardModeration {
     static func block(_ content: PassCardContent, hidden: ModerationStore, environment: AppEnvironment,
                       toasts: ToastCenter) async -> Bool {
         guard let owner = content.card.ownerId else { return false }
-        // 押した人。🔴 **次の人の帳からカードを外さない**（2026-10-17）。
-        // 成功で true を返すと、束の画面が `removed` に入れてそのカードを消す。
+        // 押した人。🔴 **次の人の帳からカードを外さない**。成功で true を返すと、束の画面が `removed` に入れてそのカードを消す。
         // 人が替わったあとも true だと、次の人のカードが消える
         let sender = hidden.owner
         do {
@@ -103,7 +102,7 @@ enum PassCardModeration {
 
 /// カードのブロックの決まり（決まりだけ・`@MainActor` の外）。
 ///
-/// 2026-10-18 判断: `PassCardModeration` は `@MainActor` の型で、その静的メンバをテストから呼ぶと
+/// `PassCardModeration` は `@MainActor` の型で、その静的メンバをテストから呼ぶと
 /// 静的な検査（`Tools/check-swift-refs.js` の 5 番）が NG にする。決まりだけをここへ出す
 enum PassCardBlockRule {
     /// ブロックの結果を、押した人の画面に書くか

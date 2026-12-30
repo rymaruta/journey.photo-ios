@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// 「たどった場所」の線をなぞる絵（2026-12-22・案「旅の線を、指でなぞる」）。`TripBookRouteCard` に重ねる部品。
+/// 「たどった場所」の線をなぞる絵（案「旅の線を、指でなぞる」）。`TripBookRouteCard` に重ねる部品。
 /// 決まりは `TripRouteTrace`、段取りは `TripTraceModel`、指は `TripDayFlipPanHost`
 
 // MARK: - 写真の窓
@@ -20,7 +20,7 @@ struct TripTraceWindow: View {
     }
 }
 
-/// 窓の絵と、その下の字（2026-12-28 owner「写真に字を重ねない」「写真は切らずに全体」）。絵は黒い地に全体を収める。止まっている間は大きい版（`DownsampledRemoteImage`）、なぞっている間は先に読んだ小さい版だけを替える
+/// 窓の絵と、その下の字。絵は黒い地に全体を収める。止まっている間は大きい版（`DownsampledRemoteImage`）、なぞっている間は先に読んだ小さい版だけを替える
 struct TripTracePicture: View {
     @ObservedObject var model: TripTraceModel
     let frame: TripRouteTrace.Frame

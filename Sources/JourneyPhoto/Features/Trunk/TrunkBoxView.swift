@@ -1,13 +1,12 @@
 import SwiftUI
 
-/// 旅のトランク（モック Trunk.dc.html をそのまま写す・2026-10-17）。360×300 の枠に描き、
-/// 置く大きさに縮める（`TrunkFigure`）。
+/// 旅のトランク（モック Trunk.dc.html をそのまま写す）。360×300 の枠に描き、置く大きさに縮める（`TrunkFigure`）。
 ///
 /// 重ね方はモックの z の順: 持ち手 → 胴（地・目・しみ・型ごとの古び・絵・ラベル）→ 縁の革・縫い目・桟 →
 /// ベルト → 帯・尾錠 → 鋲 → 角・留め金 → 錠前・名札 → 擦り傷・艶 → 縁の陰 → 手荷物タグ。
 /// 色はすべて `TrunkLooks.look(model, stage:)`（投稿の数で連続的に古びる・`TrunkAging.stage`）。
 ///
-/// **中身が同じなら描き直さない（2026-12-11・トランクを軽くする）。** 置く画面は `.equatable()` を付ける（`==` は下）
+/// **中身が同じなら描き直さない（トランクを軽くする）。** 置く画面は `.equatable()` を付ける（`==` は下）
 struct TrunkBoxView: View {
     let model: TrunkModel
     /// 公開している投稿の数（古び方）
@@ -19,9 +18,9 @@ struct TrunkBoxView: View {
     /// 胴だけ（3D の箱の表に貼る絵・持ち手とタグを描かない）
     var bodyOnly = false
     /// 胴だけの絵にも、吊るす物（ラベルの手荷物タグ・部品のタグ・チャーム・鍵）を胴の上の縁から下げて描く
-    /// （立体の正面・#305。前は回すと吊るす物が消えていた）。上の面の紐は `TrunkFaces.topCords`
+    /// （立体の正面）。上の面の紐は `TrunkFaces.topCords`
     var hangsOnFront = false
-    /// 付けている部品（2026-10-17 次の版・モック PartsOnTrunk・Equip）
+    /// 付けている部品（モック PartsOnTrunk・Equip）
     var parts: TrunkEquipped = .none
     /// 画面の上だけで動かしている置き場（自分の手で貼る画面）
     var overrides: [String: TrunkPos] = [:]
@@ -35,7 +34,7 @@ struct TrunkBoxView: View {
     /// 手荷物タグを作るラベル（新しい順）。**絵に描くラベルを減らす画面（型を選ぶ）でも、タグはトランクの全部の
     /// ラベルから作る**（画面ごとにタグの枚数・中身を割らない・`TrunkLooks.tagSource`）。nil なら `stuck`
     var tagsFrom: [TrunkLabel]?
-    /// 手荷物タグの枠ごとの選び（本人が決めたラベル・外した枠。無ければ全部おまかせ・2026-11-08）
+    /// 手荷物タグの枠ごとの選び（本人が決めたラベル・外した枠。無ければ全部おまかせ）
     var tagPicks: [TrunkTagPick] = []
 
     private var stage: Double { TrunkAging.stage(posts: posts) }
@@ -46,7 +45,7 @@ struct TrunkBoxView: View {
     private static let H = TrunkLooks.bodyHeight
 
     var body: some View {
-        // 測る起動のときだけ、body を評価した回数を数える（`TrunkPerfMeter`・2026-11-11・測るだけ）
+        // 測る起動のときだけ、body を評価した回数を数える（`TrunkPerfMeter`・測るだけ）
         let _ = TrunkPerfMeter.shared.hit("BoxBody")
         let look = look
         let fittings = fittings
@@ -132,7 +131,7 @@ struct TrunkBoxView: View {
     @ViewBuilder
     private func surfaceLayers(_ look: TrunkLook) -> some View {
         TrunkSkin(look: look, w: Self.W, h: Self.H)
-        // 縁の擦れ（板 Trunk の `edgeWear`・回したときの面とそろえる・2026-10-18）。古びていなければ何も描かない
+        // 縁の擦れ（板 Trunk の `edgeWear`・回したときの面とそろえる）。古びていなければ何も描かない
         TrunkEdgeWear(look: look, w: Self.W, h: Self.H, corner: 16, front: true)
         if let art = look.art {
             TrunkArtCanvas(strokes: TrunkArtwork.strokes(art), viewBox: (Self.W, Self.H), fit: false)
@@ -198,7 +197,7 @@ struct TrunkBoxView: View {
     }
 
     /// 貼ったラベル（置き場つきはその場所に・置き場なしは新しい 11 枚をおまかせに・古いものほど褪せる）。
-    /// 正面の胴だけ（背面のラベルは `TrunkFaceView` の背面に描く・2026-12-11）
+    /// 正面の胴だけ（背面のラベルは `TrunkFaceView` の背面に描く）
     private var labels: some View {
         TrunkLabelsLayer(placed: TrunkPlacement.layout(stuck, stage: stage, overrides: overrides),
                          hidden: hidden, wrinkles: wrinkles, pop: pop, popScale: popScale)
@@ -339,7 +338,7 @@ struct TrunkBoxView: View {
         return ZStack(alignment: .topLeading) {
             ForEach(TrunkCorner.allCases, id: \.self) { pos in
                 if let part = fittings.cornerLook {
-                    // 付けた角金具は部品1点の絵と同じ L の字・透かし・鋲で（#305）
+                    // 付けた角金具は部品1点の絵と同じ L の字・透かし・鋲で
                     TrunkMountedCorner(corner: part, pos: pos, size: cs)
                         .offset(x: pos.isLeading ? -1 : Self.W - cs + 1, y: pos.isTop ? -1 : Self.H - cs + 1)
                 } else {
@@ -378,7 +377,7 @@ struct TrunkBoxView: View {
     @ViewBuilder
     private func lock(_ look: TrunkLook, _ fittings: TrunkFittings) -> some View {
         if let part = fittings.lock, let mount = fittings.lockMount(look) {
-            // 付けた錠前は部品1点の絵と同じ形で（南京錠・ダイヤル・双子・紋・#305）
+            // 付けた錠前は部品1点の絵と同じ形で（南京錠・ダイヤル・双子・紋）
             TrunkPartView(part: part, size: mount.side)
                 .offset(x: mount.x, y: mount.y)
         } else {
@@ -512,8 +511,7 @@ struct TrunkBoxView: View {
     }
 }
 
-/// 胴の地・目・しみ・型ごとの古び（正面の胴と、回したときの面が同じ描き方を使う・2026-10-18）。
-/// CSS の背景と同じく、置く面の大きさ（`w`×`h`）に対して描く
+/// 胴の地・目・しみ・型ごとの古び（正面の胴と、回したときの面が同じ描き方を使う）。CSS の背景と同じく、置く面の大きさ（`w`×`h`）に対して描く
 struct TrunkSkin: View {
     let look: TrunkLook
     let w: Double
@@ -709,7 +707,7 @@ struct TrunkEdgeWear: View {
     }
 }
 
-/// 革のベルト・組紐・麻の縄（縦に通す帯）。正面と、回り込んだ上・底・背面が同じ描き方を使う（2026-10-18）
+/// 革のベルト・組紐・麻の縄（縦に通す帯）。正面と、回り込んだ上・底・背面が同じ描き方を使う
 struct TrunkBandStrips: View {
     let look: TrunkLook
     /// 帯の長さ（面の高さ）
@@ -1070,7 +1068,7 @@ struct TrunkFigureFit: View {
 }
 
 /// 胴の仕上げ（1 枚の絵にしてから、縁の陰と床へ落ちる大きな影）。
-/// 測定専用の差し替え（`-JPPreviewTrunkDiag nodg|noshadow`・Debug のみ・2026-11-11）のときだけ外す。ふだんは必ず両方
+/// 測定専用の差し替え（`-JPPreviewTrunkDiag nodg|noshadow`・Debug のみ）のときだけ外す。ふだんは必ず両方
 struct TrunkBodyFinish: ViewModifier {
     func body(content: Content) -> some View {
         // 測定専用: 起動の差し替え（`-JPPreviewTrunkDiag`）と、塗る時間の内訳を測る間だけの外し（`TrunkRasterProbe.skip`）
@@ -1095,7 +1093,7 @@ struct TrunkBodyFinish: ViewModifier {
     }
 }
 
-/// トランクの絵を、**親の画面が描き直されただけでは描き直さない**（2026-12-11・トランクを軽くする）。
+/// トランクの絵を、**親の画面が描き直されただけでは描き直さない**（トランクを軽くする）。
 ///
 /// 胴は影と `drawingGroup` を何十も重ねた重い絵で、body を評価し直すたびに組み直して塗り直す。親から渡す並び
 /// （`stuck`・`overrides` など）は親が毎回作り直す新しい値なので、SwiftUI の比べ方では中身が同じでも「違う」になり

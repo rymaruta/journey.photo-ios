@@ -1,14 +1,13 @@
 import SwiftUI
 
-/// 県の札（行った県マップ・札 #503）。地図・一覧で県を押すと開く。
+/// 県の札（行った県マップ）。地図・一覧で県を押すと開く。
 ///
-/// 2026-11-29 判断（札 #763）・案1（承認済みの頁: https://claude.ai/artifact/PUaGFFjg5bxSC8XU5XqMAr の「県を押した」）:
-/// - 頭に「行った 2 回」「写真 5 枚」。そのすぐ下に「− 1 回」と「＋ 1 回」（2026-12-23 判断・札 #1055 の行13。
-///   前はスタンプの下で、開いただけでは見えにくかった。いちばん使う「＋ 1 回」を真鍮の主ボタンにする）
+/// 2026-11-29 判断・案1（承認済みの頁: https://claude.ai/artifact/PUaGFFjg5bxSC8XU5XqMAr の「県を押した」）:
+/// - 頭に「行った 2 回」「写真 5 枚」。そのすぐ下に「− 1 回」と「＋ 1 回」（札 #1055 の行13）
 /// - その下に**その県のスタンプ**（「スタンプ 3 / 68」・押した所と「つぎのひとつ」）。
 ///   スタンプ帳への入口はここ（マイページの「スタンプ帳」の荷札はなくした）。スタンプの節を押すと県のページ（`StampBookPageView`）
 /// - **「−」は 1 回減らし、0 回で記録を外す。写真の県は 1 回より減らせない**（写真で塗っているため）。
-///   「＋」は上限（99）で止まる。同じ日でも確かめずに足す（2026-11-10 owner「押した数だけ足す」）
+///   「＋」は上限（99）で止まる。同じ日でも確かめずに足す
 /// - 最近の日付を 3 つ。日付はあとから直せる
 /// - 近くの県を 3 つ（押し間違えた隣へそのまま移れる）
 /// - 押せるものは、画面の上で 44pt 以上。下の高さ（`.medium`）のシートは浮いた形で中身を縮めて描く
@@ -76,13 +75,13 @@ struct VisitedPrefectureCard: View {
 
     /// UI テストの物差しの一辺（組んだ大きさ）
     static let probeSide: CGFloat = 100
-    /// 札の中の行の当たり（縮んでも 44pt を割らない: 46 × 0.9636 = 44.3）。下の高さのシートの共通の値（札 #768）
+    /// 札の中の行の当たり（縮んでも 44pt を割らない: 46 × 0.9636 = 44.3）。下の高さのシートの共通の値
     nonisolated static let tapTarget = JPSheetTap.target
 
     // MARK: - 見出し
 
     private var header: some View {
-        // 閉じるは左上のシートの「閉じる」（2026-11-13 owner 承認・#187。前は右の真鍮の字だけ）
+        // 閉じるは左上のシートの「閉じる」
         HStack(alignment: .top, spacing: JPSpace.s) {
             SheetCloseButton(onContent: true, action: onClose)
                 .accessibilityIdentifier("visitedMap.card.close")
@@ -228,7 +227,7 @@ struct VisitedPrefectureCard: View {
                             ForEach(here.prefix(remaining > 0 ? 5 : 6)) { stamp in
                                 StampView(stamp: stamp).padding(JPSpace.xxs)
                             }
-                            // 空きの枠の言葉は県のページと同じ「つぎのひとつ」（前は札だけ「まだ」・2026-11-30 札 #767 の2）
+                            // 空きの枠の言葉は県のページと同じ「つぎのひとつ」
                             if remaining > 0 { StampEmptySlot(text: StampBookText.nextSlot) }
                         }
                     }
@@ -283,8 +282,7 @@ struct VisitedPrefectureCard: View {
         }
     }
 
-    /// 日付の行。**行全体が押せる**（46pt・札 #763 確かめ役）。押すと、その下に暦を開く。
-    /// 前は系統の小さな日付のボタン（`.compact`）で、押せる所が字の大きさしかなかった
+    /// 日付の行。**行全体が押せる**（46pt）。押すと、その下に暦を開く。前は系統の小さな日付のボタン（`.compact`）で、押せる所が字の大きさしかなかった
     private func dateRow(index: Int, day: String) -> some View {
         let editing = editingDay == index
         let binding = Binding<Date>(
@@ -319,7 +317,7 @@ struct VisitedPrefectureCard: View {
                     .labelsHidden()
                     .tint(WebTheme.accent)
                     .accessibilityIdentifier("visitedMap.card.date.picker")
-                    // 日付の行は札の下の方。暦の半分以上が札の下に隠れて開くので送る（2026-12-22 判断）
+                    // 日付の行は札の下の方。暦の半分以上が札の下に隠れて開くので送る
                     .jpRevealsWhenShown()
             }
         }

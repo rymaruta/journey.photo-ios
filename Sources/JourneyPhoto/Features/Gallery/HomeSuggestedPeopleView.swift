@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// **ホームの「フォロー中」が空のときの「おすすめの人」**（資料「SNS をもっと SNS に」④・板 Main の「フォロー中が空」・
-/// 1.1.83・2026-11-12）。並べる人は `SuggestedPeople.pick` が決める。
+/// 1.1.83）。並べる人は `SuggestedPeople.pick` が決める。
 ///
 /// 並び（資料の模型どおり）: 明朝 20 の見出し「まず、写真の好きな人を」→ 13 の一文 → 真鍮の眉「おすすめの人」→
 /// 人ごとに「顔 44・名前 15・"41 枚 · 最近 [撮影地]" 12 ＋右にフォロー」と、その下に写真3枚（高さ 96・すき間 4）。
@@ -10,7 +10,7 @@ import SwiftUI
 /// 色: フォローは白の塗りに墨（`FollowPill`・板 Main）。眉ラベルは真鍮（黒地の上の合図）。
 /// 押したらすぐフォローする（確かめは出さない・押し直しで外せる＝CLAUDE.md「聞くのは最小に」）。
 ///
-/// 2026-11-12 判断: 資料の「はじめての投稿」の印は枝 sns-loop のもので、1.1.82 から戻した（5596d647）ので付けない。
+/// 資料の「はじめての投稿」の印は枝 sns-loop のもので、1.1.82 から戻したので付けない。
 struct HomeSuggestedPeopleView: View {
     let people: [SuggestedPeople.Person]
     /// 「フォロー中の写真を見る」。この場でフォローした人を渡す（呼ぶ側がフォロー中の一覧を読み直す）
@@ -75,7 +75,7 @@ struct HomeSuggestedPeopleView: View {
                                 .font(JPFont.bodyEmphasis)
                                 .foregroundStyle(WebTheme.text)
                                 .lineLimit(1)
-                            // 数と撮影地は中黒で区切らず、字の太さ・色と 8pt の間で分ける（2026-11-12 の決まり）
+                            // 数と撮影地は中黒で区切らず、字の太さ・色と 8pt の間で分ける
                             HStack(spacing: 8) {
                                 Text(SuggestedPeople.countLine(person))
                                     .font(JPFont.caption.weight(.semibold))

@@ -6,7 +6,7 @@ import UIKit
 /// ストーリー作成の札の動きの記録（UI テストのときだけ有効・`-JPPreviewStoryProbe YES`・Debug のみ）。
 ///
 /// 札 #499「場所などを入力した後、自由に場所（位置）を動かせない」を、推定でなく数で調べるための仕組み
-/// （2026-11-08・CLAUDE.md「推定で直さない」）。`StoryCanvas` の動かす操作（札・写真）の始まり・終わり・打ち切り・
+/// （CLAUDE.md「推定で直さない」）。`StoryCanvas` の動かす操作（札・写真）の始まり・終わり・打ち切り・
 /// 押した、を数えて時刻と一緒に覚え、作る画面が各札の位置・打っている最中か・動かしている最中か、を足して
 /// 見えない要素 `story.probe` の値に出す。UI テストは `StoryPlaceMoveTests` で読む。
 ///
@@ -19,15 +19,15 @@ final class StoryComposeProbe {
     static var isEnabled: Bool { PreviewSession.storyProbe }
 
     private let startedAt = Date()
-    /// キーボードの出入りの見張り（札 #522・下の `watchKeyboard`）
+    /// キーボードの出入りの見張り（下の `watchKeyboard`）
     private var keyboardObservers: [NSObjectProtocol] = []
 
     private init() {
         watchKeyboard()
     }
 
-    /// **キーボードの出入りを出来事に足す**（札 #522・2026-11-14・UI テストのときだけ）。
-    /// 「完了」を押してもキーボードが 6 秒で消えない回が Mac で出た（run 42886441355・1.1.82 の run 1091）。
+    /// **キーボードの出入りを出来事に足す**（UI テストのときだけ）。
+    /// 「完了」を押してもキーボードが 6 秒で消えない回が Mac で出た（1.1.82 の run 1091）。
     /// 押した指が届いたか（`touch.*`）・打ち終えたか（`typing.finish`）・欄のピントが外れたか（`typing.focus`）と、
     /// キーボードが閉じ始めた・閉じ終えた時刻（`kb.*`）を同じ時計で並べ、どこで止まったかを数で見る
     private func watchKeyboard() {
@@ -82,7 +82,7 @@ struct StoryComposeProbeView: View {
                     .accessibilityValue(StoryComposeProbe.shared.summary(snapshot: snapshot))
                     .accessibilityIdentifier(StoryComposeProbe.identifier)
             }
-            // 指の届き先（窓・部品）も記録に足す（`StoryTouchProbe`・2026-11-12）
+            // 指の届き先（窓・部品）も記録に足す（`StoryTouchProbe`）
             StoryTouchProbe()
         }
         .frame(width: 1, height: 1)

@@ -31,7 +31,7 @@ struct InviteView: View {
     /// 読み込みの失敗が**押し直せば直りうる**ものか（圏外・5xx）。
     /// 失効した招待（4xx）に「もう一度」を出しても何も変わらない
     @State private var canRetry = false
-    /// 未ログインの「新規登録」「ログイン」から開くログイン画面（札 #630）
+    /// 未ログインの「新規登録」「ログイン」から開くログイン画面
     @State private var signInAsk: SignInRequest?
     @State private var signInOpen: SignInRequest?
     /// 参加しているアルバムの「写真を足す」から開く投稿の画面
@@ -58,7 +58,7 @@ struct InviteView: View {
                 // v2 Components 06: 失敗は共通の並び（何が起きたか → どうなっているか → もう一度）。
                 // 「もう一度」は押し直せば直りうるときだけ（失効した招待には出さない）
                 VStack(spacing: JPSpace.xs) {
-                    // 2026-11-12（第2章）: 押し直せば直りうる回は「読み込めませんでした」、そうでなければ「使えません」
+                    // 押し直せば直りうる回は「読み込めませんでした」、そうでなければ「使えません」
                     ErrorBanner(title: canRetry ? L("招待を読み込めませんでした", "Couldn't load the invite")
                                                 : L("この招待リンクは使えません", "This invite link isn't valid"),
                                 message: message ?? (canRetry ? ErrorBanner.defaultMessage
@@ -99,11 +99,11 @@ struct InviteView: View {
     private func content(_ preview: AlbumService.InvitePreview) -> some View {
         // 通報した写真・ブロックした人の写真は落とす（招待の中身はサーバーが絞らない）。
         // 持ち主はサーバー（`GET /invites/{token}`）が写真ごとに `userId` で返す
-        // （2026-10-07・既知 H-1。それより前のサーバーは返さず、ブロックの分は落とせなかった）
+        // （既知 H-1。それより前のサーバーは返さず、ブロックの分は落とせなかった）
         let photos = dropped.visible(preview.photos)
         return ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                // 参加しているアルバムを開いたときは「招待されています」と言わない（2026-12-27・札 #1099）
+                // 参加しているアルバムを開いたときは「招待されています」と言わない
                 AlbumPhotosContent(standing: alreadyJoined ? .joined : .invited, title: preview.album.title,
                                    members: preview.album.members, photos: photos, photoCount: photos.count)
 
@@ -118,7 +118,7 @@ struct InviteView: View {
             }
             .padding(.bottom, JPSpace.screenEnd)
         }
-        // 「このアルバムに参加する」は下に固定、断られた理由は写真の格子の下。写真が多いと画面の外に出るので送る（2026-12-22 判断）
+        // 「このアルバムに参加する」は下に固定、断られた理由は写真の格子の下。写真が多いと画面の外に出るので送る
         .jpScrolls(to: Self.errorRow, whenShown: message)
         .safeAreaInset(edge: .bottom) { joinBar(preview, isEmpty: photos.isEmpty) }
         .sheet(isPresented: $showUpload) { uploadScreen(preview.album) }
@@ -129,12 +129,11 @@ struct InviteView: View {
 
     /// 未ログインの参加の帯の一行（ログイン画面の上にも出す）
     nonisolated static var signInReason: String { L("参加するにはログインしてください", "Sign in to join") }
-    /// 「新規登録」から開くときの一言（登録の欄の上に出す・札 #630）
+    /// 「新規登録」から開くときの一言（登録の欄の上に出す）
     nonisolated static var signUpReason: String { L("登録すると、このアルバムに参加できます", "Sign up to join this album") }
 
     /// 下に固定の参加の帯（`jpBottomBar`）。主ボタンは写真のある画面なので白
-    /// （`JPPillStyle.main(onPhoto: true)`）。未ログインは一行と登録の口、
-    /// 参加済みは「写真を足す」（2026-12-27。前は投稿画面へ行くよう文で案内するだけだった）
+    /// （`JPPillStyle.main(onPhoto: true)`）。未ログインは一行と登録の口、参加済みは「写真を足す」
     @ViewBuilder
     private func joinBar(_ preview: AlbumService.InvitePreview, isEmpty: Bool) -> some View {
         VStack(spacing: 10) {
@@ -142,8 +141,7 @@ struct InviteView: View {
                 Text(Self.signInReason)
                     .font(JPFont.body)
                     .foregroundStyle(WebTheme.text2)
-                // 2026-11-15（札 #630）: 一行だけで先へ進む口が無かった。招待された人の多くはまだ登録していないので、
-                // 新規登録を主（写真のある画面なので白）、ログインを線のボタンで並べる
+                // 一行だけで先へ進む口が無かった。招待された人の多くはまだ登録していないので、新規登録を主（写真のある画面なので白）、ログインを線のボタンで並べる
                 SignInAskButtons(reason: Self.signInReason, signUpReason: Self.signUpReason, onPhoto: true, identifier: "invite") { signInOpen = $0 }
             } else if alreadyJoined {
                 AlbumAddButton(empty: isEmpty, identifier: "invite.add") { showUpload = true }

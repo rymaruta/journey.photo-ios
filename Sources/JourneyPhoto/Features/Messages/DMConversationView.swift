@@ -12,11 +12,11 @@ import UIKit
 /// - ブロック中（した側）は「ブロックを解除」、された側・消えた会話は「この会話は表示できません」
 /// - 圏外: 上に帯。送信は押せない。送れなかった1通は破線の縁＋「もう一度送る」。会話から戻っても、アプリを終了して開き直しても残る（`DMOutbox`）
 /// - 開いている間は `?since=` で読み直す（`DMRules.pollInterval`・前面にいる間だけ）
-/// - **まだ会話が無い相手**（プロフィールの「メッセージ」・受信箱の「新しいメッセージ」から・2026-11-10 判断）は、
+/// - **まだ会話が無い相手**（プロフィールの「メッセージ」・受信箱の「新しいメッセージ」から）は、
 ///   `GET` の 404 `notFound` を「これから始まる」と読み、空の会話の画面から1通目を送れる（サーバーは送れば会話を作る）。
 ///   欄の上には送る前に決まり（3通まで・リンク不可）を出す（`DMText.firstMessageNote`）
 ///
-/// **2026-11-11 作り直し（札 #541・owner 承認の案C「黒塗りに真鍮の縁」）**:
+/// **2026-11-11 作り直し（owner 承認の案C「黒塗りに真鍮の縁」）**:
 /// - 自分の吹き出しは accent-soft の塗り＋真鍮 1pt の縁＋白の字（`DMBubbleColors`）。続けて送った吹き出しは付け根の側の角を
 ///   6 に詰めて1かたまりに（`DMText.joinsPrevious`）。最大幅は会話の幅の 78%（固定の 304 をやめた）
 /// - 本文の URL は押せるリンク（真鍮の下線・`DMLinks`・このサイトの頁は `ConversationLinks`、ほかは Safari）。承認前は今までどおりサーバーが URL を断る
@@ -30,11 +30,11 @@ struct DMConversationView: View {
     /// 会話を始める相手（プロフィール・新しいメッセージから）。**これがあるときだけ** 404 を空の会話として開く——
     /// 受信箱から開いた会話の 404 は今までどおり「表示できません」（消した・ブロックの関係）
     var startingWith: DMPeerSeed? = nil
-    /// リクエストの一覧で「承認」を押して開いた（2026-11-16 判断・使い勝手の見直し A8）。開いたら帯を出さず、
+    /// リクエストの一覧で「承認」を押して開いた（使い勝手の見直し A8）。開いたら帯を出さず、
     /// 読み終えたら書く欄にキーボードを出して「承認しました」を知らせる（`DMAcceptArrival`）
     var openedAfterAccept = false
-    /// 写真の頁の「メッセージ」から持ってきた写真（2026-12-11・札 #875 の 2）。欄の上に札を出し、1通目に付けて送る
-    /// （承認前の会話では、相手自身の写真だけ付けられる・`DMPhotoDraftRules.canAttach`・札 #883）
+    /// 写真の頁の「メッセージ」から持ってきた写真（札 #875 の 2）。欄の上に札を出し、1通目に付けて送る
+    /// （承認前の会話では、相手自身の写真だけ付けられる・`DMPhotoDraftRules.canAttach`）
     var quoting: DMPhotoDraft? = nil
 
     @EnvironmentObject private var environment: AppEnvironment
@@ -43,7 +43,7 @@ struct DMConversationView: View {
     @EnvironmentObject private var connectivity: Connectivity
     @EnvironmentObject private var store: DMInboxStore
     @EnvironmentObject private var wishlist: WishlistStore
-    /// 読んだ会話の通知を通知センターから消す（2026-11-10 札 #505・`PushCenter.removeDelivered`）
+    /// 読んだ会話の通知を通知センターから消す（`PushCenter.removeDelivered`）
     @EnvironmentObject private var push: PushCenter
     @ToastSender private var toasts
     /// 前面で届いたこの会話の通知（帯を出さずに読み直す・`NotificationRouter.noteDMArrival`）
@@ -63,14 +63,13 @@ struct DMConversationView: View {
     @State private var phase: Phase = .loading
     @State private var meta: DMConversation?
     @State private var log = DMThreadLog()
-    /// 欄の文。**開いたときは、この会話の打ちかけの文から始める**（戻っても消さない・`TypingDrafts`・2026-11-30）。
+    /// 欄の文。**開いたときは、この会話の打ちかけの文から始める**（戻っても消さない・`TypingDrafts`）。
     /// 箱をこの画面は見張らない。見張るのは欄の部品（`DMComposer`）だけで、1字打つたびに吹き出しの一覧ごと
-    /// 描き直さない（2026-12-13・軽量化・札 #899）。文が変わったときの始末は `edited(old:new:)`
+    /// 描き直さない（軽量化）。文が変わったときの始末は `edited(old:new:)`
     @State private var draft = TextDraft()
     /// 欄の上の断りの文（URL・上限など）。次に打ち始めたら消す
     @State private var fieldError: String?
-    /// 断られて欄に戻した本文。**戻したこと自体は「打ち始めた」に数えない**（2026-11-10 run 937 の数:
-    /// 送った 1・断られた 1・断りの文が消えた 1——欄に戻した変化で、出したばかりの断りの文を消していた）
+    /// 断られて欄に戻した本文。**戻したこと自体は「打ち始めた」に数えない**（断られた 1・断りの文が消えた 1——欄に戻した変化で、出したばかりの断りの文を消していた）
     @State private var restoredDraft: String?
     /// 送るために欄を空にした（打ちかけの文は送り始めに `keep` が箱へ移す。その変化では触らない・`TypingDrafts.fieldChanged`）
     @State private var clearedToSend = false
@@ -115,10 +114,9 @@ struct DMConversationView: View {
     @State private var newSent = 0
     /// UI テストのときだけ（`-JPPreviewDM`）: 送った・断られた・断りの文が消えた回数を見えない要素に出す（`dm.probe`）
     @State private var probe = (sends: 0, refusals: 0, errorCleared: 0)
-    /// 同じく UI テストのときだけ（2026-11-16・86m5b の事実取り）: 読み直しの回数、取り消した通、読み直しで戻ってきた取り消した通の数、
-    /// 取り消しの結果、いまの通の数
+    /// 同じく UI テストのときだけ（86m5b の事実取り）: 読み直しの回数、取り消した通、読み直しで戻ってきた取り消した通の数、取り消しの結果、いまの通の数
     @State private var unsendProbe = (polls: 0, unsent: [String](), readded: 0, outcome: "-")
-    /// この会話から旅行プランを作る（2026-11-12・資料 2a の段①と段②・`DMTripViews.swift`）
+    /// この会話から旅行プランを作る（資料 2a の段①と段②・`DMTripViews.swift`）
     @StateObject private var trip = DMTripModel()
     @StateObject private var tripPlans = TripPlansModel()
     @State private var showTrip = false
@@ -132,11 +130,11 @@ struct DMConversationView: View {
     @State private var createdTripId: String?
     /// 旅行プランの札を押して、プランを探している最中（二度押しで重ねない）
     @State private var openingPlan = false
-    /// 1対1に人を足す（2026-11-20・札 #582・案の推奨 C）: 選ぶ画面 → 相手と選んだ人でグループを作る → その会話を積む
+    /// 1対1に人を足す（案の推奨 C）: 選ぶ画面 → 相手と選んだ人でグループを作る → その会話を積む
     @State private var showAddPeople = false
     @State private var pickedGroup: GroupReady?
     @State private var openedGroup: PageBox<DMRoutePage>?
-    /// 欄の左の「＋」のトレイ（2026-12-11・札 #875・`DMAttachModel`）。旅行プランは上の `tripPlans`（同じ一覧の口）を使う
+    /// 欄の左の「＋」のトレイ（`DMAttachModel`）。旅行プランは上の `tripPlans`（同じ一覧の口）を使う
     @StateObject private var attach = DMAttachModel()
     @Environment(\.tabMovesReachable) private var tabMovesReachable
     /// 「＋」の空の画面の一手（観光スポットを探す・`DMAttachExits`）
@@ -163,7 +161,7 @@ struct DMConversationView: View {
     private var username: String? {
         isDeletedPeer ? nil : (meta?.username ?? seed?.username ?? startingWith?.username)
     }
-    /// 作ったプランを「[名前] と共有する」相手（2026-11-12・札 #553）。**承認済みの会話だけ**——承認前の
+    /// 作ったプランを「[名前] と共有する」相手。**承認済みの会話だけ**——承認前の
     /// リクエスト（受け取った側も送った側も）では出さない（サーバーも承認済みの会話の相手にしか共有させない）
     private var tripSharePeer: TripSharePeer? {
         // 旅行プランの入口（`tripOffered`）と同じく、受け取った承認前のリクエストでは出さない。加えて、自分が送って
@@ -183,8 +181,7 @@ struct DMConversationView: View {
         DMAcceptArrival.showsRequestBand(state: meta?.state ?? seed?.state, acceptedHere: acceptedHere,
                                          openedAfterAccept: openedAfterAccept)
     }
-    /// 旅行プランの入口（帯・長押しの「旅行プランに入れる」・索引の読み込み）を出すか。
-    /// **承認前のリクエストには出さない**（2026-11-12 確かめ役の指摘・まだ話していない相手の写真や文を集めない）
+    /// 旅行プランの入口（帯・長押しの「旅行プランに入れる」・索引の読み込み）を出すか。**承認前のリクエストには出さない**（まだ話していない相手の写真や文を集めない）
     private var tripOffered: Bool { !isIncomingRequest }
     /// 承認前の残り（自分が始めて、相手がまだ話していない間だけ）。まだ会話が無い間は手元で数える
     private var remaining: Int? {
@@ -199,12 +196,12 @@ struct DMConversationView: View {
     }
     private var iBlockedPeer: Bool { peerId.map { hidden.blockedUserIds.contains($0) } ?? false }
     /// 「人を足す」を出すか。**グループの口があるサーバーで、承認済みの会話だけ**（承認前のリクエスト・退会した相手・
-    /// まだ会話が無い相手には出さない・2026-11-20 判断）
+    /// まだ会話が無い相手には出さない）
     private var canAddPeople: Bool {
         mayAddPeople && peerId.map { store.mutual.status(of: $0) == .yes } == true
     }
 
-    /// 相互フォローを読む前の条件（読むかどうかもこれで決める）。2026-11-20 owner 判断: 相手と相互フォローでなければ
+    /// 相互フォローを読む前の条件（読むかどうかもこれで決める）。相手と相互フォローでなければ
     /// 「人を足す」を出さない（分からない間も出さない）
     private var mayAddPeople: Bool {
         store.groupsAvailable && peerId != nil && !isNew && !isDeletedPeer && !iBlockedPeer
@@ -234,7 +231,7 @@ struct DMConversationView: View {
                     }
                 }
                 // 読めなかった間も入力欄を押せない形で残す（読み込み中と同じ。やり直すたびに欄が出たり消えたりしない・
-                // グループの会話と同じ・2026-12-12 判断）
+                // グループの会話と同じ）
                 .frame(maxHeight: .infinity)
                 composer.disabled(true)
             case .unavailable:
@@ -256,7 +253,7 @@ struct DMConversationView: View {
         .modifier(ConversationLinks(peerId: peerId, notice: $actionError))
         .modifier(DMAttachExits(findingSpots: $findingSpots))
         .viewTypeBoundary()   // 型の境目（修飾子を足した分、型の入れ子を深くしない・`viewTypeBoundary`）
-        // 承認した直後の知らせ（上に出す。下は書く欄とキーボード・2026-11-16 判断 A8・模型 MBEk の A8）
+        // 承認した直後の知らせ（上に出す。下は書く欄とキーボード・模型 MBEk の A8）
         .overlay(alignment: .top) {
             if let acceptedNotice {
                 DMActionToast(text: DMText.acceptedNotice)
@@ -346,7 +343,7 @@ struct DMConversationView: View {
         }
         .task(id: conversationId) {
             await load()
-            // 一覧の「承認」から開いた: 読めたら欄にキーボードと知らせ（一度だけ・2026-11-16 判断 A8）
+            // 一覧の「承認」から開いた: 読めたら欄にキーボードと知らせ（一度だけ）
             if DMAcceptArrival.focusesOnOpen(openedAfterAccept: openedAfterAccept, done: acceptArrivalDone,
                                              loaded: phase == .loaded) {
                 acceptArrivalDone = true
@@ -361,7 +358,7 @@ struct DMConversationView: View {
         }
         // 開いている間だけ読み直す（前面・電波あり）
         .task(id: DMOpenRules.pollTaskKey(conversationId: conversationId, foreground: scenePhase == .active)) { await poll() }
-        // 引用札の期限が来たら描き直す（`since` の読み直しでは古い通の札は届き直さない・2026-11-10 再確認の指摘）
+        // 引用札の期限が来たら描き直す（`since` の読み直しでは古い通の札は届き直さない）
         .task(id: DMStoryCardState.nextExpiry(log.messages, after: cardClock)) {
             guard let at = DMStoryCardState.nextExpiry(log.messages, after: cardClock) else { return }
             try? await Task.sleep(for: .seconds(max(0, at.timeIntervalSinceNow) + 1))
@@ -400,7 +397,7 @@ struct DMConversationView: View {
 
     // MARK: - 見出し
 
-    /// 顔 32（未見のストーリーは真鍮の輪・押すとストーリー）・名前 17・@ユーザー名 12（2026-11-11 案C）。
+    /// 顔 32（未見のストーリーは真鍮の輪・押すとストーリー）・名前 17・@ユーザー名 12。
     /// 名前を押すと相手のプロフィール（退会した人は行かない）。顔と名前は別のボタン（ボタンの中にボタンを入れない）
     private var header: some View {
         HStack(spacing: 6) {
@@ -445,7 +442,7 @@ struct DMConversationView: View {
     private var moreMenu: some View {
         Menu {
             if canAddPeople {
-                // 1対1に人を足すとグループになる（この会話はそのまま残る・2026-11-20 判断）
+                // 1対1に人を足すとグループになる（この会話はそのまま残る）
                 Button { showAddPeople = true } label: { Label(L("人を足す", "Add people"), systemImage: "person.badge.plus") }
                     .accessibilityIdentifier("dm.addPeople")
             }
@@ -480,7 +477,7 @@ struct DMConversationView: View {
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: JPSpace.xs) {
                 Button { Task { await accept() } } label: {
-                    // 写真の無い画面の主ボタン＝真鍮の塗りに墨（7.11:1・2026-11-11 案C。今までは白）
+                    // 写真の無い画面の主ボタン＝真鍮の塗りに墨（7.11:1。今までは白）
                     Text(L("承認", "Accept"))
                         .font(JPFont.footnote.weight(.semibold))
                         .foregroundStyle(WebTheme.accentText)
@@ -536,7 +533,7 @@ struct DMConversationView: View {
                         }
                         if message.isStoryReply { unsendMenu(storyCard(for: message), for: message) }
                         if message.hasPhoto { photoCard(for: message) }
-                        // 送った旅行プランの札（2026-12-25 札 #877）。札なし（古いサーバー・中身が分からない）は文字の1通のまま
+                        // 送った旅行プランの札。札なし（古いサーバー・中身が分からない）は文字の1通のまま
                         if message.showsTripPlanCard { tripPlanCard(for: message) }
                         // 撮影スポットの頁のリンクは札にする（1.1.83・資料⑤・`DMSpotShare`）。吹き出しには残りの文だけ
                         let parts = DMSpotShare.parts(of: message)
@@ -572,7 +569,7 @@ struct DMConversationView: View {
                     }
                     Color.clear.frame(height: 1).id(Self.bottomId)
                 }
-                // 並び（`LazyVStack`）ごと型の境目で切る（札 #1068・`viewTypeBoundary`）。行は切らない（行の数を先に数えられるままにする）
+                // 並び（`LazyVStack`）ごと型の境目で切る（`viewTypeBoundary`）。行は切らない（行の数を先に数えられるままにする）
                 .viewTypeBoundary()
                 .padding(.horizontal, JPSpace.gutter)
                 .padding(.top, JPSpace.xxs)
@@ -601,7 +598,7 @@ struct DMConversationView: View {
                     if new > old, log.messages.last?.mine == false { hasNew = true }
                     return
                 }
-                // 通が減ったとき（送信の取り消し）は動きを付けずに送る（`DMBottomScroll`・2026-11-18 判断）
+                // 通が減ったとき（送信の取り消し）は動きを付けずに送る（`DMBottomScroll`）
                 if DMBottomScroll.animates(from: old, to: new) {
                     withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(Self.bottomId, anchor: .bottom) }
                 } else {
@@ -627,7 +624,7 @@ struct DMConversationView: View {
         trip.places(log.messages, blocked: hidden.blockedUserIds)
     }
 
-    /// 吹き出しの長押し（段②）: 「旅行プランに入れる」と「コピー」。自分の通には「送信を取り消す」（2026-11-12）
+    /// 吹き出しの長押し（段②）: 「旅行プランに入れる」と「コピー」。自分の通には「送信を取り消す」
     @ViewBuilder
     private func bubbleMenu(_ message: DMMessage, text: String) -> some View {
         if tripOffered {
@@ -644,7 +641,7 @@ struct DMConversationView: View {
         }
         Button {
             UIPasteboard.general.string = text
-            // 押せたことを知らせる（リンクのコピーと同じ形・2026-12-21 細かい直し 8。前は何も返らなかった）
+            // 押せたことを知らせる（リンクのコピーと同じ形）
             toasts.show(DMBubble.copiedNotice)
         } label: {
             Label(L("コピー", "Copy"), systemImage: "doc.on.doc")
@@ -652,7 +649,7 @@ struct DMConversationView: View {
         if message.mine { unsendButton(message) }
     }
 
-    /// 「送信を取り消す」（2026-11-12・owner の要望）。**確かめのダイアログは出さない**——押したらすぐ消え、
+    /// 「送信を取り消す」。**確かめのダイアログは出さない**——押したらすぐ消え、
     /// 文字だけの通は文を入力欄に戻す（`DMUnsend`）。メニューの末尾に置く（よく使うコピーを先に）
     private func unsendButton(_ message: DMMessage) -> some View {
         Button { Task { await unsend(message) } } label: {
@@ -684,7 +681,7 @@ struct DMConversationView: View {
         }
     }
 
-    /// まだ会話が無い相手の、空の会話の上（2026-11-10 判断・板の人の行と同じ並び: 顔 64・名前 17・@ユーザー名 12）。
+    /// まだ会話が無い相手の、空の会話の上（板の人の行と同じ並び: 顔 64・名前 17・@ユーザー名 12）。
     /// 写真の無い画面なので、字は白と text-3 だけ（真鍮の合図は置かない）
     private var newIntro: some View {
         VStack(spacing: JPSpace.xs) {
@@ -811,7 +808,7 @@ struct DMConversationView: View {
                 if let actionError { noteRow(actionError, error: true) }
                 // 2026-11-14 判断（前回の点検の残り・板「危険の色は danger #F0565A（削除、通報）」）: 危険の線のボタン
                 // （`JPOutlineTone.danger`）。前は白の線のボタンで、消す操作に見えなかった。確かめのダイアログは今のまま。
-                // 2026-11-21 判断（札 #679）: 線から赤の塗りに白の字へ（iOS のふつうの「削除」・アプリ全体でそろえた）
+                // 線から赤の塗りに白の字へ（iOS のふつうの「削除」・アプリ全体でそろえた）
                 Button { showDeleteConfirm = true } label: {
                     Text(L("会話を削除", "Delete conversation")).jpOutlineButton(.regular, tone: .danger, fullWidth: true)
                 }
@@ -856,17 +853,16 @@ struct DMConversationView: View {
                 noteRow(fieldError, error: true)
                     .accessibilityIdentifier("dm.fieldError")
             } else if photoNoteShown && isNew && newSent == 0 {
-                // 1通目の決まりは写真の一言（`photoDraftRow`）に入れてある（一言を2つ重ねない・2026-12-11）
+                // 1通目の決まりは写真の一言（`photoDraftRow`）に入れてある（一言を2つ重ねない）
             } else if isNew && newSent == 0 {
-                // 1通目を送る前に決まりを言う（通数とリンク・2026-11-10 判断）
+                // 1通目を送る前に決まりを言う（通数とリンク）
                 noteRow(DMText.firstMessageNote(name: peerName), error: false)
                     .accessibilityIdentifier("dm.firstNote")
             } else if let note = DMText.requestNote(name: peerName, remaining: remaining) {
                 noteRow(note, error: false)
                     .accessibilityIdentifier("dm.requestNote")
             }
-            // 2026-11-16 判断（A8）: 受け取ったリクエストの「返信すると承認されます」は欄の上に出さない。
-            // 同じことを上の帯（`requestBand`）が言っていて、2回出ていた
+            // 受け取ったリクエストの「返信すると承認されます」は欄の上に出さない。同じことを上の帯（`requestBand`）が言っていて、2回出ていた
         }
     }
 
@@ -876,7 +872,7 @@ struct DMConversationView: View {
         return log.outgoing.contains { $0.photo?.id == quoting.photoId }
     }
 
-    /// 持ってきた写真の札を付けられるか（ふだんは「＋」と同じ門。相手自身の写真なら承認前でも・札 #883）
+    /// 持ってきた写真の札を付けられるか（ふだんは「＋」と同じ門。相手自身の写真なら承認前でも）
     private var photoDraftCanAttach: Bool {
         DMPhotoDraftRules.canAttach(canSend: canSend, isNew: isNew, remaining: remaining,
                                     ownedByPeer: quoting?.isOwned(by: peerId) == true)
@@ -926,7 +922,7 @@ struct DMConversationView: View {
         }
     }
 
-    /// 今の文で送れるか。写真の札があるときは、文が空でも送れる（2026-12-11 確かめ役）
+    /// 今の文で送れるか。写真の札があるときは、文が空でも送れる
     private func sendEnabled(_ text: String) -> Bool {
         DMSendRules.sendEnabled(canSend: canSend, offline: connectivity.isOffline, sending: log.isSending,
                                 draft: text, hasPhoto: photoToSend != nil)
@@ -1002,7 +998,7 @@ struct DMConversationView: View {
     }
 
     /// 旅行プランを送る: 相手を仲間に入れ（今の共有の口）、会話にも**押すとプランを開ける札**の1通で知らせる
-    /// （`tripPlanId` つき・札は端末で題と期間を組む。`text` は古いアプリ向けに今までと同じ文・2026-12-25 札 #877）。
+    /// （`tripPlanId` つき・札は端末で題と期間を組む。`text` は古いアプリ向けに今までと同じ文）。
     /// **門は今の入口と同じ `canSharePlan`**（承認前のリクエストでは共有しない）。共有を待つ間は、先に入れた知らせの
     /// 1通が「送っている最中」なので、トレイから次は送れない（`DMAttach.canBegin`）
     /// 共有を断られたら知らせの1通は送らない（欄の上に訳）。共有が通って1通が断られたら、共有できたことも言う
@@ -1067,7 +1063,7 @@ struct DMConversationView: View {
                 .padding(.top, JPSpace.emptyTop)
             }
             if let actionError {
-                // 欄の上の断りと同じ1行（印と文・左右の余白。端に張り付いていた・2026-12-12）
+                // 欄の上の断りと同じ1行（印と文・左右の余白。端に張り付いていた）
                 DMNoteRow(text: actionError, error: true)
                     .padding(.horizontal, JPSpace.gutter)
             }
@@ -1087,7 +1083,7 @@ struct DMConversationView: View {
             // 会話を描き直すので、下から見せる
             follow = DMBottomFollow()
         }
-        // 読み始めたときの通（待っている間に送れた1通を、置き換えで消さない・グループの会話と同じ・2026-12-25）
+        // 読み始めたときの通（待っている間に送れた1通を、置き換えで消さない・グループの会話と同じ）
         let startedWith = Set(log.messages.map(\.id))
         do {
             let fetched = try await environment.dm.conversation(conversationId)
@@ -1121,7 +1117,6 @@ struct DMConversationView: View {
     }
 
     /// この会話の通知が前面で届いた。まだ会話が無い画面を開いている間に相手から先に届いた回は、できた会話をはじめから読む
-    /// （2026-12-25。前は `since` が無いので何も読まず、帯も出ず画面にも出なかった）
     private func readArrival() async {
         if DMStart.adoptsOnArrival(isNew: isNew, hasRead: meta != nil) {
             await adoptCreatedConversation()
@@ -1139,7 +1134,7 @@ struct DMConversationView: View {
         do {
             fetched = try await environment.dm.conversation(conversationId, since: since)
         } catch let refused as DMService.Refused where refused.isConversationMissing && !isNew {
-            // 相手が送った通が全部取り消され、自分の受信箱から会話が外れた（2026-11-12）。跡を残さない:
+            // 相手が送った通が全部取り消され、自分の受信箱から会話が外れた。跡を残さない:
             // 開いている画面からも消す（「表示できません」に切り替えない。ブロックの関係でも同じ 404 で、言い分けない）
             log.replace(with: [])
             return
@@ -1321,7 +1316,7 @@ struct DMConversationView: View {
         }
     }
 
-    /// 断られた文を欄に戻す。送っている間に打ち足していても、送れなかった文は消さない（後ろに足す・`DMUnsend.draft`・2026-11-26）。
+    /// 断られた文を欄に戻す。送っている間に打ち足していても、送れなかった文は消さない（後ろに足す・`DMUnsend.draft`）。
     /// 会話から戻っていても、欄に戻した文を覚え直す（次に開いたときに欄に戻す）
     private func returnToField(_ back: String) {
         let restored = DMUnsend.draft(current: draft.text, returning: back)
@@ -1409,14 +1404,14 @@ struct DMConversationView: View {
             try await environment.dm.accept(conversationId)
             store.apply { $0.accepting(conversationId) }
             meta = meta?.acceptedLocally
-            // 2026-11-16 判断（A8）: 承認したらそのまま書ける（欄を押させない）
+            // 承認したらそのまま書ける（欄を押させない）
             arriveAccepted()
         } catch {
             actionError = (error as? LocalizedError)?.errorDescription ?? L("承認できませんでした", "Couldn't accept")
         }
     }
 
-    /// 承認した: 帯を下ろし、書く欄にキーボードを出して「承認しました」を知らせる（2026-11-16 判断・A8）
+    /// 承認した: 帯を下ろし、書く欄にキーボードを出して「承認しました」を知らせる（A8）
     private func arriveAccepted() {
         acceptedHere = true
         acceptedNotice = UUID()

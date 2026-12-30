@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 名前の横の画面（板 BadgePicker・2026-10-09）。マイページの名前の行を押すと開く。
+/// 名前の横の画面（板 BadgePicker）。マイページの名前の行を押すと開く。
 ///
 /// - 上: 名前を実際の大きさで出した下見（選んでいる途中の印がそのまま並ぶ）
 /// - Pro の人だけ: Pro マークの形（絞り羽根 / PRO / 外す）
@@ -17,19 +17,19 @@ import SwiftUI
 /// これから届く季節の章・第3段階の機能の章）を暗く並べる。Pro でなければ鍵の印を付け、押すと
 /// Pro の案内（板 63）。Pro の人には鍵も「Pro で集める」も出さない（届くのを待つだけ）。
 ///
-/// **Pro の人の「PRO 限定」の段（2026-10-09 判断）**: 以前は押しても何も起きず説明も無かった。
+/// **Pro の人の「PRO 限定」の段**: 以前は押しても何も起きず説明も無かった。
 /// 眉ラベルの下に「季節ごとに届く・届いたら上から選べる」の一行を置き、まだ届いていない章を押すと
 /// 届く時期を下の知らせ（`ToastOverlay`）で出す（`ProChapters.arrivalNote`）。読み上げも同じ文。
 ///
-/// **格子の絵（2026-10-09 判断）**: 2つの格子とも大きい絵を表示の画素ちょうどに縮めて出す
+/// **格子の絵**: 2つの格子とも大きい絵を表示の画素ちょうどに縮めて出す
 /// （`RasterBadgeArt`・名前の横と同じ・板 BadgePicker）。`-s` の引き伸ばしはぼやけていた。
 /// 機能の章（暁・圏外）も 2026-10-10 に板の大きい絵を取り込んだので、すべて大きい絵
 ///
-/// **印の取り外し（2026-10-10 owner「メダルと同様に取り外しできるように」）**: Pro マークと公式の印も
+/// **印の取り外し**: Pro マークと公式の印も
 /// バッジと同じく名前の横に「付ける／外す」もの。外しても資格（Pro・公式）は残り、いつでも付け直せる
 /// （公式の資格の付け外しは運営だけのまま）。外すと自分にも他の人にも出ない（サーバーが公開の形から落とす）。
 ///
-/// 2026-10-10 判断（並べ方）: 板（BadgePicker）の Pro マークの形は札と2択を1行に並べるが、3択にすると
+/// 板（BadgePicker）の Pro マークの形は札と2択を1行に並べるが、3択にすると
 /// 390pt 幅に収まらない（92pt × 3 ＋ 札）。札を上の行に置き、下の行に同じ幅の選択肢を横いっぱいに並べる。
 /// 「外す」の絵は板に手本が無いので、バッジの「なし」と同じ点線の丸と斜線（`NameSideNoneMark`）を小さくして使う。
 /// 公式の印の段も同じ形（付ける / 外す）で、公式の人にだけ出す
@@ -96,7 +96,7 @@ struct NameSideBadgeView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    // 2026-12-10 判断（設定の案 A）: 説明は 13 の text-2（設定の行の説明と同じ・`JPRowStyle`）
+                    // 説明は 13 の text-2（設定の行の説明と同じ・`JPRowStyle`）
                     Text(NameSideChoice.intro(isPro: profile.isPro, verified: isVerified))
                         .font(JPRowStyle.detailFont)
                         .lineSpacing(3)
@@ -150,7 +150,7 @@ struct NameSideBadgeView: View {
                         .foregroundStyle(WebTheme.foreground)
                         .accessibilityAddTraits(.isHeader)
                 }
-                // 閉じるはほかのシートと同じ左上の「閉じる」（2026-11-13 owner 承認・#187。前は × の印）
+                // 閉じるはほかのシートと同じ左上の「閉じる」
                 ToolbarItem(placement: .cancellationAction) { SheetCloseButton() }
             }
         }
@@ -275,7 +275,7 @@ struct NameSideBadgeView: View {
     // MARK: - 初期ユーザーの印
 
     /// 初期ユーザーのバッジを持つ人だけ。付ける / 外す。**選ばれている札は本人が決めた値だけ**
-    /// （2026-10-28 Web のレビューの指摘と同じ判断: 出ているかで札を選ぶと、既定で出ている人の
+    /// （既定で出ている人の
     /// 「付ける」が最初から選ばれていて、押しても決めたことにならない）。決めるまでは下の一行で今の状態を言う
     /// 決めるまでは、札を読み上げるときに今の状態の一行も添える（どちらの札も選ばれていないので、
     /// 札だけでは「いま付いているか」が伝わらない。Web は同じ一行を `aria-describedby` で結ぶ）
@@ -566,7 +566,7 @@ struct NameSideBadgeView: View {
             .opacity(refreshed ? 1 : 0.5)
             .accessibilityIdentifier("nameSide.save")
             // 板の文言（第2段階から Pro があるので、Pro でない人にも同じ文を出す）
-            // 2026-12-10: 「バッジは1つ（Pro でも1つ）」は上の説明と同じことなので消した
+            // 「バッジは1つ（Pro でも1つ）」は上の説明と同じことなので消した
             Text(L("Pro マークは Pro の間だけ出ます", "The Pro mark shows while you're Pro."))
                 .font(JPFont.caption)
                 .foregroundStyle(WebTheme.text3)
@@ -616,14 +616,13 @@ enum NameSideChoice {
     /// 「PRO 限定」の絵の一辺（板: 48pt）
     static let lockedArtSide: Double = 48
 
-    /// Pro の人の「PRO 限定」の段の一行（2026-10-09）
+    /// Pro の人の「PRO 限定」の段の一行
     static var proWaitingNote: String {
         L("Pro の間に、季節ごとに届きます。届いたら上の「持っているバッジ」から選べます",
           "While you're Pro, a new one arrives each season. Once it arrives, choose it from “Your badges” above.")
     }
 
-    /// 上の説明の一行。持っている資格に合わせて、付け外しできる印を言う（2026-10-10）。
-    /// 2026-12-10 判断（設定の案 A）: 題が「名前の横のバッジ」になったので「名前の横に」を省き、「手に取って」を縮めた
+    /// 上の説明の一行。持っている資格に合わせて、付け外しできる印を言う。題が「名前の横のバッジ」になったので「名前の横に」を省き、「手に取って」を縮めた
     static func intro(isPro: Bool, verified: Bool) -> String {
         switch (isPro, verified) {
         case (true, true):
@@ -640,7 +639,7 @@ enum NameSideChoice {
         }
     }
 
-    /// 初期ユーザーの印がこの設定なら出るか（2026-10-28）。**サーバーの `showsEarlyMark` と同じ規則**:
+    /// 初期ユーザーの印がこの設定なら出るか。**サーバーの `showsEarlyMark` と同じ規則**:
     /// 資格があり、本人が決めていればそれ、決めていなければ（既定）名前の横に公式の印・Pro マーク・
     /// 選んだバッジのどれも出ていないとき。保存した後に出すのはサーバーの答え（`UserProfile.showsEarlyMark`）
     static func earlyShown(qualified: Bool, choice: Bool?, verifiedShown: Bool, proShown: Bool,
@@ -718,7 +717,7 @@ enum NameSideChoice {
 }
 
 /// 「なし／外す」の絵（点線の丸と斜線）。バッジの格子の「なし」（56pt）と、Pro マーク・公式の印の
-/// 「外す」（18pt）で同じ形を使う（2026-10-10）。線と記号は大きさに比例させる（56pt で線 1.5・点線 4/3・記号 20）
+/// 「外す」（18pt）で同じ形を使う。線と記号は大きさに比例させる（56pt で線 1.5・点線 4/3・記号 20）
 struct NameSideNoneMark: View {
     let side: Double
 
@@ -737,7 +736,7 @@ struct NameSideNoneMark: View {
     }
 }
 
-/// 名前の横のバッジの呼び名（2026-12-10 判断・設定の案 A。設定の行・シートの題・見本・格子でそろえる）。
+/// 名前の横のバッジの呼び名（設定の案 A。設定の行・シートの題・見本・格子でそろえる）。
 /// 前は行が「名前の横のバッジと Pro マーク」、シートの題が「名前の横」、出さない状態が「バッジなし」「バッジを出さない」「なし」の3つだった
 enum NameSideText {
     /// 設定の行とシートの題

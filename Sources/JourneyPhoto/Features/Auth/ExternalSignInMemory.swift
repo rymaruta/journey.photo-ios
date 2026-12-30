@@ -6,7 +6,7 @@ enum ExternalSignInProvider: String, CaseIterable, Sendable {
     case google
 }
 
-/// 「Apple・Google のボタンを出すか」の**前回の答え**を端末に覚える（2026-11-23 判断）。
+/// 「Apple・Google のボタンを出すか」の**前回の答え**を端末に覚える。
 ///
 /// サーバーに「使えるか」を聞いてから出すと、答えが来たときに画面が組み変わる（模型で約 150pt のずれ）。
 /// 前回の答えで最初から描き、答えが変わったときだけ静かに変える。
@@ -33,7 +33,7 @@ struct ExternalSignInMemory {
         defaults.object(forKey: Self.key(provider)) as? Bool
     }
 
-    /// Google のボタンを出すか（2026-11-26 判断・審査 4.8）。**Apple のボタンを出せるときだけ出す。**
+    /// Google のボタンを出すか（審査 4.8）。**Apple のボタンを出せるときだけ出す。**
     /// ほかの会社のアカウントでログインできるなら、同じ大きさで Apple でサインインも並べる決まり。
     /// Apple が使えない回（サーバーが Apple を止めている、答えを覚えていない）に Google だけが出る形を作らない
     static func showsGoogle(google: Bool, apple: Bool) -> Bool {

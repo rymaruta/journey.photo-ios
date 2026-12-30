@@ -30,7 +30,7 @@ extension View {
     }
 }
 
-/// 経路の画面（2026-12-23）。上に地図、下に車、電車など、歩きの時間と着く時刻。案内だけを Apple のマップに渡す。
+/// 経路の画面。上に地図、下に車、電車など、歩きの時間と着く時刻。案内だけを Apple のマップに渡す。
 /// 決まりは `SpotRoute`、問い合わせは `SpotRouteModel`
 struct SpotRouteView: View {
 

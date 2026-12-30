@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 // 会話の吹き出しまわりの部品（吹き出し・送っている1通の行・日付の区切り・時刻）。1対1とグループの会話で同じ部品。
-// 2026-12-11（札 #875）: `DMConversationView.swift` が 1,480 行になったので、見た目と動きを変えずにここへ分けた
+// `DMConversationView.swift` が 1,480 行になったので、見た目と動きを変えずにここへ分けた
 
 /// 吹き出し1つ（2026-11-11 案C「黒塗りに真鍮の縁」・`DMBubbleColors`）。
 ///
@@ -20,7 +20,7 @@ struct DMBubble: View {
     var maxWidth: CGFloat = DMLook.bubbleMaxWidth(container: 0)
     var outgoing: DMOutgoing.Phase? = nil
     var onRetry: (() -> Void)? = nil
-    /// 受け取った人が付けたハート（2026-12-19 案7・`DMHeart`）。吹き出しの右下に小さな白いハート（板 40n）
+    /// 受け取った人が付けたハート（`DMHeart`）。吹き出しの右下に小さな白いハート（板 40n）
     var heart = false
     /// 相手の名前（1対1の会話の相手の吹き出しを、名前で読み上げる）。nil や空なら「相手」
     var peerName: String? = nil
@@ -126,7 +126,7 @@ struct DMBubble: View {
     /// 吹き出しの「コピー」を押したあとの知らせ（1対1、グループ、旅行プランの会話で同じ・リンクのコピーの「リンクをコピーしました」と同じ形）
     nonisolated static var copiedNotice: String { L("コピーしました", "Copied") }
 
-    /// 読み上げで誰の通かを言う語。2026-12-21 判断（細かい直し 9）: 1対1の会話の相手の吹き出しは「相手」ではなく
+    /// 読み上げで誰の通かを言う語。1対1の会話の相手の吹き出しは「相手」ではなく
     /// 相手の名前で読む（見出しの名前と同じ）。名前が無いときだけ「相手」
     nonisolated static func speaker(mine: Bool, peerName: String?) -> String {
         if mine { return L("あなた", "You") }
@@ -187,9 +187,9 @@ struct DMOutgoingStatus: View {
     }
 }
 
-/// 送っている・送れなかった1通（2026-12-11・札 #875）。会話の「＋」から送った写真と観光スポットと旅行プランは、送った直後から
+/// 送っている・送れなかった1通。会話の「＋」から送った写真と観光スポットと旅行プランは、送った直後から
 /// 札で出す（答えが来たら同じ形の札に置き換わる）。欄に観光スポットのリンクを貼って送った1通も、はじめから札で出す
-/// ——送れたあとで吹き出しが札に替わると、その分だけ会話の下が押し出される（2026-12-28 札 #1108）。ほかは吹き出し
+/// ——送れたあとで吹き出しが札に替わると、その分だけ会話の下が押し出される。ほかは吹き出し
 struct DMOutgoingRow: View {
     let item: DMOutgoing
     let me: String?
@@ -205,7 +205,7 @@ struct DMOutgoingRow: View {
                             blocked: [], opening: true, onOpen: { _ in }, menu: { EmptyView() })
                     .opacity(item.phase == .sending ? 0.6 : 1)
                 // 写真の頁から持ってきた写真に文を添えた1通は、送っている間と失敗した間も文の吹き出しを出す
-                // （届いた後の通と同じ並び・2026-12-11 確かめ役）。状態の一言は吹き出しの側が出す
+                // （届いた後の通と同じ並び）。状態の一言は吹き出しの側が出す
                 if item.text.isEmpty {
                     DMOutgoingStatus(phase: item.phase, onRetry: onRetry)
                 } else {
@@ -215,7 +215,7 @@ struct DMOutgoingRow: View {
                 }
             }
         } else if let plan = item.plan {
-            // 旅行プランの札（2026-12-25 札 #877）。送っている間と送れなかった間は押せない（開くのは届いたあと）
+            // 旅行プランの札。送っている間と送れなかった間は押せない（開くのは届いたあと）
             VStack(alignment: .trailing, spacing: 2) {
                 DMTripPlanCard(state: DMTripPlanCardState.of(plan), mine: true, enabled: false, onOpen: { _ in })
                     .opacity(item.phase == .sending ? 0.6 : 1)
@@ -240,7 +240,7 @@ struct DMOutgoingRow: View {
     }
 }
 
-/// 送れなかった1通の長押し（2026-12-21）: コピーと削除。会話から戻っても残るようにしたので、いらない1通を消せるようにした
+/// 送れなかった1通の長押し: コピーと削除。会話から戻っても残るようにしたので、いらない1通を消せるようにした
 struct DMUnsentMenu: ViewModifier {
     let item: DMOutgoing
     let onRemove: () -> Void
@@ -266,7 +266,7 @@ struct DMUnsentMenu: ViewModifier {
     }
 }
 
-/// 日付の区切り（「今日」「昨日」「11月3日」）。両側に白 8% の細い線（2026-11-11 案C）
+/// 日付の区切り（「今日」「昨日」「11月3日」）。両側に白 8% の細い線
 struct DMDayDivider: View {
     let text: String
 
@@ -302,7 +302,7 @@ struct DMTimeLabel: View {
     }
 }
 
-/// 会話の下へ送るときに動きを付けるか（2026-11-18 判断・送信の取り消しのあとに画面が約 60 秒固まった件）。
+/// 会話の下へ送るときに動きを付けるか（送信の取り消しのあとに画面が約 60 秒固まった件）。
 ///
 /// 取り消しで1通外れた直後に、動きつきで下へ送ると、同じ処理で欄に文を戻して入力の印を置くのでキーボードが上がり、
 /// 会話の一覧（`LazyVStack`）の配置が終わらなくなることがあった。主スレッドは 1 回の描画の中から戻らず、
@@ -312,7 +312,7 @@ struct DMTimeLabel: View {
 enum DMBottomScroll {
     static func animates(from old: Int, to new: Int) -> Bool { new > old }
 
-    /// 通が増えた・減ったとき、下へ送るか（2026-12-21）。**昔のやりとりを読んでいる間は動かさない**——いちばん下の近くにいる
+    /// 通が増えた・減ったとき、下へ送るか。**昔のやりとりを読んでいる間は動かさない**——いちばん下の近くにいる
     /// ときと、自分が送ったときだけ
     static func follows(isNear: Bool, sending: Bool) -> Bool { isNear || sending }
 }

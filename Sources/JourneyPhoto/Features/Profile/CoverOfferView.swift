@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 「この1枚をカバーにしますか？」（#304・板 51 CoverOffer・51b CoverOfferLiked・2026-10-18）。
+/// 「この1枚をカバーにしますか？」（板 51 CoverOffer・51b CoverOfferLiked）。
 ///
 /// - 51: 初めての投稿の直後に一度だけ。「あとで」は、いいねが集まったときにもう一度聞く。引いて閉じても「あとで」と同じ
 /// - 51b: いいねが [N] 件に届いた1枚。カバーを持っている人には「いまのカバーと入れ替わります」の一行
@@ -244,7 +244,7 @@ enum CoverOfferText {
     static func footnote(_ kind: CoverOfferStore.Offer.Kind) -> String {
         switch kind {
         case .firstPost:
-            // 2026-12-10 判断（長い説明の移し先・owner「過剰な説明は…移設したい」）: 「あとで」のあとでまた聞く決まり
+            // 「あとで」のあとでまた聞く決まり
             // （いいねが決まった件数に届いた写真ごとに1回・`CoverOfferRules.likedCandidate`）は、知らなくても困らないので言わない
             return L("プロフィールの編集から、いつでも選べます。", "You can pick a cover anytime in Edit profile.")
         case .liked:

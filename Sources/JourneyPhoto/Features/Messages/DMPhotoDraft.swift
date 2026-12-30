@@ -1,15 +1,15 @@
 import SwiftUI
 
-/// 写真の頁の「メッセージ」から会話へ持ってきた写真（2026-12-11 owner 決定・札 #875 の 2・#767）。
+/// 写真の頁の「メッセージ」から会話へ持ってきた写真（札 #875 の 2）。
 ///
 /// 会話を開くと欄の上に写真の札が入っていて、打って送ると**文と写真の札が1通で届く**（今の「送る」と同じ写真の引用・
 /// `dmPhotoQuote.ts`。画像のファイルは渡らない＝持ち主の写真へ人を連れて行くだけ。CLAUDE.md「他人の写真は、その人のもの」）。
 ///
 /// サーバーは**承認前の会話では写真を断る**（`dm.ts` の `requestPhoto`: まだ会話が無い・自分が始めて相手がまだ返していない）。
-/// **ただし受け取る相手自身の写真は通す**（2026-12-12 判断・札 #883）。写真の頁の「メッセージ」は作者との会話を開くので、
+/// **ただし受け取る相手自身の写真は通す**。写真の頁の「メッセージ」は作者との会話を開くので、
 /// ふつうは承認前でも札を付けて送れる（`DMPhotoDraftRules.canAttach`）。
 /// それ以外（相手の写真ではない・サーバーが断った）では札を付けず、どの写真の話かを欄の文の頭に入れて「この写真は、
-/// 相手が返信するまで送れません」と一言出す（2026-12-11 判断・2026-12-12 に「この写真は」の形へ。黙って写真を落とさない・
+/// 相手が返信するまで送れません」と一言出す（2026-12-12 に「この写真は」の形へ。黙って写真を落とさない・
 /// 送る文は欄で見えて直せる・`DMPhotoDraftRules.blockedNote`）
 struct DMPhotoDraft: Hashable {
     let photoId: String
@@ -54,8 +54,8 @@ struct DMPhotoDraft: Hashable {
 enum DMPhotoDraftRules {
 
     /// 写真の札を付けて送れる会話か。ふだんは「＋」と同じ門（`DMAttach.canAttach`）。**相手自身の写真なら、
-    /// 承認前（まだ会話が無い・自分が始めて返事待ち）でも送れる**会話なら付ける（2026-12-12 判断・札 #883・
-    /// サーバーの `dm.ts` の `isRecipientsVisiblePhoto`）。3通を使い切った会話（`canSend` が偽）では付けない
+    /// 承認前（まだ会話が無い・自分が始めて返事待ち）でも送れる**会話なら付ける（サーバーの `dm.ts` の `isRecipientsVisiblePhoto`）。
+    /// 3通を使い切った会話（`canSend` が偽）では付けない
     static func canAttach(canSend: Bool, isNew: Bool, remaining: Int?, ownedByPeer: Bool) -> Bool {
         ownedByPeer ? canSend : DMAttach.canAttach(canSend: canSend, isNew: isNew, remaining: remaining)
     }
@@ -64,7 +64,7 @@ enum DMPhotoDraftRules {
     static var cardCaption: String { L("この写真について送ります", "Sending about this photo") }
     /// 札を外すボタンの読み上げ
     static var removeLabel: String { L("写真を外す", "Remove photo") }
-    /// 承認前の会話で札を付けられないときの一言。**写真全般ではなく「この写真は」と言う**（2026-12-12・札 #883:
+    /// 承認前の会話で札を付けられないときの一言。**写真全般ではなく「この写真は」と言う**（札 #883:
     /// 相手自身の写真なら承認前でも送れるので、「写真を送れません」は言い過ぎ）。`titleAdded` は題を欄に入れたとき
     static func blockedNote(titleAdded: Bool, language: String = Locale.preferredAppLanguage) -> String {
         let note = L("この写真は、相手が返信するまで送れません", "This photo can't be sent until they reply.", language: language)
@@ -73,7 +73,7 @@ enum DMPhotoDraftRules {
                         language: language)
     }
 
-    /// まだ会話が無いときの一言（1通目の決まりと写真の一言を1つにまとめる・2026-12-11 確かめ役: 一言が2つ重なっていた）。
+    /// まだ会話が無いときの一言（1通目の決まりと写真の一言を1つにまとめる）。
     /// どちらの文も使い回す（`DMText.firstMessageNote` と `blockedNote`・写しを作らない）
     static func firstMessageNote(name: String, titleAdded: Bool, language: String = Locale.preferredAppLanguage) -> String {
         DMText.firstMessageNote(name: name, language: language) + L("。", ". ", language: language)
@@ -87,14 +87,14 @@ enum DMPhotoDraftRules {
     }
 
     /// 写真の札を付けた1通が断られたときに、欄の上の赤い一言（`actionError`）に出す文。**承認前の断り（`requestPhoto`）は
-    /// 出さない**——札を下ろして承認前の一言（`blockedNote`）に替わるので、同じことを2行で言わない（2026-12-12 確かめ役）。
+    /// 出さない**——札を下ろして承認前の一言（`blockedNote`）に替わるので、同じことを2行で言わない。
     /// 写真が見られなくなったら `refusalText`、ほかはサーバーの言葉（`fallback`）
     static func actionText(code: String?, fallback: String?) -> String? {
         if code == "requestPhoto" { return nil }
         return refusalText(code: code) ?? fallback
     }
 
-    /// 札を付けられない会話で、欄が空なら頭に入れる文（2026-12-11 判断・撮影地の文字をそのまま入れると不自然だった）:
+    /// 札を付けられない会話で、欄が空なら頭に入れる文（撮影地の文字をそのまま入れると不自然だった）:
     /// 題があれば「「題」の写真について、」、無ければ撮影地の短い呼び名で「瀋陽市で撮った写真について、」、
     /// どちらも無ければ「この写真について、」
     static func lead(photoTitle: String, place: String?) -> String {
@@ -125,7 +125,7 @@ enum DMPhotoDraftRules {
     }
 }
 
-/// 会話の欄から送る1通の判断（2026-12-11 確かめ役: 画面の外に出して値で見張る）
+/// 会話の欄から送る1通の判断
 enum DMSendRules {
 
     /// 送れるか。写真の札があれば、文が空でも送れる
@@ -139,8 +139,7 @@ enum DMSendRules {
         item?.attached != true
     }
 
-    /// 断られたとき、会話を見ていなければ、欄に戻さず外しもせずに訳を付けて残す（開いたときに何が送れなかったか分かる・
-    /// 2026-12-21）。「もう一度送る」を押せば、見ている間の断りとして扱う。会話ごと見られないときはそのまま
+    /// 断られたとき、会話を見ていなければ、欄に戻さず外しもせずに訳を付けて残す（開いたときに何が送れなかったか分かる）。「もう一度送る」を押せば、見ている間の断りとして扱う。会話ごと見られないときはそのまま
     static func shown(_ refusal: Refusal, isShowing: Bool) -> Refusal {
         isShowing || refusal == .unavailable ? refusal : .retry
     }
@@ -159,7 +158,7 @@ enum DMSendRules {
         case retry
     }
 
-    /// **写真が見られなくなった 404（`photoNotFound`）は、会話ごと見られない扱いにしない**（2026-12-11 確かめ役）
+    /// **写真が見られなくなった 404（`photoNotFound`）は、会話ごと見られない扱いにしない**
     static func refusal(status: Int, code: String?, draftPhoto: Bool, attached: Bool) -> Refusal {
         // 見られない写真・送れない旅行プランの 404 は、会話が無いのではない（送る物の断り）
         if status == 404 && code != "photoNotFound" && code != "tripPlanNotFound" { return .unavailable }
@@ -172,7 +171,7 @@ enum DMSendRules {
 
 /// 持ってきた写真の札の状態（届いた・外した・断られた・欄に題を入れた・焦点を移した）。
 /// **送る1通の鍵と写真は会話の控え（`DMThreadLog`・`log.begin(photo:)`）が持つ**——押し直しも同じ鍵・同じ写真で送る
-/// （`retryItem`）。ここで写しを持たない（2026-12-11 確かめ役）。画面を持たないので Linux の試験で見張る
+/// （`retryItem`）。ここで写しを持たない。画面を持たないので Linux の試験で見張る
 struct DMPhotoDraftSlot: Equatable {
     /// 届いた（札を下ろす）
     private(set) var sent = false
@@ -193,7 +192,7 @@ struct DMPhotoDraftSlot: Equatable {
     }
 
     /// 札を付けられない一言を出すか（読み終えて承認前だった・送ってから承認前で断られた）。
-    /// **送れない会話（`canSend` が偽: 承認前の3通を使い切った・退会した相手）では出さない**（2026-12-11 確かめ役）
+    /// **送れない会話（`canSend` が偽: 承認前の3通を使い切った・退会した相手）では出さない**
     func showsBlockedNote(loaded: Bool, canSend: Bool, canAttach: Bool, inFlight: Bool) -> Bool {
         !sent && !removed && !inFlight && canSend && (refusedPhoto || (loaded && !canAttach))
     }

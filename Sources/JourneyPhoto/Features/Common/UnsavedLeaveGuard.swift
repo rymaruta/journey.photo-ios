@@ -30,8 +30,7 @@ extension View {
             .navigationBarBackButtonHidden(leave != .now)
             // 🔴 **シートの中に積まれた画面では、下へ払うとシートごと閉じる。** 戻るを
             // 隠しても止まるのは左端から払う戻るだけで、旅行プラン（メニューのシート）・
-            // 親しい友達（投稿のシート）は払うだけで下書きが確かめもなく消えていた。
-            // シートの外では何もしない。2026-11-14（#188）: 払ったら跳ね返るだけでなく、
+            // 親しい友達（投稿のシート）は払うだけで下書きが確かめもなく消えていた。シートの外では何もしない。払ったら跳ね返るだけでなく、
             // 自前の戻るを押したときと同じ確かめを出す（`sheetSwipeGuard`）
             .sheetSwipeGuard(SheetSwipe.from(leave)) {
                 if leave == .confirm { isPresented.wrappedValue = true }
@@ -81,7 +80,7 @@ extension View {
 /// - `onSave`: 保存し、**成功したときだけ閉じる**のは呼び手の仕事（失敗なら開いたまま断りを出す）
 /// - 送っている最中（`.wait`）も払って閉じさせない。✕ を押せなくするのは呼び手
 extension View {
-    /// - `secondaryTitle`・`onSecondary`: 保存の次に置く2つ目の手（2026-10-29・#400 の下書き:
+    /// - `secondaryTitle`・`onSecondary`: 保存の次に置く2つ目の手（#400 の下書き:
     ///   下書きから開いた回の「別の下書きとして保存」・いっぱいのときの「下書きを整理する」）。nil なら出さない
     func unsavedCloseGuard(_ leave: UnsavedLeave,
                            isPresented: Binding<Bool>,
@@ -95,8 +94,7 @@ extension View {
                            onSecondary: (() -> Void)? = nil,
                            onDiscard: @escaping () -> Void) -> some View {
         self
-            // 2026-11-14（#188・点検「直すべき 1」）: 下へ払ったら、✕ を押したときと同じ確かめを出す。
-            // 前は跳ね返るだけで何も言わなかった（SwiftUI には払われたことを知る口が無いので、
+            // 下へ払ったら、✕ を押したときと同じ確かめを出す。前は跳ね返るだけで何も言わなかった（SwiftUI には払われたことを知る口が無いので、
             // UIKit の知らせを `sheetSwipeGuard` が受ける）。送っている最中（`.wait`）は今までどおり止めるだけ
             .sheetSwipeGuard(SheetSwipe.from(leave)) {
                 if leave == .confirm { isPresented.wrappedValue = true }

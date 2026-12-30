@@ -2,9 +2,9 @@ import SwiftUI
 import UIKit
 import Photos
 
-/// **最近の写真（と動画）の一覧**。投稿とストーリーで同じ1つ（2026-11-18 判断・案 B1「投稿の入口」を owner 採用）。
+/// **最近の写真（と動画）の一覧**。投稿とストーリーで同じ1つ（案 B1「投稿の入口」を owner 採用）。
 ///
-/// 1.1.96 でストーリーの「＋」のために作った一覧（札 #627）を、投稿の入口にも使う。今のインスタと同じ形:
+/// 1.1.96 でストーリーの「＋」のために作った一覧を、投稿の入口にも使う。今のインスタと同じ形:
 /// 先頭のマスはカメラ、続いて写真が新しい順（並びは `LibraryOrder` から選べる）。**マスを押すとそのまま次の画面へ**（投稿は欄を書く画面、
 /// ストーリーは作る画面）。右上の「選択」で何枚かに印を付けて「次へ（N枚）」でも進める。マスを長押しすると選ぶ形になり、
 /// そのままなぞると続けて印が付く（`LibrarySweep`）。
@@ -37,8 +37,7 @@ struct LibraryGrid: View {
     /// カメラを使える端末か（シミュレータでは押せない形で残す・マスの並びを端末で変えない）
     var cameraAvailable: Bool = CameraPicker.isAvailable
     let onCamera: () -> Void
-    /// 「構図を重ねて撮る」のマス（投稿の入口だけ・2026-11-18 判断）。nil なら出さない。
-    /// 前は投稿のシートの札だった（入口を増やさないよう、シートをやめた分を一覧の中へ移した）
+    /// 「構図を重ねて撮る」のマス（投稿の入口だけ）。nil なら出さない。前は投稿のシートの札だった（入口を増やさないよう、シートをやめた分を一覧の中へ移した）
     var onComposition: (() -> Void)? = nil
     let onOrder: (LibraryOrder) -> Void
     let onTap: (StoryLibraryRules.Item) -> Void
@@ -132,7 +131,7 @@ struct LibraryGrid: View {
         let enabled = cameraAvailable && StoryLibraryRules.cameraEnabled(selecting: selecting, loading: loading)
         return Button(action: onCamera) {
             tile {
-                // 案 B1: #1A1A1C に白い印（30pt）。2026-12-21（板「journey.photo 最高の案」18k・ひゃんさんの許可）: 隣の構図のマスと
+                // 案 B1: #1A1A1C に白い印（30pt）。隣の構図のマスと
                 // 同じ形で、印の下に「撮る」と添える（印だけでは押すと何が起きるか分かりにくい）
                 VStack(spacing: 6) {
                     Image(systemName: "camera")
@@ -156,7 +155,7 @@ struct LibraryGrid: View {
     }
 
     /// 「構図を重ねて撮る」（投稿の入口だけ）。印は真鍮（黒い札の上・前の投稿のシートと同じ扱い）、下に短い名前。
-    /// 2026-11-18 判断: 模型のカメラのマスは字なしだが、構図の印だけでは何のマスか分からないので「構図」と添える
+    /// 模型のカメラのマスは字なしだが、構図の印だけでは何のマスか分からないので「構図」と添える
     private func compositionCell(_ action: @escaping () -> Void) -> some View {
         let enabled = cameraAvailable && StoryLibraryRules.cameraEnabled(selecting: selecting, loading: loading)
         return Button(action: action) {

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 「はじめての硬貨」の案内（全画面・2026-10-18 owner 承認）。硬貨が始まる前から居る人に一度だけ配った回に、
+/// 「はじめての硬貨」の案内（全画面）。硬貨が始まる前から居る人に一度だけ配った回に、
 /// `RootView` がほかの案内と重ならない頃合いに1回出す（`TrunkWelcome`・`PostModalGate.welcomeMayShow`）。
 ///
 /// 形は旅のトランクの板の「ラベルが届いた」（LabelArrived）と「カプセルを開けた」（GachaOpen）にそろえる:
@@ -9,8 +9,7 @@ import SwiftUI
 /// もらい方と使い道の札（GachaOpen の #121212 の札）→ 主ボタン「カプセルを回す」（真鍮の塗り＋墨）・「あとで」。
 /// 「カプセルを回す」は、この全画面の中でカプセルの機械（`TrunkGachaView`）へ進む
 ///
-/// **アイコン・カバーを初めて設定したお礼（#304・板 53 CoinReward）も同じ形で出す**（`copy` を替えるだけ・
-/// 2026-10-18 判断: 板 53 は「はじめての硬貨の案内にそろえる」と書いているので、写しを作らずこの画面を使い回す）
+/// **アイコン・カバーを初めて設定したお礼（板 53 CoinReward）も同じ形で出す**（`copy` を替えるだけ、写しを作らずこの画面を使い回す）
 struct TrunkWelcomeView: View {
     let grant: TrunkWelcome.Grant
     /// 言葉と目印（はじめての硬貨か、アイコン・カバーのお礼か）
@@ -61,7 +60,7 @@ struct TrunkWelcomeView: View {
         ZStack(alignment: .top) {
             TrunkStyle.stageBackground(centerY: 0.32)
             VStack(spacing: 0) {
-                // 閉じるは左上のシートの「閉じる」（2026-11-13 owner 承認・#187。前は右上の白の字だけ）
+                // 閉じるは左上のシートの「閉じる」
                 HStack {
                     SheetCloseButton(onContent: true)
                         .accessibilityIdentifier("\(copy.id).close")
@@ -116,7 +115,7 @@ struct TrunkWelcomeView: View {
             ForEach(Array(TrunkWelcomeText.stageCoins.enumerated()), id: \.offset) { _, coin in
                 Group {
                     if coin.tilt == 0 {
-                        // 手前の1枚は大きい絵（ゆっくり傾いて光り、押すと針が揺れて北で止まる・札 #716）
+                        // 手前の1枚は大きい絵（ゆっくり傾いて光り、押すと針が揺れて北で止まる）
                         TrunkCoinShowcase(size: coin.size)
                     } else {
                         TrunkCoinMark(size: coin.size, tilt: coin.tilt, turn: coin.turn)

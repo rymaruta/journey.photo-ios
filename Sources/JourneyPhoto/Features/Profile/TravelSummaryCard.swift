@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// マイページと人のページの「旅の記録」の一行（2026-12-28・案「一行」）。
+/// マイページと人のページの「旅の記録」の一行（案「一行」）。
 ///
 /// 2026-12-02 の札（高さ 64・3つの列）は、owner の「枠めっちゃとってしまってスリムじゃなくなってしまう」で枠と地をやめ、
 /// **高さ 44 の一行**にした: 小さい日本地図 →「13県　4つの国と地域　32,258 km」→ ›
@@ -94,7 +94,7 @@ struct TravelSummaryCard: View {
     }
 }
 
-/// 一行から開く画面（`PageBox`。写真の配列を持つ画面を直に積まない・2026-12-29）
+/// 一行から開く画面（`PageBox`。写真の配列を持つ画面を直に積まない）
 enum TravelPage: BoxedPage {
     /// 旅の記録の画面（行のどこを押しても）
     case record(isMine: Bool)
@@ -308,7 +308,7 @@ struct TravelRecordScreen: View {
 /// 旅の記録の画面の言葉（画面を持たない・試験で見張る）
 enum TravelRecordScreenText {
     static var title: String { L("旅の記録", "Travel log") }
-    /// 距離の数字の下の1行（押さなくても数え方が分かる・2026-12-02 確かめ役）
+    /// 距離の数字の下の1行（押さなくても数え方が分かる）
     static var distanceCaption: String { L("撮影地を直線で結んだ合計", "Straight lines between photo locations") }
     /// 国の数の名前（一行と同じ言い方）
     static var countriesLabel: String { L("国と地域", "Countries") }
@@ -363,7 +363,7 @@ enum TravelSummaryCardModel {
     }
 
     /// 行った県の数。人のページは出さない。自分のページは、写真で分かった県を読み終えるまで骨組み。
-    /// 読めなかったと言うのは自分の写真が読めなかったときだけ（2026-12-28 判断: 取り消された回は、また出たときに読み直す）
+    /// 読めなかったと言うのは自分の写真が読めなかったときだけ（また出たときに読み直す）
     /// - Parameters:
     ///   - read: 写真で分かった県をこの人の分で読み終えた
     ///   - failed: 自分の写真が読めなかった

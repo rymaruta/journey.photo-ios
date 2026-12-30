@@ -2,15 +2,14 @@ import SwiftUI
 
 /// ホームのいちばん上の「カードが届きました」の札（板 PassHome）。
 ///
-/// **入口の判断（2026-10-16）**: 板 PassHome はホームの見出しのすぐ下に札を置き、「ここから下はいつもの
+/// **入口の判断**: 板 PassHome はホームの見出しのすぐ下に札を置き、「ここから下はいつもの
 /// ホーム」と書いている。だからストーリーの輪より上に置く。札が出るのは**届いた束をまだ開いていない
 /// ときだけ**（誰ともすれちがわない日・開き終えた束は何も出さない）。帳は ≡ の「旅の楽しみ」
-/// （2026-12-11 札 #875 の3 にマイページの旅の記録の荷札から移した）。
-/// 入り切りは設定の「プライバシー」の「すれちがい乗車券」（2026-11-12 に「旅の道具」の節から移し、2026-12-10 の設定の案 A で節の名前が変わった）。
+/// 。入り切りは設定の「プライバシー」の「すれちがい乗車券」（2026-11-12 に「旅の道具」の節から移し）。
 ///
 /// 札を押すと束を開く（`PassViewerView`）。知らせを押したとき（`PassStore.requestOpen`）も同じ。
 ///
-/// **2026-11-10 判断（すぐ届く形）: 札・束を開いてめくる演出はそのまま使う。** 「束」は夕方の1回分ではなく
+/// **札・束を開いてめくる演出はそのまま使う。** 「束」は夕方の1回分ではなく
 /// **まだ開いていない分**（`PassStore.unopened`）で、すれちがうたびにその場で1枚ずつ重なる。開けば、その時までの
 /// 分を同じ演出でめくる。夕方にまとめる人も同じ札と演出（画面ごとに見た目を割らない）
 struct PassHomeSlot: View {
@@ -24,7 +23,6 @@ struct PassHomeSlot: View {
 
     /// 🔴 **この部品は中身だけ。** 写真を引く `.task`・「いま」を入れ直す処理は `GalleryView`
     /// （`LazyVStack` の外）が持つ——札が空の間は子が無く、ここに付けた `.task` が走らないことがあった
-    /// （2026-10-16 の読み直し）
     var body: some View {
         if !cards.isEmpty {
             PassHomeCard(cards: cards, isToday: PassHomeSlot.isToday(cards, now: now), open: open)
@@ -44,7 +42,7 @@ struct PassDeck: Identifiable {
     var id: String { cards.map(\.id).joined(separator: ",") }
 }
 
-/// 札の見た目。**#417 ①（2026-10-30 owner 採用・板 Main の `passArrived`）: 低い帯にした。**
+/// 札の見た目。**#417 ①（板 Main の `passArrived`）: 低い帯にした。**
 /// 高さ 76・角 16・地は札の面（#0E0E0F）・縁は真鍮 35%。左に束の絵（44×54）、真ん中に眉「カードが届きました」（11）・
 /// 明朝 18 の「今日 N 枚」（数は SF の等幅数字）・12 の地名、右に「束を開く ›」（13・真鍮・当たり 44）。
 /// 以前は高さ 176（束の絵 140×144・明朝 22）で、下の中身が 100pt 下がっていた。位置は見出しのすぐ下のまま（板 PassHome）
@@ -117,7 +115,7 @@ struct PassHomeCard: View {
             + Text(parts.suffix)
     }
 
-    /// 数の前後の字（「今日」「枚」・数と単位のあいだは空けない 2026-11-30）。英語は「N today」「N tickets」
+    /// 数の前後の字（「今日」「枚」）。英語は「N today」「N tickets」
     nonisolated static func countParts(count: Int, isToday: Bool) -> (prefix: String, suffix: String) {
         isToday ? (L("今日", ""), L("枚", " today")) : ("", L("枚", Plural.word(count, " ticket", " tickets")))
     }

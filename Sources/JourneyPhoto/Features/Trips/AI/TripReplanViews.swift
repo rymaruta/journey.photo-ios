@@ -1,10 +1,10 @@
 import SwiftUI
 
-/// 日程の上の「組み直す」（札 #667・案のページ「AI のほかの使いみち」の案1の模型）。
+/// 日程の上の「組み直す」（案のページ「AI のほかの使いみち」の案1の模型）。
 ///
 /// 板 Components の chip（`PillChip`・34、左右 14、字 13、選ぶと真鍮の字と縁とチェック）を2つ（「雨なら」「もっとゆっくり」）と、
 /// 「書いて頼む」（押すと欄が開く・`TripAICard` の書く欄と同じ形）。押すと AI が組んだ案が日程の所に出る（`TripReplanPreview`）。
-/// 押す回数: チップ 1 回（2026-11-24 判断・`TripQuickReplan`。押したらすぐ日程が変わり、知らせの帯と「元に戻す」で戻せる。
+/// 押す回数: チップ 1 回（`TripQuickReplan`。押したらすぐ日程が変わり、知らせの帯と「元に戻す」で戻せる。
 /// AI を使わない）。「書いて頼む」だけ AI で組み、案を見比べて「この案にする」の2回
 struct TripReplanBar: View {
     /// 組んでいる条件（その間はチップを止め、押したチップを選んだ形にする）
@@ -98,7 +98,7 @@ struct TripReplanBar: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("tripReplan.bar")
-        // 案が届いたら打った条件を片づける。組めなかった回は欄を開き直し、打った字をそのまま見せる（2026-12-12 判断）
+        // 案が届いたら打った条件を片づける。組めなかった回は欄を開き直し、打った字をそのまま見せる
         .onChange(of: proposed) { _, new in
             if new != nil { text = "" }
         }
@@ -141,7 +141,7 @@ struct TripReplanBar: View {
     private func submit() {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty, working == nil else { return }
-        // 2026-12-12 判断: 打った条件は案が届くまで欄に残す。断られた、圏外、上限のときに打ち直させない
+        // 打った条件は案が届くまで欄に残す。断られた、圏外、上限のときに打ち直させない
         // （消すのは `proposed` が届いたとき・下の onChange）
         writing = false
         focused = false
@@ -234,8 +234,7 @@ struct TripReplanPreview: View {
     }
 }
 
-/// 案の下の帯（案1の模型: 線のボタンと、写真の無い画面の主ボタン「この案にする」＝真鍮の塗りに墨）。
-/// 2026-11-20 判断（札 #667 の確かめ役）: 線のボタンは「今のままにする」（模型の「元に戻す」は、置き換えたあとの
+/// 案の下の帯（案1の模型: 線のボタンと、写真の無い画面の主ボタン「この案にする」＝真鍮の塗りに墨）。線のボタンは「今のままにする」（模型の「元に戻す」は、置き換えたあとの
 /// 「元に戻す」と同じ言葉で紛れる）。別の条件で組み直している間は「この案にする」を止める（古い案を選ばせない）
 struct TripReplanActions: View {
     /// 別の条件で組み直している

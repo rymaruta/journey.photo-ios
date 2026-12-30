@@ -1,6 +1,6 @@
 import SwiftUI
 
-// DM の会話から旅行プランを作る（2026-11-12 判断・資料「SNS をもっと SNS に」2a の段①と段②・1.1.83）。
+// DM の会話から旅行プランを作る（資料「SNS をもっと SNS に」2a の段①と段②・1.1.83）。
 //
 // 押す回数: 今 約14回（写真ごとに開く→行きたい ×3、マイページ→旅行プラン→作る→3つ選ぶ→日付→作る）→ 4 回
 // （帯 → 日付を選ぶ → 休みの組 → 旅行プランを作る）。
@@ -49,7 +49,7 @@ final class DMTripModel: ObservableObject {
         apply(index: fetchedIndex, aliases: fetchedAliases, photos: fetchedPhotos)
     }
 
-    /// 読んだ結果を映す。**読めなかった分は前の表を残す**（空の表で上書きしない・2026-11-12 確かめ役の指摘）
+    /// 読んだ結果を映す。**読めなかった分は前の表を残す**（空の表で上書きしない）
     func apply(index fetchedIndex: [OfficialSpot]?, aliases fetchedAliases: [String: [String]], photos fetchedPhotos: [Photo]?) {
         if let fetchedIndex {
             lookup = TripPlanText.SpotLookup(fetchedIndex)
@@ -231,7 +231,7 @@ struct DMTripDraftStep: View {
         .navigationTitle(L("旅行プランの下書き", "Trip draft"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            // 閉じるは左上（2026-11-13 owner 承認・#187・旅行プランを作る流れと同じ位置・画面ごとに割らない）
+            // 閉じるは左上（旅行プランを作る流れと同じ位置・画面ごとに割らない）
             ToolbarItem(placement: .cancellationAction) {
                 SheetCloseButton().disabled(model.saving)
             }
@@ -265,7 +265,7 @@ struct DMTripCandidatesSheet: View {
     @EnvironmentObject private var environment: AppEnvironment
     @State private var query = ""
     @State private var retrying = false
-    /// 文からの候補。**開いたとき（索引が読めたとき）に1回だけ作る**（索引の全部と文を比べるので重い・2026-11-12）
+    /// 文からの候補。**開いたとき（索引が読めたとき）に1回だけ作る**（索引の全部と文を比べるので重い）
     @State private var suggested: [OfficialSpot] = []
 
     private func rows(_ typed: String) -> [OfficialSpot] {

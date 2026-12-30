@@ -9,8 +9,7 @@ import Combine
 @MainActor
 final class PhotoMapViewModel: ObservableObject {
 
-    /// 「リストで見る」のシートの中の切り替え（2026-12-11 判断・札 #875 の案4）。
-    /// 前は地図の上に「地図 / スポット / リスト」の札を積んでいた（#426）。地図は画面いっぱいにし、
+    /// 「リストで見る」のシートの中の切り替え。前は地図の上に「地図 / スポット / リスト」の札を積んでいた。地図は画面いっぱいにし、
     /// 一覧はシートにまとめた。目印は `map.list.<名前>`
     enum ListMode: String, CaseIterable, Identifiable, Hashable {
         /// 観光スポットを近い順に / 都道府県ごとのまとまり
@@ -34,8 +33,7 @@ final class PhotoMapViewModel: ObservableObject {
     /// 写真の一覧を取れなかった（圏外で控えも無い）。**0枚とは分ける**
     @Published private(set) var loadFailed = false
     /// 撮影スポットの行・画面で写真の数を言ってよいか（読み込み前・初回の失敗で手元が空なら「0枚」と言わない）。
-    /// 地図の行・リスト・札・撮影スポットの画面は**全部これを読む**（2026-11-11 確かめ役の指摘: 画面ごとに
-    /// 式を書いていて、どこかを `true` に固定しても試験が落ちなかった。`MapPhotosKnownTests` が動きで見る）
+    /// 地図の行・リスト・札・撮影スポットの画面は**全部これを読む**（どこかを `true` に固定しても試験が落ちなかった。`MapPhotosKnownTests` が動きで見る）
     var photosKnown: Bool {
         SpotScreen.photosKnown(loadFailed: loadFailed || !loaded, photos: photos)
     }
@@ -76,7 +74,7 @@ final class PhotoMapViewModel: ObservableObject {
     /// 打つのが `queryDebounce` だけ止まったら `query` へ写す。確定（return）は `commitTypedQuery()`、
     /// × は `query = ""` でその場で効かせる。
     ///
-    /// 2026-10-07 判断: 間引きは 250ms。探すの人の検索（`SearchViewModel.search`・300ms）は通信の
+    /// 間引きは 250ms。探すの人の検索（`SearchViewModel.search`・300ms）は通信の
     /// ための待ちで、ここは手元の絞りだけなので少し短くする。仕組みは同じ（前の待ちを取り消し、
     /// 眠ってから写す）だが、あちらは通信の回の番号まで持つので関数は分けたまま
     @Published var typedQuery = "" {
@@ -130,17 +128,15 @@ final class PhotoMapViewModel: ObservableObject {
     /// チップで選んだ種類（写真の分類）
     @Published private(set) var category: String?
     /// 欄の語が種類の名前そのもの（「建築」「自然」など）なら、その種類（`CategoryChoices.named`）。
-    /// 2026-12-11 判断（札 #875 の案4）: 欄に種類の名前を打てば、チップを開かずに種類で絞る（押す回数 0）。
-    /// その間は語を撮影地や観光スポットの名前には当てない（当てると「建築」で観光スポットのピンが消える）。
+    /// 欄に種類の名前を打てば、チップを開かずに種類で絞る（押す回数 0）。その間は語を撮影地や観光スポットの名前には当てない（当てると「建築」で観光スポットのピンが消える）。
     /// 絞り直す（`refresh`）ときだけ決める——描くたびに語を比べない
     @Published private(set) var typedCategory: String?
     /// いま写真に効いている種類。欄に打った種類がチップより先（いま打っている方が新しい）
     var activeCategory: String? { typedCategory ?? category }
-    /// 「写真がまだ無い所」で絞っているか（頁29 案5・2026-12-16 owner「4,5も欲しいね」）。
-    /// 絞っている間は写真のピンを出さず、観光スポットのピンを写真の結びが1枚も無いものだけにする。
+    /// 「写真がまだ無い所」で絞っているか（頁29 案5）。絞っている間は写真のピンを出さず、観光スポットのピンを写真の結びが1枚も無いものだけにする。
     /// 種類のチップとは同時に効かせない（種類は写真の分類で、写真を出さない絞りと重ならない）
     @Published private(set) var withoutPhotos = false
-    /// 場所のバッジが数える所だけに絞っているか（「近くの城を地図で見る」・2026-12-22）。`withoutPhotos` と同じく
+    /// 場所のバッジが数える所だけに絞っているか（「近くの城を地図で見る」）。`withoutPhotos` と同じく
     /// 写真のピンは出さず、種類のチップとは同時に効かせない
     @Published private(set) var place: BadgePlace?
     /// 写真のピンを出さない絞り込みの間か
@@ -199,7 +195,7 @@ final class PhotoMapViewModel: ObservableObject {
     @Published private(set) var spotAliases: [String: [String]] = [:]
     /// 別名を取り終えたか（取れなかった回も立つ）。語への寄せの当たり外れはこれを待って決める
     @Published private(set) var aliasesSettled = false
-    /// 写真を撮影スポットに自動で結んだ表（`OfficialSpotService.fetchPhotoLinks`・2026-10-31 #425）。
+    /// 写真を撮影スポットに自動で結んだ表（`OfficialSpotService.fetchPhotoLinks`）。
     /// 「観光スポット」の行の枚数と「県ごと」の県の段が、`spotId` と同じに数える。取れなければ空（`spotId` だけ）。
     /// 索引と一緒に届ける（索引の「読み終えた」より前に入れ、数が後から変わらないようにする）
     @Published private(set) var photoLinks = SpotPhotoLinks.empty {
@@ -212,7 +208,7 @@ final class PhotoMapViewModel: ObservableObject {
     /// 写真の詳細で外した・戻したあと（`SpotLinkRevision` が上がった）に表を読み直す。行の枚数と県の段が
     /// サイトの作り直しを待たずにそろう。表は控えから返る（通信しない）。
     ///
-    /// 🔴 **「反映済み」は表を読み終えて入れてから記録する**（2026-10-31 見直しの指摘）。読む前に記録すると、
+    /// 🔴 **「反映済み」は表を読み終えて入れてから記録する**。読む前に記録すると、
     /// 読んでいる途中で取り消された回（画面を離れた）に古い表のまま「反映済み」になり、次に外す・戻すまで
     /// 数がそろわなかった。待つ間に新しい回が入れていたら、古い回の答えで上書きしない
     func refreshPhotoLinks(revision: Int, spots: OfficialSpotService) async {
@@ -241,7 +237,7 @@ final class PhotoMapViewModel: ObservableObject {
     private var indexTask: Task<Void, Never>?
     /// 読み込みの回の番号。**新しい回が始まったら、古い回の答えは書かない**——
     /// 「もう一度」を続けて押すと、遅れて返った古い回（失敗）が新しい回（成功）を
-    /// 上書きしていた（2026-10-02 のレビュー）
+    /// 上書きしていた
     ///
     /// 画面からは読むだけ（一覧の詳細の `.task(id:)` に混ぜる——`SpotDetailNeeds.listTaskId`）
     private(set) var loadGeneration = 0
@@ -285,7 +281,7 @@ final class PhotoMapViewModel: ObservableObject {
         refreshCategoryEmpty()
     }
 
-    /// **種類で絞っていて、見えている範囲（範囲で絞っていればその枠）にその種類の写真が1枚も無いか**（2026-12-11）。
+    /// **種類で絞っていて、見えている範囲（範囲で絞っていればその枠）にその種類の写真が1枚も無いか**。
     /// 地図の上の帯「この辺りに「人物」の写真はありません」に使う。観光スポットのピンは残るので、黙ると
     /// 「写真が読めていない」のか「この辺りに無い」のか分からない。読めなかった回は言わない（失敗の帯が言う）。
     /// 変わったときだけ知らせる（地図が動くたびに描き直させない）
@@ -324,9 +320,8 @@ final class PhotoMapViewModel: ObservableObject {
 
     /// 「このエリアを検索」中はその範囲の中だけ、そうでなければ見えている枠で数える（寄せたかの決め方は `OfficialPins.zoomedFrame`）。
     ///
-    /// 🔴 **2026-12-11 判断（札 #875 の案4・owner 決定）: 種類で絞っても観光スポットのピンは残す。**
-    /// 種類は写真の分類（風景・建築…）なので、絞るのは写真のピンだけ。前（2026-10-08〜）はピンごと隠し、
-    /// 「「風景」で絞っている間は、観光スポットを出しません」の帯をもう1段積んでいた。
+    /// 🔴 **種類で絞っても観光スポットのピンは残す。**
+    /// 種類は写真の分類（風景・建築…）なので、絞るのは写真のピンだけ。前はピンごと隠し、「「風景」で絞っている間は、観光スポットを出しません」の帯をもう1段積んでいた。
     /// 欄に種類の名前を打った回（`typedCategory`）も、語を名前に当てずにピンを残す（`textQuery`）
     private func refreshOfficialPins() {
         // 索引をそろえている間は置かない（主スレッドで全件をそろえ直さない）。そろったらここを通り直す
@@ -420,13 +415,13 @@ final class PhotoMapViewModel: ObservableObject {
     @Published private(set) var listDetailsRevision = 0
 
     /// 「リストで見る」の「観光スポット」「県ごと」に出す行（`needs`・`SpotDetailNeeds.mapSpotList` / `mapRegionList`）の詳細を読み、
-    /// 届いたら行を入れ替えて一覧を描き直させる（分けた置き場・2026-10-08）。
+    /// 届いたら行を入れ替えて一覧を描き直させる（分けた置き場）。
     ///
     /// 詳細の和が予算（`OfficialSpotService.detailPrefetchBudget`）を超えると、索引のあとは全区分を読まない。
     /// ピンだけ読んでいた回は、一覧の行が索引だけのまま（丸写真が無くカメラの印）になっていた。
     /// 画面は `.task(id: SpotDetailNeeds.listTaskId(needs, generation: loadGeneration))` で呼ぶ——重ねたら鍵が空になって止まる。
     ///
-    /// **読み込みの回（`loadGeneration`）も鍵に入れる**（2026-10-08 のレビュー）。読んでいる途中に読み直し（`load`）が
+    /// **読み込みの回（`loadGeneration`）も鍵に入れる**。読んでいる途中に読み直し（`load`）が
     /// 始まると、下の見張りでこの回の答えは捨てる。索引は60秒の控えから同じ索引だけの行で返るので、`needs` だけの鍵は
     /// 変わらず、`.task` が走り直さない——行がカメラの印のまま残っていた。回が変われば鍵も変わり、読み直す。
     ///
@@ -539,7 +534,7 @@ final class PhotoMapViewModel: ObservableObject {
 
     /// チップ。**押し直すと外れる**（`CategoryChoices.toggle` と同じ約束）
     ///
-    /// 🔴 **押し直しは、いま効いている種類（`activeCategory`）と比べる**（2026-12-11 確かめ役の指摘）。欄に「人物」と
+    /// 🔴 **押し直しは、いま効いている種類（`activeCategory`）と比べる**。欄に「人物」と
     /// 打っている間は「人物」のチップが選んだ形で見えるので、押したら外す（欄の語も下ろす）。前はチップの選択だけと
     /// 比べていて、押しても外れなかった。別の種類を押したら、欄の語は下ろしてそちらにする
     func select(category choice: String?) {
@@ -644,7 +639,7 @@ final class PhotoMapViewModel: ObservableObject {
     }
 
     /// 「リストで見る」のシートに出す絞り込みの行。**「観光スポット」の一覧では種類の行を出さない**——種類で絞れるのは写真だけで、
-    /// 観光スポットの行は種類で減らない（出すと絞れていると読める・2026-12-11 見直しの指摘）。語の行はどちらにも出す
+    /// 観光スポットの行は種類で減らない（出すと絞れていると読める）。語の行はどちらにも出す
     var listFilters: [ActiveFilter] {
         listMode == .spots ? activeFilters.filter { $0.kind != .category } : activeFilters
     }
@@ -667,8 +662,7 @@ final class PhotoMapViewModel: ObservableObject {
         L("「\(name)」で絞り込み中", "Filtered by “\(name)”")
     }
 
-    /// 地図を絞りの当たりへ寄せ直してよいか。**欄に種類の名前を打っただけでは寄せない**（2026-12-11 確かめ役の指摘:
-    /// 「街」と打って止まっただけで地図が勝手に動いた）。寄せるのは確定（return）でチップへ移ったとき。
+    /// 地図を絞りの当たりへ寄せ直してよいか。**欄に種類の名前を打っただけでは寄せない**。寄せるのは確定（return）でチップへ移ったとき。
     /// 範囲で絞っている間は動かさない（押した範囲がそのまま答え）
     var reframesOnFilterChange: Bool { areaFrame == nil && typedCategory == nil }
 

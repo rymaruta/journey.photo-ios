@@ -1,14 +1,14 @@
 import SwiftUI
 import UIKit
 
-/// 旅行プランを仲間と使う画面の部品（2026-11-12・資料「SNS をもっと SNS に」2b・札 #553）。
+/// 旅行プランを仲間と使う画面の部品（資料「SNS をもっと SNS に」2b）。
 ///
 /// 旅行プランの詳細（`TripPlanDetailView`）の題・日付の下に置く:
 ///   - 共有していないプラン: 「仲間を誘う」（DM から作ったプランは「[名前] と共有する」）
 ///   - 共有したプラン: 「N人」と顔の段・「仲間を誘う」・「日程 | 会話」の切り替え
 /// 新しいタブ・設定の行は足さない（「直感的で簡単に」）。誘うのは 2 回（仲間を誘う → LINE で送る）。
 ///
-/// 色（2026-11-12 判断・板 DesignSystem「黒塗りの真鍮」）: 写真の無い画面なので、主ボタン（共有する・LINE で送る）は
+/// 色（板 DesignSystem「黒塗りの真鍮」）: 写真の無い画面なので、主ボタン（共有する・LINE で送る）は
 /// 真鍮の塗りに墨。誘うの丸ボタンは線のボタン。選んでいる切り替えは面の段 `surface8`（`VisitedMapScreen` と同じ形）、
 /// 会話の未読は真鍮の点（受信箱と同じ `BrassDot`）。吹き出しは DM と同じ（`DMBubble`）
 
@@ -29,7 +29,7 @@ struct TripShareStrip: View {
     let chatUnread: Bool
     let onShareWithPeer: () -> Void
     let onInvite: () -> Void
-    /// 「仲間を誘う」をこの段に出すか。**日程の画面では出さない**（2026-11-16 判断・使い勝手の見直し A6:
+    /// 「仲間を誘う」をこの段に出すか。**日程の画面では出さない**（使い勝手の見直し A6:
     /// 「日付」の欄と同じ行の右へ移した・`TripPlanDetailView.inviteButton`）。会話の画面では今どおりここ
     var showsInvite = true
 
@@ -120,8 +120,8 @@ struct TripShareStrip: View {
 
     /// 「日程 | 会話 | お金のメモ | 写真」（板「表示の切替」）。会話に未読があれば真鍮の点。
     /// 写真（みんなの一冊）は 2026-12-14 に後ろへ足した（今ある3つの位置を動かさない）。
-    /// 2026-12-16（頁28 案3）: 4つが1列に入らない幅と文字の大きさでは **2つずつ2段** に並べる
-    /// （前は 0.8 まで縮めても「お金のメモ」が切れていた）。並び順は同じ
+    /// 4つが1列に入らない幅と文字の大きさでは **2つずつ2段** に並べる
+    /// 。並び順は同じ
     private var tabPicker: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 2) {
@@ -209,7 +209,7 @@ struct TripInviteSheet: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(WebTheme.surface3, in: RoundedRectangle(cornerRadius: JPRadius.s))
                     .accessibilityIdentifier("tripShare.inviteURL")
-                // 主ボタンは 50（写真の無い画面の主ボタン・真鍮の塗り＋墨。前は自前の 48・札 #768）
+                // 主ボタンは 50（写真の無い画面の主ボタン・真鍮の塗り＋墨）
                 Button { sendByLine(url) } label: {
                     Text(L("LINE で送る", "Send with LINE"))
                         .jpPillButton(.main(onPhoto: false))
@@ -268,8 +268,7 @@ struct TripInviteSheet: View {
     }
 }
 
-/// 会話（「日程 | 会話」の会話）。**グループの会話と同じ並び**（吹き出し・顔・時刻・日の区切り・`GroupRows`・2026-12-29 板 TripChat）で、
-/// 場所を足した通は札で出す
+/// 会話（「日程 | 会話」の会話）。**グループの会話と同じ並び**（吹き出し・顔・時刻・日の区切り・`GroupRows`）で、場所を足した通は札で出す
 struct TripChatPane: View {
     let planId: String
     let plan: TripPlan
@@ -287,7 +286,7 @@ struct TripChatPane: View {
     @State private var sending = false
     @State private var sendError: String?
     @State private var memberList: [TripMember] = []
-    /// 通報する通（長押しの「通報」・2026-11-14 札 #597）
+    /// 通報する通（長押しの「通報」）
     @State private var reportTarget: ReportTarget?
     /// ブロックを確かめる相手（長押しの「ブロック」）
     @State private var blockTarget: BlockTarget?
@@ -407,8 +406,7 @@ struct TripChatPane: View {
     @ViewBuilder
     private func row(_ message: TripChatMessage, look: GroupRow) -> some View {
         if let event = message.event {
-            // 「ひがし茶屋街」「日程に足しました」「1日目」の札（真ん中寄せ・足した人の名前つき）。
-            // 「日程に足しました」と「1日目」は余白で分ける（中黒で区切らない・2026-11-12）
+            // 「ひがし茶屋街」「日程に足しました」「1日目」の札（真ん中寄せ・足した人の名前つき）。「日程に足しました」と「1日目」は余白で分ける（中黒で区切らない）
             VStack(spacing: 2) {
                 Text(name(message.from))
                     .font(JPFont.caption)
@@ -471,7 +469,7 @@ struct TripChatPane: View {
             .modifier(TripMessageMenu(actions: TripShareText.messageActions(message, authorDeleted: isDeleted(message.from)),
                                       copy: {
                                           UIPasteboard.general.string = text
-                                          // 押せたことを知らせる（1対1とグループの会話と同じ・2026-12-21）
+                                          // 押せたことを知らせる（1対1とグループの会話と同じ）
                                           toasts.show(DMBubble.copiedNotice)
                                       },
                                       report: { report(message, text: text) },
@@ -494,8 +492,8 @@ struct TripChatPane: View {
         }
     }
 
-    /// 1通の上限（500 字）を越えて打てない（DM の入力欄と同じ・2026-11-12 確かめ役の指摘10）。
-    /// 打ちかけは覚える（日程やお金のタブへ替えて戻っても消えない・1対1の会話と同じ `TypingDrafts`・2026-12-21）
+    /// 1通の上限（500 字）を越えて打てない（DM の入力欄と同じ）。
+    /// 打ちかけは覚える（日程やお金のタブへ替えて戻っても消えない・1対1の会話と同じ `TypingDrafts`）
     private func edited(old: String, new: String) {
         let kept = TripShareText.limitedDraft(old: old, new: new)
         if kept != new { draft.text = kept }
@@ -619,7 +617,7 @@ private struct TripChatOpenMark: ViewModifier {
     }
 }
 
-/// 会話の1通の長押し（2026-11-14・札 #597・審査ガイドライン 1.2）。文の通には「コピー」を先頭に（自分の通にも・DM の吹き出しの
+/// 会話の1通の長押し（審査ガイドライン 1.2）。文の通には「コピー」を先頭に（自分の通にも・DM の吹き出しの
 /// 長押しと同じ）、**ほかの仲間の文の通にだけ**その後ろに「通報」「ブロック」を出す（`TripShareText.messageActions`）。
 /// 言葉と印は DM の吹き出しのコピー・「…」の通報・ブロックと同じ。出すものが無い通（札）にはメニューを付けない
 private struct TripMessageMenu: ViewModifier {
@@ -668,7 +666,7 @@ struct TripInboxRow: View {
                         .font(JPFont.body.weight(unread ? .bold : .medium))
                         .foregroundStyle(WebTheme.text)
                         .lineLimit(1)
-                    // 題と人数は余白と色で分ける（中黒で区切らない・2026-11-12）
+                    // 題と人数は余白と色で分ける（中黒で区切らない）
                     Text(TripShareText.memberCount(item.members.count))
                         .font(JPFont.caption.monospacedDigit())
                         .foregroundStyle(WebTheme.text3)
@@ -693,7 +691,7 @@ struct TripInboxRow: View {
 }
 
 /// プランの一覧を読んでから詳細を出す。受信箱からプランの会話を開く（`startTab: .chat`）・
-/// ホームの旅の札から今日の日程を開く（`opensToday`・2026-11-16 判断・使い勝手の見直し A2）
+/// ホームの旅の札から今日の日程を開く（`opensToday`・使い勝手の見直し A2）
 struct TripPlanOpenView: View {
     let planId: String
     var startTab: TripShareText.Tab = .days
@@ -717,7 +715,7 @@ struct TripPlanOpenView: View {
                                    opensReview: opensReview)
             } else if Self.showsSaved(status: model.status, offline: connectivity.isOffline, failedOnce: failedOnce),
                       let manifest = offline.manifest(planId) {
-                // 2026-12-21 判断: 圏外や弱い電波で読めなければ、端末に保存した旅を出す（「読み込めませんでした」で止めない）
+                // 圏外や弱い電波で読めなければ、端末に保存した旅を出す（「読み込めませんでした」で止めない）
                 OfflineTripView(manifest: manifest, retry: { Task { await load() } }, retrying: model.status == .loading)
             } else if model.status == .failed {
                 ErrorBanner(title: Labels.Common.loadFailed, message: Labels.Common.checkConnection) {

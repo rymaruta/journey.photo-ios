@@ -4,7 +4,7 @@ import SwiftUI
 import UIKit
 #endif
 
-/// 回す箱の絵（正面・側面・背面・上・底・持ち手・付け根の金具）の、端末の置き場（2026-11-11 判断・1 回目に開く間の止まりを縮める）。
+/// 回す箱の絵（正面・側面・背面・上・底・持ち手・付け根の金具）の、端末の置き場（1 回目に開く間の止まりを縮める）。
 ///
 /// run 1041 / 1047 / 1050: 1 回目に開く間の止まりのほとんどは、SceneKit が絵を読むときに主スレッドで塗る時間だった。
 /// 塗った絵を PNG（色を変えない形）で端末に置き、同じトランクなら読み込んで渡す（塗らない）。
@@ -29,7 +29,7 @@ enum TrunkSpinDiskCache {
     // MARK: 合図
 
     /// 絵に効くものを全部並べた合図（JSON・鍵の順。名札の名前が無いことと "-" を分ける）。
-    /// OS の版も入れる（iOS を上げて書体の形が変わったとき、古い絵を使わない・2026-11-11 確かめ役）。
+    /// OS の版も入れる（iOS を上げて書体の形が変わったとき、古い絵を使わない）。
     /// 主スレッドの時間の内訳を `SpinDiskSig…` に残す（run 1075 で読む時間が 70〜120ms → run 1083 で内訳を取った）
     static func signature(_ key: TrunkSpinKey, bold: Bool? = nil) -> String {
         TrunkPerfMeter.measure("SpinDiskSig") {
@@ -71,7 +71,7 @@ enum TrunkSpinDiskCache {
          [label.place.name, label.place.latin ?? NSNull(), label.place.country ?? NSNull()] as [Any],
          label.season?.rawValue ?? NSNull(), label.timeslot?.rawValue ?? NSNull(), label.milestone?.rawValue ?? NSNull(),
          label.seed, label.at, label.foil, label.pos.map { [$0.x, $0.y, $0.rot, $0.side.rawValue] as [Any] } ?? NSNull(), label.slot ?? NSNull(),
-         // 作り直し・好きなデザイン（#706）。好きなデザインは絵を替えるので、違えば別の絵として持つ
+         // 作り直し・好きなデザイン。好きなデザインは絵を替えるので、違えば別の絵として持つ
          label.rerolls, label.candidates, label.custom.map { [$0.shape, $0.palette, $0.art] } ?? NSNull()]
     }
 
@@ -83,7 +83,7 @@ enum TrunkSpinDiskCache {
 
     /// OS の版（iOS の版。合図に入れる）
     ///
-    /// 2026-11-25（Swift 6）: `UIDevice`・`UIAccessibility` はメインアクタ。合図は回す画面を開くとき（メインスレッド）に作るので、
+    /// `UIDevice`・`UIAccessibility` はメインアクタ。合図は回す画面を開くとき（メインスレッド）に作るので、
     /// メインスレッドではそのまま読む。ほかの糸から呼ばれたときは、OS の版は `ProcessInfo` から同じ形（"18.1"・"18.1.1"）で作る
     static var systemVersion: String {
         #if os(iOS)
@@ -153,7 +153,7 @@ enum TrunkSpinDiskCache {
     // MARK: 書く列
 
     private static let writer = DispatchQueue(label: "trunk-spin-disk", qos: .utility)
-    /// 世代の数はロックの中（`Locked`・2026-11-25 Swift 6）
+    /// 世代の数はロックの中（`Locked`）
     private static let generationBox = Locked(0)
 
     private static var generation: Int { generationBox.value }

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// **UI テストの事実取りだけ**（`PreviewSession.layoutProbe`・`-JPPreviewLayoutProbe YES`・Debug のみ・2026-11-14）。
+/// **UI テストの事実取りだけ**（`PreviewSession.layoutProbe`・`-JPPreviewLayoutProbe YES`・Debug のみ）。
 ///
 /// ホームの上の札（`TopCardFace`）の小さい行（出典）が、何pt の幅に・何pt 要る字を入れているか、札の背は何pt かを
 /// 値に出す。札は1つの読み上げの要素（`.accessibilityElement(children: .combine)`）で、ボタンの中でもあるので、
@@ -64,7 +64,7 @@ struct TopCardHeightProbe: ViewModifier {
     }
 }
 
-/// 写真の出典の行（`TopCardFace.creditLine`・2026-11-14）の寸法を測る（`PreviewSession.layoutProbe` のときだけ）。
+/// 写真の出典の行（`TopCardFace.creditLine`）の寸法を測る（`PreviewSession.layoutProbe` のときだけ）。
 ///
 /// 値は `credit title=… avail=<行に渡された幅> needs=<形ごとの要る幅> tail=<「 / ライセンス」の要る幅> head=<頭＋…の要る幅>
 /// form=<入った形の番号 1〜 か cut> headVisible=<yes|no> sample=<見本の作者に残った幅>/<見本の頭＋…の要る幅>

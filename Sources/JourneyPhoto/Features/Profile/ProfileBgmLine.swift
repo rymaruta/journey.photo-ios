@@ -3,10 +3,8 @@ import UIKit
 
 /// マイページの BGM の行（見出しの中・ひとことの下）。
 ///
-/// **2026-12-10 判断（owner「曲の枠は少し小さすぎる。全体のバランス考えて。ユーザが設定してるということは、
-/// みんなに知って欲しい意図あると思う」）: 行の高さを 44 にし、曲名と歌手名を2段にした。**
-/// 2026-12-02（札 #794・案 A）に札をやめて1行にした形は変えない（枠も下のリンクも足さない）。
-/// 下の旅の記録の一行と並べても弱く見えない大きさにする。
+/// **行の高さを 44 にし、曲名と歌手名を2段にした。**
+/// 2026-12-02（案 A）に札をやめて1行にした形は変えない（枠も下のリンクも足さない）。下の旅の記録の一行と並べても弱く見えない大きさにする。
 /// 「[ジャケット 44] 曲名（上）歌手名（下） …… Apple Music で聴く ↗」
 /// - ジャケット: 44×44（押せる高さ 44 とそろえる）。曲の `artwork` を `SongArtwork` で読む
 ///   （ストーリーの曲の札と同じ読み方・同じ控え。新しい通信先は無い）。
@@ -17,7 +15,7 @@ import UIKit
 ///   **ジャケットは写真なので、上に置く印は白**（真鍮は置かない）
 /// - 試聴の進み（再生中だけ）: ジャケットの外を 1pt 空けて回る線。下地は真鍮 28% の 1pt、進みは真鍮 2pt・端は丸め・
 ///   12 時から時計回り（`JacketEdge`）。**縁の外は黒地なので真鍮でよい**。「動きを減らす」がオンなら 1 秒ごとに飛び飛びで進める
-///   2026-12-24 判断（owner「再生機はみ出してる」）: 線は 44 の枠の中に収める。再生中だけジャケットを 38 に縮め、空いた所に線を引く。
+///   2026-12-24 判断: 線は 44 の枠の中に収める。再生中だけジャケットを 38 に縮め、空いた所に線を引く。
 ///   前は枠の外へ 3pt 出ていて、左が画面の端の線より飛び出し、2曲以上ではスクロールの枠で切れていた
 /// - 曲名は 15pt semibold の白（1行・…）、その下に歌手名 13pt の text-3（1行・…）。字の段は行の真ん中
 /// - 右の「Apple Music で聴く ↗」（審査の決まり 5.2.5・`AppleMusicLink`）は行の真ん中の高さ
@@ -30,12 +28,12 @@ import UIKit
 /// たびにマイページ全体（格子まで）が描き直される。進みも `@Published` にせず、
 /// 鳴っている間だけこの行の `TimelineView` が読みに行く
 ///
-/// **2026-10-28 判断（owner「音楽再生しながらスクロールすると重い」）: 見えていない間は時計を止める。**
+/// **見えていない間は時計を止める。**
 /// 見えているか（`onAppear`/`onDisappear` と、スクロールの見えている枠に掛かっているか）で止める
 ///
-/// 人のプロフィール（`UserProfileView`）には BGM の行が無い（2026-12-05 に確かめた）。出すときはこの行を使う
+/// 人のプロフィール（`UserProfileView`）には BGM の行が無い。出すときはこの行を使う
 ///
-/// 2026-12-14: 2曲以上ある人は、この行を横に並べたカルーセル（`ProfileBgmCarousel`）で出す。行そのものは変えない
+/// 2曲以上ある人は、この行を横に並べたカルーセル（`ProfileBgmCarousel`）で出す。行そのものは変えない
 struct ProfileBgmLine: View {
 
     let song: Photo.Song
@@ -124,7 +122,7 @@ struct ProfileBgmLine: View {
         }
     }
 
-    /// 「▶ フル尺」（持ち主が YouTube の動画を付けた曲だけ・2026-12-16 owner）。押すと見える再生器で選んだ位置から流す。
+    /// 「▶ フル尺」（持ち主が YouTube の動画を付けた曲だけ）。押すと見える再生器で選んだ位置から流す。
     /// 字は Apple Music のリンクと同じ形（caption の semibold・真鍮・押せる高さ 44）で、行を増やさない
     @ViewBuilder
     private var fullLengthButton: some View {
@@ -156,7 +154,7 @@ struct ProfileBgmLine: View {
     private var playButton: some View {
         let playing = player.isPlaying(song.previewURL)
         return Button {
-            // 持ち主が選んだ流し始め（好きな部分）から鳴らす（2026-12-16 owner）
+            // 持ち主が選んだ流し始め（好きな部分）から鳴らす
             player.toggle(song.previewURL, song: song, from: Double(song.startSec ?? 0))
         } label: {
             HStack(spacing: Self.artworkSpacing) {
@@ -188,8 +186,7 @@ struct ProfileBgmLine: View {
         .accessibilityIdentifier("mypage.bgm")
         .onAppear { appeared = true }
         .onDisappear { appeared = false }
-        // 値は「見えているか」の真偽だけ——送るたびに枠は変わるが、書き換えるのは境目をまたいだときだけ。
-        // 縦（マイページ）と横（曲のカルーセル・2026-12-14）の両方の見えている枠で見る
+        // 値は「見えているか」の真偽だけ——送るたびに枠は変わるが、書き換えるのは境目をまたいだときだけ。縦（マイページ）と横（曲のカルーセル）の両方の見えている枠で見る
         // （軸を決めずに読むと、いちばん近いカルーセルの枠だけを見て、縦に送って隠れても時計が止まらない）
         .onGeometryChange(for: Bool.self) { proxy in
             Self.isInViewport(size: proxy.size, visibleBounds: proxy.bounds(of: .scrollView(axis: .vertical)))

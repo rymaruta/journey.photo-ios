@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// マップのシートの行きたい場所のいちばん下に置く、夕方の天気の案内（Pro でない人だけ。札 #874 の1、札 #1108）。
-/// 押すと Pro の案内を開く（設定の行と同じ `proPaywall`）。
+/// マップのシートの行きたい場所のいちばん下に置く、夕方の天気の案内（Pro でない人だけ）。押すと Pro の案内を開く（設定の行と同じ `proPaywall`）。
 /// 案内はシートの側に付ける（購入が届くと天気を読み直してこの行が消えるので、行に付けると案内まで閉じる）。
 /// 出すかどうかは `MapWishlistSheetText.showsProLine`
 struct MapWishProLine: View {

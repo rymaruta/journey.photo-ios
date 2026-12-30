@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// **ストーリーの輪1つ**（v2 の板 StoryRings・Components 03「まだ見ていない輪／見終わった輪」・2026-10-14）。
+/// **ストーリーの輪1つ**（v2 の板 StoryRings・Components 03「まだ見ていない輪／見終わった輪」）。
 ///
 /// 外径 64・線 2・線と写真の間の黒いすき間 3・写真 54。本数は輪の切れ目で見せる（1本は切れ目なし）。
 ///
@@ -8,15 +8,14 @@ import SwiftUI
 ///   `WebTheme.accentMetal`）。CLAUDE.md の owner の好み「未見の輪は真鍮」と同じ
 /// - **見た**: 白 22%
 ///
-/// ホームの輪の並び（`StoriesRow`）の自分・人の輪がこの1つを使う（以前は行の中に
-/// 外径 62・写真 52・一色の真鍮で書いていた）
+/// ホームの輪の並び（`StoriesRow`）の自分・人の輪がこの1つを使う
 struct StoryRing<Content: View>: View {
 
     /// 本数（切れ目の数）。1以下は切れ目なし
     let count: Int
     let unseen: Bool
     /// 外径。ホームの輪は 64（板）。**プロフィールの顔・写真の作者の顔は、その顔の大きさのまま**
-    /// 輪を描き、写真を内側へ縮める（2026-10-22・顔の周りの並びを動かさない）
+    /// 輪を描き、写真を内側へ縮める（顔の周りの並びを動かさない）
     let diameter: CGFloat
     let content: Content
 
@@ -30,7 +29,7 @@ struct StoryRing<Content: View>: View {
 
     var body: some View {
         ZStack {
-            // 🔴 **輪の下に黒の丸を敷く**（2026-10-22 の確かめ）。カバー写真の上に重なる顔（人のページ・
+            // 🔴 **輪の下に黒の丸を敷く**。カバー写真の上に重なる顔（人のページ・
             // マイページ）では、線と写真の間のすき間・本数の切れ目から写真が透け、真鍮が写真に接していた
             // （真鍮は黒地の上だけ・CLAUDE.md）。ホームの列は黒地なので見た目は変わらない
             Circle()
@@ -40,7 +39,7 @@ struct StoryRing<Content: View>: View {
                 Circle()
                     .trim(from: seg.start, to: seg.end)
                     // 🔴 **端は丸めない**（`.butt`）。丸めると端が線の太さの半分ずつ切れ目へはみ出し、
-                    // 板の約 4pt の切れ目が 2pt ほどに潰れていた（2026-10-16 判断）
+                    // 板の約 4pt の切れ目が 2pt ほどに潰れていた
                     .stroke(Self.style(unseen: unseen),
                             style: StrokeStyle(lineWidth: StoryRingMetrics.stroke, lineCap: .butt))
                     .rotationEffect(.degrees(-90))

@@ -11,9 +11,9 @@ import SwiftUI
 ///    「Aa 明朝」の書体ボタン（押すたびに次の書体）・背景ボタン（無し → 帯 → 縁取り）・
 ///    色の丸5つ（板 v2: 白・黒・真鍮・空色・珊瑚。「ほかの色」で12色と好きな色の列に替わる）・
 ///    消す（ゴミ箱・危険の赤）。回し方と色の寄せ方は `StorySimpleRules`
-///  - 上の段は板 v2 `StoryComposerText` どおり「キャンセル／題／完了」の3つ（2026-10-16。真ん中の題は 2026-12-21 に「文字とスタンプ」から、打っている物の名前に替えた）。
+///  - 上の段は板 v2 `StoryComposerText` どおり「キャンセル／題／完了」の3つ（真ん中の題は 2026-12-21 に「文字とスタンプ」から、打っている物の名前に替えた）。
 ///    キャンセルは打ち始める前に戻す（呼ぶ側が `StoryTextEditing.cancel` を通す）
-///  - 揃えのボタンは板 v2 に無い。2026-10-16 判断: 消さずに今の場所（上の段の左）に残し、
+///  - 揃えのボタンは板 v2 に無い。消さずに今の場所（上の段の左）に残し、
 ///    「キャンセル」の右に置く。押すたびに次へ
 ///  - 大きさは**右の縦のつまみ**（板 v2: 上に「大」・下に「小」）
 ///  - 「完了」か、文字の外を押すと確定。**空なら置かない**（呼ぶ側が `StoryTextEditing.finish` を通す）
@@ -60,10 +60,8 @@ struct StoryTextTypingView: View {
                         .padding(.horizontal, 8)
                         .padding(.top, 2)
                     // **打つ欄は折り返さない**（置いたあとの `StoryCanvas` も焼き込みも折り返さない。
-                    // 欄の幅で折り返すと、完了した途端に1行の長い帯になって写真からはみ出した・
-                    // 4ffb74f のレビュー）。写真の幅（高さ）を超える文字は**縮めて見せて、そう伝える**
+                    // 欄の幅で折り返すと、完了した途端に1行の長い帯になって写真からはみ出した）。写真の幅（高さ）を超える文字は**縮めて見せて、そう伝える**
                     // ——横に流すとキャレットが画面の外へ出て追えず、流す指でキーボードも閉じた
-                    // （92a38d7 のレビュー）
                     GeometryReader { area in
                         // はみ出しの断りは**仕上がり×写真の枠（置き場所・回し込み）**で決める。
                         // 枠が測れていなければ断らない（キーボードで縮んだ打つ画面で代えると断りすぎる）
@@ -101,7 +99,7 @@ struct StoryTextTypingView: View {
                                 .scaleEffect(layout.scale, anchor: vertical.anchor)
                                 // **大きさを決め打ちにした枠で寄せる**。上限だけの枠（maxWidth: .infinity）は
                                 // 中身が大きいと中身の大きさになり、寄せ方が効かずに真ん中へ置かれ、長い文字が
-                                // 画面から丸ごと消えた（ea8fa74 のレビュー）
+                                // 画面から丸ごと消えた
                                 .frame(width: pinArea.width, height: pinArea.height, alignment: vertical.alignment)
                                 .offset(x: layout.offsetX)
                                 // 寄せる枠をつまみの内側に置く（外へはみ出した分は下の clipped が切る）
@@ -146,10 +144,9 @@ struct StoryTextTypingView: View {
         }
         // 画面が差し込まれた後に1拍おいてから（同じ更新でひとことの欄のピントが外れる）
         .task { focused = true }
-        // 欄のピントの出入り（UI テストのときだけ・札 #522。「完了」の後にピントが外れたかを `kb.*` と並べて見る）
+        // 欄のピントの出入り（UI テストのときだけ。「完了」の後にピントが外れたかを `kb.*` と並べて見る）
         .onChange(of: focused) { _, now in StoryComposeProbe.shared.note("typing.focus", "\(now)") }
-        // **VoiceOver では打つ画面だけを読む**（後ろの「ストーリーに投稿」や他の札に移れた・
-        // 4ffb74f のレビュー）。2本指の Z でも確定して閉じる
+        // **VoiceOver では打つ画面だけを読む**（後ろの「ストーリーに投稿」や他の札に移れた）。2本指の Z でも確定して閉じる
         // 入れ物を1つの読み上げの単位にしてから付ける（子それぞれに配られると、1つの要素に閉じ込められる）
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
@@ -198,8 +195,7 @@ struct StoryTextTypingView: View {
     // MARK: - 上のバー
 
     /// 上の段の真ん中の題。打っている物の名前だけを出す（自由な文字は「文字」、札はその種類の名前「撮影地」「曲」「タグ」）。
-    /// 名前はスタンプの一覧のチップと同じ（`TextOverlay.Kind.toolLabel`）。
-    /// 2026-12-21 判断（owner「表示おかしいとこ、全部シンプルに直して」）: 前は何を打っていても「文字とスタンプ」で、
+    /// 名前はスタンプの一覧のチップと同じ（`TextOverlay.Kind.toolLabel`）。前は何を打っていても「文字とスタンプ」で、
     /// 「文字を書く」から開いたのに題がスタンプも言っていた
     nonisolated static func title(for kind: TextOverlay.Kind) -> String {
         kind.toolLabel
@@ -217,8 +213,7 @@ struct StoryTextTypingView: View {
             HStack(spacing: 0) {
                 barButton(L("キャンセル", "Cancel"), weight: .regular, action: onCancel)
                     .accessibilityIdentifier("story.typing.cancel")
-                // 揃え（改行できる自由な文字だけ）。押すたびに 中央 → 左 → 右。
-                // 板 v2 に無いので、今の場所（左上）のまま「キャンセル」の右に残す（2026-10-16 判断）
+                // 揃え（改行できる自由な文字だけ）。押すたびに 中央 → 左 → 右。板 v2 に無いので、今の場所（左上）のまま「キャンセル」の右に残す
                 if overlay.kind.allowsNewlines {
                     roundButton(symbol: overlay.align.symbol, label: overlay.align.label) {
                         overlay = StoryTextEditing.nextAlign(overlay)
@@ -229,7 +224,7 @@ struct StoryTextTypingView: View {
                     .accessibilityIdentifier("story.typing.done")
             }
         }
-        // 文字の大きさの設定に付いていき、作る画面のほかの飾りと同じ所で止める（2026-12-27）
+        // 文字の大きさの設定に付いていき、作る画面のほかの飾りと同じ所で止める
         .dynamicTypeSize(...StoryViewerView.chromeTypeLimit)
     }
 
@@ -287,13 +282,13 @@ struct StoryTextTypingView: View {
     private func field(fontSize: Double) -> some View {
         HStack(spacing: fontSize * 0.2) {
             // 札の印（📍 # ♪）。**置いたあと（`drawnText`）と同じく頭に付ける**——打っている間だけ
-            // 印が無いと、帯の幅と見た目が完了した後と違った（4ffb74f のレビュー）
+            // 印が無いと、帯の幅と見た目が完了した後と違った
             if let symbol = overlay.kind.symbol {
                 Text(symbol)
                     .font(StoryCanvas.font(overlay.face, size: fontSize))
                     .foregroundStyle(StoryCanvas.color(hex: overlay.drawnHex))
                     .accessibilityHidden(true)
-                    // 欄が枠より広いとき、印に回る幅が 0 になって「…」に潰れないように（e634a70 のレビュー）
+                    // 欄が枠より広いとき、印に回る幅が 0 になって「…」に潰れないように
                     .fixedSize()
             }
             input(fontSize: fontSize)

@@ -1,12 +1,12 @@
 import SwiftUI
 
-/// 曲の「Apple Music で聴く」のリンク（2026-11-26 判断・審査 5.2.5）。
+/// 曲の「Apple Music で聴く」のリンク（審査 5.2.5）。
 ///
 /// iTunes の試聴を流す所には、曲の Apple Music の頁へのリンクを添える。押すと外の Music か Safari で開く。
 /// 開く先は `SongPickerText.appleMusicURL`（保存した `trackUrl`、無ければ Apple Music の検索）。
 ///
 /// 色は板どおり: 黒い地の上は真鍮（外へ出るリンク。スポットの「公式サイト」と同じ）、写真やガラスの上は白に影。
-/// 見た目は小さな字のまま、**当たりだけ 44pt に広げる**（範囲の形だけ広げる。負の余白で張り出さない・2026-10-21 の決まり）
+/// 見た目は小さな字のまま、**当たりだけ 44pt に広げる**（範囲の形だけ広げる。負の余白で張り出さない）
 struct AppleMusicLink: View {
 
     let song: Photo.Song
@@ -40,7 +40,7 @@ struct AppleMusicLink: View {
                 .foregroundStyle(ground == .photo ? WebTheme.foreground : WebTheme.accent)
                 .fixedSize()
                 .frame(minWidth: WebTheme.minTapTarget)
-                // 当たりは上下だけ広げる（2026-12-10 確かめ役: 四方に広げると、左の曲の再生のボタンに
+                // 当たりは上下だけ広げる（左の曲の再生のボタンに
                 // 14pt 食い込んでいた）。左右は字の幅か 44 の枠のまま
                 .contentShape(VerticalSlackShape(slack: Self.verticalSlack, lift: hitLift))
             }

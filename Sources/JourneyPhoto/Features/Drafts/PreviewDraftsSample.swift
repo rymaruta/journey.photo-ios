@@ -1,6 +1,6 @@
 import UIKit
 
-/// 画面写真の試験で下書きの一覧（#400）に並べる見本（`PreviewSession.seedsDraftsSample`・Debug のみ）。
+/// 画面写真の試験で下書きの一覧に並べる見本（`PreviewSession.seedsDraftsSample`・Debug のみ）。
 ///
 /// **アプリに入っている画像を使う**（構図の見本・`Assets.xcassets`）。写真のライブラリにも通信にも頼らない。
 /// 端末の下書きの置き場（`UploadDraftStore` / `StoryDraftStore` の `Slot.entry`）にふだんと同じ道で書く。

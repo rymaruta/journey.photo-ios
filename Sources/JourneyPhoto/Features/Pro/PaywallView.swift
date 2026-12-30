@@ -1,16 +1,16 @@
 import SwiftUI
 
-/// Pro の案内（板 63・2026-10-09）。全画面で開き、右上の「閉じる」で戻る。
+/// Pro の案内（板 63）。全画面で開き、右上の「閉じる」で戻る。
 ///
 /// 入口: 設定の「Journey Photo Pro」（Pro でないとき）・名前の横の画面の「PRO 限定」・旅のトランクの Pro の口。
 ///
-/// **どこから開いたか（`PaywallOrigin`・2026-10-18 判断）**: 旅のトランクの口（作り直す・特別なトランク・
+/// **どこから開いたか（`PaywallOrigin`）**: 旅のトランクの口（作り直す・特別なトランク・
 /// 手持ちの上限）から開いたときは、トランクの利点をいちばん上に出す。押した物の答えが最初に見えるように。
 /// 並びを変えるだけで、文言・見た目・ほかの利点は同じ（案内を長くしない）。
 ///
 /// 板のとおり: 上に撮影地の写真（朝焼け）、その下の黒い地に眉ラベルと明朝の見出し、利点（`ProBenefit`）、注記。
 /// 1年ごと（選んである・「2か月ぶんお得」）と月ごとの札、白い主ボタン（写真のある画面）は**画面の下に固定する**
-/// （2026-12-28・狭い iPhone でも値段と主ボタンが開いた瞬間から見える）。大きな文字の設定と、高さの足りない画面では
+/// （狭い iPhone でも値段と主ボタンが開いた瞬間から見える）。大きな文字の設定と、高さの足りない画面では
 /// 固定せずに中身と一緒に流す（`ProPaywallStyle.pinsDock`）。
 ///
 /// **板と変えたところ（報告済み）**
@@ -20,8 +20,7 @@ import SwiftUI
 ///   「プライバシーポリシー」「購入を復元」を足した
 /// - 値段は App Store の字（`Product.displayPrice`）。読めないときだけ板の値段
 ///
-/// 写真は高さ 200 で、字を重ねない。眉ラベルは黒い地の上なので真鍮（2026-12-28 の板）。
-/// 利点は箱を外して真鍮の線の絵 20 だけ、題 15 semibold・説明 13 の text-2。
+/// 写真は高さ 200 で、字を重ねない。眉ラベルは黒い地の上なので真鍮。利点は箱を外して真鍮の線の絵 20 だけ、題 15 semibold・説明 13 の text-2。
 /// プランの札は左寄せの縁 1（白 14%）、選んだ札は真鍮 2 の縁と真鍮のごく暗い地、値段は SF の等幅数字 20。
 /// 主ボタンは白（写真のある画面・`JPPillStyle.main(onPhoto: true)`）。閉じるはガラスの丸
 struct PaywallView: View {
@@ -34,7 +33,7 @@ struct PaywallView: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    /// どこから開いたか（利点の並びだけを変える・2026-10-18）
+    /// どこから開いたか（利点の並びだけを変える）
     var origin: PaywallOrigin = .general
 
     /// 選んでいるプラン（板: 1年ごとが選んである）
@@ -254,7 +253,7 @@ struct PaywallView: View {
             .overlay(alignment: .topTrailing) {
                 if option == .yearly {
                     // 板 v2: 右上にはみ出す真鍮の札に墨の字。黒 2 の縁で札の縁から切り離す（件数バッジと同じ作り）
-                    // 2026-11-26（審査 3.1.2）: 英語の「2 months free」は無料の試用と読まれるので「Save 2 months」
+                    // 英語の「2 months free」は無料の試用と読まれるので「Save 2 months」
                     Text(L("2か月ぶんお得", "Save 2 months"))
                         .font(JPFont.eyebrow)
                         .foregroundStyle(WebTheme.accentText)
@@ -295,7 +294,7 @@ struct PaywallView: View {
         message = nil
         switch await store.purchase(plan) {
         case .purchased:
-            // 手に入れたメダルがあれば、閉じたあとに全画面で見せる（見終えてから知らせを出す・2026-12-23 owner）。
+            // 手に入れたメダルがあれば、閉じたあとに全画面で見せる（見終えてから知らせを出す）。
             // 無ければ（Sandbox・読めなかった・買い直し）これまでどおり、すぐ知らせを出す
             let thanks = L("Pro になりました。ありがとうございます", "You're Pro now. Thank you!")
             if store.purchasedMedals.isEmpty {
@@ -313,7 +312,7 @@ struct PaywallView: View {
         case .cancelled:
             break
         case .refused(let refusal):
-            // 失敗の赤ではなく、ふつうの補足の字で（owner 2026-10-09）。Pro にはしない
+            // 失敗の赤ではなく、ふつうの補足の字で。Pro にはしない
             show(PurchaseDelivery.message(for: refusal), error: false)
         case .failed(let text):
             show(text, error: true)
@@ -346,15 +345,14 @@ struct PaywallView: View {
 
     private var footnote: some View {
         VStack(spacing: 0) {
-            // 2026-12-10: 「App Store でいつでも解約できます」は下の自動更新の一文と同じことなので消した
+            // 「App Store でいつでも解約できます」は下の自動更新の一文と同じことなので消した
             Text(L("サポーターバッジも付きます。", "Includes the supporter badge."))
                 .font(JPFont.caption)
                 .lineSpacing(2)
                 .foregroundStyle(WebTheme.text3)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
-            // 自動更新の一文（審査 3.1.2・2026-10-16）。値段と期間はプランの札にある。
-            // 色・大きさは上の注記と同じ（黒地の上の注記 12・text-3）
+            // 自動更新の一文（審査 3.1.2）。値段と期間はプランの札にある。色・大きさは上の注記と同じ（黒地の上の注記 12・text-3）
             Text(ProPaywallText.autoRenewNotice)
                 .font(JPFont.caption)
                 .lineSpacing(2)
@@ -407,18 +405,17 @@ struct PaywallView: View {
 
 /// Pro の利点（板 63 の文言そのまま）。
 ///
-/// 2026-10-17 判断（owner）: **「作例を重ねて撮る」（構図を重ねて撮るを含む）は全員無料にしたので、利点から外した。**
-/// 板 63 は4つだが、残りは3つ（光と天気の知らせ・電波なしで使える旅・Pro マークと Pro 限定の章）。
-/// 2026-10-17: 特別な乗車券（すれちがいの券面を選べる）を足して4つ。
-/// 2026-10-18 判断: 旅のトランクを足して5つ（特別な乗車券の次＝ふだんはいちばん下。トランクから開いたときは上）。
+/// **「作例を重ねて撮る」（構図を重ねて撮るを含む）は全員無料にしたので、利点から外した。**
+/// 板 63 は4つだが、残りは3つ（光と天気の知らせ・電波なしで使える旅・Pro マークと Pro 限定の章）。特別な乗車券（すれちがいの券面を選べる）を足して4つ。
+/// 旅のトランクを足して5つ（特別な乗車券の次＝ふだんはいちばん下。トランクから開いたときは上）。
 /// 中身はサーバー（photo-gallery `api-user/src/trunk.ts`）で確かめた: Pro の型6つ（`PRO_MODELS`）・
-/// 好きなデザインで作れるのは Pro が2投稿ごと・無料は3投稿ごと（`CUSTOM_EVERY_PRO`・2026-11-23 札 #706。
+/// 好きなデザインで作れるのは Pro が2投稿ごと・無料は3投稿ごと（`CUSTOM_EVERY_PRO`。
 /// Pro の月3回の作り直しはやめ、作り直しは全員がラベル1枚につき3回）・手持ちの上限 無料 30／Pro 150
 /// （`POCKET_LIMIT_FREE`・`POCKET_LIMIT_PRO`）。**硬貨・カプセル・部品は Pro と関係ない（買えない・Pro でも増えない）
 /// ので書かない。** 「必ず」「確定」「捨てる」は言わない（トランクの説明の決まり・テストで見張る）
 ///
 /// 第3段階の機能が2つ入っている（光と天気の知らせ・電波なしで使える旅）。**どちらもできている。**
-/// 2026-10-17 判断（確かめた）: 光と天気の知らせは、アプリ側＝一覧 `LightForecastView`
+/// 光と天気の知らせは、アプリ側＝一覧 `LightForecastView`
 /// （設定の Pro の節・前の晩のプッシュ `type: "light"` から開く）と入切 `LightAlertSettingsRows`、
 /// サーバー側＝`GET /user/light-forecast` と毎日 20:00（日本時間）の `sendLightAlerts`
 /// （photo-gallery `api-user/src/lightForecast.ts`・main に入っている）。
@@ -433,15 +430,15 @@ struct ProBenefit: Identifiable, Equatable {
 
     static var all: [ProBenefit] {
         [
-            // 2026-11-15（札 #621・owner 承認）: AI で旅行プランを作る。登録と Pro の入口にするので先頭に置く。
+            // AI で旅行プランを作る。登録と Pro の入口にするので先頭に置く。
             // 回数は `TripAILimits`（サーバーの `tripAiConfig.ts` と同じ値）
-            // 2026-11-20（札 #652・owner 承認）: 題を「AI に頼む、旅行プランを作る」に替えた（行は増やさない）。
+            // 題を「AI に頼む、旅行プランを作る」に替えた（行は増やさない）。
             // 数は `AskLimits`（AI に頼む）と `TripAILimits`（旅行プラン）。明日の天気と光はまだ作っていないので書かない
             ProBenefit(icon: .ai,
                        title: L("AI に頼む、旅行プランを作る", "Ask AI and plan trips"),
                        body: L("「探す」で AI に聞くのは1日\(AskLimits.proDay)回、月\(AskLimits.proMonth)回。旅行プランは月\(TripAILimits.pro)回",
                                "Ask AI in Search \(AskLimits.proDay) a day, \(AskLimits.proMonth) a month. Trip plans \(TripAILimits.pro) a month")),
-            // 2026-12-10 判断（設定の案 A）: 特典の名前を設定の行と同じ呼び名に（当時は「行きたい場所の光と天気」「圏外で開ける旅」。2026-12-21 に「朝焼けと夕焼けの予報」）。
+            // 特典の名前を設定の行と同じ呼び名に（当時は「行きたい場所の光と天気」「圏外で開ける旅」。2026-12-21 に「朝焼けと夕焼けの予報」）。
             // 説明は言い切る短い文に
             ProBenefit(icon: .light,
                        title: LightForecastText.screenTitle,
@@ -449,15 +446,15 @@ struct ProBenefit: Identifiable, Equatable {
                                "This week\u{2019}s forecast for your wishlist places, and an alert the evening before a likely sunrise glow")),
             ProBenefit(icon: .offline,
                        title: OfflineTripText.featureName,
-                       // 2026-10-09 owner: 「迷わない」をやめる（道案内はしない。地図は画像で、拡大も経路も無い）
+                       // 「迷わない」をやめる（道案内はしない。地図は画像で、拡大も経路も無い）
                        body: L("地図、写真、おすすめの時間を保存。圏外でも開けます",
                                "Save maps, photos and light times. Open them with no signal")),
             ProBenefit(icon: .chapter,
                        title: L("Pro マークと Pro 限定のメダル", "Pro mark & Pro-only medals"),
-                       // 2026-11-26 判断（審査 3.1.2 と 2.1）: 配る仕組みの無い「道具を使い込んだ証の章」は約束しない（`ProChapters` の注記）
+                       // 配る仕組みの無い「道具を使い込んだ証の章」は約束しない（`ProChapters` の注記）
                        body: L("名前の横に Pro マーク。季節ごとに届く七宝のメダル",
                                "A Pro mark next to your name and enamel medals every season")),
-            // 2026-10-17: すれちがいの「特別な乗車券」（券面を選べる・`PassTicketFaceStyle`）
+            // すれちがいの「特別な乗車券」（券面を選べる・`PassTicketFaceStyle`）
             ProBenefit(icon: .card,
                        title: L("特別な乗車券", "Special Pass tickets"),
                        body: L("真鍮、漆、革などの券面で、表も裏も相手に届きます",
@@ -466,8 +463,8 @@ struct ProBenefit: Identifiable, Equatable {
         ]
     }
 
-    /// 旅のトランク（2026-10-18）。数はアプリの決まり（`TrunkModel.pro`・`TrunkState`）から読み、サーバーとずれないようにする。
-    /// 2026-10-18 判断（見直し）: 説明は3つを「・」で並べた短い形にする。幅 375 の iPhone でも2行に収め、
+    /// 旅のトランク。数はアプリの決まり（`TrunkModel.pro`・`TrunkState`）から読み、サーバーとずれないようにする。
+    /// 説明は3つを「・」で並べた短い形にする。幅 375 の iPhone でも2行に収め、
     /// プランの札と主ボタンを最初の画面から押し出さない（`ProPaywallStyle.benefitBodyMaxUnits` をテストで見張る）
     static var trunk: ProBenefit {
         let models = TrunkModel.pro.count
@@ -481,10 +478,10 @@ struct ProBenefit: Identifiable, Equatable {
     }
 
     /// Pro が好きなデザインで作れる間の投稿の数（サーバーの `CUSTOM_EVERY_PRO`・無料は 3）。
-    /// 2026-11-23（札 #706・owner 承認）: Pro の月3回の作り直し（`REROLLS_PER_MONTH`）をやめ、これに替えた
+    /// Pro の月3回の作り直し（`REROLLS_PER_MONTH`）をやめ、これに替えた
     static let trunkCustomEveryPro = 2
 
-    /// 開いた口に合わせた並び。口に合う利点をいちばん上に、残りはふだんの順のまま（2026-10-18 判断）
+    /// 開いた口に合わせた並び。口に合う利点をいちばん上に、残りはふだんの順のまま
     static func ordered(for origin: PaywallOrigin) -> [ProBenefit] {
         var list = all
         guard let lead = origin.leadingBenefit,
@@ -494,16 +491,15 @@ struct ProBenefit: Identifiable, Equatable {
     }
 }
 
-/// Pro の案内をどこから開いたか（2026-10-18 判断）。利点の並びだけに使う。
-/// 新しい口を足すときは、ここに1つ足して `leadingBenefit` を返す
+/// Pro の案内をどこから開いたか。利点の並びだけに使う。新しい口を足すときは、ここに1つ足して `leadingBenefit` を返す
 enum PaywallOrigin: Equatable {
     /// 設定・名前の横・光の知らせなど（ふだんの並び）
     case general
     /// 旅のトランク（作り直す・特別なトランク・手持ちの上限）
     case trunk
-    /// AI で旅行プランを作る（回数を使い切った帯から・札 #621）
+    /// AI で旅行プランを作る（回数を使い切った帯から）
     case tripAI
-    /// AI に頼む（探すの答えの上の、回数を使い切った帯から・札 #652）
+    /// AI に頼む（探すの答えの上の、回数を使い切った帯から）
     case ask
 
     /// いちばん上に出す利点。nil ならふだんの並び
@@ -516,9 +512,9 @@ enum PaywallOrigin: Equatable {
     }
 }
 
-/// 案内の見た目の決まり（v2 の板 Paywall の値・2026-10-14）
+/// 案内の見た目の決まり（v2 の板 Paywall の値）
 enum ProPaywallStyle {
-    /// 写真の高さ。字は写真の下の黒い地に置く（2026-12-28 の板。前は 300 で、見出しが写真の下の端に掛かっていた）
+    /// 写真の高さ。字は写真の下の黒い地に置く
     static let heroHeight: Double = 200
     /// 見出し（明朝 32）
     static let titleSize: Double = JPTypeScale.display
@@ -534,7 +530,7 @@ enum ProPaywallStyle {
     }
     /// 利点の線の絵の大きさ（v2: 箱なしの 20）
     static let benefitIconSide: Double = 20
-    /// 利点の説明（13pt）の長さの上限（2026-10-18 判断）。全角 1・空白 0.3・ほかの半角 0.6 で数える（`benefitBodyUnits`）。
+    /// 利点の説明（13pt）の長さの上限。全角 1・空白 0.3・ほかの半角 0.6 で数える（`benefitBodyUnits`）。
     /// 幅 375 の iPhone では説明の幅が 303pt（左右 20・絵 20・間 12）＝1行に全角 23 字ほど。
     /// 折り返しの余りを見て、2行に収まる 40 までにする
     static let benefitBodyMaxUnits: Double = 40
@@ -554,8 +550,7 @@ enum ProPaywallStyle {
     static let selectedPlanFill = ProMarkColors.color(selectedPlanFillHex)
 
     /// 上の写真に使う1枚: 朝（5〜9時）に撮った公開写真。横長を先に、無ければ朝の写真のどれか。
-    /// **朝の写真が1枚も無ければ、時間帯を問わず**同じ順で選ぶ（撮影時刻の無い写真が多く、
-    /// 朝に絞ると地の色だけになりやすい・2026-10-10 owner 承認）
+    /// **朝の写真が1枚も無ければ、時間帯を問わず**同じ順で選ぶ（撮影時刻の無い写真が多く、朝に絞ると地の色だけになりやすい）
     static func heroPhoto(_ photos: [Photo]) -> Photo? {
         let usable = photos.filter { $0.detailImageURL != nil }
         let morning = usable.filter { ShootingTime.dayPart(of: $0) == .morning }

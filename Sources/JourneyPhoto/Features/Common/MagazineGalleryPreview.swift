@@ -4,7 +4,7 @@ import CoreLocation
 
 /// UI テストで「雑誌」の書き出し画像を、写真の形（縦長 3:4・横長 3:2・正方形）× 置き場（ストーリー・投稿 4:5・1:1）と、
 /// 全面に敷く形（4:5 の写真を投稿 4:5 に・9:16 の写真をストーリーに）・長い題・日付と Vol. の無い見本で撮るための
-/// 見本の画面（Debug のみ・`-JPPreviewMagazine YES`・2026-11-18）。
+/// 見本の画面（Debug のみ・`-JPPreviewMagazine YES`）。
 ///
 /// 写真はアプリに入っている見本の1枚（`PreviewUploadSample.assetName`・利用者の写真ではない）を、その形に真ん中で切って使う
 /// （`KoyomiGalleryPreview.photo` と同じ切り方）。字は見本の中身（兼六園・題・撮影の値・Vol. 12）。ログインも通信も要らない。

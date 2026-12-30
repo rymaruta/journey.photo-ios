@@ -1,7 +1,7 @@
 import StoreKit
 import SwiftUI
 
-/// Pro の頁（板「journey.photo 最高の案」18m・2026-12-21）。Pro の人が設定の「Journey Photo Pro」かメニューの Pro を押すと開く。
+/// Pro の頁（板「journey.photo 最高の案」18m）。Pro の人が設定の「Journey Photo Pro」かメニューの Pro を押すと開く。
 ///
 ///     ╭ Journey Photo Pro ─────────────╮   真鍮の縁の札（黒地の上だけの真鍮）
 ///     │ 次の更新 1月9日                │
@@ -13,8 +13,7 @@ import SwiftUI
 ///
 /// 行はどれも設定やメニューにある行と同じ部品・同じ行き先（写しを作らない）。読めない数は出さない（「0」と言い切らない）。
 /// Pro でないと分かっている人は Pro の案内（`PaywallView`）が開き、この頁には来ない（`ProStatusText.settingsAction`）。
-/// まだ分からないまま開いた人には、読めるまで会員の中身を出さず、Pro でなければこの場で案内に替える（`ProPagePhase`・2026-12-27 判断。
-/// 前は入っていない人にも「App Store で管理」の札が出たままだった）
+/// まだ分からないまま開いた人には、読めるまで会員の中身を出さず、Pro でなければこの場で案内に替える（`ProPagePhase`）
 struct ProPageView: View {
 
     /// 開いた側が読んでいたプロフィール（無ければこの頁で読む）

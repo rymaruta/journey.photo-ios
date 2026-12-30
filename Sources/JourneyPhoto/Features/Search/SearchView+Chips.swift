@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 探すの絞り込みの札（種類・カテゴリ・タグ・季節と時間帯）。2026-12-24 に `SearchView.swift` から分けた（札 #1059）。
+/// 探すの絞り込みの札（種類・カテゴリ・タグ・季節と時間帯）。2026-12-24 に `SearchView.swift` から分けた。
 extension SearchView {
 
     /// 種類（板 11 の「すべて／写真／人／タグ／撮影地」）。
@@ -12,7 +12,7 @@ extension SearchView {
                     PillChip(title: scope.label, selected: model.scope == scope) {
                         model.select(scope: scope)
                     }
-                    // UI テストが「字を打つ前は出ない」を見る所（2026-11-16 A10）
+                    // UI テストが「字を打つ前は出ない」を見る所
                     .accessibilityIdentifier("search.scope.\(scope.rawValue)")
                 }
             }
@@ -91,11 +91,11 @@ extension SearchView {
                 // 0 になったとき、押して外す手立てが消える
                 ForEach(model.tagChips.filter { $0.count > 0 || TagChoices.key(searched) == TagChoices.key($0.tag) },
                         id: \.tag) { item in
-                    // v2（2026-10-14・Search の板の県のチップ）: 共通のチップに、枚数を灰の等幅で添える。
+                    // v2（Search の板の県のチップ）: 共通のチップに、枚数を灰の等幅で添える。
                     // 以前はここだけ自前の大きい札（42 前後）で、枚数も同じ字の色だった
                     PillChip(title: item.tag, count: item.count,
                              selected: TagChoices.key(searched) == TagChoices.key(item.tag)) {
-                        // タグのチップは送ったのと同じ（すぐ結果・札 #662）
+                        // タグのチップは送ったのと同じ（すぐ結果）
                         setSearched(TagChoices.key(searched) == TagChoices.key(item.tag) ? "" : item.tag)
                     }
                 }
@@ -106,7 +106,7 @@ extension SearchView {
         .padding(.vertical, -PillChip.tapSlack)
     }
 
-    /// 種類のチップを出すか（2026-11-16 判断 A10）。季節・時間帯と同じく**0件の間は畳み**、選んでいる種類があれば外せるよう残す
+    /// 種類のチップを出すか。季節・時間帯と同じく**0件の間は畳み**、選んでいる種類があれば外せるよう残す
     nonisolated static func showsCategoryChips(zeroHit: Bool, categoryChosen: Bool) -> Bool {
         !zeroHit || categoryChosen
     }
@@ -117,7 +117,7 @@ extension SearchView {
         !zeroHit || !timeFilterEmpty
     }
 
-    /// 季節と時間帯の札（2026-10-03・戦略の計画6）。**1列に 春 夏 秋 冬 ｜ 朝 日中 夕 夜**。
+    /// 季節と時間帯の札（戦略の計画6）。**1列に 春 夏 秋 冬 ｜ 朝 日中 夕 夜**。
     ///
     /// 札は板の「絞り込み」の丸チップ（`PillChip`）。季節と時間帯は**1つずつ選べて、
     /// 重ねられる**（「秋」＋「夕」＝秋の夕方）。押し直すと外す。2つの群の間には細い縦線を置き、

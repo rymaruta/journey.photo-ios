@@ -47,7 +47,7 @@ struct HighlightsRow: View {
                 suggestionCard(showsEyebrow: false)
             } else {
                 VStack(spacing: 0) {
-                    // 読み終わる前も中身を1つ置き、`.task` を必ず走らせる（StoriesRow の 1.1.5 と同じ守り・2026-10-16）
+                    // 読み終わる前も中身を1つ置き、`.task` を必ず走らせる（StoriesRow の 1.1.5 と同じ守り）
                     StoriesRow.loadingAnchor
                     suggestionCard(showsEyebrow: true)
                 }
@@ -155,7 +155,7 @@ struct HighlightsRow: View {
             // （アーカイブから外した）。丸ごと隠さず、絵だけ伏せる
             Group {
                 if let url = highlight.coverURL {
-                    // 表紙は原寸（1920px）のストーリーの写真。丸の大きさまで縮めて読む（2026-12-13・ストーリーの輪と同じ）
+                    // 表紙は原寸（1920px）のストーリーの写真。丸の大きさまで縮めて読む（ストーリーの輪と同じ）
                     DownsampledRemoteImage(url: url, contentMode: .fill,
                                            assumedRatioLimit: StoryThumbnailSize.assumedRatioLimit,
                                            appearAnimation: .easeOut(duration: 0.15))
@@ -211,7 +211,7 @@ struct HighlightsRow: View {
 }
 
 /// ハイライトを作った・直した・消した回数（`HighlightEditorView` が上げる）。プロフィールの列（`HighlightsRow`）が見張って読み直す。
-/// 2026-12-02（札 #794）: マイページの列は0件の間は出さず、1件目はプロフィールの編集から作るので、戻ったときに列が出るように
+/// マイページの列は0件の間は出さず、1件目はプロフィールの編集から作るので、戻ったときに列が出るように
 @MainActor
 final class HighlightRevision: ObservableObject {
     static let shared = HighlightRevision()
@@ -220,7 +220,7 @@ final class HighlightRevision: ObservableObject {
     func bump() { value += 1 }
 }
 
-/// プロフィールの編集の「ストーリーハイライト」の節（2026-12-02・札 #794・マイページ案 A）。
+/// プロフィールの編集の「ストーリーハイライト」の節（マイページ案 A）。
 /// マイページのハイライトの列は0件の間は出さないので、**1件目はここから作る**（名前の段の「編集」→ この行）。
 /// 1件以上あるときも同じ行を出す（マイページの列の「新規」と同じ行き先）
 struct HighlightCreateSection: View {

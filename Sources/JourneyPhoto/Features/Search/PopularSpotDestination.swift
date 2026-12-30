@@ -2,7 +2,7 @@ import SwiftUI
 
 /// 探すの「人気の撮影地」の札から開く画面（2枚以上ある地点はスポットの画面、1枚だけなら集約）。
 ///
-/// 2026-11-28 判断（札 #594 の2回目）: 前は札の `NavigationLink { … }` の中で `DerivedSpot.openable` を呼んでいた。
+/// 前は札の `NavigationLink { … }` の中で `DerivedSpot.openable` を呼んでいた。
 /// `NavigationLink` は行き先を探すの body のたびに作るので、押していないのに、札の数だけ一覧の全部の写真をなめていた
 /// （Mac run 1804 の止まりの積みで `SearchView.spotLink` の中の `DerivedSpot.openable` が見えた）。
 /// ここでは行き先に撮影地の名前と写真だけを持たせ、**計算は開いた画面の body（押したとき・元の写真が変わったとき）だけ**にする

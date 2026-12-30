@@ -5,11 +5,11 @@ import SwiftUI
 /// **解除できる場所が要る。** ブロックだけできて外せないと、
 /// 誤って押した人が戻せない。
 ///
-/// **v2（2026-10-14・板 BlockedUsers）**: 左寄せの明朝 30 の大見出しと説明（13・text-2）、人の行は 64 で
+/// **v2（板 BlockedUsers）**: 左寄せの明朝 30 の大見出しと説明（13・text-2）、人の行は 64 で
 /// 下に白 8% の区切り線、アイコンは少し灰色に（見えなくなった人だと分かる・`BlockedUsersLayout.avatarGrayscale`）、
 /// 「解除」は線のボタン（白 14%）
 ///
-/// 2026-12-10 判断（設定の案 A）: 0人・読み込み中・読めなかったときを、ほかの画面と同じ共通の部品にした
+/// 0人・読み込み中・読めなかったときを、ほかの画面と同じ共通の部品にした
 /// （`EmptyState`・`JPLoadingState(.personRows(trailing: .pill))`・`ErrorBanner` の「もう一度試す」）。
 /// 前は灰色の1行、真ん中の回る印、赤い文だけで、読めなかったときに「もう一度」が無かった（引っぱって読み直すしかなかった）
 struct BlockedUsersView: View {
@@ -113,7 +113,7 @@ struct BlockedUsersView: View {
     }
 
     /// アイコンと名前・@ユーザー名（板 45）。@ユーザー名は一覧の応答が各行に持つ
-    /// （2026-09-26 から）。無い人・退会した人・101人目以降は名前だけ
+    /// 。無い人・退会した人・101人目以降は名前だけ
     private func person(_ user: FollowUser) -> some View {
         HStack(spacing: 12) {
             FaceImage(user: user)
@@ -160,7 +160,7 @@ struct BlockedUsersView: View {
         await environment.gallery.setHidden(hidden.snapshot)
     }
 
-    /// 解除する。2026-12-21 判断（細かい直し 14）: 解除はすぐ効いて戻せず、失敗の文は一覧の上（画面の外のことがある）に
+    /// 解除する。解除はすぐ効いて戻せず、失敗の文は一覧の上（画面の外のことがある）に
     /// 出ていた。**解除したら「元に戻す」付きの知らせ**（約6秒・`ToastCenter.Undo`）、**失敗も知らせで「もう一度試す」付き**にした
     private func unblock(_ user: FollowUser) async {
         let userId = user.id
@@ -170,8 +170,7 @@ struct BlockedUsersView: View {
         let owner = hidden.owner
         // 元に戻すときに同じ位置へ戻す
         let index = users.firstIndex { $0.id == userId }
-        // 押した人。🔴 **次の人の読み込みを捨てない**（2026-10-17）。
-        // ここで世代を進めると、人が替わったあとに始まった読み込みの答えが落ち、
+        // 押した人。🔴 **次の人の読み込みを捨てない**。ここで世代を進めると、人が替わったあとに始まった読み込みの答えが落ち、
         // 前の人の一覧から1人消した姿が次の人の画面に残る
         let sender = auth.userId
         do {
@@ -217,7 +216,7 @@ struct BlockedUsersView: View {
     }
 }
 
-/// ブロックした人の画面の言葉と、解除を元に戻すときの並べ方（2026-12-21・細かい直し 14）
+/// ブロックした人の画面の言葉と、解除を元に戻すときの並べ方（細かい直し 14）
 enum BlockedUsersText {
     static func unblocked(_ name: String) -> String {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
@@ -245,9 +244,8 @@ enum BlockedUsersLayout {
     static let emptyIcon = "person.crop.circle.badge.xmark"
 }
 
-/// ブロックした人の一覧の出し方（2026-12-10 判断）。一覧があれば、読み直し中や読み直しの失敗でもそのまま出す。
-/// 読み直しに失敗したときは、一覧の上に「もう一度試す」つきの帯を出す（`listFailed`・確かめ役の指摘。
-/// 前は一覧のまま黙っていて、古い一覧だと分からなかった）
+/// ブロックした人の一覧の出し方。一覧があれば、読み直し中や読み直しの失敗でもそのまま出す。
+/// 読み直しに失敗したときは、一覧の上に「もう一度試す」つきの帯を出す（`listFailed`）
 enum BlockedUsersPhase: Equatable {
     case loading, failed, empty, list, listFailed
 

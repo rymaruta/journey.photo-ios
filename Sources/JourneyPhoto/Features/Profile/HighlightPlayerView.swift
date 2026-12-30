@@ -51,7 +51,7 @@ struct HighlightPlayerView: View {
                             retry: { Task { await load() } })
                     .frame(maxHeight: .infinity)
             } else if contents != nil {
-                // 2026-11-30 判断: 見る人に「アーカイブから外れています」と言わない（持ち主の事情で、見る人には分からない）。
+                // 見る人に「アーカイブから外れています」と言わない（持ち主の事情で、見る人には分からない）。
                 // 本人には札の中に「編集」を置き、その場で入れ直せるようにする（上のバーの「編集」を探させない）
                 let note = Self.emptyNote(isMine: isMine)
                 EmptyState(icon: Self.noteIcon, title: note.title, message: note.message,
@@ -59,8 +59,7 @@ struct HighlightPlayerView: View {
                            action: note.actionTitle == nil ? nil : { showEditor = true })
                     .frame(maxHeight: .infinity)
             } else {
-                // 読み込み中。**上のバーと題は出さない**——出してから中身が出た瞬間にバーを隠すと、
-                // 画面が跳ねた。出口は中身が出たときと同じ右上の ✕（2026-10-16 判断）
+                // 読み込み中。**上のバーと題は出さない**——出してから中身が出た瞬間にバーを隠すと、画面が跳ねた。出口は中身が出たときと同じ右上の ✕
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .overlay(alignment: .topTrailing) { loadingClose }
@@ -73,8 +72,7 @@ struct HighlightPlayerView: View {
         .toolbar(Self.showsNavigationBar(itemCount: contents.map { $0.items.count }, failed: failed, gone: gone)
                  ? .visible : .hidden,
                  for: .navigationBar)
-        // 🔴 **再生中は下のタブバーを隠す**（板 HighlightPlayer は写真が下端まで・2026-10-16 判断）。
-        // 読み込み中から隠しておく（中身が出た瞬間に下が跳ねない）
+        // 🔴 **再生中は下のタブバーを隠す**（板 HighlightPlayer は写真が下端まで）。読み込み中から隠しておく（中身が出た瞬間に下が跳ねない）
         .toolbar(.hidden, for: .tabBar)
         .toolbar {
             // 中身が出ている間は写真の上の「編集」、空の間は札の中の「編集」を使う。読めなかったときだけバーに
@@ -109,7 +107,7 @@ struct HighlightPlayerView: View {
                 .font(.title3)
                 .foregroundStyle(.white)
                 .frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)
-                // 角の物は当たりを角の側へ 60pt 四方まで広げる（見た目はそのまま・`CornerTapArea`・2026-11-14）
+                // 角の物は当たりを角の側へ 60pt 四方まで広げる（見た目はそのまま・`CornerTapArea`）
                 .cornerTapArea(.topTrailing)
                 .accessibilityLabel(Labels.Common.close)
         }
@@ -230,7 +228,7 @@ struct HighlightsListView: View {
         case .skeleton:
             JPLoadingState(kind: .mediaRows(side: 52, corner: 26, rowHeight: 74))
         case .failed:
-            // 共通の札（「もう一度」は `RetryButton`・2026-11-30 判断でほかの画面とそろえた）
+            // 共通の札（「もう一度」は `RetryButton`）
             ErrorBanner(message: Labels.Common.loadFailed) { Task { await load() } }
         case .empty:
             EmptyState(title: L("まだハイライトがありません", "No highlights yet"),

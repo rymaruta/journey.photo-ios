@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// ホームを、**親（`RootView`）が描き直されただけでは描き直さない**（2026-11-14 判断・札 #594「アプリ全体を軽くする」）。
+/// ホームを、**親（`RootView`）が描き直されただけでは描き直さない**（札 #594「アプリ全体を軽くする」）。
 ///
-/// **数（Mac run 1238・`testUsageSurveyProbe`・`_printChanges`）**: ホームにいない段でも、`RootView` の状態
+/// **数（`testUsageSurveyProbe`・`_printChanges`）**: ホームにいない段でも、`RootView` の状態
 /// （下のタブ `_selection`・受信箱 `_messages`・`_tabRouter`・`_scenePhase` など）が変わるたびに
 /// `chg.GalleryView.@self`（親から渡された値が違う）が同じ回数だけ起き（地図 5・DM 4・投稿の札 4・投稿の画面 1）、
 /// そこからホームの札（`HomeTopCardView.@self`）・格子（`HomeMosaic.@self`）・マス（`HomeFeedTile.@self`

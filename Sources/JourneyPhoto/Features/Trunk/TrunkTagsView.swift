@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 手荷物タグを自分で選ぶ画面（2026-11-08 owner 承認・札 #501・デザイナーのモック案A「貼ったラベルから、タグごとに選ぶ」）。
+/// 手荷物タグを自分で選ぶ画面（デザイナーのモック案A「貼ったラベルから、タグごとに選ぶ」）。
 ///
 /// トランクの画面の行「手荷物タグ n / m 枚」から入る。上に「いまのタグ」、下に枠ごとの行。行を押すと、
 /// 貼ったラベルから1つ選ぶシート（`TrunkTagPickerSheet`）が開く。絵の中のタグは約 42pt で押す大きさに足りないので、
@@ -269,7 +269,7 @@ struct TrunkTagPickerSheet: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        // 下の高さのシートは縮んで描かれる（44pt が 42.4pt）。ボタンの当たりは 46pt（`jpSheetDetents`・札 #768）。
+        // 下の高さのシートは縮んで描かれる（44pt が 42.4pt）。ボタンの当たりは 46pt（`jpSheetDetents`）。
         // 前はこのシートだけボタンの見た目を 48 にしていた。足元はつぶされないよう縦に固定する（`footer`）
         .jpSheetDetents([.medium, .large])
         .presentationDragIndicator(.visible)
@@ -484,7 +484,7 @@ struct TrunkTagPickerSheet: View {
         guard !model.busy else { return }
         let picks = TrunkTagText.picks(replacing: slot, with: pick, in: state.tagPicks, stuck: state.stuck)
         Task {
-            // 失敗の札は、保存できるまで出したまま（もう一度押すたびに下の列が入れ替わって見えていた・2026-12-12）
+            // 失敗の札は、保存できるまで出したまま（もう一度押すたびに下の列が入れ替わって見えていた）
             if await model.setTagPicks(picks) {
                 failed = nil
                 dismiss()

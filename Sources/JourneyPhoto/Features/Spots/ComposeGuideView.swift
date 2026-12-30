@@ -2,29 +2,28 @@ import SwiftUI
 import PhotosUI
 import UIKit
 
-/// 作例・構図を重ねて撮る（板 ComposeGuide・2026-10-09）。全画面・黒地。
+/// 作例・構図を重ねて撮る（板 ComposeGuide）。全画面・黒地。
 ///
-/// 2026-10-17 判断（owner）: **全員無料。** 誰でも開ける（ログインしていなくても・圏外でも）。
-/// ログインが要るのは「投稿」で投稿画面へ進んだ先だけ（`UploadView` がログインを求める）。
+/// **全員無料。** 誰でも開ける（ログインしていなくても・圏外でも）。ログインが要るのは「投稿」で投稿画面へ進んだ先だけ（`UploadView` がログインを求める）。
 ///
 /// 入口は2つ（開く流れはどちらも `ComposeGuideLauncher`）:
 /// - 撮影スポットの画面の作例の節（`OfficialSpotView.composeEntry`＝1枚目から、
-///   帯の作例の写真＝押した1枚から・2026-10-10）
-/// - 投稿のシートの「構図を重ねて撮る」（2026-10-10・**作例なし**）。上の札・作例のサムネ・濃さ・
+///   帯の作例の写真＝押した1枚から）
+/// - 投稿のシートの「構図を重ねて撮る」（**作例なし**）。上の札・作例のサムネ・濃さ・
 ///   出典・切り替えを隠し、構図の線だけで撮る。撮ったら左下の「投稿」で投稿画面へ進める（`onPost`）
 ///
-/// **構図（2026-10-10 owner「有名な構図からマイナーな構図まで」）**: 下の黒い面のいちばん上に「構図」の行
+/// **構図**: 下の黒い面のいちばん上に「構図」の行
 /// （小さな絵＋名前＋▾、向きのある構図だけ右に「向き」）。押すと構図のシート（`CompositionPicker`）。
 /// 重ね順は 映像 → 作例 → 構図の線 → 切り出し枠の外の暗がり（`CompositionOverlay`）。
 /// 構図の切り替えには払いを付けない（作例の左右の払いと紛れる）。選んだものは端末に覚える
 /// （`CompositionPreferences`・サーバーに送らない）。
 ///
-/// **映像の枠は撮れる範囲（3:4）に合わせる**（2026-10-10 owner の決定）。以前は空いた面いっぱいに
+/// **映像の枠は撮れる範囲（3:4）に合わせる**。以前は空いた面いっぱいに
 /// 映像を切り抜いて敷いていて、左右が約 45pt 切れ、線も作例も写真とずれていた。上下の余りは黒い地
 ///
 /// 板のとおり（390×844）:
 /// - 上（板 640pt・端末の高さに合わせて伸び縮み）にカメラの映像、その上に作例を半透明で重ね
-///   （既定 0.4・0〜0.8）、構図の線（白・既定 35%・2026-10-10 から選べる。以前は三分割だけ）
+///   （既定 0.4・0〜0.8）、構図の線（白・既定 35%）
 /// - 左上に閉じる（44pt の丸・黒 55%・白 12% の縁）、上の札「[撮影地の名前] · 作例 [2] / [6]」
 ///   （黒 60%・12pt 太字）
 /// - 映像の下寄りに案内の札（黒 62%・角 12・13pt）。文は構図ごとの一言（`CompositionKind.tip`）。
@@ -41,9 +40,8 @@ import UIKit
 /// - 左のサムネは押すと作例を隠す・出す（板は押した先が無い）
 /// - カメラが使えない（許可が無い・制限・カメラが無い）ときは、映像の枠に理由と
 ///   「設定を開く」（写真の無い画面の主ボタン＝真鍮の塗りに墨）を出す
-/// - 下の黒い面のいちばん上に「構図」の行（2026-10-10・板に無い。板の決まりに合わせた）
+/// - 下の黒い面のいちばん上に「構図」の行（板に無い。板の決まりに合わせた）
 ///
-/// **2026-10-16（owner「回転がないのしんどい」「UI を隠さないと全体が見れない」「標準のカメラ App と遜色なく」）**
 /// - 上の帯（閉じる・札・小さな丸の「向き」「右に90度回す」「隠す」）は**映像の外の黒い帯**へ。構図の一言も
 ///   映像の上から下の帯へ移した（線と重ねない）。板は映像の上に重ねている——板と変えたところ
 /// - 回す: 90° ずつのボタンと2本指のひねり（0/90/180/270 に吸い付く）。線も参考写真も同じ角度。
@@ -54,7 +52,7 @@ import UIKit
 /// - 拡大の段（0.5×/1×/2×/望遠・端末のレンズに応じて）とピンチ、タップでピントと明るさ・長押しで固定・
 ///   上下にずらして明るさ、シャッターの振動と暗転、撮った直後の左下の見本。指の割り当ては「指」の節の注記
 ///
-/// **2026-12-30 判断（owner「その形で進めて」）**: 光の残り時間の札、前に撮った自分の写真の札と見くらべる画面、押し続けて
+/// 光の残り時間の札、前に撮った自分の写真の札と見くらべる画面、押し続けて
 /// 何枚も撮って選ぶ画面はやめた。ここはお手本を重ねて1枚ずつ撮るだけにする
 struct ComposeGuideView: View {
 
@@ -66,7 +64,7 @@ struct ComposeGuideView: View {
 
     @StateObject private var camera = ComposeCamera()
     /// 傾き（水準器・持った向き）。🔴 **`@State` で持つだけで見張らない**——見張ると角度が変わるたびに
-    /// この画面全体が描き直される。角度は線の子の View（`CompositionLines`）だけが見る（2026-10-10）
+    /// この画面全体が描き直される。角度は線の子の View（`CompositionLines`）だけが見る
     @State private var level = LevelMotion()
     /// 持った向き（0〜3）。横持ちなら構図の線を写真の向きに回す。変わったときだけ `LevelMotion` が知らせる
     @State private var quarterTurns = 0
@@ -84,18 +82,17 @@ struct ComposeGuideView: View {
     @State private var composition: CompositionKind?
     @State private var variant: Int
     @State private var lineOpacity: Double
-    /// 構図の線と参考写真を回した角度（時計回りの度・2026-10-16）。その構図を選び直すまで保つ。
-    /// 2026-10-18: 横長の参考写真は開いたときから 90° 回しておく（`ComposeControls.autoRotation`）
+    /// 構図の線と参考写真を回した角度（時計回りの度）。その構図を選び直すまで保つ。
+    /// 横長の参考写真は開いたときから 90° 回しておく（`ComposeControls.autoRotation`）
     @State private var rotation: Double
-    /// 人が回すボタン・ひねりで回したか（2026-10-18）。true の間は持った向きが変わっても自動で回し直さない。
+    /// 人が回すボタン・ひねりで回したか。true の間は持った向きが変わっても自動で回し直さない。
     /// 参考写真・構図が替わったら false（自動に戻す・`ComposeControls.decidedRotation`）
     @State private var rotationManual = false
     /// 画面が出た時刻。開いた直後の持った向きでの回し直しには動きを付けない（`ComposeControls.animatesHeldTurn`）
     @State private var appearedAt: Date?
     /// 2本指でひねっている間の角度（指のそのままの値。効かせるかは `twistState`）
     @GestureState private var twist = 0.0
-    /// ひねりを効かせたか・拡大の指とみなしたか（2026-10-16 確かめ役の指摘「つまむたびに回る」・
-    /// `ComposeControls.nextTwist`）。指を離す・取り消されたら戻す
+    /// ひねりを効かせたか・拡大の指とみなしたか（`ComposeControls.nextTwist`）。指を離す・取り消されたら戻す
     @State private var twistState = ComposeControls.Twist()
     /// いまつまんでいる量（1 が無し）。ひねりと拡大の読み分けに使う
     @State private var pinchMagnification = 1.0
@@ -107,7 +104,7 @@ struct ComposeGuideView: View {
     @State private var zoomStart: Double?
     /// 最後に2本指（ひねる・つまむ）を使った時刻。直後の1本指のタップ・払いを読まない
     @State private var lastMultiTouch: Date?
-    /// UI（上下の帯・ボタン・札）を隠して、撮れる範囲の全体を見る（2026-10-16 owner の声）
+    /// UI（上下の帯・ボタン・札）を隠して、撮れる範囲の全体を見る
     @State private var uiHidden = false
     /// ピントの枠（映像の枠の上の点・pt）。タップ・長押しで出す
     @State private var focusPoint: CGPoint?
@@ -128,7 +125,7 @@ struct ComposeGuideView: View {
     private let preferences = CompositionPreferences()
 
     /// - Parameters:
-    ///   - startIndex: 始める作例（作例の帯で押した1枚・2026-10-10）。入口のボタンは 0＝1枚目。
+    ///   - startIndex: 始める作例（作例の帯で押した1枚）。入口のボタンは 0＝1枚目。
     ///     範囲の外は内側へ戻す（`ComposeGuide.normalized`）
     ///   - initialComposition: 始める構図。nil なら前回の構図（初めてなら三分割）
     init(spotName: String?, samples: [SpotSample], startIndex: Int = 0,
@@ -143,7 +140,7 @@ struct ComposeGuideView: View {
         _composition = State(initialValue: kind)
         _variant = State(initialValue: kind.map { prefs.variant(for: $0) } ?? 0)
         _lineOpacity = State(initialValue: prefs.lineOpacity)
-        // 2026-10-18 判断: 作例を重ねて開くときは、作例の縦横で初めの向きを決める（横長なら 90°）。
+        // 作例を重ねて開くときは、作例の縦横で初めの向きを決める（横長なら 90°）。
         // 作例なしの入口は今まで通り覚えた角度（`ComposeControls.decidedRotation` の注記）
         let first = samples.isEmpty ? nil : samples[ComposeGuide.normalized(startIndex, count: samples.count)]
         let auto = first.map {
@@ -191,7 +188,7 @@ struct ComposeGuideView: View {
     private var canRotate: Bool {
         (composition != nil && composition != .level) || referenceShown
     }
-    /// いま重ねている参考写真の縦横から決めた、自動の向き（参考写真が無ければ nil・2026-10-18）
+    /// いま重ねている参考写真の縦横から決めた、自動の向き（参考写真が無ければ nil）
     private var autoReferenceRotation: Double? {
         let size: (width: Double, height: Double)?
         if reference.source == .samples, let sample {
@@ -213,7 +210,7 @@ struct ComposeGuideView: View {
         return nil
     }
     /// 描くときの角度（累積・ひねっている間も 0/90/180/270 の近くでは吸い付く）。
-    /// 2026-10-16（確かめ役の指摘）: 角度は 0〜360 に丸めず累積で持つ。270° から右へ回すと 360° になり、
+    /// 角度は 0〜360 に丸めず累積で持つ。270° から右へ回すと 360° になり、
     /// 参考写真は逆回りせずに右へ 90° 回る（線・読み上げ・覚える値は 0〜360 に戻して使う）
     private var shownRotation: Double {
         ComposeControls.snappedCumulative(rotation + ComposeControls.effectiveTwist(rotation: twist, state: twistState))
@@ -222,14 +219,13 @@ struct ComposeGuideView: View {
         ComposeControls.canShoot(ready: camera.state == .ready, capturing: camera.isCapturing, sheetOpen: showPicker)
     }
 
-    // **画面は段に分け、段の頭を型の境目（`viewTypeBoundary`）で切る**（札 #1068。写真の詳細と同じ形）。
+    // **画面は段に分け、段の頭を型の境目（`viewTypeBoundary`）で切る**（写真の詳細と同じ形）。
     // 修飾子や部品を足すときは、近い段に入れて `ScreenTypeStackTests` の上限（24）を守る
 
     /// 上の帯、映像、操作と、開いたときの段（いちばん内側）
     private var cameraPage: some View {
         VStack(spacing: 0) {
-            // 2026-10-16 判断（owner「標準のカメラ App と遜色なく」）: 上の帯は映像の外の黒い帯に置き、
-            // 構図の線と重ねない。隠している間は上下の帯ごと消し、撮れる範囲を画面いっぱいに見せる
+            // 上の帯は映像の外の黒い帯に置き、構図の線と重ねない。隠している間は上下の帯ごと消し、撮れる範囲を画面いっぱいに見せる
             if !uiHidden { topBar.viewTypeBoundary() }
             viewfinder.viewTypeBoundary()
             // 写真に保存できなかった知らせ。映像に重ねず、下の操作の上に置く
@@ -268,13 +264,13 @@ struct ComposeGuideView: View {
         cameraPage
         .viewTypeBoundary()
         .onChange(of: composition) { _, _ in updateLevel() }
-        // 2026-10-18: 参考写真が替わったら、その縦横で向きを決め直す。持った向きが変わったら、
+        // 参考写真が替わったら、その縦横で向きを決め直す。持った向きが変わったら、
         // 人が回していなければ写真が立つ側へ（`ComposeControls.decidedRotation`）
         .onChange(of: referenceIdentity) { _, _ in applyAutoRotation(.referenceChanged) }
         .onChange(of: quarterTurns) { _, _ in applyAutoRotation(.heldTurned) }
         .onDisappear {
             camera.stop()
-            // 写っているものの見張りを外す（確かめ役の指摘・開き直したら `ComposeCamera.run` が付け直す）
+            // 写っているものの見張りを外す（開き直したら `ComposeCamera.run` が付け直す）
             camera.stopObservingSubjectArea()
             level.stop()
             noticeTask?.cancel()
@@ -307,7 +303,7 @@ struct ComposeGuideView: View {
                 updateLevel()
             } else if phase == .background {
                 camera.stop()
-                // 傾きの見張りも止める（裏で 30 回/秒 動かし続けない・確かめ役の指摘）
+                // 傾きの見張りも止める（裏で 30 回/秒 動かし続けない）
                 level.stop()
             }
         }
@@ -316,8 +312,8 @@ struct ComposeGuideView: View {
     // MARK: - 映像の枠（板: 上 640pt）
 
     private var viewfinder: some View {
-        // 撮れる範囲（3:4）の枠を、空いた面の真ん中にいちばん大きく置く。余りは黒い地（2026-10-10）。
-        // 2026-10-16 判断: 上下の帯は黒のまま（標準のカメラ App の「帯を半透明にして外の映像を透かす」は、
+        // 撮れる範囲（3:4）の枠を、空いた面の真ん中にいちばん大きく置く。余りは黒い地。
+        // 上下の帯は黒のまま（標準のカメラ App の「帯を半透明にして外の映像を透かす」は、
         // 撮れる写真が 4:3 で**枠の外に映像が無い**ので、透かしても見えるものが無い）
         GeometryReader { geo in
             let size = ComposeGuide.viewfinderSize(width: Double(geo.size.width), height: Double(geo.size.height))
@@ -376,8 +372,6 @@ struct ComposeGuideView: View {
     }
 
     // MARK: - 指（2026-10-16・標準のカメラ App にそろえる）
-    //
-    // 2026-10-16 判断（指の割り当て。ぶつからないように1つの指の流れで読み分ける・`ComposeControls.touchEnd`）:
     // - 1本指のタップ＝その場所にピントと明るさ。**UI を隠している間は、タップは UI を戻すだけ**（ピントは動かさない）
     // - 長押し（0.6 秒）＝ピントと明るさを固定（AE/AF ロック）。タップで合わせ直すと外れる
     // - ピントの枠が出ている間に上下へずらす＝明るさ（上で明るく）
@@ -395,7 +389,7 @@ struct ComposeGuideView: View {
             .onEnded { value in touchEnded(value, frame: frame) }
     }
 
-    /// 指が取り消された（`onEnded` が来ない）ときの後始末。2026-10-16（確かめ役の指摘）: 以前は `touch` が
+    /// 指が取り消された（`onEnded` が来ない）ときの後始末。以前は `touch` が
     /// 残り、長押しの処理が勝手に AE/AF ロックをかけた。ふつうに離したときは `onEnded` が先に片づけるので、
     /// ここは一拍おいて、同じ指がまだ残っていたら消す
     private func touchActivityChanged(_ active: Bool) {
@@ -605,7 +599,7 @@ struct ComposeGuideView: View {
             Color(red: 0x2A / 255, green: 0x34 / 255, blue: 0x40 / 255)
             if camera.state == .ready {
                 CameraPreview(session: camera.session)
-                    // 2026-10-10 判断: 映像（UIKit の部品）に指を取らせない。枠の左右の払い（作例の切り替え）が
+                    // 映像（UIKit の部品）に指を取らせない。枠の左右の払い（作例の切り替え）が
                     // 映像の上で効くように、当たりは外の `contentShape` に任せる（`CameraPreview` の注記）
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
@@ -617,7 +611,7 @@ struct ComposeGuideView: View {
                     .tint(WebTheme.foreground)
                     .accessibilityLabel(L("カメラを準備しています", "Preparing the camera"))
             }
-            // 画面写真の試験の鍵があるときだけ（Debug のみ・2026-10-18）: カメラの無いシミュレータでも
+            // 画面写真の試験の鍵があるときだけ（Debug のみ）: カメラの無いシミュレータでも
             // 作例の重なり（横長の作例を 90° 回して収めた向き）を絵に残す
             if camera.state != .ready, ComposeGuideAccess.previewUnlocked {
                 overlay
@@ -625,7 +619,7 @@ struct ComposeGuideView: View {
             // 重ね順: 映像 → 作例 → 構図の線 → 切り出し枠の外の暗がり（`CompositionOverlay`）
             if showsLines, let composition {
                 CompositionLines(kind: composition, variant: variant, lineOpacity: lineOpacity,
-                                 // 参考写真を重ねている間は、線も作例と同じ向き（2026-10-18・`linesQuarterTurns`）
+                                 // 参考写真を重ねている間は、線も作例と同じ向き（`linesQuarterTurns`）
                                  quarterTurns: ComposeControls.linesQuarterTurns(
                                     held: quarterTurns, kind: composition, referenceShown: hasReference),
                                  rotationDegrees: shownRotation, level: level)
@@ -634,13 +628,13 @@ struct ComposeGuideView: View {
         .clipped()
     }
 
-    /// 参考写真を回す（構図の線と同じ角度・2026-10-16）。90°/270° のときは**縦横を入れ替えた枠に収めてから**
+    /// 参考写真を回す（構図の線と同じ角度）。90°/270° のときは**縦横を入れ替えた枠に収めてから**
     /// 回す——線と同じく、回した後の写真が撮れる範囲にちょうど収まる（引き伸ばさない・切り抜かない）。
     /// 順は線と同じ「反転（ライブラリの左右反転）→ 回転 → 指で動かした位置」
     /// 位置は枠に対する割合で持つので、枠の大きさが変わっても（知らせが出た、操作を隠した）映像との重なりはずれない
     private func rotatedReference<Content: View>(_ content: Content, dragging: CGSize = .zero, moved: Bool = false) -> some View {
         GeometryReader { geo in
-            // 縦横の入れ替えは決まった角度で（ひねりの途中 45° で写真の大きさが跳ねない・確かめ役の指摘）
+            // 縦横の入れ替えは決まった角度で（ひねりの途中 45° で写真の大きさが跳ねない）
             let swap = ComposeControls.referenceSwapsAxes(committedRotation: rotation)
             let center = moved ? reference.center(in: geo.size, dragging: dragging)
                                : CGPoint(x: geo.size.width / 2, y: geo.size.height / 2)
@@ -685,7 +679,7 @@ struct ComposeGuideView: View {
                     .viewTypeBoundary()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .contentShape(Rectangle())
-                    // 2026-10-16: 動かし始めの幅を 0 → 4pt に。タップ（ピント）を外の指に通す
+                    // 動かし始めの幅を 0 → 4pt に。タップ（ピント）を外の指に通す
                     .gesture(DragGesture(minimumDistance: 4)
                         .updating($dragTranslation) { value, state, _ in state = value.translation }
                         .onEnded { value in
@@ -704,7 +698,7 @@ struct ComposeGuideView: View {
 
     // MARK: - 上の帯（閉じる・作例の番号・向き・回す・隠す）
 
-    /// 映像の外の黒い帯（2026-10-16）。左に閉じる、札、右に標準のカメラ App の上の帯のような小さな丸
+    /// 映像の外の黒い帯。左に閉じる、札、右に標準のカメラ App の上の帯のような小さな丸
     /// （向き・回す・隠す）。黒い地の上なので、回している合図だけ真鍮（CLAUDE.md の owner の好み）
     private var topBar: some View {
         HStack(spacing: 4) {
@@ -740,7 +734,7 @@ struct ComposeGuideView: View {
     static let roundVisual: CGFloat = 34
 
     /// 上の帯の小さな丸（白 12% の丸に白の印。`tinted` なら印を真鍮＝いま効いている合図）
-    /// - `corner`: 画面の角に置く物（左上の閉じる）だけ渡す。当たりを角の側へ 60pt 四方まで広げる（`CornerTapArea`・2026-11-14）
+    /// - `corner`: 画面の角に置く物（左上の閉じる）だけ渡す。当たりを角の側へ 60pt 四方まで広げる（`CornerTapArea`）
     @ViewBuilder
     private func roundIcon(_ systemName: String, tinted: Bool = false, corner: CornerTapArea.Corner? = nil) -> some View {
         let icon = Image(systemName: systemName)
@@ -756,7 +750,7 @@ struct ComposeGuideView: View {
         }
     }
 
-    /// 向き（反転）。2026-10-16: 下の「構図」の行から上の帯の小さな丸へ移した（回す・隠すと並べる）
+    /// 向き（反転）。下の「構図」の行から上の帯の小さな丸へ移した（回す・隠すと並べる）
     private func variantButton(_ composition: CompositionKind) -> some View {
         Button { cycleVariant(of: composition) } label: {
             roundIcon("arrow.left.and.right.righttriangle.left.righttriangle.right")
@@ -767,7 +761,7 @@ struct ComposeGuideView: View {
         .accessibilityIdentifier("composeGuide.variant")
     }
 
-    /// 右に 90° 回す（反転の隣・2026-10-16）。回している間は印が真鍮
+    /// 右に 90° 回す（反転の隣）。回している間は印が真鍮
     private var rotateButton: some View {
         Button { rotateRight() } label: {
             roundIcon("rotate.right", tinted: CompositionGuide.normalizedRotation(rotation) != 0)
@@ -780,7 +774,7 @@ struct ComposeGuideView: View {
         .accessibilityIdentifier("composeGuide.rotate")
     }
 
-    /// UI を隠して撮れる範囲の全体を見る（2026-10-16 owner の声）。戻すのは映像を1回タップ
+    /// UI を隠して撮れる範囲の全体を見る。戻すのは映像を1回タップ
     private var hideButton: some View {
         Button { setHidden(true) } label: {
             roundIcon("arrow.up.left.and.arrow.down.right")
@@ -792,7 +786,7 @@ struct ComposeGuideView: View {
 
     // MARK: - 案内の札
 
-    /// 案内の札の文。構図ごとの一言（2026-10-10）。水準器で傾きが読めない端末ではそう言う
+    /// 案内の札の文。構図ごとの一言。水準器で傾きが読めない端末ではそう言う
     private var hintText: String? {
         if composition == .level, !level.available {
             return L("この端末では傾きを読めません", "This device can't read its tilt")
@@ -800,7 +794,7 @@ struct ComposeGuideView: View {
         return ComposeGuide.hint(current: nil, target: nil, tip: composition?.tip)
     }
 
-    /// 構図の一言（板の案内の札の文）。2026-10-16 判断: 板は映像の下寄りに黒 62% の札で重ねるが、
+    /// 構図の一言（板の案内の札の文）。板は映像の下寄りに黒 62% の札で重ねるが、
     /// owner「標準のカメラ App と遜色なく」を受けて**映像の外の黒い帯**へ移した（構図の線と重ねない）。
     /// 距離が出せるときだけ上向きの矢印、それ以外は格子の記号
     private func hintLine(_ text: String) -> some View {
@@ -882,7 +876,7 @@ struct ComposeGuideView: View {
     private var controls: some View {
         VStack(spacing: 14) {
             compositionRow.viewTypeBoundary()
-            // 2026-10-16: 構図の一言は映像の上（線と重なる）から、映像の外のこの帯へ移した
+            // 構図の一言は映像の上（線と重なる）から、映像の外のこの帯へ移した
             if showsLines || camera.state == .ready, let text = hintText { hintLine(text) }
             sourceRow.viewTypeBoundary()
             if hasReference {
@@ -895,13 +889,13 @@ struct ComposeGuideView: View {
             HStack(spacing: 0) {
                 HStack(spacing: JPSpace.s) {
                     if onPost == nil {
-                        // 投稿へ進めない入口でも、撮った直後に左下へ小さな見本（標準のカメラ App と同じ・2026-10-16）
+                        // 投稿へ進めない入口でも、撮った直後に左下へ小さな見本（標準のカメラ App と同じ）
                         if !withoutSamples { thumbButton.viewTypeBoundary() }
                         lastShotPreview
                     } else if withoutSamples {
                         postButton.viewTypeBoundary()
                     } else if onPost != nil {
-                        // 撮影スポットの作例から開いたとき（2026-10-14）: 作例のサムネの隣に「投稿」。
+                        // 撮影スポットの作例から開いたとき: 作例のサムネの隣に「投稿」。
                         // 撮った1枚をそのスポットの投稿へ進める（`OfficialSpotView` が `onPost` を渡す）
                         thumbButton.viewTypeBoundary()
                         postButton.viewTypeBoundary()
@@ -957,7 +951,7 @@ struct ComposeGuideView: View {
             .accessibilityLabel(CompositionGuide.accessibilityLabel(composition))
             .accessibilityHint(L("構図を選びます", "Choose a composition"))
             .accessibilityIdentifier("composeGuide.composition")
-            // 拡大の段（端末のレンズに応じて 0.5×/1×/2×/望遠・2026-10-16）。向きは上の帯の小さな丸へ移した
+            // 拡大の段（端末のレンズに応じて 0.5×/1×/2×/望遠）。向きは上の帯の小さな丸へ移した
             zoomPills
         }
     }
@@ -974,7 +968,7 @@ struct ComposeGuideView: View {
             Button {
                 reference.useSamples()
             } label: {
-                // 2026-12-07 判断（札 #844）: 「作例」は中の言葉。狭い切り替えなので「スポット」と短く呼ぶ（CLAUDE.md の呼び名）
+                // 「作例」は中の言葉。狭い切り替えなので「スポット」と短く呼ぶ（CLAUDE.md の呼び名）
                 Text(L("スポットの写真", "Spot photos"))
                     .font(JPFont.footnote.weight(.semibold))
                     .foregroundStyle(reference.source == .samples ? WebTheme.foreground : WebTheme.text2)
@@ -990,7 +984,7 @@ struct ComposeGuideView: View {
             .accessibilityValue(reference.source == .samples && !samples.isEmpty ? L("選択中", "Selected") : "")
             .accessibilityIdentifier("composeGuide.sourceSamples")
 
-            // 見出しの閉包はメインアクタの外で作られる（Xcode 27）ので、画面の値は先に写す（2026-11-25 Swift 6）
+            // 見出しの閉包はメインアクタの外で作られる（Xcode 27）ので、画面の値は先に写す
             let loading = loadingLibrary
             let fromLibrary = reference.source == .library
             PhotosPicker(selection: $librarySelection, matching: .images) {
@@ -1172,7 +1166,7 @@ struct ComposeGuideView: View {
                 ForEach(levels.presets, id: \.self) { preset in
                     let on = preset == active
                     Button { camera.setZoom(display: preset, animated: !reduceMotion) } label: {
-                        // 2026-10-16（確かめ役の指摘）: 字は既存の数字の字（`JPFont.mono`・文字サイズの設定に
+                        // 字は既存の数字の字（`JPFont.mono`・文字サイズの設定に
                         // ついていく）、丸は字に合わせて広がる。当たりは 44×44
                         Text(ComposeControls.zoomLabel(on ? display : preset, active: on))
                             .font(JPFont.mono(12, medium: true, relativeTo: .caption))
@@ -1271,8 +1265,7 @@ struct ComposeGuideView: View {
     private func shootIfReady() async {
         guard canShoot else { return }
         shotCount += 1
-        // 2026-10-16（確かめ役の指摘）: 以前は同じ処理で false に戻していて、黒が一度も描かれなかった。
-        // 黒を描かせてから（`shutterFlashHold`）戻す
+        // 以前は同じ処理で false に戻していて、黒が一度も描かれなかった。黒を描かせてから（`shutterFlashHold`）戻す
         shutterFlash = true
         let fade = reduceMotion ? 0.05 : 0.18
         Task { @MainActor in
@@ -1341,8 +1334,7 @@ struct ComposeGuideView: View {
         composition = picked
         variant = picked.map { preferences.variant(for: $0) } ?? 0
         // 選び直したら回転は初めの向きに戻す（`CompositionPreferences.select` が覚えた角度は 0 にする）。
-        // 2026-10-18: 初めの向きは、横長の参考写真を重ねていれば 90°、それ以外は真っ直ぐ（0°）。
-        // 累積の角度はいちばん短く回る値へ（逆回りに大きく回らない）
+        // 初めの向きは、横長の参考写真を重ねていれば 90°、それ以外は真っ直ぐ（0°）。累積の角度はいちばん短く回る値へ（逆回りに大きく回らない）
         applyAutoRotation(.compositionChosen, animated: false)
         preferences.select(picked)
         announce(CompositionGuide.accessibilityLabel(picked))
@@ -1364,7 +1356,7 @@ struct ComposeGuideView: View {
     /// 状態は累積のまま持ち（絵がいちばん短い向きに回る）、覚える値と読み上げは 0〜360 に戻す
     private func setRotation(_ degrees: Double) {
         guard degrees.isFinite else { return }
-        // 人が選んだ向き（2026-10-18）。参考写真・構図が替わるまで自動で回し直さない
+        // 人が選んだ向き。参考写真・構図が替わるまで自動で回し直さない
         rotationManual = true
         if reduceMotion {
             rotation = degrees
@@ -1376,7 +1368,7 @@ struct ComposeGuideView: View {
         announce(CompositionGuide.rotationAccessibilityValue(normalized))
     }
 
-    /// 自動の向きに決め直す（2026-10-18・`ComposeControls.decidedRotation`）。自動の向きは覚えない
+    /// 自動の向きに決め直す（`ComposeControls.decidedRotation`）。自動の向きは覚えない
     /// （覚えるのは人が回した角度だけ）。ひねっている最中は持った向きで回し直さない
     private func applyAutoRotation(_ trigger: ComposeControls.RotationTrigger, animated: Bool = true) {
         if trigger == .heldTurned, twistState.engaged { return }

@@ -1,27 +1,27 @@
 import SwiftUI
 import UIKit
 
-/// 設定の「通知」の札の「朝焼けの前の晩に知らせる」の入切（Pro・2026-10-09）。`PushSettingsGroup` の札の中に置く。
+/// 設定の「通知」の札の「朝焼けの前の晩に知らせる」の入切（Pro）。`PushSettingsGroup` の札の中に置く。
 ///
 /// プロフィールの `lightAlert`（既定 受け取る）を部分更新で送る。**Pro でなければ押すと Pro の案内**（入切は動かさない）。
-/// 2026-11-18 判断（案 B7）: **Pro でない人には入切をオフに見せる**（`LightAlertToggleRule.shownOn`）。
+/// **Pro でない人には入切をオフに見せる**（`LightAlertToggleRule.shownOn`）。
 /// 前は既定の「受け取る」のままオンに見え、押すと Pro の案内が出た——オンなのに何も届かない形だった。
 /// プロフィールが読めていない（圏外など）ときは出さない。
 ///
-/// 2026-12-10 判断（設定の案 A・owner「推奨をさらにブラッシュアップしてから、それにしよう」）: 知らせの入切を「通知」の札に集めた。
+/// 知らせの入切を「通知」の札に集めた。
 /// 前は Pro の節の6行目で、お知らせの歯車から開く画面にも無かった。今週の予報を開く行（`LightForecastSettingsRow`）は
 /// 「旅と写真」へ分けた。端末で通知が許可されていないときの帯は札が1つだけ出す（`PushSettingsGroup`）ので、ここでは出さない
 struct LightAlertSettingsRows: View {
 
     /// 自分のプロフィール。読めていなければ nil
     let profile: UserProfile?
-    /// プロフィールを読んでいる最中（行の場所に骨組みを置く。読み終えて現れた行が下を押し下げない・2026-12-10）
+    /// プロフィールを読んでいる最中（行の場所に骨組みを置く。読み終えて現れた行が下を押し下げない）
     var isLoading = false
 
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var store: StoreService
     @EnvironmentObject private var auth: AuthStore
-    /// 通知が届く端末か（`LightAlertPushNotice`・2026-10-11）
+    /// 通知が届く端末か（`LightAlertPushNotice`）
     @EnvironmentObject private var push: PushCenter
     /// 通知を受け取るように切り替えている最中（二度押しで重ねて尋ねない）
     @State private var isTurningOnPush = false
@@ -67,7 +67,7 @@ struct LightAlertSettingsRows: View {
             // Pro でない人は押すと Pro の案内（オフに見せる・押す前に何が起きるか言う）
             .accessibilityHint(knownNotPro ? ProPaywallGate.hint : "")
             .accessibilityIdentifier("settings.lightAlert")
-        // 🔴 **通知が届かない端末では、オンに見えて何も来なかった**（既定がオン・2026-10-11）。
+        // 🔴 **通知が届かない端末では、オンに見えて何も来なかった**（既定がオン）。
         // 板 Settings の「通知が切られています」の行と同じ形で、押すと直せる所へ進む。
         // 端末で許可されていない（断られた）ときは、すぐ上の札の帯（`PushSettingsGroup`）が言うので重ねない
         if let notice = LightAlertPushNotice.inNotificationsCard(wants: wants, knownNotPro: knownNotPro,
@@ -130,9 +130,9 @@ struct LightAlertSettingsRows: View {
     }
 }
 
-/// 設定の「旅と写真」の「朝焼けと夕焼けの予報」の行（Pro・2026-10-09）。今週の予報の一覧（`LightForecastView`）を開く。
+/// 設定の「旅と写真」の「朝焼けと夕焼けの予報」の行（Pro）。今週の予報の一覧（`LightForecastView`）を開く。
 ///
-/// 2026-12-10 判断（設定の案 A）: 前は Pro の節の「光と天気の知らせ」で、行の名前と開く中身（今週の予報の一覧）がずれていた。
+/// 前は Pro の節の「光と天気の知らせ」で、行の名前と開く中身（今週の予報の一覧）がずれていた。
 /// 「知らせ」は前の晩の入切のほう（`LightAlertSettingsRows`・「通知」の札）。**Pro でなければ押すと Pro の案内**。
 /// プロフィールが読めていない（圏外など）ときも出す（Pro かは一覧が 403 で知る）
 struct LightForecastSettingsRow: View {
@@ -202,7 +202,7 @@ extension View {
     }
 }
 
-/// 「前の晩に知らせる」の入切の見え方（2026-11-18 判断・案 B7）
+/// 「前の晩に知らせる」の入切の見え方（案 B7）
 enum LightAlertToggleRule {
     /// オンに見せるか。**Pro でないと分かっている人には、届かないのでオンに見せない**
     /// （プロフィールの `lightAlert` の既定は「受け取る」なので、そのまま映すとオンに見えた）。
@@ -220,9 +220,9 @@ enum LightAlertSettingsStyle {
 
 /// 入切の文言（テストで見張る）
 enum LightAlertSettingsText {
-    /// 「通知」の札の入切（2026-12-10 判断: 前は Pro の節の「前の晩に知らせる」。「通知」の札では何の知らせか言う）
+    /// 「通知」の札の入切（「通知」の札では何の知らせか言う）
     static var toggleTitle: String { L("朝焼けの前の晩に知らせる", "Sunrise alert") }
-    /// 1行で言い切る（前は「…前の晩に。」で終わっていた）
+    /// 1行で言い切る
     static var toggleDetail: String {
         L("行きたい場所で朝焼けが見えそうなとき", "The evening before a likely glow")
     }

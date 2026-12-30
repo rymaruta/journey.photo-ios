@@ -2,7 +2,7 @@ import SwiftUI
 
 struct GalleryView: View {
 
-    // 起動直後の停止の切り分け（UI テストのときだけ・`PerfRecorder.event`・2026-11-07 札 #435 / #429）: 作られた時刻
+    // 起動直後の停止の切り分け（UI テストのときだけ・`PerfRecorder.event`）: 作られた時刻
     private let perfInit: Void = PerfRecorder.shared.event("GalleryView.init")
 
     @EnvironmentObject private var auth: AuthStore
@@ -11,29 +11,26 @@ struct GalleryView: View {
     /// この画面はタブの根なので一度出たら生き続け、`.task` は二度と走らない
     /// ——ブロックしても、戻ってくるとその人の写真がまだ並んでいた
     @EnvironmentObject private var hidden: ModerationStore
-    /// 電波があるか（電波が無いときは前に見た写真の上に帯・2026-11-12 第2章）
+    /// 電波があるか（電波が無いときは前に見た写真の上に帯）
     @EnvironmentObject private var connectivity: Connectivity
     @StateObject private var model = GalleryViewModel()
-    /// すれちがいの届いた束（板 PassHome・2026-10-16）
+    /// すれちがいの届いた束（板 PassHome）
     @EnvironmentObject private var pass: PassStore
     /// 開いている束。**出す口はここに置く**（札は `LazyVStack` の中なので）
     @State private var passDeck: PassDeck?
-    /// 頼まれて積んでいる画面の箱（すれちがい帳、行った県、旅行プラン、見頃のお知らせの観光スポット、サイトのリンクの先・
-    /// 札 #519・#621・#618・#545）。**頼まれるたびに新しい箱にする**（`push`）
+    /// 頼まれて積んでいる画面の箱（すれちがい帳、行った県、旅行プラン、見頃のお知らせの観光スポット、サイトのリンクの先）。**頼まれるたびに新しい箱にする**（`push`）
     @State private var opened: PageBox<AppPage>?
     /// リンクで開けなかったときの一言（消えた写真・使えない QR など）
     @ToastSender private var toasts
     /// 「新しくなったこと」から頼まれた画面を、シートが閉じきるまで待って積む
     @State private var homeScreenWait: Task<Void, Never>?
     /// すれちがいの「いま」。**時計で待たない**（ロック中に 18 時を越えると古いまま残る）——前面に来た・
-    /// 知らせが届いた／押された・画面に戻ったときに入れ直す（2026-10-16 の読み直し）
+    /// 知らせが届いた／押された・画面に戻ったときに入れ直す
     @State private var passNow = Date()
     /// 下の札の合図（「ホーム」をもう一度押した、シートを閉じたなど）。**画面ごとには見張らない**——合図は
-    /// `.tabRouterHooks` の見えない部品で受ける（2026-12-14 軽量化・札 #899。前は `@ObservedObject` で、
-    /// どの合図が増えてもホームの body を全部組み直していた）
+    /// `.tabRouterHooks` の見えない部品で受ける
     private var tabRouter: TabRouter { TabRouter.shared }
-    /// 下のシート（投稿・メニュー）を閉じた回数の写し。輪・上の札・季節の段の読み直しの合図に渡す。
-    /// 入れるのは `.tabRouterHooks` だけ（2026-12-14 軽量化・札 #899）
+    /// 下のシート（投稿・メニュー）を閉じた回数の写し。輪・上の札・季節の段の読み直しの合図に渡す。入れるのは `.tabRouterHooks` だけ
     @State private var closedSheets = HomeClosedSheets(TabRouter.shared)
     /// ストーリーの輪を読み直す合図（引き下げ・前面に戻った）
     /// 引き下げ・「もう一度試す」の読み直しの最中（重ねて走らせない）
@@ -53,7 +50,7 @@ struct GalleryView: View {
     @State private var isOnScreen = false
     /// 出ていない間にブロック／通報があった。戻ってきたときに読み直す
     @State private var needsReload = false
-    /// 出ていない間に電波が戻った。戻ってきたときに読み直す（`HomeReconnect`・2026-11-12）
+    /// 出ていない間に電波が戻った。戻ってきたときに読み直す（`HomeReconnect`）
     @State private var reloadAfterReconnect = false
     /// 一度でもこの画面が出たか。**戻ってきた回だけ自分の写真を読み直す**ための印
     /// （初回は `.task(id:)` が読む・`MyPageView` と同じ形）
@@ -76,14 +73,14 @@ struct GalleryView: View {
     /// 札や段に渡す写真の並び（「見せない」を落とした全件・消した印を落とした自分の写真）の控え。
     /// 描き直すたびに新しい配列を作らない（受け取る札の `==` が同じ並びと分かるように・`HomeShownPhotosMemo`）
     @State private var shownMemo = HomeShownPhotosMemo()
-    /// フォロー中の人の新しい写真を、どこまで上に出したか（`FollowingSeenStore`・札 #595）。
+    /// フォロー中の人の新しい写真を、どこまで上に出したか（`FollowingSeenStore`）。
     /// **並べる基準は、人が決まったときと引き下げたときにだけ読み直す**（`FollowingBaseline`）——上に出した端から
     /// 覚えた値で並べ直すと、見ている間に上の段が消えて下の写真がずれる
     @State private var followingBaseline = FollowingBaseline()
     private let followingSeenStore = FollowingSeenStore()
     /// 「おすすめの人」でフォローしたあと、並びの頭へ送る合図（上にその人の写真が出る）
     @State private var scrollToTopRequests = 0
-    /// ホームの見方（「一覧 | フィード」・頁31・2026-12-16）。最後に見た方で開く（初めてはフィード）。
+    /// ホームの見方（「一覧 | フィード」・頁31）。最後に見た方で開く（初めてはフィード）。
     /// 人ごとに端末で覚える（`DiscoverFeedMemory`）。読むまでは `nil`（切り替えの前に中身を出さない）
     @State private var homeSide: DiscoverFeedMemory.Side?
     /// 発見フィードを一度でも開いたか（開くまでは作らない。開いた後は一覧と並べて残し、戻っても位置を失わない）
@@ -96,20 +93,19 @@ struct GalleryView: View {
     /// ヘッダーのベル用（タブから外したので、ここから開く）
     var unread: Int = 0
     var onOpenNotifications: () -> Void = {}
-    /// 見出しの吹き出しの点（受信箱に未読の会話がある・2026-11-10 札 #505）
+    /// 見出しの吹き出しの点（受信箱に未読の会話がある）
     var messagesUnread = false
 
-    // **画面は段に分け、段の頭を型の境目（`viewTypeBoundary`）で切る**（札 #1068。写真の詳細と同じ形）。
+    // **画面は段に分け、段の頭を型の境目（`viewTypeBoundary`）で切る**（写真の詳細と同じ形）。
     // 修飾子や部品を足すときは、近い段に入れて `ScreenTypeStackTests` の上限（24）を守る
 
     /// 見方の切り替えと、その下の中身（読み込み中、失敗、圏外、一覧、フィード）の段（いちばん内側）
     private var homeStates: some View {
         VStack(spacing: 0) {
-            // 範囲の切り替え（自分／フォロー中／すべて）は整理案 01c（2026-09-26）で、
-            // フィードの切り替え（おすすめ／フォロー中／新着）は札 #595（2026-11-13）で外し、1本の並びにした。
-            // 2026-12-16（頁31）: その上に「一覧 | フィード」を置いた。一覧は今までのホームのまま。
+            // 範囲の切り替え（自分／フォロー中／すべて）は整理案 01cで、フィードの切り替え（おすすめ／フォロー中／新着）は札 #595で外し、1本の並びにした。
+            // その上に「一覧 | フィード」を置いた。一覧は今までのホームのまま。
             // フィードは全画面の縦写真をめくる発見フィード（`DiscoverFeedView`）。自分の写真はマイページが持ち場
-            // 切り替えは、読み込み中、失敗、圏外でもいつも同じ所に置く（読み終えたときに画面が跳ねない・2026-12-28）
+            // 切り替えは、読み込み中、失敗、圏外でもいつも同じ所に置く（読み終えたときに画面が跳ねない）
             if let side = homeSide {
                 HomeSideSwitch(side: Binding(get: { side }, set: { chooseSide($0) }))
             }
@@ -118,8 +114,7 @@ struct GalleryView: View {
                 homeLoading.viewTypeBoundary()
             case .failed(let message):
                 if connectivity.isOffline {
-                    // 2026-11-12 判断（第2章「画面の状態とそろえ」）: **控えが1枚も無いときだけ**中央の状態。
-                    // 電波が無いことを先に言う（「読み込めませんでした」だと何が起きたか分からない）
+                    // **控えが1枚も無いときだけ**中央の状態。電波が無いことを先に言う（「読み込めませんでした」だと何が起きたか分からない）
                     // 端末に保存した旅があれば、その下に開く口（最高の案「新しい案」3）
                     ScrollView {
                         HomeOfflineState(isBusy: isRefreshing) { retryHome() }
@@ -135,7 +130,7 @@ struct GalleryView: View {
                 }
             case .loaded(let photos):
                 let _ = PerfRecorder.shared.mark("home.loaded.body")
-                // 2026-11-12 判断（第2章・板 v2 Main の「電波なし」）: **電波が無くても一覧は消さない。**
+                // **電波が無くても一覧は消さない。**
                 // 前に見た写真（端末の控え）をそのまま出し、上に帯で知らせる。写真を見るまで 0 回、読み直しは 1 回
                 if connectivity.isOffline {
                     HomeOfflineBand(isBusy: isRefreshing) { retryHome() }
@@ -147,7 +142,7 @@ struct GalleryView: View {
                     // 🔴 **0枚でも並びごと描く**（ストーリー・上の札・空の知らせの一手を残す）
                     feed(photos)
                         .viewTypeBoundary()
-                        .onAppear { PerfRecorder.shared.mark("home.feed.appear") }   // 起動直後の停止の切り分け（UI テストのときだけ・2026-11-07）
+                        .onAppear { PerfRecorder.shared.mark("home.feed.appear") }   // 起動直後の停止の切り分け（UI テストのときだけ）
                         // 見方を読むまでは出さない（フィードで開く人に一覧を一瞬見せない）
                         .opacity(homeSide == .list ? 1 : 0)
                         .allowsHitTesting(homeSide == .list)
@@ -184,14 +179,14 @@ struct GalleryView: View {
         // **地図のアイコンは外した**——下の札に「マップ」があり、
         // 同じ場所への入口が2つあった
         .toolbar { AppHeaderItems(unread: unread, onOpenNotifications: onOpenNotifications, messagesUnread: messagesUnread) }
-        // 上の札の「⋯」で旅行プランを消した・ホームに出さないにした知らせと「元に戻す」（2026-11-12・`TripPlanRemovalQueue`）
+        // 上の札の「⋯」で旅行プランを消した・ホームに出さないにした知らせと「元に戻す」（`TripPlanRemovalQueue`）
         .overlay(alignment: .bottom) { TripRemovalBar(queue: TripPlanRemovalQueue.shared) }
         .task {
             // **環境の1つに繋ぎ直してから読む。** 自前のを持ったままだと
             // `setHidden` が届かず、ブロックが一生効かない
-            // 「新着」はページで読む（`GET /feed`・2026-10-03）。同じ理由で環境の1つを渡す
+            // 「新着」はページで読む（`GET /feed`）。同じ理由で環境の1つを渡す
             model.use(gallery: environment.gallery, feed: environment.publicFeed)
-            PerfRecorder.shared.event("home.load>")   // 起動直後の停止の切り分け（UI テストのときだけ・2026-11-07 札 #435 / #429）
+            PerfRecorder.shared.event("home.load>")   // 起動直後の停止の切り分け（UI テストのときだけ）
             await model.load()
             PerfRecorder.shared.event("home.load<")
         }
@@ -231,8 +226,8 @@ struct GalleryView: View {
             // 再開した時点の `auth.userId` で前の人の集合を記録しない
             let userId = auth.userId
             model.expect(viewerId: userId)
-            // 人が決まった・替わった → フォロー中の人の写真を上に出した所の基準を読み直す（札 #595）。
-            // 2026-12-18 判断（札 #967）: **同じ人のままなら読み直さない。** 詳細から戻ると `.task` が走り直し、
+            // 人が決まった・替わった → フォロー中の人の写真を上に出した所の基準を読み直す。
+            // **同じ人のままなら読み直さない。** 詳細から戻ると `.task` が走り直し、
             // ここで覚え（上に出した端から進んでいる）を読み直すと、3件出ていた帯が0件になった。読み直すのは引き下げだけ
             followingBaseline.captureIfViewerChanged(viewer: userId, store: followingSeenStore)
             // **人が替わったら一覧を読み直す**（前の人の限定公開を捨てる）。
@@ -263,8 +258,7 @@ struct GalleryView: View {
             await model.loadMyPhotos(environment.photos, viewerId: userId)
         }
         .refreshable { await refreshAll() }
-        // 電波が戻ったら、押さなくても読み直す（帯の「もう一度」を待たない・2026-11-12 第2章）。
-        // 上に詳細を積んでいる・別のタブにいる間は読み直さず**印だけ立て**、戻ってきたとき
+        // 電波が戻ったら、押さなくても読み直す（帯の「もう一度」を待たない）。上に詳細を積んでいる・別のタブにいる間は読み直さず**印だけ立て**、戻ってきたとき
         // （`landOnScreen`）に読み直す（`HomeReconnect`）
         .onChange(of: connectivity.isOffline) { _, offline in
             switch HomeReconnect.onConnectivityChange(offline: offline, isOnScreen: isOnScreen) {
@@ -335,7 +329,7 @@ struct GalleryView: View {
             }
         }
         // **限定公開の写真の画像が期限切れで割れたら、限定公開だけ取り直して新しい URL をもらう**
-        // （2026-10-18・札 #294。`SignedImageExpiry`）。**この画面の写真のときだけ**・15秒に1回まで。
+        // （`SignedImageExpiry`）。**この画面の写真のときだけ**・15秒に1回まで。
         // `force` なしで読む＝ページ・位置・全件の控えはそのまま（「新着」を1ページ目へ戻さない）
         .task {
             var gate = SignedImageRefetchGate()
@@ -358,7 +352,7 @@ struct GalleryView: View {
             }
         }
         .boxedDestination(item: $opened, input: pageInput)
-        // 「新しくなったこと」の項目 → ホームに積む（札 #519）。ホームがまだ出ていなかった回は出たときに受け取る
+        // 「新しくなったこと」の項目 → ホームに積む。ホームがまだ出ていなかった回は出たときに受け取る
         .tabRouterHooks { tabRouter in
             Color.clear.onChange(of: tabRouter.homeScreenRequests) { _, _ in openRequestedScreen() }
         }
@@ -429,7 +423,7 @@ struct GalleryView: View {
         SpotPageInput(spots: [], photos: visibleAllPhotos, photosKnown: model.allPhotosKnown)
     }
 
-    /// 頼まれた画面を積む。**いつも新しい箱にする**（2026-12-28）——同じリンクの頁から先の画面へ進んだまま、もう一度
+    /// 頼まれた画面を積む。**いつも新しい箱にする**——同じリンクの頁から先の画面へ進んだまま、もう一度
     /// そのリンクを押したとき、前と同じ値を入れ直すだけでは画面が動かず、リンクの頁へ戻らなかった（受信箱と同じ）
     private func push(_ page: AppPage) {
         opened = PageBox(target: page, input: pageInput)
@@ -472,7 +466,7 @@ struct GalleryView: View {
         }
     }
 
-    /// サイトのリンクで開いた頁をアプリの画面で開く（札 #545 の第2段・2026-12-16）。**開けないときは一言を出す**
+    /// サイトのリンクで開いた頁をアプリの画面で開く（札 #545 の第2段）。**開けないときは一言を出す**
     /// （リンクを押したのに、ホームが出ただけで何も起きない、にしない）
     private func openSiteLink(_ link: SiteLink) async {
         await waitForSignIn()
@@ -489,7 +483,7 @@ struct GalleryView: View {
         }
     }
 
-    /// 冷えた起動では、ログインの確認が終わってから開く（2026-12-22）。確認中は自分が誰か分からず、
+    /// 冷えた起動では、ログインの確認が終わってから開く。確認中は自分が誰か分からず、
     /// 自分の非公開の写真が「見つからない」になり、自分の頁が人の頁の形で開いていた。長くても10秒で進む
     private func waitForSignIn() async {
         let asked = Date()
@@ -550,7 +544,7 @@ struct GalleryView: View {
             reloadAfterReconnect = false
             refreshAfterLongAway()
         }
-        // 出ていない間に電波が戻った（2026-11-12 第2章・`HomeReconnect`）。前に見た写真の帯を残さない
+        // 出ていない間に電波が戻った（`HomeReconnect`）。前に見た写真の帯を残さない
         if HomeReconnect.reloadOnLanding(pending: reloadAfterReconnect, offline: connectivity.isOffline) {
             reloadAfterReconnect = false
             retryHome()
@@ -571,7 +565,7 @@ struct GalleryView: View {
         // 自分の写真も読み直す。消した・非公開にした写真の札（1年前・旅の一冊・今週のお題）が
         // 残り、押すと 404 だった（写真を消す・非公開にすると `revision` が進む）。
         // 書いた直後はサーバーの索引が古い答えを返しうるので、その回は次に読み直すまで
-        // 札に残りうる（印で絞る形は回帰が出たのでやめた。2026-09-30 判断）
+        // 札に残りうる（印で絞る形は回帰が出たのでやめた）
         reloadMyPhotos()
     }
 
@@ -638,23 +632,22 @@ struct GalleryView: View {
 
     /// UI テストのときだけ: 中身の上端（`FeedTopProbe`）。
     ///
-    /// 2026-11-24 判断（札 #594）: **ホームの `@State` に持たない。** 送るたびに書くので、Mac run 1779 の「ホームを速く送る」の段で
+    /// **ホームの `@State` に持たない。** 送るたびに書くので、Mac run 1779 の「ホームを速く送る」の段で
     /// ホームの body が 275 回（`chg.GalleryView.__feedProbeTop` 270 回）・マスが 5,521 回評価し直され、利用者の端末では起きない重さを
     /// 測っていた。入れ物は見張らない `@State`（`ObservableObject` でも `@StateObject` にしない＝ホームは描き直さない）に置き、
     /// 見えない要素（`FeedProbeLabel`）だけがそれを見張る
     @State private var feedProbeTop = FeedTopValue()
 
-    /// ホームは**板 01c の写真の並び**（`HomeMosaic`・2026-09-26）。
-    /// 集約ページ（タグ・色・機材）は `PhotoGrid`（端から端まで）。
+    /// ホームは**板 01c の写真の並び**（`HomeMosaic`）。集約ページ（タグ・色・機材）は `PhotoGrid`（端から端まで）。
     ///
-    /// **2026-11-13（札 #595・owner 決定）: 「おすすめ・フォロー中・新着」の切り替えをやめ、タブの無い1本の並びにした。**
+    /// **「おすすめ・フォロー中・新着」の切り替えをやめ、タブの無い1本の並びにした。**
     /// 上から、フォロー中の人の新しい写真 → 選ばれた写真の横並び → 選ばれた写真・いいね順に新着を混ぜた並び
     /// （ひと回りの後ろに季節の撮影スポットの段）。並べ方は `HomeFeed.arrange`（純粋な関数）。
     /// 切り替えの札・留まる札の行・横に払う入れ物（`ProfileTabBar`・`ProfileTabPager`）はホームから外した
     /// （マイページ・人のページは今までどおり）
     private func feed(_ photos: [Photo]) -> some View {
         let fresh = followingFresh
-        // 札に渡す並びは body で1回だけ取る（控えから同じ配列が返る・2026-12-14 軽量化・札 #899）
+        // 札に渡す並びは body で1回だけ取る（控えから同じ配列が返る）
         let visibleAll = visibleAllPhotos
         let ownPhotos = ownPhotosShown
         let featured = featuredGroups(excluding: Set(fresh.map(\.id)))
@@ -665,8 +658,7 @@ struct GalleryView: View {
             hidden: dropped)
         return ScrollViewReader { proxy in
         ScrollView {
-            // 「ホーム」をもう一度押したときに戻る先（高さ0の目印）は、**上の余白（8）の外**、中身のいちばん上に置く。
-            // 2026-11-14 判断（Mac の回 1239・`testScrollsHomeSingleFeed`）: 目印を余白の内側に置いていたので、
+            // 「ホーム」をもう一度押したときに戻る先（高さ0の目印）は、**上の余白（8）の外**、中身のいちばん上に置く。目印を余白の内側に置いていたので、
             // `scrollTo(.top)` が余白の 8 を見えている上端より上へ送り、開いたときより写真が 8 上で止まっていた
             // （開いたとき 406.33 → 押した後 398.33。差は余白の 8 と同じ）
             VStack(spacing: 0) {
@@ -680,41 +672,39 @@ struct GalleryView: View {
                 // （どちらの数も増える一方なので、和は必ず変わる）
                 // **すれちがいの届いた束**（板 PassHome: 見出しのすぐ下・「ここから下はいつものホーム」）。
                 // 届いた束をまだ開いていないときだけ出る（`PassHomeSlot`）
-                // 「新しくなったこと」の小さな印（札 #628・2026-11-22 判断: 起動のシートをやめ、押した人だけ読む）。
-                // 読む版が無ければ何も描かない（段の間も足さない）
+                // 「新しくなったこと」の小さな印（押した人だけ読む）。読む版が無ければ何も描かない（段の間も足さない）
                 WhatsNewHomeBadge()
                 let passBundle = passCards(now: passNow)
                 PassHomeSlot(cards: passBundle, now: passNow) { passDeck = PassDeck(cards: passBundle) }
                 StoriesRow(reloadToken: closedSheets.posts &+ storiesRefresh, myPhotos: ownPhotos)
-                // **今週のお題**（札 #537 案2・前は今日のテーマ）。通信はしない——日付から決まる。
-                // 整理案 01c で1枚目の写真の後ろの細い帯にしたが、owner の
-                // 「前の方が好きだった」で先頭の大きな札に戻した（2026-09-26）
+                // **今週のお題**（札 #537 案2）。通信はしない——日付から決まる。整理案 01c で1枚目の写真の後ろの細い帯にしたが、owner の
+                // 「前の方が好きだった」で先頭の大きな札に戻した
                 // 背景の写真もブロック／通報を落とした並びから（読み直しが終わるまで
                 // ブロックした人の写真が札の背景に出ていた）
-                // 2026-09-27: 上段は「開く場面ごとに1枚」（出発・旅の最中・一冊・1年前）
-                // 2026-09-28: 当たる札と今日のテーマを**横にめくる並び**に（owner「両方欲しい」）
-                // 自分の写真は**消した印だけ**落とす（`dropped.deleted`・2026-10-12 判断）。
+                // 上段は「開く場面ごとに1枚」（出発・旅の最中・一冊・1年前）
+                // 当たる札と今日のテーマを**横にめくる並び**に
+                // 自分の写真は**消した印だけ**落とす（`dropped.deleted`）。
                 // 全部の `gone`（非公開含む）で絞ると、Web で公開に戻した写真がこの端末でだけ
-                // 最大7日 札から消える（2026-09-30 の回帰）。消した id は使い回されないので安全。
+                // 最大7日 札から消える。消した id は使い回されないので安全。
                 // 非公開にしただけ・サーバー索引が古い回は、読み直しが返るまで札に残りうる（従来どおり）
                 // 行きたい場所の近くにいるときだけ、一番上に出る札（案7「着いたら開く」・板 15h）。
                 // 位置は尋ねない（許可済みの人だけ）。出ないときは何も描かない
                 HomeNearbyWishCard(photos: visibleAll)
                 HomeTopCardView(themePhotos: visibleAll,
                                 myPhotos: ownPhotos,
-                                // 札の1枚目を人で替える（2026-11-12・`HomeTopCard.Audience`）。読めるまでは常連の並び
+                                // 札の1枚目を人で替える（`HomeTopCard.Audience`）。読めるまでは常連の並び
                                 myPhotosKnown: auth.userId != nil && model.myPhotosOwner == auth.userId,
                                 reloadToken: storiesRefresh &+ closedSheets.menus,
                                 seasonShelf: $seasonShelf,
-                                // 友達が行きたい場所で撮った札（札 #710 の案9）: 公開の一覧とフォローしている人
+                                // 友達が行きたい場所で撮った札: 公開の一覧とフォローしている人
                                 friendPhotos: visibleAll,
                                 followingIds: model.followingIds,
-                                // 写真の無い観光スポットへの誘いが数える一覧（ブロックで絞る前・読めたときだけ誘う・2026-11-29）
+                                // 写真の無い観光スポットへの誘いが数える一覧（ブロックで絞る前・読めたときだけ誘う）
                                 inviteCensus: .init(photos: model.allPhotosForTheme, known: model.allPhotosKnown),
                                 scrolledAway: topCardsAway)
-                    // ホームが描き直されただけでは、札を描き直さない（`HomeTopCardView` の `==`・2026-11-28 判断）
+                    // ホームが描き直されただけでは、札を描き直さない（`HomeTopCardView` の `==`）
                     .equatable()
-                    // 上の札が見えている上端より上へ流れ切ったか（`HomeTopCardView.scrolledAway`・#426）。
+                    // 上の札が見えている上端より上へ流れ切ったか（`HomeTopCardView.scrolledAway`）。
                     // 札の差し替え（今日の一問・旅行プラン・日替わり）を戻るまで後回しにし、深く送っている間に
                     // 札の高さが変わって下の写真がずれないようにする
                     .onGeometryChange(for: Bool.self) { proxy in
@@ -732,7 +722,7 @@ struct GalleryView: View {
             // UI テストのときだけ: 中身の上端（送りの枠での位置）を数に出す（開いたときと「ホーム」を押した後を比べる）
             .modifier(FeedTopProbe { [feedProbeTop] top in if top != feedProbeTop.top { feedProbeTop.top = top } })
         }
-        // 送る人の列（読み上げの「送る」）が開いている間は縦の送りを止める（2026-11-12 札 #543・`PhotoLift`）
+        // 送る人の列（読み上げの「送る」）が開いている間は縦の送りを止める（`PhotoLift`）
         .modifier(PhotoLiftScrollLock(center: PhotoLiftCenter.shared))
         // UI テストのときだけ: 1本の並びの数を見えない要素に出す（`PreviewSession.feedProbe`）
         .overlay(alignment: .bottomTrailing) {
@@ -806,7 +796,7 @@ struct GalleryView: View {
         shownMemo.visible(model.allPhotosForTheme, hiding: dropped)
     }
 
-    /// 自分の写真から**消した印だけ**を落とした並び（`dropped.deleted`・2026-10-12 判断）。
+    /// 自分の写真から**消した印だけ**を落とした並び（`dropped.deleted`）。
     /// 全部の `gone`（非公開を含む）で絞ると、Web で公開に戻した写真がこの端末でだけ最大7日 札から消える
     private var ownPhotosShown: [Photo] {
         shownMemo.own(model.myPhotos, droppingDeleted: dropped.deleted)
@@ -853,7 +843,7 @@ struct GalleryView: View {
     /// - フォローが0人のログイン中の人には、ひと回りと季節の段の後ろに「おすすめの人」（1.1.83・資料④）
     /// - 読めた新着を使い切ったら並びを切り、最後の段に続きを読む目印（`pageFooter`）
     ///
-    /// 2026-11-13 判断（#595）: フォロー一覧を読めなかった回（`followingFailed`）は、1. の段を出さないだけにする。
+    /// フォロー一覧を読めなかった回（`followingFailed`）は、1. の段を出さないだけにする。
     /// 前は「フォロー中」の札の中で「フォロー中の人を読み込めませんでした」を出していたが、1本の並びでは 2.・3. は
     /// 読めているので、ホームの上に失敗の帯を出すと写真より先に読むものが増える。引き下げで読み直す。
     /// 「おすすめの人」も、読めなかった回には出さない（フォローしている人に「まず、写真の好きな人を」と言わない）
@@ -869,10 +859,9 @@ struct GalleryView: View {
                                  title: L("フォロー中の人の新しい写真", "New from people you follow"))
                     .padding(.horizontal, JPSpace.gutter)
                 HomeMosaic(groups: rows.following, firstPostIds: firstPosts)
-                    // ホームが描き直されただけでは、並びを描き直さない（`HomeMosaic` の `==`・2026-12-14 軽量化・札 #899）
+                    // ホームが描き直されただけでは、並びを描き直さない（`HomeMosaic` の `==`）
                     .equatable()
-                // 2026-11-25 判断（人間工学の確かめ 観点15・Artifact「人間工学アーティファクト」の B）: 新しい写真の終わりに1行。
-                // 前は区切りなくほかの写真が続き、どこで見終わったか分からなかった。読むだけで、押す回数は増えない。
+                // 新しい写真の終わりに1行。前は区切りなくほかの写真が続き、どこで見終わったか分からなかった。読むだけで、押す回数は増えない。
                 // この段は新しい写真がある日だけ出て、読み込み中（`.loading` の骨格）には並びごと描かないので、そのときは出ない
                 HomeFollowingEndNote()
             }
@@ -902,14 +891,13 @@ struct GalleryView: View {
         if !isEmpty, let userId = auth.userId, model.following(for: userId).isEmpty,
            !model.followingFailed, !suggestedPeople(userId).isEmpty {
             // 資料「SNS をもっと SNS に」④（1.1.83）: 写真のある人をその場に並べる（フォローまで 1回）。
-            // 2026-11-13（#595）: 「フォロー中」の札が無くなったので、誰もフォローしていない人の並びの中に置く。
-            // 写真が主役なので、ひと回り（1画面目）と季節の段の後ろ
+            // 「フォロー中」の札が無くなったので、誰もフォローしていない人の並びの中に置く。写真が主役なので、ひと回り（1画面目）と季節の段の後ろ
             HomeSuggestedPeopleView(people: suggestedPeople(userId)) { followed in
                 Task { await showFollowingAfterSuggested(followed, userId: userId) }
             }
         }
         if SignUpBenefit.showsOnHome(userId: auth.userId, isResolving: auth.isResolving, feedIsEmpty: isEmpty) {
-            // 札 #618 の案1（2026-11-15 判断・案C）: ログインしていない人に「登録するとできること」の札4枚を1回だけ。
+            // 札 #618 の案1（案C）: ログインしていない人に「登録するとできること」の札4枚を1回だけ。
             // ひと回り（1画面目）と季節の段の後ろ（写真が主役）。押した先は今のログイン画面（`SignInSheet`）のまま。
             // 絵の地は、この後ろに並ぶ写真から（同じ写真を上の段と続けて見せない）
             HomeSignUpBenefitsView(photos: Array((rows.rest.isEmpty ? rows.lead : rows.rest)
@@ -923,13 +911,13 @@ struct GalleryView: View {
     }
 
     /// 続きを読む目印。並びの遅れて作る段（`HomeMosaic` の `LazyVStack`）の最後に置く——普通の並びに置くと、
-    /// 画面の外でも `onAppear` がすぐ走り、送らなくても全部のページを読んでいた（#426 確かめ役）
+    /// 画面の外でも `onAppear` がすぐ走り、送らなくても全部のページを読んでいた
     private func footer(_ rows: HomeFeedPageMemo.Rows) -> AnyView? {
         rows.truncated || model.hasMorePages ? AnyView(pageFooter) : nil
     }
 
     /// 続きを読む目印が描く値（`footer(rows)` を置く回だけ nil 以外）。`HomeMosaic` の `==` はこれを比べる
-    /// （`AnyView` は比べられないので、目印の中身を決める値をここに全部入れる・2026-12-14 軽量化・札 #899）
+    /// （`AnyView` は比べられないので、目印の中身を決める値をここに全部入れる）
     private func footerState(_ rows: HomeFeedPageMemo.Rows) -> HomeFeedFooterState? {
         guard rows.truncated || model.hasMorePages else { return nil }
         return HomeFeedFooterState(hasMorePages: model.hasMorePages, pageFailed: model.pageFailed,
@@ -940,7 +928,7 @@ struct GalleryView: View {
     nonisolated static let seasonShelfTopTrim: CGFloat = -8
     nonisolated static let seasonShelfBottomTrim: CGFloat = -12
 
-    /// 続き（`GET /feed`・2026-10-03）。**下まで送ったら次のページを読む**。
+    /// 続き（`GET /feed`）。**下まで送ったら次のページを読む**。
     ///
     /// `LazyVStack` の最後の子なので、ここが作られる＝下まで来た。読んだページの数で
     /// 作り直す（`id`）——短いページで目印が画面に残ったままでも次を頼むため。
@@ -963,7 +951,7 @@ struct GalleryView: View {
         }
     }
 
-    /// 0枚のとき。**v2（2026-10-14・Components 06）**: 共通の `EmptyState`（明朝 20 の見出し → 15 の text-2 → 一手）。
+    /// 0枚のとき。**v2（Components 06）**: 共通の `EmptyState`（明朝 20 の見出し → 15 の text-2 → 一手）。
     /// 一手は `EmptyState` の主ボタン（写真の無い所＝真鍮の塗り＋墨・CLAUDE.md の owner の好み）
     private var feedEmptyState: some View {
         EmptyState(title: nil, message: Labels.Gallery.homeEmpty,
@@ -992,8 +980,7 @@ struct GalleryView: View {
         scrollToTopRequests &+= 1
     }
 
-    /// 引き下げ・「もう一度試す」の読み直し。**重ねて走らせない**——続けて押すと、
-    /// 遅れて返った古い回が新しい回の答えを上書きした（2026-10-02 のレビュー）
+    /// 引き下げ・「もう一度試す」の読み直し。**重ねて走らせない**——続けて押すと、遅れて返った古い回が新しい回の答えを上書きした
     /// 帯・中央の状態の「もう一度」（引き下げと同じ読み直し。重ねて走らせない）
     private func retryHome() {
         Task { await refreshAll() }
@@ -1088,7 +1075,7 @@ final class HomeFeedPageMemo {
     /// 新着（`latest`・新しい順）で、いちばん新しい**自分以外の人**の写真の作者の札が、写真の札（`feed.photo`）の
     /// 上から何枚目か（0 から・1. の札も数える）。UI テストが「新着の作者」の写真を開くため（`home.feed.probe` の `newestOther`）。
     ///
-    /// 2026-11-14 判断（Mac の回 1239・`testCapturesSharedPhotoStory`）: 新着の1枚目が見本の利用者自身の写真（67d49a68…）
+    /// 新着の1枚目が見本の利用者自身の写真（67d49a68…）
     /// だった。見本のストーリーは**自分以外の**新着の作者に付く（`PreviewBackend.previewStories` は `user != me`）ので、
     /// 自分の写真から作者の輪を開くと自分のストーリー（1本）で、紹介の写真の付いた2本目に届かなかった
     static func newestOtherTile(_ rows: Rows, latest: [Photo], viewerId: String?) -> Int? {
@@ -1099,8 +1086,8 @@ final class HomeFeedPageMemo {
 
     /// 同じ札の写真の id（`home.feed.probe` の `newestOtherId`。札の側は `feedProbe` のときだけ値に id を持つ）。
     ///
-    /// 2026-12-27 判断: 何枚目かだけでは選べない。遅れて作る並び（`LazyVStack`）は、送って上へ消えた札を片づけるので、
-    /// 札が下にある日は番号がずれ、別の人の写真を開いて `testCapturesProfileColorRingOnUserPage` が落ちた（Mac run 52049250081）
+    /// 何枚目かだけでは選べない。遅れて作る並び（`LazyVStack`）は、送って上へ消えた札を片づけるので、
+    /// 札が下にある日は番号がずれ、別の人の写真を開いて `testCapturesProfileColorRingOnUserPage` が落ちた
     static func newestOtherPhotoId(_ rows: Rows, latest: [Photo], viewerId: String?) -> String? {
         newestOtherTile(rows, latest: latest, viewerId: viewerId).map { (rows.following + rows.lead + rows.rest)[$0].cover.id }
     }
@@ -1118,7 +1105,7 @@ final class HomeFeedPageMemo {
                                         recommended: hidden.visible(input.recommended),
                                         latest: hidden.visible(input.latest),
                                         latestHasMore: input.latestHasMore, excluding: input.excluding)
-        // 2026-11-15 判断（札 #537 案1）: 新しい投稿（72 時間以内）を、並びの先頭 10 枠の 2・5・8 番目に混ぜる。
+        // 新しい投稿（72 時間以内）を、並びの先頭 10 枠の 2・5・8 番目に混ぜる。
         // 混ぜるのは**ブロック・通報を落として並べた後**（落とした写真の分だけ枠がずれないように・Web の `useGallery` と同じ順）。
         // 新着の「4つめごとに1つ」（`HomeFeed.latestEvery`）は載った時期を問わないので、載せる人が少ない今は
         // 新着の枠にも数週間前の写真が来る。72 時間以内の投稿だけは1画面目に必ず届くようにする。
@@ -1135,7 +1122,7 @@ final class HomeFeedPageMemo {
     }
 }
 
-/// ホームの札や段に渡す写真の並びの控え（2026-12-14 軽量化・札 #899）。
+/// ホームの札や段に渡す写真の並びの控え。
 ///
 /// 前はホームの body のたびに `dropped.visible(model.allPhotosForTheme)` を4回、自分の写真の絞り込みを2回作っていた。
 /// 毎回新しい配列なので、受け取る札（`HomeTopCardView` の `==` など）は中身を1枚ずつ比べ、全件をなめ直していた。
@@ -1173,7 +1160,7 @@ final class HomeShownPhotosMemo {
     var computeCount: Int { visibleMemo.computeCount + ownMemo.computeCount }
 }
 
-/// ホームの続きを読む目印（`GalleryView.pageFooter`）の中身を決める値。`HomeMosaic` の `==` が比べる（2026-12-14 軽量化・札 #899）
+/// ホームの続きを読む目印（`GalleryView.pageFooter`）の中身を決める値。`HomeMosaic` の `==` が比べる
 struct HomeFeedFooterState: Equatable {
     let hasMorePages: Bool
     let pageFailed: Bool
@@ -1181,7 +1168,7 @@ struct HomeFeedFooterState: Equatable {
     let loadedPageCount: Int
 }
 
-/// 下のシートを閉じた回数（`TabRouter.postSheetsClosed`・`menuSheetsClosed`）の写し（2026-12-14 軽量化・札 #899）。
+/// 下のシートを閉じた回数（`TabRouter.postSheetsClosed`・`menuSheetsClosed`）の写し。
 /// ホームはこの2つだけを描くのに使う（輪・上の札・季節の段の読み直しの合図）。ほかの合図ではホームを描き直さない
 struct HomeClosedSheets: Equatable {
     /// 下の「投稿」のシートを閉じた回数
@@ -1207,11 +1194,11 @@ private struct PassResolveKey: Equatable {
     let opens: Int
 }
 
-/// フォロー中の人の新しい写真を並べる基準（札 #595）。
+/// フォロー中の人の新しい写真を並べる基準。
 ///
 /// - `seen`: `FollowingSeenStore` の値を、人が決まったとき・引き下げたときにだけ写す（見ている間に上の段が消えない）
 /// - `shown`: 上に出した写真の id の控え。**次に引き下げるまで、控えに無い写真は上に足さない**——ただし画面の頭に
-///   いるときは足す（`settle`）。見ている間に上の段が現れたり増えたりして、下の写真がずれないように（確かめ役の指摘）
+///   いるときは足す（`settle`）。見ている間に上の段が現れたり増えたりして、下の写真がずれないように
 /// - `followees`: 「おすすめの人」でこの場で新しくフォローした人。その人の写真は覚えに関係なく上に出す
 struct FollowingBaseline: Equatable {
     /// 誰の基準か（nil なら未ログイン・まだ読んでいない）
@@ -1232,7 +1219,7 @@ struct FollowingBaseline: Equatable {
     }
 
     /// 人が決まった・替わったときだけ `capture` する。同じ人のまま呼ばれたら（詳細から戻って `.task` が走り直した回）何もしない——
-    /// 上に出した端から進んだ覚えで読み直すと、いま出している帯が空になる（札 #967）
+    /// 上に出した端から進んだ覚えで読み直すと、いま出している帯が空になる
     mutating func captureIfViewerChanged(viewer: String?, store: FollowingSeenStore) {
         guard self.viewer != viewer else { return }
         capture(viewer: viewer, store: store)
@@ -1259,7 +1246,7 @@ struct FollowingBaseline: Equatable {
 }
 
 /// UI テストのときだけ（`PreviewSession.feedProbe`）、中身の上端を送りの枠（`.scrollView`）で測って渡す。ふだんは何も足さない
-/// UI テストのときだけ: 中身の上端の入れ物（2026-11-24・札 #594）。ホームは見張らず、`FeedProbeLabel` だけが見張る
+/// UI テストのときだけ: 中身の上端の入れ物。ホームは見張らず、`FeedProbeLabel` だけが見張る
 final class FeedTopValue: ObservableObject {
     @Published var top: CGFloat = 0
 }
@@ -1300,7 +1287,7 @@ private struct FollowingSettleKey: Equatable {
     let atHead: Bool
 }
 
-/// ホームの「フォロー中の人の新しい写真」の終わりの1行（2026-11-25 判断・人間工学の確かめ 観点15「続く並びに『ここまで』の印」）。
+/// ホームの「フォロー中の人の新しい写真」の終わりの1行（人間工学の確かめ 観点15「続く並びに『ここまで』の印」）。
 ///
 /// 板どおり: 黒地の上なので印は真鍮（合図）、字は text-3（#9A9A9A・黒の上 7.46:1）の footnote（13pt・大きな字の設定で大きくなる）。
 /// 中黒で区切らない。読むだけの1行（押せない）
@@ -1349,7 +1336,7 @@ extension GalleryView {
         ] + homePartSegments()
     }
 
-    /// ホームに直に並ぶ部品と、読み込み中・空の知らせの型（札 #1074）。部品は自分の `body` で型を組み立てるので、
+    /// ホームに直に並ぶ部品と、読み込み中・空の知らせの型。部品は自分の `body` で型を組み立てるので、
     /// ホームの段が浅くても部品の中が深ければ落ちる。境目で切った部品は、その部品の `typeSegments` に並べる
     static func homePartSegments() -> [(name: String, type: Any.Type)] {
         let own: [(name: String, type: Any.Type)] = [

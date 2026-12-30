@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 取り消せない「消す」の前の確かめ（2026-12-28 判断、札 #1108。`blockConfirmation` と同じ考え方）。
+/// 取り消せない「消す」の前の確かめ（`blockConfirmation` と同じ考え方）。
 ///
 /// 形は中央の警告（板 Components「確認」）。文は `DeleteConfirmationText` に集める
 extension View {

@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// サポーター証（板 64・2026-10-09）。設定の「サポーター証」から積む。
+/// サポーター証（板 64）。設定の「サポーター証」から積む。
 ///
 /// 板のとおり:
 /// - 地は上寄りに少し明るい丸いグラデーション（#17181B → #050505 48% → 黒 70%）
@@ -12,7 +12,7 @@ import UIKit
 ///   （届いていないものは色を抜いて 42%）。届いたメダルは押すと手に取って回せる
 /// - 注記（板の文言そのまま）
 ///
-/// **v2（2026-10-14・板 SupporterCard）**: 地は黒（v1 の丸いグラデーションは手に取って回す全画面だけに残す）。
+/// **v2（板 SupporterCard）**: 地は黒（v1 の丸いグラデーションは手に取って回す全画面だけに残す）。
 /// 題はナビの中央の 17（積む画面の題）。札は少し傾けて置き（`SupporterCardScreen.tilt`）、手に取れることを見せ、
 /// 下に「押すと手に取って回せます」の注記。続けた年のメダルは 92 の3列、受け取った年だけ色、まだの年は灰色 40%。
 /// 「12 か月目」は数だけ白の等幅（数は合図ではないので真鍮にしない）
@@ -53,7 +53,7 @@ struct SupporterCardView: View {
                     }
                     .frame(maxWidth: .infinity)
                     yearsSection(width: cardWidth)
-                    // 2026-12-10 判断（設定の案 A）: 2行の要点にした。値段は Pro の案内と設定の行に出ているので、ここでは言わない。
+                    // 2行の要点にした。値段は Pro の案内と設定の行に出ているので、ここでは言わない。
                     // Web の使い方にサポーター証の頁が無いので「くわしく」は置かない（細かい点も要点の文で言う）
                     Text(SupporterText.noteSummary)
                         .font(JPFont.footnote)
@@ -61,7 +61,7 @@ struct SupporterCardView: View {
                         .foregroundStyle(WebTheme.text2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                // 左右の端は設定と同じ 16（前は 20 で、設定の下の画面と割れていた）
+                // 左右の端は設定と同じ 16
                 .padding(.horizontal, JPSpace.gutter)
                 .padding(.top, JPSpace.xl)
                 .padding(.bottom, JPSpace.section)
@@ -124,7 +124,7 @@ struct SupporterCardView: View {
         let side = min(SupporterCardScreen.yearMedalSide, (width - 16) / 3)
         let month = String(SupporterText.monthOrdinal(supporter?.months ?? 0))
         return VStack(alignment: .leading, spacing: JPSpace.s) {
-            // 横に入らない大きさ（文字の大きさの設定）では「12 か月目」を眉ラベルの下へ回す（2026-10-21）
+            // 横に入らない大きさ（文字の大きさの設定）では「12 か月目」を眉ラベルの下へ回す
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .firstTextBaseline) {
                     yearsEyebrow
@@ -188,7 +188,7 @@ struct SupporterCardView: View {
                 Text(SupporterText.yearLabel(year))
                     .font(JPFont.footnote)
                     .foregroundStyle(reached ? WebTheme.text : WebTheme.text3)
-                    // 幅はメダルの幅まで（文字を大きくした人でも3つが横に収まる。収まらなければ折り返す・2026-10-21）
+                    // 幅はメダルの幅まで（文字を大きくした人でも3つが横に収まる。収まらなければ折り返す）
                     .multilineTextAlignment(.center)
                     .frame(width: side)
                     .fixedSize(horizontal: false, vertical: true)
@@ -280,7 +280,7 @@ enum SupporterCardStyle {
     }
 }
 
-/// サポーター証の画面の寸法（v2 の板 SupporterCard・2026-10-14）。3D の絵（`SupporterCardTextures`）には触らない
+/// サポーター証の画面の寸法（v2 の板 SupporterCard）。3D の絵（`SupporterCardTextures`）には触らない
 enum SupporterCardScreen {
     /// 画面に置く札の傾き（板: rotateX 6°・rotateY -8°・perspective 900）。手に取れることを見せる。
     /// 視差効果を減らす人には傾けない

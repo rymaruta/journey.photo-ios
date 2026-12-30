@@ -170,7 +170,7 @@ struct TheirTrunkCard: View {
     }
 }
 
-/// 人のトランク（板 TheirTrunk・2026-10-18）。上から: 型の名前（真鍮の眉）→ トランク（ラベルを押して選ぶ・
+/// 人のトランク（板 TheirTrunk）。上から: 型の名前（真鍮の眉）→ トランク（ラベルを押して選ぶ・
 /// 選んだラベルに真鍮の点線）→「手に取って回す」「ふたを開ける」→ 下のシート（選んだラベル・その土地で撮った写真3枚・注記）。
 ///
 /// **読むだけ**: 貼る・はがす・回す機械・部品箱は出さない。地名の無いラベルは地名なしの形（`TrunkLabelDesign.isSealed`）で
@@ -213,8 +213,7 @@ struct TheirTrunkView: View {
                                     parts: trunk.equipped, tagPicks: trunk.tagPicks, keepsOnDisk: false)
                 }
             }
-            // 回す画面で取っておいた絵（`TrunkTextures.keep`）を、この画面から離れたら手放す（回す画面を出している間は持っておく・
-            // 2026-11-11・自分のトランクの画面と同じ）
+            // 回す画面で取っておいた絵（`TrunkTextures.keep`）を、この画面から離れたら手放す（回す画面を出している間は持っておく・自分のトランクの画面と同じ）
             .onDisappear {
                 if !showSpin { TrunkTextures.forget() }
             }

@@ -12,9 +12,9 @@ extension PrefectureMapGeometry {
         PrefectureMapGeometry.build(shapes: ShareCardMap.loadShapes(resource: "japan-prefectures"))
 }
 
-/// 旅の記録の画面（`TravelRecordScreen`）の札「行った県 31/47」（札 #503・提案書 第2版）。押すと専用の画面（`VisitedMapScreen`）。
-/// 2026-12-02（札 #794・マイページ案 A）: マイページの見出しの下から、旅の記録の画面へ移した。マイページでは
-/// 旅の記録の一行（`TravelSummaryCard`）を押すとこの札のある画面が開く（2026-12-28）
+/// 旅の記録の画面（`TravelRecordScreen`）の札「行った県 31/47」（提案書 第2版）。押すと専用の画面（`VisitedMapScreen`）。
+/// マイページの見出しの下から、旅の記録の画面へ移した。マイページでは
+/// 旅の記録の一行（`TravelSummaryCard`）を押すとこの札のある画面が開く
 /// 右の薄い絵は**色の段の縮図**（見るだけ。県を押せる地図は画面の中）。
 ///
 /// - 数は端末の記録（`VisitedPrefectureStore`）と、写真で分かった県（`VisitedPhotoPrefectures`・行った県の画面と同じ置き場）を
@@ -24,10 +24,10 @@ extension PrefectureMapGeometry {
 /// - 記録が 0 でも出す（空の状態と「47県ぜんぶ行った」はこの先の画面にある）
 /// - **この数は硬貨・バッジ・家具・Pro にも他人にも関係しない**（本人の記録）
 ///
-/// 2026-11-29 判断（札 #763）: 数の右に「スタンプ 12」（マイページの「スタンプ帳」の荷札をなくし、入口をここへまとめた）。
+/// 数の右に「スタンプ 12」（マイページの「スタンプ帳」の荷札をなくし、入口をここへまとめた）。
 /// 帳面はこの起動でまだ作っていないときだけ読む（前の荷札と同じ・マイページを開くたびには読まない）
 ///
-/// 2026-12-28 判断: 写真の県はスタンプ帳を待たず、渡された自分の写真から出す（マイページの一行と同じ `readsPhotoPrefectures`）。
+/// 写真の県はスタンプ帳を待たず、渡された自分の写真から出す（マイページの一行と同じ `readsPhotoPrefectures`）。
 /// 読み終えるまでは数の所を骨組み、写真が読めなければ「—」（端末の記録だけの少ない数を先に出さない・マイページの一行と同じ決まり）
 struct VisitedMapEntryCard: View {
 
@@ -50,7 +50,7 @@ struct VisitedMapEntryCard: View {
     }
 
     /// 端末の記録に写真で分かった県を重ねた、画面に出す記録。マイページの旅の記録の一行（`TravelSummaryCard`）と
-    /// この札で同じ数を出す（2026-12-02・写しを作らない）
+    /// この札で同じ数を出す（写しを作らない）
     nonisolated static func shown(stored: VisitedPrefectures, photoPrefectures: [String]) -> VisitedPrefectures {
         var record = stored
         record.setPhotoPrefectures(photoPrefectures)
@@ -142,7 +142,7 @@ struct VisitedMapEntryCard: View {
 
     /// 札に出す記録。ふだんは端末の記録（`VisitedPrefectureStore`）。
     ///
-    /// 2026-11-13 判断: UI テストの見本（`-JPPreviewVisitedMap YES`・Debug のみ・`PreviewSession.visitedMapSeed`）では、
+    /// UI テストの見本（`-JPPreviewVisitedMap YES`・Debug のみ・`PreviewSession.visitedMapSeed`）では、
     /// 行った県の画面と同じ見本の 31 県を出す。run 1203 の絵で、画面は見本で 31/47 なのに、札は端末の記録（空）を読んで
     /// 0/47 だった。見本は端末に書かない（画面の `seedForPreview` と同じ）。Release では見本は必ず nil なので製品の動きは変わらない
     nonisolated static func load(for userId: String?, store: VisitedPrefectureStore = VisitedPrefectureStore()) -> VisitedPrefectures {

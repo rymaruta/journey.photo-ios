@@ -5,7 +5,7 @@ import MapKit
 ///
 ///     地図（画面いっぱい）の上に: 検索の欄と種類の丸 → 右の操作の列 → 下の「リストで見る」
 ///
-/// **2026-12-11 判断（札 #875 の案4・owner 決定）**: 上に3段積んでいた検索の欄、種類のチップ、地図 / スポット / リストの札を
+/// 上に3段積んでいた検索の欄、種類のチップ、地図 / スポット / リストの札を
 /// 地図の上に浮かせ、地図を約 530pt から約 770pt に広げた。一覧は「リストで見る」のシート（観光スポット / 県ごと）にまとめた。
 /// 種類は右上の丸から選ぶか、欄に種類の名前（「建築」など）を打つ（`PhotoMapViewModel.typedCategory`）。
 ///
@@ -17,13 +17,13 @@ import MapKit
 /// 出す数は全部 `shown` から数えたもの。
 struct PhotoMapView: View {
 
-    // 起動直後の停止の切り分け（UI テストのときだけ・`PerfRecorder.event`・2026-11-07 札 #435 / #429）: 作られた時刻
+    // 起動直後の停止の切り分け（UI テストのときだけ・`PerfRecorder.event`）: 作られた時刻
     private let perfInit: Void = PerfRecorder.shared.event("PhotoMapView.init")
 
     /// 見出しはどの画面でも同じ（`AppHeaderItems`）
     var unread: Int = 0
     var onOpenNotifications: () -> Void = {}
-    /// 見出しの吹き出しの点（受信箱に未読の会話がある・2026-11-10 札 #505）
+    /// 見出しの吹き出しの点（受信箱に未読の会話がある）
     var messagesUnread = false
     /// 投稿の入口（`RootView` の2択）。地点に写真が無いときの「写真を投稿する」から開く
     var onPost: () -> Void = {}
@@ -33,9 +33,9 @@ struct PhotoMapView: View {
     private var tabRouter: TabRouter { TabRouter.shared }
     /// ブロック／通報したぶんをピンから落とすため（`needsDrop`）
     @EnvironmentObject private var hidden: ModerationStore
-    /// 電波があるか（無いときは地図の上にガラスの帯・2026-11-12 第2章）
+    /// 電波があるか（無いときは地図の上にガラスの帯）
     @EnvironmentObject private var connectivity: Connectivity
-    /// 「行きたい」の鍵（地図の下の行きたい場所の札・2026-11-12）
+    /// 「行きたい」の鍵（地図の下の行きたい場所の札）
     @EnvironmentObject private var wishlist: WishlistStore
     /// 札の「行きたい」を押した知らせ（`WishlistSync.tell`）
     @ToastSender private var toasts
@@ -89,7 +89,7 @@ struct PhotoMapView: View {
     @State private var selectedOfficial: OfficialPins.Pin?
     /// 欄に打っているか（「もしかして」を押したらキーボードを下げる）
     @FocusState private var searchFocused: Bool
-    /// 地図の札の「最初の1枚を投稿する」で開く投稿（札 #710 の案7）
+    /// 地図の札の「最初の1枚を投稿する」で開く投稿
     @State private var firstPost: TripStopPostTarget?
     /// 観光スポットと地点の札の「経路」から開く画面
     @State private var route: SpotRouteRequest?
@@ -111,8 +111,6 @@ struct PhotoMapView: View {
     /// Apple の詳細カードに出す地点（札の「場所の詳細」）
     @State private var placeDetail: MKMapItem?
     /// 地図の見ている場所。**現在地が取れたらそこ、取れなければ写真に合わせる**
-    /// （以前は写真に合わせるだけ・指示書 9-2。既定を自分の今の場所にしたのは
-    /// owner の判断 2026-09-26）
     @State private var camera: MapCameraPosition = .automatic
     /// 開いたときに現在地を取りにいったか。**最初の1回だけ**——タブを
     /// 行き来するたびに取り直して、指で動かした場所から引き戻さない
@@ -134,11 +132,11 @@ struct PhotoMapView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// 撮影スポットのピンを選び直した回数（触覚の合図の引き金）
     @State private var spotSelectTicks = 0
-    /// 指で地図を動かしたか（最後に「このエリアを検索」を押してから・2026-11-16 判断 A9・`MapAreaButton`）
+    /// 指で地図を動かしたか（最後に「このエリアを検索」を押してから・`MapAreaButton`）
     @State private var movedSinceAreaSearch = false
     /// 地図を押して札を閉じる予約（2回たたいて寄せたときは取り消す・`MapCardDismiss.Pending`）
     @State private var pendingCardClose = MapCardDismiss.Pending()
-    /// UI テストのときだけ読む数（地図を押した合図の回数・2026-11-16 run 1429 の調べ・`map.cardCloseProbe`）
+    /// UI テストのときだけ読む数（地図を押した合図の回数・`map.cardCloseProbe`）
     @State private var cardCloseProbe = ""
     @State private var cardCloseCounts = (single: 0, double: 0, closed: 0)
     /// 前の1回押しの合図が届いた時刻（UI テストのときだけ・2回の押しの間を ms で出す・run 1454 の調べ）
@@ -154,7 +152,7 @@ struct PhotoMapView: View {
     @State private var seasonKind: SeasonFront.Kind?
     @State private var seasonWeek = SeasonFront.thisWeek
 
-    // **画面は段に分け、段の頭を型の境目（`viewTypeBoundary`）で切る**（札 #1068。写真の詳細と同じ形）。
+    // **画面は段に分け、段の頭を型の境目（`viewTypeBoundary`）で切る**（写真の詳細と同じ形）。
     // 修飾子や部品を足すときは、近い段に入れて `ScreenTypeStackTests` の上限（24）を守る
 
     /// 地図と見出しのバー、読み込み、出入りの段（いちばん内側）
@@ -175,7 +173,7 @@ struct PhotoMapView: View {
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar { AppHeaderItems(unread: unread, onOpenNotifications: onOpenNotifications, messagesUnread: messagesUnread) }
         .task {
-            PerfRecorder.shared.event("map.task>")   // 起動直後の停止の切り分け（UI テストのときだけ・2026-11-07）
+            PerfRecorder.shared.event("map.task>")   // 起動直後の停止の切り分け（UI テストのときだけ）
             if !autoLocateStarted {
                 autoLocateStarted = true
                 location.locate(requestedByUser: false)
@@ -245,7 +243,7 @@ struct PhotoMapView: View {
             guard model.reframesOnFilterChange else { return }
             frame(model.frame)
         }
-        // 欄を手で消した時点で寄せ待ちを下ろす。2026-10-07 判断: 絞りは間引く（`typedQuery`）ので、
+        // 欄を手で消した時点で寄せ待ちを下ろす。絞りは間引く（`typedQuery`）ので、
         // 消してすぐ別の語を打つと `query` が "" を通らず、上の `cleared()` が呼ばれない。
         // 呼ぶのは上と同じ `cleared()` だけ（印の中身には触らない）
         .onChange(of: model.typedQuery) { _, typed in
@@ -436,7 +434,7 @@ struct PhotoMapView: View {
     /// **撮影地の文字列とスポットの名前だけ**で絞る（通信しない）。種類の名前（「建築」など）を打てば種類で絞る
     /// （`PhotoMapViewModel.typedCategory`）。
     ///
-    /// **2026-12-11 判断（札 #875 の案4）**: 地図の上に浮かせたガラスの丸（高さ 44・左 12・右は種類の丸の分 64）。
+    /// 地図の上に浮かせたガラスの丸（高さ 44・左 12・右は種類の丸の分 64）。
     /// 地図の上なので字と印は白（真鍮はガラスの上に置かない）。チップで種類を選んでいる間は、欄の右に「建築 ×」
     private var searchField: some View {
         HStack(spacing: JPSpace.xs) {
@@ -561,7 +559,7 @@ struct PhotoMapView: View {
     private var categoryChips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: JPSpace.xs) {
-                // 2026-12-16（頁29 案5）: 「写真がまだ無い所」を先頭に。写真を読めていて、観光スポットの台帳が
+                // 「写真がまだ無い所」を先頭に。写真を読めていて、観光スポットの台帳が
                 // あるときだけ出す。押すと写真のピンを隠し、写真が1枚も無い観光スポットだけを残す
                 if model.canFilterWithoutPhotos || model.withoutPhotos {
                     chip(PhotoMapViewModel.withoutPhotosLabel, symbol: "camera.badge.ellipsis",
@@ -594,8 +592,8 @@ struct PhotoMapView: View {
     nonisolated static let chipHeight: CGFloat = 34
     nonisolated static let chipTapSlack: CGFloat = (WebTheme.minTapTarget - chipHeight) / 2
 
-    /// チップ（**v2 の板 MapList の `.chip`**・2026-10-14）: 見た目 34・左右 14・13pt。
-    /// 2026-12-11（案4）: 地図の上に浮かせたので、選んでいないものはガラス（白 7% の地は地図の上で読めない）。
+    /// チップ（**v2 の板 MapList の `.chip`**）: 見た目 34・左右 14・13pt。
+    /// 地図の上に浮かせたので、選んでいないものはガラス（白 7% の地は地図の上で読めない）。
     /// 選んでいるものは、透けない暗い地に真鍮の字と縁・太字＋チェックの印（`JPChosenLook`・ほかの画面のチップと同じ）。
     /// 上下 5 の余白まで押せる＝**押せる範囲は 44**。押したら段を閉じる
     private func chip(_ title: String, symbol: String? = nil, selected: Bool,
@@ -668,7 +666,7 @@ struct PhotoMapView: View {
                     .transition(.opacity)
             }
             // 帯と現在地の札は、右の操作列（幅 44・間 8）と同じ段に横に並べる（案4の模型: 帯は右 64、操作は欄の下 12）。
-            // 2026-12-11 判断: 前は操作列を別に重ね、上端を「欄 44＋チップの段 44」の決め打ちで計算していた——
+            // 前は操作列を別に重ね、上端を「欄 44＋チップの段 44」の決め打ちで計算していた——
             // 大きな文字の設定で欄とチップが伸びると、操作列が欄やチップに重なった。並べれば伸びた分だけ下がる
             HStack(alignment: .top, spacing: JPSpace.xs) {
                 statusLine
@@ -679,7 +677,7 @@ struct PhotoMapView: View {
                     .padding(.top, JPSpace.xxs)
             }
             // 🔴 **右に寄せる。** 帯が何も無い回は `statusLine` が幅を取らず、操作列が段の真ん中に来て
-            // ピンと札に重なった（Mac run 2391・地図を押しても札が閉じない）
+            // ピンと札に重なった（地図を押しても札が閉じない）
             .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .padding(.horizontal, JPSpace.s)
@@ -690,7 +688,7 @@ struct PhotoMapView: View {
 
     /// 地図そのもの（重ねる物より内側の段）
     private var mapSurface: some View {
-        // 2026-11-16 判断（使い勝手の見直し A7）: 地図の空いている所を押したら札を閉じる（札の × をやめた・`MapCardDismiss`）。
+        // 地図の空いている所を押したら札を閉じる（札の × をやめた・`MapCardDismiss`）。
         // **同時の合図**にして、地図を動かす指・地点を選ぶ指・ピンのボタンは今までどおり効かせる
         // 2回たたいて寄せる操作では閉じない: 1回目では閉じる予約だけをして、2回目が来たら取り消す（`MapCardDismiss.Pending`）
         MapReader { proxy in
@@ -723,7 +721,7 @@ struct PhotoMapView: View {
     private func mapLayers(topInset: CGFloat) -> some View {
         mapSurface
         .viewTypeBoundary()
-        // 2026-11-12 判断（第2章）: 読み込み中は**ピンの形の灰**（今は何も出ず、ピンが無いだけの地図だった）
+        // 読み込み中は**ピンの形の灰**（今は何も出ず、ピンが無いだけの地図だった）
         .overlay {
             if !model.loaded { MapPinSkeleton() }
         }
@@ -732,7 +730,7 @@ struct PhotoMapView: View {
         .overlay(alignment: .top) { TopBarScrim(topInset: topInset) }
         .overlay(alignment: .top) { topControls.viewTypeBoundary() }
         // UI テストのときだけ（電波なしの絵・`PreviewSession.forcesOffline`・Debug のみ）: いま出している帯・札の種類を
-        // 見えない要素 `map.stateProbe` に出す（2026-11-12・run 1117 で帯が出なかった訳を記録で調べる）
+        // 見えない要素 `map.stateProbe` に出す（run 1117 で帯が出なかった訳を記録で調べる）
         .overlay(alignment: .topLeading) {
             if PreviewSession.userId != nil {
                 Text(" ")
@@ -792,8 +790,8 @@ struct PhotoMapView: View {
             if seasonOn, old.fronts.isEmpty { frameSeasonFront() }
         }
         // **選んだピンが束に吸われた（または多すぎて枠の外で置かれなくなった）ら選びを外す**
-        // ——札が地図に無いピンを指さない（2026-10-02 のレビュー）。絞りで結果から外れたぶんは
-        // 持ち続ける（2026-09-30 判断）ので、`pins` に居るのに置かれていないときだけ
+        // ——札が地図に無いピンを指さない。絞りで結果から外れたぶんは
+        // 持ち続けるので、`pins` に居るのに置かれていないときだけ
         .onChange(of: model.pinLayout) { _, layout in
             if layout.hides(selected, among: model.pins) { selected = nil }
         }
@@ -811,10 +809,9 @@ struct PhotoMapView: View {
     /// 地図の下の段（行きたい場所 → 範囲と近くの写真 → ピンの札か「リストで見る」）。見頃の前線の間は `SeasonFrontCard` に替わる
     private var bottomControls: some View {
         VStack(alignment: .leading, spacing: 10) {
-            // 2026-11-12 判断（デザインの案 第10章「どこに何を置くか」・マップ＝計画する）: 行きたい場所があれば、
+            // 行きたい場所があれば、
             // 地図の下に行きたい場所の札。押すと地図の上に半分の高さのシート（日の入りと天気、旅行プランに入れる・`MapWishlistSheet`）。
-            // 札（ピン・スポット・地点）が出ている間は出さない。
-            // 2026-12-20 判断（板 18b「マップ、今の札を入口に」）: 札は足さず、行きたい場所と旅行プランの件数の
+            // 札（ピン・スポット・地点）が出ている間は出さない。札は足さず、行きたい場所と旅行プランの件数の
             // 2つの口にして、近くの写真と**1段に並べる**（今までは2段。地図の見える所が1段ぶん広い）。
             // 「このエリアを検索」（指で地図を動かした後だけ）は、行きたい場所の札がある間はその上の段に置く
             if showsWishlistLink, showsAreaControl {
@@ -848,8 +845,7 @@ struct PhotoMapView: View {
             // **札は model.pins から引き直した最新のピンで描く。** `selected` は
             // 押した時点の写しで、`MapPin ==` は id（座標）しか比べないので、
             // 絞り込みで同じ座標の写真が減っても写しは古い枚数・写真のままだった
-            // **選びは絞りの間も持ち続け、見える結果に入れば札を出す**（2026-09-30 判断:
-            // 絞りで下ろすと、日本語入力・×・倍率・範囲との組み合わせで回帰が続いたため）
+            // **選びは絞りの間も持ち続け、見える結果に入れば札を出す**（日本語入力・×・倍率・範囲との組み合わせで回帰が続いたため）
             // 上の段（行きたい場所、範囲、近くの写真）も同じ `shownCard` を見る——札が出ていないのに段だけ隠れたままにしない
             if case .pin(let current) = shownCard {
                 pinCard(current)
@@ -898,8 +894,7 @@ struct PhotoMapView: View {
         return showsAreaControl || here != nil
     }
 
-    /// いま描く札。**札そのものと、札が出ている間は下げる段の両方がこれを見る**（2026-12-25 判断: 段は選びの有無だけを
-    /// 見ていたので、絞りや地図の動きで札が消えたあとも、行きたい場所と「このエリアを検索」と近くの写真が戻らなかった）
+    /// いま描く札。**札そのものと、札が出ている間は下げる段の両方がこれを見る**（絞りや地図の動きで札が消えたあとも、行きたい場所と「このエリアを検索」と近くの写真が戻らなかった）
     private var shownCard: PhotoMapViewModel.ShownCard? {
         model.shownCard(pin: selected, official: selectedOfficial, hasPlace: chosenPlace != nil, onScreen: isOnScreen)
     }
@@ -984,7 +979,7 @@ struct PhotoMapView: View {
     ///
     /// **自分の位置（青い点と向き）も描く。** 以前は現在地のボタンで地図を
     /// 寄せるだけで、**自分がどこにいてどちらを向いているか**が地図に
-    /// 出なかった（owner の指摘・2026-09-25）。点は位置の権限があるときだけ
+    /// 出なかった。点は位置の権限があるときだけ
     /// 出て、これ自体は権限を尋ねない
     ///
     /// **撮影スポット（台帳）のピンは3つ目。** 出るのは寄せたときと名前で
@@ -1092,8 +1087,8 @@ struct PhotoMapView: View {
             .selected(selected)
     }
 
-    /// みんなの写真のピン（**v2 の板 Map の `.pin`**・2026-10-14）: 44 の角丸 12 の白い札に
-    /// 2 の余白で写真（角 10）。板の影 14 / 55% は外した（2026-10-28）。撮影スポット（真鍮の丸）・Apple の名所（白い縁の丸）と
+    /// みんなの写真のピン（**v2 の板 Map の `.pin`**）: 44 の角丸 12 の白い札に
+    /// 2 の余白で写真（角 10）。板の影 14 / 55% は外した。撮影スポット（真鍮の丸）・Apple の名所（白い縁の丸）と
     /// **形で見分ける**（板 SpotPinOptions の「見分け方」）。v1 は縁の無い角 8 の写真だった
     nonisolated static let photoPinSize: CGFloat = 44
     nonisolated static let photoPinRadius: CGFloat = 12
@@ -1109,7 +1104,7 @@ struct PhotoMapView: View {
             .clipShape(RoundedRectangle(cornerRadius: photoPinRadius - photoPinInset))
             .padding(photoPinInset)
             .background(Color.white, in: RoundedRectangle(cornerRadius: photoPinRadius))
-            // 影は付けない（2026-10-28 判断・重さの直し・owner 承認。理由は `SpotMapMarker` の注記）。白い札の縁で地図から浮く
+            // 影は付けない（重さの直し。理由は `SpotMapMarker` の注記）。白い札の縁で地図から浮く
     }
 
     /// 見えている範囲を控えるだけ。**絞るのはボタンを押したとき**
@@ -1132,7 +1127,7 @@ struct PhotoMapView: View {
             queryFraming.userMovedCamera()
             placeWaiting = false
             firstFraming.moved()
-            // 「このエリアを検索」を出す（2026-11-16 判断 A9・`MapAreaButton`）
+            // 「このエリアを検索」を出す（`MapAreaButton`）
             if !movedSinceAreaSearch {
                 withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { movedSinceAreaSearch = true }
             }
@@ -1142,7 +1137,7 @@ struct PhotoMapView: View {
     /// 地図の上に1行。**空の状態を隠さない**——ピンが消えただけの画面にしない
     @ViewBuilder
     private var statusLine: some View {
-        // 2026-11-12 判断（デザインの案 第2章「画面の状態とそろえ」）: 地図の上の失敗・空・電波なしは
+        // 地図の上の失敗・空・電波なしは
         // **ガラスの帯**（`JPStateBand`・黒地の帯と同じ並び——印・見出しと説明・右に一手）。
         // 字と「もう一度」だけの丸い札は、何が起きたかが印で分からなかった。現在地の様子は `MapLocationBand`
         let choice = Self.stateBand(offline: connectivity.isOffline, loaded: model.loaded, empty: emptyKind,
@@ -1151,7 +1146,7 @@ struct PhotoMapView: View {
                                     hasLocationNote: locationNote != nil, photosFailed: loadFailedNote != nil,
                                     categoryEmpty: model.categoryEmptyHere)
         if choice == .offlineNothing {
-            // 電波が無く、前に見たピンも無い（「前に見たピンだけ」と言わない・確かめ役の指摘）
+            // 電波が無く、前に見たピンも無い（「前に見たピンだけ」と言わない）
             mapBand(JPStateBand(kind: .offline, title: JPStateBand.offlineTitle,
                                 message: L("電波の届く所で開くと、写真のピンが並びます",
                                            "Open the map where you have a signal to see photo pins"),
@@ -1182,7 +1177,7 @@ struct PhotoMapView: View {
             // 現在地の様子が先（押した回の答えを隠さない・`loadFailedNote` の注記）
             locationBand(note)
         } else if choice == .offlinePinsAndLocation, let note = locationNote {
-            // 2026-11-12（run 1132 の記録）: 電波が無いのに現在地の札だけが出て、許可を待つ間ずっと電波なしを
+            // 電波が無いのに現在地の札だけが出て、許可を待つ間ずっと電波なしを
             // 知らせていなかった（choice=location offline=true location=asking・ピン 16 本）。両方を重ねて出す
             VStack(spacing: 0) {
                 mapBand(JPStateBand(kind: .offline, title: JPStateBand.offlineTitle,
@@ -1209,7 +1204,7 @@ struct PhotoMapView: View {
                 model.toggleWithoutPhotos()
             })
         } else if choice == .categoryEmpty, let category = model.activeCategory {
-            // 種類で絞って、この辺りにその種類の写真が無い（観光スポットのピンは残る・2026-12-11）。1回で外せる
+            // 種類で絞って、この辺りにその種類の写真が無い（観光スポットのピンは残る）。1回で外せる
             VStack(alignment: .leading, spacing: JPSpace.xs) {
                 mapBand(JPStateBand(kind: .empty(symbol: "photo"),
                                     title: Self.categoryEmptyLine(Labels.Category.name(category)),
@@ -1302,7 +1297,7 @@ struct PhotoMapView: View {
                                 filtering: model.isFiltering)
     }
 
-    /// 地図の上に出す帯（2026-11-12・第2章と確かめ役の指摘）
+    /// 地図の上に出す帯
     enum StateBandChoice: Equatable {
         /// 電波が無く、前に見たピンも無い
         case offlineNothing
@@ -1346,7 +1341,7 @@ struct PhotoMapView: View {
         return .none
     }
 
-    /// 種類で絞って、この辺りにその種類の写真が無いときの帯の字（2026-12-11）
+    /// 種類で絞って、この辺りにその種類の写真が無いときの帯の字
     nonisolated static func categoryEmptyLine(_ name: String) -> String {
         L("この辺りに「\(name)」の写真はありません", "No “\(name)” photos around here")
     }
@@ -1368,14 +1363,13 @@ struct PhotoMapView: View {
         case noPlaces
     }
 
-    /// 2026-12-11（札 #875 の案4）: 種類で絞っても観光スポットのピンは残すので、「種類がスポットを隠している」の言い分けは無くした
+    /// 種類で絞っても観光スポットのピンは残すので、「種類がスポットを隠している」の言い分けは無くした
     nonisolated static func emptyBanner(loadFailed: Bool, photosEmpty: Bool, filtering: Bool) -> EmptyBanner {
         if loadFailed && photosEmpty { return .failed }
         return filtering ? .noResults : .noPlaces
     }
 
-    /// 🔴 **読めなかった回は「もう一度」を添える**（以前は「開き直すと読み直します」と
-    /// 言うだけで、押して読み直す出口が無かった。2026-10-02 の調査）
+    /// 🔴 **読めなかった回は「もう一度」を添える**
     static var loadFailedText: String {
         L("写真を読み込めませんでした", "Couldn't load photos")
     }
@@ -1447,8 +1441,7 @@ struct PhotoMapView: View {
         return CurrentLocation.note(state: location.state, requestedByUser: location.requestedByUser)
     }
 
-    /// 「このエリアを検索」。適用中は**数えた結果**と解除の口に変わる。
-    /// 2026-11-16 判断（使い勝手の見直し A9）: 開いたばかりの地図では出さず、**指で地図を動かした後だけ**出す（`MapAreaButton`）
+    /// 「このエリアを検索」。適用中は**数えた結果**と解除の口に変わる。開いたばかりの地図では出さず、**指で地図を動かした後だけ**出す（`MapAreaButton`）
     @ViewBuilder
     private var areaControl: some View {
         if model.areaFrame != nil {
@@ -1496,10 +1489,9 @@ struct PhotoMapView: View {
 
     /// 地図の操作（モック3-4）。方位磁針・現在地・拡大・縮小を縦に重ねる。
     ///
-    /// **方位磁針もこの列に入れる。** 既定のままだと iOS が右上に置き、
-    /// この列と重なった（実機の絵・2026-09-25）
+    /// **方位磁針もこの列に入れる。** 既定のままだと iOS が右上に置き、この列と重なった（実機の絵）
     ///
-    /// **v2（2026-10-14・板 Map の右の列）**: 現在地は1つのガラスの丸、拡大・縮小は1本のガラスの帯に
+    /// **v2（板 Map の右の列）**: 現在地は1つのガラスの丸、拡大・縮小は1本のガラスの帯に
     /// 縦に2つ（間に白 12% の線）。印は 17pt regular（上のバーと同じ `toolbarIconSize`）。
     /// v1 は黒 70% の丸を4つ離して置いていた
     private var mapControls: some View {
@@ -1542,8 +1534,7 @@ struct PhotoMapView: View {
     /// **丸ごと押せるようにする（`contentShape`）。** `.plain` のボタンは
     /// 描いた所しか当たらないので、以前は**記号の線だけ**が押せた——
     /// −は横棒1本ぶんの高さしか無く、外れた指は下の地図に届いていた
-    /// （owner の「押すと少し変」・2026-09-25）。
-    /// 現在地のボタンと同じ丸にして、1つずつ離して置く
+    /// （owner の「押すと少し変」）。現在地のボタンと同じ丸にして、1つずつ離して置く
     private func zoomButton(systemImage: String, factor: Double, label: String) -> some View {
         Button {
             move(to: zoomChain.step(from: model.visibleFrame, by: factor))
@@ -1581,13 +1572,12 @@ struct PhotoMapView: View {
                 .font(.subheadline.weight(.semibold))
                 .padding(.horizontal, 14)
                 // 押せる高さ 44pt。隣の範囲の札（`areaControl`）と同じ作りにして高さをそろえる
-                // （以前は上下 10 の余白で約38pt）
                 .frame(minHeight: WebTheme.minTapTarget)
                 .background(WebTheme.accentBackground, in: Capsule())
                 .foregroundStyle(WebTheme.accentText)
         }
         .buttonStyle(.plain)
-        // 近くの写真の画面写真（2026-11-12・`testCapturesNearbyPhotos`）
+        // 近くの写真の画面写真（`testCapturesNearbyPhotos`）
         .accessibilityIdentifier("map.nearby")
     }
 
@@ -1635,14 +1625,14 @@ struct PhotoMapView: View {
         return L("現在地へ", "Go to my location")
     }
 
-    /// 押したピンの札（2026-12-28 の板 MapPinCard）:
+    /// 押したピンの札:
     ///
     ///     ┌──┐ 日本・宮城県
     ///     │📷│ この周辺の写真 12枚
     ///     └──┘ □ □ +9
     ///     [ 12枚の写真を見る ] [ 撮影地の詳細 ]（名前のある地点だけ）
     ///
-    /// 左の写真を押すと、その写真が開く。1枚だけのピンは上の段の全部が押せて、一覧のボタンは置かない（2026-12-30）
+    /// 左の写真を押すと、その写真が開く。1枚だけのピンは上の段の全部が押せて、一覧のボタンは置かない
     private func pinCard(_ pin: MapPin) -> some View {
         // **撮影地を地点として引く。** 名前の無いピンには出さない。
         // 1枚だけの地点も出さない——その写真の個別ページと中身が同じになる
@@ -1650,7 +1640,7 @@ struct PhotoMapView: View {
             guard pin.hasPlaceName else { return nil }
             return DerivedSpot.openable(pin.title, in: model.photos)
         }()
-        // 2026-11-16 判断（使い勝手の見直し A7）: 右上の × はやめ、地図を押せば閉じる（`MapCardDismiss`）
+        // 右上の × はやめ、地図を押せば閉じる（`MapCardDismiss`）
         return VStack(alignment: .leading, spacing: JPSpace.m) {
             pinCardHead(pin).viewTypeBoundary()
             let openAll = PhotoMapViewModel.openAllLabel(pin.photos.count)
@@ -1686,7 +1676,7 @@ struct PhotoMapView: View {
             }
         }
         .modifier(MapCardStyle())
-        // 札を1つの入れ物にしてから名前を付ける（2026-11-16 Mac run 1419・1423 の画面の木: 入れ物でないと、札の名前が
+        // 札を1つの入れ物にしてから名前を付ける（1423 の画面の木: 入れ物でないと、札の名前が
         // 中のボタン全部に付き、`map.officialCard.wish` などの名前が消えていた）。カメラの部屋の札と同じ形
         .accessibilityElement(children: .contain)
         // 読み上げでは × の代わりに「閉じる」の操作（2本指でこする）で閉じる。入れ物にした後ろに付ける
@@ -1826,9 +1816,9 @@ struct PhotoMapView: View {
     }
 
     /// 札のボタンの高さ。主（経路）と線（撮影スポットを見る・場所の詳細）が横に並ぶので 44 にそろえる
-    /// （2026-10-14 判断: v2 は主 50・副 44 だが、地図の上の札は地図を広く残したい。板 MapPlace も 46）
+    /// （副 44 だが、地図の上の札は地図を広く残したい。板 MapPlace も 46）
     nonisolated static let cardButtonHeight: CGFloat = JPHeight.secondaryButton
-    /// 押した観光スポット（台帳）の札（2026-12-28 の板 MapOfficialCard）:
+    /// 押した観光スポット（台帳）の札:
     ///
     ///     ┌ 写真 ┐
     ///     写真: 作者 / ライセンス
@@ -1837,16 +1827,14 @@ struct PhotoMapView: View {
     ///     [ 行きたい ]  [ 経路 ]
     ///     観光スポットを見る            ›
     ///
-    /// 写真と名前を押しても、観光スポットの頁が開く（2026-12-30）。
-    /// 主の操作は「行きたい」1つ（白の塗り。観光スポットの頁と同じ）。入れたあとは線と塗りの旗。
+    /// 写真と名前を押しても、観光スポットの頁が開く。主の操作は「行きたい」1つ（白の塗り。観光スポットの頁と同じ）。入れたあとは線と塗りの旗。
     /// 「経路」はアプリの中の経路の画面（`SpotRouteView`）。**「公式」とは書かない**——
     /// 索引には運営が確かめていない行もあるので、その語を札に置く
     private func officialCard(_ pin: OfficialPins.Pin) -> some View {
         let spot = model.officialSpot(for: pin)
         return VStack(alignment: .leading, spacing: JPSpace.xs) {
             // **写真があれば札の頭に大きく**（ピンの丸 40pt だけでは何の場所か
-            // 分からない・owner の指摘 2026-09-26）。
-            // **出典は写真と必ず一緒に**（CC BY・CC BY-SA の条件）。写真のすぐ下に、札の幅いっぱいを使って出す
+            // 分からない）。**出典は写真と必ず一緒に**（CC BY・CC BY-SA の条件）。写真のすぐ下に、札の幅いっぱいを使って出す
             // 押すと作者は出典のページへ・ライセンスは文面へ（`SpotImageCredit`）
             if let photo = pin.photo {
                 VStack(alignment: .leading, spacing: 6) {
@@ -1873,7 +1861,7 @@ struct PhotoMapView: View {
             Button { if let spot { openOfficialSpot(spot) } } label: { officialCardName(pin).viewTypeBoundary() }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("map.officialCard.name")
-            // 写真の無い観光スポット（札 #710 の案7）: お願いする一言と「最初の1枚を投稿する」。
+            // 写真の無い観光スポット: お願いする一言と「最初の1枚を投稿する」。
             // 押す回数 札 → 観光スポットの頁 → 下まで送る → 投稿（約4）→ 札のボタン → 投稿（2）。
             // 写真の数を読めていて0のときだけ（`FirstPhoto.announces`）。札はガラスの地なので白（真鍮は黒地の上だけ）
             if let spot,
@@ -1895,7 +1883,7 @@ struct PhotoMapView: View {
                 .accessibilityIdentifier("map.officialCard.firstPost")
             }
 
-            // 2026-12-28（板 MapOfficialCard）: 「行きたい」と「経路」を同じ幅で並べ、「観光スポットを見る」はその下の1行に。
+            // 「行きたい」と「経路」を同じ幅で並べ、「観光スポットを見る」はその下の1行に。
             // 前は3つを1段に並べていて、字が小さく狭く、どれを押すかも同じ強さだった。押す回数は変わらない
             ActionTilesLayout(scale: 1) {
                 let wishKey = SavedSpotKey.official(pin.slug)
@@ -1903,7 +1891,7 @@ struct PhotoMapView: View {
                 Button {
                     Task { await toggleWish(pin) }
                 } label: {
-                    // 行きたい＝旗（2026-11-14 判断・#593。いいねのハートと紛れないよう旗にそろえる）
+                    // 行きたい＝旗（いいねのハートと紛れないよう旗にそろえる）
                     Self.cardButton(SpotDetailParts.wishActionTitle, systemImage: wanted ? "flag.fill" : "flag",
                                     style: wanted ? .outline : .primary, busy: wishlist.isSending(wishKey))
                         .viewTypeBoundary()
@@ -1956,7 +1944,7 @@ struct PhotoMapView: View {
             toasts.keepClearAbove = top
         }
         .onDisappear { toasts.keepClearAbove = nil }
-        // 札を1つの入れ物にしてから名前を付ける（2026-11-16 Mac run 1419・1423 の画面の木: 入れ物でないと、札の名前が
+        // 札を1つの入れ物にしてから名前を付ける（1423 の画面の木: 入れ物でないと、札の名前が
         // 中のボタン全部に付き、`map.officialCard.wish` などの名前が消えていた）。カメラの部屋の札と同じ形
         .accessibilityElement(children: .contain)
         // 読み上げでは × の代わりに「閉じる」の操作（2本指でこする）で閉じる。入れ物にした後ろに付ける
@@ -1997,7 +1985,7 @@ struct PhotoMapView: View {
                 }
             }
             Spacer()
-            // 2026-11-16 判断（使い勝手の見直し A7）: 右上の × はやめ、地図を押せば閉じる（`MapCardDismiss`）
+            // 右上の × はやめ、地図を押せば閉じる（`MapCardDismiss`）
         }
         .frame(minHeight: WebTheme.minTapTarget)
         .contentShape(Rectangle())
@@ -2043,7 +2031,7 @@ struct PhotoMapView: View {
                     .foregroundStyle(WebTheme.foreground)
                     .lineLimit(2)
                 Spacer()
-                // 2026-11-16 判断（A7・確かめ役の指摘）: ほかの2つの札とそろえて × をやめ、地図を押せば閉じる（`MapCardDismiss`）
+                // ほかの2つの札とそろえて × をやめ、地図を押せば閉じる（`MapCardDismiss`）
             }
 
             placeInfo(place)
@@ -2088,7 +2076,7 @@ struct PhotoMapView: View {
     ///
     /// 以前は名前しか出ず、中身は「場所の詳細」を開かないと見えなかった。
     /// その詳細も地点情報が引けないと押せないままで、owner には
-    /// 「押しても中身が見えない」と映った（2026-09-25）
+    /// 「押しても中身が見えない」と映った
     @ViewBuilder
     private func placeInfo(_ place: ChosenPlace) -> some View {
         switch place.lookup {
@@ -2100,7 +2088,7 @@ struct PhotoMapView: View {
                     .foregroundStyle(WebTheme.muted2)
             }
         case .coordinateOnly:
-            // 2026-10-11 判断: 「この場所」は呼び名の決まり（CLAUDE.md）で使わない。地図で押した所の話なので言わずに済む
+            // 「この場所」は呼び名の決まり（CLAUDE.md）で使わない。地図で押した所の話なので言わずに済む
             Text(L("Apple のマップに詳しい情報がありませんでした。経路は出せます。",
                    "Apple Maps has no details for this place. Directions still work."))
                 .font(.footnote)
@@ -2140,7 +2128,7 @@ struct PhotoMapView: View {
     @ViewBuilder
     private func placePhotos(_ photos: [Photo], spot: DerivedSpot.Place?) -> some View {
         if !model.loaded {
-            // 写真1枚分の灰色の面（回る輪は出さない・2026-12-23 判断・札 #1055）
+            // 写真1枚分の灰色の面（回る輪は出さない）
             RoundedRectangle(cornerRadius: JPRadius.field)
                 .fill(WebTheme.surface)
                 .frame(width: Self.placePhotoSize, height: Self.placePhotoSize)
@@ -2154,7 +2142,7 @@ struct PhotoMapView: View {
                     .font(.subheadline)
                     .foregroundStyle(WebTheme.muted2)
                 Spacer(minLength: 0)
-                // 地図が透けるガラスの札の中。線だけの 44 では見えにくく、隣の字が折り返すので小さい札（2026-10-14）
+                // 地図が透けるガラスの札の中。線だけの 44 では見えにくく、隣の字が折り返すので小さい札
                 RetryButton(isBusy: model.isLoading, compact: true) { retryLoad() }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -2198,7 +2186,7 @@ struct PhotoMapView: View {
                     }
                 }
                 // v2 の板 MapPlace: 正方形の写真をすき間 2 で並べ、外枠だけ角 12。
-                // 板は 4 列の格子だが、5 枚目より先を見られなくしないよう横に送る（2026-10-14 判断）
+                // 板は 4 列の格子だが、5 枚目より先を見られなくしないよう横に送る
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(spacing: Self.photoStripSpacing) {
                         ForEach(photos) { photo in
@@ -2252,7 +2240,7 @@ struct PhotoMapView: View {
 
     /// 前に取った現在地が古いか、前の1回が取れずに終わっていれば、許可済みのときだけ静かに取り直す（尋ねない・地図は動かさない）。
     ///
-    /// 2026-12-26 判断: 前は開いた最初の1回だけだったので、朝に開いたまま別の町へ行くと、行きたい場所の
+    /// 前は開いた最初の1回だけだったので、朝に開いたまま別の町へ行くと、行きたい場所の
     /// 「現在地から近い順」が前の町からの順になる。現在地で並べているシートを見ている間は取り直さない（行が動く）
     private func refreshHere() {
         guard SavedSpotsNearest.needsRefresh(takenAt: hereFix?.takenAt, state: location.state, now: Date()),
@@ -2419,10 +2407,10 @@ struct MapPin: Identifiable, Equatable {
     }
 }
 
-/// 地図の上の札（ピン・撮影スポット・地点）。**v2（2026-10-14）**: 角 24（板 MapPlace のシートの角）・
+/// 地図の上の札（ピン・撮影スポット・地点）。**v2**: 角 24（板 MapPlace のシートの角）・
 /// 内側 16・地は `jpGlass`（黒 55% ＋ぼかし）。
 ///
-/// 2026-10-14 判断: 板 MapPlace は黒地のシートだが、ここは地図の上に浮かぶ札のまま**ガラス**にした。
+/// 板 MapPlace は黒地のシートだが、ここは地図の上に浮かぶ札のまま**ガラス**にした。
 /// owner の決まり「地図の札の電話・Webサイトのリンクは白（ガラス越しに地図が透ける地）」が
 /// この地を前提にしているため。だから札の中に真鍮は置かない（眉ラベルも白）
 struct MapCardStyle: ViewModifier {
@@ -2433,7 +2421,7 @@ struct MapCardStyle: ViewModifier {
     }
 }
 
-/// 地図の読み込み中の骨格（2026-11-12 判断・デザインの案 第2章「画面の状態とそろえ」）。
+/// 地図の読み込み中の骨格（デザインの案 第2章「画面の状態とそろえ」）。
 ///
 /// 写真のピンと同じ 44・角 12 の灰の札を、地図の上に散らして置く（位置は板の模型の 390×844 の座標の比）。
 /// **0.3 秒より早く読めたら出さない**（`JPLoadingState.revealDelay`）。押せない・読み上げは「読み込み中」1つ
@@ -2472,10 +2460,9 @@ struct MapPinSkeleton: View {
     }
 }
 
-/// 地図の下の「行きたい場所」の口（2026-11-12・案 第10章。2026-12-20 に板 18b の2つの口 `MapWishlistBar` にした）。
-/// 出す決まりと文（試験で見る）
+/// 地図の下の「行きたい場所」の口（案 第10章。2026-12-20 に板 18b の2つの口 `MapWishlistBar` にした）。出す決まりと文（試験で見る）
 enum MapWishlistLink {
-    /// 行きたい場所も旅行プランも無いときは出さない（2026-12-28 判断・札 #874 の1。前は行きたい場所が無いと、旅行プランがあっても出なかった）
+    /// 行きたい場所も旅行プランも無いときは出さない
     static func shows(wishCount: Int, hasPlans: Bool, cardShown: Bool) -> Bool {
         (wishCount > 0 || hasPlans) && !cardShown
     }
@@ -2537,7 +2524,7 @@ enum MapWishlistLink {
     static let skeletonHeight: CGFloat = 10
 }
 
-/// 地図の写真の印の絵（地図タブの印と束、マイページの地図。2026-12-13・軽量化）。
+/// 地図の写真の印の絵（地図タブの印と束、マイページの地図・軽量化）。
 ///
 /// 前は `RemoteImage`（`AsyncImage`）で、展開した絵を控えなかった。地図を動かして束の組みが変わると印が作り直され、
 /// そのたびに通信の控えから読み直して展開し直し、読み込み中の輪が一瞬出ていた。小さい版（`thumbSm`）の無い写真は

@@ -11,7 +11,7 @@ import SwiftUI
 /// ただし**既に選んでいる人は、フォロー中に居なくても並べる**
 /// （`CloseFriendsRows`）。並べないと外せない。
 ///
-/// **選んでから右上の「保存」で送る**（板 39・2026-09-26）。以前は押すたびに
+/// **選んでから右上の「保存」で送る**（板 39）。以前は押すたびに
 /// その場で保存していた。サーバーにまとめて書く口は無いので、保存では
 /// **差分だけを1件ずつ**送り、途中で失敗したら止めて「何件保存できたか」を
 /// 出す（`CloseFriendsRows.save`）。全部送れたら閉じる。
@@ -71,7 +71,7 @@ struct CloseFriendsView: View {
     private var shownFollowing: [FollowUser] { ListIdentity.filter(following, query: query) }
 
     var body: some View {
-        // 2026-12-10 判断（設定の案 A）: 素の一覧（`.plain`）にして、左右の端を設定と同じ 16 に（`jpPlainListRow`）。
+        // 素の一覧（`.plain`）にして、左右の端を設定と同じ 16 に（`jpPlainListRow`）。
         // 前は iOS の一覧の既定の形で行が端から約 36 入り、1つめの見出しだけ iOS の灰色の字、2つめは真鍮の眉ラベルと割れていた。
         // 見出しはどちらも真鍮の眉ラベル（`JPEyebrowLine`）。0人・読み込み中は共通の部品（`EmptyState`・`JPLoadingState`）
         rows
@@ -121,8 +121,7 @@ struct CloseFriendsView: View {
     /// 一覧の行（説明 → 知らせか骨格か空 → 探す欄 → 一覧に出ない人 → フォロー中）
     private var rows: some View {
         List {
-            // 効くのは写真とストーリー（ストーリーは 2026-12-28・札 #1108 から）。入口は写真の公開範囲（投稿・編集）、
-            // ストーリーの「誰に見せる？」、設定の見せる相手（2026-09-26）
+            // 効くのは写真とストーリー（札 #1108 から）。入口は写真の公開範囲（投稿・編集）、ストーリーの「誰に見せる？」、設定の見せる相手
             Text(CloseFriendsText.lead)
                 .font(JPFont.footnote)
                 .lineSpacing(4)
@@ -175,7 +174,7 @@ struct CloseFriendsView: View {
                 // フォローが0人のときは段ごと出さない（見出しだけの段を作らない）
                 // 絞った結果が0人のときも出さない（選んだ数は全体の数なので、絞っても変わらない）
                 if !shownFollowing.isEmpty {
-                    // 2026-12-21 判断（細かい直し 13b）: 見出しは並んでいる人の名前の「フォロー中」にし、選んだ数は線の右に添える。
+                    // 見出しは並んでいる人の名前の「フォロー中」にし、選んだ数は線の右に添える。
                     // 前は「選んだ人 N」で、選んでいない人も並ぶ一覧の見出しが「選んだ人」になっていた
                     JPEyebrowLine(CloseFriendsText.followingTitle, trailing: CloseFriendsText.chosenCount(chosen.count))
                         .jpPlainListRow(top: JPSpace.m, bottom: 0)
@@ -425,7 +424,7 @@ struct CloseFriendMark: View {
     }
 }
 
-/// 親しい友達の画面の言葉（2026-12-10 判断・設定の案 A で縮めた。意味は同じ）
+/// 親しい友達の画面の言葉（設定の案 A で縮めた。意味は同じ）
 enum CloseFriendsText {
     /// フォロー中の人の一覧の見出し
     static var followingTitle: String { L("フォロー中", "Following") }

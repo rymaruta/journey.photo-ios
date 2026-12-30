@@ -37,7 +37,7 @@ struct CollectionPhotosScreen: View {
     private var shown: [Photo] { dropped.visible(photos) }
     private var sorted: [Photo] { sort.apply(shown) }
 
-    /// 一覧の上の見出し。**v2（2026-10-14・TagPhotos の板）**: 眉（真鍮）→ 明朝 32 の題 →
+    /// 一覧の上の見出し。**v2（TagPhotos の板）**: 眉（真鍮）→ 明朝 32 の題 →
     /// 13 の text-2 の枚数の一行。以前はバーの中央に 16 の題と 12 の枚数を2行で出していた
     /// ——題が小さく、何の一覧かが写真より先に読めなかった
     private var heading: some View {
@@ -101,7 +101,7 @@ struct CollectionPhotosScreen: View {
                 } else if shown.isEmpty && !isLoading {
                     EmptyState(message: Labels.Gallery.empty)
                 } else if shown.isEmpty {
-                    // 2026-11-12 判断（第2章）: 読み込み中は格子の灰（写真の形はまだ分からないので 3 列の正方形）
+                    // 読み込み中は格子の灰（写真の形はまだ分からないので 3 列の正方形）
                     JPLoadingState(kind: .photoGrid(count: 9))
                 } else {
                     let list = sorted
@@ -131,7 +131,7 @@ struct CollectionPhotosScreen: View {
                 }
                 .webToolbarIcon()
                 .accessibilityLabel(Labels.Common.share)
-                // 2026-12-12 判断: 読めるまでは押せない（読み込み中や読めなかった回に「0枚」の文を配っていた）
+                // 読めるまでは押せない（読み込み中や読めなかった回に「0枚」の文を配っていた）
                 .disabled(isLoading || shown.isEmpty)
             }
         }

@@ -1,16 +1,16 @@
 import Foundation
 
-/// バッジ（メダル）の台帳。名前・段・絵の名前・金属・棚の並び（第1段階・2026-10-09）。
+/// バッジ（メダル）の台帳。名前・段・絵の名前・金属・棚の並び（第1段階）。
 ///
 /// デザインの正はアーティファクト「journey.photo iOS」の 06 バッジ・Pro（板 61〜71）。
 /// 絵は `medal-<key>-<tier>`（段は 1 銅・2 銀・3 金・4 虹。読み方は `MedalArt`）。初期ユーザーは段が無い。
-/// 2026-12-22 判断: 段を「銅・銀・白金」から「銅・銀・金・虹」の4段にし、12種を足した。名前と単位は Web の
+/// 段を「銅・銀・白金」から「銅・銀・金・虹」の4段にし、12種を足した。名前と単位は Web の
 /// `lib/data/badges.ts` の `BADGE_NAMES` と `lib/data/badgeShelf.ts` の `UNITS` にそろえる。段の線はサーバーだけが持つ
 ///
 /// **知らない鍵は出さない。** サーバーが先に新しいバッジを足しても、絵の無いものを
 /// 空の丸で出すより、出さない方がまし（お知らせの種類と同じ判断）。
 ///
-/// ## Pro 限定（第2段階・2026-10-09）
+/// ## Pro 限定（第2段階）
 ///
 /// - `supporter`（サポーター章・羅針盤）・`supporterYear`（続けた年のメダル。段 1/2/3 ＝ 1年目/2年目/3年目）
 /// - 季節の章は**年ごとの鍵** `pro<Spring|Summer|Autumn|Winter><西暦>`（例 `proAutumn2026`）。
@@ -64,7 +64,7 @@ enum BadgeCatalog {
         // Pro 限定（第2段階）。**後から取れない扱い**（持っていない人の棚には出さない）
         Kind(key: "supporter", ja: "サポーター", en: "Supporter", maxTier: 1, unitJa: "", unitEn: "", closed: true),
         // 進み具合の数は Pro を続けた**月数**（線は 12・24・36）。単位が無いと「あと7で次」が
-        // 何の数か読めない——Web（`badgeShelf.ts` の `UNITS`）と同じく「か月」を付ける（2026-10-11）
+        // 何の数か読めない——Web（`badgeShelf.ts` の `UNITS`）と同じく「か月」を付ける
         Kind(key: "supporterYear", ja: "続けた年", en: "Years of support", maxTier: 3, unitJa: "か月", unitEn: "month", closed: true),
     ]
 
@@ -147,8 +147,7 @@ enum BadgeCatalog {
     /// 大（780px・Pro の章 600px・サポーター 520px）。棚・手に取って回す画面の表
     static func largeImage(_ key: String, tier: Int) -> String { baseImage(key, tier) }
 
-    /// 名前の横（`NameBadgeImage`）の絵。**大きい絵をそのまま縮める**（案 C・2026-10-09 owner
-    /// 「そのままがいい」）。文字の帯を省いた小さい絵（`-s`）は使わない
+    /// 名前の横（`NameBadgeImage`）の絵。**大きい絵をそのまま縮める**（案 C）。文字の帯を省いた小さい絵（`-s`）は使わない
     static func nameSideImage(_ key: String, tier: Int) -> String { largeImage(key, tier: tier) }
 
     // MARK: - 金属（手に取って回す画面の裏と縁）
@@ -175,7 +174,7 @@ enum BadgeCatalog {
     /// 無料のメダル・サポーター・続けた年は画像の 98.4%、初期ユーザーは後光の余白があるので 71.5%、
     /// Pro の章は 91%。
     ///
-    /// **大きい絵（名前の横・棚・手に取って回す画面が使う絵）を測って確かめた**（2026-10-09）:
+    /// **大きい絵（名前の横・棚・手に取って回す画面が使う絵）を測って確かめた**:
     /// 円の縁（不透明が切れるところ）は 無料のメダル 98.2%・サポーター／続けた年 98.1%・
     /// Pro の章 91.2%・初期ユーザー 71.0%（その外は後光で、絵の 94% まで薄く広がる）。
     /// 小さい絵（`-s`）も同じ割合で描かれているので、名前の横を大きい絵に替えても値は変わらない
@@ -227,7 +226,7 @@ enum BadgeCatalog {
         !addedWithFourTiers.contains(key) || progress[key] != nil
     }
 
-    /// 棚の3つの分け方（2026-12-22 owner・Web の `SHELF_SECTIONS` と同じ）
+    /// 棚の3つの分け方（Web の `SHELF_SECTIONS` と同じ）
     enum ShelfSection: String, CaseIterable, Identifiable {
         case trips, light, places
 
@@ -322,7 +321,7 @@ enum BadgeCatalog {
         ServerDate.parse(iso) ?? dayOnly.withLock { $0.date(from: iso) }
     }
 
-    /// 日付だけの読み手は一度だけ作る（2026-12-10 判断: 前は呼ぶたびに3つ作っていた）
+    /// 日付だけの読み手は一度だけ作る
     private static let dayOnly: Locked<ISO8601DateFormatter> = {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withFullDate]

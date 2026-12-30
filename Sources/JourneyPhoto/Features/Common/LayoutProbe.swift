@@ -3,8 +3,7 @@ import SwiftUI
 /// **UI テストの事実取りだけの見えない要素**（`PreviewSession.layoutProbe`・`-JPPreviewLayoutProbe YES`・Debug のみ）。
 ///
 /// 字が切れたか・押せる範囲が重なるか・状態バーの下にあるかは、UI テストの画面の木から決められない
-/// （`Text` の切れは木に出ない・当たりの範囲は frame と違う・安全な範囲の上端は木に無い）。
-/// 推定で直さないために、寸法を値に出して UI テストが読む（2026-11-13 デザインの点検の確かめ役の指摘）。
+/// （`Text` の切れは木に出ない・当たりの範囲は frame と違う・安全な範囲の上端は木に無い）。推定で直さないために、寸法を値に出して UI テストが読む。
 /// Release では何も出ない
 struct LayoutProbe: View {
     let identifier: String

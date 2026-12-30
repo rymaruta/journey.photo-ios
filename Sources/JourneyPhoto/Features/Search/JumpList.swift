@@ -66,7 +66,7 @@ struct JumpList<Header: View, Content: View>: View {
     }
 
     /// 跳ぶチップの帯。印のチップを帯の真ん中へ送るのは**この帯の位置**（`scrollPosition`）で行う。
-    /// 2026-12-02 判断: 帯の中で `ScrollViewProxy.scrollTo` を使うと、外の縦の並びも一緒に動かそうとし、
+    /// 帯の中で `ScrollViewProxy.scrollTo` を使うと、外の縦の並びも一緒に動かそうとし、
     /// 跳んでいる途中の縦の送りとぶつかる（回 2122: 沖縄のチップに印が付いたのに、縦の並びが動かなかった）
     private func bar(_ proxy: ScrollViewProxy) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {

@@ -1,7 +1,7 @@
 import Foundation
 
 /// 確認コードの6桁の箱の決まり（登録の確認とパスワードの再設定で同じものを使う・模型 NL2x「登録の確認コード」
-/// 「確認コードの状態」「パスワードの再設定」・2026-11-23 owner「これでいいよ」）。
+/// 「確認コードの状態」「パスワードの再設定」）。
 ///
 /// 画面（`VerificationCodeField`）から切り離し、単体テスト（`VerificationCodeTests`）で見張る:
 /// - **入力の整え方**: 中身は1つの欄（`.oneTimeCode`・数字のキーボード）。キーボードの候補・貼り付けで入った字から
@@ -277,7 +277,7 @@ enum VerificationCodeLine: Equatable {
 }
 
 /// 送り直しの待ち時間（模型 NL2x: 送った直後から 60 秒は「60秒後に送り直せます」、過ぎたら「コードを送り直す」）。
-/// 60 秒はアプリで決める値（Cognito の送り直しの回数の上限とは別・2026-11-23 判断）
+/// 60 秒はアプリで決める値（Cognito の送り直しの回数の上限とは別）
 struct ResendCooldown: Equatable {
 
     static let seconds = 60

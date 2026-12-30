@@ -2,13 +2,13 @@ import SwiftUI
 import UIKit
 import MapKit
 
-/// 行った道の駅の地図（札 #829・案の頁「行った道の駅の地図」）。全国の頁の右上の「地図」から開く。
+/// 行った道の駅の地図（案の頁「行った道の駅の地図」）。全国の頁の右上の「地図」から開く。
 ///
 /// - 真鍮の点が行った駅。県を選ぶと、まだの駅も灰の輪で出す。点を押すと名前と押した日の札が出る
 /// - 地図は Apple の地図（`Map`）。行きたい場所の地図（`SavedSpotsMapView`）と同じく、点が全部入る枠に寄せる
 ///   （`SavedSpotsMap.frame`）。Apple の地図のロゴと「リーガル」は地図の下の端にそのまま出す（上に何も重ねない）
-/// - 地図の下に、行った駅の行（押すとスタンプを開いた画面）。押した日ごとにまとめる（2026-12-13）
-/// - 灰の点（まだの駅）を押すと、場所と経路の札（`MichiStationSheet`・2026-12-13）
+/// - 地図の下に、行った駅の行（押すとスタンプを開いた画面）。押した日ごとにまとめる
+/// - 灰の点（まだの駅）を押すと、場所と経路の札（`MichiStationSheet`）
 /// - 本人だけ（端末の台帳だけを読む）
 struct MichiStampMapView: View {
     @ObservedObject private var store = MichiStampStore.shared

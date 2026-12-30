@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// ストーリーの「場所」のシート（2026-11-14 判断・人間工学の点検）。
+/// ストーリーの「場所」のシート（人間工学の点検）。
 ///
 /// 前は字を打つだけの小さな窓（`alert` の `TextField`）で、地名を最後まで打って「決める」を押していた。
 /// 投稿の撮影地の欄と**同じ部品**（`PlaceSearchField`）を使い、打った数文字から候補（撮影スポット・地名）を出す。
@@ -21,7 +21,7 @@ struct StoryPlaceSheet: View {
     let note: String
     /// 決めた撮影地（空＝外す）
     var onSet: (String) -> Void = { _ in }
-    /// 決めた撮影地を、選んだ観光スポットや地名の座標ごと受け取る（旅の見直しの「ほかの場所」・2026-12-28）。空＝外すは nil
+    /// 決めた撮影地を、選んだ観光スポットや地名の座標ごと受け取る（旅の見直しの「ほかの場所」）。空＝外すは nil
     var onPlace: ((TripShotPlace?) -> Void)? = nil
 
     @Environment(\.dismiss) private var dismiss
@@ -66,7 +66,7 @@ struct StoryPlaceSheet: View {
                     .font(JPFont.caption)
                     .foregroundStyle(WebTheme.text3)
                     .fixedSize(horizontal: false, vertical: true)
-                // 2026-12-10 判断（長い説明の移し先）: 位置の細かい扱いはポリシーの3節（`StoryLocationText.placeEditorNote`）
+                // 位置の細かい扱いはポリシーの3節（`StoryLocationText.placeEditorNote`）
                 MoreInfoLink(.privacyLocation)
             }
             if !initial.isEmpty {
@@ -127,7 +127,7 @@ struct StoryPlaceSheet: View {
     }
 
     /// 答えを替えるか。**開いたときの名前のまま「完了」を押しただけなら替えない**——この画面は名前しか受け取っていないので、
-    /// 渡し直すと、付いていた観光スポットと位置が消える（2026-12-29）
+    /// 渡し直すと、付いていた観光スポットと位置が消える
     nonisolated static func changesPlace(_ text: String, initial: String, spot: UploadSpotTarget?, coords: Photo.Coords?) -> Bool {
         text != initial.trimmingCharacters(in: .whitespacesAndNewlines) || spot != nil || coords != nil
     }

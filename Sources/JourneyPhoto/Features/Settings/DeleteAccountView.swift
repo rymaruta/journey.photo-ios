@@ -6,7 +6,7 @@ import SwiftUI
 /// **審査要件（5.1.1(v)）。** アカウントを作れるアプリは、アプリの中から
 /// 削除できなければならない。**設定の中に置き、Web へ飛ばさない。**
 ///
-/// **v2（2026-10-14・板 DeleteAccount）**: 左寄せの明朝 30 の大見出し。警告の札は赤 8% の地・30% の縁・角 16
+/// **v2（板 DeleteAccount）**: 左寄せの明朝 30 の大見出し。警告の札は赤 8% の地・30% の縁・角 16
 /// （`WebTheme.danger`・CLAUDE.md）で、頭に三角の印と赤の見出し、消えるものは赤の点の箇条、
 /// 「この操作は取り消せません。」は札の中の白の太字。確定は危険の塗り（`JPPillStyle.danger`）で、
 /// 「削除」と入れるまで押せず、その理由を下に1行（`DeleteAccountText.enableHint`）
@@ -85,7 +85,7 @@ struct DeleteAccountView: View {
             }
             .jpFormRow(top: 0, bottom: 0)
 
-            // 2026-10-11 判断: App Store の定期購入は退会しても止まらない（アプリからは解約できない）。
+            // App Store の定期購入は退会しても止まらない（アプリからは解約できない）。
             // 黙っていると、退会した人に請求が続く。サーバーも App Store も「入っていない」ときだけ出さない
             if ProStatusText.showsDeleteAccountSubscriptionNotice(isPro: profile?.isPro, appStore: store.subscription) {
                 Section { subscriptionNotice }
@@ -108,9 +108,9 @@ struct DeleteAccountView: View {
             }
 
         }
-        // 押すボタンは下に固定、失敗の文は本文のいちばん下。長い本文で画面の外に出るので送る（2026-12-22 判断）
+        // 押すボタンは下に固定、失敗の文は本文のいちばん下。長い本文で画面の外に出るので送る
         .jpScrolls(to: Self.errorRow, whenShown: errorMessage)
-        // 角の丸い札の形にしない（`jpForm`・2026-11-25）: 警告の札の角と確かめの欄の名前・下の縁が節の角で欠ける
+        // 角の丸い札の形にしない（`jpForm`）: 警告の札の角と確かめの欄の名前・下の縁が節の角で欠ける
         .jpForm()
         .webScreen()
         // 板は下に固定した赤い大きいボタン（スクロールしても見える）
@@ -191,7 +191,7 @@ struct DeleteAccountView: View {
         canDelete || isWorking ? nil : DeleteAccountText.enableHint(word: Self.confirmWord)
     }
 
-    /// 定期購入は止まらない、の知らせ（2026-10-11）。
+    /// 定期購入は止まらない、の知らせ。
     ///
     /// **赤にしない。** 板（デザインシステム「黒塗りの真鍮」）は「警告＝白＋アイコン」。赤は消えるもの・
     /// 取り消せないこと（上の札）に取っておく。地は札（`JPCard`・v2 の #0E0E0F）、ボタンは2番手の枠線
@@ -281,7 +281,7 @@ struct DeleteAccountView: View {
     }
 }
 
-/// 退会の画面の決まりと文言（v2 の板 DeleteAccount・2026-10-14）。テストで見張る
+/// 退会の画面の決まりと文言（v2 の板 DeleteAccount）。テストで見張る
 enum DeleteAccountText {
     /// 警告の札（CLAUDE.md・板どおり: 赤 8% の地・30% の縁）
     static let warningFillOpacity = 0.08

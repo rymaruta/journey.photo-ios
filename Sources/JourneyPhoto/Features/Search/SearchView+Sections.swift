@@ -1,9 +1,9 @@
 import SwiftUI
 
-/// 探すの最初の画面の写真の段（今日の一問・人気の撮影地・季節・おすすめ・色・機材）。2026-12-24 に `SearchView.swift` から分けた（札 #1059）。
+/// 探すの最初の画面の写真の段（今日の一問・人気の撮影地・季節・おすすめ・色・機材）。2026-12-24 に `SearchView.swift` から分けた。
 extension SearchView {
 
-    /// 今日の一問の段（2026-11-12 にホームの上の札から移した・案 第10章）。札の面はホームの上の札と同じ（`TopCardFace`）
+    /// 今日の一問の段（案 第10章）。札の面はホームの上の札と同じ（`TopCardFace`）
     @ViewBuilder
     var quizSection: some View {
         if let quiz {
@@ -58,7 +58,7 @@ extension SearchView {
         }
     }
 
-    /// 「人気の撮影地」の札の行き先（2026-10-11 判断: 旧「注目スポット」。指すのは写真から導く撮影地）。
+    /// 「人気の撮影地」の札の行き先（指すのは写真から導く撮影地）。
     ///
     /// **2枚以上ある地点は、スポットの画面へ**（モック5）。この札が
     /// 指しているのは写真ではなく**場所**で、スポットの画面はその場所の
@@ -75,7 +75,7 @@ extension SearchView {
     private func spotLink<Label: View>(_ spot: DiscoverySections.Spot,
                                        @ViewBuilder label: () -> Label) -> some View {
         NavigationLink {
-            // 行き先の計算は開いたときだけ（`PopularSpotDestination`・2026-11-28 判断）。ここで呼ぶと body のたびに走る
+            // 行き先の計算は開いたときだけ（`PopularSpotDestination`）。ここで呼ぶと body のたびに走る
             PopularSpotDestination(label: spot.id, photos: model.everything)
         } label: {
             label()
@@ -135,7 +135,7 @@ extension SearchView {
     var featured: some View {
         if let group = model.featured {
             VStack(alignment: .leading, spacing: JPSpace.s) {
-                // 2026-12-02 判断: 眉は「ピックアップ」、題は「おすすめ」（Web のホームの節と同じ順）。何のカテゴリかは眉の後ろに添える
+                // 眉は「ピックアップ」、題は「おすすめ」（Web のホームの節と同じ順）。何のカテゴリかは眉の後ろに添える
                 // （「すべて見る」の行き先がそのカテゴリなので、名前を消さない。英語の表示と同じ形）
                 sectionHeader(eyebrow: L("ピックアップ\u{2002}\(group.label)", "PICKS\u{2002}\(group.label)"),
                               spoken: L("ピックアップ\u{2002}\(group.label)", "Picks\u{2002}\(group.label)"),
@@ -171,8 +171,8 @@ extension SearchView {
 
     /// 撮影地の札（板 11: 写真 156×116・角丸14）。
     ///
-    /// - 名前は明朝 18 で、写真の**下**（2026-12-28 owner「写真に字を重ねない」。前は写真の上に白い字と黒いかげ）
-    /// - 2026-10-30 判断（owner 採用・#419・Search の板の①）: **「◯枚の写真」の行を外し、名前だけにした。**
+    /// - 名前は明朝 18 で、写真の**下**
+    /// - 2026-10-30 判断（Search の板の①）: **「◯枚の写真」の行を外し、名前だけにした。**
     ///   枚数は選ぶ手がかりにならない（並びはもう多い順）
     func spotCard(_ spot: DiscoverySections.Spot) -> some View {
         VStack(alignment: .leading, spacing: JPSpace.xs) {
@@ -206,8 +206,7 @@ extension SearchView {
                 sectionHeader(eyebrow: L("色", "COLORS"), spoken: L("色", "Colors"), title: L("色から探す", "Browse by color"))
                 // 丸い写真に名前（板 11）。**幅を5つに割り、左から詰めて置く**——色味は最大5つ。
                 //
-                // 2026-10-30 判断（owner 採用・#419・Search の板の③）: 以前は並んだ数で幅を割っていたので、
-                // 色が3つだと1つ1つが広がり、丸が左右に離れて浮いた。いまは数によらず5等分の位置
+                // 以前は並んだ数で幅を割っていたので、色が3つだと1つ1つが広がり、丸が左右に離れて浮いた。いまは数によらず5等分の位置
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0, alignment: .top),
                                          count: Self.colorColumnCount),
                           alignment: .leading, spacing: JPSpace.s) {
@@ -253,12 +252,12 @@ extension SearchView {
     /// 色の丸の大きさ（v2 の板の 62）
     nonisolated static let colorCircleSize: CGFloat = 62
 
-    /// 色の丸の列の数。**並んだ色の数ではなく常に5**（色味の最大の数・2026-10-30 owner 採用）
+    /// 色の丸の列の数。**並んだ色の数ではなく常に5**（色味の最大の数）
     nonisolated static let colorColumnCount = 5
 
     /// 機材から探す。
     ///
-    /// 2026-10-30 判断（owner 採用・#419・Search の板の②）: **縦の3行をやめ、横に並べた札3枚にした。**
+    /// **縦の3行をやめ、横に並べた札3枚にした。**
     /// 札の中は上から カメラの印 → 名前 → 焦点距離。枚数と「›」は外した（数は合図ではなく、
     /// 札全体が押せることは形で分かる）。**写真の無い区分は出さず、残りで幅を等分する**
     /// （`GearGroups.sections` が空の区分を落とす。札は並んだ数の列に割る）。
@@ -287,7 +286,7 @@ extension SearchView {
                     }
                 }
                 // 3枚の高さをそろえる（大きい字で1枚だけ伸びても、残りも同じ高さに伸ばす。
-                // `minHeight` だけでは HStack は高さをそろえず、下端がずれた・2026-10-30 確かめ役の指摘）
+                // `minHeight` だけでは HStack は高さをそろえず、下端がずれた）
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, JPSpace.gutter)
             }
@@ -300,7 +299,7 @@ extension SearchView {
         SearchIconCard(symbol: "camera", title: section.group.label, detail: section.group.range)
     }
 
-    /// 機材の札の寸法（Search の板の②・2026-10-30 owner 採用）。高さは押せる所の 44 を上回る
+    /// 機材の札の寸法（Search の板の②）。高さは押せる所の 44 を上回る
     nonisolated static let gearCardHeight: CGFloat = 88
     nonisolated static let gearCardSpacing: CGFloat = 8
     nonisolated static let gearCardPaddingV: CGFloat = 10
@@ -314,7 +313,7 @@ extension SearchView {
         sectionHeader(eyebrow: eyebrow, spoken: spoken, title: title) { EmptyView() }
     }
 
-    /// 段の見出し。**v2（2026-10-14・Search の板）**: 眉（真鍮＋消える線）と右の「すべて ›」の行（#417 ②）→ 明朝 22
+    /// 段の見出し。**v2（Search の板）**: 眉（真鍮＋消える線）と右の「すべて ›」の行（#417 ②）→ 明朝 22
     /// （共通の `JPSectionHeading`・`MoreLink`）。以前は 12pt の灰の小さい見出しだった
     private func sectionHeader<Trailing: View>(eyebrow: String, spoken: String, title: String,
                                                @ViewBuilder trailing: () -> Trailing) -> some View {

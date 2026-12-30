@@ -8,9 +8,9 @@ import CoreBluetooth
 ///   電波を出す（そこで初めて iPhone が Bluetooth の使用を尋ねる）
 /// - 乗車券を選ぶまでは電波を出さない（オンにして選んでいなければ、そのまま選ぶ画面へ進む）
 /// - 「いつ」: いつでも／旅のあいだ（家から 50km 以上離れた日だけ）／開いている間
-/// - 「届き方」: 既定はすぐ届く。「夕方にまとめて受け取る」をオンにした人だけ夕方 18 時に束で1回（2026-11-10）
+/// - 「届き方」: 既定はすぐ届く。「夕方にまとめて受け取る」をオンにした人だけ夕方 18 時に束で1回
 ///
-/// 2026-12-10 判断（設定の案 A）: 説明を短くし、行の端と字を設定の一覧とそろえた（「わたしの乗車券」の行も左右 14・上下 13・
+/// 説明を短くし、行の端と字を設定の一覧とそろえた（「わたしの乗車券」の行も左右 14・上下 13・
 /// 題と説明の間 3）。プライバシーの説明は3つの要点にし、細かい点は消さずに「くわしく」の中へ（`PassPrivacyText`）
 struct PassSettingsView: View {
 
@@ -20,23 +20,23 @@ struct PassSettingsView: View {
     @EnvironmentObject private var push: PushCenter
     @EnvironmentObject private var hidden: ModerationStore
     @Environment(\.openURL) private var openURL
-    /// Bluetooth の電源（切れていたら案内を出す・2026-10-16）
+    /// Bluetooth の電源（切れていたら案内を出す）
     @ObservedObject private var radio = PassRadio.shared
 
     @State private var showIntro = false
     @State private var showPick = false
     /// 乗車券の写真（公開一覧から引いた自分の写真）
     @State private var cardPhoto: Photo?
-    /// 乗車券の写真を読めなかった（2026-10-21）。写真は前の値を保ち、行で読めなかったと言う
+    /// 乗車券の写真を読めなかった。写真は前の値を保ち、行で読めなかったと言う
     @State private var cardLoadFailed = false
     @State private var isTurningOnPush = false
-    /// はじめから「オンにする」前の説明を出すか（すれちがい帳の空の状態の「説明を読んでオンにする」・札 #519）。
+    /// はじめから「オンにする」前の説明を出すか（すれちがい帳の空の状態の「説明を読んでオンにする」）。
     /// 出すのは1回だけ・オフのときだけ（説明から戻って閉じた人に、画面に戻るたび出し直さない）
     var startsWithIntro = false
     @State private var introOffered = false
 
     var body: some View {
-        // body が回った回数（`-JPPreviewPerfProbe` の UI テストのときだけ数える・2026-12-10 Mac run 2292）
+        // body が回った回数（`-JPPreviewPerfProbe` の UI テストのときだけ数える）
         let _ = PerfRecorder.shared.bodyHit(.passSettings)
         ScrollView {
             VStack(alignment: .leading, spacing: JPSpace.xl) {
@@ -83,7 +83,7 @@ struct PassSettingsView: View {
             guard !Task.isCancelled, !pass.settings.enabled else { return }
             showIntro = true
         }
-        // 読めなかった回は、選ぶ画面などから戻ったときに読み直す（2026-10-21）
+        // 読めなかった回は、選ぶ画面などから戻ったときに読み直す
         .onAppear { if cardLoadFailed { Task { await loadCard() } } }
         .task {
             if push.permission == .unknown { await push.refreshAuthorization() }
@@ -134,7 +134,7 @@ struct PassSettingsView: View {
                 }
                 .buttonStyle(JPRowButtonStyle())
             }
-            // 🔴 **Bluetooth を切ったら、そう言う**（2026-10-16）。オンのまま黙って止まっていた
+            // 🔴 **Bluetooth を切ったら、そう言う**。オンのまま黙って止まっていた
             if PassRadio.showsPowerOffNotice(enabled: pass.settings.enabled, state: radio.powerState) {
                 JPCardDivider()
                 powerOffNotice
@@ -151,7 +151,7 @@ struct PassSettingsView: View {
     }
 
     /// 「Bluetooth がオフです」の一行。**「通知がオフのため届きません」の行と同じ見た目**（真鍮 8% の地・
-    /// 真鍮の字と印・owner の好み 2026-10-11）。押す所は無い——アプリから Bluetooth の電源は入れられず、
+    /// 真鍮の字と印）。押す所は無い——アプリから Bluetooth の電源は入れられず、
     /// 設定アプリの入口もアプリの設定（Bluetooth の画面ではない）なので、どこで入れるかを言うだけ
     private var powerOffNotice: some View {
         ZStack {
@@ -250,7 +250,7 @@ struct PassSettingsView: View {
                 .foregroundStyle(JPRowStyle.detailColor)
                 .padding(.horizontal, JPSpace.xxs)
                 .fixedSize(horizontal: false, vertical: true)
-            // 2026-11-14 判断（前回の点検の残り・板 04「真鍮を使わない: 警告は白＋アイコン」）: **注意は text-2 の字に
+            // **注意は text-2 の字に
             // 注意の印。** 前は真鍮の字で、すぐ上の「通知がオフのため届きません」（owner が真鍮と決めた案内の帯）と紛れた。
             // 居住地が無い訳のときは、押すとプロフィールの編集を開く（その場で入れられる）
             if pass.settings.mode == .traveling, let reason = travelUnknownReason {
@@ -307,7 +307,7 @@ struct PassSettingsView: View {
 
     // MARK: - 届き方
 
-    /// 「夕方にまとめて受け取る」（2026-11-10 owner「すれちがったら即時交換されて欲しい」）。**既定はオフ＝すぐ届く。**
+    /// 「夕方にまとめて受け取る」。**既定はオフ＝すぐ届く。**
     /// 見た目は「すれちがう」の入切と同じ行（`JPToggleRow`）を札に1つ。眉は「いつ」「カードに載るもの」と同じ真鍮
     private var deliverySection: some View {
         VStack(alignment: .leading, spacing: JPSpace.xs) {
@@ -335,7 +335,7 @@ struct PassSettingsView: View {
                 JPRowLabel(title: L("乗車券の写真、名前、ひとこと", "Ticket photo, name and note"),
                            detail: L("いつも載ります", "Always included"), chevron: false)
                 JPCardDivider()
-                // 乗車券の「発」（2026-10-16）。自分で書く字はわたしの乗車券の画面で選ぶ。ここでは居住地を出す／出さない
+                // 乗車券の「発」。自分で書く字はわたしの乗車券の画面で選ぶ。ここでは居住地を出す／出さない
                 NavigationLink { PassCardPickView() } label: {
                     JPRowLabel(title: L("乗車券の区間（発、着）", "Ticket route (from / to)"),
                                detail: PassSettingsText.route(pass.settings))
@@ -350,7 +350,7 @@ struct PassSettingsView: View {
         }
     }
 
-    /// すれちがいで伝わること（2026-12-10 判断・owner「長すぎる」）: 3つの要点を箇条で。暗号化していないこと、写真から持ち主が
+    /// すれちがいで伝わること: 3つの要点を箇条で。暗号化していないこと、写真から持ち主が
     /// 分かること、居住地を出すかと券面の種類も読めること、中身は乗車券を変えるまで同じことは、「くわしく」から開く
     /// プライバシーポリシーの第5条に書く（Web の担当が直している）。暗号化していないことと写真から持ち主が分かることは、
     /// オンにする前の説明（`PassIntroSheet`）にも残る
@@ -371,7 +371,7 @@ struct PassSettingsView: View {
             .lineSpacing(3)
             .foregroundStyle(WebTheme.text2)
             .accessibilityElement(children: .combine)
-            // 細かい点はプライバシーポリシーの第5条へ（2026-12-10 owner 了承）
+            // 細かい点はプライバシーポリシーの第5条へ
             MoreInfoLink(.privacyFeatures, identifier: "pass.settings.privacyMore")
         }
         .padding(JPSpace.m)
@@ -388,7 +388,7 @@ struct PassSettingsView: View {
             .buttonStyle(JPRowButtonStyle())
             JPCardDivider()
             NavigationLink { PassBookView(fromSettings: true) } label: {
-                // 枚数は右の値（設定の行と同じ・2026-12-10）
+                // 枚数は右の値（設定の行と同じ）
                 JPRowLabel(title: L("すれちがい帳", "Pass book"),
                            value: L("\(pass.book(hiding: hidden.snapshot).count)枚",
                                     Plural.count(pass.book(hiding: hidden.snapshot).count, "ticket")))
@@ -455,7 +455,7 @@ struct PassSegment: View {
 
 /// オンにする時の説明（写真の無い画面なので、主ボタンは真鍮の塗りに墨）。
 ///
-/// 2026-11-26 判断（審査 5.1.1(iv)・`PushPrimerView` と同じ形）: 主ボタンは「続ける」だけ。「やめる」は置かず、下に引いても閉じない。
+/// 主ボタンは「続ける」だけ。「やめる」は置かず、下に引いても閉じない。
 /// 説明のあとは必ず iOS の Bluetooth の確認へ進む（そこで「許可しない」を選べる）。やめたい人は設定の切り替えで戻せる。
 /// 前は「オンにする」と「やめる」が並んでいた（1.1.119 で差し戻された通知の説明と同じ形）
 struct PassIntroSheet: View {
@@ -480,7 +480,7 @@ struct PassIntroSheet: View {
                         point(item.symbol, item.text)
                     }
                 }
-                // 2026-12-10 判断（長い説明の移し先）: 読まれる中身の一覧などはポリシーの5節へ
+                // 読まれる中身の一覧などはポリシーの5節へ
                 VStack(alignment: .leading, spacing: 0) {
                     MoreInfoLink(PassPrivacyText.introMoreInfo)
                     Text(PassPrivacyText.introNote)
@@ -542,7 +542,7 @@ enum PassSettingsText {
         return nil
     }
 
-    /// 「乗車券の区間」の行の2行目（いまの発・着）。2026-12-10: コロンと空白で区切らず、ふつうの文に
+    /// 「乗車券の区間」の行の2行目（いまの発・着）。コロンと空白で区切らず、ふつうの文に
     /// （「発は居住地、着はすれちがった所」）
     static func route(_ settings: PassSettings) -> String {
         let from: String

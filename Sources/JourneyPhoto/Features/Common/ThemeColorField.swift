@@ -3,7 +3,7 @@ import UIKit
 
 /// プロフィールの色を選ぶ欄（Web と同じ、虹の丸＋「なし」）。
 ///
-/// **2026-11-29 判断（owner）: 見本の8色の丸は外し、虹の丸と「なし」だけにした。**
+/// **見本の8色の丸は外し、虹の丸と「なし」だけにした。**
 /// 色が入っていれば虹の丸がその色で塗られて真鍮の輪が付き、空なら「なし」が選んだ形になる
 struct ThemeColorField: View {
 
@@ -25,8 +25,8 @@ struct ThemeColorField: View {
             // 見出しとの見える間も 8 のまま。下にも余りを残さない
             .padding(.leading, -ThemeColorLayout.inset)
             .padding(.vertical, -ThemeColorLayout.inset)
-            // 2026-10-16 判断: 暗すぎる色も選べるまま・色は変えない。知らせるだけ。
-            // 2026-11-29: 顔の輪に出ない色（暗い色と真鍮に近い色・`ThemeColor.isHiddenFromRing`）に同じ一言を出す
+            // 暗すぎる色も選べるまま・色は変えない。知らせるだけ。
+            // 顔の輪に出ない色（暗い色と真鍮に近い色・`ThemeColor.isHiddenFromRing`）に同じ一言を出す
             if ThemeColor.isHiddenFromRing(themeColor) {
                 Text(ThemeColor.ringHiddenNotice)
                     .accessibilityIdentifier("profileEdit.themeColor.ringHidden")
@@ -53,7 +53,7 @@ struct ThemeColorField: View {
     ///
     /// **ふつうの Button（枠 44）で押し、端末の色選びを UIKit で直接 modal に出す**
     /// （`ThemeColorPickerPresenter`）。以前は SwiftUI の `ColorPicker` を広げて透明に近くして
-    /// 下に敷いていたが、当たりが約 28 のままになる恐れがあった（2026-10-16 読み直しの指摘）
+    /// 下に敷いていたが、当たりが約 28 のままになる恐れがあった
     private var customSwatch: some View {
         Button {
             // 二度押しで2つ出さない（出している間は何もしない。presenter の側でも見る）
@@ -85,8 +85,7 @@ struct ThemeColorField: View {
         .accessibilityIdentifier("profileEdit.themeColor")
     }
 
-    /// **選ばない**に戻せるようにする（押しても何も起きない状態を作らない）。
-    /// 2026-11-29 判断: 色が入っていない（空・読めない値）ときに選んだ形にする——虹の丸と
+    /// **選ばない**に戻せるようにする（押しても何も起きない状態を作らない）。色が入っていない（空・読めない値）ときに選んだ形にする——虹の丸と
     /// いつもどちらか1つだけが選ばれる（読めない値で両方とも選ばれていない形を作らない）
     private var noneButton: some View {
         Button {
@@ -96,7 +95,7 @@ struct ThemeColorField: View {
                 .font(.caption)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
-                // 選んでいれば真鍮の塗り＋墨（丸の輪と同じ決まり・2026-10-16 判断。`ThemeColorLayout` の注記）
+                // 選んでいれば真鍮の塗り＋墨（丸の輪と同じ決まり。`ThemeColorLayout` の注記）
                 .foregroundStyle(isChosen ? WebTheme.muted : WebTheme.accentText)
                 .background(isChosen ? WebTheme.surface : WebTheme.accentFill,
                             in: Capsule())
@@ -122,7 +121,7 @@ enum ThemeColorLayout {
     /// 選んだ印の輪と丸の間・輪の太さ（Web の `ring-offset-2`・`ring-2`）。足して `inset` に収める
     static let ringGap: CGFloat = 2
     static let ringWidth: CGFloat = 2
-    // **選んでいる印の色（2026-10-16 判断: 真鍮）。** 虹の丸の輪は
+    // **選んでいる印の色。** 虹の丸の輪は
     // `WebTheme.accent`（#C9A66B）、「なし」の札は `WebTheme.accentFill`（#B8955A）＋
     // `WebTheme.accentText`（墨・7.11:1）。板は「白＝選択」だが、owner の好み
     // 「選んでいるものは真鍮」（CLAUDE.md）を取った。欄は黒い地の上（プロフィールの編集）なので
@@ -134,8 +133,7 @@ enum ThemeColorLayout {
 
 /// 端末の色選び（`UIColorPickerViewController`）を **UIKit の `present` で直接 modal に出す**元。
 ///
-/// 🔴 **2026-10-16 判断: SwiftUI の `.sheet` の中に子として埋め込まない。** 埋め込むと、
-/// スポイトを押したとき（色選びが自分の画面を引っ込めて画面の色を拾う）に落ちた
+/// 🔴 **SwiftUI の `.sheet` の中に子として埋め込まない。** 埋め込むと、スポイトを押したとき（色選びが自分の画面を引っ込めて画面の色を拾う）に落ちた
 /// （owner の実機・TestFlight 1.1.5/1.1.6）。色選びは自分で modal に出された形で使う。
 /// - 出し方は `.popover`。iPhone（横幅の狭い画面）では UIKit が自動でシートに直し、iPad では
 ///   この丸を指す吹き出しになる（吹き出しは元の場所が無いと落ちるので `sourceView` を必ず渡す）。
@@ -211,7 +209,7 @@ struct ThemeColorPickerPresenter: UIViewControllerRepresentable {
 
         /// 🔴 **閉じるだけ。ここでは書かない。** `selectedColor` は開いたときの初期色のままなので、
         /// 「なし」のまま開いて何も触らずに閉じると、初期色（`ThemeColor.pickerStart` の #38bdf8）が書かれて
-        /// 「なし」が空色に化けていた（2026-10-16 見直しの指摘）
+        /// 「なし」が空色に化けていた
         func colorPickerViewControllerDidFinish(_ viewController: UIColorPickerViewController) {
             if viewController.presentingViewController != nil, !viewController.isBeingDismissed {
                 viewController.dismiss(animated: true)

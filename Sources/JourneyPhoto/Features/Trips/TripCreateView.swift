@@ -1,13 +1,13 @@
 import SwiftUI
 
-/// 旅行プランを**まとめて作る**流れ（2026-11-10 判断・札 #521・案 A の第 1 段）。
+/// 旅行プランを**まとめて作る**流れ（案 A の第 1 段）。
 ///
 /// 「旅行プランを作る」を押したら、①行き先をまとめて選ぶ → ②日付（決めないなら日数）→ ③下書き → 保存。
 /// 空のプランから始めない。日ごとの割り振りと日の中の並びは下書きで出す（`TripDraft`）。
 ///
 /// - ① 行き先（`TripCreatePickStep`）: 「行きたい場所」のタブ（名前で探す欄・撮影スポットと撮影地・押すと選ぶ／押し直すと外れる）と
 ///   「写真から」のタブ（`TripPickerView`・払った場所も同じ下書きに入る）と、
-///   「地図で囲む」のタブ（`TripMapPickView`・指で囲んだ中の観光スポットを選ぶ・2026-12-22）
+///   「地図で囲む」のタブ（`TripMapPickView`・指で囲んだ中の観光スポットを選ぶ）
 /// - ② 日付: 暦で出発と帰着を押す。「日付を決めずに、日数だけ選ぶ」もできる（日付は後から入れられる）
 /// - ③ 下書き: 題（行き先から案を出す・直せる）・並べた理由の1行・日ごとの日の出と日の入り・重なりの1行
 /// - 保存は1回（題・日程・日付を1回で送る今の口 `TripPlansModel.create`）。サーバー・プランの形は変えない
@@ -32,8 +32,8 @@ struct TripCreateView: View {
     /// - `startAtDates`: ②から始める（①に戻れば選んだ場所が並んでいる）
     /// - `notice`: 日付の段の頭に出す1行（行きたい場所が上限より多く、上限まで選んだとき・`WishlistTripStart.overflowNotice`）
     /// - `start`: はじめから選んでおく出発日（「2027-08-07」）。写真の詳細の「旅行プランに入れる」が、写真のいちばん多い月の
-    ///   週末を渡す（`VisitMonths.suggestedStart`・2026-12-14）。暦はその月で開き、変えられる
-    /// - `route`: ほかの人の旅と同じ順で作る（`TripRouteCopy`・2026-12-22）。渡したら `initial` は使わず、日の分け方と順番を変えない
+    ///   週末を渡す（`VisitMonths.suggestedStart`）。暦はその月で開き、変えられる
+    /// - `route`: ほかの人の旅と同じ順で作る（`TripRouteCopy`）。渡したら `initial` は使わず、日の分け方と順番を変えない
     /// - `draftOwner`: 「旅行プランを作る」をふつうに開いた人。渡すと、途中で閉じた続きから始め、選んだ物を端末に残す（`TripCreateDraftStore`）
     init(plans: TripPlansModel, initial: [TripDraft.Place] = [], startAtDates: Bool = false, notice: String? = nil,
          start: String? = nil, route: TripRouteCopy.Route? = nil,
@@ -100,11 +100,11 @@ struct TripCreateDatesStep: View {
     @ObservedObject var model: TripCreateModel
     let next: () -> Void
     /// 下の主ボタンの字。nil は「下書きを見る」。DM の会話から作る流れは「旅行プランを作る」で、
-    /// この段で保存まで進む（2026-11-12 判断・資料 2a の押す回数 4 回: 帯 → 日付を選ぶ → 休みの組 → 作る）
+    /// この段で保存まで進む（資料 2a の押す回数 4 回: 帯 → 日付を選ぶ → 休みの組 → 作る）
     var finishTitle: String? = nil
 
     @State private var month: (year: Int, month: Int) = TripCreateDatesStep.initialMonth(nil)
-    /// 休みの組。**開いたときに1回だけ探す**（描き直しのたびに 120 日を見直さない・2026-11-12）
+    /// 休みの組。**開いたときに1回だけ探す**（描き直しのたびに 120 日を見直さない）
     @State private var pairs: [TripHolidays.Pair] = []
 
     var body: some View {
@@ -186,9 +186,8 @@ struct TripCreateDatesStep: View {
 
     nonisolated static var holidayHeading: String { L("近くの休み", "Upcoming days off") }
 
-    /// 休みの組（2026-11-12 資料 2a）。押すと出発と帰着の2日がまとめて入る。
-    /// 選んでいる組は真鍮の字と縁（owner の好み「選んでいるもの＝真鍮」）、ほかは outline の縁に白の字。
-    /// 見出しは「近くの休み」だけ（説明文に頼らない・2026-11-12 確かめ役の指摘。祝日を含む組もあるので「週末」と言わない）
+    /// 休みの組。押すと出発と帰着の2日がまとめて入る。選んでいる組は真鍮の字と縁（owner の好み「選んでいるもの＝真鍮」）、ほかは outline の縁に白の字。
+    /// 見出しは「近くの休み」だけ（説明文に頼らない。祝日を含む組もあるので「週末」と言わない）
     private var holidayPairs: some View {
         TripHolidayChips(pairs: pairs, start: model.start, end: model.end) { pair in
             model.choose(pair)
@@ -251,7 +250,7 @@ struct TripCalendar: View {
     let end: String?
     /// 今日（`YYYY-MM-DD`）。これより前は押せない（`allowsPast` のときを除く）
     let today: String
-    /// 今日より前の日も押せる（2026-11-16 判断: 日程の画面の「日付」のシート。帰ってきた旅や Web で作った過去の
+    /// 今日より前の日も押せる（帰ってきた旅や Web で作った過去の
     /// プランの日付を直せるように——前の端末の日付ピッカーも過去を選べた。作る流れは今どおり今日から）
     var allowsPast = false
     let tap: (String) -> Void
@@ -330,7 +329,6 @@ struct TripCalendar: View {
                 .font(JPFont.number(JPTypeScale.body, weight: isEnd ? .bold : .regular))
                 .foregroundStyle(isEnd ? WebTheme.accentText : WebTheme.foreground)
                 .frame(maxWidth: .infinity, minHeight: WebTheme.minTapTarget)
-                // 2026-11-14 判断（前回の点検の残り・板 04「選択中は白」「10px 以上の塗りの丸に真鍮を使わない」）:
                 // **端の日は白 94% の丸に墨、間の日は白 8% の帯。** 前は真鍮の塗りの丸と真鍮 18% の帯で、
                 // 下の真鍮の主ボタン「旅行プランを作る」と色が重なり、選んだ日が先に目に入らなかった
                 .background {
@@ -351,10 +349,9 @@ struct TripCalendar: View {
     }
 }
 
-/// 休みの組のチップ（2026-11-12 資料 2a）。押すと出発と帰着の2日がまとめて入る。
-/// 選んでいる組は真鍮の字と縁（owner の好み「選んでいるもの＝真鍮」）、ほかは outline の縁に白の字。
-/// 見出しは「近くの休み」だけ（説明文に頼らない・2026-11-12 確かめ役の指摘。祝日を含む組もあるので「週末」と言わない）。
-/// 作る流れの「いつ行く？」と、日程の画面の「日付」のシート（`TripPlanDatesSheet`）が同じものを使う（2026-11-16）
+/// 休みの組のチップ。押すと出発と帰着の2日がまとめて入る。選んでいる組は真鍮の字と縁（owner の好み「選んでいるもの＝真鍮」）、ほかは outline の縁に白の字。
+/// 見出しは「近くの休み」だけ（説明文に頼らない。祝日を含む組もあるので「週末」と言わない）。
+/// 作る流れの「いつ行く？」と、日程の画面の「日付」のシート（`TripPlanDatesSheet`）が同じものを使う
 struct TripHolidayChips: View {
     let pairs: [TripHolidays.Pair]
     let start: String?
@@ -396,7 +393,7 @@ struct TripHolidayChips: View {
     }
 }
 
-/// 日程の画面の「日付」のシート（2026-11-16 判断・使い勝手の見直し A5）。作る流れの「いつ行く？」と同じ暦と近くの休み。
+/// 日程の画面の「日付」のシート（使い勝手の見直し A5）。作る流れの「いつ行く？」と同じ暦と近くの休み。
 ///
 /// - 出発の日 → 帰着の日と2回押すと、**そのまま入れて閉じる**（休みのチップなら1回）。押す回数は欄を入れて 3（休み 2）。
 ///   前は出発と帰着の2つの欄で、端末の日付の選び方を2回開いていた（約9回）
@@ -498,8 +495,7 @@ struct TripPlanDatesSheet: View {
                 }
             }
             .safeAreaInset(edge: .bottom) {
-                // 1日だけの旅（出発だけ押した）を決める。写真の無い画面の主ボタンは真鍮の塗りに墨（owner の好み・
-                // 2026-11-16 判断: 模型は白の主ボタンだったが、CLAUDE.md の owner の好みを先にする）
+                // 1日だけの旅（出発だけ押した）を決める。写真の無い画面の主ボタンは真鍮の塗りに墨（owner の好み、CLAUDE.md の owner の好みを先にする）
                 Button {
                     finish(start, end ?? start)
                 } label: {
@@ -561,7 +557,7 @@ struct TripCreateDraftStep: View {
                         }
                         .accessibilityLabel(L("旅行プランのタイトル", "Trip title"))
                         .accessibilityIdentifier("tripCreate.title")
-                    // 並べた理由（入っていないものは「入っていません」）。細かい点は使い方へ（2026-12-10）
+                    // 並べた理由（入っていないものは「入っていません」）。細かい点は使い方へ
                     VStack(alignment: .leading, spacing: 0) {
                         Text(model.isRoute ? TripRouteCopy.explanation : TripDraft.explanation)
                             .font(JPFont.caption)

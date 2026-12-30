@@ -2,7 +2,7 @@ import Foundation
 
 /// 通知から会話を開く・会話を読み直す、の判断（値で試験する）。
 ///
-/// 2026-12-17 判断（札 #816・#961）: `RootView` と `DMConversationView` の中の `guard` を、元のファイルの
+/// `RootView` と `DMConversationView` の中の `guard` を、元のファイルの
 /// 文字を読む試験で見張っていた。判断だけをここに出して、値で試験する。画面は結果を使うだけ
 enum DMOpenRules {
 
@@ -40,7 +40,7 @@ enum DMOpenRules {
         case nothing
     }
 
-    /// ほかの画面が閉じたあとに、通知の会話をどうするか（お知らせの `takeActivityRequest` と同じ決まり・2026-12-21）。
+    /// ほかの画面が閉じたあとに、通知の会話をどうするか（お知らせの `takeActivityRequest` と同じ決まり）。
     /// - `openLimit` までに閉じられた回だけ開く。`hintLimit` までなら一言、それより後は何も言わない（何のことか分からない）
     /// - 待っている間にログインした回は、開かずに一言だけ（今の人の会話のときだけ）
     static func afterWaiting(conversationId: String, ownerWhenTapped: String?, currentUser: String?,
@@ -79,7 +79,7 @@ enum DMOpenRules {
     }
 }
 
-/// 開いている会話を読み直す輪（1対1、グループ、旅行プランの会話で同じ・2026-12-28）。
+/// 開いている会話を読み直す輪（1対1、グループ、旅行プランの会話で同じ）。
 ///
 /// 前面に戻った回は、間を置かずに1回読む。裏にいる間に届いた通は `dmArrival` が進まないので、前は通知から戻っても、
 /// 届いた1通が次の回（10〜15秒後）まで出なかった。はじめて開いた回は読み込みが別に走るので、すぐには読まない

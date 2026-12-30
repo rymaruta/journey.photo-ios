@@ -1,9 +1,9 @@
 import SwiftUI
 import MapKit
 
-/// 場所と場所の間の1行（移動の見込み・2026-11-10 owner の要望・札 #521）。
+/// 場所と場所の間の1行（移動の見込み）。
 ///
-/// 🔴 **場所の行とつなぐ形**（2026-11-11 owner「UI もブラッシュアップして」・実機の写真で区間の行が場所の行と
+/// 🔴 **場所の行とつなぐ形**（実機の写真で区間の行が場所の行と
 /// 見分けにくかった）: 番号の丸の列に縦の線を通して前後の場所をつなぎ、右に**手段の記号と時間を1行**で出す。
 /// 時間は SF の等幅数字。行の高さは押せる 44pt。区切り線で挟まない（つなぎに見えるように）。
 ///
@@ -11,7 +11,7 @@ import MapKit
 /// 長い移動（飛行機・まっすぐの距離の概数・所要時間は出さない）・見込み（手段ごとの記号と時間）。
 /// 日をまたぐ区間は字の頭に「前の日の〇〇から」。
 ///
-/// **押すと、その区間の両端で Apple のマップを開く**（2026-11-12 判断・owner「Apple の地図を開いたり、何線に乗ればいいかはできる？」）。
+/// **押すと、その区間の両端で Apple のマップを開く**。
 /// 何線に乗るか・乗り換え・時刻は Apple のマップの公共交通の経路が出す（アプリの中では出せない・`TripTravel.mapsMode`）。
 /// 開く手段は字の先頭に出し（`TripTravel.ordered`）、右端の外へ出る矢印（真鍮）で「地図のアプリが開く」と分かるように。
 /// 押す回数: 前は 行 → シート → 「Apple のマップで乗り換えを見る」の 2 回。いまは行の 1 回。
@@ -46,7 +46,7 @@ struct TripLegRow: View {
         case loading, offline, unavailable, long, estimates
     }
 
-    /// 出す形（`TripTravel.showsAsLong` が先・2026-11-11）
+    /// 出す形（`TripTravel.showsAsLong` が先）
     nonisolated static func state(leg: TripTravel.Leg, estimates: [TripTravel.Estimate], settled: Bool,
                                   offline: Bool, throttled: Bool) -> Look {
         if TripTravel.showsAsLong(leg, estimates: estimates, settled: settled) { return .long }
@@ -257,7 +257,7 @@ struct TripLegRow: View {
     }
 }
 
-/// 区間のシート（2026-11-10 判断「0 円の形」・札 #521・提案の版4「乗り換えの詳しさ」）。
+/// 区間のシート（提案の版4「乗り換えの詳しさ」）。
 ///
 /// どの電車・バス・のりばまでは**地図のアプリが出す**（有料の API は使わない）。ここで出すのは:
 /// - 区間の両端と、返った見込み（Apple のマップによるもの）
@@ -278,7 +278,7 @@ struct TripLegSheet: View {
     let destinationTimes: [String]
     /// 前の場所の時間帯の案内（見てから出ると間に合わないときに一言添える）
     var previousTimes: [String] = []
-    /// 長い移動（国をまたぐ・海を越える・2026-11-11）。Apple のマップには経路が無いので、Google フライトだけを出す
+    /// 長い移動（国をまたぐ・海を越える）。Apple のマップには経路が無いので、Google フライトだけを出す
     var long = false
     /// 行き先の日の日付（Google フライトに渡す）
     var date: String? = nil
@@ -297,8 +297,7 @@ struct TripLegSheet: View {
         }
     }
 
-    /// 長い移動（2026-11-11 owner「日本からブラジルとか無理じゃん」）: 所要時間は出さない（推定の数を作らない）。
-    /// 押せるのは「Google フライトで探す」1つ（鍵の要らない検索の URL・出発と到着の都市名・日程の日付）。
+    /// 長い移動: 所要時間は出さない（推定の数を作らない）。押せるのは「Google フライトで探す」1つ（鍵の要らない検索の URL・出発と到着の都市名・日程の日付）。
     /// Apple のマップは経路を出せないので出さない
     private var longBody: some View {
         ScrollView {
@@ -339,7 +338,7 @@ struct TripLegSheet: View {
             .padding(.bottom, JPSpace.xl)
         }
         .webScreen()
-        // 下の高さに開くので、「閉じる」は中身の見出しの行（題は中身の「1 → 2」・札 #779）
+        // 下の高さに開くので、「閉じる」は中身の見出しの行（題は中身の「1 → 2」）
         .jpSheetHeader(closeIdentifier: "trip.leg.close")
     }
 
@@ -443,7 +442,7 @@ struct TripLegSheet: View {
             .padding(.bottom, JPSpace.xl)
         }
         .webScreen()
-        // 下の高さに開くので、「閉じる」は中身の見出しの行（題は中身の「1 → 2」・札 #779）
+        // 下の高さに開くので、「閉じる」は中身の見出しの行（題は中身の「1 → 2」）
         .jpSheetHeader(closeIdentifier: "trip.leg.close")
         .onDisappear { task?.cancel() }
     }
@@ -473,7 +472,7 @@ struct TripLegSheet: View {
     }
 }
 
-/// 区間の両端で Apple のマップを開く（区間の行・区間のシートで共通・2026-11-12）。
+/// 区間の両端で Apple のマップを開く（区間の行・区間のシートで共通）。
 ///
 /// `MKMapItem.openMaps(with: [出発, 到着], launchOptions: [手段])`: Apple の文書「2つ渡すと、1つ目から2つ目への経路」。
 /// 手段の鍵 `MKLaunchOptionsDirectionsModeTransit` で公共交通の経路が開き、何線か・乗り換え・時刻は地図のアプリが出す。

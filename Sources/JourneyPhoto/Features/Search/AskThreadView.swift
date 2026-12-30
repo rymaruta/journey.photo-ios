@@ -1,11 +1,11 @@
 import SwiftUI
 import MapKit
 
-/// 「AI に頼む」の答え（札 #652・#663 の案A・#675 の答えの形）。
+/// 「AI に頼む」の答え（#675 の答えの形）。
 ///
-/// 2026-11-21 判断（札 #675・Artifact「AI に頼む 独立の案」版3「答えの形 磨いた推奨」）: 答えの下はいつも
+/// 答えの下はいつも
 /// **頭の文 → 形 → 一手 → 次に頼めること** の順（どこで答えたかの1行は 2026-11-22 にやめた）。形は答えの種類ごとに選ぶ（`AskAnswerLayout`）:
-/// 札を横に送る（#663 の案A）、札を縦に積む（大きな字）、札1枚を広く、旅行プランの流れ、頭の文だけ。
+/// 札を横に送る、札を縦に積む（大きな字）、札1枚を広く、旅行プランの流れ、頭の文だけ。
 ///
 /// - 使い切った帯と圏外の帯は答えの上に1本だけ。確かめのダイアログは出さない
 /// - 一手（旅行プランにする、仲間に送る、旅行プランを開く）と次に頼めることは**アプリが決める**（AI は書かない・押しても AI は呼ばない）
@@ -21,7 +21,7 @@ struct AskThreadView: View {
     let photosKnown: Bool
     var onFollowUp: (String) -> Void
     var onRelax: (AskExchange) -> Void
-    /// 「AI に頼む」の画面の中（札 #675）。続けて聞く欄と残りの回数は画面の下と上に出すので、ここでは出さない
+    /// 「AI に頼む」の画面の中。続けて聞く欄と残りの回数は画面の下と上に出すので、ここでは出さない
     var inScreen = false
     /// 次に頼めること（チップ）を押したとき。欄に入れるだけ（送るのは送信のボタン）
     var onFill: (String) -> Void = { _ in }
@@ -46,7 +46,7 @@ struct AskThreadView: View {
     /// 旅行プランにするで保存している最中
     @State private var makingPlan = false
     @State private var planMaker = TripCreateOnce()
-    /// 報告する答え（2026-11-26・審査 1.2 と 4.7・`AIAnswerReportFlow`）
+    /// 報告する答え（審査 1.2 と 4.7・`AIAnswerReportFlow`）
     @State private var reportTarget: AIAnswerReportTarget?
     @ObservedObject private var reports = AIAnswerReports.shared
 
@@ -54,7 +54,7 @@ struct AskThreadView: View {
     private var largeText: Bool { dynamicType >= .xxLarge }
 
     var body: some View {
-        // UI テストの事実取りだけ（`-JPPreviewPullProbe`・札 #837）: 会話を組み始めた時刻と、組み終えて出た時刻（`onAppear`）
+        // UI テストの事実取りだけ（`-JPPreviewPullProbe`）: 会話を組み始めた時刻と、組み終えて出た時刻（`onAppear`）
         DetailPullProbe.stamp("threadBody")
         return VStack(alignment: .leading, spacing: JPSpace.m) {
             // UI テストのときだけ（見本の口 `-JPAskFixture`）: いまの段と経過（ms）。落ちた試験が失敗の文に出す（run 1612 の調べ）
@@ -88,7 +88,7 @@ struct AskThreadView: View {
                 if inScreen || !engine.thread.isEmpty { questionBubble(pending).viewTypeBoundary() }
                 loading
             }
-            // AI の画面の中では、下の欄の上に同じ1行がある（札 #675）
+            // AI の画面の中では、下の欄の上に同じ1行がある
             if !inScreen, engine.thread.contains(where: { $0.answer.usedAI }) {
                 Text(AskText.disclaimer)
                     .font(JPFont.caption)
@@ -114,7 +114,7 @@ struct AskThreadView: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("search.ask.thread")
         .onAppear { DetailPullProbe.stamp("threadAppear") }
-        // 出ている答えの観光スポットのうち、まだ索引だけの行の詳細（写真）を読み足す（2026-11-22 判断・owner「画像出てこないの悲しい」）。
+        // 出ている答えの観光スポットのうち、まだ索引だけの行の詳細（写真）を読み足す。
         // 旅行プランの流れ・控えから戻した会話も含む。同じ鍵では読み直さず、圏外と答えのあとの読み込みの最中は読まない
         .task(id: SpotDetailNeeds.askTaskKey(detailNeeds, offline: connectivity.isOffline, loading: engine.detailsLoading)) {
             let needs = detailNeeds
@@ -173,11 +173,10 @@ struct AskThreadView: View {
             // 使い切った帯は、いちばん新しい答えにだけ1本
             if isLatest, let reason = a.limit { limitBand(reason).viewTypeBoundary() }
             if reports.isHidden(exchange.id) {
-                // 報告した答えは隠す（2026-11-26・審査 1.2）
+                // 報告した答えは隠す（審査 1.2）
                 AIAnswerHiddenLine()
             } else if a.engine == .refused {
-                // 断りは頭の文だけ（一手も次に頼めることも出さない・回数は使わない）。
-                // 2026-11-20 判断: 続けて聞く欄を自動で選ばない（キーボードが断りの1行を覆う）
+                // 断りは頭の文だけ（一手も次に頼めることも出さない・回数は使わない）。続けて聞く欄を自動で選ばない（キーボードが断りの1行を覆う）
                 AskReply(text: a.text)
                     .accessibilityIdentifier("search.ask.refusal")
             } else {
@@ -185,7 +184,7 @@ struct AskThreadView: View {
                 case .empty:
                     emptyState(exchange).viewTypeBoundary()
                 case .failed:
-                    // 旅行プランは作り直し、AI が答えられなかった回は聞き直し（2026-12-01 判断・`AskText.failedBanner`）
+                    // 旅行プランは作り直し、AI が答えられなかった回は聞き直し（`AskText.failedBanner`）
                     let banner = AskText.failedBanner(a)
                     ErrorBanner(title: banner.title, message: banner.message) {
                         onFollowUp(exchange.question)
@@ -196,7 +195,7 @@ struct AskThreadView: View {
                     leadView(a, layout: layout, spots: spots)
                     Group { formView(layout, a: a, spots: spots) }
                         .modifier(AskReveal(active: fresh, delay: 0.25))
-                    // 答えのもと（時期と光の数字と出どころ・2026-12-15 判断）
+                    // 答えのもと（時期と光の数字と出どころ）
                     if let sheet = a.facts, !sheet.rows.isEmpty {
                         AskFactsBox(sheet: sheet, showsName: a.spotIds != [sheet.spotId])
                             .modifier(AskReveal(active: fresh, delay: 0.35))
@@ -222,8 +221,8 @@ struct AskThreadView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("search.ask.note")
                 }
-                // 2026-11-22 判断: 答えごとの「どこで答えたか」の1行は出さない（送ることは送る前の同意の画面で知らせる・2026-11-23）
-                // AI が書いた答えには報告の道（2026-11-26・審査 1.2 と 4.7）。送るのは頼んだ文と AI の答えだけ
+                // 答えごとの「どこで答えたか」の1行は出さない（送ることは送る前の同意の画面で知らせる）
+                // AI が書いた答えには報告の道（審査 1.2 と 4.7）。送るのは頼んだ文と AI の答えだけ
                 if AIAnswerReport.offersReport(a) {
                     AIAnswerReportButton {
                         reportTarget = AIAnswerReportTarget(
@@ -237,7 +236,7 @@ struct AskThreadView: View {
         .accessibilityIdentifier("search.ask.answer")
     }
 
-    /// 答えの文（2026-12-17 判断・owner「書式的なのがきらい」「レイアウトと改善して」）。どの答えも本文の字の普通の段落
+    /// 答えの文（owner「書式的なのがきらい」「レイアウトと改善して」）。どの答えも本文の字の普通の段落
     /// （`AskReply`）で出す。前は短い答えを明朝 20 の見出しの形、長い答えと使い方の頁の行を枠の箱で出し分けていた。
     /// AI の文は出す前にも普通の文にそろえる（`AskSpeech`。前の版の控えから戻した、箇条書きの答えのため）
     @ViewBuilder
@@ -285,7 +284,7 @@ struct AskThreadView: View {
         }
     }
 
-    /// 一般的な知識で答えた印（2026-12-17 判断: 枠の札をやめ、答えの下の小さな1文にした）
+    /// 一般的な知識で答えた印（答えの下の小さな1文にした）
     private var generalNote: some View {
         Text(AskText.generalNote)
             .font(JPFont.caption)
@@ -448,7 +447,7 @@ struct AskThreadView: View {
                 .textFieldStyle(.plain)
                 .font(.callout)
                 .foregroundStyle(WebTheme.foreground)
-                // 2026-11-20 判断（札 #662）: キーボードのキーでは AI を呼ばない（変換の確定のつもりで押して送ってしまう）。
+                // キーボードのキーでは AI を呼ばない（変換の確定のつもりで押して送ってしまう）。
                 // キーは「完了」でキーボードを閉じるだけ。送るのは右の送信のボタンだけ
                 .submitLabel(.done)
                 .onSubmit { followFocused = false }
@@ -475,14 +474,13 @@ struct AskThreadView: View {
 
 /// 答えの地図の範囲（純粋な計算・`AskPinsMap` が使う）。
 ///
-/// 2026-11-22 判断（owner「AIの答えで謎の枠あった。地図のスポットかな？周り見えないから全然わからないな」）:
 /// 前は `.automatic` で、ピンが1つだと MapKit が最大まで寄せ、道も街も無い一色の面にピンが1つだけになっていた。
 /// - **ピンが1つ:** その場所を真ん中に、半径 `singleRadius`（1.5km）を見せる。周りの道・駅・街の名前が読める広さ
 ///   （台帳の座標は約1km に丸めてあるので、これ以上寄せても精度は増えない。観光スポットの頁の地図の 0.05 度より少し寄せる）
 /// - **ピンが2つ以上:** 全部の座標の外枠に、上下左右へ余白を足す（`spreadPadding` 倍）。`.automatic` は座標の点で枠を決めるので、
 ///   端のピンが地図の縁や左下の「法律に基づく情報」にかかることがあった。枠が狭いとき（近い2か所）は1つのときの広さより寄せない
 ///
-/// 余白の決め方（2026-11-22 確かめ役の指摘で直した）: ピン（`SpotMapMarker`）は丸なので、`AskPinsMap` は座標を丸の
+/// 余白の決め方: ピン（`SpotMapMarker`）は丸なので、`AskPinsMap` は座標を丸の
 /// **真ん中**に置く（`anchor: .center`。既定の `.bottom` だと絵が座標から上へ伸び、北の端のピンが上の縁で切れた）。
 /// 端の座標と縁の間が、選んだピンの半径（`selectedPinRadius` 約 38pt）＋ `edgeGap` 8pt より広くなるよう、
 /// 地図の高さ `mapHeight` 160 から倍率を逆に出す（約 2.36 倍）。地図は横の方が長いので、東西はさらに余裕がある
@@ -526,7 +524,7 @@ enum AskMapFrame {
 }
 
 /// 答えの地図（ピンを押すと観光スポットの頁へ）。範囲は `AskMapFrame`（ピンが1つでも周りの街が見える広さ）。
-/// ピンの名前の字は地図の上に出さない（2026-11-22 判断: 名前は上の札にある。字が大きくピンの下に出て、左下の
+/// ピンの名前の字は地図の上に出さない（字が大きくピンの下に出て、左下の
 /// 「法律に基づく情報」に重なっていた）。読み上げの名前はピンのボタンに残す
 struct AskPinsMap: View {
     let spots: [OfficialSpot]
@@ -537,7 +535,7 @@ struct AskPinsMap: View {
     var current: String? = nil
     /// ピンを押したとき。nil なら観光スポットの頁を開く。案A では札をその場所へ送る
     var onPick: ((OfficialSpot) -> Void)? = nil
-    /// 地図の範囲。**最初から `AskMapFrame` の範囲を入れる**（2026-11-22 確かめ役の指摘）: `onAppear` で決めると、
+    /// 地図の範囲。**最初から `AskMapFrame` の範囲を入れる**: `onAppear` で決めると、
     /// 観光スポットの頁から戻るたびに走り、利用者が動かした地図が元に戻った（`.automatic` が一瞬出ることも無くなる）
     @State private var camera: MapCameraPosition
     @State private var opened: OfficialSpot?
@@ -611,7 +609,7 @@ struct AskPinsMap: View {
     }
 }
 
-/// AI に送るボタン（札 #662・2026-11-20 判断）。板 DM の送信（真鍮の塗り #B8955A に墨の上向きの矢印・写真の無い画面の主ボタン＝送信）を
+/// AI に送るボタン。板 DM の送信（真鍮の塗り #B8955A に墨の上向きの矢印・写真の無い画面の主ボタン＝送信）を
 /// 欄の中に入る大きさ（見た目 36、当たり 44）にしたもの。探すの欄と、答えの下の「続けて聞く」の欄で使う。
 /// 押せないとき（途中の字）は DM の送れないときと同じ白 16% の地に白 50% の矢印（色だけにしない: 押せない印と、欄の下の1行）
 struct AskSendButton: View {

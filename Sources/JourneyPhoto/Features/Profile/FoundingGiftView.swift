@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 初期ユーザー章を贈る全画面（板 65 `FoundingGift`・2026-10-09）。
+/// 初期ユーザー章を贈る全画面（板 65 `FoundingGift`）。
 ///
 /// 初期ユーザー章を持っていて、まだ名前の横に飾っていない人に、起動のあとで1回出す
 /// （出す・出さないは `FoundingGiftGate`）。「受け取って、プロフィールに飾る」で名前の横の
@@ -18,7 +18,7 @@ struct FoundingGiftView: View {
     @State private var errorMessage: String?
 
     var body: some View {
-        // 板 v2（FoundingGift・2026-10-14）: 章 → 眉ラベル → 明朝 30 の見出し → 宛名 → 説明、下に真鍮の主ボタンと「あとで」。
+        // 板 v2（FoundingGift）: 章 → 眉ラベル → 明朝 30 の見出し → 宛名 → 説明、下に真鍮の主ボタンと「あとで」。
         // 章の後ろに真鍮のごく弱い光（`FoundingGiftLayout.glowOpacity`）。写真の無い画面なので主ボタンは真鍮の塗りに墨
         GeometryReader { geo in
             let medal = FoundingGiftLayout.medalSide(screenWidth: Double(geo.size.width))
@@ -126,7 +126,7 @@ struct FoundingGiftView: View {
     }
 }
 
-/// 板の寸法と色（画面に依らない・テストで見張る）。v2（2026-10-14・板 FoundingGift）
+/// 板の寸法と色（画面に依らない・テストで見張る）。v2（板 FoundingGift）
 enum FoundingGiftLayout {
     /// 主ボタン: 写真の無い画面なので真鍮の塗りに墨（CLAUDE.md・`JPPillStyle.main(onPhoto: false)`）
     static let acceptStyle = JPPillStyle.main(onPhoto: false)

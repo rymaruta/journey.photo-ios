@@ -88,7 +88,7 @@ struct YearRecapView: View {
             NavigationLink {
                 PhotoDetailView(photo: photo, fromPublicFeed: LikedPhotos.fromPublicFeed(publicPhotos)(photo), context: [photo])
             } label: {
-                // 写真は切らずに全体、撮影地といいねは写真の下（2026-12-28 owner）。高さは写真の形から初めに決まる
+                // 写真は切らずに全体、撮影地といいねは写真の下。高さは写真の形から初めに決まる
                 VStack(alignment: .leading, spacing: JPSpace.xs) {
                     SpotHeroFrame(ratio: photo.aspectRatio) {
                         RemoteImage(url: photo.detailImageURL ?? photo.gridImageURL, contentMode: .fit,
@@ -269,7 +269,7 @@ struct YearRecapView: View {
     }
 }
 
-/// 今年の旅の2つの操作の進み具合（2026-12-27 判断、札 #1099）。止まった操作を覚え、「もう一度」は同じ操作をやり直す
+/// 今年の旅の2つの操作の進み具合。止まった操作を覚え、「もう一度」は同じ操作をやり直す
 struct YearRecapProgress: Equatable {
     enum Action: Equatable { case story, save }
 

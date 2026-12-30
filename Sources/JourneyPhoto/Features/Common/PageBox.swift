@@ -7,7 +7,7 @@ protocol BoxedPage: Equatable {
     @MainActor @ViewBuilder func page(_ input: Input) -> Page
 }
 
-/// 積む画面の箱。**押した時に1回だけ作り、`boxedDestination` の値にする**（2026-12-28）。
+/// 積む画面の箱。**押した時に1回だけ作り、`boxedDestination` の値にする**。
 ///
 /// 県の一覧から観光スポットの頁を開いた直後に、主スレッドが数秒から90秒返らないことがあった。起動して間もない間は、
 /// SwiftUI が型ごとの比べ方の表をまだ作り終えていない。その間は `==` が呼ばれず、配列や `@State` を持つ画面の値は、

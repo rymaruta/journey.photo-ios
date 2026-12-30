@@ -3,13 +3,12 @@ import UIKit
 
 /// 設定の「通知」の札（プッシュ通知の入切・朝焼けの前の晩の入切・許可されていないときの帯）。
 ///
-/// 2026-11-18 判断（案 B7・owner「まかせる」）: お知らせ（ベル）の画面の歯車から、設定のいちばん上ではなく
+/// お知らせ（ベル）の画面の歯車から、設定のいちばん上ではなく
 /// **お知らせの入切だけの画面**（`NotificationSettingsPage`）を開く。設定の画面と同じ札を2か所で使うので、
 /// 入切の状態と処理を `SettingsView` からここへ移した（写しを作らない）。
 /// 種類ごとの入切（あなたの旅／コメント、返信、フォロー／いいね・板 Settings）はサーバーに利用者ごとの好みが要るので、
 /// まだ無い（作るときはこの札に足す）
 ///
-/// 2026-12-10 判断（設定の案 A・owner「推奨をさらにブラッシュアップしてから、それにしよう」）:
 /// - 知らせの入切を全部ここに集めた（朝焼けの前の晩の入切 `LightAlertSettingsRows` は Pro の節から移した）。
 ///   お知らせの歯車から開く画面にも同じ2行が出る
 /// - 端末で通知が許可されていないときは、押すと iPhone の設定の通知の所が開く帯（`PushOffNoticeRow`・`.notAllowed`）。
@@ -69,7 +68,7 @@ struct PushSettingsGroup: View {
             wantsPush = push.isEnabled && authorized
         }
         // **ほかの所から「受け取る」にしたときも合わせる**（Pro の「朝焼けの前の晩に知らせる」の
-        // 「通知がオフのため届きません」を押した・2026-10-11）。端末の許可が前から
+        // 「通知がオフのため届きません」を押した）。端末の許可が前から
         // あると `isAuthorized` は変わらず、上だけではトグルが「切」のまま残る
         .onChange(of: push.isEnabled) { _, enabled in
             guard !isApplying else { return }
@@ -141,9 +140,9 @@ enum NotificationSettingsRule {
     }
 }
 
-/// お知らせ（ベル）の画面の歯車から開く、お知らせの入切だけの画面（2026-11-18 判断・案 B7）。
+/// お知らせ（ベル）の画面の歯車から開く、お知らせの入切だけの画面（案 B7）。
 /// 前は設定のいちばん上（Pro の節）が開き、入切を探して下へ送る必要があった。設定の下の画面と同じ入れ物（`SettingsPage`）。
-/// 2026-12-10 判断（設定の案 A）: 設定の「通知」の札と同じ2行（朝焼けの前の晩の入切も）を出す。そのためにプロフィールを読む
+/// 設定の「通知」の札と同じ2行（朝焼けの前の晩の入切も）を出す。そのためにプロフィールを読む
 struct NotificationSettingsPage: View {
     @EnvironmentObject private var auth: AuthStore
     @EnvironmentObject private var environment: AppEnvironment
@@ -157,7 +156,7 @@ struct NotificationSettingsPage: View {
     var body: some View {
         SettingsPage(SettingsOutline.Part.notifications.title ?? L("通知", "Notifications")) {
             PushSettingsGroup(title: nil, profile: profile, profileLoading: loading)
-            // 2026-12-10 判断（確かめ役の指摘）: 読めなかったときに朝焼けの行を黙って消さない。何が出せないかと「もう一度」を出す
+            // 読めなかったときに朝焼けの行を黙って消さない。何が出せないかと「もう一度」を出す
             if NotificationSettingsRule.showsRetry(loadFailed: loadFailed, hasProfile: profile != nil) {
                 ErrorBanner(message: NotificationSettingsRule.loadFailedMessage, isBusy: loading) { retryCount += 1 }
             }

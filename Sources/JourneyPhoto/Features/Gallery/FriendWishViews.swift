@@ -1,7 +1,6 @@
 import SwiftUI
 
-// 友達が、あなたの行きたい場所で撮った（札 #710 の案9・`FriendWish`）の画面の部品。
-// ホームの上の札の「話す」と ⋯、写真の詳細の1行、「話す」で開くメッセージのシート
+// 友達が、あなたの行きたい場所で撮った（`FriendWish`）の画面の部品。ホームの上の札の「話す」と ⋯、写真の詳細の1行、「話す」で開くメッセージのシート
 
 extension FriendWish.Hit: Identifiable {
     var id: String { photo.id }
@@ -22,7 +21,7 @@ extension View {
                         .frame(width: WebTheme.minTapTarget, height: WebTheme.minTapTarget, alignment: .trailing)
                         .contentShape(Rectangle())
                 }
-                // 2026-12-21 判断: 中の言葉「札」を読み上げない。中身の名前で言う
+                // 中の言葉「札」を読み上げない。中身の名前で言う
                 .accessibilityLabel(L("行きたい場所の知らせのメニュー", "Wish list update menu"))
                 .accessibilityIdentifier("home.friendWish.menu")
                 .viewTypeBoundary()
@@ -42,7 +41,7 @@ extension View {
     }
 }
 
-/// 写真の詳細の1行「あなたの行きたい場所です　話す ›」（札 #710 の案9）。**人の写真で、行きたい場所に当たるときだけ**。
+/// 写真の詳細の1行「あなたの行きたい場所です　話す ›」。**人の写真で、行きたい場所に当たるときだけ**。
 /// 押すと（行全体）その観光スポットの頁ではなく、持ち主への「話す」のシートを開く——行き先を1つにする
 struct FriendWishPhotoLine: View {
     let photo: Photo
@@ -91,7 +90,7 @@ struct FriendWishPhotoLine: View {
     }
 }
 
-/// 「話す」で開くメッセージのシート（札 #710 の案9）。今の写真を引用するメッセージの道（`DMPhotoSend`）をそのまま使う。
+/// 「話す」で開くメッセージのシート。今の写真を引用するメッセージの道（`DMPhotoSend`）をそのまま使う。
 /// 言葉の候補は決まった3つで、押すと欄に入るだけ（勝手に送らない・AI は使わない）。写真は持ち主の写真への引用だけで、
 /// 保存や書き出しの道は作らない（CLAUDE.md「他人の写真は、その人のもの」）
 struct FriendWishTalkSheet: View {
@@ -103,7 +102,7 @@ struct FriendWishTalkSheet: View {
     @ToastSender private var toasts
     @Environment(\.dismiss) private var dismiss
     @StateObject private var model: FriendWishTalkModel
-    /// 当たりの一辺（下の高さのシートの中は 46・`jpSheetDetents`・札 #768）
+    /// 当たりの一辺（下の高さのシートの中は 46・`jpSheetDetents`）
     @Environment(\.jpTapTarget) private var tapTarget
 
     init(photo: Photo, place: String, peerId: String) {
@@ -171,7 +170,7 @@ struct FriendWishTalkSheet: View {
                         .frame(minHeight: tapTarget)
                         .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(WebTheme.outline, lineWidth: JPStroke.hairline))
                         .accessibilityIdentifier("friendWish.field")
-                    // 2026-12-12 判断: メッセージの画面の送るボタンと同じ形（黒地の上の真鍮の丸・読み上げは「送信」）。
+                    // メッセージの画面の送るボタンと同じ形（黒地の上の真鍮の丸・読み上げは「送信」）。
                     // 送っている間は印を輪に替え、押したことが見て分かるようにする
                     Button { Task { await send() } } label: {
                         ZStack {
@@ -198,7 +197,7 @@ struct FriendWishTalkSheet: View {
             .padding(.bottom, JPSpace.s)
             .background(Color.black)
             .viewTypeBoundary()
-            // 下の高さのシートなので、「閉じる」は中身の見出しの行（バーの「閉じる」は縮んで 44pt を割る・札 #779）
+            // 下の高さのシートなので、「閉じる」は中身の見出しの行（バーの「閉じる」は縮んで 44pt を割る）
             .jpSheetHeader(photo.displayName ?? FriendWish.talk, closeIdentifier: "friendWish.close",
                            closeDisabled: model.sending, background: .black)
         }
@@ -215,7 +214,7 @@ struct FriendWishTalkSheet: View {
     }
 }
 
-/// 「話す」のシートの中身（2026-12-28 に画面から分けた）。打ちかけの文と送り直しの鍵はシートの外（`TypingDrafts`）に
+/// 「話す」のシートの中身。打ちかけの文と送り直しの鍵はシートの外（`TypingDrafts`）に
 /// 置き、シートを閉じて開き直しても続きから書ける・同じ1通として送り直せる
 @MainActor
 final class FriendWishTalkModel: ObservableObject {

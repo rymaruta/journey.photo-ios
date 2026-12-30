@@ -22,13 +22,13 @@ struct PassBookView: View {
     @State private var viewport: CGFloat = 0
     @State private var opened: PassBookOpen?
     @State private var isLoading = true
-    /// 届いた乗車券の写真を読めなかった（圏外で開き直したときなど。「まだありません」と言わない・2026-12-12 判断）
+    /// 届いた乗車券の写真を読めなかった（圏外で開き直したときなど。「まだありません」と言わない）
     @State private var loadFailed = false
     /// 「もう一度試す」の回数（`task(id:)` を走り直させる）
     @State private var attempt = 0
-    /// すれちがい乗車券の設定を積む（頭の行・空の状態の主ボタン。2026-10-16・次の一手）
+    /// すれちがい乗車券の設定を積む（頭の行・空の状態の主ボタン・次の一手）
     @State private var showSettings = false
-    /// 積む設定で、はじめから「オンにする」前の説明を出すか（空の状態の「説明を読んでオンにする」・札 #519）
+    /// 積む設定で、はじめから「オンにする」前の説明を出すか（空の状態の「説明を読んでオンにする」）
     @State private var settingsIntro = false
     /// Bluetooth の電源（頭の行の「Bluetooth がオフ」・`PassSettingsView` と同じ読み方）
     @ObservedObject private var radio = PassRadio.shared
@@ -98,7 +98,7 @@ struct PassBookView: View {
                         .padding(.horizontal, JPSpace.l)
                         .padding(.top, JPSpace.l)
                     } else if let actionTitle = status.emptyActionTitle {
-                        // オフ: 主ボタン1つ。押すと設定を積み、まず「オンにする」前の説明（札 #519）
+                        // オフ: 主ボタン1つ。押すと設定を積み、まず「オンにする」前の説明
                         EmptyState(title: L("まだ乗車券がありません", "No tickets yet"), message: status.emptyMessage,
                                    actionTitle: actionTitle, actionIdentifier: PassBookStatus.emptyActionIdentifier) {
                             openSettings(intro: true)
@@ -111,7 +111,7 @@ struct PassBookView: View {
                     statsRow(PassBook.stats(book.filter { byId[$0.id] != nil }, prefectures: pass.ownerPrefectures))
                         .padding(.horizontal, JPSpace.l)
                         .padding(.top, 18)
-                    // 綴じた順 / 場所ごと / よく会う人。2026-10-31 判断（#426）: マイページと同じ札（下線が滑る・
+                    // 綴じた順 / 場所ごと / よく会う人。マイページと同じ札（下線が滑る・
                     // 当たりが広い・中身を横にめくる）。**同じカードを並べ直すだけ**なので、めくった先もすぐ出る
                     ProfileTabSection(tabs: PassBook.Order.allCases, selection: $order, viewport: viewport,
                                       spacing: 14) { option in
@@ -147,7 +147,7 @@ struct PassBookView: View {
         .toolbar {
             ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }
         }
-        // 開いている間に届いたら引き直す（前は開き直すまで出なかった・2026-12-30）
+        // 開いている間に届いたら引き直す
         .task(id: "\(hidden.revision):\(attempt):\(pass.deliveredCount())") {
             let read = await pass.resolve(gallery: environment.gallery, profiles: environment.profiles)
             // 取り消された回は失敗と言わない（引き直す次の回が決める）
@@ -188,7 +188,7 @@ struct PassBookView: View {
     }
 
     private func statsRow(_ stats: PassBook.Stats) -> some View {
-        // 見せ方（分からない値は「—」・読み上げは「まだ分かりません」）は `PassBook.statItems`（2026-11-10）
+        // 見せ方（分からない値は「—」・読み上げは「まだ分かりません」）は `PassBook.statItems`
         HStack(alignment: .top, spacing: JPSpace.xs) {
             ForEach(Array(PassBook.statItems(stats).enumerated()), id: \.offset) { _, item in
                 stat(item.value, unit: item.unit, label: item.label)

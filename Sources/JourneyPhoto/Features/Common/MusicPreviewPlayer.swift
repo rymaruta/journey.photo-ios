@@ -10,7 +10,7 @@ import UIKit
 /// **1つだけ鳴らす。** 画面を送るたびに増えると重なって鳴る。
 /// アプリ全体で1つのプレイヤーを使い回す。
 ///
-/// **メインアクタに置く**（2026-11-25 判断・Swift 6）。触るのは画面からだけで、前から常にメインスレッドで動いていた。
+/// **メインアクタに置く**（Swift 6）。触るのは画面からだけで、前から常にメインスレッドで動いていた。
 /// 前は `@ObservedObject private var player = MusicPreviewPlayer.shared` という View のプロパティの初期値から
 /// 触れなくなるので付けていなかったが、Swift 6 では画面（`View`）の初期値もメインアクタの上で作られるので触れる。
 /// OS の知らせ（`queue: .main`）の受け手は、メインスレッドで呼ばれるので `MainActor.assumeIsolated` で中に入る
@@ -19,7 +19,7 @@ final class MusicPreviewPlayer: ObservableObject {
 
     static let shared = MusicPreviewPlayer()
 
-    // **2026-10-28 判断（owner「音楽再生しながらスクロールすると重い」）: 変わったときだけ書く（`update`）。**
+    // **変わったときだけ書く（`update`）。**
     // `@Published` は同じ値を入れ直しても知らせを出し、見ている画面（下の再生器・マイページの BGM・
     // 写真の曲の行・曲選び）が全部描き直される。鳴っている最中の `resume()`・何も鳴っていない
     // ときの `stop()`・同じ曲の鳴らし直しで、変わっていない値を毎回入れ直していた。
@@ -39,7 +39,7 @@ final class MusicPreviewPlayer: ObservableObject {
     /// これで見分ける**——同じ曲を別の画面が鳴らし直したとき、前の画面の後始末が
     /// 新しい方を止めないように。
     ///
-    /// **`@Published` にする**（2026-10-28）——同じ曲・同じ画面から鳴らし直すと、ほかの値は
+    /// **`@Published` にする**——同じ曲・同じ画面から鳴らし直すと、ほかの値は
     /// 変わらないので知らせが出ない。「自分が鳴らした回か」を見ている画面（`SongStartSheet`）の
     /// ▶ ⏸ が古いままにならないよう、回が進んだことだけは知らせる（鳴らし直し1回に1つ）
     @Published private(set) var session = 0 { didSet { publishCount += 1 } }
@@ -47,7 +47,7 @@ final class MusicPreviewPlayer: ObservableObject {
     /// 見張っている値を書いた回数（＝見ている画面へ「変わった」を知らせた回数。テスト用に読める）
     private(set) var publishCount = 0
 
-    /// 試聴の読み込みの状態（2026-11-12・曲の流し始めの「読み込み中」「流せない」）
+    /// 試聴の読み込みの状態（曲の流し始めの「読み込み中」「流せない」）
     enum PreviewLoad: Equatable {
         /// 鳴らしていない・まだ分からない
         case idle
@@ -60,7 +60,7 @@ final class MusicPreviewPlayer: ObservableObject {
     }
 
     /// 鳴らしている項目の読み込みの状態。**項目の `status` と `timeControlStatus` を見張って入れる**（KVO・`start`）。
-    /// 2026-11-12 判断（確かめ役の指摘）: 以前は曲の流し始めが `currentItem?.status` を直に読んでいたが、どちらの値も
+    /// 以前は曲の流し始めが `currentItem?.status` を直に読んでいたが、どちらの値も
     /// 見張っておらず、変わっても知らせが出ない——圏外で開くと「読み込み中」のまま描き直されなかった
     /// （`TimelineView` も鳴っている間しか回さない）。変わったときだけ書く。**`publishCount` には数えない**
     /// （鳴らし直しで知らせる回数の試験は、この値と関わりなく今までどおり）
@@ -93,7 +93,7 @@ final class MusicPreviewPlayer: ObservableObject {
 
     private var player: AVPlayer?
 
-    /// 曲を鳴らす前に、音の場（`AudioScene`）が用意できているか（2026-12-28・1.6.33）
+    /// 曲を鳴らす前に、音の場（`AudioScene`）が用意できているか（1.6.33）
     private enum SceneState {
         /// 待つものは無い（鳴らしてよい）
         case ready
@@ -189,7 +189,7 @@ final class MusicPreviewPlayer: ObservableObject {
         update(\.isPaused, true)
     }
 
-    // deinit は置かない（2026-11-25 Swift 6）。アプリが使うのは `shared` の1つだけで、終わりまで消えない。
+    // deinit は置かない。アプリが使うのは `shared` の1つだけで、終わりまで消えない。
     // deinit はアクタに属さず、知らせの受け手の控え（`endObservers`）に触れない
 
     private func removeEndObserver() {
@@ -219,7 +219,7 @@ final class MusicPreviewPlayer: ObservableObject {
     /// この再生器を見ている画面（マイページ全体・ミニプレイヤー）が毎回描き直される。
     /// 見たい行が `TimelineView` の中で自分から読みに来る（`ProfileBgmLine`）。
     /// その曲が鳴っていない（止めた・一時停止・別の曲）ときは 0
-    /// `from` は流し始め（秒）。進みは流し始めから試聴の終わりまでで数える（マイページの曲・2026-12-16）
+    /// `from` は流し始め（秒）。進みは流し始めから試聴の終わりまでで数える（マイページの曲）
     func previewProgress(for url: URL?, from start: Double = 0) -> Double {
         guard isPlaying(url), let player else { return 0 }
         return Self.previewProgress(current: player.currentTime().seconds,
@@ -227,7 +227,7 @@ final class MusicPreviewPlayer: ObservableObject {
     }
 
     /// 試聴のいまの位置（秒）。その曲が鳴っていなければ nil。進みと同じく知らせ（publish）にはしない
-    /// （曲の流し始めの帯が `TimelineView` の中で読みに来る・2026-11-12）
+    /// （曲の流し始めの帯が `TimelineView` の中で読みに来る）
     func previewTime(for url: URL?) -> Double? {
         guard isPlaying(url), let player else { return nil }
         let seconds = player.currentTime().seconds
@@ -264,7 +264,7 @@ final class MusicPreviewPlayer: ObservableObject {
     /// 戻り値は `session`（後始末で「自分の曲か」を見分ける）
     /// `from` は鳴らし始める位置（秒）。繰り返すときもそこへ戻る（Web と同じ）
     /// `length` は繰り返す幅（秒）。`loops` のとき、`from` から `length` 秒鳴ったら `from` へ戻る
-    /// （ストーリーを作る画面で、表示秒数ぶんだけを繰り返す・2026-10-29 判断）。nil なら試聴の終わりまで。
+    /// （ストーリーを作る画面で、表示秒数ぶんだけを繰り返す）。nil なら試聴の終わりまで。
     /// 幅の終わりは項目の終わり（`forwardPlaybackEndTime`）にする——そこで鳴り終わりの知らせが来て、
     /// 下の「流し始めへ戻す」がそのまま繰り返す（時刻を見張って戻すより、ずれも手間も無い）
     @discardableResult
@@ -392,12 +392,12 @@ final class MusicPreviewPlayer: ObservableObject {
         // (2) 奪った場を返さないので、**他のアプリの音楽が
         // 二度と戻らない**——止めるつもりで押した人しか回復できない
         removeEndObserver()
-        // 読み込みの状態を見張る（2026-11-12）。項目の失敗（圏外）は鳴り終わり・失敗の知らせでは来ないので、
+        // 読み込みの状態を見張る。項目の失敗（圏外）は鳴り終わり・失敗の知らせでは来ないので、
         // `status` を直に見張る。待っている間（`timeControlStatus`）も同じ
         let reportLoad: @Sendable (AVPlayer) -> Void = { [weak self] observed in
             let failed = observed.currentItem?.status == .failed
             let waiting = observed.timeControlStatus == .waitingToPlayAtSpecifiedRate
-            let owner = self  // 弱い参照は1度読んでから渡す（2026-11-25 Swift 6）
+            let owner = self  // 弱い参照は1度読んでから渡す
             DispatchQueue.main.async { owner?.noteLoad(itemFailed: failed, waiting: waiting, from: observed) }
         }
         loadObservations = [
@@ -439,7 +439,7 @@ final class MusicPreviewPlayer: ObservableObject {
                 guard let player, time.seconds > 0 else { return }
                 if time.seconds < startSeconds - 1 { player.seek(to: startTime) }
                 // 外すのは**このプレイヤーの見張りだけ**（間に次の曲が始まっていたら、その見張りを外さない）。
-                // 弱い参照は1度読んでから渡す（つかんだ変数を別の糸で読まない・2026-11-25 Swift 6）
+                // 弱い参照は1度読んでから渡す（つかんだ変数を別の糸で読まない）
                 let owner = self
                 DispatchQueue.main.async {
                     guard let self = owner, self.startSeeker?.player === player else { return }

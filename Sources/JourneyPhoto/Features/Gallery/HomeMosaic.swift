@@ -2,28 +2,25 @@ import SwiftUI
 
 /// ホームの写真の並び（板 01c）。
 ///
-/// **大きく1枚 → 2枚 の繰り返し**を、写真を切らずに組む（`EditorialLayout.homeRows`・2026-12-28 owner）。
+/// **大きく1枚 → 2枚 の繰り返し**を、写真を切らずに組む（`EditorialLayout.homeRows`）。
 /// 並ぶ2枚は高さをそろえ、幅は写真の形で分ける。いいねは右下の黒い丸で押せる。
 ///
 /// 2026-12-28 owner「写真一覧でタイトルまで出さなくていい。写真の良さが文字で隠れてる」: 撮影地と撮った人の字、
 /// その下の黒い帯をやめ、写真だけを見せる。どちらも写真の詳細で読める（読み上げは今までどおり読む）
 ///
 /// 以前は縦1列の札（作者・写真・題・説明・タグ・4つの操作）だった
-/// （提案の絵・2026-09-21）。owner の「ホームをアーティファクト通りに・
-/// 主に写真の表示部分」（2026-09-26）で板 01c の組みにした。
-/// 題・説明・保存・共有・フォロー・通報・ブロックは写真の詳細にある。
-/// 2026-12-11 判断（札 #875・12-02 の決定「ホームの写真の札の『…』を外す」）: 札ごとの「…」（通報・ブロック）は外した。
+/// （提案の絵）。owner の「ホームをアーティファクト通りに・
+/// 主に写真の表示部分」で板 01c の組みにした。題・説明・保存・共有・フォロー・通報・ブロックは写真の詳細にある。札ごとの「…」（通報・ブロック）は外した。
 /// 写真の上に重ねる丸を減らす（写真が主役）。通報とブロックは写真の詳細の「…」から（審査 1.2 の道は詳細に残る）
 struct HomeMosaic: View {
 
     let groups: [PhotoGroups.Group]
-    /// 並びの最後の段に置くもの（「新着」の続きを読む目印・#426）。**この遅れて作る並びの中に置く**——画面に
+    /// 並びの最後の段に置くもの（「新着」の続きを読む目印）。**この遅れて作る並びの中に置く**——画面に
     /// 入ったときだけ作られるので、目印の `onAppear` が下まで送ったときだけ走る
     var footer: AnyView? = nil
     /// `footer` の中身を決める値（`==` が比べる・`AnyView` は比べられない）。**`footer` を渡すときは必ず一緒に渡す**
-    /// （2026-12-14 軽量化・札 #899）
     var footerState: HomeFeedFooterState? = nil
-    /// 「あなたの投稿」の枠を付ける写真の id（投稿の前のプレビューだけ・札 #409）。ふだんは空
+    /// 「あなたの投稿」の枠を付ける写真の id（投稿の前のプレビューだけ）。ふだんは空
     var marked: Set<String> = []
     /// **はじめての投稿**の写真の id（札に印を出す・`HomeFreshMix.firstPostPhotoIds`・札 #537 案1）
     var firstPostIds: Set<String> = []
@@ -31,16 +28,15 @@ struct HomeMosaic: View {
     /// 段どうし・段の中の隙間（板: 4px）
     private let gap: CGFloat = JPSpace.xxs
 
-    /// **v2（2026-10-14・Main の板）: 写真は端 8 まで広げ、角 14 で丸める。**
+    /// **v2（Main の板）: 写真は端 8 まで広げ、角 14 で丸める。**
     /// 板の付箋「フィードの1枚目は端 8 まで広げ」。ほかの中身（札・タブ）は端 16 なので、
-    /// 写真だけが一段外へ出て主役に見える。1枚目だけ 8 にすると2段目から端が揃わないので、
-    /// 並び全体を 8 にした（2026-10-14 判断）
+    /// 写真だけが一段外へ出て主役に見える。1枚目だけ 8 にすると2段目から端が揃わないので、並び全体を 8 にした
     nonisolated static let edge: CGFloat = JPSpace.xs
     /// 写真の角（v2 の radius-m・写真の札）
     nonisolated static let corner: CGFloat = JPRadius.m
     var body: some View {
         let _ = PerfChangeLog.note(Self.self)   // なぜ評価し直したか（UI テストのときだけ・札 #594 の下調べ）
-        let _ = PerfRecorder.shared.hit("home.mosaic.body")   // 起動直後の停止の切り分け（UI テストのときだけ・2026-11-07）
+        let _ = PerfRecorder.shared.hit("home.mosaic.body")   // 起動直後の停止の切り分け（UI テストのときだけ）
         let byCover = Dictionary(groups.map { ($0.cover.id, $0) }, uniquingKeysWith: { first, _ in first })
         LazyVStack(spacing: gap) {
             ForEach(EditorialLayout.homeRows(groups.map(\.cover))) { row in
@@ -62,12 +58,12 @@ struct HomeMosaic: View {
         HomeFeedTile(photo: photo, siblings: group?.photos ?? [photo], large: large,
                      isFirstPost: firstPostIds.contains(photo.id),
                      marksAsYours: marked.contains(photo.id))
-            // 並びが描き直されただけでは、札を描き直さない（`HomeFeedTile` の `==`・2026-11-26 判断）
+            // 並びが描き直されただけでは、札を描き直さない（`HomeFeedTile` の `==`）
             .equatable()
     }
 }
 
-/// ホームの並びを、**ホーム（`GalleryView`）が描き直されただけでは描き直さない**（2026-12-14 軽量化・札 #899）。
+/// ホームの並びを、**ホーム（`GalleryView`）が描き直されただけでは描き直さない**。
 ///
 /// ホームは続きの目印を `AnyView` で渡すので、SwiftUI の比べ方ではいつも「違う」になり、ホームの body のたびに並びの body
 /// （束の索引と段の組み）を作り直していた。比べるのは、描く中身を変える値だけにする。目印の中身は `footerState` で比べる
@@ -93,9 +89,9 @@ struct HomeMosaicInputs: Equatable {
     let firstPostIds: Set<String>
 }
 
-/// ホームの札を、**並び（`HomeMosaic`）が描き直されただけでは描き直さない**（2026-11-26 判断・アプリを軽く）。
+/// ホームの札を、**並び（`HomeMosaic`）が描き直されただけでは描き直さない**（アプリを軽く）。
 ///
-/// **数（Mac run 1804・`testUsageSurveyProbe`）**: ホームの外側が描き直されるたびに、並びの `HomeMosaic.@self` が起き
+/// **数（`testUsageSurveyProbe`）**: ホームの外側が描き直されるたびに、並びの `HomeMosaic.@self` が起き
 /// （ホームを速く送る 15 回・写真の詳細の往復 38 回・DM 14 回）、画面に出ている札の body がその数だけ評価し直されていた
 /// （`chg.HomeFeedTile.@self` が 172・154・56 回）。引き金は、ホームが毎回新しく作る閉じた処理（当時の通報の口。比べられず、
 /// いつも「違う」になる）。札の body は読み上げの文（撮影地・名前・何分前の日付の読み）を毎回作る。
@@ -105,7 +101,7 @@ struct HomeMosaicInputs: Equatable {
 extension HomeFeedTile: Equatable {
     nonisolated static func == (lhs: HomeFeedTile, rhs: HomeFeedTile) -> Bool {
         let same = lhs.drawnInputs == rhs.drawnInputs
-        // 違ったら、どの値が違ったかを数える（UI テストのときだけ・2026-11-28 札 #594 の2回目の事実取り）
+        // 違ったら、どの値が違ったかを数える（UI テストのときだけ）
         if !same { PerfChangeLog.noteDifferences("HomeFeedTile", lhs.drawnInputs, rhs.drawnInputs) }
         return same
     }
@@ -126,7 +122,7 @@ struct HomeFeedTileInputs: Equatable {
     let marksAsYours: Bool
 }
 
-/// ホームの1枚。写真、右下のいいね、複数枚の印（字は重ねない・2026-12-28）
+/// ホームの1枚。写真、右下のいいね、複数枚の印（字は重ねない）
 struct HomeFeedTile: View {
 
     let photo: Photo
@@ -136,11 +132,11 @@ struct HomeFeedTile: View {
     var large = false
     /// その人の**はじめての投稿**か（72 時間だけ・`HomeFreshMix.firstPostPhotoIds`）。左上に印を出す
     var isFirstPost = false
-    /// 投稿の前のプレビューで、今回の投稿の札に白 2pt の枠を付ける（札 #409。字の札は 2026-12-28 にやめた。マイページのプレビューと同じ枠だけ）。
+    /// 投稿の前のプレビューで、今回の投稿の札に白 2pt の枠を付ける（字の札は 2026-12-28 にやめた。マイページのプレビューと同じ枠だけ）。
     /// 写真の上なので白。**プレビューの中だけの印**で、ふだんのホームでは付かない
     var marksAsYours = false
 
-    /// **札そのものが見る store はログインだけ**（読み上げの操作の「ストーリーで紹介」を出すか・2026-10-28 判断・重さの直し）。
+    /// **札そのものが見る store はログインだけ**（読み上げの操作の「ストーリーで紹介」を出すか・重さの直し）。
     /// いいね（`FavoritesStore`・`LikeCountStore`）は、それを使う小さな部品
     /// （`HomeTileLikeButton`）だけが見る。以前は札が全部を見ていたので、どこかで
     /// ♥を1つ押すたびに、ホームに並ぶ札が全部描き直されていた
@@ -160,11 +156,11 @@ struct HomeFeedTile: View {
                 Color.clear
                     .overlay {
                         if large {
-                            // 2026-10-21 判断: 大きい枠は**枠の大きさ×画面の倍率まで縮めて**読む（`DownsampledRemoteImage`）。
+                            // 大きい枠は**枠の大きさ×画面の倍率まで縮めて**読む（`DownsampledRemoteImage`）。
                             // `RemoteImage`（`AsyncImage`）は 1920px の元を縮めずに展開し、ホームを流すと段ごとに
                             // 約 11MB を抱えた。敷き方は `.fill` で、写真の縦横比から「枠を覆う大きさ」を出すので、
                             // 縦長の写真でもぼやけない（縦横比が無い写真は上限で読む）
-                            // 読めなかったら押して読み直せる（2026-12-21・`allowsManualRetry`）
+                            // 読めなかったら押して読み直せる（`allowsManualRetry`）
                             DownsampledRemoteImage(url: photo.detailImageURL, contentMode: .fill,
                                                    aspectRatio: photo.aspectRatio.map { CGFloat($0) },
                                                    alignment: photo.gridAlignment, allowsManualRetry: true)
@@ -185,14 +181,14 @@ struct HomeFeedTile: View {
                     .viewTypeBoundary()
             }
             .buttonStyle(.plain)
-            // 長押しのメニューに「リンクを送る」（最高の案 18i・2026-12-21 判断）。**送るのはページの URL だけ**で、
+            // 長押しのメニューに「リンクを送る」（最高の案 18i）。**送るのはページの URL だけ**で、
             // 画像は渡さない（他人の写真はその人のもの）。公開の範囲を絞った写真と下書きは Web で開けないので出さない
             .contextMenu {
                 if let url = HomeTileText.shareURL(photo) {
                     ShareLink(item: url) { Label(HomeTileText.menuShareLink, systemImage: "link") }
                 }
             }
-            // 2回たたくといいね（案1・2026-12-11）。**付けるだけで、外さない**（`DoubleTapLike` と同じ約束）。
+            // 2回たたくといいね（案1）。**付けるだけで、外さない**（`DoubleTapLike` と同じ約束）。
             // 1回押しは、2回押しが成り立たなかったときに詳細を開く（写真の詳細の `PinchToMapHero` と同じ形）
             .highPriorityGesture(TapGesture(count: 2).onEnded { doubleTaps += 1 })
             // 2回押しのいいねは、読み上げでは名前の付いた操作で届ける
@@ -213,7 +209,7 @@ struct HomeFeedTile: View {
             // 読み上げの操作: 写真の操作の一覧に「とっておく・送る・ストーリーで紹介」（`PhotoLiftOverlay` が実行する）
             .accessibilityAction(named: L("保存", "Save")) { liftByAction(.save) }
             .accessibilityAction(named: L("送る", "Send")) { liftByAction(nil) }
-            // ストーリーで紹介は自分の写真だけ（2026-11-12 判断・`PhotoLift.allowsStory`）
+            // ストーリーで紹介は自分の写真だけ（`PhotoLift.allowsStory`）
             .modifier(HomeTileStoryAction(enabled: PhotoLift.allowsStory(ownerId: ownerId, me: auth.userId)) {
                 liftByAction(.story)
             })
@@ -273,7 +269,7 @@ struct HomeFeedTile: View {
 
     /// 読み上げの操作から（指を使わない道）。行き先を直に選ぶ（送るは顔の段を開く）
     private func liftByAction(_ target: PhotoLift.Target?) {
-        // 2026-12-21 判断: ログインしていない間は、黙って何もしないのをやめ、いいねと同じくログインの案内を出す
+        // ログインしていない間は、黙って何もしないのをやめ、いいねと同じくログインの案内を出す
         // （起動直後の確認中は出さない・`SignInPrompt.request`）
         guard auth.userId != nil else {
             signInAsk = Self.liftSignInRequest(target, photoId: photo.id, userId: auth.userId, isResolving: auth.isResolving)
@@ -309,7 +305,7 @@ struct HomeFeedTile: View {
                             ago: large ? RelativeTime.ago(photo.createdAt) : nil)
     }
 
-    /// **はじめての投稿**の印（札 #537 案1・2026-11-15 判断）。初めて載せた人の1枚に、見る人が気づいて反応を返せるように。
+    /// **はじめての投稿**の印（札 #537 案1）。初めて載せた人の1枚に、見る人が気づいて反応を返せるように。
     ///
     /// 形はデザインの板（XN38・DesignSystem「ガラス（写真、地図の上）: 黒 55%＋ぼかし 18＋白 10% の縁」）の
     /// **ガラスの札**（`jpGlass`）。写真の上なので字は**白だけ**（板「写真の上には白しか置かない」・真鍮は沈む）。
@@ -350,7 +346,7 @@ struct HomeFeedTile: View {
 
 /// ホームの札のいいね（右下の黒い丸）。
 ///
-/// **いいねの store（`FavoritesStore`・`LikeCountStore`）を見るのはこの部品だけ**（2026-10-28 判断・重さの直し）。
+/// **いいねの store（`FavoritesStore`・`LikeCountStore`）を見るのはこの部品だけ**（重さの直し）。
 /// 札が見ていたころは、どこかで♥を1つ押す・数が1つ届くたびに、ホームに並ぶ札が全部（写真の読み直しの判定ごと）
 /// 描き直されていた。いまは押した札の丸だけが描き直される
 struct HomeTileLikeButton: View {
@@ -368,7 +364,7 @@ struct HomeTileLikeButton: View {
     /// サーバーが答えたいいねの数（詳細画面で押したぶんもここに来る）
     @EnvironmentObject private var likeCounts: LikeCountStore
     @EnvironmentObject private var environment: AppEnvironment
-    /// 未ログインで押した♥の「ログインする」とログイン画面（`SignInPrompt`・2026-10-11）
+    /// 未ログインで押した♥の「ログインする」とログイン画面（`SignInPrompt`）
     @State private var signInAsk: SignInRequest?
     @State private var signInOpen: SignInRequest?
     /// いいねを付けた回数（ハートが震えて弾み、真鍮の粒が散る合図・`LikePop`・案1）
@@ -388,7 +384,7 @@ struct HomeTileLikeButton: View {
             }
     }
 
-    /// いいね（板: 右下の丸・32pt・等幅の数。ぼかしは外した・2026-10-28）
+    /// いいね（板: 右下の丸・32pt・等幅の数。ぼかしは外した）
     private var likeButton: some View {
         Button {
             Task { await toggleLike() }
@@ -439,7 +435,7 @@ struct HomeTileLikeButton: View {
                 .font(.system(size: 13, weight: .semibold))
                 // 付けたときだけ。小さい丸なので粒の広がりも小さく
                 .likePop(pops, spread: 12)
-            // 0 は出さない（2026-12-12 判断: 探す・写真の詳細と同じ。数が分からない回も 0 に見えていた）
+            // 0 は出さない（写真の詳細と同じ。数が分からない回も 0 に見えていた）
             if likeCount > 0 {
                 // 狭い写真でも数を折らない（折ると丸が縦に伸びる）
                 Text("\(likeCount)")
@@ -451,7 +447,7 @@ struct HomeTileLikeButton: View {
         .foregroundStyle(Color.white)
         .padding(.horizontal, 10)
         .frame(minWidth: 44, minHeight: 32)
-        // 2026-10-28 判断（重さの直し・owner 承認）: 板はガラスの丸（黒 55% ＋ぼかし）だが、ぼかし
+        // 板はガラスの丸（黒 55% ＋ぼかし）だが、ぼかし
         // （`.ultraThinMaterial`）は外した。ホームの札1枚に丸が2つ（いいね・「…」）あり、それぞれ背後の写真を
         // 毎コマぼかし直すので、流す時の重さの元になる。黒 55% の地はそのまま——写真の上の白い字は同じ地で読める
         .background(Color.black.opacity(0.55), in: Capsule())
@@ -596,7 +592,7 @@ enum HomeLikeGate {
         decide(userId: auth.userId, isResolving: auth.isResolving)
     }
 
-    /// 写真を2回たたいたとき（案1・2026-12-11）。**付けるだけで外さない。**
+    /// 写真を2回たたいたとき（案1）。**付けるだけで外さない。**
     enum DoubleTap: Equatable {
         /// 押したのと同じ道で送る（ログインしていなければ、その道が「ログインする」を出す）
         case toggle
@@ -615,7 +611,7 @@ enum HomeLikeGate {
     ///   押している間の ±1 を含んだ数を「押した答え」として控えに残すと、
     ///   詳細・検索にも作った数が広がる（詳細の下のハートと同じ扱い）
     /// - **届かなかったら戻す。** 画面だけ「いいね済み」にしない
-    /// - 🔴 **届かなかったと言う**（バグ探し 2026-10-03）。以前は戻すだけで、先に灯した
+    /// - 🔴 **届かなかったと言う**。以前は戻すだけで、先に灯した
     ///   ハートが黙って消え、押せなかったのか押し損ねたのか分からなかった。
     ///   大きく見る画面と同じ一言（`ViewerLike.failureNotice`）を出す
     /// - `owner`: 押した人。答えはその人の控えにだけ書く（待っている間に人が替わったら書かない）
@@ -635,7 +631,7 @@ enum HomeLikeGate {
     }
 }
 
-/// 読み上げの操作「ストーリーで紹介」。**自分の写真のときだけ**付ける（2026-11-12 判断・他人の写真を作者名なしで
+/// 読み上げの操作「ストーリーで紹介」。**自分の写真のときだけ**付ける（他人の写真を作者名なしで
 /// 自分のストーリーに出さない。owner の判断待ち）
 private struct HomeTileStoryAction: ViewModifier {
     let enabled: Bool

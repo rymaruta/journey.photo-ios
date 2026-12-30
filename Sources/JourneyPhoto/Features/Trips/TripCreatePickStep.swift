@@ -22,7 +22,7 @@ struct TripCreatePickStep: View {
     @State private var attempt = 0
     /// 「スクショから見つける」（見つかった場所を、この行き先に足す）
     @State private var showScreenshots = false
-    /// 名前で探す欄（「場所を足す」のシートと同じ探し方・2026-12-22）
+    /// 名前で探す欄（「場所を足す」のシートと同じ探し方）
     @State private var query = ""
     @State private var aliases: [String: [String]] = [:]
     /// 打った字の結果。まだ探し終えていない間は nil（「見つかりません」と先に言わない）
@@ -118,7 +118,7 @@ struct TripCreatePickStep: View {
         .navigationTitle(L("旅行プランを作る", "New trip"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            // 閉じるは左上（2026-11-13 owner 承認・#187・右上は決める操作だけ）
+            // 閉じるは左上（右上は決める操作だけ）
             ToolbarItem(placement: .cancellationAction) {
                 SheetCloseButton().disabled(model.saving)
             }
@@ -155,8 +155,7 @@ struct TripCreatePickStep: View {
             guard !loaded else { return }
             let fetchedIndex = try? await environment.spots.fetchIndex()
             let fetchedPhotos = try? await environment.gallery.fetchPhotos()
-            // 撮影地の行は公開の写真を全部なめるので、主スレッドの外で作る（2026-12-14 軽量化・札 #899）。
-            // 作り終えてから索引と一緒に入れる（それまでは今どおり読み込み中の骨組み）
+            // 撮影地の行は公開の写真を全部なめるので、主スレッドの外で作る。作り終えてから索引と一緒に入れる（それまでは今どおり読み込み中の骨組み）
             var fetchedPlaces: [DerivedSpot.Place]?
             if let fetchedPhotos {
                 let snapshot = hidden.snapshot
@@ -358,7 +357,7 @@ struct TripChoiceRow: View {
     let spots: [OfficialSpot]?
     let isOn: Bool
     let locked: Bool
-    /// 2行目を差し替える（DM の会話から作る下書きの「撮影スポット · 送られた写真から」・2026-11-12）。nil は県と市
+    /// 2行目を差し替える（DM の会話から作る下書きの「撮影スポット · 送られた写真から」）。nil は県と市
     var detail: String? = nil
     let action: () -> Void
 

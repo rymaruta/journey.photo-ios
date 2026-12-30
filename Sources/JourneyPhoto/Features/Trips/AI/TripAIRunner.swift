@@ -11,11 +11,11 @@ struct TripAIResult {
         case offline
         /// AI が答えなかった・答えを読めなかった（AI なしで組んだ）
         case silent
-        /// 端末の AI が無い iPhone の無料の人（サーバーの AI は Pro だけ・札 #652。AI なしで組んだ）
+        /// 端末の AI が無い iPhone の無料の人（サーバーの AI は Pro だけ。AI なしで組んだ）
         case proOnly
-        /// サーバーで回数を取れなかった（429 の `reason`: 今日の分、今月の分、1人の止め、全体の止め・札 #652）
+        /// サーバーで回数を取れなかった（429 の `reason`: 今日の分、今月の分、1人の止め、全体の止め）
         case limited(AskLimitReason)
-        /// サーバーの AI への送信を「やめる」と答えた（送らずに AI なしで組んだ・2026-11-22 判断・`AIServerConsent`）
+        /// サーバーの AI への送信を「やめる」と答えた（送らずに AI なしで組んだ・`AIServerConsent`）
         case declined
     }
     let title: String
@@ -28,17 +28,17 @@ struct TripAIResult {
     /// 候補（「替える」の残りの場所）
     let candidates: [OfficialSpot]
     /// 答えの見張りで断った（題か理由に、鍵の形・内部の名前・URL などが混じった・`AskGuard.leaks`）。
-    /// 組み直し（札 #667）だけが立てる。立ったら案を出さず、断りの1行を出す
+    /// 組み直しだけが立てる。立ったら案を出さず、断りの1行を出す
     var refused = false
 }
 
-/// 組む手順（札 #621）。画面は持たない（待つ間の画面は `TripAIBuildView`）。
+/// 組む手順。画面は持たない（待つ間の画面は `TripAIBuildView`）。
 ///
-/// どの AI で組むか（設定の行は作らない・2026-11-15 判断・案の推奨）:
-/// - 端末の AI が使える iPhone → 端末で組む（0円）。**組む前にサーバーで1回取る**（`reserve`・札 #652。無料も Pro も、
+/// どの AI で組むか（設定の行は作らない・案の推奨）:
+/// - 端末の AI が使える iPhone → 端末で組む（0円）。**組む前にサーバーで1回取る**（`reserve`。無料も Pro も、
 ///   1日と月の上限で数える。上限なら AI なしの組み方へ。圏外で数えられなければ AI なし）
 /// - 使えない iPhone → Pro と管理者だけサーバーの AI（`POST /user/trip-ai`・Amazon Nova Lite・東京）。回数はサーバーが数える。
-///   無料の人はサーバーで組まず、AI なしで組む（`.proOnly`・2026-11-20 owner 承認）
+///   無料の人はサーバーで組まず、AI なしで組む（`.proOnly`）
 /// - 圏外・上限・AI が答えない → AI なしの組み方（`TripAIFallback`）。行き止まりにしない
 @MainActor
 final class TripAIRunner: ObservableObject {
@@ -79,7 +79,7 @@ final class TripAIRunner: ObservableObject {
     private let consent: Consent?
 
     /// 見本の AI（`-JPTripAIFixture`・Debug の UI テストだけ）のときは端末の AI を使わず、見本の答え（サーバーの道）で組む。
-    /// 2026-11-20 判断（札 #667・Mac run 1621）: CI の模擬機は `availability=available supportsJa=true` を返すのに、
+    /// CI の模擬機は `availability=available supportsJa=true` を返すのに、
     /// 答えは毎回 `ModelManagerError 1019` で落ちた（`measured [trip-ai]` の9件すべて）。端末の道に入って「AI が答えなかった」に
     /// なり、見本の答えが使われなかった
     nonisolated static var usesDeviceAI: Bool { TripAIDevice.isAvailable && !TripAIFixture.isOn }
@@ -96,11 +96,11 @@ final class TripAIRunner: ObservableObject {
     func setUsage(_ u: TripAIService.Usage?) { usage = u }
 
     /// 今日の分を使い切ったか（429 の `day`、または status・reserve の `trip.day.remaining` が0）。
-    /// 2026-11-20 判断（札 #667 の確かめ役）: **月の数（`usage`）とは別に覚える。** 前は1日の上限でも `markUsedUp` が
+    /// **月の数（`usage`）とは別に覚える。** 前は1日の上限でも `markUsedUp` が
     /// 月の残りを0にし、次から「今月の回数を使い切りました」と間違って出していた
     @Published private(set) var dayUsedUp = false
 
-    /// 回数を使い切っているか（今月の分。2026-11-20 から端末の AI の回も、無料も Pro も数える・札 #652）
+    /// 回数を使い切っているか（今月の分、無料も Pro も数える）
     var isUsedUp: Bool {
         guard let usage else { return false }
         return usage.remaining <= 0
@@ -146,7 +146,7 @@ final class TripAIRunner: ObservableObject {
 
     /// 今の日程を頼みに合わせて直す（「ゆっくり」「雨でも」「書いて直す」）。候補は作ったときの候補（無ければ今の場所）
     ///
-    /// - Parameter countAfter: 組み直しの案（札 #667）。端末の AI の回は**答えを画面に出す直前に1回取る**（答えなかった回・
+    /// - Parameter countAfter: 組み直しの案。端末の AI の回は**答えを画面に出す直前に1回取る**（答えなかった回・
     ///   見張りで断った回・取り消した回は数えない）。答えの題と理由は見張りを通す。AI が使えなければ今の日程を案にしない
     func revise(request: String, current: [[OfficialSpot]], candidates known: [OfficialSpot], index: [OfficialSpot],
                 offline: Bool, service: TripAIService, title: String, countAfter: Bool = false,
@@ -181,12 +181,12 @@ final class TripAIRunner: ObservableObject {
         var plan: TripAIPlan?
         var mode: TripAIResult.Mode = .ai
         var refused = false
-        // サーバーで組んでよいか（端末の AI が無い iPhone の Pro と管理者だけ・札 #652）
+        // サーバーで組んでよいか（端末の AI が無い iPhone の Pro と管理者だけ）
         var server = ServerUse.allowed
         if planner == nil, !isUsedUp, !dayUsedUp, !offline, !onDevice {
             server = await mayUseServer(service: service)
         }
-        // 端末の AI の回を、移動の見込みを測った後（案を出す直前）に取るか（組み直し・札 #667）
+        // 端末の AI の回を、移動の見込みを測った後（案を出す直前）に取るか（組み直し）
         var reserveAtEnd = false
         if isUsedUp {
             mode = .usedUp
@@ -199,7 +199,7 @@ final class TripAIRunner: ObservableObject {
         } else if offline && !onDevice {
             mode = .offline
         } else if onDevice && countAfter {
-            // 2026-11-20 判断（札 #667・組み直し）: 「AI に頼む」（`AskEngine` の 5a）と同じく、**答えを画面に出す直前に1回取る**。
+            // 「AI に頼む」（`AskEngine` の 5a）と同じく、**答えを画面に出す直前に1回取る**。
             // AI が答えなかった、形が崩れた、見張りで断った、画面を閉じて取り消した回は数えない。圏外は数えられないので AI を呼ばない
             if offline {
                 mode = .offline
@@ -227,7 +227,7 @@ final class TripAIRunner: ObservableObject {
                 }
             }
         } else if onDevice {
-            // 2026-11-20（札 #652・owner 承認）: **組む前にサーバーで1回取る**。端末の AI の回も、無料も Pro も同じ上限
+            // **組む前にサーバーで1回取る**。端末の AI の回も、無料も Pro も同じ上限
             // （1日と月）で数える。前は組んだあとに無料の人だけ数えていた（Pro は数えず、1日の上限も無かった）。
             // 数えられない（圏外）なら AI を使わない（上限はサーバーで守る）
             var reserved = false
@@ -251,18 +251,18 @@ final class TripAIRunner: ObservableObject {
                 }
             }
         } else if server == .unknown {
-            // 2026-11-20 判断: Pro かどうかが読めなかった（status の失敗）。「Pro だけ」とは言わず、AI なしで組んだ理由を言う
+            // Pro かどうかが読めなかった（status の失敗）。「Pro だけ」とは言わず、AI なしで組んだ理由を言う
             mode = .silent
         } else if server == .proOnly {
-            // 2026-11-20（札 #652・owner 承認）: 端末の AI が無い iPhone の**無料の人はサーバーで組まない**
+            // 端末の AI が無い iPhone の**無料の人はサーバーで組まない**
             // （サーバーの AI は Pro だけ。アプリ全体の AI の請求を月500円までに収める）。AI なしで組み、帯で Pro を案内する
             mode = .proOnly
         } else if !(await serverConsented()) {
-            // 2026-11-22 判断（審査 5.1.2(i)）: サーバーの AI に初めて送る直前に1回だけ同意を聞く。「やめる」なら送らずに AI なしで組む
+            // サーバーの AI に初めて送る直前に1回だけ同意を聞く。「やめる」なら送らずに AI なしで組む
             // （組み直しは今の日程のまま）。旅行プランは押した回ごとに聞く（「AI で作る」「整えて」ははっきり頼む操作）
             mode = .declined
         } else {
-            // 同意を待つ間に画面を閉じた（取り消した）なら送らない（2026-11-22 確かめ役の指摘）
+            // 同意を待つ間に画面を閉じた（取り消した）なら送らない
             if Task.isCancelled { return nil }
             // 打った文をサーバーへ送る（送ったことを覚える・`askedServer`）
             askedServer = true
@@ -286,14 +286,14 @@ final class TripAIRunner: ObservableObject {
         }
         // やめた（画面を閉じた）なら、ここで終わる。サーバーで作り終えていた回は数えられている（確かめていない所）
         if Task.isCancelled { return nil }
-        // 組み直し（札 #667）: サーバーの答えも見張りを通す（題と理由に漏れの形が混じったら案を出さない）
-        // 見張りは裏の流れで当てる（メインの流れで規則を当てない・2026-12-02 判断）
+        // 組み直し: サーバーの答えも見張りを通す（題と理由に漏れの形が混じったら案を出さない）
+        // 見張りは裏の流れで当てる（メインの流れで規則を当てない）
         if countAfter, let made = plan, await TripReplan.leaksOffMain(made) {
             plan = nil
             refused = true
             mode = .silent
         } else if let made = plan {
-            // 2026-11-23 判断: 最初に作る回も、端末の AI とサーバーの両方で題と理由を見張りに通す（前は組み直しだけ）。
+            // 最初に作る回も、端末の AI とサーバーの両方で題と理由を見張りに通す。
             // 混じった方を空にする（日程は使う）。理由に候補の番号（「3と7は近いので」）があれば理由を空にする
             plan = await made.screenedTitleAndReasonOffMain()
         }
@@ -311,10 +311,10 @@ final class TripAIRunner: ObservableObject {
             chosen = TripAIFallback.plan(candidates: candidates, days: days, title: title0)
         }
         step = .measuring
-        // 1日目から順に、移動の目安を測り終えた日を出す（全部そろうまで白紙にしない・owner 2026-11-15）
+        // 1日目から順に、移動の目安を測り終えた日を出す（全部そろうまで白紙にしない）
         // 直すとき（今の日程がある）は空の日を詰めない。日の番号をそのまま返し、元の日付と場所の組を崩さない
         let revising = !current.isEmpty
-        // 2026-11-23 判断（東山→嵐山→東山と行ったり来たりした）: 最初に作るときは、日の中の並びをアプリが決める
+        // 最初に作るときは、日の中の並びをアプリが決める
         // （近い順と時間帯の順・`TripDraft.plan`）。組み直しは利用者の並びを壊さないので AI の並びのまま
         let lists = revising ? chosen.dayLists(candidates, keepEmpty: true) : TripAIDayOrder.ordered(chosen.dayLists(candidates))
         expectedDays = lists.count
@@ -337,7 +337,7 @@ final class TripAIRunner: ObservableObject {
         let reason = checked?.reasonChecked(against: candidates)
             ?? L("AI を使わずに、地域でまとめて近い順に並べました。", "Planned without AI: grouped by area, nearest first.")
         if reserveAtEnd {
-            // 2026-11-20 判断（札 #667 の確かめ役）: 端末の AI の回は**ここで取る**（案を出す直前）。取り消した回は数えない
+            // 端末の AI の回は**ここで取る**（案を出す直前）。取り消した回は数えない
             if Task.isCancelled { return nil }
             do {
                 let left: AskUsage

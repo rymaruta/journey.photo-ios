@@ -1,13 +1,13 @@
 import SwiftUI
 
-/// 自分の手で貼る（モック Stick.dc.html・全画面・2026-10-17 次の版）。
+/// 自分の手で貼る（モック Stick.dc.html・全画面）。
 ///
 /// 手持ちのラベルを押さえて持ち上げ、トランクの上へ運んで離すと、その場所に貼る（置き場はサーバーに保存）。
 /// 貼ったラベルは押さえて動かせる（動かすと少しよれる）・2本指で回せる・回すボタンで 8° ずつ。
 /// 「ひとつ戻す」は直前の1手（貼る・動かす・はがす）を戻す。「おまかせで並べる」は空いているおまかせの
 /// 置き場に、手持ちの新しいものから貼る。「はがして手持ちに戻す」は選んでいる1枚（無ければいちばん新しい1枚）。
 ///
-/// 正面と背面（2026-12-11 背面にもラベルを貼る・板の頁17）: 見出しの下の「正面 | 背面」で面を替える（縦の軸で半回転）。
+/// 正面と背面（板の頁17）: 見出しの下の「正面 | 背面」で面を替える（縦の軸で半回転）。
 /// 手持ちのラベルは見えている面に貼る。選んでいる1枚は「背面へ移す」「正面へ移す」で、置き場のまま、もう一方の面へ移す。
 /// 背面はおまかせの置き場を持たない（「おまかせで並べる」は正面だけ）。背面を知らないサーバーでは切り替えを出さない
 ///
@@ -52,7 +52,7 @@ struct TrunkStickView: View {
     @StateObject private var places = TrunkPlaceCommitter()
     /// 2本指で回している最中の置き場。**この画面は見張らない**（見張るのはトランクと選んでいる枠だけ・
     /// `TrunkLiveTurnReader`）。前は1コマごとに `places` へ書き、見出し・面の切り替え・手持ちまで画面ごと描き直していた
-    /// （2026-12-13・軽量化・札 #899）。指を離したら `places` へ書いて送る
+    /// （軽量化）。指を離したら `places` へ書いて送る
     @State private var liveTurn = TrunkLiveTurn()
     /// 貼るのを待っている1枚（応答の前から、離した所に出す）
     @State private var pendingStick: TrunkLabel?
@@ -75,7 +75,7 @@ struct TrunkStickView: View {
     @State private var saving = false
     /// 「完了」で送れなかった（もう一度・保存せずに閉じる を選ぶ）
     @State private var showSaveFailed = false
-    /// 見えている面（2026-12-11 背面にもラベルを貼る）
+    /// 見えている面
     @State private var face: TrunkSide = .front
     /// 面を替える半回転の角度（0 で正面向き・±90 で真横）。回している間は運ばない
     @State private var turn: Double = 0
@@ -103,7 +103,7 @@ struct TrunkStickView: View {
                         .padding(.top, sidesShown ? 14 : 28)
                     controls
                         .padding(.top, 10)
-                    // 見出しの行は「一覧と設定」の当たり（46）の高さ。上下の間はその分だけ詰めた（2026-12-12 案1）
+                    // 見出しの行は「一覧と設定」の当たり（46）の高さ。上下の間はその分だけ詰めた
                     trayHeader
                         .padding(.top, 2)
                     tray(layout)
@@ -648,7 +648,7 @@ struct TrunkStickView: View {
             }
             .buttonStyle(.plain)
             .disabled(carry != nil)
-            // ラベルを運んでいる間は押せないので、押せないと見て分かるようにする（2026-12-12 判断）
+            // ラベルを運んでいる間は押せないので、押せないと見て分かるようにする
             .opacity(carry != nil ? TrunkView.dimmed : 1)
             .animation(.easeOut(duration: 0.15), value: carry != nil)
             .accessibilityIdentifier("trunk.pocket")
@@ -842,8 +842,7 @@ struct TrunkStickView: View {
 
     private func unstickTarget() async {
         guard let target else { return }
-        // 戻すときは、はがす前に描いていた所へ貼り直す（2026-10-19 の直し）。置き場つき（保存待ちを含む）は置き場で、
-        // 置き場なしは**置き場なしのまま**、描いていたおまかせの置き場の番号で（前は番号なしで、別の所に入っていた）
+        // 戻すときは、はがす前に描いていた所へ貼り直す。置き場つき（保存待ちを含む）は置き場で、置き場なしは**置き場なしのまま**、描いていたおまかせの置き場の番号で
         let pos = overrides[target.id] ?? target.pos
         let slot = pos == nil ? placedRect(target.id).flatMap(TrunkPlacement.slotIndex) : nil
         if await model.unstick(target.id, overrides: overrides) {
