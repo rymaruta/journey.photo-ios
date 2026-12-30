@@ -140,7 +140,6 @@ final class HomePlanEntryTests: XCTestCase {
             let spoken = HomePlanEntryText.spoken(entry)
             XCTAssertFalse(spoken.contains("・") || spoken.contains("·"), spoken)
         }
-        XCTAssertEqual(MyPageWishlistText.makeTrip, L("この中から旅行プランを作る", "Make a trip plan from these"))
         // 🔴 トランクの入口はメニューへ移した。手持ちがいっぱいの知らせもメニューを案内する
         XCTAssertTrue(TrunkText.fullNotice.contains(L("メニューの「旅のトランク」", "Travel trunk in the menu")), TrunkText.fullNotice)
         XCTAssertFalse(TrunkText.fullNotice.contains(L("マイページ", "My Page")), "トランクの入口をマイページと案内している")
@@ -151,9 +150,9 @@ final class HomePlanEntryTests: XCTestCase {
         XCTAssertNil(trunk.destination, "マイページにトランクの入口は無い")
     }
 
-    // MARK: - 行きたい場所から作る
+    // MARK: - 行きたい場所から旅行プランに入れる
 
-    /// 🔴 行きたい場所を全部選んでおく。台帳のスポットと撮影地の両方、作る流れの上限まで
+    /// 🔴 行きたい場所の全部を引く。新しく作るときは、作る流れの上限まで選んでおく
     func testWishlistPlacesArePreselected() throws {
         let index = [try spot("fushimi", name: "伏見稲荷大社"), try spot("kifune", name: "貴船神社"), try spot("other", name: "ほか")]
         let place = DerivedSpot.Place(label: "兼六園", slug: "kenrokuen", photos: [], broader: [], categories: [],
@@ -165,12 +164,15 @@ final class HomePlanEntryTests: XCTestCase {
         // 上限より多いときは上限まで
         let many = try (0..<(TripPicker.pickMax + 5)).map { try spot("s\($0)", name: "場所\($0)") }
         let all = Set(many.map { SavedSpotKey.official($0.slug) })
-        XCTAssertEqual(WishlistTripStart.places(wishlistKeys: all, places: [], index: many).count, TripPicker.pickMax)
+        let every = WishlistTripStart.places(wishlistKeys: all, places: [], index: many)
+        XCTAssertEqual(every.count, TripPicker.pickMax + 5, "今あるプランに入れるときは、上限の先の場所も選べる")
+        XCTAssertEqual(WishlistTripStart.initial(every).places, Array(every.prefix(TripPicker.pickMax)))
+        XCTAssertNotNil(WishlistTripStart.initial(every).notice)
+        XCTAssertNil(WishlistTripStart.initial(picked).notice)
         XCTAssertTrue(WishlistTripStart.places(wishlistKeys: [], places: [place], index: index).isEmpty)
         // 🔴 数は作る流れと同じ数え方（引けない鍵は数えない）。上限を超えたら日付の段に1行
-        XCTAssertEqual(WishlistTripStart.count(wishlistKeys: keys.union([SavedSpotKey.official("unknown")]), places: [place],
-                                               index: index), 3, "引けない鍵まで数えている")
-        XCTAssertEqual(WishlistTripStart.count(wishlistKeys: all, places: [], index: many), TripPicker.pickMax + 5)
+        XCTAssertEqual(WishlistTripStart.places(wishlistKeys: keys.union([SavedSpotKey.official("unknown")]), places: [place],
+                                                index: index).count, 3, "引けない鍵まで数えている")
         XCTAssertNil(WishlistTripStart.overflowNotice(total: TripPicker.pickMax))
         XCTAssertEqual(WishlistTripStart.overflowNotice(total: TripPicker.pickMax + 1),
                        L("40か所を選びました。ほかは「行き先を選ぶ」で選べます", "40 places picked. You can choose others in Choose places."))

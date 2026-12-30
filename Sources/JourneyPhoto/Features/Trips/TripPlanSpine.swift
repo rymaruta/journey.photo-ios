@@ -85,7 +85,7 @@ struct SpineBand: View {
     }
 }
 
-/// 点線の背「旅を計画する」。旅行プランを作る画面へ
+/// 点線の背「旅を計画する」。旅行プランの画面へ
 struct NewTripSpine: View {
     let action: () -> Void
 

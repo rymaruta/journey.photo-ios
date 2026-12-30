@@ -402,6 +402,7 @@ enum TripPlanShelf {
         plansKnown && shelf.count <= 1 && shelf.allSatisfy { !$0.isPlan && $0.band == nil }
     }
 
+    /// 押すと旅行プランの画面を開く（2026-12-30。前は、行きたい場所からここで直に作り始めていた）
     static var newTripTitle: String { L("旅を計画する", "Plan a trip") }
 
     // MARK: - 読み上げ

@@ -4494,7 +4494,7 @@ final class ScreenshotTests: JPUITestCase {
         Thread.sleep(forTimeInterval: 1)
         shoot(app, "64-行きたい場所の地図でピンを押した（場所の札）")
 
-        // 旅行プランを作る流れ（2026-11-10 札 #521）: 一覧の先頭のボタンから、行きたい場所を全部選んだ日付の段で始まる。
+        // 一覧の先頭の「旅行プランに入れる」から新しく作る: 行きたい場所を全部選んだ日付の段で始まる。
         // **日付と下書きを撮るだけで「保存」は押さない**（押すとプランを作りに行く）。出なければ撮らずに抜ける
         goBack(app)
         let create = app.buttons["mypage.wishlistTrip"].firstMatch
@@ -4502,6 +4502,25 @@ final class ScreenshotTests: JPUITestCase {
         if !create.isHittable { app.swipeDown() }
         waitUntilStill(create)
         create.tap()
+        // 見本には終わっていないプランがある: 今あるプランに入れるか、新しく作るかを選ぶ（2026-12-30）
+        let newPlan = app.buttons["tripAdd.new"].firstMatch
+        guard newPlan.waitForExistence(timeout: 15) else { return unreached(app, "tripAdd.new") }
+        let add = app.buttons["tripAdd.add"].firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 10), "入れるボタンが無い")
+        XCTAssertFalse(add.isEnabled, "場所を1つも選んでいないのに押せる")
+        waitUntilStill(newPlan)
+        shoot(app, "64a-旅行プランに入れる（行きたい場所の一覧から）")
+        let choice = app.buttons["tripCreate.choice"].firstMatch
+        guard choice.waitForExistence(timeout: 10) else { return unreached(app, "tripCreate.choice") }
+        if !choice.isHittable { app.swipeUp() }
+        waitUntilStill(choice)
+        choice.tap()
+        waitForPredicate(add, "label CONTAINS %@", ["1か所を"], timeout: 5)
+        XCTAssertTrue(add.isEnabled, "場所を選んだのに押せない")
+        choice.tap()
+        if !newPlan.isHittable { app.swipeDown() }
+        waitUntilStill(newPlan)
+        newPlan.tap()
         let toDraft = app.buttons["tripCreate.toDraft"].firstMatch
         guard toDraft.waitForExistence(timeout: 10) else { return unreached(app, "toDraft.waitForExistence(timeout: 10)") }
         Thread.sleep(forTimeInterval: 1)
@@ -7349,6 +7368,9 @@ final class ScreenshotTests: JPUITestCase {
         guard newTrip.waitForExistence(timeout: 20) else { return XCTFail("点線の背「旅を計画する」が無い") }
         waitUntilStill(newTrip)
         shoot(none, "34k-旅を計画する")
+        // 押すと旅行プランの画面（2026-12-30）
+        newTrip.tap()
+        XCTAssertTrue(none.navigationBars["旅行プラン"].firstMatch.waitForExistence(timeout: 20), "点線の背から旅行プランの画面が開かない")
     }
 
     /// 旅の記録のタブを開き、白い背表紙が押せる所まで送る
@@ -8850,8 +8872,8 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertGreaterThan(row.frame.minY, app.frame.height * 0.4, "シートが半分の高さで開いていない（地図が隠れる）")
         XCTAssertGreaterThanOrEqual(row.frame.height, 44, "行きたい場所の行が 44pt 未満")
         let create = app.buttons["map.wishSheet.create"].firstMatch
-        XCTAssertTrue(create.waitForExistence(timeout: 10), "シートに旅行プランを作る口が無い")
-        XCTAssertTrue(create.label.contains("この中から旅行プランを作る"), "何も選んでいないのに作る口の字が違う: \(create.label)")
+        XCTAssertTrue(create.waitForExistence(timeout: 10), "シートに「旅行プランに入れる」が無い")
+        XCTAssertTrue(create.label.contains("旅行プランに入れる"), "何も選んでいないのにボタンの字が違う: \(create.label)")
         // 右の丸で選ぶ（1.6.33）
         let select = app.buttons["map.wishSheet.select"].firstMatch
         guard select.waitForExistence(timeout: 20) else { return XCTFail("行きたい場所の行に選ぶ丸が無い") }
@@ -8859,7 +8881,7 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertGreaterThanOrEqual(select.frame.height, 56, "選ぶ丸の当たりの高さが 56pt 未満")
         XCTAssertLessThanOrEqual(row.frame.maxX, select.frame.minX + 1, "名前と丸の当たりが重なっている")
         select.tap()
-        waitForPredicate(create, "label CONTAINS %@", ["1か所で旅行プランを作る"], timeout: 10)
+        waitForPredicate(create, "label CONTAINS %@", ["1か所を旅行プランに入れる"], timeout: 10)
         waitUntilStill(row)
         shoot(app, "13y-マップのシート（行きたい場所を1か所選んだ・18c）")
         // 写真と名前を押すと、シートの中でその場所のページが開く。戻ると、並びと選んだ物が残る
@@ -8873,7 +8895,7 @@ final class ScreenshotTests: JPUITestCase {
         guard create.waitForExistence(timeout: 10) else { return XCTFail("場所のページから一覧へ戻れない") }
         waitUntilStill(row)
         XCTAssertEqual(row.label, firstName, "戻ったら並びが変わっている")
-        XCTAssertTrue(create.label.contains("1か所で旅行プランを作る"), "戻ったら選んだ場所が外れている: \(create.label)")
+        XCTAssertTrue(create.label.contains("1か所を旅行プランに入れる"), "戻ったら選んだ場所が外れている: \(create.label)")
         XCTAssertTrue(select.isSelected, "戻ったら丸の印が消えている")
         // 旅行プランの一覧へは、シートの旅行プランの側のいちばん下の行から
         app.buttons["map.wishSheet.tab.plans"].firstMatch.tap()

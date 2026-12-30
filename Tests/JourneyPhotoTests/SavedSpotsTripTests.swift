@@ -103,8 +103,11 @@ final class SavedSpotsTripTests: XCTestCase {
         XCTAssertTrue(SavedSpotsTrip.draftPlaces([noSlug]).isEmpty)
     }
 
-    func testCreateLabel() {
-        XCTAssertEqual(SavedSpotsTrip.createLabel(count: 3), "この3か所で旅行プランを作る")
+    /// 一覧のボタンも、場所のページと同じ「旅行プランに入れる」
+    @MainActor
+    func testAddLabel() {
+        XCTAssertEqual(SavedSpotsTrip.addLabel(), SpotDetailParts.tripActionTitle)
+        XCTAssertEqual(SavedSpotsTrip.addLabel(count: 3), "この3か所を旅行プランに入れる")
     }
 
     // MARK: - どのプランに入っているか

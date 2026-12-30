@@ -429,7 +429,7 @@ final class TripPlanStage1Tests: XCTestCase {
                      days: days.map { TripDay(items: $0.map(item)) })
         }
         func suggest(_ plan: TripPlan, _ coords: Photo.Coords?, today: String = "2026-12-21") -> Int? {
-            TripPlanEdit.suggestedDay(in: plan, adding: item("new"), coords: coords, today: today) { other in
+            TripPlanEdit.suggestedDay(in: plan, adding: [item("new")], coords: coords, today: today) { other in
                 guard case .spot(let id, _) = other else { return nil }
                 return id.hasPrefix("k") ? kanazawa : (id.hasPrefix("f") ? fukui : nil)
             }
@@ -456,10 +456,10 @@ final class TripPlanStage1Tests: XCTestCase {
         XCTAssertTrue(TripPlanEdit.contains(.spot(spotId: "s2", note: nil), in: d, day: 1), "ひとことが違っても同じ場所")
         XCTAssertFalse(TripPlanEdit.contains(item, in: d, day: 0))
         XCTAssertFalse(TripPlanEdit.contains(item, in: d, day: 9))
-        XCTAssertEqual(TripAddSheet.addTitle(day: 1, already: true), L("2日目に入っています", "Already on day 2"))
+        XCTAssertEqual(TripAddSheet.addTitle(day: 1, state: .already), L("2日目に入っています", "Already on day 2"))
         let fresh = [TripPlan(planId: "p", title: "旅", days: d)]
-        XCTAssertNil(TripAddSheet.daysAdding(item, to: "p", day: 1, shown: d, in: fresh), "開いている間に同じ日に入った")
-        XCTAssertNotNil(TripAddSheet.daysAdding(item, to: "p", day: 0, shown: d, in: fresh), "ほかの日へは入れられる")
+        XCTAssertNil(TripAddSheet.daysAdding([item], to: "p", day: 1, shown: d, in: fresh), "開いている間に同じ日に入った")
+        XCTAssertNotNil(TripAddSheet.daysAdding([item], to: "p", day: 0, shown: d, in: fresh), "ほかの日へは入れられる")
     }
 
     /// 選んだ日が、足す直前の日程でも同じ日か。日を消してずれたら足さない。場所が増えただけなら足せる
@@ -478,8 +478,8 @@ final class TripPlanStage1Tests: XCTestCase {
         XCTAssertTrue(same(0, shown, [["a"], ["c"]]), "後ろの日を消しただけ")
         let plan = TripPlan(planId: "p", title: "旅", days: days([["b"], ["c"]]))
         let item = TripItem.spot(spotId: "new", note: nil)
-        XCTAssertNil(TripAddSheet.daysAdding(item, to: "p", day: 1, shown: days(shown), in: [plan]))
-        XCTAssertNotNil(TripAddSheet.daysAdding(item, to: "p", day: nil, shown: days(shown), in: [plan]), "新しい日にはいつでも足せる")
+        XCTAssertNil(TripAddSheet.daysAdding([item], to: "p", day: 1, shown: days(shown), in: [plan]))
+        XCTAssertNotNil(TripAddSheet.daysAdding([item], to: "p", day: nil, shown: days(shown), in: [plan]), "新しい日にはいつでも足せる")
     }
 
     /// 観光スポットの頁と撮影地の頁から、旅行プランに入れられる

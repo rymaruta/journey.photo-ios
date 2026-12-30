@@ -3,7 +3,7 @@ import Foundation
 /// 行きたい場所の一覧と旅行プランをつなぐ決まり（選ぶ、プランへ渡す、どのプランに入っているか）。
 ///
 /// - 項目は既存の `TripItem`（撮影スポット＝`.spot(spotId:)`・撮影地＝`.location(slug:)`）。写しを作らない
-/// - 選んだ場所は作る流れの日付の段へ渡す（`TripCreateView`。並びと日への割り振りは `TripDraft.plan`）
+/// - 選んだ場所は「旅行プランに入れる」へ渡す（`WishlistTripEntry`。新しく作るときの割り振りは `TripDraft.plan`）
 /// - どのプランに入っているかは、プランの一覧と突き合わせるだけ
 ///
 /// サーバー・DB には触らない（既存の作成の口だけ）。
@@ -95,10 +95,12 @@ enum SavedSpotsTrip {
         L("一度に選べるのは\(selectMax)か所までです", "You can select up to \(SavedSpotsTrip.selectMax) places at a time")
     }
 
-    /// 主ボタンの文言（板 WishlistTab「この3か所で旅行プランを作る」）
-    static func createLabel(count: Int) -> String {
-        L("この\(count)か所で旅行プランを作る",
-          count == 1 ? "Plan a trip with this place" : "Plan a trip with these \(count) places")
+    /// 行きたい場所の一覧（マイページと、マップの下のシート）のボタンの字。場所のページの「旅行プランに入れる」と同じ言葉
+    /// （2026-12-30 owner 承認）。選んだ場所があれば、その数を添える
+    static func addLabel(count: Int = 0) -> String {
+        guard count > 0 else { return L("旅行プランに入れる", "Add to a trip") }
+        return L("この\(count)か所を旅行プランに入れる",
+                 count == 1 ? "Add this place to a trip" : "Add these \(count) places to a trip")
     }
 
     // MARK: - どのプランに入っているか

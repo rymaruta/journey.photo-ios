@@ -24,7 +24,7 @@ final class WordingConsistencyTests: XCTestCase {
             OfflineTripText.progressPlaces(done: 3, total: 6),
             OfflineTripText.progressAccessibility(done: 3, total: 6),
             OfflineTripText.settingsDetail(count: 2, bytes: 48_000_000),
-            SavedSpotsTrip.createLabel(count: 3),
+            SavedSpotsTrip.addLabel(count: 3),
             TripPlanText.listSubtitle(count: 4),
             VisitedMapText.prefectureAccessibility("東京都", count: 5),
             StoryPlayback.remaining(until: "2027-01-16T06:00:00Z", now: now),
