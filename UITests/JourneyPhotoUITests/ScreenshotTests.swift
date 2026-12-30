@@ -13359,6 +13359,12 @@ final class ScreenshotTests: JPUITestCase {
         XCTContext.runActivity(named: "120e2 の位置: story=\(story.frame) copy=\(copy.frame)") { _ in }
         XCTAssertGreaterThanOrEqual(copy.frame.minY, story.frame.maxY - 1,
                                     "大きい文字で2つのボタンを横に詰めている（字が「…」で切れる）")
+        // 見本の高さが 0 にならず、下端の「閉じる」まで送れる
+        let preview = app.descendants(matching: .any)["signatureShare.preview"].firstMatch
+        if preview.exists { XCTAssertGreaterThanOrEqual(preview.frame.height, 200, "大きい文字で見本がつぶれている") }
+        let close = app.buttons["postedCard.close"].firstMatch
+        scrollUntilHittable(app, close, limit: 3)
+        XCTAssertTrue(close.isHittable, "大きい文字で「閉じる」に届かない")
     }
 
     /// 見本の1枚を選んだ投稿画面から見本の通信に投稿し、共有カードの画面（「カードを共有」が押せるまで）を開く。

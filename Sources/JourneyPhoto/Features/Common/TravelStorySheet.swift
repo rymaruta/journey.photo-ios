@@ -109,8 +109,11 @@ struct TravelStorySheet: View {
             .task(id: needsVolume) {
                 // 雑誌の Vol. の番号。**今の型か両隣が雑誌のときだけ**自分の写真の一覧を読む（2026-11-19 まとめ役の判断）
                 guard needsVolume, !volumeLoaded else { return }
-                volume = await MagazineVolume.load(photoId: facts.photoId, justPosted: nil, owner: auth.userId,
-                                                   photos: environment.photos)
+                guard let read = await LoadOnce.finished({
+                    await MagazineVolume.load(photoId: facts.photoId, justPosted: nil, owner: auth.userId,
+                                              photos: environment.photos)
+                }) else { return }
+                volume = read.value
                 volumeLoaded = true
             }
             // 今の型を先に、両隣を後から描く（払ったときに待たせない）。番号を読み終えたことで描き直すのは雑誌を描くときだけ

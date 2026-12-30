@@ -59,7 +59,7 @@ struct PostedShareCardSheet: View {
                                         avatarURL: me?.avatarURL(cacheBust: UUID().uuidString),
                                         posted: .init(photoId: card.photo.id, link: card.link,
                                                       storyTitle: SharedPhotoStoryCard.titleLine(
-                                                        title: card.photo.title?.resolved(),
+                                                        title: card.photo.shareTitle,
                                                         location: LocationMatch.shareCardDisplay(card.photo.location)),
                                                       onFinish: { PostedCardHabit.noteFinished(shared: $0) },
                                                       photo: card.photo))
@@ -122,7 +122,7 @@ enum PostedShareCardCredit {
             // 日付を描く型（写真の色・雑誌）の撮った日。分からなければ日付を出さない
             takenDay: TripBook.hasTakenDay(photo) ? TripBook.day(of: photo) : nil,
             // 雑誌の型の題と Vol. の番号を数える写真（2026-11-18）
-            title: photo.title?.resolved(),
+            title: photo.shareTitle,
             photoId: photo.id)
     }
 }

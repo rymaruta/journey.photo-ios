@@ -89,4 +89,20 @@ final class UnnamedUserTests: XCTestCase {
         let date = try XCTUnwrap(ServerDate.parse("2026-01-02T03:04:05.678Z"))
         XCTAssertEqual(TakenDay.label(date, now: now, calendar: utc, locale: "ja"), "1月2日")
     }
+
+    /// 端末の暦が和暦や仏暦でも、年は西暦で書く（前は「7年12月20日」「2568年12月20日」と出ていた・2026-12-30）
+    func testYearIsGregorianOnJapaneseAndBuddhistCalendars() throws {
+        let now = try XCTUnwrap(ServerDate.parse("2026-01-10T12:00:00Z"))
+        let old = try XCTUnwrap(ServerDate.parse("2025-12-20T12:00:00Z"))
+        for id in [Calendar.Identifier.japanese, .buddhist] {
+            var calendar = Calendar(identifier: id)
+            calendar.timeZone = TimeZone(identifier: "UTC")!
+            XCTAssertEqual(TakenDay.label(old, now: now, calendar: calendar, locale: "ja"), "2025年12月20日", "\(id)")
+            XCTAssertEqual(TakenDay.label(old, now: now, calendar: calendar, locale: "en"), "December 20, 2025", "\(id)")
+            // 今年の写真には年を付けない
+            XCTAssertEqual(TakenDay.label(year: 2026, month: 1, day: 3, now: now, calendar: calendar, locale: "ja"), "1月3日", "\(id)")
+            XCTAssertEqual(RelativeTime.ago(old, now: now, calendar: calendar), TakenDay.label(old, now: now, calendar: calendar))
+            XCTAssertEqual(DraftsText.saved(old, now: now, calendar: calendar), L("2025年12月20日", "Dec 20, 2025"), "\(id)")
+        }
+    }
 }

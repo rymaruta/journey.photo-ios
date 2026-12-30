@@ -29,6 +29,7 @@ struct SignatureShareCardSheet: View {
     }
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     @ToastSender private var toasts
     /// 自分の写真の一覧（雑誌の Vol. の番号を数える・`MagazineVolume`）
     @EnvironmentObject private var environment: AppEnvironment
@@ -119,8 +120,11 @@ struct SignatureShareCardSheet: View {
                 // 雑誌の Vol. の番号。**雑誌を選んだときだけ**自分の写真の一覧を読む（2026-11-19 まとめ役の判断・
                 // 読んだ一覧はアプリを使っている間だけ覚える `MagazineVolume.Memo`）。上限の時間を過ぎたら出さない
                 guard style == .magazine, !volumeLoaded else { return }
-                volume = await MagazineVolume.load(photoId: credit.photoId, justPosted: posted?.photo,
-                                                   owner: auth.userId, photos: environment.photos)
+                guard let read = await LoadOnce.finished({
+                    await MagazineVolume.load(photoId: credit.photoId, justPosted: posted?.photo,
+                                              owner: auth.userId, photos: environment.photos)
+                }) else { return }
+                volume = read.value
                 volumeLoaded = true
             }
             // 番号を読み終えたことで描き直すのは雑誌のときだけ（ほかの型は描き直さない）
@@ -144,17 +148,11 @@ struct SignatureShareCardSheet: View {
                 }
                 preparing = true
                 output = nil
-                if !avatarFetchAttempted, let avatarURL, !Task.isCancelled {
+                if !avatarFetchAttempted, let avatarURL {
+                    // 型や比率を替えて取り消された回は、次の回が読み直す（前は頭文字の丸のままになった）
+                    guard let read = await LoadOnce.finished({ await Self.avatar(at: avatarURL) }) else { return }
+                    avatarData = read.value
                     avatarFetchAttempted = true
-                    var request = URLRequest(url: avatarURL)
-                    request.cachePolicy = .reloadIgnoringLocalCacheData
-                    request.timeoutInterval = 4
-                    if let (data, response) = try? await URLSession.shared.data(for: request),
-                       let response = response as? HTTPURLResponse,
-                       (200..<300).contains(response.statusCode),
-                       data.count < 5_000_000, UIImage(data: data) != nil {
-                        avatarData = data
-                    }
                 }
                 let result = await SignatureShareCardRenderer.render(photoData, credit: drawnCredit,
                     ratio: selectedRatio, style: selectedStyle, avatarData: avatarData)
@@ -187,8 +185,35 @@ struct SignatureShareCardSheet: View {
         }
     }
 
-    /// シートの中身（見出し → 型の並び → 見本 → 共有）
+    /// 顔の写真を読む。読めなければ nil（頭文字の丸で描く）
+    private static func avatar(at url: URL) async -> Data? {
+        var request = URLRequest(url: url)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.timeoutInterval = 4
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              let response = response as? HTTPURLResponse,
+              (200..<300).contains(response.statusCode),
+              data.count < 5_000_000, UIImage(data: data) != nil else { return nil }
+        return data
+    }
+
+    /// 送って読む形にしたときの、見本の高さ。ふだんは残った高さいっぱいなので nil。
+    /// アクセシビリティの文字の大きさでは、見出しとボタンだけで画面の高さを超え、見本の高さが 0 になる（2026-12-30）
+    static func previewHeight(_ size: DynamicTypeSize) -> CGFloat? { size.isAccessibilitySize ? 320 : nil }
+
+    /// シートの中身。大きい文字では縦に送れる形にする
     private var sheetContent: some View {
+        Group {
+            if Self.previewHeight(typeSize) == nil {
+                column.viewTypeBoundary()
+            } else {
+                ScrollView { column.viewTypeBoundary() }
+            }
+        }
+    }
+
+    /// 上から: 見出し → 型の並び → 見本 → 共有
+    private var column: some View {
         VStack(spacing: 16) {
             if let header { header }
             if posted != nil { postedHeader.viewTypeBoundary() }
@@ -249,7 +274,8 @@ struct SignatureShareCardSheet: View {
                     failedView.viewTypeBoundary()
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(maxWidth: .infinity, minHeight: Self.previewHeight(typeSize) ?? 0,
+                   maxHeight: Self.previewHeight(typeSize) ?? .infinity)
             .padding(.horizontal)
             .accessibilityIdentifier("signatureShare.preview")
 
@@ -527,6 +553,7 @@ extension SignatureShareCardSheet {
         return [
             ("body", V.Body.self),
             ("sheetContent", D.type { (v: V) in v.sheetContent }),
+            ("column", D.type { (v: V) in v.column }),
             ("failedView", D.type { (v: V) in v.failedView }),
             ("postedHeader", D.type { (v: V) in v.postedHeader }),
             ("postedActions", D.type { (v: V, a: Posted) in v.postedActions(a) }),

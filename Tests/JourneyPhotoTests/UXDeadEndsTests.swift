@@ -368,10 +368,10 @@ final class UXDeadEndsTests: XCTestCase {
         let view = try AppSources.code("Sources/JourneyPhoto/Features/Notifications/NotificationsView.swift")
         XCTAssertTrue(view.contains("if case .storyReplies(let storyId) = target {\n            repliesStory = StoryRepliesTarget(storyId: storyId)"))
         XCTAssertTrue(view.contains(".sheet(item: $repliesStory) { target in\n            StoryRepliesLoader(storyId: target.storyId)"))
-        XCTAssertTrue(view.contains("open(destination)"), "通知を押して開いた回がシートを通らない")
+        XCTAssertTrue(view.contains("open(destination, fromPush: true)"), "通知を押して開いた回がシートを通らない")
         // 返信のシートが出たまま別の行き先へ行くときは閉じる（シートの下で積まれて見えない）
         let open = slice(view, from: "private func open(_ target:", to: "private var emptyState")
-        XCTAssertTrue(open.contains("repliesStory = nil\n            opened = .opening(target"))
+        XCTAssertTrue(open.contains("repliesStory = nil\n            opened = Self.box(for: target"))
         // 積む道には返信の一覧を置かない（自分の NavigationStack を持つので入れ子になる）
         let destination = slice(view, from: "extension NotificationsViewModel.Route: BoxedPage", to: "StoryRepliesSheet(")
         XCTAssertTrue(destination.contains("UserProfileView(userId: userId)"), "行き先を読み取れていない")

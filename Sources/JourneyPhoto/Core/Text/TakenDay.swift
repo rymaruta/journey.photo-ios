@@ -31,13 +31,14 @@ enum TakenDay {
     static func label(year: Int, month: Int, day: Int, now: Date, calendar: Calendar = .current,
                       locale: String = L("ja", "en")) -> String {
         label(year: year, month: month, day: day,
-              showsYear: calendar.component(.year, from: now) != year, locale: locale)
+              showsYear: calendar.gregorianKeepingZone.component(.year, from: now) != year, locale: locale)
     }
 
     /// 時刻のある日付（コメント・お知らせ・DM）を、端末の暦で同じ書き方にする。今年なら年を省く
     static func label(_ date: Date, now: Date, calendar: Calendar = .current,
                       locale: String = L("ja", "en")) -> String {
-        let p = calendar.dateComponents([.year, .month, .day], from: date)
+        // 端末の暦が和暦や仏暦でも、年は西暦で書く（「7年12月20日」と出ていた・2026-12-30）
+        let p = calendar.gregorianKeepingZone.dateComponents([.year, .month, .day], from: date)
         return label(year: p.year ?? 0, month: p.month ?? 1, day: p.day ?? 1,
                      now: now, calendar: calendar, locale: locale)
     }

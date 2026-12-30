@@ -222,7 +222,7 @@ enum TravelStory {
         /// 雑誌の題と撮影の値を写真から写す
         func withMagazine(of photo: Photo) -> Facts {
             var next = self
-            next.title = photo.title?.resolved()
+            next.title = photo.shareTitle
             next.camera = photo.exif?.camera
             next.aperture = photo.exif?.aperture
             next.exposure = photo.exif?.exposure
