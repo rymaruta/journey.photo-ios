@@ -103,11 +103,11 @@ final class CountryTableTests: XCTestCase {
         ]
         let all = build(spots, country: "イギリス")
         XCTAssertEqual(all.total, 6)
-        XCTAssertEqual(all.categoryChips.map(\.label), ["すべて", "城", "橋"])
-        XCTAssertEqual(all.categoryChips.map(\.count), [6, 3, 2])
+        XCTAssertEqual(all.chips.map(\.label), ["すべて", "城", "橋"])
+        XCTAssertEqual(all.chips.map(\.count), [6, 3, 2])
         XCTAssertEqual(all.rows.map(\.spot.slug), ["tower-bridge", "castle-a", "castle-b", "museum", "bridge-a", "castle-c"])
         XCTAssertEqual(build(spots, country: "イギリス", category: "城").rows.map(\.spot.slug), ["castle-a", "castle-b", "castle-c"])
-        XCTAssertEqual(build(spots, country: "イギリス", category: "城").categoryChips.count, 3, "絞ってもチップは減らない")
+        XCTAssertEqual(build(spots, country: "イギリス", category: "城").chips.count, 3, "絞ってもチップは減らない")
         XCTAssertEqual(build(spots, country: "モナコ"), SpotListBuild())
     }
 

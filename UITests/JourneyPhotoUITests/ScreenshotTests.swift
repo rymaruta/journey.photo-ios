@@ -4235,6 +4235,21 @@ final class ScreenshotTests: JPUITestCase {
                 }
                 goBack(app)
             }
+            // 冬のまま、季節の続きの種類も重ねる（2026-12-30）。列の右にあるので、見えるまで送る
+            let kind = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'placeList.chip.' AND NOT identifier CONTAINS '.season.' AND NOT identifier CONTAINS '.sight.' AND identifier != 'placeList.chip.all'")).firstMatch
+            if kind.exists {
+                let y = kind.frame.midY / app.frame.height
+                for _ in 0..<4 where !kind.isHittable || kind.frame.maxX > app.frame.width {
+                    app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: y))
+                        .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: y)))
+                    Thread.sleep(forTimeInterval: 1)
+                }
+                kind.tap()
+                Thread.sleep(forTimeInterval: 2)
+                shoot(app, "11l3-県の一覧（冬と種類で絞った）")
+                XCTAssertTrue(kind.isSelected, "種類のチップが選ばれない")
+                XCTAssertTrue(winter.isSelected, "種類を選んだら冬が外れた")
+            }
         }
         let sort = app.buttons["placeList.sort"].firstMatch
         if sort.exists, sort.isHittable {
