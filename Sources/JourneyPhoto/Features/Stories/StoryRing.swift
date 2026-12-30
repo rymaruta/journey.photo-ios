@@ -1,13 +1,7 @@
 import SwiftUI
 
-/// **ストーリーの輪1つ**（v2 の板 StoryRings・Components 03「まだ見ていない輪／見終わった輪」）。
-///
-/// 外径 64・線 2・線と写真の間の黒いすき間 3・写真 54。本数は輪の切れ目で見せる（1本は切れ目なし）。
-///
-/// - **まだ見ていない**: 真鍮の金属の光（brass-lo → brass-hi → 真鍮 → brass-lo が円周を回る・
-///   `WebTheme.accentMetal`）。CLAUDE.md の owner の好み「未見の輪は真鍮」と同じ
-/// - **見た**: 白 22%
-///
+/// **ストーリーの輪1つ**。本数は輪の切れ目で見せる（1本は切れ目なし）。
+/// **まだ見ていない**輪は真鍮の金属の光（`WebTheme.accentMetal`）、**見た**輪は白 22%。
 /// ホームの輪の並び（`StoriesRow`）の自分・人の輪がこの1つを使う
 struct StoryRing<Content: View>: View {
 

@@ -463,30 +463,20 @@ struct StoryViewerView: View {
         MusicPreviewPlayer.shared.stop(releaseSession: false)
     }
 
-    /// **写真の上の飾り（見出し・足元・ひとこと・知らせ）の文字の大きさの上限。**
-    /// 文字は Dynamic Type に付いてくる（2026-10-02 まで `.system(size:)` の固定だった）が、
-    /// 写真の上は広さが決まっているので、ここで止める。写真に焼き込む文字
-    /// （`StoryTextLayer`）は見る人と同じ位置に出すため固定のまま。
+    /// **写真の上の飾り（見出し・足元・ひとこと・知らせ）の文字の大きさの上限。** 写真の上は広さが決まっているので止める。
+    /// 写真に焼き込む文字（`StoryTextLayer`）は見る人と同じ位置に出すため固定。
     ///
-    /// 上限を残すのは**写真の上に重なる字**と、写真の下の決まった高さの
-    /// 帯（足元の返信欄・`StoryViewerMetrics.footerHeight`。下の札・道具の帯と同じく大きくできない帯）だけ。そこで押せる字には
-    /// 長押しで大きく見せる仕組み（`accessibilityShowsLargeContentViewer`）を付けた。「…」のシートと削除の確認は
-    /// ボタンなので上限を外した（`menuSheet`・`deleteConfirm`）
+    /// 上限を残すのは**写真の上に重なる字**と足元の返信欄だけ。そこで押せる字には長押しで大きく見せる仕組み
+    /// （`accessibilityShowsLargeContentViewer`）を付ける。「…」のシートと削除の確認には上限を付けない
     nonisolated static let chromeTypeLimit = DynamicTypeSize.xxLarge
 
     /// 写真の下に残す黒い帯の高さ（足元の操作がここに乗る。板は 844 のうち 84）
     private static let footerHeight: CGFloat = StoryViewerMetrics.footerHeight
 
-    /// **写真を画面いっぱいに敷き、全部をその上に重ねる**（ストーリーの板）。
+    /// **写真を画面いっぱいに敷き、全部をその上に重ねる**。
     ///
-    /// 以前は 進行バー → 見出し → 写真（`.fit`）→ ひとこと → 足元 と縦に積んでいて、
-    /// 写真の上下に黒い帯が出ていた。板は写真が上端まで伸び、下の角だけ丸く、
-    /// その下の黒い帯に返信欄が乗る
-    ///
-    /// **戻り値は `AnyView`、中身は5つに分けて境目でつなぐ**。この塊は写真・足元・
-    /// 進行バー・見出し・札・暗幕・メニュー・削除の確認に、`.task`・`.sheet` などの修飾子が 20 余り続く。
-    /// 1つの `some View` のままだと、実機で型の名前の解読が入れ子の深さだけ再帰し、メインスレッドのスタックを
-    /// 使い切って落ちた（TestFlight 1.1.87）。修飾子の順番は前と同じ
+    /// **戻り値は `AnyView`、中身は5つに分けて境目でつなぐ**。1つの `some View` のままだと、実機で型の名前の解読が
+    /// 入れ子の深さだけ再帰し、メインスレッドのスタックを使い切って落ちる（`storyTypeBoundary`）
     private func content(for story: Story) -> AnyView {
         let layers = contentLayers(for: story).storyTypeBoundary()
         let lifecycle = contentLifecycle(layers, for: story).storyTypeBoundary()
@@ -1128,14 +1118,11 @@ struct StoryViewerView: View {
 
     // MARK: - 進行バー
 
-    /// 1本ごとの区切り。写真は時計の経過、**動画は再生器が知らせた位置**で塗る
-    /// 。動画の位置の知らせがまだ無い間だけ、少し明るい地で「今ここ」を示す
+    /// 1本ごとの区切り。写真は時計の経過、**動画は再生器が知らせた位置**で塗る。
+    /// 動画の位置の知らせがまだ無い間だけ、少し明るい地で「今ここ」を示す
     ///
-    /// **画面の描画ごとに伸ばす**（`TimelineView(.animation)`）。止まっている間は
-    /// 描き直しも止める（`paused`）。時計の刻みで伸ばすと、刻みの遅れがそのまま
-    /// 「一瞬止まってから動く」段差に見えた（`StoryPlayback.Clock`）
-    ///
-    /// **時計で描き直すのは今の1本だけ**（見た目は同じ）。前は区切り全部を毎フレーム組み直していた。前の区切りは塗り切り、後ろは空なので時刻で変わらない
+    /// **画面の描画ごとに伸ばす**（`TimelineView(.animation)`。時計の刻みで伸ばすと段差に見える・`StoryPlayback.Clock`）。
+    /// 止まっている間は描き直しも止める（`paused`）。**時計で描き直すのは今の1本だけ**
     private func progressBar(for story: Story) -> some View {
         let video = videoProgress?.storyId == story.id ? videoProgress?.progress : nil
         let duration = StoryPlayback.duration(seconds: story.durationSec)
@@ -2749,16 +2736,11 @@ struct StoryViewerView: View {
         .offset(y: -56)
     }
 
-    /// 定型の反応を送る。
+    /// 定型の反応を送る。その1本にもう送っていたら**送らない**（`StoryPlayback.SentReactions`・サーバーは重ねて消さない）
     ///
-    /// その1本にもう送っていたら**送らない**（`StoryPlayback.SentReactions`・サーバーは重ねて消さない）
-    ///
-    /// 🔴 **返事を待たずに先に塗る**（Instagram と同じ）。押した瞬間に ♡ を塗り、
-    /// 弾ませて端末を震わせる（`heartPops`）。**送っている間も再生を止めない**——反応は
-    /// `isSending` を立てない（立てると時計が止まり、前後へも送れなくなる）。送れなかったら
-    /// 塗りを戻し、控えめに知らせる（`StoryPlayback.reactionFailedMessage`）。
-    /// 並び（`StoryReelView`）にも先に知らせ、失敗したら取り消す——返事を待つ間に人を回して
-    /// 戻っても、作り直した閲覧画面が塗りを忘れて2回目を送らないように
+    /// 🔴 **返事を待たずに先に塗る**。**送っている間も再生を止めない**——反応は `isSending` を立てない（立てると時計が止まり、
+    /// 前後へも送れなくなる）。送れなかったら塗りを戻し、控えめに知らせる（`StoryPlayback.reactionFailedMessage`）。
+    /// 並び（`StoryReelView`）にも先に知らせ、失敗したら取り消す——返事を待つ間に人を回して戻っても、2回目を送らないように
     private func sendReaction(_ emoji: String, to story: Story) async {
         guard sentReactions.begin(emoji, on: story.id) else {
             message = StoryPlayback.reactionAlreadySentMessage(sentReactions.emoji(on: story.id) ?? emoji)
@@ -2986,19 +2968,12 @@ struct StoryViewerView: View {
 extension View {
     /// **型の境目**。`AnyView` で包み、これより内側の具体的な型を外の型の名前から外す。
     ///
-    /// 実機（TestFlight 1.1.87）で、ストーリーを開くとメインスレッドのスタックを使い切って落ちた。落ちた記録の段は、
-    /// `StoryViewerView.content(for:)` の具体的な型のメタデータを作る所（`__swift_instantiateConcreteTypeFromMangledNameV2`）
-    /// から上の 141 段がすべて型の名前の解読（`decodeMangledType` ⇄ `decodeGenericArgs` の再帰）だった。
-    /// `some View` を返す関数に分けても、外の型の名前には中の型がまるごと入る（解読は中まで再帰する）。
-    /// `AnyView` で包むと外の型の名前は `AnyView` の1語になり、中の型は包んだ所で別に（浅い深さで）作られる。
+    /// 🔴 外すと、実機でストーリーを開いたときにメインスレッドのスタックを使い切って落ちる（型の名前の解読が、入れ子の深さだけ再帰する）。
+    /// `some View` を返す関数に分けても、外の型の名前には中の型がまるごと入る。小さい `struct` に切り出すと、数十個の状態と関数を
+    /// `Binding` と閉包で渡し直すことになり、写しで値が固まる危険がある。包む中の型は毎回同じなので、SwiftUI は差分で更新する
+    /// （`.transition` を持つ所は、その外で包まない）。
     ///
-    /// **小さい `struct` に切り出さなかった訳**: この画面の部品は `@State`・`@FocusState` と画面の関数を数十個
-    /// 読み書きしていて、切り出すと全部を `Binding` と閉包で渡し直すことになる。見た目・動きを変えずに移すのが難しく、
-    /// 時計の写しで値が固まる件（`isForeground` の注記）と同じ種類の危険もある。`AnyView` は同じ画面の `body` の
-    /// 中で評価されたまま型だけを隠すので、描き方・状態・識別子・読み上げは今のまま。包む中の型は毎回同じなので、
-    /// SwiftUI は作り直さず差分で更新する（`.transition` を持つ所は、その外で包まないようにした・`menuSheet`）。
-    ///
-    /// 深さは `StoryViewTypeDepthTests` が Mac で塊ごとに測る（上限を超えたら落ちる）
+    /// 深さは `StoryViewTypeDepthTests` が Mac で塊ごとに測る
     func storyTypeBoundary() -> AnyView { AnyView(self) }
 
     /// **型の境目**（`storyTypeBoundary` と同じもの・ストーリー以外の画面で使う名前）。

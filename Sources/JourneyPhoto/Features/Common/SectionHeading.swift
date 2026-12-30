@@ -1,16 +1,9 @@
 import SwiftUI
 
-/// **節の見出し**（v2 の板 Search・Main・Notifications の空の状態）。
+/// **節の見出し**。眉（真鍮の字＋右へ消える線・`JPEyebrowLine`）と右の「すべて ›」の行 → 明朝 22 の題。
+/// **節の見出しはこれ1つ**（間は `JPSectionHeadingLayout.eyebrowGap`）。札の上の小さい灰の見出し（`JPSectionTitle`）は別の部品。
 ///
-/// 板の型は1つ: 眉（真鍮の字＋右へ消える線・`JPEyebrowLine`）と右の「すべて ›」の行 → 明朝 22 の題。
-/// 探す・ホームの段がそれぞれ見出しを書いていて（12pt の灰の字・`subheadline` の白・明朝 18）、同じ「段の見出し」が画面ごとに3通りあった。ここに寄せる。
-///
-/// **黒地の上だけ**（眉の真鍮は写真の上では読めない・CLAUDE.md）
-///
-/// **節の見出しはこれ1つ**。撮影スポットの `SpotDetailParts.sectionHeader`（眉と題の間 12）・
-/// 旅の一冊の日の見出し（間 4）・ここ（間 8）と、同じ形が3つあり間もずれていた。間は板 Components 05 の
-/// 節の見出し（`gap: 6px`）にそろえて `JPSectionHeadingLayout.eyebrowGap` に置く。
-/// 札の上の小さい灰の見出し（`JPSectionTitle`・12pt）は形が違う部品なので寄せない
+/// **黒地の上だけ**（眉の真鍮は写真の上では読めない）
 struct JPSectionHeading<Trailing: View>: View {
 
     /// 眉（「いまの季節は秋」など。英語の表示は英字の大文字）。nil なら題だけ（撮影スポットの「地図」のような段）

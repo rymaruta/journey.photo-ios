@@ -182,12 +182,7 @@ enum MiniPlayerPlacement {
 
 /// 指で引いている間の量と、離したときの行き先（画面を持たない・単体テスト用）。
 ///
-/// 1.4.8 までは SwiftUI の `DragGesture` で `@State` の量を毎フレーム書き、再生器の `body`・`GeometryReader`・
-/// 置き場所（`.position`）・読み上げの枠・指の受け口を毎フレーム組み直していた。1回目（1.4.8）は中身を別の型に分けたが、
-/// 指に付いて動く間の組み直しそのものは残り、実機で滑らかにならなかった。
-/// **引いている間は SwiftUI に何も知らせない。** 指の量は UIKit のパンで受け、描く層の位置（`transform`）だけを動かす
-/// （`MiniPlayerDragHost`）。SwiftUI へ知らせるのは、持ち上げた・下ろした（影の出入り。縮みは UIKit の層で付ける）と、
-/// 離したあとの置き場所だけ。この型は「どの指の知らせで何をするか」を決める。描く層を動かす命令（`Step.move`）は SwiftUI の値を書かない
+/// 「どの指の知らせで何をするか」を決める。描く層を動かす命令（`Step.move`）は SwiftUI の値を書かない（理由は `MiniPlayerDragHost`）
 struct MiniPlayerDrag: Equatable {
 
     /// 指の知らせ1回で行うこと

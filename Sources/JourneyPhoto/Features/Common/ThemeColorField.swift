@@ -47,13 +47,9 @@ struct ThemeColorField: View {
     private var isChosen: Bool { ThemeColor.isChosen(themeColor) }
 
     /// **虹の丸**（Web の `input type="color"` の丸と同じ見せ方）。押すと端末の色選びが開く。
-    /// 色が入っていればその色で塗り、選んだ印の外側の輪（真鍮・Web の `ring-2 ring-offset-2`）を付ける。
-    /// 間 2・輪 2 で、枠の余白 4 にちょうど収まる（輪の外径 44＝押せる枠）。
-    /// 入っていなければ虹（Web の `conic-gradient`）に白 30% の輪。
+    /// 色が入っていればその色で塗り、選んだ印の輪を付ける。入っていなければ虹。
     ///
-    /// **ふつうの Button（枠 44）で押し、端末の色選びを UIKit で直接 modal に出す**
-    /// （`ThemeColorPickerPresenter`）。以前は SwiftUI の `ColorPicker` を広げて透明に近くして
-    /// 下に敷いていたが、当たりが約 28 のままになる恐れがあった
+    /// **ふつうの Button（枠 44）で押し、端末の色選びを UIKit で直接 modal に出す**（`ThemeColorPickerPresenter`）
     private var customSwatch: some View {
         Button {
             // 二度押しで2つ出さない（出している間は何もしない。presenter の側でも見る）
@@ -133,15 +129,11 @@ enum ThemeColorLayout {
 
 /// 端末の色選び（`UIColorPickerViewController`）を **UIKit の `present` で直接 modal に出す**元。
 ///
-/// 🔴 **SwiftUI の `.sheet` の中に子として埋め込まない。** 埋め込むと、スポイトを押したとき（色選びが自分の画面を引っ込めて画面の色を拾う）に落ちた
-/// （owner の実機・TestFlight 1.1.5/1.1.6）。色選びは自分で modal に出された形で使う。
-/// - 出し方は `.popover`。iPhone（横幅の狭い画面）では UIKit が自動でシートに直し、iPad では
-///   この丸を指す吹き出しになる（吹き出しは元の場所が無いと落ちるので `sourceView` を必ず渡す）。
-///   `.pageSheet` を選ばないのは iPad で画面いっぱいの板になるため。**スポイトでどちらが安全かを
-///   Apple の文書で確かめることはこの環境ではできなかった**——実機で確かめる
+/// 🔴 **SwiftUI の `.sheet` の中に子として埋め込まない。** 埋め込むと、スポイトを押したときに落ちる。
+/// - 出し方は `.popover`（iPhone ではシートになり、iPad ではこの丸を指す吹き出し。`sourceView` を渡さないと落ちる）
 /// - 不透明だけ（`supportsAlpha = false`）。開いたときは今の色（無ければ `ThemeColor.pickerStart`）
-/// - 色は `didSelect`（指で動かしている間も）で書く。**同じ色なら書かない**（`ThemeColor.nextValue`）。
-///   閉じる知らせ（DidFinish）では書かない——`selectedColor` は初期色のままのことがある
+/// - 色は `didSelect` で書く。**同じ色なら書かない**（`ThemeColor.nextValue`）。閉じる知らせ（DidFinish）では書かない
+///   ——`selectedColor` は初期色のままのことがある
 /// - **二度出さない**: 出している間（`isShowing`）は出し直さない
 struct ThemeColorPickerPresenter: UIViewControllerRepresentable {
 

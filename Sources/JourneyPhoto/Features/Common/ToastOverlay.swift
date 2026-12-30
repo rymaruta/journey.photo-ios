@@ -34,14 +34,12 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// 会話を開くシート（受信箱、お知らせ、ストーリーの会話）の知らせ。アプリの根の知らせはシートの下に隠れるので、ここに重ねる。
-    /// **`NavigationStack` の外側に付ける**。中の根の画面に付けると、その上に積んだ画面（会話から開いた
-    /// 観光スポットなど）に隠れ、「行きたい」の失敗の訳も「元に戻す」も見えなかった
+    /// シートの中の知らせ（アプリの根の知らせはシートの下に隠れる）。
+    /// **`NavigationStack` の外側に付ける**。中の根の画面に付けると、その上に積んだ画面に隠れて、失敗の訳も「元に戻す」も見えない
     ///
-    /// `tabMoves: false` … ストーリーの上に出るシートなど、下の札を替えても行き先が見えない所（`Message.offersAction`）
+    /// `tabMoves: false` … ストーリーの上に出るシートなど、下の札を替えても行き先が見えない所（`Message.offersAction`）。
+    /// 知らせの「見る」と、中の画面の「写真を投稿する」は同じ環境の値（`tabMovesReachable`）を見る
     /// `bottom` … 下から空ける高さ（下の帯が高い画面だけ替える）。`top` なら上に出し、この高さは使わない
-    ///
-    /// 知らせの「見る」と、中の画面の「写真を投稿する」は同じ環境の値（`tabMovesReachable`）を見る（知らせにだけ伝えて中の画面に伝え忘れ、押しても投稿へ行けないボタンが6画面に残っていた）
     func sheetToasts(tabMoves: Bool = true, top: Bool = false,
                      bottom: CGFloat = ToastPlacement.aboveSheetBar) -> some View {
         overlay(alignment: top ? .top : .bottom) { ToastOverlay().padding(.bottom, top ? 0 : bottom) }

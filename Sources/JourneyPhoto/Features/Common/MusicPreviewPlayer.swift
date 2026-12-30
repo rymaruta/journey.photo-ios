@@ -5,15 +5,9 @@ import Combine
 import AVFoundation
 import UIKit
 
-/// 曲の試聴（30秒）。
+/// 曲の試聴（30秒）。**1つだけ鳴らす**（アプリ全体で1つのプレイヤーを使い回す）。
 ///
-/// **1つだけ鳴らす。** 画面を送るたびに増えると重なって鳴る。
-/// アプリ全体で1つのプレイヤーを使い回す。
-///
-/// **メインアクタに置く**（Swift 6）。触るのは画面からだけで、前から常にメインスレッドで動いていた。
-/// 前は `@ObservedObject private var player = MusicPreviewPlayer.shared` という View のプロパティの初期値から
-/// 触れなくなるので付けていなかったが、Swift 6 では画面（`View`）の初期値もメインアクタの上で作られるので触れる。
-/// OS の知らせ（`queue: .main`）の受け手は、メインスレッドで呼ばれるので `MainActor.assumeIsolated` で中に入る
+/// **メインアクタに置く**。OS の知らせ（`queue: .main`）の受け手は、メインスレッドで呼ばれるので `MainActor.assumeIsolated` で中に入る
 @MainActor
 final class MusicPreviewPlayer: ObservableObject {
 

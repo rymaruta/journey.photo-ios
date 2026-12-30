@@ -6,18 +6,13 @@ import UIKit.UIGestureRecognizerSubclass
 
 /// 全体の再生器（`MiniPlayerBar`）を指で動かす器。
 ///
-/// 1.4.8 までは SwiftUI の `DragGesture` が指の知らせのたびに `@State` の量を書き、再生器の `body`・`GeometryReader`・
-/// 置き場所（`.position`）・指の受け口・読み上げの枠を毎フレーム組み直していた。指に付いて動く間の仕事が、
-/// 指の知らせ1回ごとに SwiftUI の描き直しの1周になる形そのものが、引いている間のカクつきのもと。
-/// **引いている間は SwiftUI に何も知らせない。** 指は UIKit のパン（`UIPanGestureRecognizer` の子 `MiniPlayerPan`）で受け、
-/// 描く層（`carrier`）の `transform` だけを替える（中身の絵・字の影は描き直さない）。SwiftUI へ知らせるのは:
+/// 🔴 **引いている間は SwiftUI に何も知らせない**（指の知らせのたびに描き直しが1周するとカクつく）。
+/// 指は UIKit のパン（`MiniPlayerPan`）で受け、描く層（`carrier`）の `transform` だけを替える。SwiftUI へ知らせるのは:
 /// - 持ち上げた・下ろした（影の出入り）: 1回の引きで2回
-/// - 離したあとの置き場所（`MiniPlayerPlacementStore.spot`）: 1回。SwiftUI が器を新しい所へ動かしたら
-///   （`update`）、見えている所を変えずに、そこからばねで寄せる（`MiniPlayerDrag.handoff`）
+/// - 離したあとの置き場所（`MiniPlayerPlacementStore.spot`）: 1回。SwiftUI が器を新しい所へ動かしたら（`update`）、
+///   見えている所を変えずに、そこからばねで寄せる（`MiniPlayerDrag.handoff`）
 ///
-/// 見た目と決まりは前のまま: 置き場所の計算（`MiniPlayerPlacement`）、始まりの距離 12pt、縮み 0.96 と影（0.18 秒）、
-/// 離した速さを初速にした寄せ、下へ払うと画面の外へ送ってから止める（払った曲だけ）、掴んだ合図の軽い震え、
-/// 「動きを減らす」なら縮めず動かさない、読み上げの移動の操作（中身の `accessibilityAction`）
+/// 「動きを減らす」なら縮めず動かさない。読み上げの移動の操作は中身の `accessibilityAction`
 struct MiniPlayerDragHost: UIViewRepresentable {
 
     let face: MiniPlayerFloatingFace

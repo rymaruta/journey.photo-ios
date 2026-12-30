@@ -1,19 +1,13 @@
 import SwiftUI
 import UIKit
 
-/// **アプリ内の「送る」シート**（案の模型 1-C）。写真の詳細の「共有」の行き先。
+/// **アプリ内の「送る」シート**。写真の詳細の「共有」の行き先。
 ///
-/// 上から: 題「送る」 → **送る相手の段（顔の列・`people`）** → 線 → 行動の段（丸い印 52 と 12 の名前）。
-/// 行動は「ストーリーに載せる」「リンクをコピー」「ほかのアプリ」（iPhone の共有シート）の順。
-/// 「ストーリーに載せる」は自分の写真だけ（`SendSheetLayout.canShareToStory`）。
+/// 上から: 題 → **送る相手の段（顔の列・`people`）** → 線 → 行動の段（ストーリーに載せる・リンクをコピー・ほかのアプリ）。
+/// 「ストーリーに載せる」は**自分の写真だけ**（`SendSheetLayout.canShareToStory`）。
 ///
-/// 🔴 **送る相手の段（`people`）は札 #541 の ③「写真を DM で送る」の部品をそのまま渡す**（`DMPeopleFacesRow`・
-/// 枝 `claude/dm-redesign`。シートの側で写しを作らない）。顔が無いときは `EmptyView` の形で開き、段も線も出さない
-/// （高さは段があるかで決める・`SendSheetLayout.height(hasPeople:)`）。顔を押すとその人へ1通（`DMPhotoSend`）。
-///
-/// 色と字（板「黒塗りの真鍮」）: 地は surface-2（`WebTheme.sheet`・シートの地）、題は Headline 17 の 600、
-/// 丸は surface-3 に白 8% の縁・印は白、名前は 12 の chip-text（白 82%）。写真の無いシートなので真鍮は置かない
-/// （合図ではない）。押せるのは丸と名前を合わせた 80×80（44 以上）
+/// 送る相手の段には `DMPeopleFacesRow` をそのまま渡す（シートの側で写しを作らない）。顔が無いときは `EmptyView` の形で開き、
+/// 段も線も出さない（`SendSheetLayout.height(hasPeople:)`）。顔を押すとその人へ1通（`DMPhotoSend`）
 struct SendSheet<People: View>: View {
 
     /// 行動の1つ（段の型に縛られないよう外に置く）

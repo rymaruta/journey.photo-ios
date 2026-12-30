@@ -1,14 +1,10 @@
 import SwiftUI
 
-/// **顔からストーリーを開く**。
-///
-/// 以前は輪がホームの列（`StoriesRow`）にしか無く、人のページ・自分のページ・写真の作者の顔から
-/// その人のストーリーへ行けなかった。ストーリーがある人の顔にだけ輪（まだ見ていない＝真鍮・
-/// 見た＝白 22%・`StoryRing`）を描き、押すとその人の束から開く（`StoryReelView`）。
+/// **顔からストーリーを開く**。ストーリーがある人の顔にだけ輪（`StoryRing`）を描き、押すとその人の束から開く（`StoryReelView`）。
 ///
 /// - 輪は**顔の大きさのまま**描き、写真を内側へ縮める（顔の周りの並びを動かさない）
-/// - ストーリーが無い人は今までどおり（`plain` をそのまま出す）
-/// - 一覧は `GET /stories` を読むだけ（`StoryRingDirectory`・新しい口は作らない）
+/// - ストーリーが無い人は `plain` をそのまま出す
+/// - 一覧は `GET /stories` を読むだけ（`StoryRingDirectory`）
 struct StoryAvatar<Face: View, Plain: View>: View {
 
     let userId: String?

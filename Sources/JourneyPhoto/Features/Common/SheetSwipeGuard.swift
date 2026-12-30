@@ -4,20 +4,17 @@ import UIKit
 import ObjectiveC
 #endif
 
-/// シートを**下へ払って閉じようとしたとき**の扱い（点検「直すべき 1」）。
+/// シートを**下へ払って閉じようとしたとき**の扱い。
 ///
-/// 🔴 **払って閉じるのを止めるのは、必ずこの部品（`sheetSwipeGuard`）を通す。** 前は 14 か所が
-/// `interactiveDismissDisabled` を直に書き、書きかけの投稿・写真の編集を下へ払っても**跳ね返るだけで
-/// 何も言わなかった**（左上の「閉じる」まで手を伸ばすしかなかった）。払われたことは SwiftUI だけでは
-/// 知れないので、UIKit のシートの知らせ（`presentationControllerDidAttemptToDismiss`）を
-/// `SheetSwipeRelay` で受け、**左上の「閉じる」を押したときと同じ確かめ**をそのまま出す。
-/// 確かめの中身は今のもの（`unsavedCloseGuard`・投稿の閉じる確認など）——2つ目の確かめは作らない。
+/// 🔴 **払って閉じるのを止めるのは、必ずこの部品（`sheetSwipeGuard`）を通す。** `interactiveDismissDisabled` を直に書くと、
+/// 跳ね返るだけで何も言わない。UIKit の知らせ（`presentationControllerDidAttemptToDismiss`）を `SheetSwipeRelay` で受け、
+/// **左上の「閉じる」を押したときと同じ確かめ**をそのまま出す（2つ目の確かめは作らない）。
 ///
-/// - `.close`: 書きかけが無い。今までどおり払えば閉じる
+/// - `.close`: 書きかけが無い。払えば閉じる
 /// - `.ask`: 書きかけがある。払うと止まり、`onAttempt`（＝左上の「閉じる」と同じ手）を呼ぶ
-/// - `.hold`: 送っている最中。払っても閉じない（左上の「閉じる」も押せない間なので、出す確かめが無い）
+/// - `.hold`: 送っている最中。払っても閉じない
 ///
-/// **`@MainActor` の型に置かない**（テストから呼べなくなる・`UnsavedLeave` と同じ）。
+/// **`@MainActor` の型に置かない**（テストから呼べなくなる・`UnsavedLeave` と同じ）
 enum SheetSwipe: Equatable {
     case close
     case ask
