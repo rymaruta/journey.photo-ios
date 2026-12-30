@@ -53,10 +53,8 @@ struct OfflineTripCard: View {
     }
 
     var body: some View {
-        // 日程の画面は、この場所に出す姿のときだけ札を並びに置く（`TripPlanDetailView.offlineSlot`）。
-        // 高さ 0 の札を並びに置くと、その分だけ縦の間隔 14 が余分に空いていた。
-        // 🔴 Pro かどうかを読む `.task` は日程の画面が持つ（札を置かない間も走る。2026-10-16 の
-        // 「中身が空で .task が走らず札が出ない」を繰り返さない）
+        // 日程の画面は、この場所に出す姿のときだけ札を並びに置く（`TripPlanDetailView.offlineSlot`。高さ 0 でも間隔が空く）。
+        // 🔴 Pro かどうかを読む `.task` は日程の画面が持つ（札を置かない間も走らせる）
         Group {
             if case .free = phase { freeCard } else { card }
         }

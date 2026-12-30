@@ -43,10 +43,6 @@ struct SongRow: View {
         }
         .padding(10)
         .background(WebTheme.surface, in: RoundedRectangle(cornerRadius: 10))
-        // **画面を離れても止めない。**
-        // 以前はここで止めていたので、曲を鳴らしたまま別の画面へ行けなかった
-        // ——Web は移動しても鳴り続け、下のバー（`MiniPlayer`）から止められる。
-        // 鳴ったまま戻れなくなる心配は `MiniPlayerBar` が引き受ける
-        // （鳴っている間はどの画面にも出て、そこから止められる）
+        // **画面を離れても止めない。** 鳴っている間はどの画面にも `MiniPlayerBar` が出て、そこから止められる
     }
 }

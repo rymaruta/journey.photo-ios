@@ -184,10 +184,8 @@ struct StoryViewerView: View {
     let highlight: HighlightContext?
     /// 外の画面が止めている（ハイライトの編集シートなど）。**時計は直に読まない**（`isHeld`）
     let holds: Bool
-    /// `holds` の写し。**`isForeground` と同じ理由で `@State` に写してから読む**——
-    /// `holds` はただの `let` なので、時計（`runClock`）が持つ画面の写しの中では
-    /// 始めた瞬間の `false` のまま固まる。編集シートを開いても時計が進み、最後の1本
-    /// なら画面ごと戻されていた（`HighlightPlayerView` の「止める」が効いていなかった）
+    /// `holds` の写し。**`isForeground` と同じ理由で `@State` に写してから読む**——`holds` はただの `let` なので、
+    /// 時計（`runClock`）が持つ画面の写しの中では始めた瞬間の値のまま固まる
     @State private var isHeld: Bool
 
     /// 束の最後まで見た。**あれば閉じずにこれを呼ぶ**（人から人への並び・`StoryReelView`
@@ -1513,10 +1511,8 @@ struct StoryViewerView: View {
     private func leftTap() {
         // **メニューで止めているなら、押すと続きから**（板「25b」）
         if paused { paused = false; return }
-        // 🔴 **送っている間（返信・♡・残す・削除）は前後へ送らない。** 止めていたのは
-        // 時計だけで、タップや払いでは移れたため、結果の「残しました」「送れません
-        // でした」が別の1本の画面に出ていた。**払って閉じるのは止めない**（圏外で
-        // 返事を待つ間に閉じられなくなる）
+        // 🔴 **送っている間（返信・♡・残す・削除）は前後へ送らない**（結果の知らせが別の1本の画面に出る）。
+        // **払って閉じるのは止めない**（圏外で返事を待つ間に閉じられなくなる）
         guard !isSending else { return }
         // **いつも1つ前へ**（経過を見ない。`StoryPlayback.leftTap`）
         switch StoryPlayback.leftTap(index: index, hasPreviousGroup: onGroupBack != nil) {
@@ -1637,11 +1633,9 @@ struct StoryViewerView: View {
             let before = Date()
             try? await Task.sleep(for: .milliseconds(Int(Self.clockStep * 1000)))
             if Task.isCancelled { return }
-            // 🔴 **間があきすぎた分は数えない**（`StoryPlayback.stalledSeconds`）。前面に戻る
-            // 合図（`isForeground`）より先にここが走ると、背面にいた時間を丸ごと足して
-            // 次の1本へ飛んでいた（旧 `tickDelta` と同じ守り）
-            // **間のうち、時計が動いていた部分だけを見る**（見回りが眠った後で動き出した
-            // 分まで捨てない）
+            // 🔴 **間があきすぎた分は数えない**（`StoryPlayback.stalledSeconds`）。前面に戻る合図より先にここが走ると、
+            // 背面にいた時間を丸ごと足して次の1本へ飛ぶ
+            // **間のうち、時計が動いていた部分だけを見る**（見回りが眠った後で動き出した分まで捨てない）
             let now = Date()
             if let since = clock.runningSince {
                 let stalled = StoryPlayback.stalledSeconds(gap: now.timeIntervalSince(max(before, since)))
@@ -2069,12 +2063,9 @@ struct StoryViewerView: View {
         .buttonStyle(.plain)
     }
 
-    /// ブロックの手順は `UserProfileViewModel.block` と同じ
-    /// （サーバー → 端末の控え → 公開一覧 → toast）。兄弟は全部同じ投稿者
-    /// なので、成功したら画面ごと閉じる
-    ///
-    /// **返事を待つ間は送っている扱い**（`keep`・`deleteStory` と同じ）。確認を閉じた時点で
-    /// 時計と払いが動き出し、次の1本・次の人へ移った後に `leaveGroup` がもう1人飛ばしていた
+    /// ブロックの手順は `UserProfileViewModel.block` と同じ（サーバー → 端末の控え → 公開一覧 → toast）。
+    /// 兄弟は全部同じ投稿者なので、成功したら画面ごと閉じる
+    /// **返事を待つ間は送っている扱い**（待つ間に次の人へ移ると、`leaveGroup` がもう1人飛ばす）
     private func block(_ story: Story) async {
         guard !isSending, let userId = story.userId else { return }
         isSending = true
@@ -2134,11 +2125,8 @@ struct StoryViewerView: View {
     @ViewBuilder
     private func footer(for story: Story) -> some View {
         if isMine(story) {
-            // **1行にまとめる**（owner が候補Bを選んだ）。左に反応（顔と数・押すと
-            // 反応の画面）、右に返信と「…」の丸。削除は「…」の中へ（「投稿として残す」は写真の下のボタン）。
-            // **高さは他の人のストーリーの返信欄と同じ**（上下 7 ＋ 46）——自分の投稿と
-            // 人の投稿を行き来しても写真の枠が変わらない。以前は反応の札と丸の列の2段で
-            // 足元が 134pt あり、写真が小さくなっていた
+            // 左に反応（顔と数・押すと反応の画面）、右に返信と「…」の丸。削除は「…」の中。
+            // **高さは他の人のストーリーの返信欄と同じ**——行き来しても写真の枠が変わらない
             HStack(spacing: 10) {
                 // 期限が切れた投稿は見た人・返信の記録が無い（サーバーが期限で消す）
                 if !isExpired(story) {
@@ -2644,12 +2632,8 @@ struct StoryViewerView: View {
                           onReload: { await reloadReplies() }, storyId: current?.id)
     }
 
-    /// 返信を読み直す（返信のシートの引き下げ）。**読み直しの間に別の1本へ移ったら書かない**。
-    /// 読めなければ今の表示のまま
-    ///
-    /// **重ねて走らせない**（続けて押すと古い回が新しい回を上書きした）。**失敗を黙らせない**——
-    /// 以前は `catch {}` で、引き下げても「もう一度」を押しても何も起きないように見えた。
-    /// 何を出すかは反応の画面と同じ決まり（`StoryInsightsView.failureOutcome`）
+    /// 返信を読み直す（返信のシートの引き下げ）。**読み直しの間に別の1本へ移ったら書かない**。読めなければ今の表示のまま。
+    /// **重ねて走らせない**。**失敗を黙らせない**——何を出すかは `StoryInsightsView.failureOutcome`
     private func reloadReplies() async {
         guard let story = current, !repliesReloading else { return }
         repliesReloading = true
@@ -2936,12 +2920,8 @@ struct StoryViewerView: View {
             onDeleted?(story.id)
             // 消した1本の「消える前の知らせ」は、その場で取り消す
             Task { await StoryKeepReminderScheduler.shared.forget(storyId: story.id) }
-            // 🔴 **残りがあれば閉じない。** 以前は1本消すと画面ごと閉じ、3本のうち
-            // 1本を消しただけで残りの2本が見られなくなった。通報で落としたときと
-            // 同じく並びから外し、次の1本へ詰める（一覧は閉じたときに読み直す）
-            //
-            // **いま見ている1本を id で覚えてから外す**（位置で詰めると、消している間に
-            // 前後へ送っていた回に1本飛ばしたり、同じ1本の見た人・返信を空にしたりする）
+            // 🔴 **残りがあれば閉じない。** 並びから外し、次の1本へ詰める（一覧は閉じたときに読み直す）
+            // **いま見ている1本を id で覚えてから外す**（位置で詰めると、消している間に前後へ送っていた回に1本飛ばす）
             let viewingId = current?.id
             dropped.insert(story.id)
             onDropped?(story.id)
@@ -2978,11 +2958,8 @@ extension View {
 
     /// **型の境目**（`storyTypeBoundary` と同じもの・ストーリー以外の画面で使う名前）。
     ///
-    /// TestFlight 1.1.99 が実機（iOS 27.2.1）の起動で落ちた。落ちた記録は「Thread stack size exceeded」で、
-    /// `RootView.tabsBase.getter` の `__swift_instantiateConcreteTypeFromMangledNameV2` から上がすべて型の名前の解読の
-    /// 再帰だった（札 #596 と同じ形）。起動の画面（`RootView`）は修飾子の段（`tabsBase` → … → `tabsWithFoundingGift`）が
-    /// 12 段つながり、`some View` の段に分けても型の名前は全部入れ子になる。段の頭で切る。
-    /// 測るのは `RootViewTypeStackTests`（名前から組み立て直すスタックの量）
+    /// 🔴 修飾子の段がつながる画面では、段の頭で切る。`some View` の段に分けても型の名前は全部入れ子になり、
+    /// 起動やタブの切り替えでスタックを使い切って落ちる。測るのは `RootViewTypeStackTests`・`ScreenTypeStackTests`
     func viewTypeBoundary() -> AnyView { AnyView(self) }
 }
 

@@ -1,9 +1,7 @@
 import SwiftUI
 
 /// 地図の「リストで見る」のシート。「観光スポット」（近い順）と「県ごと」を切り替える。
-///
-/// 前は地図の上の「地図 / スポット / リスト」の札の中身だった。シートにまとめたあと、`PhotoMapView`（2,400 行）から
-/// 分けた（見た目と動きは同じ）。県の開け閉め・詳細を読む深さは地図の側が持つ——シートを閉じて開き直しても残す
+/// 県の開け閉め・詳細を読む深さは地図の側が持つ——シートを閉じて開き直しても残す
 struct MapListSheet: View {
 
     @ObservedObject var model: PhotoMapViewModel
@@ -162,9 +160,7 @@ struct MapListSheet: View {
                 // 起点が何かを言う（現在地か地図の中心か）。v2: 真鍮の眉ラベルと消えていく線（黒地の上）
                 JPEyebrowLine(spotsHeading(hasHere: here != nil, hasCenter: center != nil))
                 // 写真が読めなかった回は、各行の「写真 0枚」が本当の0ではないと言う
-                // （「県ごと」は `listNotes` で言っていた）
-                // （前に読めた写真が手元に残っている回は数が本物なので言わない——
-                // 他の知らせと同じく `model.photos.isEmpty` まで見る）
+                // （前に読めた写真が手元に残っている回は数が本物なので言わない）
                 if model.loadFailed, model.photos.isEmpty {
                     loadFailedListNote
                 }
@@ -181,10 +177,7 @@ struct MapListSheet: View {
                                ? L("公開中の観光スポットはまだありません", "No photo spots yet")
                                : L("見つかりませんでした", "No results"))
                 } else {
-                    // **Lazy にする。** 一覧は全件（公開済み364件・写真つき315件）で、
-                    // 素の VStack だと開いた瞬間に全行の写真（960px・計約31MB）を一斉に
-                    // 取りに行き、回線の細い端末では上の行まで時間切れで「読めない」の
-                    // 記号になっていた（owner の実機の絵）
+                    // **Lazy にする。** 素の VStack だと開いた瞬間に全行の写真を一斉に取りに行き、上の行まで時間切れになる
                     LazyVStack(spacing: 0) {
                         ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                             Button { openPage(row.spot) } label: {

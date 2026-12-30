@@ -76,10 +76,7 @@ struct TrunkPocketBar: View {
     }
 }
 
-/// トランクの頁のボタン。**v2 の板の2つの高さだけ**（案の 00 共通の直し）:
-/// 主ボタンは 50 の丸（写真の無い画面は真鍮の塗り＋墨、写真のある画面は白 94%＋墨・`JPPillStyle.main(onPhoto:)`）、
-/// 副ボタンは 44 の丸で白 14% の線。前は自前の形（高さ 52・角 14・副は #1A1A1A の塗り・48）だった。
-/// 面は `jpCapsuleFace`（丸いボタンの値はそこ1つを通る）
+/// トランクの頁のボタン。高さは主 50・副 44 の2つだけ（主は `JPPillStyle.main(onPhoto:)`、副は線）。面は `jpCapsuleFace`
 struct TrunkButtonFace: View {
     let title: String
     var kind: Kind = .main

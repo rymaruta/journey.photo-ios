@@ -73,10 +73,7 @@ final class SpineSlideProbe: ObservableObject {
 }
 
 /// 本棚の事実取りの見えない要素（`-JPPreviewPullProbe YES` のときだけ・**1つの要素**）。
-///
-/// 前は棚の `.background` に2つ置いていた。棚の中なので、一冊の頁へ移ると棚と一緒に画面の木から
-/// 消え、開いたあとに値を読む試験が止まった。写真の詳細の `detail.pull.probe` と同じく**画面の根**（`RootView` の `.overlay`）に
-/// 置き、押す道の値（`SpineSlideProbe`）と組んだ背の数（`ShelfBuildProbe`）を1行に並べる。重ねない、大きさ 0 にしない、lazy な入れ物の外
+/// **画面の根**（`RootView` の `.overlay`）に置く（棚の中に置くと、一冊の頁へ移ると消える）。重ねない、大きさ 0 にしない
 struct ShelfProbeView: View {
     @ObservedObject var slide = SpineSlideProbe.shared
     @ObservedObject var build = ShelfBuildProbe.shared

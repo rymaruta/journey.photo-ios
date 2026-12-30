@@ -605,9 +605,8 @@ final class ShelfBuildProbe: ObservableObject {
     func disappeared() { alive = max(0, alive - 1) }
 }
 
-/// 押さえて浮かせた背: 8pt 浮き、白の細い縁で「いま離せばこれが開く」を形でも見せ、接地の影が薄くなる。
-/// 縁は前は墨（明るい壁の上）。暗い木の上では墨が見えないので白にした（板の「白＝選択」）。
-/// **動かすのは位置だけ。縁と接地の影は透明度だけ**（描き置きの背の明るさは動かさない）。
+/// 押さえて浮かせた背: 8pt 浮き、白の細い縁が出て、接地の影が薄くなる。
+/// **動かすのは位置だけ。縁と接地の影は透明度だけ**（描き置きの背は描き直さない）。
 /// 動きを減らす設定では浮かせず、縁だけ出す（`TripBookshelf.lift`・`footShown`）
 struct SpineLiftLook: ViewModifier {
     let width: Double

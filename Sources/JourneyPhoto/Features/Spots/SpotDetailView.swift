@@ -80,10 +80,8 @@ struct SpotDetailView: View {
             let spot = key.spot
             let linked = key.dropped.visible(spot.photos)
             let visible = key.dropped.visible(key.photos)
-            // 🔴 **分類、より広い撮影地、座標も、見えている写真から作り直す。**
-            // `spot` は開いた時点の一覧から作ったもので、ブロック、通報した人の
-            // 写真の分類チップ、撮影地、**撮影座標（地図のピンと「マップで開く」）**が
-            // 残っていた。その人の写真しか無い地点では、写真の節は空なのにピンだけ出た
+            // 🔴 **分類、より広い撮影地、座標も、見えている写真から作り直す。** `spot` は開いた時点の一覧から作ったものなので、
+            // そのままだとブロック、通報した人の写真の撮影座標（地図のピン）などが残る
             let place = DerivedSpot.Place(
                 label: spot.label,
                 slug: spot.slug,
@@ -251,11 +249,8 @@ struct SpotDetailView: View {
         place.broader.isEmpty ? nil : place.broader.map { LocationMatch.display($0) }.joined(separator: L("、", ", "))
     }
 
-    /// 概要。
-    ///
-    /// ⚠️ **いまは出せない。** Web は人が書いたぶんだけを
-    /// `content/spot-master.json` に持つ形で、アプリへ配る経路がまだ無い。**文章は生成しない**（owner の指示）ので、
-    /// 空の枠も置かない——書かれたものが配られるようになったら出す。
+    /// 概要。⚠️ **いまは出せない。** Web は人が書いたぶんだけを `content/spot-master.json` に持ち、アプリへ配る経路がまだ無い。
+    /// **文章は生成しない**（owner の指示）ので、空の枠も置かない
     @ViewBuilder
     private var summary: some View {
         EmptyView()
@@ -344,10 +339,8 @@ struct SpotDetailView: View {
         nearbyCoords.map { "near|\(spot.slug)|\($0.lat),\($0.lng)" }
     }
 
-    /// 「この近くの撮影スポット · [名前] ›」（行き止まりの直し）。撮影地の集まりの頁から、
-    /// 台帳の撮影スポットの頁（撮り方・季節・経路）へ。選び方は写真の詳細と同じ（`PhotoTrip.nearbySpot`・2km）。
-    /// 黒地の上なので、合図の字は真鍮・名前は白・矢印は白 50%（写真の詳細の「この写真を見て撮影」の行と同じ形）。当たり 44pt
-    ///
+    /// 「この近くの撮影スポット · [名前] ›」。撮影地の集まりの頁から、台帳の撮影スポットの頁へ。
+    /// 選び方は写真の詳細と同じ（`PhotoTrip.nearbySpot`・2km）。
     /// 調べている間は同じ高さの骨組みで場所を取る。近くに無い、読めなかったと分かったときだけ詰める
     @ViewBuilder
     private var nearbySpotRow: some View {

@@ -37,10 +37,8 @@ struct AppHeaderItems: ToolbarContent {
             HStack(spacing: Self.buttonGap) {
                 // 「✦ AI に頼む」をどのタブの帯にも（ホーム、探す、マップ）。押すと AI の画面
                 AskEntryButton()
-                // **見出しの「探す」は外した**（4 → 3つ）。
-                // 下のタブの「探す」と同じ所へ行くだけで、入口が2つあった。どのタブでも同じ3つ（メッセージ・お知らせ・メニュー）
-                // メッセージ（2026-11-10 札 #505・owner 承認「ベル（お知らせ）の左に吹き出し」）。絵は `bubble.left`
-                // （紙飛行機ではない・owner 指示）。点は受信箱の未読だけ（リクエストでは出さない・画面案 A）
+                // 見出しに「探す」は置かない（下のタブと入口が2つになる）
+                // メッセージ。絵は `bubble.left`（紙飛行機ではない・owner 指示）。点は受信箱の未読だけ（リクエストでは出さない）
                 Button {
                     AppHeaderInbox.openMessages()
                 } label: {
@@ -209,9 +207,7 @@ extension AppHeaderItems {
 }
 
 /// 吹き出し（メッセージ）とベル（お知らせ）の、絵・読み上げ・押したときの行き先（見出しの右の2つ）。
-///
-/// 2026-11-16（A3）でマイページの表紙の右上にも同じ2つを置いたが、2026-11-18 owner 判断「マイページにそれは入れなくていい」で
-/// 外した（マイページの右上は歯車だけ・板 MyPage どおり）。値の口はここに1つのまま残す
+/// マイページの右上には置かない（歯車だけ・owner の決定）
 enum AppHeaderInbox {
     /// 吹き出し（紙飛行機ではない・owner 指示）
     static let messagesSymbol = "bubble.left"

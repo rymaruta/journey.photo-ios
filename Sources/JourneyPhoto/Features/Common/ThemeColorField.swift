@@ -117,11 +117,7 @@ enum ThemeColorLayout {
     /// 選んだ印の輪と丸の間・輪の太さ（Web の `ring-offset-2`・`ring-2`）。足して `inset` に収める
     static let ringGap: CGFloat = 2
     static let ringWidth: CGFloat = 2
-    // **選んでいる印の色。** 虹の丸の輪は
-    // `WebTheme.accent`（#C9A66B）、「なし」の札は `WebTheme.accentFill`（#B8955A）＋
-    // `WebTheme.accentText`（墨・7.11:1）。板は「白＝選択」だが、owner の好み
-    // 「選んでいるものは真鍮」（CLAUDE.md）を取った。欄は黒い地の上（プロフィールの編集）なので
-    // 真鍮を置いてよい。同じ欄で選択の色が割れないよう、輪と「なし」をそろえる。
+    // **選んでいる印の色**は真鍮（虹の丸の輪は `WebTheme.accent`、「なし」の札は `WebTheme.accentFill` ＋ `WebTheme.accentText`）。
     // 画面がこの定数を使っていることは `ThemeColorFieldSourceTests` が見張る
     /// 虹の丸の虹（Web の `conic-gradient` と同じ並び）
     static let rainbow = ["#f87171", "#fbbf24", "#34d399", "#38bdf8", "#a78bfa", "#f472b6", "#f87171"]

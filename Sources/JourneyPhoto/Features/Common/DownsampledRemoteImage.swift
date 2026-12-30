@@ -153,9 +153,7 @@ struct DownsampledRemoteImage: View {
         }
     }
 
-    /// 読みに行かずに、すぐ出せないと決めるか。URL が無いときと、
-    /// App Store の見本（`StoreDemo`）の間に見本の置き場でない URL のとき。前の `RemoteImage` は見本で読めない顔に
-    /// すぐ人の影を出していたが、ここでは取りに行って断られ、自動の読み直しを待つ間（約 1.2 秒）読み込み中のままだった
+    /// 読みに行かずに、すぐ出せないと決めるか。URL が無いときと、App Store の見本（`StoreDemo`）の間に見本の置き場でない URL のとき。
     /// `demo` は試験から見本かどうかを渡す口（nil ならいまの起動が見本か）
     static func failsAtOnce(_ url: URL?, demo: Bool? = nil) -> Bool {
         guard let url else { return true }

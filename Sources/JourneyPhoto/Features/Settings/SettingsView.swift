@@ -580,10 +580,7 @@ enum SettingsLayout {
     static let headerSpacing: CGFloat = JPSpace.xs
 }
 
-/// 設定の節（v2 の板 Settings の `.grp`）: **真鍮の眉ラベル**（黒地の上の合図）＋ 札（`JPCard`）。
-///
-/// v1 は白 60% の小さい見出し（`JPSectionTitle`）だった。見出しが無い節（ログアウト）は札だけ。
-/// Pro の節（`ProSettingsSection`）も同じ形で組む
+/// 設定の節: 真鍮の眉ラベル ＋ 札（`JPCard`）。見出しが無い節（ログアウト）は札だけ。Pro の節も同じ形で組む
 struct SettingsGroup<Content: View>: View {
 
     let title: String?

@@ -2,13 +2,8 @@ import SwiftUI
 import AVFoundation
 import UIKit
 
-/// ストーリーの中身。**写真とは限らない。**
-///
-/// Web 版は写真と動画の両方を受ける（`api-user/src/stories.ts` の
-/// `mediaType === "video"`・`StoriesBar` の `accept="image/*,video/mp4,…"`）。
-/// アプリは `isVideo` を復号していながらどこでも見ておらず、
-/// **誰かが Web から動画を上げると、アプリでは真っ黒のまま**だった
-/// （`RemoteImage` が mp4 を画像として読もうとして失敗する）。
+/// ストーリーの中身。**写真とは限らない**（Web は動画も上げられる・`api-user/src/stories.ts` の `mediaType === "video"`）。
+/// 動画を `RemoteImage` に渡すと真っ黒になる
 struct StoryMedia: View {
 
     let story: Story
@@ -194,10 +189,8 @@ private struct StoryVideo: View {
             .onChange(of: isMuted) { _, muted in
                 player?.isMuted = muted
             }
-            // **左を押して頭から見直すときは、動画も 0 へ戻す。** 時計だけ戻して
-            // 動画は続きから鳴っていた
-            // **読めなかった動画は終わりを知らせ直す。** 見直しで閲覧画面は控えていた終わりを
-            // 捨てる。読めない動画は二度と終わりを知らせないので、そのままだと進まなかった
+            // **左を押して頭から見直すときは、動画も 0 へ戻す。**
+            // **読めなかった動画は終わりを知らせ直す**（見直しで閲覧画面は控えていた終わりを捨てるので、そのままだと進まない）
             .onChange(of: restartToken) { _, _ in
                 switch StoryPlayback.restartAction(mediaFailed: player?.currentItem?.status == .failed) {
                 case .reportEnd:
@@ -318,10 +311,8 @@ struct StoryThumb: View {
                 .background(WebTheme.surface, in: Circle())
                 .accessibilityLabel(L("動画のストーリー", "Video story"))
         } else {
-            // 🔴 **輪の大きさまで縮めて読む**（札 #429 アプリ 2）。写真は原寸（長い辺 1920px・
-            // 展開すると1枚 約 11MB）で、輪が並ぶと枚数ぶん原寸の画素を持っていた。縦横比を持たないので、
-            // 3:1 までの横長・縦長でも輪の写真（54pt）を覆える大きさで読む（`StoryThumbnailSize`）。
-            // 読み込み中の輪・失敗の記号・自動の1回の読み直し・0.15 秒の淡い出は `RemoteImage` と同じ
+            // 🔴 **輪の大きさまで縮めて読む**（原寸のまま展開すると1枚 約 11MB）。縦横比を持たないので、
+            // 3:1 までの横長・縦長でも輪の写真を覆える大きさで読む（`StoryThumbnailSize`）
             DownsampledRemoteImage(url: story.imageURL, contentMode: .fill,
                                    assumedRatioLimit: StoryThumbnailSize.assumedRatioLimit,
                                    appearAnimation: .easeOut(duration: 0.15))

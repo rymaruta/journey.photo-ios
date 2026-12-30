@@ -28,9 +28,7 @@ struct AskScreen: View {
     @State private var officialSpots: [OfficialSpot] = [] { didSet { officialSpotsRevision &+= 1 } }
     /// 台帳を入れ替えた回数（行き先の札の鍵・件数が同じまま中身が替わっても作り直す）
     @State private var officialSpotsRevision = 0
-    /// 旅行プランの行き先の札（`AskPlanFlow.placeChoices`）。
-    /// **`body` で作らない。** 6,043 件の台帳を 20 の行き先で読むので 1 回 0.9〜1.3 秒かかり、描き直すたびに（索引が届いた、
-    /// 引き始めた、閉じた）メインの流れが止まっていた（`choicesStart@1014, choicesEnd@2315, hitch2404@2342`）。
+    /// 旅行プランの行き先の札（`AskPlanFlow.placeChoices`）。**`body` で作らない**（台帳の全件を読むので1回1秒ほどかかる）。
     /// 手がかりの県か台帳が変わったときだけ、メインの外で作る
     @State private var placeChoices: [TripAIPlaceChoice] = []
     /// 今の `placeChoices` を作った鍵。今の鍵と違う間は「作っている」（行き先の列に読み込み中の印を出す）
@@ -38,10 +36,8 @@ struct AskScreen: View {
     private var placeChoicesTaskKey: AskPlanFlow.ChoicesKey {
         AskPlanFlow.ChoicesKey(prefectures: AskPlanFlow.firstPrefectures(engine: engine), spotsRevision: officialSpotsRevision)
     }
-    /// 下の欄の字。**打っている間にこの画面の `body` を描き直さない**。
-    /// 前は `@State var draft: String` で、1字打つたび（変換の途中の字も）に画面全体（会話、地図、写真、例の札、前の会話の一覧）を
-    /// 描き直していた。字は箱（`TextDraft`）に入れ、見張るのは下の欄（`AskComposerField` の `@ObservedObject`）だけにする。
-    /// この画面は箱を `@State` で持つだけで見張らない（`@StateObject` にしない）。字を読むのは押したとき（送る、閉じる）だけ
+    /// 下の欄の字。**打っている間にこの画面の `body` を描き直さない**。字は箱（`TextDraft`）に入れ、見張るのは下の欄
+    /// （`AskComposerField`）だけ。この画面は `@State` で持つだけ（`@StateObject` にしない）。読むのは押したときだけ
     @State private var draft = TextDraft()
     @FocusState private var focused: Bool
     @State private var task: Task<Void, Never>?
@@ -738,11 +734,11 @@ struct AskPlanJobWatch: View {
     }
 }
 
-/// 会話の残し方の決まり（札 #678・2026-11-21 owner「AI との会話で別スレッドにするには月額500円の有料プラン（Pro）なら使えるようにしたい」）
+/// 会話の残し方の決まり
 ///
-/// - 無料: 会話は1本。閉じて開き直すと続きが出る。「新しく頼む」は確かめてから今の会話を消す。前の会話の一覧は出さない
-/// - Pro: 「新しく頼む」で今の会話は残り、別の会話を始める。前の会話（`AskHistoryStore.limit` 件まで）から続きを選べる
-/// - Pro が切れたら、一覧は出さず今の会話だけを見せる（控えは消さない。また Pro になれば戻る）
+/// - 無料: 会話は1本。閉じて開き直すと続きが出る。「新しく頼む」は確かめてから今の会話を消す
+/// - Pro: 「新しく頼む」で今の会話は残る。前の会話（`AskHistoryStore.limit` 件まで）から続きを選べる
+/// - Pro が切れたら、一覧は出さず今の会話だけを見せる（控えは消さない）
 enum AskConversationRule {
 
     /// Pro か、無料か、まだ分からないか

@@ -160,11 +160,7 @@ extension SearchView {
         }
     }
 
-    /// 撮影地の札（板 11: 写真 156×116・角丸14）。
-    ///
-    /// - 名前は明朝 18 で、写真の**下**
-    /// - 2026-10-30 判断（Search の板の①）: **「◯枚の写真」の行を外し、名前だけにした。**
-    ///   枚数は選ぶ手がかりにならない（並びはもう多い順）
+    /// 撮影地の札。名前は写真の**下**。枚数は出さない（選ぶ手がかりにならない。並びはもう多い順）
     func spotCard(_ spot: DiscoverySections.Spot) -> some View {
         VStack(alignment: .leading, spacing: JPSpace.xs) {
             TilePhotoFrame(aspect: 156.0 / 116.0) {

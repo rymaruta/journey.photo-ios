@@ -13,10 +13,7 @@ final class MusicPreviewPlayer: ObservableObject {
 
     static let shared = MusicPreviewPlayer()
 
-    // **変わったときだけ書く（`update`）。**
-    // `@Published` は同じ値を入れ直しても知らせを出し、見ている画面（下の再生器・マイページの BGM・
-    // 写真の曲の行・曲選び）が全部描き直される。鳴っている最中の `resume()`・何も鳴っていない
-    // ときの `stop()`・同じ曲の鳴らし直しで、変わっていない値を毎回入れ直していた。
+    // **変わったときだけ書く（`update`）。** `@Published` は同じ値を入れ直しても知らせを出し、見ている画面が全部描き直される。
     // 書いた回数は `publishCount`（テスト用）で数える
     @Published private(set) var playingURL: URL? { didSet { publishCount += 1 } }
     /// いま鳴っている曲。**画面をまたいで操作するために要る**
@@ -54,10 +51,7 @@ final class MusicPreviewPlayer: ObservableObject {
     }
 
     /// 鳴らしている項目の読み込みの状態。**項目の `status` と `timeControlStatus` を見張って入れる**（KVO・`start`）。
-    /// 以前は曲の流し始めが `currentItem?.status` を直に読んでいたが、どちらの値も
-    /// 見張っておらず、変わっても知らせが出ない——圏外で開くと「読み込み中」のまま描き直されなかった
-    /// （`TimelineView` も鳴っている間しか回さない）。変わったときだけ書く。**`publishCount` には数えない**
-    /// （鳴らし直しで知らせる回数の試験は、この値と関わりなく今までどおり）
+    /// 直に読むと、変わっても知らせが出ない。変わったときだけ書く。**`publishCount` には数えない**
     @Published private(set) var previewLoad: PreviewLoad = .idle
     /// 読み込みの状態の見張り（鳴らし直す・止めるたびに外す）
     private var loadObservations: [NSKeyValueObservation] = []

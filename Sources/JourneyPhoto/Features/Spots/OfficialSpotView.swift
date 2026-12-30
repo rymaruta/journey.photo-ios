@@ -167,12 +167,8 @@ struct OfficialSpotView: View {
         return memos.nearby.value(for: key) { OfficialSpotIndex.nearby(spot, in: spots) }
     }
 
-    /// 2026-12-14 軽量化・札 #899: この観光スポットの写真と、近くの観光スポットは、入力が変わったときだけ作り直す。
-    /// 前は描き直すたびに、写真の結びを十数回、近くの観光スポット（索引の全部との距離と並べ替え）を毎回作っていた。
-    /// 格子のマスごとの前後の写真でも作り直していた。初めて描くときにその場で作るので、中身は前と同じ
-    ///
-    /// 控えは1つの入れ物にまとめ、`@StateObject` で持つ。`@State` の初めの値に置くと、頁の値を作るたびに
-    /// （行の中で作り捨てる分も）参照が3つ新しくなる。`@StateObject` なら頁が画面に載った時の1回だけ
+    /// この観光スポットの写真と、近くの観光スポットは、入力が変わったときだけ作り直す（どちらも全件をなめるので重い）。
+    /// 控えは1つの入れ物にまとめ、`@StateObject` で持つ（`@State` の初めの値に置くと、頁の値を作るたびに新しくなる）
     @StateObject private var memos = Memos()
 
     /// 上の控えの入れ物。**`@Published` を付けない**（控えを書くたびに頁を描き直す輪になる）
@@ -994,11 +990,8 @@ struct OfficialSpotView: View {
         composeLauncher.open(make: { ComposeGuide.Launch(sample: sample, samples: shownSamples) })
     }
 
-    /// 作例の1枚: 写真（縦横比のまま・切り抜かない）と、その下の出典の1行。
-    ///
-    /// **写真を押すと、その作例から「作例を重ねて撮る」を開く**（owner の報告
-    /// 「作例の1枚目しか重ねられない」・TestFlight 1.0.84）。写真には押す動きが無かったので奪うものは無い。
-    /// 出典の1行は別の当たりのまま
+    /// 作例の1枚: 写真（縦横比のまま・**切り抜かない**）と、その下の出典の1行。
+    /// 写真を押すと、その作例から「作例を重ねて撮る」を開く。出典の1行は別の当たり
     private func sampleCard(_ sample: SpotSample) -> some View {
         let size = SpotSampleText.frame(aspectRatio: sample.aspectRatio)
         return VStack(alignment: .leading, spacing: 6) {

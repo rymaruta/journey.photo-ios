@@ -67,10 +67,8 @@ struct TrunkView: View {
                                            parts: state.equipped, wrinkles: TrunkWrinkles(userId: auth.userId).strengths,
                                            tagPicks: state.tagPicks)
             }
-            // 回す画面の絵はトランクの画面では先に作らない。先に作ると開くのは速いが、塗るときの作業用の
-            // メモリが戻らず、トランクの画面にいる間が +80MB・閉じた後も +30MB だった（run 1014 / 1019・owner の「重い」と逆向き）。
-            // 回す画面を開いたときに描き、2 回目は使い回す（`TrunkTextures.kept`）。画面から戻ったら手放す
-            // （回す画面などを上に出している間は持っておく）
+            // 回す画面の絵はトランクの画面では先に作らない（塗るときの作業用のメモリが戻らない）。
+            // 回す画面を開いたときに描き、2 回目は使い回す（`TrunkTextures.kept`）。画面から戻ったら手放す（上に出している間は持っておく）
             .onDisappear {
                 if !showSpin, !showStick, !showPaywall { TrunkTextures.forget() }
             }

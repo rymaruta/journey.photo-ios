@@ -61,12 +61,8 @@ struct OfficialSpotMapView: View {
         CLLocationCoordinate2D(latitude: coords.lat, longitude: coords.lng)
     }
 
-    /// 下の帯: 名前・地域と「経路」（今いる場所からの時間と道すじ・`SpotRouteView`）。
-    ///
-    /// **v2（板 OfficialSpotMap）**: 黒地の札（上の角 24）に、真鍮の眉ラベル →
-    /// 明朝の名前 → 13 の text-2 の地域 → 真鍮の塗りの「経路」。2026-12-23 から「経路」はアプリの中の画面を開くので、
-    /// 外へ出る印（↗）と「経路だけ Apple のマップで開きます」の断り書きは消した。
-    /// 板にある座標の行は出さない——索引の座標は約1km に丸めてあり、小数4桁で出すと持っていない精度を言う
+    /// 下の帯: 名前・地域と「経路」（`SpotRouteView`）。
+    /// 座標の行は出さない——索引の座標は約1km に丸めてあり、小数4桁で出すと持っていない精度を言う
     private var bottomBar: some View {
         VStack(alignment: .leading, spacing: JPSpace.s) {
             VStack(alignment: .leading, spacing: JPSpace.xxs) {

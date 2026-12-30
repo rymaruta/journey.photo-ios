@@ -1,11 +1,8 @@
 import Foundation
 
-/// **ストーリーを見る画面の寸法と濃さ**（v2 の板 StoryViewer・Paused・Menu・Reply・Mine・
-/// DeleteConfirm・HighlightPlayer）。
-///
-/// 画面（`StoryViewerView`）に 3・0.45・52 と数を直に書いていたものを、板の値の名前で持つ。
-/// **数だけで持つ**（SwiftUI に触らない）——Linux のテストで板の値・最小の大きさを見張る
-/// （`StoryV2DesignTests`）。色は `WebTheme` のもの（写真の上は白の透過だけ）。
+/// **ストーリーを見る画面の寸法と濃さ**。
+/// **数だけで持つ**（SwiftUI に触らない）——Linux のテスト（`StoryV2DesignTests`）で値・最小の大きさを見張る。
+/// 色は `WebTheme` のもの（写真の上は白の透過だけ）
 enum StoryViewerMetrics {
 
     // MARK: 進み線

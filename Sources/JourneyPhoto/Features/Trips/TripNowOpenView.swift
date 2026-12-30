@@ -83,9 +83,7 @@ struct TripNowDay: Equatable {
     /// 何から組むか
     enum Source: Equatable { case plan, saved, nothing }
 
-    /// 圏外と判定されていなくても、**読み込みに失敗したら端末に保存した中身で組む**（弱い電波で
-    /// 「読み込めませんでした」だけになっていた）。プランは読めて観光スポットの索引だけ読めなかったときも、
-    /// 名前も時刻も出せない画面より保存した中身を出す
+    /// 圏外と判定されていなくても、**読み込みに失敗したら端末に保存した中身で組む**（索引だけ読めなかったときも）
     /// - `hasSaved`: 端末に保存した中身に今日の日がある
     static func source(hasPlan: Bool, indexTried: Bool, hasIndex: Bool, hasSaved: Bool, offline: Bool,
                        failed: Bool) -> Source {

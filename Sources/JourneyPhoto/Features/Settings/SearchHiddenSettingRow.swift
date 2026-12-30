@@ -26,10 +26,8 @@ struct SearchHiddenSettingRow: View {
     }
 
     var body: some View {
-        // 🔴 onChange は**いつも在る外側の Group** に付ける。
-        // 行の側に付けると、プロフィールが後から届いた（nil → 値）ときに、付けた行そのものが今やっと現れるので
-        // 変化を受けられず、`@State` は init の時の nil 由来の false のまま——オンの人の行が「オフ」に見えていた。
-        // `initial: true` で、現れた時点の値にも合わせる（`LightAlertSettingsRows` と同じ置き方）
+        // 🔴 onChange は**いつも在る外側の Group** に付ける。行の側に付けると、プロフィールが後から届いたときに変化を受けられず、
+        // オンの人の行が「オフ」に見える。`initial: true` で、現れた時点の値にも合わせる
         Group {
             if profile != nil {
                 JPCardDivider()

@@ -526,11 +526,8 @@ struct DraftsView: View {
         }
     }
 
-    /// 上のバーの文字ボタン（キャンセル・すべて・閉じる・選ぶ）。
-    ///
-    /// 🔴 **字を縮めず・切らずに1行で出す**（Mac の画面写真 107c で「キャンセル」が「ャンセ」と両端が
-    /// 切れていた）。ボタンに 44×44 の枠を付けると、iOS 26 のバーはそれを丸い札の大きさに使い、字が枠に
-    /// 押し込まれた。字の幅に合わせて広げ（`fixedSize`）、高さと最小の幅だけ 44 にする（英語の Cancel・Select all も同じ）
+    /// 上のバーの文字ボタン。🔴 **字を縮めず・切らずに1行で出す**。44×44 の枠を付けると、iOS 26 のバーが丸い札の大きさに使い、
+    /// 字が切れる。字の幅に合わせて広げ（`fixedSize`）、高さと最小の幅だけ 44 にする
     private func barLabel(_ text: String, weight: Font.Weight = .regular, color: Color) -> some View {
         Text(text)
             .font(.body.weight(weight))

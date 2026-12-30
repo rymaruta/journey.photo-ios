@@ -495,11 +495,8 @@ struct AlbumsView: View {
         .accessibilityIdentifier("albums.joined.menu")
     }
 
-    /// 🔴 **期限が切れたリンクは共有させない。** サーバーは切れた招待も一覧に
-    /// 返し続けるので、以前はトークンがあるだけで「共有」を出していた——送った
-    /// 相手が開くと「期限が切れています」で断られる。切れていたら同じ場所に
-    /// 「招待リンクを作り直す」を出す（`InviteLink.expiry`）。使えるときは
-    /// Web と同じく「〜まで」を添え、期限内でも作り直せる
+    /// 🔴 **期限が切れたリンクは共有させない**（サーバーは切れた招待も一覧に返す）。切れていたら同じ場所に
+    /// 「招待リンクを作り直す」を出す（`InviteLink.expiry`）。使えるときは「〜まで」を添え、期限内でも作り直せる
     @ViewBuilder
     private func inviteControls(_ album: Album) -> some View {
         if let token = album.inviteToken {

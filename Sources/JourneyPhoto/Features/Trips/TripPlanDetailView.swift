@@ -237,12 +237,9 @@ struct TripPlanDetailView: View {
     private var draft: Draft { Draft(days: days, start: start, end: end, title: title) }
 
     private var plan: TripPlan? { model.plan(planId) }
-    /// 撮影地の行。**描くたびに導かない**（項目ごとに2回引くので重い）——読めたときと
-    /// 画面に戻ったときに作り直す。
-    ///
-    /// 🔴 **ブロック・通報は画面に戻ったときの写し（`dropped`）で外す。** 生の
-    /// `hidden.snapshot` を読むと、積んだスポットの画面の中でブロックした瞬間に行が
-    /// 消え、`NavigationLink` ごと上の画面が閉じていた（`SpotDetailView` の注記と同じ）。
+    /// 撮影地の行。**描くたびに導かない**——読めたときと画面に戻ったときに作り直す。
+    /// 🔴 **ブロック・通報は画面に戻ったときの写し（`dropped`）で外す。** 生の `hidden.snapshot` を読むと、
+    /// ブロックした瞬間に行が消え、`NavigationLink` ごと上の画面が閉じる
     /// 鍵で1行に寄せる（`allMergedBySlug`・マイページの行きたい場所と同じ行）
     @State private var places: [DerivedSpot.Place] = []
     @State private var dropped = ModerationSnapshot()
@@ -298,10 +295,8 @@ struct TripPlanDetailView: View {
         landPlaces(nextPlaces, ticket: placesTicket, needsFront: false)
     }
 
-    /// 撮影地の行を作り直す（画面に戻ったとき・ブロックが届いたとき）。
-    ///
-    /// 2026-12-14 軽量化・札 #899: 公開の写真を全部なめるので重い（`allMergedBySlug`）。主スレッドの外で作り、
-    /// できるまでは前の行を出したままにする（空にしない）。前は主スレッドで作り、その間画面が止まっていた
+    /// 撮影地の行を作り直す（画面に戻ったとき・ブロックが届いたとき）。公開の写真を全部なめるので主スレッドの外で作り、
+    /// できるまでは前の行を出したままにする（空にしない）
     private func refreshPlaces() {
         let ticket = memo.startPlaces()
         let snapshot = dropped, source = photos
@@ -1232,11 +1227,7 @@ struct TripPlanDetailView: View {
 
     // MARK: - 日付
 
-    /// 「日付」の欄（使い勝手の見直し A5）。**出発と帰着の2つの欄を1つにした。**
-    /// 押すと作る流れと同じ暦と近くの休みがシートで開く（`TripPlanDatesSheet`）。押す回数は 欄 → 出発 → 帰着 の 3
-    /// （休みのチップなら 2）。前は2つの欄で端末の日付の選び方を2回開いていた（約9回）。
-    /// 板 TripPlanDays の `.dt`（52 の箱・上に 12 の名前・下に 15 の日付・surface-2・白 8% の縁・角 12）はそのまま。
-    /// 上の小さい字に泊数を添える（「日付　1 泊 2 日」・模型 A5）。日付の無いプランは「日付を入れる」。
+    /// 「日付」の欄。押すと作る流れと同じ暦と近くの休みがシートで開く（`TripPlanDatesSheet`）。上の小さい字に泊数を添える。
     /// **開いただけでは日付を書き換えない**（Web で作った「帰着が出発より前」のプランもそのまま見せる・`periodField`）
     private func dateField() -> some View {
         let field = TripDraft.periodField(start: start, end: end)
@@ -2757,11 +2748,8 @@ private struct TripReorderButton: View {
     }
 }
 
-/// 日程の画面の控え。材料が前と同じなら、前に作ったものを返す。画面の状態ではないので、書き換えても描き直しは起きない（`HomeTopCardMemo` と同じ形）。
-///
-/// 移動の見込みは区間と手段ごとに何度も届き、そのたびに日程の画面ごと描き直す。そのたびに索引（約3,900行）を
-/// 何度もなめていたので、索引から作るものをここに控える。配列は同じ中身を指していればすぐ「同じ」と分かるので、
-/// 描くたびに比べても軽い
+/// 日程の画面の控え。材料が前と同じなら、前に作ったものを返す（書き換えても描き直しは起きない・`HomeTopCardMemo` と同じ形）。
+/// 移動の見込みは何度も届いて画面ごと描き直すので、索引から作るものをここに控える
 final class TripPlanDetailMemo {
 
     // MARK: 鍵で引く索引

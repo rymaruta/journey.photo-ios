@@ -1,11 +1,7 @@
 import SwiftUI
 
 /// 招待リンクの中身を見て、参加する。Web の `/j?t=…`（`app/j/page.tsx`）と対。
-///
-/// **参加したあとの行き先まで作る。** 以前は「参加する」を押しても
-/// 一覧（自分が作ったアルバムしか出ない）に戻るだけで、**アルバムを見ることも
-/// そこへ投稿することもできなかった**。参加したら端末に覚え
-/// （`JoinedAlbumsStore`）、この画面と投稿画面の行き先に出す。
+/// 参加したら端末に覚え（`JoinedAlbumsStore`）、この画面と投稿画面の行き先に出す。
 /// シートに渡す合図。`String` は `Identifiable` ではないので包む。
 struct InviteToken: Identifiable, Equatable {
     let id: String

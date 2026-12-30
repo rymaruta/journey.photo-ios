@@ -13,10 +13,8 @@ struct PushOffNoticeRow: View {
     let action: () -> Void
 
     var body: some View {
-        // 🔴 **地はボタンに付けず、後ろに別の層として敷く**（owner の実機で、帯の上の2つの角が
-        // 丸く抜けて札の地が見えていた）。コードは矩形の `.background` だったが、ボタンに付けた地は
-        // OS の側で角を丸められうる。ただの `Rectangle` を `ZStack` の下に置けば、角は札（`JPCard`）の
-        // 切り抜きだけが決める
+        // 🔴 **地はボタンに付けず、後ろに別の層として敷く**（ボタンに付けた地は OS の側で角を丸められ、札の地が見える）。
+        // 角は札（`JPCard`）の切り抜きだけが決める
         ZStack {
             // 板 v2 の brass-soft（#1C170E・真鍮 8% を黒に重ねた値）。選択は担わない、案内の帯の色
             Rectangle()

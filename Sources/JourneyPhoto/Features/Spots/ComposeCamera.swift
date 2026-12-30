@@ -406,10 +406,7 @@ final class PhotoCaptureDelegate: NSObject, AVCapturePhotoCaptureDelegate, Senda
 }
 
 /// カメラの映像（`AVCaptureVideoPreviewLayer` を層にした UIView）。
-///
-/// **撮れる範囲（3:4）の枠に、切らずに敷く**（`.resizeAspect`）。以前は映像の枠いっぱいに
-/// `.resizeAspectFill` で敷いていて、左右が約 45pt 切れ、三分割の線も作例も撮れる写真とずれていた
-/// （owner の決定: ファインダーを撮れる範囲に合わせる。上下は黒い地）
+/// **撮れる範囲（3:4）の枠に、切らずに敷く**（`.resizeAspect`。切ると、線も作例も撮れる写真とずれる）
 struct CameraPreview: UIViewRepresentable {
 
     let session: AVCaptureSession
@@ -427,11 +424,7 @@ struct CameraPreview: UIViewRepresentable {
     static let gravity: AVLayerVideoGravity = .resizeAspect
 
     /// 映像を出す部品（層の設定の前まで）。
-    ///
-    /// **指を受けない**（`isUserInteractionEnabled = false`）。owner の報告
-    /// 「作例の1枚目しか重ねられない」（TestFlight 1.0.84）を受けて。映像は枠いっぱいの UIKit の部品で、
-    /// 指を受けると UIKit の当たり判定がこの部品を返し、枠に付けた左右の払い（SwiftUI の
-    /// `DragGesture`）まで届かないことがある。映像は押す物ではないので、指は外へ通す
+    /// **指を受けない**（`isUserInteractionEnabled = false`）。受けると、枠に付けた左右の払い（SwiftUI の `DragGesture`）まで届かないことがある
     static func preparedView() -> PreviewView {
         let view = PreviewView()
         view.backgroundColor = .black

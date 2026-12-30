@@ -2,9 +2,9 @@ import SwiftUI
 
 /// 長い一覧で押した観光スポット（`SpotDestination.spot` の値）。同じ所かは `spotId` だけで見る。
 ///
-/// **行に頁を持たせない**。`NavigationLink { OfficialSpotView(…) }` を行ごとに置くと、押す前から見えている行の数だけ
-/// 頁を作り、一覧が描き直されるたびに捨てて作り直す。県の一覧から頁を開いた直後に主スレッドが数分返らない固まり（12-24、12-27）の
-/// 積みに、この作り捨てが出ていた。行は `Button` にして押した所だけを1つの `@State` に入れ、行き先は `LazyVStack` の外に1つ置く
+/// 🔴 **行に頁を持たせない**。`NavigationLink { OfficialSpotView(…) }` を行ごとに置くと、一覧が描き直されるたびに
+/// 見えている行の数だけ頁を作り、主スレッドが固まる。行は `Button` にして押した所だけを1つの `@State` に入れ、
+/// 行き先は `LazyVStack` の外に1つ置く
 struct SpotPageTarget: Identifiable, Hashable {
     /// 押した時の行の値（一覧が作り直されて行が消えても、開いた頁はそのまま）
     let spot: OfficialSpot
@@ -77,10 +77,8 @@ struct OfficialSpotRow: View {
         .contentShape(Rectangle())
     }
 
-    /// 「約0.8km · 写真 3枚」。距離は**丸めた座標から測るので「約」を付ける**
-    /// （`NearbyPhotos.label`）。起点が無ければ距離を出さない。
-    /// 写真を読み込む前は枚数を省く（「写真 0枚」と言わない）。
-    /// 読み終えて0枚なら、数の代わりに最初の1枚への誘い（`SpotScreen.firstPhotoInvite`・run 609 の 13d）
+    /// 「約0.8km · 写真 3枚」。距離は**丸めた座標から測るので「約」を付ける**（`NearbyPhotos.label`）。起点が無ければ出さない。
+    /// 写真を読み込む前は枚数を省く。読み終えて0枚なら、最初の1枚への誘い（`SpotScreen.firstPhotoInvite`）
     nonisolated static func subline(_ row: OfficialSpotList.Row, loaded: Bool) -> String {
         let distance = row.km.map { NearbyPhotos.label(km: $0) }
         guard loaded else { return distance ?? "" }

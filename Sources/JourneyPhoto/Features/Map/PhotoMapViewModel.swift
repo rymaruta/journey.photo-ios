@@ -143,12 +143,8 @@ final class PhotoMapViewModel: ObservableObject {
     @Published private(set) var areaFrame: MapFraming.Frame?
 
     /// いま地図に見えている範囲。`onMapCameraChange` が届くたびに入れ替わる。
-    ///
-    /// **`@Published` にしない。** 地図を動かすたびに知らせを出すと、
-    /// 画面 → 描き直し → カメラの知らせ → 画面… と回り続ける。
-    /// 実機で**マップのタブを押すとアプリが固まった**（CI の UI テストが
-    /// 4分待って応答を得られず落ちた・run 37）。**見えている範囲は
-    /// 描画に要らない**——押したときに読めればよい。
+    /// 🔴 **`@Published` にしない。** 画面 → 描き直し → カメラの知らせ → 画面… と回り続け、アプリが固まる。
+    /// **見えている範囲は描画に要らない**——押したときに読めればよい
     private(set) var visibleFrame: MapFraming.Frame?
 
     /// 「このエリアを検索」を押せるか。**一度 false → true になるだけ**
@@ -166,9 +162,8 @@ final class PhotoMapViewModel: ObservableObject {
     @Published private(set) var pins: [MapPin] = [] { didSet { cachedPhotoFrame = nil } }
 
     /// 地図に**置く**写真の印（`MapPinClusters.layout`）。多すぎるときだけ近いピンを束ねる。
-    /// 札・枠・件数は今までどおり `pins` から（束はピンを選ばない）。
-    ///
-    /// **組み方が変わったときだけ入れ替える**（`officialPins` と同じ・run 37 の固まり方）
+    /// 札・枠・件数は `pins` から（束はピンを選ばない）。
+    /// **組み方が変わったときだけ入れ替える**（理由は `visibleFrame`）
     @Published private(set) var pinLayout = MapPinClusters.Layout()
 
     /// 撮影スポットの索引（`app/data/spots.json`）。**取れなければ空**
@@ -199,12 +194,10 @@ final class PhotoMapViewModel: ObservableObject {
     /// 表に映した `SpotLinkRevision` の値（同じ値では読み直さない）
     private var appliedLinkRevision = 0
 
-    /// 写真の詳細で外した・戻したあと（`SpotLinkRevision` が上がった）に表を読み直す。行の枚数と県の段が
-    /// サイトの作り直しを待たずにそろう。表は控えから返る（通信しない）。
+    /// 写真の詳細で外した・戻したあと（`SpotLinkRevision` が上がった）に表を読み直す。表は控えから返る（通信しない）。
     ///
-    /// 🔴 **「反映済み」は表を読み終えて入れてから記録する**。読む前に記録すると、
-    /// 読んでいる途中で取り消された回（画面を離れた）に古い表のまま「反映済み」になり、次に外す・戻すまで
-    /// 数がそろわなかった。待つ間に新しい回が入れていたら、古い回の答えで上書きしない
+    /// 🔴 **「反映済み」は表を読み終えて入れてから記録する**。先に記録すると、途中で取り消された回に古い表のまま「反映済み」になる。
+    /// 待つ間に新しい回が入れていたら、古い回の答えで上書きしない
     func refreshPhotoLinks(revision: Int, spots: OfficialSpotService) async {
         guard revision != appliedLinkRevision else { return }
         let links = await spots.fetchPhotoLinks()
@@ -214,12 +207,8 @@ final class PhotoMapViewModel: ObservableObject {
     }
     enum IndexState { case loading, ready, failed }
 
-    /// 地図に置く撮影スポットのピン。**寄せたときと、名前で絞ったときだけ**
-    /// （`OfficialPins.visible`）。
-    ///
-    /// **id の集まりが変わったときだけ入れ替える。** `update(visible:)` は
-    /// 地図が落ち着くたびに届くので、届くたびに入れ替えると
-    /// 描き直し → カメラの知らせ → … と回る（run 37 の固まり方）
+    /// 地図に置く撮影スポットのピン。**寄せたときと、名前で絞ったときだけ**（`OfficialPins.visible`）。
+    /// **id の集まりが変わったときだけ入れ替える**（理由は `visibleFrame`）
     @Published private(set) var officialPins: [OfficialPins.Pin] = [] { didSet { cachedSpotFrame = nil } }
 
     /// `officialPins` を何回入れ替えたか。**回り続けていないことを試験で
@@ -229,10 +218,7 @@ final class PhotoMapViewModel: ObservableObject {
     /// 索引の取得。**写真を待たせない**ために別の Task で走らせ、届いたら
     /// ピンだけ入れ替える（`load` は写真が届いた時点で戻る）
     private var indexTask: Task<Void, Never>?
-    /// 読み込みの回の番号。**新しい回が始まったら、古い回の答えは書かない**——
-    /// 「もう一度」を続けて押すと、遅れて返った古い回（失敗）が新しい回（成功）を
-    /// 上書きしていた
-    ///
+    /// 読み込みの回の番号。**新しい回が始まったら、古い回の答えは書かない**（遅れて返った失敗が成功を上書きする）。
     /// 画面からは読むだけ（一覧の詳細の `.task(id:)` に混ぜる——`SpotDetailNeeds.listTaskId`）
     private(set) var loadGeneration = 0
     /// 写真を読んでいる最中（「もう一度」を止める）
@@ -312,10 +298,9 @@ final class PhotoMapViewModel: ObservableObject {
     /// `pinLayout` を地図の動きで何回入れ替えたか。**回り続けていないことを試験で数えるためだけ**
     private(set) var pinLayoutUpdates = 0
 
-    /// 「このエリアを検索」中はその範囲の中だけ、そうでなければ見えている枠で数える（寄せたかの決め方は `OfficialPins.zoomedFrame`）。
+    /// 「このエリアを検索」中はその範囲の中だけ、そうでなければ見えている枠で数える（`OfficialPins.zoomedFrame`）。
     ///
-    /// 🔴 **種類で絞っても観光スポットのピンは残す。**
-    /// 種類は写真の分類（風景・建築…）なので、絞るのは写真のピンだけ。前はピンごと隠し、「「風景」で絞っている間は、観光スポットを出しません」の帯をもう1段積んでいた。
+    /// 🔴 **種類で絞っても観光スポットのピンは残す**（種類は写真の分類なので、絞るのは写真のピンだけ）。
     /// 欄に種類の名前を打った回（`typedCategory`）も、語を名前に当てずにピンを残す（`textQuery`）
     private func refreshOfficialPins() {
         // 索引をそろえている間は置かない（主スレッドで全件をそろえ直さない）。そろったらここを通り直す
@@ -522,10 +507,8 @@ final class PhotoMapViewModel: ObservableObject {
     }
 
     /// チップ。**押し直すと外れる**（`CategoryChoices.toggle` と同じ約束）
-    ///
-    /// 🔴 **押し直しは、いま効いている種類（`activeCategory`）と比べる**。欄に「人物」と
-    /// 打っている間は「人物」のチップが選んだ形で見えるので、押したら外す（欄の語も下ろす）。前はチップの選択だけと
-    /// 比べていて、押しても外れなかった。別の種類を押したら、欄の語は下ろしてそちらにする
+    /// 🔴 **押し直しは、いま効いている種類（`activeCategory`）と比べる**。欄に「人物」と打っている間は「人物」のチップが
+    /// 選んだ形で見えるので、押したら外す（欄の語も下ろす）。別の種類を押したら、欄の語は下ろしてそちらにする
     func select(category choice: String?) {
         let current = activeCategory
         // 種類を選んだら（「すべて」も）「写真がまだ無い所」は外す（同時には効かせない）

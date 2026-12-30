@@ -678,12 +678,8 @@ final class TripPlansModel: ObservableObject {
     /// プランAの失敗をプランBを開いたときに出さない）
     func clearError() { errorMessage = nil }
 
-    /// 書き込みが成功した回数。**書き込みより前に始めた読み込みの答えは捨てる**
-    /// ——作る・直す・消すの間に始めた引き下げ更新が後から返ると、書き込みの応答で
-    /// 映した一覧を古い姿で上書きし、作ったプランが消えていた（直した日程も戻った）。
+    /// 書き込みが成功した回数。**書き込みより前に始めた読み込みの答えは捨てる**（応答で映した一覧を古い姿で上書きする）。
     /// 読み込み同士は、**自分より後に始めた読み込みが既に成功していたときだけ**捨てる
-    /// （後から始めて先に失敗した方のせいで、先に始めた方の成功を捨てない。
-    ///  後から始めて先に成功した方の後で、古い方の失敗の赤い行を出さない）
     private var writes = 0
     private var loadRuns = 0
     /// 成功を書いた読み込みのうち、いちばん後に始めたもの
@@ -739,12 +735,8 @@ final class TripPlansModel: ObservableObject {
         return list.first { $0.planId == planId }
     }
 
-    /// 作ったプランを応答から選ぶ。
-    ///
-    /// 🔴 **増えた ID だけでは決めない。** 最初の読み込みに失敗していると
-    /// 手元の一覧は空で、既にある別のプランまで「増えた」に入り、それが
-    /// 開いていた（別の端末で作った分が手元に無いときも同じ）。
-    /// 増えた中から**題が同じもの**を、その中で**いちばん新しいもの**を採る
+    /// 作ったプランを応答から選ぶ。🔴 **増えた ID だけでは決めない**（最初の読み込みに失敗していると、既にある別のプランまで
+    /// 「増えた」に入る）。増えた中から**題が同じもの**を、その中で**いちばん新しいもの**を採る
     nonisolated static func created(in list: [TripPlan], before: Set<String>, title: String) -> TripPlan? {
         let fresh = list.filter { !before.contains($0.planId) }
         let sameTitle = fresh.filter { $0.title == title }
@@ -842,11 +834,8 @@ final class TripPlansModel: ObservableObject {
     }
 }
 
-/// プランを**日程の画面の外**で書き換えた知らせ（「旅行プランに入れる」のシート）。
-///
-/// シートは自分の一覧（`TripPlansModel`）で送るので、開いている日程の画面の一覧は古いまま残り、
-/// 次の自動保存の読み直しで「別の端末で変わりました」（`.conflict`）になっていた。日程の画面はこれを見て、
-/// 送っていない直しが無ければ読み直す
+/// プランを**日程の画面の外**で書き換えた知らせ（「旅行プランに入れる」のシート）。日程の画面はこれを見て、
+/// 送っていない直しが無ければ読み直す（読み直さないと、次の自動保存が「別の端末で変わりました」になる）
 @MainActor
 final class TripPlanChanges: ObservableObject {
     static let shared = TripPlanChanges()

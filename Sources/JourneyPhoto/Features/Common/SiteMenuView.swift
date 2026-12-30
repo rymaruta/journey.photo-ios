@@ -182,10 +182,8 @@ struct SiteMenuView: View {
         .accessibilityIdentifier("menu.pro")
     }
 
-    /// 旅のトランク（2026-11-12 に設定の「旅の道具」から移した）。**口が読めたことのある人だけ**（`TrunkEntryRule.shows`）。
-    /// 説明の行で「いま何があるか」を言い（`TrunkEntryText.stock`）、
-    /// 貼っていないラベルの枚数を真鍮の件数バッジで出す（0 は出さない）。右の「硬貨 N」の値はやめた（説明の行と重なる）。
-    /// 読み上げは硬貨と貼っていないラベルの有無
+    /// 旅のトランク。**口が読めたことのある人だけ**（`TrunkEntryRule.shows`）。説明の行で「いま何があるか」を言い
+    /// （`TrunkEntryText.stock`）、貼っていないラベルの枚数を件数バッジで出す（0 は出さない）
     @ViewBuilder
     private var trunkRow: some View {
         if TrunkEntryRule.shows(signedIn: auth.userId != nil, available: trunkAvailability.isAvailable) {

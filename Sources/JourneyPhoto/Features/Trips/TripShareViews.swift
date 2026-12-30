@@ -118,10 +118,8 @@ struct TripShareStrip: View {
         .accessibilityIdentifier("tripShare.faces")
     }
 
-    /// 「日程 | 会話 | お金のメモ | 写真」（板「表示の切替」）。会話に未読があれば真鍮の点。
-    /// 写真（みんなの一冊）は 2026-12-14 に後ろへ足した（今ある3つの位置を動かさない）。
-    /// 4つが1列に入らない幅と文字の大きさでは **2つずつ2段** に並べる
-    /// 。並び順は同じ
+    /// 「日程 | 会話 | お金のメモ | 写真」。会話に未読があれば真鍮の点。
+    /// 4つが1列に入らない幅と文字の大きさでは **2つずつ2段** に並べる（並び順は同じ）
     private var tabPicker: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 2) {

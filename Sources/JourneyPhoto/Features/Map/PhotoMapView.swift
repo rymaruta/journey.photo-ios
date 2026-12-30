@@ -205,10 +205,8 @@ struct PhotoMapView: View {
         // 見ている場所を動かさない——押した範囲がそのまま答え）
         .onChange(of: hidden.revision) { _, _ in
             needsDrop = true
-            // 🔴 **人が替わったら、見ている最中でも読み直す。** ログアウトは
-            // 見出しのメニュー（シート）から来るので、閉じても `onAppear` も
-            // `.task` も来ず、前の人あての限定写真のピンが残っていた。
-            // 見ていない間は `.task`（戻ってきたとき）に任せる
+            // 🔴 **人が替わったら、見ている最中でも読み直す。** ログアウトはシートから来るので、閉じても `onAppear` も `.task` も来ず、
+            // 前の人あての限定写真のピンが残る。見ていない間は `.task`（戻ってきたとき）に任せる
             let userChanged = hidden.userRevision != seenUserRevision
             seenUserRevision = hidden.userRevision
             model.use(owner: hidden.owner)
@@ -809,11 +807,8 @@ struct PhotoMapView: View {
     /// 地図の下の段（行きたい場所 → 範囲と近くの写真 → ピンの札か「リストで見る」）。見頃の前線の間は `SeasonFrontCard` に替わる
     private var bottomControls: some View {
         VStack(alignment: .leading, spacing: 10) {
-            // 行きたい場所があれば、
-            // 地図の下に行きたい場所の札。押すと地図の上に半分の高さのシート（日の入りと天気、旅行プランに入れる・`MapWishlistSheet`）。
-            // 札（ピン・スポット・地点）が出ている間は出さない。札は足さず、行きたい場所と旅行プランの件数の
-            // 2つの口にして、近くの写真と**1段に並べる**（今までは2段。地図の見える所が1段ぶん広い）。
-            // 「このエリアを検索」（指で地図を動かした後だけ）は、行きたい場所の札がある間はその上の段に置く
+            // 行きたい場所と旅行プランの件数の札（`MapWishlistBar`）を、近くの写真と**1段に並べる**。札（ピン・スポット・地点）が出ている間は出さない。
+            // 「このエリアを検索」は、この札がある間はその上の段に置く
             if showsWishlistLink, showsAreaControl {
                 areaControl
                     .padding(.horizontal, 16)
@@ -1479,13 +1474,8 @@ struct PhotoMapView: View {
         }
     }
 
-    /// 地図の操作（モック3-4）。方位磁針・現在地・拡大・縮小を縦に重ねる。
-    ///
-    /// **方位磁針もこの列に入れる。** 既定のままだと iOS が右上に置き、この列と重なった（実機の絵）
-    ///
-    /// **v2（板 Map の右の列）**: 現在地は1つのガラスの丸、拡大・縮小は1本のガラスの帯に
-    /// 縦に2つ（間に白 12% の線）。印は 17pt regular（上のバーと同じ `toolbarIconSize`）。
-    /// v1 は黒 70% の丸を4つ離して置いていた
+    /// 地図の操作。方位磁針・現在地・拡大・縮小を縦に重ねる。
+    /// **方位磁針もこの列に入れる。** 既定のままだと iOS が右上に置き、この列と重なる
     private var mapControls: some View {
         VStack(spacing: WebTheme.mapControlSpacing) {
             // **常に出す。** 北向きの間だけ消えると列が1段詰まり、
@@ -2060,11 +2050,7 @@ struct PhotoMapView: View {
         .accessibilityIdentifier("map.placeCard")
     }
 
-    /// 地点の中身（住所・電話・Web）。**引けたものだけ出す**。
-    ///
-    /// 以前は名前しか出ず、中身は「場所の詳細」を開かないと見えなかった。
-    /// その詳細も地点情報が引けないと押せないままで、owner には
-    /// 「押しても中身が見えない」と映った
+    /// 地点の中身（住所・電話・Web）。**引けたものだけ出す**
     @ViewBuilder
     private func placeInfo(_ place: ChosenPlace) -> some View {
         switch place.lookup {
@@ -2227,9 +2213,7 @@ struct PhotoMapView: View {
     }
 
     /// 前に取った現在地が古いか、前の1回が取れずに終わっていれば、許可済みのときだけ静かに取り直す（尋ねない・地図は動かさない）。
-    ///
-    /// 前は開いた最初の1回だけだったので、朝に開いたまま別の町へ行くと、行きたい場所の
-    /// 「現在地から近い順」が前の町からの順になる。現在地で並べているシートを見ている間は取り直さない（行が動く）
+    /// 現在地で並べているシートを見ている間は取り直さない（行が動く）
     private func refreshHere() {
         guard SavedSpotsNearest.needsRefresh(takenAt: hereFix?.takenAt, state: location.state, now: Date()),
               !showList, !showNearby else { return }
@@ -2395,12 +2379,8 @@ struct MapPin: Identifiable, Equatable {
     }
 }
 
-/// 地図の上の札（ピン・撮影スポット・地点）。**v2**: 角 24（板 MapPlace のシートの角）・
-/// 内側 16・地は `jpGlass`（黒 55% ＋ぼかし）。
-///
-/// 板 MapPlace は黒地のシートだが、ここは地図の上に浮かぶ札のまま**ガラス**にした。
-/// owner の決まり「地図の札の電話・Webサイトのリンクは白（ガラス越しに地図が透ける地）」が
-/// この地を前提にしているため。だから札の中に真鍮は置かない（眉ラベルも白）
+/// 地図の上の札（ピン・撮影スポット・地点）。地は**ガラス**（`jpGlass`）。
+/// 地図が透ける地なので、札の中に真鍮は置かない（眉ラベルもリンクも白）
 struct MapCardStyle: ViewModifier {
     func body(content: Content) -> some View {
         content
@@ -2512,12 +2492,8 @@ enum MapWishlistLink {
     static let skeletonHeight: CGFloat = 10
 }
 
-/// 地図の写真の印の絵（地図タブの印と束、マイページの地図・軽量化）。
-///
-/// 前は `RemoteImage`（`AsyncImage`）で、展開した絵を控えなかった。地図を動かして束の組みが変わると印が作り直され、
-/// そのたびに通信の控えから読み直して展開し直し、読み込み中の輪が一瞬出ていた。小さい版（`thumbSm`）の無い写真は
-/// 原寸（1920px・展開して約 11MB）を縮めずに展開していた。縮めて展開した絵を URL ごとに控える部品で読む。
-/// 地の色、読み込み中の輪、失敗の記号、自動の1回の読み直し、0.15 秒の淡い出は同じ
+/// 地図の写真の印の絵（地図タブの印と束、マイページの地図）。縮めて展開した絵を URL ごとに控える部品で読む
+/// （`RemoteImage` だと、束の組みが変わるたびに展開し直し、小さい版の無い写真は原寸のまま展開する）
 struct PhotoPinImage: View {
     let photo: Photo?
 

@@ -41,12 +41,9 @@ struct OfficialSpotIndexView: View {
     @Environment(\.scenePhase) private var scenePhase
     private let foldStore = SpotIndexFoldStore()
 
-    /// - 行の `onAppear` で集めた id は、`LazyVStack` が窓の上の外に持っている行も含み、約1画面上に戻った
-    /// - `scrollPosition(id:)` は、この入れ子の並び（段の `ForEach` の中に見出しと行の `ForEach`）では一度も書かれなかった
-    ///   （run 2005: `writes=0`、アイスランドへ跳んだ後も `top=nil`）
-    /// だから、見出しと行が自分の位置（一覧の窓の座標）を箱に書き、いちばん上に半分以上見えているものを選ぶ
-    /// （`SpotIndexFolds.topmost`）。消えた id は次に位置が届いたときに外す——画面を離れるときは行が一斉に消えるが、
-    /// そのあとに届く位置は無いので、離れる直前の位置が残る
+    /// `LazyVStack` の行の `onAppear` は窓の外に持っている行も含み、`scrollPosition(id:)` はこの入れ子の並びでは書かれない。
+    /// だから、見出しと行が自分の位置を箱に書き、いちばん上に半分以上見えているものを選ぶ（`SpotIndexFolds.topmost`）。
+    /// 消えた id は次に位置が届いたときに外す（画面を離れるときは、離れる直前の位置が残る）
     @MainActor final class TopId {
         private var frames: [String: ClosedRange<Double>] = [:]
         private var gone: Set<String> = []

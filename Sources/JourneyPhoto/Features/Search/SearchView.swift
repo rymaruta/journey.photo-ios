@@ -631,10 +631,8 @@ struct SearchView: View {
         defer { isReloading = false }
         await model.reloadPhotos(environment: environment, force: true, hidden: hidden.snapshot)
         await model.search(searched, environment: environment)
-        // 撮影スポットの索引も、取れていなければ取り直す（`.task(id:)` は
-        // 語・絞り込みが変わらないと走らないので、引き下げても節が出ないままだった）。
-        // 発見の顔の「季節・時間帯から探す」も索引を使うので、語が無くても取る。force は付けない——取り損ねた回
-        // （圏外）は控えが無いので取り直し、404 の「無い」は60秒覚えたまま叩かない
+        // 撮影スポットの索引も、取れていなければ取り直す（`.task(id:)` は語・絞り込みが変わらないと走らない）。
+        // 発見の顔の段も索引を使うので、語が無くても取る。force は付けない——404 の「無い」は60秒覚えたまま叩かない
         if officialSpots.isEmpty {
             await loadSpotIndex(force: false)
         }

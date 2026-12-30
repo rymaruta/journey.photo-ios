@@ -472,9 +472,7 @@ final class TrunkViewModel: ObservableObject {
     /// はがして手持ちに戻す（手持ちが上限なら一言）。
     ///
     /// **ずれてしまう置き場なしのラベルに、いま描いているおまかせの置き場の番号を添えて、1回で送る**
-    /// （`TrunkPlacement.slotsBeforeUnstick`、別の所が空いていた）。
-    /// サーバーがはがすのと同じ1回の書き込みで覚えるので、途中で止まって半分だけ書かれることも、応答の間に
-    /// 並びがちらつくことも無い（画面は応答を1回映すだけ）。
+    /// （`TrunkPlacement.slotsBeforeUnstick`）。途中で止まって半分だけ書かれることも、応答の間に並びがちらつくことも無い。
     /// - Parameter overrides: 画面の上だけで動かしている置き場（自分の手で貼る画面の、保存を待っている分）
     @discardableResult
     func unstick(_ id: String, overrides: [String: TrunkPos] = [:]) async -> Bool {
@@ -587,13 +585,11 @@ final class TrunkViewModel: ObservableObject {
     /// サーバーが最後に受け取った付け方（失敗したらここへ戻す）
     private var confirmedEquip: TrunkEquipped?
 
-    /// **先に絵を替えてから送る**（確かめ役の指摘: 応答を待ってから絵を替えていたので、押してから
-    /// 付くまで通信の分だけ間があった）。呼んだ時点で `state.equipped` を替え、送るのは返した `Task` の中。
+    /// **先に絵を替えてから送る**。呼んだ時点で `state.equipped` を替え、送るのは返した `Task` の中。
     ///
-    /// - 送りは1本ずつ（書き込みの最中なら `waitUntilIdle` で待つ）。**続けて押したら最後の付け方だけ送る**
-    ///   （待っている間に新しい頼みが来た古い頼みは送らずに終わる）ので、送りがぶつからない
-    /// - 送っている間に次を押したら、応答で絵を古い付け方に戻さない（最後に押した付け方を出したまま）
-    /// - 断られた・圏外などで失敗したら、サーバーが最後に受け取った付け方へ絵を戻す（一言は `actionError`）
+    /// - 送りは1本ずつ（`waitUntilIdle`）。**続けて押したら最後の付け方だけ送る**
+    /// - 送っている間に次を押したら、応答で絵を古い付け方に戻さない
+    /// - 失敗したら、サーバーが最後に受け取った付け方へ絵を戻す（一言は `actionError`）
     @discardableResult
     func equipNow(_ equipped: TrunkEquipped) -> Task<Bool, Never> {
         guard let current = state else { return Task { false } }

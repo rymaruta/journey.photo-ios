@@ -72,10 +72,7 @@ final class TripPickerModel: ObservableObject {
     func addedGeneration(_ spotId: String) -> Int { addGeneration[spotId] ?? 0 }
 
     /// 戻して「行きたい」から外せた。**次に控えに入っていたら、それは他で入れたもの**。
-    ///
-    /// 🔴 **戻した後にまた足していたら消さない。** 印は押した時点で付け、外した結果は列の
-    /// 順で後から返る——行きたい→戻す→すぐ行きたい、で後の「行きたい」の印まで消し、次の
-    /// 戻す→行きたいで「前から」と読んで足さずに外していた（a5d8fb4 の回帰）
+    /// 🔴 **戻した後にまた足していたら消さない。** 外した結果は列の順で後から返るので、後の「行きたい」の印まで消える
     func unmarkAdded(_ spotId: String, generation: Int) {
         guard addGeneration[spotId] ?? 0 == generation else { return }
         addedHere.remove(spotId)

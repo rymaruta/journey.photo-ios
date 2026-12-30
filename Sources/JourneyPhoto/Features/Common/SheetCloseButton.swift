@@ -38,11 +38,8 @@ struct SheetCloseButton: View {
             }
             .buttonStyle(.plain)
         } else {
-            // バーの中は系統の形のまま（iOS 26 はガラス）。当たりは 44pt（板の決まり）——
-            // 近くの写真の「閉じる」が前からこの形でバーに置き、UI テストで 44pt を確かめていた。
-            // 🔴 バーの項目の高さは系統が決める: 下の高さのシートでは 46 で組んでも、画面の上で 34.7pt（36 × 0.9636）だった
-            // 。ここで枠を広げても効かないので 44 のまま。**下の高さのシートはバーに置かず、
-            // `jpSheetHeader`（中身の見出しの行のガラスの「閉じる」）を使う**
+            // バーの中は系統の形のまま（iOS 26 はガラス）。🔴 高さは系統が決めるので、ここで枠を広げても効かない。
+            // **下の高さのシートはバーに置かず、`jpSheetHeader` を使う**
             Button(action: close) {
                 Text(Labels.Common.close)
                     .frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)

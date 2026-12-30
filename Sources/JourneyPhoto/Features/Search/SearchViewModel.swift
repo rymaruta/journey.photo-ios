@@ -49,13 +49,8 @@ final class SearchViewModel: ObservableObject {
     /// 札の写真を選んでいる途中の仕事。一覧が続けて替わったら前の分は取り消す
     private var dayPartCoverTask: Task<Void, Never>?
 
-    /// 画面に出す写真。**打っていないときはカテゴリ／タグの結果を出す**
-    /// ——空の画面にしない（探しに来た人を手ぶらで帰さない）
-    ///
-    /// **絞り方の材料が同じ間は1回だけ作る**（`ShownKey`）。画面は1回の描き直しで
-    /// 件数・空かどうか・格子のために5〜6回読むので、そのたびに全写真を絞って並べ替えていた
-    /// （1打鍵ごとに5〜6回）。材料（語・並び・種類・カテゴリ・季節と時間帯・一覧）が1つでも
-    /// 変われば作り直す
+    /// 画面に出す写真。**打っていないときはカテゴリ／タグの結果を出す**（空の画面にしない）
+    /// **絞り方の材料が同じ間は1回だけ作る**（`ShownKey`。画面は1回の描き直しで何度も読む）
     var shown: [Photo] {
         let key = ShownKey(query: query, sort: sort, scope: scope, category: category,
                            timeFilter: timeFilter, photosVersion: photosVersion)
@@ -277,12 +272,8 @@ final class SearchViewModel: ObservableObject {
         rebuildDerived()
     }
 
-    /// 控えがあっても読み直す。**ブロック／通報のあとに使う**
-    /// ——`loadPhotos` は一度読んだら二度と読まないので、そのままだと
-    /// ブロックした相手の写真が検索結果に残り続ける。
-    /// - Parameter hidden: いまの「見せない」。取れなかった回に手元の一覧を絞る
-    ///   （公開一覧の絞り込みは返す値にしか掛からない——ブロックの直後に
-    ///   読み直しが落ちると、ブロックした人の写真が手元に残っていた）
+    /// 控えがあっても読み直す。**ブロック／通報のあとに使う**（`loadPhotos` は一度読んだら二度と読まない）。
+    /// - Parameter hidden: いまの「見せない」。取れなかった回に手元の一覧を絞る（公開一覧の絞り込みは返す値にしか掛からない）
     func reloadPhotos(environment: AppEnvironment, force: Bool = false,
                       hidden: ModerationSnapshot? = nil) async {
         let startedAt = loadedEpoch

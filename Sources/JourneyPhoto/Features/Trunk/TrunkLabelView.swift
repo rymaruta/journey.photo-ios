@@ -274,10 +274,7 @@ struct TrunkTicketShape: Shape {
     }
 }
 
-/// ラベル1枚を、**親が描き直されただけでは描き直さない**（トランクを軽くする）。
-///
-/// 1枚ずつ `drawingGroup` と影を持つ。自分の手で貼る画面の手持ちの格子は、指で1枚運ぶ毎コマ、全部の札を
-/// 描き直していた（`TrunkBoxView` の `==` と同じ理由）。比べるのは保存した値の全部。
+/// ラベル1枚を、**親が描き直されただけでは描き直さない**（理由は `TrunkBoxView` の `==` と同じ）。比べるのは保存した値の全部。
 /// **値を足したら、ここにも足す**（`TrunkRedrawTests` が値の数で見張る）
 extension TrunkLabelView: Equatable {
     nonisolated static func == (lhs: TrunkLabelView, rhs: TrunkLabelView) -> Bool {

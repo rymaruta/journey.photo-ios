@@ -26,10 +26,8 @@ final class StoryComposeProbe {
         watchKeyboard()
     }
 
-    /// **キーボードの出入りを出来事に足す**（UI テストのときだけ）。
-    /// 「完了」を押してもキーボードが 6 秒で消えない回が Mac で出た（1.1.82 の run 1091）。
-    /// 押した指が届いたか（`touch.*`）・打ち終えたか（`typing.finish`）・欄のピントが外れたか（`typing.focus`）と、
-    /// キーボードが閉じ始めた・閉じ終えた時刻（`kb.*`）を同じ時計で並べ、どこで止まったかを数で見る
+    /// **キーボードの出入りを出来事に足す**（UI テストのときだけ）。押した指（`touch.*`）・打ち終え（`typing.finish`）・
+    /// 欄のピント（`typing.focus`）と、キーボードが閉じ始めた・閉じ終えた時刻（`kb.*`）を同じ時計で並べる
     private func watchKeyboard() {
         #if os(iOS)
         guard Self.isEnabled else { return }

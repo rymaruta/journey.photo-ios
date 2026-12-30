@@ -59,10 +59,8 @@ struct StoryReelView: View {
     /// 閲覧画面の返信欄に入力中。**この間の払いは下も横も動かさない**（閲覧画面が
     /// キーボードを閉じるだけ）——下へ払うと閉じて書きかけが消えていた
     @State private var typing = false
-    /// 払い始めに決めた向き（`StoryReel.SwipeGate`）。**離したときもこれを使う**（離した瞬間の
-    /// 移動量で決め直すと、横に回していたのに指が下へ流れて閉じる、縮めていたのに横へ流れて回る、
-    /// が起きた）。`onChanged` で `value` から決める（`@GestureState` の反映の順に頼らない）。
-    /// **回っている間に始まった払いは離すまで受けない**
+    /// 払い始めに決めた向き（`StoryReel.SwipeGate`）。**離したときもこれを使う**（離した瞬間の移動量で決め直さない）。
+    /// `onChanged` で `value` から決める（`@GestureState` の反映の順に頼らない）。**回っている間に始まった払いは離すまで受けない**
     @State private var swipeGate = StoryReel.SwipeGate()
     /// いま閲覧画面に渡している束。**人が替わるときだけ決め直す**——通報・ブロックの
     /// たびに渡す束を変えると、閲覧画面の中の位置と食い違い、通報した1本や見ていない
@@ -299,10 +297,7 @@ struct StoryReelView: View {
 }
 
 /// 回っている途中に見える隣の人の面。**写真1枚と名前だけ**（動画は記号）。
-///
-/// **形は本物の閲覧画面と同じ**——写真は上端から伸びて下の角だけ丸く（`StoryViewerMetrics.photoRadius`）、
-/// その下に足元の黒い帯（`StoryViewerMetrics.footerHeight`）を空ける。四角い写真を画面いっぱいに
-/// 敷いていたときは、回りきって閲覧画面に差し替わった瞬間に角と帯が現れて跳ねた
+/// **形は本物の閲覧画面と同じ**（下の角の丸みと足元の黒い帯）——違うと、差し替わった瞬間に跳ねる
 private struct StoryReelFace: View {
     let story: Story?
 

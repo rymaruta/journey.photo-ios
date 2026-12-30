@@ -6,10 +6,8 @@ import SwiftUI
 struct WhatsNewHomeBadge: View {
 
     @ObservedObject private var gate = WhatsNewGate.shared
-    /// 開いているシートの中身。**中身と「開く」を1つの値で渡す**（`.sheet(item:)`）。
-    /// 前は `releases` と `showSheet` を別に持ち、押したときに2つを続けて書いていた。どちらも
-    /// この body で読んでいないので body が描き直されず、シートは押す前の空の `releases` で開いた
-    /// （項目が1つも出ない）
+    /// 開いているシートの中身。**中身と「開く」を1つの値で渡す**（`.sheet(item:)`）。別に持つと、body が描き直されず、
+    /// 押す前の空の `releases` で開く
     @State private var presented: WhatsNewSheet?
 
     var body: some View {

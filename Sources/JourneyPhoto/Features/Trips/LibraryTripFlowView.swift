@@ -48,10 +48,8 @@ struct LibraryTripFlowView: View {
                         }
                     })
                 } else {
-                    // まだ聞いていなければ、**開いたらすぐ iOS の
-                    // 許可の画面を出す**。前は自前の説明に「写真へのアクセスを許可」と「あとで」を置き、審査で
-                    // 「進むボタンを『許可』と呼ばない・あとで閉じて先送りさせない」と差し戻された。説明の文は
-                    // iOS の確認の後ろに残す（何に使うかは読める）。断られたら「設定を開く」だけを出す
+                    // まだ聞いていなければ、**開いたらすぐ iOS の許可の画面を出す**。**審査の決まり**: 自前の説明の「進む」ボタンを
+                    // 「許可」と呼ばない・「あとで」で先送りさせない。断られたら「設定を開く」だけを出す
                     LibraryTripIntroView(status: model.status)
                         .task {
                             if PhotoAccessAsk.asksOnAppear(model.status) { await model.requestAccess() }
@@ -105,12 +103,8 @@ final class LibraryTripModel: ObservableObject {
         failedAt = [:]
     }
 
-    /// 端末の一冊が**もう引いた**地名と時間帯を、この流れの控えに写す。
-    ///
-    /// 🔴 **写さないと、同じ場所を Apple の地図にもう一度聞く**。棚は一冊につき1回と
-    /// 約束しているのに、「この旅の写真を投稿する」が流れの側で知らないので聞き直し、答えが返るまで
-    /// 日の切り方が目安のまま残る。時間帯が分かっているときだけ写す——地名だけ覚えると、
-    /// この流れは「もう知っている」と見なして時間帯を引きに行かなくなる。
+    /// 端末の一冊が**もう引いた**地名と時間帯を、この流れの控えに写す（写さないと Apple の地図にもう一度聞く）。
+    /// 🔴 時間帯が分かっているときだけ写す——地名だけ覚えると、「もう知っている」と見なして時間帯を引きに行かなくなる。
     /// 流れが先に覚えていた分は上書きしない
     func adoptDevicePlace(of trip: LibraryTrip, names shelfNames: [String: String], zones: [String: String]) {
         guard let center = trip.center else { return }

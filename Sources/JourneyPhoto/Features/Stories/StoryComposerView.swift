@@ -29,10 +29,8 @@ struct StoryComposerView: View {
     @State private var showSaveChoice = false
     /// 下書きの一覧から開いた下書き（`DraftLibrary.Entry.id`）。尋ねずに戻す
     private let openDraft: String?
-    /// 開いたらカメラを先頭に出す（アイコン長押しの「ストーリーを撮る」）。2026-11-15から
-    /// ホームの輪の「＋」はこれを使わず、写真と動画の一覧（先頭のマスがカメラ）から開く。
-    /// 写真選びの段を飛ばして撮れる。撮らずに閉じれば写真選びの段に戻る。下書きの続き・送れなかった残りの問いが
-    /// あるときは出さない（先に答えてもらう）
+    /// 開いたらカメラを先頭に出す（アイコン長押しの「ストーリーを撮る」）。撮らずに閉じれば写真選びの段に戻る。
+    /// 下書きの続き・送れなかった残りの問いがあるときは出さない（先に答えてもらう）
     private let startsWithCamera: Bool
     /// **写真を紹介する札の1枚**（札 #541 の ①・写真の詳細の「共有 → ストーリーに載せる」）。在れば開いてすぐ
     /// その1枚を置く（写真選び・下書きの問いを飛ばす）。札は端末で描いた絵（`SharedPhotoStoryCard`）
@@ -92,10 +90,9 @@ struct StoryComposerView: View {
     @State private var shots: [StoryShot] = []
     /// いま編集している写真の位置
     @State private var current = 0
-    /// 前の版のひとこと。2026-12-22 から新しく書く入口は無い（「文字」1つにまとめた）が、下書きに在るものは
-    /// そのまま出して直せる。**画面は箱を見張らずに持ち、欄の部品（`TextDraftReader`）だけが見る。**
-    /// 前は画面の `@State` の文で、1字打つたびに（変換の途中の字も）約 3,500 行の画面全体を描き直していた。
-    /// 読むのも書くのも `caption` を通す（下書き・自動の書きかけ・投稿は、いつも今の字を読む）
+    /// 前の版のひとこと。新しく書く入口は無いが、下書きに在るものはそのまま出して直せる。
+    /// **画面は箱を見張らずに持ち、欄の部品（`TextDraftReader`）だけが見る**（1字打つたびに画面全体を描き直さない）。
+    /// 読むのも書くのも `caption` を通す
     @State private var captionDraft = TextDraft()
     /// ひとことのうち、画面全体の見え方が変わる所だけの写し（空か・開いた下書きのひとことと同じか）。
     /// 変わったときだけ画面を描き直す（欄の出し入れ・帯・文字があるかの判定・閉じる確認は、どれもこの2つでしか変わらない）
@@ -452,10 +449,8 @@ struct StoryComposerView: View {
                             .allowsHitTesting(typingId == nil)
                     }
                 }
-                // **打っている間はキーボードで写真の枠を縮めない。** 縮めると写真が縮んだ枠に合わせて
-                // 切り直され、下に（隠した足元の分の）黒い帯が残った（2026-09-30 の owner の画面
-                // 「画面の上の方おかしい」）。キーボードを避けるのは上に重ねた打つ画面だけ。
-                // ひとことを打つ間は今まで通り避ける（欄がキーボードの下に隠れないように）
+                // **打っている間はキーボードで写真の枠を縮めない。** 縮めると写真が切り直され、下に黒い帯が残る。
+                // ひとことを打つ間は避ける（欄がキーボードの下に隠れないように）
                 .ignoresSafeArea(.keyboard, edges: photoIgnoresKeyboard ? .bottom : [])
                 // 打っている間は後ろを読ませない（VoiceOver で投稿・他の札へ移れた）
                 .accessibilityHidden(typingId != nil)
@@ -1056,10 +1051,8 @@ struct StoryComposerView: View {
     private var photoMarks: some View {
         photoStage
         .viewTypeBoundary()
-        // 入口の案内「写真を押すと、文字を書けます」と知らせ（読み込めなかった・曲の札を置けない等）。
-        // 知らせは前は写真の下の帯に積んでいたが、帯の高さが変わると写真の枠が見る画面とずれる（案6）
-        // ので、写真の下の方に小さく重ねる。**案内と知らせは1つの縦の並びに置く**——別々に重ねると同じ高さに出て
-        // 重なった。両方出るときは案内が上。知らせは指を素通りさせる（案内は押せる）
+        // 入口の案内「写真を押すと、文字を書けます」と知らせ。写真の下の帯に積まず（写真の枠がずれる）、写真の下の方に小さく重ねる。
+        // **案内と知らせは1つの縦の並びに置く**（別々に重ねると同じ高さに出る）。知らせは指を素通りさせる（案内は押せる）
         .overlay(alignment: .bottom) {
             VStack(spacing: 8) {
                 if showTextHint && typingId == nil && !draggingOverlay && !votePanelOpen && !sidePanelOpen && !currentHasText {
@@ -1216,13 +1209,9 @@ struct StoryComposerView: View {
                     .padding(.bottom, 4)
             }
 
-            // 選んだ順に並ぶ。🔴 **`.continuousAndOrdered` でなければならない**。
-            // `.ordered` は「追加」を押した時にだけ選択を渡すが、その「追加」は下で止めている——
-            // 写真に印が付いても `librarySelection` は空のまま、「次へ」が「写真を選んでください」で
-            // 押せなかった（owner の報告・1.0.72/1.0.73。Mac の run 364 で再現）。
-            // **元の形のまま受け取る（`.current`）**。既定（`.automatic`）だと、写真を JPEG などに
-            // 作り直し終えるまで選択が知らされず、その間は丸だけが出る。大きな写真・iCloud の写真ほど長い。
-            // 読み込みは `Data` で受けて画像にするので、HEIC のままで困らない
+            // 選んだ順に並ぶ。🔴 **`.continuousAndOrdered` でなければならない**。`.ordered` は「追加」を押した時にだけ選択を渡すが、
+            // その「追加」は下で止めているので、「次へ」が押せなくなる。
+            // **元の形のまま受け取る（`.current`）**。既定だと、写真を JPEG などに作り直し終えるまで選択が知らされない
             switch libraryFeed.content {
             case .grid(let limited):
                 if limited {
@@ -1714,11 +1703,9 @@ struct StoryComposerView: View {
     /// 曲は動かせる札として写真に置く（`SongSticker`）
     private var captionBlock: some View {
         VStack(alignment: .leading, spacing: 10) {
-            // 🔴 **案内の字は白・薄い帯の上に**（全画面の点検 run 609 の 90・91）。既定の灰の案内は
-            // 赤い花や滝の白の上で溶けて読めなかった。写真の上は白だけ（CLAUDE.md）なので、字は白 90% に
-            // 影を付け、まだ何も書いていない間だけ黒の薄い帯（`captionHintScrim`）を敷く
-            // 2026-12-14 軽量化・札 #899: 打った字を見るのはこの欄だけ（箱 `captionDraft` を見張る）。
-            // 画面全体は、空になった・書き始めた・開いた下書きと同じになった、のときだけ描き直す（`captionMark`）
+            // 🔴 **案内の字は白・薄い帯の上に**（既定の灰は明るい写真の上で読めない）。まだ何も書いていない間だけ帯（`captionHintScrim`）を敷く
+            // 打った字を見るのはこの欄だけ（箱 `captionDraft`）。画面全体は、空になった・書き始めた・開いた下書きと同じになった、
+            // のときだけ描き直す（`captionMark`）
             TextDraftReader(draft: captionDraft) { _ in
                 TextField(L("文字を書く", "Add text"), text: Binding(
                     get: { caption },
@@ -1765,10 +1752,8 @@ struct StoryComposerView: View {
             } else if let spot = place.chip {
                 spotSuggestionChip(spot)
             }
-            // 曲は**動かせる札で見せる**。帯は**どの写真にも札が無いときだけ**（札が上限で置けなかった・
-            // 札の文字を打ち直した・札を置いた写真を外した・前の動きの下書き）。以前は表示中の写真に
-            // 札が無ければ出していて、札のある写真と二重に見え、札をゴミ箱に入れると帯が代わりに出て
-            // 「消せない」になった。最後の札を消すと曲も外れる（`deleteOverlay`）
+            // 曲は**動かせる札で見せる**。帯は**どの写真にも札が無いときだけ**（表示中の写真だけで見ると、札と二重に見え、
+            // 札をゴミ箱に入れても「消せない」）。最後の札を消すと曲も外れる（`deleteOverlay`）
             if let song, let text = SongSticker.text(for: song),
                !shots.contains(where: { SongSticker.isOnPhoto($0.overlays, song: song) }) {
                 photoChip(symbol: "music.note", text: text)
@@ -1929,8 +1914,7 @@ struct StoryComposerView: View {
         // 間は必要な所だけ（並びの spacing を 0 にする。8 だと Spacer の両側にも付き、375 幅で真ん中が省かれた）
         HStack(spacing: 0) {
             if topBarShowsAudience {
-                // **左・真ん中・右を1つの並びに**。前は真ん中を上に重ねていて、大きな文字では
-                // 「下書きに保存」と重なり、重なった所は真ん中が指を取った。読み上げも左から順にならなかった。
+                // **左・真ん中・右を1つの並びに**（重ねると、大きな文字で左のボタンの指を真ん中が取る）。
                 // 左右の幅を揃えて（相手の見えない写しを重ねる）、真ん中を画面の真ん中に保つ。詰まったら真ん中が縮む
                 // 写しはボタンではなく同じ字・同じ大きさの見えない物（識別子・読み上げを持たせない）
                 ZStack(alignment: .leading) {
@@ -2286,10 +2270,8 @@ struct StoryComposerView: View {
         return StoryTextEditing.photoShortSide(canvas: typingCanvas, image: shot?.imageSize)
     }
 
-    /// 写真の枠の大きさ（いまの配置のまま）。**高い方を覚える形にはしない**——
-    /// 高い方を覚えると、枠が一時的に高くなった値（以前の「文字と札」モードでフッターが消えたとき）に
-    /// 張り付いて、打つ画面の文字が置いたあとより2割ほど大きく見えた。キーボードの分は、打ち始めた瞬間の
-    /// 枠を `typingCanvas` に写して避ける（キーボードは打ち始めた後に出る）
+    /// 写真の枠の大きさ（いまの配置のまま）。**高い方を覚える形にはしない**（一時的に高くなった値に張り付く）。
+    /// キーボードの分は、打ち始めた瞬間の枠を `typingCanvas` に写して避ける
     private func rememberCanvas(_ size: CGSize) {
         // ひとことのキーボードで縮んだ枠は覚えない（そのまま「Aa」を押すと、縮んだ枠で大きさを決める）。
         // 投票の欄の間（足元が消えて伸びた枠・欄のキーボードで縮んだ枠）も覚えない——札を押すと
@@ -2530,11 +2512,9 @@ struct StoryComposerView: View {
         return !outcome.stopped
     }
 
-    /// カメラで撮った1枚。**写真を選ぶ段で印を付けていた写真があれば、先にそれを読み込む**
-    /// （「次へ」と同じ `load`）。撮った1枚は最後。以前は印を付けた写真が黙って消えた
+    /// カメラで撮った1枚。**写真を選ぶ段で印を付けていた写真があれば、先にそれを読み込む**（撮った1枚は最後）。
     ///
     /// **JPEG にするのは画面の処理の外で**（`CameraCapture` の注記）。その間は読み込み中に数える
-    /// （「次へ」・投稿を押させない）
     private func acceptFromCamera(_ capture: CameraCapture) {
         let pending = StorySimpleRules.picksToLoadBeforeCamera(librarySelection, hasShots: !shots.isEmpty)
         preparingCaptures += 1
@@ -2873,10 +2853,7 @@ struct StoryComposerView: View {
                        : nil
     }
 
-    /// 下書きにする。**焼き込む前の文字のまま残す**
-    /// ——焼いてしまうと位置も色も直せなくなる（投稿と同じ片道になる）。
-    /// **並べた写真を全部残す。** 以前は表示中の1枚だけを渡していて、
-    /// 3枚並べて保存しても開き直すと1枚になっていた
+    /// 下書きにする。**焼き込む前の文字のまま**（焼くと位置も色も直せない）、**並べた写真を全部**残す
     private func saveDraft(asNew: Bool = false) {
         guard !shots.isEmpty else { return }
         // 動画が入っている・読み込み中は書かない。**いっぱいの確かめより先に見る**（動画の回に「いっぱいです」と
