@@ -82,10 +82,7 @@ struct TripBookView: View {
                         .padding(.top, JPSpace.xl)
                 }
                 pages
-                // 次の旅の種（頁23の案5）。自分の一冊だけ。種が無ければ何も出さない
-                if isMine {
-                    NextTripSeedsSection(book: book)
-                } else {
+                if !isMine {
                     TripRouteCopyHost(book: book, isRequested: $copyingRoute)
                 }
                 TripBookColophon(note: TripBookReading.colophonNote(byUploadDate: TripStyle.groupedByUploadDate(book.photos)))
