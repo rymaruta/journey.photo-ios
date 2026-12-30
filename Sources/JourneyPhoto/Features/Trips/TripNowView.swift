@@ -27,7 +27,7 @@ struct TripNowView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     /// 着いた場所、飛ばした場所、着いた時刻
     @State private var progress = TripNow.Progress()
-    /// 飛ばした・行を押して次の場所を替えた、のあとの「元に戻す」の帯（戻り先を持つ・6秒）
+    /// 飛ばした、行を押して次の場所を替えた、写真から「着いた」が付いた、のあとの「元に戻す」の帯（戻り先を持つ・6秒）
     @State private var undo: TripNow.Undo?
     /// 「経路」から開く画面
     @State private var routeRequest: SpotRouteRequest?
@@ -85,6 +85,7 @@ struct TripNowView: View {
                 withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { proxy.scrollTo(Self.topId, anchor: .top) }
             }
         }
+        .modifier(TripNowPhotoArrivals(day: day, wanted: openKeys, found: arriveFromPhotos))
         .modifier(SpotTalkScreen())
         .spotRoute($routeRequest)
     }
@@ -665,6 +666,19 @@ struct TripNowView: View {
         // 押したボタンが札ごと消えるので、替わったことを読み上げで伝える
         guard kind(row.stop) != .none else { return }
         UIAccessibility.post(notification: .announcement, argument: TripNow.spokenHere(row.stop.name))
+    }
+
+    /// 写真で「着いた」を付けてよい場所
+    private func openKeys() -> Set<String> {
+        TripNowPhotos.openKeys(day.stops, progress, refused: TripNowProgress.shared.refused(planId: day.planId))
+    }
+
+    /// 近くで撮った写真が見つかった場所を、着いたことにする。本人の操作の「元に戻す」が出ている間は触らない
+    private func arriveFromPhotos(_ found: [String: Date]) {
+        guard undo == nil, let step = TripNowPhotos.arriving(found, day.stops, progress, here: here,
+                                                             refused: TripNowProgress.shared.refused(planId: day.planId)) else { return }
+        now = Date()
+        take(step)
     }
 
     /// 行を押した・「最後の場所に戻す」: その場所を次にする。何も変わらない（もう次の）行は、下げてある札を開く

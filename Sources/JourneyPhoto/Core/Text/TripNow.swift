@@ -12,6 +12,7 @@ import Foundation
 /// 時刻と移動は**端末で計算する目安**。日程の画面と同じ計算（`TripTimes.planDay`）に通し、同じ場所は同じ時刻になる
 /// （2026-12-21 判断: 前は待ちと Apple の見込みを抜いた別の積み方で、日程の画面と違う時刻を出していた）。
 /// 「着いた」を押したら、**着いた実際の時刻から残りの目安を積み直す**（2026-12-22。前は遅れて着いても元の時刻のままだった）。
+/// 近くで撮った写真があれば、押さなくても「着いた」を付ける（2026-12-30・`TripNowPhotos`）。
 /// 保存している日程も、サーバーもプランの形も変えない。
 /// 画面は `Features/Trips/TripNowView.swift`（開く前の読み込みは `TripNowOpenView.swift`）
 enum TripNow {
@@ -123,6 +124,11 @@ enum TripNow {
         }
     }
 
+    /// `arrivedKeys` の鍵から、何回目かを外した場所の鍵（`Stop.key`）
+    static func placeKey(_ arrivedKey: String) -> String {
+        arrivedKey.lastIndex(of: "#").map { String(arrivedKey[..<$0]) } ?? arrivedKey
+    }
+
     /// 前の版で覚えた数を、先頭からその数ぶんの場所に読み替える（日程が減ったあとの大きすぎる数は全部）
     static func arrived(count: Int, of stops: [Stop]) -> Set<String> {
         Set(arrivedKeys(stops).prefix(max(0, count)))
@@ -203,7 +209,7 @@ enum TripNow {
 
     // MARK: - どの札を出すか（2026-12-22）
 
-    /// いま居る所＝最後に「着いた」を押した場所と、押した時刻。**位置は見ない**（「着いた」を押した所だけ）
+    /// いま居る所＝最後に「着いた」を付けた場所（押した・写真から付いた）と、その時刻。**現在地は見ない**
     struct Here: Equatable {
         /// 着いた場所の鍵（`arrivedKeys` の1つ）
         let key: String
@@ -461,6 +467,8 @@ final class TripNowProgress {
     /// 飛ばした場所と、着いた時刻（1970 年からの秒・2026-12-22）
     nonisolated static let skippedKey = "tripNowSkipped.v1"
     nonisolated static let timesKey = "tripNowTimes.v1"
+    /// 本人が「着いた」を戻した場所（`TripNow.Stop.key`・2026-12-30）。写真からは二度と付けない
+    nonisolated static let refusedKey = "tripNowRefused.v1"
     /// 古い日の分を残さない数（旅は長くても数十日）
     nonisolated static let keep = 60
     /// いま居る所（`TripNow.Here`）。人が居るのは1か所だけなので、覚えるのも最後の1つだけ
@@ -470,13 +478,17 @@ final class TripNowProgress {
     private var values: [String: [String]]
     private var skipped: [String: [String]]
     private var times: [String: [String: Double]]
+    private var refused: [String: [String]]
     private var oldCounts: [String: Int]
+    /// 全部忘れるたびに変わる（写真を読み始めたあとにログアウトしたかを見る）
+    private(set) var session = 0
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         self.values = (defaults.dictionary(forKey: Self.defaultsKey) as? [String: [String]]) ?? [:]
         self.skipped = (defaults.dictionary(forKey: Self.skippedKey) as? [String: [String]]) ?? [:]
         self.times = (defaults.dictionary(forKey: Self.timesKey) as? [String: [String: Double]]) ?? [:]
+        self.refused = (defaults.dictionary(forKey: Self.refusedKey) as? [String: [String]]) ?? [:]
         self.oldCounts = (defaults.dictionary(forKey: Self.oldDefaultsKey) as? [String: Int]) ?? [:]
     }
 
@@ -495,6 +507,7 @@ final class TripNowProgress {
 
     func set(_ progress: TripNow.Progress, planId: String, ymd: String) {
         let k = Self.key(planId: planId, ymd: ymd)
+        noteTakenBack(progress, day: k)
         values[k] = progress.arrived.isEmpty ? nil : progress.arrived.sorted()
         skipped[k] = progress.skipped.isEmpty ? nil : progress.skipped.sorted()
         times[k] = progress.times.isEmpty ? nil : progress.times.mapValues(\.timeIntervalSince1970)
@@ -512,6 +525,23 @@ final class TripNowProgress {
         }
     }
 
+    // MARK: - 本人が戻した場所
+
+    /// そのプランで、本人が「着いた」を戻した場所。日程を別の日へ移しても覚えている
+    func refused(planId: String) -> Set<String> {
+        let prefix = Self.key(planId: planId, ymd: "")
+        return Set(refused.filter { $0.key.hasPrefix(prefix) }.flatMap(\.value))
+    }
+
+    /// 着いていたのに `next` で着いていない場所を、本人が戻した場所として覚える
+    private func noteTakenBack(_ next: TripNow.Progress, day k: String) {
+        let back = Set(values[k] ?? []).subtracting(next.arrived)
+        guard !back.isEmpty else { return }
+        refused[k] = Set(refused[k] ?? []).union(back.map(TripNow.placeKey)).sorted()
+        Self.trim(&refused)
+        defaults.set(refused, forKey: Self.refusedKey)
+    }
+
     /// 日付の古い順に落とす（鍵の後ろが YYYY-MM-DD）
     private static func trim<Value>(_ days: inout [String: Value]) {
         guard days.count > keep else { return }
@@ -524,8 +554,10 @@ final class TripNowProgress {
         values = [:]
         skipped = [:]
         times = [:]
+        refused = [:]
         oldCounts = [:]
-        for key in [Self.defaultsKey, Self.skippedKey, Self.timesKey, Self.oldDefaultsKey, Self.hereKey] { defaults.removeObject(forKey: key) }
+        session += 1
+        for key in [Self.defaultsKey, Self.skippedKey, Self.timesKey, Self.refusedKey, Self.oldDefaultsKey, Self.hereKey] { defaults.removeObject(forKey: key) }
     }
 
     // MARK: - いま居る所
