@@ -170,7 +170,8 @@ enum TripPlanFixture {
                     .spot(spotId: "sp_346663d421dc", note: nil),   // 金沢城公園
                 ]),
                 TripDay(items: [
-                    .spot(spotId: "sp_55aafc4eff86", note: nil),   // 越前海岸 呼鳥門
+                    // 大本山永平寺（公式サイトで読んだ時間がある）
+                    .spot(spotId: "sp_b53a06e14f8d", note: L("開門に合わせて、人の少ないうちに撮る", "Shoot early, before the crowds")),
                     .spot(spotId: "sp_6cfe84e90826", note: nil),   // 越前岬
                 ]),
                 TripDay(items: [.spot(spotId: "sp_4e69d634a874", note: nil)]),   // 千里浜なぎさドライブウェイ

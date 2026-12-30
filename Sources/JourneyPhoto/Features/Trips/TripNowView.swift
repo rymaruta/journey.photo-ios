@@ -289,10 +289,11 @@ struct TripNowView: View {
                 .foregroundStyle(WebTheme.text)
                 .fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: JPSpace.xxs) {
-                if let planned = TripNow.plannedLine(row.arrive) { infoLine(planned, symbol: "clock") }
-                if let move { infoLine(move, symbol: "figure.walk") }
-                if let light { infoLine(light, symbol: "sun.horizon") }
-                if let caution = row.caution { infoLine(caution, symbol: "exclamationmark.circle") }
+                if let planned = TripNow.plannedLine(row.arrive) { TripNowInfoLine(text: planned, symbol: "clock") }
+                if let move { TripNowInfoLine(text: move, symbol: "figure.walk") }
+                if let light { TripNowInfoLine(text: light, symbol: "sun.horizon") }
+                if let caution = row.caution { TripNowInfoLine(text: caution, symbol: "exclamationmark.circle") }
+                TripNowStopNotes(note: row.stop.note, hours: guides.guides[row.stop.key]?.hours)
             }
             TripNowActionRow(spacing: JPSpace.xs, stacks: typeSize.isAccessibilitySize) {
                 if let coords = row.stop.coords {
@@ -444,16 +445,6 @@ struct TripNowView: View {
         let spot = day.spots[stop.key]
         routeRequest = SpotRouteRequest(SpotRoute.Target(name: stop.name, coords: coords, country: stop.country,
                                                          timeZone: spot?.timeZone, slug: spot?.slug))
-    }
-
-    private func infoLine(_ text: String, symbol: String) -> some View {
-        Label {
-            Text(text).fixedSize(horizontal: false, vertical: true)
-        } icon: {
-            Image(systemName: symbol).foregroundStyle(WebTheme.text3)
-        }
-        .font(JPFont.body)
-        .foregroundStyle(WebTheme.muted)
     }
 
     /// 次の場所の日の入り（端末の時計・座標から計算する。圏外でも出る）
@@ -725,7 +716,8 @@ extension TripNowView {
             ("nextRow", D.type { (v: V, a: TripNow.Row) in v.nextRow(a) }),
             ("nextWords", D.type { (v: V, a: TripNow.Row) in v.nextWords(a) }),
             ("nextRowButtons", D.type { (v: V, a: TripNow.Row) in v.nextRowButtons(a) }),
-            ("infoLine", D.type { (v: V, a: String, b: String) in v.infoLine(a, symbol: b) }),
+            ("TripNowInfoLine", TripNowInfoLine.Body.self),
+            ("TripNowStopNotes", TripNowStopNotes.Body.self),
             ("doneCard", D.type { (v: V) in v.doneCard }),
             ("emptyCard", D.type { (v: V) in v.emptyCard }),
             ("todayList", D.type { (v: V, a: [TripNow.Row]) in v.todayList(a) }),
