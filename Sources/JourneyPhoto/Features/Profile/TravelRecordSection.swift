@@ -1,14 +1,8 @@
 import SwiftUI
 
-/// 旅の記録の節（`TravelRecordView` と、押すと出る数え方の説明）。
-///
-/// **マイページと人のページで同じ部品**。どの写真から作るかは呼ぶ側が
-/// `ProfileTravelRecord` で決める。**空（`summary.isEmpty`）なら呼ぶ側が出さない**
-/// ——空の部品を並びに置くと、上下の間だけが残る
-///
-/// プロフィールの見出しの下から、旅の記録の画面（`TravelRecordScreen`）へ移した。
-/// プロフィールには高さ 44 の一行（`TravelSummaryCard`）だけを置く。画面に余白があるので、写真をつないだ線は
-/// **初めから開いて出す**（2026-10-21 に格子を上げるために畳んだ「線を見る」は、ここでは要らないので外した）
+/// 旅の記録の節（`TravelRecordView` と、押すと出る数え方の説明）。**マイページと人のページで同じ部品**。
+/// どの写真から作るかは呼ぶ側が `ProfileTravelRecord` で決める。**空（`summary.isEmpty`）なら呼ぶ側が出さない**
+/// （並びに置くと、上下の間だけが残る）。写真をつないだ線は初めから開いて出す
 struct TravelRecordSection: View {
 
     let summary: ProfileTravelRecord.Summary

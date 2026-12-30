@@ -1,19 +1,12 @@
 import StoreKit
 import SwiftUI
 
-/// 設定の「Pro」の節（板 43）。
+/// 設定の「Pro」の節。買う・見せるの3行だけ。
 ///
-/// 買う・見せるの3行だけにした。前の6行に混ざっていた今週の予報（`LightForecastSettingsRow`）と
-/// 圏外で開ける旅（`OfflineSavedSettingsRow`）は「旅と写真」へ、前の晩の入切（`LightAlertSettingsRows`）は「通知」へ移した。
-/// 1. 「Journey Photo Pro」（Pro マーク 24）。2行目は「次の更新 11月9日、App Store で管理」か、Pro でなければ値段。
-///    Pro でないと読めたら押すと Pro の案内（板 63）、読めていなければ App Store の定期購入の管理。
-///    Pro の人は Pro の頁（`ProPageView`）。管理は頁の上の札から
+/// 1. 「Journey Photo Pro」。2行目は次の更新か、Pro でなければ値段。Pro でないと読めたら押すと Pro の案内、
+///    読めていなければ App Store の定期購入の管理。Pro の人は Pro の頁（`ProPageView`）
 /// 2. 「名前の横のバッジ」。右の値は出しているバッジか「なし」（`ProStatusText.nameSideValue`）
-/// 3. 「サポーター証」。右の値は「No. 0001」。**番号を持つ人だけ**なので節の最後（出なくてもほかの行が動かない）
-///    （やめても番号は残るので、Pro でなくなっても出る・板 64 の注記）
-///
-/// **v2（板 Settings）**: 節の見出しは真鍮の眉ラベル（`SettingsGroup`）。行の絵は外し、
-/// 先頭の Pro の行の Pro マークだけ残す（`ProSettingsLayout.markSide`）
+/// 3. 「サポーター証」。**番号を持つ人だけ**なので節の最後（出なくてもほかの行が動かない）。Pro をやめても番号は残るので出る
 struct ProSettingsSection: View {
 
     /// 自分のプロフィール（読めていなければ nil＝Pro かどうか分からない。案内は出さない）

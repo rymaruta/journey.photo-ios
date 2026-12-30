@@ -188,22 +188,12 @@ final class GalleryViewModel: ObservableObject {
     ///
     /// - 読んでいる間に人が替わった回は書かない（前の人の限定公開を持ち込む）
     /// - 取り消されて出している一覧を残す回（`keepsShownFeed`）は書かない
-    /// - 🔴 **書き終えた回より新しい回だけ書く**。ホームの読み込みは画面の
-    ///   `.task`・引き下げ・限定公開の口の入れ替え（`restrictedChanges`）・ブロックから重なって
-    ///   走り、先に始めた回が後から着くと、後の回の新しい一覧（入れ替わった口の限定公開・
-    ///   引き下げで取り直した数）を古い一覧で戻していた。
-    ///   「最後に始めた回だけ」にしないのは、後の回が取り消されて何も書かなかったとき、
-    ///   先の回の答えまで捨てて古い一覧が残るため——**何も書かなかった回は数えない**
-    /// - 🔴 **引き下げの答えを待っている間に始まった force なしの回は書かない。** force なしの回は
-    ///   60秒の控えから即座に返るので、番号は新しくても中身は引き下げより古い。書くと、あとから
-    ///   着いた引き下げの新しい答えが「古い番号」として捨てられていた。引き下げが着けばそれを書く
+    /// - 🔴 **書き終えた回より新しい回だけ書く**（読み込みは重なって走り、先に始めた回が後から着くことがある）。
+    ///   「最後に始めた回だけ」にしない——後の回が取り消されて何も書かなかったとき、先の回の答えまで捨ててしまう
+    /// - 🔴 **引き下げの答えを待っている間に始まった force なしの回は書かない。** 60秒の控えから返るので、番号は新しくても中身は古い
     ///
-    /// 後の回が**失敗**して帯を書いたあとに先の回が取れても、先の回は書かない
-    /// （帯の「もう一度試す」と引き下げが出口）。引き下げが失敗した回は、待っている間の
-    /// force なしの答えも捨てたまま帯になる（引き下げは利用者が自分で引いたものなので、その結果を出す）
-    ///
-    /// **`/feed` の1ページ目の表示はここを通さない**（`showFirstPage`）。あちらは全件の回の番号とは
-    /// 別の道で、`keepsShownFeed`・人の切り替えの番号・ページの番号（`pageSerial`）で守る
+    /// 後の回が失敗して帯を書いたあとに先の回が取れても、書かない（帯の「もう一度試す」と引き下げが出口）。
+    /// `/feed` の1ページ目はここを通さない（`showFirstPage`・人の切り替えの番号と `pageSerial` で守る）
     private func writes(_ serial: Int, force: Bool, generation: Int) -> Bool {
         guard !keepsShownFeed, generation == viewerGeneration, serial > lastWrittenSerial else { return false }
         if !force, runningForced.contains(where: { $0 < serial }) { return false }
@@ -715,21 +705,14 @@ final class GalleryViewModel: ObservableObject {
         state = .loaded(filtered())
     }
 
-    /// フォローしている人だけ入れ替える。
-    ///
-    /// **`use(viewerId:following:)` を使い回さない**——あちらは範囲を
-    /// 既定へ倒すので、「フォロー中」を選んだ直後に「自分」へ戻ってしまう。
+    /// フォローしている人だけ入れ替える。**`use(viewerId:following:)` を使い回さない**（範囲を既定へ倒す）。
     ///
     /// - Parameters:
     ///   - following: nil は「取れなかった」。**手元の集合は潰さない**
-    ///     （前に取れていたぶんで出し続ける。一度も取れていなければ失敗のまま）
-    ///   - viewerId: **誰の鍵で取ったか。** `self.viewerId` から取らない——
-    ///     `use` が走る前（`.task` が取り消された回）だと nil のままで、
-    ///     取れた集合の持ち主が分からなくなり、次の失敗で空に潰される
-    ///     **遅れて着いた前の人の集合は、呼ぶ側（画面）が `auth.userId` と見比べて捨てる。**
-    ///     ここで `self.viewerId` と比べると、人が替わった直後（`use` がまだの間）に
-    ///     今の人の正しい集合まで捨てる。モデルが捨てるのは**もう離れた人**
-    ///     （`departedViewerIds`）のぶんだけ——前の人の一覧が次の人の「フォロー中」に入らない
+    ///   - viewerId: **誰の鍵で取ったか。** `self.viewerId` から取らない（`use` が走る前だと nil で、集合の持ち主が分からなくなる）
+    ///
+    /// 遅れて着いた前の人の集合は、呼ぶ側（画面）が `auth.userId` と見比べて捨てる。ここで `self.viewerId` と比べると、
+    /// 人が替わった直後に今の人の正しい集合まで捨てる。モデルが捨てるのは**もう離れた人**（`departedViewerIds`）のぶんだけ
     func refreshFollowing(_ following: Set<String>?, viewerId: String, ticket: Int? = nil) {
         guard let following else { return }
         guard !departedViewerIds.contains(viewerId) else { return }
@@ -860,16 +843,8 @@ final class GalleryViewModel: ObservableObject {
         state = .loaded(filtered())
     }
 
-    /// 絞り込みに出すタグ。
-    ///
-    /// **決まった20語だけ**（`TagChoices.all`）。owner の指示:
-    /// 「タグみたいなの多すぎる／フィンランドみたいな個別なのは候補に
-    /// 置きたくない」。以前は写真に付いている語をそのまま多い順に出して
-    /// いたので、`finland`・`helsinki` のような**その旅にしか出てこない
-    /// 固有名詞**が候補に並んでいた（次の写真で押す相手ではない）。
-    ///
-    /// **1枚も無い語は出さない。** 押しても空になるチップを置かない。全件（`photos.json`）から作る。読んだページだけから作ると、
-    /// 下まで送るたびにチップが増えて並びが動く
+    /// 絞り込みに出すタグ。**決まった20語だけ**（`TagChoices.all`。その旅にしか出てこない固有名詞は並べない）。
+    /// **1枚も無い語は出さない。** 全件（`photos.json`）から作る（読んだページだけだと、送るたびにチップが増えて動く）
     var tags: [String] {
         let present = Set(all.flatMap { $0.tags ?? [] }.map { TagChoices.key($0) })
         return TagChoices.all.filter { present.contains(TagChoices.key($0)) }

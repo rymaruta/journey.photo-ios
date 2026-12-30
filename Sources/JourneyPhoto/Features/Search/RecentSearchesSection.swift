@@ -2,14 +2,9 @@ import SwiftUI
 
 /// 探すの欄が空の間に、候補のいちばん上に出す「最近の検索」（`RecentSearchesStore`）。
 ///
-/// 前は探した言葉が残らず、同じ地名を毎回打ち直していた。押す回数: 前「欄」→ 全部打つ、今「言葉」を1回押す。
-///
-/// 見た目（デザインの板 Search と DesignSystem の決まり）:
-/// - 黒地の上の行。言葉は本文（白）、時計の印と × は text-3（合図ではないので真鍮にしない）。
-///   AI に頼んだ文は出さない（AI の履歴は AI の画面の中だけ・`RecentSearchesStore.searchWords`）
-/// - 行・×・「すべて消す」の当たりは 44pt
-/// - 見出しは小さい副文（段の見出し `JPSectionHeading` ほど大きくしない。発見の段より前に出しゃばらない）
-/// - 消すのは確かめずに消す（取り返しの付かない操作・費用・プライバシーではない。CLAUDE.md「聞くのは最小に」）
+/// - 言葉は白、時計の印と × は text-3。AI に頼んだ文は出さない（`RecentSearchesStore.searchWords`）
+/// - 見出しは小さい副文（発見の段より前に出しゃばらない）。行・×・「すべて消す」の当たりは 44pt
+/// - 確かめずに消す（取り返しの付かない操作ではない）
 struct RecentSearchesSection: View {
 
     let words: [String]

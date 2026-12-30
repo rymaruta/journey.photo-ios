@@ -5,12 +5,10 @@ import FoundationModels
 
 /// 端末の AI（Apple の Foundation Models・iOS 26 以上・Apple Intelligence の機種）で組む。
 ///
-/// - 使えるかはアプリが自動で決める（`isAvailable`）。設定の行は作らない（案「推奨で決めた既定」）
-/// - 答えは `@Generable` の型で受け、候補の番号を 1...20 に縛る（形の崩れた答えを出さない）。
-///   候補が 20 件より少ないときの範囲の外の番号は `TripAIPlan.sanitized` が落とす
+/// - 使えるかはアプリが自動で決める（`isAvailable`）。設定の行は作らない
+/// - 答えは `@Generable` の型で受け、候補の番号を 1...20 に縛る。範囲の外の番号は `TripAIPlan.sanitized` が落とす
 /// - 文脈は 4,096 トークン。毎回「今の日程と頼み」だけを送る（会話の履歴は持たない）
-/// - 2026-11-15: Mac の CI のシミュレーター（macos-15-arm64・Xcode 26.3）では `modelNotReady` で使えなかった
-///   （run 1380 の `measured [trip-ai]`）。端末の AI の出来は実機でしか確かめられない
+/// - シミュレーターでは `modelNotReady` で使えない。出来は実機でしか確かめられない
 enum TripAIDevice {
 
     /// この iPhone で端末の AI を使えるか（日本語に対応していることも見る）

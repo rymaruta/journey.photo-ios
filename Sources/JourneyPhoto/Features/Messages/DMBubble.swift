@@ -4,14 +4,12 @@ import UIKit
 // 会話の吹き出しまわりの部品（吹き出し・送っている1通の行・日付の区切り・時刻）。1対1とグループの会話で同じ部品。
 // `DMConversationView.swift` が 1,480 行になったので、見た目と動きを変えずにここへ分けた
 
-/// 吹き出し1つ（2026-11-11 案C「黒塗りに真鍮の縁」・`DMBubbleColors`）。
+/// 吹き出し1つ（色は `DMBubbleColors`）。
 ///
-/// - 自分は accent-soft の塗り＋真鍮 1pt の縁＋白の字・右下の角 6。相手は surface-8・白の字・左下の角 6
-/// - 続けて送った吹き出し（`joinsPrevious`）は、上の付け根の側の角も 6 に詰めて1かたまりに見せる
-/// - 最大幅は会話の幅の 78%（`maxWidth`）
-/// - 本文の URL は押せるリンク（真鍮・下線・`DMLinks`）。このサイトの写真、人、観光スポットなどは会話の上に積み
-///   （`ConversationLinks`）、ほかは Safari で開く
-/// - 送っている最中は薄く、送れなかったら破線の縁＋「送れませんでした ・ もう一度送る」（真鍮の下線・当たり 44）
+/// - 自分は accent-soft の塗り＋真鍮の縁、相手は surface-8。続けて送った吹き出し（`joinsPrevious`）は、付け根の側の角を詰める
+/// - 本文の URL は押せるリンク（`DMLinks`）。このサイトの写真、人、観光スポットなどは会話の上に積み（`ConversationLinks`）、
+///   ほかは Safari で開く
+/// - 送っている最中は薄く、送れなかったら破線の縁＋「もう一度送る」
 struct DMBubble: View {
     let text: String
     let mine: Bool

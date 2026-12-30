@@ -2,15 +2,8 @@ import SwiftUI
 import PhotosUI
 import UIKit
 
-/// 撮影画面と同じ37種類を、撮影前にも学べる読み物として見せる。
-/// 図は実際の写真ではなく、カメラに出るガイド線の配置例。
-///
-/// **v2（板 Compositions）**: 大見出しは明朝 30 の「構図一覧」。節の見出しは真鍮の眉ラベルと消えていく線
-/// （`JPEyebrowLine`）、行は札に入れず 64 の素の行に白 8% の区切り線。
-///
-/// 上のバーの題「撮影ガイド」をやめた（大見出しと2つの名前が同時に出て、説明の画面の
-/// 戻るボタンも「撮影ガイド」になっていた）。題も戻るボタンも「構図一覧」。左右の端は設定と同じ 16、行は設定の行と同じ字
-/// （題 15・説明 13 の text-2・矢印 13 の白 35%・`JPRowStyle`）
+/// 撮影画面と同じ37種類を、撮影前にも学べる読み物として見せる。図は実際の写真ではなく、カメラに出るガイド線の配置例。
+/// 題も戻るボタンも「構図一覧」（大見出しと2つの名前を同時に出さない）
 struct CompositionCatalogView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -401,13 +394,8 @@ struct CompositionExplanationView: View {
 /// 一覧と詳細で同じ作例・解説を使い、撮影時の線と食い違わないようにする。
 enum CompositionExample {
     /// 作例の絵の下の札。入っている作例は**すべて実際の写真**（出典と許諾は
-    /// `Tools/composition-examples/photo-sources.json`、確認の記録は `docs/composition-ai-review.json`・source: photo）。
-    ///
-    /// 文字どおりの形を描いた AI の絵（Z の字の道・線だけの絵）は写真の作例に
-    /// なっていなかったので、無料で商用に使え表記の要らない写真（CC0・パブリックドメイン）に替えた。残りの21枚も写真に替え、AI の絵はもう入っていない。
-    /// 「AI生成」の札と、写真の構図を分けていた集合（photoKinds）は外した。AI の絵（source: individual）を
-    /// 戻すと `CompositionAIExampleTests` が落ちる
-    /// 「作例写真」は撮る人の言葉なので、何の写真かをそのまま言う
+    /// `Tools/composition-examples/photo-sources.json`、確認の記録は `docs/composition-ai-review.json`）。
+    /// AI の絵（source: individual）を戻すと `CompositionAIExampleTests` が落ちる
     static var bundledCaption: String { L("この構図で撮った写真", "Photo using this composition") }
 
     static func scene(for kind: CompositionKind) -> String {

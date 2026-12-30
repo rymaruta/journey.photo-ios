@@ -1,15 +1,11 @@
 import Foundation
 import Combine
 
-/// 写真から行き先を選ぶ画面の状態（`TripPickerView`・`TripPickerDraftView`）。
+/// 写真から行き先を選ぶ画面の状態。札の山（`TripPicker.deck`）を1枚ずつめくり、**行きたい／見送る**を積む。
+/// 積んだ順に「ひとつ戻す」で戻せる。下書きは選んだ場所から**毎回作り直す**。
 ///
-/// 札の山（`TripPicker.deck`）を1枚ずつめくり、**行きたい／見送る**を積む。
-/// 積んだ順に「ひとつ戻す」で戻せる。下書きは選んだ場所から**毎回作り直す**
-/// （地域で束ねる・日へ割り振るのは `TripPicker`）。
-///
-/// 「行きたい」への出し入れ（`WishlistSync`）は画面が呼ぶ。ここは**1本ずつ流す列**
-/// （`enqueueWish`）だけを持つ——入れる途中で「ひとつ戻す」を押すと、外す要求が
-/// 送信中の印（`isSending`）で捨てられ、戻したのに「行きたい」に残っていた、を防ぐ。
+/// 「行きたい」への出し入れ（`WishlistSync`）は画面が呼ぶ。ここは**1本ずつ流す列**（`enqueueWish`）だけを持つ
+/// ——入れる途中で「ひとつ戻す」を押すと、外す要求が送信中の印（`isSending`）で捨てられ、「行きたい」に残ってしまう
 @MainActor
 final class TripPickerModel: ObservableObject {
 

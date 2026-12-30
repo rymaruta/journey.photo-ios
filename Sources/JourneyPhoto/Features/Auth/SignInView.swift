@@ -13,12 +13,8 @@ enum GoogleButtonColors {
 
 /// ログイン・新規登録・パスワードの再設定。1画面で切り替える。
 ///
-/// **行き止まりを作らない。** 確認コードが届かない／パスワードを忘れた、の
-/// 出口が無いと、その人はアカウントを作り直すしかなくなる。
-///
-/// **形（板 SignIn）**: 上に写真のタイル（4列×3段・-4°）、**ロゴと一言は写真の下の黒い地**（写真に字を重ねない）、
-/// その下に欄とボタン。主ボタンは白（写真のある画面・CLAUDE.md の owner の好み）で、
-/// Apple のボタンも白（Apple の決まり・`appleButton`）
+/// **行き止まりを作らない。** 確認コードが届かない／パスワードを忘れた、の出口を必ず置く。
+/// 写真のタイルに字を重ねない（ロゴと一言はその下の黒い地）
 struct SignInView: View {
 
     var reason: String?
@@ -640,17 +636,13 @@ struct SignInView: View {
         .accessibilityIdentifier("signin.switch")
     }
 
-    /// 外のアカウントの入口（「Apple でサインイン」札 #601・「Google でログイン」札 #715・2026-11-23）。
-    /// 押す回数は Apple が2回（ボタン → Face ID）、Google が2〜3回（ボタン → アカウントを選ぶ（→ 続ける））。
+    /// 外のアカウントの入口（「Apple でサインイン」「Google でログイン」）。
     ///
-    /// 🔴 **Apple の標準のボタン（`SignInWithAppleButton`）をそのまま使う**（審査指針 4.8・Apple の HIG。
-    /// 形・字・印を作り替えない）。黒地なので白の形。**板 SignIn の「黒い地に白い線」にはしない**——Apple の決まりは、
-    /// 黒を「don't use it on black or dark backgrounds」、白を「Use this style on dark backgrounds」と言う（2026-12-28 に確認）。**Apple がいちばん上、Google と同じ幅と高さ**
-    /// （小さい画面 46、ほか 50・模型 NL2x）、角はカプセル。登録の側では「Apple で登録」の字にする（押した後の流れは同じ）。
+    /// 🔴 **Apple の標準のボタン（`SignInWithAppleButton`）をそのまま使う**（審査指針 4.8・HIG。形・字・印を作り替えない）。
+    /// 黒地なので白の形（Apple の決まり）。**Apple がいちばん上、Google と同じ幅と高さ**。登録の側では「Apple で登録」の字にする。
     ///
-    /// 置き場所（2026-11-23 判断・模型 NL2x の案）: 欄の上。前は答えが来てから出るので、出たときにメールの欄が約 150pt
-    /// 下へずれた。いまは画面の下から積むので、出し入れで欄は動かず、上の写真の側が縮む。さらに前回の答えで最初から
-    /// 描く（`ExternalSignInMemory`）。いちばん詰めた形では「またはメールアドレスで」の線を消す
+    /// 画面の下から積むので、出し入れで欄は動かず、上の写真の側が縮む。前回の答えで最初から描く（`ExternalSignInMemory`）。
+    /// いちばん詰めた形では「またはメールアドレスで」の線を消す
     private var externalSection: some View {
         VStack(alignment: .leading, spacing: metrics.externalGap) {
             // いちばん詰めた形（`paired`）だけ横に並べる（Apple が左・同じ幅と高さ。Apple の決まり: ほかのボタンと同じ大きさ）
@@ -1775,14 +1767,13 @@ enum SignInLayout {
     /// 詰めた形の字の大きさの上限（特大。アクセシビリティの大きい字はここで止める）
     static let compactTypeLimit: DynamicTypeSize = .xxxLarge
 
-    /// 4つの形（模型 NL2x の案と owner「スクロールしないといけないのが嫌だ」）。
-    /// - `regular`: 390×844 以上の寸法（Apple と Google 50、欄 50、主ボタン 52、間 12、見出し 40）
-    /// - `compact`: 375×667 の寸法（46、44、48、間 10、見出し 32）
-    /// - `tight`: シートの見出しや上の一文で `compact` でも入らないとき、欄の名前の行と「またはメールアドレスで」の線を消し、間 8、見出し 28
-    /// - `paired`: `tight` では写真が細い帯になるとき（375×667）、Apple と Google を横に並べる（板 SignIn の小さい画面）
+    /// 4つの形（スクロールさせない）。
+    /// - `regular`: 390×844 以上
+    /// - `compact`: 375×667
+    /// - `tight`: シートの見出しや上の一文で `compact` でも入らないとき。欄の名前の行と「または」の線を消す
+    /// - `paired`: `tight` では写真が細い帯になるとき、Apple と Google を横に並べる
     ///
-    /// **見出しと一文は、どの形でも必ず出す**。詰めるのは上の写真のタイル（`photoHeight`）と、欄の名前の行・
-    /// 「または」の線・ボタンの並べ方。見出し・一文・ボタン・欄は削らない
+    /// **見出し・一文・ボタン・欄は、どの形でも削らない**
     enum Density: Equatable, CaseIterable { case regular, compact, tight, paired }
 
     struct Metrics: Equatable {

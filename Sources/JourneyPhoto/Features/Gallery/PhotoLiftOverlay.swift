@@ -6,13 +6,8 @@ import FoundationNetworking
 
 /// ホームの写真の読み上げの操作「保存・送る・ストーリーで紹介」の行き先（決まりは `PhotoLift`）。
 ///
-/// 札（`HomeFeedTile`）の読み上げの操作が行き先を選び、ホーム（`GalleryView`）の上に重ねた `PhotoLiftOverlay` が
-/// 実行する（送るは顔の段を開く）。**顔の段が開いている間はホームの縦の送りと横の払いを止める**
-/// （`GalleryView` の `scrollDisabled`・`ProfileTabPager` の払いの始まり）。
-///
-/// 指で写真を手に取って運ぶ身振りは 1.1.84 から止めていた（`PhotoLift.homeGestureEnabled`・
-/// ホームの払いを奪っていた）。止めたまま使っていなかったので、身振り・上の帯と右の半円・弾く判定・はじめての案内を消した。
-/// 戻すときは札 #733 の片づけの PR の前の版（`HomeMosaic.swift`・この頁・`PhotoLift.swift`）から持ってくる
+/// 札（`HomeFeedTile`）の操作が行き先を選び、ホームに重ねた `PhotoLiftOverlay` が実行する（送るは顔の段を開く）。
+/// **顔の段が開いている間はホームの縦の送りと横の払いを止める**
 @MainActor
 final class PhotoLiftCenter: ObservableObject {
 

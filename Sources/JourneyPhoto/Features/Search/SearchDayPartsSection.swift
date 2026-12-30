@@ -1,13 +1,11 @@
 import SwiftUI
 
-/// 「時間帯で探す」の段（朝、日中、夕方、夜）。探すの最初の画面で「季節で探す」の次に置く。
+/// 「時間帯で探す」の段（朝、日中、夕方、夜）。
 ///
-/// 前は「季節で探す」の下に時間帯のチップ（朝、夕方、夜）の1行があった。頭のチップ「時間帯」から飛べるよう、段に分けた。日中も出す（案の4枚）。
-/// - **当たるものが無い時間帯の札は出さない**（「季節で探す」と同じ決まり・`shown(available:)`）。1つも無ければ段ごと出さない
-/// - 当たるかどうかは、検索を送った後の時間帯の絞り込みと同じ物差し（`SearchView.availableDayParts`）
-/// - 押すと、その時間帯で絞った結果へ移る（検索の後の絞り込みと同じ `SearchViewModel.select(dayPart:)`）
-/// - 札は写真の札（案の模型 82×110 の縦長・`SearchDayPartCard`）。写真はその時間帯に撮られた写真の中でいちばん人気の1枚
-///   （`ShootingTime.covers`・カテゴリの札と同じ決まり）。字は写真の下。写真が無い・読めないときは同じ枠に印
+/// - **当たるものが無い時間帯の札は出さない**（`shown(available:)`）。1つも無ければ段ごと出さない。
+///   物差しは検索を送った後の絞り込みと同じ（`SearchView.availableDayParts`）
+/// - 押すと、その時間帯で絞った結果へ移る（`SearchViewModel.select(dayPart:)`）
+/// - 写真はその時間帯に撮られた写真の中でいちばん人気の1枚（`ShootingTime.covers`）。無い・読めないときは同じ枠に印
 struct SearchDayPartsSection: View {
     /// 出す時間帯（`shown(available:)` で絞った物）
     let parts: [ShootingTime.DayPart]

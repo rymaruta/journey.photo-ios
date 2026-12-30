@@ -190,15 +190,12 @@ extension DeviceTripText {
     static let introMoreInfo = MoreInfo.privacyFeatures
 }
 
-/// 端末の一冊を開いた画面。**投稿した一冊（`TripBookView`）と同じ形**:
-/// 表紙 → 数字の段 → 日ごとのページ（1枚ずつ大きく、縦長の2枚は横に）→ 終わりの所。部品は `TripBookParts`。
-/// 前は日ごとの4列の格子だった（一覧に見え、「一冊」にならなかった）。
+/// 端末の一冊を開いた画面。**投稿した一冊（`TripBookView`）と同じ形**（部品は `TripBookParts`）。
 ///
 /// 端末の写真は撮影地の名前を1冊に1つしか引かない（`DeviceTripShelfStore.names`）ので、たどった場所は出さず、
 /// 日の見出しは日付だけ。写真の寸法は開いたときに引き、**引き終えるまでは骨組み**（`PhotoLibrary.sizes`）。
 ///
-/// **共有（この一冊を送る）は出さない**（`DeviceTrips.canShare`）。下の主ボタンで
-/// 「旅の写真から」の流れへ進み、この旅の写真を選んで投稿できる（既存の流れ・写真のある画面なので白）
+/// **共有は出さない**（`DeviceTrips.canShare`）。下の主ボタンで「旅の写真から」の流れへ進み、この旅の写真を選んで投稿できる
 struct DeviceTripBookView: View {
 
     let trip: LibraryTrip

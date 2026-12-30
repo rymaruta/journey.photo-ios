@@ -913,12 +913,8 @@ struct OfficialSpotView: View {
 
     /// 横に送る帯。1枚ごとに写真のすぐ下へ「題 / 写真: 作者 / ライセンス / Wikimedia Commons」。
     ///
-    /// 板（SpotDetail）の「この場所の写真」は 3列の格子だが、あれは**切り抜く**
-    /// 正方形の格子。作例は切り抜かない（CC BY-SA の写真を改変と受け取られる余地を作らない・
-    /// docs/spot-samples-commons.md）うえに1枚ごとに4つの項目の出典が付くので、格子では
-    /// 文字が写真より長くなる。高さをそろえ、幅を写真の縦横比に合わせた横送りの帯にした。
-    /// 見出し・注記・出典の文字は板の節（見出し 12・text-3）に、リンクは真鍮（黒地の上・
-    /// 出典のリンクは真鍮＝CLAUDE.md の owner の好み）に合わせる
+    /// 格子にしない——作例は切り抜かない（CC BY-SA の写真を改変と受け取られる余地を作らない・docs/spot-samples-commons.md）うえに、
+    /// 1枚ごとに出典が付く。高さをそろえ、幅を写真の縦横比に合わせる
     @ViewBuilder
     private var samplesSection: some View {
         let samples = shownSamples

@@ -1,17 +1,7 @@
 import SwiftUI
 
-/// ブロックした人の一覧と解除。
-///
-/// **解除できる場所が要る。** ブロックだけできて外せないと、
-/// 誤って押した人が戻せない。
-///
-/// **v2（板 BlockedUsers）**: 左寄せの明朝 30 の大見出しと説明（13・text-2）、人の行は 64 で
-/// 下に白 8% の区切り線、アイコンは少し灰色に（見えなくなった人だと分かる・`BlockedUsersLayout.avatarGrayscale`）、
-/// 「解除」は線のボタン（白 14%）
-///
-/// 0人・読み込み中・読めなかったときを、ほかの画面と同じ共通の部品にした
-/// （`EmptyState`・`JPLoadingState(.personRows(trailing: .pill))`・`ErrorBanner` の「もう一度試す」）。
-/// 前は灰色の1行、真ん中の回る印、赤い文だけで、読めなかったときに「もう一度」が無かった（引っぱって読み直すしかなかった）
+/// ブロックした人の一覧と解除。**解除できる場所が要る**（誤って押した人が戻せない）。
+/// アイコンは少し灰色に（見えなくなった人だと分かる・`BlockedUsersLayout.avatarGrayscale`）
 struct BlockedUsersView: View {
 
     @EnvironmentObject private var environment: AppEnvironment

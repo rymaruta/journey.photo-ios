@@ -1,15 +1,11 @@
 import SwiftUI
 
-/// 乗車券（旧: 名刺の一枚）を選ぶ（板 PassCardPick）。すれちがった人の手元に、カードになって届く一枚。
+/// 乗車券の一枚を選ぶ。すれちがった人の手元に、カードになって届く。
 ///
-/// - 選べるのは**全体に公開している自分の写真だけ**（公開範囲を絞った写真は相手の端末で引けない・
-///   `PassExchange.isPublicCard`）。公開一覧（`photos.json`）に載っているものから選ぶ
-/// - 上の見本は、相手に届くカードと同じ回る部品（`PassSpinCard` → `PassSpinTicket`）。指で回して裏も見られる。**番号は出さない**
-///   （番号は受け取った側の帳の順で決まり、自分の側では決まらない）
-/// - 主ボタンは白（写真のある画面の主ボタン・CLAUDE.md の owner の好み。板は真鍮の塗りだが owner の決まりを取った）
-/// - **券面**（Pro）: 見本の下に券面を選ぶ欄。Pro でない人にも見本は見せ、押すと Pro の案内（`PaywallView`）。
-///   選んだ券面は設定（`PassSettings.faceStyle`）に保存し、電波で相手に届く。Pro をやめたら見本はマルス券に戻る
-///   （選んだ値は残す・`PassTicketFaceStyle.own`）
+/// - 選べるのは**全体に公開している自分の写真だけ**（公開範囲を絞った写真は相手の端末で引けない・`PassExchange.isPublicCard`）
+/// - 上の見本は、相手に届くカードと同じ回る部品（`PassSpinCard`）。**番号は出さない**（受け取った側の帳の順で決まる）
+/// - **券面**（Pro）: Pro でない人にも見本は見せ、押すと Pro の案内。選んだ券面は `PassSettings.faceStyle` に保存する。
+///   Pro をやめたら見本はマルス券に戻る（選んだ値は残す・`PassTicketFaceStyle.own`）
 struct PassCardPickView: View {
 
     @EnvironmentObject private var pass: PassStore

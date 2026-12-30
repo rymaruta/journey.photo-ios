@@ -1,16 +1,9 @@
 import SwiftUI
 import UIKit
 
-/// 設定の「通知」の札の「朝焼けの前の晩に知らせる」の入切（Pro）。`PushSettingsGroup` の札の中に置く。
-///
-/// プロフィールの `lightAlert`（既定 受け取る）を部分更新で送る。**Pro でなければ押すと Pro の案内**（入切は動かさない）。
-/// **Pro でない人には入切をオフに見せる**（`LightAlertToggleRule.shownOn`）。
-/// 前は既定の「受け取る」のままオンに見え、押すと Pro の案内が出た——オンなのに何も届かない形だった。
-/// プロフィールが読めていない（圏外など）ときは出さない。
-///
-/// 知らせの入切を「通知」の札に集めた。
-/// 前は Pro の節の6行目で、お知らせの歯車から開く画面にも無かった。今週の予報を開く行（`LightForecastSettingsRow`）は
-/// 「旅と写真」へ分けた。端末で通知が許可されていないときの帯は札が1つだけ出す（`PushSettingsGroup`）ので、ここでは出さない
+/// 設定の「通知」の札の「朝焼けの前の晩に知らせる」の入切（Pro）。プロフィールの `lightAlert` を部分更新で送る。
+/// **Pro でなければ、入切をオフに見せ**（`LightAlertToggleRule.shownOn`）、押すと Pro の案内（オンなのに何も届かない形にしない）。
+/// プロフィールが読めていないときは出さない。端末で通知が許可されていないときの帯は `PushSettingsGroup` が1つだけ出す
 struct LightAlertSettingsRows: View {
 
     /// 自分のプロフィール。読めていなければ nil

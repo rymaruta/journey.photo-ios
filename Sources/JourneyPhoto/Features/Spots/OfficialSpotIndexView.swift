@@ -1,20 +1,12 @@
 import SwiftUI
 
-/// 全国の一覧: 観光スポットの見出しで閉じた一覧（海外だけの版は 2026-12-23 に国の札 `CountryGridView` へ替えた）。
+/// 全国の一覧: 観光スポットの見出しで閉じた一覧（「47都道府県」の「全国の一覧」・スタンプ帳の「すべて」から）。
 ///
-/// - 「47都道府県」の「全国の一覧」・スタンプ帳の「すべて」から。県・国ごとの見出しで区切り、
-///   上の地方と海外の地域のチップで跳べる（県は北から・`SpotPrefectureIndex.nationalSections`）
-/// - **見出しを押すと閉じる・開く**。開いたときは閉じておき、
-///   見たい県・国だけを開く。開け閉めと見ていた位置は覚える（決まりと理由は `SpotIndexFolds`）
-///
-/// 上に探す欄（`SearchBox`）を置き、**名前・読み・別名**で絞る（地図・探すと同じ `OfficialSpotIndex.matches`。
-/// `RegionList.sections` の `query`・`aliases` から通す）。行は「場所から探す」の一覧と同じ場所の札の行（`PlaceSpotRow`）。
-/// 県の一覧（1県だけ）は「場所から探す」の一覧（`PlaceSpotListView`）に移した（季節のチップと並びを持つ）。
-///
-/// 並び: 位置を**もう許している人だけ**県の中を近い順（`CurrentLocation.locateIfAllowed`・尋ねない）。
-/// 許していない人は名前の順（`OfficialSpotList.rows`）。
-///
-/// 行の写真の詳細は、頭から見えた所までだけ読む（`SpotDetailNeeds.ListDepth`・地図の一覧と同じ）
+/// - 県・国ごとの見出しで区切り、上のチップで跳べる（`SpotPrefectureIndex.nationalSections`）
+/// - **見出しを押すと閉じる・開く**。開いたときは閉じておき、開け閉めと見ていた位置は覚える（`SpotIndexFolds`）
+/// - 上の探す欄は、**名前・読み・別名**で絞る（地図・探すと同じ `OfficialSpotIndex.matches`）
+/// - 並びは、位置を**もう許している人だけ**県の中を近い順（尋ねない）、ほかは名前の順（`OfficialSpotList.rows`）
+/// - 行の写真の詳細は、頭から見えた所までだけ読む（`SpotDetailNeeds.ListDepth`）
 struct OfficialSpotIndexView: View {
 
     /// 探すが持っている撮影スポットの索引（`OfficialSpotService.fetchIndex`）

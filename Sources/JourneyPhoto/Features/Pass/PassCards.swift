@@ -273,14 +273,10 @@ struct PassCardFront: View {
             .fixedSize()
     }
 
-    /// 区間の地名。**大きさは発・着で同じ**（`route.fontSize`）。札は寸法が決まっていて、字の大きさは並びに
-    /// 収まるよう数えて決めるので、文字の大きさの設定では動かさない（動かすと片側だけ欄からはみ出して縮み、
-    /// 左右がまたそろわなくなる）。
+    /// 区間の地名。**大きさは発・着で同じ**（`route.fontSize`）。札は寸法が決まっているので、文字の大きさの設定では動かさない。
     ///
-    /// 🔴 **`minimumScaleFactor` を付けない**。付けていた版では、Mac の画面写真
-    /// （「東京 → フランス」）で欄に十分収まる「東京」だけが下限（12pt）まで縮み、発と着がそろわなかった。
-    /// 大きさは `routeLayout` で欄に収まるよう数えて決めてあるので、縮めずにその大きさで描く。
-    /// 数え方が外れて収まらないときは、縮めずに末尾を「…」で切る（左右の大きさは崩さない）
+    /// 🔴 **`minimumScaleFactor` を付けない**（片側だけ縮み、発と着がそろわない）。欄に収まる大きさは `routeLayout` が数えて決める。
+    /// 外れて収まらないときは、縮めずに末尾を「…」で切る
     private func routeName(_ text: String, _ route: PassCardStyle.RouteLayout) -> some View {
         Text(text)
             .font(.custom(JPFont.displayName, fixedSize: CGFloat(route.fontSize)))

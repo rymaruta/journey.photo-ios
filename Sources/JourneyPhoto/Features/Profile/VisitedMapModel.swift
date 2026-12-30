@@ -1,17 +1,13 @@
 import SwiftUI
 import Combine
 
-/// 行った県マップの画面の状態。記録の判定・保存は Core（`VisitedPrefectures`・
-/// `VisitedPrefectureStore`）が持ち、ここは**画面の操作を記録の変更に結ぶ**だけ。
+/// 行った県マップの画面の状態。記録の判定・保存は Core（`VisitedPrefectures`・`VisitedPrefectureStore`）が持ち、
+/// ここは**画面の操作を記録の変更に結ぶ**だけ。保存のたびに端末へ書く。サーバーには送らない。
 ///
-/// 2026-11-29 判断・案1「行った所を行った県にまとめる」（承認済みの頁: https://claude.ai/artifact/PUaGFFjg5bxSC8XU5XqMAr）:
-/// - **写真で分かった県は押さなくても塗る**（`VisitedPrefectures.photoPrefectures`・メダル「都道府県」と同じ当て方）。
-///   写真の候補・「候補から外す」はなくした
-/// - **県を押すと札が開き、その県のスタンプが出る。** 回数は札の「−1 回」「＋1 回」で変える（写真の無い旅を足すときだけ）。
-///   2026-11-10 の案 A（押す＝1 回足す・押した県の小さな帯）はやめた: 写真の県を見るために押すたびに回数が増えてしまうため
+/// - **写真で分かった県は押さなくても塗る**（`VisitedPrefectures.photoPrefectures`・メダル「都道府県」と同じ当て方）
+/// - **県を押すと札が開く。** 回数は札の「−1 回」「＋1 回」だけで変える（押すたびに足すと、見るだけで回数が増える）
 /// - 戻し方: 「ひとつ戻す」（20手）・札の ＋− のあとの「取り消す」（5秒）
 /// - 祝い（`celebration`）は周が増えたときに1回だけ。開いた時点・写真を読んだ時点ですでにそろっていれば出さない
-/// - 保存のたびに端末へ書く。サーバーには送らない
 @MainActor
 final class VisitedMapModel: ObservableObject {
 

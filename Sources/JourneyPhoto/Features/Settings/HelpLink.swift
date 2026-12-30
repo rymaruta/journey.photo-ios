@@ -4,17 +4,10 @@ import UIKit
 import SafariServices
 #endif
 
-/// 使い方（Web の `/help`）。
+/// 使い方（Web の `/help`）。目次の入口は **設定 → ヘルプと規約 → 使い方 の1か所だけ**（`HelpEntryTests` が見張る）。
+/// 長い説明を縮めた画面に限り、その機能の頁を「くわしく ›」（`MoreInfoLink`）から開く。
 ///
-/// 中身は Web の頁（機能ごとに絵1枚と3行）。目次の入口は **設定 → ヘルプと規約 → 使い方 の1か所だけ**
-/// （資料「説明なしで分かるアプリ」の決まり・`HelpEntryTests` が見張る）。
-///
-/// 長い説明を縮めた画面に限り、その機能の頁を「くわしく ›」（`MoreInfoLink`）から開く。ほかの開き方は足さない。
-///
-/// **アプリの中の Safari（`SFSafariViewController`）で開く。** 頼まれた形は「規約と同じ開き方」
-/// だったが、規約の行は `Link`（Safari のアプリへ出る）だった。資料の推奨は「アプリの中の Safari の窓」で、
-/// 読み終えたら「閉じる」で設定に戻れる方が迷わない（Safari のアプリへ出ると、戻るのに左上の小さな戻るが要る）。
-/// 規約の開き方は変えていない。
+/// **アプリの中の Safari（`SFSafariViewController`）で開く。** 読み終えたら「閉じる」で設定に戻れる
 enum HelpLink {
     static var url: URL { AppConfig.siteBaseURL.appendingPathComponent("help") }
     /// 機能ごとの頁（Web の `/help/<slug>`・`lib/data/helpPages.ts` の slug）。画面の「くわしく ›」から開く（`MoreInfoLink`）

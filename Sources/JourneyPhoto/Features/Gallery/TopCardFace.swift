@@ -153,13 +153,8 @@ struct TopCardFace: View {
 
 /// 札の左の写真の枠（幅 88・札の背いっぱい）。**写真の縦横比で札の背を変えない**。
 ///
-/// 前は写真（`RemoteImage` の `resizable().aspectRatio(contentMode: .fill)`）に直に `.frame(maxHeight: .infinity)` を
-/// 付けていた。横にめくる並びは背を揃えるため高さを決めずに測る（`fixedSize(vertical:)`）ので、そのとき写真は
-/// 幅 112 に縦横比で合わせた背を返し、縦長の写真では札の背がそれに伸びていた。Mac run 1321 では
-/// 花の窟神社の写真（960×1280・3:4）で 112×1280/960 = 149.3 になり、並びの3枚とも 149.3 に揃った
-/// （どちらも札が幅 112、背 116 だった頃の値。いまは 88 と 96）。
-/// 枠は背の要らない `Color.clear` で作り、写真は上に重ねて枠に合わせて切る（端末の写真の
-/// `LibraryShotImage` も同じ形）。高さを決めずに測っても写真の背を返さないので、札の背は最小の `cardHeight` か字の背で決まる
+/// 枠は背の要らない `Color.clear` で作り、写真は上に重ねて切る。写真に直に `maxHeight: .infinity` を付けると、
+/// 高さを決めずに測る（`fixedSize(vertical:)`）ときに写真の縦横比の背が返り、札の背が伸びる
 struct TopCardPhotoSlot<Content: View>: View {
     @ViewBuilder let content: Content
 

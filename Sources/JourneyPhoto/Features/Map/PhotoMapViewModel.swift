@@ -69,14 +69,8 @@ final class PhotoMapViewModel: ObservableObject {
         return officialPins.first { $0.spotId == spot.spotId }
     }
 
-    /// 検索欄に打っている字（欄の束ね先）。**打つたびには絞り直さない**——
-    /// 1字ごとに全件を絞り、ピンを束ね直していた（docs/QUALITY_2026-10-03.md の P2）。
-    /// 打つのが `queryDebounce` だけ止まったら `query` へ写す。確定（return）は `commitTypedQuery()`、
-    /// × は `query = ""` でその場で効かせる。
-    ///
-    /// 間引きは 250ms。探すの人の検索（`SearchViewModel.search`・300ms）は通信の
-    /// ための待ちで、ここは手元の絞りだけなので少し短くする。仕組みは同じ（前の待ちを取り消し、
-    /// 眠ってから写す）だが、あちらは通信の回の番号まで持つので関数は分けたまま
+    /// 検索欄に打っている字（欄の束ね先）。**打つたびには絞り直さない**（1字ごとに全件を絞り、ピンを束ね直すと重い）。
+    /// 打つのが `queryDebounce` だけ止まったら `query` へ写す。確定（return）は `commitTypedQuery()`、× は `query = ""` でその場で効かせる
     @Published var typedQuery = "" {
         didSet {
             guard typedQuery != oldValue else { return }
@@ -414,20 +408,15 @@ final class PhotoMapViewModel: ObservableObject {
     /// （`officialSpots` は知らせない値・地図の描き直しで回らないように、行が変わった回だけ上がる）
     @Published private(set) var listDetailsRevision = 0
 
-    /// 「リストで見る」の「観光スポット」「県ごと」に出す行（`needs`・`SpotDetailNeeds.mapSpotList` / `mapRegionList`）の詳細を読み、
-    /// 届いたら行を入れ替えて一覧を描き直させる（分けた置き場）。
+    /// 「リストで見る」に出す行（`needs`）の詳細を読み、届いたら行を入れ替えて一覧を描き直させる。
+    /// 詳細の和が予算（`OfficialSpotService.detailPrefetchBudget`）を超えると、索引のあとは全区分を読まないため。
     ///
-    /// 詳細の和が予算（`OfficialSpotService.detailPrefetchBudget`）を超えると、索引のあとは全区分を読まない。
-    /// ピンだけ読んでいた回は、一覧の行が索引だけのまま（丸写真が無くカメラの印）になっていた。
-    /// 画面は `.task(id: SpotDetailNeeds.listTaskId(needs, generation: loadGeneration))` で呼ぶ——重ねたら鍵が空になって止まる。
+    /// 画面は `.task(id: SpotDetailNeeds.listTaskId(needs, generation: loadGeneration))` で呼ぶ。
+    /// **読み込みの回（`loadGeneration`）も鍵に入れる**——途中で読み直し（`load`）が始まるとこの回の答えは捨てるので、
+    /// `needs` だけの鍵だと走り直さず、行が索引だけのまま残る。
     ///
-    /// **読み込みの回（`loadGeneration`）も鍵に入れる**。読んでいる途中に読み直し（`load`）が
-    /// 始まると、下の見張りでこの回の答えは捨てる。索引は60秒の控えから同じ索引だけの行で返るので、`needs` だけの鍵は
-    /// 変わらず、`.task` が走り直さない——行がカメラの印のまま残っていた。回が変われば鍵も変わり、読み直す。
-    ///
-    /// **取れなかった区分は時間で叩き直さない。** 行は索引のまま残り、鍵も変わらないので回り続けない。
-    /// 直るのは、一覧が次の頁に進んで深さが上がったとき（鍵が変わる）・札を開き直したとき（`.task` が走り直す）・
-    /// 読み直し（`load`・回が変わる）のとき。区分の側も取れなかった区分を60秒は叩かない（`OfficialSpotService.shardRetryAt`）
+    /// **取れなかった区分は時間で叩き直さない。** 直るのは、鍵が変わったとき・札を開き直したとき・読み直しのとき
+    /// （`OfficialSpotService.shardRetryAt` も60秒は叩かない）
     func loadListDetails(_ needs: [OfficialSpot]) async {
         guard let service = spotService, !needs.isEmpty else { return }
         let generation = loadGeneration
@@ -741,15 +730,11 @@ final class PhotoMapViewModel: ObservableObject {
 
     /// いまのピンに合わせた枠（無ければ nil＝地図の既定に任せる）。
     ///
-    /// **写真が当たらず、名前でスポットだけ当たった回はスポットの座標群で作る**
-    /// ——「たかや」と打って高屋神社のピンが出たのに、地図がパリに居たままに
-    /// しない。名前で絞っていないとき（寄せただけで出ているピン）には使わない
+    /// **写真が当たらず、名前でスポットだけ当たった回はスポットの座標群で作る**。
+    /// 名前で絞っていないとき（寄せただけで出ているピン）には使わない。
     ///
-    /// **覚えておく。** 画面は描き直すたびにこれを読み（`PhotoMapView.statusLine`）、塊の計算は
-    /// 写真の地点が世界に数百あると Debug で1回 60ms ほどかかる（run 206 で地図の画面が
-    /// 落ち着かなくなった回の調べ）。写真の枠は `pins` が、スポットの枠は `officialPins` が
-    /// 入れ替わったときだけ捨てる（`query` が変わると `refresh` が必ず `pins` を入れ直す）。
-    /// 分けて覚えるのは、地図を動かすたびに入れ替わる `officialPins` で写真の枠まで捨てないため
+    /// **覚えておく。** 画面は描き直すたびにこれを読み、塊の計算は重い。写真の枠は `pins` が、スポットの枠は `officialPins` が
+    /// 入れ替わったときだけ捨てる（分けないと、地図を動かすたびに写真の枠まで捨てる）
     var frame: MapFraming.Frame? {
         if let suggestedFrame { return suggestedFrame }
         if let photos = photoFrame { return photos }

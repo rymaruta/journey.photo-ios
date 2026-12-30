@@ -1093,14 +1093,11 @@ struct TrunkBodyFinish: ViewModifier {
     }
 }
 
-/// トランクの絵を、**親の画面が描き直されただけでは描き直さない**（トランクを軽くする）。
+/// トランクの絵を、**親の画面が描き直されただけでは描き直さない**。胴は影と `drawingGroup` を何十も重ねた重い絵で、
+/// 親から渡す並びは毎回作り直す新しい値なので、SwiftUI の比べ方では中身が同じでも「違う」になる。
 ///
-/// 胴は影と `drawingGroup` を何十も重ねた重い絵で、body を評価し直すたびに組み直して塗り直す。親から渡す並び
-/// （`stuck`・`overrides` など）は親が毎回作り直す新しい値なので、SwiftUI の比べ方では中身が同じでも「違う」になり
-/// （`HomeTopCardView` の `==` と同じ）、自分の手で貼る画面ではラベルを指で運ぶ毎コマ、箱を丸ごと描き直していた。
-///
-/// 比べるのは保存した値の全部。この絵は外から見た目に効く物を読まない（`@Environment`・`@State` を持たない）ので、
-/// 全部が同じなら同じ絵になる。**値を足したら、ここにも足す**（`TrunkRedrawTests` が値の数で見張る）
+/// 比べるのは保存した値の全部（この絵は `@Environment`・`@State` を持たない）。
+/// **値を足したら、ここにも足す**（`TrunkRedrawTests` が値の数で見張る）
 extension TrunkBoxView: Equatable {
     nonisolated static func == (lhs: TrunkBoxView, rhs: TrunkBoxView) -> Bool {
         lhs.model == rhs.model && lhs.posts == rhs.posts && lhs.stuck == rhs.stuck && lhs.ownerName == rhs.ownerName

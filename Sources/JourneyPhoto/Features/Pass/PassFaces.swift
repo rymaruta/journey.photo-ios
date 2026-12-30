@@ -1,17 +1,12 @@
 import SwiftUI
 
-// 乗車券の特別な券面（Pro・**2026-10-17 owner が確定**）。
 //
-// 見本は Artifact「特別な乗車券 10案」（https://claude.ai/artifact/4LjfJ456ruQtL4S66QDtCG の `project/Main.dc.html`）の
-// 「· 確定」の5つ: 01 真鍮の金属板・06 大圏航路・10 箔押しの硬券・21 漆と蒔絵・26 型押しの革。寸法はモックの
-// 300×430 の座標のまま置く。
+// 乗車券の特別な券面（Pro）。寸法は見本の 300×430 の座標のまま置く。
 //
-// 🔴 **設定した写真は一切加工しない**（owner の決まり）。写真は `PassFacePhoto` だけが描き、枠に収めて角を丸める
-// だけ。光・映り込み・金粉などの層は**すべて写真より下**に重ね、写真の上には何も重ねない（モックは光が写真の上も
-// 通るが、ここでは写真の窓の外だけを走る）。`PassFaceWiringTests` が書き方を見張る。
+// 🔴 **設定した写真は一切加工しない**（owner の決まり）。写真は `PassFacePhoto` だけが描き、枠に収めて角を丸めるだけ。
+// 光・映り込み・金粉などの層は**すべて写真より下**に重ね、写真の上には何も重ねない。`PassFaceWiringTests` が書き方を見張る。
 //
-// 真鍮・箔は黒（暗い地）の上だけ。01 は真鍮の面に墨の字（accent-fill ＋ 墨の組み合わせ）。
-// 文字と地の比は `PassFacePalette.pairs` を `PassFaceContrastTests` で測る。
+// 真鍮・箔は黒（暗い地）の上だけ。文字と地の比は `PassFacePalette.pairs` を `PassFaceContrastTests` で測る。
 
 /// 券面の色（`PassFacePalette` の 16 進の値から）
 @MainActor

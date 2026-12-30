@@ -7,21 +7,17 @@ import SceneKit
 import UIKit
 #endif
 
-// 旅のトランクの重さを測る（owner「旅のトランク重すぎるな」「重いのはトランクを回したり、Pro で使える
-// トランクの一覧を見たとき」）。**見た目も動きも変えない・測るだけ。**
+// 旅のトランクの重さを測る。**見た目も動きも変えない・測るだけ。**
 //
-// 見本の起動の `-JPPreviewTrunkPerf YES`（Debug・入っている見本の利用者のときだけ・`PreviewSession.trunkPerf`）でだけ数え、
-// 見えない 1pt の要素 `trunk.perf`（`TrunkPerfProbe`）の読み上げの値に出す。UI テスト
-// （`ScreenshotTests.testMeasuresTrunk…`）が操作の前後の差を取り、ログの `TRUNKPERF:` の行に残す。
+// 見本の起動の `-JPPreviewTrunkPerf YES`（Debug だけ・`PreviewSession.trunkPerf`）でだけ数え、見えない要素 `trunk.perf`
+// （`TrunkPerfProbe`）の読み上げの値に出す。UI テスト（`ScreenshotTests.testMeasuresTrunk…`）が `TRUNKPERF:` の行に残す。
 //
-// 数えるもの:
-// - 名前ごとの回数と時間（`measure`）: Canvas の描く手順（粒・縞・絵）・回す箱の貼り絵を描いた時間・SceneKit の 1 コマ
-// - 回数だけ（`hit`）: `TrunkBoxView` の body を評価した回数など
-// - 生きている数（`live`）: いま画面に作られているトランクの絵（`TrunkBoxView`）の数
-// - 1 コマの間隔（`gap`）: 主スレッドの表示の刻み（`Main`）と、回す箱の SceneKit の刻み（`Spin`）。
-//   25ms を越えた（60 コマ/秒で 1 コマ以上落ちた）回数・50・100ms を越えた回数・最長・落ちたコマの数
-// - 場面の中身（`note`）: 回す箱の三角・貼り絵の数と大きさ、貼り絵 1 枚ずつの画素
-// - 途中のメモリ（`mark`）: phys_footprint と user_tag 別（`ProcessUsage.vmTagSummary` を読むだけ使う）
+// - `measure`: 名前ごとの回数と時間（Canvas の描く手順・回す箱の貼り絵・SceneKit の 1 コマ）
+// - `hit`: 回数だけ（`TrunkBoxView` の body など）
+// - `live`: いま画面に作られているトランクの絵の数
+// - `gap`: 1 コマの間隔（主スレッドの `Main` と、回す箱の `Spin`）。25・50・100ms を越えた回数・最長・落ちたコマの数
+// - `note`: 回す箱の三角・貼り絵の数と大きさ
+// - `mark`: 途中のメモリ（phys_footprint と user_tag 別・`ProcessUsage.vmTagSummary`）
 final class TrunkPerfMeter: @unchecked Sendable {
 
     static let shared = TrunkPerfMeter(enabled: PreviewSession.trunkPerf)

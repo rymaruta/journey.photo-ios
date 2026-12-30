@@ -839,13 +839,10 @@ struct PhotoMapView: View {
                 .padding(.horizontal, 16)
             }
 
-            // **消えたピンの札は出さない。** 絞り込みを変えるとピンは
-            // 入れ替わるが、札は値の写しなので残ってしまう。
-            // 撮影スポットの札は、そこから開いた画面を積んでいる間だけ残す（`showsCard`）
-            // **札は model.pins から引き直した最新のピンで描く。** `selected` は
-            // 押した時点の写しで、`MapPin ==` は id（座標）しか比べないので、
-            // 絞り込みで同じ座標の写真が減っても写しは古い枚数・写真のままだった
-            // **選びは絞りの間も持ち続け、見える結果に入れば札を出す**（日本語入力・×・倍率・範囲との組み合わせで回帰が続いたため）
+            // **消えたピンの札は出さない。** 撮影スポットの札は、そこから開いた画面を積んでいる間だけ残す（`showsCard`）
+            // **札は model.pins から引き直した最新のピンで描く。** `selected` は押した時点の写しで、`MapPin ==` は座標しか比べないので、
+            // 絞り込みで写真が減っても古い枚数のままになる
+            // **選びは絞りの間も持ち続け、見える結果に入れば札を出す**
             // 上の段（行きたい場所、範囲、近くの写真）も同じ `shownCard` を見る——札が出ていないのに段だけ隠れたままにしない
             if case .pin(let current) = shownCard {
                 pinCard(current)
@@ -977,14 +974,9 @@ struct PhotoMapView: View {
 
     /// 写真のピン。同じ座標の写真は1つにまとめてある（`MapPin.group`）
     ///
-    /// **自分の位置（青い点と向き）も描く。** 以前は現在地のボタンで地図を
-    /// 寄せるだけで、**自分がどこにいてどちらを向いているか**が地図に
-    /// 出なかった。点は位置の権限があるときだけ
-    /// 出て、これ自体は権限を尋ねない
+    /// **自分の位置（青い点と向き）も描く。** 位置の権限があるときだけ出て、これ自体は権限を尋ねない
     ///
-    /// **撮影スポット（台帳）のピンは3つ目。** 出るのは寄せたときと名前で
-    /// 絞ったときだけで、その判断は頭（`OfficialPins.visible`）にある。
-    /// 名前は写真のピンと同じく `Annotation` の題として MapKit が下に描く
+    /// **撮影スポット（台帳）のピン。** 出るのは寄せたときと名前で絞ったときだけ（`OfficialPins.visible`）
     @MapContentBuilder
     private var pinMarkers: some MapContent {
         UserAnnotation()
@@ -1527,14 +1519,10 @@ struct PhotoMapView: View {
     /// 拡大・縮小の帯の中の線の左右の余白（板 10）
     nonisolated static let controlDividerInset: CGFloat = 10
 
-    /// **いま見えている枠から数える。** `camera` は `.automatic` のことも
-    /// あるので読めない——見えている枠は `onMapCameraChange` が控えている。
+    /// **いま見えている枠から数える。** `camera` は `.automatic` のこともあるので読めない（`onMapCameraChange` が控えている）。
     /// 続けて押したときは `ZoomChain` が前に頼んだ枠を土台にする。
     ///
-    /// **丸ごと押せるようにする（`contentShape`）。** `.plain` のボタンは
-    /// 描いた所しか当たらないので、以前は**記号の線だけ**が押せた——
-    /// −は横棒1本ぶんの高さしか無く、外れた指は下の地図に届いていた
-    /// （owner の「押すと少し変」）。現在地のボタンと同じ丸にして、1つずつ離して置く
+    /// **丸ごと押せるようにする（`contentShape`）。** `.plain` のボタンは描いた所しか当たらず、記号の線を外れた指は下の地図に届く
     private func zoomButton(systemImage: String, factor: Double, label: String) -> some View {
         Button {
             move(to: zoomChain.step(from: model.visibleFrame, by: factor))
