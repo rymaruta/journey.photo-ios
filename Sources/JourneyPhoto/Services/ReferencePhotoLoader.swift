@@ -16,5 +16,4 @@ enum ReferencePhotoLoader {
         // EXIF の向きを画素に焼き込み、撮影位置等のメタデータを残さない。
         return try ImagePreparer.encodeStripped(image)
     }
-
 }

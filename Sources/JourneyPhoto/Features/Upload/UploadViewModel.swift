@@ -2910,7 +2910,7 @@ final class UploadViewModel: ObservableObject {
     /// 待っているのはこの写真より後ろの写真。前の写真がまた読めなかったときだけ、この写真の後ろへ回る——割り切り）。
     /// 🔴 1組だけ書いている間に先頭へ入るなら、書いた撮影地・題・説明を新しい先頭へ写す（欄は先頭の写真のもの・
     /// `loadPicked` で先頭を外すときと同じ）。写した欄を撮影地の引き直しで上書きしない。
-    /// 1枚だけの所へ先頭が入る回も同じ（「2枚で投稿する」で、前の写真を待つ間に書いた題が2枚目だけに残らない・2026-12-22）
+    /// 1枚だけの所へ先頭が入る回も同じ（先頭を読み直す間に書いた題が、2枚目だけに残らない）
     private func insert(_ photo: PendingPhoto, at anchor: UnreadableOrder.Anchor) {
         var photo = photo
         let index = UnreadableOrder.insertIndex(items: items.map(\.id), anchor: anchor)

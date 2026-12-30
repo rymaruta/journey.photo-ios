@@ -33,6 +33,21 @@ final class StoryCaptureTests: XCTestCase {
         XCTAssertEqual(asked, 2)
     }
 
+    /// 端末の制限のときは、設定を開いても直らないので、設定へ誘わずに理由を言う
+    func testBlockedMessage() async {
+        XCTAssertEqual(StoryCaptureView.blockedMessage(.unavailable), "写真から選んでください。")
+        XCTAssertEqual(StoryCaptureView.blockedMessage(.restricted),
+                       "この端末の設定（スクリーンタイムなど）でカメラが制限されています。写真から選んでください。")
+        XCTAssertTrue(ComposeGuide.offersSettings(.denied))
+        XCTAssertFalse(ComposeGuide.offersSettings(.restricted))
+    }
+
+    /// 許可の無い画面の「写真から選ぶ」: まだ1枚も無ければ下の一覧に戻るだけ、あれば写真選びを開く
+    func testChoosingPhotosAfterTheCamera() async {
+        XCTAssertFalse(StoryCameraRules.opensLibraryAfterCamera(shotCount: 0))
+        XCTAssertTrue(StoryCameraRules.opensLibraryAfterCamera(shotCount: 2))
+    }
+
     /// マイクを断っているときだけ、撮った動画に音が無いと知らせる
     func testSilentVideo() async {
         XCTAssertTrue(StoryCaptureView.silent(microphone: .denied))

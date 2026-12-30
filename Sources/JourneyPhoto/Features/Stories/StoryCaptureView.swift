@@ -56,13 +56,20 @@ struct StoryCaptureView: View {
 
     // MARK: - カメラを開けないとき
 
+    /// 設定を開いても直らないときの説明。端末の制限（スクリーンタイムなど）なら、そう言う（写真を重ねて撮るカメラと同じ文）
+    static func blockedMessage(_ state: ComposeGuide.CameraState) -> String {
+        let choose = L("写真から選んでください。", "Choose from your photos instead.")
+        guard state == .restricted, let blocked = ComposeGuide.blockedText(state) else { return choose }
+        return blocked.detail + L("", " ") + choose
+    }
+
     /// 板の空の状態の型（`EmptyState`）。閉じるのは左上の ✕
     private var notice: some View {
         ZStack(alignment: .topLeading) {
             VStack(spacing: 0) {
-                if state == .unavailable {
+                if !ComposeGuide.offersSettings(state) {
                     EmptyState(title: L("この端末ではカメラを使えません", "The camera isn't available on this device"),
-                               message: L("写真から選んでください。", "Choose from your photos instead."),
+                               message: Self.blockedMessage(state),
                                actionTitle: L("写真から選ぶ", "Choose from photos"),
                                actionIdentifier: "story.camera.noticeLibrary") { pickFromLibrary() }
                 } else {
