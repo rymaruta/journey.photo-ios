@@ -12,7 +12,7 @@
             "en": "Two ways to edit photos"
           },
           "detail": {
-            "ja": "「かんたん」はフィルムを選ぶだけ。「くわしく」は明るさや色を細かく直せて、空だけ、人だけなど、一部分だけも直せます。",
+            "ja": "「かんたん」はフィルムを選ぶだけ。「くわしく」は明るさや色を細かく直せます。空や人など、一部分だけを直すこともできます。",
             "en": "Simple: just pick a film. Detailed: fine-tune light and color, even for just the sky or a person."
           }
         },
@@ -23,8 +23,8 @@
             "en": "Your trip photos, ready to post"
           },
           "detail": {
-            "ja": "旅から帰ると、撮った写真がホームにまとまっています。いらない写真を外して投稿すると、旅の一冊がそのまま開きます。",
-            "en": "Back from a trip, find your photos gathered on Home. Leave out what you don't need, post, and your trip book opens."
+            "ja": "旅から帰ると、撮った写真がホームにまとまっています。いらない写真を外して投稿すると、旅を1冊の本のようにまとめた「旅の一冊」が開きます。",
+            "en": "Back from a trip, find your photos gathered on Home. Leave out what you don't need and post, and a trip book of your photos opens."
           }
         },
         {
@@ -209,8 +209,8 @@
             "en": "Travel trunk"
           },
           "detail": {
-            "ja": "公開の投稿1件ごとに、旅のラベルと硬貨が届きます（どちらも1日3枚まで）。硬貨でカプセルの機械を回すと、トランクの部品が出ます。右上の ≡ のメニューから開けます。",
-            "en": "Each public post brings a travel label and a coin (up to three a day). Spend a coin at the capsule machine to get a trunk part. Open it from the ≡ menu at the top right."
+            "ja": "旅のラベルと部品で、自分のトランクを飾れます。公開の投稿1件ごとにラベルと硬貨が届き（どちらも1日3枚まで）、硬貨でカプセルの機械を回すと部品が出ます。右上の ≡ のメニューから開けます。",
+            "en": "Decorate a trunk of your own with travel labels and parts. Each public post brings a label and a coin (up to three a day), and a coin gets you a part at the capsule machine. Open it from the ≡ menu at the top right."
           }
         },
         {

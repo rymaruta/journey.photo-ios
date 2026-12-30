@@ -191,8 +191,10 @@ final class WhatsNewTests: XCTestCase {
         let all = try bundled().filter { !WhatsNew.isNewer($0.version, than: "1.7.10") }
         let endOf2026 = Date(timeIntervalSince1970: 1_798_600_000) // 2026-12-30
         let sections = WhatsNew.sections(all, mode: .history, now: endOf2026, english: false)
-        XCTAssertEqual(sections.map(\.id), ["2026-12", "2026-11", "2026-10"])
-        XCTAssertEqual(sections.map(\.heading), [nil, "11月", "10月"])
+        // 月の並びは書き並べない（古い項目を減らしても落ちない。見出しの形は `testHistoryGroupsReleasesByMonth`）
+        let months = all.compactMap(\.date).map(\.month).reduce(into: [Int]()) { if $0.last != $1 { $0.append($1) } }
+        XCTAssertEqual(sections.map(\.heading), [nil] + months.dropFirst().map { "\($0)月" })
+        XCTAssertEqual(Set(sections.map(\.id)).count, sections.count, "同じ月が2つに分かれている")
         XCTAssertEqual(sections.flatMap(\.items), all.flatMap(\.items))
     }
 
@@ -247,6 +249,10 @@ final class WhatsNewTests: XCTestCase {
         XCTAssertEqual(ja.map(\.items.count), [2, 2, 1, 2])
         let en = WhatsNew.sections(releases, mode: .history, now: now, english: true)
         XCTAssertEqual(en.map(\.heading), [nil, "October", "1.0.73", "November 2025"])
+        // 年が替わったら、去年になった月に年が付く。同じ11月でも年が違えば別のかたまり
+        let nextYear = Date(timeIntervalSince1970: 1_800_000_000) // 2027-01 の半ば
+        XCTAssertEqual(WhatsNew.sections(releases, mode: .history, now: nextYear, english: false).map(\.heading),
+                       [nil, "2026年10月", "1.0.73", "2025年11月"])
         XCTAssertEqual(WhatsNew.sections([], mode: .history), [])
     }
 
