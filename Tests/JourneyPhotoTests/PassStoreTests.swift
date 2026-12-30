@@ -162,6 +162,93 @@ final class PassStoreTests: XCTestCase {
         XCTAssertNil(again.payload)
     }
 
+    // MARK: - 前の版で保存した帳
+
+    /// 端末に残っている帳のファイル（人は「me」）
+    private var bookURL: URL { root.appendingPathComponent(OfflineTripStore.hex("me") + ".json") }
+
+    /// 文字で書いた帳を端末に置いて読む
+    private func openBook(_ json: String) throws -> PassStore {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try Data(json.utf8).write(to: bookURL)
+        let store = PassStore(root: root, defaults: defaults, calendar: calendar, schedule: recorder())
+        store.use(userId: "me")
+        return store
+    }
+
+    /// 必ずある欄だけの1枚。日付は 1970 年からの秒（2026-10-16 15:00 と 18:00・日本）
+    private static let oldestCard = #"""
+    {"id":"c1","photoId":"p1","note":"霧の朝","showsFrom":true,"metHour":1792130400,"deliverAt":1792141200,"number":1,"opened":false}
+    """#
+
+    /// 🔴 **いちばん古い形の帳（必ずある欄だけ）を読める。** 後から足した欄は、どれも無くてよい
+    func testOldestBookStillOpens() async throws {
+        let store = try openBook(#"""
+        {"settings":{"enabled":true,"mode":"traveling","note":"こんにちは","showsFrom":false},"encounters":[\#(Self.oldestCard)]}
+        """#)
+        XCTAssertTrue(store.settings.enabled)
+        XCTAssertEqual(store.settings.mode, .traveling)
+        XCTAssertEqual(store.settings.note, "こんにちは")
+        XCTAssertFalse(store.settings.showsFrom)
+        XCTAssertNil(store.settings.cardPhotoId)
+        let card = try XCTUnwrap(store.encounters.first)
+        XCTAssertEqual(card.photoId, "p1")
+        XCTAssertEqual(card.metHour, at(16, 15), "日付の読み方が変わった")
+        XCTAssertEqual(card.deliverAt, at(16, 18))
+        XCTAssertEqual(card.shownNote, "霧の朝")
+        XCTAssertNil(card.face)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: bookURL.appendingPathExtension("corrupt").path))
+    }
+
+    /// 発・着と券面はあるが、届き方・知らせた時・持ち主の控えが無い帳
+    func testBookWithoutDeliveryAndOwnersStillOpens() async throws {
+        let store = try openBook(#"""
+        {"settings":{"enabled":true,"mode":"always","cardPhotoId":"mine","note":"","showsFrom":false,
+          "originLabel":"雪国","destinationLabel":"金沢","faceStyle":3,"ticketInTrunk":true},
+         "encounters":[\#(Self.oldestCard),
+          {"id":"c2","photoId":"p2","note":"","showsFrom":false,"metHour":1792130400,"deliverAt":1792130400,"number":2,
+           "opened":true,"ownerId":"a","placeName":"京都市","placeLat":35,"placeLng":135.8,"noteHidden":true,
+           "originLabel":"東京","destinationLabel":"北陸","labelsHidden":false,"face":5}],
+         "awayDay":"2026-10-16","awayValue":true,"homeLocation":"東京都"}
+        """#)
+        XCTAssertEqual(store.encounters.map(\.id), ["c1", "c2"])
+        XCTAssertEqual(store.settings.origin, .custom)
+        XCTAssertEqual(store.settings.destinationLabel, "金沢")
+        XCTAssertEqual(store.settings.faceStyle, 3)
+        XCTAssertEqual(store.settings.ticketInTrunk, true)
+        XCTAssertEqual(store.payload?.photoId, "mine")
+        XCTAssertEqual(store.encounters[1].shownOrigin, "東京")
+        XCTAssertEqual(store.encounters[1].face, 5)
+        XCTAssertEqual(store.encounters[1].place, Photo.Coords(lat: 35, lng: 135.8))
+        XCTAssertEqual(store.homePrefecture, "東京都")
+        XCTAssertEqual(store.awayToday(now: at(16, 20)), true)
+        XCTAssertNil(store.noticeAt)
+    }
+
+    /// 1.7.11 が書く欄が全部ある帳
+    func testFullBookStillOpens() async throws {
+        let store = try openBook(#"""
+        {"settings":{"enabled":true,"mode":"foreground","cardPhotoId":"mine","note":"霧","showsFrom":true,
+          "originLabel":"雪国","destinationLabel":"金沢","faceStyle":2,"ticketInTrunk":false,"delivery":"evening"},
+         "encounters":[{"id":"c1","photoId":"p1","note":"kiri","showsFrom":true,"metHour":1792130400,"deliverAt":1792141200,
+           "number":7,"opened":true,"ownerId":"a","placeName":"京都市","placeLat":35,"placeLng":135.8,"noteHidden":false,
+           "noteReported":true,"originLabel":"東京","destinationLabel":"北陸","labelsHidden":true,"face":1,
+           "noteContact":false,"originContact":false,"destinationContact":false}],
+         "awayDay":"2026-10-16","awayValue":false,"homeLocation":"京都府京都市","noticeAt":1792131300,
+         "owners":{"a":{"displayName":"みお","username":"mio","homeLocation":"北海道","passFace":true,"at":1792131000}}}
+        """#)
+        XCTAssertEqual(store.settings.mode, .foreground)
+        XCTAssertEqual(store.settings.deliveryMode, .evening)
+        XCTAssertEqual(store.settings.ticketInTrunk, false)
+        XCTAssertEqual(store.encounters.first?.number, 7)
+        XCTAssertEqual(store.encounters.first?.noteReported, true)
+        XCTAssertNil(store.encounters.first?.shownOrigin)
+        XCTAssertEqual(store.noticeAt, at(16, 15, 15))
+        XCTAssertEqual(store.ownerNames, ["a": "みお"])
+        XCTAssertEqual(store.ownerPrefectures, ["a": "北海道"])
+        XCTAssertEqual(store.awayToday(now: at(16, 20)), false)
+    }
+
     func testRemoveDataDeletesTheBook() async {
         let store = makeStore()
         store.record(payload("p1"), at: at(16, 10))
