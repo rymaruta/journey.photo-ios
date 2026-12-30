@@ -50,9 +50,7 @@ struct TrunkStickView: View {
     @Environment(\.tabMovesReachable) private var tabMovesReachable
     /// 保存を待っている置き場（ラベルごと・回した・動かした）。画面の上にはこれを出す（`TrunkPlaceCommitter`）
     @StateObject private var places = TrunkPlaceCommitter()
-    /// 2本指で回している最中の置き場。**この画面は見張らない**（見張るのはトランクと選んでいる枠だけ・
-    /// `TrunkLiveTurnReader`）。前は1コマごとに `places` へ書き、見出し・面の切り替え・手持ちまで画面ごと描き直していた
-    /// （軽量化）。指を離したら `places` へ書いて送る
+    /// 2本指で回している最中の置き場。**この画面は見張らない**（見張るのはトランクと選んでいる枠だけ・`TrunkLiveTurnReader`）。指を離したら `places` へ書いて送る
     @State private var liveTurn = TrunkLiveTurn()
     /// 貼るのを待っている1枚（応答の前から、離した所に出す）
     @State private var pendingStick: TrunkLabel?

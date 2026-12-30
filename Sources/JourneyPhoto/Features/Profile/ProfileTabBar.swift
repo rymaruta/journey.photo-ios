@@ -35,7 +35,7 @@ struct ProfileTabBar<Tab: PagedTab>: View {
     var follow: ProfileTabDrag? = nil
     /// 名前の字の大きさ（`.subheadline` と同じだけ伸びる。既定 15）。縮める下限の計算に使う
     @ScaledMetric(relativeTo: .subheadline) private var labelSize: CGFloat = ProfileTabStyle.labelSize
-    /// 下線を選んだ札へ滑らせる目印。以前は札ごとに「選んでいれば真鍮・でなければ透明」で描き、切り替えで瞬時に入れ替わっていた
+    /// 下線を選んだ札へ滑らせる目印。
     @Namespace private var underline
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 

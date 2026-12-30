@@ -380,7 +380,7 @@ struct AskScreen: View {
         task = Task { await engine.relax(exchange, backend: backend) }
     }
 
-    // MARK: - 会話（札 #678）
+    // MARK: - 会話
 
     /// 前の会話の行（何も頼んでいない画面と、上の帯の一覧で使い回す）
     private var conversationRows: some View {
@@ -832,7 +832,7 @@ struct AskPlanFlow: ViewModifier {
     }
 
     /// 行き先の選択肢。会話の県のあとに、よく行かれる行き先（会話が無いと札が「おまかせ」だけだった）。
-    /// 台帳を全部読むので重い（6,043 件で 0.9〜1.3 秒・Mac の回 2179）。**メインの外で作る**（呼び手がメインでも）
+    /// 台帳を全部読むので重い（6,043 件で 0.9〜1.3 秒）。**メインの外で作る**（呼び手がメインでも）
     /// - Parameter make: 作り方（試験が、メインの外で走ったかを見るために差し替える）
     nonisolated static func placeChoices(
         first: [String], spots: [OfficialSpot],

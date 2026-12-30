@@ -133,8 +133,7 @@ enum NotificationSettingsRule {
     }
 }
 
-/// お知らせ（ベル）の画面の歯車から開く、お知らせの入切だけの画面（案 B7）。
-/// 前は設定のいちばん上（Pro の節）が開き、入切を探して下へ送る必要があった。設定の下の画面と同じ入れ物（`SettingsPage`）。
+/// お知らせ（ベル）の画面の歯車から開く、お知らせの入切だけの画面（案 B7）。設定の下の画面と同じ入れ物（`SettingsPage`）。
 /// 設定の「通知」の札と同じ2行（朝焼けの前の晩の入切も）を出す。そのためにプロフィールを読む
 struct NotificationSettingsPage: View {
     @EnvironmentObject private var auth: AuthStore

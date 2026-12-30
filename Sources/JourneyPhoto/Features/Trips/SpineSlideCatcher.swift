@@ -132,7 +132,7 @@ struct SpineSlideCatcher: View {
 }
 
 #if os(iOS)
-/// 押さえの身振り（Mac の回 1814）。`UILongPressGestureRecognizer` は、背の上の 1.2 秒の押しでも一度も始まらなかった
+/// 押さえの身振り。`UILongPressGestureRecognizer` は、背の上の 1.2 秒の押しでも一度も始まらなかった
 /// （probe: began=-・長押しのメニューも出ない）。同じ指を見るほかの身振り（SwiftUI の長押しのメニューなど）に止められていた。
 /// **自分で時計を持ち、ほかの身振りに止められない**（`canBePrevented(by:)` が偽）形にした。決まりは `TripBookshelf.holdBegins`
 final class SpineHoldRecognizer: UIGestureRecognizer {
@@ -377,7 +377,7 @@ struct SpineSlideHost: UIViewRepresentable {
                 travelled = max(travelled, Double(hypot(here.x - holdStart.x, here.y - holdStart.y)))
                 if slide.move(to: target(recognizer)) { handlers.onSwitch() }
                 note { $0.target = self.slide.lifted }
-                // 開くかは離した時に決める: ずらしたか、メニューの時間より前に離したか（時計で取り消さない・Mac の回 1798）。
+                // 開くかは離した時に決める: ずらしたか、メニューの時間より前に離したか（時計で取り消さない）。
                 // 押していた秒は指の時刻の差（処理が遅れても長押しと数えない）
                 let held = recognizer.pressedSeconds
                 let decided = TripBookshelf.pressOpens(pressedSeconds: held, travelled: travelled, holdBegan: true)
@@ -461,7 +461,7 @@ struct SpineSlideHost: UIViewRepresentable {
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
                                shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
             guard gestureRecognizer === hold || gestureRecognizer === tap else { return false }
-            // 事実取り: 同じ指を見たほかの身振りの型（Mac の回 1814）
+            // 事実取り: 同じ指を見たほかの身振りの型
             if gestureRecognizer === hold {
                 let name = String(describing: type(of: other))
                 note { probe in if !probe.others.contains(name), probe.others.count < 6 { probe.others.append(name) } }

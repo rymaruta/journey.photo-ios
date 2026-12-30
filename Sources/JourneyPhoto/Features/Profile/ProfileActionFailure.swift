@@ -36,7 +36,7 @@ struct ProfileActionFailure: Equatable {
 /// 札の中身に何を出すか（読み込み、失敗、ブロック中、0枚、写真）。画面を建てずに確かめる
 enum UserProfileContent: Equatable {
     case error(String)
-    /// ブロックしている人。前は「公開された写真はまだありません」と出ていた
+    /// ブロックしている人。
     case blocked
     case photosFailed
     case loading

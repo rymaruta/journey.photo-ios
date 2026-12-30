@@ -140,14 +140,13 @@ struct TripPlanDetailView: View {
     /// 「地図で見る」を押した日（`TripDayMapView`）
     @State private var mapDay: MapTarget?
     /// 消すか確かめている日（予定の入った日だけ・`TripPlanEdit.confirmsRemoving`）。
-    /// 確かめは中央の警告（`deleteConfirmation`・板 TripPlanDays）。前は、保存の失敗の
-    /// アラートと重ならないよう画面の中の札で聞いていた。失敗は 2026-11-25 から下の帯（`failureBand`）なので重ならない
+    /// 確かめは中央の警告（`deleteConfirmation`・板 TripPlanDays）。失敗は 2026-11-25 から下の帯（`failureBand`）なので重ならない
     @State private var removingDay: RemoveDayTarget?
     @State private var confirmingDelete = false
     @State private var confirmingLeave = false
     /// プランの削除（抜ける）を送っている間。もう一度押させない
     @State private var removingPlan = false
-    // MARK: 仲間（2026-11-12・札 #553）
+    // MARK: 仲間（2026-11-12）
     /// 選んでいる「日程 | 会話」（nil の間は `startTab`）
     @State private var chosenTab: TripShareText.Tab?
     @State private var members: [TripMember] = []
@@ -160,8 +159,7 @@ struct TripPlanDetailView: View {
     @State private var rebases = 0
     /// 「保存して戻る／変更を捨てる」の確認
     @State private var confirmLeave = false
-    /// 失敗の帯（人間工学の案 2・`TripPlanFailure`）。前は5つの窓（`.alert`）で、OK しか無く画面が止まった。
-    /// 下の帯に出して、「もう一度」1回で直す（`failureRetry`）。下までスクロールしていても見える所（指の近く）に出す
+    /// 失敗の帯（人間工学の案 2・`TripPlanFailure`）。下の帯に出して、「もう一度」1回で直す（`failureRetry`）。下までスクロールしていても見える所（指の近く）に出す
     @State private var failure: TripPlanFailure?
     /// 帯の「もう一度」で走らせる直し（送り直せる失敗だけ。項目が変わった回は空で「閉じる」）。1回だけ取り出せる（`TripPlanRetry`）
     @State private var failureRetry = TripPlanRetry()
@@ -1979,7 +1977,7 @@ struct TripPlanDetailView: View {
         .accessibilityValue(L("\(di + 1)日目、\(ii + 1)番目", "Day \(di + 1), item \(ii + 1)"))
     }
 
-    // MARK: - AI で作ったプラン（札 #621）
+    // MARK: - AI で作ったプラン
 
     /// 開いたとき: まだ見ていない印を消し、移動が無理で外した場所を日の下の「外しました　戻す」へ移す
     private func adoptAINote() {
@@ -2036,7 +2034,7 @@ struct TripPlanDetailView: View {
         replanTask = Task { await startReplan(label: label, request: request, typed: typed) }
     }
 
-    // MARK: - 組み直す（札 #667）
+    // MARK: - 組み直す
 
     /// 観光スポットが1つでも入っているか（組み直しの列を出すか）
     private var hasReplanSpots: Bool {
@@ -2343,7 +2341,7 @@ struct TripPlanDetailView: View {
         return TripShareText.addedBy(plan, item, members: members, me: auth.userId)
     }
 
-    // MARK: - 仲間（2026-11-12・札 #553）
+    // MARK: - 仲間（2026-11-12）
 
     private var tab: Binding<TripShareText.Tab> {
         Binding(get: { chosenTab ?? startTab }, set: { chosenTab = $0 })
@@ -2611,9 +2609,7 @@ struct TripPlanDetailView: View {
 private struct TripPlanFixtureSendsLabel: View {
     @ObservedObject private var counter = TripPlanFixtureCounter.shared
 
-    /// **画面には出さず、見えない要素の値にだけ出す**（CLAUDE.md「値を出す仕組みは
-    /// UI テストのときだけ見えない要素に」）。前は日程の上に「送った回数 0 / lift=0 target=0 …」が字で見え、
-    /// 画面写真を板と比べるときに見た目が違った。UI テストは値（`accessibilityValue`）だけを読む
+    /// **画面には出さず、見えない要素の値にだけ出す**（CLAUDE.md「値を出す仕組みはUI テストのときだけ見えない要素に」）。UI テストは値（`accessibilityValue`）だけを読む
     var body: some View {
         ZStack(alignment: .topLeading) {
             Self.probe(id: "tripPlan.fixtureSends", value: "\(counter.sends)")

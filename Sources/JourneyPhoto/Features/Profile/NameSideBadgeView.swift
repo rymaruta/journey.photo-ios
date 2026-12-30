@@ -716,7 +716,6 @@ struct NameSideNoneMark: View {
 }
 
 /// 名前の横のバッジの呼び名（設定の案 A。設定の行・シートの題・見本・格子でそろえる）。
-/// 前は行が「名前の横のバッジと Pro マーク」、シートの題が「名前の横」、出さない状態が「バッジなし」「バッジを出さない」「なし」の3つだった
 enum NameSideText {
     /// 設定の行とシートの題
     static var title: String { L("名前の横のバッジ", "Badge next to your name") }

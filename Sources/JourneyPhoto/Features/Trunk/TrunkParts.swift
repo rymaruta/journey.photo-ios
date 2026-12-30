@@ -147,7 +147,7 @@ extension TrunkButtonFace {
 }
 
 extension View {
-    /// トランクの札（v2 の surface-1 に白 8% の縁）。前は #121212 の塗りだけで縁が無かった
+    /// トランクの札（v2 の surface-1 に白 8% の縁）。
     func trunkCard(radius: CGFloat = 14, border: Color = WebTheme.hairline) -> some View {
         self
             .background(TrunkStyle.cell, in: RoundedRectangle(cornerRadius: radius))

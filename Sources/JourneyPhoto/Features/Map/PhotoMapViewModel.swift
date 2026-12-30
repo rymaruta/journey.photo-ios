@@ -9,8 +9,7 @@ import Combine
 @MainActor
 final class PhotoMapViewModel: ObservableObject {
 
-    /// 「リストで見る」のシートの中の切り替え。前は地図の上に「地図 / スポット / リスト」の札を積んでいた。地図は画面いっぱいにし、
-    /// 一覧はシートにまとめた。目印は `map.list.<名前>`
+    /// 「リストで見る」のシートの中の切り替え。地図は画面いっぱいにし、一覧はシートにまとめた。目印は `map.list.<名前>`
     enum ListMode: String, CaseIterable, Identifiable, Hashable {
         /// 観光スポットを近い順に / 都道府県ごとのまとまり
         case spots, regions

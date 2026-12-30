@@ -329,8 +329,7 @@ struct TripCalendar: View {
                 .font(JPFont.number(JPTypeScale.body, weight: isEnd ? .bold : .regular))
                 .foregroundStyle(isEnd ? WebTheme.accentText : WebTheme.foreground)
                 .frame(maxWidth: .infinity, minHeight: WebTheme.minTapTarget)
-                // **端の日は白 94% の丸に墨、間の日は白 8% の帯。** 前は真鍮の塗りの丸と真鍮 18% の帯で、
-                // 下の真鍮の主ボタン「旅行プランを作る」と色が重なり、選んだ日が先に目に入らなかった
+                // **端の日は白 94% の丸に墨、間の日は白 8% の帯。**
                 .background {
                     if isEnd {
                         Circle().fill(Self.endFill).frame(width: 40, height: 40)

@@ -304,8 +304,7 @@ final class ComposeCamera: ObservableObject {
             queue.async {
                 // 電話やほかのアプリで映像が止まっている間は頼まない（頼むと例外で落ちることがある）
                 guard session.isRunning else { return delegate.finish(nil) }
-                // 端末の向きで回す。以前は 90°（縦）決め打ちで、横に持って撮った写真が
-                // 横倒しのまま残る疑いがあった（画面は縦だけでも、写真は持った向きで残すのが標準のカメラと同じ）
+                // 端末の向きで回す。
                 if let connection = output.connection(with: .video), connection.isVideoRotationAngleSupported(angle) {
                     connection.videoRotationAngle = angle
                 }

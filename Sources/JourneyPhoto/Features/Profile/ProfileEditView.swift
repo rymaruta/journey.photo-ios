@@ -158,7 +158,7 @@ struct ProfileEditView: View {
         .navigationTitle(L("プロフィールの編集", "Edit profile"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            // **保存は右上**（板）。以前はフォームの一番下にあり、長い画面では見えなかった
+            // **保存は右上**（板）。
             ToolbarItem(placement: .topBarTrailing) {
                 if isSaving || preparingImage != nil {
                     ProgressView()
@@ -288,8 +288,7 @@ struct ProfileEditView: View {
         .disabled(isSaving)
     }
 
-    /// 画像（アイコン・カバー）を上げられなかったときの文。押すボタンの名前は
-    /// 右上のボタンと同じ「保存する」（`Labels.Common.save`）から作る。前は「もう一度『保存』で」とボタンと違う言葉だった
+    /// 画像（アイコン・カバー）を上げられなかったときの文。押すボタンの名前は右上のボタンと同じ「保存する」（`Labels.Common.save`）から作る。
     nonisolated static func imageSaveFailure(name: String, reason: String) -> String {
         L("\(name)を保存できませんでした。保存済みの項目は反映されています。もう一度「\(Labels.Common.save)」で残りを試せます。\n\(reason)",
           "Couldn't save \(name). Completed changes are already applied. Tap \(Labels.Common.save) to retry the remaining changes.\n\(reason)")
@@ -460,9 +459,7 @@ struct ProfileEditView: View {
         .contentShape(Rectangle())
     }
 
-    /// BGM（モック2-9 の「BGM」の行）。**5曲まで**。
-    /// 並びはマイページのカルーセルの順（いちばん上が最初に出る）。並べ替えは行を長押しして動かすか、行の「…」から。
-    /// 外すのは左へスワイプか「…」から。以前は先頭の1曲だけを触り、2曲目以降は Web で並べるしかなかった
+    /// BGM（モック2-9 の「BGM」の行）。**5曲まで**。並びはマイページのカルーセルの順（いちばん上が最初に出る）。並べ替えは行を長押しして動かすか、行の「…」から。外すのは左へスワイプか「…」から。
     private var bgmSection: some View {
         Section {
             ForEach(Array(songs.enumerated()), id: \.offset) { index, song in

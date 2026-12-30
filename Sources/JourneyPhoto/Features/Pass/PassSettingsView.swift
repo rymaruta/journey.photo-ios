@@ -221,7 +221,7 @@ struct PassSettingsView: View {
                 .foregroundStyle(Color.white.opacity(JPRowStyle.chevronOpacity))
                 .accessibilityHidden(true)
         }
-        // 設定の行と同じ端（左右 14・上下 13）。前は左右 16・上下 10 で、上の入切の行と左の端が 2pt ずれていた
+        // 設定の行と同じ端（左右 14・上下 13）。
         .padding(.horizontal, 14)
         .padding(.vertical, 13)
         .frame(minHeight: 56)
@@ -250,9 +250,7 @@ struct PassSettingsView: View {
                 .foregroundStyle(JPRowStyle.detailColor)
                 .padding(.horizontal, JPSpace.xxs)
                 .fixedSize(horizontal: false, vertical: true)
-            // **注意は text-2 の字に
-            // 注意の印。** 前は真鍮の字で、すぐ上の「通知がオフのため届きません」（owner が真鍮と決めた案内の帯）と紛れた。
-            // 居住地が無い訳のときは、押すとプロフィールの編集を開く（その場で入れられる）
+            // **注意は text-2 の字に注意の印。**居住地が無い訳のときは、押すとプロフィールの編集を開く（その場で入れられる）
             if pass.settings.mode == .traveling, let reason = travelUnknownReason {
                 if pass.homePrefecture == nil {
                     // メニューのシートの中から来ることがあり、「写真を投稿する」で移るとメニューごと閉じて、保存していない編集が消える

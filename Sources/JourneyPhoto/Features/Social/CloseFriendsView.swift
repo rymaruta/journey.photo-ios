@@ -57,7 +57,6 @@ struct CloseFriendsView: View {
 
     var body: some View {
         // 素の一覧（`.plain`）にして、左右の端を設定と同じ 16 に（`jpPlainListRow`）。
-        // 前は iOS の一覧の既定の形で行が端から約 36 入り、1つめの見出しだけ iOS の灰色の字、2つめは真鍮の眉ラベルと割れていた。
         // 見出しはどちらも真鍮の眉ラベル（`JPEyebrowLine`）。0人・読み込み中は共通の部品（`EmptyState`・`JPLoadingState`）
         rows
         .viewTypeBoundary()
@@ -160,7 +159,6 @@ struct CloseFriendsView: View {
                 // 絞った結果が0人のときも出さない（選んだ数は全体の数なので、絞っても変わらない）
                 if !shownFollowing.isEmpty {
                     // 見出しは並んでいる人の名前の「フォロー中」にし、選んだ数は線の右に添える。
-                    // 前は「選んだ人 N」で、選んでいない人も並ぶ一覧の見出しが「選んだ人」になっていた
                     JPEyebrowLine(CloseFriendsText.followingTitle, trailing: CloseFriendsText.chosenCount(chosen.count))
                         .jpPlainListRow(top: JPSpace.m, bottom: 0)
                     ForEach(shownFollowing) { user in

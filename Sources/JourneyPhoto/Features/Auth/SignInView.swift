@@ -164,7 +164,7 @@ struct SignInView: View {
         Self.shownReason(mode: mode, signIn: reason, signUp: signUpReason)
     }
 
-    /// 再設定では出さない（「いいねするにはログインしてください」が残っていると、何の画面か迷う・札 #1055 の行10）
+    /// 再設定では出さない（「いいねするにはログインしてください」が残っていると、何の画面か迷う）
     nonisolated static func shownReason(mode: Mode, signIn: String?, signUp: String?) -> String? {
         switch mode {
         case .signIn: return signIn
@@ -509,7 +509,6 @@ struct SignInView: View {
                 .viewTypeBoundary()
             if mode == .signUp {
                 // 決まりはパスワードの欄のすぐ下で、打ちながら満たした物に印が付く（パスワードを変える画面と同じ部品）。
-                // 前は表示名の下の長い1文で、足りているかは送って断られるまで分からなかった
                 PasswordRuleList(password: password)
                     .viewTypeBoundary()
                 authField(L("表示名（あとで変えられます）", "Display name (you can change it later)")) {
@@ -1533,8 +1532,7 @@ struct SignInView: View {
     /// 再設定のコードを送る前（メールアドレスの欄）。コードを送ったら確認コードの画面（`codeScreen`）へ
     private var resetSection: some View {
         VStack(alignment: .leading, spacing: JPSpace.s) {
-            // 題（コードを入れる画面と同じ言葉・板 ForgotPassword の明朝 22）。前は無く、何の画面か分からなかった
-            // （札 #1055 の行10）
+            // 題（コードを入れる画面と同じ言葉・板 ForgotPassword の明朝 22）。
             Text(Self.resetTitle)
                 .font(JPFont.cardTitle)
                 .foregroundStyle(WebTheme.foreground)

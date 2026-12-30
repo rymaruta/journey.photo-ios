@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// 見直しの画面の写真の並べ方。**写真は切らない**: 段の高さをそろえ、幅は写真の形で分ける
-/// （`EditorialLayout.pickRows`）。前は3列の正方形に切っていて、縦長の写真の上下が見えないまま選んでいた
+/// 見直しの画面の写真の並べ方。**写真は切らない**: 段の高さをそろえ、幅は写真の形で分ける（`EditorialLayout.pickRows`）。
 enum TripDraftGrid {
     static let spacing: CGFloat = JPSpace.s
     static let corner: CGFloat = JPRadius.s

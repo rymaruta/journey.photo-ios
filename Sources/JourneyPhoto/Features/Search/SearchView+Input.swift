@@ -42,8 +42,7 @@ extension SearchView {
         startSearch(next)
     }
 
-    /// 欄の字を打った・消した（`JPTextField` の字の受け口）。**欄の字・送った字・人の検索を同じ回で替える**。前は欄の字が替わって1回、
-    /// `onChange` で送った字を替えて1回、人の検索の `Task` が一覧を替えて1回と、1字ごとに画面を3回組んでいた
+    /// 欄の字を打った・消した（`JPTextField` の字の受け口）。**欄の字・送った字・人の検索を同じ回で替える**。
     private var queryField: Binding<String> {
         Binding(get: { query }, set: { text in
             guard text != query else { return }

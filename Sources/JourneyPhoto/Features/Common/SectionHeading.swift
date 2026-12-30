@@ -28,9 +28,7 @@ struct JPSectionHeading<Trailing: View>: View {
     @Environment(\.jpHeadingFocus) private var headingFocus
 
     var body: some View {
-        // **#417 ②: 右の「すべて見る ›」は眉と同じ行・中央揃え。**
-        // 以前は眉と題の組の右下（`.bottom` 揃え）に置いていたので、題のある段では「すべて見る ›」が
-        // 題の行に落ち、眉の線より 15pt 上に浮いて見えた（Compare の板②）。眉の無い段は題の行の右
+        // **#417 ②: 右の「すべて見る ›」は眉と同じ行・中央揃え。**眉の無い段は題の行の右
         VStack(alignment: .leading, spacing: JPSectionHeadingLayout.eyebrowGap) {
             if let eyebrow {
                 HStack(alignment: .center, spacing: JPSpace.s) {

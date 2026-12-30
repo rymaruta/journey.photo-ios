@@ -269,8 +269,7 @@ struct TrunkTagPickerSheet: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        // 下の高さのシートは縮んで描かれる（44pt が 42.4pt）。ボタンの当たりは 46pt（`jpSheetDetents`）。
-        // 前はこのシートだけボタンの見た目を 48 にしていた。足元はつぶされないよう縦に固定する（`footer`）
+        // 下の高さのシートは縮んで描かれる（44pt が 42.4pt）。ボタンの当たりは 46pt（`jpSheetDetents`）。足元はつぶされないよう縦に固定する（`footer`）
         .jpSheetDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .presentationBackground(WebTheme.sheet)

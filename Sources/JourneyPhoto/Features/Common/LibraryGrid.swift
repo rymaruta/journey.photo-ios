@@ -31,7 +31,7 @@ struct LibraryGrid: View {
     /// カメラを使える端末か（シミュレータでは押せない形で残す・マスの並びを端末で変えない）
     var cameraAvailable: Bool = CameraPicker.isAvailable
     let onCamera: () -> Void
-    /// 「構図を重ねて撮る」のマス（投稿の入口だけ）。nil なら出さない。前は投稿のシートの札だった（入口を増やさないよう、シートをやめた分を一覧の中へ移した）
+    /// 「構図を重ねて撮る」のマス（投稿の入口だけ）。nil なら出さない。
     var onComposition: (() -> Void)? = nil
     let onOrder: (LibraryOrder) -> Void
     let onTap: (StoryLibraryRules.Item) -> Void

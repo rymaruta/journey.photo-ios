@@ -55,9 +55,7 @@ extension SearchView {
             photoResults
         } else if users.isEmpty, Self.showsPeopleNoHit(query: searched, searching: model.isSearching,
                                                        failed: model.usersFailed, tooShort: model.peopleQueryTooShort) {
-            // 人の0件も空の部品（印・明朝 20 の見出し・
-            // 説明・一手）にする。前は灰の本文「見つかりませんでした」だけで、写真の0件（地図への出口）と形が割れていた。
-            // 一手は「すべてで探す」——打った語のまま写真・撮影地・観光スポットにも当てる（語を打ち直させない）
+            // 人の0件も空の部品（印・明朝 20 の見出し・説明・一手）にする。一手は「すべてで探す」——打った語のまま写真・撮影地・観光スポットにも当てる（語を打ち直させない）
             EmptyState(icon: "person.2", title: L("見つかりませんでした", "No results"),
                        message: L("名前か @ユーザー名の一部で探せます", "Search by part of a name or @username"),
                        actionTitle: L("すべてで探す", "Search everything"),

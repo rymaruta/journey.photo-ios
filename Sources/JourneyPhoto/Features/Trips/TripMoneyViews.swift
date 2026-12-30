@@ -47,7 +47,7 @@ struct TripMoneyPane: View {
         }
     }
 
-    /// 1人あたりと精算をいちばん上へ。前は行の一覧の下で、行が増えると、知りたい答えが画面の外へ出ていた。足すボタンは画面の下（`addBar`）
+    /// 1人あたりと精算をいちばん上へ。足すボタンは画面の下（`addBar`）
     private var content: some View {
         ForEach(Self.parts(book), id: \.self) { part in
             switch part {
@@ -399,9 +399,7 @@ struct TripMoneyEditSheet: View {
                            message: L("保存せずに閉じると、書いた内容は残りません。", "If you close without saving, what you wrote will be lost."),
                            onSave: { Task { await save() } },
                            onDiscard: { dismiss() })
-        // 40字で止める。サーバー（`t.length`）と同じ UTF-16 で数え、入れようとした字のほうを削る
-        // （`PostLimits.limited`）。前は字の数で数えて末尾を切っていたので、貼った文の終わりが黙って消え、
-        // 絵文字を入れるとサーバーに断られることがあった
+        // 40字で止める。サーバー（`t.length`）と同じ UTF-16 で数え、入れようとした字のほうを削る（`PostLimits.limited`）。
         .onChange(of: title) { old, new in
             let kept = PostLimits.limited(old: old, new: new, limit: TripMoney.titleMax)
             if kept != new { title = kept }

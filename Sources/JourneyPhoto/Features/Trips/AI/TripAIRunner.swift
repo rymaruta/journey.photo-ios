@@ -96,8 +96,7 @@ final class TripAIRunner: ObservableObject {
     func setUsage(_ u: TripAIService.Usage?) { usage = u }
 
     /// 今日の分を使い切ったか（429 の `day`、または status・reserve の `trip.day.remaining` が0）。
-    /// **月の数（`usage`）とは別に覚える。** 前は1日の上限でも `markUsedUp` が
-    /// 月の残りを0にし、次から「今月の回数を使い切りました」と間違って出していた
+    /// **月の数（`usage`）とは別に覚える。**
     @Published private(set) var dayUsedUp = false
 
     /// 回数を使い切っているか（今月の分、無料も Pro も数える）
@@ -227,9 +226,7 @@ final class TripAIRunner: ObservableObject {
                 }
             }
         } else if onDevice {
-            // **組む前にサーバーで1回取る**。端末の AI の回も、無料も Pro も同じ上限
-            // （1日と月）で数える。前は組んだあとに無料の人だけ数えていた（Pro は数えず、1日の上限も無かった）。
-            // 数えられない（圏外）なら AI を使わない（上限はサーバーで守る）
+            // **組む前にサーバーで1回取る**。端末の AI の回も、無料も Pro も同じ上限（1日と月）で数える。数えられない（圏外）なら AI を使わない（上限はサーバーで守る）
             var reserved = false
             do {
                 let left = try await service.reserve(via: .device)

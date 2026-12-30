@@ -33,8 +33,7 @@ struct SigninMethodsView: View {
                 .font(JPFont.footnote)
                 .foregroundStyle(WebTheme.text2)
                 .padding(.horizontal, JPSpace.xxs)
-            // 読み込み中は行の骨組み、読めなかったときは「もう一度試す」つきの帯
-            // （ブロックした人の頁と同じ形）。前は真ん中の回る印と、赤い字の下の「もう一度試す」だった
+            // 読み込み中は行の骨組み、読めなかったときは「もう一度試す」つきの帯（ブロックした人の頁と同じ形）。
             if let loadError {
                 ErrorBanner(message: loadError, isBusy: isLoading) { Task { await load() } }
             } else if isLoading && methods.isEmpty {

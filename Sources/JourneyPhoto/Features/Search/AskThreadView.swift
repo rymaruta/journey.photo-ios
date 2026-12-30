@@ -232,8 +232,7 @@ struct AskThreadView: View {
         .accessibilityIdentifier("search.ask.answer")
     }
 
-    /// 答えの文（owner「書式的なのがきらい」「レイアウトと改善して」）。どの答えも本文の字の普通の段落
-    /// （`AskReply`）で出す。前は短い答えを明朝 20 の見出しの形、長い答えと使い方の頁の行を枠の箱で出し分けていた。
+    /// 答えの文（owner「書式的なのがきらい」「レイアウトと改善して」）。どの答えも本文の字の普通の段落（`AskReply`）で出す。
     /// AI の文は出す前にも普通の文にそろえる（`AskSpeech`。前の版の控えから戻した、箇条書きの答えのため）
     @ViewBuilder
     private func leadView(_ a: AskAnswer, layout: AskAnswerLayout, spots: [OfficialSpot]) -> some View {

@@ -25,8 +25,7 @@ struct MapListSheet: View {
     /// 写真の詳細で自動の結びを外した・戻した（`SpotLinkRevision`）。行の枚数と県の段を読み直す
     @ObservedObject private var linkRevision = SpotLinkRevision.shared
 
-    /// 2026-12-14 軽量化・札 #899: 「観光スポット」の行と「県ごと」の段は、入力（索引、写真、語、種類、別名、結び、起点）が
-    /// 変わったときだけ作り直す。前は描き直すたびに（行が1つ見えるたびにも）全部の観光スポットと写真を突き合わせていた。
+    /// 「観光スポット」の行と「県ごと」の段は、入力（索引、写真、語、種類、別名、結び、起点）が変わったときだけ作り直す。
     /// 初めて描くときにその場で作るので、中身は前と同じ
     @State private var spotRowsMemo = DerivedMemo<ListKey, [OfficialSpotList.Row]>()
     @State private var sectionsMemo = DerivedMemo<ListKey, [RegionList.Section]>()

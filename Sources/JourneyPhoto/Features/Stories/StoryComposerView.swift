@@ -366,9 +366,7 @@ struct StoryComposerView: View {
         L("ストーリーを投稿するにはログインしてください", "Sign in to post a story")
     }
 
-    /// 作る画面の主ボタンの文。入口（送る札、ふり返り、1年前の今日、ホームの輪）は
-    /// 「ストーリーに載せる」（`SendSheetLayout.storyLabel`）にそろえ、ここは同じ動きの「載せる」にした。
-    /// 前は「シェアする」で、同じ動きの名前が画面ごとに4通りあった
+    /// 作る画面の主ボタンの文。入口（送る札、ふり返り、1年前の今日、ホームの輪）は「ストーリーに載せる」（`SendSheetLayout.storyLabel`）にそろえ、ここは同じ動きの「載せる」にした。
     nonisolated static var postLabel: String { L("載せる", "Share") }
 
     var body: some View {
@@ -629,8 +627,7 @@ struct StoryComposerView: View {
             loadAttachesLocation(for: id)
             loadKeepInArchive(for: id)
         }
-        // 撮影地は候補つきの欄のシートで決める（`StoryPlaceSheet`）。前は字を打つだけの窓
-        // （`alert`）で、地名を最後まで打って「決める」を押していた。今は数文字 → 候補を押す（押したら決めて閉じる）。
+        // 撮影地は候補つきの欄のシートで決める（`StoryPlaceSheet`）。今は数文字 → 候補を押す（押したら決めて閉じる）。
         // 座標は地名とセットのときだけ送る（`Place.coordsToSend`）。欄の説明は「撮影地の位置を付ける」の今の値で言い分ける
         .sheet(isPresented: $showPlaceEditor) {
             StoryPlaceSheet(initial: place.location,
@@ -754,8 +751,7 @@ struct StoryComposerView: View {
             autoSlotOwned = StorySimpleRules.ownsAutoSlot(hasAutoDraft: hasAuto, asked: showRestoreAuto)
             openCameraFirstIfAsked()
         }
-        // 🔴 **裏に回ったら書きかけを黙って残す**。以前は「下書きに保存」を押した人の分しか残らず、
-        // 裏に回ったまま OS にアプリを終了されると、並べた写真と置いた文字が全部消えた
+        // 🔴 **裏に回ったら書きかけを黙って残す**。
         .onChange(of: scenePhase) { _, phase in
             // 前面にいない間は曲を止めておく（戻ったら続きから）
             syncSong(foreground: phase == .active)
@@ -1272,7 +1268,7 @@ struct StoryComposerView: View {
         }
     }
 
-    // MARK: - 最近の写真と動画の一覧（札 #627）
+    // MARK: - 最近の写真と動画の一覧
 
     /// 写真を選ぶ段を閉じる（左上の「閉じる」）。書きかけの扱いは前のまま（`StorySimpleRules.close`）
     private func closeFromPickStage() {
@@ -2296,7 +2292,7 @@ struct StoryComposerView: View {
         }
     }
 
-    // MARK: - 撮影地の札（札 #499）
+    // MARK: - 撮影地の札
 
     /// いま見ている1枚に付けた撮影地の札があるか（固定の札を出さない・`PlaceSticker`）
     ///

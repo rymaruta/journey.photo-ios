@@ -122,9 +122,8 @@ enum MiniPlayerPlacement {
     /// 硬さ 0.35 秒・弾み 0.2 のばねで、10 でも行き過ぎは動く距離の 3% ほど
     static let maxSpringVelocity: Double = 10
 
-    /// 指を離した速さ（pt／秒）を、ばねの初速（動く距離に対する割合／秒）に換える。前は初速 0 のばねで、払った勢いが一度止まってから寄り始めた。
-    /// 指の速さを動く向き（`travel`）へ映した分だけ引き継ぐ。逆向きに払っていたら 0（戻ってくる揺れを出さない）。
-    /// ほとんど動かないときも 0（割合が跳ね上がる）
+    /// 指を離した速さ（pt／秒）を、ばねの初速（動く距離に対する割合／秒）に換える。指の速さを動く向き（`travel`）へ映した分だけ引き継ぐ。
+    /// 逆向きに払っていたら 0（戻ってくる揺れを出さない）。ほとんど動かないときも 0（割合が跳ね上がる）
     static func springVelocity(fingerVelocity: CGSize, travel: CGSize) -> Double {
         let lengthSquared = travel.width * travel.width + travel.height * travel.height
         guard lengthSquared >= 1 else { return 0 }
@@ -134,7 +133,6 @@ enum MiniPlayerPlacement {
 
     /// 下へ払って消すときの行き先（動かした量）。離した所から**払った向きのまま**（`predicted` − `translation`）進め、
     /// 再生器の上端が枠の下端より `offscreenSlack` 外へ出る所まで送る。
-    /// 前は動き無しで元の場所へ戻してから止めていたので、バーが元の場所へ飛んでから消えて見えた
     static func dismissTranslation(from spot: Spot, translation: CGSize, predicted: CGSize,
                                    container: CGSize, barSize: CGSize) -> CGSize {
         let start = center(of: spot, container: container, barSize: barSize)

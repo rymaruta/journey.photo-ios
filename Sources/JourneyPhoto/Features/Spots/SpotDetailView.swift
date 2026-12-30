@@ -43,8 +43,7 @@ struct SpotDetailView: View {
     @State private var nearbySpotFailed: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// 2026-12-14 軽量化・札 #899: 見えている写真、地点、見出しの写真、近くの撮影地は、写真と落とした人が
-    /// 変わったときだけ作り直す。前は描き直すたびに（見出しの写真を払うたびにも）何度も数え直していた。
+    /// 見えている写真、地点、見出しの写真、近くの撮影地は、写真と落とした人が変わったときだけ作り直す。
     /// 近くの撮影地は全部の撮影地を突き合わせるので重い。初めて描くときにその場で作るので、中身は前と同じ
     @State private var derivedMemo = DerivedMemo<Derived.Key, Derived>()
 

@@ -32,7 +32,6 @@ struct LightForecastView: View {
 
     var body: some View {
         // 題は設定の行と同じ名前の大見出し（設定の下の画面と同じ入れ物 `SettingsPage`）。
-        // 前は上のバーの題「光と天気の知らせ」で、行の名前とも、ほかの設定の下の画面（明朝 30 の大見出し）ともずれていた
         SettingsPage(LightForecastText.screenTitle) {
             VStack(alignment: .leading, spacing: LightForecastStyle.cardSpacing) {
                 JPEyebrowLine(LightForecastText.weekEyebrow)

@@ -72,7 +72,6 @@ struct TripShelfList: View {
     }
 
     /// 一冊を作る（背の県と国を引く）。**主の糸の外で作る**。
-    /// 前は棚の `body` で作り、本棚が出る直前に主の糸が 126〜168ms 塞がっていた（2243 の `books`）
     /// - Parameter make: 作り方（試験が、主の糸の外で走ったかを見るために差し替える）
     nonisolated static func makeBooks(
         _ input: ShelfInput, memo: TripBookshelf.BookMemo,

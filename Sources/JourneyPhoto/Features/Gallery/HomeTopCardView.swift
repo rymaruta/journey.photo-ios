@@ -736,9 +736,7 @@ struct HomeTopCardView: View {
         spot.photo == nil ? spot.regionLabel : nil
     }
 
-    /// スポットの札の写真の出典（地域つき）。前は「地域　写真: … / ライセンス」の1本の字を
-    /// 真ん中で切っていて、ちょうど出典の頭（「写真: 作者」）が消えていた。いまは地域から削り、出典の頭を必ず残す
-    /// （`TopCardCredit`・`TopCardFace.creditLine`）
+    /// スポットの札の写真の出典（地域つき）。いまは地域から削り、出典の頭を必ず残す（`TopCardCredit`・`TopCardFace.creditLine`）
     nonisolated static func spotCredit(_ spot: OfficialSpot) -> TopCardCredit? {
         spot.photo.map { TopCardCredit(spot: spot, photo: $0) }
     }

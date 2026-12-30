@@ -338,8 +338,7 @@ struct DMInboxView: View {
     }
 
     private func list(partial: Bool) -> some View {
-        // 2026-12-14 軽量化・札 #899: ブロックした人の会話を除く、一覧を混ぜる、リクエストを数えるのは、
-        // 描き直し1回につき1回だけ。前は空の判定、行の並び、読み直しの鍵で、それぞれ何度も作り直していた
+        // ブロックした人の会話を除く、一覧を混ぜる、リクエストを数えるのは、描き直し1回につき1回だけ。
         let threads = self.threads
         // 1対1・旅行プラン・グループを時刻の順に混ぜた一覧（案の画面 4）
         let items = MessagesInboxItem.merged(dms: threads, trips: trips, groups: groups)

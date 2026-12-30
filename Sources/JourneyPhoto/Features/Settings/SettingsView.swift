@@ -182,7 +182,7 @@ struct SettingsView: View {
         SettingsGroup(title) { content() }
     }
 
-    /// アカウント（設定の案 A）: いちばん上に、いま入っている自分とパスワード。前はヘルプの下の21行目にパスワードがあった。サインインの方法は出せるときだけ（節の最後）
+    /// アカウント（設定の案 A）: いちばん上に、いま入っている自分とパスワード。サインインの方法は出せるときだけ（節の最後）
     private var accountSection: some View {
         section(SettingsOutline.Part.account.title) {
             SettingsAccountRow(load: profileLoad, isRetrying: isReloadingProfile) { reloadMyProfile() }

@@ -61,8 +61,7 @@ struct SiteMenuView: View {
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("menu.lightForecast")
                         }
-                        // 保存した旅（Pro）。端末に保存した旅があるときだけ（無い人に空の画面を開かせない。
-                        // 保存は旅行プラン・撮影スポットの頁から）。前は設定の Pro の節にしか入口が無かった
+                        // 保存した旅（Pro）。端末に保存した旅があるときだけ（無い人に空の画面を開かせない。保存は旅行プラン・撮影スポットの頁から）。
                         if offline.hasLocalData {
                             NavigationLink { OfflineSavedView() } label: {
                                 SiteMenuRow(title: OfflineTripText.featureName, systemImage: "arrow.down.circle",

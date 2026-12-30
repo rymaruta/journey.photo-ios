@@ -130,9 +130,7 @@ struct PushPrimerPoint: Identifiable, Equatable {
     let text: String
     var id: String { systemImage }
 
-    /// 項目を決める Pro か。**プロフィールを読めなかった回は false に倒さず、分かっている値を使う**
-    /// 。まだ何も分からなければ `known` は初期値の false＝Pro 向けでない文のまま。
-    /// 前は読めないたびに false にしていたので、一度 Pro と分かった後の読み直しの失敗で項目が消えた
+    /// 項目を決める Pro か。**プロフィールを読めなかった回は false に倒さず、分かっている値を使う**。まだ何も分からなければ `known` は初期値の false＝Pro 向けでない文のまま。
     static func resolvedPro(loaded: Bool?, known: Bool) -> Bool {
         loaded ?? known
     }

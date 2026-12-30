@@ -126,8 +126,7 @@ final class StampBookModel: ObservableObject {
     }
 
     /// 読み直す。同じ人の読み込みが動いていれば、それを待つ（2つ同時に作らない）。
-    /// **取り消された読み込みは待たない・待っていた分が取り消されたら読み直す**。前は、画面が消えて
-    /// 止まった読み込みを次に出た画面が待ち、何も読まずに終わっていた（ほかの待ち手も巻き込まれた）
+    /// **取り消された読み込みは待たない・待っていた分が取り消されたら読み直す**。
     func load(userId: String?, environment: AppEnvironment) async {
         guard let userId else {
             reset()

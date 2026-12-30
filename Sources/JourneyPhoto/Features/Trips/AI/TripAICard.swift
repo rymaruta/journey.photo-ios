@@ -56,8 +56,7 @@ struct TripAICard: View {
     @State private var open = false
 
 
-    /// 畳んだ行の眉と1行。**理由が空なら行ごと出さない**（nil）。前は理由が空のとき札の中の押すだけの直しの名前を並べていたが、
-    /// その直しは日程の上の「組み直す」へ移したので、もう無いチップを案内していた
+    /// 畳んだ行の眉と1行。**理由が空なら行ごと出さない**（nil）。
     nonisolated static func foldedLine(reason: String) -> (eyebrow: String, text: String)? {
         let trimmed = reason.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }

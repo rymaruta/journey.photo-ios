@@ -250,7 +250,6 @@ struct NotificationsView: View {
             }
 
             // v2（Components 06）: 読めなかった回は共通の `ErrorBanner`（灰の三角・「もう一度」）。
-            // 以前は赤い字だけだった——読めないのは人の誤りではなく、危険の色は使わない
             if let message = model.errorMessage {
                 ErrorBanner(message: message, isBusy: model.isLoading) {
                     Task { await reload() }
@@ -407,8 +406,6 @@ extension NotificationsView {
     nonisolated static let pushBannerFill = BrandPalette.surface4
 
     /// 「通知をオンにする」の帯。灰の地と細い縁、合図のアイコンと押す所の字は真鍮、文字は白。押せる所は 44pt。
-    ///
-    /// 前は真鍮の地に真鍮の塗りのボタンだった
     fileprivate func pushBanner(_ banner: ActivityPushBanner) -> some View {
         HStack(alignment: .center, spacing: 12) {
             Image(systemName: "bell.badge")

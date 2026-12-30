@@ -108,7 +108,7 @@ struct PassCardPickView: View {
             .padding(.bottom, JPSpace.emptyTop)
         }
         .scrollDismissesKeyboard(.interactively)
-        // 主ボタンを画面の下に固定する。前は写真、ひとこと、区間のさらに下で、投稿が多い人ほど遠かった
+        // 主ボタンを画面の下に固定する。
         .safeAreaInset(edge: .bottom) {
             if PassCardLoad.showsSaveBar(selected: selected, hasPhotos: !photos.isEmpty) { saveBar.viewTypeBoundary() }
         }

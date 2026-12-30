@@ -217,8 +217,7 @@ struct SignatureShareCardSheet: View {
         VStack(spacing: 16) {
             if let header { header }
             if posted != nil { postedHeader.viewTypeBoundary() }
-            // 型は横に流れる小さな見本の並び。前は名前だけのチップで、押すまで形が分からなかった。いまは自分の写真で作った各型の 4:5 の見本に名前を添える
-            // （インスタのフィルターの並びと同じ形）。押す回数は前と同じ1回。既定は帯のまま
+            // 型は横に流れる小さな見本の並び。自分の写真で作った各型の 4:5 の見本に名前を添える（インスタのフィルターの並びと同じ形）。押す回数は前と同じ1回。既定は帯のまま
             ScrollViewReader { reader in
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: JPSpace.xs) {

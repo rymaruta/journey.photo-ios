@@ -1861,8 +1861,7 @@ struct PhotoMapView: View {
                 .accessibilityIdentifier("map.officialCard.firstPost")
             }
 
-            // 「行きたい」と「経路」を同じ幅で並べ、「観光スポットを見る」はその下の1行に。
-            // 前は3つを1段に並べていて、字が小さく狭く、どれを押すかも同じ強さだった。押す回数は変わらない
+            // 「行きたい」と「経路」を同じ幅で並べ、「観光スポットを見る」はその下の1行に。押す回数は変わらない
             ActionTilesLayout(scale: 1) {
                 let wishKey = SavedSpotKey.official(pin.slug)
                 let wanted = wishlist.contains(wishKey)

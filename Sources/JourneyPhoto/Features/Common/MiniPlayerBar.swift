@@ -46,7 +46,7 @@ struct MiniPlayerBar: View {
     /// Apple Music のリンクを、歌手名の右ではなく下の行に置くか。大きな文字では歌手名が2字ほどしか残らないため
     nonisolated static func stacksLink(_ size: DynamicTypeSize) -> Bool { size >= .xxLarge }
 
-    /// 掴んだとき・離したときの縮みと影の出入りの長さ（秒）。それまでは縮みと影がパッと切り替わっていた。指に付いて動く位置には付けない
+    /// 掴んだとき・離したときの縮みと影の出入りの長さ（秒）。指に付いて動く位置には付けない
     static let liftDuration: Double = 0.18
     /// 離して端へ寄る・払って外へ送るばね（UIKit の `usingSpringWithDamping`。止まりきるまでの長さと減衰の割合）。
     /// 動かすのを UIKit の描く層に移したので、前の SwiftUI の

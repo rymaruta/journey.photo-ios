@@ -24,8 +24,7 @@ struct DailyQuizView: View {
         case ready(DailyQuiz, chosen: String?)
     }
 
-    /// 読めなかったときの2行目。前はどんな失敗でも「通信が途切れたようです」と言っていた。
-    /// 通信が届かなかった回だけそう言い、ほか（サーバーの失敗、応答が読めない）は時間をおく話をする
+    /// 読めなかったときの2行目。通信が届かなかった回だけそう言い、ほか（サーバーの失敗、応答が読めない）は時間をおく話をする
     nonisolated static func failureMessage(offline: Bool) -> String {
         offline ? L("通信が途切れたようです。電波の届く所で、もう一度お試しください",
                     "The connection dropped. Try again where you have a signal.")

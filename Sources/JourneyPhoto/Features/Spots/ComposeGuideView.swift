@@ -354,9 +354,7 @@ struct ComposeGuideView: View {
             .onEnded { value in touchEnded(value, frame: frame) }
     }
 
-    /// 指が取り消された（`onEnded` が来ない）ときの後始末。以前は `touch` が
-    /// 残り、長押しの処理が勝手に AE/AF ロックをかけた。ふつうに離したときは `onEnded` が先に片づけるので、
-    /// ここは一拍おいて、同じ指がまだ残っていたら消す
+    /// 指が取り消された（`onEnded` が来ない）ときの後始末。ふつうに離したときは `onEnded` が先に片づけるので、ここは一拍おいて、同じ指がまだ残っていたら消す
     private func touchActivityChanged(_ active: Bool) {
         guard !active else { return }
         let started = touch?.start
@@ -1230,7 +1228,7 @@ struct ComposeGuideView: View {
     private func shootIfReady() async {
         guard canShoot else { return }
         shotCount += 1
-        // 以前は同じ処理で false に戻していて、黒が一度も描かれなかった。黒を描かせてから（`shutterFlashHold`）戻す
+        // 黒を描かせてから（`shutterFlashHold`）戻す
         shutterFlash = true
         let fade = reduceMotion ? 0.05 : 0.18
         Task { @MainActor in

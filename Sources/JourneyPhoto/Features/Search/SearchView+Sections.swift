@@ -193,7 +193,7 @@ extension SearchView {
                 sectionHeader(eyebrow: L("色", "COLORS"), spoken: L("色", "Colors"), title: L("色から探す", "Browse by color"))
                 // 丸い写真に名前（板 11）。**幅を5つに割り、左から詰めて置く**——色味は最大5つ。
                 //
-                // 以前は並んだ数で幅を割っていたので、色が3つだと1つ1つが広がり、丸が左右に離れて浮いた。いまは数によらず5等分の位置
+                // いまは数によらず5等分の位置
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0, alignment: .top),
                                          count: Self.colorColumnCount),
                           alignment: .leading, spacing: JPSpace.s) {
@@ -300,8 +300,7 @@ extension SearchView {
         sectionHeader(eyebrow: eyebrow, spoken: spoken, title: title) { EmptyView() }
     }
 
-    /// 段の見出し。**v2（Search の板）**: 眉（真鍮＋消える線）と右の「すべて ›」の行（#417 ②）→ 明朝 22
-    /// （共通の `JPSectionHeading`・`MoreLink`）。以前は 12pt の灰の小さい見出しだった
+    /// 段の見出し。**v2（Search の板）**: 眉（真鍮＋消える線）と右の「すべて ›」の行（#417 ②）→ 明朝 22（共通の `JPSectionHeading`・`MoreLink`）。
     private func sectionHeader<Trailing: View>(eyebrow: String, spoken: String, title: String,
                                                @ViewBuilder trailing: () -> Trailing) -> some View {
         JPSectionHeading(eyebrow: eyebrow, spoken: spoken, title: title, trailing: trailing)

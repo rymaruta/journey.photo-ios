@@ -15,8 +15,7 @@ struct OwnSpotlightSync: ViewModifier {
     /// 索引をどうするか
     enum Step: Equatable { case wait, clear, replace }
 
-    /// 読み終えて0枚なら消す。前は0枚の回に何もしなかったので、1枚だけの人がその写真を消しても
-    /// 端末の検索に残っていた。まだ読めていない間（開いた直後、圏外）は触らない
+    /// 読み終えて0枚なら消す。まだ読めていない間（開いた直後、圏外）は触らない
     nonisolated static func step(photoCount: Int, loaded: Bool, signedIn: Bool) -> Step {
         guard signedIn else { return .wait }
         if photoCount > 0 { return .replace }

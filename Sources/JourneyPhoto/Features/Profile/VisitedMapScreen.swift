@@ -314,7 +314,7 @@ struct VisitedMapScreen: View {
         .jpCardFace()
     }
 
-    // MARK: - スタンプ（2026-11-29 判断（札 #763）: スタンプ帳の全体への入口）
+    // MARK: - スタンプ（2026-11-29 判断: スタンプ帳の全体への入口）
 
     /// 地図の下の「スタンプ 12 ›」。帳面がまだ読めていない間は数を出さない（行は出したまま・押せば帳面が読み込む）
     private var stampsRow: some View {

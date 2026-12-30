@@ -10,9 +10,8 @@ struct DMSheetTarget: Identifiable, Equatable {
 
 /// 画面の寸法
 enum DMLook {
-    /// 入力欄・送るの丸の下の間（12pt）。2026-11-14 判断（点検「人間工学」の追加の点検・HIG Accessibility
-    /// 「縁のある部品のまわりに約 12pt」）: プロフィールの「メッセージ」から積んだ会話は下の札が出る（HIG Tab bars
-    /// どおり隠さない）。前は 8pt（`JPSpace.xs`）で、送るの丸と札の間が画面写真で約 10〜15pt しかなく、取り違えやすかった
+    /// 入力欄・送るの丸の下の間（12pt）。2026-11-14 判断（点検「人間工学」の追加の点検・HIG Accessibility「縁のある部品のまわりに
+    /// 約 12pt」）: プロフィールの「メッセージ」から積んだ会話は下の札が出る（HIG Tab barsどおり隠さない）。
     nonisolated static let composerBottomGap: CGFloat = 12
     /// 受信箱の顔（52）・リクエストの札の顔（44）・会話の見出しの顔（32）
     nonisolated static let rowAvatar: CGFloat = 52

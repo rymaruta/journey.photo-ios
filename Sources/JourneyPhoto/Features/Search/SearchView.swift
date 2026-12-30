@@ -100,9 +100,7 @@ struct SearchView: View {
     @State private var placeCountGeneration = 0
     /// 探すから積む画面の箱（最初の画面の段と候補・`SearchDestination`・`PageBox`）
     @State var destination: PageBox<SearchDestination>?
-    /// 撮影スポットの側で当たるものがある時間帯（`ShootingTime.dayParts(photos: [], spots: officialSpots)`）。
-    /// 🔴 **索引が替わったときだけ数える**。以前は body の中で、時間帯のチップ1つごとに
-    /// 全件（3,899 件）を見直していて、×で消した直後・打った直後の止まりの積みに出ていた（Mac の回 1235）
+    /// 撮影スポットの側で当たるものがある時間帯（`ShootingTime.dayParts(photos: [], spots: officialSpots)`）。🔴 **索引が替わったときだけ数える**。
     @State private var spotDayParts = Set<ShootingTime.DayPart>()
     /// 今日の一問。**取れた日だけ段を出す**（空き地を作らない）
     @State var quiz: DailyQuiz?
@@ -604,8 +602,7 @@ struct SearchView: View {
     var month: Int { Calendar.current.component(.month, from: Date()) }
 
     /// 撮影スポットの索引を読む**ただ1つの口**（最初の `.task`・段の「もう一度」・引き下げの `reloadAll`）。
-    /// 失敗を空と分けて覚える（場所の段が「読み込めませんでした」の帯を出し、札の件数を骨格のままにしない）。
-    /// 語の検索での使い方は前と同じ（取れなければ空で、節を出さないだけ）。以前は引き下げが索引を別に読んでいて、取れても段が「読み込めませんでした」のままだった
+    /// 失敗を空と分けて覚える（場所の段が「読み込めませんでした」の帯を出し、札の件数を骨格のままにしない）。語の検索での使い方は前と同じ（取れなければ空で、節を出さないだけ）。
     private func loadSpotIndex(force: Bool) async {
         let service = environment.spots
         guard let result = await SpotPrefectureIndex.loaded({ try await service.fetchIndex(force: force) }) else { return }

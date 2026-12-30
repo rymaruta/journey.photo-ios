@@ -103,8 +103,7 @@ struct TripPlansView: View {
         }
         // 残りの回数はカードを待たずに聞く（一覧が出る前に届けば、行を足しても押し下げない）
         .task(id: auth.userId) { await reloadUsage(.opened) }
-        // 行き先の札は台帳を全部読むので重い（6,043 件で 0.9〜1.3 秒・Mac の回 2179）。
-        // 前は `body` の計算で作り、一覧を描き直すたびにメインの流れが止まっていた。鍵が変わったときだけメインの外で作る
+        // 行き先の札は台帳を全部読むので重い（6,043 件で 0.9〜1.3 秒）。鍵が変わったときだけメインの外で作る
         .task(id: currentPlaceChoicesKey) {
             let key = currentPlaceChoicesKey
             let made = await Self.makePlaceChoices(wishlist: wishlist.spotIds, spots: aiIndex)
@@ -212,7 +211,7 @@ struct TripPlansView: View {
         .onDisappear { isOnScreen = false }
     }
 
-    // MARK: - AI で作る（札 #621）
+    // MARK: - AI で作る
 
     /// 台帳を読み、カードを作る（AI は使わない）
     private func loadAI() async {

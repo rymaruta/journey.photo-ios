@@ -280,7 +280,7 @@ struct GroupDetailView: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
-        // 読み上げの「外す」は、払って外せる行（作った人が他人の行を見ているとき）にだけ置く。前はどの行にも出ていて、選んでも何も起きない人がいた
+        // 読み上げの「外す」は、払って外せる行（作った人が他人の行を見ているとき）にだけ置く。
         .accessibilityActions {
             if Self.canRemove(member, isOwner: owner, me: auth.userId) {
                 Button(L("外す", "Remove")) { removeTarget = member }

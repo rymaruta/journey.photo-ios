@@ -184,8 +184,7 @@ struct StoryTextTypingView: View {
     // MARK: - 上のバー
 
     /// 上の段の真ん中の題。打っている物の名前だけを出す（自由な文字は「文字」、札はその種類の名前「撮影地」「曲」「タグ」）。
-    /// 名前はスタンプの一覧のチップと同じ（`TextOverlay.Kind.toolLabel`）。前は何を打っていても「文字とスタンプ」で、
-    /// 「文字を書く」から開いたのに題がスタンプも言っていた
+    /// 名前はスタンプの一覧のチップと同じ（`TextOverlay.Kind.toolLabel`）。
     nonisolated static func title(for kind: TextOverlay.Kind) -> String {
         kind.toolLabel
     }

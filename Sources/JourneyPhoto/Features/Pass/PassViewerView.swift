@@ -447,8 +447,7 @@ struct PassViewerView: View {
         .padding(.bottom, JPSpace.m)
     }
 
-    /// この画面でする操作は「ありがとう」の1つなので、白い主ボタンにする
-    /// （写真のある画面の主ボタンは白）。前は線のボタンが2つ並び、どれが主か分からなかった。送ったあとは線の形に薄く戻る
+    /// この画面でする操作は「ありがとう」の1つなので、白い主ボタンにする（写真のある画面の主ボタンは白）。送ったあとは線の形に薄く戻る
     @ViewBuilder
     private func actionButtons(_ content: PassCardContent, thanked: Bool) -> some View {
         Button { Task { await thank(content) } } label: {
@@ -478,7 +477,7 @@ struct PassViewerView: View {
         }
     }
 
-    // MARK: - 写真のページを開く（2026-11-29 判断（札 #763）・案2）
+    // MARK: - 写真のページを開く（2026-11-29 判断・案2）
 
     /// 確かめ直す鍵: 券と電波
     private var linkKey: String { "\(current?.id ?? "")|\(connectivity.isOffline)" }

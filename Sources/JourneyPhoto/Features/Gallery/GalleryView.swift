@@ -831,8 +831,7 @@ struct GalleryView: View {
                 HomeMosaic(groups: rows.following, firstPostIds: firstPosts)
                     // ホームが描き直されただけでは、並びを描き直さない（`HomeMosaic` の `==`）
                     .equatable()
-                // 新しい写真の終わりに1行。前は区切りなくほかの写真が続き、どこで見終わったか分からなかった。読むだけで、押す回数は増えない。
-                // この段は新しい写真がある日だけ出て、読み込み中（`.loading` の骨格）には並びごと描かないので、そのときは出ない
+                // 新しい写真の終わりに1行。読むだけで、押す回数は増えない。この段は新しい写真がある日だけ出て、読み込み中（`.loading` の骨格）には並びごと描かないので、そのときは出ない
                 HomeFollowingEndNote()
             }
             .accessibilityElement(children: .contain)

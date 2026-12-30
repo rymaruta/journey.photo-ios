@@ -1689,7 +1689,7 @@ struct StoryViewerView: View {
     }
 
     /// 読めなかった写真の知らせと「もう一度」（ほかの画面の失敗と同じ形・ボタンはガラス）。押すと写真を作り直して読み直す。
-    /// 前は知らせの字まで1つのボタンだった。字とまわりの空いた所は下の送る的へ通す（読めない1枚で止まらせない・`glassRetry`）
+    /// 字とまわりの空いた所は下の送る的へ通す（読めない1枚で止まらせない・`glassRetry`）
     private var mediaRetryButton: some View {
         ErrorBanner(title: L("写真を読み込めませんでした", "Couldn't load the photo"),
                     message: Labels.Common.checkConnection, glassRetry: true) {
@@ -1729,8 +1729,6 @@ struct StoryViewerView: View {
     }
 
     /// 危ない操作の文字（ブロック・通報・削除）。**危険の色 `WebTheme.danger`（#F0565A）**。
-    /// 以前は `#ff8a80` で「黒地用の danger は暗い面で読めない」としていたが、実際は
-    /// シート #161618 の上で 5.32:1、確認の面 #1E1E20 の上で 4.9:1 と文字の線を越える（デザインシステム「黒塗りの真鍮」）
     private static let storyDanger = WebTheme.danger
 
     /// 板「25b 長押しで一時停止」の札（v2 StoryViewerPaused: ガラス・高さ 40・左右 18・本文の字）
@@ -2582,8 +2580,7 @@ struct StoryViewerView: View {
             ownCircle(symbol: "message")
                 .overlay(alignment: .topTrailing) {
                     if let badge = replyBadge(for: story), badge > 0 {
-                        // **件数バッジは共通の部品**（真鍮＋墨＋外側の黒 2・12pt の等幅・v2 Components 03）。
-                        // 以前はここだけ 10pt の字で、本文の最小 12 を割っていた。板の位置（上 −4・右 −6）
+                        // **件数バッジは共通の部品**（真鍮＋墨＋外側の黒 2・12pt の等幅・v2 Components 03）。板の位置（上 −4・右 −6）
                         CountBadge(count: badge, maximum: 99)
                             .offset(x: 6, y: -4)
                     }
@@ -2943,7 +2940,7 @@ struct StoryViewerView: View {
     }
 }
 
-// MARK: - 型の境目（札 #596）
+// MARK: - 型の境目
 
 extension View {
     /// **型の境目**。`AnyView` で包み、これより内側の具体的な型を外の型の名前から外す。

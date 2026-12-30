@@ -283,8 +283,7 @@ struct AlbumsView: View {
         .accessibilityIdentifier("albums.create")
     }
 
-    /// 招待リンクから参加（板 v2 Albums: 黒地の札の中に欄と「開く」）。以前は右上の「＋」の中の
-    /// 入力ダイアログだけで、受け取ったリンクの貼り先が見えなかった。ダイアログ（`showJoin`）も残す
+    /// 招待リンクから参加（板 v2 Albums: 黒地の札の中に欄と「開く」）。ダイアログ（`showJoin`）も残す
     private var joinCard: some View {
         JPCard {
             VStack(alignment: .leading, spacing: 10) {

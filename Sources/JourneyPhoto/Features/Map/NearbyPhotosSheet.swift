@@ -62,8 +62,7 @@ struct NearbyPhotosSheet: View {
 
     @ViewBuilder
     private var content: some View {
-        // 2026-12-14 軽量化・札 #899: 距離を測って並べる計算（全部の写真）は、描き直し1回につき1回だけ。
-        // 前は空の判定、見出しの件数、並び、マスごとの前後の写真で何度も測り直していた（見た目は同じ）
+        // 距離を測って並べる計算（全部の写真）は、描き直し1回につき1回だけ。
         let found = self.found
         if photos.isEmpty && couldNotLoad {
             // 🔴 **「無い」と「取れていない」を分ける。**

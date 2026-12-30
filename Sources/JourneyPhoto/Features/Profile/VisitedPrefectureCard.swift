@@ -170,7 +170,7 @@ struct VisitedPrefectureCard: View {
         }
     }
 
-    // MARK: - スタンプ（2026-11-29 判断（札 #763））
+    // MARK: - スタンプ（2026-11-29 判断）
 
     private var stampColumns: [GridItem] { Array(repeating: GridItem(.flexible(), spacing: JPSpace.xs), count: 3) }
 
@@ -275,7 +275,7 @@ struct VisitedPrefectureCard: View {
         }
     }
 
-    /// 日付の行。**行全体が押せる**（46pt）。押すと、その下に暦を開く。前は系統の小さな日付のボタン（`.compact`）で、押せる所が字の大きさしかなかった
+    /// 日付の行。**行全体が押せる**（46pt）。押すと、その下に暦を開く。
     private func dateRow(index: Int, day: String) -> some View {
         let editing = editingDay == index
         let binding = Binding<Date>(

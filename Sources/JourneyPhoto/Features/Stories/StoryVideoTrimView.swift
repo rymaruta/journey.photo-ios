@@ -240,8 +240,7 @@ struct StoryVideoTrimSheet: View {
 
     // MARK: - 開けないとき
 
-    /// 動画を開けない（iCloud から読み込めなかった・形式に対応していない）。以前は窓が黒いまま何も言わなかった。
-    /// 空の状態の型で理由と次の一手（写真の無い画面の主ボタン＝真鍮に墨・「もう一度」は線のボタン）
+    /// 動画を開けない（iCloud から読み込めなかった・形式に対応していない）。空の状態の型で理由と次の一手（写真の無い画面の主ボタン＝真鍮に墨・「もう一度」は線のボタン）
     private var failedState: some View {
         VStack(spacing: 0) {
             Spacer(minLength: 0)

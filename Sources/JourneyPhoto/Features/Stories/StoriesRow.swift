@@ -73,8 +73,7 @@ struct StoriesRow: View {
         // 🔴 **入れ物は中身が空にならない形にする**。空だと、付けた `.task` が一度も走らず、輪の列がいつまでも出ない。
         // ログインしていない間も高さ 0 の見えない1枚を置く
         VStack(spacing: 0) {
-            // **読み込み中から列を出す**。前は読み終えてから出していて、
-            // 下の写真が押し下げられた。前回だれかいた人は輪と同じ高さの灰色の丸、いなかった人は低い行のまま（`lead`）
+            // **読み込み中から列を出す**。前回だれかいた人は輪と同じ高さの灰色の丸、いなかった人は低い行のまま（`lead`）
             if auth.userId != nil {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: StoryRingMetrics.spacing) {
@@ -279,9 +278,7 @@ struct StoriesRow: View {
         .fullScreenCover(isPresented: $showComposer, onDismiss: {
             Task { await reload() }
         }) {
-            // 「＋」は**写真と動画の一覧**を
-            // 先に開く（今のインスタと同じ・一覧の最初のマスがカメラ）。前は札 #500 の A 案でカメラを先頭に開いていた。
-            // カメラを先頭に開くのは、アイコン長押しの「ストーリーを撮る」（`RootView`）だけ
+            // 「＋」は**写真と動画の一覧**を先に開く（今のインスタと同じ・一覧の最初のマスがカメラ）。カメラを先頭に開くのは、アイコン長押しの「ストーリーを撮る」（`RootView`）だけ
             NavigationStack { StoryComposerView() }
         }
     }
@@ -440,7 +437,7 @@ struct StoriesRow: View {
                 .frame(width: StoryRingMetrics.size)
             }
             .buttonStyle(.plain)
-            // 前は「ストーリーを投稿」。入口の名前を「ストーリーに載せる」にそろえた
+            // 入口の名前を「ストーリーに載せる」にそろえた
             .accessibilityLabel(SendSheetLayout.storyLabel)
         }
     }

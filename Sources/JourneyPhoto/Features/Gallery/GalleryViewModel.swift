@@ -114,9 +114,7 @@ final class GalleryViewModel: ObservableObject {
         // **1ページ目から読むのは、引き下げ（force）と、まだ試していない回だけ**。強制でない読み直しで1ページ目を読み直すと、
         // 混ぜる新着が入れ替わって見ている並びがずれる。強制でない回は、読んだページを持ったまま仕上げだけ掛け直す
         let readsFirstPage = feedPages != nil && (force || pageSource == .untried)
-        // 「新着をページで出している間は全件を取り直さない」近道は外した。前は「新着」の札を選んでいる間だけ効いていたが、1本の並びはいつもページを持つので、近道が残ると
-        // 引き下げ・ブロックの後の読み直しでも全件（選ばれた写真→いいね順・フォロー中の人の新しい写真の元）が古いまま残る。
-        // 前の既定（「おすすめ」）と同じく、読み直しのたびに全件も読む
+        // 「新着をページで出している間は全件を取り直さない」近道は外した。前の既定（「おすすめ」）と同じく、読み直しのたびに全件も読む
         if readsFirstPage {
             // 1ページ目と全件を同時に読み、**どちらも着いた時点で書く**（片方を待たない）
             async let firstPage: Void = showFirstPage(force: force, generation: generation, alongsideSnapshot: true)

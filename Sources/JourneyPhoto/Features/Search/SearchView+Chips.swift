@@ -92,7 +92,6 @@ extension SearchView {
                 ForEach(model.tagChips.filter { $0.count > 0 || TagChoices.key(searched) == TagChoices.key($0.tag) },
                         id: \.tag) { item in
                     // v2（Search の板の県のチップ）: 共通のチップに、枚数を灰の等幅で添える。
-                    // 以前はここだけ自前の大きい札（42 前後）で、枚数も同じ字の色だった
                     PillChip(title: item.tag, count: item.count,
                              selected: TagChoices.key(searched) == TagChoices.key(item.tag)) {
                         // タグのチップは送ったのと同じ（すぐ結果）

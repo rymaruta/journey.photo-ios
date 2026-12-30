@@ -78,8 +78,6 @@ struct AppLogo: View {
     }
 
     /// **絵は余白なしで切り出してある**（`Tools/make-brand-assets.cjs`）。
-    /// 以前は元絵を丸ごと縮めた版で、周りに約17%の透明な余白があり、
-    /// 文字との間が指定の 8pt ではなく約13pt に見えていた
     private var mark: some View {
         Image("BrandMark")
             .renderingMode(.template)

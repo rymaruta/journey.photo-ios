@@ -692,7 +692,7 @@ struct DMConversationView: View {
         }
     }
 
-    // MARK: - 送った写真（2026-11-11・札 #541）
+    // MARK: - 送った写真（2026-11-11）
 
     /// 送った写真の札（`DMPhotoCard`・グループの会話と同じ部品）。自分の通にだけ「送信を取り消す」の長押し
     private func photoCard(for message: DMMessage) -> some View {
@@ -701,7 +701,7 @@ struct DMConversationView: View {
                     menu: { unsendButton(message) })
     }
 
-    // MARK: - 送った旅行プラン（2026-12-25・札 #877）
+    // MARK: - 送った旅行プラン（2026-12-25）
 
     /// 送った旅行プランの札（`DMTripPlanCard`）。自分の通にだけ「送信を取り消す」の長押し
     private func tripPlanCard(for message: DMMessage) -> some View {
@@ -781,9 +781,8 @@ struct DMConversationView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 // 欄が無いので、写真やリンクを開けなかった一言はここに出す（グループの外された会話と同じ）
                 if let actionError { noteRow(actionError, error: true) }
-                // 2026-11-14 判断（前回の点検の残り・板「危険の色は danger #F0565A（削除、通報）」）: 危険の線のボタン
-                // （`JPOutlineTone.danger`）。前は白の線のボタンで、消す操作に見えなかった。確かめのダイアログは今のまま。
-                // 線から赤の塗りに白の字へ（iOS のふつうの「削除」・アプリ全体でそろえた）
+                // 2026-11-14 判断（前回の点検の残り・板「危険の色は danger #F0565A（削除、通報）」）
+                // : 危険の線のボタン（`JPOutlineTone.danger`）。確かめのダイアログは今のまま。線から赤の塗りに白の字へ（iOS のふつうの「削除」・アプリ全体でそろえた）
                 Button { showDeleteConfirm = true } label: {
                     Text(L("会話を削除", "Delete conversation")).jpOutlineButton(.regular, tone: .danger, fullWidth: true)
                 }
@@ -903,7 +902,7 @@ struct DMConversationView: View {
                                 draft: text, hasPhoto: photoToSend != nil)
     }
 
-    // MARK: - 「＋」（2026-12-11・札 #875・`DMAttach`）
+    // MARK: - 「＋」（2026-12-11・`DMAttach`）
 
     /// 下から出るトレイ（`DMAttachTray`）。開いた札を読み（初めて開いたときだけ）、押したらすぐ送って閉じる
     private var attachTray: some View {
