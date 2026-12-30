@@ -598,6 +598,42 @@ final class PassStoreTests: XCTestCase {
                        base.addingTimeInterval(14 * 60))
         XCTAssertEqual(PassExchange.noticeDate(now: base, last: base.addingTimeInterval(-15 * 60)), base)
         XCTAssertEqual(PassExchange.noticeDate(now: base, last: base.addingTimeInterval(300)), base.addingTimeInterval(300))
+        XCTAssertEqual(PassExchange.noticeDate(now: base, last: base.addingTimeInterval(15 * 60)),
+                       base.addingTimeInterval(15 * 60))
+        XCTAssertEqual(PassExchange.noticeDate(now: base, last: base.addingTimeInterval(86_400)), base,
+                       "時計を進めて戻した跡で、次の日まで知らせが来ない")
+    }
+
+    /// 🔴 **オフにして戻しても、夕方の知らせが来る。** オフの間に「すぐ」へ替えたら、オンにした時に届く
+    func testTurningBackOnSchedulesTheEveningAgain() async throws {
+        let store = makeStore(delivery: .evening)
+        store.record(payload("p1"), at: Date())
+        await waitForSchedule(1)
+        store.update { $0.enabled = false }
+        scheduled = []
+        store.update { $0.enabled = true }
+        await waitForSchedule(1)
+        XCTAssertEqual(scheduled.map(\.count), [1], "オフにして戻すと、夕方の知らせが来ない")
+        XCTAssertEqual(scheduled.first?.instant, false)
+
+        store.update { $0.enabled = false }
+        store.update { $0.delivery = .instant }
+        scheduled = []
+        XCTAssertFalse(store.hasDelivered())
+        store.update { $0.enabled = true }
+        XCTAssertTrue(store.hasDelivered(), "「すぐ」に替えてオンにしても、夕方まで届かない")
+        await waitForSchedule(1)
+        XCTAssertEqual(scheduled.map(\.instant), [true])
+    }
+
+    /// 予約の部品から、券が届く時と同じ瞬間に戻る（別の時間帯の国へ動いた端末でも）
+    func testTriggerPartsKeepTheMoment() async throws {
+        var paris = Calendar(identifier: .gregorian)
+        paris.timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/Paris"))
+        let evening = PassExchange.deliveryDate(for: at(16, 20), delivery: .evening, calendar: paris)
+        let parts = PassBundleNotifier.triggerParts(for: evening, calendar: paris)
+        XCTAssertEqual(parts.hour, 18)
+        XCTAssertEqual(calendar.date(from: parts), evening, "日本に戻った端末で、違う時に鳴る")
     }
 
     /// 「夕方にまとめて受け取る」を選べば今までどおり 18 時（それまでは帳にもホームにも出ない）

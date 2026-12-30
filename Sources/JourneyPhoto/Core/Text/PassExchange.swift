@@ -338,9 +338,11 @@ enum PassExchange {
     /// - 前に鳴らした（予約した）時が無い、または `noticeInterval` 以上前: **いま**
     /// - まだ鳴っていない予約がある（`last` がいまより後）: **その予約に足す**（同じ時・枚数だけ書き換え）
     /// - 鳴らしてから `noticeInterval` たっていない: **鳴らした時 + `noticeInterval`**
+    /// - `last` が `noticeInterval` より先: **いま**。予約は間の長さより先には入らないので、端末の時計を進めて
+    ///   戻した跡（そのまま足すと、その時まで知らせが来ない・2026-12-30）
     static func noticeDate(now: Date, last: Date?) -> Date {
         guard let last else { return now }
-        if last > now { return last }
+        if last > now { return last.timeIntervalSince(now) <= noticeInterval ? last : now }
         if now.timeIntervalSince(last) >= noticeInterval { return now }
         return last.addingTimeInterval(noticeInterval)
     }

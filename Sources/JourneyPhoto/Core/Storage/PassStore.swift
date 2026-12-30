@@ -177,8 +177,13 @@ final class PassStore: ObservableObject {
             notices.drop()
         }
         save()
-        // 届き方を「すぐ」に替えた: 夕方を待っていた分をいま届ける
-        if next.enabled, previous.deliveryMode != .instant, next.deliveryMode == .instant { catchUpInstant() }
+        if next.enabled {
+            // 届き方を「すぐ」に替えた（オフの間に替えて、いまオンにした）: 夕方を待っていた分をいま届ける
+            let turnedOn = !previous.enabled
+            if turnedOn || previous.deliveryMode != .instant { catchUpInstant() }
+            // オフにした時に夕方の知らせを消してある。まだ届いていない分を予約し直す（2026-12-30）
+            if turnedOn { rescheduleNotices() }
+        }
         if let userId { onSettingsChanged?(userId, next) }
     }
 
@@ -374,12 +379,16 @@ final class PassStore: ObservableObject {
         announceInstant(now: now)
     }
 
-    /// まだ届いていない束の知らせを予約し直す（オンのときだけ・日ごとに1つ・枚数つき）
+    /// まだ届いていない束の知らせを予約し直す（オンのときだけ・日ごとに1つ・枚数つき）。
+    /// **前の予約は消してから入れる**——違う時間帯の国で作った予約は識別子の日が違い、残すと同じ束で2回鳴る
     func rescheduleNotices(now: Date = Date()) {
         guard settings.enabled else { return }
         let pending = Dictionary(grouping: encounters.filter { $0.deliverAt > now }) {
             PassExchange.dayKey($0.deliverAt, calendar: calendar)
         }
+        guard !pending.isEmpty else { return }
+        PassBundleNotifier.cancelEvening(calendar: calendar, now: now)
+        notices.drop([.evening])
         for (day, cards) in pending {
             guard let at = cards.map(\.deliverAt).min() else { continue }
             queueNotice(.evening, day: day, at: at, count: cards.count)
