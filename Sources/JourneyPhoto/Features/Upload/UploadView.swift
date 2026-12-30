@@ -884,6 +884,7 @@ struct UploadView: View {
                 LibraryGrid(items: libraryFeed.items, order: libraryFeed.order, loaded: libraryFeed.loaded,
                             selecting: librarySelecting, marked: libraryMarked,
                             loadingId: loadingAssetId, loading: model.isLoadingPicked,
+                            limit: UploadViewModel.maxSelection,
                             idPrefix: "post.library",
                             cameraHint: L("撮った1枚から、そのまま投稿します。", "Take a photo and post it right away."),
                             cameraAvailable: CameraPicker.isAvailable,
@@ -891,7 +892,8 @@ struct UploadView: View {
                             onComposition: createFlow != nil && CameraPicker.isAvailable
                                 ? { chooseFlowEntry(.composition) } : nil,
                             onOrder: { libraryFeed.sort(by: $0) },
-                            onTap: tapLibraryItem)
+                            onTap: tapLibraryItem,
+                            onSweep: { librarySelecting = true; libraryMarked = $0 })
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             case .systemPicker(let offer):
                 if let offer {
