@@ -545,6 +545,51 @@ final class PassStoreTests: XCTestCase {
         XCTAssertEqual(scheduled.last?.count, 1)
     }
 
+    /// 🔴 夕方の束も、最後に残る予約は最後に受けた枚数（すぐ届く形と同じ順番待ち・2026-12-30）
+    func testEveningNoticeKeepsTheLatestCount() async {
+        let store = PassStore(root: root, defaults: defaults, calendar: calendar) { [weak self] day, at, count, instant in
+            if count == 2 { try? await Task.sleep(nanoseconds: 100_000_000) }
+            await MainActor.run { self?.scheduled.append((day, at, count, instant)) }
+        }
+        store.use(userId: "me")
+        store.update {
+            $0.enabled = true
+            $0.cardPhotoId = "mine"
+            $0.delivery = .evening
+        }
+        store.record(payload("p1"), at: at(16, 10, 0))
+        store.record(payload("p2"), at: at(16, 10, 5))
+        store.record(payload("p3"), at: at(16, 10, 10))
+        await waitForSchedule(3)
+        XCTAssertEqual(scheduled.map(\.count), [1, 2, 3], "夕方の予約が受けた順に入らない")
+        XCTAssertTrue(scheduled.allSatisfy { !$0.instant })
+    }
+
+    /// 🔴 消した後に、並んでいた夕方の予約が入らない（人を替える・オフにする・「すぐ」に替える）。
+    /// **束を開いても、夕方の予約は残る**
+    func testQueuedEveningNoticeIsDroppedAfterCancel() async throws {
+        let a = makeStore(delivery: .evening)
+        a.record(payload("p1"), at: at(16, 10))
+        a.use(userId: "other")
+        let b = makeStore(user: "me2", delivery: .evening)
+        b.record(payload("p2"), at: at(16, 10))
+        b.update { $0.enabled = false }
+        // 「すぐ」に替えるのは、いまより先に届く分だけが対象
+        let c = makeStore(user: "me3", delivery: .evening)
+        c.record(payload("p3"), at: Date())
+        c.update { $0.delivery = .instant }
+        try? await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertTrue(scheduled.filter { !$0.instant }.isEmpty,
+                      "消した後に夕方の予約が入った: \(scheduled.filter { !$0.instant }.map(\.day))")
+
+        scheduled = []
+        let d = makeStore(user: "me4", delivery: .evening)
+        d.record(payload("p4"), at: at(16, 10))
+        d.markOpened(d.encounters.map(\.id))
+        await waitForSchedule(1)
+        XCTAssertEqual(scheduled.map(\.instant), [false], "束を開いたら夕方の予約まで消えた")
+    }
+
     func testNoticeDate() async {
         let base = at(16, 10)
         XCTAssertEqual(PassExchange.noticeInterval, 15 * 60)
