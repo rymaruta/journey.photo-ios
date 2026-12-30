@@ -719,8 +719,7 @@ final class PhotoMapViewModel: ObservableObject {
     /// 撮影スポットの札を出すか。
     ///
     /// 🔴 **札から開いた画面を上に積んでいる間（`onScreen == false`）は下げない。**
-    /// 札の「スポットを見る」は `NavigationLink` なので、裏で地図が動いて
-    /// （遅れて届いた現在地など）ピンが外れると、札ごと消えて開いている画面が閉じる。
+    /// 裏で地図が動いて（遅れて届いた現在地など）ピンが外れても、戻る途中で札を見失わせない。
     /// 戻ってきたら、いま出ているピンのぶんだけに戻す
     func showsCard(official pin: OfficialPins.Pin?, onScreen: Bool) -> Bool {
         guard pin != nil else { return false }
@@ -813,6 +812,12 @@ extension PhotoMapViewModel {
     /// ピンの札の「この周辺の写真 3枚」
     nonisolated static func nearbyCountLabel(_ count: Int) -> String {
         L("この周辺の写真\(count)枚", count == 1 ? "1 photo nearby" : "\(count) photos nearby")
+    }
+
+    /// 写真のピンの札の、一覧を開くボタン（「12枚の写真を見る」）。**1枚だけのピンには置かない**（nil）
+    /// ——札の写真と名前を押すと、その写真が開く
+    nonisolated static func openAllLabel(_ count: Int) -> String? {
+        count > 1 ? L("\(count)枚の写真を見る", "See \(photoCountLabel(count))") : nil
     }
 
     /// 束ねたピン（`MapPinClusters`）の読み上げ名（「3地点の写真 12枚。押すと寄ります」）

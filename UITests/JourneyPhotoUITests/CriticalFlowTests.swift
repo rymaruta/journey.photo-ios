@@ -1719,6 +1719,16 @@ final class CriticalFlowTests: JPUITestCase {
         wish.tap()
         XCTAssertTrue(waitForPredicate(wish, "selected == %@", [wantedBefore], timeout: 10), "もう一度押しても「行きたい」が戻らない")
 
+        // 札の名前を押しても観光スポットの頁が開き、戻ると札はそのまま（2026-12-30）
+        let name = app.buttons["map.officialCard.name"].firstMatch
+        XCTAssertTrue(name.exists && name.isHittable, "札の名前が押せない")
+        XCTAssertGreaterThanOrEqual(name.frame.height, 44, "札の名前の当たりが 44pt 未満")
+        name.tap()
+        XCTAssertTrue(app.buttons["spot.official.wish"].firstMatch.waitForExistence(timeout: 20), "札の名前を押しても観光スポットの頁が開かない")
+        goBack(app)
+        XCTAssertTrue(card.waitForExistence(timeout: 10), "観光スポットの頁から戻ったら札が消えた")
+        waitUntilStill(pin, timeout: 3)
+
         // 地図の空いている所（ピンの上 150pt）を押すと札が閉じる
         let empty = app.coordinate(withNormalizedOffset: .zero)
             .withOffset(CGVector(dx: pin.frame.midX, dy: max(pin.frame.midY - 150, 260)))

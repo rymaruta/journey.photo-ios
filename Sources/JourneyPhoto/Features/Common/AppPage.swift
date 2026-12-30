@@ -7,7 +7,8 @@ import SwiftUI
 enum AppPage: BoxedPage {
     /// 人の頁。`peerId` は開いた会話の相手（同じ人なら「メッセージ」で元の会話へ戻る）
     case person(String, peerId: String? = nil)
-    case photo(LinkedPhoto, peerId: String? = nil)
+    /// 写真の詳細。`context` は同じ一覧に並んでいた写真（大きく見るときに左右へ送る。無ければその1枚だけ）
+    case photo(LinkedPhoto, peerId: String? = nil, context: [Photo] = [])
     case spot(RequestedSpot)
     /// 1対1の会話。`startingWith` はまだ会話が無くても開くための相手、`accepted` はリクエストを承認した直後
     case conversation(String, startingWith: DMPeerSeed? = nil, accepted: Bool = false)
@@ -40,8 +41,8 @@ enum AppPage: BoxedPage {
         switch self {
         case .person(let userId, let peerId):
             UserProfileView(userId: userId, fromConversation: userId == peerId)
-        case .photo(let opened, let peerId):
-            PhotoDetailView(photo: opened.photo, fromPublicFeed: opened.fromPublicFeed, fromConversationPeer: peerId)
+        case .photo(let opened, let peerId, let context):
+            PhotoDetailView(photo: opened.photo, fromPublicFeed: opened.fromPublicFeed, context: context, fromConversationPeer: peerId)
         case .spot(let opened):
             OfficialSpotView(spot: opened.spot, spots: opened.spots, photos: input.photos, photosKnown: input.photosKnown)
         case .conversation(let id, let peer, let accepted):

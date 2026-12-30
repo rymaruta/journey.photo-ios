@@ -8844,14 +8844,25 @@ final class ScreenshotTests: JPUITestCase {
         shootPinPhotos(app)
     }
 
-    /// 写真のピンの札の「写真を見る」から開く一覧（札 #1099）。ほかの一覧と同じ組み（写真を切らずに大きく）。
+    /// 写真のピンの札: 写真を押すとその写真が開き（2026-12-30）、「12枚の写真を見る」で一覧が開く（札 #1099）。
+    /// 1枚だけのピンには一覧のボタンが無い。一覧はほかの一覧と同じ組み（写真を切らずに大きく）。
     /// 本数は本番のデータと位置で変わるので、押せる写真のピンが無い回は撮らずに抜ける
     private func shootPinPhotos(_ app: XCUIApplication) {
         let pin = app.descendants(matching: .any).matching(identifier: "map.photoPin").firstMatch
         guard pin.waitForExistence(timeout: 5), pin.isHittable else { return }
         pin.tap()
-        let open = app.buttons["写真を見る"].firstMatch
-        guard open.waitForExistence(timeout: 5), open.isHittable else { return }
+        let photo = app.buttons["map.pinCard.photo"].firstMatch
+        guard photo.waitForExistence(timeout: 5), photo.isHittable else { return }
+        waitUntilStill(photo)
+        shoot(app, "13i1-写真のピンの札")
+        XCTAssertGreaterThanOrEqual(photo.frame.height, 44, "札の写真が 44pt 未満")
+        photo.tap()
+        XCTAssertTrue(app.buttons["photo.like"].firstMatch.waitForExistence(timeout: 15), "札の写真を押しても、その写真が開かない")
+        goBack(app)
+        XCTAssertTrue(photo.waitForExistence(timeout: 10), "写真から戻ったら札が消えた")
+        let open = app.buttons["map.pinCard.all"].firstMatch
+        guard open.waitForExistence(timeout: 2) else { return }
+        waitUntilStill(open)
         open.tap()
         let close = app.buttons["map.pinPhotos.close"].firstMatch
         guard close.waitForExistence(timeout: 10) else { return XCTFail("写真のピンの一覧の「閉じる」が無い") }
