@@ -120,7 +120,7 @@ extension SearchView {
     }
 
     /// 打った文を今の絞り込みに読み替える（札 #623・2026-11-15 判断）。**1語だけの語は読まない**
-    /// （今の字の検索のまま・`SearchSentence.looksLikeSentence`）。端末の AI か言葉の表で読み、外へは何も送らない。
+    /// （今の字の検索のまま・`SearchSentence.looksLikeSentence`）。言葉の表で読み、外へは何も送らない。
     /// 読んでいる間に欄を打ち替えたら、その読み取りは使わない
     private func readSentence(_ raw: String) {
         readingTask?.cancel()

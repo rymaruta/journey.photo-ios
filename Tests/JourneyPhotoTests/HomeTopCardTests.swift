@@ -489,32 +489,20 @@ final class HomeTopCardTests: XCTestCase {
         XCTAssertNil(old.seasonalGuide)
         XCTAssertEqual(old.seasons, [])
     }
-    // MARK: - 今日の一問
+    // MARK: - 今日の一問（札は探すにある。選択肢の場所をホームの札に出さない）
 
     private func quiz() throws -> DailyQuiz {
         try XCTUnwrap(DailyQuiz.parse(Data(DailyQuizTests.json(date: "2026-09-27").utf8), date: "2026-09-27"))
     }
 
-    /// 今日の一問は**今日のテーマの直後**・1年前より前。取れなかった日は出さない
-    func testQuizSitsRightAfterTheTheme() throws {
-        let q = try quiz()
-        let yearAgo = try photo("y", date: "2025-09-27")
-        let with = HomeTopCard.cards(now: now, plans: [], myPhotos: [yearAgo], openedBookDays: [],
-                                     quiz: q, timeZone: utc).map(\.slot)
-        XCTAssertEqual(with, ["theme", "quiz", "oneYearAgo"])
-        let without = HomeTopCard.cards(now: now, plans: [], myPhotos: [yearAgo], openedBookDays: [],
-                                        timeZone: utc).map(\.slot)
-        XCTAssertEqual(without, ["theme", "oneYearAgo"], "取れなかった日は札を出さない")
-    }
-
-    /// 今日の一問の答えと同じスポットの季節の札は、その日は出さない（名前つきの札と並んで答えが見える）
+    /// 今日の一問の答えと同じスポットの季節の札は、その日は出さない（名前つきの札で答えが見える）
     func testSeasonCardForTheAnswerSpotIsHiddenThatDay() throws {
         let answerSpot = try spot("sp_000000000002")
         let q = try quiz()
         XCTAssertEqual(q.answer, answerSpot.spotId)
         let slots = HomeTopCard.cards(now: now, plans: [], myPhotos: [], openedBookDays: [],
                                       spots: [answerSpot], quiz: q, timeZone: utc).map(\.slot)
-        XCTAssertEqual(slots, ["theme", "quiz"])
+        XCTAssertEqual(slots, ["theme"])
         // 問題が無い日は季節の札をそのまま出す
         let plain = HomeTopCard.cards(now: now, plans: [], myPhotos: [], openedBookDays: [],
                                       spots: [answerSpot], timeZone: utc).map(\.slot)
@@ -529,16 +517,16 @@ final class HomeTopCardTests: XCTestCase {
             let wrong = try spot(id)
             let slots = HomeTopCard.cards(now: now, plans: [], myPhotos: [], openedBookDays: [],
                                           spots: [wrong], quiz: q, timeZone: utc).map(\.slot)
-            XCTAssertEqual(slots, ["theme", "quiz"], "外れの選択肢 \(id) の季節の札が出ている")
+            XCTAssertEqual(slots, ["theme"], "外れの選択肢 \(id) の季節の札が出ている")
             let wished = HomeTopCard.cards(now: now, plans: [], myPhotos: [], openedBookDays: [],
                                            spots: [wrong], wishlist: [SavedSpotKey.official(wrong.slug)],
                                            quiz: q, timeZone: utc).map(\.slot)
-            XCTAssertEqual(wished, ["theme", "quiz"], "外れの選択肢 \(id) の行きたい場所の札が出ている")
+            XCTAssertEqual(wished, ["theme"], "外れの選択肢 \(id) の行きたい場所の札が出ている")
         }
         // 選択肢に無いスポットはそのまま出す
         let other = HomeTopCard.cards(now: now, plans: [], myPhotos: [], openedBookDays: [],
                                       spots: [try spot("sp_000000000009")], quiz: q, timeZone: utc).map(\.slot)
-        XCTAssertEqual(other, ["inSeason", "theme", "quiz"])
+        XCTAssertEqual(other, ["inSeason", "theme"])
     }
 
     /// 🔴 **選んでから札ごと落とさない**（2026-10-07 のレビュー）。今日当たる候補が今日の一問の
@@ -554,7 +542,7 @@ final class HomeTopCardTests: XCTestCase {
                        .inSeason(spot: choice, season: "autumn", guide: "秋は紅葉"))
         let cards = HomeTopCard.cards(now: now, plans: [], myPhotos: [], openedBookDays: [],
                                       spots: [choice, next], quiz: q, timeZone: utc)
-        XCTAssertEqual(cards.map(\.slot), ["inSeason", "theme", "quiz"], "選択肢に当たった日に季節の札ごと消えた")
+        XCTAssertEqual(cards.map(\.slot), ["inSeason", "theme"], "選択肢に当たった日に季節の札ごと消えた")
         XCTAssertEqual(inSeasonCard(cards), .inSeason(spot: next, season: "autumn", guide: "秋は紅葉"))
 
         // 行きたい場所の札も同じ（選択肢を外して、次に行きたい場所を出す）
@@ -565,7 +553,7 @@ final class HomeTopCardTests: XCTestCase {
                        .wishlistSeason(spot: choice, season: "autumn", guide: "秋は紅葉"), "試験の前提")
         let wished = HomeTopCard.cards(now: now, plans: [], myPhotos: [], openedBookDays: [],
                                        spots: [choice, next], wishlist: wish, quiz: q, timeZone: utc)
-        XCTAssertEqual(wished.map(\.slot), ["wishlistSeason", "theme", "quiz"])
+        XCTAssertEqual(wished.map(\.slot), ["wishlistSeason", "theme"])
         XCTAssertEqual(wished.first { $0.slot == "wishlistSeason" },
                        .wishlistSeason(spot: next, season: "autumn", guide: "秋は紅葉"))
     }
@@ -578,7 +566,7 @@ final class HomeTopCardTests: XCTestCase {
         let wish = Set(all.map { SavedSpotKey.official($0.slug) })
         let slots = HomeTopCard.cards(now: now, plans: [], myPhotos: [], openedBookDays: [],
                                       spots: all, wishlist: wish, quiz: q, timeZone: utc).map(\.slot)
-        XCTAssertEqual(slots, ["theme", "quiz"])
+        XCTAssertEqual(slots, ["theme"])
     }
 
     /// 「行きたい」の札も同じ（答えのスポットが行きたい場所に入っている日）

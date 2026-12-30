@@ -26,8 +26,6 @@ import Foundation
 ///     🔴 **2026-10-18 に owner の決定で日替わりに戻した**——「今の季節の撮影スポットが毎日同じに
 ///     みえる」→「日替わりだね」。9/30 の「週替わり」はこれで覆った）。4 と同じスポットの日は出さない
 ///  6. **今日のテーマ** — 毎日（当たる札が無い日は、これ1枚）
-///  6'. **今日の一問** — その日の問題のファイルが取れた日だけ（2026-09-30・owner「毎日開く理由を
-///     作りたい」への案①）。問題は Web がビルド時に書き出したもの（`DailyQuiz`）
 ///  7. **1年前の今ごろ** — 1年前の今日の前後 `yearAgoWindowDays` 日に撮った自分の写真。
 ///     **振り返りなので最後**（2026-09-29・owner「1年前の今頃とかは振り返りなので
 ///     カードの最後の方でいい」）。これから撮りに行く札を前に出す
@@ -67,8 +65,6 @@ enum HomeTopCard {
         /// `season` は `spring`〜`winter`、`guide` はその季節の案内の文（台帳の文のまま）
         case inSeason(spot: OfficialSpot, season: String, guide: String)
         case theme
-        /// 今日の一問（Web の `/q` と同じ問題）。**その日のファイルが取れたときだけ**
-        case quiz(DailyQuiz)
         /// 撮影スポットを払う入口（2026-11-11・`SpotSwipe`）。`withSwipe` が並びの頭に入れ、ホームに何枚目で
         /// 出すかは `arrange` の人ごとの表（`spotSwipe`）が決める（1.1.84 のまとめ・第10章）。
         /// `cover` は左の写真に使う撮影スポット（写真を出せるものが無い回は nil・写真なしの札）
@@ -100,7 +96,6 @@ enum HomeTopCard {
             case .wishlistSeason: return "wishlistSeason"
             case .inSeason: return "inSeason"
             case .theme: return "theme"
-            case .quiz: return "quiz"
             case .swipe: return "spotSwipe"
             case .friendWish: return "friendWish"
             case .firstPhoto: return "firstPhoto"
@@ -146,7 +141,7 @@ enum HomeTopCard {
     ///   現像前の旅（`develop`・札 #543 ①）は 1.1.84 のまとめで表に足した（表に無いと常連の3枚に入らず、札が出なかった）
     /// - 季節の札（行きたい場所の季節・今日の撮影スポット）は**どれか1枚**（`seasonSlots`・案「見頃の2枚並びを1枚に」）。
     ///   行きたい場所の方が先（自分で選んだ場所）
-    /// - 今日の一問はホームに出さない（探すへ移した）。1年前は常連の3枚目だけ（届いた日だけ割り込む）
+    /// - 今日の一問の札はホームに無い（2026-11-12 に探すへ移した）。1年前は常連の3枚目だけ（届いた日だけ割り込む）
     /// - 今年の旅（`yearRecap`・2026-12-12）は常連だけ、旅の札のすぐ後ろ（12月と1月の最初の週だけ当たる）
     static func priority(for audience: Audience) -> [String] {
         switch audience {
@@ -190,22 +185,19 @@ enum HomeTopCard {
         return choice.slot
     }
 
-    /// ホームに出さない種類（今日の一問は探すの段へ・2026-11-12）
-    static let hiddenOnHome: Set<String> = ["quiz"]
     static let tripSlots: Set<String> = ["departure", "onTrip", "bookReady", "develop"]
     static let seasonSlots: Set<String> = ["wishlistSeason", "inSeason"]
 
     /// 当たる札（`cards`）から、その人のホームに出す**最大3枚**を選んで並べる。
     /// 空にしない——今日のテーマはどの人の表にもあり、`cards` は必ずテーマを含む
     static func arrange(_ all: [Choice], audience: Audience) -> [Choice] {
-        let candidates = all.filter { !hiddenOnHome.contains($0.slot) }
         let wanted = priority(for: audience)
         let rank: (Choice) -> Int = { wanted.firstIndex(of: rankKey($0)) ?? wanted.count }
         var picked: [Choice] = []
         var usedTrip = false
         var usedSeason = false
         // 同じ順位（表に無い種類どうし）は元の並びのまま
-        let ranked = candidates.enumerated()
+        let ranked = all.enumerated()
             .sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }
             .map(\.element)
         for choice in ranked {
@@ -241,6 +233,7 @@ enum HomeTopCard {
     ///   - openedBookDays: 札から一度開いた一冊の日（`bookKey`・`OpenedTripBooks`）
     ///   - spots: 撮影スポットの索引（取れなかった回は空＝季節の札が出ないだけ）
     ///   - wishlist: 「行きたい」の鍵（`WishlistStore.spotIds`・`SavedSpotKey`）
+    ///   - quiz: 今日の一問（探すに出る）。選択肢の場所を季節の札の候補から外すためだけに使う（`seasonCards`）
     ///   - develop: 現像前の旅（①・`DevelopTrips.candidate` が選んだもの）。旅の札（一冊ができた）の後ろに置く
     ///   - firstPhoto: 写真の無い観光スポットへの誘い（`FirstPhotoInvite.pick`・2026-11-29）
     ///   - photoCards: 自分の写真から決まる2枚（`photoCards(today:myPhotos:openedBookDays:timeZone:)`）。控えてあれば渡す
@@ -255,10 +248,7 @@ enum HomeTopCard {
                       photoCards: PhotoCards? = nil,
                       seasonCards: SeasonCards? = nil,
                       timeZone: TimeZone = .current) -> [Choice] {
-        // 今日の一問は**今日のテーマの直後**（毎日替わる札どうしを並べる。1年前の振り返りより前）。
-        // 取れなかった日は出さない（空き地を作らない）
-        let daily: [Choice] = [.theme] + [quiz.map { Choice.quiz($0) }].compactMap { $0 }
-        guard let today = today(now, in: timeZone) else { return daily }
+        guard let today = today(now, in: timeZone) else { return [.theme] }
         let mine = photoCards ?? Self.photoCards(today: today, myPhotos: myPhotos, openedBookDays: openedBookDays,
                                                  timeZone: timeZone)
         let found: [Choice?] = [
@@ -276,7 +266,7 @@ enum HomeTopCard {
         let seasonal = seasonCards ?? Self.seasonCards(today: today, spots: spots, wishlist: wishlist, quiz: quiz)
         // 旅の札 → 季節の札（今月の見ごろ）→ 今日のテーマ → 振り返り（owner・2026-09-29）
         let season: [Choice?] = [seasonal.wished, seasonal.inSeason]
-        return found.compactMap { $0 } + season.compactMap { $0 } + daily + [mine.yearAgo].compactMap { $0 }
+        return found.compactMap { $0 } + season.compactMap { $0 } + [.theme] + [mine.yearAgo].compactMap { $0 }
     }
 
     /// 撮影スポットの索引から決まる2枚（行きたい場所のこの季節・今日の観光スポット）。
@@ -292,13 +282,13 @@ enum HomeTopCard {
     }
 
     static func seasonCards(today: Date, spots: [OfficialSpot], wishlist: Set<String>, quiz: DailyQuiz?) -> SeasonCards {
-        // **今日の一問の選択肢（4つ）と同じスポットは、その日は季節の札の候補から外す**——名前つきの札と
-        // 同じ写真の問題の札が横に並び、答えが見える（週に1%前後・f3bcf5a のレビュー）。
+        // **今日の一問（探すに出る）の選択肢（4つ）と同じスポットは、その日は季節の札の候補から外す**
+        // ——名前つきの写真の札がホームに出ると、答えが見える（週に1%前後・f3bcf5a のレビュー）。
         // 2026-10-07 判断: 正解だけでなく**外れの選択肢も除く**。外れの場所が名前と写真つきで並ぶと
         // 消去法の手がかりになる（下の段 `HomeSpotShelf.excluded` と同じく4つとも）。
         // 🔴 **選んでから札ごと落とさない。** 先に候補から外して選ぶので、次の候補が出る
         // （除くものが1つから4つに増え、札ごと落とすと札の消える日がぐっと増えた・2026-10-07 のレビュー）
-        let quizIds = Set((quiz?.choices.map(\.spotId) ?? []) + [quiz?.answer].compactMap { $0 })
+        let quizIds = quiz?.spotIds ?? []
         let wished = wishlistSeason(today: today, spots: spots, wishlist: wishlist, excluding: quizIds)
         var seasonExcluded = quizIds
         if case .wishlistSeason(let spot, _, _)? = wished { seasonExcluded.insert(spot.spotId) }
@@ -331,21 +321,21 @@ enum HomeTopCard {
     ///   - choices: `cards` の並び
     ///   - spots: 撮影スポットの索引（左の写真を選ぶ。ほかの札に出ている場所は使わない）
     ///   - today: `today(_:in:)` の今日（写真を日替わりにする）。nil なら索引の先頭から
+    ///   - quiz: 今日の一問（選択肢の場所を写真に使わない・`swipeShown`）
     ///   - pool: `spots` から作った写真の候補の並び（控えてあれば渡す・2026-11-14 札 #594）。nil ならここで作る
-    static func withSwipe(_ choices: [Choice], spots: [OfficialSpot], today: Date?,
+    static func withSwipe(_ choices: [Choice], spots: [OfficialSpot], today: Date?, quiz: DailyQuiz? = nil,
                           pool: SpotSwipe.CoverPool? = nil) -> [Choice] {
         let cover = (pool ?? SpotSwipe.CoverPool(spots: spots))
-            .cover(spots: spots, excluding: swipeShown(choices), day: swipeDay(today))
+            .cover(spots: spots, excluding: swipeShown(choices, quiz: quiz), day: swipeDay(today))
         return withSwipe(choices, cover: cover)
     }
 
     /// 入口の写真に使わない場所（ほかの札に出ている場所・今日の一問の選択肢）
-    static func swipeShown(_ choices: [Choice]) -> Set<String> {
-        var shown = Set<String>()
+    static func swipeShown(_ choices: [Choice], quiz: DailyQuiz?) -> Set<String> {
+        var shown = quiz?.spotIds ?? []
         for choice in choices {
             switch choice {
             case .inSeason(let spot, _, _), .wishlistSeason(let spot, _, _): shown.insert(spot.spotId)
-            case .quiz(let quiz): shown.formUnion(quiz.choices.map(\.spotId) + [quiz.answer])
             default: break
             }
         }

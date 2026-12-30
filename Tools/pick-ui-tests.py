@@ -237,7 +237,7 @@ def measure_names(directory=UNIT_DIR):
 
 def pick(screens, tests, measures=None):
     """xcodebuild の引数の並びと、当たらなかった語を返す。
-    2026-12-02（見直しの指摘）: 計測の試しの案内どおり `inputs[screens]=SearchSentenceDeviceEvalTests` と書くと、
+    2026-12-02（見直しの指摘）: 計測の試しの案内どおり `inputs[screens]=OnDeviceAIProbeTests` と書くと、
     UI テストに当たらないので「当たる UI テストがありません」で止まっていた。`MeasureGate` が名指しと読む語
     （計測の試しの名前の一部・大文字小文字を問わない）は、UI テストに当たらなくても止めない（単体テストの台に届く）"""
     words = [w.strip() for w in re.split(r"[,、]", screens or "") if w.strip()]

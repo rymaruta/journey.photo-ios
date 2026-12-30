@@ -20,14 +20,12 @@ final class HomeTopCardArrangeTests: XCTestCase {
 
     /// 当たる日に全部が並んだときの札（今までは6〜8枚並んだ）
     private func everything() throws -> [HomeTopCard.Choice] {
-        let quiz = try XCTUnwrap(DailyQuiz.parse(Data(DailyQuizTests.json(date: "2026-11-12").utf8), date: "2026-11-12"))
         return [
             .departure(plan: plan, daysUntil: 2),
             .bookReady(trip: TripBook.Trip(id: "t", place: "", start: Date(), end: Date(), photos: [])),
             .wishlistSeason(spot: try spot("w"), season: "autumn", guide: ""),
             .inSeason(spot: try spot("s"), season: "autumn", guide: ""),
             .theme,
-            .quiz(quiz),
             .oneYearAgo(photo: try photo("y"), byUploadDate: false),
         ]
     }
@@ -57,20 +55,8 @@ final class HomeTopCardArrangeTests: XCTestCase {
             let arranged = HomeTopCard.arrange(try everything(), audience: audience)
             XCTAssertLessThanOrEqual(arranged.count, HomeTopCard.maxCards, "\(audience)")
             XCTAssertTrue(arranged.contains(.theme), "\(audience) に今週のお題が無い")
-            XCTAssertFalse(slots(arranged).contains("quiz"), "今日の一問は探すへ移した（ホームに出さない）")
         }
         XCTAssertEqual(HomeTopCard.maxCards, 3)
-    }
-
-    /// 空きがある日でも今日の一問はホームに出さない（`hiddenOnHome`・探すの段へ移した）。
-    /// 上の試験は札が多い日なので、表に無い一問は順位で落ちるだけで `hiddenOnHome` を縛らない——札が少ない日で見る
-    func testQuizNeverOnHomeEvenWithRoom() throws {
-        let quiz = try XCTUnwrap(DailyQuiz.parse(Data(DailyQuizTests.json(date: "2026-11-12").utf8), date: "2026-11-12"))
-        for audience in [HomeTopCard.Audience.guest, .newcomer, .regular] {
-            let arranged = HomeTopCard.arrange([.theme, .quiz(quiz)], audience: audience)
-            XCTAssertEqual(slots(arranged), ["theme"], "\(audience) のホームに一問が出た")
-        }
-        XCTAssertEqual(HomeTopCard.hiddenOnHome, ["quiz"])
     }
 
     /// 季節の札は1枚にまとめる（行きたい場所の方が先）・旅の札も1枚

@@ -85,13 +85,11 @@ final class TopCardCreditTests: XCTestCase {
         XCTAssertTrue(face.contains("if let credit {\n                        creditLine(credit)"), "出典があっても出典の行を使っていない")
     }
 
-    /// 写真のある札（季節・行きたい場所・払う入口・今日の一問）は、出典を1本の字（`detail`）でなく `credit` で渡す
+    /// 写真のある札（季節・行きたい場所・払う入口と、探すの今日の一問）は、出典を1本の字（`detail`）でなく `credit` で渡す
     func testPhotoCardsPassTheCredit() throws {
         let home = try AppSources.code("Sources/JourneyPhoto/Features/Gallery/HomeTopCardView.swift")
         XCTAssertEqual(home.components(separatedBy: "credit: Self.spotCredit(spot)").count - 1, 2, "季節・行きたい場所の札")
         XCTAssertTrue(home.contains("credit: cover.flatMap(Self.spotCredit)"), "払う入口の札")
-        XCTAssertTrue(home.contains("credit: TopCardCredit(photo: quiz.photo)"), "今日の一問の札")
-        XCTAssertFalse(home.contains("detail: quiz.photo.credit"), "今日の一問の出典を1本の字で渡している")
         XCTAssertFalse(home.contains("spot.photo?.credit"), "出典を地域と1本の字にしている")
         let search = try AppSources.code("Sources/JourneyPhoto/Features/Search/SearchView+Sections.swift")
         XCTAssertTrue(search.contains("credit: TopCardCredit(photo: quiz.photo)"), "探すの今日の一問の札")

@@ -89,11 +89,11 @@ struct HomeTopCardView: View {
     /// 重い計算の控え（写真の候補の並び・季節の段・詳細を取りに行く場所。材料が変わったときだけ計算し直す・
     /// `HomeTopCardMemo`・2026-11-14 札 #594）。中身を書き換えても画面は描き直さない（入れ物は同じ）
     @State private var memo = HomeTopCardMemo()
-    /// 今日の一問（取れなかった日は nil のまま＝札を出さない）。サービスが日付ごとに覚えるので、
-    /// 札から開いた画面は取り直さない
+    /// 今日の一問（取れなかった日は nil のまま）。**札は探すにあり、ホームには出さない**——選択肢の場所を季節の札・
+    /// 払う入口の写真・季節の段から外すためだけに読む（名前つきで出ると答えの手がかりになる）
     @State private var quiz: DailyQuiz?
     /// 取り直した今日の一問。**差し替えはホームに戻ったとき（`onAppear`）だけ**——札の並びを
-    /// 読み込みの最中に変えると、札から開いていた問題の画面が閉じる（押した元のリンクが消える・
+    /// 読み込みの最中に変えると、札から開いていた画面が閉じる（押した元のリンクが消える・
     /// 一冊の札と同じ形・f3bcf5a のレビュー）
     @State private var pendingQuiz: DailyQuiz?
     /// ホームがいま見えているか（`onAppear`〜`onDisappear`）。**見えている間は札をその場で差し替え、
@@ -103,8 +103,6 @@ struct HomeTopCardView: View {
     /// 戻るスワイプ途中の `onAppear` で札を差し替えない印（`FrontConfirm`）
     @State private var front = FrontConfirm()
     @State private var frontSettle: Task<Void, Never>?
-    /// 今日の一問に答えたか（札の2行目を変える）。ホームに戻ったときに読み直す
-    @State private var quizAnswered = false
     /// 今日の一問が決着したか（取れた・取れなかった）。**決着するまで「いまの季節のスポット」の段を出さない**
     /// （`HomeSpotShelf.visibleShelf`）。差し替えと同じく、見えている間に移す（`pendingQuizSettled`）
     @State private var quizSettled = false
@@ -352,8 +350,8 @@ struct HomeTopCardView: View {
     private static let peek: CGFloat = JPSpace.xl
 
     /// 今日の札の並び（`HomeTopCard.cards` から、その人に出す**最大3枚**・`HomeTopCard.arrange`・2026-11-12）。
-    /// 段（`spotShelf`）も同じ並びを見て、札に出ている場所を除く。今日の一問は探すの段へ移したので札に出さない
-    /// （問題は読み続ける——段から一問の選択肢の場所を除くため・`HomeSpotShelf.visibleShelf`）。
+    /// 段（`spotShelf`）も同じ並びを見て、札に出ている場所を除く。今日の一問は札にせず、
+    /// 選択肢の場所を札と段から除くためだけに使う（`quiz`）。
     /// 撮影スポットを払う入口（`HomeTopCard.withSwipe`・2026-11-11）も候補に入れ、何枚目に出すかは人ごとの表
     /// （`HomeTopCard.priority`・`order` の `spotSwipe`・第10章）で決める（1.1.84 のまとめ）
     private var choices: [HomeTopCard.Choice] {
@@ -381,7 +379,7 @@ struct HomeTopCardView: View {
                               photoCards: memo.photoCards(.init(myPhotos: myPhotos, openedBookDays: openedBooks,
                                                                 today: today, timeZone: .current)),
                               seasonCards: seasonCards)
-        let cover = memo.swipeCover(.init(spotsRevision: spotsRevision, shown: HomeTopCard.swipeShown(cards),
+        let cover = memo.swipeCover(.init(spotsRevision: spotsRevision, shown: HomeTopCard.swipeShown(cards, quiz: quiz),
                                           day: HomeTopCard.swipeDay(today)), spots: spots)
         let all = HomeTopCard.withSwipe(cards, cover: cover)
         let audience = HomeTopCard.Audience.of(signedIn: auth.userId != nil,
@@ -700,20 +698,6 @@ struct HomeTopCardView: View {
             }
         case .theme:
             WeeklyThemeCard(photos: themePhotos, myPhotos: myPhotos, inCarousel: inCarousel)
-        case .quiz(let quiz):
-            NavigationLink {
-                DailyQuizView(photos: themePhotos, photosKnown: inviteCensus.known)
-            } label: {
-                card(eyebrow: L("今日の一問", "DAILY QUIZ"), eyebrowLabel: L("今日の一問", "Today's question"),
-                     title: L("この写真はどこ？", "Where is this?"),
-                     line: quizAnswered
-                        ? L("答えました、明日また新しい写真", "Answered, a new photo tomorrow")
-                        : L("4つの中から撮影地を当てる", "Guess the spot from four choices"),
-                     // 写真を出すなら作者とライセンスも出す（季節の札と同じ）
-                     detail: nil, credit: TopCardCredit(photo: quiz.photo),
-                     backdrop: nil, backdropURL: quiz.photo.url, inCarousel: inCarousel)
-            }
-            .buttonStyle(.plain)
         }
     }
 
@@ -951,7 +935,7 @@ struct HomeTopCardView: View {
             spots: spots, wishlist: wishlist.spotIds)
     }
 
-    /// 今日の一問。**取れなかった日は札を出さない**（404・圏外とも）。静的な JSON なので
+    /// 今日の一問（選択肢の場所を札と段から除くため）。取れなかった日は何も除かない（404・圏外とも）。静的な JSON なので
     /// Lambda の同時実行には乗らない
     private func loadQuiz() async {
         let date = DailyQuiz.today()
@@ -968,8 +952,8 @@ struct HomeTopCardView: View {
             pendingQuiz = fetched
         }
         pendingQuizSettled = true
-        // 見えていればその場で整える（取れなければ昨日の札を下げる）。**見えていない＝札から開いた
-        // 画面が前に出ている間は触らない**——今日の一問の札・答えと同じスポットの季節の札が
+        // 見えていればその場で整える（取れなければ昨日の問題を捨てる）。**見えていない＝札から開いた
+        // 画面が前に出ている間は触らない**——答えと同じスポットの季節の札が
         // 消えると、押した元のリンクが消えて開いている画面が閉じる
         if isShown { applyPendingQuiz() }
     }
@@ -1002,8 +986,8 @@ struct HomeTopCardView: View {
         }
     }
 
-    /// 今日の一問の札を整える（ホームが見えているときだけ呼ぶ）: 取り直したものがあれば差し替え、
-    /// **昨日の札は下げる**（0時をまたいだ・取り直しに失敗した）。答えたかも読み直す。
+    /// 今日の一問を整える（ホームが見えているときだけ呼ぶ）: 取り直したものがあれば差し替え、
+    /// **昨日の問題は捨てる**（0時をまたいだ・取り直しに失敗した）。
     /// 先に札と段の日を今日へ進める（`advanceDay`）
     private func applyPendingQuiz() {
         advanceDay()
@@ -1013,7 +997,6 @@ struct HomeTopCardView: View {
         } else if let current = quiz, current.date != DailyQuiz.today() {
             quiz = nil
         }
-        quizAnswered = quiz.map { QuizAnswers().chosen(for: $0) != nil } ?? false
         if pendingQuizSettled {
             quizSettled = true
             pendingQuizSettled = false
