@@ -70,6 +70,11 @@ struct AdminPhotoBook: Equatable {
         change(&rows[index])
     }
 
+    /// 自分の写真に印を付ける（確認待ちに入れない）
+    mutating func markOwn(_ me: String?) {
+        for index in rows.indices { rows[index].isOwn = PhotoOwnership.isMine(photo: rows[index].photo, me: me) }
+    }
+
     mutating func remove(_ id: String) { rows.removeAll { $0.id == id } }
 }
 
@@ -82,6 +87,8 @@ struct AdminPhotoRow: Identifiable, Equatable {
     /// おすすめを付けた日（サーバーの `featuredAt`）。2026-12-16 より前に付けた印には無い。
     /// 付けた操作のあとは、読み直さなくてもその時刻を入れる（「記録がありません」と見せない）
     var featuredDate: Date?
+    /// 自分（いま入っている運営）の写真か（`AdminPhotoBook.markOwn`）
+    var isOwn = false
     /// 探す文字（題、場所、タグ、投稿した人を小文字で1つに）。読み込んだときに1回だけ作る
     let searchText: String
 
