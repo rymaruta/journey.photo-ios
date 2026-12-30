@@ -1306,7 +1306,7 @@ struct PhotoDetailView: View {
         }
     }
 
-    /// 題の下の「📍 撮影地 撮影地の詳細 ›」（板 02）。
+    /// 題の下の「📍 撮影地 撮影地の詳細 ›」（板 02）。右に「行きたい」（`PhotoPlaceWish`・2026-12-30）。
     ///
     /// **行き先は2通り。** 撮影地が `DerivedSpot.openable`（2枚以上）なら
     /// 撮影スポットの詳細（`SpotDetailView`）、そうでなければその撮影地の
@@ -1348,7 +1348,14 @@ struct PhotoDetailView: View {
                         .layoutPriority(1)
                 }
             }
+            .viewTypeBoundary()
+            .placeWish(wishSlots(joined: joined != nil).place)
         }
+    }
+
+    /// 場所の行の右の「行きたい」。投稿の前のプレビューには置かない（まだ無い写真）
+    private func wishSlots(joined: Bool) -> (place: PhotoTrip.WishSlot, spot: PhotoTrip.WishSlot) {
+        postPreview ? (.none, .none) : PhotoTrip.wishSlots(photo: shown, stage: tripStage, joined: joined)
     }
 
     /// 撮影地の行に寄せる観光スポット（撮影地と同じ名前のときだけ）。寄せたら下の `spotGuideRow` は出さない
@@ -1366,7 +1373,8 @@ struct PhotoDetailView: View {
     @ViewBuilder
     private var spotGuideRow: some View {
         if let loaded = tripStage.loaded, let spot = loaded.spot, joinedGuide == nil {
-            spotGuideLink(loaded, spot, nameShown: false)
+            spotGuideLink(loaded, spot, nameShown: false).viewTypeBoundary()
+                .placeWish(wishSlots(joined: false).spot)
         }
     }
 
@@ -1557,7 +1565,7 @@ struct PhotoDetailView: View {
         sourceStory = (photo.id, story != nil || photo.sourceStoryId != nil, story)
     }
 
-    /// 「行き先」の段（行きたい・経路・いつ・`PhotoTripSection`）。行き先の分からない写真では出さない
+    /// 「行き先」の段（旅行プランに入れる・経路・いつ・`PhotoTripSection`）。行き先の分からない写真では出さない
     @ViewBuilder
     private var tripSection: some View {
         if let destination = PhotoTrip.sectionDestination(photo: shown, stage: tripStage) {

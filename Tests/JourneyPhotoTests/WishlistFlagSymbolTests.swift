@@ -40,7 +40,8 @@ final class WishlistFlagSymbolTests: XCTestCase {
         let sites: [(String, String)] = [
             // 観光スポットと撮影地の頁の主ボタン（`wishActionLabel`）
             ("Features/Spots/SpotDetailParts.swift", #"Image(systemName: wanted ? "flag.fill" : "flag")"#),
-            ("Features/PhotoDetail/PhotoTripSection.swift", #".actionLabel(icon: wanted ? "flag.fill" : "flag","#),
+            // 写真の詳細の場所の行、AI の答えの札（`SmallWishFace`）
+            ("Features/Spots/SpotWishButton.swift", #"Image(systemName: wanted ? "flag.fill" : "flag")"#),
             ("Features/Gallery/HomeSpotShelfView.swift", #"Image(systemName: wanted ? "flag.fill" : "flag")"#),
             // 2026-12-20（板 18b）: 地図の下の札は `MapWishlistBar` に分けた
             ("Features/Map/MapWishlistBar.swift", #"Image(systemName: "flag.fill")"#),

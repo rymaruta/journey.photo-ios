@@ -1,10 +1,12 @@
 import SwiftUI
 
-/// 観光スポットを「行きたい」に入れる・外すボタン。**押したときの動き、知らせ、読み上げはここ1つ**で、
-/// 見た目（`face`）だけを画面ごとに渡す（AI の答えの札 `AskWishButton`・一覧の行の旗 `spotWishFlag`）。
+/// 場所（観光スポットか撮影地）を「行きたい」に入れる・外すボタン。**押したときの動き、知らせ、読み上げはここ1つ**で、
+/// 見た目（`face`）だけを画面ごとに渡す（AI の答えの札 `AskWishButton`・一覧の行の旗 `spotWishFlag`・写真の詳細 `PhotoPlaceWish`）。
 /// ログインしていない人の分は端末にだけ残る（`WishlistSync`）
 struct SpotWishButton<Face: View>: View {
-    let spot: OfficialSpot
+    /// 「行きたい」の鍵（`SavedSpotKey`）と、読み上げる名前
+    let key: String
+    let name: String
     let identifier: String
     /// 渡すのは「行きたい」に入っているか
     @ViewBuilder let face: (Bool) -> Face
@@ -15,7 +17,6 @@ struct SpotWishButton<Face: View>: View {
     @Environment(\.tabMovesReachable) private var tabMovesReachable
 
     var body: some View {
-        let key = SavedSpotKey.official(spot.slug)
         let wanted = wishlist.contains(key)
         Button {
             Task {
@@ -28,9 +29,40 @@ struct SpotWishButton<Face: View>: View {
         }
         .buttonStyle(.plain)
         .disabled(wishlist.isSending(key))
-        .accessibilityLabel(HomeSpotShelf.wishSpokenLabel(spot.name))
+        .accessibilityLabel(HomeSpotShelf.wishSpokenLabel(name))
         .accessibilityValue(HomeSpotShelf.wishSpokenValue(saved: wanted))
         .accessibilityIdentifier(identifier)
+    }
+}
+
+extension SpotWishButton {
+    init(spot: OfficialSpot, identifier: String, @ViewBuilder face: @escaping (Bool) -> Face) {
+        self.init(key: SavedSpotKey.official(spot.slug), name: spot.name, identifier: identifier, face: face)
+    }
+}
+
+/// 「行きたい」の小さい形（模型 `.wish.sm`: 見た目の高さ 36、当たり 44、白 8% の地、印だけ真鍮。
+/// 入れたら真鍮 16% の地と真鍮の字。Components 01 と今の作りのまま・owner 承認済み）
+struct SmallWishFace: View {
+    let wanted: Bool
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Image(systemName: wanted ? "flag.fill" : "flag")
+                .jpSystemFont(13, weight: .semibold, relativeTo: .footnote)
+                .foregroundStyle(WebTheme.accent)
+                .accessibilityHidden(true)
+            Text(L("行きたい", "Want to go"))
+                .jpSystemFont(13, weight: .semibold, relativeTo: .footnote)
+                .foregroundStyle(wanted ? WebTheme.accent : WebTheme.text)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 12)
+        .frame(minHeight: 36)
+        .background(wanted ? WebTheme.accent.opacity(0.16) : Color.white.opacity(0.08), in: Capsule())
+        .frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)
+        .contentShape(Rectangle())
+        .fixedSize()
     }
 }
 

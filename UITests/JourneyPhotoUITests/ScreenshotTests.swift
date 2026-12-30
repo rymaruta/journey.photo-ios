@@ -942,13 +942,13 @@ final class ScreenshotTests: JPUITestCase {
                 Thread.sleep(forTimeInterval: 2)
             }
 
-            // **写真から、次の旅へ**（2026-10-14）: 行き先の段（行きたい・経路・いつ）。
+            // **写真から、次の旅へ**（2026-10-14）: 行き先の段（旅行プランに入れる・経路・いつ）。
             // 撮影地の無い写真では出ない——**出なければ撮らない**（この試験の決まり）。
             // 少しずつ送って見える位置まで出す（上限あり）
             let trip = app.descendants(matching: .any).matching(identifier: "photo.trip").firstMatch
             if trip.waitForExistence(timeout: 3) {
                 var tripPushes = 0
-                while !app.buttons["photo.trip.wish"].firstMatch.isHittable, tripPushes < 3 {
+                while !app.buttons["photo.trip.add"].firstMatch.isHittable, tripPushes < 3 {
                     let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
                     let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
                     from.press(forDuration: 0.05, thenDragTo: to)
@@ -3092,18 +3092,26 @@ final class ScreenshotTests: JPUITestCase {
             photo.tap()
             let wish = app.buttons["photo.trip.wish"].firstMatch
             guard wish.waitForExistence(timeout: 10) else { continue }
+            // 「行きたい」は題の下の場所の行の右（2026-12-30）。名前と重ならず、入らない字の大きさでは下の行
+            let places = app.buttons.matching(NSPredicate(format: "identifier IN {'photo.spotLink', 'photo.placeLink', 'photo.spotGuide'}"))
+                .allElementsBoundByIndex.map(\.frame)
+            print("measured placeWish size=\(tag) wish=\(wish.frame) places=\(places)")
+            shoot(app, "20w-写真の詳細（場所の行の行きたい・大きい文字 \(tag)）")
+            XCTAssertGreaterThanOrEqual(wish.frame.height, 43.99, "「行きたい」の当たりが 44pt 未満（\(tag)）")
+            // 行どうしは当たりを上下 4pt ずつ重ねてある（`placeLinkLabel`）
+            XCTAssertFalse(places.contains { $0.insetBy(dx: 1, dy: 9).intersects(wish.frame) }, "「行きたい」が場所の名前に重なる（\(tag)）")
+            let add = app.buttons["photo.trip.add"].firstMatch
             var tripPushes = 0
-            while !wish.isHittable, tripPushes < 6 {
+            while !add.isHittable, tripPushes < 6 {
                 app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
                     .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)))
                 Thread.sleep(forTimeInterval: 1)
                 tripPushes += 1
             }
             let fit = app.descendants(matching: .any).matching(identifier: "photo.trip.fit").firstMatch
-            guard wish.isHittable, fit.exists else { continue }
+            guard add.isHittable, fit.exists else { continue }
             Thread.sleep(forTimeInterval: 1)
             let value = fit.value as? String ?? ""
-            let add = app.buttons["photo.trip.add"].firstMatch
             print("measured tripActions screen=photo size=\(tag) \(value) tripButton=\(add.frame)")
             shoot(app, "20x-写真の詳細（行き先の札・大きい文字 \(tag)）")
             XCTAssertTrue(value.hasSuffix("fits=yes"), "写真の詳細の札に名前が入らない（\(tag)）: \(value)")
