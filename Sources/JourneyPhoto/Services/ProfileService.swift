@@ -146,12 +146,14 @@ struct ProfileService {
 
 /// プロフィールの部分更新。nil の項目は JSON に載せない
 /// （`JSONEncoder` は nil を省くため、「触らない」がそのまま表せる）。
+///
+/// 2026-12-30 owner: Instagram の欄は消した。サーバーの `instagram` は項目ごと持たない
+/// （送らないので、保存ずみの値はそのまま残る）
 struct ProfilePatch: Encodable {
     var username: String?
     var displayName: String?
     var bio: String?
     var website: String?
-    var instagram: String?
     var statusText: String?
     /// 居住地。空文字は「消す」、`nil` は「触らない」
     var homeLocation: String?

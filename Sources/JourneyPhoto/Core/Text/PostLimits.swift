@@ -30,8 +30,6 @@ enum PostLimits {
         static let displayName = 100
         /// `truncate(bio, 300)`
         static let bio = 300
-        /// `instagram.slice(0, 100)`
-        static let instagram = 100
         /// `website.slice(0, 200)`
         static let website = 200
         /// ひとこと（`truncate(statusText, 60)`）

@@ -12,7 +12,7 @@ final class ProfileDraftTests: XCTestCase {
 
     private var loaded: ProfileDraft {
         ProfileDraft(username: "yuki", displayName: "ゆき", bio: "こんにちは",
-                     website: "https://example.com", instagram: "yuki_ig",
+                     website: "https://example.com",
                      statusText: "旅の途中", homeLocation: "東京", themeColor: "#c9a86a",
                      songs: [songA, songB])
     }
@@ -101,9 +101,19 @@ final class ProfileDraftTests: XCTestCase {
         var edited = loaded
         edited.statusText = "帰国しました"
         edited.themeColor = "#112233"
-        edited.instagram = ""
         XCTAssertEqual(try keys(ProfileDraft.patch(from: loaded, to: edited)),
-                       ["statusText", "themeColor", "instagram"])
+                       ["statusText", "themeColor"])
+    }
+
+    /// 🔴 **Instagram は送らない**（2026-12-30 owner「instagramの欄いらないかも」で欄を消した）。
+    /// サーバーに残っている値を、ほかの欄を全部直した保存でも空で上書きしない
+    func testSavedInstagramIsNeverSent() throws {
+        let profile = try JSONDecoder.api.decode(UserProfile.self, from: Data(
+            #"{"userId":"u1","username":"yuki","displayName":"ゆき","bio":"a","website":"https://example.com","instagram":"yuki_ig"}"#.utf8))
+        let edited = ProfileDraft(username: "haru", displayName: "はる", bio: "b", website: "",
+                                  statusText: "旅の途中", homeLocation: "東京", themeColor: "#112233", songs: [songA])
+        XCTAssertEqual(try keys(ProfileDraft.patch(from: ProfileDraft(profile: profile), to: edited)),
+                       ["username", "displayName", "bio", "website", "statusText", "homeLocation", "themeColor", "songs"])
     }
 
     /// 🔴 **保存の答えは、押した人がまだその人のときだけ書く**（2026-10-17）。

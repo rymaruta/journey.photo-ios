@@ -362,7 +362,6 @@ final class PostLimitsTests: XCTestCase {
     func testProfileLimitsMatchTheServer() {
         XCTAssertEqual(PostLimits.Profile.displayName, 100)   // truncate(displayName, 100)
         XCTAssertEqual(PostLimits.Profile.bio, 300)           // truncate(bio, 300)
-        XCTAssertEqual(PostLimits.Profile.instagram, 100)     // instagram.slice(0, 100)
         XCTAssertEqual(PostLimits.Profile.website, 200)       // website.slice(0, 200)
         XCTAssertEqual(PostLimits.Profile.statusText, 60)     // truncate(statusText, 60)
         XCTAssertEqual(PostLimits.Profile.homeLocation, 60)   // truncate(homeLocation, 60)

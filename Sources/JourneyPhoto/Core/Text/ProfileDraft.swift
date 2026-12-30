@@ -18,7 +18,6 @@ struct ProfileDraft: Equatable {
     var displayName = ""
     var bio = ""
     var website = ""
-    var instagram = ""
     var statusText = ""
     var homeLocation = ""
     var themeColor = ""
@@ -26,13 +25,12 @@ struct ProfileDraft: Equatable {
     var songs: [Photo.Song] = []
 
     init(username: String = "", displayName: String = "", bio: String = "",
-         website: String = "", instagram: String = "", statusText: String = "",
+         website: String = "", statusText: String = "",
          homeLocation: String = "", themeColor: String = "", songs: [Photo.Song] = []) {
         self.username = username
         self.displayName = displayName
         self.bio = bio
         self.website = website
-        self.instagram = instagram
         self.statusText = statusText
         self.homeLocation = homeLocation
         self.themeColor = themeColor
@@ -45,7 +43,6 @@ struct ProfileDraft: Equatable {
                   displayName: profile.displayName ?? "",
                   bio: profile.bio ?? "",
                   website: profile.website ?? "",
-                  instagram: profile.instagram ?? "",
                   statusText: profile.statusText ?? "",
                   homeLocation: profile.homeLocation ?? "",
                   themeColor: profile.themeColor ?? "",
@@ -83,7 +80,6 @@ struct ProfileDraft: Equatable {
         patch.displayName = text(\.displayName)
         patch.bio = text(\.bio)
         patch.website = text(\.website)
-        patch.instagram = text(\.instagram)
         patch.statusText = text(\.statusText)
         patch.homeLocation = text(\.homeLocation)
         patch.themeColor = text(\.themeColor)

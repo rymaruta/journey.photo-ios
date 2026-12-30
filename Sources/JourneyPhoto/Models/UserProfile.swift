@@ -15,7 +15,6 @@ struct UserProfile: Decodable, Equatable, Identifiable {
     let displayName: String?
     let bio: String?
     let website: String?
-    let instagram: String?
     let statusText: String?
     /// 居住地（モック2-1 の「📍Tokyo, Japan」）。**自由入力の1行**。
     ///
