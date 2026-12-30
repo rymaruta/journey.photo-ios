@@ -35,6 +35,13 @@ final class TripNowPhotosTests: XCTestCase {
         XCTAssertFalse(TripNowPhotos.isThisCamera(make: nil, software: nil, system: "27.2.1"))
     }
 
+    /// 外れの大きい位置と、無効の印（負の数）の付いた位置では、場所を決めない
+    func testVagueOrInvalidPositionsAreNotCounted() {
+        XCTAssertTrue(TripNowPhotos.isPrecise(8))
+        XCTAssertFalse(TripNowPhotos.isPrecise(150))
+        XCTAssertFalse(TripNowPhotos.isPrecise(-1), "無効な位置で付けた")
+    }
+
     // MARK: - どの場所か
 
     func testAPhotoCountsOnlyNearOneStop() throws {

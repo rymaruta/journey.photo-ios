@@ -85,7 +85,8 @@ struct TripNowView: View {
                 withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { proxy.scrollTo(Self.topId, anchor: .top) }
             }
         }
-        .modifier(TripNowPhotoArrivals(day: day, wanted: openKeys, found: arriveFromPhotos))
+        .modifier(TripNowPhotoArrivals(day: day, isShown: onScreen && routeRequest == nil, camera: camera,
+                                       launcher: camera.launcher, wanted: openKeys, found: arriveFromPhotos))
         .modifier(SpotTalkScreen())
         .spotRoute($routeRequest)
     }

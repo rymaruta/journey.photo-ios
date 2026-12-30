@@ -38,6 +38,9 @@ enum TripNowPhotos {
         make == "Apple" && software == system
     }
 
+    /// 位置の外れ（m・`CLLocation.horizontalAccuracy`）が、場所を決めてよい小ささか。負の数は「位置が無効」の印
+    static func isPrecise(_ error: Double) -> Bool { (0...maxError).contains(error) }
+
     // MARK: - どの場所か
 
     /// その写真を撮った今日の場所（番号）。1つに決まらなければ nil（近い場所が並ぶ、同じ場所が2回ある）
