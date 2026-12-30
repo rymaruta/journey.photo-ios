@@ -127,7 +127,7 @@ final class PassMiniTicketTests: XCTestCase {
                       "PassLeatherMaterial", "PassPaperMaterial", "drawingGroup"] {
             XCTAssertFalse(mini.contains(heavy), "小さなきっぷに重い効果 \(heavy) がある")
         }
-        let faces = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassFaces.swift")
+        let faces = try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassFaceGround.swift")
         let ground = try XCTUnwrap(faces.range(of: "struct PassFaceGround"))
         let swatch = try XCTUnwrap(faces.range(of: "struct PassFaceSwatch"))
         let groundBody = String(faces[ground.lowerBound..<swatch.lowerBound])

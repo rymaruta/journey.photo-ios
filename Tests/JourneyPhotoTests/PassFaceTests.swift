@@ -379,7 +379,7 @@ final class PassFaceWiringTests: XCTestCase {
     /// 🔴 **設定した写真は一切加工しない**: 写真の窓（`PassFacePhoto` の印の間）には、枠に収めて角を丸める以外の
     /// 修飾子が付いていない
     func testPhotoWindowIsUntouched() throws {
-        let text = try AppSources.text("Sources/JourneyPhoto/Features/Pass/PassFaces.swift")
+        let text = try AppSources.text("Sources/JourneyPhoto/Features/Pass/PassFacePhoto.swift")
         let begin = try XCTUnwrap(text.range(of: "// PHOTO-WINDOW-BEGIN"))
         let end = try XCTUnwrap(text.range(of: "// PHOTO-WINDOW-END"))
         let window = String(text[begin.upperBound..<end.lowerBound])
@@ -388,7 +388,7 @@ final class PassFaceWiringTests: XCTestCase {
             XCTAssertFalse(window.contains(word), "写真の窓に \(word) が付いている")
         }
         // 写真の窓の外（押したとき）も、押す形を付けるだけ
-        let photo = try block(try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassFaces.swift"), "PassFacePhoto")
+        let photo = try block(try AppSources.code("Sources/JourneyPhoto/Features/Pass/PassFacePhoto.swift"), "PassFacePhoto")
         for word in forbidden {
             XCTAssertFalse(photo.contains(word), "PassFacePhoto に \(word) が付いている")
         }
