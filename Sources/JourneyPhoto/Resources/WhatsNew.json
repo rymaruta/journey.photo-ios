@@ -2,6 +2,45 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。大きく変わった版だけ足す（目安は月に数項目・2026-12-30 owner）。不具合の直し、言葉や並びの細かい変更は書かない。書かない版では印も出ない。1つの版に6項目まで。version はその項目が初めて入る版（MARKETING_VERSION）、date は出す日。新しい版を上に。設定から開く履歴は、同じ月の版を1つにまとめて出す。たまってきたら古い項目を減らす（WhatsNewTests が全部で30項目を超えると落ちる）。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前で、版の中で重ねない。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.7.12",
+      "date": "2026-12-31",
+      "items": [
+        {
+          "symbol": "checkmark.circle",
+          "title": {
+            "ja": "写真を撮ると「着いた」が付く",
+            "en": "Photos mark you as arrived"
+          },
+          "detail": {
+            "ja": "旅の途中に、行く場所の近くで写真を撮ると、「着いた」が付いています。違うときは「元に戻す」で戻せます。iOS 26 以上で使えます。",
+            "en": "Take a photo near a stop on your trip and it's already marked as arrived. Tap Undo if that's wrong. Requires iOS 26 or later."
+          }
+        },
+        {
+          "symbol": "bell",
+          "title": {
+            "ja": "旅の前の晩にお知らせ",
+            "en": "A reminder the night before"
+          },
+          "detail": {
+            "ja": "旅行プランの出発の前の晩に、1か所目をお知らせします。帰った次の日には、旅の写真を選ぶ画面へ1回で行けます。",
+            "en": "The evening before you leave, get a reminder with your first stop. The day after you're back, jump straight to picking trip photos."
+          }
+        },
+        {
+          "symbol": "hand.draw",
+          "title": {
+            "ja": "写真をなぞって選ぶ",
+            "en": "Drag to select photos"
+          },
+          "detail": {
+            "ja": "投稿する写真の一覧で、長押ししてそのままなぞると、続けて選べます。",
+            "en": "In the photo list, touch and hold, then drag to select several photos."
+          }
+        }
+      ]
+    },
+    {
       "version": "1.7.7",
       "date": "2026-12-29",
       "items": [
