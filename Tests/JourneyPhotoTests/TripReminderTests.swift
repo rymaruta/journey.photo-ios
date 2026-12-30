@@ -182,7 +182,7 @@ final class TripReminderTests: XCTestCase {
         let add: (UNNotificationRequest) async throws -> Void = { box.pending[$0.identifier] = $0 }
         let remove: ([String]) async -> Void = { ids in ids.forEach { box.pending[$0] = nil } }
         return LocalReminderCenter(sources: sources, defaults: defaults, season: SeasonReminderScheduler(add: add, removePending: remove),
-                                   add: add, removePending: remove)
+                                   add: add, removePending: remove, isPending: { box.pending[$0] != nil })
     }
 
     private func freshDefaults() -> UserDefaults {
@@ -385,6 +385,61 @@ final class TripReminderTests: XCTestCase {
         reopened.update(userId: "me", allowed: true, spots: [], wishlist: [])
         await adopt(reopened, [plan("2027-01-10", "2027-01-15")])
         XCTAssertNil(box.eve, "着いた日の晩に、もう一度鳴る")
+    }
+
+    /// 鳴る前に西の土地へ移ったら、予約は着いた土地の時刻で鳴る。それまでに開いても、鳴ったことにして消さない
+    @MainActor
+    func testReservationStaysAfterFlyingWestBeforeItRings() async throws {
+        let box = Box()
+        box.now = at("2027-02-26", 9)
+        let defaults = freshDefaults()
+        let trips = [plan("2027-02-20", "2027-02-28", id: "a"), plan("2027-03-02", "2027-03-05", id: "b")]
+        let spots = try springAndSummer()
+        func open() async -> LocalReminderCenter {
+            let center = makeCenter(box, defaults: defaults)
+            center.update(userId: "me", allowed: true, spots: spots, wishlist: [SavedSpotKey.official("kenrokuen")])
+            await adopt(center, trips)
+            return center
+        }
+        func day(_ id: String) -> DateComponents? { (box.pending[id]?.trigger as? UNCalendarNotificationTrigger)?.dateComponents }
+        _ = await open()
+        let eve = day(TripReminder.eveIdentifier), back = day(TripReminder.backIdentifier), season = day(SeasonReminder.identifier)
+        XCTAssertEqual(eve?.day, 1)
+        XCTAssertNotNil(back)
+        XCTAssertNotNil(season)
+
+        // 東京の3月1日21時は、ロサンゼルスの朝4時
+        box.now = at("2027-03-01", 21)
+        box.zone = TimeZone(identifier: "America/Los_Angeles")!
+        let there = await open()
+        XCTAssertEqual(day(TripReminder.eveIdentifier), eve)
+        XCTAssertEqual(day(TripReminder.backIdentifier), back)
+        XCTAssertEqual(day(SeasonReminder.identifier), season)
+
+        // 着いた土地の20時に鳴った。もう一度は鳴らさない
+        box.pending = [:]
+        box.now = at("2027-03-01", 20).addingTimeInterval(17 * 3600 + 60)
+        await adopt(there, trips)
+        XCTAssertNil(box.eve)
+    }
+
+    /// 東の土地では、覚えた瞬間より早く鳴る。鳴ったあとに日がずれても、もう一度は鳴らさない
+    @MainActor
+    func testRungAfterFlyingEast() async throws {
+        let box = Box()
+        box.now = at("2027-02-27", 9)
+        let center = makeCenter(box, defaults: freshDefaults())
+        center.update(userId: "me", allowed: true, spots: [], wishlist: [])
+        let trips = [plan("2027-02-25", "2027-02-28", id: "a")]
+        await adopt(center, trips)
+        XCTAssertNotNil(box.back)
+        // オークランドの20時半は、東京の16時半
+        box.pending = [:]
+        box.zone = TimeZone(identifier: "Pacific/Auckland")!
+        box.now = at("2027-03-01", 16, 30)
+        box.storyFireAt = box.now.addingTimeInterval(600)
+        await adopt(center, trips)
+        XCTAssertNil(box.back, "同じ旅の「おかえりなさい」が2度鳴る")
     }
 
     /// ログアウトの途中に前の人のまま読んだ一覧を、次の人の予約に使わない

@@ -140,6 +140,20 @@ final class TripNowPhotosTests: XCTestCase {
         XCTAssertEqual(store.refused(planId: "p1"), ["spot:a"])
     }
 
+    /// 開いたときより多く重なっている間だけ、上に画面が出ていると見る（シートの中で開いた回と、前のシートが閉じる途中に開いた回も）
+    func testCoverComparesWithTheFewestScreens() {
+        for own in [0, 1] {
+            var cover = TripNowPhotos.Cover()
+            XCTAssertFalse(cover.isOver(own))
+            XCTAssertTrue(cover.isOver(own + 1), "投稿のシートの下で付けてしまう")
+            XCTAssertFalse(cover.isOver(own), "シートを閉じても付かない")
+        }
+        var closing = TripNowPhotos.Cover()
+        XCTAssertFalse(closing.isOver(1))
+        XCTAssertFalse(closing.isOver(0))
+        XCTAssertTrue(closing.isOver(1))
+    }
+
     /// 前の日の日程を開いたまま、許可の無い端末では、何も付けない
     @MainActor
     func testReadsNothingWithoutPermissionOrOnAnotherDay() async {

@@ -48,6 +48,7 @@ final class LocalReminderCenter {
     private let back: LocalReminderScheduler<TripReminder.Plan>
     private let sources: Sources
     private let defaults: UserDefaults
+    private let isPending: (String) async -> Bool
 
     private var userId: String?
     /// 受け取るか。nil は、まだ分からない（起動してすぐ）
@@ -58,8 +59,10 @@ final class LocalReminderCenter {
 
     init(sources: Sources = Sources(), defaults: UserDefaults = .standard, season: SeasonReminderScheduler = .shared,
          add: @escaping (UNNotificationRequest) async throws -> Void = LocalReminderSystem.add,
-         removePending: @escaping ([String]) async -> Void = LocalReminderSystem.removePending) {
+         removePending: @escaping ([String]) async -> Void = LocalReminderSystem.removePending,
+         isPending: @escaping (String) async -> Bool = LocalReminderSystem.isPending) {
         self.sources = sources
+        self.isPending = isPending
         self.defaults = defaults
         self.season = season
         eve = LocalReminderScheduler(identifier: TripReminder.eveIdentifier,
@@ -213,6 +216,10 @@ final class LocalReminderCenter {
 
         let now = sources.now()
         let zone = sources.zone()
+        for (key, id) in [(Self.eveKey, eve.identifier), (Self.backKey, back.identifier), (Self.seasonKey, season.identifier)] {
+            await settleZone(key, id: id, now: now, zone: zone)
+            guard run == runs else { return }
+        }
         let storyDay = sources.storyFireAt().map { TripPlanText.ymd(pickedIn: zone, $0) }
         let trips = TripReminder.trips(sources.visible(plans, userId))
         let nextEve = TripReminder.eve(trips, now: now, zone: zone, rung: rung(Self.eveKey, now: now),
@@ -271,8 +278,23 @@ final class LocalReminderCenter {
         if let placed, let at = LocalReminderTime.date(day: placed.day, hour: placed.hour, zone: zone) {
             kept["mark"] = placed.mark
             kept["at"] = at
+            kept["day"] = placed.day
+            kept["hour"] = placed.hour
         }
         if kept.isEmpty { defaults.removeObject(forKey: key) } else { defaults.set(kept, forKey: key) }
+    }
+
+    /// 予約は、鳴る時点のその土地の時刻で鳴る。別の時刻帯の土地へ移っていたら、覚えた瞬間（`at`）をいまの土地の時刻に直す。
+    /// 直すと「もう鳴った」が「まだ」に変わるときだけ、予約が端末に残っているかを確かめる（移る前に鳴っていたら、そのまま）
+    private func settleZone(_ key: String, id: String, now: Date, zone: TimeZone) async {
+        guard var kept = defaults.dictionary(forKey: key), let at = kept["at"] as? Date, let day = kept["day"] as? String,
+              let hour = kept["hour"] as? Int, let local = LocalReminderTime.date(day: day, hour: hour, zone: zone), local != at else { return }
+        if at <= now, local > now {
+            let run = runs, stays = await isPending(id)
+            guard stays, run == runs else { return }
+        }
+        kept["at"] = local
+        defaults.set(kept, forKey: key)
     }
 
     /// 最後に鳴った印（1つも鳴っていなければ nil）

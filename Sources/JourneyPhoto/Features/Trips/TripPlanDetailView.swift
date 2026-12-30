@@ -270,6 +270,8 @@ struct TripPlanDetailView: View {
         if !appeared {
             appeared = true
             model.clearError()
+            // 帰った次の日の知らせから来た。変化の知らせのあとの待ち（`libraryChanged`）を飛ばして、旅の写真を先に読む
+            if opensReview { deviceTrips.startIfAllowed() }
         }
         resetIfNeeded()
     }
@@ -1762,7 +1764,7 @@ struct TripPlanDetailView: View {
                 }
                 TripHomecomingCard(missing: missing.count, firstName: first,
                                    libraryCount: homecomingLibrary?.shots.count,
-                                   opensNow: opensReview && !openedReview && onTop && homecomingLibrary != nil
+                                   opensNow: opensReview && !openedReview && onTop && homecomingLibrary != nil && hasReadTripPhotos
                                        && Date().timeIntervalSince(openedAt) < 10) {
                     openedReview = true
                     if let library = homecomingLibrary {
@@ -1787,6 +1789,12 @@ struct TripPlanDetailView: View {
     private func homecomingSourceKey(_ plan: TripPlan) -> String {
         let readable = PhotoLibrary.canRead(deviceTrips.status)
         return "\(plan.planId)|\(start ?? "")|\(end ?? "")|\(myPhotos.count)|\(deviceTrips.shots.count)|\(readable)|\(tripDraftShelf.revision)"
+    }
+
+    /// 端末の写真を、旅が終わってから読んだか。まだなら、旅の後半の写真が抜けた一冊なので、見直しの画面を自分からは開かない
+    private var hasReadTripPhotos: Bool {
+        guard let last = end ?? start else { return false }
+        return deviceTrips.hasRead(through: last) || !DevelopPreview.trips().isEmpty
     }
 
     /// 札の一冊を作り直す（`editorScroll` の `.task(id:)`）。帰着済みのプランだけ端末の写真を回す

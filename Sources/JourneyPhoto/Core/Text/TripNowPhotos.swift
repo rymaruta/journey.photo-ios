@@ -24,6 +24,19 @@ enum TripNowPhotos {
     /// 撮ってからライブラリに入るまでの長さ（秒）。受け取った写真は、撮った日時より後に入る
     static let savedWithin: TimeInterval = 60
 
+    // MARK: - かぶさっている画面
+
+    /// 「旅のいま」の上に、ほかの画面が出ているか。シートの中で開いた回もあるので、重なっている数（`ModalProbe.depth`）を、
+    /// いちばん少なかったときと比べる
+    struct Cover: Equatable {
+        private var base = Int.max
+
+        mutating func isOver(_ depth: Int) -> Bool {
+            base = min(base, depth)
+            return depth > base
+        }
+    }
+
     // MARK: - この端末のカメラの写真か
 
     /// 撮ってすぐライブラリに入ったか

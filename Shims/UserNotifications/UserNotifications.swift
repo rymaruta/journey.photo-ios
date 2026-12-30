@@ -34,6 +34,9 @@ public final class UNUserNotificationCenter: @unchecked Sendable {
     public func removeDeliveredNotifications(withIdentifiers identifiers: [String]) {}
     public func add(_ request: UNNotificationRequest) async throws {}
     public func removePendingNotificationRequests(withIdentifiers identifiers: [String]) {}
+    public func getPendingNotificationRequests(completionHandler: @escaping @Sendable ([UNNotificationRequest]) -> Void) {
+        completionHandler([])
+    }
     /// 知らせを押さえたときのボタンの種類（iOS 10 以降）
     public func setNotificationCategories(_ categories: Set<UNNotificationCategory>) {}
 }

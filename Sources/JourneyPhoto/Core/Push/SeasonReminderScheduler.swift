@@ -109,6 +109,16 @@ enum LocalReminderSystem {
         PendingNotificationRemoval.remove(ids)
         await PendingNotificationRemoval.drained()
     }
+
+    /// その予約がまだ端末に残っているか（鳴ったら消える）
+    static func isPending(_ id: String) async -> Bool {
+        guard !PendingNotificationRemoval.disabled else { return false }
+        return await withCheckedContinuation { (done: CheckedContinuation<Bool, Never>) in
+            UNUserNotificationCenter.current().getPendingNotificationRequests { requests in
+                done.resume(returning: requests.contains { $0.identifier == id })
+            }
+        }
+    }
 }
 
 /// 見頃のお知らせの予約を入れ替える（`SeasonReminder`）。決まりは `LocalReminderScheduler`。
