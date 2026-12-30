@@ -59,8 +59,8 @@ final class UploadPostSuggestTests: XCTestCase {
         XCTAssertNil(model.captionSuggestion(for: model.items[0]))
     }
 
-    /// 端末の AI が使えない機種・OS では、AI を呼ばない。説明とタグの候補は出さない。
-    /// 題の候補は決まった文の型で作る（2026-12-19 案4・`PostTitleIdeas`）が、材料が撮影地だけなら作れないので出さない
+    /// 端末の AI が使えない機種・OS では、AI を呼ばない。説明の候補は出さない。
+    /// 題とタグの候補は決まった型で作る（`PostTitleIdeas`、`PostTagIdeas`）が、材料が撮影地だけなら作れないので出さない
     func testUnavailableDeviceNeverCallsAI() async {
         UserDefaults.standard.set("off", forKey: OnDeviceAI.modeKey)
         let model = model()
@@ -90,7 +90,7 @@ final class UploadPostSuggestTests: XCTestCase {
         XCTAssertEqual(model.titleSuggestions(for: model.items[0]), ["夕方の兼六園", "秋の兼六園"])
         XCTAssertTrue(model.titleSuggestionsFromTemplate(for: model.items[0]))
         XCTAssertNil(model.captionSuggestion(for: model.items[0]), "型では説明を作らない")
-        XCTAssertEqual(model.suggestedTags, [], "型ではタグを作らない")
+        XCTAssertEqual(model.suggestedTags, ["秋"], "夕方はタグの選択肢に無い")
         XCTAssertNil(model.postSuggestLimitLine(for: model.items[0]))
         XCTAssertEqual(model.postSuggestQuota.usedToday, usedBefore, "型の候補を AI の回数に数えた")
     }

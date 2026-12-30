@@ -56,7 +56,7 @@ struct PostSuggestChips: View {
 
     /// 真鍮のきらめき（AI の候補の印）。決まった文の型の題の候補は場所の印（板 40h）。読み上げは札の名前で言うので隠す
     private var mark: some View {
-        Image(systemName: fromTemplate && kind == .title ? "mappin.and.ellipse" : "sparkles")
+        Image(systemName: PostTagIdeas.symbol(fromAI: !(fromTemplate && kind == .title)))
             .font(.caption.weight(.semibold))
             .foregroundStyle(WebTheme.accent)
             .accessibilityHidden(true)

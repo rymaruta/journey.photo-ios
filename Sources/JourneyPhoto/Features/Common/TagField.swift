@@ -8,15 +8,19 @@ import SwiftUI
 struct TagField: View {
 
     @Binding var tagsText: String
-    /// 端末の AI のタグの候補（投稿の画面だけ・札 #622・2026-11-15 判断）。**先頭に並べ、真鍮のきらめきの印を付ける。**
+    /// タグの候補（投稿の画面だけ・札 #622・2026-11-15 判断）。**先頭に並べ、真鍮の印を付ける**（`PostTagIdeas.symbol`）。
     /// 札は増やさない（決まった選択肢の並べ替えだけ）。押すと今までどおり足す／外す。空なら今の並びのまま
     var suggested: [String] = []
+    /// 候補が端末の AI のものか。違えば（`PostTagIdeas`）読み上げで「AI」と言わない
+    var suggestedFromAI = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(L("タグ", "Tags"))
                 .font(.caption)
                 .foregroundStyle(WebTheme.text2)
+            // 1つなら札を押すのと同じなので出さない
+            if suggested.count > 1 { TagAllButton(tagsText: $tagsText, tags: suggested) }
             FlowLayout(spacing: FormChip.spacing, lineSpacing: FormChip.lineSpacing) {
                 ForEach(TagInput.suggest(PostSuggest.orderedChoices(suggested: suggested), current: tagsText),
                         id: \.self) { tag in
@@ -42,9 +46,9 @@ struct TagField: View {
                 TagInput.dropFragment(TagChoices.all, current: tagsText), tag: tag)
         } label: {
             HStack(spacing: 3) {
-                // AI の候補の印（選ぶ前だけ。選んだらチェックで「選んだ」だけを見せる）
+                // 候補の印（選ぶ前だけ。選んだらチェックで「選んだ」だけを見せる）
                 if isIdea {
-                    Image(systemName: "sparkles")
+                    Image(systemName: PostTagIdeas.symbol(fromAI: suggestedFromAI))
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(WebTheme.accent)
                         .accessibilityHidden(true)
@@ -59,7 +63,29 @@ struct TagField: View {
         }
         .buttonStyle(.borderless)
         .accessibilityAddTraits(chosen ? .isSelected : [])
-        .accessibilityLabel(isIdea ? L("\(tag)、AI の候補", "\(tag), AI suggestion") : tag)
+        .accessibilityLabel(!isIdea ? tag : suggestedFromAI ? L("\(tag)、AI の候補", "\(tag), AI suggestion")
+                                                            : L("\(tag)、候補", "\(tag), suggestion"))
+    }
+}
+
+/// 候補のタグを1回で付ける（2026-12-30）。付けたあとにもう一度押すと、全部外れる
+private struct TagAllButton: View {
+
+    @Binding var tagsText: String
+    let tags: [String]
+
+    var body: some View {
+        let added = tags.allSatisfy { TagInput.has(tagsText, tag: $0) }
+        Button {
+            tagsText = TagInput.toggleAll(tagsText, tags: tags)
+        } label: {
+            FormChipLabel(title: PostTagIdeas.allTitle(count: tags.count, added: added), chosen: added)
+                .jpPillButton(.outline)
+        }
+        .buttonStyle(.borderless)
+        .accessibilityAddTraits(added ? .isSelected : [])
+        .accessibilityHint(added ? L("押すと外します", "Removes them") : tags.joined(separator: "、"))
+        .accessibilityIdentifier("upload.tags.all")
     }
 }
 

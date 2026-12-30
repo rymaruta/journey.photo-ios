@@ -287,6 +287,8 @@ struct UploadView: View {
             // 一覧から開いた回はその1件（下の `openEntry`）
             if model.drafts == nil { model.drafts = UploadDraftStore(slot: .entry(UUID().uuidString)) }
             if !askedRestore { model.draftOwner = auth.userId }
+            // 前に選んだ公開範囲で始める。旅の写真、テーマ、グループの行き先（上で入れた）を見てから
+            model.startAudience()
             refreshDraftCount()
             prepareDraftsOnce()
             // 旅の見直しの「1枚ずつ直す」から来た旅（一度だけ）
@@ -327,6 +329,7 @@ struct UploadView: View {
             model.noteSignedInUser(id)
             // 「撮影地の位置を付ける」も次の人の値に替える（前の人の値を使わない・2026-10-18）
             model.useLocationOwner(id)
+            model.startAudience()
             recentPlaceNames = model.recentPlaceNames()
             // 開いた時にまだ人が分かっていなかった回は、ここで下書きの支度をする
             refreshDraftCount()
@@ -2062,7 +2065,7 @@ struct UploadView: View {
             .disabled(model.isWorking)
         }
         JPCardDivider()
-        PostCategoryRow(category: $model.category)
+        PostCategoryRow(category: Binding(get: { model.category }, set: { model.chooseCategory($0) }))
             .disabled(model.isWorking)
     }
 
@@ -2337,9 +2340,11 @@ struct UploadView: View {
 
     /// タグ（まとめて同じものが付く）
     private var tagsAndCategory: some View {
-        // 端末の AI のタグの候補を先頭に並べる（札 #622。札は増やさない・使えない機種では今の並びのまま）
-        TagField(tagsText: $model.tagsText, suggested: model.suggestedTags)
+        // タグの候補を先頭に並べる（札 #622。札は増やさない）
+        TagField(tagsText: $model.tagsText, suggested: model.suggestedTags, suggestedFromAI: model.suggestedTagsFromAI)
             .disabled(model.isWorking)
+            // カテゴリを写真から1つ入れる（`UploadViewModel.fillCategory`）。欄が出ている間だけ
+            .task(id: model.categoryKey) { await model.fillCategory() }
     }
 
     /// 読めなかった写真（時間切れ・iCloud から落とせなかった）を読み直す口（2026-10-03）。

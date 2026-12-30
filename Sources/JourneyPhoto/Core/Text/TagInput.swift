@@ -73,6 +73,12 @@ enum TagInput {
             .filter { TagChoices.key($0) != key })
     }
 
+    /// 候補をまとめて付ける。全部付いていれば、全部外す。打ちかけの欠片は落とす（`dropFragment`）
+    static func toggleAll(_ current: String, tags: [String]) -> String {
+        if tags.allSatisfy({ has(current, tag: $0) }) { return tags.reduce(current) { toggle($0, tag: $1) } }
+        return tags.reduce(dropFragment(TagChoices.all, current: current)) { append($0, tag: $1) }
+    }
+
     /// 欄の**最後の欠片**が「打ちかけ」なら返す（候補と丸ごと同じなら
     /// 「選び終えた1つ」なので空）。
     ///
