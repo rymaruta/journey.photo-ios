@@ -18,6 +18,22 @@ final class ImagePreparerDeviceTests: XCTestCase {
 
     private static let skipReason = "本物の ImageIO が要る（Mac の xcodebuild test でだけ走る）"
 
+    /// 「旅のいま」が数えるのは、この端末のカメラの写真だけ（機材の欄を本物の ImageIO で読む・`TripNowPhotoReader`）
+    func testTellsThisCameraFromAnother() throws {
+        #if os(iOS)
+        func photo(_ make: String, _ software: String) throws -> Data {
+            try Self.makeJPEG(width: 40, height: 30, properties: [
+                kCGImagePropertyTIFFDictionary: [kCGImagePropertyTIFFMake: make, kCGImagePropertyTIFFSoftware: software] as [CFString: Any],
+            ])
+        }
+        XCTAssertTrue(TripNowPhotoReader.isThisCamera(try photo("Apple", "27.2.1"), system: "27.2.1"))
+        XCTAssertFalse(TripNowPhotoReader.isThisCamera(try photo("Apple", "27.1"), system: "27.2.1"))
+        XCTAssertFalse(TripNowPhotoReader.isThisCamera(try Self.makeJPEG(width: 40, height: 30, properties: [:]), system: "27.2.1"))
+        #else
+        throw XCTSkip(Self.skipReason)
+        #endif
+    }
+
     func testPrepareStripsLocationDateAndCameraAndShrinks() throws {
         #if os(iOS)
         let original = try Self.makeJPEG(width: 3000, height: 2000, properties: [

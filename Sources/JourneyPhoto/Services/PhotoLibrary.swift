@@ -201,7 +201,7 @@ enum PhotoLibrary {
     }
 
     /// 撮った場所と言える位置。スクリーンショットの位置は撮った場所ではない（地図や予約の画面）
-    private static func position(of asset: PHAsset) -> Photo.Coords? {
+    static func position(of asset: PHAsset) -> Photo.Coords? {
         guard !asset.mediaSubtypes.contains(.photoScreenshot), let coordinate = asset.location?.coordinate,
               !(coordinate.latitude == 0 && coordinate.longitude == 0) else { return nil }
         return Photo.Coords(lat: coordinate.latitude, lng: coordinate.longitude)
@@ -212,15 +212,17 @@ enum PhotoLibrary {
     ///
     /// - Parameter onDownload: iCloud から落とし始めたときに呼ぶ（PhotoKit の進み具合の口から・別の糸。何度か呼ばれる）。
     ///   投稿の画面が「iCloud から写真を読み込んでいます」と遅い理由を出すのに使う（2026-12-01）
-    static func imageData(for id: String, onDownload: (@Sendable () -> Void)? = nil) async -> Data? {
+    /// - Parameter onDeviceOriginal: 端末に在る、直す前の元のファイルだけを読む（iCloud からは落とさない・`TripNowPhotoReader`）
+    static func imageData(for id: String, onDeviceOriginal: Bool = false,
+                          onDownload: (@Sendable () -> Void)? = nil) async -> Data? {
         guard let asset = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject else {
             return nil
         }
         let options = PHImageRequestOptions()
-        options.isNetworkAccessAllowed = true
+        options.isNetworkAccessAllowed = !onDeviceOriginal
         // 1回だけ呼ばれる形（`.opportunistic` は粗い版と本番で2回呼ばれる）
         options.deliveryMode = .highQualityFormat
-        options.version = .current
+        options.version = onDeviceOriginal ? .original : .current
         if let onDownload {
             options.progressHandler = { _, _, _, _ in onDownload() }
         }

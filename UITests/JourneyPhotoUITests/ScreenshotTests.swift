@@ -4779,6 +4779,35 @@ final class ScreenshotTests: JPUITestCase {
         XCTAssertTrue(today.frame.minY < app.frame.height * 0.6, "今日の日まで送られていない: \(today.frame)")
     }
 
+    /// **旅のいまを開くと、近くで撮った写真から「着いた」が付いている**（2026-12-30・見本 `-JPTripNowPhotosFixture`）。
+    /// 「元に戻す」を1回押すと次の場所に戻り、日程から戻ってきても二度と付かない
+    func testCapturesTripNowArrivedFromPhotos() {
+        let app = launchTrunk(["-JPTripPlanFixture", "YES", "-JPTripPlanFixtureOnTrip", "YES", "-JPTripNowPhotosFixture", "YES"])
+        let card = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "旅の途中")).firstMatch
+        guard card.waitForExistence(timeout: 30), card.isHittable else {
+            note(app, "旅の最中の札", "札が押せない")
+            return
+        }
+        card.tap()
+        let band = app.descendants(matching: .any)["tripNow.skip.undo.text"].firstMatch
+        guard band.waitForExistence(timeout: 20) else {
+            XCTFail("写真から「着いた」が付いていない")
+            return
+        }
+        shoot(app, "67e-旅のいま（写真から着いた）")
+        XCTAssertTrue(band.label.hasPrefix("写真から、"), band.label)
+        let undo = app.buttons["tripNow.skip.undo"].firstMatch
+        XCTAssertGreaterThanOrEqual(undo.frame.height, 43.9, "「元に戻す」の当たりが 44pt 未満")
+        undo.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["tripNow.next"].firstMatch.waitForExistence(timeout: 5), "戻したのに次の場所が出ない")
+        app.buttons["tripNow.plan"].firstMatch.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["tripPlan.today"].firstMatch.waitForExistence(timeout: 20), "日程が開かない")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.descendants(matching: .any)["tripNow.next"].firstMatch.waitForExistence(timeout: 10), "旅のいまに戻らない")
+        XCTAssertFalse(band.waitForExistence(timeout: 3), "本人が戻した場所に、また付けた")
+        shoot(app, "67f-旅のいま（元に戻したあと）")
+    }
+
     /// **日程の画面の「日付」の欄と暦のシート**（A5）・誘うは欄の右・無料の人の PRO の札は最後の日の下（A6）
     func testCapturesTripPlanDateField() {
         let app = launchTrunk(["-JPTripPlanFixture", "YES"])

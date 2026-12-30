@@ -15,6 +15,8 @@ import Foundation
 /// - `-JPTripPlanFixtureFail YES`: 書き込みを断る（「まだ送れていません」を撮る）
 /// - `-JPTripPlanFixtureSoon YES`: 出発が2日後の見本「週末の鎌倉」を先頭に足す（ホームの上の札の「⋯」を撮る・2026-11-12）
 ///
+/// - `-JPTripNowPhotosFixture YES`: 「旅のいま」で、今日の1か所目の近くで10分前に撮った写真があることにする
+///
 /// 🔴 **Release では必ず効かない**（`isOn` などは `#if DEBUG` の外では false）
 enum TripPlanFixture {
 
@@ -142,6 +144,17 @@ enum TripPlanFixture {
                                 days: [TripDay(items: [.location(slug: "鎌倉", note: nil)]), TripDay()],
                                 createdAt: "2026-11-12T00:00:00Z", updatedAt: "2026-11-12T00:00:00Z")
         return [kamakura] + base
+    }
+
+    /// 写真から付く「着いた」の見本（鍵は `TripNow.arrivedKeys`）。端末の写真は読まない
+    static func photoArrivals(_ stops: [TripNow.Stop], now: Date) -> [String: Date] {
+        #if DEBUG
+        guard isOn, UserDefaults.standard.bool(forKey: "JPTripNowPhotosFixture"),
+              let first = TripNow.arrivedKeys(stops).first else { return [:] }
+        return [first: now.addingTimeInterval(-600)]
+        #else
+        return [:]
+        #endif
     }
 
     static let onTripKey = "JPTripPlanFixtureOnTrip"
