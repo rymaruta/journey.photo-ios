@@ -212,6 +212,7 @@ struct PhotoMapView: View {
             // 見ていない間は `.task`（戻ってきたとき）に任せる
             let userChanged = hidden.userRevision != seenUserRevision
             seenUserRevision = hidden.userRevision
+            model.use(owner: hidden.owner)
             if isOnScreen, userChanged { reloadForNewUser() }
         }
         .onAppear {
@@ -350,8 +351,15 @@ struct PhotoMapView: View {
                 }
             }
         }
-        // 札は地図を動かすと消えることがあるので、経路の画面は札ではなく地図に付ける
+        // 札は地図を動かすと消えることがあるので、経路と投稿の画面は札ではなく地図に付ける
+        // （現在地を追って札が消えた回に、書きかけの投稿ごと閉じない）
         .spotRoute($route)
+        .sheet(item: $firstPost, onDismiss: { TabRouter.shared.postSheetClosed() }) { target in
+            NavigationStack {
+                UploadView(spot: target.spot, onSaved: { TabRouter.shared.notePosted($0) })
+            }
+        }
+        .viewTypeBoundary()
         // 近くの写真のシートの中でブロックした回も同じ（地図は見え続けている）
         .sheet(isPresented: $showNearby, onDismiss: hereSheetClosed) {
             if let here {
@@ -388,6 +396,8 @@ struct PhotoMapView: View {
     /// 探すから渡された語で絞り、地図の表示にする（一度きり・根が出ているときだけ）。
     /// 範囲（このエリアを検索）とカテゴリは外す——残すと語で当たる所が範囲の外で0件になる
     private func applyPendingQuery() {
+        // 前の人の絞り込みを外すのは、受け取った語を入れる前（後だと、いまの人の語まで消える）
+        model.use(owner: hidden.owner)
         if let place = tabRouter.takePendingMapPlace(rootOnScreen: tabRouter.mapRootOnScreen) {
             model.show(place: place)
             showList = false
@@ -1914,11 +1924,6 @@ struct PhotoMapView: View {
             }
         }
         .modifier(MapCardStyle())
-        .sheet(item: $firstPost, onDismiss: { TabRouter.shared.postSheetClosed() }) { target in
-            NavigationStack {
-                UploadView(spot: target.spot, onSaved: { TabRouter.shared.notePosted($0) })
-            }
-        }
         // 札が出ている間、知らせ（「行きたい」に追加しました）を札の上に出す。札の「行きたい」を覆うと、もう一度押しても
         // 知らせを閉じるだけで戻せなかった（run 1604・1608・`ToastCenter.keepClearAbove`）
         .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .global).minY }) { top in

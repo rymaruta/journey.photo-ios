@@ -421,6 +421,43 @@ enum LightForecastText {
         case other(String)
     }
 
+    /// 画面の段と、「今日」「明日」を決める時刻。**一度出した一覧は、読み直している間も、読み直しに失敗しても残す**
+    /// （観光スポットの頁から戻るたびに読み直すので、消すと見ていた位置を失い、圏外では予報が読めなくなる）
+    struct Board: Equatable {
+        enum Phase: Equatable {
+            case loading
+            case loaded(LightForecast)
+            case failed(Failure)
+        }
+
+        private(set) var phase: Phase = .loading
+        /// 応答の日付は絶対の日付なので、これを進めるだけで日付の言葉と、過ぎた時間帯が今に合う
+        private(set) var now: Date
+
+        init(now: Date = Date()) { self.now = now }
+
+        private var hasList: Bool {
+            if case .loaded = phase { return true }
+            return false
+        }
+
+        /// 読み始める
+        /// - Parameter quietly: 失敗の文を出したまま読む（引き下げと、アプリに戻った回）
+        mutating func begin(quietly: Bool, now: Date) {
+            self.now = now
+            if !hasList, !quietly { phase = .loading }
+        }
+
+        mutating func show(_ forecast: LightForecast, now: Date) {
+            self.now = now
+            phase = .loaded(forecast)
+        }
+
+        mutating func fail(_ failure: Failure) {
+            if !hasList { phase = .failed(failure) }
+        }
+    }
+
     static func failure(for error: Error) -> Failure {
         guard let api = error as? APIError else { return .other(Labels.Common.loadFailed) }
         switch api {

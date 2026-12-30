@@ -39,19 +39,16 @@ struct LightForecastView: View {
     @EnvironmentObject private var wishlist: WishlistStore
     @EnvironmentObject private var store: StoreService
 
-    private enum Phase: Equatable {
-        case loading
-        case loaded(LightForecast)
-        case failed(LightForecastText.Failure)
-    }
-
-    @State private var phase: Phase = .loading
+    @State private var board = LightForecastText.Board()
+    private var phase: LightForecastText.Board.Phase { board.phase }
+    /// 一覧の「今日・明日」を決める時刻
+    private var loadedAt: Date { board.now }
+    /// この画面が出ているか（観光スポットの頁を積んでいる間は、戻ったときに読む）
+    @State private var isOnScreen = false
     /// 開いている札（場所の鍵）
     @State private var expanded: Set<String> = []
     @State private var showPaywall = false
     @State private var deliveredAtPaywall = 0
-    /// 一覧の「今日・明日」を決める時刻（読み込んだとき）
-    @State private var loadedAt = Date()
     /// 撮影スポットの索引（札の写真・「スポットを見る」「経路」に使う）。読めなければ空のまま（札は色の四角）
     @State private var index: [OfficialSpot] = []
     /// 「経路」から開く画面
@@ -68,6 +65,12 @@ struct LightForecastView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .task { await load() }
+        // 開いたまま翌朝に戻った回に、きのうの「今日」「明日」を残さない
+        .background {
+            MapReturnWatcher { if isOnScreen { Task { await load(refreshing: true) } } }
+                .onAppear { isOnScreen = true }
+                .onDisappear { isOnScreen = false }
+        }
         // 札の場所が決まったら、その撮影スポット（写真・座標）を引く
         .task(id: placesKey) {
             guard case .loaded(let forecast) = phase else { return }
@@ -342,24 +345,20 @@ struct LightForecastView: View {
         if let preview = LightForecastText.preview {
             // 見本は索引の本物のスポット（写真・座標のある行）の名前で組む（写真と行が出る絵を撮る）
             if preview == .sample { await loadIndexIfNeeded() }
-            loadedAt = Date()
-            phase = .loaded(preview == .sample
-                            ? LightForecastText.sample(now: loadedAt, spots: LightForecastText.previewSpots(index))
-                            : LightForecast(places: []))
+            let now = Date()
+            board.show(preview == .sample
+                       ? LightForecastText.sample(now: now, spots: LightForecastText.previewSpots(index))
+                       : LightForecast(places: []), now: now)
             return
         }
-        // 引っぱって読み直すときは、出ている一覧を残したまま読む
-        if !refreshing { phase = .loading }
+        board.begin(quietly: refreshing, now: Date())
         do {
             let forecast = try await LightForecastService(api: environment.api).fetch()
-            loadedAt = Date()
-            phase = .loaded(forecast)
+            board.show(forecast, now: Date())
         } catch {
             // 取り消し（画面を閉じた）は何も出さない
             if Task.isCancelled { return }
-            // 読み直しが圏外で失敗しても、出ている一覧は消さない
-            if refreshing, case .loaded = phase { return }
-            phase = .failed(LightForecastText.failure(for: error))
+            board.fail(LightForecastText.failure(for: error))
         }
     }
 
