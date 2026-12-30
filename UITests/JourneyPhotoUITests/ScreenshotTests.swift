@@ -4726,6 +4726,11 @@ final class ScreenshotTests: JPUITestCase {
             note(app, "旅のいま", "札から開いた画面に次の場所が無い")
             return
         }
+        // 次の場所のメモと、公式サイトの時間（2026-12-30）。時間は本文が届いてから出る
+        XCTAssertTrue(app.descendants(matching: .any)["tripNow.next.note"].firstMatch.waitForExistence(timeout: 5), "日程に書いたメモが無い")
+        if !app.descendants(matching: .any)["tripNow.next.hours"].firstMatch.waitForExistence(timeout: 20) {
+            note(app, "旅のいま", "次の場所に公式サイトの時間が無い（本文を読めなかった回）")
+        }
         Thread.sleep(forTimeInterval: 2)
         shoot(app, "67b-旅のいま（ホームの札から1回）")
         XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "tripNow.row").count, 2, "今日の予定の行の数")

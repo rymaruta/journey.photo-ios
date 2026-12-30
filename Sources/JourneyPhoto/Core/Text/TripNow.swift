@@ -28,21 +28,24 @@ enum TripNow {
         let times: [String]
         /// 国（`TripTravel.country(of:)`・国をまたぐ区間を見分ける）。撮影地・端末に保存した中身は nil
         let country: String?
+        /// 日程のその場所に書いたメモ（空なら nil）
+        let note: String?
 
         var id: String { key }
 
         init(key: String, name: String, coords: Photo.Coords?, stay: Int = TripTimes.defaultStay, times: [String] = [],
-             country: String? = nil) {
+             country: String? = nil, note: String? = nil) {
             self.key = key
             self.name = name
             self.coords = coords
             self.stay = stay
             self.times = times
             self.country = country
+            self.note = note.flatMap(TripPlanEdit.noteToSend)
         }
 
         func staying(_ minutes: Int) -> Stop {
-            Stop(key: key, name: name, coords: coords, stay: minutes, times: times, country: country)
+            Stop(key: key, name: name, coords: coords, stay: minutes, times: times, country: country, note: note)
         }
     }
 
@@ -370,6 +373,10 @@ enum TripNow {
         let ride = TripTimes.roughMoveMinutes(a, b)
         return L("\(ja)車で約\(TripTimes.duration(ride))", "About \(TripTimes.duration(ride)) by car\(en)")
     }
+
+    /// 「時間　9:00〜17:00」。**今開いているかは言わない**（休みの日や季節で変わる。公式サイトに書いてあるとおりに出す）
+    static func hoursLine(_ hours: String) -> String { "\(SpotVisitText.label(.hours))\u{3000}\(hours)" }
+    static var hoursSource: String { L("公式サイトより", "From the official site") }
 
     /// 日の入りの言い方。3時間より前は時刻、3時間を切ったら残り、沈んだあとは言わない
     static let sunsetCountdown = 3 * 60
