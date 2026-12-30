@@ -271,18 +271,21 @@ enum PhotoPlaceHints {
 
     /// これより小さい差は、時計のずれと見ない（iPhone で撮った少しあとにカメラで撮るのはふつう）
     static let clockTolerance: TimeInterval = 30 * 60
+    /// 選んだ1枚がこれより昔なら、前に同じ場所で撮った写真と見て、時計のずれを読まない。
+    /// カメラの日付の間違いは、初期値に戻って昔になることがほとんどで、何日も先に進んでいることは少ない
+    static let oldChoice: TimeInterval = 7 * dayWindow
 
     /// カメラの時計のずれ（足すと正しい時刻になる秒数）。`place` で撮ったと分かった写真の時刻 `takenAt` を、
     /// 端末の写真（`library`。その日の、位置のある写真）がその場所（`km` 以内）で撮られた時刻と比べる。
     /// - その場所に居た間（前と後ろの写真がどちらもその場所）なら 0
     /// - 外なら、その場所でいちばん近い時刻の写真との差。その場所の写真が無ければ nil
-    /// - `chosen` は本人が選んだ1枚。前後24時間より離れていれば、カメラの日付が違うと見て、その差をずれとする
+    /// - `chosen` は本人が選んだ1枚。前後24時間より離れていれば、カメラの日付が違うと見て、その差をずれとする（`oldChoice` より昔なら nil）
     static func clockShift(takenAt: Date, at place: Photo.Coords, km: Double, library: [LibraryShot],
                            chosen: ChosenPhoto? = nil) -> TimeInterval? {
         var shots = library
         if let chosen, let date = chosen.takenAt {
             let gap = date.timeIntervalSince(takenAt)
-            if abs(gap) > dayWindow { return gap }
+            if abs(gap) > dayWindow { return gap < -oldChoice ? nil : gap }
             shots.append(LibraryShot(id: chosen.photoId ?? "", date: date, lat: chosen.coords.lat, lng: chosen.coords.lng))
         }
         func isHere(_ shot: LibraryShot) -> Bool {

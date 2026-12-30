@@ -219,20 +219,27 @@ final class UploadPlaceCandidatesModel: ObservableObject {
         let id = item.id, ticket = (choiceTickets[id] ?? 0) + 1
         choiceTickets[id] = ticket
         choices[id] = .reading
-        func isCurrent() -> Bool { choiceTickets[id] == ticket && !isClosed && items().contains { $0.id == id } }
+        /// 読んでいる間に欄が無くなった（外した、「1つの投稿」に切り替えた）、オフにした回は、薄い札を残さずにやめる
+        func isCurrent() -> Bool {
+            guard choiceTickets[id] == ticket else { return false }
+            if !isClosed, attaches(), items().contains(where: { $0.id == id }) { return true }
+            choices[id] = nil
+            return false
+        }
         let chosen = await read()
         guard isCurrent() else { return }
-        guard case .photo(let photo) = chosen, attaches() else {
-            choices[id] = !attaches() ? nil : chosen == .noPosition ? .noPosition : .unreadable
+        guard case .photo(let photo) = chosen else {
+            choices[id] = chosen == .noPosition ? .noPosition : .unreadable
             return
         }
-        search.hints.choose(photo, for: id)
         let (found, isAll) = await search.near(photo)
         guard isCurrent() else { return }
+        // 前に選んだ写真の札が残るときは、その写真を覚えたままにする（札と違う写真から、時計のずれを読まない）
+        if !found.isEmpty || !answeredByChoice.contains(id) { search.hints.choose(photo, for: id) }
         guard !found.isEmpty else {
             choices[id] = isAll ? .noPlace : .unreadable
-            // 電波が戻ったら、選び直さなくても、選んだ写真の近くを探す
-            if !isAll { unsettled.insert(id) }
+            // 電波が戻ったら、選び直さなくても、選んだ写真の近くを探す（もう答えの札がある写真は、探し直さない）
+            if !isAll, items().contains(where: { $0.id == id && (searches[id] == .searching || isUnanswered($0)) }) { unsettled.insert(id) }
             return
         }
         choices[id] = nil
@@ -283,12 +290,13 @@ final class UploadPlaceCandidatesModel: ObservableObject {
 
     /// その日の札を、いまの時計のずれで引き直す
     private func rearrangeDay(_ item: PendingPhoto, using finder: Finder) async {
-        guard case .done(let shown) = searches[item.id], !answeredByChoice.contains(item.id) else { return }
-        var next = arrangements[item.id] ?? Arrangement()
-        let shift = finder.clockShift(item), base = next.base ?? shown
-        let isMoved = shift != next.found
+        guard case .done = searches[item.id], !answeredByChoice.contains(item.id) else { return }
+        let shift = finder.clockShift(item), isMoved = shift != arrangements[item.id]?.found ?? 0
         let day = await finder.day(item, isMoved)
-        if Task.isCancelled || answeredByChoice.contains(item.id) { return }
+        // 待つ間に届いた札（遅れた AI の答えなど）を落とさないよう、並べる元はここで読む
+        guard !Task.isCancelled, case .done(let shown) = searches[item.id], !answeredByChoice.contains(item.id) else { return }
+        var next = arrangements[item.id] ?? Arrangement()
+        let base = next.base ?? shown
         next.shown = shift
         next.base = base
         arrangements[item.id] = next
@@ -386,6 +394,8 @@ final class UploadPlaceCandidatesModel: ObservableObject {
             if searches[item.id] == .searching, let saved = finder.saved(item.id), !saved.isEmpty {
                 var restored = await finder.restore(saved)
                 if Task.isCancelled { return }
+                // 待つ間に、本人が1枚選んで札が出た
+                if answeredByChoice.contains(item.id) { continue }
                 // 許可の無い iPhone（機種変更で写した下書き、許可を戻した人）では、本人の写真を読みに行かない（許可の窓が出る）
                 if finder.libraryAccess().breadth == 0 { for index in restored.indices { restored[index].photoId = nil } }
                 if !restored.isEmpty {

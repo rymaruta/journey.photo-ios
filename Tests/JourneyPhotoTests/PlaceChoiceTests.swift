@@ -172,6 +172,7 @@ final class PlaceChoiceTests: XCTestCase {
         XCTAssertEqual(shift(3000, at: 0, chosen: photo), -3000)
         XCTAssertEqual(shift(300, at: 0, chosen: photo), -298)
         XCTAssertEqual(shift(300, at: 0, chosen: photo, library: []), -300)
+        XCTAssertNil(shift(365 * 1440, at: 0, chosen: photo), "去年の写真を選んだだけで、カメラの日付を1年戻した")
         XCTAssertNil(shift(300, at: 0, chosen: .init(coords: stops[0].coords, takenAt: nil), library: []))
     }
 
@@ -374,6 +375,74 @@ final class PlaceChoiceTests: XCTestCase {
         await screen.model.choose(for: item, in: { [item] }, attaches: { false }, search: screen.search, using: screen.finder) { self.taught(2) }
         XCTAssertEqual(asked, [])
         XCTAssertEqual(screen.names(0), ["金閣寺"])
+    }
+
+    /// 読んでいる間に欄が無くなったら（「1つの投稿」に切り替えた）、戻したときに薄い札のまま残らない。オフにしたら札を作らない
+    func testChoiceEndsWhenTheFieldGoesAway() async throws {
+        let screen = Screen([photo(at: nil)], try search([])), item = screen.items[0]
+        await screen.look()
+        var shown = [item]
+        await screen.model.choose(for: item, in: { shown }, attaches: { true }, search: screen.search, using: screen.finder) {
+            shown = []
+            return self.taught(0)
+        }
+        XCTAssertEqual(screen.model.area(for: item, attaches: true), .plain, "探している札が残った")
+
+        // 近くの場所を引いている間にオフにした
+        var isOn = true
+        await screen.model.choose(for: item, in: { [item] }, attaches: { defer { isOn = false }; return isOn }, search: screen.search,
+                                  using: screen.finder) { self.taught(0) }
+        XCTAssertEqual(screen.model.area(for: item, attaches: true), .plain)
+        XCTAssertNil(screen.search.hints.chosen[item.id])
+    }
+
+    /// 選び直した写真の近くに何も無ければ、残っている札は前の写真の物。時計のずれも前の写真から読む
+    func testFailedSecondChoiceKeepsTheFirstPhoto() async throws {
+        let screen = Screen(trip(clock: 48 * 3600), try search(day()))
+        await screen.look()
+        await screen.choose(1, taught(1))
+        await screen.choose(1, .photo(.init(coords: .init(lat: 20, lng: 160), takenAt: time(0).addingTimeInterval(-86_400))))
+        XCTAssertEqual(screen.names(1), ["金閣寺"])
+        // 圏外で選び直しても、もう答えの札がある写真は、電波が戻るたびに探し直さない
+        isOffline = true
+        await screen.choose(1, .photo(.init(coords: .init(lat: 21, lng: 161), takenAt: nil)))
+        let key = screen.model.key(shown: screen.items, in: screen.items, attaches: true)
+        screen.model.lookAgain()
+        XCTAssertEqual(screen.model.key(shown: screen.items, in: screen.items, attaches: true), key)
+        isOffline = false
+        try await screen.pick("金閣寺", 1)
+        XCTAssertEqual(screen.names(3).first, "清水寺", "札と違う写真からずれを読んだ")
+    }
+
+    /// 並べ直している間に届いた札を落とさない
+    func testCardsArrivingWhileRearrangingStay() async throws {
+        let screen = Screen(trip(clock: 7 * 3600), try search(day())), last = screen.items[4]
+        let ai = PlaceCandidate(place: .nearby(.init(name: "角島大橋", coords: .init(lat: 34.35, lng: 130.89), kind: .sight)), source: .ai)
+        // 5枚目の AI の答えは、待つ上限のあとで届く
+        var isReady = false
+        var slow = screen.finder
+        slow.askAI = { item in
+            guard item.id == last.id else { return .found([]) }
+            while !isReady { try? await Task.sleep(nanoseconds: 1_000_000) }
+            return .found([ai])
+        }
+        slow.find = { item in .init(found: item.id == last.id ? [PlaceCandidate(place: .nearby(.init(name: "渡月橋", coords: self.stops[0].coords, kind: .sight)), source: .sameDay)] : (await screen.finder.find(item)).found) }
+        await screen.model.refresh(shown: screen.items, in: screen.items, attaches: true, aiLimit: 0.05, using: slow)
+        let card = try XCTUnwrap(screen.cards(0).first { $0.name == "渡月橋" }), first = screen.items[0]
+        screen.model.notePicked(card, for: first)
+        screen.items[0].location = card.name
+        await screen.model.learnClock(from: card, for: first, in: { screen.items }, hints: screen.search.hints)
+        var next = screen.finder
+        next.day = { item, isMoved in
+            if item.id == last.id {
+                isReady = true
+                for _ in 0..<2_000 where !screen.names(4).contains("角島大橋") { try? await Task.sleep(nanoseconds: 1_000_000) }
+            }
+            return await screen.search.day(for: item, in: screen.items, includesNear: isMoved)
+        }
+        await screen.model.refresh(shown: screen.items, in: screen.items, attaches: true, using: next)
+        XCTAssertEqual(screen.names(4).first, "伏見稲荷大社")
+        XCTAssertTrue(screen.names(4).contains("角島大橋"), "あとから届いた札を消した: \(screen.names(4))")
     }
 
     /// AI を待っている間に1枚選んだら、遅れて届いた答えで札を動かさない

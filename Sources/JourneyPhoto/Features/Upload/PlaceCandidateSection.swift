@@ -39,7 +39,7 @@ struct PlaceCandidateSection<Line: View, Rest: View>: View {
 
     private struct CardsHead: Hashable {
         let first: String?
-        let origin: PlaceCandidateText.Origin
+        let isChosen: Bool
     }
 
     private struct Settle: Equatable {
@@ -109,8 +109,8 @@ struct PlaceCandidateSection<Line: View, Rest: View>: View {
             .padding(.trailing, JPSpace.m)
         }
         .padding(.trailing, -JPSpace.m)
-        // しぼったとき、1枚選んで札が替わったときは、頭から見せる
-        .id(CardsHead(first: candidates.first?.id, origin: .init(candidates)))
+        // しぼったとき、1枚選んで札が替わったときは、頭から見せる。後ろに札が足されただけでは、送った位置を戻さない
+        .id(CardsHead(first: candidates.first?.id, isChosen: PlaceCandidateText.Origin(candidates) == .chosen))
         .accessibilityIdentifier("upload.place.cards")
     }
 }
