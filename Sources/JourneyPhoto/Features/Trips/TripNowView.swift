@@ -293,7 +293,7 @@ struct TripNowView: View {
                 if let move { TripNowInfoLine(text: move, symbol: "figure.walk") }
                 if let light { TripNowInfoLine(text: light, symbol: "sun.horizon") }
                 if let caution = row.caution { TripNowInfoLine(text: caution, symbol: "exclamationmark.circle") }
-                TripNowStopNotes(note: row.stop.note, hours: guides.guides[row.stop.key]?.hours)
+                if let note = row.stop.note { TripNowNoteLine(note: note) }
             }
             TripNowActionRow(spacing: JPSpace.xs, stacks: typeSize.isAccessibilitySize) {
                 if let coords = row.stop.coords {
@@ -317,6 +317,7 @@ struct TripNowView: View {
                 .accessibilityIdentifier("tripNow.arrived")
             }
             .padding(.top, JPSpace.xs)
+            if let hours = guides.guides[row.stop.key]?.hours { TripNowHoursLine(hours: hours).padding(.top, JPSpace.xxs) }
         }
         .padding(JPSpace.m)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -717,7 +718,8 @@ extension TripNowView {
             ("nextWords", D.type { (v: V, a: TripNow.Row) in v.nextWords(a) }),
             ("nextRowButtons", D.type { (v: V, a: TripNow.Row) in v.nextRowButtons(a) }),
             ("TripNowInfoLine", TripNowInfoLine.Body.self),
-            ("TripNowStopNotes", TripNowStopNotes.Body.self),
+            ("TripNowNoteLine", TripNowNoteLine.Body.self),
+            ("TripNowHoursLine", TripNowHoursLine.Body.self),
             ("doneCard", D.type { (v: V) in v.doneCard }),
             ("emptyCard", D.type { (v: V) in v.emptyCard }),
             ("todayList", D.type { (v: V, a: [TripNow.Row]) in v.todayList(a) }),

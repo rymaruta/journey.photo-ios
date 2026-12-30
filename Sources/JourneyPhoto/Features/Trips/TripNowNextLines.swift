@@ -20,34 +20,39 @@ struct TripNowInfoLine: View {
     }
 }
 
-/// 次の場所の札に添える、日程に書いたメモと、公式サイトで読んだ時間（2026-12-30）。**ある所だけ**。
-/// どちらも2行まで（経路と「着いた」を画面の外へ押し出さない）。
-/// 時間は本文と一緒に後から届くので、行の並びの最後に置く（上の行を動かさない）
-struct TripNowStopNotes: View {
-    let note: String?
-    let hours: String?
+/// 次の場所の札に添える文の行の上限。経路と「着いた」を画面の外へ押し出さない
+private func noteLines(_ size: DynamicTypeSize) -> Int {
+    // 大きな文字では、同じ文が倍ほどの行になる
+    size.isAccessibilitySize ? 4 : 2
+}
+
+/// 次の場所の札に添える、日程に書いたメモ（2026-12-30）
+struct TripNowNoteLine: View {
+    let note: String
 
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    /// 大きな文字では、同じ文が倍ほどの行になる
-    private var limit: Int { typeSize.isAccessibilitySize ? 4 : 2 }
+    var body: some View {
+        TripNowInfoLine(text: note, symbol: "text.bubble", limit: noteLines(typeSize))
+            .accessibilityIdentifier("tripNow.next.note")
+    }
+}
+
+/// 次の場所の札に添える、公式サイトで読んだ時間（2026-12-30）。**ある所だけ**。
+/// 本文と一緒に後から届くので、**経路と「着いた」の下に置く**（押そうとしたボタンを下げない）。
+/// 出どころは別の行に置く（長い時間を2行で切っても、出どころは消えない）
+struct TripNowHoursLine: View {
+    let hours: String
+
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        if let note {
-            TripNowInfoLine(text: note, symbol: "text.bubble", limit: limit)
-                .accessibilityIdentifier("tripNow.next.note")
-        }
-        if let hours { hoursLine(hours) }
-    }
-
-    /// 出どころは別の行に置く（長い時間を2行で切っても、出どころは消えない）
-    private func hoursLine(_ hours: String) -> some View {
         Label {
             VStack(alignment: .leading, spacing: 2) {
                 Text(TripNow.hoursLine(hours))
                     .font(JPFont.footnote)
                     .foregroundStyle(WebTheme.muted)
-                    .lineLimit(limit)
+                    .lineLimit(noteLines(typeSize))
                     .fixedSize(horizontal: false, vertical: true)
                 Text(TripNow.hoursSource)
                     .font(JPFont.caption)
