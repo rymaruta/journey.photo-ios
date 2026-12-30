@@ -120,8 +120,6 @@ open class AVCaptureSession: NSObject {
     open func commitConfiguration() {}
     open func canAddInput(_ input: AVCaptureInput) -> Bool { false }
     open func addInput(_ input: AVCaptureInput) {}
-    /// 入力を外す（カメラの前後の切り替え）
-    open func removeInput(_ input: AVCaptureInput) {}
     open func canAddOutput(_ output: AVCaptureOutput) -> Bool { false }
     open func addOutput(_ output: AVCaptureOutput) {}
     open func startRunning() {}
@@ -155,12 +153,6 @@ public protocol AVCapturePhotoCaptureDelegate: AnyObject {
     /// 1枚の頼みが終わった知らせ（成功でも失敗でも、いちばん最後に1回）
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishCaptureFor resolvedSettings: AVCaptureResolvedPhotoSettings,
                      error: Error?)
-}
-
-extension AVCapturePhotoCaptureDelegate {
-    /// 使わない受け手（`StoryCameraModel`）は書かなくてよい（本物と同じ）
-    public func photoOutput(_ output: AVCapturePhotoOutput,
-                            didFinishCaptureFor resolvedSettings: AVCaptureResolvedPhotoSettings, error: Error?) {}
 }
 
 open class AVCapturePhotoOutput: AVCaptureOutput {

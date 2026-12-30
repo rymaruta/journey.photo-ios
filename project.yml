@@ -125,7 +125,7 @@ targets:
         NSPhotoLibraryAddUsageDescription: 撮った写真や動画を端末に保存するために使います。
         # 管理画面に入るときの Face ID（`AdminEntryGate`・2026-12-18）。管理者だけが使う
         NSFaceIDUsageDescription: 管理画面を開くとき、ご本人であることを Face ID で確認するために使います。顔のデータはアプリには渡りません。
-        # ストーリーの動画に音を入れるとき（`StoryCameraView` の動画・札 #500）。審査官が読む文面
+        # ストーリーの動画に音を入れるとき（`StoryCaptureView` の動画・札 #500）。審査官が読む文面
         NSMicrophoneUsageDescription: ストーリーの動画に音声を録音するために使います。
         # 旅行プランの「カレンダーに入れる」（2026-12-13・案3）。書き込みだけ（中身は読まない）
         NSCalendarsWriteOnlyAccessUsageDescription: 旅行プランの日を、カレンダーに終日の予定として入れるために使います。カレンダーの予定を読むことはありません。

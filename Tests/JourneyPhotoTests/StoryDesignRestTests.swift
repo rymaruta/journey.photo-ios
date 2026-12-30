@@ -2,76 +2,9 @@ import XCTest
 import AVFoundation
 @testable import JourneyPhoto
 
-/// 設計の案「ストーリーのデザイン 残り」（1.1.83・2026-11-12）の4画面——カメラ・動画を切り取る・曲の流し始め・
+/// 設計の案「ストーリーのデザイン 残り」（1.1.83・2026-11-12）の3画面——動画を切り取る・曲の流し始め・
 /// ハイライトを作る。決まり（画面から出した値）と、画面の配線を確かめる
 final class StoryDesignRestTests: XCTestCase {
-
-    // MARK: - 01 カメラ
-
-    /// 録画中・数えている間はまわりの印（柱・最近の1枚・前後・写真｜動画）を消す。✕ は録画中だけ消す
-    func testCameraChromeHidesWhileRecordingOrCounting() {
-        XCTAssertTrue(StoryCameraRules.showsChrome(isRecording: false, counting: false))
-        XCTAssertFalse(StoryCameraRules.showsChrome(isRecording: true, counting: false))
-        XCTAssertFalse(StoryCameraRules.showsChrome(isRecording: false, counting: true))
-        XCTAssertTrue(StoryCameraRules.showsClose(isRecording: false))
-        XCTAssertFalse(StoryCameraRules.showsClose(isRecording: true))
-        // 倍率の丸: 数えている間は消し、録画中は残す。段が1つなら出さない
-        XCTAssertTrue(StoryCameraRules.showsZoom(presetCount: 3, counting: false))
-        XCTAssertFalse(StoryCameraRules.showsZoom(presetCount: 3, counting: true))
-        XCTAssertFalse(StoryCameraRules.showsZoom(presetCount: 1, counting: false))
-        XCTAssertEqual(StoryCameraRules.preparingOpacity, 0.4)
-    }
-
-    /// 数えている間の案内・撮れなかった知らせ・録画の上限の札
-    func testCameraNotes() {
-        XCTAssertEqual(StoryCameraRules.countdownNote(seconds: 3, action: .takePhoto), "3秒後に撮ります")
-        XCTAssertEqual(StoryCameraRules.countdownNote(seconds: 10, action: .startRecording), "10秒後に録画を始めます")
-        XCTAssertEqual(StoryCameraRules.countdownCancelHint, "押すと取り消し")
-        XCTAssertEqual(StoryCameraRules.failureNote, "撮れませんでした。もう一度押してください")
-        XCTAssertEqual(StoryCameraRules.failureNoteSeconds, 3)
-        XCTAssertEqual(StoryCameraRules.limitLabel, "/ 1:00")
-    }
-
-    /// 最近の1枚は写真の許可がすでにあるときだけ（許可を求めない）。写真から選ぶのは、1枚もなければ格子へ戻るだけ
-    func testRecentThumbnailNeverAsksForPermission() throws {
-        XCTAssertTrue(StoryCameraRules.showsRecentThumbnail(.authorized))
-        XCTAssertTrue(StoryCameraRules.showsRecentThumbnail(.limited))
-        XCTAssertFalse(StoryCameraRules.showsRecentThumbnail(.notDetermined))
-        XCTAssertFalse(StoryCameraRules.showsRecentThumbnail(.denied))
-        XCTAssertFalse(StoryCameraRules.showsRecentThumbnail(.restricted))
-        XCTAssertFalse(StoryCameraRules.opensLibraryAfterCamera(shotCount: 0))
-        XCTAssertTrue(StoryCameraRules.opensLibraryAfterCamera(shotCount: 2))
-        let camera = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryCameraView.swift")
-        XCTAssertFalse(camera.contains("requestAuthorization"), "カメラの画面で写真の許可を求めている")
-        XCTAssertTrue(camera.contains("PHPhotoLibrary.authorizationStatus(for: .readWrite)"))
-    }
-
-    /// 画面の配線: ガラスの柱・左下の写真から選ぶ・撮れなかった知らせ・準備中に部品を沈める・許可の無い画面
-    func testCameraLayoutWiring() throws {
-        let camera = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryCameraView.swift")
-        XCTAssertTrue(camera.contains(".jpGlass(in: RoundedRectangle(cornerRadius: WebTheme.minTapTarget / 2))"),
-                      "フラッシュとタイマーがガラスの柱にまとまっていない")
-        XCTAssertTrue(camera.contains("private var shutterRow: some View"))
-        XCTAssertTrue(camera.contains("recentButton"))
-        XCTAssertTrue(camera.contains(".accessibilityIdentifier(\"story.camera.library\")"))
-        XCTAssertTrue(camera.contains(".onChange(of: failTick) { _, _ in showFailure() }"), "撮れなかったのに目に見える知らせが無い")
-        XCTAssertTrue(camera.contains("controls(ready: false)"), "準備中に部品を先に置いていない")
-        XCTAssertTrue(camera.contains(".opacity(ready ? 1 : StoryCameraRules.preparingOpacity)"))
-        // 細い線の印（作る画面の線の太さ）。以前の semibold を残さない
-        XCTAssertTrue(camera.contains("private static let iconFont: Font = .body.weight(.regular)"))
-        // 許可の無い画面: 空の状態の型・「写真から選ぶ」を置く・言うだけで押せない文を残さない
-        XCTAssertTrue(camera.contains("EmptyState(title: title, message: detail,"))
-        XCTAssertTrue(camera.contains("story.camera.noticeLibrary"))
-        XCTAssertFalse(camera.contains("ここで撮れます。写真アプリから選ぶこともできます"), "選ぶボタンが無いのに選べると書いている")
-        // 「写真｜動画」はシャッターの下・選んでいるほうは白 94% に墨
-        XCTAssertTrue(camera.contains(".background(on ? WebTheme.accentBackground : Color.clear, in: Capsule())"))
-        // 録画中の札は「0:07 / 1:00」
-        XCTAssertTrue(camera.contains("Text(StoryCameraRules.limitLabel)"))
-        // 作る画面は、閉じたあとに写真選びへ
-        let composer = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryComposerView.swift")
-        XCTAssertTrue(composer.contains("onPickFromLibrary: { libraryAfterCamera = true }"))
-        XCTAssertTrue(composer.contains("StoryCameraRules.opensLibraryAfterCamera(shotCount: shots.count)"))
-    }
 
     // MARK: - 02 動画を切り取る
 
@@ -332,11 +265,6 @@ final class StoryDesignRestTests: XCTestCase {
     /// この章で足した画面の文に「・」「·」の区切りを使わない（字の太さ・色と余白か改行、文の中は「、」で分ける）
     func testNoMiddleDotSeparatorsInAddedText() throws {
         let built = [
-            StoryCameraRules.countdownNote(seconds: 3, action: .takePhoto),
-            StoryCameraRules.countdownNote(seconds: 10, action: .startRecording),
-            StoryCameraRules.countdownCancelHint,
-            StoryCameraRules.failureNote,
-            StoryCameraRules.limitLabel,
             StoryVideoTrim(total: 144).totalNote,
             StoryVideoTrim(total: 144).limitNote ?? "",
             StoryVideoTrim(total: 144).rangeLabel,
@@ -345,9 +273,7 @@ final class StoryDesignRestTests: XCTestCase {
             HighlightService.cellLabel(day: "9/12", order: 2, isCover: true),
             HighlightService.titleCount("金沢"),
         ]
-        // 前からあったカメラの読み上げのヒント・切り取りのつまみのヒントも「、」に
-        let camera = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryCameraView.swift")
-        XCTAssertFalse(camera.contains("オフ・オン・自動") || camera.contains("オフ・3秒・10秒"))
+        // 切り取りのつまみのヒントも「、」に
         let trimView = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryVideoTrimView.swift")
         XCTAssertFalse(trimView.contains("L(\"増やす・減らす"))
         for text in built {
@@ -362,8 +288,7 @@ final class StoryDesignRestTests: XCTestCase {
                 XCTAssertFalse(line.contains("·") || line.contains("・"), "\(path): \(line)")
             }
         }
-        // 数えている案内・全体の注記は、字の大きさ・色と余白で分けている
-        XCTAssertTrue(camera.contains("Text(StoryCameraRules.countdownCancelHint)"))
+        // 全体の注記は、字の大きさ・色と余白で分けている
         let trim = try AppSources.text("Sources/JourneyPhoto/Features/Stories/StoryVideoTrimView.swift")
         XCTAssertTrue(trim.contains("if let limit = trim.limitNote { Text(limit) }"))
     }

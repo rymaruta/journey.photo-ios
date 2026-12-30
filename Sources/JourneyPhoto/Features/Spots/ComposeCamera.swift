@@ -383,9 +383,6 @@ final class PhotoShutter {
     /// 答えを待っている枚数
     var waiting: Int { pending.count }
 
-    /// `NSObject` を継ぐ持ち主（`StoryCameraModel`）の初期値にも置けるように、主アクタに縛らない
-    nonisolated init() {}
-
     /// - Parameter request: 出力に頼む（`capturePhoto(with:delegate:)`）。頼めないときは受け手に `finish(nil)`
     func take(limit: TimeInterval = BurstShooting.answerLimit, request: (PhotoCaptureDelegate) -> Void) async -> ComposeShot? {
         let delegate = PhotoCaptureDelegate()

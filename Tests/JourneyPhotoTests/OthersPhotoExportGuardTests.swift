@@ -43,7 +43,7 @@ final class OthersPhotoExportGuardTests: XCTestCase {
         "Features/Profile/MedalViewerView.swift": (["shareSheet"], "メダルの絵（写真は入らない・`MedalShareArt`）。ボタンは自分のメダルだけ（`own != nil`）"),
         "Features/Profile/MedalEarnedView.swift": (["shareSheet"], "自分が受け取ったメダルの絵（写真は入らない・`MedalShareArt`）"),
         "Services/PhotoSaveCenter.swift": (["photoLibrary"],
-            "端末の写真へ足す口はここだけ。呼ぶのは、自分で撮った写真と動画のカメラ3つ、自分の写真の編集、見くらべた1枚、今年の旅の絵（`PhotoOwnership.isMine`）、自分の一冊から作った動画"),
+            "端末の写真へ足す口はここだけ。呼ぶのは、自分で撮った写真と動画のカメラ2つ、自分の写真の編集、見くらべた1枚、今年の旅の絵（`PhotoOwnership.isMine`）、自分の一冊から作った動画"),
         "Features/Trips/TripBookView.swift": (["shareLink"], "自分の一冊だけ（`TripBook.canShare(_:isMine:)`・`isMine` は既定なし）"),
         "Features/Trips/TripReelView.swift": (["shareLink"], "旅の縦の動画。自分の一冊（`TripBook.canShare(_:isMine:)`）の公開した写真だけ"),
         "Features/Trips/TripPlanDetailView.swift": (["drag"], "旅行プランの行の並べ替え（画像ではない）"),

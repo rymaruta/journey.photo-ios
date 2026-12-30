@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 // 撮影情報の辞書の鍵（`CFString`）
 import ImageIO
+import UniformTypeIdentifiers
 
 /// カメラで撮った1枚。**JPEG にするのは受け取った側が画面の処理の外で**（`jpegData()`）。
 ///
@@ -81,9 +82,13 @@ struct CameraPicker: UIViewControllerRepresentable {
     let onCapture: (CameraCapture) -> Void
     /// 写真アプリに残せなかったときに知らせる画面
     let savePlace: PhotoSaveCenter.Place
+    /// 撮れた動画（受け取る側のものになる一時ファイル）。写せなかったら nil。渡したときだけ動画も撮れる（ストーリー）
+    let onMovie: ((URL?) -> Void)?
 
-    init(savePlace: PhotoSaveCenter.Place = .camera, onCapture: @escaping (CameraCapture) -> Void) {
+    init(savePlace: PhotoSaveCenter.Place = .camera, onMovie: ((URL?) -> Void)? = nil,
+         onCapture: @escaping (CameraCapture) -> Void) {
         self.savePlace = savePlace
+        self.onMovie = onMovie
         self.onCapture = onCapture
     }
 
@@ -97,26 +102,40 @@ struct CameraPicker: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIImagePickerController {
         let controller = UIImagePickerController()
         controller.sourceType = .camera
+        if onMovie != nil { Self.allowMovies(controller) }
         controller.cameraCaptureMode = .photo
         controller.delegate = context.coordinator
         return controller
     }
 
+    /// 写真に加えて動画も撮れるようにする。上限で自動で止まる。画質は決めないと粗くなる（既定は中くらい）
+    static func allowMovies(_ controller: UIImagePickerController) {
+        controller.mediaTypes = [UTType.image.identifier, UTType.movie.identifier]
+        controller.videoMaximumDuration = StoryVideoRules.maxSeconds
+        controller.videoQuality = .typeHigh
+    }
+
     func updateUIViewController(_ uiViewController: UIImagePickerController, context: Context) {}
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(savePlace: savePlace, onCapture: onCapture, dismiss: { dismiss() })
+        Coordinator(savePlace: savePlace, photos: .shared, onMovie: onMovie, onCapture: onCapture, dismiss: { dismiss() })
     }
 
+    @MainActor
     final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
 
         private let onCapture: (CameraCapture) -> Void
         private let dismiss: () -> Void
 
         private let savePlace: PhotoSaveCenter.Place
+        private let onMovie: ((URL?) -> Void)?
+        private let photos: PhotoSaveCenter
 
-        init(savePlace: PhotoSaveCenter.Place, onCapture: @escaping (CameraCapture) -> Void, dismiss: @escaping () -> Void) {
+        init(savePlace: PhotoSaveCenter.Place, photos: PhotoSaveCenter, onMovie: ((URL?) -> Void)? = nil,
+             onCapture: @escaping (CameraCapture) -> Void, dismiss: @escaping () -> Void) {
             self.savePlace = savePlace
+            self.photos = photos
+            self.onMovie = onMovie
             self.onCapture = onCapture
             self.dismiss = dismiss
         }
@@ -126,7 +145,10 @@ struct CameraPicker: UIViewControllerRepresentable {
             didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
         ) {
             defer { dismiss() }
-            guard let image = info[.originalImage] as? UIImage else { return }
+            guard let image = info[.originalImage] as? UIImage else {
+                if let onMovie { acceptMovie(info[.mediaURL] as? URL, onMovie) }
+                return
+            }
             // 🔴 **撮った写真は端末にも残す。** この画面のカメラは写真アプリに
             // 保存しないので、投稿せずに閉じる・投稿に失敗して諦めると、撮った
             // 写真がどこにも残らなかった（`NSPhotoLibraryAddUsageDescription` は
@@ -135,12 +157,22 @@ struct CameraPicker: UIViewControllerRepresentable {
             // 失敗しうる）。鍵は同じ文字列なので、読む側の形（CFString の鍵）へは1つずつ移す
             let raw = info[.mediaMetadata] as? [String: Any] ?? [:]
             let capture = CameraCapture(image: image, metadata: CameraCapture.metadata(from: raw), capturedAt: Date())
-            Task { [savePlace] in
+            Task { [photos, savePlace] in
                 // JPEG にするのは画面の処理の外で
                 guard let data = await Task.detached(priority: .utility, operation: { capture.jpegData() }).value else { return }
-                await PhotoSaveCenter.shared.save([.photo(data)], from: savePlace, automatic: true)
+                await photos.save([.photo(data)], from: savePlace, automatic: true)
             }
             onCapture(capture)
+        }
+
+        /// 動画も、写真と同じく端末に残す。標準の画面のファイルは閉じると消えるので、先に自分の一時ファイルへ移す
+        private func acceptMovie(_ url: URL?, _ onMovie: (URL?) -> Void) {
+            let kept = url.flatMap(StoryVideoPipeline.takeRecorded)
+            if let kept {
+                let copy = PhotoSaveCenter.ownCopy(of: kept)
+                Task { [photos, savePlace] in await photos.save([.video(copy)], from: savePlace, automatic: true) }
+            }
+            onMovie(kept)
         }
 
         func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
