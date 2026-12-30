@@ -10,13 +10,7 @@ import UIKit
 struct PhotoColorGalleryPreview: View {
     static let launchKey = "JPPreviewPhotoColor"
 
-    static var isRequested: Bool {
-        #if DEBUG
-        return UserDefaults.standard.bool(forKey: launchKey)
-        #else
-        return false
-        #endif
-    }
+    static var isRequested: Bool { GalleryPreviewPager.isRequested(launchKey) }
 
     enum Shape: String, CaseIterable {
         case portrait, landscape, square, tall
@@ -76,18 +70,7 @@ struct PhotoColorGalleryPreview: View {
                 context.cgContext.fill(CGRect(origin: .zero, size: size))
             }
         }
-        guard let image = UIImage(named: PreviewUploadSample.assetName), let cg = image.cgImage else { return nil }
-        let w = CGFloat(cg.width), h = CGFloat(cg.height)
-        let crop: CGRect
-        if w / h > shape.aspect {
-            let cw = h * shape.aspect
-            crop = CGRect(x: (w - cw) / 2, y: 0, width: cw, height: h)
-        } else {
-            let ch = w / shape.aspect
-            crop = CGRect(x: 0, y: (h - ch) / 2, width: w, height: ch)
-        }
-        guard let cut = cg.cropping(to: crop.integral) else { return nil }
-        return UIImage(cgImage: cut).jpegData(compressionQuality: 0.92)
+        return KoyomiGalleryPreview.photo(aspect: shape.aspect)
         #endif
     }
 
@@ -114,44 +97,7 @@ struct PhotoColorGalleryPreview: View {
         }
     }
 
-    @State private var index = 0
-    @State private var image: UIImage?
-
-    private var combo: Combo { Self.combos[min(index, Self.combos.count - 1)] }
-
     var body: some View {
-        VStack(spacing: 12) {
-            Text("\(index) \(combo.name) \(image.map { "\(Int($0.size.width))x\(Int($0.size.height))" } ?? "-") \(image == nil ? "…" : "ready")")
-                .font(JPFont.caption)
-                .foregroundStyle(WebTheme.text3)
-                .accessibilityIdentifier("photoColorGallery.label")
-            Group {
-                if let image {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFit()
-                        .accessibilityLabel(combo.name)
-                        .accessibilityIdentifier("photoColorGallery.card")
-                } else {
-                    ProgressView()
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            Button(L("次へ", "Next")) {
-                image = nil
-                index += 1
-            }
-            .frame(minWidth: WebTheme.minTapTarget, minHeight: WebTheme.minTapTarget)
-            .disabled(index + 1 >= Self.combos.count)
-            .accessibilityIdentifier("photoColorGallery.next")
-        }
-        .padding(.vertical, 8)
-        .background(Color.black)
-        .task(id: index) {
-            let combo = self.combo
-            let data = await Self.render(combo)
-            guard !Task.isCancelled else { return }
-            image = data.flatMap(UIImage.init(data:))
-        }
+        GalleryPreviewPager(identifier: "photoColorGallery", names: Self.combos.map(\.name)) { await Self.render(Self.combos[$0]) }
     }
 }
