@@ -174,6 +174,10 @@ enum TripPlanFixture {
         #endif
     }
 
+    /// 知らせを押してから見直しを自分から開くまでに待つ長さ（秒）。過ぎたら開かない（読んでいる途中に割り込まない）。
+    /// 見本では長くする（遅い Mac は索引を読むのに10秒を超える）
+    static var reviewWait: TimeInterval { reminderKind == nil ? 10 : 60 }
+
     /// 知らせの見本の旅。帰った旅の日は、端末の写真の見本（`DevelopPreview`・4日前から2日前）と同じ
     private static func reminderPlan(now: Date = Date()) -> TripPlan? {
         guard let kind = reminderKind else { return nil }

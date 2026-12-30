@@ -1765,7 +1765,7 @@ struct TripPlanDetailView: View {
                 TripHomecomingCard(missing: missing.count, firstName: first,
                                    libraryCount: homecomingLibrary?.shots.count,
                                    opensNow: opensReview && !openedReview && onTop && homecomingLibrary != nil && hasReadTripPhotos
-                                       && Date().timeIntervalSince(openedAt) < 10) {
+                                       && Date().timeIntervalSince(openedAt) < TripPlanFixture.reviewWait) {
                     openedReview = true
                     if let library = homecomingLibrary {
                         homecomingReview = library
