@@ -14435,6 +14435,18 @@ final class ScreenshotTests: JPUITestCase {
         }
         waitUntilStill(now)
         shoot(app, "125a-近くの観光スポット（いまから回る）")
+        // 季節で絞っても「いまから回る」は残る（2026-12-30）。もう一度押して外す
+        let season = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'placeList.chip.season.'")).firstMatch
+        guard expect(season.waitForExistence(timeout: 10) && season.isHittable, "近くの一覧の季節のチップ", app) else { return }
+        season.tap()
+        pollUntil(what: "季節のチップが選ばれる") { season.isSelected }
+        waitUntilStill(now)
+        shoot(app, "125a2-近くの観光スポット（季節で絞った）")
+        XCTAssertTrue(season.isSelected, "季節のチップを押しても選ばれない")
+        XCTAssertTrue(now.exists, "季節で絞ったら「いまから回る」が消えた")
+        season.tap()
+        pollUntil(what: "季節のチップが外れる") { !season.isSelected }
+        waitUntilStill(now)
         now.tap()
         let go = app.buttons["nowRoute.go"].firstMatch
         guard go.waitForExistence(timeout: 20) else {

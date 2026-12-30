@@ -1867,6 +1867,27 @@ final class CriticalFlowTests: JPUITestCase {
                       "\(prefecture)の札を押しても県の一覧が開かない")
     }
 
+    /// **季節の一覧でも並びを替えられる**（2026-12-30）。県の一覧で選んだ並びは季節の一覧にも効くので、ここで戻せないと困る。
+    /// 並びは覚えるので、最後に おすすめ へ戻す
+    func testSeasonListCanBeSorted() {
+        let app = launch()
+        tab(app, 1)
+        let tile = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'search.sight.'")).firstMatch
+        XCTAssertTrue(tile.waitForExistence(timeout: 20), "「季節で探す」の札が無い")
+        reveal(tile, in: app, "「季節で探す」の札")
+        tile.tap()
+        XCTAssertTrue(app.buttons.matching(identifier: "placeList.row").firstMatch.waitForExistence(timeout: 20), "季節の一覧に行が無い")
+        let sort = app.buttons["placeList.sort"].firstMatch
+        XCTAssertTrue(sort.waitForExistence(timeout: 5), "季節の一覧に「並び」が無い")
+        for (id, label) in [("name", "名前順"), ("recommended", "おすすめ")] {
+            sort.tap()
+            let choice = app.buttons["placeList.sort.\(id)"].firstMatch
+            XCTAssertTrue(choice.waitForExistence(timeout: 5), "並びのメニューに\(label)が無い")
+            choice.tap()
+            XCTAssertTrue(waitForPredicate(sort, "label CONTAINS '\(label)'", timeout: 10), "\(label)を選んでも変わらない（\(sort.label)）")
+        }
+    }
+
     /// **探す → 北海道 → 冬 → 観光スポット → 行きたい → 戻る**（札 #797）。
     /// 戻ったら、選んだ季節のチップと見ていた行がそのまま。行きたいは「行きたい場所に入れました」と「見る」、
     /// もう一度押すと「元に戻す」（確かめのダイアログは出さない）

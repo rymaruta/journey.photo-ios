@@ -12,9 +12,9 @@ import UIKit
 /// - **当たった観光スポット**（`matched`）: 候補の観光スポットの「すべて見る」から
 ///
 /// 並び（上から）: 題と件数 → 名前で絞る欄 → 絞り込みのチップ → 件数と並び → 場所の札の行（`PlaceSpotRow`）。
-/// 県の一覧のチップは季節の続きに種類（城、滝など）が並び、1つずつ重ねて選べる（2026-12-30）。近くの一覧は種類だけ。
+/// 県と近くの一覧のチップは、季節の続きに種類（城、滝など）が並び、1つずつ重ねて選べる（2026-12-30）。
 /// 季節のチップは今の季節から（12月なら 冬、春、夏、秋、雪景色、桜、紅葉）、0件のチップは出さない（`SpotListRules.chips`）。
-/// 並びは おすすめ・近い順・名前順（`SpotListSort`）。近い順は選んだときに位置を聞き、許されなければ おすすめ のまま知らせる。
+/// 並びは おすすめ・近い順・名前順（`SpotListSort`）で、県と季節の一覧で選べる（選んだ並びは両方に効く）。近い順は選んだときに位置を聞き、許されなければ おすすめ のまま知らせる。
 /// 右上の「地図で見る」は、いま出している一覧だけを並べた地図（`SpotListMapView`・2026-12-22）。
 /// **観光スポットの頁から戻ったら、見ていた位置・絞り込み・並びはそのまま**（画面が持ち続ける・`SpotListState`）。
 /// 並びは次に開いたときも同じ（近い順は覚えない・`SpotListSortStore`）
@@ -239,8 +239,10 @@ struct PlaceSpotListView: View {
     }
 
     private var sortable: Bool {
-        if case .prefecture = kind { return true }
-        return false
+        switch kind {
+        case .prefecture, .filtered: return true
+        case .country, .near, .matched: return false
+        }
     }
 
     private func showsFilterBox(total: Int) -> Bool {
@@ -262,7 +264,7 @@ struct PlaceSpotListView: View {
 
     // MARK: - チップと並び
 
-    /// 絞り込みのチップの列。県は季節と種類（件数つき）、国と近くは種類だけ、季節の一覧は県
+    /// 絞り込みのチップの列。県は季節と種類（件数つき）、近くは季節と種類、国は種類だけ、季節の一覧は県
     @ViewBuilder
     private func chips(_ list: SpotListBuild) -> some View {
         switch kind {
@@ -270,7 +272,12 @@ struct PlaceSpotListView: View {
             if list.chips.count > 1 {
                 chipRow(L("季節と種類で絞る", "Filter by season and type"), list.chips, showsCount: true)
             }
-        case .country, .near:
+        case .near:
+            // 「すべて」のほかに2つ以上あるときだけ。絞っている間は外せるように残す
+            if list.chips.count > 2 || state.filter != nil || state.category != nil {
+                chipRow(L("季節と種類で絞る", "Filter by season and type"), list.chips, showsCount: false)
+            }
+        case .country:
             // 「すべて」のほかに2つ以上あるときだけ（種類が1つなら絞っても同じ）。絞っている間は外せるように残す
             if list.chips.count > 2 || state.category != nil {
                 chipRow(L("種類で絞る", "Filter by type"), list.chips, showsCount: false)

@@ -75,6 +75,7 @@ struct SpotListMap: Equatable, Sendable {
             if !name.isEmpty { parts.append(quoted(name)) }
             parts.append(prefectureChip.map(PrefectureAreas.displayName) ?? L("全国", "All Japan"))
         case .near:
+            if let filter = state.filter { parts.append(filter.tileTitle) }
             if let category = state.category { parts.append(category) }
             parts.append(L("近くの観光スポット", "Spots near you"))
         case .matched(let query, _):
