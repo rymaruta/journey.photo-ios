@@ -1,0 +1,318 @@
+import XCTest
+import UserNotifications
+@testable import JourneyPhoto
+
+/// 旅の前の晩と、帰った次の日の知らせ（`TripReminder`・`LocalReminderCenter`・2026-12-30）
+final class TripReminderTests: XCTestCase {
+
+    private let zone = TimeZone(identifier: "Asia/Tokyo")!
+
+    private func at(_ day: String, _ hour: Int, _ minute: Int = 0) -> Date {
+        LocalReminderTime.date(day: day, hour: hour, zone: zone)!.addingTimeInterval(Double(minute) * 60)
+    }
+
+    private let spot = TripItem.spot(spotId: "sp_ken", note: nil)
+
+    private func plan(_ start: String?, _ end: String?, id: String = "p", title: String = "金沢の旅",
+                      days: [TripDay]? = nil) -> TripPlan {
+        TripPlan(planId: id, title: title, startDate: start, endDate: end, days: days ?? [TripDay(items: [spot]), TripDay()])
+    }
+
+    private func eve(_ plans: [TripPlan], now: Date, start: Int? = nil, name: String? = "兼六園") -> TripReminder.Plan? {
+        TripReminder.eve(TripReminder.trips(plans), now: now, zone: zone, start: { _ in start }, name: { _ in name })
+    }
+
+    private func back(_ plans: [TripPlan], now: Date, storyDay: String? = nil, rung: String? = nil,
+                      posted: Bool? = false, stayedHome: Bool = false) -> TripReminder.Back {
+        TripReminder.back(TripReminder.trips(plans), now: now, zone: zone, storyDay: storyDay, rung: rung,
+                          posted: { _, _ in posted }, stayedHome: { _ in stayedHome })
+    }
+
+    private func backDay(_ result: TripReminder.Back) -> String? {
+        if case .set(let plan) = result { return plan?.day }
+        return "keep"
+    }
+
+    // MARK: - 前の晩
+
+    /// 前の晩の20時に1回。出発の時刻は、選んだ人にだけ言う
+    func testEveWords() throws {
+        let trip = plan("2027-01-10", "2027-01-12")
+        let made = try XCTUnwrap(eve([trip], now: at("2027-01-01", 9), start: 8 * 60))
+        XCTAssertEqual(made.day, "2027-01-09")
+        XCTAssertEqual(made.fireAt.hour, 20)
+        XCTAssertEqual(made.fireAt.day, 9)
+        XCTAssertNil(made.fireAt.timeZone, "時刻帯を付けると、旅先で深夜に鳴りうる")
+        XCTAssertEqual(made.title, "金沢の旅")
+        XCTAssertEqual(made.body, "明日は8時に出発。1か所目は兼六園")
+        XCTAssertEqual(eve([trip], now: at("2027-01-01", 9))?.body, "明日は出発の日。1か所目は兼六園", "選んでいない9時を言っている")
+        XCTAssertEqual(eve([trip], now: at("2027-01-01", 9), start: 450, name: nil)?.body, "明日は7時30分に出発")
+        XCTAssertEqual(eve([plan("2027-01-10", nil, title: " ")], now: at("2027-01-01", 9))?.title, "旅行プラン")
+    }
+
+    /// 過ぎた晩、場所の無いプラン、日付の無いプランは知らせない。次の旅を選ぶ
+    func testEveSkips() {
+        let soon = plan("2027-01-10", "2027-01-12", id: "a")
+        let later = plan("2027-02-10", "2027-02-12", id: "b")
+        XCTAssertEqual(eve([later, soon], now: at("2027-01-09", 19, 58))?.planId, "a")
+        XCTAssertEqual(eve([later, soon], now: at("2027-01-09", 20))?.planId, "b")
+        XCTAssertNil(eve([plan("2027-01-10", nil, days: [TripDay()])], now: at("2027-01-01", 9)))
+        XCTAssertNil(eve([plan(nil, nil)], now: at("2027-01-01", 9)))
+        // 1日目に場所が無ければ、2日目の場所を「1か所目」と言わない
+        let second = plan("2027-01-10", "2027-01-11", days: [TripDay(), TripDay(items: [spot])])
+        XCTAssertEqual(eve([second], now: at("2027-01-01", 9))?.body, "明日は出発の日")
+    }
+
+    /// ほかの旅の途中の晩には知らせない（帰る日の晩なら知らせる）
+    func testEveDuringAnotherTrip() {
+        let long = plan("2027-01-05", "2027-01-12", id: "a")
+        XCTAssertNil(eve([long, plan("2027-01-10", "2027-01-11", id: "b")], now: at("2027-01-06", 9)))
+        XCTAssertEqual(eve([long, plan("2027-01-13", "2027-01-14", id: "b")], now: at("2027-01-06", 9))?.day, "2027-01-12")
+    }
+
+    // MARK: - 帰った次の日
+
+    func testBackTheDayAfter() throws {
+        let trip = plan("2027-01-10", "2027-01-12")
+        guard case .set(let made?) = back([trip], now: at("2027-01-01", 9), posted: nil) else { return XCTFail("旅の前に予約していない") }
+        XCTAssertEqual(made.day, "2027-01-13")
+        XCTAssertEqual(made.title, "おかえりなさい")
+        XCTAssertEqual(made.body, "「金沢の旅」の写真を見て、載せるものを選べます")
+        XCTAssertNil(backDay(back([trip], now: at("2027-01-13", 20))), "過ぎた晩に予約している")
+        // いつ帰るか分からない旅、撮影地だけの旅
+        XCTAssertNil(backDay(back([plan("2027-01-10", nil)], now: at("2027-01-01", 9))))
+        XCTAssertNil(backDay(back([plan("2027-01-10", "2027-01-10", days: [TripDay(items: [.location(slug: "金沢", note: nil)])])],
+                                  now: at("2027-01-01", 9))))
+    }
+
+    /// 載せた旅、出かけていない旅は知らせない。自分の写真がまだ読めていなければ、前の予約に触らない
+    func testBackStopsWhenPosted() {
+        let trip = plan("2027-01-10", "2027-01-12")
+        let now = at("2027-01-13", 9)
+        XCTAssertEqual(backDay(back([trip], now: now)), "2027-01-13")
+        XCTAssertNil(backDay(back([trip], now: now, posted: true)))
+        XCTAssertNil(backDay(back([trip], now: now, stayedHome: true)))
+        XCTAssertEqual(back([trip], now: now, posted: nil), .keep)
+        XCTAssertEqual(backDay(back([trip], now: at("2027-01-12", 9), stayedHome: true)), "2027-01-13", "旅の途中に、出かけていないと決めている")
+        XCTAssertNil(backDay(back([trip], now: now, rung: "p@2027-01-10@2027-01-12")))
+    }
+
+    /// ほかの知らせと同じ日に重ねない
+    func testBackMovesOffOtherDays() {
+        let trip = plan("2027-01-10", "2027-01-12", id: "a")
+        let now = at("2027-01-11", 9)
+        XCTAssertEqual(backDay(back([trip], now: now, storyDay: "2027-01-13")), "2027-01-14")
+        // 次の日は次の旅の前の晩、その次の日も旅: この旅の分は出さず、次の旅の分だけ
+        XCTAssertEqual(backDay(back([trip, plan("2027-01-14", "2027-01-15", id: "b")], now: now)), "2027-01-16")
+        XCTAssertEqual(TripReminder.busyDays(TripReminder.trips([trip]), storyDay: nil),
+                       ["2027-01-09", "2027-01-10", "2027-01-11", "2027-01-12", "2027-01-13"])
+    }
+
+    /// 載せたかは、撮った日で見る。自分の写真を読むまでは「分からない」
+    @MainActor
+    func testHasPostedLooksAtTheDayTaken() throws {
+        let shelf = TripDraftShelf()
+        func posted() -> Bool? { shelf.hasPosted(from: "2027-01-10", to: "2027-01-12", for: "me") }
+        XCTAssertNil(posted())
+        func photo(_ date: String) throws -> Photo {
+            try JSONDecoder.api.decode(Photo.self, from: Data(#"{"id":"p\#(date)","src":"https://example.com/a.jpg","date":"\#(date)"}"#.utf8))
+        }
+        shelf.note(photos: [try photo("2027-01-09"), try photo("2027-01-13")], owner: "me")
+        XCTAssertEqual(posted(), false)
+        shelf.add([try photo("2027-01-12")], for: "me")
+        XCTAssertEqual(posted(), true)
+        XCTAssertNil(shelf.hasPosted(from: "2027-01-10", to: "2027-01-12", for: "you"), "前の人の写真で決めている")
+    }
+
+    /// 圏外で日付を直した旅は、直した日で知らせる
+    func testUnsentEditIsUsed() {
+        let mine = TripPlanUnsent.Draft(days: [TripDay(items: [spot])], start: "2027-01-20", end: "2027-01-20", title: "加賀")
+        let made = eve([LocalReminderCenter.edited(plan("2027-01-10", "2027-01-12"), mine)], now: at("2027-01-01", 9))
+        XCTAssertEqual(made?.day, "2027-01-19")
+        XCTAssertEqual(made?.title, "加賀")
+    }
+
+    // MARK: - 押した先
+
+    @MainActor
+    func testTapOpensTheTrip() {
+        let router = TabRouter()
+        guard case .tripReminder(let eve) = NotificationTap.resolve(["kind": TripReminder.eveKind, "planId": "abc-1"]) else {
+            return XCTFail("前の晩の知らせがお知らせ画面へ行く")
+        }
+        router.openTripReminder(eve)
+        XCTAssertEqual(router.takePendingHomeScreen(), .trip(planId: "abc-1", back: false))
+        router.openTripReminder(TripReminder.destination(["kind": TripReminder.backKind, "planId": "abc-1"])!)
+        XCTAssertEqual(router.takePendingHomeScreen(), .trip(planId: "abc-1", back: true))
+        router.openTripReminder(TripReminder.destination(["kind": TripReminder.backKind, "planId": "../x"])!)
+        XCTAssertEqual(router.takePendingHomeScreen(), .tripPlans)
+        XCTAssertNil(TripReminder.destination(["type": "like"]))
+        for kind in [TripReminder.eveKind, TripReminder.backKind] { XCTAssertFalse(NotificationTap.countsAsActivity(kind: kind)) }
+    }
+
+    // MARK: - 予約の入れ替え
+
+    /// 通知の窓口の代わり。いま入っている予約を持つ
+    private final class Box: @unchecked Sendable {
+        var pending: [String: UNNotificationRequest] = [:]
+        var now = Date()
+        var posted: Bool? = false
+        var storyFireAt: Date?
+        var start: Int?
+        var eve: String? { body(TripReminder.eveIdentifier) }
+        var back: String? { body(TripReminder.backIdentifier) }
+        var season: String? { body(SeasonReminder.identifier) }
+        private func body(_ id: String) -> String? { pending[id]?.content.body }
+    }
+
+    @MainActor
+    private func makeCenter(_ box: Box, defaults: UserDefaults) -> LocalReminderCenter {
+        var sources = LocalReminderCenter.Sources()
+        sources.visible = { plans, _ in plans }
+        sources.posted = { _, _, _ in box.posted }
+        sources.stayedHome = { _, _ in false }
+        sources.start = { _, _ in box.start }
+        sources.storyFireAt = { box.storyFireAt }
+        sources.now = { box.now }
+        let zone = zone
+        sources.zone = { zone }
+        let add: (UNNotificationRequest) async throws -> Void = { box.pending[$0.identifier] = $0 }
+        let remove: ([String]) async -> Void = { ids in ids.forEach { box.pending[$0] = nil } }
+        return LocalReminderCenter(sources: sources, defaults: defaults, season: SeasonReminderScheduler(add: add, removePending: remove),
+                                   add: add, removePending: remove)
+    }
+
+    private func freshDefaults() -> UserDefaults {
+        let name = "TripReminderTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defaults.removePersistentDomain(forName: name)
+        return defaults
+    }
+
+    private func gardens() throws -> [OfficialSpot] {
+        let json = #"[{"spotId":"sp_ken","slug":"kenrokuen","name":"兼六園","stage":"published","seasonalGuide":[{"season":"spring","text":"春"}]}]"#
+        return try JSONDecoder.api.decode([OfficialSpot].self, from: Data(json.utf8))
+    }
+
+    @MainActor
+    private func adopt(_ center: LocalReminderCenter, _ plans: [TripPlan]) async {
+        center.adopt(TripPlanList(plans: plans), ticket: center.ticket())
+        center.refresh()
+        await center.settled()
+    }
+
+    /// 日付を変えたら入れ直し、消したら消す。圏外で開いた（プランが読めない）だけでは消さない
+    @MainActor
+    func testFollowsThePlan() async throws {
+        let box = Box()
+        box.now = at("2027-01-01", 9)
+        let center = makeCenter(box, defaults: freshDefaults())
+        center.update(userId: "me", allowed: true, spots: try gardens(), wishlist: [])
+        await adopt(center, [plan("2027-01-10", "2027-01-12")])
+        XCTAssertEqual(box.eve, "明日は出発の日。1か所目は兼六園")
+        XCTAssertNotNil(box.back)
+        XCTAssertEqual(box.pending[TripReminder.eveIdentifier]?.content.userInfo["planId"] as? String, "p")
+
+        box.start = 10 * 60
+        await adopt(center, [plan("2027-01-20", "2027-01-22")])
+        XCTAssertEqual(box.eve, "明日は10時に出発。1か所目は兼六園")
+        let trigger = box.pending[TripReminder.eveIdentifier]?.trigger as? UNCalendarNotificationTrigger
+        XCTAssertEqual(trigger?.dateComponents.day, 19, "古い日のまま")
+
+        let reopened = makeCenter(box, defaults: freshDefaults())
+        reopened.update(userId: "me", allowed: nil, spots: [], wishlist: [])
+        reopened.refresh()
+        await reopened.settled()
+        reopened.update(userId: "me", allowed: true, spots: [], wishlist: [])
+        reopened.refresh()
+        await reopened.settled()
+        XCTAssertNotNil(box.eve, "プランを読む前に、前の予約を消している")
+
+        await adopt(reopened, [])
+        XCTAssertNil(box.eve)
+        XCTAssertNil(box.back)
+    }
+
+    /// 載せたら「おかえりなさい」だけを消す
+    @MainActor
+    func testPostingCancelsBack() async throws {
+        let box = Box()
+        box.now = at("2027-01-13", 9)
+        let center = makeCenter(box, defaults: freshDefaults())
+        center.update(userId: "me", allowed: true, spots: [], wishlist: [])
+        await adopt(center, [plan("2027-01-10", "2027-01-12", id: "a"), plan("2027-03-10", "2027-03-12", id: "b")])
+        XCTAssertEqual(box.back, "「金沢の旅」の写真を見て、載せるものを選べます")
+        box.posted = nil
+        center.refresh()
+        await center.settled()
+        XCTAssertNotNil(box.back, "写真を読み直している間に消している")
+        box.posted = true
+        center.refresh()
+        await center.settled()
+        XCTAssertNotNil(box.eve)
+        let next = box.pending[TripReminder.backIdentifier]?.content.userInfo["planId"] as? String
+        XCTAssertEqual(next, "b", "載せた旅の知らせが残っている")
+    }
+
+    /// 通知をオフにした、ログアウトした、人が替わった: 全部消す。前の人の一覧が遅れて届いても入れない
+    @MainActor
+    func testStopsForPersonAndSetting() async throws {
+        let box = Box()
+        box.now = at("2027-01-01", 9)
+        let center = makeCenter(box, defaults: freshDefaults())
+        let spots = try gardens()
+        let wish: Set<String> = [SavedSpotKey.official("kenrokuen")]
+        let trip = plan("2027-01-10", "2027-01-12")
+        func fill(_ me: String) async {
+            center.update(userId: me, allowed: true, spots: spots, wishlist: wish)
+            await adopt(center, [trip])
+            XCTAssertEqual(box.pending.count, 3)
+        }
+        await fill("me")
+        await center.turnOff()
+        XCTAssertTrue(box.pending.isEmpty, "通知をオフにしても残っている")
+
+        await fill("me")
+        let late = center.ticket()
+        await center.forget(leaving: "me")
+        XCTAssertTrue(box.pending.isEmpty, "ログアウトしても残っている")
+        center.update(userId: "you", allowed: true, spots: spots, wishlist: [])
+        center.adopt(TripPlanList(plans: [trip]), ticket: late)
+        center.refresh()
+        await center.settled()
+        XCTAssertTrue(box.pending.isEmpty, "前の人の旅を予約している")
+
+        // 後始末が遅れても、次の人の分は残る
+        await fill("you")
+        await center.forget(leaving: "me")
+        center.refresh()
+        await center.settled()
+        XCTAssertEqual(box.pending.count, 3)
+    }
+
+    /// 見頃のお知らせは旅の知らせと同じ日に鳴らさない。「おかえりなさい」は、鳴ったあとに日がずれても2度鳴らさない
+    @MainActor
+    func testNeverTwoOnOneDayAndNeverTwice() async throws {
+        let box = Box()
+        box.now = at("2027-02-20", 9)
+        let defaults = freshDefaults()
+        let center = makeCenter(box, defaults: defaults)
+        func day(_ id: String) -> Int? {
+            (box.pending[id]?.trigger as? UNCalendarNotificationTrigger)?.dateComponents.day
+        }
+        center.update(userId: "me", allowed: true, spots: try gardens(), wishlist: [SavedSpotKey.official("kenrokuen")])
+        await adopt(center, [])
+        XCTAssertEqual(day(SeasonReminder.identifier), 1)
+        await adopt(center, [plan("2027-02-26", "2027-02-28")])
+        XCTAssertEqual(day(TripReminder.backIdentifier), 1)
+        XCTAssertEqual(day(SeasonReminder.identifier), 2, "旅の知らせと同じ日に鳴る")
+
+        // 3月1日の20時に鳴ったあと、その夜にストーリーの知らせが入った
+        box.now = at("2027-03-01", 21)
+        box.pending = [:]
+        box.storyFireAt = at("2027-03-01", 22)
+        center.refresh()
+        await center.settled()
+        XCTAssertNil(box.back, "同じ旅の知らせが2度鳴る")
+    }
+}

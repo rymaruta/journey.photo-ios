@@ -701,6 +701,8 @@ struct TripPlanOpenView: View {
     var startTab: TripShareText.Tab = .days
     /// 開いたら今日の日まで送る（旅の日・`TripPlanDetailView.opensToday`）
     var opensToday = false
+    /// 帰着済みのプランなら、旅の日の写真の見直しも開く（帰った次の日の知らせを押した・`TripReminder`）
+    var opensReview = false
     @StateObject private var model = TripPlansModel()
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var offline: OfflineTripStore
@@ -713,7 +715,8 @@ struct TripPlanOpenView: View {
     var body: some View {
         Group {
             if model.plan(planId) != nil {
-                TripPlanDetailView(planId: planId, model: model, startTab: startTab, opensToday: opensToday)
+                TripPlanDetailView(planId: planId, model: model, startTab: startTab, opensToday: opensToday,
+                                   opensReview: opensReview)
             } else if Self.showsSaved(status: model.status, offline: connectivity.isOffline, failedOnce: failedOnce),
                       let manifest = offline.manifest(planId) {
                 // 2026-12-21 判断: 圏外や弱い電波で読めなければ、端末に保存した旅を出す（「読み込めませんでした」で止めない）

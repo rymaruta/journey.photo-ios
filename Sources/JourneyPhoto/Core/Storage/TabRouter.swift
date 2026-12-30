@@ -8,6 +8,8 @@ enum HomeScreenRequest: Equatable, Sendable {
     case tripPlans
     /// 観光スポットの頁（見頃のお知らせを押した・`SeasonReminder.destination`・2026-11-15 札 #618）
     case officialSpot(slug: String)
+    /// 旅の知らせを押した（`TripReminder`・2026-12-30）。`back` は帰った次の日の知らせ（旅の日の写真の見直しまで開く）
+    case trip(planId: String, back: Bool)
     /// サイトのリンクから開いた写真・人・QR・観光スポット（`SiteLink`・札 #545 の第2段・2026-12-16）
     case siteLink(SiteLink)
 }
@@ -45,6 +47,15 @@ final class TabRouter: ObservableObject {
         switch destination {
         case .spot(let slug): openOnHome(.officialSpot(slug: slug))
         case .wishlist: openMyPage(tab: .wishlist)
+        }
+    }
+
+    /// 旅の前の晩か、帰った次の日の知らせを押した
+    func openTripReminder(_ destination: TripReminder.Destination) {
+        switch destination {
+        case .eve(let planId): openOnHome(.trip(planId: planId, back: false))
+        case .back(let planId): openOnHome(.trip(planId: planId, back: true))
+        case .list: openOnHome(.tripPlans)
         }
     }
 

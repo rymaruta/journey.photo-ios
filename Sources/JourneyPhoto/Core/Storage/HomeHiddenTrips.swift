@@ -7,7 +7,8 @@ import Foundation
 /// - **端末の中だけで覚える**（サーバーに欄を足さない＝DB の変更をしない）。旅行プランそのものは消さない
 /// - 覚えるのは**その旅の日付ごと**（プランの id・出発日・帰着日）。同じプランの日付を替えて次の旅にしたら、
 ///   また札に出る（「この旅の間だけ」）
-/// - 旅が終わったら（帰着日、無ければ出発日を過ぎたら）印は要らないので消す。増え続けない
+/// - 旅が終わって3日たったら（帰着日、無ければ出発日から）印は要らないので消す。増え続けない。すぐに消さないのは、
+///   帰った次の日の知らせ（`TripReminder`）も出さないため
 /// - 人ごとに分ける（同じ端末で人が替わったとき、前の人の印で札を下げない・`OpenedTripBooks` と同じ）
 struct HomeHiddenTrips {
 
@@ -76,11 +77,12 @@ struct HomeHiddenTrips {
         save(entries(for: userId).filter { $0.planId != planId }, for: userId)
     }
 
-    /// 終わった旅の印を消す（`today` は `YYYY-MM-DD`・端末の暦）
+    /// 終わって3日たった旅の印を消す（`today` は `YYYY-MM-DD`・端末の暦）
     func prune(today: String, for userId: String?) {
         guard let userId, !userId.isEmpty else { return }
+        let limit = TripReminder.shift(today, by: -3) ?? today
         let list = entries(for: userId)
-        let kept = list.filter { !$0.isOver(today: today) }
+        let kept = list.filter { !$0.isOver(today: limit) }
         if kept.count != list.count { save(kept, for: userId) }
     }
 

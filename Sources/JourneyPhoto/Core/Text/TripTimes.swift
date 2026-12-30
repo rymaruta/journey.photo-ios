@@ -402,6 +402,11 @@ final class TripStartStore: ObservableObject {
         return starts[TripStartKeys.key(planId: planId, ymd: ymd, day: day)] ?? TripTimes.defaultStart
     }
 
+    /// 本人が選んだ出発の時刻。選んでいなければ nil（既定の 9:00 に戻した人も同じ）
+    func chosen(planId: String, ymd: String?, day: Int) -> Int? {
+        starts[TripStartKeys.key(planId: planId, ymd: ymd, day: day)]
+    }
+
     func set(_ minutes: Int, planId: String?, ymd: String?, day: Int) {
         guard let planId, !planId.isEmpty else { return }
         let k = TripStartKeys.key(planId: planId, ymd: ymd, day: day)
@@ -448,7 +453,10 @@ final class TripStartStore: ObservableObject {
         defaults.removeObject(forKey: Self.slotsDefaultsKey)
     }
 
-    private func save() { defaults.set(starts, forKey: Self.defaultsKey) }
+    private func save() {
+        defaults.set(starts, forKey: Self.defaultsKey)
+        LocalReminderCenter.shared.refresh()
+    }
 
     private func saveSlots() {
         if slots.isEmpty { defaults.removeObject(forKey: Self.slotsDefaultsKey); return }

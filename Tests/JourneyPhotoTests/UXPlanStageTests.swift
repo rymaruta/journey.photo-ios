@@ -175,7 +175,7 @@ final class UXPlanStageTests: XCTestCase {
         XCTAssertTrue(frame.contains("WebTheme.card"), "地は札の面（真鍮は黒い地の上）")
         XCTAssertTrue(frame.contains("JPRadius.l"), "角 16")
         let open = try AppSources.code("Sources/JourneyPhoto/Features/Trips/TripShareViews.swift")
-        XCTAssertTrue(open.contains("TripPlanDetailView(planId: planId, model: model, startTab: startTab, opensToday: opensToday)"))
+        XCTAssertTrue(open.contains("TripPlanDetailView(planId: planId, model: model, startTab: startTab, opensToday: opensToday"))
         XCTAssertTrue(try AppSources.code("Sources/JourneyPhoto/Features/Messages/DMInboxView.swift").contains("TripPlanOpenView(planId: planId, startTab: .chat)"),
                       "受信箱からは今どおり会話のタブ")
     }
