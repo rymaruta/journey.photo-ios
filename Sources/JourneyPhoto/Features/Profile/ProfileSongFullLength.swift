@@ -22,8 +22,6 @@ struct ProfileSongFullLengthEditor: View {
     @State private var pasteFailed = false
     /// つまみを動かしている間の位置（離したら動画をそこへ動かす）
     @State private var scrub: Double?
-    /// プレーヤーの高さ（幅の 16:9・最低 200。測るまでは 200）
-    @State private var playerHeight: CGFloat = YouTubePlayerView.minimumSide
 
     init(song: Photo.Song, onDone: @escaping (Photo.Song) -> Void) {
         self.song = song
@@ -36,7 +34,7 @@ struct ProfileSongFullLengthEditor: View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: JPSpace.l) {
-                    songHeader
+                    FullLengthSongHeader(song: song)
                     if let videoID {
                         playerArea(videoID)
                     } else {
@@ -72,21 +70,6 @@ struct ProfileSongFullLengthEditor: View {
         }
         // 試聴が鳴っていたら止める（2つの音を重ねない）
         .onAppear { MusicPreviewPlayer.shared.stop() }
-    }
-
-    private var songHeader: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(song.title)
-                .font(JPFont.bodyEmphasis)
-                .lineLimit(2)
-            if let artist = song.artist, !artist.isEmpty {
-                Text(artist)
-                    .font(JPFont.footnote)
-                    .foregroundStyle(WebTheme.text3)
-                    .lineLimit(1)
-            }
-        }
-        .accessibilityElement(children: .combine)
     }
 
     // MARK: - リンクを付ける
@@ -151,17 +134,7 @@ struct ProfileSongFullLengthEditor: View {
 
     private func playerArea(_ id: String) -> some View {
         VStack(alignment: .leading, spacing: JPSpace.m) {
-            GeometryReader { proxy in
-                YouTubePlayerView(videoID: id, start: start, model: model) { openURL($0) }
-                    .frame(width: proxy.size.width, height: YouTubePlayerView.height(forWidth: proxy.size.width))
-                    .clipShape(RoundedRectangle(cornerRadius: JPRadius.s))
-            }
-            .frame(height: playerHeight)
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
-                let height = YouTubePlayerView.height(forWidth: width)
-                if height != playerHeight { playerHeight = height }
-            }
-            .accessibilityIdentifier("fullLength.player")
+            FullLengthPlayer(videoID: id, start: start, model: model)
 
             if case .failed(let code) = model.phase {
                 failure(code: code, id: id)
@@ -274,6 +247,49 @@ struct ProfileSongFullLengthEditor: View {
     }
 }
 
+private struct FullLengthSongHeader: View {
+    let song: Photo.Song
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(song.title)
+                .font(JPFont.bodyEmphasis)
+                .lineLimit(2)
+            if let artist = song.artist, !artist.isEmpty {
+                Text(artist)
+                    .font(JPFont.footnote)
+                    .foregroundStyle(WebTheme.text3)
+                    .lineLimit(1)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct FullLengthPlayer: View {
+    let videoID: String
+    let start: Int?
+    let model: YouTubePlayerModel
+
+    @Environment(\.openURL) private var openURL
+    /// 幅の 16:9・最低 200。測るまでは 200
+    @State private var height: CGFloat = YouTubePlayerView.minimumSide
+
+    var body: some View {
+        GeometryReader { proxy in
+            YouTubePlayerView(videoID: videoID, start: start, model: model) { openURL($0) }
+                .frame(width: proxy.size.width, height: YouTubePlayerView.height(forWidth: proxy.size.width))
+                .clipShape(RoundedRectangle(cornerRadius: JPRadius.s))
+        }
+        .frame(height: height)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+            let measured = YouTubePlayerView.height(forWidth: width)
+            if measured != height { height = measured }
+        }
+        .accessibilityIdentifier("fullLength.player")
+    }
+}
+
 /// マイページの曲の行の「フル尺」から開くプレーヤー。選んだ位置から流す
 struct ProfileSongFullLengthPlayer: View {
 
@@ -283,33 +299,11 @@ struct ProfileSongFullLengthPlayer: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @StateObject private var model = YouTubePlayerModel()
-    @State private var playerHeight: CGFloat = YouTubePlayerView.minimumSide
 
     var body: some View {
         VStack(alignment: .leading, spacing: JPSpace.m) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(song.title)
-                    .font(JPFont.bodyEmphasis)
-                    .lineLimit(2)
-                if let artist = song.artist, !artist.isEmpty {
-                    Text(artist)
-                        .font(JPFont.footnote)
-                        .foregroundStyle(WebTheme.text3)
-                        .lineLimit(1)
-                }
-            }
-            .accessibilityElement(children: .combine)
-            GeometryReader { proxy in
-                YouTubePlayerView(videoID: videoID, start: song.youtubeStart, model: model) { openURL($0) }
-                    .frame(width: proxy.size.width, height: YouTubePlayerView.height(forWidth: proxy.size.width))
-                    .clipShape(RoundedRectangle(cornerRadius: JPRadius.s))
-            }
-            .frame(height: playerHeight)
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
-                let height = YouTubePlayerView.height(forWidth: width)
-                if height != playerHeight { playerHeight = height }
-            }
-            .accessibilityIdentifier("fullLength.player")
+            FullLengthSongHeader(song: song)
+            FullLengthPlayer(videoID: videoID, start: song.youtubeStart, model: model)
             if case .failed(let code) = model.phase {
                 Text(YouTubePlayerModel.failureText(code: code))
                     .font(JPFont.footnote)

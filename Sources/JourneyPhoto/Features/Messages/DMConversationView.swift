@@ -205,24 +205,9 @@ struct DMConversationView: View {
                     .padding(.top, JPSpace.xs)
             }
             switch phase {
-            case .loading:
-                ScrollView { JPLoadingState(kind: .bubbles).padding(.horizontal, JPSpace.gutter) }
-                    .frame(maxHeight: .infinity)
-                composer.disabled(true)
-            case .failed:
-                ScrollView {
-                    // 圏外で読めなかった回は、上の圏外の帯だけ（帯を2本重ねない・つながったら読み直す・`DMOfflineStrip.showsFailure`）
-                    if DMOfflineStrip.showsFailure(offline: connectivity.isOffline) {
-                        ErrorBanner(title: L("会話を読み込めませんでした", "Couldn't load the conversation"),
-                                    message: DMText.loadFailedMessage) {
-                            Task { await load() }
-                        }
-                        .padding(.top, JPSpace.emptyTop)
-                    }
-                }
-                // 読めなかった間も入力欄を押せない形で残す（読み込み中と同じ。やり直すたびに欄が出たり消えたりしない・
-                // グループの会話と同じ）
-                .frame(maxHeight: .infinity)
+            case .loading, .failed:
+                // 欄は、読み込み中も読めなかった間も押せない形で残す（やり直すたびに出たり消えたりしない）
+                DMPendingThread(failed: phase == .failed, isOffline: connectivity.isOffline) { Task { await load() } }
                 composer.disabled(true)
             case .unavailable:
                 unavailableState
@@ -1385,19 +1370,26 @@ struct DMConversationView: View {
 
     // MARK: - 操作
 
-    private func accept() async {
+    /// 送る操作の共通の形: 二重に押させず、終わったら必ず印を下ろし、だめなら訳を出す
+    private func run(failed: String, _ work: @MainActor () async throws -> Void) async {
         guard !working else { return }
         working = true
         defer { working = false }
         actionError = nil
         do {
+            try await work()
+        } catch {
+            actionError = (error as? LocalizedError)?.errorDescription ?? failed
+        }
+    }
+
+    private func accept() async {
+        await run(failed: L("承認できませんでした", "Couldn't accept")) {
             try await environment.dm.accept(conversationId)
             store.apply { $0.accepting(conversationId) }
             meta = meta?.acceptedLocally
             // 承認したらそのまま書ける（欄を押させない）
             arriveAccepted()
-        } catch {
-            actionError = (error as? LocalizedError)?.errorDescription ?? L("承認できませんでした", "Couldn't accept")
         }
     }
 
@@ -1413,30 +1405,18 @@ struct DMConversationView: View {
     }
 
     private func declineRequest() async {
-        guard !working else { return }
-        working = true
-        defer { working = false }
-        actionError = nil
-        do {
+        await run(failed: L("削除できませんでした", "Couldn't delete")) {
             try await environment.dm.decline(conversationId)
             store.apply { $0.removing(conversationId) }
             outbox.removeAll(on: place)
             dismiss()
-        } catch {
-            actionError = (error as? LocalizedError)?.errorDescription ?? L("削除できませんでした", "Couldn't delete")
         }
     }
 
     private func removeConversation() async {
-        guard !working else { return }
-        working = true
-        defer { working = false }
-        actionError = nil
-        do {
+        await run(failed: DMText.deleteFailed) {
             try await store.remove(conversationId, service: environment.dm)
             dismiss()
-        } catch {
-            actionError = (error as? LocalizedError)?.errorDescription ?? DMText.deleteFailed
         }
     }
 

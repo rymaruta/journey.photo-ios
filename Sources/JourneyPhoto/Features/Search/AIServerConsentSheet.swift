@@ -50,7 +50,7 @@ struct AIServerConsentSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 VStack(alignment: .leading, spacing: JPSpace.m) {
-                    ForEach(copy.points, id: \.text) { point($0.symbol, $0.text) }
+                    ForEach(copy.points, id: \.text) { PrimerPoint(symbol: $0.symbol, text: $0.text) }
                 }
                 VStack(alignment: .leading, spacing: JPSpace.xxs) {
                     Text(copy.note)
@@ -99,21 +99,6 @@ struct AIServerConsentSheet: View {
         .background(WebTheme.sheet, ignoresSafeAreaEdges: .all)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("\(copy.identifier).sheet")
-    }
-
-    private func point(_ systemImage: String, _ text: String) -> some View {
-        HStack(alignment: .center, spacing: 14) {
-            Image(systemName: systemImage)
-                .font(.system(size: 18))
-                .foregroundStyle(WebTheme.foreground)
-                .frame(width: PushPrimerLayout.iconTile, height: PushPrimerLayout.iconTile)
-                .background(WebTheme.surface, in: RoundedRectangle(cornerRadius: JPRadius.field))
-                .accessibilityHidden(true)
-            Text(text)
-                .font(JPFont.body)
-                .foregroundStyle(WebTheme.text)
-                .fixedSize(horizontal: false, vertical: true)
-        }
     }
 }
 

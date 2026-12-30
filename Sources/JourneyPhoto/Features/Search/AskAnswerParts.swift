@@ -97,22 +97,13 @@ struct AskWideSpotCard: View {
                         .accessibilityIdentifier("search.ask.highlights")
                     }
                     if spot.listHasPhoto { SpotCardCreditLine(spot: spot) }
-                    HStack(alignment: .center, spacing: 8) {
-                        AskSpotTags(spot: spot)
-                        Spacer(minLength: 0)
-                        AskWishButton(spot: spot)
-                    }
-                    .padding(.top, 2)
+                    AskSpotCardFoot(spot: spot)
                 }
                 .padding(.horizontal, 12)
                 .padding(.top, 10)
                 .padding(.bottom, 12)
             }
-            .background(WebTheme.card, in: RoundedRectangle(cornerRadius: AskSpotCarousel.cardRadius))
-            .clipShape(RoundedRectangle(cornerRadius: AskSpotCarousel.cardRadius))
-            .overlay(RoundedRectangle(cornerRadius: AskSpotCarousel.cardRadius).strokeBorder(WebTheme.hairline, lineWidth: JPStroke.hairline))
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("search.ask.card")
+            .askSpotCardFace()
             if showsMap, spot.coords != nil {
                 AskPinsMap(spots: [spot], officialSpots: officialSpots, photos: photos, photosKnown: photosKnown,
                            current: spot.spotId)

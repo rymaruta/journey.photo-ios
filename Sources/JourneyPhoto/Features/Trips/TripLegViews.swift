@@ -289,21 +289,25 @@ struct TripLegSheet: View {
         }
     }
 
+    private var heading: some View {
+        VStack(alignment: .leading, spacing: JPSpace.xxs) {
+            Text("\(leg.from.number) → \(leg.to.number)")
+                .jpEyebrow()
+                .foregroundStyle(WebTheme.accent)
+            Text("\(leg.from.name) → \(leg.to.name)")
+                .font(JPFont.cardTitle)
+                .foregroundStyle(WebTheme.foreground)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+        }
+    }
+
     /// 長い移動: 所要時間は出さない（推定の数を作らない）。押せるのは「Google フライトで探す」1つ（鍵の要らない検索の URL・出発と到着の都市名・日程の日付）。
     /// Apple のマップは経路を出せないので出さない
     private var longBody: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: JPSpace.m) {
-                VStack(alignment: .leading, spacing: JPSpace.xxs) {
-                    Text(L("\(leg.from.number) → \(leg.to.number)", "\(leg.from.number) → \(leg.to.number)"))
-                        .jpEyebrow()
-                        .foregroundStyle(WebTheme.accent)
-                    Text(L("\(leg.from.name) → \(leg.to.name)", "\(leg.from.name) → \(leg.to.name)"))
-                        .font(JPFont.cardTitle)
-                        .foregroundStyle(WebTheme.foreground)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityAddTraits(.isHeader)
-                }
+                heading
                 HStack(spacing: JPSpace.xs) {
                     Image(systemName: "airplane").accessibilityHidden(true)
                     Text(TripTravel.longLine(leg)).font(JPFont.body)
@@ -337,16 +341,7 @@ struct TripLegSheet: View {
     private var regularBody: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: JPSpace.m) {
-                VStack(alignment: .leading, spacing: JPSpace.xxs) {
-                    Text(L("\(leg.from.number) → \(leg.to.number)", "\(leg.from.number) → \(leg.to.number)"))
-                        .jpEyebrow()
-                        .foregroundStyle(WebTheme.accent)
-                    Text(L("\(leg.from.name) → \(leg.to.name)", "\(leg.from.name) → \(leg.to.name)"))
-                        .font(JPFont.cardTitle)
-                        .foregroundStyle(WebTheme.foreground)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityAddTraits(.isHeader)
-                }
+                heading
 
                 if !estimates.isEmpty {
                     VStack(alignment: .leading, spacing: JPSpace.xs) {

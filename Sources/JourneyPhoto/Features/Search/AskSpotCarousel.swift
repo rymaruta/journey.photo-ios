@@ -545,22 +545,13 @@ struct AskSpotCard: View {
                 }
                 // 横に送る並びでは、写真の無い札も1行ぶん空けて、下の「行きたい」の段をそろえる
                 if spot.listHasPhoto || photoRowHeight != nil { SpotCardCreditLine(spot: spot) }
-                HStack(alignment: .center, spacing: 8) {
-                    AskSpotTags(spot: spot)
-                    Spacer(minLength: 0)
-                    AskWishButton(spot: spot)
-                }
-                .padding(.top, 2)
+                AskSpotCardFoot(spot: spot)
             }
             .padding(.horizontal, 12)
             .padding(.top, 10)
             .padding(.bottom, 12)
         }
-        .background(WebTheme.card, in: RoundedRectangle(cornerRadius: AskSpotCarousel.cardRadius))
-        .clipShape(RoundedRectangle(cornerRadius: AskSpotCarousel.cardRadius))
-        .overlay(RoundedRectangle(cornerRadius: AskSpotCarousel.cardRadius).strokeBorder(WebTheme.hairline, lineWidth: JPStroke.hairline))
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("search.ask.card")
+        .askSpotCardFace()
     }
 
     /// 札の名前（明朝 18）。行数で切らず、折り返して全部出す
@@ -621,5 +612,31 @@ struct AskWishButton: View {
 
     var body: some View {
         SpotWishButton(spot: spot, identifier: "search.ask.wish") { SmallWishFace(wanted: $0) }
+    }
+}
+
+/// 札のいちばん下の段（季節と時間帯のチップと「行きたい」）
+struct AskSpotCardFoot: View {
+    let spot: OfficialSpot
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 8) {
+            AskSpotTags(spot: spot)
+            Spacer(minLength: 0)
+            AskWishButton(spot: spot)
+        }
+        .padding(.top, 2)
+    }
+}
+
+extension View {
+    /// 答えの観光スポットの札の面（並びの札・1件の札で同じ）
+    func askSpotCardFace() -> some View {
+        let shape = RoundedRectangle(cornerRadius: AskSpotCarousel.cardRadius)
+        return background(WebTheme.card, in: shape)
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(WebTheme.hairline, lineWidth: JPStroke.hairline))
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("search.ask.card")
     }
 }

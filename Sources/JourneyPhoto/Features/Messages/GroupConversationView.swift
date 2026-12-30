@@ -249,22 +249,9 @@ struct GroupConversationView: View {
                     .padding(.top, JPSpace.xs)
             }
             switch phase {
-            case .loading:
-                ScrollView { JPLoadingState(kind: .bubbles).padding(.horizontal, JPSpace.gutter) }
-                    .frame(maxHeight: .infinity)
-                composer.disabled(true)
-            case .failed:
-                ScrollView {
-                    // 圏外で読めなかった回は、上の圏外の帯だけ（帯を2本重ねない・1対1の会話と同じ・`DMOfflineStrip.showsFailure`）
-                    if DMOfflineStrip.showsFailure(offline: connectivity.isOffline) {
-                        ErrorBanner(title: L("会話を読み込めませんでした", "Couldn't load the conversation"),
-                                    message: DMText.loadFailedMessage) {
-                            Task { await load() }
-                        }
-                        .padding(.top, JPSpace.emptyTop)
-                    }
-                }
-                .frame(maxHeight: .infinity)
+            case .loading, .failed:
+                // 欄は、読み込み中も読めなかった間も押せない形で残す（やり直すたびに出たり消えたりしない）
+                DMPendingThread(failed: phase == .failed, isOffline: connectivity.isOffline) { Task { await load() } }
                 composer.disabled(true)
             case .unavailable:
                 unavailableState.viewTypeBoundary()

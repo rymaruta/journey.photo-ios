@@ -179,15 +179,43 @@ struct DMThreadRow: View {
     var now = Date()
 
     var body: some View {
+        ThreadRowText(name: DMText.name(thread.name, deleted: thread.isDeleted), dimmed: thread.isDeleted,
+                      time: DMText.listTime(thread.t, now: now), excerpt: DMText.excerpt(thread), unread: thread.showsUnread)
+        .frame(minHeight: DMLook.rowHeight)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(DMThreadRow.spoken(thread, now: now))
+    }
+
+    /// 読み上げの文（「未読、名前、本文、12分前」）
+    nonisolated static func spoken(_ thread: DMThread, now: Date) -> String {
+        let parts = [thread.showsUnread ? L("未読", "Unread") : nil,
+                     DMText.name(thread.name, deleted: thread.isDeleted),
+                     DMText.excerpt(thread),
+                     DMText.listTime(thread.t, now: now)].compactMap { $0 }.filter { !$0.isEmpty }
+        return parts.joined(separator: "、")
+    }
+}
+
+/// 受信箱の行の字と点（1対1・グループで共通）
+struct ThreadRowText: View {
+    let name: String
+    /// 退会した・外された（名前を沈める）
+    let dimmed: Bool
+    let time: String?
+    let excerpt: String
+    let unread: Bool
+
+    var body: some View {
         HStack(spacing: JPSpace.s) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(DMText.name(thread.name, deleted: thread.isDeleted))
+                    Text(name)
                         .font(JPFont.body.weight(unread ? .bold : .medium))
-                        .foregroundStyle(thread.isDeleted ? WebTheme.text3 : WebTheme.text)
+                        .foregroundStyle(dimmed ? WebTheme.text3 : WebTheme.text)
                         .lineLimit(1)
                         .layoutPriority(1)
-                    if let time = DMText.listTime(thread.t, now: now) {
+                    if let time {
                         Text(time)
                             .font(JPFont.caption.monospacedDigit())
                             .foregroundStyle(WebTheme.text3)
@@ -195,7 +223,7 @@ struct DMThreadRow: View {
                             .fixedSize()
                     }
                 }
-                Text(DMText.excerpt(thread))
+                Text(excerpt)
                     .jpSystemFont(14, weight: unread ? .medium : .regular)
                     .foregroundStyle(unread ? WebTheme.text : WebTheme.text3)
                     .lineLimit(1)
@@ -207,21 +235,27 @@ struct DMThreadRow: View {
                 Color.clear.frame(width: DMLook.dot, height: DMLook.dot)
             }
         }
-        .frame(minHeight: DMLook.rowHeight)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(DMThreadRow.spoken(thread, now: now))
     }
+}
 
-    private var unread: Bool { thread.showsUnread }
+/// 会話の読み込み中と、読めなかったとき（1対1・グループで共通）
+struct DMPendingThread: View {
+    let failed: Bool
+    let isOffline: Bool
+    let retry: () -> Void
 
-    /// 読み上げの文（「未読、名前、本文、12分前」）
-    nonisolated static func spoken(_ thread: DMThread, now: Date) -> String {
-        let parts = [thread.showsUnread ? L("未読", "Unread") : nil,
-                     DMText.name(thread.name, deleted: thread.isDeleted),
-                     DMText.excerpt(thread),
-                     DMText.listTime(thread.t, now: now)].compactMap { $0 }.filter { !$0.isEmpty }
-        return parts.joined(separator: "、")
+    var body: some View {
+        ScrollView {
+            if !failed {
+                JPLoadingState(kind: .bubbles).padding(.horizontal, JPSpace.gutter)
+            } else if DMOfflineStrip.showsFailure(offline: isOffline) {
+                // 圏外で読めなかった回は、上の圏外の帯だけ（帯を2本重ねない・つながったら読み直す）
+                ErrorBanner(title: L("会話を読み込めませんでした", "Couldn't load the conversation"),
+                            message: DMText.loadFailedMessage, retry: retry)
+                    .padding(.top, JPSpace.emptyTop)
+            }
+        }
+        .frame(maxHeight: .infinity)
     }
 }
 

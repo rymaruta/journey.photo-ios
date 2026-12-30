@@ -71,32 +71,8 @@ struct GroupThreadRow: View {
         HStack(spacing: JPSpace.s) {
             GroupFaces(faces: thread.info.faces, size: GroupLook.rowFaces)
                 .opacity(thread.isRemoved ? 0.5 : 1)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(GroupText.title(thread.info))
-                        .font(JPFont.body.weight(unread ? .bold : .medium))
-                        .foregroundStyle(thread.isRemoved ? WebTheme.text3 : WebTheme.text)
-                        .lineLimit(1)
-                        .layoutPriority(1)
-                    if let time = DMText.listTime(thread.updatedAt, now: now) {
-                        Text(time)
-                            .font(JPFont.caption.monospacedDigit())
-                            .foregroundStyle(WebTheme.text3)
-                            .lineLimit(1)
-                            .fixedSize()
-                    }
-                }
-                Text(GroupText.excerpt(thread))
-                    .jpSystemFont(14, weight: unread ? .medium : .regular)
-                    .foregroundStyle(unread ? WebTheme.text : WebTheme.text3)
-                    .lineLimit(1)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            if unread {
-                BrassDot()
-            } else {
-                Color.clear.frame(width: DMLook.dot, height: DMLook.dot)
-            }
+            ThreadRowText(name: GroupText.title(thread.info), dimmed: thread.isRemoved,
+                          time: DMText.listTime(thread.updatedAt, now: now), excerpt: GroupText.excerpt(thread), unread: unread)
         }
         .frame(minHeight: DMLook.rowHeight)
         .contentShape(Rectangle())

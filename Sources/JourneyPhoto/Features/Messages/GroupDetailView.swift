@@ -113,7 +113,7 @@ struct GroupDetailView: View {
         .alert(removeTarget.map { L("\($0.name)さんを外しますか？", "Remove \($0.name)?") } ?? "",
                isPresented: Binding(get: { removeTarget != nil }, set: { if !$0 { removeTarget = nil } }),
                presenting: removeTarget) { target in
-            Button(L("外す", "Remove"), role: .destructive) { Task { await remove(target) } }
+            Button(L("外す", "Remove"), role: .destructive) { Task { await remove(target.id, failed: L("外せませんでした", "Couldn\'t remove")) } }
             Button(Labels.Common.cancel, role: .cancel) {}
         } message: { _ in
             Text(L("外された人は、自分では戻れません。外されるまでの会話は読めます。",
@@ -195,7 +195,7 @@ struct GroupDetailView: View {
                 .swipeActions(allowsFullSwipe: false) {
                     if current.isOwner {
                         Button(role: .destructive) {
-                            Task { await removeInvite(invitee) }
+                            Task { await remove(invitee.id, failed: L("取り消せませんでした", "Couldn\'t cancel")) }
                         } label: {
                             Label(L("招待を取り消す", "Cancel invite"), systemImage: "xmark")
                         }
@@ -434,57 +434,40 @@ struct GroupDetailView: View {
         }
     }
 
-    private func setMuted(_ muted: Bool) async {
+    /// 送る操作の共通の形: 二重に押させず、終わったら必ず印を下ろし、だめなら訳を出す
+    private func run(failed: String, _ work: @MainActor () async throws -> Void) async {
         guard !working else { return }
         working = true
         defer { working = false }
         errorMessage = nil
         do {
+            try await work()
+        } catch {
+            errorMessage = GroupText.message(for: error, fallback: failed)
+        }
+    }
+
+    private func setMuted(_ muted: Bool) async {
+        await run(failed: L("通知を変えられませんでした", "Couldn't change notifications")) {
             let detail = try await environment.groups.setMuted(groupId, muted)
             if let m = detail.membership { apply(m) }
-        } catch {
-            errorMessage = GroupText.message(for: error, fallback: L("通知を変えられませんでした", "Couldn't change notifications"))
         }
     }
 
-    private func remove(_ member: GroupMember) async {
-        guard !working else { return }
-        working = true
-        defer { working = false }
-        errorMessage = nil
-        do {
-            try await environment.groups.removeMember(groupId, userId: member.id)
+    /// メンバーを外す・招待を取り消す
+    private func remove(_ userId: String, failed: String) async {
+        await run(failed: failed) {
+            try await environment.groups.removeMember(groupId, userId: userId)
             await load()
             if let membership { onChange(membership) }
-        } catch {
-            errorMessage = GroupText.message(for: error, fallback: L("外せませんでした", "Couldn't remove"))
-        }
-    }
-
-    private func removeInvite(_ invitee: GroupInvitee) async {
-        guard !working else { return }
-        working = true
-        defer { working = false }
-        errorMessage = nil
-        do {
-            try await environment.groups.removeMember(groupId, userId: invitee.id)
-            await load()
-            if let membership { onChange(membership) }
-        } catch {
-            errorMessage = GroupText.message(for: error, fallback: L("取り消せませんでした", "Couldn't cancel"))
         }
     }
 
     private func leave() async {
-        guard let me = auth.userId, !working else { return }
-        working = true
-        defer { working = false }
-        errorMessage = nil
-        do {
+        guard let me = auth.userId else { return }
+        await run(failed: L("抜けられませんでした", "Couldn't leave")) {
             try await environment.groups.removeMember(groupId, userId: me)
             onLeft()
-        } catch {
-            errorMessage = GroupText.message(for: error, fallback: L("抜けられませんでした", "Couldn't leave"))
         }
     }
 }

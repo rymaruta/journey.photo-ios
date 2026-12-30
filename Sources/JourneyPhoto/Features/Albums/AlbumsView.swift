@@ -415,19 +415,27 @@ struct AlbumsView: View {
         // **払い切りで消さない**（既定の allowsFullSwipe は先頭の削除を確認なしで走らせる。
         // 戻す口は無い）。削除のボタンを押したときだけ消す
         .swipeActions(allowsFullSwipe: false) {
-            // **押しただけでは消さない。** 確認を出す（消すのは確認の中）
-            Button(role: .destructive) {
-                deleting = album
-            } label: {
-                Label(Labels.Common.delete, systemImage: "trash")
-            }
-            Button {
-                renameTitle = album.title
-                renamingId = album.id
-                showRename = true
-            } label: {
-                Label(L("名前を変える", "Rename"), systemImage: "pencil")
-            }
+            deleteButton(album)
+            renameButton(album)
+        }
+    }
+
+    private func renameButton(_ album: Album) -> some View {
+        Button {
+            renameTitle = album.title
+            renamingId = album.id
+            showRename = true
+        } label: {
+            Label(L("名前を変える", "Rename"), systemImage: "pencil")
+        }
+    }
+
+    /// **押しただけでは消さない。** 確認を出す（消すのは確認の中）
+    private func deleteButton(_ album: Album) -> some View {
+        Button(role: .destructive) {
+            deleting = album
+        } label: {
+            Label(Labels.Common.delete, systemImage: "trash")
         }
     }
 
@@ -453,19 +461,8 @@ struct AlbumsView: View {
     /// 行の右の「アルバムの操作」（板 v2 Albums の「…」の丸・44pt）。払いの操作と同じ2つ
     private func albumMenu(_ album: Album) -> some View {
         Menu {
-            Button {
-                renameTitle = album.title
-                renamingId = album.id
-                showRename = true
-            } label: {
-                Label(L("名前を変える", "Rename"), systemImage: "pencil")
-            }
-            // **押しただけでは消さない。** 確認を出す（消すのは確認の中）
-            Button(role: .destructive) {
-                deleting = album
-            } label: {
-                Label(Labels.Common.delete, systemImage: "trash")
-            }
+            renameButton(album)
+            deleteButton(album)
         } label: {
             Image(systemName: "ellipsis")
                 .font(.system(size: 17, weight: .regular))

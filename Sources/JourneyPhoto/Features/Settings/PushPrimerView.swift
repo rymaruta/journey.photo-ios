@@ -34,7 +34,7 @@ struct PushPrimerView: View {
                 }
                 VStack(alignment: .leading, spacing: JPSpace.m) {
                     ForEach(PushPrimerPoint.shown(isPro: isPro, moment: moment)) { item in
-                        point(item.systemImage, item.text)
+                        PrimerPoint(symbol: item.systemImage, text: item.text)
                     }
                 }
                 Text(L("あとから設定の「プッシュ通知を受け取る」でいつでも変えられます。",
@@ -82,14 +82,18 @@ struct PushPrimerView: View {
         .presentationDragIndicator(.hidden)
         .sheetSwipeGuard(.hold)
     }
+}
 
-    private func point(_ systemImage: String, _ text: String) -> some View {
+/// 許可を聞く前の説明の項目（印の箱と一文）。真鍮は眉ラベルと主ボタンだけなので、印は白
+struct PrimerPoint: View {
+    let symbol: String
+    let text: String
+
+    var body: some View {
         HStack(alignment: .center, spacing: 14) {
-            Image(systemName: systemImage)
+            Image(systemName: symbol)
                 .font(.system(size: 18))
-                // 真鍮は眉ラベルと主ボタンだけ。印は白（`LibraryTripIntroView` と同じ）
                 .foregroundStyle(WebTheme.foreground)
-                // 板 v2: 40 の角丸の箱（角 12）。シートの面の上で一段明るい白 7%
                 .frame(width: PushPrimerLayout.iconTile, height: PushPrimerLayout.iconTile)
                 .background(WebTheme.surface, in: RoundedRectangle(cornerRadius: JPRadius.field))
                 .accessibilityHidden(true)

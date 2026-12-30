@@ -98,16 +98,7 @@ struct HomeSignUpBenefitsView: View {
             .frame(maxWidth: .infinity)
             .frame(height: HomeSignUpBenefitsLayout.picture)
             .overlay {
-                if let photo {
-                    AsyncImage(url: StoreDemo.imageURL(photo.gridImageURL),
-                               transaction: Transaction(animation: .easeOut(duration: 0.2))) { phase in
-                        if case .success(let image) = phase {
-                            image.resizable()
-                                .aspectRatio(contentMode: .fill)
-                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: photo.gridAlignment)
-                        }
-                    }
-                }
+                if let photo { LoadedPhotoFill(photo: photo) }
             }
             .overlay { Color.black.opacity(HomeSignUpBenefitsLayout.pictureScrim) }
             .overlay {

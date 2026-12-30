@@ -231,29 +231,17 @@ struct VisitedMapScreen: View {
 
     // MARK: - 切り替え
 
-    /// 地図／一覧（つながったセグメント・板 Components の「表示の切替」）
+    /// 地図／一覧
     private var modePicker: some View {
         HStack(spacing: 2) {
             segment(.map, title: VisitedMapText.showMap, id: "visitedMap.mode.map")
             segment(.list, title: VisitedMapText.showList, id: "visitedMap.mode.list")
         }
-        .padding(3)
-        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: JPRadius.field))
+        .segmentFrame()
     }
 
     private func segment(_ value: Mode, title: String, id: String) -> some View {
-        Button { mode = value } label: {
-            Text(title)
-                .font(mode == value ? JPFont.bodyEmphasis : JPFont.body)
-                .foregroundStyle(mode == value ? WebTheme.foreground : WebTheme.text2)
-                .frame(maxWidth: .infinity, minHeight: WebTheme.minTapTarget)
-                .background(mode == value ? WebTheme.surface8 : Color.clear,
-                            in: RoundedRectangle(cornerRadius: JPRadius.s))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(mode == value ? [.isSelected] : [])
-        .accessibilityIdentifier(id)
+        SegmentButton(title: title, isOn: mode == value, identifier: id) { mode = value }
     }
 
     // MARK: - 地図

@@ -325,3 +325,19 @@ enum StoreDemoImages {
         return image
     }
 }
+
+/// 枠いっぱいに敷く写真。**読めたときだけ描く**（読み込み中の回転や壊れた記号を出さない飾りの写真）
+struct LoadedPhotoFill: View {
+    let photo: Photo
+
+    var body: some View {
+        AsyncImage(url: StoreDemo.imageURL(photo.gridImageURL),
+                   transaction: Transaction(animation: .easeOut(duration: 0.2))) { phase in
+            if case .success(let image) = phase {
+                image.resizable()
+                    .aspectRatio(contentMode: .fill)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: photo.gridAlignment)
+            }
+        }
+    }
+}

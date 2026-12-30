@@ -82,29 +82,17 @@ struct ProfileQRView: View {
 
     // MARK: - 切り替え
 
-    /// 見せる／読み取る（繋がったセグメント・行った県の地図の `modePicker` と同じ形）
+    /// 見せる／読み取る
     private var modePicker: some View {
         HStack(spacing: 2) {
             segment(.show, title: ProfileQRText.showTab, id: "profileQR.mode.show")
             segment(.scan, title: ProfileQRText.scanTab, id: "profileQR.mode.scan")
         }
-        .padding(3)
-        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: JPRadius.field))
+        .segmentFrame()
     }
 
     private func segment(_ value: Mode, title: String, id: String) -> some View {
-        Button { mode = value } label: {
-            Text(title)
-                .font(mode == value ? JPFont.bodyEmphasis : JPFont.body)
-                .foregroundStyle(mode == value ? WebTheme.foreground : WebTheme.text2)
-                .frame(maxWidth: .infinity, minHeight: WebTheme.minTapTarget)
-                .background(mode == value ? WebTheme.surface8 : Color.clear,
-                            in: RoundedRectangle(cornerRadius: JPRadius.s))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(mode == value ? [.isSelected] : [])
-        .accessibilityIdentifier(id)
+        SegmentButton(title: title, isOn: mode == value, identifier: id) { mode = value }
     }
 
     // MARK: - 見せる
