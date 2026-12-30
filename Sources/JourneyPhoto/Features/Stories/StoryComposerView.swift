@@ -1976,8 +1976,14 @@ struct StoryComposerView: View {
     /// **閉じる。** この段は写真がある間だけ出るので、前の ✕ と同じ確認（下書きに保存しますか）を通す。
     /// 写真を全部外すと、ここを押さなくても写真を選ぶ段へ戻る
     private var closeButton: some View {
-        GlassCornerButton(corner: .topLeading, font: .body.weight(.semibold), action: closeFromPickStage)
-            .disabled(leave == .wait)
+        GlassCornerButton(corner: .topLeading, font: .body.weight(.semibold)) {
+            switch StorySimpleRules.close(leave) {
+            case .closeClearingAutoDraft: closeWithoutChanges()
+            case .confirm: showLeaveConfirm = true
+            case .stay: break
+            }
+        }
+        .disabled(leave == .wait)
     }
 
     /// 欄を開いている間の右の「完了」（描く・投票・フィルター・ひとこと）。欄の間は投稿ボタンが隠れるので、閉じる口を見える所に出す。
@@ -1985,34 +1991,35 @@ struct StoryComposerView: View {
     @ViewBuilder
     private var topBarDone: some View {
         if drawMode {
-            doneButton { drawMode = false }
+            Button { drawMode = false } label: { doneLabel }
+                .buttonStyle(.plain)
                 .accessibilityLabel(L("描画を終える", "Finish drawing"))
                 .accessibilityIdentifier("story.draw.done")
         } else if votePanelOpen {
-            doneButton { voteSelected = false }
+            Button { voteSelected = false } label: { doneLabel }
+                .buttonStyle(.plain)
                 .accessibilityLabel(L("投票の編集を終える", "Finish editing poll"))
         } else if filterPanelOpen {
-            doneButton { filterPanelOpen = false }
+            Button { filterPanelOpen = false } label: { doneLabel }
+                .buttonStyle(.plain)
                 .accessibilityLabel(L("フィルターを終える", "Finish choosing a filter"))
                 .accessibilityIdentifier("story.filter.done")
         } else if captionFocused {
-            doneButton { captionFocused = false }
+            Button { captionFocused = false } label: { doneLabel }
+                .buttonStyle(.plain)
         }
     }
 
     /// 見た目は 36 の札、押せる所は 44
-    private func doneButton(action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(L("完了", "Done"))
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(WebTheme.accentText)
-                .padding(.horizontal, 14)
-                .frame(minHeight: 36)
-                .background(WebTheme.accentBackground, in: Capsule())
-                .frame(minHeight: WebTheme.minTapTarget)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
+    private var doneLabel: some View {
+        Text(L("完了", "Done"))
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(WebTheme.accentText)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 36)
+            .background(WebTheme.accentBackground, in: Capsule())
+            .frame(minHeight: WebTheme.minTapTarget)
+            .contentShape(Rectangle())
     }
 
     /// 上の真ん中の「フォロワーへ ⌄」。誰に見せる（シート）。**いま選んでいる相手がそのまま題になる**（載せる直前に

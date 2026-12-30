@@ -1033,7 +1033,7 @@ struct StoryViewerView: View {
                     Button {
                         Task { await openKeptPhoto(keptPhoto) }
                     } label: {
-                        photoLinkRow(symbol: "photo", text: StoryPhotoLink.madeIntoPhoto, color: .white)
+                        photoLinkRow(symbol: "photo", text: Text(StoryPhotoLink.madeIntoPhoto), color: .white)
                     }
                     .buttonStyle(.plain)
                     .disabled(isSending || photoOpening.isFinding)
@@ -1044,7 +1044,7 @@ struct StoryViewerView: View {
                     Button {
                         guideSpot = spot
                     } label: {
-                        photoLinkRow(symbol: "mappin", text: L("観光スポットを見る", "See the tourist spot"),
+                        photoLinkRow(symbol: "mappin", text: Text(L("観光スポットを見る", "See the tourist spot")),
                                      color: .white.opacity(StoryViewerMetrics.metaOpacity))
                     }
                     .buttonStyle(.plain)
@@ -1089,10 +1089,10 @@ struct StoryViewerView: View {
     }
 
     /// 写真の下の押せる行（印・字・右の矢印）。**押せる所だけ上下に広げて 44pt に**（並びは変えない）
-    private func photoLinkRow(symbol: String, text: String, color: Color) -> some View {
+    private func photoLinkRow(symbol: String, text: Text, color: Color) -> some View {
         HStack(spacing: 4) {
             Image(systemName: symbol).font(JPFont.footnote)
-            Text(text).font(JPFont.footnote)
+            text.font(JPFont.footnote)
             Image(systemName: "chevron.right").font(.caption.weight(.semibold))
         }
         .foregroundStyle(color)
@@ -1277,25 +1277,21 @@ struct StoryViewerView: View {
         .padding(.trailing, 4)
     }
 
-    /// ハイライトの表紙の丸。原寸の写真なので縮めて読む
-    private func highlightCover(_ highlight: HighlightContext, size: CGFloat) -> some View {
-        Group {
-            if let url = highlight.coverURL {
-                DownsampledRemoteImage(url: url, contentMode: .fill,
-                                       assumedRatioLimit: StoryThumbnailSize.assumedRatioLimit,
-                                       appearAnimation: .easeOut(duration: 0.15))
-            } else {
-                Circle().fill(WebTheme.surface)
-            }
-        }
-        .frame(width: size, height: size)
-        .clipShape(Circle())
-    }
-
     /// ハイライトの見出し（表紙・題・「ストーリーハイライト · 5件」。板 38）
     private func highlightLabel(_ highlight: HighlightContext, story: Story) -> some View {
         HStack(spacing: 10) {
-            highlightCover(highlight, size: 34)
+            Group {
+                if let url = highlight.coverURL {
+                    // 原寸の写真なので縮めて読む
+                    DownsampledRemoteImage(url: url, contentMode: .fill,
+                                           assumedRatioLimit: StoryThumbnailSize.assumedRatioLimit,
+                                           appearAnimation: .easeOut(duration: 0.15))
+                } else {
+                    Circle().fill(WebTheme.surface)
+                }
+            }
+            .frame(width: 34, height: 34)
+            .clipShape(Circle())
             // v2 HighlightPlayer: 表紙の丸の縁は白 50%（真っ白の輪はストーリーの輪と紛れる）
             .overlay(Circle().strokeBorder(Color.white.opacity(StoryViewerMetrics.highlightCoverRing), lineWidth: 1.5))
             VStack(alignment: .leading, spacing: 0) {
@@ -1878,7 +1874,18 @@ struct StoryViewerView: View {
     private func menuHeader(for story: Story) -> some View {
         HStack(spacing: 10) {
             if let highlight {
-                highlightCover(highlight, size: StoryViewerMetrics.menuAvatar)
+                Group {
+                    if let url = highlight.coverURL {
+                        // 原寸の写真なので縮めて読む
+                        DownsampledRemoteImage(url: url, contentMode: .fill,
+                                               assumedRatioLimit: StoryThumbnailSize.assumedRatioLimit,
+                                               appearAnimation: .easeOut(duration: 0.15))
+                    } else {
+                        Circle().fill(WebTheme.surface)
+                    }
+                }
+                .frame(width: StoryViewerMetrics.menuAvatar, height: StoryViewerMetrics.menuAvatar)
+                .clipShape(Circle())
             } else if let userId = story.userId {
                 FaceImage(url: UserProfile.profileAssetURL(userId: userId, suffix: nil, cacheBust: nil), name: story.displayName)
                     .frame(width: StoryViewerMetrics.menuAvatar, height: StoryViewerMetrics.menuAvatar)
