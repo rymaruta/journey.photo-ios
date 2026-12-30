@@ -118,7 +118,8 @@ final class ScreenWiringTests: XCTestCase {
             "Features/Spots/SpotDetailView.swift",
             "Features/Spots/OfficialSpotView.swift",
             "Features/Gallery/HomeTopCardView.swift",
-            "Features/Albums/AlbumPhotosContent.swift",
+            "Features/Albums/InviteView.swift",
+            "Features/Albums/OwnAlbumView.swift",
             "Features/Stories/StoryInsightsView.swift",
             "Features/Profile/MyPhotosMap.swift",
         ]
