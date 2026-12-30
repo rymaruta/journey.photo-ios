@@ -336,9 +336,7 @@ enum TravelStory {
 
     /// 住所の欠片（`LocationMatch.shareCardPlace` と同じ区切り・郵便番号だけの欠片は落とす）
     private static func pieces(_ location: String?) -> [String] {
-        (location ?? "").components(separatedBy: CharacterSet(charactersIn: ",，、"))
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty && !LocationMatch.isPostalOrNumber($0) }
+        LocationMatch.pieces(location).filter { !LocationMatch.isPostalOrNumber($0) }
     }
 
     /// 1行目が県・国か（確かめ役の実測・2026-11-12 で直した）。

@@ -412,18 +412,17 @@ final class PhotoTripTests: XCTestCase {
 
     func testUploadPlaceFieldWiresThePickedSpot() throws {
         let field = try AppSources.text("Sources/JourneyPhoto/Features/Upload/PlaceSearchField.swift")
-        let pick = try XCTUnwrap(field.range(of: "pickedSpot?.wrappedValue = UploadSpotTarget(spot)"))
-        let set = try XCTUnwrap(field.range(of: "location = spot.name"))
+        let pick = try XCTUnwrap(field.range(of: "pickedSpot?.wrappedValue = spot"))
+        let set = try XCTUnwrap(field.range(of: "location = name"))
         XCTAssertLessThan(pick.lowerBound, set.lowerBound, "紐付けを location より後に入れると、書き換えと読まれて外れる")
         XCTAssertTrue(field.contains("!UploadSpotTarget.keepsPicked(pickedSpot.wrappedValue, typed: value)"))
         let upload = try AppSources.text("Sources/JourneyPhoto/Features/Upload/UploadView.swift")
         XCTAssertTrue(upload.contains("pickedSpot: photo.pickedSpot, pickedNearby: photo.pickedNearby, boxed: true,"))
         let model = try AppSources.text("Sources/JourneyPhoto/Features/Upload/UploadViewModel.swift")
         XCTAssertTrue(model.contains("draft.spotId = UploadSpotTarget.spotIdToSend(screen: spot, for: item)"))
-        // 写真の編集は撮影スポットの候補を出さない（座標の食い違い・`PlaceSearchField.offersSpots` の注記）
+        // 写真の編集は、開いた写真の座標を撮った位置と扱わない（`PlaceSearchField.nearIsTaken` の注記）
         let edit = try AppSources.text("Sources/JourneyPhoto/Features/Profile/EditPhotoView.swift")
-        XCTAssertTrue(edit.contains("PlaceSearchField(location: $location, coords: $pickedCoords, boxed: true)"))
-        XCTAssertFalse(edit.contains("offersSpots: true"))
+        XCTAssertTrue(edit.contains("nearIsTaken: false, boxed: true)"))
     }
 
     func testComposeGuideFromASpotCanPost() throws {

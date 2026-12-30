@@ -338,8 +338,14 @@ struct EditPhotoView: View {
                 .foregroundStyle(WebTheme.text2)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("editPhoto.placeLabel")
-            PlaceSearchField(location: $location, coords: $pickedCoords, boxed: true)
+            PlaceSearchField(location: shownLocation, coords: $pickedCoords, near: photo.coords, nearIsTaken: false, boxed: true)
         }
+    }
+
+    /// 保存ずみの長い住所（「富士吉田市, 山梨県, 403-8601, 日本」）は、欄では短く見せる。直さなければ、保存した字のまま
+    private var shownLocation: Binding<String> {
+        let saved = photo.location ?? "", short = LocationMatch.display(saved)
+        return Binding(get: { location == saved ? short : location }, set: { location = $0 == short ? saved : $0 })
     }
 
     /// 題と説明（欄の上に 12pt の名前・`JPField`）。見本の字も投稿の画面と同じ

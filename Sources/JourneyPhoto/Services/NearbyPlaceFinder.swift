@@ -49,6 +49,34 @@ enum NearbyPlaceFinder {
         }
     }
 
+    /// 名前で探す（撮影地の欄・2026-12-30）。**渡すのは打った字と、約1kmに丸めた写真の位置だけ。**
+    /// 店や施設も町も出す。番地は出さない。引けなかった回は nil、何も無い回は空
+    static func search(_ query: String, near: Photo.Coords?) async -> [PlaceChoice]? {
+        let request = MKLocalSearch.Request()
+        request.naturalLanguageQuery = query
+        request.resultTypes = [.pointOfInterest, .address]
+        if let near {
+            let center = PhotoPlaceHints.requestCenter(near)
+            request.region = MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: center.lat, longitude: center.lng),
+                                                span: MKCoordinateSpan(latitudeDelta: 0.5, longitudeDelta: 0.5))
+        }
+        do {
+            return try await MKLocalSearch(request: request).start().mapItems.compactMap(choice)
+        } catch {
+            return (error as? MKError)?.code == .placemarkNotFound ? [] : nil
+        }
+    }
+
+    private static func choice(_ item: MKMapItem) -> PlaceChoice? {
+        let mark = item.placemark
+        guard let name = item.name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty, !name.contains("〒") else { return nil }
+        // 種類が無く、名前が通りや番地そのものの答えは住所
+        if item.pointOfInterestCategory == nil, let street = mark.thoroughfare, name.contains(street) || street.contains(name) { return nil }
+        let wide = mark.isoCountryCode == "JP" ? mark.administrativeArea : mark.country
+        return PlaceChoice(apple: name, area: [mark.locality, wide],
+                           coords: Photo.Coords(lat: mark.coordinate.latitude, lng: mark.coordinate.longitude))
+    }
+
     /// 種類。**種類の無い地点は名所に数える**（寺や神社は種類が付かないことがある）
     static func kind(of category: MKPointOfInterestCategory?) -> NearbyPlace.Kind {
         guard let category else { return .sight }

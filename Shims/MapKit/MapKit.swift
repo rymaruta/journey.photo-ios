@@ -249,6 +249,8 @@ public struct MapSelection<Value: Hashable>: Hashable {
 open class MKPlacemark: NSObject {
     // 本物は `CLPlacemark` から受け継ぐ
     public var administrativeArea: String?
+    public var locality: String?
+    public var thoroughfare: String?
     public var country: String?
     public var isoCountryCode: String?
     public let coordinate: CLLocationCoordinate2D

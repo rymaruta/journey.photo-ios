@@ -15,12 +15,15 @@ struct DiscoveryService {
     // MARK: - 撮影地
 
     /// 地名の候補。**座標は約1kmに丸めて返る**（サーバー側で丸め済み）。
-    struct Place: Decodable, Identifiable, Equatable {
+    struct Place: Decodable, Equatable {
+        /// 欄に入れる字。前のサーバーは長い住所（「富士吉田市, 山梨県, 403-8601, 日本」）を返す
         let label: String
+        /// 候補の1行目と2行目。前のサーバーは返さない
+        var name: String?
+        var region: String?
         let lat: Double
         let lng: Double
 
-        var id: String { "\(label)|\(lat)|\(lng)" }
         var coords: Photo.Coords { Photo.Coords(lat: lat, lng: lng) }
     }
 
@@ -30,7 +33,7 @@ struct DiscoveryService {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return [] }
         return try await api.authorized(
-            .get, "/geocode/search", query: ["q": trimmed], as: PlaceList.self
+            .get, "/geocode/search", query: ["q": trimmed, "locale": Locale.preferredAppLanguage], as: PlaceList.self
         ).results
     }
 
@@ -38,11 +41,12 @@ struct DiscoveryService {
 
     /// 座標から地名を引く。写真に座標だけあって地名が無いときに使う。
     func placeName(lat: Double, lng: Double) async throws -> String? {
-        try await api.authorized(
+        let place = try await api.authorized(
             .get, "/geocode/reverse",
             query: ["lat": String(lat), "lng": String(lng), "locale": Locale.preferredAppLanguage],
             as: ReverseResult.self
         ).place
+        return place.map(LocationMatch.fieldText(answer:))
     }
 
     // MARK: - 曲
