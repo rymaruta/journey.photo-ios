@@ -142,9 +142,9 @@ struct PassSpinCard: View {
                             let turning = spin.axis == .horizontal && !reduceMotion
                             _ = spin.end()
                             guard turning else { return }
-                            let dx = Double(value.translation.width)
                             let velocity = SpinMotion.releaseVelocity(
-                                vx: (Double(value.predictedEndTranslation.width) - dx) / 0.25,
+                                vx: SpinMotion.fingerSpeed(translation: Double(value.translation.width),
+                                                           predicted: Double(value.predictedEndTranslation.width)),
                                 width: Double(PassCardStyle.deckSize.width), reduceMotion: reduceMotion)
                             withAnimation(.spring(response: 0.4, dampingFraction: 0.82)) {
                                 yaw = SpinMotion.snapTarget(yaw: yaw, velocity: velocity)

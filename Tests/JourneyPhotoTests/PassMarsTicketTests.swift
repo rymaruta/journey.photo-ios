@@ -46,6 +46,12 @@ final class PassMarsTicketTests: XCTestCase {
         // 持ち主が分からない → 数えない（「—」）・種類はふつう＝「乗車券」
         let unknown = try content(placeName: "京都市", ownerId: nil).face(calendar: calendar)
         XCTAssertEqual(unknown.fields[2].value, PassTicket.blank)
+        // 番号で引く欄（特別な券面）: 値と読み上げ。無い番号は空の印で、落ちない
+        XCTAssertEqual((0...2).map(face.fieldValue), face.fields.map(\.value))
+        XCTAssertEqual(face.spokenField(0), PassTicket.spokenField(face.fields[0]))
+        XCTAssertEqual(unknown.spokenField(2), "回数 なし")
+        XCTAssertEqual(face.fieldValue(3), PassTicket.blank)
+        XCTAssertEqual(face.spokenField(3), "")
         XCTAssertEqual(unknown.headline, "乗車券")
     }
 

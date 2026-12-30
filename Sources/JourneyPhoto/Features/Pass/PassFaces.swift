@@ -247,6 +247,45 @@ struct PassFaceBody: View {
 struct PassFaceTextShadow {
     let color: Color
     let y: Double
+
+    /// 01 の真鍮の板の彫り込み（表と裏）: 下に明るい縁、上に少し暗い縁
+    @MainActor static var engraved: [PassFaceTextShadow] {
+        [PassFaceTextShadow(color: PassFaceColor.of(0xFFF4D6, 0.55), y: 1),
+         PassFaceTextShadow(color: Color.black.opacity(0.25), y: -1)]
+    }
+}
+
+/// 10 の空押しの番号（色なしの型押し・表と裏）: 右下に明るい縁、左上に暗い縁だけ。置き場は使う側が決める
+struct PassEmbossedNumber: View {
+    let text: String
+    let size: CGFloat
+
+    var body: some View {
+        ZStack {
+            Text(text).foregroundStyle(Color.black.opacity(0.9)).offset(x: -1, y: -1)
+            Text(text).foregroundStyle(Color.white.opacity(0.06)).offset(x: 1, y: 1)
+        }
+        .font(.custom(JPFont.displayName, fixedSize: size))
+        .lineLimit(1)
+        .fixedSize()
+    }
+}
+
+/// 21 の金の覆輪（太さ 3・表は写真の窓の外、裏は札の縁）。傾けると光る所が動く
+struct PassGoldRim: View {
+    let light: PassFaceLight.Point
+    let size: CGSize
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 9)
+            .strokeBorder(LinearGradient(stops: [
+                Gradient.Stop(color: PassFaceColor.of(PassFacePalette.rimDark), location: 0),
+                Gradient.Stop(color: PassFaceColor.of(PassFacePalette.rimLight), location: PassFaceLight.rimStop(light)),
+                Gradient.Stop(color: PassFaceColor.of(PassFacePalette.rimDark), location: 1),
+            ], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 3)
+            .frame(width: size.width, height: size.height)
+            .accessibilityHidden(true)
+    }
 }
 
 /// 区間（「東京発 → フランス着」）。並べ方はマルス券と同じ `PassCardStyle.routeLayout`（矢印はいつも中央・
@@ -708,13 +747,9 @@ struct PassBrassPlateFace: View {
 
     private var ink: Color { PassFaceColor.of(PassFacePalette.brassInk) }
     private var smallInk: Color { PassFaceColor.of(PassFacePalette.brassInk, PassFacePalette.brassSmallInkOpacity) }
-    /// 彫り込み: 下に明るい縁・上に少し暗い縁
-    private var engraved: [PassFaceTextShadow] {
-        [PassFaceTextShadow(color: PassFaceColor.of(0xFFF4D6, 0.55), y: 1),
-         PassFaceTextShadow(color: Color.black.opacity(0.25), y: -1)]
-    }
 
     var body: some View {
+        let engraved = PassFaceTextShadow.engraved
         ZStack(alignment: .topLeading) {
             PassBrassMaterial(light: light)
             // 窓の縁（窓の外に 1px ずつ: 上は暗く・下は明るく。写真には重ねない）
@@ -835,11 +870,11 @@ struct PassGreatCircleFace: View {
         VStack(alignment: .leading, spacing: 6) {
             route
             HStack(alignment: .firstTextBaseline) {
-                Text("\(fieldValue(0))\u{2002}\(fieldValue(2))")
+                Text("\(face.fieldValue(0))\u{2002}\(face.fieldValue(2))")
                     .font(.system(size: PassCardStyle.metaSize).monospacedDigit())
                     .foregroundStyle(text2)
                     .lineLimit(1)
-                    .accessibilityLabel("\(spokenField(0))、\(spokenField(2))")
+                    .accessibilityLabel("\(face.spokenField(0))、\(face.spokenField(2))")
                 Spacer(minLength: JPSpace.xs)
                 Text(PassTicket.shortValidity)
                     .font(.system(size: PassCardStyle.validitySize))
@@ -854,24 +889,13 @@ struct PassGreatCircleFace: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                 Spacer(minLength: JPSpace.xs)
-                Text(L("大圏 \(fieldValue(1))", "Great circle \(fieldValue(1))"))
+                Text(L("大圏 \(face.fieldValue(1))", "Great circle \(face.fieldValue(1))"))
                     .font(.system(size: PassCardStyle.metaSize).monospacedDigit())
                     .foregroundStyle(text2)
                     .fixedSize()
-                    .accessibilityLabel(spokenField(1))
+                    .accessibilityLabel(face.spokenField(1))
             }
         }
-    }
-
-    private func fieldValue(_ index: Int) -> String {
-        let fields = face.fields
-        return fields.indices.contains(index) ? fields[index].value : PassTicket.blank
-    }
-
-    /// 欄の読み上げ（空は「なし」）
-    private func spokenField(_ index: Int) -> String {
-        let fields = face.fields
-        return fields.indices.contains(index) ? PassTicket.spokenField(fields[index]) : ""
     }
 
     /// 「東京 発 — フランス 着」（明朝 20・発と着は 12 の text-2）。長い地名は 13 まで縮める
@@ -971,18 +995,11 @@ struct PassFoilHardFace: View {
                 .offset(y: 200)
                 .accessibilityHidden(true)
             if let embossed = PassTicket.embossedNumber(face.number) {
-                // 空押し（色なしの型押し）: 右下に明るい縁・左上に暗い縁だけ
-                ZStack {
-                    Text(embossed).foregroundStyle(Color.black.opacity(0.9)).offset(x: -1, y: -1)
-                    Text(embossed).foregroundStyle(Color.white.opacity(0.06)).offset(x: 1, y: 1)
-                }
-                .font(.custom(JPFont.displayName, fixedSize: 76))
-                .lineLimit(1)
-                .fixedSize()
-                .frame(width: 286, alignment: .trailing)
-                .offset(y: 210)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(face.number ?? embossed)
+                PassEmbossedNumber(text: embossed, size: 76)
+                    .frame(width: 286, alignment: .trailing)
+                    .offset(y: 210)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(face.number ?? embossed)
             }
             // 写真は線と空押しより上・字より下（写真より上の層は字だけ）
             PassFacePhoto(photo: face.photo, width: 300, height: 200, gone: face.photoGone, onTap: onPhotoTap)
@@ -1001,11 +1018,11 @@ struct PassFoilHardFace: View {
                 .accessibilityLabel(PassTicket.spokenRoute(origin: face.origin, destination: face.destination))
                 Spacer(minLength: 0)
                 HStack(alignment: .firstTextBaseline) {
-                    Text("\(PassTicket.countTitle) \(fieldValue(2))")
+                    Text("\(PassTicket.countTitle) \(face.fieldValue(2))")
                         .font(.system(size: PassCardStyle.metaSize))
                         .foregroundStyle(text2)
                         .lineLimit(1)
-                        .accessibilityLabel(spokenField(2))
+                        .accessibilityLabel(face.spokenField(2))
                     Spacer(minLength: JPSpace.xs)
                     Text(PassTicket.shortValidity)
                         .font(.system(size: PassCardStyle.validitySize))
@@ -1020,12 +1037,12 @@ struct PassFoilHardFace: View {
                         .lineLimit(1)
                         .truncationMode(.tail)
                     Spacer(minLength: JPSpace.xs)
-                    Text("\(fieldValue(0))\u{2002}\(fieldValue(1))")
+                    Text("\(face.fieldValue(0))\u{2002}\(face.fieldValue(1))")
                         .font(.system(size: PassCardStyle.metaSize).monospacedDigit())
                         .foregroundStyle(text2)
                         .lineLimit(1)
                         .fixedSize()
-                        .accessibilityLabel("\(spokenField(0))、\(spokenField(1))")
+                        .accessibilityLabel("\(face.spokenField(0))、\(face.spokenField(1))")
                 }
             }
             .padding(.horizontal, 20)
@@ -1044,16 +1061,6 @@ struct PassFoilHardFace: View {
             .lineLimit(1)
             .minimumScaleFactor(PassCardStyle.routeMinSize / 26)
     }
-
-    private func fieldValue(_ index: Int) -> String {
-        let fields = face.fields
-        return fields.indices.contains(index) ? fields[index].value : PassTicket.blank
-    }
-
-    private func spokenField(_ index: Int) -> String {
-        let fields = face.fields
-        return fields.indices.contains(index) ? PassTicket.spokenField(fields[index]) : ""
-    }
 }
 
 // MARK: - 21 漆と蒔絵
@@ -1066,19 +1073,11 @@ struct PassUrushiFace: View {
 
     var body: some View {
         let foil = PassFaceColor.foil(light)
-        let stop = PassFaceLight.rimStop(light)
         ZStack(alignment: .topLeading) {
             PassLacquerMaterial(light: light)
             // 金の覆輪（写真の窓の外の縁 16〜19・写真には重ねない）
-            RoundedRectangle(cornerRadius: 9)
-                .strokeBorder(LinearGradient(stops: [
-                    Gradient.Stop(color: PassFaceColor.of(PassFacePalette.rimDark), location: 0),
-                    Gradient.Stop(color: PassFaceColor.of(PassFacePalette.rimLight), location: stop),
-                    Gradient.Stop(color: PassFaceColor.of(PassFacePalette.rimDark), location: 1),
-                ], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 3)
-                .frame(width: 268, height: 184)
+            PassGoldRim(light: light, size: CGSize(width: 268, height: 184))
                 .offset(x: 16, y: 16)
-                .accessibilityHidden(true)
             PassFacePhoto(photo: face.photo, width: 262, height: 178, corner: 6, gone: face.photoGone, onTap: onPhotoTap)
                 .offset(x: 19, y: 19)
             VStack(alignment: .leading, spacing: 9) {

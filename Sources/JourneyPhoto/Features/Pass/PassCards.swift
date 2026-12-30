@@ -114,6 +114,18 @@ struct PassTicketFace {
     var headline: String { PassTicket.headline(kind) }
     /// 日付・区間・回数の3つの欄（`PassTicket.frontFields`）
     var fields: [PassTicket.Field] { PassTicket.frontFields(date: date, distance: distance, count: count) }
+
+    /// 欄の値（0 日付・1 区間・2 回数）。無い欄は空の印
+    func fieldValue(_ index: Int) -> String {
+        let fields = fields
+        return fields.indices.contains(index) ? fields[index].value : PassTicket.blank
+    }
+
+    /// 欄の読み上げ（値が空なら「なし」）
+    func spokenField(_ index: Int) -> String {
+        let fields = fields
+        return fields.indices.contains(index) ? PassTicket.spokenField(fields[index]) : ""
+    }
 }
 
 /// きっぷの裏に描くもの（届いたカードは `PassCardContent.backFace()`・自分のカードの見本は `preview`）。

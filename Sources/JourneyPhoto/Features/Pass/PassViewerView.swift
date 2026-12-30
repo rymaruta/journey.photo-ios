@@ -355,8 +355,7 @@ struct PassViewerView: View {
             dragProbe.ended(translation: translation, predicted: predicted, duration: duration, onCard: onCard,
                             outcome: outcome)
         }
-        // 指の速さのおよそ（勢いの見込みは、離してから約 0.25 秒ぶん）
-        let velocity = SpinMotion.releaseVelocity(vx: (rawPredicted - rawTranslation) / 0.25,
+        let velocity = SpinMotion.releaseVelocity(vx: SpinMotion.fingerSpeed(translation: rawTranslation, predicted: rawPredicted),
                                                   width: Double(PassCardStyle.deckSize.width), reduceMotion: reduceMotion)
         // 払いと決まったら、回りを見せずに（動かさずに）指を置いた時の面へ戻してから次へ替える
         if outcome == .next || outcome == .previous, let base { yaw = SpinMotion.nearestFace(base) }
