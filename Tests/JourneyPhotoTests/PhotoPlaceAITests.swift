@@ -193,7 +193,7 @@ final class PhotoPlaceAITests: XCTestCase {
         let all = [PhotoPlaceConsentText.link, PhotoPlaceConsentText.title, PhotoPlaceConsentText.lead, PhotoPlaceConsentText.automatic,
                    PhotoPlaceConsentText.notSent, PhotoPlaceConsentText.suggests, PhotoPlaceConsentText.note, PhotoPlaceConsentText.agree,
                    PhotoPlaceConsentText.cancel, PhotoPlaceConsentText.settingTitle, PhotoPlaceConsentText.settingDetail,
-                   PlaceCandidateText.found(query: "", byAI: true), PlaceCandidateText.found(query: "", fromDraft: true, byAI: true)]
+                   PlaceCandidateText.found(query: "", from: .ai), PlaceCandidateText.found(query: "", fromDraft: true, from: .ai)]
         for line in all {
             for word in ["AWS", "Amazon", "Bedrock", "Nova", "Claude", "モデル", "・", "·"] {
                 XCTAssertFalse(line.localizedCaseInsensitiveContains(word), line)
@@ -202,7 +202,7 @@ final class PhotoPlaceAITests: XCTestCase {
         XCTAssertTrue(PhotoPlaceConsentText.lead.contains("サーバーに送り、委託先の AI"))
         XCTAssertTrue(PhotoPlaceConsentText.automatic.contains("選んだ写真も下書きの写真も、聞かずに自動で送ります"))
         XCTAssertEqual(PhotoPlaceConsentText.sheet.points.map(\.text).first, PhotoPlaceConsentText.automatic)
-        XCTAssertTrue(PlaceCandidateText.found(query: "", byAI: true).hasPrefix("もしかして"))
+        XCTAssertTrue(PlaceCandidateText.found(query: "", from: .ai).hasPrefix("もしかして"))
     }
 
     // MARK: - 2. 1枚1回、上限、失敗

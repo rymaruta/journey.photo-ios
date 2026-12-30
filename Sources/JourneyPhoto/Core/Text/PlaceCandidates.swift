@@ -2,7 +2,7 @@ import Foundation
 
 /// 位置情報の無い写真の、撮影地の候補1つ（2026-12-26・owner「たまにどこで撮ったかわからなくなる」）。
 struct PlaceCandidate: Identifiable, Equatable, Sendable {
-    /// 何から見つけたか。並びの順（確かな方が先）
+    /// 何から見つけたか。番号は下書きの控えに残るので変えない（`DraftPlaceStore.Place.source`）
     enum Source: Int, Sendable {
         /// 写真に写った字（看板など）
         case text
@@ -10,6 +10,18 @@ struct PlaceCandidate: Identifiable, Equatable, Sendable {
         case sameTime
         /// AI に写真を見せた答え（`PhotoPlaceAI`）
         case ai
+        /// その日に居た、ほかの所（`PhotoPlaceHints.dayPlaces`）。**見つかったとは数えない**（`PlaceCandidates.isUnanswered`）
+        case sameDay
+
+        /// 並びの順（確かな方が先）
+        var order: Int {
+            switch self {
+            case .text: return 0
+            case .sameTime: return 1
+            case .sameDay: return 2
+            case .ai: return 3
+            }
+        }
     }
 
     /// 実在する場所だけ（観光スポットの索引か、Apple の地図の地点）。字だけの候補は作れない
@@ -20,6 +32,10 @@ struct PlaceCandidate: Identifiable, Equatable, Sendable {
 
     var place: Place
     let source: Source
+    /// 札の絵にする、そこで撮った本人の写真（写真ライブラリの印。その日の所だけ）
+    var photoId: String?
+    /// 一緒に選んだ写真の位置だけから見つけたか
+    var isTogether = false
 
     var id: String {
         switch place {
@@ -83,28 +99,58 @@ enum PlaceCandidates {
         return found
     }
 
-    /// 確かな方（字 → 同じ頃の写真 → AI）が先。同じ名前は1つ
+    /// 確かな方（字 → 同じ頃の写真 → その日の写真 → AI）が先。同じ名前は1つ
     static func merged(_ a: [PlaceCandidate], _ b: [PlaceCandidate]) -> [PlaceCandidate] {
         let all = (a + b).enumerated()
-            .sorted { ($0.element.source.rawValue, $0.offset) < ($1.element.source.rawValue, $1.offset) }
+            .sorted { ($0.element.source.order, $0.offset) < ($1.element.source.order, $1.offset) }
         var names = Set<String>()
         return Array(all.map(\.element).filter { names.insert(MapSearch.fold($0.name)).inserted }.prefix(limit))
     }
 
     /// 同じ頃に撮った写真の位置（`center`）の近くの場所。並びは今までのチップと同じ（`UploadPlaceStatus.chips`）
-    static func sameTime(center: Photo.Coords, nearSpots: [OfficialSpot], nearby: [NearbyPlace]) -> [PlaceCandidate] {
+    static func sameTime(center: Photo.Coords, nearSpots: [OfficialSpot], nearby: [NearbyPlace],
+                         isTogether: Bool = false) -> [PlaceCandidate] {
         let close = nearSpots.first?.coords.map {
             TravelDistance.kilometers(from: center, to: $0) <= UploadPlaceStatus.closeSpotKm
         } ?? false
         let chips = UploadPlaceStatus.chips(nearSpots: nearSpots, nearby: nearby, recent: [], closeSpot: close, limit: limit)
         return chips.compactMap { chip in
             switch chip {
-            case .spot(let spot): return PlaceCandidate(place: .spot(spot), source: .sameTime)
-            case .nearby(let place): return PlaceCandidate(place: .nearby(place), source: .sameTime)
+            case .spot(let spot): return PlaceCandidate(place: .spot(spot), source: .sameTime, isTogether: isTogether)
+            case .nearby(let place): return PlaceCandidate(place: .nearby(place), source: .sameTime, isTogether: isTogether)
             case .recent: return nil
             }
         }
     }
+
+    /// その日に居た所の候補。**1か所に1つ**。すぐ近くの観光スポット（`spot`）、無ければ Apple の地図のいちばん近い地点。名前が無ければ出さない
+    static func sameDay(_ day: PhotoPlaceHints.DayPlace, spot: OfficialSpot?, nearby: [NearbyPlace]) -> PlaceCandidate? {
+        let place = spot.map(PlaceCandidate.Place.spot)
+            ?? PhotoPlaceHints.rank(nearby, from: day.coords, exact: day.exact, limit: 1).first.map(PlaceCandidate.Place.nearby)
+        return place.map { PlaceCandidate(place: $0, source: .sameDay, photoId: day.photoId, isTogether: day.isTogether) }
+    }
+
+    /// その日の所が並ぶとき、同じ頃の写真の近くの所はここまで（時計のずれた写真で、違う所ばかりが前に並ばないように）
+    static let sameTimeLimit = 2
+
+    /// その日の所を足す。ほかの所が無ければ、今の並びのまま
+    static func adding(day: [PlaceCandidate], to found: [PlaceCandidate]) -> [PlaceCandidate] {
+        let names = Set(found.map { MapSearch.fold($0.name) })
+        guard day.contains(where: { !names.contains(MapSearch.fold($0.name)) }) else { return found }
+        let cut = Set(found.filter { $0.source == .sameTime }.dropFirst(sameTimeLimit).map(\.id))
+        return merged(found.filter { !cut.contains($0.id) }, day)
+    }
+
+    /// もう出ている札（`shown`）の後ろに、新しく見つけた分を足す。**出ている札は動かさない**（押そうとした札が入れ替わらない）
+    static func adding(_ found: [PlaceCandidate], after shown: [PlaceCandidate]) -> [PlaceCandidate] {
+        func same(_ a: PlaceCandidate, _ b: PlaceCandidate) -> Bool { MapSearch.fold(a.name) == MapSearch.fold(b.name) }
+        // その日の所と思っていた札が、字や同じ頃の写真でも見つかったら、その場で確かな方に替える
+        let kept = shown.map { old in old.source == .sameDay ? found.first { same($0, old) && $0.source != .sameDay } ?? old : old }
+        return Array((kept + found.filter { new in !kept.contains { same($0, new) } }).prefix(limit))
+    }
+
+    /// まだ答えが無いか（1つも無い、または、その日の所しか無い）。AI に見せてよいか、許可が広がったら探し直すかは、これで決める
+    static func isUnanswered(_ found: [PlaceCandidate]) -> Bool { found.allSatisfy { $0.source == .sameDay } }
 
     /// 写真の字から。**観光スポットの名前に確かに当たったものだけ**（人の名前、表札、店の名前は、名前の表に無いので出ない）。
     /// - 「角島大橋 5km」のような、よそを指す道しるべの行は読まない
@@ -213,8 +259,11 @@ enum PlaceCandidates {
         /// 探したときに読めた写真の広さ（`LibraryAccess.breadth`）
         var libraryBreadth = 0
 
-        /// 端末の中では最後まで調べて、1つも無かった（AI に見せてよい）
-        var isEmptyHanded: Bool { isComplete && found.isEmpty }
+        /// その日の所の名前を、時間の中で全部は引けなかった。ほかは調べ終えているので `isComplete` は変えない
+        var missedDay = false
+
+        /// 端末の中では最後まで調べて、答えが無かった（AI に見せてよい）
+        var isEmptyHanded: Bool { isComplete && PlaceCandidates.isUnanswered(found) }
     }
 
     /// AI に見せた結果
@@ -277,19 +326,45 @@ enum PlaceCandidates {
 /// 候補の画面の言葉
 enum PlaceCandidateText {
     static var searching: String { L("写真から撮影地を探しています", "Looking for the place in your photo") }
-    /// - Parameter byAI: AI が推した候補。当たりは半分に届かないので、言い切らない
-    static func found(query: String, fromDraft: Bool = false, byAI: Bool = false) -> String {
-        if byAI, query.isEmpty {
+
+    /// 札が何から見つかったか（一言の言い方）
+    enum Origin: Equatable {
+        /// 写真の字、または、いくつかの手がかり
+        case photo
+        /// iPhone の写真の位置だけ
+        case library
+        /// 一緒に選んだ写真の位置だけ
+        case together
+        /// AI が推した候補だけ。当たりは半分に届かないので、言い切らない
+        case ai
+
+        init(_ candidates: [PlaceCandidate]) {
+            func all(_ matches: (PlaceCandidate) -> Bool) -> Bool { !candidates.isEmpty && candidates.allSatisfy(matches) }
+            if all({ $0.source == .ai }) { self = .ai } else if all(\.isTogether) { self = .together
+            } else if all({ $0.source == .sameTime || $0.source == .sameDay }) { self = .library } else { self = .photo }
+        }
+    }
+
+    static func found(query: String, fromDraft: Bool = false, from origin: Origin = .photo) -> String {
+        guard query.isEmpty else { return L("「\(query)」に合う候補です", "Matches for \u{201C}\(query)\u{201D}") }
+        if origin == .ai {
             return fromDraft
                 ? L("もしかして、ここですか？下書きの間に AI が選びました", "Could it be here? Picked by AI while in your drafts")
                 : L("もしかして、ここですか？AI が写真から選びました", "Could it be here? Picked by AI from your photo")
         }
-        if fromDraft, query.isEmpty {
+        if fromDraft {
             return L("下書きの間に見つけた候補です。合えば押してください",
                      "Found while this was in your drafts. Tap one if it\u{2019}s right.")
         }
-        return query.isEmpty ? L("写真から見つけた候補です。合えば押してください", "Places found from your photo. Tap one if it\u{2019}s right.")
-            : L("「\(query)」に合う候補です", "Matches for \u{201C}\(query)\u{201D}")
+        switch origin {
+        case .library:
+            return L("iPhone の写真から見つけた候補です。合えば押してください", "Places found from your iPhone photos. Tap one if it\u{2019}s right.")
+        case .together:
+            return L("一緒に選んだ写真から見つけた候補です。合えば押してください",
+                     "Places found from the photos you picked together. Tap one if it\u{2019}s right.")
+        case .photo, .ai:
+            return L("写真から見つけた候補です。合えば押してください", "Places found from your photo. Tap one if it\u{2019}s right.")
+        }
     }
     static var picked: String { L("候補から入れました", "Added from the suggestions") }
     /// 札に出す名前。英語の画面では台帳の英語名（無ければ日本語の名前）

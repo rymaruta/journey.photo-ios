@@ -55,7 +55,7 @@ struct PlaceCandidateSection<Rest: View>: View {
         case .cards(let candidates, let query):
             VStack(alignment: .leading, spacing: PlaceCandidateLayout.lineGap) {
                 PlaceStatusLine(text: PlaceCandidateText.found(query: query, fromDraft: fromDraft,
-                                                                       byAI: candidates.allSatisfy { $0.source == .ai }))
+                                                               from: .init(candidates)))
                 cards(candidates).viewTypeBoundary()
             }
         case .picked:
@@ -182,6 +182,8 @@ private struct PlaceCandidateCardFrame<Photo: View, Name: View, Area: View>: Vie
 
 private struct PlaceCandidateCard: View {
     let candidate: PlaceCandidate
+    /// 本人の写真を読めなかった（消した写真、許可が無い）
+    @State private var isPhotoMissing = false
 
     var body: some View {
         PlaceCandidateCardFrame(
@@ -194,6 +196,18 @@ private struct PlaceCandidateCard: View {
     @ViewBuilder
     private func photo(_ width: CGFloat) -> some View {
         let height = PlaceCandidateLayout.photoHeight(width: width)
+        if let id = candidate.photoId, !isPhotoMissing {
+            // その日の所は、そこで撮った本人の写真で見分ける
+            LibraryThumbView(id: id, side: width, onMissing: { isPhotoMissing = true })
+                .frame(width: width, height: height)
+                .clipShape(RoundedRectangle(cornerRadius: JPRadius.s))
+        } else {
+            placePhoto(width, height: height).viewTypeBoundary()
+        }
+    }
+
+    @ViewBuilder
+    private func placePhoto(_ width: CGFloat, height: CGFloat) -> some View {
         switch candidate.place {
         case .spot(let spot):
             SpotThumbTile(spot: spot, side: width, height: height)

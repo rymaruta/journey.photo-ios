@@ -187,6 +187,71 @@ enum PhotoPlaceHints {
         }
     }
 
+    // MARK: - その日に居た所
+
+    /// これより近い写真は、同じ1か所とまとめる（km）
+    static let dayPlaceKm: Double = 1
+    /// その日の場所を出す数
+    static let dayPlaceLimit = 5
+
+    /// その日に居た所の1つ
+    struct DayPlace: Equatable, Sendable {
+        let coords: Photo.Coords
+        /// `coords` が丸める前の位置か
+        let exact: Bool
+        /// そこで撮った、時刻のいちばん近い写真（写真ライブラリの印。札の絵）。読めなければ nil
+        var photoId: String?
+        /// 一緒に選んだ写真だけから分かった所か
+        var isTogether: Bool
+    }
+
+    /// その日（前後24時間）に居た所。1km でまとめ、時刻の近い順に `dayPlaceLimit` か所まで。**同じ頃の写真とは言えないので、押すまで何も決めない。**
+    /// - 一緒に選んだ写真の所は、時刻に関係なく入れる（カメラの日付が初期値のこともある）。その日のほかの所で5つ埋まっていても、1つは残す
+    /// - 前後90分の写真で決めた所（`center`）と、推した家（`home`）の近くは出さない
+    static func dayPlaces(for shot: Shot, in post: [Shot], library: [LibraryShot], besides center: Photo.Coords?,
+                          home: Photo.Coords?) -> [DayPlace] {
+        let target = shot.hint?.takenAt
+        func isUsable(_ coords: Photo.Coords) -> Bool {
+            if let center, TravelDistance.kilometers(from: center, to: coords) <= dayPlaceKm { return false }
+            if let home, TravelDistance.kilometers(from: home, to: coords) <= LibraryTrips.nearHomeKm { return false }
+            return true
+        }
+        func gap(_ date: Date?) -> TimeInterval? {
+            guard let target, let date else { return nil }
+            let gap = abs(date.timeIntervalSince(target))
+            return gap <= dayWindow ? gap : nil
+        }
+        var timed: [(gap: TimeInterval, place: DayPlace)] = []
+        for one in library {
+            guard let gap = gap(one.date), let coords = one.coords, isUsable(coords) else { continue }
+            timed.append((gap, DayPlace(coords: coords, exact: true, photoId: one.id, isTogether: false)))
+        }
+        var untimed: [DayPlace] = []
+        for other in post where other.id != shot.id {
+            guard let coords = other.bestCoords, isUsable(coords) else { continue }
+            let place = DayPlace(coords: coords, exact: other.hasExact, photoId: other.photoId, isTogether: true)
+            if let gap = gap(other.hint?.takenAt) { timed.append((gap, place)) } else { untimed.append(place) }
+        }
+        timed.sort { $0.gap < $1.gap }
+        let near = grouped(timed.map(\.place))
+        let others = grouped(near + untimed).dropFirst(near.count)
+        return Array((near.prefix(others.isEmpty ? dayPlaceLimit : dayPlaceLimit - 1) + others).prefix(dayPlaceLimit))
+    }
+
+    /// 近い所を1つにまとめる（先に出た方を残す）。ライブラリにも写真のある所は、その写真を札の絵に使う
+    private static func grouped(_ places: [DayPlace]) -> [DayPlace] {
+        var out: [DayPlace] = []
+        for place in places {
+            guard let known = out.firstIndex(where: { TravelDistance.kilometers(from: $0.coords, to: place.coords) <= dayPlaceKm }) else {
+                out.append(place)
+                continue
+            }
+            if out[known].photoId == nil { out[known].photoId = place.photoId }
+            if !place.isTogether { out[known].isTogether = false }
+        }
+        return out
+    }
+
     // MARK: - 行けない所
 
     /// その時間で動ける広さ（km）。飛行機の速さに、遠くから写した山などの分（100km）を足す。
@@ -267,6 +332,8 @@ enum PhotoPlaceHints {
         /// 約1kmに丸めた位置（`Prepared.coords`）
         let coords: Photo.Coords?
         let hint: PhotoPlaceHint?
+        /// 写真ライブラリの印（アプリの写真の一覧から選んだ写真だけ）
+        var photoId: String?
 
         var bestCoords: Photo.Coords? { hint?.exactCoords ?? coords }
         var hasExact: Bool { hint?.exactCoords != nil }

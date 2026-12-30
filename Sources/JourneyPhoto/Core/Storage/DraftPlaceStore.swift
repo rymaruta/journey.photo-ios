@@ -20,6 +20,9 @@ struct DraftPlaceStore {
         var area: String?
         /// `PlaceCandidate.Source`
         var source: Int
+        /// 札の絵にする本人の写真の印と、一緒に選んだ写真から見つけたか（`PlaceCandidate`）。前の版の控えには無い
+        var photoId: String?
+        var isTogether: Bool?
     }
 
     struct Record: Codable, Equatable, Sendable {
@@ -34,10 +37,13 @@ struct DraftPlaceStore {
         /// 探したときに読めた写真の広さ（`LibraryAccess.breadth`）。前の版の控えには無い（読めなかったと見る）
         var libraryBreadth: Int?
 
-        /// 見つけた場所のうち、今も探し終えたと言える答え。許可が広がったら、無かった写真は「まだ探していない」に戻す
+        /// 見つけた場所のうち、今も探し終えたと言える答え。許可が広がったら、無かった写真（その日の所しか無い写真も）は「まだ探していない」に戻す
         func settledPlaces(for access: StoryCameraRules.LibraryAccess) -> [Place]? {
-            places?.isEmpty == true && access.breadth > libraryBreadth ?? 0 ? nil : places
+            isUnanswered && access.breadth > libraryBreadth ?? 0 ? nil : places
         }
+
+        /// 探したが、答えが無かったか（`PlaceCandidates.isUnanswered`）
+        var isUnanswered: Bool { places?.allSatisfy { $0.source == PlaceCandidate.Source.sameDay.rawValue } == true }
 
         /// 撮った時刻の手がかり（位置は残していない）
         var hint: PhotoPlaceHint? {
@@ -87,16 +93,22 @@ struct DraftPlaceStore {
 extension DraftPlaceStore.Place {
     init(_ candidate: PlaceCandidate) {
         self.init(name: candidate.name, latitude: candidate.coords?.lat, longitude: candidate.coords?.lng,
-                  area: candidate.area, source: candidate.source.rawValue)
+                  area: candidate.area, source: candidate.source.rawValue, photoId: candidate.photoId,
+                  isTogether: candidate.isTogether ? true : nil)
         if case .spot(let spot) = candidate.place { spotId = spot.spotId }
     }
 
     /// 候補に戻す。観光スポットは今の索引に在るものだけ
     func candidate(spots: [String: OfficialSpot]) -> PlaceCandidate? {
         let source = PlaceCandidate.Source(rawValue: source) ?? .sameTime
-        if let spotId { return spots[spotId].map { PlaceCandidate(place: .spot($0), source: source) } }
-        guard let latitude, let longitude else { return nil }
-        return PlaceCandidate(place: .nearby(NearbyPlace(name: name, coords: Photo.Coords(lat: latitude, lng: longitude),
-                                                         kind: .sight, area: area)), source: source)
+        let place: PlaceCandidate.Place
+        if let spotId {
+            guard let spot = spots[spotId] else { return nil }
+            place = .spot(spot)
+        } else {
+            guard let latitude, let longitude else { return nil }
+            place = .nearby(NearbyPlace(name: name, coords: Photo.Coords(lat: latitude, lng: longitude), kind: .sight, area: area))
+        }
+        return PlaceCandidate(place: place, source: source, photoId: photoId, isTogether: isTogether == true)
     }
 }

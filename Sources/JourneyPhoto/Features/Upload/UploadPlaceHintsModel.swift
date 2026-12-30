@@ -27,15 +27,21 @@ final class UploadPlaceHintsModel: ObservableObject {
     private let findNearby: (Photo.Coords) async -> [NearbyPlace]?
     private let libraryCoordsNear: (Date) async -> PhotoPlaceHints.Stay?
     private let libraryOfDay: (Date) async -> [PhotoPlaceHints.Sighting]
+    private let libraryShots: (Date) async -> [LibraryShot]
+    private let home: () -> Photo.Coords?
     private let libraryAccess: () -> StoryCameraRules.LibraryAccess
     private let findSpots: (Photo.Coords, [OfficialSpot]) -> [OfficialSpot]
     /// ライブラリを引き終えた写真と、そのとき読めた広さ（`LibraryAccess.breadth`）。見つからなかった写真も入れる。
     /// 引き直すのは、見つからなかった写真で、許可が広がったときだけ
     private var libraryLooked: [UUID: Int] = [:]
+    /// 前後24時間の写真の位置（写真ごと）と、読んだときの広さ
+    private var dayShots: [UUID: (shots: [LibraryShot], breadth: Int)] = [:]
 
     init(findNearby: @escaping (Photo.Coords) async -> [NearbyPlace]? = { await NearbyPlaceFinder.places(around: $0) },
          libraryCoordsNear: @escaping (Date) async -> PhotoPlaceHints.Stay? = { await PhotoLibrary.coords(takenNear: $0) },
          libraryOfDay: @escaping (Date) async -> [PhotoPlaceHints.Sighting] = { await PhotoLibrary.sightings(onDayOf: $0) },
+         libraryShots: @escaping (Date) async -> [LibraryShot] = { await PhotoLibrary.shots(onDayOf: $0) },
+         home: @escaping () -> Photo.Coords? = { DeviceTripShelfStore.shared.home?.spot },
          libraryAccess: @escaping () -> StoryCameraRules.LibraryAccess = { PhotoLibrary.access },
          findSpots: @escaping (Photo.Coords, [OfficialSpot]) -> [OfficialSpot] = {
              PlaceSpotSuggestions.suggestions(query: "", near: $0, index: $1)
@@ -43,6 +49,8 @@ final class UploadPlaceHintsModel: ObservableObject {
         self.findNearby = findNearby
         self.libraryCoordsNear = libraryCoordsNear
         self.libraryOfDay = libraryOfDay
+        self.libraryShots = libraryShots
+        self.home = home
         self.libraryAccess = libraryAccess
         self.findSpots = findSpots
     }
@@ -64,7 +72,7 @@ final class UploadPlaceHintsModel: ObservableObject {
 
     /// 投稿の写真1枚ぶんの手がかり
     static func shot(_ item: PendingPhoto) -> PhotoPlaceHints.Shot {
-        PhotoPlaceHints.Shot(id: item.id, coords: item.prepared.coords, hint: item.prepared.placeHint)
+        PhotoPlaceHints.Shot(id: item.id, coords: item.prepared.coords, hint: item.prepared.placeHint, photoId: item.libraryId)
     }
 
     /// その写真の候補を探す位置
@@ -84,6 +92,39 @@ final class UploadPlaceHintsModel: ObservableObject {
 
     /// 同じ日の写真の位置を待つ上限（秒）
     static let dayLimit: Double = 2
+
+    /// その日に居た、ほかの所（`PhotoPlaceHints.dayPlaces`）。同じ頃の写真の位置（`center`）が決まってから呼ぶ。
+    /// ライブラリは、もう許可があるときだけ、写真ごとに1回読む（許可が広がったら読み直す）
+    func dayPlaces(for item: PendingPhoto, in items: [PendingPhoto]) async -> [PhotoPlaceHints.DayPlace] {
+        let shot = Self.shot(item), breadth = libraryAccess().breadth
+        if breadth > dayShots[item.id]?.breadth ?? 0, let takenAt = shot.hint?.takenAt {
+            let found = await libraryShots(takenAt)
+            if Task.isCancelled { return [] }
+            dayShots[item.id] = (found, breadth)
+        }
+        let library = dayShots[item.id]?.shots ?? [], post = items.map(Self.shot), home = home()
+        let center = center(for: item, in: items, attaches: true)?.coords
+        return await OffMain.run { PhotoPlaceHints.dayPlaces(for: shot, in: post, library: library, besides: center, home: home) }
+    }
+
+    /// 近くの場所を、いくつか同時に引く（同じ丸めた位置は1回だけ）。引けた分はすぐ控えに入る
+    /// - Returns: 全部引けたか
+    func lookUp(_ places: [Photo.Coords]) async -> Bool {
+        let centers = Dictionary(places.map { (PhotoPlaceHints.cacheKey($0), PhotoPlaceHints.requestCenter($0)) },
+                                 uniquingKeysWith: { first, _ in first })
+        let asks = centers.filter { nearbyByKey[$0.key] == nil }.map { key, center in
+            Task {
+                guard let found = await self.findNearby(center), !Task.isCancelled else { return }
+                self.nearbyByKey[key] = found
+            }
+        }
+        await withTaskCancellationHandler {
+            for ask in asks { await ask.value }
+        } onCancel: {
+            asks.forEach { $0.cancel() }
+        }
+        return centers.keys.allSatisfy { nearbyByKey[$0] != nil }
+    }
 
     /// その写真の近くの場所（近い順・`PhotoPlaceHints.limit` まで）。まだ引いていなければ空
     func nearby(for item: PendingPhoto, in items: [PendingPhoto], attaches: Bool) -> [NearbyPlace] {

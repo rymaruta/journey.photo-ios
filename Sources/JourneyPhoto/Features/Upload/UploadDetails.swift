@@ -152,6 +152,8 @@ enum UploadPlaceStatus: Equatable {
     case fromPhoto
     /// 写真に位置が無く、欄が空（「写真に位置情報が無いので、入れてください」と候補）
     case needsPlace
+    /// 写真に位置が無く、写真からも探し終えたが無かった（`UploadPlaceCandidatesModel.isNotFound`）
+    case notFound
     /// 写真に位置はあるが入れない回（「地図に位置を載せる」がオフ・本人が空にした・「変える」を押した）。一言なしで候補だけ
     case choose
     /// 何も出さない（本人が書いた・候補から選んだ・写真の位置から引いている途中）
@@ -163,14 +165,15 @@ enum UploadPlaceStatus: Equatable {
     ///   - photoHasCoords: 写真に位置があるか（`prepared.coords`）
     ///   - attaches: 「地図に位置を載せる」（`UploadViewModel.attachesLocation`）。オフなら写真の位置から入れない
     ///   - clearedByUser: 入っていた撮影地を本人が空にした（`PendingPhoto.locationClearedByUser`）
+    ///   - isNotFound: 写真から撮影地を探し終えて、無かった
     static func of(location: String, photoPlaceName: String?, photoHasCoords: Bool,
-                   attaches: Bool, clearedByUser: Bool) -> UploadPlaceStatus {
+                   attaches: Bool, clearedByUser: Bool, isNotFound: Bool = false) -> UploadPlaceStatus {
         let now = location.trimmingCharacters(in: .whitespacesAndNewlines)
         if !now.isEmpty {
             let auto = photoPlaceName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             return !auto.isEmpty && now == auto ? .fromPhoto : .none
         }
-        if !photoHasCoords { return .needsPlace }
+        if !photoHasCoords { return isNotFound ? .notFound : .needsPlace }
         // 位置のある写真で空: 入れない回（オフ・空にした）は候補だけ。オンで引いている途中は出さない
         // （数秒で地名が入る。チップを出してすぐ消すと、押そうとした所が動く）
         return !attaches || clearedByUser ? .choose : .none
@@ -182,6 +185,7 @@ enum UploadPlaceStatus: Equatable {
         case .fromPhoto: return L("写真の位置から入れました", "Filled in from the photo's location")
         case .needsPlace:
             return L("写真に位置情報が無いので、入れてください", "This photo has no location. Please add the place.")
+        case .notFound: return L("撮影地が見つかりませんでした。入れてください", "We couldn\u{2019}t find the place. Please add it.")
         case .choose, .none: return nil
         }
     }
@@ -197,7 +201,7 @@ enum UploadPlaceStatus: Equatable {
     var showsChips: Bool { self != .none }
 
     /// 最近使った撮影地もチップに混ぜるか。写真の位置から入れた回は、撮った場所が分かっているので出さない
-    var showsRecentChips: Bool { self == .needsPlace || self == .choose }
+    var showsRecentChips: Bool { self == .needsPlace || self == .notFound || self == .choose }
 
     /// チップの1つ
     enum Chip: Equatable, Identifiable {

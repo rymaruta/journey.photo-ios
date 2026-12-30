@@ -200,8 +200,8 @@ final class DraftPlaceFinder {
         return DraftPlaceStore.searchItems(of: draft).compactMap { item in
             guard let key = item.key, store.hasImage(item) else { return nil }
             let askedAI = records[key]?.askedAI == true
-            guard let places = records[key]?.settledPlaces(for: access) else { return (item, false, askedAI) }
-            return places.isEmpty && !askedAI ? (item, true, false) : nil
+            guard let record = records[key], record.settledPlaces(for: access) != nil else { return (item, false, askedAI) }
+            return record.isUnanswered && !askedAI ? (item, true, false) : nil
         }
     }
 
@@ -230,18 +230,20 @@ final class DraftPlaceFinder {
             let count = misses[key, default: 0] + 1
             misses[key] = count
             if count < Self.missLimit { isOwed = true }
-            guard count >= Self.missLimit, outcome.found.isEmpty else { return }
+            guard count >= Self.missLimit, PlaceCandidates.isUnanswered(outcome.found) else { return }
         }
-        if outcome.found.isEmpty, records[key]?.askedAI == true {
+        // その日の所しか無い写真も、答えが無かったと数える
+        let isUnanswered = PlaceCandidates.isUnanswered(outcome.found)
+        if isUnanswered, records[key]?.askedAI == true {
             // 許可が広がって探し直した写真。AI にはもう見せてあるので、見せ直さない
             guard outcome.isComplete else { return }
-        } else if outcome.found.isEmpty {
+        } else if isUnanswered {
             // 送る直前にも、下書きが残っていて、撮影地が空のままかを確かめる
             let answer = await AsyncTimeout.firstWithin(seconds: Self.aiLimit) {
                 await search.askAI(for: target, in: [target] + others) { [weak self] in self?.waiting(key, in: id, owner: owner) != nil }
             }
             guard !Task.isCancelled else { return }
-            if case .found(let found) = answer { outcome = .init(found: found, askedAI: true) } else {
+            if case .found(let found) = answer { outcome = .init(found: PlaceCandidates.merged(outcome.found, found), askedAI: true) } else {
                 guard outcome.isComplete else { return }
                 isOwed = true
             }

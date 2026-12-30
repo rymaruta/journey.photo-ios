@@ -4,7 +4,8 @@ import SwiftUI
 /// 投稿画面の、撮影地の候補の持ち物（写真ごとの探し具合と、候補から入れた名前・2026-12-26）。
 ///
 /// - 写真を選んだ時から裏で1枚ずつ探す。投稿は待たせない（画面を閉じれば `.task` ごと止まる）
-/// - 見つけた候補はそのまま動かさない（押そうとした札が入れ替わらない）。見つからなかった写真だけ、写真を足したら静かに探し直す
+/// - 見つけた候補はそのまま動かさない（押そうとした札が入れ替わらない）。答えの無かった写真だけ、写真を足したら静かに探し直す。
+///   その日の所（`PlaceCandidate.Source.sameDay`）しか無い写真も答えが無かったと数え、新しく見つけた分は後ろに足す
 @MainActor
 final class UploadPlaceCandidatesModel: ObservableObject {
 
@@ -23,6 +24,8 @@ final class UploadPlaceCandidatesModel: ObservableObject {
     @Published private var round = 0
     /// まだ「無かった」と決まっていない写真（圏外、休みで AI に頼めなかった、端末の中を調べ切れなかった）
     private var unsettled = Set<UUID>()
+    /// そのうち、端末の中を調べ切れていない写真（「見つかりませんでした」と言わない）
+    private var unfinished = Set<UUID>()
     /// 今の回で、静かに探し直す写真
     private var retrying = Set<UUID>()
     /// 字を打っている間に届いた候補。打ち終わってから出す（打っている欄を動かさない）
@@ -67,18 +70,32 @@ final class UploadPlaceCandidatesModel: ObservableObject {
         attaches && searches[item.id] == .done([]) && item.location.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    /// 写真を AI に見せることを許した。見つからなかった写真を、続きから探す
-    func allowedAI(in items: [PendingPhoto]) {
-        for item in items where foundNothing(for: item, attaches: true) { searches[item.id] = .searching }
+    /// 「撮影地が見つかりませんでした」と言ってよいか（調べ切れなかった写真では言わない）
+    func isNotFound(_ item: PendingPhoto, attaches: Bool) -> Bool {
+        foundNothing(for: item, attaches: attaches) && !unfinished.contains(item.id)
+    }
+
+    /// まだ答えが無くて（`PlaceCandidates.isUnanswered`）、撮影地が空の写真か
+    private func isUnanswered(_ item: PendingPhoto) -> Bool {
+        guard case .done(let found) = searches[item.id] else { return false }
+        return PlaceCandidates.isUnanswered(found) && item.location.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// 答えの無い写真を、もう一度探す。その日の札が出ている写真は、札を出したまま静かに
+    private func searchAgain(_ items: [PendingPhoto]) {
+        for item in items {
+            if searches[item.id] == .done([]) { searches[item.id] = .searching } else { retrying.insert(item.id) }
+        }
         round += 1
     }
 
+    /// 写真を AI に見せることを許した。見つからなかった写真を、続きから探す
+    func allowedAI(in items: [PendingPhoto]) { searchAgain(items.filter(isUnanswered)) }
+
     /// 写真への許可が広がった（「許可」を押した、設定から戻った）。見つからなかった写真だけ探し直す。広がっていなければ何もしない
     func lookAgain(access: StoryCameraRules.LibraryAccess, in items: [PendingPhoto]) {
-        let narrow = items.filter { foundNothing(for: $0, attaches: true) && access.breadth > searchedBreadth[$0.id] ?? 0 }
-        guard !narrow.isEmpty else { return }
-        for item in narrow { searches[item.id] = .searching }
-        round += 1
+        let narrow = items.filter { isUnanswered($0) && access.breadth > searchedBreadth[$0.id] ?? 0 }
+        if !narrow.isEmpty { searchAgain(narrow) }
     }
 
     /// 写真への許可をまだ聞いていない人が、写真から探すボタンを押した。**ここだけが、候補のために許可を聞く。**
@@ -128,9 +145,9 @@ final class UploadPlaceCandidatesModel: ObservableObject {
     func showLate(in items: [PendingPhoto]) {
         let waiting = late
         late = [:]
-        for item in items where searches[item.id] == .done([]) {
-            guard let found = waiting[item.id] else { continue }
-            searches[item.id] = .done(found)
+        for item in items {
+            guard let found = waiting[item.id], case .done(let shown) = searches[item.id], PlaceCandidates.isUnanswered(shown) else { continue }
+            searches[item.id] = .done(PlaceCandidates.adding(found, after: shown))
             // 札の写真を読みに行く
             round += 1
         }
@@ -187,6 +204,7 @@ final class UploadPlaceCandidatesModel: ObservableObject {
         // 外した写真、替えた写真の分は捨てる
         if !searches.keys.allSatisfy(present.contains) { searches = searches.filter { present.contains($0.key) } }
         unsettled.formIntersection(present)
+        unfinished.formIntersection(present)
         let quiet = retrying
         retrying = []
         guard attaches else { return }
@@ -206,20 +224,32 @@ final class UploadPlaceCandidatesModel: ObservableObject {
             switch searches[item.id] {
             case nil, .searching: return true
             case .done(let found):
-                return found.isEmpty && (searchedWith[item.id] != ids || (quiet.contains(item.id) && foundNothing(for: item, attaches: true)))
+                return (found.isEmpty && searchedWith[item.id] != ids)
+                    || (isUnanswered(item) && (searchedWith[item.id] != ids || quiet.contains(item.id)))
             }
         }
         // 置き場は先に全部取る（あとから1枚ずつ押し下げない）
         for item in wanted where searches[item.id] == nil { searches[item.id] = .searching }
         for item in wanted {
-            if let saved = finder.saved(item.id), !saved.isEmpty {
+            // 下書きの間に見つけてあった札は、はじめの1回だけ戻す（その日の札だけの写真は、あとでまたここを通る）
+            if searches[item.id] == .searching, let saved = finder.saved(item.id), !saved.isEmpty {
                 let restored = await finder.restore(saved)
                 if Task.isCancelled { return }
                 if !restored.isEmpty {
                     fromDraft.insert(item.id)
                     // 今の索引に無くて落ちた候補があっても、下書きの控えは減らさない（答えとして渡さない）
                     settle(item.id, restored, with: ids)
-                    continue
+                    // その日の札だけのときは、許可が広がったか、AI にまだ見せていなければ、札を出したまま続きを探す
+                    guard PlaceCandidates.isUnanswered(restored) else { continue }
+                    let breadth = finder.savedBreadth(item.id)
+                    let owed = finder.askAI != nil && !finder.savedAskedAI(item.id)
+                    if finder.libraryAccess().breadth <= breadth, !(owed && finder.canAskAI()) {
+                        searchedBreadth[item.id] = breadth
+                        if owed { unsettled.insert(item.id) }
+                        continue
+                    }
+                    // 途中で止められたら、次の回で続ける
+                    searchedWith[item.id] = nil
                 }
             }
             let breadth = finder.libraryAccess().breadth
@@ -228,26 +258,35 @@ final class UploadPlaceCandidatesModel: ObservableObject {
             if Task.isCancelled { return }
             searchedBreadth[item.id] = breadth
             device?.libraryBreadth = breadth
+            if let device, device.isComplete, !device.missedDay { unfinished.remove(item.id) } else { unfinished.insert(item.id) }
             // 下書きの間に AI にも見せてあった写真は、見せ直さない（許可が広がって、端末の中だけを探し直した回）
-            if let askAI = finder.askAI, !finder.savedAskedAI(item.id), device?.isEmptyHanded == true {
-                await ask(item, with: ids, aiLimit: aiLimit, using: finder, askAI)
+            if let askAI = finder.askAI, !finder.savedAskedAI(item.id), let device, device.isEmptyHanded {
+                // その日の札は、AI を待たずに出す
+                if !device.found.isEmpty {
+                    show(device.found, for: item.id, with: ids, using: finder)
+                    // AI の答えを受け取るまでは探し終えていない（途中で止められたら、次の回で続ける）
+                    searchedWith[item.id] = nil
+                    await loadPhotos(finder.details)
+                    if Task.isCancelled { return }
+                }
+                await ask(item, day: device.found, with: ids, aiLimit: aiLimit, using: finder, askAI)
                 if Task.isCancelled { return }
                 continue
             }
             // 途中までの札は出す。答えとして残すのは、最後まで調べられた回だけ
             show(device?.found ?? [], for: item.id, with: ids, using: finder)
             if let device, device.isComplete {
-                unsettled.remove(item.id)
+                if device.missedDay, device.isEmptyHanded { unsettled.insert(item.id) } else { unsettled.remove(item.id) }
                 finder.answered(device, item.id)
-            } else if (device?.found ?? []).isEmpty {
+            } else if PlaceCandidates.isUnanswered(device?.found ?? []) {
                 unsettled.insert(item.id)
             }
         }
         await loadPhotos(finder.details)
     }
 
-    /// AI に見せる。待ち切れなければ札を下げ、遅れて届いた答えはあとから出す
-    private func ask(_ item: PendingPhoto, with ids: [UUID], aiLimit: Double, using finder: Finder,
+    /// AI に見せる。待ち切れなければ札を下げ、遅れて届いた答えはあとから出す。`day` はその日の所の候補（答えはその後ろに足す）
+    private func ask(_ item: PendingPhoto, day: [PlaceCandidate], with ids: [UUID], aiLimit: Double, using finder: Finder,
                      _ askAI: @escaping (PendingPhoto) async -> PlaceCandidates.AIAnswer) async {
         guard !isClosed, !Task.isCancelled else { return }
         let task = Task { await askAI(item) }
@@ -256,36 +295,39 @@ final class UploadPlaceCandidatesModel: ObservableObject {
         if answer != nil || Task.isCancelled { asking.value[item.id] = nil }
         // 探し直す次の回が、同じ1枚の答えを受け取る（`PhotoPlaceAI` は送り直さない）
         if Task.isCancelled { return task.cancel() }
-        note(answer ?? .notAsked, for: item.id, with: ids, using: finder)
+        note(answer ?? .notAsked, day: day, for: item.id, with: ids, using: finder)
         guard answer == nil else { return }
         Task { [weak self] in
             let late = await task.value
             self?.asking.value[item.id] = nil
             guard case .found(let found) = late else { return }
-            self?.note(.found(found), for: item.id, with: ids, using: finder)
+            self?.note(.found(found), day: day, for: item.id, with: ids, using: finder)
             await self?.loadPhotos(finder.details)
         }
     }
 
-    private func note(_ answer: PlaceCandidates.AIAnswer, for id: UUID, with ids: [UUID], using finder: Finder) {
+    private func note(_ answer: PlaceCandidates.AIAnswer, day: [PlaceCandidate], for id: UUID, with ids: [UUID], using finder: Finder) {
         switch answer {
-        case .found(let found):
+        case .found(let answers):
+            let found = PlaceCandidates.merged(day, answers)
             unsettled.remove(id)
             show(found, for: id, with: ids, using: finder)
             finder.answered(.init(found: found, askedAI: true, libraryBreadth: searchedBreadth[id] ?? 0), id)
         case .notAsked:
             // 「無かった」と決めない。端末の中には無かったことだけを下書きに残す
             unsettled.insert(id)
-            show([], for: id, with: ids, using: finder)
-            finder.answered(.init(found: [], libraryBreadth: searchedBreadth[id] ?? 0), id)
+            show(day, for: id, with: ids, using: finder)
+            finder.answered(.init(found: day, libraryBreadth: searchedBreadth[id] ?? 0), id)
         }
     }
 
-    /// 札を出す。もう「無い」と見せたあとに見つかった候補は、下の欄を打っている間だけ待たせる
+    /// 札を出す。もう「無い」と見せたあとや、その日の札を出したあとに見つかった候補は、下の欄を打っている間だけ待たせる
     private func show(_ found: [PlaceCandidate], for id: UUID, with ids: [UUID], using finder: Finder) {
-        guard searches[id] == .done([]), !found.isEmpty else { return settle(id, found, with: ids) }
+        guard case .done(let shown) = searches[id] else { return settle(id, found, with: ids) }
         searchedWith[id] = ids
-        if finder.isTyping() { late[id] = found } else { searches[id] = .done(found) }
+        let next = PlaceCandidates.adding(found, after: shown)
+        guard next != shown else { return }
+        if finder.isTyping() { late[id] = next } else { searches[id] = .done(next) }
     }
 
     private func settle(_ id: UUID, _ found: [PlaceCandidate], with ids: [UUID]) {

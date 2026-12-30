@@ -1679,7 +1679,8 @@ struct UploadView: View {
     private func placeStatusOf(_ item: PendingPhoto) -> UploadPlaceStatus {
         UploadPlaceStatus.of(location: item.location, photoPlaceName: item.photoPlaceName,
                              photoHasCoords: item.prepared.coords != nil,
-                             attaches: model.attachesLocation, clearedByUser: item.locationClearedByUser)
+                             attaches: model.attachesLocation, clearedByUser: item.locationClearedByUser,
+                             isNotFound: placeCandidates.isNotFound(item, attaches: model.attachesLocation))
     }
 
     /// 選んだセグメントの面（v2 の `#2C2C2E`）。土台の面の段 `surface8`

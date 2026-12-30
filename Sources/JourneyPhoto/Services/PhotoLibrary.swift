@@ -133,22 +133,32 @@ enum PhotoLibrary {
     static func coords(takenNear date: Date) async -> PhotoPlaceHints.Stay? {
         guard canRead(status) else { return nil }
         return await Task.detached(priority: .utility) {
-            let window = PhotoPlaceHints.stayWindow
-            let options = PHFetchOptions()
-            #if canImport(Darwin)
-            options.predicate = NSPredicate(format: "creationDate >= %@ AND creationDate <= %@",
-                                            date.addingTimeInterval(-window) as NSDate,
-                                            date.addingTimeInterval(window) as NSDate)
-            #endif
-            let result = PHAsset.fetchAssets(with: .image, options: options)
-            var shots: [(date: Date, coords: Photo.Coords)] = []
-            for index in 0..<result.count {
-                let asset = result.object(at: index)
-                guard let taken = asset.creationDate, let coords = position(of: asset) else { continue }
-                shots.append((taken, coords))
-            }
-            return PhotoPlaceHints.placeAt(date, among: shots)
+            let shots = located(around: date, window: PhotoPlaceHints.stayWindow)
+            return PhotoPlaceHints.placeAt(date, among: shots.compactMap { shot in shot.coords.map { (shot.date, $0) } })
         }.value
+    }
+
+    /// `date` の前後24時間に撮った、位置のある写真（その日に居た所を札に並べる・`PhotoPlaceHints.dayPlaces`）。
+    /// 決まりは `coords(takenNear:)` と同じ。何百枚撮った日でも離れた時刻の所が落ちないよう、枚数では切らない
+    static func shots(onDayOf date: Date) async -> [LibraryShot] {
+        guard canRead(status) else { return [] }
+        return await Task.detached(priority: .utility) { located(around: date, window: PhotoPlaceHints.dayWindow) }.value
+    }
+
+    /// `date` の前後 `window` 秒の、位置のある写真。**画面の処理（MainActor）の外で**呼ぶ
+    private static func located(around date: Date, window: TimeInterval) -> [LibraryShot] {
+        let options = PHFetchOptions()
+        #if canImport(Darwin)
+        options.predicate = NSPredicate(format: "creationDate >= %@ AND creationDate <= %@",
+                                        date.addingTimeInterval(-window) as NSDate,
+                                        date.addingTimeInterval(window) as NSDate)
+        #endif
+        let result = PHAsset.fetchAssets(with: .image, options: options)
+        return (0..<result.count).compactMap { index in
+            let asset = result.object(at: index)
+            guard let taken = asset.creationDate, let coords = position(of: asset) else { return nil }
+            return LibraryShot(id: asset.localIdentifier, date: taken, lat: coords.lat, lng: coords.lng)
+        }
     }
 
     /// `date` の前後24時間に撮った写真の位置と時刻（2026-12-26・AI の答えの並べ直し）。決まりは `coords(takenNear:)` と同じ
@@ -366,6 +376,8 @@ struct LibraryThumbView: View {
     let side: CGFloat
     /// `.fit` は切らずに全体を見せる（絵が出たら、余りは黒）
     var contentMode: ContentMode = .fill
+    /// 写真を読めなかったとき（消した写真、許可が無い）。置く側が別の絵に替える
+    var onMissing: (() -> Void)?
     @State private var image: UIImage?
 
     var body: some View {
@@ -379,6 +391,7 @@ struct LibraryThumbView: View {
             .task(id: id) {
                 // 画面の倍率は3倍で見積もる（2倍の機種では少し大きく取るだけ）
                 image = await LibraryThumbnails.shared.image(for: id, pixels: side * 3)
+                if image == nil, !Task.isCancelled { onMissing?() }
             }
     }
 }
