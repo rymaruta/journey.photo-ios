@@ -83,6 +83,13 @@ struct PassSpinDrag {
                                 elapsed: now.timeIntervalSince(startAt ?? now))
     }
 
+    /// 指の操作が取り消された（`onEnded` が来ない）。覚えていれば忘れて true、離した後なら何もせず false
+    mutating func cancel() -> Bool {
+        guard startAt != nil else { return false }
+        self = PassSpinDrag()
+        return true
+    }
+
     /// 指を離した: 置いていた長さと、置いた時の回りを返して忘れる
     mutating func end(now: Date = Date()) -> (duration: Double, base: Double?) {
         let duration = startAt.map { now.timeIntervalSince($0) } ?? 1
@@ -111,6 +118,8 @@ struct PassSpinCard: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var yaw: Double = 0
     @State private var spin = PassSpinDrag()
+    /// 指が券に乗っているか。たての送りに指を取られると `onEnded` は来ず、これだけが false に戻る
+    @GestureState private var touching = false
 
     private var showsBack: Bool { SpinMotion.showsBack(yaw) }
 
@@ -121,6 +130,7 @@ struct PassSpinCard: View {
                 .onTapGesture { flip() }
                 .simultaneousGesture(
                     DragGesture(minimumDistance: 12)
+                        .updating($touching) { _, state, _ in state = true }
                         .onChanged { value in
                             spin.begin(yaw: yaw)
                             let dx = Double(value.translation.width)
@@ -132,15 +142,22 @@ struct PassSpinCard: View {
                             let turning = spin.axis == .horizontal && !reduceMotion
                             _ = spin.end()
                             guard turning else { return }
-                            let dx = Double(value.translation.width)
                             let velocity = SpinMotion.releaseVelocity(
-                                vx: (Double(value.predictedEndTranslation.width) - dx) / 0.25,
+                                vx: SpinMotion.fingerSpeed(translation: Double(value.translation.width),
+                                                           predicted: Double(value.predictedEndTranslation.width)),
                                 width: Double(PassCardStyle.deckSize.width), reduceMotion: reduceMotion)
                             withAnimation(.spring(response: 0.4, dampingFraction: 0.82)) {
                                 yaw = SpinMotion.snapTarget(yaw: yaw, velocity: velocity)
                             }
                         }
                 )
+                .onChange(of: touching) { _, down in
+                    // 離した回は `onEnded` が先に忘れている。残っていれば取り消し（残すと次の指の向きを決め直さない）
+                    guard !down, spin.cancel() else { return }
+                    withAnimation(reduceMotion ? nil : .spring(response: 0.4, dampingFraction: 0.82)) {
+                        yaw = SpinMotion.nearestFace(yaw)
+                    }
+                }
                 // 名前で上書きしない（上書きすると中身＝裏のひとこと等が読まれない）。名前と面は値で言う
                 .accessibilityElement(children: .combine)
                 .accessibilityValue(L("\(spokenName)の\(PassSpinTicket.spokenSide(yaw))",

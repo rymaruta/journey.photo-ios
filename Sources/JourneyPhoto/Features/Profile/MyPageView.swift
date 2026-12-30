@@ -348,6 +348,9 @@ struct MyPageView: View {
             guard let read else { return }
             let before = hidden.revision
             hidden.confirmPublished(read.publishedIds, for: read.owner, readStartedAt: read.startedAt)
+            // 印が残った写真（消した・非公開にした直後の古い答え）は、公開中と読まない
+            PassCoordinator.shared.ownPhotosPublished(read.openIds.filter { hidden.goneMarks[$0] == nil },
+                                                      for: read.owner)
             // 実際に外したときだけ一覧へ渡す
             if hidden.revision != before {
                 Task { await environment.gallery.setHidden(hidden.snapshot) }
@@ -1865,6 +1868,8 @@ final class MyPageViewModel: ObservableObject {
         /// 答えの持ち主（受け取った時点の `auth.userId` ではなく、取りに行った人）
         let owner: String?
         let publishedIds: [String]
+        /// 公開中のうち、全員が見られる写真（範囲を絞った写真は乗車券にしない）
+        let openIds: [String]
         let startedAt: Date
     }
     @Published private(set) var serverRead: ServerRead?
@@ -2010,6 +2015,7 @@ final class MyPageViewModel: ObservableObject {
                 self.photos = PhotoPinning.pinnedFirst(merged, pinned: self.pinnedIds)
                 hasLoadedPhotos = true
                 serverRead = ServerRead(owner: activeUser, publishedIds: loadedPhotos.filter { $0.published != false }.map(\.id),
+                                        openIds: loadedPhotos.filter { PassExchange.isPublicCard($0) }.map(\.id),
                                         startedAt: startedAt)
             }
             let loadedStats = await stats

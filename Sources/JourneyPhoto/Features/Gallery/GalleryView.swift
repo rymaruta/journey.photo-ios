@@ -377,14 +377,17 @@ struct GalleryView: View {
             openPendingPass()
         }
         .onChange(of: pass.arrivals) { _, _ in passNow = Date() }
-        // 冷えた起動で知らせを押した回は、写真を引き終えてから開く
-        .onChange(of: pass.photos.count) { _, _ in openPendingPass() }
-        // 届いた束の写真を引く（届いた数・ブロック／通報が変わったら引き直す）。**引くのは「いま」で**
-        .task(id: PassResolveKey(due: pass.encounters.filter { $0.deliverAt <= passNow }.count,
-                                 hidden: hidden.revision)) {
+        // 知らせを押した回は、届いた券の写真を引けたところで開く（持ち主の名前を引き終えるのは待たない）
+        .onChange(of: pass.checkedPhotoIds) { _, _ in openPendingPass() }
+        // 届いた束の写真を引く（届いた数・ブロック／通報が変わった・知らせを押したら引き直す）。**引くのは「いま」で**
+        .task(id: PassResolveKey(due: pass.deliveredCount(now: passNow),
+                                 hidden: hidden.revision, opens: pass.openRequests)) {
             let now = Date()
-            guard pass.hasDelivered(now: now) else { return }
-            await pass.resolve(gallery: environment.gallery, profiles: environment.profiles, scope: .unopened, now: now)
+            if pass.hasDelivered(now: now) {
+                await pass.resolve(gallery: environment.gallery, profiles: environment.profiles, scope: .unopened, now: now)
+            }
+            // 引き終えた（読めなかった回も）。押した合図を残さない。取り消された回は、引き直す次の回が決める
+            if !Task.isCancelled { openPendingPass(finished: true) }
         }
         // **ブロック／通報の直後に消す。** 手元に読み終えた配列が残るので、
         // 読み直さないと画面は変わらない。
@@ -512,16 +515,19 @@ struct GalleryView: View {
                     action: { TabRouter.shared.openOnHome(.siteLink(link)) })
     }
 
-    /// 夕方の知らせを押した分の束を開く。**写真を引けるまで待つ**（引けた束が空なら諦める）
-    private func openPendingPass() {
-        guard pass.hasPendingOpen, passDeck == nil else { return }
-        let cards = passCards(now: Date())
-        guard !cards.isEmpty else {
-            if !pass.photos.isEmpty { _ = pass.takePendingOpen() }
-            return
+    /// 知らせを押した分の束を開く。開くか、写真を引けるまで待つかは `PassOpenDecision`
+    private func openPendingPass(finished: Bool = false) {
+        // 冷えた起動で、まだ誰の帳か決まっていない間は待つ
+        guard pass.hasPendingOpen, passDeck == nil, pass.userId != nil else { return }
+        let now = Date()
+        let cards = passCards(now: now)
+        switch PassOpenDecision.decide(showable: cards.count, hasUnopened: pass.hasUnopened(now: now),
+                                       hasUnchecked: pass.hasUnchecked(now: now), finished: finished) {
+        case .wait: return
+        case .open: passDeck = PassDeck(cards: cards)
+        case .giveUp: break
         }
         _ = pass.takePendingOpen()
-        passDeck = PassDeck(cards: cards)
     }
 
     /// 届いた束のうち、まだ開いていない分（ブロック・通報を落とす）
@@ -1208,6 +1214,8 @@ struct HomeClosedSheets: Equatable {
 private struct PassResolveKey: Equatable {
     let due: Int
     let hidden: Int
+    /// 知らせを押した回数。入れないと、枚数が変わらない回に引き直さず、開くのを待ったままになる
+    let opens: Int
 }
 
 /// フォロー中の人の新しい写真を並べる基準（札 #595）。

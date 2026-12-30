@@ -225,6 +225,8 @@ actor PublicGalleryService {
     private func liveForList(fromDevice: Bool) -> LiveLikes.Snapshot? {
         liveSnapshot ?? (fromDevice ? storedLiveSnapshot : nil)
     }
+    /// 一覧に重ねる生の答えが古くないか。取り直しに失敗している間は、前に読めた答えで一覧を作っている
+    private var liveIsCurrent: Bool { liveSnapshot == nil || !liveLastFailed }
     /// 取りに行っている最中の要求。**同時に来た呼び出しはこれを待つ**
     /// （待たずに返すと、その画面だけ静的 JSON の古い数で出て、
     ///  控えの間は取り直さない）
@@ -324,12 +326,15 @@ actor PublicGalleryService {
 
     /// `fetchPhotos` と同じ。**どの読み出し口の回で作った一覧か**も返す。
     /// 手元に一覧を持ち続ける画面が、人の切り替えの前に読んだ一覧を
-    /// 切り替えの後に書き込まないために使う（探す）
-    func fetchPhotosTagged(force: Bool = false) async throws -> (photos: [Photo], epoch: Int) {
+    /// 切り替えの後に書き込まないために使う（探す）。
+    /// `confirmed` は**網で確かめた一覧か**（端末の控えで代えた回は false）。載っていない写真を
+    /// 「無い」と決めてよいかを見る（すれちがい帳）
+    func fetchPhotosTagged(force: Bool = false) async throws -> (photos: [Photo], epoch: Int, confirmed: Bool) {
         if !force, let fresh = freshCache {
             await refreshLiveCounts(force: false)
             // `cached` に入るのは網から読めた一覧だけ（端末の控えからは入れない）
-            return await merged(fresh, fromDevice: false, force: force)
+            let (photos, epoch) = await merged(fresh, fromDevice: false, force: force)
+            return (photos, epoch, liveIsCurrent)
         }
         // **いまの一覧（`GET /photos`）は、静的 JSON と同時に取りに行く**
         // （順に待つと、起き抜けの Lambda のぶん一覧が遅れる）
@@ -344,13 +349,15 @@ actor PublicGalleryService {
         await live
         switch loaded {
         case .success(let list):
-            return await merged(list.photos, fromDevice: list.fromDevice, force: force)
+            let (photos, epoch) = await merged(list.photos, fromDevice: list.fromDevice, force: force)
+            return (photos, epoch, list.confirmed && liveIsCurrent)
         case .failure(let error):
             // 2026-10-16 判断: 静的 JSON が取れなくても（端末の控えも無い）、いまの一覧が
             // 取れていればそれで出す。どちらも無ければ今までどおり投げる。
             // 網からも端末の控えからも読めなかった回なので、生の控えを使ってよい
             guard !LiveLikes.list(live: liveForList(fromDevice: true), asOf: .distantPast, static: []).isEmpty else { throw error }
-            return await merged([], fromDevice: true, force: force)
+            let (photos, epoch) = await merged([], fromDevice: true, force: force)
+            return (photos, epoch, false)
         }
     }
 
@@ -407,13 +414,16 @@ actor PublicGalleryService {
     struct StaticList: Sendable {
         let photos: [Photo]
         let fromDevice: Bool
+        /// この取得が網から答えを受け取ったか。`fromDevice` とは別——この起動で前に網から書いた控えは
+        /// `fromDevice` が false でも、今の一覧とは限らない（数時間前のことがある）
+        let confirmed: Bool
     }
 
     /// 端末の控え（静的 JSON）を出す。**端末の控えから出た印を付ける**——ただし、この口が網から
     /// 読んで控えを書いた（または 304 で今の中身と確かめた）後なら、中身は網のものなので付けない
     /// （`snapshotFromNetwork`）
     private func deviceStaticList() -> StaticList? {
-        snapshot.load().map { StaticList(photos: $0, fromDevice: !snapshotFromNetwork) }
+        snapshot.load().map { StaticList(photos: $0, fromDevice: !snapshotFromNetwork, confirmed: false) }
     }
 
     /// 端末の控えの中身を、**この口が網から確かめたか**（200 で書いた・304 で今の中身と確かめた）。
@@ -480,7 +490,7 @@ actor PublicGalleryService {
                     cached = photos
                     cachedAt = Date()
                 }
-                return StaticList(photos: photos, fromDevice: false)
+                return StaticList(photos: photos, fromDevice: false, confirmed: true)
             case .fetched(let body, let reply):
                 (data, response) = (body, reply)
             }
@@ -520,7 +530,7 @@ actor PublicGalleryService {
                 cached = photos
                 cachedAt = Date()
             }
-            return StaticList(photos: photos, fromDevice: false)
+            return StaticList(photos: photos, fromDevice: false, confirmed: true)
         } catch {
             return try fallbackStaticList(APIError.decoding(String(describing: error)))
         }

@@ -5,7 +5,8 @@ import Combine
 ///
 /// - 置くのは `TrunkTicket.wanted` が返す1枚だけ（本人が「わたしの乗車券もトランクに入れる」をオンにし、
 ///   すれちがいがオンで、乗車券を選んであるとき）。どれかが外れたら `null` で外す
-/// - 呼ばれるのは**すれちがいの設定が変わったとき**（`PassStore.update` の後ろ・`onSettingsChanged`）と、設定を開いたとき
+/// - 呼ばれるのは**すれちがいの設定が変わったとき**（`PassStore.update` の後ろ・`onSettingsChanged`）と、設定を開いたとき、
+///   起動したとき・電波が戻ったとき・裏から戻ったとき（`settle`・2026-12-30。圏外で外せなかった1枚が、設定を開くまで人に見え続けた）
 /// - サーバーに今ある1枚（最後に読んだ・書いた値）を人ごとに覚え、**同じなら送らない**
 /// - **中身が理由の断り**（`ticketNotPublic`・`badTicket`・`badRequest`）だけを、訳ごと人ごとに覚える
 ///   （起動し直しても設定に訳が出る）。同じ中身では送り直さない。ただし:
@@ -52,7 +53,8 @@ final class TrunkTicketSync: ObservableObject {
     private let entry: TrunkEntryStore
 
     /// その人のサーバーが乗車券を受けるか（入口の店が読めた `GET /user/trunk` の応答に `showTrunk` の欄があるか）。
-    /// **分からない（まだ読めていない）・対応していない間は送らない**（いまの本番は settings に ticket を受けず 400 になる）
+    /// **分からない（まだ読めていない）・対応していない間は送らない**（いまの本番は settings に ticket を受けず 400 になる）。
+    /// 確かめるのは置くときだけ
     private let serverSupports: (String) -> Bool
 
     init(defaults: UserDefaults = .standard, currentUser: (() -> String?)? = nil, entry: TrunkEntryStore? = nil,
@@ -136,12 +138,25 @@ final class TrunkTicketSync: ObservableObject {
         }
         isSending = true
         defer { isSending = false }
+        var last = request
         var reason = await once(request)
         while let next = pending {
             pending = nil
+            last = next
             if let again = await once(next) { reason = again }
         }
+        // 送っている間に外した・別の1枚に変えたなら、もう関係の無い断りを知らせない（2026-12-30）
+        guard reason != nil, refusalReason(last.userId, settings: last.settings) != nil else { return nil }
         return reason
+    }
+
+    /// 送り残しを揃える（起動した・電波が戻った・裏から戻った）。揃っていれば何も送らず、サーバーから読むこともしない。
+    /// **帳の設定を読めていない間は何もしない**（既定のオフのまま揃えると、本人が入れた1枚を外す）
+    func settle(_ store: PassStore, service: TrunkService, available: Bool? = nil, preview: Bool? = nil) async {
+        guard let settings = store.loadedSettings, let userId = store.userId else { return }
+        // サーバーに1枚あると覚えている人は、トランクの口がある。起動した直後は口の有無がまだ決まっていないので、それで代える
+        let available = available ?? (known(userId) != nil ? true : nil)
+        await sync(userId: userId, settings: settings, service: service, available: available, preview: preview)
     }
 
     /// 置けた・外せた答え（書いたあとの状態）を覚え、入口の店にも入れる（店の古い中身で記憶を戻さない）
@@ -161,17 +176,18 @@ final class TrunkTicketSync: ObservableObject {
         // 送る直前に、頼みの人がいまログインしている人か確かめる（待っている間にログアウト・人の切り替えがあったら、
         // 前の人の乗車券を次の人のトランクに置かない・外さない）。違えば送らずに捨てる
         guard action == .none || currentUser() == r.userId else { return nil }
-        // サーバーが対応していない（人のトランクの口がまだ無い）間は送らない。断りとしても覚えない
-        guard action == .none || serverSupports(r.userId) else { return nil }
         switch action {
         case .none:
             return nil
         case .remove:
-            // 外す側は写真を確かめないので断られない。届かなければ次に揃える
+            // 外す側は写真を確かめないので断られない。届かなければ次に揃える。サーバーの対応は確かめ直さない——外す物を
+            // 覚えているのは、前に対応を確かめたときだけ（入口の店が未読の起動では、確かめると外す送りが出なかった）
             let state = try? await r.service.setTicket(nil)
             if let state { written(state, userId: r.userId) }
             return nil
         case .put(let ticket):
+            // サーバーが対応していない（人のトランクの口がまだ無い）間は送らない。断りとしても覚えない
+            guard serverSupports(r.userId) else { return nil }
             do {
                 let state = try await r.service.setTicket(ticket)
                 written(state, userId: r.userId)

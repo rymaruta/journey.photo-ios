@@ -6,8 +6,8 @@ import CoreBluetooth
 /// 上に3つの数（枚・都道府県・いちばん遠く）、字のタブ（綴じた順・場所ごと・よく会う人）、
 /// 節ごとに 3×3 の綴じ（足りない枠は点線の空き）。押すとその節のカードを1枚ずつめくれる。
 ///
-/// **届く前のカードは出さない**（「夕方にまとめて受け取る」の人には夕方まで見せない・`PassBook.delivered`）。
-/// 写真が公開一覧から消えた（非公開・削除）・持ち主をブロックしたカードも出さない（`PassStore.isVisible`）
+/// **届く前のカードは出さない**（「夕方にまとめて受け取る」の人には夕方まで見せない・`PassStore.isVisible`）。
+/// 写真が公開一覧から消えた（非公開・削除）・持ち主をブロックしたカードも出さない
 struct PassBookView: View {
 
     @EnvironmentObject private var pass: PassStore
@@ -42,7 +42,7 @@ struct PassBookView: View {
         let auth = CBManager.authorization
         return PassBookStatus.resolve(.init(
             enabled: pass.settings.enabled,
-            ticketChosen: pass.settings.cardPhotoId != nil,
+            ticketChosen: pass.settings.livePhotoId != nil,
             bluetoothPoweredOff: PassRadio.showsPowerOffNotice(enabled: pass.settings.enabled, state: radio.powerState),
             bluetoothDenied: auth == .denied || auth == .restricted || radio.powerState == .unauthorized,
             mode: pass.settings.mode,
@@ -86,7 +86,8 @@ struct PassBookView: View {
                     .padding(.top, 14)
 
                 if contents.isEmpty {
-                    if isLoading && pass.hasDelivered() {
+                    // 開いている間に届いた最初の1枚は、写真を引くまで「まだありません」と言わない
+                    if pass.hasDelivered(), isLoading || (!loadFailed && pass.hasUnchecked()) {
                         JPLoadingState(kind: .grid)
                     } else if loadFailed && pass.hasDelivered() {
                         ErrorBanner(title: L("乗車券を読み込めませんでした", "Couldn't load your tickets"),
@@ -146,8 +147,12 @@ struct PassBookView: View {
         .toolbar {
             ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }
         }
-        .task(id: "\(hidden.revision):\(attempt)") {
-            loadFailed = !(await pass.resolve(gallery: environment.gallery, profiles: environment.profiles))
+        // 開いている間に届いたら引き直す（前は開き直すまで出なかった・2026-12-30）
+        .task(id: "\(hidden.revision):\(attempt):\(pass.deliveredCount())") {
+            let read = await pass.resolve(gallery: environment.gallery, profiles: environment.profiles)
+            // 取り消された回は失敗と言わない（引き直す次の回が決める）
+            guard !Task.isCancelled else { return }
+            loadFailed = !read
             isLoading = false
         }
         .sheet(item: $reportTarget) { target in

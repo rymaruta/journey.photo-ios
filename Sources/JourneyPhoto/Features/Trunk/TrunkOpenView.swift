@@ -81,14 +81,11 @@ struct TrunkOpenView: View {
             return TrunkInsideContents(medals: [], showsCard: false, ticketCount: 0)
         }
         return TrunkInsideContents(badges: profile?.earnedBadges ?? BadgeSet(), isPro: profile?.isPro ?? false,
-                                   supporter: profile?.supporterInfo, ticketCount: ticketContents.count)
+                                   supporter: profile?.supporterInfo, ticketCount: tickets.count)
     }
 
     /// すれちがい帳に綴じた乗車券（届いたもの・見せてよいもの）
-    private var ticketContents: [PassCardContent] {
-        let book = pass.book(hiding: hidden.snapshot)
-        return pass.contents(book, book: book)
-    }
+    private var tickets: [PassEncounter] { pass.book(hiding: hidden.snapshot) }
 
     var body: some View {
         let contents = contents
@@ -187,7 +184,7 @@ struct TrunkOpenView: View {
             return
         }
         // 乗車券は端末の中の帳から。届いているのに写真がまだ引けていなければ、帳と同じ口で引く
-        if pass.hasDelivered(), ticketContents.isEmpty {
+        if pass.hasDelivered(), tickets.isEmpty {
             await pass.resolve(gallery: environment.gallery, profiles: environment.profiles, scope: .photosOnly)
         }
         guard profile == nil else { return }
@@ -283,7 +280,7 @@ struct TrunkOpenView: View {
 
     private var ticketPhotos: [Photo] {
         if let theirs { return theirs.ticketPhoto.map { [$0] } ?? [] }
-        return ticketContents.prefix(TrunkInsideContents.ticketStack).map(\.photo)
+        return tickets.prefix(TrunkInsideContents.ticketStack).compactMap { pass.photos[$0.photoId] }
     }
 
     // MARK: 指で引き下ろす
