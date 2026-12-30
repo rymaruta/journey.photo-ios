@@ -159,9 +159,6 @@ final class MapWishlistSheetTests: XCTestCase {
     func testWords() {
         XCTAssertEqual(MapWishlistSheetText.eyebrow(showsWeather: true, nearestFirst: false), "今日の日の入りと天気")
         XCTAssertEqual(MapWishlistSheetText.eyebrow(showsWeather: false, nearestFirst: false), "今日の日の入り")
-        // 作る口は今ある入口と同じ字
-        XCTAssertEqual(MapWishlistSheetText.createLabel(selected: 0), MyPageWishlistText.makeTrip)
-        XCTAssertEqual(MapWishlistSheetText.createLabel(selected: 3), SavedSpotsTrip.createLabel(count: 3))
         XCTAssertEqual(MapWishlistSheetText.line(sunset: "05:42", weather: .rain), "日の入り 5:42、雨")
         XCTAssertNil(MapWishlistSheetText.line(sunset: nil, weather: .clear), "日の入りが無いのに天気だけ言う")
         XCTAssertEqual(MapWishlistSheetText.rowAccessibility(name: "白川郷", distance: nil, line: "日の入り 16:39"), "白川郷、日の入り 16:39")

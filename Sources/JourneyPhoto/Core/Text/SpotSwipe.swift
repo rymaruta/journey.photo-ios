@@ -120,16 +120,21 @@ enum SpotSwipe {
 
     /// 挟む札の題（何が見られるかで言う）。
     /// 2026-11-14 判断（前回の点検の残り）: **「を」の後で改行し、文を「見る」で閉じる。** 前は明朝 22 の1文が
-    /// 「…旅行プラン」で折り返し、2行目が「で」1字だけになっていた（2026-11-13 の画面写真）
-    static func pauseTitle(wants: Int) -> String {
-        L("選んだ\(wants)か所を\n地図と旅行プランで見る",
+    /// 「…旅行プラン」で折り返し、2行目が「で」1字だけになっていた（2026-11-13 の画面写真）。
+    /// ログイン中は、選んだ場所がもう「行きたい場所」に入っていることを言う（2026-12-30。ここから旅行プランは作らない）
+    static func pauseTitle(wants: Int, signedIn: Bool) -> String {
+        if signedIn {
+            return L("選んだ\(wants)か所を\n行きたい場所に入れました",
+                     wants == 1 ? "Your 1 place is in Want to go" : "Your \(wants) places are in Want to go")
+        }
+        return L("選んだ\(wants)か所を\n地図と旅行プランで見る",
           wants == 1 ? "See your 1 place on a map and in a trip" : "See your \(wants) places on a map and in a trip")
     }
 
     /// 挟む札の説明（1行）
     static func pauseLine(signedIn: Bool) -> String {
         signedIn
-            ? L("日付を入れると、日ごとに並べた下書きになります", "Add dates to get a day-by-day draft.")
+            ? L("マイページの「行きたい場所」で、いつでも見られます", "Find them any time in Want to go on My Page.")
             : L("ログインすると、行きたい場所として地図に並びます", "Sign in to see them on your map.")
     }
 
@@ -137,15 +142,15 @@ enum SpotSwipe {
     /// 未ログインは「新規登録して見る」を主にする（札 #630・2026-11-15 判断。本番の会員は約7人で、払う画面に来る人の
     /// 多くはまだ登録していない。Web の `/swipe` と同じ字）。ログインは下の文字のボタン（`loginTitle`）
     static func actionTitle(signedIn: Bool) -> String {
-        signedIn ? L("旅行プランにする", "Make a trip") : L("新規登録して見る", "Sign up to see")
+        signedIn ? L("終わる", "Finish") : L("新規登録して見る", "Sign up to see")
     }
 
     /// 挟む札の、未ログインのときだけ出すログインの文字のボタン（Web の `/swipe` と同じ字）
     static var loginTitle: String { L("ログインして見る", "Sign in to see") }
 
-    /// 足元のボタン。未ログインは「地図で見る」（押すとログイン）、ログイン中は「旅行プランにする」
+    /// 足元のボタン。未ログインは「地図で見る」（押すとログイン）、ログイン中は「終わる」
     static func footerAction(signedIn: Bool) -> String {
-        signedIn ? L("旅行プランにする", "Make a trip") : L("地図で見る", "See on map")
+        signedIn ? L("終わる", "Finish") : L("地図で見る", "See on map")
     }
 
     /// 足元の数「行きたい 3 か所」

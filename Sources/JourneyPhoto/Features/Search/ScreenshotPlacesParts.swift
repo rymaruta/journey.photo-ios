@@ -135,7 +135,7 @@ struct ScreenshotMissedWords: View {
     }
 }
 
-/// 下の帯: 主ボタン（入れる・足す）と「このまま旅行プランにする」。入れる場所がもう無ければ、旅行プランが主ボタンになる
+/// 下の帯の主ボタン（入れる・足す）
 struct ScreenshotPlacesBar: View {
     let title: String
     /// 選んだ場所がある
@@ -144,7 +144,6 @@ struct ScreenshotPlacesBar: View {
     /// 入れられなかった訳（もう一度押せるよう、ボタンの上に残す）
     var failure: String?
     let action: () -> Void
-    var makeTrip: (() -> Void)?
 
     var body: some View {
         VStack(spacing: JPSpace.xxs) {
@@ -155,16 +154,7 @@ struct ScreenshotPlacesBar: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("screenshots.failed")
             }
-            if isReady || isBusy || makeTrip == nil {
-                mainButton
-                if let makeTrip { tripTextButton(makeTrip) }
-            } else if let makeTrip {
-                Button(action: makeTrip) {
-                    Text(ScreenshotPlacesText.makeTrip).jpPillButton(.main(onPhoto: false))
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("screenshots.makeTrip")
-            }
+            mainButton
         }
         .jpBottomBar()
     }
@@ -181,19 +171,6 @@ struct ScreenshotPlacesBar: View {
         .disabled(!isReady || isBusy)
         .opacity(isReady ? 1 : TripStyle.disabledOpacity)
         .accessibilityIdentifier("screenshots.add")
-    }
-
-    private func tripTextButton(_ makeTrip: @escaping () -> Void) -> some View {
-        Button(action: makeTrip) {
-            Text(ScreenshotPlacesText.makeTrip)
-                .font(JPFont.bodyEmphasis)
-                .foregroundStyle(WebTheme.accent)
-                .frame(maxWidth: .infinity, minHeight: WebTheme.minTapTarget)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(isBusy)
-        .accessibilityIdentifier("screenshots.makeTrip")
     }
 }
 
@@ -216,66 +193,6 @@ struct ScreenshotPicker: ViewModifier {
                 guard !picked.isEmpty else { return }
                 items = []
                 onPick(picked)
-            }
-    }
-}
-
-/// 旅行プランにする場所
-struct ScreenshotTripRequest: Identifiable, Equatable {
-    let id = UUID()
-    let spots: [OfficialSpot]
-
-    static func == (a: ScreenshotTripRequest, b: ScreenshotTripRequest) -> Bool { a.id == b.id }
-}
-
-/// 「このまま旅行プランにする」: 作る流れ（`TripCreateView`）を日付の段から開き、保存したらそのプランの画面を積む。
-/// ログインしていなければ先にログインの板を出し、ログインできたら続きを開く
-struct ScreenshotTripLaunch: ViewModifier {
-    @Binding var request: ScreenshotTripRequest?
-
-    @EnvironmentObject private var auth: AuthStore
-    @StateObject private var plans = TripPlansModel()
-    @State private var creating: ScreenshotTripRequest?
-    /// ログインを待っている頼み
-    @State private var waiting: ScreenshotTripRequest?
-    @State private var signIn: SignInRequest?
-    /// 保存したプラン。**板が閉じ切ってから積む**（`SavedSpotsMapView` と同じ）
-    @State private var pendingPlanId: String?
-    @State private var createdPlanId: String?
-
-    func body(content: Content) -> some View {
-        content
-            .onChange(of: request) { _, next in
-                guard let next else { return }
-                request = nil
-                if auth.userId == nil {
-                    waiting = next
-                    signIn = SignInRequest(reason: SignUpBenefit.tripPlan.signInReason)
-                } else {
-                    creating = next
-                }
-            }
-            .sheet(item: $signIn, onDismiss: {
-                let next = waiting
-                waiting = nil
-                if auth.userId != nil { creating = next }
-            }) { request in
-                SignInSheet(reason: request.reason, entry: request.entry)
-            }
-            .fullScreenCover(item: $creating, onDismiss: {
-                createdPlanId = pendingPlanId
-                pendingPlanId = nil
-            }) { request in
-                TripCreateView(plans: plans,
-                               initial: request.spots.prefix(TripPicker.pickMax).map { TripDraft.place(spot: $0) },
-                               startAtDates: true,
-                               notice: WishlistTripStart.overflowNotice(total: request.spots.count)) { planId in
-                    pendingPlanId = planId
-                    creating = nil
-                }
-            }
-            .navigationDestination(item: $createdPlanId) { planId in
-                TripPlanDetailView(planId: planId, model: plans)
             }
     }
 }

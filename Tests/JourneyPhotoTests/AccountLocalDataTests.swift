@@ -399,3 +399,24 @@ final class PushReleaseTests: XCTestCase {
         XCTAssertEqual(released, 1, "外し損ねた宛先がログアウトのあとも残っている")
     }
 }
+
+/// 消した画面が端末に残した控えの片づけ
+@MainActor
+final class LeftoverDataTests: XCTestCase {
+
+    /// まとめて返す画面の控えは、起動のときに全員の分を1回だけ消す。ほかの控えには触らない
+    func testCommentRepliesAreRemovedForEveryoneOnce() async throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "leftover-replies-" + UUID().uuidString))
+        defaults.set(["c1"], forKey: "comments.settled.A")
+        defaults.set(["c2"], forKey: "comments.settled.B")
+        defaults.set(["keep"], forKey: "comments.other.A")
+        LeftoverCommentReplies.removeOnce(defaults: defaults)
+        XCTAssertNil(defaults.object(forKey: "comments.settled.A"))
+        XCTAssertNil(defaults.object(forKey: "comments.settled.B"))
+        XCTAssertEqual(defaults.stringArray(forKey: "comments.other.A"), ["keep"])
+        // 2回目からは探しに行かない
+        defaults.set(["c3"], forKey: "comments.settled.A")
+        LeftoverCommentReplies.removeOnce(defaults: defaults)
+        XCTAssertNotNil(defaults.object(forKey: "comments.settled.A"))
+    }
+}

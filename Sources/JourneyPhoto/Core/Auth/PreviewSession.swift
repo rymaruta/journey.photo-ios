@@ -345,7 +345,7 @@ enum PreviewSession {
     /// 移動量・速さ、留まった札の払い、横に送る札の行の送りの位置、選んだ札の替わり）を見えない要素 `mypage.tabs.probe` に出す
     /// （`-JPPreviewTabSwipeProbe YES`・Debug のみ・2026-11-13 #187 Mac run 1227・`ProfileTabSwipeLog`）。Release では必ず false
     /// UI テストの見本だけ: ログイン中の「行きたい場所」に観光スポットを5か所入れておく（`-JPPreviewWishlist YES`・Debug のみ）。
-    /// ホームの先頭の旅行プランの札の「旅行プランを作る」から日付の段までを撮る（2026-12-11 札 #875 の3）。
+    /// 行きたい場所のある人の画面を撮る（2026-12-11 札 #875 の3）。
     /// どれも公開の台帳に在るスポット（旅行プランの見本 `TripPlanFixture` と同じ場所）。Release では必ず空
     static var wishlistSample: [String] {
         #if DEBUG

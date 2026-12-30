@@ -46,7 +46,7 @@ struct TripRouteCopyBar: View {
 }
 
 /// 帯を押したあとの受け口（ログインの案内、作る流れ、保存したプランを開く）。一冊の並びの中に置く見えない部品
-/// （下の帯の中に置くと、画面を積む口がナビゲーションに届くか確かめられない・`NextTripSeedsSection` と同じ置き方）
+/// （下の帯の中に置くと、画面を積む口がナビゲーションに届くか確かめられない）
 struct TripRouteCopyHost: View {
 
     let book: TripBook.Trip

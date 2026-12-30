@@ -31,8 +31,6 @@ struct DMAttachTray: View {
     let onPost: () -> Void
     /// 行きたい場所が0件: 観光スポットを探す画面を会話の上に積む
     let onFindSpots: () -> Void
-    /// 旅行プランが0件: 旅行プランを作る画面を開く
-    let onMakePlan: () -> Void
     let onPickPhoto: (Photo) -> Void
     let onPickSpot: (DMAttach.Spot) -> Void
     let onPickPlan: (TripPlan) -> Void
@@ -170,11 +168,11 @@ struct DMAttachTray: View {
         case .failed:
             failed(.plan)
         case .loaded(let items) where items.isEmpty:
-            // 共有できない会話（承認前）では、作っても送れない。訳だけを言い、ボタンは出さない
+            // 作るのは旅行プランの画面。ここでは作る所を言うだけ（共有できない会話では、その訳）
             ScrollView {
-                EmptyState(icon: nil, title: DMAttach.emptyPlanTitle, message: planLock ?? DMAttach.emptyPlanMessage,
-                           actionTitle: DMAttach.offersMakePlan(lock: planLock) ? HomePlanEntryText.createAction : nil,
-                           actionIdentifier: "dm.attach.makePlan", action: onMakePlan)
+                EmptyState(icon: nil, title: DMAttach.emptyPlanTitle, message: planLock ?? DMAttach.emptyPlanMessage)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("dm.attach.emptyPlan")
             }
         case .loaded(let items):
             ScrollView {

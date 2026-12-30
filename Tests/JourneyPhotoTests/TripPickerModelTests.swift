@@ -138,6 +138,19 @@ final class TripPickerModelTests: XCTestCase {
         XCTAssertFalse(model.wasWantedBefore("sp_a", inWishlist: true))
     }
 
+    /// 🔴 「行きたい場所に入れました」の数に、入れられなかった場所（圏外、上限）を数えない。もう一度足して入れば数える
+    func testWishedCountLeavesOutFailedPlaces() async throws {
+        let model = await loaded(try (0..<3).map { try spot("s\($0)") })
+        let first = try XCTUnwrap(model.decide(.want)), second = try XCTUnwrap(model.decide(.want))
+        XCTAssertEqual(model.wishedCount, 2, "入れている途中から数える")
+        model.noteWish(first.spotId, added: true)
+        model.noteWish(second.spotId, added: false)
+        XCTAssertEqual(model.wishedCount, 1)
+        XCTAssertEqual(model.picked.count, 2, "選んだ場所からは落とさない")
+        model.noteWish(second.spotId, added: true)
+        XCTAssertEqual(model.wishedCount, 2)
+    }
+
     // MARK: - 3. 上限
 
     func testWantStopsAtPickMaxButPassStillWorks() async throws {

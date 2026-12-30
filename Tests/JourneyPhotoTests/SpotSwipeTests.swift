@@ -107,15 +107,20 @@ final class SpotSwipeTests: XCTestCase {
     }
 
     func testPauseWordsSayWhatYouSee() {
-        XCTAssertEqual(SpotSwipe.pauseTitle(wants: 3), "選んだ3か所を\n地図と旅行プランで見る")
+        XCTAssertEqual(SpotSwipe.pauseTitle(wants: 3, signedIn: false), "選んだ3か所を\n地図と旅行プランで見る")
         // 2行目が1字だけにならない（「で」だけが次の行に落ちていた・2026-11-13）
-        let lines = SpotSwipe.pauseTitle(wants: 12).components(separatedBy: "\n")
-        XCTAssertEqual(lines.count, 2)
-        XCTAssertTrue(lines.allSatisfy { $0.count >= 4 })
+        for signedIn in [true, false] {
+            let lines = SpotSwipe.pauseTitle(wants: 12, signedIn: signedIn).components(separatedBy: "\n")
+            XCTAssertEqual(lines.count, 2)
+            XCTAssertTrue(lines.allSatisfy { $0.count >= 4 })
+        }
         // 未ログインは新規登録が主、ログインは下の文字のボタン（札 #630・Web の `/swipe` と同じ字）
         XCTAssertEqual(SpotSwipe.actionTitle(signedIn: false), "新規登録して見る")
         XCTAssertEqual(SpotSwipe.loginTitle, "ログインして見る")
-        XCTAssertEqual(SpotSwipe.actionTitle(signedIn: true), "旅行プランにする")
+        // ログイン中は、選んだ場所が「行きたい場所」に残ることを言って終われる。旅行プランは作らない（2026-12-30）
+        XCTAssertEqual(SpotSwipe.pauseTitle(wants: 3, signedIn: true), "選んだ3か所を\n行きたい場所に入れました")
+        XCTAssertEqual(SpotSwipe.actionTitle(signedIn: true), "終わる")
+        XCTAssertEqual(SpotSwipe.footerAction(signedIn: true), "終わる")
         XCTAssertEqual(SpotSwipe.footerAction(signedIn: false), "地図で見る")
         XCTAssertEqual(SpotSwipe.footerCount(2), "行きたい2か所")
     }

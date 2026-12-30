@@ -358,7 +358,9 @@ struct TripPickerView: View {
         model.enqueueWish {
             let outcome = await WishlistSync.set(key, wanted: true, store: store, service: service)
             // 成功は札が進むので言わない。**届かなかったときだけ**言う（選んだ場所は下書きに残る）
-            if let notice = WishlistSync.addProblemNotice(for: outcome) {
+            let problem = WishlistSync.addProblemNotice(for: outcome)
+            model.noteWish(current.spotId, added: problem == nil)
+            if let notice = problem {
                 toasts.show(notice.text, kind: notice.kind)
             }
         }
@@ -555,7 +557,7 @@ struct TripPickerView: View {
 struct TripPickerPause {
     let title: String
     let line: String
-    /// 主な操作の名前（「ログインして見る」「旅行プランにする」）
+    /// 主な操作の名前（「新規登録して見る」「終わる」）
     let actionTitle: String
     let action: () -> Void
     /// 払った・「続けて払う」を押した（呼び手が次に挟むまでの数を数え直す）

@@ -21,7 +21,6 @@ struct ScreenshotPlacesView: View {
     @State private var chosen: [PhotosPickerItem] = []
     /// 写真選びにスクショだけを並べる。画像で保存した記事や地図は「ほかの写真から選ぶ」で
     @State private var onlyScreenshots = true
-    @State private var tripRequest: ScreenshotTripRequest?
 
     var body: some View {
         ScrollView {
@@ -47,12 +46,12 @@ struct ScreenshotPlacesView: View {
             }
         }
         .safeAreaInset(edge: .bottom) {
-            if model.phase == .results, !model.result.found.isEmpty { bottomBar }
+            if model.phase == .results,
+               ScreenshotPlaces.showsBar(model.result.found, taken: taken, isSending: model.isSending) { bottomBar }
         }
         .modifier(ScreenshotPicker(isPresented: $choosing, items: $chosen, onlyScreenshots: onlyScreenshots) { items in
             begin(.photos(items))
         })
-        .modifier(ScreenshotTripLaunch(request: $tripRequest))
         .task { await model.prepare(environment: environment) }
         .onAppear { model.resume(environment: environment) }
         .onDisappear { model.stop() }
@@ -234,16 +233,8 @@ struct ScreenshotPlacesView: View {
                                 action: addToTrip)
         } else {
             ScreenshotPlacesBar(title: ScreenshotPlacesText.add(count: count), isReady: count > 0,
-                                isBusy: model.isSending, failure: model.failure, action: addToWishlist,
-                                makeTrip: tripAction)
+                                isBusy: model.isSending, failure: model.failure, action: addToWishlist)
         }
-    }
-
-    /// 「このまま旅行プランにする」。プランにする場所が無ければ出さない
-    private var tripAction: (() -> Void)? {
-        let places = ScreenshotPlaces.tripPlaces(model.result.found, selected: model.selected, added: model.added, taken: taken)
-        guard !places.isEmpty else { return nil }
-        return { tripRequest = ScreenshotTripRequest(spots: places) }
     }
 
     private func addToWishlist() {

@@ -5,12 +5,11 @@ import Foundation
 /// 2026-12-21 判断（ひゃんさんの許可「最高の案作業していいよ！」）: 札の2つの口（行きたい場所・旅行プラン）を
 /// 押すと、地図の上に半分の高さのシートが開く。地図は上に見えたまま。行きたい場所の側は、場所ごとに**今日の日の入り**を
 /// 並べ、Pro の人には**夕方の天気**も添える（光と天気の知らせと同じ `GET /user/light-forecast`・サーバーの回数は増やさない）。
-/// 押す回数: 行きたい場所から旅行プランを作るまで 3 → 2（札、「この中から旅行プランを作る」）。
+/// 押す回数: 行きたい場所から旅行プランに入れる画面まで 3 → 2（札、「旅行プランに入れる」）。
 ///
 /// - 日の入りは端末で計算する（`SunTimes`・通信しない）。時刻帯が決まらない場所は出さない（作り話の時刻を言わない）
 /// - 天気は Pro の人の観光スポットだけ（予報はサーバーが WeatherKit で取る）。予報の無い場所は日の入りだけ
-/// - 作る口の字は、今ある2つの入口とそろえる（何も選んでいなければ「この中から旅行プランを作る」、
-///   選んだら「このNか所で旅行プランを作る」）
+/// - 旅行プランに入れるボタンの字は、マイページの一覧と同じ（`SavedSpotsTrip.addLabel`）
 enum MapWishlistSheetText {
 
     /// シートの2つの側（札の口と同じ順）
@@ -27,11 +26,6 @@ enum MapWishlistSheetText {
         if nearestFirst { return L("現在地から近い順", "Closest first") }
         return showsWeather ? L("今日の日の入りと天気", "Today's sunset and weather")
                      : L("今日の日の入り", "Today's sunset")
-    }
-
-    /// 作る口の字。何も選んでいなければ全部から（`MyPageWishlistText.makeTrip`）、選んだらその数で（`SavedSpotsTrip.createLabel`）
-    static func createLabel(selected: Int) -> String {
-        selected == 0 ? MyPageWishlistText.makeTrip : SavedSpotsTrip.createLabel(count: selected)
     }
 
     /// 行きたい場所の地図への行（今までの札の行き先・ピンを地図で選ぶ画面）

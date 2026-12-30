@@ -89,8 +89,10 @@ struct MyPageView: View {
     @StateObject private var draftDeleter = DraftDeleteUndo()
     /// 枠から下書きの一覧を積む（押す・長押しのメニューの「下書きの一覧を開く」）
     @State private var showDraftsList = false
-    /// 行きたい場所の「この中から旅行プランを作る」（2026-12-11 札 #875・ホームの先頭の旅行プランの札と同じ行き先）
-    @State private var showWishlistCreate = false
+    /// 行きたい場所の「旅行プランに入れる」（2026-12-11 札 #875、2026-12-30）
+    @State private var wishlistTrip = WishlistTripStep.idle
+    /// 棚の点線の背「旅を計画する」から旅行プランの画面を積む（2026-12-30。前は行きたい場所から直に作り始めていた）
+    @State private var showTripPlans = false
     /// 旅のトランクの口が在るか（無い間は入口を出さない・2026-10-17）
     @ObservedObject private var trunkAvailability = TrunkAvailability.shared
     @State private var trunkForeground = TrunkForegroundGate()
@@ -132,8 +134,9 @@ struct MyPageView: View {
         .overlay(alignment: .bottom) { DraftUndoBar(deleter: draftDeleter, identifier: "mypage.drafts.undo") }
         // 下書きが変わったら（保存・削除・元に戻す）件数と枠をすぐ描き直す（#408）
         .background { DraftRevisionWatcher { refreshDraftCount() } }
-        // 行きたい場所から旅行プランを作る流れも格子の外から積む（作ったプランの日程の画面を積む・`wishlistTripCreate`）
-        .wishlistTripCreate(isPresented: $showWishlistCreate)
+        // 行きたい場所を旅行プランに入れる流れも格子の外から積む（新しく作ったプランの日程の画面を積む・`wishlistTripAdd`）
+        .wishlistTripAdd(step: $wishlistTrip)
+        .navigationDestination(isPresented: $showTripPlans) { TripPlansView() }
         // 下書きの一覧は格子の外から積む（遅延の格子の中の `navigationDestination` は効かないことがある）
         .navigationDestination(isPresented: $showDraftsList) {
             DraftsView(presentation: .pushed,
@@ -1083,15 +1086,19 @@ struct MyPageView: View {
                     tabRouter.openMap()
                 }
             case .list:
-                // 先頭に「この中から旅行プランを作る」（2026-12-11 札 #875・12-02 の決定）。押すと行きたい場所を全部選んだ状態で
-                // 日付の画面（ホームの先頭の旅行プランの札と同じ行き先・押す回数 1）。写真のある画面の主ボタン＝白
+                // 先頭に「旅行プランに入れる」（2026-12-11 札 #875・12-02 の決定、言葉は 2026-12-30）。まだ終わっていないプランが無い人は、
+                // 行きたい場所を全部選んだ状態で日付の画面（押す回数 1）。写真のある画面の主ボタン＝白
                 Button {
-                    showWishlistCreate = true
+                    wishlistTrip = .asked([])
                 } label: {
-                    Text(MyPageWishlistText.makeTrip)
-                        .jpPillButton(.main(onPhoto: true))
+                    HStack(spacing: JPSpace.xs) {
+                        if wishlistTrip == .working { ProgressView().tint(WebTheme.accentText) }
+                        Text(SavedSpotsTrip.addLabel())
+                    }
+                    .jpPillButton(.main(onPhoto: true))
                 }
                 .buttonStyle(.plain)
+                .disabled(wishlistTrip == .working)
                 .padding(.horizontal, ProfileV2.gutter)
                 .accessibilityIdentifier("mypage.wishlistTrip")
                 // 「地図で見る」（保存を地図で見る・2026-10-03）。並べるのは下の一覧と同じ行
@@ -1121,7 +1128,7 @@ struct MyPageView: View {
                 }
                 // 2026-12-21（最高の案「新しい案」4）: まだ行っていない所を上に、行った所を下に（撮影地とスポットをまたいで）。
                 // 行を長押しすると「地図で見る」「行きたい場所から外す」（見た目は変えない）。
-                // 「旅行プランに入れる」はマイページに置かない（2026-11-10 owner「マイページはかえなくていい」・札 #519）
+                // 「旅行プランに入れる」は行には置かない（2026-11-10 owner「マイページはかえなくていい」・札 #519）
                 ForEach(wanted.filter { visits[$0.slug] == nil }) { place in
                     wantedPlaceLink(place, pool: pool, visit: nil).viewTypeBoundary()
                 }
@@ -1430,7 +1437,7 @@ struct MyPageView: View {
             MyPageTripsShelf(deviceTrips: deviceTrips, trips: PreviewSession.tripShelfSample(trips, photos: model.photos),
                              posted: posted,
                              isPublic: LikedPhotos.fromPublicFeed(tabMemo.visibleFeed(feed, hidden: dropped)),
-                             photos: model.photos, onNewTrip: { showWishlistCreate = true })
+                             photos: model.photos, onNewTrip: { showTripPlans = true })
         }
     }
 
@@ -1786,7 +1793,7 @@ private struct MyPageTripsShelf: View {
     let isPublic: (Photo) -> Bool
     /// 自分の写真（旅の途中の旅行プランの背の写真）
     let photos: [Photo]
-    /// 点線の背「旅を計画する」（行きたい場所から旅行プランを作る画面へ）
+    /// 点線の背「旅を計画する」（旅行プランの画面へ）
     let onNewTrip: () -> Void
 
     /// 棚に出す端末の旅。見本の「旅が無いとき」と人の棚（`others`）では出さない（`PreviewSession.tripShelfSample`）

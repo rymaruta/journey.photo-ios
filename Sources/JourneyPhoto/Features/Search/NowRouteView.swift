@@ -8,6 +8,7 @@ import UIKit
 ///   「旅のいま」と同じ控え）。書き換わっても行の高さは変わらない
 /// - 送る座標は観光スポットの分だけ。**現在地はどこへも送らない**（1か所目への移動はまっすぐの距離の目安のまま）
 /// - 「これで行く」で1日の旅行プランを保存し、「旅のいま」を開く。保存できなければ、選んだ物を残してわけを出す
+/// - 今日はもう回れない時刻なら、明日の順番を見せて「行きたい場所」に入れる（旅行プランは作らない）
 struct NowRouteView: View {
 
     let here: Photo.Coords
@@ -38,6 +39,8 @@ struct NowRouteView: View {
     @State private var saved: Saved?
     /// 保存したプランがまだあるかを確かめている
     @State private var checking = false
+    /// 「行きたい場所」に入れている数。入れ終わるまで、ボタンの字の数を変えない
+    @State private var wishing: Int?
     @State private var openedPlanId: String?
     @State private var signInOpen: SignInRequest?
 
@@ -153,18 +156,19 @@ struct NowRouteView: View {
 
     private func goBar(_ route: NowRoute.Route) -> some View {
         let busy = plans.busy != nil
+        let waiting = busy || checking || wishing != nil || auth.isResolving
         return VStack(spacing: JPSpace.xs) {
             if let failure {
                 JPStateBand(kind: isOffline ? .offline : .partial, title: L("保存できませんでした", "Couldn't save"), message: failure)
             }
-            Button { Task { await go() } } label: {
-                Text(busy ? L("保存しています…", "Saving…") : NowRoute.goLabel(route.when))
+            Button { Task { await tapped(route) } } label: {
+                Text(busy ? L("保存しています…", "Saving…") : NowRoute.goLabel(route.when, toWish: wishing ?? unwished(route).count))
                     .jpPillButton(.main(onPhoto: false))
             }
             .buttonStyle(.plain)
             // 起動直後の、ログインしているか確かめている間は待つ（押しても何も起きない時間を作らない）
-            .disabled(busy || checking || auth.isResolving)
-            .opacity(busy || checking || auth.isResolving ? 0.6 : 1)
+            .disabled(waiting)
+            .opacity(waiting ? 0.6 : 1)
             .accessibilityIdentifier("nowRoute.go")
         }
         .jpBottomBar()
@@ -174,7 +178,7 @@ struct NowRouteView: View {
     private var empty: some View {
         EmptyState(icon: "mappin", title: L("いまから行ける観光スポットが見つかりませんでした", "No spots to visit right now"),
                    message: L("近くの一覧から、行きたい所を選べます。", "You can pick one from the nearby list."),
-                   actionTitle: L("近くの一覧に戻る", "Back to the list"), actionIdentifier: "nowRoute.back") { dismiss() }
+                   actionTitle: NowRoute.backLabel, actionIdentifier: "nowRoute.back") { dismiss() }
     }
 
     // MARK: - 選ぶ、替える
@@ -224,6 +228,26 @@ struct NowRouteView: View {
         guard !Task.isCancelled else { return }
         // 読めなかった行（索引のまま）は覚えない。次に読めたら写真が出る
         for spot in merged where !spot.isIndexOnly { detailed[spot.spotId] = spot }
+    }
+
+    // MARK: - 行きたい場所に入れる
+
+    /// まだ「行きたい場所」に入っていない所の鍵
+    private func unwished(_ route: NowRoute.Route) -> [String] {
+        route.stops.map { SavedSpotKey.official($0.slug) }.filter { !wishlist.contains($0) }
+    }
+
+    private func tapped(_ route: NowRoute.Route) async {
+        guard route.when == .tomorrow else { return await go() }
+        let keys = unwished(route)
+        guard !keys.isEmpty else { return dismiss() }
+        guard wishing == nil else { return }
+        wishing = keys.count
+        failure = nil
+        defer { wishing = nil }
+        let batch = await WishlistSync.addAll(keys, store: wishlist, service: environment.savedSpots)
+        failure = WishlistSync.failureText(batch)
+        if failure == nil { toasts.show(ScreenshotPlacesText.added(count: batch.added.count)) }
     }
 
     // MARK: - これで行く

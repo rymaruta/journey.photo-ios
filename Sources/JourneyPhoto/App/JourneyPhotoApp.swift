@@ -73,6 +73,8 @@ struct JourneyPhotoApp: App {
         PerfRecorder.shared.event("app.init.tabBarStyle")
         // 消したとおまわり号の、端末全体の控えを1回だけ消す（2026-11-23・札 #709。2回目からは鍵を1つ読むだけ）
         LeftoverCamperData.removeDeviceDataOnce()
+        // お知らせでまとめて返す画面が残した控えも1回だけ消す（2026-12-30）
+        LeftoverCommentReplies.removeOnce()
         defer { PerfRecorder.shared.event("app.init.end") }
         do {
             try AuthGateway.configure()

@@ -55,6 +55,17 @@ final class TripPickerModel: ObservableObject {
         inWishlist && !addedHere.contains(spotId)
     }
 
+    /// 「行きたい」に入れられなかった場所（`spotId`・圏外、上限）。もう一度足して入れば外れる
+    @Published private(set) var wishFailed: Set<String> = []
+
+    /// 足す要求の結果（列の順に届くので、最後の結果が残る）
+    func noteWish(_ spotId: String, added: Bool) {
+        if added { wishFailed.remove(spotId) } else { wishFailed.insert(spotId) }
+    }
+
+    /// 選んだ場所のうち「行きたい」に入った数（入れている途中も数える）。「入れました」と言う札に使う
+    var wishedCount: Int { picked.filter { !wishFailed.contains($0.spotId) }.count }
+
     /// 足す要求を列に積んだ
     func markAdded(_ spotId: String) {
         addedHere.insert(spotId)

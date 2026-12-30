@@ -13,7 +13,7 @@ import SwiftUI
 /// - 保存は1回（題・日程・日付を1回で送る今の口 `TripPlansModel.create`）。サーバー・プランの形は変えない
 ///
 /// 押す回数（5 か所 · 1 泊 2 日）: 今 23 回 → 12 回（作る 1・選ぶ 5・次へ 1・月送り 1・日 2・下書きを見る 1・保存 1）。
-/// 入口は一覧の「旅行プランを作る」・行きたい場所の地図（②から始める）・どの頁からも「旅行プランに入れる」の「新しい旅行プラン」
+/// 入口は旅行プランの画面と、行きたい場所を見つけたときの「旅行プランに入れる」（写真、観光スポット、行きたい場所の一覧。②から始める）
 struct TripCreateView: View {
 
     @ObservedObject var plans: TripPlansModel
@@ -28,16 +28,15 @@ struct TripCreateView: View {
     /// 書きかけを読み終えた（読む前の空で上書きしない）・まだ保存していない
     @State private var keepsDraft = false
 
-    /// - `initial`: はじめから選んだ場所（地図から・撮影スポットの頁から）
+    /// - `initial`: はじめから選んだ場所（行きたい場所の一覧から・撮影スポットの頁から）
     /// - `startAtDates`: ②から始める（①に戻れば選んだ場所が並んでいる）
     /// - `notice`: 日付の段の頭に出す1行（行きたい場所が上限より多く、上限まで選んだとき・`WishlistTripStart.overflowNotice`）
     /// - `start`: はじめから選んでおく出発日（「2027-08-07」）。写真の詳細の「旅行プランに入れる」が、写真のいちばん多い月の
     ///   週末を渡す（`VisitMonths.suggestedStart`・2026-12-14）。暦はその月で開き、変えられる
-    /// - `title`: はじめから入れておく題（旅の一冊の「次の旅の種」が、下書きの名前を渡す・`NextTripSeeds`・2026-12-14）。変えられる
     /// - `route`: ほかの人の旅と同じ順で作る（`TripRouteCopy`・2026-12-22）。渡したら `initial` は使わず、日の分け方と順番を変えない
     /// - `draftOwner`: 「旅行プランを作る」をふつうに開いた人。渡すと、途中で閉じた続きから始め、選んだ物を端末に残す（`TripCreateDraftStore`）
     init(plans: TripPlansModel, initial: [TripDraft.Place] = [], startAtDates: Bool = false, notice: String? = nil,
-         start: String? = nil, title: String? = nil, route: TripRouteCopy.Route? = nil,
+         start: String? = nil, route: TripRouteCopy.Route? = nil,
          draftOwner: String? = nil, onSaved: @escaping (String) -> Void) {
         self.plans = plans
         self.onSaved = onSaved
@@ -50,7 +49,6 @@ struct TripCreateView: View {
         }
         if let notice { model.startNotice = notice }
         model.start = start
-        if let title { model.title = String(title.prefix(TripPlanService.titleMax)) }
         _model = StateObject(wrappedValue: model)
         _showDates = State(initialValue: startAtDates && model.count > 0)
     }

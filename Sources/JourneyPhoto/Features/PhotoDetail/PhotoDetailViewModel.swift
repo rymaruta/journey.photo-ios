@@ -53,7 +53,7 @@ final class PhotoDetailViewModel: ObservableObject {
         didSet {
             guard replyingTo?.id != oldValue?.id, !isSwitchingPhoto else { return }
             waitingReplyId = nil
-            TypingDrafts.rememberReply(replyingTo?.id, on: draftPlace(photoId))
+            TypingDrafts.rememberReply(replyingTo?.id, on: .comment(photoId))
         }
     }
     /// 覚えていた返信の相手の id。**コメントを読み終えるまで待ってから付ける**（`applyComments`）——相手のコメントが
@@ -128,8 +128,6 @@ final class PhotoDetailViewModel: ObservableObject {
     /// いま画面の上に出ている1枚。**束を左右に送ると替わる**（`show`）
     private(set) var photoId: String
     private let social: SocialService
-    /// 返す相手が決まっている回の、相手のコメント（`init` の `answering`）
-    private let answering: PhotoComment?
 
     /// **画面ができてから入る。** `@StateObject` の初期化時には
     /// `EnvironmentObject`（＝ログイン状態）をまだ読めないので、
@@ -139,29 +137,20 @@ final class PhotoDetailViewModel: ObservableObject {
 
     /// - Parameter initialLikes: 一覧から来た写真の数。**読み込みが終わるまで 0 と出さない**
     ///   （圏外で取れなかった回も、一覧の数を出し続ける）
-    /// - Parameter answering: 返す相手のコメントが決まっている回（お知らせの「コメントに続けて返す」・`CommentAnswerSession`）。
-    ///   はじめからそのコメントへの返信になり、書きかけもそのコメントの分だけを使う
-    init(photoId: String, social: SocialService, initialLikes: Int? = nil, answering: PhotoComment? = nil) {
+    init(photoId: String, social: SocialService, initialLikes: Int? = nil) {
         self.photoId = photoId
         self.social = social
-        self.answering = answering
         self.likes = initialLikes
         // 前に開いたときの打ちかけのコメント（init の中なので覚え直さない）
-        comment.text = TypingDrafts.recalled(draftPlace(photoId))
-        waitingReplyId = TypingDrafts.recalledReply(draftPlace(photoId))
-        if let answering { replyingTo = answering }
+        comment.text = TypingDrafts.recalled(.comment(photoId))
+        waitingReplyId = TypingDrafts.recalledReply(.comment(photoId))
         // 打ち直したら古い失敗を消し、写真ごとに覚える（init で戻した文は覚え直さないので、つなぐのは後）
         comment.onEdit = { [weak self] text in self?.commentEdited(text) }
     }
 
-    /// 書きかけを覚える場所。返す相手が決まっている回（`answering`）は、そのコメントの分
-    private func draftPlace(_ id: String) -> TypingDrafts.Place {
-        answering.map { .commentReply(photoId: id, commentId: $0.id) } ?? .comment(id)
-    }
-
     private func commentEdited(_ text: String) {
         if commentPostError != nil { commentPostError = nil }
-        TypingDrafts.remember(text, on: draftPlace(photoId))
+        TypingDrafts.remember(text, on: .comment(photoId))
     }
 
     /// 今の人（`auth.userId`）。**ログインの有無ではなく人で見る**——A から B へ直接切り替えた
@@ -213,8 +202,8 @@ final class PhotoDetailViewModel: ObservableObject {
             commentCount = nil
             commentsUnavailable = false
             // 前の1枚の書きかけは前の1枚に覚えてある。この1枚の書きかけを欄に戻す
-            draftComment = TypingDrafts.recalled(draftPlace(photoId))
-            waitingReplyId = TypingDrafts.recalledReply(draftPlace(photoId))
+            draftComment = TypingDrafts.recalled(.comment(photoId))
+            waitingReplyId = TypingDrafts.recalledReply(.comment(photoId))
             comment.picks = []
             errorMessage = nil
             commentPostError = nil
@@ -355,7 +344,7 @@ final class PhotoDetailViewModel: ObservableObject {
         waitingReplyId = nil
         let target = comments.first { $0.id == id }
         guard let target, CommentThreads.canReply(to: target, viewerId: userId, acceptsComments: true) else {
-            TypingDrafts.rememberReply(nil, on: draftPlace(photoId))
+            TypingDrafts.rememberReply(nil, on: .comment(photoId))
             return
         }
         replyingTo = target
@@ -491,23 +480,21 @@ final class PhotoDetailViewModel: ObservableObject {
         }
     }
 
-    func postComment() async { _ = await submitComment() }
-
-    /// 欄の文を送る。**送れたら、サーバーが返したコメント**（送らなかった・送れなかった回は nil）
-    func submitComment() async -> PhotoComment? {
+    /// 欄の文を送る
+    func postComment() async {
         // 二度押しで同じ文を2件送らない（ボタンが押せなくなるのは描き直しの後）。
         // 先頭で断る——下で知らせを消す前に（二度目の押下で別の失敗の知らせを消さない）
-        guard !isPosting else { return nil }
+        guard !isPosting else { return }
         let text = draftComment.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return nil }
+        guard !text.isEmpty else { return }
         errorMessage = nil
         commentPostError = nil
         guard isSignedIn else {
             errorMessage = L("コメントするにはログインしてください", "Sign in to comment")
-            return nil
+            return
         }
         // 読み直しの答えで、入れた自分のコメントが上書きされない（`reloadComments`）
-        guard !isReloadingComments else { return nil }
+        guard !isReloadingComments else { return }
         let id = photoId
         postingComments.insert(id)
         defer { postingComments.remove(id) }
@@ -530,7 +517,6 @@ final class PhotoDetailViewModel: ObservableObject {
             if isChecking,
                let arrived = sending.arrived(in: try await social.comments(photoId: id, signedIn: true).items, by: userId) {
                 comment = arrived
-                if let target { SettledComments.add([target], for: arrived.uid) }
             } else {
                 isChecking = false
                 comment = try await social.postComment(photoId: id, text: text, replyTo: target,
@@ -540,10 +526,10 @@ final class PhotoDetailViewModel: ObservableObject {
             // 送った先の1枚に控える（隣へ送った後に届いても、戻ったときに出す）
             postedComments[id, default: []].append(comment)
             // 送れた文は忘れる（隣へ送った後でも、戻ったときに送った文を欄に戻さない）
-            TypingDrafts.sent(text, on: draftPlace(id))
+            TypingDrafts.sent(text, on: .comment(id))
             // 消したときの 404 の読み方を分けるため、投稿した時刻を控える（`deleteComment`）
             postedAt[comment.id] = now()
-            guard id == photoId else { return comment }
+            guard id == photoId else { return }
             // **送っている間に読み直した一覧に、もう載っていることがある。**
             // そのときは足さない（同じコメントが2つ・数が1つ多く出ていた）
             if !comments.contains(where: { $0.id == comment.id }) {
@@ -561,7 +547,6 @@ final class PhotoDetailViewModel: ObservableObject {
             // 送った相手への返信中だけ外す（送っている間に別の人へ押し替えていたら残す）
             if replyingTo?.id == target { replyingTo = nil }
             if waitingReplyId == target { waitingReplyId = nil }
-            return comment
         } catch {
             if !isChecking {
                 let unsure = NameFieldRetry.mayHaveSucceeded(error) ? sending : nil
@@ -577,7 +562,6 @@ final class PhotoDetailViewModel: ObservableObject {
             } else {
                 errorMessage = message
             }
-            return nil
         }
     }
 

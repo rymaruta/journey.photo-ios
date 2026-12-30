@@ -111,7 +111,7 @@ final class TopCardPhotoSlotTests: XCTestCase {
     func testCardsFitTheLowHeightAtTheDefaultTextSize() {
         let face = TopCardFace(eyebrow: "行きたい場所", eyebrowLabel: "行きたい場所", title: "花巻 大沢温泉",
                                line: "雪の木々に囲まれた、川沿いの湯", detail: "あなたの行きたい場所です", backdrop: nil)
-        let entry = HomePlanEntryCard(entry: .create(wishCount: 8)) {}
+        let entry = HomePlanEntryCard(entry: .explore) {}
         for (name, view) in [("4行", AnyView(face)), ("旅行プラン", AnyView(entry))] {
             // 横にめくる並びの札の幅（390 の画面で 342）に、左右の余白 16 ずつを足した幅
             let size = UIHostingController(rootView: view.frame(width: 374).fixedSize(horizontal: false, vertical: true)
