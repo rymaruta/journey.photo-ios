@@ -1,10 +1,7 @@
 import SwiftUI
 
-/// 「@ユーザー名 · 居住地」の1行（`ProfileLine.handleAndHome`）。マイページと人のページで使う。
-///
-/// 居住地は**地図には出さない**（住んでいる場所はピンにしない）。
-/// 頭の印はマイページの板（05c）どおり**線のピン**（11pt）——絵文字の「📍」は赤く出ていた。
-/// 人のページの板（31）はピンを描いていないので `showsPin: false`
+/// 「@ユーザー名 · 居住地」の1行（`ProfileLine.handleAndHome`）。居住地は**地図には出さない**。
+/// 頭の印は線のピン（絵文字の「📍」は赤く出る）。人のページは `showsPin: false`
 struct ProfileHandleLine: View {
 
     let line: ProfileLine.HandleAndHome

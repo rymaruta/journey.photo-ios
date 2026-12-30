@@ -29,11 +29,7 @@ struct TopCardFace: View {
     nonisolated static let trailingReserve: CGFloat = 36
 
     var body: some View {
-        // **v2（Main の板「上の札を写真つきの横長カードに」）**:
-        // 左に写真（幅 88・札の高さいっぱい・薄めない）、右に 眉（真鍮＋消える線）→ 明朝の題 →
-        // 12 の text-2 の一行 → 出典。地は札の面（#0E0E0F）に白 8% の縁・角 16。
-        // 以前は写真を右に 35% の薄さで敷き、題は明朝 26 だった。写真を薄めずに置けるので、
-        // 字を写真の上に重ねない（真鍮の眉を黒地の上に置ける・CLAUDE.md）
+        // 左に写真（薄めない）、右に 眉 → 明朝の題 → 一行 → 出典。写真に字を重ねない
         HStack(alignment: .center, spacing: 0) {
             if let ownShot {
                 TopCardPhotoSlot { LibraryShotImage(id: ownShot, side: HomeTopCardView.photoWidth) }
@@ -103,9 +99,7 @@ struct TopCardFace: View {
     }
 
     /// 写真の出典の1行（`TopCardCredit`）。札の背も行の数も変えず、出典の頭を必ず見せる。
-    /// 入る最初の形を出す: 地域＋出典 → 県＋出典 → 出典だけ → 作者の後ろだけを切る（ライセンス名は先に幅を取って残す）。
-    /// 前は1本の字を真ん中で切り、ちょうど「写真: 作者」が消えていた。
-    /// 読み上げは形にかかわらず全文（地域と出典）。全文は札を押した先（`SpotImageCredit`）にリンクつきで出ている
+    /// 入る最初の形を出す: 地域＋出典 → 県＋出典 → 出典だけ → 作者の後ろだけを切る（ライセンス名は残す）。読み上げはいつも全文
     private func creditLine(_ credit: TopCardCredit) -> some View {
         ViewThatFits(in: .horizontal) {
             ForEach(credit.wholeLines, id: \.self) { line in

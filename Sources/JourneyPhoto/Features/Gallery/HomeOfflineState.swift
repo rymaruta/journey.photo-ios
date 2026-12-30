@@ -55,11 +55,7 @@ struct HomeOfflineState: View {
     }
 }
 
-/// 圏外のホームの「圏外で開ける旅」（最高の案「新しい案」3・2026-12-21 ひゃんさん「まかせる」）。
-///
-/// 山や島で電波が無いときにいちばん要るのは、端末に保存した旅（地図と行き先）。前は ≡ のメニュー、設定、旅行プランの一覧の
-/// 頭からしか開けなかった。**保存した旅があるときだけ**、圏外の状態と帯の下に出す（無い人には何も足さない）。
-/// 押す回数: 今 3（タブ → 旅行プラン → 旅）→ 案 1
+/// 圏外のホームの「圏外で開ける旅」。**保存した旅があるときだけ**、圏外の状態と帯の下に出す
 struct HomeOfflineTrips: View {
     @EnvironmentObject private var offline: OfflineTripStore
 
@@ -108,11 +104,8 @@ struct HomeOfflineTrips: View {
     static var note: String { L("電波が無くても、地図と行き先は開けます", "Maps and stops open without a signal") }
 }
 
-/// 電波が戻ったときにホームを読み直すかの決まり。
-///
-/// 画面に出ている間に戻ればすぐ読み直す。**別のタブ・上に詳細を積んでいる間に戻ったら印だけ立て**、
-/// 戻ってきたとき（`GalleryView.landOnScreen`）に読み直す——以前は出ていない間に戻った回を捨て、
-/// 戻ってもホームに「電波が届いていません」の帯が残った（前に見た写真のまま）
+/// 電波が戻ったときにホームを読み直すかの決まり。画面に出ている間に戻ればすぐ読み直す。
+/// **別のタブ・上に詳細を積んでいる間に戻ったら印だけ立て**、戻ってきたとき（`GalleryView.landOnScreen`）に読み直す
 enum HomeReconnect {
     enum Action: Equatable { case reloadNow, reloadWhenBack, nothing }
 

@@ -11,12 +11,9 @@ struct FavoritesView: View {
     @EnvironmentObject private var auth: AuthStore
     @EnvironmentObject private var favorites: FavoritesStore
     @EnvironmentObject private var hidden: ModerationStore
-    /// 引き当て先（公開一覧＋自分の写真・`PhotoPools`）とサーバーのいいね一覧、
-    /// 読み込みの答えを入れる時機（`LikedPhotosScreen`・H-2）。
-    /// 以前のマイページのタブは自分の写真も見ていた——公開一覧だけだと、
-    /// 自分の非公開の写真へのいいねが落ちる。サーバーの一覧は控えを書き換えず、
-    /// 絞るときに和を取る（`refilter`）。**戻るたびに読み直し、答えは画面に
-    /// 出ている間だけ入れる。取れなかった回は同じ人なら前の一覧を残す**
+    /// 引き当て先（公開一覧＋自分の写真・`PhotoPools`）とサーバーのいいね一覧、読み込みの答えを入れる時機（`LikedPhotosScreen`）。
+    /// 公開一覧だけだと、自分の非公開の写真へのいいねが落ちる。サーバーの一覧は控えを書き換えず、絞るときに和を取る（`refilter`）。
+    /// **戻るたびに読み直し、答えは画面に出ている間だけ入れる。取れなかった回は同じ人なら前の一覧を残す**
     @State private var screen = LikedPhotosScreen()
     /// 画面に出す分。**描画のたびに絞らない。**
     ///

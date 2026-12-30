@@ -368,9 +368,7 @@ struct LightForecastView: View {
     }
 }
 
-/// 1週間の予報の表（板 LightForecast）。1マスは2段で、上に天気の印と時刻、下に見込み。
-///
-/// 前は日ごとに3行ずつ縦に続き、7日で 21 行になって見比べられなかった。
+/// 1週間の予報の表。1マスは2段で、上に天気の印と時刻、下に見込み。
 /// **語が途中で折れる大きさの文字と幅では表にしない**（`LightForecastStyle.tableWidth`）——日の下に時間帯を1行ずつ並べる
 struct LightWeekTable: View {
     let week: [LightForecastText.DayLine]

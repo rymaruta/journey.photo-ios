@@ -168,11 +168,7 @@ struct GalleryView: View {
         homeStates
         .viewTypeBoundary()
         .webScreen()
-        // **Web のヘッダーと同じ名前を出す。** あちらは全ページ共通で
-        // 「Journey Photo」を左上に出している（`app/layout.tsx` の
-        // `<header>`・高さ64・`bg-black/60`・下辺 `border-white/10`）。
-        // 大見出しで「ギャラリー」と出していたので、開いた瞬間に
-        // 別のサイトに見えていた
+        // Web のヘッダーと同じ名前を出す（`app/layout.tsx` の `<header>`）
         .navigationTitle("Journey Photo")
         .navigationBarTitleDisplayMode(.inline)
         // 見出しはどの画面も同じ（ロゴ・探す・お知らせ・メニュー・`AppHeaderItems`）。
@@ -296,12 +292,9 @@ struct GalleryView: View {
     private var homeSignals: some View {
         homeLoads
         .viewTypeBoundary()
-        // **前面に戻ったら輪を読み直す。** 日をまたいで戻っても昨日の輪のまま、
-        // フォローしている人の新しいストーリーも出なかった
-        // **背面から戻ったときだけ。** コントロールセンター・Face ID・許可の確認から
-        // 戻るたび（inactive → active）に読み直すと、読み込み中の輪を取り消して取り直していた
-        // 背面で起動された回（通知・位置など）は、最初の値に `onChange` が来ないので
-        // ここで印を立てる（前面に来たとき輪を読み直す）
+        // **前面に戻ったら輪を読み直す。背面から戻ったときだけ**——コントロールセンターなど（inactive → active）でも読み直すと、
+        // 読み込み中の輪を取り消して取り直す
+        // 背面で起動された回は、最初の値に `onChange` が来ないのでここで印を立てる
         .onAppear { if scenePhase == .background { wentToBackground = true } }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background {
@@ -529,11 +522,9 @@ struct GalleryView: View {
         model.markOnScreen()
         Task { await model.applyPendingPages() }
         dropped = hidden.snapshot
-        // **戻ってきたら毎回自分の写真を読み直す**（`MyPageView` と同じ形）。
-        // 合図が来ない変わり方がある——すでに「消した」印の付いた写真を消した・
-        // 下書きを公開にした（`hidden.revision` が進まない）。
+        // **戻ってきたら毎回自分の写真を読み直す**。合図（`hidden.revision`）が来ない変わり方がある（下書きを公開にした回など）。
         // `reloadHidden` は自分の写真も読むので、その回は二重に取りに行かない
-        // 長く離れて戻ったときに別のタブ・詳細を開いていた回は、ここで読み直す（`HomeReturn`・自分の写真もこの中で読む）
+        // 長く離れて戻ったときに別のタブ・詳細を開いていた回は、ここで読み直す（`HomeReturn`）
         let staleOnLanding = away.refreshesOnLanding(offline: connectivity.isOffline)
         if needsReload {
             reloadHidden()
@@ -562,10 +553,8 @@ struct GalleryView: View {
             await environment.gallery.setHidden(hidden.snapshot)
             await model.load()
         }
-        // 自分の写真も読み直す。消した・非公開にした写真の札（1年前・旅の一冊・今週のお題）が
-        // 残り、押すと 404 だった（写真を消す・非公開にすると `revision` が進む）。
-        // 書いた直後はサーバーの索引が古い答えを返しうるので、その回は次に読み直すまで
-        // 札に残りうる（印で絞る形は回帰が出たのでやめた）
+        // 自分の写真も読み直す（消した・非公開にした写真の札が残ると、押すと 404）。
+        // 書いた直後はサーバーの索引が古い答えを返しうるので、その回は次に読み直すまで札に残りうる
         reloadMyPhotos()
     }
 
@@ -632,10 +621,8 @@ struct GalleryView: View {
 
     /// UI テストのときだけ: 中身の上端（`FeedTopProbe`）。
     ///
-    /// **ホームの `@State` に持たない。** 送るたびに書くので、Mac run 1779 の「ホームを速く送る」の段で
-    /// ホームの body が 275 回（`chg.GalleryView.__feedProbeTop` 270 回）・マスが 5,521 回評価し直され、利用者の端末では起きない重さを
-    /// 測っていた。入れ物は見張らない `@State`（`ObservableObject` でも `@StateObject` にしない＝ホームは描き直さない）に置き、
-    /// 見えない要素（`FeedProbeLabel`）だけがそれを見張る
+    /// **ホームの `@State` に持たない**（送るたびに書くので、ホームの body を描き直させ、利用者の端末では起きない重さを測る）。
+    /// 見張らない入れ物に置き、見えない要素（`FeedProbeLabel`）だけがそれを見張る
     @State private var feedProbeTop = FeedTopValue()
 
     /// ホームは**板 01c の写真の並び**（`HomeMosaic`）。集約ページ（タグ・色・機材）は `PhotoGrid`（端から端まで）。
@@ -1055,12 +1042,8 @@ final class HomeFeedPageMemo {
     /// 計算した回数（試験用）
     var computeCount: Int { memo.computeCount }
 
-    /// 新着（`latest`・新しい順）で、いちばん新しい**自分以外の人**の写真の作者の札が、写真の札（`feed.photo`）の
-    /// 上から何枚目か（0 から・1. の札も数える）。UI テストが「新着の作者」の写真を開くため（`home.feed.probe` の `newestOther`）。
-    ///
-    /// 新着の1枚目が見本の利用者自身の写真（67d49a68…）
-    /// だった。見本のストーリーは**自分以外の**新着の作者に付く（`PreviewBackend.previewStories` は `user != me`）ので、
-    /// 自分の写真から作者の輪を開くと自分のストーリー（1本）で、紹介の写真の付いた2本目に届かなかった
+    /// 新着（`latest`）で、いちばん新しい**自分以外の人**の写真の作者の札が、写真の札（`feed.photo`）の上から何枚目か（0 から）。
+    /// UI テストが使う（`home.feed.probe` の `newestOther`。見本のストーリーは自分以外の作者に付く）
     static func newestOtherTile(_ rows: Rows, latest: [Photo], viewerId: String?) -> Int? {
         func owner(_ photo: Photo) -> String? { photo.userId ?? photo.uploadedBy }
         guard let author = latest.lazy.compactMap(owner).first(where: { $0 != viewerId }) else { return nil }
@@ -1105,11 +1088,8 @@ final class HomeFeedPageMemo {
     }
 }
 
-/// ホームの札や段に渡す写真の並びの控え。
-///
-/// 前はホームの body のたびに `dropped.visible(model.allPhotosForTheme)` を4回、自分の写真の絞り込みを2回作っていた。
-/// 毎回新しい配列なので、受け取る札（`HomeTopCardView` の `==` など）は中身を1枚ずつ比べ、全件をなめ直していた。
-/// 材料（同じ入れ物なら中身を見ずに一致）と絞る印が同じなら、前と同じ配列を返す。中身は前と同じ
+/// ホームの札や段に渡す写真の並びの控え。材料と絞る印が同じなら、前と同じ配列を返す
+/// （毎回新しい配列を作ると、受け取る札の `==` が全件をなめ直す）
 final class HomeShownPhotosMemo {
 
     struct VisibleKey: Equatable {

@@ -56,10 +56,7 @@ struct HomeSideSwitch: View {
     }
 }
 
-/// 発見フィードの右の列（いいね、行きたい、行き先、共有）の大きさ。
-///
-/// 2026-12-16 owner「いいねとか行きたいのボタンもなんか大きすぎるな」で、印を 26〜28pt から 20pt、
-/// 太さを中くらいに下げ、押せる所を 56〜64×56 から 52×44 にした（押せる高さ 44 は保つ）。字は本文系の最小の 12pt
+/// 発見フィードの右の列（いいね、行きたい、行き先、共有）の大きさ。写真の上なので小さめに（押せる高さ 44 は保つ）
 enum DiscoverColumnMetrics {
     static let icon: CGFloat = 20
     static let weight: Font.Weight = .medium

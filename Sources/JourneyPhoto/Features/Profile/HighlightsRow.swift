@@ -30,10 +30,8 @@ struct HighlightsRow: View {
     @ObservedObject private var revision = HighlightRevision.shared
 
     var body: some View {
-        // **入れ物は必ず1つ置く。** 中身の有無で枝を分けて、それぞれに
-        // `.task` を付けていたので、読み終わった瞬間に枝が入れ替わり
-        // **同じ取得が2回**走っていた（無限にはならないが、開くたびに
-        // 往復が1つ余る）。見張りは1本ずつ、が `getStories` の戒めと同じ。
+        // **入れ物は必ず1つ置く。** 中身の有無で枝を分けてそれぞれに `.task` を付けると、読み終わった瞬間に枝が入れ替わり
+        // **同じ取得が2回**走る
         VStack(alignment: .leading, spacing: 8) {
             // **取れる前は何も出さない。** 空と「まだ読んでいない」を分ける
             // ——先に「まだありません」を出すと、読み終わった瞬間に入れ替わる

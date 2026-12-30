@@ -41,11 +41,8 @@ final class GalleryViewModel: ObservableObject {
     /// 手元の集合を潰さないために見る（人が替わった回だけ空にする）
     private var followingOwner: String?
     private var viewerId: String?
-    /// **見ていた人から替わった先の人たち**（いまの人は入らない）。
-    ///
-    /// 遅れて着いた前の人のフォロー一覧（`refreshFollowing`）を捨てる目印。
-    /// `self.viewerId` と違うだけでは捨てない——人が替わった直後（`use` の前）に
-    /// 取れた**今の人**の集合まで捨てることになる
+    /// **見ていた人から替わった先の人たち**（いまの人は入らない）。遅れて着いた前の人のフォロー一覧（`refreshFollowing`）を捨てる目印。
+    /// `self.viewerId` と違うだけでは捨てない——人が替わった直後に取れた**今の人**の集合まで捨てる
     private var departedViewerIds: Set<String> = []
 
     /// 見ている人を入れ替える。前の人を「離れた人」に入れ、戻ってきた人は外す
@@ -56,11 +53,8 @@ final class GalleryViewModel: ObservableObject {
         viewerId = newViewer
     }
 
-    /// **画面がこれから取りに行く人**を知らせる（`.task` の頭・await の前）。
-    ///
-    /// A→B→A と戻ったとき、戻った A は `use` が走るまで「離れた人」に入ったまま
-    /// なので、その間に引き下げで取れた A の正しい一覧を `refreshFollowing` が
-    /// 捨てていた。見ている人（`viewerId`）はここでは替えない
+    /// **画面がこれから取りに行く人**を知らせる（`.task` の頭・await の前）。A→B→A と戻ったとき、戻った A が
+    /// 「離れた人」に入ったままだと、取れた正しい一覧まで捨てられる。見ている人（`viewerId`）はここでは替えない
     func expect(viewerId newViewer: String?) {
         if let old = viewerId, old != newViewer { departedViewerIds.insert(old) }
         if let newViewer { departedViewerIds.remove(newViewer) }
@@ -117,11 +111,8 @@ final class GalleryViewModel: ObservableObject {
         if force { runningForced.insert(mine) }
         defer { runningForced.remove(mine) }
         loadedEpoch = await gallery.restrictedEpoch
-        // **1ページ目から読むのは、引き下げ（force）と、まだ試していない回だけ**。
-        // 1本の並びはいつも新着を4つめごとに混ぜるので、強制でない読み直し（限定公開の期限切れ・口の入れ替え
-        // `restrictedChanges`・ブロックの後 `reloadHidden`・詳細から戻った）で1ページ目を読み直すと、混ぜる新着が
-        // 入れ替わって見ている並びがずれる。前は「新着」を選んでいる間だけ、60秒過ぎたら読み直していた
-        // が、その決まりは外した。強制でない回は、読んだページを持ったまま仕上げだけ掛け直す
+        // **1ページ目から読むのは、引き下げ（force）と、まだ試していない回だけ**。強制でない読み直しで1ページ目を読み直すと、
+        // 混ぜる新着が入れ替わって見ている並びがずれる。強制でない回は、読んだページを持ったまま仕上げだけ掛け直す
         let readsFirstPage = feedPages != nil && (force || pageSource == .untried)
         // 「新着をページで出している間は全件を取り直さない」近道は外した。前は「新着」の札を選んでいる間だけ効いていたが、1本の並びはいつもページを持つので、近道が残ると
         // 引き下げ・ブロックの後の読み直しでも全件（選ばれた写真→いいね順・フォロー中の人の新しい写真の元）が古いまま残る。
@@ -415,9 +406,7 @@ final class GalleryViewModel: ObservableObject {
     }
 
     /// ホームに戻ってきた印。**同期で立てる**（画面の `onAppear` から直に呼ぶ）。
-    ///
-    /// 🔴 `Task` の中で立てると1拍遅れ、戻ってすぐ詳細を開き直した回に `leaveScreen` の後で
-    /// 立って印が逆転し、詳細を開いている間に続きを足していた
+    /// 🔴 `Task` の中で立てると、戻ってすぐ詳細を開き直した回に `leaveScreen` の後で立って印が逆転する
     func markOnScreen() {
         isOnScreen = true
     }
@@ -500,13 +489,8 @@ final class GalleryViewModel: ObservableObject {
     /// 最後に読み始めたときの、限定公開の読み出し口の回（`restrictedEpoch`）
     private var loadedEpoch: Int?
 
-    /// 人が替わったら呼ぶ。**前の人の一覧を捨てて読み込み中に戻し、読み直す**。
-    ///
-    /// ホームは一度読んだ一覧を持ち続けるので、捨てないとログアウトや別の人の
-    /// ログインのあとも、前の人あての「フォロワーのみ／親しい友達」が並んでいた。
-    ///
-    /// **未ログイン→ログインでは捨てない**（起動時の確認中→A もここ）。出ていたのは
-    /// 公開ぶんだけなので、消して丸に戻すと起動のたびに一覧がちらつく。読み直しだけする
+    /// 人が替わったら呼ぶ。**前の人の一覧を捨てて読み込み中に戻し、読み直す**（前の人あての限定公開を残さない）。
+    /// **未ログイン→ログインでは捨てない**（出ていたのは公開ぶんだけ。起動のたびに一覧がちらつく）
     func switchViewer(from previous: String?, to next: String?) async {
         guard previous != next else { return }
         if previous != nil {
@@ -753,11 +737,7 @@ final class GalleryViewModel: ObservableObject {
     }
 
     /// フォロー一覧を取りに行く前に呼び、返った番号を `use`・`refreshFollowing` に渡す。
-    ///
-    /// 🔴 **後から始めた取得の答えを、先に始めた取得の遅れた答えで上書きしない。**
-    /// 「フォロー中」を押したとき・引き下げ・`.task` の3か所から取りに行き、順番の札が
-    /// 無かったので、先に始めた（古い）一覧が後から着くと新しい一覧を戻していた
-    /// （フォローしたばかりの人が「フォロー中」から消える）
+    /// 🔴 **後から始めた取得の答えを、先に始めた取得の遅れた答えで上書きしない**
     func beginFollowingFetch() -> Int {
         followingFetchSeq += 1
         return followingFetchSeq

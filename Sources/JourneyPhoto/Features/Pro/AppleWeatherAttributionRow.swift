@@ -1,11 +1,7 @@
 import SwiftUI
 
-/// Apple Weather の印（左・白・高さ 14）と法的な出典のリンク（右・真鍮・外へ出る）。WeatherKit の表示の決まり
-/// （印と法的な出典のリンクを天気の近くに出す）。印の画像は出典の口から読む（`WeatherAttribution`）。
-/// 読めない間は字の印。黒地の上の外へ出るリンクは真鍮（CLAUDE.md・板 LightAlert の出典のリンクと同じ 12・下線）。
-///
-/// 天気を出す画面は全部これを使う（光と天気の知らせ `LightForecastView`、マップのシート `MapWishlistSheet`）。
-/// 2026-12-21 に `LightForecastView` の中から出した（同じ印を2か所に写さない）
+/// Apple Weather の印と法的な出典のリンク。**WeatherKit の表示の決まり**（天気の近くに出す）。
+/// 印の画像は出典の口から読む（`WeatherAttribution`）。読めない間は字の印。天気を出す画面は全部これを使う
 struct AppleWeatherAttributionRow: View {
     let legalURL: URL
 

@@ -191,9 +191,7 @@ struct EditPhotoView: View {
         .webScreen()
         .navigationTitle(StoryPhotoLink.editorTitle(posting: posting))
         .navigationBarTitleDisplayMode(.inline)
-        // 🔴 **直した欄を黙って捨てさせない**。以前は保存・差し替えの
-        // 最中しか止めず、題や撮影地を直したあと下へ払う・「閉じる」で確かめもなく消えた。
-        // 変更がある間は払っても閉じず、「閉じる」で確かめる（ストーリー作成と同じ `unsavedCloseGuard`）。
+        // 🔴 **直した欄を黙って捨てさせない**。変更がある間は払っても閉じず、「閉じる」で確かめる（`unsavedCloseGuard`）。
         // 保存・差し替えの最中は払っても閉じない（`.wait`）
         // 投稿の形で公開を入れたまま閉じるときは、投稿の言葉で聞く（`EditPhotoChanges.closeWording`）
         .unsavedCloseGuard(leave, isPresented: $showLeaveConfirm,
@@ -260,10 +258,8 @@ struct EditPhotoView: View {
         .onDisappear { cancelReading() }
     }
 
-    /// 欄の並び。**順番も形も新規投稿（`UploadView.formScroll`）と同じ**（板 EditPhoto）:
-    /// 撮影地 → 題 → 説明 → 元の写真 → 曲、公開範囲、カテゴリの札 → タグ。編集だけの物は、写真と知らせを先頭に、
-    /// 「まとめて直す」をその下（書き始める前に決める）、撮影日を説明の下に置く。
-    /// 前は `Form` の節に分かれ、題が先頭で、カテゴリのチップと公開の入切が別の形で並んでいた
+    /// 欄の並び。**順番も形も新規投稿（`UploadView.formScroll`）と同じ**。編集だけの物は、写真と知らせを先頭に、
+    /// 「まとめて直す」をその下（書き始める前に決める）、撮影日を説明の下に置く
     private var form: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
@@ -902,11 +898,9 @@ struct EditPhotoView: View {
     }
 
     private func save() async {
-        // 🔴 **差し替えの途中は保存しない。** 差し替えは始めた時点の撮影地で「座標を残すか」を
-        // 決めて送るので、途中で撮影地を消して保存すると、あとから届いた差し替えが
-        // 写真の位置を書き戻していた（消したはずのピンが地図に戻る）
-        // **色の編集の元を読んでいる間は止めない**（確認の「保存して閉じる」が何もしなかった）。
-        // 読み込みは取り消してから保存する（`PhotoRecolor.blocksSaving`）
+        // 🔴 **差し替えの途中は保存しない。** 差し替えは始めた時点の撮影地で「座標を残すか」を決めて送るので、
+        // 途中で撮影地を消して保存すると、消したはずのピンが地図に戻る
+        // **色の編集の元を読んでいる間は止めない**。読み込みは取り消してから保存する（`PhotoRecolor.blocksSaving`）
         guard !PhotoRecolor.blocksSaving(isSaving: isSaving, isReplacing: isReplacing,
                                          isLoadingRecolor: isReading) else { return }
         cancelReading()
@@ -1014,10 +1008,8 @@ struct EditPhotoView: View {
                 ? title.trimmingCharacters(in: .whitespacesAndNewlines) : job.photo.displayTitle
             TrunkArrivals.shared.deliver(dealt, photoTitle: name, photoURL: job.photo.gridImageURL)
         }
-        // 🔴 **非公開にしたら公開一覧から落とす。** 一覧は建て直しまで古い
-        // 静的 JSON なので、非公開にした写真がホーム・探す・地図に出続けていた。
-        // **公開に戻したら印を外す**（外さないと、建て直した後もこの端末でだけ出ない）。
-        // 公開を触っていない回（`patch.published` が nil）は何もしない
+        // 🔴 **非公開にしたら公開一覧から落とす**（一覧は建て直しまで古い静的 JSON）。
+        // **公開に戻したら印を外す**。公開を触っていない回（`patch.published` が nil）は何もしない
         if published {
             await hidden.unhideGone(job.photo.id, for: owner, environment: environment)
         } else {

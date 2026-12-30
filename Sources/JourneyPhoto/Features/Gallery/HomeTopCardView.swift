@@ -27,10 +27,8 @@ struct HomeTopCardView: View {
     /// 段の中身（索引・今日の一問・日・上の札に出ている場所）はこの画面が持っているので、決めるのはここのまま。
     /// 描くのは「おすすめ」の写真のはじめの3段の後ろ（`GalleryView.feedSection`）
     @Binding var seasonShelf: HomeSeasonShelfSlot?
-    /// ホームの縦の送りで、この札が見えている上端より上へ流れ切っているか。
-    /// ホームの外側を `VStack` にしたので、流れ出ても `onDisappear` が来ない。main（外側が `LazyVStack`）では
-    /// 流れ出ると `onDisappear`、戻ると `onAppear` が来ていた——その扱い（見えていない間は差し替えを後回し・戻ったら
-    /// 前面の確定を待って `landHomeCards`）を、この値の変わり目で続ける
+    /// ホームの縦の送りで、この札が見えている上端より上へ流れ切っているか。外側が `VStack` なので流れ出ても `onDisappear` が来ない。
+    /// 見えていない間は差し替えを後回しにし、戻ったら前面の確定を待って `landHomeCards`
     /// 公開の写真の一覧と、フォローしている人（友達が行きたい場所で撮った札・`FriendWish`）
     var friendPhotos: [Photo] = []
     var followingIds: Set<String> = []
@@ -240,12 +238,9 @@ struct HomeTopCardView: View {
             }
             .deleteConfirmation(presenting: $confirmingEveryone,
                                 text: { .sharedTripPlan($0.displayTitle, canUndo: true) }) { remove($0, .deleteForEveryone) }
-            // ホームに戻ってきたら、開いた一冊の印を読み直す（札を下げる）。
-            // 札から旅行プランを開いていたら、プランも読み直す（`.task` の鍵を変えて）
-            //
-            // 🔴 **開いた印を読み直すのはここと人が替わったときだけ。** 読み込み（`load`）で
-            // 読み直すと、一冊を読んでいる最中に前面へ戻った合図で札が差し替わり、
-            // 押した元のリンクが消えて一冊の画面が閉じることがある
+            // ホームに戻ってきたら、開いた一冊の印を読み直す（札を下げる）。旅行プランを開いていたら、プランも読み直す
+            // 🔴 **開いた印を読み直すのはここと人が替わったときだけ。** 読み込み（`load`）で読み直すと、一冊を読んでいる最中に
+            // 札が差し替わり、一冊の画面が閉じることがある
             .onAppear { cameIntoView() }
             .onDisappear { wentOutOfView() }
     }
@@ -476,10 +471,8 @@ struct HomeTopCardView: View {
                 choose(item, plan)
             }
         case .onTrip(let plan, let dayNumber):
-            // 札を押すと今日の日程（今日の日まで送った姿）。
-            // 前は札が投稿の画面を開き、日程は メニュー → 旅行プラン → プラン → 送る（3＋送る）だった → 1。
-            // 投稿の入口は札の右の「＋」（36 の丸・当たり 44）だけに残す（押す回数は今どおり 1）。開くのは「旅のいま」（次の場所と今日の予定）。
-            // 日程の全体は、その画面の右上の「日程」から（押す回数 2）
+            // 札を押すと「旅のいま」（次の場所と今日の予定）。日程の全体は、その画面の右上の「日程」から。
+            // 投稿の入口は札の右の「＋」だけ
             NavigationLink {
                 TripNowOpenView(planId: plan.planId)
                     .onAppear { reloadPlansOnReturn = true }

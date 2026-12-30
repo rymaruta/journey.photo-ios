@@ -182,10 +182,7 @@ struct ProfileEditView: View {
                 }
             }
         }
-        // 写真も含め、保存前の変更を戻る確認に含める。
-        // 変えた欄がある間は標準の戻るを隠し、自前の戻るで「保存して戻る／保存せずに戻る」を
-        // 確かめる（親しい友達・旅行プランと同じ `unsavedLeaveGuard`）。保存中は
-        // 戻らせない（戻れると保存の結果を見届けられない。以前の戻るを隠す門と同じ）
+        // 写真も含め、保存前の変更を戻る確認に含める（`unsavedLeaveGuard`）。保存中は戻らせない（保存の結果を見届けられない）
         .unsavedLeaveGuard(leave, isPresented: $showLeaveConfirm, canSave: loaded,
                            message: preparingImage == nil
                                ? L("保存せずに戻ると、直した内容は残りません。",
@@ -365,10 +362,8 @@ struct ProfileEditView: View {
 
     /// 名前の列の幅（板 v2 の `.fr`: 104）。値がどの行でも同じ所から始まる
     nonisolated static let labelColumn: CGFloat = 104
-    /// 自己紹介の欄の行数。板は高さ 88（2〜3行）だが、ownerが「枠が小さい」と言ったので、
-    /// 空でも5行分を開け、300字（`PostLimits.Profile.bio`）までは12行まで伸ばす。
-    /// v2 の行は `labeled` が上下 14 を取るので、欄に余白や最小の高さは足さない
-    /// （行数の下限だけで5行分が開く）
+    /// 自己紹介の欄の行数。空でも5行分を開け、300字（`PostLimits.Profile.bio`）までは12行まで伸ばす。
+    /// `labeled` が上下 14 を取るので、欄に余白や最小の高さは足さない
     nonisolated static let bioLines: ClosedRange<Int> = 5...12
 
     /// **上限で止める**（`PostLimits.Profile`）。サーバーは超えたぶんを黙って切るので、

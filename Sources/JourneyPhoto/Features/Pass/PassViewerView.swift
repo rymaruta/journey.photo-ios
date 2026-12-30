@@ -160,10 +160,8 @@ struct PassViewerView: View {
             LayoutProbe(identifier: "pass.viewer.dragProbe", value: dragProbe.value)
             VStack(spacing: 0) {
                 header.viewTypeBoundary()
-                // 券は、下のボタンを押し出さない大きさまで縮める（札 #763 確かめ役 10）。
-                // Mac run 1917（iPhone SE・375×667・文字 xxxLarge）で、券の下に「写真のページを開く」の行を足すと、
-                // 上の × が y=-43、右のボタンの下端が 692 と画面の外へ出た。残りの高さに入らないときだけ縮める。
-                // **縮めるのは券だけ。** 触り方の案内は縮めない（字が 12pt を割らないように・確かめ役の見直し 4）
+                // 券は、下のボタンを押し出さない大きさまで縮める（小さい画面と大きい文字の組み合わせ）。
+                // **縮めるのは券だけ。** 触り方の案内は縮めない（字が 12pt を割らないように）
                 GeometryReader { space in
                     if let current {
                         let scale = PassViewerDeckFit.scale(room: space.size.height, hint: hintHeight)
@@ -435,10 +433,8 @@ struct PassViewerView: View {
         let thanked = favorites.contains(content.photo.id)
         return VStack(spacing: JPSpace.xs) {
             photoLink(content).viewTypeBoundary()
-            // 2つのボタンは、いちばん長い名前が等分した幅に入るときだけ横に並べ、入らなければ縦に積む
-            // （`ActionTilesLayout`・ボタンの字は縮めないので scale 1）。前の `ViewThatFits` は
-            // 理想の幅の合計で横を選び、横では等分するので、標準の大きさでも「ありがとうを返しました」が切れていた
-            // （Mac run 1271 の 81p・数は UI テストの `pass.viewer.actionsFit` の値）。押した後の名前も「送りました」に短くした
+            // 2つのボタンは、いちばん長い名前が等分した幅に入るときだけ横に並べ、入らなければ縦に積む（`ActionTilesLayout`）。
+            // `ViewThatFits` は理想の幅の合計で横を選ぶので、等分すると長い名前が切れる
             ActionTilesLayout(spacing: JPSpace.xs, scale: 1) { actionButtons(content, thanked: thanked) }
                 .overlay(alignment: .topLeading) { PassThanksFitProbe() }
             // 「ありがとう」は名前つきのいいね（相手のお知らせにこちらの名前が出る）。押す前に言う

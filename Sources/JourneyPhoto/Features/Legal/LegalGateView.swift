@@ -13,9 +13,7 @@ struct LegalGateView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     /// 上に敷く写真。**アプリに同梱した作例写真から選ぶ**（`LegalGateLayout.heroAsset`）。
-    /// 前は公開一覧の控え（`PhotoSnapshotStore`）の先頭を借りていて、スーパーの袋入りのぶどうが
-    /// いちばん大きく出た（run 609 の 01）。新しく入れた直後（控えが空）は黒のままだった。
-    /// 同梱の写真なら、同意の前に通信せず、初めての起動でも必ず出る
+    /// 同意の前に通信せず、初めての起動でも必ず出る
     private let heroAsset = LegalGateLayout.heroAsset()
     /// 写真の下の中身の高さ（写真の帯の高さを決める）
     @State private var contentHeight: CGFloat = 0
@@ -208,10 +206,8 @@ enum LegalGateLayout {
     /// 主ボタン: 写真のある画面なので白（CLAUDE.md）
     static let agreeStyle = JPPillStyle.main(onPhoto: true)
 
-    /// 上に敷く写真の候補。アプリに同梱した構図の作例写真（すべて CC0 の実写真・
-    /// 出典は `Tools/composition-examples/photo-sources.json`）のうち、横長の帯に切っても旅の写真に
-    /// 見えるもの: 新倉山浅間公園の忠霊塔と富士山・山あいの湖・防波堤の灯台と夕空・アタカマの塩湖。
-    /// 八坂の塔（人の後ろ姿が大きく写る）は、いちばん大きな写真には使わない（確かめ役の見直し）
+    /// 上に敷く写真の候補。同梱した構図の作例写真（すべて CC0 の実写真・`Tools/composition-examples/photo-sources.json`）のうち、
+    /// 横長の帯に切っても旅の写真に見えるもの。人が大きく写る写真は使わない
     static let heroAssets = ["composition-ai-rootRectangle", "composition-ai-ratio16x9", "composition-ai-thirds",
                              "composition-ai-phiGrid"]
 

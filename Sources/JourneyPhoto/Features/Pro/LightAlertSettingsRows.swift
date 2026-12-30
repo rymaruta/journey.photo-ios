@@ -123,11 +123,8 @@ struct LightAlertSettingsRows: View {
     }
 }
 
-/// 設定の「旅と写真」の「朝焼けと夕焼けの予報」の行（Pro）。今週の予報の一覧（`LightForecastView`）を開く。
-///
-/// 前は Pro の節の「光と天気の知らせ」で、行の名前と開く中身（今週の予報の一覧）がずれていた。
-/// 「知らせ」は前の晩の入切のほう（`LightAlertSettingsRows`・「通知」の札）。**Pro でなければ押すと Pro の案内**。
-/// プロフィールが読めていない（圏外など）ときも出す（Pro かは一覧が 403 で知る）
+/// 設定の「旅と写真」の「朝焼けと夕焼けの予報」の行（Pro）。`LightForecastView` を開く。
+/// **Pro でなければ押すと Pro の案内**。プロフィールが読めていないときも出す（Pro かは一覧が 403 で知る）
 struct LightForecastSettingsRow: View {
 
     /// 自分のプロフィール。読めていなければ nil

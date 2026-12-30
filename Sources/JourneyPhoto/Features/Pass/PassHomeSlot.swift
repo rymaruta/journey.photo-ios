@@ -35,10 +35,7 @@ struct PassDeck: Identifiable {
     var id: String { cards.map(\.id).joined(separator: ",") }
 }
 
-/// 札の見た目。**#417 ①（板 Main の `passArrived`）: 低い帯にした。**
-/// 高さ 76・角 16・地は札の面（#0E0E0F）・縁は真鍮 35%。左に束の絵（44×54）、真ん中に眉「カードが届きました」（11）・
-/// 明朝 18 の「今日 N 枚」（数は SF の等幅数字）・12 の地名、右に「束を開く ›」（13・真鍮・当たり 44）。
-/// 以前は高さ 176（束の絵 140×144・明朝 22）で、下の中身が 100pt 下がっていた。位置は見出しのすぐ下のまま（板 PassHome）
+/// 札の見た目。低い帯（高さ 76）。左に束の絵、真ん中に眉と「今日 N 枚」と地名、右に「束を開く ›」
 struct PassHomeCard: View {
 
     let cards: [PassCardContent]

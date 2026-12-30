@@ -140,11 +140,8 @@ struct VisitedMapEntryCard: View {
         .onAppear { stored = Self.load(for: auth.userId) }
     }
 
-    /// 札に出す記録。ふだんは端末の記録（`VisitedPrefectureStore`）。
-    ///
-    /// UI テストの見本（`-JPPreviewVisitedMap YES`・Debug のみ・`PreviewSession.visitedMapSeed`）では、
-    /// 行った県の画面と同じ見本の 31 県を出す。run 1203 の絵で、画面は見本で 31/47 なのに、札は端末の記録（空）を読んで
-    /// 0/47 だった。見本は端末に書かない（画面の `seedForPreview` と同じ）。Release では見本は必ず nil なので製品の動きは変わらない
+    /// 札に出す記録。ふだんは端末の記録（`VisitedPrefectureStore`）。UI テストの見本（`PreviewSession.visitedMapSeed`・Debug のみ）では
+    /// 行った県の画面と同じ見本を出す（端末に書かない）
     nonisolated static func load(for userId: String?, store: VisitedPrefectureStore = VisitedPrefectureStore()) -> VisitedPrefectures {
         if let seed = PreviewSession.visitedMapSeed {
             var record = seed

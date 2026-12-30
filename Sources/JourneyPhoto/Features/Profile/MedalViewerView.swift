@@ -351,10 +351,8 @@ private struct MedalSceneView: UIViewRepresentable {
         return view
     }
 
-    /// 描き続けるか: 旅のトランクの箱は、止まっている間も毎秒 60 コマ描き続け、アプリの CPU が
-    /// 16〜20% だった（動いている間だけ描くと 3.7%）。箱は角度（`applyAngles`）と絵が変わったときだけ描く——SceneKit は場面が
-    /// 変わると描き直す（run 997: 指で回す 12 秒で 547 コマ描いた）。2026-12-22 に硬貨も同じにした（勝手に回らなくなった）。
-    /// 測定専用の `-JPPreviewTrunkDiag spincont`（Debug のみ）で前の作り（描き続ける）に戻す
+    /// 描き続けるか。止まっている間も毎秒 60 コマ描くと CPU を使うので、角度（`applyAngles`）と絵が変わったときだけ描く。
+    /// 測定専用の `-JPPreviewTrunkDiag spincont`（Debug のみ）で描き続ける
     static func rendersContinuously(for shape: SpinShape) -> Bool {
         if shape == .coin { return false }
         guard case .box = shape else { return true }

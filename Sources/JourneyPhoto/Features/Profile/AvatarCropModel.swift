@@ -3,8 +3,6 @@ import UIKit
 import Combine
 
 /// アイコンを選ぶ画面の、選んだ写真の読み込みと切り抜きの位置。
-///
-/// 前は、候補を押すと印だけ先に移り、読めなくても前の写真のまま「完了」できた。
 /// 決められるのは、いま印の付いている写真を読めたときだけ（`ready`）。続けて押したら前の読み込みを取り消し、最後の1枚だけを出す
 @MainActor
 final class AvatarCropModel: ObservableObject {

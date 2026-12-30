@@ -2,10 +2,7 @@ import SwiftUI
 import Combine
 
 /// プロフィールの編集で使う自分の写真（カバーの候補とアイコンの候補）の読み込み。
-///
-/// 前は編集画面の `.task` の中で読んでいた。読み終わる前にアイコンの画面へ進むと取り消され、写真があるのに
-/// 「写真を投稿すると、ここから選べます。」と出ていた（圏外や失敗も同じ文）。画面が隠れても続く処理で読み、
-/// 読み込み中、読めた（0枚も）、読めなかったを分けて渡す
+/// 画面が隠れても続く処理で読み、読み込み中、読めた（0枚も）、読めなかったを分けて渡す
 @MainActor
 final class ProfilePhotosModel: ObservableObject {
     @Published private(set) var photos: DMAttach.Load<Photo> = .loading

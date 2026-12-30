@@ -55,10 +55,8 @@ struct HomeMosaic: View {
     }
 }
 
-/// ホームの並びを、**ホーム（`GalleryView`）が描き直されただけでは描き直さない**。
-///
-/// ホームは続きの目印を `AnyView` で渡すので、SwiftUI の比べ方ではいつも「違う」になり、ホームの body のたびに並びの body
-/// （束の索引と段の組み）を作り直していた。比べるのは、描く中身を変える値だけにする。目印の中身は `footerState` で比べる
+/// ホームの並びを、**ホーム（`GalleryView`）が描き直されただけでは描き直さない**。続きの目印は `AnyView` で渡るので、
+/// SwiftUI の比べ方ではいつも「違う」になる。比べるのは、描く中身を変える値だけ（目印の中身は `footerState`）
 extension HomeMosaic: Equatable {
     nonisolated static func == (lhs: HomeMosaic, rhs: HomeMosaic) -> Bool {
         let same = lhs.drawnInputs == rhs.drawnInputs
@@ -121,10 +119,8 @@ struct HomeFeedTile: View {
     /// 写真の上なので白。**プレビューの中だけの印**で、ふだんのホームでは付かない
     var marksAsYours = false
 
-    /// **札そのものが見る store はログインだけ**（読み上げの操作の「ストーリーで紹介」を出すか・重さの直し）。
-    /// いいね（`FavoritesStore`・`LikeCountStore`）は、それを使う小さな部品
-    /// （`HomeTileLikeButton`）だけが見る。以前は札が全部を見ていたので、どこかで
-    /// ♥を1つ押すたびに、ホームに並ぶ札が全部描き直されていた
+    /// **札そのものが見る store はログインだけ**。いいねの store は `HomeTileLikeButton` だけが見る
+    /// （札が見ると、どこかで♥を1つ押すたびに、並ぶ札が全部描き直される）
     @EnvironmentObject private var auth: AuthStore
     /// 写真を2回たたいた回数（右下のいいねに渡す。付けるだけで外さない）
     @State private var doubleTaps = 0
@@ -330,10 +326,7 @@ struct HomeFeedTile: View {
 }
 
 /// ホームの札のいいね（右下の黒い丸）。
-///
-/// **いいねの store（`FavoritesStore`・`LikeCountStore`）を見るのはこの部品だけ**（重さの直し）。
-/// 札が見ていたころは、どこかで♥を1つ押す・数が1つ届くたびに、ホームに並ぶ札が全部（写真の読み直しの判定ごと）
-/// 描き直されていた。いまは押した札の丸だけが描き直される
+/// **いいねの store（`FavoritesStore`・`LikeCountStore`）を見るのはこの部品だけ**（理由は `HomeFeedTile` の `auth`）
 struct HomeTileLikeButton: View {
     let photo: Photo
     /// 写真を2回たたいた回数（`HomeFeedTile`）。増えたら**付けるだけ**——付いていれば合図だけ出す
@@ -450,13 +443,9 @@ struct HomeTileLikeButton: View {
     /// サーバーには一度も届いていなかった**（詳細画面を開くと
     /// 押していない状態に戻る）。控えは送れたときだけ合わせる。
     private func toggleLike() async {
-        // **答えを待っている間は押させない。** 二度目が古い `liked` を見て
-        // 逆向きに飛ぶと、ハートと数が押した結果と食い違う（詳細画面も
-        // 同じ `LikeCountStore` の印で止める）
+        // **答えを待っている間は押させない**（二度目が古い `liked` を見て逆向きに飛ぶ）。
         // 待っている印はカードの外（`LikeCountStore`）に持つ——カードが作り直されても消えない
-        // **ログインしていなければ送らずに「ログインする」を出す。** 送ると認証で断られて
-        // 黙って戻り、一瞬灯って消えるだけのボタンになっていた（詳細画面も同じ扱い）。
-        // 🔴 2026-10-11: 以前は3秒の知らせだけで、ログインする手段が無かった（`SignInPrompt`）
+        // **ログインしていなければ送らずに「ログインする」を出す**（`SignInPrompt`）
         switch HomeLikeGate.decide(auth) {
         case .send: break
         case .ignore: return

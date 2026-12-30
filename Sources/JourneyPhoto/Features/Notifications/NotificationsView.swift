@@ -14,12 +14,8 @@ struct NotificationsView: View {
     @EnvironmentObject private var connectivity: Connectivity
     /// メッセージの未読会話（アイコンの数字に残す分）
     @EnvironmentObject private var messages: DMInboxStore
-    /// **通知を押すたびに読み直すため**に見ている。
-    ///
-    /// お知らせタブを開いたまま通知を押した回は、`RootView` の
-    /// `selection` が既に `.notifications` なので何も変わらない
-    /// ——`.task` は一度きりなので、**押した当の通知が出ないまま**
-    /// アイコンの数字も残っていた。
+    /// **通知を押すたびに読み直すため**に見ている。お知らせを開いたまま通知を押した回は `RootView` の `selection` が
+    /// 変わらず、`.task` も走り直さない
     @ObservedObject private var router = NotificationRouter.shared
     @StateObject private var model = NotificationsViewModel()
     @State private var filter: NotificationFilter = .all
@@ -100,11 +96,7 @@ struct NotificationsView: View {
     /// アイコンの数字に残すメッセージの未読会話（お知らせを読んでも 0 にしない）
     private var messagesUnread: Int { messages.inbox.unreadConversations(hiding: hidden.blockedUserIds) }
 
-    /// 種類で絞る（提案の絵）。**数の多い順ではなく決まった並び**
-    /// ——押すたびに位置が変わると、目で追えない
-    ///
-    /// **v2（Notifications の板）: 共通のチップ（`PillChip`）に寄せた。**
-    /// 見た目 34・当たり 44・選ぶと真鍮の字と縁＋チェック。以前はここだけ自前の札（40 前後・印なし）だった
+    /// 種類で絞る。**数の多い順ではなく決まった並び**——押すたびに位置が変わると、目で追えない
     private var filterChips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: JPSpace.xs) {
@@ -359,10 +351,7 @@ extension NotificationsView {
     nonisolated static let followBackSlack: CGFloat = (WebTheme.minTapTarget - JPHeight.inlineButton) / 2
 
     /// 一覧に出す行。**ブロックした人（行の送り手）を落としてから種類で絞る。**
-    /// サーバー（`api-user/src/notifications.ts`）は読み直せば落とすが、返信の一覧のシートや人のページで
-    /// ブロックして戻ると、読み直すまでその人の名前・顔・行が残っていた。
-    /// 種類の分からないお知らせは「すべて」にだけ出す——捨てると届いたことが伝わらないし、
-    /// 当て推量で仕分けると嘘になる
+    /// 種類の分からないお知らせは「すべて」にだけ出す（捨てない・当て推量で仕分けない）
     /// その種類の未読の行の数（一覧に出す行と同じ絞り方で数える）
     nonisolated static func unreadCount(_ rows: [AppNotification], unreadIds: Set<String>, blocked: Set<String>,
                                         filter: NotificationFilter) -> Int {
@@ -888,9 +877,7 @@ final class NotificationsViewModel: ObservableObject {
         unreadIds.subtract(ids)
     }
 
-    /// 人が替わった。**前の人のお知らせ・写真の手元の一覧・フォロー中を捨てる。**
-    /// シートは人が替わっても閉じないので、捨てないと次の人のログイン直後に
-    /// 前の人の行が描かれ、押すと前の人の写真（下書きを含む）が開いていた。
+    /// 人が替わった。**前の人のお知らせ・写真の手元の一覧・フォロー中を捨てる**（シートは人が替わっても閉じない）。
     /// 走っている前の人の読み込みの答えも、世代を進めて書かせない
     func forget() {
         userEra += 1
@@ -1087,10 +1074,10 @@ final class NotificationsViewModel: ObservableObject {
 
     // MARK: - 手元の一覧
 
-    /// 公開の一覧と自分の写真を読み始める。**お知らせはどちらも待たない**。前は順に待っていたので、自分の写真の口が遅いと、もう読めるお知らせまで最長20秒出なかった。
+    /// 公開の一覧と自分の写真を読み始める。**お知らせはどちらも待たない**。
     ///
-    /// 画面の `task` には乗せない（乗せると、行を押して進んだときに取り消され、引き当てを待つ `findPhoto` まで
-    /// 読めなかったことになる）。遅れて届いた答えは `claimPools` と世代で止める
+    /// 画面の `task` には乗せない（行を押して進んだときに取り消され、引き当てを待つ `findPhoto` まで読めなかったことになる）。
+    /// 遅れて届いた答えは `claimPools` と世代で止める
     private func startPools(environment: AppEnvironment, generation: Int) {
         feedState = .loading
         mineState = .loading
@@ -1160,12 +1147,8 @@ final class NotificationsViewModel: ObservableObject {
     ///   取得に失敗した回にアイコンだけ 0 にすると、タブのバッジは 3 のまま
     ///   アイコンは 0、という食い違いが残る。
     @discardableResult
-    /// いまフォローしている人を読む。
-    ///
-    /// **ID の一覧（`GET /user/following`・最大2000人）で決める。** 以前は名前つきの
-    /// 一覧（`/users/{id}/following`）を使っていたが、あちらは**新しい順に50人で切る**
-    /// （`follow.ts` の `FOLLOWING_PAGE`）ので、古くからフォローしている相手からの
-    /// フォロー通知に「フォローバック」が出ていた
+    /// いまフォローしている人を読む。**ID の一覧（`GET /user/following`・最大2000人）で決める。**
+    /// 名前つきの一覧（`/users/{id}/following`）は**新しい順に50人で切る**ので使わない
     private func loadFollowing(environment: AppEnvironment, viewerId: String?, era: Int) async {
         guard let me = viewerId, !me.isEmpty else { return }
         guard let ids = try? await environment.social.myFollowingIds() else { return }

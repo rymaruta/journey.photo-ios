@@ -286,10 +286,7 @@ struct SignInView: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
             if focusedField == nil { viewportHeight = height }
         }
-        // 実機の絵の道しるべ（`ScreenshotTests`）。**この画面が出ている回は、
-        // 絵の名前にそう書く**——「14-マイページ」という名前で**ログイン画面**を
-        // 撮っていた（run 55 まで）。名前と中身が食い違うと、見た人が
-        // 「マイページはこういう画面だ」と誤読する。確認コードの画面も同じ名前（`codeScreen`）
+        // UI テストの道しるべ（`ScreenshotTests`）。ログイン画面が出ている回は、絵の名前にそう書く。確認コードの画面も同じ名前（`codeScreen`）
         .accessibilityIdentifier("signin.form")
     }
 
@@ -331,12 +328,8 @@ struct SignInView: View {
             .clipped()
     }
 
-    /// 大きいロゴと一文（板: マーク＋serif。一文は 2026-10-16 にアプリの一言 `Labels.Brand.tagline` にそろえた）。
-    /// 写真の下の黒い地に置く（写真に字を重ねない）。一文は明朝 18（段の下限）
-    ///
-    /// **どの画面の大きさでも見出しと一文を出す**。
-    /// 見出しの大きさは形で 40・32・28（`SignInLayout.Metrics.brand`）。板 SignIn は 32 だが、入る画面では owner の
-    /// 「ロゴが小さい」を取って 40 のまま
+    /// 大きいロゴと一文（`Labels.Brand.tagline`）。写真の下の黒い地に置く（写真に字を重ねない）。
+    /// **どの画面の大きさでも見出しと一文を出す**。大きさは形で変える（`SignInLayout.Metrics.brand`）
     private var brand: some View {
         VStack(alignment: .leading, spacing: SignInLayout.brandGap) {
             AppLogo(size: .points(metrics.brand))
@@ -403,12 +396,8 @@ struct SignInView: View {
         pendingUsername == nil && (mode == .signIn || mode == .signUp)
     }
 
-    /// 案内と失敗の文（板 06「失敗の知らせの置き場所」: 起きた所のすぐ上・danger・13pt・丸に！の印・トーストにしない）。
-    ///
-    /// ログイン・新規登録では**主ボタンのすぐ上**（欄の下）に置く。前はいちばん下のボタンの下にあり、
-    /// 1画面の下端より下に押し出されて見えなかった（模型 NL2x の「Apple が失敗」）。主ボタンのすぐ下に Apple・Google の
-    /// 段が続くので、どのボタンで失敗しても押した所の近くに出る。失敗の文の高さは形を決める見積もりに先に入れてあるので、出ても全部が
-    /// 1画面に収まる（`SignInLayout.density`）
+    /// 案内と失敗の文。ログイン・新規登録では**主ボタンのすぐ上**（起きた所の近く）に置く。
+    /// 失敗の文の高さは形を決める見積もりに先に入れてあるので、出ても1画面に収まる（`SignInLayout.density`）
     @ViewBuilder
     private var messages: some View {
         if let notice {
@@ -543,10 +532,8 @@ struct SignInView: View {
                 // 板: 欄の下に右寄せ・13px・白72%
                 Button {
                     mode = .resetRequested
-                    // **ログインで打ったパスワードを持ち越さない。** 再設定の
-                    // 「新しいパスワード」欄は同じ値に繋がっているので、伏せ字で
-                    // 古い文字が入ったまま始まり、続けて打つと「古い＋新しい」が
-                    // 新しいパスワードになっていた（本人が知らないパスワード）
+                    // **ログインで打ったパスワードを持ち越さない。** 再設定の「新しいパスワード」欄は同じ値に繋がっているので、
+                    // 続けて打つと「古い＋新しい」が、本人の知らない新しいパスワードになる
                     password = ""
                     code = ""
                     clearMessages()
@@ -567,11 +554,8 @@ struct SignInView: View {
                 .padding(.vertical, -SignInLayout.forgotPull)
             }
 
-            // 主ボタン（カプセル・墨の字）。**白**——CLAUDE.md の owner の好み
-            // 「写真のある画面の主ボタン（ログインなど）は白」と、v2 の段の指示に合わせた。
-            // ⚠️ 2026-10-02 には owner「ログインボタンもテーマカラーの真鍮の色にしたい」で真鍮にしていた
-            // （v2 の板の付箋もそれを引く）。食い違いは報告済み——戻すなら `SignInLayout.primaryStyle` の1か所。
-            // 同じ画面の続き（登録の完了・コードを送る・パスワードを変える）も揃える。高さは模型 NL2x の案: 小さい画面 48、ほか 52
+            // 主ボタン（カプセル・墨の字）。写真のある画面なので**白**（変えるなら `SignInLayout.primaryStyle` の1か所）。
+            // 同じ画面の続き（登録の完了・コードを送る・パスワードを変える）も揃える
             Button {
                 // **押したらキーボードを下ろす**（右下のキーで送るとき `advance` と同じ）。2026-11-23 判断（Mac run 1771
                 // `testSignInFailureIsVisibleAboveFields`「主ボタンが画面の外へ押し出された」）: ボタンで送るとキーボードが残り、
@@ -1156,10 +1140,8 @@ struct SignInView: View {
             .accessibilityIdentifier("signin.code.sent")
     }
 
-    /// 「メールアドレスを変える」（真鍮・当たり 44）。打ち間違えたアドレスへ送った人の戻り道。
-    /// 登録の確認は登録（またはログイン）の欄へ、再設定はメールアドレスの欄へ戻り、メールアドレスの欄を打てる状態で開く。
-    /// 控え（`pending`）は捨てない——正しいアドレスだったなら、次のログインで「未確認」から同じ画面に戻れる。
-    /// 開いただけでこの画面に進む続き（`SignUpResume`）は忘れる
+    /// 「メールアドレスを変える」。打ち間違えたアドレスへ送った人の戻り道。メールアドレスの欄を打てる状態で開く。
+    /// 控え（`pending`）は捨てない——正しいアドレスだったなら、次のログインで同じ画面に戻れる。`SignUpResume` は忘れる
     private var changeEmailButton: some View {
         Button {
             let reset = isResetCode
@@ -1532,11 +1514,8 @@ struct SignInView: View {
                 pending.forget(email: email)
             }
         } else if auth.lastFailure == .aliasExists {
-            // 別のアカウントがこのメールで確認済み。案内（ログインか再設定）に
-            // 従えるよう、ログインの欄へ戻す。**登録の ID は捨て、名前だけ残す**——
-            // ID を残すと、確認済みのアカウントでの打ち間違いのたびに、確認できない
-            // 重複アカウントの確認画面へ誘っていた。名前は、そのアカウントに入った
-            // とき名前が空なら入れる（ログイン成功後の処理）
+            // 別のアカウントがこのメールで確認済み。ログインの欄へ戻す。**登録の ID は捨て、名前だけ残す**——ID を残すと、
+            // 確認できない重複アカウントの確認画面へ誘ってしまう。名前は、そのアカウントに入ったとき名前が空なら入れる
             pending.forgetSignUp(email: email)
             pendingUsername = nil
             mode = .signIn

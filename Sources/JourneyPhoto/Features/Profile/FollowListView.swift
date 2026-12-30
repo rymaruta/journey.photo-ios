@@ -432,12 +432,9 @@ struct FollowListView: View {
         // 始めた時点で送っている最中なら、答えはその送信を映していないことがある
         let startedIdle = working.isEmpty
         let ids = try? await environment.social.myFollowingIds()
-        // 待っている間に人が替わっていたら書かない（引き下げの読み直しは
-        // `.task(id:)` の取り消しに巻き込まれない）。**待っている間にこの画面で
-        // フォローを押していたら書かない**（古い答えがボタンを元に戻す）
-        // 送っている最中も書かない（先に着いた古い一覧で、押したボタンを戻さない）
-        // **まだ一覧が無い（人が替わった直後など）なら、送信中でも書く**——書かないと
-        // ボタンが全部消えたまま、戻るか引き下げるまで出なかった
+        // 待っている間に人が替わっていたら書かない。**待っている間・送っている最中にこの画面でフォローを押していたら書かない**
+        // （古い答えがボタンを元に戻す）
+        // **まだ一覧が無い（人が替わった直後など）なら、送信中でも書く**——書かないとボタンが全部消えたままになる
         let empty = myFollowing == nil
         if let ids, auth.userId == viewer,
            empty || (followEdits == edits && startedIdle && working.isEmpty) {
