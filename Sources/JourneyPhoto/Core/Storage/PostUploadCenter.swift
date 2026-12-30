@@ -126,6 +126,11 @@ final class PostUploadCenter: ObservableObject {
     /// 🔴 **この係が持っている旅の写真**（端末の写真の id・2026-12-28）。持っている間は、これが入った一冊を旅の下書きに出さない
     /// （送っている写真がまだ「載せていない写真」に見えて、二重に載せられる・`TripDraftShelf.heldShotIds`）。係が手放せば戻る
     var heldShotIds: Set<String> { Set(jobs.flatMap { $0.model.tripPlan?.shotIds ?? [] }) }
+    /// 旅でない投稿（グループに足した写真、写真の一覧から選んだ写真など）で持っている端末の写真（2026-12-30）。
+    /// 旅の札には残りの写真だけを出す（`TripDraftShelf.looseShotIds`）
+    var looseShotIds: Set<String> {
+        Set(jobs.filter { $0.model.tripPlan == nil }.flatMap { $0.model.items.compactMap(\.libraryId) + $0.model.unreadableLibraryIds })
+    }
     private var announcedShotIds: Set<String> = []
 
     /// 一覧に最後に知らせた `heldDraftIds`（変わったときだけ描き直させる）
@@ -331,13 +336,15 @@ final class PostUploadCenter: ObservableObject {
     }
 
     /// 旅の投稿が上がり終えた。一冊の画面が開いていれば、そこが本物の一冊に替わる（知らせは出さない）。
-    /// 閉じていれば「投稿しました　見る」。一冊にならなかった（1枚だけ、今日の写真）なら false（ふつうの知らせへ）
+    /// 閉じていれば「投稿しました　見る」。一冊にならなかった（はじめの1枚だけ、今日の写真）なら false（ふつうの知らせへ）
     private func finishTrip(_ plan: TripPostPlan, job: Job) async -> Bool {
         let madeBook = await trips.finish(plan, ownerId: job.ownerId)
         // 一冊を作っている間に人が替わったら、何も出さない
         guard ownedByCurrentUser(job.ownerId) else { return true }
         if trips.isShowing(plan) { return true }
-        guard madeBook, plan.opensBook else { return false }
+        // 今回送ったのが1枚でも、前に載せた分と合わせて一冊ができていれば「見る」を付ける（2026-12-30。前は、途中で終わった
+        // 投稿の最後の1枚を続きから送ると、一冊があるのに開けなかった）
+        guard madeBook, !TodayDraft.isToday(plan.trip) else { return false }
         notice(.tripPosted, job: job)
         return true
     }
@@ -415,7 +422,7 @@ final class PostUploadCenter: ObservableObject {
             DraftLibrary.shared.noteChanged()
         }
         // 旅の下書き（ホームの札と投稿の入口）も同じ
-        let heldShots = heldShotIds
+        let heldShots = heldShotIds.union(looseShotIds)
         if heldShots != announcedShotIds {
             announcedShotIds = heldShots
             tripDrafts.noteChanged()

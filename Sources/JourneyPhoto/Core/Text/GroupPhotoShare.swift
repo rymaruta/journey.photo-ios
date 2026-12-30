@@ -43,6 +43,10 @@ enum GroupPhotoShare {
         let shots: [LibraryShot]
         var trips: [LibraryTrip] = []
         var zones: [String: String] = [:]
+        /// 推した家。近くの写真は、はじめに選ばず、載せても位置を付けない（今日の札と旅行プランと同じ・2026-12-30）
+        var home: LibraryTrips.Home? = nil
+        /// 投稿の途中の写真（`TripDraftShelf.allHeldShotIds`）。もう一度差し出さない
+        var held: Set<String> = []
     }
 
     // MARK: - 決める
@@ -58,7 +62,8 @@ enum GroupPhotoShare {
               !closed.contains(where: days.overlaps) else { return nil }
         let place = placeTime(of: days, library: library, device: device)
         let trip = LibraryTrips.ofDays(id: "\(idPrefix)\(groupId):\(days.first)", first: days.first, last: days.last,
-                                       shots: library.shots, posted: LibraryTrips.postedShots(of: posted),
+                                       shots: library.held.isEmpty ? library.shots : library.shots.filter { !library.held.contains($0.id) },
+                                       posted: LibraryTrips.postedShots(of: posted), home: library.home,
                                        timeZone: place.zone, alsoStampedIn: [device] + place.near)
         return trip.map { Offer(trip: $0, days: days) }
     }

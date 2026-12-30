@@ -17,8 +17,8 @@ struct TripDraftReviewView: View {
     enum Mode {
         /// そのまま投稿する。`onEdit` は「1枚ずつ直す」を押した（画面を閉じてから、呼ぶ側が投稿の画面を開く）
         case post(onEdit: (TripPostPlan) -> Void, onStarted: () -> Void = {})
-        /// 選ぶだけ（載せる順の写真の id）。画面を閉じてから、呼ぶ側が続ける
-        case pick(([String]) -> Void)
+        /// 選ぶだけ（載せる順の写真と、場所の束で分かっている撮影地）。画面を閉じてから、呼ぶ側が続ける
+        case pick((TripPostPlan) -> Void)
     }
 
     let name: String?
@@ -296,9 +296,7 @@ struct TripDraftReviewView: View {
     private var footnoteText: String? {
         if let message = poster.message { return message }
         guard board.isReady else { return nil }
-        guard posts else {
-            return TripAlbumDraft.footer(selected: board.selected.count, refused: board.refused, hasStacks: board.hasStacks)
-        }
+        guard posts else { return board.pickNote(attachesLocation: form.attachesLocation) }
         if board.refused { return TripAlbumDraft.footer(selected: board.selected.count, refused: true) }
         // とても大きな文字では、場所の一言も写真の下へ流す（帯に残すのは、読めなかった知らせと上限だけ）
         return typeSize.isAccessibilitySize ? nil : placeNote
@@ -348,16 +346,16 @@ struct TripDraftReviewView: View {
 
     /// もう投稿の途中か下書きにある写真を外す。1枚も無ければ true（進んでよい）
     private func leavesOutHeld(_ plan: TripPostPlan) -> Bool {
-        let taken = poster.alreadyHeld(plan, held: TripDraftShelf.shared.heldShotIds(for: auth.userId))
+        let taken = poster.alreadyHeld(plan, held: TripDraftShelf.shared.allHeldShotIds(for: auth.userId))
         if !taken.isEmpty { board.drop(taken) }
         return taken.isEmpty
     }
 
     private func press() {
         guard case .post(_, let onStarted) = mode else {
-            let order = TripAlbumDraft.uploadOrder(trip, selected: board.selected)
+            let plan = plan()
             dismiss()
-            if case .pick(let onPick) = mode { onPick(order) }
+            if case .pick(let onPick) = mode { onPick(plan) }
             return
         }
         guard !poster.isWorking else { return }

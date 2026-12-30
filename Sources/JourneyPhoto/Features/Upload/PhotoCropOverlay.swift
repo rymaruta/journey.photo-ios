@@ -14,8 +14,13 @@ struct PhotoCropOverlay: View {
     /// 重ねる絵の縦横比（幅 ÷ 高さ・いま出ている絵の比）
     let imageAspect: Double
 
-    /// 引き始めた枠（引いている間は、引き始めからの動きで決める）
-    @State private var start: PhotoCropRect?
+    /// 引いている物と、引き始めた枠（引いている間は、引き始めからの動きで決める）
+    @State private var grab = PhotoEditGrab<Handle, PhotoCropRect>()
+
+    enum Handle: Hashable {
+        case frame
+        case corner(PhotoGeometryPlan.Corner)
+    }
     /// 枠の中を長押ししているか（取り消しでも自動で false に戻る・`PhotoEditMiddleRow` と同じ）
     @GestureState private var holding = false
     /// これだけ動いたら長押しではなく枠の移動
@@ -61,7 +66,7 @@ struct PhotoCropOverlay: View {
                 path.addRect(rect)
             }
             .fill(Color.black.opacity(0.55), style: FillStyle(eoFill: true))
-            if start != nil {
+            if grab.handle != nil {
                 // 三分割の線（ストーリーを作る画面と同じ部品・`ThirdsGridLines`）
                 ThirdsGridLines()
                     .frame(width: rect.width, height: rect.height)
@@ -81,7 +86,11 @@ struct PhotoCropOverlay: View {
             .frame(width: rect.width, height: rect.height)
             .contentShape(Rectangle())
             .position(x: rect.midX, y: rect.midY)
-            .gesture(moveGesture(image: image))
+            .modifier(PhotoEditDrag(minimumDistance: Self.moveSlop, changed: { moved in
+                // 長押しで元の写真を見ている間は動かさない
+                guard !screen.showsBeforeLabel else { return }
+                drag(.frame, moved, image) { screen.moveCrop(from: $0, dx: $1, dy: $2) }
+            }, finished: { finish(.frame) }))
             .simultaneousGesture(
                 LongPressGesture(minimumDuration: PhotoEditScreen.holdDelay, maximumDistance: Self.moveSlop)
                     .sequenced(before: DragGesture(minimumDistance: 0))
@@ -113,21 +122,15 @@ struct PhotoCropOverlay: View {
           "Aspect \(geometry.aspect.label), straighten \(PhotoEditScreen.degreesText(geometry.straighten))")
     }
 
-    private func moveGesture(image: CGRect) -> some Gesture {
-        DragGesture(minimumDistance: Self.moveSlop)
-            .onChanged { value in
-                // 長押しで元の写真を見ている間は動かさない
-                guard !screen.showsBeforeLabel else { return }
-                let from = start ?? (screen.geometry.crop ?? .full)
-                if start == nil { start = from }
-                guard image.width > 0, image.height > 0 else { return }
-                screen.moveCrop(from: from, dx: Double(value.translation.width / image.width),
-                                dy: Double(value.translation.height / image.height))
-            }
-            .onEnded { _ in
-                start = nil
-                screen.endDrag()
-            }
+    /// 指の動きを、引き始めた枠と絵の割合にして渡す。ほかの指が先に引いていれば何もしない
+    private func drag(_ handle: Handle, _ moved: CGSize, _ image: CGRect, _ apply: (PhotoCropRect, Double, Double) -> Void) {
+        guard image.width > 0, image.height > 0,
+              let from = grab.start(handle, at: screen.geometry.crop ?? .full) else { return }
+        apply(from, Double(moved.width / image.width), Double(moved.height / image.height))
+    }
+
+    private func finish(_ handle: Handle) {
+        if grab.end(handle) { screen.endDrag() }
     }
 
     private func cornerHandle(_ corner: PhotoGeometryPlan.Corner, rect: CGRect, image: CGRect) -> some View {
@@ -147,19 +150,8 @@ struct PhotoCropOverlay: View {
         .frame(width: Self.hitSize, height: Self.hitSize)
         .contentShape(Rectangle())
         .position(x: point.x, y: point.y)
-        .highPriorityGesture(
-            DragGesture(minimumDistance: 0)
-                .onChanged { value in
-                    let from = start ?? (screen.geometry.crop ?? .full)
-                    if start == nil { start = from }
-                    guard image.width > 0, image.height > 0 else { return }
-                    screen.dragCropCorner(corner, from: from, dx: Double(value.translation.width / image.width),
-                                          dy: Double(value.translation.height / image.height))
-                }
-                .onEnded { _ in
-                    start = nil
-                    screen.endDrag()
-                }
-        )
+        .modifier(PhotoEditDrag(changed: { moved in
+            drag(.corner(corner), moved, image) { screen.dragCropCorner(corner, from: $0, dx: $1, dy: $2) }
+        }, finished: { finish(.corner(corner)) }))
     }
 }

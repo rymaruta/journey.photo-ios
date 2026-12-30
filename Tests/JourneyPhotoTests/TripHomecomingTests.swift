@@ -73,6 +73,18 @@ final class TripHomecomingTests: XCTestCase {
         XCTAssertEqual(kept.postedCount, 1)
     }
 
+    /// グループに足して送っている写真、下書きに置いた写真は、札の枚数にも見直しにも入れない。残りが足りなければ一冊を作らない（2026-12-30）
+    func testPhotosBeingPostedAreLeftOut() throws {
+        let shots = (0..<4).map { LibraryShot(id: "k\($0)", date: at(12, 9 + $0), lat: 30.36, lng: 130.58) }
+        func trip(loose: Set<String>) -> LibraryTrip? {
+            TripHomecoming.trip(planId: "p1", start: "2026-12-12", end: "2026-12-14", shots: shots, posted: [], loose: loose, timeZone: tokyo)
+        }
+        let left = try XCTUnwrap(trip(loose: ["k0", "k2"]))
+        XCTAssertEqual(left.shots.map(\.id), ["k1", "k3"], "送っている写真を、もう一度差し出した")
+        XCTAssertEqual(left.postedCount, 0, "まだ上がっていない写真を、載せた枚数に数えた")
+        XCTAssertNil(trip(loose: ["k0", "k1", "k2"]))
+    }
+
     /// 旅の日の写真が少ない、日付が無ければ一冊を作らない（札は1か所目の投稿の画面へ）
     func testNoTripWhenTooFewOrNoDates() {
         let one = [LibraryShot(id: "x", date: at(12, 9), lat: nil, lng: nil)]

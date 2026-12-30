@@ -169,6 +169,37 @@ final class UXDeadEndsTests: XCTestCase {
         XCTAssertEqual(slept, 0)
     }
 
+    /// メニューの中の旅行プランから「1枚ずつ直す」を押した回も、メニューを閉じてから投稿の画面を開く。こちらから閉じられない画面が
+    /// 出ていれば1度だけ知らせ、閉じられるまで頼みを持って待つ
+    @MainActor
+    func testTripUploadWaitsForTheMenuAndIsNotLost() async {
+        let trip = LibraryTrip(id: "t", shots: [], start: Date(), end: Date(), days: [], center: nil, timeZone: .current, zoneIsKnown: true)
+        let request = TabRouter.DevelopUploadRequest(tripPlan: TripPostPlan(trip: trip, shotIds: ["k0"], word: "風が強かった"))
+        var menu = true, moving = 2
+        var shown: [String] = [], told = 0
+        await TabRouter.deliver(request, tries: 5, closing: { menu = false }, isFree: { !menu && moving <= 0 }, sleep: { moving -= 1 },
+                                present: { shown.append($0.tripPlan?.word ?? "") }, waiting: { told += 1 })
+        XCTAssertEqual(shown, ["風が強かった"], "メニューの下で旗だけ立って、投稿の画面が出ない")
+        XCTAssertEqual(told, 0)
+
+        // 知らせのあと、本人がシートを閉じるまでに何度確かめても、選んだ写真とひとことを持っている
+        var open = 10
+        await TabRouter.deliver(request, tries: 3, closing: {}, isFree: { open <= 0 }, sleep: { open -= 1 },
+                                present: { shown.append($0.tripPlan?.word ?? "") }, waiting: { told += 1 })
+        XCTAssertEqual(shown, ["風が強かった", "風が強かった"], "シートを閉じても、投稿の画面が開かない")
+        XCTAssertEqual(told, 1, "同じ知らせを何度も出した")
+
+        // 人が替わったら（取り消したら）開かない
+        let wait = Task { @MainActor in
+            await TabRouter.deliver(request, tries: 3, closing: {}, isFree: { false }, sleep: { await Task.yield() },
+                                    present: { shown.append($0.tripPlan?.word ?? "") }, waiting: { told += 1 })
+        }
+        while told < 2 { await Task.yield() }
+        wait.cancel()
+        await wait.value
+        XCTAssertEqual(shown.count, 2)
+    }
+
     func testEmptyStatesOfferOneNextStep() async throws {
         XCTAssertEqual(MyPageEmpty.postTitle, "写真を投稿する")
 
@@ -208,8 +239,9 @@ final class UXDeadEndsTests: XCTestCase {
         // 空の画面の一手と、端末の旅の一冊の「この旅の写真を投稿する」が、同じ並びを見る（別々に書くと抜ける）
         // 下書きの一覧から下書きを開く道（`openDraftWhenFree`・2026-10-29・#400）も同じ並びを見る
         // アイコン長押しの「ストーリーを撮る」(`StoryShortcutOpener`・札 #500)も同じ並びを見る(4つ目の入口)
-        // ①現像の「題・公開範囲を変える」（`developUploadRequests`・2026-11-12 札 #543）も同じ並びを見る(5つ目の入口)
-        XCTAssertEqual(root.components(separatedBy: "PostRequestGate.opens(busy: postScreensShown)").count - 1, 5,
+        // ①現像の「題・公開範囲を変える」（`developUploadRequests`・2026-11-12 札 #543）は、2026-12-30 から下書きと同じ
+        // `postScreensAreFree` を待つ
+        XCTAssertEqual(root.components(separatedBy: "PostRequestGate.opens(busy: postScreensShown)").count - 1, 4,
                        "投稿の画面を開く入口が、まとめた並びとは別の確かめをしている")
         XCTAssertFalse(root.contains("guard !showTripImport, !showPhotoUpload"), "手書きの確かめが残っている")
     }
@@ -350,10 +382,10 @@ final class UXDeadEndsTests: XCTestCase {
         let view = try AppSources.code("Sources/JourneyPhoto/Features/Notifications/NotificationsView.swift")
         XCTAssertTrue(view.contains("if case .storyReplies(let storyId) = target {\n            repliesStory = StoryRepliesTarget(storyId: storyId)"))
         XCTAssertTrue(view.contains(".sheet(item: $repliesStory) { target in\n            StoryRepliesLoader(storyId: target.storyId)"))
-        XCTAssertTrue(view.contains("open(destination)"), "通知を押して開いた回がシートを通らない")
+        XCTAssertTrue(view.contains("open(destination, fromPush: true)"), "通知を押して開いた回がシートを通らない")
         // 返信のシートが出たまま別の行き先へ行くときは閉じる（シートの下で積まれて見えない）
         let open = slice(view, from: "private func open(_ target:", to: "private var emptyState")
-        XCTAssertTrue(open.contains("repliesStory = nil\n            opened = .opening(target"))
+        XCTAssertTrue(open.contains("repliesStory = nil\n            opened = Self.box(for: target"))
         // 積む道には返信の一覧を置かない（自分の NavigationStack を持つので入れ子になる）
         let destination = slice(view, from: "extension NotificationsViewModel.Route: BoxedPage", to: "StoryRepliesSheet(")
         XCTAssertTrue(destination.contains("UserProfileView(userId: userId)"), "行き先を読み取れていない")

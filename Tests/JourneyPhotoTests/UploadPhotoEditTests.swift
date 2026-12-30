@@ -880,4 +880,74 @@ final class UploadPhotoEditTests: XCTestCase {
         XCTAssertEqual(seen.progress, [.init(index: 1, total: 2), .init(index: 2, total: 2)])
         XCTAssertNil(model.exportProgress)
     }
+
+    // MARK: - 2026-12-30 の直し
+
+    /// 編集画面を開いたまま裏に回ったら、「完了」の前の直しも書きかけに残る。並んでいる写真は変えず、「キャンセル」で残さない
+    @MainActor
+    func testUnfinishedEditIsKeptInTheAutoDraft() async throws {
+        let suite = "UploadPhotoEditTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let store = UploadDraftStore(defaults: defaults, directory: directory, slot: .auto)
+        let model = model()
+        model.drafts = store.sibling(.entry(UUID().uuidString))
+        model.autoDrafts = store
+        model.draftOwner = "u1"
+        model.items = [PendingPhoto(prepared: original()), PendingPhoto(prepared: original())]
+        let id = model.items[1].id
+        model.noteEditing(id, recipe: PhotoRecipe(exposure: 0.4))
+        await model.autoSaveDraft()
+        XCTAssertEqual(store.draft(for: "u1")?.items.map(\.recipe), [nil, PhotoRecipe(exposure: 0.4)], "「完了」の前の直しが消えた")
+        XCTAssertEqual(model.items[1].recipe, .identity)
+
+        model.applyEdit(id, recipe: .identity)
+        await model.autoSaveDraft()
+        XCTAssertEqual(store.draft(for: "u1")?.items.map(\.recipe), [nil, nil], "やめた直しを残した")
+    }
+
+    /// 書き出している途中で裏に回ったら、前面に戻るまで待ってもう一度書き出す（裏では GPU を使えず落ちる）
+    @MainActor
+    func testExportWaitsUntilTheAppIsInFront() async throws {
+        ScriptedProtocol.script = [
+            .init(match: "/upload/presigned-url", status: 200, body: presignBody),
+            .init(match: "/put", status: 200, body: ""),
+            .init(match: "/upload/save", status: 200, body: saved),
+        ]
+        final class App: @unchecked Sendable {
+            let lock = NSLock()
+            var hidden = false, checks = 0, tries = 0
+            func with<T>(_ body: (App) -> T) -> T { lock.lock(); defer { lock.unlock() }; return body(self) }
+        }
+        let app = App()
+        let model = model()
+        if model.shareToThreads { model.shareToThreads = false }
+        model.backgroundPollNanos = 1_000_000
+        // 裏に回って3回確かめたら、前面に戻る
+        model.isInBackground = {
+            app.with { app in
+                if app.hidden { app.checks += 1; if app.checks > 3 { app.hidden = false } }
+                return app.hidden
+            }
+        }
+        let export = fakeExport(ExportLog())
+        model.exportEdited = { source, recipe, base in
+            let fails = app.with { app -> Bool in
+                app.tries += 1
+                if app.tries == 1 { app.hidden = true }
+                return app.hidden
+            }
+            if fails { throw ImagePreparer.PrepareError.encodeFailed }
+            return try export(source, recipe, base)
+        }
+        model.items = [PendingPhoto(prepared: original())]
+        model.applyEdit(model.items[0].id, recipe: PhotoRecipe(exposure: 0.4))
+        await model.submit()
+        XCTAssertTrue(model.items.isEmpty, "裏に回っただけで、書き出せない写真として残した: \(model.errorMessage ?? "")")
+        XCTAssertEqual(app.tries, 2)
+    }
 }

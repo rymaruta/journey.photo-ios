@@ -1857,13 +1857,13 @@ struct PhotoDetailView: View {
             // 日付を描く型（写真の色・雑誌）の撮った日。分からなければ日付を出さない
             takenDay: TripBook.hasTakenDay(target) ? TripBook.day(of: target) : nil,
             // 雑誌の型の題と Vol. の番号を数える写真（2026-11-18）
-            title: target.title?.resolved(),
+            title: target.shareTitle,
             photoId: target.id)
         actionNotice = nil
         signatureBundle = SignatureBundle(
             photoData: raw,
             credit: credit,
-            text: ThreadsShare.text(title: target.title?.resolved() ?? "",
+            text: ThreadsShare.text(title: target.displayTitle,
                                     description: target.paragraphs.joined(separator: "\n"),
                                     location: LocationMatch.shareCardDisplay(target.location),
                                     url: link),
@@ -2006,7 +2006,7 @@ struct PhotoDetailView: View {
         let handle = SharedPhotoStoryCard.handleLine(
             username: model.owner?.username,
             displayName: AuthorName.shown(profile: model.owner, photoDisplayName: target.displayName))
-        let title = SharedPhotoStoryCard.titleLine(title: target.title?.resolved(),
+        let title = SharedPhotoStoryCard.titleLine(title: target.shareTitle,
                                                    location: LocationMatch.shareCardDisplay(target.location))
         let card = await Task.detached(priority: .userInitiated) {
             SharedPhotoStoryCard.render(photo: raw, avatar: face, handle: handle, title: title)

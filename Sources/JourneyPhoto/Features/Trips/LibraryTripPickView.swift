@@ -17,6 +17,9 @@ struct LibraryTripPickView: View {
     @ObservedObject var model: LibraryTripModel
     let onDone: ([ImagePreparer.Prepared], LibraryTrip) -> Void
 
+    @EnvironmentObject private var auth: AuthStore
+    /// 投稿の途中の写真を、最初の選びから外したか
+    @State private var leftOutHeld = false
     /// 選んだ写真の id（選んだ順）。投稿画面へは旅の並びに直して渡す
     @State private var selected: [String]
     /// 上限を超えて選ぼうとした（下に一言出す。次に押したら消す）
@@ -53,6 +56,15 @@ struct LibraryTripPickView: View {
     /// 時間帯（`fillingTakenDate`）も目安のまま残り、外れた撮影日がサーバーに書かれた（2026-10-07）
     private var current: LibraryTrip {
         LibraryTrips.current(trip, in: model.trips)
+    }
+
+    /// もう投稿の途中か下書きにある写真は、最初の選びに入れない（二重に載せない・2026-12-30）。押せば選べる
+    private func leaveOutHeld() {
+        guard !leftOutHeld else { return }
+        leftOutHeld = true
+        let held = TripDraftShelf.shared.allHeldShotIds(for: auth.userId)
+        guard DevelopTrips.holds(trip, held) else { return }
+        selected = DevelopTrips.leaving(trip, held).map { LibraryTrips.spreadPick($0, limit: limit) } ?? []
     }
 
     var body: some View {
@@ -97,6 +109,7 @@ struct LibraryTripPickView: View {
         // **戻る・閉じるは読み込み中も止めない**（iCloud からの読み込みには時間の上限が無い）。
         // 画面が消えたら読み込みを取り消す。閉じたあとに届いた写真は呼び手が捨てる
         // （`TripImportHandoff.received`）
+        .onAppear(perform: leaveOutHeld)
         .onDisappear { stopLoading() }
         // 日ごとの地名（引けなければ日付だけ）
         // **旅の代表点を先に引く**（時間帯は代表点の地名から決める・`applyingZones`）
@@ -270,7 +283,7 @@ struct LibraryTripPickView: View {
                     takenAt: shot.date, timeZone: zone)
             }.value
             if let prepared {
-                photos.append(prepared)
+                photos.append(DevelopPhotos.settled(prepared, id: id, trip: live))
             } else {
                 failed.append(id)
             }

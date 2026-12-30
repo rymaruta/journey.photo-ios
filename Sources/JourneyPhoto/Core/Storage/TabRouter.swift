@@ -353,6 +353,24 @@ final class TabRouter: ObservableObject {
         developUploadRequests += 1
     }
 
+    /// 頼みを投稿の画面で開く。**出ているシートを閉じ、閉じきるのを待ってから**（2026-12-30。メニューの中の旅行プランで
+    /// 「1枚ずつ直す」を押すと、シートの下で旗だけが立ち、投稿の画面が出なかった）。
+    /// 待ちきれなければ `waiting` で1度だけ知らせ、**頼みを持ったまま**、画面が閉じられるのを待って開く（こちらから閉じられない
+    /// 画面、マップの行きたい場所のシートなど。前は知らせが消えると、選んだ写真とひとことも消えた）。取り消したら開かない
+    static func deliver(_ request: DevelopUploadRequest, tries: Int = 20, closing: @MainActor () -> Void,
+                        isFree: @MainActor () -> Bool,
+                        sleep: @MainActor () async -> Void = { try? await Task.sleep(nanoseconds: 150_000_000) },
+                        present: @MainActor (DevelopUploadRequest) -> Void,
+                        waiting: @MainActor () -> Void) async {
+        var told = false
+        while !(await waitUntilFree(tries: tries, closing: closing, isFree: isFree, sleep: sleep)) {
+            guard !Task.isCancelled else { return }
+            if !told { waiting() }
+            told = true
+        }
+        present(request)
+    }
+
     func takePendingDevelopUpload() -> DevelopUploadRequest? {
         defer { pendingDevelopUpload = nil }
         return pendingDevelopUpload

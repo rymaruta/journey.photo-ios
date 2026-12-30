@@ -406,6 +406,14 @@ enum LibraryTrips {
         return String(format: "%04d-%02d-%02dT%02d:%02d:%02d", nums[0], nums[1], nums[2], nums[3], nums[4], nums[5])
     }
 
+    /// `wallStamp` の字を、時間帯の無い秒（UTC の壁時計と見た時刻）にする。時刻との差が、その土地の時差になる
+    static func wallSeconds(_ stamp: String) -> TimeInterval? {
+        let nums = stamp.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
+        guard nums.count >= 6 else { return nil }
+        return utcCalendar.date(from: DateComponents(year: nums[0], month: nums[1], day: nums[2], hour: nums[3], minute: nums[4],
+                                                     second: nums[5]))?.timeIntervalSince1970
+    }
+
     /// 端末のコマの撮った時刻を、`timeZone` の壁時計で `wallStamp` と同じ形にする
     static func wallStamp(_ date: Date, timeZone: TimeZone) -> String {
         wallStamp(date, calendar: makeCalendar(timeZone))

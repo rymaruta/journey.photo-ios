@@ -571,6 +571,25 @@ final class TripPosterTests: XCTestCase {
         XCTAssertEqual(taken.tripPlan?.word, plan.word)
     }
 
+    /// 残りの1枚だけを送った回も、前に載せた分と合わせて一冊ができていれば「見る」を付ける（2026-12-30）。はじめての1枚なら付けない
+    func testLastPhotoOfATripStillOffersTheBook() async throws {
+        for earlier in [true, false] {
+            script()
+            let center = center()
+            var notices: [PostUploadCenter.Notice] = []
+            center.onNotice = { notice, _ in notices.append(notice) }
+            let before = try JSONDecoder.api.decode(Photo.self, from: Data(#"""
+            {"id":"p0","src":"https://x/p0.jpg","userId":"me","groupId":"trip-same","date":"2026-12-26","location":"御釜, 宮城県"}
+            """#.utf8))
+            center.trips.readMine = { earlier ? [before] : [] }
+            center.trips.readSpots = { [] }
+            _ = await TripPoster().post(plan(["k1"]), userId: "me", center: center) { model() }
+            await settle(center) { center.jobs.isEmpty && !notices.isEmpty }
+            XCTAssertEqual(notices.contains(.tripPosted), earlier, "前に載せた写真: \(earlier)")
+            ScriptedProtocol.reset()
+        }
+    }
+
     /// 前の版の下書きと控え（続きの印が無い）も読める。1枚も上がっていない旅には印を書かない
     func testDraftsWithoutTheContinuingMarkStillRead() throws {
         typealias Trip = UploadDraftStore.Draft.Trip

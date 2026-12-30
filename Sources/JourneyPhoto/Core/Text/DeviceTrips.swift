@@ -228,6 +228,7 @@ enum DeviceTrips {
     /// - 投稿した写真がこの旅の日に無い: そのまま出す（前と同じ）
     /// - 投稿した写真が**全部コマと突き合わさる**（撮影日時の壁時計が、旅の時間帯か端末の時間帯で1秒以内に合う）:
     ///   載せたコマを外し、残りが `minRemaining` 枚以上なら出す
+    /// - 旅の写真のどれからも 50km 以上離れた投稿（家で撮った写真）は、この旅の投稿に数えない（2026-12-30・`isElsewhere`）
     /// - 突き合わせられない投稿（撮影日時が無い・ほかの端末で撮った）が旅の日にある: どのコマを載せたか分からないので
     ///   今までどおり出さない（同じ旅が2冊に見えない側に倒す）
     static func remaining(_ trip: LibraryTrip, posted: [LibraryTrips.PostedShot]) -> LibraryTrip? {
@@ -248,12 +249,45 @@ enum DeviceTrips {
         }
         var matched = Set<String>()
         for shot in onTrip {
-            guard let stamp = shot.stamp, let ids = byStamp[stamp] else { return nil }
+            guard let stamp = shot.stamp else { return nil }
+            if let ids = byStamp[stamp] {
+                matched.formUnion(ids)
+                continue
+            }
+            if isElsewhere(shot, from: trip) { continue }
+            let ids = shotsInNearbyZones(trip, posted: shot, stamp: stamp)
+            guard !ids.isEmpty else { return nil }
             matched.formUnion(ids)
         }
         let left = trip.shots.filter { !matched.contains($0.id) }
         guard left.count >= minRemaining else { return nil }
         return LibraryTrips.keeping(trip, shots: left, postedCount: trip.shots.count - left.count)
+    }
+
+    /// 旅の時間帯では合わない投稿が、近い時間帯で撮ったどのコマか（2026-12-30）。旅の時間帯は1つなので、パリとロンドンを
+    /// 回った旅では、もう一方の国の写真が1時間ずれて合わず、旅がまるごと消えていた。
+    /// 旅の時間帯と、コマの経度から見た目安の時間帯の、それぞれ前後2時間（30分刻み）を見る。
+    /// 写真の多い日は別のコマの時刻とたまたま合うので、位置が分かれば近くのコマだけにする
+    private static func shotsInNearbyZones(_ trip: LibraryTrip, posted: LibraryTrips.PostedShot, stamp: String) -> Set<String> {
+        guard let wall = LibraryTrips.wallSeconds(stamp) else { return [] }
+        return Set(trip.shots.filter { shot in
+            let offset = wall - shot.date.timeIntervalSince1970
+            let step = (offset / 1_800).rounded() * 1_800
+            // 端末の時刻と EXIF は1秒ずれることがある
+            guard abs(offset - step) <= 1 else { return false }
+            if let a = posted.coords, let b = shot.coords, TravelDistance.kilometers(from: a, to: b) > 5 { return false }
+            let guesses = [Double(trip.timeZone.secondsFromGMT(for: shot.date))]
+                + (shot.lng.map { [($0 / 15).rounded() * 3_600] } ?? [])
+            return guesses.contains { abs(step - $0) <= 7_200 }
+        }.map(\.id))
+    }
+
+    /// 旅の日に撮ったが、旅のどの写真からも遠い所の投稿か（出発の朝や帰った夜に家で撮った写真・2026-12-30）。この旅の投稿に
+    /// 数えない。前は、帰った夜の夕食を1枚載せただけで、旅がまるごと消えていた
+    private static func isElsewhere(_ posted: LibraryTrips.PostedShot, from trip: LibraryTrip) -> Bool {
+        guard let coords = posted.coords else { return false }
+        let places = trip.shots.compactMap(\.coords)
+        return !places.isEmpty && places.allSatisfy { TravelDistance.kilometers(from: coords, to: $0) >= LibraryTrips.awayKm }
     }
 
     /// 写真から旅を探す（`LibraryTrips.find` そのまま・家は推す）。新しい旅が先頭

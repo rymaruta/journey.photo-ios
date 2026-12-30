@@ -150,6 +150,7 @@ struct UploadView: View {
          importedTrip: LibraryTrip? = nil,
          resuming: UploadViewModel? = nil,
          initialAlbum: Album? = nil,
+         initialGroupId: String? = nil,
          onSaved: ((Photo) -> Void)? = nil,
          onSubmitFinished: (([Photo]) -> Void)? = nil) {
         self.resumeJournal = resumeJournal
@@ -179,7 +180,7 @@ struct UploadView: View {
             // 保存が通った行を外へ渡す（下の「投稿」から開いたときだけ・`TabRouter.notePosted`）
             model.onSaved = onSaved
             // グループの「写真を足す」から来た: 行き先のアルバムを決めて開く（2026-12-11・札 #875 の 6）
-            if let initialAlbum { model.preset(album: initialAlbum) }
+            if let initialAlbum { model.preset(album: initialAlbum, groupId: initialGroupId) }
             model.onSubmitFinished = onSubmitFinished
             return model
         }())
@@ -1218,6 +1219,7 @@ struct UploadView: View {
                               paste: PhotoEditPaste(count: model.pasteTargetCount(from: target.id),
                                                     paste: { model.pasteLook(from: target.id, look: $0, parts: $1) },
                                                     undo: { model.undoLookSpread() }),
+                              onEditing: { model.noteEditing(target.id, recipe: $0) },
                               onDone: { recipe in
                                   model.finishEdit(target.id, recipe: recipe)
                                   editing = nil

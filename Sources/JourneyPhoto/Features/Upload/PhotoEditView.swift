@@ -22,6 +22,8 @@ struct PhotoEditView: View {
     let onDone: (PhotoRecipe) -> Void
     /// 「キャンセル」（編集を捨てる）。編集前の見た目のレシピを返す（`PhotoEditScreen.cancelled`）
     let onCancel: (PhotoRecipe) -> Void
+    /// 直しが変わるたびに、今のレシピを渡す（書きかけに残す・`UploadViewModel.noteEditing`）。要らなければ nil
+    let onEditing: ((PhotoRecipe) -> Void)?
     /// 帯の編集済みサムネ（編集済みの写真で開き直したとき）。編集後の最初の絵が届くまで仮に出す
     /// （`PhotoEditScreen.photoShown`）
     let placeholder: Image?
@@ -43,12 +45,13 @@ struct PhotoEditView: View {
     @Environment(\.displayScale) private var displayScale
 
     init(recipe: PhotoRecipe, source: @escaping @Sendable () -> Data, placeholder: Image? = nil,
-         note: String? = nil, paste: PhotoEditPaste? = nil,
+         note: String? = nil, paste: PhotoEditPaste? = nil, onEditing: ((PhotoRecipe) -> Void)? = nil,
          onDone: @escaping (PhotoRecipe) -> Void, onCancel: @escaping (PhotoRecipe) -> Void) {
         self.source = source
         self.placeholder = placeholder
         self.note = note
         self.paste = paste
+        self.onEditing = onEditing
         self.onDone = onDone
         self.onCancel = onCancel
         // 最後に使った形で開き、選んであるフィルムの組を開いておく
@@ -279,6 +282,7 @@ struct PhotoEditView: View {
         .environment(\.allowsPhotoEditNumberEntry, screen.mode == .detailed)
         .frame(minHeight: Self.panelHeight, alignment: .top)
         .padding(.top, JPSpace.xs)
+        .onChange(of: screen.current) { _, _ in onEditing?(screen.finished) }
     }
 
     /// 開いている札の道具

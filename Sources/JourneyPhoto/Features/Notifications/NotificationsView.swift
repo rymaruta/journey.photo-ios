@@ -154,7 +154,9 @@ struct NotificationsView: View {
 
     /// 行き先を開く。ストーリーの返信の一覧はシート、メンションのストーリーは全画面、
     /// 終わったストーリーは短い知らせで出す（ほかは積む）
-    private func open(_ target: NotificationsViewModel.Route) {
+    ///
+    /// `fromPush`: プッシュ通知を押した。同じ行き先でも積み直す（`box`）
+    private func open(_ target: NotificationsViewModel.Route, fromPush: Bool = false) {
         model.noteOpened()
         if case .findPhoto(let photoId, let commentId) = target {
             // 手元に無い写真は取り直して引き当てる（2026-11-30 判断）。読んでいる間は押した行に印を出し、二度押しは受けない。
@@ -164,12 +166,12 @@ struct NotificationsView: View {
                 switch await model.findPhoto(photoId, commentId: commentId, environment: environment,
                                              offline: connectivity.isOffline) {
                 case .found(let found)?:
-                    open(found)
+                    open(found, fromPush: fromPush)
                 case .gone?:
                     toasts.show(NotificationText.photoGoneMessage, kind: .failure)
                 case .failed?:
                     toasts.show(NotificationText.photoOpenFailedMessage, kind: .failure,
-                                actionTitle: PostUploadOutcome.retryAction) { open(target) }
+                                actionTitle: PostUploadOutcome.retryAction) { open(target, fromPush: fromPush) }
                 case nil:
                     break
                 }
@@ -192,8 +194,16 @@ struct NotificationsView: View {
         } else {
             // 返信のシートが出ていたら閉じてから積む（シートの下で別の画面が開いて見えない）
             repliesStory = nil
-            opened = .opening(target, over: opened, with: NoPageInput())
+            opened = Self.box(for: target, over: opened, fromPush: fromPush)
         }
+    }
+
+    /// 積む画面の箱。**プッシュ通知から来たら、いつも新しい箱**（ホームと受信箱と同じ・2026-12-30）——開いた写真から先の画面へ
+    /// 進んだまま、同じ写真の通知をもう一度押したとき、前の箱のままでは画面が動かず、その写真へ戻らなかった。
+    /// 一覧の行を押したときは、続けて2回押しても積み直さない
+    static func box(for target: NotificationsViewModel.Route, over current: PageBox<NotificationsViewModel.Route>?,
+                    fromPush: Bool) -> PageBox<NotificationsViewModel.Route> {
+        fromPush ? PageBox(target: target, input: NoPageInput()) : .opening(target, over: current, with: NoPageInput())
     }
 
     /// 何も無いときの画面（モック10 の「まだ通知はありません」）。
@@ -328,7 +338,7 @@ struct NotificationsView: View {
             guard !Task.isCancelled, let target, model.isLatest(opened),
                   Self.opensPushTarget(target, blocked: hidden.blockedUserIds),
                   let destination = model.route(for: target) else { return }
-            open(destination)
+            open(destination, fromPush: true)
         }
         .sheet(item: $repliesStory) { target in
             StoryRepliesLoader(storyId: target.storyId)

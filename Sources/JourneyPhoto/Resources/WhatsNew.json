@@ -2,6 +2,45 @@
   "_comment": "「新しくなったこと」の中身（WhatsNew.swift）。版ごとに1つ足す。version はその項目が初めて入る版（MARKETING_VERSION）。新しい版を上に。destination は home / search / map / mypage（下の札）か passBook / visitedMap / tripPlans（ホームに積む画面）のどれか（無ければ説明だけ）。symbol は SF Symbols の名前。announce: true を付けた版だけ起動でシートを出す（無ければホームの印だけ・札 #628。大きく変わる版にだけ付ける、決めるのは owner）",
   "releases": [
     {
+      "version": "1.7.9",
+      "date": "2026-12-30",
+      "items": [
+        {
+          "symbol": "person.2",
+          "title": {
+            "ja": "グループへの投稿が途中で切れても安心",
+            "en": "Group posts pick up where they left off"
+          },
+          "detail": {
+            "ja": "グループに写真を送っている途中でアプリが閉じても、続きから同じグループに入ります。",
+            "en": "If the app closes while you're sending photos to a group, they still go to that group when you resume."
+          }
+        },
+        {
+          "symbol": "slider.horizontal.3",
+          "title": {
+            "ja": "写真の編集が消えにくく",
+            "en": "Photo edits stay put"
+          },
+          "detail": {
+            "ja": "「完了」を押す前にアプリが閉じても、直した内容が残ります。切り抜いた写真も粗くなりにくくなりました。",
+            "en": "Your edits are kept even if the app closes before you tap Done, and cropped photos look sharper."
+          }
+        },
+        {
+          "symbol": "wrench.and.screwdriver",
+          "title": {
+            "ja": "旅の写真と共有カードの直し",
+            "en": "Trip photo and share card fixes"
+          },
+          "detail": {
+            "ja": "もう載せた写真をまたすすめることがある、共有カードに「無題」と出る、などを直しました。",
+            "en": "Fixed already-posted photos being suggested again, “Untitled” on share cards, and more."
+          }
+        }
+      ]
+    },
+    {
       "version": "1.7.8",
       "date": "2026-12-30",
       "items": [

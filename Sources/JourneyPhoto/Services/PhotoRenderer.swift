@@ -359,8 +359,31 @@ final class PhotoRenderer: Sendable {
                    quality: Self.libraryJPEGQuality)
     }
 
+    /// 書き出しで読む大きさ（長い辺）の上限。4800万画素の写真（長い辺 8064）をそのまま読むと約200MBになるので、
+    /// 6144（約110MB）で止める
+    static let maxReadPixelSize = 6144
+
+    /// 書き出しで読む大きさ（長い辺）。**切り抜いた写真は、仕上がりが `maxPixelSize` に届く大きさで読む**（2026-12-30）。
+    /// 前は先に `maxPixelSize` まで縮めてから切っていたので、幅3分の1に切ると、4800万画素の写真でも幅 640 で投稿されていた。
+    /// 元の写真がそれより小さければ、読む側（ImageIO）が元の大きさで止める
+    static func readPixelSize(width: Double, height: Double, geometry: PhotoGeometry, maxPixelSize: Int) -> Int {
+        guard width > 0, height > 0, maxPixelSize > 1 else { return maxPixelSize }
+        let output = PhotoGeometryPlan.outputSize(width: width, height: height, geometry: geometry)
+        let kept = max(output.width, output.height) / max(width, height)
+        guard kept.isFinite, kept > 0, kept < 1 else { return maxPixelSize }
+        // 縮めたときの1画素の丸めで `maxPixelSize` を超えないよう、1つ小さく見積もる
+        let wanted = min(Double(maxReadPixelSize), Double(maxPixelSize - 1) / kept)
+        return max(maxPixelSize, Int(wanted))
+    }
+
+    private static func exportReadSize(data: Data, geometry: PhotoGeometry, maxPixelSize: Int) -> Int {
+        guard !geometry.isIdentity, let size = ImagePreparer.uprightSize(of: data) else { return maxPixelSize }
+        return readPixelSize(width: size.width, height: size.height, geometry: geometry, maxPixelSize: maxPixelSize)
+    }
+
     private func export(data: Data, recipe: PhotoRecipe, maxPixelSize: Int, quality: Double) throws -> Data {
-        guard let loaded = Self.load(data: data, maxPixelSize: maxPixelSize) else {
+        let read = Self.exportReadSize(data: data, geometry: recipe.sanitized.geometry, maxPixelSize: maxPixelSize)
+        guard let loaded = Self.load(data: data, maxPixelSize: read) else {
             throw ImagePreparer.PrepareError.unreadable
         }
         let output = apply(recipe, to: loaded.image)

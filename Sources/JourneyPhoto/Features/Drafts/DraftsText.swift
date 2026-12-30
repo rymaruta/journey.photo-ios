@@ -32,7 +32,9 @@ enum DraftsText {
     }
 
     /// 保存した日時（「今日 06:12」「昨日 22:40」「10月24日 19:05」）
-    static func saved(_ date: Date, now: Date, calendar: Calendar = .current) -> String {
+    /// 年は端末の暦が和暦でも西暦で書く
+    static func saved(_ date: Date, now: Date, calendar device: Calendar = .current) -> String {
+        let calendar = device.gregorianKeepingZone
         let time = String(format: "%02d:%02d", calendar.component(.hour, from: date), calendar.component(.minute, from: date))
         if calendar.isDate(date, inSameDayAs: now) { return L("今日 \(time)", "Today \(time)") }
         if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) {

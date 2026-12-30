@@ -433,5 +433,19 @@ final class PhotoRendererExportTests: XCTestCase {
         let width = try XCTUnwrap(props[kCGImagePropertyPixelWidth] as? Int)
         XCTAssertEqual(width, PhotoRenderer.libraryMaxPixelSize)
     }
+
+    /// 切り抜いた写真は、原本の画素を使って上限の大きさまで残す（縮めてから切らない・2026-12-30）
+    func testCroppedExportUsesTheOriginalPixels() throws {
+        let data = try makeJPEG(width: 4032, height: 3024, colorSpaceName: CGColorSpace.sRGB)
+        let geometry = PhotoGeometry(crop: PhotoCropRect(x: 0.3, y: 0, width: 0.421875, height: 1))
+        let props = try properties(of: PhotoRenderer.shared.export(data: data, recipe: PhotoRecipe(geometry: geometry)))
+        let height = try XCTUnwrap(props[kCGImagePropertyPixelHeight] as? Int)
+        XCTAssertLessThanOrEqual(height, 1920)
+        XCTAssertGreaterThan(height, 1900, "9:16 に切った写真が、高さ 1440 で投稿される")
+        // 元が小さい写真は、元の大きさのまま（引き伸ばさない）
+        let small = try makeJPEG(width: 1200, height: 900, colorSpaceName: CGColorSpace.sRGB)
+        let kept = try properties(of: PhotoRenderer.shared.export(data: small, recipe: PhotoRecipe(geometry: geometry)))
+        XCTAssertLessThanOrEqual(try XCTUnwrap(kept[kCGImagePropertyPixelHeight] as? Int), 900)
+    }
 }
 #endif

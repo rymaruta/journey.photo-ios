@@ -24,7 +24,7 @@ final class GroupPhotoShareModel: ObservableObject {
     }
 
     typealias OwnPhotos = @Sendable () async -> [Photo]?
-    typealias Prepare = @Sendable ([String], LibraryTrip) async -> (photos: [ImagePreparer.Prepared], failed: Int)
+    typealias Prepare = @Sendable (TripPostPlan) async -> (photos: [ImagePreparer.Prepared], failed: Int)
 
     /// 出している札
     @Published private(set) var offer: GroupPhotoShare.Offer?
@@ -42,17 +42,19 @@ final class GroupPhotoShareModel: ObservableObject {
     private var ownPhotos: Task<[Photo]?, Never>?
     /// ここから投稿した写真（自分の写真の一覧の読み直しが追いつく前でも、載せた写真として外す）
     private var justPosted: [Photo] = []
-    private var chosen: (ids: [String], trip: LibraryTrip)?
+    private var chosen: TripPostPlan?
     private var preparing: Task<Void, Never>?
 
     private let store: GroupPhotoShareStore
     private let grace: Duration
     private let library: @MainActor () -> GroupPhotoShare.Library?
     private let prepare: Prepare
+    /// 投稿の途中にある端末の写真。試験でだけ差し替える
+    var held: @MainActor (_ me: String?) -> Set<String> = { TripDraftShelf.shared.allHeldShotIds(for: $0) }
 
     init(store: GroupPhotoShareStore = GroupPhotoShareStore(), grace: Duration = .seconds(1),
          library: @escaping @MainActor () -> GroupPhotoShare.Library? = GroupPhotoShareModel.readLibrary,
-         prepare: @escaping Prepare = { await DevelopPhotos.prepare(ids: $0, trip: $1) }) {
+         prepare: @escaping Prepare = { await DevelopPhotos.prepare(ids: $0.shotIds, trip: $0.trip, places: $0.places) }) {
         self.store = store
         self.grace = grace
         self.library = library
@@ -70,7 +72,7 @@ final class GroupPhotoShareModel: ObservableObject {
         if let sample = DevelopPreview.trips().first { return GroupPhotoShare.Library(shots: sample.shots) }
         let shelf = DeviceTripShelfStore.shared
         guard PhotoLibrary.canRead(shelf.status), shelf.hasCompleted else { return nil }
-        return GroupPhotoShare.Library(shots: shelf.shots, trips: shelf.trips, zones: shelf.zones)
+        return GroupPhotoShare.Library(shots: shelf.shots, trips: shelf.trips, zones: shelf.zones, home: shelf.home)
     }
 
     /// 一部の写真だけを許可している（札に一言を添える）
@@ -108,9 +110,10 @@ final class GroupPhotoShareModel: ObservableObject {
     func refresh(load: Int, groupId: String, photos: [Photo], me: String?, now: Date = Date(),
                  read: @escaping OwnPhotos) async {
         guard load != landed else { return }
-        guard GroupPhotoShare.days(photos, me: me, now: now) != nil, let library = library() else {
+        guard GroupPhotoShare.days(photos, me: me, now: now) != nil, var library = library() else {
             return land(nil, load: load)
         }
+        library.held = held(me)
         let timer = isSettled ? nil : Task { [grace] in
             guard (try? await Task.sleep(for: grace)) != nil else { return }
             isSettled = true
@@ -128,7 +131,7 @@ final class GroupPhotoShareModel: ObservableObject {
         }
         let posted = own + justPosted + PhotoOwnership.mine(photos, me: me)
         let closed = store.closed(groupId: groupId, userId: me)
-        let found = await OffMain.run {
+        let found = await OffMain.run { [library] in
             GroupPhotoShare.offer(groupId: groupId, photos: photos, me: me, library: library, posted: posted,
                                   closed: closed, now: now)
         }
@@ -164,13 +167,13 @@ final class GroupPhotoShareModel: ObservableObject {
     /// ふつうの「写真を足す」
     func add() { upload = Upload() }
 
-    /// 見直しで選んだ写真を読み、投稿の画面に並べて開く。1枚も読めなければ、選んだ写真を覚えたまま札に「もう一度試す」を出す
-    func open(_ ids: [String], of trip: LibraryTrip) {
-        chosen = (ids, trip)
+    /// 見直しで選んだ写真を読み、決まった撮影地と一緒に投稿の画面に並べて開く。1枚も読めなければ、選んだ写真を覚えたまま札に「もう一度試す」を出す
+    func open(_ plan: TripPostPlan) {
+        chosen = plan
         step = .loading
         preparing?.cancel()
         preparing = Task { [weak self, prepare] in
-            let loaded = await prepare(ids, trip)
+            let loaded = await prepare(plan)
             guard !Task.isCancelled, let self else { return }
             guard !loaded.photos.isEmpty else {
                 self.step = .failed
@@ -182,7 +185,7 @@ final class GroupPhotoShareModel: ObservableObject {
     }
 
     func retry() {
-        if let chosen { open(chosen.ids, of: chosen.trip) }
+        if let chosen { open(chosen) }
     }
 
     /// 投稿の画面が全部を送り終えた

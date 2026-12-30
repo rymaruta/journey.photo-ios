@@ -252,6 +252,8 @@ struct Photo: Identifiable, Decodable, Equatable {
 
     /// **サーバーが入れていた「無題」は題として扱わない**（`PhotoTitle`）。
     var displayTitle: String { PhotoTitle.display(title?.resolved()) }
+    /// 写真の外（共有のカード、添える文、ストーリーの札）に描く題。題が無ければ nil（「無題」と描かない・2026-12-30）
+    var shareTitle: String? { displayTitle.isEmpty ? nil : displayTitle }
     var paragraphs: [String] { description?.resolved() ?? [] }
 
     /// 一覧に出す画像。軽い順に落としていく。

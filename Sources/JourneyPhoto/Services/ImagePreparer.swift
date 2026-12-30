@@ -53,6 +53,11 @@ enum ImagePreparer {
         /// 送る本体にも、下書きにも入れない。組み立て直す側（下書きの復元・テスト）は持たないので既定は nil
         var placeHint: PhotoPlaceHint? = nil
 
+        /// 端末の写真の id（分かるときだけ）。**端末の中だけ**で、送らない。どの写真が投稿の途中かを、旅の札とグループの札が見る
+        var libraryId: String? = nil
+        /// 見直しの画面で決まっている撮影地（グループの「選んで足す」・`DevelopPhotos.settled`）。並べるときに撮影地の欄へ入れる
+        var place: TripShotPlace? = nil
+
         /// サムネのファイル名（Web の `thumbFileName` と同じ `<名前>_thumb.jpg`）
         var thumbnailFileName: String {
             "\((fileName as NSString).deletingPathExtension)_thumb.jpg"
@@ -65,13 +70,13 @@ enum ImagePreparer {
             Prepared(data: data, fileName: fileName, contentType: "image/jpeg",
                      exif: exif, coords: coords, takenOn: takenOn,
                      dominantColor: dominantColor ?? self.dominantColor,
-                     thumbnail: thumbnail, placeHint: placeHint)
+                     thumbnail: thumbnail, placeHint: placeHint, libraryId: libraryId, place: place)
         }
 
         /// 位置だけを外した1枚（家の近くで撮った写真・`TripPostPlan.withoutLocation`）。町の名前も引かれない
         func withoutLocation() -> Prepared {
             Prepared(data: data, fileName: fileName, contentType: contentType, exif: exif, coords: nil, takenOn: takenOn,
-                     dominantColor: dominantColor, thumbnail: thumbnail)
+                     dominantColor: dominantColor, thumbnail: thumbnail, libraryId: libraryId)
         }
     }
 
@@ -254,6 +259,18 @@ enum ImagePreparer {
             kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
             kCGImageSourceDecodeRequest: kCGImageSourceDecodeToSDR,
         ]
+    }
+
+    /// 写真の大きさ（画素・向きを直した後）。中身は読まない。分からなければ nil
+    static func uprightSize(of data: Data) -> (width: Double, height: Double)? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.doubleValue,
+              let height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.doubleValue,
+              width > 0, height > 0 else { return nil }
+        // 5〜8 は縦と横が入れ替わる向き
+        let turned = (properties[kCGImagePropertyOrientation] as? NSNumber).map { $0.intValue >= 5 } ?? false
+        return turned ? (height, width) : (width, height)
     }
 
     /// 長い辺 `maxPixelSize` に縮めて読む（`downsampleOptions`）

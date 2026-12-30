@@ -156,6 +156,62 @@ final class GroupPhotoShareTests: XCTestCase {
         XCTAssertEqual(TripAlbumDraft.initialSelection(mixed.trip), ["placed"])
     }
 
+    /// 家の近くの写真は、はじめに選ばず、載せても位置を付けない。投稿の途中の写真は差し出さない（2026-12-30）
+    func testPhotosNearHomeAndPhotosBeingPosted() throws {
+        let theirs = try theirs("2026-12-21")
+        let tokyoHome = Photo.Coords(lat: 35.68, lng: 139.76)
+        let shots = [shot("home", at(21, 7), (35.681, 139.761))] + (0..<4).map { shot("k\($0)", at(21, 10 + $0)) }
+        var library = GroupPhotoShare.Library(shots: shots, home: .init(center: tokyoHome, spot: tokyoHome, days: 40, isSure: true))
+        func offered() -> LibraryTrip? {
+            GroupPhotoShare.offer(groupId: "g1", photos: theirs, me: "me", library: library, posted: [], closed: [], now: now, device: tokyo)?.trip
+        }
+        let trip = try XCTUnwrap(offered())
+        XCTAssertEqual(trip.nearHomeIds, ["home"])
+        XCTAssertFalse(TripAlbumDraft.initialSelection(trip).contains("home"), "家で撮った写真を、選んだ形で出した")
+        let made = ImagePreparer.Prepared(data: Data([1]), fileName: "p.jpg", contentType: "image/jpeg", exif: nil,
+                                          coords: tokyoHome, takenOn: "2026-12-21")
+        XCTAssertNil(DevelopPhotos.settled(made, id: "home", trip: trip).coords, "家の位置を付けて送る")
+        XCTAssertEqual(DevelopPhotos.settled(made, id: "home", trip: trip).libraryId, "home")
+        XCTAssertNotNil(DevelopPhotos.settled(made, id: "k0", trip: trip).coords)
+
+        library.held = ["k0", "k1"]
+        XCTAssertEqual(offered()?.shots.map(\.id), ["home", "k2", "k3"], "送っている写真を、もう一度差し出した")
+    }
+
+    /// 「選んで足す」でも、観光スポットに当たった写真には、その名前と観光スポットの位置だけを付けて投稿の画面に並べる。
+    /// 観光スポットに当たらない家の近くの写真は撮影地なしで、そのことを見直しの画面で言う（2026-12-30）
+    @MainActor
+    func testPhotosNearHomeKeepTheirSpot() throws {
+        let home = Photo.Coords(lat: 35.68, lng: 139.76), taken = Photo.Coords(lat: 35.69, lng: 139.77)
+        let shots = ["shrine", "street"].map { shot($0, at(21, 9), (taken.lat, taken.lng)) } + [shot("away", at(21, 15))]
+        let library = GroupPhotoShare.Library(shots: shots, home: .init(center: home, spot: home, days: 40, isSure: true))
+        let trip = try XCTUnwrap(GroupPhotoShare.offer(groupId: "g1", photos: try theirs("2026-12-21"), me: "me", library: library, posted: [],
+                                                       closed: [], now: now, device: tokyo)?.trip)
+        XCTAssertEqual(trip.nearHomeIds, ["shrine", "street"])
+        let spot = UploadSpotTarget(spotId: "sp_kanda", name: "神田明神", coords: Photo.Coords(lat: 35.7, lng: 139.77))
+        var board = TripReviewBoard(trip: trip)
+        board.placesArrived([.init(slug: "kanda", name: spot.name, shotIds: ["shrine"], spot: spot),
+                             .init(slug: nil, name: "そのほかの写真", shotIds: ["street", "away"])], lost: [])
+        board.graceEnded()
+        for id in ["shrine", "street"] where !board.selected.contains(id) { board.toggle(id) }
+
+        let places = board.places(attachesLocation: true)
+        func prepared(_ id: String) -> ImagePreparer.Prepared {
+            DevelopPhotos.settled(.init(data: Data([1]), fileName: "p.jpg", contentType: "image/jpeg", exif: nil, coords: taken, takenOn: nil),
+                                  id: id, trip: trip, place: places[id])
+        }
+        let model = UploadViewModel.app(api: APIClient(baseURL: URL(string: "https://api.example.test")!, tokenProvider: StubTokenProvider(token: "t")))
+        model.applyInitialPhotos([prepared("shrine"), prepared("street")], startPrivate: false)
+        XCTAssertEqual(model.items.map(\.location), ["神田明神", ""], "観光スポットの写真の撮影地が空で並ぶ")
+        XCTAssertEqual(model.items.map { $0.coordsToSend(spots: []) }, [spot.coords, nil], "家の近くで撮った位置を送る")
+        XCTAssertEqual(UploadSpotTarget.spotIdToSend(screen: nil, for: model.items[0]), "sp_kanda")
+
+        XCTAssertEqual(board.pickNote(attachesLocation: true), TripAlbumDraft.nearHomeNote)
+        XCTAssertNotEqual(board.pickNote(attachesLocation: false), TripAlbumDraft.nearHomeNote, "もともと位置を付けない人には言わない")
+        board.toggle("street")
+        XCTAssertNotEqual(board.pickNote(attachesLocation: true), TripAlbumDraft.nearHomeNote)
+    }
+
     // MARK: - 字
 
     func testTexts() throws {
@@ -248,7 +304,7 @@ final class GroupPhotoShareModelTests: XCTestCase {
     }
 
     private func model(grace: Duration = .seconds(30), library: GroupPhotoShare.Library?,
-                       prepare: @escaping GroupPhotoShareModel.Prepare = { _, _ in ([], 0) }) -> GroupPhotoShareModel {
+                       prepare: @escaping GroupPhotoShareModel.Prepare = { _ in ([], 0) }) -> GroupPhotoShareModel {
         GroupPhotoShareModel(store: GroupPhotoShareStore(defaults: defaults), grace: grace, library: { library },
                              prepare: prepare)
     }
@@ -331,13 +387,13 @@ final class GroupPhotoShareModelTests: XCTestCase {
     /// 1枚も読めなければ投稿の画面を開かず、選んだ写真を覚えたまま、もう一度試せる
     func testUnreadablePhotosCanBeRetried() async throws {
         let asked = Locked<[[String]]>([])
-        let model = model(library: library(), prepare: { ids, _ in
-            asked.withLock { $0.append(ids) }
-            return ([], ids.count)
+        let model = model(library: library(), prepare: { plan in
+            asked.withLock { $0.append(plan.shotIds) }
+            return ([], plan.shotIds.count)
         })
         await refresh(model, load: 1, photos: try photos())
         let trip = try XCTUnwrap(model.offer?.trip)
-        model.open(["s0", "s1"], of: trip)
+        model.open(TripPostPlan(trip: trip, shotIds: ["s0", "s1"]))
         XCTAssertEqual(model.step, .loading)
         for _ in 0..<200 where model.step == .loading { try await Task.sleep(for: .milliseconds(10)) }
         XCTAssertEqual(model.step, .failed)
