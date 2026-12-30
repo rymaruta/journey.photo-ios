@@ -160,8 +160,8 @@
             "en": "Videos in Stories"
           },
           "detail": {
-            "ja": "ストーリーに60秒までの動画を載せられます。ストーリーのカメラは、タップで写真、長押しで動画を撮れます。",
-            "en": "Add videos up to 60 seconds to Stories. In the story camera, tap for a photo or hold for video."
+            "ja": "ストーリーに60秒までの動画を載せられます。「撮る」を押すと、写真も動画も撮れます。",
+            "en": "Add videos up to 60 seconds to Stories. Tap the camera to take a photo or a video."
           },
           "destination": "home"
         },

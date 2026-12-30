@@ -834,19 +834,14 @@ struct StoryComposerView: View {
     private var composerPickers: some View {
         composerQuestions
         .viewTypeBoundary()
-        // 2026-11-12 判断（設計の案「ストーリーのデザイン 残り」01）: カメラの左下の最近の1枚・許可の無い画面の
-        // 「写真から選ぶ」は、カメラを閉じてから写真選びへ。まだ1枚も無ければ下の格子がそのまま見える（開かない）
+        // カメラの許可の無い画面の「写真から選ぶ」は、カメラを閉じてから写真選びへ。まだ1枚も無ければ下の格子がそのまま見える（開かない）
         .fullScreenCover(isPresented: $showCamera, onDismiss: {
             guard libraryAfterCamera else { return }
             libraryAfterCamera = false
             if StoryCameraRules.opensLibraryAfterCamera(shotCount: shots.count) { showLibrary = true }
         }) {
-            // 自前のカメラ（写真｜動画・長押しで動画・前後の切り替え・触覚）。札 #500
-            StoryCameraView(onPhoto: { data in
-                acceptFromCamera(CameraCapture(metadata: [:], capturedAt: Date(), encode: { data }))
-            }, onVideo: { url in acceptRecordedVideo(url) },
-            onPickFromLibrary: { libraryAfterCamera = true })
-                .ignoresSafeArea()
+            StoryCaptureView(onPhoto: acceptFromCamera, onVideo: acceptRecordedVideo,
+                             onPickFromLibrary: { libraryAfterCamera = true })
         }
         // **まとめて選べる**（モック4-5）。メニューの中に `PhotosPicker` を置くと
         // 開かないことがあるので、旗で開く
@@ -2646,7 +2641,7 @@ struct StoryComposerView: View {
                 message = L("写真を読み込めませんでした", "Couldn't load the photo")
                 return
             }
-            await accept(data)
+            await accept(data, capture: capture)
             if message == nil { message = note }
         }
     }
@@ -2667,10 +2662,13 @@ struct StoryComposerView: View {
         for shot in shots { discard(shot.video) }
     }
 
-    private func accept(_ data: Data, sharedPhotoId: String? = nil) async {
+    private func accept(_ data: Data, capture: CameraCapture? = nil, sharedPhotoId: String? = nil) async {
         // **縮小・EXIF の書き直しは画面の処理の外で**（1枚に数百ミリ秒かかり、選んだ枚数ぶん画面が止まっていた）
         switch await picks.prepared(data, isCapture: true) {
-        case .success(let prepared): add(prepared, sharedPhotoId: sharedPhotoId)
+        case .success(let prepared):
+            // 標準のカメラの1枚には撮影情報が残らないので、撮った時刻を付け直す（投稿と同じ。光の札と撮影地の候補が使う）
+            add(capture.map { ImagePreparer.applyingCaptureInfo(prepared, metadata: $0.metadata, capturedAt: $0.capturedAt) }
+                    ?? prepared, sharedPhotoId: sharedPhotoId)
         case .failure(let failure): message = failure.message ?? L("写真を読み込めませんでした", "Couldn't load the photo")
         }
     }
@@ -2727,8 +2725,8 @@ struct StoryComposerView: View {
         }
     }
 
-    /// カメラで撮った動画（`CameraPicker` が写した一時ファイル）。写真と同じく読み込み中に数える
-    private func acceptRecordedVideo(_ url: URL) {
+    /// カメラで撮った動画（`CameraPicker` が写した一時ファイル。写せなかったら nil）。写真と同じく読み込み中に数える
+    private func acceptRecordedVideo(_ url: URL?) {
         // 写真と同じく、写真を選ぶ段で印を付けていた写真を先に読む（`acceptFromCamera`）
         let pending = StorySimpleRules.picksToLoadBeforeCamera(librarySelection, hasShots: !shots.isEmpty)
         preparingCaptures += 1
@@ -2736,6 +2734,7 @@ struct StoryComposerView: View {
             defer { preparingCaptures -= 1 }
             await load(pending)
             do {
+                guard let url else { throw StoryVideoRules.Problem.importFailed }
                 let imported = try await StoryVideoPipeline.importRecorded(at: url)
                 guard case .success(let poster) = await picks.prepared(imported.posterJPEG, isCapture: true) else {
                     discard(imported.clip)
@@ -2743,6 +2742,7 @@ struct StoryComposerView: View {
                     return
                 }
                 add(imported, poster: poster)
+                if message == nil, StoryCaptureView.recordsWithoutSound { message = StoryVideoRules.silentNote }
             } catch {
                 message = ((error as? StoryVideoRules.Problem) ?? .importFailed).message
             }
@@ -3253,7 +3253,7 @@ struct StoryComposerView: View {
     /// (この画面を出す動きが終わった・ほかのカバーやシートが無い・問いが出ていない)。最長およそ3秒で諦める
     /// (その場合は写真選びのまま——黙って重ねない)
     private func openCameraFirstIfAsked() {
-        guard startsWithCamera, openDraft == nil, shots.isEmpty, StoryCameraView.isAvailable,
+        guard startsWithCamera, openDraft == nil, shots.isEmpty, CameraPicker.isAvailable,
               !showPendingFailure, !showRestoreAuto, !showRestore else { return }
         Task {
             for _ in 0..<30 {

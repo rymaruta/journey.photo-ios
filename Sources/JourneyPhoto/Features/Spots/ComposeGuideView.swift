@@ -54,16 +54,8 @@ import UIKit
 /// - 拡大の段（0.5×/1×/2×/望遠・端末のレンズに応じて）とピンチ、タップでピントと明るさ・長押しで固定・
 ///   上下にずらして明るさ、シャッターの振動と暗転、撮った直後の左下の見本。指の割り当ては「指」の節の注記
 ///
-/// **2026-12-19（頁40 案3「カメラに光の残り時間」）**: 観光スポットから開いたときは、映像の上の真ん中に
-/// 「夕方のいい光 あと18分」のガラスの札（`ComposeLightBadge`・中身は `ComposeLight`）。隠している間は出さない
-///
-/// **2026-12-22（あの日と同じ場所で、もう一度撮る）**: 近くで前に撮った自分の端末の写真があれば、映像の左上に札
-/// 「2年前のここ」（`AgainPhotoBadge`・選び方は `AgainShot`）。押すと参考写真として重なり（濃さ、反転、動かす指は
-/// 写真ライブラリの写真と同じ）、そのまま撮ると、あの日と今日を見くらべる画面（`AgainCompareView`）が出る
-///
-/// **2026-12-22（続けて撮って、いい1枚を選ぶ）**: シャッターを押し続けている間、続けて撮る（`BurstShooter`）。指を離すと
-/// 「7枚から選ぶ」（`BurstChooserView`）が開き、残した写真だけを写真アプリに保存する。何枚か残したら、「投稿」は
-/// 撮った順の1つの投稿として渡す——投稿の画面は前から何枚でも1つの投稿にまとめられ、要らない1枚はそこで外せる
+/// **2026-12-30 判断（owner「その形で進めて」）**: 光の残り時間の札、前に撮った自分の写真の札と見くらべる画面、押し続けて
+/// 何枚も撮って選ぶ画面はやめた。ここはお手本を重ねて1枚ずつ撮るだけにする
 struct ComposeGuideView: View {
 
     /// 撮影地の名前（作例なしの入口は nil）
@@ -71,8 +63,6 @@ struct ComposeGuideView: View {
     let samples: [SpotSample]
     /// 撮った1枚を投稿へ進める（投稿のシートの入口・撮影スポットの作例の入口）。nil なら「投稿」を出さない
     let onPost: ((CameraCapture) -> Void)?
-    /// 光の残り時間の札の場所（観光スポットから開いたときだけ・頁40 案3・`ComposeLightBadge`）
-    let lightPlace: ComposeLight.Place?
 
     @StateObject private var camera = ComposeCamera()
     /// 傾き（水準器・持った向き）。🔴 **`@State` で持つだけで見張らない**——見張ると角度が変わるたびに
@@ -85,9 +75,6 @@ struct ComposeGuideView: View {
     @State private var librarySelection: PhotosPickerItem?
     @State private var libraryImage: UIImage?
     @State private var loadingLibrary = false
-    /// 前にこの近くで撮った自分の写真（2026-12-22）と、撮ったあとに見くらべる組
-    @StateObject private var again = AgainPhotoModel()
-    @State private var comparison: AgainComparison?
     /// ライブラリから読めた回数（選び直したら参考写真が替わった合図・`referenceIdentity`）
     @State private var libraryLoads = 0
     @GestureState private var dragTranslation: CGSize = .zero
@@ -134,17 +121,10 @@ struct ComposeGuideView: View {
     @State private var shotCount = 0
     @State private var shutterFlash = false
     @State private var showPicker = false
-    /// 最後に撮れた写真（投稿へ進める用）。ふつうは1枚、続けて撮って何枚か残したら撮った順
-    @State private var lastShots: [ComposeShot] = []
+    /// 最後に撮れた1枚（投稿へ進める用）
+    @State private var lastShot: ComposeShot?
     /// 最後に撮れた1枚の小さな絵（「投稿」のカプセルに入れる・v2）。撮ったときに一度だけ縮めて作る
     @State private var lastShotThumb: UIImage?
-    /// 前の写真を重ねて撮り、見くらべる画面を出すまでの間。続けて撮らせない（2枚目が消える・画面が開き直す）
-    @State private var finishingAgain = false
-    /// 押し続けている間の撮影と、撮れた中から選ぶ画面（2026-12-22・`BurstShooting`）
-    @StateObject private var burst = BurstShooter()
-    @State private var choice: BurstChoice?
-    /// 押し続けられることを、いま伝えているか（この端末で一度だけ）
-    @State private var showsBurstHint = false
     private let preferences = CompositionPreferences()
 
     /// - Parameters:
@@ -152,12 +132,11 @@ struct ComposeGuideView: View {
     ///     範囲の外は内側へ戻す（`ComposeGuide.normalized`）
     ///   - initialComposition: 始める構図。nil なら前回の構図（初めてなら三分割）
     init(spotName: String?, samples: [SpotSample], startIndex: Int = 0,
-         initialComposition: CompositionKind? = nil, lightPlace: ComposeLight.Place? = nil,
+         initialComposition: CompositionKind? = nil,
          onPost: ((CameraCapture) -> Void)? = nil) {
         self.spotName = spotName
         self.samples = samples
         self.onPost = onPost
-        self.lightPlace = lightPlace
         _index = State(initialValue: ComposeGuide.normalized(startIndex, count: samples.count))
         let prefs = CompositionPreferences()
         let kind = initialComposition ?? prefs.lastKind
@@ -240,12 +219,7 @@ struct ComposeGuideView: View {
         ComposeControls.snappedCumulative(rotation + ComposeControls.effectiveTwist(rotation: twist, state: twistState))
     }
     private var canShoot: Bool {
-        ComposeControls.canShoot(ready: camera.state == .ready, capturing: camera.isCapturing,
-                                 sheetOpen: showPicker || comparison != nil || choice != nil || finishingAgain)
-    }
-    /// 重ねている、前にこの近くで撮った自分の写真（撮ったあとに見くらべる）。続けては撮らず、1枚だけにする
-    private var earlierShown: AgainShot.Candidate? {
-        referenceShown && reference.source == .library ? again.overlaid : nil
+        ComposeControls.canShoot(ready: camera.state == .ready, capturing: camera.isCapturing, sheetOpen: showPicker)
     }
 
     // **画面は段に分け、段の頭を型の境目（`viewTypeBoundary`）で切る**（札 #1068。写真の詳細と同じ形）。
@@ -258,9 +232,9 @@ struct ComposeGuideView: View {
             // 構図の線と重ねない。隠している間は上下の帯ごと消し、撮れる範囲を画面いっぱいに見せる
             if !uiHidden { topBar.viewTypeBoundary() }
             viewfinder.viewTypeBoundary()
-            // 写真に保存できなかった知らせ。映像に重ねず、下の操作の上に置く（見くらべる画面の分も、戻ったらここに残る）
-            PhotoSaveNotice(.compose, .compare, padding: EdgeInsets(top: JPSpace.xs, leading: JPSpace.gutter,
-                                                                   bottom: 0, trailing: JPSpace.gutter))
+            // 写真に保存できなかった知らせ。映像に重ねず、下の操作の上に置く
+            PhotoSaveNotice(.compose, padding: EdgeInsets(top: JPSpace.xs, leading: JPSpace.gutter,
+                                                         bottom: 0, trailing: JPSpace.gutter))
             if !uiHidden { controls.viewTypeBoundary() }
         }
         .background { Color.black.ignoresSafeArea() }
@@ -269,11 +243,6 @@ struct ComposeGuideView: View {
             CaptureButtonInteraction(enabled: canShoot) { Task { await shootIfReady() } }
                 .frame(width: 0, height: 0)
                 .accessibilityHidden(true)
-            // 前にこの近くで撮った写真を探す部品と、見くらべる画面を出す部品（どちらも見えない・2026-12-22）
-            AgainPhotoFeed(model: again).frame(width: 0, height: 0)
-            AgainCompareHost(comparison: $comparison, canPost: onPost != nil, onPost: postPair, onClosed: resumeCamera)
-                .frame(width: 0, height: 0)
-            BurstChooserHost(choice: $choice, canPost: onPost != nil, onEnd: burstEnded).frame(width: 0, height: 0)
         }
         // シャッターの押し心地（軽い振動）・0/90/180/270 に吸い付いたときの軽い合図
         .sensoryFeedback(.impact(weight: .light), trigger: shotCount)
@@ -284,7 +253,7 @@ struct ComposeGuideView: View {
         // 読み上げ: 2本指のダブルタップで撮る・こすって隠すのをやめる（隠している間はボタンが無い）
         .accessibilityAction(.magicTap) { Task { await shootIfReady() } }
         .accessibilityAction(.escape) {
-            if uiHidden { setHidden(false) } else if !burst.isShooting { dismiss() }
+            if uiHidden { setHidden(false) } else { dismiss() }
         }
         .preferredColorScheme(.dark)
         .task { await camera.start() }
@@ -299,23 +268,16 @@ struct ComposeGuideView: View {
         cameraPage
         .viewTypeBoundary()
         .onChange(of: composition) { _, _ in updateLevel() }
-        .onChange(of: camera.state) { _, state in
-            guard state == .ready, BurstShooting.shouldShowHint() else { return }
-            showsBurstHint = true
-            BurstShooting.markHintShown()
-        }
         // 2026-10-18: 参考写真が替わったら、その縦横で向きを決め直す。持った向きが変わったら、
         // 人が回していなければ写真が立つ側へ（`ComposeControls.decidedRotation`）
         .onChange(of: referenceIdentity) { _, _ in applyAutoRotation(.referenceChanged) }
         .onChange(of: quarterTurns) { _, _ in applyAutoRotation(.heldTurned) }
         .onDisappear {
-            burst.discard()
             camera.stop()
             // 写っているものの見張りを外す（確かめ役の指摘・開き直したら `ComposeCamera.run` が付け直す）
             camera.stopObservingSubjectArea()
             level.stop()
             noticeTask?.cancel()
-            again.cancelLoading()
         }
     }
 
@@ -340,11 +302,7 @@ struct ComposeGuideView: View {
         }
         // 裏に回ったら止め、戻ったら流し直す（撮影の場は OS も止めるが、こちらからも止めて電池を守る）
         .onChange(of: scenePhase) { _, phase in
-            // 電話やコントロールセンターでも、撮れた分で終える
-            if phase != .active { burst.stop(.interrupted) }
             if phase == .active {
-                // 見くらべている間と選んでいる間は止めたまま（閉じたら `resumeCamera` が流し直す）
-                guard comparison == nil, choice == nil else { return }
                 Task { await camera.start() }
                 updateLevel()
             } else if phase == .background {
@@ -373,11 +331,7 @@ struct ComposeGuideView: View {
                     .overlay { Color.black.opacity(shutterFlash ? 1 : 0).allowsHitTesting(false) }
                     .overlay { focusOverlay(frame: frame).viewTypeBoundary() }
                     .overlay(alignment: .bottom) {
-                        if let count = burst.count, count > 0 {
-                            burstCount(count).padding(.bottom, 16)
-                        } else if let notice {
-                            noticeView(notice).padding(.horizontal, 16).padding(.bottom, 16)
-                        }
+                        if let notice { noticeView(notice).padding(.horizontal, 16).padding(.bottom, 16) }
                     }
                     // 隠している間は、撮れる範囲（保存される 3:4）の縁を細い白で示す（暗い景色でも枠が分かる）
                     .overlay {
@@ -394,8 +348,7 @@ struct ComposeGuideView: View {
                     .simultaneousGesture(zoomGesture, including: libraryShown && !uiHidden ? .subviews : .all)
                     .simultaneousGesture(twistGesture)
                     .accessibilityIdentifier("composeGuide.viewfinder")
-                    // 札は指の外側に重ねる（「2年前のここ」を押す・払う指を、ピントの指に渡さない・2026-12-22）
-                    .overlay(alignment: .top) { topBadges.viewTypeBoundary() }
+                    .overlay(alignment: .top) { lockBadge.viewTypeBoundary() }
                     .position(x: Double(geo.size.width) / 2, y: Double(geo.size.height) / 2)
                 // 隠している間のシャッター: 枠の下の黒い余りに置けるときだけ（枠に重ねない）。
                 // 置けなければ音量ボタン・読み上げの「撮影」（2本指のダブルタップ）で撮る
@@ -623,19 +576,6 @@ struct ComposeGuideView: View {
         }
     }
 
-    /// 映像の上の札: 光の残り時間（頁40 案3・スポットから開いたときだけ）、前にこの近くで撮った写真、AE/AF ロック
-    private var topBadges: some View {
-        VStack(spacing: 0) {
-            if let lightPlace, !uiHidden { ComposeLightBadge(place: lightPlace).padding(.top, 12) }
-            if !uiHidden, camera.state == .ready {
-                AgainPhotoBadge(model: again, shown: againShown, onTap: tapAgain, onMove: moveAgain)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, JPSpace.m)
-            }
-            lockBadge
-        }
-    }
-
     /// AE/AF ロックの札（写真の上なので黒 60% に白の字・上の札と同じ形）
     @ViewBuilder
     private var lockBadge: some View {
@@ -762,19 +702,6 @@ struct ComposeGuideView: View {
         }
     }
 
-    /// 続けて撮った枚数（板 Tz3New のガラスの札）
-    private func burstCount(_ count: Int) -> some View {
-        Text(BurstShooting.countLabel(count))
-            .font(JPFont.headline.monospacedDigit())
-            .foregroundStyle(WebTheme.foreground)
-            .padding(.horizontal, 18)
-            .frame(minHeight: WebTheme.minTapTarget)
-            .jpGlass(in: Capsule())
-            .allowsHitTesting(false)
-            .accessibilityLabel(BurstShooting.spokenCount(count))
-            .accessibilityIdentifier("composeGuide.burstCount")
-    }
-
     // MARK: - 上の帯（閉じる・作例の番号・向き・回す・隠す）
 
     /// 映像の外の黒い帯（2026-10-16）。左に閉じる、札、右に標準のカメラ App の上の帯のような小さな丸
@@ -804,8 +731,6 @@ struct ComposeGuideView: View {
             if canRotate { rotateButton }
             hideButton
         }
-        // 続けて撮っている間は、もう1本の指で閉じたり隠したりさせない（撮った写真が消える）
-        .allowsHitTesting(!burst.isShooting)
         .padding(.horizontal, 8)
         .frame(maxWidth: .infinity)
         .background(Color.black)
@@ -869,7 +794,6 @@ struct ComposeGuideView: View {
 
     /// 案内の札の文。構図ごとの一言（2026-10-10）。水準器で傾きが読めない端末ではそう言う
     private var hintText: String? {
-        if showsBurstHint { return BurstShooting.hint }
         if composition == .level, !level.available {
             return L("この端末では傾きを読めません", "This device can't read its tilt")
         }
@@ -882,7 +806,7 @@ struct ComposeGuideView: View {
     private func hintLine(_ text: String) -> some View {
         let move = ComposeGuide.movement(current: nil, target: nil)
         return HStack(spacing: 8) {
-            Image(systemName: showsBurstHint ? "square.stack.3d.down.right" : move == nil ? "rectangle.split.3x3" : "arrow.up")
+            Image(systemName: move == nil ? "rectangle.split.3x3" : "arrow.up")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(WebTheme.text3)
                 .accessibilityHidden(true)
@@ -957,18 +881,15 @@ struct ComposeGuideView: View {
 
     private var controls: some View {
         VStack(spacing: 14) {
-            Group {
-                compositionRow.viewTypeBoundary()
-                // 2026-10-16: 構図の一言は映像の上（線と重なる）から、映像の外のこの帯へ移した
-                if showsLines || camera.state == .ready, let text = hintText { hintLine(text) }
-                sourceRow.viewTypeBoundary()
-                if hasReference {
-                    opacityRow.viewTypeBoundary()
-                    if reference.source == .samples, let sample { credit(sample).viewTypeBoundary() }
-                    if reference.source == .library { libraryAdjustments.viewTypeBoundary() }
-                }
+            compositionRow.viewTypeBoundary()
+            // 2026-10-16: 構図の一言は映像の上（線と重なる）から、映像の外のこの帯へ移した
+            if showsLines || camera.state == .ready, let text = hintText { hintLine(text) }
+            sourceRow.viewTypeBoundary()
+            if hasReference {
+                opacityRow.viewTypeBoundary()
+                if reference.source == .samples, let sample { credit(sample).viewTypeBoundary() }
+                if reference.source == .library { libraryAdjustments.viewTypeBoundary() }
             }
-            .allowsHitTesting(!burst.isShooting)
             // v2: 左・シャッター・右の3つ割り（板の `grid-template-columns: 1fr auto 1fr`）。
             // 左右を同じ幅の枠にするので、「投稿」のカプセルが出てもシャッターは真ん中のまま
             HStack(spacing: 0) {
@@ -988,13 +909,11 @@ struct ComposeGuideView: View {
                         thumbButton.viewTypeBoundary()
                     }
                 }
-                .allowsHitTesting(!burst.isShooting)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 shutter.viewTypeBoundary()
                 Group {
                     if !withoutSamples { switchButton.viewTypeBoundary() }
                 }
-                .allowsHitTesting(!burst.isShooting)
                 .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
@@ -1199,9 +1118,9 @@ struct ComposeGuideView: View {
     /// 写真の無い黒い面の上の押せるものなので、印は真鍮（CLAUDE.md の owner の好み）
     @ViewBuilder
     private var postButton: some View {
-        if let onPost, let capture = ComposeShot.cameraCapture(lastShots) {
+        if let onPost, let shot = lastShot {
             Button {
-                onPost(capture)
+                onPost(shot.cameraCapture)
                 dismiss()
             } label: {
                 // v2 ComposeGuide「撮った後（投稿）」: **真鍮の縁と字のカプセル（44）に、撮った1枚の小さな写真**
@@ -1216,9 +1135,6 @@ struct ComposeGuideView: View {
                     }
                     .frame(width: Self.postThumb, height: Self.postThumb)
                     .clipShape(RoundedRectangle(cornerRadius: JPRadius.xs))
-                    .overlay(alignment: .topLeading) {
-                        if lastShots.count > 1 { postCount.offset(x: -8, y: -10) }
-                    }
                     .accessibilityHidden(true)
                     .viewTypeBoundary()
                     Text(L("投稿", "Post"))
@@ -1232,28 +1148,13 @@ struct ComposeGuideView: View {
                 .contentShape(Capsule())
             }
             .buttonStyle(.plain)
-            .disabled(finishingAgain)
-            .accessibilityLabel(lastShots.count > 1
-                                ? L("撮った写真\(lastShots.count)枚を投稿する", "Post the " + Plural.count(lastShots.count, "photo") + " you took")
-                                : L("撮った写真を投稿する", "Post the photo you took"))
+            .accessibilityLabel(L("撮った写真を投稿する", "Post the photo you took"))
             .accessibilityIdentifier("composeGuide.post")
         }
     }
 
     /// 「投稿」の中の撮った1枚（板 26）
     static let postThumb: CGFloat = 26
-
-    /// 何枚か残したときの枚数（件数バッジ: 真鍮に墨、黒の縁）
-    private var postCount: some View {
-        Text("\(lastShots.count)")
-            .font(JPFont.mono(12, medium: true, relativeTo: .caption))
-            .foregroundStyle(WebTheme.accentText)
-            .padding(.horizontal, 5)
-            .frame(minWidth: 18, minHeight: 18)
-            .background(WebTheme.accentFill, in: Capsule())
-            .overlay(Capsule().strokeBorder(Color.black, lineWidth: JPStroke.emphasis).padding(-JPStroke.emphasis))
-            .fixedSize()
-    }
 
     /// 左下の見本に使う絵（長い辺・画素）
     private static let lastShotPixels = 120
@@ -1309,28 +1210,20 @@ struct ComposeGuideView: View {
         }
     }
 
-    /// 中央: シャッター（v2 の 76pt・白 4pt の輪・内側に白の丸）。
-    /// 押し続けている間は輪が真鍮になり、内側の丸が縮む（板 Tz3New・`ShutterPressStyle`）
+    /// 中央: シャッター（v2 の 76pt・白 4pt の輪・内側に白の丸）
     private var shutter: some View {
-        let holding = burst.isShooting
-        return Button { Task { await shootIfReady() } } label: {
+        Button { Task { await shootIfReady() } } label: {
             Circle()
                 .fill(WebTheme.foreground)
-                .padding(holding ? 15 : 8)
+                .padding(8)
                 .frame(width: Self.shutterSize, height: Self.shutterSize)
-                .overlay(Circle().strokeBorder(holding ? WebTheme.accent : WebTheme.foreground, lineWidth: 4))
-                .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: holding)
+                .overlay(Circle().strokeBorder(WebTheme.foreground, lineWidth: 4))
         }
-        .buttonStyle(ShutterPressStyle(holds: earlierShown == nil, onHold: { startBurst() },
-                                       onEnd: { burst.stop(.released) }))
-        .disabled(!canShoot && !holding)
+        .buttonStyle(.plain)
+        .disabled(!canShoot)
         .opacity(camera.state == .ready ? 1 : 0.4)
         .accessibilityLabel(L("撮影", "Take photo"))
         .accessibilityHint(L("撮った写真は端末の写真に保存されます", "The photo is saved to your Photos"))
-        // 押し続けられない人は、決まった枚数を続けて撮る
-        .accessibilityAction(named: BurstShooting.actionName) {
-            if earlierShown == nil { startBurst(limit: BurstShooting.spokenLimit) } else { Task { await shootIfReady() } }
-        }
         .accessibilityIdentifier("composeGuide.shutter")
     }
 
@@ -1392,150 +1285,24 @@ struct ComposeGuideView: View {
     /// 撮って保存し、結果を知らせる。作例なしの入口では、撮れた1枚を「投稿」へ進められるようにする
     /// （写真への保存を断られても、撮れた1枚は投稿できる）
     private func shoot() async {
-        // 押した時点で重ねていた、前の自分の写真（あれば撮ったあとに見くらべる）
-        let earlier = earlierShown
-        let earlierImage = libraryImage
-        finishingAgain = earlier != nil && earlierImage != nil
-        defer { finishingAgain = false }
         guard let shot = await camera.capture() else {
             show(ComposeGuide.message(for: .failed), isError: true)
             return
         }
-        let outcome = await keep(shot)
-        guard let earlier, let earlierImage else { return }
-        comparison = AgainComparison(candidate: earlier, before: earlierImage, shot: shot, thumb: lastShotThumb,
-                                     // 許可の無い回は `PhotoSaveNotice` が言う
-                                     saveProblem: outcome == .saved || outcome == .denied ? nil : ComposeGuide.message(for: outcome))
-        camera.stop()
-        level.stop()
-    }
-
-    /// 撮れた1枚を「投稿」へ進められるようにして、写真に保存する。`savedMessage` は保存できたときの知らせ（nil なら「保存しました」）
-    @discardableResult
-    private func keep(_ shot: ComposeShot, savedMessage: String? = nil) async -> ComposeGuide.SaveOutcome {
-        remember([shot])
-        let outcome = await PhotoSaveCenter.shared.save([.photo(shot.data)], from: .compose)
-        showSaved(outcome, message: savedMessage)
-        return outcome
+        lastShot = shot
+        lastShotThumb = shot.image(pixels: Self.lastShotPixels)
+        showSaved(await PhotoSaveCenter.shared.save([.photo(shot.data)], from: .compose))
     }
 
     /// 保存の結果を言う。許可の無い回は、閉じるまで消えない `PhotoSaveNotice` が言う（二重に出さない）
-    private func showSaved(_ outcome: ComposeGuide.SaveOutcome, message: String?) {
+    private func showSaved(_ outcome: ComposeGuide.SaveOutcome) {
         switch outcome {
         case .denied:
             noticeTask?.cancel()
             notice = nil
-        case .saved: show(message ?? ComposeGuide.message(for: outcome), isError: false)
+        case .saved: show(ComposeGuide.message(for: outcome), isError: false)
         case .restricted, .failed: show(ComposeGuide.message(for: outcome), isError: true)
         }
-    }
-
-    /// 左下の見本と「投稿」に出す写真。投稿の画面が一度に受けられる枚数までを持つ
-    private func remember(_ shots: [ComposeShot]) {
-        lastShots = Array(shots.prefix(UploadViewModel.maxSelection))
-        lastShotThumb = shots.first?.image(pixels: Self.lastShotPixels)
-        showsBurstHint = false
-    }
-
-    // MARK: - 続けて撮って、いい1枚を選ぶ（2026-12-22・`BurstShooting`）
-
-    private func startBurst(limit: Int = BurstShooting.limit) {
-        guard canShoot, burst.start(camera, limit: limit, done: burstFinished) else { return }
-        shotCount += 1
-        noticeTask?.cancel()
-        notice = nil
-    }
-
-    /// 撮り終えた。1枚だけなら今までの1枚撮りと同じに保存し、何枚かあれば選ぶ画面を開く
-    private func burstFinished(_ result: BurstShooter.Result) {
-        showsBurstHint = false
-        switch BurstShooting.outcome(count: result.shots.count) {
-        case .nothing:
-            show(BurstShooting.nothingTaken, isError: true)
-        case .single:
-            Task { await keep(result.shots[0], savedMessage: result.end == .hot ? BurstShooting.savedOneBecauseHot : nil) }
-        case .choose:
-            choice = BurstChoice(result)
-            camera.stop()
-            level.stop()
-        }
-    }
-
-    /// 選ぶ画面が閉じきった
-    private func burstEnded(_ ending: BurstEnding) {
-        switch ending {
-        case .post(let shots):
-            guard let capture = ComposeShot.cameraCapture(Array(shots.prefix(UploadViewModel.maxSelection))) else { break }
-            onPost?(capture)
-            dismiss()
-            return
-        case .kept(let shots, let outcome):
-            remember(shots)
-            resumeCamera()
-            showSaved(outcome, message: BurstShooting.savedMessage(count: shots.count,
-                                                                   postLimit: onPost == nil ? nil : UploadViewModel.maxSelection))
-        case .dropped:
-            resumeCamera()
-        }
-    }
-
-    // MARK: - あの日と同じ場所で、もう一度撮る（2026-12-22）
-
-    /// 札の写真を、いま映像に重ねて見せているか
-    private var againShown: Bool {
-        again.currentIsOverlaid && reference.source == .library && !reference.hidden
-    }
-
-    /// 札を押した。まだ読んでいなければ読んで重ね、重ねてあれば隠す・出す
-    private func tapAgain() {
-        guard again.currentIsOverlaid else { return overlayAgain() }
-        if reference.source == .library {
-            reference.hidden.toggle()
-        } else {
-            // 観光スポットの写真に替えていた。読んだ絵は残っているので、読み直さずに戻す
-            reference.useLibrary()
-        }
-        announce(ComposeGuide.overlayToggleAnnouncement(.library, hidden: reference.hidden))
-    }
-
-    /// 札を払った。重ねている・読んでいる最中なら、替えた写真を重ね直す
-    private func moveAgain(to next: Int) {
-        let overlays = againShown || again.loadingId != nil
-        guard again.move(to: next) else { return }
-        if overlays { overlayAgain() }
-    }
-
-    private func overlayAgain() {
-        again.load { image in
-            guard let image else {
-                show(L("写真を読み込めませんでした。もう一度押すと読み直します", "Couldn't load the photo. Tap again to retry."),
-                     isError: true)
-                return
-            }
-            reference.mirrored = false
-            showReference(image)
-            announce(ComposeGuide.overlayToggleAnnouncement(.library, hidden: false))
-        }
-    }
-
-    /// 読めた写真を参考写真として重ねる（写真ライブラリから選んだ1枚と、前にこの近くで撮った1枚）
-    private func showReference(_ image: UIImage) {
-        libraryImage = image
-        libraryLoads += 1
-        reference.useLibrary()
-    }
-
-    /// 「2枚で投稿する」。前の写真、今日の写真の順で投稿の画面へ（`CameraCapture.earlierPhotoId`）
-    private func postPair(_ pair: AgainComparison) {
-        onPost?(pair.shot.cameraCapture.paired(withEarlier: pair.candidate.id))
-        dismiss()
-    }
-
-    /// 見くらべる画面から戻った。止めていたカメラを流し直す
-    private func resumeCamera() {
-        notice = nil
-        Task { await camera.start() }
-        updateLevel()
     }
 
     /// Picker の戻る・キャンセルでは選択が変わらない。読めたときだけ画像と出典を切り替える。
@@ -1558,8 +1325,9 @@ struct ComposeGuideView: View {
                 show(L("写真を表示できませんでした", "Couldn't display the photo"), isError: true)
                 return
             }
-            again.release()
-            showReference(image)
+            libraryImage = image
+            libraryLoads += 1
+            reference.useLibrary()
         } catch {
             show(L("写真を読み込めませんでした。別の写真をお試しください",
                    "Couldn't load the photo. Try another one."), isError: true)
@@ -1629,8 +1397,7 @@ struct ComposeGuideView: View {
 
     /// UI を隠す・戻す。隠すときはピントの枠も消し、戻し方を読み上げで伝える
     private func setHidden(_ hidden: Bool) {
-        // 続けて撮っている間は、押しているシャッターを消さない
-        guard hidden != uiHidden, !burst.isShooting else { return }
+        guard hidden != uiHidden else { return }
         if hidden { focusPoint = nil }
         if reduceMotion {
             uiHidden = hidden
@@ -1691,12 +1458,10 @@ extension ComposeGuideView {
             ("cameraSignals", D.type { (v: V) in v.cameraSignals }),
             ("viewfinder", D.type { (v: V) in v.viewfinder }),
             ("focusOverlay", D.type { (v: V, a: CGSize) in v.focusOverlay(frame: a) }),
-            ("topBadges", D.type { (v: V) in v.topBadges }),
             ("lockBadge", D.type { (v: V) in v.lockBadge }),
             ("cameraLayers", D.type { (v: V) in v.cameraLayers }),
             ("rotatedReference", D.type { (v: V, a: Text) in v.rotatedReference(a) }),
             ("overlay", D.type { (v: V) in v.overlay }),
-            ("burstCount", D.type { (v: V, a: Int) in v.burstCount(a) }),
             ("topBar", D.type { (v: V) in v.topBar }),
             ("roundIcon", D.type { (v: V, a: String) in v.roundIcon(a) }),
             ("variantButton", D.type { (v: V, a: CompositionKind) in v.variantButton(a) }),
@@ -1713,7 +1478,6 @@ extension ComposeGuideView {
             ("credit", D.type { (v: V, a: SpotSample) in v.credit(a) }),
             ("thumbButton", D.type { (v: V) in v.thumbButton }),
             ("postButton", D.type { (v: V) in v.postButton }),
-            ("postCount", D.type { (v: V) in v.postCount }),
             ("zoomPills", D.type { (v: V) in v.zoomPills }),
             ("lastShotPreview", D.type { (v: V) in v.lastShotPreview }),
             ("shutter", D.type { (v: V) in v.shutter }),

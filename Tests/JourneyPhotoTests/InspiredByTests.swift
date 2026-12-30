@@ -545,7 +545,7 @@ final class InspiredByTests: XCTestCase {
         for key in keys { defaults.removeObject(forKey: key) }
         XCTAssertFalse(PreviewSession.opensUploadSample)
         XCTAssertFalse(PreviewSession.showsInspiredSample)
-        XCTAssertNil(PreviewUploadSample.capture(), "鍵の無いときは見本を入れない")
+        XCTAssertTrue(PreviewUploadSample.captures().isEmpty, "鍵の無いときは見本を入れない")
         defaults.set(true, forKey: PreviewSession.uploadSampleKey)
         defaults.set(true, forKey: PreviewSession.inspiredSampleKey)
         XCTAssertFalse(PreviewSession.opensUploadSample, "見本の利用者で入っていなければ効かない")
@@ -553,7 +553,7 @@ final class InspiredByTests: XCTestCase {
         defaults.set("me", forKey: PreviewSession.defaultsKey)
         XCTAssertTrue(PreviewSession.opensUploadSample)
         XCTAssertTrue(PreviewSession.showsInspiredSample)
-        XCTAssertNotNil(PreviewUploadSample.capture())
+        XCTAssertEqual(PreviewUploadSample.captures().count, 1)
         XCTAssertEqual(PreviewSession.uploadSampleKey, "JPPreviewUploadSample")
         XCTAssertEqual(PreviewSession.inspiredSampleKey, "JPPreviewInspired")
     }

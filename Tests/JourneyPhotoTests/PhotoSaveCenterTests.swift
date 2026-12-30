@@ -91,12 +91,12 @@ final class PhotoSaveCenterTests: XCTestCase {
         XCTAssertEqual(library.saved, [])
     }
 
-    /// 撮った分は順に全部。同じ絵の押し直しは1枚。見くらべる画面の1枚も続き。別の画面の物は持ち越さない
+    /// 撮った分は順に全部。同じ絵の押し直しは1枚。別の画面の物は持ち越さない
     func testWaitingItems() async {
         let center = await launchedCenter()
         await center.save([one], from: .compose)
-        await center.save([two], key: "pair", from: .compare)
-        await center.save([two], key: "pair", from: .compare)
+        await center.save([two], key: "pair", from: .compose)
+        await center.save([two], key: "pair", from: .compose)
         library.status = .authorized
         await center.returned()
         XCTAssertEqual(library.saved, [one, two])
@@ -166,18 +166,6 @@ final class PhotoSaveCenterTests: XCTestCase {
             XCTAssertNil(center.notice, "閉じた画面の知らせが残った")
             assertNothingKept("閉じたのに写真が残った")
         }
-    }
-
-    /// 見くらべる画面の分は、構図のカメラを閉じたら手放す
-    func testClosingTheCameraDropsTheComparison() async {
-        let center = await launchedCenter()
-        var screen: PhotoSaveScreen? = PhotoSaveScreen(.compose, center: center)
-        await center.save([one], from: .compose)
-        await center.save([two], key: "pair", from: .compare)
-        _ = screen
-        screen = nil
-        for _ in 0..<50 where center.notice != nil { await Task.yield() }
-        XCTAssertNil(center.notice)
     }
 
     // MARK: 設定で許可を変えて、アプリが終わった

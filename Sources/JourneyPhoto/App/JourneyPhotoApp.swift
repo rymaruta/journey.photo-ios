@@ -242,7 +242,10 @@ struct JourneyPhotoApp: App {
                 .task {
                     try? await Task.sleep(nanoseconds: 5_000_000_000)
                     guard !Task.isCancelled else { return }
-                    await Task.detached(priority: .background) { _ = TempFileSweep.run() }.value
+                    await Task.detached(priority: .background) {
+                        _ = TempFileSweep.run()
+                        TempFileSweep.forgetRetiredSettings()
+                    }.value
                 }
                 // 意見箱: 電波が戻ったら、圏外で残した下書きを送る（2026-11-11 札 #546）。ログインの確認中は待つ
                 .onChange(of: connectivity.isOffline) { _, offline in

@@ -130,7 +130,7 @@ struct UploadView: View {
     private let openingNotice: String?
     /// 最初から入れておく、カメラで撮った1枚（投稿のシートの「構図を重ねて撮る」で撮って
     /// 「投稿」を押したとき・2026-10-10）。帯の「追加」→カメラと同じ道（`UploadViewModel.accept(capture:)`）で入れる
-    private let initialCapture: CameraCapture?
+    private let initialCaptures: [CameraCapture]
     /// 起動のときの「送れなかった投稿があります」で「続きから」を押して来た。**もう一度尋ねずに戻す**（2026-10-16）
     private let resumeJournal: String?
     /// 下書きの一覧から開いた下書き（`DraftLibrary.Entry.id`・2026-10-29・#400）。尋ねずに戻す
@@ -162,7 +162,7 @@ struct UploadView: View {
         self.importedTrip = importedTrip
         // 画面写真の試験だけ: 見本の1枚を選んだ状態で開く（`PreviewSession.opensUploadSample`・Debug のみ。
         // 鍵の無いときは nil で、ふだんの投稿画面は変わらない）
-        self.initialCapture = initialCapture ?? PreviewUploadSample.capture()
+        initialCaptures = initialCapture.map { [$0] } ?? PreviewUploadSample.captures()
         self.initialTag = initialTag
         self.initialSpot = spot
         self.onPosted = onPosted
@@ -278,9 +278,9 @@ struct UploadView: View {
                 showsDetails = true
             }
             // 撮った1枚も一度だけ（外したあとに戻さない）
-            if let initialCapture, !appliedInitialCapture {
+            if !initialCaptures.isEmpty, !appliedInitialCapture {
                 appliedInitialCapture = true
-                model.accept(capture: initialCapture)
+                initialCaptures.forEach(model.accept(capture:))
             }
             // 端末の下書き（人ごと・2026-10-11）。開いたときに一度だけ尋ねる
             // 持ち主は**開いたときの人に決める**（途中で人が替わったら、下の onChange が外す）
@@ -574,7 +574,7 @@ struct UploadView: View {
     /// （`UploadDraftRules.openPlan`。起動直後の確認中に開いた回は、人が分かったときに走る）
     private func prepareDraftsOnce() {
         let userId = auth.userId
-        let opensWithContent = !initialPhotos.isEmpty || initialCapture != nil
+        let opensWithContent = !initialPhotos.isEmpty || !initialCaptures.isEmpty
             || initialTag != nil || initialSpot != nil || openDraft != nil || openTrip != nil
         // 送れなかった投稿（控え・古い順に1件）→ アプリが途中で終了した書きかけ
         let autoStore = UploadDraftStore(slot: .auto)
@@ -829,7 +829,7 @@ struct UploadView: View {
             restoring: model.isRestoringDraft || openingRestore,
             preparingCaptures: model.preparingCaptures,
             isWorking: model.isWorking,
-            awaitingInitial: !askedRestore && (!initialPhotos.isEmpty || initialCapture != nil
+            awaitingInitial: !askedRestore && (!initialPhotos.isEmpty || !initialCaptures.isEmpty
                                                || openDraft != nil || resumeJournal != nil))
     }
 

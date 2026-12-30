@@ -38,9 +38,9 @@ enum DevelopPreview {
         image(for: id)?.jpegData(compressionQuality: 0.9)
     }
 
-    /// 続けて撮る見本の `n` 枚目（`PreviewSession.burst`）
-    static func burstShot(_ n: Int) -> ComposeShot? {
-        sampleData(for: idPrefix + assets[n % assets.count]).map { ComposeShot(data: $0, metadata: [:], capturedAt: Date()) }
+    /// 写真を重ねて撮るカメラの見本の1枚（`PreviewSession.composeCamera`）
+    static func cameraShot() -> ComposeShot? {
+        sampleData(for: idPrefix + assets[0]).map { ComposeShot(data: $0, metadata: [:], capturedAt: Date()) }
     }
 
     /// 見本の旅（帰ってきたばかりの3日の旅と、1年前の今日の旅）。見本でなければ空

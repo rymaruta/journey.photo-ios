@@ -55,7 +55,7 @@ final class PhotoSaveCenter: ObservableObject {
 
     /// 知らせを出す画面
     enum Place: Equatable {
-        case compose, compare, edit, recap, reel, story
+        case compose, edit, recap, reel, story
         /// 投稿の画面と、道の駅のスタンプのカメラ（`CameraPicker`）
         case camera, stamp
     }
@@ -240,11 +240,8 @@ final class PhotoSaveCenter: ObservableObject {
         return .saved(Self.savedText(left))
     }
 
-    /// その画面が無くなった（`PhotoSaveScreen`）。見くらべる画面は構図のカメラの続き
-    fileprivate func left(_ place: Place) {
-        close(place)
-        if place == .compose { close(.compare) }
-    }
+    /// その画面が無くなった（`PhotoSaveScreen`）
+    fileprivate func left(_ place: Place) { close(place) }
 
     /// 知らせを閉じた、画面を閉じた。待っている物も手放す
     func close(_ place: Place) {
@@ -257,8 +254,8 @@ final class PhotoSaveCenter: ObservableObject {
 
     /// 待たせて、知らせを出す。`quiet` は同じ知らせのまま物だけ足す（読み上げを繰り返さない）
     private func wait(_ items: [PhotoSaveItem], key: String, place: Place, kind: Notice.Kind, message: String?, quiet: Bool) async {
-        // 前の画面の物は持ち越さない（構図のカメラと、その上の見くらべる画面は続き）
-        if let now = notice?.place, now != place, ![now, place].allSatisfy([.compose, .compare].contains) { dropWaiting() }
+        // 前の画面の物は持ち越さない
+        if let now = notice?.place, now != place { dropWaiting() }
         nextOrder += 1
         let order = nextOrder, started = generation, stash = stash, owner = owner
         if !quiet { notice = Notice(place: place, kind: kind, title: Self.title, message: message, canRetry: kind == .failed) }

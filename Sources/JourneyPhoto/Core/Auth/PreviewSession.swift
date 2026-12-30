@@ -1350,14 +1350,14 @@ enum PreviewSession {
         #endif
     }
 
-    /// 続けて撮って選ぶ画面を確かめる（`BurstShooting`・2026-12-22）。シミュレータにはカメラが無いので、「構図を重ねて撮る」の
-    /// カメラを、同梱の絵が撮れる見本に替える（`ComposeCamera`）。写真アプリには保存しない。`-JPPreviewBurst YES`。Release では必ず false
-    static let burstKey = "JPPreviewBurst"
+    /// シミュレータにはカメラが無いので、「写真を重ねて撮る」のカメラを、同梱の絵が撮れる見本に替える（`ComposeCamera`）。
+    /// 写真アプリには保存しない。`-JPPreviewComposeCamera YES`。Release では必ず false
+    static let composeCameraKey = "JPPreviewComposeCamera"
 
-    static var burst: Bool {
+    static var composeCamera: Bool {
         #if DEBUG
         guard userId != nil else { return false }
-        return UserDefaults.standard.bool(forKey: burstKey)
+        return UserDefaults.standard.bool(forKey: composeCameraKey)
         #else
         return false
         #endif
@@ -1367,13 +1367,13 @@ enum PreviewSession {
     ///
     /// - `-JPPreviewPhotoSave denied`: 許可を断られた形（2026-12-26 判断: 許可の窓は模擬機の状態で出たり出なかったりするため）
     /// - `-JPPreviewPhotoSave allowedLater`: はじめは断られ、前面に戻ったら許可されている形
-    /// - `-JPPreviewBurst YES`: いつも保存できた形
+    /// - `-JPPreviewComposeCamera YES`: いつも保存できた形
     static let photoSaveKey = "JPPreviewPhotoSave"
 
     static var photoSaveWriter: PhotoSaveWriter? {
         #if DEBUG
         let mode = UserDefaults.standard.string(forKey: photoSaveKey)
-        guard mode != nil || burst else { return nil }
+        guard mode != nil || composeCamera else { return nil }
         let left = PreviewBackgroundWatch()
         return PhotoSaveWriter(status: {
             switch mode {

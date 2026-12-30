@@ -119,6 +119,11 @@ public protocol UIImagePickerControllerDelegate: AnyObject {}
 open class UIImagePickerController: UIViewController {
     public enum SourceType { case camera, photoLibrary }
     public enum CameraCaptureMode { case photo, video }
+    public enum QualityType: Int { case typeHigh = 0, typeMedium, typeLow }
+    /// 撮れる物の種類。本物の既定も写真だけ
+    public var mediaTypes: [String] = ["public.image"]
+    public var videoMaximumDuration: TimeInterval = 600
+    public var videoQuality: QualityType = .typeMedium
     /// 本物は文字列の鍵（`RawRepresentable`）。**値で見分ける**——中身の無い struct だと
     /// どの鍵も同じに見え、取り違えても模型では通ってしまう
     public struct InfoKey: Hashable {
@@ -128,6 +133,8 @@ open class UIImagePickerController: UIViewController {
         public static let editedImage = InfoKey(rawValue: "UIImagePickerControllerEditedImage")
         /// 撮った1枚の撮影情報（`{Exif}`・`{TIFF}` などの辞書。カメラのときだけ）
         public static let mediaMetadata = InfoKey(rawValue: "UIImagePickerControllerMediaMetadata")
+        /// 撮った動画の一時ファイル（ストーリー）
+        public static let mediaURL = InfoKey(rawValue: "UIImagePickerControllerMediaURL")
     }
     public var sourceType: SourceType = .photoLibrary
     public var cameraCaptureMode: CameraCaptureMode = .photo

@@ -400,7 +400,7 @@ struct OfficialSpotView: View {
         // 撮った1枚は「投稿」でこのスポットの投稿へ進める（2026-10-14・写真から次の旅へ）。
         // 撮る画面を**閉じきってから**投稿画面を開く（`RootView` の作例なしの入口と同じ順）。
         // 作例の節ではなく頁に付ける: 撮っている間に本文が替わり作例の節が無くなっても、撮る画面を閉じない（2026-12-26）
-        .composeGuidePresenter(composeLauncher, spotName: spot.name, lightPlace: composeLightPlace,
+        .composeGuidePresenter(composeLauncher, spotName: spot.name,
                                onPost: { capture in pendingCapture = capture },
                                onDismiss: { if SpotComposePost.opensUpload(pendingCapture) { showUpload = true } })
         .webScreen()
@@ -1067,13 +1067,6 @@ struct OfficialSpotView: View {
         // 時刻帯は索引の行 → 本文 → 国の表の順（2026-10-07 判断・どれも同じ台帳の値）
         return SpotLight.Place(country: shown.region?.country, timeZone: shown.timeZone ?? spotBody?.timeZone,
                                lat: coords.lat, lng: coords.lng)
-    }
-
-    /// 構図を重ねて撮るカメラの「光の残り時間」の札の場所（頁40 案3。「おすすめの時間」の札と同じ座標と時刻帯）
-    private var composeLightPlace: ComposeLight.Place? {
-        guard let coords = shown.coords else { return nil }
-        return ComposeLight.place(lat: coords.lat, lng: coords.lng, timeZone: shown.timeZone ?? spotBody?.timeZone,
-                                  country: shown.region?.country)
     }
 
     /// 写真が多く撮られた時間（10枚に満たなければ nil）

@@ -60,15 +60,15 @@ enum PreviewUploadSample {
         #endif
     }
 
-    static func capture() -> CameraCapture? {
-        guard PreviewSession.opensUploadSample else { return nil }
+    static func captures() -> [CameraCapture] {
+        guard PreviewSession.opensUploadSample else { return [] }
         if let kind {
-            return CameraCapture(metadata: [:], capturedAt: Date(), encode: { make(kind) })
+            return [CameraCapture(metadata: [:], capturedAt: Date(), encode: { make(kind) })]
         }
         let one = CameraCapture(metadata: [:], capturedAt: Date(), encode: {
             UIImage(named: assetName)?.jpegData(compressionQuality: 0.9)
         })
-        return one.followed(by: Array(repeating: one, count: count - 1))
+        return Array(repeating: one, count: count)
     }
 
     /// 並べる枚数（`-JPPreviewUploadSampleCount 3`。写真の編集の「ほかの写真に貼る」を撮る・2026-12-29）。鍵が無ければ1枚

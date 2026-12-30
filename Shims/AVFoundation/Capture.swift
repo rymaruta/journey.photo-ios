@@ -120,8 +120,6 @@ open class AVCaptureSession: NSObject {
     open func commitConfiguration() {}
     open func canAddInput(_ input: AVCaptureInput) -> Bool { false }
     open func addInput(_ input: AVCaptureInput) {}
-    /// 入力を外す（カメラの前後の切り替え）
-    open func removeInput(_ input: AVCaptureInput) {}
     open func canAddOutput(_ output: AVCaptureOutput) -> Bool { false }
     open func addOutput(_ output: AVCaptureOutput) {}
     open func startRunning() {}
@@ -130,8 +128,6 @@ open class AVCaptureSession: NSObject {
 
 open class AVCapturePhotoSettings: NSObject {
     public override init() {}
-    /// 速さと画質のどちらを先にするか（続けて撮る・2026-12-22）
-    open var photoQualityPrioritization: AVCapturePhotoOutput.QualityPrioritization = .balanced
 }
 
 /// 頼んだ1枚の、決まった設定
@@ -157,16 +153,8 @@ public protocol AVCapturePhotoCaptureDelegate: AnyObject {
                      error: Error?)
 }
 
-extension AVCapturePhotoCaptureDelegate {
-    /// 使わない受け手（`StoryCameraModel`）は書かなくてよい（本物と同じ）
-    public func photoOutput(_ output: AVCapturePhotoOutput,
-                            didFinishCaptureFor resolvedSettings: AVCaptureResolvedPhotoSettings, error: Error?) {}
-}
-
 open class AVCapturePhotoOutput: AVCaptureOutput {
     public override init() {}
-    /// 本物と同じ並び
-    public enum QualityPrioritization: Int, Sendable { case speed = 1, balanced, quality }
     open func capturePhoto(with settings: AVCapturePhotoSettings, delegate: AVCapturePhotoCaptureDelegate) {}
 }
 

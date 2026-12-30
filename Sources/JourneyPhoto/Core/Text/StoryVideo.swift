@@ -98,6 +98,12 @@ enum StoryVideoRules {
         }
     }
 
+    /// マイクを断っていて、撮った動画に音が無いときの知らせ
+    static var silentNote: String {
+        L("マイクが許可されていないので、音の無い動画です。設定でマイクを許可すると、音も入ります",
+          "The microphone is off, so this video has no sound. Allow it in Settings to record sound")
+    }
+
     /// 取り込み時の確かめ（2026-11-09 から）。**60 秒を超えても断らない**——作る画面で範囲を選んで切る。
     /// 読めない・長さ 0 と、取り込めない長さ（`maxSourceSeconds`）だけ断る
     static func importProblem(durationSec: Double?, bytes: Int? = nil) -> Problem? {
