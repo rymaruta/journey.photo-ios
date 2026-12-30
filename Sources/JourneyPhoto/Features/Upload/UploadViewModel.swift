@@ -616,8 +616,7 @@ final class UploadViewModel: ObservableObject {
     private func endDraftTripForNewPhotos() {
         guard tripPlan != nil else { return }
         endDraftTrip()
-        startAudience()
-        narrowToStartAudience()
+        restartAudience()
     }
 
     /// 送るときに束ねるか。**旅の流れではいつも束ねる**（「それぞれ別の投稿」にすると groupId が
@@ -2982,7 +2981,7 @@ final class UploadViewModel: ObservableObject {
         // `submit()` が2本走る
         // 読み込み中・整え中も止める（`canSubmit`）——ボタンの `.disabled` だけに頼らない
         guard canSubmit else { return }
-        rememberAudience()
+        settleStart()
         isWorking = true
         errorMessage = nil
         resendFrom = nil
@@ -3169,6 +3168,7 @@ final class UploadViewModel: ObservableObject {
         // 2026-11-16 判断 A11・`UploadPlaceStatus.chips`）。端末の中だけ・アカウントごと
         rememberPlaces(items.filter { done.contains($0.id) }.map(\.location), userId: savedPhotoOwner ?? draftOwner)
         items.removeAll { done.contains($0.id) }
+        if !done.isEmpty { start.leftovers = Set(items.map(\.id)) }
         // 🔴 **ライブラリの選択からも外す。** 残すと、残った1枚を外す・「追加」で
         // 選び足す、のどちらでも選び直しの差分が投稿済みの写真を「新しく選ばれた」
         // と読み、**同じ写真をもう一度読み込んで上げる**（`remove` と同じ理由）

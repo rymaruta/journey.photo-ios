@@ -14,8 +14,12 @@ struct UploadStart {
 
     /// 写真から入れたカテゴリ（入れていなければ空）
     var category = ""
+    /// `category` を決めたときに見た写真
+    var categoryPhotos: Set<UUID> = []
     /// カテゴリを本人が触った、下書きから戻した。写真から入れない
     var categoryDecided = false
+    /// 一部がもう上がった投稿の、残った写真。並んでいる間はカテゴリを変えない（1つの投稿の中で割れる）
+    var leftovers: Set<UUID> = []
 }
 
 extension UploadViewModel {
@@ -34,20 +38,43 @@ extension UploadViewModel {
     ///
     /// 🔴 **今より広くすることは無い。** 入れるのは、まだ「全体に公開」のままで、本人が選んでいないときだけ
     func startAudience() {
-        guard let owner = draftOwner, !start.appliedAudience, usesOwnAudience, !visibilityLocked, !isWorking else { return }
+        guard !start.appliedAudience else { return }
+        useStartAudience()
+    }
+
+    /// 旅の下書きをやめて別の写真を選んだ。前に選んだ公開範囲で始め直す
+    func restartAudience() {
+        useStartAudience()
+        // 持ち主が分からなくなっていたら、前の始まりのまま（広くしない）
+        narrowToStartAudience()
+    }
+
+    private func useStartAudience() {
+        guard let owner = draftOwner, usesOwnAudience, !visibilityLocked, !isWorking else { return }
         start.appliedAudience = true
         start.audience = audiencePreference.audience(userId: owner)
         narrowToStartAudience()
     }
 
     /// 始まりの公開範囲に戻す。広くはしない（`startAudience` の注記）
-    func narrowToStartAudience() {
+    private func narrowToStartAudience() {
         guard !start.audienceDecided, published, audience == .everyone else { return }
         audience = start.audience
     }
 
+    /// 送り始めるとき。ここから先は、始まりの値を入れ直さない
+    func settleStart() {
+        rememberAudience()
+        // 送れずに投稿の画面で開き直しても、見て送った範囲を前の投稿の範囲に替えない
+        start.appliedAudience = true
+        // 足した写真をまだ見ていないカテゴリは送らない（前の写真だけで決めた物）
+        guard mayFillCategory, !start.categoryPhotos.isSuperset(of: items.map(\.id)) else { return }
+        start.category = ""
+        if !category.isEmpty { category = "" }
+    }
+
     /// 本人が選んで投稿した公開範囲を覚える（送り始めるとき）。「非公開」と、始まり方の違う投稿では覚えない
-    func rememberAudience() {
+    private func rememberAudience() {
         guard start.pickedAudience, published, usesOwnAudience else { return }
         audiencePreference.set(audience, userId: draftOwner)
     }
@@ -60,7 +87,9 @@ extension UploadViewModel {
         if usesOwnAudience, let draftOwner { start.audience = audiencePreference.audience(userId: draftOwner) }
         audience = startingAudience
         start.category = ""
+        start.categoryPhotos = []
         start.categoryDecided = false
+        start.leftovers = []
         category = ""
     }
 
@@ -92,9 +121,14 @@ extension UploadViewModel {
         }
         // 読んでいる間に、写真が変わった、送り始めた、本人が選んだ
         guard categoryKey == key, mayFillCategory else { return }
+        start.categoryPhotos = Set(key)
         start.category = picked ?? ""
         if category != start.category { category = start.category }
     }
 
-    private var mayFillCategory: Bool { !start.categoryDecided && category == start.category }
+    /// 一部がもう上がった、届いたか分からない投稿は、残りの写真で選び直さない
+    private var mayFillCategory: Bool {
+        !start.categoryDecided && category == start.category && !visibilityLocked
+            && !items.contains { start.leftovers.contains($0.id) }
+    }
 }

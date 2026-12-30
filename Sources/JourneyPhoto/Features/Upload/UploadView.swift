@@ -257,7 +257,8 @@ struct UploadView: View {
             // **今日のテーマから来たときだけ、一度だけ。** 既に何か打っていれば触らない。
             // 選択画面などから戻ると onAppear はまた呼ばれるので、印が無いと
             // 利用者が空にしたタグがまた入る（印は model が持つ・送ったあとの reset で下ろす）
-            model.initialTag = initialTag
+            // 送れなかったテーマの投稿を開き直した画面は、テーマを渡されない。テーマの投稿のままにする（公開範囲を覚えない・`usesOwnAudience`）
+            if let initialTag { model.initialTag = initialTag }
             model.applyInitialTag()
             // 観光スポットの行き先は**一度だけ入れる**（外したあとに戻さない）。旅の写真と「非公開で始める」も一度だけ
             // （印は model が持つ）。行き先は写真より先に入れる（`UploadViewModel.applyOpening`・2026-11-29）

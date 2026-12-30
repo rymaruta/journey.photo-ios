@@ -73,10 +73,14 @@ enum TagInput {
             .filter { TagChoices.key($0) != key })
     }
 
-    /// 候補をまとめて付ける。全部付いていれば、全部外す。打ちかけの欠片は落とす（`dropFragment`）
+    /// 候補をまとめて付ける。全部付いていれば、全部外す。
+    ///
+    /// 打ちかけの欠片（「夕」）は落とすが、**選択肢に当たらない字（「京都」）は本人のタグなので残す**。札を押すときと違い、
+    /// このボタンは打っている字に関わらず出ているので、落とすと書いたタグが黙って消える
     static func toggleAll(_ current: String, tags: [String]) -> String {
         if tags.allSatisfy({ has(current, tag: $0) }) { return tags.reduce(current) { toggle($0, tag: $1) } }
-        return tags.reduce(dropFragment(TagChoices.all, current: current)) { append($0, tag: $1) }
+        let typed = suggest(TagChoices.all, current: current).isEmpty ? current : dropFragment(TagChoices.all, current: current)
+        return tags.reduce(typed) { append($0, tag: $1) }
     }
 
     /// 欄の**最後の欠片**が「打ちかけ」なら返す（候補と丸ごと同じなら

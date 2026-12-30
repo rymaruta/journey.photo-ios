@@ -15,10 +15,11 @@ final class UploadStartTests: XCTestCase {
         UserDefaults.standard.removeObject(forKey: OnDeviceAI.modeKey)
     }
 
-    private func model(owner: String? = "a", labels: [UInt8: [PhotoLabel]] = [:]) -> UploadViewModel {
-        // 通信は必ず失敗する（送り始めた所までを見る）
+    private func model(owner: String? = "a", labels: [UInt8: [PhotoLabel]] = [:],
+                       through stub: URLProtocol.Type = OfflineStub.self) -> UploadViewModel {
+        // ふだんは通信が必ず失敗する（送り始めた所までを見る）
         let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [OfflineStub.self]
+        config.protocolClasses = [stub]
         let session = URLSession(configuration: config)
         let api = APIClient(baseURL: URL(string: "https://api.example.test")!,
                             tokenProvider: StubTokenProvider(token: "t"), session: session)
@@ -165,6 +166,20 @@ final class UploadStartTests: XCTestCase {
         XCTAssertNil(defaults.object(forKey: UploadAudiencePreference.key(for: "a")!))
     }
 
+    /// 送れなかったテーマの投稿を開き直した画面（テーマを渡されない）で、見て送った範囲を前の投稿の範囲に替えない
+    func testReopenedPostKeepsWhatWasSent() async {
+        remembered.set(.followers, userId: "a")
+        let theme = model()
+        theme.initialTag = "夕焼け"
+        theme.startAudience()
+        theme.items = [photo()]
+        await theme.submit()
+        XCTAssertFalse(theme.items.isEmpty, "前提: 送れずに残る")
+        theme.initialTag = nil
+        theme.startAudience()
+        XCTAssertEqual(theme.audience, .everyone)
+    }
+
     // MARK: カテゴリ
 
     func testCategoryNeedsOneClearKind() {
@@ -200,6 +215,49 @@ final class UploadStartTests: XCTestCase {
         model.chooseCategory(CategoryChoices.toggle(current: model.category, choice: "建築"))
         await model.fillCategory()
         XCTAssertEqual(model.category, "")
+    }
+
+    /// 足した写真を読み終える前に送ったら、前の写真だけで決めたカテゴリを付けない。送れずに残っても、同じ写真なら残す
+    func testCategoryIsNotSentForUnseenPhotos() async {
+        let castle = [PhotoLabel(name: "castle", confidence: 0.9)]
+        let model = model(labels: [1: castle])
+        model.items = [photo(1), photo(1)]
+        await model.fillCategory()
+        await model.submit()
+        XCTAssertEqual(model.category, "建築")
+        model.items.removeLast()
+        await model.submit()
+        XCTAssertEqual(model.category, "建築", "写真を外しただけで消した")
+        model.items.append(photo(2))
+        await model.submit()
+        XCTAssertEqual(model.category, "")
+    }
+
+    /// 一部だけ上がったあと、残りの写真だけで選び直さない（1つの投稿の中で割れる）
+    func testCategoryStaysTheSameForTheRestOfAPost() async {
+        ScriptedProtocol.reset()
+        defer { ScriptedProtocol.reset() }
+        ScriptedProtocol.script = [
+            .init(match: "/upload/presigned-url", status: 200, body: """
+            {"presignedUrl":"https://s3.example.test/put?sig=1","key":"uploads/u1/abc.jpg",
+             "publicUrl":"https://cdn.example.test/uploads/u1/abc.jpg","photoId":"p1","contentType":"image/jpeg"}
+            """, once: true),
+            .init(match: "/put", status: 200, body: ""),
+            .init(match: "/upload/save", status: 200, body: #"{"success":true,"photo":{"id":"p1","src":"https://x/p1.jpg"}}"#),
+        ]
+        let model = model(labels: [1: [PhotoLabel(name: "castle", confidence: 0.9)],
+                                   2: [PhotoLabel(name: "food", confidence: 0.9)]], through: ScriptedProtocol.self)
+        model.items = [photo(1), photo(2)]
+        await model.fillCategory()
+        XCTAssertEqual(model.category, "", "前提: 種類が割れている")
+        await model.submit()
+        XCTAssertEqual(model.items.count, 1, "前提: 2枚目だけ残る")
+        await model.fillCategory()
+        XCTAssertEqual(model.category, "")
+        // 残りを外して別の写真を選んだら、また写真から選ぶ
+        model.items = [photo(1)]
+        await model.fillCategory()
+        XCTAssertEqual(model.category, "建築")
     }
 
     func testCategoryKeepsWhatThePersonChose() async {
@@ -244,9 +302,11 @@ final class UploadStartTests: XCTestCase {
     /// 押すと全部付き、もう一度押すと全部外れる。自分で付けた別のタグは残る
     func testAllTagsInOnePress() {
         let ideas = ["秋", "紅葉", "朝"]
-        let added = TagInput.toggleAll("京都, 秋, さ", tags: ideas)
+        let added = TagInput.toggleAll("京都, 秋, 夕", tags: ideas)
         XCTAssertEqual(TagInput.parse(added), ["京都", "秋", "紅葉", "朝"])
         XCTAssertEqual(TagInput.parse(TagInput.toggleAll(added, tags: ideas)), ["京都"])
+        // 区切りを打っていないタグも、本人が書いた物
+        XCTAssertEqual(TagInput.parse(TagInput.toggleAll("秋, 京都", tags: ideas)), ["秋", "京都", "紅葉", "朝"])
         XCTAssertEqual(PostTagIdeas.allTitle(count: 3, added: false), L("3つとも付ける", "Add all 3"))
     }
 
