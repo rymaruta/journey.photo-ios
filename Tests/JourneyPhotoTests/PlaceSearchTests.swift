@@ -426,13 +426,17 @@ final class PlaceSearchTests: XCTestCase {
         XCTAssertEqual(castles.nearestKm, all.rows.first?.km)
     }
 
-    /// チップの列は、押したチップへ寄せる。外したら、選んでいるほかのチップへ
+    /// チップの列は、押したチップへ寄せる。外したときもその場に留まり、画面に戻ったときだけ選んでいるチップへ送る
     func testChipRowRevealsThePressedChip() {
         func item(_ id: String, _ selected: Bool) -> SpotChipRow.Item { .init(id: id, title: id, selected: selected) }
         let both = [item("all", false), item("season.winter", true), item("城", true)]
-        XCTAssertEqual(SpotChipRow.shown(both, pressed: "城"), "城")
-        XCTAssertEqual(SpotChipRow.shown(both, pressed: nil), "season.winter")
-        XCTAssertEqual(SpotChipRow.shown([item("all", true), item("城", false)], pressed: "城"), "all")
+        XCTAssertEqual(SpotChipRow.shownAfterPress(both, pressed: "城"), "城")
+        XCTAssertEqual(SpotChipRow.shownOnReturn(both, pressed: "城"), "城")
+        XCTAssertEqual(SpotChipRow.shownOnReturn(both, pressed: nil), "season.winter")
+        let released = [item("all", false), item("season.winter", true), item("城", false)]
+        XCTAssertEqual(SpotChipRow.shownAfterPress(released, pressed: "城"), "城", "外したら列の先頭へ戻った")
+        XCTAssertEqual(SpotChipRow.shownOnReturn(released, pressed: "城"), "season.winter")
+        XCTAssertEqual(SpotChipRow.shownAfterPress(released, pressed: "滝"), "season.winter", "消えたチップへ送ろうとした")
     }
 
     /// 見どころは索引の印（`sights`）だけで読む。案内の文（「雪の」「しだれ桜」）からは読まない
