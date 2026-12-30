@@ -178,35 +178,101 @@ final class PassExchangeTests: XCTestCase {
     /// 読めた端末には `retryInterval` の間は繋ぎ直さない・同時に繋ぐ数に上限
     func testRadioDoesNotHammerTheSamePeer() {
         let now = Date()
-        typealias R = PassRadio.PeerRecord
-        XCTAssertTrue(PassRadio.shouldConnect(nil, connecting: 0, now: now))
-        XCTAssertFalse(PassRadio.shouldConnect(R(lastSuccess: now.addingTimeInterval(-60)), connecting: 0, now: now))
-        XCTAssertTrue(PassRadio.shouldConnect(R(lastSuccess: now.addingTimeInterval(-PassRadio.retryInterval)),
-                                              connecting: 0, now: now))
-        XCTAssertFalse(PassRadio.shouldConnect(nil, connecting: PassRadio.maxConnections, now: now))
+        typealias R = PassPeerLedger.Record
+        XCTAssertTrue(PassPeerLedger.isWorthReading(nil, now: now))
+        XCTAssertFalse(PassPeerLedger.isWorthReading(R(lastSuccess: now.addingTimeInterval(-60)), now: now))
+        XCTAssertTrue(PassPeerLedger.isWorthReading(R(lastSuccess: now.addingTimeInterval(-PassPeerLedger.retryInterval)),
+                                                    now: now))
+        var ledger = PassPeerLedger()
+        for _ in 0..<PassPeerLedger.maxConnections { XCTAssertTrue(ledger.begin(UUID(), now: now)) }
+        XCTAssertFalse(ledger.begin(UUID(), now: now))
     }
 
     /// 🔴 **読めなかった相手を見捨てない**（重ねて受けない探し方では二度と知らされなかった）。
     /// 失敗は上限の回数までは試し直す
     func testRadioRetriesFailedPeersUpToALimit() {
         let now = Date()
-        let once = PassRadio.PeerRecord(failures: [now.addingTimeInterval(-5)])
-        XCTAssertTrue(PassRadio.shouldConnect(once, connecting: 0, now: now), "一度読めなかった相手に二度と繋がない")
-        let many = PassRadio.PeerRecord(failures: Array(repeating: now.addingTimeInterval(-5), count: PassRadio.maxFailures))
-        XCTAssertFalse(PassRadio.shouldConnect(many, connecting: 0, now: now), "読めない相手に繋ぎ続ける")
-        let old = PassRadio.PeerRecord(failures: Array(repeating: now.addingTimeInterval(-PassRadio.retryInterval - 1),
-                                                       count: PassRadio.maxFailures))
-        XCTAssertTrue(PassRadio.shouldConnect(old, connecting: 0, now: now))
-        XCTAssertTrue(PassRadio.pruned([UUID(): old], now: now).isEmpty, "古い記録が残る")
+        let once = PassPeerLedger.Record(failures: [now.addingTimeInterval(-5)])
+        XCTAssertTrue(PassPeerLedger.isWorthReading(once, now: now), "一度読めなかった相手に二度と繋がない")
+        let many = PassPeerLedger.Record(failures: Array(repeating: now.addingTimeInterval(-5),
+                                                         count: PassPeerLedger.maxFailures))
+        XCTAssertFalse(PassPeerLedger.isWorthReading(many, now: now), "読めない相手に繋ぎ続ける")
+        let old = PassPeerLedger.Record(failures: Array(repeating: now.addingTimeInterval(-PassPeerLedger.retryInterval - 1),
+                                                        count: PassPeerLedger.maxFailures))
+        XCTAssertTrue(PassPeerLedger.isWorthReading(old, now: now))
+        XCTAssertTrue(PassPeerLedger.pruned([UUID(): old], now: now).isEmpty, "古い記録が残る")
     }
 
-    /// 🔴 **背景では遅らせた処理が走らない**ので、10 秒を過ぎた接続待ちは次の知らせのときに自分で切る
-    func testStaleConnectionsAreFound() {
+    /// 🔴 **背景では遅らせた処理が走らない**ので、10 秒を過ぎた接続待ちは次の知らせのときに自分で切る。
+    /// まだ繋がっていなかった相手には切れた知らせが来ないので、すぐ探し直す
+    func testStaleConnectionsAreCut() {
         let now = Date()
         let fresh = UUID(), stale = UUID()
-        let found = PassRadio.staleConnections([fresh: now.addingTimeInterval(-2),
-                                                stale: now.addingTimeInterval(-PassRadio.connectTimeout - 1)], now: now)
-        XCTAssertEqual(found, [stale])
+        var ledger = PassPeerLedger()
+        XCTAssertTrue(ledger.begin(stale, now: now))
+        XCTAssertTrue(ledger.begin(fresh, now: now.addingTimeInterval(9)))
+        let step = ledger.sweep(now: now.addingTimeInterval(PassPeerLedger.connectTimeout))
+        XCTAssertEqual(step, .init(cut: [stale], rescan: true))
+        XCTAssertTrue(ledger.tracks(fresh))
+        XCTAssertFalse(ledger.tracks(stale))
+        XCTAssertFalse(ledger.connected(stale), "取り消した後に繋がった相手を読み始めた")
+    }
+
+    /// 🔴 **枠が一杯で見送った4台目を拾い直す。** 裏では一度知らされた端末は、探し直すまで知らされない。
+    /// 探し直すのは見送った後の1回だけ（最近読めた相手では探し直さない）
+    func testPeerPassedOverForRoomIsFoundAgain() {
+        let now = Date()
+        let ids = (0..<4).map { _ in UUID() }
+        var ledger = PassPeerLedger()
+        for id in ids.prefix(3) {
+            XCTAssertTrue(ledger.begin(id, now: now))
+            XCTAssertTrue(ledger.connected(id))
+        }
+        XCTAssertTrue(ledger.wants(ids[3], now: now))
+        XCTAssertFalse(ledger.begin(ids[3], now: now))
+        XCTAssertEqual(ledger.finished(ids[0], succeeded: true, now: now), .init(cut: [ids[0]], rescan: true),
+                       "枠が空いたのに、見送った相手を探し直さない")
+        XCTAssertFalse(ledger.wants(ids[0], now: now), "読めた相手にすぐ繋ぎ直す")
+        XCTAssertTrue(ledger.begin(ids[3], now: now))
+        XCTAssertFalse(ledger.finished(ids[1], succeeded: true, now: now).rescan, "見送っていないのに探し直した")
+        // 読めた相手を切った後の知らせでは、何もしない
+        XCTAssertEqual(ledger.disconnected(ids[0], now: now), .init())
+    }
+
+    /// 🔴 **こちらから切った知らせを、次の接続の失敗と数えない。** 繋がっていた相手は、切れた知らせが来てから探し直す
+    func testLateDisconnectDoesNotFailTheNextConnection() {
+        let now = Date()
+        let id = UUID()
+        var ledger = PassPeerLedger()
+        for attempt in 1...PassPeerLedger.maxFailures {
+            XCTAssertTrue(ledger.wants(id, now: now), "\(attempt)回目を試さない（失敗を多く数えた）")
+            XCTAssertTrue(ledger.begin(id, now: now))
+            XCTAssertTrue(ledger.connected(id))
+            XCTAssertEqual(ledger.finished(id, succeeded: false, now: now), .init(cut: [id], rescan: false),
+                           "切れる前に探し直した")
+            XCTAssertFalse(ledger.wants(id, now: now), "切れる前に繋ぎ直した")
+            XCTAssertEqual(ledger.disconnected(id, now: now), .init(cut: [], rescan: true))
+        }
+        XCTAssertFalse(ledger.wants(id, now: now), "上限の回数を超えて試した")
+    }
+
+    /// 読んでいる途中で相手から切れたら、1回の失敗と数えてすぐ探し直す。切れた知らせが来ない相手は、待つ長さで諦める
+    func testDisconnectWhileReadingAndMissingNotice() {
+        let now = Date()
+        let id = UUID()
+        var ledger = PassPeerLedger()
+        XCTAssertTrue(ledger.begin(id, now: now))
+        XCTAssertTrue(ledger.connected(id))
+        XCTAssertEqual(ledger.disconnected(id, now: now), .init(cut: [], rescan: true))
+        XCTAssertTrue(ledger.wants(id, now: now))
+
+        XCTAssertTrue(ledger.begin(id, now: now))
+        XCTAssertTrue(ledger.connected(id))
+        _ = ledger.finished(id, succeeded: false, now: now)
+        XCTAssertEqual(ledger.sweep(now: now.addingTimeInterval(1)), .init())
+        XCTAssertEqual(ledger.sweep(now: now.addingTimeInterval(PassPeerLedger.connectTimeout)), .init(cut: [], rescan: true),
+                       "知らせが来ない相手を待ち続けた")
+        XCTAssertFalse(ledger.tracks(id))
     }
 
     // MARK: - ひとことの形

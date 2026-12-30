@@ -61,21 +61,6 @@ final class PassRadio: NSObject, ObservableObject, PassRadioLink {
     nonisolated static let centralRestoreId = "photo.journey.pass.central"
     nonisolated static let peripheralRestoreId = "photo.journey.pass.peripheral"
 
-    /// 読めた端末に繋ぎ直すまでの間
-    nonisolated static let retryInterval: TimeInterval = 10 * 60
-    /// 読めなかった端末に、`retryInterval` の間に試してよい回数
-    nonisolated static let maxFailures = 3
-    /// 繋いでから読み終えるまで待つ長さ（過ぎたら切る）
-    nonisolated static let connectTimeout: TimeInterval = 10
-    /// 同時に繋ぐ数
-    nonisolated static let maxConnections = 3
-
-    /// 端末ごとの記録（読めた時・読めなかった時）
-    struct PeerRecord: Equatable {
-        var lastSuccess: Date?
-        var failures: [Date] = []
-    }
-
     /// 受け取った中身
     var onReceive: (@MainActor (PassExchange.Payload) -> Void)?
     /// 見つけた相手に、いま繋いでよいか（`PassCoordinator`）。聞いた中で `stop()` されることがある
@@ -98,15 +83,12 @@ final class PassRadio: NSObject, ObservableObject, PassRadioLink {
     private var pendingAdds: [Data] = []
     /// 足せずに一度だけ足し直した中身（同じ中身で何度も足し直さない）
     private var retriedPayload: Data?
-    /// 古い記録を最後に掃除した時（前面の重ねて受ける知らせは多いので、数秒に1回に間引く）
-    private var lastPrune = Date.distantPast
-    nonisolated static let pruneInterval: TimeInterval = 5
     /// 前面か（前面だけ同じ端末の知らせを重ねて受け、読めなかった相手を拾い直す）
     private var foreground = false
-    private var connecting: [UUID: CBPeripheral] = [:]
-    /// 繋ぎ始めた時（`connectTimeout` を過ぎたものは、次の知らせのときに自分で切る）
-    private var connectStarted: [UUID: Date] = [:]
-    private var peers: [UUID: PeerRecord] = [:]
+    /// どの端末に繋ぐか（繋いでいる・読めた・見送った）の台帳
+    private var ledger = PassPeerLedger()
+    /// 台帳が待っている端末。**手放すと接続が切れる**ので、終わるまで持つ
+    private var peripherals: [UUID: CBPeripheral] = [:]
 
     /// 電波の管理者が知らせてきた Bluetooth の状態（設定の画面の案内・2026-10-16）。
     /// 🔴 **Bluetooth を切っても何も知らせていなかった**——オンのまま、すれちがいが黙って止まっていた。
@@ -173,10 +155,10 @@ final class PassRadio: NSObject, ObservableObject, PassRadioLink {
         pendingAdds = []
         if let central {
             if central.state == .poweredOn { central.stopScan() }
-            for peripheral in connecting.values { central.cancelPeripheralConnection(peripheral) }
+            for peripheral in peripherals.values { central.cancelPeripheralConnection(peripheral) }
         }
-        connecting = [:]
-        connectStarted = [:]
+        peripherals = [:]
+        ledger.dropConnections()
         if let peripheralManager, peripheralManager.state == .poweredOn {
             peripheralManager.stopAdvertising()
             peripheralManager.removeAllServices()
@@ -206,50 +188,28 @@ final class PassRadio: NSObject, ObservableObject, PassRadioLink {
         startScanning(central)
     }
 
-    /// 繋ぐか: 同時の数に空きがある・最近読めた端末ではない・読めなかった回数が上限に達していない
-    nonisolated static func shouldConnect(_ record: PeerRecord?, connecting: Int, now: Date) -> Bool {
-        guard connecting < maxConnections else { return false }
-        guard let record else { return true }
-        if let success = record.lastSuccess, now.timeIntervalSince(success) < retryInterval { return false }
-        return record.failures.filter { now.timeIntervalSince($0) < retryInterval }.count < maxFailures
-    }
-
-    /// `connectTimeout` を過ぎた接続待ち。**背景では遅らせた処理が走らないことがある**ので、知らせが来るたびに見る
-    nonisolated static func staleConnections(_ started: [UUID: Date], now: Date) -> [UUID] {
-        started.filter { now.timeIntervalSince($0.value) >= connectTimeout }.map(\.key)
-    }
-
-    /// 古い記録を掃除する（見送りの間を過ぎたものは要らない）
-    nonisolated static func pruned(_ peers: [UUID: PeerRecord], now: Date) -> [UUID: PeerRecord] {
-        peers.compactMapValues { record in
-            var r = record
-            r.failures = r.failures.filter { now.timeIntervalSince($0) < retryInterval }
-            if let s = r.lastSuccess, now.timeIntervalSince(s) >= retryInterval { r.lastSuccess = nil }
-            return r.lastSuccess == nil && r.failures.isEmpty ? nil : r
+    /// 台帳の答えのとおりにする（切る・探し直す）
+    private func follow(_ step: PassPeerLedger.Step) {
+        for id in step.cut {
+            guard let peripheral = peripherals[id] else { continue }
+            central?.cancelPeripheralConnection(peripheral)
         }
-    }
-
-    private func sweepStale(now: Date) {
-        for id in Self.staleConnections(connectStarted, now: now) {
-            if let peripheral = connecting[id] { finish(peripheral, succeeded: false) } else { connectStarted[id] = nil }
-        }
+        peripherals = peripherals.filter { ledger.tracks($0.key) }
+        // 切れた知らせを待つ端末がある。来なかった分を後で片づける
+        if step.cut.contains(where: { ledger.tracks($0) }) { sweepLater() }
+        if step.rescan { restartScanning() }
     }
 
     private func finish(_ peripheral: CBPeripheral, succeeded: Bool) {
-        let id = peripheral.identifier
-        guard connecting[id] != nil || connectStarted[id] != nil else { return }
-        connecting[id] = nil
-        connectStarted[id] = nil
-        central?.cancelPeripheralConnection(peripheral)
-        var record = peers[id] ?? PeerRecord()
-        if succeeded {
-            record.lastSuccess = Date()
-            record.failures = []
-        } else {
-            record.failures.append(Date())
+        follow(ledger.finished(peripheral.identifier, succeeded: succeeded, now: Date()))
+    }
+
+    /// 待つ長さが過ぎたら片づける（前面のため。背面で走らなかった分は、次の知らせが片づける）
+    private func sweepLater() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + PassPeerLedger.connectTimeout) { [weak self] in
+            guard let self else { return }
+            self.follow(self.ledger.sweep(now: Date()))
         }
-        peers[id] = record
-        if !succeeded { restartScanning() }
     }
 
     // MARK: - 周辺機器の役（広告する）
@@ -346,8 +306,8 @@ extension PassRadio: @preconcurrency CBCentralManagerDelegate {
         if central.state == .poweredOn {
             startScanning(central)
         } else {
-            connecting = [:]
-            connectStarted = [:]
+            peripherals = [:]
+            ledger.dropConnections()
         }
     }
 
@@ -360,27 +320,23 @@ extension PassRadio: @preconcurrency CBCentralManagerDelegate {
     func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral,
                         advertisementData: [String: Any], rssi RSSI: NSNumber) {
         let now = Date()
-        sweepStale(now: now)
-        if now.timeIntervalSince(lastPrune) >= Self.pruneInterval {
-            peers = Self.pruned(peers, now: now)
-            lastPrune = now
-        }
+        follow(ledger.sweep(now: now))
         let id = peripheral.identifier
-        guard payload != nil, connecting[id] == nil,
-              Self.shouldConnect(peers[id], connecting: connecting.count, now: now),
-              canConnect?() ?? true else { return }
-        connecting[id] = peripheral
-        connectStarted[id] = now
+        // 繋ぎたい相手だけ、いま受け取れるかを聞く（聞いた中で止まったら `canConnect` が false を返す）
+        guard payload != nil, ledger.wants(id, now: now), canConnect?() ?? true,
+              ledger.begin(id, now: now) else { return }
+        peripherals[id] = peripheral
         peripheral.delegate = self
         central.connect(peripheral, options: nil)
-        // 前面では遅らせて切る（背景で走らなかった分は、次の知らせの `sweepStale` が切る）
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.connectTimeout) { [weak self] in
-            guard let self, self.connecting[id] != nil else { return }
-            self.sweepStale(now: Date())
-        }
+        sweepLater()
     }
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+        // 時間切れで取り消した後に繋がった
+        guard ledger.connected(peripheral.identifier) else {
+            central.cancelPeripheralConnection(peripheral)
+            return
+        }
         peripheral.discoverServices([Self.serviceUUID])
     }
 
@@ -389,8 +345,7 @@ extension PassRadio: @preconcurrency CBCentralManagerDelegate {
     }
 
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
-        // 読み終える前に切れた（読めた回は `finish` が先に片づけている）
-        finish(peripheral, succeeded: false)
+        follow(ledger.disconnected(peripheral.identifier, now: Date()))
     }
 }
 
