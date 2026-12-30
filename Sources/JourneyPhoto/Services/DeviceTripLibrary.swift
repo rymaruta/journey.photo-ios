@@ -354,6 +354,8 @@ final class DeviceTripShelfStore: ObservableObject {
     @Published private(set) var isScanning = false
     /// 一度でも読み終えた（「見つかりませんでした」を出してよい）
     @Published private(set) var hasCompleted = false
+    /// 最後まで読んだ回の、読み始めの時刻（起動してから。まだ無ければ nil）
+    @Published private(set) var readAt: Date?
     /// 読み終えて旅が1つも無かった理由（`DeviceTripNotFound.reason`。一部だけの許可で読んだ回は `.limited`）。
     /// 旅があるとき、読み終える前、まだ読んでいない写真があるとき、選び足した写真を読み直している間は nil
     @Published private(set) var emptyReason: DeviceTripNotFound?
@@ -651,6 +653,7 @@ final class DeviceTripShelfStore: ObservableObject {
         rerunRequested = false
         pendingChange = false
         lastRunStart = nil
+        readAt = nil
         removeStoredFile()
     }
 
@@ -719,7 +722,10 @@ final class DeviceTripShelfStore: ObservableObject {
             publishCached = false
             guard !Task.isCancelled, run == runId else { break }
             index = finished
-            if finished.complete { hasCompleted = true }
+            if finished.complete {
+                hasCompleted = true
+                readAt = lastRunStart
+            }
             await noteEmptyReason(finished, scan: scan, readsAll: readsAll, run: run)
             await resolveNames(run: run)
             // 読んでいる間に許可が広がった
@@ -734,6 +740,22 @@ final class DeviceTripShelfStore: ObservableObject {
         guard run == runId else { return }
         isScanning = false
         task = nil
+        LocalReminderCenter.shared.refresh()
+    }
+
+    /// その日（旅の最後の日）が終わってから読んだか。アプリが裏で生きていた回は、前に戻ってもすぐには読み直さず（`libraryChanged`）、
+    /// `shots` にその日までの写真が揃っていない
+    func hasRead(through last: String, timeZone: TimeZone = .current) -> Bool {
+        readAt.map { TripPlanText.ymd(pickedIn: timeZone, $0) > last } ?? false
+    }
+
+    /// 旅の日の写真を見ると、出かけていないか（帰った次の日の知らせを出さない・`TripReminder`）。
+    /// 写真が1枚か0枚、または全部が家の近く。読めない、読んでいる途中、旅のあとにまだ読んでいないなど、分からないときは false
+    func stayedHome(from first: String, to last: String, timeZone: TimeZone = .current) -> Bool {
+        guard status == .authorized, hasCompleted, !isScanning, hasRead(through: last, timeZone: timeZone) else { return false }
+        guard let trip = LibraryTrips.ofDays(id: "stayed", first: first, last: last, shots: shots, posted: [], home: home,
+                                             timeZone: timeZone) else { return true }
+        return trip.isHomeSure && !trip.locatedShots.isEmpty && trip.awayShots.isEmpty
     }
 
     private func apply(_ index: DeviceTrips.Index, _ trips: [LibraryTrip], home: LibraryTrips.Home?, run: Int) {

@@ -3838,8 +3838,7 @@ final class ScreenshotTests: JPUITestCase {
     /// 字の語「京都」と季節「秋」と時間帯「夜」の札が「こう読みました」に出て、季節と時間帯のチップも選んだ状態になる。
     /// 札を押すと外れる。「雨でも撮れる所」は絞らず、そのことを1行で言う。
     ///
-    /// 端末の AI は切って（`-JPOnDeviceAI off`）言葉の表で読む——Mac のシミュレーターで AI が動くかは
-    /// `SearchSentenceDeviceEvalTests` が別に書き出す。絵の中身を毎回同じにするため
+    /// 文は言葉の表で読む（AI は使わない）。端末の AI は切っておく（`-JPOnDeviceAI off`）——絵の中身を毎回同じにするため
     func testCapturesSearchSentence() {
         let app = XCUIApplication.jp()
         // 一巡と同じ立ち上げ方（意味は `testCapturesEveryScreen` の注記）
@@ -4234,6 +4233,22 @@ final class ScreenshotTests: JPUITestCase {
                     shoot(app, "11l2-県の一覧の地図（冬で絞った）")
                 }
                 goBack(app)
+            }
+            // 冬のまま、季節の続きの種類も重ねる（2026-12-30）。列の右にあるので、見えるまで送る
+            let kind = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'placeList.chip.' AND NOT identifier CONTAINS '.season.' AND NOT identifier CONTAINS '.sight.' AND identifier != 'placeList.chip.all'")).firstMatch
+            if kind.exists {
+                let chips = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'placeList.chip.'"))
+                // 画面の外のチップに `isHittable` を聞くと試験が落ちるので、枠で見る（2026-12-30）
+                for _ in 0..<4 where kind.frame.maxX > app.frame.width {
+                    chips.allElementsBoundByIndex.last { app.frame.contains($0.frame) }?.swipeLeft(velocity: .slow)
+                    waitUntilStill(kind)
+                }
+                kind.tap()
+                pollUntil(what: "種類のチップが選ばれる") { kind.isSelected }
+                waitUntilStill(kind)
+                shoot(app, "11l3-県の一覧（冬と種類で絞った）")
+                XCTAssertTrue(kind.isSelected, "種類のチップが選ばれない")
+                XCTAssertTrue(winter.isSelected, "種類を選んだら冬が外れた")
             }
         }
         let sort = app.buttons["placeList.sort"].firstMatch
@@ -4711,6 +4726,11 @@ final class ScreenshotTests: JPUITestCase {
             note(app, "旅のいま", "札から開いた画面に次の場所が無い")
             return
         }
+        // 次の場所のメモと、公式サイトの時間（2026-12-30）。時間は本文が届いてから出る
+        XCTAssertTrue(app.descendants(matching: .any)["tripNow.next.note"].firstMatch.waitForExistence(timeout: 5), "日程に書いたメモが無い")
+        if !app.descendants(matching: .any)["tripNow.next.hours"].firstMatch.waitForExistence(timeout: 20) {
+            note(app, "旅のいま", "次の場所に公式サイトの時間が無い（本文を読めなかった回）")
+        }
         Thread.sleep(forTimeInterval: 2)
         shoot(app, "67b-旅のいま（ホームの札から1回）")
         XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "tripNow.row").count, 2, "今日の予定の行の数")
@@ -4757,6 +4777,68 @@ final class ScreenshotTests: JPUITestCase {
         Thread.sleep(forTimeInterval: 2)
         shoot(app, "67d-今日の日程（旅のいまから）")
         XCTAssertTrue(today.frame.minY < app.frame.height * 0.6, "今日の日まで送られていない: \(today.frame)")
+    }
+
+    /// **旅のいまを開くと、近くで撮った写真から「着いた」が付いている**（2026-12-30・見本 `-JPTripNowPhotosFixture`）。
+    /// 「元に戻す」を1回押すと次の場所に戻り、日程から戻ってきても二度と付かない
+    func testCapturesTripNowArrivedFromPhotos() {
+        let app = launchTrunk(["-JPTripPlanFixture", "YES", "-JPTripPlanFixtureOnTrip", "YES", "-JPTripNowPhotosFixture", "YES"])
+        let card = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "旅の途中")).firstMatch
+        guard card.waitForExistence(timeout: 25), card.isHittable else {
+            note(app, "旅の最中の札", "札が押せない")
+            return
+        }
+        card.tap()
+        let band = app.descendants(matching: .any)["tripNow.skip.undo.text"].firstMatch
+        guard band.waitForExistence(timeout: 20) else {
+            XCTFail("写真から「着いた」が付いていない")
+            return
+        }
+        shoot(app, "67e-旅のいま（写真から着いた）")
+        XCTAssertTrue(band.label.hasPrefix("写真から、"), band.label)
+        let undo = app.buttons["tripNow.skip.undo"].firstMatch
+        XCTAssertGreaterThanOrEqual(undo.frame.height, 43.9, "「元に戻す」の当たりが 44pt 未満")
+        undo.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["tripNow.next"].firstMatch.waitForExistence(timeout: 5), "戻したのに次の場所が出ない")
+        app.buttons["tripNow.plan"].firstMatch.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["tripPlan.today"].firstMatch.waitForExistence(timeout: 20), "日程が開かない")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.descendants(matching: .any)["tripNow.next"].firstMatch.waitForExistence(timeout: 10), "旅のいまに戻らない")
+        XCTAssertFalse(band.waitForExistence(timeout: 3), "本人が戻した場所に、また付けた")
+        shoot(app, "67f-旅のいま（元に戻したあと）")
+    }
+
+    /// **旅の知らせを押した先**（2026-12-30・見本 `-JPTripReminderFixture`）: 前の晩は明日からの旅の日程、
+    /// 帰った次の日は旅の日の写真の見直しまで開く。閉じると帰着済みのプランに戻り、もう一度は開かない
+    func testCapturesTripReminderTargets() {
+        let eve = launchTrunk(["-JPTripPlanFixture", "YES", "-JPTripReminderFixture", "eve"])
+        if eve.buttons["tripPlan.dates"].firstMatch.waitForExistence(timeout: 25) {
+            waitUntilStill(eve.buttons["tripPlan.dates"].firstMatch)
+            shoot(eve, "67g-旅の前の晩の知らせから（日程）")
+        } else {
+            XCTFail("前の晩の知らせから日程が開かない")
+        }
+        eve.terminate()
+
+        let back = launchTrunk(["-JPTripPlanFixture", "YES", "-JPTripReminderFixture", "back", "-JPPreviewDevelop", "YES",
+                                "-JPPreviewLocalBackend", "YES", "-JPPreviewDM", "YES", "-JPPreviewGroups", "YES"],
+                               // グループの見本（自分の写真は0枚と答える）は DM の見本が無いと動かない。
+                               // 前の試験が下書きに残した同じ見本の写真があると札が出ないので、この試験だけの人で開く
+                               userId: "ui-reminder-\(UUID().uuidString)")
+        let close = back.buttons["tripDraft.close"].firstMatch
+        guard close.waitForExistence(timeout: 25) else {
+            let hasPlan = back.buttons["tripPlan.dates"].firstMatch.exists
+            let hasCard = back.buttons["tripPlan.homecoming.post"].firstMatch.exists
+            XCTFail("帰った次の日の知らせから、写真の見直しが開かない（プラン \(hasPlan)、おかえりなさいの札 \(hasCard)）")
+            return
+        }
+        waitUntilStill(close)
+        shoot(back, "67h-帰った次の日の知らせから（写真の見直し）")
+        close.tap()
+        let card = back.buttons["tripPlan.homecoming.post"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 10), "閉じたあとに「おかえりなさい」の札が無い")
+        XCTAssertFalse(close.waitForExistence(timeout: 3), "閉じたのに、また見直しが開いた")
+        shoot(back, "67i-帰った次の日の知らせから（閉じたあと）")
     }
 
     /// **日程の画面の「日付」の欄と暦のシート**（A5）・誘うは欄の右・無料の人の PRO の札は最後の日の下（A6）
@@ -7010,13 +7092,13 @@ final class ScreenshotTests: JPUITestCase {
     // MARK: - 旅のトランク（2026-10-17・モック「旅のトランク」）
 
     /// 旅のトランクの見本で起動する（`-JPPreviewTrunk`・Debug のみ。サーバーには何も送らない）
-    private func launchTrunk(_ extra: [String]) -> XCUIApplication {
+    private func launchTrunk(_ extra: [String], userId: String = ScreenshotTests.previewUserId) -> XCUIApplication {
         let app = XCUIApplication.jp()
         app.launchArguments += ["-legal.consent.version", "0"]
         app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
         app.launchArguments += ["-AppleLanguages", "(ja)", "-AppleLocale", "ja_JP"]
-        app.launchArguments += ["-JPPreviewUserId", Self.previewUserId]
-        app.launchArguments += ["-foundingGift.done.\(Self.previewUserId)", "YES"]
+        app.launchArguments += ["-JPPreviewUserId", userId]
+        app.launchArguments += ["-foundingGift.done.\(userId)", "YES"]
         app.launchArguments += extra
         let launched = Date()
         app.launch()

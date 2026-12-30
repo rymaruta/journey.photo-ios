@@ -1275,9 +1275,11 @@ struct StoryComposerView: View {
                 LibraryGrid(items: libraryFeed.items, order: libraryFeed.order, loaded: libraryFeed.loaded,
                                  selecting: librarySelecting, marked: libraryMarked,
                                  loadingId: loadingAssetId, loading: loadingPicks > 0,
+                                 limit: StoryQueue.maxShots,
                                  onCamera: { showCamera = true },
                                  onOrder: { libraryFeed.sort(by: $0) },
-                                 onTap: tapLibraryItem)
+                                 onTap: tapLibraryItem,
+                                 onSweep: { librarySelecting = true; libraryMarked = $0 })
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 libraryFooter.viewTypeBoundary()
             case .systemPicker(let offer):

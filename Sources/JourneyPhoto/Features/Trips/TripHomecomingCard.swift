@@ -12,6 +12,8 @@ struct TripHomecomingCard: View {
     let firstName: String?
     /// 端末の旅の日の写真の数。nil なら差し出さない（許可が無い、少ない）
     let libraryCount: Int?
+    /// 出たらすぐ旅の写真の見直しを開くか（帰った次の日の知らせを押した）
+    var opensNow = false
     let onPost: () -> Void
 
     var body: some View {
@@ -40,5 +42,14 @@ struct TripHomecomingCard: View {
         .offerCard()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("tripPlan.homecoming")
+        .task(id: opensNow) {
+            guard opensNow else { return }
+            // 画面を積む動きの最中に出すと、見直しの画面が出ないことがある
+            for _ in 0..<20 where ModalProbe.isTransitioning() {
+                try? await Task.sleep(nanoseconds: 100_000_000)
+            }
+            guard !Task.isCancelled, !ModalProbe.isPresenting() else { return }
+            onPost()
+        }
     }
 }

@@ -155,7 +155,7 @@ final class PhotoPlaceHintsTests: XCTestCase {
         var answers: [[NearbyPlace]?] = [nil, []]
         var asked = 0
         let model = UploadPlaceHintsModel(findNearby: { _ in asked += 1; return answers.removeFirst() },
-                                          libraryCoordsNear: { _ in nil }, canReadLibrary: { false })
+                                          libraryCoordsNear: { _ in nil }, libraryAccess: { .denied })
         let item = photo(exact: kiyomizu, at: Date())
         for _ in 0..<3 { await model.refresh(wanted: [item], in: [item], attaches: true) }
         XCTAssertEqual(asked, 2, "失敗のあと1回だけ引き直し、0件は引き直さない")
@@ -199,7 +199,7 @@ final class PhotoPlaceHintsTests: XCTestCase {
         let model = UploadPlaceHintsModel(
             findNearby: { asked.append($0); return found },
             libraryCoordsNear: { _ in libraryAsks += 1; return .init(coords: self.kiyomizu, isSameTime: true) },
-            canReadLibrary: { true })
+            libraryAccess: { .authorized })
         let withGPS = photo(exact: kiyomizu, at: now)
         let noGPS = photo(exact: nil, at: now.addingTimeInterval(3 * 3600))
         let items = [withGPS, noGPS]
@@ -217,15 +217,32 @@ final class PhotoPlaceHintsTests: XCTestCase {
         // オフなら何も引かず、何も出さない
         let off = UploadPlaceHintsModel(findNearby: { _ in XCTFail("オフなのに引いた"); return [] },
                                         libraryCoordsNear: { _ in XCTFail("オフなのにライブラリを読んだ"); return nil },
-                                        canReadLibrary: { true })
+                                        libraryAccess: { .authorized })
         await off.refresh(wanted: items, in: items, attaches: false)
         XCTAssertTrue(off.nearby(for: withGPS, in: items, attaches: false).isEmpty)
 
         // ライブラリの許可が無ければ読まない
         let noAccess = UploadPlaceHintsModel(findNearby: { _ in [] },
                                              libraryCoordsNear: { _ in XCTFail("許可が無いのに読んだ"); return nil },
-                                             canReadLibrary: { false })
+                                             libraryAccess: { .denied })
         await noAccess.refresh(wanted: [noGPS], in: [noGPS], attaches: true)
+    }
+
+    /// 許可が広がったときだけ、見つからなかった写真のライブラリを引き直す
+    @MainActor
+    func testWiderAccessLooksAtTheLibraryAgain() async {
+        var access = StoryCameraRules.LibraryAccess.limited, asked = 0
+        let model = UploadPlaceHintsModel(
+            findNearby: { _ in [] },
+            libraryCoordsNear: { _ in asked += 1; return access == .authorized ? .init(coords: self.kiyomizu, isSameTime: true) : nil },
+            libraryAccess: { access })
+        let item = photo(exact: nil, at: Date(timeIntervalSince1970: 1_800_000_000))
+        for _ in 0..<2 { await model.refresh(wanted: [item], in: [item], attaches: true) }
+        XCTAssertEqual(asked, 1, "許可が同じなのに引き直した")
+        access = .authorized
+        for _ in 0..<2 { await model.refresh(wanted: [item], in: [item], attaches: true) }
+        XCTAssertEqual(asked, 2, "見つかった写真は引き直さない")
+        XCTAssertEqual(model.center(for: item, in: [item], attaches: true)?.source, .library)
     }
 
     /// 画面は描くたびに写真ごとに聞くので、同じ位置の近くの観光スポットは1回だけ探す（7,000行あまりを毎回たどらない）
@@ -235,7 +252,7 @@ final class PhotoPlaceHintsTests: XCTestCase {
             + "\"coords\":{\"lat\":34.99,\"lng\":135.79}}"
         let spot = try JSONDecoder.api.decode(OfficialSpot.self, from: Data(json.utf8))
         var searches = 0
-        let model = UploadPlaceHintsModel(findNearby: { _ in [] }, libraryCoordsNear: { _ in nil }, canReadLibrary: { false },
+        let model = UploadPlaceHintsModel(findNearby: { _ in [] }, libraryCoordsNear: { _ in nil }, libraryAccess: { .denied },
                                           findSpots: { _, index in searches += 1; return index })
         XCTAssertTrue(model.nearSpots(around: kiyomizu).isEmpty, "索引を読む前に候補が出た")
         XCTAssertEqual(searches, 0)

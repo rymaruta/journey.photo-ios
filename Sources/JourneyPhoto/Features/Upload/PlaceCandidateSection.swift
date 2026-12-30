@@ -1,12 +1,17 @@
 import SwiftUI
+import PhotosUI
 
 /// 撮影地の欄の下の、写真から見つけた候補の置き場（2026-12-26 owner 承認）。
 ///
 /// 探している間は薄い札、見つかったら写真つきの札を横に1列。どちらも同じ高さなので、題の欄が動かない。
 /// 札が無くなったとき（見つからなかった・押した・打った字に合わない）は、すぐに詰めない。題や説明を打っている間は
 /// 高さを残し、打ち終わってから静かに詰める（押そうとした所が跳ねない）
-struct PlaceCandidateSection<Rest: View>: View {
+///
+/// 札の列の最後の「写真から選ぶ」と、1つも無かったときの欄の下のボタンは、同じ写真選び（1枚だけ）を開く
+struct PlaceCandidateSection<Line: View, Rest: View>: View {
     let area: PlaceCandidates.Area
+    /// 1枚選んだが札が出なかったときの一言（`UploadPlaceCandidatesModel.choiceNote`）
+    var note: String?
     /// 下書きの間に見つけた候補か
     let fromDraft: Bool
     /// 下の欄を打っているか（打っている間は詰めない）
@@ -14,14 +19,28 @@ struct PlaceCandidateSection<Rest: View>: View {
     let disabled: Bool
     let onPick: (PlaceCandidate) -> Void
     let onChange: () -> Void
-    /// 候補が無いときに出す、今の画面
+    /// 探し終えて1つも無かったか（欄の下のボタンを出す）
+    let offersFind: Bool
+    /// 欄の下のボタンを押した。写真選びを開くなら true（まだ許可を聞いていない人には、先に聞く）
+    let onFind: (StoryCameraRules.LibraryAccess) async -> Bool
+    /// 同じ場所で撮った写真を1枚選んだ
+    let onChoose: (PhotosPickerItem) -> Void
+    /// 候補が無いときの一言
+    @ViewBuilder let line: () -> Line
+    /// 候補が無いときに、一言とボタンの下に出す物
     @ViewBuilder let rest: () -> Rest
 
     @State private var reserves = false
+    @State private var isPicking = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// 詰めるまで待つ時間
     static var settleNanoseconds: UInt64 { 600_000_000 }
+
+    private struct CardsHead: Hashable {
+        let first: String?
+        let isChosen: Bool
+    }
 
     private struct Settle: Equatable {
         let tall: Bool
@@ -36,6 +55,7 @@ struct PlaceCandidateSection<Rest: View>: View {
             content.viewTypeBoundary()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .modifier(PlacePhotoPicker(isPresented: $isPicking, onPick: onChoose))
         .onChange(of: area.isTall, initial: true) { _, tall in if tall { reserves = true } }
         .task(id: Settle(tall: area.isTall, holds: holds)) {
             guard reserves, !area.isTall, !holds else { return }
@@ -49,13 +69,19 @@ struct PlaceCandidateSection<Rest: View>: View {
     private var content: some View {
         switch area {
         case .plain:
-            rest()
+            VStack(alignment: .leading, spacing: 6) {
+                if let note { PlaceStatusLine(text: note) } else { line() }
+                if offersFind {
+                    PlaceFindButton(disabled: disabled) { access in if await onFind(access) { isPicking = true } }
+                }
+                rest()
+            }
         case .searching:
             PlaceCandidateSkeleton()
         case .cards(let candidates, let query):
             VStack(alignment: .leading, spacing: PlaceCandidateLayout.lineGap) {
-                PlaceStatusLine(text: PlaceCandidateText.found(query: query, fromDraft: fromDraft,
-                                                                       byAI: candidates.allSatisfy { $0.source == .ai }))
+                PlaceStatusLine(text: note ?? PlaceCandidateText.found(query: query, fromDraft: fromDraft,
+                                                                       from: .init(candidates)))
                 cards(candidates).viewTypeBoundary()
             }
         case .picked:
@@ -73,13 +99,18 @@ struct PlaceCandidateSection<Rest: View>: View {
                         .accessibilityLabel(PlaceCandidateText.cardLabel(candidate))
                         .accessibilityIdentifier("upload.place.card")
                 }
+                Button { isPicking = true } label: { PlaceChooseCard() }
+                    .buttonStyle(.plain)
+                    .disabled(disabled)
+                    .accessibilityLabel(PlaceCandidateText.chooseCard)
+                    .accessibilityIdentifier("upload.place.chooseCard")
             }
             // 画面の右の端まで流す（続きがあると分かる）
             .padding(.trailing, JPSpace.m)
         }
         .padding(.trailing, -JPSpace.m)
-        // しぼったら頭から見せる
-        .id(candidates.first?.id)
+        // しぼったとき、1枚選んで札が替わったときは、頭から見せる。後ろに札が足されただけでは、送った位置を戻さない
+        .id(CardsHead(first: candidates.first?.id, isChosen: PlaceCandidateText.Origin(candidates) == .chosen))
         .accessibilityIdentifier("upload.place.cards")
     }
 }
@@ -129,6 +160,51 @@ struct PlaceStatusLine: View {
         .padding(.horizontal, 4)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("upload.place.status")
+    }
+}
+
+/// 同じ場所で撮った写真を1枚選ぶ、OS の写真選び（許可は要らない）。
+/// 元の形のまま受け取る（`.current`）。作り直した画像では、位置を読めないことがある
+private struct PlacePhotoPicker: ViewModifier {
+    @Binding var isPresented: Bool
+    let onPick: (PhotosPickerItem) -> Void
+    @State private var items: [PhotosPickerItem] = []
+
+    func body(content: Content) -> some View {
+        content
+            .photosPicker(isPresented: $isPresented, selection: $items, maxSelectionCount: 1, matching: .images,
+                          preferredItemEncoding: .current, photoLibrary: .shared())
+            .onChange(of: items) { _, picked in
+                guard let item = picked.first else { return }
+                items = []
+                onPick(item)
+            }
+    }
+}
+
+/// 欄の下のボタン。まだ写真への許可を聞いていない人だけ、字が替わる（`PlaceCandidateText.findButton`）
+struct PlaceFindButton: View {
+    let disabled: Bool
+    let onTap: (StoryCameraRules.LibraryAccess) async -> Void
+    @State private var access = StoryCameraRules.LibraryAccess.authorized
+    @Environment(\.scenePhase) private var scenePhase
+
+    var body: some View {
+        Button {
+            Task {
+                await onTap(PhotoLibrary.access)
+                access = PhotoLibrary.access
+            }
+        } label: {
+            Text(PlaceCandidateText.findButton(access))
+                .jpPillButton(.outline, height: WebTheme.minTapTarget)
+        }
+        .buttonStyle(.plain)
+        .disabled(disabled)
+        .padding(.top, 6)
+        .onAppear { access = PhotoLibrary.access }
+        .onChange(of: scenePhase) { _, _ in access = PhotoLibrary.access }
+        .accessibilityIdentifier("upload.place.find")
     }
 }
 
@@ -182,6 +258,8 @@ private struct PlaceCandidateCardFrame<Photo: View, Name: View, Area: View>: Vie
 
 private struct PlaceCandidateCard: View {
     let candidate: PlaceCandidate
+    /// 本人の写真を読めなかった（消した写真、許可が無い）
+    @State private var isPhotoMissing = false
 
     var body: some View {
         PlaceCandidateCardFrame(
@@ -194,6 +272,18 @@ private struct PlaceCandidateCard: View {
     @ViewBuilder
     private func photo(_ width: CGFloat) -> some View {
         let height = PlaceCandidateLayout.photoHeight(width: width)
+        if let id = candidate.photoId, !isPhotoMissing {
+            // その日の所は、そこで撮った本人の写真で見分ける
+            LibraryThumbView(id: id, side: width, onMissing: { isPhotoMissing = true })
+                .frame(width: width, height: height)
+                .clipShape(RoundedRectangle(cornerRadius: JPRadius.s))
+        } else {
+            placePhoto(width, height: height).viewTypeBoundary()
+        }
+    }
+
+    @ViewBuilder
+    private func placePhoto(_ width: CGFloat, height: CGFloat) -> some View {
         switch candidate.place {
         case .spot(let spot):
             SpotThumbTile(spot: spot, side: width, height: height)
@@ -205,6 +295,22 @@ private struct PlaceCandidateCard: View {
                 .frame(width: width, height: height)
                 .background(WebTheme.surface3, in: RoundedRectangle(cornerRadius: JPRadius.s))
         }
+    }
+}
+
+/// 札の列の最後の「写真から選ぶ」。札と同じ大きさ
+private struct PlaceChooseCard: View {
+    var body: some View {
+        PlaceCandidateCardFrame(
+            photo: { width in
+                Image(systemName: "photo")
+                    .font(.system(size: 22))
+                    .foregroundStyle(WebTheme.accent)
+                    .frame(width: width, height: PlaceCandidateLayout.photoHeight(width: width))
+                    .background(WebTheme.surface3, in: RoundedRectangle(cornerRadius: JPRadius.s))
+            },
+            name: Text(PlaceCandidateText.chooseCard).foregroundStyle(WebTheme.text),
+            area: Text(" "))
     }
 }
 

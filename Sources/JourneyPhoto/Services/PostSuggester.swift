@@ -36,13 +36,17 @@ enum PostSuggester {
     /// 読む時間の上限（秒）。過ぎたら写っているもの無しで題を作る
     private static let labelLimit: TimeInterval = 12
 
-    /// 写真に写っているもの（Vision の分類の識別子）。読めなければ空。
-    /// `minimum` は確からしさの下限（AI の材料は `PostSuggest.labelConfidence`、題に直に入れる型は `PostTitleIdeas.labelConfidence`）
-    static func labels(for image: Data, minimum: Float = PostSuggest.labelConfidence) async -> [String] {
+    /// 写真に写っているもの（Vision の分類の識別子）。AI の材料にする分
+    static func labels(for image: Data) async -> [String] {
+        PhotoLabel.names(await readings(for: image), minimum: PostSuggest.labelConfidence)
+    }
+
+    /// 写真の分類（確からしさ `PostSuggest.labelConfidence` 以上、確からしい順）。読めなければ空
+    static func readings(for image: Data) async -> [PhotoLabel] {
         #if canImport(Vision) && os(iOS)
         // 分類は同期で長く止まる。並行処理の共有の糸を占めると、画面の仕事まで待たせる（`MichiReadRunner` の注記）ので、
         // 専用の列で、時間を区切って読む（2026-12-25）。呼んだ側が取り消されても読み終える（同じ写真は1回だけ読む）
-        let reading = Task.detached(priority: .utility) { await MichiReadRunner.run(limit: labelLimit, qos: .utility) { time -> [String]? in
+        let reading = Task.detached(priority: .utility) { await MichiReadRunner.run(limit: labelLimit, qos: .utility) { time -> [PhotoLabel]? in
             let request = VNClassifyImageRequest()
             time.onCancel { request.cancel() }
             guard !time.isOver else { return nil }
@@ -50,10 +54,9 @@ enum PostSuggester {
             do { try handler.perform([request]) } catch { return nil }
             let observations = request.results ?? []
             return observations
-                .filter { $0.confidence >= minimum }
+                .filter { $0.confidence >= PostSuggest.labelConfidence }
                 .sorted { $0.confidence > $1.confidence }
-                .prefix(PostSuggest.labelCount)
-                .map(\.identifier)
+                .map { PhotoLabel(name: $0.identifier, confidence: $0.confidence) }
         } }
         return await reading.value ?? []
         #else

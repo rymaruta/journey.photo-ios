@@ -108,6 +108,12 @@ struct TripNowGuide: Equatable {
         }
     }
 
+    /// 公式サイトで読んだ、開いている時間（いくつかに分かれている所は、つなげて全部）。無い所と、まだ読めていない間は nil
+    var hours: String? {
+        body?.body?.visit?.groups.first { $0.kind == .hours }
+            .map { $0.facts.map(\.text).joined(separator: L("。", ". ")) }
+    }
+
     /// 「見どころを聞く」で読む本文（撮影地は本文を持たない）
     func talk(_ kind: Kind) -> SpotBody? {
         kind == .spot ? body?.body : nil

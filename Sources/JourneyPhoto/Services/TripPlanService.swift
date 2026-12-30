@@ -9,6 +9,7 @@ import Foundation
 ///
 /// **読んだ一覧の控えは端末に持たない。** 同じ端末を使う別の人に見えるため（Web も持たない）。
 /// 旅の本棚の白い本のためにメモリにだけ覚え、ログアウトで空にする（`TripPlanMemory`）。
+/// 旅の知らせの予約のためにも、読み書きのたびに一覧を渡す（`LocalReminderCenter`・こちらもメモリだけ）。
 /// 端末に残すのは、まだ送れていない自分の直しだけ（`TripPlanUnsentCenter`・人ごと・2026-12-22）。
 struct TripPlanService {
 
@@ -65,9 +66,17 @@ struct TripPlanService {
         }
     }
 
-    private func refusing<T>(_ call: () async throws -> T) async throws -> T {
+    /// 返ってきた一覧を、旅の前の晩と帰った次の日の知らせに渡す（作った、日付を変えた、消したもここを通る）
+    private func noting(_ call: () async throws -> TripPlanList) async throws -> TripPlanList {
+        let ticket = await LocalReminderCenter.shared.ticket()
+        let list = try await call()
+        await LocalReminderCenter.shared.adopt(list, ticket: ticket)
+        return list
+    }
+
+    private func refusing(_ call: () async throws -> TripPlanList) async throws -> TripPlanList {
         do {
-            return try await call()
+            return try await noting(call)
         } catch APIError.server(let status, _) where status == 409 {
             throw Conflict()
         } catch let APIError.server(status, message) where status == 403 && !message.isEmpty {
@@ -79,7 +88,7 @@ struct TripPlanService {
     func list() async throws -> [TripPlan] {
         // UI テストの見本（Debug のときだけ・サーバーへは送らない・`TripPlanFixture`）
         if TripPlanFixture.isOn { return try await TripPlanFixtureStore.shared.list() }
-        return try await api.authorized(.get, "/user/trips", as: TripPlanList.self).plans
+        return try await noting { try await api.authorized(.get, "/user/trips", as: TripPlanList.self) }.plans
     }
 
     /// 無い項目（nil）は送らない。サーバーは作るときも日程・日付を読む（`createTrip`）
@@ -127,7 +136,7 @@ struct TripPlanService {
         if TripPlanFixture.isOn {
             list = TripPlanList(plans: await TripPlanFixtureStore.shared.delete(planId: planId))
         } else {
-            list = try await api.authorized(.delete, "/user/trips/\(encoded(planId))", as: TripPlanList.self)
+            list = try await noting { try await api.authorized(.delete, "/user/trips/\(encoded(planId))", as: TripPlanList.self) }
         }
         // 消せたら、このプランの出発の時刻の覚えも消す（札 #677）
         await TripStartStore.shared.forget(planId: planId)

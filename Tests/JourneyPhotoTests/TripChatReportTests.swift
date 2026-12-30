@@ -95,50 +95,49 @@ final class TripChatReportTests: XCTestCase {
         XCTAssertEqual(log.messages.map(\.id), ["s0", "s1"])
     }
 
-    /// 返事が届かなかった文の送り直しは、先に会話を読む。届いていれば送らない
-    @MainActor
-    func testResendChecksTheChatFirst() async throws {
+    /// 返事が届かなかった文の送り直しは同じ鍵（`clientId`）。打ち直した文、別のプラン、送れたあとの同じ文は新しい鍵
+    func testResendKeepsTheClientId() async throws {
         let store = Locked(TypingDrafts())
-        func send(_ text: String) async throws -> TripChatMessage {
-            try await UnconfirmedTripChat.send(text, planId: Self.planId, known: ["old"], service: service(), store: store)
+        func send(_ text: String, plan: String = TripChatReportTests.planId, lands: Bool) async throws -> String {
+            if lands {
+                StubProtocol.respond(status: 200, body: #"{"message":{"id":"from-server","from":"me","mine":true,"t":"","text":"x"}}"#)
+                let sent = try await service().send(planId: plan, text: text, store: store)
+                XCTAssertEqual(sent.id, "from-server", "返ってきた通の id を使っていない")
+            } else {
+                StubProtocol.fail(with: URLError(.timedOut))
+                do { _ = try await service().send(planId: plan, text: text, store: store); XCTFail("失敗のはず") } catch {}
+            }
+            XCTAssertEqual(StubProtocol.requests.last, "POST /trip-share/\(plan)/chat")
+            let json = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(StubProtocol.lastBody)) as? [String: String])
+            XCTAssertEqual(json["text"], text)
+            let key = try XCTUnwrap(json["clientId"], "鍵を付けずに送った")
+            XCTAssertTrue(DMRules.isValidClientId(key))
+            return key
         }
-        func chat(_ ids: [String]) -> String {
-            let now = ISO8601DateFormatter().string(from: Date())
-            return "{\"messages\":[" + ids.map { #"{"id":"\#($0)","from":"me","mine":true,"t":"\#(now)","text":"8時に駅で"}"# }.joined(separator: ",") + "]}"
-        }
-        let path = "/trip-share/\(Self.planId)/chat"
-        StubProtocol.fail(with: URLError(.timedOut))
-        do { _ = try await send("8時に駅で"); XCTFail("失敗のはず") } catch {}
-        // 確かめの読みも届かない: 送らず、覚えも残す
-        StubProtocol.clearRequests()
-        do { _ = try await send("8時に駅で"); XCTFail("失敗のはず") } catch {}
-        XCTAssertFalse(StubProtocol.requests.contains("POST \(path)"))
-        StubProtocol.reset()
-        StubProtocol.respond(path: path, status: 200, body: chat(["old", "landed"]))
-        let sent = try await send("8時に駅で")
-        XCTAssertEqual(sent.id, "landed")
-        XCTAssertEqual(StubProtocol.requests, ["GET \(path)"], "同じ文を2通送った")
-        XCTAssertTrue(store.value.unconfirmedTripChats.isEmpty)
+        let first = try await send("8時に駅で", lands: false)
+        let edited = try await send("9時に駅で", lands: false)
+        let elsewhere = try await send("8時に駅で", plan: Self.messageId, lands: false)
+        let resent = try await send("8時に駅で", lands: true)
+        let again = try await send("8時に駅で", lands: true)
+        XCTAssertEqual(resent, first, "送り直しで鍵が替わった（2通届く）")
+        XCTAssertEqual(Set([first, edited, elsewhere, again]).count, 4, "別の1通なのに同じ鍵で送った（届かない）")
+        XCTAssertFalse(StubProtocol.requests.contains { $0.hasPrefix("GET") }, "送り直す前に会話を読んでいる")
     }
 
-    /// 前からあった同じ文しか無ければ、送る。別の文は確かめずに送る
-    @MainActor
-    func testResendSendsWhenNothingLanded() async throws {
-        let store = Locked(TypingDrafts())
-        let path = "/trip-share/\(Self.planId)/chat"
-        for (text, methods) in [("8時に駅で", ["GET", "POST"]), ("9時に駅で", ["POST"])] {
-            StubProtocol.fail(with: URLError(.timedOut))
-            _ = try? await UnconfirmedTripChat.send("8時に駅で", planId: Self.planId, known: ["old"], service: service(), store: store)
-            StubProtocol.reset()
-            let old = #"{"id":"old","from":"me","mine":true,"t":"","text":"8時に駅で"}"#
-            StubProtocol.respond(path: path, status: 200, body: #"{"messages":[\#(old)],"message":{"id":"new","from":"me","mine":true,"t":"","text":"x"}}"#)
-            let sent = try await UnconfirmedTripChat.send(text, planId: Self.planId, known: ["old"], service: service(), store: store)
-            XCTAssertEqual(sent.id, "new")
-            XCTAssertEqual(StubProtocol.requests, methods.map { "\($0) \(path)" })
-        }
+    /// 送れたか分からなかった文が読み直した会話にあれば、その文だけを返して忘れる。同じ文の別の通は数えない
+    func testArrivedMessageIsSettledById() {
+        var keys = SendKeys()
+        let landed = keys.key(for: .tripChat("p1"), text: "8時に駅で")
+        let waiting = keys.key(for: .tripChat("p1"), text: "9時に駅で")
+        let other = keys.key(for: .tripChat("p2"), text: "8時に駅で")
+        XCTAssertEqual(keys.settle(.tripChat("p1"), in: ["old", landed, other]), ["8時に駅で"])
+        XCTAssertEqual(keys.settle(.tripChat("p1"), in: [landed]), [])
+        XCTAssertNotEqual(keys.key(for: .tripChat("p1"), text: "8時に駅で"), landed)
+        XCTAssertEqual(keys.key(for: .tripChat("p1"), text: "9時に駅で"), waiting)
+        XCTAssertEqual(keys.key(for: .tripChat("p2"), text: "8時に駅で"), other)
     }
 
-    /// お金のメモも同じ。届いていた支払いを2件にしない
+    /// お金のメモは鍵を受けないので、送り直す前に読む。届いていた支払いを2件にしない
     @MainActor
     func testExpenseIsNotAddedTwice() async throws {
         let adder = TripMoneyAdder()

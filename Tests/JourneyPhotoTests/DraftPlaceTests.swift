@@ -76,7 +76,7 @@ final class DraftPlaceTests: XCTestCase {
             PlaceCandidateSearch(sources: .init(readLines: { await read($0.first ?? 0).map(ScreenshotPlaces.lines) },
                                                 spots: { index }, catalog: { catalog }),
                                  hints: UploadPlaceHintsModel(findNearby: { _ in nearby }, libraryCoordsNear: { _ in stay },
-                                                              canReadLibrary: { stay != nil }))
+                                                              libraryAccess: { stay == nil ? .denied : .authorized }))
         }
         finder.isQuiet = quiet
         finder.sleep = { _ in await Task.yield() }
@@ -287,6 +287,131 @@ final class DraftPlaceTests: XCTestCase {
         XCTAssertFalse(exists(stray))
     }
 
+    // MARK: - 写真への許可が広がった
+
+    /// 許可の段の無い、前の版の控えも読める。0件の写真は、許可が広がったときだけ1回探し直す。AI には見せ直さない
+    func testWiderAccessSearchesEmptyDraftPhotosOnce() async throws {
+        let id = save([item()])
+        let key = try XCTUnwrap(store(id).draft(for: "a")?.items.first?.key)
+        let places = try XCTUnwrap(store(id).places(for: "a"))
+        try Data("{\"\(key)\":{\"places\":[],\"askedAI\":true}}".utf8).write(to: places.url)
+        XCTAssertEqual(records(id)[key], .init(places: [], askedAI: true))
+
+        var read = 0, access = StoryCameraRules.LibraryAccess.denied
+        let finder = try finder(library()) { _ in read += 1; return "" }
+        finder.canAskAI = { true }
+        finder.libraryAccess = { access }
+        finder.userChanged(to: "a")
+        try await settle(finder)
+        XCTAssertEqual(read, 0, "許可が無いままなのに探し直した")
+        access = .authorized
+        XCTAssertFalse(finder.hasPhotosForAI(of: "a"), "もう見せた写真で、AI の許しを聞く")
+        for _ in 0..<2 {
+            finder.becameActive()
+            try await settle(finder)
+        }
+        XCTAssertEqual(read, 1, "1回だけ探し直す")
+        XCTAssertEqual(records(id)[key], .init(places: [], askedAI: true, libraryBreadth: 2))
+    }
+
+    /// その日の札しか無い写真は、答えが無かったと数える。札を残したまま、AI を許したら1回だけ見せて、答えは後ろに足す
+    func testDayCardsAreKeptAndAIContinuesOnce() async throws {
+        let id = save([item()])
+        let key = try XCTUnwrap(store(id).draft(for: "a")?.items.first?.key)
+        store(id).places(for: "a")?.write([key: .init(takenAt: now)])
+        let spots = try index(), shot = LibraryShot(id: "p", date: now.addingTimeInterval(-6 * 3600), lat: 34.97, lng: 135.77)
+        var allowed = false, asked = 0
+        let finder = DraftPlaceFinder(library: library(), defaults: defaults, directory: directory)
+        finder.isQuiet = { true }
+        finder.sleep = { _ in await Task.yield() }
+        finder.canAskAI = { allowed }
+        finder.aiWait = { nil }
+        finder.libraryAccess = { .authorized }
+        finder.makeSearch = {
+            PlaceCandidateSearch(sources: .init(readLines: { _ in [] }, spots: { spots }, catalog: { nil }, ai: { _, mayAsk in
+                guard allowed, mayAsk() else { return nil }
+                asked += 1
+                return [spots[0]]
+            }), hints: UploadPlaceHintsModel(findNearby: { _ in [] }, libraryCoordsNear: { _ in nil }, libraryOfDay: { _ in [] },
+                                             libraryShots: { _ in [shot] }, home: { nil }, libraryAccess: { .authorized }))
+        }
+        finder.userChanged(to: "a")
+        try await settle(finder)
+        XCTAssertEqual(records(id)[key]?.places?.map(\.name), ["伏見稲荷大社"])
+        XCTAssertEqual(records(id)[key]?.places?.first?.photoId, "p")
+        XCTAssertNil(records(id)[key]?.askedAI)
+        XCTAssertTrue(finder.hasPhotosForAI(of: "a"), "その日の札があるだけで、AI の続きを止めた")
+        allowed = true
+        for _ in 0..<2 {
+            finder.becameActive()
+            try await settle(finder)
+        }
+        XCTAssertEqual(asked, 1)
+        XCTAssertEqual(records(id)[key]?.places?.map(\.name), ["伏見稲荷大社", "角島大橋"])
+        XCTAssertEqual(records(id)[key]?.askedAI, true)
+    }
+
+    /// 圏外などでその日の所を引けなかった下書きは、探し終えたことにしない。次に開いたときに引き、AI には見せ直さない
+    func testDayMissedOfflineIsLookedUpNextTime() async throws {
+        let id = save([item()])
+        let key = try XCTUnwrap(store(id).draft(for: "a")?.items.first?.key)
+        store(id).places(for: "a")?.write([key: .init(takenAt: now)])
+        let spots = try index(), shot = LibraryShot(id: "p", date: now.addingTimeInterval(-6 * 3600), lat: 43.06, lng: 141.35)
+        var offline = true, asked = 0
+        let finder = DraftPlaceFinder(library: library(), defaults: defaults, directory: directory)
+        finder.isQuiet = { true }
+        finder.sleep = { _ in await Task.yield() }
+        finder.canAskAI = { true }
+        finder.aiWait = { nil }
+        finder.libraryAccess = { .authorized }
+        finder.makeSearch = {
+            PlaceCandidateSearch(sources: .init(readLines: { _ in [] }, spots: { spots }, catalog: { nil }, ai: { _, _ in asked += 1; return [] }),
+                                 hints: UploadPlaceHintsModel(
+                                    findNearby: { _ in offline ? nil : [NearbyPlace(name: "大通公園", coords: .init(lat: 43.06, lng: 141.35), kind: .sight)] },
+                                    libraryCoordsNear: { _ in nil }, libraryOfDay: { _ in [] }, libraryShots: { _ in [shot] },
+                                    home: { nil }, libraryAccess: { .authorized }))
+        }
+        finder.userChanged(to: "a")
+        try await settle(finder)
+        XCTAssertEqual(records(id)[key]?.places, [])
+        offline = false
+        for _ in 0..<2 {
+            finder.becameActive()
+            try await settle(finder)
+        }
+        XCTAssertEqual(records(id)[key]?.places?.map(\.name), ["大通公園"])
+        XCTAssertEqual(records(id)[key]?.libraryBreadth, 2)
+        XCTAssertEqual(asked, 1)
+    }
+
+    /// 開いた画面でも同じ。保存し直すと、探したときの広さが残る
+    func testOpenedDraftForgetsEmptyAnswersWhenAccessWidens() async throws {
+        let id = UUID().uuidString
+        let writing = model(entry: id)
+        writing.items = [photo(1, takenAt: now)]
+        writing.notePlaceAnswer(.init(found: [], askedAI: true, libraryBreadth: 1), for: writing.items[0].id)
+        XCTAssertTrue(writing.saveDraft(now: now))
+        XCTAssertEqual(records(id).values.first?.libraryBreadth, 1)
+        for (access, isKept) in [(StoryCameraRules.LibraryAccess.limited, true), (.authorized, false)] {
+            let opened = model(entry: id)
+            opened.libraryAccess = { access }
+            let restored = await opened.openEntry(id)
+            XCTAssertTrue(restored)
+            let photo = opened.items[0].id
+            XCTAssertEqual(opened.savedPlaces[photo], isKept ? [] : nil)
+            XCTAssertTrue(opened.savedAskedAI.contains(photo), "AI に見せたことを忘れた")
+        }
+        // その日の所を引き切れなかった回は、許可が無いままでも探し直す
+        writing.notePlaceAnswer(.init(found: [], askedAI: true, missedDay: true), for: writing.items[0].id)
+        XCTAssertTrue(writing.saveDraft(now: now))
+        let opened = model(entry: id)
+        opened.libraryAccess = { .denied }
+        let restored = await opened.openEntry(id)
+        XCTAssertTrue(restored)
+        XCTAssertNil(opened.savedPlaces[opened.items[0].id], "引き切れなかったのに、探し終えたことにした")
+        XCTAssertTrue(opened.savedAskedAI.contains(opened.items[0].id))
+    }
+
     func testDuplicateKeepsTheFoundPlaces() throws {
         let id = save([item(), item()])
         let keys = try XCTUnwrap(store(id).draft(for: "a")?.items.compactMap(\.key))
@@ -370,7 +495,9 @@ final class DraftPlaceTests: XCTestCase {
         let finder = try finder(library()) { _ in "" }
         finder.userChanged(to: "a")
         try await settle(finder)
-        XCTAssertEqual(records(id).values.compactMap(\.places), [[]], "前の日の写真の位置から候補を出した")
+        // 一緒に選んだ写真の所は、その日の札にだけ出る（2026-12-30）
+        XCTAssertEqual(records(id).values.compactMap(\.places).flatMap { $0 }.map(\.source), [PlaceCandidate.Source.sameDay.rawValue],
+                       "前の日の写真の位置を、同じころの所にした")
 
         let opened = model(entry: id)
         let restored = await opened.openEntry(id)

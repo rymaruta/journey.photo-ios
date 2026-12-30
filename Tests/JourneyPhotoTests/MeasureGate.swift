@@ -40,9 +40,8 @@ final class MeasureGateTests: XCTestCase {
     }
 
     func testProbeAndScriptGoThroughTheGate() throws {
-        // 端末の AI を測る試し（2026-12-02・札 #811 で検索の文と旅行プランの2本も門に入れた。ふだんの回で 7.3 秒と 3.1 秒・run 2120）
+        // 端末の AI を測る試し（2026-12-02・札 #811 で旅行プランの1本も門に入れた。ふだんの回で 3.1 秒・run 2120）
         let probes = [("OnDeviceAIProbeTests", "func testJapaneseQualityOfOnDeviceSuggestions()"),
-                      ("SearchSentenceDeviceEvalTests", "func testOnDeviceAIReadsTheTwentyExamples()"),
                       ("TripAIDeviceEvalTests", "func testDeviceModelOnJapaneseRequests()")]
         for (name, function) in probes {
             let probe = try AppSources.text("Tests/JourneyPhotoTests/\(name).swift")

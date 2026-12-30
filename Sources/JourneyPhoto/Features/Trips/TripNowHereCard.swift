@@ -178,7 +178,7 @@ final class TripNowCamera: ObservableObject {
     let launcher = ComposeGuideLauncher()
     @Published fileprivate(set) var name: String?
     @Published fileprivate(set) var lightPlace: ComposeLight.Place?
-    @Published fileprivate var showUpload = false
+    @Published fileprivate(set) var showUpload = false
     fileprivate var target: UploadSpotTarget?
     /// 「投稿する」を押した1枚
     fileprivate var pending: CameraCapture?

@@ -39,6 +39,9 @@ final class DraftPlaceFinder {
     /// 休みが明けるまでの秒数（許していない、上限で休んでいるなら nil）
     var aiWait: () -> Double? = { PhotoPlaceAI.shared.wait }
 
+    /// 写真への許可の段（試験は差し替える）
+    var libraryAccess: () -> StoryCameraRules.LibraryAccess = { PhotoLibrary.access }
+
     private let library: DraftLibrary
     private let defaults: UserDefaults
     private let directory: URL?
@@ -171,7 +174,9 @@ final class DraftPlaceFinder {
     /// 許しを聞く意味があるかを `DraftPlaceOffer` が見る
     func hasPhotosForAI(of owner: String, in ids: [String]? = nil) -> Bool {
         guard owner == userId, !owner.isEmpty else { return false }
-        return (ids ?? store(UUID().uuidString).entryIds(for: owner)).contains { !unfound(in: $0, owner: owner).isEmpty }
+        return (ids ?? store(UUID().uuidString).entryIds(for: owner)).contains { id in
+            unfound(in: id, owner: owner).contains { !$0.askedAI }
+        }
     }
 
     /// その下書きの、まだ探していない1枚
@@ -182,18 +187,21 @@ final class DraftPlaceFinder {
         }?.item
     }
 
-    /// その下書きの、撮影地がまだ見つかっていない写真（`isSearched`: 端末の中は最後まで調べて、無かった）。
+    /// その下書きの、撮影地がまだ見つかっていない写真（`isSearched`: 端末の中は最後まで調べて、無かった。`askedAI`: AI にも見せてあり、
+    /// 写真への許可が広がったので、端末の中だけをもう一度探す）。
     /// 消す待ちの下書きと、送っている投稿の元の下書きは触らない
-    private func unfound(in id: String, owner: String) -> [(item: UploadDraftStore.Item, isSearched: Bool)] {
+    private func unfound(in id: String, owner: String) -> [(item: UploadDraftStore.Item, isSearched: Bool, askedAI: Bool)] {
         guard UploadLocationPreference(defaults: defaults).attachesLocation(userId: owner),
               !library.hidden.contains(id), !library.heldDraftIds().contains(id) else { return [] }
         let store = store(id)
         guard let draft = store.draft(for: owner) else { return [] }
         let records = store.places(for: owner)?.read() ?? [:]
+        let access = libraryAccess()
         return DraftPlaceStore.searchItems(of: draft).compactMap { item in
             guard let key = item.key, store.hasImage(item) else { return nil }
-            guard let places = records[key]?.places else { return (item, false) }
-            return places.isEmpty && records[key]?.askedAI != true ? (item, true) : nil
+            let askedAI = records[key]?.askedAI == true
+            guard let record = records[key], record.settledPlaces(for: access) != nil else { return (item, false, askedAI) }
+            return record.isUnanswered && !askedAI ? (item, true, false) : nil
         }
     }
 
@@ -210,6 +218,7 @@ final class DraftPlaceFinder {
         let others = UploadDraftStore.restorable(draft).items.filter { $0.key != key }.map { other in
             Self.photo(other, data: Data(), hint: other.key.flatMap { records[$0]?.hint })
         }
+        let breadth = libraryAccess().breadth
         let device = await AsyncTimeout.firstWithin(seconds: Self.limit) {
             await search.find(for: target, in: [target] + others, attaches: true)
         }
@@ -221,15 +230,22 @@ final class DraftPlaceFinder {
             let count = misses[key, default: 0] + 1
             misses[key] = count
             if count < Self.missLimit { isOwed = true }
-            guard count >= Self.missLimit, outcome.found.isEmpty else { return }
+            guard count >= Self.missLimit, PlaceCandidates.isUnanswered(outcome.found) else { return }
         }
-        if outcome.found.isEmpty {
+        // その日の所しか無い写真も、答えが無かったと数える
+        let isUnanswered = PlaceCandidates.isUnanswered(outcome.found)
+        if isUnanswered, records[key]?.askedAI == true {
+            // 許可が広がって探し直した写真。AI にはもう見せてあるので、見せ直さない
+            guard outcome.isComplete else { return }
+        } else if isUnanswered {
             // 送る直前にも、下書きが残っていて、撮影地が空のままかを確かめる
             let answer = await AsyncTimeout.firstWithin(seconds: Self.aiLimit) {
                 await search.askAI(for: target, in: [target] + others) { [weak self] in self?.waiting(key, in: id, owner: owner) != nil }
             }
             guard !Task.isCancelled else { return }
-            if case .found(let found) = answer { outcome = .init(found: found, askedAI: true) } else {
+            if case .found(let found) = answer {
+                outcome = .init(found: PlaceCandidates.merged(outcome.found, found), askedAI: true, missedDay: outcome.missedDay)
+            } else {
                 guard outcome.isComplete else { return }
                 isOwed = true
             }
@@ -239,6 +255,8 @@ final class DraftPlaceFinder {
         let keys = Set(latest.items.compactMap(\.key))
         var next = places.read().filter { keys.contains($0.key) }
         next[key, default: .init()].places = outcome.found.map(DraftPlaceStore.Place.init)
+        outcome.libraryBreadth = breadth
+        next[key]?.libraryBreadth = outcome.breadthToKeep == 0 ? nil : outcome.breadthToKeep
         if outcome.askedAI { next[key]?.askedAI = true }
         places.write(next)
         if !outcome.found.isEmpty { library.noteChanged() }

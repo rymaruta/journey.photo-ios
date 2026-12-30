@@ -308,6 +308,15 @@ enum StoryCameraRules {
     /// 写真ライブラリの許可（`PHAuthorizationStatus` を画面の外で扱える形に）
     enum LibraryAccess: Equatable {
         case authorized, limited, denied, restricted, notDetermined
+
+        /// 読める広さ（0 読めない、1 一部、2 全部）。撮影地の候補を、広がったときだけ探し直すのに比べる
+        var breadth: Int {
+            switch self {
+            case .authorized: return 2
+            case .limited: return 1
+            case .denied, .restricted, .notDetermined: return 0
+            }
+        }
     }
 
     /// 左下に最近の1枚を出すか。**許可を求めない**——すでに許されている（全部・一部）ときだけ。

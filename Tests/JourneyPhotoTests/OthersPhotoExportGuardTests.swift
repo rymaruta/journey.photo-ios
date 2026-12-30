@@ -153,6 +153,7 @@ final class OthersPhotoExportGuardTests: XCTestCase {
         "Core/Storage/StoryUploadCenter.swift#Entry": "同上（上げる途中の控え）",
         "Services/StoryService.swift#Body": "同上（ストーリーを上げる本文）",
         "Core/Storage/UploadDraftStore.swift#Item": "自分の投稿の下書き",
+        "Core/Storage/DraftPlaceStore.swift#Place": "撮影地の候補の札の絵。端末の写真ライブラリの本人の写真の番号だけ（画像は持たず、端末の外へ出さない。サーバーの写真の id ではない・2026-12-30）",
         "Services/UploadService.swift#SaveBody": "自分の写真を上げる本文",
         "Services/PhotoPlaceAI.swift#Request": "撮影地を探すために、自分が選んだ写真と自分の下書きの写真を縮めて送る本文（許した人だけ・`PhotoPlaceConsent`・2026-12-26）",
         "Services/PhotoService.swift#Replace": "自分の写真の差し替え（サーバーが持ち主を確かめる）",

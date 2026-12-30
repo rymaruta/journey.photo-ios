@@ -600,6 +600,8 @@ final class UploadViewModel: ObservableObject {
 
     /// 旅の下書きをやめて、ふつうの投稿に戻す（写真が1枚も無い所から、別の写真を選んだ・別の下書きを開いた）。
     /// 旅の下書きから来た回でなければ何もしない（`fromTripImport` の注記）
+    ///
+    /// 送り始めるときにも呼ぶ（`settleTripPlan`）ので、公開範囲には触らない（押したあとに、見えない所で変えない）
     func endDraftTrip() {
         guard let plan = tripPlan else { return }
         // 旅の束に、旅でない写真を入れない
@@ -608,6 +610,13 @@ final class UploadViewModel: ObservableObject {
         fromTripImport = false
         for id in unreadableAssets { unreadableAnchors[id] = nil }
         unreadableAssets = []
+    }
+
+    /// 旅の下書きの写真が1枚も無い所から、別の写真を選んだ。ふつうの投稿に戻し、公開範囲も前に選んだ物で始める
+    private func endDraftTripForNewPhotos() {
+        guard tripPlan != nil else { return }
+        endDraftTrip()
+        restartAudience()
     }
 
     /// 送るときに束ねるか。**旅の流れではいつも束ねる**（「それぞれ別の投稿」にすると groupId が
@@ -643,6 +652,11 @@ final class UploadViewModel: ObservableObject {
         if photos.count > 1 { groupsAsOnePost = true }
         for prepared in photos { append(prepared) }
     }
+
+    /// 公開範囲とカテゴリの始まりの値（`UploadViewModel+Start`）
+    var start = UploadStart()
+    /// 前に選んだ公開範囲の覚え。試験は差し替える
+    var audiencePreference = UploadAudiencePreference()
 
     /// カテゴリ。**決まった選択肢から選ぶ**（`CategoryChoices`）
     @Published var category = ""
@@ -684,6 +698,12 @@ final class UploadViewModel: ObservableObject {
     /// 変わると同じ束で割れる。`audience` が nil なら公開範囲は今のまま（非公開を選んだ）
     func chooseVisibility(published: Bool, audience: Audience?) {
         guard !visibilityLocked, !isWorking else { return }
+        start.audienceDecided = true
+        start.pickedAudience = true
+        setVisibility(published: published, audience: audience)
+    }
+
+    private func setVisibility(published: Bool, audience: Audience?) {
         self.published = published
         if let audience { self.audience = audience }
     }
@@ -827,6 +847,10 @@ final class UploadViewModel: ObservableObject {
     private(set) var savedPlaces: [UUID: [DraftPlaceStore.Place]] = [:]
     /// そのうち、AI にも見せてあった写真
     private(set) var savedAskedAI = Set<UUID>()
+    /// 下書きの間に探したときの、読めた写真の広さ（`LibraryAccess.breadth`）
+    private(set) var savedBreadth: [UUID: Int] = [:]
+    /// 写真への許可の段（試験は差し替える）
+    var libraryAccess: () -> StoryCameraRules.LibraryAccess = { PhotoLibrary.access }
 
     /// 下書きの写真を AI に見せてよいかを、こちらから1回だけ聞く係（試験は差し替える）
     var placeOffer = DraftPlaceOffer.shared
@@ -842,6 +866,8 @@ final class UploadViewModel: ObservableObject {
                                                 takenAtIsExact: photo.prepared.placeHint?.takenAtIsExact == true ? true : nil)
             if photo.prepared.coords == nil {
                 record.places = placeAnswers[photo.id]?.found.map(DraftPlaceStore.Place.init) ?? savedPlaces[photo.id]
+                let breadth = placeAnswers[photo.id]?.breadthToKeep ?? savedBreadth[photo.id] ?? 0
+                if record.places != nil, breadth != 0 { record.libraryBreadth = breadth }
                 if placeAnswers[photo.id]?.askedAI == true || savedAskedAI.contains(photo.id) { record.askedAI = true }
             }
             if record != .init() { records[key] = record }
@@ -1079,8 +1105,12 @@ final class UploadViewModel: ObservableObject {
     /// 候補を作る口（試験は差し替える）。端末の AI が使えない機種・OS では nil を返す（`PostSuggester.live`）
     var runPostSuggest: PostSuggester.Run = PostSuggester.live
     /// 写真の中身（Vision の分類）は写真ごとに1回だけ見る（撮影地が変わっても写真は同じ）。
-    /// **読んだときの確からしさの下限も覚える**——AI の材料（0.3）で読んだ分類を、題に直に入れる型（0.6）に使わない
-    private var postSuggestLabels: [UUID: (minimum: Float, labels: [String])] = [:]
+    /// 確からしさも覚える——AI の材料（0.3）、題とタグに直に入れる型（0.6）、カテゴリ（`PhotoCategoryPick`）で下限が違う
+    private var photoReadings: [UUID: [PhotoLabel]] = [:]
+    /// 読んでいる途中の写真（題の候補とカテゴリが同時に頼んでも、読むのは1回）
+    private var photoReadingTasks: [UUID: Task<[PhotoLabel], Never>] = [:]
+    /// 写真の中身を読む口。試験は差し替える
+    var readPhotoLabels: @Sendable (Data) async -> [PhotoLabel] = { await PostSuggester.readings(for: $0) }
     /// 候補の回数（1日20回かつ月300回・端末の中だけで数える・札 #658）。試験は差し替える
     var postSuggestQuota = OnDeviceAIQuota(OnDeviceAIQuota.postSuggest)
     /// 見本の候補（`-JPOnDeviceAI sample`・画面写真の試験）の回も数えるか。ふだんは数えない（同じ模擬機で流し直すと
@@ -1091,7 +1121,7 @@ final class UploadViewModel: ObservableObject {
     @Published private(set) var postSuggestBlocked: OnDeviceAIQuota.Block?
 
     /// 端末の AI が使えるか。使えない機種では、題の候補だけを決まった文の型で作る
-    /// （2026-12-19 板「最高の案」の案4・`PostTitleIdeas`。説明とタグの候補は出さない。回数も数えない）
+    /// （2026-12-19 板「最高の案」の案4・`PostTitleIdeas`。タグは `PostTagIdeas`。説明の候補は出さない。回数も数えない）
     var suggestsPosts: Bool { OnDeviceAI.isAvailable }
 
     /// 候補の材料（端末の中にあるものだけ: 撮影地・結んだ観光スポットと台帳の季節と時間帯・撮った日時）
@@ -1118,7 +1148,7 @@ final class UploadViewModel: ObservableObject {
         input.latitude = (spotCoords ?? item.pickedCoords ?? item.prepared.coords)?.lat
         input.takenOn = item.prepared.takenOn
         input.takenHour = PostSuggest.hour(fromExif: item.prepared.exif?.dateTimeOriginal)
-        input.labels = postSuggestLabels[item.id]?.labels ?? []
+        input.labels = PhotoLabel.names(photoReadings[item.id] ?? [], minimum: PostSuggest.labelConfidence)
         return input
     }
 
@@ -1144,7 +1174,7 @@ final class UploadViewModel: ObservableObject {
         postSuggestKeys[id] = key
         // 写真の中身（Vision の分類）は写真ごとに1回だけ。試験の切り替え（`-JPOnDeviceAI`）の回は写真を読まない
         var filled = postSuggestInput(for: item)
-        filled.labels = await photoLabels(for: item, minimum: PostSuggest.labelConfidence)
+        filled.labels = PhotoLabel.names(await photoReading(for: item), minimum: PostSuggest.labelConfidence)
         let result = await runPostSuggest(filled, nil)
         // 待っている間に材料が変わった・写真が外れた回は捨てる（新しい回が作り直す）
         guard postSuggestKeys[id] == key, items.contains(where: { $0.id == id }) else { return }
@@ -1153,24 +1183,34 @@ final class UploadViewModel: ObservableObject {
         if result != nil, postSuggestQuotaOn { postSuggestQuota.count() }
     }
 
-    /// 端末の AI が使えない機種の題の候補（案4・`PostTitleIdeas`）。AI を呼ばないので回数は数えない。
+    /// 端末の AI が使えない機種の題とタグの候補（案4・`PostTitleIdeas`、`PostTagIdeas`）。AI を呼ばないので回数は数えない。
     /// 写っているものは確からしさ `PostTitleIdeas.labelConfidence` 以上の分類だけ
     private func loadTemplateTitles(for item: PendingPhoto, key: String) async {
         let id = item.id
         postSuggestKeys[id] = key
         var filled = postSuggestInput(for: item)
-        filled.labels = await photoLabels(for: item, minimum: PostTitleIdeas.labelConfidence)
+        filled.labels = PhotoLabel.names(await photoReading(for: item), minimum: PostTitleIdeas.labelConfidence)
         let titles = PostTitleIdeas.titles(filled)
         guard postSuggestKeys[id] == key, items.contains(where: { $0.id == id }) else { return }
-        postSuggestions[id] = titles.isEmpty ? nil : PostSuggest.Result(titles: titles, fromTemplate: true)
+        let made = PostSuggest.Result(titles: titles, tags: PostTagIdeas.tags(filled), fromTemplate: true)
+        postSuggestions[id] = made.isEmpty ? nil : made
     }
 
-    /// 写真の中身（Vision の分類）。写真ごと、下限ごとに1回だけ読む。試験の切り替え（`-JPOnDeviceAI`）の回は写真を読まない
-    private func photoLabels(for item: PendingPhoto, minimum: Float) async -> [String] {
-        if let cached = postSuggestLabels[item.id], cached.minimum == minimum { return cached.labels }
-        let labels = OnDeviceAI.mode == nil
-            ? await PostSuggester.labels(for: item.prepared.thumbnail ?? item.prepared.data, minimum: minimum) : []
-        postSuggestLabels[item.id] = (minimum, labels)
+    /// 写真の中身（Vision の分類、確からしい順）。写真ごとに1回だけ裏で読む。
+    /// 試験の切り替え（`-JPOnDeviceAI`）の回は写真を読まない
+    func photoReading(for item: PendingPhoto) async -> [PhotoLabel] {
+        if let cached = photoReadings[item.id] { return cached }
+        guard OnDeviceAI.mode == nil else { return [] }
+        let reading: Task<[PhotoLabel], Never>
+        if let running = photoReadingTasks[item.id] { reading = running } else {
+            let read = readPhotoLabels
+            let data = item.prepared.thumbnail ?? item.prepared.data
+            reading = Task.detached(priority: .utility) { await read(data) }
+            photoReadingTasks[item.id] = reading
+        }
+        let labels = await reading.value
+        photoReadings[item.id] = labels
+        photoReadingTasks[item.id] = nil
         return labels
     }
 
@@ -1195,9 +1235,20 @@ final class UploadViewModel: ObservableObject {
         PostSuggest.showsCaption(postSuggestions[item.id], caption: item.caption)
     }
 
-    /// タグの候補（まとめて付くので、並んだ写真の候補を合わせて3つまで）
+    /// タグの候補（まとめて付くので、並んだ写真の候補を合わせて3つまで）。季節と時刻は、全部の写真に合うものだけ
     var suggestedTags: [String] {
-        PostSuggest.tags(items.map { postSuggestions[$0.id] })
+        let results = items.map { postSuggestions[$0.id] }
+        guard results.contains(where: { !($0?.tags ?? []).isEmpty }) else { return [] }
+        let shots = items.count < 2 ? [] : items.map { item in
+            PostTagIdeas.Shot(takenOn: item.prepared.takenOn, latitude: (item.pickedCoords ?? item.prepared.coords)?.lat,
+                              hour: PostSuggest.hour(fromExif: item.prepared.exif?.dateTimeOriginal))
+        }
+        return PostSuggest.tags(results, shots: shots)
+    }
+
+    /// タグの候補が端末の AI のものか（札の印と読み上げを変える）
+    var suggestedTagsFromAI: Bool {
+        !items.contains { postSuggestions[$0.id]?.fromTemplate == true }
     }
 
     init(uploads: UploadService, albums: AlbumService, photos: PhotoService, discovery: DiscoveryService) {
@@ -1268,8 +1319,10 @@ final class UploadViewModel: ObservableObject {
             || (!unreadableLibraryIds.isEmpty && !keepsOnlyTripDraft)
             // 公開範囲は初期値と比べる（旅の写真から来たときは非公開で始まる。
             // 投稿し終えて片付けた画面を「書きかけ」にしない）
-            || song != nil || inspired != nil || selectedAlbumId != presetAlbum?.id || published != initialPublished || audience != .everyone
-            || !category.isEmpty
+            || song != nil || inspired != nil || selectedAlbumId != presetAlbum?.id || published != initialPublished
+            || audience != startingAudience
+            // 写真から入れたカテゴリは、本人が書いたものではない
+            || (start.categoryDecided ? !category.isEmpty : category != start.category)
             // タグは**中身で**比べる（候補を足して外すと末尾に「, 」が残り、同じ中身が書きかけに見えた）
             || TagInput.parse(tagsText) != TagInput.parse(initialTagsText)
     }
@@ -1731,7 +1784,9 @@ final class UploadViewModel: ObservableObject {
             var photo = PendingPhoto(prepared: prepared)
             photo.libraryId = saved.libraryId
             if prepared.coords == nil {
-                savedPlaces[photo.id] = place?.places
+                // 許可が広がっていたら、無かった写真は探し直す
+                savedPlaces[photo.id] = place?.settledPlaces(for: libraryAccess())
+                savedBreadth[photo.id] = place?.libraryBreadth
                 if place?.askedAI == true { savedAskedAI.insert(photo.id) }
             }
             photo.title = saved.title
@@ -1767,6 +1822,10 @@ final class UploadViewModel: ObservableObject {
         tagsText = draft.tagsText
         category = draft.category
         published = draft.published
+        // 下書きの公開範囲とカテゴリは、そのまま使う（前に選んだ物や写真からの物で上書きしない）
+        start.audienceDecided = true
+        start.pickedAudience = false
+        start.categoryDecided = true
         audience = Audience(rawValue: draft.audience) ?? .everyone
         song = draft.song
         inspired = draft.inspired
@@ -1819,6 +1878,7 @@ final class UploadViewModel: ObservableObject {
         let ids = order.map { saved[$0] }
         for k in order { unreadableAnchors[saved[k]] = anchors[k] }
         unreadableAssets = ids
+        fileLocationOnly.formUnion(ids)
         guard let note else {
             Task { [weak self] in await self?.loadLibraryAssets(ids, retrying: true) }
             return
@@ -2016,7 +2076,11 @@ final class UploadViewModel: ObservableObject {
                 }
                 self.preparingCaptures -= 1
                 switch result {
-                case .success(let (prepared, source)): self.append(prepared, editSource: source)
+                case .success(let (prepared, source)):
+                    // 旅の下書きの写真が1枚も無い所から撮った（一覧から選び直した回と同じ・`loadLibraryAssets`）。
+                    // 旅の写真を読んでいる途中なら、旅の投稿のまま
+                    if self.items.isEmpty, !self.isLoadingPicked { self.endDraftTripForNewPhotos() }
+                    self.append(prepared, editSource: source)
                 case .failure(let error): failure = error
                 }
             }
@@ -2460,7 +2524,7 @@ final class UploadViewModel: ObservableObject {
             return
         }
         // 旅の下書きの写真が1枚も残っていない所から選び直した（一覧から選び直した回と同じ・`loadLibraryAssets`）
-        if items.isEmpty, !retryingUnreadable { endDraftTrip() }
+        if items.isEmpty, !retryingUnreadable { endDraftTripForNewPhotos() }
         // 一覧から読めなかった写真を、写真選びで選び直した。ここで読むので「もう一度読み込む」には残さない（2枚入らない）
         let reloading = Set(added.compactMap(\.itemIdentifier))
         unreadableAssets.removeAll { reloading.contains($0) }
@@ -2712,14 +2776,14 @@ final class UploadViewModel: ObservableObject {
         // 旅の下書きから来た回は、読む前に「旅の写真から」の投稿にする（1枚目が並んだ瞬間から、まとめて投稿の形で出す）。
         // 旅の下書きの写真を全部外した・1枚も読めなかったあと、一覧から選び直した回は、ふつうの投稿に戻す
         if items.isEmpty, !retrying {
-            endDraftTrip()
+            endDraftTripForNewPhotos()
             // 🔴 束の印と公開範囲も**読む前に**入れる（2026-12-29）。1枚目が並べば公開範囲の行は押せるので、読み終えてから
             // 入れると、その間に「非公開」へ替えた人の投稿が、黙って全体に公開へ戻っていた
             if let plan {
                 tripPlan = plan
                 fromTripImport = true
                 groupId = plan.groupId
-                chooseVisibility(published: plan.published, audience: plan.audience)
+                setVisibility(published: plan.published, audience: plan.audience)
             }
         }
         pickGeneration += 1
@@ -2731,12 +2795,29 @@ final class UploadViewModel: ObservableObject {
         didPostAll = false
         // 新しく選んだ回は前の「読めなかった」を忘れる（一覧から選ぶのは写真がまだ無いときだけ）
         unreadableAssets = retrying ? unreadableAssets.filter { !wanted.contains($0) } : []
+        // 旅の「もう一度」も読み直し（旅の写真のほかは、OS の写真選びで選んだ写真かもしれない）
+        if !retrying, plan == nil { fileLocationOnly.subtract(wanted) }
         pendingAssets = wanted
         loadTask?.cancel()
         let task = Task { [weak self] in _ = await self?.readLibraryAssets(wanted, generation: generation) }
         loadTask = task
         await task.value
         return generation == pickGeneration
+    }
+
+    /// 写真アプリに付いた、その写真の位置を読む口。試験でだけ差し替える
+    var libraryLocation: DevelopPhotos.Locate = { await PhotoLibrary.location(for: $0) }
+    /// 写真アプリの位置を入れない写真（下書きから読み直す写真）。OS の写真選びで選んだ写真が混ざり、
+    /// その写真は本人が「位置情報」を外して選んだかもしれない
+    private var fileLocationOnly = Set<String>()
+
+    /// ファイルに位置の無い写真に、写真アプリに付いた位置を入れる（撮影地の町名は、今までと同じく `append` が引く）。
+    /// 🔴 「地図に位置を載せる」がオフなら読まない。家の近くの位置は、このあと `append`（`TripPostPlan.settled`）が外す
+    private func located(_ made: ImagePreparer.Prepared, id: String) async -> ImagePreparer.Prepared {
+        let trip = tripPlan?.trip
+        let isTripShot = trip?.shots.contains { $0.id == id } == true
+        guard attachesLocation, isTripShot || !fileLocationOnly.contains(id) else { return made }
+        return await DevelopPhotos.located(made, id: id, trip: trip, locate: libraryLocation)
     }
 
     private func readLibraryAssets(_ wanted: [String], generation: Int) async {
@@ -2778,7 +2859,8 @@ final class UploadViewModel: ObservableObject {
                 fail(id)
                 continue
             }
-            let result = await Self.prepareOffMain(data, with: prepareData, keep: keepEditSource)
+            var result = await Self.prepareOffMain(data, with: prepareData, keep: keepEditSource)
+            if case .success(let (made, source)) = result { result = .success((await located(made, id: id), source)) }
             guard generation == pickGeneration else {
                 if case .success(let (_, url)) = result, let url { try? FileManager.default.removeItem(at: url) }
                 return
@@ -2903,6 +2985,7 @@ final class UploadViewModel: ObservableObject {
         // `submit()` が2本走る
         // 読み込み中・整え中も止める（`canSubmit`）——ボタンの `.disabled` だけに頼らない
         guard canSubmit else { return }
+        settleStart()
         isWorking = true
         errorMessage = nil
         resendFrom = nil
@@ -3089,6 +3172,7 @@ final class UploadViewModel: ObservableObject {
         // 2026-11-16 判断 A11・`UploadPlaceStatus.chips`）。端末の中だけ・アカウントごと
         rememberPlaces(items.filter { done.contains($0.id) }.map(\.location), userId: savedPhotoOwner ?? draftOwner)
         items.removeAll { done.contains($0.id) }
+        if !done.isEmpty { start.leftovers = Set(items.map(\.id)) }
         // 🔴 **ライブラリの選択からも外す。** 残すと、残った1枚を外す・「追加」で
         // 選び足す、のどちらでも選び直しの差分が投稿済みの写真を「新しく選ばれた」
         // と読み、**同じ写真をもう一度読み込んで上げる**（`remove` と同じ理由）
@@ -3441,11 +3525,10 @@ final class UploadViewModel: ObservableObject {
         // 下ろさないと次の投稿でテーマのタグが空のまま残る
         appliedInitialTag = false
         applyInitialTag()
-        category = ""
         // 初期値に戻す（旅の写真から来た画面は非公開のまま。`hasDraft` もこれと比べる）
         published = initialPublished
-        audience = .everyone
         leaveTakenDestination()
+        restartFields()
         selectedAlbumId = presetAlbum?.id
         sharable = []
         // 撮影スポットの切り替えは写真ごと（写真が入れ替わるので捨てる）。索引は持ったまま
@@ -3453,6 +3536,7 @@ final class UploadViewModel: ObservableObject {
         placeAnswers = [:]
         savedPlaces = [:]
         savedAskedAI = []
+        savedBreadth = [:]
     }
 
     /// 帯のサムネを作って入れる（2026-10-03）。以前は 1920px の本体をそのまま `UIImage(data:)` にして

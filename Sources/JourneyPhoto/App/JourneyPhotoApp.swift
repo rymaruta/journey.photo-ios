@@ -462,6 +462,7 @@ struct JourneyPhotoApp: App {
                     PassStore.shared.use(userId: auth.userId)
                     // 起動したときの前面は `onChange(of: scenePhase)` に来ないので、ここで渡す
                     PassCoordinator.shared.setForeground(scenePhase == .active)
+                    if auth.userId != nil { TripPlanFixture.tapReminderOnce() }
                     // 見本のカード（絵の撮影・Debug のみ）
                     if PreviewSession.passSample, auth.userId != nil {
                         let all = (try? await environment.gallery.fetchPhotos()) ?? []

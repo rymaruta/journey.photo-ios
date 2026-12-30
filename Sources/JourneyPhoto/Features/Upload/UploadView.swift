@@ -257,7 +257,8 @@ struct UploadView: View {
             // **今日のテーマから来たときだけ、一度だけ。** 既に何か打っていれば触らない。
             // 選択画面などから戻ると onAppear はまた呼ばれるので、印が無いと
             // 利用者が空にしたタグがまた入る（印は model が持つ・送ったあとの reset で下ろす）
-            model.initialTag = initialTag
+            // 送れなかったテーマの投稿を開き直した画面は、テーマを渡されない。テーマの投稿のままにする（公開範囲を覚えない・`usesOwnAudience`）
+            if let initialTag { model.initialTag = initialTag }
             model.applyInitialTag()
             // 観光スポットの行き先は**一度だけ入れる**（外したあとに戻さない）。旅の写真と「非公開で始める」も一度だけ
             // （印は model が持つ）。行き先は写真より先に入れる（`UploadViewModel.applyOpening`・2026-11-29）
@@ -287,6 +288,8 @@ struct UploadView: View {
             // 一覧から開いた回はその1件（下の `openEntry`）
             if model.drafts == nil { model.drafts = UploadDraftStore(slot: .entry(UUID().uuidString)) }
             if !askedRestore { model.draftOwner = auth.userId }
+            // 前に選んだ公開範囲で始める。旅の写真、テーマ、グループの行き先（上で入れた）を見てから
+            model.startAudience()
             refreshDraftCount()
             prepareDraftsOnce()
             // 旅の見直しの「1枚ずつ直す」から来た旅（一度だけ）
@@ -327,6 +330,7 @@ struct UploadView: View {
             model.noteSignedInUser(id)
             // 「撮影地の位置を付ける」も次の人の値に替える（前の人の値を使わない・2026-10-18）
             model.useLocationOwner(id)
+            model.startAudience()
             recentPlaceNames = model.recentPlaceNames()
             // 開いた時にまだ人が分かっていなかった回は、ここで下書きの支度をする
             refreshDraftCount()
@@ -880,6 +884,7 @@ struct UploadView: View {
                 LibraryGrid(items: libraryFeed.items, order: libraryFeed.order, loaded: libraryFeed.loaded,
                             selecting: librarySelecting, marked: libraryMarked,
                             loadingId: loadingAssetId, loading: model.isLoadingPicked,
+                            limit: UploadViewModel.maxSelection,
                             idPrefix: "post.library",
                             cameraHint: L("撮った1枚から、そのまま投稿します。", "Take a photo and post it right away."),
                             cameraAvailable: CameraPicker.isAvailable,
@@ -887,7 +892,8 @@ struct UploadView: View {
                             onComposition: createFlow != nil && CameraPicker.isAvailable
                                 ? { chooseFlowEntry(.composition) } : nil,
                             onOrder: { libraryFeed.sort(by: $0) },
-                            onTap: tapLibraryItem)
+                            onTap: tapLibraryItem,
+                            onSweep: { librarySelecting = true; libraryMarked = $0 })
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             case .systemPicker(let offer):
                 if let offer {
@@ -1160,6 +1166,7 @@ struct UploadView: View {
             guard !connectivity.isOffline, scenePhase == .active else { return }
             PhotoPlaceAI.shared.backOnline()
             placeCandidates.lookAgain()
+            if focusedField == nil { placeCandidates.lookAgain(access: PhotoLibrary.access, in: shownItems) }
         }
         // 画面写真の試験だけ: 公開一覧の1枚を元の写真に選んだ状態にする（`PreviewSession.showsInspiredSample`・
         // Debug のみ。画面の状態だけで、控えにもサーバーにも書かない）
@@ -1638,24 +1645,42 @@ struct UploadView: View {
         placeSearch = search
         let items = model.items
         let attaches = model.attachesLocation
-        await placeCandidates.refresh(
-            shown: shownItems, in: items, attaches: attaches,
-            using: .init(find: { await search.find(for: $0, in: items, attaches: attaches) },
-                         saved: { model.savedPlaces[$0] },
-                         restore: { await search.restore($0) },
-                         details: { [spots = environment.spots] in await spots.withDetails($0, for: $0) },
-                         answered: { model.notePlaceAnswer($0, for: $1) },
-                         askAI: !PhotoPlaceAI.shared.isOn || model.draftOwner != AIServerConsent.currentUserId ? nil : { item in
-                             await search.askAI(for: item, in: items) {
-                                 !placeCandidates.isClosed && model.mayShowToAI(item.id, userId: AIServerConsent.currentUserId)
-                             }
-                         },
-                         canAskAI: { PhotoPlaceAI.shared.canAsk },
-                         savedAskedAI: { model.savedAskedAI.contains($0) },
-                         isTyping: { focusedField != nil }))
+        await placeCandidates.refresh(shown: shownItems, in: items, attaches: attaches,
+                                      using: placeFinder(search, in: items, attaches: attaches))
         await placeCandidates.finishAsking()
         if Task.isCancelled { return }
         await placeCandidates.lookAgainLater(after: PhotoPlaceAI.shared.wait)
+    }
+
+    private func placeFinder(_ search: PlaceCandidateSearch, in items: [PendingPhoto],
+                             attaches: Bool) -> UploadPlaceCandidatesModel.Finder {
+        .init(find: { await search.find(for: $0, in: items, attaches: attaches) },
+              saved: { model.savedPlaces[$0] },
+              restore: { await search.restore($0) },
+              details: { [spots = environment.spots] in await spots.withDetails($0, for: $0) },
+              answered: { model.notePlaceAnswer($0, for: $1) },
+              askAI: !PhotoPlaceAI.shared.isOn || model.draftOwner != AIServerConsent.currentUserId ? nil : { item in
+                  await search.askAI(for: item, in: items) {
+                      !placeCandidates.isClosed && model.mayShowToAI(item.id, userId: AIServerConsent.currentUserId)
+                  }
+              },
+              canAskAI: { PhotoPlaceAI.shared.canAsk },
+              savedAskedAI: { model.savedAskedAI.contains($0) },
+              savedBreadth: { model.savedBreadth[$0] ?? 0 },
+              clockShift: { search.hints.clockShift(for: $0) },
+              day: { await search.day(for: $0, in: items, includesNear: $1) },
+              isTyping: { focusedField != nil })
+    }
+
+    /// 同じ場所で撮った写真を1枚選んだ
+    private func choosePlacePhoto(_ picked: PhotosPickerItem, for item: PendingPhoto) {
+        guard let search = placeSearch else { return }
+        Task {
+            await placeCandidates.choose(for: item, in: { shownItems }, attaches: { model.attachesLocation }, search: search,
+                                         using: placeFinder(search, in: model.items, attaches: model.attachesLocation)) {
+                await PlaceCandidates.ChosenRead(PickedPhoto.read(picked), id: picked.itemIdentifier)
+            }
+        }
     }
 
     /// 近くの観光スポットのチップを作る索引が要るか（チップを出す写真があって、近くを探す位置があるとき）
@@ -1677,7 +1702,8 @@ struct UploadView: View {
     private func placeStatusOf(_ item: PendingPhoto) -> UploadPlaceStatus {
         UploadPlaceStatus.of(location: item.location, photoPlaceName: item.photoPlaceName,
                              photoHasCoords: item.prepared.coords != nil,
-                             attaches: model.attachesLocation, clearedByUser: item.locationClearedByUser)
+                             attaches: model.attachesLocation, clearedByUser: item.locationClearedByUser,
+                             isNotFound: placeCandidates.isNotFound(item, attaches: model.attachesLocation))
     }
 
     /// 選んだセグメントの面（v2 の `#2C2C2E`）。土台の面の段 `surface8`
@@ -2042,7 +2068,7 @@ struct UploadView: View {
             .disabled(model.isWorking)
         }
         JPCardDivider()
-        PostCategoryRow(category: $model.category)
+        PostCategoryRow(category: Binding(get: { model.category }, set: { model.chooseCategory($0) }))
             .disabled(model.isWorking)
     }
 
@@ -2198,17 +2224,27 @@ struct UploadView: View {
     /// 写真から見つけた候補の札（無いときは `placeStatus`）
     private func placeCandidateArea(_ item: PendingPhoto) -> some View {
         PlaceCandidateSection(area: placeCandidates.area(for: item, attaches: model.attachesLocation),
+                              note: placeCandidates.choiceNote(for: item, attaches: model.attachesLocation),
                               fromDraft: placeCandidates.fromDraft.contains(item.id),
                               holds: focusedField != nil, disabled: model.isWorking,
                               onPick: { candidate in
                                   placeCandidates.notePicked(candidate, for: item)
                                   placeChipPicks[item.id] = candidate.chip
+                                  guard let hints = placeSearch?.hints else { return }
+                                  Task { await placeCandidates.learnClock(from: candidate, for: item, in: { shownItems }, hints: hints) }
                               },
                               // 欄を空にして、候補の札に戻す（打ちたい人は欄を押す）
-                              onChange: { placeCandidates.undoPick(&model.photoBinding(item).wrappedValue) },
+                              onChange: {
+                                  placeCandidates.undoPick(&model.photoBinding(item).wrappedValue)
+                                  if let hints = placeSearch?.hints { placeCandidates.forgetClock(of: item, in: shownItems, hints: hints) }
+                              },
+                              offersFind: placeCandidates.foundNothing(for: item, attaches: model.attachesLocation),
+                              onFind: { await placeCandidates.opensPicker(for: item, access: $0, in: { shownItems }) },
+                              onChoose: { choosePlacePhoto($0, for: item) },
+                              line: { placeLine(item).viewTypeBoundary() },
                               rest: {
                                   VStack(alignment: .leading, spacing: 6) {
-                                      placeStatus(item)
+                                      placeChipRow(item)
                                       PlaceAskAILink(isShown: placeCandidates.foundNothing(for: item, attaches: model.attachesLocation)
                                                         && !model.savedAskedAI.contains(item.id),
                                                      disabled: model.isWorking) { placeCandidates.allowedAI(in: shownItems) }
@@ -2219,6 +2255,12 @@ struct UploadView: View {
     /// 撮影地の欄の下の一言（真鍮 12）と「変える」、候補のチップ（2026-11-16 判断・A11・`UploadPlaceStatus`）
     @ViewBuilder
     private func placeStatus(_ item: PendingPhoto) -> some View {
+        placeLine(item)
+        placeChipRow(item)
+    }
+
+    @ViewBuilder
+    private func placeLine(_ item: PendingPhoto) -> some View {
         let status = placeStatusOf(item)
         if let line = status.line {
             PlaceStatusLine(text: line, disabled: model.isWorking, onChange: !status.offersChange ? nil : {
@@ -2227,7 +2269,11 @@ struct UploadView: View {
                 placeFocusRequests[item.id, default: 0] += 1
             })
         }
-        if status.showsChips {
+    }
+
+    @ViewBuilder
+    private func placeChipRow(_ item: PendingPhoto) -> some View {
+        if placeStatusOf(item).showsChips {
             let chips = placeChips(for: item)
             if !chips.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -2297,9 +2343,11 @@ struct UploadView: View {
 
     /// タグ（まとめて同じものが付く）
     private var tagsAndCategory: some View {
-        // 端末の AI のタグの候補を先頭に並べる（札 #622。札は増やさない・使えない機種では今の並びのまま）
-        TagField(tagsText: $model.tagsText, suggested: model.suggestedTags)
+        // タグの候補を先頭に並べる（札 #622。札は増やさない）
+        TagField(tagsText: $model.tagsText, suggested: model.suggestedTags, suggestedFromAI: model.suggestedTagsFromAI)
             .disabled(model.isWorking)
+            // カテゴリを写真から1つ入れる（`UploadViewModel.fillCategory`）。欄が出ている間だけ
+            .task(id: model.categoryKey) { await model.fillCategory() }
     }
 
     /// 読めなかった写真（時間切れ・iCloud から落とせなかった）を読み直す口（2026-10-03）。
@@ -2480,9 +2528,11 @@ extension UploadView {
             ("albumRow", D.type { (v: V) in v.albumRow }),
             ("locationToggle", D.type { (v: V) in v.locationToggle }),
             ("placeCandidateArea", D.type { (v: V, a: PendingPhoto) in v.placeCandidateArea(a) }),
-            ("PlaceCandidateSection.body", PlaceCandidateSection<AnyView>.Body.self),
+            ("PlaceCandidateSection.body", PlaceCandidateSection<AnyView, AnyView>.Body.self),
             ("PlaceStatusLine.body", PlaceStatusLine.Body.self),
+            ("PlaceFindButton.body", PlaceFindButton.Body.self),
             ("PlaceAskAILink.body", PlaceAskAILink.Body.self),
+            ("placeLine", D.type { (v: V, a: PendingPhoto) in v.placeLine(a) }),
             ("placeStatus", D.type { (v: V, a: PendingPhoto) in v.placeStatus(a) }),
             ("placeChip", D.type { (v: V, a: UploadPlaceStatus.Chip, b: UUID) in v.placeChip(a, itemId: b) }),
             ("audienceRow", D.type { (v: V) in v.audienceRow }),

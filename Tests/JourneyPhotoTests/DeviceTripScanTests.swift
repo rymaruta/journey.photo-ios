@@ -412,6 +412,40 @@ extension DeviceTripScanTests {
         await store.waitForRemoval()
     }
 
+    /// 旅が終わってから読むまでは、旅の写真が揃ったことにも、出かけていないことにもしない
+    @MainActor
+    func testTripIsJudgedOnlyAfterAReadThatFollowsIt() async throws {
+        let tokyo = try XCTUnwrap(TimeZone(identifier: "Asia/Tokyo"))
+        let clock = Locked(now)                          // 9月13日 00:00
+        let source = FakeTripSource(library())
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "DeviceTripScanTests-\(UUID().uuidString)"))
+        let store = DeviceTripShelfStore(defaults: defaults, url: nil, source: source,
+                                         status: { .authorized }, place: { _ in (nil, nil) },
+                                         pauseNanos: 0, lookupPauseNanos: 0, now: { clock.value }, observesLibrary: false,
+                                         signedIn: true)
+        func stayed() -> Bool { store.stayedHome(from: "2026-09-13", to: "2026-09-13", timeZone: tokyo) }
+        func hasRead() -> Bool { store.hasRead(through: "2026-09-13", timeZone: tokyo) }
+        XCTAssertFalse(hasRead())
+        store.startIfAllowed()
+        await store.waitUntilIdle()
+        XCTAssertTrue(store.hasRead(through: "2026-09-12", timeZone: tokyo))
+        XCTAssertFalse(hasRead())
+        XCTAssertFalse(stayed(), "旅の日より前に読んだ写真で、出かけていないと決めた")
+
+        clock.withLock { $0 = $0.addingTimeInterval(30 * 3600) }
+        store.startIfAllowed()
+        await store.waitUntilIdle()
+        XCTAssertTrue(hasRead())
+        XCTAssertTrue(stayed())
+        source.items += (0..<4).map { item("t\($0)", hours: 32 + Double($0), kyoto) }
+        store.startIfAllowed()
+        await store.waitUntilIdle()
+        XCTAssertFalse(stayed())
+        store.forget()
+        XCTAssertFalse(hasRead())
+        await store.waitForRemoval()
+    }
+
     /// 🔴 **ログインしていない間は、前面に戻っても読まない**（サインアウトで消した要約を作り直さない）
     @MainActor
     func testSignedOutForegroundDoesNotRead() async throws {

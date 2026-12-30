@@ -56,11 +56,11 @@ final class HomeTopCardSeasonMemoTests: XCTestCase {
                     let before = HomeTopCard.withSwipe(
                         HomeTopCard.cards(now: now, plans: [], myPhotos: [], openedBookDays: [], spots: spots,
                                           wishlist: wishlist, quiz: q, timeZone: utc),
-                        spots: spots, today: today, pool: SpotSwipe.CoverPool(spots: spots))
+                        spots: spots, today: today, quiz: q, pool: SpotSwipe.CoverPool(spots: spots))
                     let season = memo.seasonCards(.init(today: today, spotsRevision: 1, wishlist: wishlist, quiz: q), spots: spots)
                     let cards = HomeTopCard.cards(now: now, plans: [], myPhotos: [], openedBookDays: [], spots: spots,
                                                   wishlist: wishlist, quiz: q, seasonCards: season, timeZone: utc)
-                    let cover = memo.swipeCover(.init(spotsRevision: 1, shown: HomeTopCard.swipeShown(cards),
+                    let cover = memo.swipeCover(.init(spotsRevision: 1, shown: HomeTopCard.swipeShown(cards, quiz: q),
                                                       day: HomeTopCard.swipeDay(today)), spots: spots)
                     XCTAssertEqual(HomeTopCard.withSwipe(cards, cover: cover), before,
                                    "日 +\(offset)・行きたい \(wishlist.count) 件・一問 \(q != nil)")

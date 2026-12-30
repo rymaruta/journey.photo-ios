@@ -193,7 +193,7 @@ final class PhotoPlaceAITests: XCTestCase {
         let all = [PhotoPlaceConsentText.link, PhotoPlaceConsentText.title, PhotoPlaceConsentText.lead, PhotoPlaceConsentText.automatic,
                    PhotoPlaceConsentText.notSent, PhotoPlaceConsentText.suggests, PhotoPlaceConsentText.note, PhotoPlaceConsentText.agree,
                    PhotoPlaceConsentText.cancel, PhotoPlaceConsentText.settingTitle, PhotoPlaceConsentText.settingDetail,
-                   PlaceCandidateText.found(query: "", byAI: true), PlaceCandidateText.found(query: "", fromDraft: true, byAI: true)]
+                   PlaceCandidateText.found(query: "", from: .ai), PlaceCandidateText.found(query: "", fromDraft: true, from: .ai)]
         for line in all {
             for word in ["AWS", "Amazon", "Bedrock", "Nova", "Claude", "モデル", "・", "·"] {
                 XCTAssertFalse(line.localizedCaseInsensitiveContains(word), line)
@@ -202,7 +202,7 @@ final class PhotoPlaceAITests: XCTestCase {
         XCTAssertTrue(PhotoPlaceConsentText.lead.contains("サーバーに送り、委託先の AI"))
         XCTAssertTrue(PhotoPlaceConsentText.automatic.contains("選んだ写真も下書きの写真も、聞かずに自動で送ります"))
         XCTAssertEqual(PhotoPlaceConsentText.sheet.points.map(\.text).first, PhotoPlaceConsentText.automatic)
-        XCTAssertTrue(PlaceCandidateText.found(query: "", byAI: true).hasPrefix("もしかして"))
+        XCTAssertTrue(PlaceCandidateText.found(query: "", from: .ai).hasPrefix("もしかして"))
     }
 
     // MARK: - 2. 1枚1回、上限、失敗
@@ -390,7 +390,7 @@ final class PhotoPlaceAITests: XCTestCase {
         return PlaceCandidateSearch(sources: .init(readLines: { _ in text.map(ScreenshotPlaces.lines) }, spots: { answer ?? [] },
                                                    catalog: { catalog }, ai: { _, mayAsk in guard mayAsk() else { return nil }; asked(); return answer }),
                                     hints: UploadPlaceHintsModel(findNearby: { _ in [] }, libraryCoordsNear: { _ in nil },
-                                                                 canReadLibrary: { false }))
+                                                                 libraryAccess: { .denied }))
     }
 
     private func pending(coords: Photo.Coords? = nil) -> PendingPhoto {
@@ -490,6 +490,12 @@ final class PhotoPlaceAITests: XCTestCase {
         finder.becameActive()
         try await settle()
         XCTAssertEqual(asked, 2, "見せた写真をまた見せた")
+        // 写真への許可が広がったら端末の中は探し直すが、AI には見せ直さない
+        finder.libraryAccess = { .authorized }
+        finder.becameActive()
+        try await settle()
+        XCTAssertEqual(record()?.libraryBreadth, 2)
+        XCTAssertEqual(asked, 2, "許可が広がっただけで、AI にまた見せた")
     }
 
     /// 探している間に消した、撮影地を入れた下書きの写真は、送る直前に止める
@@ -518,7 +524,7 @@ final class PhotoPlaceAITests: XCTestCase {
                     if fills { _ = store.save([.init(imageData: self.photo(1), item: item("白石城"))], fields: fields, for: "a") } else { store.clear(for: "a") }
                     return []
                 }, spots: { [] }, catalog: { nil }, ai: { _, mayAsk in if mayAsk() { asked += 1 }; return [] }),
-                hints: UploadPlaceHintsModel(findNearby: { _ in [] }, libraryCoordsNear: { _ in nil }, canReadLibrary: { false }))
+                hints: UploadPlaceHintsModel(findNearby: { _ in [] }, libraryCoordsNear: { _ in nil }, libraryAccess: { .denied }))
             }
             finder.userChanged(to: "a")
             for _ in 0..<2_000 where finder.isRunning { try await Task.sleep(nanoseconds: 2_000_000) }

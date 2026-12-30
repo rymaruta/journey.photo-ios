@@ -72,7 +72,7 @@ final class DraftPlaceOfferTests: XCTestCase {
                                                     asked.append(photo.first ?? 0)
                                                     return [spot]
                                                 }),
-                                 hints: UploadPlaceHintsModel(findNearby: { _ in [] }, libraryCoordsNear: { _ in nil }, canReadLibrary: { false }))
+                                 hints: UploadPlaceHintsModel(findNearby: { _ in [] }, libraryCoordsNear: { _ in nil }, libraryAccess: { .denied }))
         }
         consent.onAccept = { finder.lookAgain() }
         let offer = DraftPlaceOffer(consent: consent, finder: finder)

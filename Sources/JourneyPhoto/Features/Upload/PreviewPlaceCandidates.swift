@@ -13,7 +13,7 @@ enum PreviewPlaceCandidates {
         let search = PlaceCandidateSearch(sources: .init(readLines: { _ in [] }, spots: { (try? await spots.fetchIndex()) ?? [] },
                                                          catalog: { nil },
                                                          ai: { await PlaceCandidateSearch.askAI($0, names: names, spots: spots, mayAsk: $1) }),
-                                          hints: UploadPlaceHintsModel(canReadLibrary: { false }))
+                                          hints: UploadPlaceHintsModel(libraryAccess: { .denied }))
         guard PreviewSession.showsPlaceCandidates else { return search }
         search.extraSteps = { _ in
             [PlaceCandidateStep(source: .text) {

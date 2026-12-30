@@ -44,13 +44,11 @@ struct TypingDrafts: Equatable {
     /// 文だけ戻って相手が消え、返信のつもりの文がふつうのコメントで出ていた。
     /// 「返信」を押してから打ち始めるので文とは別に持ち、**文が無ければ返さない**（`replyTarget`）
     private var replyTargets: [Place: String] = [:]
-    /// 「話す」で送れなかった1通の鍵（2026-12-28）。シートと一緒に消えると、開き直して押し直したときに別の鍵になり、
-    /// 答えだけ落ちて届いていた1通が二重に届く。書きかけと同じく、開いている間だけ持ち、人が替わったら捨てる
-    var photoKeys = DMPhotoSend.Keys()
+    /// 「話す」、ストーリーの返信と反応、旅の会話で送れなかった1通の鍵（2026-12-28）。画面と一緒に消えると、開き直して
+    /// 押し直したときに別の鍵になり、答えだけ落ちて届いていた1通が二重に届く。書きかけと同じく、開いている間だけ持ち、人が替わったら捨てる
+    var sendKeys = SendKeys()
     /// 送れたか分からないコメント（`UnconfirmedComment`）。書きかけと同じ間だけ持ち、人が替わったら捨てる
     var unconfirmedComments: [UnconfirmedComment.Key: UnconfirmedComment] = [:]
-    /// 送れたか分からない、旅の会話の1通（`UnconfirmedTripChat`）。持つ間は上と同じ
-    var unconfirmedTripChats: [UnconfirmedTripChat.Key: UnconfirmedTripChat] = [:]
     /// 書きかけを持っている人（人が替わったら捨てる）
     private var owner: String?
 
@@ -78,9 +76,8 @@ struct TypingDrafts: Equatable {
         if let owner, owner != next {
             drafts = [:]
             replyTargets = [:]
-            photoKeys = DMPhotoSend.Keys()
+            sendKeys = SendKeys()
             unconfirmedComments = [:]
-            unconfirmedTripChats = [:]
         }
         owner = next
     }

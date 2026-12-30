@@ -24,7 +24,6 @@ struct ProfileEditView: View {
     @State private var username = ""
     @State private var bio = ""
     @State private var website = ""
-    @State private var instagram = ""
     @State private var statusText = ""
     /// 居住地（モック2-9 の「居住地」の行）
     @State private var homeLocation = ""
@@ -345,16 +344,11 @@ struct ProfileEditView: View {
         }
     }
 
-    /// リンク（Instagram・ウェブサイト）。**アプリのページには出ない**ので、見本に無いことが分かるよう下にまとめ、
-    /// どこに出るかを一言で書く（ウェブサイトは Web 版の人のページ・`UserProfileClient`）
+    /// リンク（ウェブサイト）。**アプリのページには出ない**ので、見本に無いことが分かるよう下に置き、
+    /// どこに出るかを一言で書く（Web 版の人のページ・`UserProfileClient`）。
+    /// 2026-12-30 owner「instagramの欄いらないかも」: Instagram の欄は消した
     private var linksSection: some View {
         Section {
-            labeled(L("Instagram", "Instagram"), over: PostLimits.overLimitNote(instagram, limit: PostLimits.Profile.instagram)) {
-                JPTextField(L("ユーザー名（@なし）", "Username without @"), text: $instagram)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .onChange(of: instagram, limitLength($instagram, to: PostLimits.Profile.instagram, loaded: \.instagram))
-            }
             labeled(L("ウェブサイト", "Website"), over: PostLimits.overLimitNote(website, limit: PostLimits.Profile.website)) {
                 JPTextField(L("https://", "https://"), text: $website)
                     .textInputAutocapitalization(.never)
@@ -365,8 +359,8 @@ struct ProfileEditView: View {
         } header: {
             Text(L("リンク", "Links"))
         } footer: {
-            Text(L("リンクはアプリのページには出ません。ウェブサイトは Web 版のあなたのページに出ます。",
-                   "Links don't show on your page in the app. Your website shows on your web page."))
+            Text(L("アプリのページには出ません。Web 版のあなたのページに出ます。",
+                   "This doesn't show on your page in the app. It shows on your web page."))
         }
         .listRowBackground(Color.clear)
     }
@@ -665,7 +659,6 @@ struct ProfileEditView: View {
         username = draft.username
         bio = draft.bio
         website = draft.website
-        instagram = draft.instagram
         statusText = draft.statusText
         homeLocation = draft.homeLocation
         themeColor = draft.themeColor
@@ -680,7 +673,7 @@ struct ProfileEditView: View {
     /// いま欄に入っている姿
     private var edited: ProfileDraft {
         ProfileDraft(username: username, displayName: displayName, bio: bio,
-                     website: website, instagram: instagram, statusText: statusText,
+                     website: website, statusText: statusText,
                      homeLocation: homeLocation, themeColor: themeColor, songs: songs)
     }
 

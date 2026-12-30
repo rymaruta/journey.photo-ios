@@ -7,7 +7,7 @@ import XCTest
 /// 2. 許可した後の一覧（4列・正方形・先頭がカメラ）
 /// 3. 「ストーリー」に替える → 左から右へ払って投稿に戻す
 /// 4. 1枚押した後の欄の段（押す回数: 投稿 → 写真 の2回で欄に届く）→ 外すと一覧に戻る
-/// 5. 「選択」で2枚に印 → 下は「次へ（2枚）」だけで、払っても替わらない →「次へ（2枚）」→ 1つの投稿で欄は1組（案 B3）→「写真ごとに書く ›」
+/// 5. 「選択」で2枚に印 → 下は「次へ（2枚）」だけで、払っても替わらない → 長押ししてなぞる →「次へ（2枚）」→ 1つの投稿で欄は1組（案 B3）→「写真ごとに書く ›」
 /// を撮る。案の模型（https://claude.ai/artifact/MBEkPZ71qmZ8d3F9uWNec8 の B1）と比べる絵。
 ///
 /// 🔴 **写真の許可は終わったら元に戻す**（`resetAuthorizationStatus`・`StoryLibraryFirstTests` と同じ理由）
@@ -162,6 +162,17 @@ final class CreateFlowLibraryTests: JPUITestCase {
         select.tap()
         XCTAssertTrue(toStory.waitForExistence(timeout: 5), "「キャンセル」を押しても、下の「投稿 | ストーリー」が戻らない")
         XCTAssertTrue(trip.isEnabled, "「キャンセル」を押しても「旅の写真からまとめて」が押せない")
+
+        // 5c. 長押しすると、「選択」を押さなくても選ぶ形になる。動かさずに離しても印は残り、なぞると続けて付く（`LibrarySweep`）
+        items.element(boundBy: 0).press(forDuration: 1)
+        XCTAssertTrue(next.waitForExistence(timeout: 5) && next.label.contains("1枚"), "長押しして離したら1枚でない（\(next.exists ? next.label : "無い")）")
+        select.tap()
+        XCTAssertTrue(toStory.waitForExistence(timeout: 5), "「キャンセル」で選ぶ形が終わらない")
+        items.element(boundBy: 0).press(forDuration: 1, thenDragTo: items.element(boundBy: 1))
+        XCTAssertTrue(next.waitForExistence(timeout: 5) && next.label.contains("2枚"), "なぞっても2枚にならない（\(next.exists ? next.label : "無い")）")
+        XCTAssertTrue(app.staticTexts["新規投稿"].firstMatch.exists, "なぞったら、ストーリーに替わった")
+        select.tap()
+
         select.tap()
         items.element(boundBy: 0).tap()
         items.element(boundBy: 1).tap()

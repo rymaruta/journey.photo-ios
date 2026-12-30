@@ -43,7 +43,7 @@ struct TripNowDay: Equatable {
             let spot = lookup.spot(for: item)
             return TripNow.Stop(key: SavedSpotsTrip.itemKey(item), name: place.name, coords: place.coords,
                                 stay: TripTimes.stayMinutes(for: spot), times: spot?.timeKeys ?? [],
-                                country: spot.map(TripTravel.country(of:)))
+                                country: spot.map(TripTravel.country(of:)), note: item.note)
         }
         var spotRows: [String: OfficialSpot] = [:]
         var placeRows: [String: DerivedSpot.Place] = [:]
@@ -76,7 +76,7 @@ struct TripNowDay: Equatable {
         let next = manifest.days.dropFirst(at + 1).first.flatMap { $0.number == day.number + 1 ? $0 : nil }
         return TripNowDay(planId: manifest.planId, title: TripPlan.displayTitle(manifest.title),
                           dayNumber: day.number, dayIndex: day.number - 1, ymd: today,
-                          stops: day.stops.map { TripNow.Stop(key: $0.key, name: $0.name, coords: $0.coords) },
+                          stops: day.stops.map { TripNow.Stop(key: $0.key, name: $0.name, coords: $0.coords, note: $0.note) },
                           tomorrowFirst: next?.stops.first?.name,
                           tomorrowStart: TripStartStore.shared.minutes(planId: manifest.planId, ymd: next?.date, day: day.number))
     }

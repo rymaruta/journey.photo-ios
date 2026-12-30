@@ -11,7 +11,8 @@ import UIKit
 ///   頭に「いまから回る」（`NowRouteEntryRow`）
 /// - **当たった観光スポット**（`matched`）: 候補の観光スポットの「すべて見る」から
 ///
-/// 並び（上から）: 題と件数 → 名前で絞る欄 → 季節のチップ → 件数と並び → 場所の札の行（`PlaceSpotRow`）。
+/// 並び（上から）: 題と件数 → 名前で絞る欄 → 絞り込みのチップ → 件数と並び → 場所の札の行（`PlaceSpotRow`）。
+/// 県の一覧のチップは季節の続きに種類（城、滝など）が並び、1つずつ重ねて選べる（2026-12-30）。近くの一覧は種類だけ。
 /// 季節のチップは今の季節から（12月なら 冬、春、夏、秋、雪景色、桜、紅葉）、0件のチップは出さない（`SpotListRules.chips`）。
 /// 並びは おすすめ・近い順・名前順（`SpotListSort`）。近い順は選んだときに位置を聞き、許されなければ おすすめ のまま知らせる。
 /// 右上の「地図で見る」は、いま出している一覧だけを並べた地図（`SpotListMapView`・2026-12-22）。
@@ -261,69 +262,45 @@ struct PlaceSpotListView: View {
 
     // MARK: - チップと並び
 
+    /// 絞り込みのチップの列。県は季節と種類（件数つき）、国と近くは種類だけ、季節の一覧は県
     @ViewBuilder
     private func chips(_ list: SpotListBuild) -> some View {
         switch kind {
         case .prefecture:
-            if list.seasonChips.count > 1 {
-                chipRow {
-                    ForEach(list.seasonChips) { chip in
-                        PillChip(title: chip.label, count: chip.count, selected: chip.filter == state.filter) {
-                            state.choose(chip.filter)
-                        }
-                        .id("placeList.chip.\(chip.id)")
-                        .accessibilityIdentifier("placeList.chip.\(chip.id)")
-                    }
-                }
+            if list.chips.count > 1 {
+                chipRow(L("季節と種類で絞る", "Filter by season and type"), list.chips, showsCount: true)
             }
-        case .country:
-            // 「すべて」のほかに2つ以上あるときだけ（種類が1つなら絞っても同じ）
-            if list.categoryChips.count > 2 {
-                chipRow(L("種類で絞る", "Filter by type")) {
-                    ForEach(list.categoryChips) { chip in
-                        PillChip(title: chip.label, selected: chip.category == state.category) {
-                            state.category = chip.category
-                        }
-                        .id("placeList.chip.\(chip.id)")
-                        .accessibilityIdentifier("placeList.chip.\(chip.id)")
-                    }
-                }
+        case .country, .near:
+            // 「すべて」のほかに2つ以上あるときだけ（種類が1つなら絞っても同じ）。絞っている間は外せるように残す
+            if list.chips.count > 2 || state.category != nil {
+                chipRow(L("種類で絞る", "Filter by type"), list.chips, showsCount: false)
             }
         case .filtered:
             if !list.prefectureChips.isEmpty {
-                chipRow {
-                    PillChip(title: L("全国", "All Japan"), count: list.total, selected: prefectureChip == nil) {
-                        prefectureChip = nil
-                    }
-                    .accessibilityIdentifier("placeList.chip.all")
-                    ForEach(list.prefectureChips, id: \.prefecture) { item in
-                        PillChip(title: PrefectureAreas.displayName(item.prefecture), count: item.count,
-                                 selected: prefectureChip == item.prefecture) {
-                            prefectureChip = item.prefecture
-                        }
-                        .accessibilityIdentifier("placeList.chip.\(item.prefecture)")
-                    }
+                SpotChipRow(spoken: L("都道府県で絞る", "Filter by prefecture"), items: prefectureItems(list)) { id in
+                    prefectureChip = list.prefectureChips.first { $0.prefecture == id }?.prefecture
                 }
             }
-        case .near, .matched:
+        case .matched:
             EmptyView()
         }
     }
 
-    private func chipRow<Content: View>(_ spoken: String = L("季節で絞る", "Filter by season"),
-                                        @ViewBuilder _ content: () -> Content) -> some View {
-        let chips = content()
-        return ScrollViewReader { proxy in
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: JPSpace.xs) { chips }
-                    .padding(.horizontal, JPSpace.gutter)
-            }
-            // 戻ったときに選んでいるチップが見える所まで送る
-            .onAppear { proxy.scrollTo("placeList.chip.\(state.category ?? state.filter?.id ?? "all")", anchor: .center) }
+    private func chipRow(_ spoken: String, _ chips: [SpotListRules.Chip], showsCount: Bool) -> SpotChipRow {
+        let items = chips.map {
+            SpotChipRow.Item(id: $0.id, title: $0.label, count: showsCount ? $0.count : nil, selected: state.isChosen($0))
         }
-        .padding(.vertical, JPSpace.xxs)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(spoken)
+        return SpotChipRow(spoken: spoken, items: items) { id in
+            if let chip = chips.first(where: { $0.id == id }) { state.press(chip) }
+        }
+    }
+
+    private func prefectureItems(_ list: SpotListBuild) -> [SpotChipRow.Item] {
+        [SpotChipRow.Item(id: "all", title: L("全国", "All Japan"), count: list.total, selected: prefectureChip == nil)]
+            + list.prefectureChips.map {
+                SpotChipRow.Item(id: $0.prefecture, title: PrefectureAreas.displayName($0.prefecture), count: $0.count,
+                                 selected: prefectureChip == $0.prefecture)
+            }
     }
 
     private func sortBar(count: Int) -> some View {
@@ -429,9 +406,9 @@ struct PlaceSpotListView: View {
                 prefectureChip = nil
             }
         } else {
-            nowRouteEntry(nearestKm: shown.first?.km)
+            nowRouteEntry(nearestKm: list.nearestKm)
             // 絞っていない県の一覧の頭に「今月いちばん行きたい」3つ（並びの既定は変えない）
-            if case .prefecture = kind, state.filter == nil, state.name.isEmpty { wantsTop(shown) }
+            if case .prefecture = kind, state.isUnfiltered { wantsTop(shown) }
             ForEach(Array(shown.enumerated()), id: \.element.id) { i, row in
                 Button { open(.spot(SpotPageTarget(spot: row.spot))) } label: {
                     PlaceSpotRow(spot: row.spot, km: showsDistance ? row.km : nil, abroad: kind.isCountry)
@@ -610,6 +587,7 @@ extension PlaceSpotListView {
             ("body", V.Body.self),
             ("header", D.type { (v: V, a: Int?) in v.header(total: a) }),
             ("chips", D.type { (v: V, a: SpotListBuild) in v.chips(a) }),
+            ("SpotChipRow", SpotChipRow.Body.self),
             ("sortBar", D.type { (v: V, a: Int) in v.sortBar(count: a) }),
             ("content", D.type { (v: V, a: SpotListBuild) in v.content(a) }),
             ("nowRouteEntry", D.type { (v: V, a: Double?) in v.nowRouteEntry(nearestKm: a) }),

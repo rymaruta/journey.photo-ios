@@ -348,10 +348,95 @@ final class PlaceSearchTests: XCTestCase {
         XCTAssertFalse(chips.contains { $0.filter == .season(.summer) }, "0件のチップを出した")
         for chip in chips {
             var state = SpotListState()
-            state.choose(chip.filter)
+            state.press(chip)
             XCTAssertEqual(SpotListRules.rows(spots, state: state, month: 12, here: nil).count, chip.count, chip.label)
         }
         XCTAssertTrue(SpotListRules.chips([], month: 12).isEmpty)
+    }
+
+    /// 県の一覧は、季節の続きに種類のチップ（多い順）。季節と種類は重ねて選べて、チップの件数は押したときの行の数。
+    /// 重ねると0か所になるチップは出さない。選んでいるチップを押すと、それだけ外れる
+    func testCategoryChipsStackWithSeasons() throws {
+        let spots = [
+            try spot("a", name: "あ", category: "城", seasonKinds: ["winter"]),
+            try spot("b", name: "い", category: "城", seasonKinds: ["spring"]),
+            try spot("c", name: "う", category: "滝", seasonKinds: ["winter", "summer"]),
+            try spot("d", name: "え", category: "橋", seasonKinds: ["spring"]),
+            try spot("e", name: "お", category: " "),
+        ]
+        func chips(_ state: SpotListState) -> [SpotListRules.Chip] { SpotListRules.chips(spots, state: state, month: 12) }
+        func rows(_ state: SpotListState) -> [String] {
+            SpotListRules.rows(spots, state: state, month: 12, here: nil).map(\.spot.slug).sorted()
+        }
+        func chip(_ id: String, _ state: SpotListState) throws -> SpotListRules.Chip { try XCTUnwrap(chips(state).first { $0.id == id }) }
+
+        var state = SpotListState()
+        XCTAssertEqual(chips(state).map(\.id), ["all", "season.winter", "season.spring", "season.summer", "城", "橋", "滝"])
+        state.press(try chip("城", state))
+        XCTAssertEqual(rows(state), ["a", "b"])
+        XCTAssertEqual(chips(state).map(\.id), ["all", "season.winter", "season.spring", "城", "橋", "滝"], "城の無い夏を出した")
+        state.press(try chip("season.winter", state))
+        XCTAssertEqual(rows(state), ["a"], "季節と種類が重ならない")
+        XCTAssertEqual(chips(state).map(\.id), ["all", "season.winter", "season.spring", "城", "滝"], "冬の無い橋を出した")
+        XCTAssertEqual(chips(state).filter(state.isChosen).map(\.id), ["season.winter", "城"])
+        for chip in chips(state) where !chip.isAll && !state.isChosen(chip) {
+            var next = state
+            next.press(chip)
+            XCTAssertEqual(rows(next).count, chip.count, chip.label)
+            XCTAssertGreaterThan(chip.count, 0, chip.label)
+        }
+        state.press(try chip("城", state))
+        XCTAssertEqual(rows(state), ["a", "c"], "もう一度押しても種類が外れない（季節まで外れた）")
+        state.press(try chip("滝", state))
+        state.press(try chip("all", state))
+        XCTAssertEqual(state, SpotListState(), "「すべて」で両方が外れない")
+    }
+
+    /// 県の一覧の頭の「今月いちばん行きたい」は、季節、種類、名前のどれでも絞っていないときだけ
+    func testUnfilteredState() {
+        XCTAssertTrue(SpotListState(sort: .name).isUnfiltered, "並びは絞り込みではない")
+        for state in [SpotListState(filter: .season(.winter)), SpotListState(category: "城"), SpotListState(name: "寺")] {
+            XCTAssertFalse(state.isUnfiltered)
+        }
+    }
+
+    /// 種類が1つしか無い範囲（市町村の一覧など）には、種類のチップを出さない
+    func testSingleCategoryHasNoChip() throws {
+        let spots = [try spot("a", name: "あ", category: "城", seasonKinds: ["winter"]), try spot("b", name: "い", category: "城")]
+        XCTAssertEqual(SpotListRules.chips(spots, month: 12).map(\.id), ["all", "season.winter"])
+    }
+
+    /// 近くの一覧は種類だけで絞る。並びは近い順のまま、チップは減らず、「いまから回る」に使う近さは変わらない
+    func testNearListFiltersByCategory() throws {
+        let here = Photo.Coords(lat: 43, lng: 141)
+        let spots = [
+            try spot("far", name: "あ", category: "城", lat: 43.05, seasonKinds: ["winter"]),
+            try spot("mid", name: "い", category: "城", lat: 43.02),
+            try spot("close", name: "う", category: "滝", lat: 43.01),
+        ]
+        func build(_ category: String?) -> SpotListBuild {
+            SpotListBuild.make(spots, input: .init(kind: .near, state: SpotListState(category: category), month: 12, here: here,
+                                                   generation: 0, spotsGeneration: 0, hasSource: true, aliasesCount: 0), aliases: [:])
+        }
+        let all = build(nil), castles = build("城")
+        XCTAssertEqual(all.chips.map(\.id), ["all", "城", "滝"])
+        XCTAssertEqual(all.rows.map(\.spot.slug), ["close", "mid", "far"])
+        XCTAssertEqual(castles.rows.map(\.spot.slug), ["mid", "far"])
+        XCTAssertEqual(castles.chips, all.chips, "絞ったらチップが減った")
+        XCTAssertEqual(castles.nearestKm, all.rows.first?.km)
+    }
+
+    /// チップの列は、押したチップへ寄せる。外したときもその場に留まり、画面に戻ったときだけ選んでいるチップへ送る
+    func testChipRowRevealsThePressedChip() {
+        func item(_ id: String, _ selected: Bool) -> SpotChipRow.Item { .init(id: id, title: id, selected: selected) }
+        let both = [item("all", false), item("season.winter", true), item("城", true)]
+        XCTAssertEqual(SpotChipRow.shownAfterPress(both, pressed: "城"), "城")
+        XCTAssertEqual(SpotChipRow.shownOnReturn(both, pressed: "城"), "城")
+        XCTAssertEqual(SpotChipRow.shownOnReturn(both, pressed: nil), "season.winter")
+        let released = [item("all", false), item("season.winter", true), item("城", false)]
+        XCTAssertEqual(SpotChipRow.shownAfterPress(released, pressed: "城"), "城", "外したら列の先頭へ戻った")
+        XCTAssertEqual(SpotChipRow.shownOnReturn(released, pressed: "城"), "season.winter")
+        XCTAssertEqual(SpotChipRow.shownAfterPress(released, pressed: "滝"), "season.winter", "消えたチップへ送ろうとした")
     }
 
     /// 見どころは索引の印（`sights`）だけで読む。案内の文（「雪の」「しだれ桜」）からは読まない
@@ -386,7 +471,7 @@ final class PlaceSearchTests: XCTestCase {
     /// 並びを替えても絞り込みは残る。「絞り込みを外す」は並びを残す
     func testStateKeepsOtherChoices() throws {
         var state = SpotListState()
-        state.choose(.season(.winter))
+        state.press(.init(filter: .season(.winter), count: 1))
         state.name = "う"
         state.sort = .name
         XCTAssertEqual(state.filter, .season(.winter), "並びを替えたら季節のチップが外れた")
@@ -499,11 +584,11 @@ final class PlaceSearchTests: XCTestCase {
         let hokkaido = SpotListBuild.make(spots, input: input(.prefecture("北海道")), aliases: [:])
         XCTAssertEqual(hokkaido.total, 4, "下書きか別の県を数えた")
         XCTAssertEqual(hokkaido.rows.map(\.spot.slug), ["b", "a", "c", "d"])
-        XCTAssertEqual(hokkaido.seasonChips.first?.count, 4)
+        XCTAssertEqual(hokkaido.chips.first?.count, 4)
         var winter = SpotListState()
-        winter.choose(.season(.winter))
+        winter.filter = .season(.winter)
         XCTAssertEqual(SpotListBuild.make(spots, input: input(.prefecture("北海道"), state: winter), aliases: [:]).rows.count,
-                       hokkaido.seasonChips.first { $0.filter == .season(.winter) }?.count)
+                       hokkaido.chips.first { $0.filter == .season(.winter) }?.count)
         let season = SpotListBuild.make(spots, input: input(.filtered(.season(.winter))), aliases: [:])
         XCTAssertEqual(Set(season.prefectureChips.map(\.prefecture)), ["北海道", "京都府"])
         let kyoto = SpotListBuild.make(spots, input: input(.filtered(.season(.winter)), chip: "京都府"), aliases: [:])

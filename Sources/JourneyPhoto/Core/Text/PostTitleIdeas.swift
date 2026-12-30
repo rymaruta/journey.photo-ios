@@ -56,7 +56,7 @@ enum PostTitleIdeas {
     }
 
     /// 題の候補（最大 `PostSuggest.titleCount` 個）。
-    /// - Parameter labels: Vision の分類（**`labelConfidence` 以上**に絞ってから渡す・`PostSuggester.labels(for:minimum:)`）
+    /// - Parameter labels: Vision の分類（**`labelConfidence` 以上**に絞ってから渡す・`PhotoLabel.names`）
     static func titles(_ input: PostSuggest.Input) -> [String] {
         let place = placeName(spotName: input.spotName, place: input.place)
         // 場所の名前に既に入っている語（「高屋神社」の「神社」）は重ねない

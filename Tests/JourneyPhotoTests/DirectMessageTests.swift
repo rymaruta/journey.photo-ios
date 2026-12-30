@@ -455,6 +455,52 @@ final class DirectMessageTests: XCTestCase {
         XCTAssertEqual(empty, .unknown)
     }
 
+    /// 返信と反応の送り直しは同じ鍵（`id`）。打ち直した文、別のストーリー、返信と反応の別、送れたあとの同じ文は新しい鍵。
+    /// 人が替わったら、前の人の鍵は使わない
+    func testStoryReplyResendKeepsTheId() async throws {
+        let stories = StoryService(api: APIClient(baseURL: URL(string: "https://api.example.test")!,
+                                                 tokenProvider: StubTokenProvider(token: "t"), session: session,
+                                                 retryPause: { _ in }))
+        let store = Locked(TypingDrafts())
+        TypingDrafts.userChanged(to: "u1", in: store)
+        func send(_ field: String, _ value: String, to story: String = "s1", lands: Bool = false) async throws -> String {
+            if lands {
+                StubProtocol.respond(status: 200, body: #"{"success":true}"#)
+            } else {
+                StubProtocol.fail(with: URLError(.timedOut))
+            }
+            do {
+                if field == "text" {
+                    try await stories.reply(id: story, text: value, store: store)
+                } else {
+                    try await stories.react(id: story, emoji: value, store: store)
+                }
+                XCTAssertTrue(lands)
+            } catch {
+                XCTAssertFalse(lands)
+            }
+            XCTAssertEqual(StubProtocol.requests.last, "POST /stories/\(story)/replies")
+            let json = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(StubProtocol.lastBody)) as? [String: String])
+            XCTAssertEqual(json[field], value)
+            let key = try XCTUnwrap(json["id"], "鍵を付けずに送った")
+            XCTAssertTrue(DMRules.isValidClientId(key))
+            return key
+        }
+        var made: [String] = []
+        for field in ["text", "emoji"] {
+            let first = try await send(field, "❤️")
+            made.append(first)
+            made.append(try await send(field, "👏"))
+            made.append(try await send(field, "❤️", to: "s2"))
+            let resent = try await send(field, "❤️", lands: true)
+            XCTAssertEqual(resent, first, "送り直しで鍵が替わった（2つ付く）")
+            made.append(try await send(field, "❤️"))
+        }
+        TypingDrafts.userChanged(to: "u2", in: store)
+        made.append(try await send("text", "👏"))
+        XCTAssertEqual(Set(made).count, made.count, "別の1通なのに同じ鍵で送った（届かない）")
+    }
+
     /// 自分のストーリーの返信の行の矢印: 受信箱に在る会話だけ
     func testRepliesListOpensOnlyKnownConversations() {
         let inbox = DMInbox(rebuilding: [DMThread(id: Self.conv, peerId: Self.peer, name: "B", t: "", excerpt: "",

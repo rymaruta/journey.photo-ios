@@ -226,6 +226,57 @@ final class TripNowGuideTests: XCTestCase {
         XCTAssertFalse(day.placesSettled)
     }
 
+    // MARK: - 次の場所の、メモと時間
+
+    /// 日程に書いたメモを、プランからでも端末に保存した旅からでも同じに持つ。空白だけのメモは無いのと同じ。
+    /// 滞在を延ばして積み直しても落とさない
+    @MainActor
+    func testStopsCarryThePlanNotes() throws {
+        let now = Date()
+        let today = TripPlanText.ymd(pickedIn: .current, now)
+        let plan = TripPlan(planId: "p", title: "旅", startDate: today, endDate: today,
+                            days: [TripDay(items: [.spot(spotId: "sp_1", note: " 朝いちばんに行く\n"),
+                                                   .location(slug: "kagawa", note: "うどん"), .spot(spotId: "sp_2", note: "  ")])])
+        let day = try XCTUnwrap(TripNowDay.make(plan: plan, index: [try spot()], places: [], now: now))
+        XCTAssertEqual(day.stops.map(\.note), ["朝いちばんに行く", "うどん", nil])
+        XCTAssertEqual(day.stops[0].staying(10).note, "朝いちばんに行く")
+
+        let saved = OfflineTripPlan.stops(of: plan, index: [try spot()], places: []).map {
+            OfflineTripManifest.Stop(number: $0.number, key: $0.key, name: $0.name, address: nil, coords: $0.coords,
+                                     note: $0.note, light: nil, samples: [], map: nil)
+        }
+        let manifest = OfflineTripManifest(planId: "p", title: "旅", startDate: today, endDate: today, savedAt: now,
+                                           print: OfflineTripPrint(plan), days: [.init(number: 1, date: today, stops: saved)],
+                                           overviewMap: nil, bytes: 0)
+        XCTAssertEqual(try XCTUnwrap(TripNowDay.make(manifest: manifest, now: now)).stops.map(\.note), day.stops.map(\.note))
+    }
+
+    /// 時間は公式サイトで読んだ行だけ（出典の無い行は出さない）。分かれている所は全部つなげる。
+    /// まだ読めていない、読めなかった、時間の無い所は nil
+    func testHoursComeOnlyFromTheOfficialSite() throws {
+        func body(_ visit: String) throws -> SpotBodyFetch {
+            let json = #"{"slug":"kenrokuen","highlights":["霞ヶ池"],"check":{"kind":"human","verifiedAt":"2026-09-25"},"visit":"# + visit + "}"
+            return .loaded(try JSONDecoder.api.decode(SpotBody.self, from: Data(json.utf8)))
+        }
+        func row(_ text: String) -> String {
+            #"{"text":"\#(text)","url":"https://garden.example/","title":"利用案内","readAt":"2026-11-11"}"#
+        }
+        let fee = row("320円")
+        var guide = TripNowGuide(spot: try spot())
+        XCTAssertNil(guide.hours)
+        guide.body = try body(#"{"hours":["# + row("7:00〜18:00") + #",{"text":"出典なし"},"# + row("朝は4:00から入れる") + #"],"fees":["# + fee + "]}")
+        XCTAssertEqual(guide.hours, L("7:00〜18:00。朝は4:00から入れる", "7:00〜18:00. 朝は4:00から入れる"))
+        XCTAssertEqual(TripNow.hoursLine("7:00〜18:00"), L("時間\u{3000}7:00〜18:00", "Hours\u{3000}7:00〜18:00"))
+        for visit in [#"{"fees":["# + fee + "]}", #"{"hours":[{"text":"出典なし"}]}"#, "null"] {
+            guide.body = try body(visit)
+            XCTAssertNil(guide.hours, visit)
+        }
+        for empty in [SpotBodyFetch.missing, .failed] {
+            guide.body = empty
+            XCTAssertNil(guide.hours)
+        }
+    }
+
     // MARK: - 読む
 
     /// 本文が読めなかったあと「もう一度」で読み直せる。結んだ写真も一緒に出る

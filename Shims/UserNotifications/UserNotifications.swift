@@ -34,6 +34,9 @@ public final class UNUserNotificationCenter: @unchecked Sendable {
     public func removeDeliveredNotifications(withIdentifiers identifiers: [String]) {}
     public func add(_ request: UNNotificationRequest) async throws {}
     public func removePendingNotificationRequests(withIdentifiers identifiers: [String]) {}
+    public func getPendingNotificationRequests(completionHandler: @escaping @Sendable ([UNNotificationRequest]) -> Void) {
+        completionHandler([])
+    }
     /// 知らせを押さえたときのボタンの種類（iOS 10 以降）
     public func setNotificationCategories(_ categories: Set<UNNotificationCategory>) {}
 }
@@ -92,13 +95,16 @@ public protocol UNUserNotificationCenterDelegate: AnyObject {}
 
 public class UNNotificationContent {
     public init() {}
+    public var title: String { "" }
+    public var body: String { "" }
     public var userInfo: [AnyHashable: Any] { [:] }
 }
 /// 端末の中で予約する通知の中身（見頃のお知らせ）
 public final class UNMutableNotificationContent: UNNotificationContent {
     public override init() {}
-    public var title: String = ""
-    public var body: String = ""
+    private var words = (title: "", body: "")
+    public override var title: String { get { words.title } set { words.title = newValue } }
+    public override var body: String { get { words.body } set { words.body = newValue } }
     public var sound: UNNotificationSound?
     private var info: [AnyHashable: Any] = [:]
     public override var userInfo: [AnyHashable: Any] { get { info } set { info = newValue } }

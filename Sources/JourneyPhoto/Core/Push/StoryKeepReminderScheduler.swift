@@ -70,6 +70,8 @@ final class StoryKeepReminderScheduler: LocalReminderScheduler<StoryKeepReminder
         let record = StoryKeepReminder.nextRecord(previous: lastFireAt, scheduled: plan?.fireAt, now: now)
         if let record { defaults.set(record, forKey: Self.lastFireKey) } else { defaults.removeObject(forKey: Self.lastFireKey) }
         if let plan { defaults.set(plan.storyId, forKey: Self.storyIdKey) } else { defaults.removeObject(forKey: Self.storyIdKey) }
+        // 同じ日に鳴るなら、旅から帰った知らせを1日遅らせる（`TripReminder.backDay`）
+        LocalReminderCenter.shared.refresh()
     }
 
     /// 知らせの中身と鳴らす時刻。

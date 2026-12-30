@@ -109,6 +109,8 @@ final class HomeTripCardMenuTests: XCTestCase {
         store.hide(plan("now", start: "2026-09-26", end: "2026-09-28"), for: "me")
         store.prune(today: "2026-09-27", for: "me")
         XCTAssertEqual(store.entries(for: "me").map(\.planId), ["now"])
+        store.prune(today: "2026-09-29", for: "me")
+        XCTAssertEqual(store.entries(for: "me").map(\.planId), ["now"], "帰った次の日の知らせ（`TripReminder`）が出てしまう")
         store.removeData(for: "me")
         XCTAssertEqual(store.entries(for: "me"), [])
     }

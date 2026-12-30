@@ -27,7 +27,7 @@ struct TripNowView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     /// 着いた場所、飛ばした場所、着いた時刻
     @State private var progress = TripNow.Progress()
-    /// 飛ばした・行を押して次の場所を替えた、のあとの「元に戻す」の帯（戻り先を持つ・6秒）
+    /// 飛ばした、行を押して次の場所を替えた、写真から「着いた」が付いた、のあとの「元に戻す」の帯（戻り先を持つ・6秒）
     @State private var undo: TripNow.Undo?
     /// 「経路」から開く画面
     @State private var routeRequest: SpotRouteRequest?
@@ -85,6 +85,8 @@ struct TripNowView: View {
                 withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { proxy.scrollTo(Self.topId, anchor: .top) }
             }
         }
+        .modifier(TripNowPhotoArrivals(day: day, isShown: onScreen && routeRequest == nil, camera: camera,
+                                       launcher: camera.launcher, wanted: openKeys, found: arriveFromPhotos))
         .modifier(SpotTalkScreen())
         .spotRoute($routeRequest)
     }
@@ -289,10 +291,11 @@ struct TripNowView: View {
                 .foregroundStyle(WebTheme.text)
                 .fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: JPSpace.xxs) {
-                if let planned = TripNow.plannedLine(row.arrive) { infoLine(planned, symbol: "clock") }
-                if let move { infoLine(move, symbol: "figure.walk") }
-                if let light { infoLine(light, symbol: "sun.horizon") }
-                if let caution = row.caution { infoLine(caution, symbol: "exclamationmark.circle") }
+                if let planned = TripNow.plannedLine(row.arrive) { TripNowInfoLine(text: planned, symbol: "clock") }
+                if let move { TripNowInfoLine(text: move, symbol: "figure.walk") }
+                if let light { TripNowInfoLine(text: light, symbol: "sun.horizon") }
+                if let caution = row.caution { TripNowInfoLine(text: caution, symbol: "exclamationmark.circle") }
+                if let note = row.stop.note { TripNowNoteLine(note: note) }
             }
             TripNowActionRow(spacing: JPSpace.xs, stacks: typeSize.isAccessibilitySize) {
                 if let coords = row.stop.coords {
@@ -316,6 +319,7 @@ struct TripNowView: View {
                 .accessibilityIdentifier("tripNow.arrived")
             }
             .padding(.top, JPSpace.xs)
+            if let hours = guides.guides[row.stop.key]?.hours { TripNowHoursLine(hours: hours).padding(.top, JPSpace.xxs) }
         }
         .padding(JPSpace.m)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -444,16 +448,6 @@ struct TripNowView: View {
         let spot = day.spots[stop.key]
         routeRequest = SpotRouteRequest(SpotRoute.Target(name: stop.name, coords: coords, country: stop.country,
                                                          timeZone: spot?.timeZone, slug: spot?.slug))
-    }
-
-    private func infoLine(_ text: String, symbol: String) -> some View {
-        Label {
-            Text(text).fixedSize(horizontal: false, vertical: true)
-        } icon: {
-            Image(systemName: symbol).foregroundStyle(WebTheme.text3)
-        }
-        .font(JPFont.body)
-        .foregroundStyle(WebTheme.muted)
     }
 
     /// 次の場所の日の入り（端末の時計・座標から計算する。圏外でも出る）
@@ -675,6 +669,19 @@ struct TripNowView: View {
         UIAccessibility.post(notification: .announcement, argument: TripNow.spokenHere(row.stop.name))
     }
 
+    /// 写真で「着いた」を付けてよい場所
+    private func openKeys() -> Set<String> {
+        TripNowPhotos.openKeys(day.stops, progress, refused: TripNowProgress.shared.refused(planId: day.planId))
+    }
+
+    /// 近くで撮った写真が見つかった場所を、着いたことにする。本人の操作の「元に戻す」が出ている間は触らない
+    private func arriveFromPhotos(_ found: [String: Date]) {
+        guard undo == nil, let step = TripNowPhotos.arriving(found, day.stops, progress, here: here,
+                                                             refused: TripNowProgress.shared.refused(planId: day.planId)) else { return }
+        now = Date()
+        take(step)
+    }
+
     /// 行を押した・「最後の場所に戻す」: その場所を次にする。何も変わらない（もう次の）行は、下げてある札を開く
     private func makeNext(_ index: Int) {
         guard let step = TripNow.pickingNext(index, day.stops, progress, here: here) else { return setShowsNext(true) }
@@ -725,7 +732,9 @@ extension TripNowView {
             ("nextRow", D.type { (v: V, a: TripNow.Row) in v.nextRow(a) }),
             ("nextWords", D.type { (v: V, a: TripNow.Row) in v.nextWords(a) }),
             ("nextRowButtons", D.type { (v: V, a: TripNow.Row) in v.nextRowButtons(a) }),
-            ("infoLine", D.type { (v: V, a: String, b: String) in v.infoLine(a, symbol: b) }),
+            ("TripNowInfoLine", TripNowInfoLine.Body.self),
+            ("TripNowNoteLine", TripNowNoteLine.Body.self),
+            ("TripNowHoursLine", TripNowHoursLine.Body.self),
             ("doneCard", D.type { (v: V) in v.doneCard }),
             ("emptyCard", D.type { (v: V) in v.emptyCard }),
             ("todayList", D.type { (v: V, a: [TripNow.Row]) in v.todayList(a) }),

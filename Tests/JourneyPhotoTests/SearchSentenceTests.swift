@@ -2,7 +2,7 @@ import XCTest
 @testable import JourneyPhoto
 
 /// 探すの「自然な文で探す」（札 #623 の案2・2026-11-15 判断・`SearchSentence`）。
-/// 言葉の表で読む側と、端末の AI の答えをそろえる側（`normalized`）を、AI 無しで確かめる
+/// 読むのは言葉の表だけ（AI は使わない）
 final class SearchSentenceTests: XCTestCase {
 
     // MARK: - 20件の文（言葉の表）
@@ -21,7 +21,7 @@ final class SearchSentenceTests: XCTestCase {
             if c.table {
                 XCTAssertTrue(good, "表で読めるはずの文を読み違えた: \(c.sentence) → \(r)")
             }
-            // 文の例はどれも文として読む（AI に聞く・表で読む）
+            // 文の例はどれも文として読む
             XCTAssertTrue(SearchSentence.looksLikeSentence(c.sentence), "文として読まない: \(c.sentence)")
         }
         print("measured [search-sentence] summary engine=table ok=\(ok)/\(SearchSentenceFixture.cases.count)")
@@ -90,39 +90,6 @@ final class SearchSentenceTests: XCTestCase {
                 XCTAssertFalse(line.contains(bad), "\(line) に「\(bad)」")
             }
         }
-    }
-
-    // MARK: - 端末の AI の答えをそろえる
-
-    /// 選択肢に無い値・文に無い地名は使わない（**新しい条件を作らせない**）
-    func testNormalizedDropsValuesOutsideTheChoicesAndTheSentence() {
-        let draft = SearchSentence.Draft(season: "梅雨", dayPart: "真夜中", place: "嵐山", keyword: "竹林",
-                                         unsupported: ["ペット", "雨"])
-        let r = SearchSentence.normalized(draft, sentence: "京都でゆっくり")
-        XCTAssertNil(r.season, "選択肢に無い季節を使った")
-        XCTAssertNil(r.dayPart, "選択肢に無い時間帯を使った")
-        XCTAssertEqual(r.text, "京都", "文に無い地名（嵐山）を字の語にした")
-        XCTAssertEqual(r.unsupported, [.rain], "選択肢に無い条件（ペット）を使った")
-    }
-
-    /// AI は表に無い言い方を埋める。表で読める言葉と食い違えば表
-    func testNormalizedFillsParaphrasesButTheTableWins() {
-        let paraphrase = SearchSentence.normalized(
-            SearchSentence.Draft(dayPart: "夕方", keyword: "海"), sentence: "日が沈む頃の海")
-        XCTAssertEqual(paraphrase.dayPart, .evening)
-        XCTAssertEqual(paraphrase.text, "海")
-
-        let conflict = SearchSentence.normalized(
-            SearchSentence.Draft(season: "夏", dayPart: "朝", place: "京都"), sentence: "京都 紅葉 夜")
-        XCTAssertEqual(conflict.season, .autumn, "「紅葉」を表どおり秋に読まなかった")
-        XCTAssertEqual(conflict.dayPart, .night)
-        XCTAssertEqual(conflict.text, "京都")
-        XCTAssertTrue(conflict.unused.isEmpty, "同じ地名を2回数えた: \(conflict.unused)")
-
-        // AI が季節の言葉を地名として返しても、字の語にしない
-        let season = SearchSentence.normalized(SearchSentence.Draft(place: "紅葉"), sentence: "紅葉 滝")
-        XCTAssertEqual(season.text, "滝")
-        XCTAssertEqual(season.season, .autumn)
     }
 
     // MARK: - 「こう読みました」の札
@@ -303,19 +270,7 @@ final class SearchSentenceTests: XCTestCase {
         // 0件と決まったら1つ外す。外した札は押すと戻る
         XCTAssertTrue(source.contains(".onChange(of: needsRelaxing)"), "0件のときに外し方を見ていない")
         XCTAssertTrue(source.contains("restoreReading(chip)"), "外した札を押しても戻らない")
-        // 読むのは端末の中だけ、言葉の表だけ（端末の AI で読むと回数を数えずに AI を使う）
+        // 読むのは端末の中だけ、言葉の表だけ
         XCTAssertTrue(source.contains("let result = SearchSentence.readByTable(sentence, monthAsText: true)"))
-        XCTAssertFalse(source.contains("SearchSentenceReader.live("), "語の文を端末の AI で読んでいる（回数を数えていない）")
-    }
-
-    /// 端末の AI は投稿の候補（#622）と同じ判定を通す（写しを作らない）
-    func testReaderUsesTheSharedOnDeviceAICheck() throws {
-        let reader = try AppSources.text("Sources/JourneyPhoto/Services/SearchSentenceReader.swift")
-        XCTAssertTrue(reader.contains("OnDeviceAI.isAvailable"))
-        XCTAssertFalse(reader.contains("SystemLanguageModel.default.availability"), "使えるかの判定を写している")
-        // 外へ送る口を持たない
-        for bad in ["URLSession", "http", "environment."] {
-            XCTAssertFalse(reader.contains(bad), "読み取りの部品に「\(bad)」")
-        }
     }
 }

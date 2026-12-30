@@ -23,6 +23,9 @@ enum PhotoLibrary {
         PHPhotoLibrary.authorizationStatus(for: .readWrite)
     }
 
+    /// 許可の段（画面の外の決まりの形）
+    static var access: StoryCameraRules.LibraryAccess { StoryCameraRules.libraryAccess(status) }
+
     /// 許可を尋ねる（まだ決まっていないときだけダイアログが出る）
     static func requestAccess() async -> PHAuthorizationStatus {
         await PHPhotoLibrary.requestAuthorization(for: .readWrite)
@@ -130,22 +133,32 @@ enum PhotoLibrary {
     static func coords(takenNear date: Date) async -> PhotoPlaceHints.Stay? {
         guard canRead(status) else { return nil }
         return await Task.detached(priority: .utility) {
-            let window = PhotoPlaceHints.stayWindow
-            let options = PHFetchOptions()
-            #if canImport(Darwin)
-            options.predicate = NSPredicate(format: "creationDate >= %@ AND creationDate <= %@",
-                                            date.addingTimeInterval(-window) as NSDate,
-                                            date.addingTimeInterval(window) as NSDate)
-            #endif
-            let result = PHAsset.fetchAssets(with: .image, options: options)
-            var shots: [(date: Date, coords: Photo.Coords)] = []
-            for index in 0..<result.count {
-                let asset = result.object(at: index)
-                guard let taken = asset.creationDate, let coords = position(of: asset) else { continue }
-                shots.append((taken, coords))
-            }
-            return PhotoPlaceHints.placeAt(date, among: shots)
+            let shots = located(around: date, window: PhotoPlaceHints.stayWindow)
+            return PhotoPlaceHints.placeAt(date, among: shots.compactMap { shot in shot.coords.map { (shot.date, $0) } })
         }.value
+    }
+
+    /// `date` の前後24時間に撮った、位置のある写真（その日に居た所を札に並べる・`PhotoPlaceHints.dayPlaces`）。
+    /// 決まりは `coords(takenNear:)` と同じ。何百枚撮った日でも離れた時刻の所が落ちないよう、枚数では切らない
+    static func shots(onDayOf date: Date) async -> [LibraryShot] {
+        guard canRead(status) else { return [] }
+        return await Task.detached(priority: .utility) { located(around: date, window: PhotoPlaceHints.dayWindow) }.value
+    }
+
+    /// `date` の前後 `window` 秒の、位置のある写真。**画面の処理（MainActor）の外で**呼ぶ
+    private static func located(around date: Date, window: TimeInterval) -> [LibraryShot] {
+        let options = PHFetchOptions()
+        #if canImport(Darwin)
+        options.predicate = NSPredicate(format: "creationDate >= %@ AND creationDate <= %@",
+                                        date.addingTimeInterval(-window) as NSDate,
+                                        date.addingTimeInterval(window) as NSDate)
+        #endif
+        let result = PHAsset.fetchAssets(with: .image, options: options)
+        return (0..<result.count).compactMap { index in
+            let asset = result.object(at: index)
+            guard let taken = asset.creationDate, let coords = position(of: asset) else { return nil }
+            return LibraryShot(id: asset.localIdentifier, date: taken, lat: coords.lat, lng: coords.lng)
+        }
     }
 
     /// `date` の前後24時間に撮った写真の位置と時刻（2026-12-26・AI の答えの並べ直し）。決まりは `coords(takenNear:)` と同じ
@@ -172,8 +185,23 @@ enum PhotoLibrary {
         }.value
     }
 
+    /// 1枚の位置を待つ上限（秒）。写真ライブラリが返さなくても、写真を並べるのを止めない
+    static let locationLimit: Double = 3
+
+    /// 写真アプリに付いている、その写真自身の位置（カメラの写真に、メーカーのアプリや写真アプリで付けた位置）。
+    /// ファイルに位置の無い写真に使う（`DevelopPhotos.located`）。決まりは `coords(takenNear:)` と同じ
+    /// （許可が無ければ読まない、位置だけ、画面の処理の外）
+    static func location(for id: String) async -> Photo.Coords? {
+        guard canRead(status) else { return nil }
+        return await AsyncTimeout.firstWithin(seconds: locationLimit) {
+            await Task.detached(priority: .userInitiated) {
+                PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject.flatMap(position)
+            }.value
+        }
+    }
+
     /// 撮った場所と言える位置。スクリーンショットの位置は撮った場所ではない（地図や予約の画面）
-    private static func position(of asset: PHAsset) -> Photo.Coords? {
+    static func position(of asset: PHAsset) -> Photo.Coords? {
         guard !asset.mediaSubtypes.contains(.photoScreenshot), let coordinate = asset.location?.coordinate,
               !(coordinate.latitude == 0 && coordinate.longitude == 0) else { return nil }
         return Photo.Coords(lat: coordinate.latitude, lng: coordinate.longitude)
@@ -184,15 +212,17 @@ enum PhotoLibrary {
     ///
     /// - Parameter onDownload: iCloud から落とし始めたときに呼ぶ（PhotoKit の進み具合の口から・別の糸。何度か呼ばれる）。
     ///   投稿の画面が「iCloud から写真を読み込んでいます」と遅い理由を出すのに使う（2026-12-01）
-    static func imageData(for id: String, onDownload: (@Sendable () -> Void)? = nil) async -> Data? {
+    /// - Parameter onDeviceOriginal: 端末に在る、直す前の元のファイルだけを読む（iCloud からは落とさない・`TripNowPhotoReader`）
+    static func imageData(for id: String, onDeviceOriginal: Bool = false,
+                          onDownload: (@Sendable () -> Void)? = nil) async -> Data? {
         guard let asset = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject else {
             return nil
         }
         let options = PHImageRequestOptions()
-        options.isNetworkAccessAllowed = true
+        options.isNetworkAccessAllowed = !onDeviceOriginal
         // 1回だけ呼ばれる形（`.opportunistic` は粗い版と本番で2回呼ばれる）
         options.deliveryMode = .highQualityFormat
-        options.version = .current
+        options.version = onDeviceOriginal ? .original : .current
         if let onDownload {
             options.progressHandler = { _, _, _, _ in onDownload() }
         }
@@ -283,6 +313,20 @@ enum PhotoLibrary {
     }
 }
 
+/// 写真ライブラリの許可を、画面の外の決まり（`StoryCameraRules.LibraryAccess`）の形に直す
+extension StoryCameraRules {
+    static func libraryAccess(_ status: PHAuthorizationStatus) -> LibraryAccess {
+        switch status {
+        case .authorized: return .authorized
+        case .limited: return .limited
+        case .denied: return .denied
+        case .restricted: return .restricted
+        case .notDetermined: return .notDetermined
+        @unknown default: return .denied
+        }
+    }
+}
+
 /// 写真ライブラリのサムネイル。**1つの管理役を使い回す**（`PHCachingImageManager` は
 /// 作るたびに縮小の控えが空になる）
 @MainActor
@@ -334,6 +378,8 @@ struct LibraryThumbView: View {
     let side: CGFloat
     /// `.fit` は切らずに全体を見せる（絵が出たら、余りは黒）
     var contentMode: ContentMode = .fill
+    /// 写真を読めなかったとき（消した写真、許可が無い）。置く側が別の絵に替える
+    var onMissing: (() -> Void)?
     @State private var image: UIImage?
 
     var body: some View {
@@ -347,6 +393,7 @@ struct LibraryThumbView: View {
             .task(id: id) {
                 // 画面の倍率は3倍で見積もる（2倍の機種では少し大きく取るだけ）
                 image = await LibraryThumbnails.shared.image(for: id, pixels: side * 3)
+                if image == nil, !Task.isCancelled { onMissing?() }
             }
     }
 }

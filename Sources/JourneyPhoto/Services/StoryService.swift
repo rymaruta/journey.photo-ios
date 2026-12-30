@@ -321,10 +321,14 @@ struct StoryService {
 
     /// 文字の返信。応答の `dm` 欄（2026-11-10・会話に写ったか）を返す。**欄が無い・読めない応答でも返信は成功**
     /// （`StoryReplyOutcome.unknown`＝今までの作り）
+    ///
+    /// 返信も反応も、同じ中身の送り直しは同じ鍵（`id`・`SendKeys`）で送る。答えだけ落ちて届いていた回に、2つ付かない
     @discardableResult
-    func reply(id: String, text: String) async throws -> StoryReplyOutcome {
-        struct Body: Encodable { let text: String }
-        let data = try await api.authorizedVoid(.post, "/stories/\(encoded(id))/replies", body: Body(text: text))
+    func reply(id: String, text: String, store: Locked<TypingDrafts> = TypingDrafts.session) async throws -> StoryReplyOutcome {
+        struct Body: Encodable { let text: String; let id: String }
+        let key = store.withLock { $0.sendKeys.key(for: .storyReply(id), text: text) }
+        let data = try await api.authorizedVoid(.post, "/stories/\(encoded(id))/replies", body: Body(text: text, id: key))
+        store.withLock { $0.sendKeys.sent(.storyReply(id), text: text) }
         return (try? JSONDecoder.api.decode(StoryReplyOutcome.self, from: data)) ?? .unknown
     }
 
@@ -333,9 +337,11 @@ struct StoryService {
     /// 本文として扱われ、上限と切り詰めを通る）。
     static let reactions = ["❤️", "😍", "😂", "😮", "😢", "👏"]
 
-    func react(id: String, emoji: String) async throws {
-        struct Body: Encodable { let emoji: String }
-        try await api.authorizedVoid(.post, "/stories/\(encoded(id))/replies", body: Body(emoji: emoji))
+    func react(id: String, emoji: String, store: Locked<TypingDrafts> = TypingDrafts.session) async throws {
+        struct Body: Encodable { let emoji: String; let id: String }
+        let key = store.withLock { $0.sendKeys.key(for: .storyReaction(id), text: emoji) }
+        try await api.authorizedVoid(.post, "/stories/\(encoded(id))/replies", body: Body(emoji: emoji, id: key))
+        store.withLock { $0.sendKeys.sent(.storyReaction(id), text: emoji) }
     }
 
     /// 投票スタンプに票を入れる（`POST /stories/{id}/vote`・`choice` は "a" か "b"）。

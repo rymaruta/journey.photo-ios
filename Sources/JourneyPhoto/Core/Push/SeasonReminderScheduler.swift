@@ -1,7 +1,7 @@
 import Foundation
 import UserNotifications
 
-/// 端末の中だけの知らせを**1件だけ**予約して入れ替える（見頃のお知らせ・ストーリーが消える前の知らせ）。
+/// 端末の中だけの知らせを**1件だけ**予約して入れ替える（見頃のお知らせ・旅の前の晩と帰った次の日・ストーリーが消える前の知らせ）。
 /// サーバーには何も送らない。中身の作り方だけを知らせごとに渡す（`SeasonReminderScheduler`・`StoryKeepReminderScheduler`）。
 ///
 ///  - **許可を新しく求めない。** 呼ぶ側が「受け取る設定がオンで、端末の許可もある」かを渡す（`allowed`）。
@@ -108,6 +108,16 @@ enum LocalReminderSystem {
         // 主スレッドを 44316.8ms 止めていた（run 1592）。列で消し、消し終わるのを待ってから `add` に進む
         PendingNotificationRemoval.remove(ids)
         await PendingNotificationRemoval.drained()
+    }
+
+    /// その予約がまだ端末に残っているか（鳴ったら消える）
+    static func isPending(_ id: String) async -> Bool {
+        guard !PendingNotificationRemoval.disabled else { return false }
+        return await withCheckedContinuation { (done: CheckedContinuation<Bool, Never>) in
+            UNUserNotificationCenter.current().getPendingNotificationRequests { requests in
+                done.resume(returning: requests.contains { $0.identifier == id })
+            }
+        }
     }
 }
 

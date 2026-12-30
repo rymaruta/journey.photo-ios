@@ -246,10 +246,10 @@ final class FriendWishTalkModel: ObservableObject {
         failure = nil
         // 送っている間も欄は打てるので、押した時点の文で送り、同じ文で鍵を片づける
         let line = text
-        let key = drafts.withLock { $0.photoKeys.key(itemId: photoId, peerId: peerId, text: line) }
+        let key = drafts.withLock { $0.sendKeys.key(for: .direct(itemId: photoId, peerId: peerId), text: line) }
         do {
             try await DMPhotoSend.send(service: service, me: me, peerId: peerId, photoId: photoId, text: line, clientId: key)
-            drafts.withLock { $0.photoKeys.sent(itemId: photoId, peerId: peerId, text: line) }
+            drafts.withLock { $0.sendKeys.sent(.direct(itemId: photoId, peerId: peerId), text: line) }
             // 送っている間に続きを打っていたら、その文は残す（`TypingDrafts.sent`）
             TypingDrafts.sent(line, on: place, in: drafts)
             return true

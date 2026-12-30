@@ -6,7 +6,8 @@ import Photos
 ///
 /// 1.1.96 でストーリーの「＋」のために作った一覧（札 #627）を、投稿の入口にも使う。今のインスタと同じ形:
 /// 先頭のマスはカメラ、続いて写真が新しい順（並びは `LibraryOrder` から選べる）。**マスを押すとそのまま次の画面へ**（投稿は欄を書く画面、
-/// ストーリーは作る画面）。右上の「選択」で何枚かに印を付けて「次へ（N枚）」でも進める。
+/// ストーリーは作る画面）。右上の「選択」で何枚かに印を付けて「次へ（N枚）」でも進める。マスを長押しすると選ぶ形になり、
+/// そのままなぞると続けて印が付く（`LibrarySweep`）。
 /// 決まりは `StoryLibraryRules`（名前はストーリーのままだが、投稿と共通）。許可の段（すべて・一部・無し）で
 /// 何を出すかは使う画面（`UploadView.libraryStage`・`StoryComposerView.pickStage`）が決める。
 ///
@@ -27,6 +28,8 @@ struct LibraryGrid: View {
     let loadingId: String?
     /// 読み込み中（並びに入れている最中）
     let loading: Bool
+    /// 印の上限（投稿とストーリーで違ってよい）
+    let limit: Int
     /// 識別子の頭（投稿は `post.library`、ストーリーは `story.library`）
     var idPrefix: String = "story.library"
     /// カメラのマスの読み上げの補足（投稿とストーリーで言うことが違う）
@@ -39,12 +42,17 @@ struct LibraryGrid: View {
     var onComposition: (() -> Void)? = nil
     let onOrder: (LibraryOrder) -> Void
     let onTap: (StoryLibraryRules.Item) -> Void
+    /// 長押ししてなぞった印（選んだ順）。受けた画面は「選択」も入れる
+    let onSweep: ([String]) -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    /// 長押しした写真の控え（離したときに、同じマスのボタンが印を外さないように）
+    @State private var hold = LibrarySweepHold()
+
+    private var columnCount: Int { StoryLibraryRules.columns(accessibilitySize: dynamicTypeSize.isAccessibilitySize) }
 
     private var columns: [GridItem] {
-        let count = StoryLibraryRules.columns(accessibilitySize: dynamicTypeSize.isAccessibilitySize)
-        return Array(repeating: GridItem(.flexible(), spacing: WebTheme.gridSpacing), count: count)
+        Array(repeating: GridItem(.flexible(), spacing: WebTheme.gridSpacing), count: columnCount)
     }
 
     var body: some View {
@@ -96,6 +104,11 @@ struct LibraryGrid: View {
                 ForEach(items) { item in
                     cell(item)
                 }
+            }
+            .background {
+                LibrarySweepCatcher(items: items, marked: selecting ? marked : [], limit: limit,
+                                    columns: columnCount, lead: onComposition == nil ? 1 : 2,
+                                    isEnabled: !loading, hold: hold, onMarks: onSweep)
             }
             if loaded && items.isEmpty {
                 Text(StoryLibraryRules.emptyTitle)
@@ -187,7 +200,9 @@ struct LibraryGrid: View {
 
     private func cell(_ item: StoryLibraryRules.Item) -> some View {
         let number = StoryLibraryRules.markNumber(marked, id: item.id)
-        return Button { onTap(item) } label: {
+        return Button {
+            if !hold.swallows(item.id) { onTap(item) }
+        } label: {
             Color.clear
                 .aspectRatio(StoryLibraryRules.cellAspect, contentMode: .fit)
                 .overlay {
@@ -275,14 +290,14 @@ final class LibraryFeed: ObservableObject {
 
     init(includesVideos: Bool = true) {
         self.includesVideos = includesVideos
-        access = Self.currentAccess()
+        access = PhotoLibrary.access
     }
 
     var content: StoryLibraryRules.Content { StoryLibraryRules.content(for: access) }
 
     /// 許可の段を読み直し、一覧を出す段なら読み直す
     func refresh() {
-        access = Self.currentAccess()
+        access = PhotoLibrary.access
         guard case .grid = content else {
             fetchTask?.cancel()
             items = []
@@ -348,14 +363,6 @@ final class LibraryFeed: ObservableObject {
         deinit {
             PHPhotoLibrary.shared().unregisterChangeObserver(observer)
         }
-    }
-
-    private static func currentAccess() -> StoryCameraRules.LibraryAccess {
-        #if canImport(Darwin)
-        return StoryCameraRules.libraryAccess(PhotoLibrary.status)
-        #else
-        return .notDetermined
-        #endif
     }
 
     /// 新しい順の写真と動画（`StoryLibraryRules.maxItems` まで）。**重いので画面の処理の外で**

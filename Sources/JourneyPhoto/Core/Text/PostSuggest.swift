@@ -5,8 +5,8 @@ import Foundation
 /// **2026-11-15 判断（owner「推奨は頼むわ」）:**
 /// - 候補を作るのは**端末の AI（Apple Foundation Models）だけ**（`OnDeviceAI`・`PostSuggester`）。写真も文も
 ///   端末の外へ送らないので、費用は0円、プライバシーポリシーも変えない。Bedrock は使わない
-/// - 端末の AI が使えない機種・OS では、説明とタグの候補は出さない。**題の候補だけ、決まった文の型で作る**
-///   （2026-12-19 板「最高の案」の案4・`PostTitleIdeas`。AI ではないので「AI」と言わず、回数も数えない）
+/// - 端末の AI が使えない機種・OS では、説明の候補は出さない。**題とタグの候補だけ、決まった型で作る**
+///   （2026-12-19 板「最高の案」の案4・`PostTitleIdeas`、2026-12-30 `PostTagIdeas`。AI ではないので「AI」と言わず、回数も数えない）
 /// - 材料は端末の中にあるものだけ: 撮影地・結んだ観光スポットの名前、観光スポットの台帳の季節と時間帯、
 ///   撮った日時、写真の中身（Vision の分類 `VNClassifyImageRequest` を端末の中で使う）
 /// - 候補は押せば入り、要らなければ無視できる。**入力欄を勝手に書き換えない**（候補の札を押したときだけ入る）
@@ -232,9 +232,10 @@ enum PostSuggest {
         return result.caption
     }
 
-    /// タグの候補（まとめて付くので、写真ごとの候補を前の写真から順に合わせる）。3つまで
-    static func tags(_ results: [Result?]) -> [String] {
-        choices(results.compactMap { $0 }.flatMap(\.tags))
+    /// タグの候補（まとめて付くので、写真ごとの候補を前の写真から順に合わせる）。3つまで。
+    /// - Parameter shots: 並んだ写真。季節と時刻のタグは、全部の写真に合うものだけ残す（`PostTagIdeas.fits`）
+    static func tags(_ results: [Result?], shots: [PostTagIdeas.Shot] = []) -> [String] {
+        choices(results.flatMap { $0?.tags ?? [] }.filter { PostTagIdeas.fits($0, shots: shots) })
     }
 
     /// タグの札の並び。**候補を先頭に**、残りは決まった並びのまま（札を増やさない・押す回数も同じ）

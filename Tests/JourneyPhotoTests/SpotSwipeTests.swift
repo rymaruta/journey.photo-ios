@@ -64,6 +64,17 @@ final class SpotSwipeTests: XCTestCase {
         XCTAssertNil(SpotSwipe.cover(spots: [noPhoto], excluding: [], day: 3), "写真を出せる場所が無ければ写真なしの札")
     }
 
+    /// 今日の一問（探すに出る）の選択肢の場所は、入口の写真に使わない（答えの手がかりになる）
+    func testSwipeCoverAvoidsQuizChoices() throws {
+        let quiz = try XCTUnwrap(DailyQuiz.parse(Data(DailyQuizTests.json(date: "2026-09-27").utf8), date: "2026-09-27"))
+        let spots = try quiz.choices.map { try spot($0.spotId) } + [try spot("sp_other")]
+        let cards = HomeTopCard.withSwipe([.theme], spots: spots, today: nil, quiz: quiz)
+        XCTAssertEqual(cards, [.swipe(cover: spots.last), .theme])
+        XCTAssertEqual(HomeTopCard.swipeShown([.theme], quiz: quiz), Set(quiz.choices.map(\.spotId)))
+        // 前提: 問題が無い日は、選択肢の場所が選ばれる
+        XCTAssertNotEqual(HomeTopCard.withSwipe([.theme], spots: spots, today: nil), cards)
+    }
+
     func testSwipeCoverIsStableWithinADay() throws {
         let spots = try ["a", "b", "c", "d"].map { try spot($0) }
         XCTAssertEqual(SpotSwipe.cover(spots: spots, excluding: [], day: 20_000)?.spotId,

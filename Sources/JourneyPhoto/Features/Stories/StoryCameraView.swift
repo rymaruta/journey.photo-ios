@@ -1288,20 +1288,6 @@ extension StoryCameraRules.Flash {
     }
 }
 
-/// 写真ライブラリの許可を、画面の外の決まり（`StoryCameraRules.LibraryAccess`）の形に直す
-extension StoryCameraRules {
-    static func libraryAccess(_ status: PHAuthorizationStatus) -> LibraryAccess {
-        switch status {
-        case .authorized: return .authorized
-        case .limited: return .limited
-        case .denied: return .denied
-        case .restricted: return .restricted
-        case .notDetermined: return .notDetermined
-        @unknown default: return .denied
-        }
-    }
-}
-
 extension StoryCameraModel: AVCaptureFileOutputRecordingDelegate {
     nonisolated func fileOutput(_ output: AVCaptureFileOutput, didFinishRecordingTo outputFileURL: URL,
                                 from connections: [AVCaptureConnection], error: Error?) {

@@ -96,6 +96,36 @@ final class UploadUnreadableDraftTests: XCTestCase {
         XCTAssertEqual(store().draft(for: "a")?.unreadableAssetIds, ["cloud"], "2回目の保存で読めなかった写真が消えた")
     }
 
+    /// 下書きから読み直す写真には、OS の写真選びで（位置を外して）選んだ写真が混ざるので、写真アプリの位置を入れない
+    func testReloadedDraftPhotoDoesNotTakeTheLibraryLocation() async {
+        _ = await savedWithUnreadableLibraryPhoto()
+        let next = model { _ in Data([2]) }
+        next.setAttachesLocation(true)
+        next.libraryLocation = { _ in Photo.Coords(lat: 35.01, lng: 135.77) }
+        let restored = await next.restoreDraft()
+        XCTAssertTrue(restored)
+        await waitUntil("読み直した写真が並ぶ") { next.items.count == 2 && !next.isLoadingPicked }
+        XCTAssertNil(next.items.last?.prepared.coords)
+    }
+
+    /// 旅の下書きの「もう一度」（`unreadDraft`）で読み直しても、旅のものでない写真には入れない
+    func testTripRetryKeepsThePickedPhotoWithoutLocation() async {
+        _ = await savedWithUnreadableLibraryPhoto()
+        var isOnline = false
+        let next = model { _ in isOnline ? Data([2]) : nil }
+        next.setAttachesLocation(true)
+        next.libraryLocation = { _ in Photo.Coords(lat: 35.01, lng: 135.77) }
+        let restored = await next.restoreDraft()
+        XCTAssertTrue(restored)
+        await waitUntil("読み直しが終わる") { !next.isLoadingPicked && next.errorMessage != nil }
+        next.items = []
+        isOnline = true
+        let shot = LibraryShot(id: "trip", date: Date(timeIntervalSince1970: 1_789_263_000), lat: 35, lng: 135)
+        let trip = LibraryTrip(id: "t", shots: [shot], start: shot.date, end: shot.date, days: [], center: nil, timeZone: .current)
+        await next.loadLibraryAssets(["cloud", "trip"], plan: TripPostPlan(trip: trip, shotIds: ["cloud", "trip"]))
+        XCTAssertEqual(next.items.map { $0.prepared.coords != nil }, [false, true])
+    }
+
     // MARK: - OS の写真選びの分
 
     /// OS の写真選びで読めなかった写真も、id で下書きに残り、開き直すと読み直す

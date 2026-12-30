@@ -3,11 +3,11 @@ import Foundation
 /// **見頃のお知らせ**（行きたい場所の季節が来たら知らせる・端末の中だけ）。
 ///
 /// owner・2026-09-30 の「毎日開く理由」案③。サーバーは使わない——端末の中で1件だけ予約する
-/// ローカル通知（`SeasonReminderScheduler`）。
+/// ローカル通知（`SeasonReminderScheduler`。入れ替えるのは `LocalReminderCenter`）。
 ///
 /// ## 決まりごと
 ///
-///  - 予約するのは**次の季節の始まり**（3月・6月・9月・12月の1日）の朝9時（端末の時刻帯）に**1件だけ**。
+///  - 予約するのは**次の季節の始まり**（3月・6月・9月・12月の1日。旅と重なれば空いている次の日）の朝9時（端末の時刻帯）に**1件だけ**。
 ///    季節ごとに1回＝「多くても週に1回」の約束の内側（案③）
 ///  - 知らせるのは、「行きたい」に入れた**公開済みのスポットのうち、その季節の案内を持つもの**があるときだけ。
 ///    無ければ予約しない（空の知らせを送らない）
@@ -20,6 +20,8 @@ enum SeasonReminder {
     struct Plan: Equatable {
         /// 予約する時刻（グレゴリオ暦・`year` `month` `day` `hour`。時刻帯は付けない＝鳴る時点のその土地の時刻）
         let fireAt: DateComponents
+        /// 鳴らす日（`YYYY-MM-DD`）
+        let day: String
         /// "spring"〜"winter"
         let season: String
         let title: String
@@ -65,24 +67,36 @@ enum SeasonReminder {
         return c
     }
 
-    /// `now` のあとの最初の季節の始まり（その季節の最初の月の1日の `hour` 時）。
-    /// **季節の始まりの日の `hour` 時より前なら、その日**——朝のうちに開いて、その朝の知らせを
-    /// 次の季節へ入れ替えて消していた
-    static func nextSeasonStart(after now: Date, calendar: Calendar) -> (year: Int, month: Int) {
+    /// `now` のあとの最初の知らせの日。その季節の最初の月の1日で、**1日の `hour` 時より前なら、その日**
+    /// ——朝のうちに開いて、その朝の知らせを次の季節へ入れ替えて消していた。
+    ///
+    /// - `busy`: 旅の日と、旅の知らせが鳴る日（`TripReminder.busyDays`）。重なれば、空いている次の日へずらす（2026-12-30）
+    /// - `rung`: もう鳴った季節（`YYYY-MM`）。鳴ったあとに旅行プランを足して1日が埋まっても、2度目を鳴らさない
+    static func nextFire(after now: Date, calendar: Calendar, busy: Set<String> = [],
+                         rung: String? = nil) -> (year: Int, month: Int, day: Int)? {
         let c = calendar.dateComponents([.year, .month, .day, .hour], from: now)
         let year = c.year ?? 2000
         let month = c.month ?? 1
-        if [3, 6, 9, 12].contains(month), c.day == 1, (c.hour ?? 0) < hour { return (year, month) }
-        // 季節の最初の月: 3・6・9・12
-        for start in [3, 6, 9, 12] where start > month {
-            return (year, start)
+        let passed = (month, c.day ?? 1, c.hour ?? 0)
+        let starts = [3, 6, 9, 12].map { (year, $0) } + [(year + 1, 3), (year + 1, 6)]
+        for (y, m) in starts where y > year || m >= month {
+            guard seasonKey(year: y, month: m) != rung,
+                  let day = (1...latestDay).first(where: { !busy.contains(ymd(y, m, $0)) }) else { continue }
+            if y > year || (m, day, hour) > passed { return (y, m, day) }
         }
-        return (year + 1, 3)
+        return nil
     }
 
+    /// 1日からずらしてよい日の限り
+    static let latestDay = 14
+
+    static func seasonKey(year: Int, month: Int) -> String { String(format: "%04d-%02d", year, month) }
+    static func ymd(_ year: Int, _ month: Int, _ day: Int) -> String { String(format: "%04d-%02d-%02d", year, month, day) }
+
     /// 次の予約。知らせるものが無ければ nil
-    static func plan(now: Date, spots: [OfficialSpot], wishlist: Set<String>, calendar: Calendar) -> Plan? {
-        let next = nextSeasonStart(after: now, calendar: calendar)
+    static func plan(now: Date, spots: [OfficialSpot], wishlist: Set<String>, calendar: Calendar,
+                     busy: Set<String> = [], rung: String? = nil) -> Plan? {
+        guard let next = nextFire(after: now, calendar: calendar, busy: busy, rung: rung) else { return nil }
         func localSeason(of spot: OfficialSpot) -> String {
             SpotBodyText.season(ofMonth: next.month, latitude: spot.coords?.lat)
         }
@@ -102,21 +116,8 @@ enum SeasonReminder {
                 "\(first) on your want-to-go list has \(withArticle(label.lowercased())) guide.")
             : L("行きたい場所の「\(first)」ほか\(names.count - 1)か所に\(label)の撮影ガイドがあります。",
                 "\(first) and \(names.count - 1) more on your want-to-go list have \(label.lowercased()) guides.")
-        var fireAt = DateComponents()
-        // **暦を付ける。** 付けないと予約（トリガー）は端末の暦で読む——和暦の端末で「令和2026年」、
-        // 仏暦で過去の年になり、一度も鳴らなかった（56686f6 のレビュー）
-        // 時刻帯は付けない——付けると予約した時点の時刻帯の 9時に固定され、アプリを開かずに旅先へ
-        // 移ると深夜に鳴りうる。付けなければ、鳴る時点のその土地の 9時（実機での確認は未）
-        var fireCalendar = Calendar(identifier: .gregorian)
-        // 暦の時刻帯も**端末に追従する**ものにする（`.current` は予約した時点の時刻帯を写し取る）。
-        // 実機での `nextTriggerDate()` の確認は未
-        fireCalendar.timeZone = .autoupdatingCurrent
-        fireAt.calendar = fireCalendar
-        fireAt.year = next.year
-        fireAt.month = next.month
-        fireAt.day = 1
-        fireAt.hour = hour
-        return Plan(fireAt: fireAt, season: season,
+        let day = ymd(next.year, next.month, next.day)
+        return Plan(fireAt: LocalReminderTime.components(day: day, hour: hour), day: day, season: season,
                     title: L("\(label)の観光スポット", "\(label) photo spots"), body: body,
                     slugs: picked.map(\.slug))
     }

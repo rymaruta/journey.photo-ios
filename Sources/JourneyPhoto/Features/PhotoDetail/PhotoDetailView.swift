@@ -94,8 +94,8 @@ struct PhotoDetailView: View {
     @State private var commentFocusDone = false
     /// 写真を DM で送っている相手（二度押しで2通送らない）
     @State private var sendingPhotoTo: String?
-    /// 送れなかった1通の鍵（押し直しで二重に届けない・`DMPhotoSend.Keys`）
-    @State private var sendKeys = DMPhotoSend.Keys()
+    /// 送れなかった1通の鍵（押し直しで二重に届けない・`SendKeys`）
+    @State private var sendKeys = SendKeys()
     @State private var showViewer = false
     /// つまんで地図へ（離した所が `PinchToMap.openScale` 以下）。行き先は「地図で見る ›」と同じ地図
     @State private var pinchOpensMap = false
@@ -282,7 +282,7 @@ struct PhotoDetailView: View {
     private var knownEdits: [String: Photo] {
         environment.gallery.edits.pending(in: siblings).merging(edits) { _, here in here }
     }
-    /// コメント・いいねを受け付けるか（下書きは受け付けない・`PhotoDetailRules.acceptsReactions`）
+    /// コメント・いいねを受け付けるか（非公開の写真は受け付けない・`PhotoDetailRules.acceptsReactions`）
     private var acceptsReactions: Bool { PhotoDetailRules.acceptsReactions(published: shown.published) }
 
     init(photo: Photo, fromPublicFeed: Bool = true, context: [Photo] = [], focusCommentId: String? = nil,
@@ -777,7 +777,7 @@ struct PhotoDetailView: View {
                 },
                 isSignedIn: auth.userId != nil,
                 signInResolving: auth.isResolving,
-                // 下書きにはハートを出さない（押すと灯ってから黙って消え、断りは画面の裏に出ていた）
+                // 非公開の写真にはハートを出さない（押すと灯ってから黙って消え、断りは画面の裏に出ていた）
                 acceptsLike: { PhotoDetailRules.acceptsReactions(published: $0.published) },
                 onDoubleTapLike: { shown in Task { await likeFromViewer(shown) } },
                 onToggleLike: { shown in Task { await toggleLikeFromViewer(shown) } },
@@ -1951,10 +1951,10 @@ struct PhotoDetailView: View {
         sendingPhotoTo = user.id
         defer { sendingPhotoTo = nil }
         do {
-            let key = sendKeys.key(itemId: photoId, peerId: user.id)
+            let key = sendKeys.key(for: .direct(itemId: photoId, peerId: user.id))
             try await DMPhotoSend.send(service: environment.dm, me: auth.userId, peerId: user.id, photoId: photoId,
                                        clientId: key)
-            sendKeys.sent(itemId: photoId, peerId: user.id)
+            sendKeys.sent(.direct(itemId: photoId, peerId: user.id))
             showSendSheet = false
             toasts.show(SendSheetLayout.sentLabel(user.displayName))
         } catch {
@@ -2249,7 +2249,7 @@ struct PhotoDetailView: View {
         // 載らず個別ページが建たない。Web は絞った写真を読まないので、ホームの
         // `?photo=` に振り替えても「見つかりませんでした」になる——受け取った人
         // （フォロワー本人も）が開けない。自分のページから開いた自分の写真も同じ
-        // 下書き（非公開）も同じ（Web が読む一覧に載らない）
+        // 非公開の写真も同じ（Web が読む一覧に載らない）
         guard CollectionScreen.isShareable(latest) else { return nil }
         return PhotoLink.url(photoId: item.id,
                              isPublished: fromPublicFeed && latest.published != false)
@@ -2274,8 +2274,7 @@ struct PhotoDetailView: View {
         guard !likeCounts.isSending(current.id) else { return nil }
         clearNotices()
         guard acceptsReactions else {
-            model.errorMessage = L("下書きにはいいねできません。公開すると付けられます",
-                                   "Drafts can't be liked. Publish the photo first.")
+            model.errorMessage = PhotoDetailRules.privateLikeNotice
             return nil
         }
         // 🔴 **未ログインは「ログインする」を出す**（2026-10-11）。以前は赤字だけで、
@@ -2630,8 +2629,7 @@ struct PhotoDetailView: View {
                     commentSignInLine
                 }
             } else {
-                Text(L("下書きにはコメントできません。公開すると受け付けます",
-                       "Drafts can't receive comments. Publish the photo first."))
+                Text(PhotoDetailRules.privateCommentNotice)
                     .font(JPFont.caption)
                     .foregroundStyle(WebTheme.text3)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -3770,11 +3768,19 @@ enum PhotoDetailRules {
         return comment
     }
 
-    /// コメント・いいねを受け付ける写真か。**下書き（`published == false`）は受け付けない**
+    /// コメント・いいねを受け付ける写真か。**非公開の写真（`published == false`）は受け付けない**
     /// ——サーバーが断る（`comments.ts` の getComments・postComment、`likes.ts` の条件
-    /// `published = :pub`）。出したままだと、下書きを開くたびに「コメントを読み込めません
+    /// `published = :pub`）。出したままだと、非公開の写真を開くたびに「コメントを読み込めません
     /// でした」が直らず、送ると「写真が見つかりません」になっていた
     static func acceptsReactions(published: Bool?) -> Bool { published != false }
+
+    /// 非公開の写真でいいねを押したとき・コメントの欄の代わりに出す文。「下書き」は書きかけの投稿の呼び名なので使わない
+    static var privateLikeNotice: String {
+        L("非公開の写真にはいいねできません。公開すると付けられます", "Private photos can't be liked. Publish the photo first.")
+    }
+    static var privateCommentNotice: String {
+        L("非公開の写真にはコメントできません。公開すると受け付けます", "Private photos can't receive comments. Publish the photo first.")
+    }
 
     /// コメントの行の「…」に何を出すか（2026-10-11）。
     ///
@@ -3789,7 +3795,7 @@ enum PhotoDetailRules {
         return (!isMine, true)
     }
 
-    /// コメント・いいねを読み直す鍵。**受け付けるかどうかも入れる**——編集で下書きを
+    /// コメント・いいねを読み直す鍵。**受け付けるかどうかも入れる**——編集で非公開の写真を
     /// 公開しても、人と写真が同じなので読み直さず、開いたときの「コメントを読み込めません
     /// でした」と空のいいねの数が残っていた
     static func reloadKey(userId: String?, photoId: String, published: Bool?) -> String {

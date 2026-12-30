@@ -51,8 +51,8 @@ struct OfficialSpotView: View {
     @State private var sendFacesLoaded = false
     @State private var sendFacesLoading = false
     @State private var sendingTo: String?
-    /// 送れなかった1通の鍵（`DMPhotoSend.Keys`）
-    @State private var sendKeys = DMPhotoSend.Keys()
+    /// 送れなかった1通の鍵（`SendKeys`）
+    @State private var sendKeys = SendKeys()
     /// 下の札へ移れる所か（ストーリーの上では移れない）。知らせの「見る」を付けるかを決める
     @Environment(\.tabMovesReachable) private var tabMovesReachable
     /// 渡された写真は開いた時点の写しなので、ブロック／通報をここで反映する。
@@ -499,10 +499,10 @@ struct OfficialSpotView: View {
         defer { sendingTo = nil }
         do {
             // 押し直しは同じ鍵で（答えだけ落ちて届いていた回に、同じ場所が2通届かない）
-            let key = sendKeys.key(itemId: pageURL.absoluteString, peerId: user.id)
+            let key = sendKeys.key(for: .direct(itemId: pageURL.absoluteString, peerId: user.id))
             try await DMSpotShare.send(service: environment.dm, me: auth.userId, peerId: user.id, pageURL: pageURL,
                                        clientId: key)
-            sendKeys.sent(itemId: pageURL.absoluteString, peerId: user.id)
+            sendKeys.sent(.direct(itemId: pageURL.absoluteString, peerId: user.id))
             showSendSheet = false
             toasts.show(SendSheetLayout.sentLabel(user.displayName))
         } catch {
