@@ -4821,7 +4821,8 @@ final class ScreenshotTests: JPUITestCase {
         eve.terminate()
 
         let back = launchTrunk(["-JPTripPlanFixture", "YES", "-JPTripReminderFixture", "back", "-JPPreviewDevelop", "YES",
-                                "-JPPreviewLocalBackend", "YES", "-JPPreviewGroups", "YES"],
+                                "-JPPreviewLocalBackend", "YES", "-JPPreviewDM", "YES", "-JPPreviewGroups", "YES"],
+                               // グループの見本（自分の写真は0枚と答える）は DM の見本が無いと動かない。
                                // 前の試験が下書きに残した同じ見本の写真があると札が出ないので、この試験だけの人で開く
                                userId: "ui-reminder-\(UUID().uuidString)")
         let close = back.buttons["tripDraft.close"].firstMatch
