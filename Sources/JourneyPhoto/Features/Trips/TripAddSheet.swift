@@ -349,8 +349,8 @@ struct TripAddSheet: View {
                 error = blocked.text
                 return
             }
-            guard let next = Self.daysAdding(place.item, to: plan.planId, day: chosenDay, in: fresh) else {
-                // 開いている間に日程が変わり、選んだ日に入れられなくなった（日が消えた・いっぱい）
+            guard let next = Self.daysAdding(place.item, to: plan.planId, day: chosenDay, shown: plan.days, in: fresh) else {
+                // 開いている間に日程が変わり、選んだ日に入れられなくなった（日が消えた、ずれた、いっぱい）
                 error = L("このプランの日程が変わりました。日を選び直してください。",
                           "This trip changed. Please choose a day again.")
                 await plans.load(environment: environment)
@@ -412,10 +412,12 @@ struct TripAddSheet: View {
         return .success(fresh)
     }
 
-    /// いまのサーバーの日程（`fresh`）に足した日程。プランが無い・入れられない日・その日にもう入っているなら nil
-    nonisolated static func daysAdding(_ item: TripItem, to planId: String, day: Int?, in fresh: [TripPlan]) -> [TripDay]? {
+    /// いまのサーバーの日程（`fresh`）に足した日程。プランが無い・入れられない日・その日にもう入っている・
+    /// 選んだときに見えていた日程（`shown`）と日がずれているなら nil
+    nonisolated static func daysAdding(_ item: TripItem, to planId: String, day: Int?, shown: [TripDay], in fresh: [TripPlan]) -> [TripDay]? {
         guard let current = fresh.first(where: { $0.planId == planId }) else { return nil }
-        if let day, TripPlanEdit.contains(item, in: current.days, day: day) { return nil }
+        if let day, TripPlanEdit.contains(item, in: current.days, day: day)
+            || !TripPlanEdit.isSameDay(day, shown: shown, now: current.days) { return nil }
         return TripPlanEdit.adding(item, to: current.days, day: day)
     }
 

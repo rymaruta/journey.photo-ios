@@ -422,7 +422,8 @@ enum LightForecastText {
     }
 
     /// 画面の段と、「今日」「明日」を決める時刻。**一度出した一覧は、読み直している間も、読み直しに失敗しても残す**
-    /// （観光スポットの頁から戻るたびに読み直すので、消すと見ていた位置を失い、圏外では予報が読めなくなる）
+    /// （観光スポットの頁から戻るたびに読み直すので、消すと見ていた位置を失い、圏外では予報が読めなくなる）。
+    /// Pro やログインが切れた答えのときは、一覧ではなく案内を出す
     struct Board: Equatable {
         enum Phase: Equatable {
             case loading
@@ -454,7 +455,10 @@ enum LightForecastText {
         }
 
         mutating func fail(_ failure: Failure) {
-            if !hasList { phase = .failed(failure) }
+            switch failure {
+            case .notPro, .signedOut: phase = .failed(failure)
+            case .unavailable, .unreachable, .other: if !hasList { phase = .failed(failure) }
+            }
         }
     }
 

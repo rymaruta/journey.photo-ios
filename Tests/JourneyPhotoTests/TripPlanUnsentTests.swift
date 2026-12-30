@@ -296,7 +296,7 @@ final class TripPlanUnsentTests: XCTestCase {
         let server = Server([plan([[item("a")]])])
         center.keep(base: plan([[item("a")]]), mine: draft([[item("a"), item("b")]]))
         let plans = try await plansToAdd(center, server).get()
-        XCTAssertEqual(TripAddSheet.daysAdding(item("c"), to: "p", day: 0, in: plans), [TripDay(items: [item("a"), item("b"), item("c")])],
+        XCTAssertEqual(TripAddSheet.daysAdding(item("c"), to: "p", day: 0, shown: server.plans[0].days, in: plans), [TripDay(items: [item("a"), item("b"), item("c")])],
                        "残した直しを追い越して足した")
         XCTAssertNil(center.unsent("p"))
         XCTAssertEqual(server.patches.count, 1)
@@ -321,6 +321,29 @@ final class TripPlanUnsentTests: XCTestCase {
         }
         XCTAssertEqual(server.patches.count, 0)
         XCTAssertEqual(center.unsent("p")?.mine, mine, "選んでもらう前に消した")
+    }
+
+    /// 先に戻ったあと、日程の画面が後ろで送っている間は、終わるのを待ってから足す。終わらなければ足さない
+    func testAddingWaitsForTheScreenThatIsStillSending() async {
+        let center = launch()
+        let mine = draft([[item("a"), item("b")]])
+        center.keep(base: plan([[item("a")]]), mine: mine)
+        center.beginEditing("p")
+        let server = Server([plan([[item("a")]])])
+        let blocked = await center.sendBeforeAdding(to: "p", remote: server.remote, patience: 0)
+        XCTAssertEqual(blocked, Labels.Common.checkConnection, "送っている最中の直しを追い越して足せる")
+        // 待っている間に、画面が送り終えた
+        let waiting = Task { await center.sendBeforeAdding(to: "p", remote: server.remote) }
+        await Task.yield()
+        center.sent("p", mine, now: plan([[item("a"), item("b")]], at: 2))
+        let done = await waiting.value
+        XCTAssertNil(done)
+        XCTAssertEqual(server.patches.count, 0, "画面が送った分を、もう一度送った")
+        // 止まっている直しは、待たずに確かめてもらう
+        center.keep(base: plan([[item("a")]]), mine: mine)
+        center.stop("p")
+        let asked = await center.sendBeforeAdding(to: "p", remote: server.remote)
+        XCTAssertEqual(asked, TripAutosave.askToast("金沢の旅"))
     }
 
     /// 画面に出る文（中黒で区切らない・「捨てる」を使わない）

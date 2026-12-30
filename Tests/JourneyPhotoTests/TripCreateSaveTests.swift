@@ -95,6 +95,36 @@ final class TripCreateSaveTests: XCTestCase {
         XCTAssertEqual(StubProtocol.requestCount, 1, "二重に作っている")
     }
 
+    /// 先に戻った別のプランを後ろで送っている間に押しても、終わるのを待って作る・送る（押しても何も起きない回を作らない）
+    func testWritesWaitForAnotherPlansWrite() async {
+        /// 1つ目の書き込みを止めている間に `next` を始め、離してから答えを見る
+        func whileAnotherIsSending(_ next: @escaping @MainActor (TripPlansModel, AppEnvironment) async -> String?) async -> String? {
+            StubProtocol.reset()
+            StubProtocol.respondInOrder([(200, #"{"plans":[]}"#), (200, #"{"plans":[{"planId":"new","title":"旅","days":[]}]}"#)])
+            let gate = Gate(holds: 1)
+            let env = environment(tokens: GatedTokenProvider(token: "t", gate: gate))
+            let plans = TripPlansModel()
+            let first = Task { await plans.update("a", TripPlanService.Patch(title: "A"), environment: env) }
+            await gate.untilWaiting()
+            XCTAssertEqual(plans.busy, "a")
+            let second = Task { await next(plans, env) }
+            try? await Task.sleep(nanoseconds: 100_000_000)
+            XCTAssertEqual(StubProtocol.requestCount, 0)
+            await gate.open()
+            let ok = await first.value
+            XCTAssertTrue(ok)
+            return await second.value
+        }
+        let model = TripCreateModel(initial: [place()])
+        model.title = "旅"
+        let made = await whileAnotherIsSending { plans, env in await model.save(plans: plans, environment: env) }
+        XCTAssertEqual(made, "new", "新しいプランの保存を押しても、何も起きない")
+        let updated = await whileAnotherIsSending { plans, env in
+            await plans.update("b", TripPlanService.Patch(title: "B"), environment: env) ? "b" : nil
+        }
+        XCTAssertEqual(updated, "b", "別のプランの直しが送れない")
+    }
+
     /// 選んだ場所が無ければ送らない（空のプランを作らない）
     func testNothingPickedDoesNotSend() async {
         let env = environment()

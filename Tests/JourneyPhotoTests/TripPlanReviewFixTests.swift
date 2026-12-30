@@ -100,12 +100,12 @@ final class TripPlanReviewFixTests: XCTestCase {
         let fresh = TripPlan(planId: "p", title: "t",
                              days: [TripDay(items: [.spot(spotId: "a", note: nil), .spot(spotId: "b", note: nil)])])
         let item = TripItem.spot(spotId: "new", note: nil)
-        let next = TripAddSheet.daysAdding(item, to: "p", day: 0, in: [fresh])
+        let next = TripAddSheet.daysAdding(item, to: "p", day: 0, shown: stale.days, in: [fresh])
         XCTAssertEqual(next?.first?.items.count, 3, "日程の画面が後から足した b が残っていない")
         XCTAssertEqual(TripPlanEdit.adding(item, to: stale.days, day: 0)?.first?.items.count, 2,
                        "開いたときの日程に足すと b が消える（直す前の筋道）")
-        XCTAssertNil(TripAddSheet.daysAdding(item, to: "gone", day: 0, in: [fresh]), "消えたプランには送らない")
-        XCTAssertNil(TripAddSheet.daysAdding(item, to: "p", day: 5, in: [fresh]), "無くなった日には送らない")
+        XCTAssertNil(TripAddSheet.daysAdding(item, to: "gone", day: 0, shown: stale.days, in: [fresh]), "消えたプランには送らない")
+        XCTAssertNil(TripAddSheet.daysAdding(item, to: "p", day: 5, shown: stale.days, in: [fresh]), "無くなった日には送らない")
     }
 
     // MARK: - D. 裏に回るとき

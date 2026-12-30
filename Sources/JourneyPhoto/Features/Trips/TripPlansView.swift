@@ -639,7 +639,8 @@ final class TripPlansModel: ObservableObject {
 
     @Published private(set) var plans: [TripPlan] = []
     @Published private(set) var status: Status = .loading
-    /// いま書き込み中のプラン（新規は `"new"`）。**連打を止める**
+    private static let newKey = "new"
+    /// いま書き込み中のプラン（新規は `newKey`）。1つずつ送る（`waitForTurn`）
     @Published private(set) var busy: String?
     /// 直近の失敗の言い分（サーバーの文言）。成功すると消える
     @Published var errorMessage: String?
@@ -727,9 +728,11 @@ final class TripPlansModel: ObservableObject {
     /// 作る。**作れたプラン**を返す（増えた ID で見る——応答の先頭とは限らない、とは考えない）
     func create(title: String, days: [TripDay]? = nil, startDate: String? = nil, endDate: String? = nil,
                 environment: AppEnvironment) async -> TripPlan? {
+        // 作っている最中の連打は通さない。ほかのプランの書き込みは、終わるのを待つ
+        guard busy != Self.newKey, await waitForTurn() else { return nil }
         let before = Set(plans.map(\.planId))
         var planId: String?
-        guard let list = await write("new", L("作成に失敗しました", "Couldn't create"), {
+        guard let list = await write(Self.newKey, L("作成に失敗しました", "Couldn't create"), {
             let done = try await maker.create(title: title, days: days, startDate: startDate, endDate: endDate,
                                               known: before, trips: environment.trips)
             planId = done.made?.planId
@@ -765,19 +768,25 @@ final class TripPlansModel: ObservableObject {
     }
 
     func update(_ planId: String, _ patch: TripPlanService.Patch, environment: AppEnvironment) async -> Bool {
-        await write(planId, L("保存に失敗しました", "Couldn't save"), {
+        guard await waitForTurn() else { return false }
+        return await write(planId, L("保存に失敗しました", "Couldn't save"), {
             try await environment.trips.update(planId: planId, patch)
         }) != nil
     }
 
-    /// 消す（共有したプランの仲間なら抜ける）。自動保存を送っている最中は、書き込みが断られるので返事を待ってから送る
-    /// （待ちは通信の時間切れで必ず終わる）。待つ間に人が替わったら送らない
-    func remove(_ planId: String, environment: AppEnvironment) async -> Bool {
+    /// 前の書き込みが終わるのを待つ。日程の画面は送り終わる前に戻れるので、後ろで送っている間に次の書き込みが来る
+    /// （待ちは通信の時間切れで必ず終わる）。待つ間に人が替わった、取り消されたら false
+    func waitForTurn() async -> Bool {
         let myEra = era
         while busy != nil, myEra == era {
             do { try await Task.sleep(nanoseconds: 50_000_000) } catch { return false }
         }
-        guard myEra == era else { return false }
+        return myEra == era
+    }
+
+    /// 消す（共有したプランの仲間なら抜ける）
+    func remove(_ planId: String, environment: AppEnvironment) async -> Bool {
+        guard await waitForTurn() else { return false }
         return await write(planId, L("削除に失敗しました", "Couldn't delete"), {
             try await environment.trips.delete(planId: planId)
         }) != nil

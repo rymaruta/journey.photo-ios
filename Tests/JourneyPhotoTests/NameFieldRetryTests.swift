@@ -240,6 +240,7 @@ final class NameFieldRetryTests: XCTestCase {
         XCTAssertNotNil(GroupPick.created(["ken", "mio"], in: detail(owner: true, ["ken", "mio"])))
         XCTAssertNil(GroupPick.created(["ken", "mio"], in: detail(owner: false, ["ken", "mio"])))
         XCTAssertNil(GroupPick.created(["ken", "mio"], in: detail(owner: true, ["ken", "sora"])))
+        XCTAssertNil(GroupPick.created(["ken", "mio"], in: detail(owner: true, [])), "人を足す前の、自分だけのグループを開いた")
     }
 
     /// ハイライトも同じ。答えだけ届かなければ、同じ名前で同じ中身の輪があれば作れたとみなす

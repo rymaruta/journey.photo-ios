@@ -291,6 +291,12 @@ final class LightForecastTests: XCTestCase {
         XCTAssertEqual(board.phase, .loaded(forecast), "戻るたびに一覧が消える")
         board.fail(.unreachable)
         XCTAssertEqual(board.phase, .loaded(forecast), "圏外で予報が消える")
+        // Pro やログインが切れたら、一覧ではなく案内を出す
+        for ended in [LightForecastText.Failure.notPro, .signedOut] {
+            var board = board
+            board.fail(ended)
+            XCTAssertEqual(board.phase, .failed(ended))
+        }
         // 一覧が無い回は失敗の文を出し、引き下げの間も残す
         var empty = LightForecastText.Board(now: noon)
         empty.fail(.unreachable)

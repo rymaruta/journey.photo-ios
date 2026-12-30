@@ -185,12 +185,17 @@ final class TripPlanUnsentCenter: ObservableObject {
     }
 
     /// 別の画面から同じプランに足す前に、残した直しを先に送る（追い越すと、自分の書き込みどうしがぶつかる・2026-12-30）。
-    /// 送れずに残ったら、そのわけを返す（足さずに出す）。残した直しが無ければ何もしない
-    func sendBeforeAdding(to planId: String, remote: Remote) async -> String? {
-        while isSending {
+    /// 送れずに残ったら、そのわけを返す（足さずに出す）。残した直しが無ければ何もしない。
+    /// 日程の画面が送っている間（先に戻ったあとも送り終わるまで続く）は、終わるのを `patience` 秒まで待つ
+    func sendBeforeAdding(to planId: String, remote: Remote, patience: TimeInterval = 20) async -> String? {
+        let me = owner
+        let limit = Date(timeIntervalSinceNow: patience)
+        while isSending || (editing[planId] != nil && rows[planId]?.stopped == false) {
+            guard isSending || Date() < limit else { return Labels.Common.checkConnection }
             do { try await Task.sleep(nanoseconds: 50_000_000) } catch { return Labels.Common.checkConnection }
         }
-        guard let me = owner, editing[planId] == nil, let row = rows[planId] else { return nil }
+        guard me == owner else { return Labels.Common.checkConnection }
+        guard let me, let row = rows[planId] else { return nil }
         let ask = TripAutosave.askToast(TripPlan.displayTitle(row.mine.title))
         guard !row.stopped else { return ask }
         isSending = true

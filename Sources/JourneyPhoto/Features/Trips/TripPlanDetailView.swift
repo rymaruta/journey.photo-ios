@@ -367,7 +367,7 @@ struct TripPlanDetailView: View {
         // 送れる状態なら確かめずに送ってから戻る。送れていない（圏外・断られた・別の端末の変更）ときだけ
         // 今の「保存して戻る／保存せずに戻る」の確かめを出す（`TripAutosave.leave`）
         .unsavedLeaveGuard(TripAutosave.unsaved(leaveAction), isPresented: leaveBinding,
-                           canSave: model.busy == nil && !isOffline && problem != .conflict,
+                           canSave: !isOffline && problem != .conflict,
                            message: L("まだ送れていない変更があります。保存せずに戻ると、変えた日程は残りません。",
                                       "Some changes aren't sent yet. If you go back without saving, they'll be lost."),
                            onSave: { saveAndLeave() },
@@ -724,8 +724,8 @@ struct TripPlanDetailView: View {
         if await TripAutosave.waitToLeave(sending) == .tooLong, unsent.unsent(planId) != nil {
             leftEarly = true
             leaveKept()
-            // 戻ったあとに断られた、別の端末で変わっていた（自動ではもう送らない）
-            if await !sending.value, problem != nil, !TripAutosave.waitsForSignal(problem) {
+            // 戻ったあとに断られた、別の端末で変わっていた（自動ではもう送らない）。人が替わっていたら控えは無く、出さない
+            if await !sending.value, unsent.unsent(planId)?.stopped == true {
                 toasts.show(TripAutosave.askToast(TripPlan.displayTitle(title ?? "")), kind: .info)
             }
             return
@@ -772,12 +772,14 @@ struct TripPlanDetailView: View {
     /// 送る本体（`flusher` を通して1本ずつ走る）
     private func flushNow(force: Bool) async -> Bool {
         autosave.cancel()
+        // ほかの書き込み（先に戻った別のプランの送り、削除）が終わるのを待つ
+        _ = await model.waitForTurn()
         guard plan != nil, isDirty else { return true }
         if problem == .conflict { return false }
         if case .failed? = problem, !force { return false }
         guard !isOffline else { problem = .offline; return false }
         guard TripAutosave.shouldSend(dirty: isDirty, busy: model.busy != nil, problem: problem) else {
-            // ほかの書き込み（削除・前の送信）の最中。終わってから送り直す
+            // 待つのを取り消された。あとで送り直す
             scheduleAutosave()
             return false
         }

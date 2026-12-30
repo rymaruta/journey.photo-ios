@@ -86,7 +86,7 @@ enum TripAutosave {
     enum Leave: Equatable {
         /// そのまま戻る（変えていない・端末に残して電波を待っている）
         case now
-        /// 送っている最中（戻らせない・途中の失敗が消えた画面に出る）
+        /// 送っている最中で、端末に残せていない（戻らせない・途中の失敗が消えた画面に出る）
         case wait
         /// 送れる（確かめずに送ってから戻る）
         case sendThenLeave
@@ -97,9 +97,10 @@ enum TripAutosave {
     /// 電波のせいで送れていないだけか（つながれば送れる。本人に決めてもらうことは無い）
     static func waitsForSignal(_ problem: Problem?) -> Bool { problem == .offline || problem == .unreachable }
 
-    /// - `kept`: 直しを端末に残してある（`TripPlanUnsentCenter`）。電波を待つだけなら、確かめずに戻れる
+    /// - `kept`: 直しを端末に残してある（`TripPlanUnsentCenter`）。電波を待つだけなら、確かめずに戻れる。
+    ///   送っている最中も、少し待って先に戻れる（`waitToLeave`）
     static func leave(dirty: Bool, sending: Bool, problem: Problem?, offline: Bool, kept: Bool) -> Leave {
-        if sending { return .wait }
+        if sending { return kept ? .sendThenLeave : .wait }
         guard dirty else { return .now }
         if kept, waitsForSignal(problem) || (offline && problem == nil) { return .now }
         if offline || problem != nil { return .confirm }
