@@ -413,6 +413,18 @@ final class TripPlansModelTests: XCTestCase {
         XCTAssertNil(model.busy)
         XCTAssertNotNil(model.errorMessage)
     }
+
+    /// 混み合っている・サーバーの不調は、届かなかった回と同じくあとで送り直す。本当の断りだけを断りとして扱う
+    func testServerTroubleIsSentAgainLater() async {
+        let env = environment()
+        let model = TripPlansModel()
+        for (status, later) in [(503, true), (500, true), (429, true), (400, false), (403, false), (409, false)] {
+            StubProtocol.reset()
+            StubProtocol.respond(status: status, body: #"{"error":"x"}"#)
+            _ = await model.update("p", .init(title: "冬"), environment: env)
+            XCTAssertEqual(model.lastUnreachable, later, "\(status)")
+        }
+    }
 }
 
 /// トークンを返すまで待つ（その間に打ち切られると `CancellationError`）

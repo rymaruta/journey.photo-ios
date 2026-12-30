@@ -75,6 +75,10 @@ struct TripPlanDetailView: View {
     @State private var autosave = TripAutosaveDebouncer()
     /// 送りを1本にまとめる（2秒の待ち・戻る・撮影スポットを開く・裏に回るが重なっても2本走らせない）
     @State private var flusher = TripAutosaveFlusher()
+    /// 戻るを押して、送り終わるのを待っている
+    @State private var leaving = false
+    /// 送り終わるのを待たずに戻った（残したことは知らせてある）
+    @State private var leftEarly = false
     /// 別の変更とぶつかって止まり、「変えた分を残す」を選べる（消されたプランには重ねられない）
     @State private var canKeepMine = false
     /// 「変えた分を残す」を選んだ。送れるまで覚えておく
@@ -381,7 +385,7 @@ struct TripPlanDetailView: View {
                         Text(L("旅行プラン", "Trip plans"))
                             .font(JPFont.bodyEmphasis)
                             .foregroundStyle(WebTheme.foreground)
-                        Text(TripAutosave.status(sending: sending, problem: problem))
+                        Text(TripAutosave.status(sending: sending || leaving, problem: problem))
                             .font(JPFont.caption)
                             .foregroundStyle(WebTheme.faint)
                             .lineLimit(1)
@@ -500,7 +504,7 @@ struct TripPlanDetailView: View {
             Task {
                 // 直してすぐ戻ると、上の「まだ送れていません」を見ないまま画面が消えるので、残したことを知らせる
                 if !discarding, isDirty, problem == nil, await !flush(), TripAutosave.waitsForSignal(problem),
-                   unsent.unsent(planId) != nil {
+                   unsent.unsent(planId) != nil, !leftEarly {
                     toasts.show(TripAutosave.keptToast, kind: .info)
                 }
                 // ここから先は、画面の外の口が送ってよい
@@ -706,10 +710,27 @@ struct TripPlanDetailView: View {
     private var leaveBinding: Binding<Bool> {
         Binding(get: { confirmLeave }, set: { wanted in
             guard wanted, leaveAction == .sendThenLeave else { confirmLeave = wanted; return }
-            Task {
-                if await flush(force: true) { dismiss() } else if leaveAction == .now { leaveKept() } else { confirmLeave = true }
-            }
+            guard !leaving else { return }
+            leaving = true
+            Task { await sendAndLeave() }
         })
+    }
+
+    /// 送ってから戻る。**少し待っても終わらなければ先に戻り、送りは後ろで続ける**（直しは端末に残してある・2026-12-30。
+    /// 弱い電波では、押しても 20 秒以上、何も起きなかった）
+    private func sendAndLeave() async {
+        defer { leaving = false }
+        let sending = Task { await flush(force: true) }
+        if await TripAutosave.waitToLeave(sending) == .tooLong, unsent.unsent(planId) != nil {
+            leftEarly = true
+            leaveKept()
+            // 戻ったあとに断られた、別の端末で変わっていた（自動ではもう送らない）
+            if await !sending.value, problem != nil, !TripAutosave.waitsForSignal(problem) {
+                toasts.show(TripAutosave.askToast(TripPlan.displayTitle(title ?? "")), kind: .info)
+            }
+            return
+        }
+        if await sending.value { dismiss() } else if leaveAction == .now { leaveKept() } else { confirmLeave = true }
     }
 
     /// 送れないまま戻る（端末に残してある）

@@ -278,6 +278,51 @@ final class TripPlanUnsentTests: XCTestCase {
         XCTAssertNil(launch().unsent("p"), "退会で消えない")
     }
 
+
+    // MARK: - 残した直しのあるプランに、別の画面から足す
+
+    private func plansToAdd(_ center: TripPlanUnsentCenter, _ server: Server) async -> Result<[TripPlan], TripAddSheet.Blocked> {
+        await TripAddSheet.plansToAdd(to: "p", center: center, list: { try await server.remote.list() }, update: { id, patch in
+            try await server.remote.update(id, patch)
+            let old = server.plans[0]
+            server.plans = [TripPlan(planId: id, title: old.title, days: patch.days ?? old.days, updatedAt: "v\(server.patches.count + 1)")]
+            return server.plans
+        })
+    }
+
+    /// 残した直しを先に送り、送ったあとの日程に足す（自分の書き込みどうしをぶつけない）
+    func testKeptEditsAreSentBeforeAdding() async throws {
+        let center = launch()
+        let server = Server([plan([[item("a")]])])
+        center.keep(base: plan([[item("a")]]), mine: draft([[item("a"), item("b")]]))
+        let plans = try await plansToAdd(center, server).get()
+        XCTAssertEqual(TripAddSheet.daysAdding(item("c"), to: "p", day: 0, in: plans), [TripDay(items: [item("a"), item("b"), item("c")])],
+                       "残した直しを追い越して足した")
+        XCTAssertNil(center.unsent("p"))
+        XCTAssertEqual(server.patches.count, 1)
+    }
+
+    /// 残した直しが送れない・選んでもらう所があるなら、足さずにわけを出す
+    func testAddingWaitsWhenKeptEditsCannotBeSent() async {
+        let center = launch()
+        let mine = draft([[item("a"), item("b")]])
+        center.keep(base: plan([[item("a")]]), mine: mine)
+        let server = Server([plan([[item("a")]])])
+        server.offline = true
+        var result = await plansToAdd(center, server)
+        XCTAssertEqual(result, .failure(.init(text: Labels.Common.checkConnection)))
+        XCTAssertEqual(center.unsent("p")?.mine, mine)
+        // 別の端末が先に直していた
+        server.offline = false
+        server.plans = [plan([[item("z")]], at: 5)]
+        for _ in 0..<2 {
+            result = await plansToAdd(center, server)
+            XCTAssertEqual(result, .failure(.init(text: TripAutosave.askToast("金沢の旅"))))
+        }
+        XCTAssertEqual(server.patches.count, 0)
+        XCTAssertEqual(center.unsent("p")?.mine, mine, "選んでもらう前に消した")
+    }
+
     /// 画面に出る文（中黒で区切らない・「捨てる」を使わない）
     func testWording() {
         let texts = [TripAutosave.keptToast, TripAutosave.waitingLine, TripAutosave.waitingOfflineNote, TripAutosave.sentLaterToast,

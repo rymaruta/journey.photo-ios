@@ -106,6 +106,28 @@ enum TripAutosave {
         return .sendThenLeave
     }
 
+    /// 戻るを押してから、送り終わるのを待つ長さ（弱い電波では、読み直しと保存で最長 40 秒かかる・2026-12-30）
+    static let leaveWaitNanoseconds: UInt64 = 2_000_000_000
+
+    enum LeaveWait: Equatable { case sent, notSent, tooLong }
+
+    /// 送り終わるか、`limit` が過ぎるかの早い方。待ち切れなくても送りは止めない
+    @MainActor
+    static func waitToLeave(_ sending: Task<Bool, Never>,
+                            limit: @escaping @MainActor () async -> Void = {
+                                try? await Task.sleep(nanoseconds: TripAutosave.leaveWaitNanoseconds)
+                            }) async -> LeaveWait {
+        let (answers, answer) = AsyncStream<LeaveWait>.makeStream()
+        let clock = Task { @MainActor in
+            await limit()
+            answer.yield(.tooLong)
+        }
+        Task { @MainActor in answer.yield(await sending.value ? .sent : .notSent) }
+        defer { clock.cancel() }
+        for await first in answers { return first }
+        return .tooLong
+    }
+
     /// `UnsavedLeave`（戻るの見た目・確かめ）に読み替える。送ってから戻る回も自前の戻るを出す
     static func unsaved(_ leave: Leave) -> UnsavedLeave {
         switch leave {

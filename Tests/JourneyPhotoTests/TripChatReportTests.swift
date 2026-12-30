@@ -71,6 +71,101 @@ final class TripChatReportTests: XCTestCase {
         XCTAssertNil(rows[5].time, "時刻の読めない通に時刻が出ている")
     }
 
+    // MARK: - 送る・読み直す（2026-12-30）
+
+    private func own(_ id: String, _ text: String = "8時に駅で", at t: String = ISO8601DateFormatter().string(from: Date())) -> TripChatMessage {
+        TripChatMessage(id: id, from: "me", mine: true, t: t, text: text, event: nil)
+    }
+
+    /// 送っている間の読み直しに入っていた通を、2つ並べない
+    func testSentMessageIsNotShownTwice() {
+        var log = TripChatLog()
+        log.replace(with: [own("s0"), own("s1")], keepingAddedSince: [])
+        log.add(own("s1"))
+        XCTAssertEqual(log.messages.map(\.id), ["s0", "s1"])
+    }
+
+    /// 送る前に始めた読み直しの答えで、足した通を消さない。サーバーから無くなった通は残さない
+    func testReloadKeepsMessagesAddedMeanwhile() {
+        var log = TripChatLog()
+        log.replace(with: [own("gone"), own("s0")], keepingAddedSince: [])
+        let known = Set(log.messages.map(\.id))
+        log.add(own("s1"))
+        log.replace(with: [own("s0")], keepingAddedSince: known)
+        XCTAssertEqual(log.messages.map(\.id), ["s0", "s1"])
+    }
+
+    /// 返事が届かなかった文の送り直しは、先に会話を読む。届いていれば送らない
+    @MainActor
+    func testResendChecksTheChatFirst() async throws {
+        let store = Locked(TypingDrafts())
+        func send(_ text: String) async throws -> TripChatMessage {
+            try await UnconfirmedTripChat.send(text, planId: Self.planId, known: ["old"], service: service(), store: store)
+        }
+        func chat(_ ids: [String]) -> String {
+            let now = ISO8601DateFormatter().string(from: Date())
+            return "{\"messages\":[" + ids.map { #"{"id":"\#($0)","from":"me","mine":true,"t":"\#(now)","text":"8時に駅で"}"# }.joined(separator: ",") + "]}"
+        }
+        let path = "/trip-share/\(Self.planId)/chat"
+        StubProtocol.fail(with: URLError(.timedOut))
+        do { _ = try await send("8時に駅で"); XCTFail("失敗のはず") } catch {}
+        // 確かめの読みも届かない: 送らず、覚えも残す
+        StubProtocol.clearRequests()
+        do { _ = try await send("8時に駅で"); XCTFail("失敗のはず") } catch {}
+        XCTAssertFalse(StubProtocol.requests.contains("POST \(path)"))
+        StubProtocol.reset()
+        StubProtocol.respond(path: path, status: 200, body: chat(["old", "landed"]))
+        let sent = try await send("8時に駅で")
+        XCTAssertEqual(sent.id, "landed")
+        XCTAssertEqual(StubProtocol.requests, ["GET \(path)"], "同じ文を2通送った")
+        XCTAssertTrue(store.value.unconfirmedTripChats.isEmpty)
+    }
+
+    /// 前からあった同じ文しか無ければ、送る。別の文は確かめずに送る
+    @MainActor
+    func testResendSendsWhenNothingLanded() async throws {
+        let store = Locked(TypingDrafts())
+        let path = "/trip-share/\(Self.planId)/chat"
+        for (text, methods) in [("8時に駅で", ["GET", "POST"]), ("9時に駅で", ["POST"])] {
+            StubProtocol.fail(with: URLError(.timedOut))
+            _ = try? await UnconfirmedTripChat.send("8時に駅で", planId: Self.planId, known: ["old"], service: service(), store: store)
+            StubProtocol.reset()
+            let old = #"{"id":"old","from":"me","mine":true,"t":"","text":"8時に駅で"}"#
+            StubProtocol.respond(path: path, status: 200, body: #"{"messages":[\#(old)],"message":{"id":"new","from":"me","mine":true,"t":"","text":"x"}}"#)
+            let sent = try await UnconfirmedTripChat.send(text, planId: Self.planId, known: ["old"], service: service(), store: store)
+            XCTAssertEqual(sent.id, "new")
+            XCTAssertEqual(StubProtocol.requests, methods.map { "\($0) \(path)" })
+        }
+    }
+
+    /// お金のメモも同じ。届いていた支払いを2件にしない
+    @MainActor
+    func testExpenseIsNotAddedTwice() async throws {
+        let adder = TripMoneyAdder()
+        func add() async throws -> TripMoney.Book {
+            try await adder.add(planId: Self.planId, title: "宿代", amount: 28_000, paidBy: "me", me: "me", known: ["old"], service: service())
+        }
+        func row(_ id: String, by creator: String = "me") -> String {
+            #"{"id":"\#(id)","title":"宿代","amount":28000,"paidBy":"me","createdBy":"\#(creator)","createdAt":"\#(ISO8601DateFormatter().string(from: Date()))"}"#
+        }
+        let path = "/user/trips/\(Self.planId)/expenses"
+        StubProtocol.fail(with: URLError(.timedOut))
+        do { _ = try await add(); XCTFail("失敗のはず") } catch {}
+        StubProtocol.reset()
+        StubProtocol.respond(path: path, status: 200, body: #"{"items":[\#(row("old")),\#(row("landed"))]}"#)
+        let book = try await add()
+        XCTAssertEqual(book.items.map(\.id), ["old", "landed"])
+        XCTAssertEqual(StubProtocol.requests, ["GET \(path)"], "同じ支払いを2件足した")
+
+        // 前からある行と、仲間が足した行は、届いた1件と数えない
+        StubProtocol.fail(with: URLError(.timedOut))
+        do { _ = try await add(); XCTFail("失敗のはず") } catch {}
+        StubProtocol.reset()
+        StubProtocol.respond(path: path, status: 200, body: #"{"items":[\#(row("old")),\#(row("theirs", by: "friend"))]}"#)
+        _ = try await add()
+        XCTAssertEqual(StubProtocol.requests, ["GET \(path)", "POST \(path)"])
+    }
+
     // MARK: - メニューに出る条件
 
     func testOthersTextMessageOffersCopyThenReportAndBlock() {

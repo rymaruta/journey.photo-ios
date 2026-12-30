@@ -653,6 +653,7 @@ final class TripPlansModel: ObservableObject {
     /// 走っている読み込みの答えは数で、書き込みの答えは `era` で捨てる
     func forget() {
         era += 1
+        maker.forget()
         writes += 1
         loadRuns += 1
         settledRun = loadRuns
@@ -720,14 +721,21 @@ final class TripPlansModel: ObservableObject {
         }
     }
 
+    /// 作る口（返事が届かなかった回のあとの押し直しで、同じプランを2つ作らない）
+    private let maker = TripCreateOnce()
+
     /// 作る。**作れたプラン**を返す（増えた ID で見る——応答の先頭とは限らない、とは考えない）
     func create(title: String, days: [TripDay]? = nil, startDate: String? = nil, endDate: String? = nil,
                 environment: AppEnvironment) async -> TripPlan? {
         let before = Set(plans.map(\.planId))
+        var planId: String?
         guard let list = await write("new", L("作成に失敗しました", "Couldn't create"), {
-            try await environment.trips.create(title: title, days: days, startDate: startDate, endDate: endDate)
+            let done = try await maker.create(title: title, days: days, startDate: startDate, endDate: endDate,
+                                              known: before, trips: environment.trips)
+            planId = done.made?.planId
+            return done.list
         }) else { return nil }
-        return Self.created(in: list, before: before, title: title)
+        return list.first { $0.planId == planId }
     }
 
     /// 作ったプランを応答から選ぶ。
@@ -736,12 +744,7 @@ final class TripPlansModel: ObservableObject {
     /// 手元の一覧は空で、既にある別のプランまで「増えた」に入り、それが
     /// 開いていた（別の端末で作った分が手元に無いときも同じ）。
     /// 増えた中から**題が同じもの**を、その中で**いちばん新しいもの**を採る
-    static func created(in list: [TripPlan], before: Set<String>, title: String) -> TripPlan? {
-        createdNonisolated(in: list, before: before, title: title)
-    }
-
-    /// `created` と同じ（主の actor の外から呼ぶ・`TripAIJobs.pick`）
-    nonisolated static func createdNonisolated(in list: [TripPlan], before: Set<String>, title: String) -> TripPlan? {
+    nonisolated static func created(in list: [TripPlan], before: Set<String>, title: String) -> TripPlan? {
         let fresh = list.filter { !before.contains($0.planId) }
         let sameTitle = fresh.filter { $0.title == title }
         let pool = sameTitle.isEmpty ? fresh : sameTitle
@@ -782,7 +785,8 @@ final class TripPlansModel: ObservableObject {
 
     /// 直近の書き込みが、ほかの仲間の変更とぶつかった（409・`TripPlanService.Conflict`）。日程の画面が読み直して重ね直す
     @Published private(set) var lastConflict = false
-    /// 直近の書き込みが届かなかった（圏外・弱い電波）。日程の画面は端末に残して、つながったら送る
+    /// 直近の書き込みが、あとでそのまま送り直してよい失敗だった（届かなかった・混み合っている・サーバーの不調）。
+    /// 日程の画面は端末に残して、つながったら送る。画面の外の口と同じ決め方（`TripPlanUnsentCenter.sendsAgain`・2026-12-30）
     private(set) var lastUnreachable = false
 
     /// 通信そのものが届かなかった失敗か（サーバーに断られたのではない）
@@ -824,7 +828,7 @@ final class TripPlansModel: ObservableObject {
         } catch {
             guard myEra == era else { return nil }
             lastConflict = error is TripPlanService.Conflict
-            lastUnreachable = Self.isUnreachable(error)
+            lastUnreachable = TripPlanUnsentCenter.sendsAgain(after: error)
             errorMessage = (error as? LocalizedError)?.errorDescription ?? fallback
             return nil
         }

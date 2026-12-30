@@ -340,8 +340,13 @@ struct TripAddSheet: View {
         adding = true
         Task {
             defer { adding = false }
-            guard let fresh = await plans.fetchFresh(environment: environment) else {
-                error = Labels.Common.checkConnection
+            let trips = environment.trips
+            let fresh: [TripPlan]
+            switch await Self.plansToAdd(to: plan.planId, center: .shared, list: { try await trips.list() },
+                                         update: { try await trips.update(planId: $0, $1).plans }) {
+            case .success(let plans): fresh = plans
+            case .failure(let blocked):
+                error = blocked.text
                 return
             }
             guard let next = Self.daysAdding(place.item, to: plan.planId, day: chosenDay, in: fresh) else {
@@ -383,6 +388,28 @@ struct TripAddSheet: View {
         guard !wishlist.contains(wishKey) else { return nil }
         let outcome = await WishlistSync.set(wishKey, wanted: true, store: wishlist, service: environment.savedSpots)
         return WishlistSync.addProblemNotice(for: outcome)?.text
+    }
+
+    /// 足せないわけ（画面に出す文）
+    struct Blocked: Error, Equatable { let text: String }
+
+    /// 書いたあとの一覧の控え
+    @MainActor
+    private final class Written { var plans: [TripPlan] = [] }
+
+    /// 足す相手の、いまのサーバーの一覧。このプランにまだ送れていない直しが残っていたら、先に送る。
+    /// 送った回は、その返事の一覧を使う（書いた直後に読み直すと、古い姿が返って直しを消すことがある）
+    @MainActor
+    static func plansToAdd(to planId: String, center: TripPlanUnsentCenter,
+                           list: @escaping @MainActor () async throws -> [TripPlan],
+                           update: @escaping @MainActor (String, TripPlanService.Patch) async throws -> [TripPlan]) async
+        -> Result<[TripPlan], Blocked> {
+        let written = Written()
+        let remote = TripPlanUnsentCenter.Remote(list: list, update: { written.plans = try await update($0, $1) })
+        if let problem = await center.sendBeforeAdding(to: planId, remote: remote) { return .failure(Blocked(text: problem)) }
+        if written.plans.contains(where: { $0.planId == planId }) { return .success(written.plans) }
+        guard let fresh = try? await list() else { return .failure(Blocked(text: Labels.Common.checkConnection)) }
+        return .success(fresh)
     }
 
     /// いまのサーバーの日程（`fresh`）に足した日程。プランが無い・入れられない日・その日にもう入っているなら nil

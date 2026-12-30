@@ -14,6 +14,8 @@ struct TripMoneyPane: View {
     @State private var book = TripMoney.Book()
     @State private var phase: Phase = .loading
     @State private var editing: TripMoneyEditTarget?
+    /// 足す口（シートを閉じて開き直しても、届いたか分からない1件を覚えておく）
+    @State private var adder = TripMoneyAdder()
 
     enum Phase: Equatable { case loading, loaded, failed }
 
@@ -41,7 +43,7 @@ struct TripMoneyPane: View {
         }
         .task(id: planId) { await reload() }
         .sheet(item: $editing) { target in
-            TripMoneyEditSheet(planId: planId, target: target, book: book, me: me) { next in book = next }
+            TripMoneyEditSheet(planId: planId, target: target, book: book, me: me, adder: adder) { next in book = next }
         }
     }
 
@@ -227,6 +229,7 @@ struct TripMoneyEditSheet: View {
     let target: TripMoneyEditTarget
     let book: TripMoney.Book
     let me: String?
+    let adder: TripMoneyAdder
     let onSaved: (TripMoney.Book) -> Void
     let planId: String
 
@@ -242,12 +245,13 @@ struct TripMoneyEditSheet: View {
     /// 打ちかけのまま閉じるときの確かめ（`unsavedCloseGuard`）
     @State private var confirmClose = false
 
-    init(planId: String, target: TripMoneyEditTarget, book: TripMoney.Book, me: String?,
+    init(planId: String, target: TripMoneyEditTarget, book: TripMoney.Book, me: String?, adder: TripMoneyAdder,
          onSaved: @escaping (TripMoney.Book) -> Void) {
         self.planId = planId
         self.target = target
         self.book = book
         self.me = me
+        self.adder = adder
         self.onSaved = onSaved
         switch target {
         case .add:
@@ -417,8 +421,8 @@ struct TripMoneyEditSheet: View {
             let next: TripMoney.Book
             switch target {
             case .add:
-                next = try await environment.tripShare.addExpense(planId: planId, title: trimmedTitle, amount: amount,
-                                                                  paidBy: paidBy == me ? nil : paidBy)
+                next = try await adder.add(planId: planId, title: trimmedTitle, amount: amount, paidBy: paidBy, me: me,
+                                           known: Set(book.items.map(\.id)), service: environment.tripShare)
             case .edit(let item):
                 next = try await environment.tripShare.editExpense(planId: planId, expenseId: item.id,
                                                                    title: trimmedTitle, amount: amount, paidBy: paidBy)

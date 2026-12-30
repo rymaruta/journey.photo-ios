@@ -118,6 +118,25 @@ final class TripPlanReviewFixTests: XCTestCase {
         XCTAssertTrue(detail.contains("TripBackgroundWindow(name: \"trip-autosave\")"))
         XCTAssertTrue(detail.contains("await flusher.run { await flushNow(force: force) }"), "送りが1本にまとまっていない")
     }
+
+    /// 戻るを押したあとの待ち: 送り終われば、その答え。終わらなければ待ち切れないと返し、送りは止めない（2026-12-30）
+    func testLeavingDoesNotWaitForASlowSend() async {
+        let sent = await TripAutosave.waitToLeave(Task { true }, limit: { try? await Task.sleep(nanoseconds: 60_000_000_000) })
+        XCTAssertEqual(sent, .sent)
+        let refused = await TripAutosave.waitToLeave(Task { false }, limit: { try? await Task.sleep(nanoseconds: 60_000_000_000) })
+        XCTAssertEqual(refused, .notSent)
+
+        let gate = Gate()
+        let slow = Task { () -> Bool in
+            await gate.wait()
+            return !Task.isCancelled
+        }
+        let late = await TripAutosave.waitToLeave(slow, limit: {})
+        XCTAssertEqual(late, .tooLong)
+        gate.open()
+        let finished = await slow.value
+        XCTAssertTrue(finished, "待ち切れなかった送りを取り消した")
+    }
 }
 
 /// F. `flush()` が2本同時に走れる（確かめ役の指摘・2026-11-10）。裏に回るとき（inactive と background の2回）・

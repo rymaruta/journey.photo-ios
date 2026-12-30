@@ -17,14 +17,11 @@ struct UnconfirmedComment: Equatable {
     let known: Set<String>
     let sentAt: Date
 
-    /// 端末とサーバーの時計のずれの見込み
-    private static let clockSlack: TimeInterval = 5 * 60
-
     /// 読み直した一覧にある、この1件
     func arrived(in comments: [PhotoComment], by me: String?) -> PhotoComment? {
         comments.first { comment in
             comment.uid == me && comment.text == key.text && comment.replyTo?.id == key.replyTo && !known.contains(comment.id)
-                && (comment.t.flatMap(ServerDate.parse).map { $0 > sentAt.addingTimeInterval(-Self.clockSlack) } ?? true)
+                && UnconfirmedSend.mayBe(comment.t, sentAt: sentAt)
         }
     }
 }
