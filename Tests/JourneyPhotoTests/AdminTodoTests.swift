@@ -115,6 +115,20 @@ final class AdminTodoTests: XCTestCase {
         XCTAssertEqual(again.reports.value?.count, 1)
     }
 
+    /// 端末に書いて読み戻すと、時刻の端数がごくわずかに小さくなることがある。読んだ件を「新しい」に戻さない
+    func testSeenReportDoesNotComeBackAfterTheMarkIsReadBack() throws {
+        let store = freshStore()
+        let base = Self.now.timeIntervalSinceReferenceDate
+        let drifted = (1..<1000).lazy.map { Date(timeIntervalSinceReferenceDate: base + Double($0) / 1000) }
+            .first { Date(timeIntervalSince1970: $0.timeIntervalSince1970) < $0 }
+        let at = try XCTUnwrap(drifted, "下ごしらえ: 読み戻すと小さくなる時刻が見つからない")
+        store.save(AdminInboxSeen(at: at), .reports)
+        let mark = store.inboxSeen(.reports)
+        XCTAssertTrue(mark.isSeen(at), "読んだ件が、開き直すと「新しい」に戻る")
+        XCTAssertTrue(mark.isReached(last: at, next: "2026-12-04"))
+        XCTAssertFalse(mark.isSeen(at.addingTimeInterval(0.001)), "1ミリ秒あとの件を見落としている")
+    }
+
     func testCardStaysWhileTheListIsNotReadToTheEnd() async {
         let store = freshStore()
         let inbox = FakeInbox()
@@ -181,6 +195,14 @@ final class AdminTodoTests: XCTestCase {
         await partial.retry()
         XCTAssertEqual(broken.feedbackCount, feedbackReads, "読めている物まで読み直している")
         XCTAssertEqual(board(partial, summary())?.failed, ["AI の費用"])
+    }
+
+    func testUnreadablePhotoRowsAreNotNothingToDo() async {
+        let model = todo(FakeInbox())
+        await model.load()
+        let shown = AdminTodoItem.board(phase: .loaded(AdminPhotoBook(photos: [], dropped: 1)), summary: summary(), todo: model)
+        XCTAssertEqual(shown?.isAllClear, false, "読めない写真があるのに「ありません」と言っている")
+        XCTAssertEqual(shown?.unreadable, 1)
     }
 
     func testPhotosThatCouldNotBeReadAreShownAsUnknown() async {

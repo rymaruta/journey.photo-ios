@@ -20,7 +20,11 @@ struct AdminTodoSection: View {
                 ForEach(board.items, id: \.identifier) { item in
                     AdminTodoCard(item: item) { open(item) }
                 }
-                if board.isAllClear { allClear }
+                if board.isAllClear {
+                    line(AdminTodoText.allClear, id: "admin.todo.none")
+                } else if board.items.isEmpty, board.unreadable > 0 {
+                    line(AdminText.unreadablePhotos(board.unreadable), id: "admin.todo.unreadable")
+                }
                 if !board.failed.isEmpty { failedRow(board.failed) }
             } else {
                 skeleton
@@ -28,14 +32,17 @@ struct AdminTodoSection: View {
         }
     }
 
-    private var allClear: some View {
-        Text(AdminTodoText.allClear)
+    /// 札が1枚も無いときの1行
+    private func line(_ text: String, id: String) -> some View {
+        Text(text)
             .font(JPFont.footnote)
             .foregroundStyle(WebTheme.text2)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, JPSpace.s)
             .padding(.horizontal, JPSpace.m)
             .frame(maxWidth: .infinity, minHeight: AdminTodoCard.minHeight, alignment: .leading)
             .background(WebTheme.card, in: RoundedRectangle(cornerRadius: JPRadius.m))
-            .accessibilityIdentifier("admin.todo.none")
+            .accessibilityIdentifier(id)
     }
 
     private var skeleton: some View {

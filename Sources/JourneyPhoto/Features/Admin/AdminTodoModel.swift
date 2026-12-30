@@ -118,9 +118,9 @@ final class AdminTodoModel: ObservableObject {
             let found = try await arrivals(kind, since: since)
             guard mine == tokens[kind] else { return }
             // 読む間に一覧を見終わっていたら、見た分は数えない
-            let at = mark(kind).at
-            let fresh = found.items.filter { ($0.at ?? .distantPast) > at }
-            set(kind, .loaded(News(count: min(fresh.count, Self.maxCount), hasMore: found.hasMore && at == since.at,
+            let latest = mark(kind)
+            let fresh = found.items.filter { !latest.isSeen($0.at) }
+            set(kind, .loaded(News(count: min(fresh.count, Self.maxCount), hasMore: found.hasMore && latest == since,
                                    wantsReply: fresh.filter(\.wantsReply).count)))
         } catch {
             // 途中でやめた回（子の画面へ進んだ）は決めない。戻ったときに読み直す
@@ -135,7 +135,7 @@ final class AdminTodoModel: ObservableObject {
         var cursor: String?
         for _ in 0..<Self.maxReads {
             let page = try await page(kind, before: cursor)
-            found += page.items.filter { ($0.at ?? .distantPast) > since.at }
+            found += page.items.filter { !since.isSeen($0.at) }
             if since.isReached(last: page.items.last?.at, next: page.next) || page.next == cursor { return (found, false) }
             if found.count >= Self.maxCount { return (found, true) }
             cursor = page.next
@@ -222,8 +222,10 @@ enum AdminTodoItem: Equatable {
         var items: [AdminTodoItem] = []
         /// 読めなかったものの名前（通報、ご意見、AI の費用）
         var failed: [String] = []
+        /// 形が読めず、数に入っていない写真の枚数（確認待ちが混じっているかもしれない）
+        var unreadable = 0
         /// 全部読めて、何も無い。**1つでも読めていなければ言わない**
-        var isAllClear: Bool { items.isEmpty && failed.isEmpty }
+        var isAllClear: Bool { items.isEmpty && failed.isEmpty && unreadable == 0 }
     }
 
     /// そろうまでは nil（骨組みを出す。1つずつ届くたびに下を押し下げない）
@@ -240,6 +242,7 @@ enum AdminTodoItem: Equatable {
         if let news = todo.feedback.value, news.count > 0 { board.items.append(.feedback(news)) }
         if case .loaded(let alert?) = todo.ai { board.items.append(.ai(alert)) }
         if let stale = summary?.staleDrafts, stale > 0 { board.items.append(.staleDrafts(stale)) }
+        if case .loaded(let book) = phase { board.unreadable = book.dropped }
         if todo.reports == .failed { board.failed.append(AdminTodoText.reportsName) }
         if todo.feedback == .failed { board.failed.append(AdminTodoText.feedbackName) }
         if todo.ai == .failed { board.failed.append(AdminTodoText.aiName) }

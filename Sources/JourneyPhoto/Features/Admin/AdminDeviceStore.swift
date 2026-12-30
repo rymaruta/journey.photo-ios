@@ -66,9 +66,16 @@ struct AdminInboxSeen: Codable, Equatable {
     /// 続きにあるのは、目印の日（日本の暦）と、それより前の件だけ
     func isReached(last: Date?, next: String?) -> Bool {
         guard let next else { return true }
-        if let last, last <= at { return true }
+        if let last, isSeen(last) { return true }
         guard let day = Self.startOfDay(String(next.prefix(10))) else { return false }
         return at >= day.addingTimeInterval(86_400)
+    }
+
+    /// 見た件か。時刻はサーバーのミリ秒までなので、端末に書いて読み戻したときの端数のずれ（1秒の数百万分の1）を許す
+    /// （許さないと、読んだ件が次に開いたときに「新しい」へ戻ることがある）。時刻の分からない件は数えない
+    func isSeen(_ date: Date?) -> Bool {
+        guard let date else { return true }
+        return date <= at.addingTimeInterval(0.0005)
     }
 
     /// "2026-12-18" の初め（口の日は日本の暦）
