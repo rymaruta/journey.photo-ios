@@ -56,6 +56,16 @@ enum GroupPick {
         case add([String])
     }
 
+    /// 作る答えだけ届かなかったグループか。自分が作った物で、入っている人と招待中の人が選んだ人に収まれば、作れたとみなす。
+    /// 入れなかった人の数は、いない人の数から数える（作ったときの答えと同じ知らせを出す）
+    static func created(_ memberIds: [String], in detail: GroupDetail) -> GroupChange? {
+        guard let made = detail.membership, made.isOwner else { return nil }
+        let picked = Set(memberIds)
+        let others = Set(made.members.filter { !$0.owner }.map(\.id) + made.invited.map(\.id))
+        guard others.isSubset(of: picked) else { return nil }
+        return GroupChange(detail: detail, notAdded: picked.count - others.count)
+    }
+
     /// 新しいメッセージの入口の形。**グループの一覧が読めたときだけ** 何人でも選べる形にする
     static func startMode(groupsAvailable: Bool) -> Mode { groupsAvailable ? .start : .single }
 

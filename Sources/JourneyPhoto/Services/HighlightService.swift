@@ -60,6 +60,28 @@ struct HighlightService {
                                  as: Created.self).highlight
     }
 
+    /// 作る。答えだけ届かなかった回は、同じ名前で同じ中身の輪ができていれば作れたとみなす（`CreateOnce`・2026-12-30）
+    @MainActor
+    func create(_ draft: Draft, userId: String?, once: CreateOnce<Draft, Bool>) async throws {
+        _ = try await once.run(draft, create: {
+            try await create(title: draft.title, storyIds: draft.picked, coverStoryId: draft.coverId)
+            return true
+        }, find: {
+            guard let userId else { return nil }
+            return try await exists(draft, userId: userId) ? true : nil
+        })
+    }
+
+    /// 同じ名前（サーバーが切った名前も同じと見る）で同じ中身の輪があるか
+    private func exists(_ draft: Draft, userId: String) async throws -> Bool {
+        for row in try await list(userId: userId)
+        where !row.title.isEmpty && draft.title.hasPrefix(row.title) && row.count == draft.picked.count {
+            let contents = try await contents(userId: userId, id: row.id)
+            if Set(contents.items.map(\.id)) == Set(draft.picked) { return true }
+        }
+        return false
+    }
+
     @discardableResult
     func update(id: String, title: String, storyIds: [String], coverStoryId: String?) async throws -> Highlight? {
         try await api.authorized(.put, "/highlights/\(encoded(id))",

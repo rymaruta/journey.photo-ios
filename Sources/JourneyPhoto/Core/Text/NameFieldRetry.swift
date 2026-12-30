@@ -38,6 +38,7 @@ enum NameFieldRetry {
     /// 失敗したが、サーバーでは済んでいるかもしれないか（時間切れ・サーバーの失敗・読めない答え）。
     /// はっきり断られた（4xx）、送っていない（未ログインなど）は false
     static func mayHaveSucceeded(_ error: Error) -> Bool {
+        if let refused = error as? DMService.Refused { return refused.status == 408 }
         guard let api = error as? APIError else { return true }
         switch api {
         case .unreachable, .decoding: return true
@@ -45,6 +46,9 @@ enum NameFieldRetry {
         case .notAuthenticated, .invalidIdentifier: return false
         }
     }
+
+    /// 作れたかを確かめる読み直しを待つ長さ（電波の悪い所で、これ以上待たせない）
+    static let recheckSeconds: Double = 8
 
     /// 作れたか分からないまま終わった1回（作る方も、確かめの読み直しも答えが来なかった）
     struct Unsure: Equatable {
@@ -60,5 +64,50 @@ enum NameFieldRetry {
             guard !before.contains(album.id) else { return false }
             return album.title == title || (album.title.count >= 50 && title.hasPrefix(album.title))
         }
+    }
+}
+
+/// 答えだけ届かなかったあとの押し直しで、同じ物を2つ作らないための控え（グループとハイライト・2026-12-30）。
+/// 作れたか分からない失敗のあとは、できていないか先に確かめる。できていれば成功として返し、確かめられない間は送らない
+@MainActor
+final class CreateOnce<Key: Equatable, Made: Sendable> {
+    typealias Find = @MainActor () async throws -> Made?
+
+    /// 作れたか分からない1回（何を作ろうとしたかと、できたかの確かめ方）
+    private var unsure: (key: Key, find: Find)?
+
+    /// - `key`: 作ろうとした中身。前の回と違えば、別の物として確かめずに作る
+    /// - `find`: できていればそれを返す。**作る前の様子を覚えた、最初の回のものを使い続ける**
+    func run(_ key: Key, create: @MainActor () async throws -> Made, find: @escaping Find) async throws -> Made {
+        var find = find
+        if let last = unsure, last.key == key {
+            if let made = try await Self.check(last.find) {
+                unsure = nil
+                return made
+            }
+            find = last.find
+        }
+        unsure = nil
+        do {
+            return try await create()
+        } catch where NameFieldRetry.mayHaveSucceeded(error) {
+            // 確かめて無くても、サーバーがまだ作っている途中かもしれないので、次の回も先に確かめる
+            unsure = (key, find)
+            guard let made = try? await Self.check(find) else { throw error }
+            unsure = nil
+            return made
+        }
+    }
+
+    /// 時間切れは「届かない」と同じ
+    private static func check(_ find: @escaping Find) async throws -> Made? {
+        let answer = await AsyncTimeout.firstWithin(seconds: NameFieldRetry.recheckSeconds) { () async -> Result<Made?, any Error>? in
+            do {
+                return .success(try await find())
+            } catch {
+                return .failure(error)
+            }
+        }
+        return try (answer ?? .failure(APIError.unreachable)).get()
     }
 }

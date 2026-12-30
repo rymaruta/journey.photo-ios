@@ -38,6 +38,31 @@ final class JoinedAlbumsTests: XCTestCase {
         XCTAssertTrue(other.entries.isEmpty)
     }
 
+    /// 参加済みのアルバムを新しい招待リンクで開いたら、控えのリンクを替える（2026-12-30。一覧の行が切れたリンクのままだった）
+    @MainActor
+    func testReopeningWithANewLinkRenewsTheToken() async throws {
+        let (joined, defaults) = store("joined-renew")
+        joined.use(userId: "u1")
+        joined.remember(id: "a1", title: "北欧の旅", token: "t1")
+        joined.remember(id: "a2", title: "京都", token: "k1")
+
+        joined.renew(id: "a1", title: "北欧の旅", token: "t2", for: "u1")
+        XCTAssertEqual(joined.entries.map(\.id), ["a2", "a1"], "開いただけで並びが変わった")
+        XCTAssertEqual(joined.entries.last?.token, "t2")
+        joined.renew(id: "a9", title: "見ただけ", token: "x", for: "u1")
+        joined.renew(id: "a1", title: "北欧の旅", token: "t9", for: nil)
+        joined.renew(id: "a1", title: "北欧の旅", token: "t9", for: "u2")
+        XCTAssertEqual(joined.entries.map(\.token), ["k1", "t2"], "参加していない物や別の人の分まで書いた")
+
+        // 読む間に人が替わっていたら、読んだ人の控えに書く
+        joined.use(userId: "u2")
+        joined.renew(id: "a1", title: "北欧の旅", token: "t3", for: "u1")
+        XCTAssertTrue(joined.entries.isEmpty)
+        let again = JoinedAlbumsStore(defaults: defaults)
+        again.use(userId: "u1")
+        XCTAssertEqual(again.entries.map(\.token), ["k1", "t3"])
+    }
+
     /// 🔴 2026-10-09: 参加の答えを待つ間にアカウントを替えると、**替わった後の人**の控えに
     /// 書いていた。送る前の人（`owner`）を取って渡し、その人の控えに書く
     @MainActor

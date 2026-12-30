@@ -972,6 +972,18 @@ enum StoryPlayback {
         L("返信を送れませんでした", "Couldn't send your reply")
     }
 
+    /// 送り直しても通らない断りの文（1つのストーリーに10件まで・消えた・返信を受け付けていない）。通信の失敗や混雑は nil で、
+    /// 「もう一度送る」を出す（2026-12-30。前は断りの訳を捨てて、押しても通らない「もう一度送る」だけを出していた）。
+    /// サーバーが理由を付けた回だけ。本文の無い 429 は混雑、本文の無い 404 は道が無い回
+    static func replyRefusalText(for error: Error) -> String? {
+        guard case let .server(status, message)? = error as? APIError, !message.isEmpty else { return nil }
+        switch status {
+        case 404: return L("このストーリーはもう見られません", "This story is no longer available")
+        case 403, 429: return error.localizedDescription
+        default: return nil
+        }
+    }
+
     /// 返信を送れなかった（どの1本に、何を送ろうとしたか）。欄のすぐ上に危険の色で出し、「もう一度送る」で送り直す
     struct ReplyFailure: Equatable {
         let storyId: String

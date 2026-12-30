@@ -167,9 +167,6 @@ struct DMInboxView: View {
                     browsesHome = true
                     showNewMessage = false
                 })
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { SheetCloseButton() }
-                }
             }
         }
         .deleteConfirmation(.conversation, isPresented: $showDeleteConfirm) {

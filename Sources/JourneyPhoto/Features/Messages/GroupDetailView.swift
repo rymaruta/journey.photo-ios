@@ -86,9 +86,6 @@ struct GroupDetailView: View {
                                          if let m = ready.change.detail.membership { apply(m) }
                                          notice = ready.notice
                                      })
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) { SheetCloseButton() }
-                    }
                 }
             }
         }

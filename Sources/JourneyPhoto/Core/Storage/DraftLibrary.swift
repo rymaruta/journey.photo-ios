@@ -467,7 +467,9 @@ final class DraftLibrary: ObservableObject {
                                                  framing: shot.framing, vote: shot.vote,
                                                  // 複製でフィルターを落とさない（2026-11-09）
                                                  filter: shot.filter ?? StoryFilterChoice.off,
-                                                 drawing: shot.drawing ?? StoryDrawing.empty)
+                                                 drawing: shot.drawing ?? StoryDrawing.empty,
+                                                 // 紹介した写真も写す（2026-12-30。落とすと「写真を見る」が出ない）
+                                                 sharedPhotoId: shot.sharedPhotoId)
             }
             guard !inputs.isEmpty else { return nil }
             ok = storyStore(.entry(newId), userId: userId).save(

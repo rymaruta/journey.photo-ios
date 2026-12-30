@@ -331,9 +331,9 @@ struct GroupConversationView: View {
                         emptyIntro
                     }
                     ForEach(log.outgoing) { item in
-                        DMOutgoingRow(item: item, me: auth.userId, threadWidth: threadWidth) {
-                            Task { await retry(item.clientId) }
-                        }
+                        // 外されたグループには送り直せない（下に訳が出ている）
+                        DMOutgoingRow(item: item, me: auth.userId, threadWidth: threadWidth,
+                                      onRetry: removed ? nil : { Task { await retry(item.clientId) } })
                         .modifier(DMUnsentMenu(item: item) { removeUnsent(item.clientId) })
                         .id(item.clientId)
                     }
@@ -655,7 +655,7 @@ struct GroupConversationView: View {
     }
 
     private func retry(_ clientId: String) async {
-        guard !connectivity.isOffline, !log.isSending, let text = log.retry(clientId) else { return }
+        guard !removed, !connectivity.isOffline, !log.isSending, let text = log.retry(clientId) else { return }
         keep(clientId)
         await deliver(text: text, clientId: clientId)
     }
@@ -695,11 +695,11 @@ struct GroupConversationView: View {
             outbox.delivered(clientId, on: place, message: sent.asDM)
         } catch let refused as DMService.Refused {
             if refused.status == 404 && refused.code == "notFound" {
-                _ = log.withdraw(clientId)
+                // 打った文は欄と控えに残す
+                if let back = log.withdraw(clientId) { returnToField(back) }
                 outbox.withdrawn(clientId, on: place)
-                // 打った文は控えに残す
-                TypingDrafts.remember(text, on: place)
-                phase = .unavailable
+                // 外されただけなら、外されるまでの会話は読める。無くなったのか外されたのかは読む口が答える（2026-12-30）
+                await load(quiet: true)
             } else if GroupText.returnsToField(code: refused.code), router.openConversationId == conversationKey {
                 // 会話を見ていない間の断りは、訳を付けて吹き出しに残す（下・`DMSendRules.shown` と同じ考え）
                 if let back = log.withdraw(clientId) { returnToField(back) }

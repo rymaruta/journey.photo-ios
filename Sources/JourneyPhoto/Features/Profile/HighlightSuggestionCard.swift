@@ -11,7 +11,10 @@ struct HighlightSuggestionCard: View {
     let onLater: () -> Void
 
     @EnvironmentObject private var environment: AppEnvironment
+    @EnvironmentObject private var auth: AuthStore
     @State private var saving = false
+    /// 押し直しで同じハイライトを2つ作らないための控え（`HighlightEditorView` と同じ）
+    @State private var createOnce = CreateOnce<HighlightService.Draft, Bool>()
     @State private var message: String?
 
     /// 並べる小さな絵の数（板 43h）
@@ -125,8 +128,9 @@ struct HighlightSuggestionCard: View {
 
     private func make() async {
         do {
-            try await environment.highlights.create(title: suggestion.title, storyIds: suggestion.storyIds,
-                                                    coverStoryId: suggestion.cover?.id)
+            try await environment.highlights.create(.init(title: suggestion.title, picked: suggestion.storyIds,
+                                                          coverId: suggestion.cover?.id),
+                                                    userId: auth.userId, once: createOnce)
             onDone()
         } catch {
             message = HighlightService.failureMessage(for: error, fallback: StoryTripHighlight.failure)

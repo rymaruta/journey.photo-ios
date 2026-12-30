@@ -838,6 +838,10 @@ enum DMStart {
         hasSeed && !hasRead && !blocked
     }
 
+    /// まだ会話が無い画面か。**一度でも会話を読めたら、もう新しい会話ではない**（2026-12-30。別の頁へ進んでいる間に
+    /// 相手から届くと、戻って読めても新しい会話のままで、右上の「…」が出ず「＋」も押せなかった）
+    static func isNew(openedEmpty: Bool, hasRead: Bool) -> Bool { openedEmpty && !hasRead }
+
     /// この会話の通知が届いたとき、できた会話をはじめから読むか（まだ会話の無い相手の画面を開いている間に、
     /// 相手から先に届いた・2026-12-25）。一度読めていれば、いつもの読み直し（`since`）でよい
     static func adoptsOnArrival(isNew: Bool, hasRead: Bool) -> Bool { isNew && !hasRead }

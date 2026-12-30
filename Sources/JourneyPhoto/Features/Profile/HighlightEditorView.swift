@@ -32,6 +32,8 @@ struct HighlightEditorView: View {
     /// 直そうとしたハイライトが**もう無い**（404）。再試行を出さない
     @State private var gone = false
     @State private var saving = false
+    /// 押し直しで同じハイライトを2つ作らないための控え
+    @State private var createOnce = CreateOnce<HighlightService.Draft, Bool>()
     @State private var message: String?
     @State private var showDeleteConfirm = false
     /// 開いたときの姿（`HighlightService.leave`）。直すときは読み込んだ中身で置き換える
@@ -531,8 +533,8 @@ struct HighlightEditorView: View {
                 try await environment.highlights.update(id: existing.id, title: name,
                                                         storyIds: picked, coverStoryId: coverId)
             } else {
-                try await environment.highlights.create(title: name, storyIds: picked,
-                                                        coverStoryId: coverId)
+                try await environment.highlights.create(.init(title: name, picked: picked, coverId: coverId),
+                                                        userId: auth.userId, once: createOnce)
             }
             HighlightRevision.shared.bump()
             dismiss()
