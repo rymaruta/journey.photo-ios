@@ -66,9 +66,10 @@ final class TripDraftShelf: ObservableObject {
     /// その期間（`YYYY-MM-DD`）に撮った写真を載せたか。自分の写真がまだ読めていなければ nil
     func hasPosted(from first: String, to last: String, for userId: String) -> Bool? {
         guard owner == userId else { return nil }
+        guard let first = TakenDay.ymd(first), let last = TakenDay.ymd(last) else { return false }
+        // 写真の数だけ回るので、日付の字を作り直さず数で比べる
         return photos.contains { photo in
-            guard let (y, m, d) = TakenDay.ymd(photo.date) else { return false }
-            let day = SeasonReminder.ymd(y, m, d)
+            guard let day = TakenDay.ymd(photo.date) else { return false }
             return first <= day && day <= last
         }
     }

@@ -91,6 +91,11 @@ final class LocalReminderCenter {
 
     func update(userId: String?, allowed: Bool?, spots: [OfficialSpot], wishlist: Set<String>) {
         if let old = self.userId, old != userId { drop() }
+        if isClosed, userId != nil {
+            // ログアウトのあとに前の人のまま始まった通信も、ここで入れなくする
+            isClosed = false
+            generation += 1
+        }
         self.userId = userId
         self.allowed = allowed
         self.spots = spots
@@ -104,6 +109,8 @@ final class LocalReminderCenter {
         fileprivate let number: Int
     }
     private var generation = 0
+    /// 人が出ていって、次の人がまだ来ていない。この間に届いた一覧は前の人のものなので入れない（起動してすぐは false）
+    private var isClosed = false
     private var issued = 0
     private var adopted = 0
 
@@ -114,7 +121,7 @@ final class LocalReminderCenter {
 
     /// サーバーから届いた一覧。共有したプランを読めなかった返事なら、前に見えていた分を残す
     func adopt(_ list: TripPlanList, ticket: Ticket) {
-        guard ticket.generation == generation, ticket.number > adopted else { return }
+        guard !isClosed, ticket.generation == generation, ticket.number > adopted else { return }
         adopted = ticket.number
         plans = TripPlansModel.merged(previous: plans ?? [], response: list)
         refresh()
@@ -136,17 +143,24 @@ final class LocalReminderCenter {
             return refresh()
         }
         drop()
+        forgetRung()
         userId = nil
         allowed = nil
         await removeAll()
+        if userId == nil {
+            defaults.removeObject(forKey: Self.ownerKey)
+        } else {
+            // 消している間に次の人が入った。その人の分まで消したかもしれないので決め直す
+            refresh()
+        }
     }
 
     private func drop() {
+        isClosed = true
         generation += 1
         runs += 1
         plans = nil
         wishlist = []
-        for key in [Self.backKey, Self.seasonKey] { defaults.removeObject(forKey: key) }
     }
 
     private func removeAll() async {
@@ -186,20 +200,30 @@ final class LocalReminderCenter {
         let run = runs
         guard let allowed else { return }
         guard allowed, let userId else { return await removeAll() }
+        // 前の人の予約と覚えが残っていたら（アプリを閉じている間にログインが切れたあと、別の人が入った）、プランを読めなくても先に消す
+        if defaults.string(forKey: Self.ownerKey) != userId {
+            if defaults.string(forKey: Self.ownerKey) != nil {
+                forgetRung()
+                await removeAll()
+                guard run == runs else { return }
+            }
+            defaults.set(userId, forKey: Self.ownerKey)
+        }
         guard let plans else { return }
 
         let now = sources.now()
         let zone = sources.zone()
         let storyDay = sources.storyFireAt().map { TripPlanText.ymd(pickedIn: zone, $0) }
         let trips = TripReminder.trips(sources.visible(plans, userId))
-        let nextEve = TripReminder.eve(trips, now: now, zone: zone, start: { sources.start($0.plan.planId, $0.start) },
-                                       name: placeName)
+        let nextEve = TripReminder.eve(trips, now: now, zone: zone, rung: rung(Self.eveKey, now: now),
+                                       start: { sources.start($0.plan.planId, $0.start) }, name: placeName)
         let nextBack = TripReminder.back(trips, now: now, zone: zone, storyDay: storyDay, rung: rung(Self.backKey, now: now),
                                          posted: { sources.posted($0, $1, userId) },
                                          stayedHome: { trip in trip.end.map { sources.stayedHome(trip.start, $0) } ?? false })
 
         await eve.reschedule(nextEve, allowed: true)
         guard run == runs else { return }
+        remember(Self.eveKey, eve.scheduled.map { ($0.tripKey, $0.day, TripReminder.hour) }, now: now, zone: zone)
         if case .set(let plan) = nextBack {
             await back.reschedule(plan, allowed: true)
             guard run == runs else { return }
@@ -230,21 +254,31 @@ final class LocalReminderCenter {
 
     // MARK: - 鳴った覚え
 
+    private static let ownerKey = "localReminder.owner"
+    private static let eveKey = "localReminder.eve"
     private static let backKey = "localReminder.back"
     private static let seasonKey = "localReminder.season"
 
-    /// 予約した印と、鳴る時刻を覚える。日をずらす決まりがあるので、覚えないと、鳴ったあとに別の日が選ばれて2度鳴る
-    private func remember(_ key: String, _ placed: (mark: String, day: String, hour: Int)?, now: Date, zone: TimeZone) {
-        if let placed, let at = LocalReminderTime.date(day: placed.day, hour: placed.hour, zone: zone) {
-            defaults.set(["mark": placed.mark, "at": at] as [String: Any], forKey: key)
-        } else if rung(key, now: now) == nil {
-            defaults.removeObject(forKey: key)
-        }
+    private func forgetRung() {
+        for key in [Self.eveKey, Self.backKey, Self.seasonKey] { defaults.removeObject(forKey: key) }
     }
 
-    /// 最後に鳴った印（鳴る前の予約は nil）
+    /// 予約した印と、鳴る時刻を覚える。日をずらす決まりがあるので、覚えないと、鳴ったあとに別の日が選ばれて2度鳴る。
+    /// 次の予約を入れても、最後に鳴った印は残す（鳴ったあとに開くと、すぐ次の予約に替わる）
+    private func remember(_ key: String, _ placed: (mark: String, day: String, hour: Int)?, now: Date, zone: TimeZone) {
+        var kept: [String: Any] = [:]
+        if let rung = rung(key, now: now) { kept["rung"] = rung }
+        if let placed, let at = LocalReminderTime.date(day: placed.day, hour: placed.hour, zone: zone) {
+            kept["mark"] = placed.mark
+            kept["at"] = at
+        }
+        if kept.isEmpty { defaults.removeObject(forKey: key) } else { defaults.set(kept, forKey: key) }
+    }
+
+    /// 最後に鳴った印（1つも鳴っていなければ nil）
     private func rung(_ key: String, now: Date) -> String? {
-        guard let kept = defaults.dictionary(forKey: key), let at = kept["at"] as? Date, at <= now else { return nil }
-        return kept["mark"] as? String
+        guard let kept = defaults.dictionary(forKey: key) else { return nil }
+        if let at = kept["at"] as? Date, at <= now, let mark = kept["mark"] as? String { return mark }
+        return kept["rung"] as? String
     }
 }

@@ -20,7 +20,7 @@ enum TripReminder {
         let day: String
         let title: String
         let body: String
-        /// 1つの旅の印（日付を変えたら別の旅）
+        /// 1つの旅の印（`Trip.key`）
         let tripKey: String
 
         var fireAt: DateComponents { LocalReminderTime.components(day: day, hour: hour) }
@@ -60,7 +60,8 @@ enum TripReminder {
         /// 帰る日。決まっていなければ nil（いつ帰るか分からない旅には、帰った知らせを出さない）
         let end: String?
 
-        var key: String { "\(plan.planId)@\(start)@\(end ?? "")" }
+        /// 1つの旅の印。**帰る日は入れない**——帰ってから帰る日を直した人に、もう一度「おかえりなさい」を鳴らさない
+        var key: String { "\(plan.planId)@\(start)" }
         /// 前の晩
         var eve: String? { TripReminder.shift(start, by: -1) }
         func covers(_ day: String) -> Bool { start <= day && day <= end ?? start }
@@ -90,10 +91,12 @@ enum TripReminder {
     // MARK: - 前の晩
 
     /// 次の前の晩の知らせ。
+    /// - `rung`: もう鳴った旅の印（鳴ったあとに時差で日付が戻る土地へ着くと、同じ晩がもう一度来る）
     /// - `start`: 本人が選んだ出発の時刻（分）。選んでいなければ nil
     /// - `name`: 1か所目の名前。引けなければ nil
-    static func eve(_ trips: [Trip], now: Date, zone: TimeZone, start: (Trip) -> Int?, name: (TripItem) -> String?) -> Plan? {
-        for trip in trips {
+    static func eve(_ trips: [Trip], now: Date, zone: TimeZone, rung: String?, start: (Trip) -> Int?,
+                    name: (TripItem) -> String?) -> Plan? {
+        for trip in trips where trip.key != rung {
             guard let day = trip.eve, isAhead(day, now: now, zone: zone), !isAway(trips, on: day, besides: trip) else { continue }
             let first = firstItem(of: trip.plan, on: trip.start).flatMap(name)
             let title = trip.plan.title.trimmingCharacters(in: .whitespacesAndNewlines)
