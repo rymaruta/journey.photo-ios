@@ -942,13 +942,13 @@ final class ScreenshotTests: JPUITestCase {
                 Thread.sleep(forTimeInterval: 2)
             }
 
-            // **写真から、次の旅へ**（2026-10-14）: 行き先の段（行きたい・経路・いつ）。
+            // **写真から、次の旅へ**（2026-10-14）: 行き先の段（旅行プランに入れる・経路・いつ）。
             // 撮影地の無い写真では出ない——**出なければ撮らない**（この試験の決まり）。
             // 少しずつ送って見える位置まで出す（上限あり）
             let trip = app.descendants(matching: .any).matching(identifier: "photo.trip").firstMatch
             if trip.waitForExistence(timeout: 3) {
                 var tripPushes = 0
-                while !app.buttons["photo.trip.wish"].firstMatch.isHittable, tripPushes < 3 {
+                while !app.buttons["photo.trip.add"].firstMatch.isHittable, tripPushes < 3 {
                     let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
                     let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
                     from.press(forDuration: 0.05, thenDragTo: to)
@@ -1968,7 +1968,7 @@ final class ScreenshotTests: JPUITestCase {
         let review = app.buttons["admin.review"].firstMatch
         guard review.waitForExistence(timeout: 10) else { return }
         // 数が入るまで待つ（骨組みの「読み込み中」のままで撮らない）
-        _ = app.descendants(matching: .any)["admin.todo.pending"].firstMatch.waitForExistence(timeout: 10)
+        _ = app.descendants(matching: .any)["admin.todo.loading"].firstMatch.waitForNonExistence(timeout: 10)
         shoot(app, "02i-管理画面")
         review.tap()
         let first = app.buttons["admin.review.row"].firstMatch
@@ -1984,10 +1984,65 @@ final class ScreenshotTests: JPUITestCase {
         shoot(app, "02k-写真の確認（1枚）")
     }
 
+    /// **管理画面の「今日やること」と1枚の画面**（2026-12-30）。中身は見本（`PreviewBackend.adminReply`）。
+    /// 通報を読むと札が消えること、説明の「続きを読む」、名前からプロフィールが開くことを見る
+    func testAdminTodoAndPhotoDetail() {
+        guard let app = openAdminHome(sample: true) else { return XCTFail("見本の管理者で管理画面が開かない") }
+        func any(_ id: String) -> XCUIElement { app.descendants(matching: .any)[id].firstMatch }
+        let reports = app.buttons["admin.todo.reports"].firstMatch
+        XCTAssertTrue(reports.waitForExistence(timeout: 20), "新しい通報の札が出ない")
+        XCTAssertTrue(reports.label.contains("2"), "通報の数が違う: \(reports.label)")
+        XCTAssertGreaterThanOrEqual(reports.frame.height, 44)
+        let feedback = app.buttons["admin.todo.feedback"].firstMatch
+        XCTAssertTrue(feedback.label.contains("1件は返信を希望"), feedback.label)
+        XCTAssertTrue(app.buttons["admin.todo.ai"].firstMatch.exists, "AI の費用の札が出ない")
+        XCTAssertFalse(any("admin.todo.none").exists, "やることがあるのに「ありません」と言っている")
+        shoot(app, "02o-管理画面（今日やること）")
+
+        reports.tap()
+        XCTAssertTrue(any("admin.reports.row").waitForExistence(timeout: 10), "札から通報の一覧が開かない")
+        goBack(app)
+        XCTAssertTrue(feedback.waitForExistence(timeout: 10))
+        XCTAssertTrue(pollUntil(timeout: 10, what: "読んだ通報の札が消える") { !reports.exists }, "一覧を読んだのに札が残る")
+        shoot(app, "02p-管理画面（通報を読んだあと）")
+
+        // 写真の見本は本物の新着を借りる。読めない回は、ここまでで終える
+        let start = app.buttons["admin.start"].firstMatch
+        guard start.waitForExistence(timeout: 10) else { return }
+        XCTAssertTrue(start.label.contains("3"), "自分の写真が確認待ちに入っている: \(start.label)")
+        start.tap()
+        let author = app.buttons["admin.detail.author"].firstMatch
+        XCTAssertTrue(author.waitForExistence(timeout: 10), "名前が押せない")
+        XCTAssertGreaterThanOrEqual(author.frame.height, 44, "名前の当たりが 44pt 未満")
+        XCTAssertTrue(any("admin.detail.firstPost").exists, "「初めての投稿」が出ない")
+        XCTAssertTrue(any("admin.detail.tags").exists, "タグが出ない")
+        let more = app.buttons["admin.detail.readMore"].firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 5), "長い説明に「続きを読む」が出ない")
+        shoot(app, "02q-写真の確認（説明と名前）")
+        let text = any("admin.detail.description")
+        let folded = text.frame.height
+        // 下に固定の帯に隠れているときは送る
+        var pushes = 0
+        while !more.isHittable, pushes < 4 { app.swipeUp(); pushes += 1 }
+        more.tap()
+        XCTAssertTrue(pollUntil(timeout: 5, what: "説明が開く") { !more.exists && text.frame.height > folded }, "説明が開かない")
+        shoot(app, "02r-写真の確認（説明を開いた）")
+        pushes = 0
+        while !author.isHittable, pushes < 4 { app.swipeUp(); pushes += 1 }
+        author.tap()
+        XCTAssertTrue(pollUntil(timeout: 10, what: "プロフィールが開く") { !author.exists }, "名前を押してもプロフィールが開かない")
+        shoot(app, "02s-写真の確認からプロフィール")
+    }
+
     /// 設定の「管理画面」を開いて、管理トップの入口（`admin.review`）が出るまで進める。管理者でなければ nil（撮らずに抜ける）
-    private func openAdminHome(localBackend: Bool = false) -> XCUIApplication? {
+    private func openAdminHome(localBackend: Bool = false, sample: Bool = false) -> XCUIApplication? {
         let app = XCUIApplication.jp()
-        if localBackend { app.launchArguments += ["-JPPreviewLocalBackend", "YES"] }
+        // 見本の管理者（`-JPPreviewAdmin`）。前の回に覚えた「見た時刻」を消して、いつも同じ数から始める
+        if sample {
+            app.launchArguments += ["-JPPreviewAdmin", "YES"]
+            for kind in ["reports", "feedback"] { app.launchArguments += ["-admin.inbox.v1.\(kind).\(Self.previewUserId)", ""] }
+        }
+        if localBackend || sample { app.launchArguments += ["-JPPreviewLocalBackend", "YES"] }
         app.launchArguments += ["-legal.consent.version", "0"]
         app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
         app.launchArguments += ["-JPUserApiBaseURL", "https://gu7kxwdc5l.execute-api.ap-northeast-1.amazonaws.com"]
@@ -3037,18 +3092,26 @@ final class ScreenshotTests: JPUITestCase {
             photo.tap()
             let wish = app.buttons["photo.trip.wish"].firstMatch
             guard wish.waitForExistence(timeout: 10) else { continue }
+            // 「行きたい」は題の下の場所の行の右（2026-12-30）。名前と重ならず、入らない字の大きさでは下の行
+            let places = app.buttons.matching(NSPredicate(format: "identifier IN {'photo.spotLink', 'photo.placeLink', 'photo.spotGuide'}"))
+                .allElementsBoundByIndex.map(\.frame)
+            print("measured placeWish size=\(tag) wish=\(wish.frame) places=\(places)")
+            shoot(app, "20w-写真の詳細（場所の行の行きたい・大きい文字 \(tag)）")
+            XCTAssertGreaterThanOrEqual(wish.frame.height, 43.99, "「行きたい」の当たりが 44pt 未満（\(tag)）")
+            // 行どうしは当たりを上下 4pt ずつ重ねてある（`placeLinkLabel`）
+            XCTAssertFalse(places.contains { $0.insetBy(dx: 1, dy: 9).intersects(wish.frame) }, "「行きたい」が場所の名前に重なる（\(tag)）")
+            let add = app.buttons["photo.trip.add"].firstMatch
             var tripPushes = 0
-            while !wish.isHittable, tripPushes < 6 {
+            while !add.isHittable, tripPushes < 6 {
                 app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
                     .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)))
                 Thread.sleep(forTimeInterval: 1)
                 tripPushes += 1
             }
             let fit = app.descendants(matching: .any).matching(identifier: "photo.trip.fit").firstMatch
-            guard wish.isHittable, fit.exists else { continue }
+            guard add.isHittable, fit.exists else { continue }
             Thread.sleep(forTimeInterval: 1)
             let value = fit.value as? String ?? ""
-            let add = app.buttons["photo.trip.add"].firstMatch
             print("measured tripActions screen=photo size=\(tag) \(value) tripButton=\(add.frame)")
             shoot(app, "20x-写真の詳細（行き先の札・大きい文字 \(tag)）")
             XCTAssertTrue(value.hasSuffix("fits=yes"), "写真の詳細の札に名前が入らない（\(tag)）: \(value)")
@@ -8795,14 +8858,25 @@ final class ScreenshotTests: JPUITestCase {
         shootPinPhotos(app)
     }
 
-    /// 写真のピンの札の「写真を見る」から開く一覧（札 #1099）。ほかの一覧と同じ組み（写真を切らずに大きく）。
+    /// 写真のピンの札: 写真を押すとその写真が開き（2026-12-30）、「12枚の写真を見る」で一覧が開く（札 #1099）。
+    /// 1枚だけのピンには一覧のボタンが無い。一覧はほかの一覧と同じ組み（写真を切らずに大きく）。
     /// 本数は本番のデータと位置で変わるので、押せる写真のピンが無い回は撮らずに抜ける
     private func shootPinPhotos(_ app: XCUIApplication) {
         let pin = app.descendants(matching: .any).matching(identifier: "map.photoPin").firstMatch
         guard pin.waitForExistence(timeout: 5), pin.isHittable else { return }
         pin.tap()
-        let open = app.buttons["写真を見る"].firstMatch
-        guard open.waitForExistence(timeout: 5), open.isHittable else { return }
+        let photo = app.buttons["map.pinCard.photo"].firstMatch
+        guard photo.waitForExistence(timeout: 5), photo.isHittable else { return }
+        waitUntilStill(photo)
+        shoot(app, "13i1-写真のピンの札")
+        XCTAssertGreaterThanOrEqual(photo.frame.height, 44, "札の写真が 44pt 未満")
+        photo.tap()
+        XCTAssertTrue(app.buttons["photo.like"].firstMatch.waitForExistence(timeout: 15), "札の写真を押しても、その写真が開かない")
+        goBack(app)
+        XCTAssertTrue(photo.waitForExistence(timeout: 10), "写真から戻ったら札が消えた")
+        let open = app.buttons["map.pinCard.all"].firstMatch
+        guard open.waitForExistence(timeout: 2) else { return }
+        waitUntilStill(open)
         open.tap()
         let close = app.buttons["map.pinPhotos.close"].firstMatch
         guard close.waitForExistence(timeout: 10) else { return XCTFail("写真のピンの一覧の「閉じる」が無い") }
@@ -14386,6 +14460,18 @@ final class ScreenshotTests: JPUITestCase {
         }
         waitUntilStill(now)
         shoot(app, "125a-近くの観光スポット（いまから回る）")
+        // 季節で絞っても「いまから回る」は残る（2026-12-30）。もう一度押して外す
+        let season = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'placeList.chip.season.'")).firstMatch
+        guard expect(season.waitForExistence(timeout: 10) && season.isHittable, "近くの一覧の季節のチップ", app) else { return }
+        season.tap()
+        pollUntil(what: "季節のチップが選ばれる") { season.isSelected }
+        waitUntilStill(now)
+        shoot(app, "125a2-近くの観光スポット（季節で絞った）")
+        XCTAssertTrue(season.isSelected, "季節のチップを押しても選ばれない")
+        XCTAssertTrue(now.exists, "季節で絞ったら「いまから回る」が消えた")
+        season.tap()
+        pollUntil(what: "季節のチップが外れる") { !season.isSelected }
+        waitUntilStill(now)
         now.tap()
         let go = app.buttons["nowRoute.go"].firstMatch
         guard go.waitForExistence(timeout: 20) else {

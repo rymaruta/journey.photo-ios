@@ -2,24 +2,20 @@ import SwiftUI
 
 /// 写真の詳細の「行き先」の段（2026-10-14・写真から、次の旅へ）。
 ///
-/// いいね・コメント・保存・共有の段の下に、**行きたい**（場所）と、台帳の撮影スポットのときだけ
+/// 作者の行などの下に、**旅行プランに入れる**と、台帳の撮影スポットのときだけ
 /// **経路**と「いつ」の1行（次のゴールデンアワーかおすすめの季節・`PhotoTrip.whenLine`）を出す。
+/// 「行きたい」は 2026-12-30 に題の下の場所の行の右へ移した（`PhotoPlaceWish`。前は押すまでに1〜2画面ぶん送っていた）。
 /// 写真が主役なので1つの段に収め、多くしない。
 ///
 /// **2026-12-14（頁23 案1 写真から旅へ）**: 観光スポットに結ばれたみんなの写真が3枚以上あるときは、「いつ」の1行の
 /// 代わりに「いつ行くといいか」の札（`VisitMonthsCard`・月ごとの写真の数）を出す。「旅行プランに入れる」は
 /// いちばん多い月を渡し、新しい旅行プランをその月の週末から作り始められる（`VisitMonths`）。
 ///
-/// **保存（写真のしおり）と分ける。** 保存は写真を手元に残す（しおりの印・上の段）。
-/// 行きたいは**場所**を旅の候補に入れる（旗の印・文字つき）——押すと「行きたい」の一覧と旅のプランに並ぶ。
-/// 鍵はスポットの頁・撮影地の頁と同じ（`PhotoTrip.Destination.wishKey`）なので、どこで押しても状態がそろう。
-///
 /// 見た目（デザインの板「黒塗りの真鍮」）: 札は観光スポットの頁と同じ部品（下の 2026-11-13 判断）。
-/// 「いつ」の太陽は真鍮（黒地の上の手がかり）。**選んだ状態は形でも伝える**——旗が塗りに変わり、札が白の塗りになり、
-/// 読み上げは「選択中」。押せるものは高さ 44pt 以上。
+/// 「いつ」の太陽は真鍮（黒地の上の手がかり）。押せるものは高さ 44pt 以上。
 ///
 /// **v2（2026-10-14・板 PhotoDetail の「写真から、次の旅へ」）**: 頭に眉ラベル「NEXT TRIP · 次の旅へ」
-/// （真鍮＋消える線・`JPEyebrowLine`。板の「この場所へ」は使わないと決めた呼び名なので「次の旅へ」・2026-10-11 の呼び名の決まり）。行きたい・経路は**幅を分け合う同じ大きさの札**（高さ 48・角 14・
+/// （真鍮＋消える線・`JPEyebrowLine`。板の「この場所へ」は使わないと決めた呼び名なので「次の旅へ」・2026-10-11 の呼び名の決まり）。押せる札は**幅を分け合う同じ大きさの札**（高さ 48・角 14・
 /// 地 白 7%・縁 白 12%）。「いつ」の1行は 13 の text-2 に真鍮の太陽
 ///
 /// **2026-11-13 判断（デザインの点検「次の旅への札で『旅行プラ…』と切れる」）**: 札を観光スポットの頁と同じ部品
@@ -29,8 +25,6 @@ import SwiftUI
 /// 既定の字でも 410.3 で並びの幅（358・408）を超え、どの字の大きさでも2段を選んでいた。2段の「旅行プランに入れる」の札は
 /// 理想の幅 189.0 に対し 390 の画面で 175 しか無い。点検の画面写真の切れがどの並びのものかは確かめていない。
 /// 並びは観光スポットの頁と同じ `ActionTilesLayout`（名前が入れば1段、入らなければ縦に積む・2026-11-13 確かめ役の指摘）。
-/// 印は旗のまま（写真の詳細ではハートがいいね、しおりが保存なので、場所の「行きたい」は旗で分ける）。
-/// 押した状態は縁の真鍮ではなく、観光スポットの頁と同じ白 94% の塗り（形でも伝わる）
 struct PhotoTripSection: View {
 
     let destination: PhotoTrip.Destination
@@ -39,11 +33,6 @@ struct PhotoTripSection: View {
     /// みんなの写真の月ごとの数（台帳のスポットで、撮った日の分かる写真が足りるときだけ・`VisitMonths`）。
     /// あるときは「いつ」の1行の代わりに「いつ行くといいか」の札を出す（板 頁23 案1・2026-12-14）
     var months: VisitMonths.Summary? = nil
-
-    @EnvironmentObject private var wishlist: WishlistStore
-    @ToastSender private var toasts
-    @Environment(\.tabMovesReachable) private var tabMovesReachable
-    @EnvironmentObject private var environment: AppEnvironment
 
     /// 「経路」から開く画面
     @State private var route: SpotRouteRequest?
@@ -59,7 +48,6 @@ struct PhotoTripSection: View {
             // 観光スポットの頁と同じ並び（同じ幅の札を 8 のすき間で1段に。名前が入らない字の大きさでは縦に積む・
             // `ActionTilesLayout`・`OfficialSpotView.actions`）
             ActionTilesLayout() {
-                wishButton
                 tripButton
                 if PhotoTrip.offersDirections(destination) {
                     directionsButton
@@ -68,7 +56,7 @@ struct PhotoTripSection: View {
             // UI テストのときだけ: 名前が札に入るかを値で出す（`ActionRowFitProbe`）
             .background {
                 ActionRowFitProbe(identifier: "photo.trip.fit",
-                                  titles: [L("行きたい", "Want to go"), L("旅行プランに入れる", "Add to trip")]
+                                  titles: [L("旅行プランに入れる", "Add to trip")]
                                       + (PhotoTrip.offersDirections(destination) ? [L("経路", "Directions")] : []))
             }
             .tripAddSheet($tripAdd)
@@ -96,31 +84,6 @@ struct PhotoTripSection: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("photo.trip")
         .spotRoute($route)
-    }
-
-    // MARK: - 行きたい
-
-    private var wishButton: some View {
-        let key = destination.wishKey
-        let wanted = wishlist.contains(key)
-        return Button {
-            // ログイン中はサーバーへ送る。失敗したら戻して知らせる（`WishlistSync`・スポットの頁と同じ）
-            Task {
-                let outcome = await WishlistSync.toggle(key, store: wishlist, service: environment.savedSpots)
-                WishlistSync.tell(outcome, key: key, store: wishlist, service: environment.savedSpots,
-                                  toasts: toasts, tabMoves: tabMovesReachable)
-            }
-        } label: {
-            SpotDetailParts.actionLabel(icon: wanted ? "flag.fill" : "flag", title: L("行きたい", "Want to go"),
-                                        filled: wanted)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(L("行きたい: \(destination.name)", "Want to go: \(destination.name)"))
-        .accessibilityValue(wanted ? L("追加済み", "Added") : "")
-        .accessibilityAddTraits(wanted ? .isSelected : [])
-        .accessibilityHint(L("行きたい場所の一覧に入れます。写真の保存とは別です",
-                             "Adds this place to your wishlist. Separate from saving the photo."))
-        .accessibilityIdentifier("photo.trip.wish")
     }
 
     // MARK: - 旅行プランに入れる（2026-11-10 札 #521）

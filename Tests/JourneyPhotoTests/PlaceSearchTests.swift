@@ -406,24 +406,30 @@ final class PlaceSearchTests: XCTestCase {
         XCTAssertEqual(SpotListRules.chips(spots, month: 12).map(\.id), ["all", "season.winter"])
     }
 
-    /// 近くの一覧は種類だけで絞る。並びは近い順のまま、チップは減らず、「いまから回る」に使う近さは変わらない
-    func testNearListFiltersByCategory() throws {
+    /// 近くの一覧は、県をまたいで季節と種類で絞る。並びは近い順のまま（県の一覧で選んだ並びを持ち込まない）、
+    /// 「いまから回る」に使う近さは絞っても変わらない
+    func testNearListFiltersBySeasonAndCategory() throws {
         let here = Photo.Coords(lat: 43, lng: 141)
         let spots = [
-            try spot("far", name: "あ", category: "城", lat: 43.05, seasonKinds: ["winter"]),
-            try spot("mid", name: "い", category: "城", lat: 43.02),
+            try spot("far", name: "あ", category: "城", lat: 43.05, sights: ["koyo"], seasonKinds: ["winter"]),
+            try spot("mid", name: "い", prefecture: "青森県", category: "城", lat: 43.02, sights: ["koyo"], seasonKinds: ["autumn"]),
             try spot("close", name: "う", category: "滝", lat: 43.01),
+            try spot("away", name: "え", category: "橋", lat: 35, sights: ["sakura"]),
         ]
-        func build(_ category: String?) -> SpotListBuild {
-            SpotListBuild.make(spots, input: .init(kind: .near, state: SpotListState(category: category), month: 12, here: here,
+        func build(_ filter: SpotListFilter?, _ category: String?) -> SpotListBuild {
+            let state = SpotListState(filter: filter, category: category, sort: .name)
+            return SpotListBuild.make(spots, input: .init(kind: .near, state: state, month: 12, here: here,
                                                    generation: 0, spotsGeneration: 0, hasSource: true, aliasesCount: 0), aliases: [:])
         }
-        let all = build(nil), castles = build("城")
-        XCTAssertEqual(all.chips.map(\.id), ["all", "城", "滝"])
+        let all = build(nil, nil), leaves = build(.sight(.koyo), nil), both = build(.season(.winter), "城")
+        XCTAssertEqual(all.chips.map(\.id), ["all", "season.winter", "season.autumn", "sight.koyo", "城", "滝"], "近くに無い桜か橋を出した")
         XCTAssertEqual(all.rows.map(\.spot.slug), ["close", "mid", "far"])
-        XCTAssertEqual(castles.rows.map(\.spot.slug), ["mid", "far"])
-        XCTAssertEqual(castles.chips, all.chips, "絞ったらチップが減った")
-        XCTAssertEqual(castles.nearestKm, all.rows.first?.km)
+        XCTAssertEqual(leaves.rows.map(\.spot.slug), ["mid", "far"], "紅葉で絞れない、近い順でない")
+        XCTAssertEqual(leaves.rows.count, all.chips.first { $0.filter == .sight(.koyo) }?.count)
+        XCTAssertEqual(both.rows.map(\.spot.slug), ["far"])
+        XCTAssertEqual(leaves.nearestKm, all.rows.first?.km)
+        XCTAssertEqual(both.nearestKm, all.rows.first?.km)
+        XCTAssertNotNil(all.nearestKm)
     }
 
     /// チップの列は、押したチップへ寄せる。外したときもその場に留まり、画面に戻ったときだけ選んでいるチップへ送る

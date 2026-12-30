@@ -18,11 +18,36 @@ struct AdminPhotoBook: Equatable {
     var rows: [AdminPhotoRow]
     /// 形が読めず落とした行の数（黙って捨てない）
     let dropped: Int
+    /// その人の初めての投稿の写真の ID（`firstPosts`）。**読み込んだときに1回だけ数える**
+    /// （あとで消しても動かさない。1枚目を消したら2枚目が「初めて」になる、とはしない）
+    let firstPostIds: Set<String>
 
     init(photos: [Photo], dropped: Int = 0) {
         // サーバーは新しい順で返すが、決まりごとにしない。ISO 8601 は文字の順が時刻の順
         self.rows = photos.map(AdminPhotoRow.init).sorted { ($0.photo.createdAt ?? "") > ($1.photo.createdAt ?? "") }
         self.dropped = dropped
+        self.firstPostIds = Self.firstPosts(rows)
+    }
+
+    /// 人ごとの、いちばん古い投稿の写真。下書きや公開範囲を絞った写真も数える（それが先なら、初めてではない）。
+    /// 何枚かを1つにまとめた投稿は、その全部。持ち主か投稿の時刻が分からない写真がある人は、決められないので出さない。
+    /// サーバーに残っている写真だけで数えるので、前の写真を全部消した人の次の投稿も「初めて」になる
+    static func firstPosts(_ rows: [AdminPhotoRow]) -> Set<String> {
+        var byOwner: [String: [AdminPhotoRow]] = [:]
+        for row in rows {
+            guard let owner = PhotoOwnership.ownerId(of: row.photo) else { continue }
+            byOwner[owner, default: []].append(row)
+        }
+        var ids = Set<String>()
+        for posts in byOwner.values {
+            let dates = posts.compactMap(\.createdDate)
+            guard dates.count == posts.count, let oldest = dates.min() else { continue }
+            let first = posts.filter { $0.createdDate == oldest }
+            let groups = Set(first.compactMap(\.photo.groupId).filter { !$0.isEmpty })
+            ids.formUnion(first.map(\.id))
+            ids.formUnion(posts.filter { $0.photo.groupId.map(groups.contains) ?? false }.map(\.id))
+        }
+        return ids
     }
 
     func rows(for filter: AdminPhotoFilter, _ context: AdminFilterContext) -> [AdminPhotoRow] {
@@ -45,6 +70,11 @@ struct AdminPhotoBook: Equatable {
         change(&rows[index])
     }
 
+    /// 自分の写真に印を付ける（確認待ちに入れない）
+    mutating func markOwn(_ me: String?) {
+        for index in rows.indices { rows[index].isOwn = PhotoOwnership.isMine(photo: rows[index].photo, me: me) }
+    }
+
     mutating func remove(_ id: String) { rows.removeAll { $0.id == id } }
 }
 
@@ -57,6 +87,8 @@ struct AdminPhotoRow: Identifiable, Equatable {
     /// おすすめを付けた日（サーバーの `featuredAt`）。2026-12-16 より前に付けた印には無い。
     /// 付けた操作のあとは、読み直さなくてもその時刻を入れる（「記録がありません」と見せない）
     var featuredDate: Date?
+    /// 自分（いま入っている運営）の写真か（`AdminPhotoBook.markOwn`）
+    var isOwn = false
     /// 探す文字（題、場所、タグ、投稿した人を小文字で1つに）。読み込んだときに1回だけ作る
     let searchText: String
 

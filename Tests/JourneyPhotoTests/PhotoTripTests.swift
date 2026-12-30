@@ -4,10 +4,11 @@ import XCTest
 /// 写真から、次の旅へ（2026-10-14）: 写真の詳細 → 撮影スポット・行きたい・いつ／どう行く・同じ場所で撮って投稿
 final class PhotoTripTests: XCTestCase {
 
-    private func photo(_ id: String, location: String? = nil, spotId: String? = nil) throws -> Photo {
+    private func photo(_ id: String, location: String? = nil, spotId: String? = nil, published: Bool? = nil) throws -> Photo {
         var fields = ["\"id\":\"\(id)\"", "\"src\":\"/uploads/\(id).jpg\""]
         if let location { fields.append("\"location\":\"\(location)\"") }
         if let spotId { fields.append("\"spotId\":\"\(spotId)\"") }
+        if let published { fields.append("\"published\":\(published)") }
         return try JSONDecoder.api.decode(Photo.self, from: Data("{\(fields.joined(separator: ","))}".utf8))
     }
 
@@ -43,6 +44,40 @@ final class PhotoTripTests: XCTestCase {
                       "同じ名前でも観光スポットの行が2行目に残る")
         XCTAssertTrue(view.contains("PhotoTrip.joinsPlaceAndSpot(location: shown.location, spotName: spot.name,"))
         XCTAssertTrue(view.contains("placeLabel(location, spotSuffix: joined == nil, spokenAsPlace: joined != nil)"))
+    }
+
+    /// 「行きたい」は、旗が指す場所の名前の行に1つだけ置く（2026-12-30）。読み終えるまでは場所だけ空け、押させない
+    func testWishSitsNextToThePlaceItPointsAt() throws {
+        let plain = try photo("p", location: "嵐山")
+        let tied = try photo("p", location: "嵐山", spotId: "s1")
+        let spot = try JSONDecoder.api.decode(OfficialSpot.self, from: Data(
+            #"{"spotId":"s1","slug":"togetsukyo","name":"渡月橋","stage":"published"}"#.utf8))
+        let ready = PhotoTrip.Stage.ready(.init(spotId: "s1", spot: spot, index: [spot], photos: nil))
+        let gone = PhotoTrip.Stage.ready(.init(spotId: "s1", spot: nil, index: [], photos: nil))
+        let arashiyama = PhotoTrip.WishSlot.shown(try XCTUnwrap(PhotoTrip.destination(photo: plain, spot: nil)))
+
+        func check(_ photo: Photo, _ stage: PhotoTrip.Stage, joined: Bool = false,
+                   place: PhotoTrip.WishSlot, spot: PhotoTrip.WishSlot, _ why: String, line: UInt = #line) {
+            let slots = PhotoTrip.wishSlots(photo: photo, stage: stage, joined: joined)
+            XCTAssertEqual(slots.place, place, why, line: line)
+            XCTAssertEqual(slots.spot, spot, why, line: line)
+        }
+        check(plain, .none, place: arashiyama, spot: .none, "観光スポットの無い写真は撮影地の行")
+        check(tied, .loading, place: .reserved, spot: .none, "読む前に押せると、別の鍵に入る")
+        check(tied, ready, place: .none, spot: .shown(.spot(spot)), "結ばれた写真は観光スポットの行")
+        check(tied, ready, joined: true, place: .shown(.spot(spot)), spot: .none, "1行にまとまる写真はその行に観光スポットの旗")
+        check(tied, gone, place: arashiyama, spot: .none, "台帳に無ければ撮影地の行")
+        // 公開でない写真の撮影地は行きたいに入れさせない。空きも作らない
+        let draft = try photo("p", location: "嵐山", published: false)
+        check(draft, .loading, place: .none, spot: .none, "下書き")
+        check(draft, .none, place: .none, spot: .none, "下書き")
+    }
+
+    /// 名前が切れるなら「行きたい」は下の行へ。「行きたい」の無い写真はいつも1行
+    func testWishMovesBelowWhenTheNameDoesNotFit() {
+        XCTAssertTrue(PlaceWishLayout.fitsInOneRow(place: 200, wish: 94, spacing: 12, available: 358))
+        XCTAssertFalse(PlaceWishLayout.fitsInOneRow(place: 260, wish: 94, spacing: 12, available: 358))
+        XCTAssertTrue(PlaceWishLayout.fitsInOneRow(place: 500, wish: 0, spacing: 12, available: 358))
     }
 
     /// 全角と半角を同じに扱い、「・」「/」でも区切る。別の場所とは合わない（外れても2行になるだけ・2026-11-23 判断）
@@ -399,15 +434,10 @@ final class PhotoTripTests: XCTestCase {
         XCTAssertTrue(view.contains(".task(id: tripSpot?.spotId)"))
 
         let section = try AppSources.text("Sources/JourneyPhoto/Features/PhotoDetail/PhotoTripSection.swift")
-        XCTAssertTrue(section.contains("let key = destination.wishKey"))
-        XCTAssertTrue(section.contains(".toggle(key, store: wishlist, service: environment.savedSpots)"),
-                      "行きたいがスポットの頁と同じ仕組み（行きたいの同期）を通らない")
-        XCTAssertTrue(section.contains("\"flag.fill\" : \"flag\""), "保存（しおり）・いいね（ハート）と印を分ける")
         XCTAssertTrue(section.contains("if PhotoTrip.offersDirections(destination) {"))
         XCTAssertTrue(section.contains("route = destination.spot.flatMap { SpotRouteRequest(spot: $0) }"), "「経路」が観光スポットの頁と同じ画面を開かない")
         XCTAssertTrue(section.contains("Parts.actionLabel("), "押せる札が観光スポットの頁の部品でない")
         // 札の高さ（押せるものは 44pt 以上）は `DesignAudit1113Tests` が見る
-        XCTAssertTrue(section.contains(".accessibilityAddTraits(wanted ? .isSelected : [])"), "選んだ状態を読み上げない")
     }
 
     func testUploadPlaceFieldWiresThePickedSpot() throws {

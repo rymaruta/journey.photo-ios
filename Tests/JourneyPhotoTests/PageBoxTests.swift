@@ -178,6 +178,11 @@ final class PageBoxTests: XCTestCase {
         let opened = PageBox<AppPage>.opening(.photo(first), over: person)
         XCTAssertFalse(opened === person)
         XCTAssertTrue(PageBox<AppPage>.opening(.photo(first), over: opened) === opened)
+        // 地図の札から: 同じピンの写真を並びとして渡す（大きく見るときに左右へ送る）
+        let pin = PageBox<AppPage>.opening(.photo(first, context: [first.photo, try photo("p2")]), over: opened)
+        XCTAssertFalse(pin === opened)
+        guard case .photo(_, _, let context) = pin.target else { return XCTFail("写真の頁でない") }
+        XCTAssertEqual(context.map(\.id), ["p1", "p2"])
     }
 
     /// サイトのリンクの先: 会話から開いた回だけ、相手の印が付く（「メッセージ」で元の会話へ戻る）

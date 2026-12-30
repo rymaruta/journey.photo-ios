@@ -114,13 +114,16 @@ final class AdminPhotosModel: ObservableObject {
 
     private let service: any AdminPhotoServing
     private let store: AdminDeviceStore
+    /// 自分の id（自分の写真は確認待ちに入れない）
+    private let me: String?
     private let now: () -> Date
     private let deleteDelay: Duration
 
     init(service: any AdminPhotoServing, store: AdminDeviceStore = AdminDeviceStore(userId: nil),
-         now: @escaping () -> Date = Date.init, deleteWait: Duration = .seconds(AdminPhotosModel.deleteWait)) {
+         me: String? = nil, now: @escaping () -> Date = Date.init, deleteWait: Duration = .seconds(AdminPhotosModel.deleteWait)) {
         self.service = service
         self.store = store
+        self.me = me
         self.now = now
         self.deleteDelay = deleteWait
         let review = store.review(now: now())
@@ -145,6 +148,9 @@ final class AdminPhotosModel: ObservableObject {
     }
 
     func isPending(_ row: AdminPhotoRow) -> Bool { review.isPending(row) }
+
+    /// その人の初めての投稿か（1枚の画面が印を出す）
+    func isFirstPost(_ id: String) -> Bool { book?.firstPostIds.contains(id) ?? false }
 
     var summary: AdminSummary? { derived.summary }
 
@@ -205,7 +211,8 @@ final class AdminPhotosModel: ObservableObject {
         let token = loadToken
         if book == nil { phase = .loading }
         do {
-            let book = try await service.list()
+            var book = try await service.list()
+            book.markOwn(me)
             // 操作の最中に返った一覧は古い（行が戻る・巻き戻しを上書きする）ので捨てる
             guard token == loadToken else { return }
             // 操作の最中に返った一覧は古い（行が戻る・巻き戻しを上書きする）ので捨てて、操作が済んでから読み直す

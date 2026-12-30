@@ -357,8 +357,7 @@ extension PhotoMapViewModelTests {
     }
 
     /// 🔴 **札から開いた画面を積んでいる間は、地図が動いても札を下げない（M-10）。**
-    /// 札の「スポットを見る」は `NavigationLink` なので、裏で遅れて届いた現在地などで
-    /// 地図が動いてピンが外れると、札ごと消えて開いている画面が閉じていた
+    /// 裏で遅れて届いた現在地などで地図が動いてピンが外れても、戻る途中で札を見失わせない
     func testOfficialCardStaysWhileSpotIsOpen() async {
         let model = await loaded(spots: spotsJSON)
         model.update(visible: narrow())
@@ -961,6 +960,12 @@ final class PhotoMapTextTests: XCTestCase {
     func testCounts() {
         XCTAssertEqual(PhotoMapViewModel.photoCountLabel(1), "1枚")
         XCTAssertEqual(PhotoMapViewModel.nearbyCountLabel(3), "この周辺の写真3枚")
+    }
+
+    /// 札の一覧のボタンは枚数を言う。1枚だけのピンには置かない（札を押すとその写真が開く）
+    func testOpenAllLabelOnlyForSeveralPhotos() {
+        XCTAssertNil(PhotoMapViewModel.openAllLabel(1))
+        XCTAssertEqual(PhotoMapViewModel.openAllLabel(12), "12枚の写真を見る")
     }
 
     /// B12: 範囲の帯は枚数・地点数の関数を通す（英語の単数形「1 place」はその関数が持つ）

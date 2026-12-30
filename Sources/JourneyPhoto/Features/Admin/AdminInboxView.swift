@@ -11,10 +11,12 @@ import SwiftUI
 /// 読んだ文は model のメモリだけで、端末には残さない
 struct AdminFeedbackView: View {
 
+    /// 一覧が読めたとき（`AdminInboxModel.OnRead`）
+    var onRead: AdminInboxModel<AdminFeedbackItem>.OnRead?
     @EnvironmentObject private var environment: AppEnvironment
 
     var body: some View {
-        AdminFeedbackScreen(service: environment.adminInbox)
+        AdminFeedbackScreen(service: environment.adminInbox, onRead: onRead)
     }
 }
 
@@ -22,10 +24,10 @@ private struct AdminFeedbackScreen: View {
 
     @StateObject private var model: AdminInboxModel<AdminFeedbackItem>
 
-    init(service: any AdminInboxServing) {
-        _model = StateObject(wrappedValue: AdminInboxModel { before in
+    init(service: any AdminInboxServing, onRead: AdminInboxModel<AdminFeedbackItem>.OnRead?) {
+        _model = StateObject(wrappedValue: AdminInboxModel(fetch: { before in
             try await service.feedback(before: before, limit: AdminInboxService.pageSize)
-        })
+        }, onRead: onRead))
     }
 
     var body: some View {
@@ -104,10 +106,12 @@ private struct AdminFeedbackRow: View {
 /// （他人の写真は見るだけ。持ち主の写真へ連れて行く道が別にあっても、ここからは足さない）。補足は利用者の原文なので、文字としてだけ出す
 struct AdminReportsView: View {
 
+    /// 一覧が読めたとき（`AdminInboxModel.OnRead`）
+    var onRead: AdminInboxModel<AdminReportItem>.OnRead?
     @EnvironmentObject private var environment: AppEnvironment
 
     var body: some View {
-        AdminReportsScreen(service: environment.adminInbox)
+        AdminReportsScreen(service: environment.adminInbox, onRead: onRead)
     }
 }
 
@@ -117,10 +121,10 @@ private struct AdminReportsScreen: View {
     @State private var filter: AdminReportFilter = .all
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    init(service: any AdminInboxServing) {
-        _model = StateObject(wrappedValue: AdminInboxModel { before in
+    init(service: any AdminInboxServing, onRead: AdminInboxModel<AdminReportItem>.OnRead?) {
+        _model = StateObject(wrappedValue: AdminInboxModel(fetch: { before in
             try await service.reports(before: before, limit: AdminInboxService.pageSize)
-        })
+        }, onRead: onRead))
     }
 
     var body: some View {
