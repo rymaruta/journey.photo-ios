@@ -6,8 +6,8 @@ import CoreBluetooth
 /// 上に3つの数（枚・都道府県・いちばん遠く）、字のタブ（綴じた順・場所ごと・よく会う人）、
 /// 節ごとに 3×3 の綴じ（足りない枠は点線の空き）。押すとその節のカードを1枚ずつめくれる。
 ///
-/// **届く前のカードは出さない**（「夕方にまとめて受け取る」の人には夕方まで見せない・`PassBook.delivered`）。
-/// 写真が公開一覧から消えた（非公開・削除）・持ち主をブロックしたカードも出さない（`PassStore.isVisible`）
+/// **届く前のカードは出さない**（「夕方にまとめて受け取る」の人には夕方まで見せない・`PassStore.isVisible`）。
+/// 写真が公開一覧から消えた（非公開・削除）・持ち主をブロックしたカードも出さない
 struct PassBookView: View {
 
     @EnvironmentObject private var pass: PassStore

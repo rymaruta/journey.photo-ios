@@ -64,13 +64,9 @@ final class PassExchangeTests: XCTestCase {
         XCTAssertEqual(PassExchange.deliveryDate(for: at(16, 0, 10), calendar: calendar), at(16, 18))
     }
 
-    /// 時刻は時の単位（分を持たない・出さない）
-    func testTimeIsKeptAndShownOnlyByTheHour() {
+    /// 時刻は時の単位（分を持たない）。券面に分が出ないことは `PassTicketTests` が見る
+    func testTimeIsKeptOnlyByTheHour() {
         XCTAssertEqual(PassExchange.hourStart(at(16, 15, 42), calendar: calendar), at(16, 15))
-        let label = PassExchange.timeLabel(at(16, 15, 42), calendar: calendar)
-        XCTAssertTrue(label.hasPrefix("2026.10.16\u{2002}"), label)
-        XCTAssertFalse(label.contains("42"), "分が出た: \(label)")
-        XCTAssertFalse(label.contains(":"), "時刻の書き方で分が出た: \(label)")
     }
 
     func testDayKey() {
@@ -91,8 +87,6 @@ final class PassExchangeTests: XCTestCase {
         XCTAssertEqual(PassExchange.placeName(locality: "京都市", administrativeArea: "京都府"), "京都市")
         XCTAssertEqual(PassExchange.placeName(locality: " ", administrativeArea: "北海道"), "北海道")
         XCTAssertNil(PassExchange.placeName(locality: nil, administrativeArea: nil))
-        XCTAssertNil(PassExchange.placeLabel(nil))
-        XCTAssertNil(PassExchange.placeLabel("  "))
     }
 
     /// 出身は居住地の自由入力から都道府県だけ

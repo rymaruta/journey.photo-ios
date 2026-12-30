@@ -54,12 +54,9 @@ struct PassEncounter: Codable, Equatable, Identifiable {
         return calendar
     }
 
-    /// 見せるひとこと（伏せていれば空）
     /// 見せるひとこと（伏せていれば空）。**連絡先の形（URL・メール・電話番号）を含む字は出さない**
     /// （2026-10-16 owner の決定・`ContactText`。前のアプリや手を加えた端末からは届きうる）
     var shownNote: String { noteHidden == true || noteHasContact ? "" : note }
-
-    /// 区間に出す、相手が書いた字（伏せた・書いていない・連絡先の形なら nil＝自動の形）
 
     /// 連絡先の形の印（**受け取った時に一度だけ判定して持つ**・`PassStore.record`）。前の記録には無いので、
     /// 無ければその場で判定する
@@ -72,6 +69,7 @@ struct PassEncounter: Codable, Equatable, Identifiable {
     private var destinationHasContact: Bool { destinationContact ?? PassExchange.containsContact(destinationLabel ?? "") }
     var labelsHaveContact: Bool { originHasContact || destinationHasContact }
 
+    /// 区間に出す、相手が書いた字（伏せた・書いていない・連絡先の形なら nil＝自動の形）
     var shownOrigin: String? { shownLabel(originLabel, contact: originHasContact) }
     var shownDestination: String? { shownLabel(destinationLabel, contact: destinationHasContact) }
 
@@ -174,8 +172,7 @@ struct PassSettings: Codable, Equatable {
 /// すれちがい帳の並べ方と数え方（板 PassBook）。
 enum PassBook {
 
-    /// 帳のタブ（板「綴じた順・場所ごと・よく会う人」）
-    /// 並べ方の札（2026-10-31 #426: マイページと同じ下線の札・`PagedTab`）
+    /// 帳の並べ方の札（2026-10-31 #426: マイページと同じ下線の札・`PagedTab`）
     enum Order: String, CaseIterable, Identifiable, PagedTab {
         case bound, place, person
         var id: String { rawValue }
@@ -204,12 +201,6 @@ enum PassBook {
         guard count > 0 else { return pageSlots }
         let rest = count % pageSlots
         return rest == 0 ? 0 : pageSlots - rest
-    }
-
-    /// 届いたものだけ（**届く前のカードは帳にも出さない**——「夕方にまとめて受け取る」の人には、夕方まで見せない。
-    /// すぐ届く形のカードは綴じた時点で届いている）
-    static func delivered(_ cards: [PassEncounter], now: Date) -> [PassEncounter] {
-        cards.filter { $0.deliverAt <= now }
     }
 
     /// 並べる。`names` は持ち主の名前（よく会う人の見出し）
@@ -318,10 +309,19 @@ enum PassBook {
         return Stats(cards: cards.count, prefectures: seen.count, farthestKm: farthest)
     }
 
-    /// 同じ人と何回すれちがったか（この1枚までを数える）
-    static func meetingCount(of card: PassEncounter, in cards: [PassEncounter]) -> Int {
-        guard let owner = card.ownerId else { return 1 }
-        return cards.filter { $0.ownerId == owner && $0.number <= card.number }.count
+    /// 券の id → 同じ人と何度目か（番号がその券までの枚数）。持ち主の分からない券は 1。
+    /// 1枚ごとに全部を数え直さず、まとめて1回で作る（帳は開いている間に何度も描き直す）
+    static func meetingCounts(_ cards: [PassEncounter]) -> [String: Int] {
+        var counts: [String: Int] = [:]
+        var met: [String: Int] = [:]
+        let byNumber = Dictionary(grouping: cards, by: \.number)
+        for number in byNumber.keys.sorted() {
+            let list = byNumber[number] ?? []
+            // 同じ番号の券は、どちらも両方を数える
+            for owner in list.compactMap(\.ownerId) { met[owner, default: 0] += 1 }
+            for card in list { counts[card.id] = card.ownerId.flatMap { met[$0] } ?? 1 }
+        }
+        return counts
     }
 
     /// 束の札の一行（板「清水寺・祇園のあたりで すれちがい」）。場所が1つも無ければ人数だけ

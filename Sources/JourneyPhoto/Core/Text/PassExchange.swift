@@ -360,15 +360,6 @@ enum PassExchange {
         return cal.date(from: c) ?? date
     }
 
-    /// 裏の時刻（板「2026.10.16 · 15 時ごろ」）。**分は出さない**
-    static func timeLabel(_ date: Date, calendar: Calendar) -> String {
-        let c = calendar.gregorianKeepingZone.dateComponents([.year, .month, .day, .hour], from: date)
-        let y = c.year ?? 0, m = c.month ?? 0, d = c.day ?? 0, h = c.hour ?? 0
-        let day = String(format: "%04d.%02d.%02d", y, m, d)
-        let hour12 = h % 12 == 0 ? 12 : h % 12
-        return L("\(day)\u{2002}\(h)時ごろ", "\(day)\u{2002}around \(hour12) \(h < 12 ? "AM" : "PM")")
-    }
-
     /// 帳の日の見出し（板「2026.10.16 · 京都」）
     static func dayLabel(_ date: Date, place: String?, calendar: Calendar) -> String {
         let c = calendar.gregorianKeepingZone.dateComponents([.year, .month, .day], from: date)
@@ -389,12 +380,6 @@ enum PassExchange {
 
     /// 位置を使ってよい新しさ（これより古い位置は「取れなかった」とみなす）
     static let placeFreshness: TimeInterval = 30 * 60
-
-    /// 「〇〇のあたり」（取れたときだけ・市区町村の名前）
-    static func placeLabel(_ name: String?) -> String? {
-        guard let name = name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return nil }
-        return L("\(name)のあたり", "around \(name)")
-    }
 
     /// すれちがった所の地名を引くときに Apple の地図（`CLGeocoder`）へ渡す座標。
     ///

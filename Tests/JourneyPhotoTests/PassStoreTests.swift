@@ -949,9 +949,29 @@ final class PassStoreTests: XCTestCase {
         XCTAssertEqual(person.first?.id, "person-a", "よく会う人が先頭に来ない")
         XCTAssertEqual(person.first?.cards.count, 3)
         XCTAssertTrue(person.first?.title.contains("mio.k") ?? false)
+    }
 
-        XCTAssertEqual(PassBook.meetingCount(of: cards[2], in: cards), 2)
-        XCTAssertEqual(PassBook.meetingCount(of: cards[1], in: cards), 1)
+    /// 何度目か: 1枚ずつ数えた答えと同じ（並びがばらばら、番号が飛んだ帳、同じ番号、持ち主の無い券）
+    func testMeetingCountsMatchCountingOneByOne() async {
+        let cards = [card(9, day: 16, owner: "a", place: nil), card(1, day: 15, owner: "a", place: nil),
+                     card(4, day: 16, owner: "b", place: nil), card(6, day: 16, owner: "a", place: nil),
+                     card(6, day: 16, owner: "a", place: nil), card(6, day: 16, owner: "b", place: nil),
+                     card(7, day: 16, owner: nil, place: nil), card(2, day: 15, owner: nil, place: nil)]
+            .enumerated().map { index, card in
+                var card = card
+                card.id = "c\(index)"
+                return card
+            }
+        let counts = PassBook.meetingCounts(cards)
+        for card in cards {
+            let expected = card.ownerId.map { owner in
+                cards.filter { $0.ownerId == owner && $0.number <= card.number }.count
+            } ?? 1
+            XCTAssertEqual(counts[card.id], expected, "番号 \(card.number)")
+        }
+        XCTAssertEqual(counts["c0"], 4)
+        XCTAssertEqual(counts["c3"], 3)
+        XCTAssertEqual(counts["c6"], 1)
     }
 
     /// 🔴 **日付と時刻は、受け取った所のもの。** パリで夕方に受けた券が、日本に帰ると次の日の0時と出ていた。

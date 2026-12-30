@@ -628,12 +628,10 @@ enum PassViewerText {
     }
     /// 押さなくても乗車券は帳に残る。押して起きるのは「閉じて帳を開く」なので、そのとおりに言う（2026-12-23）
     static var file: String { L("すれちがい帳を開く", "Open Pass book") }
-    /// 切れの数を取るときだけ比べる前の名前
-    static var oldThanked: String { L("ありがとうを返しました", "Thanks sent") }
 }
 
 /// **UI テストの事実取りだけ**（`-JPPreviewLayoutProbe YES`・Debug のみ）: 束の下の2つのボタンの名前が、
-/// 等分した幅に1行で入るか。値は `old=<前の名前の要る幅> thanked=<今の名前> thank=<押す前> file=<帳を開く> column=<1つの幅>`。
+/// 等分した幅に1行で入るか。値は `thanked=<送ったあと> thank=<押す前> file=<帳を開く> column=<1つの幅>`。
 /// 要る幅はボタンと同じ組み方（ハート・すき間・字・左右の内側）で1行に組んだ幅
 struct PassThanksFitProbe: View {
     @State private var widths: [String: CGFloat] = [:]
@@ -648,7 +646,6 @@ struct PassThanksFitProbe: View {
             }
             .background(alignment: .topLeading) {
                 VStack(alignment: .leading, spacing: 0) {
-                    measured("old", heart: true, PassViewerText.oldThanked)
                     measured("thanked", heart: true, PassViewerText.thanked)
                     measured("thank", heart: true, PassViewerText.thank)
                     measured("file", heart: false, PassViewerText.file)
@@ -665,7 +662,7 @@ struct PassThanksFitProbe: View {
     private var value: String {
         let column = ActionTilesLayout.column(available: rowWidth, count: 2, spacing: JPSpace.xs)
         func w(_ key: String) -> String { String(format: "%.1f", widths[key] ?? -1) }
-        return "old=\(w("old")) thanked=\(w("thanked")) thank=\(w("thank")) file=\(w("file")) "
+        return "thanked=\(w("thanked")) thank=\(w("thank")) file=\(w("file")) "
             + String(format: "column=%.1f", column)
     }
 
