@@ -385,10 +385,9 @@ extension ScreenshotPlaces {
         Set(found.filter { $0.isSure && !taken.contains($0.id) }.prefix(max(0, room)).map(\.id))
     }
 
-    /// 旅行プランにする場所: 選んでいる所と、行きたい場所に入っている所（この画面で入れた所も、前から入っている所も。
-    /// 画面ではどちらも「入っています」なので、片方だけ抜けると理由が分からない）。要らない所は次の画面で外せる
-    static func tripPlaces(_ found: [Found], selected: Set<String>, added: Set<String>, taken: Set<String>) -> [OfficialSpot] {
-        found.filter { selected.contains($0.id) || added.contains($0.id) || taken.contains($0.id) }.map(\.spot)
+    /// 下の帯を出すか。見つかった所が全部もう入っていて、入れる物が無ければ出さない（押せないボタンだけを残さない）
+    static func showsBar(_ found: [Found], taken: Set<String>, isSending: Bool) -> Bool {
+        isSending || found.contains { !taken.contains($0.id) }
     }
 }
 
@@ -426,7 +425,6 @@ enum ScreenshotPlacesText {
         count > 0 ? L("\(count)か所を旅行プランに足す", "Add \(Plural.count(count, "place")) to the trip")
             : L("旅行プランに足す", "Add to the trip")
     }
-    static var makeTrip: String { L("この中から旅行プランを作る", "Make a trip plan from these") }
     static func added(count: Int) -> String {
         L("\(count)か所を行きたい場所に入れました", "Added \(Plural.count(count, "place")) to Want to go")
     }

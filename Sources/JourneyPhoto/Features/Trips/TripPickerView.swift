@@ -555,7 +555,7 @@ struct TripPickerView: View {
 struct TripPickerPause {
     let title: String
     let line: String
-    /// 主な操作の名前（「ログインして見る」「旅行プランにする」）
+    /// 主な操作の名前（「新規登録して見る」「終わる」）
     let actionTitle: String
     let action: () -> Void
     /// 払った・「続けて払う」を押した（呼び手が次に挟むまでの数を数え直す）

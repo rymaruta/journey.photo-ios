@@ -10,7 +10,7 @@ enum WishlistTripStart {
             .map { TripDraft.place(for: $0.item, index: index, places: places) }
     }
 
-    /// 選べる行きたい場所の数（`places` と同じ数え方・上限の前）。ホームの札の「行きたい場所 N か所」に出す
+    /// 選べる行きたい場所の数（`places` と同じ数え方・上限の前）。上限を超えたときの1行（`overflowNotice`）に使う
     static func count(wishlistKeys: Set<String>, places: [DerivedSpot.Place], index: [OfficialSpot]) -> Int {
         TripPlanText.choices(wishlistKeys: wishlistKeys, places: places, index: index).count
     }

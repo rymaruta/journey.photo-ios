@@ -64,7 +64,7 @@ final class WebWordingAlignmentTests: XCTestCase {
             XCTAssertTrue(text.contains("L(\"利用規約とプライバシーポリシー\", \"Terms & Privacy\")"), path)
             XCTAssertFalse(text.contains("利用規約、プライバシーポリシー"), path)
         }
-        XCTAssertTrue(SpotSwipe.pauseTitle(wants: 3).hasPrefix("選んだ3か所を"))
+        XCTAssertTrue(SpotSwipe.pauseTitle(wants: 3, signedIn: false).hasPrefix("選んだ3か所を"))
     }
 
     /// 意見を送る欄の名前は Web と同じ「ご意見」（2026-12-21。前は iOS が「内容」、Web が「ひとこと」で割れていた）

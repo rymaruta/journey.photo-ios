@@ -6,7 +6,7 @@ import XCTest
 ///  2. 県での絞り: 画像の県や市で同じ名前の所を決める。合わない県の短い名前は出さない
 ///  3. 短い名前: 手がかりが無ければ出すが、はじめは選ばない
 ///  4. 見つからなかった字は、場所らしいものだけ数行
-///  5. はじめに選んでおく場所と、旅行プランにする場所
+///  5. はじめに選んでおく場所と、下の帯を出すか
 final class ScreenshotPlacesTests: XCTestCase {
 
     // MARK: - 見本
@@ -206,14 +206,13 @@ final class ScreenshotPlacesTests: XCTestCase {
         XCTAssertEqual(ScreenshotPlaces.initialSelection(found, taken: [], room: 0), [])
     }
 
-    func testTripPlaces() throws {
-        let found = try read("山口\n元乃隅神社\n角島大橋\n別府弁天池").found
-        XCTAssertEqual(ScreenshotPlaces.tripPlaces(found, selected: ["sp_tsunoshima"], added: ["sp_motonosumi"],
-                                                   taken: ["sp_motonosumi", "sp_beppu-benten"]).map(\.slug),
-                       ["motonosumi", "tsunoshima", "beppu-benten"], "前から入っている所が黙って抜けている")
-        XCTAssertEqual(ScreenshotPlaces.tripPlaces(found, selected: [], added: [], taken: ["sp_beppu-benten"]).map(\.slug),
-                       ["beppu-benten"], "全部もう入っているなら、それで作る")
-        XCTAssertEqual(ScreenshotPlaces.tripPlaces(found, selected: [], added: [], taken: []), [])
+    /// 🔴 見つかった所が全部もう入っていたら、押せないボタンだけの帯を残さない。送っている間は消さない
+    func testBarHidesWhenEverythingIsAlreadyIn() throws {
+        let found = try read("山口\n元乃隅神社\n角島大橋").found
+        let all = Set(found.map(\.id))
+        XCTAssertTrue(ScreenshotPlaces.showsBar(found, taken: [found[0].id], isSending: false))
+        XCTAssertFalse(ScreenshotPlaces.showsBar(found, taken: all, isSending: false))
+        XCTAssertTrue(ScreenshotPlaces.showsBar(found, taken: all, isSending: true), "送り終える前に帯が消える")
     }
 
     /// 旅行プランの行き先に足す: 上限まで。外しても一覧に残る

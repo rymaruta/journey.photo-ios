@@ -2,11 +2,7 @@ import SwiftUI
 
 /// 行きたい場所を**全部選んだ状態で**、旅行プランを作る流れを日付の段から開く（2026-12-11 owner 承認・札 #875 の3）。
 ///
-/// 入口は2つで、行き先は同じ:
-/// - ホームの先頭の旅行プランの札「旅行プランを作る」（`HomePlanEntryCard`）
-/// - マイページの行きたい場所の「この中から旅行プランを作る」
-///
-/// 押す回数: 行きたい場所からプランを作るまで、今 4回（≡、旅行プラン、自分で選んで作る、次へ）→ 1回。
+/// 入口は行きたい場所の一覧（マイページと、マップの下のシート）。押す回数は1回。
 /// 選べる数は作る流れの上限（`TripPicker.pickMax`）まで。外したい場所は日付の段から戻って外せる（作る流れのまま）。
 /// 保存したら、呼び手がそのプランの日程の画面を積む（`wishlistTripCreate`）
 struct WishlistTripCreateCover: View {
@@ -63,15 +59,13 @@ struct WishlistTripCreateCover: View {
 extension View {
     /// 行きたい場所から旅行プランを作る流れを全画面で出し、保存したらそのプランの日程の画面を積む。
     /// 積むのは全画面が閉じ切ってから（閉じている途中に積むと捨てられる・`TripPlansView` と同じ）
-    func wishlistTripCreate(isPresented: Binding<Bool>, onOpenPlan: @escaping () -> Void = {}) -> some View {
-        modifier(WishlistTripCreateModifier(isPresented: isPresented, onOpenPlan: onOpenPlan))
+    func wishlistTripCreate(isPresented: Binding<Bool>) -> some View {
+        modifier(WishlistTripCreateModifier(isPresented: isPresented))
     }
 }
 
 private struct WishlistTripCreateModifier: ViewModifier {
     @Binding var isPresented: Bool
-    /// 日程の画面を積んだとき（ホームは戻ったときに旅行プランを読み直す）
-    let onOpenPlan: () -> Void
 
     @StateObject private var plans = TripPlansModel()
     @State private var pendingPlanId: String?
@@ -83,7 +77,6 @@ private struct WishlistTripCreateModifier: ViewModifier {
                 guard let planId = pendingPlanId else { return }
                 pendingPlanId = nil
                 openedPlanId = planId
-                onOpenPlan()
             }) {
                 WishlistTripCreateCover(plans: plans) { planId in
                     pendingPlanId = planId

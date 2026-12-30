@@ -4480,33 +4480,27 @@ final class ScreenshotTests: JPUITestCase {
         Thread.sleep(forTimeInterval: 4)
         shoot(app, "63-行きたい場所の地図（撮影用に端末の控えへ3件）")
 
-        // ピンを選ぶ（2026-10-03・地図から旅行プランを作る）。**選ぶだけで「作る」は押さない**
-        // （押すとプランを作りに行く。選ぶのは画面の中の状態で、端末にもサーバーにも何も書かない）
+        // ピンを押すと、その場所の札（「開く ›」つき）が下に出る。この地図からは旅行プランを作らない（2026-12-30）
         let pins = app.descendants(matching: .any).matching(identifier: "savedMap.pin")
-        var tapped = 0
-        for i in 0..<min(pins.count, 3) where pins.element(boundBy: i).isHittable {
-            pins.element(boundBy: i).tap()
-            tapped += 1
-            Thread.sleep(forTimeInterval: 0.5)
+        guard let shown = (0..<min(pins.count, 3)).map({ pins.element(boundBy: $0) }).first(where: { $0.isHittable }) else {
+            return unreached(app, "押せるピン")
         }
-        guard tapped > 0 else { return unreached(app, "tapped > 0") }
-        // 2026-12-11（札 #875 の案7）: ピンを押すと、その場所の札（「開く ›」つき）が下に出る。押す回数は増やさない
+        shown.tap()
         XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "savedMap.card").firstMatch.waitForExistence(timeout: 5),
                       "ピンを押しても場所の札が出ない")
         XCTAssertTrue(app.buttons["savedMap.open"].firstMatch.exists, "場所の札に「開く」が無い")
-        // 2か所以上選んだら、札に選んだ順の並び（押すと順に札を替える）
-        if tapped >= 2 {
-            XCTAssertTrue(app.buttons["savedMap.order"].firstMatch.exists, "選んだ場所の並びが札に無い")
-        }
         XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "savedMap.hint").firstMatch.exists,
-                       "選んだのに案内の一行が残っている")
-        let create = app.buttons["savedMap.createTrip"].firstMatch
-        guard create.waitForExistence(timeout: 5) else { return unreached(app, "create.waitForExistence(timeout: 5)") }
+                       "押したのに案内の一行が残っている")
         Thread.sleep(forTimeInterval: 1)
-        shoot(app, "64-行きたい場所の地図で選んだ（この N か所で旅行プランを作る）")
+        shoot(app, "64-行きたい場所の地図でピンを押した（場所の札）")
 
-        // 旅行プランを作る流れ（2026-11-10 札 #521）: 地図から押すと日付の段から始まる。
+        // 旅行プランを作る流れ（2026-11-10 札 #521）: 一覧の先頭のボタンから、行きたい場所を全部選んだ日付の段で始まる。
         // **日付と下書きを撮るだけで「保存」は押さない**（押すとプランを作りに行く）。出なければ撮らずに抜ける
+        goBack(app)
+        let create = app.buttons["mypage.wishlistTrip"].firstMatch
+        guard create.waitForExistence(timeout: 10) else { return unreached(app, "mypage.wishlistTrip") }
+        if !create.isHittable { app.swipeDown() }
+        waitUntilStill(create)
         create.tap()
         let toDraft = app.buttons["tripCreate.toDraft"].firstMatch
         guard toDraft.waitForExistence(timeout: 10) else { return unreached(app, "toDraft.waitForExistence(timeout: 10)") }
@@ -4868,8 +4862,9 @@ final class ScreenshotTests: JPUITestCase {
     // MARK: - ホームの先頭の旅行プランの札（2026-12-11 札 #875 の3）
 
     /// **ホームの先頭の旅行プランの札**（owner 承認・案の頁「使いづらい画面の案」の 3）。見本のプランを持たない
-    /// （`-JPTripPlanFixtureNone`）と、先頭は「旅行プランを作る」（行きたい場所がある）か「観光スポットを探す」（無い）の札で、
-    /// 押すと1回で日付の段か、払う画面が開く。見本のプラン（出発が30日後の金沢）があると、先頭は今の出発前の札（7日より先でも出る）
+    /// （`-JPTripPlanFixtureNone`）と、先頭は「観光スポットを探す」の札で、押すと1回で払う画面が開く。行きたい場所があれば
+    /// 札は出ず、ほかの札が並ぶ（ホームからは旅行プランを作らない・2026-12-30）。見本のプラン（出発が30日後の金沢）があると、
+    /// 先頭は今の出発前の札（7日より先でも出る）
     func testCapturesHomePlanEntry() {
         do {
             let app = launchTrunk(["-JPTripPlanFixture", "YES", "-JPTripPlanFixtureNone", "YES"])
@@ -4883,39 +4878,23 @@ final class ScreenshotTests: JPUITestCase {
             XCTAssertLessThan(entry.frame.minX, 40, "旅行プランの札が先頭に無い: \(entry.frame)")
             XCTAssertGreaterThanOrEqual(entry.frame.height, 44, "旅行プランの札が 44pt 未満")
             guard entry.isHittable else { return XCTFail("旅行プランの札が押せない") }
-            let creates = entry.label.contains("旅行プランを作る")
+            XCTAssertTrue(entry.label.contains("観光スポットを探す"), "札の言葉が違う: \(entry.label)")
             entry.tap()
-            if creates {
-                // 日付の段（行きたい場所が選ばれている）。場所が1つも引けなければ①の段から
-                let dates = app.buttons["tripCreate.undated"].firstMatch.waitForExistence(timeout: 20)
-                XCTAssertTrue(dates || app.buttons["tripCreate.next"].firstMatch.exists, "「旅行プランを作る」を押しても作る流れが開かない")
-                Thread.sleep(forTimeInterval: 1)
-                shoot(app, "10q-旅行プランを作る（ホームの札から1回）")
-            } else {
-                XCTAssertTrue(app.descendants(matching: .any)["tripPicker.card"].firstMatch.waitForExistence(timeout: 20),
-                              "「観光スポットを探す」を押しても払う画面が開かない")
-                Thread.sleep(forTimeInterval: 1)
-                shoot(app, "10q-観光スポットを探す（ホームの札から1回）")
-            }
+            XCTAssertTrue(app.descendants(matching: .any)["tripPicker.card"].firstMatch.waitForExistence(timeout: 20),
+                          "「観光スポットを探す」を押しても払う画面が開かない")
+            Thread.sleep(forTimeInterval: 1)
+            shoot(app, "10q-観光スポットを探す（ホームの札から1回）")
         }
-        // 行きたい場所を5か所持つ見本の利用者（`-JPPreviewWishlist`）: 「旅行プランを作る」を1回押すと、5か所を選んだ日付の段
+        // 行きたい場所を5か所持つ見本の利用者（`-JPPreviewWishlist`）: 旅行プランの札は出ず、ほかの札が残る
         do {
             let app = launchTrunk(["-JPTripPlanFixture", "YES", "-JPTripPlanFixtureNone", "YES", "-JPPreviewWishlist", "YES"])
             defer { app.terminate() }
-            let entry = app.buttons.matching(identifier: "home.planEntry")
-                .matching(NSPredicate(format: "label CONTAINS %@", "旅行プランを作る")).firstMatch
-            guard entry.waitForExistence(timeout: 30) else {
-                return unreached(app, "先頭の旅行プランの札（行きたい場所あり）", probes: ["home.planEntry", "home.planEntry.loading"])
-            }
-            Thread.sleep(forTimeInterval: 2)
-            shoot(app, "10p2-ホーム（先頭の旅行プランの札・行きたい場所あり）")
-            XCTAssertTrue(entry.label.contains("行きたい場所 5か所"), "札の数が見本の5か所でない: \(entry.label)")
-            guard entry.isHittable else { return XCTFail("旅行プランの札が押せない") }
-            entry.tap()
-            let undated = app.buttons["tripCreate.undated"].firstMatch
-            XCTAssertTrue(undated.waitForExistence(timeout: 20), "1回押しても日付の段が開かない（行き先を選ぶ段で止まった）")
-            Thread.sleep(forTimeInterval: 1)
-            shoot(app, "10q2-旅行プランを作る（ホームの札から1回・日付の段）")
+            let swipe = app.buttons["home.spotSwipe"].firstMatch
+            guard swipe.waitForExistence(timeout: 30) else { return unreached(app, "払う入口の札") }
+            let loading = app.descendants(matching: .any)["home.planEntry.loading"].firstMatch
+            XCTAssertTrue(waitUntilGone(loading), "旅行プランの札の骨組みが残る")
+            XCTAssertFalse(app.buttons["home.planEntry"].firstMatch.exists, "行きたい場所があるのに旅行プランの札が出る")
+            shoot(app, "10p2-ホーム（旅行プランの札が無い日・行きたい場所あり）")
         }
         do {
             let app = launchTrunk(["-JPTripPlanFixture", "YES"])
@@ -13267,8 +13246,9 @@ final class ScreenshotTests: JPUITestCase {
         }
     }
 
-    /// **登録したばかりの人の「＋」（2026-12-26）**。行きたい場所と旅行プランが0件のとき、空の画面のボタンから
-    /// 47都道府県（86m12）と旅行プランを作る画面（86m13）を開き、戻ると書きかけの文と開いたトレイが残っていることを確かめる
+    /// **登録したばかりの人の「＋」（2026-12-26）**。行きたい場所が0件のとき、空の画面のボタンから
+    /// 47都道府県（86m12）を開き、戻ると書きかけの文と開いたトレイが残っていることを確かめる。旅行プランが0件のときは
+    /// 短い説明だけで、作るボタンは出さない（86m13・2026-12-30）
     func testDMAttachEmptyNextSteps() {
         guard let app = openDMAttachThread(extra: ["-JPTripPlanFixture", "YES", "-JPTripPlanFixtureNone", "YES"]) else {
             return XCTFail("見本の会話が開かない")
@@ -13329,13 +13309,10 @@ final class ScreenshotTests: JPUITestCase {
         app.navigationBars.buttons.element(boundBy: 0).tap()
         assertReturned("観光スポットを探す画面")
 
-        guard open(tab: "dm.attach.tab.plan", button: "dm.attach.makePlan",
-                   shot: "86m13-メッセージ（＋の旅行プランが0件）") else { return }
-        let title = app.navigationBars["旅行プランを作る"].firstMatch
-        XCTAssertTrue(title.waitForExistence(timeout: 20), "旅行プランを作る画面が開かない")
-        shoot(app, "86m13a-メッセージ（旅行プランを作る）")
-        title.buttons.element(boundBy: 0).tap()
-        assertReturned("旅行プランを作る画面")
+        app.buttons["dm.attach.tab.plan"].firstMatch.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["dm.attach.emptyPlan"].firstMatch.waitForExistence(timeout: 20),
+                      "旅行プランが0件の説明が出ない")
+        shoot(app, "86m13-メッセージ（＋の旅行プランが0件）")
         // 会話の画面ごと閉じても（知らせの「見る」で受信箱が閉じるのと同じ）、開き直せば書きかけが戻る
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(waitUntilGone(field), "受信箱へ戻らない")
@@ -14269,15 +14246,13 @@ final class ScreenshotTests: JPUITestCase {
     }
 
     /// **旅行プランの行き先を足す道**（2026-12-22・板 Trv2New・Trv8New）。行きたい場所を5か所持つ見本の利用者で
-    /// ホームの札から作る流れを開き、1つ戻った「行き先を選ぶ」の「スクショから見つける」と「地図で囲む」を見る
+    /// 旅行プランの画面から作る流れを開き、「行き先を選ぶ」の「スクショから見つける」と「地図で囲む」を見る
     func testCapturesTripCreateMapAndScreenshots() {
         let app = launchTrunk(["-JPTripPlanFixture", "YES", "-JPTripPlanFixtureNone", "YES", "-JPPreviewWishlist", "YES"])
-        let entry = app.buttons.matching(identifier: "home.planEntry")
-            .matching(NSPredicate(format: "label CONTAINS %@", "旅行プランを作る")).firstMatch
-        guard entry.waitForExistence(timeout: 25), entry.isHittable else { return unreached(app, "ホームの旅行プランの札") }
+        guard openTripsRow(app, "trips.plans") else { return }
+        let entry = app.buttons["trips.create"].firstMatch
+        guard entry.waitForExistence(timeout: 20), entry.isHittable else { return unreached(app, "旅行プランの画面の「自分で選んで作る」") }
         entry.tap()
-        guard app.buttons["tripCreate.undated"].firstMatch.waitForExistence(timeout: 20) else { return unreached(app, "日付の段") }
-        goBack(app)
         let screenshots = app.buttons["tripCreate.screenshots"].firstMatch
         guard expect(screenshots.waitForExistence(timeout: 10) && screenshots.isHittable, "「スクショから見つける」の行", app) else { return }
         waitUntilStill(screenshots)

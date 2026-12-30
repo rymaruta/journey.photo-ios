@@ -362,9 +362,7 @@ enum HomeTopCard {
     enum PlanEntry: Equatable {
         /// 旅行プランを読んでいる（骨組み）
         case loading
-        /// 行きたい場所がある: 「行きたい場所 N か所」。押すと行きたい場所を全部選んだ状態で日付の画面
-        case create(wishCount: Int)
-        /// 行きたい場所が無い: 「次の旅を決めよう」。押すと観光スポットを払う画面
+        /// プランも行きたい場所も無い: 「次の旅を決めよう」。押すと観光スポットを払う画面
         case explore
         /// 日付の無いプランがある: 1つならそのプラン（`plan`）、いくつかなら一覧を開く
         case existing(plan: TripPlan?, count: Int)
@@ -382,16 +380,15 @@ enum HomeTopCard {
     ///
     /// 2026-12-11 判断（札 #875 の3・案の頁「使いづらい画面の案」の 3）: 前は日付のあるプランの出発前（7日以内）と
     /// 旅の最中にしか札が出ず、旅行プランの入口は ≡ とマイページの荷札の奥だった（押す回数 2、行きたい場所から作るまで 4）。
-    /// **いつも先頭に1枚置く**（押す回数 1）。中身は
+    /// 先頭に1枚置く（押す回数 1）。中身は
     /// - 読めなかった → 出さない（ホームは壊さない。今と同じ）。読んでいる間は骨組み
     /// - 旅の最中 → 今の「旅の途中」の札（いま一番要る日程なので、出発の近いほかのプランより前）
     /// - 日付のあるプランの出発前 → 今の出発前の札（7日より先でも出す。「出発まで10日」）
     /// - 日付の無いプランがある → そのプラン（1つのとき）か一覧を開く札（2026-12-11 確かめ役の指摘:
-    ///   日付を決めていないプランを持つ人に「作る」を出すと、同じ旅を2つ作らせる）。過ぎた旅のプランは数えない
-    ///   （次の旅を作る入口を隠さない）
-    /// - プランが無い → 行きたい場所があれば「旅行プランを作る」、無ければ「観光スポットを探す」
-    /// `wishCount` は選べる行きたい場所の数（`WishlistTripStart.count`）。まだ数えていなければ nil（骨組み）
-    static func planCard(today: Date?, plans: [TripPlan], load: PlanLoad, wishCount: Int?) -> Choice? {
+    ///   日付を決めていないプランを持つ人が、同じ旅を2つ作らないように）。過ぎた旅のプランは数えない
+    /// - プランが無い → 行きたい場所も無ければ「観光スポットを探す」。行きたい場所があれば出さない
+    ///   （2026-12-30 owner 承認: 旅行プランを作る入口は、旅行プランの画面と、場所の「旅行プランに入れる」の2つ）
+    static func planCard(today: Date?, plans: [TripPlan], load: PlanLoad, hasWishes: Bool) -> Choice? {
         switch load {
         case .failed:
             return nil
@@ -401,13 +398,12 @@ enum HomeTopCard {
             if let today, let dated = onTrip(today: today, plans: plans) ?? departure(today: today, plans: plans, window: nil) {
                 return dated
             }
-            // 日付の無いプランだけを数える。過ぎた旅のプランしか無い人には、次の旅を作る入口（作る・探す）を出す
+            // 日付の無いプランだけを数える（過ぎた旅のプランは数えない）
             let undated = plans.filter { $0.startDate == nil }
             if !undated.isEmpty {
                 return .planEntry(.existing(plan: undated.count == 1 ? undated[0] : nil, count: undated.count))
             }
-            guard let wishCount else { return .planEntry(.loading) }
-            return .planEntry(wishCount > 0 ? .create(wishCount: wishCount) : .explore)
+            return hasWishes ? nil : .planEntry(.explore)
         }
     }
 
@@ -424,7 +420,7 @@ enum HomeTopCard {
     }
 
     /// 旅行プランの読み込み（先頭の札を出すか）。**この人のプランを札に入れ終えたら読めた**（`shownOwner`）。
-    /// 取れても、ホームが見えるまで差し替えを待つ間（`pendingPlans`）は骨組みのまま——空の一覧で「作る」を一瞬出さない。
+    /// 取れても、ホームが見えるまで差し替えを待つ間（`pendingPlans`）は骨組みのまま——空の一覧で「観光スポットを探す」を一瞬出さない。
     /// 一度入れたら、読み直しの失敗では札を消さない。一度も読めずに失敗したら出さない
     static func planLoad(me: String?, shownOwner: String?, failed: Bool) -> PlanLoad {
         if let me, shownOwner == me { return .loaded }

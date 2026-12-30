@@ -8,14 +8,6 @@ enum HomePlanEntryText {
     static var eyebrow: String { L("旅行プラン", "TRIP PLAN") }
     static var eyebrowSpoken: String { L("旅行プラン", "Trip plan") }
 
-    /// 行きたい場所がある: 「行きたい場所 6か所」
-    static func createTitle(_ wishCount: Int) -> String {
-        L("行きたい場所 \(wishCount)か所", wishCount == 1 ? "1 place to go" : "\(wishCount) places to go")
-    }
-
-    static var createLine: String { L("日付を選ぶと、日ごとの日程ができます", "Pick dates to get a day-by-day plan") }
-    static var createAction: String { L("旅行プランを作る", "Make a trip plan") }
-
     /// 行きたい場所が無い
     static var exploreTitle: String { L("次の旅を決めよう", "Plan your next trip") }
     static var exploreLine: String { L("「行きたい」を押した場所から作れます", "Make one from places you mark as want to go") }
@@ -39,14 +31,13 @@ enum HomePlanEntryText {
     static func face(_ entry: HomeTopCard.PlanEntry) -> (title: String, line: String, action: String)? {
         switch entry {
         case .loading: return nil
-        case .create(let n): return (createTitle(n), createLine, createAction)
         case .explore: return (exploreTitle, exploreLine, exploreAction)
         case .existing(let plan, let count): return (existingTitle(plan: plan, count: count), existingLine(plan: plan),
                                                      existingAction(plan: plan))
         }
     }
 
-    /// 読み上げ: 「旅行プラン、行きたい場所 6か所、日付を選ぶと…、旅行プランを作る」
+    /// 読み上げ: 「旅行プラン、次の旅を決めよう、「行きたい」を…、観光スポットを探す」
     static func spoken(_ entry: HomeTopCard.PlanEntry) -> String {
         guard let face = face(entry) else { return L("旅行プランを読み込み中", "Loading trip plans") }
         return [eyebrowSpoken, face.title, face.line, face.action].joined(separator: L("、", ", "))

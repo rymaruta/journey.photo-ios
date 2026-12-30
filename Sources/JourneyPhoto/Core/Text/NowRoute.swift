@@ -537,17 +537,17 @@ enum NowRoute {
         }
     }
 
-    /// 題の下の1行。1か所目への行き方と日の入り。明日にするときは、そう聞く
+    /// 題の下の1行。1か所目への行き方と日の入り。もう回れない時刻なら、そのわけ
     static func subline(_ route: Route, now: Int) -> String {
         let sunset = route.light?.sunset
         switch route.when {
         case .tomorrow:
             if let sunset, now < sunset {
-                return L("今日はもうすぐ日が沈みます。明日の旅行プランを作りますか？",
-                         "The sun sets soon today. Make a plan for tomorrow?")
+                return L("今日はもうすぐ日が沈みます。明日の朝に回るときの順番です",
+                         "The sun sets soon today. Here's an order for tomorrow morning.")
             }
-            return L("今日はもう日が沈みました。明日の旅行プランを作りますか？",
-                     "The sun has set for today. Make a plan for tomorrow?")
+            return L("今日はもう日が沈みました。明日の朝に回るときの順番です",
+                     "The sun has set for today. Here's an order for tomorrow morning.")
         case .morning:
             return L("まだ日の出の前です。朝\(TripTimes.clock(route.start))に出る順番にしました",
                      "It's before sunrise, so this starts at \(TripTimes.clock(route.start)).")
@@ -577,9 +577,15 @@ enum NowRoute {
         L("\(name)を別の場所に替える", "Swap \(name) for another place")
     }
 
-    static func goLabel(_ when: When) -> String {
-        when == .tomorrow ? L("明日の旅行プランを作る", "Make tomorrow's plan") : L("これで行く", "Let's go")
+    /// 下のボタン。今日はもう回れない時刻なら、旅行プランは作らず「行きたい場所」に入れる（2026-12-30 owner 承認）。
+    /// 全部入ったあとは一覧へ戻る（押しても何も起きないボタンを残さない）
+    /// - Parameter toWish: まだ「行きたい場所」に入っていない所の数
+    static func goLabel(_ when: When, toWish: Int) -> String {
+        guard when == .tomorrow else { return L("これで行く", "Let's go") }
+        return toWish > 0 ? ScreenshotPlacesText.add(count: toWish) : backLabel
     }
+
+    static var backLabel: String { L("近くの一覧に戻る", "Back to the list") }
 
     static var hoursNote: String {
         L("開いている時間は、公式サイトで確かめてください。", "Check opening hours on each official site.")

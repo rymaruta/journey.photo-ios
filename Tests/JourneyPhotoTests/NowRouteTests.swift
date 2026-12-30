@@ -139,8 +139,16 @@ final class NowRouteTests: XCTestCase {
             XCTAssertEqual(route.start, TripTimes.defaultStart)
             XCTAssertFalse(route.when.followsNow)
             XCTAssertGreaterThanOrEqual(route.stops.count, NowRoute.wantedStops)
-            XCTAssertEqual(NowRoute.subline(route, now: at.now), "今日はもう日が沈みました。明日の旅行プランを作りますか？")
-            XCTAssertEqual(NowRoute.goLabel(route.when), "明日の旅行プランを作る")
+            XCTAssertEqual(NowRoute.subline(route, now: at.now), "今日はもう日が沈みました。明日の朝に回るときの順番です")
+        }
+    }
+
+    /// 🔴 もう回れない時刻は旅行プランを作らない。まだの所を「行きたい場所」に入れ、全部入ったら一覧へ戻る
+    func testTomorrowOffersWishlistThenBack() {
+        XCTAssertEqual(NowRoute.goLabel(.tomorrow, toWish: 3), "3か所を行きたい場所に入れる")
+        XCTAssertEqual(NowRoute.goLabel(.tomorrow, toWish: 0), "近くの一覧に戻る")
+        for when in [NowRoute.When.today, .tonight, .morning] {
+            XCTAssertEqual(NowRoute.goLabel(when, toWish: 3), "これで行く")
         }
     }
 

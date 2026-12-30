@@ -89,7 +89,7 @@ struct MyPageView: View {
     @StateObject private var draftDeleter = DraftDeleteUndo()
     /// 枠から下書きの一覧を積む（押す・長押しのメニューの「下書きの一覧を開く」）
     @State private var showDraftsList = false
-    /// 行きたい場所の「この中から旅行プランを作る」（2026-12-11 札 #875・ホームの先頭の旅行プランの札と同じ行き先）
+    /// 行きたい場所の「この中から旅行プランを作る」（2026-12-11 札 #875）
     @State private var showWishlistCreate = false
     /// 旅のトランクの口が在るか（無い間は入口を出さない・2026-10-17）
     @ObservedObject private var trunkAvailability = TrunkAvailability.shared
@@ -1084,7 +1084,7 @@ struct MyPageView: View {
                 }
             case .list:
                 // 先頭に「この中から旅行プランを作る」（2026-12-11 札 #875・12-02 の決定）。押すと行きたい場所を全部選んだ状態で
-                // 日付の画面（ホームの先頭の旅行プランの札と同じ行き先・押す回数 1）。写真のある画面の主ボタン＝白
+                // 日付の画面（押す回数 1）。写真のある画面の主ボタン＝白
                 Button {
                     showWishlistCreate = true
                 } label: {
