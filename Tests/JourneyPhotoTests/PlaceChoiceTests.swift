@@ -122,10 +122,11 @@ final class PlaceChoiceTests: XCTestCase {
 
     // MARK: - 1. 時計のずれ
 
-    /// 1枚目に決めるのがどの写真でも、残り4枚の先頭が正しい所になる
+    /// 1枚目に決めるのがどの写真でも、残り4枚の先頭が正しい所になる。
+    /// 2時間進んだカメラの最後の写真と、2時間遅れたカメラの最初の写真だけは別（`testOneMorePickSettlesAnUnclearClock`）
     func testOnePickPutsTheRightPlaceFirstOnTheRest() async throws {
         for hours in [0.0, 1, -1, 2, -2, 7, -8, 9] {
-            for picked in [0, 2, 4] {
+            for picked in [0, 2, 4] where (hours, picked) != (2, 4) && (hours, picked) != (-2, 0) {
                 let screen = Screen(trip(clock: hours * 3600), try search(day()))
                 await screen.look()
                 try await screen.pick(stops[picked].name, picked)
@@ -135,6 +136,56 @@ final class PlaceChoiceTests: XCTestCase {
                 }
             }
         }
+    }
+
+    /// 残りの4枚がどれも iPhone の写真のすぐあとの時刻なら、時計が2時間ずれたのか、合っていてその場所に2時間居たのかは分からない。
+    /// 合っている人の並びを崩さない。ずれている人は、もう1枚決めれば残りも直る
+    func testOneMorePickSettlesAnUnclearClock() async throws {
+        for (hours, first, second) in [(2.0, 4, 0), (-2, 0, 3)] {
+            let screen = Screen(trip(clock: hours * 3600), try search(day()))
+            await screen.look()
+            let before = stops.indices.map(screen.names)
+            try await screen.pick(stops[first].name, first)
+            for stop in stops.indices where stop != first { XCTAssertEqual(screen.names(stop), before[stop], "合っているかもしれない並びを動かした") }
+            try await screen.pick(stops[second].name, second)
+            for stop in stops.indices where stop != first && stop != second {
+                XCTAssertEqual(screen.names(stop).first, stops[stop].name, "\(hours)時間")
+            }
+        }
+    }
+
+    /// 🔴 時計の合ったカメラ: iPhone で1枚撮った所にしばらく居ただけで、ほかの写真の並びを動かさない
+    func testLongStayIsNotAWrongClock() async throws {
+        func phone(_ stop: Int, _ minutes: Double) -> LibraryShot {
+            LibraryShot(id: "\(stop)", date: time(0, minutes: minutes), lat: stops[stop].coords.lat, lng: stops[stop].coords.lng)
+        }
+        // 着いてすぐ iPhone で1枚。カメラは、1か所目に3時間居たあとと、3か所目に着いたとき。2か所目に着く直前（iPhone は着いてから）も
+        for (lead, minutes) in [(0, 180.0), (2, 330)] {
+            let screen = Screen([photo(at: time(0, minutes: minutes)), photo(at: time(0, minutes: 425))],
+                                try search([phone(0, 0), phone(1, 240), phone(2, 420)]))
+            await screen.look()
+            let before = screen.names(1)
+            XCTAssertEqual(before.first, "二条城")
+            try await screen.pick(stops[lead].name, 0)
+            XCTAssertEqual(screen.names(1), before)
+        }
+    }
+
+    /// 間違えて押した候補を字で消し、近くに iPhone の写真が無い候補を選び直したら、間違いから読んだずれは残らない
+    func testPickingAgainForgetsTheOldClock() async throws {
+        let screen = Screen(trip(clock: 7 * 3600), try search(day()))
+        await screen.look()
+        let before = stops.indices.map(screen.names)
+        try await screen.pick("渡月橋", 0)
+        XCTAssertNotEqual(screen.names(3), before[3], "前提: ずれを読んだ")
+        screen.items[0].location = ""
+        let far = PlaceCandidate(place: .nearby(.init(name: "角島大橋", coords: .init(lat: 34.35, lng: 130.89), kind: .sight)), source: .ai)
+        let item = screen.items[0]
+        screen.model.notePicked(far, for: item)
+        screen.items[0].location = far.name
+        await screen.model.learnClock(from: far, for: item, in: { screen.items }, hints: screen.search.hints)
+        await screen.look()
+        for stop in 1...4 { XCTAssertEqual(screen.names(stop), before[stop]) }
     }
 
     /// 日付が違うカメラ: 札に正しい所が無いので、1枚選んで決める。残りは選ばなくても当たる
@@ -154,8 +205,9 @@ final class PlaceChoiceTests: XCTestCase {
     }
 
     func testClockShiftRule() {
-        func shift(_ minutes: Double, at stop: Int, chosen: PhotoPlaceHints.ChosenPhoto? = nil, library: [LibraryShot]? = nil) -> Double? {
-            PhotoPlaceHints.clockShift(takenAt: time(0, minutes: minutes), at: stops[stop].coords, km: 1, library: library ?? day(), chosen: chosen)
+        func shift(_ minutes: Double, at stop: Int, others: [Double] = [], chosen: PhotoPlaceHints.ChosenPhoto? = nil, library: [LibraryShot]? = nil) -> Double? {
+            PhotoPlaceHints.clockShift(takenAt: time(0, minutes: minutes), at: stops[stop].coords, km: 1, library: library ?? day(),
+                                       others: others.map { time(0, minutes: $0) }, chosen: chosen)
                 .map { $0 / 60 }
         }
         let stay = [-60.0, 50].map { LibraryShot(id: "s", date: time(0, minutes: $0), lat: stops[0].coords.lat, lng: stops[0].coords.lng) }
@@ -166,12 +218,15 @@ final class PlaceChoiceTests: XCTestCase {
         XCTAssertNil(shift(0, at: 0, library: []))
         // 朝と夕方の2回行った所: 間の時刻は、居た間ではない
         let evening = LibraryShot(id: "e", date: time(0, minutes: 600), lat: stops[0].coords.lat, lng: stops[0].coords.lng)
-        XCTAssertEqual(shift(500, at: 0, library: day() + [evening]), 100)
+        XCTAssertEqual(shift(500, at: 0, others: [30, 260], library: day() + [evening]), 0, "どちらとも読める")
+        XCTAssertEqual(shift(500, at: 0, others: [20, 140], library: day() + [evening]), 0, "ほかの写真の時計は合っている")
+        XCTAssertEqual(shift(500, at: 0, others: [-90, 400], library: day() + [evening]), 100, "ほかの写真も同じだけずれている")
+        XCTAssertEqual(shift(300, at: 0, others: [120, 240]), 0, "前も後ろもよその場所でも、ほかの写真の時計は合っている")
         // 選んだ1枚: 日付が違えばその差、同じ日なら、その場所のほかの写真と一緒に見る
         let photo = PhotoPlaceHints.ChosenPhoto(coords: stops[0].coords, takenAt: time(0))
         XCTAssertEqual(shift(3000, at: 0, chosen: photo), -3000)
         XCTAssertEqual(shift(300, at: 0, chosen: photo), -298)
-        XCTAssertEqual(shift(300, at: 0, chosen: photo, library: []), -300)
+        XCTAssertEqual(shift(300, at: 0, chosen: photo, library: []), 0, "同じ日の別の時刻に、そこで撮っただけ")
         XCTAssertNil(shift(365 * 1440, at: 0, chosen: photo), "去年の写真を選んだだけで、カメラの日付を1年戻した")
         XCTAssertNil(shift(300, at: 0, chosen: .init(coords: stops[0].coords, takenAt: nil), library: []))
     }

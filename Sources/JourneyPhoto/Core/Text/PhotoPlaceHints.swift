@@ -278,10 +278,11 @@ enum PhotoPlaceHints {
     /// カメラの時計のずれ（足すと正しい時刻になる秒数）。`place` で撮ったと分かった写真の時刻 `takenAt` を、
     /// 端末の写真（`library`。その日の、位置のある写真）がその場所（`km` 以内）で撮られた時刻と比べる。
     /// - その場所に居た間（前と後ろの写真がどちらもその場所）なら 0
-    /// - 外なら、その場所でいちばん近い時刻の写真との差。その場所の写真が無ければ nil
+    /// - 外なら、その場所でいちばん近い時刻の写真との差。その場所の写真が無ければ nil。
+    ///   ただし、ほかの写真（`others`・同じカメラで撮った時刻）が裏づけるときだけ（`isBackedUp`）で、裏づけなければ 0
     /// - `chosen` は本人が選んだ1枚。前後24時間より離れていれば、カメラの日付が違うと見て、その差をずれとする（`oldChoice` より昔なら nil）
     static func clockShift(takenAt: Date, at place: Photo.Coords, km: Double, library: [LibraryShot],
-                           chosen: ChosenPhoto? = nil) -> TimeInterval? {
+                           others: [Date] = [], chosen: ChosenPhoto? = nil) -> TimeInterval? {
         var shots = library
         if let chosen, let date = chosen.takenAt {
             let gap = date.timeIntervalSince(takenAt)
@@ -293,10 +294,33 @@ enum PhotoPlaceHints {
         }
         let before = shots.filter { $0.date <= takenAt }.max { $0.date < $1.date }
         let after = shots.filter { $0.date >= takenAt }.min { $0.date < $1.date }
-        if let before, let after, isHere(before), isHere(after) { return 0 }
+        let isHereBefore = before.map(isHere) ?? false, isHereAfter = after.map(isHere) ?? false
+        if isHereBefore, isHereAfter { return 0 }
         let gaps = shots.filter(isHere).map { $0.date.timeIntervalSince(takenAt) }
         guard let gap = gaps.min(by: { abs($0) < abs($1) }) else { return nil }
-        return abs(gap) < clockTolerance ? 0 : gap
+        guard abs(gap) >= clockTolerance else { return 0 }
+        // 片側だけその場所で、反対側のよその場所の写真がすぐ隣（`clockTolerance` 以内）でなければ、長く居ただけかもしれない
+        func isElsewhereNow(_ shot: LibraryShot?) -> Bool {
+            shot.map { !isHere($0) && abs($0.date.timeIntervalSince(takenAt)) < clockTolerance } ?? false
+        }
+        let mayHaveStayed = (isHereBefore && !isElsewhereNow(after)) || (isHereAfter && !isElsewhereNow(before))
+        return isBackedUp(gap, others: others.filter { abs($0.timeIntervalSince(takenAt)) <= dayWindow - abs(gap) }, library: shots,
+                          mayHaveStayed: mayHaveStayed) ? gap : 0
+    }
+
+    /// 時計が `gap` ずれていると言ってよいか。ほかの写真の時刻に iPhone の写真があれば時計は合っていて、直した時刻にあればずれている。
+    /// - その場所に長く居ただけかもしれないときは（`mayHaveStayed`）、半分より多くがずれを裏づけ、それが合っている印の2倍より多いときだけ
+    /// - 居られないはずのときは、合っている印が無いか、ずれを裏づける方が多いとき
+    ///
+    /// 🔴 どちらとも読めるときは、時計は合っていると見る（正しい並びを崩さない）。ずれた人は、もう1枚決めれば直る
+    private static func isBackedUp(_ gap: TimeInterval, others: [Date], library: [LibraryShot], mayHaveStayed: Bool) -> Bool {
+        func matches(_ shift: TimeInterval) -> Int {
+            others.filter { date in
+                library.contains { abs($0.date.timeIntervalSince(date) - shift) < clockTolerance }
+            }.count
+        }
+        let asIs = matches(0), shifted = matches(gap)
+        return mayHaveStayed ? shifted * 2 > others.count && shifted > asIs * 2 : shifted > asIs || asIs == 0
     }
 
     // MARK: - 行けない所

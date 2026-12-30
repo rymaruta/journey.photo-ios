@@ -111,21 +111,24 @@ final class UploadPlaceHintsModel: ObservableObject {
         return clocks.last { $0.camera == camera }?.shift ?? 0
     }
 
-    /// `item` の撮影地を `candidate` に決めたときに分かる、時計のずれ。その場所の写真が端末に無ければ nil
-    func clock(of item: PendingPhoto, at candidate: PlaceCandidate) async -> Clock? {
+    /// `item` の撮影地を `candidate` に決めたときに分かる、時計のずれ。その場所の写真が端末に無ければ nil。
+    /// `items` は同じ投稿の写真（同じ機種の写真の時刻で、ずれを裏づける）
+    func clock(of item: PendingPhoto, at candidate: PlaceCandidate, in items: [PendingPhoto]) async -> Clock? {
         guard let camera = Self.camera(of: item), let raw = item.prepared.placeHint?.takenAt else { return nil }
         // ほかの写真からもう分かっているずれは、直した上で比べる
         let known = clocks.last { $0.camera == camera && $0.id != item.id }?.shift ?? 0
         let takenAt = raw.addingTimeInterval(known)
         let library = await shotsOfDay(for: item.id, at: takenAt)
         let photo = candidate.source == .chosen ? chosen[item.id] : nil
+        let others = items.filter { $0.id != item.id && Self.camera(of: $0) == camera }
+            .compactMap { $0.prepared.placeHint?.takenAt?.addingTimeInterval(known) }
         let shift = await OffMain.run { () -> TimeInterval? in
             // 札の写真があれば、それを撮った所。無ければ、札の場所のすぐ近く
             let own = photo?.coords ?? candidate.photoId.flatMap { id in library.first { $0.id == id }?.coords }
             guard let place = own ?? candidate.place.coords else { return nil }
             return PhotoPlaceHints.clockShift(takenAt: takenAt, at: place,
                                               km: own == nil ? UploadPlaceStatus.closeSpotKm : PhotoPlaceHints.dayPlaceKm,
-                                              library: library, chosen: photo)
+                                              library: library, others: others, chosen: photo)
         }
         return shift.map { Clock(id: item.id, camera: camera, shift: known + $0) }
     }

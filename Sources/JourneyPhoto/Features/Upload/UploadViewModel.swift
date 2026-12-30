@@ -2076,7 +2076,11 @@ final class UploadViewModel: ObservableObject {
                 }
                 self.preparingCaptures -= 1
                 switch result {
-                case .success(let (prepared, source)): self.append(prepared, editSource: source)
+                case .success(let (prepared, source)):
+                    // 旅の下書きの写真が1枚も無い所から撮った（一覧から選び直した回と同じ・`loadLibraryAssets`）。
+                    // 旅の写真を読んでいる途中なら、旅の投稿のまま
+                    if self.items.isEmpty, !self.isLoadingPicked { self.endDraftTripForNewPhotos() }
+                    self.append(prepared, editSource: source)
                 case .failure(let error): failure = error
                 }
             }

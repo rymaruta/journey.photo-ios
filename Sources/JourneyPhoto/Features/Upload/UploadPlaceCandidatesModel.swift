@@ -261,8 +261,10 @@ final class UploadPlaceCandidatesModel: ObservableObject {
     /// 撮影地を決めた写真から時計のずれを読み、同じ機種の、撮影地が空の写真の札を並べ直す。**撮影地は入れない**
     func learnClock(from candidate: PlaceCandidate, for item: PendingPhoto, in items: () -> [PendingPhoto],
                     hints: UploadPlaceHintsModel) async {
-        guard let clock = await hints.clock(of: item, at: candidate), picked[item.id] == candidate.name, !isClosed else { return }
-        hints.remember(clock)
+        let clock = await hints.clock(of: item, at: candidate, in: items())
+        guard picked[item.id] == candidate.name, !isClosed else { return }
+        // 選び直した場所からずれが読めなければ、前に選んだ場所から読んだずれも消す
+        if let clock { hints.remember(clock) } else { hints.forgetClock(from: item.id) }
         rearrange(items().filter { $0.id != item.id }) { self.isOutdated($0, hints) }
     }
 

@@ -140,6 +140,46 @@ final class UploadStartTests: XCTestCase {
         await model.loadLibraryAssets(["other"])
         XCTAssertNil(model.tripPlan)
         XCTAssertEqual(model.audience, .followers)
+
+        // カメラで撮ったときも同じ
+        await model.loadTrip(TripPostPlan(trip: trip, shotIds: ["s1"], published: true, audience: .everyone))
+        XCTAssertEqual(model.audience, .everyone)
+        try await shoot(model)
+        XCTAssertNil(model.tripPlan)
+        XCTAssertEqual(model.audience, .followers)
+    }
+
+    /// 旅の写真が並んでいるときと、読んでいる途中にカメラで撮っても、旅の投稿のまま
+    func testCameraKeepsATripThatIsStillThere() async throws {
+        remembered.set(.followers, userId: "a")
+        let model = model()
+        model.startAudience()
+        let shot = LibraryShot(id: "s1", date: Date(timeIntervalSince1970: 1_700_000_000), lat: nil, lng: nil)
+        let trip = LibraryTrip(id: "s1", shots: [shot], start: shot.date, end: shot.date, days: [], center: nil, timeZone: .gmt)
+        let gate = Locked(false)
+        model.readLibraryAsset = { _, _ in
+            while !gate.value { try? await Task.sleep(nanoseconds: 1_000_000) }
+            return nil
+        }
+        let load = Task { await model.loadTrip(TripPostPlan(trip: trip, shotIds: ["s1"], published: true, audience: .everyone)) }
+        for _ in 0..<2_000 where !model.isLoadingPicked { try await Task.sleep(nanoseconds: 1_000_000) }
+        try await shoot(model)
+        XCTAssertNotNil(model.tripPlan)
+        XCTAssertEqual(model.audience, .everyone)
+        gate.withLock { $0 = true }
+        _ = await load.value
+        try await shoot(model)
+        XCTAssertNotNil(model.tripPlan)
+        XCTAssertEqual(model.audience, .everyone)
+    }
+
+    /// カメラで1枚撮って、並ぶまで待つ
+    private func shoot(_ model: UploadViewModel) async throws {
+        let made = photo().prepared, before = model.items.count
+        model.prepareData = { _ in made }
+        model.accept(capture: CameraCapture(metadata: [:], capturedAt: Date(), encode: { Data([1]) }))
+        for _ in 0..<2_000 where model.items.count == before { try await Task.sleep(nanoseconds: 1_000_000) }
+        XCTAssertEqual(model.items.count, before + 1)
     }
 
     /// 人ごとに覚える。読めない値は「全体に公開」。退会で消える
