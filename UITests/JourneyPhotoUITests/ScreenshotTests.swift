@@ -1984,10 +1984,65 @@ final class ScreenshotTests: JPUITestCase {
         shoot(app, "02k-写真の確認（1枚）")
     }
 
+    /// **管理画面の「今日やること」と1枚の画面**（2026-12-30）。中身は見本（`PreviewBackend.adminReply`）。
+    /// 通報を読むと札が消えること、説明の「続きを読む」、名前からプロフィールが開くことを見る
+    func testAdminTodoAndPhotoDetail() {
+        guard let app = openAdminHome(sample: true) else { return XCTFail("見本の管理者で管理画面が開かない") }
+        func any(_ id: String) -> XCUIElement { app.descendants(matching: .any)[id].firstMatch }
+        let reports = app.buttons["admin.todo.reports"].firstMatch
+        XCTAssertTrue(reports.waitForExistence(timeout: 20), "新しい通報の札が出ない")
+        XCTAssertTrue(reports.label.contains("2"), "通報の数が違う: \(reports.label)")
+        XCTAssertGreaterThanOrEqual(reports.frame.height, 44)
+        let feedback = app.buttons["admin.todo.feedback"].firstMatch
+        XCTAssertTrue(feedback.label.contains("1件は返信を希望"), feedback.label)
+        XCTAssertTrue(app.buttons["admin.todo.ai"].firstMatch.exists, "AI の費用の札が出ない")
+        XCTAssertFalse(any("admin.todo.none").exists, "やることがあるのに「ありません」と言っている")
+        shoot(app, "02o-管理画面（今日やること）")
+
+        reports.tap()
+        XCTAssertTrue(any("admin.reports.row").waitForExistence(timeout: 10), "札から通報の一覧が開かない")
+        goBack(app)
+        XCTAssertTrue(feedback.waitForExistence(timeout: 10))
+        XCTAssertTrue(pollUntil(timeout: 10, what: "読んだ通報の札が消える") { !reports.exists }, "一覧を読んだのに札が残る")
+        shoot(app, "02p-管理画面（通報を読んだあと）")
+
+        // 写真の見本は本物の新着を借りる。読めない回は、ここまでで終える
+        let start = app.buttons["admin.start"].firstMatch
+        guard start.waitForExistence(timeout: 10) else { return }
+        XCTAssertTrue(start.label.contains("3"), "自分の写真が確認待ちに入っている: \(start.label)")
+        start.tap()
+        let author = app.buttons["admin.detail.author"].firstMatch
+        XCTAssertTrue(author.waitForExistence(timeout: 10), "名前が押せない")
+        XCTAssertGreaterThanOrEqual(author.frame.height, 44, "名前の当たりが 44pt 未満")
+        XCTAssertTrue(any("admin.detail.firstPost").exists, "「初めての投稿」が出ない")
+        XCTAssertTrue(any("admin.detail.tags").exists, "タグが出ない")
+        let more = app.buttons["admin.detail.readMore"].firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 5), "長い説明に「続きを読む」が出ない")
+        shoot(app, "02q-写真の確認（説明と名前）")
+        let text = any("admin.detail.description")
+        let folded = text.frame.height
+        // 下に固定の帯に隠れているときは送る
+        var pushes = 0
+        while !more.isHittable, pushes < 4 { app.swipeUp(); pushes += 1 }
+        more.tap()
+        XCTAssertTrue(pollUntil(timeout: 5, what: "説明が開く") { !more.exists && text.frame.height > folded }, "説明が開かない")
+        shoot(app, "02r-写真の確認（説明を開いた）")
+        pushes = 0
+        while !author.isHittable, pushes < 4 { app.swipeUp(); pushes += 1 }
+        author.tap()
+        XCTAssertTrue(pollUntil(timeout: 10, what: "プロフィールが開く") { !author.exists }, "名前を押してもプロフィールが開かない")
+        shoot(app, "02s-写真の確認からプロフィール")
+    }
+
     /// 設定の「管理画面」を開いて、管理トップの入口（`admin.review`）が出るまで進める。管理者でなければ nil（撮らずに抜ける）
-    private func openAdminHome(localBackend: Bool = false) -> XCUIApplication? {
+    private func openAdminHome(localBackend: Bool = false, sample: Bool = false) -> XCUIApplication? {
         let app = XCUIApplication.jp()
-        if localBackend { app.launchArguments += ["-JPPreviewLocalBackend", "YES"] }
+        // 見本の管理者（`-JPPreviewAdmin`）。前の回に覚えた「見た時刻」を消して、いつも同じ数から始める
+        if sample {
+            app.launchArguments += ["-JPPreviewAdmin", "YES"]
+            for kind in ["reports", "feedback"] { app.launchArguments += ["-admin.inbox.v1.\(kind).\(Self.previewUserId)", ""] }
+        }
+        if localBackend || sample { app.launchArguments += ["-JPPreviewLocalBackend", "YES"] }
         app.launchArguments += ["-legal.consent.version", "0"]
         app.launchArguments += ["-JPSiteBaseURL", "https://journey-photo.com"]
         app.launchArguments += ["-JPUserApiBaseURL", "https://gu7kxwdc5l.execute-api.ap-northeast-1.amazonaws.com"]

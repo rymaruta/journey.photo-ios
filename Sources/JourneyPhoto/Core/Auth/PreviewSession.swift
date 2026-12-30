@@ -57,6 +57,20 @@ enum PreviewSession {
         #endif
     }
 
+    /// 見本の利用者を管理者として扱う（Debug のみ・UI テストだけ）。`-JPPreviewAdmin YES`。設定に「管理画面」の行が出る。
+    /// 2026-12-30 判断: 見本の利用者は鍵を持たないので管理者になれず、管理画面の UI テストは毎回撮らずに抜けていた。
+    /// 中身は見本の通信（`-JPPreviewLocalBackend`・`PreviewBackend.adminReply`）が答える。**本物の許しは何も増えない**
+    /// （許すのはいつもサーバー。見本の鍵は本物の口に通らない）。Release では必ず false
+    static let adminKey = "JPPreviewAdmin"
+
+    static var admin: Bool {
+        #if DEBUG
+        return userId != nil && localBackend && UserDefaults.standard.bool(forKey: adminKey)
+        #else
+        return false
+        #endif
+    }
+
     /// ログイン画面を、登録の確認コードの画面（6桁の箱）から開く（Debug のみ・UI テストだけ）。`-JPPreviewVerificationCode YES`。
     /// 2026-11-23 判断: 本物の Cognito に登録せずに確認コードの画面の絵を撮り、見本の認証（`-JPPreviewLocalBackend`）と
     /// 合わせて「6桁で自動で確かめてログインする」流れを確かめるため。送り先は見本のメール（`PreviewBackend.email`）。Release では必ず false
