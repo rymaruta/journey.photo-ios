@@ -26,8 +26,26 @@ final class UploadPlaceCandidatesModel: ObservableObject {
     private var unsettled = Set<UUID>()
     /// そのうち、端末の中を調べ切れていない写真（「見つかりませんでした」と言わない）
     private var unfinished = Set<UUID>()
-    /// 今の回で、静かに探し直す写真
-    private var retrying = Set<UUID>()
+    /// 静かに探し直す写真と、頼んだときの `round`。探し終えるまで残す（途中で止められたら、次の回で続ける）
+    private var retrying: [UUID: Int] = [:]
+    /// 1枚選んだあとの具合（読んでいる、札が出なかった）
+    @Published private var choices: [UUID: PlaceCandidates.Choice] = [:]
+    /// 選んだ回の番号（選び直したら、前の1枚の答えは捨てる）
+    private var choiceTickets: [UUID: Int] = [:]
+    /// 選んだ写真の近くの札を出している写真。ほかの答えが届いても動かさない
+    private var answeredByChoice = Set<UUID>()
+    /// その日の札を並べ直す写真（時計のずれが分かった、ほかの写真で1枚選んだ）と、頼んだときの `round`
+    private var rearranging: [UUID: Int] = [:]
+    /// 札の並びと、時計のずれ
+    private struct Arrangement {
+        /// 札を探したときのずれ
+        var found: TimeInterval = 0
+        /// いまの並びのずれ
+        var shown: TimeInterval = 0
+        /// 並べ直す前の札（まだ並べ直していなければ nil）
+        var base: [PlaceCandidate]?
+    }
+    private var arrangements: [UUID: Arrangement] = [:]
     /// 字を打っている間に届いた候補。打ち終わってから出す（打っている欄を動かさない）
     private var late: [UUID: [PlaceCandidate]] = [:]
 
@@ -61,11 +79,22 @@ final class UploadPlaceCandidatesModel: ObservableObject {
     func area(for item: PendingPhoto, attaches: Bool) -> PlaceCandidates.Area {
         // 選んだ場所が残っている間だけ「候補から入れました」（書き換えると欄が座標と結びを外す。同じ字に打ち直しても戻らない）
         let keeps = item.pickedCoords != nil || item.pickedSpot != nil
-        return PlaceCandidates.area(searches[item.id], location: item.location, picked: keeps ? picked[item.id] : nil,
-                                    attaches: attaches)
+        let area = PlaceCandidates.area(searches[item.id], location: item.location, picked: keeps ? picked[item.id] : nil,
+                                        attaches: attaches)
+        return choices[item.id] == .reading && attaches && area != .picked ? .searching : area
     }
 
-    /// 探し終えて1つも無かったか（「AI に写真を見せて探す」を出してよい）
+    /// 1枚選んだが札が出なかったときの一言（撮影地に字があるとき、「地図に位置を載せる」がオフのときは出さない）
+    func choiceNote(for item: PendingPhoto, attaches: Bool) -> String? {
+        guard attaches, Self.isBlank(item) else { return nil }
+        return choices[item.id].flatMap(PlaceCandidateText.note)
+    }
+
+    private static func isBlank(_ item: PendingPhoto) -> Bool {
+        item.location.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// 探し終えて1つも無かったか（「同じ場所で撮った写真を選ぶ」と「AI に写真を見せて探す」を出してよい）
     func foundNothing(for item: PendingPhoto, attaches: Bool) -> Bool {
         attaches && searches[item.id] == .done([]) && item.location.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
@@ -84,7 +113,7 @@ final class UploadPlaceCandidatesModel: ObservableObject {
     /// 答えの無い写真を、もう一度探す。その日の札が出ている写真は、札を出したまま静かに
     private func searchAgain(_ items: [PendingPhoto]) {
         for item in items {
-            if searches[item.id] == .done([]) { searches[item.id] = .searching } else { retrying.insert(item.id) }
+            if searches[item.id] == .done([]) { searches[item.id] = .searching } else { retrying[item.id] = round }
         }
         round += 1
     }
@@ -109,10 +138,21 @@ final class UploadPlaceCandidatesModel: ObservableObject {
         return access.breadth > 0
     }
 
+    /// 欄の下のボタンを押した。まだ許可を聞いていない人には聞き、許されたら探し直す
+    /// - Returns: OS の写真選びを開くか（許可が要らない。許さなかった人と、探し直せなかったときも開く）
+    func opensPicker(for item: PendingPhoto, access: StoryCameraRules.LibraryAccess, in items: () -> [PendingPhoto],
+                     request: () async -> StoryCameraRules.LibraryAccess = {
+                         StoryCameraRules.libraryAccess(await PhotoLibrary.requestAccess())
+                     }) async -> Bool {
+        guard access == .notDetermined else { return true }
+        let isAllowed = await askLibrary(in: items, request: request)
+        return !(isAllowed && searches[item.id] == .searching)
+    }
+
     /// 電波が戻った、休みが明けた、前面に戻った。決まっていない写真だけ、何も出さずに探し直す
     func lookAgain() {
         guard !unsettled.isEmpty else { return }
-        retrying.formUnion(unsettled)
+        for id in unsettled { retrying[id] = round }
         round += 1
     }
 
@@ -156,6 +196,7 @@ final class UploadPlaceCandidatesModel: ObservableObject {
     /// 候補を押した。`item` は押す前の写真（「変える」で戻す）
     func notePicked(_ candidate: PlaceCandidate, for item: PendingPhoto) {
         picked[item.id] = candidate.name
+        choices[item.id] = nil
         clearedBefore[item.id] = item.locationClearedByUser
     }
 
@@ -164,6 +205,95 @@ final class UploadPlaceCandidatesModel: ObservableObject {
     func undoPick(_ item: inout PendingPhoto) {
         item.dropPickedPlace(clearedByUser: clearedBefore[item.id] ?? false)
         picked[item.id] = nil
+    }
+
+    // MARK: - 1枚で教える、時計のずれ
+
+    /// 同じ場所で撮った写真を1枚選んだ。その近くの場所を札にし、ほかの写真のその日の札にも足す。**撮影地は入れない**
+    /// - Parameters:
+    ///   - read: 選んだ写真の位置と時刻を読む
+    ///   - items: 同じ投稿の、欄を出している写真
+    ///   - attaches: 「地図に位置を載せる」
+    func choose(for item: PendingPhoto, in items: () -> [PendingPhoto], attaches: () -> Bool, search: PlaceCandidateSearch,
+                using finder: Finder, read: () async -> PlaceCandidates.ChosenRead) async {
+        let id = item.id, ticket = (choiceTickets[id] ?? 0) + 1
+        choiceTickets[id] = ticket
+        choices[id] = .reading
+        func isCurrent() -> Bool { choiceTickets[id] == ticket && !isClosed && items().contains { $0.id == id } }
+        let chosen = await read()
+        guard isCurrent() else { return }
+        guard case .photo(let photo) = chosen, attaches() else {
+            choices[id] = !attaches() ? nil : chosen == .noPosition ? .noPosition : .unreadable
+            return
+        }
+        search.hints.choose(photo, for: id)
+        let (found, isAll) = await search.near(photo)
+        guard isCurrent() else { return }
+        guard !found.isEmpty else {
+            choices[id] = isAll ? .noPlace : .unreadable
+            // 電波が戻ったら、選び直さなくても、選んだ写真の近くを探す
+            if !isAll { unsettled.insert(id) }
+            return
+        }
+        choices[id] = nil
+        answeredByChoice.insert(id)
+        asking.value[id]?.cancel()
+        fromDraft.remove(id)
+        late[id] = nil
+        arrangements[id] = nil
+        unsettled.remove(id)
+        unfinished.remove(id)
+        retrying[id] = nil
+        rearranging[id] = nil
+        settle(id, found, with: items().map(\.id))
+        finder.answered(.init(found: found, libraryBreadth: searchedBreadth[id] ?? 0), id)
+        rearrange(items()) { _ in true }
+        await loadPhotos(finder.details)
+    }
+
+    /// 撮影地を決めた写真から時計のずれを読み、同じ機種の、撮影地が空の写真の札を並べ直す。**撮影地は入れない**
+    func learnClock(from candidate: PlaceCandidate, for item: PendingPhoto, in items: () -> [PendingPhoto],
+                    hints: UploadPlaceHintsModel) async {
+        guard let clock = await hints.clock(of: item, at: candidate), picked[item.id] == candidate.name, !isClosed else { return }
+        hints.remember(clock)
+        rearrange(items().filter { $0.id != item.id }) { self.isOutdated($0, hints) }
+    }
+
+    /// 「変える」を押した写真から分かったずれを消し、並びを戻す。`items` は撮影地を空にしたあとの写真
+    func forgetClock(of item: PendingPhoto, in items: [PendingPhoto], hints: UploadPlaceHintsModel) {
+        hints.forgetClock(from: item.id)
+        rearrange(items) { self.isOutdated($0, hints) }
+    }
+
+    private func isOutdated(_ item: PendingPhoto, _ hints: UploadPlaceHintsModel) -> Bool {
+        (arrangements[item.id]?.shown ?? 0) != hints.clockShift(for: item)
+    }
+
+    /// 撮影地が空の写真のうち、札のある写真は並べ直し、1つも無かった写真は探し直す
+    private func rearrange(_ items: [PendingPhoto], where needs: (PendingPhoto) -> Bool) {
+        var isChanged = false
+        for item in items where Self.isBlank(item) && !answeredByChoice.contains(item.id) && needs(item) {
+            guard let search = searches[item.id] else { continue }
+            if search == .done([]) { searches[item.id] = .searching }
+            rearranging[item.id] = round
+            isChanged = true
+        }
+        if isChanged { round += 1 }
+    }
+
+    /// その日の札を、いまの時計のずれで引き直す
+    private func rearrangeDay(_ item: PendingPhoto, using finder: Finder) async {
+        guard case .done(let shown) = searches[item.id], !answeredByChoice.contains(item.id) else { return }
+        var next = arrangements[item.id] ?? Arrangement()
+        let shift = finder.clockShift(item), base = next.base ?? shown
+        let isMoved = shift != next.found
+        let day = await finder.day(item, isMoved)
+        if Task.isCancelled || answeredByChoice.contains(item.id) { return }
+        next.shown = shift
+        next.base = base
+        arrangements[item.id] = next
+        let cards = isMoved ? PlaceCandidates.leading(day: day, in: base) : PlaceCandidates.adding(day: day, to: base)
+        if cards != shown { searches[item.id] = .done(cards) }
     }
 
     /// 外から借りる口
@@ -187,6 +317,10 @@ final class UploadPlaceCandidatesModel: ObservableObject {
         var savedBreadth: (UUID) -> Int = { _ in 0 }
         /// 写真への許可の段
         var libraryAccess: () -> StoryCameraRules.LibraryAccess = { PhotoLibrary.access }
+        /// その写真の時計のずれ
+        var clockShift: (PendingPhoto) -> TimeInterval = { _ in 0 }
+        /// 並べ直すための、その日の所（`PlaceCandidateSearch.day`）
+        var day: (PendingPhoto, Bool) async -> [PlaceCandidate] = { _, _ in [] }
         /// 下の欄を打っているか
         var isTyping: () -> Bool = { false }
     }
@@ -205,9 +339,12 @@ final class UploadPlaceCandidatesModel: ObservableObject {
         if !searches.keys.allSatisfy(present.contains) { searches = searches.filter { present.contains($0.key) } }
         unsettled.formIntersection(present)
         unfinished.formIntersection(present)
-        let quiet = retrying
-        retrying = []
-        guard attaches else { return }
+        rearranging = rearranging.filter { present.contains($0.key) }
+        guard attaches else {
+            retrying = [:]
+            return
+        }
+        let quiet = retrying, marks = rearranging
         // 下書きの間に探して、無かった写真: 探している札を出さない
         for item in shown where wants(item) && searches[item.id] == nil && finder.saved(item.id)?.isEmpty == true {
             let breadth = finder.savedBreadth(item.id)
@@ -225,14 +362,26 @@ final class UploadPlaceCandidatesModel: ObservableObject {
             case nil, .searching: return true
             case .done(let found):
                 return (found.isEmpty && searchedWith[item.id] != ids)
-                    || (isUnanswered(item) && (searchedWith[item.id] != ids || quiet.contains(item.id)))
+                    || (isUnanswered(item) && (searchedWith[item.id] != ids || quiet[item.id] != nil))
             }
         }
+        let wantedIds = Set(wanted.map(\.id))
+        retrying = retrying.filter { wantedIds.contains($0.key) }
         // 置き場は先に全部取る（あとから1枚ずつ押し下げない）
         for item in wanted where searches[item.id] == nil { searches[item.id] = .searching }
         // まだ何も出ていない写真が先（何十枚もあるとき、足した1枚を、静かに探し直す写真の後ろで待たせない）
         let first = wanted.filter { searches[$0.id] == .searching }, firstIds = Set(first.map(\.id))
+        for item in shown where marks[item.id] != nil && !firstIds.contains(item.id) {
+            await rearrangeDay(item, using: finder)
+            if Task.isCancelled { return }
+            if rearranging[item.id] == marks[item.id] { rearranging[item.id] = nil }
+        }
         for item in first + wanted.filter({ !firstIds.contains($0.id) }) {
+            defer {
+                // 途中で止められた写真と、待つ間にまた頼まれた写真は、次の回で続ける
+                if !Task.isCancelled, retrying[item.id] == quiet[item.id] { retrying[item.id] = nil }
+                if !Task.isCancelled, firstIds.contains(item.id), rearranging[item.id] == marks[item.id] { rearranging[item.id] = nil }
+            }
             // 下書きの間に見つけてあった札は、はじめの1回だけ戻す（その日の札だけの写真は、あとでまたここを通る）
             if searches[item.id] == .searching, let saved = finder.saved(item.id), !saved.isEmpty {
                 var restored = await finder.restore(saved)
@@ -256,10 +405,13 @@ final class UploadPlaceCandidatesModel: ObservableObject {
                     searchedWith[item.id] = nil
                 }
             }
-            let breadth = finder.libraryAccess().breadth
+            let breadth = finder.libraryAccess().breadth, shift = finder.clockShift(item)
             var device = await AsyncTimeout.firstWithin(seconds: limit) { await finder.find(item) }
             // 画面を閉じた・写真が替わった。探しかけのまま残し、次の回で続ける
             if Task.isCancelled { return }
+            // 待つ間に、本人が1枚選んで札が出た
+            if answeredByChoice.contains(item.id) { continue }
+            if searches[item.id] == .searching { arrangements[item.id] = Arrangement(found: shift, shown: shift) }
             searchedBreadth[item.id] = breadth
             device?.libraryBreadth = breadth
             if let device, device.isComplete, !device.missedDay { unfinished.remove(item.id) } else { unfinished.insert(item.id) }
@@ -311,6 +463,8 @@ final class UploadPlaceCandidatesModel: ObservableObject {
     }
 
     private func note(_ answer: PlaceCandidates.AIAnswer, day: [PlaceCandidate], for id: UUID, with ids: [UUID], using finder: Finder) {
+        // 待つ間に、本人が1枚選んで札が出た
+        guard !answeredByChoice.contains(id) else { return }
         switch answer {
         case .found(let answers):
             let found = PlaceCandidates.merged(day, answers)
@@ -329,12 +483,20 @@ final class UploadPlaceCandidatesModel: ObservableObject {
 
     /// 札を出す。もう「無い」と見せたあとや、その日の札を出したあとに見つかった候補は、下の欄を打っている間だけ待たせる
     private func show(_ found: [PlaceCandidate], for id: UUID, with ids: [UUID], using finder: Finder) {
-        guard case .done(let shown) = searches[id] else { return settle(id, found, with: ids) }
+        guard case .done(let shown) = searches[id] else {
+            if !found.isEmpty { dropNote(id) }
+            return settle(id, found, with: ids)
+        }
         searchedWith[id] = ids
         let next = PlaceCandidates.adding(found, after: shown)
         guard next != shown else { return }
+        dropNote(id)
+        if let base = arrangements[id]?.base { arrangements[id]?.base = PlaceCandidates.adding(found, after: base) }
         if finder.isTyping() { late[id] = next } else { searches[id] = .done(next) }
     }
+
+    /// 1枚選んだあとの一言を下げる（読んでいる間は残す）
+    private func dropNote(_ id: UUID) { if choices[id] != .reading { choices[id] = nil } }
 
     private func settle(_ id: UUID, _ found: [PlaceCandidate], with ids: [UUID]) {
         searchedWith[id] = ids
@@ -359,5 +521,26 @@ final class UploadPlaceCandidatesModel: ObservableObject {
                 return next
             })
         }
+    }
+}
+
+extension PlaceCandidates.ChosenRead {
+    /// 選んだ写真のファイル（`data`。読めなければ nil）から、位置と時刻を読む。`id` は写真ライブラリの印で、
+    /// 読む許可があるときだけ残す（無いのに札の絵として読みに行くと、許可の窓が出る）
+    init(_ data: Data?, id: String?) async {
+        guard let data else {
+            self = .unreadable
+            return
+        }
+        let hint = await OffMain.run { ImagePreparer.placeHint(of: data) }
+        self.init(hint, id: PhotoLibrary.access.breadth > 0 ? id : nil)
+    }
+
+    init(_ hint: PhotoPlaceHint?, id: String?) {
+        guard let coords = hint?.exactCoords else {
+            self = .noPosition
+            return
+        }
+        self = .photo(.init(coords: coords, takenAt: hint?.takenAt, photoId: id))
     }
 }

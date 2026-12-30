@@ -462,6 +462,12 @@ enum ImagePreparer {
         return hint.exactCoords == nil && hint.takenAt == nil ? nil : hint
     }
 
+    /// 写真のファイルから、位置と撮った時刻だけを読む（画像は開かない）。**画面の処理の外で**呼ぶ
+    static func placeHint(of data: Data) -> PhotoPlaceHint? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetCount(source) > 0 else { return nil }
+        return readPlaceHint(from: CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] ?? [:])
+    }
+
     /// EXIF の撮影日時（`2026:09:13 08:21:05`）を、**保存する形**
     /// `2026-09-13T08:21:05` にする。
     ///

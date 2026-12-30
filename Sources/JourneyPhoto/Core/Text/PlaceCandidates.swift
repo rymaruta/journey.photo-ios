@@ -12,14 +12,17 @@ struct PlaceCandidate: Identifiable, Equatable, Sendable {
         case ai
         /// その日に居た、ほかの所（`PhotoPlaceHints.dayPlaces`）。**見つかったとは数えない**（`PlaceCandidates.isUnanswered`）
         case sameDay
+        /// 同じ場所で撮ったと、本人が選んだ写真の近く
+        case chosen
 
         /// 並びの順（確かな方が先）
         var order: Int {
             switch self {
-            case .text: return 0
-            case .sameTime: return 1
-            case .sameDay: return 2
-            case .ai: return 3
+            case .chosen: return 0
+            case .text: return 1
+            case .sameTime: return 2
+            case .sameDay: return 3
+            case .ai: return 4
             }
         }
     }
@@ -28,6 +31,14 @@ struct PlaceCandidate: Identifiable, Equatable, Sendable {
     enum Place: Equatable, Sendable {
         case spot(OfficialSpot)
         case nearby(NearbyPlace)
+
+        /// 場所の位置（公開の値）
+        var coords: Photo.Coords? {
+            switch self {
+            case .spot(let spot): return spot.coords
+            case .nearby(let place): return place.coords
+            }
+        }
     }
 
     var place: Place
@@ -107,17 +118,18 @@ enum PlaceCandidates {
         return Array(all.map(\.element).filter { names.insert(MapSearch.fold($0.name)).inserted }.prefix(limit))
     }
 
-    /// 同じ頃に撮った写真の位置（`center`）の近くの場所。並びは今までのチップと同じ（`UploadPlaceStatus.chips`）
+    /// 同じ頃に撮った写真（`source` が `.chosen` なら、本人が選んだ写真）の位置（`center`）の近くの場所。
+    /// 並びは今までのチップと同じ（`UploadPlaceStatus.chips`）
     static func sameTime(center: Photo.Coords, nearSpots: [OfficialSpot], nearby: [NearbyPlace],
-                         isTogether: Bool = false) -> [PlaceCandidate] {
+                         isTogether: Bool = false, source: PlaceCandidate.Source = .sameTime) -> [PlaceCandidate] {
         let close = nearSpots.first?.coords.map {
             TravelDistance.kilometers(from: center, to: $0) <= UploadPlaceStatus.closeSpotKm
         } ?? false
         let chips = UploadPlaceStatus.chips(nearSpots: nearSpots, nearby: nearby, recent: [], closeSpot: close, limit: limit)
         return chips.compactMap { chip in
             switch chip {
-            case .spot(let spot): return PlaceCandidate(place: .spot(spot), source: .sameTime, isTogether: isTogether)
-            case .nearby(let place): return PlaceCandidate(place: .nearby(place), source: .sameTime, isTogether: isTogether)
+            case .spot(let spot): return PlaceCandidate(place: .spot(spot), source: source, isTogether: isTogether)
+            case .nearby(let place): return PlaceCandidate(place: .nearby(place), source: source, isTogether: isTogether)
             case .recent: return nil
             }
         }
@@ -139,6 +151,16 @@ enum PlaceCandidates {
         guard day.contains(where: { !names.contains(MapSearch.fold($0.name)) }) else { return found }
         let cut = Set(found.filter { $0.source == .sameTime }.dropFirst(sameTimeLimit).map(\.id))
         return merged(found.filter { !cut.contains($0.id) }, day)
+    }
+
+    /// カメラの時計のずれが分かったあとの並び。直した時刻で引いたその日の所（`day`）を、ずれた時刻で見つけた所より前に置く。
+    /// 時刻に関わらない札（写真の字）は先頭のまま。前の札は、入る分だけ後ろに残す
+    static func leading(day: [PlaceCandidate], in shown: [PlaceCandidate]) -> [PlaceCandidate] {
+        guard !day.isEmpty else { return shown }
+        let isTimeless: (PlaceCandidate) -> Bool = { $0.source.order < PlaceCandidate.Source.sameTime.order }
+        var names = Set<String>()
+        return Array((shown.filter(isTimeless) + day + shown.filter { !isTimeless($0) })
+            .filter { names.insert(MapSearch.fold($0.name)).inserted }.prefix(limit))
     }
 
     /// もう出ている札（`shown`）の後ろに、新しく見つけた分を足す。**出ている札は動かさない**（押そうとした札が入れ替わらない）
@@ -277,6 +299,27 @@ enum PlaceCandidates {
         case notAsked
     }
 
+    // MARK: 1枚選ぶ
+
+    /// 本人が選んだ1枚を読んだ結果
+    enum ChosenRead: Equatable, Sendable {
+        case photo(PhotoPlaceHints.ChosenPhoto)
+        /// 位置情報が無い
+        case noPosition
+        /// 読めない（iCloud から落とせない、時間切れ）
+        case unreadable
+    }
+
+    /// 1枚選んだあとの具合。札が出たら消える
+    enum Choice: Equatable, Sendable {
+        case reading
+        case noPosition
+        /// 位置はあるが、近くに名前の分かる場所が無い
+        case noPlace
+        /// 圏外などで読めない
+        case unreadable
+    }
+
     // MARK: 欄の下に出す物
 
     /// 写真ごとの、探し具合
@@ -338,12 +381,14 @@ enum PlaceCandidateText {
         case library
         /// 一緒に選んだ写真の位置だけ
         case together
+        /// 本人が選んだ写真の位置だけ
+        case chosen
         /// AI が推した候補だけ。当たりは半分に届かないので、言い切らない
         case ai
 
         init(_ candidates: [PlaceCandidate]) {
             func all(_ matches: (PlaceCandidate) -> Bool) -> Bool { !candidates.isEmpty && candidates.allSatisfy(matches) }
-            if all({ $0.source == .ai }) { self = .ai } else if all(\.isTogether) { self = .together
+            if all({ $0.source == .ai }) { self = .ai } else if all({ $0.source == .chosen }) { self = .chosen } else if all(\.isTogether) { self = .together
             } else if all({ $0.source == .sameTime || $0.source == .sameDay }) { self = .library } else { self = .photo }
         }
     }
@@ -365,10 +410,33 @@ enum PlaceCandidateText {
         case .together:
             return L("一緒に選んだ写真から見つけた候補です。合えば押してください",
                      "Places found from the photos you picked together. Tap one if it\u{2019}s right.")
+        case .chosen:
+            return L("選んだ写真の近くの場所です。合えば押してください", "Places near the photo you picked. Tap one if it\u{2019}s right.")
         case .photo, .ai:
             return L("写真から見つけた候補です。合えば押してください", "Places found from your photo. Tap one if it\u{2019}s right.")
         }
     }
+    /// 1枚選んだあと、札が出なかったときの一言（読んでいる間は nil）
+    static func note(_ choice: PlaceCandidates.Choice) -> String? {
+        switch choice {
+        case .reading: return nil
+        case .noPosition:
+            return L("選んだ写真に位置情報がありませんでした。別の写真を選んでください",
+                     "The photo you picked has no location. Please pick another one.")
+        case .noPlace:
+            return L("近くの場所が見つかりませんでした。撮影地を入れてください", "We couldn\u{2019}t find a place nearby. Please add the place.")
+        case .unreadable:
+            return L("近くの場所を読み込めませんでした。電波の良い所で、もう一度選んでください",
+                     "Couldn\u{2019}t load nearby places. Please pick again where the signal is better.")
+        }
+    }
+    /// 欄の下のボタン。まだ許可を聞いていない人は、押すと iOS の確認が出る
+    static func findButton(_ access: StoryCameraRules.LibraryAccess) -> String {
+        access == .notDetermined ? L("iPhone の写真から探す", "Search my iPhone photos")
+            : L("同じ場所で撮った写真を選ぶ", "Pick a photo taken at the same place")
+    }
+    /// 札の列の最後
+    static var chooseCard: String { L("写真から選ぶ", "From a photo") }
     static var picked: String { L("候補から入れました", "Added from the suggestions") }
     /// 札に出す名前。英語の画面では台帳の英語名（無ければ日本語の名前）
     static func cardName(_ candidate: PlaceCandidate) -> String {

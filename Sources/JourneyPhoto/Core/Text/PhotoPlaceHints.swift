@@ -227,6 +227,12 @@ enum PhotoPlaceHints {
             timed.append((gap, DayPlace(coords: coords, exact: true, photoId: one.id, isTogether: false)))
         }
         var untimed: [DayPlace] = []
+        // 1枚選んで教えた所は、時刻が離れていても残す（下の「1つは残す」に入る）。同じ頃に撮った写真が先
+        let taught = post.filter { $0.id != shot.id && $0.bestCoords == nil }
+            .compactMap { other in other.chosen.map { (gap: gap(other.hint?.takenAt) ?? .infinity, photo: $0) } }
+        for one in taught.sorted(by: { $0.gap < $1.gap }) where isUsable(one.photo.coords) {
+            untimed.append(DayPlace(coords: one.photo.coords, exact: true, photoId: one.photo.photoId, isTogether: false))
+        }
         for other in post where other.id != shot.id {
             guard let coords = other.bestCoords, isUsable(coords) else { continue }
             let place = DayPlace(coords: coords, exact: other.hasExact, photoId: other.photoId, isTogether: true)
@@ -250,6 +256,44 @@ enum PhotoPlaceHints {
             if !place.isTogether { out[known].isTogether = false }
         }
         return out
+    }
+
+    // MARK: - 1枚で教える
+
+    /// 同じ場所で撮ったと、本人が選んだ1枚（端末の中だけ。サーバーへも下書きへも残さない）
+    struct ChosenPhoto: Equatable, Sendable {
+        /// 丸める前の位置
+        let coords: Photo.Coords
+        let takenAt: Date?
+        /// 写真ライブラリの印（読む許可があるときだけ）
+        var photoId: String?
+    }
+
+    /// これより小さい差は、時計のずれと見ない（iPhone で撮った少しあとにカメラで撮るのはふつう）
+    static let clockTolerance: TimeInterval = 30 * 60
+
+    /// カメラの時計のずれ（足すと正しい時刻になる秒数）。`place` で撮ったと分かった写真の時刻 `takenAt` を、
+    /// 端末の写真（`library`。その日の、位置のある写真）がその場所（`km` 以内）で撮られた時刻と比べる。
+    /// - その場所に居た間（前と後ろの写真がどちらもその場所）なら 0
+    /// - 外なら、その場所でいちばん近い時刻の写真との差。その場所の写真が無ければ nil
+    /// - `chosen` は本人が選んだ1枚。前後24時間より離れていれば、カメラの日付が違うと見て、その差をずれとする
+    static func clockShift(takenAt: Date, at place: Photo.Coords, km: Double, library: [LibraryShot],
+                           chosen: ChosenPhoto? = nil) -> TimeInterval? {
+        var shots = library
+        if let chosen, let date = chosen.takenAt {
+            let gap = date.timeIntervalSince(takenAt)
+            if abs(gap) > dayWindow { return gap }
+            shots.append(LibraryShot(id: chosen.photoId ?? "", date: date, lat: chosen.coords.lat, lng: chosen.coords.lng))
+        }
+        func isHere(_ shot: LibraryShot) -> Bool {
+            shot.coords.map { TravelDistance.kilometers(from: $0, to: place) <= km } ?? false
+        }
+        let before = shots.filter { $0.date <= takenAt }.max { $0.date < $1.date }
+        let after = shots.filter { $0.date >= takenAt }.min { $0.date < $1.date }
+        if let before, let after, isHere(before), isHere(after) { return 0 }
+        let gaps = shots.filter(isHere).map { $0.date.timeIntervalSince(takenAt) }
+        guard let gap = gaps.min(by: { abs($0) < abs($1) }) else { return nil }
+        return abs(gap) < clockTolerance ? 0 : gap
     }
 
     // MARK: - 行けない所
@@ -311,6 +355,8 @@ enum PhotoPlaceHints {
         enum Source: Equatable {
             /// この写真の位置
             case photo
+            /// 同じ場所で撮ったと、本人が選んだ写真の位置
+            case chosen
             /// 同じ投稿のほかの写真の位置
             case otherPhoto
             /// 端末の写真ライブラリで同じ頃に撮った写真の位置
@@ -334,13 +380,15 @@ enum PhotoPlaceHints {
         let hint: PhotoPlaceHint?
         /// 写真ライブラリの印（アプリの写真の一覧から選んだ写真だけ）
         var photoId: String?
+        /// 同じ場所で撮ったと、本人が選んだ1枚
+        var chosen: ChosenPhoto?
 
         var bestCoords: Photo.Coords? { hint?.exactCoords ?? coords }
         var hasExact: Bool { hint?.exactCoords != nil }
     }
 
     /// 候補を探す位置。
-    /// 1. この写真の位置
+    /// 1. この写真の位置。無ければ、同じ場所で撮ったと本人が選んだ写真の位置
     /// 2. 同じ投稿で、撮った時刻が前後90分の写真の位置（いちばん近い時刻）
     /// 3. 端末の写真ライブラリで同じ頃に撮った写真の位置（`library`・呼び手が引いておく）
     /// 4. 同じ投稿のほかの写真の位置（**どちらかの時刻が分からないときだけ**。2026-12-26 判断: 時刻がどちらも分かっていて
@@ -350,6 +398,7 @@ enum PhotoPlaceHints {
     static func center(for shot: Shot, in post: [Shot], library: Stay?, attaches: Bool) -> Center? {
         guard attaches else { return nil }
         if let own = shot.bestCoords { return Center(coords: own, exact: shot.hasExact, source: .photo, isSure: true) }
+        if let chosen = shot.chosen { return Center(coords: chosen.coords, exact: true, source: .chosen, isSure: true) }
         let others = post.filter { $0.id != shot.id && $0.bestCoords != nil }
         if let target = shot.hint?.takenAt {
             var best: (gap: TimeInterval, shot: Shot)?

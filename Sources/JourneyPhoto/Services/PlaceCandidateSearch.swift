@@ -120,6 +120,8 @@ final class PlaceCandidateSearch {
         isPartial = false
         let near = await sameTime(item, in: items)
         if Task.isCancelled { return .init(found: [], isComplete: false) }
+        // 本人が場所を教えた写真は、その近くだけ
+        if hints.chosen[item.id] != nil, !near.isEmpty { return .init(found: near, isComplete: !isPartial) }
         // その日の所は、字を読んでいる間に引く（待ち時間を足さない）
         let day = Task { await self.sameDay(item, in: items) }
         return await withTaskCancellationHandler {
@@ -136,10 +138,33 @@ final class PlaceCandidateSearch {
         }
     }
 
+    /// 本人が選んだ写真の近くの場所。Apple の地図に渡すのは、ここでも丸めた位置だけ
+    /// - Returns: `isAll` は、観光スポットの一覧も近くの場所も読めたか
+    func near(_ photo: PhotoPlaceHints.ChosenPhoto) async -> (found: [PlaceCandidate], isAll: Bool) {
+        if hints.spotIndex == nil {
+            let index = await sources.spots()
+            if !index.isEmpty { hints.useSpots(index) }
+        }
+        let isNamed = await hints.lookUp([photo.coords])
+        let index = hints.spotIndex ?? [], nearby = hints.nearbyByKey[PhotoPlaceHints.cacheKey(photo.coords)] ?? []
+        let found = await OffMain.run {
+            PlaceCandidates.sameTime(center: photo.coords,
+                                     nearSpots: PlaceSpotSuggestions.suggestions(query: "", near: photo.coords, index: index),
+                                     nearby: PhotoPlaceHints.rank(nearby, from: photo.coords, exact: true), source: .chosen)
+        }
+        return (found, isNamed && hints.spotIndex != nil)
+    }
+
+    /// 並べ直すための、その日の所。`includesNear` は `UploadPlaceHintsModel.dayPlaces`
+    func day(for item: PendingPhoto, in items: [PendingPhoto], includesNear: Bool) async -> [PlaceCandidate] {
+        await sameDay(item, in: items, includesNear: includesNear).found
+    }
+
     /// その日に居た、ほかの所。観光スポットで名前の付く所は、Apple の地図に聞かない
-    private func sameDay(_ item: PendingPhoto, in items: [PendingPhoto]) async -> (found: [PlaceCandidate], isAll: Bool) {
+    private func sameDay(_ item: PendingPhoto, in items: [PendingPhoto],
+                         includesNear: Bool = false) async -> (found: [PlaceCandidate], isAll: Bool) {
         let start = Date()
-        let seen = await AsyncTimeout.firstWithin(seconds: dayLimit) { await self.daySpots(item, in: items) }
+        let seen = await AsyncTimeout.firstWithin(seconds: dayLimit) { await self.daySpots(item, in: items, includesNear: includesNear) }
         guard let seen, !Task.isCancelled else { return ([], false) }
         let unnamed = seen.filter { $0.spot == nil }.map(\.place.coords)
         let rest = dayLimit - Date().timeIntervalSince(start)
@@ -152,9 +177,9 @@ final class PlaceCandidateSearch {
     }
 
     /// その日に居た所と、すぐ近くの観光スポット（7,000行あまりをたどるので、画面の処理の外で）
-    private func daySpots(_ item: PendingPhoto,
-                          in items: [PendingPhoto]) async -> [(place: PhotoPlaceHints.DayPlace, spot: OfficialSpot?)] {
-        let places = await hints.dayPlaces(for: item, in: items)
+    private func daySpots(_ item: PendingPhoto, in items: [PendingPhoto],
+                          includesNear: Bool) async -> [(place: PhotoPlaceHints.DayPlace, spot: OfficialSpot?)] {
+        let places = await hints.dayPlaces(for: item, in: items, includesNear: includesNear)
         guard !places.isEmpty, !Task.isCancelled else { return [] }
         if hints.spotIndex == nil {
             // 一覧が遅い回は、Apple の地図に聞く時間を残して先へ進む
@@ -193,7 +218,8 @@ final class PlaceCandidateSearch {
         }
         return PlaceCandidates.sameTime(center: center.coords, nearSpots: hints.nearSpots(around: center.coords),
                                         nearby: hints.nearby(for: item, in: items, attaches: true),
-                                        isTogether: center.source == .otherPhoto)
+                                        isTogether: center.source == .otherPhoto,
+                                        source: center.source == .chosen ? .chosen : .sameTime)
     }
 
     private func text(_ item: PendingPhoto, in items: [PendingPhoto]) async -> [PlaceCandidate] {
@@ -227,8 +253,8 @@ final class PlaceCandidateSearch {
         }
         let spots = aiAnswers[item.id] ?? []
         let sameNames = await sources.sameNames(item.prepared.data)
-        // 行けない所を消してよいのは、時刻が確かで、位置を記録しないカメラの写真だけ
-        let hint = item.prepared.placeHint
+        // 行けない所を消してよいのは、時刻が確かで（時計のずれで直した時刻は、確かではない）、位置を記録しないカメラの写真だけ
+        let hint = hints.shot(item).hint
         let sureTime = hint?.takenAtIsExact == true && PhotoPlaceHints.isStandaloneCamera(item.prepared.exif?.camera) ? hint?.takenAt : nil
         // 並べ直す物も、消せる物も無ければ、写真ライブラリも読まない
         let around = spots.count > 1 || !sameNames.isEmpty || (sureTime != nil && !spots.isEmpty) ? await hints.whereabouts(for: item, in: items) : []
