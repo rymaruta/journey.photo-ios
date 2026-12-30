@@ -177,7 +177,6 @@ struct TripNowGuideLoader: ViewModifier {
 final class TripNowCamera: ObservableObject {
     let launcher = ComposeGuideLauncher()
     @Published fileprivate(set) var name: String?
-    @Published fileprivate(set) var lightPlace: ComposeLight.Place?
     @Published fileprivate(set) var showUpload = false
     fileprivate var target: UploadSpotTarget?
     /// 「投稿する」を押した1枚
@@ -185,10 +184,6 @@ final class TripNowCamera: ObservableObject {
 
     func open(_ stop: TripNow.Stop, guide: TripNowGuide, samples: [SpotSample]) {
         name = stop.name
-        lightPlace = stop.coords.flatMap {
-            ComposeLight.place(lat: $0.lat, lng: $0.lng, timeZone: guide.spot?.timeZone ?? guide.body?.body?.timeZone,
-                               country: guide.spot?.region?.country)
-        }
         target = TripNowGuide.spotId(key: stop.key).map { UploadSpotTarget(spotId: $0, name: stop.name, coords: stop.coords) }
         launcher.open(make: { ComposeGuide.Launch(sample: nil, samples: samples) })
     }
@@ -199,7 +194,7 @@ struct TripNowCameraPresenter: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .composeGuidePresenter(camera.launcher, spotName: camera.name, lightPlace: camera.lightPlace,
+            .composeGuidePresenter(camera.launcher, spotName: camera.name,
                                    onPost: { capture in camera.pending = capture },
                                    onDismiss: { if SpotComposePost.opensUpload(camera.pending) { camera.showUpload = true } })
             .sheet(isPresented: $camera.showUpload, onDismiss: {

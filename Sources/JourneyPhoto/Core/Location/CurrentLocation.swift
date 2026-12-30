@@ -20,8 +20,7 @@ extension CLLocationManager: LocationRequesting {}
 /// **行きたい場所があるときにホームを開いたとき**（`locateIfAllowed`・尋ねない・近くの札を出すだけ・
 /// 2026-12-11 案7・`NearbyWish`）と、**道の駅の全国の頁と駅の札を開いたとき**（`locateIfAllowed`・許可済みのときだけ・
 /// 尋ねない・次に寄れる駅を近い順に並べて距離を出すだけ・2026-12-13 `MichiNearby`）と、
-/// **構図を重ねて撮るカメラを開いたとき**（`locateIfAllowed`・尋ねない・この近くで前に撮った自分の写真を選ぶだけ・
-/// 2026-12-22 `AgainShot`）と、**経路の画面**（許可済みなら開いたとき、まだなら「現在地を使う」を押したとき・行き先が
+/// **経路の画面**（許可済みなら開いたとき、まだなら「現在地を使う」を押したとき・行き先が
 /// 近いか遠いかを決めるだけ・2026-12-23 `SpotRouteView`。時間と道すじを聞くときの出発点は MapKit が端末から取り、ここを通らない）と、
 /// **行きたい場所の地図を、マイページかメニューから開いたとき**（`locateIfAllowed`・尋ねない・押した場所までの距離を出すだけ・
 /// 2026-12-26 `SavedSpotsMapView`。マップの札から開いた回は、地図がもう取った位置を受け取る）。
@@ -61,10 +60,6 @@ final class CurrentLocation: NSObject, ObservableObject {
 
     /// 「正確な位置情報」をオフにしている（おおよその位置しか渡らない）。知らせが来るまで false
     private(set) var isApproximate = false
-
-    /// 取れた位置がどれだけ外れうるか（m・`CLLocation.horizontalAccuracy`）。分からなければ nil。`state` より先に入る。
-    /// 頼む精度は km 級のまま。「ここ」と「この近く」を言い分けるのに使う（`AgainShot`）
-    private(set) var accuracy: Double?
 
     /// 自分でボタンを押して取りにいった回か。**地図を開いたときの自動の回は
     /// `false`**——その回の拒否・失敗は画面が言葉にしない（断った人に、
@@ -262,9 +257,8 @@ final class CurrentLocation: NSObject, ObservableObject {
         }
     }
 
-    func handle(latitude: Double, longitude: Double, accuracy: Double? = nil) {
+    func handle(latitude: Double, longitude: Double) {
         guard state == .locating else { return }
-        self.accuracy = accuracy
         state = .located(latitude: latitude, longitude: longitude)
     }
 
@@ -288,9 +282,7 @@ extension CurrentLocation: CLLocationManagerDelegate {
         guard let location = locations.last else { return }
         let latitude = location.coordinate.latitude
         let longitude = location.coordinate.longitude
-        // 負の値は「位置が使えない」の印
-        let accuracy = location.horizontalAccuracy >= 0 ? location.horizontalAccuracy : nil
-        Task { @MainActor in self.handle(latitude: latitude, longitude: longitude, accuracy: accuracy) }
+        Task { @MainActor in self.handle(latitude: latitude, longitude: longitude) }
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {

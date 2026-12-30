@@ -38,6 +38,13 @@ enum TempFileSweep {
         return removed
     }
 
+    /// やめた機能が端末に残した設定（続けて撮れることを一度だけ伝えた印・2026-12-30 にやめた）
+    static let retiredSettings = ["composeGuide.burstHintShown"]
+
+    static func forgetRetiredSettings(_ defaults: UserDefaults = .standard) {
+        for key in retiredSettings { defaults.removeObject(forKey: key) }
+    }
+
     /// 最後にファイルが作られた・書かれた時刻。**更新日ではなく `st_ctime` を見る**——写真ライブラリの動画を写すと
     /// 更新日と作成日は元の動画のまま（何年も前）で、選んだばかりの動画まで古く見える
     static func lastChange(of url: URL) -> Date? {

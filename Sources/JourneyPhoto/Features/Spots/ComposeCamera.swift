@@ -56,8 +56,6 @@ final class ComposeCamera: ObservableObject {
     private var rotation: AVCaptureDevice.RotationCoordinator?
     /// 使っている後ろのカメラ（仮想カメラなら拡大でレンズが切り替わる）
     private var device: AVCaptureDevice?
-    /// 見本で撮った枚数（`PreviewSession.burst`）
-    private var previewTaken = 0
     /// 見張りの札。deinit（アクタに属さない）からも外すので、ロックの箱に置く（2026-11-25 Swift 6）
     private let subjectObserverBox = Locked<NSObjectProtocol?>(nil)
     private var subjectObserver: NSObjectProtocol? {
@@ -83,7 +81,7 @@ final class ComposeCamera: ObservableObject {
         guard !starting else { return }
         starting = true
         defer { starting = false }
-        if PreviewSession.burst {
+        if PreviewSession.composeCamera {
             state = .ready
             return
         }
@@ -294,14 +292,10 @@ final class ComposeCamera: ObservableObject {
 
     /// 1枚撮る。撮れた写真（ファイルの中身と撮影情報）。撮れなければ nil
     func capture() async -> ComposeShot? {
-        guard beginSeries() else { return nil }
-        defer { endSeries() }
-        return await takePhoto(fast: false)
-    }
-
-    /// 出力に1枚頼む。`fast` なら画質より速さを先にする（続けて撮る）。**必ず返る**（`PhotoShutter`）
-    private func takePhoto(fast: Bool) async -> ComposeShot? {
-        if PreviewSession.burst { return await previewShot() }
+        guard state == .ready, !isCapturing else { return nil }
+        isCapturing = true
+        defer { isCapturing = false }
+        if PreviewSession.composeCamera { return DevelopPreview.cameraShot() }
         let output = output, session = session
         // 係の角度は `CGFloat`（本物の SDK）。計算は Double で、つなぎに渡すときに戻す
         let angle = CGFloat(ComposeGuide.captureAngle(
@@ -315,33 +309,9 @@ final class ComposeCamera: ObservableObject {
                 if let connection = output.connection(with: .video), connection.isVideoRotationAngleSupported(angle) {
                     connection.videoRotationAngle = angle
                 }
-                let settings = AVCapturePhotoSettings()
-                if fast { settings.photoQualityPrioritization = .speed }
-                output.capturePhoto(with: settings, delegate: delegate)
+                output.capturePhoto(with: AVCapturePhotoSettings(), delegate: delegate)
             }
         }
-    }
-}
-
-/// 続けて撮る（`BurstShooter`・2026-12-22）。始めてから終えるまで `isCapturing` のままにして、ほかの撮り方
-/// （音量ボタン、読み上げの「撮影」）を割り込ませない
-extension ComposeCamera: BurstCamera {
-
-    func beginSeries() -> Bool {
-        guard state == .ready, !isCapturing else { return false }
-        isCapturing = true
-        return true
-    }
-
-    func seriesShot() async -> ComposeShot? { await takePhoto(fast: true) }
-
-    func endSeries() { isCapturing = false }
-
-    /// UI テストの見本（`PreviewSession.burst`）: カメラの代わりに、同梱の絵が1枚ずつ撮れる
-    private func previewShot() async -> ComposeShot? {
-        previewTaken += 1
-        try? await Task.sleep(nanoseconds: 60_000_000)
-        return DevelopPreview.burstShot(previewTaken)
     }
 }
 
@@ -359,11 +329,6 @@ struct ComposeShot: @unchecked Sendable {
                              encode: { data })
     }
 
-    /// 何枚か残したときに投稿の画面へ渡す形。撮った順に並ぶ1つの投稿になる
-    static func cameraCapture(_ shots: [ComposeShot]) -> CameraCapture? {
-        shots.first?.cameraCapture.followed(by: shots.dropFirst().map(\.cameraCapture))
-    }
-
     /// 縮めて画面に出せる絵（`pixels` は長い辺・向きは焼く）。読めなければ nil。大きい絵は画面の処理の外で呼ぶ
     func image(pixels: Int) -> UIImage? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
@@ -372,19 +337,21 @@ struct ComposeShot: @unchecked Sendable {
     }
 }
 
-/// 1枚頼んで、答えを待つ（撮影の画面とストーリーのカメラで同じもの）。
+/// 1枚頼んで、答えを待つ。
 ///
 /// **必ず返る。** 撮っている途中で映像が止まると（電話が来た、裏へ回った）、写真が届かないことがある。頼みが終わった知らせか
-/// `BurstShooting.answerLimit` 秒で、撮れなかったことにする。返らないと、次から何度押しても撮れない
+/// `answerLimit` 秒で、撮れなかったことにする。返らないと、次から何度押しても撮れない
 @MainActor
 final class PhotoShutter {
     /// 撮影中の受け手（撮影の出力は受け手を強く持たないので、終わるまでここで持つ）
     private var pending: [ObjectIdentifier: PhotoCaptureDelegate] = [:]
+    /// 撮れた知らせを待つ上限（秒）
+    static let answerLimit: TimeInterval = 8
     /// 答えを待っている枚数
     var waiting: Int { pending.count }
 
     /// - Parameter request: 出力に頼む（`capturePhoto(with:delegate:)`）。頼めないときは受け手に `finish(nil)`
-    func take(limit: TimeInterval = BurstShooting.answerLimit, request: (PhotoCaptureDelegate) -> Void) async -> ComposeShot? {
+    func take(limit: TimeInterval = PhotoShutter.answerLimit, request: (PhotoCaptureDelegate) -> Void) async -> ComposeShot? {
         let delegate = PhotoCaptureDelegate()
         let key = ObjectIdentifier(delegate)
         pending[key] = delegate

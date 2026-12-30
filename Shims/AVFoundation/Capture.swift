@@ -128,8 +128,6 @@ open class AVCaptureSession: NSObject {
 
 open class AVCapturePhotoSettings: NSObject {
     public override init() {}
-    /// 速さと画質のどちらを先にするか（続けて撮る・2026-12-22）
-    open var photoQualityPrioritization: AVCapturePhotoOutput.QualityPrioritization = .balanced
 }
 
 /// 頼んだ1枚の、決まった設定
@@ -157,8 +155,6 @@ public protocol AVCapturePhotoCaptureDelegate: AnyObject {
 
 open class AVCapturePhotoOutput: AVCaptureOutput {
     public override init() {}
-    /// 本物と同じ並び
-    public enum QualityPrioritization: Int, Sendable { case speed = 1, balanced, quality }
     open func capturePhoto(with settings: AVCapturePhotoSettings, delegate: AVCapturePhotoCaptureDelegate) {}
 }
 

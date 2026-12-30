@@ -14,8 +14,6 @@ import Vision
 /// - 顔は、束になった写真だけを読む
 /// - `seconds` 秒を超えたらやめる。見た目を読み終えていなければ nil（呼ぶ側は今までの選び方のまま）
 /// - 画面の処理の外の専用の列で（`offPool`）、`workers` 枚ずつ。画面を離れたら（呼んだ Task が取り消されたら）次の1枚へ進まない
-///
-/// 続けて撮ったばかりの写真（まだ端末の写真に入っていない）も、画像データから同じ読み方をする（`read(burst:)`）
 enum SimilarShotReader {
 
     static let photoLimit = 200
@@ -51,25 +49,6 @@ enum SimilarShotReader {
         let grouped = reading.groups.flatMap { $0 }
         if let found = await readAll(grouped, until: deadline, { await faces($0, until: deadline) }) { reading.faces = found }
         return Task.isCancelled ? nil : reading
-    }
-
-    /// 続けて撮った写真を読む（`BurstShooting`）。みな1つの束とわかっているので、似ているかは読まず、ぶれと顔だけ。
-    /// 読めなければ nil（呼ぶ側は1枚目を見せたまま）
-    static func read(burst shots: [String: ComposeShot]) async -> SimilarShots.Reading? {
-        let job = Task.detached(priority: .userInitiated) { () -> SimilarShots.Reading? in
-            let ids = shots.keys.sorted()
-            let deadline = Date().addingTimeInterval(seconds)
-            guard let sharp = await readAll(ids, until: deadline, { id in
-                await offPool(until: deadline) { _ in shots[id]?.image(pixels: Int(lookPixels))?.cgImage.flatMap(sharpness) }
-            }), !sharp.isEmpty else { return nil }
-            var reading = SimilarShots.Reading(sharpness: sharp)
-            let found = await readAll(ids, until: deadline) { id in
-                await offPool(until: deadline) { time in shots[id]?.image(pixels: Int(facePixels)).flatMap { faces(in: $0, time) } }
-            }
-            if let found { reading.faces = found }
-            return Task.isCancelled ? nil : reading
-        }
-        return await withTaskCancellationHandler { await job.value } onCancel: { job.cancel() }
     }
 
     /// `workers` 枚ずつ読む。時間切れ・取り消しなら nil
