@@ -1,6 +1,7 @@
 import SwiftUI
 #if os(iOS)
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
 #endif
 
 /// 長押しした写真の控え（`LibrarySweep.Held`）。マスのボタンと指の受け手が同じ物を見る。変わっても描き直さない
@@ -96,6 +97,9 @@ struct LibrarySweepHost: UIViewRepresentable {
         private var finger: CGPoint = .zero
         private var highest: CGFloat = 0
         private var lowest: CGFloat = 0
+        /// 長押しした高さ（窓の座標）と、触れた写真（写真の外に触れたら nil）
+        private var start: CGFloat = 0
+        private var touched: String?
         /// 端で一覧を送る時計（端に指がある間だけ動く。この箱をつかむので、終わりに必ず止める）
         private var link: CADisplayLink?
 
@@ -149,17 +153,18 @@ struct LibrarySweepHost: UIViewRepresentable {
         }
 
         private func begin(_ recognizer: LibraryHoldRecognizer) {
-            guard let index = item(under: recognizer),
+            guard let touched, let index = item(at: recognizer.location(in: probe)),
                   let started = LibrarySweep(at: index, items: handlers.items, marked: handlers.marked,
                                              limit: handlers.limit) else { return }
             // この指では、もう一覧を送らせない（入れ直すと、次の指からはいつもどおり送れる）
             host?.panGestureRecognizer.isEnabled = false
             host?.panGestureRecognizer.isEnabled = true
             finger = recognizer.location(in: nil)
+            start = finger.y
             highest = finger.y
             lowest = finger.y
             sweep = started
-            handlers.hold.began(started.anchorId)
+            handlers.hold.began(touched)
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             send(started.marks)
         }
@@ -168,7 +173,12 @@ struct LibrarySweepHost: UIViewRepresentable {
         private func follow() {
             guard var next = sweep, let probe else { return }
             guard handlers.isEnabled, handlers.items == next.items else { finish(); return }
-            let point = probe.convert(finger, from: nil)
+            var reach = finger
+            if let shown = shownFrame {
+                reach.y = CGFloat(LibrarySweep.visible(y: Double(finger.y), start: Double(start),
+                                                       top: Double(shown.minY), bottom: Double(shown.maxY - 1)))
+            }
+            let point = probe.convert(reach, from: nil)
             guard let index = cells(probe).nearest(x: Double(point.x), y: Double(point.y)), index != next.current else { return }
             next.move(to: index)
             sweep = next
@@ -195,21 +205,26 @@ struct LibrarySweepHost: UIViewRepresentable {
                                lead: handlers.lead, count: handlers.items.count)
         }
 
-        private func item(under recognizer: UIGestureRecognizer) -> Int? {
+        /// 升目の中の点の下の写真
+        private func item(at point: CGPoint) -> Int? {
             guard let probe else { return nil }
-            let point = recognizer.location(in: probe)
             return cells(probe).item(x: Double(point.x), y: Double(point.y))
         }
 
         // MARK: 端で送る
 
+        /// 見えている一覧の枠（窓の座標）
+        private var shownFrame: CGRect? {
+            guard let host, let superview = host.superview else { return nil }
+            return superview.convert(host.frame, to: nil).inset(by: host.adjustedContentInset)
+        }
+
         /// いまの指の場所で送る速さ（送らないなら 0）
         private var velocity: Double {
-            guard let host, let sweep, let frame = host.superview?.convert(host.frame, to: nil) else { return 0 }
-            let inset = host.adjustedContentInset
-            let top = frame.minY + inset.top
+            guard let sweep, let shown = shownFrame else { return 0 }
+            let top = shown.minY
             let speed = LibrarySweep.edgeVelocity(y: Double(finger.y - top),
-                                                  height: Double(frame.height - inset.top - inset.bottom),
+                                                  height: Double(shown.height),
                                                   highest: Double(highest - top), lowest: Double(lowest - top))
             return speed != 0 && sweep.canScroll(speed) ? speed : 0
         }
@@ -243,12 +258,16 @@ struct LibrarySweepHost: UIViewRepresentable {
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
             guard handlers.isEnabled, host?.isDecelerating != true else { return false }   // 流れている一覧を止めた指
-            return !UIAccessibility.isVoiceOverRunning && !UIAccessibility.isSwitchControlRunning
+            guard !UIAccessibility.isVoiceOverRunning, !UIAccessibility.isSwitchControlRunning else { return false }
+            if gestureRecognizer.numberOfTouches == 0 {   // 2本目の指では替えない
+                touched = item(at: touch.location(in: probe)).map { handlers.items[$0].id }
+            }
+            return true
         }
 
         /// 写真の上で押したときだけ（カメラのマスや、空いた所では始めない）
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-            handlers.isEnabled && item(under: gestureRecognizer) != nil
+            handlers.isEnabled && touched != nil && item(at: gestureRecognizer.location(in: probe)) != nil
         }
     }
 }

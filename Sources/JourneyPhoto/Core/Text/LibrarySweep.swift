@@ -42,8 +42,6 @@ struct LibrarySweep: Equatable {
         basePositions = positions
     }
 
-    var anchorId: String { items[anchor].id }
-
     mutating func move(to index: Int) {
         guard items.indices.contains(index) else { return }
         current = index
@@ -122,6 +120,12 @@ struct LibrarySweep: Equatable {
         return 0
     }
 
+    /// 指の高さを、見えている一覧の中に収める。一覧の下の「次へ」や上の見出しまで指が出ても、隠れている写真に印を付けない。
+    /// `start` は長押しした高さ。選ぶ形に変わって一覧が少し縮み、その写真が隠れても、指を動かすまで隣の行へずれない
+    static func visible(y: Double, start: Double, top: Double, bottom: Double) -> Double {
+        min(max(y, min(top, start)), max(bottom, start))
+    }
+
     /// その向きへ送ってよいか。上限まで付いたら、先へは送らない（戻る向きには送る）
     func canScroll(_ velocity: Double) -> Bool {
         guard adding, marks.count >= limit else { return true }
@@ -131,7 +135,8 @@ struct LibrarySweep: Equatable {
     // MARK: - 離したとき
 
     /// 長押しした写真の「押した」を数えない間（なぞっている間と、離した直後）。
-    /// 長押しして動かさずに離すと、同じマスのボタンも押されたことになり、付けた印がすぐ外れてしまう
+    /// 長押しして動かさずに離すと、同じマスのボタンも押されたことになり、付けた印がすぐ外れてしまう。
+    /// `id` は**触れた**写真（境目で触れて隣へ少しずれても、押されるのは触れたマスのボタン）
     struct Held: Equatable {
         static let seconds: Double = 0.3
         let id: String

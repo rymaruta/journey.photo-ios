@@ -112,6 +112,18 @@ final class LibrarySweepTests: XCTestCase {
         XCTAssertGreaterThan(speed(590, highest: 575, lowest: 590), 0, "端へ向かって動かしても送らない")
     }
 
+    /// 一覧の外（下の「次へ」、上の見出し）まで指が出ても、見えていない写真に印を付けない
+    func testFingerOutsideTheListStaysOnVisiblePhotos() {
+        func reach(_ y: Double, start: Double = 300) -> Double {
+            LibrarySweep.visible(y: y, start: start, top: 100, bottom: 700)
+        }
+        XCTAssertEqual(reach(400), 400)
+        XCTAssertEqual(reach(820), 700, "「次へ」の裏に隠れた写真に届いた")
+        XCTAssertEqual(reach(20), 100, "見出しの裏に隠れた写真に届いた")
+        XCTAssertEqual(reach(710, start: 710), 710, "一覧が縮んだだけで、長押しした写真の隣の行へずれた")
+        XCTAssertEqual(reach(820, start: 710), 710)
+    }
+
     func testDoesNotScrollPastTheLimit() throws {
         let down = try sweep(at: 0, to: [30])
         XCTAssertFalse(down.canScroll(100), "上限まで付いたのに先へ送った")
