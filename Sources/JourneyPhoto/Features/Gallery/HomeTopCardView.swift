@@ -306,7 +306,10 @@ struct HomeTopCardView: View {
         // 帰った日の夕方に出すかを決めるので、時刻は今（`cardsNow` は日が替わるまで動かない）
         let trip = DevelopTrips.homeDraft(
             books: books, today: today, hidden: developStore.hidden(for: auth.userId, books: books + (today.map { [$0] } ?? [])),
-            held: tripDraftShelf.heldShotIds(for: auth.userId), posted: developStore.postedSpans(for: auth.userId, except: today?.id),
+            held: tripDraftShelf.heldShotIds(for: auth.userId), loose: tripDraftShelf.looseShotIds(for: auth.userId),
+            posted: developStore.postedSpans(for: auth.userId, except: today?.id),
+            // 見本の旅（画面写真の試験）は、自分の写真を読まなくても出す
+            knowsPosted: myPhotosKnown || !DevelopPreview.trips(now: cardsNow).isEmpty || !DevelopPreview.todayShots(now: cardsNow).isEmpty,
             plans: plans, todayKey: cardsDay, now: max(cardsNow, Date()))
         return trip.map { .develop(trip: $0, name: developName($0)) }
     }
@@ -565,7 +568,7 @@ struct HomeTopCardView: View {
                               limited: deviceTrips.status == .limited || PreviewSession.developLimited,
                               onReview: { draftReviewing = trip },
                               onClose: {
-                                  developStore.close(trip.id, for: auth.userId, now: cardsNow)
+                                  developStore.close(trip, for: auth.userId, now: cardsNow)
                                   developRevision += 1
                               },
                               onStory: { choice in

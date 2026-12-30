@@ -68,14 +68,30 @@ final class TripDraftShelf: ObservableObject {
     /// **旅の id ではなく写真で見る**——同じ写真が、ホームの旅、今日撮った写真、旅行プランの一冊の別々の id に入っている
     func heldShotIds(for userId: String?, drafts: UploadDraftStore = UploadDraftStore()) -> Set<String> {
         guard let userId else { return [] }
-        if kept?.userId != userId || kept?.changes != UploadDraftStore.changes {
-            kept = (userId, UploadDraftStore.changes, drafts.tripShotIds(for: userId))
-        }
-        return PostUploadCenter.shared.heldShotIds.union(kept?.ids ?? [])
+        return PostUploadCenter.shared.heldShotIds.union(stored(for: userId, drafts: drafts).trip)
+    }
+
+    /// 旅でない投稿の途中にある端末の写真（グループに足した写真、写真の一覧から選んだ写真など・2026-12-30）。
+    /// 旅の札は消さず、残りの写真だけを出す（1枚を下書きに置いただけで、旅ごと消さない・`DevelopTrips.leavingOut`）
+    func looseShotIds(for userId: String?, drafts: UploadDraftStore = UploadDraftStore()) -> Set<String> {
+        guard let userId else { return [] }
+        return PostUploadCenter.shared.looseShotIds.union(stored(for: userId, drafts: drafts).loose)
+    }
+
+    /// 投稿の途中にある端末の写真の全部
+    func allHeldShotIds(for userId: String?, drafts: UploadDraftStore = UploadDraftStore()) -> Set<String> {
+        heldShotIds(for: userId, drafts: drafts).union(looseShotIds(for: userId, drafts: drafts))
+    }
+
+    private func stored(for userId: String, drafts: UploadDraftStore) -> (trip: Set<String>, loose: Set<String>) {
+        if let kept, kept.userId == userId, kept.changes == UploadDraftStore.changes { return (kept.trip, kept.loose) }
+        let read = (trip: drafts.tripShotIds(for: userId), loose: drafts.looseShotIds(for: userId))
+        kept = (userId, UploadDraftStore.changes, read.trip, read.loose)
+        return read
     }
 
     /// 下書きと控えの分（記録が書き換わったときだけ読み直す）
-    private var kept: (userId: String, changes: Int, ids: Set<String>)?
+    private var kept: (userId: String, changes: Int, trip: Set<String>, loose: Set<String>)?
 
     /// 同じ旅を前に載せた束の印（`TripBook.groupToContinue`）。自分の写真がまだ読めていなければ nil
     func groupToContinue(_ trip: LibraryTrip, for userId: String?) -> String? {
@@ -87,18 +103,22 @@ final class TripDraftShelf: ObservableObject {
     func drafts(for userId: String?, trips: DeviceTripShelfStore = .shared, now: Date = Date()) -> [Draft] {
         guard let userId else { return [] }
         let held = heldShotIds(for: userId)
-        func closed(_ books: [LibraryTrip]) -> Set<String> { DevelopTrips.closed([], books: books, held: held) }
+        let loose = looseShotIds(for: userId)
+        func shown(_ books: [LibraryTrip]) -> [LibraryTrip] {
+            let left = DevelopTrips.leavingOut(loose, from: books)
+            return DevelopTrips.drafts(books: left.books, now: now, closed: DevelopTrips.closed(left.gone, books: left.books, held: held))
+        }
         let preview = DevelopPreview.trips(now: now)
         if !preview.isEmpty {
             let names = DevelopPreview.names(now: now)
-            return DevelopTrips.drafts(books: preview, now: now, closed: closed(preview))
+            return shown(preview)
                 .map { Draft(trip: $0, name: names[$0.id]) }
         }
         guard owner == userId, trips.hasCompleted else { return [] }
         let shots = posted ?? LibraryTrips.postedShots(of: photos)
         posted = shots
         let books = trips.books(posted: shots, isMine: true)
-        return DevelopTrips.drafts(books: books, now: now, closed: closed(books))
+        return shown(books)
             .map { Draft(trip: $0, name: trips.names[$0.id]) }
     }
 }

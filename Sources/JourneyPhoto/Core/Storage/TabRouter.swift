@@ -353,6 +353,17 @@ final class TabRouter: ObservableObject {
         developUploadRequests += 1
     }
 
+    /// 頼みを投稿の画面で開く。**出ているシートを閉じ、閉じきるのを待ってから**（2026-12-30。メニューの中の旅行プランで
+    /// 「1枚ずつ直す」を押すと、シートの下で旗だけが立ち、投稿の画面が出なかった）。
+    /// 待ちきれなければ `failed` に頼みを返す（選んだ写真とひとことを失わない）
+    static func deliver(_ request: DevelopUploadRequest, tries: Int = 20, closing: @MainActor () -> Void,
+                        isFree: @MainActor () -> Bool,
+                        sleep: @MainActor () async -> Void = { try? await Task.sleep(nanoseconds: 150_000_000) },
+                        present: @MainActor (DevelopUploadRequest) -> Void,
+                        failed: @MainActor (DevelopUploadRequest) -> Void) async {
+        if await waitUntilFree(tries: tries, closing: closing, isFree: isFree, sleep: sleep) { present(request) } else { failed(request) }
+    }
+
     func takePendingDevelopUpload() -> DevelopUploadRequest? {
         defer { pendingDevelopUpload = nil }
         return pendingDevelopUpload

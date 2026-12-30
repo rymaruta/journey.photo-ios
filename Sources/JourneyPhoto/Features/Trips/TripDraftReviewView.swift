@@ -348,7 +348,7 @@ struct TripDraftReviewView: View {
 
     /// もう投稿の途中か下書きにある写真を外す。1枚も無ければ true（進んでよい）
     private func leavesOutHeld(_ plan: TripPostPlan) -> Bool {
-        let taken = poster.alreadyHeld(plan, held: TripDraftShelf.shared.heldShotIds(for: auth.userId))
+        let taken = poster.alreadyHeld(plan, held: TripDraftShelf.shared.allHeldShotIds(for: auth.userId))
         if !taken.isEmpty { board.drop(taken) }
         return taken.isEmpty
     }

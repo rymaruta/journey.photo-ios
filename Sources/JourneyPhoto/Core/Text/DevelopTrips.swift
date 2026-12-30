@@ -49,6 +49,27 @@ enum DevelopTrips {
         !held.isEmpty && trip.shots.contains { held.contains($0.id) }
     }
 
+    /// 旅の写真から `ids` を除いた残り。一冊に足りなければ nil
+    static func leaving(_ trip: LibraryTrip, _ ids: Set<String>) -> LibraryTrip? {
+        guard holds(trip, ids) else { return trip }
+        let left = trip.shots.filter { !ids.contains($0.id) }
+        guard left.count >= TripBook.minPhotos else { return nil }
+        return LibraryTrips.keeping(trip, shots: left, postedCount: trip.postedCount)
+    }
+
+    /// 旅でない投稿の途中の写真（`TripDraftShelf.looseShotIds`）を、旅から外す。残りが一冊に足りない旅は `gone`（出さない旅）に
+    /// 入れる。並びからは抜かない（抜くと、ホームが代わりに古い旅の札を出す・`candidate`）
+    static func leavingOut(_ ids: Set<String>, from books: [LibraryTrip]) -> (books: [LibraryTrip], gone: Set<String>) {
+        guard !ids.isEmpty else { return (books, []) }
+        var gone = Set<String>()
+        let left = books.map { book -> LibraryTrip in
+            if let rest = leaving(book, ids) { return rest }
+            gone.insert(book.id)
+            return book
+        }
+        return (left, gone)
+    }
+
     /// ホームに出す1件。旅の下書き（`candidate`）、無ければ今日撮った写真（`today`・`TodayDraft`）。
     ///
     /// **旅の札を出さないと決めた日に、同じ写真を今日の写真として出さない**（2026-12-29）。日帰りの旅は2つの一冊に同じ写真が
@@ -56,11 +77,18 @@ enum DevelopTrips {
     ///
     /// - `hidden`: 出さない id（`DevelopProgressStore.hidden`）
     /// - `held`: 投稿の途中の写真（`TripDraftShelf.heldShotIds`）
+    /// - `loose`: 旅でない投稿の途中の写真（`TripDraftShelf.looseShotIds`）。残りの写真だけを出す
     /// - `posted`: 載せた旅の期間（`DevelopProgressStore.postedSpans`）
-    static func homeDraft(books: [LibraryTrip], today: LibraryTrip?, hidden: Set<String>, held: Set<String>,
-                          posted: [ClosedRange<Date>], plans: [TripPlan], todayKey: String, now: Date,
+    /// - `knowsPosted`: 自分の写真を読めたか。読めるまで何も出さない——載せた写真が分からず、「まだ載せていない」と
+    ///   選んだ形で差し出していた（2026-12-30。投稿の入口の「旅の下書き」と同じ）
+    static func homeDraft(books all: [LibraryTrip], today: LibraryTrip?, hidden: Set<String>, held: Set<String>,
+                          loose: Set<String> = [], posted: [ClosedRange<Date>], knowsPosted: Bool = true,
+                          plans: [TripPlan], todayKey: String, now: Date,
                           timeZone: TimeZone = .current) -> LibraryTrip? {
-        let closed = closed(hidden, books: books, held: held)
+        guard knowsPosted else { return nil }
+        let (books, gone) = leavingOut(loose, from: all)
+        let today = today.flatMap { leaving($0, loose) }
+        let closed = closed(hidden.union(gone), books: books, held: held)
         if let trip = candidate(books: books, now: now, closed: closed, timeZone: timeZone),
            !isTravelling(trip, plans: plans, today: todayKey) {
             return trip
@@ -138,7 +166,7 @@ enum DevelopTrips {
         TodayDraft.isToday(trip) || isByDays(trip) ? TodayDraft.preferred(of: trip) : trip.awayShots
     }
 
-    private static func isByDays(_ trip: LibraryTrip) -> Bool { GroupPhotoShare.isGroup(trip) || TripHomecoming.isPlan(trip) }
+    static func isByDays(_ trip: LibraryTrip) -> Bool { GroupPhotoShare.isGroup(trip) || TripHomecoming.isPlan(trip) }
 
     /// 旅の下書き・1年前から来た投稿・「旅の写真から」の投稿を**公開で始めるか**。
     /// **2026-12-21 owner「おすすめで」: 公開で始める**（#1011 の調べ）。前は「owner の判断が出るまで」非公開で始めていて、
@@ -172,6 +200,10 @@ enum DevelopTrips {
 struct DevelopProgress: Codable, Equatable {
     /// ホームの札を閉じた（×）。**ホームには二度と出さない**。投稿の入口の「旅の下書き」には残る（うっかり押しても戻せる・2026-12-29）
     var closed = false
+    /// 閉じた旅の始まりと終わり（2026-12-30）。旅の id はいちばん古い写真の id なので、その写真を端末で消すと別の旅に見え、
+    /// 閉じた札がまた出ていた。前の控えには無い
+    var closedStart: Date?
+    var closedEnd: Date?
     /// 最後に触った時刻（古い控えを消す）
     var updatedAt: Date
     /// 投稿した旅の、そのときの終わり（最後の旅先の写真の時刻）。ホームの札は出さない（残りの写真で急がせない）が、
@@ -248,10 +280,15 @@ final class DevelopProgressStore {
         save(current, trip: trip.id, for: userId, now: now)
     }
 
-    /// ホームの札を閉じる（×）
-    func close(_ tripId: String, for userId: String?, now: Date = Date()) {
+    /// ホームの札を閉じる（×）。旅の期間も控える（今日の写真と、日で集めた一冊は id だけ。同じ日の別の一冊まで閉じない）
+    func close(_ trip: LibraryTrip, for userId: String?, now: Date = Date()) {
+        close(trip.id, span: Self.isFoundTrip(trip) ? trip.start...max(trip.start, trip.end) : nil, for: userId, now: now)
+    }
+
+    func close(_ tripId: String, span: ClosedRange<Date>? = nil, for userId: String?, now: Date = Date()) {
         var current = progress(tripId, for: userId) ?? DevelopProgress(updatedAt: now)
         current.closed = true
+        if let span { (current.closedStart, current.closedEnd) = (span.lowerBound, span.upperBound) }
         save(current, trip: tripId, for: userId, now: now)
     }
 
@@ -265,10 +302,21 @@ final class DevelopProgressStore {
             guard let first = book.shots.first?.date, let last = book.shots.last?.date else { return false }
             return spans.contains { $0.contains(first) && $0.contains(last) && $0.contains(book.end) }
         }
-        return Set(covered.map(\.id)).union(entries.filter { entry in
+        // 閉じた旅と期間が重なる旅（最初の写真を消して id が替わった、旅先でさらに撮って伸びた）
+        let closed = entries.values.compactMap { entry -> ClosedRange<Date>? in
+            guard entry.closed, let start = entry.closedStart, let end = entry.closedEnd, start <= end else { return nil }
+            return start...end
+        }
+        let again = books.filter { book in
+            Self.isFoundTrip(book) && book.start <= book.end && closed.contains { $0.overlaps(book.start...book.end) }
+        }
+        return Set((covered + again).map(\.id)).union(entries.filter { entry in
             entry.value.closed || entry.value.postedEnd.map { (ends[entry.key] ?? $0) <= $0 } == true
         }.map(\.key))
     }
+
+    /// 端末の写真から見つけた旅か（今日の写真、グループと旅行プランの日で集めた一冊ではない）
+    private static func isFoundTrip(_ trip: LibraryTrip) -> Bool { !TodayDraft.isToday(trip) && !DevelopTrips.isByDays(trip) }
 
     /// 載せた旅の期間（今日の一冊から、その旅の写真を外す・`DevelopTrips.homeDraft`）。`trip` 自身の控えは数えない
     func postedSpans(for userId: String?, except trip: String? = nil) -> [ClosedRange<Date>] {

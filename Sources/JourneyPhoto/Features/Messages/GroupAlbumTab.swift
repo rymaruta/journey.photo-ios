@@ -280,6 +280,7 @@ struct GroupAlbumTab: View {
                        openingNotice: upload.notice,
                        initialAlbum: model.albumId.map { Album(id: $0, title: title, createdAt: nil, memberCount: nil,
                                                                inviteToken: nil, inviteExpiresAt: nil) },
+                       initialGroupId: groupId,
                        // マイページ・ホームにも先に並べる（ほかの投稿の入口と同じ）
                        onSaved: { TabRouter.shared.notePosted($0) },
                        // 全部を送り終えたときに1回だけ、会話に知らせる

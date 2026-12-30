@@ -156,6 +156,28 @@ final class GroupPhotoShareTests: XCTestCase {
         XCTAssertEqual(TripAlbumDraft.initialSelection(mixed.trip), ["placed"])
     }
 
+    /// 家の近くの写真は、はじめに選ばず、載せても位置を付けない。投稿の途中の写真は差し出さない（2026-12-30）
+    func testPhotosNearHomeAndPhotosBeingPosted() throws {
+        let theirs = try theirs("2026-12-21")
+        let tokyoHome = Photo.Coords(lat: 35.68, lng: 139.76)
+        let shots = [shot("home", at(21, 7), (35.681, 139.761))] + (0..<4).map { shot("k\($0)", at(21, 10 + $0)) }
+        var library = GroupPhotoShare.Library(shots: shots, home: .init(center: tokyoHome, spot: tokyoHome, days: 40, isSure: true))
+        func offered() -> LibraryTrip? {
+            GroupPhotoShare.offer(groupId: "g1", photos: theirs, me: "me", library: library, posted: [], closed: [], now: now, device: tokyo)?.trip
+        }
+        let trip = try XCTUnwrap(offered())
+        XCTAssertEqual(trip.nearHomeIds, ["home"])
+        XCTAssertFalse(TripAlbumDraft.initialSelection(trip).contains("home"), "家で撮った写真を、選んだ形で出した")
+        let made = ImagePreparer.Prepared(data: Data([1]), fileName: "p.jpg", contentType: "image/jpeg", exif: nil,
+                                          coords: tokyoHome, takenOn: "2026-12-21")
+        XCTAssertNil(DevelopPhotos.settled(made, id: "home", trip: trip).coords, "家の位置を付けて送る")
+        XCTAssertEqual(DevelopPhotos.settled(made, id: "home", trip: trip).libraryId, "home")
+        XCTAssertNotNil(DevelopPhotos.settled(made, id: "k0", trip: trip).coords)
+
+        library.held = ["k0", "k1"]
+        XCTAssertEqual(offered()?.shots.map(\.id), ["home", "k2", "k3"], "送っている写真を、もう一度差し出した")
+    }
+
     // MARK: - 字
 
     func testTexts() throws {

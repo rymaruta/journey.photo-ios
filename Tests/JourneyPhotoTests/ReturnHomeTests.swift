@@ -151,4 +151,43 @@ final class ReturnHomeTests: XCTestCase {
         store.markPosted(plan, for: "me")
         XCTAssertTrue(store.hidden(for: "me", books: [book]).contains(book.id))
     }
+
+    // MARK: - 2026-12-30 の直し
+
+    /// 自分の写真を読めるまで、「まだ載せていない」と言わない。投稿の途中の写真は、旅でない投稿の分も外す
+    func testHomeWaitsForMyPhotosAndLeavesOutPhotosBeingPosted() throws {
+        let book = trip(), old = LibraryTrips.find((0..<5).map {
+            LibraryShot(id: "old\($0)", date: at(23, 9 + $0), lat: 34.39, lng: 132.45)
+        }, home: home, timeZone: tokyo)[0]
+        func shown(loose: Set<String> = [], known: Bool = true) -> LibraryTrip? {
+            DevelopTrips.homeDraft(books: [book, old], today: nil, hidden: [], held: [], loose: loose, posted: [], knowsPosted: known,
+                                   plans: [], todayKey: "2026-12-29", now: at(29, 20), timeZone: tokyo)
+        }
+        XCTAssertEqual(shown()?.id, book.id)
+        XCTAssertNil(shown(known: false), "載せた写真が分からないまま差し出した")
+        XCTAssertEqual(shown(loose: ["o1", "f2"])?.shots.map(\.id), ["o2", "o3", "f1"], "グループに足している写真を、もう一度差し出した")
+        XCTAssertEqual(shown(loose: ["o1"])?.postedCount, 0, "まだ上がっていない写真を、載せた枚数に数えた")
+        XCTAssertNil(shown(loose: ["o1", "o2", "o3", "f1"]), "残りが1枚の旅か、代わりに古い旅を出した")
+    }
+
+    /// × で閉じた旅は、最初の写真を端末で消しても（旅の id が替わる）、旅先でさらに撮っても、また出ない
+    func testClosedTripStaysClosedWhenItsFirstPhotoIsDeleted() throws {
+        let suite = "ReturnHomeTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = DevelopProgressStore(defaults: defaults)
+        let book = trip()
+        store.close(book, for: "me")
+        let rest = LibraryTrips.find(Array(book.shots.dropFirst()) + [LibraryShot(id: "f3", date: at(28, 15), lat: 38.04, lng: 140.53)],
+                                     home: home, timeZone: tokyo)[0]
+        XCTAssertNotEqual(rest.id, book.id)
+        XCTAssertEqual(store.hidden(for: "me", books: [rest]), [book.id, rest.id], "閉じた札がまた出た")
+        // 同じ日の今日の写真の札は別。今日の札を閉じても、旅の札は閉じない
+        let today = try XCTUnwrap(TodayDraft.trip(shots: rest.shots, posted: [], now: at(28, 20), timeZone: tokyo))
+        XCTAssertFalse(store.hidden(for: "me", books: [today]).contains(today.id))
+        let other = DevelopProgressStore(defaults: try XCTUnwrap(UserDefaults(suiteName: suite + ".b")))
+        defer { UserDefaults(suiteName: suite + ".b")?.removePersistentDomain(forName: suite + ".b") }
+        other.close(today, for: "me")
+        XCTAssertFalse(other.hidden(for: "me", books: [book]).contains(book.id), "今日の札を閉じたら、旅の札まで消えた")
+    }
 }

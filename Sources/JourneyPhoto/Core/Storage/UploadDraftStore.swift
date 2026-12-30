@@ -56,7 +56,8 @@ final class UploadDraftStore {
         /// 違えば何も書かない・`SpotUploadAuto.offFor`）
         var spotAutoOff: Bool? = nil
         var spotAutoSpotId: String? = nil
-        /// 旅の投稿だけ: 端末の写真の id（`PendingPhoto.libraryId`・2026-12-29）。前の版の下書きには無い（nil）
+        /// 端末の写真の id（`PendingPhoto.libraryId`・2026-12-29）。2026-12-30 から、旅でない投稿にも書く
+        /// （送れずに残っている写真を、旅の札やグループの札がもう一度差し出さないように）。前の版の下書きには無い（nil）
         var libraryId: String? = nil
 
         var coords: Photo.Coords? {
@@ -117,6 +118,19 @@ final class UploadDraftStore {
         /// 旅の見直しから来た投稿の旅（2026-12-29）。残さないと、開き直して送っても一冊が開かず、ホームの札も下りず、
         /// 同じ写真が旅の下書きにも並んで二重に載せられた。前の版の下書きには無い（nil）
         var trip: Trip? = nil
+
+        /// 送信の控えだけ: グループや自分のアルバムの「写真を足す」から決まっていた行き先（2026-12-30）。もう「投稿する」を
+        /// 押しているので、続きから送る残りも同じアルバムへ入れる（前は残りが、全体に公開のふつうの投稿になった）。
+        /// 本人の下書きと書きかけには書かない（`UploadAlbumDraft`）。前の版の控えには無い（nil）
+        var destination: Destination? = nil
+
+        /// 決まっていた行き先
+        struct Destination: Codable, Equatable {
+            var albumId: String
+            var title: String
+            /// グループの写真なら、そのグループ（送り終えたら会話に知らせる）
+            var groupId: String? = nil
+        }
 
         /// どの旅のどの写真か（`TripPostPlan` のうち、開き直すのに要る分。撮影地と文は写真ごとに、束と公開範囲は上の欄にある）
         struct Trip: Codable, Equatable {
@@ -537,15 +551,15 @@ final class UploadDraftStore {
     /// 記録を `before` から `after` に書き換えた。入っている旅の写真が変わったら、旅の下書きの札に知らせる
     /// （知らせないと、見直しから開いて下書きに残した旅が、ホームの札に残って二重に載せられた）
     private func noteTripShots(from before: Data?, to after: Data?) {
-        guard Self.tripShotIds(in: before) != Self.tripShotIds(in: after) else { return }
+        guard [true, false].contains(where: { Self.shotIds(in: before, ofTrip: $0) != Self.shotIds(in: after, ofTrip: $0) }) else { return }
         Self.changes += 1
         // 画面を描いている途中に片づける道（`draft(for:)`）もあるので、知らせるのは次の番
         Task { @MainActor in TripDraftShelf.shared.noteChanged() }
     }
 
-    /// 記録1件に入っている旅の写真の id
-    private static func tripShotIds(in data: Data?) -> Set<String> {
-        guard let data, let draft = try? JSONDecoder().decode(Draft.self, from: data), draft.trip != nil else { return [] }
+    /// 記録1件に入っている端末の写真の id。`ofTrip` なら旅の投稿だけ、違えばほかの投稿だけ
+    private static func shotIds(in data: Data?, ofTrip: Bool) -> Set<String> {
+        guard let data, let draft = try? JSONDecoder().decode(Draft.self, from: data), (draft.trip != nil) == ofTrip else { return [] }
         // 上がった写真は記録から1枚ずつ外れるので、残っている写真だけを見る
         return Set(draft.items.compactMap(\.libraryId) + (draft.unreadableAssetIds ?? []))
     }
@@ -692,12 +706,17 @@ final class UploadDraftStore {
     }
 
     /// その人の下書き、書きかけ、送信の控えに入っている、旅の写真の id（`Draft.trip`）。画像は確かめない
-    func tripShotIds(for userId: String) -> Set<String> {
+    func tripShotIds(for userId: String) -> Set<String> { shotIds(for: userId, ofTrip: true) }
+
+    /// 旅でない投稿（グループに足した写真、写真の一覧から選んだ写真など）の書きかけと控えに残っている端末の写真（2026-12-30）
+    func looseShotIds(for userId: String) -> Set<String> { shotIds(for: userId, ofTrip: false) }
+
+    private func shotIds(for userId: String, ofTrip: Bool) -> Set<String> {
         let sends = defaults.dictionaryRepresentation().keys.compactMap { Self.journalId(fromKey: $0, userId: userId) }
         let slots = entryIds(for: userId).map(Slot.entry) + sends.map(Slot.send) + [.auto]
         return slots.reduce(into: []) { ids, slot in
             guard let key = Self.key(for: userId, slot: slot) else { return }
-            ids.formUnion(Self.tripShotIds(in: defaults.data(forKey: key)))
+            ids.formUnion(Self.shotIds(in: defaults.data(forKey: key), ofTrip: ofTrip))
         }
     }
 

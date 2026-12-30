@@ -169,6 +169,23 @@ final class UXDeadEndsTests: XCTestCase {
         XCTAssertEqual(slept, 0)
     }
 
+    /// メニューの中の旅行プランから「1枚ずつ直す」を押した回も、メニューを閉じてから投稿の画面を開く。開けなければ、頼みを返す
+    @MainActor
+    func testTripUploadWaitsForTheMenuAndIsNotLost() async {
+        let trip = LibraryTrip(id: "t", shots: [], start: Date(), end: Date(), days: [], center: nil, timeZone: .current, zoneIsKnown: true)
+        let request = TabRouter.DevelopUploadRequest(tripPlan: TripPostPlan(trip: trip, shotIds: ["k0"], word: "風が強かった"))
+        var menu = true, moving = 2
+        var shown: [String] = [], lost: [String] = []
+        await TabRouter.deliver(request, tries: 5, closing: { menu = false }, isFree: { !menu && moving <= 0 }, sleep: { moving -= 1 },
+                                present: { shown.append($0.tripPlan?.word ?? "") }, failed: { lost.append($0.tripPlan?.word ?? "") })
+        XCTAssertEqual(shown, ["風が強かった"], "メニューの下で旗だけ立って、投稿の画面が出ない")
+        XCTAssertTrue(lost.isEmpty)
+        await TabRouter.deliver(request, tries: 3, closing: {}, isFree: { false }, sleep: {},
+                                present: { shown.append($0.tripPlan?.word ?? "") }, failed: { lost.append($0.tripPlan?.word ?? "") })
+        XCTAssertEqual(shown.count, 1)
+        XCTAssertEqual(lost, ["風が強かった"], "開けなかった回に、書いたひとことを失った")
+    }
+
     func testEmptyStatesOfferOneNextStep() async throws {
         XCTAssertEqual(MyPageEmpty.postTitle, "写真を投稿する")
 
@@ -208,8 +225,9 @@ final class UXDeadEndsTests: XCTestCase {
         // 空の画面の一手と、端末の旅の一冊の「この旅の写真を投稿する」が、同じ並びを見る（別々に書くと抜ける）
         // 下書きの一覧から下書きを開く道（`openDraftWhenFree`・2026-10-29・#400）も同じ並びを見る
         // アイコン長押しの「ストーリーを撮る」(`StoryShortcutOpener`・札 #500)も同じ並びを見る(4つ目の入口)
-        // ①現像の「題・公開範囲を変える」（`developUploadRequests`・2026-11-12 札 #543）も同じ並びを見る(5つ目の入口)
-        XCTAssertEqual(root.components(separatedBy: "PostRequestGate.opens(busy: postScreensShown)").count - 1, 5,
+        // ①現像の「題・公開範囲を変える」（`developUploadRequests`・2026-11-12 札 #543）は、2026-12-30 から下書きと同じ
+        // `postScreensAreFree` を待つ
+        XCTAssertEqual(root.components(separatedBy: "PostRequestGate.opens(busy: postScreensShown)").count - 1, 4,
                        "投稿の画面を開く入口が、まとめた並びとは別の確かめをしている")
         XCTAssertFalse(root.contains("guard !showTripImport, !showPhotoUpload"), "手書きの確かめが残っている")
     }

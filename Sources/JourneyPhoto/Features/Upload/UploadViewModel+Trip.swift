@@ -15,6 +15,11 @@ extension UploadViewModel {
         )
         // 一緒に行った人（最高の案 21h）を、上がった写真ごとに付ける口
         model.companionService = CompanionService(api: api)
+        model.announceToGroup = { groupId, saved in
+            let ids = GroupAlbumRules.announced(saved)
+            guard !ids.isEmpty else { return }
+            Task { _ = try? await GroupService(api: api).openAlbum(groupId, addedPhotoIds: ids) }
+        }
         return model
     }
 

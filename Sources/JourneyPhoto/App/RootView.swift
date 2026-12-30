@@ -1522,17 +1522,9 @@ struct RootView: View {
                 showTripImport = true
             }
             // ①現像の「題・公開範囲を変える」（2026-11-12 札 #543）。現像の画面が閉じきってから届く。
-            // ほかの投稿の画面が出ていたら開かない（端末の一冊の「この旅の写真を投稿する」と同じ）
+            // メニューなどのシートの中から来たら、閉じきってから開く。開けなければ「もう一度」（写真とひとことを失わない）
             .onChange(of: tabRouter.developUploadRequests) { _, _ in
-                guard let request = tabRouter.takePendingDevelopUpload(),
-                      PostRequestGate.opens(busy: postScreensShown) else { return }
-                pendingTripPhotos = request.photos
-                pendingImportedTrip = nil
-                pendingTripPublic = request.published
-                pendingTripSpot = request.spot
-                pendingTripNotice = request.notice
-                pendingTripPlan = request.tripPlan
-                showPhotoUpload = true
+                if let request = tabRouter.takePendingDevelopUpload() { openDevelopUpload(request) }
             }
             // 端末の写真の一冊を後ろで読む（許されていれば・起動とログインのたび）。読むのは前回より新しい写真だけ
             .task(id: auth.userId) {
@@ -1748,6 +1740,25 @@ struct RootView: View {
                 return
             }
             choosePost(kind)
+        }
+    }
+
+    /// 整えた写真か、旅の見直しで決めたことを、投稿の画面で開く（`TabRouter.deliver`）
+    private func openDevelopUpload(_ request: TabRouter.DevelopUploadRequest) {
+        Task { @MainActor in
+            await TabRouter.deliver(request, closing: { closeSheetsForPost() }, isFree: { postScreensAreFree() }, present: { request in
+                pendingTripPhotos = request.photos
+                pendingImportedTrip = nil
+                pendingTripPublic = request.published
+                pendingTripSpot = request.spot
+                pendingTripNotice = request.notice
+                pendingTripPlan = request.tripPlan
+                showPhotoUpload = true
+            }, failed: { request in
+                toasts.show(L("投稿の画面を開けませんでした。いま開いている画面を閉じてから、もう一度お試しください",
+                              "Couldn\u{2019}t open the post screen. Close the current screen, then try again."),
+                            kind: .failure, actionTitle: PostUploadOutcome.retryAction) { openDevelopUpload(request) }
+            })
         }
     }
 

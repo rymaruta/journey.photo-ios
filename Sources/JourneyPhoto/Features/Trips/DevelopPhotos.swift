@@ -18,6 +18,13 @@ enum DevelopPhotos {
     /// 1枚を読むのを待つ上限（秒）。iCloud から届かない1枚で、押したあと何も起きないままにしない（投稿の画面の読み込みと同じ60秒）
     static let loadTimeout: Double = 60
 
+    /// 旅の側で分かっていることを入れる: 端末の写真の id と、家の近くの写真は位置を外す（旅の投稿の `TripPostPlan.settled` と同じ決まり）
+    static func settled(_ made: ImagePreparer.Prepared, id: String, trip: LibraryTrip) -> ImagePreparer.Prepared {
+        var prepared = trip.nearHomeIds.contains(id) ? made.withoutLocation() : made
+        prepared.libraryId = id
+        return prepared
+    }
+
     static func prepare(ids: [String], trip: LibraryTrip) async -> (photos: [ImagePreparer.Prepared], failed: Int) {
         let byId = Dictionary(trip.shots.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let zone = trip.timeZone
@@ -35,7 +42,7 @@ enum DevelopPhotos {
                     try ImagePreparer.prepare(data: data, fileName: "photo", withThumbnail: true),
                     takenAt: shot.date, timeZone: zone)
             }.value
-            if let prepared { photos.append(prepared) } else { failed += 1 }
+            if let prepared { photos.append(settled(prepared, id: id, trip: trip)) } else { failed += 1 }
         }
         return (photos, failed)
     }

@@ -138,4 +138,32 @@ final class DeviceTripsRemainingTests: XCTestCase {
         XCTAssertEqual(books.count, 50, "1枚ずつ載せた旅は残りで出る")
         XCTAssertLessThan(elapsed, 0.5, "棚の計算に \(elapsed) 秒かかっている")
     }
+
+    /// 帰った夜に家で撮って載せた1枚では、旅の札は消えない（2026-12-30）
+    func testAPhotoPostedFromHomeOnTheLastDayKeepsTheTrip() throws {
+        let trip = try trip()
+        let day = try XCTUnwrap(trip.days.last?.key)
+        let dinner = LibraryTrips.PostedShot(key: day, coords: Photo.Coords(lat: home.lat, lng: home.lng), stamp: "\(day)T22:10:00")
+        XCTAssertEqual(DeviceTrips.remaining(trip, posted: [dinner]), trip, "家で撮った1枚で、旅がまるごと消えた")
+        // 旅先で、ほかのカメラで撮った写真は、どのコマか分からないので今までどおり出さない
+        let camera = LibraryTrips.PostedShot(key: day, coords: Photo.Coords(lat: kyoto.lat, lng: kyoto.lng), stamp: "\(day)T22:10:07")
+        XCTAssertNil(DeviceTrips.remaining(trip, posted: [camera]))
+    }
+
+    /// 時間帯の違う2つの国を回った旅で、旅の時間帯でない国の写真を載せても、残りが出る（2026-12-30）
+    func testPhotosFromASecondTimeZoneStillMatch() throws {
+        let paris = (lat: 48.86, lng: 2.35), london = (lat: 51.51, lng: -0.13)
+        var shots: [LibraryShot] = []
+        for i in 0..<20 { shots.append(shot("h\(i)", hours: -720 + Double(i) * 5, home)) }
+        for i in 0..<6 { shots.append(shot("p\(i)", hours: 20 + Double(i), paris)) }
+        for i in 0..<4 { shots.append(shot("l\(i)", hours: 46 + Double(i) * 1.13, london)) }
+        let found = try XCTUnwrap(DeviceTrips.found(in: shots).first)
+        let trip = LibraryTrips.recut(found, timeZone: try XCTUnwrap(TimeZone(identifier: "Europe/Paris")))
+        let first = try XCTUnwrap(trip.shots.first { $0.id == "l1" })
+        let wall = LibraryTrips.wallStamp(first.date, timeZone: try XCTUnwrap(TimeZone(identifier: "Europe/London")))
+        let posted = LibraryTrips.PostedShot(key: String(wall.prefix(10)), coords: Photo.Coords(lat: 51.51, lng: -0.13), stamp: wall)
+        let left = try XCTUnwrap(DeviceTrips.remaining(trip, posted: [posted]), "ロンドンの写真を載せたら、旅がまるごと消えた")
+        XCTAssertEqual(Set(trip.shots.map(\.id)).subtracting(left.shots.map(\.id)), ["l1"])
+        XCTAssertEqual(left.postedCount, 1)
+    }
 }
