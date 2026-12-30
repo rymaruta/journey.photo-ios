@@ -53,7 +53,7 @@ struct LibraryTripPickView: View {
 
     /// モデルの今の旅（同じ id）。**地名を引いて時間帯が分かると、モデルが日を切り直す**
     /// （`LibraryTrips.applyingZones`）。開いたときの値のままだと、日の段も撮影日を付ける
-    /// 時間帯（`fillingTakenDate`）も目安のまま残り、外れた撮影日がサーバーに書かれた（2026-10-07）
+    /// 時間帯（`DevelopPhotos.make`）も目安のまま残り、外れた撮影日がサーバーに書かれた（2026-10-07）
     private var current: LibraryTrip {
         LibraryTrips.current(trip, in: model.trips)
     }
@@ -265,7 +265,6 @@ struct LibraryTripPickView: View {
         if Task.isCancelled { return }
         let live = current
         let order = live.shots.filter { selected.contains($0.id) }
-        let zone = live.timeZone
         var photos: [ImagePreparer.Prepared] = []
         var failed: [String] = []
         for shot in order {
@@ -276,14 +275,8 @@ struct LibraryTripPickView: View {
                 continue
             }
             if Task.isCancelled { return }
-            let prepared = try? await Task.detached(priority: .userInitiated) {
-                // EXIF の撮影日時が無ければ写真ライブラリの撮った時刻で付ける（一冊から落ちない）
-                ImagePreparer.fillingTakenDate(
-                    try ImagePreparer.prepare(data: data, fileName: "photo", withThumbnail: true),
-                    takenAt: shot.date, timeZone: zone)
-            }.value
-            if let prepared {
-                photos.append(DevelopPhotos.settled(prepared, id: id, trip: live))
+            if let made = await DevelopPhotos.make(data, shot: shot, trip: live) {
+                photos.append(made)
             } else {
                 failed.append(id)
             }

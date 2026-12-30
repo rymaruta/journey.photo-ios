@@ -143,7 +143,7 @@ final class PlaceCandidatesTests: XCTestCase {
                         offline: Bool = false) throws -> PlaceCandidateSearch {
         let index = offline ? [] : try index()
         let catalog = offline ? nil : try catalog()
-        let hints = UploadPlaceHintsModel(findNearby: { _ in nearby }, libraryCoordsNear: { _ in library }, canReadLibrary: { true })
+        let hints = UploadPlaceHintsModel(findNearby: { _ in nearby }, libraryCoordsNear: { _ in library }, libraryAccess: { .authorized })
         return PlaceCandidateSearch(sources: .init(readLines: lines, spots: { index }, catalog: { catalog }), hints: hints)
     }
 
@@ -184,7 +184,7 @@ final class PlaceCandidatesTests: XCTestCase {
         let all = try index()
         func pick(_ slugs: [String]) -> [OfficialSpot] { slugs.compactMap { slug in all.first { $0.slug == slug } } }
         let hints = UploadPlaceHintsModel(findNearby: { _ in [] }, libraryCoordsNear: { _ in stay }, libraryOfDay: day,
-                                          canReadLibrary: { readable })
+                                          libraryAccess: { readable ? .authorized : .denied })
         return PlaceCandidateSearch(sources: .init(readLines: { _ in [] }, spots: { [] }, catalog: { nil },
                                                    ai: { _, _ in asked(); return pick(slugs) }, sameNames: { _ in pick(sameNames) }), hints: hints)
     }
@@ -445,6 +445,41 @@ final class PlaceCandidatesTests: XCTestCase {
                          find: @escaping (PendingPhoto) async -> [PlaceCandidate]) async {
         await model.refresh(shown: shown ?? items, in: items, attaches: attaches, limit: limit,
                             using: .init(find: { .init(found: await find($0)) }, answered: { answered($1) }))
+    }
+
+    /// 許可のあとに探し直すのは、許可が広がったときの、見つからなかった写真だけ。AI には見せ直さない
+    func testAllowingTheLibrarySearchesEmptyPhotosAgain() async throws {
+        let found = try candidates("tsunoshima", source: .sameTime)
+        let model = UploadPlaceCandidatesModel()
+        let hit = photo(1), empty = photo(2), items = [hit, empty]
+        var access = StoryCameraRules.LibraryAccess.notDetermined, looked: [UUID] = [], notes: [UUID: PlaceCandidates.Outcome] = [:]
+        func look() async {
+            await model.refresh(shown: items, in: items, attaches: true, using: .init(
+                find: { looked.append($0.id); return .init(found: $0.id == hit.id || access == .authorized ? found : []) },
+                answered: { notes[$1] = $0 }, askAI: { _ in XCTFail("下書きの間に見せた写真を、また見せた"); return .notAsked },
+                savedAskedAI: { _ in true }, libraryAccess: { access }))
+        }
+        await look()
+        XCTAssertEqual(looked, [hit.id, empty.id])
+        XCTAssertEqual(notes[empty.id]?.libraryBreadth, 0)
+
+        // 許さなかった: 何も変えず、呼んだ側に写真選びを開かせる
+        let key = model.key(shown: items, in: items, attaches: true)
+        let denied = await model.askLibrary(in: { items }, request: { .denied })
+        XCTAssertFalse(denied)
+        XCTAssertEqual(model.key(shown: items, in: items, attaches: true), key)
+        XCTAssertTrue(model.foundNothing(for: empty, attaches: true))
+
+        access = .authorized
+        let allowed = await model.askLibrary(in: { items }, request: { access })
+        XCTAssertTrue(allowed)
+        XCTAssertNotEqual(model.key(shown: items, in: items, attaches: true), key, "許しても探し直さない")
+        XCTAssertEqual(model.area(for: empty, attaches: true), .searching)
+        XCTAssertTrue(model.area(for: hit, attaches: true).isCards, "見つけた札を動かした")
+        await look()
+        XCTAssertEqual(looked, [hit.id, empty.id, empty.id])
+        XCTAssertTrue(model.area(for: empty, attaches: true).isCards)
+        XCTAssertEqual(notes[empty.id]?.libraryBreadth, 2)
     }
 
     func testModelKeepsFoundCardsAndRetriesOnlyEmptyOnes() async throws {

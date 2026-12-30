@@ -28,9 +28,34 @@ enum DevelopPhotos {
         return prepared
     }
 
+    /// 写真アプリに付いた位置を読む口（`PhotoLibrary.location`。試験は差し替える）
+    typealias Locate = @Sendable (String) async -> Photo.Coords?
+
+    /// ファイルに位置が無ければ、写真アプリに付いた、その写真の位置を入れる。
+    /// 🔴 旅の写真で、旅を作ったときに位置の無かった写真には入れない（家の近くかを見ていないので、`nearHomeIds` で外せない）
+    static func located(_ made: ImagePreparer.Prepared, id: String, trip: LibraryTrip?,
+                        locate: Locate) async -> ImagePreparer.Prepared {
+        guard made.coords == nil else { return made }
+        if let shot = trip?.shots.first(where: { $0.id == id }), shot.coords == nil { return made }
+        return ImagePreparer.fillingLocation(made, from: await locate(id))
+    }
+
+    /// 読んだ旅の写真1枚を整える（縮小、EXIF と GPS を落とす、撮影日と位置を補う、旅の側の決まり）。整えられなければ nil。
+    /// 撮影日時の無い写真には、写真アプリの撮った時刻を旅の時間帯で付ける（一冊から落ちない）
+    /// - Parameters locate, prepare: 試験は差し替える
+    static func make(_ data: Data, shot: LibraryShot, trip: LibraryTrip, place: TripShotPlace? = nil,
+                     locate: Locate = { await PhotoLibrary.location(for: $0) },
+                     prepare: (@Sendable (Data) throws -> ImagePreparer.Prepared)? = nil) async -> ImagePreparer.Prepared? {
+        let zone = trip.timeZone
+        guard let dated = try? await Task.detached(priority: .userInitiated, operation: {
+            let made = try prepare?(data) ?? ImagePreparer.prepare(data: data, fileName: "photo", withThumbnail: true)
+            return ImagePreparer.fillingTakenDate(made, takenAt: shot.date, timeZone: zone)
+        }).value else { return nil }
+        return settled(await located(dated, id: shot.id, trip: trip, locate: locate), id: shot.id, trip: trip, place: place)
+    }
+
     static func prepare(ids: [String], trip: LibraryTrip, places: [String: TripShotPlace] = [:]) async -> (photos: [ImagePreparer.Prepared], failed: Int) {
         let byId = Dictionary(trip.shots.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        let zone = trip.timeZone
         var photos: [ImagePreparer.Prepared] = []
         var failed = 0
         for id in ids {
@@ -40,12 +65,7 @@ enum DevelopPhotos {
                 failed += 1
                 continue
             }
-            let prepared = try? await Task.detached(priority: .userInitiated) {
-                ImagePreparer.fillingTakenDate(
-                    try ImagePreparer.prepare(data: data, fileName: "photo", withThumbnail: true),
-                    takenAt: shot.date, timeZone: zone)
-            }.value
-            if let prepared { photos.append(settled(prepared, id: id, trip: trip, place: places[id])) } else { failed += 1 }
+            if let made = await make(data, shot: shot, trip: trip, place: places[id]) { photos.append(made) } else { failed += 1 }
         }
         return (photos, failed)
     }

@@ -27,22 +27,23 @@ final class UploadPlaceHintsModel: ObservableObject {
     private let findNearby: (Photo.Coords) async -> [NearbyPlace]?
     private let libraryCoordsNear: (Date) async -> PhotoPlaceHints.Stay?
     private let libraryOfDay: (Date) async -> [PhotoPlaceHints.Sighting]
-    private let canReadLibrary: () -> Bool
+    private let libraryAccess: () -> StoryCameraRules.LibraryAccess
     private let findSpots: (Photo.Coords, [OfficialSpot]) -> [OfficialSpot]
-    /// ライブラリを引き終えた写真（見つからなかった写真も入れる・引き直さない）
-    private var libraryLooked = Set<UUID>()
+    /// ライブラリを引き終えた写真と、そのとき読めた広さ（`LibraryAccess.breadth`）。見つからなかった写真も入れる。
+    /// 引き直すのは、見つからなかった写真で、許可が広がったときだけ
+    private var libraryLooked: [UUID: Int] = [:]
 
     init(findNearby: @escaping (Photo.Coords) async -> [NearbyPlace]? = { await NearbyPlaceFinder.places(around: $0) },
          libraryCoordsNear: @escaping (Date) async -> PhotoPlaceHints.Stay? = { await PhotoLibrary.coords(takenNear: $0) },
          libraryOfDay: @escaping (Date) async -> [PhotoPlaceHints.Sighting] = { await PhotoLibrary.sightings(onDayOf: $0) },
-         canReadLibrary: @escaping () -> Bool = { PhotoLibrary.canRead(PhotoLibrary.status) },
+         libraryAccess: @escaping () -> StoryCameraRules.LibraryAccess = { PhotoLibrary.access },
          findSpots: @escaping (Photo.Coords, [OfficialSpot]) -> [OfficialSpot] = {
              PlaceSpotSuggestions.suggestions(query: "", near: $0, index: $1)
          }) {
         self.findNearby = findNearby
         self.libraryCoordsNear = libraryCoordsNear
         self.libraryOfDay = libraryOfDay
-        self.canReadLibrary = canReadLibrary
+        self.libraryAccess = libraryAccess
         self.findSpots = findSpots
     }
 
@@ -77,7 +78,7 @@ final class UploadPlaceHintsModel: ObservableObject {
     func whereabouts(for item: PendingPhoto, in items: [PendingPhoto]) async -> [PhotoPlaceHints.Sighting] {
         let shot = Self.shot(item)
         let post = PhotoPlaceHints.whereabouts(of: shot, in: items.map(Self.shot))
-        guard canReadLibrary(), let takenAt = shot.hint?.takenAt else { return post }
+        guard libraryAccess().breadth > 0, let takenAt = shot.hint?.takenAt else { return post }
         return post + (await AsyncTimeout.firstWithin(seconds: Self.dayLimit) { [libraryOfDay] in await libraryOfDay(takenAt) } ?? [])
     }
 
@@ -95,12 +96,12 @@ final class UploadPlaceHintsModel: ObservableObject {
     func refresh(wanted: [PendingPhoto], in items: [PendingPhoto], attaches: Bool) async {
         guard attaches, !wanted.isEmpty else { return }
         let post = items.map(Self.shot)
-        let libraryReadable = canReadLibrary()
-        for item in wanted where libraryReadable && !libraryLooked.contains(item.id) {
+        let breadth = libraryAccess().breadth
+        for item in wanted where libraryCoords[item.id] == nil && breadth > libraryLooked[item.id] ?? 0 {
             let shot = Self.shot(item)
             guard PhotoPlaceHints.needsLibraryLookup(for: shot, in: post, attaches: attaches),
                   let takenAt = shot.hint?.takenAt else { continue }
-            libraryLooked.insert(item.id)
+            libraryLooked[item.id] = breadth
             if let coords = await libraryCoordsNear(takenAt) { libraryCoords[item.id] = coords }
             if Task.isCancelled { return }
         }

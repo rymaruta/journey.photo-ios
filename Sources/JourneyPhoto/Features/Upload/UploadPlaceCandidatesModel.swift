@@ -17,6 +17,8 @@ final class UploadPlaceCandidatesModel: ObservableObject {
     private(set) var fromDraft = Set<UUID>()
     /// 候補が見つからなかったときの、同じ投稿の写真
     private var searchedWith: [UUID: [UUID]] = [:]
+    /// 探したときに読めた写真の広さ（`LibraryAccess.breadth`）
+    private var searchedBreadth: [UUID: Int] = [:]
     /// 探し直す回数（増えたら `.task(id:)` が走り直す）
     @Published private var round = 0
     /// まだ「無かった」と決まっていない写真（圏外、休みで AI に頼めなかった、端末の中を調べ切れなかった）
@@ -69,6 +71,25 @@ final class UploadPlaceCandidatesModel: ObservableObject {
     func allowedAI(in items: [PendingPhoto]) {
         for item in items where foundNothing(for: item, attaches: true) { searches[item.id] = .searching }
         round += 1
+    }
+
+    /// 写真への許可が広がった（「許可」を押した、設定から戻った）。見つからなかった写真だけ探し直す。広がっていなければ何もしない
+    func lookAgain(access: StoryCameraRules.LibraryAccess, in items: [PendingPhoto]) {
+        let narrow = items.filter { foundNothing(for: $0, attaches: true) && access.breadth > searchedBreadth[$0.id] ?? 0 }
+        guard !narrow.isEmpty else { return }
+        for item in narrow { searches[item.id] = .searching }
+        round += 1
+    }
+
+    /// 写真への許可をまだ聞いていない人が、写真から探すボタンを押した。**ここだけが、候補のために許可を聞く。**
+    /// 許されたら、見つからなかった写真を探し直す
+    /// - Returns: 読めるようになったか。偽なら、呼んだ側が OS の写真選びを開く（許可が要らない）
+    func askLibrary(in items: () -> [PendingPhoto], request: () async -> StoryCameraRules.LibraryAccess = {
+        StoryCameraRules.libraryAccess(await PhotoLibrary.requestAccess())
+    }) async -> Bool {
+        let access = await request()
+        lookAgain(access: access, in: items())
+        return access.breadth > 0
     }
 
     /// 電波が戻った、休みが明けた、前面に戻った。決まっていない写真だけ、何も出さずに探し直す
@@ -145,6 +166,8 @@ final class UploadPlaceCandidatesModel: ObservableObject {
         var canAskAI: () -> Bool = { false }
         /// 下書きの間に、AI にも見せてあったか
         var savedAskedAI: (UUID) -> Bool = { _ in false }
+        /// 写真への許可の段
+        var libraryAccess: () -> StoryCameraRules.LibraryAccess = { PhotoLibrary.access }
         /// 下の欄を打っているか
         var isTyping: () -> Bool = { false }
     }
@@ -170,6 +193,7 @@ final class UploadPlaceCandidatesModel: ObservableObject {
             let owed = finder.askAI != nil && !finder.savedAskedAI(item.id)
             if owed, finder.canAskAI() { continue }
             settle(item.id, [], with: ids)
+            searchedBreadth[item.id] = finder.libraryAccess().breadth
             if owed { unsettled.insert(item.id) }
         }
         let wanted = shown.filter { item in
@@ -193,10 +217,14 @@ final class UploadPlaceCandidatesModel: ObservableObject {
                     continue
                 }
             }
-            let device = await AsyncTimeout.firstWithin(seconds: limit) { await finder.find(item) }
+            let breadth = finder.libraryAccess().breadth
+            var device = await AsyncTimeout.firstWithin(seconds: limit) { await finder.find(item) }
             // 画面を閉じた・写真が替わった。探しかけのまま残し、次の回で続ける
             if Task.isCancelled { return }
-            if let askAI = finder.askAI, device?.isEmptyHanded == true {
+            searchedBreadth[item.id] = breadth
+            device?.libraryBreadth = breadth
+            // 下書きの間に AI にも見せてあった写真は、見せ直さない（許可が広がって、端末の中だけを探し直した回）
+            if let askAI = finder.askAI, !finder.savedAskedAI(item.id), device?.isEmptyHanded == true {
                 await ask(item, with: ids, aiLimit: aiLimit, using: finder, askAI)
                 if Task.isCancelled { return }
                 continue
@@ -239,12 +267,12 @@ final class UploadPlaceCandidatesModel: ObservableObject {
         case .found(let found):
             unsettled.remove(id)
             show(found, for: id, with: ids, using: finder)
-            finder.answered(.init(found: found, askedAI: true), id)
+            finder.answered(.init(found: found, askedAI: true, libraryBreadth: searchedBreadth[id] ?? 0), id)
         case .notAsked:
             // 「無かった」と決めない。端末の中には無かったことだけを下書きに残す
             unsettled.insert(id)
             show([], for: id, with: ids, using: finder)
-            finder.answered(.init(found: []), id)
+            finder.answered(.init(found: [], libraryBreadth: searchedBreadth[id] ?? 0), id)
         }
     }
 

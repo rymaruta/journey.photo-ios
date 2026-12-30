@@ -31,6 +31,13 @@ struct DraftPlaceStore {
         var places: [Place]?
         /// AI にも見せたか。無ければ見せていない（あとで AI を許したら、そこだけ続きを探す）
         var askedAI: Bool?
+        /// 探したときに読めた写真の広さ（`LibraryAccess.breadth`）。前の版の控えには無い（読めなかったと見る）
+        var libraryBreadth: Int?
+
+        /// 見つけた場所のうち、今も探し終えたと言える答え。許可が広がったら、無かった写真は「まだ探していない」に戻す
+        func settledPlaces(for access: StoryCameraRules.LibraryAccess) -> [Place]? {
+            places?.isEmpty == true && access.breadth > libraryBreadth ?? 0 ? nil : places
+        }
 
         /// 撮った時刻の手がかり（位置は残していない）
         var hint: PhotoPlaceHint? {

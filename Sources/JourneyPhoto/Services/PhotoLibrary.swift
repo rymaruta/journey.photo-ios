@@ -23,6 +23,9 @@ enum PhotoLibrary {
         PHPhotoLibrary.authorizationStatus(for: .readWrite)
     }
 
+    /// 許可の段（画面の外の決まりの形）
+    static var access: StoryCameraRules.LibraryAccess { StoryCameraRules.libraryAccess(status) }
+
     /// 許可を尋ねる（まだ決まっていないときだけダイアログが出る）
     static func requestAccess() async -> PHAuthorizationStatus {
         await PHPhotoLibrary.requestAuthorization(for: .readWrite)
@@ -172,6 +175,21 @@ enum PhotoLibrary {
         }.value
     }
 
+    /// 1枚の位置を待つ上限（秒）。写真ライブラリが返さなくても、写真を並べるのを止めない
+    static let locationLimit: Double = 3
+
+    /// 写真アプリに付いている、その写真自身の位置（カメラの写真に、メーカーのアプリや写真アプリで付けた位置）。
+    /// ファイルに位置の無い写真に使う（`DevelopPhotos.located`）。決まりは `coords(takenNear:)` と同じ
+    /// （許可が無ければ読まない、位置だけ、画面の処理の外）
+    static func location(for id: String) async -> Photo.Coords? {
+        guard canRead(status) else { return nil }
+        return await AsyncTimeout.firstWithin(seconds: locationLimit) {
+            await Task.detached(priority: .userInitiated) {
+                PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject.flatMap(position)
+            }.value
+        }
+    }
+
     /// 撮った場所と言える位置。スクリーンショットの位置は撮った場所ではない（地図や予約の画面）
     private static func position(of asset: PHAsset) -> Photo.Coords? {
         guard !asset.mediaSubtypes.contains(.photoScreenshot), let coordinate = asset.location?.coordinate,
@@ -280,6 +298,20 @@ enum PhotoLibrary {
             .compactMap { $0 }
             .first { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
         return (name, mark.timeZone)
+    }
+}
+
+/// 写真ライブラリの許可を、画面の外の決まり（`StoryCameraRules.LibraryAccess`）の形に直す
+extension StoryCameraRules {
+    static func libraryAccess(_ status: PHAuthorizationStatus) -> LibraryAccess {
+        switch status {
+        case .authorized: return .authorized
+        case .limited: return .limited
+        case .denied: return .denied
+        case .restricted: return .restricted
+        case .notDetermined: return .notDetermined
+        @unknown default: return .denied
+        }
     }
 }
 

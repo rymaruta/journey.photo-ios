@@ -76,7 +76,7 @@ final class DraftPlaceTests: XCTestCase {
             PlaceCandidateSearch(sources: .init(readLines: { await read($0.first ?? 0).map(ScreenshotPlaces.lines) },
                                                 spots: { index }, catalog: { catalog }),
                                  hints: UploadPlaceHintsModel(findNearby: { _ in nearby }, libraryCoordsNear: { _ in stay },
-                                                              canReadLibrary: { stay != nil }))
+                                                              libraryAccess: { stay == nil ? .denied : .authorized }))
         }
         finder.isQuiet = quiet
         finder.sleep = { _ in await Task.yield() }
@@ -285,6 +285,52 @@ final class DraftPlaceTests: XCTestCase {
         store(cleared).sweepOrphans()
         XCTAssertTrue(exists(kept))
         XCTAssertFalse(exists(stray))
+    }
+
+    // MARK: - 写真への許可が広がった
+
+    /// 許可の段の無い、前の版の控えも読める。0件の写真は、許可が広がったときだけ1回探し直す。AI には見せ直さない
+    func testWiderAccessSearchesEmptyDraftPhotosOnce() async throws {
+        let id = save([item()])
+        let key = try XCTUnwrap(store(id).draft(for: "a")?.items.first?.key)
+        let places = try XCTUnwrap(store(id).places(for: "a"))
+        try Data("{\"\(key)\":{\"places\":[],\"askedAI\":true}}".utf8).write(to: places.url)
+        XCTAssertEqual(records(id)[key], .init(places: [], askedAI: true))
+
+        var read = 0, access = StoryCameraRules.LibraryAccess.denied
+        let finder = try finder(library()) { _ in read += 1; return "" }
+        finder.canAskAI = { true }
+        finder.libraryAccess = { access }
+        finder.userChanged(to: "a")
+        try await settle(finder)
+        XCTAssertEqual(read, 0, "許可が無いままなのに探し直した")
+        access = .authorized
+        XCTAssertFalse(finder.hasPhotosForAI(of: "a"), "もう見せた写真で、AI の許しを聞く")
+        for _ in 0..<2 {
+            finder.becameActive()
+            try await settle(finder)
+        }
+        XCTAssertEqual(read, 1, "1回だけ探し直す")
+        XCTAssertEqual(records(id)[key], .init(places: [], askedAI: true, libraryBreadth: 2))
+    }
+
+    /// 開いた画面でも同じ。保存し直すと、探したときの広さが残る
+    func testOpenedDraftForgetsEmptyAnswersWhenAccessWidens() async throws {
+        let id = UUID().uuidString
+        let writing = model(entry: id)
+        writing.items = [photo(1, takenAt: now)]
+        writing.notePlaceAnswer(.init(found: [], askedAI: true, libraryBreadth: 1), for: writing.items[0].id)
+        XCTAssertTrue(writing.saveDraft(now: now))
+        XCTAssertEqual(records(id).values.first?.libraryBreadth, 1)
+        for (access, isKept) in [(StoryCameraRules.LibraryAccess.limited, true), (.authorized, false)] {
+            let opened = model(entry: id)
+            opened.libraryAccess = { access }
+            let restored = await opened.openEntry(id)
+            XCTAssertTrue(restored)
+            let photo = opened.items[0].id
+            XCTAssertEqual(opened.savedPlaces[photo], isKept ? [] : nil)
+            XCTAssertTrue(opened.savedAskedAI.contains(photo), "AI に見せたことを忘れた")
+        }
     }
 
     func testDuplicateKeepsTheFoundPlaces() throws {

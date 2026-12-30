@@ -210,6 +210,8 @@ enum PlaceCandidates {
         var isComplete = true
         /// AI にも見せて答えが来たか（前に来た答えを使った回も）
         var askedAI = false
+        /// 探したときに読めた写真の広さ（`LibraryAccess.breadth`）
+        var libraryBreadth = 0
 
         /// 端末の中では最後まで調べて、1つも無かった（AI に見せてよい）
         var isEmptyHanded: Bool { isComplete && found.isEmpty }

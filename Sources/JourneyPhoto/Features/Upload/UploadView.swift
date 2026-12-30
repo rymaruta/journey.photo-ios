@@ -1160,6 +1160,7 @@ struct UploadView: View {
             guard !connectivity.isOffline, scenePhase == .active else { return }
             PhotoPlaceAI.shared.backOnline()
             placeCandidates.lookAgain()
+            if focusedField == nil { placeCandidates.lookAgain(access: PhotoLibrary.access, in: shownItems) }
         }
         // 画面写真の試験だけ: 公開一覧の1枚を元の写真に選んだ状態にする（`PreviewSession.showsInspiredSample`・
         // Debug のみ。画面の状態だけで、控えにもサーバーにも書かない）

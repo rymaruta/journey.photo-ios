@@ -277,6 +277,35 @@ final class CreateFlowTests: XCTestCase {
                        "読み込み中に押した別のマスが、先に押したマスを押しのけた・一緒に並んだ")
     }
 
+    // MARK: - 写真アプリに付いた位置
+
+    /// 一覧から選んだ写真は、ファイルに位置が無ければ写真アプリの位置を使う。「地図に位置を載せる」がオフなら読まない
+    @MainActor
+    func testLibraryPhotoTakesItsOwnLocation() async {
+        let kyoto = Photo.Coords(lat: 35.01234, lng: 135.67891)
+        for attaches in [true, false] {
+            let model = model(reading: ["a": Data([1])])
+            model.setAttachesLocation(attaches)
+            let asked = Locked<[String]>([])
+            model.libraryLocation = { id in asked.withLock { $0.append(id) }; return kyoto }
+            await model.loadLibraryAssets(["a"])
+            XCTAssertEqual(asked.value, attaches ? ["a"] : [])
+            XCTAssertEqual(model.items.first?.prepared.coords, attaches ? Photo.Coords(lat: 35.01, lng: 135.68) : nil)
+            XCTAssertEqual(model.items.first?.location, "", "撮影地に字を入れるのは町名の問い合わせだけ")
+        }
+    }
+
+    /// 旅の見直しで家の近くと分かっている写真に、位置を戻さない
+    @MainActor
+    func testTripPhotoNearHomeStaysWithoutLocation() async {
+        let model = model(reading: ["k0": Data([1]), "k1": Data([2])])
+        model.setAttachesLocation(true)
+        model.libraryLocation = { _ in Photo.Coords(lat: 35.01, lng: 135.77) }
+        await model.loadLibraryAssets(["k0", "k1"], plan: TripPostPlan(trip: trip(), shotIds: [], withoutLocation: ["k0"]))
+        XCTAssertEqual(model.items.map { $0.prepared.coords != nil }, [false, true])
+        XCTAssertNil(model.items.first?.prepared.placeHint?.exactCoords)
+    }
+
     // MARK: - 旅の下書き（2026-12-27・札 #874 の 6）
 
     /// 旅の下書きはいちばん前。0件なら出さず、投稿の入口の外でも出さない

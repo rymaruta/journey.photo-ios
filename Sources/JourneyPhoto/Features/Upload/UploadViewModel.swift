@@ -827,6 +827,10 @@ final class UploadViewModel: ObservableObject {
     private(set) var savedPlaces: [UUID: [DraftPlaceStore.Place]] = [:]
     /// そのうち、AI にも見せてあった写真
     private(set) var savedAskedAI = Set<UUID>()
+    /// 下書きの間に探したときの、読めた写真の広さ（`LibraryAccess.breadth`）
+    private var savedBreadth: [UUID: Int] = [:]
+    /// 写真への許可の段（試験は差し替える）
+    var libraryAccess: () -> StoryCameraRules.LibraryAccess = { PhotoLibrary.access }
 
     /// 下書きの写真を AI に見せてよいかを、こちらから1回だけ聞く係（試験は差し替える）
     var placeOffer = DraftPlaceOffer.shared
@@ -842,6 +846,8 @@ final class UploadViewModel: ObservableObject {
                                                 takenAtIsExact: photo.prepared.placeHint?.takenAtIsExact == true ? true : nil)
             if photo.prepared.coords == nil {
                 record.places = placeAnswers[photo.id]?.found.map(DraftPlaceStore.Place.init) ?? savedPlaces[photo.id]
+                let breadth = placeAnswers[photo.id]?.libraryBreadth ?? savedBreadth[photo.id] ?? 0
+                if record.places != nil, breadth > 0 { record.libraryBreadth = breadth }
                 if placeAnswers[photo.id]?.askedAI == true || savedAskedAI.contains(photo.id) { record.askedAI = true }
             }
             if record != .init() { records[key] = record }
@@ -1731,7 +1737,9 @@ final class UploadViewModel: ObservableObject {
             var photo = PendingPhoto(prepared: prepared)
             photo.libraryId = saved.libraryId
             if prepared.coords == nil {
-                savedPlaces[photo.id] = place?.places
+                // 許可が広がっていたら、無かった写真は探し直す
+                savedPlaces[photo.id] = place?.settledPlaces(for: libraryAccess())
+                savedBreadth[photo.id] = place?.libraryBreadth
                 if place?.askedAI == true { savedAskedAI.insert(photo.id) }
             }
             photo.title = saved.title
@@ -1819,6 +1827,7 @@ final class UploadViewModel: ObservableObject {
         let ids = order.map { saved[$0] }
         for k in order { unreadableAnchors[saved[k]] = anchors[k] }
         unreadableAssets = ids
+        fileLocationOnly.formUnion(ids)
         guard let note else {
             Task { [weak self] in await self?.loadLibraryAssets(ids, retrying: true) }
             return
@@ -2731,12 +2740,28 @@ final class UploadViewModel: ObservableObject {
         didPostAll = false
         // 新しく選んだ回は前の「読めなかった」を忘れる（一覧から選ぶのは写真がまだ無いときだけ）
         unreadableAssets = retrying ? unreadableAssets.filter { !wanted.contains($0) } : []
+        if !retrying { fileLocationOnly.subtract(wanted) }
         pendingAssets = wanted
         loadTask?.cancel()
         let task = Task { [weak self] in _ = await self?.readLibraryAssets(wanted, generation: generation) }
         loadTask = task
         await task.value
         return generation == pickGeneration
+    }
+
+    /// 写真アプリに付いた、その写真の位置を読む口。試験でだけ差し替える
+    var libraryLocation: DevelopPhotos.Locate = { await PhotoLibrary.location(for: $0) }
+    /// 写真アプリの位置を入れない写真（下書きから読み直す写真）。OS の写真選びで選んだ写真が混ざり、
+    /// その写真は本人が「位置情報」を外して選んだかもしれない
+    private var fileLocationOnly = Set<String>()
+
+    /// ファイルに位置の無い写真に、写真アプリに付いた位置を入れる（撮影地の町名は、今までと同じく `append` が引く）。
+    /// 🔴 「地図に位置を載せる」がオフなら読まない。家の近くの位置は、このあと `append`（`TripPostPlan.settled`）が外す
+    private func located(_ made: ImagePreparer.Prepared, id: String) async -> ImagePreparer.Prepared {
+        let trip = tripPlan?.trip
+        let isTripShot = trip?.shots.contains { $0.id == id } == true
+        guard attachesLocation, isTripShot || !fileLocationOnly.contains(id) else { return made }
+        return await DevelopPhotos.located(made, id: id, trip: trip, locate: libraryLocation)
     }
 
     private func readLibraryAssets(_ wanted: [String], generation: Int) async {
@@ -2778,7 +2803,8 @@ final class UploadViewModel: ObservableObject {
                 fail(id)
                 continue
             }
-            let result = await Self.prepareOffMain(data, with: prepareData, keep: keepEditSource)
+            var result = await Self.prepareOffMain(data, with: prepareData, keep: keepEditSource)
+            if case .success(let (made, source)) = result { result = .success((await located(made, id: id), source)) }
             guard generation == pickGeneration else {
                 if case .success(let (_, url)) = result, let url { try? FileManager.default.removeItem(at: url) }
                 return

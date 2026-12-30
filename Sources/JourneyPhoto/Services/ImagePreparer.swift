@@ -35,8 +35,8 @@ enum ImagePreparer {
         let contentType: String
         /// 原本から読み取った撮影情報。**GPS は含めない**
         let exif: ExifFields?
-        /// 原本の GPS を約1kmに丸めたもの。無ければ nil
-        let coords: Photo.Coords?
+        /// 写真の位置を約1kmに丸めたもの（原本の GPS、無ければ写真アプリに付いた位置・`fillingLocation`）。無ければ nil
+        private(set) var coords: Photo.Coords?
         /// 撮影日（YYYY-MM-DD）
         let takenOn: String?
         /// 代表色（`#rrggbb`）。**読み込み中の地の色**に使う。
@@ -71,6 +71,16 @@ enum ImagePreparer {
                      exif: exif, coords: coords, takenOn: takenOn,
                      dominantColor: dominantColor ?? self.dominantColor,
                      thumbnail: thumbnail, placeHint: placeHint, libraryId: libraryId, place: place)
+        }
+
+        /// 位置の無い1枚に位置を入れる。送る値（`coords`）は約1kmに丸め、丸める前の値は端末の中の手がかりにだけ残す
+        fileprivate func withLocation(_ exact: Photo.Coords) -> Prepared {
+            var next = self
+            next.coords = PhotoPlaceHints.rounded(exact)
+            var hint = placeHint ?? PhotoPlaceHint()
+            hint.exactCoords = exact
+            next.placeHint = hint
+            return next
         }
 
         /// 位置だけを外した1枚（家の近くで撮った写真・`TripPostPlan.withoutLocation`）。町の名前も引かれない
@@ -220,6 +230,14 @@ enum ImagePreparer {
                                       takenAtIsExact: prepared.placeHint?.takenAt != nil
                                           && prepared.placeHint?.takenAtIsExact == true)
         )
+    }
+
+    /// ファイルに位置（GPS）の無い1枚に、写真アプリに付いた位置を入れる（カメラの写真に、メーカーのアプリや写真アプリで付けた位置）。
+    /// ファイルに位置のある写真はそのまま。
+    /// 🔴 家の近くの位置を外す決まり（`DevelopPhotos.settled`、`TripPostPlan.settled`）より**前に**掛ける
+    static func fillingLocation(_ prepared: Prepared, from location: Photo.Coords?) -> Prepared {
+        guard prepared.coords == nil, let location else { return prepared }
+        return prepared.withLocation(location)
     }
 
     /// 撮った時刻を、その時間帯の壁時計で保存する形（`2026-09-13T08:21:05`）にする

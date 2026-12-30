@@ -275,14 +275,14 @@ final class LibraryFeed: ObservableObject {
 
     init(includesVideos: Bool = true) {
         self.includesVideos = includesVideos
-        access = Self.currentAccess()
+        access = PhotoLibrary.access
     }
 
     var content: StoryLibraryRules.Content { StoryLibraryRules.content(for: access) }
 
     /// 許可の段を読み直し、一覧を出す段なら読み直す
     func refresh() {
-        access = Self.currentAccess()
+        access = PhotoLibrary.access
         guard case .grid = content else {
             fetchTask?.cancel()
             items = []
@@ -348,14 +348,6 @@ final class LibraryFeed: ObservableObject {
         deinit {
             PHPhotoLibrary.shared().unregisterChangeObserver(observer)
         }
-    }
-
-    private static func currentAccess() -> StoryCameraRules.LibraryAccess {
-        #if canImport(Darwin)
-        return StoryCameraRules.libraryAccess(PhotoLibrary.status)
-        #else
-        return .notDetermined
-        #endif
     }
 
     /// 新しい順の写真と動画（`StoryLibraryRules.maxItems` まで）。**重いので画面の処理の外で**
