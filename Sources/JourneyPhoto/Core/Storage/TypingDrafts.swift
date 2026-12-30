@@ -49,6 +49,8 @@ struct TypingDrafts: Equatable {
     var photoKeys = DMPhotoSend.Keys()
     /// 送れたか分からないコメント（`UnconfirmedComment`）。書きかけと同じ間だけ持ち、人が替わったら捨てる
     var unconfirmedComments: [UnconfirmedComment.Key: UnconfirmedComment] = [:]
+    /// 送れたか分からない、旅の会話の1通（`UnconfirmedTripChat`）。持つ間は上と同じ
+    var unconfirmedTripChats: [UnconfirmedTripChat.Key: UnconfirmedTripChat] = [:]
     /// 書きかけを持っている人（人が替わったら捨てる）
     private var owner: String?
 
@@ -78,6 +80,7 @@ struct TypingDrafts: Equatable {
             replyTargets = [:]
             photoKeys = DMPhotoSend.Keys()
             unconfirmedComments = [:]
+            unconfirmedTripChats = [:]
         }
         owner = next
     }

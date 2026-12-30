@@ -56,6 +56,17 @@ enum GroupPick {
         case add([String])
     }
 
+    /// 作る答えだけ届かなかったグループか。自分が作った物で、入っている人と招待中の人が選んだ人に収まれば、作れたとみなす。
+    /// 入れなかった人の数は、いない人の数から数える（作ったときの答えと同じ知らせを出す）。
+    /// 相手がまだ1人もいないグループは数えない（サーバーは自分だけのグループを作ってから人を足すので、その途中の姿）
+    static func created(_ memberIds: [String], in detail: GroupDetail) -> GroupChange? {
+        guard let made = detail.membership, made.isOwner else { return nil }
+        let picked = Set(memberIds)
+        let others = Set(made.members.filter { !$0.owner }.map(\.id) + made.invited.map(\.id))
+        guard !others.isEmpty, others.isSubset(of: picked) else { return nil }
+        return GroupChange(detail: detail, notAdded: picked.count - others.count)
+    }
+
     /// 新しいメッセージの入口の形。**グループの一覧が読めたときだけ** 何人でも選べる形にする
     static func startMode(groupsAvailable: Bool) -> Mode { groupsAvailable ? .start : .single }
 
@@ -517,6 +528,12 @@ enum GroupText {
         default:
             return DMText.refusal(status: status, code: code, fallback: fallback, language: language)
         }
+    }
+
+    /// グループが見つからないと断られ、会話を読み直したあとに出す訳。会話が「表示できません」か「外された」に
+    /// 替わっていればそちらで分かるので nil（読み直しも失敗した回に、訳が無いまま文だけが欄に戻った・2026-12-30）
+    static func reasonAfterReload(_ refused: DMService.Refused, stillLoaded: Bool, removed: Bool) -> String? {
+        stillLoaded && !removed ? refused.groupMessage : nil
     }
 
     /// 送れなかった文を入力欄に戻すか（押し直しても通らない断り）。DM の決まりに、グループの印を足す

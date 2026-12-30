@@ -20,6 +20,8 @@ final class TripAIJobsTests: XCTestCase {
         var saveStarted: CheckedContinuation<Void, Never>?
         /// 作ったプランを、この作業が作ったと確かに言えるか
         var certain = true
+        /// 次の保存をこの失敗にする
+        var saveFailure: TripAIJobs.Failure?
     }
 
     private func spot(_ id: String) throws -> OfficialSpot {
@@ -43,6 +45,10 @@ final class TripAIJobsTests: XCTestCase {
                         box.saveStarted?.resume()
                         box.saveStarted = nil
                     }
+                }
+                if let failure = box.saveFailure {
+                    box.saveFailure = nil
+                    return .failure(failure)
                 }
                 return .success(TripAISaved(planId: "plan-\(box.saves)", certain: box.certain))
             },
@@ -242,6 +248,35 @@ final class TripAIJobsTests: XCTestCase {
         jobs.tapBanner()
         await jobs.settled(job)
         XCTAssertEqual(job.state, .saved(planId: "plan-1"))
+    }
+
+    /// 組めたあとの保存だけが失敗したら、「もう一度」は同じ日程の保存からやり直す（組み直さない・AI の回数を減らさない）
+    @MainActor
+    func testRetryAfterASaveFailureKeepsTheBuiltDays() async throws {
+        let (jobs, _) = fresh()
+        let box = Box()
+        box.saveFailure = .save("x")
+        let job = jobs.start(ask(), owner: "me", usage: nil, backend: try backend(box), runner: TripAIRunner(onDevice: false))
+        await jobs.settled(job)
+        XCTAssertEqual(job.state, .failed(.save("x")))
+        jobs.retry(job)
+        await jobs.settled(job)
+        XCTAssertEqual(box.builds, 1, "組めていた日程を捨てて、AI をもう一度呼んだ")
+        XCTAssertEqual(box.saves, 2)
+        XCTAssertEqual(job.state, .saved(planId: "plan-2"))
+    }
+
+    /// 保存できたプランは、見つかるまで決めた回数だけ読み直す
+    @MainActor
+    func testSavedPlanIsReadAgainUntilFound() async {
+        var reads = 0, pauses = 0
+        let found = await TripAISavedPlan.read(pause: { pauses += 1 }) { reads += 1; return reads == 2 }
+        XCTAssertTrue(found)
+        XCTAssertEqual([reads, pauses], [2, 1])
+        reads = 0
+        let missing = await TripAISavedPlan.read(pause: {}) { reads += 1; return false }
+        XCTAssertFalse(missing)
+        XCTAssertEqual(reads, TripAISavedPlan.tries)
     }
 
     // MARK: - AI で直した日程の重ね方

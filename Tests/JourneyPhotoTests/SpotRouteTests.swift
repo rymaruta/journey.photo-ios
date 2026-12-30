@@ -205,7 +205,7 @@ final class SpotRouteTests: XCTestCase {
         XCTAssertEqual(SpotRoute.straightLine(0.4), L("直線で 1km 以内です", "Within 1 km in a straight line"))
     }
 
-    /// 地図の画面を渡す先は、アプリの下のタブ「マップ」と取り違えない名前で言う（「新しくなったこと」の文は `WhatsNewTests`）
+    /// 地図の画面を渡す先は、アプリの下のタブ「マップ」と取り違えない名前で言う
     func testNamesAppleMaps() throws {
         var all = [SpotRoute.openMaps, SpotRoute.transitNote] + SpotRoute.modes.map { SpotRoute.startTitle($0) }
         all.append(try XCTUnwrap(SpotRoute.words(.far(9700))?.detail))

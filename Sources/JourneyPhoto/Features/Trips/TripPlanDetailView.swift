@@ -75,6 +75,10 @@ struct TripPlanDetailView: View {
     @State private var autosave = TripAutosaveDebouncer()
     /// 送りを1本にまとめる（2秒の待ち・戻る・撮影スポットを開く・裏に回るが重なっても2本走らせない）
     @State private var flusher = TripAutosaveFlusher()
+    /// 戻るを押して、送り終わるのを待っている
+    @State private var leaving = false
+    /// 送り終わるのを待たずに戻った（残したことは知らせてある）
+    @State private var leftEarly = false
     /// 別の変更とぶつかって止まり、「変えた分を残す」を選べる（消されたプランには重ねられない）
     @State private var canKeepMine = false
     /// 「変えた分を残す」を選んだ。送れるまで覚えておく
@@ -363,7 +367,7 @@ struct TripPlanDetailView: View {
         // 送れる状態なら確かめずに送ってから戻る。送れていない（圏外・断られた・別の端末の変更）ときだけ
         // 今の「保存して戻る／保存せずに戻る」の確かめを出す（`TripAutosave.leave`）
         .unsavedLeaveGuard(TripAutosave.unsaved(leaveAction), isPresented: leaveBinding,
-                           canSave: model.busy == nil && !isOffline && problem != .conflict,
+                           canSave: !isOffline && problem != .conflict,
                            message: L("まだ送れていない変更があります。保存せずに戻ると、変えた日程は残りません。",
                                       "Some changes aren't sent yet. If you go back without saving, they'll be lost."),
                            onSave: { saveAndLeave() },
@@ -381,7 +385,7 @@ struct TripPlanDetailView: View {
                         Text(L("旅行プラン", "Trip plans"))
                             .font(JPFont.bodyEmphasis)
                             .foregroundStyle(WebTheme.foreground)
-                        Text(TripAutosave.status(sending: sending, problem: problem))
+                        Text(TripAutosave.status(sending: sending || leaving, problem: problem))
                             .font(JPFont.caption)
                             .foregroundStyle(WebTheme.faint)
                             .lineLimit(1)
@@ -497,14 +501,22 @@ struct TripPlanDetailView: View {
         .onDisappear {
             // 離れるとき（撮影スポットを積む・戻る）は待たずに送る。「保存せずに戻る」の回は送らない
             let leaving = onTop
+            // 電波を待っている直しは、このあと画面の外の口が送る。自動保存の待ちが残っていると、あとから足した場所を追い越して消す
+            let handsOver = leaving && !discarding && TripAutosave.waitsForSignal(problem)
+            if handsOver { autosave.cancel() }
             Task {
                 // 直してすぐ戻ると、上の「まだ送れていません」を見ないまま画面が消えるので、残したことを知らせる
                 if !discarding, isDirty, problem == nil, await !flush(), TripAutosave.waitsForSignal(problem),
-                   unsent.unsent(planId) != nil {
+                   unsent.unsent(planId) != nil, !leftEarly {
                     toasts.show(TripAutosave.keptToast, kind: .info)
                 }
-                // ここから先は、画面の外の口が送ってよい
-                if leaving { unsent.endEditing(planId) }
+                guard leaving else { return }
+                // 送り直しの最中に離れた回もある。走っている送りが全部終わってから、画面の外の口に任せる
+                await flusher.waitUntilIdle()
+                if handsOver, !onTop { autosave.cancel() }
+                unsent.endEditing(planId)
+                guard handsOver else { return }
+                if onTop { scheduleAutosave() } else { unsent.sendWaiting(trips: environment.trips, toasts: toasts) }
             }
             // 組み直しは取り消す（取り消した回は回数に数えない・札 #667 の確かめ役）
             replanTask?.cancel()
@@ -553,11 +565,15 @@ struct TripPlanDetailView: View {
                 window.end()
             }
         }
-        // 画面の外（「旅行プランに入れる」のシート）でこのプランが書き換わった → 直しが無ければ読み直す
+        // 画面の外（「旅行プランに入れる」のシート）でこのプランが書き換わった → 直しが無ければ読み直す。
+        // 手元の直しを画面の外の口がもう送っていたら、直しは無い物として合わせてから読み直す
         .onChange(of: outsideChanges.revision) { _, _ in
-            guard outsideChanges.lastPlanId == planId,
-                  TripAutosave.reloadsAfterOutsideChange(dirty: isDirty, sending: sending) else { return }
-            Task { await model.load(environment: environment) }
+            guard outsideChanges.lastPlanId == planId, !sending else { return }
+            Task {
+                if isDirty, let base = loadedFrom, let plan, unsent.isDelivered(base: base, mine: outgoing(plan)) { _ = await flush() }
+                guard TripAutosave.reloadsAfterOutsideChange(dirty: isDirty, sending: sending) else { return }
+                await model.load(environment: environment)
+            }
         }
         // 電波が戻ったら、送れていなかった直しを送る
         .onChange(of: connectivity.isOffline) { _, offline in
@@ -706,10 +722,28 @@ struct TripPlanDetailView: View {
     private var leaveBinding: Binding<Bool> {
         Binding(get: { confirmLeave }, set: { wanted in
             guard wanted, leaveAction == .sendThenLeave else { confirmLeave = wanted; return }
-            Task {
-                if await flush(force: true) { dismiss() } else if leaveAction == .now { leaveKept() } else { confirmLeave = true }
-            }
+            guard !leaving else { return }
+            leaving = true
+            Task { await sendAndLeave() }
         })
+    }
+
+    /// 送ってから戻る。**少し待っても終わらなければ先に戻り、送りは後ろで続ける**（直しは端末に残してある・2026-12-30。
+    /// 弱い電波では、押しても 20 秒以上、何も起きなかった）
+    private func sendAndLeave() async {
+        defer { leaving = false }
+        let sending = Task { await flush(force: true) }
+        if await TripAutosave.waitToLeave(sending) == .tooLong, unsent.unsent(planId) != nil {
+            leftEarly = true
+            leaveKept()
+            // 戻ったあとに断られた、別の端末で変わっていた（自動ではもう送らない）。人が替わっていたら控えは無く、出さない
+            if await !sending.value, unsent.unsent(planId)?.stopped == true {
+                toasts.show(TripAutosave.askToast(TripPlan.displayTitle(title ?? "")), kind: .info)
+            }
+            return
+        }
+        let didSend = await sending.value
+        if didSend { dismiss() } else if leaveAction == .now { leaveKept() } else { confirmLeave = true }
     }
 
     /// 送れないまま戻る（端末に残してある）
@@ -751,12 +785,14 @@ struct TripPlanDetailView: View {
     /// 送る本体（`flusher` を通して1本ずつ走る）
     private func flushNow(force: Bool) async -> Bool {
         autosave.cancel()
+        // ほかの書き込み（先に戻った別のプランの送り、削除）が終わるのを待つ
+        _ = await model.waitForTurn()
         guard plan != nil, isDirty else { return true }
         if problem == .conflict { return false }
         if case .failed? = problem, !force { return false }
         guard !isOffline else { problem = .offline; return false }
         guard TripAutosave.shouldSend(dirty: isDirty, busy: model.busy != nil, problem: problem) else {
-            // ほかの書き込み（削除・前の送信）の最中。終わってから送り直す
+            // 待つのを取り消された。あとで送り直す
             scheduleAutosave()
             return false
         }
@@ -767,9 +803,20 @@ struct TripPlanDetailView: View {
         // 読んでいる間に「保存せずに戻る」を選んだ
         guard !discarding, let base = loadedFrom, let opened = plan else { return false }
         let server = fresh.first { $0.planId == planId }
+        // この画面の直しは、画面の外の口がもう送っていた（読んだ姿がその前の物なら、直しが消えて見えるので合わせない）
+        if let server, TripAutosave.conflicted(base: base, server: server), unsent.isDelivered(base: base, mine: outgoing(opened)) {
+            model.adopt(server)
+            show(server)
+            return true
+        }
+        // 離れたあとに、開き直した画面が続きを直した、または送った。古い中身で上書きせず、そちらに任せる
+        if !onTop {
+            _ = await model.waitForTurn()
+            guard unsent.isKept(planId, as: outgoing(opened)) else { return false }
+        }
         // 共有したプランは、ほかの仲間の変更の上に自分が変えた分だけを重ねる。重ねられない所がある・本人だけのプランが
         // 別の端末で変わっていたときは、止めて選んでもらう（`TripPlanMerge.step`）
-        let step = TripPlanMerge.step(base: base, mine: outgoing(opened), tried: unsent.unsent(planId)?.tried,
+        let step = TripPlanMerge.step(base: base, mine: outgoing(opened), tried: unsent.tried(from: base),
                                       server: server, keepsMine: keepsMine)
         let changed = TripAutosave.conflicted(base: base, server: server)
         guard let server, step != .ask, step != .gone, !changed || rebases < TripAutosave.maxRebases else {
@@ -795,13 +842,14 @@ struct TripPlanDetailView: View {
         if next != outgoing(server) { fill(next) }
         keepUnsent()
         unsent.willSend(planId, next)
+        let from = changed ? server : base
         let ok = await save()
         let after = TripAutosave.afterSave(ok: ok, conflict: model.lastConflict, rebases: rebases)
         if ok {
             rebases = 0
             keepsMine = false
             problem = nil
-            unsent.sent(planId, next, now: plan)
+            unsent.sent(planId, next, from: from, now: plan)
             // 🔴 **送れたらその場で比べる相手を新しい版に**（確かめ役の指摘 F: 古い版のまま次の読み直しと比べると、
             // 自分の書き込みを「別の端末の変更」と誤って止めた）。送っている間の直しは残す（下で送り直す）
             if let plan {

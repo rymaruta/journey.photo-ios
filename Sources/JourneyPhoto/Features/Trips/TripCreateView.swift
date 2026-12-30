@@ -693,7 +693,7 @@ struct TripCreateDraftStep: View {
         return index.first { $0.spotId == id }?.photo
     }
 
-    private var canSave: Bool { !model.picked.isEmpty && !model.saving && plans.busy == nil }
+    private var canSave: Bool { !model.picked.isEmpty && !model.saving }
 
     private func save() {
         guard canSave else { return }

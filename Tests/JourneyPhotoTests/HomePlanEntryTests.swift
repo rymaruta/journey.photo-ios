@@ -133,7 +133,7 @@ final class HomePlanEntryTests: XCTestCase {
     // MARK: - 言葉
 
     /// 模型の言葉のまま。中黒を使わない
-    func testWordsFollowTheMock() {
+    func testWordsFollowTheMock() throws {
         XCTAssertEqual(HomePlanEntryText.createTitle(6), L("行きたい場所 6か所", "6 places to go"))
         XCTAssertEqual(HomePlanEntryText.createAction, L("旅行プランを作る", "Make a trip plan"))
         XCTAssertEqual(HomePlanEntryText.exploreAction, L("観光スポットを探す", "Find spots"))
@@ -146,10 +146,11 @@ final class HomePlanEntryTests: XCTestCase {
         // 🔴 トランクの入口はメニューへ移した。手持ちがいっぱいの知らせもメニューを案内する
         XCTAssertTrue(TrunkText.fullNotice.contains(L("メニューの「旅のトランク」", "Travel trunk in the menu")), TrunkText.fullNotice)
         XCTAssertFalse(TrunkText.fullNotice.contains(L("マイページ", "My Page")), "トランクの入口をマイページと案内している")
-        // 新しくなったことの過去の記録も、今の入口を案内する（アプリの中で見られる）
-        let news = try? AppSources.text("Sources/JourneyPhoto/Resources/WhatsNew.json")
-        XCTAssertFalse(news?.contains("入口はマイページの上と設定です") ?? true, "新しくなったことがトランクの入口をマイページと案内している")
-        XCTAssertTrue(news?.contains("入口はメニューと設定です") ?? false)
+        // 「新しくなったこと」も今の入口を案内する（アプリの中で見られる）
+        let news = WhatsNew.decode(try AppSources.data("Sources/JourneyPhoto/Resources/WhatsNew.json"))
+        let trunk = try XCTUnwrap(news.flatMap(\.items).first { $0.title.ja == "旅のトランク" })
+        XCTAssertTrue(trunk.detail.ja.contains("右上の ≡ のメニュー"), trunk.detail.ja)
+        XCTAssertNil(trunk.destination, "マイページにトランクの入口は無い")
     }
 
     // MARK: - 行きたい場所から作る（ホームの札とマイページの同じ行き先）

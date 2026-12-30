@@ -194,7 +194,8 @@ struct DMOutgoingRow: View {
     let item: DMOutgoing
     let me: String?
     let threadWidth: CGFloat
-    let onRetry: () -> Void
+    /// 「もう一度送る」。送り直せない会話（外されたグループ）では nil
+    let onRetry: (() -> Void)?
 
     var body: some View {
         if let photo = item.photo {

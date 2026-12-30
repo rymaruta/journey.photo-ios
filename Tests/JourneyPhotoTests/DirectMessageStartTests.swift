@@ -185,6 +185,13 @@ final class DirectMessageStartTests: XCTestCase {
                        .unavailable, "ブロックして戻ったのに「ブロック中です」にならない")
     }
 
+    /// 別の頁から戻って会話を読めたら、もう新しい会話ではない（2026-12-30。「…」と「＋」が使えないままだった）
+    func testReadConversationIsNoLongerNew() {
+        XCTAssertTrue(DMStart.isNew(openedEmpty: true, hasRead: false))
+        XCTAssertFalse(DMStart.isNew(openedEmpty: true, hasRead: true), "読めたのに、まだ会話が無い扱いのまま")
+        XCTAssertFalse(DMStart.isNew(openedEmpty: false, hasRead: false), "読み込み中を新しい会話にした")
+    }
+
     /// まだ会話の無い相手の画面を開いている間に、相手から先に届いた: できた会話をはじめから読む（2026-12-25）
     func testArrivalBeforeTheFirstMessageAdoptsTheConversation() async {
         XCTAssertTrue(DMStart.adoptsOnArrival(isNew: true, hasRead: false), "届いた通が画面に出ない")

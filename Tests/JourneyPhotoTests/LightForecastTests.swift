@@ -280,6 +280,47 @@ final class LightForecastTests: XCTestCase {
         XCTAssertFalse(LightForecastText.emptyBody(.noSpots).contains("光の時刻"))
     }
 
+    /// 観光スポットの頁から戻って読み直す間も、圏外で失敗しても、読めていた一覧は残る
+    func testBoardKeepsTheListWhileReadingAgain() async {
+        let forecast = LightForecast(places: [place(1, [day("2026-10-09", evening: high)])])
+        var board = LightForecastText.Board(now: noon)
+        board.begin(quietly: false, now: noon)
+        XCTAssertEqual(board.phase, .loading)
+        board.show(forecast, now: noon)
+        board.begin(quietly: false, now: noon)
+        XCTAssertEqual(board.phase, .loaded(forecast), "戻るたびに一覧が消える")
+        board.fail(.unreachable)
+        XCTAssertEqual(board.phase, .loaded(forecast), "圏外で予報が消える")
+        // Pro やログインが切れたら、一覧ではなく案内を出す
+        for ended in [LightForecastText.Failure.notPro, .signedOut] {
+            var board = board
+            board.fail(ended)
+            XCTAssertEqual(board.phase, .failed(ended))
+        }
+        // 一覧が無い回は失敗の文を出し、引き下げの間も残す
+        var empty = LightForecastText.Board(now: noon)
+        empty.fail(.unreachable)
+        XCTAssertEqual(empty.phase, .failed(.unreachable))
+        empty.begin(quietly: true, now: noon)
+        XCTAssertEqual(empty.phase, .failed(.unreachable))
+        empty.begin(quietly: false, now: noon)
+        XCTAssertEqual(empty.phase, .loading)
+    }
+
+    /// 前の晩に読んだ「明日」は、翌朝に読み直すと、圏外でも「今日」になる
+    func testBoardMovesTheDayWordsEvenOffline() async throws {
+        let forecast = LightForecast(places: [place(1, [day("2026-10-09"), day("2026-10-10", morning: high)])])
+        let night = noon.addingTimeInterval(9 * 3600) // 21:00 JST
+        var board = LightForecastText.Board(now: night)
+        board.show(forecast, now: night)
+        let before = try XCTUnwrap(LightForecastText.cards(forecast, now: board.now).first)
+        XCTAssertTrue(before.when.hasPrefix(L("明日", "Tomorrow")), before.when)
+        board.begin(quietly: true, now: noon.addingTimeInterval(17 * 3600)) // 翌 5:00 JST
+        board.fail(.unreachable)
+        let after = try XCTUnwrap(LightForecastText.cards(forecast, now: board.now).first)
+        XCTAssertTrue(after.when.hasPrefix(L("今日", "Today")), after.when)
+    }
+
     func testFailureKinds() async {
         XCTAssertEqual(LightForecastText.failure(for: APIError.server(status: 403, message: "Pro の機能です")), .notPro)
         XCTAssertEqual(LightForecastText.failure(for: APIError.server(status: 503, message: "x")), .unavailable)

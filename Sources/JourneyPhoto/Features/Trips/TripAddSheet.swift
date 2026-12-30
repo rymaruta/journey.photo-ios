@@ -340,12 +340,17 @@ struct TripAddSheet: View {
         adding = true
         Task {
             defer { adding = false }
-            guard let fresh = await plans.fetchFresh(environment: environment) else {
-                error = Labels.Common.checkConnection
+            let trips = environment.trips
+            let fresh: [TripPlan]
+            switch await Self.plansToAdd(to: plan.planId, center: .shared, list: { try await trips.list() },
+                                         update: { try await trips.update(planId: $0, $1).plans }) {
+            case .success(let plans): fresh = plans
+            case .failure(let blocked):
+                error = blocked.text
                 return
             }
-            guard let next = Self.daysAdding(place.item, to: plan.planId, day: chosenDay, in: fresh) else {
-                // 開いている間に日程が変わり、選んだ日に入れられなくなった（日が消えた・いっぱい）
+            guard let next = Self.daysAdding(place.item, to: plan.planId, day: chosenDay, shown: plan.days, in: fresh) else {
+                // 開いている間に日程が変わり、選んだ日に入れられなくなった（日が消えた、ずれた、いっぱい）
                 error = L("このプランの日程が変わりました。日を選び直してください。",
                           "This trip changed. Please choose a day again.")
                 await plans.load(environment: environment)
@@ -385,10 +390,34 @@ struct TripAddSheet: View {
         return WishlistSync.addProblemNotice(for: outcome)?.text
     }
 
-    /// いまのサーバーの日程（`fresh`）に足した日程。プランが無い・入れられない日・その日にもう入っているなら nil
-    nonisolated static func daysAdding(_ item: TripItem, to planId: String, day: Int?, in fresh: [TripPlan]) -> [TripDay]? {
+    /// 足せないわけ（画面に出す文）
+    struct Blocked: Error, Equatable { let text: String }
+
+    /// 書いたあとの一覧の控え
+    @MainActor
+    private final class Written { var plans: [TripPlan] = [] }
+
+    /// 足す相手の、いまのサーバーの一覧。このプランにまだ送れていない直しが残っていたら、先に送る。
+    /// 送った回は、その返事の一覧を使う（書いた直後に読み直すと、古い姿が返って直しを消すことがある）
+    @MainActor
+    static func plansToAdd(to planId: String, center: TripPlanUnsentCenter,
+                           list: @escaping @MainActor () async throws -> [TripPlan],
+                           update: @escaping @MainActor (String, TripPlanService.Patch) async throws -> [TripPlan]) async
+        -> Result<[TripPlan], Blocked> {
+        let written = Written()
+        let remote = TripPlanUnsentCenter.Remote(list: list, update: { written.plans = try await update($0, $1) })
+        if let problem = await center.sendBeforeAdding(to: planId, remote: remote) { return .failure(Blocked(text: problem)) }
+        if written.plans.contains(where: { $0.planId == planId }) { return .success(written.plans) }
+        guard let fresh = try? await list() else { return .failure(Blocked(text: Labels.Common.checkConnection)) }
+        return .success(fresh)
+    }
+
+    /// いまのサーバーの日程（`fresh`）に足した日程。プランが無い・入れられない日・その日にもう入っている・
+    /// 選んだときに見えていた日程（`shown`）と日がずれているなら nil
+    nonisolated static func daysAdding(_ item: TripItem, to planId: String, day: Int?, shown: [TripDay], in fresh: [TripPlan]) -> [TripDay]? {
         guard let current = fresh.first(where: { $0.planId == planId }) else { return nil }
-        if let day, TripPlanEdit.contains(item, in: current.days, day: day) { return nil }
+        if let day, TripPlanEdit.contains(item, in: current.days, day: day)
+            || !TripPlanEdit.isSameDay(day, shown: shown, now: current.days) { return nil }
         return TripPlanEdit.adding(item, to: current.days, day: day)
     }
 

@@ -62,6 +62,8 @@ final class StoryDraftStore: ObservableObject {
         var filter: StoryFilterChoice? = nil
         /// 1枚目の描画（2026-11-09）。描いていなければ nil（前の版の下書きにも無い＝描いていない）
         var drawing: StoryDrawing? = nil
+        /// 1枚目で紹介した写真の id（2026-12-30。前は2枚目以降しか残さず、続きから出すと「写真を見る」が付かなかった）
+        var sharedPhotoId: String? = nil
 
         var coords: Photo.Coords? {
             guard let latitude, let longitude else { return nil }
@@ -72,7 +74,7 @@ final class StoryDraftStore: ObservableObject {
         var shots: [Shot] {
             [Shot(imageFile: imageFile, fileName: fileName, contentType: contentType,
                   latitude: latitude, longitude: longitude, overlays: overlays, framing: framing, vote: vote,
-                  filter: filter, drawing: drawing)]
+                  filter: filter, drawing: drawing, sharedPhotoId: sharedPhotoId)]
                 + (extraShots ?? [])
         }
     }
@@ -498,6 +500,7 @@ final class StoryDraftStore: ObservableObject {
         saved.basedOn = basedOn
         saved.filter = first.filter
         saved.drawing = first.drawing
+        saved.sharedPhotoId = first.sharedPhotoId
         guard let data = try? JSONEncoder().encode(saved) else {
             for file in written {
                 try? FileManager.default.removeItem(at: fileURL(file))

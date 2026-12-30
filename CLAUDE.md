@@ -138,6 +138,10 @@
   - 今の版は数を覚えて書かず、その場で確かめる。作っている版は `project.yml` の `MARKETING_VERSION`、TestFlight の最後は `git tag -l 'testflight/*' --sort=-v:refname | head -1`、App Store で公開中の版は `curl -s 'https://itunes.apple.com/lookup?bundleId=com.journeyphoto.JourneyPhoto&country=jp'` の `version`、審査に出した版は `git log --oneline -G'MARKETING_VERSION: "' -- project.yml` の真ん中を上げたコミット
 - 直しは1件ずつ出さず、そろえて出す（「出し方」）
 - 先頭の数字（2.0.0）は owner が決める
+- **「新しくなったこと」（`Sources/JourneyPhoto/Resources/WhatsNew.json`）には、大きく変わった版だけ足す**（2026-12-30 owner「新しくなったこと増えすぎてるからまとめたい」「細かいアプデもお知らせしちゃうのめんどい」）。版を上げるたびには足さない
+  - 目安は月に数項目、1つの版に6項目まで。不具合の直し、言葉や並びの細かい変更は書かない。書かない版では、ホームの印も出ない
+  - 設定から開く履歴は月ごとにまとまる。全部で30項目を超えると `WhatsNewTests` が落ちるので、古い項目を減らす
+  - 機能を外す、名前や入口を変えたときは、その項目も直す。起動でシートを出す `announce` を付けるかは owner が決める
 - **手元の Xcode から Archive して出すときだけ**、`bash Tools/bump-build.sh <版>` で版とビルド番号を自分で上げる（版を変えたらビルド番号 1、同じ版でもう一度なら +1）。この経路はタグが付かないので、次に Actions で出すときに同じ版を二度使わないよう、出した版を owner に伝える
 - 詳しい手順は `docs/RELEASE.md` と `docs/TESTFLIGHT.md`
 

@@ -2880,8 +2880,12 @@ struct StoryViewerView: View {
             replyRefusal = APIError.contentRejectedText()
         } catch {
             // 2026-11-30: 写真の下の知らせ（`message`）は遠く、すぐ消えて「黙って失敗した」に見えた。
-            // 欄のすぐ上に危険の色で残し、「もう一度送る」を置く。打った文は欄に残す
-            replyFailure = StoryPlayback.ReplyFailure(storyId: story.id, text: text, fromDraft: clearsDraft)
+            // 欄のすぐ上に危険の色で残し、「もう一度送る」を置く。打った文は欄に残す。
+            // 送り直しても通らない断りは、訳だけを出す
+            replyRefusal = StoryPlayback.replyRefusalText(for: error)
+            if replyRefusal == nil {
+                replyFailure = StoryPlayback.ReplyFailure(storyId: story.id, text: text, fromDraft: clearsDraft)
+            }
         }
     }
 

@@ -105,8 +105,10 @@ struct DMConversationView: View {
     @State private var acceptedNotice: UUID?
     /// 一覧の「承認」から開いた回の、欄へのキーボードと知らせを済ませたか（戻ってきた回にまた出さない）
     @State private var acceptArrivalDone = false
-    /// まだ会話が無い（`startingWith` で開き、`GET` が 404 `notFound` だった）。1通目が通って会話を読めたら false
-    @State private var isNew = false
+    /// 開いたときに会話が無かった（`startingWith` で開き、`GET` が 404 `notFound` だった）
+    @State private var openedEmpty = false
+    /// まだ会話が無い。**会話を読めたら、どの道で読めても false**（`DMStart.isNew`）
+    private var isNew: Bool { DMStart.isNew(openedEmpty: openedEmpty, hasRead: meta != nil) }
     /// 持ってきた写真の札と、それを付けて送る1通の結び（`DMPhotoDraftSlot`）
     @State private var photoDraft = DMPhotoDraftSlot()
     /// まだ会話を読めていない間に送れた通数（承認前の残りを、読めるまで手元で数える）
@@ -310,9 +312,6 @@ struct DMConversationView: View {
                                          pickedGroup = ready
                                          showAddPeople = false
                                      })
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) { SheetCloseButton() }
-                    }
                 }
             }
         }
@@ -1105,7 +1104,7 @@ struct DMConversationView: View {
         } catch let refused as DMService.Refused where DMStart.loadOutcome(refused, starting: startsNew) == .opensEmpty {
             // まだ会話が無い＝これから始まる（会話を始める入口から開いたときだけ）。**道そのものが無い 404** は含めない
             guard !Task.isCancelled else { return }
-            isNew = true
+            openedEmpty = true
             phase = .loaded
         } catch let refused as DMService.Refused where DMStart.loadOutcome(refused, starting: startsNew) == .unavailable {
             phase = .unavailable
@@ -1341,7 +1340,6 @@ struct DMConversationView: View {
         if let fetched = try? await environment.dm.conversation(conversationId), !fetched.unchanged {
             meta = fetched
             log.merge(fetched.items)
-            isNew = false
             // 相手の通が入っていた: いま見せたので既読にする（`refreshSince` と同じ）
             if fetched.items.contains(where: { !$0.mine }) { await markRead() }
         }
@@ -1485,6 +1483,7 @@ struct DMConversationView: View {
             await environment.gallery.setHidden(hidden.snapshot)
             // 解除で会話が戻る（サーバーは消さずに隠していた）
             meta = nil
+            openedEmpty = false
             await load()
             await store.refresh(service: environment.dm, owner: auth.userId)
         } catch {

@@ -76,6 +76,32 @@ final class PhotoMapViewModelTests: XCTestCase {
         return model
     }
 
+    /// 前の人の語、種類、範囲を、次の人の地図に残さない。ログインしただけの回は残す
+    func testFiltersAreForgottenWhenThePersonChanges() async {
+        let model = PhotoMapViewModel()
+        model.use(owner: nil)
+        model.query = "パリ"
+        model.use(owner: "a")
+        XCTAssertEqual(model.query, "パリ", "ログインしただけで語を消した")
+        model.select(category: "風景")
+        model.update(visible: MapFraming.Frame(latitude: 48.85, longitude: 2.35, latitudeSpan: 1, longitudeSpan: 1))
+        model.applyArea()
+        model.use(owner: "a")
+        XCTAssertEqual(model.query, "パリ", "同じ人なのに消した")
+        model.typedQuery = "パリの"
+        model.use(owner: nil)
+        XCTAssertEqual(model.query, "")
+        XCTAssertEqual(model.typedQuery, "", "打ちかけの字が残った")
+        XCTAssertNil(model.activeCategory)
+        XCTAssertNil(model.areaFrame)
+        XCTAssertFalse(model.isFiltering)
+        // 次の人が絞ったあと、また同じ人として知らせても消えない
+        model.use(owner: "b")
+        model.query = "東京"
+        model.use(owner: "b")
+        XCTAssertEqual(model.query, "東京")
+    }
+
     /// 地図を動かしただけでは絞らない。**ボタンを押したときだけ**
     func testAreaFilterAppliesOnlyWhenAsked() async {
         let model = await loaded()

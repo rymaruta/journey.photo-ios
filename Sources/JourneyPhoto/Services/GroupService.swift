@@ -50,6 +50,26 @@ struct GroupService {
         return sent
     }
 
+    /// 作る。答えだけ届かなかった回は、できたグループを探してそれを返す（`CreateOnce`）。`before` は押す前にあったグループ
+    @MainActor
+    func create(memberIds: [String], before: Set<String>,
+                once: CreateOnce<Set<String>, GroupChange>) async throws -> GroupChange {
+        try await once.run(Set(memberIds), create: { try await create(memberIds: memberIds) },
+                           find: { try await created(memberIds: memberIds, before: before) })
+    }
+
+    /// 押す前に無かった、この人たちのグループ
+    private func created(memberIds: [String], before: Set<String>) async throws -> GroupChange? {
+        for group in try await inbox().groups where !before.contains(group.id) && !group.isRemoved {
+            do {
+                if let made = GroupPick.created(memberIds, in: try await detail(group.id)) { return made }
+            } catch let refused as DMService.Refused where refused.status == 404 {
+                continue
+            }
+        }
+        return nil
+    }
+
     func detail(_ groupId: String) async throws -> GroupDetail {
         try await refusing { try await api.authorized(.get, "/groups/\(encoded(groupId))", as: GroupDetail.self) }
     }

@@ -201,6 +201,19 @@ enum TripPlanEdit {
         return days.indices.contains(day) && days[day].items.contains { SavedSpotsTrip.itemKey($0) == key }
     }
 
+    /// 選んだときに見えていた日程（`shown`）の `day` が、いまの日程（`now`）でも同じ番号の日か。
+    /// 重なる場所がいちばん多い日どうしが同じ番号ならよい（場所が増えた、減っただけでは変わらない）。
+    /// 重なる場所の無い日は、日の数が減っていたら、ずれたとみなす
+    static func isSameDay(_ day: Int, shown: [TripDay], now: [TripDay]) -> Bool {
+        guard shown.indices.contains(day), now.indices.contains(day) else { return false }
+        func keys(_ days: [TripDay]) -> [Set<String>] { days.map { Set($0.items.map(SavedSpotsTrip.itemKey)) } }
+        let was = keys(shown), after = keys(now)
+        let kept = was[day].intersection(after[day]).count
+        if kept == 0, now.count < shown.count { return false }
+        return after.allSatisfy { $0.intersection(was[day]).count <= kept }
+            && was.allSatisfy { $0.intersection(after[day]).count <= kept }
+    }
+
     /// 今日が旅の日か（出発の日から帰着の日まで。帰着の無いプランは出発の日だけ）
     static func isOnTrip(_ plan: TripPlan, today: String) -> Bool {
         guard let start = plan.startDate, !start.isEmpty else { return false }

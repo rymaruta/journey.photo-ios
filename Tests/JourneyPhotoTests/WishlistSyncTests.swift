@@ -1,4 +1,5 @@
 import XCTest
+import Combine
 @testable import JourneyPhoto
 #if canImport(FoundationNetworking)
 import FoundationNetworking
@@ -250,6 +251,31 @@ final class WishlistSyncTests: XCTestCase {
         XCTAssertEqual(outcome, .synced(wanted: true))
         XCTAssertTrue(wishlist.contains("パリ"))
         XCTAssertEqual(postedSlugs(), ["パリ"])
+    }
+
+    /// 送り終えたことも画面に知らせる（知らせないと、ボタンが押せないまま残る）
+    func testFinishingASendTellsTheScreen() async {
+        let wishlist = store(defaults(), user: "u1")
+        StubProtocol.respond(status: 200, body: #"{"saved":true,"slugs":["パリ"]}"#)
+        // Linux の模型は知らせを飛ばさないので、送っている鍵が「知らせる値」であることを型で見る。飛ぶことは iOS で
+        XCTAssertTrue(Mirror(reflecting: wishlist).children.contains { $0.label == "_sending" && $0.value is Published<Set<String>> },
+                      "送り終えたことが画面に伝わらない")
+        #if os(iOS)
+        // 知らせは値が替わる直前に来る。最後の知らせが「送っている間」なら、送り終えたことの知らせ
+        var sendingWhenTold: [Bool] = []
+        let watching = wishlist.objectWillChange.sink { [weak wishlist] in
+            sendingWhenTold.append(wishlist?.isSending("パリ") ?? false)
+        }
+        defer { watching.cancel() }
+        #endif
+        let added = await WishlistSync.toggle("パリ", store: wishlist, service: service())
+        XCTAssertEqual(added, .synced(wanted: true))
+        XCTAssertFalse(wishlist.isSending("パリ"))
+        #if os(iOS)
+        XCTAssertEqual(sendingWhenTold.last, true, "送り終えたことが画面に伝わらない")
+        #endif
+        let removed = await WishlistSync.toggle("パリ", store: wishlist, service: service())
+        XCTAssertEqual(removed, .synced(wanted: false), "その場でもう一度押して外せない")
     }
 
     /// **未ログインは端末だけ**（口は 401 なので叩かない）

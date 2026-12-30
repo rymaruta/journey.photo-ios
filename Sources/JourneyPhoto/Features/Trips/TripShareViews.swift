@@ -280,7 +280,7 @@ struct TripChatPane: View {
     @EnvironmentObject private var hidden: ModerationStore
     @EnvironmentObject private var connectivity: Connectivity
     @ToastSender private var toasts
-    @State private var messages: [TripChatMessage] = []
+    @State private var log = TripChatLog()
     @State private var phase: Phase = .loading
     /// 打ちかけの文。**見張るのは下の欄（`TripChatComposer`）だけ**——1字打つたびに会話の並びを作り直さない（グループの会話と同じ）
     @State private var draft = TextDraft()
@@ -387,6 +387,8 @@ struct TripChatPane: View {
             }
         }
     }
+
+    private var messages: [TripChatMessage] { log.messages }
 
     /// ブロックした人の通は出さない（サーバーも外すが、ブロックした直後の手元でも外す）
     private var visible: [TripChatMessage] {
@@ -501,9 +503,11 @@ struct TripChatPane: View {
     }
 
     private func reload(quiet: Bool = false) async {
+        let known = Set(messages.map(\.id))
         do {
             let page = try await environment.tripShare.chat(planId: planId)
-            messages = page.messages
+            log.replace(with: page.messages, keepingAddedSince: known)
+            settleUnconfirmed(in: page.messages)
             memberList = page.members
             phase = .loaded
             inbox.markTripRead(planId)
@@ -513,6 +517,23 @@ struct TripChatPane: View {
         }
     }
 
+    /// 「送れませんでした」と出した文が、読み直した会話に入っていた。送れた文として欄と失敗の文を片づける
+    private func settleUnconfirmed(in messages: [TripChatMessage]) {
+        guard !sending else { return }
+        for (key, unconfirmed) in TypingDrafts.session.value.unconfirmedTripChats
+        where key.planId == planId && unconfirmed.arrived(in: messages) != nil {
+            TypingDrafts.session.withLock { $0.unconfirmedTripChats[key] = nil }
+            sendError = nil
+            settle(key.text)
+        }
+    }
+
+    /// 送れた文だけ忘れる（送れなかった文は欄と控えに残る）。送っている間に続きを打っていたら、その文は消さない
+    private func settle(_ text: String) {
+        TypingDrafts.sent(text, on: .trip(planId))
+        if draft.text.trimmingCharacters(in: .whitespacesAndNewlines) == text { draft.text = "" }
+    }
+
     private func send() async {
         let text = draft.text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !sending else { return }
@@ -520,12 +541,10 @@ struct TripChatPane: View {
         sendError = nil
         defer { sending = false }
         do {
-            let sent = try await environment.tripShare.send(planId: planId, text: text)
-            messages.append(sent)
-            // 送れた文だけ忘れる（送れなかった文は欄と控えに残る）
-            TypingDrafts.sent(text, on: .trip(planId))
-            // 送っている間に続きを打っていたら、その文は消さない
-            if draft.text.trimmingCharacters(in: .whitespacesAndNewlines) == text { draft.text = "" }
+            let sent = try await UnconfirmedTripChat.send(text, planId: planId, known: Set(messages.map(\.id)),
+                                                          service: environment.tripShare)
+            log.add(sent)
+            settle(text)
         } catch {
             // 書いた文は欄に残す（送れなかった文を消さない）
             sendError = (error as? LocalizedError)?.errorDescription ?? L("送れませんでした。もう一度お試しください。", "Couldn't send. Please try again.")

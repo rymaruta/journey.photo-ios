@@ -219,6 +219,8 @@ struct TripAIBuildingView: View {
     @EnvironmentObject private var environment: AppEnvironment
     @Environment(\.dismiss) private var dismiss
     @State private var loadedPlanId: String?
+    /// 保存できたプランを読めなかった（「もう一度」を出す）
+    @State private var unreadPlanId: String?
     @State private var showPro = false
 
     init(job: TripAIJobs.Job, plans: TripPlansModel) {
@@ -239,11 +241,32 @@ struct TripAIBuildingView: View {
         .onDisappear { if TripAIJobs.shared.watching == job.id { TripAIJobs.shared.watching = nil } }
         .task(id: job.state) {
             guard case .saved(let planId) = job.state else { return }
-            await plans.load(environment: environment)
-            TripAIJobs.shared.markSeen(planId)
-            loadedPlanId = planId
+            await open(planId)
         }
         .fullScreenCover(isPresented: $showPro) { PaywallView(origin: .tripAI) }
+    }
+
+    /// 保存できたプランを読んで、日程の画面に替える
+    private func open(_ planId: String) async {
+        unreadPlanId = nil
+        TripAIJobs.shared.markSeen(planId)
+        loadedPlanId = planId
+        let found = await TripAISavedPlan.read {
+            await plans.load(environment: environment)
+            return plans.plan(planId) != nil
+        }
+        if !found, !Task.isCancelled { unreadPlanId = planId }
+    }
+
+    /// 日程の代わりに出す札（作れなかった・作れたのに読めなかった）
+    private var problem: (title: String, message: String, retry: () -> Void)? {
+        if case .failed(let failure) = job.state {
+            return (L("作れませんでした", "Couldn't make it"), Self.failureMessage(failure), { TripAIJobs.shared.retry(job) })
+        }
+        if let planId = unreadPlanId {
+            return (Labels.Common.loadFailed, Labels.Common.checkConnection, { Task { await open(planId) } })
+        }
+        return nil
     }
 
     private var building: some View {
@@ -266,10 +289,8 @@ struct TripAIBuildingView: View {
                         TripAIAutoPlaceLine(place: job.ask.place)
                     }
                 }
-                if case .failed(let failure) = job.state {
-                    ErrorBanner(title: L("作れませんでした", "Couldn't make it"),
-                                message: Self.failureMessage(failure),
-                                retry: { TripAIJobs.shared.retry(job) })
+                if let problem {
+                    ErrorBanner(title: problem.title, message: problem.message, retry: problem.retry)
                         .accessibilityIdentifier("tripAI.failed")
                 } else {
                     days
@@ -372,6 +393,24 @@ struct TripAIBuildingView: View {
         case .noCandidates: return L("行き先の観光スポットが見つかりませんでした", "No spots were found for this place.")
         case .save(let m): return m
         }
+    }
+}
+
+/// 保存できた直後のプランを一覧から読む。読み直しが落ちた回と、書いた直後でまだ一覧に入っていない回があるので、
+/// 少し間を空けて読み直す（2026-12-30）
+enum TripAISavedPlan {
+    static let tries = 3
+
+    /// `load` は読み直して、プランが見つかったかを返す
+    @MainActor
+    static func read(tries: Int = tries,
+                     pause: @MainActor () async throws -> Void = { try await Task.sleep(nanoseconds: 1_000_000_000) },
+                     load: @MainActor () async -> Bool) async -> Bool {
+        for turn in 0..<tries {
+            if turn > 0 { do { try await pause() } catch { return false } }
+            if await load() { return true }
+        }
+        return false
     }
 }
 

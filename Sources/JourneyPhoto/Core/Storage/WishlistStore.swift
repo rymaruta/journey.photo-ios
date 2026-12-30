@@ -55,8 +55,9 @@ final class WishlistStore: ObservableObject {
     /// 送れない形の鍵（`SavedSpotService.canSend`）。ログイン中に押した分は
     /// その場で送る（`WishlistSync`）ので入れない
     private var unsent: Set<String>?
-    /// いま送っている鍵（連打で足す・外すが並んで飛ばないように）
-    private var sending: Set<String> = []
+    /// いま送っている鍵（連打で足す・外すが並んで飛ばないように）。
+    /// **画面に知らせる値。** ボタンはこれを見て止めるので、知らせないと送り終えても止まったまま残る
+    @Published private var sending: Set<String> = []
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults

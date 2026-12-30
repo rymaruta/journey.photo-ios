@@ -12,7 +12,7 @@ CLAUDE.md の「リリースのたびに版を上げる」を守る。版（MARK
 ## 手順
 
 1. 出すものが main に入っていて、それぞれ Mac で緑（`/mac-check`）か確かめる。
-   - 出す前に、`Sources/JourneyPhoto/Resources/WhatsNew.json` に今回の版（project.yml の版の X.Y で、直近の `testflight/X.Y.*` の最後の数字 +1。その X.Y の印がまだ無ければ project.yml の版そのもの。例: 1.2.0 に上げた直後は 1.2.0、1.1.119 の +1 ではない）の項目を足したか確かめる（利用者に見える変更が無い版は足さない。`WhatsNew.pending` は見た版より新しい版を全部出すので、足し忘れた分は次の版にまとめて足せる）。
+   - **大きく変わった版だけ**、出す前に `Sources/JourneyPhoto/Resources/WhatsNew.json` に項目を足す（CLAUDE.md「リリースのたびに版を上げる」）。不具合の直しや細かい変更だけの版は足さない（足さないのがふつう）。足すときの版は、project.yml の版の X.Y で、直近の `testflight/X.Y.*` の最後の数字 +1（その X.Y の印がまだ無ければ project.yml の版そのもの。例: 1.2.0 に上げた直後は 1.2.0、1.1.119 の +1 ではない）。`WhatsNew.pending` は見た版より新しい版を全部出すので、足し忘れた分は次の版にまとめて足せる。
 2. 流す:
    ```bash
    gh api -X POST repos/rymaruta/journey.photo-ios/actions/workflows/ios-testflight.yml/dispatches \

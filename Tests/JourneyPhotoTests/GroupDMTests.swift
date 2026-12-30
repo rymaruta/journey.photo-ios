@@ -553,6 +553,15 @@ final class GroupDMTests: XCTestCase {
         XCTAssertEqual(partial.status(of: "mio"), .no)
     }
 
+    /// 送った文が断られて欄に戻り、読み直しも失敗した回は、訳を出す（文だけが戻って、何が起きたか分からなかった）
+    func testRefusedSendSaysWhyWhenTheReloadFailsToo() {
+        let refused = DMService.Refused(status: 404, message: "", code: "notFound")
+        XCTAssertEqual(GroupText.reasonAfterReload(refused, stillLoaded: true, removed: false), refused.groupMessage)
+        XCTAssertFalse(refused.groupMessage.isEmpty)
+        XCTAssertNil(GroupText.reasonAfterReload(refused, stillLoaded: true, removed: true), "「外されました」と二重に出る")
+        XCTAssertNil(GroupText.reasonAfterReload(refused, stillLoaded: false, removed: false))
+    }
+
     func testNotAddedWording() {
         XCTAssertEqual(GroupText.notAddedNotice(2, language: "ja"), "お互いにフォローしていない人は入れられませんでした")
         XCTAssertNil(GroupText.notAddedNotice(0, language: "ja"))

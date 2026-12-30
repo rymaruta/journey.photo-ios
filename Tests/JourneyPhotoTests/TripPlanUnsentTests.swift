@@ -109,11 +109,122 @@ final class TripPlanUnsentTests: XCTestCase {
         let center = launch()
         let first = draft([[item("a")]]), second = draft([[item("a"), item("b")]])
         center.keep(base: plan([[]]), mine: second)
-        center.sent("p", first, now: plan([[item("a")]], at: 2))
+        center.sent("p", first, from: plan([[]]), now: plan([[item("a")]], at: 2))
         XCTAssertEqual(center.unsent("p")?.mine, second)
         XCTAssertEqual(center.unsent("p")?.base.updatedAt, "v2", "古い姿のままだと、自分の送信を別の端末の変更と取り違える")
-        center.sent("p", second, now: plan([[item("a"), item("b")]], at: 3))
+        center.sent("p", second, from: plan([[item("a")]], at: 2), now: plan([[item("a"), item("b")]], at: 3))
         XCTAssertNil(center.unsent("p"))
+    }
+
+    // MARK: - 先に戻ったあと、開き直して続きを直す
+
+    /// 前の画面が A を後ろで送っている間に、開き直した画面が B に直す。A が通ったあと、B は選ばせずに送れる
+    /// （開き直した画面は、古い姿と比べ続けている）
+    func testReopenedEditsAreNotAConflictWithMyOwnSend() async {
+        let old = plan([[]]), first = draft([[item("a")]]), second = draft([[item("a"), item("b")]])
+        let landed = plan([[item("a")]], at: 2)
+        // B に直したのが、A が通る前でも後でも同じ
+        for editsBeforeLanding in [true, false] {
+            let center = launch()
+            center.forget("p")
+            center.keep(base: old, mine: first)
+            center.willSend("p", first)
+            if editsBeforeLanding { center.keep(base: old, mine: second) }
+            center.sent("p", first, from: old, now: landed)
+            center.keep(base: old, mine: second)
+            let tried = center.tried(from: old)
+            XCTAssertEqual(TripPlanMerge.step(base: old, mine: second, tried: tried, server: landed), .send(second),
+                           "自分の前の送りを「別の端末で変わった」と止めた（先に直した: \(editsBeforeLanding)）")
+            // 本当に別の端末が変えていたら、今までどおり選んでもらう
+            XCTAssertEqual(TripPlanMerge.step(base: old, mine: second, tried: tried, server: plan([[item("z")]], at: 3)), .ask)
+        }
+    }
+
+    /// 前の画面が、仲間の変更に重ねて A を送った。開き直した画面は重ねる前の姿から B に直しているので、
+    /// それを「自分の前の送り」とみなして B をそのまま送ると、仲間の足した場所が消える
+    func testReopenedEditsKeepWhatOthersAddedWhenMyFirstSendWasMerged() async {
+        let old = plan([[item("a")]], shared: true)
+        let theirs = plan([[item("a"), item("theirs")]], at: 2, shared: true)
+        let first = draft([[item("a"), item("mine")]]), second = draft([[item("a"), item("mine"), item("more")]])
+        let merged = TripPlanMerge.rebased(base: old, mine: first, server: theirs, keepsMine: false)
+        let landed = plan(merged.days.map(\.items), at: 3, shared: true)
+        for editsBeforeLanding in [true, false] {
+            let center = launch()
+            center.forget("p")
+            center.keep(base: theirs, mine: merged)
+            center.willSend("p", merged)
+            if editsBeforeLanding { center.keep(base: old, mine: second) }
+            center.sent("p", merged, from: theirs, now: landed)
+            center.keep(base: old, mine: second)
+            guard case .send(let next) = TripPlanMerge.step(base: old, mine: second, tried: center.tried(from: old), server: landed)
+            else { return XCTFail("送れない") }
+            for id in ["a", "theirs", "mine", "more"] {
+                XCTAssertTrue(next.days[0].items.contains(item(id)), "\(id) が消えた（先に直した: \(editsBeforeLanding)）")
+            }
+            // 画面を閉じたあと、画面の外の口が送っても同じ
+            let server = Server([landed])
+            _ = await center.sendWaiting(server.remote)
+            XCTAssertEqual(server.patches.last?.days, next.days, "先に直した: \(editsBeforeLanding)")
+        }
+    }
+
+    /// 送っている間に一度元に戻してから直し直しても、自分の前の送りを別の端末の変更と取り違えない
+    func testEditsMadeAfterUndoingDuringASendAreNotAConflict() {
+        let center = launch()
+        let old = plan([[]]), first = draft([[item("a")]]), second = draft([[item("b")]])
+        center.keep(base: old, mine: first)
+        center.willSend("p", first)
+        center.forget("p")
+        center.sent("p", first, from: old, now: plan([[item("a")]], at: 2))
+        center.keep(base: old, mine: second)
+        XCTAssertEqual(TripPlanMerge.step(base: old, mine: second, tried: center.tried(from: old), server: plan([[item("a")]], at: 2)),
+                       .send(second))
+    }
+
+    /// 離れた画面は、残してある直しが自分の中身のままのときだけ送る（続きを直された、もう送られたなら任せる）
+    func testALeftScreenStepsAsideForNewerEdits() {
+        let center = launch()
+        let first = draft([[item("a")]]), second = draft([[item("a"), item("b")]])
+        center.keep(base: plan([[]]), mine: first)
+        XCTAssertTrue(center.isKept("p", as: first))
+        center.keep(base: plan([[]]), mine: second)
+        XCTAssertFalse(center.isKept("p", as: first), "新しい直しを、古い中身で上書きする")
+        center.sent("p", second, from: plan([[]]), now: plan([[item("a"), item("b")]], at: 2))
+        XCTAssertFalse(center.isKept("p", as: first), "もう送れた続きを、古い中身に戻す")
+    }
+
+    /// 下にある日程の画面の直しを、上に開いた「旅行プランに入れる」が送った: 直しは無い物として扱い、残し直さない
+    func testEditsSentFromAnotherPageAreNotSentAgain() async throws {
+        let center = launch()
+        let base = plan([[item("a")]]), mine = draft([[item("a"), item("b")]])
+        center.keep(base: base, mine: mine)
+        XCTAssertFalse(center.isDelivered(base: base, mine: mine))
+        _ = try await plansToAdd(center, Server([base])).get()
+        XCTAssertTrue(center.isDelivered(base: base, mine: mine), "自分で足したのに「別の端末で変わった」になる")
+        center.keep(base: base, mine: mine)
+        XCTAssertNil(center.unsent("p"), "送り終えた直しを残し直した")
+        // 続けて直した分と、新しい姿から同じ形に直した分は、まだ送れていない
+        XCTAssertFalse(center.isDelivered(base: base, mine: draft([[item("b")]])))
+        XCTAssertFalse(center.isDelivered(base: plan([[item("c")]], at: 5), mine: mine))
+        center.keep(base: base, mine: draft([[item("b")]]))
+        XCTAssertNotNil(center.unsent("p"))
+        XCTAssertFalse(center.isDelivered(base: base, mine: mine), "ほかに残っている直しがあるのに、無い物とした")
+        // 人が替わったら忘れる
+        center.forget("p")
+        center.userChanged(to: "you")
+        XCTAssertFalse(center.isDelivered(base: base, mine: mine))
+    }
+
+    /// 仲間の変更に重ねて送った回も、画面が持っている（重ねる前の）直しで見分ける
+    func testDeliveredIsKnownByTheEditsBeforeMerging() async {
+        let center = launch()
+        let base = plan([[item("a")]], shared: true), mine = draft([[item("a"), item("mine")]])
+        center.keep(base: base, mine: mine)
+        let server = Server([plan([[item("a"), item("theirs")]], at: 2, shared: true)])
+        server.failures = [.conflict(plan([[item("a"), item("theirs"), item("more")]], at: 3, shared: true))]
+        let notices = await center.sendWaiting(server.remote)
+        XCTAssertEqual(notices, [.sent])
+        XCTAssertTrue(center.isDelivered(base: base, mine: mine))
     }
 
     // MARK: - 別の人・別の端末が先に直していた
@@ -142,10 +253,11 @@ final class TripPlanUnsentTests: XCTestCase {
         XCTAssertEqual(server.patches.last?.rev, 2)
         XCTAssertNil(center.unsent("p"))
 
-        center.keep(base: plan([[item("a")]], shared: true), mine: draft([[item("a"), item("mine")]]))
-        server.plans = [plan([[item("a")]], shared: true)]
+        // 送れた直しと同じ版から同じ直しは二度と来ないので、版を進める
+        center.keep(base: plan([[item("a")]], at: 5, shared: true), mine: draft([[item("a"), item("mine")]]))
+        server.plans = [plan([[item("a")]], at: 5, shared: true)]
         server.patches = []
-        server.failures = (2...30).map { .conflict(plan([[item("a")]], at: $0, shared: true)) }
+        server.failures = (6...35).map { .conflict(plan([[item("a")]], at: $0, shared: true)) }
         _ = await center.sendWaiting(server.remote)
         XCTAssertEqual(server.patches.count, TripAutosave.maxRebases + 1, "上限なしに送り直している")
         XCTAssertNotNil(center.unsent("p"))
@@ -276,6 +388,74 @@ final class TripPlanUnsentTests: XCTestCase {
         launch().keep(base: plan([[]]), mine: mine)
         AccountLocalData.remove(userId: "me", username: nil, defaults: defaults)
         XCTAssertNil(launch().unsent("p"), "退会で消えない")
+    }
+
+
+    // MARK: - 残した直しのあるプランに、別の画面から足す
+
+    private func plansToAdd(_ center: TripPlanUnsentCenter, _ server: Server) async -> Result<[TripPlan], TripAddSheet.Blocked> {
+        await TripAddSheet.plansToAdd(to: "p", center: center, list: { try await server.remote.list() }, update: { id, patch in
+            try await server.remote.update(id, patch)
+            let old = server.plans[0]
+            server.plans = [TripPlan(planId: id, title: old.title, days: patch.days ?? old.days, updatedAt: "v\(server.patches.count + 1)")]
+            return server.plans
+        })
+    }
+
+    /// 残した直しを先に送り、送ったあとの日程に足す（自分の書き込みどうしをぶつけない）
+    func testKeptEditsAreSentBeforeAdding() async throws {
+        let center = launch()
+        let server = Server([plan([[item("a")]])])
+        center.keep(base: plan([[item("a")]]), mine: draft([[item("a"), item("b")]]))
+        let plans = try await plansToAdd(center, server).get()
+        XCTAssertEqual(TripAddSheet.daysAdding(item("c"), to: "p", day: 0, shown: server.plans[0].days, in: plans), [TripDay(items: [item("a"), item("b"), item("c")])],
+                       "残した直しを追い越して足した")
+        XCTAssertNil(center.unsent("p"))
+        XCTAssertEqual(server.patches.count, 1)
+    }
+
+    /// 残した直しが送れない・選んでもらう所があるなら、足さずにわけを出す
+    func testAddingWaitsWhenKeptEditsCannotBeSent() async {
+        let center = launch()
+        let mine = draft([[item("a"), item("b")]])
+        center.keep(base: plan([[item("a")]]), mine: mine)
+        let server = Server([plan([[item("a")]])])
+        server.offline = true
+        var result = await plansToAdd(center, server)
+        XCTAssertEqual(result, .failure(.init(text: Labels.Common.checkConnection)))
+        XCTAssertEqual(center.unsent("p")?.mine, mine)
+        // 別の端末が先に直していた
+        server.offline = false
+        server.plans = [plan([[item("z")]], at: 5)]
+        for _ in 0..<2 {
+            result = await plansToAdd(center, server)
+            XCTAssertEqual(result, .failure(.init(text: TripAutosave.askToast("金沢の旅"))))
+        }
+        XCTAssertEqual(server.patches.count, 0)
+        XCTAssertEqual(center.unsent("p")?.mine, mine, "選んでもらう前に消した")
+    }
+
+    /// 先に戻ったあと、日程の画面が後ろで送っている間は、終わるのを待ってから足す。終わらなければ足さない
+    func testAddingWaitsForTheScreenThatIsStillSending() async {
+        let center = launch()
+        let mine = draft([[item("a"), item("b")]])
+        center.keep(base: plan([[item("a")]]), mine: mine)
+        center.beginEditing("p")
+        let server = Server([plan([[item("a")]])])
+        let blocked = await center.sendBeforeAdding(to: "p", remote: server.remote, patience: 0)
+        XCTAssertEqual(blocked, Labels.Common.checkConnection, "送っている最中の直しを追い越して足せる")
+        // 待っている間に、画面が送り終えた
+        let waiting = Task { await center.sendBeforeAdding(to: "p", remote: server.remote) }
+        await Task.yield()
+        center.sent("p", mine, from: plan([[item("a")]]), now: plan([[item("a"), item("b")]], at: 2))
+        let done = await waiting.value
+        XCTAssertNil(done)
+        XCTAssertEqual(server.patches.count, 0, "画面が送った分を、もう一度送った")
+        // 止まっている直しは、待たずに確かめてもらう
+        center.keep(base: plan([[item("a"), item("b")]], at: 2), mine: draft([[item("b")]]))
+        center.stop("p")
+        let asked = await center.sendBeforeAdding(to: "p", remote: server.remote)
+        XCTAssertEqual(asked, TripAutosave.askToast("金沢の旅"))
     }
 
     /// 画面に出る文（中黒で区切らない・「捨てる」を使わない）

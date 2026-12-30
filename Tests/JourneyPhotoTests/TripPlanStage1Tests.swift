@@ -212,7 +212,9 @@ final class TripPlanStage1Tests: XCTestCase {
         }
         XCTAssertEqual(leave(dirty: false), .now)
         XCTAssertEqual(leave(), .sendThenLeave)
-        XCTAssertEqual(leave(sending: true), .wait)
+        // 送っている最中も、端末に残してあれば先に戻れる
+        XCTAssertEqual(leave(sending: true), .sendThenLeave)
+        XCTAssertEqual(leave(sending: true, kept: false), .wait)
         // 電波を待つだけなら、端末に残してあるので確かめずに戻れる（2026-12-22）。残せていなければ今までどおり確かめる
         XCTAssertEqual(leave(offline: true), .now)
         XCTAssertEqual(leave(.offline, offline: true), .now)
@@ -459,8 +461,28 @@ final class TripPlanStage1Tests: XCTestCase {
         XCTAssertFalse(TripPlanEdit.contains(item, in: d, day: 9))
         XCTAssertEqual(TripAddSheet.addTitle(day: 1, already: true), L("2日目に入っています", "Already on day 2"))
         let fresh = [TripPlan(planId: "p", title: "旅", days: d)]
-        XCTAssertNil(TripAddSheet.daysAdding(item, to: "p", day: 1, in: fresh), "開いている間に同じ日に入った")
-        XCTAssertNotNil(TripAddSheet.daysAdding(item, to: "p", day: 0, in: fresh), "ほかの日へは入れられる")
+        XCTAssertNil(TripAddSheet.daysAdding(item, to: "p", day: 1, shown: d, in: fresh), "開いている間に同じ日に入った")
+        XCTAssertNotNil(TripAddSheet.daysAdding(item, to: "p", day: 0, shown: d, in: fresh), "ほかの日へは入れられる")
+    }
+
+    /// 選んだ日が、足す直前の日程でも同じ日か。日を消してずれたら足さない。場所が増えただけなら足せる
+    func testTheChosenDayMustNotHaveShifted() {
+        func days(_ ids: [[String]]) -> [TripDay] { ids.map { TripDay(items: $0.map { .spot(spotId: $0, note: nil) }) } }
+        func same(_ day: Int, _ shown: [[String]], _ now: [[String]]) -> Bool {
+            TripPlanEdit.isSameDay(day, shown: days(shown), now: days(now))
+        }
+        let shown = [["a"], ["b"], ["c"]]
+        XCTAssertFalse(same(1, shown, [["b"], ["c"]]), "1日目を消したあと、3日目だった日に入れた")
+        XCTAssertFalse(same(1, [["a"], [], ["c"]], [[], ["c"]]), "空の日がずれた")
+        XCTAssertFalse(same(0, [["a"], []], [[]]), "消した日の代わりに、次の空の日に入れた")
+        XCTAssertFalse(same(2, shown, [["a"], ["b"]]), "日が無くなった")
+        XCTAssertTrue(same(1, shown, [["a", "x"], ["b", "y"], ["c"]]), "場所が増えただけ")
+        XCTAssertTrue(same(1, [["a"], []], [["a"], ["x"], []]), "空の日に場所が入り、日が足された")
+        XCTAssertTrue(same(0, shown, [["a"], ["c"]]), "後ろの日を消しただけ")
+        let plan = TripPlan(planId: "p", title: "旅", days: days([["b"], ["c"]]))
+        let item = TripItem.spot(spotId: "new", note: nil)
+        XCTAssertNil(TripAddSheet.daysAdding(item, to: "p", day: 1, shown: days(shown), in: [plan]))
+        XCTAssertNotNil(TripAddSheet.daysAdding(item, to: "p", day: nil, shown: days(shown), in: [plan]), "新しい日にはいつでも足せる")
     }
 
     /// 観光スポットの頁と撮影地の頁から、旅行プランに入れられる

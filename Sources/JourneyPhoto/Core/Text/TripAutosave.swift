@@ -86,7 +86,7 @@ enum TripAutosave {
     enum Leave: Equatable {
         /// そのまま戻る（変えていない・端末に残して電波を待っている）
         case now
-        /// 送っている最中（戻らせない・途中の失敗が消えた画面に出る）
+        /// 送っている最中で、端末に残せていない（戻らせない・途中の失敗が消えた画面に出る）
         case wait
         /// 送れる（確かめずに送ってから戻る）
         case sendThenLeave
@@ -97,13 +97,36 @@ enum TripAutosave {
     /// 電波のせいで送れていないだけか（つながれば送れる。本人に決めてもらうことは無い）
     static func waitsForSignal(_ problem: Problem?) -> Bool { problem == .offline || problem == .unreachable }
 
-    /// - `kept`: 直しを端末に残してある（`TripPlanUnsentCenter`）。電波を待つだけなら、確かめずに戻れる
+    /// - `kept`: 直しを端末に残してある（`TripPlanUnsentCenter`）。電波を待つだけなら、確かめずに戻れる。
+    ///   送っている最中も、少し待って先に戻れる（`waitToLeave`）
     static func leave(dirty: Bool, sending: Bool, problem: Problem?, offline: Bool, kept: Bool) -> Leave {
-        if sending { return .wait }
+        if sending { return kept ? .sendThenLeave : .wait }
         guard dirty else { return .now }
         if kept, waitsForSignal(problem) || (offline && problem == nil) { return .now }
         if offline || problem != nil { return .confirm }
         return .sendThenLeave
+    }
+
+    /// 戻るを押してから、送り終わるのを待つ長さ（弱い電波では、読み直しと保存で最長 40 秒かかる・2026-12-30）
+    static let leaveWaitNanoseconds: UInt64 = 2_000_000_000
+
+    enum LeaveWait: Equatable { case sent, notSent, tooLong }
+
+    /// 送り終わるか、`limit` が過ぎるかの早い方。待ち切れなくても送りは止めない
+    @MainActor
+    static func waitToLeave(_ sending: Task<Bool, Never>,
+                            limit: @escaping @MainActor () async -> Void = {
+                                try? await Task.sleep(nanoseconds: TripAutosave.leaveWaitNanoseconds)
+                            }) async -> LeaveWait {
+        let (answers, answer) = AsyncStream<LeaveWait>.makeStream()
+        let clock = Task { @MainActor in
+            await limit()
+            answer.yield(.tooLong)
+        }
+        Task { @MainActor in answer.yield(await sending.value ? .sent : .notSent) }
+        defer { clock.cancel() }
+        for await first in answers { return first }
+        return .tooLong
     }
 
     /// `UnsavedLeave`（戻るの見た目・確かめ）に読み替える。送ってから戻る回も自前の戻るを出す

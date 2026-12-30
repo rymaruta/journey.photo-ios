@@ -841,13 +841,10 @@ final class AlbumsViewModel: ObservableObject {
         }
     }
 
-    /// 作れたかを確かめる読み直しを待つ長さ（電波の悪い所で、開き直しをこれ以上待たせない）
-    private static let recheckSeconds: Double = 8
-
     /// 作れたかを確かめるための一覧（画面の並びには使わない）。時間切れは「届かない」と同じ
     private func recheck(_ environment: AppEnvironment) async -> Result<[Album], APIError> {
         let service = environment.albums
-        return await AsyncTimeout.firstWithin(seconds: Self.recheckSeconds) { () async -> Result<[Album], APIError>? in
+        return await AsyncTimeout.firstWithin(seconds: NameFieldRetry.recheckSeconds) { () async -> Result<[Album], APIError>? in
             do {
                 return .success(try await service.list())
             } catch {

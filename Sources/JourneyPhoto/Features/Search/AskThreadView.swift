@@ -45,6 +45,7 @@ struct AskThreadView: View {
     @State private var openPlanId: String?
     /// 旅行プランにするで保存している最中
     @State private var makingPlan = false
+    @State private var planMaker = TripCreateOnce()
     /// 報告する答え（2026-11-26・審査 1.2 と 4.7・`AIAnswerReportFlow`）
     @State private var reportTarget: AIAnswerReportTarget?
     @ObservedObject private var reports = AIAnswerReports.shared
@@ -317,9 +318,8 @@ struct AskThreadView: View {
         let days = AskQuickPlan.days(spots)
         let title = TripPlanService.titleToSend(AskQuickPlan.title(days))
         do {
-            let before = Set(try await environment.trips.list().map(\.planId))
-            let list = try await environment.trips.create(title: title, days: TripDraft.tripDays(days), startDate: nil, endDate: nil)
-            guard let made = TripAICreated.pick(in: list.plans, before: before, title: title) else {
+            guard let made = try await planMaker.create(title: title, days: TripDraft.tripDays(days), startDate: nil, endDate: nil,
+                                                        trips: environment.trips).made else {
                 toasts.show(L("旅行プランを保存できませんでした", "Couldn't save the trip"), kind: .failure)
                 return
             }

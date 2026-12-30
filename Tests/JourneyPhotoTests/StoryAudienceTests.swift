@@ -211,6 +211,29 @@ final class StoryAudienceTests: XCTestCase {
         XCTAssertEqual(store(.entry(copy)).draft?.audience, .closeFriends)
     }
 
+    /// 複製で1枚の中身を落とさない（2026-12-30。紹介した写真の id が、1枚目は保存で、2枚目からは複製で落ち、
+    /// 「写真を見る」が出なかった）
+    func testDuplicatedDraftKeepsEveryPartOfTheShot() async throws {
+        let id = UUID().uuidString
+        var input = shot(1)
+        input.coords = Photo.Coords(lat: 35, lng: 139)
+        input.overlays = [TextOverlay(text: "旅")]
+        input.framing = PhotoFraming(scale: 2)
+        input.vote = StoryVoteDraft(question: "どっち", optionA: "海", optionB: "山", x: 0.5, y: 0.5, size: 1)
+        input.filter = StoryFilterChoice(id: "warm", strength: 0.5)
+        input.sharedPhotoId = "photo-1"
+        XCTAssertTrue(store(.entry(id)).save(audience: .followers, shots: [input, input], caption: "", location: "",
+                                             song: nil, durationSec: 5, savedAt: DraftLibrary.storyStamp(Date())))
+        let library = DraftLibrary(defaults: defaults, directory: directory)
+        let copy = try XCTUnwrap(library.duplicate(id, kind: .story, for: "a"))
+        var originals = try XCTUnwrap(store(.entry(id)).draft).shots
+        let copies = try XCTUnwrap(store(.entry(copy)).draft).shots
+        XCTAssertEqual(originals.map(\.sharedPhotoId), ["photo-1", "photo-1"], "下書きに残していない")
+        XCTAssertEqual(copies.count, originals.count)
+        for (i, copied) in copies.enumerated() { originals[i].imageFile = copied.imageFile }
+        XCTAssertEqual(copies, originals)
+    }
+
     func testStoredValueReading() throws {
         struct Box: Decodable { let audience: StoryAudience? }
         func read(_ json: String) throws -> StoryAudience {

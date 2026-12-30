@@ -52,6 +52,7 @@ final class TripAIJobs: ObservableObject {
         /// 「やめる」が押された
         fileprivate(set) var cancelled = false
         let runner: TripAIRunner
+        /// 組めた日程（保存に失敗しても残し、「もう一度」で使う）
         var result: TripAIResult?
         fileprivate let backend: Backend
         init(ask: TripAIAsk, owner: String, runner: TripAIRunner, backend: Backend) {
@@ -183,7 +184,10 @@ final class TripAIJobs: ObservableObject {
         let offline = backend.offline() || TripAIFixture.mode == "offline"
         // 電波が無く端末の AI も使えないときは、日程を保存できないので作らない（行き止まりにせず、やり直しを1回で）
         if offline && !job.runner.onDevice { return fail(job, .offline) }
-        guard let result = await backend.build(job.runner, job.ask, offline) else {
+        // 組めたあとの保存だけが失敗した回は、同じ日程の保存からやり直す（組み直すと日程が変わり、AI の回数も減る・2026-12-30）
+        let built: TripAIResult?
+        if let kept = job.result { built = kept } else { built = await backend.build(job.runner, job.ask, offline) }
+        guard let result = built else {
             if Task.isCancelled || job.cancelled { return }
             return fail(job, .noCandidates)
         }
@@ -250,22 +254,17 @@ extension TripAIJobs.Backend {
     @MainActor
     static func live(environment: AppEnvironment, auth: AuthStore, owner: String, index: [OfficialSpot],
                      wishlist: Set<String>, connectivity: Connectivity) -> TripAIJobs.Backend {
-        TripAIJobs.Backend(
+        // 「もう一度」も同じ口で作る（前の回で書けていたら、2つ目を作らない）
+        let maker = TripCreateOnce()
+        return TripAIJobs.Backend(
             build: { runner, ask, offline in
                 await runner.build(ask, index: index, wishlist: wishlist, offline: offline, service: environment.tripAI)
             },
             save: { title, days in
                 // 作る前の一覧を取り、増えた中から選ぶ（同じ題の別のプランと取り違えない）
-                let before: Set<String>
                 do {
-                    before = Set(try await environment.trips.list().map(\.planId))
-                } catch {
-                    return .failure(connectivity.isOffline ? .offline
-                                    : .save((error as? LocalizedError)?.errorDescription ?? L("旅行プランを保存できませんでした", "Couldn't save the trip")))
-                }
-                do {
-                    let list = try await environment.trips.create(title: title, days: days, startDate: nil, endDate: nil)
-                    guard let made = TripAICreated.pick(in: list.plans, before: before, title: title) else {
+                    guard let made = try await maker.create(title: title, days: days, startDate: nil, endDate: nil,
+                                                            trips: environment.trips).made else {
                         return .failure(.save(L("旅行プランを保存できませんでした", "Couldn't save the trip")))
                     }
                     return .success(made)
@@ -318,7 +317,7 @@ enum TripAICreated {
     static func pick(in list: [TripPlan], before: Set<String>, title: String) -> TripAISaved? {
         let fresh = list.filter { !before.contains($0.planId) }
         let same = fresh.filter { $0.title == title }
-        guard let made = TripPlansModel.createdNonisolated(in: list, before: before, title: title) else { return nil }
+        guard let made = TripPlansModel.created(in: list, before: before, title: title) else { return nil }
         return TripAISaved(planId: made.planId, certain: same.count == 1)
     }
 }

@@ -100,12 +100,12 @@ final class TripPlanReviewFixTests: XCTestCase {
         let fresh = TripPlan(planId: "p", title: "t",
                              days: [TripDay(items: [.spot(spotId: "a", note: nil), .spot(spotId: "b", note: nil)])])
         let item = TripItem.spot(spotId: "new", note: nil)
-        let next = TripAddSheet.daysAdding(item, to: "p", day: 0, in: [fresh])
+        let next = TripAddSheet.daysAdding(item, to: "p", day: 0, shown: stale.days, in: [fresh])
         XCTAssertEqual(next?.first?.items.count, 3, "日程の画面が後から足した b が残っていない")
         XCTAssertEqual(TripPlanEdit.adding(item, to: stale.days, day: 0)?.first?.items.count, 2,
                        "開いたときの日程に足すと b が消える（直す前の筋道）")
-        XCTAssertNil(TripAddSheet.daysAdding(item, to: "gone", day: 0, in: [fresh]), "消えたプランには送らない")
-        XCTAssertNil(TripAddSheet.daysAdding(item, to: "p", day: 5, in: [fresh]), "無くなった日には送らない")
+        XCTAssertNil(TripAddSheet.daysAdding(item, to: "gone", day: 0, shown: stale.days, in: [fresh]), "消えたプランには送らない")
+        XCTAssertNil(TripAddSheet.daysAdding(item, to: "p", day: 5, shown: stale.days, in: [fresh]), "無くなった日には送らない")
     }
 
     // MARK: - D. 裏に回るとき
@@ -117,6 +117,25 @@ final class TripPlanReviewFixTests: XCTestCase {
         XCTAssertTrue(detail.contains("_ = await flush(force: true)"))
         XCTAssertTrue(detail.contains("TripBackgroundWindow(name: \"trip-autosave\")"))
         XCTAssertTrue(detail.contains("await flusher.run { await flushNow(force: force) }"), "送りが1本にまとまっていない")
+    }
+
+    /// 戻るを押したあとの待ち: 送り終われば、その答え。終わらなければ待ち切れないと返し、送りは止めない（2026-12-30）
+    func testLeavingDoesNotWaitForASlowSend() async {
+        let sent = await TripAutosave.waitToLeave(Task { true }, limit: { try? await Task.sleep(nanoseconds: 60_000_000_000) })
+        XCTAssertEqual(sent, .sent)
+        let refused = await TripAutosave.waitToLeave(Task { false }, limit: { try? await Task.sleep(nanoseconds: 60_000_000_000) })
+        XCTAssertEqual(refused, .notSent)
+
+        let gate = Gate()
+        let slow = Task { () -> Bool in
+            await gate.wait()
+            return !Task.isCancelled
+        }
+        let late = await TripAutosave.waitToLeave(slow, limit: {})
+        XCTAssertEqual(late, .tooLong)
+        gate.open()
+        let finished = await slow.value
+        XCTAssertTrue(finished, "待ち切れなかった送りを取り消した")
     }
 }
 
@@ -204,6 +223,31 @@ final class TripAutosaveFlushOnceTests: XCTestCase {
         _ = await first.value
         _ = await second.value
         XCTAssertLessThanOrEqual(screen.maxRunning, 1)
+    }
+
+    /// 離れるときは、走っている送りも順番待ちの送りも全部終わるまで待つ（終わる前に「編集中」を外すと、
+    /// あとから足した場所を古い日程で上書きする）。何も走っていなければすぐ終わる
+    func testWaitsUntilEverySendIsOver() async {
+        let screen = FakeScreen()
+        let flusher = TripAutosaveFlusher()
+        await flusher.waitUntilIdle()
+        let first = Task { await flusher.run { await screen.flushBody() } }
+        await settle()
+        // 1本目のあとに、もう一度送る（続けて直した）
+        let second = Task { await flusher.run { screen.dirty = true; return await screen.flushBody() } }
+        await settle()
+        var idle = false
+        let waiting = Task { await flusher.waitUntilIdle(); idle = true }
+        await settle()
+        XCTAssertFalse(idle, "送っている最中に終わったことにした")
+        screen.openGate(); await settle()
+        XCTAssertEqual(screen.writes, 1)
+        XCTAssertFalse(idle, "順番待ちの送りを待っていない")
+        screen.openGate(); await settle()
+        await waiting.value
+        XCTAssertEqual(screen.writes, 2)
+        _ = await first.value
+        _ = await second.value
     }
 
     /// 裏に回る送りは background のときだけ（inactive と background の2回で2本にしない）

@@ -120,6 +120,23 @@ final class StoryViewPolishTests: XCTestCase {
         XCTAssertEqual(Labels.Common.sendAgain, L("もう一度送る", "Send again"))
     }
 
+    /// 送り直しても通らない断りは訳を出す。通信の失敗や混雑は「もう一度送る」（nil）（2026-12-30）
+    func testReplyRefusalSaysWhyInsteadOfRetry() {
+        func text(_ status: Int, _ message: String) -> String? {
+            StoryPlayback.replyRefusalText(for: APIError.server(status: status, message: message))
+        }
+        let limit = "このストーリーへの返信は10件までです"
+        XCTAssertEqual(text(429, limit), APIError.server(status: 429, message: limit).errorDescription)
+        let closed = "この投稿は返信を受け付けていません"
+        XCTAssertEqual(text(403, closed), APIError.server(status: 403, message: closed).errorDescription)
+        XCTAssertEqual(text(404, "ストーリーが見つかりません"),
+                       L("このストーリーはもう見られません", "This story is no longer available"))
+        for (status, message) in [(429, ""), (404, ""), (409, "混み合っています"), (500, "送信に失敗しました")] {
+            XCTAssertNil(text(status, message), "\(status) で送り直せない")
+        }
+        XCTAssertNil(StoryPlayback.replyRefusalText(for: APIError.unreachable))
+    }
+
     /// 🔴 送っている間に続きを打ったら、送れても文とキーボードを残す（続きごと消えていた）。一言の候補は書きかけを消さない
     func testSentReplyKeepsWhatWasTypedMeanwhile() throws {
         let same = StoryPlayback.ReplySent(typed: "きれい ", sent: "きれい", fromDraft: true)

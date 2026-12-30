@@ -57,7 +57,7 @@ final class JoinedAlbumsStore: ObservableObject {
         entries = saved
     }
 
-    /// 参加した／開き直した。**同じアルバムは1つだけ**（合図は新しい方で上書き）。
+    /// 参加した。**同じアルバムは1つだけ**（合図は新しい方で上書き）。
     func remember(id: String, title: String, token: String) {
         var next = entries.filter { $0.id != id }
         next.insert(Entry(id: id, title: title, token: token), at: 0)
@@ -83,12 +83,20 @@ final class JoinedAlbumsStore: ObservableObject {
             remember(id: id, title: title, token: token)
             return
         }
-        let saved = defaults.data(forKey: key(for: owner))
-            .flatMap { try? JSONDecoder().decode([Entry].self, from: $0) } ?? []
-        var next = saved.filter { $0.id != id }
+        var next = saved(for: owner).filter { $0.id != id }
         next.insert(Entry(id: id, title: title, token: token), at: 0)
-        guard let data = try? JSONEncoder().encode(next) else { return }
-        defaults.set(data, forKey: key(for: owner))
+        write(next, for: owner)
+    }
+
+    /// 参加済みのアルバムを、作り直された新しいリンクで開いた。控えのリンクを新しい方に替える（2026-12-30。前は古いリンクの
+    /// ままで、一覧の行からだけ「使えません」になった）。並びは変えず、参加していなければ何も足さない。`owner` は読む前の人
+    func renew(id: String, title: String, token: String, for owner: String?) {
+        guard let owner, !owner.isEmpty else { return }
+        var next = owner == userId ? entries : saved(for: owner)
+        guard let at = next.firstIndex(where: { $0.id == id }), next[at].token != token else { return }
+        next[at] = Entry(id: id, title: title, token: token)
+        if owner == userId { entries = next }
+        write(next, for: owner)
     }
 
     func forget(id: String) {
@@ -101,8 +109,14 @@ final class JoinedAlbumsStore: ObservableObject {
         defaults.removeObject(forKey: key(for: userId))
     }
 
-    private func save() {
-        guard let data = try? JSONEncoder().encode(entries) else { return }
-        defaults.set(data, forKey: key(for: userId))
+    private func save() { write(entries, for: userId) }
+
+    private func saved(for owner: String) -> [Entry] {
+        defaults.data(forKey: key(for: owner)).flatMap { try? JSONDecoder().decode([Entry].self, from: $0) } ?? []
+    }
+
+    private func write(_ list: [Entry], for owner: String?) {
+        guard let data = try? JSONEncoder().encode(list) else { return }
+        defaults.set(data, forKey: key(for: owner))
     }
 }

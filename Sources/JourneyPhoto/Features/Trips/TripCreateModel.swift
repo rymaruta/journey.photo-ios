@@ -210,7 +210,7 @@ final class TripCreateModel: ObservableObject {
     /// 保存する（題・日程・日付を1回で）。作れたらプランの ID、作れなければ nil（`error` に理由）。
     /// 下書きの段と、DM から作る流れの日付の段（2026-11-12）が同じここを通る
     func save(plans: TripPlansModel, environment: AppEnvironment) async -> String? {
-        guard !picked.isEmpty, !saving, plans.busy == nil else { return nil }
+        guard !picked.isEmpty, !saving else { return nil }
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let sendTitle = TripPlanService.titleToSend(trimmed.isEmpty ? suggestedTitle : trimmed)
         // **押した時点の日程を送る**

@@ -191,8 +191,12 @@ struct InviteView: View {
         // 前の回の失敗の文を残さない（再試行で開けたのに赤い文が並ぶ）
         message = nil
         defer { isLoading = false }
+        // `join` と同じく、読む前の人を取る
+        let owner = joined.owner
         do {
-            preview = try await environment.albums.invite(token: token)
+            let opened = try await environment.albums.invite(token: token)
+            preview = opened
+            joined.renew(id: opened.album.id, title: opened.album.title, token: token, for: owner)
         } catch {
             preview = nil
             // 押し直して直りうるのは圏外・読めない応答（キャプティブポータルの HTML など）・

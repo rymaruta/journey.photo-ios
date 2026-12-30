@@ -63,6 +63,8 @@ struct DMNewMessageView: View {
     /// グループを作っている・人を足している最中
     @State private var working = false
     @State private var workError: String?
+    /// 押し直しで同じグループを2つ作らないための控え
+    @State private var createOnce = CreateOnce<Set<String>, GroupChange>()
 
     /// 相互フォローか（2026-11-20 owner 判断「相互フォローじゃないと話せない方がいい」）。読めるまでは「分からない」
     @State private var mutual: MutualFollow = .unknownAll
@@ -108,6 +110,12 @@ struct DMNewMessageView: View {
         .webScreen()
         .navigationTitle(GroupPick.title(mode))
         .navigationBarTitleDisplayMode(.inline)
+        // グループを作っている・人を足している間は閉じさせない（2026-12-30。閉じたあとでできたグループが、
+        // 次にこのシートを閉じたときに、選んだ人の会話の代わりに開いていた）
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { SheetCloseButton().disabled(working) }
+        }
+        .sheetSwipeGuard(.busy(working))
         .task(id: auth.userId) { await load() }
         .onChange(of: connectivity.isOffline) { _, offline in
             if !offline, phase == .failed { Task { await load() } }
@@ -351,7 +359,8 @@ struct DMNewMessageView: View {
             working = true
             defer { working = false }
             do {
-                let change = try await environment.groups.create(memberIds: ids)
+                let change = try await environment.groups.create(memberIds: ids, before: Set(store.groups.groups.map(\.id)),
+                                                                     once: createOnce)
                 onGroup?(GroupReady(change: change))
             } catch {
                 workError = GroupText.message(for: error, fallback: L("グループを作れませんでした", "Couldn't create the group"))

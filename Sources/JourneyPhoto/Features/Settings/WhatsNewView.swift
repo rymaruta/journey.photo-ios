@@ -9,9 +9,9 @@ import SwiftUI
 /// 押すと行ける項目は、シートを閉じてから下の札を切り替える（`TabRouter`）。
 ///
 /// **履歴（`mode: .history`・2026-10-18 owner「過去の履歴を見れるようにしたい」）**: 設定から開いたとき。
-/// いちばん上は最新の版を起動時と同じ形で、その下に眉ラベル「これまでのお知らせ」（`JPEyebrowLine`・
-/// 板 02 の眉ラベルと右へ消える真鍮の線）、版ごとに白 8% の区切り線（板 Settings の行の間の線）と
-/// 見出し「1.0.82 · 10月10日」（板 Settings の節の見出しと同じ 12・500・弱い白。数字は等幅）。
+/// いちばん上は最新の月を起動時と同じ形で、その下に眉ラベル「これまでのお知らせ」（`JPEyebrowLine`・
+/// 板 02 の眉ラベルと右へ消える真鍮の線）、月ごとに白 8% の区切り線（板 Settings の行の間の線）と
+/// 見出し「11月」（板 Settings の節の見出しと同じ 12・500・弱い白。数字は等幅）。
 /// 並べ方は `WhatsNew.sections`（Linux で試せる）。起動時（`.launch`）の見た目は変えない
 struct WhatsNewView: View {
 
@@ -49,8 +49,7 @@ struct WhatsNewView: View {
                         }
                         if let heading = section.heading {
                             // 眉ラベルの真下の1つ目は線を引かない（眉ラベルの線と二重になる）
-                            releaseHeading(heading, spoken: section.spokenHeading ?? heading,
-                                           version: section.id, rule: index > 1)
+                            sectionHeading(heading, id: section.id, rule: index > 1)
                         }
                         VStack(alignment: .leading, spacing: 4) {
                             ForEach(Array(section.items.enumerated()), id: \.offset) { i, item in
@@ -89,10 +88,10 @@ struct WhatsNewView: View {
         // 上書きされ、UI テストが主ボタンを見つけられなかった（run 344）
     }
 
-    /// 版の区切り: 白 8% の 1px の線（`JPCardDivider`・板 Settings の行の間の線）→ 12 の余白 →
-    /// 見出し（12・500・text3）。読み上げは「バージョン 1.0.82、10月10日」
+    /// 月の区切り: 白 8% の 1px の線（`JPCardDivider`・板 Settings の行の間の線）→ 12 の余白 →
+    /// 見出し（12・500・text3）
     @ViewBuilder
-    private func releaseHeading(_ text: String, spoken: String, version: String, rule: Bool) -> some View {
+    private func sectionHeading(_ text: String, id: String, rule: Bool) -> some View {
         VStack(alignment: .leading, spacing: JPSpace.s) {
             if rule {
                 JPCardDivider()
@@ -101,9 +100,8 @@ struct WhatsNewView: View {
             Text(text)
                 .font(JPFont.mono(JPTypeScale.caption, medium: true))
                 .foregroundStyle(WebTheme.text3)
-                .accessibilityLabel(spoken)
                 .accessibilityAddTraits(.isHeader)
-                .accessibilityIdentifier("whatsNew.release.\(version)")
+                .accessibilityIdentifier("whatsNew.month.\(id)")
         }
         .padding(.top, JPSpace.xs)
         .padding(.bottom, JPSpace.xxs)

@@ -569,14 +569,30 @@ final class PhotoMapViewModel: ObservableObject {
 
     /// 場所のバッジで絞る・外す。前の語・種類・範囲は外す（残すと、近くにあるのに出ない）
     func show(place next: BadgePlace?) {
-        if next != nil {
-            areaFrame = nil
-            category = nil
-            withoutPhotos = false
-            query = ""
-        }
+        if next != nil { clearAllFilters() }
         place = next
         refresh()
+    }
+
+    /// 語、種類、範囲、「写真がまだ無い所」、場所のバッジを全部外す
+    private func clearAllFilters() {
+        areaFrame = nil
+        category = nil
+        withoutPhotos = false
+        place = nil
+        query = ""  // 欄の打ちかけの字も空になり、ここで絞り直す
+    }
+
+    /// いま使っている人
+    private var owner: String?
+
+    /// 使う人を知らせる。替わったら、前の人の語と絞り込みを次の人に残さない
+    /// （外すかの決まりは「さがす」と同じ。ログインしただけの回は残す）
+    func use(owner next: String?) {
+        guard next != owner else { return }
+        let leaving = owner
+        owner = next
+        if SearchSubmit.forgetsTyping(leaving: leaving) { clearAllFilters() }
     }
 
     /// 観光スポットのピンを置かないほど引いているか（語で探していない回だけ・`OfficialPins.maxLatitudeSpan`）。
