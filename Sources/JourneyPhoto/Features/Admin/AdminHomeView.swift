@@ -441,7 +441,6 @@ enum AdminText {
         L("読み込めなかった写真が\(count)枚あり、数に入っていません",
           "\(Plural.count(count, "photo")) couldn't be loaded and aren't counted")
     }
-    static var viewOnly: String { L("写真は見るだけです（保存や共有はできません）", "Photos are view-only (no saving or sharing)") }
     static var activityEmpty: String { L("まだ操作の記録はありません", "No actions yet") }
     static var activityEmptyHint: String { L("確認済み、非公開、おすすめ、削除をすると、ここに残ります", "Reviews, hides, features and deletes show up here") }
     static var activityNote: String {

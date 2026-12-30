@@ -13,6 +13,22 @@ enum AdminPhotoText {
         return name.isEmpty ? L("名前なし", "No name") : name
     }
 
+    /// その人の初めての投稿の印（1枚の画面で、名前の横に出す）
+    static var firstPost: String { L("初めての投稿", "First post") }
+    static var readMore: String { L("続きを読む", "Read more") }
+
+    /// 説明（段落は改行でつなぐ）。無ければ nil
+    static func description(_ photo: Photo) -> String? {
+        let text = photo.paragraphs.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? nil : text
+    }
+
+    /// タグの一行（写真の詳細の札と同じ字「#夕焼け」・同じ字のタグは1つ）。無ければ nil
+    static func tags(_ photo: Photo) -> String? {
+        let tags = TagInput.uniqueChips(photo.tags ?? []).map(TagInput.chipText)
+        return tags.isEmpty ? nil : tags.joined(separator: "  ")
+    }
+
     /// 写真の目印（大事な順）。色だけでなく言葉で出す。一覧の右の札は先頭の1つ、読み上げと1枚の画面は全部
     static func marks(_ row: AdminPhotoRow, _ context: AdminFilterContext) -> [String] {
         var marks: [String] = []

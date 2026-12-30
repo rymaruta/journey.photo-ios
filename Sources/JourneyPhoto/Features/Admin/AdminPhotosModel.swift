@@ -146,6 +146,9 @@ final class AdminPhotosModel: ObservableObject {
 
     func isPending(_ row: AdminPhotoRow) -> Bool { review.isPending(row) }
 
+    /// その人の初めての投稿か（1枚の画面が印を出す）
+    func isFirstPost(_ id: String) -> Bool { book?.firstPostIds.contains(id) ?? false }
+
     var summary: AdminSummary? { derived.summary }
 
     /// 直近14日の日ごとの公開の投稿数。読めていないときは nil（0 にしない）
