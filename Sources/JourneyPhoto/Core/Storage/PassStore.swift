@@ -20,6 +20,8 @@ final class PassStore: ObservableObject {
     /// 公開一覧に今ある、カードの写真（引けたものだけ。**ここに無い写真のカードは出さない**——
     /// 非公開にした・消した・ブロックした人の写真は公開一覧から落ちる）
     @Published private(set) var photos: [String: Photo] = [:]
+    /// 公開一覧にあるかを確かめ終えた写真の id（一覧に無かった分も入る）。知らせを押した束を開くかを決める
+    @Published private(set) var checkedPhotoIds: Set<String> = []
     /// カードの持ち主の公開プロフィール（名前・アイコン・居住地）
     @Published private(set) var owners: [String: UserProfile] = [:]
     /// 持ち主のプロフィールを引いた時刻（`owners` のうち、サーバーから引いた分だけ）
@@ -120,6 +122,7 @@ final class PassStore: ObservableObject {
         userId = id
         saveBlocked = false
         photos = [:]
+        checkedPhotoIds = []
         owners = [:]
         ownersAt = [:]
         away = nil
@@ -461,6 +464,11 @@ final class PassStore: ObservableObject {
         encounters.contains { $0.deliverAt <= now }
     }
 
+    /// 届いた未開封のカードに、まだ公開一覧で確かめていない物があるか
+    func hasUnchecked(now: Date = Date()) -> Bool {
+        encounters.contains { !$0.opened && $0.deliverAt <= now && !checkedPhotoIds.contains($0.photoId) }
+    }
+
     func markOpened(_ ids: [String]) {
         let set = Set(ids)
         var changed = false
@@ -516,6 +524,7 @@ final class PassStore: ObservableObject {
             found[photo.id] = photo
         }
         photos = found
+        if checkedPhotoIds != wanted { checkedPhotoIds = wanted }
         var changed = false
         for i in encounters.indices {
             guard let photo = found[encounters[i].photoId],
