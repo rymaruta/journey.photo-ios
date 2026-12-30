@@ -230,11 +230,15 @@ final class UploadPlaceCandidatesModel: ObservableObject {
         }
         // 置き場は先に全部取る（あとから1枚ずつ押し下げない）
         for item in wanted where searches[item.id] == nil { searches[item.id] = .searching }
-        for item in wanted {
+        // まだ何も出ていない写真が先（何十枚もあるとき、足した1枚を、静かに探し直す写真の後ろで待たせない）
+        let first = wanted.filter { searches[$0.id] == .searching }, firstIds = Set(first.map(\.id))
+        for item in first + wanted.filter({ !firstIds.contains($0.id) }) {
             // 下書きの間に見つけてあった札は、はじめの1回だけ戻す（その日の札だけの写真は、あとでまたここを通る）
             if searches[item.id] == .searching, let saved = finder.saved(item.id), !saved.isEmpty {
-                let restored = await finder.restore(saved)
+                var restored = await finder.restore(saved)
                 if Task.isCancelled { return }
+                // 許可の無い iPhone（機種変更で写した下書き、許可を戻した人）では、本人の写真を読みに行かない（許可の窓が出る）
+                if finder.libraryAccess().breadth == 0 { for index in restored.indices { restored[index].photoId = nil } }
                 if !restored.isEmpty {
                     fromDraft.insert(item.id)
                     // 今の索引に無くて落ちた候補があっても、下書きの控えは減らさない（答えとして渡さない）
@@ -310,14 +314,16 @@ final class UploadPlaceCandidatesModel: ObservableObject {
         switch answer {
         case .found(let answers):
             let found = PlaceCandidates.merged(day, answers)
-            unsettled.remove(id)
+            // その日の所を引き切れていなければ、端末の中だけをあとで探し直す（AI の答えは控えにあるので、見せ直さない）
+            let missedDay = unfinished.contains(id)
+            if missedDay, PlaceCandidates.isUnanswered(found) { unsettled.insert(id) } else { unsettled.remove(id) }
             show(found, for: id, with: ids, using: finder)
-            finder.answered(.init(found: found, askedAI: true, libraryBreadth: searchedBreadth[id] ?? 0), id)
+            finder.answered(.init(found: found, askedAI: true, libraryBreadth: searchedBreadth[id] ?? 0, missedDay: missedDay), id)
         case .notAsked:
             // 「無かった」と決めない。端末の中には無かったことだけを下書きに残す
             unsettled.insert(id)
             show(day, for: id, with: ids, using: finder)
-            finder.answered(.init(found: day, libraryBreadth: searchedBreadth[id] ?? 0), id)
+            finder.answered(.init(found: day, libraryBreadth: searchedBreadth[id] ?? 0, missedDay: unfinished.contains(id)), id)
         }
     }
 

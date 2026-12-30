@@ -351,6 +351,39 @@ final class DraftPlaceTests: XCTestCase {
         XCTAssertEqual(records(id)[key]?.askedAI, true)
     }
 
+    /// 圏外などでその日の所を引けなかった下書きは、探し終えたことにしない。次に開いたときに引き、AI には見せ直さない
+    func testDayMissedOfflineIsLookedUpNextTime() async throws {
+        let id = save([item()])
+        let key = try XCTUnwrap(store(id).draft(for: "a")?.items.first?.key)
+        store(id).places(for: "a")?.write([key: .init(takenAt: now)])
+        let spots = try index(), shot = LibraryShot(id: "p", date: now.addingTimeInterval(-6 * 3600), lat: 43.06, lng: 141.35)
+        var offline = true, asked = 0
+        let finder = DraftPlaceFinder(library: library(), defaults: defaults, directory: directory)
+        finder.isQuiet = { true }
+        finder.sleep = { _ in await Task.yield() }
+        finder.canAskAI = { true }
+        finder.aiWait = { nil }
+        finder.libraryAccess = { .authorized }
+        finder.makeSearch = {
+            PlaceCandidateSearch(sources: .init(readLines: { _ in [] }, spots: { spots }, catalog: { nil }, ai: { _, _ in asked += 1; return [] }),
+                                 hints: UploadPlaceHintsModel(
+                                    findNearby: { _ in offline ? nil : [NearbyPlace(name: "大通公園", coords: .init(lat: 43.06, lng: 141.35), kind: .sight)] },
+                                    libraryCoordsNear: { _ in nil }, libraryOfDay: { _ in [] }, libraryShots: { _ in [shot] },
+                                    home: { nil }, libraryAccess: { .authorized }))
+        }
+        finder.userChanged(to: "a")
+        try await settle(finder)
+        XCTAssertEqual(records(id)[key]?.places, [])
+        offline = false
+        for _ in 0..<2 {
+            finder.becameActive()
+            try await settle(finder)
+        }
+        XCTAssertEqual(records(id)[key]?.places?.map(\.name), ["大通公園"])
+        XCTAssertEqual(records(id)[key]?.libraryBreadth, 2)
+        XCTAssertEqual(asked, 1)
+    }
+
     /// 開いた画面でも同じ。保存し直すと、探したときの広さが残る
     func testOpenedDraftForgetsEmptyAnswersWhenAccessWidens() async throws {
         let id = UUID().uuidString
@@ -368,6 +401,15 @@ final class DraftPlaceTests: XCTestCase {
             XCTAssertEqual(opened.savedPlaces[photo], isKept ? [] : nil)
             XCTAssertTrue(opened.savedAskedAI.contains(photo), "AI に見せたことを忘れた")
         }
+        // その日の所を引き切れなかった回は、許可が無いままでも探し直す
+        writing.notePlaceAnswer(.init(found: [], askedAI: true, missedDay: true), for: writing.items[0].id)
+        XCTAssertTrue(writing.saveDraft(now: now))
+        let opened = model(entry: id)
+        opened.libraryAccess = { .denied }
+        let restored = await opened.openEntry(id)
+        XCTAssertTrue(restored)
+        XCTAssertNil(opened.savedPlaces[opened.items[0].id], "引き切れなかったのに、探し終えたことにした")
+        XCTAssertTrue(opened.savedAskedAI.contains(opened.items[0].id))
     }
 
     func testDuplicateKeepsTheFoundPlaces() throws {

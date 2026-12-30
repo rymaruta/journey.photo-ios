@@ -143,11 +143,12 @@ final class PlaceCandidateSearch {
         guard let seen, !Task.isCancelled else { return ([], false) }
         let unnamed = seen.filter { $0.spot == nil }.map(\.place.coords)
         let rest = dayLimit - Date().timeIntervalSince(start)
-        let isAll = unnamed.isEmpty ? true : await AsyncTimeout.firstWithin(seconds: rest) { await self.hints.lookUp(unnamed) } ?? false
+        let isNamed = unnamed.isEmpty ? true : await AsyncTimeout.firstWithin(seconds: rest) { await self.hints.lookUp(unnamed) } ?? false
         let found = seen.compactMap { place, spot in
             PlaceCandidates.sameDay(place, spot: spot, nearby: hints.nearbyByKey[PhotoPlaceHints.cacheKey(place.coords)] ?? [])
         }
-        return (found, isAll)
+        // 観光スポットの一覧を読めなかった回は、名前の付く所を落としているかもしれない
+        return (found, isNamed && (seen.isEmpty || hints.spotIndex != nil))
     }
 
     /// その日に居た所と、すぐ近くの観光スポット（7,000行あまりをたどるので、画面の処理の外で）
@@ -156,7 +157,9 @@ final class PlaceCandidateSearch {
         let places = await hints.dayPlaces(for: item, in: items)
         guard !places.isEmpty, !Task.isCancelled else { return [] }
         if hints.spotIndex == nil {
-            let index = await sources.spots()
+            // 一覧が遅い回は、Apple の地図に聞く時間を残して先へ進む
+            let index = await AsyncTimeout.firstWithin(seconds: dayLimit / 2) { await self.sources.spots() } ?? []
+            if Task.isCancelled { return [] }
             if !index.isEmpty { hints.useSpots(index) }
         }
         let index = hints.spotIndex ?? []

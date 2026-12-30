@@ -846,8 +846,8 @@ final class UploadViewModel: ObservableObject {
                                                 takenAtIsExact: photo.prepared.placeHint?.takenAtIsExact == true ? true : nil)
             if photo.prepared.coords == nil {
                 record.places = placeAnswers[photo.id]?.found.map(DraftPlaceStore.Place.init) ?? savedPlaces[photo.id]
-                let breadth = placeAnswers[photo.id]?.libraryBreadth ?? savedBreadth[photo.id] ?? 0
-                if record.places != nil, breadth > 0 { record.libraryBreadth = breadth }
+                let breadth = placeAnswers[photo.id]?.breadthToKeep ?? savedBreadth[photo.id] ?? 0
+                if record.places != nil, breadth != 0 { record.libraryBreadth = breadth }
                 if placeAnswers[photo.id]?.askedAI == true || savedAskedAI.contains(photo.id) { record.askedAI = true }
             }
             if record != .init() { records[key] = record }

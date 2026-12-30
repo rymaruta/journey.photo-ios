@@ -243,7 +243,9 @@ final class DraftPlaceFinder {
                 await search.askAI(for: target, in: [target] + others) { [weak self] in self?.waiting(key, in: id, owner: owner) != nil }
             }
             guard !Task.isCancelled else { return }
-            if case .found(let found) = answer { outcome = .init(found: PlaceCandidates.merged(outcome.found, found), askedAI: true) } else {
+            if case .found(let found) = answer {
+                outcome = .init(found: PlaceCandidates.merged(outcome.found, found), askedAI: true, missedDay: outcome.missedDay)
+            } else {
                 guard outcome.isComplete else { return }
                 isOwed = true
             }
@@ -253,7 +255,8 @@ final class DraftPlaceFinder {
         let keys = Set(latest.items.compactMap(\.key))
         var next = places.read().filter { keys.contains($0.key) }
         next[key, default: .init()].places = outcome.found.map(DraftPlaceStore.Place.init)
-        next[key]?.libraryBreadth = breadth > 0 ? breadth : nil
+        outcome.libraryBreadth = breadth
+        next[key]?.libraryBreadth = outcome.breadthToKeep == 0 ? nil : outcome.breadthToKeep
         if outcome.askedAI { next[key]?.askedAI = true }
         places.write(next)
         if !outcome.found.isEmpty { library.noteChanged() }

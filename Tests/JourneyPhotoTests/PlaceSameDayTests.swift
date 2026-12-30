@@ -335,6 +335,64 @@ final class PlaceSameDayTests: XCTestCase {
         }
     }
 
+    /// 許可の無い iPhone で開いた下書きでは、札の絵に本人の写真を使わない（読みに行くと、許可の窓が勝手に出る）
+    func testSavedCardsDoNotTouchTheLibraryWithoutAccess() async throws {
+        let day = card("渡月橋", .sameDay, photoId: "p")
+        for access in [StoryCameraRules.LibraryAccess.notDetermined, .authorized] {
+            let model = UploadPlaceCandidatesModel(), item = photo()
+            await model.refresh(shown: [item], in: [item], attaches: true, using: .init(
+                find: { _ in .init(found: []) }, saved: { _ in [.init(day)] }, restore: { _ in [day] }, savedBreadth: { _ in 2 },
+                libraryAccess: { access }))
+            guard case .cards(let cards, _) = model.area(for: item, attaches: true) else { return XCTFail("札が無い") }
+            XCTAssertEqual(cards.map(\.photoId), [access == .authorized ? "p" : nil])
+        }
+    }
+
+    /// その日の所を引き切れなかった写真は、AI が「無い」と答えても、あとで探し直す。下書きにも探し終えたと残さない
+    func testMissedDayIsLookedUpAgain() async throws {
+        let model = UploadPlaceCandidatesModel(), item = photo()
+        var missed = true, notes: [PlaceCandidates.Outcome] = []
+        func look() async {
+            await model.refresh(shown: [item], in: [item], attaches: true, using: .init(
+                find: { _ in .init(found: missed ? [] : [self.card("渡月橋", .sameDay)], missedDay: missed) },
+                answered: { outcome, _ in notes.append(outcome) }, askAI: { _ in .found([]) }, libraryAccess: { .authorized }))
+        }
+        await look()
+        XCTAssertNil(shown(model, item))
+        missed = false
+        model.lookAgain()
+        await look()
+        XCTAssertEqual(shown(model, item), ["渡月橋"])
+        XCTAssertEqual(notes.map(\.breadthToKeep), [-1, 2])
+        // 許可の無い人の写真（一緒に選んだ写真の所）も、引き切れなかった回は探し直す
+        XCTAssertNil(DraftPlaceStore.Record(places: [], libraryBreadth: -1).settledPlaces(for: .denied))
+        XCTAssertEqual(PlaceCandidates.Outcome(found: [card("字", .text)], libraryBreadth: 2, missedDay: true).breadthToKeep, 2)
+    }
+
+    /// 観光スポットの一覧を読めない回も、地図で名前の付く所は出す。ただし、引き切れたとは言わない
+    func testUnreadSpotIndexIsNotAFinishedSearch() async throws {
+        let item = photo(at: time(4, minutes: 150))
+        let outcome = await (try search(day(), spots: [])).find(for: item, in: [item], attaches: true)
+        XCTAssertEqual(names(outcome).first, "伏見稲荷大社")
+        XCTAssertTrue(outcome.missedDay)
+    }
+
+    /// 足した写真を、静かに探し直す写真より先に探す
+    func testNewPhotoDoesNotWaitBehindQuietOnes() async throws {
+        let model = UploadPlaceCandidatesModel(), old = [photo(1), photo(2)], new = photo(3)
+        var looked: [UUID] = []
+        func look(_ items: [PendingPhoto]) async {
+            await model.refresh(shown: items, in: items, attaches: true, using: .init(find: { item in
+                looked.append(item.id)
+                return .init(found: [self.card("渡月橋", .sameDay)])
+            }))
+        }
+        await look(old)
+        looked = []
+        await look(old + [new])
+        XCTAssertEqual(looked, [new.id] + old.map(\.id))
+    }
+
     // MARK: - 4. 言葉
 
     func testLineTellsWhereTheCardsCameFrom() {

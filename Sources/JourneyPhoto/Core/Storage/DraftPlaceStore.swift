@@ -34,7 +34,8 @@ struct DraftPlaceStore {
         var places: [Place]?
         /// AI にも見せたか。無ければ見せていない（あとで AI を許したら、そこだけ続きを探す）
         var askedAI: Bool?
-        /// 探したときに読めた写真の広さ（`LibraryAccess.breadth`）。前の版の控えには無い（読めなかったと見る）
+        /// 探したときに読めた写真の広さ（`LibraryAccess.breadth`）。前の版の控えには無い（読めなかったと見る）。
+        /// -1 は、その日の所を引き切れなかった回（`PlaceCandidates.Outcome.breadthToKeep`）
         var libraryBreadth: Int?
 
         /// 見つけた場所のうち、今も探し終えたと言える答え。許可が広がったら、無かった写真（その日の所しか無い写真も）は「まだ探していない」に戻す

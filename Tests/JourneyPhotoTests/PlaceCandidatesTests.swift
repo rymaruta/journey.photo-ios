@@ -517,10 +517,10 @@ final class PlaceCandidatesTests: XCTestCase {
         asked = []
         await refresh(model, [a, b, located, written]) { asked.append($0.id); return [] }
         XCTAssertEqual(asked, [], "同じ写真を探し直した")
-        // 写真を足したら、見つからなかった写真だけ探し直す
+        // 写真を足したら、見つからなかった写真だけ探し直す（足した写真のあとで）
         let c = photo(5)
         await refresh(model, [a, b, c]) { asked.append($0.id); return [] }
-        XCTAssertEqual(asked, [b.id, c.id])
+        XCTAssertEqual(asked, [c.id, b.id], "足した写真が先")
         XCTAssertEqual(model.area(for: a, attaches: true), .cards(found, query: ""), "出ている札が動いた")
         // 外した写真の分は残さない
         await refresh(model, [c]) { _ in [] }

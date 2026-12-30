@@ -262,6 +262,9 @@ enum PlaceCandidates {
         /// その日の所の名前を、時間の中で全部は引けなかった。ほかは調べ終えているので `isComplete` は変えない
         var missedDay = false
 
+        /// 下書きの控えに残す広さ。その日の所を引き切れず、答えも無い写真は -1（許可の無い 0 より狭い）にして、次に開いたときに探し直す
+        var breadthToKeep: Int { missedDay && PlaceCandidates.isUnanswered(found) ? -1 : libraryBreadth }
+
         /// 端末の中では最後まで調べて、答えが無かった（AI に見せてよい）
         var isEmptyHanded: Bool { isComplete && PlaceCandidates.isUnanswered(found) }
     }
