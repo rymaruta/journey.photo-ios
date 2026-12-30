@@ -165,6 +165,44 @@ final class LongUseLimitsTests: XCTestCase {
         XCTAssertNil(store.encounters.first?.photoMissing)
     }
 
+    /// 🔴 圏外（サーバーの不調）で返る端末の控えでも決めない。この起動で前に網から読んだ控えでも同じ。
+    /// 網で確かめられたら決める
+    func testOfflineResolveDecidesNothingUntilTheNetworkAnswers() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("pass-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = PassStore(root: root, defaults: UserDefaults(suiteName: UUID().uuidString)!, schedule: { _, _, _, _ in })
+        store.use(userId: "me")
+        store.update { $0.enabled = true; $0.cardPhotoId = "mine" }
+        let list = #"[{"id":"old","src":"https://x/old.jpg","userId":"ann"}]"#
+        let gallery = PublicGalleryService(url: URL(string: "https://site.example.test/app/data/photos.json")!,
+                                           session: session, snapshot: PhotoSnapshotStore(fileName: UUID().uuidString))
+        StubProtocol.respond(path: "photos.json", status: 200, body: list)
+        let before = try await gallery.fetchPhotosTagged(force: true)
+        XCTAssertTrue(before.confirmed)
+
+        StubProtocol.reset()
+        StubProtocol.respond(status: 503, body: "{}")
+        let fallback = try await gallery.fetchPhotosTagged(force: true)
+        XCTAssertEqual(fallback.photos.map(\.id), ["old"])
+        XCTAssertFalse(fallback.confirmed, "読めなかった回の控えを、網で確かめた一覧と言った")
+
+        XCTAssertNotNil(store.record(.init(photoId: "new", showsFrom: true, note: ""), at: now.addingTimeInterval(-60)))
+        // 60秒の控えを持たない別の口（起動し直した後と同じ）で、端末の控えだけが返る
+        let snapshot = PhotoSnapshotStore(fileName: UUID().uuidString)
+        snapshot.save(Data(list.utf8))
+        let relaunched = PublicGalleryService(url: URL(string: "https://site.example.test/app/data/photos.json")!,
+                                              session: session, snapshot: snapshot)
+        let profiles = ProfileService(api: api)
+        await store.resolve(gallery: relaunched, profiles: profiles, scope: .photosOnly, now: now)
+        XCTAssertNil(store.encounters.first?.photoMissing, "圏外の古い一覧で「写真が無い」と決めた")
+        XCTAssertTrue(store.hasUnchecked(now: now))
+
+        StubProtocol.respond(path: "photos.json", status: 200, body: list)
+        await store.resolve(gallery: relaunched, profiles: profiles, scope: .photosOnly, now: now)
+        XCTAssertEqual(store.encounters.first?.photoMissing, true)
+        XCTAssertFalse(store.hasUnchecked(now: now))
+    }
+
     /// 🔴 一度引いた持ち主は、アプリを開き直しても引き直さない。帳から消した・退会した分は残さない
     func testOwnersSurviveARelaunch() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("pass-\(UUID().uuidString)")

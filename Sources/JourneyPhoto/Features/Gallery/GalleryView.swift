@@ -521,8 +521,8 @@ struct GalleryView: View {
         guard pass.hasPendingOpen, passDeck == nil, pass.userId != nil else { return }
         let now = Date()
         let cards = passCards(now: now)
-        switch PassOpenDecision.decide(showable: cards.count, hasUnchecked: pass.hasUnchecked(now: now),
-                                       finished: finished) {
+        switch PassOpenDecision.decide(showable: cards.count, hasUnopened: pass.hasUnopened(now: now),
+                                       hasUnchecked: pass.hasUnchecked(now: now), finished: finished) {
         case .wait: return
         case .open: passDeck = PassDeck(cards: cards)
         case .giveUp: break

@@ -68,13 +68,13 @@ struct PassSettingsView: View {
                 pass.update { $0.enabled = true }
                 PassCoordinator.shared.turnedOn()
                 // 乗車券を選んでいなければ、そのまま選ぶ画面へ（選ぶまで電波は出さない）
-                if pass.settings.cardPhotoId == nil {
+                if pass.settings.livePhotoId == nil {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { showPick = true }
                 }
             }
         }
         .navigationDestination(isPresented: $showPick) { PassCardPickView() }
-        .task(id: pass.settings.cardPhotoId) { await loadCard() }
+        .task(id: pass.settings.livePhotoId) { await loadCard() }
         // 積む動きの最中にシートを出すと黙って無視されることがあるので、積み終わるのを少し待つ
         .task {
             guard startsWithIntro, !introOffered else { return }
@@ -93,7 +93,7 @@ struct PassSettingsView: View {
     }
 
     private func loadCard() async {
-        let id = pass.settings.cardPhotoId
+        let id = pass.settings.livePhotoId
         let fetched: [Photo]? = id == nil ? [] : try? await environment.gallery.fetchPhotos()
         let outcome = PassCardLoad.cardPhoto(id: id, fetched: fetched, previous: cardPhoto)
         cardPhoto = outcome.photo
@@ -229,7 +229,7 @@ struct PassSettingsView: View {
     }
 
     private var cardDetail: String {
-        guard pass.settings.cardPhotoId != nil else { return L("まだ選んでいません", "Not chosen yet") }
+        guard pass.settings.livePhotoId != nil else { return L("まだ選んでいません", "Not chosen yet") }
         let title = cardPhoto?.displayTitle ?? L("選んだ写真", "Chosen photo")
         let note = pass.settings.note
         return note.isEmpty ? title : L("\(title)\u{2002}「\(note)」", "\(title)\u{2002}\u{201C}\(note)\u{201D}")

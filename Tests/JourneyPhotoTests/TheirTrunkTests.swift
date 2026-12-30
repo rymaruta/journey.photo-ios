@@ -458,6 +458,12 @@ final class TheirTrunkTests: XCTestCase {
         // 2026-12-10: 乗車券は切り替えをオンにしたときだけ入ることは、見本のすぐ上の入切の題と説明が言う（見本の一言からは外した）
         XCTAssertEqual(TrunkPrivacyText.ticketDetail(PassSettings()), "すれちがいで交換する1枚です")
         XCTAssertFalse(TrunkPrivacyText.seenNote.contains("乗車券"))
+        // 選んだ写真を消した・非公開にした人にも、入っていない訳を言う
+        var held = optedIn()
+        XCTAssertEqual(TrunkPrivacyText.ticketDetail(held), "すれちがいで交換する1枚です")
+        held.heldPhotoId = held.cardPhotoId
+        XCTAssertNil(TrunkTicket.wanted(held))
+        XCTAssertTrue(TrunkPrivacyText.ticketDetail(held).contains("乗車券を選ぶと入ります"), "外れた訳を言わない")
     }
 
     func testSyncActionTable() {
@@ -671,10 +677,11 @@ final class TheirTrunkTests: XCTestCase {
         XCTAssertNotNil(sync.known("me"), "外せていないのに外したと覚えた")
         let failed = StubProtocol.requestCount
 
-        // 起動し直した後の合図。入口の店はまだ読めていない
+        // 起動し直した後の合図。入口の店はまだ読めておらず、口の有無（`TrunkAvailability`）も決まっていない
         let relaunched = TrunkTicketSync(defaults: defaults, currentUser: { store.userId }, entry: TrunkEntryStore())
         StubProtocol.respond(status: 200, body: #"{"pocket":[],"stuck":[]}"#)
-        await relaunched.settle(store, service: service(), available: true, preview: false)
+        XCTAssertFalse(TrunkAvailability.shared.isAvailable)
+        await relaunched.settle(store, service: service(), preview: false)
         XCTAssertEqual(StubProtocol.requestCount, failed + 1, "外せなかった1枚が、人に見えたまま残った")
         XCTAssertTrue(json(StubProtocol.lastBody)?["ticket"] is NSNull)
         await relaunched.settle(store, service: service(), available: true, preview: false)

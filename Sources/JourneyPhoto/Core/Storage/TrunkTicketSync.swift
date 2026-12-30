@@ -6,7 +6,7 @@ import Combine
 /// - 置くのは `TrunkTicket.wanted` が返す1枚だけ（本人が「わたしの乗車券もトランクに入れる」をオンにし、
 ///   すれちがいがオンで、乗車券を選んであるとき）。どれかが外れたら `null` で外す
 /// - 呼ばれるのは**すれちがいの設定が変わったとき**（`PassStore.update` の後ろ・`onSettingsChanged`）と、設定を開いたとき、
-///   電波が戻ったときと裏から戻ったとき（`settle`・2026-12-30。圏外で外せなかった1枚が、設定を開くまで人に見え続けた）
+///   起動したとき・電波が戻ったとき・裏から戻ったとき（`settle`・2026-12-30。圏外で外せなかった1枚が、設定を開くまで人に見え続けた）
 /// - サーバーに今ある1枚（最後に読んだ・書いた値）を人ごとに覚え、**同じなら送らない**
 /// - **中身が理由の断り**（`ticketNotPublic`・`badTicket`・`badRequest`）だけを、訳ごと人ごとに覚える
 ///   （起動し直しても設定に訳が出る）。同じ中身では送り直さない。ただし:
@@ -150,11 +150,13 @@ final class TrunkTicketSync: ObservableObject {
         return reason
     }
 
-    /// 送り残しを揃える（電波が戻った・裏から戻った）。揃っていれば何も送らず、サーバーから読むこともしない。
+    /// 送り残しを揃える（起動した・電波が戻った・裏から戻った）。揃っていれば何も送らず、サーバーから読むこともしない。
     /// **帳の設定を読めていない間は何もしない**（既定のオフのまま揃えると、本人が入れた1枚を外す）
     func settle(_ store: PassStore, service: TrunkService, available: Bool? = nil, preview: Bool? = nil) async {
-        guard let settings = store.loadedSettings else { return }
-        await sync(userId: store.userId, settings: settings, service: service, available: available, preview: preview)
+        guard let settings = store.loadedSettings, let userId = store.userId else { return }
+        // サーバーに1枚あると覚えている人は、トランクの口がある。起動した直後は口の有無がまだ決まっていないので、それで代える
+        let available = available ?? (known(userId) != nil ? true : nil)
+        await sync(userId: userId, settings: settings, service: service, available: available, preview: preview)
     }
 
     /// 置けた・外せた答え（書いたあとの状態）を覚え、入口の店にも入れる（店の古い中身で記憶を戻さない）

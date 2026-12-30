@@ -509,6 +509,11 @@ final class PassStore: ObservableObject {
         encounters.contains { $0.deliverAt <= now }
     }
 
+    /// 届いた未開封のカードがあるか（見せられるかは問わない）
+    func hasUnopened(now: Date = Date()) -> Bool {
+        encounters.contains { !$0.opened && $0.deliverAt <= now }
+    }
+
     /// 届いた未開封のカードに、まだ公開一覧で確かめていない物があるか
     func hasUnchecked(now: Date = Date()) -> Bool {
         encounters.contains { !$0.opened && $0.deliverAt <= now && !checkedPhotoIds.contains($0.photoId) }
@@ -541,11 +546,11 @@ final class PassStore: ObservableObject {
         let owner = userId
         let due = encounters.filter { $0.deliverAt <= now }
         guard owner != nil, !due.isEmpty else { return true }
-        guard let all = try? await gallery.fetchPhotos() else { return false }
+        guard let list = try? await gallery.fetchPhotosTagged() else { return false }
         // 取り消された回に返るのは、端末に残した古い一覧のことがある。それで「一覧に無い」と決めない（2026-12-30）
         guard !Task.isCancelled else { return false }
         guard userId == owner else { return true }
-        let found = applyResolved(all: all, now: now)
+        let found = applyResolved(all: list.photos, confirmed: list.confirmed, now: now)
         let shown = encounters.filter { $0.deliverAt <= now && found[$0.photoId] != nil }
         var fetched = false
         for id in PassOwnerFetch.ids(for: shown, scope: scope, fetchedAt: ownersAt, now: now) {
@@ -563,19 +568,23 @@ final class PassStore: ObservableObject {
 
     /// 公開一覧（`all`）から、届いたカードの写真と持ち主を決める。**一覧に無い写真のカードは見せない**
     /// （次に引いたときに一覧へ戻っていれば、また見える）。返すのは引けた写真
+    ///
+    /// - Parameter confirmed: 網で確かめた一覧か。端末に残した古い一覧（圏外、サーバーの不調）なら false で、
+    ///   載っていない写真を「無い」と決めない（載せたばかりの写真かもしれない・2026-12-30）
     @discardableResult
-    func applyResolved(all: [Photo], now: Date = Date()) -> [String: Photo] {
+    func applyResolved(all: [Photo], confirmed: Bool = true, now: Date = Date()) -> [String: Photo] {
         let wanted = Set(encounters.filter { $0.deliverAt <= now }.map(\.photoId))
         var found: [String: Photo] = [:]
         for photo in all where wanted.contains(photo.id) && PassExchange.isPublicCard(photo) {
             found[photo.id] = photo
         }
         photos = found
-        if checkedPhotoIds != wanted { checkedPhotoIds = wanted }
+        let checked = confirmed ? wanted : checkedPhotoIds.intersection(wanted).union(found.keys)
+        if checkedPhotoIds != checked { checkedPhotoIds = checked }
         var changed = false
         for i in encounters.indices where wanted.contains(encounters[i].photoId) {
             let missing: Bool? = found[encounters[i].photoId] == nil ? true : nil
-            if encounters[i].photoMissing != missing {
+            if encounters[i].photoMissing != missing, confirmed || missing == nil {
                 encounters[i].photoMissing = missing
                 changed = true
             }

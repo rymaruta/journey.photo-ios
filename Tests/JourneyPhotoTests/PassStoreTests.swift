@@ -368,8 +368,8 @@ final class PassStoreTests: XCTestCase {
     func testPressedNoticeWaitsForTheNewTicket() async throws {
         let store = makeStore()
         func decide(finished: Bool = false, now: Date) -> PassOpenDecision {
-            .decide(showable: store.unopened(blocked: [], now: now).count, hasUnchecked: store.hasUnchecked(now: now),
-                    finished: finished)
+            .decide(showable: store.unopened(blocked: [], now: now).count, hasUnopened: store.hasUnopened(now: now),
+                    hasUnchecked: store.hasUnchecked(now: now), finished: finished)
         }
         XCTAssertEqual(decide(now: at(16, 9)), .giveUp, "届いた券が無いのに待った")
         store.record(payload("old"), at: at(16, 10))
@@ -384,20 +384,43 @@ final class PassStoreTests: XCTestCase {
         store.applyResolved(all: [try photo("old", owner: "a"), try photo("new", owner: "b")], now: now)
         XCTAssertEqual(decide(now: now), .open)
 
-        // 一覧に無い写真は、確かめたら待たない
+        // 一覧に無い写真は、引き直しが終わったら待たない
         store.markOpened(store.encounters.map(\.id))
         store.record(payload("gone"), at: at(16, 12))
         XCTAssertEqual(decide(now: at(16, 12, 1)), .wait)
         store.applyResolved(all: [try photo("new", owner: "b")], now: at(16, 12, 1))
-        XCTAssertEqual(decide(now: at(16, 12, 1)), .giveUp)
+        XCTAssertEqual(decide(finished: true, now: at(16, 12, 1)), .giveUp)
+
+        // 🔴 前に確かめて無かった券の知らせを押した回は、引き直しを待つ（電波が戻って写真が引けることがある）
+        XCTAssertEqual(decide(now: at(16, 12, 1)), .wait, "引き直す前に諦めた")
+        store.applyResolved(all: [try photo("gone", owner: "b")], now: at(16, 12, 2))
+        XCTAssertEqual(decide(finished: true, now: at(16, 12, 2)), .open)
+    }
+
+    /// 🔴 **端末に残した古い一覧（圏外）では「写真が無い」と決めない。** 引けた写真は出し、前の印は外す
+    func testUnconfirmedListDecidesNothingAboutMissingPhotos() async throws {
+        let store = makeStore()
+        store.record(payload("old"), at: at(16, 10))
+        store.applyResolved(all: [], now: at(16, 10, 1))
+        XCTAssertEqual(store.instantNoticeCount(now: at(16, 10, 1)), 0)
+        store.record(payload("new"), at: at(16, 11))
+        store.applyResolved(all: [try photo("old", owner: "a")], confirmed: false, now: at(16, 11, 1))
+        XCTAssertEqual(store.encounters.map(\.photoMissing), [nil, nil])
+        XCTAssertEqual(store.instantNoticeCount(now: at(16, 11, 1)), 2, "新しい写真の券を枚数から落とした")
+        XCTAssertTrue(store.hasUnchecked(now: at(16, 11, 1)), "古い一覧で確かめ終えたことにした")
+        XCTAssertEqual(store.unopened(blocked: [], now: at(16, 11, 1)).map(\.photoId), ["old"])
+        // 網で確かめて無かった印は、次に古い一覧しか読めなくても残す
+        store.applyResolved(all: [try photo("old", owner: "a")], now: at(16, 11, 2))
+        store.applyResolved(all: [try photo("old", owner: "a")], confirmed: false, now: at(16, 11, 3))
+        XCTAssertEqual(store.instantNoticeCount(now: at(16, 11, 3)), 1)
     }
 
     /// 前に確かめた券が見せられる間に新しい券が届いた回も、そろうのを待つ。読めなければ、見せられる分だけ開く
     func testPressedNoticeOpensWhatItCanAfterAFailure() async {
-        XCTAssertEqual(PassOpenDecision.decide(showable: 2, hasUnchecked: true, finished: false), .wait)
-        XCTAssertEqual(PassOpenDecision.decide(showable: 2, hasUnchecked: true, finished: true), .open)
-        XCTAssertEqual(PassOpenDecision.decide(showable: 2, hasUnchecked: false, finished: false), .open)
-        XCTAssertEqual(PassOpenDecision.decide(showable: 0, hasUnchecked: true, finished: true), .giveUp)
+        XCTAssertEqual(PassOpenDecision.decide(showable: 2, hasUnopened: true, hasUnchecked: true, finished: false), .wait)
+        XCTAssertEqual(PassOpenDecision.decide(showable: 2, hasUnopened: true, hasUnchecked: true, finished: true), .open)
+        XCTAssertEqual(PassOpenDecision.decide(showable: 2, hasUnopened: true, hasUnchecked: false, finished: false), .open)
+        XCTAssertEqual(PassOpenDecision.decide(showable: 0, hasUnopened: true, hasUnchecked: true, finished: true), .giveUp)
     }
 
     /// 通報した写真のカードは見せない・帳から外したカードは記録ごと消える（カードの「…」・審査 1.2）

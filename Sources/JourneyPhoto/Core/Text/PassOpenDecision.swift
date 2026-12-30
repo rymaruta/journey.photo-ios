@@ -14,10 +14,13 @@ enum PassOpenDecision: Equatable {
 
     /// - Parameters:
     ///   - showable: いま見せられる、まだ開いていない券の枚数
+    ///   - hasUnopened: 届いた未開封の券があるか（見せられない券も数える・`PassStore.hasUnopened`）
     ///   - hasUnchecked: 届いた未開封の券に、まだ公開一覧で確かめていない物があるか（`PassStore.hasUnchecked`）
     ///   - finished: 引き終えたか（読めなかった回も。取り消された回は違う）
-    static func decide(showable: Int, hasUnchecked: Bool, finished: Bool) -> PassOpenDecision {
+    static func decide(showable: Int, hasUnopened: Bool, hasUnchecked: Bool, finished: Bool) -> PassOpenDecision {
         if hasUnchecked, !finished { return .wait }
-        return showable > 0 ? .open : .giveUp
+        if showable > 0 { return .open }
+        // 前に確かめて一覧に無かった券も、押した回にもう一度引き直す。その答えが出るまで諦めない
+        return hasUnopened && !finished ? .wait : .giveUp
     }
 }
