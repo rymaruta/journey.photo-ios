@@ -4,13 +4,13 @@ import UIKit
 import UIKit.UIGestureRecognizerSubclass
 #endif
 
-/// プロフィールの下の札（投稿 / 旅の記録 / 行きたい場所 / 保存・人のページは 投稿 / マップ）の中身を
+/// プロフィールの下の札（投稿 / 旅の記録 / 行きたい場所 / 保存・人のページは 投稿）の中身を
 /// **横に並べて持つ**入れ物。マイページと人のページで同じ部品。
 ///
 /// **2026-10-24 判断（owner「切り替えスムーズにできるようにしたい」）。** 以前の引っかかり（コードで確かめた原因）:
 /// 1. 中身が `if tab == … else if …` の枝だったので、札を替えるたびに前の中身を捨てて作り直していた。
 ///    格子の写真（`RemoteImage` ＝ `AsyncImage`・手元に絵の控えを持たない）は戻るたびに読み込み中の輪から
-///    出直してちらつき、人のページの地図は作り直しで位置が戻っていた（通信の読み直しは無い——中身は画面の
+///    出直してちらついていた（通信の読み直しは無い——中身は画面の
 ///    持つ一覧から作る）
 /// 2. 中身の高さが札ごとに違い、長い格子を下まで送ってから短い札へ替えると、スクロールの位置が
 ///    詰められて札の行ごと跳んだ
@@ -37,16 +37,10 @@ struct ProfileTabPager<Tab: PagedTab, Page: View>: View {
     @Binding var selection: Tab
     /// 中身の最低の高さ（画面に見えている高さ）。0 なら付けない
     var minHeight: CGFloat = 0
-    /// 横の払いを受けない札（人のページの地図——地図の横の操作とぶつかる）。札の行の払いは受ける。
-    /// **その札へ入る払いは受ける**（投稿の中身を左へ払えば地図へ移る）——止めるのは、その札を
-    /// 選んでいる間の中身の上だけ（`ProfileTabSwipe.enabled`・2026-10-28 判断）
-    var swipeBlocked: Set<Tab> = []
     /// 札の行が見えている上端からどれだけ上へ出ているか（深く送った回だけ正・`ProfileTabScroll.rowOverflow`）。
     /// **値ではなく読み方で受ける**（2026-10-28）——値で受けると、呼ぶ側は送るたびに変わる上端を
     /// 見張る値に置くことになり、1フレームごとに画面全体が作り直される（`ProfileTabRowSpot`）。読むのは払い始めだけ
     var rowOverflow: () -> CGFloat = { 0 }
-    /// 画面を開いて手が空いたら先に作っておく札（人のページの地図——払いの途中に初めて作ると引っかかる）
-    var prebuilt: [Tab] = []
     /// 選んでいる札から2つ以上離れた札の中身を捨てるか（2026-10-31 #426 確かめ役の見直し・ホームの重さ）。
     /// 既定は持ち続ける（マイページ・人のページ）。ホームは写真の一覧が長いので、選んでいる札と左右の隣だけを持つ
     /// ——隣へは払っている間に作り（`willShow`）、戻りは隣なので作り直さない（`ProfileTabPages.trim`）。
@@ -113,7 +107,7 @@ struct ProfileTabPager<Tab: PagedTab, Page: View>: View {
         .frame(minHeight: minHeight, alignment: .top)
         .clipped()
         .modifier(ProfileTabSwipe(tabs: tabs, selection: $selection,
-                                  enabled: !swipeBlocked.contains(selection), follow: dragBox,
+                                  follow: dragBox,
                                   extendsUp: swipeExtendsUp,
                                   willShow: { next in prepare(next) }))
         .onAppear {
@@ -127,13 +121,6 @@ struct ProfileTabPager<Tab: PagedTab, Page: View>: View {
         }
         // 払いの途中で画面を離れたら、ずらしを残さない
         .onDisappear { dragBox.offset = 0 }
-        .task {
-            // 開いてすぐは見えている札の読み込みを優先し、少し待ってから作る
-            guard !prebuilt.isEmpty else { return }
-            try? await Task.sleep(nanoseconds: ProfileTabPrebuild.delayNanoseconds)
-            guard !Task.isCancelled else { return }
-            for tab in prebuilt where tabs.contains(tab) && !pages.isBuilt(tab) { pages.select(tab) }
-        }
     }
 }
 
@@ -217,11 +204,6 @@ struct ProfileTabSection<Tab: PagedTab, Page: View>: View {
             }
         }
     }
-}
-
-/// 画面を開いてから先に札を作るまでの待ち
-enum ProfileTabPrebuild {
-    static let delayNanoseconds: UInt64 = 1_200_000_000
 }
 
 /// 指に付いてくる横の量の箱。**見張るのは2つだけ**: 中身をずらす `ProfileTabDragOffset` と、
@@ -335,16 +317,10 @@ enum ProfileTabMotion {
 ///   中身（`ProfileTabPager`）に加え、マイページ・人のページの札の行も同じ箱（`tabPager.drag`）を渡す——
 ///   札の行の上で払っても中身と線が指に付いてくる（2026-11-13 #187 案 B。線は `ProfileTabColumnRow` が見張る）。
 ///   渡さない札の行（`ProfileTabSection` の字の札・フォロー一覧など）は、離したときに替わる
-///
-/// `enabled` が false の札（人のページの地図）では、この部品の枠の中の指を受けない——地図を横に
-/// 動かす操作を優先する（2026-10-28 判断: 地図の中で払って札を替えると、地図を動かしたいのか札を替え
-/// たいのか指だけでは分けられない。地図から出るのは札の行の払いか札を押す。地図へ入る払いは投稿の中身で効く）
 struct ProfileTabSwipe<Tab: PagedTab>: ViewModifier {
 
     let tabs: [Tab]
     @Binding var selection: Tab
-    /// false のときは中の操作（地図など）にだけ渡す
-    var enabled: Bool = true
     /// 指に付いてくる横の量の書き込み先（中身を動かす `ProfileTabPager` だけが渡す）
     var follow: ProfileTabDrag? = nil
     /// 指を受ける枠を上へ広げる量（`ProfileTabPager.swipeExtendsUp`）
@@ -370,7 +346,6 @@ struct ProfileTabSwipe<Tab: PagedTab>: ViewModifier {
         content
             .background {
                 ProfileSwipeCatcher(
-                    isEnabled: enabled,
                     tag: probeTag,
                     yieldsToHorizontalScrollers: yieldsToHorizontalScrollers,
                     shouldBegin: { dx, dy in
@@ -405,7 +380,6 @@ struct ProfileTabSwipe<Tab: PagedTab>: ViewModifier {
 /// 位置を測るためだけに置く。UIKit の部分は iOS だけ（`ProfileSwipePanHost`）。Linux の型検査では何も置かない
 struct ProfileSwipeCatcher: View {
 
-    var isEnabled: Bool
     /// UI テストの記録（`ProfileTabSwipeLog`）での名前
     var tag: String = ""
     /// 枠の中の横に流れる列に指を渡すか（`ProfileTabSwipe.yieldsToHorizontalScrollers`）
@@ -557,7 +531,7 @@ struct ProfileSwipePanHost: UIViewRepresentable {
 
         /// この部品の枠の中で始まった指だけ（枠の外の縦の送り・ハイライトの横の列には関わらない）
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-            guard gestureRecognizer === pan, let probe, probe.window != nil, handlers?.isEnabled == true else {
+            guard gestureRecognizer === pan, let probe, probe.window != nil else {
                 return false
             }
             guard probe.bounds.contains(touch.location(in: probe)) else { return false }
@@ -817,7 +791,7 @@ final class MyPageTabMemo {
     }
 }
 
-/// 人のページの旅の記録・旅の棚の計算の控え（2026-10-28 判断・マイページの `MyPageTabMemo.travelSummary` と同じ理由）。
+/// 人のページの旅の記録の数の控え（2026-10-28 判断・マイページの `MyPageTabMemo.travelSummary` と同じ理由）。
 /// 写真かブロックの関係が変わったときだけ数える
 final class OthersTravelMemo {
 
@@ -827,19 +801,12 @@ final class OthersTravelMemo {
     }
 
     let summary = DerivedMemo<Key, ProfileTravelRecord.Summary>()
-    let shelf = DerivedMemo<Key, ProfileTravelRecord.OthersShelf>()
 
     init() {}
 
     func othersSummary(_ photos: [Photo], blocked: Bool) -> ProfileTravelRecord.Summary {
         summary.value(for: Key(photos: photos, blocked: blocked)) {
             ProfileTravelRecord.othersSummary(photos, blocked: blocked)
-        }
-    }
-
-    func othersShelf(_ photos: [Photo], blocked: Bool) -> ProfileTravelRecord.OthersShelf {
-        shelf.value(for: Key(photos: photos, blocked: blocked)) {
-            ProfileTravelRecord.othersShelf(photos, blocked: blocked)
         }
     }
 }

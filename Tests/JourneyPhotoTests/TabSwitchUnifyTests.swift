@@ -135,7 +135,7 @@ final class TabSwitchUnifyTests: XCTestCase {
     /// 🔴 めくりの入れ物は、選び替えのたびに（直前の札を残して）捨てる
     func testPagerTrimsOnSelectionChange() throws {
         let pager = try source("Features/Profile/ProfileTabPager.swift")
-        let body = pager.components(separatedBy: "struct ProfileTabPager<")[1].components(separatedBy: "enum ProfileTabPrebuild")[0]
+        let body = pager.components(separatedBy: "struct ProfileTabPager<")[1].components(separatedBy: "struct ProfileTabSection<")[0]
         XCTAssertTrue(body.contains(".onChange(of: selection) { previous, next in\n            pages.select(next)\n            if !keepsDistantPages { pages.trim(around: next, keeping: previous, in: tabs) }\n        }"),
                       "選び替えたときに離れた札を捨てていない（または直前の札まで捨てる）")
     }
@@ -196,7 +196,7 @@ final class TabSwitchUnifyTests: XCTestCase {
         XCTAssertEqual(ProfileTabStyle.position(of: ProfileTab.trips, in: [ProfileTab.posts, .trips, .wishlist]), L("3つのうち2つ目", "2 of 3"))
         XCTAssertEqual(ProfileTabStyle.position(of: ProfileTab.favorites, in: ProfileTab.tabs(isMe: true)), L("4つのうち4つ目", "4 of 4"))
         XCTAssertFalse(L("3つのうち2つ目", "2 of 3").contains("/"))
-        XCTAssertNil(ProfileTabStyle.position(of: ProfileTab.map, in: ProfileTab.tabs(isMe: true)))
+        XCTAssertNil(ProfileTabStyle.position(of: ProfileTab.trips, in: ProfileTab.tabs(isMe: false)))
     }
 
     /// 払いの枠を上へ広げる口（札の行が中身の上の見出しの画面）。広げた分も同じ1つの払いが受ける

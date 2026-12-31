@@ -123,7 +123,7 @@ final class PageBoxTests: XCTestCase {
         let retry = Uncompared<(() -> Void)?>({ retried += 1 })
         let photos = [try photo("p1")]
         let summary = ProfileTravelRecord.Summary(photos: photos)
-        let box = PageBox(target: TravelPage.record(isMine: true), input: TravelPageInput(retry: retry))
+        let box = PageBox(target: TravelPage.record, input: TravelPageInput(retry: retry))
         let steps = [TravelPageInput(failed: true, retry: retry),
                      TravelPageInput(failed: true, retrying: true, retry: retry),
                      TravelPageInput(summary: summary, retry: retry),
@@ -131,7 +131,7 @@ final class PageBoxTests: XCTestCase {
                      TravelPageInput(summary: summary, myPhotos: photos, publicPhotos: photos, retry: retry)]
         for step in steps {
             box.update(step)
-            let screen = TravelPage.recordScreen(box.input, isMine: true)
+            let screen = TravelPage.recordScreen(box.input)
             XCTAssertEqual(screen.summary, step.summary)
             XCTAssertEqual(screen.failed, step.failed)
             XCTAssertEqual(screen.retrying, step.retrying)
@@ -153,11 +153,11 @@ final class PageBoxTests: XCTestCase {
     func testTravelRecordIgnoresANewRetryClosure() {
         var used = ""
         let first = TravelPageInput(retry: Uncompared { used = "first" })
-        let box = PageBox<TravelPage>.opening(.record(isMine: true), over: nil, with: first)
+        let box = PageBox<TravelPage>.opening(.record, over: nil, with: first)
         box.update(TravelPageInput(retry: Uncompared { used = "second" }))
         box.input.retry.value?()
         XCTAssertEqual(used, "first", "クロージャだけの違いで置き換えた")
-        XCTAssertTrue(PageBox<TravelPage>.opening(.record(isMine: true), over: box, with: first) === box)
+        XCTAssertTrue(PageBox<TravelPage>.opening(.record, over: box, with: first) === box)
         XCTAssertFalse(PageBox<TravelPage>.opening(.visitedMap, over: box, with: first) === box)
     }
 

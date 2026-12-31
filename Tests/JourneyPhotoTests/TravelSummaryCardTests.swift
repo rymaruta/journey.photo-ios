@@ -69,9 +69,9 @@ final class TravelSummaryCardTests: XCTestCase {
     /// 🔴 行った県を数え終える前でも、写真が読めていれば開ける
     func testOpensBeforePrefecturesAreCounted() throws {
         XCTAssertEqual(Model.content(summary: try japan(), failed: false, prefectures: .pending), .loading)
-        XCTAssertTrue(Model.opens(summary: try japan(), failed: false))
-        XCTAssertTrue(Model.opens(summary: nil, failed: true))
-        XCTAssertFalse(Model.opens(summary: nil, failed: false))
+        XCTAssertTrue(Model.opens(summary: try japan(), failed: false, isMine: true))
+        XCTAssertTrue(Model.opens(summary: nil, failed: true, isMine: true))
+        XCTAssertFalse(Model.opens(summary: nil, failed: false, isMine: true))
     }
 
     /// 🔴 読めなかったら、前の回の数が残っていても数を出さない。「まだ無い」とも言わない
@@ -91,12 +91,15 @@ final class TravelSummaryCardTests: XCTestCase {
         XCTAssertEqual(texts(Model.content(summary: empty, failed: false, prefectures: .count(3))), ["3県"])
     }
 
-    /// 🔴 人のページは行った県を出さない（本人の記録）。国も距離も無ければ行ごと出さない
+    /// 🔴 人のページは行った県を出さない（本人の記録）。国も距離も無ければ行ごと出さない。
+    /// 数だけで、押しても旅の記録の画面（線と地図）は開かない（2026-12-31 owner）
     func testOthers() throws {
         XCTAssertEqual(Model.prefectureFigure(isMine: false, count: 12, read: true, failed: false), .hidden)
         XCTAssertEqual(texts(Model.content(summary: try japan(), failed: false, prefectures: .hidden)).first, "1つの国と地域")
         XCTAssertTrue(Model.showsForOthers(try japan()))
         XCTAssertFalse(Model.showsForOthers(empty))
+        XCTAssertFalse(Model.opens(summary: try japan(), failed: false, isMine: false), "人のページから旅の記録の画面が開く")
+        XCTAssertTrue(Model.opens(summary: try japan(), failed: false, isMine: true))
     }
 
     /// 🔴 行った県: 読み終えるまで骨組み、自分の写真が読めなかったときだけ「読めない」
@@ -124,7 +127,7 @@ final class TravelSummaryCardTests: XCTestCase {
         XCTAssertEqual(Model.accessibilityLabel(.loading), "旅の記録、読み込み中")
         XCTAssertEqual(Model.accessibilityLabel(.failed), "旅の記録、読み込めませんでした")
         XCTAssertEqual(Model.accessibilityLabel(.zero), "旅の記録、投稿すると、行った県に色がつきます")
-        XCTAssertEqual(Model.accessibilityHint(isMine: true), "旅の記録を開く")
+        XCTAssertEqual(Model.accessibilityHint, "旅の記録を開く")
         XCTAssertEqual(Model.visitedMapActionName, "行った県を開く")
     }
 
@@ -133,8 +136,6 @@ final class TravelSummaryCardTests: XCTestCase {
         XCTAssertEqual(TravelRecordScreenText.failedTitle, "旅の記録を読み込めませんでした")
         XCTAssertEqual(TravelRecordScreenText.distanceCaption, "撮影地を直線で結んだ合計")
         XCTAssertEqual(TravelRecordScreenText.countriesLabel, "国と地域")
-        XCTAssertEqual(TravelRecordScreenText.emptyActionTitle(isMine: true), "写真を投稿する")
-        XCTAssertNil(TravelRecordScreenText.emptyActionTitle(isMine: false))
         XCTAssertEqual(VisitedMapText.ratio(35), "35 / 47")
     }
 

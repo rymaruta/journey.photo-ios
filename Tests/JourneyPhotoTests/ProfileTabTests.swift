@@ -4,10 +4,8 @@ import XCTest
 final class ProfileTabTests: XCTestCase {
 
     /// 整理案 05c の並び（投稿 → 旅の記録 → 行きたい場所 → お気に入り）。
-    /// **本人のページに「マップ」は出さない**——下の札の「マップ」と重なる
     func testMyPageOrder() {
         XCTAssertEqual(ProfileTab.tabs(isMe: true), [.posts, .trips, .wishlist, .favorites])
-        XCTAssertFalse(ProfileTab.tabs(isMe: true).contains(.map))
     }
 
     /// 旅の記録は本人の記録。**他人のページには出さない**
@@ -21,7 +19,7 @@ final class ProfileTabTests: XCTestCase {
         let others = ProfileTab.tabs(isMe: false)
         XCTAssertFalse(others.contains(.wishlist))
         XCTAssertFalse(others.contains(.favorites))
-        XCTAssertEqual(others, [.posts, .map])
+        XCTAssertEqual(others, [.posts], "旅の記録と地図は本人だけのもの（2026-12-31 owner）")
     }
 
     func testEveryTabHasALabelAndIcon() {
@@ -109,9 +107,9 @@ final class ProfileTabTests: XCTestCase {
         XCTAssertNil(ProfileTab.settled(from: .posts, in: mine, dx: 0, velocity: 0, width: 390))
     }
 
-    /// 並びに無いタブ（本人のページのマップ）からは動かない
+    /// 並びに無いタブからは動かない
     func testSwipeFromUnknownTabIsNil() {
-        XCTAssertNil(ProfileTab.neighbor(of: .map, in: mine, towards: -1))
-        XCTAssertFalse(ProfileTab.startsSwipe(from: .map, in: mine, dx: -80, dy: 0))
+        XCTAssertNil(ProfileTab.neighbor(of: .trips, in: [.posts, .wishlist], towards: -1))
+        XCTAssertFalse(ProfileTab.startsSwipe(from: .trips, in: [.posts, .wishlist], dx: -80, dy: 0))
     }
 }

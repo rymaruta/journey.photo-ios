@@ -1805,9 +1805,9 @@ private struct MyPageTripsShelf: View {
     /// 点線の背「旅を計画する」（旅行プランの画面へ）
     let onNewTrip: () -> Void
 
-    /// 棚に出す端末の旅。見本の「旅が無いとき」と人の棚（`others`）では出さない（`PreviewSession.tripShelfSample`）
+    /// 棚に出す端末の旅。見本の「旅が無いとき」は出さない（`PreviewSession.tripShelfSample`）
     static func shownDeviceBooks(_ store: DeviceTripShelfStore, posted: [LibraryTrips.PostedShot]) -> [LibraryTrip] {
-        PreviewSession.hidesDeviceTrips || PreviewSession.showsShelfAsOthers ? [] : store.books(posted: posted, isMine: true)
+        PreviewSession.hidesDeviceTrips ? [] : store.books(posted: posted, isMine: true)
     }
 
     /// 写真を読み終えたら、棚の一冊と木目の絵を主の糸の外で先に作り、一冊は自分の棚の控え（`BookMemo.mine`）に入れる（2026-12-10 判断・札 #857）。
@@ -1827,17 +1827,16 @@ private struct MyPageTripsShelf: View {
 
     /// 棚に出す「旅が見つかりませんでした」。投稿した旅があれば棚が埋まっているので言わない
     static func shownNotFound(_ store: DeviceTripShelfStore, hasTrips: Bool) -> DeviceTripNotFound? {
-        hasTrips || PreviewSession.hidesDeviceTrips || PreviewSession.showsShelfAsOthers ? nil : store.notFound
+        hasTrips || PreviewSession.hidesDeviceTrips ? nil : store.notFound
     }
 
     var body: some View {
         let notFound = Self.shownNotFound(deviceTrips, hasTrips: !trips.isEmpty)
         VStack(alignment: .leading, spacing: 20) {
             // 背表紙の棚と、旅が無いときの1行は `TripShelfList`（旅の側の部品）
-            // 見本の `others` だけ、人の棚として開く（UI テストで人の一冊を撮る・Release では必ず自分の棚）
             // これからの旅行プラン（白い本）は、棚が出たあとに足す（`TripPlanShelfLoader`・2026-12-23）
             TripPlanShelfLoader(photos: photos) { upcoming in
-                TripShelfList(trips: trips, isPublic: isPublic, isMine: !PreviewSession.showsShelfAsOthers,
+                TripShelfList(trips: trips, isPublic: isPublic,
                               deviceBooks: Self.shownDeviceBooks(deviceTrips, posted: posted), deviceNames: deviceTrips.names,
                               deviceNotFound: notFound, upcoming: upcoming, onNewTrip: onNewTrip, sharedMemo: .mine)
             }

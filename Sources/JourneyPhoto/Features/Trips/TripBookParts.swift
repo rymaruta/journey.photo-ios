@@ -79,43 +79,6 @@ struct TripBookCover<Photo: View, Badge: View>: View {
     }
 }
 
-// MARK: - 持ち主の行（ほかの人の一冊）
-
-/// 表紙の下の持ち主の行（アイコン・名前・›）。押すとプロフィール
-struct TripBookOwnerRow: View {
-    let userId: String
-    let name: String
-
-    var body: some View {
-        NavigationLink {
-            UserProfileView(userId: userId)
-        } label: {
-            HStack(spacing: 10) {
-                FaceImage(url: UserProfile.profileAssetURL(userId: userId, suffix: nil, cacheBust: nil), name: name)
-                    .frame(width: 32, height: 32)
-                    .clipShape(Circle())
-                    .accessibilityHidden(true)
-                Text(name)
-                    .font(JPFont.bodyEmphasis)
-                    .foregroundStyle(WebTheme.text)
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
-                    .font(JPFont.caption.weight(.semibold))
-                    .foregroundStyle(WebTheme.text3)
-                    .accessibilityHidden(true)
-            }
-            .frame(minHeight: 52)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .padding(.horizontal, JPSpace.gutter)
-        .padding(.top, JPSpace.xxs)
-        .accessibilityLabel(L("\(name)のプロフィール", "\(name)'s profile"))
-        .accessibilityIdentifier("trips.owner")
-    }
-}
-
 // MARK: - 数字の段
 
 /// 数字の段（いつも3つ）。**読み込み中（nil）は骨組み**（「0」を先に出して跳ねさせない）
